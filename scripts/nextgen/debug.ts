@@ -23,6 +23,8 @@ import type {MutationId} from '../../src/game/roguelike/types';
 import {BOT_NAVIGATION_VERSION,botPursuitLookAhead,botWaypoint as observeBotWaypoint} from './playtest/bot-navigation';
 import {observeAbilityAims, type AimEnemy} from './playtest/ability-aim';
 import {BOT_POLICY_VERSION} from './playtest/bot-navigation-version.mjs';
+import {WORLD_GRADE,WORLD_GRADE_CHROMA} from '../../src/render/post/shaders';
+import {ACTOR_LIT_INK,ACTOR_LIT_INK_HOSTILE,ACTOR_LIT_INK_FILL,ACTOR_LIT_INK_SURFACE,ACTOR_LIT_INK_EDGE} from '../../src/render/vfx/AuthoredActorFinish';
 import {I5_ENCOUNTER_TUNING_ENABLED} from '../../src/game/roguelike/i5Tuning';
 
 export type PresentationDebug = {
@@ -51,6 +53,8 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
  const refresh=()=>{render(game,0,game.status==='menu');sync();advanceUi(0);};
  const ready=async()=>{if(game.status!=='menu')renderer.beginGameplayPresentation();beforePrepare();await Promise.all([renderer.prepare(game.node),prepareAudio?.()]);refresh();};
  const api={game,renderer,events,prepare:ready,
+  /** ART50: shared actor light response (x=strength; 0 is the plain authored finish). */
+  artDirection:{actorLitInk:ACTOR_LIT_INK.value,actorLitInkHostile:ACTOR_LIT_INK_HOSTILE.value,actorLitInkFill:ACTOR_LIT_INK_FILL.value,actorLitInkSurface:ACTOR_LIT_INK_SURFACE.value,actorLitInkEdge:ACTOR_LIT_INK_EDGE.value,worldGrade:WORLD_GRADE.value,worldGradeChroma:WORLD_GRADE_CHROMA.value},
   async studio(shot:StudioShot){
    if(liveObservation||renderer.roomLoading)throw Error('Studio requires a prepared fixed-step room');
    const {shootStudio}=await import('./studioFixture');

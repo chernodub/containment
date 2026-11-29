@@ -19,6 +19,7 @@ import { DepthGTAO } from './DepthGTAO';
 import { SoftParticleDepth } from './SoftParticleDepth';
 import {
   bloomBlurFragment, bloomExtractFragment, compositeFragment, occlusionFragment, screenVertex,
+  WORLD_GRADE, WORLD_GRADE_CHROMA,
 } from './shaders';
 import { DEFAULT_POST_MOOD, type PostMood } from './types';
 
@@ -393,6 +394,7 @@ export class PostPipeline {
       lift: { value: new Vector3() }, gain: { value: new Vector3(1, 1, 1) },
       shadowTint: { value: new Color() }, highlightTint: { value: new Color() },
       fogColor: { value: new Color() }, fogDensity: { value: 0 }, fogHeight: { value: 1 },
+      worldGrade: WORLD_GRADE, worldGradeChroma: WORLD_GRADE_CHROMA,
     });
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute([-1, 3, 0, -1, -1, 0, 3, -1, 0], 3));

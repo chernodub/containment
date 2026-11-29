@@ -79,6 +79,7 @@ export function actorSurface(materials: readonly T.MeshStandardMaterial[], frien
         actorStageLight: stageLight, actorFlash: flash, actorFlashIntensity: flashIntensity,
         actorReveal: reveal, actorDissolve: dissolve, actorCamouflage: camouflage,
         actorStrikeLight: strikeLight, actorContact: contact, broodRelease: broodPrime, actorColdState: coldState,
+        actorInkFriendly: {value: friendly ? 1 : 0},
       });
       optimizeLocalLights(material);
       continue;
