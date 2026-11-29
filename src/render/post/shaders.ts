@@ -1,3 +1,4 @@
+import { Vector2, Vector4 } from 'three';
 import { inkDeclarations, inkComposite } from './Ink';
 /** One full-screen triangle is shared by all pipeline stages. */
 export const screenVertex = /* glsl */ `
@@ -77,6 +78,18 @@ void main() {
   gl_FragColor = vec4(c, 1.0);
 }`;
 
+/**
+ * ART50 world value curve, shared by both tiers in the final composite. World pixels (deck,
+ * architecture, backdrop) take a pivoted tone curve: shade below the pivot falls toward black,
+ * lit surfaces above it open up, and chroma grows with light so a room's colour lives in its
+ * pools and fixtures while its shadows go neutral. Actors keep their own response; hostile
+ * red-orange and hot emitters keep their value. x: strength (0 = previous composite exactly),
+ * y: pivot (display-linear), z: shadow exponent, w: lit gain.
+ */
+export const WORLD_GRADE = { value: new Vector4(1, .085, 1.26, 1.28) };
+/** x: chroma in shadow, y: chroma in light. */
+export const WORLD_GRADE_CHROMA = { value: new Vector2(.82, 1.22) };
+
 export const compositeFragment = /* glsl */ `
 #include <tonemapping_pars_fragment>
 varying vec2 vUv;
@@ -106,6 +119,8 @@ uniform vec3 highlightTint;
 uniform vec3 fogColor;
 uniform float fogDensity;
 uniform float fogHeight;
+uniform vec4 worldGrade;
+uniform vec2 worldGradeChroma;
 ${reconstruct}
 ${finiteOcclusionGLSL}
 ${inkDeclarations}
@@ -174,6 +189,18 @@ ${inkComposite}
   color = mix(vec3(luminance), color, saturation);
   float packedClass=floor(actorGeometry.w+.5);
   float actorClass=mod(packedClass,8.0);
+  if(worldGrade.x>0.&&actorClass<2.5&&menuPresentation<.5){
+    float worldValue=max(dot(color,vec3(.2126,.7152,.0722)),1e-5);
+    float pivot=worldGrade.y;
+    float graded=worldValue<pivot?pivot*pow(worldValue/pivot,worldGrade.z):pivot+(worldValue-pivot)*worldGrade.w;
+    // Telegraphs and emitters are already authored for value; leave them where they are.
+    float keep=max(smoothstep(.08,.23,color.r-max(color.g,color.b)),smoothstep(.55,.85,worldValue));
+    graded=mix(graded,worldValue,keep);
+    vec3 shaped=color*(graded/worldValue);
+    float chroma=mix(worldGradeChroma.x,worldGradeChroma.y,smoothstep(.03,.16,graded));
+    shaped=max(mix(vec3(graded),shaped,mix(chroma,1.,keep)),vec3(0.));
+    color=mix(color,shaped,worldGrade.x);
+  }
   // Restore combustion chroma lost in the filmic shoulder. Only colored flame
   // texels in the live fan qualify; the white core and inked actors keep their grade.
   if(flameGrade.z>0. && actorClass<2.5 && sharpColor.r>.23){
