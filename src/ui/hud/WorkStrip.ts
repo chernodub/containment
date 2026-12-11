@@ -8,6 +8,17 @@ import {fittedCardName} from '../gameAdapter';
 import type {BuildState, MutationId} from '../../game/roguelike/types';
 import {getCardHandling, getRoomCardTallies, suitKinds} from '../gameAdapter';
 import {invalidateHudLayout} from './layout';
+import {cardGlyph} from './cardGlyphs';
+
+/** A card's silhouette (cardGlyphs.ts) as a still pip: the same shape the first-payoff mark popped inside its brackets. */
+const pip = (key: string) => {
+    const node = document.createElement('span'), glyph = document.createElement('b');
+    node.className = 'capstone-burst pip';
+    glyph.className = 'glyph';
+    glyph.dataset.glyph = cardGlyph(key);
+    node.append(glyph);
+    return node;
+};
 
 type Card = {
     key: `boon:${MutationId}`; fit: string; name: string; color: string; kind: string;
@@ -30,6 +41,8 @@ const owed = (card: Card) => Math.max(card.pendingDamage, card.pendingSuit);
 export class WorkStrip {
     private strip = document.createElement('div');
     private readout = document.createElement('span');
+    private readoutPip: HTMLElement = pip('');
+    private readoutAmount = document.createElement('b');
     private cards: Card[] = [];
     private visible: Card[] = [];
     private build?: BuildState;
@@ -65,6 +78,8 @@ export class WorkStrip {
         this.strip.setAttribute('aria-label', 'Cards at work this room');
         this.strip.hidden = true;
         this.readout.className = 'work-readout';
+        this.readoutPip.hidden = true;
+        this.readout.append(this.readoutPip, this.readoutAmount);
         this.strip.append(this.readout);
         panel.append(this.strip);
     }
@@ -117,7 +132,10 @@ export class WorkStrip {
         this.turnAt = this.shownAt = -Infinity;
         this.shownHold = READ_SECONDS;
         this.shownAmount = 0;
-        this.readout.textContent = '';
+        this.readoutAmount.textContent = '';
+        this.readoutPip.hidden = true;
+        this.readout.removeAttribute('aria-label');
+        this.readout.removeAttribute('data-new');
         this.readout.style.color = '';
         this.first(false);
     }
@@ -149,7 +167,7 @@ export class WorkStrip {
         }
         const chip = document.createElement('span');
         chip.className = 'work-chip';
-        chip.textContent = card.name.split(/[- ]/).map(word => word[0]).slice(0, 2).join('').toUpperCase();
+        chip.append(pip(card.key));
         chip.style.setProperty('--division-a', card.color);
         chip.style.setProperty('--division-b', card.color);
         if (card.chip?.dataset.label) chip.dataset.label = card.chip.dataset.label;
@@ -214,8 +232,16 @@ export class WorkStrip {
             ? `${card.name} +${amount} ${card.kind === 'armor' ? 'armor' : 'suit'}`
             : `${card.name} ${amount}`;
         const marked = firstHold || !this.seen.has(card.fit);
-        this.readout.textContent = marked ? `New: ${text}` : text;
+        // The line is the card's silhouette and its number; the name and unit stay on the chip's label and in the Log.
+        const glyph = cardGlyph(card.key);
+        if (this.readoutPip.firstElementChild!.getAttribute('data-glyph') !== glyph) this.readoutPip.firstElementChild!.setAttribute('data-glyph', glyph);
+        this.readoutPip.hidden = false;
+        this.readoutPip.style.setProperty('--division-a', card.color);
+        this.readoutPip.style.setProperty('--division-b', card.color);
+        this.readoutAmount.textContent = restored ? `+${amount}` : String(amount);
+        this.readout.setAttribute('aria-label', marked ? `New: ${text}` : text);
         this.readout.style.color = marked ? card.color : '';
+        this.readout.toggleAttribute('data-new', marked);
         this.first(marked);
         if (!held) this.turnAt = this.clock;
         if (!firstHold) {

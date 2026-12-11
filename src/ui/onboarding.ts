@@ -5,6 +5,7 @@ import type { DepthGame } from '../DepthGame';
 import type { AbilitiesSnapshot } from '../game/abilities/contract';
 import type { HudEffect } from './hud/effects';
 import { ABILITY_CATALOG } from '../game/abilities/catalog';
+import { icon } from './icons';
 import { hudObstructs, setPresentationObstacle } from './hud/layout';
 import './styles/onboarding.css';
 
@@ -14,25 +15,29 @@ export type OnboardingAction = typeof ONBOARDING_ACTIONS[number];
 type PreferenceStorage = Pick<Storage, 'getItem' | 'setItem'> | null;
 type Seen = Partial<Record<OnboardingAction, true>>;
 type Bounds = { left: number; right: number; top: number; bottom: number };
-const prompts: Record<OnboardingAction, readonly [string, string, string]> = {
-  'evade-punish':['A / D / LMB','Step across the red edge, then shoot the recovering body.',''],
-  'priority-focus':['LMB / Q / F','Break the escort — focus the Carrier or heavy guard first.',''],
-  'crossfire-cover':['W A S D','Two firing lines — move behind cover to break one.',''],
-  'pack-tactical':['Q','Pack lined up — use your tactical ability.',''],
-  'brute-evade':['A / D / SHIFT','Sidestep the Brute’s committed strike.',''],
-  'brute-punish':['LMB / Q','The Brute is recovering — punish the opening.',''],
-  move: ['W A S D', 'Move to keep a lane open.', ''],
-  switch: ['1–5', 'Switch weapons to suit the threat.', ''],
-  aim: ['MOUSE', 'Watch your aim.', 'Point toward the threat.'],
-  fire: ['LMB / SPACE', 'Clear a path.', 'Fire with the mouse, or hold Space for aim assist.'],
-  dash: ['SHIFT', 'Step out or dash.', ''],
-  tactical: ['Q', 'Make some room.', 'Your tactical ability recharges during combat.'],
-  power: ['F', 'Change the fight.', 'Use the cursor or your facing to place your power.'],
-  overdrive: ['V', 'Overdrive is charged.', 'Spend the full meter on your strongest ability.'],
-  reload: ['R', 'Top up the magazine.', 'Reload before the next group closes in.'],
-  grenade: ['G', 'Scatter the swarm.', 'A grenade breaks up a crowded approach.'],
-  medkit: ['E', 'Patch the suit.', 'Use a medkit while you have room to breathe.'],
+/** Each hint is key caps and a pictogram: what to press and what it is for. The sentence stays as the announced text and is never drawn.
+ *  A hint appears once, then fades; the action's own use retires it earlier. */
+const prompts: Record<OnboardingAction, readonly [keys: readonly string[], pictogram: string, announced: string]> = {
+  'evade-punish':[['A','D','LMB'],'evade','Step across the red edge, then shoot the recovering body.'],
+  'priority-focus':[['LMB','Q','F'],'target','Break the escort: focus the Carrier or heavy guard first.'],
+  'crossfire-cover':[['W','A','S','D'],'bulwark','Two firing lines: move behind cover to break one.'],
+  'pack-tactical':[['Q'],'cryo-nova','Pack lined up: use your tactical ability.'],
+  'brute-evade':[['A','D','SHIFT'],'evade','Sidestep the Brute\u2019s committed strike.'],
+  'brute-punish':[['LMB','Q'],'target','The Brute is recovering: punish the opening.'],
+  move: [['W','A','S','D'],'arrow','Move to keep a lane open.'],
+  switch: [['1','2','3','4','5'],'rifle','Switch weapons to suit the threat.'],
+  aim: [['MOUSE'],'target','Point toward the threat.'],
+  fire: [['LMB','SPACE'],'rifle','Fire with the mouse, or hold Space for aim assist.'],
+  dash: [['SHIFT'],'dash','Step out or dash.'],
+  tactical: [['Q'],'cryo-nova','Your tactical ability recharges during combat.'],
+  power: [['F'],'tesla-pylon','Use the cursor or your facing to place your power.'],
+  overdrive: [['V'],'overdrive','Spend the full meter on your strongest ability.'],
+  reload: [['R'],'reload','Reload before the next group closes in.'],
+  grenade: [['G'],'grenade','A grenade breaks up a crowded approach.'],
+  medkit: [['E'],'medkit','Use a medkit while you have room to breathe.'],
 };
+/** How long a hint stays, and how much of that it spends fading out. */
+const HINT_SECONDS = 3.6, HINT_FADE = .7;
 
 /** A tiny independent preference record; malformed and future versions are ignored. */
 export function loadOnboardingSeen(storage: PreferenceStorage): Seen {
@@ -51,7 +56,8 @@ export function loadOnboardingSeen(storage: PreferenceStorage): Seen {
 export class ContextualOnboarding {
   private readonly seen: Seen;
   private readonly node = document.createElement('aside');
-  private readonly key = document.createElement('kbd');
+  private readonly keys = document.createElement('span');
+  private readonly picture = document.createElement('span');
   private readonly heading = document.createElement('b');
   private readonly copy = document.createElement('span');
   private active: OnboardingAction | null = null;
@@ -101,12 +107,29 @@ export class ContextualOnboarding {
     this.node.hidden = true;
     this.node.setAttribute('role', 'status');
     this.node.setAttribute('aria-live', 'polite');
-    this.node.append(this.key, this.heading, this.copy);
+    this.keys.className = 'hint-keys';
+    this.picture.className = 'hint-picture';
+    this.picture.setAttribute('aria-hidden', 'true');
+    this.heading.className = 'sr-only';
+    this.copy.className = 'hint-note';
+    this.node.append(this.keys, this.picture, this.heading, this.copy);
     host.append(this.node);
   }
 
 
   get visible() { return !this.node.hidden; }
+
+  /** Draws key caps and a pictogram; `spoken` is the sentence a screen reader gets. */
+  private setPrompt(keys: readonly string[], pictogram: string, spoken: string, note = ''): void {
+    const signature = `${keys.join('|')}:${pictogram}`;
+    if (this.node.dataset.hint !== signature) {
+      this.node.dataset.hint = signature;
+      this.keys.replaceChildren(...keys.map(label => {const cap = document.createElement('kbd'); cap.textContent = label; return cap;}));
+      this.picture.innerHTML = pictogram ? icon(pictogram) : '';
+    }
+    this.heading.textContent = spoken;
+    this.copy.textContent = note;
+  }
 
   get markedEnemyId(): number | null {
     if (this.node.hidden) return null;
@@ -199,9 +222,8 @@ export class ContextualOnboarding {
     if(drill){
       this.active='evade-punish';
       this.node.dataset.action=this.active;
-      this.key.textContent=drill.confirmation>0?'+20 CR':'MOVE / LMB';
-      this.heading.textContent=drill.confirmation>0?'Punished':prompts['evade-punish'][1];
-      this.copy.textContent='';
+      if(drill.confirmation>0)this.setPrompt([],'check','Punished','+20 CR');
+      else this.setPrompt(prompts['evade-punish'][0],prompts['evade-punish'][1],prompts['evade-punish'][2]);
       this.node.hidden=!inspect;
       return;
     }
@@ -224,7 +246,9 @@ export class ContextualOnboarding {
       if(action==='power')return game.enemies.activeCount>=2&&!!abilities?.slots?.power?.ready;
       return true;
     };
-    if (this.active && eligible(this.active) && this.activeTime < 6 && (this.active === 'dash' || !eligible('dash')) && (this.active === 'medkit' || !eligible('medkit')) && (this.active==='evade-punish'||!eligible('evade-punish')) && (this.active==='brute-evade'||!eligible('brute-evade')) && (this.active==='brute-punish'||!eligible('brute-punish'))) { this.node.hidden = !inspect; return; }
+    if (this.active && eligible(this.active) && this.activeTime < HINT_SECONDS && (this.active === 'dash' || !eligible('dash')) && (this.active === 'medkit' || !eligible('medkit')) && (this.active==='evade-punish'||!eligible('evade-punish')) && (this.active==='brute-evade'||!eligible('brute-evade')) && (this.active==='brute-punish'||!eligible('brute-punish'))) { this.node.hidden = !inspect; return; }
+    // A hint that had its seconds is done for good: it is shown the first time only, then fades.
+    if (this.active && this.activeTime >= HINT_SECONDS) this.mark(this.active);
     this.active = null;
     // Urgent contextual prompts can interrupt the teaching sequence.
     if(eligible('evade-punish')){this.active='evade-punish';this.retryShown=true;}
@@ -245,15 +269,17 @@ export class ContextualOnboarding {
     }
     if (!this.active) { this.node.hidden = true; setPresentationObstacle('onboarding', null); return; }
     this.activeTime = 0;
-    const [key, heading, copy] = prompts[this.active];
-    this.key.textContent = key; this.heading.textContent = copy || heading; this.copy.textContent = '';
-    if (this.active === 'tactical' || this.active === 'power' || this.active==='pack-tactical') {
-      const ability = abilities?.slots?.[this.active==='pack-tactical'?'tactical':this.active];
-      const definition = ability && ABILITY_CATALOG[ability.id];
-      if (definition) { this.heading.textContent = this.active!=='power'?`Pack lined up — use ${definition.name}.`:`Use ${definition.name} to control this approach.`; this.copy.textContent = ''; }
+    let [keys, pictogram, spoken] = prompts[this.active];
+    // The slot's own ability icon, so the hint shows what the key will do.
+    const slot = this.active === 'tactical' || this.active === 'pack-tactical' ? 'tactical' : this.active === 'power' ? 'power' : this.active === 'overdrive' ? 'overdrive' : undefined;
+    const ability = slot && abilities?.slots?.[slot];
+    const definition = ability && ABILITY_CATALOG[ability.id];
+    if (definition) {
+      pictogram = ability.id;
+      spoken = this.active === 'overdrive' ? `${definition.name} is charged.` : this.active === 'power' ? `Use ${definition.name} to control this approach.` : `Pack lined up: use ${definition.name}.`;
     }
-    if (this.active === 'overdrive' && abilities?.slots?.overdrive)
-      this.heading.textContent = `${ABILITY_CATALOG[abilities.slots.overdrive.id].name} is charged.`;
+    this.setPrompt(keys, pictogram, spoken);
+    this.node.style.opacity = '';
     this.layoutAge = Infinity;
     this.node.dataset.action = this.active;
     this.node.hidden = !inspect;
@@ -265,6 +291,7 @@ export class ContextualOnboarding {
     if (this.disposed) return;
     if (this.node.hidden) {setPresentationObstacle('onboarding', null); return;}
     this.activeTime += dt;
+    if (this.active !== 'evade-punish') this.node.style.opacity = this.activeTime > HINT_SECONDS - HINT_FADE ? String(Math.max(0, (HINT_SECONDS - this.activeTime) / HINT_FADE)) : '';
     this.layoutAge += Math.max(0,dt);
     const layoutChanged = (this.layoutDirty && this.layoutAge >= .1) || this.translation !== this.host.style.translate || this.viewportWidth !== innerWidth || this.viewportHeight !== innerHeight;
     if (layoutChanged) {

@@ -107,6 +107,13 @@ export const DRAFT_TUNING = Object.freeze({
   enhanced: 0.24, enhancedPerDepth: 0.012, enhancedPerLuck: 0.02,
   maxLuck: 8,
   signalDivision: 10, signalOwnedCore: 5, signalPerEmptyCore: 2, signalCapstone: 4, signalLogistics: 5, signalOverclock: 7,
+  /**
+   * The dealt Cache (station edition 10): the game picks the next Cache by weight. A Division with something to offer always
+   * has `dealFloor`; each card the build holds from it adds `dealPerHeld` (at most `dealHeldCap` cards), so builds deepen
+   * while new Divisions still turn up. `dealLiaison` and `dealSupplier` keep the Liaison's and Flashfire's promises.
+   * `dealStation` is the one weight all stations share, as the old station slot did.
+   */
+  dealFloor: 7, dealPerHeld: 4, dealHeldCap: 5, dealLiaison: 14, dealSupplier: 30, dealStation: 22, dealLogistics: 3, dealOverclock: 4,
   overclockCore: 3, overclockOther: 2,
 });
 
@@ -902,6 +909,88 @@ export function signalOffer(seed: number, depth: number, build: BuildState, elit
       if (!entry || !isDivision(first.id) && !isDivision(source)) continue;
     }
     return { options: Object.freeze([first.id, source]), followUp };
+  }
+  return { options };
+}
+/**
+ * The Cache the game deals for the draft at `depth` (station edition 10). One seeded weighted pick over every source the old
+ * signal step could offer, so a build deepens the Divisions it holds while any Division with cards still turns up. Thin
+ * Divisions step aside as before, a Guardian deals a Division with a capstone when one has it, and the Liaison's and
+ * Flashfire's promises are weights, not guarantees. A due named step (the follow-up) is dealt at the first Cache that can
+ * carry it, and a pin alone never changes which Cache is dealt. The offer holds one source, or none when the game has
+ * nothing left to deal and `defaultSignal` falls back.
+ */
+export function dealSignal(seed: number, depth: number, build: BuildState, elite = false, liaison?: CoreDivisionId, catalog: RewardCatalog = 'current', stationEdition?: StationEdition, recipePin?: import('./stations').StationLinkId, pursuit: Pursuit = { laterRooms: Infinity }): SignalOffer {
+  if (!isValidBuildState(build) || !uint(seed)) throw new Error('Invalid signal request');
+  const tuning = DRAFT_TUNING, random = rng(mix(seed, 0x6a1d0c35 ^ Math.imul(depth + 1, 0x9e3779b9)));
+  type Entry = { id: RewardSourceId; weight: number; capstone?: boolean; thin?: boolean };
+  const all: Entry[] = [], supplier = statusSupplier(build);
+  for (const division of CORE_DIVISION_IDS) {
+    const cores = coreCandidates(build, division), boons = boonCandidates(build, division, depth, catalog);
+    if (!cores.length && !boons.length) continue;
+    const empty = cores.filter(({ offer }) => trulyEmpty(build, offer)).length;
+    const capstone = boons.some(({ offer }) => isCapstone(offer));
+    const thin = divisionCards(build, division, depth, elite, catalog) < tuning.signalMinCards && !(elite && capstone);
+    const held = Math.min(tuning.dealHeldCap, divisionCount(build, division));
+    all.push({
+      id: division, capstone, thin,
+      weight: tuning.dealFloor + held * tuning.dealPerHeld + (ownsCore(build, division) ? tuning.signalOwnedCore : 0) +
+        Math.min(2, empty) * tuning.signalPerEmptyCore + (capstone ? tuning.signalCapstone : 0) +
+        (liaison === division && !resonant(build, division) ? tuning.dealLiaison : 0) + (supplier === division ? tuning.dealSupplier : 0),
+    });
+  }
+  if (sourceAvailable(build, depth, 'logistics', elite, catalog)) all.push({ id: 'logistics', weight: tuning.dealLogistics });
+  if (sourceAvailable(build, depth, 'overclock', elite, catalog)) all.push({ id: 'overclock', weight: tuning.dealOverclock });
+  const isDivision = (id: RewardSourceId) => id !== 'logistics' && id !== 'overclock';
+  const solid = all.filter((entry) => !entry.thin);
+  let pool = solid.length >= 2 && solid.some((entry) => isDivision(entry.id)) ? solid : all;
+  // A kit whose Tactical needs a status nothing applies may deal the Division that supplies it, even down to one card.
+  const needed = all.find((entry) => entry.id === supplier);
+  if (needed && !pool.includes(needed)) pool = [...pool, needed];
+  if (elite) {
+    // A Guardian pays a capstone whenever any Division has one eligible.
+    const capped = pool.filter((entry) => entry.capstone);
+    if (capped.length) pool = capped;
+  }
+  if (!pool.length) return { options: Object.freeze([]) };
+  // One flexible slot for every station together, weighted like one Division.
+  const stations = stationEdition && catalog === 'current' && !elite
+    ? stationsInEdition(stationEdition).flatMap(source => {
+      const stationKey = stationStock(source, build, depth, stationEdition, recipePin);
+      if (!stationKey || draftCache(build, { seed, depth, source, stationEdition, stationKey, recipePin }).length !== 3) return [];
+      const card = stationCard(stationKey);
+      const late = card?.kind === 'station-tool' && !toolHasTime(build, source, stationEdition, pursuit.laterRooms);
+      const opensLink = card?.kind === 'station-tool' && readyStationLinks(
+        { ...build, stationCards: [...(build.stationCards ?? []), stationKey] }, depth, stationEdition,
+      ).some(link => link.sources.includes(source));
+      return [{ source, late, weight: card?.kind === 'station-link' || opensLink ? 2 : 1 }];
+    })
+    : [];
+  // A late tool is dealt only when no station holds anything else, so it never costs a card that can still finish a recipe.
+  const timely = stations.filter(station => !station.late), stocked = timely.length ? timely : stations;
+  const total = pool.reduce((sum, entry) => sum + entry.weight, 0), stationWeight = stocked.length ? tuning.dealStation : 0;
+  let ticket = random() * (total + stationWeight);
+  let dealt: RewardSourceId | undefined;
+  if (ticket < stationWeight) {
+    let pick = ticket / stationWeight * stocked.reduce((sum, station) => sum + station.weight, 0);
+    for (const station of stocked) { pick -= station.weight; if (pick < 0) { dealt = station.source; break; } }
+  } else {
+    ticket -= stationWeight;
+    for (const entry of pool) { ticket -= entry.weight; if (ticket < 0) { dealt = entry.id; break; } }
+  }
+  dealt ??= pool.at(-1)!.id;
+  const options: readonly RewardSourceId[] = Object.freeze([dealt]);
+  if (!stationEdition || catalog !== 'current' || elite) return { options };
+  // A due named step is dealt at the first Cache that can carry it; a Cache already dealt for it just gets the step's name.
+  for (const followUp of dueFollowUps(build, depth, stationEdition, pursuit, recipePin)) {
+    const { source } = followUp;
+    if (dealt === source) return { options, followUp };
+    if (followUp.stage === 'tool') continue;
+    if (isStationId(source)) {
+      const stationKey = stationStock(source, build, depth, stationEdition, recipePin);
+      if (!stationKey || draftCache(build, { seed, depth, source, stationEdition, stationKey, recipePin }).length !== 3) continue;
+    } else if (!all.some(entry => entry.id === source)) continue;
+    return { options: Object.freeze([source]), followUp };
   }
   return { options };
 }

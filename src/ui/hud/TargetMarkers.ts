@@ -138,7 +138,7 @@ export class TargetMarkers {
             if(showDamage&&enemy.arrivalBanked&&projectActorBounds(renderer,enemy.id,enemy.x,enemy.y,enemy.radius,this.body)){
                 const x=(this.body.left+this.body.right)/2,y=this.body.top-24;
                 if(x>=65&&x<=width-65&&y>=32&&y<height&&!hudObstructs(x-60,y-12,x+60,y+12)){
-                    this.banked.textContent=`${Math.round(enemy.arrivalBanked)} banked`;
+                    this.banked.textContent=String(Math.round(enemy.arrivalBanked));this.banked.setAttribute('aria-label',`${Math.round(enemy.arrivalBanked)} banked`);
                     this.banked.style.transform=`translate(${x}px,${y}px) translate(-50%,-50%)`;
                     this.banked.hidden=false;
                 }

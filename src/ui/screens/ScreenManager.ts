@@ -82,9 +82,9 @@ export function createScreens(context: ScreenContext) {
   const liaisonCards=()=>{
     if(!fieldRecord.runs)return '';
     const progress=liaisonProgress(fieldRecord), selected=activeLiaison()??'none';
-    return `<section class="mission-liaisons" aria-labelledby="liaison-title"><h3 id="liaison-title">Division Liaison</h3><p>Optional. A liaison steers your Caches toward one Division. It adds no stats; your first Resonance just comes sooner.</p><div class="liaison-cards"><button id="liaison-none" data-liaison="none" aria-pressed="${selected==='none'}"><b>None</b><span>Follow the expedition’s signals.</span></button>${CORE_DIVISION_IDS.map(id=>{
+    return `<section class="mission-liaisons" aria-labelledby="liaison-title"><h3 id="liaison-title">Division Liaison</h3><p>Optional. A liaison steers your Caches toward one Division. It adds no stats; your first Resonance just comes sooner.</p><div class="liaison-cards"><button id="liaison-none" data-liaison="none" aria-pressed="${selected==='none'}"><b>None</b><span>Let the expedition deal your Caches.</span></button>${CORE_DIVISION_IDS.map(id=>{
       const division=DIVISIONS[id], {count,unlocked}=progress[id], tactical=ABILITY_CATALOG[RIG_CATALOG[id].abilities.tactical].name;
-      return `<button id="liaison-${id}" data-liaison="${id}" aria-pressed="${selected===id}" ${unlocked?'':'aria-disabled="true"'} style="--division:${division.color}"><b>${division.name}</b>${unlocked?`<span>Starting Cache always offers ${tactical}. A ${division.short} signal is offered whenever it can be, until its Resonance is active.</span>`:`<small>Locked</small><span>${count} / ${LIAISON_THRESHOLD} ${division.short} cards taken</span><progress aria-label="${division.short} cards taken" value="${count}" max="${LIAISON_THRESHOLD}"></progress>`}</button>`;
+      return `<button id="liaison-${id}" data-liaison="${id}" aria-pressed="${selected===id}" ${unlocked?'':'aria-disabled="true"'} style="--division:${division.color}"><b>${division.name}</b>${unlocked?`<span>Starting Cache always offers ${tactical}. ${division.short} Caches come more often until its Resonance is active.</span>`:`<small>Locked</small><span>${count} / ${LIAISON_THRESHOLD} ${division.short} cards taken</span><progress aria-label="${division.short} cards taken" value="${count}" max="${LIAISON_THRESHOLD}"></progress>`}</button>`;
     }).join('')}</div></section>`;
   };
   const difficultyCards = () => `<section class="panel difficulty-panel" aria-labelledby="difficulty-title"><h2 id="difficulty-title">Mission Profile</h2><div class="difficulty-cards">${modes.map((mode,index)=>`<button id="difficulty-${mode}" data-difficulty="${mode}" aria-pressed="${selectedDifficulty===mode}"><b>${['Story','Standard','Veteran'][index]}</b><span>${['More healing, gentler enemy pressure.','The balanced, intended expedition challenge.','Fiercer attacks, scarce breathing room.'][index]}</span></button>`).join('')}</div>${liaisonCards()}<div class="difficulty-actions"><button id="difficulty-back" class="quiet">Back</button><button id="difficulty-begin" class="primary">Begin expedition ${icon('arrow','screen-arrow')}</button></div></section>`;
@@ -101,7 +101,6 @@ export function createScreens(context: ScreenContext) {
   let previousStatus = '';
   let dismissedRecord = '';
   let pendingHandling: {key:string; selected?:ModuleDecision; run:DepthGame['expedition']['run']} | undefined;
-  let pendingSignal: { form?: ModuleDecision; key?: string; options: readonly RewardSourceId[]; run: DepthGame['expedition']['run'] } | undefined;
   let pauseTab: PauseTab = 'resume';
   let legacyQuality: 'high'|'low' = 'high';
   let audioPreferences = loadAudioPreferences(storage);
@@ -175,11 +174,11 @@ export function createScreens(context: ScreenContext) {
     const index=capstone>=0?capstone:best, tier=offers[index].tier;
     const cue=capstone>=0?'capstone-reveal':([null,'rarity-enhanced','rarity-prototype','rarity-experimental'] as const)[tier];
     if(cue) revealTimer=window.setTimeout(()=>{
-      if(game.status==='reward'&&!pendingSignal&&!context.graphicsLost()) playUiCue(audio,cue);
+      if(game.status==='reward'&&!context.graphicsLost()) playUiCue(audio,cue);
     },50+index*60+tier*10);
   }
 
-  function commitReward(key?: string, signal?: RewardSourceId, deliberate = false, hazard = false, form?: ModuleDecision): void {
+  function commitReward(key?: string, form?: ModuleDecision): void {
     if(context.graphicsLost()||recoveryPending||game.status!=='reward') return;
     if(bonusPulse)return;
     const picked=game.rewardOffers.find(offer=>offer.key===key),wasBonus=game.expedition.run.bonusDraft;
@@ -188,7 +187,7 @@ export function createScreens(context: ScreenContext) {
       const pin=game.expedition.run.recipePin;
       const completing=pin&&picked?.station===pin&&!game.expedition.build.stationCards?.includes(pin);
       const logistics=game.rewardSource==='logistics';
-      if(!game.chooseOffer(key,signal,hazard,form)) return;
+      if(!game.chooseOffer(key,form)) return;
       if(completing&&game.expedition.build.stationCards?.includes(pin)) {
         const name=stationCard(pin)?.definition.name;
         if(name) recipeReceipt={revision:game.roomRevision,name,logistics};
@@ -199,10 +198,8 @@ export function createScreens(context: ScreenContext) {
       }
       if(module?.kind==='exchange'&&(form==='a'||form==='b'))claimFieldCard(module.amplifier);
       else if(picked)claimFieldCard(fieldCardId(picked));
-    } else if(!game.claimResources(null,signal,hazard)) return;
-    pendingSignal=undefined;
+    } else if(!game.claimResources(null)) return;
     pendingHandling=undefined;
-    if(deliberate) playUiCue(audio,'signal-select');
     if(key!==undefined) playUiCue(audio,picked?.kind==='overclock'?'overclock-acquired':'boon-acquired');
     if(picked&&!wasBonus&&game.expedition.run.bonusDraft){
       installedBonus=game.expedition.run.bonusDraftReason?undefined:{node:game.node.id,offer:picked};
@@ -217,84 +214,6 @@ export function createScreens(context: ScreenContext) {
       return;
     }
     syncScreen();
-  }
-
-  function showSignals(root: HTMLElement): void {
-    const panel=root.querySelector<HTMLElement>('[data-reward-step]');
-    if(!panel||!pendingSignal||!secondary) return;
-    const {key,options,form}=pendingSignal;
-    panel.dataset.rewardStep='signal';
-    for(const child of panel.children) {
-      if(!(child instanceof HTMLElement)||child.matches('.save-note')) continue;
-      if(!child.matches('.choice-grid')) child.inert=true;
-      else for(const card of child.querySelectorAll<HTMLButtonElement>('[data-mutation]')) {
-        card.inert=true;
-        if(card.dataset.mutation===key){
-          card.dataset.chosen='true';
-          const offer=game.rewardOffers.find(item=>item.key===key);
-          const module=offer&&game.moduleHandling(offer.key);
-          const id=offer&&(offeredHandling(game.expedition.build,offer)||(module?.kind==='exchange'?module.amplifier:null));
-          const name=card.querySelector('h3'), line=card.querySelector('.division-description');
-          const moduleLine=card.querySelector('.division-module-choice');
-          if(module&&moduleLine){
-            if(module.kind==='exchange'&&(form==='a'||form==='b')){
-              const division=DIVISIONS[boonMeta(module.amplifier).division];
-              card.dataset.tier='0';
-              card.style.setProperty('--division',division.color);
-              card.style.setProperty('--rarity','var(--division)');
-              const band=card.querySelector('.division-band');
-              if(band)band.textContent=division.short;
-              card.querySelector('.division-card-meta')?.remove();
-              card.querySelector('.division-hints')?.remove();
-              moduleLine.textContent='Exchanged Module · Standard · Level 1';
-            }else{
-              moduleLine.textContent=module.kind==='exchange'?'Take the level':
-                `${MUTATION_CATALOG[module.amplifier].name} · ${form==='a'||form==='b'?HANDLING[module.amplifier][form].name:'Original'}`;
-            }
-            name?.after(moduleLine);
-          }
-          if(id&&(form==='a'||form==='b')){
-            if(name)name.textContent=`${module?MUTATION_CATALOG[id].name:name.textContent} · ${HANDLING[id][form].name}`;
-            if(line)line.textContent=HANDLING[id][form].line;
-          }
-        }
-      }
-    }
-    const signals=document.createElement('template');
-    signals.innerHTML=secondary.signalPanel(game,options,key,form);
-    (panel.querySelector('.choice-grid')??panel.querySelector('.requisition-header'))?.after(signals.content);
-    root.querySelectorAll<HTMLButtonElement>('[data-signal]').forEach(button=>button.addEventListener('click',()=>{if(button.isConnected&&pendingSignal)commitReward(key,button.dataset.signal as RewardSourceId,true,button.hasAttribute('data-hazard'),form);}));
-    root.querySelector('[data-signal-back]')?.addEventListener('click',backFromSignal);
-    bindRecipePins(root);
-  }
-
-  function backFromSignal(): void {
-    if(!pendingSignal||context.graphicsLost()||recoveryPending) return;
-    const {key,form}=pendingSignal, root=el('overlay'), panel=root.querySelector<HTMLElement>('[data-reward-step]');
-    const revision=game.expedition.heldSpread;
-    pendingSignal=undefined;
-    if(form&&key){
-      game.holdRewardChoice(key);
-      pendingHandling={key,selected:form,run:game.expedition.run};
-      syncScreen(true);
-      return;
-    }
-    game.holdRewardChoice(null);
-    if(revision&&revision!=='current'){
-      syncScreen(true);
-      const cards=Array.from(root.querySelectorAll<HTMLButtonElement>('[data-mutation]'));
-      (cards.find(card=>card.dataset.mutation===key)??cards[0]??root.querySelector<HTMLButtonElement>('#claim,#salvage'))?.focus({preventScroll:true});
-      return;
-    }
-    if(!panel)return;
-    panel.querySelector('.division-signals')?.remove();
-    panel.dataset.rewardStep='cards';
-    for(const child of panel.children) if(child instanceof HTMLElement) child.inert=false;
-    for(const card of panel.querySelectorAll<HTMLButtonElement>('[data-mutation]')){
-      card.inert=false;delete card.dataset.chosen;
-      if(card.dataset.mutation===key) card.focus({preventScroll:true});
-    }
-    if(!key) root.querySelector<HTMLElement>('#claim,#salvage')?.focus({preventScroll:true});
   }
 
   function showHandling(root: HTMLElement): void {
@@ -326,9 +245,8 @@ export function createScreens(context: ScreenContext) {
   }
 
   function openReward(key?: string, form?: ModuleDecision): void {
-    if(bonusPulse||pendingSignal||context.graphicsLost()||recoveryPending||game.status!=='reward') return;
+    if(bonusPulse||context.graphicsLost()||recoveryPending||game.status!=='reward') return;
     const offer=game.rewardOffers.find(card=>card.key===key);
-    const root=el('overlay');
     if(offer&&(offeredHandling(game.expedition.build,offer)||game.moduleHandling(offer.key))&&!form){
       if(pendingHandling)return;
       game.holdRewardChoice(offer.key);
@@ -336,15 +254,8 @@ export function createScreens(context: ScreenContext) {
       syncScreen(true);
       return;
     }
-    const module=key&&game.moduleHandling(key);
-    if(module&&form&&!game.holdRewardChoice(key,form))return;
-    const options=game.signalOptions(key);
-    if(options.length<2&&!game.hazardOptions(key).length) {commitReward(key,options[0],false,false,form);return;}
-    if(!module)game.holdRewardChoice(key??'claim',form);
-    pendingSignal={key,options,form,run:game.expedition.run};
-    if(pendingHandling){pendingHandling=undefined;syncScreen(true);}
-    else showSignals(root);
-    root.querySelector<HTMLElement>('[data-signal]')?.focus({preventScroll:true});
+    // Taking the card (or salvaging) is the whole decision: the game deals the next Cache.
+    commitReward(key,form);
   }
 
   function bindRecipePins(root: HTMLElement) {
@@ -385,14 +296,10 @@ export function createScreens(context: ScreenContext) {
         }
         const inLoadoutCatalog=!!button.closest('.loadout-recipes');
         if(!isStationLinkId(id)||!game.pinRecipe(id))return;
-        if(pendingSignal){
-          const {key,form}=pendingSignal;
-          pendingSignal={key,form,options:game.signalOptions(key),run:game.expedition.run};
-        }
         syncScreen(true);
         const catalog=inLoadoutCatalog?root.querySelector<HTMLDetailsElement>('.loadout-recipes'):null;
         if(catalog)catalog.open=true;
-        const replacement=(catalog??root.querySelector('.division-signals')??root).querySelector<HTMLButtonElement>(`[data-recipe-pin="${id}"]`);
+        const replacement=(catalog??root).querySelector<HTMLButtonElement>(`[data-recipe-pin="${id}"]`);
         for(let disclosure=replacement?.closest('details');disclosure;disclosure=disclosure.parentElement?.closest('details'))disclosure.open=true;
         replacement?.focus({preventScroll:!catalog});
       });
@@ -433,14 +340,14 @@ export function createScreens(context: ScreenContext) {
       if(!hasAudioDirector(audio as object)) audio.pauseAll(); syncScreen(true);
     });
     listen('reroll',()=>{const index=[...root.querySelectorAll('[data-mutation]')].indexOf(document.activeElement!);
-      if(!bonusPulse&&!pendingSignal&&!pendingHandling&&game.reroll()) {
+      if(!bonusPulse&&!pendingHandling&&game.reroll()) {
         playUiCue(audio,'reroll');syncScreen(true);revealDraft();
         const card=root.querySelectorAll<HTMLButtonElement>('[data-mutation]')[index];
         (card&&!card.disabled?card:root.querySelector<HTMLButtonElement>('[data-mutation]:not(:disabled)'))?.focus({preventScroll:true});
       }});
     listen('retry-rig',()=>{playUiCue(audio,'confirm');start(false,true,activeLiaison());});
     listen('claim',()=>openReward());
-    // Passing on a Cache takes the same path as an empty one: signal step, then the salvage receipt.
+    // Passing on a Cache takes the same path as an empty one.
     listen('salvage',()=>{if(game.salvageValue>0)openReward();});
     root.querySelectorAll<HTMLButtonElement>('[data-mutation]').forEach(button=>button.addEventListener('click',()=>openReward(button.dataset.mutation)));
     listen('accept-contract',()=>{if(game.acceptContract()){syncScreen(true);el('overlay').querySelector<HTMLElement>('[data-route]')?.focus();}});
@@ -510,18 +417,11 @@ export function createScreens(context: ScreenContext) {
         saveFieldRecord(storage,fieldRecord);
       }
     }else if(status!=='menu')fieldChange=undefined;
-    if(pendingSignal&&(status!=='reward'||pendingSignal.run!==run))pendingSignal=undefined;
     if(pendingHandling&&(status!=='reward'||pendingHandling.run!==run))pendingHandling=undefined;
-    if(status==='reward'&&!pendingSignal&&!pendingHandling&&!bonusPulse&&!context.graphicsLost()){
-      const held=game.pendingRewardChoice,key=held===null||held==='claim'?undefined:held;
-      if(held){
-        const offer=game.rewardOffers.find(card=>card.key===key), form=game.pendingRewardDecision??undefined;
-        if(!form&&offer&&(offeredHandling(game.expedition.build,offer)||game.moduleHandling(offer.key)))pendingHandling={key:offer.key,run};
-        else {
-          const options=game.signalOptions(key);
-          if(options.length>=2||game.hazardOptions(key).length)pendingSignal={key,options,form,run};
-        }
-      }
+    if(status==='reward'&&!pendingHandling&&!bonusPulse&&!context.graphicsLost()){
+      // Only a pick that still has its form to choose is held across Continue.
+      const held=game.pendingRewardChoice,offer=held===null?undefined:game.rewardOffers.find(card=>card.key===held);
+      if(offer&&!game.pendingRewardDecision&&(offeredHandling(game.expedition.build,offer)||game.moduleHandling(offer.key)))pendingHandling={key:offer.key,run};
     }
     if (context.graphicsLost() && !recoveryPending) {
       recoveryPending=true;recoveryStatus=status;
@@ -612,10 +512,8 @@ export function createScreens(context: ScreenContext) {
     revealTitleLayers(root);
     if(resultExpanded) root.querySelector<HTMLDetailsElement>('.result-details')?.setAttribute('open','');
     bindActions(root);
-    if(!graphicsBlocked&&pendingSignal) showSignals(root);
     const focusReplacement=focusId?root.querySelector<HTMLElement>(`[id="${focusId}"]`):null;
-    if(!graphicsBlocked&&pendingSignal) root.querySelector<HTMLElement>('[data-signal]')?.focus({preventScroll:true});
-    else if(!graphicsBlocked&&pendingHandling) showHandling(root);
+    if(!graphicsBlocked&&pendingHandling) showHandling(root);
     else if(status==='dead'&&status!==previousStatus&&!graphicsBlocked) (root.querySelector<HTMLElement>('#start.primary')??root.querySelector<HTMLElement>('#retry-rig'))?.focus({preventScroll:true});
     else if(focusReplacement instanceof HTMLButtonElement&&focusReplacement.disabled&&focusId?.startsWith('purchase-')) (root.querySelector<HTMLElement>('[data-purchase]:not(:disabled)')??root.querySelector<HTMLElement>('#claim'))?.focus({preventScroll:true});
     else if(focusReplacement) focusReplacement.focus({preventScroll:true});
@@ -678,12 +576,6 @@ export function createScreens(context: ScreenContext) {
         const step=event.key==='ArrowLeft'||event.key==='ArrowUp'?-1:1;
         buttons[(index+step+buttons.length)%buttons.length]?.focus();
       }else if(/^[1-3]$/.test(digit)){event.preventDefault();buttons.filter(button=>button.dataset.handling)[Number(digit)-1]?.click();}
-      return;
-    }
-    if(status==='reward'&&pendingSignal) {
-      if(event.key==='Escape'||event.key==='Backspace') {event.preventDefault();backFromSignal();}
-      else {const digit=/^Digit[1-4]$/.test(event.code)?event.code.slice(-1):event.key;
-        if(/^[1-4]$/.test(digit)){event.preventDefault();const index=Number(digit)-1;root.querySelectorAll<HTMLButtonElement>(index<2?'[data-signal]:not([data-hazard])':'[data-signal][data-hazard]')[index%2]?.click();}}
       return;
     }
     if(event.key==='Escape') {

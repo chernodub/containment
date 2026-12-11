@@ -26,7 +26,7 @@ All fonts must load from `public/fonts/`; CDN font requests, console/page errors
 
 ## Native desktop playtest (`npm run playtest`)
 
-Drives the production build through real Playwright mouse and keyboard inputs (`InputController`) from Title → Starting Cache → 20-room campaign. The bot chooses a card and, when available, a signal for the next draft. It also handles signals when leaving supply and medical stops.
+Drives the production build through real Playwright mouse and keyboard inputs (`InputController`) from Title → Starting Cache → 20-room campaign. The bot chooses a card; the game itself deals the next draft's Cache when the card is claimed (there is no signal step). Leaving a supply or medical stop deals the next Cache the same way.
 
 ```sh
 npm run playtest:smoke
@@ -38,16 +38,16 @@ npm run playtest:sim -- --rigs=mixed --policy=random --seed=1729
 ```
 
 - `--rig=breacher|cryo|pyro|arc|mixed` selects a preferred Division, not an equipped preset. The sim and native batch also accept comma-separated `--rigs` and default to all four Divisions plus `mixed` (no preference). The individual native runner accepts either spelling for one preferred Division.
-- `--policy=focused|random` selects the shared draft policy. Focused prioritizes capstones and filling empty slots, then equipped augments and rarity. Random chooses cards and signals from a separate run-seeded stream. Combat policy is unchanged.
+- `--policy=focused|random` selects the shared draft policy. Focused prioritizes capstones and filling empty slots, then equipped augments and rarity. Random chooses cards from a separate run-seeded stream. Combat policy is unchanged.
 - `--seed=<u32>`, `--rooms=1..20`, `--label=<name>`.
 - `--assisted`: 15% incoming damage for late-content reachability (kept separate from organic balance cohorts).
 - `--checkpoints`: exercises reload + Continue rollback boundaries across screens.
 - `--legacy`: starts the supported v2 `reactor-vault` Queen graph via the guarded initializer.
 - `--realtime`: observes normal `requestAnimationFrame` pacing (`playtest:smoke` and default `playtest` step fixed 60 Hz ticks with native held input).
-- `npm run playtest:sim` (`scripts/nextgen/playtest/sim.mjs`): fast render-free deterministic simulation sweeps using the shared bot policy. Boon-system flags: `--hazard=never|healthy|always` (take hazard signals; each draft receipt carries `hazardTaken` and `hazardKind`: `hits`, `jam`, `brood`, `lockout`, `swift` or `misfire`, plus `hazardHealed` or `hazardCredits` where the wager paid on the spot), `--liaison=none|match`, `--preset` (start with the full kit), `--policy=random` (cards and signals at random) and `--grant=<boon>@<sector>[,…]` (diagnostic: add a card the draft did not deal from that sector on, through the normal recipe check, to measure a card the bots rarely reach; the report lists what was `granted`). Each run and each room also reports `damageByCard` and `suitByCard`, the per-card damage and suit-restore credit the player is shown. A report also records the last stop's `fittingOffered`, the `finalFitting` it bought, every `servicePurchases` entry and, after a fitting, which other services it could no longer afford (`fittingUnaffordable`).
+- `npm run playtest:sim` (`scripts/nextgen/playtest/sim.mjs`): fast render-free deterministic simulation sweeps using the shared bot policy. Boon-system flags: `--hazard=never|healthy|always` (still accepted and ignored: wagers are retired and the game deals the Cache; receipts keep the `hazardTaken` and `hazardKind` fields for old reports), `--liaison=none|match`, `--preset` (start with the full kit), `--policy=random` (cards at random) and `--grant=<boon>@<sector>[,…]` (diagnostic: add a card the draft did not deal from that sector on, through the normal recipe check, to measure a card the bots rarely reach; the report lists what was `granted`). Each run and each room also reports `damageByCard` and `suitByCard`, the per-card damage and suit-restore credit the player is shown. A report also records the last stop's `fittingOffered`, the `finalFitting` it bought, every `servicePurchases` entry and, after a fitting, which other services it could no longer afford (`fittingUnaffordable`).
 
-Draft receipts log depth, source, offered keys/classes/Divisions/tiers, chosen key and the offered
-and chosen signals. Reports include `policy`, `preferredDivision`, `kitFullDepth`, and `finalBuild`
+Draft receipts log depth, source, offered keys/classes/Divisions/tiers, chosen key and the dealt
+Cache (`dealt`, with `signalOptions` holding that one source and `chosenSignal` the same value). Reports include `policy`, `preferredDivision`, `kitFullDepth`, and `finalBuild`
 with the final kit, owned boons and ranks, Resonance, Cross-links and Singulars. Balance and
 campaign summaries group by policy and preferred Division and include win rate, median depth and
 clear time, capstone shares, average picked rarity, Overclock picks per run and per-card offer,
@@ -113,10 +113,10 @@ fixtures can opt into `startRun(seed, {rigSelect:true, rig:id})`,
 or use `gotoRoom(room, {rig:id})`. `grantOffer(key)` commits a currently offered card.
 `setKit(kit, ranks?)` validates and equips a fixture kit. `stageDraft({source, depth, kit, boons,
 ranks, tier})` selects a real seeded reward matching the requested source and optional rarity.
-It also accepts `offerKey`, `cardClass`, `requiresSignal` and `requiresBonus` for focused capture staging.
+It also accepts `offerKey`, `cardClass`, `requiresSignal` (the game must deal a next Cache after the card) and `requiresBonus` for focused capture staging.
 
 Cache scenarios are `cache-starting`, `cache-division`, `cache-experimental`, `cache-crosslink`,
-`cache-singular`, `cache-logistics`, `cache-overclock`, `cache-bonus`, and `cache-signal`. Combat and pause
+`cache-singular`, `cache-logistics`, `cache-overclock`, and `cache-bonus`. Combat and pause
 scenarios are `hud-empty-slots`, `hud-mixed-kit`, and `loadout-mixed`.
 
 

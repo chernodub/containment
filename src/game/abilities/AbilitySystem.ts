@@ -1,7 +1,7 @@
 import type {AugmentId} from './augmentCatalog';
 import { sweptCircle } from '../combat/enemyContact';
 import { sweptLinkContact } from './linkGeometry';
-import { ABILITY_CATALOG, ABILITY_SLOTS, RIG_CATALOG, DASH_DURATION_MS, DASH_INVULNERABLE_MS, PYRO_DASH_INVULNERABLE_MS } from './catalog';
+import { ABILITY_CATALOG, ABILITY_SLOTS, RIG_CATALOG, DASH_DURATION_MS, DASH_INVULNERABLE_MS, PYRO_DASH_INVULNERABLE_MS, SLAM_RADIUS, RAILBREAKER_WIDTH } from './catalog';
 import type { AbilitiesSnapshot, AbilityDefinition, AbilityEvent, AbilityId, AbilitySlot, AbilityZoneSnapshot, DeployableSnapshot, RigId } from './contract';
 import { abilityKey } from '../roguelike/divisions';
 import { statValue, TWIN_RUNWAY_OFFSET } from '../roguelike/boonStats';
@@ -85,7 +85,6 @@ export interface AbilityHost {
 }
 type SlotState = { cooldowns: number[]; cast: number; active: number };
 type Placement = PowerPlacement;
-const SLAM_RADIUS = 230;
 type Cast = { id: AbilityId; x: number; y: number; angle: number; target: AbilityPoint; remaining: number; placements?: readonly Placement[]; radius?: number; ground?: AbilityPoint };
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 type Zone = Mutable<AbilityZoneSnapshot> & { tick: number; pulses: number; damage: number; source: AbilityId; purpose?: 'fissure' | 'ice-road' | 'core' };
@@ -735,7 +734,7 @@ export class AbilitySystem {
         const potency = this.potency(cast.id), damage = abilityStat(cast.id, 'hit');
         const end = { x: cast.x + Math.cos(cast.angle) * 900, y: cast.y + Math.sin(cast.angle) * 900 };
         for (const t of this.host.targets().slice(0, ABILITY_LIMITS.targets)) {
-          if (segmentDistance(t, cast, end) > 22 + t.radius || !this.host.visible(cast, t)) continue;
+          if (segmentDistance(t, cast, end) > RAILBREAKER_WIDTH / 2 + t.radius || !this.host.visible(cast, t)) continue;
           const px = -Math.sin(cast.angle), py = Math.cos(cast.angle), positive = this.wallDistance(t, px, py), negative = this.wallDistance(t, -px, -py);
           const side = Math.abs(positive - negative) < .5 ? ((t.x - cast.x) * px + (t.y - cast.y) * py < 0 ? -1 : 1) : positive < negative ? 1 : -1;
           this.host.launch(t, px * 4800 * side, py * 4800 * side, undefined, cast.id); this.hit(cast.id, potency, t, damage); ids.push(t.id);

@@ -3,6 +3,8 @@ import type {DepthGame} from '../DepthGame';
 import type {StoryRoom} from '../game/roguelike/storyRooms';
 import {generateRun} from '../game/roguelike/run';
 import {ROOM_STORY_ROUTE} from '../game/roguelike/storyRooms';
+import {lessonChips} from './lessonChips';
+import {CARD_ICONS} from './cardFace';
 
 /** A single actionable line; authored objectives remain verbatim in the record. */
 export function combatObjective(id: string | undefined, fallback: string): string {
@@ -32,11 +34,12 @@ export function combatStoryWarning(room: StoryRoom | undefined): string {
 const escape = (text: string) => text.replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]!));
 const recordText = (room: StoryRoom) => `<p class="record-objective">${escape(room.objective)}</p>${room.story ? `<p class="record-story">${escape(room.story)}</p>` : ''}`;
 
-/** Native clear boundaries show a one-line banner; the full record is one disclosure away. */
+/** Native clear boundaries show one line: the room, the first payments as icons with counts, a Log and a dismiss. The words live in the Log. */
 export function clearRoomRecord(game: DepthGame): string {
   const room = game.storyRoom;
   const lessons = getClosingLessons(game);
-  const payment = lessons.length ? `<div class="record-first-payment" role="status">${lessons.map(lesson=>`<span>${escape(lesson.text)}</span>`).join('')}</div>` : '';
+  const payment = lessons.length ? `<div class="record-first-payment" role="status">${lessonChips(lessons)}</div>` : '';
+  const dismiss = `<button id="skip-clear-record" class="quiet cf-icon-btn" aria-label="Dismiss room record" title="Dismiss">${CARD_ICONS.close}</button>`;
   if (!room) return payment ? `<aside class="room-record"><span class="record-title"><b>Sector Clear</b></span>${payment}</aside>` : '';
   if (!['reward', 'route'].includes(game.status) || !game.expedition.run.completedNodeIds.includes(game.node.id)) return '';
   // Weapons are one entry against many cards and would lead most rooms: the third place is kept for a card the player picked,
@@ -47,8 +50,9 @@ export function clearRoomRecord(game: DepthGame): string {
   if (picked && !top.includes(picked)) top.splice(Math.min(2, top.length), 1, picked);
   const restored = getSuitCredit(game, 'room')[0];
   const parts = [...top.map(row => `${row === promoted ? 'Your card: ' : ''}${escape(row.name)} ${Math.round(row.share * 100)}%`), ...(restored ? [`${escape(restored.name)} restored ${restored.amount} ${restored.kind}`] : [])];
-  const credit = parts.length ? ` <span class="room-credit">› ${top.length ? 'Top damage: ' : ''}${parts.join(' · ')}</span>` : '';
-  return `<aside class="room-record" aria-label="Room clear record"><span class="record-title"><b>${payment?'Sector Clear':'Clear'}</b> · ${escape(room.name)}${payment?'':credit}</span><details class="record-context"><summary>Log</summary><div class="record-log">${room.story ? `<p class="record-story">${escape(room.story)}</p>` : ''}<p class="record-objective">${escape(room.objective)}</p><p class="record-status">${escape(game.storyStatus)}</p></div></details><button id="skip-clear-record" class="quiet" aria-label="Dismiss room record">Dismiss</button>${payment}</aside>`;
+  const credit = parts.length ? `<p class="record-credit"><span class="room-credit">${top.length ? 'Top damage: ' : ''}${parts.join(' · ')}</span></p>` : '';
+  const said = lessons.length ? `<p class="record-payments">${lessons.map(lesson => escape(lesson.text)).join(' · ')}</p>` : '';
+  return `<aside class="room-record" aria-label="Room clear record"><span class="record-title"><b>${payment?'Sector Clear':'Clear'}</b> · ${escape(room.name)}</span>${payment}<details class="record-context"><summary aria-label="Log" title="Log">${CARD_ICONS.log}</summary><div class="record-log">${said}${credit}${room.story ? `<p class="record-story">${escape(room.story)}</p>` : ''}<p class="record-objective">${escape(room.objective)}</p><p class="record-status">${escape(game.storyStatus)}</p></div></details>${dismiss}</aside>`;
 }
 
 /** Skipping a beat never removes it from the pause archive, including on Continue. */

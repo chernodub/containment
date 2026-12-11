@@ -34,11 +34,17 @@ export type GunneryCue = Readonly<{
   to: Point;
   width: number;
   recipients: readonly number[];
+  /**
+   * Switchyard only: bodies on one flank too close to call. The branch will take one of them, so the cue
+   * shows that side (`from` to `to`) and lights none of them: `recipients` is empty.
+   */
+  either?: readonly number[];
+  side?: -1 | 1;
   firingTarget: number;
   readiness: 'line-up' | 'fire-now';
   needsRemark?: true;
   iceLineUp?: 'fresh mark needed' | 'gun not ready' | 'airborne reservation' | 'projected lane empty' | 'shot blocked' | 'mark leaving the shot' |
-    'chill expires before contact' | 'mark or link unavailable at contact';
+    'chill expires before contact' | 'mark or link unavailable at contact' | 'shot kills the receiver';
   futile?: true;
 }>;
 
@@ -50,9 +56,12 @@ type CueHost<T extends Target> = {
   /**
    * `contested`: a warned hatch arrival will catch the round first. `blocked`: nothing is left to reach the target.
    * `obstructed` (moving shots): a body would take the round first if it stayed where it is now.
+   * `felled`: bodies this same discharge kills on contacts that land before the first one on the target.
    */
   shot(target: T, moving?: boolean): { reaches: boolean; primary: boolean; contactMs: number; dueMs: number; lethal: boolean;
-    contested: boolean; blocked: boolean; obstructed: boolean };
+    contested: boolean; blocked: boolean; obstructed: boolean; felled: readonly number[] };
+  /** Staggered or fixed in place for the whole of the next `ms`, so its position is not a forecast. */
+  steady(target: T, ms: number): boolean;
   /** An effect already winding up will kill or throw this body within `ms`. */
   slam(target: T, ms: number): 'kills' | 'throws' | undefined;
   incoming(target: T, beforeMs: number, accepts: (ms: number, from: Point, root: object, primary: boolean, lethal: boolean, revision: number) => boolean, moving?: boolean): boolean;
@@ -69,6 +78,11 @@ type CueHost<T extends Target> = {
 const ENTRY_INSET = 6;
 /** Extra flight to a mark that a Seismic Slam throws while the round is in the air. */
 const THROWN_DELAY = 100;
+/**
+ * Two flank candidates this close in range to the mark are not ordered by a forecast over one flight: moving
+ * bodies end up about this far from where their present stride puts them, one time in ten.
+ */
+const FLANK_SWAY = 8;
 
 /** Transient room state. Replayed checkpoints deliberately cannot prime it. */
 export class GunneryRuntime {
@@ -149,16 +163,23 @@ export class GunneryRuntime {
     }).sort((a,b)=>a.along-b.along||a.target.id-b.target.id).map(entry=>entry.target);
   }
 
-  /** Switchyard's two flank recipients, the same search used by the payment. */
-  private static branches<T extends Target>(seed: T, from: Point, candidates: readonly T[]) {
+  /** Which side of the shot line, seen from the mark. Zero is dead on it and belongs to neither flank. */
+  private static side(seed: Point, from: Point, target: Point) {
+    return Math.sign((target.x - seed.x) * (from.y - seed.y) - (target.y - seed.y) * (from.x - seed.x));
+  }
+
+  /** Each flank's candidates in Switchyard's range, nearest the mark first. */
+  private static flanks<T extends Target>(seed: T, from: Point, candidates: readonly T[]) {
     const range = GunneryRuntime.stat(SWITCHYARD.id, 'range');
     const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
     const targets = candidates.filter(target => distance(seed, target) <= range)
       .sort((a, b) => distance(a, seed) - distance(b, seed) || a.id - b.id);
-    return [-1, 1].flatMap(sign => {
-      const target = targets.find(target => sign * ((target.x - seed.x) * (from.y - seed.y) - (target.y - seed.y) * (from.x - seed.x)) > 0);
-      return target ? [target] : [];
-    });
+    return ([-1, 1] as const).map(sign => ({ sign, targets: targets.filter(target => GunneryRuntime.side(seed, from, target) === sign) }));
+  }
+
+  /** Switchyard's two flank recipients, the same search used by the payment. */
+  private static branches<T extends Target>(seed: T, from: Point, candidates: readonly T[]) {
+    return GunneryRuntime.flanks(seed, from, candidates).flatMap(flank => flank.targets.slice(0, 1));
   }
 
   /**
@@ -200,9 +221,13 @@ export class GunneryRuntime {
       // A body already in the strip is judged where it is heading. One that has yet to enter must be
       // clearly inside by then: a forecast that only grazes the edge misses as often as not.
       const settled = projected ? this.iceLane(host.position(seed, ms), from, ahead, ENTRY_INSET) : undefined;
-      const forecastRecipients = projected?.candidates.filter(target =>
+      const reachable = projected?.candidates.filter(target =>
         (lane?.candidates.some(now => now.id === target.id) || settled?.candidates.some(deep => deep.id === target.id)) &&
         !host.incoming(target, ms, (_eta, _origin, _root, _primary, lethal) => lethal)) ?? [];
+      // This discharge reaches the lane before it reaches the mark: a body its own pellets kill there is
+      // gone by the time the strip is stitched.
+      const felled = reachable.length ? movingShot().felled : [];
+      const forecastRecipients = reachable.filter(target => !felled.includes(target.id));
       const retainsRecipient = forecastRecipients.length > 0;
       const incoming = retainsRecipient && host.incoming(seed, ms, (eta, origin, root, _primary, lethal, revision) =>
         eta < ms && root !== mark.shot && (lethal || this.swap !== revision) &&
@@ -217,7 +242,8 @@ export class GunneryRuntime {
           !movingShot().reaches ? 'mark leaving the shot' :
           !host.cryo(seed.id, ms) ? 'chill expires before contact' :
           !this.ready(ICE_STITCH.id, now + ms) ? 'mark or link unavailable at contact' :
-          incoming ? 'airborne reservation' : !retainsRecipient ? 'projected lane empty' : undefined;
+          incoming ? 'airborne reservation' : retainsRecipient ? undefined :
+          reachable.length ? 'shot kills the receiver' : 'projected lane empty';
         cues.push({ readiness: iceLineUp ? 'line-up' : 'fire-now', iceLineUp, ...(needsRemark ? {needsRemark:true} : {}),
           link: ICE_STITCH.id, from: { x: seed.x, y: seed.y }, to: lane.endpoint,
           width: lane.width, firingTarget: seed.id, recipients: (iceLineUp && lane.candidates.length ? lane.candidates : forecastRecipients).slice(0, cap).map(target => target.id) });
@@ -228,34 +254,59 @@ export class GunneryRuntime {
       // The round, the shock deadline and each flank are all read where and when the moving contact happens.
       const shot = movingShot(), ms = shot.contactMs, due = shot.dueMs;
       const minimum = GunneryRuntime.stat(SWITCHYARD.id, 'distance');
-      const branchesAt = (eta: number, origin: Point) => {
+      const body = (id: number) => host.targets().find(target => target.id === id)!;
+      const flanksAt = (eta: number, origin: Point, gone: readonly number[] = []) => {
         const at = host.position(seed, eta, true);
-        if (Math.hypot(at.x - origin.x, at.y - origin.y) < minimum) return [];
-        return GunneryRuntime.branches(at, origin, host.targets()
-          .filter(target => target.id !== seed.id && target.health > 0 && !target.arrivalProtected)
-          .map(target => host.position(target, eta, true)).filter(target => host.visible(at, target)));
+        const candidates = Math.hypot(at.x - origin.x, at.y - origin.y) < minimum ? [] : host.targets()
+          .filter(target => target.id !== seed.id && target.health > 0 && !target.arrivalProtected && !gone.includes(target.id))
+          .map(target => host.position(target, eta, true)).filter(target => host.visible(at, target));
+        return { at, sides: GunneryRuntime.flanks(at, origin, candidates) };
       };
       const lands = host.canDischarge && shot.reaches && !shot.blocked && !(this.swap !== undefined && shot.contested) &&
         // A mark about to be thrown is caught later than it looks.
         host.grid(seed.id, host.slam(seed, due) ? due + THROWN_DELAY : due) && !remarked(ms);
-      const projected = (lands ? branchesAt(due, from) : []).filter(flank => {
-        const body = host.targets().find(target => target.id === flank.id)!;
-        return host.slam(body, due) !== 'kills' &&
-          !host.incoming(body, ms, (_eta, _origin, _root, _primary, lethal) => lethal, true);
-      });
+      // A body this discharge's own pellets kill on the way is passed over: the branch goes to the next one out.
+      const contact = lands ? flanksAt(due, from, shot.felled) : undefined;
+      const survives = (flank: T) => host.slam(body(flank.id), due) !== 'kills' &&
+        !host.incoming(body(flank.id), ms, (_eta, _origin, _root, _primary, lethal) => lethal, true);
+      const projected: T[] = [], contests: { sign: -1 | 1; either: T[] }[] = [];
+      for (const { sign, targets } of contact?.sides ?? []) {
+        const [nearest] = targets;
+        if (!nearest) continue;
+        const reach = (target: T) => Math.hypot(target.x - contact!.at.x, target.y - contact!.at.y);
+        const close = targets.filter(target => reach(target) - reach(nearest) < FLANK_SWAY);
+        // Bodies all held where they are keep their order. Otherwise a near tie names nobody.
+        const either = close.length > 1 && !close.every(target => host.steady(body(target.id), due)) ? close.filter(survives) : [];
+        if (either.length > 1) contests.push({ sign, either });
+        else if (either.length) projected.push(either[0]);
+        else if (survives(nearest)) projected.push(nearest);
+      }
       const incoming = lands && host.incoming(seed, ms, (eta, origin, root) =>
         root !== mark.shot && this.ready(SWITCHYARD.id, now + eta) && host.grid(seed.id, eta) &&
-        branchesAt(eta, origin).length > 0, true);
+        flanksAt(eta, origin).sides.some(side => side.targets.length), true);
       const needsRemark = this.swap !== undefined && !shot.primary;
-      const payable = !needsRemark && !incoming && projected.length > 0;
+      const payable = !needsRemark && !incoming && (projected.length > 0 || contests.length > 0);
+      const remark = needsRemark ? { needsRemark: true as const } : {};
       // Each flank is lit by its own forecast: one flank that will still be there never vouches for the other.
       // A body that moves into a flank before contact is drawn too, so its paying shot stays offered.
-      const flanks = GunneryRuntime.branches(seed, from, live([seed.id], seed));
+      const flanks = GunneryRuntime.branches(seed, from, live([seed.id], seed))
+        .filter(target => !contests.some(contest => contest.sign === GunneryRuntime.side(seed, from, target) ||
+          contest.either.some(other => other.id === target.id)));
       if (payable) for (const arriving of projected) if (!flanks.some(target => target.id === arriving.id))
-        flanks.push(host.targets().find(target => target.id === arriving.id)!);
+        flanks.push(body(arriving.id));
       for (const target of flanks)
         cues.push({ readiness: readiness(SWITCHYARD.id, ms, payable && projected.some(flank => flank.id === target.id)),
-          ...(needsRemark ? {needsRemark:true} : {}), link: SWITCHYARD.id, from: { x: seed.x, y: seed.y }, to: { x: target.x, y: target.y }, width: 0, firingTarget: seed.id, recipients: [target.id] });
+          ...remark, link: SWITCHYARD.id, from: { x: seed.x, y: seed.y }, to: { x: target.x, y: target.y }, width: 0, firingTarget: seed.id, recipients: [target.id] });
+      for (const { sign, either } of contests) {
+        // The side is drawn toward the middle of the contenders, out as far as the farthest of them.
+        const bodies = either.map(flank => body(flank.id));
+        const away = bodies.map(target => ({ x: target.x - seed.x, y: target.y - seed.y }));
+        const mean = away.reduce((sum, v) => ({ x: sum.x + v.x / (Math.hypot(v.x, v.y) || 1), y: sum.y + v.y / (Math.hypot(v.x, v.y) || 1) }), { x: 0, y: 0 });
+        const length = Math.hypot(mean.x, mean.y) || 1, out = Math.max(...away.map(v => Math.hypot(v.x, v.y)));
+        cues.push({ readiness: readiness(SWITCHYARD.id, ms, payable), ...remark, link: SWITCHYARD.id, from: { x: seed.x, y: seed.y },
+          to: { x: seed.x + mean.x / length * out, y: seed.y + mean.y / length * out }, width: 0, firingTarget: seed.id,
+          recipients: [], either: bodies.map(target => target.id), side: sign });
+      }
     }
     if (open(PILOT_LIGHT.id) && host.thermal(seed.id)) {
       const range = GunneryRuntime.stat(PILOT_LIGHT.id, 'range');

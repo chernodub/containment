@@ -2,6 +2,39 @@ import type {HudEffect} from './effects';
 
 type Cue = {x: number; y: number; life: number; kind: HudEffect['encounterCue']; beat: number};
 
+/** The encounter banners a player sees as one pictogram (and a number), keeping the sentence for the announcer and the Log.
+ *  `picture` is a pictogram name (linkGlyphs.ts) or `icon:<name>` for a HUD icon. Banners with no entry here (an authored room's own
+ *  objective) stay plain text. */
+const CUES: readonly [RegExp, string, ((match: RegExpMatchArray) => string)?][] = [
+    [/^(?:PINCER BROKEN|ESCORT BROKEN|Escort is breaking)/, 'sealed'],
+    [/^Leader down/, 'leader'],
+    [/^Crossfire opening/, 'cross'],
+    [/^Flank arriving/, 'flank'],
+    [/^(\d+) .* cut off$/, 'sealed', m => `\u00d7${m[1]}`],
+    [/^(?:Ingress sealed|Reserve cut|Grille sealed)/, 'sealed'],
+    [/^Escort (?:at|held at) the hatch|^Spitter escort incoming/, 'flank'],
+    [/^Exit open/, 'out'],
+    [/^Regroup \u00b7 next wave in (\d+)s/, 'wave', m => m[1]],
+    [/^Reinforcements stopped \u00b7 (\d+)/, 'sealed', m => `\u00d7${m[1]}`],
+    [/^Reserve breach \u00b7 (\d+)s/, 'flank', m => m[1]],
+    [/^Flank massing \u00b7 (\d+)s/, 'flank', m => m[1]],
+    [/^Flank gate open/, 'flank'],
+    [/^Hold either floor control/, 'in'],
+    [/^(?:Hold|Reach) the exit relay: (\d+)s/, 'in', m => m[1]],
+    [/^Relay charged/, 'icon:check'],
+    [/^BROOD INTERRUPTED(?: \u2014 (\d+) arrivals)?/, 'sealed', m => m[1] ? `\u00d7${m[1]}` : ''],
+    [/^(?:Warden stunned|Matron is brooding|Destroy the brood pods|Rack shutter)/, 'icon:target'],
+    [/^Sweep around the reactor/, 'flank'],
+    [/^(?:Bonus drill|Practice strike)/, 'icon:evade'],
+];
+export function cuePictogram(sentence: string): {picture: string; mark: string} | undefined {
+    for (const [pattern, picture, mark] of CUES) {
+        const match = sentence.match(pattern);
+        if (match) return {picture, mark: mark?.(match) ?? ''};
+    }
+    return undefined;
+}
+
 export class EncounterCues {
     readonly locations: Cue[] = Array.from({length: 3}, () => ({x: 0, y: 0, life: 0, kind: undefined, beat: -1}));
     private reserveCut = '';

@@ -10,6 +10,7 @@ import {fileURLToPath} from 'node:url';
 import {execFileSync,spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import {SCENARIOS,DEFAULT_ROOMS,stageCombat,stageKiting,advanceKiting,inspectFrame} from './scenarios.mjs';
+import {countCombatWords} from './combat-words.mjs';
 import {restingBodyRegions} from './brood43-mask.mjs';
 import {samplePng} from './png.mjs';
 import {assertPriorityPair} from './i10-framing-contract.mjs';
@@ -336,6 +337,7 @@ try{
     const bytes=canvasOnly?Buffer.from(await page.evaluate(()=>{const d=window.__containmentDebug;d.refresh();return d.renderer.renderer.domElement.toDataURL('image/png').split(',')[1];}),'base64'):await page.screenshot({path:resolve(out,file),animations:scenario.titleArtTimeline?'allow':'disabled'});
     if(canvasOnly)await writeFile(resolve(out,file),bytes);
     const pixels=samplePng(bytes);
+    if(scenario.state==='playing')evidence.words=await page.evaluate(countCombatWords).catch(()=>null);
     if(args.includes('--scaffold')&&await page.locator('[data-key-art-scaffold]').count()) {
      await page.locator('[data-key-art-scaffold]').evaluate(node=>node.style.display='');
      const scaffoldFile=file.replace('.png','-scaffold.png');

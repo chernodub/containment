@@ -1,4 +1,4 @@
-import {acknowledgeCombatLesson, queueClosingLesson, takeHandedOffLessonIds} from '../gameAdapter';
+import {queueClosingLesson, takeHandedOffLessonIds} from '../gameAdapter';
 import {GUNNERY, SPOTTER_SIGHT} from '../../game/roguelike/stations';
 import {takeModuleFits} from './moduleFitNotice';
 import {isHandlingId} from '../../game/roguelike/handlingVariants';
@@ -10,7 +10,8 @@ import type {WeaponId} from '../../game/combat/types';
 import {captureWeaponPointer} from './weaponInput';
 import {MasteryHints} from './MasteryHints';
 import {getAwakeningDrill, getMasteryPreview, getRoomOpening, getShipCondition, getHazardLabel, getAbilityRechargeRate} from '../gameAdapter';
-import {EncounterCues} from './EncounterCues';
+import {EncounterCues, cuePictogram} from './EncounterCues';
+import {pictogramSvg} from './linkGlyphs';
 import {TargetMarkers} from './TargetMarkers';
 import {SiegeLabel} from './SiegeLabel';
 import {getCombatDamageElement} from '../gameAdapter';
@@ -79,6 +80,24 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             nodes[id].textContent = value;
         }
     };
+    /** The objective line: plain text, or (for event banners) a pictogram with an optional key cap and count and the sentence announced. */
+    const showObjective = (sentence: string, iconic?: {picture: string; mark: string; key?: string}) => {
+        const node = nodes['room-objective'];
+        const shown = iconic ? `${iconic.picture}|${iconic.key ?? ''}|${iconic.mark}|${sentence}` : sentence;
+        if (node.dataset.drawn === shown) return;
+        node.dataset.drawn = shown;
+        layoutDirty = true;
+        if (!iconic) {node.removeAttribute('data-iconic'); node.textContent = sentence; return;}
+        node.dataset.iconic = '';
+        const words = document.createElement('span'), picture = document.createElement('span');
+        words.className = 'sr-only'; words.textContent = sentence;
+        picture.className = 'objective-picture'; picture.innerHTML = iconic.picture;
+        const parts: Node[] = [];
+        if (iconic.key) {const cap = document.createElement('kbd'); cap.textContent = iconic.key; parts.push(cap);}
+        parts.push(picture);
+        if (iconic.mark) {const mark = document.createElement('b'); mark.textContent = iconic.mark; parts.push(mark);}
+        node.replaceChildren(...parts, words);
+    };
     const hidden = (id: typeof ids[number], value: boolean) => {
         if (nodes[id].hidden !== value) {
             nodes[id].hidden = value;
@@ -101,6 +120,10 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
     const dockSegments = [weaponBank, ...slots.map(slot => slot.node)];
     const statusPanel = el('status-hud');
     const capstones = new CapstoneFeedback(nodes.hud, statusPanel, game, renderer);
+    /** Bodies a link paid, keyed by link id, from the receipt that precedes its mark; read once by that mark. */
+    const receiptCounts = new Map<string, number>();
+    /** "Hit 3 enemies" style outcomes show as a count on the mark; anything else shows the pictogram alone. */
+    const bodiesIn = (outcome?: string) => {const n = Number(outcome?.match(/\b(\d+)\s+(?:enem(?:y|ies)|bod(?:y|ies)|targets?|more)\b/i)?.[1]); return n > 1 ? n : undefined;};
     // A card that pays by restoring the suit has no hit to mark, so its first payoff is marked at the marine.
     const workStrip = new WorkStrip(statusPanel, game);
     let spotterReading: {revision: number; key: string; seconds: number; visible: () => boolean} | undefined;
@@ -138,7 +161,15 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
     document.addEventListener('keydown',onKey);document.addEventListener('keyup',onKey);
     document.addEventListener('pointermove',onPointer,{passive:true});window.addEventListener('blur',onBlur);window.addEventListener('resize',onBlur);
     const showDenial = (reason:string) => {
-        denialLife=.9;denial.textContent=reason;
+        // A denied press is a small barred mark at the cursor; the reason is announced (the slot and footprint already show it).
+        denialLife=.9;
+        if(denial.dataset.reason!==reason){
+            denial.dataset.reason=reason;
+            const words=document.createElement('span');
+            words.className='sr-only';words.textContent=reason;
+            denial.innerHTML=icon('lock');
+            denial.append(words);
+        }
         denial.style.left=`${Math.max(85,Math.min(innerWidth-85,pointerX))}px`;
         denial.style.top=`${Math.max(10,Math.min(innerHeight-80,pointerY))}px`;
     };
@@ -387,6 +418,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         if (revision !== game.roomRevision) {
             revision = game.roomRevision;
             encounterCues.clear();
+            receiptCounts.clear();
             for (const warning of warnings) warning.life = 0;
             buildReveal=0;denialLife=0;deniedPlacementLife=0;denial.hidden=true;setPlacementPreview(renderer,null);
             combatText.clear();
@@ -495,7 +527,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         capstones.sync(playing, buildKey+'|'+(build.stationCards??[]).join('|'), build);
         const moduleFits = takeModuleFits(game);
         if (moduleFits) for (const [id, message] of moduleFits) {
-            toasts.show(message, boonIcon(MUTATION_CATALOG[id]), 'reward', `boon:${id}`, DIVISIONS[boonMeta(id).division].color);
+            toasts.show(message, boonIcon(MUTATION_CATALOG[id]), 'reward', `boon:${id}`, DIVISIONS[boonMeta(id).division].color, '');
             owned.add(id);
         }
         if (buildKey !== lastBuild) {
@@ -508,7 +540,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             for (const id of owned) if (!build.mutations.some(mutation => mutation === id)) owned.delete(id);
             for (const id of build.mutations) {
                 if (buildSeen && !owned.has(id))
-                    toasts.show(`${fittedCardName(build,id)} acquired`, boonIcon(MUTATION_CATALOG[id]), 'reward', `boon:${id}`, DIVISIONS[boonMeta(id).division].color);
+                    toasts.show(`${fittedCardName(build,id)} acquired`, boonIcon(MUTATION_CATALOG[id]), 'reward', `boon:${id}`, DIVISIONS[boonMeta(id).division].color, '');
                 owned.add(id);
             }
         }
@@ -594,7 +626,16 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         const coaching = prompt === 'lesson' || prompt === 'weapon-lesson' || prompt === 'weapon';
         const plate = weaponLesson?.target;
         objectiveNode.classList.toggle('plate-key-pulse', prompt==='weapon-lesson' && !!plate && plate.armor>0 && plate.armor<plate.maxArmor*.9);
-        text('room-objective', prompt === 'story-hold' ? 'Step off — the charge holds' : prompt === 'shutter' ? 'Shutter broken · lane open' : prompt === 'weapon-lesson' ? weaponLesson?.text ?? '' : prompt === 'weapon' ? situation?.text ?? '' : prompt==='lesson' && game.coverLessonActive && !game.siege ? 'Break the Spitter’s line of sight' : ['lesson','brood','objective'].includes(prompt) ? objective : '');
+        const objectiveText = prompt === 'story-hold' ? 'Step off — the charge holds' : prompt === 'shutter' ? 'Shutter broken · lane open' : prompt === 'weapon-lesson' ? weaponLesson?.text ?? '' : prompt === 'weapon' ? situation?.text ?? '' : prompt==='lesson' && game.coverLessonActive && !game.siege ? 'Break the Spitter’s line of sight' : ['lesson','brood','objective'].includes(prompt) ? objective : '';
+        // Event banners (a cue, a cut reserve, a coaching line) are drawn as a pictogram, a key cap and a count; the sentence is announced.
+        const weaponKey = objectiveText.match(/^(\d) · /)?.[1];
+        const iconic = prompt === 'story-hold' ? {picture: pictogramSvg('out'), mark: ''}
+            : prompt === 'shutter' ? {picture: pictogramSvg('ram'), mark: ''}
+            : prompt === 'weapon' && situation ? {picture: icon(situation.weapon), mark: '', key: weaponKey}
+            : prompt === 'weapon-lesson' ? {picture: icon(weaponKey === '5' ? 'rocket' : 'plasma'), mark: '', key: weaponKey}
+            : prompt === 'lesson' && game.coverLessonActive && !game.siege ? {picture: pictogramSvg('cover'), mark: ''}
+            : prompt === 'objective' || prompt === 'brood' ? (() => {const cue = cuePictogram(objectiveText); return cue && {picture: cue.picture.startsWith('icon:') ? icon(cue.picture.slice(5)) : pictogramSvg(cue.picture), mark: cue.mark};})() : undefined;
+        showObjective(objectiveText, iconic);
         objectiveNode.classList.toggle('anchored-objective', !!anchored || coaching);
         objectiveNode.classList.toggle('coaching-objective', coaching);
         if (coaching) {
@@ -645,7 +686,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
                 if (game.checkpointWarning)
                     toasts.show(game.checkpointWarning, 'warning', 'warning', 'checkpoint');
                 else if (game.checkpointStatus === 'saved')
-                    toasts.show('Checkpoint saved', 'check', 'info', 'checkpoint');
+                    toasts.show('Checkpoint saved', 'check', 'info', 'checkpoint', '', '');
             }
             lastCheckpoint = checkpoint;
         }
@@ -686,10 +727,18 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
     hud.effect = (event: HudEffect) => {
         if (disposed || game.status !== 'playing')
             return;
-        if (event.type === 'protocol-trigger' && event.protocol) {capstones.trigger(event.protocol, !!event.firstProtocolTrigger, event.x, event.y, event.protocolNote, event.angle, event.outcome);return;}
+        if (event.type === 'protocol-trigger' && event.protocol) {
+            const count = receiptCounts.get(event.protocol);
+            receiptCounts.delete(event.protocol);
+            capstones.trigger(event.protocol, !!event.firstProtocolTrigger, event.x, event.y, event.protocolNote, event.angle, event.outcome, count);
+            return;
+        }
         // The first payoff of a card picked this run is named where it lands (at the marine for a restore), as well as on the strip.
         // A card the player already knows is named again, briefly, where it paid or did its job, unless combat text is off or reduced.
         if (event.type === 'card-paid') {
+            // A link's receipt names who was paid; the mark that follows it shows how many, as a count, never as a sentence.
+            const paid = event.stationReceipt?.recipients ?? event.flightDeckPayment?.recipients;
+            if (paid && event.card) receiptCounts.set(event.card.replace(/^boon:/, ''), paid.length);
             if (!event.card || event.stationReceipt) return;
             if (event.card === 'boon:spotter-sight' && event.outcome) {
                 const card = event.outcome === 'Staggered mark' ? workStrip.fresh(event.card) : undefined;
@@ -697,18 +746,19 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
                     queueClosingLesson(game, {id: card.fit, cardName: card.name, text: `${card.name} · ${event.outcome}`});
                     spotterFirst = {revision: game.roomRevision, key: card.fit, outcome: event.outcome};
                 } else if (preferences().combatText !== false) {
-                    toasts.show(`${SPOTTER_SIGHT.name} · ${event.outcome}`, 'loadout', 'combat', event.card, GUNNERY.color);
+                    toasts.show(`${SPOTTER_SIGHT.name} · ${event.outcome}`, 'loadout', 'combat', event.card, GUNNERY.color, '');
                 }
                 return;
             }
             const card = workStrip.fresh(event.card);
             if (card) {
-                if (!workStrip.hasReadout(card.fit)) queueClosingLesson(game, {id: card.fit, cardName: card.name, text: `${card.name} · ${event.outcome ?? 'First payment'}`});
-                capstones.card(card.fit, card.name, card.color, event.x, event.y, cardGlyph(event.card), event.outcome);
+                // The strip's line is now an icon and a number, so the sentence always waits in the Sector Clear Log.
+                queueClosingLesson(game, {id: card.fit, cardName: card.name, text: `${card.name} · ${event.outcome ?? 'First payment'}`});
+                capstones.card(card.fit, card.name, card.color, event.x, event.y, cardGlyph(event.card), event.outcome, bodiesIn(event.outcome));
                 return;
             }
             const pref = preferences(), known = pref.combatText !== false && pref.combatTextDensity !== 'reduced' ? workStrip.familiar(event.card) : undefined;
-            if (known) capstones.echo(known.fit, known.name, known.color, event.x, event.y, cardGlyph(event.card), event.outcome);
+            if (known) capstones.echo(known.fit, known.name, known.color, event.x, event.y, cardGlyph(event.card), event.outcome, bodiesIn(event.outcome));
             return;
         }
         if (event.shutterBroken) {
@@ -734,7 +784,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         threats.effect(event, game.player);
         encounterCues.effect(event, game.encounter.beat ?? -1);
         onboarding.effect(event);
-        if(event.selfBlast)toasts.show(`Your own blast · ${Math.round(event.selfBlast.radius-event.selfBlast.distance)} inside radius`, 'warning', 'warning', 'self-blast');
+        if(event.selfBlast)toasts.show(`Your own blast · ${Math.round(event.selfBlast.radius-event.selfBlast.distance)} inside radius`, 'warning', 'warning', 'self-blast', '', '');
         if (event.rocketUnarmed) showDenial('Inside arming distance');
         if (event.lethal && (event.type === 'hit' || event.type === 'acid' || event.contact)) {
             const id = event.targetId ?? event.id;
@@ -742,12 +792,12 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
                 recentKills[killCursor++ % recentKills.length] = id;
                 streak = streakWindow > 0 ? streak + 1 : 1; streakWindow = 1;
                 if (streak >= 3 && streakCooldown <= 0) {
-                    toasts.show(`Swarm broken · ${streak} down`, 'combat', 'combat', 'multikill'); streakCooldown = 2;
+                    toasts.show(`Swarm broken · ${streak} down`, 'combat', 'combat', 'multikill', '', `\u00d7${streak}`); streakCooldown = 2;
                 }
             }
         }
         if (event.type === 'pickup')
-            toasts.show('Supplies collected', 'credits', 'reward', 'pickup');
+            toasts.show('Supplies collected', 'credits', 'reward', 'pickup', '', '');
         if (event.type === 'ability' && event.ability) {
             masteryHints.effect(event.ability);
             const entry = slots.find(s => s.slot === event.ability!.slot);
@@ -762,7 +812,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
                 if (now - emptyHintAt >= 8000) {
                     emptyHintAt = now;
                     emptySlotCues.get(game)?.();
-                    if (preferences().hints !== false) toasts.show('No ability installed. Draft one from a Cache.', 'loadout', 'warning', 'empty-slot');
+                    if (preferences().hints !== false) toasts.show('No ability installed. Draft one from a Cache.', 'loadout', 'warning', 'empty-slot', '', '');
                 }
                 return;
             }
@@ -794,7 +844,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
                 entry.node.dataset.flash = 'true';
             }
             if (event.ability.phase === 'overdrive-ready')
-                toasts.show('Overdrive ready', event.ability.ability, 'reward', 'overdrive');
+                toasts.show('Overdrive ready', event.ability.ability, 'reward', 'overdrive', '', '');
             else if (entry.slot === 'overdrive' && (event.ability.phase === 'cast' || event.ability.phase === 'impact'))
                 toasts.dismiss('overdrive');
             const abilities = getAbilities(game);
@@ -814,7 +864,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             const {key, revision, outcome} = spotterFirst;
             spotterFirst = undefined;
             if (!handedOff?.has(key) && game.status === 'playing' && game.roomRevision === revision && preferences().combatText !== false) {
-                const visible=toasts.show(`${SPOTTER_SIGHT.name} · ${outcome}`, 'loadout', 'combat', key, GUNNERY.color);
+                const visible=toasts.show(`${SPOTTER_SIGHT.name} · ${outcome}`, 'loadout', 'combat', key, GUNNERY.color, '');
                 spotterReading={key,revision,visible,seconds:0};
                 workStrip.markShown(key);
             }
@@ -824,7 +874,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             if(handedOff?.has(entry.key))toasts.dismiss(entry.key);
             if(handedOff?.has(entry.key)||entry.revision!==game.roomRevision||!entry.visible()) spotterReading=undefined;
             else if(game.status==='playing'&&(entry.seconds+=elapsed)>=.9){
-                acknowledgeCombatLesson(game,entry.key);
+                // The icon was seen, not the sentence: the lesson stays queued for the Sector Clear Log.
                 spotterReading=undefined;
             }
         }

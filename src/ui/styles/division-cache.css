@@ -1,41 +1,16 @@
-/* Division Protocol reward console */
+/* Division Protocol reward console. The card face (rarity frames, art, badges, footer) lives in card-face.css. */
+@import './card-face.css';
 #overlay .draft-panel[data-reward-source] { width: min(1360px, 100%); }
 #overlay .division-comms { margin: 0 0 12px; border-left: 3px solid var(--division); padding: 5px 12px; color: #e4edf5; }
 #overlay .division-comms b { color: var(--division); }
 #overlay .division-comms small { color: #bcc9d6; }
 #overlay .division-comms.install-bonus { display: flex; align-items: center; gap: 14px; border: 1px solid color-mix(in srgb, var(--division) 55%, transparent); border-left-width: 4px; padding: 10px 14px; background: linear-gradient(90deg, color-mix(in srgb, var(--division) 22%, transparent), transparent 70%); font-size: 1.05rem; }
 #overlay .division-comms.install-bonus b { padding: 3px 10px; background: var(--division); color: #07121c; font-size: .82rem; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; }
-#overlay .draft-panel[data-reward-source] .choice-card {
-  --boon-color: var(--division);
-  --frame: color-mix(in srgb,var(--rarity) 36%,#233341);
-  --halo: transparent;
-  --gutter: 16px;
-  padding: 0 var(--gutter) 14px;
-  border: 1px solid var(--frame);
-  background: linear-gradient(160deg,#192732,#0b141e 65%);
-  box-shadow: 0 0 20px var(--halo),inset 0 0 18px var(--halo);
-  animation: division-deal 250ms var(--deal) cubic-bezier(.16,1,.3,1) backwards;
-  transition: transform 160ms ease-out,opacity 180ms ease-out,box-shadow 180ms ease-out;
-}
-#overlay .draft-panel[data-reward-source] .choice-card[data-tier="1"] { --frame: #bacfdc; }
-#overlay .draft-panel[data-reward-source] .choice-card:is([data-tier="2"],[data-tier="3"]) { --frame: var(--rarity); --halo: color-mix(in srgb,var(--rarity) 25%,transparent); }
-#overlay .draft-panel[data-reward-source] .choice-card[data-class="singular"] { border: 3px double var(--division); background: linear-gradient(155deg,color-mix(in srgb,var(--division) 19%,#111d25),#0b141e 62%); }
-#overlay .draft-panel[data-reward-source] .choice-card:is(:hover,:focus-visible):not([inert]) { transform: translateY(-5px); box-shadow: 0 0 28px var(--halo),0 13px 22px #0009; }
-#overlay :is(.draft-panel[data-reward-source] .choice-card,.division-signals button):focus-visible { outline: 3px solid #ecf8ff; outline-offset: 3px; }
-#overlay .division-band {
-  display:block; margin:0 calc(-1 * var(--gutter)); padding:5px 10px; text-align:center;
-  border-radius: 4px 4px 0 0; background:linear-gradient(90deg,var(--division) 50%,var(--partner) 50%);
-  color:#071119; font-size:clamp(12px,1vw,17px); font-weight:800; letter-spacing:.09em; text-transform:uppercase;
-}
-#overlay .draft-panel[data-reward-source] .reward-art { height:clamp(76px,15vh,168px); margin:0 calc(-1 * var(--gutter)) 8px; border-radius:0; }
 #overlay .draft-panel .division-art {
   display:grid; place-items:center; color:var(--division);
   background:repeating-linear-gradient(135deg,#d9eff80a 0 1px,transparent 1px 14px),radial-gradient(ellipse at center,color-mix(in srgb,var(--division) 24%,#112029),#09121b 70%);
 }
 #overlay .division-art > svg { width:auto; max-width:90%; height:86%; max-height:136px; filter:drop-shadow(0 0 12px color-mix(in srgb,var(--division) 55%,transparent)); }
-#overlay .division-card-meta { display:flex; align-items:center; gap:7px; color:var(--rarity); font-size:clamp(12px,1vw,18px); font-weight:700; }
-#overlay .division-card-meta > kbd:last-child { margin-left:auto; }
-#overlay .draft-panel[data-reward-source] .choice-card h3 { margin:7px 0 3px; color:#f6fbff; font-size:clamp(23px,2.1vw,38px); line-height:1; }
 #overlay .division-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px 8px; margin:8px 0; }
 #overlay .division-stat { display:flex; flex-direction:column; padding:3px 6px; min-width:0; background:#070e15; border-left:2px solid color-mix(in srgb,var(--division) 55%,#283742); color:#d5e0ea; font-size:clamp(12px,1vw,18px); line-height:1.04; }
 #overlay .division-stat strong { color:#f6fbff; font-size:clamp(18px,1.53vw,30px); line-height:1.15; font-variant-numeric:tabular-nums; }
@@ -116,77 +91,6 @@
 #overlay .build-recipes > .capstone-also b { color:#e7f2fc; font-weight:600; }
 #overlay .build-recipes > .capstone-also > div { left:0; right:0; }
 #overlay .build-capstones h3 small { margin-left:.6em; color:#9fb3c6; font-size:var(--text-sm); font-weight:400; }
-#overlay .division-description {
-  display:block;
-  line-height:1.28;
-  min-height:3lh;
-  width:100%;
-  color:#d5e0ea;
-  font-size:clamp(14px,1.15vw,20px);
-  overflow-wrap:anywhere;
-}
-#overlay .division-card-meta { color:#dde9f1; }
-#overlay .division-rarity, #overlay .division-capstone-pill, #overlay .division-taken {
-  display:inline-block;
-  padding:2px 6px;
-  border-radius:4px;
-  background:var(--rarity);
-  color:#0a131c;
-  font-weight:800;
-  line-height:1.15;
-  text-transform:uppercase;
-}
-#overlay .division-rarity[data-tier="0"] { padding-inline:0; color:var(--rarity); background:none; }
-#overlay :is(.division-capstone-pill,.division-taken) { background:var(--division); }
-#overlay .division-tier-pips { display:flex; gap:8px; padding:2px 0 9px 3px; color:var(--rarity); }
-#overlay .division-tier-pips i { width:8px; height:8px; border:1px solid currentColor; transform:rotate(45deg); }
-#overlay .division-tier-pips i[data-filled="true"] { background:currentColor; }
-#overlay .division-stat[data-scaled="true"] strong { color:var(--rarity); }
-#overlay .draft-panel[data-reward-source] .choice-card[data-tier="1"] {
-  --frame:var(--rarity);
-  --halo:color-mix(in srgb,var(--rarity) 13%,transparent);
-  border-width:2px;
-  box-shadow:inset 0 0 24px var(--halo);
-}
-#overlay .draft-panel[data-reward-source] .choice-card:is([data-tier="2"],[data-tier="3"]) { border-width:2px; }
-#overlay .draft-panel[data-reward-source] .choice-card[data-tier="3"] { --halo:color-mix(in srgb,var(--rarity) 43%,transparent); }
-#overlay .choice-card[data-tier="3"]::after {
-  content:"";
-  position:absolute;
-  inset:4px;
-  z-index:2;
-  pointer-events:none;
-  background:
-    linear-gradient(var(--rarity),var(--rarity)) top left / 22px 4px,
-    linear-gradient(var(--rarity),var(--rarity)) top left / 4px 22px,
-    linear-gradient(var(--rarity),var(--rarity)) top right / 22px 4px,
-    linear-gradient(var(--rarity),var(--rarity)) top right / 4px 22px,
-    linear-gradient(var(--rarity),var(--rarity)) bottom left / 22px 4px,
-    linear-gradient(var(--rarity),var(--rarity)) bottom left / 4px 22px,
-    linear-gradient(var(--rarity),var(--rarity)) bottom right / 22px 4px,
-    linear-gradient(var(--rarity),var(--rarity)) bottom right / 4px 22px;
-  background-repeat:no-repeat;
-}
-#overlay .choice-card:is([data-tier="2"],[data-tier="3"]) .reward-art::after {
-  content:"";
-  position:absolute;
-  inset:0;
-  pointer-events:none;
-  background:linear-gradient(110deg,transparent 36%,color-mix(in srgb,var(--rarity) 24%,transparent) 50%,transparent 64%);
-  animation:division-shimmer 3.8s ease-in-out infinite;
-}
-#overlay .draft-panel[data-reward-source] .choice-card[data-class="singular"] { --halo:color-mix(in srgb,var(--division) 30%,transparent); }
-#overlay .choice-card[data-class="singular"]::before {
-  content:"";
-  position:absolute;
-  inset:0;
-  border-radius:inherit;
-  pointer-events:none;
-  box-shadow:inset 0 0 35px var(--halo),0 0 26px var(--halo);
-  animation:division-breathe 4s ease-in-out infinite;
-}
-@keyframes division-shimmer { 0% { transform:translateX(-100%); } 75%,100% { transform:translateX(100%); } }
-@keyframes division-breathe { 0%,100% { opacity:.28; } 50% { opacity:1; } }
 #overlay .draft-panel[data-reward-source] .division-art { display:grid; }
 #overlay .division-art > svg { height:92%; max-height:none; }
 #overlay .division-art > .ability-vignette { color:var(--division); width:94%; max-width:none; }
@@ -312,20 +216,7 @@
   line-height:1.2;
 }
 #overlay .division-swap b { color:#f6fbff; }
-#overlay .choice-card:has(> .division-swap) .division-description { min-height:0; margin-bottom:5px; }
-#overlay .draft-panel[data-reward-source] .choice-grid:has(.division-swap) .reward-art { height:clamp(58px,7vh,76px); }
-#overlay .draft-panel[data-reward-source]:has(.division-swap) { padding-block:19px; }
-#overlay .draft-panel:has(.division-swap) .reward-footer { margin-top:10px; padding-top:10px; }
 @media (max-height:780px) {
-  #overlay .draft-panel[data-reward-source]:has(.division-swap) { padding-block:14px; }
-  #overlay .draft-panel:has(.division-swap) > .screen-heading { margin-bottom:8px; padding-bottom:6px; }
-  #overlay .draft-panel:has(.division-swap) > .division-comms { margin-bottom:8px; padding-block:3px; }
-  #overlay .draft-panel[data-reward-source] .choice-grid:has(.division-swap) .reward-art { height:44px; margin-bottom:4px; }
-  #overlay .choice-grid:has(.division-swap) .division-tier-pips { padding-bottom:5px; }
-  #overlay .choice-grid:has(.division-swap) .choice-card > .division-stats { margin-block:4px; }
-  #overlay .choice-grid:has(.division-swap) .choice-card > .division-stats small,
-  #overlay .choice-grid:has(.division-swap) .choice-card > .division-hints [data-hint="opens"] { display:none; }
-  #overlay .draft-panel:has(.division-swap) .reward-footer { margin-top:8px; padding-top:8px; }
 }
 
 #overlay .draft-panel[data-reward-step="handling"] {

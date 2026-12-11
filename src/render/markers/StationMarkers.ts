@@ -1,7 +1,9 @@
 import * as T from 'three';
 
 type Point = {x:number;y:number};
-type Cue = Readonly<{firingTarget:number;readiness:'line-up'|'fire-now';link:string;from:Point;to:Point;width:number;recipients:readonly number[]}>;
+type Cue = Readonly<{firingTarget:number;readiness:'line-up'|'fire-now';link:string;from:Point;to:Point;width:number;recipients:readonly number[];
+  /** A Switchyard flank too close to call: draw the side, ring nobody. */
+  either?:readonly number[];side?:-1|1}>;
 /** Read-only Spotter Sight view from the simulation (`DepthGame.gunneryView`). */
 export type GunneryMarkView = Readonly<{id:number;now:number;resistant:boolean;spent:boolean;remainingMs:number;lifetimeMs:number;cues:readonly Cue[]}>;
 export type MarkAnchor = Readonly<Point & {height:number;radius:number}>;
@@ -12,8 +14,10 @@ const PARTNER: Record<string,number> = {'ice-stitch':0x7fd6ff,'pilot-light':0xff
 const SLOTS = 5;
 /** Dim setup hints fade after SHOW. A ready shot stays visible while it can pay. */
 const SHOW = 1.8, FADE = .4, REARM = .6, HOLD = .25;
+/** Half the sweep of a side cue, and how far past the farthest contender its rim sits (world pixels). */
+const SECTOR = Math.PI*.3, CLEAR = 24;
 
-type Slot = {group:T.Group;fill:T.Mesh;edges:[T.Mesh,T.Mesh];end:T.Mesh};
+type Slot = {group:T.Group;fill:T.Mesh;edges:[T.Mesh,T.Mesh];end:T.Mesh;sector:T.Group;rim:T.Mesh;wedge:T.Mesh};
 type CueState = {age:number;absent:number;mark:number;readiness:Cue['readiness']};
 
 const basic = (color:number, opacity:number) => new T.MeshBasicMaterial({color, transparent:true, opacity,
@@ -45,7 +49,10 @@ export class StationMarkers {
   private readonly bracket = new T.Mesh(bracketGeometry(), basic(GUNNERY, .95));
   private readonly plane = new T.PlaneGeometry(1, 1);
   private readonly ring = new T.RingGeometry(.26, .36, 20);
+  private readonly rim = new T.RingGeometry(.88, 1, 28, 1, -SECTOR, SECTOR*2);
+  private readonly wedge = new T.RingGeometry(.2, .88, 28, 1, -SECTOR, SECTOR*2);
   private readonly slots:Slot[] = [];
+  private readonly reducedMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   private readonly cues = new Map<string,CueState>();
   private markId?:number;
   private lockAge = 0;
@@ -60,11 +67,14 @@ export class StationMarkers {
       const fill = new T.Mesh(this.plane, basic(GUNNERY, .2));
       const edges:[T.Mesh,T.Mesh] = [new T.Mesh(this.plane, basic(GUNNERY, .85)), new T.Mesh(this.plane, basic(GUNNERY, .85))];
       const end = new T.Mesh(this.ring, basic(GUNNERY, .85));
-      for (const mesh of [fill, ...edges, end]) { mesh.rotation.x = -Math.PI/2; mesh.renderOrder = 20; }
+      const sector = new T.Group();
+      const rim = new T.Mesh(this.rim, basic(GUNNERY, .85)), wedge = new T.Mesh(this.wedge, basic(GUNNERY, .2));
+      for (const mesh of [fill, ...edges, end, rim, wedge]) { mesh.rotation.x = -Math.PI/2; mesh.renderOrder = 20; }
       group.add(fill, ...edges);
-      group.visible = false; end.visible = false;
-      scene.add(group, end);
-      this.slots.push({group, fill, edges, end});
+      sector.add(wedge, rim);
+      group.visible = false; end.visible = false; sector.visible = false;
+      scene.add(group, end, sector);
+      this.slots.push({group, fill, edges, end, sector, rim, wedge});
     }
   }
 
@@ -91,7 +101,7 @@ export class StationMarkers {
 
   /** One Ice Stitch lane per mark; a line cue belongs to the enemy that would pay, whatever the lane order. */
   private static key(cue:Cue) {
-    return cue.link === 'ice-stitch' ? cue.link :
+    return cue.either ? cue.link + ':side:' + cue.side : cue.link === 'ice-stitch' ? cue.link :
       cue.link + ':' + (cue.link === 'pilot-light' ? cue.firingTarget : cue.recipients[0]);
   }
 
@@ -122,16 +132,35 @@ export class StationMarkers {
       if (!state || slot >= SLOTS) continue;
       const alpha = cue.readiness === 'fire-now' ? 1 : Math.max(0, Math.min(1, (SHOW + FADE - state.age) / FADE));
       if (alpha <= 0) continue;
-      this.drawSlot(this.slots[slot++], cue, unit, alpha);
+      this.drawSlot(this.slots[slot++], cue, unit, alpha, state.age);
     }
-    for (; slot < SLOTS; slot++) { this.slots[slot].group.visible = false; this.slots[slot].end.visible = false; }
+    for (; slot < SLOTS; slot++) this.hide(this.slots[slot]);
   }
 
-  private drawSlot({group, fill, edges, end}:Slot, cue:Cue, unit:number, alpha:number) {
+  /** A fire-now cue breathes on a smooth sine (never a binary flash), so ready reads against a dim line-up with no text. */
+  private beat(age:number) { return this.reducedMotion ? 1 : .5 + .5 * Math.sin(age * 7); }
+
+  private drawSlot(slot:Slot, cue:Cue, unit:number, alpha:number, age:number) {
+    const {group, fill, edges, end, sector, rim, wedge} = slot;
     const color = PARTNER[cue.link] ?? GUNNERY;
     const ax = cue.from.x / unit, az = cue.from.y / unit, bx = cue.to.x / unit, bz = cue.to.y / unit;
     const length = Math.hypot(bx - ax, bz - az);
-    if (length < 1e-3) { group.visible = false; end.visible = false; return; }
+    this.hide(slot);
+    if (length < 1e-3) return;
+    if (cue.either) {
+      // One flank is certain, which body on it is not: a swept sector, with no line or ring on anyone.
+      sector.visible = true;
+      sector.position.set(ax, .072, az);
+      sector.rotation.set(0, -Math.atan2(bz - az, bx - ax), 0);
+      sector.scale.setScalar(length + CLEAR / unit);
+      const dim = cue.readiness === 'line-up' ? .45 : .85 + .15 * this.beat(age);
+      for (const [mesh, opacity] of [[rim, .9], [wedge, .18]] as const) {
+        const material = mesh.material as T.MeshBasicMaterial;
+        material.color.setHex(color);
+        material.opacity = opacity * alpha * dim;
+      }
+      return;
+    }
     group.visible = true;
     group.position.set((ax + bx) / 2, .07, (az + bz) / 2);
     group.rotation.set(0, -Math.atan2(bz - az, bx - ax), 0);
@@ -145,24 +174,30 @@ export class StationMarkers {
     });
     for (const mesh of [fill, ...edges]) (mesh.material as T.MeshBasicMaterial).color.setHex(color);
     if (cue.readiness === 'line-up') alpha *= .45;
-    (fill.material as T.MeshBasicMaterial).opacity = .2 * alpha;
-    for (const edge of edges) (edge.material as T.MeshBasicMaterial).opacity = .85 * alpha;
+    const ready = cue.readiness === 'fire-now', beat = ready ? this.beat(age) : 0;
+    (fill.material as T.MeshBasicMaterial).opacity = (.2 + .16 * beat) * alpha;
+    for (const edge of edges) (edge.material as T.MeshBasicMaterial).opacity = (.85 + .15 * beat) * alpha;
     // A line's ring sits on the enemy that would pay; a lane shows its recipients inside the strip.
     end.visible = !lane;
     end.position.set(bx, .075, bz);
     (end.material as T.MeshBasicMaterial).color.setHex(color);
-    (end.material as T.MeshBasicMaterial).opacity = .85 * alpha;
+    (end.material as T.MeshBasicMaterial).opacity = (.85 + .15 * beat) * alpha;
+    end.scale.setScalar(ready ? 1 + .2 * beat : 1);
   }
 
-  private hideCues() { for (const slot of this.slots) { slot.group.visible = false; slot.end.visible = false; } }
+  private hide(slot:Slot) { slot.group.visible = false; slot.end.visible = false; slot.sector.visible = false; }
+
+  private hideCues() { for (const slot of this.slots) this.hide(slot); }
 
   dispose() {
-    const meshes = [this.bracket, ...this.slots.flatMap(slot => [slot.fill, ...slot.edges, slot.end])];
-    for (const slot of this.slots) { slot.group.removeFromParent(); slot.end.removeFromParent(); }
+    const meshes = [this.bracket, ...this.slots.flatMap(slot => [slot.fill, ...slot.edges, slot.end, slot.rim, slot.wedge])];
+    for (const slot of this.slots) { slot.group.removeFromParent(); slot.end.removeFromParent(); slot.sector.removeFromParent(); }
     this.bracket.removeFromParent();
     this.bracket.geometry.dispose();
     this.plane.dispose();
     this.ring.dispose();
+    this.rim.dispose();
+    this.wedge.dispose();
     for (const mesh of meshes) (mesh.material as T.Material).dispose();
   }
 }

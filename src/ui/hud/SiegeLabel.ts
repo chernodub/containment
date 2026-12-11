@@ -2,6 +2,8 @@ import type {DepthGame} from '../../DepthGame';
 import type {DepthRenderer} from '../../render/DepthRenderer';
 import {projectWorld} from '../gameAdapter';
 import {hudObstructs} from './layout';
+import {icon} from '../icons';
+import {pictogramSvg} from './linkGlyphs';
 
 export class SiegeLabel {
     private readonly node = document.createElement('div');
@@ -24,8 +26,20 @@ export class SiegeLabel {
         if (!cover && (!siege || siege.choosing)) return;
         const anchor = cover ?? siege!;
         const {x, y: anchorY, visible} = projectWorld(renderer, anchor.x, anchor.y, this.point, .48);
-        const label = cover ? '⬢ Cover' : cue ? 'Step off · charge holds' : siege!.remainingMs <= 0 ? 'Relay charged' : `${inside ? 'Charging' : 'Outside hold area'} · ${Math.ceil(siege!.remainingMs / 1000)}s`;
-        if (label !== this.node.textContent) this.node.textContent = label;
+        // A pictogram and the seconds left; the sentence is the announced label.
+        const seconds = Math.ceil((siege?.remainingMs ?? 0) / 1000);
+        const label = cover ? 'Cover' : cue ? 'Step off · charge holds' : siege!.remainingMs <= 0 ? 'Relay charged' : `${inside ? 'Charging' : 'Outside hold area'} · ${seconds}s`;
+        const picture = cover ? pictogramSvg('cover') : cue ? pictogramSvg('out') : siege!.remainingMs <= 0 ? icon('check') : inside ? pictogramSvg('in') : icon('warning');
+        const count = !cover && !cue && siege!.remainingMs > 0 ? String(seconds) : '';
+        const shown = `${picture}|${count}|${label}`;
+        if (shown !== this.node.dataset.drawn) {
+            this.node.dataset.drawn = shown;
+            const art = document.createElement('span'), number = document.createElement('b'), words = document.createElement('span');
+            art.className = 'siege-picture'; art.innerHTML = picture;
+            number.textContent = count;
+            words.className = 'sr-only'; words.textContent = label;
+            this.node.replaceChildren(art, number, words);
+        }
         if (!visible) return;
         const mode = cover ? 'cover' : cue ? 'cue' : 'status';
         if (this.node.dataset.mode !== mode) this.node.dataset.mode = mode;

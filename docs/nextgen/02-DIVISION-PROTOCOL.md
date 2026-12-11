@@ -90,7 +90,10 @@ Edition 7 keeps edition 6's ready-stock rotation, pin priority and contested
 Logistics slot. Edition 8 keeps edition 7's cards and numbers and adds the named
 follow-up below. Edition 9 keeps those cards and numbers, offers a station tool
 however late it is and puts a repeated Core in the Starting Cache.
-Signals record the exact edition and reserved card for Continue.
+Edition 10 keeps edition 9's cards and numbers and removes the player's signal step: the game deals the next
+Cache ("The game deals the Cache" under Run flow). Where this document says "signal" it means the source recorded
+for the next draft room: edition 1 to 9 saves chose it from two on the old step, edition 10 records the dealt one.
+The record keeps the exact edition and reserved card for Continue.
 Editions 1 through 8 keep their original spreads and signals. The remaining Flight Deck
 links and all Fieldworks links are dormant in new expeditions. Transactions
 without an edition keep the pre-station spread. The opt-in draft fixture can
@@ -104,23 +107,23 @@ toward its link, and a pinned recipe is named when its next step is on offer.
 The signal that carries it says what it completes ("Finish your Return Pad: Cold
 Crossing", "Next step for your Spotter Sight: Pilot Light", "Start your pinned
 Switchyard") and says what the Cache holds. A held tool's step also says
-"Offered once." The other signal stays as an ordinary alternative, so the player
-can always walk past it.
+"Offered once." From edition 10 the game deals the step's own source at the first ordinary Cache that can carry it, so
+the step is the Cache the player opens; before edition 10 the other signal stayed as an alternative and the player
+could walk past it. Either way the Cache holds three cards the player may decline for the salvage.
 
 | Stage | When it is due | What the signal does | What the Cache holds |
 | --- | --- | --- | --- |
-| `link` | The tool is held and a link is ready | Takes the second signal slot | The link, plus two shared choices |
-| `part` | The tool is held and the partner's part is missing | Takes the second signal slot for the partner Division, naming the card it holds and what that card replaces | A card that supplies the part first, marked "For <link>" or "Trade for <link>", then that Division's usual cards |
-| `tool` | The pinned recipe's tool is not held | Names the pinned station's signal when one appears on its own | The tool, plus two shared choices |
+| `link` | The tool is held and a link is ready | Dealt as the next Cache (edition 10), or took the second signal slot (editions 8 and 9) | The link, plus two shared choices |
+| `part` | The tool is held and the partner's part is missing | Dealt as the partner Division's Cache (edition 10), or took the second signal slot for it (8 and 9), naming the card it holds and what that card replaces | A card that supplies the part first, marked "For <link>" or "Trade for <link>", then that Division's usual cards |
+| `tool` | The pinned recipe's tool is not held | Only names the pinned station's Cache when the deal brings it on its own | The tool, plus two shared choices |
 
 Rules:
 
-- A held tool's `part` or `link` step arrives at the next signal step that can
-  carry it. Healing, supply and Guardian rooms have no station signal, so it
-  waits. It also waits rather than push out a Liaison's promised Division, the
-  other station's signal or the last Division on offer. If a signal already on
-  offer holds the step, it is named where it is.
-- A pin alone never changes which signals appear.
+- A held tool's `part` or `link` step arrives at the next deal that can
+  carry it. Healing, supply and Guardian rooms have no station Cache, so it
+  waits. If the Cache the game deals already holds the step, it is named where it is.
+  (Editions 8 and 9 also waited rather than push out a Liaison's promised Division or the last Division on offer.)
+- A pin alone never changes which Cache is dealt.
 - Each stage is offered once per expedition, taken or not. A held tool asks once
   about its station; a pin asks once about its recipe. A declined link can still
   arrive through the ordinary random signals and partner Caches.
@@ -234,6 +237,18 @@ recipient's projected position: a flank that is leaving stays dim while the othe
 stays bright. Switchyard also stays dim if an unobstructed round already in flight
 is expected to pay first.
 
+A branch goes to whichever body on a flank is nearest the mark on the contact tick.
+Two bodies on one flank within 8 units of the same range are not ordered by a forecast
+over one flight, so unless every one of them is staggered or fixed in place the cue
+does not pick: it sweeps that side of the mark with a sector and draws no line or ring
+to anyone. The shot is still offered, and the other flank keeps its own line and ring.
+
+Ice Stitch does not count a lane body that the proposed discharge itself will kill
+before it reaches the mark. Each pellet that lands earlier is added up against that
+body's health, with the same lower-bound damage the lethal forecast uses (armored
+bodies are never assumed dead). A body that survives the forward contact stays lit.
+Switchyard passes over a flank body killed that way and lights the next one out.
+
 Three things already visible at the trigger pull keep a shot dim. A warned hatch
 arrival that will appear in the path of a single round before it gets through
 (including where bodies on that hatch will shove it). A Seismic Slam already
@@ -257,6 +272,28 @@ lethal shot after a swap, since that shot cannot replace the mark. These are
 short-horizon estimates, not promises about changing enemy paths or future
 input. They never decide a hit. Bank Warrant (wall
 geometry) and Return Round (front/rear alignment) have no cue yet.
+
+#### Who was paid
+
+When a Gunnery link or a Flight Deck tool or link settles, every body in the native
+receipt wears a mark for about a second. One shape and one motion per family, in the
+colour of the Division that made the setup, drawn over a dark backing:
+
+| Family | Shape | Motion | Colour |
+| --- | --- | --- | --- |
+| Cold Crossing | closed six-point crystal | snaps shut, then holds still | Cryogenics `#7fd6ff` |
+| Return Pad | three four-point stars | circle the body while it rocks | Flight Deck `#b5ada4` |
+| Ice Stitch | three slashes sewn along a thread | slides in along the return lane | Cryogenics `#7fd6ff` |
+| Pilot Light | flame outline | rises off the body | Thermal `#ff7a2e` |
+| Switchyard | four bolts | two outward kicks | Power Grid `#b79cff` |
+| Bank Warrant | double chevron | drives the way the body was thrown | Ordnance `#ffb454` |
+| Return Round | open loop with an arrowhead | turns back once | Logistics `#e8fbff` |
+
+The mark follows a living body and stays where a killed one stood. It is
+presentation only (`src/render/markers/SettlementMarks.ts`): it reads the
+`card-paid` event after the payment and cannot change it. Fourteen pooled slots share
+one geometry per family and the station markers' material profile, so the first
+payment compiles no new shader. Low and High draw the same marks.
 
 ### Resonant Cross-links
 
@@ -451,7 +488,7 @@ Module signal needs three targets that gain. The card leads with the number that
    Core is on offer beside two other choices. A reroll deals normally.
 2. A draft room pays one **reward source**: a Division Cache (cards from that Division), a
    Logistics drop (three support boons) or an Overclock Module (level one of three owned boons).
-   A Division signal is a promise: it is offered only while that Division can put at least two of
+   A Division is dealt only while it can put at least two of
    its own cards in one Cache (`signalMinCards`), unless fewer than two sources can. A card topped
    up from another source is labelled "Also on offer", and a Cache with fewer than two own cards is
    headed "Shared Cache".
@@ -467,56 +504,35 @@ Module signal needs three targets that gain. The card leads with the number that
    trading two abilities back and forth is not a source of cards.
 4. **Salvage**: on any Cache with cards, except the Starting Cache and a bonus Cache, the player may
    take no card and 35 credits instead (`CACHE_SALVAGE.pass`; an empty Cache still pays 60). Passing
-   ends the reward like a pick: the next signal is still chosen and luck settles.
-5. After the final pick the player chooses the source of the next draft room from two **signals**.
-   The choice is passed with the claim: `chooseOffer(key, signal)`. There is no extra run phase.
-   A station follow-up can take the second signal (see "Named follow-ups" above).
-   A signal names the capstone it can pay and what that capstone does, and shows Resonance progress
-   beside the bonus it unlocks. While the Tactical is Flashfire and nothing in the build burns,
-   Thermal is always one of the two signals, even at low stock. One of the two signals is a
-   Division while any Division is left; after that Logistics and an Overclock Module may be the
-   pair. With no source left the reward commits without a signal. With a Liaison, its Division is
-   one of the two signals at every step until that Division's Resonance is active, as long as it
-   can still fill a Cache; the Flashfire rule above keeps its place and the Liaison takes the
-   other, except that at a Guardian a signal that can pay a capstone is never pushed out. An Overclock signal names the
-   Module it leads with and its real gain ("Seismic Slam · Shockwave damage 90 → 121.5"); that card
-   is the first card of the Module Cache on its first roll (`overclockPreview`).
-6. **Hazard signal** (optional): under the two signals, a Division signal may be taken with a
-   hazard. Each hazard signal has a cost and a reward drawn separately, for 36 possible pairs.
-   Both are stated before the choice beside the suit's health and armor:
+   ends the reward like a pick: the next Cache is still dealt and luck settles.
+5. **The game deals the Cache.** There is no step between a fight and its Cache: the claim of one Cache
+   deals the next draft room's source, and the room after the fight opens straight on its three cards. The pick is
+   `dealSignal` (`cacheDraft.ts`), one seeded weighted draw over every source the old step could have offered, made
+   once at claim time and recorded in `RunState.signal` as before, so a reload, a reroll and Continue all open the
+   same Cache. The claim is `chooseOffer(key, decision?)` or `claimResources(purchase)`; `nextCache(key?)` previews the
+   source the claim will deal, given the card about to be taken. Weights (`DRAFT_TUNING`):
 
-   | Kind | Cost in the next room | Reward in that room's Cache |
-   | --- | --- | --- |
-   | `hits` | Enemies hit 35% harder (`incomingDamage`) | Every card with a rarity arrives one tier higher, up to Experimental. Cross-links, Singulars and other cards without a rarity are unchanged, and the panel says so |
-   | `jam` | Your abilities recharge 40% slower (`rechargeRate`: every ability cooldown, the dash included; Overdrive charge from combat is not changed) | Pick two cards: the pick deals a fresh Cache of the same source through the bonus-Cache rules. Never more than one extra Cache, so a card that would also earn an Install or Refit bonus shows no bonus chip there; salvaging ends the Cache with no second pick |
-   | `brood` | Enemies have 30% more health (`enemyHealth`) | The Cache's first card is a missing piece of the build, named on the signal when it is known: an eligible capstone of that Division, else an augment for an equipped ability that has none, else a Core for an empty slot |
-   | `lockout` | Your Tactical (Q) cannot be used for the first 30 seconds of the fight (`lockMs`); with no Tactical, your Power (F). The slot reads "Locked" and its key does nothing: no cooldown or charge is spent. The room tag counts the lock down and then reads "unlocked". A locked slot is not ready: `usableAbilities` reports it so, and neither the death record nor the bots treat it as an unused answer | A free Overclock Module level: the pick deals a Module Cache as the one bonus Cache (no Install or refit bonus on top, none after a salvage). The signal states the fallback with it: "A free Module level after your pick, or one rarity higher if nothing can level" |
-   | `swift` | Enemies move 25% faster (`enemySpeed`: movement only) | The Cache restores 30 health when it is first dealt; what would overflow full health restores armor ("The Cache restores 30 health, then armor"; the Cache banner reports "restored N health and armor") |
-   | `misfire` | Your weapon deals 45% less damage (`weaponDamage`: damage source `weapon` only; abilities, boons and statuses are unchanged). A hit banked by an enemy's protected arrival swing is scaled when it lands and released unscaled, so the reduction applies once | The Cache pays 90 credits when it is first dealt |
+   | Source | Weight |
+   | --- | --- |
+   | A Division | `dealFloor` 7, plus `dealPerHeld` 4 per card of that Division held (at most `dealHeldCap` 5), plus the old owned-Core, empty-Core and capstone terms. A Liaison's Division gains `dealLiaison` 14 until its Resonance is active. The Division that supplies a status the Tactical needs (Flashfire's Thermal) gains `dealSupplier` 30. |
+   | Logistics, an Overclock Module | `dealLogistics` 3, `dealOverclock` 4, offered while they can fill a Cache |
+   | Gunnery or Flight Deck | One shared slot of `dealStation` 22, split between the stations that hold a legal Cache; a station that can finish a recipe counts double. A late tool is dealt only when no station holds anything else |
 
-   The numbers live in `DRAFT_TUNING.hazard` and every percentage in the text is computed from
-   them. The run seed and next sector shuffle costs and rewards separately. Each core
-   Division owns a different slot in each shuffle, and a restricted slot has a reserved
-   spare. The wager depends on the Division and its eligibility after the pick, never
-   on which other signal is offered or which one appears first. Two hazard signals
-   always differ in both cost and reward. The only restricted cost is `lockout`, which
-   requires a Tactical or Power after the pick. The `brood` reward requires a missing piece for
-   that Division after the pick, and the `lockout` reward requires a boon that can level. If a
-   `brood` Cache has no missing piece left when it is dealt, or a `lockout` Cache holds a card whose pick would leave no boon to level
-   (`lockoutModuleAvailable`), it pays the `hits` reward instead, so a wager always pays. The
-   `swift` and `misfire` payouts are made once and recorded on the run (`hazardPayout`), so a
-   reload or a reroll cannot pay again. The piece takes
-   the place of a capstone the Cache already drew, or else of its last card that does not change
-   a button, so a late Cache keeps the card it holds. In the story
-   structure the first hazard room is sector 5 (`HAZARD_MIN_DEPTH`). A hazard is never offered for
-   the Starting Cache, a Guardian room (including the two that pay an ordinary Cache), Logistics,
-   a Module, or a Division at low stock after the pick. The room shows its cost in the panel
-   ("Hazard · abilities recharge 40% slower") alongside the expected reward. The "Hazard Cache" banner reports the cost and actual reward
-   ("pick two: your pick deals a fresh Cache", "holds Thermal Shock"). Rerolls and source fallbacks
-   keep the reward; a bonus Cache is never a hazard Cache; salvaging a hazard Cache is allowed.
+   The floor keeps every Division with cards in play, so a build deepens the Divisions it holds without ever shutting the
+   others out. A Division at low stock steps aside as before, the drought protection and the rarity rules are those of
+   the Cache itself (nothing about rarity changed), and a Guardian deals a Division with a capstone whenever any has one.
+   A Liaison's or Flashfire's promise is a weight, no longer a guarantee. A due named step (see "Named follow-ups") is
+   dealt at the first ordinary Cache that can carry it, or a Cache already dealt for its source just gets the step's name;
+   a `tool` step is only ever named. Healing, supply and Guardian rooms deal no station. With no source left the claim
+   commits without a deal and `defaultSignal` falls back.
+   Keys: the Cache cards take 1 to 3, Enter picks, X salvages. A Cache whose card needs a form (a new Amplifier or a
+   Module with handling) opens the form step next (1 to 2); every other pick commits at once and the next fight begins.
+6. **Hazard wagers are retired** (edition 10). No hazard signal is offered, no fight carries a wager's cost and no Cache
+   pays its reward. The runtime that applies a wager to a room stays only so a save made earlier can finish the room it
+   was in (see "Saves"). The numbers live in `DRAFT_TUNING.hazard` for that path alone.
 7. A `rare-upgrade` reward (sectors 6 and 16 of the story structure) is a Guardian Cache with at
    least one Prototype or better. It shows a capstone when that Division has one eligible. Whenever
-   any Division has an eligible capstone, at least one of the two Guardian signals is for a Division
+   any Division has an eligible capstone, the Guardian's Cache is for a Division
    that has one.
 8. The last supply stop (sector 19, the room before the finale) sells one **final fitting** beside
    its usual stock: one named change to an ability, for the price of an augment upgrade there
@@ -883,7 +899,7 @@ Amplifiers and capstones like the other three (`STATUS_SOURCES`).
   played, with units: "Fissure lasts longer. Duration 3 s → 4.5 s", "Pylon speed 5.63 m/s →
   8.13 m/s", "Target cap 3 → 5". The figures come from the same table and the boon's current
   rarity and level.
-- The signal step is headed "Choose the reward you earn after the next fight". A card that pays a
+- A card that pays a
   bonus says "Install bonus: then pick from a fresh Cache" (or "Refit bonus: …"); a refit that
   pays none says "No extra pick: you swapped this out earlier". Resonance progress reads
   "Thermal cards held 2/3 · Resonance at 3: …".
@@ -929,25 +945,22 @@ and blocked placements do not pay it.
 
 - `rewardOffers: readonly DraftOffer[]` — the pending cards (empty outside a draft).
 - `rewardSource: RewardSourceId | null` — where this draft came from.
-- `signalOptions(key?)` — sources offered for the next draft room, given the card about to be
-  taken. Empty when the next room pays no draft. Also valid on supply and medical rewards.
-- `chooseOffer(key, signal?, hazard?, form?)`, `claimResources(purchase, signal?, hazard?)` — commit. On a
-  Cache, `claimResources(null, signal)` is the salvage: it takes no card. A new Amplifier needs
+- `nextCache(key?)` — the source the game will deal for the next draft room, given the card about to be
+  taken, or `null` when the next room pays no draft. Also valid on supply and medical rewards.
+  `signalOptions(key?)` and `hazardOptions(key?)` stay for old callers and return `[]`.
+- `chooseOffer(key, decision?)`, `claimResources(purchase)` — commit and deal the next Cache. On a
+  Cache, `claimResources(null)` is the salvage: it takes no card. A new Amplifier needs
   `form` (`'a'` or `'b'`, see "Handling variants"); without one the claim is refused and nothing is
   paid. Any other card refuses a form.
-- `holdRewardChoice(key, form?)` — hold the card (and an Amplifier's form) while the signal or wager
-  step is open, so Continue reopens the same step; `holdRewardChoice(null)` clears it.
+- `holdRewardChoice(key, form?)` — hold the card (and an Amplifier's form) while the form step
+  is open, so Continue reopens the same step; `holdRewardChoice(null)` clears it.
   `pendingRewardForm` — the held form, or `null`.
 - `moduleHandling(key)` — for a pending Module offer, `{amplifier, kind: 'refit' | 'exchange', current, levelsAmplifier}`, or
-  `null` for a plain level. `chooseOffer(key, signal?, hazard?, decision?)` and `holdRewardChoice(key, decision?)` take a
+  `null` for a plain level. `chooseOffer(key, decision?)` and `holdRewardChoice(key, decision?)` take a
   `ModuleDecision` (`'a' | 'b' | 'original' | 'level'`); a Module with handling refuses a claim without a legal decision.
   `pendingRewardDecision` — the held Module decision, or `null`.
-- `hazardOptions(key?)` — the signals that may be taken with a hazard; `hazardKind(source, key?)`
-  — the wager attached to one of them (`'hits' | 'jam' | 'brood' | 'lockout' | 'swift' |
-  'misfire'`); `hazardPiece(source, key?)` —
-  the card a `brood` wager would deliver. Callers still pass a boolean: `chooseOffer(key, signal,
-  true)` takes the signal with the wager the game attached to it. `activeHazard` — the wager of the
-  room being fought or of its open Cache, or `null`; `hazardActive` — the same as a boolean.
+- `activeHazard` — the wager of the room being fought or of its open Cache, or `null`; `hazardActive` — the same
+  as a boolean. Only a save made before edition 10 can hold one (see "Saves"); nothing offers a new wager.
 - `hazardLockAbility` — the ability a `lockout` room locks, or `null`; `hazardLockRemainingMs` —
   what is left of the lock; `hazardLock` — the ability while the lock holds. `usableAbilities` —
   the ability snapshot as the player can use it: a locked slot has `ready: false` whatever its
@@ -970,19 +983,17 @@ backpack); nothing may use it to look up an ability.
 
 | Hook | Meaning |
 | --- | --- |
-| `[data-reward-step="cards" \| "signal"]` on the screen root | Which step is showing. |
+| `[data-reward-step="cards" \| "handling"]` on the screen root | Which step is showing. There is no signal step. |
 | `[data-reward-source="<source>"]` on the screen root | Source of this draft. |
 | `button.choice-card[data-mutation="<offer key>"]` | A card. The value is the offer key: a boon id, `ability:<id>` or `overclock:<key>`. Also `data-class`, `data-division`, `data-tier`, `data-slot`. |
-| `button[data-signal="<source>"]` | A signal for the next draft room. Choosing one commits the card. |
-| `button[data-signal][data-hazard="<hits\|jam\|brood\|lockout\|swift\|misfire>"]` | The same signal taken with a hazard; the value is its cost. `data-reward` names its separately drawn reward. Always after the two plain signals in DOM order, so tools that click the first two get plain signals. |
-| `button[data-signal-back]` | Return to the cards (or to the form step when the card is an Amplifier). |
 | `[data-reward-step="handling"]`, `button[data-handling="a" \| "b" \| "original" \| "level"]` | The form step after picking a new Amplifier (one button per form, each with its name and card line), or the Module step (keep, switch, keep Original, or level versus exchange). `button[data-handling-back]` returns to the cards. The cards stay in the DOM, inert. |
 | `button#salvage[data-salvage]` | Take no card and the salvage credits. Absent on the Starting Cache, a bonus Cache and an empty Cache (which keeps `#claim`). |
 | `.division-offer-label` on a card | "Also on offer": the card is not from this Cache's source. |
 | `button#purchase-final-fitting[data-purchase="final-fitting"][data-augment="<boon id>"]` | The final fitting at the last supply stop. Disabled once installed or when credits fall short. |
 
-Keys: 1–3 pick a card, 1–2 pick a form or a signal, 3–4 pick a hazard signal, I shows details, Escape goes back (closing details
-first), R rerolls and X salvages on the cards step (not during the form step). When there are fewer than two signals the card commits at once.
+Keys: 1–3 pick a card (a card that needs a form opens the form step, where 1–2 pick the form), I shows details, Escape goes back
+(closing details first), R rerolls and X salvages on the cards step (not during the form step). Every other pick commits at once and
+deals the next Cache.
 
 ### Saves
 
@@ -1149,8 +1160,8 @@ build restores the neutral dash and empty ability slots.
 During an Install bonus, optional `RunState.installPrototypeSeen` records whether the first
 Cache or any of its rerolls showed a Prototype or better. If absent, no prior sighting is
 recorded. The room settles luck once when its reward closes. Optional `RunState.pendingChoice`
-holds a reward's selected offer key (or `claim` for a salvaged or empty Cache) during signal selection.
-Continue discards it if it no longer matches the restored spread and signal step.
+holds a reward's selected offer key (or `claim` for a salvaged or empty Cache) while a form is chosen.
+Continue discards it if it no longer matches the restored spread, and keeps it only for a card that needs a form.
 Optional `RunState.pendingChoiceForm` (`'a'` or `'b'`) is the form held with a new Amplifier; a save
 whose held form belongs to anything else is rejected, and a held Amplifier without one (an older
 save) asks for the form again. `BuildState.handlingVariants` and the draft marker
@@ -1168,7 +1179,11 @@ the fitted augment needs an `upgrade` receipt after the fitting's. A fitting tha
 first transformative augment must carry its own pending drill, and no other fitting may carry
 one. Saves
 from before the service load unchanged.
-`claim` is also held at a medical or supply stop, so Continue reopens its signal step. A recorded
+Edition 10 saves nothing for the old step: a checkpoint saved on the signal screen of an older edition resumes at the Cache with
+its card not yet taken (the pick is held only when it needs a form); the click that commits it deals the next Cache.
+A wager saved on the room ahead is cleared when the checkpoint is restored (the room is a plain Cache of its source), while a
+wager already earned and fought keeps its reward and is taken like any other Cache. The validator rejects an edition 10 signal
+that carries `hazard`, `reward` or `wagerRule`, and any edition outside 1 to 10. A recorded
 Overclock signal is still paid while anything can be levelled, even with fewer than three targets.
 A saved bonus Cache survives a reload after a refit as well as after an Install.
 
@@ -1482,7 +1497,7 @@ from the research's sources (the game's wikis and Supergiant's published intervi
 | Two-source capstones | 28 Duos, one for each of 28 pairs of gods | 26 Cross-links across 16 pairs, including five Gunnery pairs and Flight Deck with Cryogenics |
 | Single-source capstones | 11 Legendaries | 4 Singulars |
 | Risk taken for a reward, terms stated | Chaos: dozens of curse and blessing pairs | 36 wagers: any of 6 costs with any of 6 rewards |
-| Next reward shown before the fight | An icon on every door | One of two signals chosen after the pick, with stock, wager terms and any ready capstone named |
+| Next reward shown before the fight | An icon on every door | None: the game deals the Cache after the pick (edition 10), previously one of two signals the player chose |
 | Protection from dry streaks | Odds raised by permanent Mirror ranks and by a keepsake | Pity that raises the odds within the run and a Guardian Cache that always holds a Prototype or better |
 | Items earned between runs that steer the next one | About two dozen keepsakes | 4 Liaisons |
 | Power carried between runs | Mirror of Night | None, by decision (`00-VISION.md`) |
@@ -1543,7 +1558,7 @@ judgements of single principles, not comparisons of whole games.
 | Rarity scales numbers, with protection from dry streaks | Hades, Slay the Spire | Ahead on dry streaks: four tiers on real stats, pity `luck` that raises the odds (it can still miss at full luck) and a Guardian Cache that always holds a Prototype or better |
 | Picks grow during the run | Hades (Pom of Power) | Matches in structure; a Module never offers a dead level. Trails in use: bots took a Module in 6 of 30 runs (20 of 30 when they take wagers, because Lockout pays one), although its signal names the card and its gain |
 | Explicit recipes, signposted before you own them | Hades II, Enter the Gungeon | Close: "Opens" hints, full checklists, signals that name the capstone. The pause Loadout ranks all 30 live recipes by how many picks the build is from each. Trails Hades II in the number of recipes (29) |
-| Preview the next reward | Hades | Ahead: one of two signals chosen after the pick, stock stated, and at a Guardian one signal is always for a Division with an eligible capstone (the Cache shows a capstone of the chosen Division, not every recipe at once) |
+| Preview the next reward | Hades | No preview. The game deals the next Cache when a Cache is claimed, weighted toward the Divisions the build holds, and a Guardian always deals a Division with an eligible capstone (the Cache shows a capstone of that Division, not every recipe at once) |
 | Buy control over randomness | Balatro, Slay the Spire | Close: rising-cost rerolls and a paid-out pass. Trails Balatro's shop |
 | Risk with terms stated up front | Returnal, Hades (Chaos) | Matches in honesty: each hazard signal states its cost and its reward beside the suit's health (costs: 35% harder hits, 40% slower recharge, 30% more enemy health, the Tactical, or the Power when no Tactical is fitted, locked for 30 seconds, 25% faster enemies, 45% less weapon damage; rewards: a tier on every card with a rarity, a second pick, a named missing piece of the build, a free Module level, 30 points of health and armor, 90 credits), on top of the route detours and contracts the run already had. Cost and reward are drawn separately, so any cost can come with any reward: 36 pairs, two different ones on offer at once. Close to Chaos in variety (dozens of pairs there); Chaos also lets a curse last several rooms, which no wager here does |
 | Limits on chained effects | Risk of Rain 2 | Has the limits (`BUILD_LIMITS`, capped capstones). That is a fact about the code, not a claim to match Risk of Rain 2's spectacle |

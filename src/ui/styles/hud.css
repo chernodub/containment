@@ -637,6 +637,10 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 #hud .hud-toast[data-kind=reward] { --toast-accent: var(--gold); }
 #hud .hud-toast[data-kind=warning] { --toast-accent: var(--danger); }
 #hud .hud-toast[data-kind=combat] { --toast-accent: var(--warning); color: #ffe6c2; }
+/* Icon-led toast: the glyph (and a count) on a small plate; the sentence is its accessible name. */
+#hud .hud-toast[data-icon] { width: fit-content; min-width: 38px; justify-content: center; gap: 6px; padding: 7px 10px; font: 800 15px/1 var(--font-body); }
+#hud .hud-toast[data-icon] .icon { width: 22px; height: 22px; }
+#hud .hud-toast[data-icon] > span:last-child:empty { display: none; }
 
 /* ---------- Layering ---------- */
 #combat-text, #threat-indicators, #damage-directions { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
@@ -960,29 +964,21 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 #hud #work-strip { min-width: 0; }
 #hud #work-strip > .work-chip { flex: 0 0 19px; }
 #hud #work-strip > .work-readout {
-  flex: 1 1 0; min-width: 0; margin-left: 4px; overflow: hidden;
-  text-overflow: ellipsis; white-space: nowrap; color: var(--text);
-  font: 700 11px/18px var(--font-body);
+  display: flex; align-items: center; gap: 2px; flex: 1 1 0; min-width: 0; margin-left: 4px; overflow: hidden;
+  white-space: nowrap; color: var(--text); font: 800 14px/18px var(--font-body);
 }
-/* A card's first payoff of the run ("New: ...") takes its own row, so its name and number are never cut short. */
-#hud #work-strip[data-first]:not([hidden]) { flex-wrap: wrap; }
-#hud #work-strip[data-first] > .work-readout { flex: 0 0 100%; margin-left: 0; font-size: 12px; }
+#hud #work-strip > .work-readout b { font: inherit; }
+/* A card's first payoff of the run: the silhouette and number glow in the card's colour while the line is held. */
+#hud #work-strip > .work-readout[data-new] { text-shadow: 0 0 6px currentColor; }
 #hud #capstone-callout {
   position: fixed; top: var(--hud-inset); left: 50%; transform: translateX(-50%);
-  display: grid; justify-items: center; gap: 1px;
-  padding: 8px 22px 9px; max-width: 43vw; color: var(--text); background: #111820;
+  display: flex; align-items: center; gap: 8px; padding: 6px 14px 7px; color: var(--text); background: #111820;
   border-bottom: 3px solid; border-image: linear-gradient(90deg, var(--division-a), var(--division-b)) 1;
-  text-align: center; font: 500 var(--text-sm)/1.3 var(--font-body);
 }
 #hud #capstone-callout[hidden] { display: none; }
-#hud #capstone-callout small { color: var(--muted); font: 700 var(--text-2xs)/1.2 var(--font-body); letter-spacing: .14em; text-transform: uppercase; }
-#hud #capstone-callout b {
-  font: 700 clamp(20px, 1.6vw, 28px)/1.15 var(--font-display, var(--font-body));
-  background: linear-gradient(90deg, var(--division-a), var(--division-b)); -webkit-background-clip: text; background-clip: text; color: transparent;
-}
 @media (prefers-reduced-motion: no-preference) {
-  #hud #capstone-callout:not([hidden]) { animation: capstone-callout-in 260ms ease-out both; }
-  @keyframes capstone-callout-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+  #hud #capstone-callout:not([hidden]) { animation: capstone-plate-pop 340ms cubic-bezier(.2, 1.5, .4, 1) both; }
+  @keyframes capstone-plate-pop { from { opacity: 0; transform: translate(-50%, -6px) scale(.55); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
 }
 
 #hud #room-hazard { width:fit-content; margin-top:4px; padding:2px 6px; border:1px solid #899ba9; background:#202d37; color:#eef4f8; font-size:clamp(11px,.8vw,15px); line-height:1.15; }

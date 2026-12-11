@@ -21,7 +21,7 @@ import type {RigId} from '../../src/game/abilities/contract';
 import type {DepthGame,GameInput,GameEffect} from '../../src/DepthGame';
 import type {DepthRenderer} from '../../src/render/DepthRenderer';
 import {generateRun,isValidRunState} from '../../src/game/roguelike/run';
-import {restoreExpedition,completeExpeditionRoom,expeditionRewardOffers,expeditionRewardSource,expeditionSignalOptions,expeditionHazardOptions,expeditionHazardKind,expeditionHazardWager} from '../../src/game/roguelike/expedition';
+import {restoreExpedition,completeExpeditionRoom,expeditionRewardOffers,expeditionRewardSource,expeditionDealtSignal,expeditionHazardOptions,expeditionHazardKind,expeditionHazardWager} from '../../src/game/roguelike/expedition';
 import {serializeCheckpoint,parseCheckpoint} from '../../src/game/roguelike/checkpoints';
 import {addMutation,isValidBuildState} from '../../src/game/roguelike/builds';
 import {canOccupyExpedition,canTraverseExpedition,hasClearExpeditionShot} from '../../src/game/world/expeditionGeometry';
@@ -136,7 +136,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
  const refresh=()=>{render(game,0,game.status==='menu');sync();advanceUi(0);};
  const ready=async()=>{if(game.status!=='menu')renderer.beginGameplayPresentation();beforePrepare();await Promise.all([renderer.prepare(game.node),prepareAudio?.()]);refresh();};
  // Scripted route staging makes an explicit choice without changing grantOffer's contract.
- const claimFixtureOffer=(offer:DraftOffer)=>game.chooseOffer(offer.key,undefined,false,isNewAmplifier(offer,game.expedition.build)||game.moduleHandling(offer.key)?.kind==='refit'?'a':game.moduleHandling(offer.key)?'level':undefined);
+ const claimFixtureOffer=(offer:DraftOffer)=>game.chooseOffer(offer.key,isNewAmplifier(offer,game.expedition.build)||game.moduleHandling(offer.key)?.kind==='refit'?'a':game.moduleHandling(offer.key)?'level':undefined);
  const api={game,renderer,events,botWallBank:(enemies:Parameters<typeof observeWallBank>[1])=>observeWallBank(game,enemies),returnPadTuning:Object.fromEntries(RETURN_PAD.stats.map(({key,value})=>[key,value])),flightDeckDashDistance:()=>{const id=game.abilities.snapshot.slots?.dash?.id,shape=id&&ABILITY_CATALOG[id].shape;return shape&&shape.kind==='dash'?shape.distance:undefined;},stationLinkTuning:STATION_LINK_TUNING,iceStitchTuning:Object.fromEntries(ICE_STITCH.stats.map(stat=>[stat.key,stat.value])),prepare:ready,
   seedFieldRecord(record:FieldRecord){if(liveObservation)throw Error('Field record staging requires fixture mode');seedFieldRecord?.(record);},
   async studio(shot:StudioShot){
@@ -214,7 +214,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
    const decision=run.pendingChoice===key?run.pendingModuleDecision??run.pendingChoiceForm:undefined;
    return {...describeDraftBuild(offer?applyOfferDecision(build,offer,game.node.depth,decision):build),followUp:game.followUp(offer?.key)};
   },
-  grantOffer(key:string,decision?:ModuleDecision){const committed=game.chooseOffer(key,undefined,false,decision);refresh();return committed;},
+  grantOffer(key:string,decision?:ModuleDecision){const committed=game.chooseOffer(key,decision);refresh();return committed;},
   setKit(kit:AbilityKit,ranks?:BuildState['ranks']){
    const {rig:_rig,ranks:oldRanks,...rest}=game.expedition.build;
    const retained=Object.fromEntries(Object.entries(oldRanks??{}).filter(([key])=>!abilityOfKey(key)||Object.values(kit).some(id=>id===abilityOfKey(key))));
@@ -292,14 +292,10 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
      if(!offers.length||tiers.some(rank=>!offers.some(card=>card.tier===rank))||cardClass&&!offers.some(card=>card.class===cardClass))continue;
      if(offerKey&&!offers.some(card=>card.key===offerKey))continue;
      if(requiresBonus&&!offers.some(card=>grantsInstallBonus(build,card)))continue;
-     if(requiresSignal&&!offers.some(card=>expeditionSignalOptions(staged,card.key).length===2))continue;
-     if(requiresHazard&&!offers.some(card=>expeditionHazardOptions(staged,card.key).length>=(requiresHazard===2?2:1)))continue;
-     if(requiresMixedWager&&!offers.some(card=>expeditionHazardOptions(staged,card.key).some(id=>{
-      const wager=expeditionHazardWager(staged,id,card.key);
-      return wager&&wager.cost!==wager.reward;
-     })))continue;
-     if(hazardKinds&&!offers.some(card=>expeditionHazardOptions(staged,card.key).filter(id=>hazardKinds.includes(expeditionHazardKind(staged,id,card.key)!)).length===2))continue;
-     if(signalSource&&!offers.some(card=>expeditionSignalOptions(staged,card.key).includes(signalSource)))continue;
+     if(requiresSignal&&!offers.some(card=>expeditionDealtSignal(staged,card.key).options.length===1))continue;
+     // Wagers are no longer offered, so an earned wager is staged explicitly (`hazard`, `reward`): no offer search applies to it.
+     // `signalSource` names the Cache the game must deal after one of the staged picks.
+     if(signalSource&&!offers.some(card=>expeditionDealtSignal(staged,card.key).options.includes(signalSource)))continue;
      if(swapped?.length&&!offers.some(card=>card.replaces&&card.ability&&swapped.includes(card.ability)))continue;
      await api.gotoRoom(node.templateId,{seed:candidate});
      if(effectiveReward==='misfire')game.combat.setCredits(game.combat.snapshot.credits+DRAFT_TUNING.hazard.misfireCredits);
