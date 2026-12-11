@@ -1,4 +1,4 @@
-import { isStationId, stationLinks, followUpKey, parseFollowUpKey, stationForLink, STATIONS, STATION_CATALOG_EDITION, type FollowUpStage, type StationLinkId } from './stations';
+import { isStationId, stationLinks, followUpKey, parseFollowUpKey, stationForLink, STATIONS, STATION_CATALOG_EDITION, type FollowUpStage, type StationEdition, type StationLinkId } from './stations';
 import {isHandlingForm,isHandlingId,withHandling,parseHandlingVariants,type ModuleDecision} from './handlingVariants';
 import {hazardWager,type HazardWager} from './hazardWagers';
 import {signalReward} from './types';
@@ -208,6 +208,8 @@ export function expeditionPartPreview(expedition:Expedition,key?:string,decision
   const offer=reservedPart(build,{seed:offerSeed({...expedition,run:{...expedition.run,currentNodeId:target.id}}),depth:target.depth},followUp.link);
   return offer?{offer,build,depth:target.depth,link:followUp.link}:null;
 }
+/** The edition the next Cache is dealt under. A run keeps the edition of its last recorded Cache, so a save made under 10 keeps dealing as 10 did. */
+const dealEdition=(run:RunState):StationEdition=>run.signal?.stationEdition===10?10:STATION_CATALOG_EDITION;
 function expeditionSignalOffer(expedition:Expedition,key?:string,decision=heldDecision(expedition,key),deal=false):SignalOffer {
   const {run}=expedition,starting=run.phase==='starting-boon',none:SignalOffer={options:Object.freeze([])};
   if(run.version!==3||!starting&&run.phase!=='reward')return none;
@@ -220,7 +222,9 @@ function expeditionSignalOffer(expedition:Expedition,key?:string,decision=heldDe
     if(installBonusRun(expedition,offer,build,spreads.flat().some(offer=>offer.tier>=2)))return none;
   }
   const pursuit={laterRooms:laterCacheRooms(run,target.depth),followUps:run.followUps,claims:run.stationClaims};
-  return (deal?dealSignal:signalOffer)(run.seed,target.depth,build,target.reward==='rare-upgrade',run.liaison,'current',progressionFor(target).guardian?undefined:STATION_CATALOG_EDITION,run.recipePin,pursuit);
+  const edition=progressionFor(target).guardian?undefined:dealEdition(run),elite=target.reward==='rare-upgrade';
+  return deal?dealSignal(run.seed,target.depth,build,elite,run.liaison,'current',edition,run.recipePin,pursuit,dealEdition(run))
+    :signalOffer(run.seed,target.depth,build,elite,run.liaison,'current',edition,run.recipePin,pursuit);
 }
 export function expeditionActiveHazard(expedition:Expedition,depth?:number):HazardKind|null {
   const {run}=expedition;
@@ -284,16 +288,16 @@ function requireHazard(expedition:Expedition,signal:RewardSourceId|undefined,key
   if(signal===undefined||!expeditionHazardOptions(expedition,key,decision).includes(signal))throw new Error('Hazard is not available');
 }
 /** Leaves the reward with the chosen signal recorded for the room ahead; a stale signal never survives. */
-function withSignal(run:RunState,signal:RewardSourceId|undefined,offered:SignalOffer,depth:number,wager:HazardWager|null,build:BuildState):RunState {
+function withSignal(run:RunState,signal:RewardSourceId|undefined,offered:SignalOffer,depth:number,wager:HazardWager|null,build:BuildState,edition:StationEdition=dealEdition(run)):RunState {
   const {signal:_stale,...rest}=run;
   if(signal===undefined)return rest;
   if(!offered.options.includes(signal))throw new Error('Signal is not available');
-  const stationKey=isStationId(signal)?stationStock(signal,build,depth,STATION_CATALOG_EDITION,run.recipePin):undefined;
+  const stationKey=isStationId(signal)?stationStock(signal,build,depth,edition,run.recipePin):undefined;
   // The follow-up is spent once it has been put to the player, whichever signal they take.
   const {followUp}=offered;
   const followUps=followUp?{followUps:{...run.followUps,[followUpKey(followUp.link,followUp.stage)]:depth}}:{};
   const part=followUp?.stage==='part'&&followUp.source===signal?{part:followUp.link}:{};
-  return {...rest,...followUps,signal:{depth,source:signal,...part,stationEdition:STATION_CATALOG_EDITION,...(run.recipePin&&STATION_CATALOG_EDITION>=6?{recipePin:run.recipePin}:{}),...(stationKey?{stationKey}:{}),...(wager?{wagerRule:1 as const,hazard:wager.cost==='hits'?true as const:wager.cost,...(wager.reward!==wager.cost?{reward:wager.reward}:{})}:{})}};
+  return {...rest,...followUps,signal:{depth,source:signal,...part,stationEdition:edition,...(run.recipePin&&edition>=6?{recipePin:run.recipePin}:{}),...(stationKey?{stationKey}:{}),...(wager?{wagerRule:1 as const,hazard:wager.cost==='hits'?true as const:wager.cost,...(wager.reward!==wager.cost?{reward:wager.reward}:{})}:{})}};
 }
 export function rerollCost(expedition:Expedition):number{if((expedition.run.rerollTokens??0)>0)return 0;return 75*((expedition.run.draftRoll??0)+1)+currentNode(expedition).depth*10;}
 export function rerollExpedition(expedition:Expedition):Expedition{
@@ -329,7 +333,7 @@ export function claimExpeditionOffer(expedition:Expedition,key:string,signal?:Re
   const {pendingChoice:_held,pendingChoiceForm:_form,pendingModuleDecision:_module,handlingDraftFromRoll:_handlingDraft,supportDraftFromRoll:_supportDraft,moduleDraftFromRoll:_moduleDraft,openingCore:_opening,...startingRun}=expedition.run;
   const advanced:RunState=starting?{...startingRun,phase:'combat' as const,draftRoll:0,...(expedition.build.rig&&isHandlingForm(decision)?{startingForm:decision}:{})}:finishReward(withoutRerollSpend(expedition.run));
   const stationClaims=offer.station?{stationClaims:{...advanced.stationClaims,[offer.station]:node.depth}}:{};
-  const run=withSignal({...advanced,...swapped,...stationClaims,...(expedition.run.version===3?{luck}:{})},chosen,offered,starting?node.depth:node.depth+1,hazard&&signal?expeditionHazardWager(expedition,signal,key,decision):null,build);
+  const run=withSignal({...advanced,...swapped,...stationClaims,...(expedition.run.version===3?{luck}:{})},chosen,offered,starting?node.depth:node.depth+1,hazard&&signal?expeditionHazardWager(expedition,signal,key,decision):null,build,dealEdition(expedition.run));
   return snapshot(run,build,expedition.resources,expedition);
 }
 /** @deprecated Use claimExpeditionOffer; kept for callers that still pass a boon id. */
@@ -363,7 +367,7 @@ export function claimExpeditionResources(expedition:Expedition,resources:RunReso
   if(!isValidRunResources(resources)||resources.health<=0)throw new Error('Invalid resource receipt');
   if(hazard)requireHazard(expedition,signal);
   const offered=signal===undefined?expeditionDealtSignal(expedition):expeditionSignalOffer(expedition);
-  return snapshot(withSignal({...finishReward(withoutRerollSpend(expedition.run)),...(draft&&expedition.run.version===3?{luck:settledLuck(expedition)}:{})},signal??offered.options[0],offered,node.depth+1,hazard&&signal?expeditionHazardWager(expedition,signal):null,expedition.build),expedition.build,resources,expedition);
+  return snapshot(withSignal({...finishReward(withoutRerollSpend(expedition.run)),...(draft&&expedition.run.version===3?{luck:settledLuck(expedition)}:{})},signal??offered.options[0],offered,node.depth+1,hazard&&signal?expeditionHazardWager(expedition,signal):null,expedition.build,dealEdition(expedition.run)),expedition.build,resources,expedition);
 }
 export function chooseExpeditionRoute(expedition:Expedition,nodeId:string,detour?:DetourChoice):Expedition {
   assertExpedition(expedition);return snapshot(enterRoom(expedition.run,nodeId,undefined,detour),expedition.build,expedition.resources,expedition);

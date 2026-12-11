@@ -114,6 +114,18 @@ export const DRAFT_TUNING = Object.freeze({
    * `dealStation` is the one weight all stations share, as the old station slot did.
    */
   dealFloor: 7, dealPerHeld: 4, dealHeldCap: 5, dealLiaison: 14, dealSupplier: 30, dealStation: 22, dealLogistics: 3, dealOverclock: 4,
+  /**
+   * Station edition 11: a Division the build holds no card from and owns no Core of weighs `dealFresh` more, and while the
+   * build holds fewer than `dealVarietyTarget` Divisions each such Division weighs `dealVariety` more still, from sector
+   * `dealVarietyDepth + 1`. The Cores that fill the kit come first, and a full kit has no card to offer a Division it does
+   * not hold until `refitMinDepth`, so the variety has to be dealt while a slot is open: the opening Caches meet new Divisions
+   * and, once the build holds the target, the weights above deepen it as before. `dealShallow` re-deals a Division held by a
+   * single card (usually the starting Core) from sector `dealShallowDepth + 1` to `dealShallowMaxDepth + 1`, and `dealFocus`
+   * then concentrates the later Caches on the Division held most (`dealFocusDepth` and `dealFocusMin` set when).
+   */
+  dealFresh: 20, dealVariety: 100000, dealVarietyTarget: 3, dealVarietyDepth: 0, dealShallow: 80, dealShallowDepth: 2, dealShallowMaxDepth: 5, dealFocus: 180, dealFocusDepth: 4, dealFocusMin: 2,
+  /** Edition 11: the shared slots as a share of the Divisions' own weight (edition 10 used the flat dealStation, dealLogistics and dealOverclock). */
+  dealStationShare: 0.33, dealLogisticsShare: 0.045, dealOverclockShare: 0.06, dealCoreFloor: 30,
   overclockCore: 3, overclockOther: 2,
 });
 
@@ -920,24 +932,34 @@ export function signalOffer(seed: number, depth: number, build: BuildState, elit
  * carry it, and a pin alone never changes which Cache is dealt. The offer holds one source, or none when the game has
  * nothing left to deal and `defaultSignal` falls back.
  */
-export function dealSignal(seed: number, depth: number, build: BuildState, elite = false, liaison?: CoreDivisionId, catalog: RewardCatalog = 'current', stationEdition?: StationEdition, recipePin?: import('./stations').StationLinkId, pursuit: Pursuit = { laterRooms: Infinity }): SignalOffer {
+export function dealSignal(seed: number, depth: number, build: BuildState, elite = false, liaison?: CoreDivisionId, catalog: RewardCatalog = 'current', stationEdition?: StationEdition, recipePin?: import('./stations').StationLinkId, pursuit: Pursuit = { laterRooms: Infinity }, dealEdition: StationEdition = STATION_CATALOG_EDITION): SignalOffer {
   if (!isValidBuildState(build) || !uint(seed)) throw new Error('Invalid signal request');
-  const tuning = DRAFT_TUNING, random = rng(mix(seed, 0x6a1d0c35 ^ Math.imul(depth + 1, 0x9e3779b9)));
-  type Entry = { id: RewardSourceId; weight: number; capstone?: boolean; thin?: boolean };
+  const tuning = DRAFT_TUNING, fresh = dealEdition >= 11 ? tuning.dealFresh : 0, random = rng(mix(seed, 0x6a1d0c35 ^ Math.imul(depth + 1, 0x9e3779b9)));
+  const unmet = (division: CoreDivisionId) => !divisionCount(build, division) && !ownsCore(build, division);
+  const variety = dealEdition >= 11 && depth >= tuning.dealVarietyDepth && CORE_DIVISION_IDS.filter(division => !unmet(division)).length < tuning.dealVarietyTarget ? tuning.dealVariety : 0;
+  type Entry = { id: RewardSourceId; weight: number; base?: number; capstone?: boolean; thin?: boolean };
   const all: Entry[] = [], supplier = statusSupplier(build);
+  const mostHeld = Math.max(0, ...CORE_DIVISION_IDS.map(division => divisionCount(build, division)));
   for (const division of CORE_DIVISION_IDS) {
     const cores = coreCandidates(build, division), boons = boonCandidates(build, division, depth, catalog);
     if (!cores.length && !boons.length) continue;
     const empty = cores.filter(({ offer }) => trulyEmpty(build, offer)).length;
     const capstone = boons.some(({ offer }) => isCapstone(offer));
-    const thin = divisionCards(build, division, depth, elite, catalog) < tuning.signalMinCards && !(elite && capstone);
+    // A Division the build is still missing is met while a slot is open: its Core fills one without a swap, so it may be dealt
+    // on that single Core (the Cache fills out with the shared cards). Once the kit is full it has nothing to offer but a swap.
+    const meets = unmet(division) && cores.some(({ offer }) => !offer.replaces);
+    const minCards = variety && meets ? 1 : tuning.signalMinCards;
+    const thin = divisionCards(build, division, depth, elite, catalog) < minCards && !(elite && capstone);
     const held = Math.min(tuning.dealHeldCap, divisionCount(build, division));
-    all.push({
-      id: division, capstone, thin,
-      weight: tuning.dealFloor + held * tuning.dealPerHeld + (ownsCore(build, division) ? tuning.signalOwnedCore : 0) +
-        Math.min(2, empty) * tuning.signalPerEmptyCore + (capstone ? tuning.signalCapstone : 0) +
-        (liaison === division && !resonant(build, division) ? tuning.dealLiaison : 0) + (supplier === division ? tuning.dealSupplier : 0),
-    });
+    const base = tuning.dealFloor + held * tuning.dealPerHeld + (ownsCore(build, division) ? tuning.signalOwnedCore : 0) +
+      Math.min(2, empty) * tuning.signalPerEmptyCore + (capstone ? tuning.signalCapstone : 0) +
+      (liaison === division && !resonant(build, division) ? tuning.dealLiaison : 0) + (supplier === division ? tuning.dealSupplier : 0);
+    // A Division held by a single card (usually the starting Core) is dealt again until sector `dealShallowMaxDepth + 1`.
+    const shallow = dealEdition >= 11 && depth >= tuning.dealShallowDepth && depth <= tuning.dealShallowMaxDepth && !unmet(division) && divisionCount(build, division) <= 1 ? tuning.dealShallow : 0;
+    // From sector `dealFocusDepth + 1` the Division the build holds most cards from (at least `dealFocusMin`) is dealt more, so a
+    // build keeps deepening one Division after the opening has met the others. The shared slots scale with it (see `coreBase`).
+    const focus = dealEdition >= 11 && depth >= tuning.dealFocusDepth && mostHeld >= tuning.dealFocusMin && divisionCount(build, division) === mostHeld ? tuning.dealFocus : 0;
+    all.push({ id: division, capstone, thin, base: base + focus, weight: base + (meets ? fresh + variety : 0) + shallow + focus });
   }
   if (sourceAvailable(build, depth, 'logistics', elite, catalog)) all.push({ id: 'logistics', weight: tuning.dealLogistics });
   if (sourceAvailable(build, depth, 'overclock', elite, catalog)) all.push({ id: 'overclock', weight: tuning.dealOverclock });
@@ -968,7 +990,15 @@ export function dealSignal(seed: number, depth: number, build: BuildState, elite
     : [];
   // A late tool is dealt only when no station holds anything else, so it never costs a card that can still finish a recipe.
   const timely = stations.filter(station => !station.late), stocked = timely.length ? timely : stations;
-  const total = pool.reduce((sum, entry) => sum + entry.weight, 0), stationWeight = stocked.length ? tuning.dealStation : 0;
+  // From edition 11 the shared slots weigh a share of the Divisions' own weights (without the variety bonus), so deepening a
+  // build or meeting a new Division never starves the stations, Logistics or Overclock of the Caches they had.
+  const coreBase = Math.max(tuning.dealCoreFloor, pool.reduce((sum, entry) => sum + (entry.base ?? 0), 0));
+  if (dealEdition >= 11) for (const entry of pool) {
+    if (entry.id === 'logistics') entry.weight = coreBase * tuning.dealLogisticsShare;
+    if (entry.id === 'overclock') entry.weight = coreBase * tuning.dealOverclockShare;
+  }
+  const total = pool.reduce((sum, entry) => sum + entry.weight, 0),
+    stationWeight = stocked.length ? (dealEdition >= 11 ? coreBase * tuning.dealStationShare : tuning.dealStation) : 0;
   let ticket = random() * (total + stationWeight);
   let dealt: RewardSourceId | undefined;
   if (ticket < stationWeight) {

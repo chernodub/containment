@@ -220,13 +220,15 @@ export const STATIONS = {
 // only the recipe promise stops when too few Caches are left.
 // Edition 10 deals the same cards as 9. The game, not the player, deals the next Cache (see `dealSignal`), and no hazard
 // wager rides on it; a signal recorded under an earlier edition keeps the rules it was issued under.
-export type StationEdition = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+// Edition 11 deals the same cards as 10 and changes only how the game weighs the next Cache: a Division the build holds
+// nothing from is dealt sooner, so runs meet more Divisions (see `dealSignal`). A run keeps the edition of its last Cache.
+export type StationEdition = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
 export const isStationEdition = (value: unknown): value is StationEdition =>
-  value === 1 || value === 2 || value === 3 || value === 4 || value === 5 || value === 6 || value === 7 || value === 8 || value === 9 || value === 10;
+  value === 1 || value === 2 || value === 3 || value === 4 || value === 5 || value === 6 || value === 7 || value === 8 || value === 9 || value === 10 || value === 11;
 const EDITION_STATIONS = {
   1: ['gunnery'], 2: ['gunnery'], 3: ['gunnery', 'flight-deck'],
   4: ['gunnery', 'fieldworks'], 5: STATION_IDS, 6: ['gunnery'], 7: ['gunnery','flight-deck'], 8: ['gunnery','flight-deck'],
-  9: ['gunnery','flight-deck'], 10: ['gunnery','flight-deck'],
+  9: ['gunnery','flight-deck'], 10: ['gunnery','flight-deck'], 11: ['gunnery','flight-deck'],
 } as const satisfies Record<StationEdition, readonly StationId[]>;
 export const stationsInEdition = (edition: StationEdition): readonly StationId[] => EDITION_STATIONS[edition];
 export const stationSource = (id: StationId) => ({ short: STATIONS[id].name, color: STATIONS[id].color });
@@ -290,7 +292,7 @@ export function iceStitchOutcome(chilled: number, recipients = chilled): string 
 
 export type StationCardId = StationToolId | StationLinkId;
 export const STATION_CATALOG_EDITION: StationEdition = STATIONS['flight-deck'].live
-  ? STATIONS.fieldworks.live ? 5 : 10
+  ? STATIONS.fieldworks.live ? 5 : 11
   : STATIONS.fieldworks.live ? 4 : 6;
 export const STATION_CARD_IDS = Object.freeze([...STATION_TOOLS.map(tool => tool.id), ...STATION_LINKS.map(link => link.id)]);
 export const STATION_EDITION_1_IDS = Object.freeze([SPOTTER_SIGHT.id, ICE_STITCH.id] as const);

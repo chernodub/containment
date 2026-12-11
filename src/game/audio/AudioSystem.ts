@@ -391,7 +391,8 @@ export class AudioSystem implements GameAudioDirector {
   private readyBuffer(recipe:CueRecipe,variant=0):AudioBuffer|undefined {
     const key=`${recipe.id}:${variant}`,buffer=this.cueBuffers.get(key);
     if(buffer)return buffer;
-    if(!this.combatKit||this.options.prewarm===false)return this.buffer(recipe,variant);
+    // Interface cues are short and sound on screens that never fight: build them on demand so a first play is never silent.
+    if(!this.combatKit||this.options.prewarm===false||(recipe.bus==='ui'&&recipe.duration<=1.2))return this.buffer(recipe,variant);
     if(!this.pendingBuffers.has(key)){
       const generation=this.warmGeneration;
       const done=()=>{

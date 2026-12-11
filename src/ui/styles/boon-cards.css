@@ -421,12 +421,6 @@ body[data-inspect='true'] #overlay .choice-card:is(:hover, :focus-within) .boon-
   color: #071018;
   font-weight: 700;
 }
-#overlay .division-signals [data-signal] .repeat-mark { grid-column: 2; justify-self: start; }
-@media (max-height: 800px) {
-  /* The mark shares the signal's title row, so a Repeat adds no height to a short screen. */
-  #overlay .draft-panel[data-reward-step='signal'] .division-signals [data-signal]:has(.repeat-mark) { position: relative; }
-  #overlay .draft-panel[data-reward-step='signal'] .division-signals [data-signal] .repeat-mark { position: absolute; top: 6px; right: 8px; }
-}
 #overlay .recipe-pursuit[data-repeat-goal] { border-left-color: #e8fbff; }
 #overlay .recipe-pursuit[data-repeat-goal] > b { color: #ffffff; }
 #overlay .draft-panel[data-reward-step='cards'] > .recipe-pursuit[data-repeat-goal],

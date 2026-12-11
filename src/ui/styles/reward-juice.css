@@ -1,0 +1,186 @@
+/* Reward ceremony: deal-in, rarity reveals, hover foil, the pick flight and the slot pulse.
+   Decoration only: cards stay clickable from their first frame and every animation here is cut short by a key or a click
+   (the `data-deal="done"` state and the removal of the layer). Gold (#ffd27a) belongs to Experimental alone. Reduced motion
+   keeps a short fade, a still foil and a static slot highlight. */
+
+@keyframes rj-deal {
+  0% { opacity: 0; transform: perspective(900px) translate3d(0, 34px, 0) scale(.93) rotateX(16deg); }
+  55% { opacity: 1; }
+  100% { opacity: 1; transform: perspective(900px) translate3d(0, 0, 0) scale(1) rotateX(0deg); }
+}
+@keyframes rj-fade { from { opacity: 0; } to { opacity: 1; } }
+/* A key press or click mid-deal lands every card at once. */
+#overlay .draft-panel.cf-cache[data-deal="done"] .choice-card { animation: none; }
+#overlay .draft-panel.cf-cache[data-deal="done"] .cf-rv > :is(.rv-edge, .rv-sweep, .rv-ring),
+#overlay .draft-panel.cf-cache[data-deal="done"] .rv-burst { animation: none; opacity: 0; }
+
+/* Details panels read flat: no tilt while they are open. */
+body[data-inspect='true'] #overlay .draft-panel.cf-cache .choice-card:is(:hover, :focus-within),
+#overlay .draft-panel.cf-cache .choice-card[data-inspect='true'] { --tx: 0deg !important; --ty: 0deg !important; --sc: 1 !important; }
+
+/* ---------- Rarity reveal layers (injected by rewardJuice.deal) ---------- */
+#overlay .cf-rv { position: absolute; inset: 0; z-index: 5; pointer-events: none; border-radius: inherit; }
+#overlay .cf-rv > i { position: absolute; display: block; pointer-events: none; }
+#overlay .draft-panel.cf-cache .choice-card { --rv-c: color-mix(in srgb, var(--division) 70%, #fff); }
+#overlay .draft-panel.cf-cache .choice-card[data-grade="prototype"] { --rv-c: color-mix(in srgb, var(--division) 35%, #fff); }
+#overlay .draft-panel.cf-cache .choice-card[data-grade="capstone"] { --rv-c: color-mix(in srgb, var(--partner) 40%, color-mix(in srgb, var(--division) 40%, #fff)); }
+#overlay .draft-panel.cf-cache .choice-card[data-grade="experimental"] { --rv-c: #ffe3a1; }
+
+/* Enhanced and up: the frame flashes once in the Division colour as the card lands. */
+#overlay .rv-edge {
+  inset: 0; border-radius: inherit; opacity: 0;
+  box-shadow: inset 0 0 0 3px var(--rv-c), inset 0 0 38px color-mix(in srgb, var(--rv-c) 70%, transparent), 0 0 30px color-mix(in srgb, var(--rv-c) 60%, transparent);
+  animation: rv-edge 520ms ease-out var(--rv-at, 200ms) both;
+}
+@keyframes rv-edge { 0% { opacity: 0; } 22% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Prototype and up: a holographic sweep crosses the card once. Cool hues for Prototype and capstones; warm gold for Experimental. */
+#overlay .rv-sweep {
+  inset: 0; border-radius: inherit; overflow: hidden; mix-blend-mode: screen; opacity: 0;
+  background: linear-gradient(104deg, transparent 30%, #7fe9ff55 40%, #b79cff80 48%, #e8fbffb0 53%, #7fe9ff55 60%, transparent 70%) 130% 0 / 320% 100% no-repeat;
+  animation: rv-sweep 700ms cubic-bezier(.4, 0, .2, 1) var(--rv-at, 200ms) both;
+}
+#overlay .draft-panel.cf-cache .choice-card[data-grade="experimental"] .rv-sweep {
+  mix-blend-mode: plus-lighter;
+  background: linear-gradient(104deg, transparent 30%, #ffd27a55 40%, #fff2c0a0 50%, #ffd27a55 60%, transparent 70%) 130% 0 / 320% 100% no-repeat;
+}
+@keyframes rv-sweep { 0% { opacity: 0; background-position: 130% 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { opacity: 0; background-position: -30% 0; } }
+
+/* The foil follows the pointer (Prototype and up): a parallax shimmer on hover and on keyboard focus. */
+#overlay .rv-foil {
+  inset: 0; border-radius: inherit; mix-blend-mode: color-dodge; opacity: 0; transition: opacity 160ms ease-out;
+  background: linear-gradient(118deg, transparent 16%, #7fe9ff55 32%, #b79cff66 44%, #ffffff88 51%, #7fe9ff55 60%, transparent 76%) 0 0 / 230% 230% no-repeat;
+  background-position: calc(50% + var(--px, 0) * 36%) calc(50% + var(--py, 0) * 28%);
+}
+#overlay .draft-panel.cf-cache .choice-card[data-grade="experimental"] .rv-foil {
+  background-image: linear-gradient(118deg, transparent 16%, #ffd27a55 32%, #ffb84a66 44%, #fff6d6aa 51%, #ffd27a55 60%, transparent 76%);
+}
+#overlay .draft-panel.cf-cache .choice-card:is(:hover, :focus-visible):not([inert]) .rv-foil { opacity: .6; }
+#overlay .draft-panel.cf-cache .choice-card:is([data-grade="prototype"], [data-grade="experimental"], [data-grade="capstone"]) .cf-art .reward-art {
+  transform: translate3d(calc(var(--px, 0) * -6px), calc(var(--py, 0) * -5px), 0) scale(1.06); transition: transform 150ms ease-out;
+}
+
+/* Experimental and capstones: a burst of light behind the card and one shock ring. */
+#overlay .rv-burst {
+  position: absolute; inset: -30% -24%; z-index: -1; pointer-events: none; border-radius: 50%; opacity: 0;
+  background:
+    radial-gradient(closest-side, transparent 50%, color-mix(in srgb, var(--rv-c) 80%, transparent) 64%, color-mix(in srgb, var(--rv-c) 30%, transparent) 82%, transparent 100%),
+    repeating-conic-gradient(from 8deg, transparent 0 9deg, color-mix(in srgb, var(--rv-c) 55%, transparent) 10deg 11.5deg, transparent 13deg 22deg);
+  -webkit-mask: radial-gradient(closest-side, #000 40%, transparent 100%); mask: radial-gradient(closest-side, #000 40%, transparent 100%);
+  animation: rv-burst 760ms cubic-bezier(.2, .7, .2, 1) var(--rv-at, 200ms) both;
+}
+@keyframes rv-burst { 0% { opacity: 0; transform: scale(.55) rotate(-6deg); } 24% { opacity: 1; } 100% { opacity: 0; transform: scale(1.12) rotate(5deg); } }
+#overlay .rv-ring {
+  inset: -3px; border: 3px solid var(--rv-c); border-radius: 15px; opacity: 0;
+  animation: rv-ring 560ms ease-out var(--rv-at, 200ms) both;
+}
+@keyframes rv-ring { 0% { opacity: .95; transform: scale(1); } 100% { opacity: 0; transform: scale(1.16); } }
+
+/* ---------- Ceremony layer (screen edge glow, pick ghosts, flyer, slot rings) ---------- */
+#overlay .rj-layer { position: fixed; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
+#overlay .rj-edge {
+  position: absolute; inset: 0; opacity: 0;
+  box-shadow: inset 0 0 90px 8px color-mix(in srgb, var(--rj-c) 62%, transparent), inset 0 0 240px 30px color-mix(in srgb, var(--rj-c) 26%, transparent);
+  animation: rj-edge 1100ms ease-out var(--rj-at, 200ms) both;
+}
+#overlay .rj-edge[data-strength="2"] {
+  box-shadow: inset 0 0 120px 14px color-mix(in srgb, var(--rj-c) 72%, transparent), inset 0 0 300px 50px color-mix(in srgb, var(--rj-c) 34%, transparent);
+  animation-duration: 1350ms;
+}
+@keyframes rj-edge { 0% { opacity: 0; } 16% { opacity: 1; } 100% { opacity: 0; } }
+
+#overlay .draft-panel.cf-cache.rj-stage { position: fixed; inset: 0; width: auto; max-width: none; padding: 0; margin: 0; background: none; border: 0; box-shadow: none; pointer-events: none; }
+#overlay .draft-panel.cf-cache.rj-stage .rj-ghost { animation: none; transition: none; z-index: 1; transform-origin: 50% 38%; }
+#overlay .draft-panel.cf-cache.rj-stage .rj-ghost .rv-foil { opacity: 0; }
+#overlay .draft-panel.cf-cache.rj-stage .rj-ghost :is(.rv-edge, .rv-sweep, .rv-burst, .rv-ring) { animation: none; opacity: 0; }
+#overlay .draft-panel.cf-cache.rj-stage .rj-ghost.rj-chosen { z-index: 3; animation: rj-chosen 300ms cubic-bezier(.3, 0, .2, 1) forwards; }
+@keyframes rj-chosen {
+  0% { transform: translate3d(0, -6px, 0) scale(1.018); filter: brightness(1); }
+  38% { transform: translate3d(0, -12px, 0) scale(1.075); filter: brightness(1.28) saturate(1.2); box-shadow: 0 0 46px var(--rj-c), 0 0 12px var(--rj-c); }
+  100% { transform: translate3d(0, -4px, 0) scale(.28); filter: brightness(1.4); opacity: 0; }
+}
+#overlay .draft-panel.cf-cache.rj-stage .rj-ghost.rj-chosen[data-rj-grade="capstone"] { animation-duration: 340ms; }
+#overlay .draft-panel.cf-cache.rj-stage .rj-ghost.rj-fall { animation: rj-fall 260ms var(--rj-late, 0ms) cubic-bezier(.5, 0, .9, .6) forwards; }
+@keyframes rj-fall {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); opacity: 1; }
+  100% { transform: translate3d(0, 19vh, 0) rotate(var(--rj-spin, 4deg)) scale(.9); opacity: 0; filter: brightness(.55); }
+}
+
+#overlay .rj-fly {
+  position: absolute; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--rj-c);
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--rj-c) 26%, #0b141c), #070d13 78%);
+  border: 2px solid var(--rj-c); box-shadow: 0 0 20px color-mix(in srgb, var(--rj-c) 75%, transparent), inset 0 0 12px color-mix(in srgb, var(--rj-c) 35%, transparent);
+  will-change: transform;
+}
+#overlay .rj-fly > svg { width: 68%; height: 68%; flex: none; }
+#overlay .rj-fly > svg:nth-of-type(2):not(:only-of-type) { color: var(--rj-c2); }
+#overlay .rj-fly[data-grade="capstone"] > svg { width: 42%; height: 42%; }
+#overlay .rj-fly[data-grade="capstone"] { border-color: transparent; background: radial-gradient(circle at 50% 42%, #14212c, #070d13 78%) padding-box, linear-gradient(135deg, var(--rj-c), var(--rj-c2)) border-box; }
+#overlay .rj-fly[data-grade="experimental"] { color: #fff2c4; }
+#overlay .rj-dot {
+  position: absolute; width: 11px; height: 11px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--rj-c);
+  box-shadow: 0 0 10px var(--rj-c);
+}
+#overlay .rj-echo {
+  position: absolute; box-sizing: border-box; border: 2px solid var(--rj-c); opacity: 0;
+  background: color-mix(in srgb, var(--rj-c) 18%, transparent); box-shadow: 0 0 22px var(--rj-c), inset 0 0 14px color-mix(in srgb, var(--rj-c) 60%, transparent);
+  animation: rj-echo 560ms ease-out both;
+}
+#overlay .rj-echo { display: flex; align-items: center; justify-content: center; gap: 2px; color: var(--rj-c); }
+#overlay .rj-echo > svg { height: 62%; width: auto; max-width: 70%; opacity: .85; }
+#overlay .rj-echo > svg:nth-of-type(2):not(:only-of-type) { color: var(--rj-c2); }
+/* Reduced motion: a still outline, shown for a moment and removed by a timer (a global reduced-motion rule zeroes animation lengths). */
+#overlay .rj-echo[data-still] { animation: none; opacity: 1; }
+@keyframes rj-echo { 0% { opacity: 1; transform: scale(1.18); } 28% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.04); } }
+#overlay .rj-ring {
+  position: absolute; box-sizing: border-box; border: 3px solid var(--rj-c); border-radius: 16px; opacity: 0;
+  box-shadow: 0 0 16px var(--rj-c), inset 0 0 12px var(--rj-c);
+  animation: rj-ring 440ms cubic-bezier(.2, .7, .2, 1) both;
+}
+@keyframes rj-ring { 0% { opacity: 1; transform: translate(-50%, -50%) scale(.9); } 100% { opacity: 0; transform: translate(-50%, -50%) scale(2); } }
+#overlay .rj-spark {
+  position: absolute; width: 9px; height: 9px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--rj-c); box-shadow: 0 0 10px var(--rj-c);
+  animation: rj-spark 520ms cubic-bezier(.1, .7, .3, 1) forwards;
+}
+@keyframes rj-spark { from { opacity: 1; transform: translate(0, 0) scale(1); } to { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.2); } }
+
+/* Combo ready: two Division glyphs slide together and snap. No sentence. */
+#overlay .rj-combo { position: absolute; width: 0; height: 0; z-index: 4; }
+#overlay .rj-half {
+  position: absolute; width: 66px; height: 66px; margin: -33px 0 0 -33px; border-radius: 50%; display: grid; place-items: center; color: var(--rj-c);
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--rj-c) 22%, #0b141c), #070d13 80%); border: 2px solid var(--rj-c);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--rj-c) 70%, transparent);
+}
+#overlay .rj-half > svg { width: 64%; height: 64%; }
+#overlay .rj-half[data-side="a"] { animation: rj-snap-a 520ms 40ms cubic-bezier(.2, .8, .2, 1) both; }
+#overlay .rj-half[data-side="b"] { animation: rj-snap-b 520ms 40ms cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes rj-snap-a { 0% { opacity: 0; transform: translateX(-130px) scale(.7); } 26% { opacity: 1; } 50% { transform: translateX(-19px) scale(1.06); } 58% { transform: translateX(-19px) scale(1); } 84% { opacity: 1; } 100% { opacity: 0; transform: translateX(-19px) scale(.9); } }
+@keyframes rj-snap-b { 0% { opacity: 0; transform: translateX(130px) scale(.7); } 26% { opacity: 1; } 50% { transform: translateX(19px) scale(1.06); } 58% { transform: translateX(19px) scale(1); } 84% { opacity: 1; } 100% { opacity: 0; transform: translateX(19px) scale(.9); } }
+#overlay .rj-snap {
+  position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(circle, #ffffffee 0 12%, #ffffff55 34%, transparent 68%); animation: rj-flash 520ms 40ms ease-out both;
+}
+@keyframes rj-flash { 0%, 46% { opacity: 0; transform: scale(.4); } 54% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.5); } }
+#overlay .rj-combo[data-motion="off"] .rj-half { animation: rj-still 700ms both; }
+#overlay .rj-combo[data-motion="off"] .rj-half[data-side="a"] { transform: translateX(-19px); }
+#overlay .rj-combo[data-motion="off"] .rj-half[data-side="b"] { transform: translateX(19px); }
+#overlay .rj-combo[data-motion="off"] .rj-snap { display: none; }
+@keyframes rj-still { 0% { opacity: 0; } 18%, 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* The HUD slot that took the card: a pulse in the card's colour, then a held ring. The slot's own layout never moves. */
+#hud [data-rj-landed] { outline: 2px solid var(--rj-c); outline-offset: 3px; border-radius: inherit; animation: rj-slot 460ms ease-out both; }
+#hud [data-rj-landed="capstone"] { outline-width: 3px; animation-duration: 620ms; }
+@keyframes rj-slot {
+  0% { outline-offset: 12px; filter: brightness(1.9) saturate(1.3); outline-color: #fff; }
+  40% { outline-offset: 3px; filter: brightness(1.35); outline-color: var(--rj-c); }
+  100% { outline-offset: 3px; filter: brightness(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #overlay .rj-edge, #overlay .rv-sweep, #overlay .rv-burst, #overlay .rv-ring { display: none; }
+  #overlay .rv-edge { animation: none; opacity: 0; }
+  #overlay .rv-foil { transition: none; background-position: 50% 50%; }
+  #overlay .draft-panel.cf-cache .choice-card:is(:hover, :focus-visible):not([inert]) .rv-foil { opacity: .4; }
+  #overlay .draft-panel.cf-cache .choice-card:is([data-grade="prototype"], [data-grade="experimental"], [data-grade="capstone"]) .cf-art .reward-art { transform: none; transition: none; }
+  #hud [data-rj-landed] { animation: none; outline-offset: 3px; }
+}
