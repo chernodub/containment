@@ -3490,3 +3490,7 @@ import {R37H_SCENARIOS} from "./r37h-scenarios.mjs";
 SCENARIOS.push(...R37H_SCENARIOS);
 SCENARIOS.push(...['r36c-deck-both','r36c-pilot-light','r35r-vortex-pull','r37h-horde-deck','r37h-horde-pilot'].map(id=>({...SCENARIOS.find(s=>s.id===id),id:id+'-720',viewport:{width:1280,height:720}})));
 SCENARIOS.push(...r37cOpenVariants(SCENARIOS));
+
+// r39v: the build is visible in every shot (weapon, dash and capstone looks).
+import {R39V_SCENARIOS} from "./r39v-scenarios.mjs";
+SCENARIOS.push(...R39V_SCENARIOS);

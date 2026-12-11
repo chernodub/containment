@@ -27,6 +27,7 @@ import {boonMeta,CORE_DIVISION_IDS,DIVISIONS,type CoreDivisionId,type RewardSour
 import {clearRoomRecord} from '../storyPresentation';
 import {revealTitleLayers} from './title/keyArt';
 import {installBoonInspection} from './boonInspection';
+import {comboFor,createRewardJuice,type PickPlan} from '../rewardJuice';
 
 export type ScreenSettings = {
   render(): string;
@@ -158,6 +159,7 @@ export function createScreens(context: ScreenContext) {
     card.style.setProperty('--tooltip-shift',`${shift}px`);
   }
 
+  const juice=createRewardJuice({play:cue=>playUiCue(audio,cue)});
   const emptySlotCue=()=>playUiCue(audio,'slot-empty');
   emptySlotCues.set(game,emptySlotCue);
   let recipeReceipt: {revision:number;name:string;logistics:boolean}|undefined;
@@ -166,28 +168,23 @@ export function createScreens(context: ScreenContext) {
   let revealTimer: number|undefined;
   function revealDraft(): void {
     window.clearTimeout(revealTimer);
-    const offers=game.rewardOffers;
-    if(!offers.length) return;
-    playUiCue(audio,'draft-reveal');
-    const capstone=offers.findIndex(offer=>offer.class==='crosslink'||offer.class==='singular');
-    const best=offers.reduce((index,offer,i)=>offer.tier>offers[index].tier?i:index,0);
-    const index=capstone>=0?capstone:best, tier=offers[index].tier;
-    const cue=capstone>=0?'capstone-reveal':([null,'rarity-enhanced','rarity-prototype','rarity-experimental'] as const)[tier];
-    if(cue) revealTimer=window.setTimeout(()=>{
-      if(game.status==='reward'&&!context.graphicsLost()) playUiCue(audio,cue);
-    },50+index*60+tier*10);
+    if(!game.rewardOffers.length) return;
+    // The ceremony deals the cards in, plays their sounds and lights the rarer ones; it never gates a click or a key.
+    juice.deal(el('overlay'));
   }
 
   function commitReward(key?: string, form?: ModuleDecision): void {
     if(context.graphicsLost()||recoveryPending||game.status!=='reward') return;
     if(bonusPulse)return;
     const picked=game.rewardOffers.find(offer=>offer.key===key),wasBonus=game.expedition.run.bonusDraft;
+    // Capture the cards before the pick rewrites the overlay: the ceremony animates copies, so the next screen is never delayed.
+    const plan:PickPlan|null=key!==undefined&&picked?juice.prepare(el('overlay'),key,picked,comboFor(game,picked)):null;
     if(key!==undefined) {
       const module=game.moduleHandling(key);
       const pin=game.expedition.run.recipePin;
       const completing=pin&&picked?.station===pin&&!game.expedition.build.stationCards?.includes(pin);
       const logistics=game.rewardSource==='logistics';
-      if(!game.chooseOffer(key,form)) return;
+      if(!game.chooseOffer(key,form)) {if(plan)juice.abort(plan);return;}
       if(completing&&game.expedition.build.stationCards?.includes(pin)) {
         const name=stationCard(pin)?.definition.name;
         if(name) recipeReceipt={revision:game.roomRevision,name,logistics};
@@ -198,14 +195,16 @@ export function createScreens(context: ScreenContext) {
       }
       if(module?.kind==='exchange'&&(form==='a'||form==='b'))claimFieldCard(module.amplifier);
       else if(picked)claimFieldCard(fieldCardId(picked));
-    } else if(!game.claimResources(null)) return;
+    } else if(!game.claimResources(null)) {if(plan)juice.abort(plan);return;}
     pendingHandling=undefined;
-    if(key!==undefined) playUiCue(audio,picked?.kind==='overclock'?'overclock-acquired':'boon-acquired');
+    if(plan)juice.start(plan);
+    else if(key!==undefined) playUiCue(audio,picked?.kind==='overclock'?'overclock-acquired':'boon-acquired');
     if(picked&&!wasBonus&&game.expedition.run.bonusDraft){
       installedBonus=game.expedition.run.bonusDraftReason?undefined:{node:game.node.id,offer:picked};
       const root=el('overlay'),panel=root.querySelector<HTMLElement>('[data-reward-step]');
       panel?.querySelector('.handling-fit')?.remove();
       panel?.setAttribute('data-reward-step','install');
+      if(plan)panel?.setAttribute('data-rj-ceremony','');
       if(panel)panel.inert=true;
       root.querySelector<HTMLElement>(`[data-mutation="${picked.key}"]`)?.setAttribute('data-chosen','true');
       bonusPulse=true;
@@ -463,7 +462,7 @@ export function createScreens(context: ScreenContext) {
     root.setAttribute('role',blocked?'dialog':'presentation');
     if(blocked) root.setAttribute('aria-modal','true');else root.removeAttribute('aria-modal');
     root.setAttribute('aria-label',graphicsBlocked?'Graphics recovery':difficultyOpen?'Difficulty selection':isMenu?'Main menu':`${status} expedition screen`);
-    if(!blocked) {root.innerHTML='';if(!hasAudioDirector(audio as object)) audio.resumeAll();previousStatus=status;return;}
+    if(!blocked) {juice.keep(root,()=>{root.innerHTML='';});if(!hasAudioDirector(audio as object)) audio.resumeAll();previousStatus=status;return;}
     input.reset();
     if(!isMenu&&!hasAudioDirector(audio as object)) audio.pauseAll();
     const settings = () => context.settings?.render()??legacySettings();
@@ -508,7 +507,7 @@ export function createScreens(context: ScreenContext) {
     const active=document.activeElement as HTMLElement|null;
     const focusId=root.contains(active)?active?.id:'';
     const resultExpanded=status===previousStatus&&!!root.querySelector<HTMLDetailsElement>('.result-details')?.open;
-    root.innerHTML=html;
+    juice.keep(root,()=>{root.innerHTML=html;});
     revealTitleLayers(root);
     if(resultExpanded) root.querySelector<HTMLDetailsElement>('.result-details')?.setAttribute('open','');
     bindActions(root);
@@ -702,6 +701,6 @@ export function createScreens(context: ScreenContext) {
     get graphicsBlocked() {return context.graphicsLost()||recoveryPending;},
     resetSettings() {const notice=el('application-notice');if(notice)notice.hidden=true;settingsOpen=false;creditsOpen=false;controlsOpen=false;pauseTab='resume';context.settings?.reset?.();},
     get quality() {return context.settings?.quality??legacyQuality;},
-    dispose() {window.clearTimeout(revealTimer);if(emptySlotCues.get(game)===emptySlotCue) emptySlotCues.delete(game);disposeBoonInspection();window.removeEventListener('storage',onStorage);el('overlay').removeEventListener('toggle',onToggle,true);el('overlay').removeEventListener('click',onAction,true);window.removeEventListener('resize',onResize);document.removeEventListener('keydown',onKeyDown);document.removeEventListener('pointermove',onPointerMove);},
+    dispose() {window.clearTimeout(revealTimer);juice.dispose();if(emptySlotCues.get(game)===emptySlotCue) emptySlotCues.delete(game);disposeBoonInspection();window.removeEventListener('storage',onStorage);el('overlay').removeEventListener('toggle',onToggle,true);el('overlay').removeEventListener('click',onAction,true);window.removeEventListener('resize',onResize);document.removeEventListener('keydown',onKeyDown);document.removeEventListener('pointermove',onPointerMove);},
   };
 }

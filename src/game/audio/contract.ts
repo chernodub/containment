@@ -13,6 +13,7 @@ export type UiCue =
   | 'hover' | 'select' | 'confirm' | 'back' | 'denied' | 'tab' | 'toggle' | 'slider'
   | 'rarity-enhanced' | 'rarity-prototype' | 'rarity-experimental' | 'capstone-reveal' | 'signal-select' | 'overclock-acquired' | 'slot-empty'
   | 'draft-reveal' | 'boon-acquired' | 'rig-equip' | 'reroll' | 'purchase'
+  | 'card-deal' | 'rarity-flourish' | 'card-pick' | 'slot-click' | 'slot-capstone' | 'combo-snap'
   | 'room-enter' | 'room-clear' | 'boss-intro' | 'overdrive-ready' | 'ability-ready'
   | 'low-health' | 'death' | 'victory' | 'checkpoint';
 

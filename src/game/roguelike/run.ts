@@ -217,8 +217,8 @@ function validRunState(value: unknown, ignoreSignalDepth: boolean): value is Run
       !Number.isInteger(signal.depth)||signal.depth<0||signal.depth>=RUN_LENGTH||!REWARD_SOURCE_IDS.includes(signal.source))return false;
     if(Object.hasOwn(signal,'recipePin')&&(!isStationEdition(signal.stationEdition)||signal.stationEdition<6||!stationLinks(signal.stationEdition).some(link=>link.id===signal.recipePin)))return false;
     if(Object.hasOwn(signal,'stationEdition')&&!isStationEdition(signal.stationEdition))return false;
-    // From edition 10 the game deals the Cache and no wager is offered: such a signal never carries one.
-    if(signal.stationEdition===10&&(Object.hasOwn(signal,'hazard')||Object.hasOwn(signal,'reward')||Object.hasOwn(signal,'wagerRule')))return false;
+    // From edition 10 (and so 11) the game deals the Cache and no wager is offered: such a signal never carries one.
+    if(signal.stationEdition!==undefined&&signal.stationEdition>=10&&(Object.hasOwn(signal,'hazard')||Object.hasOwn(signal,'reward')||Object.hasOwn(signal,'wagerRule')))return false;
     // A Cache that promised a link's missing part names its own Division's link, carries no hazard and was recorded as offered.
     if(Object.hasOwn(signal,'part')){
       const link=isStationEdition(signal.stationEdition)&&signal.stationEdition>=8?stationLinks(signal.stationEdition).find(link=>link.id===signal.part):undefined;

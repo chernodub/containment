@@ -5,6 +5,7 @@ import type { AbilityElement, AbilityEvent } from '../../../game/abilities/contr
 import type { DepthGame } from '../../../DepthGame';
 import type { EnemySnapshot } from '../../../game/enemies/EnemySystem';
 import type { ElementKit } from '../ElementKit';
+import { LOOK_PALETTES, type LookDivision } from '../BuildLook';
 import { ELEMENT_COLORS, UNIT, isContactJoint, type AbilityFrame, type AbilityPresentation } from '../types';
 
 const FRIENDLY = 0x9fe8ff;
@@ -13,6 +14,11 @@ const GHOST_LIMIT = 3;
 const RECEIPT_LIMIT = 64;
 const EMPTY_ENEMIES: readonly EnemySnapshot[] = [];
 const THRUSTER_STEEL = 0xdce9ef;
+/** r39v: Division dashes wear their Division's palette, so the dash Core reads in every ghost and mote. */
+const dashLook = (id: string | undefined): (typeof LOOK_PALETTES)[LookDivision] | undefined => {
+  const rig = id && id !== 'evade' && Object.hasOwn(ABILITY_CATALOG, id) ? ABILITY_CATALOG[id as keyof typeof ABILITY_CATALOG].rig : undefined;
+  return rig ? LOOK_PALETTES[rig as LookDivision] : undefined;
+};
 const CAST_SLOTS = ['tactical', 'power', 'overdrive'] as const;
 type Ghost = { live: boolean; x: number; z: number; angle: number; age: number; life: number; color: number; lean: number };
 type Receipt = { rail: boolean; railAngle: number; railX: number; railZ: number; landed: boolean; ignition: number; live: boolean; id: number; element: AbilityElement; age: number; life: number; emitted: boolean };
@@ -27,6 +33,7 @@ class SystemPresentation implements AbilityPresentation {
   private readonly queen = { id: -1, x: 0, y: 0, radius: 92, velocityX: 0, velocityY: 0, baseSpeed: 0 };
   private readonly contactJoints = new WeakMap<T.Object3D, T.Object3D[]>();
   private ghostCursor = 0;
+  private ghostSeed = 0;
   private readonly selected = new Set<AbilityEvent['ability']>();
   private readonly previouslyFrozen = new Set<number>();
   private readonly previouslyBurning = new Set<number>();
@@ -65,12 +72,12 @@ class SystemPresentation implements AbilityPresentation {
       this.dashTime = event.ability === 'static-step' ? 0 : .22;
       if (event.ability === 'static-step') for (const ghost of this.ghosts) ghost.live = false;
       this.ghostClock = .035;
-      if (!k.reducedMotion && event.ability !== 'static-step') this.ghost(x / UNIT, y / UNIT, event.angle ?? 0, color, .2);
+      if (!k.reducedMotion && event.ability !== 'static-step') this.ghost(x / UNIT, y / UNIT, event.angle ?? 0, dashLook(event.ability)?.tracer ?? color, .2);
       k.camera(.07, event.angle ?? 0);
     } else if (event.phase === 'dash-end') {
       this.dashTime = event.ability === 'static-step' ? 0 : Math.max(this.dashTime, .07);
       const px = (event.targetX ?? x) / UNIT, pz = (event.targetY ?? y) / UNIT;
-      if (!k.reducedMotion && event.ability !== 'static-step') this.ghost(px, pz, event.angle ?? 0, color, .14);
+      if (!k.reducedMotion && event.ability !== 'static-step') this.ghost(px, pz, event.angle ?? 0, dashLook(event.ability)?.tracer ?? color, .14);
     } else if (event.phase === 'overdrive-ready') {
       this.readyAge = 0; this.readyX = x / UNIT; this.readyZ = y / UNIT; this.readyColor = color;
       k.flash(this.readyX, this.readyZ, color, 2.5, 2.6, 2, .18);
@@ -164,12 +171,14 @@ class SystemPresentation implements AbilityPresentation {
     if (p) {
       const x = p.x / UNIT, z = p.y / UNIT;
       const dash = snapshot?.slots?.dash;
-      const color = dash?.division ? ELEMENT_COLORS[ABILITY_CATALOG[dash.id].element] : THRUSTER_STEEL;
+      const look = dash?.division ? dashLook(dash.id) : undefined;
+      const color = look?.tracer ?? (dash?.division ? ELEMENT_COLORS[ABILITY_CATALOG[dash.id].element] : THRUSTER_STEEL);
       const electricalDash = dash?.division === 'arc' && dash.id === 'static-step';
       const trailing = !!dash?.division && !electricalDash && (snapshot?.dashing || this.dashTime > .07);
       this.ghostClock -= dt;
       if (trailing && dt > 0 && this.ghostClock <= 0 && !k.reducedMotion) {
         this.ghost(x, z, p.angle, color, snapshot?.dashing ? .22 : .06);
+        if (look && snapshot?.dashing) this.dashMotes(dash!.division as LookDivision, look, x, z, p.angle);
         this.ghostClock = snapshot?.dashing ? .045 : .085;
       } else if (!trailing) this.ghostClock = 0;
       if (snapshot?.invulnerable) this.invulnerability(x, z, p.angle);
@@ -279,6 +288,19 @@ class SystemPresentation implements AbilityPresentation {
     }
     k.ribbon(x + sx * .16, 1.93, z + sz * .16, x - sx * .16, 1.93, z - sz * .16, WHITE, .012, opacity, false);
     k.outline(x, z, .46, FRIENDLY, .16, 0);
+  }
+
+  /** Division-specific motes behind a dash: ice glitter, embers, crackle or dust. Two per ghost tick, one on Low. */
+  private dashMotes(division: LookDivision, look: (typeof LOOK_PALETTES)[LookDivision], x: number, z: number, angle: number): void {
+    const k = this.kit, n = k.low ? 1 : 2, back = angle + Math.PI;
+    for (let i = 0; i < n; i++) {
+      const a = back + (this.ghostSeed++ % 7 - 3) * .22, s = 1 + (i % 2) * .6;
+      const vx = Math.cos(a) * s, vz = Math.sin(a) * s;
+      if (division === 'cryo') k.mote('shard', x, .45 + i * .3, z, vx * .4, .5, vz * .4, .1, .42, i ? look.core : look.tracer);
+      else if (division === 'pyro') k.mote('flame', x, .3 + i * .25, z, vx * .5, 1.1, vz * .5, .12, .4, i ? look.core : look.spark);
+      else if (division === 'arc') k.mote('spark', x, .6 + i * .3, z, vx * 3.2, .3, vz * 3.2, .09, .14, i ? look.core : look.tracer);
+      else k.mote('spark', x, .12, z, vx * 1.4, .7, vz * 1.4, .12, .26, i ? look.core : look.spark);
+    }
   }
 
   private pose(frame: AbilityFrame, dashing: boolean): void {

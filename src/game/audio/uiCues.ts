@@ -6,6 +6,7 @@ export const UI_CUES = [
   'hover', 'select', 'confirm', 'back', 'denied', 'tab', 'toggle', 'slider',
   'rarity-enhanced', 'rarity-prototype', 'rarity-experimental', 'capstone-reveal', 'signal-select', 'overclock-acquired', 'slot-empty',
   'draft-reveal', 'boon-acquired', 'rig-equip', 'reroll', 'purchase',
+  'card-deal', 'rarity-flourish', 'card-pick', 'slot-click', 'slot-capstone', 'combo-snap',
   'room-enter', 'room-clear', 'boss-intro', 'overdrive-ready', 'ability-ready',
   'low-health', 'death', 'victory', 'checkpoint',
 ] as const satisfies readonly UiCue[];
@@ -33,6 +34,21 @@ const cue = (name: UiCue, duration: number, layers: readonly SynthLayer[], optio
 const stinger = (name: UiCue, duration: number, layers: readonly SynthLayer[], options: Partial<CueRecipe> = {}): CueRecipe =>
   cue(name, duration, layers, { family: 'stinger', priority: 95, interval: .45, ...options });
 
+// Reward ceremony voices (round 39). Soft low-mid foley: every pitch sits under 700 Hz, every voice is low-passed at or below
+// 1.8 kHz, so a card landing or a module seating never reads as a beep. These have no recorded take and always use the synth.
+const thump = (frequency: number, endFrequency: number, delay: number, duration: number, gain: number): SynthLayer => ({
+  wave: 'sine', frequency, endFrequency, delay, gain, duration, attack: .004, decay: 6, cutoff: 900,
+});
+const bell = (frequency: number, delay: number, duration: number, gain: number): SynthLayer => ({
+  wave: 'sine', frequency, gain, delay, duration, attack: .012, decay: 3.4, fm: .1, modRate: 2.01, cutoff: 1800,
+});
+const click = (frequency: number, delay: number, duration: number, gain: number): SynthLayer => ({
+  wave: 'metal', frequency, gain, delay, duration, attack: .002, decay: 7, cutoff: 1700, fm: .06,
+});
+const murmur = (duration: number, gain: number, cutoff: number, delay = 0): SynthLayer => ({
+  wave: 'noise', gain, cutoff, duration, delay, attack: .006, decay: 7,
+});
+
 const recipes: Readonly<Record<UiCue, CueRecipe>> = {
   hover: cue('hover', .065, [tick(1760, 0, .35, .055), air(.04, .12)], { rms: .025, interval: .09 }),
   select: cue('select', .12, [tick(880), tick(1320, .018, .18, .08), air(.06)], { rms: .040 }),
@@ -44,7 +60,29 @@ const recipes: Readonly<Record<UiCue, CueRecipe>> = {
   slider: cue('slider', .05, [tick(1320, 0, .3, .045), air(.03, .12, 3800)], { rms: .022, interval: .045 }),
   'rarity-enhanced': stinger('rarity-enhanced', 0.23, [tone(560, 0, 0.21, 0.4), tone(740, 0.065, 0.165, 0.4)]),
   'rarity-prototype': stinger('rarity-prototype', 0.31, [tone(588, 0, 0.21, 0.4), tone(784, 0.065, 0.21, 0.4), tone(988, 0.13, 0.18, 0.4)]),
-  'rarity-experimental': stinger('rarity-experimental', 0.48, [tone(392, 0, 0.21, 0.55), tone(588, 0.055, 0.21, 0.55), tone(880, 0.12, 0.21, 0.55), tone(1174, 0.19, 0.21, 0.55)]),
+  // The jackpot: a low swell that settles into a warm open chord (A3 E4 A4 E5 under a soft shimmer). 110 Hz to 660 Hz, 0.8 s.
+  'rarity-experimental': stinger('rarity-experimental', .80, [
+    thump(98, 147, 0, .34, .5), bell(220, .04, .72, .42), bell(330, .10, .66, .36), bell(440, .17, .58, .30), bell(660, .25, .46, .16),
+    murmur(.55, .10, 1500, .06),
+  ], { rms: .095, interval: .35 }),
+  // Two jackpot cards in one Cache: the same chord with a fifth and an octave above it and a longer bloom. 110 Hz to 880 Hz, 1.0 s.
+  'rarity-flourish': stinger('rarity-flourish', 1.0, [
+    thump(98, 147, 0, .4, .55), bell(220, .03, .9, .42), bell(330, .08, .84, .36), bell(440, .14, .76, .32), bell(660, .21, .62, .2), bell(880, .30, .5, .1),
+    murmur(.7, .12, 1600, .05),
+  ], { rms: .105, interval: .45 }),
+  // A card sliding onto the table: a felt thump and a breath of paper. 110 Hz to 700 Hz, 0.11 s.
+  'card-deal': cue('card-deal', .11, [thump(170, 112, 0, .09, .5), murmur(.07, .2, 700)], { rms: .032, interval: .04 }),
+  // The chosen card pressed down. 120 Hz to 600 Hz, 0.16 s.
+  'card-pick': cue('card-pick', .16, [thump(200, 120, 0, .13, .55), bell(294, .01, .12, .22), murmur(.05, .12, 600)], { rms: .045, interval: .1 }),
+  // A module seating into its slot: a dull latch click and a short low note. 130 Hz to 1.7 kHz, 0.22 s.
+  'slot-click': cue('slot-click', .22, [click(330, 0, .07, .5), thump(150, 104, 0, .14, .45), bell(392, .05, .15, .2)], { rms: .055, interval: .15, priority: 90 }),
+  // A Cross-link or Singular locking in: a deep chord (D3 A3 D4) under a heavy seat. 60 Hz to 600 Hz, 0.62 s.
+  'slot-capstone': stinger('slot-capstone', .62, [
+    thump(92, 58, 0, .3, .6), click(260, .01, .08, .4), bell(147, .02, .56, .4), bell(220, .04, .5, .34), bell(294, .07, .44, .28),
+    murmur(.2, .14, 900, .01),
+  ], { rms: .092, interval: .45 }),
+  // Two Division glyphs snapping together. 170 Hz to 1.7 kHz, 0.26 s.
+  'combo-snap': cue('combo-snap', .26, [click(262, 0, .05, .3), click(330, .07, .05, .3), thump(180, 130, .13, .11, .5), bell(392, .13, .12, .24), click(520, .135, .04, .18)], { rms: .05, interval: .2, priority: 85 }),
   'capstone-reveal': stinger('capstone-reveal', 0.39, [tone(440, 0, 0.21, 0.4), tone(660, 0.075, 0.21, 0.4), tone(880, 0.13, 0.21, 0.4)]),
   'signal-select': stinger('signal-select', 0.18, [tone(540, 0, 0.18, 0.4), tone(720, 0.042, 0.138, 0.4)]),
   'overclock-acquired': stinger('overclock-acquired', 0.32, [tone(494, 0, 0.21, 0.4), tone(660, 0.055, 0.21, 0.4), tone(988, 0.11, 0.21, 0.4)]),

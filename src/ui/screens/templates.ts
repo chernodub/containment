@@ -2,7 +2,7 @@ import { createBuild } from '../../game/roguelike/builds';
 import {stationMove} from '../stations/gunnery';
 import type {BuildState} from '../../game/roguelike/types';
 import { isPayableStationCard, isStationId, STATION_CATALOG_EDITION, STATIONS, RETURN_ROUND_MOVES, stationForLink, stationLinks, stationSource, stationCard, type StationLinkId, type FollowUpStage } from '../../game/roguelike/stations';
-import { stationSignalText, stationStock, stationLinkChecklist } from '../../game/roguelike/divisions';
+import { stationSignalText, stationStock, stationLinkChecklist, dashChillsLane } from '../../game/roguelike/divisions';
 import {formatDamage} from '../../game/formatDamage';
 import {HANDLING, type ModuleDecision, type HandlingId, type HandlingForm} from '../../game/roguelike/handlingVariants';
 import {FIELD_CAPSTONES, LIAISON_THRESHOLD, liaisonProgress, fieldCardId, fieldRecordTotals, type FieldRecord, type recordRunEnd} from '../fieldRecord';
@@ -101,6 +101,7 @@ function recipeNext(id: StationLinkId, build: BuildState, depth: number, offered
   const link=stationLinks(STATION_CATALOG_EDITION).find(link=>link.id===id)!;
   const station=STATIONS[stationForLink(link)].name;
   const missing=stationLinkChecklist(id,build,depth).find(row=>!row.met);
+  if(!missing&&id==='cold-crossing'&&STATION_CATALOG_EDITION>=11&&!dashChillsLane(build))return 'Dash with Frost Trail from a Cryogenics Cache. Its trail chills the lane Cold Crossing freezes.';
   if(!missing&&offered!==undefined)return offered||'Ready. No offered Cache names this recipe.';
   if(!missing)return `Ready. A later ${station} Cache offers ${link.name}.`;
   if(missing.label.startsWith('Sector '))return `Reach ${missing.label.toLowerCase()}.`;

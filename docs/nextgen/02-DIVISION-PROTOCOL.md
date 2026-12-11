@@ -85,6 +85,11 @@ the moment the foot reaches the pad. The cue reads each body's present motion;
 the step itself pays from where bodies actually stand.
 Cold Crossing freezes up to two targets for 1.1 s in the 80-unit-wide lane
 (capped at 260 units long). Resistant foes stagger for 0.45 s instead. Each pad pays once.
+From edition 11 the Cache is reserved only for a build that dashes with Frost Trail: the trail freezes the dash lane for
+2.5 s and chills whoever crosses it, so the first room after the pick can pay. A Cryogenics chiller alone (an Amplifier
+or a Core fired by hand) left the lane unchilled for most dashes, and Cold Crossing paid in about one held room in two.
+The pursuit panel tells a build without Frost Trail to dash with it. Editions 7 to 10 keep the old rule, and a build that
+holds Cold Crossing without Frost Trail stays valid.
 
 Edition 7 keeps edition 6's ready-stock rotation, pin priority and contested
 Logistics slot. Edition 8 keeps edition 7's cards and numbers and adds the named
@@ -94,6 +99,9 @@ Edition 10 keeps edition 9's cards and numbers and removes the player's signal s
 Cache ("The game deals the Cache" under Run flow). Where this document says "signal" it means the source recorded
 for the next draft room: edition 1 to 9 saves chose it from two on the old step, edition 10 records the dealt one.
 The record keeps the exact edition and reserved card for Continue.
+Edition 11 keeps edition 10's cards and numbers and changes only how the game deals (the weights under "The game deals the
+Cache") and which builds can hold Cold Crossing (above). A run keeps the edition of the Cache it last opened, so a run
+saved under edition 10 keeps dealing by edition 10's rule after Continue, and the next Cache it records is still edition 10.
 Editions 1 through 8 keep their original spreads and signals. The remaining Flight Deck
 links and all Fieldworks links are dormant in new expeditions. Transactions
 without an edition keep the pre-station spread. The opt-in draft fixture can
@@ -516,7 +524,24 @@ Module signal needs three targets that gain. The card leads with the number that
    | --- | --- |
    | A Division | `dealFloor` 7, plus `dealPerHeld` 4 per card of that Division held (at most `dealHeldCap` 5), plus the old owned-Core, empty-Core and capstone terms. A Liaison's Division gains `dealLiaison` 14 until its Resonance is active. The Division that supplies a status the Tactical needs (Flashfire's Thermal) gains `dealSupplier` 30. |
    | Logistics, an Overclock Module | `dealLogistics` 3, `dealOverclock` 4, offered while they can fill a Cache |
-   | Gunnery or Flight Deck | One shared slot of `dealStation` 22, split between the stations that hold a legal Cache; a station that can finish a recipe counts double. A late tool is dealt only when no station holds anything else |
+   | Gunnery or Flight Deck | One shared slot of `dealStation` 22 (edition 11: 0.33 of the Divisions' combined weight, below), split between the stations that hold a legal Cache; a station that can finish a recipe counts double. A late tool is dealt only when no station holds anything else |
+
+   Edition 11 changes the deal to put more Divisions in front of the player and still let one build deepen. Edition 10
+   runs met two Divisions in most runs (three or more by sector 10 in about one run in ten), because a Division
+   already held outweighed a Division not yet seen and the kit is full after the opening. A full kit has no free Core
+   for a Division the build does not hold until `refitMinDepth` 10, so the variety has to be dealt while a slot is open.
+   Each rule below is a weight, not a rule of the Cache, and every one is `DRAFT_TUNING`:
+
+   | Edition 11 term | Value | Reasoning |
+   | --- | --- | --- |
+   | Variety (`dealVariety`, `dealVarietyTarget`) | +100000 while the build has met fewer than 3 Divisions, for a Division it holds no card from and owns no Core of that a free Core slot can take (it may be dealt on that single Core, one card) | Certain, not likely: the opening has two or three open slots and a likelihood leaves some runs with two Divisions. A met Division stops counting once the build holds three |
+   | Fresh (`dealFresh`) | +20 for the same unmet Division | A small nudge while the build already holds three |
+   | Shallow (`dealShallow`, from sector 3 to 6) | +80 for a Division held by one card or fewer that the build has met | The kit fills with the starting Core's Division repeated; this deals a second card to a met Division in place of a fourth |
+   | Focus (`dealFocus`, from sector 5, at least 2 cards held) | +180 for the Division the build holds most cards from | Without it the even spread of the opening continued and the most-dealt source dropped from 0.51 of a run's Caches to 0.36; 180 restores 0.45 and no more, so a run still sees what it has not committed to |
+   | Stations, Logistics, Overclock | 0.33, 0.045 and 0.06 of the Divisions' combined weight (floor 30), where the combined weight excludes the variety, fresh and shallow terms and includes focus | A flat weight was starved by the new Division weights (Gunnery fell to 20 Caches per 30 runs); a share keeps the supply where edition 10 had it, and counting the early terms would hand the opening Caches to stations |
+
+   A Division with only one card to offer is no longer "thin" when variety is dealing it. Edition 10's deal is unchanged,
+   a save made under it replays the same draws.
 
    The floor keeps every Division with cards in play, so a build deepens the Divisions it holds without ever shutting the
    others out. A Division at low stock steps aside as before, the drought protection and the rarity rules are those of
@@ -1182,8 +1207,9 @@ from before the service load unchanged.
 Edition 10 saves nothing for the old step: a checkpoint saved on the signal screen of an older edition resumes at the Cache with
 its card not yet taken (the pick is held only when it needs a form); the click that commits it deals the next Cache.
 A wager saved on the room ahead is cleared when the checkpoint is restored (the room is a plain Cache of its source), while a
-wager already earned and fought keeps its reward and is taken like any other Cache. The validator rejects an edition 10 signal
-that carries `hazard`, `reward` or `wagerRule`, and any edition outside 1 to 10. A recorded
+wager already earned and fought keeps its reward and is taken like any other Cache. The validator rejects an edition 10 or 11 signal
+that carries `hazard`, `reward` or `wagerRule`, and any edition outside 1 to 11. Edition 11 changes nothing in the save format:
+a checkpoint saved under edition 10 loads, deals the same Cache it recorded, and records edition 10 at its next Cache. A recorded
 Overclock signal is still paid while anything can be levelled, even with fewer than three targets.
 A saved bonus Cache survives a reload after a refit as well as after an Install.
 
@@ -1496,8 +1522,8 @@ from the research's sources (the game's wikis and Supergiant's published intervi
 | Draftable cards in the pool | Not counted by the research (it cites 194 boon icons, an art production figure) | 80 (64 boons and 16 Core abilities) |
 | Two-source capstones | 28 Duos, one for each of 28 pairs of gods | 26 Cross-links across 16 pairs, including five Gunnery pairs and Flight Deck with Cryogenics |
 | Single-source capstones | 11 Legendaries | 4 Singulars |
-| Risk taken for a reward, terms stated | Chaos: dozens of curse and blessing pairs | 36 wagers: any of 6 costs with any of 6 rewards |
-| Next reward shown before the fight | An icon on every door | None: the game deals the Cache after the pick (edition 10), previously one of two signals the player chose |
+| Risk taken for a reward, terms stated | Chaos: dozens of curse and blessing pairs | None: Hazard wagers were retired by the owner on 2026-12-11 (round 37) to cut choices between fights |
+| Next reward shown before the fight | An icon on every door | None, by owner decision (2026-12-11): the game deals the next Cache itself, weighted toward the build and toward Divisions not yet seen (editions 10 and 11) |
 | Protection from dry streaks | Odds raised by permanent Mirror ranks and by a keepsake | Pity that raises the odds within the run and a Guardian Cache that always holds a Prototype or better |
 | Items earned between runs that steer the next one | About two dozen keepsakes | 4 Liaisons |
 | Power carried between runs | Mirror of Night | None, by decision (`00-VISION.md`) |
@@ -1547,7 +1573,7 @@ what keeps working, what happens to Resonance (with its effect) and every recipe
 "Best in the industry" is therefore not shown, and this document does not claim it: the build is
 a smaller system on the benchmark's structure, ahead on steering and behind on content, look and
 late-run variety. Whether it is fun or holds a player for another run cannot be settled without a
-person playing it. No person has played this build: every score above is a reviewer's judgement of
+person playing it. The owner first played the build on 2026-12-11 (the round-36 state, shipped in PR #6) and asked for less text, prettier rarity, no reward-choice step and skill balance; round 37 (PR #8) answered that. Every score above predates that playtest and is a reviewer's judgement of
 code, captures and bot runs, bots follow their own scoring, and the rows below are design
 judgements of single principles, not comparisons of whole games.
 
@@ -1560,7 +1586,7 @@ judgements of single principles, not comparisons of whole games.
 | Explicit recipes, signposted before you own them | Hades II, Enter the Gungeon | Close: "Opens" hints, full checklists, signals that name the capstone. The pause Loadout ranks all 30 live recipes by how many picks the build is from each. Trails Hades II in the number of recipes (29) |
 | Preview the next reward | Hades | No preview. The game deals the next Cache when a Cache is claimed, weighted toward the Divisions the build holds, and a Guardian always deals a Division with an eligible capstone (the Cache shows a capstone of that Division, not every recipe at once) |
 | Buy control over randomness | Balatro, Slay the Spire | Close: rising-cost rerolls and a paid-out pass. Trails Balatro's shop |
-| Risk with terms stated up front | Returnal, Hades (Chaos) | Matches in honesty: each hazard signal states its cost and its reward beside the suit's health (costs: 35% harder hits, 40% slower recharge, 30% more enemy health, the Tactical, or the Power when no Tactical is fitted, locked for 30 seconds, 25% faster enemies, 45% less weapon damage; rewards: a tier on every card with a rarity, a second pick, a named missing piece of the build, a free Module level, 30 points of health and armor, 90 credits), on top of the route detours and contracts the run already had. Cost and reward are drawn separately, so any cost can come with any reward: 36 pairs, two different ones on offer at once. Close to Chaos in variety (dozens of pairs there); Chaos also lets a curse last several rooms, which no wager here does |
+| Risk with terms stated up front | Returnal, Hades (Chaos) | Removed by the owner on 2026-12-11. Wagers met the principle (cost and reward stated before the fight, 36 pairs), but they added a decision between every fight, and the owner asked for fewer. Saves with an earned wager still finish it. |
 | Limits on chained effects | Risk of Rain 2 | Has the limits (`BUILD_LIMITS`, capped capstones). That is a fact about the code, not a claim to match Risk of Rain 2's spectacle |
 | Show the build | Risk of Rain 2, Vampire Survivors | Close: capstone strip, first-trigger callouts, a tagged mark with a Division-coloured silhouette per capstone (twenty-four shapes, a few shared by cards whose colours and world effects differ, such as the return bolt of Return Stroke, Ice Stitch and Return Round; rate-limited to one per capstone every 0.3 s) that names the outcome where a card has two, a room-clear count, an in-fight strip that names the ordinary card that just paid, a new card's first hit named at the point of impact and on the strip, and after every room and in the debrief the cards that dealt the damage or restored the suit; every later payment of a known card shows that card's family silhouette and name at the point of effect (rate-limited, so a busy fight names some payments, not all). Trails Hades: the 3D effects under the marks still share silhouettes, and the card shapes (38, none shared by two cards of one Division) are small HUD marks over the effect, not the effect itself |
 | Choices at natural pauses | Hades | Matches: a Cache after each draft room (supply and medical stops pay resources instead), plus Install and refit bonuses |

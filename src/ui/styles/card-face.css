@@ -32,11 +32,14 @@
   color: #f6fbff;
   text-align: left;
   isolation: isolate;
-  animation: division-deal 250ms var(--deal) cubic-bezier(.16, 1, .3, 1) backwards;
-  transition: transform 160ms ease-out, box-shadow 180ms ease-out, border-color 180ms ease-out;
+  /* Reward ceremony (reward-juice.css): cards deal in one after another, then lift and tilt toward the pointer. Decoration only. */
+  --lift: 0px; --sc: 1;
+  transform: perspective(1100px) translate3d(0, var(--lift), 0) scale(var(--sc)) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg));
+  animation: rj-deal 220ms calc(var(--cf-i, 0) * 65ms) cubic-bezier(.16, 1, .3, 1) backwards;
+  transition: transform 150ms ease-out, box-shadow 180ms ease-out, border-color 180ms ease-out;
 }
 #overlay .draft-panel.cf-cache .choice-card:is(:hover, :focus-visible):not([inert]) {
-  transform: translateY(-5px);
+  --lift: -6px; --sc: 1.018;
   box-shadow: 0 0 calc(var(--glow) + 14px) var(--glow-color), 0 14px 24px #0009, inset 0 1px 0 #ffffff18;
 }
 #overlay .draft-panel.cf-cache .choice-card:focus-visible { outline: 3px solid #ecf8ff; outline-offset: 4px; }
@@ -281,7 +284,7 @@ body[data-inspect='true'] #overlay .draft-panel.cf-cache .choice-card:is(:hover,
   #overlay .cf-motes { animation: none; }
   #overlay .cf-holo { animation: none; background-position: 40% 40%; }
   #overlay .cf-spark { animation: none; opacity: .95; transform: scale(1) rotate(45deg); }
-  #overlay .draft-panel.cf-cache .choice-card { animation: none; transition: none; }
+  #overlay .draft-panel.cf-cache .choice-card { animation: rj-fade 120ms ease-out backwards; transition: none; transform: none; }
   #overlay .draft-panel.cf-cache .choice-card:is(:hover, :focus-visible):not([inert]) { transform: none; }
 }
 

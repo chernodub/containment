@@ -11,6 +11,7 @@ import * as T from 'three';
 import type {WeaponId} from '../game/combat/types';
 import type {Bullet,GameEffect} from '../DepthGame';
 import {WEAPON_APPEARANCE} from './weapons';
+import {EMPTY_LOOK,LOOK_PALETTES,type BuildLook,type LookPalette} from './abilities/BuildLook';
 import {FAMILY_IDENTITY} from './ActorIdentity';
 import {WallSurfaceProbe} from './wallSurface';
 import {GRAPHIC_COMBUSTION_GLSL} from './abilities/GraphicLanguage';
@@ -286,6 +287,50 @@ export class AttackEffects {
  }
  /** Event-local vectors may be reused; copy the position if a callback retains it. */
  setFeedback(feedback:AttackFeedback){this.feedback=feedback;}
+ /** r39v: the build's weapon look. Presentation only; it never decides a hit. */
+ private look:BuildLook=EMPTY_LOOK;private lookBursts=0;private lookTrail=0;
+ setBuildLook(look:BuildLook){this.look=look;}
+ private readonly lookV=new T.Vector3();
+ /** One trail mote per tick, in the trail Division's own style. Bounded per frame. */
+ private lookTrailParticle(p:T.Vector3){
+  const w=this.look.weapon!,low=this.options.tier==='low';if(this.lookTrail>=(low?2:5))return;this.lookTrail++;
+  const pal=LOOK_PALETTES[w.trail],v=this.lookV,calm=this.options.reducedMotion?.4:1,r=()=>Math.random()-.5;
+  switch(w.trail){
+   case 'cryo':v.set(r()*.5*calm,.12*calm,r()*.5*calm);this.particle(this.glow,EFFECT_LIMITS.glow,p,this.lookTrail%2?pal.core:pal.tracer,.07+Math.random()*.05,.45,v,.5);break;
+   case 'pyro':v.set(r()*.6*calm,.7*calm,r()*.6*calm);this.particle(this.glow,EFFECT_LIMITS.glow,p,this.lookTrail%2?pal.spark:pal.tracer,.08,.5,v,-.3);break;
+   case 'arc':v.set(r()*7*calm,r()*2,r()*7*calm);this.particle(this.glow,EFFECT_LIMITS.glow,p,this.lookTrail%2?pal.core:pal.tracer,.07,.12,v);break;
+   default:v.set(r()*.4,.15,r()*.4);this.particle(this.smoke,EFFECT_LIMITS.smoke,p,0xa8916a,.16,.34,v);
+  }
+ }
+ private lookPalette():LookPalette|null{const w=this.look.weapon;return w?LOOK_PALETTES[w.core]:null;}
+ /** Frost burst, ember scatter, arc snap or shock ring where a player round lands. Bounded per frame. */
+ private lookImpact(p:T.Vector3,angle:number,heavy:boolean){
+  const w=this.look.weapon;if(!w||this.lookBursts>=(this.options.tier==='low'?3:8))return;this.lookBursts++;
+  const pal=LOOK_PALETTES[w.core],tail=LOOK_PALETTES[w.trail],low=this.options.tier==='low',calm=this.options.reducedMotion?.5:1,n=(low?3:heavy?7:5);
+  const back=angle+Math.PI;
+  switch(w.core){
+   case 'cryo':{
+    this.pulse(p,pal.tracer,heavy?.75:.58,.34);
+    for(let i=0;i<n;i++){const a=back+(i-(n-1)/2)*.62+(Math.random()-.5)*.2;this.forward.set(Math.cos(a)*2.3*calm,(1.2+i%3*.5)*calm,Math.sin(a)*2.3*calm);this.particle(this.glow,EFFECT_LIMITS.glow,p,i%2?pal.core:pal.tracer,.12,.36+i%3*.04,this.forward,4.5,1.5);}
+    break;}
+   case 'pyro':{
+    this.particle(this.glow,EFFECT_LIMITS.glow,p,pal.core,heavy?.5:.4,.09);
+    for(let i=0;i<n;i++){const a=Math.random()*6.28;this.forward.set(Math.cos(a)*1.6*calm,(1.6+Math.random()*1.6)*calm,Math.sin(a)*1.6*calm);this.particle(this.glow,EFFECT_LIMITS.glow,p,i%3?pal.tracer:pal.core,.1,.45+Math.random()*.25,this.forward,2.2);}
+    break;}
+   case 'arc':{
+    const a=back+(Math.random()-.5)*1.6,reach=.5+Math.random()*.35;
+    if(this.arcs.length>=6)this.arcs.shift();
+    this.arcs.push({start:p.clone(),end:p.clone().add(this.forward.set(Math.cos(a)*reach,.05,Math.sin(a)*reach)),age:0,seed:Math.floor(Math.random()*65536)});
+    this.particle(this.glow,EFFECT_LIMITS.glow,p,pal.core,.36,.08);
+    break;}
+   default:{
+    this.pulse(p,pal.tracer,heavy?1.0:.78,.3);
+    for(let i=0;i<(low?2:4);i++){const a=back+(i-1.5)*.7;this.forward.set(Math.cos(a)*3.2*calm,(.8+i%2*.5)*calm,Math.sin(a)*3.2*calm);this.particle(this.glow,EFFECT_LIMITS.glow,p,i%2?pal.core:pal.spark,.14,.22,this.forward,6);}
+   }
+  }
+  // A blended build adds one spark in the trail Division's colour.
+  if(w.blended&&!low){this.forward.set(Math.cos(back)*1.5,1.2,Math.sin(back)*1.5);this.particle(this.glow,EFFECT_LIMITS.glow,p,tail.spark,.1,.3,this.forward,3);}
+ }
  /** Projectiles retain post-HDR priority; union warnings stay depth-tested
   * beneath the actual actor silhouettes in the world pass. */
  setPriorityScene(scene:T.Object3D){scene.add(this.hostileMesh);}
@@ -458,8 +503,8 @@ export class AttackEffects {
  }
  shot(p:T.Vector3,angle:number,id:WeaponId){
   if(this.disposed)return;
-  const cfg=WEAPON_APPEARANCE[id],forward=new T.Vector3(Math.cos(angle),0,Math.sin(angle)),right=new T.Vector3(-forward.z,0,forward.x);
-  this.flash(p,cfg.color,id==='rocket'?4:id==='shotgun'?3:1.6,id==='rocket'?5:3,.065,2);
+  const cfg=WEAPON_APPEARANCE[id],look=this.look.weapon,pal=this.lookPalette(),hue=pal?pal.tracer:cfg.color,forward=new T.Vector3(Math.cos(angle),0,Math.sin(angle)),right=new T.Vector3(-forward.z,0,forward.x);
+  this.flash(p,hue,id==='rocket'?4:id==='shotgun'?3:1.6,id==='rocket'?5:3,.065,2);
   const count=id==='shotgun'?3:id==='plasma'?3:id==='rocket'?4:id==='rifle'?3:2;
   // Short aim-aligned needles, a broad shotgun fan, and a compact energy pulse.
   // These are shapes in the existing batch, never another material/program.
@@ -488,6 +533,16 @@ export class AttackEffects {
     const casing=p.clone().addScaledVector(forward,-.65).addScaledVector(right,.09);
     const v=right.multiplyScalar(id==='rifle'?2.5:id==='shotgun'?2.35:1.6+Math.random()).addScaledVector(forward,-.42);v.y=id==='shotgun'?1.85:1.7;
     this.particle(this.debris,EFFECT_LIMITS.debris,casing,id==='shotgun'?0xd59952:0xe9b450,id==='shotgun'?.065:id==='rifle'?.061:.038,id==='rifle'?.58:id==='shotgun'?1.8:2.8,v,9.8,id==='rifle'?1.95:2.5);
+   }
+  }
+  if(look&&pal){
+   // r39v: the Division's own muzzle signature on top of the weapon's flash.
+   const low=this.options.tier==='low',calm=this.options.reducedMotion?.5:1;
+   switch(look.core){
+    case 'cryo':for(let i=0;i<(low?2:4);i++){const v=forward.clone().multiplyScalar(.9+Math.random()*1.2).addScaledVector(right,(Math.random()-.5)*1.6);v.y=.5+Math.random()*.7;this.particle(this.glow,EFFECT_LIMITS.glow,p,i%2?pal.core:pal.tracer,.1,.38,v.multiplyScalar(calm),3.2);}break;
+    case 'pyro':for(let i=0;i<(low?2:4);i++){const v=forward.clone().multiplyScalar(1.4+Math.random()*2).addScaledVector(right,(Math.random()-.5)*1.4);v.y=.9+Math.random()*1.1;this.particle(this.glow,EFFECT_LIMITS.glow,p,i%2?pal.core:pal.tracer,.09,.45+Math.random()*.15,v.multiplyScalar(calm),2.4);}break;
+    case 'arc':{if(this.arcs.length>=6)this.arcs.shift();const end=p.clone().addScaledVector(forward,.55+Math.random()*.2).addScaledVector(right,(Math.random()-.5)*.35);this.arcs.push({start:p.clone(),end,age:0,seed:Math.floor(Math.random()*65536)});break;}
+    default:this.pulse(p,pal.tracer,id==='shotgun'||id==='rocket'?.9:.66,.24,angle);
    }
   }
  }
@@ -529,7 +584,9 @@ export class AttackEffects {
     }
     this.particle(this.glow,EFFECT_LIMITS.glow,p,color,.33,.23);
    }
-   this.flash(p,color,heavy?1.1:.65,heavy?2.1:1.7,.07,1);
+   const lookPal=e.weapon&&!blocked?this.lookPalette():null;
+   this.flash(p,lookPal?lookPal.tracer:color,heavy?1.1:.65,heavy?2.1:1.7,.07,1);
+   if(lookPal)this.lookImpact(p,angle,heavy);
    // A compact point spark and three short backward splinters locate the
    // accepted impact; the separate liquid follows the shot through the body.
    this.particle(this.glow,EFFECT_LIMITS.glow,p,color,blocked?.16:heavy?.30:.22,.065);
@@ -847,7 +904,7 @@ export class AttackEffects {
  update(dt:number,camera:T.Camera,bullets:readonly Bullet[],marineX=Infinity,marineZ=Infinity,marineRadius=0,targets?:readonly EnemySnapshot[],actorPosition?:(id:number)=>T.Vector3|undefined,strikePosition?:(id:number)=>T.Vector3|undefined,viewport:CombatViewport=FULL_COMBAT_VIEWPORT){
   if(dt<=0||this.disposed)return;
   for(let i=0;i<2&&this.wallQueue.length;i++)this.wallQueue.shift()!();
-  this.boonBursts=this.arcBursts=0;this.trailClock+=dt;const trail=this.trailClock>.04;if(trail)this.trailClock=0;
+  this.boonBursts=0;this.lookBursts=this.lookTrail=0;const lookPal=this.lookPalette();this.trailClock+=dt;const trail=this.trailClock>.04;if(trail)this.trailClock=0;
   let beam=0,hostile=0;const beamLimit=this.options.tier==='low'?120:EFFECT_LIMITS.beams,alpha=this.beamMesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute;
   for(const b of bullets){
    if(b.kind==='player'&&(2-b.life)*b.request.speed<(b.visualMuzzle?.distance??0))continue;
@@ -866,12 +923,15 @@ export class AttackEffects {
    if(!grenade&&beam<beamLimit){
     this.forward.copy(p).sub(old);const distance=this.forward.length();
     if(distance>.002){
-     const width=hazard?.030:id==='plasma'?.052:id==='rocket'?.034:id==='shotgun'?.016:id==='rifle'?.014:.018;
-     this.dummy.position.copy(p).add(old).multiplyScalar(.5);this.dummy.quaternion.setFromUnitVectors(UP,this.forward.normalize());this.dummy.scale.set(width,distance,width);this.dummy.updateMatrix();this.beamMesh.setMatrixAt(beam,this.dummy.matrix);this.beamMesh.setColorAt(beam,this.beamColor.setHex(hazard?0x8ab83e:WEAPON_APPEARANCE[id].color).multiplyScalar(hazard?1.15:id==='plasma'?2.4:1.65));(this.beamMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(beam,1);alpha.setX(beam,hazard?.42:id==='plasma'?.72:.58);beam++;
+     const own=b.kind==='player'?lookPal:null,base=hazard?.030:id==='plasma'?.052:id==='rocket'?.034:id==='shotgun'?.016:id==='rifle'?.014:.018,width=own?Math.max(base,own.beam):base,reach=own?distance*own.tail:distance;
+     this.dummy.position.copy(p).add(old).multiplyScalar(.5);this.dummy.quaternion.setFromUnitVectors(UP,this.forward.normalize());if(own)this.dummy.position.copy(p).addScaledVector(this.forward,-reach*.5);this.dummy.scale.set(width,reach,width);this.dummy.updateMatrix();this.beamMesh.setMatrixAt(beam,this.dummy.matrix);this.beamMesh.setColorAt(beam,this.beamColor.setHex(hazard?0x8ab83e:own?own.tracer:WEAPON_APPEARANCE[id].color).multiplyScalar(hazard?1.15:own?(id==='plasma'?1.5:1.1):id==='plasma'?2.4:1.65));(this.beamMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(beam,1);alpha.setX(beam,hazard?.42:own?.9:id==='plasma'?.72:.58);beam++;
+     // r39v: a thin hot core inside the Division's tracer.
+     if(own&&beam<beamLimit){this.dummy.scale.set(width*.4,reach,width*.4);this.dummy.updateMatrix();this.beamMesh.setMatrixAt(beam,this.dummy.matrix);this.beamMesh.setColorAt(beam,this.beamColor.setHex(own.core).multiplyScalar(own===LOOK_PALETTES.pyro?3.2:2.4));(this.beamMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(beam,1);alpha.setX(beam,.92);beam++;}
     }
    }
    if(targets && id==='rifle' && b.kind==='player')this.deckSkip(b,old,p,targets);
    if(old===this.bulletPrevious)this.previous.set(b,p.clone());else old.copy(p);
+   if(trail&&lookPal&&b.kind==='player'&&this.look.weapon)this.lookTrailParticle(p);
    if(trail&&(id==='plasma'||id==='rocket'||hazard)&&!grenade){
     this.particle(this.glow,EFFECT_LIMITS.glow,p,hazard?0x8ebc42:WEAPON_APPEARANCE[id].color,hazard?.09:id==='rocket'?.22:.19,hazard?.14:.16);
     if(id==='rocket')this.particle(this.smoke,EFFECT_LIMITS.smoke,p,0x77817d,.25,.6,this.forward.set(0,.2,0));

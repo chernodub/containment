@@ -144,7 +144,14 @@ export const UI_SFX_MAP: Readonly<Record<UiCue, UiSfxRoute>> = {
   // Division Protocol reward cues share recorded takes until dedicated ones are generated.
   'rarity-enhanced': reuse('select', 0.6, 90, 0.25),
   'rarity-prototype': reuse('ability-ready', 0.74, 90, 0.25),
-  'rarity-experimental': reuse('overdrive-ready', 0.88, 95, 0.35),
+  // Experimental has its own jackpot sting; the new reward ceremony cues have no recorded take and use the synth recipes.
+  'rarity-experimental': route('rarity-experimental', 0.9, 95, 0.35),
+  'rarity-flourish': route('rarity-flourish', 0.95, 95, 0.45),
+  'card-deal': route('card-deal', 0.55, 70, 0.04),
+  'card-pick': route('card-pick', 0.7, 85, 0.1),
+  'slot-click': route('slot-click', 0.8, 90, 0.15),
+  'slot-capstone': route('slot-capstone', 1.0, 95, 0.45),
+  'combo-snap': route('combo-snap', 0.72, 85, 0.2),
   'capstone-reveal': reuse('checkpoint', 0.8, 95, 0.35),
   'signal-select': reuse('confirm', 0.72, 90, 0.25),
   'overclock-acquired': reuse('purchase', 0.8, 90, 0.25),

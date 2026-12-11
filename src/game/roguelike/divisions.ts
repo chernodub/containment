@@ -647,9 +647,21 @@ export function stationLinkChecklist(id: StationLinkId, build: BuildState, depth
     missing: `Needs sector ${definition.minDepth + 1}` }];
 }
 
+/**
+ * Whether the dash lane gets chilled by the dash itself: Frost Trail freezes over the path it leaves. Cold Crossing pays on
+ * chilled pursuers in that lane, and a burst or a passive chill has to land at the right moment first, so from station
+ * edition 11 the Flight Deck waits to deal it until the build dashes with Frost Trail.
+ */
+export const dashChillsLane = (build: BuildState): boolean => {
+  const dash = kitOf(build).dash;
+  return dash === 'frost-trail' && !abilityInert(build, dash);
+};
+
 export function readyStationLinks(build: BuildState, depth: number, edition: StationEdition) {
   return stationLinks(edition).filter(link => !build.stationCards?.includes(link.id) &&
-    stationLinkChecklist(link.id, build, depth).every(item => item.met));
+    stationLinkChecklist(link.id, build, depth).every(item => item.met) &&
+    // From edition 11 Cold Crossing is dealt only to a dash that chills its own lane.
+    (edition < 11 || link.id !== 'cold-crossing' || dashChillsLane(build)));
 }
 
 /** Cycle stock by sector in the new edition without changing an older receipt. */
