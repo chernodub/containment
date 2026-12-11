@@ -23,6 +23,10 @@ export const DASH_INVULNERABLE_MS = 220;
 export const PYRO_DASH_INVULNERABLE_MS = 400;
 export const PYRO_DASH_DISTANCE = 240;
 export const PYRO_DASH_RECHARGE_MS = 2_500;
+/** Seismic Slam shockwave radius; the runtime, the Afterquake echo and the bot's aim chooser all read this one number. */
+export const SLAM_RADIUS = 190;
+/** Railbreaker lance width (the hit test uses half of it plus the enemy radius). */
+export const RAILBREAKER_WIDTH = 72;
 
 const dash = (
   id: AbilityId,
@@ -62,23 +66,23 @@ export const ABILITY_CATALOG: Readonly<Record<AbilityId, AbilityDefinition>> = O
     id: 'seismic-slam', rig: 'breacher', slot: 'tactical', element: 'kinetic', name: 'Seismic Slam',
     summary: 'Shockwave that launches everything around you.',
     description: 'Drive the rig into the deck. After a short wind-up a shockwave deals 90 damage and launches enemies outward. Enemies launched into a wall take up to 30 slam damage and are staggered for 0.3 seconds.',
-    targeting: 'self', shape: { kind: 'circle', radius: 230 },
-    castMs: 220, cooldownMs: 6_000, charges: 1, durationMs: 0, range: 0,
-    stats: [{ label: 'Damage', value: '90' }, { label: 'Radius', value: '230' }, { label: 'Cooldown', value: seconds(6_000) }],
+    targeting: 'self', shape: { kind: 'circle', radius: SLAM_RADIUS },
+    castMs: 220, cooldownMs: 7_000, charges: 1, durationMs: 0, range: 0,
+    stats: [{ label: 'Damage', value: '90' }, { label: 'Radius', value: String(SLAM_RADIUS) }, { label: 'Cooldown', value: seconds(7_000) }],
   }),
   bulwark: ability({
     id: 'bulwark', rig: 'breacher', slot: 'power', element: 'kinetic', name: 'Bulwark',
     summary: 'Launch enemies as the barricade erupts, then block enemies and spit.',
     description: 'Erupt a wide barricade in front of you, damaging enemies it catches and throwing them forward. Enemies thrown into walls take a wall slam. The barricade blocks enemies and their projectiles, but your shots pass through it. Ram enemies sideways into it to crush them.',
     targeting: 'direction', shape: { kind: 'wall', length: 220, thickness: 18 },
-    castMs: 0, cooldownMs: 16_000, charges: 1, durationMs: 6_000, range: 70,
-    stats: [{ label: 'Duration', value: seconds(6_000) }, { label: 'Width', value: '220' }, { label: 'Eruption', value: '65 damage' }, { label: 'Cooldown', value: seconds(16_000) }],
+    castMs: 0, cooldownMs: 13_000, charges: 1, durationMs: 6_000, range: 70,
+    stats: [{ label: 'Duration', value: seconds(6_000) }, { label: 'Width', value: '220' }, { label: 'Eruption', value: '90 damage' }, { label: 'Cooldown', value: seconds(13_000) }],
   }),
   railbreaker: ability({
     id: 'railbreaker', rig: 'breacher', slot: 'overdrive', element: 'kinetic', name: 'Railbreaker',
     summary: 'Charge and fire a lance that pierces the whole room.',
     description: 'Brace for a moment, then fire a lance along your aim. Everything on the line takes 420 damage and is hurled sideways into the nearest wall. One activation per ordinary story room; charge carries between rooms.',
-    targeting: 'direction', shape: { kind: 'line', length: 900, width: 44 },
+    targeting: 'direction', shape: { kind: 'line', length: 900, width: RAILBREAKER_WIDTH },
     castMs: 250, cooldownMs: 0, charges: 1, durationMs: 0, range: 0,
     stats: [{ label: 'Damage', value: '420' }, { label: 'Pierce', value: 'All' }],
   }),

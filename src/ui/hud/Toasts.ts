@@ -6,6 +6,8 @@ type Toast = {
     glyph: HTMLSpanElement;
     life: number;
     key: string;
+    /** The full sentence behind the toast, announced and kept as its label even when only an icon is drawn. */
+    text: string;
 };
 /** Three reusable announcements, including exact checkpoint failure wording. */
 export class HudToasts {
@@ -18,10 +20,13 @@ export class HudToasts {
             const glyph = document.createElement('span'), label = document.createElement('span');
             node.append(glyph, label);
             host.append(node);
-            this.pool.push({ node, label, glyph, life: 0, key: '' });
+            node.setAttribute('role', 'status');
+            this.pool.push({ node, label, glyph, life: 0, key: '', text: '' });
         }
     }
-    show(text: string, glyph = 'check', kind = 'info', key = text, elementColor = ''): () => boolean {
+    /** `shown` is what the player reads: the sentence itself (default), or a short mark such as a count, or empty for an icon alone.
+     *  An icon-led toast is also brief, and the sentence stays its accessible name. */
+    show(text: string, glyph = 'check', kind = 'info', key = text, elementColor = '', shown: string | true = true): () => boolean {
         let toast = this.pool.find(t => t.key === key && t.life > 0) ?? this.pool.find(t => !t.life);
         if (!toast) {
             toast = this.pool[0];
@@ -31,13 +36,17 @@ export class HudToasts {
         }
         invalidateHudLayout();
         toast.key = key;
-        toast.life = kind === 'warning' ? 7 : 3.5;
-        toast.label.textContent = text;
+        const iconLed = shown !== true;
+        toast.life = iconLed ? (kind === 'warning' ? 2.4 : 1.6) : kind === 'warning' ? 7 : 3.5;
+        toast.text = text;
+        toast.label.textContent = iconLed ? shown : text;
+        toast.node.toggleAttribute('data-icon', iconLed);
+        if (iconLed) toast.node.setAttribute('aria-label', text); else toast.node.removeAttribute('aria-label');
         toast.glyph.innerHTML = icon(glyph);
         toast.glyph.style.color = elementColor;
         toast.node.dataset.kind = kind;
         toast.node.hidden = false;
-        return () => toast.key === key && toast.label.textContent === text && !toast.node.hidden;
+        return () => toast.key === key && toast.text === text && !toast.node.hidden;
     }
     /** Remove a keyed announcement when its live condition is consumed. */
     dismiss(key: string): void {
@@ -46,6 +55,7 @@ export class HudToasts {
             toast.life = 0;
             toast.node.hidden = true;
             toast.key = '';
+            toast.text = '';
             invalidateHudLayout();
         }
     }
@@ -61,6 +71,7 @@ export class HudToasts {
         t.life = 0;
         t.node.hidden = true;
         t.key = '';
+        t.text = '';
     } }
     dispose(): void { this.clear(); for (const t of this.pool)
         t.node.remove(); this.pool.length = 0; }

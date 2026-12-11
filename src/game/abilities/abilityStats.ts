@@ -28,7 +28,7 @@ const BASE_STATS: Readonly<Record<AbilityId, readonly StatDef[]>> = Object.freez
   evade: timing('evade'),
   ram: [...timing('ram'), damage('hit', 'shove damage', 28), damage('crush', 'crush damage', 68), fixed('shove', 'crush reach', 90, 'units'), fixed('stagger', 'stagger duration', 400, 'ms'), fixed('crush-stagger', 'crush stagger', 450, 'ms')],
   'seismic-slam': [...timing('seismic-slam'), damage('hit', 'shockwave damage', 90)],
-  bulwark: [...timing('bulwark'), damage('eruption', 'eruption damage', 65), stat('health', 'barrier health', 240, 'health')],
+  bulwark: [...timing('bulwark'), damage('eruption', 'eruption damage', 90), stat('health', 'barrier health', 240, 'health')],
   railbreaker: [...timing('railbreaker'), damage('hit', 'beam damage', 420)],
   'frost-trail': [...timing('frost-trail', true), fixed('width', 'trail width', 44, 'units'), fixed('pulse', 'chill interval', 250, 'ms'), fixed('stacks', 'chill stacks per pulse', 2, 'count')],
   'cryo-nova': [...timing('cryo-nova'), damage('hit', 'nova damage', 45), damage('chilled-hit', 'damage if already chilled', 100), fixed('chill', 'chill stacks', 2, 'count'), fixed('flash', 'flash freeze', 600, 'ms'), fixed('freeze', 'freeze on chilled', 2400, 'ms')],

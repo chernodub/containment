@@ -218,13 +218,15 @@ export const STATIONS = {
 // Edition 8 deals edition 7's cards and adds one named follow-up for a recipe the player has started.
 // Edition 9 deals the same cards and offers a station tool however late it is, because both tools work on their own;
 // only the recipe promise stops when too few Caches are left.
-export type StationEdition = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+// Edition 10 deals the same cards as 9. The game, not the player, deals the next Cache (see `dealSignal`), and no hazard
+// wager rides on it; a signal recorded under an earlier edition keeps the rules it was issued under.
+export type StationEdition = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 export const isStationEdition = (value: unknown): value is StationEdition =>
-  value === 1 || value === 2 || value === 3 || value === 4 || value === 5 || value === 6 || value === 7 || value === 8 || value === 9;
+  value === 1 || value === 2 || value === 3 || value === 4 || value === 5 || value === 6 || value === 7 || value === 8 || value === 9 || value === 10;
 const EDITION_STATIONS = {
   1: ['gunnery'], 2: ['gunnery'], 3: ['gunnery', 'flight-deck'],
   4: ['gunnery', 'fieldworks'], 5: STATION_IDS, 6: ['gunnery'], 7: ['gunnery','flight-deck'], 8: ['gunnery','flight-deck'],
-  9: ['gunnery','flight-deck'],
+  9: ['gunnery','flight-deck'], 10: ['gunnery','flight-deck'],
 } as const satisfies Record<StationEdition, readonly StationId[]>;
 export const stationsInEdition = (edition: StationEdition): readonly StationId[] => EDITION_STATIONS[edition];
 export const stationSource = (id: StationId) => ({ short: STATIONS[id].name, color: STATIONS[id].color });
@@ -288,7 +290,7 @@ export function iceStitchOutcome(chilled: number, recipients = chilled): string 
 
 export type StationCardId = StationToolId | StationLinkId;
 export const STATION_CATALOG_EDITION: StationEdition = STATIONS['flight-deck'].live
-  ? STATIONS.fieldworks.live ? 5 : 9
+  ? STATIONS.fieldworks.live ? 5 : 10
   : STATIONS.fieldworks.live ? 4 : 6;
 export const STATION_CARD_IDS = Object.freeze([...STATION_TOOLS.map(tool => tool.id), ...STATION_LINKS.map(link => link.id)]);
 export const STATION_EDITION_1_IDS = Object.freeze([SPOTTER_SIGHT.id, ICE_STITCH.id] as const);

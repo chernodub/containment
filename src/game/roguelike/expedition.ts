@@ -8,7 +8,7 @@ import type {RigId} from '../abilities/contract';
 import {RIG_CATALOG} from '../abilities/catalog';
 import {createRun,generateRun,clearRoom,finishReward,enterRoom,endRun,freezeRunState,isValidRunState,usesHandlingDraft} from './run';
 import {createBuild,addMutation,isValidBuildState} from './builds';
-import {DRAFT_TUNING,broodPiece,signalStock,acceptsOfferDecision,applyOfferDecision,moduleHandlingFor,defaultSignal,draftCache,draftStartingCache,grantsInstallBonus,isNewHandling,levelableKeys,lockoutModuleAvailable,nextLuck,openingDivision,reservedPart,signalOptions,signalOffer,sourceAvailable,suppliesPart,type DraftOffer,type FollowUp,type RewardCatalog,type SignalOffer} from './cacheDraft';
+import {DRAFT_TUNING,broodPiece,dealSignal,signalStock,acceptsOfferDecision,applyOfferDecision,moduleHandlingFor,defaultSignal,draftCache,draftStartingCache,grantsInstallBonus,isNewHandling,levelableKeys,lockoutModuleAvailable,nextLuck,openingDivision,reservedPart,signalOptions,signalOffer,sourceAvailable,suppliesPart,type DraftOffer,type FollowUp,type RewardCatalog,type SignalOffer} from './cacheDraft';
 import { stationStock, CORE_DIVISION_IDS,abilityOfKey,kitOf,type CoreDivisionId,type RewardSourceId} from './divisions';
 import {CAPSTONE_IDS,hasHistoricalCatalog,type HeldSpread,type ProtocolCheckpoint,isValidRunResources,isValidCheckpointExtensions,normalizeCheckpoint,parseCheckpoint,serializeCheckpoint} from './checkpoints';
 import type {BuildState,HazardKind,MutationId,RunCheckpoint,RunNode,RunResources,RunState} from './types';
@@ -179,9 +179,17 @@ function heldDecision(expedition:Expedition,key?:string):ModuleDecision|undefine
 export function expeditionSignalOptions(expedition:Expedition,key?:string,decision=heldDecision(expedition,key)):readonly RewardSourceId[] {
   return expeditionSignalOffer(expedition,key,decision).options;
 }
+/**
+ * The Cache the game deals for the next draft room after this pick (station edition 10), with the named step it carries.
+ * One source, or none when the room ahead pays no draft. `expeditionSignalOptions` is the older two-signal offer, kept for
+ * the editions that still ask the player and for the tools that replay them.
+ */
+export function expeditionDealtSignal(expedition:Expedition,key?:string,decision=heldDecision(expedition,key)):SignalOffer {
+  return expeditionSignalOffer(expedition,key,decision,true);
+}
 /** The follow-up one of those signals carries, or null. */
 export function expeditionFollowUp(expedition:Expedition,key?:string,decision=heldDecision(expedition,key)):FollowUp|null {
-  return expeditionSignalOffer(expedition,key,decision).followUp??null;
+  return expeditionSignalOffer(expedition,key,decision,true).followUp??null;
 }
 /** Ordinary Cache rooms after `depth`: the ones that can still carry a station card. */
 export function laterCacheRooms(run:RunState,depth:number):number {
@@ -193,14 +201,14 @@ export function laterCacheRooms(run:RunState,depth:number):number {
  * before the signal is taken. Null when no signal carries a part.
  */
 export function expeditionPartPreview(expedition:Expedition,key?:string,decision=heldDecision(expedition,key)):Readonly<{offer:DraftOffer;build:BuildState;depth:number;link:StationLinkId}>|null {
-  const {followUp}=expeditionSignalOffer(expedition,key,decision);
+  const {followUp}=expeditionSignalOffer(expedition,key,decision,true);
   if(followUp?.stage!=='part')return null;
   const target=expedition.run.phase==='starting-boon'?currentNode(expedition):nextNode(expedition)!;
   const build=buildAfterPick(expedition,key,decision);
   const offer=reservedPart(build,{seed:offerSeed({...expedition,run:{...expedition.run,currentNodeId:target.id}}),depth:target.depth},followUp.link);
   return offer?{offer,build,depth:target.depth,link:followUp.link}:null;
 }
-function expeditionSignalOffer(expedition:Expedition,key?:string,decision=heldDecision(expedition,key)):SignalOffer {
+function expeditionSignalOffer(expedition:Expedition,key?:string,decision=heldDecision(expedition,key),deal=false):SignalOffer {
   const {run}=expedition,starting=run.phase==='starting-boon',none:SignalOffer={options:Object.freeze([])};
   if(run.version!==3||!starting&&run.phase!=='reward')return none;
   const target=starting?currentNode(expedition):nextNode(expedition);
@@ -211,8 +219,8 @@ function expeditionSignalOffer(expedition:Expedition,key?:string,decision=heldDe
     if(!offer)throw new Error('Offer is not available');
     if(installBonusRun(expedition,offer,build,spreads.flat().some(offer=>offer.tier>=2)))return none;
   }
-  return signalOffer(run.seed,target.depth,build,target.reward==='rare-upgrade',run.liaison,'current',progressionFor(target).guardian?undefined:STATION_CATALOG_EDITION,run.recipePin,
-    {laterRooms:laterCacheRooms(run,target.depth),followUps:run.followUps,claims:run.stationClaims});
+  const pursuit={laterRooms:laterCacheRooms(run,target.depth),followUps:run.followUps,claims:run.stationClaims};
+  return (deal?dealSignal:signalOffer)(run.seed,target.depth,build,target.reward==='rare-upgrade',run.liaison,'current',progressionFor(target).guardian?undefined:STATION_CATALOG_EDITION,run.recipePin,pursuit);
 }
 export function expeditionActiveHazard(expedition:Expedition,depth?:number):HazardKind|null {
   const {run}=expedition;
@@ -223,16 +231,9 @@ export function expeditionActiveReward(expedition:Expedition,depth?:number):Haza
   return expeditionActiveHazard(expedition,depth)?signalReward(expedition.run.signal)??null:null;
 }
 export const expeditionHazardActive=(expedition:Expedition)=>expeditionActiveHazard(expedition)!==null;
-export function expeditionHazardOptions(expedition:Expedition,key?:string,decision=heldDecision(expedition,key)):readonly RewardSourceId[] {
-  const {run}=expedition;
-  if(run.version!==3||run.phase!=='reward')return [];
-  const target=nextNode(expedition);
-  if(target?.reward!=='upgrade'||target.depth<DRAFT_TUNING.hazard.minDepth||progressionFor(target).guardian)return [];
-  const {options,followUp}=expeditionSignalOffer(expedition,key,decision);
-  if(!options.length)return [];
-  const build=buildAfterPick(expedition,key,decision);
-  // A follow-up is taken as offered: no hazard rides on it.
-  return stockedHazardSources(options.filter(source=>source!==followUp?.source),build,target.depth);
+/** Hazard wagers are no longer offered: the dealt Cache carries none. Old saves keep the wager they were issued (see `restoreExpedition`). */
+export function expeditionHazardOptions(_expedition:Expedition,_key?:string,_decision?:ModuleDecision):readonly RewardSourceId[] {
+  return [];
 }
 function stockedHazardSources(options:readonly RewardSourceId[],build:BuildState,depth:number,catalog?:RewardCatalog){
   return options.filter(source=>CORE_DIVISION_IDS.some(division=>division===source&&signalStock(build,division,depth,false,catalog)>=DRAFT_TUNING.signalMinCards));
@@ -316,7 +317,9 @@ export function claimExpeditionOffer(expedition:Expedition,key:string,signal?:Re
   const held=heldDecision(expedition,key);
   if(held!==undefined&&held!==decision)throw new Error('Handling decision is not the held choice');
   if(hazard)requireHazard(expedition,signal,key,decision);
-  const offered=signal===undefined?{options:[]}:expeditionSignalOffer(expedition,key,decision);
+  // No signal means the game deals the next Cache; an explicit one is the older player choice, still checked against its own offer.
+  const offered=signal===undefined?expeditionDealtSignal(expedition,key,decision):expeditionSignalOffer(expedition,key,decision);
+  const chosen=signal??offered.options[0];
   const build=applyOfferDecision(expedition.build,offer,node.depth,decision);
   // Remember every ability swapped out: a later refit back to it pays no bonus pick.
   const out=expedition.run.version===3&&offer.kind==='ability'&&offer.replaces?abilityOfKey(offer.replaces):undefined;
@@ -326,7 +329,7 @@ export function claimExpeditionOffer(expedition:Expedition,key:string,signal?:Re
   const {pendingChoice:_held,pendingChoiceForm:_form,pendingModuleDecision:_module,handlingDraftFromRoll:_handlingDraft,supportDraftFromRoll:_supportDraft,moduleDraftFromRoll:_moduleDraft,openingCore:_opening,...startingRun}=expedition.run;
   const advanced:RunState=starting?{...startingRun,phase:'combat' as const,draftRoll:0,...(expedition.build.rig&&isHandlingForm(decision)?{startingForm:decision}:{})}:finishReward(withoutRerollSpend(expedition.run));
   const stationClaims=offer.station?{stationClaims:{...advanced.stationClaims,[offer.station]:node.depth}}:{};
-  const run=withSignal({...advanced,...swapped,...stationClaims,...(expedition.run.version===3?{luck}:{})},signal,offered,starting?node.depth:node.depth+1,hazard&&signal?expeditionHazardWager(expedition,signal,key,decision):null,build);
+  const run=withSignal({...advanced,...swapped,...stationClaims,...(expedition.run.version===3?{luck}:{})},chosen,offered,starting?node.depth:node.depth+1,hazard&&signal?expeditionHazardWager(expedition,signal,key,decision):null,build);
   return snapshot(run,build,expedition.resources,expedition);
 }
 /** @deprecated Use claimExpeditionOffer; kept for callers that still pass a boon id. */
@@ -359,8 +362,8 @@ export function claimExpeditionResources(expedition:Expedition,resources:RunReso
   if(!expeditionClaimPending(expedition))throw new Error('No resource reward is pending');
   if(!isValidRunResources(resources)||resources.health<=0)throw new Error('Invalid resource receipt');
   if(hazard)requireHazard(expedition,signal);
-  const offered=signal===undefined?{options:[]}:expeditionSignalOffer(expedition);
-  return snapshot(withSignal({...finishReward(withoutRerollSpend(expedition.run)),...(draft&&expedition.run.version===3?{luck:settledLuck(expedition)}:{})},signal,offered,node.depth+1,hazard&&signal?expeditionHazardWager(expedition,signal):null,expedition.build),expedition.build,resources,expedition);
+  const offered=signal===undefined?expeditionDealtSignal(expedition):expeditionSignalOffer(expedition);
+  return snapshot(withSignal({...finishReward(withoutRerollSpend(expedition.run)),...(draft&&expedition.run.version===3?{luck:settledLuck(expedition)}:{})},signal??offered.options[0],offered,node.depth+1,hazard&&signal?expeditionHazardWager(expedition,signal):null,expedition.build),expedition.build,resources,expedition);
 }
 export function chooseExpeditionRoute(expedition:Expedition,nodeId:string,detour?:DetourChoice):Expedition {
   assertExpedition(expedition);return snapshot(enterRoom(expedition.run,nodeId,undefined,detour),expedition.build,expedition.resources,expedition);
@@ -391,20 +394,22 @@ export function expeditionCheckpoint(expedition:Expedition,savedAt:number,runtim
 }
 export function restoreExpedition(checkpoint:RunCheckpoint):Expedition {
   const serialized=serializeCheckpoint(normalizeCheckpoint(checkpoint));if(!serialized)throw new Error('Invalid checkpoint');
-  const valid=parseCheckpoint(serialized)!,{pendingChoice,pendingChoiceForm,pendingModuleDecision,...run}=valid.run;
+  const valid=parseCheckpoint(serialized)!,{pendingChoice,pendingChoiceForm:_form,pendingModuleDecision:_decision,...saved}=valid.run;
   const historical=hasHistoricalCatalog(valid);
+  // A wager whose room has not been fought is cleared (no cost, no reward). Once the room is cleared its Cache keeps the reward it was issued.
+  const run=saved.phase==='route'&&saved.signal&&Object.hasOwn(saved.signal,'hazard')?{...saved,signal:clearedWager(saved.signal)}:saved;
   const wager=run.signal?.wagerRule===1?Object.freeze({
     depth:run.signal.depth,catalog:valid.wagerCatalog??(historical?'historical':'current'),
   } as const):undefined;
   const restored=snapshot(run,valid.build.kit||valid.build.rig?valid.build:{...valid.build,rig:'breacher'},valid.resources,{...valid,wager});
   if(!pendingChoice)return restored;
   const revision=valid.heldSpread??(historical?'historical':'current');
-  const select=(heldSpread:HeldSpread)=>snapshot({...run,pendingChoice,...(pendingChoiceForm?{pendingChoiceForm}:{}),...(pendingModuleDecision?{pendingModuleDecision}:{})},restored.build,restored.resources,{...restored,heldSpread});
+  // The form chosen on the old signal step is not carried: the player is back at the form step with the card still held.
+  const select=(heldSpread:HeldSpread)=>snapshot({...run,pendingChoice},restored.build,restored.resources,{...restored,heldSpread});
+  // Only a pick that still has its form to choose is held. The old signal step is gone: a card held there returns to its Cache.
   const eligible=(selected:Expedition)=>{
     const offer=expeditionRewardOffers(selected).find(card=>card.key===pendingChoice);
-    return !!(offer&&(isNewHandling(offer,selected.build)||moduleHandlingFor(selected.build,offer,currentNode(selected).depth)))||
-      (!!offer||pendingChoice==='claim'&&expeditionClaimPending(selected))&&
-      expeditionSignalOptions(selected,pendingChoice==='claim'?undefined:pendingChoice).length>0;
+    return !!(offer&&(isNewHandling(offer,selected.build)||moduleHandlingFor(selected.build,offer,currentNode(selected).depth)));
   };
   const selected=select(revision);
   if(eligible(selected))return selected;
@@ -416,6 +421,11 @@ export function restoreExpedition(checkpoint:RunCheckpoint):Expedition {
   }
   return restored;
 }
+
+const clearedWager=(signal:NonNullable<RunState['signal']>):NonNullable<RunState['signal']>=>{
+  const {hazard:_cost,reward:_reward,wagerRule:_rule,...plain}=signal;
+  return plain;
+};
 
 /** Free allocation and paid receipts stay at this service until explicit departure. */
 export function markExpeditionAllocation(expedition:Expedition,resources:RunResources):Expedition{

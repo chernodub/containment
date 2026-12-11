@@ -1,5 +1,4 @@
 import {stationMove} from '../stations/gunnery';
-import {acknowledgeCombatLesson} from '../gameAdapter';
 import { isStationId, stationSource, isStationLinkId, STATION_LINKS, RETURN_PAD, RETURN_ROUND_MOVES } from '../../game/roguelike/stations';
 import type {DepthGame, GameEffect} from '../../DepthGame';
 import {boonMeta, DIVISIONS, resonant} from '../../game/roguelike/divisions';
@@ -10,6 +9,7 @@ import {getViewportHeight, getViewportWidth, projectWorld, requestCapstoneCue, t
 import '../styles/capstone-bursts.css';
 import {GLYPH_EXTENT, type CardGlyph} from './cardGlyphs';
 import {invalidateHudLayout} from './layout';
+import {pictogramFor, pictogramSvg} from './linkGlyphs';
 
 type Capstone = NonNullable<GameEffect['protocol']>;
 type Note = NonNullable<GameEffect['protocolNote']>;
@@ -101,10 +101,14 @@ export function closingProtocolLesson(event: GameEffect, build: BuildState): Clo
 const BURSTS = 6, BURST_SECONDS = 1.1, BURST_GAP = .3;
 /** A capstone's first mark of a run appears at full size and holds this long before the usual fade, so shape, tag and enemy are seen together. */
 const FIRST_HOLD = .35, FULL_AT = .45;
+/** How long the first-use icon plate stays at the top of the view. */
+const CALLOUT_SECONDS = 1.7;
+/** The first Return Pad, Return Round or Cold Crossing mark of a run holds a little longer, so its shape is learned. */
+const FIRST_TEACH_HOLD = .6;
 /** The mark for the first payoff of a card picked this run holds long enough to read the card's name. */
 const CARD_HOLD = .9;
 /** First-payoff marks have a pool of their own, so no run of capstone triggers can take one before it is drawn. */
-const CARD_MARKS = 6, TAG_ROW = 24;
+const CARD_MARKS = 6, TAG_ROW = 34;
 /** A card the player already knows is named again, smaller and briefly, where it paid or did its job: a pool of three, one new name
  *  at most every half second, so repeats read as a beat each rather than a stream. */
 const ECHOES = 3, ECHO_SECONDS = 1, ECHO_GAP = .5;
@@ -118,9 +122,11 @@ const OWNER_ALPHA = .5, GLYPH_SECONDS = .4;
 /** A repeat's shape (its measured footprint, `GLYPH_EXTENT`) stays out of a first-payoff mark's bracket square (31 px from the point
  *  once settled, half as much again while it closes in), out of other repeats' shapes and off every name row, with a few pixels
  *  to spare; a capstone's point keeps it at least 40 px away, more for a shape wider than 14 px. */
-const BRACKET_HALF = 31, CLEAR_MARGIN = 3, BURST_CLEAR = 40;
+const BRACKET_HALF = 40, CLEAR_MARGIN = 3, BURST_CLEAR = 40;
 /** Room a pad receipt keeps above its name for its silhouette, and between itself and the bodies. */
 const BESIDE_GLYPH = 48, BESIDE_GAP = 12;
+/** How far, in world units, a settlement mark reaches from the body wearing it (SettlementMarks). */
+const SETTLEMENT_REACH = 40;
 const smooth = (from: number, to: number, value: number) => {const t = Math.min(1, Math.max(0, (value - from) / (to - from))); return t * t * (3 - 2 * t);};
 /** `order` lays names out oldest first; `shift` is the row a name took relative to its own place, kept while it still fits.
  *  `span` is the life the eased progress is measured against; `optional` names (repeats) give way to the others. */
@@ -137,7 +143,7 @@ type CardMark = Burst & {key: string; name: string; room: string; drawn: boolean
     /** Named at the marine: the mark stays on the live marine for the rest of its hold. `age` times the big silhouette's own motion. */
     follow: boolean; age: number};
 /** `order` is taken when the payment arrives, so a name waiting for a free mark still lays out ahead of anything newer. */
-type CardRequest = {key: string; name: string; outcome?: string; tint: string; x: number; y: number; room: string; order: number; shape: CardGlyph};
+type CardRequest = {key: string; name: string; outcome?: string; count?: number; tint: string; x: number; y: number; room: string; order: number; shape: CardGlyph};
 /** A repeat keeps what its admission took (the shared turn and its card's turn) so it can give both back if it is dropped before
  *  it ever paints at a visible opacity. */
 type Echo = Burst & {key: string; glyph: HTMLElement; shape: CardGlyph; painted?: boolean; admittedAt?: number; lastBefore?: number; namedBefore?: number};
@@ -163,21 +169,31 @@ function color(node: HTMLElement, id: Capstone) {
     node.style.setProperty('--mark-fill', DIVISIONS[division].color);
     node.style.setProperty('--mark-accent', DIVISIONS[partner ?? division].color);
 }
-function marker(name: string, text: string) {
+function marker(name: string, markup: string) {
     const node = document.createElement('span');
     node.tabIndex = 0;
     node.setAttribute('aria-label', name);
     node.dataset.label = name;
-    node.textContent = text;
+    node.innerHTML = markup;
     return node;
 }
+/** A mark's tag in combat is a pictogram and, for more than one body, a count: the sentence is announced, not drawn. */
+function iconTag(tag: HTMLElement, markup: string, count?: number) {
+    tag.className = 'icon-tag';
+    tag.innerHTML = `<em class="pic">${markup}</em>${count && count > 1 ? `<em class="count">\u00d7${Math.min(count, 99)}</em>` : ''}`;
+}
+/** Width the tag row takes, for placement: the pictogram and, past one body, its count. */
+const tagHalf = (count?: number) => (count && count > 1 ? 30 + 12 * String(Math.min(count, 99)).length : 22) + 6;
+const pictogramOf = (id: Capstone) => pictogramFor(id, CAPSTONE_MARKS[id]?.[1]);
 export class CapstoneFeedback {
     private strip = document.createElement('div');
     private callout = document.createElement('div');
+    /** What a screen reader hears for a payment that the player only sees as an icon. */
+    private status = document.createElement('div');
     private returnReadout = document.createElement('small');
     private returnReadoutLife = 0;
     private reading?: Capstone;
-    private queue: [Capstone, Note?, string?][] = [];
+    private queue: [Capstone, Note?, string?, number?][] = [];
     private chips = new Map<Capstone, HTMLElement>();
     private pulses = new Map<Capstone, number>();
     private life = 0;
@@ -188,7 +204,7 @@ export class CapstoneFeedback {
     private marks: CardMark[] = [];
     private echoes: Echo[] = [];
     private lastEcho = -Infinity;
-    private echoCandidates: {key: string; name: string; outcome?: string; tint: string; x: number; y: number; shape: CardGlyph}[] = [];
+    private echoCandidates: {key: string; name: string; outcome?: string; count?: number; tint: string; x: number; y: number; shape: CardGlyph}[] = [];
     /** When each card was last named again, so simultaneous repeats take turns instead of the same card always winning. */
     private echoedAt = new Map<string, number>();
     private probe = {x: 0, y: 0, visible: false} as ScreenPoint;
@@ -247,6 +263,13 @@ export class CapstoneFeedback {
         this.callout.setAttribute('role','status');
         this.callout.hidden = true;
         host.append(this.callout);
+        this.status.className = 'sr-only';
+        this.status.setAttribute('role', 'status');
+        this.status.setAttribute('aria-live', 'polite');
+        host.append(this.status);
+    }
+    private announce(text: string) {
+        if (this.status.textContent !== text) this.status.textContent = text;
     }
     private checkRun() {
         if (this.combat === this.game.combat) return;
@@ -278,7 +301,7 @@ export class CapstoneFeedback {
                 if (mutation!=='return-pad' && !isStationLinkId(mutation) && !Object.hasOwn(CAPSTONE_CAUSES, mutation)) continue;
                 const id = mutation as Capstone, name = (id==='return-pad'?RETURN_PAD.name:isStationLinkId(id)?STATION_LINKS.find(link=>link.id===id)!.name:MUTATION_CATALOG[id].name);
                 const receipt = id === 'return-round' ? this.game.returnRoundOutcome : undefined;
-                const chip = marker(receipt ? `${name} · ${receipt}` : name, name.split(/[- ]/).map(word => word[0]).slice(0,2).join('').toUpperCase());
+                const chip = marker(receipt ? `${name} · ${receipt}` : name, `<em class="pic">${pictogramSvg(pictogramOf(id))}</em>`);
                 color(chip,id);
                 this.chips.set(id,chip);
                 this.strip.append(chip);
@@ -314,36 +337,39 @@ export class CapstoneFeedback {
     private returnRoundMove() {
         return RETURN_ROUND_MOVES[this.game.expedition.build.handlingVariants?.['piercing-rounds'] ?? 'original'];
     }
-    private burst(id: Capstone, x: number, y: number, first = false, note?: Note, angle?: number, outcome?: string) {
+    private burst(id: Capstone, x: number, y: number, first = false, note?: Note, angle?: number, outcome?: string, count?: number) {
         if (!this.renderer || !Number.isFinite(x) || !Number.isFinite(y) || this.clock - (this.lastBurst.get(id) ?? -BURST_GAP) < BURST_GAP) return;
         this.lastBurst.set(id, this.clock);
         const burst = this.bursts.find(entry => entry.life <= 0) ?? this.bursts.reduce((oldest, entry) => entry.life < oldest.life ? entry : oldest);
         burst.life = first ? BURST_SECONDS * (1 - FULL_AT) : BURST_SECONDS; burst.hold = first ? FIRST_HOLD : 0; burst.x = x; burst.y = y;
         burst.order = ++this.sequence; burst.shift = undefined;
         color(burst.node, id);
-        const [plain, shape] = CAPSTONE_MARKS[id] ?? ['Link paid', 'wave'], name = (id==='return-pad'?RETURN_PAD.name:isStationLinkId(id)?STATION_LINKS.find(link=>link.id===id)!.name:MUTATION_CATALOG[id].name), tag = outcome ?? (note && NOTED[id]?.[note]?.[0]) ?? plain;
-        // The first mark also carries the card's name, so the player ties what they picked to the enemy it hit.
-        burst.tag.textContent = first && tag.toLowerCase() !== name.toLowerCase() ? `${name} · ${outcome??tag.toLowerCase()}` : tag;
+        const [, shape] = CAPSTONE_MARKS[id] ?? ['Link paid', 'wave'];
+        // The tag is the card's pictogram and a count; the first mark of a run pops larger. The name and outcome go to the announcer.
+        iconTag(burst.tag, pictogramSvg(pictogramOf(id)), count);
+        burst.node.toggleAttribute('data-first', first);
+        burst.node.removeAttribute('data-teach-return');
         const teach = first && (id === 'return-round'||id==='return-pad'||id==='cold-crossing');
-        burst.node.toggleAttribute('data-teach-return', teach);
-        if (teach) burst.tag.textContent += '\n' + (id==='return-round'?this.returnRoundMove():id==='return-pad'?'Walk back onto the dash start':'Chill pursuers, then walk onto the pad');
-        burst.tagHeight = teach ? 62 : undefined;
-        if (teach) burst.hold = CARD_HOLD;
+        burst.tagHeight = undefined;
+        if (teach) burst.hold = FIRST_TEACH_HOLD;
         burst.node.dataset.shape = shape;
         burst.bodies = id==='return-pad'||id==='cold-crossing' ? this.game.deckReceiptBodies : undefined;
         burst.side = undefined;
         burst.node.toggleAttribute('data-beside', !!burst.bodies);
+        // A paid body wears a settlement mark in the world, so a Gunnery link's name sits below that mark, not across it.
+        // Switchyard's receipt sits on the unpaid mark between its two flanks, so its name stays close to it.
+        burst.below = isStationLinkId(id) && id !== 'switchyard' && !burst.bodies ? Math.max(52, 12 + Math.abs(
+            projectWorld(this.renderer, x + SETTLEMENT_REACH, y, this.probe, .6, 0).x - projectWorld(this.renderer, x, y, burst.point, .6, 0).x)) : 52;
         if(angle!==undefined){
             const a=projectWorld(this.renderer,x,y,burst.point,.6);
             const b=projectWorld(this.renderer,x+Math.cos(angle)*50,y+Math.sin(angle)*50,this.probe,.6);
             burst.node.style.setProperty('--vent-angle',`${Math.atan2(b.y-a.y,b.x-a.x)}rad`);
         }else burst.node.style.removeProperty('--vent-angle');
-        // Estimated from the text, so placing the tag never reads layout: bold 12px capitals with .12em tracking.
-        burst.half = Math.max(...burst.tag.textContent.split('\n').map(text => text.length)) * (teach ? 6.5 : 4.5) + 9;
+        burst.half = tagHalf(count) * (first ? 1.25 : 1);
     }
     /** Asks for a mark where a card picked this run first paid off, with its name. Presentation only: the request waits until a
      *  mark is free and the mark until it can be drawn, and a later payment of the same card moves a mark not yet seen. */
-    card(key: string, name: string, tint: string, x: number, y: number, shape: CardGlyph = 'diamond', outcome?: string) {
+    card(key: string, name: string, tint: string, x: number, y: number, shape: CardGlyph = 'diamond', outcome?: string, count?: number) {
         this.checkRun();
         if (!this.renderer || !Number.isFinite(x) || !Number.isFinite(y)) return;
         const room = this.game.node.id;
@@ -353,19 +379,19 @@ export class CapstoneFeedback {
             if (!('drawn' in waiting) || !waiting.drawn) {waiting.x = x; waiting.y = y; waiting.room = room;}
             return;
         }
-        this.requests.push({key, name, outcome, tint, x, y, room, order: ++this.sequence, shape});
+        this.requests.push({key, name, outcome, count, tint, x, y, room, order: ++this.sequence, shape});
     }
     /** Names a card the player already knows where it paid again or did its job: smaller and shorter than a first-payoff mark, with
      *  no brackets. Presentation only and optional: a repeat that cannot be shown at once (pool busy, too soon after the last one, the
      *  card already named on screen, or off screen) is dropped, never queued. */
-    echo(key: string, name: string, tint: string, x: number, y: number, shape: CardGlyph = 'diamond', outcome?: string) {
+    echo(key: string, name: string, tint: string, x: number, y: number, shape: CardGlyph = 'diamond', outcome?: string, count?: number) {
         this.checkRun();
         if (!this.renderer || !Number.isFinite(x) || !Number.isFinite(y) || this.clock - this.lastEcho < ECHO_GAP) return;
         if (this.requests.some(entry => entry.key === key) || [...this.marks, ...this.echoes].some(entry => entry.life > 0 && entry.key === key)) return;
         if (!this.echoes.some(entry => entry.life <= 0) || !projectWorld(this.renderer, x, y, this.probe, .6, 0).visible) return;
         // Repeats arriving before the next frame compete; the latest point per card is kept.
         const waiting = this.echoCandidates.find(entry => entry.key === key);
-        if (waiting) Object.assign(waiting, {x, y, outcome}); else this.echoCandidates.push({key, name, outcome, tint, x, y, shape});
+        if (waiting) Object.assign(waiting, {x, y, outcome, count}); else this.echoCandidates.push({key, name, outcome, count, tint, x, y, shape});
     }
     private tickBursts(dt: number) {
         this.clock += dt;
@@ -384,9 +410,11 @@ export class CapstoneFeedback {
             mark.order = next.order; mark.shift = undefined;
             mark.node.style.setProperty('--division-a', next.tint);
             mark.node.style.setProperty('--division-b', next.tint);
-            mark.label.textContent = `New: ${next.name}${next.outcome ? ' · ' + next.outcome : ''}`;
-            // The small silhouette before the name adds 19px to the row.
-            mark.half = mark.label.textContent.length * 4.5 + 9 + 10;
+            // The player sees the silhouette popping inside its brackets and, for more than one body, a count; the name and
+            // outcome are announced to a screen reader and kept in the Log.
+            mark.label.textContent = next.count && next.count > 1 ? `\u00d7${Math.min(next.count, 99)}` : '';
+            this.announce(`New: ${next.name}${next.outcome ? ' · ' + next.outcome : ''}`);
+            mark.half = tagHalf(next.count) + 4;
         }
         const shown: Burst[] = [];
         for (const burst of this.bursts) {
@@ -425,7 +453,8 @@ export class CapstoneFeedback {
             } else {
                 mark.age += dt;
                 if (mark.hold > 0) {
-                    if (mark.shown && (mark.hold -= dt) <= 0) acknowledgeCombatLesson(this.game, mark.key);
+                    // An icon moment is not a read sentence: the lesson stays queued for the Sector Clear Log.
+                    if (mark.shown) mark.hold -= dt;
                 } else mark.life -= dt;
             }
             if (mark.life <= 0 || !point.visible) {mark.shown = false; mark.node.hidden = true; continue;}
@@ -600,9 +629,9 @@ export class CapstoneFeedback {
         if (!candidates.length || !echo || this.clock - this.lastEcho < ECHO_GAP || !this.renderer) return;
         const named = (key: string) => this.echoedAt.get(key) ?? -Infinity;
         for (const next of candidates.sort((a, b) => named(a.key) - named(b.key))) {
-            echo.x = next.x; echo.y = next.y; echo.shape = next.shape; const label = next.outcome ? next.name + ' · ' + next.outcome : next.name;
-            echo.half = label.length * 4.5 + 9;
-            echo.span = next.outcome ? 1.4 : ECHO_SECONDS;
+            echo.x = next.x; echo.y = next.y; echo.shape = next.shape; const label = next.count && next.count > 1 ? `\u00d7${Math.min(next.count, 99)}` : '';
+            echo.half = label ? 24 : 8;
+            echo.span = next.outcome ? 1.2 : ECHO_SECONDS;
             echo.life = echo.span; echo.hold = 0; echo.shown = false; echo.shift = undefined;
             if (!projectWorld(this.renderer, echo.x, echo.y, echo.point, .6, 0).visible || !this.place(echo, placed, width, height)) {echo.life = 0; continue;}
             echo.painted = false; echo.admittedAt = this.clock; echo.lastBefore = this.lastEcho; echo.namedBefore = this.echoedAt.get(next.key);
@@ -621,14 +650,16 @@ export class CapstoneFeedback {
     unread(): string[] {
         return [...new Set([...this.requests.map(entry => entry.name), ...this.marks.filter(mark => mark.life > 0 && (!mark.drawn || mark.hold > 0)).map(mark => mark.name)])];
     }
-    trigger(id: Capstone, first: boolean, x = NaN, y = NaN, note?: Note, angle?: number, outcome?: string) {
+    trigger(id: Capstone, first: boolean, x = NaN, y = NaN, note?: Note, angle?: number, outcome?: string, count?: number) {
         this.checkRun();
-        this.burst(id, x, y, first, note, angle, outcome);
+        this.burst(id, x, y, first, note, angle, outcome, count);
         if (id === 'return-round' && outcome) {
-            this.returnReadout.textContent = outcome;
-            this.returnReadoutLife = 1.4;
-            if (this.returnReadout.hidden) invalidateHudLayout();
-            this.returnReadout.hidden = false;
+            // Only the number that came back: the strip is an icon row, and the chip's label keeps the sentence.
+            const amount = outcome.match(/\d+/)?.[0] ?? '';
+            this.returnReadout.textContent = amount;
+            this.returnReadoutLife = amount ? 1.2 : 0;
+            if (this.returnReadout.hidden !== !amount) invalidateHudLayout();
+            this.returnReadout.hidden = !amount;
             const chip = this.chips.get(id);
             if (chip) {
                 chip.dataset.label = `Return Round · ${outcome}`;
@@ -641,7 +672,7 @@ export class CapstoneFeedback {
                 : id === 'cold-crossing' ? 'You walked back onto the pad with chilled pursuers in your dash lane'
                 : undefined;
             const cause = move ? `${move}. ${outcome ? `${outcome}${id === 'return-round' ? '' : '.'}` : ''}`.trim() : undefined;
-            this.queue.push([id, note, cause]);
+            this.queue.push([id, note, cause, count]);
         }
         else if (!this.pulses.has(id)) this.pulses.set(id,0);
     }
@@ -682,18 +713,29 @@ export class CapstoneFeedback {
         }
         this.life = Math.max(0,this.life-dt);
         if (this.life) return;
-        if(this.reading) acknowledgeCombatLesson(this.game,this.reading);
         this.reading=undefined;
-        const [id, note, receipt] = this.queue.shift() ?? [];
+        const [id, note, receipt, count] = this.queue.shift() ?? [];
         if (id) {
-            this.life = 2.5;
+            this.life = CALLOUT_SECONDS;
             this.reading = id;
             color(this.callout,id);
-            const kind = document.createElement('small'), name = document.createElement('b'), cause = document.createElement('span');
-            kind.textContent = id==='return-pad'?'Station tool':(isStationLinkId(id) || boonMeta(id).partner) ? 'Cross-link' : 'Singular';
-            name.textContent = (id==='return-pad'?RETURN_PAD.name:isStationLinkId(id)?STATION_LINKS.find(link=>link.id===id)!.name:MUTATION_CATALOG[id].name);
-            cause.textContent = receipt ?? (note && NOTED[id]?.[note]?.[1]) ?? CAPSTONE_CAUSES[id] ?? STATION_LINKS.find(link=>link.id===id)?.action ?? '';
-            this.callout.replaceChildren(kind,name,cause);
+            // An icon plate: the card's pictogram in its Division colours, and a count for more than one body. The sentence is
+            // announced and lives in the Log and Details.
+            const kind = id==='return-pad'?'Station tool':(isStationLinkId(id) || boonMeta(id).partner) ? 'Cross-link' : 'Singular';
+            const name = (id==='return-pad'?RETURN_PAD.name:isStationLinkId(id)?STATION_LINKS.find(link=>link.id===id)!.name:MUTATION_CATALOG[id].name);
+            const cause = receipt ?? (note && NOTED[id]?.[note]?.[1]) ?? CAPSTONE_CAUSES[id] ?? STATION_LINKS.find(link=>link.id===id)?.action ?? '';
+            const plate = document.createElement('span'), words = document.createElement('span');
+            plate.className = 'cap-icon';
+            plate.innerHTML = pictogramSvg(pictogramOf(id));
+            words.className = 'sr-only';
+            words.textContent = `${kind}. ${name}. ${cause}`;
+            this.callout.replaceChildren(plate, words);
+            if (count && count > 1) {
+                const badge = document.createElement('em');
+                badge.className = 'cap-count';
+                badge.textContent = `\u00d7${Math.min(count, 99)}`;
+                this.callout.append(badge);
+            }
             this.callout.hidden = false;
             requestCapstoneCue(this.game);
             invalidateHudLayout();
@@ -702,5 +744,5 @@ export class CapstoneFeedback {
             invalidateHudLayout();
         }
     }
-    dispose() {this.strip.remove();this.callout.remove();this.burstLayer.remove();invalidateHudLayout();}
+    dispose() {this.strip.remove();this.callout.remove();this.status.remove();this.burstLayer.remove();invalidateHudLayout();}
 }

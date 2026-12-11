@@ -50,5 +50,3 @@ export function tactic({s,perceived,escape,lessonTarget,actions,desired,movement
   return ordinary;
 }
 
-export const wantsSignal = ({build}) => !build.stationCards?.includes('return-pad') ||
-  !build.stationCards.includes('cold-crossing');

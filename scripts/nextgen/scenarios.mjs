@@ -261,7 +261,7 @@ export const SCENARIOS=[
    const d=window.__containmentDebug;await d.startRun(1729);
    for(let frame=0;frame<900&&!document.querySelector('[data-mutation]');frame++)await new Promise(requestAnimationFrame);
    const first=document.querySelector('[data-mutation]');if(!first)throw Error('Onboarding starter missing');
-   first.click();document.querySelector('[data-reward-step="signal"] button[data-signal]')?.click();
+   first.click();
    await d.prepare();d.game.skipStory();d.step(100);d.refresh();
  }},
  {id:'low-ammo',state:'playing',room:'armory',required:['.weapon-hud[data-ammo=low]'],setup:async()=>{const d=window.__containmentDebug;await d.gotoRoom('armory');d.invulnerable(true);d.game.switchWeapon('rifle');d.setInput({fire:true,angle:0,autoAim:false});for(let i=0;i<400&&d.game.combat.snapshot.magazine>Math.ceil(d.game.combat.snapshot.magazineCapacity*.2);i++)d.step(1000/60);d.setInput({fire:false});d.abilityFixture('breacher','ready');d.refresh();}},
@@ -1605,14 +1605,7 @@ const cacheScenarios = [
   ['cache-logistics',{source:'logistics'},['[data-class="support"]']],
   ['cache-overclock',{source:'overclock',kit:mixedKit},['[data-class="overclock"]']],
   ['cache-bonus',{source:'cryo',kit:{dash:'evade',tactical:'cryo-nova'},requiresBonus:true},[]],
-  ['cache-signal-liaison',{source:'arc',requiresSignal:true,signalSource:'cryo',liaison:'cryo'},[]],
-  ['cache-signal',{source:'arc',requiresSignal:true},[]],
-  ['reward-wager-pair',{source:'arc',requiresMixedWager:true},[]],
-  ['cache-hazard-signal',{source:'arc',requiresHazard:true},[]],
-  ['cache-hazard-signal-kinds',{source:'arc',requiresHazard:2},[]],
-  ['cache-module-signal',{source:'arc',depth:8,kit:mixedKit,signalSource:'overclock'},[]],
   ['cache-hazard',{source:'cryo',hazard:true},[]],
-  ['cache-hazard-signal-six',{source:'arc',requiresHazard:2,hazardKinds:['lockout','swift','misfire'],kit:{dash:'evade',tactical:'cryo-nova'}},[]],
   ['cache-hazard-lockout',{source:'cryo',hazard:'lockout',kit:{dash:'evade',tactical:'cryo-nova'},boons:['shattershot']},[]],
   ['cache-hazard-swift',{source:'cryo',hazard:'swift'},[]],
   ['cache-hazard-misfire',{source:'cryo',hazard:'misfire'},[]],
@@ -1635,26 +1628,24 @@ SCENARIOS.push({id:'cache-top-damage',state:'reward',phase:'reward',required:['.
 }});
 for(const [id,fixture,qualifiers] of cacheScenarios){
   SCENARIOS.push({
-    id,state:'reward',phase:'reward',setupArgument:{fixture,signal:id==='reward-wager-pair'||id.endsWith('signal')||id==='cache-signal-liaison'||id==='cache-hazard-signal-kinds'||id==='cache-hazard-signal-six',bonus:id==='cache-bonus'},
-    required:id==='reward-wager-pair'?['[data-signal][data-hazard][data-reward]']:id==='cache-signal-liaison'?['[data-signal="cryo"] [data-hint="liaison"]']:id==='cache-module-signal'?['button[data-signal="overclock"]']:['cache-hazard-signal-kinds','cache-hazard-signal-six'].includes(id)?['[data-signal][data-hazard]:nth-child(2)']:id==='cache-hazard-signal'?['[data-signal][data-hazard]']:id.startsWith('cache-hazard')?['.hazard-cache',cardHook]:id==='cache-bonus'?['[data-reward-bonus="true"] button.choice-card[data-mutation]']:id==='cache-signal'?['[data-reward-step="signal"] button[data-signal]','button[data-signal-back]']:[
+    id,state:'reward',phase:'reward',setupArgument:{fixture,bonus:id==='cache-bonus'},
+    // An earned-wager save shows its banner in the opened sheet, which can run past a 720p panel; it scrolls.
+    ...(id.startsWith('cache-hazard')?{allowPanelScroll:true}:{}),
+    required:id.startsWith('cache-hazard')?['.hazard-cache',cardHook]:id==='cache-bonus'?['[data-reward-bonus="true"] button.choice-card[data-mutation]']:[
       `[data-reward-step="cards"][data-reward-source="${fixture.source}"] ${cardHook}`,
       ...qualifiers.map(selector=>cardHook+selector),
     ],
-    setup:async({fixture,signal,bonus})=>{
+    setup:async({fixture,bonus})=>{
       const d=window.__containmentDebug;
       await d.stageDraft(fixture);
+      // The sheet that carries the earned-wager banner stays folded until the details key opens it.
+      if(fixture.hazard){for(let i=0;i<900&&!document.querySelector('.draft-panel.cf-cache');i++)await new Promise(requestAnimationFrame);for(let i=0;i<20;i++)await new Promise(requestAnimationFrame);document.querySelector('.draft-panel.cf-cache')?.setAttribute('data-sheet','open');}
       if(bonus){
         const selector='button.choice-card[data-mutation]:has([data-hint="bonus"])';
         for(let i=0;i<900&&!document.querySelector(selector);i++)await new Promise(requestAnimationFrame);
         document.querySelector(selector).click();
         document.querySelector('[data-handling="a"]')?.click();
         for(let i=0;i<900&&!document.querySelector('[data-reward-bonus="true"] button.choice-card[data-mutation]');i++)await new Promise(requestAnimationFrame);
-      }
-      if(signal){
-        const offer=d.game.rewardOffers.find(card=>fixture.requiresMixedWager?d.game.hazardOptions(card.key).some(id=>{const wager=d.game.hazardWager(id,card.key);return wager&&wager.cost!==wager.reward;}):fixture.hazardKinds?d.game.hazardOptions(card.key).filter(id=>fixture.hazardKinds.includes(d.game.hazardKind(id,card.key))).length===2:fixture.signalSource?d.game.signalOptions(card.key).includes(fixture.signalSource):fixture.requiresHazard?d.game.hazardOptions(card.key).length>=(fixture.requiresHazard===2?2:1):d.game.signalOptions(card.key).length===2);
-        for(let i=0;i<900&&!document.querySelector('button.choice-card[data-mutation]');i++)await new Promise(requestAnimationFrame);
-        [...document.querySelectorAll('button.choice-card[data-mutation]')].find(card=>card.dataset.mutation===offer.key).click();
-        document.querySelector('[data-handling="a"]')?.click();
       }
     },
   });
@@ -2034,21 +2025,6 @@ for(const scenario of supportScenarios)SCENARIOS.push(
   {...scenario,id:scenario.id+'-720',viewport:{width:1280,height:720}},
 );
 
-const gunnerySignal = {
-  id:'gunnery-signal', state:'reward', required:['button[data-signal="gunnery"]:not([data-hazard])'],
-  setup:async()=>{
-    const d=window.__containmentDebug;
-    await d.stageDraft({source:'cryo',kit:{dash:'evade',tactical:'cryo-nova'},signalSource:'gunnery'});
-    const offer=d.game.rewardOffers.find(card=>d.game.signalOptions(card.key).includes('gunnery'));
-    const card=()=>document.querySelector(`[data-mutation="${offer.key}"]`);
-    for(let i=0;i<900&&!card();i++)await new Promise(requestAnimationFrame);
-    card().click();
-    // An Amplifier on the staged seed asks for a fitted form first: take its first form so the signal step appears.
-    for(let i=0;i<120&&!document.querySelector('[data-handling]');i++)await new Promise(requestAnimationFrame);
-    const proceed=document.querySelector('[data-handling="original"], [data-handling="level"], [data-handling="a"]');
-    proceed?.click();
-  },
-};
 const gunneryCache = {
   id:'gunnery-cache', state:'reward', required:['[data-mutation="spotter-sight"]'],
   setup:async()=>window.__containmentDebug.stageDraft({source:'gunnery',depth:4,kit:{dash:'evade',tactical:'cryo-nova'}}),
@@ -2248,18 +2224,6 @@ const r29cGunneryScenes=[
   };
  }),
 ];
-const flightDeckSignal={
-  id:'r34d-flight-deck-signal',state:'reward',required:['button[data-signal="flight-deck"]:not([data-hazard])'],
-  setup:async()=>{
-    const d=window.__containmentDebug;
-    await d.stageDraft({source:'cryo',kit:{dash:'evade',tactical:'cryo-nova'},stationCards:['return-pad'],signalSource:'flight-deck'});
-    const offer=d.game.rewardOffers.find(card=>d.game.signalOptions(card.key).includes('flight-deck'));
-    const card=()=>document.querySelector(`[data-mutation="${offer.key}"]`);
-    for(let i=0;i<900&&!card();i++)await new Promise(requestAnimationFrame);
-    card().click();
-    document.querySelector('[data-handling="original"], [data-handling="level"]')?.click();
-  }
-};
 const flightDeckCombat=(cold)=>({
   id:cold?'r34d-cold-crossing':'r34d-return-pad',state:'playing',burst:true,frameCount:4,setupArgument:{cold},
   setup:async ({cold,boundary})=>{
@@ -2297,7 +2261,7 @@ const flightDeckCombat=(cold)=>({
   },advanceFrame:frame=>window.__containmentDebug.flightDeckCaptureFrame(frame),
 });
 const stationScenes=[
-  flightDeckSignal,flightDeckCombat(false),flightDeckCombat(true),
+  flightDeckCombat(false),flightDeckCombat(true),
   {...flightDeckCombat(true),id:'r34d-flight-deck-sector-clear',state:'reward',burst:false,allowPanelScroll:true,
     setupArgument:{cold:true,boundary:'reward'},required:['.record-first-payment']},
   {...flightDeckCombat(true),id:'r34d-flight-deck-complete',state:'complete',burst:false,allowPanelScroll:true,
@@ -2323,7 +2287,7 @@ const stationScenes=[
     await d.stageFlightDeck(true);
     d.game.status='dead';d.refresh();
   }},
-  gunnerySignal,gunneryCache,...newGunneryScenes,...r29cGunneryScenes,
+  gunneryCache,...newGunneryScenes,...r29cGunneryScenes,
   {id:'flight-deck-cache-tool',state:'reward',required:['[data-mutation="return-pad"]'],setup:async()=>{
     await window.__containmentDebug.stageDraft({source:'flight-deck',forceStationLive:true,depth:4,kit:{dash:'evade'},offerKey:'return-pad'});
   }},
@@ -2339,7 +2303,6 @@ const stationScenes=[
   {id:'gunnery-cache-links',state:'reward',required:['[data-mutation="pilot-light"]'],setup:async()=>{
     await window.__containmentDebug.stageDraft({source:'gunnery',depth:6,kit:{dash:'evade',tactical:'flashfire'},boons:['incendiary','piercing-rounds'],stationCards:['spotter-sight'],offerKey:'pilot-light'});
   }},
-  {...gunnerySignal,id:'gunnery-signal-720',viewport:{width:1280,height:720}},
   {...gunneryCache,id:'gunnery-cache-720',viewport:{width:1280,height:720}},
   {id:'ice-stitch-offer',state:'reward',required:['[data-mutation="ice-stitch"]'],setup:async()=>{
     await window.__containmentDebug.stageDraft({source:'gunnery',depth:4,kit:{dash:'evade',tactical:'cryo-nova'},stationCards:['spotter-sight']});
@@ -2400,36 +2363,6 @@ for(const screen of ['loadout','debrief'])SCENARIOS.push({
       for(let i=0;i<900&&!document.querySelector('[data-pause-tab=loadout]');i++)await new Promise(requestAnimationFrame);
       document.querySelector('[data-pause-tab=loadout]').click();
     }
-  },
-});
-SCENARIOS.push({
-  id:'recipe-signal',state:'reward',viewport:{width:1920,height:1080},required:['[data-signal="gunnery"]:has-text("Return Round")'],
-  setup:async()=>{
-    const d=window.__containmentDebug;
-    await d.stageDraft({source:'cryo',kit:{dash:'evade',tactical:'cryo-nova'},boons:['piercing-rounds'],stationCards:['spotter-sight'],signalSource:'gunnery'});
-    d.game.pinRecipe('return-round');
-    d.refresh();
-    const card=d.game.rewardOffers.find(o=>o.key!=='return-round'&&d.game.signalOptions(o.key).includes('gunnery'));
-    const button=()=>document.querySelector('[data-mutation="'+card.key+'"]');
-    for(let i=0;i<900&&!button();i++)await new Promise(requestAnimationFrame);
-    button().click();
-    document.querySelector('[data-handling="a"],[data-handling="level"]')?.click();
-  },
-});
-SCENARIOS.push({
-  id:'recipe-can-draw',state:'reward',viewport:{width:1920,height:1080},
-  required:['[data-signal="logistics"]:has-text("Can draw Return Round")'],
-  setup:async()=>{
-    const d=window.__containmentDebug;
-    await d.stageDraft({source:'cryo',kit:{dash:'evade',tactical:'cryo-nova'},
-      stationCards:['spotter-sight'],boons:['piercing-rounds'],signalSource:'logistics'});
-    d.game.pinRecipe('return-round');
-    d.refresh();
-    const card=d.game.rewardOffers.find(o=>d.game.signalOptions(o.key).includes('logistics'));
-    const button=()=>document.querySelector('[data-mutation="'+card.key+'"]');
-    for(let i=0;i<900&&!button();i++)await new Promise(requestAnimationFrame);
-    button().click();
-    document.querySelector('[data-handling="a"],[data-handling="level"]')?.click();
   },
 });
 
@@ -2677,21 +2610,6 @@ for(const scene of pinnedRecipeScenes)SCENARIOS.push(
   ...(scene.state==='paused'?[{...scene,id:scene.id+'-768',viewport:{width:1366,height:768}}]:[]),
 );
 
-SCENARIOS.push({
-  id:'pinned-recipe-signal',state:'reward',viewport:{width:1920,height:1080},
-  required:['[data-signal="gunnery"] .pinned-recipe-mark'],setup:async()=>{
-    const d=window.__containmentDebug,g=d.game;
-    await d.stageDraft({source:'cryo',kit:{dash:'evade',tactical:'cryo-nova'},
-      stationCards:['spotter-sight'],boons:['piercing-rounds'],signalSource:'gunnery'});
-    g.pinRecipe('return-round');
-    d.refresh();
-    const offer=g.rewardOffers.find(card=>g.signalOptions(card.key).includes('gunnery'));
-    const card=()=>document.querySelector(`[data-mutation="${offer.key}"]`);
-    for(let i=0;i<900&&!card();i++)await new Promise(requestAnimationFrame);
-    card().click();
-    document.querySelector('[data-handling="original"], [data-handling="level"]')?.click();
-  },
-});
 
 SCENARIOS.push({
   id:'r31t-ice-reload',state:'playing',viewport:{width:1920,height:1080},burst:true,frameCount:3,
@@ -3256,9 +3174,8 @@ const r35oFollowUp = async ({source,tool,depth,kit,then}) => {
   d.refresh();
   const card=()=>document.querySelector(`[data-mutation="${tool}"]`);
   await until(card);
-  if(then==='signal'){card().click();await until(()=>document.querySelector('[data-follow-up]'));return;}
   const next=g.followUp(tool);
-  if(!next||!g.chooseOffer(tool,next.source))throw Error('No follow-up to take');
+  if(!next||!g.chooseOffer(tool))throw Error('No follow-up to take');
   if(g.status==='route')g.route(g.node.next[0]);
   await until(()=>g.status==='playing');
   await d.prepare();
@@ -3266,6 +3183,8 @@ const r35oFollowUp = async ({source,tool,depth,kit,then}) => {
   for(let i=0;i<900&&g.status==='playing';i++){g.enemies.reset();g.pending=[];g.pools=[];g.clearRequested=true;d.step(17);}
   d.presentation(false);d.refresh();
   await until(()=>g.cacheStep&&document.querySelector('.choice-card[data-mutation]'));
+  // The Cache sheet that names the step stays folded until the details key opens it.
+  document.querySelector('.draft-panel.cf-cache')?.setAttribute('data-sheet','open');
 };
 SCENARIOS.push(...[
   ['deck-link',{source:'flight-deck',tool:'return-pad',depth:9,kit:{dash:'evade',tactical:'cryo-nova'}},'cold-crossing'],
@@ -3274,21 +3193,8 @@ SCENARIOS.push(...[
   ['gunnery-part',{source:'gunnery',tool:'spotter-sight',depth:9,kit:{dash:'evade'}},null],
   ['gunnery-late',{source:'gunnery',tool:'spotter-sight',depth:16,kit:{dash:'evade',tactical:'cryo-nova'}},'ice-stitch'],
 ].flatMap(([name,argument,link])=>[
-  {id:`r35o-${name}-signal`,state:'reward',viewport:{width:1920,height:1080},setup:r35oFollowUp,setupArgument:{...argument,then:'signal'},required:['[data-follow-up]','.division-signals .recipe-pursuit']},
   {id:`r35o-${name}-cache`,state:'reward',viewport:{width:1920,height:1080},setup:r35oFollowUp,setupArgument:{...argument,then:'cache'},required:[link?`.choice-card[data-mutation="${link}"]`:'.choice-card[data-mutation]','.recipe-pursuit']},
 ]));
-// r35o: a pinned recipe names its station when that signal appears by itself.
-SCENARIOS.push({id:'r35o-pinned-tool-signal',state:'reward',viewport:{width:1920,height:1080},required:['[data-follow-up="tool"]'],setup:async()=>{
-  const d=window.__containmentDebug,g=d.game;
-  const until=async test=>{for(let i=0;i<900&&!test();i++)await new Promise(requestAnimationFrame);if(!test())throw Error('Pinned follow-up did not appear');};
-  await d.stageDraft({source:'cryo',depth:9,kit:{dash:'evade',tactical:'cryo-nova'},signalSource:'gunnery'});
-  g.pinRecipe('ice-stitch');d.refresh();
-  const offer=g.rewardOffers.find(card=>g.followUp(card.key)?.stage==='tool');
-  const card=()=>offer&&document.querySelector(`[data-mutation="${offer.key}"]`);
-  await until(card);card().click();
-  document.querySelector('[data-handling="original"], [data-handling="level"]')?.click();
-  await until(()=>document.querySelector('[data-follow-up="tool"]'));
-}});
 
 // r36e: the exact earned experiment, carried to its first real choice.
 // Every ending variant keeps a short Repeat button and puts its one question across the panel.
@@ -3339,18 +3245,6 @@ const r36eStart = async ({seed,core,recipe}) => {
   if(core)g.setRepeatCore(core);else g.setRepeatRecipe(recipe);
   d.refresh();
 };
-// Seed 28: the Starting Cache lacks Cryo Nova and the first earned Cache holds it.
-const r36eLaterCore = async () => {
-  const d=window.__containmentDebug,g=d.game;
-  const until=async test=>{for(let i=0;i<900&&!test();i++)await new Promise(requestAnimationFrame);if(!test())throw Error('Expected Repeat screen did not appear');};
-  g.newRun(28,{});g.setRepeatCore('cryo-nova');
-  if(!g.chooseOffer('ability:overload','cryo'))throw Error('Overload with a Cryogenics signal was refused');
-  await d.prepare();
-  d.presentation(true);g.skipStory();
-  for(let i=0;i<900&&g.status==='playing';i++){g.enemies.reset();g.pending=[];g.pools=[];g.clearRequested=true;d.step(17);}
-  d.presentation(false);d.refresh();
-  await until(()=>document.querySelector('.choice-card[data-mutation="ability:cryo-nova"][data-repeat-card="goal"]'));
-};
 const r36eRecipeCache = async ({recipe,fit,draft}) => {
   const d=window.__containmentDebug,g=d.game;
   const until=async test=>{for(let i=0;i<900&&!test();i++)await new Promise(requestAnimationFrame);if(!test())throw Error('Expected Repeat screen did not appear');};
@@ -3358,38 +3252,37 @@ const r36eRecipeCache = async ({recipe,fit,draft}) => {
   g.pinRecipe(recipe);g.setRepeatReturnFit(fit);g.setRepeatRecipe(recipe);d.refresh();
   await until(()=>document.querySelector('.choice-card[data-repeat-card]'));
 };
-const r36eSignal = async ({recipe,draft,core}) => {
-  const d=window.__containmentDebug,g=d.game;
-  const until=async test=>{for(let i=0;i<900&&!test();i++)await new Promise(requestAnimationFrame);if(!test())throw Error('Expected Repeat screen did not appear');};
-  await d.stageDraft(draft);
-  if(core)g.setRepeatCore(core);else{g.pinRecipe(recipe);g.setRepeatRecipe(recipe);}
-  d.refresh();
-  const wanted=core?'cryo':'gunnery';
-  const offer=g.rewardOffers.find(card=>card.kind!=='station'&&(!core||card.ability!==core)&&g.signalOptions(card.key).includes(wanted));
-  const card=()=>offer&&document.querySelector(`[data-mutation="${offer.key}"]`);
-  await until(card);card().click();
-  document.querySelector('[data-handling="a"],[data-handling="level"],[data-handling="original"]')?.click();
-  await until(()=>document.querySelector('.division-signals .recipe-pursuit[data-repeat-goal]'));
-};
-// A real run: seed 1 deals Piercing Rounds, with its two forms, in the sector 3 Cache. openFit also takes it.
+// A real run: the game deals the Caches, so the first seed whose walk of plain picks reaches a Cache that holds
+// Piercing Rounds, with its two forms, is staged. openFit also takes it.
 const r36ePiercing = async ({fit,openFit}) => {
   const d=window.__containmentDebug,g=d.game;
   const until=async test=>{for(let i=0;i<900&&!test();i++)await new Promise(requestAnimationFrame);if(!test())throw Error('Expected Repeat screen did not appear');};
-  g.newRun(1,{recipePin:'return-round'});g.setRepeatReturnFit(fit);g.setRepeatRecipe('return-round');
+  const holds=()=>g.status==='reward'&&['upgrade','rare-upgrade'].includes(g.node.reward)&&g.rewardOffers.some(offer=>offer.key==='piercing-rounds');
+  // Walks to the next ordinary Cache, or returns false when the run ends first.
   const toCache=()=>{
     for(let i=0;i<80;i++){
       if(g.status==='playing'){g.skipStory();g.clearRoom();continue;}
       if(g.status==='route'){const next=g.node.next[0];g.route(next);if(g.status==='route')g.route(next,'direct');continue;}
-      if(g.status==='reward'&&['upgrade','rare-upgrade'].includes(g.node.reward)&&g.rewardOffers.length)return;
-      if(g.status!=='reward'||!g.claimResources(null,g.signalOptions()[0]))throw Error('Run stopped at '+g.status);
+      if(g.status==='reward'&&['upgrade','rare-upgrade'].includes(g.node.reward)&&g.rewardOffers.length)return true;
+      if(g.status!=='reward'||!g.claimResources(null))return false;
     }
+    return false;
   };
-  for(const [key,signal] of [['ability:overload','arc'],['ability:overclock','arc'],['ability:tesla-pylon','breacher'],['breacher','pyro']]){
-    toCache();
-    const options=g.signalOptions(key);
-    if(![undefined,'a','level'].some(form=>g.chooseOffer(key,options.includes(signal)?signal:options[0],false,form)))throw Error('Refused '+key);
-  }
-  toCache();d.refresh();
+  const reach=seed=>{
+    g.newRun(seed,{recipePin:'return-round'});g.setRepeatReturnFit(fit);g.setRepeatRecipe('return-round');
+    for(let cache=0;cache<9;cache++){
+      if(!toCache())return false;
+      if(holds())return true;
+      // A plain pick: never a card that opens a form step.
+      const pick=g.rewardOffers.find(offer=>[undefined].some(form=>{try{return g.chooseOffer(offer.key,form);}catch{return false;}}));
+      if(!pick)return false;
+    }
+    return false;
+  };
+  let found=false;
+  for(let seed=1;seed<=40&&!found;seed++)found=reach(seed);
+  if(!found)throw Error('No seed dealt Piercing Rounds');
+  d.refresh();
   const card=()=>document.querySelector('.choice-card[data-mutation="piercing-rounds"][data-repeat-card="goal"]');
   await until(card);
   if(!openFit)return;
@@ -3399,7 +3292,6 @@ const r36ePiercing = async ({fit,openFit}) => {
 SCENARIOS.push(...[
   ['start-core-offered',r36eStart,{seed:1,core:'cryo-nova'},['.choice-card[data-mutation="ability:cryo-nova"][data-repeat-card="goal"]','[data-repeat-goal] [data-repeat-question]']],
   ['start-core-absent',r36eStart,{seed:28,core:'cryo-nova'},['[data-repeat-goal]:has-text("Not in this Starting Cache")']],
-  ['later-core',r36eLaterCore,undefined,['.choice-card[data-repeat-card="goal"] [data-repeat-mark]','[data-repeat-goal]:has-text("Take Cryo Nova from this Cache")']],
   ['start-cold',r36eStart,{seed:1,recipe:'cold-crossing'},['.choice-card[data-mutation="ability:cryo-nova"][data-repeat-card="step"]','[data-repeat-goal] [data-repeat-question]']],
   ['later-cold-pad',r36eRecipeCache,{recipe:'cold-crossing',draft:{source:'flight-deck',depth:9,offerKey:'return-pad',kit:{dash:'evade',tactical:'cryo-nova'}}},['.choice-card[data-mutation="return-pad"][data-repeat-card="step"]']],
   ['later-cold-link',r36eRecipeCache,{recipe:'cold-crossing',draft:{source:'flight-deck',depth:9,offerKey:'cold-crossing',stationCards:['return-pad'],kit:{dash:'evade',tactical:'cryo-nova'}}},['.choice-card[data-mutation="cold-crossing"][data-repeat-card="goal"]']],
@@ -3407,8 +3299,6 @@ SCENARIOS.push(...[
   ['original-variant-fit',r36ePiercing,{fit:'a',openFit:true},['[data-handling="a"] [data-repeat-fit]']],
   ['cross-bore-fit',r36ePiercing,{fit:'b',openFit:true},['[data-handling="b"] [data-repeat-fit]']],
   ['later-return-link',r36eRecipeCache,{recipe:'return-round',draft:{source:'gunnery',depth:9,offerKey:'return-round',stationCards:['spotter-sight'],boons:['piercing-rounds'],handling:{'piercing-rounds':'b'},kit:{dash:'evade',tactical:'cryo-nova'}}},['.choice-card[data-mutation="return-round"][data-repeat-card="goal"]']],
-  ['signal-recipe',r36eSignal,{recipe:'return-round',draft:{source:'cryo',depth:9,signalSource:'gunnery',stationCards:['spotter-sight'],boons:['piercing-rounds'],handling:{'piercing-rounds':'b'},kit:{dash:'evade',tactical:'cryo-nova'}}},['.division-signals [data-repeat-mark]']],
-  ['signal-core',r36eSignal,{core:'cryo-nova',draft:{source:'breacher',signalSource:'cryo',kit:{dash:'evade',tactical:'overload'}}},['.division-signals [data-repeat-mark]','.division-signals [data-repeat-goal]']],
 ].flatMap(([name,setup,setupArgument,required])=>[[1920,1080],[1280,720]].map(([width,height])=>(
   {id:`r36e-${name}-${height}`,state:'reward',viewport:{width,height},setup,setupArgument,required}))));
 
@@ -3427,37 +3317,26 @@ const r36sStage = async ({draft,pin,click,then,dormant,wait}) => {
   }
   d.refresh();
   await until(()=>document.querySelector('.choice-card[data-mutation]'));
-  if(click){
-    // Prefer a card that needs no fit choice, so one key press reaches the signals.
-    const wanted=typeof click==='string'&&click!=='signal'?[click]:g.rewardOffers.map(offer=>offer.key);
-    const key=wanted.find(key=>{try{const options=g.signalOptions(key);return then==='late'?options.includes('flight-deck'):options.length>0;}catch{return false;}});
-    if(!key)throw Error('No card leads to the expected signal: '+JSON.stringify(g.rewardOffers.map(offer=>[offer.key,g.signalOptions(offer.key)])));
-    document.querySelector(`[data-mutation="${key}"]`).click();
-    document.querySelector('[data-handling="original"],[data-handling="level"],[data-handling="a"]')?.click();
-    await until(()=>document.querySelector('.division-signals [data-signal]'));
-    if(then==='cache'){
-      const next=g.followUp(key);
-      if(!next||!g.chooseOffer(key,next.source))throw Error('No follow-up to take');
-      if(g.status==='route')g.route(g.node.next[0]);
-      await until(()=>g.status==='playing');
-      await d.prepare();
-      d.presentation(true);g.skipStory();
-      for(let i=0;i<900&&g.status==='playing';i++){g.enemies.reset();g.pending=[];g.pools=[];g.clearRequested=true;d.step(17);}
-      d.presentation(false);d.refresh();
-      await until(()=>g.cacheStep&&document.querySelector('.choice-card[data-mutation]'));
-    }
+  if(click&&then==='cache'){
+    // The game deals the next Cache when the card is taken: take it by key and fight through to the Cache it dealt.
+    const next=g.followUp(click);
+    if(!next||!g.chooseOffer(click))throw Error('No follow-up to take');
+    if(g.status==='route')g.route(g.node.next[0]);
+    await until(()=>g.status==='playing');
+    await d.prepare();
+    d.presentation(true);g.skipStory();
+    for(let i=0;i<900&&g.status==='playing';i++){g.enemies.reset();g.pending=[];g.pools=[];g.clearRequested=true;d.step(17);}
+    d.presentation(false);d.refresh();
+    await until(()=>g.cacheStep&&document.querySelector('.choice-card[data-mutation]'));
   }
   if(wait)await until(()=>document.querySelector(wait));
 };
 const r36sFullKit={source:'flight-deck',depth:9,offerKey:'return-pad',boons:['incendiary'],kit:{dash:'static-step',power:'bulwark',tactical:'seismic-slam',overdrive:'railbreaker'}};
 const r36sFreeKit={source:'flight-deck',depth:9,offerKey:'return-pad',boons:['incendiary'],kit:{dash:'evade',tactical:'seismic-slam'}};
 SCENARIOS.push(...[
-  ['trade-signal',{draft:r36sFullKit,click:'return-pad'},['[data-follow-up="part"] [data-follow-up-trade="swap"]']],
   ['trade-cache',{draft:r36sFullKit,click:'return-pad',then:'cache'},['.recipe-pursuit .trade-sides','.choice-card .trade-sides','.division-offer-label:has-text("Trade for Cold Crossing")','#reroll']],
-  ['free-signal',{draft:r36sFreeKit,click:'return-pad'},['[data-follow-up="part"] [data-follow-up-trade="free"]']],
   ['free-cache',{draft:r36sFreeKit,click:'return-pad',then:'cache'},['.division-offer-label:has-text("For Cold Crossing")','#reroll']],
   ['late-pad-cache',{draft:{source:'flight-deck',depth:17,offerKey:'return-pad',kit:{dash:'evade',tactical:'cryo-nova'}}},['.choice-card[data-mutation="return-pad"] [data-hint="note"]:has-text("Too few Caches left for a recipe")','#reroll']],
-  ['late-pad-signal',{draft:{source:'cryo',depth:16,signalSource:'flight-deck',kit:{dash:'evade',tactical:'cryo-nova'}},click:'signal',then:'late'},['[data-signal="flight-deck"]:has-text("Too few Caches left for a recipe")']],
   ['pin-note',{draft:{source:'breacher',depth:2,kit:{dash:'evade',tactical:'cryo-nova'}},pin:'cold-crossing'},['[data-pin-note]:has-text("appear by chance from sector 3")','#reroll']],
   ['reroll-exhausted',{draft:{source:'cryo',depth:6,kit:{dash:'ram',tactical:'seismic-slam'},stationCards:['return-pad']},dormant:{tokens:1,roll:2}},['.dormant-card:has-text("carries to another Cache")','#reroll[disabled]']],
   ['reroll-owed',{draft:{source:'cryo',depth:6,kit:{dash:'ram',tactical:'seismic-slam'},stationCards:['return-pad']},dormant:{tokens:3,roll:0,owed:true}},['.dormant-card:has-text("one more is added when you use one")','#reroll']],
@@ -3465,3 +3344,149 @@ SCENARIOS.push(...[
 // The Caches behind the pin and reroll banners were already taller than a 720p panel, so those are captured at 1080p only.
 ].flatMap(([name,setupArgument,required])=>[[1920,1080],[1280,720]].filter(([,height])=>height===1080||!/^(pin-note|reroll-)/.test(name)).map(([width,height])=>(
   {id:`r36s-${name}-${height}`,state:'reward',viewport:{width,height},setup:r36sStage,setupArgument,required}))));
+
+// r36c: the indicated recipient is the paid one, and the paid body wears its link's settlement mark. Each sequence is
+// setup, settlement, aftermath through the native shot or footstep; a setup that does not read as intended fails.
+const r36cScene = async ({kind}) => {
+  const d=window.__containmentDebug,g=d.game,step=1000/60;
+  const begin=()=>{d.invulnerable(true);g.skipStory();g.pending=[];g.guardianGroundUntil=g.elapsed+30;};
+  const spawn=(type,at,options={},stagger=3000)=>{
+    const s=g.enemies.spawn(type,at.x,at.y,false,{healthScale:4,...options});
+    if(!s.spawned)throw Error('No room for a staged '+type);
+    if(stagger)g.enemies.stagger(s.enemy.id,stagger);
+    return s.enemy.id;
+  };
+  const body=id=>g.targets().find(t=>t.id===id);
+  const tag=(id,angle,weapon)=>{
+    if(weapon)g.switchWeapon(weapon);
+    else g.switchWeapon(g.combat.snapshot.weaponId==='rifle'?'pistol':'rifle');
+    d.setInput({fire:true,angle,autoAim:false});
+    for(let i=0;i<45&&g.spotterMarkId!==id;i++)d.step(step);
+    d.setInput({fire:false,angle});
+    for(let i=0;i<90&&(!g.combat.canDischarge||g.bullets.length);i++)d.step(step);
+    if(g.spotterMarkId!==id)throw Error('Expected a live sight mark');
+  };
+  const receipt=link=>d.events.find(e=>e.stationReceipt?.link===link)?.stationReceipt;
+  const shoot=(angle,link,after=140)=>{
+    d.setInput({fire:true,angle,autoAim:false});d.step(step);d.setInput({fire:false,angle});
+    if(link){for(let i=0;i<90&&!receipt(link);i++)d.step(step);if(!receipt(link))throw Error(link+' did not pay');d.step(after);}
+    else{for(let i=0;i<45&&g.bullets.some(b=>b.kind==='player');i++)d.step(step);d.step(34);}
+  };
+  const sequence=act=>{d.events.length=0;d.settlePresentation(9);window.__r29cFrame=frame=>{if(frame===1)act();else d.step(420);};};
+  const cues=link=>(g.gunneryView?.cues??[]).filter(c=>c.link===link);
+
+  if(kind==='ice-own-kill'||kind==='ice-survivor'){
+    const {angle,mark,recipients}=await d.stageIceStitch();begin();
+    for(const id of recipients)g.enemies.remove(id,'fixture');
+    tag(mark,angle,'shotgun');
+    if(g.combat.snapshot.weaponId!=='shotgun')throw Error('Expected the shotgun');
+    const seed=body(mark),dx=Math.cos(angle),dy=Math.sin(angle);
+    g.enemies.stagger(mark,3000);
+    // One body just off the shot line, between the marine and the mark: the lane's only receiver.
+    const receiver=spawn('crawler',{x:seed.x-dx*54+dy*24,y:seed.y-dy*54-dx*24});
+    if(kind==='ice-own-kill')g.damage(receiver,g.enemies.getSnapshot(receiver).health-6);
+    g.mutations.applyAbilityStatus(body(mark),'chill',1,undefined,'cryo-nova',false);
+    d.step(120);
+    const yaw=Math.atan2(body(mark).y-g.player.y,body(mark).x-g.player.x);
+    d.setInput({fire:false,angle:yaw});d.step(step);
+    const cue=cues('ice-stitch')[0];
+    if(kind==='ice-own-kill'?cue?.iceLineUp!=='shot kills the receiver':cue?.readiness!=='fire-now')
+      throw Error('Unexpected Ice Stitch cue '+JSON.stringify(cue));
+    sequence(()=>{
+      if(kind==='ice-survivor'){shoot(yaw,'ice-stitch');if(!receipt('ice-stitch').recipients.includes(receiver))throw Error('The lit receiver was not paid');return;}
+      shoot(yaw);
+      if(g.enemies.getSnapshot(receiver)?.health>0)throw Error('The shot should have killed the receiver');
+      if(receipt('ice-stitch'))throw Error('Ice Stitch should have had no one left to stitch');
+    });
+    return;
+  }
+  if(kind==='yard-contest'){
+    const {mark,angle}=await d.stageGunneryLink('switchyard');begin();
+    g.enemies.stagger(mark,4000);tag(mark,angle);
+    const seed=body(mark),dx=Math.cos(angle),dy=Math.sin(angle);
+    const at=(side,reach,lead=0)=>({x:seed.x-dy*side*reach+dx*lead,y:seed.y+dx*side*reach+dy*lead});
+    // Two bodies on one flank at almost the same range, one of them still walking; one alone on the other.
+    const held=spawn('crawler',at(1,66,26),{},3000),walking=spawn('crawler',at(1,68,-28),{},0),lone=spawn('crawler',at(-1,92),{},3000);
+    g.enemies.setSlow(walking,.25);
+    g.mutations.applyAbilityStatus(body(mark),'shock',2500,undefined,undefined,false,'arc');
+    d.step(step);
+    d.settlePresentation(1);
+    const side=cues('switchyard').find(c=>c.either),single=cues('switchyard').find(c=>c.recipients[0]===lone);
+    if(side?.readiness!=='fire-now'||!side.either.includes(held)||!side.either.includes(walking)||single?.readiness!=='fire-now')
+      throw Error('Unexpected Switchyard cues '+JSON.stringify(cues('switchyard')));
+    sequence(()=>{
+      const yaw=Math.atan2(body(mark).y-g.player.y,body(mark).x-g.player.x);
+      shoot(yaw,'switchyard');
+      const paid=receipt('switchyard').recipients;
+      if(!paid.includes(lone)||!paid.some(id=>id===held||id===walking))throw Error('Expected the lone flank and one contender: '+paid);
+    });
+    return;
+  }
+  if(kind==='pilot-light'){
+    const {angle,mark,extra}=await d.stageGunneryLink('pilot-light');begin();
+    g.enemies.stagger(mark,4000);tag(mark,angle);
+    g.mutations.applyAbilityStatus(body(mark),'burn',1,4,undefined,true,'pyro');
+    // A second body a third of the way along the mark-to-receiver line, clear of the shot itself.
+    const lit=spawn('crawler',extra[0]),line=spawn('crawler',{x:body(mark).x+(extra[0].x-body(mark).x)*.34,y:body(mark).y+(extra[0].y-body(mark).y)*.34});d.step(150);
+    const yaw=Math.atan2(body(lit).y-g.player.y,body(lit).x-g.player.x);
+    sequence(()=>{shoot(yaw,'pilot-light');const paid=receipt('pilot-light').recipients;if(!paid.includes(lit)||!paid.includes(line))throw Error('Pilot Light paid '+paid);});
+    return;
+  }
+  if(kind==='bank-warrant'){
+    const {angle,mark,bankAngle}=await d.stageGunneryLink('bank-warrant');begin();
+    const at={x:body(mark).x,y:body(mark).y};g.enemies.reset();
+    const heavy=spawn('brute',at,{controlResistant:true},1200);
+    tag(heavy,angle);
+    sequence(()=>shoot(bankAngle,'bank-warrant'));
+    return;
+  }
+  if(kind==='return-round'){
+    const {angle,mark,origin}=await d.stageGunneryLink('return-round');begin();
+    if(g.combat.snapshot.weaponId==='rifle')g.switchWeapon('pistol');
+    tag(mark,angle,'rifle');
+    spawn('crawler',{x:origin.x+Math.cos(angle)*304,y:origin.y+Math.sin(angle)*304},{},3500);d.step(60);
+    sequence(()=>shoot(angle,'return-round'));
+    return;
+  }
+  // Return Pad and Cold Crossing settle on one footstep in a crowded room: the chilled pair in the dash lane
+  // freeze, the unchilled pair behind the pad stagger, and everyone else gets nothing.
+  const {angle}=await d.stageFlightDeck(true);begin();g.enemies.reset();g.bullets=[];
+  const x=Math.cos(angle),y=Math.sin(angle);
+  d.setInput({x,y,angle,fire:false});d.step(17);g.useAbility('dash');
+  for(let i=0;i<35&&!g.flightDeckSite;i++)d.step(17);
+  const site=g.flightDeckSite;
+  d.setInput({x:-x,y:-y,angle});
+  while(Math.hypot(g.player.x-site.at.x,g.player.y-site.at.y)>55)d.step(17);
+  d.setInput({x:0,y:0,angle});
+  const pad=(along,side)=>({x:site.at.x+x*along-y*side,y:site.at.y+y*along+x*side});
+  const frozen=[[70,30],[104,-26]].map(([a,s])=>spawn('crawler',pad(a,s),{},2600));
+  const stopped=[[-34,52],[-30,-56]].map(([a,s])=>spawn('crawler',pad(a,s),{},0));
+  let crowd=0;
+  for(const [type,a,s] of [['crawler',-150,20],['stalker',-120,130],['crawler',40,170],['spitter',190,120],['crawler',230,30],
+    ['stalker',150,-150],['crawler',20,-165],['crawler',-110,-130],['spitter',-190,-40],['crawler',120,95],['crawler',-60,150],['crawler',200,-70]]){
+    try{spawn(type,pad(a,s),{},crowd%2?0:2600);crowd++;}catch{}
+  }
+  if(crowd<6)throw Error('Room too tight for a busy fight: '+crowd);
+  for(const id of frozen)g.mutations.applyAbilityStatus(body(id),'chill',2,undefined,'cryo-nova',false);
+  sequence(()=>{
+    d.setInput({x:-x,y:-y,angle});
+    const paid=card=>d.events.find(e=>e.flightDeckPayment?.card===card)?.flightDeckPayment;
+    for(let i=0;i<24&&!g.flightDeckSite?.entries;i++)d.step(17);
+    d.setInput({x:0,y:0,angle});d.step(170);
+    const cold=paid('cold-crossing'),own=paid('return-pad');
+    if(!cold||!own||!frozen.every(id=>cold.recipients.includes(id))||own.recipients.some(id=>frozen.includes(id)))
+      throw Error('Expected both settlements: '+JSON.stringify([cold,own,stopped]));
+  });
+};
+for(const kind of ['ice-own-kill','ice-survivor','yard-contest','pilot-light','bank-warrant','return-round','deck-both'])
+  SCENARIOS.push({...gunnerySequence('r36c-'+kind,r36cScene),setupArgument:{kind},viewport:{width:1920,height:1080}});
+
+// r37c: card-face galleries (rarity, card types).
+import {R37C_SCENARIOS, r37cOpenVariants} from "./r37c-scenarios.mjs";
+SCENARIOS.push(...R37C_SCENARIOS);
+
+// r37h: in-combat text to icons, busy-room scenes.
+import {R37H_SCENARIOS} from "./r37h-scenarios.mjs";
+SCENARIOS.push(...R37H_SCENARIOS);
+SCENARIOS.push(...['r36c-deck-both','r36c-pilot-light','r35r-vortex-pull','r37h-horde-deck','r37h-horde-pilot'].map(id=>({...SCENARIOS.find(s=>s.id===id),id:id+'-720',viewport:{width:1280,height:720}})));
+SCENARIOS.push(...r37cOpenVariants(SCENARIOS));

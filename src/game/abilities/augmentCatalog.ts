@@ -43,7 +43,7 @@ export const AUGMENT_BOONS: Readonly<Record<AugmentId, MutationDefinition>> = Ob
   "ember-relay": augment({"id": "ember-relay", "rig": "pyro", "family": "Reactor", "abilityOnly": true, "name": "Ember Relay", "rarity": "rare", "whatChanges": "Fire zones relay ignition beyond their edges.", "description": "Every 0.5 seconds each fire zone relays sparks from occupants to the nearest visible non-burning enemies within 120 units, up to four sparks. Each deals 12 damage and ignites for 2 burn damage per tick.", "tradeoff": ""}),
   "meltdown-core": augment({"id": "meltdown-core", "rig": "pyro", "family": "Reactor", "abilityOnly": true, "name": "Meltdown Core", "rarity": "rare", "whatChanges": "Meltdown becomes a short fuse and detonation.", "description": "Meltdown lasts 2 seconds, then detonates around you for 240 damage and ignition in a 260-unit radius. Movement, damage resistance and shot ignition bonuses last only during the fuse. Detonation grants 0.6 seconds of escape protection.", "tradeoff": "Replaces Meltdown’s sustained aura with a short fuse."}),
   "pilgrim-pylon": augment({"id": "pilgrim-pylon", "rig": "arc", "family": "Reactor", "abilityOnly": true, "name": "Pilgrim Pylon", "rarity": "rare", "whatChanges": "Tesla Pylons follow behind the marine.", "description": "Pylons follow a point 100 units behind your aim at up to 180 units/s. Their ordinary arcs and marine links remain active.", "tradeoff": ""}),
-  "live-wire": augment({"id": "live-wire", "rig": "arc", "family": "Reactor", "abilityOnly": true, "name": "Live Wire", "rarity": "rare", "whatChanges": "Overload binds one target with a live tether.", "description": "Overload replaces its chain with a 4-second marine-to-enemy tether. Every 0.25 seconds enemies intersecting the 28-unit-wide wire take 12 damage and 120 ms shock.", "tradeoff": "Replaces Overload’s chain lightning."}),
+  "live-wire": augment({"id": "live-wire", "rig": "arc", "family": "Reactor", "abilityOnly": true, "name": "Live Wire", "rarity": "rare", "whatChanges": "Overload binds one target with a live tether.", "description": "Overload replaces its chain with a 4-second marine-to-enemy tether. Every 0.25 seconds enemies intersecting the 28-unit-wide wire take 9 damage and 120 ms shock.", "tradeoff": "Replaces Overload’s chain lightning."}),
   'reserve-thruster': augment({
     id: 'reserve-thruster', family: 'Kinetic', abilityOnly: true,
     name: 'Reserve Thruster', rarity: 'common',
@@ -76,7 +76,7 @@ export const AUGMENT_BOONS: Readonly<Record<AugmentId, MutationDefinition>> = Ob
     id: 'impact-thruster', family: 'Kinetic', abilityOnly: true,
     name: 'Crash Landing', rarity: 'common',
     whatChanges: 'Ending a dash blasts and launches nearby enemies.',
-    description: 'Arriving from a dash unleashes a 135-unit shockwave that deals 32 damage and launches nearby enemies outward.',
+    description: 'Arriving from a dash unleashes a 135-unit shockwave that deals 26 damage and launches nearby enemies outward.',
     tradeoff: '',
   }),
   'blitz-reset': augment({
@@ -97,7 +97,7 @@ export const AUGMENT_BOONS: Readonly<Record<AugmentId, MutationDefinition>> = Ob
     id: 'afterquake', rig: 'breacher', family: 'Kinetic', abilityOnly: true,
     name: 'Afterquake', rarity: 'rare',
     whatChanges: 'Slam echoes with another launching shockwave.',
-    description: 'Seismic Slam repeats at its impact point 0.45 seconds later, dealing 45 damage within 230 units and launching enemies a second time.',
+    description: 'Seismic Slam repeats at its impact point 0.45 seconds later, dealing 45 damage within 190 units and launching enemies a second time.',
     tradeoff: '',
   }),
   'reinforced-bulwark': augment({
@@ -125,7 +125,7 @@ export const AUGMENT_BOONS: Readonly<Record<AugmentId, MutationDefinition>> = Ob
     id: 'scorched-fan', rig: 'pyro', family: 'Reactor', abilityOnly: true,
     name: 'Scorched Fan', rarity: 'common',
     whatChanges: 'Flashfire leaves a burning pool.',
-    description: 'Flashfire leaves a burning pool 180 units along your aim, with 120 radius for 2.5 seconds. The pool deals 4 damage per pulse and ignites enemies for 2 burn damage per tick.',
+    description: 'Flashfire leaves a burning pool 180 units along your aim, with 120 radius for 1.8 seconds. The pool deals 4 damage per pulse and ignites enemies for 2 burn damage per tick.',
     tradeoff: '',
   }),
   'napalm-triplet': augment({

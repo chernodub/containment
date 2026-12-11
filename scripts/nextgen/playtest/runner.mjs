@@ -10,7 +10,7 @@ import {execFileSync} from 'node:child_process';
 import {loadavg,cpus} from 'node:os';
 import {chromium} from 'playwright';
 import {build} from 'vite';
-import {BOT_POLICY_VERSION, COVERED_RELAY_HEALTH_FRACTION, RIGS, createDraftPolicy, draftReceipt, takeHazard, chooseRoute, chooseServicePurchase, chooseDetour, createHumanPolicy, quantiles, distance, pointerFirePlan, assessLoading, routeOptions} from './policy.mjs';
+import {BOT_POLICY_VERSION, COVERED_RELAY_HEALTH_FRACTION, RIGS, createDraftPolicy, draftReceipt, chooseRoute, chooseServicePurchase, chooseDetour, createHumanPolicy, quantiles, distance, pointerFirePlan, assessLoading, routeOptions} from './policy.mjs';
 import * as handlingTactics from './handlingTactics.mjs';
 import {sampleWorldPng} from './visuals.mjs';
 import {BOT_NAVIGATION_VERSION} from './bot-navigation-version.mjs';
@@ -206,7 +206,7 @@ async function snapshot(stagnantSince=Infinity) {
       onboarding:{visible:!document.querySelector('#contextual-onboarding')?.hidden,copy:document.querySelector('#contextual-onboarding')?.textContent,seen:localStorage.getItem('containment.onboarding.v1')},
       hud:{slots,insets:{...r.hudInsets},framing:r.combatFramingDiagnostics?{...r.combatFramingDiagnostics,selectedIds:[...r.combatFramingDiagnostics.selectedIds]}:null,viewport:{width:innerWidth,height:innerHeight},marine:r.playerScreenBounds(g.player.radius),health:document.querySelector('#health')?.textContent,magazine:document.querySelector('#magazine')?.textContent,opaqueBounds:['#status-hud','#action-bar','.vitals','#boss-hud','#radar-hud','#hud-toasts'].flatMap(selector=>{const el=document.querySelector(selector);if(!el||el.hidden||!el.getClientRects().length)return [];const b=el.getBoundingClientRect();return b.width&&b.height?[{id:selector,obscuresThreat:el.dataset.obscuresThreat==='true',opacity:getComputedStyle(el).opacity,bounds:{left:b.left,top:b.top,right:b.right,bottom:b.bottom}}]:[];})},
       draftBuild:d.describeDraftBuild(),offers:g.rewardOffers,bonusKeys:[...document.querySelectorAll('[data-mutation]:has([data-hint="bonus"])')].map(card=>card.dataset.mutation),
-      signals:g.signalOptions(),cacheStep:g.cacheStep,rewardSource:g.rewardSource,activeHazard:g.activeHazard,activeHazardReward:g.activeHazardReward,
+      signals:g.signalOptions(),dealt:g.nextCache(),cacheStep:g.cacheStep,rewardSource:g.rewardSource,activeHazard:g.activeHazard,activeHazardReward:g.activeHazardReward,
       rewardStep:document.querySelector('#overlay [data-reward-step]')?.dataset.rewardStep,
       loading:r.roomLoading||d.canStepNative===false||r.roomKey!==g.node.id||document.querySelector('#world')?.getAttribute('aria-busy')==='true',
       actions:[...document.querySelectorAll('#overlay button:not(:disabled)')].filter(b=>!b.hidden&&b.getBoundingClientRect().width>0).map(b=>({id:b.id,mutation:b.dataset.mutation,signal:b.dataset.signal,hazard:b.dataset.hazard!==undefined,hazardKind:b.dataset.hazard,hazardReward:b.dataset.reward,route:b.dataset.route,inspect:b.dataset.inspectRoute,purchase:b.dataset.purchase,detour:b.dataset.detour,disabled:b.getAttribute('aria-disabled')==='true',condition:b.dataset.detour&&g.conditionFor?.(g.node.depth+1,b.dataset.detour==='salvage'),variant:b.dataset.detour&&g.openingName?.(g.node.depth+1,b.dataset.detour==='salvage'),text:b.textContent})),
@@ -390,37 +390,20 @@ try {
         if(recipe&&recipe!==s.run.recipePin&&s.rewardStep==='cards'){
           const choice=page.locator(`[data-reward-step="cards"] [data-recipe-pin="${recipe}"]`).first();
           if(await choice.count()){
+            if(!await choice.isVisible()&&await page.locator('[data-cache-details]').count()&&await page.locator('[data-cache-details]').getAttribute('aria-pressed')!=='true')await page.locator('[data-cache-details]').press('Enter');
             const picker=page.locator('[data-reward-step="cards"] .recipe-pursuit details');
             if(!await picker.getAttribute('open') && !await choice.isVisible())await picker.locator('summary').press('Enter');
             await choice.press('Space');
             continue;
           }
         }
-        if(s.rewardStep==='signal'){
-          // Hazard buttons repeat a signal's source; the plain pair comes first and stays the default.
-          const signals=s.actions.filter(a=>a.signal&&!a.hazard).map(a=>a.signal), risky=s.actions.filter(a=>a.signal&&a.hazard).map(a=>a.signal);
-          if(signals.length){
-            const receipt=pendingDraft??{...draftReceipt(s.node.depth,shop?s.node.reward:s.rewardSource,[],null,signals,draft.signal(signals,s.draftBuild),!!s.run.bonusDraft),...(!shop&&!s.offers.length?{salvaged:true}:{})};
-            const signal=signals.includes(receipt.chosenSignal)?receipt.chosenSignal:signals[0];
-            const hazard=takeHazard(options.hazard??'never',risky.includes(signal),s.combat);
-            await page.locator(`button[data-signal="${signal}"]${hazard?'[data-hazard]':':not([data-hazard])'}`).press('Space');
-            report.drafts.push({...receipt,...wager,signalOptions:signals,chosenSignal:signal,hazardOffers:s.actions.filter(a=>a.hazard).map(a=>({source:a.signal,cost:a.hazardKind,reward:a.hazardReward})),...(hazard?{hazardTaken:true,hazardKind:s.actions.find(a=>a.signal===signal&&a.hazard)?.hazardKind,hazardReward:s.actions.find(a=>a.signal===signal&&a.hazard)?.hazardReward}:{})});
-            pendingDraft=undefined;
-          }
-        }else{
+        {
           const shown=s.offers.filter(offer=>s.actions.some(a=>a.mutation===offer.key));
-          let preferred=shown;
-          if(policy==='flight-deck'&&!s.build.stationCards?.includes('cold-crossing')&&
-              !shown.some(card=>card.key==='return-pad'||card.key==='cold-crossing')){
-            const door=await page.evaluate(keys=>keys.filter(key=>window.__containmentDebug.game.signalOptions(key).includes('flight-deck')),
-                shown.filter(card=>!s.bonusKeys.includes(card.key)).map(card=>card.key));
-            if(door.length)preferred=shown.filter(card=>door.includes(card.key)||card.key===s.cacheStep?.card);
-          }
-          const offer=draft.card(preferred,s.bonusKeys,s.draftBuild,s.cacheStep??undefined);
+          const offer=draft.card(shown,s.bonusKeys,s.draftBuild,s.cacheStep??undefined);
           if(offer){
-            const {signals,build}=await page.evaluate(key=>({signals:window.__containmentDebug.game.signalOptions(key),build:window.__containmentDebug.describeDraftBuild(key)}),offer.key);
+            const {dealt,build}=await page.evaluate(key=>({dealt:window.__containmentDebug.game.nextCache(key),build:window.__containmentDebug.describeDraftBuild(key)}),offer.key);
             const actions=await page.evaluate(keys=>keys.map(key=>window.__containmentDebug.game.rewardOfferActions(key)),shown.map(card=>card.key));
-            const receipt={...draftReceipt(s.node.depth,s.rewardSource??'starting',shown,offer.key,signals,draft.signal(signals,build),!!s.run.bonusDraft),...wager,
+            const receipt={...draftReceipt(s.node.depth,s.rewardSource??'starting',shown,offer.key,dealt,!!s.run.bonusDraft),...wager,
               pickedExistingMove:actions[shown.indexOf(offer)]?.existing??false,offeredExistingMove:actions.some(action=>action.existing),
               offeredHandling:actions.some(action=>!!action.handling),offeredModuleDecision:actions.some(action=>action.module)};
             await page.locator(`button.choice-card[data-mutation="${offer.key}"]`).press('Space');
@@ -443,21 +426,15 @@ try {
               }
             }
             if(offer.kind==='overclock'&&!receipt.moduleOutcome)receipt.moduleOutcome='level';
-            if(await page.locator('[data-reward-step="signal"]').isVisible()){
-              if(offer.mutation==='ricochet-rounds'){
-                const projected=await page.evaluate(key=>({signals:window.__containmentDebug.game.signalOptions(key),build:window.__containmentDebug.describeDraftBuild(key)}),offer.key);
-                receipt.chosenSignal=draft.signal(projected.signals,projected.build);
-              }
-              pendingDraft=receipt;
-            }else report.drafts.push(receipt);
+            report.drafts.push(receipt);
             if(s.bonusKeys.includes(offer.key))await page.locator('[data-reward-bonus="true"] button.choice-card[data-mutation]').first().waitFor({state:'visible'});
           }else{
             const purchase=chooseServicePurchase(s.actions.map(a=>a.purchase).filter(Boolean),s.combat,s.build,s.run);
             if(purchase)await page.locator(`[data-purchase="${purchase}"]:not(:disabled)`).last().press('Space');
             else if(s.actions.some(a=>a.id==='claim')){
-              const receipt={...draftReceipt(s.node.depth,shop?s.node.reward:s.rewardSource,[],null,s.signals,draft.signal(s.signals,s.draftBuild)),...(!shop&&!s.offers.length?{salvaged:true}:{}),...wager};
+              const receipt={...draftReceipt(s.node.depth,shop?s.node.reward:s.rewardSource,[],null,s.dealt,!!s.run.bonusDraft),...(!shop&&!s.offers.length?{salvaged:true}:{}),...wager};
               await page.locator('#claim').press('Space');
-              if(s.signals.length>=2)pendingDraft=receipt;else report.drafts.push(receipt);
+              report.drafts.push(receipt);
             }
           }
         }

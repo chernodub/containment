@@ -38,7 +38,7 @@ import { applyOffer, changesPlay, grantsInstallBonus, isNewHandling } from '../.
 import { generateRun } from '../../../src/game/roguelike/run';
 import type { RigId } from '../../../src/game/abilities/contract';
 import {observeAbilityAims} from './ability-aim';
-import { BOT_POLICY_VERSION, COVERED_RELAY_HEALTH_FRACTION, createDraftPolicy, draftReceipt, takeHazard, chooseRoute, chooseServicePurchase, chooseDetour, createHumanPolicy, distance } from './policy.mjs';
+import { BOT_POLICY_VERSION, COVERED_RELAY_HEALTH_FRACTION, createDraftPolicy, draftReceipt, chooseRoute, chooseServicePurchase, chooseDetour, createHumanPolicy, distance } from './policy.mjs';
 import {botFiringWaypoint,botPursuitLookAhead,botWaypoint, BOT_NAVIGATION_VERSION} from './bot-navigation';
 import {applyNativeImmediateKey, recordNativeObservedEvent, nativeWarningHazards, nativeDiagnosticBurst} from './sim-native-emulation';
 export const SIM_ACTOR_RADII=Object.fromEntries(Object.entries(ENEMIES).map(([id,enemy])=>[id,id==='queen'?92:enemy.radius]));
@@ -212,9 +212,9 @@ export function runSimulation(options: SimOptions) {
     }]));
     const weaponHits = {total:0, exposed:0};
     const featuredGuardians = new Set<number>();
-    type OpeningShot = {id:string; target:number; markAtRelease?:number; recipients:number[]; readyAtRelease:boolean;
+    type OpeningShot = {id:string; target:number; markAtRelease?:number; recipients:number[]; either?:number[]; readyAtRelease:boolean;
         targetDied?:true; flightOutcome?:'selected-hit'|'target-died-in-flight'|'intercepted'|'missed'; contacts:{id:number; mark:number|undefined; witness:boolean; ready:boolean; lethal:boolean; reason?:string}[]};
-    const firingLinks = new Map<string,{target:number; recipients:number[]}>();
+    const firingLinks = new Map<string,{target:number; recipients:number[]; either?:number[]}>();
     const trackedShots = new Map<string, {link:string; shot:OpeningShot}[]>();
     let tapOpening = false;
     const trackedOpenings = ['ice-stitch', 'pilot-light', 'switchyard'] as const;
@@ -615,11 +615,9 @@ export function runSimulation(options: SimOptions) {
                 const run = game.expedition.run;
                 const bonusKeys = run.version===3&&run.phase==='reward'&&!run.bonusDraft?offers.filter(offer=>grantsInstallBonus(build,offer,depth,run.swapped)).map(offer=>offer.key):[];
                 const pursuesDeck=policy==='flight-deck'&&!build.stationCards?.includes('cold-crossing');
-                const deckDoor=pursuesDeck?offers.filter(card=>!bonusKeys.includes(card.key)&&game.signalOptions(card.key).includes('flight-deck')):[];
-                const stationOffer=offers.some(card=>card.key==='return-pad'||card.key==='cold-crossing');
-                const step=game.cacheStep, promised=offers.filter(card=>card.key===step?.card);
-                const choices=deckDoor.length&&!stationOffer?[...deckDoor,...promised.filter(card=>!deckDoor.includes(card))]:offers;
-                const offer = draft.card(choices,bonusKeys,policy==='ice-stitch'||pursuesDeck?describeDraftBuild(build):undefined,step??undefined);
+                // The next Cache is dealt after the pick and stays hidden, so no policy chooses a card to steer it.
+                const step=game.cacheStep;
+                const offer = draft.card(offers,bonusKeys,policy==='ice-stitch'||pursuesDeck?describeDraftBuild(build):undefined,step??undefined);
                 const serviceAugment = (id: string) => id==='final-fitting'?game.finalFitting?.id:id==='rig-return'?game.returningRigAugments.filter(augment=>game.canPurchaseService('rig-return',augment)).at(-1):id==='upgrade'?augmentUpgrades?.(build).at(-1):undefined;
                 const purchase = !offer && chooseServicePurchase(SERVICE_IDS.filter(id=>game.canPurchaseService(id,serviceAugment(id))),game.combat.snapshot,build,game.expedition.run);
                 const fitting=game.finalFitting;
@@ -646,27 +644,19 @@ export function runSimulation(options: SimOptions) {
                     throw Error('Wall Bank fit hold rejected');
                 const recipe=draft.recipe?.(build);
                 if(recipe && recipe!==game.expedition.run.recipePin) game.pinRecipe(recipe);
-                const signals = game.signalOptions(offer?.key);
+                // The game deals the next Cache itself; the receipt records what it dealt and the named step it carries.
+                const dealt = game.nextCache(offer?.key);
                 const followUp = game.followUp(offer?.key);
-                const signal = draft.signal(signals, {...describeDraftBuild(offer ? moduleOutcome==='exchange'&&handling
-                    ? applyOffer(build,{...offer,key:handling.amplifier,kind:'boon',class:isSupportFormId(handling.amplifier)?'support':'amplifier',mutation:handling.amplifier,tier:0})
-                    : amplifier==='ricochet-rounds'&&form?withHandling(applyOffer(build,offer),amplifier,form):applyOffer(build, offer) : build),followUp}) as RewardSourceId | undefined;
-                const hazard = takeHazard(options.hazard,signal!==undefined&&game.hazardOptions(offer?.key).includes(signal),game.combat.snapshot);
                 const hazardCacheKind = game.activeHazard;
                 const hazardCacheReward = game.activeHazardReward;
-                const hazardOffers = game.hazardOptions(offer?.key).flatMap(source=>{
-                    const wager=game.hazardWager(source,offer?.key);
-                    return wager?[{source,...wager}]:[];
-                });
-                const chosenWager=hazardOffers.find(wager=>wager.source===signal);
                 const shop = ['healing','supplies'].includes(game.node.reward);
-                const receipt = {followUp:followUp?{link:followUp.link,stage:followUp.stage,source:followUp.source,pinned:followUp.pinned}:null,cacheStep:step?{link:step.link,stage:step.stage,card:step.card??null}:null,returnPadReach:stationStock('flight-deck',build,depth,STATION_CATALOG_EDITION)==='return-pad',stationReach:readyStationLinks(build,depth,STATION_CATALOG_EDITION).map(link=>link.id),iceStitchReach:!build.stationCards?.includes(ICE_STITCH.id)&&iceStitchChecklist(build,depth,build.stationCards??[]).every(row=>row.met),pickedExistingMove:!!offer&&changesPlay(offer),offeredSupportHandling:offers.some(card=>{const id=isNewHandling(card,build);return !!id&&isSupportFormId(id);}),form:form??null,moduleDecision:moduleDecision??null,moduleAmplifier:handling?.amplifier??null,moduleSubjectClass:handling?(isSupportFormId(handling.amplifier)?'support' as const:'amplifier' as const):null,moduleOutcome,offeredModuleDecision:offers.some(card=>!!game.moduleHandling?.(card.key)),offeredExistingMove:offers.some(changesPlay),offeredHandling:offers.some(card=>isNewHandling(card,build)),amplifierHold:offers.some(card=>card.handlingHold),...draftReceipt(depth, shop&&!offer?game.node.reward:game.rewardSource ?? (run.phase==='starting-boon'?'starting':null), offers, offer?.key, signals, signal, !!run.bonusDraft),...(!offer&&!shop?{salvaged:true}:{}),...(hazard||hazardCacheKind?{hazard:true}:{}),...(hazardOffers.length?{hazardOffers}:{}),...(hazardCacheKind?{hazardCacheKind,hazardCacheReward}:{}),...(hazardCacheReward==='swift'?{hazardHealed:run.hazardPayout}:{}),...(hazardCacheReward==='misfire'?{hazardCredits:run.hazardPayout}:{}),...(run.bonusDraftReason?{bonusDraftReason:run.bonusDraftReason}:{}),...(hazard&&signal?{hazardTaken:true,hazardKind:chosenWager?.cost,hazardReward:chosenWager?.reward}:{})};
+                const receipt = {followUp:followUp?{link:followUp.link,stage:followUp.stage,source:followUp.source,pinned:followUp.pinned}:null,cacheStep:step?{link:step.link,stage:step.stage,card:step.card??null}:null,returnPadReach:stationStock('flight-deck',build,depth,STATION_CATALOG_EDITION)==='return-pad',stationReach:readyStationLinks(build,depth,STATION_CATALOG_EDITION).map(link=>link.id),iceStitchReach:!build.stationCards?.includes(ICE_STITCH.id)&&iceStitchChecklist(build,depth,build.stationCards??[]).every(row=>row.met),pickedExistingMove:!!offer&&changesPlay(offer),offeredSupportHandling:offers.some(card=>{const id=isNewHandling(card,build);return !!id&&isSupportFormId(id);}),form:form??null,moduleDecision:moduleDecision??null,moduleAmplifier:handling?.amplifier??null,moduleSubjectClass:handling?(isSupportFormId(handling.amplifier)?'support' as const:'amplifier' as const):null,moduleOutcome,offeredModuleDecision:offers.some(card=>!!game.moduleHandling?.(card.key)),offeredExistingMove:offers.some(changesPlay),offeredHandling:offers.some(card=>isNewHandling(card,build)),amplifierHold:offers.some(card=>card.handlingHold),...draftReceipt(depth, shop&&!offer?game.node.reward:game.rewardSource ?? (run.phase==='starting-boon'?'starting':null), offers, offer?.key, dealt, !!run.bonusDraft),...(!offer&&!shop?{salvaged:true}:{}),...(hazardCacheKind?{hazard:true}:{}),...(hazardCacheKind?{hazardCacheKind,hazardCacheReward}:{}),...(hazardCacheReward==='swift'?{hazardHealed:run.hazardPayout}:{}),...(hazardCacheReward==='misfire'?{hazardCredits:run.hazardPayout}:{}),...(run.bonusDraftReason?{bonusDraftReason:run.bonusDraftReason}:{})};
                 if (offer) {
-                    if (!game.chooseOffer(offer.key, signal,hazard,moduleDecision??form)) throw Error(`Offer rejected: ${offer.key}`);
+                    if (!game.chooseOffer(offer.key, moduleDecision??form)) throw Error(`Offer rejected: ${offer.key}`);
                     if(moduleOutcome)report.modulePicks[moduleOutcome]++;
                     if(handling&&moduleOutcome!=='keep'&&(moduleDecision==='a'||moduleDecision==='b'))report.handlingPicks.push({card:handling.amplifier,form:moduleDecision,depth});
                     if (amplifier && form) report.handlingPicks.push({card:amplifier,form,depth});
-                } else game.claimResources(null, signal,hazard);
+                } else game.claimResources(null);
                 report.drafts.push(receipt);
                 if (describeDraftBuild(game.expedition.build).full) report.kitFullDepth ??= depth;
             }
@@ -722,8 +712,12 @@ export function runSimulation(options: SimOptions) {
             }
             row.open = !!available.length;
             const selected = available.filter(cue=>cue.firingTarget===target?.id);
-            if(target && selected.length && !target.holdFire && decision.weapon===s.combat.weapon)
-                firingLinks.set(link,{target:target.id,recipients:[...new Set(selected.flatMap(cue=>cue.recipients))]});
+            if(target && selected.length && !target.holdFire && decision.weapon===s.combat.weapon) {
+                // A side-level Switchyard cue lights no single body; its contenders are logged apart from the lit ones.
+                const either = [...new Set(selected.flatMap(cue=>cue.either ?? []))];
+                firingLinks.set(link,{target:target.id,recipients:[...new Set(selected.flatMap(cue=>cue.recipients))],
+                    ...(either.length ? {either} : {})});
+            }
         }
         if (room.boons.includes('ice-stitch')) {
             const legal = s.gunneryCues?.find(c => c.link === 'ice-stitch');

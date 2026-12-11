@@ -1,6 +1,6 @@
-import { gunneryTactic, wantsGunnery } from './station-gunnery.mjs';
-import { tactic as flightDeckTactic, wantsSignal as wantsFlightDeck } from './station-flight-deck.mjs';
-import { tactic as fieldworksTactic, wantsSignal as wantsFieldworks } from './station-fieldworks.mjs';
+import { gunneryTactic } from './station-gunnery.mjs';
+import { tactic as flightDeckTactic } from './station-flight-deck.mjs';
+import { tactic as fieldworksTactic } from './station-fieldworks.mjs';
 /** Deterministic decision helpers; these never call game actions. */
 export {BOT_POLICY_VERSION} from './bot-navigation-version.mjs';
 import {handlingAim, handlingDash, handlingKeys, handlingMove, handlingWeapon} from './handlingTactics.mjs';
@@ -189,37 +189,15 @@ export function createDraftPolicy(policy, seed, preferredDivision) {
       return offers.filter(offer => score(offer) >= 0)
         .sort((a,b) => score(b)-score(a) || b.tier-a.tier)[0] ?? offers[0];
     },
-    signal(options, build) {
-      if (options.length < 2) return options[0];
-      if (policy === 'random') return randomPick(options);
-      // A follow-up is the next step for something the bot already took or pinned.
-      const next = build.followUp;
-      if (next && options.includes(next.source) && pursues(policy, next.link)) return next.source;
-      if(policy==='flight-deck'&&!build.stationCards?.includes('cold-crossing')){
-        if(options.includes('flight-deck'))return 'flight-deck';
-        if(options.includes('cryo'))return 'cryo';
-      }
-      for (const [source,wants] of [['gunnery',wantsGunnery],['flight-deck',wantsFlightDeck],['fieldworks',wantsFieldworks]]) {
-        if (options.includes(source) && wants({build,policy,preferredDivision})) return source;
-      }
-      if(policy==='ice-stitch'&&!build.stationCards?.includes('ice-stitch')&&options.includes('cryo'))return 'cryo';
-      return options.find(source => source === preferredDivision)
-        ?? options.find(source => build.coreDivisions.includes(source))
-        ?? (build.full && build.ownedBoons.length >= 3 && options.includes('overclock') ? 'overclock' : options[0]);
-    },
     get state() { return state; },
     restore(value) { if (Number.isInteger(value)) state = value >>> 0; },
   };
 }
 
-/** `healthy` takes the risk at 70% health or better; the facade snapshot carries no maximum, so 100 stands in for it. */
-export function takeHazard(policy, offered, {health,maxHealth=100}) {
-  return offered && (policy==='always'||policy==='healthy'&&health>=maxHealth*.7);
-}
-
-export function draftReceipt(depth, source, offers, chosenKey, signalOptions, chosenSignal, bonus = false) {
+/** The game deals the next Cache, so `dealt` is the one source it chose; `signalOptions` and `chosenSignal` keep the older receipt shape. */
+export function draftReceipt(depth, source, offers, chosenKey, dealt, bonus = false) {
   return {depth, source, ...(bonus?{bonus:true}:{}), offers:offers.map(({key,class:kind,division,tier}) => ({key,class:kind,division,tier})),
-    chosenKey:chosenKey ?? null, signalOptions, chosenSignal:chosenSignal ?? null};
+    chosenKey:chosenKey ?? null, signalOptions:dealt?[dealt]:[], chosenSignal:dealt ?? null, dealt:dealt ?? null};
 }
 /** Safe routes before elites; prefer medical over supplies at low health. */
 export function chooseRoute(routes, health = 100) {

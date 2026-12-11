@@ -65,8 +65,14 @@ export function protectPlayerFrame(
   return changed;
 }
 
-export function aimLeadOffset(_angle: number, _reducedMotion: boolean, out: T.Vector2, _aimDistance?: number): T.Vector2 {
-  return out.set(0, 0);
+/** Bounded pointer look-ahead; keyboard-only aiming keeps the player centered. */
+export function aimLeadOffset(angle: number, reducedMotion: boolean, out: T.Vector2, aimDistance?: number): T.Vector2 {
+  if (reducedMotion || aimDistance === undefined || !Number.isFinite(aimDistance) || !Number.isFinite(angle)) return out.set(0, 0);
+  // A small neutral zone avoids drift near the marine. The gentle saturation
+  // keeps cursor reprojection feedback bounded as the camera follows it.
+  const distance = Math.max(0, aimDistance - .75);
+  const lead = 3.2 * Math.tanh(distance * .25 / 3.2);
+  return out.set(Math.cos(angle) * lead, Math.sin(angle) * lead);
 }
 
 export function bossFocusOffset(x: number, z: number, bossX: number, bossZ: number, bossActive: boolean, out: T.Vector2): T.Vector2 {

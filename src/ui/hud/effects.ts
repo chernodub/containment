@@ -25,6 +25,8 @@ export type HudEffect = Readonly<{
     source?: unknown;
     outcome?: string;
     stationReceipt?: import('../../game/roguelike/StationRuntime').StationReceipt;
+    /** Return Pad and Cold Crossing payments: the bodies they paid. */
+    flightDeckPayment?: {card: string; recipients: readonly number[]; frozen: number};
     /** The card a `card-paid` notice names. */
     card?: string;
     sourceX?: number;

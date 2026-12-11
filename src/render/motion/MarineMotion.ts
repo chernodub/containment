@@ -292,6 +292,9 @@ export class MarineMotion {
   /** Add bounded upper-body motion, then solve the two existing leg chains. */
   finish(weapon: WeaponId, recoil = 0, reload = 0, aimPitch = 0) {
     for (const state of this.bones) {
+      // AnimGraph owns manual matrices while sampling clips. Procedural IK
+      // needs live matrices for its world-space queries and subsequent draws.
+      state.bone.matrixAutoUpdate = true;
       state.q.copy(state.bone.quaternion);
       state.p.copy(state.bone.position);
       state.s.copy(state.bone.scale);

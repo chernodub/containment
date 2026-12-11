@@ -47,7 +47,7 @@ import {PickupSystem} from './game/pickups/PickupSystem';
 import {EncounterDirector,type EncounterEvent} from './game/waves/EncounterDirector';
 import {FacilityNavigation} from './game/world/FacilityNavigation';
 import {ingressCandidate,createExpeditionGeometry,canOccupyExpedition,canTraverseExpedition,hasClearExpeditionShot,clipExpeditionLane} from './game/world/expeditionGeometry';
-import {holdExpeditionChoice,expeditionSaveFields,rerollExpedition,createExpedition,completeExpeditionRoom,claimExpeditionOffer,claimExpeditionResources,chooseExpeditionRoute,defeatExpedition,restoreExpedition,expeditionClaimPending,expeditionRewardOffers,expeditionRewardSource,expeditionSalvageValue,expeditionSignalOptions,expeditionFollowUp,expeditionPartPreview,expeditionCacheStep,expeditionActiveHazard,expeditionActiveReward,expeditionHazardWager,expeditionBroodPiece,expeditionHazardKind,expeditionHazardLock,expeditionHazardOptions,type Expedition,type ExpeditionStartOptions} from './game/roguelike/expedition';
+import {expeditionDealtSignal,holdExpeditionChoice,expeditionSaveFields,rerollExpedition,createExpedition,completeExpeditionRoom,claimExpeditionOffer,claimExpeditionResources,chooseExpeditionRoute,defeatExpedition,restoreExpedition,expeditionClaimPending,expeditionRewardOffers,expeditionRewardSource,expeditionSalvageValue,expeditionSignalOptions,expeditionFollowUp,expeditionPartPreview,expeditionCacheStep,expeditionActiveHazard,expeditionActiveReward,expeditionHazardWager,expeditionBroodPiece,expeditionHazardKind,expeditionHazardLock,expeditionHazardOptions,type Expedition,type ExpeditionStartOptions} from './game/roguelike/expedition';
 import {abilityDivision,abilityKey,BOON_META,dominantDivision,equippedAbilities,kitOf,ownedWeaponCore,requirementsMet,type RewardSourceId} from './game/roguelike/divisions';
 import {DRAFT_TUNING,changesPlay,isNewHandling,moduleHandlingFor,finalFittingChoice,legalTransformativeAugments as legalAugments,type DraftOffer} from './game/roguelike/cacheDraft';
 import {progressionFor} from './game/roguelike/progression';
@@ -169,6 +169,7 @@ export class DepthGame {
    cues:this.stations.cues(now,this.player,{owns:card=>cards.includes(card),targets:()=>targets,canDischarge:this.status==='playing'&&this.combat.canDischarge,shot:(t,moving)=>this.gunneryShot(t,targets,moving),
     incoming:(t,ms,accepts,moving)=>this.gunneryIncoming(t,targets,ms,accepts,moving),
     position:(t,ms,observeMotion)=>this.gunneryPosition(t,ms,observeMotion),
+    steady:(t,ms)=>!!t.immovable||!this.mutations.isLaunched(t.id)&&(this.enemies.getSnapshot(t.id)?.stunRemainingMs??0)>ms,
     incomingBurn:(t,ms)=>{
      // Zones and cinder advance before enemy movement and projectile contact.
      const step=1000/60;
@@ -962,7 +963,6 @@ export class DepthGame {
  get rewardOffers():readonly DraftOffer[]{return this.status==='reward'?expeditionRewardOffers(this.expedition):[];}
  /** Source of the pending draft, or null when the current reward is not a draft. */
  get rewardSource():RewardSourceId|null{return this.status==='reward'?expeditionRewardSource(this.expedition):null;}
- /** Door choice for the next draft room: two sources, or [] when the room ahead pays no draft. Pass the card being claimed. */
  get activeHazard(){return expeditionActiveHazard(this.expedition,this.node.depth);}
  /** The ability a lockout wager names for this room. It is locked only for the first `lockMs` of the fight: a whole room without it cost the bot 29 more damage and two of three deaths. */
  get hazardLockAbility(){return this.activeHazard==='lockout'?expeditionHazardLock(this.expedition):null;}
@@ -981,8 +981,11 @@ export class DepthGame {
  get hazardActive(){return this.activeHazard!==null;}
  hazardKind(source:RewardSourceId,key?:string){try{return expeditionHazardKind(this.expedition,source,key);}catch{return null;}}
  hazardPiece(source:RewardSourceId,key?:string,active=false){return expeditionBroodPiece(this.expedition,source,key,active);}
- hazardOptions(key?:string):readonly RewardSourceId[]{if(this.status!=='reward')return [];try{return expeditionHazardOptions(this.expedition,key);}catch{return [];}}
- signalOptions(key?:string):readonly RewardSourceId[]{if(this.status!=='reward')return [];try{return expeditionSignalOptions(this.expedition,key);}catch{return [];}}
+ hazardOptions(_key?:string):readonly RewardSourceId[]{return [];}
+ /** The player no longer chooses the next Cache: this is always empty. See `nextCache`. */
+ signalOptions(_key?:string):readonly RewardSourceId[]{return [];}
+ /** The source of the Cache the game will deal for the next draft room if card `key` (or a salvage, when omitted) is taken, or null. */
+ nextCache(key?:string):RewardSourceId|null{if(this.status!=='reward')return null;try{return expeditionDealtSignal(this.expedition,key).options[0]??null;}catch{return null;}}
  /** The named next step one of those signals carries for a recipe the player has started, or null. */
  followUp(key?:string){if(this.status!=='reward')return null;try{return expeditionFollowUp(this.expedition,key);}catch{return null;}}
  /** The card a named-part signal's Cache will hold, with the build it meets, so the signal can name what it replaces. */
@@ -992,7 +995,7 @@ export class DepthGame {
  /** Credits for declining the pending Cache (35 for passing on its cards, 60 when it is empty), or 0 when it cannot be declined. */
  get salvageValue():number{return this.status==='reward'?expeditionSalvageValue(this.expedition):0;}
  get pendingRewardChoice():string|null{return this.expedition.run.pendingChoice??null;}
- /** Handling form held with the pending reward (`handlingVariants.ts`), or null. Used when resuming the signal step. */
+ /** Handling form held with the pending reward (`handlingVariants.ts`), or null. Used when resuming the form step. */
  get pendingRewardForm():HandlingForm|null{const decision=this.pendingRewardDecision;return decision==='a'||decision==='b'?decision:null;}
  /** Module refit (phase two contract): what the Module offer `key` can do to a held form, or null for a plain level. */
  moduleHandling(key:string):import('./game/roguelike/handlingVariants').ModuleHandling|null{const offer=this.rewardOffers.find(card=>card.key===key);return offer?moduleHandlingFor(this.expedition.build,offer,this.node.depth):null;}
@@ -1025,18 +1028,18 @@ export class DepthGame {
   }
   return true;
  }
- /** Holds a card and its handling decision while the signal is chosen. */
+ /** Holds a card and its handling decision while its form is chosen. */
  holdRewardChoice(key:string|null,decision?:import('./game/roguelike/handlingVariants').ModuleDecision):boolean{
   if(this.status!=='reward'||this.expedition.run.phase!=='reward'&&this.expedition.run.phase!=='starting-boon')return false;
   try{this.expedition=holdExpeditionChoice(this.expedition,key,decision);}catch{return false;}
   this.save();return true;
  }
- /** Claim one offered card by key; `signal` records the player's reward choice for the next draft room. A newly dealt handling card needs its
+ /** Claim one offered card by key; the game then deals the next draft room's Cache (`nextCache`). A newly dealt handling card needs its
   *  handling form ('a' or 'b'). A Module with handling requires a refit or exchange decision. */
- chooseOffer(key:string,signal?:RewardSourceId,hazard=false,decision?:import('./game/roguelike/handlingVariants').ModuleDecision):boolean{if(this.status!=='reward'||this.expedition.run.phase==='rig-select')return false;const hadAugment=TRANSFORMATIVE_AUGMENT_IDS.some(augment=>this.expedition.build.mutations.includes(augment));
+ chooseOffer(key:string,decision?:import('./game/roguelike/handlingVariants').ModuleDecision):boolean{if(this.status!=='reward'||this.expedition.run.phase==='rig-select')return false;const hadAugment=TRANSFORMATIVE_AUGMENT_IDS.some(augment=>this.expedition.build.mutations.includes(augment));
  const piercing=this.repeatReturnFit&&decision&&(key==='piercing-rounds'||this.moduleHandling(key)?.amplifier==='piercing-rounds');
  const shown=this.rewardOffers;
- try{this.expedition=claimExpeditionOffer(this.expedition,key,signal,hazard,decision);}catch{return false;}
+ try{this.expedition=claimExpeditionOffer(this.expedition,key,undefined,false,decision);}catch{return false;}
  this.unreadLessons=[];this.settleRepeat(shown);
  if(piercing)this.repeatReturnFit=undefined;
  this.scheduleFirstAugmentDrill(key,hadAugment);this.combat.setBuild(this.expedition.build);this.syncKit();if(this.expedition.run.phase==='reward'){this.save();return true;}if(this.expedition.run.phase==='combat'){this.enterRoom();return true;}this.finishChoice();return true;}
@@ -1143,15 +1146,14 @@ export class DepthGame {
   if(returning&&(purchase==='rig-return'||purchase==='final-fitting'))this.scheduleFirstAugmentDrill(returning!,TRANSFORMATIVE_AUGMENT_IDS.some(id=>oldBuild.mutations.includes(id)));
   this.expedition=next;this.combat.setBuild(next.build);this.syncKit();this.save();return true;
  }
- claimResources(purchase:ServiceId|null=null,signal?:RewardSourceId,hazard=false):boolean{
-  if(this.status!=='reward'||this.expedition.run.phase!=='reward'||(signal!==undefined&&!this.signalOptions().includes(signal)))return false;
-  if(hazard&&(signal===undefined||!this.hazardOptions().includes(signal)))return false;
+ claimResources(purchase:ServiceId|null=null):boolean{
+  if(this.status!=='reward'||this.expedition.run.phase!=='reward')return false;
   if(this.node.reward==='upgrade'||this.node.reward==='rare-upgrade'){
    const value=this.salvageValue;
    if(purchase||!value)return false;
    const credits=this.combat.snapshot.credits+value,shown=this.rewardOffers;
    let next:Expedition;
-   try{next=claimExpeditionResources(this.expedition,{...this.combat.getRunResources(),credits},signal,hazard);}catch{return false;}
+   try{next=claimExpeditionResources(this.expedition,{...this.combat.getRunResources(),credits});}catch{return false;}
    if(!this.combat.setCredits(credits))return false;
    this.runStats.recordCredits(value);
    this.settleRepeat(shown);
@@ -1165,7 +1167,7 @@ export class DepthGame {
     this.lastRepair={room:this.node.id,offer:'service',choice:'passed',
      hp:Math.min(100-this.combat.snapshot.health,serviceRepairAmounts(this.difficulty).heal)};
    }
-   this.expedition=claimExpeditionResources(this.expedition,this.combat.getRunResources(),signal,hazard);
+   this.expedition=claimExpeditionResources(this.expedition,this.combat.getRunResources());
   }
   this.syncKit();this.finishChoice();return true;
  }
@@ -1729,7 +1731,7 @@ export class DepthGame {
   ({x,y}={x:grille.x+Math.cos(grille.angle)*24,y:grille.y+Math.sin(grille.angle)*24});
  }
  this.pending.push({type:guardian?(guardian==='matron'?'carrier':'brute'):e.enemyId,x,y,elite:e.elite,delay:(e.fodder?300:650)+consoleApproachMs+(e.hatchDelayMs??0),consoleHold:e.thresholdEscort?undefined:e.grilleEscort&&!this.recoveryGrilleState?e.consoleHold:e.grilleEscort?undefined:e.consoleHold,grilleEscort:e.grilleEscort,delayedHatch:e.hatchDelayMs?chosen.id:undefined,clutchHoldUntil:e.afterMarkedClutch?this.elapsed+4:undefined,guardian,crossingEnd,interceptionEscort:e.interceptionEscort,shutterSpitter:e.shutterSpitter,approachLeadMs:e.approachLeadMs,chilledArrival:e.augmentPosition==='approach'&&this.transmissionAugment==='shard-harvest'?true:undefined,options:{closeIngress:e.interceptionEscort||firstHeavy||!!e.grilleLead||e.consoleLead||e.lesson==='brute'&&this.node.templateId==='passenger-vault',lessonDamageScale:e.lesson==='brute'&&this.node.templateId==='passenger-vault'?.3:this.node.depth>=1&&this.node.depth<=3&&(e.lesson||firstHeavy)?.65:undefined,baitAim:e.consoleLead?this.consoleExchange?.bait:undefined,recoveryFloorMs:e.grilleLead?(this.usesManualGrilleLane?3200:1900):undefined,openingVolley,healthScale:e.healthScale,role:e.role,priority:e.priority,controlResistant:e.controlResistant,beat:e.beat,lesson:e.lesson,fodder:e.fodder?true:undefined}});this.presentation.push({type:'enemy-warning',x,y,radius:38,durationMs:(e.fodder?300:650)+consoleApproachMs+(e.hatchDelayMs??0),encounterCue:e.hatchDelayMs||e.relievedFlank||e.fixedIngress||e.cargoLoader?'flank':e.grammar==='interception'&&e.role==='flanker'?'flank':e.grammar==='crossfire'&&e.role==='ranged'?'crossfire':undefined,cueX:e.interceptionEscort||firstHeavy||e.cargoLoader||e.rehearsalFlank||e.openingExchange||galleryOpening||shaftLanding?x:chosen.x,cueY:e.interceptionEscort||firstHeavy||e.cargoLoader||e.rehearsalFlank||e.openingExchange||galleryOpening||shaftLanding?y:chosen.y});}else if(e.type==='boss-start')this.boss.start(this.geometry.bossSpawn.x,this.geometry.bossSpawn.y);else if(e.type==='room-clear'){if(this.node.kind==='boss'||this.enemies.activeCount>0||this.pending.length)this.clearRequested=true;
- else if(!this.startAwakeningDrill())this.clearRoom();}}}
+ else this.clearRoom();}}}
  private dodgeDrill: {id:number; entered:boolean; evaded:boolean; confirmation:number; earned?:true; caught?:number} | null = null;
  get awakeningDrill(){return this.dodgeDrill ? Object.freeze({...this.dodgeDrill}) : null;}
  skipAwakeningDrill(){if(this.status!=='playing')return;if(this.rigDrill)this.finishRigDrill();else this.finishAwakeningDrill(false);}
@@ -1800,20 +1802,6 @@ export class DepthGame {
   this.rigDrill=null;
  }
 
- private startAwakeningDrill(){
-  if(this.dodgeDrill||this.node.depth!==0||this.node.templateId!=='awakening-bay')return false;
-  const {x,y}=this.player;
-  for(let i=0;i<16;i++){
-   const angle=this.player.angle+i*Math.PI/8;
-   const point={x:x+AWAKENING_DRILL.spawnDistance*Math.cos(angle),y:y+AWAKENING_DRILL.spawnDistance*Math.sin(angle)};
-   if(!canTraverseExpedition(this.geometry,this.player,point,enemyBodyRadius('brute')))continue;
-   const result=this.enemies.spawn(AWAKENING_DRILL.family,point.x,point.y,false,{lesson:AWAKENING_DRILL.family});
-   if(!result.spawned)continue;
-   this.dodgeDrill={id:result.enemy.id,entered:false,evaded:false,confirmation:0};
-   return true;
-  }
-  return false;
- }
  private finishAwakeningDrill(earned:boolean){
   const drill=this.dodgeDrill;
   if(!drill||drill.confirmation>0)return;
@@ -2510,8 +2498,23 @@ export class DepthGame {
    const hit=this.gunneryContacts(from,others,shot,length,shotRadii).find(contact=>squarely.has(contact.id));
    return !!hit&&hit.entry*length/shot.speed*1000<first.ms;
   });
-  return {reaches:!!first,primary:contacts[0]?.id===target.id,contactMs:first?.ms??Infinity,dueMs,lethal,obstructed,
+  const felled=first?this.gunneryFelled(contacts.slice(0,contacts.indexOf(first)),targets,weaponId):[];
+  return {reaches:!!first,primary:contacts[0]?.id===target.id,contactMs:first?.ms??Infinity,dueMs,lethal,obstructed,felled,
    contested:arrivals>0,blocked:arrivals>0&&live+arrivals>=paths[0].penetration};
+ }
+
+ /** Bodies that a discharge's own earlier contacts, pellet by pellet, kill before its later ones land. */
+ private gunneryFelled(earlier:readonly {id:number;frame:number}[],targets:readonly MutationTarget[],weaponId:WeaponId){
+  const dealt=new Map<number,number>(),felled:number[]=[];
+  for(const hit of earlier){
+   const body=targets.find(t=>t.id===hit.id);
+   if(!body||felled.includes(hit.id))continue;
+   const total=(dealt.get(hit.id)??0)+
+    this.gunneryDamage(body,weaponId,this.combat.baseProjectileDamage,hit.frame*1000/60,this.combat.pistolPrecisionReady);
+   dealt.set(hit.id,total);
+   if(total>=body.health)felled.push(hit.id);
+  }
+  return felled;
  }
 
  /** Short straight-line extrapolation for the receipt geometry, never for native contact. */
@@ -2541,14 +2544,19 @@ export class DepthGame {
   return canTraverseExpedition(this.geometry,target,next,target.radius)?{...target,...next}:target;
  }
 
- /** A lower bound for a direct, unarmored primary. A stagger must persist through the contact tick. */
- private gunneryLethal(target:MutationTarget,weaponId:WeaponId,damage:number,contactMs:number,precision=false){
+ /** A lower bound for a direct, unarmored contact. A stagger must persist through the contact tick. */
+ private gunneryDamage(target:MutationTarget,weaponId:WeaponId,damage:number,contactMs:number,precision=false){
   const enemy=this.enemies.getSnapshot(target.id);
-  if(!enemy||enemy.armor)return false;
+  if(!enemy||enemy.armor)return 0;
   const recovering=(enemy.stunRemainingMs??0)>contactMs||
    (enemy.meleePhase==='recovery'&&enemy.meleeRemainingMs>contactMs);
   const scale=this.activeHazard==='misfire'?DRAFT_TUNING.hazard.weaponDamage:1;
-  return target.health<=this.weaponImpactDamage({weaponId,precision},target.id,damage,recovering)*scale;
+  return this.weaponImpactDamage({weaponId,precision},target.id,damage,recovering)*scale;
+ }
+
+ private gunneryLethal(target:MutationTarget,weaponId:WeaponId,damage:number,contactMs:number,precision=false){
+  const dealt=this.gunneryDamage(target,weaponId,damage,contactMs,precision);
+  return dealt>0&&target.health<=dealt;
  }
 
  private gunneryIncoming(target:MutationTarget,targets:readonly MutationTarget[],beforeMs:number,

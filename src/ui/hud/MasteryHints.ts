@@ -1,12 +1,14 @@
 import type {AbilityEvent} from '../../game/abilities/contract';
 import type {DepthRenderer} from '../../render/DepthRenderer';
 import {projectWorld, type getMasteryPreview} from '../gameAdapter';
+import {icon} from '../icons';
 import '../styles/mastery.css';
 
+/** A mastery prompt is a key cap and the ability's icon; the sentence is announced, not drawn. */
 const prompt = {
-    glacier: {color:'cryo', text:'F — Shatter Glacier'},
-    flashfire: {color:'pyro', text:'Detonate'},
-    ram: {color:'kinetic', text:'Shift — Ram into Bulwark'},
+    glacier: {color:'cryo', key:'F', icon:'glacier', text:'F: Shatter Glacier'},
+    flashfire: {color:'pyro', key:'Q', icon:'flashfire', text:'Detonate'},
+    ram: {color:'kinetic', key:'SHIFT', icon:'ram', text:'Shift: Ram into Bulwark'},
 } as const;
 type MasteryAbility = keyof typeof prompt;
 type MarkColor = typeof prompt[MasteryAbility]['color'] | 'arc' | 'bonus';
@@ -52,7 +54,7 @@ export class MasteryHints {
         }
         let count = 0;
         const anchor = (point: Point, height: number) => projectWorld(renderer, point.x, point.y, this.point, height);
-        const showMark = (rig: MarkColor, point: Point, text: string, height: number, from?: Point) => {
+        const showMark = (rig: MarkColor, point: Point, text: string, height: number, from?: Point, glyph?: string) => {
             const start = from && {...anchor(from,.1)};
             const end = anchor(point,height);
             if (!end.visible || start && !start.visible) return;
@@ -64,15 +66,15 @@ export class MasteryHints {
             }
             node.className = start ? 'mastery-link' : 'mastery-mark';
             node.dataset.rig = rig;
-            node.textContent = text;
+            if (glyph) node.innerHTML = `${icon(glyph)}<b>${text}</b>`; else node.textContent = text;
             node.hidden = false;
             node.style.left = `${start?.x ?? end.x}px`;
             node.style.top = `${start?.y ?? end.y}px`;
             node.style.width = start ? `${Math.hypot(end.x-start.x,end.y-start.y)}px` : '';
             node.style.transform = start ? `rotate(${Math.atan2(end.y-start.y,end.x-start.x)}rad)` : '';
         };
-        if (preview.drill) showMark('bonus',preview.drill,'20 CR',1.8);
-        if (preview.augmentDrill) showMark('bonus',preview.augmentDrill,'15 CR',1.8);
+        if (preview.drill) showMark('bonus',preview.drill,'+20',1.8,undefined,'credits');
+        if (preview.augmentDrill) showMark('bonus',preview.augmentDrill,'+15',1.8,undefined,'credits');
         for (const target of preview.ignite) showMark('pyro',target,'◇',1.1);
         if (preview.crush) {
             showMark('kinetic',preview.crush,'',.1,preview.player);
@@ -97,7 +99,16 @@ export class MasteryHints {
             }
             if (this.shown!==ability || this.remaining<=0) continue;
             this.callout.dataset.rig=prompt[ability].color;
-            this.callout.textContent=ability==='flashfire' ? `Q · Detonate ${preview.ignite.length}` : prompt[ability].text;
+            const spoken=ability==='flashfire' ? `Q: Detonate ${preview.ignite.length}` : prompt[ability].text;
+            if (this.callout.dataset.spoken!==spoken) {
+                this.callout.dataset.spoken=spoken;
+                const cap=document.createElement('kbd'), count=document.createElement('b'), words=document.createElement('span');
+                cap.textContent=prompt[ability].key;
+                words.className='sr-only'; words.textContent=spoken;
+                count.textContent=ability==='flashfire' && preview.ignite.length>1 ? `\u00d7${preview.ignite.length}` : '';
+                const glyph=document.createElement('span'); glyph.className='mastery-icon'; glyph.innerHTML=icon(prompt[ability].icon);
+                this.callout.replaceChildren(cap,glyph,count,words);
+            }
             this.callout.style.left=`${this.point.x+16}px`;
             this.callout.style.top=`${this.point.y}px`;
             this.callout.hidden=false;

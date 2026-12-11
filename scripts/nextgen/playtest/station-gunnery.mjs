@@ -82,9 +82,3 @@ export function gunneryTactic({s, perceived, escape, lessonTarget, actions, now,
   }
   return {stationTarget, desired, movement, keepMarkedWeapon};
 }
-
-export function wantsGunnery({build, policy, preferredDivision}) {
-  return build.stationNear?.length && (!build.stationNearSources || build.stationNearSources.includes('gunnery')) ||
-    !build.stationCards?.includes('ice-stitch') &&
-      (build.cryoChill || policy==='ice-stitch' || preferredDivision==='cryo');
-}

@@ -7,9 +7,21 @@ export function dismissesBoonInspection(key: string, draftVisible: boolean, insp
 export function installBoonInspection(root: HTMLElement): () => void {
   const held = new Set<string>();
   let pinned: HTMLElement | null = null;
+  let lastCard: HTMLElement | null = null;
+  function syncButton(): void {
+    for (const button of root.querySelectorAll<HTMLElement>('[data-cache-details]')) button.setAttribute('aria-pressed', String(Boolean(pinned)));
+  }
   function clearPinned(): void {
     if (pinned) delete pinned.dataset.inspect;
     pinned = null;
+    syncButton();
+  }
+  /** Details opens on the card in hand: the focused one, else the one last focused, else the first. */
+  function pinCard(card: HTMLElement | null): void {
+    const target = card ?? (lastCard && root.contains(lastCard) ? lastCard : root.querySelector<HTMLElement>('[data-reward-step="cards"] [data-mutation]'));
+    if (!target) return;
+    pinned = target; target.dataset.inspect = 'true';
+    syncButton();
   }
   function sync(): void {
     document.body.dataset.inspect = String(held.size > 0);
@@ -22,15 +34,17 @@ export function installBoonInspection(root: HTMLElement): () => void {
     }
     const target = event.target instanceof HTMLElement ? event.target : null;
     const card = target?.closest<HTMLElement>('[data-mutation]');
-    if ((pinned || card && root.contains(card)) && (event.code === 'KeyI' || event.key.toLowerCase() === 'i')) {
+    if (card && root.contains(card)) lastCard = card;
+    const cacheKey = Boolean(target && root.contains(target) && !root.querySelector('.handling-fit') && root.querySelector('[data-cache-details]'));
+    if ((pinned || card && root.contains(card) || cacheKey) && (event.code === 'KeyI' || event.key.toLowerCase() === 'i')) {
       event.preventDefault();
       if (event.repeat) return;
       if (pinned) clearPinned();
-      else if (card) { pinned = card; card.dataset.inspect = 'true'; }
+      else pinCard(card && root.contains(card) ? card : null);
     } else if (dismissesBoonInspection(event.key, Boolean(root.querySelector('[data-reward-step="cards"] [data-mutation]')), Boolean(pinned || held.size))) {
       clearPinned(); held.clear(); sync();
       event.preventDefault(); event.stopImmediatePropagation();
-    } else if ((pinned || held.size && (card && root.contains(card) || root.querySelector('[data-mutation]:hover'))) && (/^[1-3rx]$/i.test(event.key)||/^Digit[1-3]$/.test(event.code)||event.code==='KeyR'||event.code==='KeyX'||event.key==='Enter'||event.key===' ')) {
+    } else if ((pinned || held.size && (card && root.contains(card) || root.querySelector('[data-mutation]:hover'))) && !(target?.closest('.cache-sheet, [data-cache-details]') && (event.key === 'Enter' || event.key === ' ')) && (/^[1-3rx]$/i.test(event.key)||/^Digit[1-3]$/.test(event.code)||event.code==='KeyR'||event.code==='KeyX'||event.key==='Enter'||event.key===' ')) {
       event.preventDefault(); event.stopImmediatePropagation();
     } else if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) {
       const inspected = pinned ?? (held.size ? card ?? root.querySelector<HTMLElement>('[data-mutation]:hover') : null);
@@ -48,6 +62,22 @@ export function installBoonInspection(root: HTMLElement): () => void {
     sync();
   }
   function onClick(event: MouseEvent): void {
+    const toggle = event.target instanceof Element ? event.target.closest('[data-cache-details]') : null;
+    if (toggle) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      if (pinned) clearPinned(); else pinCard(null);
+      return;
+    }
+    // The fitted-form choice has its own Details button: it presses I on the option in hand.
+    const info = event.target instanceof Element ? event.target.closest('[data-handling-info]') : null;
+    if (info) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      const options = [...root.querySelectorAll<HTMLElement>('[data-handling]')];
+      const option = options.find(button => button.getAttribute('aria-pressed') === 'true') ?? options[0];
+      option?.focus();
+      option?.dispatchEvent(new KeyboardEvent('keydown', {key: 'i', code: 'KeyI', bubbles: true, cancelable: true}));
+      return;
+    }
     // Reading a revealed panel must not install the button beneath it.
     if (event.target instanceof Element && event.target.closest('.boon-inspect-detail')) {
       event.preventDefault(); event.stopImmediatePropagation();
