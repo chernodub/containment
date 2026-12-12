@@ -227,13 +227,17 @@ export const STATIONS = {
 // nothing from is dealt sooner, so runs meet more Divisions (see `dealSignal`). A run keeps the edition of its last Cache.
 // Edition 12 opens Fieldworks and two Thermal links, Firebreak and Kiln Door. It weighs the next Cache as 11 does.
 // Edition 13 is edition 12 with one dealing change: a station Cache holds a Division card beside the station card.
-export type StationEdition = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+// Edition 14 changes rarity only. Continue must reproduce the rolls of the saved dealer.
+const DEALER_EDITIONS = [10, 11, 12, 13, 14] as const;
+export type DealerEdition = typeof DEALER_EDITIONS[number];
+export const isDealerEdition = (value: unknown): value is DealerEdition => DEALER_EDITIONS.some(edition => value === edition);
+export type StationEdition = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | DealerEdition;
 export const isStationEdition = (value: unknown): value is StationEdition =>
-  value === 1 || value === 2 || value === 3 || value === 4 || value === 5 || value === 6 || value === 7 || value === 8 || value === 9 || value === 10 || value === 11 || value === 12 || value === 13;
+  value === 1 || value === 2 || value === 3 || value === 4 || value === 5 || value === 6 || value === 7 || value === 8 || value === 9 || isDealerEdition(value);
 const EDITION_STATIONS = {
   1: ['gunnery'], 2: ['gunnery'], 3: ['gunnery', 'flight-deck'],
   4: ['gunnery', 'fieldworks'], 5: STATION_IDS, 6: ['gunnery'], 7: ['gunnery','flight-deck'], 8: ['gunnery','flight-deck'],
-  9: ['gunnery','flight-deck'], 10: ['gunnery','flight-deck'], 11: ['gunnery','flight-deck'], 12: STATION_IDS, 13: STATION_IDS,
+  9: ['gunnery','flight-deck'], 10: ['gunnery','flight-deck'], 11: ['gunnery','flight-deck'], 12: STATION_IDS, 13: STATION_IDS, 14: STATION_IDS,
 } as const satisfies Record<StationEdition, readonly StationId[]>;
 export const stationsInEdition = (edition: StationEdition): readonly StationId[] => EDITION_STATIONS[edition];
 export const stationSource = (id: StationId) => ({ short: STATIONS[id].name, color: STATIONS[id].color });
@@ -306,7 +310,7 @@ export function iceStitchOutcome(chilled: number, recipients = chilled): string 
 
 export type StationCardId = StationToolId | StationLinkId;
 export const STATION_CATALOG_EDITION: StationEdition = STATIONS['flight-deck'].live
-  ? STATIONS.fieldworks.live ? 13 : 11
+  ? STATIONS.fieldworks.live ? 14 : 11
   : STATIONS.fieldworks.live ? 4 : 6;
 /** The newest edition a run can hold without a `dealerEdition` stamp: every run created since edition 12 carries one. */
 export const LAST_UNSTAMPED_EDITION = 11;

@@ -35,7 +35,7 @@ the Experimental rarity colour and marks rare rewards only.
 
 | Class | What it is | Requirement |
 | --- | --- | --- |
-| Core | Fills one of five slots: weapon (LMB), dash (SHIFT), tactical (Q), power (F), overdrive (V). Four weapon infusions (one at a time) and the sixteen abilities. | An empty slot, an upgrade to the neutral dash, or a swap that leaves previously met requirements intact. Requirements are checked against the completed replacement kit, without counting the boon being checked. A swap arrives one rarity tier higher. |
+| Core | Fills one of five slots: weapon (LMB), dash (SHIFT), tactical (Q), power (F), overdrive (V). Four weapon infusions (one at a time) and the sixteen abilities. | An empty slot, an upgrade to the neutral dash, or a swap that leaves previously met requirements intact. Requirements are checked against the completed replacement kit, without counting the boon being checked. A scalable replacement is at least Enhanced. |
 | Amplifier | Passive that builds on a Division's status. | That Division's status source (any of its Cores). |
 | Augment | Changes one ability. | That ability equipped. |
 | Support | Logistics passive: survival, economy, mobility. | Mostly none. |
@@ -66,7 +66,7 @@ takes priority over Switchyard at the mark and Switchyard takes priority over a 
 Light path along the same endpoints.
 
 A later Gunnery Cache reserves one eligible, unowned link. New expeditions issue station
-edition 13, which like edition 12 rotates ready links by sector and lets a pinned recipe take priority (see
+edition 14, which rotates ready links by sector and lets a pinned recipe take priority (see
 "Pursue a station recipe" below); saves from earlier editions keep their own dealer
 order. The signal names the exact link and it stays reserved across Continue and rerolls. Partner Division Caches
 can roll a link in their usual Cross-link slot. A Logistics Cache can draw Return Round
@@ -154,6 +154,9 @@ that one has no such card. A reroll takes an unseen card from a lesser Division 
 like any card (`cardTier`). The third card is a shared Logistics support; capstones are never added. When no Division has
 such a card the Cache fills as under edition 12. A run stamped 12 keeps dealing edition 12's cards, because an open Cache
 is dealt again from the seed on Continue.
+
+Edition 14 keeps the same cards and changes how their rarity is rolled. Older runs keep their original
+odds, including both rolls and the extra tier for ability Cores and swaps in editions 12 and 13.
 
 #### Named follow-ups (from edition 8)
 
@@ -539,6 +542,13 @@ Standard.
 A stat may be marked `scales` only when the simulation reads it through the table. A number that
 is still a literal in the runtime stays fixed, so a card never promises a bonus the game ignores.
 
+From edition 14, each scalable card in Story and Infinite gets one roll. At depth zero with no luck,
+the chance of Prototype or better is 3%, including 0.5% for Experimental. Each depth up to 18 adds
+0.2 percentage points to the combined chance and each point of luck adds 0.75. Even at maximum
+depth and luck, a card has a 12.6% chance of Prototype or better. Scalable ability Cores and swaps
+raise a Standard roll to Enhanced. Higher rolls stay as drawn. Guardian Caches keep their guaranteed
+Prototype or better when they contain a scalable card.
+
 A draft room adds one point of `luck` (up to 8) if none of its spreads showed a Prototype or better.
 Seeing a Prototype or better on any roll resets luck when the room’s reward is claimed. Salvaging
 the Cache settles luck the same way.
@@ -561,11 +571,10 @@ Module signal needs three targets that gain. The card leads with the number that
    headed "Shared Cache".
 3. **One pick per reward** (owner decision, 2026-12-12). A Core that fills an empty slot, upgrades the neutral
    dash or swaps an ability no longer opens a second Cache. The kit fills over the first Caches instead: each one
-   still reserves a card for an empty slot of its Division. A run holds about 14 cards instead of 17, and two
-   numbers pay for that, never another pick: from station edition 12 each card keeps the better of two rarity
-   rolls and an ability for an empty slot arrives one tier higher (`cardTier`), and enemy hits are scaled by
-   `onePickRelief` in `src/game/difficulty.ts`, 0.76 in sectors 2 to 9 and 0.82 after. Infinite deals from the same Caches and takes a flat 0.88,
-   which put bot survival back where it was with two picks (150 s against 147 s, 48 runs each). A bonus Cache already held by an older save still opens,
+   still reserves a card for an empty slot of its Division. A run holds about 14 cards. The rarity rules above
+   apply to each pick. Enemy hits are scaled by `onePickRelief` in `src/game/difficulty.ts`, 0.76 in sectors
+   2 to 9 and 0.82 after. Infinite deals from the same Caches and takes a flat 0.88.
+   A bonus Cache already held by an older save still opens,
    and so does the second pick an older save's `jam` or `lockout` wager earned. `RunState.swapped` is still
    recorded and validated, but nothing reads it.
 4. **Salvage**: on any Cache with cards, except the Starting Cache and a bonus Cache, the player may
@@ -1263,9 +1272,9 @@ from before the service load unchanged.
 Edition 10 saves nothing for the old step: a checkpoint saved on the signal screen of an older edition resumes at the Cache with
 its card not yet taken (the pick is held only when it needs a form); the click that commits it deals the next Cache.
 A wager saved on the room ahead is cleared when the checkpoint is restored (the room is a plain Cache of its source), while a
-wager already earned and fought keeps its reward and is taken like any other Cache. The validator rejects an edition 10 or 11 signal
-that carries `hazard`, `reward` or `wagerRule`, and any edition outside 1 to 13. A run records the edition its Caches deal
-by (`dealerEdition` 10, 11, 12 or 13); Firebreak and Kiln Door signals, pins and follow-ups are accepted only under 12 and 13. Survey
+wager already earned and fought keeps its reward and is taken like any other Cache. The validator rejects signals from edition 10 onward
+that carry `hazard`, `reward` or `wagerRule`, and any edition outside 1 to 14. A run records the edition its Caches deal
+by (`dealerEdition` 10 through 14). Firebreak and Kiln Door signals, pins and follow-ups require edition 12 or later. Survey
 Post, Firebreak and Kiln Door were retired ids in older saves and are accepted again. Edition 11 changes nothing in the save format:
 a checkpoint saved under edition 10 loads, deals the same Cache it recorded, and records edition 10 at its next Cache. A recorded
 Overclock signal is still paid while anything can be levelled, even with fewer than three targets.
@@ -1644,7 +1653,7 @@ judgements of single principles, not comparisons of whole games.
 | Principle | Shown best by | Division Protocol |
 | --- | --- | --- |
 | A boon comes from someone: a source with a colour, a voice and a status | Hades | Matches for the four core Divisions (a speaker and one status each); Logistics has a speaker and no status |
-| Slots force identity | Hades, Balatro | Matches: five input slots, mixed kits, swaps one tier up |
+| Slots force identity | Hades, Balatro | Matches: five input slots, mixed kits, scalable swaps at least Enhanced |
 | Rarity scales numbers, with protection from dry streaks | Hades, Slay the Spire | Ahead on dry streaks: four tiers on real stats, pity `luck` that raises the odds (it can still miss at full luck) and a Guardian Cache that always holds a Prototype or better |
 | Picks grow during the run | Hades (Pom of Power) | Matches in structure; a Module never offers a dead level. Trails in use: bots took a Module in 6 of 30 runs (20 of 30 when they take wagers, because Lockout pays one), although its signal names the card and its gain |
 | Explicit recipes, signposted before you own them | Hades II, Enter the Gungeon | Close: "Opens" hints, full checklists, signals that name the capstone. The pause Loadout ranks all 30 live recipes by how many picks the build is from each. Trails Hades II in the number of recipes (29) |

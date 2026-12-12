@@ -1,4 +1,4 @@
-import { isStationId, stationLinks, followUpKey, parseFollowUpKey, stationForLink, STATIONS, STATION_CATALOG_EDITION, LAST_UNSTAMPED_EDITION, type FollowUpStage, type StationEdition, type StationLinkId } from './stations';
+import { isDealerEdition, type DealerEdition, isStationId, stationLinks, followUpKey, parseFollowUpKey, stationForLink, STATIONS, STATION_CATALOG_EDITION, LAST_UNSTAMPED_EDITION, type FollowUpStage, type StationEdition, type StationLinkId } from './stations';
 import {isHandlingForm,isHandlingId,withHandling,parseHandlingVariants,type ModuleDecision} from './handlingVariants';
 import {hazardWager,type HazardWager} from './hazardWagers';
 import {signalReward} from './types';
@@ -61,7 +61,7 @@ export function createExpedition(seed:number,resources:RunResources,options:Expe
   if(options.recipePin&&version===3&&!stationLinks(STATION_CATALOG_EDITION).some(link=>link.id===options.recipePin))throw new Error('Unknown station recipe');
   // A repeated Core joins the first roll of a drafted kit's Starting Cache. A preset kit has no Starting Cache of Cores.
   const openingCore=!rig&&!options.rigSelect&&!options.startingBoon&&openingDivision(options.openingCore)?options.openingCore:undefined;
-  const run:RunState=version===3?{...createRun(seed),dealerEdition:STATION_CATALOG_EDITION as 13,...(options.recipePin?{recipePin:options.recipePin}:{}),...(openingCore?{openingCore}:{}),...(!rig&&!options.rigSelect&&!options.startingBoon&&options.liaison?{liaison:options.liaison}:{}),phase:options.rigSelect?'rig-select':options.startingBoon?'combat':'starting-boon',...(!options.rigSelect&&!options.startingBoon?{supportDraftFromRoll:0,moduleDraftFromRoll:0 as const,handlingDraftFromRoll:0 as const}:{})}:{version,seed,currentNodeId:generateRun(seed,version).startId,completedNodeIds:[],phase:'combat',...(version===2?{draftRoll:0}:{})};
+  const run:RunState=version===3?{...createRun(seed),dealerEdition:isDealerEdition(STATION_CATALOG_EDITION)?STATION_CATALOG_EDITION:LAST_UNSTAMPED_EDITION,...(options.recipePin?{recipePin:options.recipePin}:{}),...(openingCore?{openingCore}:{}),...(!rig&&!options.rigSelect&&!options.startingBoon&&options.liaison?{liaison:options.liaison}:{}),phase:options.rigSelect?'rig-select':options.startingBoon?'combat':'starting-boon',...(!options.rigSelect&&!options.startingBoon?{supportDraftFromRoll:0,moduleDraftFromRoll:0 as const,handlingDraftFromRoll:0 as const}:{})}:{version,seed,currentNodeId:generateRun(seed,version).startId,completedNodeIds:[],phase:'combat',...(version===2?{draftRoll:0}:{})};
   const build=createBuild(rig);
   const starting = options.startingBoon;
   if (!starting || options.rigSelect) return snapshot(run,build,resources);
@@ -142,7 +142,7 @@ function rollRewardSpreads(expedition:Expedition,legacyLateSpread=false,catalog:
     const seed=((offerSeed(expedition)^(run.bonusDraft?0x2b795e37:0))+Math.imul(roll,0x9e3779b9))>>>0;
     // Replay each roll at its own rules milestone, including the cards excluded by rerolls.
     const supportForms=roll>=(run.supportDraftFromRoll??Infinity);
-    const offers=starting?draftStartingCache(seed,build,excluded,run.liaison,run.openingCore):draftCache(build,{seed,depth:node.depth,source:source!,stationEdition:run.signal?.stationEdition&&run.signal.stationEdition!==1&&progressionFor(node).guardian?undefined:run.signal?.stationEdition,stationKey:run.signal?.stationKey,recipePin:run.signal?.recipePin,part:run.signal?.depth===node.depth&&run.signal.source===source?run.signal.part:undefined,luck:run.luck??0,...(dealEdition(run)>=12?{single:true as const}:{}),exclude:excluded,elite:node.reward==='rare-upgrade',reward:expeditionActiveReward(expedition)??undefined,legacyLateSpread,supportForms,handlingLateSpread:roll>=(run.handlingDraftFromRoll??Infinity),moduleLateSpread:roll>=(run.moduleDraftFromRoll??Infinity),catalog,broodCatalog:expedition.wager?.catalog,...(run.bonusDraft?{bonus:true}:{})});
+    const offers=starting?draftStartingCache(seed,build,excluded,run.liaison,run.openingCore):draftCache(build,{seed,depth:node.depth,source:source!,stationEdition:run.signal?.stationEdition&&run.signal.stationEdition!==1&&progressionFor(node).guardian?undefined:run.signal?.stationEdition,stationKey:run.signal?.stationKey,recipePin:run.signal?.recipePin,part:run.signal?.depth===node.depth&&run.signal.source===source?run.signal.part:undefined,luck:run.luck??0,dealerEdition:dealEdition(run),exclude:excluded,elite:node.reward==='rare-upgrade',reward:expeditionActiveReward(expedition)??undefined,legacyLateSpread,supportForms,handlingLateSpread:roll>=(run.handlingDraftFromRoll??Infinity),moduleLateSpread:roll>=(run.moduleDraftFromRoll??Infinity),catalog,broodCatalog:expedition.wager?.catalog,...(run.bonusDraft?{bonus:true}:{})});
     const plainModule=roll<(run.moduleDraftFromRoll??Infinity);
     spreads.push(Object.freeze(offers.map(offer=>{
       const issued:DraftOffer={...offer,...(supportForms?{supportForms:true as const}:{})};
@@ -168,7 +168,7 @@ function installBonusRun(expedition:Expedition,offer:DraftOffer,build:BuildState
   const source=expeditionRewardSource(expedition);
   // A card that says "pick again" is always paid: when the swap spends the source, the bonus Cache fills from the fallback pools.
   if(!source||source==='overclock'||isStationId(source))return;
-  const next:RunState={...run,bonusDraft:true,dealerEdition:dealEdition(run) as 10|11|12|13,...(reason?{bonusDraftReason:reason}:{}),...(reason==='lockout'&&cost&&cost!=='lockout'?{bonusDraftCost:cost,...(run.signal?.wagerRule?{wagerRule:1 as const}:{})}:{}),draftRoll:0,supportDraftFromRoll:0,moduleDraftFromRoll:0,handlingDraftFromRoll:0,...(seen?{installPrototypeSeen:true as const}:{}),signal:{depth:node.depth,source:reason==='lockout'?'overclock':source}};
+  const next:RunState={...run,bonusDraft:true,dealerEdition:dealEdition(run),...(reason?{bonusDraftReason:reason}:{}),...(reason==='lockout'&&cost&&cost!=='lockout'?{bonusDraftCost:cost,...(run.signal?.wagerRule?{wagerRule:1 as const}:{})}:{}),draftRoll:0,supportDraftFromRoll:0,moduleDraftFromRoll:0,handlingDraftFromRoll:0,...(seen?{installPrototypeSeen:true as const}:{}),signal:{depth:node.depth,source:reason==='lockout'?'overclock':source}};
   if(expeditionRewardOffers({...expedition,run:next,build}).length)return next;
 }
 /**
@@ -212,8 +212,8 @@ export function expeditionPartPreview(expedition:Expedition,key?:string,decision
   return offer?{offer,build,depth:target.depth,link:followUp.link}:null;
 }
 /** The edition the next Cache is dealt under: the run's own stamp, else what a save made before the stamp dealt (10 keeps dealing as 10 did, the rest as 11). */
-const dealEdition=(run:RunState):StationEdition=>run.dealerEdition??(run.signal?.stationEdition===10?10:run.signal?.stationEdition===12?12:run.signal?.stationEdition===13?13:LAST_UNSTAMPED_EDITION);
-/** The dealing rules this run's Caches follow (10 to 13), for the screens that name what a Cache will offer. */
+const dealEdition=(run:RunState):DealerEdition=>run.dealerEdition??(isDealerEdition(run.signal?.stationEdition)?run.signal.stationEdition:LAST_UNSTAMPED_EDITION);
+/** The dealing rules this run's Caches follow, for the screens that name what a Cache will offer. */
 export const expeditionDealerEdition=(expedition:Expedition):StationEdition=>dealEdition(expedition.run);
 function expeditionSignalOffer(expedition:Expedition,key?:string,decision=heldDecision(expedition,key),deal=false):SignalOffer {
   const {run}=expedition,starting=run.phase==='starting-boon',none:SignalOffer={options:Object.freeze([])};
@@ -293,17 +293,17 @@ function requireHazard(expedition:Expedition,signal:RewardSourceId|undefined,key
   if(signal===undefined||!expeditionHazardOptions(expedition,key,decision).includes(signal))throw new Error('Hazard is not available');
 }
 /** Leaves the reward with the chosen signal recorded for the room ahead; a stale signal never survives. */
-function withSignal(run:RunState,signal:RewardSourceId|undefined,offered:SignalOffer,depth:number,wager:HazardWager|null,build:BuildState,edition:StationEdition=dealEdition(run)):RunState {
+function withSignal(run:RunState,signal:RewardSourceId|undefined,offered:SignalOffer,depth:number,wager:HazardWager|null,build:BuildState,edition:DealerEdition=dealEdition(run)):RunState {
   const {signal:_stale,...rest}=run;
   // Only version 3 runs deal from Divisions; an older run carries no edition and its validator refuses one.
-  if(signal===undefined)return run.version===3?{...rest,dealerEdition:edition as 10|11|12|13}:rest;
+  if(signal===undefined)return run.version===3?{...rest,dealerEdition:edition}:rest;
   if(!offered.options.includes(signal))throw new Error('Signal is not available');
   const stationKey=isStationId(signal)?stationStock(signal,build,depth,edition,run.recipePin):undefined;
   // The follow-up is spent once it has been put to the player, whichever signal they take.
   const {followUp}=offered;
   const followUps=followUp?{followUps:{...run.followUps,[followUpKey(followUp.link,followUp.stage)]:depth}}:{};
   const part=followUp?.stage==='part'&&followUp.source===signal?{part:followUp.link}:{};
-  return {...rest,dealerEdition:edition as 10|11|12|13,...followUps,signal:{depth,source:signal,...part,stationEdition:edition,...(run.recipePin&&edition>=6?{recipePin:run.recipePin}:{}),...(stationKey?{stationKey}:{}),...(wager?{wagerRule:1 as const,hazard:wager.cost==='hits'?true as const:wager.cost,...(wager.reward!==wager.cost?{reward:wager.reward}:{})}:{})}};
+  return {...rest,dealerEdition:edition,...followUps,signal:{depth,source:signal,...part,stationEdition:edition,...(run.recipePin&&edition>=6?{recipePin:run.recipePin}:{}),...(stationKey?{stationKey}:{}),...(wager?{wagerRule:1 as const,hazard:wager.cost==='hits'?true as const:wager.cost,...(wager.reward!==wager.cost?{reward:wager.reward}:{})}:{})}};
 }
 export function rerollCost(expedition:Expedition):number{if((expedition.run.rerollTokens??0)>0)return 0;return 75*((expedition.run.draftRoll??0)+1)+currentNode(expedition).depth*10;}
 export function rerollExpedition(expedition:Expedition):Expedition{
