@@ -287,6 +287,12 @@ export class AudioSystem implements GameAudioDirector {
     }
     else if (effect.type === 'hurt') this.playImpact('hurt');
     else if (effect.type === 'ambush') this.playAlert('ambush', pan, distance);
+    else if (effect.type === 'pickup' && effect.shardXp) {
+      // One quiet interval per burst. Larger shard clusters climb the same pentatonic scale.
+      const step = Math.min(4, Math.floor(Math.log2(effect.shardXp)));
+      const rate = [1, 1.125, 1.25, 1.5, 1.667][step];
+      this.cue(ALERTS.pickup, {level:.42, rate, pan, priority:28}, 'xp-shards', .095);
+    }
     else if (effect.type === 'pickup') this.playPickup();
     else if (effect.type === 'acid') this.playImpact('flesh', { pan, distance, level: .42, rate: .82 }, 'acid-splash', .18);
     else if (effect.type === 'boon') {
@@ -745,7 +751,7 @@ export class AudioSystem implements GameAudioDirector {
       if (sampled) return ability === 'evade' && phase === 'dash-start' && ids.includes(ability);
       return ability === 'feedback' || (ids.includes(ability as AbilityId) && (ability !== 'evade' || phase === 'dash-start'));
     });
-    const jobs=[...abilities,...UI_RECIPES,...(sampled ? Object.values(HIT_ACCENTS) : [...COMBAT_RECIPES,...Object.values(ALERTS),HEARTBEAT_RECIPE])]
+    const jobs=[...abilities,...UI_RECIPES,...(sampled ? [...Object.values(HIT_ACCENTS),ALERTS.pickup] : [...COMBAT_RECIPES,...Object.values(ALERTS),HEARTBEAT_RECIPE])]
       .map(recipe=>({recipe,variant:0}));
     if (!sampled) for(const weapon of ['pistol','rifle','shotgun','plasma','rocket'] as const)
       for(let variant=1;variant<=2;variant++)jobs.push({recipe:weaponRecipe(weapon),variant});

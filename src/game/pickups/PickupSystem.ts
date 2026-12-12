@@ -2,9 +2,10 @@ import { WORLD_HEIGHT, WORLD_WIDTH } from '../constants';
 import { ENEMIES } from '../enemies/catalog';
 import type { EnemyId } from '../enemies/types';
 
-export type PickupKind = 'credits' | 'health' | 'armor' | 'ammo' | 'grenade';
+export type PickupKind = 'xp' | 'credits' | 'health' | 'armor' | 'ammo' | 'grenade';
 
 export const PICKUP_KINDS: readonly PickupKind[] = Object.freeze([
+  'xp',
   'credits',
   'health',
   'armor',
@@ -34,6 +35,7 @@ export type PickupPoint = Readonly<{
 }>;
 
 export type PickupSnapshot = Readonly<{
+  anchored?: boolean;
   id: number;
   kind: PickupKind;
   value: number;
@@ -46,6 +48,7 @@ export type PickupSnapshot = Readonly<{
 
 export type PickupSpawnOptions = Readonly<{
   lifetimeMs?: number;
+  anchored?: boolean;
 }>;
 
 export type PickupUpdateOptions = Readonly<{
@@ -71,6 +74,7 @@ export type EnemyDropResult =
     }>;
 
 export type PickupReward =
+  | Readonly<{ kind: 'xp'; amount: number }>
   | Readonly<{ kind: 'credits'; amount: number; credits: number }>
   | Readonly<{ kind: 'health'; amount: number }>
   | Readonly<{ kind: 'armor'; amount: number }>
@@ -99,6 +103,7 @@ export type PickupUpdateResult = Readonly<{
 }>;
 
 type PickupState = {
+  anchored?: boolean;
   id: number;
   kind: PickupKind;
   value: number;
@@ -109,7 +114,7 @@ type PickupState = {
 };
 
 type WeightedKind = Readonly<{
-  kind: PickupKind;
+  kind: Exclude<PickupKind, 'xp'>;
   weight: number;
 }>;
 
@@ -121,7 +126,7 @@ const DROP_KIND_WEIGHTS: readonly WeightedKind[] = Object.freeze([
   Object.freeze({ kind: 'grenade', weight: 5 }),
 ]);
 
-const FIXED_VALUES: Readonly<Record<Exclude<PickupKind, 'credits'>, readonly number[]>> =
+const FIXED_VALUES: Readonly<Record<Exclude<PickupKind, 'credits' | 'xp'>, readonly number[]>> =
   Object.freeze({
     health: Object.freeze([10, 20, 30]),
     armor: Object.freeze([8, 15, 25]),
@@ -173,6 +178,7 @@ const alphaFor = (pickup: PickupState): number => {
 const snapshotOf = (pickup: PickupState): PickupSnapshot =>
   Object.freeze({
     id: pickup.id,
+    ...(pickup.anchored ? { anchored: true } : {}),
     kind: pickup.kind,
     value: pickup.value,
     x: pickup.x,
@@ -255,10 +261,39 @@ export class PickupSystem {
       y: clamp(y, PICKUP_RADIUS, WORLD_HEIGHT - PICKUP_RADIUS),
       ageMs: 0,
       lifetimeMs: safeLifetime(safeOptions.lifetimeMs),
+      ...(safeOptions.anchored ? { anchored: true } : {}),
     };
     if(this.canMove&&!this.canMove(pickup,pickup,PICKUP_RADIUS))return noSpawn('invalid');
     this.#active.set(pickup.id, pickup);
     return Object.freeze({ spawned: true, pickup: snapshotOf(pickup) });
+  }
+
+  /** Bank XP on the deck. Merge nearby kills, or the nearest cluster at capacity.
+   * Automatic kill credit is separate, so standing still never collects distant shards. */
+  dropShard(at: PickupPoint, value: number): void {
+    let nearest: PickupState | undefined;
+    let distance = Infinity;
+    for (const p of this.#active.values()) {
+      if (p.kind !== 'xp') continue;
+      const d = Math.hypot(p.x - at.x, p.y - at.y);
+      if (d < distance) { nearest = p; distance = d; }
+    }
+    // Keep one free instance for a timed supply drop.
+    if (distance > 68 && this.#active.size < MAX_ACTIVE_PICKUPS - 1 &&
+        this.spawn('xp', value, at.x, at.y, { lifetimeMs: 55_000 }).spawned) return;
+    if (nearest) {
+      nearest.value = Math.min(MAX_REWARD_VALUE, nearest.value + value);
+      nearest.ageMs = 0;
+    }
+  }
+
+  sweepShards(): number {
+    let value = 0;
+    for (const [id, pickup] of this.#active) if (pickup.kind === 'xp') {
+      value += pickup.value;
+      this.#active.delete(id);
+    }
+    return value;
   }
 
   rollEnemyDrop(enemyId: EnemyId, x: number, y: number, chanceScale = 1): EnemyDropResult {
@@ -308,7 +343,7 @@ export class PickupSystem {
         events.push(Object.freeze({ type: 'expired', pickupId: pickup.id }));
         continue;
       }
-      if (magnetEnabled && magnetRange !== null && magnetSpeed !== null) {
+      if (!pickup.anchored && magnetEnabled && magnetRange !== null && magnetSpeed !== null) {
         this.#moveTowardPlayer(pickup, player, safeDeltaMs, magnetRange, magnetSpeed);
       }
     }
@@ -338,7 +373,7 @@ export class PickupSystem {
     }
 
     const distance = Math.hypot(player.x - pickup.x, player.y - pickup.y);
-    if (!Number.isFinite(distance) || distance > PICKUP_RADIUS || (this.canMove&&!this.canMove(pickup,player,0))) {
+    if (!Number.isFinite(distance) || distance > (pickup.anchored ? 48 : PICKUP_RADIUS) || (this.canMove&&!this.canMove(pickup,player,0))) {
       return noCollection('out-of-range');
     }
 
@@ -382,7 +417,7 @@ export class PickupSystem {
     return ((value ^ (value >>> 14)) >>> 0) / 4_294_967_296;
   }
 
-  #randomKind(): PickupKind {
+  #randomKind(): WeightedKind['kind'] {
     const totalWeight = DROP_KIND_WEIGHTS.reduce((total, entry) => total + entry.weight, 0);
     let roll = this.#random() * totalWeight;
     for (const entry of DROP_KIND_WEIGHTS) {
@@ -392,7 +427,7 @@ export class PickupSystem {
     return DROP_KIND_WEIGHTS[DROP_KIND_WEIGHTS.length - 1].kind;
   }
 
-  #randomValue(kind: PickupKind, enemyCredits: number): number {
+  #randomValue(kind: WeightedKind['kind'], enemyCredits: number): number {
     if (kind === 'credits') {
       const safeCredits = isFiniteNumber(enemyCredits) && enemyCredits >= 0 ? enemyCredits : 0;
       const factors = [0.4, 0.7, 1] as const;

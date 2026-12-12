@@ -2,7 +2,7 @@ import {queueClosingLesson, takeHandedOffLessonIds} from '../gameAdapter';
 import {GUNNERY, SPOTTER_SIGHT} from '../../game/roguelike/stations';
 import {takeModuleFits} from './moduleFitNotice';
 import {isHandlingId} from '../../game/roguelike/handlingVariants';
-import {fittedCardName} from '../gameAdapter';
+import {getInfinite, autoCasting, isInfiniteGame, survivalTime, fittedCardName} from '../gameAdapter';
 import {emptySlotCues} from './emptySlotCues';
 import {conditionChip} from '../conditionChip';
 import {getWeaponSituation} from '../gameAdapter';
@@ -29,7 +29,7 @@ import { ABILITY_CATALOG } from '../../game/abilities/catalog';
 import type { AbilitySlotSnapshot, AbilitiesSnapshot } from '../../game/abilities/contract';
 import {ownedBoonChip, resonanceReadout} from '../boonChips';
 import { boonIcon } from '../boonPresentation';
-import { playerFacingText } from '../units';
+import { playerFacingText, WORLD_UNITS_PER_METRE } from '../units';
 import { getAbilities, setPlacementPreview, createPlacementPreview, readPlacementPreview, placementPointer, setHudCoachedTarget, setHudInsets, projectWorld, projectActorBounds } from '../gameAdapter';
 import { icon } from '../icons';
 import { el } from '../shell';
@@ -67,7 +67,7 @@ function setHudProperty(style:CSSStyleDeclaration,name:string,value:string):void
 }
 /** Cached DOM snapshots; events and frame ticks feed bounded presentation pools. */
 export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud: () => void, preferences: () => HudPreferences = () => ({ combatText: true, radar: false }), storage: Pick<Storage,'getItem'|'setItem'> | null = null): HudController {
-    const ids = ['hud', 'suit-vitals', 'story-hud', 'story-status', 'room-objective', 'story-presentation', 'story-line', 'health', 'armor', 'hp-bar', 'hp-lag', 'armor-bar', 'armor-lag', 'weapon-name', 'current-weapon-icon', 'magazine', 'reserve', 'reload-label', 'reload-bar', 'depth-label', 'room-name', 'room-condition', 'room-hazard', 'boss-hud', 'boss-phase', 'boss-bar', 'build-strip', 'credits', 'medkit-count', 'grenade-count', 'encounter-count', 'vital-state', 'ability-bar'] as const;
+    const ids = ['infinite-cache', 'infinite-direction', 'infinite-cache-name', 'infinite-range', 'infinite-hunter', 'infinite-health', 'infinite-hud', 'infinite-clock', 'infinite-time', 'infinite-kills', 'infinite-level', 'infinite-xp', 'infinite-meter', 'infinite-fill', 'infinite-wave', 'infinite-elite', 'hud', 'suit-vitals', 'story-hud', 'story-status', 'room-objective', 'story-presentation', 'story-line', 'health', 'armor', 'hp-bar', 'hp-lag', 'armor-bar', 'armor-lag', 'weapon-name', 'current-weapon-icon', 'magazine', 'reserve', 'reload-label', 'reload-bar', 'depth-label', 'room-name', 'room-condition', 'room-hazard', 'boss-hud', 'boss-phase', 'boss-bar', 'build-strip', 'credits', 'medkit-count', 'grenade-count', 'encounter-count', 'vital-state', 'ability-bar'] as const;
     let layoutDirty = true;
     const nodes = Object.fromEntries(ids.map(id => [id, el(id)])) as Record<typeof ids[number], HTMLElement>;
     // Font/content/CSS changes can resize a panel without resizing the canvas.
@@ -327,6 +327,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
     };
     const protect = () => Object.assign(bounds, renderer.playerScreenBounds(game.player.radius));
     let lessonActive = false;
+    let abilityRechargeRate = 1;
     let mastery: ReturnType<typeof getMasteryPreview> | null = null;
     const updateAbility = (entry: typeof slots[number], s: AbilitySlotSnapshot | null, snapshot: AbilitiesSnapshot) => {
         const id = s?.id ?? null;
@@ -393,7 +394,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         else if (overdrive)
             value = snapshot.overdrive.roomLimited && snapshot.overdrive.charge >= 1 ? 'NEXT ROOM' : snapshot.overdrive.ready ? 'READY' : `${Math.floor(clamp(snapshot.overdrive.charge) * 100)}%`;
         else if (!s.ready)
-            value = s.cooldownRemainingMs > 0 ? seconds(s.cooldownRemainingMs / getAbilityRechargeRate(game)) : s.charges <= 0 ? 'No charge' : snapshot.dashing || snapshot.slots && (Object.values(snapshot.slots).some(slot => (slot?.castRemainingMs ?? 0) > 0)) ? 'Casting' : entry.slot === 'power' ? 'BLOCKED' : 'Unavailable';
+            value = s.cooldownRemainingMs > 0 ? seconds(s.cooldownRemainingMs / abilityRechargeRate) : s.charges <= 0 ? 'No charge' : snapshot.dashing || snapshot.slots && (Object.values(snapshot.slots).some(slot => (slot?.castRemainingMs ?? 0) > 0)) ? 'Casting' : entry.slot === 'power' ? 'BLOCKED' : 'Unavailable';
         const reason = locked ? 'Locked by hazard' : state === 'cooling' && s.cooldownRemainingMs > 0 ? 'Recharging' : '';
         setHudAttribute(entry.node,'data-reason',reason);
         if(reason)setHudAttribute(entry.node,'data-state-label',reason);
@@ -493,6 +494,44 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         if (disposed)
             return;
         const s = game.combat.snapshot, playing = game.status === 'playing';
+        const infinite = getInfinite(game);
+        abilityRechargeRate = getAbilityRechargeRate(game, infinite);
+        hidden('infinite-clock', !infinite);
+        hidden('infinite-hud', !infinite);
+        if (infinite) {
+            const {level, xp, nextXp, wave, pressure, nextEliteMs, eliteType, eliteAlive} = infinite;
+            text('infinite-time', survivalTime(game.elapsed));
+            text('infinite-kills', `${game.kills} ${game.kills === 1 ? 'kill' : 'kills'}`);
+            text('infinite-level', `Level ${level}`);
+            text('infinite-xp', `${xp} / ${nextXp} XP`);
+            width('infinite-fill', xp / nextXp);
+            setHudAttribute(nodes['infinite-meter'], 'aria-valuemax', String(nextXp));
+            setHudAttribute(nodes['infinite-meter'], 'aria-valuenow', String(Math.min(xp,nextXp)));
+            const acid = infinite.leakWarning;
+            text('infinite-wave', acid ? 'Acid leak · Move' : `Wave ${wave} · ${pressure}`);
+            setHudAttribute(nodes['infinite-wave'], 'data-urgent', String(acid));
+            text('infinite-elite', eliteAlive ? `Elite ${eliteType}` : nextEliteMs <= 0 ? 'Elite inbound' : `Elite in ${Math.ceil(nextEliteMs/1000)}s`);
+            setHudAttribute(nodes['infinite-elite'], 'data-urgent', String(eliteAlive || nextEliteMs < 5000));
+            const {cache, sweptXp} = infinite;
+            hidden('infinite-cache', !cache && sweptXp === undefined);
+            if (cache) {
+                const dx = cache.x - game.player.x, dy = cache.y - game.player.y;
+                setHudProperty(nodes['infinite-direction'].style, 'transform', `rotate(${Math.atan2(dy, dx).toFixed(2)}rad)`);
+                hidden('infinite-direction', false);
+                text('infinite-cache-name', 'XP sweep');
+                text('infinite-range', `${Math.ceil(Math.hypot(dx,dy)/WORLD_UNITS_PER_METRE)} m · ${Math.ceil(cache.remainingMs/1000)}s`);
+            } else if (sweptXp !== undefined) {
+                hidden('infinite-direction', true);
+                text('infinite-cache-name', 'Supply collected');
+                text('infinite-range', `+${sweptXp} XP`);
+            }
+            hidden('infinite-hunter', !eliteAlive);
+            if (eliteAlive) {
+                width('infinite-health', infinite.eliteHealth);
+                setHudAttribute(nodes['infinite-hunter'], 'aria-valuenow', String(Math.ceil(infinite.eliteHealth * 100)));
+            }
+        }
+        setHudAttribute(statusPanel, 'aria-label', infinite ? 'Infinite survival' : 'Room objective. Full room records are available in Pause.');
         hidden('suit-vitals', game.status === 'complete');
         if (revision !== game.roomRevision) {
             revision = game.roomRevision;
@@ -509,17 +548,17 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
                 entry.flash = 0;
             }
         }
-        hidden('story-hud', !game.storyRoom || !playing);
+        hidden('story-hud', !!infinite || !game.storyRoom || !playing);
         // Story text remains authored verbatim; the optional line alone is skippable.
         const storyStatus = conciseStoryStatus(game.storyStatus);
         text('story-status', storyStatus);
         const encounter = game.encounter, encounterRemaining = game.encounterRemaining;
         fighting = playing && (game.enemies.activeCount > 0 || game.boss.snapshot.active);
-        const cue = playing ? encounterCues.update(encounter.beat ?? -1, encounter.canceledReinforcements ?? 0) : '';
+        const cue = playing && !infinite ? encounterCues.update(encounter.beat ?? -1, encounter.canceledReinforcements ?? 0) : '';
         const drill = getAwakeningDrill(game);
         const lesson = !!drill || game.augmentDrillActive || game.coverLessonActive && !game.siege;
         lessonActive = playing && lesson;
-        const objective = encounterCues.reserveResult || game.encounterObjective || cue || getRoomOpening(game)
+        const objective = infinite ? '' : encounterCues.reserveResult || game.encounterObjective || cue || getRoomOpening(game)
             || combatObjective(game.storyRoom?.templateId, game.storyRoom?.objective ?? '');
         const critical = combatStoryWarning(game.storyRoom);
         let criticalNode = document.getElementById('objective-critical');
@@ -535,17 +574,17 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             plateHit = undefined;
         }
         suggestionClock = game.elapsed;
-        const situation = playing && preferences().masteryHints !== false
+        const situation = playing && !infinite && preferences().masteryHints !== false
             ? getWeaponSituation(game, plateHit && plateHit.until > game.elapsed ? plateHit.id : undefined) : undefined;
         const suggestionKey = situation && `${situation.weapon}:${situation.target?.id ?? ''}`;
         if (!suggestionKey) shownSituation = undefined;
         const suggest = situation && (suggestionKey === shownSituation
             ? suggestionUntil > game.elapsed : (situationCount.get(situation.weapon) ?? 0) < 3);
         text('depth-label', `${(game.storyRoom?.environment ?? ACT_NAMES[Math.min(2, Math.floor(game.node.depth / 4))]).toUpperCase()} · ${String(game.node.depth + 1).padStart(2, '0')} / ${runLength(game.expedition.run.version)}`);
-        text('room-name', ROOM_TEMPLATES[game.node.templateId].name);
+        text('room-name', infinite?.arena ?? ROOM_TEMPLATES[game.node.templateId].name);
         const hazard=getHazardLabel(game);
         text('room-hazard',hazard);hidden('room-hazard',!hazard);
-        const condition=getShipCondition(game),state=game.conditionState;
+        const condition=infinite?undefined:getShipCondition(game),state=game.conditionState;
         const conditionPhase=state?.ventLive?'Vent ':condition?.id==='conduit'?(state?.conduitLive?'Live ':'Live in '):'';
         const chip=condition?conditionChip(condition,state?.countdown,conditionPhase):'';
         if(nodes['room-condition'].dataset.chip!==chip){
@@ -596,7 +635,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         const abilities = getAbilities(game);
         hidden('ability-bar', !abilities?.slots);
         if (!abilities?.slots) for (const entry of slots) {entry.ability = undefined; entry.installPending = false; entry.motion?.cancel();}
-        mastery = playing ? getMasteryPreview(game) : null;
+        mastery = playing && !infinite ? getMasteryPreview(game) : null;
         if (abilities?.slots)
             for (const entry of slots)
                 updateAbility(entry, abilities.slots[entry.slot], abilities);
@@ -606,7 +645,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
                 ? game.enemies.snapshot.enemies.find(enemy => enemy.health > 0 && enemy.type === 'spitter') : undefined);
         const interrupted = game.broodInterruption;
         const matron = interrupted && game.enemies.getSnapshot(interrupted.id);
-        const weaponLesson=preferences().hints!==false?game.weaponLessonPrompt:undefined;
+        const weaponLesson=!infinite&&preferences().hints!==false?game.weaponLessonPrompt:undefined;
         const lessonDanger=game.enemies.snapshot.enemies.some(enemy=>enemy.meleePhase==='windup'||enemy.windupMs>0
             ||enemy.chargeMs>0||enemy.pod);
         const shutterCallout = shutterImpact?.revision === game.roomRevision && game.elapsed < shutterImpact.until
@@ -615,7 +654,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             weaponLesson && !lessonDanger && 'weapon-lesson', suggest && 'weapon', 'mastery', 'onboarding', 'objective'];
         let prompt = '';
         for (const candidate of prompts) {
-            if (!candidate || !playing) continue;
+            if (!candidate || !playing || infinite && candidate !== 'denial') continue;
             if (candidate === 'mastery' && !masteryHints.visible) continue;
             if (candidate === 'onboarding') {
                 onboarding.update(game, abilities, !abilityHints.visible, preferences().hints !== false);
@@ -624,7 +663,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             prompt = candidate;
             break;
         }
-        if (prompt !== 'onboarding') onboarding.update(game, abilities, false, preferences().hints !== false);
+        if (prompt !== 'onboarding') onboarding.update(game, abilities, false, !infinite && preferences().hints !== false);
         masteryHints.suppress(prompt !== 'mastery');
         denial.hidden = prompt !== 'denial';
         if (prompt === 'weapon' && situation && shownSituation !== suggestionKey) {
@@ -720,7 +759,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         radar.update(game, pref.radar === true && playing);
         const checkpoint = `${game.checkpointStatus}:${game.roomRevision}`;
         if (checkpoint !== lastCheckpoint) {
-            if (lastCheckpoint && playing) {
+            if (lastCheckpoint && playing && !infinite) {
                 if (game.checkpointWarning)
                     toasts.show(game.checkpointWarning, 'warning', 'warning', 'checkpoint');
                 else if (game.checkpointStatus === 'saved')
@@ -836,7 +875,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
                 }
             }
         }
-        if (event.type === 'pickup')
+        if (event.type === 'pickup' && !isInfiniteGame(game))
             toasts.show('Supplies collected', 'credits', 'reward', 'pickup', '', '');
         if (event.type === 'ability' && event.ability) {
             masteryHints.effect(event.ability);
@@ -944,7 +983,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         else {
             const snapshot=getAbilities(game),power=snapshot?.slots?.power;
             const casting=snapshot?.slots&&(Object.values(snapshot.slots).some(slot => (slot?.castRemainingMs ?? 0) > 0));
-            const aiming=(pointerActive||powerAim)&&power&&power.charges>0&&!casting&&!snapshot?.dashing;
+            const aiming=(powerAim||pointerActive&&!autoCasting(game))&&power&&power.charges>0&&!casting&&!snapshot?.dashing;
             placement.intent=powerAim?'aiming':'idle';
             setPlacementPreview(renderer,aiming&&readPlacementPreview(game,pointerKnown?placementPointer(renderer,game,aimPointerX,aimPointerY):null,placement)?placement:null);
         }

@@ -20,17 +20,17 @@ export function buildDeckStory(t: RoomTemplate, atlas: T.Texture): { high: T.Can
     context.drawImage(image,column*cell+1,row*cell+1,cell-2,cell-2,-w/width*512,-d/depth*512,w/width*1024,d/depth*1024); context.restore();
   };
   const plan = SHIP_ARCHITECTURE_PLANS[t.id as keyof typeof SHIP_ARCHITECTURE_PLANS];
-  if(plan){
+  if(plan||t.arenaSeed!==undefined){
     context.save();context.globalAlpha=.55;context.scale(1024/(width*32),1024/(depth*32));
     context.translate(-minX*32,-minZ*32);
     paintInteriorDeck(context,t,plan);
     paintDeckIdentity(context,t);
-    paintFightingDeck(context,t,plan.arena);
+    if(plan)paintFightingDeck(context,t,plan.arena);
     context.restore();
   }
   const start = plan?.arena ?? t.spawn, end = t.exit;
   const dx = (end.x-start.x)/32, dz = (end.y-start.y)/32, distance = Math.hypot(dx,dz), angle = Math.atan2(dz,dx)-Math.PI/2;
-  const steps = Math.max(2,Math.ceil(distance/1.4));
+  const steps = t.arenaSeed===undefined?Math.max(2,Math.ceil(distance/1.4)):0;
   for(let i=0;i<steps;i++) {
     const f=(i+.5)/steps,x=start.x/32+dx*f,z=start.y/32+dz*f;
     stamp(i%4,3,x,z,1.3,2.2,angle,.56);

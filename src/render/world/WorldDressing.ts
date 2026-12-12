@@ -145,7 +145,8 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
   // Query the actual renderer's roof so fittings cannot float over lower kit pieces.
   world.updateWorldMatrix(true,true);const ray=new T.Raycaster(),down=new T.Vector3(0,-1,0);
   let fittings=0;const leakPositions:Array<{x:number;z:number}>=[],leakOrigins:Array<{x:number;y:number;z:number}>=[];
-  const reservations=equipmentReservations(template,templateId);
+  // The generated kit owns all roof details. The temporary plinths will disappear.
+  const reservations=template.arenaSeed===undefined?equipmentReservations(template,templateId):[];
   const signatureIndex=reservations.reduce((best,r,index)=>r.y<reservations[best].y?index:best,0);
   for(const [index,r] of reservations.entries()){
     if(index>=12)break;

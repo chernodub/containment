@@ -306,12 +306,18 @@ function resolveCommands(build:BuildState,primedWeapons:readonly BuildWeapon[],e
 
 /** Owns live encounter history. Never copies or revalidates the growing history on a hit. */
 export class BuildEventResolver {
-  private seen=new Set<string>();
+  private seen=new Map<string,string>();
   private chains=new Map<string,number>();
   private hot:BuildWeapon[]=[];
   isPrimed(weapon:BuildWeapon){return this.hot.includes(weapon);}
   reset(){this.seen.clear();this.chains.clear();this.hot=[];}
-  get snapshot():BuildResolutionState{return {seenEventIds:[...this.seen],chains:[...this.chains].map(([id,events])=>({id,events})),hotWeapons:[...this.hot]};}
+  get snapshot():BuildResolutionState{return {seenEventIds:[...this.seen.keys()],chains:[...this.chains].map(([id,events])=>({id,events})),hotWeapons:[...this.hot]};}
+  /** Retire completed chains as a unit, keeping every receipt and the full
+   * event count for each chain that can still produce a contact. */
+  retainChains(active: ReadonlySet<string>) {
+    for (const [id, chain] of this.seen) if (!active.has(chain)) this.seen.delete(id);
+    for (const chain of this.chains.keys()) if (!active.has(chain)) this.chains.delete(chain);
+  }
   resolve(build:BuildState,event:BuildEvent):Omit<BuildResolution,'state'>{
     const reject=(rejected:NonNullable<BuildResolution['rejected']>)=>({commands:[],rejected});
     if(!isValidBuildState(build))return reject('invalid-build');
@@ -322,7 +328,7 @@ export class BuildEventResolver {
     const count=this.chains.get(event.cause.chainId)??0;
     if(count>=BUILD_LIMITS.maxEventsPerChain)return reject('chain-limit');
     const result=resolveCommands(build,this.hot,event);
-    this.seen.add(event.id);this.chains.set(event.cause.chainId,count+1);this.hot=result.hotWeapons;
+    this.seen.set(event.id,event.cause.chainId);this.chains.set(event.cause.chainId,count+1);this.hot=result.hotWeapons;
     return {commands:result.commands};
   }
 }

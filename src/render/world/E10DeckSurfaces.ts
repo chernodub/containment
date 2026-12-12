@@ -12,6 +12,13 @@ const floorNames = ['e9-named-space-decks', 'e10-service-lane-decks'];
 
 /** Fixed ceiling-source footprints also drive the static deck illumination. */
 export function deckLightSources(t: RoomTemplate): T.Vector4[] {
+  if (t.arenaSeed !== undefined) {
+    const w = t.width / 32, h = t.height / 32;
+    return [
+      new T.Vector4(w / 2, h / 2, 8, 6),
+      ...[.22, .78].flatMap(x => [.26, .74].map(z => new T.Vector4(x * w, z * h, 7, 5))),
+    ];
+  }
   const plan = SHIP_ARCHITECTURE_PLANS[t.id as keyof typeof SHIP_ARCHITECTURE_PLANS];
   if (!plan) return [];
   const domestic = shipEnvironment(t.id) === 'habitation';
@@ -89,8 +96,9 @@ export async function loadDeckSurfaces(world: T.Group, t: RoomTemplate, active: 
 export function shapeDeckLight(material: T.MeshStandardMaterial, t: RoomTemplate): void {
   const previous=material.onBeforeCompile,key=material.customProgramCacheKey();
   const plan=SHIP_ARCHITECTURE_PLANS[t.id as keyof typeof SHIP_ARCHITECTURE_PLANS];
-  if(!plan)return;
-  const arena=new T.Vector2(plan.arena.x/32,plan.arena.y/32);
+  if(!plan && t.arenaSeed===undefined)return;
+  const center=plan?.arena??t.spawn;
+  const arena=new T.Vector2(center.x/32,center.y/32);
   const hull=t.boundary??[{x:0,y:0},{x:t.width,y:t.height}],xs=hull.map(p=>p.x/32),zs=hull.map(p=>p.y/32),minX=Math.min(...xs),minZ=Math.min(...zs);
   const bounds=new T.Vector4(minX,minZ,Math.max(...xs)-minX,Math.max(...zs)-minZ),environment=shipEnvironment(t.id);
   const keyTint=new T.Color(environment==='habitation'||environment==='cargo'||environment==='engineering'?0xffddad:environment==='maintenance'||environment==='communications'?0xb8e1d8:0xdbe7f4).lerp(new T.Color(0xffffff),.75);

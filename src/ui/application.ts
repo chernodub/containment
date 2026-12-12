@@ -1,3 +1,4 @@
+import type {InfiniteAssists} from '../game/infinite/types';
 import {RECIPE_PREFERENCE_KEY} from './fieldRecord';
 import {parseNextGoal} from './repeatCore';
 import {kitOf} from '../game/roguelike/divisions';
@@ -9,7 +10,8 @@ import {descent} from './icons/insignia';
 import {titleKeyArt} from './screens/title/keyArt';
 import { systemScreen } from './screens/initialTemplates';
 import { createSettings } from './settings';
-import {getUiPreferences, getAbilities, hasAudioDirector, forwardAudioEffect, playUiCue, playPresentationCue, syncAudioDirector, cameraEffect, setHudInsets} from './gameAdapter';
+import {startInfinite, getUiPreferences, getAbilities, hasAudioDirector, forwardAudioEffect, playUiCue, playPresentationCue, syncAudioDirector, cameraEffect, setHudInsets} from './gameAdapter';
+import type {RigId} from '../game/abilities/contract';
 import {GameFeel} from './feel';
 import {configureIntegratedRenderer, presentationCameraBeat} from './integrationPresentation';
 import {PresentationBeats} from './hud/beats/PresentationBeats';
@@ -244,7 +246,20 @@ export async function bootstrap() {
         reticle.playing = game.status === 'playing' && !graphicsLost && !roomRecovering && !renderer.roomLoading;
         confirmation.snapshot(reticle);
     }
-    const screens = createScreens({ game, renderer, input, audio, confirmation, storage, pause, start, settings, graphicsLost: () => graphicsLost, recovering: () => roomRecovering || lastRoom !== game.roomRevision || renderer.roomLoading });
+    const deployInfinite = (rig: RigId, seed: number, assists: InfiniteAssists) => {
+        if (graphicsLost || screens.graphicsBlocked) return;
+        if (!startInfinite(game, rig, seed, assists)) {playUiCue(audio, 'denied'); return;}
+        void audio.unlock();
+        audio.resumeAll();
+        playUiCue(audio, 'rig-equip');
+        input.reset();
+        screens.resetSettings();
+        feel.reset();
+        beats?.reset();
+        syncScreen(true);
+        syncHud();
+    };
+    const screens = createScreens({ game, renderer, input, audio, confirmation, storage, pause, start, deployInfinite, settings, graphicsLost: () => graphicsLost, recovering: () => roomRecovering || lastRoom !== game.roomRevision || renderer.roomLoading });
     function syncAudio(): void {
         const audioStarted=benchmarkListener?performance.now():0;
         const loading = roomRecovering || lastRoom !== game.roomRevision || renderer.roomLoading || !!audioPreparation;

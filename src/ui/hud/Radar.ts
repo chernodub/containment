@@ -1,6 +1,6 @@
 import type { DepthGame } from '../../DepthGame';
 import type { DepthRenderer } from '../../render/DepthRenderer';
-import { getCameraFootprint, projectWorld } from '../gameAdapter';
+import { getCameraFootprint, getInfinite, projectWorld } from '../gameAdapter';
 import {hudLayoutRevision, invalidateHudLayout} from './layout';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -106,7 +106,7 @@ export class Radar {
     for (const enemy of game.enemies.snapshot.enemies) {
       if (enemy.health <= 0 || enemy.alpha < .2) continue;
       if (underRadar(enemy.x,enemy.y)) obscuresThreat=true;
-      if (enemy.champion && !objective) objective = enemy;
+      if ((enemy.champion || game.node.arena && enemy.elite) && !objective) objective = enemy;
       if (index >= ENEMY_CAPACITY) continue;
       const dot = this.enemies[index++];
       const kind = enemy.champion ? 'champion' : enemy.elite ? 'elite' : 'standard';
@@ -118,6 +118,7 @@ export class Radar {
     }
     for (; index < ENEMY_CAPACITY; index++) this.enemies[index].setAttribute('visibility', 'hidden');
 
+    objective ??= getInfinite(game)?.cache ?? null;
     const boss = game.boss?.snapshot;
     if (boss?.active) {objective = boss;if (underRadar(boss.x,boss.y)) obscuresThreat=true;}
     this.host.dataset.obscuresThreat=String(obscuresThreat);
@@ -185,7 +186,7 @@ export class Radar {
     const exit = svg('path', 'radar-exit');
     exit.setAttribute('d', 'M-3-3H2V3H-3ZM0 0H6M4-2 6 0 4 2');
     exit.setAttribute('transform', `translate(${this.x(room.exitPoint.x)} ${this.y(room.exitPoint.y)})`);
-    fragment.append(exit);
+    if (!game.node.arena) fragment.append(exit);
     this.geometry.replaceChildren(fragment);
   }
 

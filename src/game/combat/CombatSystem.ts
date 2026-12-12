@@ -246,6 +246,11 @@ export class CombatSystem {
   #weaponId: WeaponId = INITIAL_WEAPON;
   #ammo = createAmmoState();
   #reloading = false;
+  #unlimitedReserves = false;
+  enableUnlimitedReserves() {
+    this.#unlimitedReserves = true;
+    this.#emit();
+  }
   #swapRemainingMs = 0;
   #pistolReadyMs = 0;
   #overclock = false;
@@ -388,6 +393,10 @@ export class CombatSystem {
     for (const id of STATION_CAPSTONE_IDS) this.#protocolTriggers[id] = counts?.[id] ?? 0;
   }
 
+  retainMutationChains(active: ReadonlySet<string>): void {
+    this.#mutationState.retainChains(active);
+  }
+
   resetMutationEncounter(): void {
     this.#mutationState.reset();
     for (const ammo of Object.values(this.#ammo)) {
@@ -480,7 +489,7 @@ export class CombatSystem {
       heatFraction: this.#weaponId==='plasma' ? ammo.heat / PLASMA_HEAT_LIMIT : 0,
       magazine: ammo.magazine,
       magazineCapacity: ammo.capacity,
-      reserve: ammo.reserve,
+      reserve: this.#unlimitedReserves ? Infinity : ammo.reserve,
       reloading: this.#reloading,
       reloadDurationMs: this.#reloadDurationMs,
       reloadRemainingMs: this.#reloadRemainingMs,
@@ -717,7 +726,7 @@ export class CombatSystem {
     const ammo = this.#ammo[this.#weaponId];
     const weapon = WEAPONS[this.#weaponId];
     const hot = this.#weaponId === 'plasma' && ammo.heat > 0;
-    if (this.#dead || this.#reloading || (!hot && (ammo.magazine >= ammo.capacity || ammo.reserve <= 0))) {
+    if (this.#dead || this.#reloading || (!hot && (ammo.magazine >= ammo.capacity || !this.#unlimitedReserves && ammo.reserve <= 0))) {
       return false;
     }
 
@@ -732,7 +741,7 @@ export class CombatSystem {
   instantReload(): boolean {
     const ammo=this.#ammo[this.#weaponId];
     const hot = this.#weaponId === 'plasma' && ammo.heat > 0;
-    if (this.#dead || (!hot && (ammo.magazine>=ammo.capacity || ammo.reserve<=0))) return false;
+    if (this.#dead || (!hot && (ammo.magazine>=ammo.capacity || !this.#unlimitedReserves && ammo.reserve<=0))) return false;
     this.#completeReload();
     this.#emit();
     return true;
@@ -963,12 +972,12 @@ export class CombatSystem {
     const ammo = this.#ammo[weapon];
     const missingRounds = ammo.capacity - ammo.magazine;
     const transferred =
-      ammo.reserve === Number.POSITIVE_INFINITY
+      this.#unlimitedReserves || ammo.reserve === Number.POSITIVE_INFINITY
         ? missingRounds
         : Math.min(missingRounds, ammo.reserve);
     ammo.magazine += transferred;
     ammo.heat = 0;
-    if (ammo.reserve !== Number.POSITIVE_INFINITY) ammo.reserve -= transferred;
+    if (!this.#unlimitedReserves && ammo.reserve !== Number.POSITIVE_INFINITY) ammo.reserve -= transferred;
     const id = this.nextMutationEventId('reload');
     this.resolveMutationEvent({ id, cause: { chainId: id, depth: 0 }, type: 'reload', weapon, roundsLoaded: transferred });
     if (weapon === this.#weaponId) this.#cancelReload();

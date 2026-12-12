@@ -1,4 +1,20 @@
 import * as T from 'three';
+import type { Point } from '../game/roguelike/types';
+import { clipToConvexPolygon } from '../game/world/voidParity';
+
+/** Generated decks have a convex hull. Clip fixed pools once at creation, in
+ * deck space, and keep the original unit coordinates for the wet surface shader. */
+export function acidPoolGeometry(pool: Point & {radius: number}, hull?: readonly Point[]) {
+ const segments = 40;
+ if (!hull) return new T.CircleGeometry(1, segments);
+ const ring = Array.from({length: segments}, (_, i) => {
+  const angle = 2 * Math.PI * i / segments;
+  return {x: pool.x + pool.radius * Math.cos(angle), y: pool.y + pool.radius * Math.sin(angle)};
+ });
+ const rim = clipToConvexPolygon(ring, hull).map(p =>
+  new T.Vector2((p.x - pool.x) / pool.radius, (pool.y - p.y) / pool.radius));
+ return new T.ShapeGeometry(rim.length ? new T.Shape(rim) : []);
+}
 
 /** RGB-only wet detail: geometry and the standard material still own coverage. */
 export class AcidPoolMaterial extends T.MeshBasicMaterial {

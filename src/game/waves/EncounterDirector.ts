@@ -414,6 +414,11 @@ function authoredPlan(options:EncounterOptions):EncounterPlan {
 }
 
 export function createEncounterPlan(options: EncounterOptions): EncounterPlan {
+  // Infinite retains native attack admission, but its own director schedules every arrival.
+  if (options.node.arena) return Object.freeze({
+    nodeId: options.node.id, kind: options.node.kind, wave: 1, totalSpawns: 0,
+    concurrentCap: 0, schedule: Object.freeze([]),
+  });
   const canonical = generateRun(options.seed,options.node.id.includes(':v3-')?3:options.node.id.includes(':v2-')?2:1,options.roomOrder).nodes.find(node => node.id === options.node.id);
   if (!canonical || canonical.kind !== options.node.kind || canonical.depth !== options.node.depth
     || canonical.templateId !== options.node.templateId) throw new Error('Encounter node does not belong to this seed.');

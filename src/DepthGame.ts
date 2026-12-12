@@ -1,5 +1,7 @@
 import type { StationHost, StationInput } from './game/roguelike/stations/events';
-import { ABILITY_CATALOG } from './game/abilities/catalog';
+import { InfiniteRun, readInfiniteBest } from './game/infinite/InfiniteRun';
+import type { InfiniteAssists } from './game/infinite/types';
+import { RIG_CATALOG, ABILITY_CATALOG } from './game/abilities/catalog';
 import { StationRuntime, type StationReceipt } from './game/roguelike/StationRuntime';
 import { BANK_WARRANT, ICE_STITCH, PILOT_LIGHT, RETURN_ROUND, SWITCHYARD, SPOTTER_SIGHT, RETURN_PAD, SURVEY_POST, type GunneryLinkId, isStationLinkId, stationLinks, STATION_CATALOG_EDITION, iceStitchOutcome, isCryoChillProducer, isPayableStationCard, type CryoChillProducer, type StationLinkId } from './game/roguelike/stations';
 import {formatDamage} from './game/formatDamage';
@@ -65,6 +67,7 @@ import {storyOpening} from './game/waves/authoredEncounters';
 import type {WeaponId} from './game/combat/types';
 type RearHit={kind:'plasma'|'carry'|'rounds'|'modifier';scale:number;native:number};
 export type GameEffect={
+ shardXp?:number;
  /** Only a confirmed second body may display a piercing accent. */
  pierced?:RearHit['kind']; precision?:true; pellets?:number;
  flightDeckPayment?:{card:'return-pad'|'cold-crossing';recipients:readonly number[];frozen:number};quietTracer?:true;returnAccent?:{x:number;y:number};stationReceipt?:StationReceipt;outcome?:string;protocol?:import('./game/roguelike/checkpoints').CapstoneId;firstProtocolTrigger?:true;protocolNote?:import('./game/combat/CombatSystem').ProtocolNote;pod?:boolean;guardian?:'warden'|'matron';grilleEscorts?:number;arrivalSwing?:'strike'|'recovery';reserveCut?:{count:number;family:StandardEnemyId;closedEntry?:string};shutterBroken?:true;plateBroken?:true;exposedHit?:true;floorChoice?:string;planReaction?:true;selfBlast?:{distance:number;radius:number};incomingSource?:IncomingDamageOrigin['source'];encounterCue?:'flank'|'crossfire'|'priority'|'escort-broken'|'pincer-broken';cueX?:number;cueY?:number;meleeShape?:MeleeStrikeShape;dangerWeight?:'low';sourceX?:number;sourceY?:number;ability?:AbilityEvent;damage?:number;lethal?:boolean;source?:DamageSource;card?:DamageCardKey;impulse?:number;contact?:'damage'|'armor'|'blocked';rocketUnarmed?:true;wall?:{x:number;y:number};shotId?:string;type:'protocol-trigger'|'breach-departure'|'spitter-escort-arrived'|'guardian-reserve-committing'|'guardian-reserve-held'|'story-hold-grace'|'recovery-grille-closed'|'recovery-escort-entered'|'ability'|'melee-miss'|'recovery-stagger'|'wall-slam'|'shot'|'hit'|'corpse'|'explosion'|'acid'|'hurt'|'pickup'|'sync-corpse'|'ambush'|'enemy-attack'|'enemy-warning'|'arrival-recovery'|'arrival-wound'|'reserve-cut'|'boon'|'card-paid';boon?:BoonEffect;elements?:readonly ('ice'|'poison'|'fire')[];x:number;y:number;id?:number;vx?:number;vy?:number;radius?:number;weapon?:WeaponId;family?:StandardEnemyId;elite?:boolean;angle?:number;targetId?:number;targetX?:number;targetY?:number;durationMs?:number};
@@ -72,7 +75,7 @@ export type GameInput={x:number;y:number;fire:boolean;angle:number|null;autoAim:
 type CrossfireContact={shot:string;target:MutationTarget;weapon:WeaponId;swap:number;at:number};
 type ShotReceipt={hit:boolean;swap:number;stationPrimaryId?:number;crossfireUsed?:true;support?:SupportShot};
 export type Bullet={returnContacts?:number[];stationFirst?:{id:number;died:boolean};rear?:RearHit;bulwarkBoosted?:boolean;hostileOwner?:number;preview?:true;previewAt?:number;sourceX?:number;sourceY?:number;visualMuzzle?:{x:number;y:number;z:number;distance:number};x:number;y:number;life:number;kind:'player'|'grenade'|'hazard';request:ProjectileRequest;tracker:ProjectileHitTracker;hitReceipt?:ShotReceipt};
-export type Pool={id:number;x:number;y:number;radius:number;life:number;warning:number;damage:number;tick:number;spitterOpening?:true};
+export type Pool={id:number;x:number;y:number;radius:number;life:number;warning:number;damage:number;tick:number;spitterOpening?:true;leak?:true};
 const IDLE:GameInput={x:0,y:0,fire:false,angle:null,autoAim:false};
 const SPITTER_PROJECTILE_RADIUS=ENEMY_ATTACK_SHAPES.spitterProjectileRadius;
 const EARLY_SPIT_IMPACT_RADIUS=128;
@@ -215,8 +218,8 @@ export class DepthGame {
  player={x:0,y:0,radius:16,angle:0,moving:false,vx:0,vy:0};bullets:Bullet[]=[];pools:Pool[]=[];
  status:'menu'|'playing'|'paused'|'reward'|'route'|'dead'|'complete'='menu';kills=0;elapsed=0;roomRevision=0;
  private difficultyMode:DifficultyId='standard';
- get difficulty(){return this.difficultyMode;}
- setDifficulty(value:DifficultyId){const id=difficultyId(value),rank={story:0,standard:1,veteran:2};const fresh=['menu','dead','complete'].includes(this.status);if(!fresh&&(this.status!=='paused'||rank[id]>rank[this.difficultyMode]))return false;this.difficultyMode=id;if(!fresh){const cp=loadCheckpoint(this.storage);if(cp){const result=saveCheckpoint(this.storage,{...cp,difficulty:id});this.checkpointState=result.status==='saved'?'saved':this.storage?'save-failed':'unavailable';}}return true;}
+ get difficulty(){return this.survival?'standard':this.difficultyMode;}
+ setDifficulty(value:DifficultyId){if(this.survival)return false;const id=difficultyId(value),rank={story:0,standard:1,veteran:2};const fresh=['menu','dead','complete'].includes(this.status);if(!fresh&&(this.status!=='paused'||rank[id]>rank[this.difficultyMode]))return false;this.difficultyMode=id;if(!fresh){const cp=loadCheckpoint(this.storage);if(cp){const result=saveCheckpoint(this.storage,{...cp,difficulty:id});this.checkpointState=result.status==='saved'?'saved':this.storage?'save-failed':'unavailable';}}return true;}
  private exchangeHistory=new ExchangeHistory();
  private finalExchange?:LastExchange;
  get deathExchange(){return this.finalExchange;}
@@ -343,9 +346,10 @@ export class DepthGame {
  private director:EncounterDirector;private mutations:MutationRuntime;private pending:Array<{type:StandardEnemyId;x:number;y:number;elite:boolean;delay:number;guardian?:'warden'|'matron';options?:EnemySpawnOptions;carrierChild?:true;shutterSpitter?:true;approachLeadMs?:number;chilledArrival?:true;crossingEnd?:{x:number;y:number};interceptionEscort?:true;delayedHatch?:string;clutchHoldUntil?:number;consoleHold?:true;grilleEscort?:true;grilleDelayedEscort?:true;attempts?:number}>=[];private clearRequested=false;private bossSlow=1;private hurtCooldown=0;private heavyHitGrace=0;private recentHits:{at:number;damage:number}[]=[];private grenadeRefunds=0;private poolId=0;private suppressSave=false;private fodderKills=0;
  constructor(readonly emit:(e:GameEffect)=>void=()=>{},readonly storage:StorageLike|null=null,private readonly grilleOverride?:boolean|'release-only'|'staged-arc'|'staged-side'){
   if(!storage)this.checkpointState='unavailable';
+  this.bestTime=readInfiniteBest(storage);
   this.expedition=createExpedition(1729,this.combat.getRunResources());this.node=this.findNode();this.geometry=createExpeditionGeometry(this.node);this.navigation=new FacilityNavigation(this.geometry);this.enemies=this.makeEnemies();this.director=this.makeDirector();this.mutations=this.makeMutations();this.abilities=this.makeAbilities();this.syncKit(0);Object.assign(this.player,this.geometry.playerSpawn);
  }
- private findNode(){return generateRun(this.expedition.run.seed,this.expedition.run.version,this.expedition.run.roomOrder).nodes.find(n=>n.id===this.expedition.run.currentNodeId)!;}
+ private findNode(){return this.survival?.node??generateRun(this.expedition.run.seed,this.expedition.run.version,this.expedition.run.roomOrder).nodes.find(n=>n.id===this.expedition.run.currentNodeId)!;}
  private roomStartCredits=0;
  private hiddenEnemiesMs=0;
  private roomCondition:RoomConditionRuntime|null=null;
@@ -461,7 +465,7 @@ export class DepthGame {
   const lateWindups=Math.round(d.windups+(d.lateWindups-d.windups)*latePressureProgress(this.node.depth,mode,this.expedition.run.version===3));
   return {...d,lateWindups};
  },ordinaryIdleScale:this.difficulty==='standard'&&this.node.depth>=14?.85:1,
- openingWindup:this.node.depth===0?1.5:1,lateDifficulty:this.node.depth>=10,canSeePlayer:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),launched:id=>this.mutations?.isLaunched(id)??false,immovables:()=>{const q=this.boss.snapshot;return q.active?[{x:q.x,y:q.y,radius:92,health:q.health},...q.nests.map(n=>({x:n.x,y:n.y,radius:28,health:n.health}))]:[];},balance:progressionFor(this.node),roomSpeedMultiplier:this.activeHazard==='swift'?DRAFT_TUNING.hazard.enemySpeed:1,roomHealthMultiplier:this.activeHazard==='brood'?DRAFT_TUNING.hazard.enemyHealth:1,wardenOpeningAim:this.expedition.run.version===3?(enemy,player)=>{
+ openingWindup:!this.survival&&this.node.depth===0?1.5:1,lateDifficulty:this.node.depth>=10,canSeePlayer:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),launched:id=>this.mutations?.isLaunched(id)??false,immovables:()=>{const q=this.boss.snapshot;return q.active?[{x:q.x,y:q.y,radius:92,health:q.health},...q.nests.map(n=>({x:n.x,y:n.y,radius:28,health:n.health}))]:[];},balance:this.survival?.director.balance??progressionFor(this.node),roomSpeedMultiplier:this.activeHazard==='swift'?DRAFT_TUNING.hazard.enemySpeed:1,roomHealthMultiplier:this.activeHazard==='brood'?DRAFT_TUNING.hazard.enemyHealth:1,wardenOpeningAim:this.expedition.run.version===3?(enemy,player)=>{
   const shutter=this.relayShutter;
   if(!shutter)return wardenOpeningAim(this.geometry,enemy,player);
   if(enemy.x>shutter.x+shutter.width&&player.x<shutter.x&&segmentIntersectsRect(enemy,player,shutter))return player;
@@ -575,7 +579,7 @@ export class DepthGame {
   this.protectedStatuses.set(target.id,pending);
  }
  deckVisePreview(point:{x:number;y:number},ids?:ReadonlySet<number>){return this.mutations.deckVise(point,ids);}
- private makeAbilities(){return new AbilitySystem({potency:key=>this.combat.potency(key),roomDepth:()=>this.node.depth,enabled:()=>this.status==='playing',overdriveRoomLimit:()=>this.expedition.run.version===3&&this.node.depth!==9&&this.node.depth!==19?1:Infinity,placementRevision:()=>this.geometry,dashDistanceScale:p=>this.roomCondition?.slick(p)?1.5:1,chainThrough:(a,b)=>this.roomCondition?.condition.id==='conduit'&&this.roomCondition.zones.some(z=>onConditionZone(a,z)&&onConditionZone(b,z))||false,advance:ms=>this.mutations.update(ms),player:()=>this.player,targets:()=>this.targets(),visible:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),traverse:(a,b,r)=>canTraverseExpedition(this.geometry,a,b,r),movePlayer:(dx,dy)=>{const before={x:this.player.x,y:this.player.y},p=this.moveMarine(dx,dy,false);this.player.x=p.x;this.player.y=p.y;if(before.x!==p.x||before.y!==p.y){this.mutations.dashSegment(before,p);this.support.movement(before,p,'dash');this.stationEvent({kind:'dash-path',from:before,to:p});}return p.blocked;},damage:(target,n,ability,card,settled)=>{const r=this.damage(target.id,n,undefined,'ability',true,undefined,undefined,card??`ability:${ability}`,undefined,settled?false:undefined);if(r.applied&&r.damage>0)settled?.(target);this.abilityPulseDamage+=r.damage;if(r.died)this.mutations.kill(target,'direct');return r.died;},statuses:id=>this.mutations.statuses(id),consumeBurn:id=>this.mutations.consumeBurn(id),impede:t=>this.mutations.impedeWithFire(t),status:(t,k,n,burnDamage,producer)=>this.applyRigStatus(t,k,n,burnDamage,isCryoChillProducer(producer)?producer:undefined,producer==='scorched-fan'||producer==='ember-relay'||producer&&ABILITY_CATALOG[producer as keyof typeof ABILITY_CATALOG]?.rig==='pyro'?'pyro':producer==='live-wire'||producer&&ABILITY_CATALOG[producer as keyof typeof ABILITY_CATALOG]?.rig==='arc'?'arc':undefined,producer),launch:(t,x,y,owner,producer)=>this.mutations.launchAbility(t,x,y,owner,producer),has:id=>this.combat.hasMutation(id),reactorSetBonus:()=>familyBonuses(this.combat.build).reactor,orderedDashContacts:()=>Boolean(handlingOf(this.combat.build,'phase-drain')),dashThrough:(t,d)=>{this.support.dashCross(t);return this.mutations.dashThrough(t,d,this.punishableEnemy(this.enemies.getSnapshot(t.id)));},dashContact:(t,hit)=>this.mutations.dashContact(t.id,hit),dashCrossed:t=>this.support.dashCrossed(t),cardWorked:(card,at,outcome)=>{if(this.status==='playing')this.cardPaid(`boon:${card}`,at?.x??this.player.x,at?.y??this.player.y,false,outcome);},coreWorked:(core,at,outcome)=>{if(this.status==='playing')this.cardPaid(`ability:${core}`,at.x,at.y,false,outcome);},powerExpired:(at,actor)=>this.stationEvent({kind:'power-expired',at,actor}),prepareDeckVise:p=>{this.stationEvent({kind:'power-placed',at:p});return this.mutations.prepareDeckVise(p);},dashEnded:(p,start,contact)=>{this.mutations.dashEnded(p,start,contact);this.support.dashEnd(p,start);this.stationEvent({kind:'dash-land',from:start,to:p});},onDash:start=>{this.support.dashStart();this.combat.armBullRush();this.mutations.onDash(start);this.stationEvent({kind:'dash-start',at:start});},upgraded:id=>this.expedition.build.augmentUpgrades?.includes(id)??false,reload:()=>{if(this.combat.instantReload()){this.support.interruptReload();this.mutations.completedReload(this.player);}},emit:(ability,x,y)=>{const measured=ability.targetIds&&['tick','impact','burst','link','dash-end'].includes(ability.phase);const totalDamage=measured?this.abilityPulseDamage:undefined;if(measured)this.abilityPulseDamage=0;this.observeRigDrill(ability);this.presentation.push({type:'ability',ability:totalDamage===undefined?ability:{...ability,totalDamage},x,y});}});}
+ private makeAbilities(){return new AbilitySystem({potency:key=>this.combat.potency(key),roomDepth:()=>this.survival?4:this.node.depth,enabled:()=>this.status==='playing',overdriveRoomLimit:()=>this.expedition.run.version===3&&this.node.depth!==9&&this.node.depth!==19?1:Infinity,placementRevision:()=>this.geometry,dashDistanceScale:p=>this.roomCondition?.slick(p)?1.5:1,chainThrough:(a,b)=>this.roomCondition?.condition.id==='conduit'&&this.roomCondition.zones.some(z=>onConditionZone(a,z)&&onConditionZone(b,z))||false,advance:ms=>this.mutations.update(ms),player:()=>this.player,targets:()=>this.targets(),visible:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),traverse:(a,b,r)=>canTraverseExpedition(this.geometry,a,b,r),movePlayer:(dx,dy)=>{const before={x:this.player.x,y:this.player.y},p=this.moveMarine(dx,dy,false);this.player.x=p.x;this.player.y=p.y;if(before.x!==p.x||before.y!==p.y){this.mutations.dashSegment(before,p);this.support.movement(before,p,'dash');this.stationEvent({kind:'dash-path',from:before,to:p});}return p.blocked;},damage:(target,n,ability,card,settled)=>{const r=this.damage(target.id,n,undefined,'ability',true,undefined,undefined,card??`ability:${ability}`,undefined,settled?false:undefined);if(r.applied&&r.damage>0)settled?.(target);this.abilityPulseDamage+=r.damage;if(r.died)this.mutations.kill(target,'direct');return r.died;},statuses:id=>this.mutations.statuses(id),consumeBurn:id=>this.mutations.consumeBurn(id),impede:t=>this.mutations.impedeWithFire(t),status:(t,k,n,burnDamage,producer)=>this.applyRigStatus(t,k,n,burnDamage,isCryoChillProducer(producer)?producer:undefined,producer==='scorched-fan'||producer==='ember-relay'||producer&&ABILITY_CATALOG[producer as keyof typeof ABILITY_CATALOG]?.rig==='pyro'?'pyro':producer==='live-wire'||producer&&ABILITY_CATALOG[producer as keyof typeof ABILITY_CATALOG]?.rig==='arc'?'arc':undefined,producer),launch:(t,x,y,owner,producer)=>this.mutations.launchAbility(t,x,y,owner,producer),has:id=>this.combat.hasMutation(id),reactorSetBonus:()=>familyBonuses(this.combat.build).reactor,orderedDashContacts:()=>Boolean(handlingOf(this.combat.build,'phase-drain')),dashThrough:(t,d)=>{this.support.dashCross(t);return this.mutations.dashThrough(t,d,this.punishableEnemy(this.enemies.getSnapshot(t.id)));},dashContact:(t,hit)=>this.mutations.dashContact(t.id,hit),dashCrossed:t=>this.support.dashCrossed(t),cardWorked:(card,at,outcome)=>{if(this.status==='playing')this.cardPaid(`boon:${card}`,at?.x??this.player.x,at?.y??this.player.y,false,outcome);},coreWorked:(core,at,outcome)=>{if(this.status==='playing')this.cardPaid(`ability:${core}`,at.x,at.y,false,outcome);},powerExpired:(at,actor)=>this.stationEvent({kind:'power-expired',at,actor}),prepareDeckVise:p=>{this.stationEvent({kind:'power-placed',at:p});return this.mutations.prepareDeckVise(p);},dashEnded:(p,start,contact)=>{this.mutations.dashEnded(p,start,contact);this.support.dashEnd(p,start);this.stationEvent({kind:'dash-land',from:start,to:p});},onDash:start=>{this.support.dashStart();this.combat.armBullRush();this.mutations.onDash(start);this.stationEvent({kind:'dash-start',at:start});},upgraded:id=>this.expedition.build.augmentUpgrades?.includes(id)??false,reload:()=>{if(this.combat.instantReload()){this.support.interruptReload();this.mutations.completedReload(this.player);}},emit:(ability,x,y)=>{const measured=ability.targetIds&&['tick','impact','burst','link','dash-end'].includes(ability.phase);const totalDamage=measured?this.abilityPulseDamage:undefined;if(measured)this.abilityPulseDamage=0;this.observeRigDrill(ability);this.presentation.push({type:'ability',ability:totalDamage===undefined?ability:{...ability,totalDamage},x,y});}});}
  /** World-space cursor point for placed abilities; null falls back to aim and maximum range. */
  get currentAimPoint(){return this.aimPoint && Object.freeze({...this.aimPoint});}
  setAimPoint(point:{x:number;y:number}|null){this.aimPoint=point&&Number.isFinite(point.x)&&Number.isFinite(point.y)?{...point}:null;this.abilities.setIntent(this.player.vx,this.player.vy,this.aimPoint);}
@@ -869,10 +873,51 @@ export class DepthGame {
  get encounterRemaining(){return this.director.snapshot.remaining+this.enemies.activeCount+this.enemies.reservedCount+this.pending.reduce((n,p)=>n+(p.type==='carrier'?4:1),0);}
  get safeguardStats(){return {...this.enemies.safeguardDiagnostics,blockedCombatRemovals:this.blockedCombatRemovals};}
  get canContinue(){const cp=this.suppressSave?null:loadCheckpoint(this.storage);if(!cp)return false;const c=new CombatSystem();c.setBuild(cp.build);return c.restoreRunResources(cp.resources);}
- newRun(seed=(this.runSequence=Math.imul(this.runSequence,1664525)+1013904223>>>0),options:ExpeditionStartOptions={}){this.nextRigDrill=null;this.blockedCombatRemovals=0;this.conditionsEnabled=options.shipConditions!==false;this.difficultyMode=difficultyId(options.difficulty??this.difficultyMode);const nextCombat=this.makeCombat();nextCombat.switchWeapon((options.version??3)===3&&!options.rig&&!options.rigSelect&&!options.startingBoon?'rifle':'shotgun');const nextExpedition=createExpedition(seed,nextCombat.getRunResources(),options);this.presentation.reset();this.discardCheckpoint();this.combat=nextCombat;this.expedition=nextExpedition;this.openSession();this.runStats.reset();this.lastRepair=undefined;this.combat.setBuild(this.expedition.build);this.syncKit(0);this.kills=0;this.elapsed=0;const combat=this.expedition.run.phase==='combat';this.enterRoom(combat);if(!combat)this.status='reward';if(this.checkpointState!=='clear-failed')this.save();}
- continueRun(){const cp=this.suppressSave?null:loadCheckpoint(this.storage);if(!cp)return false;const c=this.makeCombat();c.setBuild(cp.build);if(!c.restoreRunResources(cp.resources))return false;c.restoreProtocolTriggers(cp.protocolTriggers);this.combat=c;this.difficultyMode=difficultyId(cp.difficulty);this.expedition=restoreExpedition(cp);this.openSession();this.restorePaymentHistory(cp);this.unreadLessons=cp.unreadLessons??[];this.repeatReturnFit=cp.repeatReturnFit;this.rerollOwed=!!cp.rerollOwed;this.repeatCore=cp.repeatCore;this.repeatRecipe=cp.repeatRecipe;this.lastProtocolOutcomes={...cp.lastProtocolOutcomes};this.runStats.reset(cp.stats);this.lastRepair=cp.repairDecision;this.combat.setBuild(this.expedition.build);this.syncKit(cp.abilities?.overdriveCharge??0);this.kills=this.runStats.snapshot.kills.total;this.elapsed=Object.values(this.runStats.snapshot.roomTimeMs).reduce((a,b)=>a+b,0)/1000;this.enterRoom(false,true);this.nextRigDrill=cp.pendingRigDrill?{augment:cp.pendingRigDrill,depth:this.node.depth+1}:null;this.status=cp.run.phase==='route'?'route':'reward';this.checkpointState='saved';if(this.status==='route')this.finishChoice();return true;}
+ private survival?:InfiniteRun;
+ private bestTime=0;
+ get infiniteBest(){return this.bestTime;}
+ get infinite(){return this.survival?.snapshot(this.enemies.snapshot.enemies);}
+ get infiniteAssists(){return this.survival?.assists;}
+ setInfiniteAssists(options:InfiniteAssists){
+  if(this.status!=='paused'||!this.survival)return false;
+  this.survival.setAssists(options);
+  return true;
+ }
+ startInfinite(rig:RigId,seed:number,assists?:InfiniteAssists){
+  if(!Object.hasOwn(RIG_CATALOG,rig)||!Number.isInteger(seed)||seed<1||seed>0x7fffffff)return false;
+  this.nextRigDrill=null;
+  this.conditionsEnabled=false;
+  this.combat=this.makeCombat();
+  this.combat.switchWeapon('rifle');
+  this.combat.enableUnlimitedReserves();
+  // Use the full four-slot preset. The campaign graph, saves and profile never advance here.
+  this.expedition=createExpedition(seed,this.combat.getRunResources(),{version:2,rig});
+  this.survival=new InfiniteRun(seed,rig,assists);
+  this.openSession();
+  this.runStats.reset();
+  this.lastRepair=undefined;
+  this.combat.setBuild(this.expedition.build);
+  this.syncKit(0);
+  this.kills=0;
+  this.elapsed=0;
+  this.enterRoom(false);
+  return true;
+ }
+ chooseInfinite(index:number){
+  if(this.status!=='reward'||!this.survival?.choose(index,this.combat,this.abilities))return false;
+  this.expedition=Object.freeze({...this.expedition,build:this.combat.build});
+  this.status='playing';
+  this.hurtCooldown=Math.max(this.hurtCooldown,.65);
+  this.presentation.push({type:'boon',boon:'shield',x:this.player.x,y:this.player.y,radius:66,durationMs:650});
+  return true;
+ }
+ rerollInfinite(){
+  return this.status==='reward'&&!!this.survival?.reroll(this.combat.build);
+ }
+ newRun(seed=(this.runSequence=Math.imul(this.runSequence,1664525)+1013904223>>>0),options:ExpeditionStartOptions={}){this.survival=undefined;this.nextRigDrill=null;this.blockedCombatRemovals=0;this.conditionsEnabled=options.shipConditions!==false;this.difficultyMode=difficultyId(options.difficulty??this.difficultyMode);const nextCombat=this.makeCombat();nextCombat.switchWeapon((options.version??3)===3&&!options.rig&&!options.rigSelect&&!options.startingBoon?'rifle':'shotgun');const nextExpedition=createExpedition(seed,nextCombat.getRunResources(),options);this.presentation.reset();this.discardCheckpoint();this.combat=nextCombat;this.expedition=nextExpedition;this.openSession();this.runStats.reset();this.lastRepair=undefined;this.combat.setBuild(this.expedition.build);this.syncKit(0);this.kills=0;this.elapsed=0;const combat=this.expedition.run.phase==='combat';this.enterRoom(combat);if(!combat)this.status='reward';if(this.checkpointState!=='clear-failed')this.save();}
+ continueRun(){const cp=this.suppressSave?null:loadCheckpoint(this.storage);if(!cp)return false;const c=this.makeCombat();c.setBuild(cp.build);if(!c.restoreRunResources(cp.resources))return false;c.restoreProtocolTriggers(cp.protocolTriggers);this.survival=undefined;this.conditionsEnabled=true;this.combat=c;this.difficultyMode=difficultyId(cp.difficulty);this.expedition=restoreExpedition(cp);this.openSession();this.restorePaymentHistory(cp);this.unreadLessons=cp.unreadLessons??[];this.repeatReturnFit=cp.repeatReturnFit;this.rerollOwed=!!cp.rerollOwed;this.repeatCore=cp.repeatCore;this.repeatRecipe=cp.repeatRecipe;this.lastProtocolOutcomes={...cp.lastProtocolOutcomes};this.runStats.reset(cp.stats);this.lastRepair=cp.repairDecision;this.combat.setBuild(this.expedition.build);this.syncKit(cp.abilities?.overdriveCharge??0);this.kills=this.runStats.snapshot.kills.total;this.elapsed=Object.values(this.runStats.snapshot.roomTimeMs).reduce((a,b)=>a+b,0)/1000;this.enterRoom(false,true);this.nextRigDrill=cp.pendingRigDrill?{augment:cp.pendingRigDrill,depth:this.node.depth+1}:null;this.status=cp.run.phase==='route'?'route':'reward';this.checkpointState='saved';if(this.status==='route')this.finishChoice();return true;}
  retryLoadout(liaison?:ExpeditionStartOptions['liaison'],recipePin?:ExpeditionStartOptions['recipePin'],openingCore?:ExpeditionStartOptions['openingCore']){
-  if(this.status!=='dead')return false;
+  if(this.status!=='dead'||this.survival)return false;
   const {build,run}=this.expedition;
   // Division Protocol runs redraft their kit from the first Cache; only a legacy rig preset carries over.
   const options={...(build.rig?{rig:build.rig}:{}),difficulty:this.difficulty,version:run.version,liaison,recipePin,openingCore};
@@ -882,7 +927,7 @@ export class DepthGame {
   }
   try{this.newRun(undefined,options);return true;}catch{return false;}
  }
- private enterRoom(start=true,preserveCredit=false){this.blockedCombatRemovals=0;this.guardianReserve=undefined;this.guardianGroundUntil=0;this.guardianIngressClosure=undefined;this.escortInterceptUntil=0;this.spitterCrossing=undefined;this.consoleRelease=0;this.recoveryGrilleState=undefined;this.consoleExchange=undefined;this.broodStarted.clear();this.protectedStatuses.clear();this.protectedDamage.clear();this.exchangeHistory.clear();this.finalExchange=undefined;this.featuredVolleyUsed=false;this.earlyPressureAt=undefined;this.earlyPressureFollow=undefined;this.earlyHatchReversed=undefined;this.residentialLane=undefined;this.broodSupply=undefined;this.broodChoiceUsed=false;this.broodMarksShownAt=undefined;this.coverPreview=undefined;this.rackShutter=undefined;this.shaftApproach=undefined;this.shaftIngress=undefined;this.relayHeavyRecovered=this.relayHeavyRecovering=false;this.plateRifleHits=0;this.relayCrossfire=false;this.relayVolleyId=undefined;this.hiddenEnemiesMs=0;this.roomStartCredits=this.combat.snapshot.credits;this.usedContractMedkit=false;this.dodgeDrill=null;this.rigDrill=null;this.departures.clear();this.coverLesson=undefined;this.lastAbilityReady={};this.abilitySampleAt=-Infinity;this.deathReadySlot=undefined;this.platedLessonTarget=undefined;this.promptedWeapons=0;this.weaponLesson=undefined;this.stagedCover.clear();this.breakAnnounced=false;this.lastPriorityPoint=undefined;this.broodPodsDestroyed=0;this.broodCollapse=undefined;this.siegeBeat=-1;this.siegeRemainingMs=12000;this.relayBank=undefined;this.roomDamageLedger.clear();this.presentation.flush();this.presentation.reset();this.abilityPulseDamage=0;this.storySkipped=false;this.aimPoint=null;this.mutations.reset();this.support.reset();this.stations.reset();this.abilities.resetRoom();this.combat.setOverclock(false);this.node=this.findNode();this.runStats.enterRoom(this.node.id,preserveCredit);this.geometry=createExpeditionGeometry(this.node);this.navigation=new FacilityNavigation(this.geometry);this.prepareSiegePoint();
+ private enterRoom(start=true,preserveCredit=false){this.blockedCombatRemovals=0;this.guardianReserve=undefined;this.guardianGroundUntil=0;this.guardianIngressClosure=undefined;this.escortInterceptUntil=0;this.spitterCrossing=undefined;this.consoleRelease=0;this.recoveryGrilleState=undefined;this.consoleExchange=undefined;this.broodStarted.clear();this.protectedStatuses.clear();this.protectedDamage.clear();this.exchangeHistory.clear();this.finalExchange=undefined;this.featuredVolleyUsed=false;this.earlyPressureAt=undefined;this.earlyPressureFollow=undefined;this.earlyHatchReversed=undefined;this.residentialLane=undefined;this.broodSupply=undefined;this.broodChoiceUsed=false;this.broodMarksShownAt=undefined;this.coverPreview=undefined;this.rackShutter=undefined;this.shaftApproach=undefined;this.shaftIngress=undefined;this.relayHeavyRecovered=this.relayHeavyRecovering=false;this.plateRifleHits=0;this.relayCrossfire=false;this.relayVolleyId=undefined;this.hiddenEnemiesMs=0;this.roomStartCredits=this.combat.snapshot.credits;this.usedContractMedkit=false;this.dodgeDrill=null;this.rigDrill=null;this.departures.clear();this.coverLesson=undefined;this.lastAbilityReady={};this.abilitySampleAt=-Infinity;this.deathReadySlot=undefined;this.platedLessonTarget=undefined;this.promptedWeapons=0;this.weaponLesson=undefined;this.stagedCover.clear();this.breakAnnounced=false;this.lastPriorityPoint=undefined;this.broodPodsDestroyed=0;this.broodCollapse=undefined;this.siegeBeat=-1;this.siegeRemainingMs=12000;this.relayBank=undefined;this.roomDamageLedger.clear();this.presentation.flush();this.presentation.reset();this.abilityPulseDamage=0;this.storySkipped=false;this.aimPoint=null;this.mutations.reset();this.support.reset();this.stations.reset();this.abilities.resetRoom();this.combat.setOverclock(false);this.node=this.findNode();this.runStats.enterRoom(this.expedition.run.currentNodeId,preserveCredit);this.geometry=createExpeditionGeometry(this.node);this.navigation=new FacilityNavigation(this.geometry);this.survival?.enter(this.geometry);this.prepareSiegePoint();
  this.gateStaged=false;this.holdTeachingUntil=0;this.holdTeachingGraceUntil=0;this.holdCornerDashUsed=false;this.heldSiegeBeat=-1;this.gateHold=undefined;this.gateGraceUntil=0;this.gatePreviousStrikes.clear();this.spawnNavigation.clear();
  this.gatePads=this.node.templateId==='safety-interlock-station'?floorChoicePair(this.geometry,this.geometry.playerSpawn,p=>this.navigation.reachable(p),64,128):[];
  this.relayBanks=[];this.relayRoutes=[];this.relayShelterStep=undefined;
@@ -930,7 +975,7 @@ export class DepthGame {
  this.entrySuit=this.combat.snapshot.health+this.combat.snapshot.armor;}
  pause(){if(this.status==='playing'){this.status='paused';this.player.moving=false;}}
  resume(){if(this.status==='paused')this.status='playing';}
- menu(){this.finishRigDrill();this.status='menu';this.player.moving=false;}
+ menu(){this.finishRigDrill();this.survival=undefined;this.status='menu';this.player.moving=false;}
  unreadLessons:readonly ClosingLesson[]=[];
  repeatReturnFit:'a'|'b'|undefined;
  /** A retired card's free reroll that is waiting for room in the reroll store. */
@@ -962,15 +1007,15 @@ export class DepthGame {
   this.repeatReturnFit=fit;
   if(this.status==='reward'||this.status==='route')this.save();
  }
- private save(){const build=this.expedition.build,run=this.expedition.run;
+ private save(){if(this.survival)return;const build=this.expedition.build,run=this.expedition.run;
  const retired=build.stationCards?.filter(id=>!isPayableStationCard(id))??[];
  const history=Object.fromEntries([...this.paymentHistory].filter(([id,fit])=>paymentSignature(build,id)===fit));
  const unread=run.phase==='reward'?this.unreadLessons.filter(lesson=>paymentSignature(build,lesson.id.replace(/^boon:/,'').split('#')[0])):[];
  const result=saveCheckpoint(this.storage,{version:1,paymentHistory:history,...(retired.length?{retiredCards:retired}:{}),...(retired.length&&this.rerollOwed?{rerollOwed:true}:{}),...(unread.length?{unreadLessons:unread}:{}),...(this.repeatReturnFit&&run.recipePin==='return-round'?{repeatReturnFit:this.repeatReturnFit}:{}),...(this.repeatCore&&run.phase!=='rig-select'&&kitOf(build).tactical!==this.repeatCore?{repeatCore:this.repeatCore}:{}),...(this.repeatRecipe&&run.recipePin===this.repeatRecipe&&!build.stationCards?.includes(this.repeatRecipe)?{repeatRecipe:this.repeatRecipe}:{}),difficulty:this.difficulty,savedAt:Math.round(this.elapsed*1000),...expeditionSaveFields(this.expedition,this.combat.protocolTriggers),...(Object.keys(this.lastProtocolOutcomes).length?{lastProtocolOutcomes:this.lastProtocolOutcomes}:{}),...(this.lastRepair?{repairDecision:this.lastRepair}:{}),...(this.nextRigDrill&&['reward','route'].includes(this.expedition.run.phase)?{pendingRigDrill:this.nextRigDrill.augment}:{}),abilities:{overdriveCharge:this.abilities.snapshot.overdrive.charge},stats:this.stats});if(result.status==='saved'){this.suppressSave=false;this.checkpointState='saved';}else if(result.status==='unavailable'||result.status==='invalid'){if(this.checkpointState!=='clear-failed')this.checkpointState=this.storage?'save-failed':'unavailable';}}
  /** Cards of the pending draft (starting Cache, Division Cache, Logistics drop or Overclock Module). */
- get rewardOffers():readonly DraftOffer[]{return this.status==='reward'?expeditionRewardOffers(this.expedition):[];}
+ get rewardOffers():readonly DraftOffer[]{return !this.survival&&this.status==='reward'?expeditionRewardOffers(this.expedition):[];}
  /** Source of the pending draft, or null when the current reward is not a draft. */
- get rewardSource():RewardSourceId|null{return this.status==='reward'?expeditionRewardSource(this.expedition):null;}
+ get rewardSource():RewardSourceId|null{return !this.survival&&this.status==='reward'?expeditionRewardSource(this.expedition):null;}
  get activeHazard(){return expeditionActiveHazard(this.expedition,this.node.depth);}
  /** The ability a lockout wager names for this room. It is locked only for the first `lockMs` of the fight: a whole room without it cost the bot 29 more damage and two of three deaths. */
  get hazardLockAbility(){return this.activeHazard==='lockout'?expeditionHazardLock(this.expedition):null;}
@@ -999,9 +1044,9 @@ export class DepthGame {
  /** The card a named-part signal's Cache will hold, with the build it meets, so the signal can name what it replaces. */
  partPreview(key?:string){if(this.status!=='reward')return null;try{return expeditionPartPreview(this.expedition,key);}catch{return null;}}
  /** The follow-up that brought the player to the Cache on screen, or null. */
- get cacheStep(){return this.status==='reward'?expeditionCacheStep(this.expedition):null;}
+ get cacheStep(){return !this.survival&&this.status==='reward'?expeditionCacheStep(this.expedition):null;}
  /** Credits for declining the pending Cache (35 for passing on its cards, 60 when it is empty), or 0 when it cannot be declined. */
- get salvageValue():number{return this.status==='reward'?expeditionSalvageValue(this.expedition):0;}
+ get salvageValue():number{return !this.survival&&this.status==='reward'?expeditionSalvageValue(this.expedition):0;}
  get pendingRewardChoice():string|null{return this.expedition.run.pendingChoice??null;}
  /** Handling form held with the pending reward (`handlingVariants.ts`), or null. Used when resuming the form step. */
  get pendingRewardForm():HandlingForm|null{const decision=this.pendingRewardDecision;return decision==='a'||decision==='b'?decision:null;}
@@ -1270,7 +1315,29 @@ export class DepthGame {
   if(this.status!=='route'||this.node.templateId!=='manual-control-chamber')return false;
   this.expedition=authorizeExpeditionDestruction(this.expedition);this.enterRoom();return true;
  }
- private collectLoot(sweep=false){for(const p of this.pickups.snapshot){const c=this.pickups.collect(p.id,sweep?p:this.player,{pickupEfficiency:DIFFICULTIES[this.difficulty].pickups});if(!c.collected)continue;const r=c.reward;if(r.kind==='health')this.combat.restoreHealth(r.amount);else if(r.kind==='armor')this.combat.restoreArmor(r.amount);else if(r.kind==='ammo')this.combat.collectAmmoPack();else if(r.kind==='grenade')this.combat.addGrenades(r.amount);else{const credits=Math.max(1,Math.round(r.amount*.15));this.combat.setCredits(this.combat.snapshot.credits+credits);this.runStats.recordCredits(credits);}this.presentation.push({type:'pickup',x:p.x,y:p.y});}}
+ private collectLoot(sweep=false){
+  const pickupEfficiency=this.survival?1:DIFFICULTIES[this.difficulty].pickups;
+  for(const p of this.pickups.snapshot){
+   const c=this.pickups.collect(p.id,sweep?p:this.player,{pickupEfficiency});
+   if(!c.collected)continue;
+   const r=c.reward;
+   if(r.kind==='xp'){
+    if(this.survival)this.survival.xp+=r.amount;
+   }else if(r.kind==='health')this.combat.restoreHealth(r.amount);
+   else if(r.kind==='armor')this.combat.restoreArmor(r.amount);
+   else if(r.kind==='ammo')this.combat.collectAmmoPack();
+   else if(r.kind==='grenade'){
+    this.combat.addGrenades(r.amount);
+    if(this.survival?.openCache(p.id,this.pickups))
+     this.presentation.push({type:'boon',boon:'charge',x:p.x,y:p.y,radius:100});
+   }else{
+    const credits=Math.max(1,Math.round(r.amount*.15));
+    this.combat.setCredits(this.combat.snapshot.credits+credits);
+    this.runStats.recordCredits(credits);
+   }
+   this.presentation.push({type:'pickup',x:p.x,y:p.y,shardXp:r.kind==='xp'?r.amount:undefined});
+  }
+ }
 
  route(id:string,detour?:DetourChoice,augment?:string){
   if(this.status!=='route'||this.node.templateId==='manual-control-chamber')return;
@@ -1976,12 +2043,15 @@ export class DepthGame {
  try{for(const hit of damage)this.damageOutsideMutation(e.enemyId,hit.amount,hit.source,false,hit.card,hit.unboosted);}finally{this.replayingWound=false;}
  const target=this.targets().find(t=>t.id===e.enemyId);
  if(target)for(const status of statuses)this.applyRigStatus(target,status.kind,status.amount,status.burnDamage,status.cryo,status.native,status.producer);
- }else if(e.type==='melee-miss'||e.type==='recovery-stagger'){if(e.type==='melee-miss')this.support.meleeMiss(e.enemyId);this.presentation.push({type:e.type,id:e.enemyId,x:e.x,y:e.y});}else if(e.type==='ready-shove'){this.support.clearWalk();const point=this.moveCorpse(this.player,e.x,e.y);this.player.x=point.x;this.player.y=point.y;}else if(e.type==='death'){if(e.guardian)this.guardianGround(e.enemyId,e.beat);if(e.enemyType==='carrier'&&!this.broodStarted.has(e.enemyId))this.director.reportWorkshopBroodLeaderDefeated(e.beat,e);if(e.priority&&e.beat!==undefined){this.lastPriorityPoint={x:e.x,y:e.y};const bend=this.reserveBend(e);
+ }else if(e.type==='melee-miss'||e.type==='recovery-stagger'){if(e.type==='melee-miss')this.support.meleeMiss(e.enemyId);this.presentation.push({type:e.type,id:e.enemyId,x:e.x,y:e.y});}else if(e.type==='ready-shove'){this.support.clearWalk();const point=this.moveCorpse(this.player,e.x,e.y);this.player.x=point.x;this.player.y=point.y;}else if(e.type==='death'){if(e.guardian)this.guardianGround(e.enemyId,e.beat);if(!this.survival&&e.enemyType==='carrier'&&!this.broodStarted.has(e.enemyId))this.director.reportWorkshopBroodLeaderDefeated(e.beat,e);if(!this.survival&&e.priority&&e.beat!==undefined){this.lastPriorityPoint={x:e.x,y:e.y};const bend=this.reserveBend(e);
  const cut=this.director.reportPriorityDefeated(e.beat,e,this.authoredViewTarget);
  if(cut){
   if(bend)this.reserveBendRecoil={...bend,at:this.elapsed,room:this.roomRevision};
   this.encounterEvents([cut]);
- }}const training=this.dodgeDrill?.id===e.enemyId||this.rigDrill?.ids.includes(e.enemyId);if(!training){this.kills++;this.runStats.recordKill(e.enemyType);}const reward=training?0:Math.max(1,Math.round(e.reward*.15));const retreating=this.departures.get(e.enemyId)?.escort;const credits=retreating?Math.floor(reward/2):reward;this.runStats.recordCredits(credits);this.combat.setCredits(this.combat.snapshot.credits+credits);if(e.fodder&&!training&&++this.fodderKills%FODDER_SIPHON_KILLS===0)this.combat.restoreArmor(FODDER_SIPHON_ARMOR);if(!retreating&&!training)this.pickups.rollEnemyDrop(e.enemyType,e.x,e.y,e.dropChance/(ENEMIES[e.enemyType].dropChance||1));this.presentation.push({type:'corpse',guardian:e.guardian,pod:e.pod,encounterCue:e.priority?'priority':undefined,id:e.enemyId,x:e.x,y:e.y,vx:e.impulse?.x??0,vy:e.impulse?.y??0,family:e.enemyType,elite:e.elite});}else if(e.type==='contact-attack'&&this.dodgeDrill?.id===e.enemyId){const drill=this.dodgeDrill;drill.caught=(drill.caught??0)+1;if(drill.caught>=3)this.finishAwakeningDrill(false);}else if(e.type==='contact-attack'){const attacker=this.enemies.getSnapshot(e.enemyId);this.hurt(e.damage,attacker??undefined,{source:e.attack==='charge'?'enemy-charge':'enemy-contact',enemyFamily:e.enemyType},attacker?.champion,e.enemyId); }else if(e.type==='melee-warning'){this.presentation.push({type:'enemy-warning',id:e.enemyId,family:e.enemyType,x:e.x,y:e.y,angle:e.angle,meleeShape:e.shape,dangerWeight:'low',durationMs:e.durationMs});}else if(e.type==='melee-strike'){const drill=this.dodgeDrill;if(drill?.id===e.enemyId)drill.evaded=drill.entered&&!meleeStrikeContains(e.shape,e.x,e.y,e.angle,this.player.x,this.player.y,this.player.radius);this.presentation.push({type:'enemy-attack',arrivalSwing:e.arrivalSwing?'strike':undefined,id:e.enemyId,family:e.enemyType,x:e.x,y:e.y,angle:e.angle,meleeShape:e.shape,dangerWeight:'low'});}else if(e.type==='spawn-request'){
+ }}const training=this.dodgeDrill?.id===e.enemyId||this.rigDrill?.ids.includes(e.enemyId);if(!training){this.kills++;this.runStats.recordKill(e.enemyType);}
+ if(this.survival)this.survival.kill(e,this.kills,this.pickups,this.combat);
+ else{const reward=training?0:Math.max(1,Math.round(e.reward*.15));const retreating=this.departures.get(e.enemyId)?.escort;const credits=retreating?Math.floor(reward/2):reward;this.runStats.recordCredits(credits);this.combat.setCredits(this.combat.snapshot.credits+credits);if(e.fodder&&!training&&++this.fodderKills%FODDER_SIPHON_KILLS===0)this.combat.restoreArmor(FODDER_SIPHON_ARMOR);if(!retreating&&!training)this.pickups.rollEnemyDrop(e.enemyType,e.x,e.y,e.dropChance/(ENEMIES[e.enemyType].dropChance||1));}
+ this.presentation.push({type:'corpse',guardian:e.guardian,pod:e.pod,encounterCue:e.priority?'priority':undefined,id:e.enemyId,x:e.x,y:e.y,vx:e.impulse?.x??0,vy:e.impulse?.y??0,family:e.enemyType,elite:e.elite});}else if(e.type==='contact-attack'&&this.dodgeDrill?.id===e.enemyId){const drill=this.dodgeDrill;drill.caught=(drill.caught??0)+1;if(drill.caught>=3)this.finishAwakeningDrill(false);}else if(e.type==='contact-attack'){const attacker=this.enemies.getSnapshot(e.enemyId);this.hurt(e.damage,attacker??undefined,{source:e.attack==='charge'?'enemy-charge':'enemy-contact',enemyFamily:e.enemyType},attacker?.champion,e.enemyId); }else if(e.type==='melee-warning'){this.presentation.push({type:'enemy-warning',id:e.enemyId,family:e.enemyType,x:e.x,y:e.y,angle:e.angle,meleeShape:e.shape,dangerWeight:'low',durationMs:e.durationMs});}else if(e.type==='melee-strike'){const drill=this.dodgeDrill;if(drill?.id===e.enemyId)drill.evaded=drill.entered&&!meleeStrikeContains(e.shape,e.x,e.y,e.angle,this.player.x,this.player.y,this.player.radius);this.presentation.push({type:'enemy-attack',arrivalSwing:e.arrivalSwing?'strike':undefined,id:e.enemyId,family:e.enemyType,x:e.x,y:e.y,angle:e.angle,meleeShape:e.shape,dangerWeight:'low'});}else if(e.type==='spawn-request'){
  const broodChoice=e.pod&&this.node.templateId==='swarm-junction'&&!this.broodChoiceUsed;
  const point=broodChoice?this.stageBroodChoice(e.requestIndex,e):e;
  // The only non-pod spawn requests are the Carrier's reserved children on death.
@@ -1992,7 +2062,7 @@ export class DepthGame {
  }});
  if(broodChoice&&e.requestIndex===1)this.broodChoiceUsed=true;
  }else if(e.type==='attack-warning'){
-  if(e.enemyType==='carrier'){this.broodPodsDestroyed=0;this.broodStarted.add(e.enemyId);}
+  if(e.enemyType==='carrier'&&!this.survival){this.broodPodsDestroyed=0;this.broodStarted.add(e.enemyId);}
   this.presentation.push({type:'enemy-warning',id:e.enemyId,family:e.enemyType,x:e.x,y:e.y,targetX:e.targetX,targetY:e.targetY,durationMs:e.durationMs,radius:32});
   if(e.spread){
    const away=this.node.depth<=3?e:{x:2*this.player.x-e.x,y:2*this.player.y-e.y};
@@ -2157,7 +2227,10 @@ export class DepthGame {
  this.sampleAbilityReadiness();
  this.deathReadySlot=(['dash','tactical','power','overdrive'] as const)
   .find(slot=>this.elapsed-(this.lastAbilityReady[slot]??-Infinity)<=1);
- this.finishRigDrill();this.expedition=defeatExpedition(this.expedition);this.status='dead';this.rememberExpedition();this.player.moving=false;this.director.reportPlayerDefeated();this.bullets=[];this.pools=[];this.support.reset();this.abilities.resetRoom();this.combat.setOverclock(false);this.discardCheckpoint();}}
+ this.finishRigDrill();
+ if(this.survival)this.bestTime=this.survival.finish(this.elapsed,Math.max(this.bestTime,readInfiniteBest(this.storage)),this.storage);
+ else{this.expedition=defeatExpedition(this.expedition);this.rememberExpedition();this.discardCheckpoint();}
+ this.status='dead';this.player.moving=false;this.director.reportPlayerDefeated();this.bullets=[];this.pools=[];this.support.reset();this.abilities.resetRoom();this.combat.setOverclock(false);}}
  reload(angle=this.player.angle){
   if(this.status!=='playing')return;
   const before=this.combat.snapshot,point={x:this.player.x,y:this.player.y};
@@ -2979,14 +3052,74 @@ export class DepthGame {
   }
  }
 
+ private infiniteInput(run:InfiniteRun,input:GameInput,ms:number):GameInput{
+  const {autoFire,autoCast}=run.assists;
+  const target=run.aim(ms,this.player,this.enemies.snapshot.enemies,this.geometry,this.combat);
+  const manual=input.fire&&input.angle!==null&&!input.autoAim;
+  if(autoFire&&!manual){
+   input={...input,angle:target?.angle??null,aimPoint:target?.point??null,fire:!!target?.safe,autoAim:false};
+  }
+  if(input.angle!==null&&Number.isFinite(input.angle))this.player.angle=input.angle;
+  if(autoCast&&target){
+   const facing=this.player.angle;
+   if(!manual)this.player.angle=target.angle;
+   this.abilities.setIntent(input.x,input.y,manual?input.aimPoint??null:target.point);
+   run.autoCast(target.distance,this.abilities,slot=>this.useAbility(slot));
+   this.player.angle=facing;
+  }
+  return input;
+ }
+
+ private updateInfinite(run:InfiniteRun,ms:number,fire:boolean){
+  for(const spawn of run.director.update(ms,this.player,this.enemies,this.pending)){
+   this.pending.push(spawn);
+   this.presentation.push({type:'enemy-warning',x:spawn.x,y:spawn.y,durationMs:spawn.delay,
+    radius:spawn.elite?55:32,encounterCue:spawn.elite?'priority':undefined});
+  }
+  run.supplies(ms,this.player,this.pickups);
+  const leak=run.leak(ms,this.player,this.elapsed,this.geometry);
+  if(leak)for(const point of leak.points){
+   const {radius,warningMs}=leak;
+   if(warningMs)this.presentation.push({type:'enemy-warning',...point,radius,durationMs:warningMs});
+   else{
+    this.presentation.push({type:'acid',...point,radius});
+    const damage=9+Math.min(15,Math.floor(this.elapsed/60));
+    this.pools.push({id:++this.poolId,...point,radius,warning:0,life:2.1,damage,tick:0,leak:true});
+   }
+  }
+  run.draft.battery.advance(ms,fire||run.assists.autoFire,{
+   player:this.player,enemies:this.enemies.snapshot.enemies,
+   visible:(from,to)=>hasClearExpeditionShot(this.geometry,from,to),
+   effect:(boon,at,to,radius)=>this.presentation.push({type:'boon',boon,x:at.x,y:at.y,targetX:to?.x,targetY:to?.y,radius}),
+   strike:(enemy,amount,status)=>{
+    const target=this.targets().find(t=>t.id===enemy.id);
+    if(!target)return;
+    const hit=this.damage(enemy.id,amount,undefined,'boon');
+    if(hit.died){this.mutations.kill(target,'secondary');return;}
+    if(!hit.applied||!status)return;
+    if(status==='launch'){
+     const angle=Math.atan2(enemy.y-this.player.y,enemy.x-this.player.x);
+     this.mutations.launchAbility(target,Math.cos(angle)*380,Math.sin(angle)*380);
+    }else this.applyRigStatus(target,status,status==='chill'?1:status==='shock'?350:850);
+   }
+  });
+  this.mutations.pruneInfiniteHistory(this.bullets);
+  this.syncOverclock();
+  if(run.ready(ms,this.combat.build)){
+   this.presentation.flush();
+   this.status='reward';
+  }
+ }
+
  private discharge(ms:number){
   this.gunneryReleaseStep=ms;
   try{return this.combat.fire(this.player.angle);}finally{this.gunneryReleaseStep=0;}
  }
 
- private updateStep(deltaMs:number,input:GameInput){if(this.status!=='playing')return;if(!Number.isFinite(deltaMs))return;const ms=Math.min(50,Math.max(0,deltaMs)),dt=ms/1000;const weaponOverclock=this.abilities.overclocked,hostileMs=this.abilities.hostileDelta(ms),hostileScale=ms?hostileMs/ms:1;this.presentation.update(ms);this.runStats.update(ms,this.expedition.run.currentNodeId);this.elapsed+=dt;if(this.hasExpansionStation())this.stations.advance(this.elapsed*1000,this.stationHost);this.support.update(ms);this.exchangeHistory.sample(this.player,this.elapsed);if(this.elapsed-this.abilitySampleAt>=.1)this.sampleAbilityReadiness();this.heavyHitGrace=Math.max(0,this.heavyHitGrace-dt);this.hurtCooldown=Math.max(0,this.hurtCooldown-dt);const length=Math.max(1,Math.hypot(input.x,input.y));const speed=this.roomCondition?.marineStagger?0:220;this.roomCondition?.advance(ms);if(input.aimPoint!==undefined)this.aimPoint=input.aimPoint;this.abilities.setIntent(input.x,input.y,this.aimPoint);const frameX=this.player.x,frameY=this.player.y;const surge=this.support.surge();const nativeMul=this.abilities.moveSpeedMultiplier*this.mutations.surgeMultiplier();const speedMul=nativeMul*surge;const baseline=surge>1&&!this.abilities.dashing?this.conditionWalk(input.x/length*speed*nativeMul,input.y/length*speed*nativeMul,dt):undefined;const moved=this.conditionWalk(input.x/length*speed*speedMul,input.y/length*speed*speedMul,dt);this.player.vx=dt?(moved.x-this.player.x)/dt:0;this.player.vy=dt?(moved.y-this.player.y)/dt:0;this.player.moving=Math.hypot(this.player.vx,this.player.vy)>3;this.player.x=moved.x;this.player.y=moved.y;if(!this.abilities.dashing){this.support.movement({x:frameX,y:frameY},moved,input.x||input.y?'walk':'idle',baseline);if(frameX!==moved.x||frameY!==moved.y)this.stationEvent({kind:'foot-path',from:{x:frameX,y:frameY},to:moved});}this.tickFloorObjectives(ms);
-  if(input.angle!==null&&Number.isFinite(input.angle))this.player.angle=input.angle;else if(input.autoAim){const q=this.boss.snapshot,target=this.targets().filter(t=>(t.id!==-1||q.vulnerable)&&Math.hypot(t.x-this.player.x,t.y-this.player.y)<(this.condition?.id==='dark'?CONDITION_LIGHT_RADIUS:720)&&hasClearExpeditionShot(this.geometry,this.player,t)).sort((a,b)=>Math.hypot(a.x-this.player.x,a.y-this.player.y)-Math.hypot(b.x-this.player.x,b.y-this.player.y))[0];if(target)this.player.angle=Math.atan2(target.y-this.player.y,target.x-this.player.x);}
-  this.feedbackBatch=true;try{this.abilities.update(ms,this.activeHazard==='jam'?DRAFT_TUNING.hazard.rechargeRate:1);}finally{this.flushFeedback();}this.player.vx=dt?(this.player.x-frameX)/dt:0;this.player.vy=dt?(this.player.y-frameY)/dt:0;this.player.moving=Math.hypot(this.player.vx,this.player.vy)>3;this.syncOverclock(weaponOverclock);if(this.status!=='playing')return;
+ private updateStep(deltaMs:number,input:GameInput){if(this.status!=='playing')return;if(!Number.isFinite(deltaMs))return;const ms=Math.min(50,Math.max(0,deltaMs)),dt=ms/1000;const weaponOverclock=this.abilities.overclocked,hostileMs=this.abilities.hostileDelta(ms),hostileScale=ms?hostileMs/ms:1;this.presentation.update(ms);this.runStats.update(ms,this.expedition.run.currentNodeId);this.elapsed+=dt;if(this.hasExpansionStation())this.stations.advance(this.elapsed*1000,this.stationHost);this.support.update(ms);this.exchangeHistory.sample(this.player,this.elapsed);if(this.elapsed-this.abilitySampleAt>=.1)this.sampleAbilityReadiness();this.heavyHitGrace=Math.max(0,this.heavyHitGrace-dt);this.hurtCooldown=Math.max(0,this.hurtCooldown-dt);const length=Math.max(1,Math.hypot(input.x,input.y));const speed=this.roomCondition?.marineStagger?0:220*(this.survival?.speed??1);this.roomCondition?.advance(ms);if(input.aimPoint!==undefined)this.aimPoint=input.aimPoint;this.abilities.setIntent(input.x,input.y,this.aimPoint);const frameX=this.player.x,frameY=this.player.y;const surge=this.support.surge();const nativeMul=this.abilities.moveSpeedMultiplier*this.mutations.surgeMultiplier();const speedMul=nativeMul*surge;const baseline=surge>1&&!this.abilities.dashing?this.conditionWalk(input.x/length*speed*nativeMul,input.y/length*speed*nativeMul,dt):undefined;const moved=this.conditionWalk(input.x/length*speed*speedMul,input.y/length*speed*speedMul,dt);this.player.vx=dt?(moved.x-this.player.x)/dt:0;this.player.vy=dt?(moved.y-this.player.y)/dt:0;this.player.moving=Math.hypot(this.player.vx,this.player.vy)>3;this.player.x=moved.x;this.player.y=moved.y;if(!this.abilities.dashing){this.support.movement({x:frameX,y:frameY},moved,input.x||input.y?'walk':'idle',baseline);if(frameX!==moved.x||frameY!==moved.y)this.stationEvent({kind:'foot-path',from:{x:frameX,y:frameY},to:moved});}this.tickFloorObjectives(ms);
+  if(this.survival&&(this.survival.assists.autoFire||this.survival.assists.autoCast))input=this.infiniteInput(this.survival,input,ms);
+  else if(input.angle!==null&&Number.isFinite(input.angle))this.player.angle=input.angle;else if(input.autoAim){const q=this.boss.snapshot,target=this.targets().filter(t=>(t.id!==-1||q.vulnerable)&&Math.hypot(t.x-this.player.x,t.y-this.player.y)<(this.condition?.id==='dark'?CONDITION_LIGHT_RADIUS:720)&&hasClearExpeditionShot(this.geometry,this.player,t)).sort((a,b)=>Math.hypot(a.x-this.player.x,a.y-this.player.y)-Math.hypot(b.x-this.player.x,b.y-this.player.y))[0];if(target)this.player.angle=Math.atan2(target.y-this.player.y,target.x-this.player.x);}
+  this.feedbackBatch=true;try{this.abilities.update(ms,this.survival?.recharge??(this.activeHazard==='jam'?DRAFT_TUNING.hazard.rechargeRate:1));}finally{this.flushFeedback();}this.player.vx=dt?(this.player.x-frameX)/dt:0;this.player.vy=dt?(this.player.y-frameY)/dt:0;this.player.moving=Math.hypot(this.player.vx,this.player.vy)>3;this.syncOverclock(weaponOverclock);if(this.status!=='playing')return;
   const reloadBefore=this.combat.snapshot;this.combat.regenerateReserves(ms);this.combat.update(ms,input.fire);if(reloadBefore.reloading&&!this.combat.snapshot.reloading&&this.combat.snapshot.magazine>reloadBefore.magazine){this.mutations.completedReload(this.player);this.support.reloaded();}if(input.fire){const shots=this.discharge(ms);if(shots.length){this.runStats.recordShot();const hitReceipt={hit:false,swap:this.combat.weaponSwapRevision,support:this.support.shot(shots[0].weaponId,this.player,this.player.angle)};this.presentation.push({type:'shot',x:this.player.x,y:this.player.y,weapon:shots[0].weaponId,angle:this.player.angle});for(const request of shots)this.bullets.push({sourceX:this.player.x,sourceY:this.player.y,x:this.player.x,y:this.player.y,life:2,kind:'player',request,hitReceipt,tracker:new ProjectileHitTracker(request.penetration)});}}this.combat.reloadIfEmpty();
   const previousTargets=this.previousTargetPositions;
   this.previousTargetSample=ms>0?{revision:this.roomRevision,at:this.elapsed,ms}:undefined;
@@ -3008,7 +3141,7 @@ export class DepthGame {
     if(hatch)this.earlyHatchReversed={breach:hatch,at:this.elapsed,remainingMs:Math.max(0,(follow.at-this.elapsed)*1000)};
    }
   }
-  this.updateCleanup(ms);
+  if(!this.survival)this.updateCleanup(ms);
   if(this.guardianIngressClosure&&this.elapsed>=this.guardianIngressClosure.at){
    this.presentation.push(this.guardianIngressClosure.effect);
    this.guardianIngressClosure=undefined;
@@ -3051,13 +3184,15 @@ export class DepthGame {
    pool.tick=.5;
    if(pool.spitterOpening)this.presentation.push({type:'acid',x:pool.x,y:pool.y,radius:pool.radius});
    if(Math.hypot(pool.x-this.player.x,pool.y-this.player.y)<pool.radius+16&&
-    (!pool.spitterOpening||hasClearExpeditionShot(this.geometry,pool,this.player)))
-    this.hurt(pool.damage,pool,{source:'acid-pool',enemyFamily:pool.spitterOpening?'spitter':'queen'});
+    (!(pool.spitterOpening||pool.leak)||hasClearExpeditionShot(this.geometry,pool,this.player)))
+    this.hurt(pool.damage,pool,{source:'acid-pool',enemyFamily:pool.leak?undefined:pool.spitterOpening?'spitter':'queen'});
   }
   this.pools=this.pools.filter(p=>p.life>0);if(this.status!=='playing')return;
-  this.pickups.update(ms,this.player,{magnetEnabled:true,magnetRange:familyBonuses(this.combat.build).recovery?144:120});this.collectLoot();
+  this.pickups.update(ms,this.player,this.survival?{magnetEnabled:true,magnetRange:this.survival.magnetRange,magnetSpeed:540}:
+   {magnetEnabled:true,magnetRange:familyBonuses(this.combat.build).recovery?144:120});this.collectLoot();
   this.tickRecoveryGrille();
   this.spawnPending(hostileMs);
+  if(this.survival)return this.updateInfinite(this.survival,ms,input.fire);
   this.lookForWeaponLessons();
   const shaftCrawlerSlots=this.node.templateId==='service-shaft-landing'?Math.max(0,3
    -this.enemies.snapshot.enemies.filter(enemy=>enemy.type==='crawler').length

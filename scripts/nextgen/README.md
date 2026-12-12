@@ -9,6 +9,7 @@ Captures staged production scenes (including the DOM HUD) at High graphics quali
 ```sh
 npm run capture -- --label=review --scenarios=all
 npm run capture -- --label=ui --scenarios=title,title-settings,starting-boon,reward,route,pause,dead,shop
+npm run capture -- --label=infinite --scenarios=infinite-setup,infinite-deck,infinite-freight,infinite-supply,infinite-hunt,infinite-draft,infinite-elite,infinite-evolution,infinite-surge,infinite-pause,infinite-results
 npm run capture -- --label=combat --scenarios=combat-calm:armory,combat-heavy:armory --burst=6 --step-ms=150
 npm run capture -- --label=perk-motion --scenarios=perk-arc,perk-arc-low,perk-cryo,perk-fire,perk-support,perk-support-reduced --burst=3 --step-ms=90
 npm run capture -- --label=compare --compare=before-label,after-label

@@ -27,9 +27,7 @@ export function ingressCandidate(x:number,y:number,index:number):Point {
 
 /** Perimeter solids sit outside authored bounds, preserving authored clearance. */
 export function createExpeditionGeometry(node: RunNode): ExpeditionGeometry {
-  const template = ROOM_TEMPLATES[node.templateId];
-  if (!template) throw new Error('Unknown expedition room template.');
-  return createRoomTemplateGeometry(template,node.id);
+  return createRoomTemplateGeometry(expeditionTemplate(node),node.id);
 }
 
 /** Shared pure construction also lets authoring checks inspect an unregistered plan. */
@@ -121,7 +119,7 @@ export function canTraverseExpedition(geometry: ExpeditionGeometry, from: Point,
 }
 
 export function expeditionTemplate(node: RunNode): RoomTemplate {
-  const template = ROOM_TEMPLATES[node.templateId];
+  const template = node.arena ?? ROOM_TEMPLATES[node.templateId];
   if (!template) throw new Error('Unknown expedition room template.');
   return template;
 }

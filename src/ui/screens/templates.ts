@@ -1,3 +1,5 @@
+import {infiniteHowTo, infiniteLoadout, infiniteRecap} from './infinite';
+import {getInfinite, survivalTime} from '../gameAdapter';
 import { createBuild } from '../../game/roguelike/builds';
 import {stationMove} from '../stations/gunnery';
 import type {BuildState} from '../../game/roguelike/types';
@@ -919,6 +921,7 @@ export function buildIcons(game: DepthGame, recap = false): string {
 
 function pauseWeapons(game: DepthGame): string {
   const {weapon, ammo, behavior} = getWeaponInventory(game);
+  const infinite = getInfinite(game);
   const ids = Object.keys(WEAPON_JOBS) as WeaponId[];
   return `<section class="pause-weapons">
     <div class="pause-weapon-picker" aria-label="Inspect weapons">${ids.map((id, index) =>
@@ -927,7 +930,7 @@ function pauseWeapons(game: DepthGame): string {
     ${ids.map(id => `<article class="pause-weapon-detail" id="pause-weapon-${id}" ${id === weapon ? '' : 'hidden'}>
       ${studioImage(`weapon-${id}`, 'pause-weapon-art')}
       <div><h3>${WEAPONS[id].label}</h3><p>${WEAPON_JOBS[id]}</p><p>${behavior[id]}</p>
-      <p class="weapon-ammo" aria-label="${ammo[id].magazine} loaded, ${ammo[id].reserve === -1 ? 'unlimited' : ammo[id].reserve} reserve"><strong>${ammo[id].magazine}</strong><span>/ ${ammo[id].reserve === -1 ? '∞' : ammo[id].reserve}</span></p></div>
+      <p class="weapon-ammo" aria-label="${ammo[id].magazine} loaded, ${infinite || ammo[id].reserve === -1 ? 'unlimited' : ammo[id].reserve} reserve"><strong>${ammo[id].magazine}</strong><span>/ ${infinite || ammo[id].reserve === -1 ? '∞' : ammo[id].reserve}</span></p></div>
     </article>`).join('')}
   </section>`;
 }
@@ -939,10 +942,12 @@ export function buildRecap(game: DepthGame): string {
 export type PauseTab = 'resume'|'loadout'|'weapons'|'settings'|'controls';
 export function pauseScreen(game: DepthGame, active: PauseTab, settings: string, graphicsLost: boolean): string {
   const room = ROOM_TEMPLATES[game.node.templateId].name;
-  const note = game.checkpointWarning || (game.checkpointNote.startsWith('Checkpoint saved') ? 'Checkpoint saved · leaving resumes last room boundary' : 'No checkpoint yet · clear this room to save');
-  const resume = `<div class="resume-content">${roomBackdrop(game.node.templateId)}${marinePortrait(getAbilities(game)?.rig??'breacher','pause-marine')}<div class="resume-coordinate">${serial(game.node.depth+1)}<span>/ ${total(game)}<small>SECTORS</small></span></div><div><h3>${room}</h3><p class="resume-objective">${escapeHtml(game.storyRoom?.objective??'')}</p><p>${escapeHtml(game.storyRoom?conciseStoryStatus(game.storyStatus):'')}</p><p class="resume-run-state">${game.combat.snapshot.health} health · ${game.combat.snapshot.credits} credits${game.expedition.build.mutations.length?` · ${game.expedition.build.mutations.length} boons`:''}</p></div></div>${pauseRoomRecords(game)}`;
-  const panel = active==='resume'?resume:active==='loadout'?buildIcons(game):active==='weapons'?pauseWeapons(game):active==='settings'?settings:controlsScreen();
-  return `<section class="panel pause-panel screen-enter"><div class="screen-heading"><h2>${graphicsLost?'Restoring graphics…':'Paused'}</h2><span class="pause-location">${icon('pause')} ${serial(game.node.depth+1)} / ${total(game)} · ${room}</span></div><div class="pause-tabs" role="tablist" aria-label="Pause menu">${(['resume','loadout','weapons','settings','controls'] as const).map(tab=>`<button id="tab-${tab}" role="tab" data-tab="${tab}" data-pause-tab="${tab}" aria-selected="${active===tab}" aria-controls="pause-tabpanel" tabindex="${active===tab?'0':'-1'}">${icon(({resume:'pause',loadout:'loadout',weapons:'rifle',settings:'settings',controls:'keyboard'})[tab])}${tab==='resume'?'Mission':tab}</button>`).join('')}</div><div id="pause-tabpanel" role="tabpanel" aria-labelledby="tab-${active}" tabindex="0">${panel}</div><footer class="pause-footer"><button id="resume" class="primary" ${graphicsLost?'disabled':''}>Resume <kbd>Esc</kbd></button>${graphicsLost?'<button id="recover" class="secondary">Reload game</button>':''}<button id="menu" class="quiet">Return to title ${arrow()}</button><p class="save-note" role="status" title="${escapeHtml(game.checkpointNote)}">${escapeHtml(note)}</p></footer></section>`;
+  const infinite = getInfinite(game);
+  const location = infinite ? `Infinite · ${escapeHtml(infinite.arena)}` : `${serial(game.node.depth+1)} / ${total(game)} · ${room}`;
+  const note = infinite ? 'Leaving ends this run. Your expedition checkpoint stays safe.' : game.checkpointWarning || (game.checkpointNote.startsWith('Checkpoint saved') ? 'Checkpoint saved · leaving resumes last room boundary' : 'No checkpoint yet · clear this room to save');
+  const resume = infinite ? infiniteRecap(infinite,survivalTime(game.elapsed),game.kills) + infiniteHowTo(infinite) : `<div class="resume-content">${roomBackdrop(game.node.templateId)}${marinePortrait(getAbilities(game)?.rig??'breacher','pause-marine')}<div class="resume-coordinate">${serial(game.node.depth+1)}<span>/ ${total(game)}<small>SECTORS</small></span></div><div><h3>${room}</h3><p class="resume-objective">${escapeHtml(game.storyRoom?.objective??'')}</p><p>${escapeHtml(game.storyRoom?conciseStoryStatus(game.storyStatus):'')}</p><p class="resume-run-state">${game.combat.snapshot.health} health · ${game.combat.snapshot.credits} credits${game.expedition.build.mutations.length?` · ${game.expedition.build.mutations.length} boons`:''}</p></div></div>${pauseRoomRecords(game)}`;
+  const panel = active==='resume'?resume:active==='loadout'?(infinite?infiniteLoadout(infinite):buildIcons(game)):active==='weapons'?pauseWeapons(game):active==='settings'?settings:(infinite?infiniteHowTo(infinite):'')+controlsScreen();
+  return `<section class="panel pause-panel screen-enter"><div class="screen-heading"><h2>${graphicsLost?'Restoring graphics…':'Paused'}</h2><span class="pause-location">${icon('pause')} ${location}</span></div><div class="pause-tabs" role="tablist" aria-label="Pause menu">${(['resume','loadout','weapons','settings','controls'] as const).map(tab=>`<button id="tab-${tab}" role="tab" data-tab="${tab}" data-pause-tab="${tab}" aria-selected="${active===tab}" aria-controls="pause-tabpanel" tabindex="${active===tab?'0':'-1'}">${icon(({resume:'pause',loadout:'loadout',weapons:'rifle',settings:'settings',controls:'keyboard'})[tab])}${tab==='resume'?'Mission':tab}</button>`).join('')}</div><div id="pause-tabpanel" role="tabpanel" aria-labelledby="tab-${active}" tabindex="0">${panel}</div><footer class="pause-footer"><button id="resume" class="primary" ${graphicsLost?'disabled':''}>Resume <kbd>Esc</kbd></button>${graphicsLost?'<button id="recover" class="secondary">Reload game</button>':''}<button id="menu" class="quiet">${infinite?'End run':'Return to title'} ${arrow()}</button><p class="save-note" role="status" title="${escapeHtml(infinite?note:game.checkpointNote)}">${escapeHtml(note)}</p></footer></section>`;
 }
 
 /** Destruction is only ever dispatched from the visible, explicit consent button. */

@@ -42,6 +42,7 @@ type WallContact=Point&{normal:Point};
 /** Shared by the launches from one cast. Never used to resolve combat. */
 export type GravityAnchorLaunch = { readonly kind: 'gravity-anchor'; readonly anchor: Readonly<Point>; reported: boolean };
 type Launch = { x: number; y: number; cause: BuildCause; commandId: string; remainingMs: number; touched: Set<number>; ghost?: MutationTarget; owner?: GravityAnchorLaunch; producer?: string };
+type ShotHit = { shotId: string; state: 'rejected' | 'hit' | 'bull-rush' };
 const MAX_LAUNCH_SPEED=2400;
 
 /** Engine-independent host for all nonterminal build commands. */
@@ -51,8 +52,9 @@ export class MutationRuntime {
   readonly #positions = new Map<number, MutationTarget>();
   readonly #chill = new Map<number, { stacks: number; expiresAt: number; cryo?: { producer: CryoChillProducer; until: number } }>();
   readonly #launches = new Map<number, Launch>();
-  readonly #killed = new Set<number>();
-  readonly #hits = new Map<string, 'rejected' | 'hit' | 'bull-rush'>();
+  readonly #killed = new Map<number, string | undefined>();
+  readonly #hits = new Map<string, ShotHit>();
+  #pruneAt = 1000;
   readonly #commands: BuildCommand[] = [];
   #elements:ElementalRuntime;
   #slow=new Map<number,number>();private secondaryBudget=new Map<string,number>();
@@ -247,14 +249,14 @@ export class MutationRuntime {
     return this.#startLaunch(live,x,y,{chainId:id,depth:0},id,900,false,false,owner,producer??owner?.kind);
   }
 
-  #bullRush(eventId:string,shotId:string,target:MutationTarget,direction:Readonly<{x:number;y:number}>):void {
-    this.#hits.set(eventId,'bull-rush');
+  #bullRush(eventId:string,receipt:ShotHit,target:MutationTarget,direction:Readonly<{x:number;y:number}>):void {
+    receipt.state='bull-rush';
     const live=this.#host.targets().find(t=>t.id===target.id&&t.health>0);
     const length=Math.hypot(direction.x,direction.y);
     if(!length||!Number.isFinite(length)||target.arrivalProtected||live?.arrivalProtected)return;
     const speed=this.form('bull-rush')?this.n('bull-rush','launch'):250;
     const launched=this.#startLaunch(live??target,direction.x/length*speed,direction.y/length*speed,
-      {chainId:shotId,depth:1},`${eventId}:launch`,this.form('bull-rush')?this.n('bull-rush','launchMs'):900,!live,true);
+      {chainId:receipt.shotId,depth:1},`${eventId}:launch`,this.form('bull-rush')?this.n('bull-rush','launchMs'):900,!live,true);
     if(launched||live&&(live.immovable||live.resistant)&&!this.#launches.has(target.id))this.#host.boonEffect?.('impact',target.x,target.y);
   }
 
@@ -264,11 +266,12 @@ export class MutationRuntime {
     const prior=this.#hits.get(eventId);
     if(prior){
       // A later shotgun pellet cannot refresh or upgrade the shove.
-      if(bullRush&&weapon!=='shotgun'&&prior==='hit')this.#bullRush(eventId,shotId,target,direction);
+      if(bullRush&&weapon!=='shotgun'&&prior.state==='hit')this.#bullRush(eventId,prior,target,direction);
       return;
     }
     if(this.#hits.size>=BUILD_LIMITS.maxEncounterEvents)return;
-    this.#hits.set(eventId,'rejected');
+    const receipt:ShotHit={shotId,state:'rejected'};
+    this.#hits.set(eventId,receipt);
     this.#shotWeapons.set(shotId,weapon);
     this.#activeShot=shotId;
     try {
@@ -287,12 +290,12 @@ export class MutationRuntime {
     }
     if(!this.#dispatch({ id: eventId, cause: { chainId: shotId, depth: 0 }, type: 'hit',
       weapon, targetId: String(target.id), direction, chilledStacks, ...(focusBreak?{focusBreak:true}:{}) }))return;
-    this.#hits.set(eventId,'hit');
+    receipt.state='hit';
     if(focusBreak)this.#triggerShatter(target,{chainId:shotId,depth:1},`${eventId}:focus`);
     const reaction=this.#elements.hit(shotId,weapon,target,direction,before,projectileContact,weaponHit,incoming,direct,lethalDirection);
     const has=(id:import('./types').MutationId)=>this.#combat.hasMutation(id);
     const player=this.#host.player?.()??{x:target.x,y:target.y};
-    if(bullRush)this.#bullRush(eventId,shotId,target,direction);
+    if(bullRush)this.#bullRush(eventId,receipt,target,direction);
     else if(weapon==='shotgun'&&!has('breacher')&&knockback>0){
      // At 4/s velocity decay, four times the pellet allowance travels about one pellet's distance.
      const live=this.#host.targets().find(t=>t.id===target.id&&t.health>0);
@@ -442,7 +445,7 @@ export class MutationRuntime {
   /** A direct lethal hit calls hit first, then kill using the same shot cause. */
   kill(target: MutationTarget, source: 'direct' | 'secondary' = 'direct', cause?: BuildCause, eventId?: string): void {
     if (this.#killed.has(target.id)) return;
-    this.#killed.add(target.id);
+    this.#killed.set(target.id,cause?.chainId??eventId);
     this.#remember(target);
     const wallSlamKill = this.#wallSlamKills.delete(target.id);
     const launch = this.#launches.get(target.id);
@@ -463,6 +466,7 @@ export class MutationRuntime {
       }
     }
     const killCause=cause??{chainId:eventId??this.#combat.nextMutationEventId('kill-element'),depth:0};
+    if(!cause&&!eventId)this.#killed.set(target.id,killCause.chainId);
     const kindling=handlingOf(this.#combat.build,'scavenger');
     if(kindling==='b'&&(this.#burns.get(target.id)?.expiresAt??-1)>=this.#time)
       this.#spreadKindling(target,`${killCause.chainId}:kindling:${target.id}`,{...killCause,depth:killCause.depth+1},handlingNumber(this.#combat.build,'scavenger','targets')!);
@@ -521,7 +525,36 @@ export class MutationRuntime {
     }
   }
 
+  /** Infinite has no room transition to retire completed attacks. Collect only
+   * between steps, when all synchronous hits, kills and commands have settled.
+   * The interval controls cost. Actual owners determine which receipts survive. */
+  pruneInfiniteHistory(bullets: readonly {request:{mutationShotId?:string}}[]): void {
+    if (this.#time < this.#pruneAt) return;
+    this.#pruneAt = this.#time + 1000;
+    const chains = new Set<string>();
+    for (const {request} of bullets) if (request.mutationShotId) chains.add(request.mutationShotId);
+    if (this.#dashContact) chains.add(this.#dashContact.chain);
+    const active = new Set(this.#host.targets().map(t => t.id));
+    for (const [id, launch] of this.#launches) {
+      active.add(id); // A launched corpse still owns its last position and wall contacts.
+      chains.add(launch.cause.chainId);
+    }
+    for (const burn of this.#burns.values())
+      for (const application of burn.applications) chains.add(application.command.cause.chainId);
+    this.#elements.pruneInfiniteHistory(chains, active);
+    this.#combat.retainMutationChains(chains);
+    for (const [id, hit] of this.#hits) if (!chains.has(hit.shotId)) this.#hits.delete(id);
+    for (const records of [this.#shotWeapons, this.#focusShots, this.secondaryBudget])
+      for (const chain of records.keys()) if (!chains.has(chain)) records.delete(chain);
+    for (const [id, chain] of this.#killed)
+      if (!active.has(id) && (!chain || !chains.has(chain))) this.#killed.delete(id);
+    for (const records of [this.#positions, this.#wallSlamKills, this.#thermalUntil,
+      this.#fireSlowUntil, this.#phaseSlowUntil, this.#supportSlowUntil])
+      for (const id of records.keys()) if (!active.has(id)) records.delete(id);
+  }
+
   reset(): void {
+    this.#pruneAt = 1000;
     for (const id of this.#slow.keys()) this.#host.setSlow(id, 1);
     this.#positions.clear();
     this.#chill.clear();

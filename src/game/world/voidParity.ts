@@ -33,6 +33,7 @@ function simple(p:Polygon):boolean{
  }return true;
 }
 function bounds(p:Polygon){return {left:Math.min(...p.map(v=>v.x)),right:Math.max(...p.map(v=>v.x)),top:Math.min(...p.map(v=>v.y)),bottom:Math.max(...p.map(v=>v.y))};}
+export {clip as clipToConvexPolygon};
 /** Analytic Sutherland–Hodgman clipping, never a raster or AABB intersection. */
 function clip(subject:Polygon,cutter:Polygon):Point[]{
  const sign=Math.sign(area(cutter));let result=[...subject];
