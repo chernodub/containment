@@ -26,7 +26,7 @@ def setup_shot(s, variant, stage):
     ]
 
     if stage != 'previz':
-        s['hero'].update(loc=(1.051,.52,0),yaw=149, cant=5, pumpDrop=.123)
+        s['hero'].update(loc=(1.051,.52,0),yaw=149, cant=5, pumpDrop=0)
         s['brood'][0]['eye']=(.499,.553)
         s['brood'][0]['strike']=True
         s['brood'][1].update(anchor=(.542,.15),ground=.182, height=.54)

@@ -7,6 +7,7 @@ export function dismissesBoonInspection(key: string, draftVisible: boolean, insp
 export function installBoonInspection(root: HTMLElement): () => void {
   const held = new Set<string>();
   let pinned: HTMLElement | null = null;
+  let preview: HTMLElement | null = null;
   let lastCard: HTMLElement | null = null;
   const choices = () => [...root.querySelectorAll<HTMLElement>('[data-reward-step="cards"] [data-mutation]')];
   function syncButton(): void {
@@ -18,14 +19,22 @@ export function installBoonInspection(root: HTMLElement): () => void {
     button.title = label;
     const text = button.querySelector('[data-details-label]');
     if (text) text.textContent = label;
+    const take = root.querySelector<HTMLButtonElement>('[data-take-reviewed]');
+    if (take) {
+      take.hidden = !pinned;
+      take.textContent = pinned ? `Take ${pinned.querySelector('h3')?.textContent ?? 'card'}` : '';
+    }
     const index = root.querySelector('[data-card-index]');
     const cards = choices();
     if (index) index.textContent = pinned ? `${cards.indexOf(pinned) + 1} / ${cards.length}` : '';
   }
-  function clearPinned(): void {
-    if (pinned) delete pinned.dataset.inspect;
+  function clearPinned(restore = false): void {
+    const previous = pinned;
+    if (previous) delete previous.dataset.inspect;
     pinned = null;
     syncButton();
+    if (restore && previous && root.contains(previous)) previous.focus();
+    sync();
   }
   /** A pointer or focus can establish the current card before the footer gets focus. */
   function pinCard(card: HTMLElement | null): void {
@@ -38,7 +47,9 @@ export function installBoonInspection(root: HTMLElement): () => void {
     }
     pinned = lastCard = target;
     target.dataset.inspect = 'true';
+    sync();
     syncButton();
+    if (!card) target.focus({preventScroll:true});
   }
   function compare(current: HTMLElement, step: number, focus: boolean): void {
     const cards = choices();
@@ -48,12 +59,19 @@ export function installBoonInspection(root: HTMLElement): () => void {
     if (focus) next.focus({preventScroll: true});
   }
   function sync(): void {
-    document.body.dataset.inspect = String(held.size > 0);
+    // A held preview belongs to exactly one offer. Never let a stationary
+    // pointer paint a second sheet over a keyboard comparison.
+    const active = held.size && !pinned && lastCard && root.contains(lastCard)
+      && lastCard.matches(':hover, :focus-within') ? lastCard : null;
+    if (preview === active) return;
+    if (preview) delete preview.dataset.preview;
+    preview = active;
+    if (preview) preview.dataset.preview = 'true';
   }
   function onKeyDown(event: KeyboardEvent): void {
     if (pinned && !root.contains(pinned)) clearPinned();
     if (document.body.hasAttribute('data-infinite')) return;
-    if (event.key === 'Tab' || event.key === 'Alt') {
+    if (!event.repeat && (event.key === 'Tab' || event.key === 'Alt')) {
       held.add(event.key);
       sync();
     }
@@ -71,15 +89,15 @@ export function installBoonInspection(root: HTMLElement): () => void {
     if ((pinned || card && root.contains(card) || cacheKey) && (event.code === 'KeyI' || event.key.toLowerCase() === 'i')) {
       event.preventDefault();
       if (event.repeat) return;
-      if (pinned) clearPinned();
+      if (pinned) clearPinned(true);
       else pinCard(null);
     } else if (dismissesBoonInspection(event.key, Boolean(root.querySelector('[data-reward-step="cards"] [data-mutation]')), Boolean(pinned || held.size))) {
-      clearPinned(); held.clear(); sync();
+      held.clear(); clearPinned(true);
       event.preventDefault(); event.stopImmediatePropagation();
-    } else if ((pinned || held.size && (card && root.contains(card) || root.querySelector('[data-mutation]:hover'))) && !(target?.closest('.cache-sheet, [data-cache-details], [data-compare]') && (event.key === 'Enter' || event.key === ' ')) && (/^[1-3rx]$/i.test(event.key)||/^Digit[1-3]$/.test(event.code)||event.code==='KeyR'||event.code==='KeyX'||event.key==='Enter'||event.key===' ')) {
+    } else if ((pinned || held.size && (card && root.contains(card) || root.querySelector('[data-mutation]:hover'))) && !(target?.closest('.cache-sheet, [data-cache-details], [data-compare], [data-take-reviewed]') && (event.key === 'Enter' || event.key === ' ')) && (/^[1-3rx]$/i.test(event.key)||/^Digit[1-3]$/.test(event.code)||event.code==='KeyR'||event.code==='KeyX'||event.key==='Enter'||event.key===' ')) {
       event.preventDefault(); event.stopImmediatePropagation();
     } else if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) {
-      const inspected = pinned ?? (held.size ? card ?? root.querySelector<HTMLElement>('[data-mutation]:hover') : null);
+      const inspected = pinned ?? preview;
       const detail = inspected?.querySelector<HTMLElement>('.boon-inspect-detail');
       if (detail && detail.offsetParent) {
         event.preventDefault();
@@ -94,6 +112,13 @@ export function installBoonInspection(root: HTMLElement): () => void {
     sync();
   }
   function onClick(event: MouseEvent): void {
+    if (event.target instanceof Element && event.target.closest('[data-take-reviewed]') && pinned && root.contains(pinned)) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      const reviewed = pinned;
+      clearPinned();
+      reviewed.click();
+      return;
+    }
     const direction = event.target instanceof Element && event.target.closest<HTMLElement>('[data-compare]')?.dataset.compare;
     if (pinned && root.contains(pinned) && direction) {
       event.preventDefault(); event.stopImmediatePropagation();
@@ -105,6 +130,7 @@ export function installBoonInspection(root: HTMLElement): () => void {
     if (toggle) {
       event.preventDefault(); event.stopImmediatePropagation();
       if (pinned) clearPinned(); else pinCard(null);
+      if (toggle instanceof HTMLElement) toggle.focus({preventScroll:true});
       return;
     }
     // The fitted-form choice has its own Details button: it presses I on the option in hand.
@@ -122,16 +148,27 @@ export function installBoonInspection(root: HTMLElement): () => void {
       event.preventDefault(); event.stopImmediatePropagation();
     }
   }
+  let pointerX = -1, pointerY = -1;
   function remember(event: Event): void {
+    // Removing the sheet can fire pointerover on a different card under a still cursor.
+    if (event instanceof PointerEvent) {
+      if (pointerX===event.clientX && pointerY===event.clientY) return;
+      pointerX=event.clientX; pointerY=event.clientY;
+    }
     // Pinning a recipe rebuilds the entire draft. Focus can arrive on the new
     // cards before the next keydown, and must not reopen the discarded sheet.
     if (pinned && !root.contains(pinned)) clearPinned();
     const card = event.target instanceof Element && event.target.closest<HTMLElement>('[data-mutation]');
     if (!card) return;
-    if (!pinned) lastCard = card;
+    if (!pinned) { lastCard = card; if (held.size) sync(); }
     else if (event.type === 'focusin' && pinned !== card) pinCard(card);
   }
-  root.addEventListener('pointerover', remember);
+  function leave(): void {
+    if (preview && !preview.matches(':hover, :focus-within')) sync();
+  }
+  root.addEventListener('pointerout', leave);
+  root.addEventListener('focusout', leave);
+  root.addEventListener('pointermove', remember);
   root.addEventListener('focusin', remember);
   function reset(): void { clearPinned(); held.clear(); sync(); }
   document.addEventListener('keydown', onKeyDown, true);
@@ -140,10 +177,11 @@ export function installBoonInspection(root: HTMLElement): () => void {
   window.addEventListener('blur', reset);
   return () => {
     reset();
-    delete document.body.dataset.inspect;
+    root.removeEventListener('pointerout', leave);
+    root.removeEventListener('focusout', leave);
     document.removeEventListener('keydown', onKeyDown, true);
     document.removeEventListener('keyup', onKeyUp);
-    root.removeEventListener('pointerover', remember);
+    root.removeEventListener('pointermove', remember);
     root.removeEventListener('focusin', remember);
     root.removeEventListener('click', onClick, true);
     window.removeEventListener('blur', reset);

@@ -63,12 +63,13 @@ export function renderSettings({state, sound, reducedMotion}: {state: UiPreferen
   const compact = graphics.filter(([, value]) => typeof value !== 'boolean').sort(ranked(COMPACT_ORDER)).map(([key, value]) => graphicsControl(key, value));
   compact.push(choice('combatTextDensity', 'Damage numbers', state.combatTextDensity === 'reduced' ? 'reduced' : 'full', [['full', 'Full'], ['reduced', 'Reduced']], 'Reduced hides status chips and small ticks; totals and kills remain.'));
   const switches = graphics.filter(([, value]) => typeof value === 'boolean').sort(ranked(SWITCH_ORDER)).map(([key, value]) => graphicsControl(key, value));
-  switches.push(
+  const readout = [
+    pill('largeHudText', 'Large HUD text', state.largeHudText === true, 'Enlarge keys, action labels, charges and cooldowns.'),
     pill('radar', 'Threat radar', state.radar, 'Compact tactical room display.'),
     pill('combatText', 'Combat text', state.combatText, 'Damage numbers and status callouts.'),
     pill('hints', 'Hints', state.hints !== false, 'Contextual first-use controls during your first expedition.'),
     pill('masteryHints', 'Mastery hints', state.masteryHints !== false, 'Show each rig’s combat prompt again.'),
-  );
+  ];
   return `<div class="system-settings" data-ui-settings>
     <div class="settings-primary-grid">
       <div class="settings-field"><label for="quality">Graphics quality</label><select id="quality" data-setting="tier" title="High adds visual detail. Low favors speed. Resets advanced graphics."><option value="high"${state.tier === 'high' ? ' selected' : ''}>High</option><option value="low"${state.tier === 'low' ? ' selected' : ''}>Low</option></select></div>
@@ -78,7 +79,10 @@ export function renderSettings({state, sound, reducedMotion}: {state: UiPreferen
     </div>
     <details class="settings-advanced"><summary>Advanced graphics &amp; HUD</summary><div class="settings-advanced-body">
       <div class="settings-compact-grid">${compact.join('')}</div>
-      <div class="settings-switch-grid">${switches.join('')}</div>
+      <div class="settings-groups">
+        <fieldset><legend>Picture</legend><div class="settings-switch-grid">${switches.join('')}</div></fieldset>
+        <fieldset><legend>Combat readout</legend><div class="settings-switch-grid">${readout.join('')}</div></fieldset>
+      </div>
       <div class="settings-advanced-footer"><p class="settings-motion-note" data-reduced-motion${reducedMotion ? '' : ' hidden'}>Reduced motion active · shake and flashes off.</p><a class="settings-credits" href="${import.meta.env.BASE_URL}audio-credits.html" target="_blank" rel="noopener">Audio Credits <span aria-hidden="true">↗</span></a></div>
     </div></details>
   </div>`;

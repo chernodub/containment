@@ -12,10 +12,10 @@
 /* A key press or click mid-deal lands every card at once. */
 #overlay .draft-panel.cf-cache[data-deal="done"] .choice-card { animation: none; }
 #overlay .draft-panel.cf-cache[data-deal="done"] .cf-rv > :is(.rv-edge, .rv-sweep, .rv-ring),
-#overlay .draft-panel.cf-cache[data-deal="done"] .rv-burst { animation: none; opacity: 0; }
+#overlay .draft-panel.cf-cache[data-deal="done"] .rv-burst { display: none; }
 
 /* Details panels read flat: no tilt while they are open. */
-body[data-inspect='true'] #overlay .draft-panel.cf-cache .choice-card:is(:hover, :focus-within),
+#overlay .draft-panel.cf-cache .choice-card[data-preview],
 #overlay .draft-panel.cf-cache .choice-card[data-inspect='true'] { --tx: 0deg !important; --ty: 0deg !important; --sc: 1 !important; }
 
 /* ---------- Rarity reveal layers (injected by rewardJuice.deal) ---------- */

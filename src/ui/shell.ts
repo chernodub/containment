@@ -13,7 +13,10 @@ export function renderShell(): string {
   <div id="desktop-stock"><span>${key('E')}${icon('medkit')}<b id="medkit-count" data-hud-critical>2</b><span>Medkit</span></span><span>${key('G')}${icon('grenade')}<b id="grenade-count" data-hud-critical>3</b><span>Grenade</span></span></div>
  </div></div>
  <div id="boss-hud" hidden><div class="boss-heading"><span>${icon('boss')}The Queen</span><span id="boss-phase"></span></div><div class="meter boss-meter"><i id="boss-bar"></i></div><div class="boss-phase-track"><span data-boss-phase="armored">I · ARMORED</span><span data-boss-phase="exposed">II · EXPOSED</span><span data-boss-phase="nests">III · NESTS</span></div></div>
- <div id="status-hud" aria-label="Room objective. Full room records are available in Pause."><div class="room-heading"><div class="room-label"><span id="depth-label"></span><b id="room-name" data-hud-critical></b><div id="room-condition" hidden></div><div id="room-hazard" hidden></div></div><div id="infinite-clock" hidden><time id="infinite-time" data-hud-critical></time><b id="infinite-kills" data-hud-critical></b></div><button id="pause" class="icon-button" aria-label="Pause game">${icon('pause')}</button></div>
+ <div id="status-hud" aria-label="Room objective. Full room records are available in Pause."><div class="room-heading"><div class="room-label"><span id="depth-label"></span><b id="room-name" data-hud-critical></b><div id="room-condition" hidden></div><div id="room-hazard" hidden>
+   <div><svg aria-hidden="true" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 1 20 18H0ZM9 7H11V12H9ZM9 14H11V16H9Z"/></svg><span id="hazard-cost"></span></div>
+   <div><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M1 6 10 1 19 6 10 11ZM1 8 9 13V20L1 15ZM11 13 19 8V15L11 20Z"/></svg><span id="hazard-return"></span></div>
+ </div></div><div id="infinite-clock" hidden><time id="infinite-time" data-hud-critical></time><b id="infinite-kills" data-hud-critical></b></div><button id="pause" class="icon-button" aria-label="Pause game">${icon('pause')}</button></div>
   <div id="infinite-hud" hidden>
     <div><b id="infinite-level" data-hud-critical></b><span id="infinite-xp" data-hud-critical></span></div>
     <div id="infinite-meter" class="meter" role="progressbar" aria-label="Experience" aria-valuemin="0"><i id="infinite-fill"></i></div>

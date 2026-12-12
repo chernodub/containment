@@ -166,20 +166,21 @@
 #overlay .requisition-panel .requisition-name { font: 600 clamp(17px,1.35vw,23px)/1.1 var(--font-display); color: var(--paper); }
 #overlay .requisition-panel .requisition-price { font: 600 clamp(18px,1.5vw,25px)/1 var(--font-display); }
 #overlay .requisition-panel .requisition-grid { gap: 12px; }
-@media (min-height: 640px) and (min-width: 1000px) {
-  #overlay .requisition-panel .requisition-groups:not([data-pair-pending=true]) .requisition-item {
-    grid-template-areas: 'art art' 'name name' 'gain price'; grid-template-columns: minmax(0,1fr) auto;
-    gap: 9px 5px; padding: 0 0 12px; overflow: hidden;
-  }
-  #overlay .requisition-panel .requisition-groups:not([data-pair-pending=true]) .requisition-item > .service-illustration {
-    display: block; width: 100%; height: clamp(68px,11.5vh,132px); border: none; border-radius: 0; object-fit: cover;
-  }
-  #overlay .requisition-panel .requisition-groups:not([data-pair-pending=true]) .requisition-upgrades .service-illustration {
-    height: clamp(78px,15vh,185px);
-  }
-  #overlay .requisition-panel .requisition-grid :is(.requisition-gain,.requisition-status,.requisition-name) { margin-left: 12px; }
-  #overlay .requisition-panel .requisition-grid .requisition-price { margin-right: 12px; align-self: center; }
+@media (min-height: 500px) {
+  #overlay .panel.requisition-panel { display: flex; flex-direction: column; overflow: hidden; }
+  #overlay .requisition-panel > :not(.requisition-stock) { flex-shrink: 0; }
+  #overlay .requisition-panel:has(.record-context[open]) { overflow: auto; }
+  #overlay .requisition-panel:has(.record-context[open]) .requisition-stock { flex-shrink: 0; }
+  #overlay .requisition-stock { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 6px; margin: -6px; }
 }
+#overlay .requisition-stock:focus-visible { outline: 2px solid var(--paper); outline-offset: -2px; }
+#overlay .requisition-panel .service-stamp { display: grid; place-items: center; color: #e0c3ff; background: radial-gradient(ellipse at 42% 42%,#443858,#131c27); }
+#overlay .requisition-panel .service-stamp svg { width: 68%; height: 68%; }
+#overlay .requisition-panel .requisition-upgrades .requisition-item { grid-template-columns: 56px minmax(0,1fr) auto; gap: 4px 10px; }
+#overlay .requisition-panel .requisition-upgrades .service-illustration { width: 56px; height: 56px; }
+#overlay .requisition-panel .requisition-groups:not([data-pair-pending=true]) > section:first-child .requisition-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+#overlay .requisition-panel .requisition-groups:not([data-pair-pending=true]) { grid-template-columns: minmax(0,1.55fr) minmax(320px,1fr); }
+#overlay .requisition-panel .requisition-footer #claim:disabled { opacity: 1; background: transparent; color: var(--paper); border: none; min-height: 26px; }
 #overlay .requisition-panel .supply-doctrine { background: transparent; padding: 0; border: 0; gap: 14px; }
 #overlay .requisition-panel .supply-doctrine-option { padding: clamp(12px,1.2vw,24px); gap: 9px; align-content: start; background: linear-gradient(135deg,#223036,#131d24); }
 #overlay .requisition-panel .supply-doctrine-option strong { color: var(--paper); font: 700 clamp(24px,2vw,36px)/1.05 var(--font-display); }
@@ -284,7 +285,8 @@
 #overlay .pause-panel #resume kbd { color: inherit; background: transparent; border-color: #3a211b88; font: 600 13px/1.1 var(--font-body); }
 #overlay .debrief-heading .debrief-marine {
   display: block; position: absolute; right: 3%; height: 120%; top: -3%; width: 35%;
-  filter: grayscale(.85); opacity: .8; mask-image: linear-gradient(black 42%,transparent 90%); z-index: -1;
+  filter: saturate(.58) drop-shadow(-8px 8px 10px #03080ce6); z-index: -1;
+  background: radial-gradient(ellipse at 55% 78%, #04080dfc, transparent 70%);
 }
 #overlay .debrief-heading .debrief-marine img { width: 100%; height: 100%; object-fit: contain; }
 #overlay .debrief-panel.cf-ending[data-outcome=complete]:not(:has(.result-details[open])) {
@@ -299,8 +301,6 @@
   & .ending-exact span:first-child { margin-right: .4em; }
   & .ending-exact span:nth-child(3)::before { content: '·'; margin-right: .4em; color: var(--signal); }
 }
-/* The free choice is mandatory. Its heading carries the prompt until the exit is active. */
-#overlay .requisition-panel:has(.supply-doctrine) .requisition-footer:has(#claim:disabled) { display: none; }
 @media (max-height: 880px) {
   #overlay .requisition-panel:has(.supply-doctrine) {
     padding-block: 14px;
@@ -313,3 +313,9 @@
     & .requisition-groups { row-gap: 8px; }
   }
 }
+
+#overlay .requisition-panel .supply-included { margin-right: auto; font-size: var(--text-sm); color: var(--muted); line-height: 1.4; }
+#overlay .requisition-panel .requisition-footer { align-items: center; gap: 12px; }
+#overlay .requisition-panel .requisition-footer #claim { flex: none; }
+#overlay .requisition-panel [data-purchase="final-fitting"] .requisition-gain { padding: 0; background: transparent; border: 0; }
+#overlay .requisition-panel .requisition-footer #claim:disabled { border: 1px solid var(--hairline); color: #c7d6df; background: #19242d; }

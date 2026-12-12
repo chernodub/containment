@@ -202,7 +202,7 @@ export function createRewardJuice({play, reduced = () => typeof matchMedia === '
       }
       if (card !== hot) {clear(); hot = card;}
       if (!card) return;
-      if (document.body.dataset.inspect === 'true' || card.dataset.inspect === 'true') {clear(); return;}
+      if (card.dataset.preview === 'true' || card.dataset.inspect === 'true') {clear(); return;}
       const box = card.getBoundingClientRect();
       const nx = clamp((event.clientX - (box.left + box.width / 2)) / (box.width / 2), -1, 1);
       const ny = clamp((event.clientY - (box.top + box.height / 2)) / (box.height / 2), -1, 1);

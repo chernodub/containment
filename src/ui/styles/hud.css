@@ -950,7 +950,7 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 .siege-label[data-mode=cover] { font-size: clamp(16px, 2.2vw, 36px); letter-spacing: -0.01em; }
 
 #hud [data-ability][data-state=empty] { outline: 1px solid #9aa6b255; outline-offset: -1px; border-radius: 4px; color: var(--muted); }
-#hud [data-ability][data-state=empty] :is(.dial-progress,.dash-pips,.dash-duration,.overdrive-duration,.overdrive-meter,.overdrive-top > span) { display: none; }
+#hud [data-ability][data-state=empty] :is(.dial-track,.dial-progress,.dash-pips,.dash-duration,.overdrive-duration,.overdrive-meter,.overdrive-top > span) { display: none; }
 #hud .overdrive-slot[data-state=empty] .overdrive-body { grid-column: 1 / -1; }
 #hud [data-ability] .ability-icon { color: var(--ability-color); }
 #hud .ability-slot[data-state=cooling] .dial-progress { stroke: var(--ability-color); }
@@ -993,7 +993,19 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   @keyframes capstone-plate-pop { from { opacity: 0; transform: translate(-50%, -6px) scale(.55); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
 }
 
-#hud #room-hazard { width:fit-content; margin-top:4px; padding:2px 6px; border:1px solid #899ba9; background:#202d37; color:#eef4f8; font-size:clamp(11px,.8vw,15px); line-height:1.15; }
+#hud #room-hazard { margin: 5px 0 0 auto; padding: 5px 8px; background: #0b151de6; color: #e6edf0; font-size: clamp(13px,.86vw,16px); line-height: 1.24; }
+#hud #room-hazard > div { display: flex; align-items: baseline; gap: 7px; text-align: left; }
+#hud #room-hazard > div:first-child { color: #ffc287; margin-bottom: 4px; font-weight: 600; }
+#hud #room-hazard svg { flex: none; width: 13px; height: 13px; fill: currentColor; transform: translateY(2px); }
+#hud [data-state=empty] .ability-value { clip-path: inset(50%); }
+#hud [data-state=empty] .ability-icon { display: none; }
+#hud .overdrive-slot[data-state=empty] { width: var(--cell-face); padding: 0; grid-template-columns: 1fr; }
+#hud .overdrive-slot[data-state=empty] kbd { justify-self: center; }
+#hud .overdrive-slot[data-state=empty] .overdrive-body::before,
+#hud .ability-slot[data-state=empty] .cooldown-dial::before {
+  content: ''; width: 18px; height: 18px; background: #a9bac4a6;
+  clip-path: polygon(0 35%,35% 35%,35% 0,65% 0,65% 35%,100% 35%,100% 65%,65% 65%,65% 100%,35% 100%,35% 65%,0 65%);
+}
 
 /* Labels share the key row. Keep the existing clearance probes and local number backplates. */
 #hud .ability-short { display: none; }
@@ -1008,3 +1020,18 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   #hud .dash-slot > kbd::after { content: 'Dash'; position: absolute; left: 56px; color: var(--text); font: 600 13px/1 var(--font-body); }
   #hud .dash-slot .dash-pips i { width: 16px; height: 7px; transform: skew(-15deg); }
 }
+
+/* Keep projected elements in screen pixels. Only the dock reflows. */
+@media (min-width: 960px) {
+  #hud .ability-charges, #hud .overdrive-top > span, #hud .dash-slot .ability-value { font-size: 12px; }
+  #hud[data-hud-text=large] .ability-slot { min-width: 86px; }
+  #hud[data-hud-text=large] .dash-slot { width: 116px; }
+  #hud[data-hud-text=large] .overdrive-slot { width: 156px; }
+  #hud[data-hud-text=large] .ability-slot:not([data-mastery=true]) .ability-short { display: inline; font: 600 15px/1 var(--font-body); }
+  #hud[data-hud-text=large] .dash-slot > kbd::after { left: 65px; font-size: 15px; }
+  #hud[data-hud-text=large] .cooldown-dial > .ability-value { max-width: 86px; }
+}
+#hud[data-hud-text=large] #action-bar :is(kbd,.ability-charges,.overdrive-top > span,#weapon-name,#weapon-picker small) { font-size: 14px; }
+#hud[data-hud-text=large] #action-bar .ability-value { font-size: 16px; }
+#hud[data-hud-text=large] #action-bar [data-state=cooling] .ability-value { font-size: 19px; }
+#hud[data-hud-text=large] #room-hazard { font-size: 15px; }

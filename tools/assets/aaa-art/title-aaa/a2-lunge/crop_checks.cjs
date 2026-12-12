@@ -34,6 +34,7 @@ async function cropChecks(out) {
         checks[label] = {viewport:[w,h],sourceWindow:[left,top,width,height],menuP95:p95,bounds};
     }
     await fs.writeFile(path.join(out,'review/menu-crops.json'),JSON.stringify(checks,null,2)+'\n');
+    if (!require('node:fs').existsSync(path.join(out,'../a-lunge/title.png'))) return;
     const pair = await Promise.all([path.join(out,'../a-lunge/title.png'),title].map(async (file,i)=>({
         input:await sharp(file).resize(1280,720).png().toBuffer(),left:i*1280,top:0
     })));

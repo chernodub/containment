@@ -1832,13 +1832,14 @@ SCENARIOS.push(
   {id:'title-record',state:'menu',required:['.title-field-record','#start'],setupArgument:sampleFieldRecord,setup:record=>{
     window.__containmentDebug.seedFieldRecord(record);
   }},
-  {id:'cache-new-pip',state:'reward',phase:'reward',required:['.choice-card .field-record-pip'],setupArgument:sampleFieldRecord,setup:async record=>{
+  {id:'cache-new-pip',state:'reward',phase:'reward',required:['.choice-card .cf-badge[data-badge="new"]'],setupArgument:sampleFieldRecord,setup:async record=>{
     const d=window.__containmentDebug;
     await d.stageDraft({source:'cryo',tier:[1,2]});
     const ids=d.game.rewardOffers.map(offer=>offer.mutation??offer.ability);
     d.seedFieldRecord({...record,taken:ids.slice(1)});
   }},
-  {id:'results-record',state:'dead',required:['.field-record','#start'],setupArgument:{record:sampleFieldRecord,cryoDiscoveriesForResults:cryoDiscoveries},setup:async ({record,cryoDiscoveriesForResults})=>{
+  // The field record lives in the optional scrolling Details disclosure.
+  {id:'results-record',state:'dead',nativeKeys:[['i',80]],allowPanelScroll:true,required:['.field-record','#start'],setupArgument:{record:sampleFieldRecord,cryoDiscoveriesForResults:cryoDiscoveries},setup:async ({record,cryoDiscoveriesForResults})=>{
     const d=window.__containmentDebug,g=d.game;
     await d.stageDraft({source:'cryo',depth:9,kit:{dash:'afterburn',tactical:'cryo-nova',power:'napalm-charge',overdrive:'meltdown'},boons:['shattershot','incendiary','combustion','volatile-remains','firestorm']});
     const {version,seed}=g.expedition.run;

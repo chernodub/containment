@@ -83,9 +83,6 @@ for depth in sorted(set(len(b.parent_recursive) for b in pb)):
 carrier.matrix_world=action @ carrier.matrix_world @ Matrix.Diagonal((-1,1,1,1))
 hold._turn(arm,'head',38)
 bpy.context.view_layer.update()
-sys.path.insert(0,str(HERE))
-from title_glove import fit_port_pump
-fit_port_pump(arm,body,carrier,.123)
 bundle=bpy.data.collections.new('Doorway Breacher')
 bpy.context.scene.collection.children.link(bundle)
 graph=bpy.context.evaluated_depsgraph_get()

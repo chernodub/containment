@@ -108,6 +108,11 @@ const GLYPHS: Readonly<Record<Key, string>> = {
   'piercing-rounds:b': foe(34, 14, 4) + arrow(4, 14, 28, 14) + arrow(10, 22, 10, 36) + arrow(14, 38, 30, 20, '2 4.5'),
 };
 
+export function formComparison(id: HandlingId): string {
+  const side = (form:'a'|'b', x:number) => `<g transform="translate(${x} 3) scale(1.625)" stroke-width="${W}">${GLYPHS[`${id}:${form}`]}</g>`;
+  return side('a',12) + '<path opacity=".28" d="M100 12V72"/>' + side('b',110);
+}
+
 /** The pictogram for one form, or undefined for a card with no drawing (a Module level or Keep Original). */
 export function formGlyph(id: HandlingId, form: string): string | undefined {
   const glyph = GLYPHS[`${id}:${form}` as Key];

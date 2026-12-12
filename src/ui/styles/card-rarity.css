@@ -136,7 +136,7 @@
 
 /* A revealed sheet spans the row. Stop all three cards from painting through it. */
 #overlay .draft-panel.cf-cache .choice-grid:has([data-inspect=true]) .choice-card,
-body[data-inspect=true] #overlay .cf-cache .choice-grid:has(.choice-card:is(:hover,:focus-within)) .choice-card {
+#overlay .cf-cache .choice-grid:has(.choice-card[data-preview]) .choice-card {
   box-shadow: none; border-color: transparent; transition: none;
   & > :is(.cf-fx,.cf-rv,.rv-burst,.cf-art) { visibility: hidden; }
   & > .cf-fx, & > .cf-rv, & > .rv-burst { display: none; }

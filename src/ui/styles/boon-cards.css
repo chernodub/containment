@@ -202,7 +202,7 @@
   box-shadow: var(--shadow-pop);
   animation: ui-fade-in var(--motion) var(--ease-out) both;
 }
-body[data-inspect='true'] #overlay .choice-card:is(:hover, :focus-within) .boon-inspect-detail,
+#overlay .choice-card[data-preview] .boon-inspect-detail,
 #overlay .choice-card[data-inspect='true'] .boon-inspect-detail { display: block; }
 #overlay .boon-inspect-detail .eyebrow { display: block; margin-bottom: 12px; color: var(--boon-color, var(--accent)); line-height: 1.5; }
 #overlay .choice-card .boon-inspect-detail p { margin: 0 0 12px; color: var(--text); font-size: var(--text-md); line-height: 1.5; }
@@ -362,9 +362,6 @@ body[data-inspect='true'] #overlay .choice-card:is(:hover, :focus-within) .boon-
     align-items: baseline;
     gap: 4px 12px;
   }
-  #overlay .draft-panel[data-reward-step='cards']:has([data-pin-offered='true']) .choice-grid .reward-art {
-    height: 54px;
-  }
 }
 #overlay .debrief-recipe {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -412,7 +409,6 @@ body[data-inspect='true'] #overlay .choice-card:is(:hover, :focus-within) .boon-
 #overlay .draft-panel[data-reward-source] .choice-card[data-repeat-card='goal'][data-mutation] { box-shadow: 0 0 0 3px #e8fbff, 0 0 22px #e8fbff55; }
 @media (max-height: 800px) {
   #overlay .draft-panel[data-reward-step='cards'] > .recipe-pursuit[data-repeat-goal][data-pin-offered] { row-gap: 0; padding-block: 4px; margin-block: 6px; }
-  #overlay .draft-panel[data-reward-step='cards']:has([data-repeat-goal][data-pin-offered='true']) .choice-grid .reward-art { height: 36px; }
 }
 #overlay .handling-option small[data-repeat-fit] {
   padding: 1px 8px;
