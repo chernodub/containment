@@ -280,8 +280,11 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 #hud #story-hud > .quiet { margin-top: 8px; min-height: 28px; padding: 4px 8px; font-size: var(--text-xs); pointer-events: auto; }
 
 /* Objective copy is a compact combat edit; narrative and sets live in Pause. */
-#hud #status-hud[data-expanded=false] :is(#story-status, #story-presentation, #credits, #build-strip) { display: none; }
-#hud #status-hud[data-expanded=false] #run-stock { justify-content: flex-end; }
+#hud #status-hud[data-expanded=false] :is(#story-status, #story-presentation, #build-strip) { display: none; }
+#hud #run-stock { font-size: 13px; font-variant-numeric: tabular-nums; }
+#hud #status-hud[data-expanded=false] #story-hud:has(#room-objective:is(:empty,.anchored-objective)):not(:has(#objective-critical:not([hidden]):not(:empty), button:not([hidden]):not(#skip-story))) {
+  border-top: 0; margin-top: 0; padding-top: 0;
+}
 #hud #status-hud[data-expanded=false] #story-hud { margin-top: 6px; padding-top: 6px; }
 #hud #status-hud[data-expanded=false] #room-objective { font-size: var(--text-xs); white-space: normal; }
 
@@ -997,8 +1000,8 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 #hud #room-hazard > div { display: flex; align-items: baseline; gap: 7px; text-align: left; }
 #hud #room-hazard > div:first-child { color: #ffc287; margin-bottom: 4px; font-weight: 600; }
 #hud #room-hazard svg { flex: none; width: 13px; height: 13px; fill: currentColor; transform: translateY(2px); }
-#hud [data-state=empty] .ability-value { clip-path: inset(50%); }
-#hud [data-state=empty] .ability-icon { display: none; }
+/* An invisible charge value would still reserve a second column beside the empty slot. */
+#hud [data-state=empty] :is(.ability-value,.ability-icon) { display: none; }
 #hud .overdrive-slot[data-state=empty] { width: var(--cell-face); padding: 0; grid-template-columns: 1fr; }
 #hud .overdrive-slot[data-state=empty] kbd { justify-self: center; }
 #hud .overdrive-slot[data-state=empty] .overdrive-body::before,

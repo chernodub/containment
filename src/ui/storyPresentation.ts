@@ -5,6 +5,7 @@ import {generateRun} from '../game/roguelike/run';
 import {ROOM_STORY_ROUTE} from '../game/roguelike/storyRooms';
 import {lessonChips} from './lessonChips';
 import {CARD_ICONS} from './cardFace';
+import {icon} from './icons';
 
 /** A single actionable line; authored objectives remain verbatim in the record. */
 export function combatObjective(id: string | undefined, fallback: string): string {
@@ -52,7 +53,7 @@ export function clearRoomRecord(game: DepthGame): string {
   const parts = [...top.map(row => `${row === promoted ? 'Your card: ' : ''}${escape(row.name)} ${Math.round(row.share * 100)}%`), ...(restored ? [`${escape(restored.name)} restored ${restored.amount} ${restored.kind}`] : [])];
   const credit = parts.length ? `<p class="record-credit"><span class="room-credit">${top.length ? 'Top damage: ' : ''}${parts.join(' · ')}</span></p>` : '';
   const said = lessons.length ? `<p class="record-payments">${lessons.map(lesson => escape(lesson.text)).join(' · ')}</p>` : '';
-  return `<aside class="room-record" aria-label="Room clear record"><span class="record-title"><b>${payment?'Sector Clear':'Clear'}</b> · ${escape(room.name)}</span>${payment}<details class="record-context"><summary aria-label="Log" title="Log">${CARD_ICONS.log}</summary><div class="record-log">${said}${credit}${room.story ? `<p class="record-story">${escape(room.story)}</p>` : ''}<p class="record-objective">${escape(room.objective)}</p><p class="record-status">${escape(game.storyStatus)}</p></div></details>${dismiss}</aside>`;
+  return `<aside class="room-record" aria-label="Room clear record"><span class="record-title"><b>${icon('check')}${payment?'Sector clear':'Cleared'}</b> ${escape(room.name)}</span>${payment}<details class="record-context"><summary aria-label="Room log">${CARD_ICONS.log} Room log</summary><div class="record-log">${said}${credit}${room.story ? `<p class="record-story">${escape(room.story)}</p>` : ''}<p class="record-objective">${escape(room.objective)}</p><p class="record-status">${escape(game.storyStatus)}</p></div></details>${dismiss}</aside>`;
 }
 
 /** Skipping a beat never removes it from the pause archive, including on Continue. */
@@ -62,6 +63,6 @@ export function pauseRoomRecords(game: DepthGame): string {
   const records = ROOM_STORY_ROUTE.filter(room => visited.has(room.templateId));
   const current = records.find(room => room.templateId === game.node.templateId);
   const earlier = records.filter(room => room !== current);
-  const entry = (room: StoryRoom) => `<details><summary>${escape(room.name)}</summary>${recordText(room)}</details>`;
+  const entry = (room: StoryRoom) => `<details><summary>${room===current?'Current room':escape(room.name)}</summary>${recordText(room)}</details>`;
   return `<section class="room-record-archive" aria-label="Room records"><h3>Room records</h3>${current ? entry(current) : ''}${earlier.length ? `<details class="earlier-records"><summary>Earlier records · ${earlier.length}</summary>${earlier.map(room => entry(room)).join('')}</details>` : ''}</section>`;
 }

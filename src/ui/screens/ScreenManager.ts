@@ -17,6 +17,7 @@ import type {AudioSystem} from '../../game/audio/AudioSystem';
 import {loadAudioPreferences, saveAudioPreferences} from '../../game/audio/preferences';
 import {loadCheckpoint} from '../../game/roguelike/checkpoints';
 import {generateRun, runLength} from '../../game/roguelike/run';
+import {ROOM_TEMPLATES} from '../../game/roguelike/roomTemplates';
 import type {HitConfirmation} from '../hud/HitConfirmation';
 import type {RigId} from '../../game/abilities/contract';
 import {InfiniteSetup, bindAssists, infiniteResults, randomArenaSeed} from './infinite';
@@ -101,7 +102,7 @@ export function createScreens(context: ScreenContext) {
           <span>${unlocked?icon(tactical)+ABILITY_CATALOG[tactical].name:`${icon('lock')}<span class="sr-only">Locked. Cards taken </span>${count} / ${LIAISON_THRESHOLD}`}</span></button>`;
       }).join('')}</div><p role="status">${info}</p></section>`;
   };
-  const difficultyCards = () => `<section class="panel difficulty-panel" aria-labelledby="difficulty-title"><span class="eyebrow">Expedition difficulty</span><h2 id="difficulty-title">Mission Profile</h2><div class="difficulty-cards">${modes.map((mode,index)=>`<button id="difficulty-${mode}" data-difficulty="${mode}" aria-pressed="${selectedDifficulty===mode}">${missionBadge(index)}<b>${['Story','Standard','Veteran'][index]}</b><span>${['More healing, gentler enemy pressure.','Balanced combat and recovery.','Fiercer attacks, scarce breathing room.'][index]}</span></button>`).join('')}</div>${liaisonCards()}<div class="difficulty-actions"><button id="difficulty-back" class="quiet">Back</button><button id="difficulty-begin" class="primary">Begin expedition ${icon('arrow','screen-arrow')}</button></div></section>`;
+  const difficultyCards = () => `<section class="panel difficulty-panel" aria-labelledby="difficulty-title"><span class="eyebrow">New expedition</span><h2 id="difficulty-title">Choose difficulty</h2><div class="difficulty-cards">${modes.map((mode,index)=>`<button id="difficulty-${mode}" data-difficulty="${mode}" aria-pressed="${selectedDifficulty===mode}">${missionBadge(index)}<b>${['Story','Standard','Veteran'][index]}</b><span>${['More healing and gentler attacks.','Balanced combat and recovery.','Fiercer attacks, less recovery time.'][index]}</span></button>`).join('')}</div>${liaisonCards()}<div class="difficulty-actions"><button id="difficulty-back" class="quiet"><kbd>Esc</kbd> Back</button><button id="difficulty-begin" class="primary">Begin expedition ${icon('arrow','screen-arrow')}</button></div></section>`;
   let settingsOpen = false;
   let creditsOpen = false;
   let controlsOpen = false;
@@ -156,6 +157,7 @@ export function createScreens(context: ScreenContext) {
   }
 
   function setPauseTab(tab: PauseTab, focusTab = false): void {
+    if (tab !== 'settings') pendingDifficulty='';
     pauseTab = tab;
     playUiCue(audio,'tab');
     syncScreen(true);
@@ -373,8 +375,12 @@ export function createScreens(context: ScreenContext) {
       syncScreen(true);
     }));
     root.querySelectorAll<HTMLButtonElement>('[data-easier]').forEach(button=>button.addEventListener('click',()=>{pendingDifficulty=button.dataset.easier!;syncScreen(true);el('difficulty-confirm')?.focus();}));
-    listen('difficulty-cancel',()=>{pendingDifficulty='';syncScreen(true);});
-    listen('difficulty-confirm',()=>{game.setDifficulty(pendingDifficulty as typeof modes[number]);pendingDifficulty='';syncScreen(true);});
+    listen('difficulty-cancel',()=>{
+      const previous=pendingDifficulty;
+      pendingDifficulty=''; syncScreen(true);
+      root.querySelector<HTMLElement>(`[data-easier="${previous}"]`)?.focus();
+    });
+    listen('difficulty-confirm',()=>{game.setDifficulty(pendingDifficulty as typeof modes[number]);pendingDifficulty='';syncScreen(true);el('tab-settings')?.focus();});
     listen('continue',()=>{playUiCue(audio,'confirm');start(true);});
     listen('settings',()=>{settingsOpen=!settingsOpen; creditsOpen=false; controlsOpen=false; playUiCue(audio,'tab'); syncScreen(true);if(settingsOpen)el('close-drawer')?.focus();});
     listen('menu-credits',()=>{creditsOpen=!creditsOpen; settingsOpen=false; controlsOpen=false; playUiCue(audio,'tab'); syncScreen(true);if(creditsOpen)el('close-credits')?.focus();});
@@ -468,6 +474,7 @@ export function createScreens(context: ScreenContext) {
         saveFieldRecord(storage,fieldRecord);
       }
     }else if(status!=='menu')fieldChange=undefined;
+    if(status!=='paused') pendingDifficulty='';
     if(pendingHandling&&(status!=='reward'||pendingHandling.run!==run))pendingHandling=undefined;
     if(status==='reward'&&!pendingHandling&&!context.graphicsLost()){
       // Only a pick that still has its form to choose is held across Continue.
@@ -485,7 +492,11 @@ export function createScreens(context: ScreenContext) {
     if(routeNode!==game.node.id) {routeNode=game.node.id;selectedRoute=game.node.next[0]??'';}
     const saved=status==='menu'&&game.canContinue?loadCheckpoint(storage):null;
     const savedNode=saved?generateRun(saved.run.seed,saved.run.version,saved.run.roomOrder).nodes.find(node=>node.id===saved.run.currentNodeId):null;
-    const continuation=saved&&savedNode?{rig:'Marine',sector:savedNode.depth+1,total:runLength(saved.run.version),boons:saved.build.mutations.length,phase:saved.run.phase}:null;
+    const continuation=saved&&savedNode?{
+      location:saved.run.phase==='starting-boon'?'Starting cache':ROOM_TEMPLATES[savedNode.templateId].name,
+      sector:savedNode.depth+1,
+      total:runLength(saved.run.version),
+    }:null;
     // Snapshot values appear in the key only on their relevant screen, never at combat frequency.
     const key=JSON.stringify([status,phase,game.node.id,setup.open,infinite?.level,infinite?.elites,difficultyOpen,pendingDifficulty,selectedDifficulty,game.difficulty,settingsOpen,creditsOpen,controlsOpen,pauseTab,selectedRoute,continuation,
       game.checkpointStatus,game.checkpointWarning,game.checkpointNote,context.graphicsLost(),recoveryPending,graphicsBlocked?context.recovering():false,
@@ -571,20 +582,28 @@ export function createScreens(context: ScreenContext) {
     const stock = root.querySelector<HTMLElement>('.requisition-stock');
     const focusedCard = active?.closest<HTMLElement>('[data-mutation]');
     const deal = focusedCard?.closest<HTMLElement>('[data-draft-id]')?.dataset.draftId;
+    // The pause tab has space for all three groups. Keep the title drawer compact.
+    const advancedOpen=root.querySelector<HTMLDetailsElement>('.settings-advanced')?.open ?? (status==='paused'&&pauseTab==='settings');
+    const fieldOpen=!!root.querySelector<HTMLDetailsElement>('.title-field-record')?.open;
     const resultExpanded=status===previousStatus&&!!root.querySelector<HTMLDetailsElement>('.result-details')?.open;
     juice.keep(root,()=>{root.innerHTML=html;});
     revealTitleLayers(root);
+    if(advancedOpen) root.querySelector('.settings-advanced')?.setAttribute('open','');
+    if(fieldOpen) root.querySelector('.title-field-record')?.setAttribute('open','');
     if(resultExpanded) root.querySelector<HTMLDetailsElement>('.result-details')?.setAttribute('open','');
     bindActions(root);
     const nextStock = root.querySelector<HTMLElement>('.requisition-stock');
     if (stock && nextStock) nextStock.scrollTop = stock.scrollTop;
     const focusReplacement=focusId?root.querySelector<HTMLElement>(`[id="${focusId}"]`)
       : deal && focusedCard ? root.querySelector<HTMLElement>(`[data-draft-id="${CSS.escape(deal)}"] [data-mutation="${CSS.escape(focusedCard.dataset.mutation!)}"]`) : null;
-    if(!graphicsBlocked&&pendingHandling) showHandling(root);
+    if(graphicsBlocked && !context.graphicsLost() && !context.recovering()) el('graphics-continue')?.focus();
+    else if(!graphicsBlocked&&pendingHandling) showHandling(root);
     else if(!infinite&&status==='dead'&&status!==previousStatus&&!graphicsBlocked) (root.querySelector<HTMLElement>('#start.primary')??root.querySelector<HTMLElement>('#retry-rig'))?.focus({preventScroll:true});
     else if (stock && nextStock && (active===stock || focusId?.startsWith('purchase-'))) {
-      const replacement = active===stock ? nextStock : focusReplacement && !focusReplacement.matches(':disabled')
-        ? focusReplacement : nextStock.querySelector<HTMLElement>('[data-purchase]:enabled') ?? root.querySelector<HTMLElement>('#claim:enabled') ?? nextStock;
+      const items = [...nextStock.querySelectorAll<HTMLButtonElement>('[data-purchase]')];
+      const index = Math.max(0,items.findIndex(item => item === focusReplacement));
+      const replacement = active===stock ? nextStock : items.slice(index).find(item=>!item.disabled)
+        ?? items.slice(0,index).reverse().find(item=>!item.disabled) ?? root.querySelector<HTMLElement>('#claim:enabled') ?? nextStock;
       replacement.focus({preventScroll:true});
       replacement.scrollIntoView({block:'nearest'});
     }
@@ -609,7 +628,7 @@ export function createScreens(context: ScreenContext) {
     if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey) return;
     const target=event.target as HTMLElement|null;
     const root=el('overlay');
-    if(!root.children.length) return;
+    if(!root.children.length || (game.status==='playing' && !recoveryPending)) return;
     const status=document.body.dataset.state;
     if(event.key==='Tab') {
       const focusable=[...root.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"]), a[href], input:not(:disabled), select:not(:disabled), summary, [tabindex="0"]')].filter(node=>!node.closest('[inert]')&&node.getClientRects().length>0);
@@ -624,7 +643,10 @@ export function createScreens(context: ScreenContext) {
       return;
     }
     if(context.graphicsLost()||recoveryPending) {
-      if(event.key==='Escape') {event.preventDefault();el('recover')?.focus();}
+      if(event.key==='Escape') {
+        event.preventDefault();
+        root.querySelector<HTMLElement>('#graphics-continue:enabled')?.focus();
+      }
       return;
     }
     if(status==='reward'&&pendingHandling) {
@@ -656,6 +678,7 @@ export function createScreens(context: ScreenContext) {
       if(setup.open) {event.preventDefault();el('infinite-back')?.click();}
       else if(difficultyOpen) {event.preventDefault();difficultyOpen=false;syncScreen(true);el('start')?.focus();}
       else if(status==='menu'&&(settingsOpen||creditsOpen||controlsOpen)) {event.preventDefault();closeDrawer();}
+      else if(status==='paused'&&pendingDifficulty) {event.preventDefault();el('difficulty-cancel')?.click();}
       else if(status==='paused') {event.preventDefault();pause();}
       // Mandatory draft/route decisions stay pending. Escape returns focus to
       // the screen heading instead of committing or destroying run progress.
@@ -683,6 +706,14 @@ export function createScreens(context: ScreenContext) {
         cards[next].focus();
         cards[next].click();
       }
+      return;
+    }
+    if(difficultyOpen && target?.matches('[data-difficulty],[data-liaison]') && ['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) {
+      event.preventDefault();
+      const items=[...root.querySelectorAll<HTMLElement>(target.matches('[data-difficulty]')?'[data-difficulty]':'[data-liaison]')];
+      const offset=event.key==='ArrowRight'?1:-1;
+      const index=event.key==='Home'?0:event.key==='End'?items.length-1:(items.indexOf(target)+offset+items.length)%items.length;
+      items[index]?.focus();
       return;
     }
     if(target?.getAttribute('role')==='tab'&&['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) {
@@ -733,7 +764,13 @@ export function createScreens(context: ScreenContext) {
       } else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) {
         event.preventDefault();
         const preparations=[...root.querySelectorAll<HTMLButtonElement>('[data-route][data-detour]')];
-        if(preparations.length){const current=preparations.indexOf(document.activeElement as HTMLButtonElement),step=event.key==='ArrowLeft'||event.key==='ArrowUp'?-1:1;preparations[(current+step+preparations.length)%preparations.length].focus();return;}
+        if(preparations.length){
+          const current=preparations.indexOf(document.activeElement as HTMLButtonElement);
+          const step=event.key==='ArrowLeft'||event.key==='ArrowUp'?-1:1;
+          const index=current<0?(step===1?0:preparations.length-1):(current+step+preparations.length)%preparations.length;
+          preparations[index].focus();
+          return;
+        }
         const index=game.node.next.indexOf(selectedRoute),delta=event.key==='ArrowLeft'||event.key==='ArrowUp'?-1:1;
         selectedRoute=game.node.next[(index+delta+game.node.next.length)%game.node.next.length];
         playUiCue(audio,'select');syncScreen(true);
@@ -788,7 +825,8 @@ export function createScreens(context: ScreenContext) {
   };
   window.addEventListener('storage',onStorage);
   window.addEventListener('resize',onResize);
-  document.addEventListener('keydown',onKeyDown);
+  // Handle modal shortcuts before gameplay sees Escape and toggles pause.
+  document.addEventListener('keydown',onKeyDown,true);
   document.addEventListener('pointermove',onPointerMove);
   return {
     syncScreen,
@@ -809,6 +847,6 @@ export function createScreens(context: ScreenContext) {
     get graphicsBlocked() {return context.graphicsLost()||recoveryPending;},
     resetSettings() {setup.open=false;const notice=el('application-notice');if(notice)notice.hidden=true;settingsOpen=false;creditsOpen=false;controlsOpen=false;pauseTab='resume';context.settings?.reset?.();},
     get quality() {return context.settings?.quality??legacyQuality;},
-    dispose() {window.clearTimeout(revealTimer);juice.dispose();if(emptySlotCues.get(game)===emptySlotCue) emptySlotCues.delete(game);disposeBoonInspection();window.removeEventListener('storage',onStorage);el('overlay').removeEventListener('toggle',onToggle,true);el('overlay').removeEventListener('click',onAction,true);window.removeEventListener('resize',onResize);document.removeEventListener('keydown',onKeyDown);document.removeEventListener('pointermove',onPointerMove);},
+    dispose() {window.clearTimeout(revealTimer);juice.dispose();if(emptySlotCues.get(game)===emptySlotCue) emptySlotCues.delete(game);disposeBoonInspection();window.removeEventListener('storage',onStorage);el('overlay').removeEventListener('toggle',onToggle,true);el('overlay').removeEventListener('click',onAction,true);window.removeEventListener('resize',onResize);document.removeEventListener('keydown',onKeyDown,true);document.removeEventListener('pointermove',onPointerMove);},
   };
 }
