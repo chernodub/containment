@@ -12,7 +12,6 @@ export type InfiniteSnapshot = Readonly<{
   level: number;
   xp: number;
   nextXp: number;
-  choiceDelayMs: number;
   elites: number;
   wave: number;
   col: number;

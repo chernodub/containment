@@ -16,7 +16,7 @@ The ship grows as you move. Each sector’s cover, equipment and passages come f
 
 - Kills give XP immediately. Collect a cyan shard to earn that XP again. The gold arrow leads to a timed supply drop that collects all loose shards and restocks a grenade.
 - Levels follow the story expedition’s progression, including its Caches, handling choices, station recipes, Cross-links, Modules and service stops. Per-room perk limits refresh after each earned level. An Install bonus can grant another pick in the same Cache. Open Loadout from pause to review your build and pin a recipe.
-- XP carries over. After the first earned level, you have at least 30 seconds of play before the next level. A full meter shows how long until the next choice.
+- Filling the XP meter immediately earns a level. Extra XP carries over toward the next one.
 - Each 45-second wave changes the attack pattern. The first elite arrives at 35 seconds. Killing an elite collects loose shards, pays 40 credits and restores up to 15 HP. Keep moving when the acid warning appears.
 - After the last supply stop, the late progression repeats with fresh offers. You keep your build and stay in the fight.
 

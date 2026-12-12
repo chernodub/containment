@@ -31,7 +31,6 @@ export class InfiniteRun {
   xp = 0;
   private elites = 0;
   private autoCooldown = 0;
-  private choiceDelay = 20_000;
   private leakTimer = 14_000;
   private warning?: { points: Point[]; radius: number };
   private newBest = false;
@@ -81,7 +80,7 @@ export class InfiniteRun {
     return {
       seed: this.seed, rig: this.rig, arena: template.name, assists: this.controls,
       col: col - 1, row: row - 1, sectors: this.sectors,
-      level: this.level, xp: this.xp, nextXp: this.nextXp, choiceDelayMs: Math.max(0, this.choiceDelay), elites: this.elites,
+      level: this.level, xp: this.xp, nextXp: this.nextXp, elites: this.elites,
       wave: director.wave, pressure: director.phase, leakWarning: !!this.warning, nextEliteMs: director.nextEliteMs,
       eliteAlive: !!elite, eliteType: elite?.type ?? director.eliteType,
       eliteHealth: elite ? (elite.health + elite.armor) / (elite.maxHealth + elite.maxArmor) : 0,
@@ -155,12 +154,11 @@ export class InfiniteRun {
     return { ...impact, warningMs: 0 };
   }
 
-  /** Bank bursts of XP through a whole stretch of play between choices. */
-  ready(ms: number) {
-    this.choiceDelay -= ms;
-    if (this.choiceDelay > 0 || this.xp < this.nextXp) return false;
-    this.choiceDelay = 30_000;
-    this.xp -= this.nextXp;
+  /** Resolve one reward at a time. Surplus XP carries through the choice. */
+  tryLevelUp() {
+    const cost = this.nextXp;
+    if (this.xp < cost) return false;
+    this.xp -= cost;
     this.level++;
     return true;
   }

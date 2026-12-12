@@ -57,9 +57,8 @@ function threat(run: InfiniteSnapshot): string {
 }
 
 function infiniteMission(game: DepthGame, run: InfiniteSnapshot): string {
-  const {level, xp, nextXp, choiceDelayMs, cache} = run;
+  const {level, xp, nextXp, cache} = run;
   const art = DECK_ART[game.node.templateId], best = getInfiniteBest(game);
-  const ready = xp >= nextXp;
   const tallies: (readonly [string, string | number])[] = [['Kills', game.kills], ['Elites', run.elites], [run.sectors === 1 ? 'Area' : 'Areas', run.sectors], ['Seed', run.seed]];
   return `<section class="pause-hero" data-element="${RIG_CATALOG[run.rig].element}">
       ${art ? studioImage(`route-${art}`, 'room-backdrop', 1120, 476) : ''}${marinePortrait(run.rig, 'pause-marine')}
@@ -72,7 +71,7 @@ function infiniteMission(game: DepthGame, run: InfiniteSnapshot): string {
     <div class="pause-cards">
       <section class="pause-card"><header><h3>Level ${level}</h3><span>${xp} / ${nextXp} XP</span></header>
         ${meter(xp / nextXp, 'xp')}
-        <strong>${!ready ? `${nextXp - xp} XP to level ${level + 1}` : choiceDelayMs > 0 ? `Level in ${Math.ceil(choiceDelayMs / 1000)}s` : 'Level ready'}</strong>
+        <strong>${xp >= nextXp ? 'Level ready' : `${nextXp - xp} XP to level ${level + 1}`}</strong>
         <p>Kill enemies and collect cyan shards. Levels bring Caches and supply stops.</p></section>
       ${threat(run)}
       <section class="pause-card pause-suit" aria-label="Suit">${suitState(game)}
