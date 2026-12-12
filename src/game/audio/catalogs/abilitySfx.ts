@@ -98,7 +98,7 @@ export function resolveAbilitySfx(ability: AbilityId, phase: WorldPhase): {
     // The dash resolves at arrival and has no separate impact event.
     case 'dash-end':
     case 'impact':
-      return { clipId: impactId(ability), rate: 1, level: slot === 'dash' ? .74 : 1, priority: overdrive ? 90 : 72, interval: .035 };
+      return { clipId: impactId(ability), rate: 1, level: slot === 'dash' ? .56 : overdrive ? .92 : .78, priority: overdrive ? 90 : 72, interval: .035 };
     case 'dash-start':
     case 'cast': {
       const signature = castId(ability);
@@ -113,7 +113,7 @@ export function resolveAbilitySfx(ability: AbilityId, phase: WorldPhase): {
     case 'tick':
       return {
         clipId: 'ability-pulse-' + element, rate: phase === 'link' ? 1.04 : 1,
-        level: phase === 'link' ? .42 : .35, priority: 48, interval: phase === 'link' ? .045 : .14,
+        level: phase === 'link' ? .29 : .21, priority: 48, interval: phase === 'link' ? .075 : .18,
       };
     case 'burst':
     case 'end':

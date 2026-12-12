@@ -23,6 +23,9 @@ export type AudioEnvironment =
   | 'engineering' | 'maintenance' | 'infested' | 'containment' | 'reactor';
 
 export type AudioCombatState = Readonly<{
+  scoreScene?: 'menu' | 'intermission' | 'combat';
+  /** Ground travel only. Omitted during dashes, transitions and pauses. */
+  walker?: AudioListener;
   /** 0 calm … 1 peak combat. */
   intensity: number;
   boss: boolean;

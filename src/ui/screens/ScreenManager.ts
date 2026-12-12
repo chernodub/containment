@@ -345,14 +345,26 @@ export function createScreens(context: ScreenContext) {
     });
     listen('recover',()=>location.reload());
     listen('start',()=>{
+      playUiCue(audio,'select');
       const offered=game.status==='dead'||game.status==='complete'?secondary?.debriefLiaison(game,fieldRecord,fieldChange):undefined, recruited=offered&&unlockedLiaison(offered)?offered:undefined;
       if(recruited){selectedLiaison=recruited;try{storage?.setItem(LIAISON_KEY,recruited);}catch{}}
       difficultyOpen=true;syncScreen(true);el(recruited?`liaison-${recruited}`:`difficulty-${selectedDifficulty}`)?.focus();
     });
-    listen('difficulty-back',()=>{difficultyOpen=false;syncScreen(true);el('start')?.focus();});
+    listen('difficulty-back',()=>{playUiCue(audio,'back');difficultyOpen=false;syncScreen(true);el('start')?.focus();});
     listen('difficulty-begin',()=>{game.setDifficulty(selectedDifficulty);difficultyOpen=false;playUiCue(audio,'confirm');start(false,false,activeLiaison());});
-    root.querySelectorAll<HTMLButtonElement>('[data-liaison]').forEach(button=>button.addEventListener('click',()=>{if(button.getAttribute('aria-disabled')==='true')return;selectedLiaison=button.dataset.liaison!;try{storage?.setItem(LIAISON_KEY,selectedLiaison);}catch{}syncScreen(true);}));
-    root.querySelectorAll<HTMLButtonElement>('[data-difficulty]').forEach(button=>button.addEventListener('click',()=>{selectedDifficulty=button.dataset.difficulty as typeof modes[number];try{storage?.setItem('containment.difficulty.v1',selectedDifficulty);}catch{}syncScreen(true);}));
+    root.querySelectorAll<HTMLButtonElement>('[data-liaison]').forEach(button=>button.addEventListener('click',()=>{
+      if(button.getAttribute('aria-disabled')==='true')return;
+      if(button.getAttribute('aria-pressed')!=='true')playUiCue(audio,'toggle');
+      selectedLiaison=button.dataset.liaison!;
+      try{storage?.setItem(LIAISON_KEY,selectedLiaison);}catch{}
+      syncScreen(true);
+    }));
+    root.querySelectorAll<HTMLButtonElement>('[data-difficulty]').forEach(button=>button.addEventListener('click',()=>{
+      if(selectedDifficulty!==button.dataset.difficulty)playUiCue(audio,'toggle');
+      selectedDifficulty=button.dataset.difficulty as typeof modes[number];
+      try{storage?.setItem('containment.difficulty.v1',selectedDifficulty);}catch{}
+      syncScreen(true);
+    }));
     root.querySelectorAll<HTMLButtonElement>('[data-easier]').forEach(button=>button.addEventListener('click',()=>{pendingDifficulty=button.dataset.easier!;syncScreen(true);el('difficulty-confirm')?.focus();}));
     listen('difficulty-cancel',()=>{pendingDifficulty='';syncScreen(true);});
     listen('difficulty-confirm',()=>{game.setDifficulty(pendingDifficulty as typeof modes[number]);pendingDifficulty='';syncScreen(true);});
@@ -367,7 +379,7 @@ export function createScreens(context: ScreenContext) {
     listen('skip-clear-record',()=>{clearClosingLessons(game);dismissedRecord=`${game.expedition.run.seed}:${game.roomRevision}`;syncScreen(true);(root.querySelector<HTMLElement>(':is([data-mutation],#claim,#destroy-ship,[data-route]):not(:disabled)')??root.querySelector<HTMLElement>('button:not(:disabled)'))?.focus();});
     listen('menu',()=>{
       game.menu(); pendingDifficulty=''; difficultyOpen=false; settingsOpen=false; creditsOpen=false; controlsOpen=false; pauseTab='resume';
-      if(hasAudioDirector(audio as object)) {audio.setEnvironment(null);audio.resumeAll();audio.pauseMusic();}
+      if(hasAudioDirector(audio as object)) {audio.setEnvironment(null);audio.resumeAll();}
       playUiCue(audio,'back');
       if(!hasAudioDirector(audio as object)) audio.pauseAll(); syncScreen(true);
     });

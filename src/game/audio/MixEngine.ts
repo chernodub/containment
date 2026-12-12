@@ -2,7 +2,7 @@ import { impulseSamples, type AudioBus } from './synthesis';
 
 export const AUDIO_BUSES: readonly AudioBus[] = ['music', 'ambience', 'weapons', 'abilities', 'enemies', 'impacts', 'ui', 'danger'];
 const DANGER_DUCK_DB: Partial<Record<AudioBus, number>> = {
-  music: -6, ambience: -6, abilities: -4, impacts: -4, weapons: -2.5, enemies: -3,
+  music: -3, ambience: -5, abilities: -3, impacts: -4, weapons: -1.5, enemies: -3,
 };
 export const VOICE_LIMIT = 48;
 export const ACTIVE_VOICE_LIMIT = 40;
@@ -16,6 +16,7 @@ export type MixVoice = {
 export type VoiceOptions = {
   bus: AudioBus; level?: number; priority?: number; pan?: number; distance?: number;
   rate?: number; delay?: number; offset?: number; duration?: number; loop?: boolean;
+  loopStart?: number; loopEnd?: number;
   fadeIn?: number; group?: string;
 };
 
@@ -126,6 +127,8 @@ export class MixEngine {
     const duration = Math.max(.001, Math.min(options.duration ?? buffer.duration - offset, buffer.duration - offset));
     const level = clamp(options.level ?? 1, 2) / (1 + Math.max(0, options.distance ?? 0) / 420);
     source.buffer = buffer; source.loop = options.loop ?? false; source.playbackRate.value = rate;
+    if (options.loopStart !== undefined) source.loopStart = options.loopStart;
+    if (options.loopEnd !== undefined) source.loopEnd = options.loopEnd;
     gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(level, start + (source.loop ? Math.max(.004, options.fadeIn ?? .004) : Math.min(.004, duration / rate / 3)));
     if (!source.loop) {
       gain.gain.setValueAtTime(level, start + Math.max(.004, duration / rate - .018));
@@ -133,8 +136,20 @@ export class MixEngine {
     }
     source.connect(gain);
     const nodes: AudioNode[] = [gain];
-    const pan = this.context.createStereoPanner(); pan.pan.value = Math.max(-.85, Math.min(.85, options.pan ?? 0));
-    gain.connect(pan).connect(this.buses[options.bus]); nodes.push(pan);
+    let output: AudioNode = gain;
+    // Keep close transients intact. Darken far-off voices before both the dry and room sends.
+    const distance = options.distance ?? 0;
+    if (distance > 160 && options.bus !== 'danger') {
+      const air = this.context.createBiquadFilter();
+      air.type = 'highshelf'; air.frequency.value = 1850;
+      air.gain.value = -Math.min(8, (distance - 160) / 90);
+      output.connect(air); nodes.push(air); output = air;
+    }
+    if (options.pan || buffer.numberOfChannels === 1) {
+      const pan = this.context.createStereoPanner(); pan.pan.value = Math.max(-.85, Math.min(.85, options.pan ?? 0));
+      output.connect(pan); nodes.push(pan); output = pan;
+    }
+    output.connect(this.buses[options.bus]);
     const voice: MixVoice = { source, gain, nodes, priority, group: options.group, bus: options.bus, loop: source.loop, retiring: false, end: source.loop ? Infinity : start + duration / rate, level, rate, start, contentDuration: duration, consumed: 0, rateUpdatedAt: start };
     this.voices.add(voice); this.admitted++; this.highWater = Math.max(this.highWater, this.voices.size);
     source.addEventListener('ended', () => this.release(voice), { once: true });

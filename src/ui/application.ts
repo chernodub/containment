@@ -152,9 +152,8 @@ export async function bootstrap() {
     beats.setEnabled(presentationEnabled);
     const pause = () => {
         if (game.status === 'playing') {
-            // One synchronous cue is admitted before the transport stops every voice.
-            playUiCue(audio, 'back');
             game.pause(); input.reset(); audio.pauseAll();
+            if (!document.hidden && document.hasFocus()) playUiCue(audio, 'back');
         } else if (game.status === 'paused' && !document.hidden && !graphicsLost && !screens.graphicsBlocked) {
             game.resume(); audio.resumeAll();
             playUiCue(audio, 'confirm');
@@ -263,7 +262,7 @@ export async function bootstrap() {
     function syncAudio(): void {
         const audioStarted=benchmarkListener?performance.now():0;
         const loading = roomRecovering || lastRoom !== game.roomRevision || renderer.roomLoading || !!audioPreparation;
-        syncAudioDirector(audio, game, {paused: game.status === 'paused' || graphicsLost || document.hidden || loading, loading});
+        syncAudioDirector(audio, game, {paused: game.status === 'paused' || graphicsLost || document.hidden, loading});
         // Reload/switch/death transitions have no separate UI sound path.
         audio.syncCombat(game.combat.snapshot);
         if(benchmarkListener)benchmarkSample.audio+=performance.now()-audioStarted;
@@ -331,7 +330,7 @@ export async function bootstrap() {
         const graphicsHeld = screens.graphicsBlocked;
         const recovering = roomRecovering;
         const audioStarted=benchmarkListener?performance.now():0;
-        syncAudioDirector(audio, game, {paused: game.status === 'paused' || blocked || recovering, loading: blocked || recovering});
+        syncAudioDirector(audio, game, {paused: game.status === 'paused' || graphicsLost, loading: blocked || recovering});
         if(benchmarkListener)benchmarkSample.audio+=performance.now()-audioStarted;
         // A hold skips simulation. InputController still receives physical releases,
         // pointer motion and blur, and its next read uses the settled room camera.
