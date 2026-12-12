@@ -43,7 +43,7 @@ function orchard(c:Pen){
   const next=stream(371);
   const leaf=new Path2D('M-6 0Q-1 -5 6 0Q0 5 -6 0');
   const petal=new Path2D('M-4 0Q2 -6 4 -2L3 0L4 2Q2 5 -4 0');
-  for(const [x,y,rx,ry] of [[688,394,127,83],[493,400,69,62],[529,274,111,42],[803,459,57,38]]){
+  for(const [x,y,rx,ry] of [[688,394,127,83],[493,400,69,62],[529,274,111,42],[803,459,57,38],[642,639,64,43],[790,614,41,20]]){
     for(let i=0;i<65;i++){
       const a=next()*Math.PI*2,r=next()**.65,scale=.48+next()*.76;
       c.save();
@@ -125,7 +125,8 @@ function baggage(c:Pen){
   // Torn tickets and splayed manifests drift away from the tipped trolley.
   const next=stream(117);
   for(const [x,y,a] of [[379,651,.4],[405,672,.76],[420,652,1.9],
-      [453,606,-.2],[774,419,-.45],[757,438,.41],[734,402,-.2]]){
+      [453,606,-.2],[774,419,-.45],[757,438,.41],[734,402,-.2],
+      [1198,401,.32],[1219,409,-.57],[1234,425,.22],[1146,591,-.8]]){
     c.save();c.translate(x,y);c.rotate(a);
     c.globalAlpha=.6;c.fillStyle='#313030';c.fillRect(-8,-5,20,14);
     c.fillStyle='#e2d4b8';c.fillRect(-9,-7,19,14);
@@ -154,9 +155,10 @@ export function paintDeckAftermath(c:Pen,id:string){
   switch(id){
     case 'awakening-bay':
       frost(c,182,444,.02);frost(c,530,539,4.76);frost(c,690,539,3.8);
-      frost(c,591,346,1.56);break;
+      frost(c,591,346,1.56);frost(c,1108,666,.1);break;
     case 'passenger-vault':
-      frost(c,436,335,1.6);frost(c,506,552,4.6);frost(c,740,346,1.56);break;
+      frost(c,436,335,1.6);frost(c,506,552,4.6);frost(c,740,346,1.56);
+      frost(c,355,838,1.65);frost(c,391,838,1.36);frost(c,864,838,1.74);break;
     case 'service-shaft-landing': catwalk(c);break;
     case 'residential-gallery': baggage(c);break;
     case 'crew-checkpoint':

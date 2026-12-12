@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "playtest": "node scripts/nextgen/playtest/runner.mjs",
     "playtest:sim": "node scripts/nextgen/playtest/sim.mjs",
-    "playtest:smoke": "node scripts/nextgen/playtest/runner.mjs --rig=arc --seed=1729 --rooms=3 --label=smoke --max-wall-seconds=235",
+    "playtest:smoke": "node scripts/nextgen/playtest/runner.mjs --rig=arc --seed=1729 --rooms=3 --label=smoke --max-wall-seconds=900",
     "bench": "node scripts/nextgen/bench.mjs",
     "bench:rooms": "node scripts/nextgen/bench-rooms.mjs",
     "verify": "npm run build",

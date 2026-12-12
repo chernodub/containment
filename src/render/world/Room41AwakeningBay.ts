@@ -1,4 +1,4 @@
-import {CRYO_BANKS} from '../../game/roguelike/authoredRoomTopologies';
+import {CRYO_BANKS, RECOVERY_ISLAND} from '../../game/roguelike/authoredRoomTopologies';
 import type {Room41Dressing} from './Room41DressA';
 
 export const awakeningBay: Room41Dressing = {
@@ -9,6 +9,7 @@ export const awakeningBay: Room41Dressing = {
     'release-collar',
     ...CRYO_BANKS.flatMap(bank=>bank.slots.map(({x,y})=>`thaw-arch-${x}-${y}`)),
     'west-recovery-tray',
+    {asset: 'west-recovery-tray', sourceCenter: [365, 635], target: RECOVERY_ISLAND},
   ],
   traffic: {
     panel: 37, deck: '#536d71', edge: '#93a69d',

@@ -15,15 +15,20 @@ type Scheme = {
 };
 const plans:Record<StoryTemplateId,Scheme>={
   'awakening-bay':{legend:'THAW',at:[350,316],ink:'#65cbda',lamp:'#60f8ff',
-    runs:['M204 478H565L608 521V691L660 743H940L984 699V536L1042 478H1120','M565 478H1042'],
+    runs:['M204 478H565L608 521V691L660 743H940L984 699V536L1042 478H1120','M565 478H1042',
+      'M608 691L556 743H456L394 805V908L454 968H784L844 908V793L894 743',
+      'M984 556L1028 600H1168L1212 644V762L1156 818H908L844 882'],
     dial:[224,440,107],windows:[62,254,1.15,3]},
   'passenger-vault':{legend:'STASIS',at:[215,341],ink:'#69cbb9',lamp:'#83fff0',
-    runs:['M54 396H920L962 438H1140','M253 396V644L305 696H932L962 666V438','M600 396V178'],windows:[76,258,1.13,3]},
+    runs:['M54 396H920L962 438H1140','M253 396V644L305 696H932L962 666V438','M600 252V696',
+      'M253 644L172 725V876L242 946H874L962 858V666'],windows:[76,258,1.13,3]},
   'residential-gallery':{legend:'HAB',at:[349,408],ink:'#edaf72',lamp:'#ffcf7e',
-    runs:['M96 204H166L236 274V483L300 515H899L966 480H1160','M236 483V677L285 726H908L966 668V480'],
+    runs:['M96 204H166L236 274V483L300 515H899L966 480H1408','M236 483V677L285 726H908L966 668V480',
+      'M1060 480V244L1116 188H1260L1308 236V724L1260 772H1116L1060 716Z'],
     windows:[206,116,-.4,4]},
   'communal-atrium':{legend:'EDEN',at:[320,370],ink:'#afcf85',lamp:'#ffdc8d',
-    runs:['M216 488H728Q839 488 900 422L974 348H1148L1220 420H1268','M390 488Q441 488 441 404V294Q441 231 506 231H738Q822 231 852 315L891 429'],
+    runs:['M216 488H728Q839 488 900 422L974 348H1148L1220 420H1268','M390 488Q441 488 441 404V294Q441 231 506 231H738Q822 231 852 315L891 429',
+      'M390 488Q441 488 441 554V625Q441 718 534 718H856Q932 718 932 642V506Q932 458 891 429'],
     dial:[579,357,185],windows:[332,161,-.34,6]},
   'crew-checkpoint':{legend:'SCREEN',at:[531,387],ink:'#e9ae51',lamp:'#93cfff',
     runs:['M48 479H620L665 434H1370','M556 479L616 539V665L674 723H953L997 679V479L952 434','M616 479V210L664 162H954L997 205V434'],windows:[300,94,-.25,4]},
@@ -120,6 +125,43 @@ function station(c:Pen,{at:[x,y],legend,ink}:Scheme,index:number){
   c.fillStyle=ink;c.fillRect(-1,-19,3,41);
   c.font='600 18px "Barlow Condensed",sans-serif';c.fillText(legend,41,9,65);
   for(let i=0;i<5;i++)c.fillRect(11+i*12,-12,8,4);
+  c.restore();
+}
+
+/** Small service marks at the new turns. They share the baked wear layer
+ * and use the local deck ink so they stay distinct from live warnings. */
+function serviceMarks(c:Pen,id:string,ink:string,lamp:string){
+  c.save();
+  c.fillStyle=ink;
+  c.font='600 17px "Barlow Condensed",sans-serif';
+  c.textAlign='left';c.textBaseline='middle';
+  switch(id){
+    case 'awakening-bay':
+      castLight(c,1136,679,106,82,lamp,.24);
+      stroke(c,new Path2D('M1118 699h19l5 -7 6 14 7 -22 5 15h29'),ink,3,.68);
+      c.fillText('RECOVERY',1118,719,71);
+      break;
+    case 'passenger-vault':
+      castLight(c,787,878,162,100,lamp,.3);
+      c.globalAlpha=.72;
+      c.fillText('LIFE SUPPORT',728,901,107);
+      for(let i=0;i<11;i++)c.fillRect(729+i*9,916,5,4);
+      break;
+    case 'residential-gallery':
+      // Mirror the cabin signs across the short path to the exit.
+      for(const [y,label] of [[420,'N 01–03'],[540,'S 01–03']] as const){
+        c.globalAlpha=.66;
+        c.fillText(label,1112,y,63);
+        c.fillRect(1182,y-7,3,14);
+      }
+      break;
+    case 'communal-atrium':
+      castLight(c,711,649,142,88,lamp,.31);
+      // The promenade paving echoes the elliptical leaves by the garden.
+      c.translate(844,618);c.rotate(.3);c.globalAlpha=.42;
+      c.fill(new Path2D('M0 24Q-43 9 -34 -19Q-2 -15 0 24M4 20Q-2 -18 22 -33Q30 -9 4 20M9 22Q20 5 39 5Q32 24 9 22'));
+      break;
+  }
   c.restore();
 }
 
@@ -242,6 +284,7 @@ export function paintDeckIdentity(c:Pen,t:RoomTemplate){
   for(const p of shapes){
     stroke(c,p,'#1b2430',41,.12);stroke(c,p,'#0d1b27',20,.22);stroke(c,p,'#091625',9,.46);
   }
+  serviceMarks(c,t.id,ink,lamp);
   paintDeckAftermath(c,t.id);
   if(windows)skylight(c,windows,lamp);
   for(const p of t.breaches){

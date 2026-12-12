@@ -1,3 +1,4 @@
+import {COUNTERATTACKS,counterattackSpawns} from './counterattacks';
 import {meleeStrikeContains} from '../enemies/meleeAttacks';
 import {WARDEN_WALL_STUN_MS,type EnemyCommitment} from '../enemies/EnemySystem';
 import {ENEMY_FAMILY_SCALE} from '../enemies/catalog';
@@ -31,7 +32,7 @@ export type EncounterOptions = Readonly<{ seed: number; node: RunNode; difficult
 export type EncounterPlan = Readonly<{
   nodeId: string; kind: RunNode['kind']; wave: number; totalSpawns: number;
   concurrentCap: number; schedule: readonly EncounterSpawn[]; openingName?:string;
-  beats?:readonly Readonly<{grammar:EncounterGrammar;label:string;lullMs:number;start:number;end:number;consequence?:Consequence;cleanup?:Cleanup;recallAfterLunge?:true;rehearseHeavy?:true}>[];
+  beats?:readonly Readonly<{grammar:EncounterGrammar;label:string;lullMs:number;start:number;end:number;counterattack?:boolean;consequence?:Consequence;cleanup?:Cleanup;recallAfterLunge?:true;rehearseHeavy?:true}>[];
 }>;
 export type PincerSnapshot = Readonly<{
   state: 'staging' | 'sealed' | 'open';
@@ -44,7 +45,7 @@ export const PINCER_WINDOW_MS = 14000;
 
 export type EncounterSnapshot = Readonly<{
   meleeLockDelays?:number; phase: EncounterPhase; elapsedMs: number; dispatched: number; remaining: number;
-  reserve?: {breachId:string;remainingMs:number;leader:'Spitter'|'Brute'}; pincer?: PincerSnapshot; beatRemaining?: number; totalSpawns: number; concurrentCap: number;beat?:number;grammar?:EncounterGrammar;beatLabel?:string;lullRemainingMs?:number;canceledReinforcements?:number;
+  reserve?: {breachId:string;remainingMs:number;leader:'Spitter'|'Brute'}; pincer?: PincerSnapshot; beatRemaining?: number; totalSpawns: number; concurrentCap: number;beatCount?:number;beat?:number;grammar?:EncounterGrammar;beatLabel?:string;lullRemainingMs?:number;canceledReinforcements?:number;
 }>;
 
 import type {AugmentId} from '../abilities/augmentCatalog';
@@ -123,6 +124,10 @@ function authoredPlan(options:EncounterOptions):EncounterPlan {
  const finalKind='matron';
  const booked=node.depth===5?armoryKind:node.depth===8?'warden':
   node.depth===GUARDIAN_ROUTE_DEPTH?plantKind:node.depth===finalDepth?finalKind:undefined;
+ // Keep the seeded opener, lesson exchanges and earned detours in their
+ // original order. Finish the teaching rooms with the two skills combined.
+ const counterattacks=COUNTERATTACKS[node.templateId];
+ if(counterattacks)source.splice(node.depth<3?source.length:source.length-1,0,...counterattacks);
  const extra=options.salvage?DETOUR_BEATS[position]:undefined;
  if(extra)source.push(extra);
  for(let index=0;index<source.length;index++){
@@ -376,6 +381,9 @@ function authoredPlan(options:EncounterOptions):EncounterPlan {
     atMs:2100,wave:position+1,enemyId:'spitter',elite:false,breachId,beat:beatIndex,
     grammar:beat.grammar,role:'ranged',hatchDelayMs:600}));
   }
+  // Compile packs before the console assigns its reserves. Sealing the
+  // grille must still cancel the first two crawlers of the next wave.
+  if(beat.packs)arrivals.push(...counterattackSpawns(beat.packs,beat.grammar,beatIndex,options));
   if(mode==='standard'&&options.recoveryGrilles&&node.templateId==='manual-control-chamber'&&beatIndex>1){
    // The open grille also feeds the late crossfire and its first screen.
    let screenSlots=beatIndex===2?2:0;
@@ -401,12 +409,12 @@ function authoredPlan(options:EncounterOptions):EncounterPlan {
     atMs:1800,wave:position+1,enemyId:'spitter',elite:false,breachId:ingress,beat:beatIndex,
     grammar:beat.grammar,role:'ranged',approachLeadMs:1800,hatchDelayMs:350,interceptionEscort:true}));
   }
-  if(node.depth>=1&&beatIndex>=1){
+  if(!beat.packs&&node.depth>=1&&beatIndex>=1){
    const surge=FODDER_SURGE[swarmAct(position)];
    for(let i=0;i<surge;i++)arrivals.push(Object.freeze({type:'spawn-request',spawnId:`${node.id}:surge-${beatIndex}-${i}`,atMs:FODDER_SURGE_DELAY_MS+i*FODDER_SPACING_MS,wave:position+1,enemyId:'crawler',elite:false,fodder:true as const,breachId:ids[(rotation+beatIndex+1+(i%FODDER_SURGE_BREACHES)*Math.floor(ids.length/2))%ids.length],beat:beatIndex,grammar:beat.grammar,role:'screen',reinforcement:false,healthScale:1}));
   }
   schedule.push(...arrivals.sort((a,b)=>a.atMs-b.atMs));
-  return Object.freeze({grammar:beat.grammar,label:beat.label,lullMs:beat.lullMs,start,end:schedule.length,consequence:beat.consequence,recallAfterLunge:beat.recallAfterLunge,rehearseHeavy:beat.rehearseHeavy,cleanup:beat.cleanup??(beat.recallAfterLunge?undefined:node.depth>0?(beat.grammar==='siege'?'withdraw':'rush'):undefined)});
+  return Object.freeze({grammar:beat.grammar,label:beat.label,lullMs:beat.lullMs,start,end:schedule.length,counterattack:!!beat.packs,consequence:beat.consequence,recallAfterLunge:beat.recallAfterLunge,rehearseHeavy:beat.rehearseHeavy,cleanup:beat.cleanup??(beat.recallAfterLunge?undefined:node.depth>0?(beat.grammar==='siege'?'withdraw':'rush'):undefined)});
  });
  const concurrentBonus=cryoCrossfire?2:veteranLate?3:standardFinalAct?DIFFICULTIES.standard.finalActConcurrentBonus:0;
  const concurrentCap=mode==='story'&&node.templateId==='safety-interlock-station'?12:SWARM_CONCURRENT_CAP[swarmAct(position)]+concurrentBonus;
@@ -597,7 +605,7 @@ export class EncounterDirector {
       remainingMs:Math.max(0,nextReserve.atMs-this.beatElapsedMs),
       leader:beat?.grammar==='crossfire'?'Spitter' as const:'Brute' as const}:undefined;
     return Object.freeze({ meleeLockDelays:this.meleeLockDelays, reserve, pincer, phase: this.currentPhase, elapsedMs: this.elapsedMs, dispatched: this.dispatched,
-      remaining: this.plan.totalSpawns - this.dispatched, totalSpawns: this.plan.totalSpawns, concurrentCap: this.plan.concurrentCap,...(this.plan.beats?{beat:this.beatIndex,beatRemaining:Math.max(0,(this.plan.beats[this.beatIndex]?.end??this.dispatched)-this.dispatched),grammar:this.plan.beats[this.beatIndex]?.grammar,beatLabel:this.plan.beats[this.beatIndex]?.label,lullRemainingMs:this.lullRemainingMs,canceledReinforcements:this.canceledReinforcements}:{}) });
+      remaining: this.plan.totalSpawns - this.dispatched, totalSpawns: this.plan.totalSpawns, concurrentCap: this.plan.concurrentCap,...(this.plan.beats?{beatCount:this.plan.beats.length,beat:this.beatIndex,beatRemaining:Math.max(0,(this.plan.beats[this.beatIndex]?.end??this.dispatched)-this.dispatched),grammar:this.plan.beats[this.beatIndex]?.grammar,beatLabel:this.plan.beats[this.beatIndex]?.label,lullRemainingMs:this.lullRemainingMs,canceledReinforcements:this.canceledReinforcements}:{}) });
   }
 
   start(): readonly EncounterEvent[] {
@@ -646,6 +654,9 @@ export class EncounterDirector {
     return batch.length ? Object.freeze(batch) : EMPTY;
   }
 
+  isCounterattack(beat:number|undefined){
+    return beat!==undefined&&this.plan.beats?.[beat]?.counterattack===true;
+  }
   get objectiveBroken(){return this.broken;}
   reportBroodInterrupted(beat:number|undefined):number {
     if(beat!==this.beatIndex||this.defusedBeats.has(beat))return 0;
