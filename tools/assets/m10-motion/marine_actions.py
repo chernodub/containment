@@ -580,15 +580,15 @@ WEAPON_IDS = ("pistol", "rifle", "shotgun", "plasma", "rocket")
 LEGACY_UPPER = {"pistol": "blaster_delta", "rifle": "rifle_delta", "shotgun": "shotgun_delta",
                 "plasma": "prifle_delta", "rocket": "lcannon_delta"}
 _FIT_FALLBACK = {
-    "pistol": (.65146, (0, .020, -.010)), "rifle": (.60640, (0, .052, -.020)),
-    "shotgun": (.65039, (0, .058, -.025)), "plasma": (.84341, (0, .058, -.020)),
-    "rocket": (.84286, (0, .022, 0)),
+    "pistol": (.65146, (0, .020, -.010)), "rifle": (.60640, (0, .014, 0)),
+    "shotgun": (.65039, (0, .018, 0)), "plasma": (.84341, (0, .028, 0)),
+    "rocket": (.84286, (0, .008, 0)),
 }
-_SUPPORT_FALLBACK = {"rifle": (.08, -.04, .33), "shotgun": (.09, -.035, .43),
-                     "plasma": (.08, -.04, .25), "rocket": (.08, -.16, .27)}
-# The pistol has no runtime SUPPORT_WRIST: the left hand cups the firing hand
-# (socket-local metres, measured from the reviewed blaster hold).
-PISTOL_CUP = (.075, -.17, -.15)
+_SUPPORT_FALLBACK = {
+    "pistol": (.178, -.322, -.258), "rifle": (.143, -.138, .134),
+    "shotgun": (.120, -.123, .301), "plasma": (.110, -.156, .098),
+    "rocket": (.114, -.168, .130),
+}
 
 
 def weapon_fit():
@@ -1410,12 +1410,12 @@ class ActionAuthor:
         return Matrix.LocRotScale(self.position(pos), q, Vector((1, 1, 1)))
 
     def support_local(self, weapon, fore=0.0):
-        if weapon == "pistol" and weapon not in SUPPORT_WRIST:
-            x, y, z = PISTOL_CUP
-            return Vector((x, y, z + fore)) * self.unit
-        wrist = SUPPORT_WRIST.get(weapon, (.08, -.04, .30))
-        s = FIT[weapon]["scale"]
-        return Vector((wrist[0] * s, wrist[1] * s, wrist[2] * s + fore)) * self.unit
+        # Match the prop node under tag_weapon, including its fitted translation.
+        fit = FIT[weapon]
+        wrist = Vector(SUPPORT_WRIST[weapon]) * fit["scale"] + Vector(fit["offset"])
+        if weapon == "shotgun":
+            wrist.z += fore
+        return wrist * self.unit
 
     # -- channels -------------------------------------------------------------------
     def neutral(self, act, name):

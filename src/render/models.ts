@@ -21,7 +21,7 @@ import {ENEMIES,ENEMY_FAMILY_SCALE,ELITE_BODY_SCALE,enemyBodyRadius} from '../ga
 import {MAT,shell,rod,box,ring,batch,disposeModel,geometry} from './meshParts';
 import {instantiateAsset,type AssetName} from './assets';
 import {afflictionEffects,NO_AFFLICTION,type AfflictionStatus} from './afflictions';
-import {weaponModel,WEAPON_FIT,WEAPON_APPEARANCE,type GunModel} from './weapons';
+import {weaponModel,type GunModel} from './weapons';
 import type {WeaponId} from '../game/combat/types';
 import {actorSurface} from './vfx/ActorSurface';
 import {setGraphicShadowPlane} from './lighting/GraphicSurface';
@@ -555,7 +555,7 @@ export function marine():ActorModel & {resetMotion():void}{
  const desiredForward=new T.Vector3(),barrelRight=new T.Vector3(),barrelUp=new T.Vector3(),barrelBasis=new T.Matrix4();
  const socketWorld=new T.Quaternion(),desiredSocket=new T.Quaternion(),handWorld=new T.Quaternion(),parentWorld=new T.Quaternion();
  const firingHand=r.assetRoot.getObjectByName('handR');let aimConstrained=true;
- const syncWeaponPose=()=>{
+ const aimWeapon=()=>{
   // Correct the wrist in world space before attaching the receiver. Rotating
   // only the detached gun group leaves cast hands visibly beside the grip.
   if(aimConstrained&&(!motion.authored||authored.aimWeight>.001)&&firingHand?.parent){
@@ -569,6 +569,8 @@ export function marine():ActorModel & {resetMotion():void}{
    firingHand.parent.getWorldQuaternion(parentWorld).invert();
    firingHand.quaternion.slerp(parentWorld.multiply(handWorld),motion.authored?authored.aimWeight:1);
   }
+ };
+ const syncWeaponPose=()=>{
   socket.updateWorldMatrix(true,false);inverse.copy(r.root.matrixWorld).invert();
   socketMatrix.multiplyMatrices(inverse,socket.matrixWorld);socketMatrix.decompose(weapon.position,weapon.quaternion,scale);weapon.scale.setScalar(1);
  };
@@ -579,7 +581,7 @@ export function marine():ActorModel & {resetMotion():void}{
   motion.reset();
   authored.reset();
  };
- return{root:r.root,body:r.body,limbs:[],height:r.height,weapon,equip(id){requested=id;if(!motion.authored)equip(id);},syncWeaponPose,setCrowdRim:surface.reveal,prepareRigVariants:identity.prepareRigVariants,posePortrait(){equip(requested);authoredPlayer.clearUpper();authoredPlayer.snapNext();authoredPlayer.sample('m10-portrait-'+current.id,0,0);syncWeaponPose();},setColliderDebug:colliderDebug(r.root,.5),setAimPitch(radians){aimPitch=T.MathUtils.clamp(radians,-.6,.6);},setRig(rig){motion.rig=rig;identity.setRig(rig);surface.rig(rig==='pyro'?0xffa036:rigAccent(rig));},setFlashIntensity:surface.setFlashIntensity,stop:r.stop,muzzleWorld(target){return current.muzzle.getWorldPosition(target);},
+ return{root:r.root,body:r.body,limbs:[],height:r.height,weapon,equip(id){requested=id;if(!motion.authored)equip(id);},syncWeaponPose,setCrowdRim:surface.reveal,prepareRigVariants:identity.prepareRigVariants,posePortrait(){equip(requested);authoredPlayer.clearUpper();authoredPlayer.snapNext();authoredPlayer.sample('m10-portrait-'+current.id,0,0);aimWeapon();syncWeaponPose();},setColliderDebug:colliderDebug(r.root,.5),setAimPitch(radians){aimPitch=T.MathUtils.clamp(radians,-.6,.6);},setRig(rig){motion.rig=rig;identity.setRig(rig);surface.rig(rig==='pyro'?0xffa036:rigAccent(rig));},setFlashIntensity:surface.setFlashIntensity,stop:r.stop,muzzleWorld(target){return current.muzzle.getWorldPosition(target);},
   setMotionOptions(strength,reduced){motion.setOptions(strength,reduced);authored.setOptions(strength,reduced);},setAction:motion.setAction.bind(motion),poseDeath(cue,progress){const handoff=authored.death(cue,progress);if(handoff&&!aimConstrained)syncWeaponPose();return handoff;},hit(strength=1,direction=0,heavy){motion.hit(strength,direction,heavy);authored.hit(strength,direction,heavy);},setDead(dead){aimConstrained=!dead;motion.setDead(dead);},motionEvent:actionMotion.event.bind(actionMotion),resetMotion,
  reset(){resetMotion();r.reset();r.body.position.set(0,soleY,0);if(motion.authored)r.mixer.stopAllAction();equip(requested);pose?.play();if(pose)pose.paused=true;r.mixer.update(0);},
  animate(time,moving,aim,recoil=0,reload=0,velocity,slots){r.root.rotation.y=Math.PI/2-aim;
@@ -589,7 +591,7 @@ export function marine():ActorModel & {resetMotion():void}{
   else r.step(motion.visualTime,motion.moving,motion.backwards,motion.speed);
   r.assetRoot.rotation.y=-Math.PI/2+motion.gaitYaw;
   current.setForeEnd(authored.foreEnd);
-  motion.finish(current.id,recoil,reload,aimPitch);syncWeaponPose();motion.supportGrip(current.id,reload);
+  motion.finish(current.id,recoil,reload,aimPitch);aimWeapon();syncWeaponPose();motion.supportGrip(current);
  }};
 }
 

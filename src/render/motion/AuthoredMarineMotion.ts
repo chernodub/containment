@@ -121,7 +121,9 @@ export class AuthoredMarineMotion {
     private choose(...names: string[]): string { return names.find(name => this.graph.has(name)) ?? ''; }
     update(time: number, aim: number, recoil: number, reload: number, vx: number, vy: number, weapon: string): boolean {
         if (!this.player.available) return false;
-        const dt = this.previous === undefined || time < this.previous ? 0 : clamp(time - this.previous, 0, .05);
+        const previous = this.previous;
+        const initial = previous === undefined || time < previous;
+        const dt = initial ? 0 : clamp(time - previous, 0, .05);
         this.previous = time;
         this.aim = aim;
         this.hitAge += dt;
@@ -133,11 +135,10 @@ export class AuthoredMarineMotion {
             this.fireAge = 10;
         }
         this.weapon = weapon;
-        if (recoil > this.recoil + .08) {
-            this.fireAge = 0;
-            // An accepted native shot has priority over the draw animation.
-            this.switchAge = 10;
-        }
+        const fired = recoil > this.recoil + .08;
+        if (fired) this.fireAge = 0;
+        // A live action needs its own prop even when it interrupts a draw.
+        if (fired || reload > 0) this.switchAge = 10;
         this.recoil = recoil;
         const switchDuration = this.graph.duration('m10-switch');
         const swap = this.extras('m10-switch')?.m10Events?.swap ?? switchDuration * .46;
@@ -213,7 +214,6 @@ export class AuthoredMarineMotion {
         const pump = weapon === 'shotgun' && !casting && phase === 0
             ? -.09 * smooth(fireFrame, 16, 24) * (1 - smooth(fireFrame, 25, 32)) : 0;
         this.foreEnd = curve(meta?.m10ForeEnd, seconds, pump);
-        this.motion.shotgunPump = this.foreEnd;
         const hitMeta = this.hitAge < hitDuration ? this.extras(hitName) : undefined;
         const hitWeight = this.hitStrength * this.feedback * smooth(this.hitAge, 0, .030);
         const hitAim = curve(hitMeta?.m10AimWeight, this.hitAge, 1);
@@ -223,11 +223,14 @@ export class AuthoredMarineMotion {
         const magIn = phase > 0 && reload > 0 && (weapon === 'rifle' || weapon === 'plasma')
             ? meta?.m10Events?.magIn : undefined;
         const seat = magIn === undefined ? 0 : 1 - smooth(Math.abs(seconds - magIn), .025, .09);
-        this.motion.magSeatWeight = T.MathUtils.damp(this.motion.magSeatWeight, seat, 30, dt);
+        // The graph snaps on entry, including when a room opens mid-reload.
+        // Start its hand constraints on that same frame of the clip.
+        this.motion.magSeatWeight = initial ? seat : T.MathUtils.damp(this.motion.magSeatWeight, seat, 30, dt);
         grip = Math.max(grip, .6 * seat);
-        this.aimCant = T.MathUtils.damp(this.aimCant, curve(meta?.m10Cant, seconds, 0) + hitWeight * curve(hitMeta?.m10Cant, this.hitAge, 0), 24, dt);
-        this.aimWeight = T.MathUtils.damp(this.aimWeight, clamp(constraint, 0, 1), 24, dt);
-        this.motion.supportWeight = T.MathUtils.damp(this.motion.supportWeight, clamp(grip, 0, 1), 24, dt);
+        const blend = initial ? 1 : 1 - Math.exp(-24 * dt);
+        this.aimCant = T.MathUtils.lerp(this.aimCant, curve(meta?.m10Cant, seconds, 0) + hitWeight * curve(hitMeta?.m10Cant, this.hitAge, 0), blend);
+        this.aimWeight = T.MathUtils.lerp(this.aimWeight, clamp(constraint, 0, 1), blend);
+        this.motion.supportWeight = T.MathUtils.lerp(this.motion.supportWeight, clamp(grip, 0, 1), blend);
         this.motion.authoredCasting = casting;
         this.motion.gaitYaw = casting ? 0 : this.lowerYaw;
         this.motion.footLock = !casting && (this.transition !== '' || !this.wasMoving);

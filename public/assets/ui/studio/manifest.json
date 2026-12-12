@@ -19476,7 +19476,7 @@
   },
   "key-portrait-breacher": {
     "file": "key-portrait-breacher.png",
-    "bytes": 381388,
+    "bytes": 382117,
     "shot": {
       "width": 640,
       "height": 640,
@@ -19586,7 +19586,7 @@
   },
   "key-portrait-cryo": {
     "file": "key-portrait-cryo.png",
-    "bytes": 336015,
+    "bytes": 336908,
     "shot": {
       "width": 640,
       "height": 640,
@@ -19696,7 +19696,7 @@
   },
   "key-portrait-pyro": {
     "file": "key-portrait-pyro.png",
-    "bytes": 394191,
+    "bytes": 413076,
     "shot": {
       "width": 640,
       "height": 640,
@@ -19709,8 +19709,8 @@
           "rig": "pyro",
           "weapon": "rocket",
           "pose": "idle",
-          "aim": 1.93,
-          "aimPitch": -0.21,
+          "aim": 1.94,
+          "aimPitch": -0.23,
           "portraitClip": false,
           "shadow": 0
         }
@@ -19725,7 +19725,7 @@
           "fov": 30,
           "eye": [
             0.3,
-            1.72,
+            3.8,
             4.6
           ],
           "target": [
@@ -19806,7 +19806,7 @@
   },
   "key-portrait-arc": {
     "file": "key-portrait-arc.png",
-    "bytes": 332164,
+    "bytes": 329249,
     "shot": {
       "width": 640,
       "height": 640,

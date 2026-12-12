@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {instantiateAsset} from './assets';
 import type {WeaponId} from '../game/combat/types';
-export type GunModel={root:T.Group;muzzle:T.Object3D;ejection?:T.Object3D;slide:T.Group;id:WeaponId;setForeEnd:(metres:number)=>void};
+export type GunModel={root:T.Group;muzzle:T.Object3D;support:T.Object3D;ejection?:T.Object3D;slide:T.Group;id:WeaponId;setForeEnd:(metres:number)=>void};
 export const WEAPON_APPEARANCE:Record<WeaponId,{recoil:number;color:number}>={
  pistol:{recoil:.075,color:0xffdfab},rifle:{recoil:.06,color:0xffcc7f},
  shotgun:{recoil:.12,color:0xffb968},plasma:{recoil:.045,color:0x69ecff},rocket:{recoil:.10,color:0xffad59},
@@ -16,14 +16,30 @@ export const WEAPON_MOTION:Record<WeaponId,{kick:number;pitch:number;returnRate:
 };
 export const WEAPON_FIT:Record<WeaponId,{scale:number;aimYaw:number;gripOffset:readonly [number,number,number]}>={
  pistol:{scale:.65146,aimYaw:-5.69,gripOffset:[0,.020,-.010]},
- rifle:{scale:.60640,aimYaw:2.99,gripOffset:[0,.052,-.020]},
- shotgun:{scale:.65039,aimYaw:7.62,gripOffset:[0,.058,-.025]},
- plasma:{scale:.84341,aimYaw:2.53,gripOffset:[0,.058,-.020]},
- rocket:{scale:.84286,aimYaw:3.70,gripOffset:[0,.022,0]},
+ rifle:{scale:.60640,aimYaw:2.99,gripOffset:[0,.014,0]},
+ shotgun:{scale:.65039,aimYaw:7.62,gripOffset:[0,.018,0]},
+ plasma:{scale:.84341,aimYaw:2.53,gripOffset:[0,.028,0]},
+ rocket:{scale:.84286,aimYaw:3.70,gripOffset:[0,.008,0]},
 };
-/** Wrist centers against the angled foregrip, ribbed pump, plasma foregrip and forward launcher grip. */
-export const SUPPORT_WRIST: Partial<Record<WeaponId, readonly [number, number, number]>> = {
- rifle: [.075,-.045,.205], shotgun: [.09,-.035,.43], plasma: [.067,-.067,.14], rocket: [.075,-.12,.185],
+/** Bathys glove fits in unscaled prop coordinates. The motion baker also
+ * reads these positions. The shotgun contact travels with the moving mesh. */
+export const SUPPORT_WRIST: Record<WeaponId, readonly [number, number, number]> = {
+ pistol: [.178,-.322,-.258],
+ rifle: [.143,-.138,.134],
+ shotgun: [.120,-.123,.301],
+ plasma: [.110,-.156,.098],
+ rocket: [.114,-.168,.130],
+};
+
+/** Hand L has +Y through the knuckles and -Z into the palm. Turn the
+ * glove up under wide props and inwards around the narrower handles. */
+function palm(sweep: number, cradle = false) {
+ const base = cradle ? new T.Quaternion(Math.SQRT1_2,0,0,Math.SQRT1_2) : new T.Quaternion(.5,.5,.5,.5);
+ return base.premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),sweep));
+}
+const SUPPORT_ROTATION: Record<WeaponId,T.Quaternion> = {
+ pistol: palm(-1.07,true), rifle: palm(-.29), shotgun: palm(-1.02,true),
+ plasma: palm(-.28), rocket: palm(-.34),
 };
 export function weaponModel(id:WeaponId):GunModel{
  const asset=instantiateAsset(id),root=new T.Group(),slide=new T.Group();root.name=`weapon-${id}`;root.add(slide);slide.add(asset.root);asset.root.scale.multiplyScalar(WEAPON_FIT[id].scale);asset.root.position.set(...WEAPON_FIT[id].gripOffset);
@@ -33,7 +49,14 @@ export function weaponModel(id:WeaponId):GunModel{
  const ejection=asset.root.getObjectByName('ejection')??undefined;
  const foreEnd=asset.root.getObjectByName('fore-end')??asset.root.getObjectByName('pump');
  const foreEndZ=foreEnd?.position.z??0;
- return{root,slide,muzzle,ejection,id,setForeEnd(metres){if(foreEnd)foreEnd.position.z=foreEndZ+metres/WEAPON_FIT[id].scale;}};
+ // Parent the glove marker to the moving mesh so both share a single transform.
+ const support=new T.Object3D();
+ support.name='support-wrist';
+ support.position.set(...SUPPORT_WRIST[id]);
+ support.quaternion.copy(SUPPORT_ROTATION[id]);
+ asset.root.add(support);
+ foreEnd?.attach(support);
+ return{root,slide,muzzle,support,ejection,id,setForeEnd(metres){if(foreEnd)foreEnd.position.z=foreEndZ+metres/WEAPON_FIT[id].scale;}};
 }
 /** Tapered ballistic/ordnance dart along +Z with dark rear jacket and bright nose vertex colors. */
 export function createProjectileGeometry():T.BufferGeometry{
