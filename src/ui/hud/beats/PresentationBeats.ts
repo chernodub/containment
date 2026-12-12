@@ -129,7 +129,8 @@ export class PresentationBeats {
     if (game.status === 'playing' && game.boss.snapshot.active && !this.bossSeen) {
       this.bossSeen = this.bossAlive = true; this.show('boss-intro');
     }
-    const low = game.status === 'playing' && game.combat.snapshot.health > 0 && game.combat.snapshot.health <= 25;
+    const health = game.status === 'playing' ? game.combat.snapshot.health : 0;
+    const low = health > 0 && health <= 25;
     if (this.edge.hidden === low) this.edge.hidden = !low;
     if (low && !this.low) this.cue('low-health');
     this.low = low;

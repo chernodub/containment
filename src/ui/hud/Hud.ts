@@ -222,7 +222,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             if (Number.isInteger(count) && count >= 0 && count <= 3) situationCount.set(weapon, count);
         } catch {}
     }
-    let lastWeapon = '', lastBuild = '__unbound__', buildSeen = false, lastCheckpoint = '', revision = game.roomRevision, disposed = false, wasPlaying = false;
+    let lastBuild = '__unbound__', buildSeen = false, lastCheckpoint = '', revision = game.roomRevision, disposed = false, wasPlaying = false;
     let roomPeak = 0, streak = 0, streakWindow = 0, streakCooldown = 0, killCursor = 0;
     const recentKills = new Int32Array(16).fill(-1);
     const owned = new Set<string>();
@@ -426,6 +426,65 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             setHudProperty(pip.style,'--pip-charge',`${clamp(recharge)*100}%`);
         }
     };
+    // The full HUD runs on a slower cadence. Refresh critical values on the
+    // frame they change, even if a slow frame spans an entire HUD interval.
+    let lastReadout: typeof game.combat.snapshot | undefined;
+    const syncReadout = (s: typeof game.combat.snapshot) => {
+        const previous = lastReadout;
+        lastReadout = s;
+        if (!previous || s.health !== health || s.armor !== armor || s.maxArmor !== maxArmor ||
+            s.medkits !== previous.medkits || s.grenades !== previous.grenades) {
+            if (s.health < health)
+                hpDelay = .35;
+            else if (s.health > health)
+                hpGhost = s.health;
+            if (s.armor < armor)
+                armorDelay = .35;
+            else if (s.armor > armor)
+                armorGhost = s.armor;
+            health = s.health;
+            armor = s.armor;
+            maxArmor = s.maxArmor;
+            text('health', String(Math.ceil(s.health)));
+            text('armor', String(Math.ceil(s.armor)));
+            width('hp-bar', s.health / 100);
+            width('armor-bar', s.armor / Math.max(1, s.maxArmor));
+            const low = s.health <= 25;
+            const medkitAvailable=String(low&&s.medkits>0);
+            if(nodes.hud.dataset.medkitAvailable!==medkitAvailable){
+                nodes.hud.dataset.medkitAvailable=medkitAvailable;
+                el('desktop-stock').setAttribute('aria-label', medkitAvailable==='true' ? 'Low health. E: use a medkit.' : 'Medical and grenade supplies');
+            }
+            nodes.hud.classList.toggle('low-health', low);
+            text('vital-state', low ? 'CRITICAL' : s.health <= 50 ? 'DAMAGED' : 'NOMINAL');
+            text('medkit-count', String(s.medkits));
+            text('grenade-count', String(s.grenades));
+        }
+        if (previous?.weaponId !== s.weaponId) {
+            text('weapon-name', s.weaponId);
+            nodes['current-weapon-icon'].innerHTML = icon(s.weaponId);
+            for (const button of weapons) {
+                const selected = button.dataset.weapon === s.weaponId;
+                button.classList.toggle('selected', selected);
+                button.setAttribute('aria-pressed', String(selected));
+            }
+        }
+        if (previous && s.weaponId === previous.weaponId && s.magazine === previous.magazine &&
+            s.magazineCapacity === previous.magazineCapacity && s.reserve === previous.reserve &&
+            s.heatFraction === previous.heatFraction && s.reloading === previous.reloading &&
+            s.reloadRemainingMs === previous.reloadRemainingMs && s.reloadDurationMs === previous.reloadDurationMs &&
+            (s.swapRemainingMs > 0) === (previous.swapRemainingMs > 0)) return;
+        text('magazine', String(s.magazine).padStart(2, '0'));
+        const ammo = s.magazine === 0 ? 'empty' : s.magazine / Math.max(1, s.magazineCapacity) <= .25 ? 'low' : 'normal';
+        if (weaponPanel.dataset.ammo !== ammo) weaponPanel.dataset.ammo = ammo;
+        if (weaponPanel.dataset.reloading !== String(s.reloading)) weaponPanel.dataset.reloading = String(s.reloading);
+        const progress = s.reloading ? 1 - s.reloadRemainingMs / Math.max(1, s.reloadDurationMs) : 0;
+        setHudProperty(weaponPanel.style, '--reload-progress', `${clamp(progress) * 100}%`);
+        text('reserve', `/ ${Number.isFinite(s.reserve) ? s.reserve : '∞'}${s.weaponId==='plasma'?` · HEAT ${Math.round(s.heatFraction * 100)}%`:''}`);
+        text('reload-label', s.swapRemainingMs > 0 ? 'DRAWING' : s.reloading
+            ? (s.weaponId === 'plasma' ? 'VENTING' : 'RELOADING') : !s.magazine ? 'EMPTY' : '');
+        width('reload-bar', progress);
+    };
     let emptyHintAt = -Infinity;
     const hud = (() => {
         if (disposed)
@@ -462,48 +521,12 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         const critical = combatStoryWarning(game.storyRoom);
         let criticalNode = document.getElementById('objective-critical');
         if (!criticalNode) {criticalNode = document.createElement('p');criticalNode.id='objective-critical';criticalNode.setAttribute('data-hud-critical','');nodes['story-hud'].append(criticalNode);}
-        criticalNode.textContent=critical;criticalNode.hidden=!critical;
+        if (criticalNode.textContent !== critical) criticalNode.textContent = critical;
+        if (criticalNode.hidden !== !critical) criticalNode.hidden = !critical;
         hidden('story-status', playing);
         hidden('story-presentation', true);
         text('story-line', game.storyPresentation ?? '');
-        if (s.health < health)
-            hpDelay = .35;
-        else if (s.health > health)
-            hpGhost = s.health;
-        if (s.armor < armor)
-            armorDelay = .35;
-        else if (s.armor > armor)
-            armorGhost = s.armor;
-        health = s.health;
-        armor = s.armor;
-        maxArmor = s.maxArmor;
-        text('health', String(Math.ceil(s.health)));
-        text('armor', String(Math.ceil(s.armor)));
-        width('hp-bar', s.health / 100);
-        width('armor-bar', s.armor / Math.max(1, s.maxArmor));
-        const low = s.health <= 25;
-        const medkitAvailable=String(low&&s.medkits>0);
-        if(nodes.hud.dataset.medkitAvailable!==medkitAvailable){
-            nodes.hud.dataset.medkitAvailable=medkitAvailable;
-            el('desktop-stock').setAttribute('aria-label', medkitAvailable==='true' ? 'Low health. E: use a medkit.' : 'Medical and grenade supplies');
-        }
-        nodes.hud.classList.toggle('low-health', low);
-        text('vital-state', low ? 'CRITICAL' : s.health <= 50 ? 'DAMAGED' : 'NOMINAL');
-        if (lastWeapon !== s.weaponId) {
-            lastWeapon = s.weaponId;
-            text('weapon-name', s.weaponId);
-            nodes['current-weapon-icon'].innerHTML = icon(s.weaponId);
-            for (const button of weapons) {
-                const selected = button.dataset.weapon === s.weaponId;
-                button.classList.toggle('selected', selected);
-                button.setAttribute('aria-pressed', String(selected));
-            }
-        }
-        text('magazine', String(s.magazine).padStart(2, '0'));
-        weaponPanel.dataset.ammo = s.magazine === 0 ? 'empty' : s.magazine / Math.max(1, s.magazineCapacity) <= .25 ? 'low' : 'normal';
-        weaponPanel.dataset.reloading = String(s.reloading);
-        weaponPanel.style.setProperty('--reload-progress', `${s.reloading ? clamp(1 - s.reloadRemainingMs / Math.max(1, s.reloadDurationMs)) * 100 : 0}%`);
-        text('reserve', `/ ${Number.isFinite(s.reserve) ? s.reserve : '∞'}${s.weaponId==='plasma'?` · HEAT ${Math.round(s.heatFraction * 100)}%`:''}`);
+        syncReadout(s);
         if (game.elapsed < suggestionClock) {
             shownSituation = undefined;
             plateHit = undefined;
@@ -515,9 +538,6 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         if (!suggestionKey) shownSituation = undefined;
         const suggest = situation && (suggestionKey === shownSituation
             ? suggestionUntil > game.elapsed : (situationCount.get(situation.weapon) ?? 0) < 3);
-        text('reload-label', s.swapRemainingMs > 0 ? 'DRAWING' : s.reloading
-            ? (s.weaponId === 'plasma' ? 'VENTING' : 'RELOADING') : !s.magazine ? 'EMPTY' : '');
-        width('reload-bar', s.reloading ? 1 - s.reloadRemainingMs / Math.max(1, s.reloadDurationMs) : 0);
         text('depth-label', `${(game.storyRoom?.environment ?? ACT_NAMES[Math.min(2, Math.floor(game.node.depth / 4))]).toUpperCase()} · ${String(game.node.depth + 1).padStart(2, '0')} / ${runLength(game.expedition.run.version)}`);
         text('room-name', ROOM_TEMPLATES[game.node.templateId].name);
         const hazard=getHazardLabel(game);
@@ -563,8 +583,6 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         }
         buildSeen = true;
         text('credits', `${s.credits} CR`);
-        text('medkit-count', String(s.medkits));
-        text('grenade-count', String(s.grenades));
         text('encounter-count', playing && game.node.kind !== 'boss' ? `${encounterRemaining} remaining` : '');
         roomPeak = Math.max(roomPeak, encounterRemaining);
         encounterTrack.hidden = !playing || game.node.kind === 'boss' || roomPeak === 0;
@@ -925,6 +943,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             placement.intent=powerAim?'aiming':'idle';
             setPlacementPreview(renderer,aiming&&readPlacementPreview(game,pointerKnown?placementPointer(renderer,game,aimPointerX,aimPointerY):null,placement)?placement:null);
         }
+        syncReadout(game.combat.snapshot);
         hpDelay = Math.max(0, hpDelay - elapsed);
         armorDelay = Math.max(0, armorDelay - elapsed);
         if (!hpDelay)
