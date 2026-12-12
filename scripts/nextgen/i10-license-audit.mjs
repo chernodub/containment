@@ -82,7 +82,7 @@ report.sourceArchives=added.filter(file=>/\.(?:zip|tar|tgz|7z|rar|tar\.gz)$/i.te
 assert.deepEqual(report.sourceArchives,[],'No new art source archive/download may be tracked');
 const packageJSON=await json('package.json'),priorPackage=JSON.parse(git('show',`${baseline}:package.json`));
 assert.deepEqual(packageJSON.dependencies,priorPackage.dependencies,'Runtime dependencies unchanged');
-const dependencyNotices={'three':'THIRD_PARTY/Three-LICENSE.txt','@dimforge/rapier3d-compat':'THIRD_PARTY/Rapier-LICENSE.txt','@gltf-transform/core':'THIRD_PARTY/glTF-Transform-LICENSE.txt','@gltf-transform/functions':'THIRD_PARTY/glTF-Transform-LICENSE.txt','meshoptimizer':'THIRD_PARTY/meshoptimizer-LICENSE.txt'};
+const dependencyNotices={'three':'THIRD_PARTY/Three-LICENSE.txt','@dimforge/rapier3d-simd-compat':'THIRD_PARTY/Rapier-LICENSE.txt','@dimforge/rapier3d-compat':'THIRD_PARTY/Rapier-LICENSE.txt','@gltf-transform/core':'THIRD_PARTY/glTF-Transform-LICENSE.txt','@gltf-transform/functions':'THIRD_PARTY/glTF-Transform-LICENSE.txt','meshoptimizer':'THIRD_PARTY/meshoptimizer-LICENSE.txt'};
 for(const [name,notice] of Object.entries(dependencyNotices)){
   const meta=await json(`node_modules/${name}/package.json`),text=await readFile(notice,'utf8');assert(['MIT','Apache-2.0'].includes(meta.license));assert(text.length>500);assert.match(text,meta.license==='MIT'?/MIT License|Permission is hereby granted/:/Apache License/);
   report.dependencies.push({name,version:meta.version,license:meta.license,runtime:name in packageJSON.dependencies,notice,noticeSHA256:sha(Buffer.from(text))});

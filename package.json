@@ -18,7 +18,8 @@
     "prepare": "node scripts/setup-hooks.mjs"
   },
   "dependencies": {
-    "@dimforge/rapier3d-compat": "^0.20.0",
+    "@dimforge/rapier3d-compat": "0.20.0",
+    "@dimforge/rapier3d-simd-compat": "0.20.0",
     "three": "0.185.0"
   },
   "devDependencies": {
