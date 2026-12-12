@@ -87,12 +87,36 @@ export function skinBoundsVertices(geometry: T.BufferGeometry): Uint32Array | un
      !geometry.hasAttribute('identityRole')) return bounds.vertices;
 }
 
+const updateObject = T.Object3D.prototype.updateMatrixWorld;
+
+// A moving actor forces all descendant matrices to be refreshed. Keep that
+// common walk on bones only, without dispatching through each scene node.
+// Follow the live hierarchy so new attachments always get their own update.
+function updateBone(bone:T.Bone, parent:T.Object3D):void {
+ if(bone.matrixAutoUpdate)bone.updateMatrix();
+ if(bone.matrixWorldAutoUpdate)bone.matrixWorld.multiplyMatrices(parent.matrixWorld,bone.matrix);
+ bone.matrixWorldNeedsUpdate=false;
+ const children=bone.children;
+ for(let i=0,n=children.length;i<n;i++){
+  const child=children[i];
+  if(child instanceof T.Bone && child.updateMatrixWorld===updateObject)updateBone(child,bone);
+  else child.updateMatrixWorld(true);
+ }
+}
+
+function updateBoneRoot(this:T.Bone,force?:boolean):void {
+ if(force && this.parent)updateBone(this,this.parent);
+ else updateObject.call(this,force);
+}
+
 /** Source skins and rigid frost islands share a palette across geometry swaps. */
 export function scheduleActorSkeletons(root:T.Object3D,assetName?:string):void {
  const family=assetName&&families[assetName];
  const palettes=new Map<T.Skeleton,Set<number>>();
  const meshesBySkeleton=new Map<T.Skeleton,Array<{mesh:T.SkinnedMesh;geometry:T.BufferGeometry}>>();
  root.traverse(object=>{
+  if(object instanceof T.Bone && !(object.parent instanceof T.Bone) && object.updateMatrixWorld===updateObject)
+   object.updateMatrixWorld=updateBoneRoot;
   if(!(object instanceof T.SkinnedMesh))return;
   const slots=weightedSlots(object.geometry);
   if(!slots)return;

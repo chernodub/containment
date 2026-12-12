@@ -23,12 +23,15 @@ export type EngagementBody = {
 };
 const angleDistance = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 const heavy = (body: EngagementBody) => MELEE_ATTACKS[body.type as StandardEnemyId]?.heavy === true;
+const SAMPLE_COUNT = 48;
 export class Engagement {
     #escape = 0;
     #anchorX = Infinity;
     #anchorY = Infinity;
     readonly #bodies: EngagementBody[] = [];
-    readonly #legalSamples = new Map<number, Uint8Array>();
+    readonly #legalSamples = new Map<number, Int8Array>();
+    readonly #samples = Array.from({length: SAMPLE_COUNT}, () => ({angle: 0, x: 0, y: 0, open: false}));
+    #sampleEscape = NaN;
     readonly #occupied: EngagementBody[] = [];
     #heavyOccupied = 0;
     readonly #occupiedX = new Float64Array(SWARM_BERTH_CAPACITY);
@@ -82,40 +85,20 @@ export class Engagement {
             this.#occupied.push(body);
             if (heavy(body)) this.#heavyOccupied++;
         };
-        const fits = (body: T, angle: number, radius: number, sample?: number) => {
-            // Keep a 120-degree exit wedge; the other berths can flank instead
-            // of every attacker queuing on the same half of the marine.
-            if (angleDistance(angle, this.#escape) < Math.PI / 3)
-                return false;
-            if (this.#occupied.length >= capacity)
-                return false;
-            // A waiting heavy must not monopolize a berth that another family
-            // can use while the one permitted heavy attack is in progress.
-            if (heavy(body) && this.#heavyOccupied >= 1)
-                return false;
-            const rx = Math.cos(angle) * radius, ry = Math.sin(angle) * radius;
-            for (let i = 0; i < this.#occupied.length; i++) {
+        const unoccupied = (body: EngagementBody, rx: number, ry: number, start: number) => {
+            for (let i = start; i < this.#occupied.length; i++) {
                 const other = this.#occupied[i];
                 if (Math.hypot(rx - this.#occupiedX[i], ry - this.#occupiedY[i]) < body.radius + other.radius + 2)
                     return false;
             }
-            const x = player.x + rx, y = player.y + ry;
-            if (sample === undefined) {
-                if (!legal(body, x, y))
-                    return false;
-            }
-            else {
-                let samples = this.#legalSamples.get(body.radius);
-                if (!samples) {
-                    samples = new Uint8Array(48);
-                    this.#legalSamples.set(body.radius, samples);
-                }
-                if (samples[sample] === 0)
-                    samples[sample] = legal(body, x, y) ? 1 : 2;
-                if (samples[sample] === 2)
-                    return false;
-            }
             return true;
+        };
+        const fits = (body: T, angle: number, radius: number) => {
+            // Keep the 120-degree escape wedge and at most one heavy attacker.
+            if (this.#occupied.length >= capacity || (heavy(body) && this.#heavyOccupied >= 1) ||
+                angleDistance(angle, this.#escape) < Math.PI / 3) return false;
+            const rx = Math.cos(angle) * radius, ry = Math.sin(angle) * radius;
+            return unoccupied(body, rx, ry, 0) && legal(body, player.x + rx, player.y + ry);
         };
         // An announced attack owns its berth through recovery. Player movement
         // must not recycle that ownership or steer its fixed strike origin.
@@ -165,6 +148,18 @@ export class Engagement {
             }
         }
         // Nearest first, numeric ID breaks exact ties; existing owners are retained.
+        if (this.#occupied.length >= capacity || !this.#candidates.length) return;
+        if (this.#escape !== this.#sampleEscape) {
+            this.#sampleEscape = this.#escape;
+            for (let i = 0; i < SAMPLE_COUNT; i++) {
+                const sample = this.#samples[i];
+                const angle = this.#escape + Math.PI / 3 + i * (Math.PI * 4 / 3) / (SAMPLE_COUNT - 1);
+                sample.angle = angle;
+                sample.x = Math.cos(angle);
+                sample.y = Math.sin(angle);
+                sample.open = angleDistance(angle, this.#escape) >= Math.PI / 3;
+            }
+        }
         this.#candidates.sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y) || a.id - b.id);
         for (const body of this.#candidates) {
             if (this.#occupied.length >= capacity)
@@ -172,12 +167,28 @@ export class Engagement {
             if (heavy(body) && this.#heavyOccupied >= 1)
                 continue;
             const radius = pr + body.radius + .25;
+            let samples = this.#legalSamples.get(body.radius);
+            if (!samples) {
+                samples = new Int8Array(SAMPLE_COUNT);
+                this.#legalSamples.set(body.radius, samples);
+            }
             let best = Infinity, angle: number | undefined;
-            for (let i = 0; i < 48; i++) {
-                const a = this.#escape + Math.PI / 3 + i * (Math.PI * 4 / 3) / 47;
-                if (!fits(body as T, a, radius, i))
+            for (let i = 0; i < SAMPLE_COUNT; i++) {
+                // Occupants only accumulate within this tick. For the same body
+                // radius, a blocked sample stays blocked. Positive values are
+                // one plus the number of occupants already checked, zero is new.
+                const checked = samples[i], sample = this.#samples[i];
+                if (checked < 0 || !sample.open) continue;
+                const rx = sample.x * radius, ry = sample.y * radius;
+                const x = player.x + rx, y = player.y + ry;
+                if (!unoccupied(body, rx, ry, checked ? checked - 1 : 0) ||
+                    (!checked && !legal(body as T, x, y))) {
+                    samples[i] = -1;
                     continue;
-                const distance = Math.hypot(player.x + Math.cos(a) * radius - body.x, player.y + Math.sin(a) * radius - body.y);
+                }
+                samples[i] = this.#occupied.length + 1;
+                const a = sample.angle;
+                const distance = Math.hypot(x - body.x, y - body.y);
                 const rear = body.type === 'stalker' ? angleDistance(a, (player.angle ?? 0) + Math.PI) * 12 : 0;
                 if (distance + rear < best) {
                     best = distance + rear;
