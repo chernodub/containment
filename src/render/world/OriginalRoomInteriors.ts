@@ -30,6 +30,11 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
     const matrix = (x: number, y: number, z: number, angle: number, sx = 1, sy = 1, sz = 1) => new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), angle), new T.Vector3(sx, sy, sz));
     for (const furnishing of shipInteriorFurnishings(t)) {
         if (room41ReplacesFurnishing(t, furnishing.x, furnishing.z)) continue;
+        // The two optical banks own their solid fittings. Leave the space
+        // between them free for the crosspatch route.
+        if (id === 'relay-racks' && furnishing.source === 'solid' && t.obstacles.some(r =>
+            r.x === 606 && furnishing.x > r.x && furnishing.x < r.x + r.width
+            && furnishing.z > r.y && furnishing.z < r.y + r.height)) continue;
         // The north common-nook solid owns bespoke furniture. Its split low
         // mesh starts above deck height, so generic 3D hero bounds cannot
         // reliably remove the legacy cabinet mounted on this collider.
@@ -57,12 +62,6 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
         instances.push({ pack: furnishing.pack, asset, matrix: matrix(furnishing.x / 32, 0, furnishing.z / 32, furnishing.angle, ...furnishing.scale), purpose: furnishing.space + ' / ' + asset,cutaway:furnishing.source==='portal' });
     }
     if(id==='relay-racks') {
-        // Exactly inside the existing 100 × 400-unit central solid.
-        for(let i=instances.length-1;i>=0;i--) {
-            const p=instances[i].matrix.elements;
-            if(p[12]>606/32 && p[12]<706/32 && p[14]>300/32 && p[14]<700/32) instances.splice(i,1);
-        }
-        instances.push({pack:'p11-comms',asset:'relay-monolith-spine',matrix:matrix(656/32,0,500/32,0),purpose:'P11 central fibre spine',cutaway:true});
         instances.push({pack:'p11-comms',asset:'relay-crosspatch',matrix:matrix(640/32,0,24/32,0),purpose:'P11 north cross-aisle patch wall',cutaway:true});
     }
     // P11 landmarks replace the repeated overhead utility rafts.
@@ -189,6 +188,7 @@ export function attachOriginalRoomInteriors(world: T.Group, t: RoomTemplate, onC
             ]);
             world.traverse(object => {
                 if (object instanceof T.Mesh && !Array.isArray(object.material)
+                    && !object.material.userData.liveReactor
                     && ['ship-bulkhead', 'ship-bulkhead-ribs', 'ship-bulkhead-recess', 'ship-warm-practical', 'ship-cold-practical'].includes(object.material.name)) hide(object);
                 if (!BESPOKE_SHIP_ROOMS.has(t.id) && object.name === 'outboard-bulkhead-seams') hide(object);
                 if (hiddenFallbacks.has(object.name) || isKitFallback(object)) hide(object);
@@ -198,10 +198,6 @@ export function attachOriginalRoomInteriors(world: T.Group, t: RoomTemplate, onC
             if (t.id === 'shielding-gate') {
                 const oldGate = world.getObjectByName('shielding-gate-west');
                 if (oldGate) hide(oldGate);
-            }
-            if (t.id === 'relay-racks') {
-                const oldSpine = world.getObjectByName('relay-fixture-4');
-                if (oldSpine) hide(oldSpine);
             }
             record?.('kitDressing',performance.now()-dressingStarted);
             const profile = INTERIOR_PROFILES[t.id], finishes = INTERIOR_WALL_FINISHES[t.id];

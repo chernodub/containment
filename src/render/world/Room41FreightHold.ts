@@ -8,7 +8,7 @@ export const freightHold: Room41Dressing = {
     'tow-locked-container-0',
     'tow-locked-container-1',
     'tow-locked-container-2',
-    'tow-locked-container-3',
+    'tow-tractor',
   ],
   traffic: {
     panel: 70, deck: '#535e61', edge: '#8e8b6c',

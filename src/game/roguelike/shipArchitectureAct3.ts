@@ -27,9 +27,10 @@ const coolant=defineShipRoom({width:1360,height:960,
  spawn:p(100,480),exit:p(1260,480),breaches:poly([[350,180],[1010,180],[350,780],[1010,780]]),
 });
 const shaft=defineShipRoom({width:1200,height:880,
- // Retain the C balcony and original cutout: only the outer docking recesses move.
+ // A narrow starboard bridge closes the loop around the lift. The outer
+ // cable drop still separates the two docking collars.
  boundary:poly([[0,0],[1160,0],[1160,40],[1200,40],[1200,200],[1160,200],[1160,540],[1200,540],[1200,640],[1160,640],[1160,680],[1200,680],[1200,840],[1160,840],[1160,880],[0,880]]),
- voids:[poly([[340,240],[900,240],[900,540],[1200,540],[1200,640],[340,640]])],obstacles:[],
+ voids:[poly([[340,240],[900,240],[900,640],[340,640]]),wall(1080,540,120,100)],obstacles:[],
  spawn:p(170,440),exit:p(1060,120),breaches:poly([[100,100],[1060,100],[100,780],[1060,780]]),
 });
 const workshop=defineShipRoom({width:1280,height:1000,
@@ -78,8 +79,8 @@ export const SHIP_ACT3_PLANS:Readonly<Record<'diagnostic-gallery'|'safety-interl
   bays:[{space:'Entry lock',from:p(0,320),to:p(0,640)},{space:'Exit lock',from:p(1360,320),to:p(1360,640)}],
   breachFeatures:[feature('Port header vent',260,180),feature('Starboard header vent',1100,180),feature('Port return door',260,780),feature('Starboard return door',1100,780)]},
  'service-shaft-landing':{topology:shaft,arena:p(170,170),
-  spaces:[space('Upper docking balcony',0,0,1200,240,1060,120),space('Local lift landing',0,240,340,400,170,440),space('Lower docking balcony',0,640,1200,240,1060,760)],
-  openings:[gate('Upper docking balcony','Local lift landing',0,240,160,240),gate('Upper docking balcony','Local lift landing',180,240,340,240),gate('Local lift landing','Lower docking balcony',0,640,160,640),gate('Local lift landing','Lower docking balcony',180,640,340,640)],
+  spaces:[space('Upper docking balcony',0,0,1200,240,1060,120),space('Starboard bridge',900,240,180,400,990,440),space('Local lift landing',0,240,340,400,170,440),space('Lower docking balcony',0,640,1200,240,1060,760)],
+  openings:[gate('Upper docking balcony','Starboard bridge',900,240,1080,240),gate('Starboard bridge','Lower docking balcony',900,640,1080,640),gate('Upper docking balcony','Local lift landing',0,240,160,240),gate('Upper docking balcony','Local lift landing',180,240,340,240),gate('Local lift landing','Lower docking balcony',0,640,160,640),gate('Local lift landing','Lower docking balcony',180,640,340,640)],
   bays:[{space:'Upper docking balcony',from:p(1200,40),to:p(1200,200)},{space:'Lower docking balcony',from:p(1200,680),to:p(1200,840)}],
   breachFeatures:[feature('Upper port hull door',0,100),feature('Upper starboard hull door',1200,100),feature('Lower port hull door',0,780),feature('Lower starboard hull door',1200,780)]},
  'infested-workshop':{topology:workshop,arena:p(650,500),apertures:workshopMouths,

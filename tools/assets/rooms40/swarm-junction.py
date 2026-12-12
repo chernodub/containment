@@ -4,7 +4,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kit import Kit
 
 kit = Kit("swarm-junction", dict(shell=0x5e6359, edge=0x84907d, dark=0x302e37,
-    vane=0x515968, mark=0x8f8263, resin=0x674452, glow=0x667c5a, hole=0x211c28, lip=0x927381))
+    vane=0x515968, mark=0x8f8263, resin=0x674452, glow=0x667c5a, hole=0x211c28, lip=0x927381, bone=0xB28D77, blood=0x542639, nerve=0xBBA75C))
 for index,center in enumerate((300,900)):
     kit.box(center,361.728,11,151,42,22,"shell",2.8)
     kit.box(center,361.728,23,148,40,4,"edge",1.4)
@@ -36,4 +36,23 @@ for index,x in enumerate((410,790)):
     kit.box(x,305,35.4,13,3,1,"mark",0)
     kit.box(x,279.5,16,16,5,18,"glow",1)
     kit.asset(f"airway-jamb-{index}")
+# The deck owns the vent shells and louvers up to h30. Exposed nests
+# climb out of the broken middle slats, leaving the corners readable.
+for index,(cx,cy,sign) in enumerate(((332,561.5,1),(770,628.5,-1))):
+    def p(x,y,h):
+        return cx + x*sign, cy + y*sign, h
+    kit.brood_carapace_plate(*p(-3,0,26), 101, 46, 16, 0, 0, 'blood')
+    for n in range(5):
+        x = -37 + n*18
+        h = (43, 53, 62, 54, 46)[n]
+        kit.brood_carapace_plate(*p(x,-2,32), 42, 34, h-33, .18, sign*.25, 'resin')
+        for side in (-1,1):
+            kit.brood_rib([p(x-6,side*26,26),p(x-7,side*21,37),
+                           p(x-3,side*15,h-2),p(x+5,side*7,h+2),
+                           p(x+12,side*5,h-2)],5,1.1,'lip' if n%2 else 'bone')
+        kit.brood_rib([p(x,-1,35),p(x+2,1,h-5),p(x+3,1,h+1)],4,2,'nerve')
+    for n in range(3):
+        kit.brood_rib([p(-28,0,38),p(-44,n*5,36),p(-52,10+n*4,32),
+                       p(-58,-4+n*8,27)],3,1,'blood')
+    kit.asset(f"devoured-vent-{index}")
 kit.save()

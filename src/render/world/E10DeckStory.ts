@@ -1,3 +1,4 @@
+import {paintDeckIdentity} from './DeckIdentity';
 import * as T from 'three';
 import {paintFightingDeck,paintDeckWetMask,clipFightingDeck} from './FightingDeck';
 import {coolantRunoff} from './LaneAftermath';
@@ -9,8 +10,8 @@ import { SHIP_ARCHITECTURE_PLANS } from '../../game/roguelike/shipArchitectureLa
 export function buildDeckStory(t: RoomTemplate, atlas: T.Texture): { high: T.CanvasTexture; low: T.CanvasTexture } {
   const hull = t.boundary ?? [{x:0,y:0},{x:t.width,y:t.height}], xs = hull.map(p=>p.x/32), zs = hull.map(p=>p.y/32);
   const minX = Math.min(...xs), minZ = Math.min(...zs), width = Math.max(...xs)-minX, depth = Math.max(...zs)-minZ;
-  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1024;
-  const context = canvas.getContext('2d')!; context.fillStyle = '#ffffff'; context.fillRect(0,0,1024,1024);
+  const canvas = document.createElement('canvas'); canvas.width = canvas.height = 2048;
+  const context = canvas.getContext('2d')!; context.scale(canvas.width/1024,canvas.height/1024); context.fillStyle = '#999999'; context.fillRect(0,0,1024,1024);
   context.globalCompositeOperation = 'multiply';
   const image = atlas.image as HTMLImageElement, cell = image.width/4;
   const stamp = (column:number,row:number,x:number,z:number,w:number,d:number,angle:number,opacity:number) => {
@@ -21,6 +22,7 @@ export function buildDeckStory(t: RoomTemplate, atlas: T.Texture): { high: T.Can
   if(plan){
     context.save();context.globalAlpha=.55;context.scale(1024/(width*32),1024/(depth*32));
     context.translate(-minX*32,-minZ*32);
+    paintDeckIdentity(context,t);
     paintFightingDeck(context,t,plan.arena);
     context.restore();
   }

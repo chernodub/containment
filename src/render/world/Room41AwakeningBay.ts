@@ -1,3 +1,4 @@
+import {CRYO_BANKS} from '../../game/roguelike/authoredRoomTopologies';
 import type {Room41Dressing} from './Room41DressA';
 
 export const awakeningBay: Room41Dressing = {
@@ -5,6 +6,8 @@ export const awakeningBay: Room41Dressing = {
   machinery: [
     'release-monitor-column',
     'thaw-header',
+    'release-collar',
+    ...CRYO_BANKS.flatMap(bank=>bank.slots.map(({x,y})=>`thaw-arch-${x}-${y}`)),
     'west-recovery-tray',
   ],
   traffic: {

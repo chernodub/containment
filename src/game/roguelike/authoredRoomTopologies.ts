@@ -6,11 +6,22 @@ const polygon=(vertices:readonly (readonly [number,number])[]):readonly Point[]=
 export const AWAKENING_BLOCKOUT=Object.freeze([
  {id:'player-release',x:90,y:380,w:90,h:120},
  {id:'bank-north',x:440,y:240,w:400,h:110},
- {id:'bank-south',x:440,y:530,w:400,h:110},
+ // One cassette has been removed. The port saddle and the paired return
+ // leave a 144-unit escape from the pod aisle into the recovery loop.
+ {id:'bank-south',x:440,y:530,w:96,h:110},
  {id:'supply-wall',x:400,y:90,w:500,h:50},
  {id:'monitoring-recovery',x:160,y:650,w:130,h:100},
  {id:'interrupted-service',x:1040,y:650,w:70,h:100},
+ {id:'bank-return',x:680,y:530,w:192,h:110},
 ].map(({id,x,y,w,h})=>Object.freeze({id,footprint:polygon([[x,y],[x+w,y],[x+w,y+h],[x,y+h]])})));
+// Shared by the temporary pressure cassettes and the instanced sealed chambers.
+export const CRYO_BANKS=AWAKENING_BLOCKOUT.flatMap(({id,footprint},index)=>{
+ if(!id.startsWith('bank-'))return [];
+ const width=footprint[1].x-footprint[0].x,count=Math.round(width/100);
+ const midY=(footprint[0].y+footprint[2].y)/2;
+ const slots=Array.from({length:count},(_,i)=>p(footprint[0].x+width*(i+.5)/count,midY));
+ return [{index,slots}];
+});
 /** Detail-stage reservations, NOT collision geometry or new interactions.
  * XY and elevation are game units above deck. Sweeps include handles/rail feet.
  * Solid detail must stay in its owning AWAKENING_BLOCKOUT footprint. Access

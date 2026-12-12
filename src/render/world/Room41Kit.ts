@@ -37,8 +37,6 @@ export function room41ReplacesFurnishing(room: RoomTemplate, x: number, z: numbe
 export function addRoom41Kit(room: RoomTemplate, instances: OriginalKitInstance[]): void {
   const kit = kits[room.id];
   if (!kit) return;
-  const replace = instances.findIndex(instance => instance.asset === 'relay-monolith-spine');
-  if (replace !== -1) instances.splice(replace, 1);
   for (let i = instances.length - 1; i >= 0; i--) {
     const instance = instances[i];
     const asset = instance.asset;

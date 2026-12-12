@@ -10,15 +10,15 @@ from room_kit import RoomKit
 kit = RoomKit(
     "relay-racks",
     0x2E3B3F,  # dark anodized server-rack gunmetal slate
-    0x4DB8AA,  # crisp optical-link teal LED indicator
+    0x55FFD7,  # crisp optical-link teal LED indicator
     extra_colors={
         "base": 0x171F23,
         "rim": 0x58686E,
         "steel": 0x6F7F84,
         "inset": 0x12181C,
-        "copper": 0x8C6445,
+        "copper": 0xC4844A,
         "glass": 0x16292E,
-        "led": 0x4DB8AA,
+        "led": 0x55FFD7,
     },
 )
 
@@ -96,6 +96,28 @@ relay_rack_bank((40, 0, 160, 340), "relay-racks-housing-0")
 relay_rack_bank((40, 660, 160, 340), "relay-racks-housing-1")
 relay_rack_bank((1080, 0, 160, 340), "relay-racks-housing-2")
 relay_rack_bank((1080, 660, 160, 340), "relay-racks-housing-3")
-relay_rack_bank((606, 300, 100, 400), "fibre-spine", is_spine=True)
+# A walk-through patch bay splits the old uninterrupted server wall.
+relay_rack_bank((606, 300, 100, 180), "fibre-spine", is_spine=True)
+relay_rack_bank((606, 632, 100, 148), "fibre-return", is_spine=True)
+# Dual optical switch rings. Open centres reveal the original cable bus.
+import math
+for cy, hand in ((430, 1), (682, -1)):
+    for dx in (-29, 29):
+        kit.box(656+dx,cy,51,9,36,13,"steel",1,role="metal")
+    def ring(bottom, top, radius, bore, color):
+        kit.rod((656,cy,bottom),(656,cy,top),radius,color,32,inner=bore)
+    ring(54,60,37,23,"base")
+    ring(59,63,34,26,"copper")
+    ring(62,66,32,27,"led")
+    ring(65,68,35,29,"steel")
+    for n in range(8):
+        a = n*math.pi/4
+        x,y = 656+32*math.cos(a),cy+32*math.sin(a)
+        kit.box(x,y,65,11,6,10,"rim",.8,angle=a)
+        kit.rod((x,y,69),(x,y,72),1.75,"copper",8)
+    for dx in (-34,34):
+        kit.box(656+dx,cy+hand*46,41,20,7,18,"base",1)
+        kit.box(656+dx,cy+hand*48,43,13,3,7,"led",.4)
+kit.asset("optical-couplers")
 relay_rack_bank((400, 960, 480, 40), "relay-racks-housing-5")
 kit.save()

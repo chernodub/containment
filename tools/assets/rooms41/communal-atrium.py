@@ -18,10 +18,11 @@ k = RoomKit(
         soil=0x232721,       # rich damp hydroponic humus
         leafDark=0x2F5C3E,   # deep understory pine/fern foliage
         leaf=0x4E8253,       # mid-tier arched botanical fronds
-        leafBright=0x7BB066, # sunlit upper crown shoots
+        petal=0xFA7652, pollen=0xFFCE69, fern=0x83CA67,
+        leafBright=0xA1CA61, # sunlit upper crown shoots
         root=0x875F40,       # brushed copper irrigation pipes & woody stems
         glass=0x1C3136,      # glazed dark-teal water recirculation channel
-        signal=0x7BC796,     # tiny recessed grow-controller LED strips only
+        signal=0xFFF0A2,     # tiny recessed grow-controller LED strips only
     ),
     role_overrides=dict(
         shell="painted",
@@ -99,7 +100,7 @@ for i, y in enumerate((398, 430)):
 # Extends up to Z=98 (3.06m) across the full garden void so OriginalRoomInteriors cleanly
 # replaces the old spherical trees from CommunalAtrium.ts with sculpted faceted canopies!
 gx0, gx1 = 480, 698
-gy0, gy1 = 308, 400
+gy0, gy1 = 310, 400
 gcx, gcy = (gx0 + gx1) / 2.0, (gy0 + gy1) / 2.0
 gw, gd = gx1 - gx0, gy1 - gy0
 
@@ -122,17 +123,35 @@ for div_x in (553, 625):
     k.box(div_x, gcy - 3, 30.0, 4.5, gd - 18, 1.2, "edge", 0.3, role="metal")
 # Brushed copper hydroponic misting header & drop feeds
 k.pipe_run([(gx0 + 14, gy0 + 13, 29), (553, gy0 + 13, 29), (625, gy0 + 13, 29), (gx1 - 14, gy0 + 13, 29)], 2.4, "root", sides=10, collar_color="edge", role="metal")
-# Open dark-steel conservatory lighting frame (sleek architectural posts & crossbars to Z=96)
-for px in (gx0 + 12, 589, gx1 - 12):
-    k.box(px, gy0 + 7, 61, 4.2, 4.2, 66, "edge", 0.4, role="metal")
-    k.box(px, gy0 + 26, 94.5, 4.2, 42, 3.6, "edge", 0.4, role="metal")
-k.box(gcx, gy0 + 28, 95.5, gw - 20, 5.5, 3.5, "dark", 0.5, role="polymer")
-k.box(gcx, gy0 + 28, 93.4, gw - 36, 2.0, 0.8, "signal", 0, role="emissive")
-# 4 Distinct multi-tiered faceted sci-fi botanical canopies (reaching Z=82..97, ZERO spheres!)
-k.foliage_cluster(516, 344, 25.5, 58, 36, 0.7, "timber", "leafDark", "leaf", "leafBright")
-k.foliage_cluster(562, 356, 25.5, 67, 40, 2.4, "timber", "leafDark", "leaf", "leafBright")
-k.foliage_cluster(616, 342, 25.5, 63, 38, 4.1, "timber", "leafDark", "leaf", "leafBright")
-k.foliage_cluster(664, 352, 25.5, 54, 34, 5.8, "timber", "leafDark", "leaf", "leafBright")
+# The last flowering fruit tree. Its copper support hoop is pinned to
+# the bed at both ends. Leave the crown open to the ceiling lights.
+for x in (514, 664):
+    k.rod((x,350,24),(x,350,36),9,"edge",12)
+    k.rod((x,350,33),(x,350,39),7,"signal",12)
+    k.foliage_cluster(x,350,37,42,29,x*.01,"timber","leafDark","leaf","leafBright")
+for i in range(2):
+    k.rod((574+i*9,350,23),(590,349,64),6-i,"timber",9)
+for i,(x,y,z) in enumerate([(544,338,78),(560,363,88),(582,339,96),
+                             (601,366,81),(617,345,94),(641,355,72)]):
+    fork=(589+(x-589)*.62,y,63+i%3*5)
+    k.rod((590,349,52),fork,4,"timber",8)
+    k.rod(fork,(x,y,z),2.6,"root",8)
+    for j in range(9):
+        a=i+j*2.4
+        k.frond((x,y,z-4),17+j%4*3,10+j%3,6,a,-.48+j*.09,
+                ["leafDark","leaf","fern","leafBright"][j%4],segments=3)
+    for j in range(3):
+        a=i+j*2.094
+        bud=(x+10*math.cos(a),y+9*math.sin(a),z+j*3)
+        k.rod((x,y,z-5),bud,1.3,"root",6)
+        for n in range(5):
+            k.frond(bud,7.8,5.6,2.1,n*1.257+a,.22+.3*(n%2),"petal",segments=2)
+        k.rod(bud,(bud[0],bud[1],bud[2]+3.6),2.6,"pollen",7,role="emissive")
+for dy in (-29,29):
+    arc=[(589+94*math.cos(i*math.pi/16),350+dy,24+55*math.sin(i*math.pi/16)) for i in range(17)]
+    k.pipe_run(arc,2.4,"root",sides=8,collar_color="edge",role="metal")
+    for x,y,z in arc[2::4]:
+        k.rod((x,y,z-5),(x,y,z+1),3.7,"signal",8)
 # Low understory ferns in front bays for organic visual layering
 k.foliage_cluster(536, 372, 25.5, 22, 18, 7.2, "timber", "leafDark", "leaf", "leafBright")
 k.foliage_cluster(644, 372, 25.5, 24, 19, 8.9, "timber", "leafDark", "leaf", "leafBright")

@@ -7,6 +7,8 @@ const assets = [
   'relay-racks-housing-2',
   'relay-racks-housing-3',
   'fibre-spine',
+  'fibre-return',
+  'optical-couplers',
   'relay-racks-housing-5',
 ];
 
