@@ -29,6 +29,7 @@ export type AtmosphereFixture = Readonly<{
   color: T.Color;
   visible?: boolean;
   intensity?: number;
+  userData?: {fixtureFade?:number};
 }>;
 
 export const ATMOSPHERE_CAPS = Object.freeze({ motes: 96, fog: 12, plumes: 6, shafts: 4 });
@@ -247,7 +248,8 @@ export class Atmosphere {
       this.dummy.scale.set(length * .25, length, length * .25);
       this.dummy.updateMatrix();
       this.shafts.setMatrixAt(i, this.dummy.matrix);
-      colors.setXYZ(i, fixture.color.r, fixture.color.g, fixture.color.b);
+      const fade=fixture.userData?.fixtureFade??1;
+      colors.setXYZ(i, fixture.color.r*fade, fixture.color.g*fade, fixture.color.b*fade);
     }
     colors.needsUpdate = true;
     this.shafts.instanceMatrix.needsUpdate = true;

@@ -15,6 +15,8 @@ import {roomComposition,type RoomComposition} from './lighting/RoomCompositions'
 import {roomValueProfile,setMarineFloorGlow,type RoomValueProfile} from './lighting/RoomValueStandard';
 
 type Fixture={x:number;y:number;z:number;color:number;nativeColor?:boolean;poolAngle?:number;poolStyle?:number;gain?:number;poolWidth?:number;poolDepth?:number;distance?:number;growthSource?:boolean};
+const STREAM_FULL_RANGE=10,STREAM_PICKUP_RANGE=14,STREAM_RELEASE_RANGE=16;
+const STREAM_FADE_SECONDS=.25;
 const APERTURE_STYLE:Readonly<Record<ShipEnvironment,number>>={cryogenics:0,habitation:1,security:1,cargo:2,communications:2,engineering:2,maintenance:0,infested:3,containment:1,reactor:4};
 export type ReactorStaging=Readonly<{coreX:number;coreY:number;coreZ:number;coreColor:number;coreRadius:number}>;
 /** Stable room lights, motivated practicals and a bounded combat-light pool. */
@@ -38,10 +40,15 @@ export class SceneLighting {
  staging:ReactorStaging|null=null;
  private valueProfile:RoomValueProfile|undefined;private composition:RoomComposition=roomComposition();private width=0;private height=0;private bossArena=false;private manualConsole=false;private overloadFloor=false;private menuPresentation=false;
  private templateArchitecture=false;private interiorPresentation=false;
- private coveragePoint=new T.Vector3();private authoredFixtures:Fixture[]=[];private nearbyFixtures:Fixture[]=[];private playerX=NaN;private playerZ=NaN;private fixtureTint=new T.Color();
+ private readonly mounts:(Fixture|undefined)[]=new Array(this.fixtures.length);
+ private readonly fixtureTint=new T.Color();
+ private streamFixtures?:readonly Fixture[];
+ private streamX=NaN;
+ private streamZ=NaN;
+ private refreshFixtures=true;
  private laneLight:{x:number;y:number;z:number;color:number;priority:number;duration:number;distance:number;intensity:number}|undefined;
  private blackout=false;
- private blastLife=0;private time=0;private tier:GraphicsTier='high';private fixtureCount=0;private dynamicLights=true;private flashIntensity=1;private disposed=false;private shadowQuality:ShadowQuality='high';
+ private blastLife=0;private time=0;private tier:GraphicsTier='high';private dynamicLights=true;private flashIntensity=1;private disposed=false;private shadowQuality:ShadowQuality='high';
  constructor(private readonly publishActorKey=false){
   this.directionalKey.castShadow=true;this.coreKey.visible=false;this.coreKey.castShadow=true;
   this.coreKey.shadow.mapSize.set(2048,2048);this.coreKey.shadow.camera.near=.3;this.coreKey.shadow.camera.far=75;this.coreKey.shadow.normalBias=.025;this.coreKey.shadow.bias=-.0002;this.coreKey.shadow.radius=1.8;this.coreKey.shadow.intensity=.56;
@@ -60,9 +67,9 @@ export class SceneLighting {
   this.updateArenaKey();
   this.blast.visible=dynamicLights;this.lamp.setQuality(tier==='high',atmosphere);
   if(!dynamicLights){this.blastLife=0;this.blast.intensity=0;}
-  for(let i=0;i<this.fixtures.length;i++){this.fixtures[i].visible=tier==='high'||i<2;if(!this.fixtures[i].visible){this.fixtures[i].intensity=0;this.practicalShapes[i].z=0;}}this.playerX=NaN;
+  for(let i=0;i<this.fixtures.length;i++){this.fixtures[i].visible=tier==='high'||i<2;if(!this.fixtures[i].visible){this.fixtures[i].intensity=0;this.practicalShapes[i].z=0;}}this.refreshFixtures=true;
  }
- loadRoom(world:T.Group,width:number,height:number,environment?:ShipEnvironment,templateId?:string){
+ loadRoom(world:T.Group,width:number,height:number,environment?:ShipEnvironment,templateId?:string,pools:readonly {x:number;z:number}[]=[]){
   if(this.publishActorKey){
    publishBakedRoomPracticals(world);
    arenaDeckResponse.value.set(
@@ -72,13 +79,15 @@ export class SceneLighting {
      0,
    );
   }
-  const size=world.getObjectByName('e9-room-interiors')?.userData.streamingDeck?38:24;
+  const interior=world.getObjectByName('e9-room-interiors');
+  const streaming=interior?.userData.streamingDeck;
+  const size=streaming?38:24;
   const shadow=this.directionalKey.shadow.camera;
   if(shadow.right!==size){
    Object.assign(shadow,{left:-size,right:size,top:size,bottom:-size});
    shadow.updateProjectionMatrix();
   }
-  this.interiorPresentation=!!world.getObjectByName('e9-room-interiors');
+  this.interiorPresentation=!!interior;
   this.templateArchitecture=Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,templateId??'');
   this.width=width;this.height=height;this.bossArena=templateId==='reactor-vault';this.manualConsole=templateId==='manual-control-chamber';this.overloadFloor=templateId==='overload-floor';this.composition=roomComposition(templateId);this.valueProfile=roomValueProfile(templateId);this.menuPresentation=false;
   const source=arenaKeySource(templateId??'');
@@ -88,7 +97,8 @@ export class SceneLighting {
    this.arenaKey.color.setHex(source.color).lerp(new T.Color(0xfff4dd),.28);
   }
   const service=laneWorklight(templateId??'');
-  this.laneLight=service?{x:service.x/32,y:service.y,z:service.z/32,color:service.color,priority:-10,duration:1,distance:9.2,intensity:0}:undefined;
+  // A worklight is part of the room. Transient flashes must not evict it.
+  this.laneLight=service?{x:service.x/32,y:service.y,z:service.z/32,color:service.color,priority:Infinity,duration:1,distance:9.2,intensity:0}:undefined;
   this.blastLife=0;this.blast.intensity=0;this.pool.reset();this.time=0;
   this.mood=getEnvironmentMood(environment??(templateId==='reactor-vault'?'reactor':undefined));
   this.staging=templateId==='reactor-vault'?{coreX:width/2,coreY:2.6,coreZ:height/2,coreColor:0xffdfab,coreRadius:4.9}:null;
@@ -121,33 +131,47 @@ export class SceneLighting {
    }
    candidates.length=write;
   }
-  this.authoredFixtures=candidates.slice();this.playerX=this.playerZ=NaN;
-  const selected:Fixture[]=[];
-  candidates.sort((a,b)=>Math.hypot(a.x-width/2,a.z-height/2)-Math.hypot(b.x-width/2,b.z-height/2));
-  while(candidates.length&&selected.length<this.fixtures.length){
-   if(selected.length)candidates.sort((a,b)=>Math.min(...selected.map(s=>Math.hypot(b.x-s.x,b.z-s.z)))-Math.min(...selected.map(s=>Math.hypot(a.x-s.x,a.z-s.z))));
-   const next=candidates.shift()!;if(selected.every(s=>Math.hypot(next.x-s.x,next.z-s.z)>2))selected.push(next);
+  // Match each baked pool to a real lamp once. Camera coverage and the
+  // marine's position must never move a lit fixture to a different wall.
+  this.streamFixtures=streaming?candidates:undefined;
+  this.mounts.fill(undefined);
+  if(this.staging)this.mounts[0]={x:this.staging.coreX,y:this.staging.coreY,z:this.staging.coreZ,color:this.staging.coreColor};
+  for(let i=0;i<this.fixtures.length;i++){
+   const pool=pools[i];
+   this.mounts[i]??=this.nearestMount(candidates,pool?.x??width/2,pool?.z??height/2);
+   this.bindFixture(i);
   }
-  if(this.staging){selected.unshift({x:this.staging.coreX,y:this.staging.coreY,z:this.staging.coreZ,color:this.staging.coreColor});selected.length=Math.min(selected.length,this.fixtures.length);}
-  this.fixtureCount=selected.length;
-  this.fixtures.forEach((light,i)=>{
-   const fixture=selected[i],core=!!this.staging&&i===0;
-   light.userData.reactorCore=core;light.userData.reactorMood=this.mood.environment==='reactor';light.userData.poolCenterX=width/2;light.userData.poolCenterZ=height/2;light.intensity=fixture&&light.visible?(core?14:this.mood.practical.intensity):0;
-   if(fixture){
-    light.position.set(fixture.x,fixture.y,fixture.z);light.color.setHex(fixture.color);this.setFixtureShape(light,fixture,i);
-    if(!core&&!fixture.nativeColor){
-     const accent=this.mood.environment==='infested'&&i%3===2?0xdc5bcb:this.mood.environment==='security'&&i%2?0xf1f4ff:this.mood.practical.color;
-     light.color.lerp(new T.Color(accent),this.mood.environment==='reactor'?.92:.9);
-    }
-    light.distance=fixture.distance??(core?10:this.mood.environment==='reactor'?7.5:this.mood.practical.distance);
-   }
-  });
+  this.refreshFixtures=true;
+ }
+ private nearestMount(candidates:readonly Fixture[],x:number,z:number,range=Infinity){
+  let nearest:Fixture|undefined,best=range*range;
+  for(const f of candidates){
+   const distance=((f.x-x)**2+(f.z-z)**2)/(f.growthSource?4:1);
+   if(distance>=best)continue;
+   if(this.mounts.some(other=>other&&(f.x-other.x)**2+(f.z-other.z)**2<4))continue;
+   nearest=f;best=distance;
+  }
+  return nearest;
+ }
+ private bindFixture(i:number,fade=1){
+  const light=this.fixtures[i],fixture=this.mounts[i],core=!!this.staging&&i===0;
+  light.userData.reactorCore=core;light.userData.reactorMood=this.mood.environment==='reactor';
+  light.userData.poolCenterX=this.width/2;light.userData.poolCenterZ=this.height/2;
+  light.userData.fixtureFade=fade;
+  if(!fixture){light.intensity=0;this.practicalShapes[i].z=0;return;}
+  light.position.set(fixture.x,fixture.y,fixture.z);light.color.setHex(fixture.color);this.setFixtureShape(light,fixture,i);
+  if(!core&&!fixture.nativeColor){
+   const accent=this.mood.environment==='infested'&&i%3===2?0xdc5bcb:this.mood.environment==='security'&&i%2?0xf1f4ff:this.mood.practical.color;
+   light.color.lerp(this.fixtureTint.setHex(accent),this.mood.environment==='reactor'?.92:.9);
+  }
+  light.distance=fixture.distance??(core?10:this.mood.environment==='reactor'?7.5:this.mood.practical.distance);
+  light.intensity=light.visible?(core?14:this.mood.practical.intensity):0;
  }
  /** Shift the orthographic shadow map without changing the sun direction,
   * resetting transient lights, or rebuilding the lighting topology. */
  moveDeck(x:number,z:number,fixtures:Fixture[]){
-  this.authoredFixtures=fixtures;
-  this.playerX=this.playerZ=NaN;
+  this.streamFixtures=fixtures;
+  this.streamX=this.streamZ=NaN;
   const {position,target}=this.directionalKey;
   position.x+=x-target.position.x;
   position.z+=z-target.position.z;
@@ -165,51 +189,49 @@ export class SceneLighting {
  private setFixtureShape(light:T.PointLight,fixture:Fixture,index:number){
   const angle=fixture.poolAngle??Math.atan2(this.width/2-fixture.x,this.height/2-fixture.z);
   light.userData.poolAngle=angle;light.userData.worldBounceGain=this.interiorPresentation?0:ENVIRONMENT_COMPOSITION[this.mood.environment].bounce;
-  const profile=ENVIRONMENT_COMPOSITION[this.mood.environment],style=fixture.poolStyle??(this.templateArchitecture?1:APERTURE_STYLE[this.mood.environment]);light.userData.poolStyle=style;light.userData.fixtureGain=fixture.gain??1;light.userData.humanFailed=this.mood.environment==='infested'&&fixture.poolStyle===0;light.userData.poolWidth=fixture.poolWidth??(this.templateArchitecture?.55:profile.width);light.userData.poolDepth=fixture.poolDepth??(this.templateArchitecture?7:profile.depth);
+  const profile=ENVIRONMENT_COMPOSITION[this.mood.environment],style=fixture.poolStyle??(this.templateArchitecture?1:APERTURE_STYLE[this.mood.environment]);light.userData.poolStyle=style;light.userData.fixtureGain=fixture.gain??1;light.userData.poolWidth=fixture.poolWidth??(this.templateArchitecture?.55:profile.width);light.userData.poolDepth=fixture.poolDepth??(this.templateArchitecture?7:profile.depth);
   // Long axis follows the visible emitter toward the room; cross-axis stays narrow.
   this.practicalShapes[index].set(Math.sin(angle),Math.cos(angle),light.visible?(fixture.poolWidth??(this.templateArchitecture?.55:profile.width)):0,fixture.poolDepth??(this.templateArchitecture?7:profile.depth));
  }
- setPlayer(x:number,z:number,aimRadians:number,camera?:T.Camera){
+ setPlayer(x:number,z:number,aimRadians:number,dt:number){
   this.lamp.update(x,z,aimRadians);setMarineFloorGlow(x,z);
   if(this.menuPresentation)return false;
-  if(Number.isFinite(this.playerX)&&Math.hypot(x-this.playerX,z-this.playerZ)<1.25)return false;
-  this.playerX=x;this.playerZ=z;
-  const selected=this.nearbyFixtures;selected.length=0;
-  if(this.staging)selected.push({x:this.staging.coreX,y:this.staging.coreY,z:this.staging.coreZ,color:this.staging.coreColor});
-  if(this.mood.environment==='reactor'){
-   this.authoredFixtures.sort((a,b)=>(a.x-x)**2+(a.z-z)**2-((b.x-x)**2+(b.z-z)**2));
-   for(const fixture of this.authoredFixtures){
-    let separate=true;for(const other of selected)if(Math.hypot(fixture.x-other.x,fixture.z-other.z)<2){separate=false;break;}
-    if(separate)selected.push(fixture);if(selected.length===4)break;
+  const refresh=this.refreshFixtures;
+  this.refreshFixtures=false;
+  if(!this.streamFixtures){
+   if(refresh)for(let i=0;i<this.fixtures.length;i++)this.bindFixture(i);
+   return refresh;
+  }
+
+  // Infinite has no fixed room perimeter. Keep each slot on its mount
+  // until its light is out of range, then bring the replacement up gently.
+  if(refresh)this.mounts.fill(undefined);
+  const search=refresh||!Number.isFinite(this.streamX)||Math.hypot(x-this.streamX,z-this.streamZ)>=1.25;
+  if(search){this.streamX=x;this.streamZ=z;}
+  let changed=refresh;
+  for(let i=0;i<this.fixtures.length;i++){
+   const light=this.fixtures[i];
+   if(!light.visible)continue;
+   let mount=this.mounts[i];
+   if(!mount){
+    if(!search)continue;
+    mount=this.mounts[i]=this.nearestMount(this.streamFixtures,x,z,STREAM_PICKUP_RANGE);
+    this.bindFixture(i,0);
+    if(!mount)continue;
+    changed=true;
    }
-  }else{
-   let nearest:Fixture|undefined,nearestDistance=Infinity;
-   for(const fixture of this.authoredFixtures){const d=((fixture.x-x)**2+(fixture.z-z)**2)/(fixture.growthSource?4:1);if(d<nearestDistance){nearest=fixture;nearestDistance=d;}}
-   if(nearest)selected.push(nearest);
-   while(selected.length<4){
-    let best:Fixture|undefined,bestScore=-1;
-    for(const fixture of this.authoredFixtures){
-     const distance=(fixture.x-x)**2+(fixture.z-z)**2;if(distance>225)continue;
-     let spacing=Infinity;for(const other of selected){const d=(fixture.x-other.x)**2+(fixture.z-other.z)**2;if(d<spacing)spacing=d;}
-     if(spacing<4)continue;
-     let weight=1;if(camera){this.coveragePoint.set(fixture.x,.04,fixture.z).project(camera);const sx=Math.abs(this.coveragePoint.x),sy=Math.abs(this.coveragePoint.y);weight=sx>1.15||sy>1.15?.015:sx>.7||sy>.6?.4:1;}
-     if(this.mood.environment==='infested'&&selected.length===2){const r=fixture.color>>16&255,g=fixture.color>>8&255,b=fixture.color&255;if(r>g*1.3&&b>g*1.1)weight*=3;}
-     const score=spacing/(1+distance/50)*weight*(fixture.growthSource?4:1);if(score>bestScore){best=fixture;bestScore=score;}
-    }
-    if(!best)break;selected.push(best);
+   const distance=Math.hypot(mount.x-x,mount.z-z);
+   const target=1-T.MathUtils.smoothstep(distance,STREAM_FULL_RANGE,STREAM_RELEASE_RANGE);
+   const fade=light.userData.fixtureFade,step=dt/STREAM_FADE_SECONDS;
+   const next=refresh?target:fade+T.MathUtils.clamp(target-fade,-step,step);
+   if(next!==fade){light.userData.fixtureFade=next;changed=true;}
+   if(next===0&&distance>=STREAM_RELEASE_RANGE){
+    this.mounts[i]=undefined;
+    this.bindFixture(i,0);
+    this.streamX=NaN;
    }
   }
-  this.fixtureCount=selected.length;
-  for(let i=0;i<4;i++){
-   const light=this.fixtures[i],fixture=selected[i],core=!!this.staging&&i===0;
-   light.userData.reactorCore=core;light.userData.reactorMood=this.mood.environment==='reactor';
-   if(!fixture){light.intensity=0;continue;}
-   light.position.set(fixture.x,fixture.y,fixture.z);light.color.setHex(fixture.color);this.setFixtureShape(light,fixture,i);
-   if(!core&&!fixture.nativeColor){const accent=this.mood.environment==='infested'&&i%3===2?0xdc5bcb:this.mood.environment==='security'&&i%2?0xf1f4ff:this.mood.practical.color;this.fixtureTint.setHex(accent);light.color.lerp(this.fixtureTint,this.mood.environment==='reactor'?.92:.9);}
-   light.distance=fixture.distance??(core?10:this.mood.environment==='reactor'?7.5:this.mood.practical.distance);
-   light.intensity=light.visible?(core?14:this.mood.practical.intensity):0;
-  }
-  return true;
+  return changed;
  }
  explosion(x:number,z:number,radius:number){if(!this.dynamicLights)return;this.blast.position.set(x,.9,z);this.blast.distance=Math.min(7,Math.max(3,radius*1.5));this.blastLife=.18;this.blast.intensity=12*this.flashIntensity;}
  update(dt:number){
@@ -222,19 +244,18 @@ export class SceneLighting {
    this.pool.attach('lane-worklight',this.laneLight);
   }
   const behavior=this.mood.practical.behavior;
-  for(let i=0;i<this.fixtureCount;i++){
-   const light=this.fixtures[i];if(!light.visible)continue;
+  for(let i=0;i<this.fixtures.length;i++){
+   const light=this.fixtures[i];if(!light.visible||!this.mounts[i])continue;
    const phase=this.time+i*1.73;
-   const animated=behavior==='alarm'?.8+.2*Math.sin(phase*3):behavior==='pulse'?.72+.28*Math.sin(phase*1.4):behavior==='reactor'?(light.userData.reactorCore?.9+.1*Math.sin(this.time*2.1):.65+.35*Math.pow(Math.max(0,Math.cos(this.time*1.2-i*Math.PI/2)),4)):behavior==='flicker'?.93+.045*Math.sin(phase*13)+.025*Math.sin(phase*29):1;
+   const animated=behavior==='alarm'?.8+.2*Math.sin(phase*3):behavior==='pulse'?.72+.28*Math.sin(phase*1.4):behavior==='reactor'?(light.userData.reactorCore?.9+.1*Math.sin(this.time*2.1):.65+.35*Math.pow(Math.max(0,Math.cos(this.time*1.2-i*Math.PI/2)),4)):1;
    const climax=this.mood.environment==='reactor'&&!!this.staging&&!this.bossArena;if(climax&&i>0){light.color.setHex(0xff3018);light.distance=4.2;}
-   const failed=((this.mood.environment==='habitation'&&i===1)||light.userData.humanFailed)?.35+.65*Math.pow(Math.min(1,Math.max(0,Math.sin(this.time*5.3)+.35*Math.sin(this.time*17.1))),2):1;
    const reserve=this.blackout?(i===0&&(this.staging||this.valueProfile?.landmark) ? .12 : 0):1;
-   light.intensity=reserve*(light.userData.reactorCore?this.bossArena?25:14:climax?65:this.mood.practical.intensity*this.composition.practicalGain*(this.valueProfile?.practicals??1))*(light.userData.fixtureGain??1)*(1+(animated*failed-1)*this.flashIntensity);
+   light.intensity=reserve*(light.userData.reactorCore?this.bossArena?25:14:climax?65:this.mood.practical.intensity*this.composition.practicalGain*(this.valueProfile?.practicals??1))*(light.userData.fixtureGain??1)*light.userData.fixtureFade*(1+(animated-1)*this.flashIntensity);
   }
  }
  setBlackout(active:boolean){
   if(this.blackout===active)return;
-  this.blackout=active;this.updateArenaKey();this.playerX=this.playerZ=NaN;
+  this.blackout=active;this.updateArenaKey();this.refreshFixtures=true;
   this.applyMood(this.width,this.height);
   this.lamp.setBlackout(active);
   if(active){
@@ -244,7 +265,7 @@ export class SceneLighting {
  /** Reuses the prepared fixed lights; menu transitions create no shader topology. */
  setMenu(enabled:boolean){
   if(this.menuPresentation===enabled)return;this.menuPresentation=enabled;this.updateArenaKey();
-  if(!enabled){this.applyMood(this.width,this.height);this.playerX=this.playerZ=NaN;return;}
+  if(!enabled){this.applyMood(this.width,this.height);this.refreshFixtures=true;return;}
   this.suppressCombatFeedback();
   this.ambient.intensity=.078;this.ambient.color.setHex(0x8098b0);
   this.key.position.set(25.9,4.55,11.2);this.key.target.position.set(23.4,2,14.7);this.key.color.setHex(0xc9eafa);this.key.intensity=this.key instanceof T.SpotLight?1320:2.16;
