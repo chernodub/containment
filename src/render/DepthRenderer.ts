@@ -414,7 +414,11 @@ export class DepthRenderer {
  }
  pointer(clientX:number,clientY:number,targets:readonly {id:number;x:number;y:number;radius:number}[]=[]){
   const rect=this.canvas.getBoundingClientRect();
-  this.raycaster.setFromCamera(new T.Vector2((clientX-rect.left)/rect.width*2-1,1-(clientY-rect.top)/rect.height*2),this.camera);
+  if(rect.width<=0||rect.height<=0||!Number.isFinite(clientX)||!Number.isFinite(clientY))return null;
+  // Re-clamp at projection time so a stationary pointer stays valid on resize.
+  const nx=T.MathUtils.clamp((clientX-rect.left)/rect.width,0,1);
+  const ny=T.MathUtils.clamp((clientY-rect.top)/rect.height,0,1);
+  this.raycaster.setFromCamera(new T.Vector2(nx*2-1,1-ny*2),this.camera);
   // Only a pointer over the torso corrects the floor projection. No cone magnetism.
   let nearest=Infinity,selected:{x:number;y:number}|null=null;
   for(const t of targets){const model=t.id===-1?this.queen:this.actors.get(t.id);if(!model)continue;

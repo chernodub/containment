@@ -29,12 +29,17 @@ export class InputController {
  private keys=new Set<string>();private mouse={x:0,y:0,active:false};private shooting=false;
  constructor(private game:DepthGame,private view:DepthRenderer,private onPause:(toggle?:boolean)=>void,private gameplayReady:()=>boolean=()=>true){
   const canvas=view.canvas;
-  canvas.addEventListener('pointermove',e=>{
+  const trackPointer=(e:PointerEvent)=>{
    if(e.pointerType!=='mouse')return;
-   this.mouse={x:e.clientX,y:e.clientY,active:true};
-   // Captured drags may leave the window; only a released button ends fire.
+   const rect=canvas.getBoundingClientRect();
+   // Retain the edge position on exit, including captured drags. Never let
+   // off-window coordinates extend aim or camera look-ahead beyond the view.
+   this.mouse={x:Math.max(rect.left,Math.min(rect.right,e.clientX)),
+    y:Math.max(rect.top,Math.min(rect.bottom,e.clientY)),active:true};
    if(!(e.buttons&1))this.shooting=false;
-  });
+  };
+  canvas.addEventListener('pointermove',trackPointer);
+  canvas.addEventListener('pointerleave',trackPointer);
   canvas.addEventListener('pointerdown',e=>{if(!this.gameplayReady()||e.pointerType!=='mouse'||e.button!==0||game.status!=='playing')return;canvas.focus?.({preventScroll:true});this.shooting=true;this.mouse={x:e.clientX,y:e.clientY,active:true};canvas.setPointerCapture(e.pointerId);});['pointerup','pointercancel','lostpointercapture'].forEach(t=>canvas.addEventListener(t,()=>{this.shooting=false;}));
   window.addEventListener('mouseup',e=>{if(e.button===0)this.shooting=false;},true);
   document.addEventListener('keydown',e=>{
