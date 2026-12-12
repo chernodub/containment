@@ -15,7 +15,7 @@ export type StationEvent = Readonly<{ now: number } & (
   | ({ kind: 'launch-path'; actor: number; action: string; anchor?: Point; producer?: string } & Segment)
   | { kind: 'status'; actor: number; status: 'chill' | 'freeze' | 'burn' | 'shock' | 'slow'; producer?: string; amount: number }
   | { kind: 'direct-hit'; actor: number; origin: Point; from: Point; at: Point; root: object; damage: number; lethal: boolean }
-  | { kind: 'kill'; actor: number; at: Point }
+  | { kind: 'kill'; actor: number; at: Point; burning?: boolean }
 )>;
 export type StationInput = StationEvent extends infer E ? E extends StationEvent ? Omit<E, 'now'> : never : never;
 
@@ -24,6 +24,9 @@ export type StationSite = Readonly<{
   at: Readonly<Point>;
   until: number;
   landing?: Readonly<Point>;
+  /** Flight Deck only: when the pad's Firebreak trap arms, and when it went off. */
+  armedAt?: number;
+  firedAt?: number;
 }>;
 
 export interface StationHandler {
@@ -50,6 +53,10 @@ export interface StationHost {
   strike(card: StationCardId, target: MutationTarget, damage: number): {damage: number; died: boolean};
   stagger(target: MutationTarget, duration: number): boolean;
   launch(target: MutationTarget, velocity: Point): boolean;
+  /** An ordinary burn set by a station link. True when the body was not already burning. */
+  ignite(target: MutationTarget, tickDamage: number, duration: number, id: string): boolean;
+  /** The Survey Post staggered this body. */
+  postPaid(at: Point, recipient: number): void;
   effect(kind: BoonEffect, from: Point, to?: Point, radius?: number, durationMs?: number): void;
   settled(receipt: StationReceipt): void;
 }

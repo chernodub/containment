@@ -23,6 +23,7 @@ export function advanceInfiniteProgression(expedition: Expedition, node: RunNode
   const claims = Object.fromEntries(tools.map((station, i) => [station.tool, ordinary.filter(n => n.depth >= station.minimumDepth)[i].depth]));
   return Object.freeze({ build, resources, run: freezeRunState({
     ...createRun(seed), currentNodeId: restart.id, completedNodeIds: previous.map(n => n.id),
+    ...(run.dealerEdition ? {dealerEdition: run.dealerEdition} : {}),
     liaison: run.liaison, luck: run.luck, rerollTokens: run.rerollTokens, swapped: run.swapped,
     ...(run.recipePin ? {recipePin: run.recipePin} : {}),
     ...(tools.length ? {stationClaims: claims} : {}),

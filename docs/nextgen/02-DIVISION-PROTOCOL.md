@@ -35,7 +35,7 @@ the Experimental rarity colour and marks rare rewards only.
 
 | Class | What it is | Requirement |
 | --- | --- | --- |
-| Core | Fills one of five slots: weapon (LMB), dash (SHIFT), tactical (Q), power (F), overdrive (V). Four weapon infusions (one at a time) and the sixteen abilities. | An empty slot, an upgrade to the neutral dash, or a swap that leaves previously met requirements intact. Requirements are checked against the completed replacement kit, without counting the boon being checked. A swap arrives one rarity tier higher, and from sector 11 it also pays the Install bonus (a refit). |
+| Core | Fills one of five slots: weapon (LMB), dash (SHIFT), tactical (Q), power (F), overdrive (V). Four weapon infusions (one at a time) and the sixteen abilities. | An empty slot, an upgrade to the neutral dash, or a swap that leaves previously met requirements intact. Requirements are checked against the completed replacement kit, without counting the boon being checked. A swap arrives one rarity tier higher. |
 | Amplifier | Passive that builds on a Division's status. | That Division's status source (any of its Cores). |
 | Augment | Changes one ability. | That ability equipped. |
 | Support | Logistics passive: survival, economy, mobility. | Mostly none. |
@@ -66,7 +66,7 @@ takes priority over Switchyard at the mark and Switchyard takes priority over a 
 Light path along the same endpoints.
 
 A later Gunnery Cache reserves one eligible, unowned link. New expeditions issue station
-edition 9, which rotates ready links by sector and lets a pinned recipe take priority (see
+edition 12, which rotates ready links by sector and lets a pinned recipe take priority (see
 "Pursue a station recipe" below); saves from earlier editions keep their own dealer
 order. The signal names the exact link and it stays reserved across Continue and rerolls. Partner Division Caches
 can roll a link in their usual Cross-link slot. A Logistics Cache can draw Return Round
@@ -91,6 +91,33 @@ or a Core fired by hand) left the lane unchilled for most dashes, and Cold Cross
 The pursuit panel tells a build without Frost Trail to dash with it. Editions 7 to 10 keep the old rule, and a build that
 holds Cold Crossing without Frost Trail stays valid.
 
+Edition 12 opens two Thermal links that are meant to be rare and to change how a room is
+fought. Both are Standard and slotless, neither counts toward Resonance, and their damage is
+credited to the link.
+
+**Firebreak** (Flight Deck and Thermal, from sector 6) needs Return Pad and a burn from
+Incendiary shots or an Afterburn dash (Flashfire alone does not count). The pad arms after
+0.3 s. A burning foe that comes within 56 units of it, or a step back onto it with a burning
+foe within 200, fires two flame jets from the pad across the dash line: 240 units long, 160
+wide, up to four foes each (the foe that set it off counts as one), 24 damage (36 to that foe) and a 1.5 s burn. A pad
+fires once and the link rests 4 s; a pad laid during the rest arms when it ends, so the ember
+ring shows only when the trap can fire. The pad's own stagger and Cold Crossing keep their count.
+
+**Kiln Door** (Fieldworks and Thermal, from sector 5) needs Survey Post, an equipped Power and
+a Thermal burn. Fieldworks is live from sector 3: Survey Post sets a post at the first
+placement point of a Power for 10 s, and it staggers the first foe within 55 units for 0.45 s.
+With Kiln Door, a burning foe that dies within 260 units of the post, in its sight, sends a
+jet from the post through the body: 300 units long, 140 wide, up to five foes, 28 damage and a
+1.5 s burn. A post holds four jets, 0.3 s apart, and keeps the jet when nobody stands in the
+lane. The jet fires on the step after the death, never inside another strike. A new Power moves
+the post.
+
+Both read on the deck: a standing pad shows an ember ring at its trap radius, a post shows its
+timer, one ember per jet left and a faint ring at its reach, and each payment throws
+fire down its lane: scorched plates as wide as the hit, a hot spine and flame tongues that catch
+outward, drawn in the shared perk batch (`src/render/vfx/BoonVisuals.ts`, so Low thins the
+tongues and adds no draw call). With reduced motion the lane appears whole and still.
+
 Edition 7 keeps edition 6's ready-stock rotation, pin priority and contested
 Logistics slot. Edition 8 keeps edition 7's cards and numbers and adds the named
 follow-up below. Edition 9 keeps those cards and numbers, offers a station tool
@@ -102,10 +129,18 @@ The record keeps the exact edition and reserved card for Continue.
 Edition 11 keeps edition 10's cards and numbers and changes only how the game deals (the weights under "The game deals the
 Cache") and which builds can hold Cold Crossing (above). A run keeps the edition of the Cache it last opened, so a run
 saved under edition 10 keeps dealing by edition 10's rule after Continue, and the next Cache it records is still edition 10.
-Editions 1 through 8 keep their original spreads and signals. The remaining Flight Deck
-links and all Fieldworks links are dormant in new expeditions. Transactions
-without an edition keep the pre-station spread. The opt-in draft fixture can
-stage a reserved edition with `forceStationLive: true`. Room handlers live in
+The three stations still share one slot of the deal. Edition 12 counts Gunnery twice in that
+split so that opening Fieldworks does not starve it. Flight Deck now holds two recipes, so the named
+follow-up goes to the Division the build is deeper in: a Return Pad held with Incendiary is dealt Firebreak, unless the build
+holds more Cryogenics than Thermal cards, when the Frost Trail part for Cold Crossing is offered first, once. When both links
+are ready the Cache stocks the deeper one, and a pin still comes first.
+
+Edition 12 keeps edition 11's cards and numbers and adds Fieldworks (Survey Post
+and Kiln Door) and Firebreak. A run that has no edition 12 record keeps dealing by its own
+edition and is never offered them. Editions 1 through 8 keep their original spreads and
+signals. The remaining Flight Deck and Fieldworks links are dormant in new expeditions.
+Transactions without an edition keep the pre-station spread. The opt-in draft fixture stages
+the current edition. Room handlers live in
 `src/game/roguelike/stations/`. No transient station sites are saved.
 
 #### Named follow-ups (from edition 8)
@@ -168,7 +203,9 @@ them however late and withholds only the promise: the card and signal read
 pairing hint or named follow-up, and the pursuit panel says a pinned recipe is
 out of time. A late tool takes the shared station slot only when neither station
 has anything else for it, and it yields to a recipe step that is due, so it never
-costs a card that can still finish a recipe.
+costs a card that can still finish a recipe. Edition 12 stops dealing late tools
+(see the recipe rule under "The game deals the Cache"): one Return Pad in three
+was arriving at sector 18 with nothing left to finish.
 
 ##### What a pin does
 
@@ -283,7 +320,7 @@ geometry) and Return Round (front/rear alignment) have no cue yet.
 
 #### Who was paid
 
-When a Gunnery link or a Flight Deck tool or link settles, every body in the native
+When a station tool or link settles, every body in the native
 receipt wears a mark for about a second. One shape and one motion per family, in the
 colour of the Division that made the setup, drawn over a dark backing:
 
@@ -296,6 +333,8 @@ colour of the Division that made the setup, drawn over a dark backing:
 | Switchyard | four bolts | two outward kicks | Power Grid `#b79cff` |
 | Bank Warrant | double chevron | drives the way the body was thrown | Ordnance `#ffb454` |
 | Return Round | open loop with an arrowhead | turns back once | Logistics `#e8fbff` |
+| Survey Post | four corners | clamp shut | Fieldworks `#9eafa5` |
+| Firebreak, Kiln Door | small flame outline | catches as the jet passes, then rides above the body | Thermal `#ff7a2e` |
 
 The mark follows a living body and stays where a killed one stood. It is
 presentation only (`src/render/markers/SettlementMarks.ts`): it reads the
@@ -500,16 +539,15 @@ Module signal needs three targets that gain. The card leads with the number that
    its own cards in one Cache (`signalMinCards`), unless fewer than two sources can. A card topped
    up from another source is labelled "Also on offer", and a Cache with fewer than two own cards is
    headed "Shared Cache".
-3. An **Install bonus** immediately deals a fresh Cache of the same source when a pick
-   fills empty Power or Overdrive, or upgrades the neutral dash to a Division dash.
-   It triggers once per room. Starting Cache picks, weapon infusions and Overclock cards do not
-   trigger it. Bonus cards and rerolls survive checkpoint reloads.
-   **Refit**: from sector 11 (`refitMinDepth`) a Core swap pays the same bonus, and its bonus Cache
-   reserves its first card for an augment of an equipped ability that has none, so a finished kit
-   can still learn a new button. A card that shows a bonus always pays it: if the swap spends the
-   source, the bonus Cache fills from the fallback pools. A refit back to an ability the run has
-   already swapped out is legal but pays no bonus (`RunState.swapped`), and its card says so, so
-   trading two abilities back and forth is not a source of cards.
+3. **One pick per reward** (owner decision, 2026-12-12). A Core that fills an empty slot, upgrades the neutral
+   dash or swaps an ability no longer opens a second Cache. The kit fills over the first Caches instead: each one
+   still reserves a card for an empty slot of its Division. A run holds about 14 cards instead of 17, and two
+   numbers pay for that, never another pick: from station edition 12 each card keeps the better of two rarity
+   rolls and an ability for an empty slot arrives one tier higher (`cardTier`), and enemy hits are scaled by
+   `onePickRelief` in `src/game/difficulty.ts`, 0.76 in sectors 2 to 9 and 0.82 after. Infinite deals from the same Caches and takes a flat 0.88,
+   which put bot survival back where it was with two picks (150 s against 147 s, 48 runs each). A bonus Cache already held by an older save still opens,
+   and so does the second pick an older save's `jam` or `lockout` wager earned. `RunState.swapped` is still
+   recorded and validated, but nothing reads it.
 4. **Salvage**: on any Cache with cards, except the Starting Cache and a bonus Cache, the player may
    take no card and 35 credits instead (`CACHE_SALVAGE.pass`; an empty Cache still pays 60). Passing
    ends the reward like a pick: the next Cache is still dealt and luck settles.
@@ -524,7 +562,7 @@ Module signal needs three targets that gain. The card leads with the number that
    | --- | --- |
    | A Division | `dealFloor` 7, plus `dealPerHeld` 4 per card of that Division held (at most `dealHeldCap` 5), plus the old owned-Core, empty-Core and capstone terms. A Liaison's Division gains `dealLiaison` 14 until its Resonance is active. The Division that supplies a status the Tactical needs (Flashfire's Thermal) gains `dealSupplier` 30. |
    | Logistics, an Overclock Module | `dealLogistics` 3, `dealOverclock` 4, offered while they can fill a Cache |
-   | Gunnery or Flight Deck | One shared slot of `dealStation` 22 (edition 11: 0.33 of the Divisions' combined weight, below), split between the stations that hold a legal Cache; a station that can finish a recipe counts double. A late tool is dealt only when no station holds anything else |
+   | Gunnery or Flight Deck | One shared slot of `dealStation` 22 (edition 11: 0.33 of the Divisions' combined weight, below), split between the stations that hold a legal Cache; a station that can finish a recipe counts double, and from edition 12 Gunnery counts twice again (Fieldworks joins the slot). A late tool is dealt only when no station holds anything else, and from edition 12 not at all. Edition 12 recipe rule: while the run holds no station link and some tool would open one at once, the slot weighs `dealRecipe` 3 times as much and that tool `dealRecipeTool` 6 |
 
    Edition 11 changes the deal to put more Divisions in front of the player and still let one build deepen. Edition 10
    runs met two Divisions in most runs (three or more by sector 10 in about one run in ten), because a Division
@@ -924,9 +962,7 @@ Amplifiers and capstones like the other three (`STATUS_SOURCES`).
   played, with units: "Fissure lasts longer. Duration 3 s → 4.5 s", "Pylon speed 5.63 m/s →
   8.13 m/s", "Target cap 3 → 5". The figures come from the same table and the boon's current
   rarity and level.
-- A card that pays a
-  bonus says "Install bonus: then pick from a fresh Cache" (or "Refit bonus: …"); a refit that
-  pays none says "No extra pick: you swapped this out earlier". Resonance progress reads
+- Resonance progress reads
   "Thermal cards held 2/3 · Resonance at 3: …".
 - A card face never quotes a number in prose that a stat row scales. A card that takes something
   away says so on a separate cost line ("Replaces Glacier's wall and shatter").
@@ -1074,7 +1110,7 @@ validated. `liaison` must be a core Division on a version-3 run; any other value
 and a save without it loads as a run with no Liaison. The Liaison chosen on the Mission Profile is
 a UI preference under its own key and is never read from a save.
 `swapped` lists the Division abilities the run has swapped out of the kit (unique, never the
-neutral dash, never empty); a save without it loads with every refit still paying its bonus.
+neutral dash, never empty); nothing reads it since every reward became one pick.
 `signal.hazard` is optional, must be `true` (the `hits` wager, and the only value older saves
 hold), `'jam'`, `'brood'`, `'lockout'`, `'swift'` or `'misfire'`, and is legal only on a core
 Division signal; any other value rejects the save. Optional `signal.reward` names the reward
@@ -1182,7 +1218,7 @@ this is accepted, since one player uses one tab at a time. A build
 with the old `rig` field loads as that rig's full kit. A bare historical Starting Cache
 build restores the neutral dash and empty ability slots.
 
-During an Install bonus, optional `RunState.installPrototypeSeen` records whether the first
+During a bonus Cache from an older save, optional `RunState.installPrototypeSeen` records whether the first
 Cache or any of its rerolls showed a Prototype or better. If absent, no prior sighting is
 recorded. The room settles luck once when its reward closes. Optional `RunState.pendingChoice`
 holds a reward's selected offer key (or `claim` for a salvaged or empty Cache) while a form is chosen.
@@ -1208,7 +1244,9 @@ Edition 10 saves nothing for the old step: a checkpoint saved on the signal scre
 its card not yet taken (the pick is held only when it needs a form); the click that commits it deals the next Cache.
 A wager saved on the room ahead is cleared when the checkpoint is restored (the room is a plain Cache of its source), while a
 wager already earned and fought keeps its reward and is taken like any other Cache. The validator rejects an edition 10 or 11 signal
-that carries `hazard`, `reward` or `wagerRule`, and any edition outside 1 to 11. Edition 11 changes nothing in the save format:
+that carries `hazard`, `reward` or `wagerRule`, and any edition outside 1 to 12. A run records the edition its Caches deal
+by (`dealerEdition` 10, 11 or 12); Firebreak and Kiln Door signals, pins and follow-ups are accepted only under 12. Survey
+Post, Firebreak and Kiln Door were retired ids in older saves and are accepted again. Edition 11 changes nothing in the save format:
 a checkpoint saved under edition 10 loads, deals the same Cache it recorded, and records edition 10 at its next Cache. A recorded
 Overclock signal is still paid while anything can be levelled, even with fewer than three targets.
 A saved bonus Cache survives a reload after a refit as well as after an Install.
@@ -1272,7 +1310,7 @@ Seconds and damage are pooled over every room a cohort fought, including the roo
 The simulation repeats: the two repeat hazard cohorts (`dp-r34-same-1` and `dp-r34-same-2`) match in that sense,
 and every field of their reports apart from wall time is equal.
 
-A drafted run takes 2.9 bonus picks (Install and refit). Eighteen of 30 runs hold a
+These figures predate the one-pick rule of 2026-12-12 (see Run flow); the cohort then took 2.9 bonus picks a run. Eighteen of 30 runs hold a
 Tactical, a Power and an Overdrive after the first room (the Starting Cache plus Install bonuses),
 25 after the second and all 30 after the third.
 Weapons deal 32% of damage, abilities 30%, boons 33% and statuses 5% (pooled over rooms). Twenty-six of 30 drafted runs
@@ -1595,9 +1633,9 @@ judgements of single principles, not comparisons of whole games.
 | Risk with terms stated up front | Returnal, Hades (Chaos) | Removed by the owner on 2026-12-11. Wagers met the principle (cost and reward stated before the fight, 36 pairs), but they added a decision between every fight, and the owner asked for fewer. Saves with an earned wager still finish it. |
 | Limits on chained effects | Risk of Rain 2 | Has the limits (`BUILD_LIMITS`, capped capstones). That is a fact about the code, not a claim to match Risk of Rain 2's spectacle |
 | Show the build | Risk of Rain 2, Vampire Survivors | Close: capstone strip, first-trigger callouts, a tagged mark with a Division-coloured silhouette per capstone (twenty-four shapes, a few shared by cards whose colours and world effects differ, such as the return bolt of Return Stroke, Ice Stitch and Return Round; rate-limited to one per capstone every 0.3 s) that names the outcome where a card has two, a room-clear count, an in-fight strip that names the ordinary card that just paid, a new card's first hit named at the point of impact and on the strip, and after every room and in the debrief the cards that dealt the damage or restored the suit; every later payment of a known card shows that card's family silhouette and name at the point of effect (rate-limited, so a busy fight names some payments, not all). Trails Hades: the 3D effects under the marks still share silhouettes, and the card shapes (38, none shared by two cards of one Division) are small HUD marks over the effect, not the effect itself |
-| Choices at natural pauses | Hades | Matches: a Cache after each draft room (supply and medical stops pay resources instead), plus Install and refit bonuses |
+| Choices at natural pauses | Hades | Matches: a Cache after each draft room (supply and medical stops pay resources instead), always one pick |
 | Every pick changes what the player does | Hades | Level: Cores, augments, capstones, three Logistics moves, every Amplifier and the five passive Support cards change a button (each is taken in one of two forms asking for a different aim, range, timing, position or target; see "Handling variants"), and a Module also keeps, switches or exchanges a form. From sector 14 every Cache holds a card that changes play while any is legal. Round-27 review, focused cohort: 134 of 134 late spreads (depth 13 to 17) offered an action and 130 of 134 picks changed play; the four numerical picks were deliberate Module keeps. Earlier rounds: 118 of 129 (round 26), 91 of 129 (round 25) |
-| Two-source combinations | Hades (duo boons) | Matches per pair, twice, for all ten source pairs: each of the six Division pairs has a Cross-link from sector 5 and a Resonant Cross-link from sector 8 once both Divisions hold their Resonance, and each core Division has a dash maneuver with Logistics from sector 5 and a second Logistics link from sector 8 (a landing, a reload, a withdrawing dash or a Power placement), requirements shown in advance. Live: 26 Cross-link cards over 16 distinct source pairs, including five Gunnery pairs and Flight Deck with Cryogenics, described in "Stations and two-source links", against 28 pairs in Hades |
+| Two-source combinations | Hades (duo boons) | Matches per pair, twice, for all ten source pairs: each of the six Division pairs has a Cross-link from sector 5 and a Resonant Cross-link from sector 8 once both Divisions hold their Resonance, and each core Division has a dash maneuver with Logistics from sector 5 and a second Logistics link from sector 8 (a landing, a reload, a withdrawing dash or a Power placement), requirements shown in advance. Live: 28 Cross-link cards over 18 distinct source pairs, including five Gunnery pairs, Flight Deck with Cryogenics and with Thermal, and Fieldworks with Thermal, described in "Stations and two-source links", against 28 pairs in Hades |
 | Viable, not equal, measured by pick rate | Slay the Spire | Same method, weaker data: seeded bot cohorts and per-card pick rates. Bot picks follow the bot's scoring, not a human's taste, and a passed Cache costs less than a skipped card does in Slay the Spire |
 | An item earned between runs that steers the next one | Hades (keepsakes) | Matches in kind: four Division Liaisons, each recruited by finding 8 of that Division's cards, guarantee its Tactical and keep its signal on offer until Resonance. Four against Hades' two dozen keepsakes |
 | Permanent progress between runs | Hades II | Light by choice: a field record of discoveries, records, the next goal and the Liaisons. No power carries over |
@@ -1647,7 +1685,7 @@ runs the full width of the panel under it.
 
 | Ending | Question | Carried to the next run |
 |---|---|---|
-| A used Gunnery link | its last result, then its move again | the link |
+| A used Gunnery link, Firebreak or Kiln Door | its last result, then its move again | the link |
 | Return Round paid with Carry Through or Cross Bore | that fit and its input, again | the link and that fit |
 | Return Round paid with a legacy Original | what the Original did, that it is no longer dealt, then Carry Through and its input | the link and Carry Through |
 | A held link that never fired, or an unfinished pin | the move, with the fit when one applies | the link |

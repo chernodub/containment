@@ -270,7 +270,8 @@ function validRunState(value: unknown, ignoreSignalDepth: boolean): value is Run
     if(record.runStructure!==1||!record.junctions||typeof record.junctions!=='object'||Array.isArray(record.junctions))return false;
     if(Object.entries(record.junctions).some(([key,value])=>key!==String(Number(key))||!isJunction(Number(key))||Number(key)>current.depth||(value!=='direct'&&value!=='salvage')))return false;
   }
-  if(record.bonusDraft!==undefined&&(record.bonusDraft!==true||!bonusDraftRoom(record)))return false;
+  // Every edition 12 reward is a single pick, so no bonus Cache can belong to such a run.
+  if(record.bonusDraft!==undefined&&(record.bonusDraft!==true||record.dealerEdition===12||!bonusDraftRoom(record)))return false;
   if(Object.hasOwn(record,'bonusDraftReason')){
     const signal=record.signal as RunState['signal'];
     if((record.bonusDraftReason!=='jam'&&record.bonusDraftReason!=='lockout')||record.bonusDraft!==true||current.reward!=='upgrade'||current.depth<HAZARD_MIN_DEPTH||progressionFor(current).guardian||
@@ -305,9 +306,11 @@ function validRunState(value: unknown, ignoreSignalDepth: boolean): value is Run
   // The dealing rules a run's Caches follow, kept apart from the transient signal so a bonus Cache or a room without a signal cannot lose them.
   if(Object.hasOwn(record,'dealerEdition')){
     const stamped=(record.signal as RunState['signal'])?.stationEdition;
-    if(record.version!==3||(record.dealerEdition!==10&&record.dealerEdition!==11)||(stamped!==undefined&&stamped!==record.dealerEdition))return false;
+    if(record.version!==3||(record.dealerEdition!==10&&record.dealerEdition!==11&&record.dealerEdition!==12)||(stamped!==undefined&&stamped!==record.dealerEdition))return false;
   }
-  if(Object.hasOwn(record,'recipePin')&&(record.version!==3||!stationLinks(7).some(link=>link.id===record.recipePin)))return false;
+  // Only an edition 12 run may pin or follow Firebreak and Kiln Door.
+  const newLinks=(record.dealerEdition??(record.signal as RunState['signal'])?.stationEdition)===12;
+  if(Object.hasOwn(record,'recipePin')&&(record.version!==3||!stationLinks(newLinks?12:7).some(link=>link.id===record.recipePin)))return false;
   if(Object.hasOwn(record,'followUps')){
     const followUps=record.followUps;
     if(record.version!==3||!followUps||typeof followUps!=='object'||Array.isArray(followUps))return false;
@@ -315,13 +318,13 @@ function validRunState(value: unknown, ignoreSignalDepth: boolean): value is Run
     // One follow-up per signal step, each for an ordinary Cache already reached or the one ahead.
     const latest=current.depth+(record.phase==='route'?1:0);
     if(!entries.length||new Set(entries.map(([,depth])=>depth)).size!==entries.length||
-      entries.some(([key,depth])=>!parseFollowUpKey(key,8)||!Number.isInteger(depth)||Number(depth)<STATIONS.gunnery.minimumDepth||Number(depth)>latest||
+      entries.some(([key,depth])=>!parseFollowUpKey(key,newLinks?12:8)||!Number.isInteger(depth)||Number(depth)<STATIONS.gunnery.minimumDepth||Number(depth)>latest||
         !graph.nodes.some(node=>node.depth===depth&&node.reward==='upgrade'&&!progressionFor(node).guardian)))return false;
     // A part or a link is only ever named for a tool already held, so its tool was claimed in an earlier Cache.
     // A tool offer needs no claim: the player may have declined it.
     const claims=record.stationClaims as Record<string,unknown>|undefined;
     if(entries.some(([key,depth])=>{
-      const {link,stage}=parseFollowUpKey(key,8)!;
+      const {link,stage}=parseFollowUpKey(key,newLinks?12:8)!;
       if(stage==='tool')return false;
       const claimed=claims?.[STATIONS[stationForLink(link)].tool];
       return typeof claimed!=='number'||claimed>=Number(depth);

@@ -1,7 +1,8 @@
 import { ABILITY_CATALOG } from '../../../src/game/abilities/catalog';
 import {RETURN_PAD} from '../../../src/game/roguelike/stations';
 import { observeWallBank } from './station-aim';
-import { isStationCardId, stationCard, STATION_LINK_TUNING, STATION_CATALOG_EDITION } from '../../../src/game/roguelike/stations';
+import { isStationCardId, stationCard, STATIONS, STATION_LINK_TUNING, STATION_CATALOG_EDITION } from '../../../src/game/roguelike/stations';
+import { progressionFor } from '../../../src/game/roguelike/progression';
 import { readyStationLinks, stationStock } from '../../../src/game/roguelike/divisions';
 import { ICE_STITCH } from '../../../src/game/roguelike/stations';
 import { iceStitchChecklist } from '../../../src/game/roguelike/divisions';
@@ -29,12 +30,12 @@ import { CameraRig } from '../../../src/render/camera/CameraRig';
 import {COMBAT_VIEW_HEIGHT, aimLeadOffset, bossFocusOffset} from '../../../src/render/camera/CombatFraming';
 import { canOccupyExpedition, canTraverseExpedition, hasClearExpeditionShot } from '../../../src/game/world/expeditionGeometry';
 import { describeDraftBuild,modulePickOutcome } from './draft-build';
-import {rankOf} from '../../../src/game/roguelike/divisions';
+import {rankOf, WEAPON_CORES} from '../../../src/game/roguelike/divisions';
 import type { RewardSourceId } from '../../../src/game/roguelike/divisions';
-import { addMutation } from '../../../src/game/roguelike/builds';
+import { addMutation, isValidBuildState } from '../../../src/game/roguelike/builds';
 import { handlingOf, isHandlingId, isSupportFormId, isHandlingForm, withHandling } from '../../../src/game/roguelike/handlingVariants';
 import type { BuildState, MutationId } from '../../../src/game/roguelike/types';
-import { applyOffer, changesPlay, grantsInstallBonus, isNewHandling } from '../../../src/game/roguelike/cacheDraft';
+import { applyOffer, changesPlay, isNewHandling } from '../../../src/game/roguelike/cacheDraft';
 import { generateRun } from '../../../src/game/roguelike/run';
 import type { RigId } from '../../../src/game/abilities/contract';
 import {observeAbilityAims} from './ability-aim';
@@ -230,6 +231,7 @@ export function runSimulation(options: SimOptions) {
                 !shot.contacts.some(contact=>contact.id===e.id)) shot.targetDied=true;
         }
         if(room&&e.flightDeckPayment)(room.flightDeckPayments??=[]).push(e.flightDeckPayment);
+        if(room&&e.postPayment)room.postStaggers=(room.postStaggers??0)+1;
         if(room&&e.stationReceipt)(room.iceStitchReceipts??=[]).push(e.stationReceipt);
         if(room&&e.type==='corpse'&&e.id!==undefined&&featuredGuardians.has(e.id)){
             room.featuredKill={elapsed:game.elapsed,suit:game.stats.damageTaken};
@@ -470,7 +472,7 @@ export function runSimulation(options: SimOptions) {
         const supportSite = game.supportSalvage;
         const seen=(p:{x:number;y:number})=>camera.visible(p.x,p.y);
         const bankAim=observeWallBank(game,enemies);
-        return { bankAim:bankAim?{...bankAim,screen:camera.project(bankAim.x,bankAim.y)}:undefined,flightDeckSite:game.flightDeckSite,returnPadTuning:Object.fromEntries(RETURN_PAD.stats.map(({key,value})=>[key,value])),flightDeckDashDistance:(()=>{const id=game.abilities.snapshot.slots?.dash?.id,shape=id&&ABILITY_CATALOG[id].shape;return shape&&shape.kind==='dash'?shape.distance:undefined;})(),spotterMarkId:game.spotterMarkId,gunneryCues:game.gunneryView?.cues,iceStitchSetupCandidates:game.iceStitchSetupCandidates,stationLinkTuning:STATION_LINK_TUNING, iceStitchTuning:Object.fromEntries(ICE_STITCH.stats.map(s=>[s.key,s.value])), storyHoldGrace:game.storyHoldGrace, combatRecovery, pursuitRecovery, recoveryGrille:grille&&(camera.visible(grille.x,grille.y)||!!grille.returnPosition&&camera.visible(grille.returnPosition.x,grille.returnPosition.y))?{...grille,waypoint:options.readExchange&&returnPoint&&(grille.returnPosition||grille.returnRange!==undefined||grille.returnArcCosine!==undefined||grille.returnAisleSide)?(botWaypoint(game,returnPoint)??returnPoint):undefined}:undefined, drawnExchange, supportSites: supportSite && supportSite.remainingMs > 0 && seen(supportSite.at) ? [supportSite] : [], supportBreachEntry: game.supportBreachEntry, supportReturnMark: game.supportReturnMark, supportRiposteMarks: game.supportRiposteMarks, focusBreakMark: game.focusBreakMark, handlingTuning:game.handlingTuning, handlingCharges:{rodId:charges.rodId,orbs:charges.orbs.filter(seen),fuses:charges.fuses.filter(seen)}, build:game.expedition.build, elapsed:game.elapsed, drill:game.awakeningDrill, difficulty:game.difficulty, nodeId:game.node.id, node:game.node, resources:game.combat.getRunResources(), reloadingWeapons: Object.keys(game.combat.getRunResources().ammo).filter(id => game.combat.isWeaponReloading(id as import('../../../src/game/combat/types').WeaponId)), rig: game.abilities.snapshot.rig, plateLessonTarget:game.weaponLessonPrompt?.target?.id, gate,shutterBait,siege, player: { ...game.player, screen:camera.project(game.player.x,game.player.y) }, weaponRange:weaponCatalog[game.combat.snapshot.weaponId].projectileSpeed*2, combat: { ...game.combat.snapshot, weapon: game.combat.snapshot.weaponId }, enemies, candidates,
+        return { bankAim:bankAim?{...bankAim,screen:camera.project(bankAim.x,bankAim.y)}:undefined,flightDeckSite:game.flightDeckSite,surveyPostSite:game.surveyPostSite,returnPadTuning:Object.fromEntries(RETURN_PAD.stats.map(({key,value})=>[key,value])),flightDeckDashDistance:(()=>{const id=game.abilities.snapshot.slots?.dash?.id,shape=id&&ABILITY_CATALOG[id].shape;return shape&&shape.kind==='dash'?shape.distance:undefined;})(),spotterMarkId:game.spotterMarkId,gunneryCues:game.gunneryView?.cues,iceStitchSetupCandidates:game.iceStitchSetupCandidates,stationLinkTuning:STATION_LINK_TUNING, iceStitchTuning:Object.fromEntries(ICE_STITCH.stats.map(s=>[s.key,s.value])), storyHoldGrace:game.storyHoldGrace, combatRecovery, pursuitRecovery, recoveryGrille:grille&&(camera.visible(grille.x,grille.y)||!!grille.returnPosition&&camera.visible(grille.returnPosition.x,grille.returnPosition.y))?{...grille,waypoint:options.readExchange&&returnPoint&&(grille.returnPosition||grille.returnRange!==undefined||grille.returnArcCosine!==undefined||grille.returnAisleSide)?(botWaypoint(game,returnPoint)??returnPoint):undefined}:undefined, drawnExchange, supportSites: supportSite && supportSite.remainingMs > 0 && seen(supportSite.at) ? [supportSite] : [], supportBreachEntry: game.supportBreachEntry, supportReturnMark: game.supportReturnMark, supportRiposteMarks: game.supportRiposteMarks, focusBreakMark: game.focusBreakMark, handlingTuning:game.handlingTuning, handlingCharges:{rodId:charges.rodId,orbs:charges.orbs.filter(seen),fuses:charges.fuses.filter(seen)}, build:game.expedition.build, elapsed:game.elapsed, drill:game.awakeningDrill, difficulty:game.difficulty, nodeId:game.node.id, node:game.node, resources:game.combat.getRunResources(), reloadingWeapons: Object.keys(game.combat.getRunResources().ammo).filter(id => game.combat.isWeaponReloading(id as import('../../../src/game/combat/types').WeaponId)), rig: game.abilities.snapshot.rig, plateLessonTarget:game.weaponLessonPrompt?.target?.id, gate,shutterBait,siege, player: { ...game.player, screen:camera.project(game.player.x,game.player.y) }, weaponRange:weaponCatalog[game.combat.snapshot.weaponId].projectileSpeed*2, combat: { ...game.combat.snapshot, weapon: game.combat.snapshot.weaponId }, enemies, candidates,
             clearDashLanding: (point:{x:number;y:number}) => canTraverseExpedition(game.geometry,game.player,point,game.player.radius)&&!game.abilities.blocksMovement(game.player,point,game.player.radius),
             clearWalk: (from:{x:number;y:number},to:{x:number;y:number}) => canTraverseExpedition(game.geometry,from,to,game.player.radius)&&!game.abilities.blocksMovement(from,to,game.player.radius),
             clearSight: (from:{x:number;y:number},to:{x:number;y:number}) => hasClearExpeditionShot(game.geometry,from,to),
@@ -589,7 +591,15 @@ export function runSimulation(options: SimOptions) {
                         if(game.node.depth+1<Number(sector)||build.stationCards?.includes(spec))continue;
                         try{
                             const next=applyOffer(build,{key:spec,station:spec,kind:'station',class:stationCard(spec)?.kind==='station-link'?'crosslink':'support',division:'logistics',slot:'passive',tier:0});
-                            game.expedition=Object.freeze({...game.expedition,build:next});game.combat.setBuild(next);
+                            // A held station card needs the claim an earlier Cache would have recorded, or the save check refuses every later pick.
+                            const run=game.expedition.run,claims=run.stationClaims??{},card=stationCard(spec)!;
+                            const floor=card.kind==='station-tool'?STATIONS[card.definition.source].minimumDepth
+                                :Math.max(card.definition.minDepth,...card.definition.requiresAll.map(req=>req.kind==='tool'?(claims[req.id]??Infinity)+1:0));
+                            const nodes=generateRun(run.seed,run.version,run.roomOrder).nodes;
+                            const claim=run.completedNodeIds.map(id=>nodes.find(n=>n.id===id)!).filter(n=>n.reward==='upgrade'&&!progressionFor(n).guardian&&
+                                n.depth<game.node.depth&&n.depth>=floor&&!Object.values(claims).includes(n.depth)).map(n=>n.depth)[0];
+                            if(claim===undefined)continue;
+                            game.expedition=Object.freeze({...game.expedition,build:next,run:{...run,stationClaims:{...claims,[spec]:claim}}});game.combat.setBuild(next);
                             report.granted.push({depth:game.node.depth,id:spec});
                         }catch{/* Retry when the producer is fitted. */}
                         continue;
@@ -605,19 +615,22 @@ export function runSimulation(options: SimOptions) {
                         continue;
                     }
                     // A card whose recipe the build does not meet yet is granted at the first later reward where it does.
+                    // A granted weapon Core takes the place of the held one; a build that leans on the old Core waits.
+                    const held = game.expedition.build;
+                    const base = (WEAPON_CORES as readonly string[]).includes(id) ? {...held, mutations: held.mutations.filter(m => !(WEAPON_CORES as readonly string[]).includes(m))} : held;
                     let granted;
-                    try { granted = shaped(addMutation(game.expedition.build, id)); } catch { continue; }
+                    try { granted = shaped(addMutation(base, id)); } catch { continue; }
+                    if (!isValidBuildState(granted)) continue;
                     game.expedition = Object.freeze({ ...game.expedition, build: granted });
                     game.combat.setBuild(granted);
                     report.granted.push({ depth: game.node.depth, id });
                 }
                 const offers = game.rewardOffers, build = game.expedition.build, depth = game.node.depth;
                 const run = game.expedition.run;
-                const bonusKeys = run.version===3&&run.phase==='reward'&&!run.bonusDraft?offers.filter(offer=>grantsInstallBonus(build,offer,depth,run.swapped)).map(offer=>offer.key):[];
                 const pursuesDeck=policy==='flight-deck'&&!build.stationCards?.includes('cold-crossing');
                 // The next Cache is dealt after the pick and stays hidden, so no policy chooses a card to steer it.
                 const step=game.cacheStep;
-                const offer = draft.card(offers,bonusKeys,policy==='ice-stitch'||pursuesDeck?describeDraftBuild(build):undefined,step??undefined);
+                const offer = draft.card(offers,policy==='ice-stitch'||pursuesDeck?describeDraftBuild(build):undefined,step??undefined);
                 const serviceAugment = (id: string) => id==='final-fitting'?game.finalFitting?.id:id==='rig-return'?game.returningRigAugments.filter(augment=>game.canPurchaseService('rig-return',augment)).at(-1):id==='upgrade'?augmentUpgrades?.(build).at(-1):undefined;
                 const purchase = !offer && chooseServicePurchase(SERVICE_IDS.filter(id=>game.canPurchaseService(id,serviceAugment(id))),game.combat.snapshot,build,game.expedition.run);
                 const fitting=game.finalFitting;

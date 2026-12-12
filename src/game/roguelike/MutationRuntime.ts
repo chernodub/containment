@@ -75,7 +75,7 @@ export class MutationRuntime {
     this.#combat = combat;
     this.#host = host;
     this.#elements=new ElementalRuntime({combat,targets:host.targets,player:host.player??(()=>({x:0,y:0})),dashing:host.playerDashing,visible:(a,b)=>host.canAffect?.(a,b)!==false,
-      stacks:id=>this.#stacks(id),burning:id=>(this.#burns.get(id)?.expiresAt??0)>this.#time,clearChill:(id,chain)=>{this.#removeChill(id);this.#elements.clearFreeze(id,chain);},clearBurn:id=>{this.#burns.delete(id);},
+      stacks:id=>this.#stacks(id),burning:id=>(this.#burns.get(id)?.expiresAt??0)>this.#time,clearChill:(id,chain)=>{this.#removeChill(id);this.#elements.clearFreeze(id,chain);},clearBurn:id=>{if(this.#burns.delete(id))this.#consumedBurns.set(id,this.#time);},
       chill:(t,stacks,duration,cause,producer)=>{
         const before=this.#stacks(t.id),expiry=this.#chill.get(t.id)?.expiresAt??0;
         this.#addChill(t,stacks,duration,producer);
@@ -180,6 +180,10 @@ export class MutationRuntime {
     return !!this.#ignite(target,{type:'damage',targetId:String(target.id),amount:damage,source:'secondary',
       id:shot,cause:{chainId:shot,depth:1},pilotLight:true},damage,duration,false,true);
   }
+  /** A station link's fire: an ordinary burn with a station cause, so its ticks are plain burn damage. */
+  stationBurn(target:MutationTarget, damage:number, duration:number, id:string):boolean {
+    return !!this.#ignite(target,{type:'damage',targetId:String(target.id),amount:damage,source:'secondary',id,cause:{chainId:id,depth:1}},damage,duration);
+  }
   /** A target too heavy to stun or throw keeps the native resisted-control stagger. True when control time was added. */
   heavyStagger(target:MutationTarget, duration:number):boolean {
     const live=this.#host.targets().find(t=>t.id===target.id&&t.health>0);
@@ -188,7 +192,10 @@ export class MutationRuntime {
     if(added)this.#refreshSlow(live);
     return added;
   }
-  consumeBurn(id: number): void { this.#burns.delete(id); this.#thermalUntil.delete(id); }
+  consumeBurn(id: number): void { if(this.#burns.delete(id))this.#consumedBurns.set(id,this.#time); this.#thermalUntil.delete(id); }
+  /** Whether a body is burning as it dies: a burn still on it, or one a detonation consumed on this very step. */
+  burningAtDeath(id:number):boolean { return (this.#burns.get(id)?.expiresAt??-1)>=this.#time||this.#consumedBurns.get(id)===this.#time; }
+  #consumedBurns=new Map<number,number>();
 
   impedeWithFire(target: MutationTarget): void {
     this.#fireSlowUntil.set(target.id, this.#time + 650);
@@ -548,7 +555,7 @@ export class MutationRuntime {
       for (const chain of records.keys()) if (!chains.has(chain)) records.delete(chain);
     for (const [id, chain] of this.#killed)
       if (!active.has(id) && (!chain || !chains.has(chain))) this.#killed.delete(id);
-    for (const records of [this.#positions, this.#wallSlamKills, this.#thermalUntil,
+    for (const records of [this.#positions, this.#wallSlamKills, this.#consumedBurns, this.#thermalUntil,
       this.#fireSlowUntil, this.#phaseSlowUntil, this.#supportSlowUntil])
       for (const id of records.keys()) if (!active.has(id)) records.delete(id);
   }
@@ -570,7 +577,7 @@ export class MutationRuntime {
     this.#shotWeapons.clear();this.#activeShot=undefined;
     this.#commands.length = 0;
     this.#focusBreak=undefined;this.#focusShots.clear();this.#focusReadyAt=0;
-    this.#elements.reset();this.#slow.clear();this.secondaryBudget.clear();this.#time = 0;this.#dashContact=undefined;this.resetRecoveryLimits();this.#surgeUntil=0;this.#surgeCooldownUntil=0;this.#wallSlamKills.clear();this.#burns.clear();this.#thermalUntil.clear();this.#fireSlowUntil.clear();this.#phaseSlowUntil.clear();
+    this.#elements.reset();this.#slow.clear();this.secondaryBudget.clear();this.#time = 0;this.#dashContact=undefined;this.resetRecoveryLimits();this.#surgeUntil=0;this.#surgeCooldownUntil=0;this.#wallSlamKills.clear();this.#burns.clear();this.#consumedBurns.clear();this.#thermalUntil.clear();this.#fireSlowUntil.clear();this.#phaseSlowUntil.clear();
     this.#combat.resetMutationEncounter();
   }
 

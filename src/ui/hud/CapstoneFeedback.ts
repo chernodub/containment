@@ -349,7 +349,7 @@ export class CapstoneFeedback {
         iconTag(burst.tag, pictogramSvg(pictogramOf(id)), count);
         burst.node.toggleAttribute('data-first', first);
         burst.node.removeAttribute('data-teach-return');
-        const teach = first && (id === 'return-round'||id==='return-pad'||id==='cold-crossing');
+        const teach = first && (id === 'return-round'||id==='return-pad'||id==='cold-crossing'||id==='firebreak'||id==='kiln-door');
         burst.tagHeight = undefined;
         if (teach) burst.hold = FIRST_TEACH_HOLD;
         burst.node.dataset.shape = shape;
@@ -682,6 +682,8 @@ export class CapstoneFeedback {
             const move = id === 'return-round' ? this.returnRoundMove()
                 : id === 'return-pad' ? 'You walked back onto your dash start'
                 : id === 'cold-crossing' ? 'You walked back onto the pad with chilled pursuers in your dash lane'
+                : id === 'firebreak' ? 'A burning foe reached your pad'
+                : id === 'kiln-door' ? 'A burning foe died near your post'
                 : undefined;
             const cause = move ? `${move}. ${outcome ? `${outcome}${id === 'return-round' ? '' : '.'}` : ''}`.trim() : undefined;
             this.queue.push([id, note, cause, count]);

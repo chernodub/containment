@@ -15,6 +15,13 @@ export function incomingDamageLimit(mode:DifficultyId,family:string):number {
  return Math.min(45,(base[family]??45)*(family==='spitter'?1:1.1)*(mode==='story'?.7:mode==='veteran'?1.3:1));
 }
 
+/**
+ * Every reward is one pick, so a kit holds about three cards fewer than the rooms were tuned for, and most of that gap is early.
+ * Enemy hits are scaled down to match instead of handing out a second pick. Depth is zero-based; the first room came before any pick.
+ * Infinite loses only about two early picks and paces itself by time, so it takes one mild value throughout.
+ */
+export function onePickRelief(depth:number,infinite=false):number { return infinite?.88:depth<1?1:depth<=8?.76:.82; }
+
 /** Depth is zero-based. Veteran and legacy expeditions retain the original step. */
 export function latePressureProgress(depth: number, mode: DifficultyId, authored: boolean): number {
  if (depth < 10) return 0;

@@ -15,7 +15,7 @@ type Host<T extends Target> = {
 };
 
 export type StationReceipt = Readonly<{
-  link: GunneryLinkId;
+  link: GunneryLinkId | 'firebreak' | 'kiln-door';
   outcome?: string;
   shotId: string;
   origin: Point;

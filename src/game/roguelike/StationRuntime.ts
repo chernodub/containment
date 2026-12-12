@@ -23,6 +23,8 @@ export class StationRuntime extends GunneryRuntime {
 
   flightDeckSite() { return this.handlers['flight-deck'].site(); }
 
+  fieldworksSite() { return this.handlers.fieldworks.site(); }
+
   flightDeckCue(now:number, player:import('./types').Point, speed:number, host:StationHost) {
     return this.handlers['flight-deck'].cue(now,player,speed,host);
   }

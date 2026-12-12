@@ -153,13 +153,14 @@ export const RETURN_PAD: StationToolDefinition = {
 export const SURVEY_POST: StationToolDefinition = {
   id: 'survey-post', source: 'fieldworks', name: 'Survey Post',
   action: 'Place a Power to set a post at the first placement point. It staggers the first foe that approaches.',
-  stats: [ms('lifetime',4000),u('reach',55),ms('stagger',450)],
+  stats: [ms('lifetime',10000),u('reach',55),ms('stagger',450)],
 };
 const link = (
   id: StationLinkId, name: string, sources: StationLinkDefinition['sources'], minDepth: number,
   requiresAll: StationLinkDefinition['requiresAll'], action: string,
   stats: StationLinkDefinition['stats'], outcome: StationLinkDefinition['outcome'],
-): StationLinkDefinition => ({id, name, sources, minDepth, requiresAll, action, stats:id==='cold-crossing'?stats:[...stats,cooldown], outcome});
+): StationLinkDefinition => ({id, name, sources, minDepth, requiresAll, action,
+  stats:id==='cold-crossing'||stats.some(entry=>entry.key==='cooldown')?stats:[...stats,cooldown], outcome});
 export const FLIGHT_DECK_LINKS = [
   link('rebound','Rebound',['flight-deck','breacher'],4,[pad,producer('breacher','launch')],
     'Launch a foe across the pad to redirect it toward your landing and hit other foes in its path.',
@@ -168,8 +169,8 @@ export const FLIGHT_DECK_LINKS = [
     'Step back onto the pad to freeze pursuers chilled by Cryogenics along your dash. Resistant foes stagger.',
     [n('targets',2),u('width',80),u('length',260),ms('freeze',1100),ms('stagger',450)],'froze-lane'),
   link('firebreak','Firebreak',['flight-deck','pyro'],5,[pad,producer('pyro','burn')],
-    'Lure a burning foe onto the pad to send flame across both sides of your dash.',
-    [u('length',120),u('width',60),n('targets per side',2),dmg('damage',22),ms('burn',1000),dmg('tick damage',4),ms('tick interval',250)],'caught-crosswise'),
+    'Dash away from burning enemies. When one crosses your pad, or you step back onto it with one close, flame jets fire across your dash line.',
+    [u('trap radius',56),u('foe reach',200),ms('arm delay',300),u('jet length',240),u('jet width',160),n('targets per jet',4),dmg('damage',24),dmg('first foe damage',36),ms('burn',1500),dmg('tick damage',4),ms('tick interval',250),ms('cooldown',4000)],'caught-crosswise'),
   link('loop-current','Loop Current',['flight-deck','arc'],7,[pad,{kind:'form',id:'ball-lightning',form:'b'}],
     'Burst an orb with Dash Relay on the pad-making dash, then step onto the pad to replay the bolt.',
     [u('length',300),u('width',70),dmg('damage',34),ms('shock',550),n('targets',3)],'replayed-bolt'),
@@ -188,8 +189,8 @@ export const FIELDWORKS_LINKS = [
     'Freeze a foe near the post to charge it. The next different unfrozen arrival takes the stored freeze.',
     [u('charge radius',100),u('trigger radius',85),dmg('damage',26),ms('freeze',1000),ms('stagger',450)],'froze-arrival'),
   link('kiln-door','Kiln Door',['fieldworks','pyro'],4,[post,power,producer('pyro','burn')],
-    'Finish a burning foe near the post to vent flame through it and into foes beyond.',
-    [u('trigger radius',120),u('length',240),u('width',68),n('other targets',3),dmg('damage',28),ms('burn',1000),dmg('tick damage',4),ms('tick interval',250)],'vented-through'),
+    'Kill a burning enemy near your Survey Post. A flame jet runs from the post through the body into the foes behind.',
+    [u('trigger radius',260),u('jet length',300),u('jet width',140),n('targets',5),n('jets per post',4),dmg('damage',28),ms('burn',1500),dmg('tick damage',4),ms('tick interval',250),ms('cooldown',300)],'vented-through'),
   link('ground-wire','Ground Wire',['fieldworks','arc'],5,[post,power,producer('arc','shock')],
     'Shock two different foes near the same post to close a damaging wire between them.',
     [u('trigger radius',135),u('length',270),u('width',60),dmg('endpoint damage',18),dmg('lane damage',24),n('other targets',2),ms('shock',550)],'closed-wire'),
@@ -208,7 +209,7 @@ const STATION_TOOLS = [SPOTTER_SIGHT, RETURN_PAD, SURVEY_POST] as const;
 export const STATIONS = {
   gunnery: { ...GUNNERY, tool: SPOTTER_SIGHT.id, live: true },
   'flight-deck': { id: 'flight-deck', name: 'Flight Deck', color: '#b5ada4', minimumDepth: 2, tool: 'return-pad', live: true },
-  fieldworks: { id: 'fieldworks', name: 'Fieldworks', color: '#9eafa5', minimumDepth: 2, tool: 'survey-post', live: false },
+  fieldworks: { id: 'fieldworks', name: 'Fieldworks', color: '#9eafa5', minimumDepth: 2, tool: 'survey-post', live: true },
 } as const satisfies Record<StationId, {
   id: StationId; name: string; color: string; minimumDepth: number; tool: StationToolId; live: boolean;
 }>;
@@ -222,13 +223,14 @@ export const STATIONS = {
 // wager rides on it; a signal recorded under an earlier edition keeps the rules it was issued under.
 // Edition 11 deals the same cards as 10 and changes only how the game weighs the next Cache: a Division the build holds
 // nothing from is dealt sooner, so runs meet more Divisions (see `dealSignal`). A run keeps the edition of its last Cache.
-export type StationEdition = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
+// Edition 12 opens Fieldworks and two Thermal links, Firebreak and Kiln Door. It weighs the next Cache as 11 does.
+export type StationEdition = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
 export const isStationEdition = (value: unknown): value is StationEdition =>
-  value === 1 || value === 2 || value === 3 || value === 4 || value === 5 || value === 6 || value === 7 || value === 8 || value === 9 || value === 10 || value === 11;
+  value === 1 || value === 2 || value === 3 || value === 4 || value === 5 || value === 6 || value === 7 || value === 8 || value === 9 || value === 10 || value === 11 || value === 12;
 const EDITION_STATIONS = {
   1: ['gunnery'], 2: ['gunnery'], 3: ['gunnery', 'flight-deck'],
   4: ['gunnery', 'fieldworks'], 5: STATION_IDS, 6: ['gunnery'], 7: ['gunnery','flight-deck'], 8: ['gunnery','flight-deck'],
-  9: ['gunnery','flight-deck'], 10: ['gunnery','flight-deck'], 11: ['gunnery','flight-deck'],
+  9: ['gunnery','flight-deck'], 10: ['gunnery','flight-deck'], 11: ['gunnery','flight-deck'], 12: STATION_IDS,
 } as const satisfies Record<StationEdition, readonly StationId[]>;
 export const stationsInEdition = (edition: StationEdition): readonly StationId[] => EDITION_STATIONS[edition];
 export const stationSource = (id: StationId) => ({ short: STATIONS[id].name, color: STATIONS[id].color });
@@ -238,8 +240,11 @@ export const stationForLink = (link: StationLinkDefinition): StationId => {
   if (!isStationId(source)) throw new Error('Station link has no issuing station');
   return source;
 };
+/** Edition 12 issues only the station links that have a runtime: every Gunnery link and these three. */
+const EDITION_12_PAIRS: readonly StationLinkId[] = ['cold-crossing', 'firebreak', 'kiln-door'];
 export function stationLinks(edition: StationEdition): readonly StationLinkDefinition[] {
   if (edition === 1) return [ICE_STITCH];
+  if (edition === 12) return STATION_LINKS.filter(link => GUNNERY_LINKS.some(gunnery => gunnery.id === link.id) || EDITION_12_PAIRS.includes(link.id));
   const stations = stationsInEdition(edition);
   return STATION_LINKS.filter(link => {
     if (edition >= 7 && stationForLink(link) === 'flight-deck' && link.id !== 'cold-crossing') return false;
@@ -258,14 +263,20 @@ export function stationCard(id: string):
 }
 
 /**
- * Whether a card has a native settlement in the current catalog. Editions 3 to 5 could reserve or award cards that never
- * fire. Those stay readable in old saves as earned history, but no Cache issues them again.
+ * Whether a card has a native settlement in this catalog (the current one unless named). Editions 3 to 5 could reserve or
+ * award cards that never fire. Those stay readable in old saves as earned history, but no Cache of their edition issues
+ * them again.
  */
-export function isPayableStationCard(id: string): boolean {
+export function isPayableStationCard(id: string, edition: StationEdition = STATION_CATALOG_EDITION): boolean {
   const card = stationCard(id);
-  if (card?.kind === 'station-tool') return STATIONS[card.definition.source].live;
-  return stationLinks(STATION_CATALOG_EDITION).some(link => link.id === id);
+  if (card?.kind === 'station-tool') return STATIONS[card.definition.source].live && stationsInEdition(edition).includes(card.definition.source);
+  return stationLinks(edition).some(link => link.id === id);
 }
+/** The catalog a signal's Cache issues from: a signal recorded before edition 12 keeps edition 11's, so it never gains a card. */
+export const issuingEdition = (signal?: StationEdition): StationEdition =>
+  signal === undefined || signal >= 12 ? STATION_CATALOG_EDITION : LAST_UNSTAMPED_EDITION;
+/** Cards that could not fire in editions 3 to 5 and do now. A save may still list one among its retired cards. */
+export const isRevivedStationCard = (id: string): boolean => id === SURVEY_POST.id || id === 'firebreak' || id === 'kiln-door';
 
 /**
  * A follow-up is the one named chance a signal gives toward a recipe the player has started: its `tool` (pinned
@@ -292,8 +303,10 @@ export function iceStitchOutcome(chilled: number, recipients = chilled): string 
 
 export type StationCardId = StationToolId | StationLinkId;
 export const STATION_CATALOG_EDITION: StationEdition = STATIONS['flight-deck'].live
-  ? STATIONS.fieldworks.live ? 5 : 11
+  ? STATIONS.fieldworks.live ? 12 : 11
   : STATIONS.fieldworks.live ? 4 : 6;
+/** The newest edition a run can hold without a `dealerEdition` stamp: every run created since edition 12 carries one. */
+export const LAST_UNSTAMPED_EDITION = 11;
 export const STATION_CARD_IDS = Object.freeze([...STATION_TOOLS.map(tool => tool.id), ...STATION_LINKS.map(link => link.id)]);
 export const STATION_EDITION_1_IDS = Object.freeze([SPOTTER_SIGHT.id, ICE_STITCH.id] as const);
 

@@ -1,4 +1,4 @@
-import { isPayableStationCard, isStationId, stationsInEdition, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, stationCard, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey, type StationEdition, type StationCardId, type StationId, type StationLinkId, type FollowUpStage, type FollowUpLedger } from './stations';
+import { isPayableStationCard, issuingEdition, isStationId, isStationLinkId, stationsInEdition, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, stationCard, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey, type StationEdition, type StationCardId, type StationId, type StationLinkId, type FollowUpStage, type FollowUpLedger } from './stations';
 /**
  * Division Protocol draft engine: what a Cache, Logistics drop or Overclock Module offers.
  *
@@ -66,12 +66,14 @@ export type CacheContext = Readonly<{
   source: RewardSourceId;
   /** Pity counter from RunState.luck. */
   luck?: number;
+  /** Dealt under station edition 12, where every reward is one pick: see `cardTier`. */
+  single?: boolean;
   /** Keys shown by earlier rolls of this draft; rerolls prefer unseen cards. */
   exclude?: readonly string[];
   catalog?: RewardCatalog;
   /** Guardian Cache after an elite room: the best card is at least Prototype and a capstone always shows when eligible. */
   elite?: boolean;
-  /** The second Cache of an Install bonus. After a late Core swap it leads with an augment for the new Core. */
+  /** A second Cache in one reward, which only older saves still hold. After a late Core swap it leads with an augment for the new Core. */
   bonus?: boolean;
   reward?: HazardKind;
   /** Replay the pre-hold spread only to recover an already selected card from an older checkpoint. */
@@ -93,7 +95,7 @@ export const DRAFT_TUNING = Object.freeze({
   /** Chance that an eligible capstone leads a Division Cache, and the first depth it can appear at. Guardian Caches always show one. */
   crosslinkChance: 0.42, crosslinkMinDepth: CROSSLINK_MIN_DEPTH, singularChance: 0.3, singularMinDepth: 8,
   maxCoresPerCache: 2, overclockMinDepth: 4,
-  /** From this depth a Core swap also pays the Install bonus, so a finished kit can still learn a new button. */
+  /** From this depth a finished kit is offered augments for the buttons it has, so it can still learn a new one. */
   refitMinDepth: 10,
   /** From the refit depth, the chance that an ordinary Division Cache holds its last card for an augment of an equipped ability that has none. */
   lateAugmentChance: 0.6,
@@ -130,6 +132,11 @@ export const DRAFT_TUNING = Object.freeze({
   dealSingular: 160, dealSingularBase: 0.75, dealSingularDepth: 5, dealSingularMinHeld: 4, dealSingularGap: 1,
   /** Edition 11: the shared slots as a share of the Divisions' own weight (edition 10 used the flat dealStation, dealLogistics and dealOverclock). */
   dealStationShare: 0.33, dealLogisticsShare: 0.045, dealOverclockShare: 0.06, dealCoreFloor: 30,
+  /**
+   * Station edition 12: a build that already holds every part of a station link but its tool is dealt that tool sooner. Until the
+   * run holds a link the station slot weighs `dealRecipe` times as much, and inside it the opening tool weighs `dealRecipeTool`.
+   */
+  dealRecipe: 3, dealRecipeTool: 6,
   overclockCore: 3, overclockOther: 2,
 });
 
@@ -544,6 +551,15 @@ function draftOverclock(build: BuildState, context: CacheContext, random: () => 
   return lead?.offer.key;
 }
 
+/**
+ * The tier a card arrives at. `single` is the one-pick rule of station edition 12: with no second pick to fill a kit, each card
+ * keeps the better of two rolls, and an ability for an empty slot (or over the neutral dash) arrives one tier higher, as a swap does.
+ */
+function cardTier(random: () => number, offer: OfferBase, depth: number, luck: number, single = false): RarityTier {
+  const first = rollTier(random, depth, luck), rolled = single ? Math.max(first, rollTier(random, depth, luck)) : first;
+  const raised = offer.replaces || single && offer.kind === 'ability' && offer.class === 'core';
+  return Math.min(3, rolled + Number(!!raised)) as RarityTier;
+}
 function rollTier(random: () => number, depth: number, luck: number): RarityTier {
   const tuning = DRAFT_TUNING, d = Math.max(0, Math.min(18, depth)), l = Math.max(0, Math.min(tuning.maxLuck, luck));
   const experimental = tuning.experimental + d * tuning.experimentalPerDepth + l * tuning.experimentalPerLuck;
@@ -593,8 +609,7 @@ function holdLateMove(build: BuildState, context: CacheContext, offers: DraftOff
       const take = drawer(random, context.exclude ?? [], picked);
       while (take(candidates)) {
         const card = picked.at(-1)!;
-        const rolled = scalable(card) ? rollTier(random, depth + (context.elite ? 3 : 0), context.luck ?? 0) : 0;
-        const tier = card.replaces ? Math.min(3, rolled + 1) as RarityTier : rolled;
+        const tier = scalable(card) ? cardTier(random, card, depth + (context.elite ? 3 : 0), context.luck ?? 0, context.single) : card.replaces ? 1 : 0;
         const next = { ...card, tier };
         if (lockout && !levelableKeys(applyOffer(build, next)).length) continue;
         offers[at] = isNewHandling(next, build, context.supportForms ?? false) ? {...next, handlingHold:true} : next;
@@ -616,7 +631,7 @@ export type Pursuit = Readonly<{
 
 /** Checklist rows still unmet if the station tool were held and the sector reached: the part a Cache must supply. */
 const missingParts = (build: BuildState, link: StationLinkId, edition: StationEdition) => {
-  const tool = STATIONS[stationForLink(stationLinks(8).find(item => item.id === link)!)].tool;
+  const tool = linkTool(link);
   return stationLinkChecklist(link, build, Infinity, [...(build.stationCards ?? []), tool], edition).filter(row => !row.met);
 };
 
@@ -625,7 +640,7 @@ const missingParts = (build: BuildState, link: StationLinkId, edition: StationEd
  * swap is only promised when there is no other way.
  */
 function partCandidates(build: BuildState, link: StationLinkId, depth: number, edition: StationEdition): Candidate[] {
-  const definition = stationLinks(8).find(item => item.id === link), partner = definition && linkPartner(definition);
+  const definition = stationLinks(edition).find(item => item.id === link), partner = definition && linkPartner(definition);
   if (!definition || !partner || !missingParts(build, link, edition).length) return [];
   const pool = [
     ...(partner === 'logistics' ? [] : coreCandidates(build, partner)),
@@ -651,7 +666,7 @@ export function reservedPart(build: BuildState, context: Pick<CacheContext, 'see
   return picked[0] && { ...picked[0], tier: 0 };
 }
 
-const linkTool = (link: StationLinkId) => STATIONS[stationForLink(stationLinks(8).find(item => item.id === link)!)].tool;
+const linkTool = (link: StationLinkId) => STATIONS[stationForLink(STATION_LINKS.find(item => item.id === link)!)].tool;
 
 /** A named part is open only while its tool is held, the part is still missing and some card can supply it. */
 export const partOpen = (build: BuildState, link: StationLinkId, depth: number, edition: StationEdition): boolean =>
@@ -708,11 +723,17 @@ function dueFollowUps(build: BuildState, depth: number, edition: StationEdition,
     .sort((a, b) => claimed(STATIONS[b].tool) - claimed(STATIONS[a].tool));
   for (const station of stations) {
     const stock = stationStock(station, build, depth, edition, pin);
-    if (stock && ready.some(link => link.id === stock)) consider(stock as StationLinkId, false);
-    else links.filter(link => stationForLink(link) === station)
+    const recipes = links.filter(link => stationForLink(link) === station)
       .map(link => ({ link, invested: linkPartner(link) ? divisionCount(build, linkPartner(link)!) : 0 }))
-      .sort((a, b) => b.invested - a.invested)
-      .some(({ link }) => consider(link.id, false));
+      .sort((a, b) => b.invested - a.invested);
+    if (stock && ready.some(link => link.id === stock)) {
+      // From edition 12 a station can hold two recipes. A build deeper in the other one's Division is offered its missing part
+      // first, once, so the link that happens to be ready never hides the link the build is built for.
+      const held = recipes.find(({ link }) => link.id === stock)?.invested ?? 0;
+      if (edition >= 12 && station !== 'gunnery' && recipes.some(({ link, invested }) =>
+        invested > held && !ready.some(item => item.id === link.id) && consider(link.id, false))) continue;
+      consider(stock as StationLinkId, false);
+    } else recipes.some(({ link }) => consider(link.id, false));
   }
   return due;
 }
@@ -758,19 +779,25 @@ export function draftCache(build: BuildState, context: CacheContext): readonly D
   }
   // An older edition could reserve a card with no way to pay. Its Cache deals one the player can use in that place:
   // the station's current stock when the build has some, else another shared card. The other two cards do not change.
-  if (isStationId(context.source) && lead && !isPayableStationCard(lead)) {
+  if (isStationId(context.source) && lead && !isPayableStationCard(lead, issuingEdition(context.stationEdition))) {
     picked.splice(picked.findIndex(card => card.key === lead), 1);
-    const stock = stationStock(context.source, build, context.depth, STATION_CATALOG_EDITION, context.recipePin);
+    const stock = stationStock(context.source, build, context.depth, issuingEdition(context.stationEdition), context.recipePin);
     if (stock) picked.push(stationOfferBase(stock));
     else topUp(build, { ...context, exclude: [...context.exclude ?? [], ...picked.map(card => card.key)] }, rng(context.seed ^ 0x5eed), picked);
     lead = stock;
   }
+  // The same older editions could roll a station Cross-link beside a Division's own cards.
+  const unpaid = isStationId(context.source) ? -1 : picked.findIndex(card => !!stationCard(card.key) && !isPayableStationCard(card.key, issuingEdition(context.stationEdition)));
+  if (unpaid >= 0) {
+    const [dropped] = picked.splice(unpaid, 1);
+    topUp(build, { ...context, exclude: [...context.exclude ?? [], dropped.key, ...picked.map(card => card.key)] }, rng(context.seed ^ 0x5eed), picked);
+    if (lead === dropped.key) lead = undefined;
+  }
   const offers = picked.map((offer): DraftOffer => {
     if (offer.kind === 'overclock') return { ...offer, tier: rankOf(build, offer.target!).tier };
     if (!scalable(offer)) return { ...offer, tier: 0 };
-    const rolled = rollTier(random, context.depth + (context.elite ? 3 : 0), luck);
     // Trading away a Core is a real cost: the replacement always arrives at least one tier up.
-    return { ...offer, tier: offer.replaces ? Math.min(3, rolled + 1) as RarityTier : rolled };
+    return { ...offer, tier: cardTier(random, offer, context.depth + (context.elite ? 3 : 0), luck, context.single) };
   });
   if (context.elite && !offers.some((offer) => offer.tier >= 2)) {
     const index = offers.findIndex((offer) => scalable(offer));
@@ -994,11 +1021,16 @@ export function dealSignal(seed: number, depth: number, build: BuildState, elite
       const opensLink = card?.kind === 'station-tool' && readyStationLinks(
         { ...build, stationCards: [...(build.stationCards ?? []), stationKey] }, depth, stationEdition,
       ).some(link => link.sources.includes(source));
-      return [{ source, late, weight: card?.kind === 'station-link' || opensLink ? 2 : 1 }];
+      // Edition 12 has three stations. Gunnery counts twice so that opening Fieldworks does not starve it.
+      const share = dealEdition >= 12 && source === 'gunnery' ? 2 : 1;
+      const opens = opensLink && !late;
+      return [{ source, late, opens, weight: (dealEdition >= 12 && opens ? tuning.dealRecipeTool : card?.kind === 'station-link' || opensLink ? 2 : 1) * share }];
     })
     : [];
   // A late tool is dealt only when no station holds anything else, so it never costs a card that can still finish a recipe.
-  const timely = stations.filter(station => !station.late), stocked = timely.length ? timely : stations;
+  // From edition 12 it is not dealt at all: with no Cache left for the link it would be half a recipe.
+  const timely = stations.filter(station => !station.late), stocked = timely.length || dealEdition >= 12 ? timely : stations;
+  const closing = dealEdition >= 12 && stocked.some(station => station.opens) && !build.stationCards?.some(isStationLinkId);
   // From edition 11 the shared slots weigh a share of the Divisions' own weights (without the variety bonus), so deepening a
   // build or meeting a new Division never starves the stations, Logistics or Overclock of the Caches they had.
   const coreBase = Math.max(tuning.dealCoreFloor, pool.reduce((sum, entry) => sum + (entry.base ?? 0), 0));
@@ -1007,7 +1039,7 @@ export function dealSignal(seed: number, depth: number, build: BuildState, elite
     if (entry.id === 'overclock') entry.weight = coreBase * tuning.dealOverclockShare;
   }
   const total = pool.reduce((sum, entry) => sum + entry.weight, 0),
-    stationWeight = stocked.length ? (dealEdition >= 11 ? coreBase * tuning.dealStationShare : tuning.dealStation) : 0;
+    stationWeight = stocked.length ? (dealEdition >= 11 ? coreBase * tuning.dealStationShare * (closing ? tuning.dealRecipe : 1) : tuning.dealStation) : 0;
   let ticket = random() * (total + stationWeight);
   let dealt: RewardSourceId | undefined;
   if (ticket < stationWeight) {
@@ -1037,19 +1069,6 @@ export function dealSignal(seed: number, depth: number, build: BuildState, elite
 export const defaultSignal = (seed: number, depth: number, build: BuildState, elite = false, liaison?: CoreDivisionId, catalog?: RewardCatalog): RewardSourceId => signalOptions(seed, depth, build, elite, liaison, catalog)[0] ?? 'breacher';
 
 // ── Applying an offer ────────────────────────────────────────────────────────
-
-/**
- * A Division ability Core that fills a missing kit slot without trading away a Core, or, from `refitMinDepth`,
- * one that swaps out an equipped ability (a refit). Pass the Cache's depth to allow the refit case, and the abilities
- * the run has already swapped out: going back to one of those is legal but pays no second pick, so trading two
- * buttons back and forth is not a source of cards.
- */
-export function grantsInstallBonus(build: BuildState, offer: DraftOffer, depth?: number, swapped?: readonly AbilityId[]): boolean {
-  if (offer.kind !== 'ability' || offer.class !== 'core' || !offer.ability || isNeutralAbility(offer.ability)) return false;
-  if (offer.replaces) return depth !== undefined && depth >= DRAFT_TUNING.refitMinDepth && !swapped?.includes(offer.ability);
-  const {slot}=ABILITY_CATALOG[offer.ability], held=kitOf(build)[slot];
-  return slot==='dash'?isNeutralAbility(held):(slot==='power'||slot==='overdrive')&&!held;
-}
 
 /** Returns the build after taking this offer. Throws when the offer cannot legally apply. */
 export function applyOffer(build: BuildState, offer: DraftOffer): BuildState {
@@ -1090,12 +1109,11 @@ export function nextLuck(luck: number, offers: readonly DraftOffer[]): number {
 
 // ── Signposting ──────────────────────────────────────────────────────────────
 
-export type OfferHint = Readonly<{ kind: 'bonus' | 'replaces' | 'opens' | 'resonance' | 'level' | 'note'; text: string }>;
+export type OfferHint = Readonly<{ kind: 'replaces' | 'opens' | 'resonance' | 'level'; text: string }>;
 const keyName = (key: string): string => { const ability = abilityOfKey(key); return ability ? ABILITY_CATALOG[ability].name : MUTATION_CATALOG[key as MutationId]?.name ?? key; };
 /** Short card lines that make the build's future visible: what this pick replaces and what it opens. */
-export function offerHints(build: BuildState, offer: DraftOffer, depth?: number, installBonus = false, swapped?: readonly AbilityId[]): readonly OfferHint[] {
-  const hints: OfferHint[] = installBonus&&grantsInstallBonus(build,offer,depth,swapped)?[{kind:'bonus',text:offer.replaces?'Refit bonus: then pick from a fresh Cache':'Install bonus: then pick from a fresh Cache'}]
-    :installBonus&&offer.ability&&swapped?.includes(offer.ability)&&grantsInstallBonus(build,offer,depth)?[{kind:'note',text:'No extra pick: you swapped this out earlier'}]:[];
+export function offerHints(build: BuildState, offer: DraftOffer, depth?: number): readonly OfferHint[] {
+  const hints: OfferHint[] = [];
   if (offer.kind === 'station') return hints;
   if (offer.kind === 'overclock') return [{ kind: 'level', text: `Level ${offer.level! - 1} → ${offer.level}` }];
   if (offer.replaces) hints.push({ kind: 'replaces', text: `Replaces ${keyName(offer.replaces)}` });

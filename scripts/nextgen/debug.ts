@@ -9,7 +9,7 @@ import type { StationCardId } from '../../src/game/roguelike/stations';
 import {isHandlingId,isHandlingForm,withHandling,withoutHandling,type HandlingForm,type ModuleDecision} from '../../src/game/roguelike/handlingVariants';
 import {cardSource, type RunStats} from '../../src/game/abilities/RunStats';
 import type {FieldRecord} from '../../src/ui/fieldRecord';
-import {applyOffer, applyOfferDecision, DRAFT_TUNING, grantsInstallBonus, isNewAmplifier, type DraftOffer} from '../../src/game/roguelike/cacheDraft';
+import {applyOffer, applyOfferDecision, DRAFT_TUNING, isNewAmplifier, type DraftOffer} from '../../src/game/roguelike/cacheDraft';
 import {abilityOfKey, dominantDivision, kitOf, type RewardSourceId} from '../../src/game/roguelike/divisions';
 import {describeDraftBuild} from './playtest/draft-build';
 import {drawnExchange} from '../../src/ui/gameAdapter';
@@ -244,12 +244,12 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
    game.skipStory();
    refresh();
   },
-  async stageDraft({source,depth,kit={dash:'evade'},boons=[],handling,ranks,tier,cardClass,offerKey,requiresSignal=false,requiresBonus=false,requiresHazard=false,hazardKinds,hazard=false,reward,requiresMixedWager=false,signalSource,swapped,liaison,stationCards=[],forceStationLive=false}:{
+  async stageDraft({source,depth,kit={dash:'evade'},boons=[],handling,ranks,tier,cardClass,offerKey,requiresSignal=false,requiresHazard=false,hazardKinds,hazard=false,reward,requiresMixedWager=false,signalSource,swapped,liaison,stationCards=[]}:{
    source:RewardSourceId;depth?:number;kit?:AbilityKit;boons?:MutationId[];ranks?:BuildState['ranks'];
    /** Forms of held Amplifiers in `boons`, staged before the Cache renders; a missing entry is a legacy card (original rule). */
    handling?:Readonly<Record<string,HandlingForm>>;
-   tier?:RarityTier|RarityTier[];cardClass?:DraftOffer['class'];offerKey?:string;requiresSignal?:boolean;requiresBonus?:boolean;requiresHazard?:boolean|2;hazard?:boolean|HazardKind;hazardKinds?:HazardKind[];reward?:HazardKind;requiresMixedWager?:boolean;signalSource?:RewardSourceId;
-   liaison?:RunState['liaison'];stationCards?:StationCardId[];forceStationLive?:boolean;
+   tier?:RarityTier|RarityTier[];cardClass?:DraftOffer['class'];offerKey?:string;requiresSignal?:boolean;requiresHazard?:boolean|2;hazard?:boolean|HazardKind;hazardKinds?:HazardKind[];reward?:HazardKind;requiresMixedWager?:boolean;signalSource?:RewardSourceId;
+   liaison?:RunState['liaison'];stationCards?:StationCardId[];
    /** Abilities the staged run has already swapped out; the Cache must then hold a Core that returns to one of them. */
    swapped?:NonNullable<RunState['swapped']>;
   }){
@@ -279,7 +279,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
      }
      if(Object.keys(stationClaims).length!==stationCards.length)continue;
      const effectiveReward=reward??hazard;
-     const stationEdition:StationEdition=forceStationLive?5:STATION_CATALOG_EDITION;
+     const stationEdition:StationEdition=STATION_CATALOG_EDITION;
      const stationKey=isStationId(source)?stationStock(source,build,node.depth,stationEdition):undefined;
      if(isStationId(source)&&!stationKey)continue;
      const run={version:3 as const,seed:candidate,currentNodeId:node.id,completedNodeIds:path,phase:'reward' as const,...(source==='overclock'||isStationId(source)?{handlingDraftFromRoll:0 as const,moduleDraftFromRoll:0 as const,supportDraftFromRoll:0 as const}:{}),...(stationCards.length?{stationClaims}:{}),...(effectiveReward==='swift'?{hazardPayout:DRAFT_TUNING.hazard.swiftHeal}:effectiveReward==='misfire'?{hazardPayout:DRAFT_TUNING.hazard.misfireCredits}:{}),signal:{depth:node.depth,source,...(stationKey?{stationEdition,stationKey}:{}),...(hazard?{hazard:hazard==='hits'?true as const:hazard,...(reward&&reward!==(hazard===true?'hits':hazard)?{reward}:{})}:{})},...(swapped?.length?{swapped}:{}),...(liaison?{liaison}:{})};
@@ -292,7 +292,6 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
      const offers=expeditionRewardOffers(staged);
      if(!offers.length||tiers.some(rank=>!offers.some(card=>card.tier===rank))||cardClass&&!offers.some(card=>card.class===cardClass))continue;
      if(offerKey&&!offers.some(card=>card.key===offerKey))continue;
-     if(requiresBonus&&!offers.some(card=>grantsInstallBonus(build,card)))continue;
      if(requiresSignal&&!offers.some(card=>expeditionDealtSignal(staged,card.key).options.length===1))continue;
      // Wagers are no longer offered, so an earned wager is staged explicitly (`hazard`, `reward`): no offer search applies to it.
      // `signalSource` names the Cache the game must deal after one of the staged picks.

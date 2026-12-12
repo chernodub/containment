@@ -7,7 +7,6 @@ import { stationLinkChecklist } from '../game/roguelike/divisions';
 import {fittedCardName, getCardHandling} from './gameAdapter';
 import {HANDLING, isHandlingId, projectHandlingStats, type HandlingId, type HandlingForm} from '../game/roguelike/handlingVariants';
 import {ABILITY_CATALOG} from '../game/abilities/catalog';
-import type {AbilityId} from '../game/abilities/contract';
 import {ABILITY_STATS} from '../game/abilities/abilityStats';
 import {AUGMENT_UPGRADE_EFFECTS, type AugmentId} from '../game/abilities/augmentCatalog';
 import {BOON_STATS, statLines, statValue, TWIN_RUNWAY_OFFSET, type StatUnit} from '../game/roguelike/boonStats';
@@ -256,7 +255,7 @@ export const STATION_GLYPHS = {
   gunnery:gunneryToolGlyph, 'flight-deck':flightDeckToolGlyph, fieldworks:fieldworksToolGlyph,
 } satisfies Record<StationId,string>;
 
-export function rewardCardModel(build: BuildState, offer: DraftOffer, depth: number, installBonus = false, source?: RewardSourceId | null, swapped?: readonly AbilityId[], stationEdition: StationEdition = STATION_CATALOG_EDITION, caches = Infinity) {
+export function rewardCardModel(build: BuildState, offer: DraftOffer, depth: number, source?: RewardSourceId | null, stationEdition: StationEdition = STATION_CATALOG_EDITION, caches = Infinity) {
   const station=offer.station&&stationCard(offer.station);
   if(station){
     const definition=station.definition, linked=station.kind==='station-link';
@@ -276,7 +275,7 @@ export function rewardCardModel(build: BuildState, offer: DraftOffer, depth: num
       checklists,
       offSource:source!==owner&&source!==partner,fixed:true,ability:undefined,boon:undefined,
       icon:definition.id,division:stationSource(owner),partner:partner?(isStationId(partner)?stationSource(partner):DIVISIONS[partner]):undefined,stationPartnerGlyph:partner&&isStationId(partner)?STATION_GLYPHS[partner]:undefined,
-      className:linked?'Cross-link':'Station tool',rarity:RARITIES[0],slot:linked?'Combo':owner==='flight-deck'?'Dash + step':'Swap + hit',keyCap:'',rows:owner==='gunnery'||owner==='flight-deck'?[]:rows,inspectRows:[...parent,...rows],hints:linked?[]:tooLate?[{kind:'note',text:LATE_TOOL_NOTE}]:[{kind:'opens',text:STATION_TOOL_HINTS[owner]}]};
+      className:linked?'Cross-link':'Station tool',rarity:RARITIES[0],slot:linked?'Combo':owner==='flight-deck'?'Dash + step':owner==='fieldworks'?'Power':'Swap + hit',keyCap:'',rows:[],inspectRows:[...parent,...rows],hints:linked?[]:tooLate?[{kind:'note',text:LATE_TOOL_NOTE}]:[{kind:'opens',text:owner==='flight-deck'&&stationEdition<12?'Pair Return Pad with Cryogenics to open Cold Crossing.':STATION_TOOL_HINTS[owner]}]};
   }
   const abilityId=offer.ability??abilityOfKey(offer.target??offer.key);
   const boonId=offer.mutation??(!abilityId ? (offer.target??offer.key) as MutationId : undefined);
@@ -310,7 +309,7 @@ export function rewardCardModel(build: BuildState, offer: DraftOffer, depth: num
   const heldForm=boonId&&isHandlingId(boonId)?getCardHandling(build,boonId):undefined;
   const faceKey=gain?undefined:unlit?'flashfire:unlit':boonId&&twinRunways(boonId,build)?`${boonId}:twin`:heldForm?`${boonId}:${heldForm}`:boonId??abilityId;
   const description=table?.some(row=>row.scales)?plain:boonId?boonDescription(boonId,build):playerFacingText(ability?.description??plain);
-  const hints=offerHints(build,offer,depth,installBonus,swapped);
+  const hints=offerHints(build,offer,depth);
   const swap=coreSwapModel(build,offer,depth);
   const inert=offer.kind==='boon'&&boonId?build.mutations.filter(id=>!inertWith(build,id)&&inertWith({...build,mutations:[...build.mutations,boonId]},id)):[];
   const cost=[offer.kind==='boon'?boon?.tradeoff:'',...inert.map(id=>`Disables ${fittedCardName(build,id)}.`)].filter(Boolean).join(' ');

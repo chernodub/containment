@@ -3,23 +3,25 @@ import * as T from 'three';
 /**
  * Who was paid. When a Gunnery link or a Flight Deck tool or link settles, each body in the native
  * receipt wears a short mark: one shape and motion per link family, coloured by the Division that
- * made the setup. Presentation only: it reads settlement events and never decides anything.
+ * made the setup. The flame jets of Firebreak and Kiln Door are drawn by `BoonVisuals`. Presentation only:
+ * it reads settlement events and never decides anything.
  */
 export type SettlementFamily = 'ice-stitch' | 'pilot-light' | 'switchyard' | 'bank-warrant' | 'return-round' |
-  'return-pad' | 'cold-crossing';
+  'return-pad' | 'cold-crossing' | 'firebreak' | 'survey-post' | 'kiln-door';
 
 type Point = {x:number;y:number};
 type Paid = Readonly<{
   x:number; y:number;
   stationReceipt?:Readonly<{link:SettlementFamily;recipients:readonly number[];points?:readonly Point[];origin:Point;endpoint:Point}>;
   flightDeckPayment?:Readonly<{card:SettlementFamily;recipients:readonly number[]}>;
+  postPayment?:Readonly<{card:'survey-post';recipients:readonly number[]}>;
 }>;
 export type SettlementAnchor = Readonly<Point & {height:number;radius:number}>;
 
-/** Cryogenics, Thermal, Power Grid, Ordnance, Logistics, and Flight Deck for the pad's own stagger. */
+/** Cryogenics, Thermal, Power Grid, Ordnance, Logistics, and Flight Deck or Fieldworks for a tool's own stagger. */
 const COLOUR:Record<SettlementFamily,number> = {
   'ice-stitch':0x7fd6ff, 'pilot-light':0xff7a2e, switchyard:0xb79cff, 'bank-warrant':0xffb454,
-  'return-round':0xe8fbff, 'return-pad':0xb5ada4, 'cold-crossing':0x7fd6ff,
+  'return-round':0xe8fbff, 'return-pad':0xb5ada4, 'cold-crossing':0x7fd6ff, firebreak:0xff7a2e, 'kiln-door':0xff7a2e, 'survey-post':0x9eafa5,
 };
 const SLOTS = 14, LIFE = 1.05, FADE = .3;
 
@@ -29,6 +31,10 @@ const ring = (radius:number, from:number, to:number, steps:number):Stroke =>
 const turned = (stroke:Stroke, angle:number):Stroke => stroke.map(([x,y]) =>
   [x*Math.cos(angle)-y*Math.sin(angle), x*Math.sin(angle)+y*Math.cos(angle)] as const);
 const around = (count:number, stroke:Stroke, offset=0) => Array.from({length:count}, (_, i) => turned(stroke, offset+i*Math.PI*2/count));
+
+/** A flame with its inner tongue. */
+const FLAME:Stroke[] = [[[0,1.35],[.34,.74],[.82,.2],[.7,-.46],[.28,-.8],[-.28,-.8],[-.7,-.46],[-.76,.14],[-.42,.52],[-.3,.08],[0,1.35]],
+  [[0,.22],[.26,-.2],[0,-.48],[-.26,-.2],[0,.22]]];
 
 /** Strokes in a unit circle, screen up is +y, and "forward" is +x for the directed families. */
 const SHAPES:Record<SettlementFamily,{strokes:Stroke[];width:number}> = {
@@ -40,14 +46,18 @@ const SHAPES:Record<SettlementFamily,{strokes:Stroke[];width:number}> = {
   // Stitch: three slashes sewn along the lane.
   'ice-stitch': {width:.19, strokes:[[[-1.35,0],[1.35,0]], [[-1.02,-.62],[-.58,.62]], [[-.22,-.62],[.22,.62]], [[.58,-.62],[1.02,.62]]]},
   // Burn: a flame that rises off the body.
-  'pilot-light': {width:.17, strokes:[[[0,1.35],[.34,.74],[.82,.2],[.7,-.46],[.28,-.8],[-.28,-.8],[-.7,-.46],[-.76,.14],[-.42,.52],[-.3,.08],[0,1.35]],
-    [[0,.22],[.26,-.2],[0,-.48],[-.26,-.2],[0,.22]]]},
+  'pilot-light': {width:.17, strokes:FLAME},
   // Shock: four bolts thrown outward.
   switchyard: {width:.17, strokes:around(4, [[.34,0],[.82,.27],[.78,-.17],[1.42,.05]], Math.PI/4)},
   // Bank: a double chevron driving the way the body was thrown.
   'bank-warrant': {width:.23, strokes:[[[-.75,.82],[.05,0],[-.75,-.82]], [[.2,.82],[1,0],[.2,-.82]]]},
   // Return: an open loop with an arrowhead, turning back.
   'return-round': {width:.19, strokes:[ring(.95, Math.PI*.35, Math.PI*1.95, 20), [[.5,-.42],[.95,.1],[1.42,-.4]]]},
+  // Survey Post: four corners clamping shut on the body.
+  'survey-post': {width:.17, strokes:around(4, [[1.05,.5],[1.05,1.05],[.5,1.05]])},
+  // Firebreak and Kiln Door: the jet on the deck already shows which way the fire went, so each body it lit wears one flame.
+  firebreak: {width:.19, strokes:FLAME},
+  'kiln-door': {width:.19, strokes:FLAME},
 };
 
 /** Thick polylines as quads; each segment overruns by half its width so corners stay closed. */
@@ -97,7 +107,7 @@ export class SettlementMarks {
 
   /** One mark per body in the receipt. Anything that is not a station settlement is ignored. */
   paid(effect:Paid) {
-    const receipt = effect.stationReceipt, deck = effect.flightDeckPayment;
+    const receipt = effect.stationReceipt, deck = effect.flightDeckPayment ?? effect.postPayment;
     const family = receipt?.link ?? deck?.card;
     if (!family || !this.shapes.has(family)) return;
     const heading = receipt ? {x:receipt.endpoint.x-receipt.origin.x, y:receipt.endpoint.y-receipt.origin.y} : {x:1,y:0};
@@ -110,7 +120,8 @@ export class SettlementMarks {
       slot.at = {x:point?.x ?? effect.x, y:point?.y ?? effect.y};
       // A Flight Deck receipt carries no positions: its bodies are alive, so the first frame places them.
       slot.placed = !!point || index === 0;
-      slot.heading = heading; slot.height = 1; slot.radius = 14;
+      slot.heading = heading;
+      slot.height = 1; slot.radius = 14;
       slot.back.geometry = shape.back; slot.face.geometry = shape.face;
       slot.face.material.color.setHex(COLOUR[family]);
     });
@@ -163,6 +174,12 @@ export class SettlementMarks {
       spin = along;
       const travel = 1.2*out(age/.45);
       x = Math.cos(along)*travel; y = Math.sin(along)*travel;
+    } else if (family === 'survey-post') {
+      scale = 1.8 - .9*out(age/.2);
+    } else if (family === 'firebreak' || family === 'kiln-door') {
+      // Catches as the jet passes, then rides above the body while it burns.
+      scale = .28 + .17*out(age/.2);
+      y = .3 + .5*out(age/LIFE);
     } else if (family === 'return-round') {
       // Share the frame with the penetrating hit. Keep the arrow off the
       // wound, the centre of the sight and the health and plate rails.

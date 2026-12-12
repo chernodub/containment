@@ -120,14 +120,14 @@ fixtures can opt into `startRun(seed, {rigSelect:true, rig:id})`,
 or use `gotoRoom(room, {rig:id})`. `grantOffer(key)` commits a currently offered card.
 `setKit(kit, ranks?)` validates and equips a fixture kit. `stageDraft({source, depth, kit, boons,
 ranks, tier})` selects a real seeded reward matching the requested source and optional rarity.
-It also accepts `offerKey`, `cardClass`, `requiresSignal` (the game must deal a next Cache after the card) and `requiresBonus` for focused capture staging.
+It also accepts `offerKey`, `cardClass`, `requiresSignal` (the game must deal a next Cache after the card) for focused capture staging.
 
 Cache scenarios are `cache-starting`, `cache-division`, `cache-experimental`, `cache-crosslink`,
-`cache-singular`, `cache-logistics`, `cache-overclock`, and `cache-bonus`. Combat and pause
+`cache-singular`, `cache-logistics` and `cache-overclock`. Combat and pause
 scenarios are `hud-empty-slots`, `hud-mixed-kit`, and `loadout-mixed`.
 
 
-Install bonus picks appear as separate draft receipts with `bonus: true`. Draft summaries
+Every reward is one pick. A second pick from an older save's wager appears as its own draft receipt with `bonus: true`. Draft summaries
 include `bonusPicksPerRun` and `medianKitFullDepth` (zero-based room depth, among runs that
 filled the kit). In headless simulations, `--preset` starts with the preferred Division’s
 full ability kit for a comparison baseline. The mixed arm still drafts its kit. Each report records its actual `startingMode` (`preset` or `draft`), which is part of comparison and grouping identity. A summary covering both modes records `mixed`. Empty Cache receipts retain the game's reward source and carry `salvaged: true`.
