@@ -31,7 +31,37 @@ const fxaaDiagonals = /(l\.ne = SampleLuminance[^\n]*\n\s*l\.nw = SampleLuminanc
 // FXAA and the final sharpening filter sample the same five texels. Keep
 // their colors for sharpening and reuse the center on FXAA's early exit.
 const fxaaCross = /l\.m = SampleLuminance[\s\S]*?l\.w = SampleLuminance[^;]+;/;
+// Search both directions together. Stop each side at its own first crossing
+// and keep Three's exact sample positions, threshold, and fallback distance.
+const fxaaSearch = /vec2 puv = uvEdge[\s\S]*?(?=float pDistance, nDistance;)/;
 const highAntialiasFragment = FXAAShader.fragmentShader
+  .replace(fxaaSearch, `
+    vec2 puv = uvEdge + edgeStep * edgeSteps[0];
+    vec2 nuv = uvEdge - edgeStep * edgeSteps[0];
+    float pLuminanceDelta = SampleLuminance(tex2D, puv) - edgeLuminance;
+    float nLuminanceDelta = SampleLuminance(tex2D, nuv) - edgeLuminance;
+    bool pAtEnd = abs(pLuminanceDelta) >= gradientThreshold;
+    bool nAtEnd = abs(nLuminanceDelta) >= gradientThreshold;
+    for (int i = 1; i < EDGE_STEP_COUNT; i++) {
+      if (pAtEnd && nAtEnd) break;
+      vec2 offset = edgeStep * edgeSteps[i];
+      if (!pAtEnd) {
+        puv += offset;
+        pLuminanceDelta = SampleLuminance(tex2D, puv) - edgeLuminance;
+        pAtEnd = abs(pLuminanceDelta) >= gradientThreshold;
+      }
+      if (!nAtEnd) {
+        nuv -= offset;
+        nLuminanceDelta = SampleLuminance(tex2D, nuv) - edgeLuminance;
+        nAtEnd = abs(nLuminanceDelta) >= gradientThreshold;
+      }
+    }
+    if (!pAtEnd) puv += edgeStep * EDGE_GUESS;
+    if (!nAtEnd) nuv -= edgeStep * EDGE_GUESS;
+  `)
+  // The graded target has one mip. Keep bilinear filtering without relying
+  // on implicit derivatives where neighboring pixels stop at different taps.
+  .replace('return texture( tex2D, uv );', 'return textureLod( tex2D, uv, 0.0 );')
   .replace('float _ContrastThreshold = 0.0312;', 'float _ContrastThreshold = 0.045;')
   .replace('float _RelativeThreshold = 0.063;', 'float _RelativeThreshold = 0.125;')
   .replace('float _SubpixelBlending = 1.0;', 'float _SubpixelBlending = 0.35;')

@@ -1,3 +1,4 @@
+import { ShaderChunk } from 'three';
 import { inkDeclarations, inkComposite } from './Ink';
 /** One full-screen triangle is shared by all pipeline stages. */
 export const screenVertex = /* glsl */ `
@@ -89,8 +90,18 @@ void main() {
   gl_FragColor = vec4(c, 1.0);
 }`;
 
+// Fold the two fixed input transforms at shader compile time. Evaluate
+// the same AgX curve with Horner's rule instead of materializing x² and x⁴.
+const gradeMapping = ShaderChunk.tonemapping_pars_fragment
+  .replace(/color = LINEAR_SRGB_TO_LINEAR_REC2020 \* color;\s*color = AgXInsetMatrix \* color;/,
+    'color = (AgXInsetMatrix * LINEAR_SRGB_TO_LINEAR_REC2020) * color;')
+  .replace(/vec3 agxDefaultContrastApprox\( vec3 x \) \{[^}]+\}/, `
+    vec3 agxDefaultContrastApprox(vec3 x) {
+      return (((((15.5 * x - 40.14) * x + 31.96) * x - 6.868) * x + 0.4298) * x + 0.1191) * x - 0.00232;
+    }`);
+
 export const compositeFragment = /* glsl */ `
-#include <tonemapping_pars_fragment>
+${gradeMapping}
 varying vec2 vUv;
 uniform sampler2D tScene;
 uniform sampler2D tAO;
