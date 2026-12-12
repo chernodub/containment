@@ -500,6 +500,8 @@ export class DepthRenderer {
   this.reflection?.invalidate();this.roomEnvironment=environment??'cryogenics';this.roomKey=node.id;this.roomRevision=-1;this.post?.adaptive.clearHistory();this.shadowsDirty=true;disposeModel(this.world);this.temporaryMaterials.forEach(m=>m.dispose());this.temporaryMaterials=[];this.world=new T.Group();this.scene.add(this.world);this.effects.setWorld(this.world);
   for(const m of this.actors.values()){this.pincerPresentation.releaseActor(m);this.actorPool.release(m);}this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;
   this.ragdolls?.dispose();this.marineDeathStarted=false;this.presentationHold?.reset();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.pickupInstances?.clear();this.effects.clear();this.supportSetup.clearReturns();this.interimAbilities.clear();this.afflictions.clear();this.pendingShots=[];this.projectileLightIds=new WeakMap();this.nextProjectileLight=-1000;this.muzzleLife=0;this.recoil=0;this.buildSignature?.reset();this.buildLooks.reset();
+  // The marine survives room changes, but pending casts and death poses do not.
+  this.player.resetMotion();
   const t=ROOM_TEMPLATES[node.templateId],w=t.width/UNIT,h=t.height/UNIT;this.roomWidth=w;this.roomHeight=h;
   const atrium=node.templateId==='communal-atrium';
   this.arrivalWoundTimes.clear();this.arrivalReleases.clear();this.hitPips.clear();this.overdriveReactions.reset();this.corpseIds?.clear();this.staticDirty=false;const staticLoaded=this.staticLoaded(this.world);
@@ -928,7 +930,8 @@ export class DepthRenderer {
   // The shadow projection remains anchored to the room, avoiding subpixel shimmer.
   this.player.setColliderDebug?.(this.colliderDebug,p.radius/UNIT);if(!this.ragdolls.has(-2147483648))this.player.root.position.set(p.x/UNIT,0,p.y/UNIT);this.player.root.visible=!menu;this.player.root.rotation.z=0; // M10 death belongs to bones
   const combat=game.combat.snapshot;this.player.equip?.(combat.weaponId);
-  this.player.setRig?.(game.abilities?.snapshot.rig??null);this.menuMarine?.setRig?.(game.abilities?.snapshot.rig??null);
+  const abilities=game.abilities?.snapshot;
+  this.player.setRig?.(abilities?.rig??null);this.menuMarine?.setRig?.(abilities?.rig??null);
   // M9: preferences scale secondary motion; authoritative roots remain snapshot-owned.
   this.player.setMotionOptions?.(Math.min(this.options.screenShake,this.options.flashIntensity),!!this.motionQuery?.matches);this.player.setDead?.(combat.dead);
   if(!combat.dead){this.ragdolls.remove(-2147483648);this.marineDeathStarted=false;}
@@ -938,7 +941,9 @@ export class DepthRenderer {
   }
   this.crowdRim+=((closeEnemies>=3?1:0)-this.crowdRim)*(1-Math.exp(-dt*12));
   this.player.setCrowdRim?.(this.crowdRim);
-  this.playerVelocity.x=p.vx;this.playerVelocity.y=p.vy;if(!this.ragdolls.has(-2147483648))this.player.animate(this.time,p.moving?1:0,p.angle,this.recoil,combat.reloading?Math.max(.001,1-combat.reloadRemainingMs/combat.reloadDurationMs):0,this.playerVelocity);this.recoil=Math.max(0,this.recoil-dt*14);
+  this.playerVelocity.x=p.vx;this.playerVelocity.y=p.vy;
+  if(!this.ragdolls.has(-2147483648))this.player.animate(this.time,p.moving?1:0,p.angle,this.recoil,combat.reloading?Math.max(.001,1-combat.reloadRemainingMs/combat.reloadDurationMs):0,this.playerVelocity,abilities?.slots);
+  this.recoil=Math.max(0,this.recoil-dt*14);
   // M10: one articulated marine death; native killing direction, retained physics owner.
   if(combat.dead&&!this.marineDeathStarted){
    this.marineDeathStarted=true;
@@ -1051,7 +1056,7 @@ export class DepthRenderer {
   if(blackout)this.effects.forEachShooterPriority((x,y,z,angle,id)=>{
    this.lighting.pool.attach(`hostile-windup-${id}`,{x:x+Math.cos(angle)*.2,y:y+.22,z:z+Math.sin(angle)*.2,color:0xb85234,intensity:1.0,distance:1.6,duration:.08,priority:4});
   });
-  this.interimAbilities.update(game.abilities?.snapshot,dt,!menu,game,this.player.root,this.camera,this.player.body);
+  this.interimAbilities.update(abilities,dt,!menu,game,this.player.root,this.camera,this.player.body);
   // V2 owns body offsets; solve its sibling weapon/socket from that final pose.
   this.player.syncWeaponPose?.();
   // CAM12: sample the final drawn pose before final room/HUD framing.

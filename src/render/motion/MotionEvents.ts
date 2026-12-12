@@ -1,4 +1,5 @@
 import type {GameEffect} from '../../DepthGame';
+import type {AbilitiesSnapshot, AbilitySlot} from '../../game/abilities/contract';
 import type {ActorModel} from '../models';
 import type {MarineMotion} from './MarineMotion';
 
@@ -8,7 +9,7 @@ export class MarineActionMotion {
   private age = 0;
   private duration = .24;
   private previous: number | undefined;
-  private anticipating = false;
+  private windupSlot?: AbilitySlot;
   private phaseStart = 0;
 
   constructor(private motion: MarineMotion) {}
@@ -16,26 +17,44 @@ export class MarineActionMotion {
   event(effect: GameEffect) {
     const event = effect.ability;
     if (!event || !['cast', 'impact', 'dash-start'].includes(event.phase)) return;
-    const continuation=this.anticipating&&this.id===event.ability&&event.phase==='impact';
-    this.anticipating=event.phase==='cast';
-    this.phaseStart=continuation?.42:0;
+    const continuation = this.windupSlot === event.slot && this.id === event.ability && event.phase === 'impact';
+    this.windupSlot = event.phase === 'cast' ? event.slot : undefined;
+    this.phaseStart = continuation ? .42 : 0;
     this.id = event.ability;
     this.age = 0;
     this.duration = event.phase === 'cast' ? Math.max(.12, (event.durationMs ?? 160) / 1000) : .24;
-    if (!continuation) this.motion.actionAnticipationSeconds = this.anticipating ? this.duration : 0;
+    if (!continuation) this.motion.actionAnticipationSeconds = this.windupSlot ? this.duration : 0;
   }
 
-  update(time: number) {
+  update(time: number, slots?: AbilitiesSnapshot['slots']): 'cancelled' | void {
     const dt = this.previous === undefined ? 0 : Math.max(0, Math.min(.05, time - this.previous));
     this.previous = time;
     if (!this.id) return;
     this.age += dt;
-    const progress=Math.min(1,this.age/this.duration);
-    this.motion.setAction(this.id,this.anticipating?progress*.42:this.phaseStart+(1-this.phaseStart)*progress,this.anticipating||this.phaseStart>0);
-    if (!this.anticipating && this.age >= this.duration) { this.id = ''; this.motion.setAction('', 0); }
+    if (this.windupSlot) {
+      // Practice cleanup and kit changes can cancel a cast without an impact.
+      // Only a matching live windup may hold the pose. Standalone previews
+      // have no gameplay snapshot, so their hold ends with the event duration.
+      const slot = slots?.[this.windupSlot];
+      const pending = slots === undefined ? this.age < this.duration
+        : slot?.id === this.id && slot.castRemainingMs > 0;
+      if (!pending) {
+        this.reset();
+        return 'cancelled';
+      }
+    }
+    const progress = Math.min(1, this.age / this.duration);
+    this.motion.setAction(this.id, this.windupSlot ? progress * .42 : this.phaseStart + (1 - this.phaseStart) * progress,
+      !!this.windupSlot || this.phaseStart > 0);
+    if (!this.windupSlot && this.age >= this.duration) { this.id = ''; this.motion.setAction('', 0); }
   }
 
-  reset() { this.id = ''; this.age = 0; this.previous = undefined;this.anticipating=false;this.phaseStart=0;this.motion.actionAnticipationSeconds=0; }
+  reset() {
+    this.id = '';
+    this.age = this.phaseStart = this.motion.actionAnticipationSeconds = 0;
+    this.previous = this.windupSlot = undefined;
+    this.motion.setAction('', 0);
+  }
 }
 
 /** Direction is taken from the existing damage receipt; never from visual overlap. */
