@@ -15,7 +15,7 @@ const SHOOTER_DISTANCE_CAP = .082;
 const DISTANCE_RANGE = 1.5;
 
 /** Shared shader hook; all materials are patched before renderer preparation. */
-export function bindPriorityMask(material: T.ShaderMaterial, texture: T.Texture, enemyContact = false): void {
+export function bindPriorityMask(material: T.ShaderMaterial, texture: T.Texture, enemyContact = false, strength = 1): void {
   if (material.uniforms.abilityPriorityMap) return;
   const baseKey = material.customProgramCacheKey();
   material.customProgramCacheKey = () => baseKey + ':priority-mask-danger';
@@ -27,15 +27,16 @@ export function bindPriorityMask(material: T.ShaderMaterial, texture: T.Texture,
   material.stencilRef = 0;
   material.stencilFuncMask = ACTOR_STENCIL.marine | (enemyContact ? 0 : ACTOR_STENCIL.enemy);
   material.uniforms.abilityPriorityMap = { value: texture };
+  material.uniforms.abilityPriorityStrength = { value: strength };
   material.uniforms.diagnosticPrioritySampling = { value: true };
   material.vertexShader = 'varying vec4 priorityClip;\n' + material.vertexShader
     .replace(/gl_Position\s*=\s*([^;]+);/, '$&priorityClip=gl_Position;');
-  material.fragmentShader = `uniform sampler2D abilityPriorityMap;uniform bool diagnosticPrioritySampling;varying vec4 priorityClip;
+  material.fragmentShader = `uniform sampler2D abilityPriorityMap;uniform float abilityPriorityStrength;uniform bool diagnosticPrioritySampling;varying vec4 priorityClip;
 #define HAS_ABILITY_PRIORITY_MASK
 float abilityPriority(){
- if(!diagnosticPrioritySampling)return 0.;
+ if(!diagnosticPrioritySampling||abilityPriorityStrength==0.)return 0.;
  float distanceSample=texture2D(abilityPriorityMap,priorityClip.xy/max(.001,priorityClip.w)*.5+.5).r;
- return smoothstep(.4,.6,distanceSample);
+ return abilityPriorityStrength*smoothstep(.4,.6,distanceSample);
 }
 ` + material.fragmentShader;
   material.fragmentShader = material.fragmentShader.replace('void main(){', 'void main(){float prioritySample=abilityPriority();')

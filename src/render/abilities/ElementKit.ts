@@ -12,6 +12,8 @@ import { EffectAtlas, EFFECT_TILES, FIRE_FAN_PHASE } from './EffectAtlas';
 import { InstanceBatch, type Primitive } from './InstanceBatch';
 import { authoredVariation } from './GraphicLanguage';
 import { FlagshipFx } from './FlagshipFx';
+import { BREACHER_LIMITS } from './breacher';
+type BatchName = Primitive | 'bulwarkPost' | 'bulwarkField';
 export const ABILITY_VFX_LIMITS = Object.freeze({ particles: 768, rings: 64, beams: 64, decals: 32, instances: 2048 });
 export type ScarKind = keyof typeof SCAR_KIND;
 const SCAR_KIND = { crack: 0, frost: 1, trench: 2, fan: 3, star: 4, soot: 5, skid: 15, 'fuel-rim': 16, 'arc-track': 17 } as const;
@@ -91,9 +93,13 @@ class StatusOwnership {
 /** Shared element language. Coordinates are render metres (simulation / 32), times seconds. */
 export class ElementKit {
     readonly root = new T.Group();
-    readonly batches: Record<Primitive, InstanceBatch>;
+    readonly batches: Record<BatchName, InstanceBatch>;
+    private readonly instanceBatches: InstanceBatch[];
     readonly rings = new FriendlyBoundaryBatch(this.root, 304);
     readonly ribbons = new AbilityLightningBatch(this.root, 2048);
+    // Each rib, post light and rail has a core and halo.
+    readonly bulwarkRibbons = new AbilityLightningBatch(this.root, BREACHER_LIMITS.barriers * (BREACHER_LIMITS.panels + 4) * 2);
+    private readonly ribbonBatches = [this.ribbons, this.bulwarkRibbons];
     /** VFX13 procedural hero surfaces (fire volume, scorch, lance, rings, frost, Overdrive floor). */
     readonly fx = new FlagshipFx(this.root);
     /** Claimed only for targets drawn this frame; legacy status batches cover overflow. */
@@ -161,16 +167,33 @@ export class ElementKit {
             smoke: new InstanceBatch(this.root, 'smoke', 192, this.atlas),
             flame: new InstanceBatch(this.root, 'flame', 384, this.atlas),
             solid: new InstanceBatch(this.root, 'solid', 512, this.atlas),
+            // Two three-piece posts, two face stamps, two glows and two contact ripples.
+            bulwarkPost: new InstanceBatch(this.root, 'solid', BREACHER_LIMITS.barriers * 6, this.atlas),
+            bulwarkField: new InstanceBatch(this.root, 'decal', BREACHER_LIMITS.barriers * 6, this.atlas),
             ghost: new InstanceBatch(this.root, 'ghost', 128, this.atlas),
             decal: new InstanceBatch(this.root, 'decal', 64, this.atlas),
             front: new InstanceBatch(this.root, 'front', 64, this.atlas),
         };
+        this.instanceBatches = Object.values(this.batches);
         this.batches.jointEmber.mesh.name = 'ability-joint-ember-batch';
         this.batches.contact.mesh.renderOrder = 6;
         (this.batches.contact.mesh.material as T.ShaderMaterial).depthTest = false;
+        // Composite the upright barrier after deck hazards (29–30) and before projectiles (40).
+        // Keep ordinary decals, debris and ground ribbons in their original batches.
+        this.batches.bulwarkField.mesh.name = 'ability-bulwark-field';
+        this.batches.bulwarkPost.mesh.name = 'ability-bulwark-posts';
+        this.bulwarkRibbons.mesh.name = 'ability-bulwark-ribbons';
+        this.batches.bulwarkField.mesh.renderOrder = 31;
+        this.batches.bulwarkPost.mesh.renderOrder = 32;
+        this.bulwarkRibbons.mesh.renderOrder = 33;
     }
-    setView(camera: T.Camera): void { this.viewCamera = camera; this.viewPosition.copy(camera.position); this.viewRightX = camera.matrixWorld.elements[0]; this.viewRightZ = camera.matrixWorld.elements[2]; for (const k in this.batches)
-        this.batches[k as Primitive].setView(camera); }
+    setView(camera: T.Camera): void {
+        this.viewCamera = camera;
+        this.viewPosition.copy(camera.position);
+        this.viewRightX = camera.matrixWorld.elements[0];
+        this.viewRightZ = camera.matrixWorld.elements[2];
+        for (const batch of this.instanceBatches) batch.setView(camera);
+    }
     bind(services: AbilityServices): void { this.services = services; }
     setOptions(options: GraphicsOptions, tier: GraphicsTier, reducedMotion: boolean): void {
         if (tier === 'low' && !this.low) {
@@ -184,14 +207,14 @@ export class ElementKit {
         this.batches.flame.maxCoverage = this.low ? .16 : .30;
         this.batches.smoke.maxCoverage = this.low ? .10 : .18;
         this.batches.decal.maxCoverage = this.low ? .14 : .28;
-        this.ribbons.low = this.low;
+        for (const batch of this.ribbonBatches) batch.low = this.low;
         this.reducedMotion = reducedMotion;
         this.flashIntensity = options.flashIntensity * (reducedMotion ? .5 : 1);
         this.dynamicLights = options.dynamicLights;
         this.distortion = options.distortion;
     }
     /** Allocation-free solid, crystal, ember, smoke, flame, decal or ghost instance. */
-    draw(kind: Primitive, x: number, y: number, z: number, sx: number, sy: number, sz: number, color: number, opacity = 1, angle = 0, tilt = 0, variant = 0): void {
+    draw(kind: BatchName, x: number, y: number, z: number, sx: number, sy: number, sz: number, color: number, opacity = 1, angle = 0, tilt = 0, variant = 0): void {
         if (this.instanceCount >= ABILITY_VFX_LIMITS.instances)
             return;
         const batch = this.batches[kind], before = batch.mesh.count;
@@ -201,10 +224,11 @@ export class ElementKit {
     /** Authored atlas stamp in retained alpha/light pools; dimensions are half extents. */
     sprite(tile: keyof typeof EFFECT_TILES | number, x: number, y: number, z: number,
         halfWidth: number, halfHeight: number, color: number, opacity = 1, seed = 0,
-        plane: 'billboard' | 'ground' | 'vertical' | 'light' | 'ground-light' = 'billboard', yaw = 0, tilt = 0): void {
+        plane: 'billboard' | 'ground' | 'vertical' | 'bulwark' | 'light' | 'ground-light' = 'billboard', yaw = 0, tilt = 0): void {
         const index = typeof tile === 'number' ? tile : EFFECT_TILES[tile];
-        this.draw(plane === 'light' || plane === 'ground-light' ? 'spark' : 'decal', x, y, z, halfWidth, halfHeight, 1,
-            color, opacity, yaw, tilt, (plane === 'ground' || plane === 'ground-light' ? 1000 : plane === 'vertical' ? 600 : 200) + index + authoredVariation(seed) * .95);
+        const batch = plane === 'bulwark' ? 'bulwarkField' : plane === 'light' || plane === 'ground-light' ? 'spark' : 'decal';
+        const phase = plane === 'ground' || plane === 'ground-light' ? 1000 : plane === 'vertical' || plane === 'bulwark' ? 600 : 200;
+        this.draw(batch, x, y, z, halfWidth, halfHeight, 1, color, opacity, yaw, tilt, phase + index + authoredVariation(seed) * .95);
     }
 
     private readonly contacts = Array.from({ length: 24 }, () => ({
@@ -337,7 +361,7 @@ export class ElementKit {
         r.seed = ++this.serial;
         r.clipToHud = clipToHud;
     }
-    ribbon(x: number, y: number, z: number, tx: number, ty: number, tz: number, color: number, width = .035, opacity = .6, lightning = true): void {
+    ribbon(x: number, y: number, z: number, tx: number, ty: number, tz: number, color: number, width = .035, opacity = .6, lightning = true, batch = this.ribbons): void {
         const r = this.line;
         r.start.set(x, y, z);
         r.end.set(tx, ty, tz);
@@ -346,7 +370,7 @@ export class ElementKit {
         r.opacity = opacity * this.flashIntensity;
         r.lightning = lightning;
         r.seed = 7;
-        this.ribbons.append(r, this.time, this.reducedMotion);
+        batch.append(r, this.time, this.reducedMotion);
     }
     decal(x: number, z: number, radius: number, color: number, life = 5, angle = 0): void {
         const p = this.decals[this.decalCursor++ % this.decals.length];
@@ -592,9 +616,8 @@ export class ElementKit {
         this.rings.setTime(this.time, this.reducedMotion);
         this.fx.update(dt, this.time, this.reducedMotion);
         this.rings.clear();
-        this.ribbons.begin();
-        for (const kind in this.batches)
-            this.batches[kind as Primitive].begin(this.reducedMotion ? 0 : this.time);
+        for (const batch of this.ribbonBatches) batch.begin();
+        for (const batch of this.instanceBatches) batch.begin(this.reducedMotion ? 0 : this.time);
         this.drawContacts(dt);
         let live = 0;
         for (const p of this.particles) {
@@ -667,11 +690,22 @@ export class ElementKit {
             this.instanceCount += b.mesh.count - before;
         }
     }
-    end(): void { this.fx.commit(); this.services?.presentation?.setAbilityPresentation(this.exposure, this.warm * this.flashIntensity, this.cool * this.flashIntensity); this.exposure = 0; this.ribbons.end(); this.ribbons.mesh.visible = this.ribbons.mesh.count > 0; this.rings.mesh.visible = this.rings.mesh.count > 0; let n = 0; for (const kind in this.batches) {
-        const b = this.batches[kind as Primitive];
-        b.end();
-        n += b.mesh.count;
-    } this.peakInstances = Math.max(this.peakInstances, n); }
+    end(): void {
+        this.fx.commit();
+        this.services?.presentation?.setAbilityPresentation(this.exposure, this.warm * this.flashIntensity, this.cool * this.flashIntensity);
+        this.exposure = 0;
+        for (const batch of this.ribbonBatches) {
+            batch.mesh.visible = batch.mesh.count > 0;
+            if (batch.mesh.visible) batch.end();
+        }
+        this.rings.mesh.visible = this.rings.mesh.count > 0;
+        let n = 0;
+        for (const batch of this.instanceBatches) {
+            batch.end();
+            n += batch.mesh.count;
+        }
+        this.peakInstances = Math.max(this.peakInstances, n);
+    }
     get counts() { let particles = 0, rings = 0, beams = 0; for (const p of this.particles)
         if (p.live)
             particles++; for (const p of this.waves)
@@ -680,13 +714,30 @@ export class ElementKit {
         if (p.live)
             beams++; return { particles, rings, beams, peakParticles: this.peakParticles, peakInstances: this.peakInstances, peakLights: this.peakLights }; }
     clear(): void {
-        this.services?.presentation?.setFlameGrade?.(0, 0, 0); for (const mark of this.contacts) mark.age = 4; this.statusOwners.clear(); this.arcContactUntil = this.frostUntil = this.heatUntil = this.heatVictim = -1; for (const p of this.particles)
-        p.live = false; for (const p of this.waves)
-        p.live = false; for (const p of this.beams)
-        p.live = false; for (const p of this.decals)
-        p.live = false; this.exposure = this.warm = this.cool = 0; this.services?.presentation?.setAbilityPresentation(0, 0, 0); this.rings.clear(); this.ribbons.clear(); this.fx.clear(); for (const k in this.batches)
-        this.batches[k as Primitive].begin(); }
-    dispose(): void { if (this.disposed)
-        return; this.disposed = true; this.clear(); for (const k in this.batches)
-        this.batches[k as Primitive].dispose(); this.rings.dispose(); this.ribbons.dispose(); this.fx.dispose(); this.atlas.dispose(); this.root.removeFromParent(); }
+        this.services?.presentation?.setFlameGrade?.(0, 0, 0);
+        for (const mark of this.contacts) mark.age = 4;
+        this.statusOwners.clear();
+        this.arcContactUntil = this.frostUntil = this.heatUntil = this.heatVictim = -1;
+        for (const p of this.particles) p.live = false;
+        for (const p of this.waves) p.live = false;
+        for (const p of this.beams) p.live = false;
+        for (const p of this.decals) p.live = false;
+        this.exposure = this.warm = this.cool = 0;
+        this.services?.presentation?.setAbilityPresentation(0, 0, 0);
+        this.rings.clear();
+        this.fx.clear();
+        for (const batch of this.ribbonBatches) batch.clear();
+        for (const batch of this.instanceBatches) batch.begin();
+    }
+    dispose(): void {
+        if (this.disposed) return;
+        this.disposed = true;
+        this.clear();
+        for (const batch of this.instanceBatches) batch.dispose();
+        for (const batch of this.ribbonBatches) batch.dispose();
+        this.rings.dispose();
+        this.fx.dispose();
+        this.atlas.dispose();
+        this.root.removeFromParent();
+    }
 }

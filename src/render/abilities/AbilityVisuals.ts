@@ -45,8 +45,11 @@ export class AbilityVisuals extends AbilityGeometry {
             const materials = Array.isArray(node.material) ? node.material : [node.material];
             const enemyContact = node === this.kit.batches.contact.mesh || node === this.kit.batches.jointEmber.mesh ||
                 node === this.kit.ribbons.mesh;
+            // Screen-space warnings can dim projected light, but must never punch holes through a standing wall.
+            const strength = node === this.kit.batches.bulwarkPost.mesh ? 0 :
+                node === this.kit.batches.bulwarkField.mesh || node === this.kit.bulwarkRibbons.mesh ? .35 : 1;
             for (const material of materials) {
-                if (material instanceof T.ShaderMaterial) bindPriorityMask(material, this.priorityMask.texture, enemyContact);
+                if (material instanceof T.ShaderMaterial) bindPriorityMask(material, this.priorityMask.texture, enemyContact, strength);
             }
         });
     }

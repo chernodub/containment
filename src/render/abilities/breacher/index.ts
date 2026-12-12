@@ -476,21 +476,21 @@ export class BreacherPresentation implements AbilityPresentation {
     for (const side of emitterSides) {
       const along = side === 0 ? 0 : side * (e.length < 220 ? Math.max(thickness * .15, length * .5 - thickness * .35) : length * .5 - thickness * .35);
       const px = x + ux * along, pz = z + uz * along;
-      k.draw('solid', px, .09, pz, thickness * .96, .18, capZ(thickness * .68), STEEL, fade, -e.angle);
-      k.draw('solid', px, h * .5 + .12, pz, thickness * .70, h * .94, capZ(thickness * .52),
+      k.draw('bulwarkPost', px, .09, pz, thickness * .96, .18, capZ(thickness * .68), STEEL, fade, -e.angle);
+      k.draw('bulwarkPost', px, h * .5 + .12, pz, thickness * .70, h * .94, capZ(thickness * .52),
         0x293e4b, fade, -e.angle);
-      k.draw('solid', px - nx * thickness * .08, h + .12, pz - nz * thickness * .08,
+      k.draw('bulwarkPost', px - nx * thickness * .08, h + .12, pz - nz * thickness * .08,
         thickness * .65, h * .10, capZ(thickness * .54), EDGE, fade * .94, -e.angle);
       if (growth > 0) {
         k.ribbon(px - nx * thickness * .37, .25, pz - nz * thickness * .37,
-          px - nx * thickness * .37, h * .78 + .14, pz - nz * thickness * .37, EDGE, .035, fade * .9, false);
+          px - nx * thickness * .37, h * .78 + .14, pz - nz * thickness * .37, EDGE, .035, fade * .9, false, k.bulwarkRibbons);
         if (!k.low) k.sprite('glow', px - nx * thickness * .38, h * .53 + .14, pz - nz * thickness * .38,
-          thickness * .6, h * .40, EDGE, fade * .30, side, 'vertical', Math.PI / 2 - e.angle);
+          thickness * .6, h * .40, EDGE, fade * .30, side, 'bulwark', Math.PI / 2 - e.angle);
       }
     }
     if (growth > 0) {
       const halfLength = Math.max(.01, length * .5 - thickness * .16), yaw = Math.PI / 2 - e.angle;
-      const ribCount = e.length >= 220 ? 7 : Math.max(2, Math.min(7, Math.round(7 * e.length / 220)));
+      const ribCount = Math.max(2, Math.min(BREACHER_LIMITS.panels, Math.round(BREACHER_LIMITS.panels * e.length / 220)));
       // Sequential unfolding ribs establish depth without filling the shield silhouette.
       for (let panel = 0; panel < ribCount; panel++) {
         const along = (panel / (ribCount - 1) - .5) * halfLength * 2;
@@ -498,17 +498,17 @@ export class BreacherPresentation implements AbilityPresentation {
         if (unfold <= 0) continue;
         k.ribbon(x + ux * along, .12, z + uz * along,
           x + ux * along - nx * .08 * (1 - unfold), .12 + h * unfold, z + uz * along - nz * .08 * (1 - unfold),
-          panel % 2 ? EDGE : CORE, .018, fade * .5, false);
+          panel % 2 ? EDGE : CORE, .018, fade * .5, false, k.bulwarkRibbons);
       }
       // Bright friendly-facing hex lattice and restrained far-face scanning light.
       k.sprite(k.low ? 'scan' : 'hex', x - nx * thickness * .12, h * .5 + .12, z - nz * thickness * .12,
-        halfLength, h * .5, EDGE, fade * flicker * .36, e.id, 'vertical', yaw);
+        halfLength, h * .5, EDGE, fade * flicker * .36, e.id, 'bulwark', yaw);
       if (!k.low) k.sprite('scan', x + nx * thickness * .10, h * .5 + .12, z + nz * thickness * .10,
-        halfLength, h * .5, 0x6bb8d2, fade * flicker * .16, e.id, 'vertical', yaw);
+        halfLength, h * .5, 0x6bb8d2, fade * flicker * .16, e.id, 'bulwark', yaw);
       k.ribbon(x + ux * halfLength, h + .12, z + uz * halfLength,
-        x - ux * halfLength, h + .12, z - uz * halfLength, 0xe8fbff, .035, .78 * fade, false);
+        x - ux * halfLength, h + .12, z - uz * halfLength, 0xe8fbff, .035, .78 * fade, false, k.bulwarkRibbons);
       k.ribbon(x + ux * halfLength, .12, z + uz * halfLength,
-        x - ux * halfLength, .12, z - uz * halfLength, EDGE, .018, .32 * fade, false);
+        x - ux * halfLength, .12, z - uz * halfLength, EDGE, .018, .32 * fade, false, k.bulwarkRibbons);
       this.observeBarrierBullets(slot, e, frame, dt);
       this.fieldRipple(slot, x, z, nx, nz, ux, uz, thickness, halfLength, h, fade, yaw, false);
       this.fieldRipple(slot, x, z, nx, nz, ux, uz, thickness, halfLength, h, fade, yaw, true);
@@ -558,7 +558,7 @@ export class BreacherPresentation implements AbilityPresentation {
     const radius = Math.max(.02, Math.min(.14 + age * 2.7, halfLength - Math.abs(along), height * .42));
     const px = x + ux * along - nx * thickness * .14, pz = z + uz * along - nz * thickness * .14;
     this.kit.sprite('ring', px, Math.min(.85, height * .5 + .12), pz, radius, radius,
-      friendly ? CORE : EDGE, pulse / life * fade * .92, 0, 'vertical', yaw);
+      friendly ? CORE : EDGE, pulse / life * fade * .92, 0, 'bulwark', yaw);
     if (!this.kit.low && age < .065) this.kit.sprite('impact', px, Math.min(.85, height * .5 + .12), pz,
       radius * .7, radius * .7, CORE, (1 - age / .065) * fade * .7, 0, 'light');
   }
