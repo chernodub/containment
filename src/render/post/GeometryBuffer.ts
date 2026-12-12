@@ -179,7 +179,8 @@ export function registerGeometry(root: Object3D, kind?: GeometryClass): void {
   const effectsOnly=root.name==='shared-affliction-batches';
   root.traverse(object => {
     if (!(object instanceof Mesh)) return;
-    let effect=effectsOnly,inkBlock=false;for(let owner: Object3D|null=object;owner;owner=owner.parent){effect ||= owner.name==='shared-affliction-batches';inkBlock ||= owner.userData.containmentHostilePriority===true||owner.name==='hostile-warning-fills'||owner.name==='hostile-projectiles';}
+    let effect=effectsOnly,inkBlock=object.userData.containmentInkBlock===true;
+    for(let owner: Object3D|null=object;owner;owner=owner.parent){effect ||= owner.name==='shared-affliction-batches';inkBlock ||= owner.userData.containmentHostilePriority===true||owner.name==='hostile-warning-fills'||owner.name==='hostile-projectiles';}
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
       // The closest opaque surface owns both actor bits of the scene stencil.
       if (!material.transparent && material.depthWrite && !effect) {
