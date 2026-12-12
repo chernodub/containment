@@ -259,6 +259,22 @@ function reusePackedChannels(source: string, metal: boolean, occlusion: boolean)
   return source;
 }
 
+// Authored actor atlases have fixed UV transforms. Share interpolation only
+// for matching layers. In particular some occlusion maps use a second UV set.
+function actorAtlasUVs(material: MeshStandardMaterial): string[] {
+  const base = material.map;
+  if (!base) return [];
+  if (base.matrixAutoUpdate) base.updateMatrix();
+  const aliases: string[] = [];
+  for (const key of ['normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap'] as const) {
+    const map = material[key];
+    if (!map || map.channel !== base.channel) continue;
+    if (map.matrixAutoUpdate) map.updateMatrix();
+    if (map.matrix.equals(base.matrix)) aliases.push(`v${key[0].toUpperCase()}${key.slice(1)}Uv`);
+  }
+  return aliases;
+}
+
 /**
  * One central standard-material patch for actors and architecture. Existing
  * geometry, actor dissolve/hit, floor, local-light and authored hooks are chained.
@@ -274,13 +290,18 @@ export function patchGraphicSurface(material: MeshStandardMaterial): void {
     // These meshes keep the full physical response for every light.
     if (key.includes(':physical-light-loop')) return;
     installed.add(material);
+    const aliases = actorAtlasUVs(material);
     const previous = material.onBeforeCompile;
     material.onBeforeCompile = (shader, renderer) => {
       previous.call(material, shader, renderer);
       shader.uniforms.pointRange = pointLightRanges(renderer, shader.uniforms.pointLights);
       shader.fragmentShader = reusePackedChannels(litSurface(shader.fragmentShader, false), metal, occlusion);
+      // Alias after the declarations so the linker can drop unused varyings.
+      if (aliases.length) shader.fragmentShader = shader.fragmentShader.replace('#include <uv_pars_fragment>',
+        ['#include <uv_pars_fragment>', ...aliases.map(name => `#define ${name} vMapUv`)].join('\n'));
     };
-    material.customProgramCacheKey = () => key + ':physical-light-loop' + channels;
+    const signature = key + ':physical-light-loop' + channels + ':' + aliases.join(':');
+    material.customProgramCacheKey = () => signature;
     material.needsUpdate = true;
     return;
   }

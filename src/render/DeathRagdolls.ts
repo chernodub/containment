@@ -1,5 +1,6 @@
 import type {InfiniteWorld} from './world/InfiniteWorld';
 import {identityRoleVisible} from './ActorIdentity';
+import {skinWeightLanes} from './ActorSkeletonScheduling';
 import {expandCorpseBounds} from './OriginalCreatureAnatomy';
 import {isAnatomicalBone} from './motion/AnatomicalFrost';
 import {getStaticColliderParts} from './StaticColliderParts';
@@ -34,7 +35,15 @@ const DEATH_POSTURE:Record<string,{lift:number;torque:number}>={
  * Bounds are measured once in the captured bone orientation, in world units.
  */
 function fitSkin(root:T.Object3D,bones:T.Bone[]){
- const fits=new Map(bones.map(b=>[b,{bounds:new T.Box3(),origin:b.getWorldPosition(new T.Vector3()),inverseRotation:b.getWorldQuaternion(new T.Quaternion()).normalize().invert()}]));
+ // The complete pose was updated after the floor correction. Capture each
+ // world transform once for both the skin fit and its rigid body.
+ const scale=new T.Vector3();
+ const fits=new Map(bones.map(b=>{
+  const origin=new T.Vector3(),rotation=new T.Quaternion();
+  b.matrixWorld.decompose(origin,rotation,scale);
+  rotation.normalize();
+  return [b,{bounds:new T.Box3(),origin,rotation,inverseRotation:rotation.clone().invert()}] as const;
+ }));
  root.traverse(o=>{
   if(o instanceof T.Mesh&&!(o instanceof T.SkinnedMesh)&&(o.name==='brute-identity'||o.name==='stalker-identity')){
    // Authored rigid anatomy follows its nearest simulated torso just like a
@@ -52,13 +61,15 @@ function fitSkin(root:T.Object3D,bones:T.Bone[]){
   const positions=o.geometry.getAttribute('position'),indices=o.geometry.getAttribute('skinIndex'),weights=o.geometry.getAttribute('skinWeight');
   if(!positions||!indices||!weights)return;
   const owners=o.skeleton.bones.map(b=>{let ancestor:T.Object3D|null=b;while(ancestor&&!fits.has(ancestor as T.Bone))ancestor=ancestor.parent;return ancestor?fits.get(ancestor as T.Bone):undefined;});
-  const transforms=o.skeleton.bones.map((b,i)=>new T.Matrix4().multiplyMatrices(o.matrixWorld,o.bindMatrixInverse).multiply(b.matrixWorld).multiply(o.skeleton.boneInverses[i]).multiply(o.bindMatrix));
+  const lanes=skinWeightLanes(o.geometry);
+  const worldBind=new T.Matrix4().multiplyMatrices(o.matrixWorld,o.bindMatrixInverse);
+  const transforms=o.skeleton.bones.map((b,i)=>worldBind.clone().multiply(b.matrixWorld).multiply(o.skeleton.boneInverses[i]).multiply(o.bindMatrix));
   const point=new T.Vector3(),source=new T.Vector3(),roles=o.geometry.getAttribute('identityRole');
   const anatomy=o.material instanceof T.ShaderMaterial?o.material.uniforms:undefined;
   for(let i=0;i<positions.count;i++){
    if(roles&&anatomy&&!identityRoleVisible(roles.getX(i),anatomy.identityElite.value,anatomy.identityChampion.value,anatomy.identityOpening.value,anatomy.identityDeath.value>.5))continue;
    source.fromBufferAttribute(positions,i);
-   for(let slot=0;slot<4;slot++){
+   for(let slot=0;slot<lanes;slot++){
     if(weights.getComponent(i,slot)<=0)continue;
     const index=indices.getComponent(i,slot),fit=owners[index];if(!fit)continue;
     point.copy(source).applyMatrix4(transforms[index]).sub(fit.origin).applyQuaternion(fit.inverseRotation);
@@ -221,10 +232,9 @@ export class DeathRagdolls {
   const vertical=lift/Math.sqrt(mass),horizontalLimit=Math.sqrt(RAGDOLL_MAX_SPEED*RAGDOLL_MAX_SPEED-vertical*vertical);
   const speed=Math.hypot(velocity.x,velocity.z),scale=Math.min(.25,horizontalLimit/Math.max(speed,.001))/mass,fits=fitSkin(model.root,bones);
   for(const bone of bones){
-   const position=bone.getWorldPosition(new T.Vector3()),rotation=bone.getWorldQuaternion(new T.Quaternion()).normalize();
+   const {origin:position,rotation,bounds}=fits.get(bone)!;
    const bindLinear=bone.matrixWorld.clone().setPosition(0,0,0);bone.matrixAutoUpdate=false;
    const body=this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(position.x,position.y,position.z).setRotation({x:0,y:0,z:0,w:1}).setAdditionalSolverIterations(16).setCanSleep(true).setCcdEnabled(true).setLinearDamping(skipAuthored?3.2:.6).setAngularDamping(skipAuthored?4:cue==='arc'?3.2:cue==='frost'?3:1.8));
-   const bounds=fits.get(bone)!.bounds;
    // Bone-only fixtures and unweighted controls still need finite inertia.
    if(bounds.isEmpty())bounds.setFromCenterAndSize(new T.Vector3(),new T.Vector3(.1,.1,.1));
    const half=bounds.getSize(new T.Vector3()).multiplyScalar(.5).addScalar(family==='stalker'?.010:.003),center=bounds.getCenter(new T.Vector3()).applyQuaternion(rotation);
@@ -329,11 +339,14 @@ export class DeathRagdolls {
     const linear=p.body.linvel(this.physicsVelocity);
     const limitedLift=linear.y>MAX_UPWARD_SPEED;
     linear.y=Math.min(linear.y,MAX_UPWARD_SPEED);
-    const speed=Math.hypot(linear.x,linear.y,linear.z);
-    if(speed>RAGDOLL_MAX_SPEED){const scale=RAGDOLL_MAX_SPEED/speed;linear.x*=scale;linear.y*=scale;linear.z*=scale;}
-    if(limitedLift||speed>RAGDOLL_MAX_SPEED)p.body.setLinvel(linear,false);
-    const angular=p.body.angvel(this.physicsVelocity),spin=Math.hypot(angular.x,angular.y,angular.z);
-    if(spin>RAGDOLL_MAX_SPIN){const scale=RAGDOLL_MAX_SPIN/spin;angular.x*=scale;angular.y*=scale;angular.z*=scale;p.body.setAngvel(angular,false);}
+    const limitSpeed=linear.x**2+linear.y**2+linear.z**2>RAGDOLL_MAX_SPEED**2;
+    if(limitSpeed){const scale=RAGDOLL_MAX_SPEED/Math.hypot(linear.x,linear.y,linear.z);linear.x*=scale;linear.y*=scale;linear.z*=scale;}
+    if(limitedLift||limitSpeed)p.body.setLinvel(linear,false);
+    const angular=p.body.angvel(this.physicsVelocity);
+    if(angular.x**2+angular.y**2+angular.z**2>RAGDOLL_MAX_SPIN**2){
+     const scale=RAGDOLL_MAX_SPIN/Math.hypot(angular.x,angular.y,angular.z);
+     angular.x*=scale;angular.y*=scale;angular.z*=scale;p.body.setAngvel(angular,false);
+    }
    }
    this.accumulator-=timestep;this.steps++;
    }

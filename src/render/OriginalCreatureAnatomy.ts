@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {skinWeightLanes} from './ActorSkeletonScheduling';
 import {wardenMawSpill} from './WardenMawSpill';
 import {AnatomicalFrost} from './motion/AnatomicalFrost';
 
@@ -158,6 +159,7 @@ function fitSkinBounds(mesh: T.SkinnedMesh, bounds: T.Box3, sphere?: T.Sphere): 
   const standardSkin = mesh.getVertexPosition === T.SkinnedMesh.prototype.getVertexPosition
     && mesh.applyBoneTransform === T.SkinnedMesh.prototype.applyBoneTransform
     && !mesh.morphTargetInfluences?.length && joints?.itemSize === 4 && weights?.itemSize === 4;
+  const lanes = standardSkin ? skinWeightLanes(mesh.geometry) : 0;
   if (standardSkin) {
     const {bones, boneInverses} = mesh.skeleton;
     for (let i = 0; i < bones.length; i++) {
@@ -168,7 +170,7 @@ function fitSkinBounds(mesh: T.SkinnedMesh, bounds: T.Box3, sphere?: T.Sphere): 
     if (standardSkin) {
       rankBindVertex.set(positions.getX(index), positions.getY(index), positions.getZ(index), 1).applyMatrix4(mesh.bindMatrix);
       point.set(0, 0, 0);
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < lanes; i++) {
         const weight = weights.getComponent(index, i);
         if (weight === 0) continue;
         const e = rankBoneMatrices[joints.getComponent(index, i)].elements;
