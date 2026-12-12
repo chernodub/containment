@@ -303,16 +303,25 @@ export class AuthoredMarineMotion {
         this.graph.resolve(1 / 60);
         return handoff;
     }
+    /** A cancelled windup has no impact or follow-through. Let the graph
+     * blend from the displayed pose back into locomotion on this frame. */
+    cancelCast(): void {
+        this.castName = '';
+        this.castSeconds = 0;
+        this.castDone = this.impactEntry = false;
+    }
+
     reset(): void {
         this.player.reset();
         this.graph.restoreRest();
         this.previous = this.idleAim = undefined;
         this.gait = this.lowerYaw = this.recoil = this.turnAngle = 0;
         this.hitAge = this.fireAge = this.switchAge = this.transitionAge = 10;
-        this.weapon = this.displayWeapon = this.transition = this.castName = '';
-        this.castDone = this.wasMoving = false;
+        this.cancelCast();
+        this.weapon = this.displayWeapon = this.transition = '';
+        this.wasMoving = false;
         this.aimWeight = 1;
         this.aimCant = this.barrelKick = 0;
-        this.heavyHit = this.impactEntry = false;
+        this.heavyHit = false;
     }
 }

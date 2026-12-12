@@ -1,4 +1,4 @@
-import type { AbilityElement } from '../game/abilities/contract';
+import type { AbilitiesSnapshot, AbilityElement } from '../game/abilities/contract';
 import {applySurfacePolygonOffset} from './world/surfaceDepthLayers';
 import {groundedCollapse} from './motion/GroundedCollapse';
 import {actorLODGeometry,setActorLOD} from './ActorLOD';
@@ -50,7 +50,7 @@ const CREATURE_ZONE_LEVELS: Readonly<Partial<Record<string, readonly [number, nu
 import {alienIdentity,marineIdentity,FAMILY_IDENTITY,FAMILY_LANTERNS, ENEMY_BODY_COLORS,CREATURE_BODY_HUES,CREATURE_DECK_TINTS,rigAccent} from './ActorIdentity';
 export {MAT,box,ball,rod,disposeModel} from './meshParts';
 export type ActorModel={strikeLight?:(point:T.Vector3|undefined,strength:number,dt?:number)=>void;strikeSocket?:(out:T.Vector3)=>T.Vector3|undefined;powerAccent?:(element:AbilityElement,bearing:number)=>void;elementContact?:(element:AbilityElement)=>void;root:T.Group;body:T.Group;limbs:T.Group[];height:number;weapon?:T.Group;
- animate:(time:number,moving:number,aim:number,recoil?:number,reload?:number,velocity?:{x:number;y:number})=>void;
+ animate:(time:number,moving:number,aim:number,recoil?:number,reload?:number,velocity?:{x:number;y:number},slots?:AbilitiesSnapshot['slots'])=>void;
  /** Refresh attached weapon after presentation changes the body pose, before sampling the muzzle. */
  syncWeaponPose?:()=>void;
  posePortrait?:()=>void;
@@ -529,7 +529,7 @@ function flattenMarineBoots(root:T.Object3D){
   }
  });
 }
-export function marine():ActorModel{
+export function marine():ActorModel & {resetMotion():void}{
  // The marine's weighted torso already fits its .5m collider. Retain a rigid,
  // uniform source transform so authored hand sockets never inherit shear.
  const r=rig('marine',2.05,true),weapon=new T.Group();r.root.name='marine';r.root.userData.colliderRadius=.5;r.root.add(weapon);
@@ -566,10 +566,18 @@ export function marine():ActorModel{
   socketMatrix.multiplyMatrices(inverse,socket.matrixWorld);socketMatrix.decompose(weapon.position,weapon.quaternion,scale);weapon.scale.setScalar(1);
  };
  const motion=new MarineMotion(r.root,r.assetRoot),actionMotion=new MarineActionMotion(motion),authored=new AuthoredMarineMotion(authoredPlayer,motion);motion.authored=authoredPlayer.available;let aimPitch=0;
+ const resetMotion=()=>{
+  aimConstrained=true;
+  actionMotion.reset();
+  motion.reset();
+  authored.reset();
+ };
  return{root:r.root,body:r.body,limbs:[],height:r.height,weapon,equip(id){requested=id;if(!motion.authored)equip(id);},syncWeaponPose,setCrowdRim:surface.reveal,prepareRigVariants:identity.prepareRigVariants,posePortrait(){equip(requested);authoredPlayer.clearUpper();authoredPlayer.snapNext();authoredPlayer.sample('m10-portrait-'+current.id,0,0);syncWeaponPose();},setColliderDebug:colliderDebug(r.root,.5),setAimPitch(radians){aimPitch=T.MathUtils.clamp(radians,-.6,.6);},setRig(rig){motion.rig=rig;identity.setRig(rig);surface.rig(rig==='pyro'?0xffa036:rigAccent(rig));},setFlashIntensity:surface.setFlashIntensity,stop:r.stop,muzzleWorld(target){return current.muzzle.getWorldPosition(target);},
-  setMotionOptions(strength,reduced){motion.setOptions(strength,reduced);authored.setOptions(strength,reduced);},setAction:motion.setAction.bind(motion),poseDeath(cue,progress){const handoff=authored.death(cue,progress);if(handoff&&!aimConstrained)syncWeaponPose();return handoff;},hit(strength=1,direction=0,heavy){motion.hit(strength,direction,heavy);authored.hit(strength,direction,heavy);},setDead(dead){aimConstrained=!dead;motion.setDead(dead);},motionEvent:actionMotion.event.bind(actionMotion),reset(){aimConstrained=true;authored.reset();actionMotion.reset();motion.reset();r.reset();r.body.position.y=soleY;if(motion.authored)r.mixer.stopAllAction();equip(requested);pose?.play();if(pose)pose.paused=true;r.mixer.update(0);},
- animate(time,moving,aim,recoil=0,reload=0,velocity){r.root.rotation.y=Math.PI/2-aim;
-  actionMotion.update(time);motion.begin(time,moving,aim,velocity?.x??Math.cos(aim)*moving*220,velocity?.y??Math.sin(aim)*moving*220);
+  setMotionOptions(strength,reduced){motion.setOptions(strength,reduced);authored.setOptions(strength,reduced);},setAction:motion.setAction.bind(motion),poseDeath(cue,progress){const handoff=authored.death(cue,progress);if(handoff&&!aimConstrained)syncWeaponPose();return handoff;},hit(strength=1,direction=0,heavy){motion.hit(strength,direction,heavy);authored.hit(strength,direction,heavy);},setDead(dead){aimConstrained=!dead;motion.setDead(dead);},motionEvent:actionMotion.event.bind(actionMotion),resetMotion,
+ reset(){resetMotion();r.reset();r.body.position.set(0,soleY,0);if(motion.authored)r.mixer.stopAllAction();equip(requested);pose?.play();if(pose)pose.paused=true;r.mixer.update(0);},
+ animate(time,moving,aim,recoil=0,reload=0,velocity,slots){r.root.rotation.y=Math.PI/2-aim;
+  if(actionMotion.update(time,slots)==='cancelled')authored.cancelCast();
+  motion.begin(time,moving,aim,velocity?.x??Math.cos(aim)*moving*220,velocity?.y??Math.sin(aim)*moving*220);
   if(authored.update(motion.visualTime,aim,recoil,reload,velocity?.x??Math.cos(aim)*moving*220,velocity?.y??Math.sin(aim)*moving*220,requested))equip((authored.displayWeapon||requested) as WeaponId);
   else r.step(motion.visualTime,motion.moving,motion.backwards,motion.speed);
   r.assetRoot.rotation.y=-Math.PI/2+motion.gaitYaw;
