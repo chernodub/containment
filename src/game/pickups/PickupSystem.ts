@@ -218,6 +218,7 @@ export const applyPickupCredits = (
 export class PickupSystem {
   readonly #active = new Map<number, PickupState>();
   #initialSeed: number;
+  #streaming = false;
   #randomState: number;
   #nextId = 1;
 
@@ -257,8 +258,8 @@ export class PickupSystem {
       id: this.#allocateId(),
       kind,
       value: clamp(Math.round(value), 0, MAX_REWARD_VALUE),
-      x: clamp(x, PICKUP_RADIUS, WORLD_WIDTH - PICKUP_RADIUS),
-      y: clamp(y, PICKUP_RADIUS, WORLD_HEIGHT - PICKUP_RADIUS),
+      x: this.#coordinate(x, WORLD_WIDTH),
+      y: this.#coordinate(y, WORLD_HEIGHT),
       ageMs: 0,
       lifetimeMs: safeLifetime(safeOptions.lifetimeMs),
       ...(safeOptions.anchored ? { anchored: true } : {}),
@@ -391,7 +392,12 @@ export class PickupSystem {
     return this.#active.delete(pickupId);
   }
 
-  reset(seed?: number): void {
+  #coordinate(value: number, limit: number) {
+    return this.#streaming ? value : clamp(value, PICKUP_RADIUS, limit - PICKUP_RADIUS);
+  }
+
+  reset(seed?: number, streaming = false): void {
+    this.#streaming = streaming;
     if (seed !== undefined && isValidSeed(seed)) {
       this.#initialSeed = normalizeSeed(seed);
     }
@@ -465,8 +471,8 @@ export class PickupSystem {
     const maximumStep = speed * (deltaMs / 1_000);
     const step = Math.min(distance, Number.isFinite(maximumStep) ? maximumStep : distance);
     const scale = step / distance;
-    const next={x:clamp(pickup.x + deltaX * scale, PICKUP_RADIUS, WORLD_WIDTH - PICKUP_RADIUS),
-      y:clamp(pickup.y + deltaY * scale, PICKUP_RADIUS, WORLD_HEIGHT - PICKUP_RADIUS)};
+    const next={x:this.#coordinate(pickup.x + deltaX * scale, WORLD_WIDTH),
+      y:this.#coordinate(pickup.y + deltaY * scale, WORLD_HEIGHT)};
     if(this.canMove&&!this.canMove(pickup,next,PICKUP_RADIUS))return;
     pickup.x=next.x;pickup.y=next.y;
   }

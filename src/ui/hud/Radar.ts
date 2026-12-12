@@ -23,7 +23,7 @@ function svg<K extends keyof SVGElementTagNameMap>(
 
 /** Calm north-up deck geometry. Dynamic marks reuse a fixed SVG pool. */
 export class Radar {
-  private revision = -1;
+  private room?: DepthGame['geometry'];
   private scale = 1;
   private ox = INSET;
   private oy = INSET;
@@ -80,7 +80,8 @@ export class Radar {
     const hidden = !enabled || this.disposed;
     if (this.host.hidden !== hidden) {this.host.hidden = hidden;invalidateHudLayout();}
     if (hidden) return;
-    if (this.revision !== game.roomRevision) this.rebuildGeometry(game);
+    // Streaming replaces the collision window without starting a new room.
+    if (this.room !== game.geometry) this.rebuildGeometry(game);
 
     const x = this.x(game.player.x);
     const y = this.y(game.player.y);
@@ -147,8 +148,7 @@ export class Radar {
   }
 
   private rebuildGeometry(game: DepthGame): void {
-    this.revision = game.roomRevision;
-    const room = game.geometry;
+    const room = this.room = game.geometry;
     const bounds = room.bounds;
     this.scale = Math.min((MAP_WIDTH - INSET * 2) / bounds.width, (MAP_HEIGHT - INSET * 2) / bounds.height);
     this.ox = (MAP_WIDTH - bounds.width * this.scale) / 2 - bounds.x * this.scale;
@@ -194,6 +194,7 @@ export class Radar {
   dispose(): void {
     this.disposed = true;
     this.map.replaceChildren();
+    this.room = undefined;
     this.enemies.length = 0;
     this.host.hidden = true;
   }

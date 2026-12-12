@@ -251,7 +251,7 @@ export async function bootstrap() {
         if (!startInfinite(game, rig, seed, assists)) {playUiCue(audio, 'denied'); return;}
         void audio.unlock();
         audio.resumeAll();
-        playUiCue(audio, 'rig-equip');
+        playUiCue(audio, 'confirm');
         input.reset();
         screens.resetSettings();
         feel.reset();

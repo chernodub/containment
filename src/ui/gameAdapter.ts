@@ -22,8 +22,7 @@ import {BOSS_BODIES} from '../game/enemies/bossDefinitions';
 import {PLASMA_RETAINED_DAMAGE,ROCKET_ARM_DISTANCE} from '../game/combat/catalog';
 import {deployableContact, planPowerPlacements} from '../game/abilities/AbilitySystem';
 import type {DepthGame} from '../DepthGame';
-import {createInfiniteArena} from '../game/infinite/arena';
-import {FUSIONS, MOUNTS} from '../game/infinite/arsenal';
+export {startingInfiniteSector as previewInfiniteArena} from '../game/infinite/arena';
 import type {InfiniteSnapshot, InfiniteAssists} from '../game/infinite/types';
 import type {DepthRenderer} from '../render/DepthRenderer';
 import {MUTATION_CATALOG} from '../game/roguelike/mutationCatalog';
@@ -86,7 +85,7 @@ function roomWagerReward(game:DepthGame){
  roomWagerLabels.set(expedition,text);
  return text;
 }
-export const getAbilityRechargeRate=(game:DepthGame, infinite=getInfinite(game))=>infinite?.recharge ?? (game.activeHazard==='jam'?DRAFT_TUNING.hazard.rechargeRate:1);
+export const getAbilityRechargeRate=(game:DepthGame)=>game.activeHazard==='jam'?DRAFT_TUNING.hazard.rechargeRate:1;
 export function getHazardCostLabel(game:DepthGame) {
  if (game.status!=='playing'||!game.activeHazard) return '';
  if (game.activeHazard==='jam') return `Ability recharge −${hazardPercent(1-DRAFT_TUNING.hazard.rechargeRate)}%`;
@@ -192,26 +191,15 @@ export function setUiFixture(game: DepthGame, fixture: UiFixture | null): void {
 
 /** Title always remains reachable, even when an abandoned run awaits a Cache pick. */
 export function getUiPhase(game: DepthGame): string {
-  return fixtures.get(game)?.phase ?? (game.status === 'menu' ? 'menu' : isInfiniteGame(game) ? 'infinite' : String(game.expedition.run.phase));
+  return fixtures.get(game)?.phase ?? (game.status === 'menu' ? 'menu' : String(game.expedition.run.phase));
 }
 
 export const isInfiniteGame = (game: DepthGame) => game.status !== 'menu' && !!game.node.arena;
 export const getInfinite = (game: DepthGame): InfiniteSnapshot | undefined => game.infinite;
 export const getInfiniteBest = (game: DepthGame): number => game.infiniteBest;
-export const previewInfiniteArena = (seed: number) => createInfiniteArena(seed).arena;
 export const startInfinite = (game: DepthGame, rig: RigId, seed: number, assists: InfiniteAssists) => game.startInfinite(rig, seed, assists);
 export const setInfiniteAssists = (game: DepthGame, assists: InfiniteAssists) => game.setInfiniteAssists(assists);
 export const autoCasting = (game: DepthGame) => !!game.infiniteAssists?.autoCast;
-export const chooseInfinite = (game: DepthGame, index: number) => game.chooseInfinite(index);
-export const rerollInfinite = (game: DepthGame) => game.rerollInfinite();
-export function getInfiniteMounts(run: InfiniteSnapshot) {
-  return MOUNTS.flatMap(key => {
-    const weapon = run.owned.find(card => card.key === key);
-    if (!weapon) return [];
-    const partner = FUSIONS[key];
-    return [{weapon, partner, installed:run.owned.some(boon => boon.key === partner), name:MUTATION_CATALOG[partner].name}];
-  });
-}
 export function survivalTime(seconds: number): string {
   const total = Math.floor(seconds);
   return `${String(Math.floor(total / 60)).padStart(2,'0')}:${String(total % 60).padStart(2,'0')}`;

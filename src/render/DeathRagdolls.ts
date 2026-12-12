@@ -1,3 +1,4 @@
+import type {InfiniteWorld} from './world/InfiniteWorld';
 import {identityRoleVisible} from './ActorIdentity';
 import {isAnatomicalBone} from './motion/AnatomicalFrost';
 import {getStaticColliderParts} from './StaticColliderParts';
@@ -102,10 +103,11 @@ export class DeathRagdolls {
  private fallLimit=-32;
  private supportRay=new RAPIER.Ray({x:0,y:0,z:0},{x:0,y:-1,z:0});
  private collisionMaterial=new T.MeshBasicMaterial({side:T.DoubleSide});
- setRoom(room:Room,world?:T.Object3D){
+ setRoom(room:Room,world?:T.Object3D,stream?:InfiniteWorld){
   this.dispose();if(!ready)return;
   this.world=new RAPIER.World({x:0,y:-9.81,z:0});this.world.integrationParameters.numSolverIterations=12;
   this.accumulator=0;this.elapsedMs=0;this.steps=0;this.starts=0;this.physicsMs=0;this.stepEstimateMs=0;this.overflow=0;this.subDeckRecoveries=0;
+  if(stream){this.refreshDeck(stream);return;}
   if(world){this.refreshStatic(world);return;}
   // Compatibility proxy only. Without rendered geometry furniture heights are
   // unknown, so do not fabricate them. Polygon voids remain floor holes.
@@ -119,6 +121,24 @@ export class DeathRagdolls {
    mesh.position.set((a.x+b.x)/64,1.5,(a.y+b.y)/64);mesh.rotation.y=-Math.atan2(dz,dx);group.add(mesh);
   }
   this.refreshStatic(group);group.traverse(o=>{if(o instanceof T.Mesh)o.geometry.dispose();});
+ }
+ /** Move the one flat slab and fitted machinery proxies. Preserve every
+  * dynamic body, in-flight death and settled pose across tile recycling. */
+ refreshDeck(deck:InfiniteWorld){
+  const world=this.world;if(!world)return;
+  for(const collider of this.statics)world.removeCollider(collider,false);
+  this.statics.length=0;
+  const box=(x:number,y:number,z:number,w:number,h:number,d:number)=>{
+   const shape=RAPIER.ColliderDesc.cuboid(w/2,h/2,d/2).setTranslation(x,y,z);
+   this.statics.push(world.createCollider(shape.setCollisionGroups(STATIC_GROUPS).setFriction(.8)));
+  };
+  const first=deck.tiles[0],last=deck.tiles[deck.tiles.length-1];
+  const w=(last.x-first.x+last.template.width)/32,d=(last.y-first.y+last.template.height)/32;
+  box(first.x/32+w/2,-.12,first.y/32+d/2,w,.24,d);
+  for(const {bounds:{min,max}} of deck.cover){
+   box((min.x+max.x)/2,(min.y+max.y)/2,(min.z+max.z)/2,max.x-min.x,max.y-min.y,max.z-min.z);
+  }
+  const timestep=world.timestep;world.timestep=0;world.step();world.timestep=timestep;
  }
  /** Replace static triangles only. Existing ragdolls and their poses survive. */
  refreshStatic(world:T.Object3D){

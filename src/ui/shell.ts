@@ -18,6 +18,7 @@ export function renderShell(): string {
    <div><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M1 6 10 1 19 6 10 11ZM1 8 9 13V20L1 15ZM11 13 19 8V15L11 20Z"/></svg><span id="hazard-return"></span></div>
  </div></div><div id="infinite-clock" hidden><time id="infinite-time" data-hud-critical></time><b id="infinite-kills" data-hud-critical></b></div><button id="pause" class="icon-button" aria-label="Pause game">${icon('pause')}</button></div>
   <div id="infinite-hud" hidden>
+    <div role="status"><span id="infinite-sector" data-hud-critical></span><span id="infinite-coordinates" aria-label="Sector coordinates" data-hud-critical></span></div>
     <div><b id="infinite-level" data-hud-critical></b><span id="infinite-xp" data-hud-critical></span></div>
     <div id="infinite-meter" class="meter" role="progressbar" aria-label="Experience" aria-valuemin="0"><i id="infinite-fill"></i></div>
     <div><span id="infinite-wave" role="status" data-hud-critical></span><span id="infinite-elite" data-hud-critical></span></div>

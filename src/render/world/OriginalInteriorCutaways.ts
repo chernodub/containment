@@ -93,7 +93,11 @@ export function applyInteriorCutaway(
       '#include <project_vertex>',
       `#include <project_vertex>
       vCutawayView = mvPosition.xyz;
-      vCutawayWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+      #ifdef USE_INSTANCING
+        vCutawayWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+      #else
+        vCutawayWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;
+      #endif`,
     );
 
     const cutawayComputation = /* glsl */ `
@@ -161,10 +165,10 @@ export function applyInteriorCutaway(
 }
 
 /** Room-owned cutaway bounding boxes drive 3D sightline ray checks without per-frame VBO writes. */
-export function registerOriginalInteriorCutaways(root: T.Object3D, pieces: InteriorCutaway[]): void {
-  if (!pieces.length) return;
+export function registerOriginalInteriorCutaways(root: T.Object3D, pieces: InteriorCutaway[], replace = false): void {
+  if (!pieces.length && !replace) return;
   const existing = states.get(root);
-  if (existing) { existing.pieces.push(...pieces); return; }
+  if (existing) { if (replace) existing.pieces.length = 0; existing.pieces.push(...pieces); return; }
   states.set(root, {
     pieces: [...pieces],
     marineWeight: 0,

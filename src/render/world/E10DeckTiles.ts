@@ -1,7 +1,6 @@
 import * as T from 'three';
 
 type Vertex = { x: number; z: number };
-const TILE = 2.8;
 function clip(input: Vertex[], axis: 'x' | 'z', edge: number, keepGreater: boolean): Vertex[] {
   const output: Vertex[] = [];
   for (let i = 0; i < input.length; i++) {
@@ -18,20 +17,26 @@ function clip(input: Vertex[], axis: 'x' | 'z', edge: number, keepGreater: boole
 /** Split the existing clipped deck at module boundaries, then assign ordinary
  * continuous atlas UVs. Native mip/anisotropic filtering cannot see hash/fract
  * discontinuities. The geometry stays on the authored walking skin. */
-export function tileDeckGeometry(source: T.BufferGeometry): T.BufferGeometry {
+export function tileDeckGeometry(source: T.BufferGeometry, tileSize = 2.8, wrapRows = 0): T.BufferGeometry {
   const p = source.getAttribute('position'), c = source.getAttribute('color');
   const positions: number[] = [], colors: number[] = [], uvs: number[] = [];
   for (let i = 0; i < p.count; i += 3) {
     const triangle = [0, 1, 2].map(k => ({ x: p.getX(i + k), z: p.getZ(i + k) }));
-    const minX = Math.floor(Math.min(...triangle.map(v => v.x)) / TILE), maxX = Math.floor((Math.max(...triangle.map(v => v.x)) - 1e-7) / TILE);
-    const minZ = Math.floor(Math.min(...triangle.map(v => v.z)) / TILE), maxZ = Math.floor((Math.max(...triangle.map(v => v.z)) - 1e-7) / TILE);
-    for (let tx = minX; tx <= maxX; tx++) for (let tz = minZ; tz <= maxZ; tz++) {
-      let poly = clip(triangle, 'x', tx * TILE, true);
-      poly = clip(poly, 'x', (tx + 1) * TILE, false);
-      poly = clip(poly, 'z', tz * TILE, true);
-      poly = clip(poly, 'z', (tz + 1) * TILE, false);
+    const minX = Math.floor(Math.min(...triangle.map(v => v.x)) / tileSize), maxX = Math.floor((Math.max(...triangle.map(v => v.x)) - 1e-7) / tileSize);
+    const minZ = Math.floor(Math.min(...triangle.map(v => v.z)) / tileSize), maxZ = Math.floor((Math.max(...triangle.map(v => v.z)) - 1e-7) / tileSize);
+    for (let tx = minX; tx <= maxX; tx++) for (let tz = minZ - (wrapRows ? 1 : 0); tz <= maxZ; tz++) {
+      // The unbounded deck alternates plate joints instead of drawing a
+      // straight seam through the viewport. The two clipped halves of a
+      // plate at a streaming edge must get the same UVs and metal finish.
+      const offset = wrapRows && (tx & 1) ? .5 : 0;
+      const row = wrapRows ? (tz + wrapRows) % wrapRows : tz;
+      let poly = clip(triangle, 'x', tx * tileSize, true);
+      poly = clip(poly, 'x', (tx + 1) * tileSize, false);
+      poly = clip(poly, 'z', (tz + offset) * tileSize, true);
+      poly = clip(poly, 'z', (tz + offset + 1) * tileSize, false);
       if (poly.length < 3) continue;
-      const hash = (Math.imul(tx + 1729, 1597334677) ^ Math.imul(tz + 73, 3812015801)) >>> 0;
+      const hash = (Math.imul(tx + 1729, 1597334677) ^ Math.imul(row + 73, 3812015801)) >>> 0;
+      const gain = wrapRows ? .74 + ((hash >>> 12) & 255) * .0014 : 1;
       const choice = hash / 4294967296, variant = choice < .52 ? 0 : choice < .8 ? 1 : choice < .9 ? 2 : 3;
       const rotate = !!(hash & 0x10000), offsetX = variant % 2, offsetZ = Math.floor(variant / 2);
       for (let n = 1; n < poly.length - 1; n++) {
@@ -39,8 +44,8 @@ export function tileDeckGeometry(source: T.BufferGeometry): T.BufferGeometry {
         const area = (corners[1].x - corners[0].x) * (corners[2].z - corners[0].z) - (corners[1].z - corners[0].z) * (corners[2].x - corners[0].x);
         if (Math.abs(area) < 1e-9) continue;
         for (const v of corners) {
-          positions.push(v.x, p.getY(i), v.z); colors.push(c.getX(i), c.getY(i), c.getZ(i));
-          let u = (v.x / TILE - tx) * .998 + .001, w = (v.z / TILE - tz) * .998 + .001;
+          positions.push(v.x, p.getY(i), v.z); colors.push(c.getX(i)*gain, c.getY(i)*gain, c.getZ(i)*gain);
+          let u = (v.x / tileSize - tx) * .998 + .001, w = (v.z / tileSize - tz - offset) * .998 + .001;
           if (rotate) [u, w] = [w, u];
           uvs.push((u + offsetX) * .5, (w + offsetZ) * .5);
         }

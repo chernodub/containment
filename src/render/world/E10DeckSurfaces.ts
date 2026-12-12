@@ -5,9 +5,12 @@ import { shipEnvironment } from '../ShipEnvironments';
 import { bakeDeckLighting } from '../lighting/DeckLightBake';
 import { roomValueProfile } from '../lighting/RoomValueStandard';
 import { tileDeckGeometry } from './E10DeckTiles';
+import type { InfiniteWorld } from './InfiniteWorld';
 import { buildDeckStory } from './E10DeckStory';
 
 const deckSets = new WeakMap<T.MeshStandardMaterial, { high: T.Texture[]; low: T.Texture[]; selected?: boolean }>();
+type Floor = T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
+const streamedFloors = new WeakMap<T.Object3D, readonly Floor[]>();
 const floorNames = ['e9-named-space-decks', 'e10-service-lane-decks'];
 
 /** Fixed ceiling-source footprints also drive the static deck illumination. */
@@ -36,11 +39,12 @@ export function deckLightSources(t: RoomTemplate): T.Vector4[] {
 
 /** Decoded maps, placed wear and static light belong to the lazy room owner.
  * Native sampler slots let retained warmup proxies use synthetic images. */
-export async function loadDeckSurfaces(world: T.Group, t: RoomTemplate, active: () => boolean, own: (dispose: () => void) => void, record?: (phase:string, ms:number)=>void): Promise<void> {
-  const floor = world.getObjectByName(floorNames[0]);
+export async function loadDeckSurfaces(world: T.Group, t: RoomTemplate, active: () => boolean, own: (dispose: () => void) => void, record?: (phase:string, ms:number)=>void, stream?:InfiniteWorld): Promise<void> {
+  const floor = stream?.floors[0] ?? world.getObjectByName(floorNames[0]);
   if (!(floor instanceof T.Mesh) || !(floor.material instanceof T.MeshStandardMaterial)) return;
   const service = world.getObjectByName(floorNames[1]);
-  const surfaces = [floor, ...(service instanceof T.Mesh && service.material instanceof T.MeshStandardMaterial ? [service] : [])];
+  if (stream) streamedFloors.set(world, stream.floors);
+  const surfaces = stream?.floors ?? [floor, ...(service instanceof T.Mesh && service.material instanceof T.MeshStandardMaterial ? [service] : [])];
   const environment = shipEnvironment(t.id) ?? 'cryogenics';
   const secondary = environment === 'containment' || environment === 'maintenance' ? 'security' : environment === 'communications' ? 'cargo' : environment;
   const base = import.meta.env.BASE_URL + 'assets/e10-floors/', loader = new T.TextureLoader();
@@ -49,22 +53,27 @@ export async function loadDeckSurfaces(world: T.Group, t: RoomTemplate, active: 
   own(() => {
     if (disposed) return;
     disposed = true;
+    streamedFloors.delete(world);
     for (const texture of textures) texture.dispose();
     for (const mesh of surfaces) {
       const m = mesh.material as T.MeshStandardMaterial; deckSets.delete(m);
       m.map = m.normalMap = m.aoMap = m.roughnessMap = m.emissiveMap = m.lightMap = null;
     }
   });
-  const families = [...new Set([environment, ...(surfaces.length > 1 ? [secondary] : [])])];
+  const families = [...new Set([environment, ...(!stream && surfaces.length > 1 ? [secondary] : [])])];
   // Both tiers sample the same stamp sheet during preparation.
   const requests = [
     {family:'shared',name:'decals',low:false},
+    ...(stream ? [{family:'environment', name:'metal_plate_02_diff',low:false}] : []),
     ...[false, true].flatMap(low =>
       families.flatMap(family => ['basecolor','normal','orm'].map(name => ({family,name,low})))),
   ];
   const textureStarted=performance.now();
   const results = await Promise.allSettled(requests.map(async ({family,name,low}) => {
-    const texture = await loader.loadAsync(base + family + '/' + name + (low ? '-low' : '') + '.webp');
+    const url = family === 'environment'
+      ? import.meta.env.BASE_URL + 'assets/environment/' + name + '.jpg'
+      : base + family + '/' + name + (low ? '-low' : '') + '.webp';
+    const texture = await loader.loadAsync(url);
     if (disposed || !active()) { texture.dispose(); return; }
     textures.add(texture); await (texture.image as HTMLImageElement).decode();
     texture.wrapS = texture.wrapT = T.RepeatWrapping;
@@ -76,20 +85,23 @@ export async function loadDeckSurfaces(world: T.Group, t: RoomTemplate, active: 
   if (failure?.status === 'rejected') throw failure.reason;
   if (!active() || disposed) return;
   const get = (low:boolean,family:string,name:string) => loaded.get(`${low}/${family}/${name}`)!;
-  const story = buildDeckStory(t,get(false,'shared','decals')); textures.add(story.high); textures.add(story.low);
+  const decals = get(false,'shared','decals');
+  if (stream) stream.setWear({decals:decals.image as HTMLImageElement,steel:get(false,'environment','metal_plate_02_diff').image as HTMLImageElement});
+  const story = stream ? undefined : buildDeckStory(t,decals);
+  if (story) { textures.add(story.high); textures.add(story.low); }
   const bakeStarted=performance.now();
   const light = bakeDeckLighting(t,deckLightSources(t),roomValueProfile(t.id)?.exit); textures.add(light.texture);
   record?.('deckIrradiance',performance.now()-bakeStarted);
   for (const [index,mesh] of surfaces.entries()) {
-    const m = mesh.material as T.MeshStandardMaterial, family = index ? secondary : environment;
-    const maps = (low:boolean) => [get(low,family,'basecolor'),get(low,family,'normal'),get(low,family,'orm'),low?story.low:story.high];
+    const m = mesh.material as T.MeshStandardMaterial, serviceLane = !stream && index > 0, family = serviceLane ? secondary : environment;
+    const maps = (low:boolean) => [get(low,family,'basecolor'),get(low,family,'normal'),get(low,family,'orm'),story ? (low?story.low:story.high) : m.emissiveMap!];
     deckSets.set(m,{high:maps(false),low:maps(true)});
-    m.normalScale.set(index?1.85:2.15,index?1.85:2.15); m.aoMapIntensity=.58; m.roughness=index?.88:.82; m.metalness=index?.16:.24;
+    m.normalScale.set(serviceLane?1.85:2.15,serviceLane?1.85:2.15); m.aoMapIntensity=.58; m.roughness=serviceLane?.88:.82; m.metalness=serviceLane?.16:.24;
     m.lightMap=light.texture;m.lightMapIntensity=0;
-    const old=mesh.geometry;mesh.geometry=tileDeckGeometry(old);old.dispose();
+    if (!stream) {const old=mesh.geometry;mesh.geometry=tileDeckGeometry(old);old.dispose();}
   }
   setDeckQuality(world,!world.userData.e10LowTier);
-  floor.userData.e10Deck={environment,secondary:surfaces.length>1?secondary:undefined,atlas:'four 2.8m tiles',ownedMaps:textures.size,story:'exit wear, breach scorch/acid, chipped thresholds, dragged case'};
+  floor.userData.e10Deck={environment,secondary:!stream&&surfaces.length>1?secondary:undefined,atlas:stream?'staggered steel plates':'four 2.8m tiles',ownedMaps:textures.size,story:stream?'sector traces, worn plates and service hatches':'exit wear, breach scorch/acid, chipped thresholds, dragged case'};
 }
 
 /** Static light and story in the existing opaque deck material. */
@@ -97,6 +109,7 @@ export function shapeDeckLight(material: T.MeshStandardMaterial, t: RoomTemplate
   const previous=material.onBeforeCompile,key=material.customProgramCacheKey();
   const plan=SHIP_ARCHITECTURE_PLANS[t.id as keyof typeof SHIP_ARCHITECTURE_PLANS];
   if(!plan && t.arenaSeed===undefined)return;
+  const local=t.arenaSeed!==undefined;
   const center=plan?.arena??t.spawn;
   const arena=new T.Vector2(center.x/32,center.y/32);
   const hull=t.boundary??[{x:0,y:0},{x:t.width,y:t.height}],xs=hull.map(p=>p.x/32),zs=hull.map(p=>p.y/32),minX=Math.min(...xs),minZ=Math.min(...zs);
@@ -111,7 +124,8 @@ export function shapeDeckLight(material: T.MeshStandardMaterial, t: RoomTemplate
   material.onBeforeCompile=(shader,renderer)=>{
     previous.call(material,shader,renderer);
     shader.uniforms.e10LightBounds={value:bounds};shader.uniforms.e10KeyTint={value:keyTint};shader.uniforms.e10FillTint={value:fillTint};shader.uniforms.e10Arena={value:arena};shader.uniforms.e10AccentTint={value:accent};shader.uniforms.light13Floor={value:valueFloor};shader.uniforms.light13Perimeter={value:valuePerimeter};
-    shader.vertexShader='varying vec3 e10Position;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ne10Position=(modelMatrix*vec4(transformed,1.0)).xyz;');
+    const position=local?'transformed':'(modelMatrix*vec4(transformed,1.0)).xyz';
+    shader.vertexShader='varying vec3 e10Position;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ne10Position='+position+';');
     shader.fragmentShader='varying vec3 e10Position;uniform vec2 e10Arena;uniform vec4 e10LightBounds;uniform vec3 e10KeyTint;uniform vec3 e10FillTint;uniform vec3 e10AccentTint;uniform vec4 light13Floor;uniform vec4 light13Perimeter;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       float e10Calm=1.0-smoothstep(3.5,5.2,distance(e10Position.xz,e10Arena));
@@ -154,14 +168,13 @@ export function shapeDeckLight(material: T.MeshStandardMaterial, t: RoomTemplate
       reflectedLight.indirectDiffuse+=e10AccentTint*e10Irradiance.b*.12;
     `);
   };
-  material.customProgramCacheKey=()=>key+':e10-deck-service-plates-v2';material.needsUpdate=true;
+  material.customProgramCacheKey=()=>key+':e10-deck-service-plates-v2'+(local?':local':'');material.needsUpdate=true;
 }
 
 /** Both image resolutions decode during readiness; switching is synchronous. */
 export function setDeckQuality(world: T.Object3D, high: boolean): void {
   const active=new Set<T.Texture>();
-  for(const name of floorNames){
-    const floor=world.getObjectByName(name);
+  for(const floor of streamedFloors.get(world) ?? floorNames.map(name=>world.getObjectByName(name))){
     if(!(floor instanceof T.Mesh)||!(floor.material instanceof T.MeshStandardMaterial))continue;
     const m=floor.material,sets=deckSets.get(m);if(!sets)continue;
     const [color,normal,orm,decals]=high?sets.high:sets.low;

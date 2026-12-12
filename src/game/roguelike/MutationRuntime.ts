@@ -553,6 +553,12 @@ export class MutationRuntime {
       for (const id of records.keys()) if (!active.has(id)) records.delete(id);
   }
 
+  /** A new Cache cycle renews room-limited recovery without canceling live hits. */
+  resetRecoveryLimits(): void {
+    this.#breachHarvested = 0;
+    this.#phaseDrained = 0;
+  }
+
   reset(): void {
     this.#pruneAt = 1000;
     for (const id of this.#slow.keys()) this.#host.setSlow(id, 1);
@@ -564,7 +570,7 @@ export class MutationRuntime {
     this.#shotWeapons.clear();this.#activeShot=undefined;
     this.#commands.length = 0;
     this.#focusBreak=undefined;this.#focusShots.clear();this.#focusReadyAt=0;
-    this.#elements.reset();this.#slow.clear();this.secondaryBudget.clear();this.#time = 0;this.#dashContact=undefined;this.#breachHarvested=0;this.#phaseDrained=0;this.#surgeUntil=0;this.#surgeCooldownUntil=0;this.#wallSlamKills.clear();this.#burns.clear();this.#thermalUntil.clear();this.#fireSlowUntil.clear();this.#phaseSlowUntil.clear();
+    this.#elements.reset();this.#slow.clear();this.secondaryBudget.clear();this.#time = 0;this.#dashContact=undefined;this.resetRecoveryLimits();this.#surgeUntil=0;this.#surgeCooldownUntil=0;this.#wallSlamKills.clear();this.#burns.clear();this.#thermalUntil.clear();this.#fireSlowUntil.clear();this.#phaseSlowUntil.clear();
     this.#combat.resetMutationEncounter();
   }
 

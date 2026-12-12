@@ -1,54 +1,84 @@
 import { circleBlocked, facilityBlockers, clearRectSweep } from './facilityGeometry';
 import type { FacilityPoint, FacilityRect } from './facilityLayout';
 import {clearPolygonTopology,type PolygonTopology} from './polygonGeometry';
-const CELL=32,COLS=80,ROWS=45,COUNT=COLS*ROWS;
-export type NavigationGeometry = Readonly<{bounds:FacilityRect;blockers:readonly FacilityRect[]}> & PolygonTopology;
+export type NavigationGeometry = Readonly<{
+  bounds: FacilityRect;
+  blockers: readonly FacilityRect[];
+  streaming?: boolean;
+}> & PolygonTopology;
+
 // Grid centers are private immutable inputs to clearance probes. Public waypoint
 // results are copied below so callers never receive the shared coordinate table.
-const points:readonly FacilityPoint[]=Object.freeze(Array.from({length:COUNT},(_,id)=>Object.freeze({x:(id%COLS+.5)*CELL,y:(Math.floor(id/COLS)+.5)*CELL})));
-const point=(id:number):FacilityPoint=>points[id];
-const index=(p:FacilityPoint)=>Math.max(0,Math.min(ROWS-1,Math.floor(p.y/CELL)))*COLS+Math.max(0,Math.min(COLS-1,Math.floor(p.x/CELL)));
-const adjacency=Array.from({length:COUNT},(_,id)=>[id%COLS>0?id-1:-1,id%COLS<COLS-1?id+1:-1,id>=COLS?id-COLS:-1,id<COUNT-COLS?id+COLS:-1].filter(i=>i>=0));
-const neighbors=(id:number)=>adjacency[id];
+function makeGrid(bounds: FacilityRect, cell: number) {
+  const { x, y } = bounds;
+  const cols = Math.ceil(bounds.width / cell), rows = Math.ceil(bounds.height / cell);
+  const count = cols * rows;
+  const points = Array.from({ length: count }, (_, id) => ({
+    x: x + (id % cols + .5) * cell, y: y + (Math.floor(id / cols) + .5) * cell,
+  }));
+  const index = (p: FacilityPoint) =>
+    Math.max(0, Math.min(rows - 1, Math.floor((p.y - y) / cell))) * cols
+      + Math.max(0, Math.min(cols - 1, Math.floor((p.x - x) / cell)));
+  return { cols, rows, count, points, index };
+}
+const facilityGrid = makeGrid({ x: 0, y: 0, width: 2560, height: 1440 }, 32);
+const STREAM_CELL = 64;
+const STREAM_CLEARANCE = 32; // Maximum standard or elite body in enemyBodyRadius.
+
 /** A shared reverse BFS amortizes route finding across the horde. Local steering
  * still handles other enemies. Clearance covers the largest standard enemy. */
 export class FacilityNavigation {
-  constructor(private readonly geometry?:NavigationGeometry,private readonly clearance=30) {}
+  private readonly grid: ReturnType<typeof makeGrid>;
+  private readonly clearance: number;
+  private readonly component: Int32Array;
+  private readonly walkable: Uint8Array;
+  private readonly distance: Int32Array;
+  private readonly queue: Int32Array;
+  constructor(private readonly geometry?:NavigationGeometry,clearance=30) {
+    // All stream lanes are at least 144 units wide. A single conservative
+    // flow field fits every body, with exact per-body sweeps on actual legs.
+    this.grid = geometry?.streaming ? makeGrid(geometry.bounds, STREAM_CELL) : facilityGrid;
+    this.clearance = geometry?.streaming ? Math.max(STREAM_CLEARANCE, clearance) : clearance;
+    this.component = new Int32Array(this.grid.count);
+    this.walkable = new Uint8Array(this.grid.count);
+    this.distance = new Int32Array(this.grid.count);
+    this.queue = new Int32Array(this.grid.count);
+  }
   private byRadius=new Map<number,FacilityNavigation>();
   private links:number[][]=[];
-  private component=new Int32Array(COUNT);
   private commitments=new WeakMap<object,{wave:number;goal:FacilityPoint;point:FacilityPoint;sample:FacilityPoint;decision?:number;bestRemaining:number;stalled:number}>();
   private wave=-1;private goal=-1;private playerCell=-1;private walls:readonly FacilityRect[]=[];
-  private walkable=new Uint8Array(COUNT);private distance=new Int32Array(COUNT);private queue=new Int32Array(COUNT);private expanded=new Map<number,readonly FacilityRect[]>();
+  private expanded=new Map<number,readonly FacilityRect[]>();
   private clear(a:FacilityPoint,b:FacilityPoint,radius:number):boolean {
-    if(this.geometry&&!clearPolygonTopology(this.geometry,a,b,radius))return false;
+    if(this.geometry&&!this.geometry.streaming&&!clearPolygonTopology(this.geometry,a,b,radius))return false;
     let walls=this.expanded.get(radius);if(!walls){walls=this.walls.map(r=>({x:r.x-radius,y:r.y-radius,width:r.width+radius*2,height:r.height+radius*2}));this.expanded.set(radius,walls);}
     for(let i=0;i<walls.length;i++){const r=walls[i];if(Math.max(a.x,b.x)<r.x||Math.min(a.x,b.x)>r.x+r.width||Math.max(a.y,b.y)<r.y||Math.min(a.y,b.y)>r.y+r.height)continue;if(!clearRectSweep(a,b,radius,this.walls[i]))return false;}return true;
   }
   private closest(p:FacilityPoint,reachable=false,radius=12):number {
-    const center=index(p),col=center%COLS,row=Math.floor(center/COLS);
-    const left=Math.max(0,col-4),right=Math.min(COLS-1,col+4);
-    const top=Math.max(0,row-4),bottom=Math.min(ROWS-1,row+4);
+    const {index,cols,rows,points}=this.grid;
+    const center=index(p),col=center%cols,row=Math.floor(center/cols);
+    const left=Math.max(0,col-4),right=Math.min(cols-1,col+4);
+    const top=Math.max(0,row-4),bottom=Math.min(rows-1,row+4);
     let nearest=-1,nearestScore=Infinity;
     // Most legs can reach the nearest eligible cell. Resolve cheap distances
     // first so the common case only needs one swept clearance probe.
     for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
-      const id=y*COLS+x;if(!this.walkable[id]||(reachable&&(this.goal<0||this.component[id]!==this.component[this.goal])))continue;
-      const q=point(id),d=(p.x-q.x)**2+(p.y-q.y)**2;
+      const id=y*cols+x;if(!this.walkable[id]||(reachable&&(this.goal<0||this.component[id]!==this.component[this.goal])))continue;
+      const q=points[id],d=(p.x-q.x)**2+(p.y-q.y)**2;
       if(d<nearestScore){nearestScore=d;nearest=id;}
     }
-    if(nearest<0||this.clear(p,point(nearest),radius))return nearest;
+    if(nearest<0||this.clear(p,points[nearest],radius))return nearest;
     // A rack or concave edge can block the nearest cell. Keep the original
     // row-major tie break and all remaining continuous clearance checks.
     let best=-1,score=Infinity;
     for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
-      const id=y*COLS+x;if(id===nearest||!this.walkable[id]||(reachable&&(this.goal<0||this.component[id]!==this.component[this.goal])))continue;
-      const q=point(id),d=(p.x-q.x)**2+(p.y-q.y)**2;
+      const id=y*cols+x;if(id===nearest||!this.walkable[id]||(reachable&&(this.goal<0||this.component[id]!==this.component[this.goal])))continue;
+      const q=points[id],d=(p.x-q.x)**2+(p.y-q.y)**2;
       if(d<score&&this.clear(p,q,radius)){score=d;best=id;}
     }return best;
   }
   forRadius(radius:number):FacilityNavigation {
-    if(radius===this.clearance)return this;
+    if(radius===this.clearance||this.geometry?.streaming&&radius<=this.clearance)return this;
     let navigation=this.byRadius.get(radius);
     if(!navigation){
       if(this.byRadius.size>=16)this.byRadius.delete(this.byRadius.keys().next().value!);
@@ -61,20 +91,27 @@ export class FacilityNavigation {
   private buildGrid(wave:number){
     this.expanded.clear();
     this.walls=this.geometry?.blockers??facilityBlockers(wave);
-    this.links=Array.from({length:COUNT},()=>[]);
+    const {points,count,cols}=this.grid;
+    this.links=Array.from({length:count},()=>[]);
     this.component.fill(-1);
-    for(let id=0;id<COUNT;id++){
-      const p=point(id),b=this.geometry?.bounds,r=this.clearance;
+    const r=this.clearance,b=this.geometry?.bounds;
+    const link=(id:number,other:number)=>{
+      if(!this.walkable[other])return;
+      // Streaming solids are at least 80 units across. A 64-unit cardinal
+      // edge with clear endpoints cannot jump one, even at a rounded corner.
+      if(!this.geometry?.streaming&&!this.clear(points[id],points[other],r))return;
+      this.links[id].push(other);
+      this.links[other].push(id);
+    };
+    for(let id=0;id<count;id++){
+      const p=points[id];
       const inside=b?p.x>=b.x+r&&p.y>=b.y+r&&p.x<=b.x+b.width-r&&p.y<=b.y+b.height-r:!circleBlocked(p,r,[]);
       this.walkable[id]=inside&&this.clear(p,p,r)?1:0;
       if(!this.walkable[id])continue;
-      for(const other of neighbors(id)){
-        if(other>=id||!this.walkable[other]||!this.clear(p,point(other),r))continue;
-        this.links[id].push(other);
-        this.links[other].push(id);
-      }
+      if(id%cols>0)link(id,id-1);
+      if(id>=cols)link(id,id-cols);
     }
-    for(let id=0;id<COUNT;id++){
+    for(let id=0;id<count;id++){
       if(!this.walkable[id]||this.component[id]>=0)continue;
       this.component[id]=id;
       this.queue[0]=id;
@@ -88,10 +125,11 @@ export class FacilityNavigation {
   }
 
   private nearestCell(p:FacilityPoint,component?:number,minDistance=0):number {
+    const {points,count}=this.grid;
     let best=-1,score=Infinity;
-    for(let id=0;id<COUNT;id++){
+    for(let id=0;id<count;id++){
       if(!this.walkable[id]||component!==undefined&&this.component[id]!==component)continue;
-      const q=point(id),d=(p.x-q.x)**2+(p.y-q.y)**2;
+      const q=points[id],d=(p.x-q.x)**2+(p.y-q.y)**2;
       if(d<score&&d>=minDistance**2){best=id;score=d;}
     }
     return best;
@@ -101,7 +139,7 @@ export class FacilityNavigation {
   interiorPoint(p:FacilityPoint,minDistance=0):FacilityPoint|undefined {
     if(this.goal<0)return;
     const id=this.nearestCell(p,this.component[this.goal],minDistance);
-    if(id>=0)return {...point(id)};
+    if(id>=0)return {...this.grid.points[id]};
   }
 
   private flood(goal:number){
@@ -119,7 +157,7 @@ export class FacilityNavigation {
   }
 
   prepare(player:FacilityPoint,wave:number):void {
-    const cell=index(player);
+    const cell=this.grid.index(player);
     if(wave===this.wave&&cell===this.playerCell)return;
     this.playerCell=cell;
     if(wave!==this.wave){this.buildGrid(wave);this.wave=wave;this.goal=-1;}
@@ -132,7 +170,9 @@ export class FacilityNavigation {
     if(goal>=0)this.flood(goal);
   }
   waypoint(enemy:FacilityPoint & {radius:number;decisionVersion?:number},player:FacilityPoint,wave:number):FacilityPoint|null {
-    if(enemy.radius!==this.clearance)return this.forRadius(enemy.radius).waypoint(enemy,player,wave);
+    const route=this.forRadius(enemy.radius);
+    if(route!==this)return route.waypoint(enemy,player,wave);
+    const {points}=this.grid;
     this.prepare(player,wave);
     if(this.clear(enemy,player,enemy.radius)){this.commitments.delete(enemy);return null;}
     // Commit to a visible, swept-clear leg while a nearby moving goal jitters
@@ -165,12 +205,12 @@ export class FacilityNavigation {
       const closest=this.nearestCell(player,this.component[current]);
       this.flood(closest);
     }
-    let target=point(current);
+    let target=points[current];
     if(unsweptRecovery){
       let best=this.distance[current];
       for(const candidate of this.links[current]){
         const d=this.distance[candidate];
-        if(d>=0&&d<best){best=d;target=point(candidate);}
+        if(d>=0&&d<best){best=d;target=points[candidate];}
       }
       if(Math.hypot(target.x-enemy.x,target.y-enemy.y)<1&&this.distance[current]===0)return null;
       return {x:target.x,y:target.y};
@@ -178,7 +218,7 @@ export class FacilityNavigation {
     for(let n=0;n<7;n++){
       let next:number|undefined,best=this.distance[current];for(const candidate of this.links[current]){const d=this.distance[candidate];if(d>=0&&d<best){next=candidate;best=d;}}
       if(next===undefined)break;
-      const candidate=point(next);if(!this.clear(enemy,candidate,sweep))break;
+      const candidate=points[next];if(!this.clear(enemy,candidate,sweep))break;
       current=next;target=candidate;
     }
     // Approach the edge of a narrow nook once the last grid cell is reached.

@@ -1,5 +1,5 @@
-import {infiniteHowTo, infiniteLoadout, infiniteRecap} from './infinite';
-import {getInfinite, survivalTime} from '../gameAdapter';
+import {infiniteHowTo, infiniteRecap} from './infinite';
+import {getInfinite, isInfiniteGame, survivalTime} from '../gameAdapter';
 import { createBuild } from '../../game/roguelike/builds';
 import {stationMove} from '../stations/gunnery';
 import type {BuildState} from '../../game/roguelike/types';
@@ -189,13 +189,15 @@ function repeatNext(game:DepthGame,goal:StationLinkId,build:BuildState,depth:num
   }
   return {index:-1,next:escapeHtml(recipeNext(goal,build,depth,offered,edition))};
 }
+// Infinite loops the later sectors. A recipe never runs out of future Caches there.
+const availableCaches=(game:DepthGame,depth:number)=>isInfiniteGame(game)?Infinity:1+laterCacheRooms(game.expedition.run,depth);
 function recipePursuit(game:DepthGame,build:BuildState,depth:number,offered?:(id:StationLinkId)=>string,spread:readonly DraftOffer[]=[],step?:NextStep,signals:readonly RewardSourceId[]=[]){
   if(game.expedition.run.version!==3)return '';
   if(game.repeatCore)return repeatCorePanel(game.repeatCore,build,spread,signals,game.expedition.run.phase==='starting-boon');
   const pin=game.expedition.run.recipePin;
   // A carried Repeat keeps the panel on its recipe, even when another recipe is closer or has a follow-up.
   const repeated=game.repeatRecipe;
-  const caches=1+laterCacheRooms(game.expedition.run,depth),edition=expeditionDealerEdition(game.expedition);
+  const caches=availableCaches(game,depth),edition=expeditionDealerEdition(game.expedition);
   // The pin explanation belongs where a reward is being chosen; the paused Loadout stays a map.
   const choosing=!!offered||spread.length>0;
   const inTime=(id:string)=>recipeInTime(build,id as StationLinkId,caches,edition);
@@ -392,7 +394,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     :owed?`${held.join(' and ')} cannot fire in this version. ${owed}`:'';
   const step=game.cacheStep??undefined;
   const partCard=step?.stage==='part'?offers.findIndex(offer=>offer.key===step.card):-1;
-  const caches=1+laterCacheRooms(run,game.node.depth),dealer=expeditionDealerEdition(game.expedition);
+  const caches=availableCaches(game,game.node.depth),dealer=expeditionDealerEdition(game.expedition);
   // The card the pursuit panel names as the missing part: the follow-up's reservation, else a Repeat's supplier.
   const tradeFor=(offer:DraftOffer,index:number)=>{
     const link=index===partCard?step!.link:partCard<0&&game.repeatRecipe&&!offers.some(item=>item.station===game.repeatRecipe)&&suppliesPart(build,offer,game.repeatRecipe,game.node.depth,dealer)?game.repeatRecipe:undefined;
@@ -480,7 +482,10 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     contractPayout(game),
     recipePursuit(game,build,game.node.depth,undefined,offers,step),
   ].join('');
-  const context=run.bonusDraft?'Bonus pick':`Sector ${String(game.node.depth+1).padStart(2,'0')}${offers.length?' &nbsp; / &nbsp; Choose one':''}`;
+  const infinite=getInfinite(game);
+  const sector=`Sector ${serial(game.node.depth+1)}`;
+  const location=infinite?(starting?'Infinite':`Infinite · Level ${infinite.level}`):sector;
+  const context=run.bonusDraft?'Bonus pick':`${location}${offers.length?' &nbsp; / &nbsp; Choose one':''}`;
   return `<section class="panel choice-panel draft-panel cf-cache screen-enter" data-draft-id="${run.seed}-${game.node.id}-${run.draftRoll??0}-${Number(!!run.bonusDraft)}" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}"><div class="screen-heading"><div><span class="eyebrow">${context}</span><h2>${sourceName}</h2></div><span class="credit-balance" role="status" aria-label="${credits} credits">${icon('credits')}<b>${credits}</b> CR</span></div>
     <div class="choice-grid">${offers.map(card).join('')}</div>
     <div class="cache-sheet" data-cache-sheet>${sheet}</div>
@@ -552,12 +557,13 @@ export function handlingPanel(game: DepthGame, offer: DraftOffer, selected?: Mod
 const guardianPortrait = (id:string) => `<span class="guardian-portrait">${studioImage(`lesson-${id}`)}</span>`;
 
 export function shopScreen(game: DepthGame): string {
+  const infinite=getInfinite(game);
   const run=game.expedition.run, resources=game.combat.snapshot;
   const upgrades=availableAugmentUpgrades(game.expedition.build);
   const projection = getShopProjection(game);
   const gain = (id: string, service: 'heal'|'armor'|'ammo') => {
     const row = projection.resources.find(resource => resource.id === id)!;
-    return row.after[service] - row.free;
+    return Math.ceil(row.after[service]) - Math.ceil(row.free);
   };
   const ammo = ['rifle','shotgun','plasma','rocket'].map(id => gain(id,'ammo'));
   const outcomes = {
@@ -586,7 +592,9 @@ export function shopScreen(game: DepthGame): string {
   const chosen=run.service?.nodeId===run.currentNodeId&&run.service.purchases.includes('rig-return')
     ? [...game.expedition.build.mutations].reverse().find((id):id is AugmentId=>Object.values(TRANSFORMATIVE_AUGMENT_PAIRS).some(pair=>pair.some(augment=>augment===id)))
     : undefined;
-  const services=(upgradesOnly:boolean)=>SERVICE_IDS.filter(id=>id!=='route-ammo'&&id!=='rig-return'&&id!=='final-fitting'&&(id==='upgrade')===upgradesOnly&&(id!=='revive'||game.node.depth===18&&run.version===3))
+  const services=(upgradesOnly:boolean)=>SERVICE_IDS.filter(id=>id!=='route-ammo'&&id!=='rig-return'&&id!=='final-fitting'
+    &&(id==='upgrade')===upgradesOnly&&(!infinite||id!=='ammo'&&id!=='revive')
+    &&(id!=='revive'||game.node.depth===18&&run.version===3))
     .flatMap<{id:(typeof SERVICE_IDS)[number];upgrade?:typeof upgrades[number]}>(id=>id==='upgrade'&&upgrades.length?upgrades.map(upgrade=>({id,upgrade})): [{id,upgrade:undefined}]);
   const cards=(items:ReturnType<typeof services>)=>items.map(({id,upgrade})=>{
     const cost=serviceCost(id,game.node.depth), stock=serviceStock(run,id), enabled=game.canPurchaseService(id,upgrade);
@@ -640,7 +648,7 @@ export function shopScreen(game: DepthGame): string {
     <h3>Free augments</h3>
     ${pair.map(pairOption).join('')}
   </section>`:'';
-  const route=game.node.depth===GUARDIAN_SUPPLY_DEPTH?run.guardianRoute:undefined;
+  const route=!infinite&&game.node.depth===GUARDIAN_SUPPLY_DEPTH?run.guardianRoute:undefined;
   const supply=route?GUARDIAN_SUPPLIES[route]:undefined;
   const supplyCost=serviceCost('route-ammo',game.node.depth);
   const supplyStock=serviceStock(run,'route-ammo');
@@ -654,10 +662,10 @@ export function shopScreen(game: DepthGame): string {
       ${serviceArt("route-ammo")} ${supply.name} <span class="requisition-gain">+${supply.rounds}</span><span class="requisition-price">${supplyCost} <small>CR</small></span>${supplyStatus?`<span class="requisition-status">${supplyStatus}</span>`:''}
     </button>
   </section>`:'';
-  const badge=(name:string,value:number,label:string)=>`<span class="resource-badge" data-resource="${name}" title="${label}" aria-label="${value} ${label}">${icon(name)}<b>${value}</b></span>`;
+  const badge=(name:string,value:number,label:string)=>`<span class="resource-badge" data-resource="${name}" title="${label}" aria-label="${Math.ceil(value)} ${label}">${icon(name)}<b>${Math.ceil(value)}</b></span>`;
   return `<section class="panel requisition-panel screen-enter" data-reward-step="cards" data-reward-source="${game.node.reward}" aria-labelledby="requisition-title">
     <header class="requisition-header">
-      <div>${tag(`SECTOR ${serial(game.node.depth+1)} / ${total(game)}`)}<h2 id="requisition-title">Supply Requisition</h2>${contractPayout(game)}</div>
+      <div>${tag(infinite?`LEVEL ${infinite.level}`:`SECTOR ${serial(game.node.depth+1)} / ${total(game)}`)}<h2 id="requisition-title">Supply Requisition</h2>${contractPayout(game)}</div>
       <div class="requisition-resources" role="status">${badge('health',resources.health,'health')}${badge('armor',resources.armor,'armor')}${badge('medkit',resources.medkits,'medkits')}${badge('grenade',resources.grenades,'grenades')}<span class="resource-badge requisition-credits" aria-label="${resources.credits} credits">${icon('credits')}<b>${resources.credits}</b> CR</span></div>
     </header>
     <div class="requisition-stock" tabindex="0" role="region" aria-label="Available stock">
@@ -951,10 +959,10 @@ export type PauseTab = 'resume'|'loadout'|'weapons'|'settings'|'controls';
 export function pauseScreen(game: DepthGame, active: PauseTab, settings: string, graphicsLost: boolean): string {
   const room = ROOM_TEMPLATES[game.node.templateId].name;
   const infinite = getInfinite(game);
-  const location = infinite ? `Infinite · ${escapeHtml(infinite.arena)}` : `${serial(game.node.depth+1)} / ${total(game)} · ${room}`;
+  const location = infinite ? `Infinite · ${escapeHtml(infinite.arena)} [${infinite.col}, ${infinite.row}]` : `${serial(game.node.depth+1)} / ${total(game)} · ${room}`;
   const note = infinite ? 'Leaving ends this run. Your expedition checkpoint stays safe.' : game.checkpointWarning || (game.checkpointNote.startsWith('Checkpoint saved') ? 'Checkpoint saved · leaving resumes last room boundary' : 'No checkpoint yet · clear this room to save');
   const resume = infinite ? infiniteRecap(infinite,survivalTime(game.elapsed),game.kills) + infiniteHowTo(infinite) : `<div class="resume-content">${roomBackdrop(game.node.templateId)}${marinePortrait(getAbilities(game)?.rig??'breacher','pause-marine')}<div class="resume-coordinate">${serial(game.node.depth+1)}<span>/ ${total(game)}<small>SECTORS</small></span></div><div><h3>${room}</h3><p class="resume-objective">${escapeHtml(game.storyRoom?.objective??'')}</p><p>${escapeHtml(game.storyRoom?conciseStoryStatus(game.storyStatus):'')}</p><p class="resume-run-state">${game.combat.snapshot.health} health · ${game.combat.snapshot.credits} credits${game.expedition.build.mutations.length?` · ${game.expedition.build.mutations.length} boons`:''}</p></div></div>${pauseRoomRecords(game)}`;
-  const panel = active==='resume'?resume:active==='loadout'?(infinite?infiniteLoadout(infinite):buildIcons(game)):active==='weapons'?pauseWeapons(game):active==='settings'?settings:(infinite?infiniteHowTo(infinite):'')+controlsScreen();
+  const panel = active==='resume'?resume:active==='loadout'?buildIcons(game):active==='weapons'?pauseWeapons(game):active==='settings'?settings:(infinite?infiniteHowTo(infinite):'')+controlsScreen();
   return `<section class="panel pause-panel screen-enter"><div class="screen-heading"><h2>${graphicsLost?'Restoring graphics…':'Paused'}</h2><span class="pause-location">${icon('pause')} ${location}</span></div><div class="pause-tabs" role="tablist" aria-label="Pause menu">${(['resume','loadout','weapons','settings','controls'] as const).map(tab=>`<button id="tab-${tab}" role="tab" data-tab="${tab}" data-pause-tab="${tab}" aria-selected="${active===tab}" aria-controls="pause-tabpanel" tabindex="${active===tab?'0':'-1'}">${icon(({resume:'pause',loadout:'loadout',weapons:'rifle',settings:'settings',controls:'keyboard'})[tab])}${tab==='resume'?'Mission':tab}</button>`).join('')}</div><div id="pause-tabpanel" role="tabpanel" aria-labelledby="tab-${active}" tabindex="0">${panel}</div><footer class="pause-footer"><button id="resume" class="primary" ${graphicsLost?'disabled':''}>Resume <kbd>Esc</kbd></button>${graphicsLost?'<button id="recover" class="secondary">Reload game</button>':''}<button id="menu" class="quiet">${infinite?'End run':'Return to title'} ${arrow()}</button><p class="save-note" role="status" title="${escapeHtml(infinite?note:game.checkpointNote)}">${escapeHtml(note)}</p></footer></section>`;
 }
 
