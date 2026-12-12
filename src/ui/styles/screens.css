@@ -2,7 +2,7 @@
 @import './boon-cards.css';
 /* Precision Deep-Space Telemetry — shared overlay base and run-flow components.
    Owner: Worker 3. Front-door families (title, drawers, controls, rig select,
-   pause shell, difficulty, recovery) live in front-door.css. Feature sheets:
+   difficulty, recovery) live in front-door.css. Pause lives in pause.css.
    boon-cards.css (drafts), requisition.css (supply), route-vignettes.css (route),
    results.css (debrief). See UI_DESIGN_SPEC.md §5, §7. */
 
@@ -16,11 +16,6 @@
 }
 #overlay.menu-overlay:has(.title-screen[data-menu-presentation='cinematic']) { background: transparent; }
 #overlay.modal-overlay { align-items: safe center; justify-content: center; padding: 24px 40px; }
-#overlay.modal-overlay:has(.pause-panel) { align-items: flex-start; --pause-top: clamp(24px, 6.5vh, 80px); --pause-bottom: clamp(8px, calc(80px - var(--pause-top)), 24px); padding-block: var(--pause-top) var(--pause-bottom); }
-@media (max-height: 800px) {
-  #overlay.modal-overlay:has(.pause-panel) { --pause-top: 20px; --pause-bottom: 24px; }
-}
-
 /* ---------- Modal panel (§7.1) ---------- */
 #overlay .panel {
   position: relative;

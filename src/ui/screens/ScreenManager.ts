@@ -596,7 +596,9 @@ export function createScreens(context: ScreenContext) {
         const panel=root.firstElementChild as HTMLElement|null;
         if(panel) {panel.tabIndex=-1;panel.focus({preventScroll:true});}
       } else {
-        root.querySelector<HTMLElement>('button:not(:disabled), a[href], [tabindex="0"]')?.focus({preventScroll:true});
+        // Reopening pause keeps its last tab. Follow the tablist's roving
+        // tabindex so keyboard focus and the selected panel agree.
+        root.querySelector<HTMLElement>('button:not(:disabled):not([tabindex="-1"]), a[href], [tabindex="0"]')?.focus({preventScroll:true});
       }
     }
     if(!graphicsBlocked&&status!==previousStatus&&status==='reward'&&game.rewardOffers.length) revealDraft();

@@ -204,28 +204,10 @@
   #overlay .route-briefing .route-option-visual .route-illustration { height: auto; aspect-ratio: 1120 / 476; max-height: 30vh; }
 }
 
-#overlay .pause-panel .pause-tabs button { display: inline-flex; gap: 8px; align-items: center; padding-inline: clamp(10px,1.4vw,25px); }
-#overlay .pause-panel .pause-tabs .icon { width: 20px; height: 20px; }
-#overlay .pause-panel .pause-tabs button[aria-selected=true] { color: var(--signal-light); background: linear-gradient(transparent,#ff884b12); border-bottom-color: var(--signal); }
-#overlay .pause-panel .pause-tabs button:focus-visible { outline-color: var(--paper); }
-#overlay .pause-panel .resume-content, #overlay .cf-ending .debrief-heading {
+#overlay .cf-ending .debrief-heading {
   position: relative; overflow: hidden; isolation: isolate; background: linear-gradient(110deg,#22303b,#131c23);
 }
-#overlay .pause-panel .resume-content {
-  grid-template-columns: min(24vw,34vh) auto minmax(0,1fr); gap: clamp(14px,1.8vw,36px);
-  margin-bottom: 16px; padding: 0 clamp(16px,2vw,36px) 0 0; border: 1px solid #aac2d22e;
-}
 #overlay .room-backdrop { position: absolute; inset: 0; height: 100%; width: 100%; object-fit: cover; z-index: -1; }
-#overlay .pause-panel .resume-content .room-backdrop {
-  opacity: .54; mask-image: linear-gradient(90deg,black,#0001 44%,#0001 70%,#0007);
-}
-#overlay .pause-panel .resume-content > .pause-marine { display: block; width: 100%; height: min(24vw,34vh); margin: 0; }
-#overlay .pause-panel .resume-content > .pause-marine img { width: 100%; height: 100%; object-fit: contain; }
-#overlay .pause-panel .resume-coordinate { color: var(--signal-light); }
-#overlay .pause-panel .resume-content h3 { font: 700 clamp(25px,2.4vw,44px)/1.05 var(--font-display); color: var(--paper); }
-#overlay .pause-panel .resume-content p { color: #c1cdd4; line-height: 1.32; text-wrap: pretty; }
-#overlay .pause-panel .resume-content .resume-run-state { color: var(--paper); font-weight: 600; margin: 14px 0 0; }
-#overlay .pause-panel .pause-footer .save-note { color: #b6c4cd; }
 #overlay .pause-panel .division-loadout .build-socket { padding: 12px; gap: 6px; background: linear-gradient(155deg,color-mix(in srgb,var(--division) 12%,#172029),#111a22); }
 #overlay .pause-panel .division-loadout .build-socket-art { height: clamp(45px,8.4vh,90px); }
 #overlay .pause-panel .division-loadout .build-socket-art svg { max-height: 100%; margin: 0; }
@@ -233,13 +215,6 @@
 #overlay .pause-panel .division-loadout .build-socket small { font-size: clamp(12px,1vw,17px); }
 #overlay .pause-panel .division-loadout .build-divisions h3 { font: 600 clamp(19px,1.6vw,28px)/1.08 var(--font-display); }
 #overlay .pause-panel :is(.build-socket,.build-divisions > *,details,.recipe-pursuit) { border-radius: var(--radius); }
-@media (max-height: 650px) {
-  #overlay .pause-panel .resume-content { grid-template-columns: 134px auto minmax(0,1fr); }
-  #overlay .pause-panel .resume-content > .pause-marine { height: 134px; }
-  #overlay .pause-panel .resume-content .resume-run-state { margin-bottom: 5px; }
-  #overlay .pause-panel .resume-content p { font-size: 13px; }
-}
-
 #overlay .debrief-panel.cf-ending[data-outcome=dead] { background: #10191ff7; border-color: #96aeb940; }
 #overlay .debrief-panel.cf-ending[data-outcome=dead] .debrief-heading { border-left: 3px solid #ff8059; padding: clamp(18px,3vw,54px); }
 #overlay .debrief-panel.cf-ending .debrief-heading .room-backdrop {
@@ -281,8 +256,6 @@
 #overlay .requisition-panel [data-pair-pending=true] .requisition-item .requisition-price { font-size: 17px; }
 #overlay .requisition-panel [data-pair-pending=true] .requisition-status { white-space: normal; }
 #overlay .requisition-panel .requisition-price small { letter-spacing: .03em; }
-#overlay .pause-panel .resume-content .resume-objective { color: var(--paper); font-size: clamp(16px,1.3vw,23px); margin: 8px 0; }
-#overlay .pause-panel #resume kbd { color: inherit; background: transparent; border-color: #3a211b88; font: 600 13px/1.1 var(--font-body); }
 #overlay .debrief-heading .debrief-marine {
   display: block; position: absolute; right: 3%; height: 120%; top: -3%; width: 35%;
   filter: saturate(.58) drop-shadow(-8px 8px 10px #03080ce6); z-index: -1;

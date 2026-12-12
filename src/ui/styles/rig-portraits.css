@@ -85,7 +85,6 @@
   border-radius: var(--radius-panel);
   background: radial-gradient(ellipse, color-mix(in srgb, var(--element) 14%, transparent), transparent 70%);
 }
-#overlay .resume-content > .pause-marine { width: 128px; height: 128px; align-self: center; }
 #overlay .debrief-rig .marine-portrait { width: 98px; height: 98px; }
 #overlay .debrief-build > .record-marine { float: right; width: 90px; height: 90px; margin: -12px -8px 4px 8px; }
 
@@ -108,7 +107,6 @@
   #overlay .rig-panel:has(.rig-inspect[open]) .rig-identity-copy p { margin-bottom: 8px; }
 
   #overlay .loadout-rig .marine-portrait { width: 72px; height: 72px; }
-  #overlay .resume-content > .pause-marine { width: 104px; height: 104px; }
   #overlay .debrief-rig .marine-portrait { width: 68px; height: 68px; }
   #overlay .debrief-build > .record-marine { width: 64px; height: 64px; margin-top: -8px; }
 }

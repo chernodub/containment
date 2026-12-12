@@ -51,10 +51,6 @@ export class RoomCombatFraming {
   private floorProjectionBottom = -1;
   private floorViewportTop = -1;
   private floorViewportBottom = -1;
-  private roomLeft = 0;
-  private roomTop = 0;
-  private roomRight = 0;
-  private roomBottom = 0;
   private hadInsets = false;
   private readonly room = {left:0, top:0, right:0, bottom:0};
   private readonly deck = {left:0, top:0, right:0, bottom:0};
@@ -135,16 +131,12 @@ export class RoomCombatFraming {
     const {left, top, right, bottom} = this.room;
     const hasInsets = viewport.left > -.9999 || viewport.right < .9999 || viewport.top < .9999 || viewport.bottom > -.9999;
     const teleported = this.ready && isZeroDt && Math.hypot(playerX - this.lastPlayerX, playerZ - this.lastPlayerZ) > 4;
-    const fresh = !this.ready || teleported || Math.abs(this.roomLeft-left)>1e-6 || Math.abs(this.roomTop-top)>1e-6 ||
-      Math.abs(this.roomRight-right)>1e-6 || Math.abs(this.roomBottom-bottom)>1e-6 ||
-      (snapOnInsetInit && !this.hadInsets && hasInsets);
+    // loadRoom resets framing explicitly. Infinite slides the loaded bounds
+    // around a moving marine, so keep the follow spring and aim lead intact.
+    const fresh = !this.ready || teleported || (snapOnInsetInit && !this.hadInsets && hasInsets);
     this.lastPlayerX = playerX;
     this.lastPlayerZ = playerZ;
     this.ready = true;
-    this.roomLeft = left;
-    this.roomRight = right;
-    this.roomTop = top;
-    this.roomBottom = bottom;
     this.hadInsets = hasInsets;
 
     this.savedPosition.copy(camera.position);

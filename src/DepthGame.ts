@@ -3154,7 +3154,7 @@ export class DepthGame {
   }
   this.mutations.pruneInfiniteHistory(this.bullets);
   this.syncOverclock();
-  if(run.ready(ms)){
+  if(run.tryLevelUp()){
    this.expedition=completeExpeditionRoom(this.expedition,this.combat.getRunResources());
    this.presentation.flush();
    this.status='reward';

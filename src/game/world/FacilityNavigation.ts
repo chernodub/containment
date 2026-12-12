@@ -1,4 +1,5 @@
 import { circleBlocked, facilityBlockers, clearRectSweep } from './facilityGeometry';
+import { overlapsBlocker } from './expeditionGeometry';
 import type { FacilityPoint, FacilityRect } from './facilityLayout';
 import {clearPolygonTopology,type PolygonTopology} from './polygonGeometry';
 export type NavigationGeometry = Readonly<{
@@ -88,25 +89,45 @@ export class FacilityNavigation {
     return navigation;
   }
 
+  /** The streamed deck has a rectangular perimeter. Visit only the cells
+   * within one body radius of each wall, including its rounded corners. */
+  private markStreamWalls(){
+    const {index,points,cols}=this.grid;
+    const r=this.clearance;
+    this.walkable.fill(1);
+    for (const wall of this.walls){
+      const start=index({x:wall.x-r,y:wall.y-r});
+      const end=index({x:wall.x+wall.width+r,y:wall.y+wall.height+r});
+      const span=(end % cols) - (start % cols);
+      for(let row=start;row<=end;row+=cols){
+        for(let id=row;id<=row+span;id++){
+          if(overlapsBlocker(points[id],wall,r,r*r))this.walkable[id]=0;
+        }
+      }
+    }
+  }
+
   private buildGrid(wave:number){
     this.expanded.clear();
     this.walls=this.geometry?.blockers??facilityBlockers(wave);
     const {points,count,cols}=this.grid;
     this.links=Array.from({length:count},()=>[]);
     this.component.fill(-1);
-    const r=this.clearance,b=this.geometry?.bounds;
+    const r=this.clearance,b=this.geometry?.bounds,streaming=this.geometry?.streaming;
+    if(streaming)this.markStreamWalls();
     const link=(id:number,other:number)=>{
       if(!this.walkable[other])return;
       // Streaming solids are at least 80 units across. A 64-unit cardinal
       // edge with clear endpoints cannot jump one, even at a rounded corner.
-      if(!this.geometry?.streaming&&!this.clear(points[id],points[other],r))return;
+      if(!streaming&&!this.clear(points[id],points[other],r))return;
       this.links[id].push(other);
       this.links[other].push(id);
     };
     for(let id=0;id<count;id++){
       const p=points[id];
       const inside=b?p.x>=b.x+r&&p.y>=b.y+r&&p.x<=b.x+b.width-r&&p.y<=b.y+b.height-r:!circleBlocked(p,r,[]);
-      this.walkable[id]=inside&&this.clear(p,p,r)?1:0;
+      if(!inside)this.walkable[id]=0;
+      else if(!streaming)this.walkable[id]=this.clear(p,p,r)?1:0;
       if(!this.walkable[id])continue;
       if(id%cols>0)link(id,id-1);
       if(id>=cols)link(id,id-cols);
