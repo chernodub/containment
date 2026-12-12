@@ -59,7 +59,6 @@
   letter-spacing: var(--tracking-eyebrow);
   text-transform: uppercase;
 }
-#overlay .stock-summary { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
 #overlay .requisition-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 #overlay .requisition-upgrades { padding-left: 16px; border-left: 1px solid var(--hairline); }
 #overlay .requisition-upgrades .requisition-grid { grid-template-columns: minmax(0, 1fr); }
@@ -203,18 +202,6 @@
 #overlay .supply-transformation small { display: block; color: var(--muted); font-size: var(--text-xs); }
 #overlay .supply-comparison .supply-transformation:last-child small::before { content: '→'; margin-right: 5px; color: var(--recovery); font-weight: 600; }
 #overlay .supply-transformation .ability-vignette { display: block; width: 100%; height: 43px; margin: 2px 0 0; color: var(--recovery); }
-
-/* While the free pair is pending, paid stock collapses to a one-line summary. */
-#overlay .requisition-groups[data-pair-pending=true]:not(:focus-within):not(:hover) { grid-template-columns: 1fr; gap: 4px; opacity: 0.74; }
-#overlay .requisition-groups[data-pair-pending=true]:not(:focus-within):not(:hover) .requisition-grid,
-#overlay .requisition-groups[data-pair-pending=true]:not(:focus-within):not(:hover) .route-supply {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-#overlay .requisition-groups:is(:focus-within, :hover) .stock-summary { display: none; }
 
 /* ---------- Guardian route supply (Coolant Plant) ---------- */
 #overlay .route-supply {

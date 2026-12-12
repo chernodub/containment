@@ -26,6 +26,10 @@ const roomCrops = new Set<string>([
   'overload-floor',
 ]);
 
+export function roomBackdrop(template: TemplateId): string {
+  return roomCrops.has(template) ? studioImage(`route-${template}`, 'room-backdrop', 1120, 476) : '';
+}
+
 export function routeVignette(template: TemplateId, key?: string, threat?: string): string {
   const subject = threat ? `threat-${threat}`
     : key && Object.hasOwn(AUGMENT_UPGRADE_RULES,key) ? `workshop-${key}` : key ?? template;

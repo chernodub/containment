@@ -1,4 +1,5 @@
 import { playerFacingText, playerFacingStat } from '../units';
+import {icon} from '../icons';
 import {hudLayoutRevision} from './layout';
 import { ABILITY_CATALOG } from '../../game/abilities/catalog';
 import type { AbilityId, AbilitySlot } from '../../game/abilities/contract';
@@ -76,7 +77,9 @@ export class AbilityHints {
       return;
     }
     const definition = ABILITY_CATALOG[id];
-    const name = document.createElement('b'); name.textContent = definition.name;
+    const name = document.createElement('b');
+    name.innerHTML = icon(id);
+    name.append(definition.name);
     const rules = document.createElement('span'); rules.textContent = playerFacingText(definition.description);
     const stats = document.createElement('small'); stats.textContent = definition.stats.map(stat => `${stat.label}: ${playerFacingStat(stat.label, stat.value)}`).join(' · ');
     hint.node.replaceChildren(name, rules, stats);

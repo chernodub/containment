@@ -2,7 +2,7 @@
    onboarding.ts sets left to the capsule centre (relative to the bar), so the
    translateX(-50%) anchor is positional, not an arrival animation. */
 #hud .contextual-onboarding {
-  --onboarding-accent: var(--accent);
+  --onboarding-accent: var(--signal-light);
   position: absolute;
   z-index: 20;
   left: 50%;

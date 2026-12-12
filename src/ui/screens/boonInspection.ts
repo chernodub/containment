@@ -8,20 +8,44 @@ export function installBoonInspection(root: HTMLElement): () => void {
   const held = new Set<string>();
   let pinned: HTMLElement | null = null;
   let lastCard: HTMLElement | null = null;
+  const choices = () => [...root.querySelectorAll<HTMLElement>('[data-reward-step="cards"] [data-mutation]')];
   function syncButton(): void {
-    for (const button of root.querySelectorAll<HTMLElement>('[data-cache-details]')) button.setAttribute('aria-pressed', String(Boolean(pinned)));
+    const button = root.querySelector<HTMLElement>('[data-cache-details]');
+    if (!button) return;
+    const label = pinned ? 'Close details' : 'Details';
+    button.setAttribute('aria-pressed', String(Boolean(pinned)));
+    button.setAttribute('aria-label', label);
+    button.title = label;
+    const text = button.querySelector('[data-details-label]');
+    if (text) text.textContent = label;
+    const index = root.querySelector('[data-card-index]');
+    const cards = choices();
+    if (index) index.textContent = pinned ? `${cards.indexOf(pinned) + 1} / ${cards.length}` : '';
   }
   function clearPinned(): void {
     if (pinned) delete pinned.dataset.inspect;
     pinned = null;
     syncButton();
   }
-  /** Details opens on the card in hand: the focused one, else the one last focused, else the first. */
+  /** A pointer or focus can establish the current card before the footer gets focus. */
   function pinCard(card: HTMLElement | null): void {
     const target = card ?? (lastCard && root.contains(lastCard) ? lastCard : root.querySelector<HTMLElement>('[data-reward-step="cards"] [data-mutation]'));
     if (!target) return;
-    pinned = target; target.dataset.inspect = 'true';
+    if (pinned !== target) {
+      if (pinned) delete pinned.dataset.inspect;
+      const detail = target.querySelector<HTMLElement>('.boon-inspect-detail');
+      if (detail) detail.scrollTop = 0;
+    }
+    pinned = lastCard = target;
+    target.dataset.inspect = 'true';
     syncButton();
+  }
+  function compare(current: HTMLElement, step: number, focus: boolean): void {
+    const cards = choices();
+    if (!cards.includes(current)) return;
+    const next = cards[(cards.indexOf(current) + step + cards.length) % cards.length];
+    if (pinned) pinCard(next);
+    if (focus) next.focus({preventScroll: true});
   }
   function sync(): void {
     document.body.dataset.inspect = String(held.size > 0);
@@ -34,17 +58,24 @@ export function installBoonInspection(root: HTMLElement): () => void {
     }
     const target = event.target instanceof HTMLElement ? event.target : null;
     const card = target?.closest<HTMLElement>('[data-mutation]');
-    if (card && root.contains(card)) lastCard = card;
+    if (!event.altKey && !event.metaKey && !event.ctrlKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      const current = pinned ?? card;
+      if (current && root.contains(current) && !target?.closest('.cache-sheet')) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        compare(current, event.key === 'ArrowRight' ? 1 : -1, true);
+        return;
+      }
+    }
     const cacheKey = Boolean(target && root.contains(target) && !root.querySelector('.handling-fit') && root.querySelector('[data-cache-details]'));
     if ((pinned || card && root.contains(card) || cacheKey) && (event.code === 'KeyI' || event.key.toLowerCase() === 'i')) {
       event.preventDefault();
       if (event.repeat) return;
       if (pinned) clearPinned();
-      else pinCard(card && root.contains(card) ? card : null);
+      else pinCard(null);
     } else if (dismissesBoonInspection(event.key, Boolean(root.querySelector('[data-reward-step="cards"] [data-mutation]')), Boolean(pinned || held.size))) {
       clearPinned(); held.clear(); sync();
       event.preventDefault(); event.stopImmediatePropagation();
-    } else if ((pinned || held.size && (card && root.contains(card) || root.querySelector('[data-mutation]:hover'))) && !(target?.closest('.cache-sheet, [data-cache-details]') && (event.key === 'Enter' || event.key === ' ')) && (/^[1-3rx]$/i.test(event.key)||/^Digit[1-3]$/.test(event.code)||event.code==='KeyR'||event.code==='KeyX'||event.key==='Enter'||event.key===' ')) {
+    } else if ((pinned || held.size && (card && root.contains(card) || root.querySelector('[data-mutation]:hover'))) && !(target?.closest('.cache-sheet, [data-cache-details], [data-compare]') && (event.key === 'Enter' || event.key === ' ')) && (/^[1-3rx]$/i.test(event.key)||/^Digit[1-3]$/.test(event.code)||event.code==='KeyR'||event.code==='KeyX'||event.key==='Enter'||event.key===' ')) {
       event.preventDefault(); event.stopImmediatePropagation();
     } else if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) {
       const inspected = pinned ?? (held.size ? card ?? root.querySelector<HTMLElement>('[data-mutation]:hover') : null);
@@ -62,6 +93,13 @@ export function installBoonInspection(root: HTMLElement): () => void {
     sync();
   }
   function onClick(event: MouseEvent): void {
+    const direction = event.target instanceof Element && event.target.closest<HTMLElement>('[data-compare]')?.dataset.compare;
+    if (pinned && root.contains(pinned) && direction) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      compare(pinned, Number(direction), false);
+      return;
+    }
+    if (pinned && !root.contains(pinned)) clearPinned();
     const toggle = event.target instanceof Element ? event.target.closest('[data-cache-details]') : null;
     if (toggle) {
       event.preventDefault(); event.stopImmediatePropagation();
@@ -83,6 +121,17 @@ export function installBoonInspection(root: HTMLElement): () => void {
       event.preventDefault(); event.stopImmediatePropagation();
     }
   }
+  function remember(event: Event): void {
+    // Pinning a recipe rebuilds the entire draft. Focus can arrive on the new
+    // cards before the next keydown, and must not reopen the discarded sheet.
+    if (pinned && !root.contains(pinned)) clearPinned();
+    const card = event.target instanceof Element && event.target.closest<HTMLElement>('[data-mutation]');
+    if (!card) return;
+    if (!pinned) lastCard = card;
+    else if (event.type === 'focusin' && pinned !== card) pinCard(card);
+  }
+  root.addEventListener('pointerover', remember);
+  root.addEventListener('focusin', remember);
   function reset(): void { clearPinned(); held.clear(); sync(); }
   document.addEventListener('keydown', onKeyDown, true);
   document.addEventListener('keyup', onKeyUp);
@@ -93,6 +142,8 @@ export function installBoonInspection(root: HTMLElement): () => void {
     delete document.body.dataset.inspect;
     document.removeEventListener('keydown', onKeyDown, true);
     document.removeEventListener('keyup', onKeyUp);
+    root.removeEventListener('pointerover', remember);
+    root.removeEventListener('focusin', remember);
     root.removeEventListener('click', onClick, true);
     window.removeEventListener('blur', reset);
   };

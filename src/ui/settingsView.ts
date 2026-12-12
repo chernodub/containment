@@ -35,7 +35,7 @@ export function graphicsOptionCopy(key: string, metadata?: OptionCopy): {label: 
 
 const idFor = (key: string) => `setting-${key.replace('.', '-')}`;
 function slider(key: string, label: string, value: number, {minimum = 0, id = idFor(key), hint = ''} = {}): string {
-  return `<input id="${id}" data-setting="${key}" type="range" min="${minimum}" max="100" step="1" value="${Math.round(value * 100)}" aria-label="${escape(label)}"${hint ? ` title="${escape(hint)}"` : ''}><output ${key === 'master' ? 'id="volume-value" ' : ''}for="${id}">${percent(value)}</output>`;
+  return `<input id="${id}" data-setting="${key}" type="range" style="--level:${100*(Math.round(value*100)-minimum)/(100-minimum)}%" min="${minimum}" max="100" step="1" value="${Math.round(value * 100)}" aria-label="${escape(label)}"${hint ? ` title="${escape(hint)}"` : ''}><output ${key === 'master' ? 'id="volume-value" ' : ''}for="${id}">${percent(value)}</output>`;
 }
 function choice(key: string, label: string, value: string, choices: readonly (readonly [string, string])[], hint = ''): string {
   const id = idFor(key);

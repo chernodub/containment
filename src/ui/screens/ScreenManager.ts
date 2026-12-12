@@ -1,3 +1,5 @@
+import {marinePortrait} from './rigPortraits';
+import {missionBadge} from '../icons/insignia';
 import {recipeGoalValue, repeatCoreOf, repeatFit} from '../repeatCore';
 import { isStationLinkId, stationCard, type StationLinkId } from '../../game/roguelike/stations';
 import {noteModuleFit} from '../hud/moduleFitNotice';
@@ -83,12 +85,17 @@ export function createScreens(context: ScreenContext) {
   const liaisonCards=()=>{
     if(!fieldRecord.runs)return '';
     const progress=liaisonProgress(fieldRecord), selected=activeLiaison()??'none';
-    return `<section class="mission-liaisons" aria-labelledby="liaison-title"><h3 id="liaison-title">Division Liaison</h3><p>Optional. A liaison steers your Caches toward one Division. It adds no stats; your first Resonance just comes sooner.</p><div class="liaison-cards"><button id="liaison-none" data-liaison="none" aria-pressed="${selected==='none'}"><b>None</b><span>Let the expedition deal your Caches.</span></button>${CORE_DIVISION_IDS.map(id=>{
-      const division=DIVISIONS[id], {count,unlocked}=progress[id], tactical=ABILITY_CATALOG[RIG_CATALOG[id].abilities.tactical].name;
-      return `<button id="liaison-${id}" data-liaison="${id}" aria-pressed="${selected===id}" ${unlocked?'':'aria-disabled="true"'} style="--division:${division.color}"><b>${division.name}</b>${unlocked?`<span>Starting Cache always offers ${tactical}. ${division.short} Caches come more often until its Resonance is active.</span>`:`<small>Locked</small><span>${count} / ${LIAISON_THRESHOLD} ${division.short} cards taken</span><progress aria-label="${division.short} cards taken" value="${count}" max="${LIAISON_THRESHOLD}"></progress>`}</button>`;
-    }).join('')}</div></section>`;
+    const info=selected==='none'?`No preferred Division. Take ${LIAISON_THRESHOLD} cards from a Division to unlock its liaison.`:
+      `Start with a guaranteed ${ABILITY_CATALOG[RIG_CATALOG[selected].abilities.tactical].name} offer. More ${DIVISIONS[selected].short} Caches appear until Resonance activates.`;
+    return `<section class="mission-liaisons" aria-labelledby="liaison-title"><h3 id="liaison-title">Division Liaison</h3>
+      <div class="liaison-cards"><button id="liaison-none" data-liaison="none" aria-pressed="${selected==='none'}">${icon('reload')}<b>None</b><span>Open draw</span></button>${CORE_DIVISION_IDS.map(id=>{
+        const division=DIVISIONS[id], {count,unlocked}=progress[id], tactical=RIG_CATALOG[id].abilities.tactical;
+        return `<button id="liaison-${id}" data-liaison="${id}" aria-pressed="${selected===id}" ${unlocked?'':'aria-disabled="true"'} style="--division:${division.color}">
+          ${marinePortrait(id)}<b>${division.short}</b>
+          <span>${unlocked?icon(tactical)+ABILITY_CATALOG[tactical].name:`${icon('lock')}<span class="sr-only">Locked. Cards taken </span>${count} / ${LIAISON_THRESHOLD}`}</span></button>`;
+      }).join('')}</div><p role="status">${info}</p></section>`;
   };
-  const difficultyCards = () => `<section class="panel difficulty-panel" aria-labelledby="difficulty-title"><h2 id="difficulty-title">Mission Profile</h2><div class="difficulty-cards">${modes.map((mode,index)=>`<button id="difficulty-${mode}" data-difficulty="${mode}" aria-pressed="${selectedDifficulty===mode}"><b>${['Story','Standard','Veteran'][index]}</b><span>${['More healing, gentler enemy pressure.','The balanced, intended expedition challenge.','Fiercer attacks, scarce breathing room.'][index]}</span></button>`).join('')}</div>${liaisonCards()}<div class="difficulty-actions"><button id="difficulty-back" class="quiet">Back</button><button id="difficulty-begin" class="primary">Begin expedition ${icon('arrow','screen-arrow')}</button></div></section>`;
+  const difficultyCards = () => `<section class="panel difficulty-panel" aria-labelledby="difficulty-title"><span class="eyebrow">Expedition difficulty</span><h2 id="difficulty-title">Mission Profile</h2><div class="difficulty-cards">${modes.map((mode,index)=>`<button id="difficulty-${mode}" data-difficulty="${mode}" aria-pressed="${selectedDifficulty===mode}">${missionBadge(index)}<b>${['Story','Standard','Veteran'][index]}</b><span>${['More healing, gentler enemy pressure.','Balanced combat and recovery.','Fiercer attacks, scarce breathing room.'][index]}</span></button>`).join('')}</div>${liaisonCards()}<div class="difficulty-actions"><button id="difficulty-back" class="quiet">Back</button><button id="difficulty-begin" class="primary">Begin expedition ${icon('arrow','screen-arrow')}</button></div></section>`;
   let settingsOpen = false;
   let creditsOpen = false;
   let controlsOpen = false;
@@ -319,7 +326,7 @@ export function createScreens(context: ScreenContext) {
     listen('difficulty-confirm',()=>{game.setDifficulty(pendingDifficulty as typeof modes[number]);pendingDifficulty='';syncScreen(true);});
     listen('continue',()=>{playUiCue(audio,'confirm');start(true);});
     listen('settings',()=>{settingsOpen=!settingsOpen; creditsOpen=false; controlsOpen=false; playUiCue(audio,'tab'); syncScreen(true);if(settingsOpen)el('close-drawer')?.focus();});
-    listen('menu-credits',()=>{creditsOpen=!creditsOpen; settingsOpen=false; controlsOpen=false; playUiCue(audio,'tab'); syncScreen(true);if(creditsOpen)el('close-drawer')?.focus();});
+    listen('menu-credits',()=>{creditsOpen=!creditsOpen; settingsOpen=false; controlsOpen=false; playUiCue(audio,'tab'); syncScreen(true);if(creditsOpen)el('close-credits')?.focus();});
     listen('controls',()=>{controlsOpen=!controlsOpen;settingsOpen=false;creditsOpen=false;playUiCue(audio,'tab');syncScreen(true);if(controlsOpen)el('close-drawer')?.focus();});
     listen('close-drawer',closeDrawer);
     listen('graphics-continue',continueGraphics);

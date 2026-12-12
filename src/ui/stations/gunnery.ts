@@ -3,7 +3,7 @@ import type { BuildState } from '../../game/roguelike/types';
 import { RETURN_ROUND_GUNS, RETURN_ROUND_MOVES, RETURN_ROUND_PATH, stationCard, type StationCardId } from '../../game/roguelike/stations';
 
 export const gunneryToolHint = 'Part of five Gunnery Cross-links.';
-export const gunneryToolGlyph = 'loadout';
+export const gunneryToolGlyph = 'spotter-sight';
 
 export function stationMove(id: StationCardId, build: BuildState): string {
   if (id === 'spotter-sight') return stationCard(id)!.definition.action + ' Resistant marks use a diamond and do not stagger.';

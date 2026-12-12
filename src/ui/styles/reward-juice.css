@@ -48,7 +48,8 @@ body[data-inspect='true'] #overlay .draft-panel.cf-cache .choice-card:is(:hover,
 
 /* The foil follows the pointer (Prototype and up): a parallax shimmer on hover and on keyboard focus. */
 #overlay .rv-foil {
-  inset: 0; border-radius: inherit; mix-blend-mode: color-dodge; opacity: 0; transition: opacity 160ms ease-out;
+  inset: 0; border-radius: inherit; mix-blend-mode: color-dodge;
+  mask-image: linear-gradient(#000 12%,#0007 32% 50%,transparent 66%); opacity: 0; transition: opacity 160ms ease-out;
   background: linear-gradient(118deg, transparent 16%, #7fe9ff55 32%, #b79cff66 44%, #ffffff88 51%, #7fe9ff55 60%, transparent 76%) 0 0 / 230% 230% no-repeat;
   background-position: calc(50% + var(--px, 0) * 36%) calc(50% + var(--py, 0) * 28%);
 }
@@ -56,9 +57,6 @@ body[data-inspect='true'] #overlay .draft-panel.cf-cache .choice-card:is(:hover,
   background-image: linear-gradient(118deg, transparent 16%, #ffd27a55 32%, #ffb84a66 44%, #fff6d6aa 51%, #ffd27a55 60%, transparent 76%);
 }
 #overlay .draft-panel.cf-cache .choice-card:is(:hover, :focus-visible):not([inert]) .rv-foil { opacity: .6; }
-#overlay .draft-panel.cf-cache .choice-card:is([data-grade="prototype"], [data-grade="experimental"], [data-grade="capstone"]) .cf-art .reward-art {
-  transform: translate3d(calc(var(--px, 0) * -6px), calc(var(--py, 0) * -5px), 0) scale(1.06); transition: transform 150ms ease-out;
-}
 
 /* Experimental and capstones: a burst of light behind the card and one shock ring. */
 #overlay .rv-burst {
@@ -71,7 +69,7 @@ body[data-inspect='true'] #overlay .draft-panel.cf-cache .choice-card:is(:hover,
 }
 @keyframes rv-burst { 0% { opacity: 0; transform: scale(.55) rotate(-6deg); } 24% { opacity: 1; } 100% { opacity: 0; transform: scale(1.12) rotate(5deg); } }
 #overlay .rv-ring {
-  inset: -3px; border: 3px solid var(--rv-c); border-radius: 15px; opacity: 0;
+  inset: -3px; border: 3px solid var(--rv-c); border-radius: calc(var(--radius) + 3px); opacity: 0;
   animation: rv-ring 560ms ease-out var(--rv-at, 200ms) both;
 }
 @keyframes rv-ring { 0% { opacity: .95; transform: scale(1); } 100% { opacity: 0; transform: scale(1.16); } }
@@ -181,6 +179,5 @@ body[data-inspect='true'] #overlay .draft-panel.cf-cache .choice-card:is(:hover,
   #overlay .rv-edge { animation: none; opacity: 0; }
   #overlay .rv-foil { transition: none; background-position: 50% 50%; }
   #overlay .draft-panel.cf-cache .choice-card:is(:hover, :focus-visible):not([inert]) .rv-foil { opacity: .4; }
-  #overlay .draft-panel.cf-cache .choice-card:is([data-grade="prototype"], [data-grade="experimental"], [data-grade="capstone"]) .cf-art .reward-art { transform: none; transition: none; }
   #hud [data-rj-landed] { animation: none; outline-offset: 3px; }
 }

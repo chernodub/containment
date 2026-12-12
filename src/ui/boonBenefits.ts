@@ -275,7 +275,7 @@ export function rewardCardModel(build: BuildState, offer: DraftOffer, depth: num
     return {name:definition.name,description:stationMove(definition.id,build),summary:stationFace(definition.id,build),faceKey:definition.id==='return-round'?`return-round:${returnForm}`:definition.id,cost:'',swap:undefined,
       checklists,
       offSource:source!==owner&&source!==partner,fixed:true,ability:undefined,boon:undefined,
-      icon:STATION_GLYPHS[owner],division:stationSource(owner),partner:partner?(isStationId(partner)?stationSource(partner):DIVISIONS[partner]):undefined,stationPartnerGlyph:partner&&isStationId(partner)?STATION_GLYPHS[partner]:undefined,
+      icon:definition.id,division:stationSource(owner),partner:partner?(isStationId(partner)?stationSource(partner):DIVISIONS[partner]):undefined,stationPartnerGlyph:partner&&isStationId(partner)?STATION_GLYPHS[partner]:undefined,
       className:linked?'Cross-link':'Station tool',rarity:RARITIES[0],slot:linked?'Combo':owner==='flight-deck'?'Dash + step':'Swap + hit',keyCap:'',rows:owner==='gunnery'||owner==='flight-deck'?[]:rows,inspectRows:[...parent,...rows],hints:linked?[]:tooLate?[{kind:'note',text:LATE_TOOL_NOTE}]:[{kind:'opens',text:STATION_TOOL_HINTS[owner]}]};
   }
   const abilityId=offer.ability??abilityOfKey(offer.target??offer.key);

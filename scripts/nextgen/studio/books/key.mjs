@@ -33,8 +33,8 @@ export const PORTRAITS={
   breacher:{aim:.9,eye:[.2,.85,4.6],target:[0,1.2,0],fit:{height:1.38,center:[.5,.71]}},
   // Still, shatter, survive: the mirror side at eye level, rifle levelled a touch low.
   cryo:{aim:2.15,pitch:-.12,eye:[-.2,1.3,4.6],target:[0,1.2,0],fit:{height:1.38,center:[.5,.71]}},
-  // Leave nothing standing: launcher on the shoulder, muzzle swung toward the lens from below.
-  pyro:{aim:1.3,eye:[.35,.75,4.6],target:[0,1.25,0],fit:{height:1.3,center:[.5,.67]}},
+  // Leave nothing standing: launcher on the shoulder, three-quarter view that clears the helmet.
+  pyro:{aim:1.9,eye:[.3,1.4,4.6],target:[0,1.25,0],fit:{height:1.3,center:[.5,.67]}},
   // Command the current: long plasma profile across the frame from a high three-quarter.
   arc:{aim:.6,pitch:.08,eye:[-.3,1.8,4.6],target:[0,1.15,0],fit:{height:1.38,width:.96,center:[.5,.71]}},
 };
@@ -121,7 +121,8 @@ export const ENDING={
 };
 
 export default function applyKeyBook(plan){
-  for(const [rig,spec] of Object.entries(PORTRAITS))plan['portrait-'+rig]=portrait(rig,spec);
+  // The game uses these live-model portraits. Keep selection24 available separately.
+  for(const [rig,spec] of Object.entries(PORTRAITS))plan['key-portrait-'+rig]=portrait(rig,spec);
   plan['key-title']=TITLE;
   for(const layer of PLATES)plan['key-title-'+layer]={...TITLE,cine:{...TITLE.cine,plate:layer}};
   plan['key-ending']=ENDING;

@@ -64,6 +64,8 @@ Development, CI, and release acceptance target **desktop browsers with keyboard 
 
 ## Development & Contributing
 
+The [interface maintenance guide](.agents/skills/containment-ui/SKILL.md) covers typography, icon drawing, perk diagrams, rarity animation, game renders and desktop review.
+
 Use Node.js `>=22.12.0` (CI runs Node 24) and npm. Production output is `dist/`; relative URLs support root hosting and `/containment/`. See [CONTRIBUTING.md](CONTRIBUTING.md) for branching, Conventional Commits, and engineering guardrails.
 
 ```sh

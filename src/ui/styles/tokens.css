@@ -17,16 +17,28 @@
   font-display: swap;
 }
 
-/* Reserved for the CONTAINMENT wordmark and compact tabular HUD numerals only. */
+/* Display titles, action labels and HUD numerals. */
 @font-face {
   font-family: 'Barlow Condensed';
   src: url('/fonts/BarlowCondensed-SemiBold.ttf') format('truetype');
   font-style: normal;
-  font-weight: 400 900;
+  font-weight: 400 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Barlow Condensed';
+  src: url('/fonts/BarlowCondensed-Bold.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 700 900;
   font-display: swap;
 }
 
 :root {
+  --signal: #ff884b;
+  --signal-light: #ffb585;
+  --paper: #fff7e9;
+  --coal: #101419;
   color-scheme: dark;
 
   /* Type families */
@@ -35,16 +47,16 @@
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
   /* Surfaces: obsidian-slate, darkest to lightest */
-  --void: #060d13;
-  --surface: #060d13;
-  --surface-base: #09131b;
-  --surface-card: #0d1b26;
-  --surface-raised: #132634;
+  --void: #080c10;
+  --surface: #080c10;
+  --surface-base: #10171d;
+  --surface-card: #172128;
+  --surface-raised: #233239;
   --surface-sunken: #050b10;
-  --hud-well: #09131b;
-  --hud-backplate: #09131b;
-  --panel: #09131bf7;
-  --panel-raised: #132634;
+  --hud-well: #10171d;
+  --hud-backplate: #10171d;
+  --panel: #10171df7;
+  --panel-raised: #233239;
   --scrim: #03080ccc;
 
   /* Hairlines */
@@ -55,11 +67,11 @@
   --line-strong: var(--hairline-strong);
 
   /* Ink */
-  --text: #e8f6fb;
-  --cream: #e8f6fb;
-  --text-strong: #f4fcff;
-  --muted: #9fb4bf;
-  --subtle: #7a929d;
+  --text: #e9edf0;
+  --cream: #e9edf0;
+  --text-strong: #fffaf1;
+  --muted: #b0c1c9;
+  --subtle: #899da8;
   --ink: #05131b;
 
   /* Accent: luminous ice cyan, used with restraint */
@@ -101,8 +113,8 @@
   /* Type scale */
   --text-2xs: 11px;
   --text-xs: 12px;
-  --text-sm: 13px;
-  --text-md: 14px;
+  --text-sm: 14px;
+  --text-md: 15px;
   --text-base: 14px;
   --text-lg: 16px;
   --heading-sm: 15px;
@@ -115,8 +127,8 @@
   --tracking-tight: -0.015em;
 
   /* Geometry */
-  --radius-panel: 6px;
-  --radius: 4px;
+  --radius-panel: 3px;
+  --radius: 2px;
   --radius-sm: 3px;
   --radius-pill: 999px;
   --corner: 6px;

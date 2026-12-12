@@ -1,14 +1,21 @@
-# U10 V5 — At the breach
+# The Lunge and Final Transmission
 
-Original rendered title / ending artwork, repository MIT. V5 K12 Breacher with shotgun (`breacher-carry.json`), read-only E9 ship kit, V5 enemies (`brute`, `crawler`, `stalker`), and `released-berth`. Marine/creature skeleton and motion attribution remains in `/asset-credits.html`. No source marine or creature asset is modified by this pipeline.
+The cover uses five registered Blender renders of Containment models. The title menu occupies the shadowed pressure door. The static cover uses the same composition as the parallax layers. Keep the 2560 × 1440 plates aligned when changing the framing.
 
-Blender Cycles and Node `sharp` are required. Ensure `artifacts/nextgen/title32-studio/breacher-carry.json` and `artifacts/nextgen/k12-work/hero/marine-selection.glb` exist, then render and package:
+Run these commands from the repository root with Blender and the project dependencies installed.
 
 ```sh
-blender -b -t 4 --python-exit-code 1 -P tools/assets/u10-keyart/render_u10_v5.py -- --scene=all --out=artifacts/nextgen/u10-v5/final
-node tools/assets/u10-keyart/deliver_u10.mjs --raw=artifacts/nextgen/u10-v5/final/title --ending=artifacts/nextgen/u10-v5/final/ending/ending.png --out=public/assets/ui/u10
+sh tools/assets/aaa-art/title-aaa/a2-lunge/rebuild.sh
+node tools/assets/u10-keyart/deliver_u10.mjs --raw=artifacts/nextgen/aaa-art/title-aaa/a2-lunge/plates --title-only
 ```
 
-Final title Cycles renders use 128 samples with denoising across five aligned 2560×1440 RGBA plates (`background`, `midground`, `hero`, `foreground`, `fog`), retaining the responsive WebP/JPEG/PNG delivery filenames. Fog is blurred 10px at source and composited at 0.55 alpha to match the DOM `.ka-fog` layer; static title composites (`title-{1280,1920,2560}.webp`, `title-1280.jpg`) are assembled directly from the five delivery plates.
+The ending and liaison portraits use the game renderer. Their cameras and lighting live in `scripts/nextgen/studio/books/key.mjs`. Build the game before capturing them. Keep the uncompressed ending master outside public assets.
 
-The ending scene (`ending-{1280.jpg,1280.webp,1920.webp}`) depicts the breach transmission chamber and console; the live ending screen overlays the active K12 chosen-rig portrait as a terminated suit archive. Title motion, reduced motion, image ownership and nonblocking Start behavior are unchanged.
+```sh
+npm run build
+node scripts/nextgen/studio.mjs --only='^key-portrait-'
+node scripts/nextgen/studio.mjs --only='^key-ending$' --out=artifacts/ui-ending
+node tools/assets/u10-keyart/deliver_u10.mjs --ending=artifacts/ui-ending/key-ending.png --ending-only
+```
+
+Build again to include the new images in the distributed game. Original staging and artwork are under the repository MIT license. See `/asset-credits.html` for retained model, skeleton and motion credits.
