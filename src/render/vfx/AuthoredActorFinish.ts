@@ -1,6 +1,17 @@
 import type { IUniform, MeshStandardMaterial } from 'three';
 import { actorSkinBase } from '../ActorSkinning';
 
+/** Briefly catch the incoming light on the struck side of the posed shell.
+ * The glancing edge reads even when the shot travels away from the camera. */
+export const WEAPON_HIT_LIGHT = /* glsl */ `
+if (weaponHit.z > 0.) {
+  vec3 incoming = mat3(viewMatrix) * vec3(weaponHit.x, .58, weaponHit.y);
+  float facing = smoothstep(-.16, .86, dot(normal, incoming));
+  float edge = 1. - saturate(dot(normal, normalize(vViewPosition)));
+  vec3 paint = mix(vec3(1., .50, .20), vec3(.32, .78, 1.), weaponHit.w);
+  outgoingLight += paint * (.07 + facing * (.48 + .62 * edge)) * weaponHit.z * actorFlashIntensity;
+}`;
+
 /** Keep glTF base colour, roughness, metallic response and normal maps.
  * Gameplay feedback is layered over the lit skin in the same opaque draw. */
 export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniforms: Record<string, IUniform>) {
@@ -21,6 +32,7 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
       uniform float actorStageLight;
       uniform float actorFlash;
       uniform float actorFlashIntensity;
+      uniform vec4 weaponHit;
       uniform float broodRelease;
       uniform float actorReveal;
       uniform float actorDissolve;
@@ -44,6 +56,7 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
       outgoingLight *= actorStageLight * actorCamouflage;
       outgoingLight += vec3(.64, .79, 1.) * actorReveal * rim * .32;
       outgoingLight += vec3(.95, .57, .24) * actorFlash * actorFlashIntensity * (.12 + .40 * rim);
+      ${WEAPON_HIT_LIGHT}
       if (actorContact.y + actorContact.z > 0.) {
         vec3 tint = actorContact.x < 1.5 ? vec3(.27,.66,.90) : actorContact.x < 2.5 ?
           vec3(.92,.27,.05) : actorContact.x < 3.5 ? vec3(.49,.23,.81) : vec3(.79,.50,.19);

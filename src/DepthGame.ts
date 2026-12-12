@@ -3,7 +3,7 @@ import { ABILITY_CATALOG } from './game/abilities/catalog';
 import { StationRuntime, type StationReceipt } from './game/roguelike/StationRuntime';
 import { BANK_WARRANT, ICE_STITCH, PILOT_LIGHT, RETURN_ROUND, SWITCHYARD, SPOTTER_SIGHT, RETURN_PAD, SURVEY_POST, type GunneryLinkId, isStationLinkId, stationLinks, STATION_CATALOG_EDITION, iceStitchOutcome, isCryoChillProducer, isPayableStationCard, type CryoChillProducer, type StationLinkId } from './game/roguelike/stations';
 import {formatDamage} from './game/formatDamage';
-import {SupportHandling,supportAmount,type SupportShot,type Carry} from './game/roguelike/SupportHandling';
+import {SupportHandling,supportAmount,type SupportShot} from './game/roguelike/SupportHandling';
 import {HANDLING, handlingOf, handlingNumber, isAmplifierId, isHandlingId, type HandlingForm} from './game/roguelike/handlingVariants';
 import {MAX_ACTIVE_ENEMIES} from './game/constants';
 import type {RepairDecision} from './game/roguelike/types';
@@ -17,7 +17,7 @@ import {EARLY_LOCKER} from './game/roguelike/economy';
 import {ROOM_TEMPLATES} from './game/roguelike/roomTemplates';
 import {stageCoverLesson,type CoverLesson} from './game/waves/CoverLesson';
 import {segmentIntersectsRect} from './game/input/aimAssist';
-import {ROCKET_ARM_DISTANCE} from './game/combat/catalog';
+import {PLASMA_RETAINED_DAMAGE,ROCKET_ARM_DISTANCE} from './game/combat/catalog';
 import {AWAKENING_DRILL} from './game/waves/authoredEncounters';
 import {BOSS_BODIES,guardianRadius} from './game/enemies/bossDefinitions';
 import {SERVICE_IDS,serviceRepairAmounts,serviceCost,serviceStock,availableAugmentUpgrades,GUARDIAN_ROUTE_DEPTH,GUARDIAN_ROUTES,GUARDIAN_SUPPLIES,fieldWorkshopDepth,fieldInfirmaryHealth,detourOffers,type ServiceId,type DetourChoice} from './game/roguelike/economy';
@@ -36,7 +36,7 @@ import {enemyShotRadius,sweptCircle} from './game/combat/enemyContact';
 import {moveMarine} from './game/world/marineMovement';
 import {wallContact} from './game/world/wallContact';
 import type {BoonEffect,BoonSiteVisitor} from './game/roguelike/ElementalRuntime';
-import {deriveBuildStats,familyBonuses} from './game/roguelike/builds';
+import {familyBonuses} from './game/roguelike/builds';
 import {CombatSystem,ProjectileHitTracker,calculateSplashDamage,type ProjectileRequest} from './game/combat/CombatSystem';
 import {EnemySystem,type EnemyEvent,type EnemyCommitment,type EnemySnapshot,type EnemySpawnOptions} from './game/enemies/EnemySystem';
 import {QueenBossSystem,type QueenBossEvent} from './game/enemies/QueenBossSystem';
@@ -63,11 +63,15 @@ import {RoomConditionRuntime,onConditionZone} from './game/roguelike/RoomConditi
 import {shipCondition,isJunction,BROOD_HATCH_MS,CONDITION_LIGHT_RADIUS} from './game/roguelike/shipConditions';
 import {storyOpening} from './game/waves/authoredEncounters';
 import type {WeaponId} from './game/combat/types';
-export type GameEffect={flightDeckPayment?:{card:'return-pad'|'cold-crossing';recipients:readonly number[];frozen:number};quietTracer?:true;returnAccent?:{x:number;y:number};stationReceipt?:StationReceipt;outcome?:string;protocol?:import('./game/roguelike/checkpoints').CapstoneId;firstProtocolTrigger?:true;protocolNote?:import('./game/combat/CombatSystem').ProtocolNote;pod?:boolean;guardian?:'warden'|'matron';grilleEscorts?:number;arrivalSwing?:'strike'|'recovery';reserveCut?:{count:number;family:StandardEnemyId;closedEntry?:string};shutterBroken?:true;plateBroken?:true;exposedHit?:true;floorChoice?:string;planReaction?:true;selfBlast?:{distance:number;radius:number};incomingSource?:IncomingDamageOrigin['source'];encounterCue?:'flank'|'crossfire'|'priority'|'escort-broken'|'pincer-broken';cueX?:number;cueY?:number;meleeShape?:MeleeStrikeShape;dangerWeight?:'low';sourceX?:number;sourceY?:number;ability?:AbilityEvent;damage?:number;lethal?:boolean;source?:DamageSource;card?:DamageCardKey;impulse?:number;contact?:'damage'|'armor'|'blocked';rocketUnarmed?:true;wall?:{x:number;y:number};shotId?:string;type:'protocol-trigger'|'breach-departure'|'spitter-escort-arrived'|'guardian-reserve-committing'|'guardian-reserve-held'|'story-hold-grace'|'recovery-grille-closed'|'recovery-escort-entered'|'ability'|'melee-miss'|'recovery-stagger'|'wall-slam'|'shot'|'hit'|'corpse'|'explosion'|'acid'|'hurt'|'pickup'|'sync-corpse'|'ambush'|'enemy-attack'|'enemy-warning'|'arrival-recovery'|'arrival-wound'|'reserve-cut'|'boon'|'card-paid';boon?:BoonEffect;elements?:readonly ('ice'|'poison'|'fire')[];x:number;y:number;id?:number;vx?:number;vy?:number;radius?:number;weapon?:WeaponId;family?:StandardEnemyId;elite?:boolean;angle?:number;targetId?:number;targetX?:number;targetY?:number;durationMs?:number};
+type RearHit={kind:'plasma'|'carry'|'rounds'|'modifier';scale:number;native:number};
+export type GameEffect={
+ /** Only a confirmed second body may display a piercing accent. */
+ pierced?:RearHit['kind']; precision?:true; pellets?:number;
+ flightDeckPayment?:{card:'return-pad'|'cold-crossing';recipients:readonly number[];frozen:number};quietTracer?:true;returnAccent?:{x:number;y:number};stationReceipt?:StationReceipt;outcome?:string;protocol?:import('./game/roguelike/checkpoints').CapstoneId;firstProtocolTrigger?:true;protocolNote?:import('./game/combat/CombatSystem').ProtocolNote;pod?:boolean;guardian?:'warden'|'matron';grilleEscorts?:number;arrivalSwing?:'strike'|'recovery';reserveCut?:{count:number;family:StandardEnemyId;closedEntry?:string};shutterBroken?:true;plateBroken?:true;exposedHit?:true;floorChoice?:string;planReaction?:true;selfBlast?:{distance:number;radius:number};incomingSource?:IncomingDamageOrigin['source'];encounterCue?:'flank'|'crossfire'|'priority'|'escort-broken'|'pincer-broken';cueX?:number;cueY?:number;meleeShape?:MeleeStrikeShape;dangerWeight?:'low';sourceX?:number;sourceY?:number;ability?:AbilityEvent;damage?:number;lethal?:boolean;source?:DamageSource;card?:DamageCardKey;impulse?:number;contact?:'damage'|'armor'|'blocked';rocketUnarmed?:true;wall?:{x:number;y:number};shotId?:string;type:'protocol-trigger'|'breach-departure'|'spitter-escort-arrived'|'guardian-reserve-committing'|'guardian-reserve-held'|'story-hold-grace'|'recovery-grille-closed'|'recovery-escort-entered'|'ability'|'melee-miss'|'recovery-stagger'|'wall-slam'|'shot'|'hit'|'corpse'|'explosion'|'acid'|'hurt'|'pickup'|'sync-corpse'|'ambush'|'enemy-attack'|'enemy-warning'|'arrival-recovery'|'arrival-wound'|'reserve-cut'|'boon'|'card-paid';boon?:BoonEffect;elements?:readonly ('ice'|'poison'|'fire')[];x:number;y:number;id?:number;vx?:number;vy?:number;radius?:number;weapon?:WeaponId;family?:StandardEnemyId;elite?:boolean;angle?:number;targetId?:number;targetX?:number;targetY?:number;durationMs?:number};
 export type GameInput={x:number;y:number;fire:boolean;angle:number|null;autoAim:boolean;aimPoint?:{x:number;y:number}|null};
 type CrossfireContact={shot:string;target:MutationTarget;weapon:WeaponId;swap:number;at:number};
 type ShotReceipt={hit:boolean;swap:number;stationPrimaryId?:number;crossfireUsed?:true;support?:SupportShot};
-export type Bullet={returnContacts?:number[];stationFirst?:{id:number;died:boolean};carry?:Carry;bulwarkBoosted?:boolean;hostileOwner?:number;preview?:true;previewAt?:number;sourceX?:number;sourceY?:number;visualMuzzle?:{x:number;y:number;z:number;distance:number};x:number;y:number;life:number;kind:'player'|'grenade'|'hazard';request:ProjectileRequest;tracker:ProjectileHitTracker;hitReceipt?:ShotReceipt};
+export type Bullet={returnContacts?:number[];stationFirst?:{id:number;died:boolean};rear?:RearHit;bulwarkBoosted?:boolean;hostileOwner?:number;preview?:true;previewAt?:number;sourceX?:number;sourceY?:number;visualMuzzle?:{x:number;y:number;z:number;distance:number};x:number;y:number;life:number;kind:'player'|'grenade'|'hazard';request:ProjectileRequest;tracker:ProjectileHitTracker;hitReceipt?:ShotReceipt};
 export type Pool={id:number;x:number;y:number;radius:number;life:number;warning:number;damage:number;tick:number;spitterOpening?:true};
 const IDLE:GameInput={x:0,y:0,fire:false,angle:null,autoAim:false};
 const SPITTER_PROJECTILE_RADIUS=ENEMY_ATTACK_SHAPES.spitterProjectileRadius;
@@ -541,7 +545,10 @@ export class DepthGame {
  get supportBreachEntry(){return this.support.breachEntry;}
  get supportSalvage(){return this.support.salvage;}
  get focusBreakMark(){return this.mutations.focusBreakMark;}
- get supportCarryAlignment(){return this.support.carryAlignment(id=>this.enemies.getSnapshot(id)?.armor??0,this.spotterMarkId);}
+ get supportCarryAlignment(){
+  return this.support.carryAlignment((front,weapon,damage,ms)=>
+   this.gunneryLethal(front,weapon,damage,ms,this.combat.pistolPrecisionReady),this.spotterMarkId);
+ }
  get supportRiposteMarks(){
   const marks=this.support.riposteMarks;
   if(!marks.length)return [];
@@ -2076,6 +2083,7 @@ export class DepthGame {
    if(weapon&&r.applied&&before)this.observeWeaponDamage?.(weapon,before.pod?'pod':before.champion??before.type,r.healthDamage+r.absorbedByArmor,r.died);
    applied=r.applied;died=r.died;absorbedByArmor=r.absorbedByArmor;damage=r.healthDamage+r.absorbedByArmor;this.enemyEvents(r.events);if(r.died)this.departures.delete(id);}else{const r=this.boss.applyDamage(id===-1?{type:'queen'}:{type:'nest',id:-100-id},amount);applied=r.applied;died=r.destroyed;damage=r.damage;if(id===-1&&r.destroyed){this.kills++;this.runStats.recordKill('queen');}this.queenEvents(r.events);}
   if(practicing&&applied&&damage>0)this.finishAwakeningDrill(true);
+  const plateBroken=weapon&&absorbedByArmor>0&&!this.enemies.getSnapshot(id)?.armor?true as const:undefined;
   const drilled=piercing?Math.max(0,damage-piercing.nominal):0;
   if(applied&&damage>0){
    // A card's first credit of a room is announced on its own, where it landed: the damage-number budget below may merge or drop the hit.
@@ -2087,8 +2095,8 @@ export class DepthGame {
    if(drilled>0&&piercing&&target){const credit=this.runStats.recordDamage('weapon',drilled,'boon:piercing-rounds');if(credit)this.supportPaid('piercing-rounds',target,piercing.label==='Drilled'?`Drilled +${drilled<1?formatDamage(drilled):supportAmount(drilled)}`:piercing.label);}
    const credit=this.runStats.recordDamage(card==='boon:scavenger'?'boon':source,damage-rush-drilled,card);
    if(credit&&target&&outcome!==false&&(card?.startsWith('boon:')||card?.startsWith('ability:')&&credit==='first'))this.cardPaid(card,target.x,target.y,credit==='first',outcome?`${outcome} ${formatDamage(damage-rush-drilled)}`:this.formDamageOutcome(card,damage-rush-drilled)??(died?'Landed the killing hit':'Hit 1 enemy'));
-   this.abilities.addCharge(damage*DIFFICULTIES[this.difficulty].overdrive*(this.node.depth>=10?DIFFICULTIES[this.difficulty].lateOverdrive:1),died?DIFFICULTIES[this.difficulty].overdrive*(this.node.depth>=10?DIFFICULTIES[this.difficulty].lateOverdrive:1):0);if(feedback&&target)this.reportDamage({type:'hit',weapon,angle:impulse?Math.atan2(impulse.y,impulse.x):undefined,contact:absorbedByArmor>0?'armor':'damage',x:target.x,y:target.y,targetId:id,damage,lethal:died,source,exposedHit});if(died&&target){this.abilities.onKill(target,frozen);this.stationEvent({kind:'kill',actor:id,at:target});}}
-  return{applied,died,absorbedByArmor,damage,exposedHit,drilled};
+   this.abilities.addCharge(damage*DIFFICULTIES[this.difficulty].overdrive*(this.node.depth>=10?DIFFICULTIES[this.difficulty].lateOverdrive:1),died?DIFFICULTIES[this.difficulty].overdrive*(this.node.depth>=10?DIFFICULTIES[this.difficulty].lateOverdrive:1):0);if(feedback&&target)this.reportDamage({type:'hit',weapon,angle:impulse?Math.atan2(impulse.y,impulse.x):undefined,contact:absorbedByArmor>0?'armor':'damage',x:target.x,y:target.y,targetId:id,damage,lethal:died,source,exposedHit,plateBroken});if(died&&target){this.abilities.onKill(target,frozen);this.stationEvent({kind:'kill',actor:id,at:target});}}
+  return{applied,died,absorbedByArmor,damage,exposedHit,drilled,plateBroken};
  }
  /** Presentation baseline for the work strip, plus the payment history of current installations. */
  sessionCards:ReadonlySet<string>=new Set();
@@ -2282,14 +2290,24 @@ export class DepthGame {
   const length=Math.hypot(to.x-from.x,to.y-from.y),steps=Math.max(1,Math.min(5,Math.round(length/34)));
   for(let i=1;i<=steps;i++)this.emit({type:'boon',boon:'burn',x:from.x+(to.x-from.x)*i/steps,y:from.y+(to.y-from.y)*i/steps,shotId});
  }
- private projectileDamage(b:Bullet,afterFirst=false){
-  let damage=b.request.damage;
-  if(b.bulwarkBoosted)damage*=1+boonStat(this.combat.build,'reinforced-bulwark','bonus')/100;
-  if(b.kind==='player'&&afterFirst&&this.combat.hasMutation('piercing-rounds')&&!handlingOf(this.combat.build,'piercing-rounds'))damage*=1+boonStat(this.combat.build,'piercing-rounds','bonus')/100;
-  return damage;
+ private projectileDamage(b:Bullet){
+  const power=b.bulwarkBoosted?1+boonStat(this.combat.build,'reinforced-bulwark','bonus')/100:1;
+  return b.request.damage*power;
+ }
+ /** Decide once at the front body, before stripping its plate. Carry and Original
+  * replace a native pass, so a piercing bolt can never earn a third contact. */
+ private nativeRearPower(weapon:WeaponId,t:MutationTarget){
+  return weapon==='plasma'&&t.id>0&&this.enemies.getSnapshot(t.id)?.armor===0?PLASMA_RETAINED_DAMAGE:0;
+ }
+ private rearHit(b:Bullet,native:number,killed:boolean):RearHit|undefined{
+  const carry=killed?this.support.carryBonus(b.hitReceipt?.support):0;
+  if(carry)return {kind:'carry',scale:1+carry,native};
+  if(b.request.pierceBonus)return {kind:'rounds',scale:1+b.request.pierceBonus,native};
+  if(native)return {kind:'plasma',scale:native,native};
+  if(b.request.weaponId!=='plasma'&&b.tracker.remainingPenetration)return {kind:'modifier',scale:1,native:1};
  }
  private weaponImpactDamage({weaponId,precision}:Pick<ProjectileRequest,'weaponId'|'precision'>, id:number,damage:number,allowFinisher=true){
-  if(weaponId!=='pistol'&&weaponId!=='plasma'&&weaponId!=='rifle')return damage;
+  if(!damage||weaponId!=='pistol'&&weaponId!=='plasma'&&weaponId!=='rifle')return damage;
   const enemy=this.enemies.getSnapshot(id);
   switch(weaponId){
    case 'rifle':return enemy?.armor?Math.min(enemy.armor,damage*.42):damage;
@@ -2468,11 +2486,20 @@ export class DepthGame {
   const angle=Math.atan2(target.y-from.y,target.x-from.x);
   const shotRadii=this.gunneryShotRadii();
   const contacts:{id:number;frame:number;pellet:number;entry:number;ms:number}[]=[];
-  const paths=this.combat.shotPaths(angle);
+  const paths=this.combat.shotPaths(angle),weaponId=this.combat.snapshot.weaponId;
+  const carry=this.support.canCarry(weaponId);
   for(const [pellet,shot] of paths.entries()){
    const length=Math.min(shot.speed*2,range+target.radius+shot.radius);
    const ordered=this.gunneryContacts(from,targets,shot,length,shotRadii,undefined,moving);
-   for(const hit of ordered.slice(0,shot.splashRadius?1:shot.penetration)){
+   let limit=shot.penetration;
+   if(ordered.length>1&&(limit>1||carry)){
+    const front=targets.find(t=>t.id===ordered[0].id)!;
+    const canPass=weaponId==='plasma'?shot.pierceBonus||this.nativeRearPower(weaponId,front):limit>1;
+    const frontMs=Math.ceil(ordered[0].entry*length/shot.speed*60)*1000/60;
+    const earned=carry&&this.gunneryLethal(front,weaponId,this.combat.baseProjectileDamage,frontMs,this.combat.pistolPrecisionReady);
+    limit=this.support.attackable(front)&&(canPass||earned)?2:1;
+   }
+   for(const hit of ordered.slice(0,limit)){
     const distance=hit.entry*length,ms=distance/shot.speed*1000;
     if(!shot.splashRadius||distance>=ROCKET_ARM_DISTANCE)
      contacts.push({...hit,pellet,ms,frame:Math.ceil(ms*.06)});
@@ -2480,7 +2507,6 @@ export class DepthGame {
   }
   contacts.sort((a,b)=>a.frame-b.frame||a.pellet-b.pellet||a.entry-b.entry);
   const first=contacts.find(t=>t.id===target.id);
-  const weaponId=this.combat.snapshot.weaponId;
   const lethal=!!first&&contacts[0]?.id===target.id&&
    this.gunneryLethal(target,weaponId,this.combat.baseProjectileDamage,first.frame*1000/60,this.combat.pistolPrecisionReady);
   // Statuses are read in the fixed update that lands the round, not at the continuous flight time.
@@ -2577,7 +2603,7 @@ export class DepthGame {
    const eta=hit.entry*length/shot.speed*1000;
    return accepts(eta,{x:b.sourceX,y:b.sourceY},root,
     root.stationPrimaryId===undefined,
-    this.gunneryLethal(target,shot.weaponId,this.projectileDamage(b,false),Math.ceil(eta*.06)*1000/60,shot.precision),root.swap);
+    this.gunneryLethal(target,shot.weaponId,this.projectileDamage(b)*(b.rear?.scale??1),Math.ceil(eta*.06)*1000/60,shot.precision),root.swap);
   });
  }
 
@@ -2588,6 +2614,7 @@ export class DepthGame {
    shotRadii.set(enemy.id,enemyShotRadius(enemy.type,enemy.elite,enemy.radius,enemy.champion));
   }
   const contacts: {t:MutationTarget;entry:number}[]=[];
+  let scatter:Map<string,GameEffect>|undefined;
   const pellets:{order:number;args:Parameters<SupportHandling['contact']>}[]=[];
   const crossfire=handlingOf(this.combat.build,'crossfire')?new Map<ShotReceipt,CrossfireContact>():undefined;
   const shotRelay=handlingOf(this.combat.build,'ball-lightning')==='a';
@@ -2600,10 +2627,10 @@ export class DepthGame {
   };
   const start={x:0,y:0},end={x:0,y:0},origin={x:0,y:0},impact={x:0,y:0};
   for(const b of [...this.bullets]){if(this.status!=='playing')break;if((b.previewAt??0)>this.elapsed)continue;
-   if(b.carry&&!this.support.carryValid(b.hitReceipt?.support)){
-    if(b.carry.armed||b.carry.spent)b.tracker.retract();
-    b.carry=undefined;
-    if(!b.tracker.remainingPenetration){const index=this.bullets.indexOf(b);if(index>=0)this.bullets.splice(index,1);continue;}
+   if(b.rear?.kind==='carry'&&!this.support.carryBonus(b.hitReceipt?.support)){
+    // A refit can revoke the earned continuation while a bolt is in flight.
+    if(!b.rear.native){const index=this.bullets.indexOf(b);if(index>=0)this.bullets.splice(index,1);continue;}
+    b.rear={kind:'plasma',scale:b.rear.native,native:b.rear.native};
    }
    const bulletDt=dt*(b.kind==='hazard'?hostileScale:1);const travelDt=b.kind==='grenade'?Math.min(b.life,bulletDt):bulletDt;b.life-=bulletDt;const dx=Math.cos(b.request.angle)*b.request.speed*travelDt,dy=Math.sin(b.request.angle)*b.request.speed*travelDt;const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy)/7));let done=false;for(let i=0;i<steps&&!done;i++){
    const from={x:b.x,y:b.y},next={x:b.x+dx/steps,y:b.y+dy/steps};const barrierBlocked=b.kind==='hazard'&&!b.preview&&this.abilities.interceptProjectile(from,next,b.request.radius,b.request.damage);if(barrierBlocked){done=true;break;}if(b.kind==='player'){if(!b.bulwarkBoosted&&this.combat.hasMutation('reinforced-bulwark')&&this.abilities.crossesBarrier(from,next))b.bulwarkBoosted=true;if(!shotRelay)this.mutations.checkShotSegment(from,next);}const shutter=b.kind==='player'&&this.relayShutter;
@@ -2643,7 +2670,6 @@ export class DepthGame {
    for(const {t,entry} of contacts){
     const live=t.id>0?this.enemies.getSnapshot(t.id):this.targets().find(target=>target.id===t.id);
     if(!live||live.health<=0)continue;
-    if(b.carry&&(b.carry.armed||b.carry.spent)&&b.tracker.remainingPenetration===1&&!this.support.attackable(t))continue;
     const hit=b.tracker.hit(t.id);
     if(!hit.applied)continue;
     if(shotRelay){
@@ -2659,25 +2685,42 @@ export class DepthGame {
     if(b.kind==='player'&&'meleePhase' in live&&(this.punishableEnemy(live)||this.mutations.statuses(t.id).shocked))this.mutations.punishedRecovery(this.player,t);
     const station=this.stationWitness(b,t);
     const entryBurn=handlingOf(this.combat.build,'combustion')==='b'&&this.mutations.statuses(t.id).burning;
-    const afterFirst=hit.remainingPenetration<b.request.penetration-1;
-    const projectile=this.projectileDamage(b,afterFirst);
+    const native=this.nativeRearPower(b.request.weaponId,t);
+    const base=this.projectileDamage(b);
     const supportShot=b.hitReceipt?.support,phase=supportShot?this.supportPhase(t.id):undefined;
-    const boost=this.support.boost(supportShot,t,projectile,b.carry,Boolean(b.carry&&(b.carry.armed||b.carry.spent)&&hit.exhausted));
-    const impactDamage=this.weaponImpactDamage(b.request,t.id,boost?.amount??projectile);
-    const originalPierceBase=afterFirst&&station.mark!==undefined?this.weaponImpactDamage(b.request,t.id,this.projectileDamage(b,false)):Infinity;
-    // Original Piercing Rounds supplies the contacts past the weapon's own reach. Those count even when the
-    // target's last health caps the damage; contacts the weapon could already reach keep incremental attribution.
-    const pierceEnabled=afterFirst&&station.mark!==undefined&&!handlingOf(this.combat.build,'piercing-rounds')&&
-     b.request.penetration-1-hit.remainingPenetration>=b.request.penetration-deriveBuildStats(this.combat.build,b.request.weaponId).penetrationBonus;
-    const piercing=boost?{nominal:boost.extra?0:this.weaponImpactDamage(b.request,t.id,projectile),label:boost.label}:undefined;
-    const unboosted=b.request.bullRushBonus?this.weaponImpactDamage(b.request,t.id,projectile/(1+b.request.bullRushBonus)):undefined;
+    const drill=b.rear?undefined:this.support.drillBonus(supportShot,t);
+    const projectile=base*(b.rear?.scale??1);
+    const impactDamage=this.weaponImpactDamage(b.request,t.id,projectile+(drill??0));
+    // Credit only the gain over what this projectile could do unaided, including
+    // the half-strength plasma hit. Health caps and plate absorption still apply.
+    const piercing=drill?{nominal:this.weaponImpactDamage(b.request,t.id,base),label:'Drilled'}:
+     b.rear?.kind==='carry'||b.rear?.kind==='rounds'?{
+      nominal:b.rear.native?this.weaponImpactDamage(b.request,t.id,base*b.rear.native):0,
+      label:b.rear.kind==='carry'?'Carried 1':'Pierced 1',
+     }:undefined;
+    const unboosted=b.request.bullRushBonus?this.weaponImpactDamage(b.request,t.id,base*(b.rear?.native??1)/(1+b.request.bullRushBonus)):undefined;
     if(burnDamage!==undefined)this.applyRigStatus(t,'burn',1,burnDamage,undefined,'pyro');
     const r=this.damage(t.id,impactDamage,b.request.weaponId==='shotgun'?undefined:{x:direction.x*b.request.knockback,y:direction.y*b.request.knockback},'weapon',false,b.request.weaponId,b,undefined,unboosted,undefined,piercing);
-    const plateBroken=b.request.weaponId==='plasma'&&r.absorbedByArmor>0&&!this.enemies.getSnapshot(t.id)?.armor;
-    this.presentation.push({type:'hit',contact:r.applied?(r.absorbedByArmor>0?'armor':'damage'):'blocked',
+    const {plateBroken}=r;
+    const contact:GameEffect={type:'hit',shotId:b.request.mutationShotId,contact:r.applied?(r.absorbedByArmor>0?'armor':'damage'):'blocked',
      x:from.x+(next.x-from.x)*entry,y:from.y+(next.y-from.y)*entry,angle:b.request.angle,weapon:b.request.weaponId,targetId:t.id,
-     ...(r.applied?{damage:r.damage,lethal:r.died,source:'weapon' as const,plateBroken:plateBroken?true as const:undefined,exposedHit:r.exposedHit}:{})});
-    if(plateBroken){
+     ...(r.applied?{damage:r.damage,lethal:r.died,source:'weapon' as const,plateBroken,exposedHit:r.exposedHit,
+       pierced:r.damage>0?b.rear?.kind:undefined,precision:b.request.precision?true as const:undefined}:{})};
+    if(contact.weapon==='shotgun'&&contact.shotId&&r.damage>0){
+     // Pellets still settle independently for combat. One target gets one
+     // coherent impact per discharge in this step, including the killing pellet.
+     scatter??=new Map();
+     const key=contact.shotId+':'+t.id,prior=scatter.get(key);
+     if(!prior)scatter.set(key,{...contact,pellets:1});
+     else {
+      const count=prior.pellets=(prior.pellets??1)+1;
+      prior.x+=(contact.x-prior.x)/count;prior.y+=(contact.y-prior.y)/count;
+      prior.damage=(prior.damage??0)+r.damage;
+      prior.lethal||=r.died;prior.plateBroken||=contact.plateBroken;
+      if(r.died)prior.contact=contact.contact;
+     }
+    }else this.presentation.push(contact);
+    if(plateBroken&&b.request.weaponId==='plasma'){
      const firstStrip=this.expedition.run.version===3&&!((this.expedition.run.weaponLessons??0)&1);
      this.completeWeaponLesson(1);
      if(this.node.templateId==='residential-gallery'||firstStrip&&(this.difficulty==='story'||t.id===this.platedLessonTarget)){
@@ -2706,7 +2749,7 @@ export class DepthGame {
       target={...t,...point};
      }
      const shot=b.request.mutationShotId??this.combat.nextMutationEventId('hit');
-     this.stationContact(b,t,r,shot,station,{x:b.sourceX??from.x,y:b.sourceY??from.y},from,r.damage>originalPierceBase||pierceEnabled);
+     this.stationContact(b,t,r,shot,station,{x:b.sourceX??from.x,y:b.sourceY??from.y},from,b.rear?.kind==='rounds'&&(r.drilled??0)>0);
      this.mutations.hit(shot,b.request.weaponId,target,direction,b.request.primed,Boolean(b.request.bullRush||b.bulwarkBoosted),b.request.knockback,true,true,direction,entryBurn&&r.damage>0?{entryBurn,distance:Math.hypot(t.x-this.player.x,t.y-this.player.y)}:undefined);
      if(crossfire&&r.damage>0)noteCrossfire(b,target,shot,(i+entry)/steps);
      if(r.died)this.mutations.kill(target,'direct',{chainId:shot,depth:0});
@@ -2716,12 +2759,11 @@ export class DepthGame {
       const args:Parameters<SupportHandling['contact']>=[supportShot,t,{x:from.x+(next.x-from.x)*entry,y:from.y+(next.y-from.y)*entry},r.died,phase,r.drilled??0];
       if(b.request.weaponId==='shotgun')pellets.push({order:(i+entry)/steps,args});else this.support.contact(...args);
      }
-     if(b.carry&&this.support.attackable(t)){
-      if(b.carry.armed){b.carry.armed=undefined;b.carry.spent=true;}
-      else if(!b.carry.spent&&r.died){b.carry.armed=true;b.tracker.extend();}
-     }
     }
-    if(hit.exhausted&&!b.tracker.remainingPenetration){done=true;break;}
+    const rear=!b.rear&&r.damage>0&&this.support.attackable(t)?this.rearHit(b,native,r.died):undefined;
+    if(!rear){done=true;break;}
+    b.rear=rear;
+    if(hit.exhausted)b.tracker.extend();
    }
    if(shotRelay&&!done){
     let end=next;
@@ -2743,6 +2785,7 @@ export class DepthGame {
       this.settleStationLink(BANK_WARRANT.id,b,bounceShot,victim.id,victim,{x:x*sign,y:y*sign});
      }}if(b.request.weaponId==='shotgun'){const c=wallContact(this.geometry,from,next,b.request.radius);this.presentation.push({type:'hit',x:c.x,y:c.y,angle:b.request.angle,weapon:'shotgun',shotId:b.request.mutationShotId,wall:c.normal});}else this.presentation.push({type:'hit',x:b.x,y:b.y,angle:b.request.angle,weapon:b.request.weaponId});}done=true;}
   }if(b.life<=0){if(b.kind==='grenade')this.blast(b);done=true;}if(done){const i=this.bullets.indexOf(b);if(i>=0)this.bullets.splice(i,1);}}
+  if(scatter)for(const contact of scatter.values())this.presentation.push(contact);
   for(const {args} of pellets.sort((a,b)=>a.order-b.order||a.args[1].id-b.args[1].id))this.support.contact(...args);
   // A shotgun cast shares one receipt. Choose its primary after comparing all
   // damaging pellet contacts in this step, not by pellet iteration order.
@@ -2944,7 +2987,7 @@ export class DepthGame {
  private updateStep(deltaMs:number,input:GameInput){if(this.status!=='playing')return;if(!Number.isFinite(deltaMs))return;const ms=Math.min(50,Math.max(0,deltaMs)),dt=ms/1000;const weaponOverclock=this.abilities.overclocked,hostileMs=this.abilities.hostileDelta(ms),hostileScale=ms?hostileMs/ms:1;this.presentation.update(ms);this.runStats.update(ms,this.expedition.run.currentNodeId);this.elapsed+=dt;if(this.hasExpansionStation())this.stations.advance(this.elapsed*1000,this.stationHost);this.support.update(ms);this.exchangeHistory.sample(this.player,this.elapsed);if(this.elapsed-this.abilitySampleAt>=.1)this.sampleAbilityReadiness();this.heavyHitGrace=Math.max(0,this.heavyHitGrace-dt);this.hurtCooldown=Math.max(0,this.hurtCooldown-dt);const length=Math.max(1,Math.hypot(input.x,input.y));const speed=this.roomCondition?.marineStagger?0:220;this.roomCondition?.advance(ms);if(input.aimPoint!==undefined)this.aimPoint=input.aimPoint;this.abilities.setIntent(input.x,input.y,this.aimPoint);const frameX=this.player.x,frameY=this.player.y;const surge=this.support.surge();const nativeMul=this.abilities.moveSpeedMultiplier*this.mutations.surgeMultiplier();const speedMul=nativeMul*surge;const baseline=surge>1&&!this.abilities.dashing?this.conditionWalk(input.x/length*speed*nativeMul,input.y/length*speed*nativeMul,dt):undefined;const moved=this.conditionWalk(input.x/length*speed*speedMul,input.y/length*speed*speedMul,dt);this.player.vx=dt?(moved.x-this.player.x)/dt:0;this.player.vy=dt?(moved.y-this.player.y)/dt:0;this.player.moving=Math.hypot(this.player.vx,this.player.vy)>3;this.player.x=moved.x;this.player.y=moved.y;if(!this.abilities.dashing){this.support.movement({x:frameX,y:frameY},moved,input.x||input.y?'walk':'idle',baseline);if(frameX!==moved.x||frameY!==moved.y)this.stationEvent({kind:'foot-path',from:{x:frameX,y:frameY},to:moved});}this.tickFloorObjectives(ms);
   if(input.angle!==null&&Number.isFinite(input.angle))this.player.angle=input.angle;else if(input.autoAim){const q=this.boss.snapshot,target=this.targets().filter(t=>(t.id!==-1||q.vulnerable)&&Math.hypot(t.x-this.player.x,t.y-this.player.y)<(this.condition?.id==='dark'?CONDITION_LIGHT_RADIUS:720)&&hasClearExpeditionShot(this.geometry,this.player,t)).sort((a,b)=>Math.hypot(a.x-this.player.x,a.y-this.player.y)-Math.hypot(b.x-this.player.x,b.y-this.player.y))[0];if(target)this.player.angle=Math.atan2(target.y-this.player.y,target.x-this.player.x);}
   this.feedbackBatch=true;try{this.abilities.update(ms,this.activeHazard==='jam'?DRAFT_TUNING.hazard.rechargeRate:1);}finally{this.flushFeedback();}this.player.vx=dt?(this.player.x-frameX)/dt:0;this.player.vy=dt?(this.player.y-frameY)/dt:0;this.player.moving=Math.hypot(this.player.vx,this.player.vy)>3;this.syncOverclock(weaponOverclock);if(this.status!=='playing')return;
-  const reloadBefore=this.combat.snapshot;this.combat.regenerateReserves(ms);this.combat.update(ms,input.fire);if(reloadBefore.reloading&&!this.combat.snapshot.reloading&&this.combat.snapshot.magazine>reloadBefore.magazine){this.mutations.completedReload(this.player);this.support.reloaded();}if(input.fire){const shots=this.discharge(ms);if(shots.length){this.runStats.recordShot();const hitReceipt={hit:false,swap:this.combat.weaponSwapRevision,support:this.support.shot(shots[0].weaponId,this.player,this.player.angle)};this.presentation.push({type:'shot',x:this.player.x,y:this.player.y,weapon:shots[0].weaponId,angle:this.player.angle});for(const request of shots)this.bullets.push({sourceX:this.player.x,sourceY:this.player.y,x:this.player.x,y:this.player.y,life:2,kind:'player',request,hitReceipt,carry:handlingOf(this.combat.build,'piercing-rounds')==='a'&&['pistol','rifle','plasma'].includes(request.weaponId)?{}:undefined,tracker:new ProjectileHitTracker(request.penetration)});}}this.combat.reloadIfEmpty();
+  const reloadBefore=this.combat.snapshot;this.combat.regenerateReserves(ms);this.combat.update(ms,input.fire);if(reloadBefore.reloading&&!this.combat.snapshot.reloading&&this.combat.snapshot.magazine>reloadBefore.magazine){this.mutations.completedReload(this.player);this.support.reloaded();}if(input.fire){const shots=this.discharge(ms);if(shots.length){this.runStats.recordShot();const hitReceipt={hit:false,swap:this.combat.weaponSwapRevision,support:this.support.shot(shots[0].weaponId,this.player,this.player.angle)};this.presentation.push({type:'shot',x:this.player.x,y:this.player.y,weapon:shots[0].weaponId,angle:this.player.angle});for(const request of shots)this.bullets.push({sourceX:this.player.x,sourceY:this.player.y,x:this.player.x,y:this.player.y,life:2,kind:'player',request,hitReceipt,tracker:new ProjectileHitTracker(request.penetration)});}}this.combat.reloadIfEmpty();
   const previousTargets=this.previousTargetPositions;
   this.previousTargetSample=ms>0?{revision:this.roomRevision,at:this.elapsed,ms}:undefined;
   previousTargets.clear();

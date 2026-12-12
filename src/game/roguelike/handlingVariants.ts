@@ -96,7 +96,7 @@ export const HANDLING: Readonly<Record<HandlingId, HandlingSpec>> = Object.freez
     {name: 'Front Vent', line: 'Aim at a pack and reload early to freeze and push it back.', n: {length: 175, halfAngle: 55, freeze: 215, freezeCap: 1100, chill: 2500, launch: 180, targets: 4, cooldown: 5000}},
     {name: 'Shock Carrier', line: 'Reload early, then shoot into a pack to freeze and scatter it.', n: {window: 2000, radius: 110, freeze: 360, freezeCap: 1100, chill: 2500, launch: 180, targets: 4, cooldown: 5000}}),
   'piercing-rounds': spec('Finish the front foe of a file or strafe around one foe.',
-    {name: 'Carry Through', line: 'Finish the front foe of a marked line with a pistol, rifle or plasma shot. The round carries on harder.', n: {bonus: 4, targets: 1, fileReach: 420}},
+    {name: 'Carry Through', line: 'Kill the front foe with a pistol, rifle or plasma shot. The same round hits one foe behind it harder.', n: {bonus: 1, targets: 1, fileReach: 420}},
     {name: 'Cross Bore', line: 'Hit one foe, strafe sideways and hit it again for extra damage.', n: {window: 2600, sidestep: 33, damage: 19, cooldown: 1050}}),
 });
 

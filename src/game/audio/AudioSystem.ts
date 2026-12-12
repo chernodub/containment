@@ -10,7 +10,7 @@ import type { AudioCombatState, AudioEnvironment, AudioListener, GameAudioDirect
 import { MixEngine, type MixVoice, type VoiceOptions } from './MixEngine';
 import { SYNTH_SAMPLE_RATE, cueSeed, synthesize, type AudioBus, type CueRecipe } from './synthesis';
 import { ABILITY_RECIPES, abilityLoopRecipe, abilityRecipe } from './abilityCues';
-import { COMBAT_RECIPES, enemyRecipe, impactRecipe, weaponRecipe, type ImpactCueId, type WeaponCueId } from './combatCues';
+import { COMBAT_RECIPES, HIT_ACCENTS, enemyRecipe, impactRecipe, weaponRecipe, type ImpactCueId, type WeaponCueId } from './combatCues';
 import { ENVIRONMENT_PROFILES, ENVIRONMENT_RECIPES, HEARTBEAT_RECIPE } from './environmentCues';
 import { ALERTS, type AlertCue } from './alertCues';
 import { UI_RECIPES, uiRecipe } from './uiCues';
@@ -276,7 +276,7 @@ export class AudioSystem implements GameAudioDirector {
     if (effect.encounterCue) this.playAlert('resolved', pan, distance);
     if (effect.type === 'ability' && effect.ability) { this.handleAbility(effect.ability, pan, distance); return; }
     if (effect.type === 'shot') this.weapon(effect.weapon ?? 'pistol', pan, distance);
-    else if (effect.type === 'hit' && (effect.contact || effect.weapon)) this.playImpact(effect.weapon === 'plasma' ? 'plasma-hit' : !effect.contact ? 'wall' : effect.lethal ? 'kill' : effect.contact === 'armor' ? 'armor' : effect.contact === 'blocked' ? 'blocked' : 'flesh', { pan, distance, level: effect.contact ? (effect.weapon === 'pistol' ? .72 : .88) : .44 });
+    else if (effect.type === 'hit' && (effect.contact || effect.weapon)) this.contact(effect, pan, distance);
     else if (effect.type === 'corpse') { this.playImpact('body', { pan, distance }); this.enemy(effect.family ?? 'crawler', 'death', effect.elite, pan, distance); }
     else if (effect.type === 'wall-slam') this.playImpact('wall', { pan, distance });
     else if (effect.type === 'explosion') this.explosion((effect.radius ?? 120) > 180 ? 'large-explosion' : (effect.radius ?? 120) < 80 ? 'small-explosion' : 'explosion', pan, distance);
@@ -457,6 +457,24 @@ export class AudioSystem implements GameAudioDirector {
       }
     }
     return null;
+  }
+  private contact(e: GameEffect, pan: number, distance: number): void {
+    const material = e.contact === 'armor' ? 'armor' : e.weapon === 'plasma' ? 'plasma-hit' : 'flesh';
+    const cue = !e.contact ? 'wall' : e.contact === 'blocked' ? 'blocked' : e.lethal ? 'kill' : material;
+    if (!e.weapon || !e.damage || e.damage <= 0) {
+      this.playImpact(cue, {pan, distance, level: e.contact ? .78 : .4});
+      return;
+    }
+    const heavy = (e.pellets ?? 0) >= 3 || e.weapon === 'rocket' || e.plateBroken;
+    const step = this.variants.get('contact') ?? 0;
+    const pitch = (heavy ? .86 : e.precision ? 1.08 : 1) * [1,.965,1.04,.99][step];
+    // Keep distinct rate limits for front and rear even when both land in one tick.
+    const key = e.pierced ? 'impact:rear' : e.plateBroken ? 'impact:break' : 'impact:weapon:' + cue;
+    if (!this.playImpact(cue, {pan,distance,rate:pitch,level:e.lethal?1:heavy?.95:.82}, key)) return;
+    this.variants.set('contact',(step+1)%4);
+    const accent = e.plateBroken ? HIT_ACCENTS.fracture : e.pierced ? HIT_ACCENTS.through : HIT_ACCENTS.strike;
+    this.cue(accent, {pan:pan*.52,distance:distance*.35,rate:pitch,
+      level:accent!==HIT_ACCENTS.strike?.88:heavy||e.lethal||e.exposedHit||e.precision?.75:.54});
   }
   private playImpact(id: ImpactCueId, options: Partial<VoiceOptions> = {}, key?: string, interval?: number): MixVoice | null {
     const route = IMPACT_SFX_MAP[id];
@@ -727,7 +745,7 @@ export class AudioSystem implements GameAudioDirector {
       if (sampled) return ability === 'evade' && phase === 'dash-start' && ids.includes(ability);
       return ability === 'feedback' || (ids.includes(ability as AbilityId) && (ability !== 'evade' || phase === 'dash-start'));
     });
-    const jobs=[...abilities,...UI_RECIPES,...(sampled ? [] : [...COMBAT_RECIPES,...Object.values(ALERTS),HEARTBEAT_RECIPE])]
+    const jobs=[...abilities,...UI_RECIPES,...(sampled ? Object.values(HIT_ACCENTS) : [...COMBAT_RECIPES,...Object.values(ALERTS),HEARTBEAT_RECIPE])]
       .map(recipe=>({recipe,variant:0}));
     if (!sampled) for(const weapon of ['pistol','rifle','shotgun','plasma','rocket'] as const)
       for(let variant=1;variant<=2;variant++)jobs.push({recipe:weaponRecipe(weapon),variant});

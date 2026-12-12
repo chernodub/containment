@@ -21,7 +21,7 @@ export const WEAPONS: Readonly<
     bloomRecoveryMs: 350,
     projectileSpeed: 900,
     projectileRadius: 4,
-    penetration: 2,
+    penetration: 1,
     splashRadius: 0,
     knockback: 12,
   }),
@@ -40,7 +40,7 @@ export const WEAPONS: Readonly<
     bloomRecoveryMs: 350,
     projectileSpeed: 1_050,
     projectileRadius: 4,
-    penetration: 2,
+    penetration: 1,
     splashRadius: 0,
     knockback: 10,
   }),
@@ -78,7 +78,7 @@ export const WEAPONS: Readonly<
     bloomRecoveryMs: 350,
     projectileSpeed: 600,
     projectileRadius: 7,
-    penetration: 3,
+    penetration: 2,
     splashRadius: 0,
     knockback: 18,
   }),
@@ -112,3 +112,5 @@ export const WEAPON_JOBS = {
 } as const satisfies Record<WeaponId, string>;
 
 export const ROCKET_ARM_DISTANCE = 72;
+/** A bolt can spend its remaining energy on one more body after a soft hit. */
+export const PLASMA_RETAINED_DAMAGE = .5;

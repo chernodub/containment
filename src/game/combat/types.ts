@@ -21,6 +21,7 @@ export type WeaponDefinition = {
   bloomRecoveryMs: number;
   projectileSpeed: number;
   projectileRadius: number;
+  /** Maximum native contacts per projectile, including the first body. */
   penetration: number;
   splashRadius: number;
   knockback: number;

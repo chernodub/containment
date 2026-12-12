@@ -158,7 +158,7 @@ export const CHOOSE_FACE: Readonly<Record<HandlingId, string>> = Object.freeze({
   'phase-drain': 'Drain armor: dash through two foes, or one then shoot',
   'adrenaline-surge': 'Gain armor and speed: answer a miss or shoot a windup',
   'shock-absorber': 'Reload early to freeze a pack, by venting or by shot',
-  'piercing-rounds': 'Pierce harder: kill a line\'s front or strafe one foe',
+  'piercing-rounds': 'Kill to pierce or strafe for a harder second hit',
 });
 
 /** One form's line on the form choice and on its Details tab. */
@@ -201,7 +201,7 @@ export const FORM_FACE: Readonly<Record<`${HandlingId}:${HandlingForm}`, string>
   'adrenaline-surge:b': 'Strafe and shoot during a windup for armor and speed',
   'shock-absorber:a': 'Aim at a pack and reload early to freeze and push it',
   'shock-absorber:b': 'Reload early, then shoot a pack to freeze and scatter it',
-  'piercing-rounds:a': 'Finish a marked line\'s front foe to pierce harder',
+  'piercing-rounds:a': 'Kill the front foe to hit one behind it harder',
   'piercing-rounds:b': 'Hit a foe, strafe sideways, hit it again for more damage',
 });
 

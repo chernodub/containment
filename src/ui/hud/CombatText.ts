@@ -44,6 +44,7 @@ type Float = {
     scale: number;
     ticks: number;
     pipsOnly: boolean;
+    shell?: string;
 };
 const sourceLanes: Record<string, number> = {weapon: 0, ability: 1, status: 2, boon: 3};
 const statusLabels: Record<string, string> = { ice: 'CHILLED', freeze: 'FROZEN', frost: 'CHILLED', shatter: 'SHATTER', fire: 'BURNING', burn: 'BURNING', poison: 'ACID', acid: 'ACID', shock: 'SHOCK', arc: 'SHOCK', overload: 'OVERLOAD' };
@@ -164,9 +165,10 @@ export class CombatText {
         const element = e.source === 'weapon' ? 'weapon' : e.damageElement ?? e.element ?? (e.elements?.length === 1 ? e.elements[0] : undefined) ?? (typeof e.source === 'string' && statusLabels[e.source] ? e.source : e.type === 'acid' && !e.source ? 'acid' : '');
         const victim = target === undefined ? null : this.locateTarget(target);
         const chip = e.source === 'weapon' && !e.lethal && !e.critical && !e.elite && !victim?.elite &&
+            !e.pellets && !e.precision && !e.pierced && !e.plateBroken &&
             !(e.contact === 'armor' && victim?.armor === 0);
         if (!chip && (e.type === 'hit' || e.type === 'acid' || e.contact) && typeof e.damage === 'number' && e.damage > 0 && Number.isFinite(e.damage))
-            this.add(e.x, e.y, target, e.damage, 'damage', element, !!e.lethal, !!e.critical, typeof e.source === 'string' && Object.hasOwn(sourceLanes, e.source) ? e.source : '', periodic);
+            this.add(e.x, e.y, target, e.damage, 'damage', element, !!e.lethal, !!e.critical, typeof e.source === 'string' && Object.hasOwn(sourceLanes, e.source) ? e.source : '', periodic, 0, e.pellets ? e.shotId : undefined);
         if (chip) this.hitPips(e);
         // Never invent damage totals for old events. Element labels acknowledge real status events.
         if (e.type === 'hit' && e.elements)
@@ -178,7 +180,7 @@ export class CombatText {
         if (e.type === 'boon' && e.boon && statusLabels[e.boon])
             this.add(e.x, e.y, target, 0, 'status', e.boon, false);
     }
-    private add(x: number, y: number, target: number | undefined, amount: number, kind: string, status: string, lethal: boolean, critical = false, source = '', periodic = false, clusterSize = 0): void {
+    private add(x: number, y: number, target: number | undefined, amount: number, kind: string, status: string, lethal: boolean, critical = false, source = '', periodic = false, clusterSize = 0, shell?: string): void {
         if (!Number.isFinite(x) || !Number.isFinite(y)) return;
         if (this.reduced && kind === 'status') return;
         const sameTarget = (p: Float) => target !== undefined ? p.target === target : Math.hypot(p.x-x,p.y-y)<(kind === 'status'?72:25);
@@ -190,7 +192,8 @@ export class CombatText {
         if (currentStatus && (statusPriority[currentStatus.status] ?? 0) > (statusPriority[status] ?? 0)) return;
         let entry = currentStatus ?? this.pool.find(p => p.life > 0 && p.kind === kind && sameTarget(p) && (p.source === 'status') === periodic);
         const merge = !periodic && !!entry && entry.quiet <= COMBAT_TEXT_MERGE_SECONDS;
-        if (merge && kind === 'damage' && target !== undefined) {
+        const sameShell = shell !== undefined && entry?.shell === shell;
+        if (merge && kind === 'damage' && target !== undefined && !lethal && !shell) {
             this.renderer.noteHitPips(target, entry!.pipsOnly ? 1 : 2);
             entry!.pipsOnly = true;
             entry!.node.hidden = true;
@@ -198,7 +201,7 @@ export class CombatText {
             entry!.life = .4;
             return;
         }
-        const total = amount;
+        const total = sameShell ? entry!.amount + amount : amount;
         const priority = lethal ? 4 : !periodic && (critical || total >= 30) ? 3 : !periodic && kind === 'damage' ? 2 : periodic ? 1 : 0;
         if (!entry) entry = this.pool.find(p => p.life <= 0);
         if (!entry) {
@@ -211,7 +214,8 @@ export class CombatText {
         }
         if (lethal) for (const p of this.pool) if (p !== entry && p.life > 0 && sameTarget(p)) {p.life=0;p.node.hidden=true;}
         entry.pipsOnly = false;
-        entry.fromAmount = merge ? entry.displayed : amount;
+        entry.shell = shell;
+        entry.fromAmount = sameShell ? entry.displayed : amount;
         entry.amount = total;
         entry.displayed = this.reducedMotion || lethal ? total : entry.fromAmount;
         entry.countAge = 0;

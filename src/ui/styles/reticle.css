@@ -42,17 +42,19 @@
 #hit-confirmation[data-reloading=true] .reticle-reload { opacity: 1; }
 #hit-confirmation .reticle-reload-track { stroke: rgba(5, 11, 16, 0.87); stroke-width: 4.5px; }
 #hit-confirmation .reticle-reload-progress { stroke: var(--accent); stroke-width: 2.5px; stroke-dasharray: 100; stroke-dashoffset: 100; }
-#hit-confirmation .reticle-contact { opacity: var(--contact-opacity, 0); }
-#hit-confirmation .reticle-contact .reticle-outline { stroke-width: 4.5px; stroke-linejoin: miter; }
+#hit-confirmation .reticle-contact { opacity: var(--contact-opacity, 0); transform: scale(var(--contact-scale, 1)); }
+#hit-confirmation .reticle-contact .reticle-outline { stroke-width: 4px; stroke-linejoin: round; }
 #hit-confirmation .reticle-contact-ticks { fill: currentColor; stroke: currentColor; stroke-width: 1.2px; stroke-linejoin: miter; }
 #hit-confirmation[data-contact=armor] { color: var(--accent); }
 #hit-confirmation[data-contact=blocked] { color: #b8c6cd; }
+#hit-confirmation[data-impact=break] { color: #a4efff; }
+#hit-confirmation[data-impact=pierce] { color: #91ffe1; }
 #hit-confirmation[data-kill=true] { color: var(--gold); }
-#hit-confirmation[data-kill=true] .reticle-contact { transform: scale(1.12); }
+#hit-confirmation[data-kill=true] .reticle-contact { transform: scale(1.13) scale(var(--contact-scale, 1)); }
 #hit-confirmation[hidden], body:not([data-state=playing]) #hit-confirmation { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   #hit-confirmation, #hit-confirmation * { animation: none !important; transition: none !important; }
-  #hit-confirmation[data-kill=true] .reticle-contact { transform: none; }
+  #hit-confirmation .reticle-contact, #hit-confirmation[data-kill=true] .reticle-contact { transform: none; }
 }
 
 #hit-confirmation .reticle-spread {inset:auto;left:50%;top:50%;width:var(--spread-size,40px);height:var(--spread-size,40px);transform:translate(-50%,-50%);}
