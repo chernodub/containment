@@ -185,6 +185,7 @@ export function addArenaFixture(root:Group,room:RoomTemplate,arena:Point,radius:
   p.add(optic,color.getHex());
  }
  const material=new MeshStandardMaterial({vertexColors:true,side:DoubleSide,roughness:.72,metalness:.18});material.userData.renderLocalSurface=true;
+ material.userData.arenaFixture=true;
  applyInteriorCutaway(material,{defaultPlinth:.08});
  const fixture=p.finish(root,'arena-'+mount,sourceX,z,material,true);
  registerInteriorPartCutaways(root,fixture);
