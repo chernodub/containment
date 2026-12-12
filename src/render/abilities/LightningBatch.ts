@@ -1,3 +1,4 @@
+import { submitInstances, uploadPrefix } from '../InstanceUploads';
 import * as T from 'three';
 
 export type EnergyRibbon = {
@@ -20,7 +21,10 @@ export class AbilityLightningBatch {
   private readonly priority: T.InstancedBufferAttribute;
   private readonly branch = new T.Vector3();
   readonly mesh: T.InstancedMesh;
-  private readonly dummy = new T.Object3D();
+  private readonly midpoint = new T.Vector3();
+  private readonly orientation = new T.Quaternion();
+  private readonly scale = new T.Vector3();
+  private readonly matrix = new T.Matrix4();
   private readonly start = new T.Vector3();
   private readonly endpoint = new T.Vector3();
   private readonly direction = new T.Vector3();
@@ -60,6 +64,7 @@ void main(){
   /** Call begin, append all ribbons, then end. No transient segment arrays or vectors. */
   begin(): void { this.mesh.count = 0; }
   append(ribbon: EnergyRibbon, time = 0, reducedMotion = false): void {
+    if (this.mesh.count >= this.capacity) return;
     this.direction.subVectors(ribbon.end, ribbon.start);
     const distance = this.direction.length();
     if (distance < .001) return;
@@ -72,6 +77,7 @@ void main(){
     // A negative packed alpha marks the two low, persistent Ram skid ribbons.
     const opacity=(ribbon.opacity??1)*(ribbon.clipToHud?-1:1);
     for (let i = 1; i <= segments; i++) {
+      if (this.mesh.count >= this.capacity) break;
       const t = i === segments ? 1 : (i + Math.sin(i * 73.1 + seed) * .24) / segments;
       this.endpoint.copy(ribbon.start).addScaledVector(this.direction, t);
       if (ribbon.lightning && i < segments) {
@@ -79,32 +85,41 @@ void main(){
         this.endpoint.addScaledVector(this.side, noise * Math.sin(t * Math.PI) * Math.min(.4, distance * .12));
       }
       const width = ribbon.lightning ? Math.max(.008, Math.min(.06, ribbon.width ?? .035)) * (1 - t * .45) : ribbon.width ?? .045;
-      this.segment(this.start, this.endpoint, width * (ribbon.lightning ? 2.4 : 3), ribbon.color ?? 0xb79cff, opacity * (ribbon.lightning ? .11 : .14), 1.2);
-      this.segment(this.start, this.endpoint, width, ribbon.lightning ? 0xf2ecff : ribbon.color ?? 0xb79cff, opacity, ribbon.lightning ? 4 : 3);
+      this.align(this.start, this.endpoint);
+      this.segment(width * (ribbon.lightning ? 2.4 : 3), ribbon.color ?? 0xb79cff, opacity * (ribbon.lightning ? .11 : .14), 1.2);
+      this.segment(width, ribbon.lightning ? 0xf2ecff : ribbon.color ?? 0xb79cff, opacity, ribbon.lightning ? 4 : 3);
       if (ribbon.lightning && distance > 1 && !this.low && i % 3 === 0 && i < segments) {
         this.branch.copy(this.endpoint).addScaledVector(this.side, Math.sin(seed + i * 7.1 + strike) * .42);
         this.branch.y += .12 + Math.sin(i + strike) * .18;
-        this.segment(this.endpoint, this.branch, width * .45, 0xd9cbff, (ribbon.opacity ?? 1) * .65, 2);
+        this.align(this.endpoint, this.branch);
+        this.segment(width * .45, 0xd9cbff, (ribbon.opacity ?? 1) * .65, 2);
       }
       this.start.copy(this.endpoint);
     }
   }
-  private segment(a: T.Vector3, b: T.Vector3, width: number, color: T.ColorRepresentation, opacity: number, hdr: number): void {
+  // The halo and core share an axis, length and midpoint.
+  private align(a: T.Vector3, b: T.Vector3): void {
+    this.midpoint.subVectors(b, a);
+    this.scale.y = this.midpoint.length();
+    this.orientation.setFromUnitVectors(UP, this.midpoint.divideScalar(this.scale.y || 1));
+    this.midpoint.copy(a).add(b).multiplyScalar(.5);
+  }
+  private segment(width: number, color: T.ColorRepresentation, opacity: number, hdr: number): void {
     if (this.mesh.count >= this.capacity) return;
-    // Use the dummy's own position and scale as scratch to keep endpoint vectors intact.
-    this.dummy.position.subVectors(b, a);
-    const length = this.dummy.position.length();
-    this.dummy.quaternion.setFromUnitVectors(UP, this.dummy.position.normalize());
-    this.dummy.position.copy(a).add(b).multiplyScalar(.5);
-    this.dummy.scale.set(width, length, width);
-    this.dummy.updateMatrix();
-    this.mesh.setMatrixAt(this.mesh.count, this.dummy.matrix);
+    this.scale.x = this.scale.z = width;
+    this.matrix.compose(this.midpoint, this.orientation, this.scale);
+    this.mesh.setMatrixAt(this.mesh.count, this.matrix);
     this.color.set(color).multiplyScalar(hdr);
     this.mesh.setColorAt(this.mesh.count, this.color);
     this.priority.setX(this.mesh.count, this.priorityWeight);
     this.alpha.setX(this.mesh.count++, opacity);
   }
-  end(): void { this.mesh.instanceMatrix.needsUpdate = true; this.mesh.instanceColor!.needsUpdate = true; this.alpha.needsUpdate = this.priority.needsUpdate = true; }
+  end(): void {
+    const count = this.mesh.count;
+    submitInstances(this.mesh, count);
+    uploadPrefix(this.alpha, count);
+    uploadPrefix(this.priority, count);
+  }
   clear(): void { this.mesh.count = 0; }
   dispose(): void { this.clear(); this.mesh.geometry.dispose(); (this.mesh.material as T.Material).dispose(); this.mesh.removeFromParent(); }
 }

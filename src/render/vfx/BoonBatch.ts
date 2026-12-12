@@ -182,6 +182,7 @@ export class BoonBatch {
     this.limit = low ? 320 : capacity;
     this.material.uniforms.flashScale.value = flash;
   }
+  get empty() { return this.count === 0; }
   get full() {
     return this.count >= this.limit;
   }
@@ -274,6 +275,7 @@ export class BoonBatch {
   }
   end() {
     this.geometry.instanceCount = this.count;
+    this.mesh.visible = this.count > 0;
     if (!this.count) return;
     this.data.clearUpdateRanges();
     this.data.addUpdateRange(0, this.count * stride);

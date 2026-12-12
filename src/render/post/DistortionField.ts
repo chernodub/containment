@@ -102,12 +102,17 @@ void main() {
     if (wave.z <= 0.0 || wave.w <= 0.0 || shape.w < 0.5) continue;
     vec2 delta = (vUv - wave.xy) / wave.zw;
     float distance = length(delta);
-    float band = (distance - 1.0) * 11.0;
-    float ring = exp(-band * band);
-    vec2 direction = delta / max(distance, 0.01);
-    vec2 heat = vec2(sin(delta.y * 13.0 + time * 6.0), cos(delta.x * 11.0 - time * 4.0));
-    float envelope = 1.0 - smoothstep(0.3, 1.0, distance);
-    offset += mix(direction * ring, heat * envelope * 0.4, shape.z) * shape.x;
+    // shape.z is a per-wave flag, shared by every pixel in the draw.
+    if (shape.z > 0.5) {
+      if (distance >= 1.0) continue;
+      vec2 heat = vec2(sin(delta.y * 13.0 + time * 6.0), cos(delta.x * 11.0 - time * 4.0));
+      float envelope = 1.0 - smoothstep(0.3, 1.0, distance);
+      offset += heat * envelope * 0.4 * shape.x;
+    } else {
+      float band = (distance - 1.0) * 11.0;
+      vec2 direction = delta / max(distance, 0.01);
+      offset += direction * exp(-band * band) * shape.x;
+    }
   }
   gl_FragColor = vec4(clamp(offset, -0.025, 0.025), 0.0, 1.0);
 }`;

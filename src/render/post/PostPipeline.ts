@@ -8,7 +8,7 @@ import { setGraphicStrength, type GraphicStrength, setGraphicShadingEnabled } fr
 import { setSurfacePaintDetail } from '../lighting/LocalLightShading';
 import {
   ACESFilmicToneMapping, AgXToneMapping, BufferGeometry, Camera, Color, DataTexture, DepthTexture,
-  Float32BufferAttribute, HalfFloatType, LinearFilter, NearestFilter, Matrix4, Mesh, NoBlending,
+  Float32BufferAttribute, HalfFloatType, LinearFilter, NearestFilter, Matrix4, Mesh, NoBlending, RGFormat,
   NoToneMapping, OrthographicCamera, Scene, ShaderMaterial, SRGBColorSpace, RGBFormat, RedFormat, UnsignedInt101111Type, UnsignedInt248Type, DepthStencilFormat, UnsignedByteType, UniformsUtils,
   Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
@@ -28,12 +28,33 @@ export type AmbientOcclusionAlgorithm = 'contact' | 'gtao';
 // Three's rejection threshold uses only the center and four axial taps.
 // Keep diagonal taps and the full edge search on the accepted path.
 const fxaaDiagonals = /(l\.ne = SampleLuminance[^\n]*\n\s*l\.nw = SampleLuminance[^\n]*\n\s*l\.se = SampleLuminance[^\n]*\n\s*l\.sw = SampleLuminance[^\n]*\n)/;
+// FXAA and the final sharpening filter sample the same five texels. Keep
+// their colors for sharpening and reuse the center on FXAA's early exit.
+const fxaaCross = /l\.m = SampleLuminance[\s\S]*?l\.w = SampleLuminance[^;]+;/;
 const highAntialiasFragment = FXAAShader.fragmentShader
   .replace('float _ContrastThreshold = 0.0312;', 'float _ContrastThreshold = 0.045;')
   .replace('float _RelativeThreshold = 0.063;', 'float _RelativeThreshold = 0.125;')
   .replace('float _SubpixelBlending = 1.0;', 'float _SubpixelBlending = 0.35;')
-  .replace('return dot( Sample( tex2D, uv ).rgb, vec3( 0.3, 0.59, 0.11 ) );',
-    'return sqrt( max( dot( Sample( tex2D, uv ).rgb, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.0 ) );')
+  .replace('float SampleLuminance( sampler2D tex2D, vec2 uv ) {', `
+    vec4 centerColor;
+    vec3 casN, casS, casE, casW;
+    float fxaaLuma( vec3 color ) {
+      return sqrt( max( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.0 ) );
+    }
+    float SampleLuminance( sampler2D tex2D, vec2 uv ) {`)
+  .replace('return dot( Sample( tex2D, uv ).rgb, vec3( 0.3, 0.59, 0.11 ) );', 'return fxaaLuma( Sample( tex2D, uv ).rgb );')
+  .replace(fxaaCross, `
+    centerColor = Sample( tex2D, uv );
+    casN = Sample( tex2D, uv + vec2( 0.0, texSize.y ) ).rgb;
+    casS = Sample( tex2D, uv - vec2( 0.0, texSize.y ) ).rgb;
+    casE = Sample( tex2D, uv + vec2( texSize.x, 0.0 ) ).rgb;
+    casW = Sample( tex2D, uv - vec2( texSize.x, 0.0 ) ).rgb;
+    l.m = fxaaLuma( centerColor.rgb );
+    l.n = fxaaLuma( casN );
+    l.e = fxaaLuma( casE );
+    l.s = fxaaLuma( casS );
+    l.w = fxaaLuma( casW );`)
+  .replace('return Sample( tex2D, uv );', 'return centerColor;')
   .replace(fxaaDiagonals, '')
   .replace('float pixelBlend = DeterminePixelBlendFactor( luminance );', `
     luminance.ne = SampleLuminance( tex2D, texSize, uv,  1.0,  1.0 );
@@ -43,10 +64,6 @@ const highAntialiasFragment = FXAAShader.fragmentShader
     float pixelBlend = DeterminePixelBlendFactor( luminance );`)
   .replace('gl_FragColor = ApplyFXAA( tDiffuse, resolution.xy, vUv );', `
     vec4 aa = ApplyFXAA( tDiffuse, resolution.xy, vUv );
-    vec3 casN = Sample( tDiffuse, vUv + vec2( 0.0, resolution.y ) ).rgb;
-    vec3 casS = Sample( tDiffuse, vUv - vec2( 0.0, resolution.y ) ).rgb;
-    vec3 casE = Sample( tDiffuse, vUv + vec2( resolution.x, 0.0 ) ).rgb;
-    vec3 casW = Sample( tDiffuse, vUv - vec2( resolution.x, 0.0 ) ).rgb;
     vec3 casMn = min( aa.rgb, min( min( casN, casS ), min( casE, casW ) ) );
     vec3 casMx = max( aa.rgb, max( max( casN, casS ), max( casE, casW ) ) );
     vec3 casAmp = sqrt( clamp( min( casMn, 1.0 - casMx ) / max( casMx, vec3( 0.0001 ) ), 0.0, 1.0 ) );
@@ -395,6 +412,7 @@ export class PostPipeline {
     const bloomA = this.target(1, 1);
     const bloomB = this.target(1, 1);
     const distortion = this.target(1, 1);
+    distortion.texture.format = RGFormat; // Only the two signed half-float offsets are sampled.
     const occlusion = this.material(occlusionFragment, {
       tDepth: { value: scene.depthTexture }, projectionInverse: { value: new Matrix4() },
       projection: { value: new Matrix4() }, invSize: { value: new Vector2() },

@@ -1,3 +1,4 @@
+import { submitInstances, uploadPrefix } from '../InstanceUploads';
 import * as T from 'three';
 import { EffectAtlas, FIRE_FAN_PHASE, POOL_FLAME_PHASE, EFFECT_ATLAS_GLSL, TEXTURED_FIRE_GLSL } from './EffectAtlas';
 import { FRIENDLY_GROUND_ORDER } from './FriendlyBoundary';
@@ -29,16 +30,11 @@ export class InstanceBatch {
   private readonly color = new T.Color();
   private readonly colorKeys = new Float64Array(64).fill(NaN);
   private readonly colorValues = new Float64Array(64 * 3);
-  private readonly matrixRange = { start: 0, count: 0 };
-  private readonly colorRange = { start: 0, count: 0 };
-  private readonly alphaRange = { start: 0, count: 0 };
-  private readonly phaseRange = { start: 0, count: 0 };
   private readonly alpha: T.InstancedBufferAttribute;
   private readonly phase: T.InstancedBufferAttribute;
   readonly atlas: EffectAtlas;
   private readonly ownsAtlas: boolean;
   private readonly priority: T.InstancedBufferAttribute;
-  private readonly priorityRange = { start: 0, count: 0 };
   priorityWeight = 0;
   private view?: T.Vector3;
   private camera?: T.Camera;
@@ -425,22 +421,11 @@ ${kind === 'ghost' ? 'c*=1.05; a*=.42+.36*smoothstep(.72,.96,sin(worldHeight*32.
   }
 
   end(): void {
-    this.mesh.visible = this.mesh.count > 0;
-    if (!this.mesh.count) return;
-    this.upload(this.mesh.instanceMatrix, this.matrixRange, this.mesh.count * 16);
-    this.upload(this.mesh.instanceColor!, this.colorRange, this.mesh.count * 3);
-    this.upload(this.alpha, this.alphaRange, this.mesh.count);
-    this.upload(this.phase, this.phaseRange, this.mesh.count);
-    this.upload(this.priority, this.priorityRange, this.mesh.count);
-  }
-
-  private upload(attribute: T.InstancedBufferAttribute, range: { start: number; count: number }, count: number): void {
-    // Three clears updateRanges after upload; reuse the records when reattaching
-    // them next frame, and transfer only the live prefix of each fixed pool.
-    range.count = count;
-    attribute.updateRanges[0] = range;
-    attribute.updateRanges.length = 1;
-    attribute.needsUpdate = true;
+    const count = this.mesh.count;
+    submitInstances(this.mesh, count);
+    uploadPrefix(this.alpha, count);
+    uploadPrefix(this.phase, count);
+    uploadPrefix(this.priority, count);
   }
 
   dispose(): void {

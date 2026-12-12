@@ -20,6 +20,7 @@ export class DrawnMarineEnvelope {
   private readonly rotation=new T.Quaternion();
   private readonly inverse=new T.Quaternion();
   private readonly cameraFromWorld=new T.Matrix4();
+  private readonly cameraFromMesh=new T.Matrix4();
   private readonly skinPost=new T.Matrix4();
   private readonly boneTransform=new T.Matrix4();
   private readonly projectedBone=new T.Matrix4();
@@ -29,6 +30,17 @@ export class DrawnMarineEnvelope {
   private readonly visit=(object:T.Object3D)=>{
     if(!(object instanceof T.Mesh)||!object.geometry.attributes.position)return;
     if(object instanceof T.SkinnedMesh){if(this.captureSkin(object))return;object.skeleton.update();}
+    // Rigid attachments can have thousands of vertices. Compose the two
+    // affine transforms once, still visiting every position (including seams).
+    const position=object.geometry.attributes.position;
+    if(object.getVertexPosition===T.Mesh.prototype.getVertexPosition&&!object.morphTargetInfluences?.length){
+      const m=this.cameraFromMesh.multiplyMatrices(this.cameraFromWorld,object.matrixWorld).elements;
+      for(let i=0;i<position.count;i++){
+        const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+        this.addCoordinates(m[0]*x+m[4]*y+m[8]*z+m[12],m[1]*x+m[5]*y+m[9]*z+m[13],m[2]*x+m[6]*y+m[10]*z+m[14]);
+      }
+      return;
+    }
     for(let i=0;i<object.geometry.attributes.position.count;i++){
       object.getVertexPosition(i,this.vertex);this.vertex.applyMatrix4(object.matrixWorld);
       this.addPoint();

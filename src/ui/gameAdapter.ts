@@ -472,11 +472,12 @@ export function playPresentationCue(audio: UiAudio, cue: UiCue): void {
 type AudioRoomEdges = {
   condition?: string; beat?: number; ventWarning?: boolean; ventLive?: boolean;
   conduit?: boolean; slick?: boolean; sealed?: boolean; canceled?: number;
-  enemies: ReadonlyMap<number, EnemySnapshot>;
+  enemies: Map<number, EnemySnapshot>;
 };
 
 type AudioLifecycle = {
   room?: AudioRoomEdges;
+  spareEnemies?: Map<number, EnemySnapshot>;
   game: DepthGame; revision: number; inRoom: boolean; status: string; checkpoint: string; boss: boolean;
 };
 const audioLifecycles = new WeakMap<object, AudioLifecycle>();
@@ -537,13 +538,17 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
     const previous = lifecycle.room;
     const condition = game.conditionState;
     const encounter = game.encounter;
+    // Alternate the lookup tables so a frame needs no per-enemy tuple array.
+    const enemies = lifecycle.spareEnemies ?? new Map<number, EnemySnapshot>();
+    lifecycle.spareEnemies = previous?.enemies;
+    enemies.clear();
     const next: AudioRoomEdges = {
       condition: condition?.condition.id, beat: encounter.beat,
       ventWarning: condition?.ventWarning, ventLive: condition?.ventLive,
       conduit: condition?.conduitLive, slick: condition?.slick(game.player),
       sealed: condition?.sealedHold && condition.countdown > 0,
       canceled: encounter.canceledReinforcements,
-      enemies: new Map(game.enemies.snapshot.enemies.map(enemy => [enemy.id, enemy])),
+      enemies,
     };
     if (condition && next.condition !== previous?.condition) transport.playAlert(condition.condition.id);
     if (!previous || next.beat !== previous.beat) transport.playAlert('encounter');
@@ -553,16 +558,25 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
     if (next.slick && !previous?.slick) transport.playAlert('slip');
     if (previous?.sealed && !next.sealed) transport.playAlert('release');
     if ((next.canceled ?? 0) > (previous?.canceled ?? 0)) transport.playAlert('resolved');
-    for (const enemy of next.enemies.values()) {
+    for (const enemy of game.enemies.snapshot.enemies) {
+      enemies.set(enemy.id, enemy);
       const before = previous?.enemies.get(enemy.id);
+      const announced = !before && (enemy.champion || enemy.elite);
+      const alive = enemy.health > 0;
+      const armor = alive && before && before.armor > 0 && enemy.armor <= 0;
+      const charge = alive && enemy.chargeMs > 0 && !before?.chargeMs;
+      const exposed = alive && enemy.wallStunAngle !== undefined && before?.wallStunAngle === undefined;
+      const pod = alive && enemy.podStage === 'opening' && before?.podStage !== 'opening';
+      const hatch = alive && before?.pod && !enemy.pod;
+      if (!(announced || armor || charge || exposed || pod || hatch)) continue;
       const dx = enemy.x - game.player.x, dy = enemy.y - game.player.y;
       const pan = dx / 500, distance = Math.hypot(dx, dy);
-      if (!before && (enemy.champion || enemy.elite)) transport.playAlert(enemy.champion ?? 'elite', pan, distance);
-      if (enemy.health > 0 && before && before.armor > 0 && enemy.armor <= 0) transport.playAlert('armor', pan, distance);
-      if (enemy.health > 0 && enemy.chargeMs > 0 && !before?.chargeMs) transport.playAlert('charge', pan, distance);
-      if (enemy.health > 0 && enemy.wallStunAngle !== undefined && before?.wallStunAngle === undefined) transport.playAlert('exposed', pan, distance);
-      if (enemy.health > 0 && enemy.podStage === 'opening' && before?.podStage !== 'opening') transport.playAlert('pod', pan, distance);
-      if (enemy.health > 0 && before?.pod && !enemy.pod) transport.playAlert('hatch', pan, distance);
+      if (announced) transport.playAlert(enemy.champion ?? 'elite', pan, distance);
+      if (armor) transport.playAlert('armor', pan, distance);
+      if (charge) transport.playAlert('charge', pan, distance);
+      if (exposed) transport.playAlert('exposed', pan, distance);
+      if (pod) transport.playAlert('pod', pan, distance);
+      if (hatch) transport.playAlert('hatch', pan, distance);
     }
     lifecycle.room = next;
   }

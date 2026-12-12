@@ -442,8 +442,8 @@ export function buildOriginalShipKit(
       if (!geometry) throw Error('Original ship kit finish merge failed: ' + finish);
       ownedGeometry.add(geometry);
       const lod=mergeStaticLOD(bucket.geometries,bucket.lowVertices);
-      if(lod)geometry.setIndex(lod.highIndex.clone());
-      ranges.push({geometry,high:bucket.vertices,low:lod?.lowIndex.count??bucket.lowVertices,...lod});
+      if(lod)geometry.setIndex(lod.lowIndex ? lod.highIndex.clone() : lod.highIndex);
+      ranges.push({geometry,high:bucket.vertices,low:lod?.lowIndex?.count??bucket.lowVertices,...lod});
       for (const part of bucket.geometries) {part.dispose(); ownedGeometry.delete(part);}
       geometry.computeBoundingBox(); geometry.computeBoundingSphere();
       if(bucket.cutaway)applyInteriorCutaway(bucket.material,{vertexPlinthAlpha:true});

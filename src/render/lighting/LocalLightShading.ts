@@ -7,7 +7,7 @@ import { MARINE_FLOOR_GLOW, MARINE_FLOOR_GLOW_COLOR, ROOM_VALUE_EXIT, ROOM_VALUE
 const blackout={value:0};
 export function setRoomBlackout(enabled:boolean){blackout.value=enabled?1:0;}
 
-export const LOCAL_LIGHT_CACHE_SUFFIX = ':local-light-rejection-v24-deck-guides';
+export const LOCAL_LIGHT_CACHE_SUFFIX = ':local-light-rejection-v25-range';
 /** SURFACE22: x = painted detail (panels, landmark trim) on High; Low keeps top planes and dark base. */
 const surfacePaint={value:new Vector4(1,0,0,0)};
 export function setSurfacePaintDiagnostic(enabled:boolean):void{surfacePaint.value.y=enabled?0:1;}
@@ -60,8 +60,11 @@ const directionalShadowExpression = 'directLight.color *= ( directLight.visible 
 const localLights = ShaderChunk.lights_fragment_begin
   .replace('IncidentLight directLight;', `IncidentLight directLight;\n${sharedKeyOcclusion}`)
   .replace('getPointLightInfo( pointLight, geometryPosition, directLight );',
-    `// Fixed pool slots with zero source energy need neither attenuation nor BRDF work.
-    if ( pointLight.color == vec3( 0.0 ) ) {
+    `// Three's attenuation is zero beyond the cutoff. Keep a rounding margin
+    // at its boundary and preserve unbounded lights (distance == 0).
+    if ( pointLight.color == vec3( 0.0 ) || ( pointLight.distance > 0.0 &&
+      dot( pointLight.position - geometryPosition, pointLight.position - geometryPosition )
+        > pointLight.distance * pointLight.distance * 1.0001 ) ) {
       directLight.color = vec3( 0.0 );
       directLight.visible = false;
     } else {

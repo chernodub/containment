@@ -1,3 +1,4 @@
+import { submitInstances } from './InstanceUploads';
 import { FlightDeckMarker } from './markers/FlightDeckMarker';
 import {SupportSetupMarkers} from './markers/SupportSetupMarkers';
 import {StationMarkers} from './markers/StationMarkers';
@@ -109,6 +110,8 @@ type Corpse={
  model:ActorModel;id:number;x:number;y:number;age:number;pendingEffect?:GameEffect;
  fallbackDuration?:number;fallbackHeld?:boolean;fallbackCollapse?:(age:number)=>void;evictAge?:number;
 };
+const dissolveStart = (c:Corpse) => c.model.groundedDeath ? 2.5 : 18;
+const DISSOLVE_DURATION = 2;
 // Negative contact indices select soft brood spill. Positive values belong to Blackout warnings.
 
 export class DepthRenderer {
@@ -121,7 +124,7 @@ export class DepthRenderer {
  private presentationHold=new PresentationHold();private marineDeathStarted=false; // M10
  private readonly overdriveReactions=new OverdriveReactions();
  private ragdolls=new DeathRagdolls();private staticDirty=false;private corpseIds=new Set<number>();
- private staticLoaded(owner:T.Group){return()=>{if(this.world!==owner)return;this.effects.prepareWallSurfaces();const newProfiles=this.materialWarmup?.register(owner)??0;this.contextResources?.track(owner);this.reflection?.invalidate();this.shadowsDirty=true;this.staticDirty=true;if(this.materialWarmup&&newProfiles)this.queueRoomWarmup();};}
+ private staticLoaded(owner:T.Group){return()=>{if(this.world!==owner)return;this.frameRevision++;this.effects.prepareWallSurfaces();const newProfiles=this.materialWarmup?.register(owner)??0;this.contextResources?.track(owner);this.reflection?.invalidate();this.shadowsDirty=true;this.staticDirty=true;if(this.materialWarmup&&newProfiles)this.queueRoomWarmup();};}
  // M10: conservative pose-only culling; roots, warnings and actor visibility stay native.
  private actorPoseFrustum=new T.Frustum();private actorPoseMatrix=new T.Matrix4();private actorPoseBounds=new T.Sphere();
  private actorPool=new ActorPool();private player=marine();private playerBeacon=new PlayerBeacon(this.player.root,this.hudScene);private corpses:Corpse[]=[];private readonly corpseBounds=new T.Box3();private effects:AttackEffects;
@@ -196,7 +199,7 @@ export class DepthRenderer {
  private readonly floorChoiceMarkers=new FloorChoiceMarkers();
  private readonly siegeBoundary=new SiegeBoundary(UNIT);
  constructor(readonly canvas:HTMLCanvasElement,assetRenderer?:T.WebGLRenderer){
-  this.renderer=assetRenderer??new T.WebGLRenderer({canvas,antialias:false,alpha:false,stencil:true,powerPreference:'high-performance'});
+  this.renderer=assetRenderer??new T.WebGLRenderer({canvas,antialias:false,alpha:false,stencil:true});
   // Scene roots remain identity; only moving descendants compose local matrices.
   this.scene.matrixAutoUpdate=false;this.hudScene.matrixAutoUpdate=false;
   this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.AgXToneMapping;this.renderer.toneMappingExposure=1.22;
@@ -254,14 +257,31 @@ export class DepthRenderer {
   const previous=this.options,wasLow=this.tier==='low';this.tier=value==='low'?'low':'high';this.options=GRAPHICS_PRESETS[this.tier];this.ragdolls?.setQuality(this.tier);this.trimCorpses(true);this.applyQuality();if(this.materialWarmup&&(wasLow!==(this.tier==='low')||previous?.dynamicLights!==this.options.dynamicLights||previous?.shadows!==this.options.shadows||previous?.atmosphere!==this.options.atmosphere||(this.tier==='low'&&(previous?.inkOutlines==='off')!==(this.options.inkOutlines==='off'))))this.queueRoomWarmup();
  }
  private applyQuality(){if(this.tier==='low')this.reflection?.releasePrograms();this.pickupInstances?.setLow(this.tier==='low');this.renderer.shadowMap.enabled=this.tier!=='low'&&this.options.shadows!=='off';this.shadowsDirty=true;if(this.muzzle)this.muzzle.visible=this.options.dynamicLights;this.lighting?.setQuality(this.tier,this.options.dynamicLights,this.options.atmosphere,this.options.flashIntensity*(this.motionQuery?.matches?.5:1),this.options.shadows,this.graphicsAblation==='halfLightPool');this.post?.setOptions(this.motionQuery?.matches?{...this.options,distortion:false,lensEffects:false}:this.options,this.tier);this.effects?.setOptions({...this.options,tier:this.tier,reducedMotion:!!this.motionQuery?.matches});this.interimAbilities?.setOptions?.(this.options,this.tier,!!this.motionQuery?.matches);this.afflictions?.setOptions({...this.options,tier:this.tier,reducedMotion:!!this.motionQuery?.matches});this.atmosphere?.setOptions(this.graphicsAblation==='atmosphereLayers'?{atmosphere:false}:this.options,this.tier,!!this.motionQuery?.matches);this.backdrop?.setQuality(this.tier);this.player?.setFlashIntensity?.(this.options.flashIntensity);for(const actor of this.actors?.values()??[])actor.setFlashIntensity?.(this.options.flashIntensity);this.queen?.setFlashIntensity?.(this.options.flashIntensity);for(const corpse of this.corpses??[])corpse.model.setFlashIntensity?.(this.options.flashIntensity);setCeilingQuality(this.world,this.tier==='high');setOriginalShipKitQuality(this.world,this.tier==='high');setEnvironmentalStoryOptions(this.world,this.tier==='high'&&this.options.atmosphere);this.resize();}
+ // The compositor retains the last presented canvas while a modal is open.
+ // A resize (including quality/recovery), late asset or new effect needs a fresh draw.
+ private frameRevision=0;
+ get presentationRevision(){return this.frameRevision;}
+ get intermissionSettled(){
+  return !this.roomLoading&&!this.staticDirty&&!this.arrivalReleases.size
+   &&!this.corpses.some(c=>c.pendingEffect||c.evictAge!==undefined||this.ragdolls.isActive(c.id)
+    ||c.age<dissolveStart(c)+DISSOLVE_DURATION)
+   &&!this.effects.hasMotion&&(!this.corpses.length||!this.ragdolls.snapshot().falling);
+ }
  resize(){
+  this.frameRevision++;
   this.canvasRect=this.canvas.getBoundingClientRect();
   const w=window.innerWidth,h=window.innerHeight,post=this.tier==='high';
   const maxPixels=post?8_500_000:4_000_000;
   const areaCap=Math.sqrt(maxPixels/Math.max(1,w*h));
   const basePixelRatio=Math.min(Math.max(1,devicePixelRatio||1),post?2:1.5,Math.max(1,areaCap));
   this.pixelRatio=basePixelRatio*this.options.resolutionScale;
-  this.renderer.setPixelRatio(this.pixelRatio);this.renderer.setSize(w,h,false);this.effects?.setPriorityViewport(this.canvas.width,this.canvas.height);this.post.setSize(w,h,basePixelRatio);
+  // Preparation also calls resize to restore the viewport after warmup. A
+  // same-size canvas assignment would clear and reallocate its backing store.
+  if(this.renderer.getPixelRatio()!==this.pixelRatio||
+    this.canvas.width!==Math.floor(w*this.pixelRatio)||this.canvas.height!==Math.floor(h*this.pixelRatio)){
+   this.renderer.setDrawingBufferSize(w,h,this.pixelRatio);
+  }else this.renderer.setViewport(0,0,w,h);
+  this.effects?.setPriorityViewport(this.canvas.width,this.canvas.height);this.post.setSize(w,h,basePixelRatio);
   const viewport=this.viewportSize??={width:0,height:0};viewport.width=this.canvas.clientWidth??Math.round(this.canvasRect.width);viewport.height=this.canvas.clientHeight??Math.round(this.canvasRect.height);this.hudFraming?.resize(viewport.width,viewport.height);
   const view=h>w?18:COMBAT_VIEW_HEIGHT;this.viewHeight=view;this.viewWidth=view*w/h;
   if(this.camera instanceof T.OrthographicCamera){
@@ -492,6 +512,7 @@ export class DepthRenderer {
  private releasedBerth:ReturnType<typeof attachReleasedBerth>|undefined;
  loadRoom(node:RunNode,environment:ShipEnvironment|undefined=shipEnvironment(node.templateId)??(node.templateId==='reactor-vault'?'reactor':undefined)){
   if(this.roomWarmPending){this.deferredRoom={node,environment};return;}
+  this.frameRevision++;
   this.floorChoiceMarkers.resetReserve();
   this.cancelRoomPrefetch?.();this.cancelRoomPrefetch=undefined;this.prefetchKey='';
   const timing:RoomPreparationTiming={room:node.templateId,started:performance.now(),total:0,phases:{},compilePasses:0,textureUploads:0,programsBefore:this.renderer?.info?.programs?.length??0,programsAfter:0,materialProfiles:0};this.preparationTiming=timing;(this.preparationHistory??=[]).push(timing);if(this.preparationHistory.length>24)this.preparationHistory.shift();
@@ -660,6 +681,7 @@ export class DepthRenderer {
   this.actors.delete(id);
  }
  effect(effect:GameEffect){
+  this.frameRevision++;
   if(effect.type==='card-paid')this.settlementMarks.paid(effect);
   if(effect.type==='recovery-grille-closed'){
    this.cameraRig?.punch(.012,100);
@@ -859,9 +881,8 @@ export class DepthRenderer {
    }else if(position){c.x=position.x;c.y=position.z;}
    else if(dt>0)this.poseFallback(c);
    if(c.pendingEffect&&(c.model.corpseEffectReady?.(c.age)??true))this.flushCorpseEffect(c);
-   const dissolveStart=c.model.groundedDeath?2.5:18;
    const eviction=c.evictAge===undefined?0:(c.age-c.evictAge)/.45;
-   c.model.dissolve?.(Math.max(0,(c.age-dissolveStart)/2,eviction));
+   c.model.dissolve?.(Math.max(0,(c.age-dissolveStart(c))/DISSOLVE_DURATION,eviction));
   }
   for(let i=this.corpses.length-1;i>=0;i--){
    const c=this.corpses[i];
@@ -871,7 +892,7 @@ export class DepthRenderer {
    }
   }
  }
- syncCorpse(id:number,x:number,y:number){const corpse=this.corpses.find(c=>c.id===id);if(corpse){corpse.x=x/UNIT;corpse.y=y/UNIT;if(this.ragdolls.has(id))this.ragdolls.sync(id,x/UNIT,y/UNIT);else{corpse.model.root.position.x=x/UNIT;corpse.model.root.position.z=y/UNIT;}}}
+ syncCorpse(id:number,x:number,y:number){this.frameRevision++;const corpse=this.corpses.find(c=>c.id===id);if(corpse){corpse.x=x/UNIT;corpse.y=y/UNIT;if(this.ragdolls.has(id))this.ragdolls.sync(id,x/UNIT,y/UNIT);else{corpse.model.root.position.x=x/UNIT;corpse.model.root.position.z=y/UNIT;}}}
  get roomLoading(){return this.kitDressing?.state==='loading'||this.roomWarmPending||this.recoveringGraphics||this.communalGarden?.state==='loading'||this.residentialGalleryEquipment?.state==='loading'||this.passengerVault?.state==='loading'||this.recoveryKit?.state==='loading'||this.sealedBank?.state==='loading'||this.releasedBerth?.state==='loading';}
  render(game:DepthGame,delta:number,menu=false,frameMs?:number){
   // An explicit load from the application already cleared room-owned state.
@@ -1142,7 +1163,8 @@ export class DepthRenderer {
    this.effects.showFloorDecals(false);
    this.interimAbilities.kit?.hideFloorResidues();
   }
-  let index=0;for(const b of game.bullets){if(b.kind==='hazard')continue;if(index>=320)break;if(b.kind==='player'&&(2-b.life)*b.request.speed<(b.visualMuzzle?.distance??0))continue;const id=b.request.weaponId,grenade=b.kind==='grenade',own=b.kind==='player'&&!grenade?weaponLook:null;this.dummy.position.set(b.x/UNIT,grenade?1+Math.sin((1-b.life/1.1)*Math.PI)*1.4:b.visualMuzzle?.y??.95,b.y/UNIT);this.dummy.rotation.set(0,Math.PI/2-b.request.angle,0);if(grenade){this.dummy.rotateX((1-b.life/1.1)*7.0);this.dummy.scale.set(.058,.058,.095);}else if(id==='rocket'){this.dummy.scale.set(.038,.038,.24);}else if(id==='plasma'){this.dummy.scale.set(.036,.036,.17);}else if(id==='shotgun'){this.dummy.scale.set(.015,.015,.095);}else if(id==='rifle'){this.dummy.scale.set(.016,.016,.15);}else{this.dummy.scale.set(.018,.018,.115);}if(own){this.dummy.scale.x*=own.head;this.dummy.scale.y*=own.head;}this.dummy.updateMatrix();this.bulletMesh.setMatrixAt(index,this.dummy.matrix);if(this.tier==='high'&&this.options.dynamicLights&&(id==='plasma'||id==='rocket')){let lightId=this.projectileLightIds.get(b);if(lightId===undefined){lightId=this.nextProjectileLight--;this.projectileLightIds.set(b,lightId);}const light=this.attachedLight;light.x=this.dummy.position.x;light.y=this.dummy.position.y;light.z=this.dummy.position.z;light.color=own?own.tracer:id==='plasma'?0x9fe8ff:0xffb454;light.intensity=1.7;light.priority=1;this.lighting.pool.attach(lightId,light);light.y=1;}this.bulletMesh.setColorAt(index,own?this.bulletColor.setHex(own.tracer).lerp(this.lookHot.setHex(own.core),.45):this.bulletColor.setHex(grenade?0xd98a3c:id==='plasma'?0x86f0ff:id==='rocket'?0xffba6b:id==='shotgun'?0xffc882:id==='rifle'?0xffdc9e:0xffe5b8));index++;}this.bulletMesh.count=index;this.bulletMesh.instanceMatrix.needsUpdate=true;if(this.bulletMesh.instanceColor)this.bulletMesh.instanceColor.needsUpdate=true;
+  let index=0;for(const b of game.bullets){if(b.kind==='hazard')continue;if(index>=320)break;if(b.kind==='player'&&(2-b.life)*b.request.speed<(b.visualMuzzle?.distance??0))continue;const id=b.request.weaponId,grenade=b.kind==='grenade',own=b.kind==='player'&&!grenade?weaponLook:null;this.dummy.position.set(b.x/UNIT,grenade?1+Math.sin((1-b.life/1.1)*Math.PI)*1.4:b.visualMuzzle?.y??.95,b.y/UNIT);this.dummy.rotation.set(0,Math.PI/2-b.request.angle,0);if(grenade){this.dummy.rotateX((1-b.life/1.1)*7.0);this.dummy.scale.set(.058,.058,.095);}else if(id==='rocket'){this.dummy.scale.set(.038,.038,.24);}else if(id==='plasma'){this.dummy.scale.set(.036,.036,.17);}else if(id==='shotgun'){this.dummy.scale.set(.015,.015,.095);}else if(id==='rifle'){this.dummy.scale.set(.016,.016,.15);}else{this.dummy.scale.set(.018,.018,.115);}if(own){this.dummy.scale.x*=own.head;this.dummy.scale.y*=own.head;}this.dummy.updateMatrix();this.bulletMesh.setMatrixAt(index,this.dummy.matrix);if(this.tier==='high'&&this.options.dynamicLights&&(id==='plasma'||id==='rocket')){let lightId=this.projectileLightIds.get(b);if(lightId===undefined){lightId=this.nextProjectileLight--;this.projectileLightIds.set(b,lightId);}const light=this.attachedLight;light.x=this.dummy.position.x;light.y=this.dummy.position.y;light.z=this.dummy.position.z;light.color=own?own.tracer:id==='plasma'?0x9fe8ff:0xffb454;light.intensity=1.7;light.priority=1;this.lighting.pool.attach(lightId,light);light.y=1;}this.bulletMesh.setColorAt(index,own?this.bulletColor.setHex(own.tracer).lerp(this.lookHot.setHex(own.core),.45):this.bulletColor.setHex(grenade?0xd98a3c:id==='plasma'?0x86f0ff:id==='rocket'?0xffba6b:id==='shotgun'?0xffc882:id==='rifle'?0xffdc9e:0xffe5b8));index++;}
+  submitInstances(this.bulletMesh,index);
   this.buildSignature?.update(look,p.x/UNIT,p.y/UNIT,dt,!menu&&!game.combat.snapshot.dead,this.tier==='low',!!this.motionQuery?.matches);
 
   const revealed=game.savedArmourReveal;

@@ -1,3 +1,4 @@
+import {actorSkinBase} from './ActorSkinning';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {geometry} from './meshParts';
@@ -217,7 +218,7 @@ export function alienIdentity(root:T.Group,kind:string,span:number,height:number
         if((role<.5||abs(role-7.0)<.1)&&identityOrganMotion>.5){p=identityAnchor+(p-identityAnchor)*(1.0+identityWindup*.28);p.y+=identityWindup*identityHeight*.05;}
         if(identityCharge>.5&&role>10.5&&role<12.5)p.y-=identityWindup*identityHeight*.09;
         vec3 objectNormal=plateNormal;
-        #include <skinbase_vertex>
+        ${actorSkinBase}
         #include <skinnormal_vertex>
         vec3 transformed=p;
         #include <skinning_vertex>
