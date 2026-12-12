@@ -19,6 +19,8 @@ type Slot = {
   floor: Floor;
   paint: T.CanvasTexture<HTMLCanvasElement>;
   machines: Map<string, Batch>;
+  lamps: Fixture[];
+  cover: InteriorCutaway[];
 };
 
 /** One continuous walking surface. Twelve by nine complete atlas plates
@@ -67,7 +69,7 @@ export class InfiniteWorld {
       const floor = new T.Mesh(geometry, material);
       floor.receiveShadow = true;
       this.root.add(floor);
-      const slot = {tile, floor, paint, machines: new Map<string, Batch>()};
+      const slot: Slot = {tile, floor, paint, machines: new Map(), lamps: [], cover: []};
       this.paintSlot(slot, tile);
       return slot;
     });
@@ -144,16 +146,19 @@ export class InfiniteWorld {
     this.placeEquipment();
   }
 
-  private placeEquipment() {
+  private placeEquipment(changed: readonly Slot[] = this.slots) {
     this.lamps.length = this.cover.length = this.fallback.count = 0;
     const position = new T.Vector3(), matrix = new T.Matrix4();
-    for (const {tile, machines} of this.slots) {
+    // Keep the six overlapping sectors' instance buffers and bounds intact.
+    // The fallback is one shared batch, so it still needs a complete pass.
+    for (const {tile, machines, cover, lamps} of this.equipment ? changed : this.slots) {
+      cover.length = lamps.length = 0;
       const x = tile.x / 32, z = tile.y / 32;
       if (!this.equipment) {
         for (const r of tile.template.obstacles) {
           matrix.makeScale(r.width / 32, 1, r.height / 32).setPosition(x + (r.x + r.width / 2) / 32, .5, z + (r.y + r.height / 2) / 32);
           this.fallback.setMatrixAt(this.fallback.count++, matrix);
-          this.cover.push({bounds: new T.Box3().copy(this.fallback.geometry.boundingBox!).applyMatrix4(matrix)});
+          cover.push({bounds: new T.Box3().copy(this.fallback.geometry.boundingBox!).applyMatrix4(matrix)});
         }
         continue;
       }
@@ -162,10 +167,10 @@ export class InfiniteWorld {
         const batch = machines.get(item.asset)!;
         matrix.makeTranslation(x, 0, z).multiply(item.matrix);
         for (const part of batch.parts) part.setMatrixAt(part.count++, matrix);
-        this.cover.push({bounds: batch.bounds.clone().applyMatrix4(matrix)});
+        cover.push({bounds: batch.bounds.clone().applyMatrix4(matrix)});
         for (const lamp of batch.lamps) {
           position.set(lamp.x, lamp.y, lamp.z).applyMatrix4(matrix);
-          this.lamps.push({...lamp, x:position.x, y:position.y, z:position.z,
+          lamps.push({...lamp, x:position.x, y:position.y, z:position.z,
             poolAngle:lamp.poolAngle + Math.atan2(-matrix.elements[2],matrix.elements[0])});
         }
       }
@@ -174,6 +179,10 @@ export class InfiniteWorld {
         part.instanceMatrix.needsUpdate = true;
         part.computeBoundingSphere();
       }
+    }
+    for (const slot of this.slots) {
+      this.lamps.push(...slot.lamps);
+      this.cover.push(...slot.cover);
     }
     if (this.equipment) registerOriginalInteriorCutaways(this.equipment, this.cover, true);
     else {
@@ -188,11 +197,12 @@ export class InfiniteWorld {
     const same = (a: InfiniteTile, b: InfiniteTile) => a.col === b.col && a.row === b.row;
     const recycled = this.slots.filter(slot => !tiles.some(tile => same(tile,slot.tile)));
     if (!recycled.length) return false;
+    let remaining = recycled.length;
     for (const tile of tiles) {
       if (this.slots.some(slot => same(tile,slot.tile))) continue;
-      this.paintSlot(recycled.pop()!, tile);
+      this.paintSlot(recycled[--remaining], tile);
     }
-    this.placeEquipment();
+    this.placeEquipment(recycled);
     return true;
   }
 

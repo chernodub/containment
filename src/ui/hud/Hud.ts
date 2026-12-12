@@ -512,8 +512,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             text('infinite-sector', infinite.arena);
             text('infinite-coordinates', `[${infinite.col}, ${infinite.row}]`);
             text('infinite-level', `Level ${level}`);
-            const wait = xp >= nextXp && infinite.choiceDelayMs > 0;
-            text('infinite-xp', wait ? `${xp} XP · Level in ${Math.ceil(infinite.choiceDelayMs / 1000)}s` : `${xp} / ${nextXp} XP`);
+            text('infinite-xp', `${xp} / ${nextXp} XP`);
             width('infinite-fill', xp / nextXp);
             setHudAttribute(nodes['infinite-meter'], 'aria-valuemax', String(nextXp));
             setHudAttribute(nodes['infinite-meter'], 'aria-valuenow', String(Math.min(xp,nextXp)));

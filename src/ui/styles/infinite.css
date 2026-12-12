@@ -131,9 +131,7 @@
 .infinite-instructions { justify-content: space-between; margin-block: 16px; }
 .infinite-assists, .infinite-assists label { display: flex; align-items: center; gap: 7px; }
 .infinite-assists { gap: 18px; color: var(--text-strong); font-weight: 600; }
-.infinite-assists label, .infinite-assists input { cursor: pointer; }
-.infinite-assists input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
-.infinite-assists input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.infinite-assists label { cursor: pointer; }
 .infinite-controls > span { gap: 6px; }
 .infinite-seed-row {
   padding-block: 10px;
@@ -165,7 +163,7 @@
 #overlay #infinite-begin kbd { color: inherit; background: transparent; border-color: #3a211b88; box-shadow: none; font: 600 13px/1.1 var(--font-body); }
 #overlay .infinite-actions #menu { margin-left: auto; }
 
-/* Pause and results share the same survival tally. */
+/* Results survival tally. */
 #overlay .panel.infinite-results { width: min(898px,100%); }
 .infinite-recap {
   display: flex;
@@ -181,8 +179,6 @@
 .infinite-recap > div > span strong { color: var(--text); user-select: text; font-family: var(--font-mono); }
 .infinite-recap dl { display: grid; grid-template-columns: repeat(4,minmax(55px,1fr)); gap: 10px; margin: 0 0 0 auto; text-align: center; }
 .infinite-recap dd { margin: 3px 0 0; font: 600 32px/1.2 var(--font-display); }
-#overlay .infinite-how-to { margin-block: 16px; color: var(--muted); }
-#overlay .infinite-how-to p { margin-bottom: 12px; color: var(--text); }
 #overlay .infinite-results .result-details { margin-top: 12px; }
 #overlay .infinite-results .result-details > summary { color: var(--accent); padding-block: 5px; font-weight: 600; }
 
