@@ -6,6 +6,7 @@ import {applyInteriorCutaway, interiorCutawayOptions} from './OriginalInteriorCu
 // surface. Both attachments are masked off. The first draw still participates
 // in the normal MRT clear policy before Three disables color writes.
 const vertexShader = /* glsl */ `
+  invariant gl_Position;
   #include <common>
   #include <color_pars_vertex>
   void main() {
@@ -23,12 +24,30 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
+// Both programs use project_vertex. Require matching rounding too, so the lit
+// draw can use an exact depth test even on GPUs that optimize them differently.
+const invariantFinishes = new WeakSet<T.MeshStandardMaterial>();
+function matchProjection(finish: T.MeshStandardMaterial): void {
+  if (invariantFinishes.has(finish)) return;
+  invariantFinishes.add(finish);
+  const previous = finish.onBeforeCompile;
+  const key = finish.customProgramCacheKey();
+  finish.onBeforeCompile = (shader, renderer) => {
+    previous.call(finish, shader, renderer);
+    shader.vertexShader = 'invariant gl_Position;\n' + shader.vertexShader;
+  };
+  finish.customProgramCacheKey = () => key + ':room-depth';
+  finish.needsUpdate = true;
+}
+
 /** Prime the existing scene depth attachment before shading overlapping decks
  * and kit pieces. No additional framebuffer, scene render or geometry owner. */
 export class RoomDepth {
   private readonly root = new T.Group();
   private readonly draws: {source: T.Mesh; finish: T.MeshStandardMaterial; proxy: T.Mesh}[] = [];
   private readonly materials = new Map<string,T.ShaderMaterial>();
+  private readonly restores: Array<() => void> = [];
+  private active?: T.MeshStandardMaterial;
 
   constructor() {
     this.root.name = 'room-early-depth';
@@ -45,6 +64,7 @@ export class RoomDepth {
       const source = object.material;
       if (!(source instanceof T.MeshStandardMaterial) ||
           !(source.userData.originalShipKitFinish || source.userData.floorDressing ||
+            source.userData.arenaFixture ||
             source.name === 'painted-steel-deck' || source.name === 'worn-deck-stencil' ||
             source.name.startsWith('g2-dressing-')) ||
           source.transparent || source.alphaTest || source.alphaHash || source.displacementMap ||
@@ -73,6 +93,7 @@ export class RoomDepth {
       proxy.matrixWorld = object.matrixWorld;
       proxy.layers = object.layers;
       proxy.frustumCulled = object.frustumCulled;
+      this.matchDepth(object, source, proxy);
       this.root.add(proxy);
       this.draws.push({source: object, finish: source, proxy});
     });
@@ -80,7 +101,43 @@ export class RoomDepth {
     this.update(true);
   }
 
+  // EqualDepth lets the GPU reject hidden fragments before running the lit
+  // cutaway shader. Only use it when the proxy actually drew in this render.
+  private matchDepth(mesh: T.Mesh, finish: T.MeshStandardMaterial, proxy: T.Mesh): void {
+    const {onBeforeRender, onAfterRender} = mesh;
+    if (onBeforeRender !== T.Object3D.prototype.onBeforeRender ||
+        onAfterRender !== T.Object3D.prototype.onAfterRender) return;
+    matchProjection(finish);
+    let frame = -1;
+    let primedBy: T.WebGLRenderer;
+    proxy.onAfterRender = (renderer, _scene, _camera, _geometry, material) => {
+      if (material !== proxy.material) return;
+      primedBy = renderer;
+      frame = renderer.info.render.frame;
+    };
+    const before: T.Mesh['onBeforeRender'] = (renderer, _scene, _camera, geometry, material) => {
+      if (renderer !== primedBy || renderer.info.render.frame !== frame ||
+          geometry !== proxy.geometry || material !== finish || finish.depthFunc !== T.LessEqualDepth) return;
+      this.active = finish;
+      finish.depthFunc = T.EqualDepth;
+    };
+    mesh.onBeforeRender = before;
+    mesh.onAfterRender = this.endDraw;
+    this.restores.push(() => {
+      if (mesh.onBeforeRender === before) mesh.onBeforeRender = onBeforeRender;
+      if (mesh.onAfterRender === this.endDraw) mesh.onAfterRender = onAfterRender;
+    });
+  }
+
+  // Shared finishes must return to normal for the very next draw.
+  private readonly endDraw = (): void => {
+    if (!this.active) return;
+    this.active.depthFunc = T.LessEqualDepth;
+    this.active = undefined;
+  };
+
   update(enabled: boolean): void {
+    this.endDraw(); // Also recover from an interrupted render.
     this.root.visible = enabled;
     if (!enabled) return;
     for (const {source, finish, proxy} of this.draws) {
@@ -93,6 +150,9 @@ export class RoomDepth {
   }
 
   clear(): void {
+    this.endDraw();
+    for (const restore of this.restores) restore();
+    this.restores.length = 0;
     this.root.removeFromParent();
     this.root.clear();
     this.draws.length = 0;
