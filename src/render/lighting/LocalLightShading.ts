@@ -110,6 +110,10 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
   const previous = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   const floor=['environment-floor','painted-steel-deck','annulus-deck','annulus-circulation'].includes(material.name)||material.userData.floorDressing===true;
+  // Only shapeDeckLight's tiled planes (including Infinite) use interiorDeckHeight.
+  // At 4–14 mm every height mask below is on its floor plateau. The first
+  // transition starts at 25 mm. Keep roomWorld intact for actual light vectors.
+  const deckPlane = floor && material.userData.light13Deck === true;
   const floorShape=`
  vec3 floorDeltaView=pointLight.position-geometryPosition;
  vec2 floorDelta=vec2(dot(floorDeltaView,viewMatrix[0].xyz),dot(floorDeltaView,viewMatrix[2].xyz));
@@ -167,9 +171,10 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
       float roomShadowLuma=dot(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse+reflectedLight.directSpecular,vec3(.2126,.7152,.0722));
       reflectedLight.indirectDiffuse+=vec3(.68,.82,1.0)*roomShadowReadability*(1.0-smoothstep(.008,.04,roomShadowLuma));
       vec3 roomWorld=transpose(mat3(viewMatrix))*geometryPosition+cameraPosition;
-      if(roomCastField.w>0. && roomWorld.y<1.7){
+      float roomHeight=${deckPlane ? '0.0' : 'roomWorld.y'};
+      if(roomCastField.w>0. && roomHeight<1.7){
         float reach=1.-smoothstep(0.,roomCastField.z,distance(roomWorld.xz,roomCastField.xy));
-        float lowEdge=1.-smoothstep(.15,1.7,roomWorld.y);
+        float lowEdge=1.-smoothstep(.15,1.7,roomHeight);
         float facing=1.-abs(dot(normalize(normal),normalize(vViewPosition)));
         #ifdef CAST_ACTOR_RIM
         float response=actorStageLight*smoothstep(.16,.65,facing)*.82;
@@ -185,7 +190,7 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
       float roomField=1.0;
       if(roomValue.w!=1.0){
         float roomPool=.24;
-        if(arenaReceiver.w==0. || (surfacePaint.y<=.5&&roomWorld.y>=.06)){
+        if(arenaReceiver.w==0. || (surfacePaint.y<=.5&&roomHeight>=.06)){
           roomPool=max(max(roomPoolWeight(roomWorld.xz,roomValuePool0),roomPoolWeight(roomWorld.xz,roomValuePool1)),
             max(roomPoolWeight(roomWorld.xz,roomValuePool2),roomPoolWeight(roomWorld.xz,roomValuePool3)));
         }
@@ -232,14 +237,14 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
           vec4 practical=texture2D(roomPracticalMap,uv);
           vec3 floorWash=practical.rgb;
           #ifndef ROOM_FLOOR_SURFACE
-          if(roomWorld.y>.05)
+          if(roomHeight>.05)
             floorWash=mix(floorWash,texture2D(roomPracticalMap,uv+vec2(0.,.5)).rgb,
-              smoothstep(.05,1.05,roomWorld.y))*(1.0-smoothstep(1.8,3.2,roomWorld.y));
+              smoothstep(.05,1.05,roomHeight))*(1.0-smoothstep(1.8,3.2,roomHeight));
           #endif
           reflectedLight.directDiffuse+=roomValueGrade(diffuseColor.rgb)*floorWash;
           // Include the flush paint and relief meshes on top of the deck.
           // They carry the seams, cable runs and lane trim players read.
-          if(roomWorld.y<.05){
+          if(roomHeight<.05){
             float floorValue=dot(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse,vec3(.2126,.7152,.0722));
             float darkPlate=1.-smoothstep(.014,.13,floorValue);
             #ifdef ROOM_FLOOR_SURFACE
@@ -259,7 +264,7 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
       if(surfacePaint.y<.5){
         // Grounding AO near the deck and gentle top-plane separation without
         // crushing highlights, flattening speculars or stamping noise panels.
-        float paintH=roomWorld.y;
+        float paintH=roomHeight;
         vec3 paintN=normalize(transpose(mat3(viewMatrix))*geometryNormal);
         float paintRaised=smoothstep(.04,.22,paintH);
         float paintTop=smoothstep(.62,.9,paintN.y)*paintRaised;
@@ -279,8 +284,8 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
       #endif
         // A landmark owns a bounded luminous body and a softer coloured floor spill.
         float landmarkDistance=distance(roomWorld.xz,roomLandmark.xy);
-        float landmarkBody=roomLandmark.w*(1.0-smoothstep(roomLandmark.z*.25,roomLandmark.z,landmarkDistance))*smoothstep(.08,.35,roomWorld.y);
-        float landmarkSpill=roomLandmark.w*(1.0-smoothstep(0.0,roomLandmark.z*2.0,landmarkDistance))*(1.0-smoothstep(.05,.25,roomWorld.y));
+        float landmarkBody=roomLandmark.w*(1.0-smoothstep(roomLandmark.z*.25,roomLandmark.z,landmarkDistance))*smoothstep(.08,.35,roomHeight);
+        float landmarkSpill=roomLandmark.w*(1.0-smoothstep(0.0,roomLandmark.z*2.0,landmarkDistance))*(1.0-smoothstep(.05,.25,roomHeight));
         if(landmarkBody>0.0){
         float landmarkAlbedo=dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
         float landmarkEmitter=clamp(dot(totalEmissiveRadiance,vec3(.2126,.7152,.0722))*2.0,0.0,1.0);
@@ -292,18 +297,18 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
         }
         reflectedLight.indirectDiffuse+=roomLandmarkColor*landmarkSpill*roomLandmarkGains.y;
         // Low wall-foot wash outlines navigable boundaries without lifting the floor or far corners.
-        float wallFoot=smoothstep(.025,.10,roomWorld.y)*(1.0-smoothstep(.22,.65,roomWorld.y));
+        float wallFoot=smoothstep(.025,.10,roomHeight)*(1.0-smoothstep(.22,.65,roomHeight));
         totalEmissiveRadiance+=roomValueTint*wallFoot*.012;
         // LIGHT13 rig lamp: analytic soft pool around the marine, no light or pass.
         float roomLamp=1.0-smoothstep(0.0,1.0,distance(roomWorld.xz,roomMarineGlow.xy)/roomMarineGlow.z);
-        roomLamp=roomLamp*roomLamp*(3.0-2.0*roomLamp)*(1.0-smoothstep(.6,2.2,roomWorld.y));
+        roomLamp=roomLamp*roomLamp*(3.0-2.0*roomLamp)*(1.0-smoothstep(.6,2.2,roomHeight));
         float bootContact=smoothstep(.19,.55,distance(roomWorld.xz,roomMarineGlow.xy));
-        roomLamp*=mix(bootContact,1.0,smoothstep(.04,.18,roomWorld.y));
+        roomLamp*=mix(bootContact,1.0,smoothstep(.04,.18,roomHeight));
         reflectedLight.indirectDiffuse+=diffuseColor.rgb*roomMarineGlowColor*roomMarineGlow.w*roomValue.z*roomLamp;
       }
       if(roomBlackout>0.0&&roomValue.z>0.0){
         float suitCircle=1.0-smoothstep(4.0,7.0,distance(roomWorld.xz,roomMarineGlow.xy));
-        float raised=smoothstep(.12,.8,roomWorld.y);
+        float raised=smoothstep(.12,.8,roomHeight);
         float reserve=raised*roomLandmark.w*(1.-smoothstep(.0,max(.1,roomLandmark.z),distance(roomWorld.xz,roomLandmark.xy)));
         float deckLight=mix(.13+.22*reserve,.95,suitCircle);
         reflectedLight.directDiffuse*=deckLight;

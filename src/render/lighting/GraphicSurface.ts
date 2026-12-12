@@ -89,7 +89,9 @@ float graphicDiffuseRamp(float value) {
   return mix(subtle, bold, graphicStrength);
 }
 vec3 graphicDiffuseTint(float value) {
-  return mix(vec3(1.0), mix(vec3(.64, .81, 1.12), vec3(1.0), smoothstep(.23, .45, value)), graphicStrength);
+  // Both blends approach white. Combine their weights before applying the tint.
+  float weight = graphicStrength * (1.0 - smoothstep(.23, .45, value));
+  return vec3(1.0) + vec3(-.36, -.19, .12) * weight;
 }
 float graphicActorTone(float value) {
   return .38 + .48 * smoothstep(.18, .195, value) + .40 * smoothstep(.42, .44, value);
@@ -103,7 +105,9 @@ vec3 graphicSafeNormalize(vec3 v, vec3 fallback) {
   return len2 > 1e-8 ? v * inversesqrt(len2) : fallback;
 }
 float graphicFiniteHdr(float v) {
-  if (v >= 0.0 && v <= 65000.0) return v;
+  // Nonnegative float bits sort in numeric order. The sign bit, infinities
+  // and NaNs all sort above this finite limit. Both zeros yield zero.
+  if (floatBitsToUint(v) <= floatBitsToUint(65000.0)) return v;
   return 0.0;
 }
 vec3 graphicFiniteVec3(vec3 v) {
@@ -210,7 +214,7 @@ const directResponse = physicalResponse.replace(
    reflectedLight.directSpecular += irradiance * BRDF_GGX_Multiscatter( directLight.direction, geometryViewDir, geometryNormal, material );`,
 ).replace(
   'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseContribution );',
-  `vec3 graphicIrradiance = mix(irradiance, graphicDiffuseRamp(dotNL) * directLight.color * graphicDiffuseTint(dotNL),
+  `vec3 graphicIrradiance = directLight.color * mix(vec3(dotNL), graphicDiffuseRamp(dotNL) * graphicDiffuseTint(dotNL),
     graphicEnabled * graphicResponse.x * mix(.36, 1.0, graphicSurfaceKind.x));
   reflectedLight.directDiffuse += graphicIrradiance * BRDF_Lambert( material.diffuseContribution );`,
 );
