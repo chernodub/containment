@@ -30,6 +30,10 @@ export function setRoomValue(material: MeshStandardMaterial, value=1, saturation
   const u=valueUniforms(material);u.value.value.set(value,saturation,marineGlow,perimeter);u.tint.value.setHex(tint);
 }
 const reflectionLighting = ShaderChunk.lights_fragment_maps
+  // The deck samples this atlas in room coordinates. Its stock UV lookup
+  // has zero gain, while ordinary light maps still use Three's full path.
+  .replace('vec4 lightMapTexel =', 'if (lightMapIntensity != 0.) { vec4 lightMapTexel =')
+  .replace('irradiance += lightMapIrradiance;', 'irradiance += lightMapIrradiance; }')
   .replace('iblIrradiance += getIBLIrradiance( geometryNormal );', 'iblIrradiance += roomDiffuseEnvironmentGain * getIBLIrradiance( geometryNormal );')
   .replace('radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) * mix(1.0,mix(1.0,.02,smoothstep(.15,.5,material.roughness)),1.0-roomDiffuseEnvironmentGain);');
 const sharedKeyOcclusion = /* glsl */ `

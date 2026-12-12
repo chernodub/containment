@@ -290,7 +290,9 @@ export class EnemySystem {
     flank?: {last: EnemyPlayerState; previous: EnemyPlayerState};
   }>();
   readonly #spatialHash = new SpatialHash<SpatialEnemy>(96);
-  readonly #spatialEnemies = new Map<number, SpatialEnemy>();
+  // Separation walks this list several times per tick. Keep the same spawn
+  // order as #enemies and pay for a linear removal only when an actor leaves.
+  readonly #spatialEnemies: SpatialEnemy[] = [];
   readonly #listeners = new Set<(event: EnemyEvent) => void>();
   readonly #chargeObstacle?: EnemySystemOptions['chargeObstacle'];
   // Streamed decks enforce their moving bounds through canMove. Keep legacy
@@ -494,7 +496,7 @@ export class EnemySystem {
       y: state.y,
       enemy: state,correctionX:0,correctionY:0,contacts:0,
     };
-    this.#spatialEnemies.set(state.id, spatialEnemy);
+    this.#spatialEnemies.push(spatialEnemy);
     this.#spatialHash.insert(spatialEnemy);
     this.#reservedCount += reservedChildren;
     return Object.freeze({ spawned: true, enemy: this.#snapshotEnemy(state) });
@@ -860,9 +862,7 @@ export class EnemySystem {
     this.#reservedCount -= enemy.reservedChildren;
     this.#enemies.delete(id);
     this.#slide.delete(id);
-    const spatialEnemy = this.#spatialEnemies.get(id);
-    if (spatialEnemy) this.#spatialHash.remove(spatialEnemy);
-    this.#spatialEnemies.delete(id);
+    this.#removeSpatialEnemy(id);
   }
 
   get safeguardDiagnostics() {
@@ -899,7 +899,7 @@ export class EnemySystem {
     this.#cachedSnapshot=null;
     this.#enemies.clear();
     this.#spatialHash.clear();
-    this.#spatialEnemies.clear();
+    this.#spatialEnemies.length = 0;
     this.#slide.clear();
     this.#unretiredIds.clear();
     this.#retiredCount = 0;
@@ -920,8 +920,13 @@ export class EnemySystem {
   }
 
   #snapshotEnemy(enemy: EnemyState): EnemySnapshot {
-    return Object.freeze({
-      arrivalProtected:enemy.arrivalSwing,arrivalBanked:enemy.arrivalSwing?enemy.arrivalDamage:undefined,broodDestination:enemy.pod?enemy.broodDestination:undefined,role:enemy.role,priority:enemy.priority,controlResistant:enemy.controlResistant,beat:enemy.beat,pod:enemy.pod,podRemainingMs:enemy.podRemainingMs,...(enemy.pod?{podStage:enemy.podRemainingMs<=500?'opening' as const:enemy.podRemainingMs<=enemy.podDurationMs*.65?'swelling' as const:'sealed' as const,podProgress:enemy.podRemainingMs/enemy.podDurationMs}:{}),stunRemainingMs:enemy.stunRemainingMs,broodRemainingMs:enemy.broodRemainingMs,lesson:enemy.lesson,
+    // Build the common shape in one allocation. Only the exceptional states
+    // need extra fields, and snapshots stay immutable once published.
+    const snapshot: {-readonly [K in keyof EnemySnapshot]: EnemySnapshot[K]} = {
+      arrivalProtected:enemy.arrivalSwing,arrivalBanked:enemy.arrivalSwing?enemy.arrivalDamage:undefined,
+      broodDestination:enemy.pod?enemy.broodDestination:undefined,role:enemy.role,priority:enemy.priority,
+      controlResistant:enemy.controlResistant,beat:enemy.beat,pod:enemy.pod,podRemainingMs:enemy.podRemainingMs,
+      stunRemainingMs:enemy.stunRemainingMs,broodRemainingMs:enemy.broodRemainingMs,lesson:enemy.lesson,
       wallStunAngle:enemy.stunRemainingMs>0?enemy.wallStunAngle:undefined,
       fodder: enemy.fodder,
       id: enemy.id,
@@ -946,7 +951,8 @@ export class EnemySystem {
       meleeOrder:enemy.meleePhase==='windup'?this.#windupOrder(enemy):undefined,
       meleePhase:enemy.meleePhase,meleeProgress:enemy.meleeProgress,meleeAngle:enemy.meleeAngle,meleeFacingLocked:enemy.meleeFacingLocked,meleeShape:enemy.meleeShape,meleeOriginX:enemy.meleeOriginX,meleeOriginY:enemy.meleeOriginY,meleeRemainingMs:enemy.meleeRemainingMs,meleeDurationMs:enemy.meleeDurationMs,
       // Pods and brood windups expose podRemainingMs and broodRemainingMs directly without faking spit attacks.
-      baseSpeed:enemy.baseSpeed,champion:enemy.champion,windupMs:enemy.windupMs,pendingAttack:enemy.pendingAttack,lockX:enemy.lockX,lockY:enemy.lockY,specialCooldownMs:enemy.specialCooldownMs,chargeMs:enemy.chargeMs,...(enemy.pendingAttack==='charge'&&enemy.windupMs>0?{chargeWarningLength:ENEMY_ATTACK_SHAPES.chargeSpeed*ENEMY_ATTACK_SHAPES.chargeDurationMs/1000*this.#movement}:{}),
+      baseSpeed:enemy.baseSpeed,champion:enemy.champion,windupMs:enemy.windupMs,pendingAttack:enemy.pendingAttack,
+      lockX:enemy.lockX,lockY:enemy.lockY,specialCooldownMs:enemy.specialCooldownMs,chargeMs:enemy.chargeMs,
       contactDamage: enemy.contactDamage,
       meleeDamage: calculateMeleeDamage(enemy.type,enemy.elite||!!enemy.champion),
       creditReward: enemy.creditReward,
@@ -961,7 +967,16 @@ export class EnemySystem {
       alpha: enemy.alpha,
       reservedChildren: enemy.reservedChildren,
       attackSlot:enemy.attackSlot,engagement:enemy.engagement,
-    });
+    };
+    if (enemy.pod) {
+      snapshot.podStage = enemy.podRemainingMs <= 500 ? 'opening' :
+        enemy.podRemainingMs <= enemy.podDurationMs * .65 ? 'swelling' : 'sealed';
+      snapshot.podProgress = enemy.podRemainingMs / enemy.podDurationMs;
+    }
+    if (enemy.pendingAttack === 'charge' && enemy.windupMs > 0) {
+      snapshot.chargeWarningLength = ENEMY_ATTACK_SHAPES.chargeSpeed * ENEMY_ATTACK_SHAPES.chargeDurationMs / 1000 * this.#movement;
+    }
+    return Object.freeze(snapshot);
   }
 
   #validDelta(deltaMs: number): boolean {
@@ -1323,8 +1338,8 @@ export class EnemySystem {
     for(let iteration=0,iterations=separationIterations(this.#enemies.size);iteration<iterations;iteration++){
       this.#rebuildSpatialHash();
       let corrections=0;
-      for(const entry of this.#spatialEnemies.values()){entry.correctionX=entry.correctionY=entry.contacts=0;}
-      for(const a of this.#spatialEnemies.values()){
+      for(const entry of this.#spatialEnemies){entry.correctionX=entry.correctionY=entry.contacts=0;}
+      for(const a of this.#spatialEnemies){
         const enemy=a.enemy;
         if(this.#launched?.(enemy.id))continue;
         this.#spatialHash.queryRadiusInto(enemy.x,enemy.y,enemy.radius+largestRadius+1,this.#nearby);
@@ -1353,7 +1368,7 @@ export class EnemySystem {
           a.correctionY+=(d>1e-9?dy/d:Math.sin(angle))*(overlap-SEPARATION_SLOP);a.contacts++;
         }
       }
-      for(const entry of this.#spatialEnemies.values()){
+      for(const entry of this.#spatialEnemies){
         if(!entry.contacts)continue;
         const enemy=entry.enemy,length=Math.hypot(entry.correctionX,entry.correctionY);
         if(length<.01)continue;
@@ -1391,25 +1406,20 @@ export class EnemySystem {
     enemy.x=x;enemy.y=y;return true;
   }
 
+  #removeSpatialEnemy(id: number): void {
+    const index = this.#spatialEnemies.findIndex(entry => entry.enemy.id === id);
+    if (index < 0) return;
+    this.#spatialHash.remove(this.#spatialEnemies[index]);
+    this.#spatialEnemies.splice(index, 1);
+  }
+
   #rebuildSpatialHash(): void {
-    for (const enemy of this.#enemies.values()) {
-      let spatialEnemy = this.#spatialEnemies.get(enemy.id);
-      if (!spatialEnemy) {
-        spatialEnemy = {
-          id: String(enemy.id),
-          x: enemy.x,
-          y: enemy.y,
-          enemy,correctionX:0,correctionY:0,contacts:0,
-        };
-        this.#spatialEnemies.set(enemy.id, spatialEnemy);
-      } else {
-        // A separation pass usually moves just a few members of the crowd.
-        // Keep all other entries in their current cell and insertion order.
-        if (spatialEnemy.x === enemy.x && spatialEnemy.y === enemy.y) continue;
-        spatialEnemy.x = enemy.x;
-        spatialEnemy.y = enemy.y;
-      }
-      this.#spatialHash.insert(spatialEnemy);
+    for (const entry of this.#spatialEnemies) {
+      const enemy = entry.enemy;
+      if (entry.x === enemy.x && entry.y === enemy.y) continue;
+      entry.x = enemy.x;
+      entry.y = enemy.y;
+      this.#spatialHash.insert(entry);
     }
   }
 

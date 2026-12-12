@@ -1,4 +1,5 @@
 import { Color, type ColorRepresentation, MeshStandardMaterial, ShaderChunk, Vector2, Vector4 } from 'three';
+import { pointLightRanges, pointRangeShader } from './PointLightRanges';
 
 export type GraphicSurfaceTuning = Readonly<{
   rampStrength: number;
@@ -167,7 +168,10 @@ const minorPointResponse = /* glsl */ `
 function compactPointLoop(loop: string, poolResponse: string): string {
   if (!loop.includes(directCall)) return loop;
   const practicals = loop.replace('#pragma unroll_loop_start', '').replace('#pragma unroll_loop_end', '')
-    .replace('NUM_POINT_LIGHTS', '4').replace('#if UNROLLED_LOOP_INDEX < 4', '#if 1')
+    .replace('for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {', `
+      for (highp uint fixedSlots = nearbyLights & 15u; fixedSlots != 0u; fixedSlots &= fixedSlots - 1u) {
+        int i = firstPoint(fixedSlots);`)
+    .replace('#if UNROLLED_LOOP_INDEX < 4', '#if 1')
     .replace('roomFloorPracticalShapes[UNROLLED_LOOP_INDEX]', 'roomFloorPracticalShapes[i]')
     .replaceAll('UNROLLED_LOOP_INDEX', '0');
   const fallback = loop.replace(directCall, `
@@ -177,9 +181,12 @@ function compactPointLoop(loop: string, poolResponse: string): string {
     ${directCall}
     #endif`);
   return `
-    #if NUM_POINT_LIGHTS > 4 && NUM_POINT_LIGHT_SHADOWS == 0
+    #if NUM_POINT_LIGHTS > 4 && NUM_POINT_LIGHTS <= 16 && NUM_POINT_LIGHT_SHADOWS == 0
+    ivec2 cell = ivec2(clamp(floor(geometryPosition.xy) + 16., 0., 31.));
+    highp uint nearbyLights = pointRange[cell.x] & (pointRange[cell.y] >> 16u);
     ${practicals}
-    for (int slot = 4; slot < NUM_POINT_LIGHTS; ++slot) {
+    for (highp uint slots = nearbyLights & ~15u; slots != 0u; slots &= slots - 1u) {
+      int slot = firstPoint(slots);
       pointLight = pointLights[slot];
       if (pointLight.color == vec3(0.0)) continue;
       vec3 delta = pointLight.position - geometryPosition;
@@ -196,7 +203,7 @@ function compactPointLoop(loop: string, poolResponse: string): string {
   `;
 }
 function litSurface(source: string, graphic: boolean): string {
-  return 'vec2 graphicViewDFG;\n' + source
+  return pointRangeShader + 'vec2 graphicViewDFG;\n' + source
       .replace('#include <lights_physical_pars_fragment>', graphic ? directResponse : physicalResponse)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         vec3 graphicView = isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition);
@@ -238,6 +245,20 @@ const normals = ShaderChunk.normal_fragment_maps.replace(
   mapN.xy *= normalScale * mix(1.0, graphicNormal, graphicEnabled);`,
 );
 
+// glTF metal/roughness and the deck's occlusion/roughness share a texture.
+// Only an identical texture object guarantees the same UV set, transform,
+// mip level and filtering. Separate occlusion atlases keep their own lookup.
+const packedMetal = ShaderChunk.metalnessmap_fragment.replace(
+  'texture2D( metalnessMap, vMetalnessMapUv )', 'texelRoughness');
+const packedOcclusion = ShaderChunk.aomap_fragment.replace(
+  'texture2D( aoMap, vAoMapUv )', 'texelRoughness');
+function reusePackedChannels(source: string, metal: boolean, occlusion: boolean): string {
+  if (!source.includes('#include <roughnessmap_fragment>')) return source;
+  if (metal) source = source.replace('#include <metalnessmap_fragment>', packedMetal);
+  if (occlusion) source = source.replace('#include <aomap_fragment>', packedOcclusion);
+  return source;
+}
+
 /**
  * One central standard-material patch for actors and architecture. Existing
  * geometry, actor dissolve/hit, floor, local-light and authored hooks are chained.
@@ -246,6 +267,9 @@ const normals = ShaderChunk.normal_fragment_maps.replace(
 export function patchGraphicSurface(material: MeshStandardMaterial): void {
   if (installed.has(material) || material.transparent) return;
   const key = material.customProgramCacheKey();
+  const metal = !!material.roughnessMap && material.roughnessMap === material.metalnessMap;
+  const occlusion = !!material.roughnessMap && material.roughnessMap === material.aoMap;
+  const channels = (metal ? ':rm' : '') + (occlusion ? ':ra' : '');
   if (material.userData.authoredActorFinish) {
     // These meshes keep the full physical response for every light.
     if (key.includes(':physical-light-loop')) return;
@@ -253,9 +277,10 @@ export function patchGraphicSurface(material: MeshStandardMaterial): void {
     const previous = material.onBeforeCompile;
     material.onBeforeCompile = (shader, renderer) => {
       previous.call(material, shader, renderer);
-      shader.fragmentShader = litSurface(shader.fragmentShader, false);
+      shader.uniforms.pointRange = pointLightRanges(renderer, shader.uniforms.pointLights);
+      shader.fragmentShader = reusePackedChannels(litSurface(shader.fragmentShader, false), metal, occlusion);
     };
-    material.customProgramCacheKey = () => key + ':physical-light-loop';
+    material.customProgramCacheKey = () => key + ':physical-light-loop' + channels;
     material.needsUpdate = true;
     return;
   }
@@ -285,11 +310,12 @@ const float graphicMarine = ${marine}.0;
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer);
     Object.assign(shader.uniforms, {
+      pointRange: pointLightRanges(renderer, shader.uniforms.pointLights),
       graphicEnabled: enabled, graphicResponse: response,
       graphicNormalGain: normalGain,
       graphicStrength: strength, graphicActorBase: actorBase, graphicShadowPlane: shadowPlane,
     });
-    shader.fragmentShader = kind + declarations + litSurface(shader.fragmentShader, true)
+    shader.fragmentShader = kind + declarations + reusePackedChannels(litSurface(shader.fragmentShader, true), metal, occlusion)
       .replace('#include <map_fragment>', authoredMapResponse)
       .replace('#include <normal_fragment_begin>', safeNormalBegin)
       .replace('#include <normal_fragment_maps>', normals)
@@ -377,6 +403,6 @@ const float graphicMarine = ${marine}.0;
         reflectedLight.indirectSpecular = graphicFiniteVec3(reflectedLight.indirectSpecular);
         totalEmissiveRadiance = graphicFiniteVec3(totalEmissiveRadiance);`);
   };
-  material.customProgramCacheKey = () => `${key}:${marine ? "graphic-surface-hero19" : "graphic-surface-v5"}:${actor}:${deck}`;
+  material.customProgramCacheKey = () => `${key}:${marine ? "graphic-surface-hero19" : "graphic-surface-v5"}:${actor}:${deck}${channels}`;
   material.needsUpdate = true;
 }

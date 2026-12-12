@@ -38,6 +38,7 @@ class SystemPresentation implements AbilityPresentation {
   private readonly previouslyFrozen = new Set<number>();
   private readonly previouslyBurning = new Set<number>();
   private receiptCursor = 0;
+  private readonly liveReceipts = new Map<number, Receipt>();
   private ghostClock = 0;
   private dashTime = 0;
   private readyAge = 1;
@@ -104,10 +105,11 @@ class SystemPresentation implements AbilityPresentation {
       const secondaryHeat = event.ability === 'meltdown' && event.phase === 'tick' && id !== k.heatVictim;
       const fuelTick = event.ability === 'napalm-charge' && event.phase === 'tick';
       if (!secondaryHeat && !fuelTick) actor?.elementContact?.(event.element);
-      let receipt: Receipt | undefined;
-      for (const candidate of this.receipts) if (candidate.live && candidate.id === id) { receipt = candidate; break; }
+      let receipt = this.liveReceipts.get(id);
       if (!receipt) {
         receipt = this.receipts[this.receiptCursor++ % RECEIPT_LIMIT];
+        if (receipt.live) this.liveReceipts.delete(receipt.id);
+        this.liveReceipts.set(id, receipt);
         receipt.ignition = -Infinity;
       }
 
@@ -163,7 +165,10 @@ class SystemPresentation implements AbilityPresentation {
       if (!receipt.live) continue;
       receipt.age += dt;
       if (receipt.rail && !receipt.landed) this.railLanding(receipt);
-      if (receipt.age >= receipt.life) receipt.live = false;
+      if (receipt.age >= receipt.life) {
+        receipt.live = false;
+        this.liveReceipts.delete(receipt.id);
+      }
     }
     const snapshot = frame.snapshot;
     const p = g?.player;
@@ -216,8 +221,7 @@ class SystemPresentation implements AbilityPresentation {
     const k = this.kit, status = this.statusFor?.(enemy.id);
     if (status?.frozen) this.previouslyFrozen.add(enemy.id);
     if (status?.burning) this.previouslyBurning.add(enemy.id);
-    let receipt: Receipt | undefined;
-    for (const item of this.receipts) if (item.live && item.id === enemy.id) { receipt = item; break; }
+    const receipt = this.liveReceipts.get(enemy.id);
     if (!receipt && !status?.frozen && !status?.burning && !status?.shocked && !status?.chilled) return false;
     const actor = k.statusActor(enemy.id);
     if (actor) {
@@ -439,6 +443,7 @@ class SystemPresentation implements AbilityPresentation {
     this.restorePose();
     for (const ghost of this.ghosts) ghost.live = false;
     for (const receipt of this.receipts) receipt.live = false;
+    this.liveReceipts.clear();
     this.dashTime = 0; this.ghostClock = 0; this.readyAge = 1; this.castAge = 1;
   }
 

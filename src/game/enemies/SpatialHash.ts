@@ -15,7 +15,7 @@ const MUTATED_ID_ERROR =
 export class SpatialHash<T extends SpatialItem> {
   readonly #cellSize: number;
   readonly #entries = new Map<string, Entry<T>>();
-  readonly #cells = new Map<number, Set<Entry<T>>>();
+  readonly #cells = new Map<number, Entry<T>[]>();
   #identityIds = new WeakMap<T, string>();
   #nextOrder = 0;
 
@@ -125,22 +125,27 @@ export class SpatialHash<T extends SpatialItem> {
 
   /** Reusable local query in deterministic cell/insertion order, without sorting. */
   queryRadiusInto(x:number,y:number,radius:number,out:T[]):T[] {
-    out.length=0;
-    if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(radius)||radius<0)return out;
+    if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(radius)||radius<0){out.length=0;return out;}
+    let count=0;
     const rr=radius*radius;
     const minX=Math.floor((x-radius)/this.#cellSize),maxX=Math.floor((x+radius)/this.#cellSize);
     const minY=Math.floor((y-radius)/this.#cellSize),maxY=Math.floor((y+radius)/this.#cellSize);
     const cells=(maxX-minX+1)*(maxY-minY+1);
     if(!Number.isSafeInteger(cells)||cells>this.#cells.size*4+16){
-      for(const entry of this.#entries.values())if((entry.x-x)**2+(entry.y-y)**2<=rr)out.push(entry.item);
+      for(const entry of this.#entries.values())if((entry.x-x)**2+(entry.y-y)**2<=rr)out[count++]=entry.item;
+      out.length=count;
       return out;
     }
     for(let cx=minX;cx<=maxX;cx++){
       for(let cy=minY;cy<=maxY;cy++){
         const cell=this.#cells.get(cellNum(cx,cy));if(!cell)continue;
-        for(const entry of cell)if((entry.x-x)**2+(entry.y-y)**2<=rr)out.push(entry.item);
+        for(let i=0;i<cell.length;i++){
+          const entry=cell[i];
+          if((entry.x-x)**2+(entry.y-y)**2<=rr)out[count++]=entry.item;
+        }
       }
     }
+    out.length=count;
     return out;
   }
 
@@ -168,17 +173,19 @@ export class SpatialHash<T extends SpatialItem> {
     const cellKey = entry.cellKey;
     let cell = this.#cells.get(cellKey);
     if (!cell) {
-      cell = new Set<Entry<T>>();
+      cell = [];
       this.#cells.set(cellKey, cell);
     }
-    cell.add(entry);
+    cell.push(entry);
   }
 
   #removeFromCell(entry: Entry<T>): void {
     const cellKey = entry.cellKey;
     const cell = this.#cells.get(cellKey);
     if (!cell) return;
-    cell.delete(entry);
-    if (cell.size === 0) this.#cells.delete(cellKey);
+    // Swapping the tail into this slot would change the order of contacts.
+    const index = cell.indexOf(entry);
+    if (index >= 0) cell.splice(index, 1);
+    if (cell.length === 0) this.#cells.delete(cellKey);
   }
 }
