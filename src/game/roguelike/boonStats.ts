@@ -15,6 +15,9 @@
 import { potency } from './divisions';
 import type { BuildState, MutationId } from './types';
 
+// Base Fragmentation uses the same forward cone for victim selection and debris.
+export const FRAGMENTATION_MIN_DOT = 0.35;
+
 export type StatUnit = 'dmg' | 'ms' | 'pct' | 'units' | 'units/s' | 'armor' | 'health' | 'x' | 'count';
 export type StatDef = Readonly<{
   /** Stable lookup key used by the runtime, e.g. `direct`, `area`, `duration`. */

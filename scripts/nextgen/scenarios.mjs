@@ -1887,6 +1887,9 @@ for(const cue of ['marks','preview'])SCENARIOS.push({
   d.setKit({dash:'evade',tactical:'overload',power:'tesla-pylon',overdrive:'overclock'});
   const build={...g.expedition.build,mutations:[...g.expedition.build.mutations,'return-stroke','deck-vise']};
   g.expedition={...g.expedition,build};g.combat.setBuild(build);
+  // Room preparation clears live effects. Finish it before the dash and placement
+  // so the capture includes the actual bolt and jaws alongside their HUD tags.
+  await d.prepare();
   d.invulnerable(true);
   Object.assign(g.player,{x:320,y:440,angle,vx:0,vy:0});
   d.setInput({x:0,y:0,angle,fire:false});
@@ -1905,7 +1908,7 @@ for(const cue of ['marks','preview'])SCENARIOS.push({
    g.useAbility('power');for(let i=0;i<20;i++)g.abilities.update(dt);
    g.presentation.flush();d.step(2*dt);
   }
-  await d.prepare();d.refresh();
+  d.refresh();
   if(cue==='preview'){
    const r=d.renderer,v=r.camera.matrixWorldInverse.elements,p=r.camera.projectionMatrix.elements;
    const wx=10,wz=270/32;
@@ -3490,6 +3493,34 @@ import {R37H_SCENARIOS} from "./r37h-scenarios.mjs";
 SCENARIOS.push(...R37H_SCENARIOS);
 SCENARIOS.push(...['r36c-deck-both','r36c-pilot-light','r35r-vortex-pull','r37h-horde-deck','r37h-horde-pilot'].map(id=>({...SCENARIOS.find(s=>s.id===id),id:id+'-720',viewport:{width:1280,height:720}})));
 SCENARIOS.push(...r37cOpenVariants(SCENARIOS));
+
+// Presentation replays, one at a time in the same settled camera.
+for (const kind of ['arc','cryo','fire','kinetic','support','wake','mine','poison','arc-low','support-low','support-reduced']) {
+ SCENARIOS.push({id:'perk-'+kind,diagnosticOnly:true,burst:true,reducedMotion:kind.endsWith('-reduced'),state:'playing',room:'awakening-bay',setupArgument:kind,setup:async kind=>{
+  const d=window.__containmentDebug,g=d.game,r=d.renderer;
+  await d.gotoRoom('awakening-bay',{rig:'breacher',seed:1729});
+  if(kind.endsWith('-low')){r.setQuality('low');await d.prepare();}
+  kind=kind.split('-')[0];
+  d.invulnerable(true);
+  Object.assign(g.player,{x:320,y:440,angle:-Math.PI/2,vx:0,vy:0});
+  d.setInput({x:0,y:0,fire:false,angle:-Math.PI/2,autoAim:false});
+  d.step(3800);g.enemies.reset();d.refresh();
+  if(kind==='wake'||kind==='mine'){
+   d.setKit({dash:'evade',tactical:kind==='wake'?'cryo-nova':'overload'});d.grantBoons([kind==='wake'?'glacial-wake':'aftershock']);g.abilities.setIntent(0,-1);
+   g.useAbility('dash');d.step(600);return;
+  }
+  for(const [x,y] of [[320,316],[218,249],[395,270]])d.spawn('brute',x,y);
+  d.refresh();
+  const fx=(boon,x,y,radius,targetX,targetY)=>r.effect({type:'boon',boon,x,y,radius,targetX,targetY});
+  if(kind==='arc'){fx('arc',218,249,undefined,320,316);fx('arc',320,316,undefined,395,270);fx('arc',395,270,78);}
+  if(kind==='cryo'){fx('frost',218,249,undefined,320,316);fx('shatter',320,316,92);fx('frost',395,270);}
+  if(kind==='kinetic'){fx('impact',218,249,undefined,320,316);r.effect({type:'boon',boon:'impact',x:320,y:316,radius:165,angle:-Math.PI/2});fx('blast',395,270,85);}
+  if(kind==='fire'){fx('combustion',320,316,85);fx('burn',218,249);fx('burn',395,270);}
+  if(kind==='support'){fx('leech',218,249);fx('shield',320,440);fx('overload',395,270);fx('charge',320,316);}
+  if(kind==='poison')fx('poison',320,316,92);
+  d.step(100);d.refresh();
+ }});
+}
 
 // r39v: the build is visible in every shot (weapon, dash and capstone looks).
 import {R39V_SCENARIOS} from "./r39v-scenarios.mjs";

@@ -9,9 +9,9 @@
 #hud :is(#capstone-strip > span, #work-strip > .work-chip) > em.pic { display: block; width: 14px; height: 14px; margin: 1.5px auto 0; font-style: normal; }
 
 /* Icon plate (the callout's own box is in hud.css). */
-#hud #capstone-callout .cap-icon { display: block; width: 56px; height: 56px; }
+#hud #capstone-callout .cap-icon { display: block; width: 38px; height: 38px; }
 #hud #capstone-callout .cap-count {
-  font: 800 34px/1 var(--font-display, var(--font-body)); font-style: normal; letter-spacing: 0; color: var(--text);
+  font: 800 25px/1 var(--font-display, var(--font-body)); font-style: normal; letter-spacing: 0; color: var(--text);
 }
 
 /* A mark's tag: pictogram and count on a near-black plate under the Division underline. */
@@ -54,8 +54,25 @@
 #ability-denial .icon { display: block; width: 22px; height: 22px; }
 .banked-wound-marker::before { content: '\25BE\00a0'; }
 
-/* First payoff of a card picked this run: the silhouette pops larger inside its brackets (cardGlyphs.ts motion keeps its own --p). */
-#hud .capstone-burst[data-shape="card"] > b.glyph { zoom: 1.5; }
-#hud .capstone-burst[data-shape="card"] > i { left: -40px; top: -40px; width: 80px; height: 80px; }
+/* The first payoff briefly brackets its contact. The offset tag stays legible through the hold. */
+#hud .capstone-burst[data-shape="card"] > b.glyph { opacity: calc(.84 - .7 * var(--p, 0)); }
+#hud .capstone-burst[data-shape="card"] > i { opacity: calc(.72 - .58 * var(--p, 0)); }
 /* A repeat with no count is its silhouette and one short Division-coloured tick under it. */
 #hud .capstone-burst[data-shape="card-echo"] span:empty { display: block; width: 18px; height: 3px; padding: 0; margin-left: 0; background: var(--division-a); border: 0; opacity: .9; }
+
+
+/* World-space impacts already show the element, direction and timing. */
+#hud .capstone-burst[data-world-fx] > i { display: none; }
+#hud .capstone-burst[data-world-fx] span.icon-tag,
+#hud .capstone-burst[data-shape="card"] > span {
+  border: 0;
+  border-radius: 3px;
+  padding: 3px 5px;
+  background: linear-gradient(90deg, var(--division-a), var(--division-b)) bottom / 100% 2px no-repeat, #09141eef;
+  box-shadow: 0 1px 5px #02080dc9;
+}
+#hud .capstone-burst[data-world-fx] span.icon-tag { scale: 1; }
+#hud .capstone-burst[data-world-fx] span.icon-tag .pic { width: 21px; height: 21px; }
+#hud .capstone-burst[data-world-fx][data-first] span.icon-tag .pic { width: 25px; height: 25px; }
+#hud .capstone-burst[data-world-fx] span.icon-tag .count { font-size: 18px; }
+#hud .capstone-burst[data-shape="card"] > span b.glyph { margin: 0 2px 2px; zoom: .67; }

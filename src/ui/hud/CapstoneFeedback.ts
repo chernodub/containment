@@ -353,6 +353,9 @@ export class CapstoneFeedback {
         burst.tagHeight = undefined;
         if (teach) burst.hold = FIRST_TEACH_HOLD;
         burst.node.dataset.shape = shape;
+        // The world pass owns the impact. Keep the receipt beside it, with
+        // station-specific silhouettes and placement rules unchanged.
+        burst.node.toggleAttribute('data-world-fx', id !== 'return-pad' && !isStationLinkId(id));
         burst.bodies = id==='return-pad'||id==='cold-crossing' ? this.game.deckReceiptBodies : undefined;
         burst.side = undefined;
         burst.node.toggleAttribute('data-beside', !!burst.bodies);
@@ -407,7 +410,7 @@ export class CapstoneFeedback {
             mark.follow = false; mark.age = 0;
             mark.glyph.dataset.glyph = next.shape; mark.mini.dataset.glyph = next.shape;
             delete mark.node.dataset.stacked;
-            mark.order = next.order; mark.shift = undefined;
+            mark.order = next.order; mark.shift = undefined; mark.side = undefined;
             mark.node.style.setProperty('--division-a', next.tint);
             mark.node.style.setProperty('--division-b', next.tint);
             // The player sees the silhouette popping inside its brackets and, for more than one body, a count; the name and
@@ -480,9 +483,18 @@ export class CapstoneFeedback {
     private place(entry: Burst, placed: Burst[], width: number, height: number): boolean {
         if (entry.bodies) {this.placeBeside(entry, placed, width, height); return this.draw(entry, placed);}
         const point = entry.point, rows = Math.ceil(height / TAG_ROW);
-        entry.tagX = Math.max(entry.half + 6, Math.min(width - entry.half - 6, point.x));
+        const beside = entry.node.hasAttribute('data-world-fx') || 'mini' in entry;
+        const gap = 38 + entry.half;
+        // Keep the side across camera drift until it would leave the viewport.
+        if (beside) {
+            const margin = gap + entry.half + 6;
+            if (point.x < margin) entry.side = 1;
+            else if (point.x > width - margin) entry.side = -1;
+        }
+        const offset = beside ? (entry.side ?? 1) * gap : 0;
+        entry.tagX = Math.max(entry.half + 6, Math.min(width - entry.half - 6, point.x + offset));
         const bottom = height - (entry.tagHeight ?? TAG_ROW) - 4;
-        const base = point.y + Math.min(entry.below, bottom - point.y);
+        const base = point.y + Math.min(beside ? 10 : entry.below, bottom - point.y);
         const across = (other: Burst, slack = 0) => Math.abs(other.tagX - entry.tagX) < other.half + entry.half + 6 - slack;
         // `slack` lets a name keep its row through a sub-pixel camera drift; a new row must be clear outright.
         const fits = (y: number, slack = 0) => y >= 8 && y <= bottom &&

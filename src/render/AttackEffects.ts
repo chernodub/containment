@@ -1,3 +1,4 @@
+import {BoonVisuals} from './vfx/BoonVisuals';
 import {FULL_COMBAT_VIEWPORT,type CombatViewport} from './camera/HudCombatFraming';
 import { bindPriorityMask } from './abilities/PriorityMask';
 import {BOSS_BODIES} from '../game/enemies/bossDefinitions';
@@ -134,26 +135,6 @@ else if(style>4.5){
  else if(vFrame<3.5){float crystal=pow(1.0-abs(sin(atan(p.y,p.x)*6.0+d*12.0)),12.0);alpha*=edge*(.08+crystal*.6);}
  else{float drops=sin(p.x*17.0)*sin(p.y*21.0);alpha*=edge*(.18+smoothstep(-.1,.4,drops)*.6);}
 }
-else if(style>3.5){
- // Dry, disconnected frost deposits, not a liquid disk. The plane and hard
- // outer clip retain the real radius; a quiet broken fringe indicates its reach.
- vec2 q=p*2.8+vec2(sin(p.y*7.0),sin(p.x*5.0))*.18;
- vec2 cell=floor(q+.5);vec2 local=fract(q+.5)-.5;
- float seed=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.5453);
- float angle=atan(local.y,local.x)+seed*6.28;float reach=length(local);
- float spoke=abs(sin(angle*3.0))*reach;
- float trunk=1.0-smoothstep(.010,.025,spoke);
- float twig=1.0-smoothstep(.008,.020,abs(sin(reach*43.0+spoke*32.0))*reach);
- float crystal=max(trunk,twig*.35)*(1.0-smoothstep(.22,.45,reach));
- float grain=fract(sin(dot(floor(p*95.0),vec2(12.9898,78.233)))*43758.5453);
- float deposits=sin(p.x*8.0+p.y*3.0)*sin(p.y*9.0-p.x*2.0);
- float patches=smoothstep(-.12,.48,deposits);
- float boundary=.86+.08*sin(atan(p.y,p.x)*5.0+.7)+.06*sin(atan(p.y,p.x)*9.0);
- float brokenEdge=1.0-smoothstep(boundary-.12,min(1.0,boundary+.05),d);
- alpha*=brokenEdge*patches*(.025+crystal*.34+step(.975,grain)*.065);
- color=mix(vec3(.18,.34,.39),vec3(.48,.67,.72),crystal);
- if(d>1.0)discard;
-}
 else if(vFrame<0.0){float drop=length(vec2(p.x/(.76-.18*p.y),p.y));alpha*=1.0-smoothstep(.82,1.0,drop);color*=.72+.28*max(0.0,1.0-drop);color=mix(color,mix(color,vec3(1.0),.35),.35*(1.0-smoothstep(.08,.30,length(p-vec2(-.22,.28)))));}
 else if(style<0.5){alpha*=pow(max(0.0,1.0-d),1.8);color*=1.0+2.0*pow(max(0.0,1.0-d),5.0);}
 else if(style<1.5){float n=.86+.09*sin(p.x*13.0+p.y*7.0)+.05*sin(p.y*19.0-p.x*4.0);alpha*=(1.0-smoothstep(.15,1.0,d/n))*.48;}
@@ -214,10 +195,9 @@ export class AttackEffects {
  forEachShooterPriority(visit:(x:number,y:number,z:number,angle:number,id:number)=>void):void {
   for (const [id,cue] of this.shooters) visit(cue.x,cue.y,cue.z,cue.angle,id);
  }
- private fields:Pulse[]=[];private fieldMesh:T.InstancedMesh;
+ private readonly boons:BoonVisuals;
+ private readonly boonOrigin=new T.Vector3();
  private fire:Particle[]=[];private fireMesh:T.InstancedMesh;private textures:T.Texture[]=[];
- private links:{start:T.Vector3;end:T.Vector3;age:number;frost:boolean}[]=[];
- private arcs:{start:T.Vector3;end:T.Vector3;age:number;seed:number;ball?:boolean}[]=[];
  private glow:Particle[]=[];private smoke:Particle[]=[];private debris:Particle[]=[];private decals:Particle[]=[];private pulses:Pulse[]=[];
  private glowMesh:T.InstancedMesh;private smokeMesh:T.InstancedMesh;private debrisMesh:T.InstancedMesh;private decalMesh:T.InstancedMesh;private pulseMesh:T.InstancedMesh;private slashMesh:T.InstancedMesh;private beamMesh:T.InstancedMesh;
  private readonly emptyPriorityTexture = new T.DataTexture(new Uint8Array(4),1,1,T.RGBAFormat);
@@ -248,11 +228,10 @@ export class AttackEffects {
  private readonly unionCount={value:0};private readonly unionFillScale={value:1};
  private warningMinX=0;private warningMinZ=0;private warningMaxX=0;private warningMaxZ=0;private warningCoverage=0;
 
- private dummy=new T.Object3D();private forward=new T.Vector3();private previous=new WeakMap<Bullet,T.Vector3>();private trailClock=0;private boonBursts=0;private arcBursts=0;
+ private dummy=new T.Object3D();private forward=new T.Vector3();private previous=new WeakMap<Bullet,T.Vector3>();private trailClock=0;private boonBursts=0;
  private options:AttackEffectOptions={flashIntensity:1,reducedMotion:false,tier:'high',dynamicLights:true,distortion:true};
  private feedback:AttackFeedback={};private particleFree=new Map<Particle[],Particle[]>();private disposed=false;
  private bulletPosition=new T.Vector3();private bulletPrevious=new T.Vector3();private axis=new T.Vector3(0,0,1);private beamColor=new T.Color();
- private arcAxis=new T.Vector3();private arcSide=new T.Vector3();private arcStart=new T.Vector3();private arcEnd=new T.Vector3();private forkStart=new T.Vector3();private forkEnd=new T.Vector3();
  constructor(scene:T.Scene,loader:T.TextureLoader|undefined=typeof document==='undefined'?undefined:new T.TextureLoader(),private world?:T.Object3D){
   const texture=(name:string,srgb=false)=>{const t=loader?.load(`${import.meta.env.BASE_URL}assets/vfx/${name}.png`)??new T.Texture();t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;this.textures.push(t);return t;};
   this.fireMesh=pool(scene,new T.PlaneGeometry(1,1),EFFECT_LIMITS.fire,3,false,texture('Explosion01',true),5);this.fireMesh.name='explosion-fire';
@@ -265,12 +244,13 @@ export class AttackEffects {
   this.beamMesh=pool(scene,new T.CylinderGeometry(.55,.10,1,8,1,true),EFFECT_LIMITS.beams,2.2,true);this.beamMesh.name='weapon-tracers';
   // Keep the existing pool order stable for renderer diagnostics.
   scene.remove(this.fireMesh);scene.add(this.fireMesh);
-  this.fieldMesh=pool(scene,new T.PlaneGeometry(1,1),4,4);this.fieldMesh.name='frost-fields';
+  this.boons=new BoonVisuals(scene,this.emptyPriorityTexture);
+  this.maskedGround.push(this.boons.batch.material);
   this.hostileMesh=pool(scene,new T.PlaneGeometry(2,2),320,7);this.hostileMesh.name='hostile-projectiles';this.hostileMesh.renderOrder=40;(this.hostileMesh.material as T.Material).depthTest=false;
   this.hostileWarningMesh=pool(scene,new T.PlaneGeometry(2,2),2+64,6);this.hostileWarningMesh.name='hostile-warning-union';this.hostileWarningMesh.renderOrder=30;(this.hostileWarningMesh.material as T.Material).depthTest=true;(this.hostileWarningMesh.material as T.Material).forceSinglePass=true;
   Object.assign((this.hostileWarningMesh.material as T.ShaderMaterial).uniforms,{warningMarine:{value:new T.Vector2()},warningOrigin:{value:this.warningOrigins},warningSize:{value:this.warningSizes},warningTime:{value:this.warningTimes},warningCount:this.unionCount,primaryWarning:this.primaryWarning,warningFillScale:this.unionFillScale});
   this.emptyPriorityTexture.needsUpdate=true;
-  for (const mesh of [this.decalMesh,this.fieldMesh,this.pulseMesh,this.slashMesh,this.beamMesh,this.fireMesh,this.smokeMesh]) {
+  for (const mesh of [this.decalMesh,this.pulseMesh,this.slashMesh,this.beamMesh,this.fireMesh,this.smokeMesh]) {
    const material=mesh.material as T.ShaderMaterial;
    bindPriorityMask(material,this.emptyPriorityTexture,undefined,true);
    this.maskedGround.push(material);
@@ -319,8 +299,7 @@ export class AttackEffects {
     break;}
    case 'arc':{
     const a=back+(Math.random()-.5)*1.6,reach=.5+Math.random()*.35;
-    if(this.arcs.length>=6)this.arcs.shift();
-    this.arcs.push({start:p.clone(),end:p.clone().add(this.forward.set(Math.cos(a)*reach,.05,Math.sin(a)*reach)),age:0,seed:Math.floor(Math.random()*65536)});
+    this.boons.spark(p,this.forward.set(p.x+Math.cos(a)*reach,p.y+.05,p.z+Math.sin(a)*reach));
     this.particle(this.glow,EFFECT_LIMITS.glow,p,pal.core,.36,.08);
     break;}
    default:{
@@ -541,13 +520,44 @@ export class AttackEffects {
    switch(look.core){
     case 'cryo':for(let i=0;i<(low?2:4);i++){const v=forward.clone().multiplyScalar(.9+Math.random()*1.2).addScaledVector(right,(Math.random()-.5)*1.6);v.y=.5+Math.random()*.7;this.particle(this.glow,EFFECT_LIMITS.glow,p,i%2?pal.core:pal.tracer,.1,.38,v.multiplyScalar(calm),3.2);}break;
     case 'pyro':for(let i=0;i<(low?2:4);i++){const v=forward.clone().multiplyScalar(1.4+Math.random()*2).addScaledVector(right,(Math.random()-.5)*1.4);v.y=.9+Math.random()*1.1;this.particle(this.glow,EFFECT_LIMITS.glow,p,i%2?pal.core:pal.tracer,.09,.45+Math.random()*.15,v.multiplyScalar(calm),2.4);}break;
-    case 'arc':{if(this.arcs.length>=6)this.arcs.shift();const end=p.clone().addScaledVector(forward,.55+Math.random()*.2).addScaledVector(right,(Math.random()-.5)*.35);this.arcs.push({start:p.clone(),end,age:0,seed:Math.floor(Math.random()*65536)});break;}
+    case 'arc':this.boons.spark(p,this.lookV.copy(p).addScaledVector(forward,.55+Math.random()*.2).addScaledVector(right,(Math.random()-.5)*.35));break;
     default:this.pulse(p,pal.tracer,id==='shotgun'||id==='rocket'?.9:.66,.24,angle);
    }
   }
  }
  event(e:GameEffect,deathCue:DeathCue='none',targetFamily?:string, frozenBody?:T.Vector3){
   if(this.disposed)return;
+  if(e.type==='card-paid'||e.type==='protocol-trigger'){this.boons.event(e);return;}
+  if(e.type==='boon'&&!e.planReaction){
+   if(!this.boons.event(e))return;
+   const kind=e.boon,blast=kind==='blast'||kind==='overload'&&e.radius!==undefined;
+   const fiery=kind==='combustion'&&e.radius!==undefined,cold=kind==='shatter',heavy=blast||fiery||cold;
+   if(!heavy&&kind!=='arc'&&kind!=='burn'&&kind!=='frost'&&kind!=='poison')return;
+   // Limit costly secondary feedback independently from the confirmed paths.
+   if(this.boonBursts++>=(this.options.tier==='low'?3:7))return;
+   const p=this.boonOrigin.set(e.x/32,heavy?.47:.79,e.y/32);
+   const r=(e.radius??54)/32;
+   const tint=cold||kind==='frost'?0x71dfff:kind==='arc'?0xb69aff:kind==='poison'?0x87e592:0xffb450;
+   this.flash(p,tint,heavy?4:1.55,heavy?Math.min(7,r*2):2.6,heavy?.22:.12,heavy?3:2);
+   if((blast||fiery)&&!this.warningNear(p.x,p.z,r)&&this.options.distortion!==false&&!this.options.reducedMotion){
+    this.feedback.shockwave?.({position:p,radius:r,strength:.38*(this.options.flashIntensity??1),duration:.31});
+   }
+   if(fiery){
+    const size=Math.min(4.2,r*1.25);
+    p.y=size*.38;
+    this.particle(this.fire,EFFECT_LIMITS.fire,p,0xffffff,size,.54,this.forward.set(0,.64,0));
+    const flame=this.fire[this.fire.length-1];flame.spin=flame.rotation=0;
+   }
+   if(heavy||kind==='poison'){
+    const n=this.options.tier==='low'?2:kind==='poison'?7:4;
+    for(let i=0;i<n;i++){
+     const a=i*2.4,s=r*(.51+i*.056);
+     this.particle(this.smoke,EFFECT_LIMITS.smoke,p,cold?0x99d5f1:kind==='poison'?0x72a156:0x736457,
+      Math.min(1.35,r*.45),cold?.38:.66,this.forward.set(Math.cos(a)*s,.42,Math.sin(a)*s));
+    }
+   }
+   return;
+  }
   const p=new T.Vector3(e.x/32,(e.type==='explosion'||e.radius!==undefined)? .10:.8,e.y/32);
   if(e.planReaction){
    const start=new T.Vector3(e.x/32,.55,e.y/32);
@@ -620,82 +630,6 @@ export class AttackEffects {
    // A warning always shows its complete hit radius, never an expanding approximation.
    this.pulse(p,0xb84a32,(e.radius??38)/32,life,0,false,true,true);
    if(e.targetX!==undefined&&e.targetY!==undefined){const target=new T.Vector3(e.targetX/32,.04,e.targetY/32);this.pulse(target,0xb84a32,.8,life,0,false,true);const direction=target.clone().sub(p);for(let i=0;i<12;i++)this.particle(this.glow,EFFECT_LIMITS.glow,p.clone().addScaledVector(direction,i/12),0xb84a32,.045,life);}
-   return;
-  }
-  if(e.type==='boon'){
-   if(this.boonBursts++>=8)return;
-   const colors={frost:0x8cdeed,arc:0xb3bbff,burn:0xf89847,impact:0xf5dab0,leech:0xbb7385,shield:0x86c9ce,overload:0xf4b96b,poison:0x5dd8b6,charge:0xd6b9f3,blast:0xcbd8dc,combustion:0xffba71,shatter:0xa3eaf3,field:0x75bdcf},color=colors[e.boon??'impact'];
-   if(e.boon==='arc'||e.boon==='burn'||e.boon==='frost'||e.boon==='shatter')this.flash(p,color,e.boon==='arc'?2.5:1.6,3,.16,2);
-   if(e.targetX!==undefined&&e.targetY!==undefined){
-    if(e.boon==='impact'||e.boon==='frost'){
-     const end=new T.Vector3(e.targetX/32,.8,e.targetY/32),frost=e.boon==='frost';
-     if(this.links.length>=12)this.links.shift();this.links.push({start:p.clone(),end,age:0,frost});
-     this.particle(this.glow,EFFECT_LIMITS.glow,end,color,frost?.28:.18,.09);
-     for(let i=0;i<(frost?7:4);i++){const a=i*2.399,v=new T.Vector3(Math.cos(a)*1.5,.5+Math.random(),Math.sin(a)*1.5);
-      this.particle(frost?this.debris:this.glow,frost?EFFECT_LIMITS.debris:EFFECT_LIMITS.glow,end,color,frost?.075:.04,frost?.35:.16,v,5,frost?3:1);
-     }return;
-    }
-    if(this.arcBursts++>=2)return;const end=new T.Vector3(e.targetX/32,.8,e.targetY/32);
-    if(this.arcs.length>=6)this.arcs.shift();this.arcs.push({start:p.clone(),end,age:0,seed:Math.floor(Math.random()*65536)});
-    this.particle(this.glow,EFFECT_LIMITS.glow,end,0xddeaff,.48,.10);
-    for(let i=0;i<9;i++){const a=i*2.399;this.particle(this.glow,EFFECT_LIMITS.glow,end,i%2?0x8d9bff:0xcbefff,.065,.18+Math.random()*.16,new T.Vector3(Math.cos(a)*2,.4+Math.random()*2,Math.sin(a)*2),4);}
-    return;
-   }
-   // Toxic Bloom is immediate spread on poisoned death, never a lingering hazard.
-   // Separated normal-blended atlas wisps share the existing bounded smoke draw.
-   if(e.boon==='poison'&&e.radius!==undefined){
-    p.y=.55;const reach=Math.min(3,e.radius/32);
-    for(let i=0;i<8;i++){
-     const a=i*2.399+(Math.random()-.5)*.55,r=reach*(.12+Math.random()*.22);
-     const pos=p.clone().add(new T.Vector3(Math.cos(a)*r,.08+i*.045,Math.sin(a)*r));
-     const speed=reach*(.55+Math.random()*.5);
-     this.particle(this.smoke,EFFECT_LIMITS.smoke,pos,i%3?0x639b40:0x8caa56,.65+Math.random()*.35,.48+Math.random()*.22,new T.Vector3(Math.cos(a)*speed,.25+Math.random()*.35,Math.sin(a)*speed));
-     const wisp=this.smoke[this.smoke.length-1];wisp.growth=.65;wisp.aspect=.65+Math.random()*.3;
-    }return;
-   }
-   // Untargeted radial arc is Ball Lightning's discharge, not a blast ring.
-   if(e.boon==='arc'&&e.radius!==undefined){
-    p.y=.65;const radius=Math.min(4,e.radius/32);
-    this.particle(this.glow,EFFECT_LIMITS.glow,p,0xc4eaff,.5,.12);
-    for(let i=0;i<6;i++){
-     const angle=i*Math.PI/3+(Math.random()-.5)*.85,reach=radius*(.65+Math.random()*.35),end=p.clone().add(new T.Vector3(Math.cos(angle)*reach,Math.random()*.6,Math.sin(angle)*reach));
-     if(this.arcs.length>=6)this.arcs.shift();this.arcs.push({start:p.clone(),end,age:0,seed:Math.floor(Math.random()*65536),ball:true});
-     this.particle(this.glow,EFFECT_LIMITS.glow,end,0x8d9bff,.12,.18);
-    }return;
-   }
-   // Radial impact is Fragmentation. Keep ordinary point impacts and links separate.
-   if(e.boon==='impact'&&e.radius!==undefined){
-    p.y=.65;const speed=Math.min(7,e.radius/32*1.7);
-    this.particle(this.glow,EFFECT_LIMITS.glow,p,0xf5dab0,.28,.07);
-    for(let i=0;i<12;i++){
-     const angle=i*Math.PI/6,s=speed*(.65+Math.random()*.35),v=new T.Vector3(Math.cos(angle)*s,.8+Math.random()*1.5,Math.sin(angle)*s);
-     this.particle(this.debris,EFFECT_LIMITS.debris,p,i%3?0x9d9c8d:0xf5dab0,.085+Math.random()*.045,.65+Math.random()*.2,v,9.8,2.8);
-    }return;
-   }
-   if(e.boon==='field'){if(this.fields.length>=4)this.fields.shift();this.fields.push({p:new T.Vector3(p.x,.026,p.z),color:new T.Color(color),radius:(e.radius??75)/32,life:(e.durationMs??2000)/1000,age:0,angle:0,slash:false,stable:true});return;}
-   if(e.boon==='charge'){this.particle(this.glow,EFFECT_LIMITS.glow,p,color,.25,(e.durationMs??450)/1000);return;}
-   if(e.boon==='shatter'){
-    // Fracture, not combustion: blue-white flash, radial crystals and fleeting vapor.
-    p.y=.65;const r=Math.min(3,(e.radius??60)/32);
-    this.particle(this.glow,EFFECT_LIMITS.glow,p,0xdaf7ff,r*.65,.09);
-    for(let i=0;i<18;i++){const a=i*Math.PI*2/18,s=2+Math.random()*r*2,v=new T.Vector3(Math.cos(a)*s,1+Math.random()*2,Math.sin(a)*s);
-     this.particle(this.debris,EFFECT_LIMITS.debris,p,i%3?0x64b7d5:0xb9efff,.10+Math.random()*.08,.45+Math.random()*.25,v,8,3.5);
-     if(i%2===0)this.particle(this.glow,EFFECT_LIMITS.glow,p,0xb9efff,.07,.16,v.clone().multiplyScalar(1.4));
-    }
-    for(let i=0;i<3;i++){const a=i*Math.PI*2/3;this.particle(this.smoke,EFFECT_LIMITS.smoke,p,0xa9ddec,.5,.3,new T.Vector3(Math.cos(a)*1.2,.3,Math.sin(a)*1.2));}return;
-   }
-   // Radius-free overload is non-damaging Hot Reload readiness, not Cascade.
-   if(e.boon==='overload'&&e.radius===undefined){
-    p.y=.85;
-    for(let i=0;i<6;i++){
-     const a=i*Math.PI/3,pos=p.clone().add(new T.Vector3(Math.cos(a)*.44,(i%2)*.12,Math.sin(a)*.44));
-     this.particle(this.glow,EFFECT_LIMITS.glow,pos,color,.32,.65,new T.Vector3(0,.65,0));
-    }return;
-   }
-   if(e.boon==='blast'||e.boon==='overload'||e.boon==='combustion'){this.event({type:'explosion',x:e.x,y:e.y,radius:e.radius??48,elements:e.boon==='combustion'?['fire']:[]});return;}
-   const frost=e.boon==='frost',shield=e.boon==='shield'||e.boon==='leech';
-   this.pulse(new T.Vector3(p.x,.05,p.z),color,e.radius?e.radius/32:frost?1.3:shield?.65:.8,frost?.45:.3);
-   for(let i=0;i<(frost?7:5);i++){const a=i*6.28/7,v=new T.Vector3(Math.cos(a)*.8,shield?1.4:.5,Math.sin(a)*.8);this.particle(this.glow,EFFECT_LIMITS.glow,p,color,frost?.12:.10,.35,v,0);}
    return;
   }
   if(e.type==='enemy-attack'){
@@ -870,11 +804,6 @@ export class AttackEffects {
   this.finish(mesh,index);
  }
  private finish(mesh:T.InstancedMesh,count:number){mesh.count=count;(mesh.geometry.getAttribute('effectShape') as T.InstancedBufferAttribute).needsUpdate=true;(mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).needsUpdate=true;mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;(mesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).needsUpdate=true;}
- private arcBeam(start:T.Vector3,end:T.Vector3,width:number,color:number,alpha:number,index:number){
-  this.forward.subVectors(end,start);const length=this.forward.length();if(length<.001)return index;
-  this.dummy.position.copy(start).add(end).multiplyScalar(.5);this.dummy.quaternion.setFromUnitVectors(UP,this.forward.multiplyScalar(1/length));this.dummy.scale.set(width,length,width);this.dummy.updateMatrix();
-  this.beamMesh.setMatrixAt(index,this.dummy.matrix);this.beamMesh.setColorAt(index,this.beamColor.setHex(color).multiplyScalar(width<.05?3:1.4));(this.beamMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(index,0);(this.beamMesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(index,alpha);return index+1;
- }
  // A deck skip marks a segment that has already passed beside a visible
  // hostile. It never predicts whether the projectile will hit a later target.
  private readonly skippedRifles: (Bullet | undefined)[] = new Array(24);
@@ -901,7 +830,7 @@ export class AttackEffects {
   }
  }
  private readonly bulletSkipPoint=new T.Vector3();
- update(dt:number,camera:T.Camera,bullets:readonly Bullet[],marineX=Infinity,marineZ=Infinity,marineRadius=0,targets?:readonly EnemySnapshot[],actorPosition?:(id:number)=>T.Vector3|undefined,strikePosition?:(id:number)=>T.Vector3|undefined,viewport:CombatViewport=FULL_COMBAT_VIEWPORT){
+ update(dt:number,camera:T.Camera,bullets:readonly Bullet[],marineX=Infinity,marineZ=Infinity,marineRadius=0,targets?:readonly EnemySnapshot[],actorPosition?:(id:number)=>T.Vector3|undefined,strikePosition?:(id:number)=>T.Vector3|undefined,viewport:CombatViewport=FULL_COMBAT_VIEWPORT,game?:DepthGame){
   if(dt<=0||this.disposed)return;
   for(let i=0;i<2&&this.wallQueue.length;i++)this.wallQueue.shift()!();
   this.boonBursts=0;this.lookBursts=this.lookTrail=0;const lookPal=this.lookPalette();this.trailClock+=dt;const trail=this.trailClock>.04;if(trail)this.trailClock=0;
@@ -937,43 +866,6 @@ export class AttackEffects {
     if(id==='rocket')this.particle(this.smoke,EFFECT_LIMITS.smoke,p,0x77817d,.25,.6,this.forward.set(0,.2,0));
    }
   }
-  // Straight kinetic tracer or layered cyan lance. Only arc events branch/restrike.
-  for(const link of this.links){
-   link.age+=dt;const life=link.frost?.24:.12;if(link.age>=life)continue;
-   this.forward.copy(link.end).sub(link.start);const length=this.forward.length();if(length<.002)continue;
-   const fade=1-link.age/life;
-   for(let layer=0;layer<(link.frost?2:1)&&beam<beamLimit;layer++){
-    this.dummy.position.copy(link.start).add(link.end).multiplyScalar(.5);this.dummy.quaternion.setFromUnitVectors(UP,this.forward.normalize());
-    const width=link.frost?(layer?.018:.065):.018;this.dummy.scale.set(width,length,width);this.dummy.updateMatrix();
-    this.beamMesh.setMatrixAt(beam,this.dummy.matrix);this.beamMesh.setColorAt(beam,this.beamColor.setHex(link.frost?(layer?0xe4fbff:0x8cdeed):0xf5dab0).multiplyScalar(layer?2.8:1.5));(this.beamMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(beam,0);alpha.setX(beam++,fade*(layer||!link.frost?.85:.35));
-   }
-  }
-  let write=0;for(const link of this.links)if(link.age<(link.frost?.24:.12))this.links[write++]=link;this.links.length=write;
-  // Reuse the bounded beam pool: broad violet corona plus thin blue-white core.
-  for(const arc of this.arcs){
-   arc.age+=dt;const life=arc.ball?.36:.26;if(arc.age>=life)continue;
-   const strike=this.options.reducedMotion?0:Math.floor(arc.age/(arc.ball?.06:.045)),fade=Math.pow(1-arc.age/life,.6)*(strike%2?.65:1);
-   this.arcAxis.subVectors(arc.end,arc.start);const distance=this.arcAxis.length(),count=arc.ball?11:12;
-   this.arcSide.set(-this.arcAxis.z,0,this.arcAxis.x).normalize();this.arcStart.copy(arc.start);
-   for(let i=1;i<=count&&beam+1<beamLimit;i++){
-    const t=i/count,noise=Math.sin((arc.seed+strike)*7.13+i*127.1);
-    this.arcEnd.copy(arc.start).addScaledVector(this.arcAxis,t);
-    if(i<count){this.arcEnd.addScaledVector(this.arcSide,noise*Math.sin(t*Math.PI)*Math.min(arc.ball?.85:.5,distance*.2));this.arcEnd.y+=Math.cos(i*37.7+strike)*.14;}
-    const width=arc.ball?(1-t*.65)*(.8+Math.abs(noise)*.6):1;
-    beam=this.arcBeam(this.arcStart,this.arcEnd,(arc.ball?.075:.045)*width,0x666dff,fade*.22,beam);
-    beam=this.arcBeam(this.arcStart,this.arcEnd,(arc.ball?.042:.012)*width,0xc4eaff,fade*.95,beam);
-    // Coherent small forks share the same pool; never allocate a segment list per frame.
-    if(i%3===0&&i<count&&beam+3<beamLimit){
-     this.forkStart.copy(this.arcEnd);const sign=noise<0?-1:1;
-     for(let j=0;j<2;j++){
-      this.forkEnd.copy(this.forkStart).addScaledVector(this.arcSide,sign*(.16+Math.abs(noise)*.24)).addScaledVector(this.arcAxis,.025);this.forkEnd.y+=.08;
-      beam=this.arcBeam(this.forkStart,this.forkEnd,.024,0x666dff,fade*.18,beam);beam=this.arcBeam(this.forkStart,this.forkEnd,.008,0xc4eaff,fade*.7,beam);this.forkStart.copy(this.forkEnd);
-     }
-    }
-    this.arcStart.copy(this.arcEnd);
-   }
-  }
-  write=0;for(const arc of this.arcs)if(arc.age<(arc.ball?.36:.26))this.arcs[write++]=arc;this.arcs.length=write;
   // Short velocity-aligned spark streaks share the existing bounded beam draw.
   for(const spark of this.glow){
    if(beam>=beamLimit)break;
@@ -986,11 +878,7 @@ export class AttackEffects {
   this.finish(this.beamMesh,beam);this.finish(this.hostileMesh,hostile);
   this.drawParticles(this.fire,this.fireMesh,dt,camera,'fire');
   this.drawParticles(this.glow,this.glowMesh,dt,camera,'glow');this.drawParticles(this.smoke,this.smokeMesh,dt,camera,'smoke');this.drawParticles(this.debris,this.debrisMesh,dt,camera,'debris');this.drawParticles(this.decals,this.decalMesh,dt,camera,'decal');
-  let field=0;for(const f of this.fields){f.age+=dt;if(f.age>=f.life)continue;
-   this.dummy.position.copy(f.p);this.dummy.rotation.set(-Math.PI/2,0,0);this.dummy.scale.setScalar(f.radius*2);this.dummy.updateMatrix();
-   this.fieldMesh.setMatrixAt(field,this.dummy.matrix);this.fieldMesh.setColorAt(field,f.color);
-   (this.fieldMesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(field++,Math.min(1,f.age/.12,(f.life-f.age)/.25));
-  }write=0;for(const f of this.fields)if(f.age<f.life)this.fields[write++]=f;this.fields.length=write;this.finish(this.fieldMesh,field);
+  this.boons.update(dt,game,this.warningFrustum,this.options.tier==='low',!!this.options.reducedMotion,this.options.flashIntensity??1);
   this.primaryWarning.value=-1;this.unionCount.value=0;this.warningCoverage=0;this.warningMinX=this.warningMinZ=Infinity;this.warningMaxX=this.warningMaxZ=-Infinity;
   let ring=0,slash=0;for(const pulse of this.pulses){pulse.age+=dt;if(pulse.age>=pulse.life)continue;if(pulse.stable){if(this.warningVisible(pulse.p.x,pulse.p.z,pulse.radius))this.queueWarning(pulse.p.x,pulse.p.z,pulse.radius,0,0,0,0,pulse.age/pulse.life,(pulse.life-pulse.age)*1000,pulse.radius>2,marineX,marineZ,marineRadius);continue;}
    const t=pulse.age/pulse.life,mesh=pulse.slash?this.slashMesh:this.pulseMesh,index=pulse.slash?slash++:ring++;
@@ -1015,7 +903,7 @@ export class AttackEffects {
   (this.hostileWarningMesh.material as T.ShaderMaterial).uniforms.warningMarine.value.set(marineX,marineZ);
   this.unionFillScale.value=Math.min(1,.028/Math.max(.028,this.warningCoverage));
   if(this.unionCount.value){this.dummy.position.set((this.warningMinX+this.warningMaxX)*.5,.04,(this.warningMinZ+this.warningMaxZ)*.5);this.dummy.rotation.set(-Math.PI/2,0,0);this.dummy.scale.set((this.warningMaxX-this.warningMinX)*.5,(this.warningMaxZ-this.warningMinZ)*.5,1);this.dummy.updateMatrix();this.hostileWarningMesh.setMatrixAt(0,this.dummy.matrix);this.hostileWarningMesh.setColorAt(0,WHITE);}
-  write=0;for(const p of this.pulses)if(p.age<p.life)this.pulses[write++]=p;this.pulses.length=write;this.finish(this.pulseMesh,ring);this.finish(this.slashMesh,slash);this.finish(this.hostileWarningMesh,this.drawRecovery(this.drawFirstLimb(this.drawShooterCues(this.unionCount.value?1:0,dt,camera,viewport),targets,strikePosition),targets,actorPosition));
+  let write=0;for(const p of this.pulses)if(p.age<p.life)this.pulses[write++]=p;this.pulses.length=write;this.finish(this.pulseMesh,ring);this.finish(this.slashMesh,slash);this.finish(this.hostileWarningMesh,this.drawRecovery(this.drawFirstLimb(this.drawShooterCues(this.unionCount.value?1:0,dt,camera,viewport),targets,strikePosition),targets,actorPosition));
 
  }
  private drawRecovery(count:number, targets:readonly EnemySnapshot[]|undefined,actorPosition?:(id:number)=>T.Vector3|undefined):number {
@@ -1086,8 +974,8 @@ export class AttackEffects {
   }
   return count;
  }
- clear(){this.lastStrikeOwner=-1;this.wallQueue.length=0;this.shooters.clear();this.activeShooters.clear();this.skippedRifles.fill(undefined);this.skipCursor=0;for(const warning of this.nativeWarnings)warning.active=false;this.unionCount.value=0;this.bossWarning=null;this.fields.length=0;this.trailClock=0;this.boonBursts=this.arcBursts=0;this.links.length=this.arcs.length=this.pulses.length=0;for(const [list,free]of this.particleFree){for(const item of list)free.push(item);list.length=0;}this.previous=new WeakMap();for(const m of this.meshes())m.count=0;}
+ clear(){this.lastStrikeOwner=-1;this.wallQueue.length=0;this.shooters.clear();this.activeShooters.clear();this.skippedRifles.fill(undefined);this.skipCursor=0;for(const warning of this.nativeWarnings)warning.active=false;this.unionCount.value=0;this.bossWarning=null;this.boons.clear();this.trailClock=0;this.boonBursts=0;this.pulses.length=0;for(const [list,free]of this.particleFree){for(const item of list)free.push(item);list.length=0;}this.previous=new WeakMap();for(const m of this.meshes())m.count=0;}
  get counts(){return{fire:this.fire.length,glow:this.glow.length,smoke:this.smoke.length,debris:this.debris.length,pulses:this.pulses.length,decals:this.decals.length};}
- private meshes(){return[this.fireMesh,this.glowMesh,this.smokeMesh,this.debrisMesh,this.decalMesh,this.pulseMesh,this.slashMesh,this.beamMesh,this.fieldMesh,this.hostileMesh,this.hostileWarningMesh];}
- dispose(){if(this.disposed)return;this.clear();this.wallProbe.clear();this.disposed=true;this.emptyPriorityTexture.dispose();this.feedback={};for(const t of this.textures)t.dispose();for(const m of this.meshes()){m.geometry.dispose();(m.material as T.Material).dispose();m.removeFromParent();}this.particleFree.clear();}
+ private meshes(){return[this.fireMesh,this.glowMesh,this.smokeMesh,this.debrisMesh,this.decalMesh,this.pulseMesh,this.slashMesh,this.beamMesh,this.hostileMesh,this.hostileWarningMesh];}
+ dispose(){if(this.disposed)return;this.clear();this.wallProbe.clear();this.disposed=true;this.boons.dispose();this.emptyPriorityTexture.dispose();this.feedback={};for(const t of this.textures)t.dispose();for(const m of this.meshes()){m.geometry.dispose();(m.material as T.Material).dispose();m.removeFromParent();}this.particleFree.clear();}
 }

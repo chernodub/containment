@@ -175,6 +175,7 @@ const args=process.argv.slice(2);
 if(args.includes('--breakdown'))args.push('--profile',...(args.includes('--cpu-only')?[]:['--gpu-passes','--audit-costs']));
 const baseline=args.includes('--baseline'),heavyScan=!args.includes('--scan-calm');
 const option=(name,fallback)=>args.find(a=>a.startsWith(`--${name}=`))?.slice(name.length+3)??fallback;
+const boons=option('boons','').split(',').filter(Boolean);
 const seedArg=option('condition-seed',undefined);
 const conditionSeed=seedArg===undefined?undefined:Number(seedArg);
 const label=option('label','integration-4-bench');
@@ -200,7 +201,7 @@ const storyRooms=['awakening-bay','passenger-vault','residential-gallery','commu
 await mkdir(out,{recursive:true});
 if(!args.includes('--no-build'))execFileSync('npm',['run','build',...(args.includes('--breakdown')?['--','--sourcemap']:[])],{stdio:'inherit'});
 const host=()=>({at:new Date().toISOString(),load:loadavg(),cores:cpus().length});
-const report={perf46Arm:perf46Arm||null,ablation:requestedAblation||null,distSnapshot:{path:dist,sourceSHA:option('dist-source-sha','unrecorded')},baseline,timingAcceptanceEligible:!perf46Arm&&!requestedAblation&&!args.includes('--no-soft-depth')&&!args.includes('--gpu-flush')&&!args.includes('--profile')&&!args.includes('--audit-costs'),cpuOnly:args.includes('--cpu-only'),fixedResolution:args.includes('--fixed-resolution'),noSoftDepth:args.includes('--no-soft-depth'),auditCosts:args.includes('--audit-costs'),gpuPasses:args.includes('--gpu-passes'),gpuFlush:args.includes('--gpu-flush'),gpuMicro:args.includes('--gpu-micro'),sha:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),seconds,repeats,minimumSimulationSeconds:Math.max(0,Math.min(60,Number(option('min-simulation-seconds',0))||0)),host:host(),scan:[],runs:[],errors:[],budgetFailures:[],enemies:ENEMIES,notes:[`${ENEMIES} legal enemies replenished through native spawns; deaths/corpses retained; native ability cooldowns, Overdrive recharged only by actual damage after initial fill. Invulnerable marine is fixture-only.','Audio is main-thread scheduling time; audio render callback timing is unavailable. GPU time uses EXT_disjoint_timer_query_webgl2 when supported.','Timing runs use retained numeric arrays; instrumentation allocates samples intentionally. Heap/CPU sampling runs are flagged and are not quiet budget certification.']};
+const report={boons,perf46Arm:perf46Arm||null,ablation:requestedAblation||null,distSnapshot:{path:dist,sourceSHA:option('dist-source-sha','unrecorded')},baseline,timingAcceptanceEligible:!perf46Arm&&!requestedAblation&&!args.includes('--no-soft-depth')&&!args.includes('--gpu-flush')&&!args.includes('--profile')&&!args.includes('--audit-costs'),cpuOnly:args.includes('--cpu-only'),fixedResolution:args.includes('--fixed-resolution'),noSoftDepth:args.includes('--no-soft-depth'),auditCosts:args.includes('--audit-costs'),gpuPasses:args.includes('--gpu-passes'),gpuFlush:args.includes('--gpu-flush'),gpuMicro:args.includes('--gpu-micro'),sha:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),seconds,repeats,minimumSimulationSeconds:Math.max(0,Math.min(60,Number(option('min-simulation-seconds',0))||0)),host:host(),scan:[],runs:[],errors:[],budgetFailures:[],enemies:ENEMIES,notes:[`${ENEMIES} legal enemies replenished through native spawns; deaths/corpses retained; native ability cooldowns, Overdrive recharged only by actual damage after initial fill. Invulnerable marine is fixture-only.`, 'Audio is main-thread scheduling time; audio render callback timing is unavailable. GPU time uses EXT_disjoint_timer_query_webgl2 when supported.','Timing runs use retained numeric arrays; instrumentation allocates samples intentionally. Heap/CPU sampling runs are flagged and are not quiet budget certification.']};
 const microStages=option('gpu-micro-stages','gtao,aoDenoise,bloomExtract,bloomBlurHorizontal,bloomBlurVertical,composite,finalAA').split(',');
 const microSamples=Number(option('gpu-micro-samples',2));
 assert(!report.gpuMicro||(Number.isInteger(microSamples)&&microSamples>=2&&microSamples<=4),'--gpu-micro-samples must be2–4');
@@ -233,7 +234,7 @@ try{
   for(const room of storyRooms){
    await reset();
   if(perf46Arm)await page.evaluate(installPerf46Arm,perf46Arm);
-   if(heavyScan)await page.evaluate(stageV2,{rig:'arc',room,tier:'high',heavy:true,setupOnly:true,conditionSeed});
+   if(heavyScan)await page.evaluate(stageV2,{rig:'arc',room,tier:'high',heavy:true,setupOnly:true,conditionSeed,boons});
    else await page.evaluate(SCENARIOS.find(s=>s.id==='g2-calm-high').setup,room);
    const counts=await page.evaluate(({heavy,enemies})=>{
     const d=window.__containmentDebug,g=d.game,r=d.renderer;
@@ -297,7 +298,7 @@ try{
   await page.locator('#start').click();
   await page.locator('[data-difficulty="standard"]').click();await page.locator('#difficulty-begin').click();
   await page.waitForTimeout(500);
-  await page.evaluate(stageV2,{rig,room,tier,heavy:true,setupOnly:true,conditionSeed});
+  await page.evaluate(stageV2,{rig,room,tier,heavy:true,setupOnly:true,conditionSeed,boons});
 
   if (ablation === 'flameSprites' || ablation === 'floorSkins') await page.evaluate(value => {
    const r = window.__containmentDebug.renderer;
@@ -514,7 +515,7 @@ try{
   assert(summary.lights.max<=(tier==='high'||perf46Arm==='lowPoolOn'?9:2),'Shared light budget exceeded');
   assert(summary.instances.max<=4096,'Fixed ability instance inventory exceeded');
   assert(Object.values(data.uses).every(n=>n>0),'Full kit lacks accepted native slot receipts');
-  assert(data.initialEnemies===enemies&&data.simulationSeconds>0,'Benchmark did not run the live encounter');
+  assert(data.initialEnemies===ENEMIES&&data.simulationSeconds>0,'Benchmark did not run the live encounter');
   assert(summary.enemies.average>=.88*ENEMIES&&summary.enemies.p50>=Math.round(.96*ENEMIES),'Combat population fell below sustained stress threshold');
   if(report.gpuMicro){
    const microBefore=host();
