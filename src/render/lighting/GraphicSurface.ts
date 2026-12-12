@@ -123,11 +123,59 @@ const rotatedShadowKernel = ShaderChunk.shadowmap_pars_fragment.replace(
    return mat2(axis, vec2(-axis.y, axis.x)) * (vec2(cos(theta), sin(theta)) * r);`,
 );
 
+// Both roughness samples in Three's PMREM atlas use the same cube face
+// and local coordinates. Resolve them once, preserving the Y/Z/X tie order,
+// the one-texel face border and Three's roughness interpolation below.
+const roomReflections = ShaderChunk.cube_uv_reflection_fragment
+  .replace(/float getFace\([\s\S]*?(?=#define cubeUV_r0)/, /* glsl */ `
+  vec4 roomCubeAddress(vec3 v) {
+    vec3 a = abs(v);
+    bool y = a.y >= max(a.x, a.z);
+    bool x = a.x > a.z;
+    float major = y ? v.y : (x ? v.x : v.z);
+    float side = major > 0.0 ? 1.0 : -1.0;
+    vec2 st = y ? vec2(-v.x, -v.z * side) : vec2((x ? v.z : -v.x) * side, v.y);
+    vec2 tile = vec2(y ? 1.0 : (x ? 0.0 : 2.0), major > 0.0 ? 0.0 : 1.0);
+    return vec4(0.5 * (st / abs(major) + 1.0), tile);
+  }
+  vec3 roomCubeSample(sampler2D envMap, vec4 address, float level) {
+    float size = exp2(max(level, cubeUV_minMipLevel));
+    vec2 pixel = address.xy * (size - 2.0) + 1.0 + address.zw * size;
+    pixel.x += max(cubeUV_minMipLevel - level, 0.0) * (3.0 * cubeUV_minTileSize);
+    pixel.y += 4.0 * (exp2(CUBEUV_MAX_MIP) - size);
+    return textureLod(envMap, pixel * vec2(CUBEUV_TEXEL_WIDTH, CUBEUV_TEXEL_HEIGHT), 0.0).rgb;
+  }
+  `)
+  .replace('vec3 color0 = bilinearCubeUV( envMap, sampleDir, mipInt );',
+    'vec4 address = roomCubeAddress(sampleDir); vec3 color0 = roomCubeSample(envMap, address, mipInt);')
+  .replace('bilinearCubeUV( envMap, sampleDir, mipInt + 1.0 )', 'roomCubeSample(envMap, address, mipInt + 1.0)');
+
+// Projection divides by the dominant component, so the length of either
+// direction cancels. Keep the normal and reflection unit length until the
+// roughness blend, then rotate directly into the environment's space.
+const roomEnvironment = ShaderChunk.envmap_physical_pars_fragment
+  .replace('transformNormalByInverseViewMatrix( normal, viewMatrix )', 'normal * mat3(viewMatrix)')
+  .replace('normalize( mix( reflectVec, normal, pow4( roughness ) ) )', 'mix( reflectVec, normal, pow4( roughness ) )')
+  .replace('transformDirectionByInverseViewMatrix( reflectVec, viewMatrix )', 'reflectVec * mat3(viewMatrix)');
+
 // All gameplay point and spot lights use inverse-square attenuation.
-// Retain the general response for any other exponent.
+// Reuse the point range check's squared distance for the quartic cutoff.
 const localAttenuation = ShaderChunk.lights_pars_begin.replace(
   'pow( lightDistance, decayExponent )',
   '(decayExponent == 2.0 ? lightDistance * lightDistance : pow(lightDistance, decayExponent))',
+).replace(
+  'light.color *= getDistanceAttenuation( lightDistance, pointLight.distance, pointLight.decay );',
+  `if (pointLight.decay == 2.0) {
+    float distanceSquared = dot(lVector, lVector);
+    float falloff = 1.0 / max(distanceSquared, 0.01);
+    if (pointLight.distance > 0.0) {
+      float fraction = distanceSquared / (pointLight.distance * pointLight.distance);
+      falloff *= pow2(saturate(1.0 - fraction * fraction));
+    }
+    light.color *= falloff;
+  } else {
+    light.color *= getDistanceAttenuation(lightDistance, pointLight.distance, pointLight.decay);
+  }`,
 );
 
 // Every direct GGX lobe and both indirect multiscatter lobes use the
@@ -187,6 +235,13 @@ function compactPointLoop(loop: string, poolResponse: string): string {
     .replace('for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {', `
       for (highp uint fixedSlots = nearbyLights & 15u; fixedSlots != 0u; fixedSlots &= fixedSlots - 1u) {
         int i = firstPoint(fixedSlots);`)
+    // The mask already excludes black lights. Reject back-facing practicals
+    // before calculating their attenuation, shadow fill and floor aperture.
+    .replace('pointLight.color == vec3( 0.0 ) ||', `
+      #ifndef USE_CLEARCOAT
+        dot(pointLight.position - geometryPosition, geometryNormal) < -0.0001 ||
+      #endif
+    `)
     .replace('#if UNROLLED_LOOP_INDEX < 4', '#if 1')
     .replace('roomFloorPracticalShapes[UNROLLED_LOOP_INDEX]', 'roomFloorPracticalShapes[i]')
     .replaceAll('UNROLLED_LOOP_INDEX', '0');
@@ -198,13 +253,11 @@ function compactPointLoop(loop: string, poolResponse: string): string {
     #endif`);
   return `
     #if NUM_POINT_LIGHTS > 4 && NUM_POINT_LIGHTS <= 16 && NUM_POINT_LIGHT_SHADOWS == 0
-    ivec2 cell = ivec2(clamp(floor(geometryPosition.xy) + 16., 0., 31.));
-    highp uint nearbyLights = pointRange[cell.x] & (pointRange[cell.y] >> 16u);
+    highp uint nearbyLights = pointMask(geometryPosition.xy);
     ${practicals}
     for (highp uint slots = nearbyLights & ~15u; slots != 0u; slots &= slots - 1u) {
       int slot = firstPoint(slots);
       pointLight = pointLights[slot];
-      if (pointLight.color == vec3(0.0)) continue;
       vec3 delta = pointLight.position - geometryPosition;
       if (pointLight.distance > 0.0 && dot(delta, delta) > pointLight.distance * pointLight.distance * 1.0001) continue;
       #ifndef USE_CLEARCOAT
@@ -220,6 +273,8 @@ function compactPointLoop(loop: string, poolResponse: string): string {
 }
 function litSurface(source: string, graphic: boolean): string {
   return pointRangeShader + 'vec2 graphicViewDFG;\n' + source
+      .replace('#include <cube_uv_reflection_fragment>', roomReflections)
+      .replace('#include <envmap_physical_pars_fragment>', roomEnvironment)
       .replace('#include <shadowmap_pars_fragment>', rotatedShadowKernel)
       .replace('#include <lights_pars_begin>', localAttenuation)
       .replace('#include <lights_physical_pars_fragment>', graphic ? directResponse : physicalResponse)
