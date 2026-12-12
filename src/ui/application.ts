@@ -166,7 +166,8 @@ export async function bootstrap() {
         throw error;
     }
     const input = new InputController(game, renderer, (toggle) => { if (game.status === 'playing' || toggle && game.status === 'paused')
-        pause(); }, () => !graphicsLost && !screens.graphicsBlocked && !audioPreparation && !roomRecovering && lastRoom === game.roomRevision && !renderer.roomLoading);
+        pause(); }, () => !graphicsLost && !screens.graphicsBlocked && !audioPreparation && !roomRecovering && lastRoom === game.roomRevision && !renderer.roomLoading,
+        () => hud.refreshReadout());
     let roomRecovering = true;
     let graphicsLost = false;
     let audioPreparation:Promise<void>|undefined;
@@ -210,8 +211,16 @@ export async function bootstrap() {
     captureWeaponPointer(el('pause') as HTMLButtonElement);
     captureWeaponPointer(el('skip-story') as HTMLButtonElement);
     el('pause').addEventListener('click', pause);
-    document.querySelectorAll<HTMLButtonElement>('#weapon-picker [data-weapon]').forEach(b => { captureWeaponPointer(b); b.addEventListener('click', () => { if (!roomRecovering && lastRoom === game.roomRevision && !renderer.roomLoading && !graphicsLost)
-        game.switchWeapon(b.dataset.weapon as WeaponId); b.blur(); }); });
+    document.querySelectorAll<HTMLButtonElement>('#weapon-picker [data-weapon]').forEach(b => {
+        captureWeaponPointer(b);
+        b.addEventListener('click', () => {
+            if (!roomRecovering && lastRoom === game.roomRevision && !renderer.roomLoading && !graphicsLost) {
+                game.switchWeapon(b.dataset.weapon as WeaponId);
+                hud.refreshReadout();
+            }
+            b.blur();
+        });
+    });
     el('skip-story').addEventListener('click', () => { game.skipStory(); hud(); });
     // END HUD INPUT
     const hud = createHud(game, renderer, positionHud, () => getUiPreferences(game, settings.preferences), storage) as ReturnType<typeof createHud> & {

@@ -52,6 +52,7 @@ export type HudPreferences = Readonly<{
     masteryHints?: boolean;
 }>;
 export type HudController = (() => void) & {
+    refreshReadout: () => void;
     effect: (effect: HudEffect) => void;
     tick: (dt: number) => void;
     dispose: () => void;
@@ -759,6 +760,8 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         }
         wasPlaying = playing;
     }) as HudController;
+    // Native input can change equipment between two animation frames.
+    hud.refreshReadout = () => { if (!disposed) syncReadout(game.combat.snapshot); };
     hud.effect = (event: HudEffect) => {
         if (disposed || game.status !== 'playing')
             return;
@@ -943,7 +946,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             placement.intent=powerAim?'aiming':'idle';
             setPlacementPreview(renderer,aiming&&readPlacementPreview(game,pointerKnown?placementPointer(renderer,game,aimPointerX,aimPointerY):null,placement)?placement:null);
         }
-        syncReadout(game.combat.snapshot);
+        hud.refreshReadout();
         hpDelay = Math.max(0, hpDelay - elapsed);
         armorDelay = Math.max(0, armorDelay - elapsed);
         if (!hpDelay)
