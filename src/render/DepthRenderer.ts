@@ -41,6 +41,7 @@ import {shipArchitectureRoom} from './world/ShipArchitectureRoom';
 import {attachRoomKits,KIT_STANDARD_ROOMS,prepareKitAssets} from './world/LazyRoomKits';
 import {AREA_ATTACK_DELAY_MS} from '../game/enemies/QueenBossSystem';
 import { registerGeometry, GEOMETRY_CLASSES } from './post/GeometryBuffer';
+import { expandCorpseBounds } from './OriginalCreatureAnatomy';
 import {RoomDepth} from './world/RoomDepth';
 import {freezeStaticRoom,skipHiddenTransforms} from './StaticRoomTransforms';
 import {RoomPreparationCache} from './RoomPreparationCache';
@@ -875,7 +876,7 @@ export class DepthRenderer {
   model.root.updateMatrixWorld(true);
   this.corpseBounds.makeEmpty();
   for(const child of model.root.children)child.traverseVisible(node=>{
-   if(node instanceof T.SkinnedMesh)this.corpseBounds.expandByObject(node,true);
+   if(node instanceof T.SkinnedMesh)expandCorpseBounds(node,this.corpseBounds);
   });
   return this.corpseBounds.min.y;
  }
