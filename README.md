@@ -6,6 +6,26 @@ The presentation combines a graphic, inked sci-fi aesthetic with V5 Cycles PBR c
 
 This repository (`chernodub/containment`) integrates and ships from `main` (forked from [cdb-lumen/containment](https://github.com/cdb-lumen/containment)).
 
+## Infinite
+
+Choose **Infinite** on the title screen, pick a rig and deploy. Each seed builds one continuous survival arena from the ship's existing equipment and deck kits. The layout, formations and boon rolls use separate seeded sequences. Retry the same seed to try a different build, shuffle for a fresh deck, or play the shared daily seed that changes at midnight UTC.
+
+**You control firing and powers by default.** Aim with the mouse and hold the left button to fire, or hold Space for assisted fire. Use Q and F for powers, Shift to dash and V for Overdrive. Auto-fire and auto-cast are separate options in setup and pause. Your starting rifle has unlimited reserves and still needs to reload.
+
+- Kills earn XP immediately. Collect a cyan shard to earn that XP again. Follow the gold arrow to a timed supply drop to collect every loose shard and restock a grenade.
+- Each level pauses the fight for a choice of three boons. Use 1–3 to pick, I to inspect your build or R to reroll. Elite kills grant a separate draft, up to 15 HP and a reroll. You can bank two rerolls.
+- Two linked weapons can fire with your gun. Take one to rank 3 and find its matching infusion to unlock a fourth-rank evolution in an elite draft. You can fit two cross-links per run.
+- Each 45-second wave changes the attack pattern. Watch for the first elite at 35 seconds, then one per wave. Keep moving when the acid warning appears.
+
+| Linked weapon | Infusion | Evolution |
+| --- | --- | --- |
+| Arc Lance | Lightning Rod | Thunderhead |
+| Flak Halo | Wall Slam | Hullbreaker |
+| Sunspot | Incendiary | Solar Flare |
+| Cold Front | Cryogenic | Deep Freeze |
+
+Infinite is a single life. Defeat records your best survival time on this device. Leaving ends the run and preserves your expedition checkpoint.
+
 ## Combat Rig
 
 Choose Breacher, Cryo, Pyro or Arc at the start of a run. Each supplies a dash, tactical, power and Overdrive ability. Dash charges recharge; tactical and power abilities have cooldowns. Damage and kills charge Overdrive. Augments modify abilities as your build develops.

@@ -14,9 +14,10 @@ type Draw = {
 /** Retained native pickup silhouettes, with one draw per occupied kind/material. */
 export class PickupInstances {
   readonly root = new T.Group();
-  private readonly kinds: Record<PickupKind, Draw[]> = {credits: [], health: [], armor: [], ammo: [], grenade: []};
+  private readonly kinds: Record<PickupKind, Draw[]> = {xp: [], credits: [], health: [], armor: [], ammo: [], grenade: []};
   private readonly draws: Draw[] = [];
   private readonly pose = new T.Matrix4();
+  private readonly pickupScale = new T.Vector3();
   private readonly matrix = new T.Matrix4();
   private disposed = false;
 
@@ -68,14 +69,17 @@ export class PickupInstances {
   update(snapshot: readonly PickupSnapshot[], time: number, reveal?:{id:number;age:number}): void {
     if (this.disposed) return;
     for (const draw of this.draws) draw.mesh.count = 0;
-    this.pose.makeRotationY(time * .6);
     const limit = Math.min(snapshot.length, MAX_ACTIVE_PICKUPS);
     for (let i = 0; i < limit; i++) {
       const item = snapshot[i];
       const rise=reveal?.id===item.id?Math.sin(Math.PI*Math.max(0,Math.min(1,reveal.age/1.15)))*.6:0;
       const height=.18 + Math.sin(time * 2 + item.id) * .07+rise;
+      this.pose.makeRotationY(time * .6);
+      // Crowded clusters merge their XP. Make the richer drops visible at a glance.
+      const size=item.kind==='xp'?1 + Math.min(.65, Math.log2(Math.max(1,item.value)) * .17):item.anchored?1.7:1;
+      if(size!==1)this.pose.scale(this.pickupScale.setScalar(size));
       for (const draw of this.kinds[item.kind]) {
-        this.pose.setPosition(item.x / 32, draw.onDeck?0:height, item.y / 32);
+        this.pose.setPosition(item.x / 32, draw.onDeck?0:item.kind==='xp'?height+.38*size:height*size, item.y / 32);
         this.matrix.multiplyMatrices(this.pose, draw.local);
         draw.mesh.setMatrixAt(draw.mesh.count++, this.matrix);
       }

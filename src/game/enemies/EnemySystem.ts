@@ -309,8 +309,11 @@ export class EnemySystem {
   readonly #immovables?: EnemySystemOptions['immovables'];
   #nextId = 1;
   #reservedCount = 0;
-  readonly #spawnedIds = new Set<number>();
-  readonly #retired = new Map<number, 'death' | EnemyRemovalReason>();
+  // Keep the witness set independent of the live actors. Only confirmed deaths
+  // and accepted removals release an ID, so a missing actor remains observable
+  // without retaining the entire history of a long survival run.
+  readonly #unretiredIds = new Set<number>();
+  #retiredCount = 0;
   #blockedRemovals = 0;
   #recoveredPositions = 0;
   #readyTimeMs=0;
@@ -479,7 +482,7 @@ export class EnemySystem {
     if(options.lesson==='crawler'){state.speed*=.55;state.baseSpeed=state.speed;}
     if(options.pod){state.health=state.maxHealth=30*this.#roomHealthMultiplier;state.speed=0;state.alpha=1;}
     this.#enemies.set(state.id, state);
-    this.#spawnedIds.add(state.id);
+    this.#unretiredIds.add(state.id);
     const spatialEnemy: SpatialEnemy = {
       id: String(state.id),
       x: state.x,
@@ -728,12 +731,7 @@ export class EnemySystem {
           );
         }
       }
-      this.#reservedCount -= enemy.reservedChildren;
-      this.#retired.set(enemy.id, 'death');
-      this.#enemies.delete(enemy.id);
-      const spatialEnemy = this.#spatialEnemies.get(enemy.id);
-      if (spatialEnemy) this.#spatialHash.remove(spatialEnemy);
-      this.#spatialEnemies.delete(enemy.id);
+      this.#retire(enemy);
     }
 
     const result = this.#damageResult(
@@ -826,24 +824,31 @@ export class EnemySystem {
       this.#blockedRemovals++;
       return false;
     }
-    this.#retired.set(id, reason);
+    this.#retire(enemy);
+    return true;
+  }
+
+  #retire(enemy: EnemyState): void {
+    const id = enemy.id;
+    this.#unretiredIds.delete(id);
+    this.#retiredCount++;
     this.#reservedCount -= enemy.reservedChildren;
     this.#enemies.delete(id);
+    this.#slide.delete(id);
     const spatialEnemy = this.#spatialEnemies.get(id);
     if (spatialEnemy) this.#spatialHash.remove(spatialEnemy);
     this.#spatialEnemies.delete(id);
-    return true;
   }
 
   get safeguardDiagnostics() {
     const unaccountedIds: number[] = [];
-    for (const id of this.#spawnedIds) {
-      if (!this.#enemies.has(id) && !this.#retired.has(id)) unaccountedIds.push(id);
+    for (const id of this.#unretiredIds) {
+      if (!this.#enemies.has(id)) unaccountedIds.push(id);
     }
     return Object.freeze({
-      spawned: this.#spawnedIds.size,
+      spawned: this.#nextId - 1,
       active: this.#enemies.size,
-      retired: this.#retired.size,
+      retired: this.#retiredCount,
       blockedRemovals: this.#blockedRemovals,
       recoveredPositions: this.#recoveredPositions,
       unaccountedIds: Object.freeze(unaccountedIds),
@@ -870,8 +875,9 @@ export class EnemySystem {
     this.#enemies.clear();
     this.#spatialHash.clear();
     this.#spatialEnemies.clear();
-    this.#spawnedIds.clear();
-    this.#retired.clear();
+    this.#slide.clear();
+    this.#unretiredIds.clear();
+    this.#retiredCount = 0;
     this.#blockedRemovals = 0;
     this.#recoveredPositions = 0;
     this.#reservedCount = 0;

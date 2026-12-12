@@ -3533,3 +3533,73 @@ SCENARIOS.push(...R40U_SCENARIOS);
 // r40g: Cold Crossing hints follow the Frost Trail requirement; held station Cross-links join the capstone orbit.
 import {r40gScenes} from "./r40g-scenarios.mjs";
 SCENARIOS.push(...r40gScenes(SCENARIOS));
+
+// Infinite uses live drafts, drops and spawns. Keep the seed fixed for visual comparisons.
+for (const [view, state, seed, rig] of [
+  ['deck', 'playing', 1729, 'arc'], ['freight', 'playing', 5, 'breacher'],
+  ['supply', 'playing', 5, 'breacher'], ['hunt', 'playing', 1729, 'arc'], ['elite', 'reward', 1729, 'arc'],
+  ['evolution', 'reward', 1729, 'arc'], ['surge', 'playing', 1729, 'arc'],
+  ['draft', 'reward', 1729, 'arc'], ['pause', 'paused', 8, 'cryo'],
+  ['results', 'dead', 7, 'pyro'], ['setup', 'menu', 1729, 'arc'],
+]) SCENARIOS.push({
+  id: 'infinite-' + view, diagnosticOnly: true, state, setupArgument: {view, seed, rig},
+  setup: async ({view, seed, rig}) => {
+    const d = window.__containmentDebug, g = d.game;
+    if (view === 'setup') {
+      document.querySelector('#infinite').click();
+      const input = document.querySelector('#infinite-seed');
+      input.value = String(seed);
+      input.dispatchEvent(new Event('input'));
+      document.querySelector('[data-infinite-rig="arc"]').click();
+      return;
+    }
+    // Combat plates opt into both assists. Setup and pause show the manual defaults.
+    const assisted = view !== 'pause' && view !== 'freight';
+    g.startInfinite(rig, seed, {autoFire:assisted,autoCast:assisted});
+    if (!assisted) d.setInput({fire:true,angle:null,autoAim:true});
+    await d.prepare();
+    if (['supply', 'hunt', 'elite', 'evolution', 'results', 'surge'].includes(view)) {
+      // Play through the real drops and drafts. No fixture boons, synthetic hits or spawns.
+      const moving = view !== 'results' && view !== 'supply';
+      for (let t = 0; t < 2600 && g.status !== 'dead'; t++) {
+        if (g.status === 'reward') {
+          const run = g.infinite;
+          if (view === 'elite' && run.draft === 'elite' ||
+              view === 'evolution' && run.offers.some(o => o.category === 'Evolution')) break;
+          const choice = run.offers.findIndex(o => o.tier === 3);
+          g.chooseInfinite(Math.max(0,choice));
+        }
+        if (view === 'hunt' && g.infinite.eliteAlive && g.elapsed >= 36) break;
+        // Wave six. Take manual control at the south wall to see a leak at the hull.
+        if (view === 'surge' && g.elapsed >= 236.2) {
+          g.pause();
+          g.setInfiniteAssists({autoFire:false, autoCast:false});
+          g.resume();
+          d.setInput({x:-1, y:0, fire:true, autoAim:true, angle:null});
+          g.useAbility('tactical');
+          d.step(3367);
+          break;
+        }
+        const cache = g.infinite.cache;
+        if (view === 'supply' && cache) {
+          if (Math.hypot(cache.x - g.player.x, cache.y - g.player.y) < 150) break;
+          const wp = d.botWaypoint(cache) ?? cache;
+          d.setInput({x:wp.x-g.player.x,y:wp.y-g.player.y});
+        }
+        if (moving) d.setInput({x:Math.cos(g.elapsed*.84),y:Math.sin(g.elapsed*.84)});
+        // Let short-lived effects settle before a live combat plate.
+        if (view === 'hunt' && g.elapsed >= 33 || view === 'supply' && cache) d.step(100);
+        else d.stepSimulation(100);
+      }
+    } else if (view === 'deck' || view === 'freight') d.step(2700);
+    else {
+      for (let i = 0; i < 80 && g.status === 'playing'; i++) d.step(150);
+      if (view !== 'draft') {
+        g.chooseInfinite(0);
+        d.step(1100);
+        g.pause();
+      }
+    }
+    d.refresh();
+  },
+});

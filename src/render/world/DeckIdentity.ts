@@ -4,6 +4,7 @@ import {ROOM_STORY_ROUTE, type StoryTemplateId} from '../../game/roguelike/story
 import type {RoomTemplate} from '../../game/roguelike/types';
 import {clipFightingDeck} from './FightingDeck';
 import {deckSolidRectangles} from './DeckMarkings';
+import {infiniteDeck} from './InfiniteDeck';
 
 // Room-space artwork for the existing wear atlas. Neutral grey leaves the
 // steel intact, darker inks absorb light and lighter pigments pick up fill.
@@ -121,7 +122,57 @@ function station(c:Pen,{at:[x,y],legend,ink}:Scheme,index:number){
   c.restore();
 }
 
+/** The outer service loop runs between the breach line and all machinery.
+ * The native wear atlas receives one room-space impression at preparation. */
+function paintArena(c:Pen,t:RoomTemplate,seed:number){
+  const {ink}=infiniteDeck(t),{x,y}=t.spawn;
+  const right=t.width-138,bottom=t.height-138;
+  c.save();
+  clipFightingDeck(c,t);
+  c.globalCompositeOperation='source-over';
+  c.lineJoin='round';
+  const rim=new Path2D(`M216 138 H${right-78} L${right} 216 V${bottom-78} L${right-78} ${bottom} H216 L138 ${bottom-78} V216 Z`);
+  stroke(c,rim,'#273949',24,.38);
+  stroke(c,rim,ink,12,.46);
+  stroke(c,rim,'#253541',8,.82);
+  stroke(c,rim,ink,2.5,.65,[33,7,5,7]);
+  // Follow the service traces back to the central bay from any corner.
+  for(let i=0;i<4;i++){
+    c.save();c.translate(x,y);c.rotate(i*Math.PI/2);
+    const trace=new Path2D(`M144 0 H172 L196 24 H${(i%2?y:x)-138}`);
+    stroke(c,trace,'#273949',16,.34);
+    stroke(c,trace,ink,10,.42);
+    stroke(c,trace,'#253541',6,.78);
+    stroke(c,trace,ink,2,.56,[15,6]);
+    c.restore();
+  }
+  skylight(c,[x-318,y-234,.35,3],ink);
+  // Faded skirt shadows and interrupted apron paint follow the actual bays.
+  for(const r of t.obstacles){
+    const p=new Path2D();p.rect(r.x,r.y,r.width,r.height);
+    stroke(c,p,'#13232d',44,.16);
+    stroke(c,p,'#0c1820',14,.55);
+    const frame=new Path2D();frame.rect(r.x-12,r.y-12,r.width+24,r.height+24);
+    stroke(c,frame,ink,3,.54,[28,9,3,9]);
+    const apron=new Path2D();
+    for(let i=8;i<r.width-12;i+=15){
+      apron.moveTo(r.x+i,r.y+r.height+18);
+      apron.lineTo(r.x+i+9,r.y+r.height+27);
+    }
+    stroke(c,apron,ink,5,.36);
+  }
+  for(const p of t.breaches){
+    const lip=new Path2D();lip.rect(p.x-28,p.y-22,56,44);
+    stroke(c,lip,ink,3,.68,[18,8]);
+    castLight(c,p.x,p.y,72,48,ink,.21);
+  }
+  indexRing(c,[x,y,143],ink);
+  station(c,{at:[x-18,y+71],legend:'INFINITE',ink,lamp:ink,runs:[]},seed%99);
+  c.restore();
+}
+
 export function paintDeckIdentity(c:Pen,t:RoomTemplate){
+  if(t.arenaSeed!==undefined)return paintArena(c,t,t.arenaSeed);
   const scheme=plans[t.id as StoryTemplateId];if(!scheme)return;
   const {ink,lamp,runs,dial,windows}=scheme;
   c.save();clipFightingDeck(c,t);c.globalCompositeOperation='source-over';c.lineJoin='round';

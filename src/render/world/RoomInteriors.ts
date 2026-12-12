@@ -7,11 +7,13 @@ import { InteriorDeckChart } from './InteriorDeckGeometry';
 import { INTERIOR_PROFILES } from './RoomInteriorProfiles';
 import { deckSolidRectangles } from './DeckMarkings';
 import { shapeDeckLight } from './E10DeckSurfaces';
+import { infiniteDeck } from './InfiniteDeck';
 export const INTERIOR_ROOMS = FURNISHED_STORY_ROOMS;
 /** Broad named material fields, distinct from wall/casing paint. Original
  * Blender equipment, wall modules and floor maps arrive together
  * through the room's lazy preparation owner. */
 export function buildRoomInteriors(id: string, t: RoomTemplate, _world?: T.Group): T.Group | null {
+    if (t.arenaSeed !== undefined) return buildInfiniteDeck(t);
     if (!INTERIOR_ROOMS.has(id))
         return null;
     const plan = SHIP_ARCHITECTURE_PLANS[id as keyof typeof SHIP_ARCHITECTURE_PLANS], profile = INTERIOR_PROFILES[id];
@@ -33,14 +35,7 @@ export function buildRoomInteriors(id: string, t: RoomTemplate, _world?: T.Group
         field.polygon(space.outline, tone, space.name,claimed);
         claimed.push(space.outline);
     }
-    const m = new T.MeshStandardMaterial({ name: 'e9-interior-floor', color: 0xffffff, vertexColors: true, roughness: .91, metalness: .03 });
-    m.userData.actorMaterial = true;
-    m.userData.floorDressing = true;
-    shapeDeckLight(m, t);
-    const floor = new T.Mesh(chart.geometry(), m);
-    floor.name = 'e9-named-space-decks';
-    floor.receiveShadow = true;
-    root.add(floor);
+    root.add(namedFloor(t, chart));
     if(serviceChart.positions.length){
       const serviceMaterial = new T.MeshStandardMaterial({ name:'e10-service-floor',color:0xffffff,vertexColors:true,roughness:.98,metalness:.02 });
       serviceMaterial.userData.actorMaterial=true;serviceMaterial.userData.floorDressing=true;shapeDeckLight(serviceMaterial,t);
@@ -48,4 +43,26 @@ export function buildRoomInteriors(id: string, t: RoomTemplate, _world?: T.Group
     }
     root.userData.interior = { room: id, landmark: profile.landmark, floor: [...chart.zones,...serviceChart.zones], clusters: shipInteriorFurnishings(t) };
     return root;
+}
+
+function namedFloor(t: RoomTemplate, chart: InteriorDeckChart) {
+  const material = new T.MeshStandardMaterial({ name: 'e9-interior-floor', vertexColors: true, roughness: .91, metalness: .03 });
+  material.userData.actorMaterial = material.userData.floorDressing = true;
+  shapeDeckLight(material, t);
+  const floor = new T.Mesh(chart.geometry(), material);
+  floor.name = 'e9-named-space-decks';
+  floor.receiveShadow = true;
+  return floor;
+}
+
+/** Use the ship's tiled PBR floor, cut exactly to the generated deck and
+ * solid footprints. Its textures and shader preparation stay with the kit. */
+function buildInfiniteDeck(t: RoomTemplate): T.Group {
+  const chart = new InteriorDeckChart(t);
+  chart.polygon(t.boundary!, new T.Color(infiniteDeck(t).deck).multiplyScalar(.52));
+  const root = new T.Group();
+  root.name = 'e9-room-interiors';
+  root.userData.visualOnly = true;
+  root.add(namedFloor(t, chart));
+  return root;
 }

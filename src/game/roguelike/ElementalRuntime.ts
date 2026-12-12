@@ -44,7 +44,7 @@ type CinderPool={firestorm:boolean;x:number;y:number;anchor:Point;until:number;n
 /** How long after a shatter the same attack may still finish the enemy as a frozen kill: the spread of one blast's pellets. */
 const THAW_GRACE_MS=250;
 export class ElementalRuntime{
- private time=0;private cooldowns=new Map<string,number>();private once=new Set<string>();
+ private time=0;private cooldowns=new Map<string,number>();private once=new Map<string,string>();
  private roots=new Map<number,number>();private shocks=new Map<number,number>();private staggers=new Map<number,number>();
  private crossfirePrimer?:Point & {id:number;weapon:BuildWeapon;swap:number;until:number};
  private fuses:Fuse[]=[];private fuseDash=0;private fuseSpent=false;
@@ -301,7 +301,23 @@ export class ElementalRuntime{
    return placed;
   });
  }
- private first(key:string){if(this.once.has(key)||this.once.size>=4096)return false;this.once.add(key);return true;}
+ private first(effect:string,chain:string){
+  const key=`${effect}:${chain}`;
+  if(this.once.has(key)||this.once.size>=4096)return false;
+  this.once.set(key,chain);return true;
+ }
+ /** Delayed strikes keep their original chain alive. Demolition charges
+  * receive a fresh chain on detonation, but their launched bodies can replant. */
+ pruneInfiniteHistory(chains:Set<string>,active:ReadonlySet<number>){
+  for(const sites of [this.orbs,this.mines,this.cinderPools,this.fuses])
+   for(const site of sites)chains.add(site.cause.chainId);
+  if(this.carriedCharge)chains.add(this.carriedCharge.cause.chainId);
+  for(const [key,chain] of this.once)if(!chains.has(chain))this.once.delete(key);
+  for(const chain of this.demolitionChains.keys())if(!chains.has(chain))this.demolitionChains.delete(chain);
+  for(const [key,until] of this.cooldowns)if(until<=this.time)this.cooldowns.delete(key);
+  for(const records of [this.lastWeapon,this.lastHitDir,this.fragmentationDirection,this.gridShocks])
+   for(const id of records.keys())if(!active.has(id))records.delete(id);
+ }
  private nearby(point:Point,radius:number,cap:number,exclude?:number,anchor=point,eligible?:(t:MutationTarget)=>boolean){return this.h.targets().filter(t=>t.health>0&&!t.arrivalProtected&&t.id!==exclude&&Math.hypot(t.x-point.x,t.y-point.y)<=radius&&this.h.visible(anchor,t)&&(!eligible||eligible(t))).sort((a,b)=>(a.x-point.x)**2+(a.y-point.y)**2-((b.x-point.x)**2+(b.y-point.y)**2)||a.id-b.id).slice(0,cap);}
  private strike(t:MutationTarget,n:number,cause:BuildCause,id:string,source:'status'|'boon'='boon',beforeDamage?:()=>void,outcome?:string|false){
   if(cause.depth>BUILD_LIMITS.maxDepth)return false;
@@ -476,7 +492,7 @@ export class ElementalRuntime{
  tryCombustion(t:MutationTarget,shotId:string,cause:BuildCause,fell=false,trigger:'dash'|'shot'='dash',entryBurn=false):boolean{
   const card='combustion',form=this.form(card);
   if(form&&(t.arrivalProtected||(form==='a'?(trigger!=='dash'||!entryBurn):trigger!=='shot')))return false;
-  if(!this.has('combustion')||!fell&&!this.h.burning(t.id)||!this.ready('combustion',(form?this.n(card,'cooldown'):this.v('combustion','cooldown')))||!this.first(`combustion:${shotId}`))return false;
+  if(!this.has('combustion')||!fell&&!this.h.burning(t.id)||!this.ready('combustion',(form?this.n(card,'cooldown'):this.v('combustion','cooldown')))||!this.first('combustion',shotId))return false;
   this.h.clearBurn(t.id);
   if(form){this.blast(t,this.scaled(card,'damage'),this.n(card,'radius'),this.n(card,'targets'),cause,`${shotId}:combustion`,'combustion',undefined,this.n(card,'push'),true);return true;}
   this.blast(t,this.v('combustion','area'),this.v('combustion','radius'),this.v('combustion','targets'),cause,`${shotId}:combustion`,'combustion',undefined,150);
@@ -515,7 +531,7 @@ export class ElementalRuntime{
   if(this.has('ricochet-rounds')&&!this.form('ricochet-rounds')&&this.ready('ricochet',this.v('ricochet-rounds','cooldown'))){const other=this.nearby(t,this.v('ricochet-rounds','radius'),this.v('ricochet-rounds','targets'),t.id)[0];if(other){this.strike(other,this.v('ricochet-rounds','direct'),cause,`${id}:ricochet`);this.h.effect('impact',t.x,t.y,other.x,other.y);}}
   if(!thermal)this.reachedChill(t,before.chill);
   if(weaponHit&&!t.arrivalProtected&&before.chill&&this.form('ice-lance'))this.handlingLance(shot,t,incoming,cause,id);
-  if(this.has('ice-lance')&&!this.form('ice-lance')&&before.chill&&this.ready('lance',this.v('ice-lance','cooldown'))&&this.first(`lance:${shot}`)){
+  if(this.has('ice-lance')&&!this.form('ice-lance')&&before.chill&&this.ready('lance',this.v('ice-lance','cooldown'))&&this.first('lance',shot)){
    const len=Math.hypot(direction.x,direction.y)||1,ux=direction.x/len,uy=direction.y/len;
    const end={x:t.x+ux*this.v('ice-lance','length'),y:t.y+uy*this.v('ice-lance','length')};
    this.h.effect('frost',t.x,t.y,end.x,end.y);
@@ -556,7 +572,7 @@ export class ElementalRuntime{
  }
  private handlingLance(shot:string,t:MutationTarget,direction:Point,cause:BuildCause,id:string){
   const card='ice-lance',fan=this.form(card)==='a';
-  if(this.once.has(`lance:${shot}`)||!this.ready('lance',this.n(card,'cooldown'))||!this.first(`lance:${shot}`))return;
+  if(this.once.has(`lance:${shot}`)||!this.ready('lance',this.n(card,'cooldown'))||!this.first('lance',shot))return;
   const len=Math.hypot(direction.x,direction.y)||1,ux=direction.x/len,uy=direction.y/len;
   const reach=this.n(card,fan?'reach':'length');
   const hits=this.nearby(t,fan?reach:Math.hypot(reach,this.n(card,'halfWidth')),this.n(card,'targets'),t.id,t,other=>{
@@ -580,7 +596,7 @@ export class ElementalRuntime{
    return dx*direction.x+dy*direction.y>=Math.hypot(dx,dy)*Math.hypot(direction.x,direction.y)*Math.cos(this.n(card,'halfAngle')*Math.PI/180);
   })[0];
   if(victim&&this.strike(victim,this.n(card,'damage')*this.h.combat.potency(card),{chainId:shot,depth:1},`${shot}:wallbounce`)){
-   this.first(key);this.ready('ricochet',this.n(card,'cooldown'));
+   this.first('handling-bounce',shot);this.ready('ricochet',this.n(card,'cooldown'));
    this.h.effect('impact',point.x,point.y,victim.x,victim.y);
    return victim;
   }
@@ -588,14 +604,14 @@ export class ElementalRuntime{
  wallBounce(shotId:string,point:Point){
   const form=this.form('ricochet-rounds');
   if(form)return form==='a' ? this.handlingBounce(shotId,point) : undefined;
-  if(!this.has('ricochet-rounds')||!this.first(`wallbounce:${shotId}`))return;
+  if(!this.has('ricochet-rounds')||!this.first('wallbounce',shotId))return;
   const other=this.nearby(point,this.v('ricochet-rounds','radius'),this.v('ricochet-rounds','targets'))[0];
   if(other){this.strike(other,this.v('ricochet-rounds','direct'),{chainId:shotId,depth:1},`${shotId}:wallbounce`);this.h.effect('impact',point.x,point.y,other.x,other.y);}
  }
  crossfirePrimary(shot:string,t:MutationTarget,weapon:BuildWeapon,swap:number){
   const cause={chainId:shot,depth:1},id=`${shot}:element:${t.id}`;
   const card='crossfire';
-  if(!this.first(`cross-primary:${cause.chainId}`))return;
+  if(!this.first('cross-primary',cause.chainId))return;
   const previous=this.crossfirePrimer;
   this.crossfirePrimer={id:t.id,x:t.x,y:t.y,weapon,swap,until:this.time+this.n(card,'window')};
   if(!previous||previous.until<this.time||previous.swap>=swap||previous.weapon===weapon)return;
@@ -689,7 +705,7 @@ export class ElementalRuntime{
    this.fuses.push({x:t.x,y:t.y,at:this.time+delay,cause:next,id:`${id}:${card}`,dash:this.fuseDash});
    this.h.effect('charge',t.x,t.y,undefined,undefined,this.n(card,'radius'),delay);
   }
-  if(source==='direct'&&this.has('fragmentation')&&this.first(`frag:${cause.chainId}`)){
+  if(source==='direct'&&this.has('fragmentation')&&this.first('frag',cause.chainId)){
    const form=this.form('fragmentation'), lethal=this.fragmentationDirection.get(t.id);
    const raw=(form?(lethal?.shot===cause.chainId?lethal.direction:undefined):this.lastHitDir.get(t.id))??{x:t.x-this.h.player().x,y:t.y-this.h.player().y};
    const len=Math.hypot(raw.x,raw.y)||1,ux=raw.x/len,uy=raw.y/len;
@@ -701,10 +717,10 @@ export class ElementalRuntime{
    }
   }
   this.fragmentationDirection.delete(t.id);
-  if(this.has('incendiary')&&this.h.burning(t.id)&&next.depth<=3&&this.first(`cinder:${cause.chainId}`)){
+  if(this.has('incendiary')&&this.h.burning(t.id)&&next.depth<=3&&this.first('cinder',cause.chainId)){
    this.cinder(t,next,`${id}:cinder`);
   }
-  if(this.has('glacial-wake')&&!this.form('glacial-wake')&&this.h.stacks(t.id)>0&&this.first(`wake:${cause.chainId}`))this.addFrostField(t);
+  if(this.has('glacial-wake')&&!this.form('glacial-wake')&&this.h.stacks(t.id)>0&&this.first('wake',cause.chainId))this.addFrostField(t);
   if(this.frozen(t.id)){this.shatter(t);this.resonantArea('flashover',t,t,next,id,t.id);}
   else if(this.justThawed(t.id,cause.chainId))this.resonantArea('flashover',t,t,next,id,t.id);
   this.thawed.delete(t.id);

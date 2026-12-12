@@ -86,7 +86,7 @@ import {EnemyHealthBars,type HealthBarEntry} from './EnemyHealthBars';
 import {AttackEffects} from './AttackEffects';
 // V2 ability routing: isolated from world presentation.
 import {LazyAbilityVisuals} from './abilities/LazyAbilityVisuals';
-import {AcidPoolMaterial} from './acidPool';
+import {acidPoolGeometry, AcidPoolMaterial} from './acidPool';
 import {AfflictionBatches} from './afflictions';
 import {WEAPON_APPEARANCE,createProjectileGeometry} from './weapons';
 import {BuildLooks,LOOK_PALETTES} from './abilities/BuildLook';
@@ -101,6 +101,7 @@ import {attachResidentialGalleryEquipment} from './ResidentialGalleryEquipment';
 import {MAT,box,ball,rod,marine,alien,nest,updateNest,disposeModel,freezeCorpse,type ActorModel} from './models';
 const {DeathRagdolls}=await import('../ui/loading/DeferredRagdolls');
 import {ROOM_TEMPLATES} from '../game/roguelike/roomTemplates';
+import {expeditionTemplate} from '../game/world/expeditionGeometry';
 import type {DepthGame,GameEffect} from '../DepthGame';
 import type {RunNode,RoomTemplate} from '../game/roguelike/types';
 const UNIT=32;
@@ -124,6 +125,7 @@ export class DepthRenderer {
  private presentationHold=new PresentationHold();private marineDeathStarted=false; // M10
  private readonly overdriveReactions=new OverdriveReactions();
  private ragdolls=new DeathRagdolls();private staticDirty=false;private corpseIds=new Set<number>();
+ private infiniteDeck = false;
  private staticLoaded(owner:T.Group){return()=>{if(this.world!==owner)return;this.frameRevision++;this.effects.prepareWallSurfaces();const newProfiles=this.materialWarmup?.register(owner)??0;this.contextResources?.track(owner);this.reflection?.invalidate();this.shadowsDirty=true;this.staticDirty=true;if(this.materialWarmup&&newProfiles)this.queueRoomWarmup();};}
  // M10: conservative pose-only culling; roots, warnings and actor visibility stay native.
  private actorPoseFrustum=new T.Frustum();private actorPoseMatrix=new T.Matrix4();private actorPoseBounds=new T.Sphere();
@@ -193,7 +195,7 @@ export class DepthRenderer {
  private pickupInstances=new PickupInstances();private exit:T.Group|null=null;
  private colliderDebug=false;
  setColliderDebug(visible:boolean){this.colliderDebug=visible;showIncidentColliders(this.world,visible);}
- private warning=new T.Group();private poolMeshes=new Map<number,T.Mesh<T.CircleGeometry,AcidPoolMaterial>>();private menuActors=new T.Group();private menuMarine=marine();private menuAlien=alien('brute');private lastMenu=false;private menuThreatClock=0;
+ private warning=new T.Group();private poolMeshes=new Map<number,T.Mesh<T.BufferGeometry,AcidPoolMaterial>>();private menuActors=new T.Group();private menuMarine=marine();private menuAlien=alien('brute');private lastMenu=false;private menuThreatClock=0;
  private title=new TitlePresentation(this.scene);
  private readonly conditionVisuals=new ShipConditionVisuals(UNIT);
  private readonly floorChoiceMarkers=new FloorChoiceMarkers();
@@ -328,7 +330,7 @@ export class DepthRenderer {
   appendEnvironment(this.world,root);this.bakeWorld();
  }
  private buildAhead(node:RunNode):T.Group|null{
-  const t=ROOM_TEMPLATES[node.templateId],environment=shipEnvironment(node.templateId)??(node.templateId==='reactor-vault'?'reactor':'cryogenics');
+  const t=expeditionTemplate(node),environment=shipEnvironment(node.templateId)??(node.templateId==='reactor-vault'?'reactor':'cryogenics');
   if(KIT_STANDARD_ROOMS.has(node.templateId)&&!INTERIOR_ROOMS.has(node.templateId))prepareKitAssets(environment);
   const root=this.buildRoomArchitecture(node,t);
   if(root){batchStaticRoom(root);applyRoomMood(root,environment,node.templateId,undefined,false);this.materialWarmup.register(root);}
@@ -513,6 +515,7 @@ export class DepthRenderer {
  loadRoom(node:RunNode,environment:ShipEnvironment|undefined=shipEnvironment(node.templateId)??(node.templateId==='reactor-vault'?'reactor':undefined)){
   if(this.roomWarmPending){this.deferredRoom={node,environment};return;}
   this.frameRevision++;
+  this.infiniteDeck = !!node.arena;
   this.floorChoiceMarkers.resetReserve();
   this.cancelRoomPrefetch?.();this.cancelRoomPrefetch=undefined;this.prefetchKey='';
   const timing:RoomPreparationTiming={room:node.templateId,started:performance.now(),total:0,phases:{},compilePasses:0,textureUploads:0,programsBefore:this.renderer?.info?.programs?.length??0,programsAfter:0,materialProfiles:0};this.preparationTiming=timing;(this.preparationHistory??=[]).push(timing);if(this.preparationHistory.length>24)this.preparationHistory.shift();
@@ -532,11 +535,11 @@ export class DepthRenderer {
   this.ragdolls?.dispose();this.marineDeathStarted=false;this.presentationHold?.reset();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.pickupInstances?.clear();this.effects.clear();this.supportSetup.clearReturns();this.interimAbilities.clear();this.afflictions.clear();this.pendingShots=[];this.projectileLightIds=new WeakMap();this.nextProjectileLight=-1000;this.muzzleLife=0;this.recoil=0;this.buildSignature?.reset();this.buildLooks.reset();
   // The marine survives room changes, but pending casts and death poses do not.
   this.player.resetMotion();
-  const t=ROOM_TEMPLATES[node.templateId],w=t.width/UNIT,h=t.height/UNIT;this.roomWidth=w;this.roomHeight=h;
+  const t=expeditionTemplate(node),w=t.width/UNIT,h=t.height/UNIT;this.roomWidth=w;this.roomHeight=h;
   const atrium=node.templateId==='communal-atrium';
   this.arrivalWoundTimes.clear();this.arrivalReleases.clear();this.hitPips.clear();this.overdriveReactions.reset();this.corpseIds?.clear();this.staticDirty=false;const staticLoaded=this.staticLoaded(this.world);
   this.muzzle.intensity=0;this.contacts.begin();this.contacts.end();
-  this.aheadRooms?.clearPending();const cached=this.aheadRooms?.take(node);const bespoke=cached!==undefined?cached:this.buildRoomArchitecture(node,t);
+  this.aheadRooms?.clearPending();const cached=node.arena?undefined:this.aheadRooms?.take(node);const bespoke=cached!==undefined?cached:this.buildRoomArchitecture(node,t);
   const act=Math.min(2,Math.floor(node.depth/4));this.surfaces.theme(act);if(environment)this.surfaces.shipTheme(environment);
   // Room-local habitation finish; theme() resets it on every subsequent room.
   if(node.templateId==='residential-gallery'){this.surfaces.floor.color.setHex(0x747976);this.surfaces.wall.color.setHex(0x788687);}
@@ -633,22 +636,29 @@ export class DepthRenderer {
   }
   if(node.templateId==='residential-gallery'&&!bespoke)this.residentialGalleryEquipment=attachResidentialGalleryEquipment(this.world,staticLoaded);
   if(atrium)this.communalGarden=attachCommunalGarden(this.world,t,staticLoaded);
-  this.exit=new T.Group();this.exit.position.set(t.exit.x/UNIT,0,t.exit.y/UNIT);this.world.add(this.exit);
-  for(const side of [-1,1]){box(this.exit,0,.7,side*.7,.12,1.4,.18,MAT.steel);box(this.exit,.08,.7,side*.7,.04,1.05,.05,MAT.cyan,.01);}
-  box(this.exit,0,1.5,0,.2,.2,1.6,MAT.dark);box(this.exit,0,.035,0,1.7,.02,1.55,MAT.dark);
-  // Rigid exit parts share finishes and transforms; retain three merged draws.
-  batch(this.exit,true);
-  // Flat markings and obstacle-supported dressing are registered before room preparation.
-  addExitSignal(this.exit);addDeckMarkings(this.world,t,this.roomEnvironment,node.templateId);addWorldDressing(this.world,t,this.roomEnvironment,node.templateId,this.roomSeed(node.id),this.gameplayPresentationStarted&&(node.templateId==='residential-gallery'||node.templateId==='relay-racks'));if(!ACT3_PRESENTATION_ROOMS.has(node.templateId)&&!bespoke?.getObjectByName('l8-ship-seam-growth'))addEnvironmentalStory(this.world,t,this.roomEnvironment,node.templateId,this.roomSeed(node.id));setCeilingQuality(this.world,this.tier==='high');setOriginalShipKitQuality(this.world,this.tier==='high');setEnvironmentalStoryOptions(this.world,this.tier==='high'&&this.options.atmosphere,node.templateId);
+  this.exit=null;
+  if(!node.arena){
+   this.exit=new T.Group();this.exit.position.set(t.exit.x/UNIT,0,t.exit.y/UNIT);this.world.add(this.exit);
+   for(const side of [-1,1]){box(this.exit,0,.7,side*.7,.12,1.4,.18,MAT.steel);box(this.exit,.08,.7,side*.7,.04,1.05,.05,MAT.cyan,.01);}
+   box(this.exit,0,1.5,0,.2,.2,1.6,MAT.dark);box(this.exit,0,.035,0,1.7,.02,1.55,MAT.dark);
+   // Rigid exit parts share finishes and transforms; retain three merged draws.
+   batch(this.exit,true);
+   // Flat markings and obstacle-supported dressing are registered before room preparation.
+   addExitSignal(this.exit);addDeckMarkings(this.world,t,this.roomEnvironment,node.templateId);
+  }
+  addWorldDressing(this.world,t,this.roomEnvironment,node.templateId,this.roomSeed(node.id),this.gameplayPresentationStarted&&(node.templateId==='residential-gallery'||node.templateId==='relay-racks'));
+  if((!node.arena||this.roomEnvironment==='infested')&&!ACT3_PRESENTATION_ROOMS.has(node.templateId)&&!bespoke?.getObjectByName('l8-ship-seam-growth'))addEnvironmentalStory(this.world,t,this.roomEnvironment,node.templateId,this.roomSeed(node.id));
+  setCeilingQuality(this.world,this.tier==='high');setOriginalShipKitQuality(this.world,this.tier==='high');setEnvironmentalStoryOptions(this.world,this.tier==='high'&&this.options.atmosphere,node.templateId);
   this.world.userData.incidentObstacles=t.incidentObstacles;
   if(this.colliderDebug)showIncidentColliders(this.world,true);
   const interiors=buildRoomInteriors(node.templateId,t,this.world);if(interiors)this.world.add(interiors);
   this.focus.set(t.spawn.x/UNIT,0,t.spawn.y/UNIT);this.cameraRig?.reset(t.spawn.x/UNIT,t.spawn.y/UNIT);this.roomCombatFraming?.reset();/* CAM12: retain HUD reservations across rooms; the adapter caches unchanged CSS bounds. */this.world.userData.lightingBoundary=t.boundary?.map(p=>({x:p.x/UNIT,y:p.y/UNIT}));if((!bespoke&&node.templateId!=='armory')||this.roomEnvironment==='containment')addRoomPracticals(this.world,w,h,this.roomEnvironment,this.roomEnvironment==='reactor'?undefined:this.world.userData.lightingBoundary,atrium);addInteriorPracticals(this.world,t,this.roomEnvironment,node.templateId==='residential-gallery');const batchStarted=performance.now();this.world.userData.staticBatching=batchStaticRoom(this.world);timing.phases.staticBatching=performance.now()-batchStarted;const lightingStarted=performance.now();this.lighting.loadRoom(this.world,w,h,environment,node.templateId);{const pools=deckLightSources(t).filter(p=>p.z>=1).map(p=>({x:p.x,z:p.y}));ARENA_APERTURE.value.fromArray(arenaAperture(node.templateId));setRoomValueField(pools.length?pools:[{x:w/2,z:h/2}],t.exit.x/UNIT,t.exit.y/UNIT,roomValueProfile(node.templateId));}this.floorMaterial.userData.roomBaseColor=(this.floorMaterial.userData.roomBaseColor??new T.Color()).copy(this.floorMaterial.color);applyRoomMood(this.world,environment,node.templateId,this.lighting.practicalShapes);timing.phases.lightingSetup=performance.now()-lightingStarted;
   const leaks=this.world.getObjectByName('g2-world-dressing')?.userData.leakPositions??[];this.world.traverse(object=>{if(object instanceof T.Mesh)for(const material of Array.isArray(object.material)?object.material:[object.material])if(material instanceof T.MeshStandardMaterial)setFloorLeaks(material,leaks);});
   const mood=getEnvironmentMood(environment);this.scene.fog=new T.FogExp2(mood.fog.color,mood.fog.density*.25);this.scene.background=new T.Color(mood.fog.color).multiplyScalar(.24);this.scene.environmentIntensity=mood.reflectionIntensity;this.post?.setMood(mood);this.atmosphere?.loadRoom(environment,w,h,this.lighting.fixtures);this.backdrop?.loadRoom(this.world,w,h,environment);this.arena?.loadRoom(node.templateId,w,h);this.post?.distortion.clear();this.heatClock=0;
-  if(this.gameplayPresentationStarted&&KIT_STANDARD_ROOMS.has(node.templateId)){
-   const kitWorld=this.world,changed=()=>{if(this.world!==kitWorld)return;setCeilingQuality(kitWorld,this.tier==='high');setOriginalShipKitQuality(kitWorld,this.tier==='high');const lightingStarted=performance.now();if(INTERIOR_ROOMS.has(node.templateId))this.lighting.loadRoom(kitWorld,w,h,this.roomEnvironment,node.templateId);applyRoomMood(kitWorld,this.roomEnvironment,node.templateId,this.lighting.practicalShapes);timing.phases.lightingSetup+=performance.now()-lightingStarted;staticLoaded();};
-   this.kitDressing=INTERIOR_ROOMS.has(node.templateId)?attachOriginalRoomInteriors(kitWorld,t,changed,this.roomOwnerReadiness(),()=>this.tier==='high',this.renderer,(phase,ms)=>{timing.phases[phase]=(timing.phases[phase]??0)+ms;}):attachRoomKits(kitWorld,t,this.roomEnvironment,node.templateId,changed,this.residentialGalleryEquipment?.ready);
+  if(this.gameplayPresentationStarted&&(node.arena||KIT_STANDARD_ROOMS.has(node.templateId))){
+   const original=!!node.arena||INTERIOR_ROOMS.has(node.templateId);
+   const kitWorld=this.world,changed=()=>{if(this.world!==kitWorld)return;setCeilingQuality(kitWorld,this.tier==='high');setOriginalShipKitQuality(kitWorld,this.tier==='high');const lightingStarted=performance.now();if(original)this.lighting.loadRoom(kitWorld,w,h,this.roomEnvironment,node.templateId);applyRoomMood(kitWorld,this.roomEnvironment,node.templateId,this.lighting.practicalShapes);timing.phases.lightingSetup+=performance.now()-lightingStarted;staticLoaded();};
+   this.kitDressing=original?attachOriginalRoomInteriors(kitWorld,t,changed,this.roomOwnerReadiness(),()=>this.tier==='high',this.renderer,(phase,ms)=>{timing.phases[phase]=(timing.phases[phase]??0)+ms;}):attachRoomKits(kitWorld,t,this.roomEnvironment,node.templateId,changed,this.residentialGalleryEquipment?.ready);
   }
   this.effects.prepareWallSurfaces();
   const newProfiles=this.materialWarmup?.register(this.world)??0;this.contextResources?.track(this.world);this.ragdolls?.setRoom(t,this.world);this.staticDirty=false;timing.phases.build=performance.now()-timing.started;if(this.materialWarmup&&(newProfiles||this.forceRoomWarm||keyChanged||this.kitDressing||this.passengerVault||this.communalGarden||this.residentialGalleryEquipment||this.sealedBank||this.releasedBerth||this.recoveryKit||this.gameplayPresentationStarted&&!this.interimAbilities.kit?.atlas.loaded))this.queueRoomWarmup();
@@ -786,6 +796,7 @@ export class DepthRenderer {
  private releaseCorpse(c:Corpse){
   this.flushCorpseEffect(c);
   this.ragdolls.remove(c.id);
+  if(this.infiniteDeck)this.corpseIds.delete(c.id);
   this.actorPool.release(c.model);
  }
  private trimCorpses(hardOnly=false){
@@ -917,12 +928,12 @@ export class DepthRenderer {
   // Main freezes gameplay/input until a settled room frame has rendered.
   // Both owners retain their independent 8-second fallback deadlines.
   if(this.roomLoading)return;
-  if(!menu&&game.status==='playing'&&this.prefetchKey!==game.node.id){
+  if(!menu&&game.status==='playing'&&game.node.next.length&&this.prefetchKey!==game.node.id){
    this.prefetchKey=game.node.id;
    const next=generateRun(game.expedition.run.seed,game.expedition.run.version,game.expedition.run.roomOrder).nodes.find(node=>game.node.next.includes(node.id));
    if(next&&INTERIOR_ROOMS.has(next.templateId))this.cancelRoomPrefetch=prefetchOriginalRoomInteriors(ROOM_TEMPLATES[next.templateId],this.renderer);
   }
-  if((game.status==='reward'||game.status==='route')&&this.aheadKey!==game.node.id){this.aheadKey=game.node.id;const nodes=generateRun(game.expedition.run.seed,game.expedition.run.version,game.expedition.run.roomOrder).nodes;this.prepareAhead(nodes.filter(node=>game.node.next.includes(node.id)));}
+  if((game.status==='reward'||game.status==='route')&&game.node.next.length&&this.aheadKey!==game.node.id){this.aheadKey=game.node.id;const nodes=generateRun(game.expedition.run.seed,game.expedition.run.version,game.expedition.run.roomOrder).nodes;this.prepareAhead(nodes.filter(node=>game.node.next.includes(node.id)));}
   this.captureRoomReflections();
   if(game.status!=='playing'){for(const model of this.actors.values())model.hit?.(0);this.queen?.hit?.(0);}
   const realDt=game.status==='paused'||game.status==='reward'||game.status==='route'?0:Math.min(delta,.05);const dt=this.presentationHold?.advance(realDt,this.options.screenShake,!!this.motionQuery?.matches)??realDt;this.time+=dt;const p=game.player;
@@ -953,7 +964,9 @@ export class DepthRenderer {
    const reducedMotion = !!this.motionQuery?.matches;
    const aimPoint = game.currentAimPoint;
    const aimDistance = aimPoint ? Math.hypot(aimPoint.x - p.x, aimPoint.y - p.y) / UNIT : undefined;
-   aimLeadOffset(aimPoint ? Math.atan2(aimPoint.y - p.y, aimPoint.x - p.x) : p.angle, reducedMotion, this.aimOffsetTarget, aimDistance);
+   // Rapid automatic retargeting can reverse the marine's facing several times per second.
+   if (game.infiniteAssists?.autoFire) this.aimOffsetTarget.set(0, 0);
+   else aimLeadOffset(aimPoint ? Math.atan2(aimPoint.y - p.y, aimPoint.x - p.x) : p.angle, reducedMotion, this.aimOffsetTarget, aimDistance);
    this.cameraRig.updateAimOffset(dt, this.aimOffsetTarget.x, this.aimOffsetTarget.y, reducedMotion);
    bossFocusOffset(p.x / UNIT, p.y / UNIT, bossFrame.x / UNIT, bossFrame.y / UNIT, bossWeight, this.bossOffsetTarget);
    const aimWeight = bossWeight ? .4 : 1;
@@ -1063,7 +1076,7 @@ export class DepthRenderer {
   const visiblePickups=game.pickups.snapshot;
   this.roomCutawayTargets.update(visiblePickups,game,this.effects);
   const telegraph=q.pendingTelegraph;this.effects.setBossWarning((telegraph?.targetX??0)/UNIT,(telegraph?.targetY??0)/UNIT,(telegraph?.radius??0)/UNIT,1-(telegraph?.delayRemainingMs??0)/AREA_ATTACK_DELAY_MS,!!telegraph&&!menu);
-  this.syncPools(game.pools);
+  this.syncPools(game.pools,game.node.arena?.boundary);
 
   if(q.active&&!this.queen){this.queen=this.actorPool.take('queen');registerGeometry(this.queen.root,GEOMETRY_CLASSES.boss);this.queen.setFlashIntensity?.(this.options.flashIntensity);this.scene.add(this.queen.root);this.contextResources?.track(this.queen.root);}
   if(this.queen){if(!menu&&!q.defeated)this.effects.addPriorityActor(q.x/UNIT,q.y/UNIT,92/UNIT,this.queen.height);this.queen.setColliderDebug?.(this.colliderDebug,92/UNIT);this.queen.setExposed?.(q.vulnerable);this.queen.setAffliction?.(q.defeated?{chilled:false,burning:false,poisoned:false,frozen:false}:game.boonStatuses(-1));this.queen.root.position.set(q.x/UNIT,0,q.y/UNIT);this.queen.animate(this.time,.4,q.rotation);if(q.defeated){this.queen.root.rotation.z=1.25;this.queen.root.position.y=-.35;}}
@@ -1170,7 +1183,7 @@ export class DepthRenderer {
   const revealed=game.savedArmourReveal;
   this.pickupInstances?.update(visiblePickups,this.time,revealed&&{id:revealed.id,age:game.elapsed-revealed.at});
   if(this.pickupInstances)this.pickupInstances.root.visible=!menu;
-  this.shadowTime+=dt;this.renderer.shadowMap.needsUpdate=this.shadowsDirty||((menu||!INTERIOR_ROOMS.has(game.node.templateId))&&this.shadowTime>=1/30);
+  this.shadowTime+=dt;this.renderer.shadowMap.needsUpdate=this.shadowsDirty||((menu||(!game.node.arena&&!INTERIOR_ROOMS.has(game.node.templateId)))&&this.shadowTime>=1/30);
   if(this.renderer.shadowMap.needsUpdate){this.shadowTime=0;this.shadowsDirty=false;}
   this.afflictions.update(this.scene.children,this.camera,this.time,this.interimAbilities.kit?.statusOwners);this.renderer.info.reset();
   this.screenPoint.set(menu?TITLE_STAGE.marine.x:p.x/UNIT,1.4,menu?TITLE_STAGE.marine.z:p.y/UNIT).applyMatrix4(this.camera.matrixWorldInverse);this.post.setFocus?.(-this.screenPoint.z,menu);
@@ -1258,11 +1271,11 @@ export class DepthRenderer {
  }
 
  private readonly roomCutawayTargets=new RoomCutawayTargets();
- private syncPools(pools:readonly {id:number;x:number;y:number;radius:number;life:number}[]){
+ private syncPools(pools:readonly {id:number;x:number;y:number;radius:number;life:number}[],hull?:RoomTemplate['boundary']){
   const poolIds=this.activePoolIds;poolIds.clear();
   for(const p of pools){
    poolIds.add(p.id);let mesh=this.poolMeshes.get(p.id);
-   if(!mesh){mesh=new T.Mesh(new T.CircleGeometry(1,40),new AcidPoolMaterial(p.id));registerGeometry(mesh);mesh.renderOrder=29;mesh.rotation.x=-Math.PI/2;this.scene.add(mesh);this.contextResources?.track(mesh);this.poolMeshes.set(p.id,mesh);}
+   if(!mesh){mesh=new T.Mesh(acidPoolGeometry(p,hull),new AcidPoolMaterial(p.id));registerGeometry(mesh);mesh.renderOrder=29;mesh.rotation.x=-Math.PI/2;this.scene.add(mesh);this.contextResources?.track(mesh);this.poolMeshes.set(p.id,mesh);}
    mesh.position.set(p.x/UNIT,.03,p.y/UNIT);mesh.scale.setScalar(p.radius/UNIT);
    if(this.tier==='high'&&this.options.dynamicLights){const light=this.attachedLight;light.x=p.x/UNIT;light.y=.18;light.z=p.y/UNIT;light.color=0x9dff5a;light.intensity=1.8;light.distance=Math.min(5,2+p.radius/UNIT);light.priority=1;this.lighting.pool.attach(2000000+p.id,light);light.y=1;light.distance=3;}
    mesh.material.opacity=Math.min(.3,p.life*.3);mesh.material.surfaceTime.value=this.time;

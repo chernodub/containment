@@ -6,7 +6,7 @@ import {MUTATION_CATALOG} from '../../../game/roguelike/mutationCatalog';
 import {stationCard} from '../../../game/roguelike/stations';
 import {runLength} from '../../../game/roguelike/run';
 import {GUARDIAN_ROUTE_DEPTH} from '../../../game/roguelike/economy';
-import {getAbilities,getRoomOpening,clearClosingLessons,queueClosingLesson,settleClosingLessons} from '../../gameAdapter';
+import {getInfinite, isInfiniteGame, getAbilities,getRoomOpening,clearClosingLessons,queueClosingLesson,settleClosingLessons} from '../../gameAdapter';
 import {icon} from '../../icons';
 import {hudObstructs, presentationObstructs, setPresentationObstacle, getHudInsets} from '../layout';
 import {closingProtocolLesson} from '../CapstoneFeedback';
@@ -82,6 +82,11 @@ export class PresentationBeats {
       victory: ['check', 'EXPEDITION / FINAL TRANSMISSION', 'Protocol Complete', 'Archiving expedition record.'],
       'overdrive-ready': [getAbilities(game)?.slots?.overdrive?.id ?? 'loadout', 'COMBAT SYSTEMS / FULL CHARGE', 'Overdrive Ready', 'V · Release Overdrive.'],
     };
+    const run = getInfinite(game);
+    if (run) {
+      data['room-enter'] = ['combat', 'INFINITE · SEED ' + run.seed, run.arena, 'Collect cyan shards for XP. Hunt elites for boons.'];
+      data.death = ['warning', 'INFINITE / SIGNAL LOST', 'Marine down', run.newBest ? 'New best time' : 'Survival run ended'];
+    }
     const [glyph, eyebrow, headline, detail] = data[kind];
     this.glyph.innerHTML = icon(glyph); this.eyebrow.textContent = eyebrow; this.headline.textContent = headline; this.detail.textContent = detail;
     this.node.toggleAttribute('data-route-consequence', kind === 'room-enter' && Boolean(consequence));
@@ -91,7 +96,7 @@ export class PresentationBeats {
   }
   effect(event: GameEffect): void {
     if (!this.enabled) return;
-    if (event.type === 'protocol-trigger' && event.firstProtocolTrigger && (this.game.status === 'playing' || this.game.status === 'reward')) {
+    if (event.type === 'protocol-trigger' && event.firstProtocolTrigger && !isInfiniteGame(this.game) && (this.game.status === 'playing' || this.game.status === 'reward')) {
       const lesson = closingProtocolLesson(event,this.game.expedition.build);
       if (lesson) queueClosingLesson(this.game, lesson);
     }
@@ -111,7 +116,7 @@ export class PresentationBeats {
       this.bossSeen = this.bossAlive = false; this.show('room-enter');
     }
     if (game.status !== this.previousStatus) {
-      const boundary = ['reward', 'dead', 'complete'].includes(game.status);
+      const boundary = game.status === 'dead' || game.status === 'complete' || game.status === 'reward' && !isInfiniteGame(game);
       const handoff = boundary && settleClosingLessons(game);
       if (boundary && (this.previousStatus === 'playing' || handoff)) {
         const kind = game.status === 'dead' ? 'death'
@@ -122,7 +127,7 @@ export class PresentationBeats {
         } else this.show(kind);
       } else {
         if (game.status === 'route') clearClosingLessons(game);
-        if (['menu', 'rig-select', 'paused'].includes(game.status)) this.dismiss();
+        if (['menu', 'rig-select', 'paused', 'reward'].includes(game.status)) this.dismiss();
       }
       this.previousStatus = game.status;
     }

@@ -1,3 +1,4 @@
+import {legacyRoomEnvironment} from '../game/roguelike/storyRooms';
 import type {ClosingLesson} from '../game/roguelike/checkpoints';
 export type {ClosingLesson} from '../game/roguelike/checkpoints';
 import { STATIONS, stationForLink, stationCard } from '../game/roguelike/stations';
@@ -21,6 +22,9 @@ import {BOSS_BODIES} from '../game/enemies/bossDefinitions';
 import {PLASMA_RETAINED_DAMAGE,ROCKET_ARM_DISTANCE} from '../game/combat/catalog';
 import {deployableContact, planPowerPlacements} from '../game/abilities/AbilitySystem';
 import type {DepthGame} from '../DepthGame';
+import {createInfiniteArena} from '../game/infinite/arena';
+import {FUSIONS, MOUNTS} from '../game/infinite/arsenal';
+import type {InfiniteSnapshot, InfiniteAssists} from '../game/infinite/types';
 import type {DepthRenderer} from '../render/DepthRenderer';
 import {MUTATION_CATALOG} from '../game/roguelike/mutationCatalog';
 import type {MutationId} from '../game/roguelike/types';
@@ -82,7 +86,7 @@ function roomWagerReward(game:DepthGame){
  roomWagerLabels.set(expedition,text);
  return text;
 }
-export const getAbilityRechargeRate=(game:DepthGame)=>game.activeHazard==='jam'?DRAFT_TUNING.hazard.rechargeRate:1;
+export const getAbilityRechargeRate=(game:DepthGame, infinite=getInfinite(game))=>infinite?.recharge ?? (game.activeHazard==='jam'?DRAFT_TUNING.hazard.rechargeRate:1);
 export const getHazardLabel=(game:DepthGame)=>{
  if(game.status!=='playing'||!game.activeHazard)return '';
  const reward=roomWagerReward(game);
@@ -188,7 +192,29 @@ export function setUiFixture(game: DepthGame, fixture: UiFixture | null): void {
 
 /** Title always remains reachable, even when an abandoned run awaits a Cache pick. */
 export function getUiPhase(game: DepthGame): string {
-  return fixtures.get(game)?.phase ?? (game.status === 'menu' ? 'menu' : String(game.expedition.run.phase));
+  return fixtures.get(game)?.phase ?? (game.status === 'menu' ? 'menu' : isInfiniteGame(game) ? 'infinite' : String(game.expedition.run.phase));
+}
+
+export const isInfiniteGame = (game: DepthGame) => game.status !== 'menu' && !!game.node.arena;
+export const getInfinite = (game: DepthGame): InfiniteSnapshot | undefined => game.infinite;
+export const getInfiniteBest = (game: DepthGame): number => game.infiniteBest;
+export const previewInfiniteArena = (seed: number) => createInfiniteArena(seed).arena;
+export const startInfinite = (game: DepthGame, rig: RigId, seed: number, assists: InfiniteAssists) => game.startInfinite(rig, seed, assists);
+export const setInfiniteAssists = (game: DepthGame, assists: InfiniteAssists) => game.setInfiniteAssists(assists);
+export const autoCasting = (game: DepthGame) => !!game.infiniteAssists?.autoCast;
+export const chooseInfinite = (game: DepthGame, index: number) => game.chooseInfinite(index);
+export const rerollInfinite = (game: DepthGame) => game.rerollInfinite();
+export function getInfiniteMounts(run: InfiniteSnapshot) {
+  return MOUNTS.flatMap(key => {
+    const weapon = run.owned.find(card => card.key === key);
+    if (!weapon) return [];
+    const partner = FUSIONS[key];
+    return [{weapon, partner, installed:run.owned.some(boon => boon.key === partner), name:MUTATION_CATALOG[partner].name}];
+  });
+}
+export function survivalTime(seconds: number): string {
+  const total = Math.floor(seconds);
+  return `${String(Math.floor(total / 60)).padStart(2,'0')}:${String(total % 60).padStart(2,'0')}`;
 }
 
 /** Read the authoritative runtime, with explicit debug-only snapshot injection. */
@@ -516,9 +542,9 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
   if (lifecycle.status !== game.status && !paused) {
     if (game.status === 'dead') audio.playUi('death');
     else if (game.status === 'complete') audio.playUi('victory');
-    else if (game.status === 'reward' && lifecycle.status === 'playing') audio.playUi('room-clear');
+    else if (game.status === 'reward' && lifecycle.status === 'playing' && !isInfiniteGame(game)) audio.playUi('room-clear');
   }
-  const inRoom = (playing || game.status === 'paused') && !options.loading;
+  const inRoom = (playing || game.status === 'paused' || game.status === 'reward' && isInfiniteGame(game)) && !options.loading;
   if (lifecycle.revision !== game.roomRevision || lifecycle.inRoom && !inRoom) {
     // An explicit exit invalidates entity loops even for adjacent rooms of the same environment.
     audio.setEnvironment(null);
@@ -527,7 +553,7 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
     lifecycle.revision = game.roomRevision;
   }
   if (inRoom && !lifecycle.inRoom) {
-    audio.setEnvironment(game.storyRoom?.environment ?? null);
+    audio.setEnvironment(game.storyRoom?.environment ?? (isInfiniteGame(game) ? legacyRoomEnvironment(game.node.templateId) : null) ?? null);
     lifecycle.inRoom = true;
     if (playing && !paused) audio.playUi('room-enter');
   }
@@ -542,9 +568,10 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
     const enemies = lifecycle.spareEnemies ?? new Map<number, EnemySnapshot>();
     lifecycle.spareEnemies = previous?.enemies;
     enemies.clear();
+    const survival = getInfinite(game);
     const next: AudioRoomEdges = {
-      condition: condition?.condition.id, beat: encounter.beat,
-      ventWarning: condition?.ventWarning, ventLive: condition?.ventLive,
+      condition: condition?.condition.id, beat: survival?.wave ?? encounter.beat,
+      ventWarning: survival?.leakWarning ?? condition?.ventWarning, ventLive: condition?.ventLive,
       conduit: condition?.conduitLive, slick: condition?.slick(game.player),
       sealed: condition?.sealedHold && condition.countdown > 0,
       canceled: encounter.canceledReinforcements,
@@ -582,7 +609,7 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
   }
   lifecycle.boss = bossPresent;
   const checkpoint = `${game.roomRevision}:${game.expedition.run.phase}:${game.checkpointStatus}`;
-  if (checkpoint !== lifecycle.checkpoint && !paused && game.status !== 'menu') {
+  if (checkpoint !== lifecycle.checkpoint && !paused && game.status !== 'menu' && !isInfiniteGame(game)) {
     if (game.checkpointStatus === 'saved') audio.playUi('checkpoint');
     else if (game.checkpointWarning) audio.playUi('denied');
   }
@@ -813,6 +840,7 @@ const pendingLessons = new WeakMap<DepthGame, {revision: number; lessons: Map<st
 const handedOffIds = new WeakMap<DepthGame, ReadonlySet<string>>();
 
 export function queueClosingLesson(game: DepthGame, lesson: ClosingLesson): void {
+    if (isInfiniteGame(game)) return;
     let pending = pendingLessons.get(game);
     if (!pending || pending.revision !== game.roomRevision) {
         pending = {revision: game.roomRevision, lessons: new Map()};

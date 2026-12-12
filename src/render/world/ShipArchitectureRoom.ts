@@ -45,7 +45,7 @@ function ownRackFinishes(equipment: T.Group): void {
  * their collision polygons; external ribs sit outside the authored hull. */
 export const BESPOKE_SHIP_ROOMS=new Set(['awakening-bay','passenger-vault','communal-atrium','service-shaft-landing','containment-annulus','overload-floor','breached-loading-bay']);
 export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
-  if(!Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,id)||BESPOKE_SHIP_ROOMS.has(id))return null;
+  if(t.arenaSeed===undefined&&(!Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,id)||BESPOKE_SHIP_ROOMS.has(id)))return null;
   const root=new T.Group();root.name='l8-ship-architecture';
   const environment=shipEnvironment(id)!;
   const act4Room=['swarm-junction','shielding-gate','manual-control-chamber'].includes(id),authoredFixtures=ACT3_PRESENTATION_ROOMS.has(id)||act4Room;
@@ -149,7 +149,7 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
   else if(!act3?.userData.replacesGenericObstacles){
     const equipment=markKitFallback(new T.Group());equipment.name=id==='residential-gallery'?'residential-gallery-equipment-fallback':'l8-equipment';root.add(equipment);
     for(const [i,r]of t.obstacles.entries()){
-      if(id==='residential-gallery'||id==='crew-checkpoint'){
+      if(t.arenaSeed!==undefined||id==='residential-gallery'||id==='crew-checkpoint'){
        const h=id==='residential-gallery'?.10:.90;
        const g=new T.BoxGeometry(r.width/32,h,r.height/32).translate((r.x+r.width/2)/32,h/2,(r.y+r.height/2)/32);
        const mesh=new T.Mesh(g,dark.clone());mesh.material.userData.actorMaterial=true;mesh.name='cutaway-equipment-plinth';mesh.castShadow=mesh.receiveShadow=true;equipment.add(mesh);

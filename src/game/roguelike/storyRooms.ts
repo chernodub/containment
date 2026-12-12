@@ -36,3 +36,14 @@ export function conciseStoryStatus(status:string):string{
  if(status.startsWith('MERCENARY /'))return 'Passengers alive · AI promises survival';
  return status;
 }
+
+/** Shared by deck lighting and the audio director for rooms outside the story route. */
+const legacyMoods:Readonly<Record<string,RoomEnvironment>>=Object.freeze({
+ 'receiving':'cargo','forklift-loop':'cargo','cold-aisle':'cryogenics','freight-crossing':'cargo',
+ 'pump-ring':'maintenance','specimen-bay':'containment','security-lock':'security','reactor-vault':'reactor',
+ 'rail-depot':'cargo','quarantine-cross':'containment','cryo-gallery':'cryogenics','filtration':'maintenance',
+ 'turbine-hall':'engineering','waste-processing':'infested','power-conduits':'engineering','hive-approach':'infested',
+});
+export function legacyRoomEnvironment(templateId: string): RoomEnvironment | undefined {
+  return Object.hasOwn(legacyMoods, templateId) ? legacyMoods[templateId] : undefined;
+}

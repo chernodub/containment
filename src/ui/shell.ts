@@ -13,7 +13,14 @@ export function renderShell(): string {
   <div id="desktop-stock"><span>${key('E')}${icon('medkit')}<b id="medkit-count" data-hud-critical>2</b><span>Medkit</span></span><span>${key('G')}${icon('grenade')}<b id="grenade-count" data-hud-critical>3</b><span>Grenade</span></span></div>
  </div></div>
  <div id="boss-hud" hidden><div class="boss-heading"><span>${icon('boss')}The Queen</span><span id="boss-phase"></span></div><div class="meter boss-meter"><i id="boss-bar"></i></div><div class="boss-phase-track"><span data-boss-phase="armored">I · ARMORED</span><span data-boss-phase="exposed">II · EXPOSED</span><span data-boss-phase="nests">III · NESTS</span></div></div>
- <div id="status-hud" aria-label="Room objective. Full room records are available in Pause."><div class="room-heading"><div class="room-label"><span id="depth-label"></span><b id="room-name" data-hud-critical></b><div id="room-condition" hidden></div><div id="room-hazard" hidden></div></div><button id="pause" class="icon-button" aria-label="Pause game">${icon('pause')}</button></div>
+ <div id="status-hud" aria-label="Room objective. Full room records are available in Pause."><div class="room-heading"><div class="room-label"><span id="depth-label"></span><b id="room-name" data-hud-critical></b><div id="room-condition" hidden></div><div id="room-hazard" hidden></div></div><div id="infinite-clock" hidden><time id="infinite-time" data-hud-critical></time><b id="infinite-kills" data-hud-critical></b></div><button id="pause" class="icon-button" aria-label="Pause game">${icon('pause')}</button></div>
+  <div id="infinite-hud" hidden>
+    <div><b id="infinite-level" data-hud-critical></b><span id="infinite-xp" data-hud-critical></span></div>
+    <div id="infinite-meter" class="meter" role="progressbar" aria-label="Experience" aria-valuemin="0"><i id="infinite-fill"></i></div>
+    <div><span id="infinite-wave" role="status" data-hud-critical></span><span id="infinite-elite" data-hud-critical></span></div>
+    <div id="infinite-hunter" class="meter" role="meter" aria-label="Elite health and armor" aria-valuemin="0" aria-valuemax="100" hidden><i id="infinite-health"></i></div>
+    <div id="infinite-cache" hidden><span data-hud-critical><b id="infinite-direction" aria-hidden="true">➜</b><span id="infinite-cache-name"></span></span><span id="infinite-range" data-hud-critical></span></div>
+  </div>
   <div id="run-stock"><span id="credits" data-hud-critical></span><span id="encounter-count" data-hud-critical></span></div>
   <aside id="story-hud" hidden><p id="story-status" role="status"></p><p id="room-objective" data-hud-critical></p><div id="story-presentation"><span id="story-line"></span><button id="skip-story" aria-label="Skip dialogue">Skip ${key('↵')}</button></div></aside>
   <div id="build-strip" aria-label="Owned boons and Division Resonance"></div>

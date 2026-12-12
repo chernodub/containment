@@ -52,6 +52,7 @@ export function installBoonInspection(root: HTMLElement): () => void {
   }
   function onKeyDown(event: KeyboardEvent): void {
     if (pinned && !root.contains(pinned)) clearPinned();
+    if (document.body.hasAttribute('data-infinite')) return;
     if (event.key === 'Tab' || event.key === 'Alt') {
       held.add(event.key);
       sync();

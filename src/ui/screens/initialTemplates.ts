@@ -11,6 +11,10 @@ const tag=(text:string)=>`<span class="eyebrow">${text}</span>`;
 const arrow=()=>icon('arrow','screen-arrow');
 const serial=(value:number)=>String(value).padStart(2,'0');
 
+export const infiniteMark = `<svg class="infinite-mark" viewBox="0 0 46 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true">
+  <path d="M19.2 16.4C15 21.3 13 21 11 21a9 9 0 1 1 0-18c9 0 15 18 24 18a9 9 0 1 0 0-18c-2 0-4-.3-8.2 4.6" />
+</svg>`;
+
 export type ContinueSummary = Readonly<{rig: string; sector: number; total: number; boons: number; phase: string}>;
 
 const drawerHeading=(title:string,close='close-drawer')=>`<div class="drawer-heading"><h2>${title}</h2><button id="${close}" class="secondary">Close <kbd>Esc</kbd></button></div>`;
@@ -22,7 +26,7 @@ export function titleScreen(game: DepthGame, settings: string, settingsOpen: boo
   return `<main class="title-screen screen-enter ${drawer?'drawer-open':''}" data-menu-presentation="rendered">${titleKeyArt()}
     <div class="title-copy"${drawer?' inert':''}>
     <h1 aria-label="Containment Depth">${descent}${wordmark}<span class="title-depth"><i></i><b>Depth</b><i></i></span></h1><p class="premise">Restore the uplink. Warn New Earth.</p>
-    <nav class="menu-buttons" aria-label="Main menu">${game.canContinue?`<button class="primary menu-continue" id="continue"><span><b>Continue</b><small>${continuation?`${escapeHtml(continuation.rig)} · Sector ${serial(continuation.sector)}/${continuation.total}`:'Last checkpoint'}</small></span>${arrow()}</button>`:''}<button class="${game.canContinue?'secondary':'primary'} menu-start" id="start"><span>${game.canContinue?'New expedition':'Start expedition'}</span>${arrow()}</button><div class="title-utilities"><button id="settings" class="menu-utility" aria-expanded="${settingsOpen}">${icon('settings')}<span>Settings</span></button><button id="controls" class="menu-utility" aria-expanded="${controlsOpen}">${icon('keyboard')}<span>Controls</span></button><button id="menu-credits" class="menu-utility" aria-expanded="${creditsOpen}">${icon('credits-info')}<span>Credits</span></button></div></nav>
+    <nav class="menu-buttons" aria-label="Main menu">${game.canContinue?`<button class="primary menu-continue" id="continue"><span><b>Continue</b><small>${continuation?`${escapeHtml(continuation.rig)} · Sector ${serial(continuation.sector)}/${continuation.total}`:'Last checkpoint'}</small></span>${arrow()}</button>`:''}<button class="${game.canContinue?'secondary':'primary'} menu-start" id="start"><span>${game.canContinue?'New expedition':'Start expedition'}</span>${arrow()}</button><button class="secondary menu-infinite" id="infinite"><span>Infinite</span>${infiniteMark}<small>Endless survival</small>${arrow()}</button><div class="title-utilities"><button id="settings" class="menu-utility" aria-expanded="${settingsOpen}">${icon('settings')}<span>Settings</span></button><button id="controls" class="menu-utility" aria-expanded="${controlsOpen}">${icon('keyboard')}<span>Controls</span></button><button id="menu-credits" class="menu-utility" aria-expanded="${creditsOpen}">${icon('credits-info')}<span>Credits</span></button></div></nav>
     ${fieldRecord?.runs?`<dl class="title-field-record" aria-label="Field record">
       ${fieldRecordItems(fieldRecord).map(item=>`<div><dt>${item.compact??item.label}</dt><dd>${item.value}</dd></div>`).join('')}
       <div><dt>Deepest sector</dt><dd>${serial(fieldRecord.bestSector)}</dd></div></dl>`:''}

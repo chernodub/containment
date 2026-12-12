@@ -154,7 +154,7 @@ try{
    // chunk during unload. Settle pending modules without ignoring failed requests.
    // Reload isolates renderer animation time, effect pools, caches, and random state.
    await page.evaluate(keys=>{for(const key of keys)localStorage.removeItem(key);},['containment.fieldRecord.v1',...(scenario.resetPreferences??[])]);
-   if(scenarioIndex++||scenario.resetPreferences){await page.evaluate(async()=>{const d=window.__containmentDebug;document.querySelector('#difficulty-back')?.click();await d.renderer.finishRoomPrefetch?.();d.game.menu();d.refresh();});await page.waitForSelector('.title-key-art');await page.evaluate(()=>Promise.all([...document.querySelectorAll('.title-key-art img')].map(image=>image.decode())));await page.waitForLoadState('networkidle');await page.reload();await page.waitForFunction(()=>!!window.__containmentDebug);await page.evaluate(()=>document.fonts.ready);}
+   if(scenarioIndex++||scenario.resetPreferences){await page.evaluate(async()=>{const d=window.__containmentDebug;document.querySelector('#difficulty-back')?.click();document.querySelector('#infinite-back')?.click();await d.renderer.finishRoomPrefetch?.();d.game.menu();d.refresh();});await page.waitForSelector('.title-key-art');await page.evaluate(()=>Promise.all([...document.querySelectorAll('.title-key-art img')].map(image=>image.decode())));await page.waitForLoadState('networkidle');await page.reload();await page.waitForFunction(()=>!!window.__containmentDebug);await page.evaluate(()=>document.fonts.ready);}
    await page.emulateMedia({reducedMotion:scenario.reducedMotion?'reduce':'no-preference'});
    if(scenario.auditGraphics)await page.evaluate(installDrawAudit);
    await page.evaluate(seed=>{window.__captureSeed(seed);},seed);
@@ -179,7 +179,7 @@ try{
    // A terminal game snapshot can precede its lazy DOM commit. Inspect only
    // the matching screen; screenshot() previously settled this after inspection.
    if(scenario.state==='complete'||scenario.state==='dead') {
-    await page.waitForFunction(state=>document.body.dataset.state===state&&document.querySelector(`.debrief-panel[data-outcome="${state}"]`),scenario.state);
+    await page.waitForFunction(state=>document.body.dataset.state===state&&document.querySelector(`.debrief-panel[data-outcome="${state}"], body[data-infinite] .infinite-results`),scenario.state);
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
    }
    if(scenario.state&&scenario.state!=='playing') {
