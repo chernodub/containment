@@ -129,6 +129,8 @@ interface ClipBinding {
     readonly cyclic: boolean;
     readonly interps: readonly T.Interpolant[];
     readonly props: Int32Array;
+    /** Indices for the unblended base path. Duplicate targets still need accumulation. */
+    readonly single?: { fixed: number[]; moving: number[] };
 }
 
 const smoother = (x: number) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (x * (x * 6 - 15) + 10);
@@ -424,6 +426,8 @@ export class AnimGraph {
     private readonly propCount: number;
     // Pose buffers (flat, by property offset).
     private readonly rest: Float32Array;
+    private readonly basePose: Float32Array;
+    private cachedBase?: ClipBinding;
     private readonly pose: Float32Array;
     private readonly out: Float32Array;
     private readonly outPrev: Float32Array;
@@ -488,6 +492,7 @@ export class AnimGraph {
         }
         this.propCount = this.kind.length;
         this.rest = new Float32Array(total);
+        this.basePose = new Float32Array(total);
         this.pose = new Float32Array(total);
         this.out = new Float32Array(total);
         this.outPrev = new Float32Array(total);
@@ -523,6 +528,7 @@ export class AnimGraph {
 
     /** Re-read the rest values (fill for properties no source animates) from the current bone state. */
     captureRest(): void {
+        this.cachedBase = undefined;
         for (let p = 0; p < this.propCount; p++) this.readProp(p, this.rest, this.offset[p]);
         this.out.set(this.rest);
         this.forceWrite = true;
@@ -587,6 +593,7 @@ export class AnimGraph {
     /** Forget all sources, fades and history (pooled actor release). Bones are not touched. */
     reset(): void {
         for (const layer of this.layers) layer.clear();
+        this.cachedBase = undefined;
         this.inActive = false;
         this.pendingInertial = 0;
         this.snapPending = false;
@@ -613,13 +620,16 @@ export class AnimGraph {
         if (binding) return binding;
         const interps: T.Interpolant[] = [];
         const props: number[] = [];
+        const fixed: number[] = [], moving: number[] = [];
         for (const track of clip.tracks) {
             const p = this.propIndex.get(track.name);
             if (p === undefined) continue;
             interps.push((track as T.KeyframeTrack & { createInterpolant(): T.Interpolant }).createInterpolant());
+            (track.times.length === 1 ? fixed : moving).push(props.length);
             props.push(p);
         }
-        binding = { clip, duration: clip.duration, cyclic: isCyclic(clip), interps, props: Int32Array.from(props) };
+        binding = { clip, duration: clip.duration, cyclic: isCyclic(clip), interps, props: Int32Array.from(props),
+            single: new Set(props).size === props.length ? { fixed, moving } : undefined };
         this.bindings.set(clip, binding);
         return binding;
     }
@@ -634,9 +644,8 @@ export class AnimGraph {
         const snap = this.snapPending || !this.hasOut;
         const layers = this.layers;
         for (let i = 0; i < layers.length; i++) layers[i].advance(dt, snap);
-        // Raw pose.
-        this.pose.set(this.rest);
-        for (let i = 0; i < layers.length; i++) {
+        this.evaluateBase();
+        for (let i = 1; i < layers.length; i++) {
             const layer = layers[i];
             if (layer.count === 0 || layer.weight <= 0) continue;
             if (layer.mode === 'additive') this.applyAdditive(layer);
@@ -660,6 +669,38 @@ export class AnimGraph {
     }
 
     // ---- evaluation -------------------------------------------------------
+
+    private evaluateBase(): void {
+        const base = this.base, entry = base.entries[0];
+        const source = entry.wB === 0 ? entry.a : entry.wB === 1 ? entry.b : null;
+        if (base.count !== 1 || base.mask || base.weight !== 1 || !source?.single) {
+            this.pose.set(this.rest);
+            if (base.active) this.applyOverride(base);
+            return;
+        }
+
+        // A single full-weight source needs no accumulation. Cache its single-key
+        // tracks and rest values separately so inertia and overlays cannot alter them.
+        const time = entry.phase * source.duration;
+        if (source !== this.cachedBase) {
+            this.basePose.set(this.rest);
+            this.sampleBase(source, source.single.fixed, time, this.basePose);
+            this.cachedBase = source;
+        }
+        this.pose.set(this.basePose);
+        this.sampleBase(source, source.single.moving, time, this.pose);
+    }
+
+    private sampleBase(binding: ClipBinding, indices: number[], time: number, pose: Float32Array): void {
+        for (let j = 0; j < indices.length; j++) {
+            const i = indices[j], p = binding.props[i], o = this.offset[p];
+            const value = binding.interps[i].evaluate(time);
+            // Preserve Three's hemisphere choice and small-angle normalization.
+            if (this.kind[p] === Kind.Quaternion) slerpFlat(pose, o, pose, o, value, 0, 1);
+            // Match the Float32 accumulator and the weight-one blend in applyOverride.
+            else for (let k = 0; k < this.size[p]; k++) pose[o + k] += Math.fround(value[k]) - pose[o + k];
+        }
+    }
 
     private beginAccumulate(): void {
         for (let i = 0; i < this.touchedCount; i++) this.accW[this.touched[i]] = 0;
