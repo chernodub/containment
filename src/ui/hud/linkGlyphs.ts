@@ -13,6 +13,9 @@ const PICTOGRAMS = {
     'return-round': [['M22 10A9 9 0 1 0 23 17'], ['M22 3V10H15', true]],
     'return-pad': [['M7 3L8.6 7.4L13 9L8.6 10.6L7 15L5.4 10.6L1 9L5.4 7.4Z M20 7L21.6 11.4L26 13L21.6 14.6L20 19L18.4 14.6L14 13L18.4 11.4Z'], ['M10 17L11.6 21.4L16 23L11.6 24.6L10 29L8.4 24.6L4 23L8.4 21.4Z', true]],
     'cold-crossing': [['M14 2L24 8V20L14 26L4 20V8Z'], ['M14 8V20M8.5 11L19.5 17M19.5 11L8.5 17', true]],
+    // Firebreak: the pad on its dash line, with flame thrown both ways. Kiln Door: the post venting a wedge of fire.
+    firebreak: [['M3 14H25M11 14A3 3 0 1 0 17 14A3 3 0 1 0 11 14'], ['M14 11C12 8 15 6 14 2M14 17C16 20 13 22 14 26', true]],
+    'kiln-door': [['M3 10H8V18H3Z'], ['M8 14L26 5M8 14L26 14M8 14L26 23', true]],
     // The capstone silhouettes (CAPSTONE_MARKS).
     'return-bolt': [['M20 3L9 15H17L8 25'], ['M20 3V9M20 3H14', true]],
     'vise-jaws': [['M3 6L12 14L3 22'], ['M25 6L16 14L25 22', true]],

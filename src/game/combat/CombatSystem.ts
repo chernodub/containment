@@ -366,7 +366,7 @@ export class CombatSystem {
   constructor(private readonly onProtocolTrigger?: (id: CapstoneId, first: boolean, point: {x:number;y:number}, note?: ProtocolNote, angle?: number, outcome?: string) => void) {}
 
   #protocolTriggers: Partial<Record<CapstoneId, number>> = {
-    'return-pad':0,'cold-crossing':0,
+    'return-pad':0,'cold-crossing':0,firebreak:0,'kiln-door':0,
     'bank-warrant':0,'pilot-light':0,'switchyard':0,'return-round':0,'ice-stitch':0,'return-stroke':0,'deck-vise':0,'frost-pocket':0,'flash-vent':0,'icebreaker':0,'backdraft':0,'jumper-cable':0,'body-check':0,'flashover':0,'cold-circuit':0,'avalanche':0,'live-fuse':0,'comet-trail':0,'short-circuit':0,
     'thermal-shock':0,superconductor:0,'brittle-impact':0,'plasma-arc':0,'meteor-slam':0,
     'ground-fault':0,'demolition-protocol':0,'zero-kelvin':0,firestorm:0,'storm-network':0,

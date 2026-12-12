@@ -56,6 +56,8 @@ const RECIPE_QUESTIONS: Partial<Record<StationLinkId, string>> = {
   switchyard: 'Can you back up and shoot a mark shocked by Power Grid?',
   'return-round': 'Can you send a round back with Piercing Rounds?',
   'cold-crossing': 'Can you chill two pursuers, dash past them and walk back onto the pad?',
+  firebreak: 'Can you light a pack, dash away and torch it from your start point?',
+  'kiln-door': 'Can you kill a burning foe by your post and torch the row behind?',
 };
 const FIT_MOVES: Record<RepeatFit, string> = {
   a: 'kill the mark and hit the foe behind it',

@@ -76,7 +76,6 @@
 #overlay .cf-badge .cf-i { width: 18px; height: 18px; flex: none; }
 #overlay .cf-badge.cf-hot { border-color: #e8fbff; color: #fff; box-shadow: 0 0 10px #e8fbff88, 0 2px 8px #0008; }
 #overlay .cf-badge.cf-warn { color: #f1d5af; border-color: #dcb987; }
-#overlay .cf-badge[data-badge="bonus"] { color: var(--division); border-color: var(--division); }
 #overlay .cf-badge[data-badge="new"] { color: #fff2c4; border-color: #fff2c4; }
 #overlay .cf-badge[data-hint="liaison"] { padding: 0 6px; color: var(--division); border: 1px solid var(--division); border-radius: 15px; }
 #overlay .cf-swap { gap: 4px; padding: 0 9px; border-color: color-mix(in srgb, var(--division) 70%, #52667a); }

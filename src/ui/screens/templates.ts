@@ -3,7 +3,7 @@ import {getInfinite, isInfiniteGame, survivalTime} from '../gameAdapter';
 import { createBuild } from '../../game/roguelike/builds';
 import {stationMove} from '../stations/gunnery';
 import type {BuildState} from '../../game/roguelike/types';
-import { isPayableStationCard, isStationId, STATION_CATALOG_EDITION, STATIONS, RETURN_ROUND_MOVES, stationForLink, stationLinks, stationSource, stationCard, type StationLinkId, type StationEdition, type FollowUpStage } from '../../game/roguelike/stations';
+import { isPayableStationCard, issuingEdition, isStationId, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, RETURN_ROUND_MOVES, stationForLink, stationLinks, linkPartner, stationSource, stationCard, type StationLinkId, type StationEdition, type FollowUpStage } from '../../game/roguelike/stations';
 import { stationSignalText, stationStock, stationLinkChecklist } from '../../game/roguelike/divisions';
 import {formatDamage} from '../../game/formatDamage';
 import {HANDLING, type ModuleDecision, type HandlingId, type HandlingForm} from '../../game/roguelike/handlingVariants';
@@ -101,33 +101,42 @@ const checklistRows = (rows: ReturnType<typeof capstoneChecklist>) => `<span cla
 const recipeHeadline=(recipe:{name:string;flip?:'ready'|'broken'})=>recipe.flip==='ready'?`${recipe.name} ready`:recipe.flip==='broken'?`${recipe.name} no longer ready`:recipe.name;
 
 function recipeNext(id: StationLinkId, build: BuildState, depth: number, offered?: string, edition: StationEdition = STATION_CATALOG_EDITION) {
-  const link=stationLinks(STATION_CATALOG_EDITION).find(link=>link.id===id)!;
+  const link=linkOf(id);
   const station=STATIONS[stationForLink(link)].name;
   const missing=stationLinkChecklist(id,build,depth,build.stationCards??[],edition).find(row=>!row.met);
   if(missing?.label==='Frost Trail dash')return 'Dash with Frost Trail from a Cryogenics Cache. Its trail chills the lane Cold Crossing freezes.';
   if(!missing&&offered!==undefined)return offered||'Ready. No offered Cache names this recipe.';
   if(!missing)return `Ready. A later ${station} Cache offers ${link.name}.`;
+  if(missing.label==='Survey Post')return 'Take Survey Post from a Fieldworks Cache.';
+  if(missing.label==='Power equipped')return 'Equip a Power. Any Division Cache can offer one.';
+  if(missing.label==='Incendiary shots or Afterburn dash')return 'Take Incendiary shots or the Afterburn dash from a Thermal Cache.';
   if(missing.label.startsWith('Sector '))return `Reach ${missing.label.toLowerCase()}.`;
   if(missing.label==='Return Pad')return 'Take Return Pad from a Flight Deck Cache.';
   if(missing.label==='Spotter Sight')return 'Take Spotter Sight from a Gunnery Cache.';
   if(missing.label==='Bank Shot fitted with Wall Bank')return build.mutations.includes('ricochet-rounds')
     ? 'Refit Bank Shot to Wall Bank. Look for a Module that refits Bank Shot.'
     : 'Take Bank Shot from an Ordnance Cache and fit Wall Bank.';
-  const source=link.sources[1];
+  const source=linkPartner(link)??link.sources[1];
   return `${missing.label}. Look for ${withArticle(rewardSource(source).name)}.`;
 }
 const pinRecipeButton=(id:StationLinkId,name:string,active:boolean)=>`<button class="quiet" data-recipe-pin="${id}" aria-pressed="${active}">${active?'Unpin':'Pin'} ${name}</button>`;
 const pinnedMark=(logistics:boolean)=>`<span class="pinned-recipe-mark" data-logistics="${logistics}">Pinned recipe</span>`;
 const repeatMarkHtml=(label:string,kind:'goal'|'step')=>`<span class="repeat-mark" data-repeat-mark="${kind}">${escapeHtml(label)}</span>`;
 type NextStep = Readonly<{link:StationLinkId;stage:FollowUpStage}>;
+const linkOf=(id:StationLinkId)=>STATION_LINKS.find(link=>link.id===id)!;
+/** The links this run can still be dealt, and any it holds that can fire. */
+const runLinks=(game:DepthGame)=>{
+  const dealt=stationLinks(expeditionDealerEdition(game.expedition)), held=game.expedition.build.stationCards??[];
+  return STATION_LINKS.filter(link=>dealt.some(item=>item.id===link.id)||held.includes(link.id)&&isPayableStationCard(link.id));
+};
 const linkName=(id:StationLinkId)=>stationCard(id)!.definition.name;
-const toolOf=(id:StationLinkId)=>STATIONS[stationForLink(stationLinks(STATION_CATALOG_EDITION).find(link=>link.id===id)!)].tool;
+const toolOf=(id:StationLinkId)=>STATIONS[stationForLink(linkOf(id))].tool;
 /** The other half a link still lacks, as the checklist names it. */
 const missingPart=(id:StationLinkId,build:BuildState,edition:StationEdition)=>stationLinkChecklist(id,build,Infinity,[...(build.stationCards??[]),toolOf(id)],edition).find(row=>!row.met)?.label??'missing part';
 const partPhrase=(part:string)=>part==='Bank Shot fitted with Wall Bank'?'Bank Shot, to fit with Wall Bank,':part==='Piercing Rounds'?part:`the ${part}`;
 /** Where a recipe's tool comes from. Station signals are drawn by chance, so nothing here promises one. */
 function stationChance(id:StationLinkId){
-  const station=stationForLink(stationLinks(STATION_CATALOG_EDITION).find(link=>link.id===id)!);
+  const station=stationForLink(linkOf(id));
   return `${STATIONS[station].name} Caches, which appear by chance from sector ${STATIONS[station].minimumDepth+1}`;
 }
 type PartPreview = NonNullable<ReturnType<DepthGame['partPreview']>>;
@@ -202,7 +211,7 @@ function recipePursuit(game:DepthGame,build:BuildState,depth:number,offered?:(id
   const choosing=!!offered||spread.length>0;
   const inTime=(id:string)=>recipeInTime(build,id as StationLinkId,caches,edition);
   const padIndex=inTime('cold-crossing')?spread.findIndex(offer=>offer.station==='return-pad'):-1;
-  const recipes=stationLinks(STATION_CATALOG_EDITION).filter(link=>link.id===repeated||!build.stationCards?.includes(link.id))
+  const recipes=runLinks(game).filter(link=>link.id===repeated||!build.stationCards?.includes(link.id))
     .filter(link=>link.id===pin||link.id===repeated||inTime(link.id)||spread.some(offer=>offer.station===link.id))
     .map(link=>({link,missing:stationLinkChecklist(link.id,build,depth,build.stationCards??[],edition).filter(row=>!row.met).length}))
     .sort((a,b)=>a.link.id===pin?-1:b.link.id===pin?1:a.missing-b.missing)
@@ -238,7 +247,7 @@ const outOfTime=(id:StationLinkId)=>`Too few Caches left to finish ${linkName(id
 /** What a pin does and does not do, and where the pinned recipe's next piece can honestly come from. */
 function pinNote(game:DepthGame,id:StationLinkId,build:BuildState):string{
   if(build.rig)return '';
-  const {run}=game.expedition, link=stationLinks(STATION_CATALOG_EDITION).find(link=>link.id===id)!;
+  const {run}=game.expedition, link=linkOf(id);
   const tool=toolOf(id), toolName=stationCard(tool)!.definition.name;
   const stage=!build.stationCards?.includes(tool)?'tool':stationLinkChecklist(id,build,Infinity,build.stationCards??[],expeditionDealerEdition(game.expedition)).some(row=>!row.met)?'part':'link';
   const where=stage==='tool'?`${toolName} comes from ${stationChance(id)}.`
@@ -308,7 +317,7 @@ function repeatEarned(game: DepthGame, other: StationLinkId, otherName: string):
 function debriefRecipe(game: DepthGame, shown: ReadonlySet<StationLinkId>): {face:string;fold:string}|null {
   const {run,build}=game.expedition;
   if(run.version!==3)return null;
-  const choices=stationLinks(STATION_CATALOG_EDITION).map(link=>{
+  const choices=runLinks(game).map(link=>{
     const held=build.stationCards?.includes(link.id);
     const fired=game.combat.protocolTriggers[link.id]??0;
     const missing=stationLinkChecklist(link.id,build,game.node.depth,build.stationCards??[],expeditionDealerEdition(game.expedition)).filter(row=>!row.met);
@@ -385,7 +394,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
   const sourceName=starting?'Starting Cache':guardian?'Guardian Cache':shared?'Shared Cache':source?rewardSource(source).name:'Division Cache';
   const cost=rerollCost(game.expedition), exhausted=(run.draftRoll??0)>=2, salvage=offers.length?game.salvageValue:0;
   // An older version could reserve or issue a card that never fires. Say so where something else can be chosen.
-  const reserved=isStationId(source)&&run.signal?.stationKey&&!isPayableStationCard(run.signal.stationKey)?stationCard(run.signal.stationKey)?.definition.name:undefined;
+  const reserved=isStationId(source)&&run.signal?.stationKey&&!isPayableStationCard(run.signal.stationKey,issuingEdition(run.signal.stationEdition))?stationCard(run.signal.stationKey)?.definition.name:undefined;
   const held=dormantCards(build);
   const noReroll=run.version===1||exhausted||credits<cost;
   const owed=!held.length?'':game.rerollOwed?'Your free rerolls are full, so one more is added when you use one.'
@@ -400,9 +409,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     const link=index===partCard?step!.link:partCard<0&&game.repeatRecipe&&!offers.some(item=>item.station===game.repeatRecipe)&&suppliesPart(build,offer,game.repeatRecipe,game.node.depth,dealer)?game.repeatRecipe:undefined;
     return link?{link,trade:partTrade(build,offer,link,game.node.depth,dealer)}:undefined;
   };
-  const modelOf=(offer: DraftOffer)=>rewardCardModel(build,offer,game.node.depth,run.version===3&&!starting&&!run.bonusDraft&&game.activeHazardReward!=='jam'&&game.activeHazardReward!=='lockout',starting?null:source,run.swapped,run.signal?.stationEdition,caches);
-  // A bonus pick every card carries says nothing on a face; the badge marks the card that differs.
-  const bonusEach=offers.map(offer=>modelOf(offer).hints.some(hint=>hint.kind==='bonus')), bonusShared=bonusEach.length>1&&bonusEach.every(Boolean);
+  const modelOf=(offer: DraftOffer)=>rewardCardModel(build,offer,game.node.depth,starting?null:source,run.signal?.stationEdition,caches);
   const card=(offer: DraftOffer,index: number)=>{
     const m=modelOf(offer);
     const statRow=(row: typeof m.rows[number])=>`<span class="division-stat" data-scaled="${!!(row.gain||row.previous)}"><span>${escapeHtml(row.label)}</span><strong>${row.previous?`${escapeHtml(row.previous)} → `:''}${escapeHtml(row.value)}</strong>${row.gain?`<small>${escapeHtml(row.gain)}</small>`:''}</span>`;
@@ -423,14 +430,13 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     const changes=swap?.resonance.length?`<span>${escapeHtml(swap.resonance.join(' · '))}</span>`:'';
     const sentence=handling?HANDLING[handling].choose:m.summary, face=handling?chooseFaceLine(handling,sentence):cardFaceLine(m.faceKey,sentence);
     const pinned=!repeated&&!!run.recipePin&&offer.station===run.recipePin;
-    const bonus=m.hints.some(hint=>hint.kind==='bonus'), liaison=starting&&run.liaison===offer.division;
+    const liaison=starting&&run.liaison===offer.division;
     const tier=capstone||m.fixed?0:offer.tier, frame=capstone?offer.class:m.fixed?'fixed':'ordinary';
     const badges=[
       swap?`<span class="cf-badge cf-swap" data-badge="swap" role="img" aria-label="${escapeHtml(`Replaces your ${swap.name} (${swap.keyCap})`)}" title="${escapeHtml(`Replaces your ${swap.name} (${swap.keyCap})`)}"><span class="cf-glyph" data-side="out">${keyIcon(offer.replaces!)}</span>${CARD_ICONS.arrow}<span class="cf-glyph" data-side="in">${icon(m.icon)}</span></span>`:'',
       module?faceBadge('level','level',moduleLine):'',
       repeated?faceBadge('repeat',repeated.kind==='goal'?'repeat':'step',repeated.label,`repeat-mark${repeated.kind==='step'?'':' cf-hot'}`).replace('data-badge="repeat"',`data-repeat-mark="${repeated.kind}" data-badge="repeat"`):pinned?faceBadge('pin','pin','Pinned recipe','pinned-recipe-mark'):'',
       !repeated&&!pinned&&offerLabel&&(trade||index===partCard)?faceBadge('step','step',offerLabel):'',
-      bonus&&!bonusShared?faceBadge('bonus','bonus','Install bonus: pick again from a fresh Cache'):'',
       m.cost&&(m.boon?.risk||/Disables/.test(m.cost))?faceBadge('cost','warn',m.cost,'cf-warn'):'',
       liaison?faceBadge('liaison','liaison','Liaison: always offered').replace('data-badge="liaison"','data-badge="liaison" data-hint="liaison"'):'',
       fresh?faceBadge('new','fresh','New card'):'',
@@ -858,7 +864,7 @@ export function buildIcons(game: DepthGame, recap = false): string {
   const effectOf=(id:MutationId)=>`<span class="capstone-effect">${escapeHtml(playerFacingText(MUTATION_CATALOG[id].whatChanges??MUTATION_CATALOG[id].description))}</span>`;
   const needLabel=(need:string)=>need.startsWith('sector')?`Reach ${need}`:need[0].toUpperCase()+need.slice(1);
   const stationCards=build.stationCards??[];
-  const stationRecipes=stationLinks(STATION_CATALOG_EDITION).map((link,index)=>{
+  const stationRecipes=runLinks(game).map((link,index)=>{
     const rows=stationLinkChecklist(link.id,build,game.node.depth,build.stationCards??[],expeditionDealerEdition(game.expedition));
     const needs=rows.filter(row=>!row.met).map(row=>row.label);
     const picks=needs.filter(label=>!label.startsWith('Sector ')).length;
@@ -1043,7 +1049,7 @@ function fieldRecordRecap(game:DepthGame, record:FieldRecord, change?:ReturnType
 
 export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldChange?:ReturnType<typeof recordRunEnd>, stationOfferState:'unknown'|'unseen'|'shown'='unknown', shownStationLinks:ReadonlySet<StationLinkId>=new Set()): string {
   const stationCards=game.expedition.build.stationCards??[];
-  const stationLines=stationLinks(STATION_CATALOG_EDITION).map(link=>{
+  const stationLines=runLinks(game).map(link=>{
     const missing=stationLinkChecklist(link.id,game.expedition.build,game.node.depth,game.expedition.build.stationCards??[],expeditionDealerEdition(game.expedition)).filter(row=>!row.met);
     const held=stationCards.includes(link.id), fired=game.combat.protocolTriggers[link.id]??0;
     const issuing=stationForLink(link), stationName=STATIONS[issuing].name;
@@ -1057,7 +1063,8 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   });
   const stationDebrief=stationLines.map(line=>line.html).join('');
   const dormantDebrief=dormantCards(game.expedition.build).map(name=>`<p data-station-debrief="dormant"><b>${escapeHtml(name)}</b> · Earned in an earlier version. It cannot fire in this one.</p>`).join('');
-  const padDebrief=dormantDebrief+(stationCards.includes('return-pad')?`<p data-station-debrief="return-pad"><b>Return Pad</b> · ${escapeHtml(returnPadRole(game))} · Dash away, then walk back onto the pad.</p>`:'');
+  const padDebrief=dormantDebrief+(stationCards.includes('return-pad')?`<p data-station-debrief="return-pad"><b>Return Pad</b> · ${escapeHtml(returnPadRole(game))} · Dash away, then walk back onto the pad.</p>`:'')+
+    (stationCards.includes('survey-post')?`<p data-station-debrief="survey-post"><b>Survey Post</b> · Place a Power to set a post. It staggers the first foe that comes close.</p>`:'');
   const complete=game.status==='complete', stats=getRunStats(game);
   const format = (value: number) => escapeHtml(formatDamage(value));
   const elapsedSeconds=Math.floor(Object.values(stats.roomTimeMs).reduce((sum,ms)=>sum+ms,0)/1000);

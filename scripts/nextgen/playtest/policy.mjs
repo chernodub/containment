@@ -177,13 +177,12 @@ export function createDraftPolicy(policy, seed, preferredDivision) {
       return build.stationCards?.includes(goal)?undefined:goal;
     },
     /** `step` is the follow-up that brought the bot to this Cache; a player who took that signal wants its card. */
-    card(offers, bonusKeys = [], build, step) {
+    card(offers, build, step) {
       if (policy === 'random') return randomPick(offers);
-      // A late refit (a Core swap that pays a second pick) is worth more than an augment only for the preferred Division or a Prototype.
       // A promised part that swaps an ability out is weighed against a fresh Core, not taken blindly.
       const followed = offer => step && offer.key === step.card && pursues(policy, step.link);
       const score = offer => policy==='flight-deck'&&['return-pad','cold-crossing'].includes(offer.key) ? 20 : followed(offer) ? (step.stage === 'part' && offer.replaces ? 7.5 : step.stage === 'link' ? 13 : 11) : (policy==='ice-stitch'||policy==='flight-deck')&&!build?.cryoChill&&
-        (offer.key==='cryogenic'||['cryo-nova','glacier','whiteout','frost-trail'].includes(offer.ability)) ? 11 : offer.station && offer.class==='crosslink' ? 12 : offer.station ? 9.5 : bonusKeys.includes(offer.key) ? (offer.replaces ? (offer.division === preferredDivision || offer.tier >= 2 ? 6.5 : 3) : offer.division === preferredDivision ? 8.8 : 8.5) : offer.class === 'core'
+        (offer.key==='cryogenic'||['cryo-nova','glacier','whiteout','frost-trail'].includes(offer.ability)) ? 11 : offer.station && offer.class==='crosslink' ? 12 : offer.station ? 9.5 : offer.class === 'core'
         ? offer.replaces ? (offer.division === preferredDivision ? 1 : -1) : offer.division === preferredDivision ? 8 : 7
         : ({singular:10,crosslink:9,augment:6,overclock:5,amplifier:4,support:4}[offer.class] ?? 2);
       return offers.filter(offer => score(offer) >= 0)

@@ -10,7 +10,7 @@
  * This module is pure data and rules: no DOM, no renderer, no randomness. The draft engine lives in
  * `cacheDraft.ts`; scalable numbers live in `boonStats.ts`.
  */
-import { STATIONS, STATION_IDS, STATION_CATALOG_EDITION, isStationId, stationsInEdition, type StationId, ICE_STITCH, SPOTTER_SIGHT, isCryoChillProducer, stationCard, isStationLinkId, stationLinks, type StationEdition, type StationLinkId, type LinkSourceId } from './stations';
+import { STATIONS, STATION_IDS, STATION_CATALOG_EDITION, isStationId, stationsInEdition, type StationId, ICE_STITCH, SPOTTER_SIGHT, isCryoChillProducer, stationCard, isStationLinkId, stationLinks, linkPartner, type StationEdition, type StationLinkId, type LinkSourceId } from './stations';
 import type { AbilityElement, AbilityId, AbilitySlot, RigId } from '../abilities/contract';
 import { ABILITY_CATALOG, ABILITY_SLOTS, NEUTRAL_DASH, RIG_CATALOG, RIG_IDS } from '../abilities/catalog';
 import { TRANSFORMATIVE_AUGMENT_IDS, type AugmentId } from '../abilities/augmentCatalog';
@@ -636,6 +636,9 @@ export function stationLinkChecklist(id: StationLinkId, build: BuildState, depth
     } else if (id === 'cold-crossing' && edition !== undefined && edition >= 11 && !build.stationCards?.includes(id)) {
       label = 'Frost Trail dash';
       met = dashChillsLane(build);
+    } else if (id === 'firebreak' && edition !== undefined && edition >= 12 && !build.stationCards?.includes(id)) {
+      label = 'Incendiary shots or Afterburn dash';
+      met = dashOrShotBurns(build);
     } else {
       label = DIVISIONS[requirement.division].short + ' ' + requirement.status;
       const ability = equippedAbilities(build).find(key => ABILITY_CATALOG[key].rig === requirement.division &&
@@ -663,6 +666,16 @@ export function stationLinkChecklist(id: StationLinkId, build: BuildState, depth
 export const dashChillsLane = (build: BuildState): boolean => {
   const dash = kitOf(build).dash;
   return dash === 'frost-trail' && !abilityInert(build, dash);
+};
+
+/**
+ * Whether fire starts without a button: Incendiary shots, or the Afterburn dash. Firebreak pays when a burning body reaches the pad,
+ * so from station edition 12 it is only dealt to a build that keeps bodies burning while it runs.
+ */
+export const dashOrShotBurns = (build: BuildState): boolean => {
+  const dash = kitOf(build).dash;
+  return build.mutations.includes('incendiary') && !inertWith(build, 'incendiary') && !unmetRequirement('incendiary', build) ||
+    dash === 'afterburn' && !abilityInert(build, dash);
 };
 
 export function readyStationLinks(build: BuildState, depth: number, edition: StationEdition) {
@@ -700,7 +713,14 @@ export function stationStock(id: StationId, build: BuildState, depth: number, ed
   // Protocol kits always carry the pistol and replenishable rifle. Current magazines are not a credential.
   if (!build.kit || depth < station.minimumDepth || !stationToolReady(id, build)) return undefined;
   if (!cards.includes(station.tool)) return stationCard(station.tool)?.kind === 'station-tool' ? station.tool : undefined;
-  return rotateStationLinks(readyStationLinks(build, depth, edition).filter(link => link.sources.includes(id)), depth, edition, pin)?.id;
+  let ready = readyStationLinks(build, depth, edition).filter(link => link.sources.includes(id));
+  // From edition 12 Flight Deck holds two Division recipes: it stocks the one whose Division the build is deeper in.
+  if (edition >= 12 && id !== 'gunnery' && ready.length > 1) {
+    const invested = (link: (typeof ready)[number]) => { const partner = linkPartner(link); return partner ? divisionCount(build, partner) : 0; };
+    const most = Math.max(...ready.map(invested));
+    ready = ready.filter(link => link.id === pin || invested(link) === most);
+  }
+  return rotateStationLinks(ready, depth, edition, pin)?.id;
 }
 
 export function stationSignalText(id: StationId, build: BuildState, depth: number, pin?: StationLinkId) {

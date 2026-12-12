@@ -1604,7 +1604,6 @@ const cacheScenarios = [
   ['cache-singular',{source:'cryo',depth:15,kit:{dash:'frost-trail',tactical:'cryo-nova'},boons:['cryogenic','shattershot','ice-lance'],cardClass:'singular'},['[data-class="singular"]']],
   ['cache-logistics',{source:'logistics'},['[data-class="support"]']],
   ['cache-overclock',{source:'overclock',kit:mixedKit},['[data-class="overclock"]']],
-  ['cache-bonus',{source:'cryo',kit:{dash:'evade',tactical:'cryo-nova'},requiresBonus:true},[]],
   ['cache-hazard',{source:'cryo',hazard:true},[]],
   ['cache-hazard-lockout',{source:'cryo',hazard:'lockout',kit:{dash:'evade',tactical:'cryo-nova'},boons:['shattershot']},[]],
   ['cache-hazard-swift',{source:'cryo',hazard:'swift'},[]],
@@ -1628,25 +1627,18 @@ SCENARIOS.push({id:'cache-top-damage',state:'reward',phase:'reward',required:['.
 }});
 for(const [id,fixture,qualifiers] of cacheScenarios){
   SCENARIOS.push({
-    id,state:'reward',phase:'reward',setupArgument:{fixture,bonus:id==='cache-bonus'},
+    id,state:'reward',phase:'reward',setupArgument:{fixture},
     // An earned-wager save shows its banner in the opened sheet, which can run past a 720p panel; it scrolls.
     ...(id.startsWith('cache-hazard')?{allowPanelScroll:true}:{}),
-    required:id.startsWith('cache-hazard')?['.hazard-cache',cardHook]:id==='cache-bonus'?['[data-reward-bonus="true"] button.choice-card[data-mutation]']:[
+    required:id.startsWith('cache-hazard')?['.hazard-cache',cardHook]:[
       `[data-reward-step="cards"][data-reward-source="${fixture.source}"] ${cardHook}`,
       ...qualifiers.map(selector=>cardHook+selector),
     ],
-    setup:async({fixture,bonus})=>{
+    setup:async({fixture})=>{
       const d=window.__containmentDebug;
       await d.stageDraft(fixture);
       // The sheet that carries the earned-wager banner stays folded until the details key opens it.
       if(fixture.hazard){for(let i=0;i<900&&!document.querySelector('.draft-panel.cf-cache');i++)await new Promise(requestAnimationFrame);for(let i=0;i<20;i++)await new Promise(requestAnimationFrame);document.querySelector('.draft-panel.cf-cache')?.setAttribute('data-sheet','open');}
-      if(bonus){
-        const selector='button.choice-card[data-mutation]:has([data-hint="bonus"])';
-        for(let i=0;i<900&&!document.querySelector(selector);i++)await new Promise(requestAnimationFrame);
-        document.querySelector(selector).click();
-        document.querySelector('[data-handling="a"]')?.click();
-        for(let i=0;i<900&&!document.querySelector('[data-reward-bonus="true"] button.choice-card[data-mutation]');i++)await new Promise(requestAnimationFrame);
-      }
     },
   });
 }
@@ -3622,3 +3614,7 @@ for (const [view, state, seed, rig] of [
     d.refresh();
   },
 });
+
+// r41: the two Thermal station links, Firebreak and Kiln Door.
+import {R41_SCENARIOS} from "./r41-scenarios.mjs";
+SCENARIOS.push(...R41_SCENARIOS);

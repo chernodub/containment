@@ -1,2 +1,2 @@
-export const fieldworksToolHint = 'Pair the post with another source to build a Cross-link.';
-export const fieldworksToolGlyph = 'tesla-pylon';
+export const fieldworksToolHint = 'Pair the post with Thermal to open Kiln Door.';
+export const fieldworksToolGlyph = 'survey-post';

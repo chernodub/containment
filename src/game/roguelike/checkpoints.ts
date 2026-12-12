@@ -1,5 +1,5 @@
 import { MAX_ACTIVE_ENEMIES } from '../constants';
-import { isPayableStationCard, isStationId, STATION_LINKS, isStationCardId, stationCard, type GunneryLinkId, type StationCardId, type StationLinkId } from './stations';
+import { isPayableStationCard, issuingEdition, isRevivedStationCard, isStationId, STATION_LINKS, isStationCardId, stationCard, type GunneryLinkId, type StationCardId, type StationLinkId } from './stations';
 import {handlingOf,isHandlingId,withoutHandling} from './handlingVariants';
 import type {RewardCatalog} from './cacheDraft';
 import {signalReward} from './types';
@@ -70,11 +70,13 @@ const GUNNERY_OUTCOMES = {
   'return-round': ['Rebounded into mark','Rebounded into rear target'],
   'return-pad': ['Staggered 1 on return','Staggered 2 on return'],
   'cold-crossing': ['Froze 1 in lane','Froze 2 in lane','Staggered 1 in lane','Staggered 2 in lane','Froze 1, staggered 1 in lane'],
-} satisfies Record<GunneryLinkId|'cold-crossing'|'return-pad', readonly string[]>;
+  firebreak: ['Caught 1 crosswise','Caught 2 crosswise','Caught 3 crosswise','Caught 4+ crosswise'],
+  'kiln-door': ['Vented through 1','Vented through 2','Vented through 3','Vented through 4+'],
+} satisfies Record<GunneryLinkId|'cold-crossing'|'return-pad'|'firebreak'|'kiln-door', readonly string[]>;
 
 export type LastProtocolOutcomes = Partial<Record<keyof typeof GUNNERY_OUTCOMES, number>>;
 function isGunneryOutcomeLink(id: string): id is keyof typeof GUNNERY_OUTCOMES { return Object.hasOwn(GUNNERY_OUTCOMES,id); }
-const GUNNERY_OUTCOME_OFFSETS = {'ice-stitch':1024,'bank-warrant':2048,'pilot-light':3072,switchyard:4096,'return-round':0,'cold-crossing':5120,'return-pad':6144} as const;
+const GUNNERY_OUTCOME_OFFSETS = {'ice-stitch':1024,'bank-warrant':2048,'pilot-light':3072,switchyard:4096,'return-round':0,'cold-crossing':5120,'return-pad':6144,firebreak:7168,'kiln-door':9216} as const;
 const RETURN_FORMS = ['original','a','b'] as const;
 type ReturnForm = typeof RETURN_FORMS[number];
 const RETURN_FORM_STRIDE = 256;
@@ -280,10 +282,12 @@ function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
   const signal=run.signal;
   const stationCards=build.stationCards??[], stationClaims=run.stationClaims??{};
   if(stationCards.length!==Object.keys(stationClaims).length||stationCards.some(id=>stationClaims[id]===undefined))return false;
+  // Edition 12 never dealt a card without a payment, so it has nothing to retire and nothing to exchange.
+  if(run.dealerEdition===12&&(Object.hasOwn(value,'retiredCards')||stationCards.some(id=>!isPayableStationCard(id))))return false;
   if(Object.hasOwn(value,'retiredCards')){
     const retired=(value as ProtocolCheckpoint).retiredCards;
     if(!Array.isArray(retired)||!retired.length||new Set(retired).size!==retired.length||
-      retired.some(id=>!stationCards.includes(id)||isPayableStationCard(id)))return false;
+      retired.some(id=>!stationCards.includes(id)||isPayableStationCard(id)&&!isRevivedStationCard(id)))return false;
   }
   // Only a retired card can be owed a reroll.
   if(Object.hasOwn(value,'rerollOwed')&&((value as ProtocolCheckpoint).rerollOwed!==true||!(value as ProtocolCheckpoint).retiredCards))return false;
@@ -547,7 +551,7 @@ export function normalizeCheckpoint(value: unknown): unknown {
   }
   // A held choice of a card that can no longer be issued reopens the choice.
   const held=(run as RunState).pendingChoice;
-  const reopened=!!held&&held===(run as RunState).signal?.stationKey&&!isPayableStationCard(held);
+  const reopened=!!held&&isStationCardId(held)&&!isPayableStationCard(held,issuingEdition((run as RunState).signal?.stationEdition));
   if(run===route&&build===originalBuild&&!reopened)return value;
   const normalized=run as RunState;
   const settled=route===record.run?normalized:{...normalized,rerollSpend:(record.run as RunState).rerollSpend};

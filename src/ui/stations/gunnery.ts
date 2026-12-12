@@ -37,6 +37,8 @@ const repeatMoves: Partial<Record<StationCardId, string>> = {
   'bank-warrant': 'Wall Bank by shooting the wall beside the mark',
   'pilot-light': 'shoot an unlit foe beside a mark burned by Thermal',
   switchyard: 'back up and shoot a mark shocked by Power Grid',
+  firebreak: 'setting pursuers alight, dashing away and letting them cross your pad',
+  'kiln-door': 'killing a burning foe near your Survey Post',
 };
 
 export type ReturnFit = 'original' | 'a' | 'b';

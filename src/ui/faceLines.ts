@@ -123,14 +123,14 @@ export const CARD_FACE: Readonly<Record<string, string>> = Object.freeze({
   // Flight Deck links
   rebound: 'Launch a foe over the pad to redirect it to your landing',
   'cold-crossing': 'Return to the pad to freeze pursuers you chilled',
-  firebreak: 'Lure a burning foe onto the pad for flame along your dash',
+  firebreak: 'Dash away from burning foes: your start point erupts',
   'loop-current': 'Burst an orb with Dash Relay, then return to replay the bolt',
   'rescue-line': 'Return to the pad to pull in foes Phase Drain slowed',
   backsight: 'On the pad, shoot a mark to push it to your landing',
   // Fieldworks links
   'pile-driver': 'Launch a foe into the post to stop it and scatter others',
   'cold-storage': 'Freeze a foe near the post. The next foe gets the freeze',
-  'kiln-door': 'Finish a burning foe near the post to vent flame beyond',
+  'kiln-door': 'Kill a burning foe near your Power to fire jets through',
   'ground-wire': 'Shock two foes near one post to close a damaging wire',
   lockjaw: 'Pull foes into the core with Gravity Anchor to stagger them',
   crossbeam: 'Shoot past the post into a sight mark to strike flankers',

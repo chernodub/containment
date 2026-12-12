@@ -3,6 +3,7 @@ import type { DepthGame, GameEffect } from '../../DepthGame';
 import type { BoonEffect, BoonSiteVisitor } from '../../game/roguelike/ElementalRuntime';
 import { FRAGMENTATION_MIN_DOT, statValue } from '../../game/roguelike/boonStats';
 import { BOON_META, type DivisionId } from '../../game/roguelike/divisions';
+import { STATION_LINK_TUNING } from '../../game/roguelike/stations';
 import type { MutationId } from '../../game/roguelike/types';
 import { authoredVariation as noise } from '../abilities/GraphicLanguage';
 import { UNIT } from '../abilities/types';
@@ -51,6 +52,12 @@ const tau = Math.PI * 2;
 const fragmentHalfAngle = Math.acos(FRAGMENTATION_MIN_DOT);
 const returnLength = statValue('return-stroke', 'length', 1) / UNIT;
 const ventLength = statValue('flash-vent', 'tailLength', 1) / UNIT;
+// The two station links that throw fire down a lane, with the width the native hit test used.
+const jetWidth: Partial<Record<string, number>> = {
+  firebreak: STATION_LINK_TUNING.firebreak['jet width'] / UNIT,
+  'kiln-door': STATION_LINK_TUNING['kiln-door']['jet width'] / UNIT,
+};
+const jetLife = 0.95;
 const ease = (t: number) => 1 - (1 - t) ** 3;
 const fraction = (t: number) => t - Math.floor(t);
 
@@ -81,6 +88,8 @@ class Burst {
   secondary = ice;
   angle = 0;
   singular = false;
+  /** Width of a paid flame lane from (x, z) to (u, v), or 0 for every other burst. */
+  jet = 0;
 }
 
 /** Fixed event slots, independent of bullet tracers. Reserve the paths of confirmed
@@ -127,7 +136,33 @@ export class BoonVisuals {
     }
     return index < 0 ? undefined : this.slots[index];
   }
+  /** One flame lane. Firebreak throws two, one each way across the dash. */
+  private throwJet(from: { x: number; y: number }, u: number, v: number, width: number) {
+    const b = this.reserve(Priority.Protocol);
+    if (!b) return;
+    b.kind = 'burn';
+    b.rank = Priority.Protocol;
+    b.linked = b.singular = false;
+    b.protocol = undefined;
+    b.age = b.radius = 0;
+    b.x = from.x / UNIT;
+    b.z = from.y / UNIT;
+    b.u = u / UNIT;
+    b.v = v / UNIT;
+    b.jet = width;
+    b.seed = noise(++this.serial, b.x + b.z) * tau;
+    b.primary = b.secondary = fire;
+    b.life = jetLife;
+  }
   event(e: GameEffect) {
+    const receipt = e.stationReceipt,
+      width = receipt && jetWidth[receipt.link];
+    if (receipt && width) {
+      const { origin, endpoint } = receipt;
+      this.throwJet(origin, endpoint.x, endpoint.y, width);
+      if (receipt.link === 'firebreak') this.throwJet(origin, 2 * origin.x - endpoint.x, 2 * origin.y - endpoint.y, width);
+      return true;
+    }
     const meta = e.type === 'protocol-trigger' && e.protocol ? BOON_META[e.protocol as MutationId] : undefined;
     const paid =
       e.type === 'card-paid' && e.card?.startsWith('boon:') ? BOON_META[e.card.slice(5) as MutationId] : undefined;
@@ -176,6 +211,7 @@ export class BoonVisuals {
     b.seed = noise(++this.serial, x + z) * tau;
     b.angle = e.angle ?? b.seed;
     b.protocol = e.protocol;
+    b.jet = 0;
     b.singular = meta?.class === 'singular';
     b.primary = meta ? divisions[meta.division] : paid ? divisions[paid.division] : colors[kind];
     b.secondary = meta?.partner ? divisions[meta.partner] : b.primary;
@@ -231,7 +267,12 @@ export class BoonVisuals {
     for (let rank = Priority.Protocol; rank >= Priority.Utility && !this.batch.full; rank--) {
       for (let i = this.count - 1; i >= 0 && !this.batch.full; i--) {
         const b = this.slots[i];
-        if (b.rank !== rank || !this.visible(b.x, b.z, b.radius)) continue;
+        if (b.rank !== rank) continue;
+        if (b.jet) {
+          this.jet(b);
+          continue;
+        }
+        if (!this.visible(b.x, b.z, b.radius)) continue;
         if (rank === Priority.Protocol) this.protocol(b);
         else if (rank === Priority.Utility) this.restore(b, true);
         else this.burst(b);
@@ -484,6 +525,57 @@ export class BoonVisuals {
         Math.sin(angle) * 0.26,
       );
       if (!this.low) q.line(u, y - 0.38, v, u, y, v, 0.048, c, fade * 0.66, 1);
+    }
+  }
+
+  /** Fire thrown down a lane: the deck scorches, then tongues stand up behind the running front. */
+  private jet(b: Burst) {
+    const { x, z, u, v, seed, jet: width } = b,
+      dx = u - x,
+      dz = v - z,
+      len = Math.hypot(dx, dz);
+    if (len < 0.01 || !this.visible((x + u) * 0.5, (z + v) * 0.5, len * 0.5 + width)) return;
+    const q = this.batch,
+      calm = this.calm,
+      ux = dx / len,
+      uz = dz / len,
+      fade = Math.min(1, (b.life - b.age) / 0.45);
+    // The front crosses the lane in about a sixth of a second. Calm motion shows the whole lane at once.
+    const front = calm ? 1.2 : 1.2 * ease(Math.min(1, b.age / 0.2));
+    const lit = (k: number) => Math.min(1, Math.max(0, (front - k) * 7));
+    // Scorched deck the width of the hit, narrow at the throat. A negative phase leaves the plates without a rim.
+    const plates = Math.max(3, Math.round((len / width) * (this.low ? 1.6 : 2.6)));
+    for (let i = 0; i < plates; i++) {
+      const k = (i + 0.5) / plates,
+        r = width * (0.3 + 0.24 * Math.min(1, k * 2.4));
+      q.deck(Cut.Cinder, x + dx * k, z + dz * k, r, fire, 0.82 * fade * lit(k), -1 - seed - i * 1.7);
+      if (!this.low) q.deck(Cut.Glow, x + dx * k, z + dz * k, r * 1.25, fire, 0.34 * fade * lit(k));
+    }
+    // A hot spine shows the direction during the throw, then goes.
+    const spine = Math.max(0, 1 - b.age / 0.32);
+    if (spine > 0 && !calm) {
+      const tip = Math.min(1, front),
+        tail = tip * 0.25;
+      q.line(x + dx * tail, 0.3, z + dz * tail, x + dx * tip, 0.42, z + dz * tip, 0.34, gold, spine, 1);
+    }
+    const n = this.low ? 9 : 24;
+    for (let i = 0; i < n; i++) {
+      const j = noise(seed, i),
+        k = (i + 0.4 + 0.5 * j) / n,
+        on = lit(k);
+      if (on <= 0) continue;
+      // Golden-ratio steps fill the width evenly without a ruled row.
+      const side = (fraction(i * 0.618 + seed) - 0.5) * width * 0.8 * Math.min(1, 0.35 + k * 1.8);
+      const px = x + dx * k - uz * side,
+        pz = z + dz * k + ux * side;
+      const beat = calm ? 1 : 0.88 + 0.16 * Math.sin(b.age * 21 + i * 2.1);
+      const flare = calm ? 1 : 1 + 0.5 * Math.max(0, 1 - Math.abs(front - k) * 5);
+      const h = (0.52 + 0.46 * noise(seed + 7, i)) * beat * flare * on * (0.4 + 0.6 * fade);
+      q.card(Cut.Tongue, px, h * 0.82, pz, h * 0.56, h, i % 4 ? fire : gold, fade, -ux * 0.42, seed + i * 1.3 + (calm ? 0 : b.age * 9));
+      if (!this.low && i % 2 === 0) {
+        const rise = fraction(j + b.age * (calm ? 0.2 : 1.5));
+        q.card(Cut.Pearl, px + 0.12 * Math.sin(i + b.age * 5), 0.4 + 1.5 * rise, pz, 0.045, 0.075, gold, (1 - rise) * fade * on);
+      }
     }
   }
 
