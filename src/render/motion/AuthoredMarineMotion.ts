@@ -213,7 +213,6 @@ export class AuthoredMarineMotion {
         const pump = weapon === 'shotgun' && !casting && phase === 0
             ? -.09 * smooth(fireFrame, 16, 24) * (1 - smooth(fireFrame, 25, 32)) : 0;
         this.foreEnd = curve(meta?.m10ForeEnd, seconds, pump);
-        this.motion.shotgunPump = this.foreEnd;
         const hitMeta = this.hitAge < hitDuration ? this.extras(hitName) : undefined;
         const hitWeight = this.hitStrength * this.feedback * smooth(this.hitAge, 0, .030);
         const hitAim = curve(hitMeta?.m10AimWeight, this.hitAge, 1);
