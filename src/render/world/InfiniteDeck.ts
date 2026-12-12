@@ -58,6 +58,7 @@ export function infiniteDeck(t: RoomTemplate): Deck {
 
 /** One bounded set of borrowed packs per layout. Keep the centre of each
  * machine tied to its collider. Tile short units instead of stretching them. */
+export const UNITS_PER_BAY = 4;
 export function infiniteEquipment(t: RoomTemplate): OriginalKitInstance[] {
   const scheme = infiniteDeck(t);
   const items: OriginalKitInstance[] = [];
@@ -68,8 +69,8 @@ export function infiniteEquipment(t: RoomTemplate): OriginalKitInstance[] {
     const landmark = i < 4 && (i === 0 || i === 3) === Boolean(t.arenaSeed! & 1);
     const module = !landmark ? scheme.bank : length / depth < 1.5 ? scheme.square : scheme.long;
     const [pack, asset, w, h, d, dx = 0, dz = 0] = module;
-    const columns = Math.max(1, Math.round(length / (1.35 * w)));
-    const rows = Math.max(1, Math.round(depth / (d * Math.min(1.35, length / columns / w))));
+    const columns = Math.max(1, Math.min(UNITS_PER_BAY, Math.round(length / (1.35 * w))));
+    const rows = Math.max(1, Math.min(Math.floor(UNITS_PER_BAY / columns), Math.round(depth / (d * Math.min(1.35, length / columns / w)))));
     const cellW = length / columns, cellD = depth / rows;
     const angle = (r.width < r.height ? Math.PI / 2 : 0) + (i % 2 ? Math.PI : 0);
     const origin = new T.Matrix4().makeTranslation((r.x + r.width / 2) / 32, 0, (r.y + r.height / 2) / 32)

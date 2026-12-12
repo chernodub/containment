@@ -84,7 +84,7 @@ export class PresentationBeats {
     };
     const run = getInfinite(game);
     if (run) {
-      data['room-enter'] = ['combat', 'INFINITE · SEED ' + run.seed, run.arena, 'Collect cyan shards for XP. Hunt elites for boons.'];
+      data['room-enter'] = ['combat', 'INFINITE · SEED ' + run.seed, run.arena, 'Collect cyan shards for XP. Explore in any direction.'];
       data.death = ['warning', 'INFINITE / SIGNAL LOST', 'Marine down', run.newBest ? 'New best time' : 'Survival run ended'];
     }
     const [glyph, eyebrow, headline, detail] = data[kind];

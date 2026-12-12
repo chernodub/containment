@@ -72,6 +72,12 @@ export class SceneLighting {
      0,
    );
   }
+  const size=world.getObjectByName('e9-room-interiors')?.userData.streamingDeck?38:24;
+  const shadow=this.directionalKey.shadow.camera;
+  if(shadow.right!==size){
+   Object.assign(shadow,{left:-size,right:size,top:size,bottom:-size});
+   shadow.updateProjectionMatrix();
+  }
   this.interiorPresentation=!!world.getObjectByName('e9-room-interiors');
   this.templateArchitecture=Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,templateId??'');
   this.width=width;this.height=height;this.bossArena=templateId==='reactor-vault';this.manualConsole=templateId==='manual-control-chamber';this.overloadFloor=templateId==='overload-floor';this.composition=roomComposition(templateId);this.valueProfile=roomValueProfile(templateId);this.menuPresentation=false;
@@ -136,6 +142,16 @@ export class SceneLighting {
     light.distance=fixture.distance??(core?10:this.mood.environment==='reactor'?7.5:this.mood.practical.distance);
    }
   });
+ }
+ /** Shift the orthographic shadow map without changing the sun direction,
+  * resetting transient lights, or rebuilding the lighting topology. */
+ moveDeck(x:number,z:number,fixtures:Fixture[]){
+  this.authoredFixtures=fixtures;
+  this.playerX=this.playerZ=NaN;
+  const {position,target}=this.directionalKey;
+  position.x+=x-target.position.x;
+  position.z+=z-target.position.z;
+  target.position.x=x;target.position.z=z;
  }
  private updateArenaKey(){
   const light=this.arenaKey;

@@ -222,6 +222,19 @@ export class Atmosphere {
     this.syncFixtures(fixtures);
   }
 
+  /** Recycle only motes beyond the streamed window. Visible dust keeps its
+   * world position, height and drift phase when neighboring tiles change. */
+  wrapMotes(x: number, z: number, width: number, depth: number): void {
+    const geometry = this.motes.geometry;
+    const origins = geometry.getAttribute('origin') as T.InstancedBufferAttribute;
+    for (let i = 0; i < geometry.instanceCount; i++) {
+      const px = origins.getX(i), pz = origins.getZ(i);
+      origins.setX(i, px - Math.floor((px - x) / width) * width);
+      origins.setZ(i, pz - Math.floor((pz - z) / depth) * depth);
+    }
+    origins.needsUpdate = true;
+  }
+
   /** Follow the practical pool when its sources move between authored fixture origins. */
   syncFixtures(fixtures:readonly AtmosphereFixture[]):void {
     this.shafts.count = 0;

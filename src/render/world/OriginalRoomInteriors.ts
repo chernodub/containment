@@ -22,7 +22,7 @@ import { disposeModel } from '../meshParts';
 import { retireRoomModels } from '../RoomModelCache';
 import { acquireOriginalShipKit, prefetchOriginalShipKit, buildOriginalShipKit, setOriginalShipKitQuality, type OriginalKitInstance, type OriginalKitPack } from './OriginalShipKitAssets';
 import { loadDeckSurfaces } from './E10DeckSurfaces';
-import { infiniteEquipment } from './InfiniteDeck';
+import type { InfiniteWorld } from './InfiniteWorld';
 import { addCeilingServices } from './E10CeilingServices';
 import { INTERIOR_PROFILES, INTERIOR_WALL_FINISHES } from './RoomInteriorProfiles';
 function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
@@ -80,7 +80,6 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
         const nx = dz / length, nz = -dx / length, angle = -Math.atan2(dz, dx), x = (p.x + q.x) / 64, z = (p.y + q.y) / 64;
         addWall(x + nx * .375, z + nz * .375, length, .75, angle, dx < 0, 'Hull / manufactured cap, baseboard and source strip');
     }
-    if (t.arenaSeed !== undefined) return [...instances, ...infiniteEquipment(t)];
     instances.push(...p11InfestedPlacements(id), ...p11HabitationPlacements(id), ...p11ControlPlacements(id),
         ...p11CargoPlacements(id), ...p11MaintenancePlacements(id), ...p11ServicePlacements(t));
     // The cryogenic owners and the Armory carousel already provide these complete solids.
@@ -115,7 +114,7 @@ export function prefetchOriginalRoomInteriors(t:RoomTemplate, renderer:T.WebGLRe
 
 /** Original model owner settles before combat warmup. Session transfers survive
  * a room cancellation; partial/late borrows retire independently and quietly. */
-export function attachOriginalRoomInteriors(world: T.Group, t: RoomTemplate, onChanged: () => void, prerequisite: Promise<unknown> = Promise.resolve(), highQuality: () => boolean = () => true, renderer?: T.WebGLRenderer, record?: (phase:string, ms:number)=>void) {
+export function attachOriginalRoomInteriors(world: T.Group, t: RoomTemplate, onChanged: () => void, prerequisite: Promise<unknown> = Promise.resolve(), highQuality: () => boolean = () => true, renderer?: T.WebGLRenderer, record?: (phase:string, ms:number)=>void, stream?: InfiniteWorld) {
     const controller = new AbortController(), borrowed = new Set<T.Group>(), sources = new Map<OriginalKitPack, T.Group>();
     const restores: (() => void)[] = [];
     let active = true, root: T.Group | undefined, timer: ReturnType<typeof setTimeout>;
@@ -125,7 +124,7 @@ export function attachOriginalRoomInteriors(world: T.Group, t: RoomTemplate, onC
         undo(); restores.length = 0; };
     const owner = { state: 'loading', error: undefined as unknown, ready: Promise.resolve(), readyPromise: Promise.resolve(), dispose() { if (owner.state === 'disposed')
             return; active = false; controller.abort(); clearTimeout(timer); retire(); if (root) {
-            disposeModel(root);
+            if (stream) stream.releaseEquipment(root); else disposeModel(root);
             root = undefined;
         } restore(); owner.state = 'disposed'; } };
     const work = async () => {
@@ -133,8 +132,8 @@ export function attachOriginalRoomInteriors(world: T.Group, t: RoomTemplate, onC
             await prerequisite;
             if (!active)
                 return;
-            const instances = instancesFor(t), packs = [...new Set(instances.map(i => i.pack))];
-            const results = await Promise.allSettled([loadDeckSurfaces(world, t, () => active, dispose => restores.push(dispose),record), ...packs.map(async (pack) => {
+            const instances = stream?.prototypes ?? instancesFor(t), packs = [...new Set(instances.map(i => i.pack))];
+            const results = await Promise.allSettled([loadDeckSurfaces(world, stream?.tiles[0].template ?? t, () => active, dispose => restores.push(dispose),record,stream), ...packs.map(async (pack) => {
                 const source = await acquireOriginalShipKit(pack, controller.signal, renderer, record);
                 if (!active) {
                     retireRoomModels(source);
@@ -149,14 +148,16 @@ export function attachOriginalRoomInteriors(world: T.Group, t: RoomTemplate, onC
             if (failed?.status === 'rejected')
                 throw failed.reason;
             const mergeStarted=performance.now();
-            root = buildOriginalShipKit(sources, instances, t);
+            root = stream ? stream.buildEquipment(sources) : buildOriginalShipKit(sources, instances, t);
             record?.('kitMerge',performance.now()-mergeStarted);
             const dressingStarted=performance.now();
+            if (!stream) {
             addRoom14Fittings(root, t);
             addBakedRoomPracticals(root,t,world);
             const practicals=root.getObjectByName('inc13-baked-room-practicals');
             if(practicals instanceof T.Mesh)registerInteriorPartCutaways(root,practicals);
             addCeilingServices(root, t);
+            }
             // The generic bulkhead panels are whole fallback pieces. Bespoke walls,
             // floor slabs and machinery retain their original meshes and materials.
             const hidden = new Set<T.Object3D>();
@@ -232,7 +233,7 @@ export function attachOriginalRoomInteriors(world: T.Group, t: RoomTemplate, onC
         controller.abort();
         retire();
         if (root) {
-            disposeModel(root);
+            if (stream) stream.releaseEquipment(root); else disposeModel(root);
             root = undefined;
         }
         restore();

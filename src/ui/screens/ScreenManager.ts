@@ -19,8 +19,8 @@ import {loadCheckpoint} from '../../game/roguelike/checkpoints';
 import {generateRun, runLength} from '../../game/roguelike/run';
 import type {HitConfirmation} from '../hud/HitConfirmation';
 import type {RigId} from '../../game/abilities/contract';
-import {InfiniteSetup, bindAssists, infiniteDraft, infiniteResults, randomArenaSeed} from './infinite';
-import {chooseInfinite, setInfiniteAssists, rerollInfinite, getInfinite, getInfiniteBest, survivalTime, clearClosingLessons,getRunStats, getUiPhase, hasAudioDirector, playUiCue} from '../gameAdapter';
+import {InfiniteSetup, bindAssists, infiniteResults, randomArenaSeed} from './infinite';
+import {setInfiniteAssists, isInfiniteGame, getInfinite, getInfiniteBest, survivalTime, clearClosingLessons,getRunStats, getUiPhase, hasAudioDirector, playUiCue} from '../gameAdapter';
 import {el} from '../shell';
 import {icon} from '../icons';
 import {controlsScreen,escapeHtml,titleScreen,systemScreen} from './initialTemplates';
@@ -66,6 +66,7 @@ export function createScreens(context: ScreenContext) {
   const fieldSeed=()=>{const {version,seed}=game.expedition.run;return `${version}:${seed}`;};
   const fieldRunId=()=>fieldRecord.active?.seed===fieldSeed()?fieldRecord.active.id:fieldSeed();
   const claimFieldCard=(id:string|undefined)=>{
+    if(isInfiniteGame(game))return;
     refreshField();
     const updated=recordClaim(fieldRecord,id,fieldRunId());
     if(updated!==fieldRecord){fieldRecord=updated;saveFieldRecord(storage,fieldRecord);}
@@ -74,7 +75,6 @@ export function createScreens(context: ScreenContext) {
   let secondary:typeof import('./templates')|undefined;
   let secondaryLoad:Promise<void>|undefined;
   const setup = new InfiniteSetup();
-  let activeInfiniteDraft = '';
   let difficultyOpen = false;
   let pendingDifficulty = '';
   const modes = ['story','standard','veteran'] as const;
@@ -335,19 +335,6 @@ export function createScreens(context: ScreenContext) {
     });
     listen('infinite-new', () => context.deployInfinite(run.rig, randomArenaSeed(), run.assists));
     listen('infinite-retry', () => context.deployInfinite(run.rig, run.seed, run.assists));
-    listen('infinite-reroll', () => {
-      if (!rerollInfinite(game)) return;
-      playUiCue(audio, 'reroll');
-      syncScreen(true);
-      root.querySelector<HTMLButtonElement>('[data-infinite-offer]')?.focus({preventScroll:true});
-    });
-    root.querySelectorAll<HTMLButtonElement>('[data-infinite-offer]').forEach((button,index) => {
-      button.addEventListener('click', () => {
-        if (!button.isConnected || !chooseInfinite(game, index)) return;
-        playUiCue(audio, run.draft === 'elite' ? 'rarity-flourish' : 'boon-acquired');
-        syncScreen(true);
-      });
-    });
   }
 
   function bindActions(root: HTMLElement): void {
@@ -394,7 +381,7 @@ export function createScreens(context: ScreenContext) {
     listen('claim',()=>openReward());
     // Passing on a Cache takes the same path as an empty one.
     listen('salvage',()=>{if(game.salvageValue>0)openReward();});
-    root.querySelectorAll<HTMLButtonElement>('[data-mutation]:not([data-infinite-offer])').forEach(button=>button.addEventListener('click',()=>openReward(button.dataset.mutation)));
+    root.querySelectorAll<HTMLButtonElement>('[data-mutation]').forEach(button=>button.addEventListener('click',()=>openReward(button.dataset.mutation)));
     listen('accept-contract',()=>{if(game.acceptContract()){syncScreen(true);el('overlay').querySelector<HTMLElement>('[data-route]')?.focus();}});
     root.querySelectorAll<HTMLButtonElement>('[data-purchase]').forEach(button=>button.addEventListener('click',()=>{
       const service=button.dataset.purchase as import('../../game/roguelike/economy').ServiceId;
@@ -463,7 +450,7 @@ export function createScreens(context: ScreenContext) {
       }
     }else if(status!=='menu')fieldChange=undefined;
     if(pendingHandling&&(status!=='reward'||pendingHandling.run!==run))pendingHandling=undefined;
-    if(!infinite&&status==='reward'&&!pendingHandling&&!context.graphicsLost()){
+    if(status==='reward'&&!pendingHandling&&!context.graphicsLost()){
       // Only a pick that still has its form to choose is held across Continue.
       const held=game.pendingRewardChoice,offer=held===null?undefined:game.rewardOffers.find(card=>card.key===held);
       if(offer&&!game.pendingRewardDecision&&(offeredHandling(game.expedition.build,offer)||game.moduleHandling(offer.key)))pendingHandling={key:offer.key,run};
@@ -481,7 +468,7 @@ export function createScreens(context: ScreenContext) {
     const savedNode=saved?generateRun(saved.run.seed,saved.run.version,saved.run.roomOrder).nodes.find(node=>node.id===saved.run.currentNodeId):null;
     const continuation=saved&&savedNode?{rig:'Marine',sector:savedNode.depth+1,total:runLength(saved.run.version),boons:saved.build.mutations.length,phase:saved.run.phase}:null;
     // Snapshot values appear in the key only on their relevant screen, never at combat frequency.
-    const key=JSON.stringify([status,phase,game.node.id,setup.open,infinite?.level,infinite?.draft,infinite?.elites,difficultyOpen,pendingDifficulty,selectedDifficulty,game.difficulty,settingsOpen,creditsOpen,controlsOpen,pauseTab,selectedRoute,continuation,
+    const key=JSON.stringify([status,phase,game.node.id,setup.open,infinite?.level,infinite?.elites,difficultyOpen,pendingDifficulty,selectedDifficulty,game.difficulty,settingsOpen,creditsOpen,controlsOpen,pauseTab,selectedRoute,continuation,
       game.checkpointStatus,game.checkpointWarning,game.checkpointNote,context.graphicsLost(),recoveryPending,graphicsBlocked?context.recovering():false,
       blocked?game.storyStatus:null,status==='menu'?game.canContinue:null,
       blocked?game.combat.snapshot.credits:0,status==='reward'?game.combat.snapshot:null,blocked?run.draftRoll:0,run.handlingDraftFromRoll,run.supportDraftFromRoll,run.moduleDraftFromRoll,run.bonusDraft,blocked?run.recipePin:null,
@@ -509,12 +496,15 @@ export function createScreens(context: ScreenContext) {
     }
     root.setAttribute('role',blocked?'dialog':'presentation');
     if(blocked) root.setAttribute('aria-modal','true');else root.removeAttribute('aria-modal');
-    root.setAttribute('aria-label',graphicsBlocked?'Graphics recovery':setup.open?'Infinite rig selection':infinite?`Infinite ${status}`:difficultyOpen?'Difficulty selection':isMenu?'Main menu':`${status} expedition screen`);
-    if(!blocked) {activeInfiniteDraft='';juice.keep(root,()=>{root.innerHTML='';});if(!hasAudioDirector(audio as object)) audio.resumeAll();previousStatus=status;return;}
+    root.setAttribute('aria-label',graphicsBlocked?'Graphics recovery':setup.open?'Infinite Division selection':infinite?`Infinite ${status}`:difficultyOpen?'Difficulty selection':isMenu?'Main menu':`${status} expedition screen`);
+    if(!blocked) {
+      if(infinite) recipeReceipt=undefined;
+      juice.keep(root,()=>{root.innerHTML='';});if(!hasAudioDirector(audio as object)) audio.resumeAll();previousStatus=status;return;
+    }
     input.reset();
     if(!isMenu&&!hasAudioDirector(audio as object)) audio.pauseAll();
     const settings = () => context.settings?.render()??legacySettings();
-    if(!isMenu&&!graphicsBlocked&&!secondary&&(!infinite||status==='paused')) {
+    if(!isMenu&&!graphicsBlocked&&!secondary) {
       root.innerHTML=systemScreen('Preparing interface','Loading expedition controls…');
       secondaryLoad??=import('./templates').then(module=>{secondary=module;syncScreen(true);}).catch(()=>{
         root.innerHTML=systemScreen('Interface interrupted','Reload to restore your last checkpoint.',{id:'recover',label:'Reload game'});bindActions(root);
@@ -526,7 +516,7 @@ export function createScreens(context: ScreenContext) {
       shownStationLinks.clear();
       stationOfferState=game.expedition.run.phase==='starting-boon'?'unseen':'unknown';
     }
-    if (!infinite&&!graphicsBlocked&&status==='reward') for(const offer of game.rewardOffers)
+    if (!graphicsBlocked&&status==='reward') for(const offer of game.rewardOffers)
       if(offer.station&&isStationLinkId(offer.station))shownStationLinks.add(offer.station);
     let html: string;
     if(graphicsBlocked) {
@@ -537,12 +527,11 @@ export function createScreens(context: ScreenContext) {
       html=`<section class="panel recovery-panel" aria-labelledby="recovery-title"><h2 id="recovery-title">${restoring?'Restoring graphics…':'Graphics Restored'}</h2><p role="status">${message}</p><button id="graphics-continue" class="primary" ${restoring?'disabled':''}>${recoveryStatus==='paused'||recoveryStatus==='playing'?'Return to pause':'Continue'}</button><button id="recover" class="secondary">Reload game</button></section>`;
     }
     else if(setup.open) html=setup.render(getInfiniteBest(game) ? survivalTime(getInfiniteBest(game)) : '––:––');
-    else if(infinite&&status==='reward') html=infiniteDraft(infinite,survivalTime(game.elapsed),game.combat.snapshot.health);
-    else if(infinite&&status==='dead') html=infiniteResults(infinite,survivalTime(game.elapsed),survivalTime(getInfiniteBest(game)),getRunStats(game));
+    else if(infinite&&status==='dead') html=infiniteResults(infinite,survivalTime(game.elapsed),survivalTime(getInfiniteBest(game)),getRunStats(game),secondary!.buildIcons(game,true));
     else if(difficultyOpen) html=difficultyCards();
     else if(isMenu) html=titleScreen(game,settingsOpen?settings():'',settingsOpen,creditsOpen,controlsOpen,continuation,fieldRecord);
     else if(status==='paused') html=secondary!.pauseScreen(game,pauseTab,pauseTab==='settings'?settings():'',context.graphicsLost());
-    else if(status==='reward') html=(game.rewardOffers.length||game.node.reward==='upgrade'||game.node.reward==='rare-upgrade')?secondary!.draftScreen(game,installedBonus?.node===game.node.id?installedBonus.offer:undefined,fieldRecord):secondary!.shopScreen(game);
+    else if(status==='reward') html=(game.rewardOffers.length||game.node.reward==='upgrade'||game.node.reward==='rare-upgrade')?secondary!.draftScreen(game,installedBonus?.node===game.node.id?installedBonus.offer:undefined,infinite?undefined:fieldRecord):secondary!.shopScreen(game);
     else if(status==='route') html=game.node.templateId==='manual-control-chamber'?secondary!.destroyScreen():secondary!.routeScreen(game,selectedRoute);
     else html=secondary!.resultsScreen(game,fieldRecord,fieldChange,stationOfferState,shownStationLinks);
     if (!infinite && status === 'paused' && pauseTab === 'settings' && !graphicsBlocked) {
@@ -554,7 +543,7 @@ export function createScreens(context: ScreenContext) {
       const record = clearRoomRecord(game);
       if (record) html = html.replace(/(<section[^>]*>)/, '$1' + record);
     }
-    if(!infinite&&!graphicsBlocked&&recipeReceipt?.revision===game.roomRevision&&(status==='route'||status==='reward'||status==='complete')) {
+    if(!graphicsBlocked&&recipeReceipt?.revision===game.roomRevision&&(status==='route'||status==='reward'||status==='complete')) {
       html=html.replace(/(<section[^>]*>)/,`$1<p class="division-comms recipe-complete-receipt" data-logistics="${recipeReceipt.logistics}" role="status"><b>Recipe complete</b> · ${escapeHtml(recipeReceipt.name)} taken.</p>`);
     }
     if(!infinite&&!setup.open&&game.checkpointWarning&&status!=='paused') html=html.replace(/<\/(main|section)>$/,`<p class="save-note" role="status">${escapeHtml(game.checkpointWarning)}</p></$1>`);
@@ -572,14 +561,7 @@ export function createScreens(context: ScreenContext) {
     if (stock && nextStock) nextStock.scrollTop = stock.scrollTop;
     const focusReplacement=focusId?root.querySelector<HTMLElement>(`[id="${focusId}"]`)
       : deal && focusedCard ? root.querySelector<HTMLElement>(`[data-draft-id="${CSS.escape(deal)}"] [data-mutation="${CSS.escape(focusedCard.dataset.mutation!)}"]`) : null;
-    const draftPanel = root.querySelector<HTMLElement>('.infinite-draft');
-    const draftId = draftPanel?.dataset.rewardStep ?? '';
-    if (draftPanel && draftId !== activeInfiniteDraft) {
-      playUiCue(audio, infinite?.draft === 'elite' ? 'capstone-reveal' : 'draft-reveal');
-      draftPanel.tabIndex = -1;
-      draftPanel.focus({preventScroll:true});
-    }
-    else if(!graphicsBlocked&&pendingHandling) showHandling(root);
+    if(!graphicsBlocked&&pendingHandling) showHandling(root);
     else if(!infinite&&status==='dead'&&status!==previousStatus&&!graphicsBlocked) (root.querySelector<HTMLElement>('#start.primary')??root.querySelector<HTMLElement>('#retry-rig'))?.focus({preventScroll:true});
     else if (stock && nextStock && (active===stock || focusId?.startsWith('purchase-'))) {
       const replacement = active===stock ? nextStock : focusReplacement && !focusReplacement.matches(':disabled')
@@ -598,8 +580,7 @@ export function createScreens(context: ScreenContext) {
         root.querySelector<HTMLElement>('button:not(:disabled), a[href], [tabindex="0"]')?.focus({preventScroll:true});
       }
     }
-    if(!graphicsBlocked) activeInfiniteDraft=draftId;
-    if(!infinite&&status!==previousStatus&&status==='reward'&&game.rewardOffers.length) revealDraft();
+    if(!graphicsBlocked&&status!==previousStatus&&status==='reward'&&game.rewardOffers.length) revealDraft();
     previousStatus=status;
   }
 
@@ -663,29 +644,23 @@ export function createScreens(context: ScreenContext) {
     if(target?.matches('input, select, textarea, [contenteditable="true"]')) return;
     // Match gameplay's physical letter/digit bindings across keyboard layouts.
     const shortcut=event.code ? /^Digit[1-9]$/.test(event.code) ? event.code.slice(-1) : event.code==='KeyR' ? 'r' : event.code==='KeyX' ? 'x' : '' : event.key.toLowerCase();
-    if(setup.open || status==='reward'&&getInfinite(game)) {
-      const cards = [...root.querySelectorAll<HTMLButtonElement>('[data-infinite-rig], [data-infinite-offer]')];
+    if(setup.open) {
+      const cards = [...root.querySelectorAll<HTMLButtonElement>('[data-infinite-rig]')];
       const index = cards.indexOf(target as HTMLButtonElement);
       const step = ['ArrowLeft','ArrowUp'].includes(event.key) ? -1 : ['ArrowRight','ArrowDown'].includes(event.key) ? 1 : 0;
-      if (setup.open && event.key === 'Enter' && target?.matches('[data-infinite-rig][aria-pressed=true]')) {
+      if (event.key === 'Enter' && target?.matches('[data-infinite-rig][aria-pressed=true]')) {
         event.preventDefault();
         el('infinite-begin')?.click();
-      } else if (!setup.open && shortcut === 'r') {
-        event.preventDefault();
-        if (!event.repeat) el('infinite-reroll')?.click();
-      } else if (!setup.open && (event.code === 'KeyI' || event.key.toLowerCase() === 'i')) {
-        const summary = root.querySelector<HTMLElement>('.result-details summary');
-        if (summary) {event.preventDefault();summary.focus();summary.click();}
       } else if (/^[1-4]$/.test(shortcut)) {
         event.preventDefault();
         const card = cards[Number(shortcut)-1];
         card?.focus();
         card?.click();
-      } else if (step && cards.length && (index >= 0 || !setup.open)) {
+      } else if (step && index >= 0) {
         event.preventDefault();
-        const next = index < 0 ? (step > 0 ? 0 : cards.length-1) : (index+step+cards.length)%cards.length;
+        const next = (index+step+cards.length)%cards.length;
         cards[next].focus();
-        if (setup.open) cards[next].click();
+        cards[next].click();
       }
       return;
     }

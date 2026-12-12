@@ -54,7 +54,7 @@ export class InfiniteDirector {
   private nextSupport = 12_000;
   private pack = 0;
   private axis = 0;
-  private readonly hatches: Point[];
+  private reorient = false;
 
   // EnemySystem samples these values on spawn. Existing bodies keep their pace.
   readonly balance = {
@@ -62,11 +62,16 @@ export class InfiniteDirector {
     specials: true, chargeWindupMs: 950, chargeInitialCooldownMs: 1200,
   };
 
-  constructor(private readonly seed: number, private readonly geometry: ExpeditionGeometry) {
+  constructor(private readonly seed: number, private geometry: ExpeditionGeometry) {
     this.formations = deal(FORMATIONS, seed, 0);
     this.phase = this.formations[0];
     this.hunters = deal(HUNTERS, seed ^ 0x57415244, 0);
-    this.hatches = geometry.breaches.map(b => ({ x: b.x + (b.facing === 'east' ? 56 : -56), y: b.y }));
+  }
+
+  /** Preserve the wave, telegraphs and available spawn budget across seams. */
+  setGeometry(geometry: ExpeditionGeometry) {
+    this.geometry = geometry;
+    this.reorient = true;
   }
 
   get snapshot() {
@@ -90,7 +95,7 @@ export class InfiniteDirector {
     if (phase !== this.phase || this.pack === 0) {
       this.phase = phase;
       this.nextPack = this.elapsed;
-      this.axis = this.heading(player);
+      this.reorient = true;
     }
 
     // Keep the advertised target through the native warning, including any
@@ -105,25 +110,31 @@ export class InfiniteDirector {
       }
     }
     if (phase === 'Regroup' || this.elapsed < this.nextPack) return NONE;
+    if (this.reorient) {
+      this.axis = this.heading(player);
+      this.reorient = false;
+    }
     const hunt = !this.announced && this.elapsed >= this.nextElite - ELITE_WARNING_MS;
 
     const minutes = this.elapsed / 60_000;
-    this.balance.speed = 1 + Math.min(1, minutes * .062 + Math.max(0, minutes - 5) * .056);
+    this.balance.speed = 1 + Math.min(1, minutes * .05 + Math.max(0, minutes - 5) * .06);
     const arrivals: Arrival[] = [];
     let occupied = enemies.activeCount + enemies.reservedCount;
     for (const request of pending) occupied += slots(request.type);
-    const room = Math.min(SLOT_LIMIT - 4, 24 + Math.floor(minutes * 9)) - occupied;
+    const room = Math.min(SLOT_LIMIT - 4, 20 + Math.floor(minutes * 7)) - occupied;
     const opening = this.pack === 0;
-    const size = opening ? 8 : Math.min(10, 5 + Math.floor(minutes));
-    const rate = Math.min(12, 3.2 + 1.4 * minutes) * (phase === 'Elite hunt' ? .6 : within >= 24_000 ? 1.35 : 1);
-    this.nextPack = this.elapsed + (opening ? 1150 : size * 1000 / rate);
+    // The opening build has only its story starter. Grow pack pressure before
+    // durability, giving the first few rewards time to shape a viable build.
+    const size = opening ? 6 : Math.min(10, 4 + Math.floor(minutes));
+    const rate = Math.min(12, 2.2 + .7 * minutes) * (phase === 'Elite hunt' ? .6 : within >= 24_000 ? 1.35 : 1);
+    this.nextPack = this.elapsed + (opening ? 1650 : size * 1000 / rate);
     this.pack++;
 
     // At saturation, discard a missed pack instead of banking a lethal backlog.
     // The four reserved slots always fit the next hunter and its possible brood.
     if (room <= 0 && !hunt) return arrivals;
     const live = enemies.snapshot.enemies;
-    const growth = 1 + .24 * minutes + .065 * minutes ** 2;
+    const growth = 1 + .1 * minutes + .018 * minutes ** 2;
     if (hunt) {
       const type = this.hunters[0];
       if (occupied + slots(type) > SLOT_LIMIT) return arrivals;
@@ -145,13 +156,13 @@ export class InfiniteDirector {
         const family = this.support(roll);
         const count = live.filter(e => e.type === family).length + pending.filter(e => e.type === family).length;
         if (count < SUPPORT_LIMIT[family] && slots(family) <= remaining) type = family;
-        this.nextSupport = this.elapsed + Math.max(1250, 4900 - minutes * 1150);
+        this.nextSupport = this.elapsed + Math.max(1500, 5600 - minutes * 800);
       }
       const angle = opening ? this.axis + TAU * i / size : this.direction(i, size, player);
       const distance = opening ? 300 + roll % 120 : 425 + roll % 195;
       const point = this.ingress(player, angle, distance, enemyBodyRadius(type), live, pending, opening, arrivals);
       if (!point) continue;
-      const fodder = type === 'crawler' && (opening || (roll >>> 16) % 100 >= Math.min(66, 6 + minutes * 13));
+      const fodder = type === 'crawler' && (opening || (roll >>> 16) % 100 >= Math.min(66, 6 + minutes * 9));
       arrivals.push({
         ...point, type, elite: false, delay: (fodder ? 330 : 550) + i * 55,
         options: {
@@ -204,10 +215,11 @@ export class InfiniteDirector {
     const target = { x: player.x + Math.cos(angle) * distance, y: player.y + Math.sin(angle) * distance };
     let hatch: Point | undefined;
     let best = Infinity;
-    for (const p of this.hatches) {
+    for (const p of this.geometry.breaches) {
       const d = distanceSquared(target, p);
-      if (d >= best || distanceSquared(player, p) < 400 ** 2 || !clear(p)) continue;
-      hatch = p;
+      const range = distanceSquared(player, p);
+      if (d >= best || range < 400 ** 2 || range > 650 ** 2 || !clear(p)) continue;
+      hatch = { x: p.x, y: p.y };
       best = d;
     }
     if (!opening && best < 170 ** 2) return hatch;

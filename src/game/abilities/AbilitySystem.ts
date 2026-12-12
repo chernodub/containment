@@ -396,12 +396,18 @@ export class AbilitySystem {
     this.cached = null;
   }
 
+  /** Infinite can begin a new reward stage during an active cast. */
+  resetOverdriveLimit(): void {
+    this.overdriveUses = 0;
+    this.cached = null;
+  }
+
   /** Clear casts, zones and deployables at a boundary; preserve the run's Overdrive meter. */
   resetRoom(): void {
     this.casts.length = this.zones.length = this.deployables.length = this.afterquakes.length = 0;
     this.tethers.length = 0; this.shardDepth = 0;
     this.dash = null; this.immune = this.dashImmune = 0; this.blitzTimer = 0; this.aimPoint = null; this.movement.x = this.movement.y = 0;
-    this.overdriveUses = 0;
+    this.resetOverdriveLimit();
     this.staticRecovery.clear();
     this.previousTargets.clear(); this.currentTargetIds.clear(); this.hasPreviousMarine = false; this.placementCache = null;
     for (const state of Object.values(this.states)) { state.cooldowns.length = 0; state.cast = state.active = 0; }

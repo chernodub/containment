@@ -26,7 +26,7 @@ function buildDeckLighting(t:RoomTemplate,pools:readonly T.Vector4[],exitGain:nu
   const hull = t.boundary ?? [{x: 0, y: 0}, {x: t.width, y: 0}, {x: t.width, y: t.height}, {x: 0, y: t.height}];
   const xs = hull.map(p => p.x / 32), zs = hull.map(p => p.y / 32);
   const x0 = Math.min(...xs), z0 = Math.min(...zs), width = Math.max(...xs) - x0, depth = Math.max(...zs) - z0;
-  const segments = [hull, ...t.voids ?? []].flatMap(p => p.map((a, i) => {
+  const segments = t.arenaSeed !== undefined ? [] : [hull, ...t.voids ?? []].flatMap(p => p.map((a, i) => {
     const b = p[(i + 1) % p.length];
     return [a.x / 32, a.y / 32, (b.x - a.x) / 32, (b.y - a.y) / 32];
   }));

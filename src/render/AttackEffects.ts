@@ -28,7 +28,7 @@ export type AttackFeedback={
  shockwave?:(event:{position:T.Vector3;radius:number;strength:number;duration:number})=>void;
 };
 type Particle={variant?:number;liquid?:boolean;wall?:T.Vector3;growth?:number;aspect?:number;direction?:number;p:T.Vector3;v:T.Vector3;color:T.Color;age:number;life:number;size:number;stretch:number;spin:number;rotation:number;gravity:number;ground:boolean;dim?:number};
-type Pulse={p:T.Vector3;color:T.Color;age:number;life:number;radius:number;angle:number;slash:boolean;stable:boolean;arrival?:boolean;dim?:number};
+type Pulse={p:T.Vector3;color:T.Color;age:number;life:number;radius:number;angle:number;slash:boolean;stable:boolean;arrival?:boolean;leak?:boolean;dim?:number};
 /** Ease warning-priority dimming so effects crossing a warning edge, or a warning starting/ending, never blink. */
 const easeDim=(current:number|undefined,target:number,dt:number)=>current===undefined?target:Math.abs(target-current)<.005?target:current+(target-current)*Math.min(1,dt*10);
 export const EFFECT_LIMITS={glow:360,smoke:80,debris:80,pulses:24,decals:64,beams:320,fire:16} as const;
@@ -74,6 +74,7 @@ else if(style>5.5){
  // Merge the capsule footprints before inking their perimeter. A group
  // shares the longitudinal front of its earliest commitment.
  float fill=0.,core=0.,key=0.,pulseInk=0.,queuedInk=0.,laneBoundary=1e4;
+ float leakRim=0.,leakTeeth=0.,leakBase=0.,leakFill=0.;
  for(int i=0;i<57;i++){
   if(i>=warningCount)break;
   vec4 o=warningOrigin[i],sz=warningSize[i],tm=warningTime[i];
@@ -89,6 +90,19 @@ else if(style>5.5){
   }
   if(boundary>.08)continue;
   if(tm.z<0.){queuedInk=max(queuedInk,.18*(1.-smoothstep(.008,.028,abs(boundary))));continue;}
+  if(tm.z>1.5){
+   // Acid vents are fixed from the first warning frame. Reuse the live
+   // pool's orange teeth and black backing at the exact damage perimeter.
+   float depth=-boundary;
+   float tooth=abs(fract(atan(q.y,q.x)*2.864789+.5)-.5);
+   float teeth=smoothstep(.08,.105,depth)*(1.-smoothstep(.27,.30,depth+tooth*.63));
+   float rim=1.-smoothstep(.028,.052,abs(depth));
+   leakRim=max(leakRim,rim);
+   leakTeeth=max(leakTeeth,teeth);
+   leakBase=max(leakBase,1.-smoothstep(.077,.102,abs(depth-.025)));
+   leakFill=max(leakFill,smoothstep(0.,.04,depth)*(.075+.095*tm.x)*warningFillScale);
+   continue;
+  }
   int leader=int(tm.w);
   bool primary=leader==primaryWarning || i==primaryWarning;
   float pulse=primary ? sin(3.14159*clamp(warningTime[max(0,primaryWarning)].y/.2,0.,1.))*flashScale : 0.;
@@ -125,6 +139,11 @@ else if(style>5.5){
  color=mix(color,mix(ember,primaryEmber,clamp(pulseInk+.35,0.,1.)),clamp(core*1.8,0.,1.));
  alpha=max(max(ink,hullInk),core);
  if(queuedInk>alpha){color=vec3(.38,.13,.10);alpha=queuedInk;}
+ if(leakFill>alpha){color=vec3(.63,.10,.018);alpha=leakFill;}
+ if(leakBase>alpha){color=vec3(.018,.008,.004);alpha=.92*leakBase;}
+ float ventInk=max(leakRim,leakTeeth);
+ color=mix(color,mix(vec3(1.,.24,.035),vec3(1.,.50,.075),leakTeeth),ventInk);
+ alpha=max(alpha,.96*ventInk);
 
 }
 else if(style>4.5){
@@ -334,7 +353,7 @@ export class AttackEffects {
   this.warningOwners[i]=owner;
   this.warningFamilies[i]=family;
   this.warningOrigins[i].set(x,z,Math.cos(angle),Math.sin(angle));
-  this.warningSizes[i].set(radius,length,arc,kind);this.warningTimes[i].set(progress,Math.max(0,remaining)/1000,outlineOnly?-1:heavy?1:0,0);this.unionCount.value++;
+  this.warningSizes[i].set(radius,length,arc,kind);this.warningTimes[i].set(progress,Math.max(0,remaining)/1000,outlineOnly?-1:family==="leak"?2:heavy?1:0,0);this.unionCount.value++;
   const shape=this.warningMarineShape;
   shape.kind=kind===1?'line':'cone';shape.range=kind===1?length:radius;shape.width=radius*2;shape.halfAngle=arc;
   const hits=kind===0?Math.hypot(marineX-x,marineZ-z)<=radius+marineRadius:
@@ -349,7 +368,7 @@ export class AttackEffects {
   if(this.priorityCamera){let l=1,r=-1,t=1,b=-1;for(let k=0;k<4;k++){const p=this.priorityPoint.set(k&1?maxX:minX,.04,k&2?maxZ:minZ).project(this.priorityCamera);l=Math.min(l,p.x);r=Math.max(r,p.x);t=Math.min(t,p.y);b=Math.max(b,p.y);}
    const area=Math.max(0,Math.min(1,r)-Math.max(-1,l))*Math.max(0,Math.min(1,b)-Math.max(-1,t))*.25;
    const urgency=1-T.MathUtils.smoothstep(Math.max(0,remaining)/1000,.055,.30);
-   this.warningCoverage+=area*T.MathUtils.lerp(.012,heavy?.08:.06,urgency);
+   this.warningCoverage+=family==="leak"?area*.17:area*T.MathUtils.lerp(.012,heavy?.08:.06,urgency);
   }
  }
  private warningRoot(i:number):number{while(this.warningParents[i]!==i)i=this.warningParents[i];return i;}
@@ -482,13 +501,17 @@ export class AttackEffects {
   item.spin=list===this.decals?0:(Math.random()-.5)*(list===this.smoke?.9:12)*(this.options.reducedMotion?.2:1);item.rotation=rotation??Math.random()*6.28;item.gravity=gravity;item.ground=list===this.decals;
   item.liquid=false;item.wall=undefined;item.growth=undefined;item.aspect=undefined;item.direction=undefined;item.variant=list===this.decals?1:undefined;item.dim=undefined;list.push(item);return item;
  }
- private pulse(p:T.Vector3,color:number,radius:number,life:number,angle=0,slash=false,stable=false,arrival=false){
+ private pulse(p:T.Vector3,color:number,radius:number,life:number,angle=0,slash=false,stable=false,arrival=false,leak=false){
   if(this.pulses.length>=EFFECT_LIMITS.pulses){
    const friendly=this.pulses.findIndex(item=>!item.stable);
    if(friendly>=0)this.pulses.splice(friendly,1);
-   else if(stable)this.pulses.shift();else return;
+   else if(stable){
+    const expendable=this.pulses.findIndex(item=>!item.leak);
+    if(expendable<0)return;
+    this.pulses.splice(expendable,1);
+   }else return;
   }
-  this.pulses.push({p:p.clone(),color:new T.Color(color),radius,life,age:0,angle,slash,stable,arrival});
+  this.pulses.push({p:p.clone(),color:new T.Color(color),radius,life,age:0,angle,slash,stable,arrival,leak});
  }
  shot(p:T.Vector3,angle:number,id:WeaponId){
   if(this.disposed)return;
@@ -690,7 +713,7 @@ export class AttackEffects {
    }
    p.y=.035;const life=(e.durationMs??650)/1000;
    // A warning always shows its complete hit radius, never an expanding approximation.
-   this.pulse(p,0xb84a32,(e.radius??38)/32,life,0,false,true,true);
+   this.pulse(p,0xb84a32,(e.radius??38)/32,life,0,false,true,!e.leak,e.leak);
    if(e.targetX!==undefined&&e.targetY!==undefined){const target=new T.Vector3(e.targetX/32,.04,e.targetY/32);this.pulse(target,0xb84a32,.8,life,0,false,true);const direction=target.clone().sub(p);for(let i=0;i<12;i++)this.particle(this.glow,EFFECT_LIMITS.glow,p.clone().addScaledVector(direction,i/12),0xb84a32,.045,life);}
    return;
   }
@@ -952,7 +975,7 @@ export class AttackEffects {
   this.drawParticles(this.glow,this.glowMesh,dt,camera,'glow');this.drawParticles(this.smoke,this.smokeMesh,dt,camera,'smoke');this.drawParticles(this.debris,this.debrisMesh,dt,camera,'debris');this.drawParticles(this.decals,this.decalMesh,dt,camera,'decal');
   this.boons.update(dt,game,this.warningFrustum,this.options.tier==='low',!!this.options.reducedMotion,this.options.flashIntensity??1);
   this.primaryWarning.value=-1;this.unionCount.value=0;this.warningCoverage=0;this.warningMinX=this.warningMinZ=Infinity;this.warningMaxX=this.warningMaxZ=-Infinity;
-  let ring=0,slash=0;for(const pulse of this.pulses){pulse.age+=dt;if(pulse.age>=pulse.life)continue;if(pulse.stable){if(this.warningVisible(pulse.p.x,pulse.p.z,pulse.radius))this.queueWarning(pulse.p.x,pulse.p.z,pulse.radius,0,0,0,0,pulse.age/pulse.life,(pulse.life-pulse.age)*1000,pulse.radius>2,marineX,marineZ,marineRadius);continue;}
+  let ring=0,slash=0;for(const pulse of this.pulses){pulse.age+=dt;if(pulse.age>=pulse.life)continue;if(pulse.stable){if(this.warningVisible(pulse.p.x,pulse.p.z,pulse.radius))this.queueWarning(pulse.p.x,pulse.p.z,pulse.radius,0,0,0,0,pulse.age/pulse.life,(pulse.life-pulse.age)*1000,pulse.radius>2,marineX,marineZ,marineRadius,pulse.leak?"leak":"");continue;}
    const t=pulse.age/pulse.life,mesh=pulse.slash?this.slashMesh:this.pulseMesh,index=pulse.slash?slash++:ring++;
    this.dummy.position.copy(pulse.p);this.dummy.rotation.set(-Math.PI/2,0,-pulse.angle);this.dummy.scale.setScalar(pulse.radius*(pulse.slash?.65+t*.35:.15+t*.85));this.dummy.updateMatrix();mesh.setMatrixAt(index,this.dummy.matrix);mesh.setColorAt(index,pulse.color);(mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(index,0);(mesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(index,(1-t)*(pulse.dim=easeDim(pulse.dim,this.warningNear(pulse.p.x,pulse.p.z,pulse.radius)?.20:.8,dt)));
   }

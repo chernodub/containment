@@ -8,21 +8,17 @@ This repository (`chernodub/containment`) integrates and ships from `main` (fork
 
 ## Infinite
 
-Choose **Infinite** on the title screen, pick a rig and deploy. Each seed builds one continuous survival arena from the ship's existing equipment and deck kits. The layout, formations and boon rolls use separate seeded sequences. Retry the same seed to try a different build, shuffle for a fresh deck, or play the shared daily seed that changes at midnight UTC.
+Choose **Infinite** on the title screen, select a Division liaison and open the Starting Cache. You start with Thruster Evade, a rifle and your choice of one of three Tacticals. Your liaison guarantees one of those offers.
 
-**You control firing and powers by default.** Aim with the mouse and hold the left button to fire, or hold Space for assisted fire. Use Q and F for powers, Shift to dash and V for Overdrive. Auto-fire and auto-cast are separate options in setup and pause. Your starting rifle has unlimited reserves and still needs to reload.
+The ship grows as you move. Each sector’s cover, equipment and passages come from its coordinates and the run seed. Walk back and you’ll find the same layout. The HUD shows your current area and coordinates relative to the starting sector. Retry a seed to try a different build, shuffle for a fresh map or play the shared daily seed that changes at midnight UTC.
 
-- Kills earn XP immediately. Collect a cyan shard to earn that XP again. Follow the gold arrow to a timed supply drop to collect every loose shard and restock a grenade.
-- Each level pauses the fight for a choice of three boons. Use 1–3 to pick, I to inspect your build or R to reroll. Elite kills grant a separate draft, up to 15 HP and a reroll. You can bank two rerolls.
-- Two linked weapons can fire with your gun. Take one to rank 3 and find its matching infusion to unlock a fourth-rank evolution in an elite draft. You can fit two cross-links per run.
-- Each 45-second wave changes the attack pattern. Watch for the first elite at 35 seconds, then one per wave. Keep moving when the acid warning appears.
+**You control firing and powers by default.** Aim with the mouse and hold the left button to fire, or hold Space for assisted fire. Use Q and F for installed powers, Shift to dash and V for Overdrive. Auto-fire and auto-cast are separate options in setup and pause. Weapons have unlimited reserves and still need to reload.
 
-| Linked weapon | Infusion | Evolution |
-| --- | --- | --- |
-| Arc Lance | Lightning Rod | Thunderhead |
-| Flak Halo | Wall Slam | Hullbreaker |
-| Sunspot | Incendiary | Solar Flare |
-| Cold Front | Cryogenic | Deep Freeze |
+- Kills give XP immediately. Collect a cyan shard to earn that XP again. The gold arrow leads to a timed supply drop that collects all loose shards and restocks a grenade.
+- Levels follow the story expedition’s progression, including its Caches, handling choices, station recipes, Cross-links, Modules and service stops. Per-room perk limits refresh after each earned level. An Install bonus can grant another pick in the same Cache. Open Loadout from pause to review your build and pin a recipe.
+- XP carries over. After the first earned level, you have at least 30 seconds of play before the next level. A full meter shows how long until the next choice.
+- Each 45-second wave changes the attack pattern. The first elite arrives at 35 seconds. Killing an elite collects loose shards, pays 40 credits and restores up to 15 HP. Keep moving when the acid warning appears.
+- After the last supply stop, the late progression repeats with fresh offers. You keep your build and stay in the fight.
 
 Infinite is a single life. Defeat records your best survival time on this device. Leaving ends the run and preserves your expedition checkpoint.
 

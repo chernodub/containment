@@ -7,6 +7,8 @@ import {clearPolygonTopology} from './polygonGeometry';
 import {paritySafeVoids} from './voidParity';
 
 export type ExpeditionGeometry = Readonly<{
+  /** Seamless rectangular floor with a movable origin and wide cover lanes. */
+  streaming?: boolean;
   bounds: Rect;
   boundary?: readonly Point[];
   voids?: readonly (readonly Point[])[];
@@ -30,24 +32,28 @@ export function createExpeditionGeometry(node: RunNode): ExpeditionGeometry {
   return createRoomTemplateGeometry(expeditionTemplate(node),node.id);
 }
 
-/** Shared pure construction also lets authoring checks inspect an unregistered plan. */
-export function createRoomTemplateGeometry(template:RoomTemplate,nodeId:string):ExpeditionGeometry {
+/** Streamed plans already have world-space contents. Their bounds follow the
+ * loaded window, while authored story plans keep their fixed (0, 0) origin. */
+export function createRoomTemplateGeometry(template:RoomTemplate,nodeId:string,origin?:Point):ExpeditionGeometry {
   const { width, height } = template;
-  const bounds = Object.freeze({ x: 0, y: 0, width, height });
+  const x = origin?.x ?? 0, y = origin?.y ?? 0;
+  const bounds = Object.freeze({ x, y, width, height });
   const boundaryWalls = Object.freeze([
-    { x: -32, y: -32, width: width + 64, height: 32 },
-    { x: -32, y: height, width: width + 64, height: 32 },
-    { x: -32, y: 0, width: 32, height },
-    { x: width, y: 0, width: 32, height },
+    { x: x - 32, y: y - 32, width: width + 64, height: 32 },
+    { x: x - 32, y: y + height, width: width + 64, height: 32 },
+    { x: x - 32, y, width: 32, height },
+    { x: x + width, y, width: 32, height },
   ].map(rect => Object.freeze(rect)));
-  const bossSpawn = Object.freeze({ x: width / 2, y: height / 2 });
+  const bossSpawn = Object.freeze({ x: x + width / 2, y: y + height / 2 });
   const breaches: readonly FacilityBreach[] = Object.freeze(template.breaches.map((point, index) => Object.freeze({
     ...point, id: `${nodeId}:breach-${index}`, unlockWave: 0,
     // Existing HordeRuntime adds a 56-unit inward offset. All corners face inward.
-    facing: point.x < width / 2 ? 'east' as const : 'west' as const,
+    facing: point.x < bossSpawn.x ? 'east' as const : 'west' as const,
   })));
+  const streaming = template.arenaSeed !== undefined;
+  const furnishings = streaming ? [] : shipInteriorFurnishings(template).flatMap(f => f.colliders);
   return Object.freeze({
-    bounds, boundaryWalls, blockers: Object.freeze([...boundaryWalls, ...template.obstacles,...(template.incidentObstacles??[]),...shipInteriorFurnishings(template).flatMap(f=>f.colliders)]),
+    streaming, bounds, boundaryWalls, blockers: Object.freeze([...boundaryWalls, ...template.obstacles,...(template.incidentObstacles??[]), ...furnishings]),
     boundary: template.boundary, voids: paritySafeVoids(template.voids),
     breaches, playerSpawn: template.spawn, exitPoint: template.exit, bossSpawn,
     queenArena: Object.freeze({ ...bounds, roomId: nodeId, safeCenter: bossSpawn, safeRadius: 180 }),
@@ -57,7 +63,8 @@ export function createRoomTemplateGeometry(template:RoomTemplate,nodeId:string):
 export function canOccupyExpedition(geometry: ExpeditionGeometry, point: Point, radius: number): boolean {
   if (!Number.isFinite(point.x)||!Number.isFinite(point.y)||!Number.isFinite(radius)||radius < 0) return false;
   if (!fitsBounds(geometry.bounds, point, radius)) return false;
-  if (!clearPolygonTopology(geometry,point,point,radius)) return false;
+  // The streaming boundary is exactly its convex AABB.
+  if (!geometry.streaming && !clearPolygonTopology(geometry,point,point,radius)) return false;
   const radiusSquared = radius * radius;
   const blockers = geometry.blockers;
   for (let i = 0; i < blockers.length; i++) {
@@ -79,7 +86,7 @@ function overlapsBlocker(point: Point, rect: Rect, radius: number, radiusSquared
 
 export function hasClearExpeditionShot(geometry: ExpeditionGeometry, from: Point, to: Point): boolean {
   if (!fitsBounds(geometry.bounds, from, 0) || !fitsBounds(geometry.bounds, to, 0)
-    || !clearPolygonTopology(geometry, from, to)) return false;
+    || (!geometry.streaming && !clearPolygonTopology(geometry, from, to))) return false;
   const minX = Math.min(from.x, to.x), maxX = Math.max(from.x, to.x);
   const minY = Math.min(from.y, to.y), maxY = Math.max(from.y, to.y);
   const blockers = geometry.blockers;
@@ -95,7 +102,7 @@ export function canTraverseExpedition(geometry: ExpeditionGeometry, from: Point,
   if (!fitsBounds(geometry.bounds, from, radius) || !fitsBounds(geometry.bounds, to, radius)) return false;
   // The continuous polygon query already checks both endpoints and includes
   // their distances to each nearby edge.
-  if (!clearPolygonTopology(geometry, from, to, radius)) return false;
+  if (!geometry.streaming && !clearPolygonTopology(geometry, from, to, radius)) return false;
   const minX = Math.min(from.x, to.x) - radius, maxX = Math.max(from.x, to.x) + radius;
   const minY = Math.min(from.y, to.y) - radius, maxY = Math.max(from.y, to.y) + radius;
   const dx = to.x - from.x, dy = to.y - from.y, lengthSquared = dx * dx + dy * dy;

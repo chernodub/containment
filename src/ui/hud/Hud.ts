@@ -68,7 +68,7 @@ function setHudProperty(style:CSSStyleDeclaration,name:string,value:string):void
 }
 /** Cached DOM snapshots; events and frame ticks feed bounded presentation pools. */
 export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud: () => void, preferences: () => HudPreferences = () => ({ combatText: true, radar: false }), storage: Pick<Storage,'getItem'|'setItem'> | null = null): HudController {
-    const ids = ['infinite-cache', 'infinite-direction', 'infinite-cache-name', 'infinite-range', 'infinite-hunter', 'infinite-health', 'infinite-hud', 'infinite-clock', 'infinite-time', 'infinite-kills', 'infinite-level', 'infinite-xp', 'infinite-meter', 'infinite-fill', 'infinite-wave', 'infinite-elite', 'hud', 'suit-vitals', 'story-hud', 'story-status', 'room-objective', 'story-presentation', 'story-line', 'health', 'armor', 'hp-bar', 'hp-lag', 'armor-bar', 'armor-lag', 'weapon-name', 'current-weapon-icon', 'magazine', 'reserve', 'reload-label', 'reload-bar', 'depth-label', 'room-name', 'room-condition', 'room-hazard', 'hazard-cost', 'hazard-return', 'boss-hud', 'boss-phase', 'boss-bar', 'build-strip', 'credits', 'medkit-count', 'grenade-count', 'encounter-count', 'vital-state', 'ability-bar'] as const;
+    const ids = ['infinite-sector', 'infinite-coordinates', 'infinite-cache', 'infinite-direction', 'infinite-cache-name', 'infinite-range', 'infinite-hunter', 'infinite-health', 'infinite-hud', 'infinite-clock', 'infinite-time', 'infinite-kills', 'infinite-level', 'infinite-xp', 'infinite-meter', 'infinite-fill', 'infinite-wave', 'infinite-elite', 'hud', 'suit-vitals', 'story-hud', 'story-status', 'room-objective', 'story-presentation', 'story-line', 'health', 'armor', 'hp-bar', 'hp-lag', 'armor-bar', 'armor-lag', 'weapon-name', 'current-weapon-icon', 'magazine', 'reserve', 'reload-label', 'reload-bar', 'depth-label', 'room-name', 'room-condition', 'room-hazard', 'hazard-cost', 'hazard-return', 'boss-hud', 'boss-phase', 'boss-bar', 'build-strip', 'credits', 'medkit-count', 'grenade-count', 'encounter-count', 'vital-state', 'ability-bar'] as const;
     let layoutDirty = true;
     const nodes = Object.fromEntries(ids.map(id => [id, el(id)])) as Record<typeof ids[number], HTMLElement>;
     // Font/content/CSS changes can resize a panel without resizing the canvas.
@@ -393,7 +393,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         else if (s.activeRemainingMs > 0)
             value = seconds(s.activeRemainingMs);
         else if (overdrive)
-            value = snapshot.overdrive.roomLimited && snapshot.overdrive.charge >= 1 ? 'NEXT ROOM' : snapshot.overdrive.ready ? 'READY' : `${Math.floor(clamp(snapshot.overdrive.charge) * 100)}%`;
+            value = snapshot.overdrive.roomLimited && snapshot.overdrive.charge >= 1 ? (isInfiniteGame(game) ? 'NEXT LEVEL' : 'NEXT ROOM') : snapshot.overdrive.ready ? 'READY' : `${Math.floor(clamp(snapshot.overdrive.charge) * 100)}%`;
         else if (!s.ready)
             value = s.cooldownRemainingMs > 0 ? seconds(s.cooldownRemainingMs / abilityRechargeRate) : s.charges <= 0 ? 'No charge' : snapshot.dashing || snapshot.slots && (Object.values(snapshot.slots).some(slot => (slot?.castRemainingMs ?? 0) > 0)) ? 'Casting' : entry.slot === 'power' ? 'BLOCKED' : 'Unavailable';
         const reason = locked ? 'Locked by hazard' : state === 'cooling' && s.cooldownRemainingMs > 0 ? 'Recharging' : '';
@@ -496,15 +496,18 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             return;
         const s = game.combat.snapshot, playing = game.status === 'playing';
         const infinite = getInfinite(game);
-        abilityRechargeRate = getAbilityRechargeRate(game, infinite);
+        abilityRechargeRate = getAbilityRechargeRate(game);
         hidden('infinite-clock', !infinite);
         hidden('infinite-hud', !infinite);
         if (infinite) {
             const {level, xp, nextXp, wave, pressure, nextEliteMs, eliteType, eliteAlive} = infinite;
             text('infinite-time', survivalTime(game.elapsed));
             text('infinite-kills', `${game.kills} ${game.kills === 1 ? 'kill' : 'kills'}`);
+            text('infinite-sector', infinite.arena);
+            text('infinite-coordinates', `[${infinite.col}, ${infinite.row}]`);
             text('infinite-level', `Level ${level}`);
-            text('infinite-xp', `${xp} / ${nextXp} XP`);
+            const wait = xp >= nextXp && infinite.choiceDelayMs > 0;
+            text('infinite-xp', wait ? `${xp} XP · Level in ${Math.ceil(infinite.choiceDelayMs / 1000)}s` : `${xp} / ${nextXp} XP`);
             width('infinite-fill', xp / nextXp);
             setHudAttribute(nodes['infinite-meter'], 'aria-valuemax', String(nextXp));
             setHudAttribute(nodes['infinite-meter'], 'aria-valuenow', String(Math.min(xp,nextXp)));
@@ -523,7 +526,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
                 text('infinite-range', `${Math.ceil(Math.hypot(dx,dy)/WORLD_UNITS_PER_METRE)} m · ${Math.ceil(cache.remainingMs/1000)}s`);
             } else if (sweptXp !== undefined) {
                 hidden('infinite-direction', true);
-                text('infinite-cache-name', 'Supply collected');
+                text('infinite-cache-name', 'Shards collected');
                 text('infinite-range', `+${sweptXp} XP`);
             }
             hidden('infinite-hunter', !eliteAlive);
@@ -912,7 +915,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
                 entry.node.dataset.flash = 'false';
                 entry.node.dataset.state = 'denied';
                 const reason = event.ability.denial as string | undefined;
-                entry.denial = reason==='blocked' ? entry.slot==='overdrive'&&getAbilities(game)?.overdrive.roomLimited ? 'Next room' : entry.slot==='power' ? 'Need clear ground' : 'Unavailable' : ({cooldown:'Recharging',casting:'Casting','no-charge':'No charge','no-rig':'No ability installed','no-target':'No target'} as Record<string,string>)[reason??'no-charge'] ?? 'No target';
+                entry.denial = reason==='blocked' ? entry.slot==='overdrive'&&getAbilities(game)?.overdrive.roomLimited ? (isInfiniteGame(game) ? 'Next level' : 'Next room') : entry.slot==='power' ? 'Need clear ground' : 'Unavailable' : ({cooldown:'Recharging',casting:'Casting','no-charge':'No charge','no-rig':'No ability installed','no-target':'No target'} as Record<string,string>)[reason??'no-charge'] ?? 'No target';
                 let cursorReason=entry.denial;
                 let attempted=pointerKnown?placementPointer(renderer,game,aimPointerX,aimPointerY):null;
                 if(Number.isFinite(event.ability.targetX)&&Number.isFinite(event.ability.targetY)) {deniedAim.x=event.ability.targetX!;deniedAim.y=event.ability.targetY!;attempted=deniedAim;}

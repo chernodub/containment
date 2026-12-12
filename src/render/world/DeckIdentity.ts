@@ -4,6 +4,7 @@ import {ROOM_STORY_ROUTE, type StoryTemplateId} from '../../game/roguelike/story
 import type {RoomTemplate} from '../../game/roguelike/types';
 import {clipFightingDeck} from './FightingDeck';
 import {deckSolidRectangles} from './DeckMarkings';
+import type {InfiniteTile} from '../../game/infinite/arena';
 import {infiniteDeck} from './InfiniteDeck';
 
 // Room-space artwork for the existing wear atlas. Neutral grey leaves the
@@ -122,57 +123,104 @@ function station(c:Pen,{at:[x,y],legend,ink}:Scheme,index:number){
   c.restore();
 }
 
-/** The outer service loop runs between the breach line and all machinery.
- * The native wear atlas receives one room-space impression at preparation. */
-function paintArena(c:Pen,t:RoomTemplate,seed:number){
+export type InfiniteWear = { steel:HTMLImageElement; decals:HTMLImageElement };
+
+/** Paint the existing steel deck's wear channel in tile coordinates. Every run
+ * exits at a shared socket with a solid terminal so even negative sectors join. */
+export function paintInfiniteTile(c:Pen, tile:InfiniteTile, wear?:InfiniteWear){
+  const t=tile.template,seed=t.arenaSeed!;
   const {ink}=infiniteDeck(t),{x,y}=t.spawn;
-  const right=t.width-138,bottom=t.height-138;
+  const start=tile.col===1&&tile.row===1;
+  const dial=start||t.name.endsWith('Ring');
   c.save();
-  clipFightingDeck(c,t);
-  c.globalCompositeOperation='source-over';
+  c.fillStyle='#999999';c.fillRect(0,0,t.width,t.height);
+  // Poly Haven's worn plate supplies the scuffs and oxidation. The existing
+  // room decal atlas adds trolley tracks and spills near the machinery.
+  if(wear){
+    c.globalAlpha=.38;
+    c.drawImage(wear.steel,0,0,t.width,t.height);
+    c.globalAlpha=1;
+  }
+  const stamp=(index:number,row:number,x:number,y:number,width:number,depth:number,angle:number,opacity:number)=>{
+    if(!wear)return;
+    const cell=wear.decals.width/4;
+    c.save();c.translate(x,y);c.rotate(angle);
+    c.globalCompositeOperation='multiply';c.globalAlpha=opacity;
+    c.drawImage(wear.decals,(index%4)*cell+1,row*cell+1,cell-2,cell-2,-width/2,-depth/2,width,depth);
+    c.restore();
+  };
+
   c.lineJoin='round';
-  const rim=new Path2D(`M216 138 H${right-78} L${right} 216 V${bottom-78} L${right-78} ${bottom} H216 L138 ${bottom-78} V216 Z`);
-  stroke(c,rim,'#273949',24,.38);
-  stroke(c,rim,ink,12,.46);
-  stroke(c,rim,'#253541',8,.82);
-  stroke(c,rim,ink,2.5,.65,[33,7,5,7]);
-  // Follow the service traces back to the central bay from any corner.
   for(let i=0;i<4;i++){
     c.save();c.translate(x,y);c.rotate(i*Math.PI/2);
-    const trace=new Path2D(`M144 0 H172 L196 24 H${(i%2?y:x)-138}`);
-    stroke(c,trace,'#273949',16,.34);
-    stroke(c,trace,ink,10,.42);
+    const reach=i%2?y:x,side=(seed&(16<<i))?1:-1;
+    const inset=48+((seed>>>(2*i))&3)*12;
+    const trace=new Path2D();
+    trace.moveTo(dial?141:68,0);
+    trace.lineTo(163,0);
+    trace.lineTo(163+inset,side*inset);
+    trace.lineTo(reach-132,side*inset);
+    trace.lineTo(reach-132+inset,0);
+    trace.lineTo(reach,0);
+    stamp(seed+i,3,reach*.59,-side*42,63,149,Math.PI*.42,.63);
+    stroke(c,trace,'#172a34',21,.56);
+    stroke(c,trace,ink,11,.65);
     stroke(c,trace,'#253541',6,.78);
-    stroke(c,trace,ink,2,.56,[15,6]);
+    stroke(c,trace,ink,2.4,.56,[15,6]);
+    const arrow=new Path2D();
+    for(let n=0;n<3;n++){
+      const u=reach-37-n*12;
+      arrow.moveTo(u,side*13);arrow.lineTo(u+7,side*20);arrow.lineTo(u,side*27);
+    }
+    stroke(c,arrow,ink,4,.69);
+    // Inset service lamps stitch small pockets of light to the lane.
+    const socket=new Path2D();socket.moveTo(reach-94,-side*17);socket.lineTo(reach-43,-side*17);
+    stroke(c,socket,'#13232d',9,.86);
+    stroke(c,socket,ink,3.8,.87,[13,6]);
+    castLight(c,reach-69,-side*17,60,30,ink,.24);
     c.restore();
   }
-  skylight(c,[x-318,y-234,.35,3],ink);
+  const bank=seed&64?x-315:x+100;
+  skylight(c,[bank,y-250,(seed&128?.36:-.34),2+seed%3],ink);
+  if(dial)indexRing(c,[x,y,141],ink);
+  const legend=start?'INFINITE':t.name.split(' ').pop()!.toUpperCase();
+  station(c,{at:[x,start?y+71:y],legend,ink,lamp:ink,runs:[]},seed%99);
   // Faded skirt shadows and interrupted apron paint follow the actual bays.
-  for(const r of t.obstacles){
+  for(const [i,r] of t.obstacles.entries()){
+    const cx=r.x+r.width/2,cy=r.y+r.height/2;
     const p=new Path2D();p.rect(r.x,r.y,r.width,r.height);
+    castLight(c,cx,cy,r.width*.5+80,r.height*.5+76,'#0e1925',.78);
+    stamp(seed+i,2,cx,cy+r.height*.5,119,63,.10,.46);
+    stamp(seed+i+1,3,cx,cy-r.height*.5-32,109,66,.20,.63);
     stroke(c,p,'#13232d',44,.16);
     stroke(c,p,'#0c1820',14,.55);
     const frame=new Path2D();frame.rect(r.x-12,r.y-12,r.width+24,r.height+24);
-    stroke(c,frame,ink,3,.54,[28,9,3,9]);
+    stroke(c,frame,ink,3,.68,[28,9,3,9]);
+    const edge=new Path2D();edge.moveTo(cx-22,r.y-7);edge.lineTo(cx+22,r.y-7);
+    stroke(c,edge,'#0d1d24',9,.9);
+    stroke(c,edge,ink,4,.94);
+    castLight(c,cx,r.y-7,66,42,ink,.36);
     const apron=new Path2D();
     for(let i=8;i<r.width-12;i+=15){
       apron.moveTo(r.x+i,r.y+r.height+18);
       apron.lineTo(r.x+i+9,r.y+r.height+27);
     }
-    stroke(c,apron,ink,5,.36);
+    stroke(c,apron,i%2?ink:'#e9bf67',5,.58);
   }
   for(const p of t.breaches){
     const lip=new Path2D();lip.rect(p.x-28,p.y-22,56,44);
     stroke(c,lip,ink,3,.68,[18,8]);
-    castLight(c,p.x,p.y,72,48,ink,.21);
+    const grille=new Path2D();
+    for(let k=-4;k<=4;k++){
+      grille.moveTo(p.x+5*k,p.y-17);grille.lineTo(p.x+5*k,p.y+17);
+    }
+    stroke(c,grille,'#121d23',4,.94);
+    castLight(c,p.x,p.y,44,40,ink,.19);
   }
-  indexRing(c,[x,y,143],ink);
-  station(c,{at:[x-18,y+71],legend:'INFINITE',ink,lamp:ink,runs:[]},seed%99);
   c.restore();
 }
 
 export function paintDeckIdentity(c:Pen,t:RoomTemplate){
-  if(t.arenaSeed!==undefined)return paintArena(c,t,t.arenaSeed);
   const scheme=plans[t.id as StoryTemplateId];if(!scheme)return;
   const {ink,lamp,runs,dial,windows}=scheme;
   c.save();clipFightingDeck(c,t);c.globalCompositeOperation='source-over';c.lineJoin='round';

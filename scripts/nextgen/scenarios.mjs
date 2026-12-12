@@ -3538,47 +3538,72 @@ SCENARIOS.push(...r40gScenes(SCENARIOS));
 // Infinite uses live drafts, drops and spawns. Keep the seed fixed for visual comparisons.
 for (const [view, state, seed, rig] of [
   ['deck', 'playing', 1729, 'arc'], ['freight', 'playing', 5, 'breacher'],
-  ['supply', 'playing', 5, 'breacher'], ['hunt', 'playing', 1729, 'arc'], ['elite', 'reward', 1729, 'arc'],
-  ['evolution', 'reward', 1729, 'arc'], ['surge', 'playing', 1729, 'arc'],
+  ['supply', 'playing', 5, 'breacher'], ['hunt', 'playing', 1729, 'arc'],
+  ['starting', 'reward', 1729, 'arc'], ['manual', 'playing', 1729, 'arc'], ['crossing', 'playing', 8, 'cryo'],
+  ['shop', 'reward', 1729, 'arc'], ['surge', 'playing', 1729, 'arc'], ['loadout', 'paused', 1729, 'arc'],
   ['draft', 'reward', 1729, 'arc'], ['pause', 'paused', 8, 'cryo'],
   ['results', 'dead', 7, 'pyro'], ['setup', 'menu', 1729, 'arc'],
 ]) SCENARIOS.push({
   id: 'infinite-' + view, diagnosticOnly: true, state, setupArgument: {view, seed, rig},
+  reducedMotion: view === 'loadout',
   setup: async ({view, seed, rig}) => {
     const d = window.__containmentDebug, g = d.game;
-    if (view === 'setup') {
+    if (['setup', 'starting', 'manual'].includes(view)) {
       document.querySelector('#infinite').click();
       const input = document.querySelector('#infinite-seed');
       input.value = String(seed);
       input.dispatchEvent(new Event('input'));
       document.querySelector('[data-infinite-rig="arc"]').click();
+      if (view === 'setup') return;
+      document.querySelector('#infinite-begin').click();
+      for (let i = 0; i < 900 && !document.querySelector('[data-mutation]'); i++) await new Promise(requestAnimationFrame);
+      if (view === 'starting') return;
+      document.querySelector('[data-mutation="ability:overload"]').click();
+      // Leave both assists off and show the opening ring before the first shot.
+      d.nativeInput(true);
+      for (let i = 0; i < 900 && !d.canStepNative; i++) await new Promise(requestAnimationFrame);
+      d.step(1550);
       return;
     }
     // Combat plates opt into both assists. Setup and pause show the manual defaults.
     const assisted = view !== 'pause' && view !== 'freight';
     g.startInfinite(rig, seed, {autoFire:assisted,autoCast:assisted});
+    const choose = () => {
+      const offers = g.rewardOffers;
+      const offer = offers.find(o => o.station) ?? offers.find(o => o.kind === 'ability' && !o.replaces) ?? offers[0];
+      if (!offer) return g.claimResources();
+      const actions = g.rewardOfferActions(offer.key);
+      return g.chooseOffer(offer.key, actions.module ? 'level' : actions.handling ? 'a' : undefined);
+    };
+    choose();
     if (!assisted) d.setInput({fire:true,angle:null,autoAim:true});
     await d.prepare();
-    if (['supply', 'hunt', 'elite', 'evolution', 'results', 'surge'].includes(view)) {
-      // Play through the real drops and drafts. No fixture boons, synthetic hits or spawns.
-      const moving = view !== 'results' && view !== 'supply';
-      for (let t = 0; t < 2600 && g.status !== 'dead'; t++) {
+    if (view === 'crossing') {
+      // Reach the north aisle, then head west through three sectors past world X=0.
+      d.setInput({x:0,y:-1});
+      d.step(1700);
+      d.setInput({x:-1,y:0});
+      d.stepSimulation(10800);
+      d.step(950);
+      d.setInput({x:0,y:1});
+      d.step(1100);
+    } else if (['deck','freight','pause'].includes(view)) {
+      d.step(2700);
+      if (view === 'pause') g.pause();
+    } else {
+      // Use native kills, drops and Cache decisions. Avoid advancing a frozen draft clock.
+      for (let t = 0; t < 2000 && g.status !== 'dead'; t++) {
         if (g.status === 'reward') {
-          const run = g.infinite;
-          if (view === 'elite' && run.draft === 'elite' ||
-              view === 'evolution' && run.offers.some(o => o.category === 'Evolution')) break;
-          const choice = run.offers.findIndex(o => o.tier === 3);
-          g.chooseInfinite(Math.max(0,choice));
+          if (view === 'draft' || view === 'shop' && g.node.reward === 'healing' || !choose()) break;
+          continue;
         }
-        if (view === 'hunt' && g.infinite.eliteAlive && g.elapsed >= 36) break;
-        // Wave six. Take manual control at the south wall to see a leak at the hull.
-        if (view === 'surge' && g.elapsed >= 236.2) {
+        if (view === 'hunt' && g.infinite.eliteAlive && g.elapsed >= 35.4) break;
+        if (view === 'surge' && g.elapsed >= 101) break;
+        if (view === 'loadout' && g.elapsed >= 89) {
           g.pause();
-          g.setInfiniteAssists({autoFire:false, autoCast:false});
-          g.resume();
-          d.setInput({x:-1, y:0, fire:true, autoAim:true, angle:null});
-          g.useAbility('tactical');
-          d.step(3367);
+          d.refresh();
+          for (let i = 0; i < 900 && !document.querySelector('[data-pause-tab=loadout]'); i++) await new Promise(requestAnimationFrame);
+          document.querySelector('[data-pause-tab=loadout]').click();
           break;
         }
         const cache = g.infinite.cache;
@@ -3586,19 +3611,12 @@ for (const [view, state, seed, rig] of [
           if (Math.hypot(cache.x - g.player.x, cache.y - g.player.y) < 150) break;
           const wp = d.botWaypoint(cache) ?? cache;
           d.setInput({x:wp.x-g.player.x,y:wp.y-g.player.y});
+        } else if (view !== 'results' && view !== 'supply') {
+          d.setInput({x:Math.cos(g.elapsed*.84),y:Math.sin(g.elapsed*.84)});
         }
-        if (moving) d.setInput({x:Math.cos(g.elapsed*.84),y:Math.sin(g.elapsed*.84)});
-        // Let short-lived effects settle before a live combat plate.
-        if (view === 'hunt' && g.elapsed >= 33 || view === 'supply' && cache) d.step(100);
+        if (view === 'hunt' && g.elapsed >= 34 || view === 'supply' && cache ||
+            view === 'surge' && g.elapsed >= 99) d.step(100);
         else d.stepSimulation(100);
-      }
-    } else if (view === 'deck' || view === 'freight') d.step(2700);
-    else {
-      for (let i = 0; i < 80 && g.status === 'playing'; i++) d.step(150);
-      if (view !== 'draft') {
-        g.chooseInfinite(0);
-        d.step(1100);
-        g.pause();
       }
     }
     d.refresh();

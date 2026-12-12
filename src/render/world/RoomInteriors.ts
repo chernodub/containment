@@ -7,13 +7,11 @@ import { InteriorDeckChart } from './InteriorDeckGeometry';
 import { INTERIOR_PROFILES } from './RoomInteriorProfiles';
 import { deckSolidRectangles } from './DeckMarkings';
 import { shapeDeckLight } from './E10DeckSurfaces';
-import { infiniteDeck } from './InfiniteDeck';
 export const INTERIOR_ROOMS = FURNISHED_STORY_ROOMS;
 /** Broad named material fields, distinct from wall/casing paint. Original
  * Blender equipment, wall modules and floor maps arrive together
  * through the room's lazy preparation owner. */
 export function buildRoomInteriors(id: string, t: RoomTemplate, _world?: T.Group): T.Group | null {
-    if (t.arenaSeed !== undefined) return buildInfiniteDeck(t);
     if (!INTERIOR_ROOMS.has(id))
         return null;
     const plan = SHIP_ARCHITECTURE_PLANS[id as keyof typeof SHIP_ARCHITECTURE_PLANS], profile = INTERIOR_PROFILES[id];
@@ -53,16 +51,4 @@ function namedFloor(t: RoomTemplate, chart: InteriorDeckChart) {
   floor.name = 'e9-named-space-decks';
   floor.receiveShadow = true;
   return floor;
-}
-
-/** Use the ship's tiled PBR floor, cut exactly to the generated deck and
- * solid footprints. Its textures and shader preparation stay with the kit. */
-function buildInfiniteDeck(t: RoomTemplate): T.Group {
-  const chart = new InteriorDeckChart(t);
-  chart.polygon(t.boundary!, new T.Color(infiniteDeck(t).deck).multiplyScalar(.52));
-  const root = new T.Group();
-  root.name = 'e9-room-interiors';
-  root.userData.visualOnly = true;
-  root.add(namedFloor(t, chart));
-  return root;
 }

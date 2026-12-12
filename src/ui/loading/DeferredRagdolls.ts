@@ -28,6 +28,7 @@ export class DeathRagdolls {
   }
   setQuality(tier:'high'|'low'): void {this.tier=tier;this.delegate?.setQuality(tier);}
   setRoom(...args:Parameters<PhysicsRagdolls['setRoom']>): void {this.room=args;this.delegate?.setRoom(...args);}
+  refreshDeck(...args:Parameters<PhysicsRagdolls['refreshDeck']>): void {this.delegate?.refreshDeck(...args);}
   refreshStatic(...args:Parameters<PhysicsRagdolls['refreshStatic']>): void {this.delegate?.refreshStatic(...args);}
   add(...args:Parameters<PhysicsRagdolls['add']>): boolean {return this.delegate?.add(...args)??false;}
   update(...args:Parameters<PhysicsRagdolls['update']>): void {this.delegate?.update(...args);}

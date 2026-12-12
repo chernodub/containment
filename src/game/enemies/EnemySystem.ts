@@ -61,6 +61,7 @@ export type CollisionSteeringContext = Readonly<{
 export type EnemySpawnOptions=Readonly<{closeIngress?:boolean;interceptOpening?:boolean;lessonDamageScale?:number;baitAim?:{x:number;y:number};recoveryFloorMs?:number;broodSupply?:boolean;broodDestination?:'relay'|'supply';openingVolley?:{x:number;y:number}|'lead-marine'|'lead-marine-wide';healthScale?:number;role?:EnemyRole;priority?:boolean;controlResistant?:boolean;beat?:number;lesson?:'crawler'|'brute'|'stalker';pod?:boolean;hatchMs?:number;podOrigin?:Readonly<{x:number;y:number}>;fodder?:boolean}>;
 
 export type EnemySystemOptions = Readonly<{readySeed?:number;spitWindupMs?:number;slick?:(point:{x:number;y:number})=>boolean;openingWindup?:number;lateDifficulty?:boolean;difficulty?:()=>{rest:number;windups:number;lateRest?:number;lateWindups?:number;lateStagger?:number;lateMovement?:number};
+  streaming?: boolean;
   ordinaryIdleScale?:number;
   roomHealthMultiplier?:number;
   roomSpeedMultiplier?:number;
@@ -292,6 +293,9 @@ export class EnemySystem {
   readonly #spatialEnemies = new Map<number, SpatialEnemy>();
   readonly #listeners = new Set<(event: EnemyEvent) => void>();
   readonly #chargeObstacle?: EnemySystemOptions['chargeObstacle'];
+  // Streamed decks enforce their moving bounds through canMove. Keep legacy
+  // world clamps for fixed rooms, including the standalone enemy simulation.
+  readonly #streaming: boolean;
   readonly #ordinaryIdleScale:number;
   readonly #canMove?: (context: CollisionSteeringContext) => boolean;
   readonly #wardenOpeningAim?: EnemySystemOptions['wardenOpeningAim'];
@@ -351,6 +355,7 @@ export class EnemySystem {
     this.#wardenOpeningAim=options.wardenOpeningAim;
     this.#chargeObstacle=options.chargeObstacle;
     this.#canMove = options.canMove;
+    this.#streaming = !!options.streaming;
     this.#canSeePlayer=options.canSeePlayer;this.#launched=options.launched;this.#immovables=options.immovables;
     this.#roomHealthMultiplier=options.roomHealthMultiplier??1;
     this.#roomSpeedMultiplier=options.roomSpeedMultiplier??1;
@@ -439,8 +444,8 @@ export class EnemySystem {
       ? Math.round(definition.maxHealth * this.#balance.health * this.#roomHealthMultiplier * FODDER_HEALTH_SCALE * Math.min(options.healthScale ?? 1, FODDER_MAX_HEALTH_SCALE / FODDER_HEALTH_SCALE))
       : definition.maxHealth * multiplier * (this.#balance.health*this.#roomHealthMultiplier) * (options.healthScale??1);
     const maxArmor = type === 'brute' ? maxHealth * BRUTE_ARMOR_RATIO : 0;
-    const clampedX = clamp(x, 0, WORLD_WIDTH);
-    const clampedY = clamp(y, 0, WORLD_HEIGHT);
+    const clampedX = this.#coordinate(x, WORLD_WIDTH);
+    const clampedY = this.#coordinate(y, WORLD_HEIGHT);
     const availableReservations =
       MAX_ACTIVE_ENEMIES - (this.activeCount + this.reservedCount + 1);
     const reservedChildren =
@@ -722,8 +727,8 @@ export class EnemySystem {
               type: 'spawn-request',
               sourceEnemyId: enemy.id,
               enemyType: 'crawler',
-              x: clamp(enemy.x + Math.cos(angle) * enemy.radius, 0, WORLD_WIDTH),
-              y: clamp(enemy.y + Math.sin(angle) * enemy.radius, 0, WORLD_HEIGHT),
+              x: this.#coordinate(enemy.x + Math.cos(angle) * enemy.radius, WORLD_WIDTH),
+              y: this.#coordinate(enemy.y + Math.sin(angle) * enemy.radius, WORLD_HEIGHT),
               elite: false,
               requestIndex: index,
               beat: enemy.beat,
@@ -744,6 +749,26 @@ export class EnemySystem {
     );
     this.#publish(result.events);
     return result;
+  }
+
+  #coordinate(value: number, limit: number, inset = 0) {
+    return this.#streaming ? value : clamp(value, inset, limit - inset);
+  }
+
+  /** Move an off-deck pursuer to a clear approach. Keep its identity, health,
+   * reservations, effects and cooldowns. An old telegraph cannot follow it. */
+  rejoin(id: number, point: {x:number; y:number}) {
+    const enemy = this.#enemies.get(id);
+    if (!this.#streaming || !enemy || !this.#validPlayer(point)) return;
+    this.#cancelMelee(enemy);
+    enemy.x = enemy.targetX = enemy.stepStartX = point.x;
+    enemy.y = enemy.targetY = enemy.stepStartY = point.y;
+    enemy.velocityX = enemy.velocityY = enemy.decisionCooldownRemainingMs = 0;
+    enemy.windupMs = enemy.chargeMs = enemy.broodRemainingMs = enemy.repositionRemainingMs = 0;
+    enemy.pendingAttack = null;
+    enemy.attackSlot = enemy.readyBehaviour = undefined;
+    this.#stalkerCorners.delete(enemy);
+    this.#cachedSnapshot = null;
   }
 
   beginRush(id:number,lockCombat=false):void {
@@ -862,8 +887,8 @@ export class EnemySystem {
       if (Number.isFinite(enemy.x) && Number.isFinite(enemy.y)) continue;
       const fallbackX = Number.isFinite(enemy.stepStartX) ? enemy.stepStartX! : WORLD_WIDTH / 2;
       const fallbackY = Number.isFinite(enemy.stepStartY) ? enemy.stepStartY! : WORLD_HEIGHT / 2;
-      enemy.x = clamp(fallbackX, enemy.radius, WORLD_WIDTH - enemy.radius);
-      enemy.y = clamp(fallbackY, enemy.radius, WORLD_HEIGHT - enemy.radius);
+      enemy.x = this.#coordinate(fallbackX, WORLD_WIDTH, enemy.radius);
+      enemy.y = this.#coordinate(fallbackY, WORLD_HEIGHT, enemy.radius);
       enemy.velocityX = enemy.velocityY = 0;
       this.#recoveredPositions++;
       this.#cachedSnapshot = null;
@@ -1009,8 +1034,8 @@ export class EnemySystem {
       const heading=normalized(aim.x-enemy.x,aim.y-enemy.y);
       enemy.velocityX=heading.x*enemy.speed*1.6;
       enemy.velocityY=heading.y*enemy.speed*1.6;
-      enemy.targetX=clamp(aim.x,0,WORLD_WIDTH);
-      enemy.targetY=clamp(aim.y,0,WORLD_HEIGHT);
+      enemy.targetX=this.#coordinate(aim.x, WORLD_WIDTH);
+      enemy.targetY=this.#coordinate(aim.y, WORLD_HEIGHT);
       return;
     }
 
@@ -1223,8 +1248,8 @@ export class EnemySystem {
       this.#stalkerCorners.delete(enemy);
     }
 
-    enemy.targetX = clamp(targetX, 0, WORLD_WIDTH);
-    enemy.targetY = clamp(targetY, 0, WORLD_HEIGHT);
+    enemy.targetX = this.#coordinate(targetX, WORLD_WIDTH);
+    enemy.targetY = this.#coordinate(targetY, WORLD_HEIGHT);
     const distance=Math.hypot(targetX-enemy.x,targetY-enemy.y);
     const speed=engagementGoal&&enemy.attackSlot&&distance<.01?0:enemy.speed*this.#movement;
     enemy.velocityX = direction.x * speed;
@@ -1258,11 +1283,11 @@ export class EnemySystem {
 
   #beginReposition(enemy:EnemyState,player:EnemyPlayerState):void {
     const toward=normalized(player.x-enemy.x,player.y-enemy.y),side=enemy.id%2?1:-1;
-    enemy.repositionRemainingMs=900;enemy.repositionX=clamp(enemy.x-toward.y*side*100,enemy.radius,WORLD_WIDTH-enemy.radius);enemy.repositionY=clamp(enemy.y+toward.x*side*100,enemy.radius,WORLD_HEIGHT-enemy.radius);enemy.decisionCooldownRemainingMs=0;
+    enemy.repositionRemainingMs=900;enemy.repositionX=this.#coordinate(enemy.x-toward.y*side*100, WORLD_WIDTH, enemy.radius);enemy.repositionY=this.#coordinate(enemy.y+toward.x*side*100, WORLD_HEIGHT, enemy.radius);enemy.decisionCooldownRemainingMs=0;
   }
 
   #firingPositionLegal(enemy:EnemyState,goal:EnemyPlayerState):boolean {
-    if(goal.x<enemy.radius||goal.y<enemy.radius||goal.x>WORLD_WIDTH-enemy.radius||goal.y>WORLD_HEIGHT-enemy.radius)return false;
+    if(!this.#streaming&&(goal.x<enemy.radius||goal.y<enemy.radius||goal.x>WORLD_WIDTH-enemy.radius||goal.y>WORLD_HEIGHT-enemy.radius))return false;
     return this.#movementAllowed(enemy,goal.x,goal.y,goal.x,goal.y);
   }
 
@@ -1361,7 +1386,8 @@ export class EnemySystem {
   #project(enemy:EnemyState,dx:number,dy:number):boolean {
     if(this.#meleeAnchored(enemy)||dx===0&&dy===0)return false;
     const x=enemy.x+dx,y=enemy.y+dy;
-    if(x<enemy.radius||y<enemy.radius||x>WORLD_WIDTH-enemy.radius||y>WORLD_HEIGHT-enemy.radius||!this.#movementAllowed(enemy,x,y))return false;
+    if(!this.#streaming&&(x<enemy.radius||y<enemy.radius||x>WORLD_WIDTH-enemy.radius||y>WORLD_HEIGHT-enemy.radius))return false;
+    if(!this.#movementAllowed(enemy,x,y))return false;
     enemy.x=x;enemy.y=y;return true;
   }
 
@@ -1412,8 +1438,8 @@ export class EnemySystem {
       { x: enemy.x + movementY, y: enemy.y - movementX },
     ];
     for (const candidate of candidates) {
-      const toX = clamp(candidate.x, 0, WORLD_WIDTH);
-      const toY = clamp(candidate.y, 0, WORLD_HEIGHT);
+      const toX = this.#coordinate(candidate.x, WORLD_WIDTH);
+      const toY = this.#coordinate(candidate.y, WORLD_HEIGHT);
       if (!this.#movementAllowed(enemy, toX, toY)) continue;
       if(enemy.chargeMs>0&&!enemy.chargeHit){
         const dx=toX-enemy.x,dy=toY-enemy.y,den=dx*dx+dy*dy,t=den?clamp(((player.x-enemy.x)*dx+(player.y-enemy.y)*dy)/den,0,1):0;
@@ -1741,8 +1767,8 @@ export class EnemySystem {
     const stepX = appliedX / steps;
     const stepY = appliedY / steps;
     for (let i = 0; i < steps; i++) {
-      const targetX = clamp(enemy.x + stepX, 0, WORLD_WIDTH);
-      const targetY = clamp(enemy.y + stepY, 0, WORLD_HEIGHT);
+      const targetX = this.#coordinate(enemy.x + stepX, WORLD_WIDTH);
+      const targetY = this.#coordinate(enemy.y + stepY, WORLD_HEIGHT);
       const candidates = [
         { x: targetX, y: targetY },
         { x: targetX, y: enemy.y },
