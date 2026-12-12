@@ -2,7 +2,7 @@ import {ENEMY_BODY_COLORS} from '../ActorIdentity';
 import { setActorGeometryIdentity } from './ActorGeometryMaterial';
 import { optimizeLocalLights } from '../lighting/LocalLightShading';
 import { patchGraphicSurface, setGraphicActorBase } from '../lighting/GraphicSurface';
-import { ReplaceStencilOp, Material, Mesh, MeshStandardMaterial, Object3D, ShaderMaterial, Vector2, WebGLRenderer } from 'three';
+import { ReplaceStencilOp, Material, Mesh, MeshStandardMaterial, Object3D, ShaderMaterial, SkinnedMesh, Vector2, WebGLRenderer } from 'three';
 
 export const GEOMETRY_CLASSES = Object.freeze({ floor: 1, architecture: 2, marine: 3, enemy: 4, elite: 5, boss: 6 });
 export const ACTOR_STENCIL = { enemy: 1, marine: 2 } as const;
@@ -179,6 +179,13 @@ export function registerGeometry(root: Object3D, kind?: GeometryClass): void {
   const effectsOnly=root.name==='shared-affliction-batches';
   root.traverse(object => {
     if (!(object instanceof Mesh)) return;
+    // Three otherwise sorts by material creation order, so late spawns shade
+    // the deck underneath them first. Keep opaque skins after RoomDepth and
+    // before regular room finishes, including when a pooled actor becomes a corpse.
+    const skin = object.material;
+    if (kind && kind >= GEOMETRY_CLASSES.marine && object instanceof SkinnedMesh && object.renderOrder === 0 &&
+        skin instanceof MeshStandardMaterial && skin.userData.authoredActorFinish &&
+        !skin.transparent && skin.depthTest && skin.depthWrite) object.renderOrder = -1;
     let effect=effectsOnly,inkBlock=object.userData.containmentInkBlock===true;
     for(let owner: Object3D|null=object;owner;owner=owner.parent){effect ||= owner.name==='shared-affliction-batches';inkBlock ||= owner.userData.containmentHostilePriority===true||owner.name==='hostile-warning-fills'||owner.name==='hostile-projectiles';}
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {

@@ -6,7 +6,11 @@ const families:Readonly<Partial<Record<string,string>>>={
 };
 
 type Attribute=T.BufferAttribute|T.InterleavedBufferAttribute;
-type WeightedSlots={indices:Attribute;weights:Attribute;indexVersion:number;weightVersion:number;slots:ReadonlySet<number>;lanes:number};
+type WeightedSlots={
+ indices:Attribute;weights:Attribute;indexVersion:number;weightVersion:number;
+ slots:ReadonlySet<number>;lanes:number;
+ bounds?:{positions:T.BufferAttribute;version:number;vertices:Uint32Array};
+};
 const weightedByGeometry=new WeakMap<T.BufferGeometry,WeightedSlots>();
 const version=(attribute:Attribute)=>attribute instanceof T.InterleavedBufferAttribute?attribute.data.version:attribute.version;
 
@@ -34,6 +38,53 @@ export function weightedSlots(geometry:T.BufferGeometry):ReadonlySet<number>|und
  * skin with a single weight in W must still visit all four lanes. */
 export function skinWeightLanes(geometry:T.BufferGeometry):number {
  return skinLayout(geometry)?.lanes??4;
+}
+
+/** Split normals and UV seams duplicate positions in the authored skins.
+ * Keep the first occurrence for CPU bounds and camera framing only.
+ * Creatures prepare both LODs up front. The marine prepares each visible rig. */
+export function prepareSkinBounds(geometry: T.BufferGeometry): void {
+ const positions = geometry.getAttribute('position');
+ if (!(positions instanceof T.BufferAttribute) || !(positions.array instanceof Float32Array) ||
+     positions.itemSize !== 3 || positions.normalized || geometry.hasAttribute('identityRole') ||
+     Object.keys(geometry.morphAttributes).length) return;
+ const layout = skinLayout(geometry);
+ if (!layout || layout.bounds) return;
+ const {indices, weights, lanes} = layout;
+ const count = positions.count;
+ if (!count || indices.count !== count || weights.count !== count || indices.itemSize !== 4 || weights.itemSize !== 4) return;
+
+ const xyz = new Uint32Array(positions.array.buffer, positions.array.byteOffset, count * 3);
+ const table = new Uint32Array(T.MathUtils.ceilPowerOfTwo(2 * count));
+ const mask = table.length - 1;
+ const vertices = new Uint32Array(count);
+ let kept = 0;
+ vertex: for (let i = 0; i < count; i++) {
+  const p = i * 3;
+  const hash = Math.imul(xyz[p], 73856093) ^ Math.imul(xyz[p+1], 19349663) ^ Math.imul(xyz[p+2], 83492791);
+  let slot = (hash ^ (hash >>> 16)) & mask;
+  // Probe through collisions and keep distinct joints at a shared position.
+  while (table[slot]) {
+   const j = table[slot] - 1;
+   if (xyz[p] === xyz[j*3] && xyz[p+1] === xyz[j*3+1] && xyz[p+2] === xyz[j*3+2]) {
+    let c = 0;
+    while (c < lanes && indices.getComponent(i,c) === indices.getComponent(j,c) &&
+           weights.getComponent(i,c) === weights.getComponent(j,c)) c++;
+    if (c === lanes) continue vertex;
+   }
+   slot = (slot + 1) & mask;
+  }
+  table[slot] = i + 1;
+  vertices[kept++] = i;
+ }
+ if (kept < count) layout.bounds = {positions, version: positions.version, vertices: vertices.slice(0, kept)};
+}
+
+/** Modified buffers, procedural overlays and other unprepared geometry use every vertex. */
+export function skinBoundsVertices(geometry: T.BufferGeometry): Uint32Array | undefined {
+ const bounds = skinLayout(geometry)?.bounds;
+ if (bounds && bounds.positions === geometry.getAttribute('position') && bounds.version === bounds.positions.version &&
+     !geometry.hasAttribute('identityRole')) return bounds.vertices;
 }
 
 /** Source skins and rigid frost islands share a palette across geometry swaps. */
