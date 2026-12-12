@@ -38,12 +38,13 @@ GLTF_TO_BLENDER = Matrix.Rotation(math.pi / 2, 4, 'X')
 # Weapon-local glTF frame: +X weapon-left, +Y up, +Z muzzle. Seeds from the
 # KA12 profiles (tactical_grip f/h/drop, support grip outlines, stock/saddle).
 SPECS = {
+    # Allow for the swept outer upper-arm plate in the illustrated pose.
     'shotgun': dict(grip=(-.135, -.052, .298), support=('forend', (.37, .62), -.040),
-                    butt='stock', pitch=-2.0),
+                    butt='stock', pitch=-2.0, scales=(.78, .74)),
     'rifle': dict(grip=(-.145, -.058, .292), support=('vertical', (.345, -.070), (.345, -.170)),
-                  butt='stock', pitch=-2.0),
+                  butt='stock', pitch=-2.0, scales=(.83, .78, .74)),
     'plasma': dict(grip=(-.105, -.048, .255), support=('vertical', (.262, -.080), (.252, -.205)),
-                   butt='stock', pitch=-2.0),
+                   butt='stock', pitch=-2.0, scales=(.78, .74)),
     'rocket': dict(grip=(-.105, -.022, .275), support=('vertical', (.292, -.075), (.274, -.270)),
                    butt='saddle', pitch=0.0),
     'pistol': None,
@@ -127,12 +128,18 @@ class Weapon:
         self.carrier = carrier
         self.id = weapon_id
         self.spec = SPECS[weapon_id]
-        self.mesh = next(o for o in carrier.children if o.type == 'MESH')
         self.fit = carrier.matrix_world.to_scale()[0]
         # Local glTF-frame geometry: carrier @ Rx(90) maps glTF straight to world.
         to_local = (carrier.matrix_world @ GLTF_TO_BLENDER).inverted()
-        verts, self.polys = _world_mesh(self.mesh)
-        self.local = [to_local @ v for v in verts]
+        # Include the articulated fore-end in the same contact surface.
+        self.local, self.polys = [], []
+        for obj in carrier.children:
+            if obj.type != 'MESH':
+                continue
+            verts, faces = _world_mesh(obj)
+            start = len(self.local)
+            self.local.extend(to_local @ v for v in verts)
+            self.polys.extend(tuple(start+i for i in face) for face in faces)
         self.solid = None
         if fitted_gloves:
             from prop_contact import PropSolid
@@ -837,20 +844,27 @@ def solve(arm, meshes, carrier, weapon_id, rig, verbose=True):
                          for group in (('helmet','torso','pauldron'),('armR','armL')))
         posed = posed_body()
         score = overlaps(wb,posed)
-        for _ in range(2):
+        for _ in range(4):
             if score==(0,0):
                 break
             best = (score,0.,fr)
-            for across in (0.,.006,-.006,.015,-.015,.028,-.028):
-                for drop in (0.,.009,-.009):
+            for across in (0.,.006,-.006,.015,-.015,.028,-.028,.04,-.04):
+                for drop in (0.,.009,-.009,.022,-.022):
                     slide = left_axis*across-up_axis*drop
                     raised = Matrix.Translation(slide+fwd*.14) @ fr
                     d = cast(posed,[raised @ v for v in pad_stock],-fwd,('torso','pauldron','armR'))
-                    if d is None or abs(.14-d)>.05:
-                        continue
-                    for clearance in (.0035,.007):
-                        offset = slide+fwd*(.14-d+clearance)
+                    # The rim of the arm plate can catch a side face even
+                    # when the seating pad is clear. Also try a small lift
+                    # straight away from the original contact plane.
+                    advances = [.004,.012,.024]
+                    if d is not None and abs(.14-d)<=.05:
+                        advances.extend((.14-d+.0035,.14-d+.007))
+                    for advance in advances:
+                        offset = slide+fwd*advance
                         candidate = Matrix.Translation(offset) @ fr
+                        if any((hand_world(candidate,targets[s]).translation - W('upper_arm.'+s)).length
+                               > reach[s] / REACH[s] * .985 for s in 'RL'):
+                            continue
                         rank = overlaps(weapon.world_bvh(candidate),posed),offset.length
                         if rank<best[:2]:
                             best = (*rank,candidate)

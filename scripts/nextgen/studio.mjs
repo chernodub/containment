@@ -65,8 +65,8 @@ try{
       browser=undefined;
     }
     const blender=(script,args)=>execFileSync('blender',['-b','-t','3','--python-exit-code','1','-P','tools/assets/k12-hero/'+script,'--',...args],{stdio:'inherit'});
-    blender('marine.py',['--hero','--portrait-kit']);
-    blender('selection24.py',['--out',out,'--rig',...portraits.map(([,shot])=>shot.rig)]);
+    blender('marine.py',['--hero','--portrait-kit','--hero-v2']);
+    blender('selection24.py',['--model','artifacts/nextgen/k12-work/hero/marine-selection-v2.glb','--out',out,'--rig',...portraits.map(([,shot])=>shot.rig)]);
     execFileSync('python3',['tools/assets/u10-keyart/ink_contour.py',
       ...portraits.map(([,shot])=>resolve(out,'portrait-'+shot.rig+'.png'))],{stdio:'inherit'});
   }

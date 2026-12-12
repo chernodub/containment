@@ -1,0 +1,4 @@
+interface:
+  display_name: "Containment Actor Art"
+  short_description: "Rebuild and review original Containment game actors"
+  default_prompt: "Use $containment-actor-art to rebuild a Containment actor in Blender and review it in motion."

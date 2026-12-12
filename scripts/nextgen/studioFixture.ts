@@ -25,7 +25,7 @@ type Subject = Mark & (
   {kind:'marine'; rig:RigId; weapon:WeaponId; pose?:string; frame?:number; reload?:number; ghost?:boolean;
     /** Key-art options: aim pitch in radians, the authored portrait clip, and seconds of idle before the still. */
     aimPitch?:number; portraitClip?:boolean; settle?:number}
-  | {kind:'enemy'; family:StandardEnemyId|'queen'; elite?:boolean; champion?:'warden'|'matron'; pose?:'idle'|'walk'|'attack'|'melee'|'windup'|'spit'|'ram-load'|'charge'|'stun'|'hit'|'frozen'; frame?:number; settleFrames?:number; burning?:boolean; poisoned?:boolean; shocked?:boolean}
+  | {kind:'enemy'; family:StandardEnemyId|'queen'; elite?:boolean; champion?:'warden'|'matron'; pose?:'idle'|'walk'|'attack'|'melee'|'windup'|'spit'|'ram-load'|'charge'|'stun'|'hit'|'frozen'; frame?:number; settleFrames?:number; poseFrames?:number; burning?:boolean; poisoned?:boolean; shocked?:boolean}
   | {kind:'pod'; swollen?:boolean; hatchRemainingMs?:number}
   | {kind:'acid-pool'; radius:number}
   | {kind:'ordnance'; weapon:'plasma'|'rocket'|'acid'; from:[number,number,number]}
@@ -201,7 +201,9 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
           if(subject.pose==='frozen'||subject.burning||subject.poisoned||subject.shocked){
             actor.setAffliction?.({chilled:subject.pose==='frozen',frozen:subject.pose==='frozen',burning:!!subject.burning,poisoned:!!subject.poisoned,shocked:!!subject.shocked});
           }
-          for(let tick=0;tick<18;tick++)actor.animate((lead+tick)/60,subject.pose==='walk'?1:0,subject.aim??-2);
+          // Sample successive frames of the actual rig after the idle lead-in.
+          const poseFrames=subject.poseFrames??18;
+          for(let tick=0;tick<poseFrames;tick++)actor.animate((lead+tick)/60,subject.pose==='walk'?1:0,subject.aim??-2);
           if(shot.breachLight)actor.setStageLight?.(.58);
           root=actor.root; disposable.push(()=>{actor.root.removeFromParent();pool.release(actor);});
           // The title banks a cutout in the aperture. Its deck reflection belongs to the floor.

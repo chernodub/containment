@@ -1,26 +1,26 @@
 {
-  "name": "V5 brood pod",
+  "name": "Graveback brood pod",
   "author": "Containment contributors",
   "license": "MIT",
-  "source": "tools/assets/actor-remodel/v5-arachnids-astra/pod.py",
-  "rebuild": "K11_THREADS=3 blender -b -t 3 --python-exit-code 1 -P tools/assets/actor-remodel/v5-arachnids-astra/pod.py",
+  "source": "tools/assets/actor-remodel/molt/build.mjs",
+  "rebuild": "node tools/assets/actor-remodel/molt/build.mjs --only=brood-pod",
   "coordinateSystem": "glTF metres, +Y up, +Z forward, root centred on the planted adhesion pads",
   "models": [
     {
       "name": "brood-pod",
-      "triangles": 15526,
+      "triangles": 6876,
       "joints": 7,
       "draws": 1,
       "sealedBounds": {
         "min": [
-          -0.5280975103378296,
-          0,
-          -0.45834705233573914
+          -0.5339962840080261,
+          0.0010000000474974513,
+          -0.4999750554561615
         ],
         "max": [
-          0.5280975103378296,
-          0.5579013228416443,
-          0.5461541414260864
+          0.5339962840080261,
+          0.8478293418884277,
+          0.5197308659553528
         ]
       },
       "footRadius": 0.546875,

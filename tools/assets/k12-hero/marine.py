@@ -1,8 +1,8 @@
-"""V5 Salvage Marine on the untouched K10 skeleton. Original MIT.
+"""Bathys salvage marine on the retained K10 skeleton. Original MIT.
 
   blender -b -t 3 -P tools/assets/k12-hero/marine.py -- --preview
   blender -b -t 3 -P tools/assets/k12-hero/marine.py -- --bake --export
-  blender -b -t 3 -P tools/assets/k12-hero/marine.py -- --hero --portrait-kit
+  blender -b -t 3 -P tools/assets/k12-hero/marine.py -- --hero --portrait-kit --hero-v2
 
 All authored skins use metres until D places them back in source coordinates.
 """
@@ -21,7 +21,7 @@ sys.path.insert(0, str(HERE)); sys.path.insert(0, str(ROOT / 'tools/assets/k10-m
 import kit
 from body import RIGS
 from helmet import SELECTED
-from salvage import Salvage, SalvageHelmet
+from bathys import Bathys, BathysHelmet
 
 ARGS = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 WORK = ROOT / 'artifacts/nextgen/k12-work'
@@ -50,16 +50,19 @@ def load_contract():
 def build(joints, tails, high):
     col = bpy.data.collections.new('k12 ' + ('high' if high else 'low'))
     bpy.context.scene.collection.children.link(col)
-    suit_type = Salvage
+    suit_type = Bathys
     if high and "--hero-v2" in ARGS:
         from closeup_suit import CloseupSuit
         suit_type = CloseupSuit
     suit = suit_type(joints, tails, high, col)
     suit.build_body()
-    helmet = SalvageHelmet(SELECTED, high, col)
+    helmet = BathysHelmet(SELECTED, high, col)
     suit.groups['body'].extend(helmet.build())
     for rig in RIGS:
         suit.build_rig(rig)
+    if not high or "--bake" in ARGS or "--review" in ARGS:
+        suit.groups["base"] = []
+        suit.build_rig("base")
     result = []
     for key, objects in suit.groups.items():
         seen = {}
@@ -174,7 +177,7 @@ def preview(objects):
     scene.camera = cam
     scene.render.resolution_x, scene.render.resolution_y = 600, 720
     scene.render.image_settings.file_format = 'PNG'
-    for rig in RIGS:
+    for rig in (*RIGS, 'base'):
         for obj in objects:
             obj.hide_render = obj.name not in ('k10-body', 'k10-rig-' + rig)
         for tag, direction, height, size in (

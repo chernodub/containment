@@ -500,7 +500,7 @@ export default function apply(plan,cine) {
     glow(0xca74fa,[-1.40,-.44],4,.89),
   ]);
 
-  lesson('warden',camera([-1.32,6.3,6.14],[.10,.48,.12],32,1),[
+  lesson('warden',camera([-1.32,6.3,6.14],[.10,.97,.12],36,1),[
     enemy('brute','ram-load',[-2.15,-.38],{champion:'warden',aim:0,frame:.72,scale:.86}),
     marine('breacher','ram',[1.16,1.61],{aim:1.59,frame:.42,scale:1.0}),
     crate([2.88,-.42],.44),

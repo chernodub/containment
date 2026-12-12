@@ -238,9 +238,9 @@ try {
     await writeFile(join(targetDir, `${name}.glb`), ktxGlb);
     await writeFile(join(plainDir, `${name}.glb`), plainGlb);
 
-    const prim = optJson.meshes[0].primitives[0];
-    const verts = optJson.accessors[prim.attributes.POSITION].count;
-    const tris = optJson.accessors[prim.indices].count / 3;
+    const primitives = optJson.meshes.flatMap(mesh => mesh.primitives);
+    const verts = primitives.reduce((n, p) => n + optJson.accessors[p.attributes.POSITION].count, 0);
+    const tris = primitives.reduce((n, p) => n + optJson.accessors[p.indices].count / 3, 0);
     summary.push({
       weapon: name,
       vertices: verts,

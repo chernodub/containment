@@ -84,6 +84,7 @@ export class MarineMotion {
   private leanX = 0;
   private leanZ = 0;
   private stoppedFor = 1;
+  private turnLag = 0;
   private strength = 1;
   private reduced = false;
   private hitLife = 0;
@@ -247,6 +248,13 @@ export class MarineMotion {
     this.dt = this.previous === undefined ? 0 : T.MathUtils.clamp(time - this.previous, 0, .05);
     if (this.previous === undefined || time < this.previous) this.visualTime = time;
     this.previous = time;
+    // A turn loads the outside shoulder. Integrate the wrapped angular
+    // displacement so moving the mouse across ±π cannot wind up the pose.
+    const delta = aim - this.aim;
+    if (this.dt > 0) {
+      this.turnLag = T.MathUtils.clamp(this.turnLag * Math.exp(-this.dt * 13)
+        + Math.atan2(Math.sin(delta), Math.cos(delta)), -.52, .52);
+    } else if (time === 0) this.turnLag = 0;
     this.aim = aim;
     this.vx = vx;
     this.vy = vy;
@@ -413,7 +421,16 @@ export class MarineMotion {
     this.rotate(this.ribs,this.up,-this.gaitYaw*.35,this.yawQ);
     this.rotate(this.neck,this.up,-this.gaitYaw*.30,this.yawQ);
     this.axis.set(-Math.sin(this.aim),0,Math.cos(this.aim));
-    this.rotate(this.spine,this.axis,(this.leanX*Math.cos(this.aim)+this.leanZ*Math.sin(this.aim))*.35*strength,this.yawQ);
+    if (!this.dead && !this.authoredCasting) {
+      // The hips transfer weight to the loaded foot in the baked take.
+      // Let the harness follow velocity changes across the other axis too.
+      const c = Math.cos(this.aim), s = Math.sin(this.aim);
+      const bank = (this.leanZ*c - this.leanX*s) * .54 + this.turnLag * .105;
+      this.rotate(this.spine,this.axis,(this.leanX*c + this.leanZ*s)*.43*strength,this.yawQ);
+      this.rotate(this.ribs,this.axis.set(c,0,s),bank*strength,this.yawQ);
+      this.rotate(this.neck,this.axis,-bank*.72*strength,this.yawQ);
+      this.axis.set(-s,0,c);
+    }
     this.headWeight=T.MathUtils.damp(this.headWeight,!this.dead&&!this.authoredCasting&&!reload?1:0,22,this.dt);
     this.rotate(this.head,this.axis,T.MathUtils.degToRad(16)*this.headWeight,this.yawQ);
     this.rotate(this.head,this.up,T.MathUtils.degToRad(4)*this.headWeight,this.yawQ);
@@ -806,7 +823,7 @@ export class MarineMotion {
     this.action = '';
     this.dead = false;
     this.deadAge = 0;
-    this.gaitPhase = this.reversal = 0;
+    this.gaitPhase = this.reversal = this.turnLag = 0;
     this.root.rotation.z = 0;
     for (const leg of this.legs) {leg.planted = false;leg.weight = 0;}
   }

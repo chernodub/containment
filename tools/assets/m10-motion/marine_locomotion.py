@@ -47,7 +47,7 @@ GROUND_SPEED = NOMINAL_SIM_SPEED / 32    # 6.875 m/s
 VPF = GROUND_SPEED / FPS                 # 0.11458 m per frame
 STRIDE = GROUND_SPEED * CYCLE / FPS      # 3.667 m per cycle
 RUNTIME_HEIGHT = 2.05
-EXPECTED_BODY_HEIGHT = 13.5355           # k10-body, stand pose, source units
+EXPECTED_BODY_HEIGHT = 13.7096           # k10-body, stand pose, source units
 
 # Armature space: +X forward, -Y up, -Z right (the importer's Rx(-90)).
 UP = Vector((0, -1, 0))
@@ -196,17 +196,17 @@ FWD = Family(
     'forward', 8, .40, fwd_contact_pitch,
     swing=[
         (10, -.575, .035, -44),
-        (12, -.510, .130, -55),
-        (14, -.310, .235, -58),
-        (16, -.165, .255, -49),
-        (18, .018, .262, -36),
-        (22, .365, .220, -10),
-        (25, .555, .164, 3),
-        (27, .613, .122, 8),
-        (29, .590, .077, 10),
+        (12, -.536, .154, -58),
+        (14, -.381, .264, -63),
+        (16, -.184, .291, -55),
+        (18, .041, .277, -39),
+        (22, .405, .192, -13),
+        (25, .567, .134, 1),
+        (27, .613, .099, 7),
+        (29, .590, .062, 10),
         (31, .503, .022, 10),
     ],
-    pelvis=[(0, 1.113, None), (4, 1.078, 0.0), (8, 1.126, None)],
+    pelvis=[(0, 1.081, None), (3, 1.034, 0.0), (8, 1.097, None)],
     bounce_g=.0030)
 
 BACK = Family(
@@ -222,7 +222,7 @@ BACK = Family(
         (30, .457, .036, -12),
         (31, .430, .018, -12),
     ],
-    pelvis=[(0, 1.103, None), (4, 1.079, 0.0), (8, 1.084, None)],
+    pelvis=[(0, 1.062, None), (3, 1.027, 0.0), (8, 1.065, None)],
     bounce_g=.0020)
 
 
@@ -252,8 +252,8 @@ SIDES = {'L': 1.0, 'R': -1.0}           # + = left
 OFFSET = {'L': 0.0, 'R': .5}
 
 # Idle combat stance (root frame metres: fwd, right). Gun side (R) is the rear foot.
-IDLE_FRAMES = 144
-IDLE = dict(L=(.155, -.175, D(-12)), R=(-.155, .185, D(25)), pelvis_height=1.122, blade=D(20))
+IDLE_FRAMES = 204
+IDLE = dict(L=(.172, -.185, D(-11)), R=(-.178, .194, D(29)), pelvis_height=1.086, blade=D(23))
 # Per-rig stance deltas (width, stride per boot, metres), half of the former
 # runtime stanceFeet corrections so the kit silhouettes keep their character.
 RIG_STANCE = {'pyro': (.030, .040), 'cryo': (-.015, .010), 'arc': (.010, -.025), 'breacher': (.025, .035)}
@@ -349,7 +349,7 @@ def cycle_state(lane, phase):
     swing_sign = 1 if fwd else -1
     yaw_osc = -swing_sign * D(8 if fwd else 6) * math.cos(2 * math.pi * (phase - .14))
     roll = D(4 if fwd else 3) * math.cos(2 * math.pi * (phase - .125))
-    sway = .02 * math.cos(2 * math.pi * (phase - .125))
+    sway = .031 * math.cos(2 * math.pi * (phase - .125))
     left_p = left_of(pel)
     surge = -.010 * math.sin(4 * math.pi * (phase - .02))
     if not fwd:
@@ -364,21 +364,29 @@ def cycle_state(lane, phase):
     # Counter the advancing hip; let the loaded shoulder arrive two keys
     # after contact. The neck absorbs most of the twist for a stable sight.
     s.landing = math.cos(2 * math.pi * (phase - 2/CYCLE)) * (1 if fwd else .72)
-    s.cyaw = -.70 * yaw_osc
+    # Follow the pelvis with a delayed, smaller counter-swing. Brace
+    # into the outside edge of each lateral step and keep the gaze level.
+    load = math.cos(math.tau * (phase - .20))
+    s.cyaw = swing_sign * D(6 if fwd else 4) * load
     s.clean_f = D(cfg['lean_f']) - D(2.0) * lagged / .035
-    s.clean_r = D(cfg['lean_r'])
+    s.clean_r = D(cfg['lean_r']) * (1.15 + .18 * load)
     s.croll = D(3.8) * s.landing
     s.hyaw = .18 * s.cyaw
     s.hpitch = D(.5) * lagged / .022
     s.shp = .70 * D(cfg['lean_f']) + D(.9) * math.cos(4 * math.pi * (phase - 3/CYCLE))
-    s.shb = .015 * math.cos(4 * math.pi * (phase - 15/CYCLE))
+    s.shb = -.014 * math.cos(4 * math.pi * (phase - 4/CYCLE))
     return s
 
 
 def idle_state(k, rig=None):
     phase = (k % IDLE_FRAMES) / IDLE_FRAMES
-    breath = math.sin(2 * math.pi * phase)              # one breath per loop
-    shift = math.cos(2 * math.pi * phase)               # one weight shift per loop
+    # A short intake followed by a longer exhale, then a look to the
+    # exposed side. Keep the line of sight still through the end of the loop.
+    angle = math.tau * phase
+    breath = -math.cos(angle + .43 * (1 - math.cos(angle)))
+    shift = math.sin(angle - .5)
+    scan = smoother((phase-.48)/.12) - smoother((phase-.69)/.17)
+    load = {'breacher': 1., 'pyro': .85, 'cryo': .42, 'arc': .25}.get(rig, .35)
     s = State()
     dw, ds = RIG_STANCE.get(rig, (0.0, 0.0))
     for side in 'LR':
@@ -388,21 +396,22 @@ def idle_state(k, rig=None):
         else:
             x, y = x - ds, y + dw
         s.feet[side] = dict(x=x, y=y, h=0.0, pitch=0.0, yaw=yaw, knee=yaw * .6 + D(4))
-    # 60/40 on the rear (gun-side) boot, swaying +-1 cm once per loop.
-    s.px = -.012 + .004 * shift
-    s.py = .016 + .010 * shift
-    s.pz = IDLE['pelvis_height'] + .005 * breath - .003 * (1 - shift) * .5
-    s.pyaw = IDLE['blade'] + D(1.2) * shift
-    s.proll = D(1.2) * shift
-    s.ptilt = D(4)
-    s.cyaw = D(.8) * math.sin(2 * math.pi * phase + .6)
-    s.clean_f = D(3) - D(1.2) * breath
-    s.clean_r = -D(.6) * shift
-    s.croll = -D(.8) * shift
-    s.hyaw = D(3.0) * math.sin(2 * math.pi * phase + 1.1) + D(1.0) * math.sin(2 * math.pi * 3 * phase)
-    s.hpitch = D(.8) * math.sin(2 * math.pi * phase + 2.3) + D(.4) * breath
-    s.shp = D(1.0) + D(.6) * breath
-    s.shb = .003 * breath
+    # Transfer the weight through the pelvis first. Clavicles float up
+    # after the chest expands. Heavier kits crouch into the front boot.
+    s.px = .011 + .023 * load + .010 * shift
+    s.py = .010 + .023 * shift
+    s.pz = IDLE['pelvis_height'] - .024*load + .008*breath - .007*shift**2
+    s.pyaw = IDLE['blade'] + D(2.4)*shift
+    s.proll = D(2)*shift
+    s.ptilt = D(5)
+    s.cyaw = -D(1.7)*shift + D(1.2)*scan
+    s.clean_f = D(5+3*load) - D(1.6)*breath
+    s.clean_r = -D(1.5)*shift
+    s.croll = -D(1)*shift
+    s.hyaw = D(7)*scan - D(1.7)*shift
+    s.hpitch = D(1.5)*breath - D(2)*scan
+    s.shp = D(2.2) + D(1.1)*breath
+    s.shb = .007*breath - .003*math.sin(angle)
     return s
 
 
@@ -456,7 +465,9 @@ def start_state(lane, f):
     s.clean_f += D(8) * bell * (1 if fam is FWD else .3)
     s.px += t[0] * .05 * bell
     s.py += t[1] * .05 * bell
-    s.pz -= .025 * bell
+    s.pz -= .052 * bell
+    s.croll += D(cfg['lean_r']*.60) * bell
+    s.shb -= .016 * bell
     # Planted boot: world-locked (moves back at ground speed in the root frame)
     # until the cycle peels it, then eases onto the cycle path.
     p0 = dict(idle0.feet[planted])
@@ -538,7 +549,8 @@ def stop_state(lane, first, f, rig=None):
     s.py += t[1] * (carry + back)
     dip = math.sin(math.pi * clamp(f / 13)) ** 1.5 * .045
     rebound = math.sin(math.pi * clamp((f - 11) / 7)) * .008
-    s.pz += -dip + rebound
+    s.pz += -1.32*dip + 1.3*rebound
+    s.shb -= .018 * math.sin(math.pi * clamp((f-3)/12))
     brake = math.sin(math.pi * clamp((f - 1) / 12))
     s.clean_f -= D(9) * brake * (1 if fam is FWD else .4)
     s.proll += D(3) * brake * (1 if first == 'L' else -1) * .5
@@ -589,8 +601,8 @@ def stop_state(lane, first, f, rig=None):
 REVERSAL_FRAMES = 16
 
 
-def reversal_state(lane, f):
-    """Direction flips 180deg at full speed. The old lane's left boot has just
+def reversal_state(lane, f, first):
+    """Direction flips 180deg at full speed. The old lane's leading boot has just
     touched down: it is world-locked as the braking/pushing boot until the new
     cycle peels it, the pelvis loads down and the torso pitches into the new
     direction, and everything eases onto the new cycle."""
@@ -598,11 +610,11 @@ def reversal_state(lane, f):
     t_new, *_ = lane_axes(lane)
     fam = LANES[lane]['family']
     E = REVERSAL_FRAMES
-    old0 = cycle_state(old, 0.0)
-    # New-cycle phase where the left boot sits closest to its old touchdown spot.
-    best = min(range(CYCLE), key=lambda i: (cycle_state(lane, i / CYCLE).feet['L']['x'] - old0.feet['L']['x']) ** 2
-               + (cycle_state(lane, i / CYCLE).feet['L']['y'] - old0.feet['L']['y']) ** 2
-               + (0 if cycle_state(lane, i / CYCLE).feet['L']['h'] == 0 else 1))
+    old0 = cycle_state(old, OFFSET[first])
+    # New-cycle phase where the brake boot sits closest to its old touchdown spot.
+    best = min(range(CYCLE), key=lambda i: (cycle_state(lane, i / CYCLE).feet[first]['x'] - old0.feet[first]['x']) ** 2
+               + (cycle_state(lane, i / CYCLE).feet[first]['y'] - old0.feet[first]['y']) ** 2
+               + (0 if cycle_state(lane, i / CYCLE).feet[first]['h'] == 0 else 1))
     phase0 = best / CYCLE
     new = cycle_state(lane, phase0 + f / CYCLE)
     new0 = cycle_state(lane, phase0)
@@ -660,7 +672,9 @@ def turn_state(direction, degrees, f):
     s.py = py + (toward['y'] - py) * .10 * load
     settle = math.sin(math.pi * clamp((f - (E - 4)) / 4))
     s.px, s.py = rot(s.px, s.py, -root_yaw)
-    s.pz = idle.pz - .012 * load - .008 * settle
+    s.pz = idle.pz - .041 * load - .015 * settle
+    s.croll += D(3)*direction*load
+    s.shb -= .012 * settle
     for side in 'LR':
         x0, y0 = idle.feet[side]['x'], idle.feet[side]['y']
         if side == lead:
@@ -1189,16 +1203,17 @@ def main():
                            lambda k, lane=lane: stop_state(lane, 'L', k), dict(ex, m10AliasOf=name))
     # Reversals (optional; the new direction is in the name).
     for lane, cfg in LANES.items():
-        name = f'm10-reversal-{lane}'
-        if not want(name):
-            continue
-        t, *_ = lane_axes(lane)
-        _, phase0 = reversal_state(lane, 0)
-        rec.record(name, REVERSAL_FRAMES, lambda k, lane=lane: reversal_state(lane, k)[0],
-                   dict(common_extras, loop=False, gameDirectionDegrees=lane, m10EntryPhase=0.0,
-                        m10EntryLane=(lane + 180) % 360,
-                        m10ExitPhase=round((phase0 + REVERSAL_FRAMES / CYCLE) % 1, 4)),
-                   root_velocity=(t[0] * GROUND_SPEED, t[1] * GROUND_SPEED))
+        for first in 'LR':
+            name = f'm10-reversal-{lane}' + ('-R' if first == 'R' else '')
+            if not want(name):
+                continue
+            t, *_ = lane_axes(lane)
+            _, phase0 = reversal_state(lane, 0, first)
+            rec.record(name, REVERSAL_FRAMES, lambda k: reversal_state(lane, k, first)[0],
+                       dict(common_extras, loop=False, gameDirectionDegrees=lane,
+                            m10EntryPhase=OFFSET[first], m10EntryLane=(lane + 180) % 360,
+                            m10ExitPhase=round((phase0 + REVERSAL_FRAMES / CYCLE) % 1, 4)),
+                       root_velocity=(t[0] * GROUND_SPEED, t[1] * GROUND_SPEED))
     # Turn in place (optional, new): lower body turns, runtime keeps the aim.
     for degrees in (90, 180):
         for direction, tag in ((-1, 'L'), (1, 'R')):

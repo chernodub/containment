@@ -24,7 +24,7 @@ def salvage_atlas(objects):
     """Reserve separate blocks so rig lamps can't bleed into the shared suit."""
     unwrap = foundation('sculpt').atlas_uv
     blocks = [(.012, .012, .713), (.015, .737, .249), (.287, .737, .249),
-              (.737, .014, .249), (.737, .287, .249)]
+              (.737, .014, .249), (.737, .287, .249), (.737, .560, .249)]
     for obj, (u, v, span) in zip(objects, blocks):
         unwrap([obj], margin=.007, angle=63., method='smart')
         for loop in obj.data.uv_layers['Atlas'].data:
@@ -68,7 +68,7 @@ def bake_and_export(lows, highs, transform, *, pack, samples):
     raw = OUT / 'marine-raw.glb'
     stats = export_marine(
         lows, raw,
-        baker.gltf_material('V5 Salvage Marine / ceramic, smoked glass and salvage steel',
+        baker.gltf_material('Bathys / ceramic, smoked glass and enamel',
                             emissive_strength=2.1, normal_scale=.74, occlusion=.65),
         baker.map_order(paths),
     )

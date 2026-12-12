@@ -32,9 +32,9 @@ export const PORTRAITS={
   // Become the breach: shotgun shouldered across the chest, leaning in, seen from a low firing-side three-quarter.
   breacher:{aim:.9,eye:[.2,.85,4.6],target:[0,1.2,0],fit:{height:1.38,center:[.5,.71]}},
   // Still, shatter, survive: the mirror side at eye level, rifle levelled a touch low.
-  cryo:{aim:2.15,pitch:-.12,eye:[-.2,1.3,4.6],target:[0,1.2,0],fit:{height:1.38,center:[.5,.71]}},
+  cryo:{aim:1.97,pitch:-.12,eye:[-.2,1.3,4.6],target:[0,1.2,0],fit:{height:1.38,center:[.5,.71]}},
   // Leave nothing standing: launcher on the shoulder, three-quarter view that clears the helmet.
-  pyro:{aim:1.9,eye:[.3,1.4,4.6],target:[0,1.25,0],fit:{height:1.3,center:[.5,.67]}},
+  pyro:{aim:1.93,pitch:-.21,eye:[.3,1.72,4.6],target:[0,1.25,0],fit:{height:1.3,center:[.5,.67]}},
   // Command the current: long plasma profile across the frame from a high three-quarter.
   arc:{aim:.6,pitch:.08,eye:[-.3,1.8,4.6],target:[0,1.15,0],fit:{height:1.38,width:.96,center:[.5,.71]}},
 };

@@ -1,7 +1,7 @@
 """Original Containment KA12 arsenal, MIT.
 
 Rebuild shipping GLBs + review renders (keep -t 3 bounded alongside sibling tasks):
-  blender -b -t 3 -P tools/assets/ka12-weapons/weapons.py -- --round=3
+  blender -b -t 3 -P tools/assets/ka12-weapons/weapons.py -- --round=5
   node tools/assets/ka12-weapons/pack.mjs
 
 Coordinates and muzzle frames retain the established marine attachment contract:
@@ -24,7 +24,7 @@ from render_device import choose_render_device
 
 OUT = ROOT / ('public/assets/models' if '--ship-raw' in sys.argv else 'artifacts/nextgen/ka12-final/weapons/models')
 OUT.mkdir(parents=True, exist_ok=True)
-ROUND = int(next((x.split('=')[1] for x in sys.argv if x.startswith('--round=')), '3'))
+ROUND = int(next((x.split('=')[1] for x in sys.argv if x.startswith('--round=')), '4'))
 ART = ROOT / f'artifacts/nextgen/ka12-final/weapons/round-{ROUND}'
 ART.mkdir(parents=True, exist_ok=True)
 
@@ -55,10 +55,12 @@ EJECTIONS = {
 PALETTE = {
     # HERO14 value hierarchy: crisp light dorsal shrouds, mid-grey receivers,
     # gunmetal barrels/magazines, dark polymer grips, and restrained accents.
-    'ivory': (.53, .57, .60, 1),
-    'plate': (.37, .41, .45, 1),
+    'ivory': (.84, .88, .80, 1),
+    'flare': (.93, .145, .025, 1),
+    'marine': (.025, .097, .142, 1),
+    'plate': (.105, .20, .25, 1),
     'steel': (.24, .28, .32, 1),
-    'graphite': (.115, .13, .15, 1),
+    'graphite': (.032, .046, .061, 1),
     'amber': (.95, .58, .06, 1),
     'cyan': (.10, .74, .89, 1),
     'port': (.010, .015, .020, 1),
@@ -273,724 +275,196 @@ def screw(f, h, x, r=.011):
     box('Fastener recess', (x + (.004 if x > 0 else -.004), h, f), (.003, .0035, r * 1.15), 'port', 0)
 
 
-def picatinny(name, f0, f1, h, width=.052, teeth=8, zone='graphite'):
-    """Crisp machined Picatinny dorsal rail with cross-slots."""
-    outline = [(f0, h), (f1, h), (f1, h + .012)]
-    span = f1 - f0
-    pitch = span / teeth
-    tooth_len = pitch * .58
-    for i in range(teeth):
-        ft1 = f1 - i * pitch - pitch * .08
-        ft0 = ft1 - tooth_len
-        outline.extend([(ft1, h + .012), (ft1, h + .024), (ft0, h + .024), (ft0, h + .012)])
-    outline.append((f0, h + .012))
-    return profile(name, outline, width, zone, bevel=.002)
+# Bathys. Nonfunctional prop shells in the animation bank's local coordinates.
+# The large plan-view masses and their painted cutouts carry most of the read.
+def wrap(f,h,length,width=.078,delta=-.068,label='Hand wrap'):
+    base=f+delta
+    profile(label,[(f-.072,h+.032),(f+.069,h+.032),(f+.054,h-.044),
+                   (base+.047,h-length+.023),(base+.058,h-length-.012),(base-.062,h-length-.012),
+                   (base-.053,h-length+.033),(f-.05,h-.054)],width,'graphite',bevel=.012)
+    for s in (-1,1):
+        profile(label+' inlay',[(f-.036,h-.025),(f+.035,h-.021),(base+.039,h-length+.047),
+                     (base-.032,h-length+.048)],.012,'marine',s*width*.49,.004)
+        for i in range(3):
+            t=.31+i*.154
+            box(label+' pad',(s*width*.54,h-t*length,f+delta*t),(.011,.013,.081),'plate',.002,tilt=-8)
+    box(label+' flange',(0,h-length,base),(width+.018,.036,.14),'steel',.007)
 
 
-def tactical_grip(f=-.12, h=-.045, width=.076, drop=.295, guard_front=.115, zone='graphite', panel_zone='plate'):
-    """Ergonomic 18-deg swept pistol grip, textured side scales, undercut trigger guard, and curved trigger."""
-    g_pts = [
-        (f - .105, h + .018),
-        (f + .055, h + .012),
-        (f + .046, h - .055),
-        (f + .030, h - .115),
-        (f + .012, h - .175),
-        (f - .012, h - .240),
-        (f - .032, h - drop),
-        (f - .152, h - drop - .008),
-        (f - .168, h - drop + .035),
-        (f - .132, h - .180),
-        (f - .102, h - .075),
-        (f - .122, h - .015),
-    ]
-    profile('Ergonomic angled pistol grip', g_pts, width, zone, bevel=.011)
-
-    p_pts = [
-        (f - .078, h - .048),
-        (f + .022, h - .045),
-        (f - .012, h - .225),
-        (f - .118, h - .232),
-        (f - .102, h - .135),
-    ]
-    for side in (-1, 1):
-        sx = side * (width * .5 + .003)
-        profile('Grip palm swell insert', p_pts, .010, panel_zone, sx, bevel=.003)
-        screw(f - .045, h - .082, side * (width * .5 + .008), r=.009)
-        for i in range(4):
-            dy = i * .034
-            dx = i * .010
-            rib = [
-                (f - .088 - dx, h - .112 - dy),
-                (f + .004 - dx, h - .094 - dy),
-                (f - .001 - dx, h - .107 - dy),
-                (f - .093 - dx, h - .125 - dy),
-            ]
-            profile('Grip traction serration', rib, .006, 'steel', side * (width * .5 + .008), bevel=0)
-
-    collar = [
-        (f - .162, h - drop + .018),
-        (f - .022, h - drop + .022),
-        (f - .015, h - drop - .010),
-        (f - .170, h - drop - .016),
-    ]
-    profile('Flared magwell grip collar', collar, width + .014, panel_zone, bevel=.004)
-
-    g_outer = [
-        (f + .032, h - .005),
-        (guard_front + .025, h - .005),
-        (guard_front + .035, h - .065),
-        (guard_front + .005, h - .142),
-        (f + .048, h - .148),
-        (f + .022, h - .095),
-    ]
-    g_inner = [
-        (f + .052, h - .024),
-        (guard_front + .002, h - .024),
-        (guard_front + .010, h - .065),
-        (guard_front - .012, h - .120),
-        (f + .058, h - .124),
-        (f + .044, h - .085),
-    ]
-    frame_loop('Undercut trigger guard', g_outer, g_inner, .034, 'steel', bevel=.004)
-
-    trig = [
-        (f + .088, h - .018),
-        (f + .112, h - .018),
-        (f + .102, h - .068),
-        (f + .114, h - .104),
-        (f + .096, h - .110),
-        (f + .080, h - .072),
-    ]
-    profile('Curved match trigger', trig, .016, 'ivory', bevel=.0025)
+def bridge_shell(rear,top,accent,heavy=False):
+    # A forked composite brace with visible negative space.
+    h=top-.068
+    frame_loop('Cantilever',[(rear,h-.145),(-.301,h-.029),(-.209,h+.057),
+                         (-.222,h+.13),(rear+.048,h+.107),(rear-.034,h+.021)],
+                 [(rear+.066,h-.073),(-.365,h+.002),(-.304,h+.043),
+                  (-.326,h+.078),(rear+.1,h+.06),(rear+.055,h+.007)],
+                  .084 if heavy else .069,'marine',bevel=.009)
+    profile('Heel',[(rear-.048,h-.147),(rear+.013,h-.151),(rear+.053,h+.095),
+            (rear-.01,h+.09),(rear-.058,h+.021)],.122 if heavy else .103,'graphite',bevel=.013)
+    profile('Pale crest',[(rear+.028,h+.057),(-.325,h+.082),(-.26,h+.123),
+            (rear+.131,h+.166),(rear+.056,h+.142)],.099,'ivory',bevel=.009)
+    for s in (-1,1):
+        box('Service tab',(s*.05,h+.117,rear+.167),(.012,.061,.071),accent,.003,tilt=6)
 
 
-def ambi_controls(f_sel=-.145, h_sel=-.018, half_w=.056):
-    """Ambidextrous fire-selector levers with amber index bars."""
-    for side in (-1, 1):
-        sx = side * (half_w + .005)
-        cylinder('Selector drum', (sx, h_sel, f_sel), .014, .011, 'steel', 8, 'side', bevel=0)
-        lever = [
-            (f_sel - .012, h_sel + .008),
-            (f_sel + .036, h_sel - .012),
-            (f_sel + .031, h_sel - .026),
-            (f_sel - .016, h_sel - .006),
-        ]
-        profile('Safety selector lever', lever, .009, 'amber', sx + side * .006, bevel=.0015)
+def inset(f,h,x,r,zone='amber'):
+    for s in (-1,1):
+        cylinder('Recess',(x*s,h,f),r,.022,'port',16,'side',.003)
+        cylinder('Metal rim',((x+.011)*s,h,f),r*.81,.017,'steel',16,'side',.0025)
+        cylinder('Painted hub',((x+.022)*s,h,f),r*.63,.014,zone,12,'side',.0025)
+        cylinder('Recessed hub',((x+.03)*s,h,f),r*.28,.012,'graphite',6,'side',.0015)
+
+
+def bars(start,h,x,count,pitch,zone='graphite',tall=.063):
+    for s in (-1,1):
+        for i in range(count):
+            box('Louvres',(s*x,h,start+pitch*i),(.017,tall,.024),zone,.003,tilt=-24)
+
+
+def dial(f,h,width,accent='cyan'):
+    box('Display foot',(0,h,f),(width,.038,.187),'graphite',.01)
+    box('Display cavity',(0,h+.022,f),(width*.77,.011,.147),'port',.004)
+    for i in range(3):
+        box('Readout',(0,h+.029,f-.044+i*.042),(width*.5,.007,.021),accent,.002)
 
 
 def pistol():
-    """Heavy tactical sci-fi service sidearm with match compensator, slide serrations, rail, and detachable mag."""
-    mz = MUZZLES['pistol']  # (-.005494, .005808, .503665)
-
-    frame_pts = [
-        (-.252, -.022),
-        (-.215, .012),
-        (.360, .012),
-        (.364, -.024),
-        (.355, -.068),
-        (.135, -.068),
-        (.095, -.052),
-        (-.205, -.052),
-        (-.248, -.038),
-    ]
-    profile('Pistol lower alloy frame', frame_pts, .080, 'plate', bevel=.006)
-
-    for i, rf in enumerate((.185, .245, .305)):
-        box(f'Underbarrel rail lug {i}', (0, -.076, rf), (.068, .018, .038), 'graphite', .002)
-    box('Underbarrel rail spine', (0, -.068, .245), (.054, .010, .185), 'steel', 0)
-
-    # Flush-fitted reciprocating slide meeting the front match compensator cleanly
-    slide_pts = [
-        (-.242, .010),
-        (-.210, .068),
-        (.358, .068),
-        (.362, .054),
-        (.362, -.024),
-        (-.225, -.024),
-    ]
-    profile('Reciprocating combat slide', slide_pts, .090, 'graphite', bevel=.006)
-
-    hood_pts = [
-        (-.195, .052),
-        (-.165, .084),
-        (.342, .084),
-        (.360, .068),
-        (.360, .040),
-        (-.195, .040),
-    ]
-    profile('Chamfered dorsal slide deck', hood_pts, .072, 'ivory', bevel=.005)
-
-    box('Ejection port dark chamber', (-.034, .046, .082), (.028, .034, .108), 'port', 0)
-    cylinder('Chambered pistol barrel hood', (mz[0], .038, .082), .025, .104, 'steel', 10, 'forward', bevel=0)
-    box('External claw extractor', (-.045, .040, .002), (.008, .012, .058), 'steel', 0)
-
-    for side in (-1, 1):
-        sx = side * .047
-        for i in range(5):
-            sf = -.185 + i * .026
-            rib = [(sf, .016), (sf + .013, .016), (sf + .026, .064), (sf + .013, .064)]
-            profile('Rear slide cocking serration', rib, .006, 'steel', sx, bevel=.001)
-        for i in range(4):
-            sf = .205 + i * .025
-            rib = [(sf, .016), (sf + .012, .016), (sf + .024, .062), (sf + .012, .062)]
-            profile('Front press-check serration', rib, .006, 'steel', sx, bevel=.001)
-        box('Takedown catch lever', (side * .044, -.028, .125), (.008, .016, .052), 'steel', .0015)
-
-    hammer = [(-.258, .022), (-.222, .025), (-.218, .062), (-.248, .072), (-.265, .052)]
-    profile('Skeletonized combat hammer', hammer, .024, 'steel', bevel=.003)
-
-    # Flush match muzzle compensator with top blowholes & side gas ports
-    comp_pts = [
-        (.365, .082),
-        (.462, .076),
-        (.496, .050),
-        (.496, -.042),
-        (.458, -.068),
-        (.365, -.068),
-    ]
-    profile('Match muzzle compensator', comp_pts, .088, 'steel', bevel=.006)
-    for side in (-1, 1):
-        for pf in (.398, .442):
-            box('Compensator side gas port', (side * .042, .024, pf), (.014, .026, .024), 'port', 0)
-        profile('Compensator cheek bevel', [(.376, -.058), (.455, -.058), (.484, -.032), (.478, -.005), (.376, -.005)], .010, 'plate', side * .045, bevel=.002)
-    for pf in (.400, .444):
-        box('Compensator top blowhole port', (0, .078, pf), (.038, .012, .022), 'port', 0)
-
-    ring('Crowned pistol barrel muzzle', (mz[0], mz[1], .482), .030, .009, .043, 'graphite', 14, bore=True, bevel=.0025)
-    cylinder('Recoil spring guide rod', (0, -.036, .476), .013, .036, 'ivory', 10, 'forward', bevel=.0015)
-
-    # Dorsal sight rail + elevated combat tritium sights
-    picatinny('Pistol dorsal sight rib', -.115, .215, .083, width=.038, teeth=5, zone='graphite')
-    rear_s = [(-.205, .083), (-.145, .083), (-.152, .125), (-.198, .125)]
-    for side in (-1, 1):
-        profile('Winged rear sight ear', rear_s, .016, 'steel', side * .022, bevel=.002)
-        box('Rear tritium dot', (side * .022, .109, -.206), (.008, .008, .004), 'cyan', 0)
-    box('Rear sight base', (0, .092, -.175), (.058, .018, .054), 'graphite', .002)
-
-    front_s = [(.412, .076), (.466, .072), (.458, .122), (.430, .124)]
-    profile('Ramped front sight blade', front_s, .018, 'steel', bevel=.002)
-    box('Front cyan sight insert', (0, .108, .430), (.012, .016, .018), 'cyan', .001)
-
-    tactical_grip(f=-.115, h=-.050, width=.074, drop=.295, guard_front=.118, zone='graphite', panel_zone='plate')
-    ambi_controls(f_sel=-.185, h_sel=-.018, half_w=.040)
-
-    mag_heel = [
-        (-.282, -.350),
-        (-.130, -.346),
-        (-.112, -.382),
-        (-.135, -.396),
-        (-.295, -.392),
-    ]
-    profile('Detachable magazine baseplate heel', mag_heel, .082, 'steel', bevel=.005)
-    box('Magazine floorplate lock tab', (0, -.394, -.205), (.036, .008, .055), 'amber', .001)
+    wrap(-.115,-.05,.295,.074)
+    profile('Keel',[(-.267,-.048),(-.189,-.09),(.168,-.075),(.239,-.034),
+                    (.422,-.013),(.422,.061),(.318,.115),(-.195,.115),(-.269,.044)],.113,'marine',bevel=.014)
+    profile('Split prow',[(.13,.052),(.287,-.045),(.454,-.033),(.472,.078),
+                (.394,.134),(.183,.134)],.138,'ivory',bevel=.011)
+    cylinder('Socket collar',(0,.009,.462),.062,.081,'steel',12)
+    cylinder('Black glass',(0,.009,.498),.048,.013,'port',12,bevel=.002)
+    profile('Crest',[(-.258,.048),(-.218,.133),(.146,.133),(.21,.081),(.085,.044)],.13,'plate')
+    for s in (-1,1):
+        profile('Orange flash',[(-.25,.04),(-.199,.132),(-.106,.132),(-.168,.041)],.016,'flare',s*.065,.003)
+        box('Pilot light',(s*.071,.099,.024),(.012,.016,.133),'cyan',.002)
+        screw(.22,.086,s*.072)
+    bars(.297,.072,.071,3,.046)
+    inset(-.121,.009,.057,.046,'flare')
+    dial(-.069,.152,.096)
 
 
 def rifle():
-    """Tactical assault carbine: skeletonized buttstock, curved magazine, ventilated handguard, foregrip, holo optic, fluted brake."""
-    mz = MUZZLES['rifle']  # (.001455, .059427, .723761)
-
-    upper_pts = [
-        (-.365, .012),
-        (-.325, .128),
-        (-.275, .142),
-        (.192, .142),
-        (.208, .108),
-        (.208, .012),
-    ]
-    profile('Rifle upper receiver', upper_pts, .106, 'plate', bevel=.007)
-
-    dorsal_pts = [
-        (-.310, .102),
-        (-.270, .144),
-        (.185, .144),
-        (.202, .106),
-        (-.310, .106),
-    ]
-    profile('Upper receiver alloy crown', dorsal_pts, .094, 'ivory', bevel=.005)
-
-    lower_pts = [
-        (-.355, .016),
-        (.192, .016),
-        (.175, -.128),
-        (-.015, -.118),
-        (-.055, -.068),
-        (-.295, -.062),
-        (-.355, -.028),
-    ]
-    profile('Rifle lower receiver & magwell', lower_pts, .096, 'graphite', bevel=.006)
-
-    magwell = [(-.022, -.088), (.182, -.098), (.176, -.136), (-.028, -.124)]
-    profile('Flared tactical magwell', magwell, .108, 'plate', bevel=.005)
-
-    for side in (-1, 1):
-        cheek = [(-.295, .028), (-.255, .092), (.150, .092), (.172, .048), (.132, .018), (-.265, .018)]
-        profile('Receiver structural rib plate', cheek, .012, 'plate', side * .054, bevel=.003)
-        screw(-.255, .052, side * .058, r=.010)
-        screw(.122, .052, side * .058, r=.010)
-
-    box('Rifle ejection port', (-.048, .072, .065), (.024, .038, .125), 'port', 0)
-    box('Rifle bolt carrier group', (-.042, .072, .065), (.016, .028, .112), 'steel', .002)
-    profile('Angled brass deflector', [(-.018, .052), (.002, .052), (-.005, .094), (-.024, .090)], .022, 'steel', -.058, bevel=.003)
-    box('Charging handle slot', (.048, .096, .105), (.020, .018, .135), 'port', 0)
-    box('Non-reciprocating charging handle', (.072, .096, .145), (.038, .016, .026), 'ivory', .003)
-
-    # Skeletonized tactical buttstock
-    st_outer = [
-        (-.855, .112),
-        (-.465, .118),
-        (-.345, .095),
-        (-.345, -.052),
-        (-.445, -.072),
-        (-.785, -.162),
-        (-.855, -.155),
-    ]
-    st_inner = [
-        (-.775, .062),
-        (-.485, .068),
-        (-.425, .052),
-        (-.425, -.018),
-        (-.485, -.032),
-        (-.745, -.098),
-        (-.775, -.088),
-    ]
-    frame_loop('Skeletonized tactical buttstock', st_outer, st_inner, .086, 'plate', bevel=.006)
-    profile('Buttstock diagonal brace web', [(-.645, -.068), (-.605, -.058), (-.525, .068), (-.565, .068)], .052, 'steel', bevel=.004)
-    cheek_riser = [(-.795, .102), (-.485, .108), (-.465, .138), (-.515, .148), (-.785, .142)]
-    profile('Sculpted cheek comb riser', cheek_riser, .102, 'ivory', bevel=.005)
-    butt_pad = [(-.898, .105), (-.848, .118), (-.848, -.162), (-.895, -.172), (-.912, -.125), (-.912, .065)]
-    profile('Ribbed rubber recoil buttpad', butt_pad, .114, 'graphite', bevel=.007)
-
-    tactical_grip(f=-.145, h=-.058, width=.076, drop=.292, guard_front=.052, zone='graphite', panel_zone='plate')
-    ambi_controls(f_sel=-.155, h_sel=-.016, half_w=.048)
-
-    # Curved 30-round magazine with recessed dark PMAG ammo-window + amber round stack & lower grip ribs
-    mag_pts = [
-        (.002, -.115),
-        (.162, -.122),
-        (.178, -.225),
-        (.208, -.335),
-        (.238, -.418),
-        (.102, -.442),
-        (.058, -.345),
-        (.022, -.228),
-    ]
-    profile('Curved 30-round rifle magazine', mag_pts, .076, 'steel', bevel=.006)
-    mag_plate = [(.092, -.428), (.246, -.405), (.256, -.432), (.098, -.458)]
-    profile('Ranger magazine floorplate', mag_plate, .086, 'graphite', bevel=.004)
-    for side in (-1, 1):
-        sx = side * .040
-        box('Mag ammo window bezel', (side * .038, -.225, .102), (.008, .088, .028), 'port', 0, tilt=-13)
-        box('Mag visible brass stack', (side * .040, -.225, .102), (.005, .070, .014), 'amber', 0, tilt=-13)
-        for i in range(2):
-            y0 = -.305 - i * .048
-            f_off = .038 + i * .016
-            rib = [(.038 + f_off, y0), (.152 + f_off, y0 - .008), (.156 + f_off, y0 - .020), (.042 + f_off, y0 - .012)]
-            profile('Magazine stiffener rib', rib, .006, 'graphite', sx, bevel=0)
-
-    # Barrel nut step + free-floating fluted barrel + ventilated M-LOK handguard
-    cylinder('Handguard barrel nut collar', (mz[0], mz[1], .205), .046, .028, 'steel', 14, 'forward', bevel=.002)
-    cylinder('Free-floating heavy barrel', (mz[0], mz[1], .435), .031, .45, 'steel', 14, 'forward', bevel=0)
-    cylinder('Gas block & piston tube', (mz[0], .102, .515), .018, .085, 'graphite', 10, 'forward', bevel=.002)
-
-    box('Handguard dark thermal core', (0, .058, .382), (.082, .098, .332), 'port', 0)
-    hg_upper = [(.212, .078), (.228, .138), (.535, .138), (.558, .098), (.558, .078)]
-    profile('Ventilated upper handguard cowl', hg_upper, .104, 'ivory', bevel=.005)
-    hg_lower = [(.212, .038), (.548, .038), (.532, -.036), (.220, -.042)]
-    profile('Lower M-LOK handguard cage', hg_lower, .100, 'plate', bevel=.005)
-    for pf in (.226, .304, .382, .460, .538):
-        box('Handguard vertical vent stanchion', (0, .058, pf), (.106, .056, .022), 'plate', .0025)
-
-    # Angled tactical foregrip & palm saddle
-    afg_pts = [
-        (.255, -.035),
-        (.515, -.032),
-        (.528, -.072),
-        (.485, -.088),
-        (.425, -.082),
-        (.378, -.168),
-        (.318, -.175),
-        (.288, -.095),
-        (.248, -.075),
-    ]
-    profile('Angled tactical foregrip & palm saddle', afg_pts, .078, 'graphite', bevel=.006)
-    for i in range(3):
-        yf = -.095 - i * .022
-        box('Foregrip traction rib', (0, yf, .342), (.084, .009, .058), 'steel', 0)
-
-    # Exposed fluted barrel section (.555..628) + 2-chamber ported muzzle brake (.628..7238)
-    for a_deg in range(0, 360, 60):
-        ar = math.radians(a_deg)
-        cylinder('Barrel flute rib', (mz[0] + math.cos(ar) * .030, mz[1] + math.sin(ar) * .030, .592), .006, .072, 'graphite', 6, 'forward', bevel=0)
-    brake_pts = [
-        (.626, mz[1] + .042),
-        (.712, mz[1] + .038),
-        (.712, mz[1] - .038),
-        (.626, mz[1] - .042),
-    ]
-    profile('Ported tactical muzzle brake', brake_pts, .078, 'steel', bevel=.004)
-    for pf in (.650, .684):
-        box('Muzzle brake baffle port', (0, mz[1], pf), (.084, .034, .016), 'port', 0)
-    ring('Crowned rifle muzzle face', (mz[0], mz[1], .708), .039, .012, .031, 'graphite', 14, bore=True, bevel=.0025)
-
-    # Full-length Picatinny rail + backup iron sights + rugged holo reflex optic
-    picatinny('Full-length Picatinny top rail', -.295, .532, .142, width=.052, teeth=13, zone='graphite')
-    for sx in (-1, 1):
-        profile('Rear iron sight ear', [(-.292, .165), (-.252, .165), (-.258, .212), (-.286, .212)], .012, 'steel', sx * .020, bevel=.002)
-        profile('Front sight protective wing', [(.485, .165), (.528, .165), (.522, .215), (.495, .215)], .012, 'steel', sx * .020, bevel=.002)
-    box('Front sight cyan post', (0, .195, .508), (.010, .032, .010), 'cyan', 0)
-
-    box('Holo optic rail clamp base', (0, .178, -.045), (.082, .026, .165), 'graphite', .003)
-    box('Optic QD throw lever', (-.046, .178, -.045), (.012, .016, .068), 'amber', .002)
-    for side in (-1, 1):
-        pillar = [(-.122, .188), (.032, .188), (.018, .268), (-.108, .268)]
-        profile('Holo optic armored side hood', pillar, .014, 'plate', side * .038, bevel=.003)
-    top_arch = [(-.108, .254), (.018, .254), (.010, .272), (-.100, .272)]
-    profile('Holo optic top protective roof', top_arch, .090, 'ivory', bevel=.003)
-    box('Holo reflex cyan glass lens', (0, .226, -.038), (.062, .054, .006), 'cyan', 0)
+    wrap(-.145,-.058,.292,.076)
+    wrap(.345,-.042,.157,.075,0,'Support')
+    bridge_shell(-.76,.051,'cyan')
+    profile('Spine',[(-.334,-.04),(-.229,-.084),(.198,-.074),(.29,-.029),
+            (.538,-.022),(.553,.098),(.326,.154),(-.288,.149),(-.361,.07)],.116,'marine',bevel=.014)
+    cylinder('Taper core',(0,.059,.569),.049,.265,'graphite',16)
+    cylinder('Terminal cap',(0,.059,.672),.066,.099,'steel',10)
+    cylinder('Aperture',(0,.059,.718),.049,.012,'port',16,bevel=.002)
+    for i in range(4):
+        cylinder('Isolator',(0,.059,.536+i*.023),.058,.011,'plate',14,bevel=.002)
+    profile('Long mantle',[(-.296,.086),(-.238,.177),(.069,.184),(.144,.105),(.017,.041),
+                        (-.164,.037)],.157,'ivory',bevel=.014)
+    profile('Fork cowling',[(.142,.088),(.218,.176),(.497,.161),(.582,.103),(.519,.068),
+                      (.335,.033),(.216,.04)],.157,'plate',bevel=.009)
+    profile('Offset cassette',[(.014,-.028),(.166,-.026),(.183,-.174),(.235,-.268),
+                       (.121,-.306),(.069,-.195)],.099,'graphite',bevel=.01)
+    for s in (-1,1):
+        profile('Flow line',[(.198,.138),(.254,.173),(.528,.139),(.553,.107)],.019,'ivory',s*.08,.004)
+        profile('Tail number',[(-.227,.174),(-.163,.057),(-.086,.055),(-.144,.176)],.012,'marine',s*.078,.003)
+        box('Cold marker',(s*.079,.093,.069),(.011,.035,.071),'cyan',.003,tilt=-8)
+        box('Cassette spine',(s*.05,-.156,.136),(.018,.19,.031),'steel',.004,tilt=16)
+    bars(.247,.091,.081,5,.052,'port',.049)
+    inset(-.243,.032,.066,.059,'marine')
+    dial(.011,.195,.107)
 
 
 def shotgun():
-    """Heavy twin-bore combat breacher shotgun: angled solid stock, pistol grip, drum/tube receiver, top vented heat-shield, ribbed pump."""
-    mz = MUZZLES['shotgun']  # (.001356, .097440, .870512)
-
-    stock_pts = [
-        (-.755, .105),
-        (-.485, .118),
-        (-.305, .105),
-        (-.285, -.052),
-        (-.385, -.068),
-        (-.565, -.125),
-        (-.745, -.178),
-        (-.768, -.155),
-    ]
-    profile('Solid angled breacher buttstock', stock_pts, .104, 'plate', bevel=.008)
-    for side in (-1, 1):
-        inlay = [(-.695, .045), (-.435, .055), (-.415, -.025), (-.685, -.105)]
-        profile('Buttstock recessed grip panel', inlay, .010, 'graphite', side * .053, bevel=.003)
-        screw(-.445, .018, side * .058, r=.010)
-    comb = [(-.715, .098), (-.425, .108), (-.395, .134), (-.695, .128)]
-    profile('Shotgun padded cheek comb', comb, .114, 'graphite', bevel=.005)
-    pad = [(-.805, .098), (-.750, .110), (-.742, -.182), (-.798, -.190), (-.818, -.140), (-.818, .055)]
-    profile('Heavy ribbed shotgun recoil pad', pad, .122, 'graphite', bevel=.007)
-
-    # Split upper breech + dark lower trigger/drum chassis + sculpted flank armor plate
-    rec_upper = [
-        (-.305, .105),
-        (-.245, .182),
-        (.245, .182),
-        (.295, .142),
-        (.295, .012),
-        (-.295, .012),
-    ]
-    profile('Heavy breacher upper breech', rec_upper, .148, 'plate', bevel=.007)
-    rec_lower = [
-        (-.295, .016),
-        (.295, .016),
-        (.290, -.058),
-        (-.290, -.058),
-    ]
-    profile('Shotgun lower trigger chassis', rec_lower, .138, 'graphite', bevel=.006)
-    rec_crown = [(-.225, .148), (-.195, .186), (.235, .186), (.275, .148)]
-    profile('Receiver dorsal crown plate', rec_crown, .126, 'ivory', bevel=.005)
-
-    for side in (-1, 1):
-        flank = [(-.255, .035), (-.215, .088), (.015, .088), (.038, .052), (.015, .028), (-.235, .028)]
-        profile('Receiver side reinforcement rib', flank, .012, 'steel', side * .076, bevel=.0025)
-        screw(-.225, .058, side * .080, r=.010)
-
-    # Right-side (-x) recessed twin breech port + oversized amber charging handle; left-side (+x) 4-shell saddle
-    box('Twin breech ejection port', (-.066, .118, .125), (.026, .048, .155), 'port', 0)
-    box('Heavy twin-lug bolt carrier', (-.058, .118, .125), (.016, .038, .140), 'steel', .002)
-    cylinder('Combat charging stem', (-.086, .118, .165), .012, .042, 'steel', 8, 'side', bevel=0)
-    box('Oversized knurled charging handle', (-.106, .118, .165), (.028, .022, .044), 'amber', .003)
-
-    box('Side-saddle shell rack backing', (.078, .072, -.035), (.012, .072, .225), 'graphite', .003)
-    for i, sf in enumerate((-.115, -.062, -.009, .044)):
-        cylinder(f'Spare shotshell hull {i}', (.092, .068, sf), .015, .074, 'graphite', 8, 'up', bevel=0)
-        cylinder(f'Spare shotshell brass head {i}', (.092, .108, sf), .016, .020, 'amber', 8, 'up', bevel=0)
-
-    tactical_grip(f=-.135, h=-.052, width=.082, drop=.298, guard_front=.068, zone='graphite', panel_zone='plate')
-    ambi_controls(f_sel=-.155, h_sel=-.018, half_w=.070)
-
-    # Rugged rotary drum magazine housing ahead of trigger guard
-    neck = [(.088, -.052), (.288, -.052), (.275, -.145), (.102, -.145)]
-    profile('Rotary drum feed throat', neck, .128, 'steel', bevel=.005)
-    cylinder('Rugged rotary drum magazine', (0, -.185, .192), .098, .186, 'graphite', 14, 'forward', bevel=.005)
-    for df in (.102, .282):
-        cylinder('Drum armored endplate', (0, -.185, df), .102, .016, 'plate', 14, 'forward', bevel=.003)
-    for a_deg in range(0, 360, 45):
-        ar = math.radians(a_deg)
-        box('Drum flute rib', (math.cos(ar) * .097, -.185 + math.sin(ar) * .097, .192), (.012, .012, .152), 'steel', 0)
-    box('Drum shell counter indicator', (-.098, -.165, .192), (.010, .016, .095), 'amber', .001)
-
-    # Heavy twin-bore barrels + sculpted hexagonal barrel clamp + crenellated breacher chokes
-    for side in (-1, 1):
-        bx = mz[0] + side * .056
-        cylinder('Heavy parallel shotgun barrel', (bx, mz[1], .535), .049, .50, 'steel', 14, 'forward', bevel=0)
-        ring('Crenellated breacher muzzle choke', (bx, mz[1], .822), .057, .016, .097, 'graphite', 14, bore=True, bevel=.003)
-        for pf in (.802, .836):
-            box('Choke recoil port', (bx + side * .052, mz[1], pf), (.016, .024, .018), 'port', 0)
-    cylinder('Underbarrel pump guide tube', (0, .008, .535), .034, .49, 'steel', 12, 'forward', bevel=0)
-
-    clamp_pts = [
-        (.700, -.116),
-        (.738, -.116),
-        (.738, .116),
-        (.700, .116),
-    ]
-    top_profile('Sculpted twin-barrel yoke clamp', clamp_pts, .072, .096, 'plate', bevel=.005)
-
-    # Top ventilated heat-shield with 6 deep cooling vents + ghost-ring sights
-    box('Heat-shield dark vent liner', (0, .148, .505), (.154, .024, .465), 'port', 0)
-    hs_pts = [(.255, .132), (.275, .176), (.735, .176), (.758, .142), (.758, .126), (.255, .126)]
-    for side in (-1, 1):
-        profile('Heat-shield flank skirt', hs_pts, .024, 'ivory', side * .080, bevel=.004)
-    for pf in (.282, .362, .442, .522, .602, .682, .742):
-        box('Heat-shield ventilated bridge', (0, .168, pf), (.182, .018, .044), 'ivory', .003)
-
-    picatinny('Shotgun breech optic rail', -.215, .185, .184, width=.056, teeth=7, zone='graphite')
-    for side in (-1, 1):
-        profile('Ghost-ring rear ear', [(-.212, .206), (-.172, .206), (-.178, .242), (-.206, .242)], .012, 'steel', side * .022, bevel=.002)
-    profile('Raised sight rib', [(.265, .176), (.742, .176), (.732, .196), (.275, .196)], .042, 'graphite', bevel=.002)
-    box('Shotgun cyan breacher bead', (0, .202, .712), (.020, .014, .028), 'cyan', .001)
-
-    # Under-barrel pump action with 7 tactile corncob grip ribs
-    pump_core = [(.345, .032), (.655, .032), (.638, -.092), (.605, -.112), (.385, -.112), (.352, -.085)]
-    profile('Under-barrel pump action body', pump_core, .142, 'graphite', bevel=.006)
-    for i in range(7):
-        pf = .378 + i * .040
-        rib = [(pf - .011, .028), (pf + .011, .028), (pf + .011, -.120), (pf - .011, -.120)]
-        profile(f'Pump tactile grip rib {i}', rib, .156, 'plate' if i in (0, 6) else 'graphite', bevel=.002)
-    for side in (-1, 1):
-        box('Pump action slide bar', (side * .058, .012, .325), (.012, .018, .120), 'steel', 0)
+    wrap(-.135,-.052,.298,.082)
+    bridge_shell(-.733,.05,'amber',True)
+    profile('Pressure block',[(-.328,-.064),(-.021,-.085),(.108,-.126),(.292,-.083),
+             (.337,.138),(.247,.212),(-.195,.207),(-.316,.132)],.158,'marine',bevel=.017)
+    for s in (-1,1):
+        cylinder('Twin fairing',(s*.056,.096,.581),.065,.522,'steel',14)
+        cylinder('Throat',(s*.056,.096,.828),.069,.078,'graphite',14)
+        cylinder('Dark recess',(s*.056,.096,.865),.049,.011,'port',14,bevel=.002)
+    profile('Canopy',[(-.284,.096),(-.174,.237),(.094,.237),(.245,.144),(.114,.071),(-.115,.056)],.202,'amber',bevel=.018)
+    profile('Spine shroud',[(.206,.125),(.345,.221),(.688,.181),(.793,.132),(.739,.071),(.367,.067)],.235,'ivory',bevel=.011)
+    profile('Under-barrel pump',[(.309,.047),(.332,-.043),(.579,-.079),(.67,-.013),(.637,.05)],
+            .18,'graphite',bevel=.014)
+    for s in (-1,1):
+        box('Pump action skid',(s*.091,-.008,.484),(.025,.079,.322),'amber',.01)
+        for i in range(5):
+            box('Pump tactile rib',(s*.101,-.008,.377+i*.052),(.02,.086,.026),'plate',.005,tilt=-12)
+        box('Cowl inset',(s*.119,.119,.527),(.016,.047,.293),'graphite',.006)
+        box('Latch',(s*.101,.152,-.089),(.018,.047,.104),'ivory',.004,tilt=18)
+    bars(.393,.124,.129,5,.057,'steel',.051)
+    inset(.177,.018,.089,.092,'amber')
+    dial(-.077,.249,.127,'heat')
 
 
 def plasma():
-    """Magnetic containment plasma rifle: buttstock, pistol grip, foregrip, split twin rails, recessed cyan coils, side capacitor cells, heat-sink fins."""
-    mz = MUZZLES['plasma']  # (.001046, .097038, .943719)
-
-    st_outer = [
-        (-.595, .118),
-        (-.365, .132),
-        (-.235, .112),
-        (-.235, -.055),
-        (-.325, -.072),
-        (-.535, -.148),
-        (-.595, -.142),
-    ]
-    st_inner = [
-        (-.525, .068),
-        (-.375, .078),
-        (-.305, .062),
-        (-.305, -.018),
-        (-.365, -.032),
-        (-.495, -.088),
-        (-.525, -.082),
-    ]
-    frame_loop('Plasma skeletonized buttstock', st_outer, st_inner, .088, 'plate', bevel=.006)
-    comb = [(-.555, .112), (-.335, .124), (-.315, .152), (-.545, .142)]
-    profile('Plasma insulated cheek comb', comb, .104, 'ivory', bevel=.005)
-    pad = [(-.628, .112), (-.588, .122), (-.588, -.148), (-.625, -.156), (-.642, -.112), (-.642, .072)]
-    profile('Plasma recoil buttpad', pad, .114, 'graphite', bevel=.006)
-
-    rec_pts = [
-        (-.255, .115),
-        (-.195, .168),
-        (.185, .168),
-        (.245, .128),
-        (.225, -.058),
-        (-.045, -.072),
-        (-.245, -.055),
-    ]
-    profile('Plasma containment receiver', rec_pts, .136, 'graphite', bevel=.008)
-    for side in (-1, 1):
-        shell = [(-.215, .042), (-.165, .138), (.155, .138), (.195, .085), (.155, -.025), (-.185, -.028)]
-        profile('Receiver ceramic shield plate', shell, .016, 'plate', side * .070, bevel=.004)
-
-    tactical_grip(f=-.105, h=-.048, width=.074, drop=.255, guard_front=.068, zone='graphite', panel_zone='plate')
-
-    fg_pts = [
-        (.155, -.045),
-        (.355, -.042),
-        (.368, -.082),
-        (.325, -.098),
-        (.288, -.208),
-        (.222, -.215),
-        (.192, -.105),
-        (.148, -.082),
-    ]
-    profile('Plasma insulated foregrip', fg_pts, .078, 'graphite', bevel=.006)
-    for i in range(3):
-        box(f'Plasma foregrip grip rib {i}', (0, -.118 - i * .026, .248), (.084, .009, .058), 'plate', 0)
-
-    # Side capacitor cells with cyan charge bars & amber release latches
-    for side in (-1, 1):
-        cx = side * .098
-        cylinder('Side capacitor cell canister', (cx, .052, -.055), .036, .245, 'steel', 12, 'forward', bevel=.003)
-        for cf in (-.168, .058):
-            cylinder('Capacitor end collar', (cx, .052, cf), .040, .022, 'graphite', 12, 'forward', bevel=.002)
-        box('Capacitor cyan charge strip', (cx + side * .026, .058, -.055), (.018, .016, .165), 'core', .001)
-        box('Capacitor release latch', (cx, .088, -.155), (.024, .014, .032), 'amber', .002)
-
-    # Dorsal heat-sink fins + hooded plasma sight
-    box('Heat-sink dark plenum core', (0, .168, .125), (.092, .036, .215), 'port', 0)
-    for i in range(6):
-        ff = .035 + i * .036
-        fin = [(ff, .155), (ff + .018, .155), (ff + .006, .224), (ff - .012, .224)]
-        profile(f'Plasma radiator heat-sink fin {i}', fin, .122, 'ivory' if i % 2 == 0 else 'steel', bevel=.002)
-
-    for side in (-1, 1):
-        profile('Plasma optic hood ear', [(-.155, .168), (-.035, .168), (-.048, .238), (-.142, .238)], .014, 'plate', side * .038, bevel=.003)
-    profile('Plasma optic top bridge', [(-.142, .226), (-.048, .226), (-.055, .242), (-.135, .242)], .090, 'ivory', bevel=.003)
-    box('Plasma holographic HUD window', (0, .202, -.095), (.062, .042, .008), 'core', 0)
-
-    # Sleek tapered magnetic rail transition yoke + split twin acceleration rails
-    yoke_side = [(.175, .025), (.215, .152), (.285, .165), (.315, .125), (.295, .025), (.225, .005)]
-    profile('Magnetic rail transition yoke', yoke_side, .222, 'plate', bevel=.006)
-
-    for side in (-1, 1):
-        rx = side * .086
-        u_rail = [
-            (.225, .132),
-            (.285, .176),
-            (.785, .172),
-            (.922, .148),
-            (.944, .118),
-            (.895, .112),
-            (.245, .112),
-        ]
-        profile('Upper magnetic acceleration rail', u_rail, .038, 'ivory', rx, bevel=.004)
-        l_rail = [
-            (.225, .078),
-            (.895, .078),
-            (.944, .072),
-            (.922, .042),
-            (.785, .022),
-            (.285, .018),
-            (.225, .052),
-        ]
-        profile('Lower magnetic acceleration rail', l_rail, .038, 'plate', rx, bevel=.004)
-        for bf in (.545, .815):
-            box('Rail clamp strut', (rx, mz[1], bf), (.044, .135, .032), 'graphite', .003)
-        box('Muzzle arc emitter electrode', (side * .058, mz[1], .885), (.014, .034, .105), 'core', .0015)
-
-    # Recessed glowing cyan plasma conduit + 6 toroidal magnetic induction coils
-    cylinder('Recessed plasma core conduit', (mz[0], mz[1], .555), .028, .56, 'core', 14, 'forward', bevel=0)
-    ring('Rear ceramic containment stop', (mz[0], mz[1], .285), .068, .018, .034, 'steel', 14, bore=False, bevel=.0025)
-    ring('Forward magnetic focus nozzle', (mz[0], mz[1], .835), .068, .018, .040, 'steel', 14, bore=True, bevel=.0025)
-    for i, cf in enumerate((.365, .450, .535, .620, .705, .785)):
-        ring(f'Magnetic induction collar {i}', (mz[0], mz[1], cf), .062, .013, .020, 'graphite', 12, bore=False, bevel=.0015)
-        ring(f'Glowing cyan plasma coil {i}', (mz[0], mz[1], cf), .049, .013, .030, 'core', 12, bore=False, bevel=0)
+    wrap(-.105,-.048,.255,.074)
+    wrap(.262,-.056,.161,.078,-.01,'Support')
+    bridge_shell(-.703,.043,'core')
+    profile('Transformer',[(-.382,.085),(-.217,-.058),(.292,-.079),(.437,.035),
+                        (.393,.171),(.229,.224),(-.256,.221)],.161,'marine',bevel=.018)
+    cylinder('Luminous conduit',(0,.097,.603),.091,.605,'core',24)
+    for j in range(7):
+        cylinder('Induction vanes',(0,.097,.413+j*.06),.122,.034,'plate' if j%2 else 'steel',16,bevel=.006)
+    cylinder('Bezel',(0,.097,.854),.115,.101,'graphite',16)
+    cylinder('Lens',(0,.097,.908),.092,.017,'core',16,bevel=.003)
+    for s in (-1,1):
+        profile('Floating wing',[(.036,.218),(.233,.304),(.546,.287),(.924,.189),
+                 (.947,.117),(.808,.12),(.587,.193),(.212,.186)],.067,'ivory',s*.095,.011)
+        profile('Lower vane',[(.188,.02),(.657,.019),(.873,.054),(.932,.001),
+                 (.693,-.04),(.38,-.081),(.223,-.072)],.061,'plate',s*.094,.009)
+        profile('Blue trace',[(.208,.249),(.438,.24),(.64,.214),(.439,.269),(.262,.28)],.012,'cyan',s*.129,.003)
+        box('Radial lobe',(s*.078,.098,-.111),(.062,.161,.33),'plate',.022)
+    inset(-.096,.089,.108,.103,'cyan')
+    inset(.227,.111,.089,.059,'steel')
+    bars(-.279,.127,.106,3,.039,'steel')
+    dial(-.119,.235,.128,'core')
 
 
 def rocket():
-    """Shoulder-fired heavy guided launcher: flared rear exhaust venturi, armored chassis, top carry handle, offset cyan smart-optic, dual grips, reinforced blast collar."""
-    mz = MUZZLES['rocket']  # (-.004246, .137577, .713913)
-    cy = mz[1]
+    wrap(-.105,-.022,.275,.076)
+    wrap(.292,-.054,.224,.074,-.018,'Support')
+    cylinder('Vessel',(0,.138,-.06),.167,1.421,'marine',20)
+    cylinder('Aft housing',(0,.138,-.684),.191,.323,'graphite',16)
+    cylinder('Aft bezel',(0,.138,-.82),.211,.113,'steel',12)
+    cylinder('Aft cavity',(0,.138,-.879),.17,.012,'port',16,bevel=.002)
+    for j in range(4):
+        cylinder('Rib',(0,.138,-.681+.053*j),.206,.025,'plate',16,bevel=.004)
+    cylinder('Pressure collar',(0,.138,.552),.212,.252,'flare',14,bevel=.016)
+    cylinder('Forward lip',(0,.138,.659),.226,.095,'graphite',14,bevel=.009)
+    cylinder('Recess',(0,.138,.707),.169,.014,'port',20,bevel=.003)
+    cylinder('Pilot',(0,.138,.713),.089,.007,'heat',14,bevel=.001)
+    for s in (-1,1):
+        profile('Cradle',[(-.469,.033),(-.419,.213),(-.225,.312),(.278,.303),(.44,.216),
+                        (.398,.099),(.213,.055),(-.236,.091)],.085,'ivory',s*.134,.018)
+        profile('Cheek',[(-.372,.11),(-.195,.26),(.17,.254),(.256,.148),(.013,.113)],.029,'plate',s*.177,.011)
+        box('Data strip',(s*.193,.173,-.08),(.013,.034,.221),'heat',.005)
+        box('Heat rail',(s*.164,.149,.521),(.137,.092,.271),'steel',.018)
+    frame_loop('Lift bow',[(-.34,.257),(-.208,.458),(.138,.458),(.29,.259)],
+          [(-.246,.307),(-.171,.39),(.112,.39),(.192,.307)],.106,'graphite',bevel=.013)
+    bars(.197,.211,.189,3,.05,'flare',.092)
+    inset(-.316,.156,.186,.078,'flare')
+    dial(-.035,.469,.107,'heat')
 
-    ring('Primary shoulder launch tube', (0, cy, -.015), .116, .022, 1.18, 'steel', 18, bore=True, bevel=.004)
 
-    # Constricted throat + flared conical rear exhaust venturi + flush tapered radial strakes
-    ring('Venturi nozzle throat', (0, cy, -.615), .102, .020, .075, 'graphite', 18, bore=False, bevel=.003)
-    frustum('Flared rear exhaust venturi', (0, cy, -.772), .182, .102, .256, wall=.024, zone='graphite', vertices=18, bevel=.004, bore=True)
-    ring('Venturi aft bumper lip', (0, cy, -.892), .186, .026, .024, 'steel', 18, bore=False, bevel=.003)
-
-    strake_fr = [(-.882, .178), (-.652, .103), (-.658, .122), (-.876, .196)]
-    for a_deg in range(30, 360, 60):
-        radial_fin('Venturi radial cooling strake', cy, math.radians(a_deg), strake_fr, thickness=.014, zone='plate', bevel=.002)
-
-    ring('Rear thermal blast interlock ring', (0, cy, -.568), .128, .014, .024, 'heat', 18, bore=False, bevel=.002)
-    box('Breech interlock housing', (0, cy + .128, -.485), (.092, .042, .118), 'graphite', .004)
-    profile('Amber breech arming paddle', [(-.532, cy + .148), (-.445, cy + .148), (-.432, cy + .176), (-.522, cy + .176)], .054, 'amber', bevel=.003)
-
-    # Reinforced stepped front blast collar
-    ring('Front thermal ready ring', (0, cy, .562), .132, .014, .022, 'heat', 18, bore=False, bevel=.002)
-    frustum('Reinforced front blast shroud', (0, cy, .622), .132, .158, .105, wall=.028, zone='ivory', vertices=18, bevel=.004, bore=False)
-    ring('Heavy muzzle blast bumper collar', (mz[0], cy, .688), .162, .034, .051, 'graphite', 18, bore=True, bevel=.004)
-    for side in (-1, 1):
-        box('Warhead retention latch', (side * .156, cy, .628), (.022, .036, .068), 'amber', .0025)
-
-    # Armored receiver chassis saddle
-    dorsal_saddle = [(-.445, cy + .095), (-.405, cy + .132), (.405, cy + .132), (.445, cy + .095)]
-    profile('Launcher dorsal armor deck', dorsal_saddle, .148, 'ivory', bevel=.005)
-    for side in (-1, 1):
-        cheek = [
-            (-.445, cy + .085),
-            (-.395, cy + .112),
-            (.395, cy + .112),
-            (.445, cy + .075),
-            (.445, cy - .075),
-            (.395, cy - .105),
-            (-.395, cy - .105),
-            (-.445, cy - .075),
-        ]
-        profile('Armored launcher flank shell', cheek, .024, 'plate', side * .118, bevel=.005)
-        box('Longitudinal service channel', (side * .131, cy + .005, .0), (.008, .038, .72), 'graphite', 0)
-        screw(-.345, cy + .065, side * .134, r=.011)
-        screw(.345, cy + .065, side * .134, r=.011)
-
-    for bf in (-.425, .025, .425):
-        ring('Chassis shock clamp band', (0, cy, bf), .136, .022, .036, 'graphite', 18, bore=False, bevel=.003)
-
-    # Contoured padded shoulder saddle
-    cradle = [(-.565, .028), (-.215, .028), (-.205, -.042), (-.265, -.058), (-.385, -.035), (-.505, -.062), (-.575, -.038)]
-    profile('Contoured shoulder rest saddle', cradle, .148, 'plate', bevel=.006)
-    pad_arc = [
-        (-.568, -.032),
-        (-.495, -.058),
-        (-.385, -.030),
-        (-.265, -.054),
-        (-.210, -.038),
-        (-.215, -.072),
-        (-.275, -.086),
-        (-.385, -.062),
-        (-.502, -.088),
-        (-.578, -.062),
-    ]
-    profile('Rubberized shoulder pad cushion', pad_arc, .158, 'graphite', bevel=.005)
-
-    # Dual grips + trigger guard
-    rail_box = [(-.215, .032), (.415, .032), (.395, -.028), (-.205, -.028)]
-    profile('Lower fire-control rail housing', rail_box, .092, 'plate', bevel=.005)
-    tactical_grip(f=-.105, h=-.022, width=.076, drop=.275, guard_front=.072, zone='graphite', panel_zone='plate')
-
-    fg_pts = [
-        (.235, -.022),
-        (.355, -.022),
-        (.345, -.062),
-        (.325, -.078),
-        (.308, -.280),
-        (.238, -.286),
-        (.248, -.082),
-        (.228, -.058),
-    ]
-    profile('Forward launcher support grip', fg_pts, .074, 'graphite', bevel=.006)
-    profile('Forward grip base cap', [(.228, -.274), (.318, -.270), (.322, -.296), (.225, -.300)], .084, 'plate', bevel=.004)
-    for i in range(4):
-        box(f'Launcher foregrip rib {i}', (0, -.112 - i * .036, .282), (.080, .010, .062), 'steel', 0)
-
-    # Top carry handle + offset cyan smart-optic pod
-    ch_outer = [(-.185, cy + .128), (.265, cy + .128), (.225, cy + .238), (-.145, cy + .238)]
-    ch_inner = [(-.125, cy + .142), (.205, cy + .142), (.182, cy + .202), (-.102, cy + .202)]
-    frame_loop('Launcher top carry handle', ch_outer, ch_inner, .054, 'plate', bevel=.005)
-    for i in range(5):
-        box(f'Carry handle grip rib {i}', (0, cy + .222, -.065 + i * .052), (.060, .040, .022), 'graphite', .0015)
-
-    ox = -.172
-    oy = cy + .082
-    box('Smart-optic cantilever bracket', (-.128, oy - .028, .035), (.068, .036, .145), 'steel', .003)
-    pod_pts = [(-.135, oy - .048), (-.115, oy + .062), (.195, oy + .062), (.225, oy + .035), (.225, oy - .038), (.195, oy - .055)]
-    profile('Offset smart-optic sensor pod', pod_pts, .096, 'graphite', ox, bevel=.005)
-    profile('Smart-optic protective sunshade', [(.165, oy + .066), (.238, oy + .066), (.232, oy + .048), (.165, oy + .048)], .102, 'ivory', ox, bevel=.003)
-    ring('Smart-optic objective bezel', (ox, oy + .006, .222), .034, .008, .018, 'steel', 14, bore=False, bevel=.002)
-    cylinder('Smart-optic cyan objective lens', (ox, oy + .006, .226), .026, .008, 'cyan', 14, 'forward', bevel=0)
-    cylinder('Laser rangefinder sub-lens', (ox - .028, oy - .032, .224), .010, .010, 'amber', 10, 'forward', bevel=0)
-    box('Smart-optic rear cyan HUD ocular', (ox, oy + .008, -.134), (.058, .042, .008), 'cyan', 0)
-    box('Smart-optic top lock switch', (ox, oy + .066, .025), (.036, .012, .052), 'amber', .002)
+def separate_fore_end(obj):
+    """Retain the shared atlas when splitting off the animated shell."""
+    bpy.ops.object.select_all(action='DESELECT')
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='DESELECT')
+    bpy.ops.object.vertex_group_set_active(group='pump')
+    bpy.ops.object.vertex_group_select()
+    bpy.ops.mesh.separate(type='SELECTED')
+    bpy.ops.object.mode_set(mode='OBJECT')
+    child = next(o for o in bpy.context.selected_objects if o != obj)
+    child.name = child.data.name = 'fore-end'
+    return child
 
 
 def bake_and_join(name):
-    """Round-3 pipeline: 1-seg gameplay mesh + 3-seg high-poly exploded tangent normal, Cycles AO & curvature."""
+    """Bathys pipeline: 1-seg gameplay mesh + 3-seg high-poly exploded tangent normal, Cycles AO & curvature."""
     high_parts = []
     for part_index, obj in enumerate(parts):
         offsets = obj.data.attributes.new('k10ExplodedBake', 'FLOAT', 'POINT')
@@ -1303,6 +777,10 @@ for name, m in MUZZLES.items():
     parts = []
     mats = {k: material(k, v) for k, v in PALETTE.items()}
     globals()[name]()
+    if name == 'shotgun':
+        for part in parts:
+            if part.name.startswith(('Under-barrel pump', 'Pump tactile', 'Pump action')):
+                part.vertex_groups.new(name='pump').add(range(len(part.data.vertices)), 1., 'REPLACE')
 
     if '--forms' in sys.argv:
         total_tris = 0
@@ -1321,12 +799,13 @@ for name, m in MUZZLES.items():
         continue
 
     obj = bake_and_join(name)
+    animated = [separate_fore_end(obj)] if name == 'shotgun' else []
     ej = EJECTIONS[name]
     muzzle = socket('muzzle', m)
     eject = socket('ejection', ej)
 
     bpy.ops.object.select_all(action='DESELECT')
-    for x in (obj, muzzle, eject):
+    for x in (obj, muzzle, eject, *animated):
         x.select_set(True)
     bpy.context.view_layer.objects.active = obj
     glb_path = OUT / f'{name}.glb'
@@ -1339,10 +818,11 @@ for name, m in MUZZLES.items():
         export_copyright='Containment contributors, original KA12 arsenal geometry and textures, MIT',
     )
     retain_socket_precision(glb_path, {'muzzle': m, 'ejection': ej})
-    obj.data.calc_loop_triangles()
+    for mesh in (obj, *animated):
+        mesh.data.calc_loop_triangles()
     manifest['weapons'][name] = {
-        'triangles': len(obj.data.loop_triangles),
-        'vertices': len(obj.data.vertices),
+        'triangles': sum(len(mesh.data.loop_triangles) for mesh in (obj, *animated)),
+        'vertices': sum(len(mesh.data.vertices) for mesh in (obj, *animated)),
         'muzzle': list(m),
         'ejection': list(ej),
         'bytes': glb_path.stat().st_size,

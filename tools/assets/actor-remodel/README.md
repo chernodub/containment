@@ -1,4 +1,8 @@
-# Playable actor art direction
+# Current actor artwork
+
+Start with the [Graveback sculpt guide](grave/README.md), [brood export](molt/README.md), [Bathys suit](../k12-hero/README.md) and [equipment](../ka12-weapons/README.md). The [actor art skill](../../../.agents/skills/containment-actor-art/SKILL.md) covers the whole iteration. Keep faces mostly eyeless and let the pose and mouth indicate direction.
+
+## Historical V5 comparison brief
 
 Both artists build the same design independently with Blender. The first pair is the Brood Matron and the playable marine with all four rig outfits. The source for the owner's Matron study is in ../matron-study/build.py. Its portrait and game-angle views set the anatomical and material direction. Judge every design first in motion at the game's desktop camera distance.
 

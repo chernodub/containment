@@ -14,15 +14,20 @@ curves with a tolerance of 1e-4, shares identical keys and stores rotations as
 normalized 16-bit values. It preserves clip names, channel targets, durations,
 node names and rest transforms.
 
+The Molt pass in `tools/assets/actor-remodel/molt/motion.mjs` builds on those
+packed curves. It layers antenna, mandible, head, arm, tail and brood-sac
+motion into 55 takes across the six enemy banks. The retained skeletons
+and adapted motion keep their existing license terms.
+
 | File | Skeleton | Clips |
 |---|---|---:|
-| `marine-motion.glb` | Marine | 73 |
+| `marine-motion.glb` | Marine | 192 |
 | `crawler-motion.glb` | Crawler | 35 |
-| `stalker-motion.glb` | Stalker | 37 |
+| `stalker-motion.glb` | Stalker | 38 |
 | `spitter-motion.glb` | Spitter | 36 |
 | `carrier-motion.glb` | Carrier | 35 |
-| `brute-motion.glb` | Brute, Warden and legacy Queen | 38 |
-| `matron-motion.glb` | Brood Matron (original MIT Lacuna skeleton) | 7 |
+| `brute-motion.glb` | Brute, Warden and legacy Queen | 55 |
+| `matron-motion.glb` | Brood Matron (original MIT Lacuna skeleton) | 13 |
 
 The brood pod does not use these banks. The Brood Matron rig, its embedded
 fallback clips and `matron-motion.glb` are original repository-MIT work; the

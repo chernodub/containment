@@ -694,19 +694,23 @@ FIRE = [
     Act("m10-fire-rifle", 7, [
         K(1, "lin", sho_r=(-.025, 0, 0), ribs=(-.035, 0, 0), gun=(-.025, 0, 0), head=(-.018, 0, 0)),
         peak(2, "hit", **RIFLE_PEAK),
-        peak(4, scale=.40, **RIFLE_PEAK),
-        peak(6, scale=.05, **RIFLE_PEAK),
+        K(4, sho_r=(-.012, 0, -.006), gun=(-.014, 0, .003), head=(-.04, .01, 0),
+          spine=(-.018, 0, 0), ribs=(-.019, -.011, 0)),
+        K(6, gun=(.004, 0, -.003), ribs=(.009, .004, 0), head=(-.006, 0, 0)),
     ], weapon="rifle", events={"fire": 0}),
     Act("m10-fire-plasma", 16, [
         K(1, "lin", ribs=(-.020, 0, 0), gun=(-.010, 0, 0), sho_r=(-.012, 0, 0)),
         K(3, "hit", ribs=(-.035, 0, 0), spine=(-.010, 0, 0), gun=(-.020, 0, 0), sho_r=(-.018, 0, 0)),
-        K(8, ribs=(-.006, 0, 0), gun=(-.003, 0, 0), sho_r=(-.003, 0, 0)),
-        K(11, ribs=(.004, 0, 0)),
+        K(6, ribs=(-.042, .016, -.014), head=(.023, -.012, 0), gun=(-.015, 0, .01), cant=-.066),
+        K(10, ribs=(.008, -.005, 0), gun=(.005, 0, -.003), sho_r=(.005, 0, 0), cant=.027),
+        K(14, "ease", cant=0, gun=(0, 0, 0)),
     ], weapon="plasma", events={"fire": 0}),
     Act("m10-fire-pistol", 12, [
         K(1, "lin", gun=(-.030, 0, .010), gun_rot=(-.17, 0, 0), ribs=(-.012, 0, 0)),
         K(3, "hit", gun=(-.032, 0, .016), gun_rot=(-.21, 0, 0), ribs=(-.02, 0, 0), head=(.01, 0, 0)),
-        K(8, gun=(-.004, 0, .002), gun_rot=(-.02, 0, 0), ribs=(-.002, 0, 0)),
+        K(5, gun=(-.019, 0, .012), gun_rot=(-.115, 0, 0), sho_r=(-.016, .005, 0),
+          ribs=(-.037, -.036, .01), head=(-.02, .014, 0), cant=.055),
+        K(9, gun=(.003, 0, -.005), gun_rot=(.025, 0, 0), ribs=(.006, .01, 0), cant=-.02),
     ], weapon="pistol", events={"fire": 0}),
     Act("m10-fire-shotgun", 40, [
         K(2, "hit", sho_r=(-.090, -.014, .022), ribs=(-.20, -.115, .055), spine=(-.08, -.04, 0),
@@ -719,9 +723,9 @@ FIRE = [
           rpole=(-.035, -.04, .06), pelvis=(-.01, 0, -.008), gun=(-.014, -.020, 0), gun_rot=(-.025, 0, 0), aim=.86),
         K(12, ribs=(.012, 0, 0), spine=(.004, 0, 0), aim=1, cant=0, fore=0),
         K(14, ribs=(.02, 0, 0), cant=.05, fore=-.005),
-        K(18, "hit", ribs=(.055, .06, 0), head=(.04, 0, 0), cant=.18, fore=-.143, lpole=(-.09, .14, .10), gun=(0, .005, -.006)),
-        K(21, ribs=(.05, .045, 0), head=(.035, 0, 0), cant=.16, fore=-.139, lpole=(-.08, .13, .08), gun=(0, .004, -.005)),
-        K(24, "hit", ribs=(.02, 0, 0), head=(.012, 0, 0), cant=-.01, fore=.008),
+        K(18, "hit", ribs=(.055, .06, 0), head=(.04, 0, 0), cant=.18, fore=-.075, lpole=(-.09, .14, .10), gun=(0, .005, -.006)),
+        K(21, ribs=(.05, .045, 0), head=(.035, 0, 0), cant=.16, fore=-.071, lpole=(-.08, .13, .08), gun=(0, .004, -.005)),
+        K(24, "hit", ribs=(.02, 0, 0), head=(.012, 0, 0), cant=-.01, fore=.004),
         K(28, ribs=(-.006, 0, 0), cant=.004, fore=0),
         K(33, ribs=(.002, 0, 0)),
     ], weapon="shotgun", events={"fire": 0, "pumpBack": 18, "shell": 18, "pumpForward": 24}),
@@ -734,9 +738,11 @@ FIRE = [
         K(8, sho_r=(-.096, -.024, -.036), ribs=(-.18, -.155, -.085), spine=(-.09, -.045, -.04), pelvis=(-.04, 0, -.02),
           head=(-.08, .07, .03), gun=(-.092, -.016, -.025), gun_rot=(-.038, -.045, 0), rpole=(-.13, -.10, .07),
           aim=.55, rfoot=(-.05, 0, 0), lfoot=(0, 0, .008)),
-        K(16, sho_r=(-.016, 0, 0), ribs=(-.04, 0, 0), spine=(-.02, 0, 0), pelvis=(-.012, 0, -.006),
+        K(12, sho_r=(-.062, -.022, -.035), ribs=(-.112, -.076, -.068), spine=(-.06, -.02, 0),
+          gun=(-.068, -.009, -.055), head=(-.027, .035, .024), cant=-.09),
+        K(16, sho_r=(-.016, 0, 0), ribs=(-.04, 0, 0), spine=(-.02, 0, 0), pelvis=(-.012, 0, -.006), cant=-.04,
           head=(-.012, 0, 0), gun=(-.016, 0, 0), rfoot=(-.05, 0, 0)),
-        K(24, ribs=(.03, .025, .012), spine=(.008, 0, 0), gun=(.006, 0, 0), gun_rot=(.012, 0, 0), aim=1, rfoot=(-.05, 0, 0)),
+        K(24, cant=.018, ribs=(.03, .025, .012), spine=(.008, 0, 0), gun=(.006, 0, 0), gun_rot=(.012, 0, 0), aim=1, rfoot=(-.05, 0, 0)),
         K(32, ribs=(-.004, 0, 0), rfoot=(-.05, 0, 0)),
         K(44, "ease", rfoot=(-.05, 0, 0)),
     ], weapon="rocket", events={"fire": 0}),
@@ -761,14 +767,14 @@ def mag_reload(name, weapon, frames, magwell, handle, extra=None):
           lgun=(mx, my - .16, mz), lgun_w=1, curl_l=1.15),
         K(f(28), lgun_w=0, cant=.54, gun_rot=(.16, .08, 0), head=(.10, .04, 0), ribs=(.05, .09, .02),
           left=(.32, .44, 1.13), lpole=(0, .13, .06), lwrist=(.30, .20, -.10)),
-        K(f(36), "hit", lgun_w=0, left=(.12, .32, 1.10), lwrist=(.55, .28, 0), curl_l=1.2),
+        K(f(36), "hit", head=(.056, .085, 0), ribs=(.102, .14, -.055), lgun_w=0, left=(.12, .32, 1.10), lwrist=(.55, .28, 0), curl_l=1.2),
         K(f(39), lgun_w=0, left=(.14, .33, 1.13), lwrist=(.50, .24, 0), curl_l=1.25),
         K(f(44), left=(.36, .44, 1.27), lgun_w=0, lwrist=(.22, .10, 0)),
         K(f(48), cant=.52, gun_rot=(.17, .05, 0), head=(.22, -.16, 0), ribs=(.05, .06, 0),
           lgun=(mx, my - .14, mz), lgun_w=1),
         K(f(52), "hit", cant=.42, gun_rot=(.15, .02, 0), head=(.20, -.17, 0), ribs=(.08, .035, 0),
           lgun=(mx, my, mz), curl_l=1.1),
-        K(f(55), cant=.41, gun_rot=(.16, .02, 0), ribs=(.05, .035, 0), lgun=(mx, my + .03, mz)),
+        K(f(55), cant=.37, gun=(-.023,.095,-.027), gun_rot=(.12, .02, 0), ribs=(.018, .035, 0), lgun=(mx, my + .03, mz)),
         K(f(60), cant=.30, gun_rot=(.12, .01, 0), gun=(-.03, .08, -.035), head=(.16, -.12, 0),
           lgun=(hx, hy, hz), curl_l=.9),
         K(f(64), "hit", cant=.28, lgun=(hx, hy, hz - .06), curl_l=1.2),
@@ -828,7 +834,7 @@ def shell_reload():
     keys += [
         K(100, cant=.50, gun_rot=(.10, .03, 0), sik=1, lgun_w=0, curl_l=1.25, head=(.12, -.10, 0)),
         K(104, "hit", cant=.40, fore=-.09, gun_rot=(.06, .02, 0), ribs=(.05, .02, 0)),
-        K(108, "hit", cant=.20, fore=.008, gun_rot=(.02, 0, 0), ribs=(.0, 0, 0)),
+        K(108, "hit", cant=.20, fore=.004, gun_rot=(.02, 0, 0), ribs=(.0, 0, 0)),
         K(110, cant=.12, fore=0, aim=.4),
         K(116, cant=0, gun=(0, 0, 0), gun_rot=(0, 0, 0), head=(.01, 0, 0), aim=1),
         K(120, gun=(.006, 0, .003), ribs=(-.006, 0, 0)),
@@ -872,7 +878,8 @@ RELOADS += [pistol_reload(), shell_reload(), tube_reload()]
 
 # --- Switch -------------------------------------------------------------------
 SWITCH = Act("m10-switch", 40, [
-    K(3, sik=.6, aim=.7, gun=(-.02, .0, -.04), gun_rot=(.10, 0, 0)),
+    K(2, sik=.94, aim=.9, gun=(-.025, .012, .023), sho_r=(-.04, 0, .024), ribs=(-.03, .04, 0)),
+    K(4, sik=.6, aim=.7, gun=(-.048, .0, -.04), gun_rot=(.10, 0, 0)),
     K(6, "cr", sik=0, aim=.2, left=(.30, .10, 1.36), curl_l=.7),
     K(10, "ease", gun=(-.16, -.06, -.42), gun_rot=(.96, -.10, 0), cant=.5, carry=.3, aim=0,
       ribs=(.05, -.15, 0), head=(.18, -.20, 0), spine=(.04, -.04, 0), left=(.26, .14, 1.30)),
@@ -881,9 +888,10 @@ SWITCH = Act("m10-switch", 40, [
     K(18, gun=(-.15, -.05, -.38), gun_rot=(.70, -.08, 0), cant=.35, ribs=(.04, -.10, 0), head=(.14, -.12, 0)),
     K(22, gun=(-.08, -.03, -.18), gun_rot=(.35, -.03, 0), cant=.15, carry=.7, ribs=(.02, -.04, 0),
       head=(.08, -.04, 0), left=(.40, .02, 1.42)),
-    K(26, gun=(-.02, 0, -.03), gun_rot=(.05, 0, 0), cant=.02, carry=1, aim=.5, sik=.2),
+    K(26, gun=(-.02, 0, -.03), gun_rot=(.05, 0, 0), cant=-.11, carry=1, aim=.5, sik=.35,
+      head=(-.03,.026,0), sho_l_rot=(.04,0,.022)),
     K(30, gun=(.0, 0, .0), gun_rot=(-.01, 0, 0), cant=0, sik=.9, ribs=(0, 0, 0), head=(0, 0, 0), aim=.9),
-    K(32, "hit", gun=(.01, 0, .004), sik=1, aim=1),
+    K(32, "hit", gun=(.018, 0, .014), ribs=(-.025, .034, 0), sik=1, aim=1),
     K(36, gun=(-.002, 0, 0)),
 ], weapon="shotgun", events={"stow": 10, "swap": 14, "draw": 18, "ready": 32})
 
@@ -1895,6 +1903,7 @@ def write_extras(path, extras):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source", type=Path, default=SOURCE)
     parser.add_argument("--out", type=Path, default=OUTPUT)
     parser.add_argument("--standard", action="store_true", help="Bake the standard action takes")
     parser.add_argument("--install", action="store_true", help="Merge the complete action and locomotion banks, compact and install")
@@ -1904,7 +1913,7 @@ def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     args = parser.parse_args(argv)
     bpy.context.preferences.edit.keyframe_new_handle_type = "AUTO_CLAMPED"
-    armature = common.import_existing(SOURCE)
+    armature = common.import_existing(args.source)
     wanted = set(args.clips.split(",")) if args.clips else None
     if wanted:
         wanted.update(name for name, alias in CLIP_ALIASES.items() if alias in wanted)

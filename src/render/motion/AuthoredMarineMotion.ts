@@ -6,6 +6,7 @@ import { AuthoredMotionPlayer, DEATHS, DIRECTIONS, directionIndex } from './Auth
 const RUNS = Array.from({ length: 8 }, (_, i) => `m10-run-${i * 45}`);
 const STARTS = Array.from({ length: 8 }, (_, i) => `m10-start-${i * 45}`);
 const STOPS = Array.from({ length: 8 }, (_, i) => `m10-stop-${i * 45}`);
+const REVERSALS = Array.from({ length: 8 }, (_, i) => `m10-reversal-${i * 45}`);
 const MARINE_HITS = ['', 'light-', 'heavy-', 'rifle-'].flatMap(kind => DIRECTIONS.map(side => `m10-hit-${kind}${side}`));
 const MARINE_DEATHS = ['m10-death', 'm10-death-right', 'm10-death-back', 'm10-death-left'];
 const CASTS: Record<string, string> = Object.fromEntries([
@@ -17,6 +18,12 @@ const CASTS: Record<string, string> = Object.fromEntries([
 const FIRES: Record<string, string> = {
     pistol: 'm10-fire-pistol', rifle: 'm10-fire-rifle', shotgun: 'm10-fire-shotgun',
     plasma: 'm10-fire-plasma', rocket: 'm10-fire-rocket',
+};
+// Peak and recovery times in seconds, then pitch in radians. Match the
+// wrist arc to the loaded shoulder in each authored action.
+const FIRE_ARC: Record<string, readonly [number, number, number]> = {
+    pistol: [.050, .136, .105], rifle: [.033, .082, .049], shotgun: [.033, .188, .155],
+    plasma: [.065, .18, .028], rocket: [.050, .30, .12],
 };
 const STEP = Math.PI / 4;
 const clamp = T.MathUtils.clamp;
@@ -75,6 +82,8 @@ export class AuthoredMarineMotion {
     private transition = '';
     private lane = 0;
     private wasMoving = false;
+    private travelHeading = 0;
+    private idleSeconds = 0;
     private lowerYaw = 0;
     private idleAim: number | undefined;
     private turnFrom = 0;
@@ -118,7 +127,6 @@ export class AuthoredMarineMotion {
         this.hitAge += dt;
         this.fireAge += dt;
         this.switchAge += dt;
-        this.transitionAge += this.transition.startsWith('m10-start-') ? dt * Math.hypot(vx, vy) / 220 : dt;
         if (!this.weapon || time === 0) this.displayWeapon = weapon;
         else if (this.weapon !== weapon) {
             this.switchAge = 0;
@@ -183,10 +191,10 @@ export class AuthoredMarineMotion {
                 this.fire.play(layer, seconds / this.graph.duration(layer), this.fireOptions);
                 // Wrist aim sets the visual muzzle rise. The clip owns recoil on
                 // the chest and arms, with no second procedural kick there.
-                const peak = weapon === 'rocket' ? .05 : .033;
-                const end = weapon === 'rocket' ? .24 : weapon === 'shotgun' ? .17 : .09;
-                const pitch = weapon === 'rocket' ? .115 : weapon === 'shotgun' ? .15 : weapon === 'pistol' ? .065 : .032;
-                this.barrelKick = this.feedback * pitch * smooth(seconds, 0, peak) * (1 - smooth(seconds, peak, end));
+                const [peak, end, pitch] = FIRE_ARC[weapon];
+                const rise = smooth(seconds, 0, peak) * (1 - smooth(seconds, peak, end));
+                const settle = smooth(seconds, end * .75, end) * (1 - smooth(seconds, end, end * 1.4));
+                this.barrelKick = this.feedback * pitch * (rise - .09 * settle);
             }
             if (phase > 0) this.upper.play(layer, phase);
             else if (!casting) this.grip.play('m10-ready-' + this.displayWeapon + '-grip', 0);
@@ -230,20 +238,36 @@ export class AuthoredMarineMotion {
 
     private travel(dt: number, aim: number, vx: number, vy: number): void {
         const speed = Math.hypot(vx, vy), moving = speed > 3 && speed < 700;
-        const relative = wrap(Math.atan2(vy, vx) - aim);
+        const heading = Math.atan2(vy, vx);
+        const relative = wrap(heading - aim);
+        // Moving transitions cover a known distance. Stationary pivots and
+        // stops are timed, and a cast suspends this clock along with the legs.
+        this.transitionAge += moving ? dt * speed / 220 : dt;
         const lane = cycle(relative / (Math.PI * 2)) * 8;
         const i = Math.floor(lane) & 7, next = (i + 1) & 7, w = smooth(lane % 1, 0, 1);
         if (moving) {
+            const previousLane = this.lane;
             if (!this.wasMoving || Math.abs(wrap(relative - this.lane * STEP)) > STEP / 2 + T.MathUtils.degToRad(8))
                 this.lane = Math.round(lane) & 7;
             const clipYaw = i * STEP + Math.atan2(w * Math.sin(STEP), 1 - w + w * Math.cos(STEP));
             this.lowerYaw = T.MathUtils.damp(this.lowerYaw, clamp(wrap(clipYaw - relative), -.39, .39), 22, dt);
             this.idleAim = undefined;
             this.turnAngle = 0;
-            if (!this.wasMoving) {
-                this.transition = this.choose(STARTS[this.lane]);
+            // Only a real change in travel can trigger the brake step. A
+            // mouse sweep while holding the same key changes aim lanes too.
+            const reverse = this.wasMoving && Math.cos(heading - this.travelHeading) < -.8
+                && ((this.lane - previousLane) & 7) === 4;
+            this.travelHeading = heading;
+            if (!this.wasMoving || reverse) {
+                const right = cycle(this.gait + .25) >= .5;
+                this.transition = reverse
+                    ? this.choose(REVERSALS[this.lane] + (right ? '-R' : ''), REVERSALS[this.lane])
+                    : this.choose(STARTS[this.lane]);
                 this.transitionAge = 0;
                 this.gait = this.extras(this.transition)?.m10EntryPhase ?? this.gait;
+            } else if (this.transition && previousLane !== this.lane) {
+                // A new strafe can interrupt the push-off before it finishes.
+                this.transition = '';
             }
         } else {
             this.idleAim ??= aim - this.lowerYaw;
@@ -266,16 +290,25 @@ export class AuthoredMarineMotion {
         const duration = this.graph.duration(this.transition);
         if (this.transitionAge < duration) {
             const p = this.transitionAge / duration;
+            if (moving) {
+                const entry = this.extras(this.transition)?.m10EntryPhase ?? 0;
+                this.gait = cycle(entry + this.transitionAge / Math.max(.1, this.graph.duration(RUNS[this.lane])));
+            }
             if (!moving && this.turnAngle) this.idleAim = this.turnFrom + this.turnAngle * smooth(p, 0, 1);
             if (!moving && this.idleAim !== undefined) this.lowerYaw = wrap(aim - this.idleAim);
             this.graph.base.play(this.transition, p, this.oneShot);
             return;
         }
+        let cycleDelta = dt;
         if (this.transition) {
+            // The exit pose already covers the fraction of this frame spent
+            // finishing the step. Only advance the loop by the time left.
+            cycleDelta = Math.min(dt, (this.transitionAge - duration) * (moving ? 220 / speed : 1));
             if (moving) this.gait = this.extras(this.transition)?.m10ExitPhase ?? this.gait;
             else if (this.turnAngle) this.idleAim = this.turnFrom + this.turnAngle;
             this.turnAngle = 0;
             this.transition = '';
+            this.idleSeconds = 0;
         }
         if (moving && this.graph.has(RUNS[i])) {
             const a = this.extras(RUNS[i]), b = this.extras(RUNS[next]);
@@ -284,12 +317,14 @@ export class AuthoredMarineMotion {
             const stride = T.MathUtils.lerp(a?.m10StrideMetres ?? duration * 220 / 32, b?.m10StrideMetres ?? a?.m10StrideMetres ?? duration * 220 / 32, w);
             const scale = clamp(speed / 32 * duration / Math.max(.1, stride), .8, 1.25);
             this.run.rate = scale / Math.max(.1, duration);
-            this.gait = cycle(this.gait + dt * this.run.rate);
+            this.gait = cycle(this.gait + cycleDelta * this.run.rate);
             this.graph.base.blend2(RUNS[i], this.graph.has(RUNS[next]) ? RUNS[next] : null, w, this.gait, this.run);
         } else {
             this.lowerYaw = wrap(aim - (this.idleAim ?? aim));
             const idle = this.choose('m10-idle-' + this.motion.rig, 'm10-idle');
-            this.graph.base.play(idle, cycle((this.previous ?? 0) / Math.max(.1, this.graph.duration(idle))), this.idleOptions);
+            // Stops and turns land at the first key of the idle take.
+            this.idleSeconds += cycleDelta;
+            this.graph.base.play(idle, cycle(this.idleSeconds / Math.max(.1, this.graph.duration(idle))), this.idleOptions);
         }
     }
 
@@ -316,6 +351,7 @@ export class AuthoredMarineMotion {
         this.graph.restoreRest();
         this.previous = this.idleAim = undefined;
         this.gait = this.lowerYaw = this.recoil = this.turnAngle = 0;
+        this.idleSeconds = this.travelHeading = this.lane = this.foreEnd = 0;
         this.hitAge = this.fireAge = this.switchAge = this.transitionAge = 10;
         this.cancelCast();
         this.weapon = this.displayWeapon = this.transition = '';
