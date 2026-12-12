@@ -10,8 +10,11 @@ Captures staged production scenes (including the DOM HUD) at High graphics quali
 npm run capture -- --label=review --scenarios=all
 npm run capture -- --label=ui --scenarios=title,title-settings,starting-boon,reward,route,pause,dead,shop
 npm run capture -- --label=combat --scenarios=combat-calm:armory,combat-heavy:armory --burst=6 --step-ms=150
+npm run capture -- --label=perk-motion --scenarios=perk-arc,perk-arc-low,perk-cryo,perk-fire,perk-support,perk-support-reduced --burst=3 --step-ms=90
 npm run capture -- --label=compare --compare=before-label,after-label
 ```
+
+The `perk-*` scenes replay presentation events in a fixed camera for visual comparison. `perk-mine` and `perk-wake` use a native dash to create live sites. Use the campaign to verify actual triggers and damage.
 
 Key flags:
 - `--label=<name>`: output folder under `artifacts/nextgen/`.
@@ -72,8 +75,11 @@ Output: `artifacts/nextgen/video/<label>/<room>.webm`, `<room>.json` (alive/kill
 ```sh
 npm run bench
 npm run bench -- --label=bench-check --rooms=relay-racks,swarm-junction --rigs=arc --tiers=high,low --repeat=3
+npm run bench -- --label=perk-storm --rooms=relay-racks --rigs=arc --tiers=high,low --boons=arc-filament,ball-lightning,aftershock,storm-network
 npm run bench:rooms
 ```
+
+`--boons` grants the listed IDs through the existing combat fixture before sampling. The report records the requested build. Keep the same IDs and rig across comparison runs.
 
 Run benchmarks serially with no competing browser instances. Do not cite staged capture timings or fixed-step bot CPU submission timings as hardware FPS.
 

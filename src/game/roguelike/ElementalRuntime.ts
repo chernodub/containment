@@ -1,7 +1,7 @@
 import type { StationInput } from './stations/events';
 import type { CryoChillProducer } from './stations';
 import {handlingOf, handlingNumber, type AmplifierId} from './handlingVariants';
-import { boonStat, statValue } from './boonStats';
+import { boonStat, FRAGMENTATION_MIN_DOT, statValue } from './boonStats';
 import {segmentDistance} from '../abilities/AbilitySystem';
 import type {CombatSystem} from '../combat/CombatSystem';
 import {BUILD_LIMITS} from './builds';
@@ -15,6 +15,8 @@ import type {MutationTarget} from './MutationRuntime';
 const DAMAGE_EFFECT_TAGS: Readonly<Record<string,MutationId>>={cross:'crossfire',ricochet:'ricochet-rounds',wallbounce:'ricochet-rounds',lance:'ice-lance','rod-src':'arc-filament','rod-anchor':'arc-filament','rod-line':'arc-filament',orb:'ball-lightning',frag:'fragmentation',thermal:'thermal-shock',brittle:'brittle-impact',meteor:'meteor-slam',ground:'ground-fault',pillar:'firestorm',mine:'aftershock'};
 
 export type BoonEffect='frost'|'arc'|'burn'|'impact'|'leech'|'shield'|'overload'|'poison'|'charge'|'blast'|'combustion'|'shatter'|'field';
+export type BoonEffectSink = (kind:BoonEffect,x:number,y:number,targetX?:number,targetY?:number,radius?:number,durationMs?:number,angle?:number)=>void;
+export type BoonSiteVisitor = (kind:'ice'|'cinder'|'mine'|'orb'|'fuse', x:number, y:number, radius:number, remainingMs:number, armingMs:number)=>void;
 type LogisticsFollowup='frost-pocket'|'flash-vent'|'return-stroke'|'deck-vise';
 type Point={x:number;y:number};
 type Host={
@@ -27,7 +29,7 @@ type Host={
  push:(target:MutationTarget,dx:number,dy:number,cause:BuildCause,id:string)=>boolean|void;
  explosion?:(x:number,y:number,radius:number)=>void;
  visible:(a:Point,b:Point)=>boolean;
- effect:(kind:BoonEffect,x:number,y:number,targetX?:number,targetY?:number,radius?:number,durationMs?:number)=>void;
+ effect:BoonEffectSink;
  worked?:(card:'shock-absorber'|'glacial-wake',x:number,y:number,outcome?:string)=>void;
 };
 type Orb={x:number;y:number;until:number;nextZap:number;cause:BuildCause;id:string};
@@ -85,18 +87,18 @@ export class ElementalRuntime{
   });
  }
  /** Icebreaker reads the enemy as the dash met it, after Shattershot has had the same ice: the two stack instead of one cancelling the other. */
- icebreak(t:MutationTarget,entry:Readonly<{chilled:boolean;frozen:boolean}>,cause:BuildCause,id:string){
+ icebreak(t:MutationTarget,entry:Readonly<{chilled:boolean;frozen:boolean}>,cause:BuildCause,id:string,direction:Point){
   const ice='icebreaker';
   if(t.arrivalProtected||!this.has(ice)||!entry.frozen&&!entry.chilled)return;
   // The two steps keep separate clocks, so a second dash charge can shatter what the first one froze.
   if(entry.frozen)this.resonantProc(ice,t,cause,()=>this.strike(t,protocol(ice,'direct'),cause,`${id}:${ice}`,'boon',()=>{
    this.shatter(t);this.h.clearChill(t.id,cause.chainId);this.h.effect('shatter',t.x,t.y);
-  })&&'shattered',`${ice}:${t.id}`);
+  })&&'shattered',`${ice}:${t.id}`,Math.atan2(direction.y,direction.x));
   else this.resonantProc(ice,t,cause,()=>{
    if(!this.h.targets().some(live=>live.id===t.id&&live.health>0))return false;
    this.freeze(t,protocol(ice,'freeze'));this.h.effect('frost',t.x,t.y);
    return t.immovable||t.resistant?'resisted':'frozen';
-  },`${ice}:freeze:${t.id}`);
+  },`${ice}:freeze:${t.id}`,Math.atan2(direction.y,direction.x));
  }
  dashedThrough(t:MutationTarget,direction:Point,recovering:boolean,cause:BuildCause,id:string,launch:(speed:number)=>boolean){
   if(t.arrivalProtected)return;
@@ -113,13 +115,13 @@ export class ElementalRuntime{
     this.h.push(v,dx/d*shove,dy/d*shove,cause,`${hit}:push`);
    }
    return true;
-  },`${fire}:${t.id}`);
+  },`${fire}:${t.id}`,Math.atan2(direction.y,direction.x));
   if(this.has(body)&&recovering&&(direction.x||direction.y))this.resonantProc(body,t,cause,()=>{
    let launched=false;
    if(!this.strike(t,protocol(body,'direct'),cause,`${id}:${body}`,'boon',()=>{launched=launch(protocol(body,'launch'));}))return false;
    // An ordinary enemy that is already flying faster keeps its launch: only one too heavy to launch is staggered.
    this.h.effect('impact',t.x,t.y);return launched||!(t.immovable||t.resistant||t.guardian)||'resisted';
-  },`${body}:${t.id}`);
+  },`${body}:${t.id}`,Math.atan2(direction.y,direction.x));
   if(this.has(cable)&&!this.carriedCharge&&this.shocked(t.id)&&(this.cooldowns.get(`${cable}:${t.id}`)??0)<=this.time)
    this.carriedCharge={cause,id,enemy:t.id};
  }
@@ -142,7 +144,7 @@ export class ElementalRuntime{
   const candidates=this.has(boon)&&Math.hypot(point.x-start.x,point.y-start.y)>=protocol(boon,'travel')
    ?this.nearby(point,protocol(boon,'radius'),protocol(boon,'targets'),undefined,point,t=>
     !contact.has(t.id)&&this.h.stacks(t.id)>0&&!this.frozen(t.id)&&this.followupEligible(boon,t)).map(t=>t.id):[];
-  this.dischargeCable(point);
+  this.dischargeCable(point,start);
   if(!candidates.length)return;
   const chainId=this.h.combat.nextMutationEventId(boon),cause={chainId,depth:0};
   this.resonantProc(boon,point,cause,()=>{
@@ -244,7 +246,7 @@ export class ElementalRuntime{
    return true;
   },boon,angle);
  }
- private dischargeCable(point:Point){
+ private dischargeCable(point:Point,start:Point){
   const charge=this.carriedCharge;this.carriedCharge=undefined;
   if(!charge)return;
   const boon='jumper-cable',{cause,id,enemy}=charge;
@@ -257,7 +259,7 @@ export class ElementalRuntime{
     this.shock(v,protocol(boon,'shock'),cause,hit,'crosslink');affected=true;
    }
    return affected;
-  },`${boon}:${enemy}`);
+  },`${boon}:${enemy}`,Math.atan2(point.y-start.y,point.x-start.x));
  }
  chilled(t:MutationTarget,cause:BuildCause,id:string){
   const boon='cold-circuit';
@@ -693,8 +695,9 @@ export class ElementalRuntime{
    const len=Math.hypot(raw.x,raw.y)||1,ux=raw.x/len,uy=raw.y/len;
    if(form)this.handlingFragments(t,ux,uy,next,id);
    else {
-    const cone=this.nearby(t,this.v('fragmentation','radius'),this.v('fragmentation','targets'),t.id).filter(other=>{const dx=other.x-t.x,dy=other.y-t.y,d=Math.hypot(dx,dy)||1;return(dx*ux+dy*uy)/d>=0.35;});
-    if(cone.length){this.h.effect('impact',t.x,t.y,undefined,undefined,115);for(const victim of cone){this.strike(victim,this.v('fragmentation','area'),next,`${id}:frag:${victim.id}`);this.h.push(victim,ux*140,uy*140,next,`${id}:frag-push:${victim.id}`);}}
+    const radius=this.v('fragmentation','radius');
+    const cone=this.nearby(t,radius,this.v('fragmentation','targets'),t.id).filter(other=>{const dx=other.x-t.x,dy=other.y-t.y,d=Math.hypot(dx,dy)||1;return(dx*ux+dy*uy)/d>=FRAGMENTATION_MIN_DOT;});
+    if(cone.length){this.h.effect('impact',t.x,t.y,undefined,undefined,radius,undefined,Math.atan2(uy,ux));for(const victim of cone){this.strike(victim,this.v('fragmentation','area'),next,`${id}:frag:${victim.id}`);this.h.push(victim,ux*140,uy*140,next,`${id}:frag-push:${victim.id}`);}}
    }
   }
   this.fragmentationDirection.delete(t.id);
@@ -813,6 +816,24 @@ export class ElementalRuntime{
   for(const controls of [this.roots,this.shocks,this.staggers])for(const[id,until]of controls)if(until<=this.time||!active.some(t=>t.id===id&&t.health>0))controls.delete(id);
  }
  reset(){this.crossfirePrimer=undefined;this.fuses=[];this.fuseDash=0;this.fuseSpent=false;this.returnSeeds=[];this.carriedCharge=undefined;this.thawed.clear();this.charges=[];this.demolitionChains.clear();this.burnTicks=0;this.time=0;this.cooldowns.clear();this.once.clear();this.roots.clear();this.shocks.clear();this.gridShocks.clear();this.staggers.clear();this.lastWeapon.clear();this.lastHitDir.clear();this.fragmentationDirection.clear();this.orbs=[];this.mines=[];this.fields=[];this.cinderPools=[];this.rod=null;this.rodBolts=0;}
+ /** Only scalar snapshots cross the presentation boundary. Expired and displaced sites disappear immediately. */
+ forEachBoonSite(visit:BoonSiteVisitor){
+  for(const field of this.fields)if(field.until>this.time)
+   visit('ice',field.x,field.y,this.fieldRadius,field.until-this.time,0);
+  if(this.cinderPools.length){
+   const radius=this.v('incendiary','poolRadius');
+   for(const pool of this.cinderPools)if(pool.until>this.time)
+    visit('cinder',pool.x,pool.y,radius,pool.until-this.time,0);
+  }
+  if(this.mines.length){
+   const trigger=this.form('aftershock')?this.n('aftershock','trigger'):this.v('aftershock','trigger');
+   for(const mine of this.mines)if(mine.until>this.time)
+    visit('mine',mine.x,mine.y,trigger,mine.until-this.time,Math.max(0,mine.armAt-this.time));
+  }
+  for(const orb of this.orbs)if(orb.until>this.time)visit('orb',orb.x,orb.y,0,orb.until-this.time,0);
+  for(const fuse of this.fuses)if(fuse.at>this.time)visit('fuse',fuse.x,fuse.y,0,fuse.at-this.time,0);
+  for(const charge of this.charges)if(charge.at>this.time)visit('fuse',charge.point.x,charge.point.y,0,charge.at-this.time,0);
+ }
  get liveOrbs(){return this.orbs.filter(orb=>orb.until>this.time).map(({x,y})=>({x,y}));}
  get liveDashFuses(){return this.fuses.filter(fuse=>fuse.at>this.time).map(({x,y})=>({x,y}));}
  get liveRod(){return this.rod&&this.rod.until>this.time?this.rod.id:undefined;}

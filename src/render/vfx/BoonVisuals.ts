@@ -1,0 +1,761 @@
+import * as T from 'three';
+import type { DepthGame, GameEffect } from '../../DepthGame';
+import type { BoonEffect, BoonSiteVisitor } from '../../game/roguelike/ElementalRuntime';
+import { FRAGMENTATION_MIN_DOT, statValue } from '../../game/roguelike/boonStats';
+import { BOON_META, type DivisionId } from '../../game/roguelike/divisions';
+import type { MutationId } from '../../game/roguelike/types';
+import { authoredVariation as noise } from '../abilities/GraphicLanguage';
+import { UNIT } from '../abilities/types';
+import { BoonBatch, Cut } from './BoonBatch';
+
+const ice = new T.Color(0x58caff),
+  frost = new T.Color(0xbbf6ff);
+const fire = new T.Color(0xff841b),
+  gold = new T.Color(0xffce65);
+const arc = new T.Color(0x9472ff),
+  bolt = new T.Color(0xbeeaff);
+const suit = new T.Color(0x49ffce),
+  rose = new T.Color(0xff658a);
+const colors: Record<BoonEffect, T.Color> = {
+  frost: ice,
+  arc,
+  burn: fire,
+  impact: gold,
+  leech: rose,
+  shield: suit,
+  overload: gold,
+  poison: new T.Color(0x87e592),
+  charge: arc,
+  blast: gold,
+  combustion: fire,
+  shatter: frost,
+  field: ice,
+};
+const divisions: Record<DivisionId, T.Color> = { breacher: gold, cryo: ice, pyro: fire, arc, logistics: suit };
+const lifetime: Record<BoonEffect, number> = {
+  frost: 0.39,
+  arc: 0.34,
+  burn: 0.46,
+  impact: 0.26,
+  leech: 0.56,
+  shield: 0.52,
+  overload: 0.54,
+  poison: 0.63,
+  charge: 0.48,
+  blast: 0.5,
+  combustion: 0.62,
+  shatter: 0.62,
+  field: 0.36,
+};
+const tau = Math.PI * 2;
+const fragmentHalfAngle = Math.acos(FRAGMENTATION_MIN_DOT);
+const returnLength = statValue('return-stroke', 'length', 1) / UNIT;
+const ventLength = statValue('flash-vent', 'tailLength', 1) / UNIT;
+const ease = (t: number) => 1 - (1 - t) ** 3;
+const fraction = (t: number) => t - Math.floor(t);
+
+// Larger values survive a saturated frame. Use distinct slots for transient
+// artwork and persistent sites, which always follow the simulation.
+const enum Priority {
+  Utility,
+  Contact,
+  Area,
+  Protocol,
+  Link,
+}
+
+class Burst {
+  kind: BoonEffect = 'impact';
+  x = 0;
+  z = 0;
+  u = 0;
+  v = 0;
+  radius = 0;
+  seed = 0;
+  age = 0;
+  life = 0;
+  rank = 0;
+  linked = false;
+  protocol?: GameEffect['protocol'];
+  primary = ice;
+  secondary = ice;
+  angle = 0;
+  singular = false;
+}
+
+/** Fixed event slots, independent of bullet tracers. Reserve the paths of confirmed
+ * links before spending any of the remaining vertices on airborne fragments. */
+export class BoonVisuals {
+  readonly batch: BoonBatch;
+  private readonly sparks = Array.from({ length: 6 }, () => ({ a: new T.Vector3(), b: new T.Vector3(), age: 1, seed: 0 }));
+  private nextSpark = 0;
+  private readonly slots = Array.from({ length: 48 }, () => new Burst());
+  private count = 0;
+  private time = 0;
+  private serial = 0;
+  private low = false;
+  private calm = false;
+  private frustum?: T.Frustum;
+  private readonly bounds = new T.Sphere();
+  constructor(scene: T.Scene, empty: T.Texture) {
+    this.batch = new BoonBatch(scene, empty);
+  }
+
+  /** Cosmetic muzzle and contact snaps cannot displace a paid arc. */
+  spark(a: T.Vector3, b: T.Vector3) {
+    const spark = this.sparks[this.nextSpark++ % this.sparks.length];
+    spark.a.copy(a);
+    spark.b.copy(b);
+    spark.age = 0;
+    spark.seed = this.nextSpark * 2.4;
+  }
+  private reserve(rank: number) {
+    if (this.count < this.slots.length) return this.slots[this.count++];
+    let index = -1,
+      score = rank;
+    for (let i = 0; i < this.count; i++) {
+      const b = this.slots[i],
+        value = b.rank - b.age / b.life;
+      if (value < score) {
+        index = i;
+        score = value;
+      }
+    }
+    return index < 0 ? undefined : this.slots[index];
+  }
+  event(e: GameEffect) {
+    const meta = e.type === 'protocol-trigger' && e.protocol ? BOON_META[e.protocol as MutationId] : undefined;
+    const paid =
+      e.type === 'card-paid' && e.card?.startsWith('boon:') ? BOON_META[e.card.slice(5) as MutationId] : undefined;
+    // A notification alone is never a bullet impact. Core and amplifier hits
+    // have native boon receipts; utility cards get a small rising glint.
+    const utility = paid?.class === 'support' || paid?.class === 'augment';
+    // Field receipts are ambiguous (ice or a mine). The live site snapshot
+    // supplies the exact kind, extents and remaining arming time.
+    if ((e.type !== 'boon' && !meta && !utility) || e.boon === 'field') return false;
+    const kind = e.boon ?? 'impact',
+      linked = e.targetX !== undefined && e.targetY !== undefined;
+    const area = e.radius !== undefined || kind === 'shatter' || kind === 'combustion';
+    const rank = linked
+      ? Priority.Link
+      : meta
+        ? Priority.Protocol
+        : area
+          ? Priority.Area
+          : utility
+            ? Priority.Utility
+            : Priority.Contact;
+    const x = e.x / UNIT,
+      z = e.y / UNIT;
+    // The same pellet can shatter a frozen target and trigger Zero Kelvin.
+    // Show the larger fracture once, leaving the Singular crown independent.
+    if (rank <= Priority.Contact || kind === 'shatter') {
+      for (let i = 0; i < this.count; i++) {
+        const old = this.slots[i];
+        if (old.kind === kind && old.rank === rank && old.age < 0.075 && Math.abs(old.x - x) + Math.abs(old.z - z) < 0.28) {
+          if (kind === 'shatter') old.radius = Math.max(old.radius, (e.radius ?? 0) / UNIT);
+          return false;
+        }
+      }
+    }
+    const b = this.reserve(rank);
+    if (!b) return false;
+    b.kind = kind;
+    b.rank = rank;
+    b.x = x;
+    b.z = z;
+    b.age = 0;
+    b.linked = linked;
+    b.radius = (e.radius ?? 0) / UNIT;
+    b.u = (e.targetX ?? e.x) / UNIT;
+    b.v = (e.targetY ?? e.y) / UNIT;
+    b.seed = noise(++this.serial, x + z) * tau;
+    b.angle = e.angle ?? b.seed;
+    b.protocol = e.protocol;
+    b.singular = meta?.class === 'singular';
+    b.primary = meta ? divisions[meta.division] : paid ? divisions[paid.division] : colors[kind];
+    b.secondary = meta?.partner ? divisions[meta.partner] : b.primary;
+    b.life = meta
+      ? b.singular
+        ? 0.72
+        : 0.49
+      : utility
+        ? 0.38
+        : linked
+          ? kind === 'impact'
+            ? 0.19
+            : 0.32
+          : lifetime[kind];
+    if (kind === 'shield' && e.durationMs) b.life = e.durationMs / 1000;
+    return true;
+  }
+  private visible(x: number, z: number, r: number) {
+    if (!this.frustum) return true;
+    this.bounds.center.set(x, 0.7, z);
+    this.bounds.radius = r + 1.3;
+    return this.frustum.intersectsSphere(this.bounds);
+  }
+  update(
+    dt: number,
+    game: DepthGame | undefined,
+    frustum: T.Frustum | undefined,
+    low: boolean,
+    calm: boolean,
+    flash: number,
+  ) {
+    this.low = low;
+    this.calm = calm;
+    this.frustum = frustum;
+    this.time += dt * (calm ? 0.22 : 1);
+    this.batch.begin(low, flash * (calm ? 0.55 : 1));
+    let links = 0;
+    for (let i = this.count - 1; i >= 0; i--) {
+      const b = this.slots[i];
+      b.age += dt;
+      if (b.age >= b.life) {
+        this.slots[i] = this.slots[--this.count];
+        this.slots[this.count] = b;
+      } else if (b.linked) links++;
+    }
+    game?.forEachBoonSite(this.site);
+    for (let i = 0; i < this.count; i++) {
+      const b = this.slots[i];
+      if (!b.linked) continue;
+      links--;
+      this.link(b, this.batch.remaining - links);
+    }
+    for (let rank = Priority.Protocol; rank >= Priority.Utility && !this.batch.full; rank--) {
+      for (let i = this.count - 1; i >= 0 && !this.batch.full; i--) {
+        const b = this.slots[i];
+        if (b.rank !== rank || !this.visible(b.x, b.z, b.radius)) continue;
+        if (rank === Priority.Protocol) this.protocol(b);
+        else if (rank === Priority.Utility) this.restore(b, true);
+        else this.burst(b);
+      }
+    }
+    for (const spark of this.sparks) {
+      if (spark.age >= 0.16) continue;
+      spark.age += dt;
+      const { a, b, seed } = spark,
+        t = spark.age / 0.16;
+      if (t < 1) this.lightning(a.x, a.z, b.x, b.z, seed, t, 1 - t, false, a.y, b.y, true);
+    }
+    this.batch.end();
+  }
+
+  private readonly site: BoonSiteVisitor = (kind, px, py, radius, ms, arming) => {
+    const x = px / UNIT,
+      z = py / UNIT,
+      r = radius / UNIT;
+    if (!this.visible(x, z, r)) return;
+    const q = this.batch,
+      seed = x * 3.1 + z * 2.7,
+      phase = this.time * 3 + seed;
+    const fade = Math.min(1, ms / 230);
+    if (kind === 'ice' || kind === 'cinder') {
+      const cold = kind === 'ice';
+      q.deck(cold ? Cut.Rime : Cut.Cinder, x, z, r, cold ? ice : fire, cold ? fade : fade * 0.79, Math.abs(seed));
+      const count = this.low ? 4 : 9;
+      for (let i = 0; i < count; i++) {
+        const a = seed + i * 2.4,
+          s = r * (0.23 + 0.6 * noise(seed, i)),
+          u = x + Math.cos(a) * s,
+          v = z + Math.sin(a) * s;
+        const pulse = 0.5 + 0.5 * Math.sin(phase + i * 3.6);
+        if (cold) {
+          q.card(
+            Cut.Splinter,
+            u,
+            0.12,
+            v,
+            0.055,
+            0.12 + pulse * 0.09,
+            frost,
+            fade * (0.37 + 0.45 * pulse),
+            Math.sin(a) * 0.94,
+          );
+        } else {
+          const h = (0.21 + 0.21 * pulse) * Math.min(1, r);
+          q.card(Cut.Tongue, u, h * 0.85, v, h * 0.56, h, fire, 0.86 * fade, 0.14 * Math.cos(a), phase * 1.6 + i);
+          if (!this.low) {
+            const t = fraction(phase * 0.27 + i * 0.42);
+            q.card(Cut.Pearl, u + 0.16 * Math.sin(phase + i), 0.32 + 0.9 * t, v, 0.034, 0.057, gold, (1 - t) * fade);
+          }
+        }
+      }
+    } else if (kind === 'mine') {
+      const active = arming <= 0;
+      q.deck(Cut.Coil, x, z, r, active ? arc : gold, (active ? 0.87 : 0.42) * fade, 0);
+      q.deck(Cut.Coil, x, z, 0.49, active ? bolt : gold, fade, Math.PI);
+      q.card(Cut.Plate, x, 0.16, z, 0.3, 0.2, active ? arc : gold, fade);
+      q.card(Cut.Glow, x, 0.24, z, 0.48, 0.32, active ? bolt : gold, fade * (0.7 + 0.26 * Math.cos(phase)));
+    } else if (kind === 'orb') {
+      const h = 0.82 + 0.08 * Math.sin(phase);
+      q.deck(Cut.Glow, x, z, 1.3, arc, 0.6 * fade);
+      q.card(Cut.Glow, x, h, z, 0.91, 0.91, arc, fade);
+      q.card(Cut.Pearl, x, h, z, 0.32, 0.32, bolt, fade);
+      for (let i = 0; i < 2; i++) q.card(Cut.Coil, x, h, z, 0.53, 0.27, arc, fade, phase * 0.44 + i * 1.75, phase);
+    } else {
+      q.card(Cut.Plate, x, 0.29, z, 0.23, 0.23, gold, 0.92, Math.PI / 4);
+      q.card(
+        Cut.Coil,
+        x,
+        0.29,
+        z,
+        0.33 + Math.min(ms, 900) * 0.0004,
+        0.33 + Math.min(ms, 900) * 0.0004,
+        gold,
+        0.96,
+        0,
+        phase,
+      );
+    }
+  };
+
+  private link(b: Burst, budget: number) {
+    const { x, z, u, v, kind, seed } = b,
+      dx = u - x,
+      dz = v - z,
+      len = Math.hypot(dx, dz);
+    if (len < 0.01 || !this.visible((x + u) * 0.5, (z + v) * 0.5, len * 0.5)) return;
+    const t = b.age / b.life,
+      fade = 1 - t * t,
+      q = this.batch;
+    // At saturation leave at least one unbroken segment per remaining link.
+    // A fully branched bolt uses up to 13 segments, 12 joints, 8 forks and a tip.
+    if (budget < (kind === 'arc' ? (this.low ? 8 : 34) : kind === 'frost' ? (this.low ? 7 : 15) : 3)) {
+      q.line(x, 0.82, z, u, 0.82, v, 0.09, b.primary, fade);
+      return;
+    }
+    if (kind === 'arc') {
+      this.lightning(x, z, u, v, seed, t, fade, false);
+    } else {
+      const cold = kind === 'frost',
+        c = cold ? ice : gold;
+      q.line(x, 0.82, z, u, 0.82, v, cold ? 0.115 : 0.064, c, fade);
+      const front = ease(t),
+        tail = front * 0.78;
+      q.line(
+        x + dx * tail,
+        0.82,
+        z + dz * tail,
+        x + dx * front,
+        0.82,
+        z + dz * front,
+        cold ? 0.22 : 0.12,
+        cold ? frost : gold,
+        fade,
+        1,
+      );
+      if (cold) {
+        const n = Math.min(this.low ? 4 : 12, Math.ceil(len * 2));
+        for (let i = 0; i < n; i++) {
+          const k = (i + 0.5) / n,
+            w = ((i % 2 ? 1 : -1) * (0.055 + t * 0.36)) / len;
+          q.card(
+            Cut.Splinter,
+            x + dx * k - dz * w,
+            0.82 + 0.14 * Math.sin(i),
+            z + dz * k + dx * w,
+            0.047,
+            0.17,
+            ice,
+            fade,
+            i * 2.4 + seed,
+          );
+        }
+      }
+    }
+    q.card(Cut.Glow, u, 0.86, v, 0.7, 0.7, b.primary, fade);
+  }
+
+  private lightning(
+    x: number,
+    z: number,
+    u: number,
+    v: number,
+    seed: number,
+    t: number,
+    fade: number,
+    radial: boolean,
+    source = 0.86,
+    end = 0.86,
+    small = false,
+  ) {
+    const dx = u - x,
+      dz = v - z,
+      len = Math.hypot(dx, dz),
+      q = this.batch;
+    if (len < 0.001) return;
+    const n = small ? 5 : radial ? (this.low ? 4 : 7) : Math.min(this.low ? 7 : 13, Math.ceil(len * 2) + 3);
+    const amp = Math.min(0.38, len * 0.12) * (this.calm ? 0.6 : 1);
+    let a = x,
+      h = source,
+      c = z;
+    for (let i = 1; i <= n; i++) {
+      const k = i / n,
+        jitter = noise(seed, i) * 2 - 1;
+      const shift = amp * Math.sin(k * Math.PI) * (jitter + 0.31 * Math.sin(seed + i * 9 + t * (this.calm ? 0 : 13)));
+      const b = x + dx * k - (dz * shift) / len,
+        d = z + dz * k + (dx * shift) / len;
+      const y = source + (end - source) * k + shift * 0.6 - (radial ? 0.68 * k : 0);
+      const width = small ? 0.059 : radial ? 0.127 * (1 - 0.68 * k) : 0.126;
+      q.line(a, h, c, b, y, d, width, arc, fade);
+      if (!small && !this.low && i < n) {
+        q.card(Cut.Glow, b, y, d, width * 1.36, width * 1.36, arc, fade * 0.56);
+      }
+      if (!small && !this.low && !radial && i % 3 === 2 && i < n) {
+        const f = ((jitter > 0 ? 1 : -1) * 0.38) / len;
+        const ex = b - dz * f + dx * 0.054,
+          ez = d + dx * f + dz * 0.054;
+        q.line(b, y, d, ex, y + 0.12, ez, 0.05, bolt, fade * 0.68);
+        q.line(
+          ex - dz * f * 0.48 + dx * 0.105,
+          y + 0.04,
+          ez + dx * f * 0.48 + dz * 0.105,
+          ex,
+          y + 0.12,
+          ez,
+          0.038,
+          arc,
+          fade * 0.79,
+          1,
+        );
+      }
+      a = b;
+      h = y;
+      c = d;
+    }
+  }
+
+  private restore(b: Burst, small = false) {
+    const { x, z, primary: c, kind } = b,
+      q = this.batch,
+      t = b.age / b.life;
+    const fade = 1 - t * t;
+    if (kind === 'shield') {
+      // The centre of the suit is protected by the readability mask. Lock a
+      // pair of segmented pauldrons just outside it, with a glint up each edge.
+      const rise = this.calm ? 0.8 : ease(t);
+      for (let side = -1; side <= 1; side += 2) {
+        const u = x + side * (1.66 - 0.28 * rise);
+        const h = 0.65 + 0.63 * rise;
+        q.card(Cut.Glow, u, h, z, 0.53, 0.95, c, fade * 0.55);
+        for (let i = -1; i <= 1; i++) {
+          const wing = Math.abs(i);
+          q.card(
+            Cut.Plate,
+            u - side * wing * 0.14,
+            h + i * 0.41,
+            z,
+            wing ? 0.14 : 0.21,
+            wing ? 0.19 : 0.27,
+            c,
+            fade * (1 - 0.24 * wing),
+            side * i * 0.49,
+          );
+        }
+        const edge = u + side * 0.2;
+        q.line(edge, h - 0.32, z, edge, h + 0.26, z, 0.064, bolt, fade, 1);
+      }
+      return;
+    }
+    const inward = kind === 'leech',
+      radius = small ? 1.16 : inward ? 1.12 - 0.85 * ease(t) : 1.13 + 0.31 * t;
+    const n = small ? 3 : this.low ? 5 : 8;
+    for (let i = 0; i < n; i++) {
+      const angle = (i * tau) / n + b.seed + t * (this.calm ? 0 : 0.62);
+      const u = x + Math.cos(angle) * radius,
+        v = z + Math.sin(angle) * radius;
+      const y = 0.19 + ease(t) * (small ? 0.7 : 1.04) + 0.14 * Math.sin(angle * 3);
+      q.card(
+        small || inward ? Cut.Pearl : Cut.Plate,
+        u,
+        y,
+        v,
+        small ? 0.057 : 0.124,
+        small ? 0.09 : 0.21,
+        c,
+        fade * 0.89,
+        Math.sin(angle) * 0.26,
+      );
+      if (!this.low) q.line(u, y - 0.38, v, u, y, v, 0.048, c, fade * 0.66, 1);
+    }
+  }
+
+  private protocol(b: Burst) {
+    const q = this.batch,
+      { x, z, primary, secondary, singular } = b,
+      t = b.age / b.life;
+    const dx = Math.cos(b.angle),
+      dz = Math.sin(b.angle),
+      fade = 1 - t * t;
+    if (
+      b.protocol === 'icebreaker' ||
+      b.protocol === 'backdraft' ||
+      b.protocol === 'body-check' ||
+      b.protocol === 'jumper-cable'
+    ) {
+      // These contacts happen inside the marine's priority mask. Split the
+      // wake across the travel axis, leaving the collision itself clear.
+      const progress = this.calm ? 0.44 : ease(t);
+      const punch = b.protocol === 'body-check';
+      const count = this.low ? 2 : 3;
+      for (let side = -1; side <= 1; side += 2) {
+        for (let i = 0; i < count; i++) {
+          const k = i / (count - 1);
+          const lateral = side * (1.16 + 0.44 * k + progress * (punch ? 0.25 : 0.95));
+          const forward = 0.54 - 1.21 * k + progress * (punch ? 1.75 : -0.5);
+          const u = x + dx * forward - dz * lateral,
+            v = z + dz * forward + dx * lateral;
+          const h = 0.83 + 0.43 * Math.sin(t * Math.PI) - k * 0.28;
+          const length = (punch ? 1.36 : 0.81) * (1 - 0.54 * k);
+          const ax = u - dx * length + dz * side * 0.35,
+            az = v - dz * length - dx * side * 0.35;
+          if (primary === arc) {
+            this.lightning(ax, az, u, v, b.seed + i, t, fade, false, 0.44, h, true);
+            q.card(Cut.Pearl, u, h, v, 0.095, 0.095, bolt, fade);
+          } else {
+            q.line(ax, 0.44, az, u, h, v, punch ? 0.15 : 0.088, i === 1 ? secondary : primary, fade, 1);
+            const cut = punch ? Cut.Plate : primary === ice ? Cut.Splinter : Cut.Tongue;
+            q.card(
+              cut,
+              u,
+              h,
+              v,
+              primary === fire ? 0.28 : 0.115,
+              punch ? 0.18 : 0.49 - 0.22 * k,
+              primary,
+              fade,
+              -dx * 0.98 + side * dz * 0.73,
+              b.seed + i + t * 5,
+            );
+          }
+        }
+      }
+      return;
+    }
+    if (b.protocol === 'return-stroke') {
+      this.lightning(x, z, x + dx * returnLength, z + dz * returnLength, b.seed, t, fade, false);
+      const p = returnLength * ease(t);
+      q.line(x + dx * p * 0.65, 0.86, z + dz * p * 0.65, x + dx * p, 0.86, z + dz * p, 0.19, bolt, fade, 1);
+      return;
+    }
+    if (b.protocol === 'deck-vise') {
+      // Opposed, inward-moving wedges, aligned with the two settled victims.
+      for (let i = 0; i < 6; i++) {
+        const side = i % 2 ? 1 : -1,
+          offset = (Math.floor(i / 2) - 1) * 0.34;
+        const r = side * (0.46 + (this.calm ? 0.72 : 1.75) * (1 - ease(t)));
+        const u = x + dx * r - dz * offset,
+          v = z + dz * r + dx * offset;
+        q.line(u + dx * side * 0.84, 0.51, v + dz * side * 0.84, u, 0.51, v, 0.14, gold, fade, 1);
+        q.card(Cut.Plate, u, 0.51, v, 0.17, 0.24, i < 2 ? suit : gold, fade);
+      }
+      return;
+    }
+    if (b.protocol === 'flash-vent') {
+      const n = this.low ? 5 : 10;
+      for (let i = 0; i < n; i++) {
+        const s = (i + 1) / n,
+          dist = ventLength * s,
+          heat = fade * ease(Math.min(1, (t * 5) / s));
+        q.card(
+          Cut.Tongue,
+          x + dx * dist,
+          0.47,
+          z + dz * dist,
+          0.29,
+          0.69 - 0.27 * s,
+          fire,
+          heat,
+          -dx * 0.89,
+          b.seed + i + t * 6,
+        );
+      }
+      return;
+    }
+    if (b.protocol === 'firestorm') {
+      const rise = (this.calm ? 1.06 : 1.74) * ease(Math.min(1, t * 4)) * (1 - 0.65 * t);
+      for (let i = -1; i <= 1; i++)
+        q.card(
+          Cut.Tongue,
+          x + i * 0.38,
+          rise,
+          z,
+          0.55,
+          rise * (i ? 0.84 : 1.38),
+          i ? fire : gold,
+          fade,
+          -i * 0.25,
+          b.seed + i * 2 + t * 9,
+        );
+      return;
+    }
+    if (b.protocol === 'storm-network') {
+      // A travelling current wraps the source. Real links still own the endpoints.
+      const n = this.low ? 10 : 18,
+        r = 1.36 * (0.7 + 0.3 * ease(t));
+      for (let i = 0; i < n; i++) {
+        const a = b.angle + (i * tau) / n,
+          tangent = a + tau / n,
+          h = 0.76 + 0.54 * Math.sin(a * 3 + t * (this.calm ? 0 : 5));
+        const y = 0.76 + 0.54 * Math.sin(tangent * 3 + t * (this.calm ? 0 : 5));
+        q.line(
+          x + r * Math.cos(a),
+          h,
+          z + r * Math.sin(a),
+          x + r * Math.cos(tangent),
+          y,
+          z + r * Math.sin(tangent),
+          0.078,
+          arc,
+          fade,
+        );
+        if (i % 3 === 0) q.card(Cut.Pearl, x + r * Math.cos(a), h, z + r * Math.sin(a), 0.108, 0.108, bolt, fade);
+      }
+      return;
+    }
+    const n = singular ? (this.low ? 6 : 10) : this.low ? 4 : 6;
+    const reach = (singular ? 1.95 : 1.28) * (this.calm ? 0.72 : 1);
+    // Cross-links braid the two Division colours. Singulars throw a crown of
+    // longer, upright blades, leaving the enemy silhouette open in the middle.
+    for (let i = 0; i < n; i++) {
+      const k = i % 2 ? -1 : 1,
+        c = k < 0 ? primary : secondary;
+      const a = b.angle + (tau * i) / n + k * ease(t) * (this.calm ? 0.09 : 0.52);
+      const closing = b.protocol === 'demolition-protocol' || b.protocol === 'cold-circuit';
+      const dx = Math.cos(a),
+        dz = Math.sin(a),
+        s = reach * (0.32 + 0.68 * (closing ? 1 - ease(t) : ease(t)));
+      const u = x + dx * s,
+        v = z + dz * s,
+        h = 0.16 + Math.sin(Math.PI * t) * (singular ? 1.2 : 0.68);
+      q.line(u - 0.32 * dx + 0.21 * k * dz, h * 0.52, v - 0.32 * dz - 0.21 * k * dx, u, h, v, 0.11, c, 1 - t);
+      q.card(
+        c === ice ? Cut.Splinter : c === fire ? Cut.Tongue : Cut.Plate,
+        u,
+        h,
+        v,
+        0.089,
+        singular ? 0.36 : 0.2,
+        c,
+        1 - t * t,
+        -dx * 0.8,
+        b.seed + t * 5,
+      );
+    }
+  }
+
+  private burst(b: Burst) {
+    const q = this.batch,
+      { x, z, kind, seed, primary: c, radius: r } = b,
+      t = b.age / b.life;
+    const fade = 1 - t * t,
+      travel = this.calm ? 0.58 : 1;
+    if (kind === 'shield' || kind === 'leech' || (kind === 'overload' && !r)) {
+      if (kind === 'shield' && r) q.deck(Cut.Coil, x, z, r, c, fade, 0);
+      this.restore(b);
+      return;
+    }
+    if (kind === 'charge') {
+      const h = 0.7 + 0.38 * ease(t);
+      q.card(Cut.Coil, x, h, z, 0.48, 0.48, c, fade, 0, t * (this.calm ? 0 : 3));
+      q.card(Cut.Glow, x, h, z, 0.72, 0.72, c, fade);
+      return;
+    }
+    const cold = kind === 'frost' || kind === 'shatter',
+      hot = kind === 'burn' || kind === 'combustion';
+    const big = kind === 'shatter' || kind === 'blast' || kind === 'overload' || (r > 0 && kind !== 'burn');
+    const reach = r || (big ? 1.95 : 1.04);
+    const h = big ? 0.51 : 0.83;
+    const hotBeat = Math.max(0, 1 - t * 3);
+    const light = big ? 1.68 : 0.78;
+    q.card(Cut.Glow, x, h, z, light, light, c, 0.85 * hotBeat);
+    if (kind === 'arc' && r) {
+      const n = this.low ? 5 : 8;
+      for (let i = 0; i < n; i++) {
+        const a = seed + (i * tau) / n,
+          s = r * (0.75 + 0.25 * noise(seed, i));
+        this.lightning(x, z, x + Math.cos(a) * s, z + Math.sin(a) * s, seed + i, t, fade, true);
+      }
+      q.card(Cut.Pearl, x, 0.86, z, 0.31 * fade, 0.31 * fade, bolt, fade);
+      return;
+    }
+    if (big && kind !== 'poison') {
+      const front = reach * (0.32 + 0.68 * ease(Math.min(1, t * 1.72)));
+      if (cold) q.deck(Cut.Rime, x, z, front, ice, 0.83 * fade, -1 - seed);
+      else if (kind !== 'impact') q.deck(Cut.Shock, x, z, front, c, Math.max(0, 1 - t * 1.6), seed);
+      if (!this.low && kind !== 'impact') q.deck(Cut.Glow, x, z, reach, c, 0.23 * fade);
+    }
+    const count = big ? (this.low ? 9 : 19) : this.low ? 4 : 7;
+    for (let i = 0; i < count && !q.full; i++) {
+      const k = noise(seed, i),
+        j = noise(seed + 19, i),
+        a =
+          kind === 'impact' && r > 0
+            ? b.angle + ((2 * (i + j)) / count - 1) * fragmentHalfAngle
+            : i * 2.39996 + seed + 0.55 * k;
+      const dx = Math.cos(a),
+        dz = Math.sin(a);
+      const life = Math.min(1, t * (1 + 0.58 * j)),
+        alpha = 1 - life * life;
+      if (alpha <= 0) continue;
+      const s = (0.42 + 0.58 * k) * reach * ease(life) * travel;
+      const u = x + dx * s,
+        v = z + dz * s;
+      const y = Math.max(0.08, h + travel * (life * (1.9 + 3 * j) - life * life * 4.8));
+      if (cold) {
+        const length = (big ? 0.18 : 0.12) + k * (big ? 0.34 : 0.17);
+        q.card(
+          Cut.Splinter,
+          u,
+          y,
+          v,
+          length * (0.22 + 0.21 * j),
+          length * (1 - life * 0.45),
+          i % 3 ? ice : frost,
+          alpha,
+          -dx * 1.52 + life * travel * (j - 0.5) * 5,
+        );
+        if (big && i % 3 === 0) q.line(u - dx * 0.43, y - 0.04, v - dz * 0.43, u, y, v, 0.052, frost, alpha * 0.65, 1);
+      } else if (hot && i % 2 === 0) {
+        const size = (0.32 + 0.44 * j) * (big ? 1.23 : 0.68) * (0.45 + 0.65 * Math.sin(life * Math.PI));
+        q.card(
+          Cut.Tongue,
+          x + dx * s * 0.56,
+          h * 0.45 + size + life * travel * 0.62,
+          z + dz * s * 0.56,
+          size * 0.58,
+          size,
+          fire,
+          alpha,
+          -dx * 0.47,
+          seed + i + life * travel * 6,
+        );
+      } else if (kind === 'poison') {
+        const size = 0.06 + j * 0.15;
+        q.card(Cut.Pearl, u, y, v, size, size, c, alpha);
+        q.card(Cut.Glow, u, y, v, size * 3, size * 3, c, alpha * 0.54);
+      } else {
+        const length = Math.min(s, (0.31 + k * 0.83) * (1 - life) * travel);
+        const hue = kind === 'arc' ? bolt : gold;
+        q.line(u - dx * length, y - (0.46 - life) * length, v - dz * length, u, y, v, 0.05 + j * 0.051, hue, alpha, 1);
+        if (i % 3 === 0) q.card(Cut.Glow, u, y, v, 0.14, 0.14, hue, alpha);
+        if (!this.low && big && i % 2 === 0)
+          q.card(Cut.Splinter, u, y + 0.085, v, 0.036, 0.087, hue, alpha, seed + i + t * 4);
+      }
+    }
+  }
+  clear() {
+    for (const spark of this.sparks) spark.age = 1;
+    this.nextSpark = 0;
+    this.count = 0;
+    this.serial = 0;
+    this.time = 0;
+    this.batch.clear();
+  }
+  dispose() {
+    this.batch.dispose();
+  }
+}

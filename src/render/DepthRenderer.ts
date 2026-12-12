@@ -1092,7 +1092,7 @@ export class DepthRenderer {
    if(sampling)sampling.value=false;
   });
   this.effects.setGroundPriorityTexture(this.interimAbilities.priorityMask?.texture,this.graphicsAblation!=='prioritySampling');
-  this.effects.update(deathDt,this.camera,game.bullets,p.x/UNIT,p.y/UNIT,p.radius/UNIT,enemies,this.actorPosition,this.strikePosition,hud.viewport);
+  this.effects.update(deathDt,this.camera,game.bullets,p.x/UNIT,p.y/UNIT,p.radius/UNIT,enemies,this.actorPosition,this.strikePosition,hud.viewport,menu?undefined:game);
   // The previous owner keeps tracking its own socket while its claw glow fades out.
   const strikeOwner=this.effects.strikeOwner,fadingStrike=this.fadingStrikeOwner;
   for(const [id,actor] of this.actors){

@@ -5,7 +5,7 @@ import {handlingOf, handlingNumber} from './handlingVariants';
 import type {DamageCardKey} from '../abilities/RunStats';
 import { boonStat } from './boonStats';
 import {RIG_BURN_DAMAGE} from '../abilities/catalog';
-import {ElementalRuntime,type BoonEffect} from './ElementalRuntime';
+import {ElementalRuntime,type BoonEffectSink,type BoonSiteVisitor} from './ElementalRuntime';
 import type { CombatSystem } from '../combat/CombatSystem';
 import { sweptCircle } from '../combat/enemyContact';
 import { BUILD_LIMITS, familyBonuses, WALL_SLAM } from './builds';
@@ -26,7 +26,7 @@ export type MutationHost = Readonly<{
   /** Persistent speed multiplier, 1 restores normal movement. */
   setSlow: (id: number, multiplier: number) => void;
   canAffect?:(from:Readonly<{x:number;y:number}>,to:Readonly<{x:number;y:number}>)=>boolean;
-  boonEffect?:(kind:BoonEffect,x:number,y:number,targetX?:number,targetY?:number,radius?:number,durationMs?:number)=>void;
+  boonEffect?:BoonEffectSink;
   /** Health and armor a card gave back, for the room's credit line. */
   restored?:(card:import('./types').MutationId,amount:number)=>void;
   /** Presentation only: a card with no damage of its own just did its job at this point. */
@@ -105,6 +105,7 @@ export class MutationRuntime {
     this.#kindlingInterval=this.v('scavenger','interval');this.#kindlingContact=this.v('scavenger','contact');
     this.#kindlingDamage=this.v('scavenger','tick');this.#kindlingDuration=this.v('scavenger','duration');this.#burnInterval=this.v('incendiary','interval');
   }
+  forEachBoonSite(visit:BoonSiteVisitor){this.#elements.forEachBoonSite(visit);}
   get handlingCharges(){return {orbs:this.#elements.liveOrbs,fuses:this.form('volatile-remains')==='b'?this.#elements.liveDashFuses:[],rodId:this.#elements.liveRod};}
   private form(id:import('./handlingVariants').AmplifierId){return handlingOf(this.#combat.build,id);}
   private n(id:import('./handlingVariants').AmplifierId,key:string){return handlingNumber(this.#combat.build,id,key)!;}
@@ -344,10 +345,10 @@ export class MutationRuntime {
     });
     // Through a frozen enemy Icebreaker strikes first and Shattershot's burst follows even if that strike killed it;
     // through a chilled one Shattershot shatters first and Icebreaker freezes whoever is left standing.
-    if(entry.frozen)this.#elements.icebreak(live,entry,cause,id);
+    if(entry.frozen)this.#elements.icebreak(live,entry,cause,id,direction);
     // Ice is ice whoever made it: a freeze that carries no chill stacks (Icebreaker's own) still shatters.
     if((entry.chilled||entry.frozen)&&this.#combat.hasMutation('shattershot')&&this.form('shattershot')!=='a')this.#triggerShatter(live,cause,id);
-    if(!entry.frozen)this.#elements.icebreak(live,entry,cause,id);
+    if(!entry.frozen)this.#elements.icebreak(live,entry,cause,id,direction);
     // Combustion answers to the fire the dash met: an earlier dash effect that killed the enemy took its burn with it, not the blast.
     const fell=!this.#host.targets().some(t=>t.id===live.id&&t.health>0);
     if(this.#combat.hasMutation('combustion')&&(fell?entry.burning:(this.#burns.get(live.id)?.expiresAt??0)>this.#time))this.#elements.tryCombustion(live,id,cause,fell,'dash',entry.burning);
