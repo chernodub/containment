@@ -3220,8 +3220,10 @@ const r36eEnding = async ({outcome,kind}) => {
   if(kind==='core-unanswered'){d.setKit({dash:'evade',tactical:'overload'});g.setRepeatCore('cryo-nova');}
   d.step(17);g.status=outcome;d.refresh();
   for(let i=0;i<900&&!document.querySelector('.debrief-recipe');i++){d.step(17);await new Promise(requestAnimationFrame);}
-  const button=document.querySelector('.debrief-recipe [data-recipe-next][data-repeat]');
-  if(!button||!/^Repeat [\w ]{3,24}$/.test(button.textContent))throw Error('Expected a short Repeat button, got '+button?.textContent);
+  // After a fired combo the face offers the next one, and Repeat waits in Details.
+  const button=document.querySelector('.recipe-pursuit [data-recipe-next][data-repeat]');
+  const label=button?.querySelector('.cf-repeat-label')?.textContent;
+  if(!/^Repeat [\w ]{3,24}$/.test(label??''))throw Error('Expected a short Repeat button, got '+label);
 };
 const r36eAsks={
   ice:'Last time, iced 2 behind shot',bank:'Wall Bank',pilot:'burned by Thermal',switchyard:'shocked by Power Grid',
@@ -3231,7 +3233,17 @@ const r36eAsks={
 };
 SCENARIOS.push(...Object.entries(r36eAsks).flatMap(([kind,ask])=>['dead','complete'].flatMap(outcome=>[[1920,1080],[1280,720]].map(([width,height])=>(
   {id:`r36e-ending-${kind}-${outcome}-${height}`,state:outcome,viewport:{width,height},setup:r36eEnding,setupArgument:{outcome,kind},
-    required:[`.debrief-recipe [data-repeat-ask]:has-text("${ask}")`,'.debrief-recipe [data-recipe-next][data-repeat]']})))));
+    required:['.debrief-recipe :is([data-try], [data-recipe-next][data-repeat])']})))));
+SCENARIOS.push(...['dead','complete'].flatMap(outcome=>[[1920,1080],[1280,720]].map(([width,height])=>(
+  {id:`r43-ending-try-${outcome}-${height}`,state:outcome,allowPanelScroll:true,viewport:{width,height},setup:async argument=>{
+    const d=window.__containmentDebug,g=d.game;
+    await d.gotoRoom('breached-loading-bay',{seed:1729,runStructure:true,rig:'cryo'});
+    d.presentation(true);d.invulnerable(true);g.skipStory();g.enemies.reset();g.pending=[];g.bullets=[];
+    d.setKit({dash:'evade',tactical:'flashfire'});d.grantBoons(['incendiary']);d.grantStationCards(['return-pad','firebreak']);
+    g.combat.recordProtocolTrigger('firebreak',{x:g.player.x,y:g.player.y});
+    d.step(17);g.status=argument.outcome;d.refresh();
+    for(let i=0;i<900&&!document.querySelector('.debrief-recipe');i++){d.step(17);await new Promise(requestAnimationFrame);}
+  },setupArgument:{outcome},required:['.debrief-recipe [data-try="kiln-door"]']}))));
 
 // The next expedition: the Starting Cache, then the first Cache that can answer.
 // Each setup runs in the page on its own, so it carries its own wait helper.

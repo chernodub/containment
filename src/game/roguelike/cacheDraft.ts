@@ -18,7 +18,7 @@ import { BOON_STATS, isScalableBoon, scaleStat } from './boonStats';
 import {AMPLIFIER_IDS,HANDLING_IDS,isAmplifierId,isHandlingId,isSupportFormId,isHandlingForm,withHandling,withoutHandling,projectHandlingStats,type ModuleDecision,type ModuleHandling} from './handlingVariants';
 import { addMutation, isValidBuildState } from './builds';
 import {
-  stationStock, rotateStationLinks, readyStationLinks, stationLinkChecklist, BOON_META, CORE_DIVISION_IDS, DIVISIONS, LIVE_BOON_IDS, MAX_LEVEL, CROSSLINK_MIN_DEPTH, crosslinkMinDepth, RESONANCE_THRESHOLD, SLOT_NAMES,
+  stationStock, stationToolReady, rotateStationLinks, readyStationLinks, stationLinkChecklist, BOON_META, CORE_DIVISION_IDS, DIVISIONS, LIVE_BOON_IDS, MAX_LEVEL, CROSSLINK_MIN_DEPTH, crosslinkMinDepth, RESONANCE_THRESHOLD, SLOT_NAMES,
   abilityInert, abilityKey, abilityOfKey, boonMeta, divisionCount, resonant, equippedAbilities, isNeutralAbility, isTransformativeAugment,
   canApply, HAZARD_MIN_DEPTH, coreCount, SINGULAR_IDS, SINGULAR_CORES, SINGULAR_THRESHOLD, kitOf, ownedWeaponCore, ownsCore, potencyOfRank, rankOf, requirementsMet, unmetRequirement, WEAPON_CORES, withRank,
   type BoonClass, type BoonSlot, type CoreDivisionId, type DivisionId, type RewardSourceId,
@@ -492,6 +492,30 @@ function reservePart(build: BuildState, context: Pick<CacheContext, 'seed' | 'de
   return picked.at(-1)!.key;
 }
 
+/** A held station tool must stay usable: Ice Road, for one, stops Glacier from being placed, and Survey Post needs a placed Power. */
+const keepsTools = (build: BuildState, offer: OfferBase): boolean => !offer.mutation || !(build.stationCards ?? []).some((id) => {
+  const card = stationCard(id);
+  return card?.kind === 'station-tool' && !stationToolReady(card.definition.source, { ...build, mutations: [...build.mutations, offer.mutation!] });
+});
+
+/**
+ * Station edition 13: beside the station card, one Division card that changes what a button does now: an ability for an empty
+ * slot or in place of a held one, or an augment or Amplifier the build qualifies for. The deepest Division that is not the
+ * offered link's partner goes first, so the player chooses between two ways to fight. `topUp` then adds the shared support.
+ */
+function takeActionCard(build: BuildState, context: CacheContext, random: () => number, picked: OfferBase[], station: StationCardId): void {
+  const card = stationCard(station), partner = card?.kind === 'station-link' ? linkPartner(card.definition) : undefined;
+  const pools = CORE_DIVISION_IDS.map((division) => ({ division, rank: divisionCount(build, division), tie: random() }))
+    .sort((a, b) => Number(a.division === partner) - Number(b.division === partner) || b.rank - a.rank || a.tie - b.tie)
+    .map(({ division }) => [
+      ...coreCandidates(build, division).filter(({ offer }) => !!offer.ability || !offer.replaces),
+      ...boonCandidates(build, division, context.depth, context.catalog).filter(({ offer }) => (offer.class === 'augment' || offer.class === 'amplifier') && keepsTools(build, offer)),
+    ]);
+  // A reroll takes an unseen card from a lesser Division before it repeats one.
+  const take = drawer(random, [], picked), seen = context.exclude ?? [];
+  for (const pool of [...pools.map((pool) => pool.filter(({ offer }) => !seen.includes(offer.key))), ...pools]) if (take(pool)) return;
+}
+
 /** Exhaust the legal fallback pools in order before returning a short spread. */
 function topUp(build: BuildState, context: CacheContext, random: () => number, picked: OfferBase[]): void {
   const take = drawer(random, context.exclude ?? [], picked);
@@ -754,6 +778,7 @@ export function draftCache(build: BuildState, context: CacheContext): readonly D
     if (!key || context.stationKey !== key || context.elite || context.bonus || context.reward) return [];
     picked.push(stationOfferBase(key));
     lead = key;
+    if (context.stationEdition! >= 13) takeActionCard(build, context, random, picked, key);
   } else if (context.source === 'overclock') lead = draftOverclock(build, context, random, picked);
   else {
     // The promised part takes the first place; the Cache fills its other two as usual.
@@ -791,6 +816,13 @@ export function draftCache(build: BuildState, context: CacheContext): readonly D
   if (unpaid >= 0) {
     const [dropped] = picked.splice(unpaid, 1);
     topUp(build, { ...context, exclude: [...context.exclude ?? [], dropped.key, ...picked.map(card => card.key)] }, rng(context.seed ^ 0x5eed), picked);
+    if (lead === dropped.key) lead = undefined;
+  }
+  // A card that would disarm a held tool cannot be claimed, so another takes its place.
+  for (let blocked = picked.findIndex(card => !keepsTools(build, card)), tries = 0; blocked >= 0 && tries < 4; blocked = picked.findIndex(card => !keepsTools(build, card)), tries++) {
+    const [dropped] = picked.splice(blocked, 1);
+    const unusable = LIVE_BOON_IDS.filter(id => !build.mutations.includes(id) && !keepsTools(build, boonOffer(id)));
+    topUp(build, { ...context, exclude: [...context.exclude ?? [], ...unusable, ...picked.map(card => card.key)] }, rng(context.seed ^ 0x7001), picked);
     if (lead === dropped.key) lead = undefined;
   }
   const offers = picked.map((offer): DraftOffer => {

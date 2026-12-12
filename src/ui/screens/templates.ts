@@ -48,7 +48,7 @@ import {serviceArt} from './serviceArt';
 import {abilityVignette, cardDiagram, supplyTransformation} from './abilityVignettes';
 import {completionEnding, incomingDamageReport} from './damageReport';
 import {pauseRoomRecords} from '../storyPresentation';
-import {CORE_QUESTIONS, recipeQuestion, repeatFit, repeatMark} from '../repeatCore';
+import {CORE_QUESTIONS, nextCombo, recipeQuestion, repeatFit, repeatMark} from '../repeatCore';
 import type {AbilityId} from '../../game/abilities/contract';
 import {marinePortrait} from './rigPortraits';
 
@@ -284,7 +284,13 @@ function linkQuestion(game: DepthGame, item: DebriefChoice): string {
 }
 /** `outcome` is what the link paid last time: its icons and counts sit beside the label, so the result that invites the next run is seen without opening Details. */
 const nextButton=(value:string,label:string,repeat:boolean,asks=false,fit?:string,outcome?:string)=>`<button class="quiet cf-repeat" data-recipe-pin="${value}" data-recipe-next${repeat?' data-repeat':''}${fit?` data-return-fit="${fit}"`:''}${asks?' aria-describedby="repeat-ask"':''}${outcome?` title="${escapeHtml(`Last time: ${outcome}`)}"`:''} aria-pressed="false"><span class="cf-repeat-label">${escapeHtml(label)}</span>${outcome?outcomeIcons(outcome):''}</button>`;
-/** The ending shows one Repeat button; the facts, the question and any second button wait in Details. */
+/** A combo the run did not make, under its card's own glyph and Division colour. One press pins it and starts the next expedition. */
+const tryButton=(id:StationLinkId)=>{
+  const link=STATION_LINKS.find(item=>item.id===id)!, source=link.sources.find(item=>!isStationId(item));
+  const color=source&&!isStationId(source)?DIVISIONS[source].color:stationSource(stationForLink(link)).color;
+  return `<button class="quiet cf-repeat" data-try="${id}" style="--division:${color}">${icon(id)}<span class="cf-repeat-label">Try ${escapeHtml(linkName(id))}</span>${arrow()}</button>`;
+};
+/** The ending shows one next-goal button; the facts, the question and any other button wait in Details. */
 function debriefAside({title,paid,fact,next,buttons,ask,unfinished=false}:{title:string;paid:boolean;fact:string;next:string;buttons:readonly string[];ask?:string;unfinished?:boolean}): {face:string;fold:string} {
   return {
     face:`<aside class="recipe-pursuit debrief-recipe" data-unfinished="${unfinished}"><div class="debrief-recipe-actions">${buttons[0]??''}</div></aside>`,
@@ -344,6 +350,8 @@ function debriefRecipe(game: DepthGame, shown: ReadonlySet<StationLinkId>): {fac
     if(earned)return earned;
   }
   const used=choice.priority===0?choices.find(item=>item.priority===1):undefined;
+  // After a combo that fired, the ending leads with a related one. A pin still waiting stays in front.
+  const other=choice.priority===0?undefined:nextCombo(game.combat.protocolTriggers);
   const last = getClosingLessons(game).some(lesson=>lesson.id===link.id) ? undefined : game.protocolOutcome(link.id);
   const result = last ? ` · ${last} · ${lastStationMove(game,link.id,build)}` : '';
   const fresh=createBuild(game.status==='dead'?build.rig:undefined);
@@ -352,7 +360,7 @@ function debriefRecipe(game: DepthGame, shown: ReadonlySet<StationLinkId>): {fac
     :shown.has(link.id)?'Offered, not taken.':missing.length?`Missing ${missing.map(row=>row.label.replace(/^Needs /,'')).join(', ')}.`:'Ready, not claimed.';
   return debriefAside({title:`${choice.priority===0?'Pinned recipe · ':''}${link.name}`,paid:!!last,unfinished:choice.priority===0,fact:progress,
     next:`${recipeNext(link.id as StationLinkId,fresh,0)}${needsTool?` ${chanceLine(link.id as StationLinkId)}`:''}${wait}`,
-    buttons:[repeat(choice,true),...(used?[repeat(used,false)]:[])],ask:choice.priority<3?linkQuestion(game,choice):undefined});
+    buttons:[...(other?[tryButton(other)]:[]),repeat(choice,true),...(used?[repeat(used,false)]:[])],ask:choice.priority<3?linkQuestion(game,choice):undefined});
 }
 
 /** Cards an older version issued that can no longer fire. They stay on the build as earned history. */
@@ -1064,7 +1072,7 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   const stationDebrief=stationLines.map(line=>line.html).join('');
   const dormantDebrief=dormantCards(game.expedition.build).map(name=>`<p data-station-debrief="dormant"><b>${escapeHtml(name)}</b> · Earned in an earlier version. It cannot fire in this one.</p>`).join('');
   const padDebrief=dormantDebrief+(stationCards.includes('return-pad')?`<p data-station-debrief="return-pad"><b>Return Pad</b> · ${escapeHtml(returnPadRole(game))} · Dash away, then walk back onto the pad.</p>`:'')+
-    (stationCards.includes('survey-post')?`<p data-station-debrief="survey-post"><b>Survey Post</b> · Place a Power to set a post. It staggers the first foe that comes close.</p>`:'');
+    (stationCards.includes('survey-post')?`<p data-station-debrief="survey-post"><b>Survey Post</b> · Place a Power to set a post. It shoves the first foe that comes close away from you.</p>`:'');
   const complete=game.status==='complete', stats=getRunStats(game);
   const format = (value: number) => escapeHtml(formatDamage(value));
   const elapsedSeconds=Math.floor(Object.values(stats.roomTimeMs).reduce((sum,ms)=>sum+ms,0)/1000);

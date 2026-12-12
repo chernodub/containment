@@ -94,6 +94,8 @@ export class DepthGame {
  private readonly stations=new StationRuntime();
  private settlingStation = false;
  private readonly stationHost: StationHost = {
+  player: ()=>this.player,
+  launched: id=>this.mutations.isLaunched(id),
   owns: id=>!!this.combat.build.stationCards?.includes(id),
   mark: now=>this.stations.projectileMarkId(now),
   site: id=>this.stations.site(id),
@@ -138,7 +140,7 @@ export class DepthGame {
    finally {this.settlingStation=previous;}
   },
   postPaid: (at,recipient)=>{
-   this.emit({type:'card-paid',card:'boon:survey-post',x:at.x,y:at.y,outcome:'Staggered at post',postPayment:{card:'survey-post',recipients:[recipient]}});
+   this.emit({type:'card-paid',card:'boon:survey-post',x:at.x,y:at.y,outcome:'Shoved from post',postPayment:{card:'survey-post',recipients:[recipient]}});
   },
   ignite: (target,tick,ms,id)=>{
    const previous=this.settlingStation;this.settlingStation=true;
@@ -168,7 +170,12 @@ export class DepthGame {
  get surveyPostSite(){
   const site=this.stations.fieldworksSite(),now=this.elapsed*1000;
   if(!site||this.status!=='playing'||site.until<=now)return;
-  return {...site,remainingMs:site.until-now,kiln:!!this.combat.build.stationCards?.includes('kiln-door'),
+  const shoved=site.shoved,body=shoved&&now<shoved.at+450?this.targets().find(t=>t.id===shoved.actor):undefined;
+  return {...site,remainingMs:site.until-now,
+   // How far the shoved body's near edge is along its line, for the deck kick; undefined once the kick is over.
+   kick:shoved&&now<shoved.at+450?{ms:shoved.at+450-now,angle:shoved.angle,from:shoved.from,
+    length:body&&Math.max(0,(body.x-shoved.from.x)*Math.cos(shoved.angle)+(body.y-shoved.from.y)*Math.sin(shoved.angle)-body.radius)}:undefined,
+   kiln:!!this.combat.build.stationCards?.includes('kiln-door'),
    flareMs:site.firedAt===undefined?0:Math.max(0,site.firedAt+300-now)};
  }
  get flightDeckSite(){

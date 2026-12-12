@@ -282,8 +282,8 @@ function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
   const signal=run.signal;
   const stationCards=build.stationCards??[], stationClaims=run.stationClaims??{};
   if(stationCards.length!==Object.keys(stationClaims).length||stationCards.some(id=>stationClaims[id]===undefined))return false;
-  // Edition 12 never dealt a card without a payment, so it has nothing to retire and nothing to exchange.
-  if(run.dealerEdition===12&&(Object.hasOwn(value,'retiredCards')||stationCards.some(id=>!isPayableStationCard(id))))return false;
+  // Editions 12 and 13 never dealt a card without a payment, so it has nothing to retire and nothing to exchange.
+  if((run.dealerEdition??signal?.stationEdition??0)>=12&&(Object.hasOwn(value,'retiredCards')||stationCards.some(id=>!isPayableStationCard(id))))return false;
   if(Object.hasOwn(value,'retiredCards')){
     const retired=(value as ProtocolCheckpoint).retiredCards;
     if(!Array.isArray(retired)||!retired.length||new Set(retired).size!==retired.length||
