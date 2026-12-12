@@ -139,18 +139,18 @@ float inkCoverage(vec2 uv, float depth, vec4 center) {
 export const inkComposite = /* glsl */ `
  vec4 actorGeometry=texture2D(tGeometry,uv);actorGeometry.zw*=255.0;
  if(inkMode>.5) {
-  vec4 geometry=actorGeometry;
-  float line=inkCoverage(uv,centerDepth,geometry);
-  geometry.w=mod(floor(geometry.w+.5),8.0);
-  // Hot effects stay above ink; the line inherits a restrained local light tint.
-  float hotYield=1.0-smoothstep(1.1,2.4,max(color.r,max(color.g,color.b)));
-  line*=geometry.w>2.5&&geometry.w<3.5?1.0:mix(hotYield,1.0,inkStrength*step(2.5,geometry.w));
-  vec3 neutralInk=min(color*.18,vec3(.006,.008,.011)+min(color,vec3(.5))*.04);
-  vec3 boldInk=min(color*.20,vec3(.010,.011,.012)+shadowTint*.0015+min(color,vec3(.5))*.006);
-  vec3 contour=mix(neutralInk,boldInk,inkStrength);
-  color=mix(color,contour,line);
-  // Worn lip: subtle chamfer highlight of the surface itself, never a chalky white smudge.
-  color=mix(color,color*1.38+vec3(.006,.007,.008),inkWearLine*(1.0-line)*.36);
-
+  float line=inkCoverage(uv,centerDepth,actorGeometry);
+  // A worn lip can catch light even where it replaces the dark contour.
+  if(line>0. || inkWearLine>0.) {
+   float kind=mod(floor(actorGeometry.w+.5),8.0);
+   // Hot effects stay above ink; the line inherits a restrained local light tint.
+   float hotYield=1.0-smoothstep(1.1,2.4,max(color.r,max(color.g,color.b)));
+   line*=kind==3.0?1.0:mix(hotYield,1.0,inkStrength*step(2.5,kind));
+   vec3 neutralInk=min(color*.18,vec3(.006,.008,.011)+min(color,vec3(.5))*.04);
+   vec3 boldInk=min(color*.20,vec3(.010,.011,.012)+shadowTint*.0015+min(color,vec3(.5))*.006);
+   vec3 contour=mix(neutralInk,boldInk,inkStrength);
+   color=mix(color,contour,line);
+   color=mix(color,color*1.38+vec3(.006,.007,.008),inkWearLine*(1.0-line)*.36);
+  }
  }
 `;
