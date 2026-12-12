@@ -70,7 +70,7 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
   }),
   // Suspension gantry, loading booth and dispatch lamps.
   'freight-hold': profile({
-    landmark:{at:[432,469],color:0xd2dfdc,radius:6.5,body:.46,spill:.035,keyColor:0xc2d3d8,keyGain:.60,height:1.05},
+    landmark:{at:[807,483],color:0xf9bd68,radius:6.5,body:.63,spill:.048,keyColor:0xc2d3d8,keyGain:.86,height:3.1},
     fixturesAt:[[790, 486], [318, 584], [1000, 600]],
     floor:{lit:.56,unlit:.29,edge:.15},perimeter:{inner:3.8,outer:9.5,value:.42,lane:.8},
     wall:{value:.66,saturation:.72},floorSaturation:.64,tint:0xf2d1a4,
@@ -110,8 +110,8 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
   }),
   'service-shaft-landing': profile({
     landmark:{at:[346,425],color:0x53e0bc,radius:8,body:.48,spill:.02,keyGain:1,height:4.1},
-    // Surviving junction above the shaft, upper and lower docking diffusers.
-    fixturesAt:[[359,405],[1060,6],[1060,874]],
+    // Bridge work lamps, upper and lower docking diffusers.
+    fixturesAt:[[990,492],[1060,6],[1060,874]],
     floor:{lit:.58,unlit:.30,edge:.15},perimeter:{inner:3.8,outer:10,value:.44,lane:.85},
     wall:{value:.68,saturation:.72},floorSaturation:.64,tint:0xcce6dc,
     fixtures:.24,practicals:.60,ambient:.54,marineGlow:1,exit:.95,
@@ -133,7 +133,7 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
     fixtures:.24,practicals:.64,ambient:.56,marineGlow:1,exit:.9,
   }),
   'shielding-gate': profile({
-    landmark:{at:[396,426],color:0x9a9cff,radius:7,body:.45,spill:.025,height:1.9,keyGain:.86},
+    landmark:{at:[391,511],color:0x9a9cff,radius:7,body:.45,spill:.025,height:1.9,keyGain:.86},
     // West emitter, northern power cabinet and east emitter service face.
     fixturesAt:[[460,300],[704,160],[978,620]],
     floor:{lit:.52,unlit:.27,edge:.14},perimeter:{inner:3.8,outer:10,value:.40,lane:.8},
@@ -141,7 +141,7 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
     fixtures:.22,practicals:.52,ambient:.50,marineGlow:1,exit:.9,
   }),
   'containment-annulus': profile({
-    landmark:{at:[551,508],color:0x83d9d5,radius:7,body:.48,spill:.025,keyGain:.55},
+    landmark:{at:[770,520],color:0x83d9d5,radius:10,body:.72,spill:.055,keyGain:.82,height:3.2},
     // North and south shielding-housing diffusers; east core status face.
     fixturesAt:[[720,140],[720,900],[1040,520]],
     floor:{lit:.54,unlit:.28,edge:.14},perimeter:{inner:3.8,outer:10,value:.42,lane:.85},
@@ -157,7 +157,7 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
     fixtures:.22,practicals:.52,ambient:.50,marineGlow:1,exit:.9,
   }),
   'overload-floor': profile({
-    landmark:{at:[464,386],color:0xf1cb8c,radius:6,body:.52,spill:.09},
+    landmark:{at:[700,510],color:0xff9a52,radius:7.6,body:.94,spill:.11,height:4.15,keyGain:1.28},
     // Reaction-feed diffuser, core's east rim, exhaust-housing diffuser.
     fixturesAt:[[640,200],[890,480],[640,900]],
     floor:{lit:.56,unlit:.29,edge:.15},perimeter:{inner:3.8,outer:10,value:.44,lane:.85},
@@ -189,7 +189,7 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
   }),
   // Already dark: cooling-aisle pools on the lanes, rack backs moody, panels crisp.
   'relay-racks': profile({
-    landmark:{at:[634,420],color:0x43dbdf,radius:9,body:.42,spill:.035,height:1.2,keyGain:.88},
+    landmark:{at:[656,456],color:0x43dbdf,radius:9,body:.52,spill:.038,height:3.2,keyGain:.88},
     floor:{lit:.72,unlit:.34,edge:.16}, perimeter:{inner:4.5,outer:10,value:.46,lane:.7},
     wall:{value:.72,saturation:.74}, floorSaturation:.66, tint:0xc8e3df,
     fixtures:.26, practicals:.78, ambient:.62, marineGlow:1, exit:.9,

@@ -1,3 +1,4 @@
+import {markKitFallback} from './world/surfaceDepthLayers';
 import type {RoomTemplate} from '../game/roguelike/types';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -6,7 +7,7 @@ import {industrialBoxGeometry,industrialCylinderGeometry} from './world/Industri
 import {serviceCartridge,serviceHousingGeometry} from './world/EquipmentDetail';
 
 /** Room-local shell and major forms. Dimensions are game units.
- * Raised forms remain inside the five production solids. Cross-aisle cables
+ * Raised forms remain inside the production solids. Cross-aisle cables
  * are flush deck inlays, not extra blockers or relay-success indicators. */
 export function relayRacksRoom(includeShell=true,template?:RoomTemplate):T.Group{
  const root=new T.Group();root.name='authored-relay-racks';
@@ -58,9 +59,10 @@ export function relayRacksRoom(includeShell=true,template?:RoomTemplate):T.Group
  }
  for(const [i,r]of (template?.obstacles??RELAY_RACKS_FOOTPRINTS).entries()){
   const g=group(`relay-fixture-${i}`),x=r.x+r.width/2,z=r.y+r.height/2;
-  // Author one170-unit rack assembly, then fit its complete frame (not just
+  if(template&&(i===4||i===6))markKitFallback(g);
+  // Author one 170-unit rack assembly, then fit its complete frame (not just
   // a low collision base) along the wall-connected cooling bank.
-  const isRack=i<4||!!template&&i===4,depthScale=isRack?r.height/170:1;
+  const isRack=i<4||!!template&&(i===4||i===6),depthScale=isRack?r.height/170:1;
   if(!includeShell)g.scale.y=.34;
   if(isRack){g.scale.z=depthScale;g.position.z=z/32*(1-depthScale);}
   if(template&&i===5){

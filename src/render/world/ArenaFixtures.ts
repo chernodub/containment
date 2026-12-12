@@ -41,7 +41,10 @@ export function addArenaFixture(root:Group,room:RoomTemplate,arena:Point,radius:
  const x=side*Math.min(radius*.32,42);
  const trussed=mount==='gantry'||mount==='jib'||mount==='shield';
  const hung=mount==='pendant'||mount==='hoist'||mount==='welder'||mount==='berth';
- const [wx,wz]=wallSocket(room,sourceX,z,trussed?side:side*.25,trussed?-.30:-1);
+ // The freight boom cantilevers from the loading tractor. Running it
+ // all the way to the west wall put a beam over the arrival and booth.
+ const [wx,wz]=mount==='gantry'?[807-sourceX,523-z]:
+   wallSocket(room,sourceX,z,trussed?side:side*.25,trussed?-.30:-1);
  p.box(wx,38,wz,20,17,14,iron);
  if(trussed){
   beam([wx,46,wz],[0,67,-12],4,steel);

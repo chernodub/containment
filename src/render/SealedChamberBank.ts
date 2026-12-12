@@ -2,19 +2,16 @@ import {installRenderLocalSurface} from './world/surfaceDepthLayers';
 import * as T from 'three';
 import {roomModelCache,retireRoomModels} from './RoomModelCache';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {AWAKENING_BLOCKOUT} from '../game/roguelike/authoredRoomTopologies';
+import {CRYO_BANKS} from '../game/roguelike/authoredRoomTopologies';
 import {createAwakeningRacks} from './AuthoredRooms';
 import {disposeModel} from './meshParts';
 
 const U=32;
 export const SEALED_CHAMBER_URL=import.meta.env.BASE_URL+'assets/benchmark/sealed-cryo.glb';
-const slots=AWAKENING_BLOCKOUT.slice(1,3).flatMap(b=>{
- const xs=b.footprint.map(p=>p.x),zs=b.footprint.map(p=>p.y);
- return Array.from({length:4},(_,j)=>({x:Math.min(...xs)+50+j*100,z:(Math.min(...zs)+Math.max(...zs))/2}));
-});
+const slots=CRYO_BANKS.flatMap(bank=>bank.slots.map(({x,y})=>({x,z:y})));
 /** Room-owned copies retire independently from the three session templates. */
 const retire=retireRoomModels;
-/** Eight copies share the untouched indexed UV/normal/PBR source, not 8 GLTF loads.
+/** Chambers share the untouched indexed UV/normal/PBR source, with one GLTF load.
  * Instance matrices retain every exported node transform. No room/world flattening. */
 export function buildSealedBank(source:T.Group){
  source.updateMatrixWorld(true);const box=new T.Box3().setFromObject(source,true),size=box.getSize(new T.Vector3());

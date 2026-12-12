@@ -1,10 +1,12 @@
+from math import sin, cos, tau
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from room_kit import RoomKit
 
-kit = RoomKit("transmission-chamber", 0x4a555c, 0x688c85)
+kit = RoomKit("transmission-chamber", 0x4a555c, 0x688c85, extra_colors={"led":0x7FCCFF, "radome":0xbfc6bf},
+              role_overrides={"radome":"painted"})
 kit.cabinet((480, 0, 240, 180), "transmission-chamber-housing-0", "modules")
 kit.cabinet((200, 720, 180, 160), "transmission-chamber-housing-1", "modules")
 kit.cabinet((1040, 640, 160, 160), "transmission-chamber-housing-2", "modules")
@@ -19,6 +21,13 @@ for x in (448, 490, 507, 545):
     kit.rod((x, 332, 86), (x + 4, 332, 86), 11, 'rim', 16)
 for x in (453, 550):
     kit.box(x, 332, 96, 13, 7, 2, 'line')
+# Nested coaxial pickups repeat the dish's blue annulus along the
+# waveguide. Each has a solid plinth set into the cylindrical trunk.
+for x in (446,500,554):
+    kit.box(x,332,96,32,18,8,'rim')
+    kit.box(x,332,100,26,14,5,'inset')
+    for offset in (-9,-3,3,9):
+        kit.box(x+offset,332,103,3,10,3,'led',.35)
 kit.asset("gimballed-waveguide")
 # An array on the eastern chancel screen spans the visible uplink.
 kit.box(816,348,35,111,23,70,'base')
@@ -26,13 +35,20 @@ for x in (785,814,843):
     kit.box(x,348,72,17,22,18,'shell')
 kit.rod((766,348,83),(866,348,83),10,'rim',16)
 kit.rod((815,348,84),(815,348,117),9,'shell',14)
-# A flat-faced reflector is shallow enough to stay inside the 24-unit screen.
-kit.rod((815,345,120),(815,351,120),36,'rim',24,inner=31)
-kit.rod((815,346,120),(815,349,120),31,'shell',24)
-kit.rod((815,349,120),(815,352,120),20,'inset',20)
-kit.rod((815,352,120),(815,359,120),8,'line',14)
-for x,z in ((790,108),(840,108),(815,146)):
-    kit.rod((x,350,z),(815,354,120),2.2,'paper',8)
+# Flared tracking reflector. Its narrow axial section clears the
+# 24-unit screen while the dish rim faces the incoming player camera.
+for y0,y1,r,bore,color in [(337,342,17,None,'base'),(340,345,28,13,'shell'),
+                            (343,348,36,24,'radome'),(346,351,43,33,'rim'),
+                            (349,353,44,40,'led')]:
+    kit.rod((815,y0,123),(815,y1,123),r,color,32,inner=bore)
+for i in range(12):
+    a=tau*i/12
+    kit.rod((815+13*cos(a),341,123+13*sin(a)),(815+42*cos(a),350,123+42*sin(a)),1.6,'radome',8)
+for i in range(3):
+    a=tau*i/3-.5
+    kit.rod((815+41*cos(a),351,123+41*sin(a)),(815,357,123),2.3,'copper',8)
+kit.rod((815,341,123),(815,359,123),6,'steel',16)
+kit.rod((815,356,123),(815,359.5,123),9,'led',16)
 kit.asset('array-feed-mast')
 # Terminal, headset and logbook all sit on the existing two-piece blocker.
 kit.box(872,470,12,67,31,24,'base')

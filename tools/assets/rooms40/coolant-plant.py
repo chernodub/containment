@@ -5,7 +5,7 @@ from kit import Kit
 from math import cos, sin, tau
 
 kit = Kit("coolant-plant", dict(shell=0x577577, edge=0x7d9998, dark=0x314a53, frost=0x95a8a1,
-    copper=0x946b49, dial=0x83a9a3, cold=0x698e90, seal=0x263b3d))
+    copper=0x946b49, dial=0x83a9a3, cold=0x698e90, seal=0x263b3d, gauge=0x6EF3D1, white=0x9FABAA))
 
 def pump(x,y,width,depth):
     kit.box(x,y,11,width-5,depth-5,22,"shell",3)
@@ -28,6 +28,23 @@ slots = [(x,y,220,300) for x in (150,1210) for y in (150,810)]
 slots.extend([(680,350,160,100),(680,610,160,100)])
 for index,(x,y,w,d) in enumerate(slots):
     pump(x,y,w,d)
+    if index >= 4:
+        # The return header runs between the twin pressure vessels. A
+        # spoke wheel and index dial sit in the gap between the two drums.
+        for side in (-1,1):
+            kit.rod((x+side*38,y-17,43),(x+side*38,y-17,69),6,"copper")
+            kit.rod((x+side*38,y-17,67),(x,y-17,67),6,"edge")
+            for dx in (16,26):
+                kit.rod((x+side*dx,y-17,67),(x+side*(dx+4),y-17,67),8,"copper")
+        kit.rod((x,y+3,18),(x,y+3,65),16,"dark",20)
+        kit.rod((x,y+3,58),(x,y+3,72),21,"white",24,inner=14)
+        kit.rod((x,y+3,63),(x,y+3,71),15,"seal",24)
+        kit.rod((x,y+3,69),(x,y+3,73),13,"gauge",24,inner=10,role="emissive")
+        kit.box(x+3,y+1,72,15,3,4,"copper",angle=-.6)
+        kit.rod((x,y+28,17),(x,y+28,58),4,"copper")
+        kit.rod((x,y+28,54),(x,y+28,60),15,"copper",20,inner=11)
+        for a in range(3):
+            kit.box(x,y+28,57,25,3,4,"copper",angle=a*tau/6)
     kit.asset(f"coolant-pump-{index}")
 # The two incident solids own the severed header and the detached impeller case.
 kit.box(280.5,302.5,7.1,141,28,9.8,"dark",1)

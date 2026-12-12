@@ -5,7 +5,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kit41 import RoomKit
 
 k = RoomKit("residential-gallery", dict(shell=0x746958, dark=0x373739, edge=0x98826b,
-    fabric=0x626b68, blanket=0x596676, signal=0x859383, metal=0x77736d))
+    fabric=0x626b68, blanket=0x596676, ochre=0xDE8347, tag=0xFFF4BC, hide=0x9C4B39, signal=0xFFD58D, metal=0x77736d))
 
 for i,(left,width) in enumerate([(64,328),(440,344),(832,328)]):
     for j,y in enumerate((20,940)):
@@ -57,4 +57,34 @@ k.plate([(333,276,33),(424,281,20),(424,320,20),(333,315,33)],"shell")
 for x in (334,345,356):
     k.rod((x,273,5),(x,279,33),1.7,"dark",8)
 k.asset("fallen-bunk-stack")
+# Two abandoned evacuation carts cross the south and north cabin mouths.
+# The passenger trunks have different lock and handle profiles on each cart.
+for cart,(cx,cy) in enumerate(((341,598),(865,394))):
+    for dx in (-51,51):
+        for dy in (-24,24):
+            k.rod((cx+dx,cy+dy-5,8),(cx+dx,cy+dy+5,8),8,"dark",12)
+            k.rod((cx+dx,cy+dy-6,8),(cx+dx,cy+dy+6,8),4,"metal",10)
+    k.box(cx,cy,14,135,67,9,"dark",2)
+    k.box(cx,cy,18,134,66,5,"ochre",1)
+    k.box(cx,cy,20,129,61,4,"metal",1)
+    for dx in (-62,62):
+        for dy in (-25,25):
+            k.rod((cx+dx,cy+dy,17),(cx+dx,cy+dy,48),2.6,"edge",8)
+        k.rod((cx+dx,cy-28,47),(cx+dx,cy+28,47),3,"metal",10)
+        k.rod((cx+dx,cy-15,47),(cx+dx,cy+15,47),3.7,"dark",10)
+    for i,(dx,dy,w,d,h) in enumerate(((-33,0,49,53,24),(24,-14,57,24,28),(28,13,51,25,18))):
+        x,y=cx+dx,cy+dy
+        color=("hide","blanket","edge","fabric")[(i+cart*2)%4]
+        k.box(x,y,21+h*.5,w,d,h,color,3.8,segments=2)
+        for side in (-1,1):
+            k.box(x+side*w*.33,y,21+h*.5,4,d+1,h+2,"dark",1)
+            k.box(x+side*w*.33,y-4,21+h,5,7,3,"metal",.6)
+            k.box(x+side*6,y,22+h,3,4,6,"metal",.5)
+        k.box(x,y,25+h,15,4,3,"dark",.6)
+        k.box(x+4,y+d*.29,21+h,13,6,2.4,"tag",.4,.13)
+        k.box(x+6,y+d*.29,22+h,3,5,1.8,"hide",.2,.13)
+    # Paper destination tags slipped under the straps of the tall trunk.
+    k.box(cx-35,cy+14,45,19,10,2.2,"tag",.5,.23)
+    k.box(cx-32,cy+14,46,7,8,2,"ochre",.4,.23)
+    k.asset(f"evacuation-cart-{cart}")
 k.save()

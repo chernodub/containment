@@ -6,8 +6,8 @@ export const SHIP_ACT1_PLANS:Readonly<Pick<Record<StoryTemplateId,ShipPlan>,'awa
  'awakening-bay':{
   topology:AWAKENING_TOPOLOGY,
   arena:p(1000,440),bays:[{space:'Recovery bay',from:p(0,600),to:p(0,880)},{space:'Observation floor',from:p(1160,80),to:p(1160,880)}],
-  spaces:[space('Release gallery',0,140,440,520,300,440),space('Pod aisle',440,350,400,180,640,440),space('Observation floor',840,140,320,780,1000,440),space('South service gallery',290,650,750,270,640,800),space('Recovery bay',0,660,290,380,80,720)],
-  openings:[gate('Release gallery','Pod aisle',440,350,440,530),gate('Pod aisle','Observation floor',840,350,840,530),gate('Observation floor','South service gallery',1040,750,1040,920),gate('South service gallery','Recovery bay',290,760,290,920),gate('Recovery bay','Release gallery',0,660,160,660)],
+  spaces:[space('Release gallery',0,140,440,520,300,440),space('Pod aisle',440,350,400,180,640,440),space('Observation floor',840,140,320,780,1000,440),space('Transfer slip',536,530,144,120),space('South service gallery',290,650,750,270,640,800),space('Recovery bay',0,660,290,380,80,720)],
+  openings:[gate('Release gallery','Pod aisle',440,350,440,530),gate('Pod aisle','Observation floor',840,350,840,530),gate('Observation floor','South service gallery',1040,750,1040,920),gate('Pod aisle','Transfer slip',536,530,680,530),gate('Transfer slip','South service gallery',536,650,680,650),gate('South service gallery','Recovery bay',290,760,290,920),gate('Recovery bay','Release gallery',0,660,160,660)],
   breachFeatures:[feature('Release gallery pod vent',440,240),feature('Observation supply vent',900,140),feature('Recovery service vent',290,700),feature('Station service vent',1040,650)],
  },
  'passenger-vault':{

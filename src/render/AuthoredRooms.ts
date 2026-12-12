@@ -8,7 +8,7 @@ import {room8OrganicVoids,room8RepairArchitecture,room8UsesAuthoredLoadingFloor}
 import {relayRacksRoom} from './RelayRacksRoom';
 import {PASSENGER_FINISHES} from './RoomEquipmentPalette';
 import {createAwakeningServiceFinish} from './AwakeningServiceFinish';
-import {AWAKENING_BLOCKOUT,PASSENGER_BLOCKOUT,AWAKENING_TOPOLOGY} from '../game/roguelike/authoredRoomTopologies';
+import {CRYO_BANKS,AWAKENING_BLOCKOUT,PASSENGER_BLOCKOUT,AWAKENING_TOPOLOGY} from '../game/roguelike/authoredRoomTopologies';
 import {containmentAnnulusBlockout} from './ContainmentAnnulusBlockout';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -204,21 +204,19 @@ function awakeningRacks(f:Fabricator,holes:readonly Outline[],sealed=false){
   for(let j=0;j<4;j++)box(x-16+j*8,15,wallZ+21.5,3,7,1,f.seam,.2);
  }
  awakeningPlate(f,'LIFE SUPPORT',supply.x*U,37,wallZ,106,16);
- for(const index of [1,2]){
-  const b=bounds(holes[index]),z=b.z*U,x0=b.x0*U;
+ for(const {index,slots} of CRYO_BANKS){
+  const b=bounds(holes[index]),z=b.z*U;
   // Solid infill removes the collision cutout without creating a pit.
   f.slab(holes[index],-.12,.10,f.dark);
   for(const dz of [-28,28]){
    box(b.x*U,7,z+dz,b.w*U-8,6,10,f.edge,1);
-   for(let j=0;j<4;j++){
-    const x=x0+50+j*100;
+   for(const {x} of slots){
     box(x,2,z+dz,72,4,20,f.paint,1);
     box(x,13,z+dz,64,6,14,f.dark,2);
     for(const dx of [-30,30])box(x+dx,4.6,z+dz+7,3,1.2,3,f.bolts,.4);
    }
   }
-  for(let j=0;j<4;j++){
-   const x=x0+50+j*100;
+  for(const {x} of slots){
    if(sealed)continue;
    box(x,21,z,84,10,86,f.ivory,5);
    box(x,26.5,z,83,2,85,f.dark,4);
@@ -236,14 +234,14 @@ function awakeningRacks(f:Fabricator,holes:readonly Outline[],sealed=false){
   // Dedicated paired underfloor trunks. Wall -> buried run -> rack riser ->
   // contained rear header -> individual sealed coupling on each cassette.
   for(const [circuit,dz] of [[0,-48],[1,48]]){
-   const trunk=x0+376+circuit*12-(index-1)*24,headerZ=z+dz,mat=circuit===0?f.bronze:f.edge;
+   const trunk=b.x1*U-24+circuit*12,headerZ=z+dz,mat=circuit===0?f.bronze:f.edge;
    const common=[[trunk,18,wallZ],[trunk,-8,wallZ],[trunk,-8,headerZ],[trunk,12,headerZ]];
    for(let k=1;k<common.length;k++)pipe(common[k-1],common[k],2,mat);
-   pipe([x0+50,12,headerZ],[trunk,12,headerZ],2,mat);
+   pipe([slots[0].x,12,headerZ],[trunk,12,headerZ],2,mat);
    box(trunk,1,headerZ,9,2,9,f.dark,1);
    box(trunk,18,wallZ,9,8,9,mat,1);
-   for(let j=0;j<4;j++){
-    const x=x0+50+j*100,portZ=z+(circuit===0?-41:41);
+   for(const {x} of slots){
+    const portZ=z+(circuit===0?-41:41);
     if(sealed)continue;
     const branch=[[x,12,headerZ],[x,20,headerZ],[x,20,portZ]];
     for(let k=1;k<branch.length;k++)pipe(branch[k-1],branch[k],1.6,mat);
@@ -610,17 +608,24 @@ function breachedBay(f:Fabricator,t:RoomPlan & Pick<RoomTemplate,'exit'>){
 }
 function reactorFloor(f:Fabricator,t:RoomPlan){
  for(const hole of t.voids??[]){const b=bounds(hole),radius=Math.min(b.w,b.d)*.36;
+  // The perimeter practicals are replaced with the wall kit. Keep the
+  // animated heart in its own batch so it survives that hand-off.
+  const plasma=f.cold.clone();
+  plasma.userData.liveReactor=true;
   f.root.userData.hotCore={x:b.x,z:b.z,radius};
   f.pipe(v(b.x,-4.5,b.z),v(b.x,-.5,b.z),radius*.7,f.dark);
-  for(const y of [-3.3,-1.4,.15]){f.ring(b.x,y,b.z,radius,.15,f.edge);f.ring(b.x,y+.2,b.z,radius*.83,.055,f.cold);}
-  f.pipe(v(b.x,-3.9,b.z),v(b.x,.65,b.z),radius*.32,f.cold);
+  for(const y of [-3.3,-1.4,.15]){f.ring(b.x,y,b.z,radius,.15,f.edge);f.ring(b.x,y+.2,b.z,radius*.83,.055,plasma);}
+  f.pipe(v(b.x,-3.9,b.z),v(b.x,.65,b.z),radius*.32,plasma);
   f.ring(b.x,.72,b.z,radius*.45,.19,f.bronze);f.ring(b.x,.86,b.z,radius*.66,.13,f.edge);
   // A compact incandescent heart and twisting energy cages stay inside the real well.
-  f.ellipsoid(b.x,.7,b.z,radius*.27,.065,radius*.27,f.cold);
+  f.ellipsoid(b.x,.72,b.z,radius*.27,.18,radius*.27,plasma);
+  f.ring(b.x,1.28,b.z,radius*.39,.045,plasma);
+  f.ring(b.x,1.88,b.z,radius*.41,.036,plasma);
   for(let strand=0;strand<3;strand++)for(let segment=0;segment<14;segment++){
    const a=segment/14*TAU+strand*TAU/3,beta=(segment+1)/14*TAU+strand*TAU/3;
-   const y=.73+segment/14*1.05,ny=.73+(segment+1)/14*1.05,r=radius*(.11+.045*Math.sin(a*2));
-   f.pipe(v(b.x+Math.cos(a)*r,y,b.z+Math.sin(a)*r),v(b.x+Math.cos(beta)*r,ny,b.z+Math.sin(beta)*r),.025,f.cold,.018);
+   const y=.75+segment/14*1.88,ny=.75+(segment+1)/14*1.88;
+   const r=radius*(.18+.065*Math.sin(a*2)),nr=radius*(.18+.065*Math.sin(beta*2));
+   f.pipe(v(b.x+Math.cos(a)*r,y,b.z+Math.sin(a)*r),v(b.x+Math.cos(beta)*nr,ny,b.z+Math.sin(beta)*nr),.045,plasma,.042);
   }
   for(let ember=0;ember<9;ember++){const a=ember*2.399,r=radius*(.13+.02*(ember%4));f.ellipsoid(b.x+Math.cos(a)*r,.96+(ember%4)*.28,b.z+Math.sin(a)*r,.018,.055,.018,f.warm);}
   for(let i=0;i<12;i++){const a=i*TAU/12,dx=Math.cos(a),dz=Math.sin(a);

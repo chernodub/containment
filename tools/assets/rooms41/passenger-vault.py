@@ -5,7 +5,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kit41 import RoomKit
 
 k = RoomKit("passenger-vault", dict(shell=0x526575, dark=0x2a3e4c, edge=0x7c9ca2,
-    ceramic=0x79919c, signal=0x63aab0, badge=0xa08e63))
+    ceramic=0x79919c, signal=0x63aab0, badge=0xb4894c, vitals=0x6CE7DB, standby=0xFFAB54))
 def coffins(x,y,w,d):
     k.base(x,y,w,d,height=16)
     for side in (-1,1):
@@ -14,7 +14,15 @@ def coffins(x,y,w,d):
         k.box(cx,y-d*.10,37,w*.32,d*.41,4,"dark",3)
         k.box(cx,y-d*.10,39.4,w*.29,d*.37,1.6,"edge",2)
         k.panel(cx,y+d*.22,38,19,min(16,d*.20))
-        k.box(cx,y+d*.34,37,w*.25,3,1,"badge",0)
+        k.box(cx,y+d*.34,37,w*.25,3,3,"badge",0)
+        # Recessed pressure window and four retaining dogs.
+        k.box(cx,y-d*.1,40,w*.24,d*.32,4,"dark",2)
+        for hand in (-1,1):
+            k.box(cx+hand*w*.105,y-d*.1,42,3,d*.25,3,"vitals",.3,role="emissive")
+            for end in (-1,1):
+                k.box(cx+hand*w*.176,y+end*d*.24,37,7,10,7,"edge",1)
+        k.rod((cx,y-d*.10,40),(cx,y-d*.10,45),10,"edge",16,inner=7)
+        k.rod((cx,y-d*.1,40),(cx,y-d*.1,44),7.8,"shell",16)
 for index,(x,y,w,d) in enumerate([(420,190,200,140),(780,190,200,140),(600,570,160,100)]):
     coffins(x,y,w,d); k.asset(f"passenger-block-{index}")
 k.base(1154,499,90,38,height=23)
@@ -50,5 +58,18 @@ for i,(x,y) in enumerate(((420,353),(780,353),(420,527),(780,527))):
         k.box(xx,y,44,36,10,4,"edge",1)
         k.box(xx+13,y,33,4,13,13,"signal",0)
         k.box(xx-3,y,25,16,13,15,"dark",2)
+        # Top-readable life signs and a heat shield folded back at the
+        # foot of each berth. Amber marks the failed transfer rack.
+        direction = -1 if i < 2 else 1
+        k.box(xx,y+direction*2,47,38,10,6,"ceramic",1)
+        k.box(xx,y+direction*2,50,31,8,4,"dark",.7)
+        for v in range(4):
+            k.box(xx+v*6-9,y+direction*2,52,3.5,5,3,
+                  "standby" if i==2 and xx<x else "vitals",.3,role="emissive")
+        for hand in (-1,1):
+            tx=xx+hand*17
+            k.rod((tx,y,46),(tx,y+direction*18,53),2.2,"edge",8)
+            k.rod((tx,y+direction*18,53),(tx,y+direction*36,40),2.2,"edge",8)
+        k.rod((xx-18,y+direction*18,53),(xx+18,y+direction*18,53),2.5,"edge",8)
     k.asset(f"vault-pod-collars-{i}")
 k.save()

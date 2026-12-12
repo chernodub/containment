@@ -175,7 +175,7 @@ export function serviceShaftLanding(t:RoomTemplate):T.Group{
   }
  }
  // Welded floor cassettes are flush markings, not new raised obstacles.
- // Three runs trace the connected C, with separate short exit-side panels.
+ // The east crossing carries the same flush cassettes as the west return.
  const finish=group('deck-finish');
  const supported=(x:number,z:number,w:number,d:number)=>{
   const corners=[[-1,-1],[-1,1],[1,1],[1,-1]].map(([sx,sz])=>({x:x+sx*w/2,y:z+sz*d/2}));
@@ -194,10 +194,31 @@ export function serviceShaftLanding(t:RoomTemplate):T.Group{
  };
  for(const z of [140,740])for(let x=110;x<1200;x+=140)panel(x,z,126,104);
  for(const z of [280,420,560])panel(180,z,104,126);
- for(const z of [300,460])panel(1050,z,150,110);
+ for(const z of [300,440,580])panel(990,z,130,108);
  // Narrow drainage seams and worn edge paint follow real shaft edges only.
- for(const [x,z,w,d] of [[620,220,552,3],[620,660,552,3],[320,440,3,390],[920,380,3,292],[1030,520,230,3],[1030,660,230,3]]){
+ for(const [x,z,w,d] of [[620,220,552,3],[620,660,552,3],[320,440,3,390],[920,440,3,390],[1120,520,72,3],[1120,660,72,3]]){
   if(supported(x,z,w,d))box(finish,x,.15,z,w,.2,d,dark);
+ }
+ // Cable reels and a cold work light in the open drop flank the crossing.
+ for(const x of [1110,1140,1170]){
+  beam(depth,[x,-126,592],[x,-12,592],10,dark);
+  for(const y of [-96,-60,-24])beam(depth,[x,y-4,592],[x,y+4,592],13,zinc);
+ }
+ // The two safety rails live inside the drops. They pick up the curb
+ // posts above the cables without eating into the 180-unit clear span.
+ for(const [x,first,last] of [[892,248,632],[1088,548,632]]){
+  for(const z of [first,last]){
+   box(curb,x,19,z,9,26,10,steel);
+   box(curb,x,31,z,11,7,12,amber);
+  }
+  beam(curb,[x,29,first],[x,29,last],2.7,zinc);
+  beam(curb,[x,17,first],[x,17,last],1.6,steel);
+  const count=x===892?4:1;
+  for(let i=0;i<count;i++){
+   const z=first+(last-first)*(i+.5)/count;
+   box(curb,x,29,z,8,7,46,dark);
+   box(curb,x,33,z,5,3,39,fiber);
+  }
  }
  for(const z of [228,652])for(let x=368;x<900;x+=80)box(finish,x,.22,z,32,.2,4,amber);
  return root;

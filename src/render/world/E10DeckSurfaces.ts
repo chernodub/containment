@@ -128,21 +128,32 @@ export function shapeDeckLight(material: T.MeshStandardMaterial, t: RoomTemplate
       }
       diffuseColor.rgb*=e10Value*mix(e10FillTint,e10KeyTint,e10Pool);
       float e10Wet=0.0;
+      vec3 e10Bounce=vec3(0.0);
       #ifdef USE_EMISSIVEMAP
         vec4 e10Paint=texture2D(emissiveMap,e10RoomUV);
         e10Wet=1.0-e10Paint.a;
-        vec3 e10Story=e10Paint.rgb;
-        diffuseColor.rgb*=mix(vec3(1.0),e10Story,mix(.66,.55,e10Calm));
+        // sRGB #999 is the unpainted deck. Keep the plate normal and
+        // lighting under both the painted routes and the window reflections.
+        vec3 pigment=e10Paint.rgb-vec3(.31855);
+        diffuseColor.rgb*=1.0+1.94*min(pigment,vec3(0.0));
+        e10Bounce=max(pigment,vec3(0.0))*mix(.52,.38,e10Calm);
       #endif
     `);
     shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.22,e10Wet);');
     shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','// Placed deck wear uses the native sampler in the base-colour path.');
-    shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+    shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      // Reflected paint is calibrated after the ambient grade. Blackout
+      // kills the window source as well as the ceiling fixtures.
+      #ifdef ROOM_FLOOR_SURFACE
+        e10Bounce*=mix(1.0,.13,roomBlackout);
+      #endif
+      reflectedLight.indirectDiffuse+=e10Bounce;
       reflectedLight.indirectDiffuse+=diffuseColor.rgb*(.025+.035*e10Pool);
       reflectedLight.indirectDiffuse+=e10AccentTint*e10Irradiance.b*.12;
     `);
   };
-  material.customProgramCacheKey=()=>key+':e10-deck-service-plates';material.needsUpdate=true;
+  material.customProgramCacheKey=()=>key+':e10-deck-service-plates-v2';material.needsUpdate=true;
 }
 
 /** Both image resolutions decode during readiness; switching is synchronous. */

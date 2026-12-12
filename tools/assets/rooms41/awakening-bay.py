@@ -14,8 +14,8 @@ k = RoomKit(
         dark=0x1C262D,     # deep charcoal structural chassis & recesses
         edge=0x768991,     # brushed stainless cryo trim & clamps
         ceramic=0x5D6F78,  # matte cryo-ceramic manifold cowlings
-        signal=0x55C4AE,   # crisp subtle medical cyan status LED only
-        pipe=0x94704D,     # brushed copper heat-exchanger joints
+        signal=0x77FAFF,   # crisp subtle medical cyan status LED only
+        pipe=0xD59555,     # brushed copper heat-exchanger joints
         frost=0x78A0A8,    # frosted coolant jacket glass
         glass=0x162930,    # dark tinted recessed telemetry screen glass
     ),
@@ -93,4 +93,35 @@ for py in (392, 488):
     k.rod((118, py, 33), (118, py, 36), 3.6, "pipe", 10, role="metal")
 k.asset("release-monitor-column")
 
+# Split cryogenic delivery rails. Each arch bolts into just one saddle.
+# The transfer slip between x536 and x680 stays open to the lower gallery.
+for cx, cy in [(x,295) for x in (490,590,690,790)]+[(x,585) for x in (488,728,824)]:
+    for side in (-1,1):
+        sx=cx+side*41
+        k.box(sx,cy,14,9,99,15,"dark",1.5)
+        k.box(sx,cy,22,7,84,5,"edge",1)
+        for oy in (-34,34):
+            k.rod((sx,cy+oy,20),(sx,cy+oy,39),4,"pipe",10)
+            k.rod((sx,cy+oy,35),(sx,cy+oy,42),5.5,"dark",10)
+        k.rod((sx,cy-38,41),(sx,cy+38,41),3.4,"frost",10)
+        k.rod((sx,cy-26,42.5),(sx,cy+26,42.5),2.8,"signal",10)
+    # A chamfered head yoke with a recessed vitals window.
+    y=cy-35
+    for side in (-1,1):
+        k.rod((cx+42*side,y,39),(cx+29*side,y,54),4.6,"edge",10)
+    k.box(cx,y,54,64,15,9,"ceramic",2.3)
+    k.box(cx,y,58,50,12,4,"glass",1)
+    for i,depth in enumerate((2,2,4,8,3,5,2,2)):
+        k.box(cx-17+i*4,y,60,2,depth,2.2,"signal",.25)
+    k.box(cx+18,y,60,6,6,2.4,"pipe",.6)
+    k.asset(f"thaw-arch-{cx}-{cy}")
+
+# Life support collar at the end of the release gantry.
+for y in (393,487):
+    k.box(166,y,28,21,17,56,"dark",2)
+    k.box(166,y,56,19,15,6,"ceramic",1)
+    k.box(173,y,39,8,12,28,"signal",1)
+    k.rod((163,y,55),(163,y,63),6,"pipe",10)
+    k.rod((163,y,61),(163,y,65),4,"signal",10)
+k.asset("release-collar")
 k.save()

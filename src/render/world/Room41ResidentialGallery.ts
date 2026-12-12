@@ -4,6 +4,8 @@ export const residentialGallery: Room41Dressing = {
   id: 'residential-gallery',
   machinery: [
     'fallen-bunk-stack',
+    'evacuation-cart-0',
+    'evacuation-cart-1',
     'cabin-bunk-0-0',
     'cabin-bunk-0-1',
     'cabin-bunk-1-0',

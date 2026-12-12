@@ -22,11 +22,19 @@ export function room40Kit(room: RoomTemplate): OriginalKitInstance[] {
     pack, asset: 'ruptured-header-and-pump', matrix: new Matrix4(),
     purpose: 'Room 40 / connected pressure failure', cutaway: true, castShadow: true,
   });
-  if (id === 'shielding-gate') instances.push({
-    pack, asset: 'jammed-shield-leaf', matrix: new Matrix4(),
-    purpose: 'Room 40 / jammed shield leaf', cutaway: true, castShadow: true,
-  });
+  if (id === 'shielding-gate') {
+    // The exported slide is anchored to the original port corner (401,314).
+    const slide = room.incidentObstacles?.[0];
+    const matrix = new Matrix4();
+    if (slide) matrix.makeTranslation((slide.x - 401) / 32, 0, (slide.y - 314) / 32);
+    instances.push({pack, asset: 'jammed-shield-leaf', matrix,
+      purpose: 'Room 40 / jammed shield leaf', cutaway: true, castShadow: true});
+  }
   if (id === 'swarm-junction') {
+    for (const index of [0,1]) instances.push({
+      pack, asset: `devoured-vent-${index}`, purpose: 'Room 40 / breached plenum crown',
+      matrix: new Matrix4(), castShadow: true, cutaway: true,
+    });
     for (const [index, breach] of room.breaches.entries()) {
       const angle = [0, -.88, -.48, Math.PI * .84][index];
       instances.push({
