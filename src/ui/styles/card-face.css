@@ -2,7 +2,7 @@
 #overlay .draft-panel.cf-cache { width: min(1360px, 100%); }
 #overlay .draft-panel.cf-cache > .screen-heading { margin-bottom: 14px; padding-bottom: 10px; }
 #overlay .draft-panel.cf-cache > .screen-heading .eyebrow { display: flex; margin-bottom: 6px; }
-#overlay .draft-panel.cf-cache .choice-grid { gap: clamp(14px, 1.6vw, 28px); padding-top: 6px; }
+#overlay .draft-panel.cf-cache .choice-grid { gap: var(--menu-gap); padding-top: 6px; }
 
 /* ---------- Card shell ---------- */
 #overlay .draft-panel.cf-cache .choice-card {
@@ -20,7 +20,7 @@
   min-width: 0;
   border: 1px solid var(--edge);
   border-radius: var(--radius);
-  background: linear-gradient(135deg,#25323b,#121a20 78%);
+  background: var(--menu-surface);
   box-shadow: 0 14px 28px #0004, inset 0 1px #ffffff15;
   color: #f6fbff;
   text-align: left;
@@ -35,7 +35,7 @@
   --lift: -5px; --sc: 1.008;
   --raise-glow: 14px;
 }
-#overlay .draft-panel.cf-cache .choice-card:focus-visible { outline: 3px solid #ecf8ff; outline-offset: 4px; }
+#overlay .draft-panel.cf-cache .choice-card:focus-visible { outline: 2px solid var(--paper); outline-offset: 4px; }
 
 /* Face rows */
 #overlay .cf-top { position: relative; z-index: 2; display: flex; align-items: center; gap: 10px; padding: clamp(11px, 1.6vh, 20px) var(--gutter); }
@@ -70,14 +70,14 @@
 /* Icon badges over the art: swap pair, Repeat, step, bonus, cost, liaison, new. */
 #overlay .cf-badges { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 3; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px; pointer-events: none; }
 #overlay .cf-badge {
-  display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 30px; height: 30px; padding: 0 6px; border: 1px solid #52667a; border-radius: 15px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 30px; height: 30px; padding: 0 6px; border: 1px solid #52667a; border-radius: var(--radius-sm);
   background: #060d14e8; color: #e8f2fa; box-shadow: 0 2px 8px #0008;
 }
 #overlay .cf-badge .cf-i { width: 18px; height: 18px; flex: none; }
 #overlay .cf-badge.cf-hot { border-color: #e8fbff; color: #fff; box-shadow: 0 0 10px #e8fbff88, 0 2px 8px #0008; }
 #overlay .cf-badge.cf-warn { color: #f1d5af; border-color: #dcb987; }
 #overlay .cf-badge[data-badge="new"] { color: #fff2c4; border-color: #fff2c4; }
-#overlay .cf-badge[data-hint="liaison"] { padding: 0 6px; color: var(--division); border: 1px solid var(--division); border-radius: 15px; }
+#overlay .cf-badge[data-hint="liaison"] { padding: 0 6px; color: var(--division); border: 1px solid var(--division); border-radius: var(--radius-sm); }
 #overlay .cf-swap { gap: 4px; padding: 0 9px; border-color: color-mix(in srgb, var(--division) 70%, #52667a); }
 #overlay .cf-swap .cf-glyph { display: inline-grid; place-items: center; width: 22px; height: 22px; }
 #overlay .cf-swap .cf-glyph svg { width: 22px; height: 22px; }
@@ -157,20 +157,28 @@
 #overlay .draft-panel.cf-cache:has(.choice-card[data-inspect='true']) .cache-sheet,
 #overlay .draft-panel.cf-cache[data-sheet='open'] .cache-sheet { display: grid; }
 #overlay .cache-sheet .recipe-pursuit { margin: 0; }
+@media (max-height: 740px) {
+  #overlay .cache-sheet .recipe-pursuit:not(:has(details[open],.trade-sides)) {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px;
+  }
+  #overlay .cache-sheet .recipe-pursuit > details:not([open]) { margin-left: auto; }
+  #overlay .cf-cache .inspect-copy { gap: 6px; padding-block: 12px; }
+  #overlay .draft-panel.cf-cache:has([data-inspect]) .screen-heading { margin-bottom: 6px; padding-bottom: 6px; }
+}
 #overlay .cache-sheet .cf-note { font-size: clamp(12px, .9vw, 15px); }
 
 /* ---------- Footer: icon buttons with key hints ---------- */
 #overlay .cf-footer { display: flex; align-items: center; gap: 12px; margin-top: clamp(10px, 1.6vh, 18px); padding-top: clamp(10px, 1.4vh, 16px); }
 #overlay .cf-footer .cf-spacer { flex: 1; }
 #overlay .cf-btn {
-  display: inline-flex; align-items: center; gap: 9px; min-height: 44px; padding: 6px 14px; border: 1px solid #66778091; border-radius: var(--radius); background: #172229; color: #e6eef5;
+  display: inline-flex; align-items: center; gap: 9px; min-height: 44px; padding: 6px 14px; border: 1px solid var(--menu-edge); border-radius: var(--radius); background: var(--surface-card); color: var(--text); font-weight: 600;
   font-size: clamp(15px, 1.1vw, 20px); cursor: pointer; transition: background-color 120ms ease-out, border-color 120ms ease-out, transform 120ms ease-out;
 }
 #overlay .cf-btn .cf-i { width: 22px; height: 22px; }
 #overlay .cf-btn b { min-width: 2ch; font-variant-numeric: tabular-nums; font-weight: 700; }
 #overlay .cf-btn:hover:not(:disabled) { background: #27353e; border-color: var(--paper); }
-#overlay .cf-btn:focus-visible { outline: 3px solid #ecf8ff; outline-offset: 3px; }
-#overlay .cf-btn:disabled { opacity: .5; cursor: default; }
+#overlay .cf-btn:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
+#overlay .cf-btn:disabled { opacity: 1; background: transparent; color: var(--subtle); border-color: var(--menu-rule); cursor: default; }
 #overlay .cf-btn[aria-pressed="true"] { border-color: #ecf8ff; }
 
 /* ---------- Reduced motion: still frames that already look finished ---------- */
@@ -217,13 +225,7 @@
 #overlay .cf-handling .handling-inspect > .eyebrow { display: block; margin-bottom: 4px; }
 
 /* ---------- Sector Clear line ---------- */
-#overlay .room-record { grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 4px 12px; min-height: 40px; }
-#overlay .room-record .record-first-payment { grid-column: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-#overlay .room-record:has(.record-context[open]) { grid-template-columns: auto minmax(0, 1fr) auto auto; }
-#overlay .room-record .record-context[open] { grid-column: 1 / -1; grid-row: 2; }
-#overlay .room-record .record-context > summary::before { display: none; }
-#overlay .room-record .record-context > summary { padding: 2px 8px; }
-#overlay .room-record .record-context > summary .cf-i { width: 20px; height: 20px; }
+#overlay .room-record .record-first-payment { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 #overlay .cf-icon-btn { display: inline-grid; place-items: center; width: 34px; height: 34px; min-height: 0 !important; padding: 0 !important; border-radius: 8px; }
 #overlay .cf-icon-btn .cf-i { width: 18px; height: 18px; }
 #overlay .cf-chip {
@@ -247,8 +249,12 @@
 /* ---------- Endings: headline, first payments, one Repeat, actions, one disclosure ---------- */
 #overlay .debrief-panel.cf-ending { display: grid; align-content: start; gap: clamp(10px, 1.8vh, 20px); }
 #overlay .debrief-panel.cf-ending .debrief-heading { display: block; margin: 0; }
-#overlay .debrief-panel.cf-ending .debrief-heading h2 { margin: 0; font-size: clamp(30px, 3vw, 54px); }
+#overlay .debrief-panel.cf-ending .debrief-heading h2 { margin: 0; }
 #overlay .debrief-panel.cf-ending > .record-first-payment { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: none; margin: 0; padding: 0; border: 0; background: none; }
+#overlay .debrief-panel.cf-ending[data-outcome='dead'] .result-actions {
+  margin-top: 6px; padding-top: 0; border-top: 0;
+}
+#overlay .debrief-panel.cf-ending .result-actions .debrief-recipe { margin: 0 0 0 auto; }
 #overlay .debrief-panel.cf-ending > .debrief-recipe { display: block; margin: 0; padding: 0; border: 0; background: none; }
 #overlay .debrief-panel.cf-ending .debrief-recipe-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 10px; }
 #overlay .debrief-panel.cf-ending .recipe-pursuit { background: none; border: 0; padding: 0; box-shadow: none; }
@@ -283,7 +289,7 @@
   #overlay .panel.draft-panel.cf-cache > .screen-heading { margin-bottom: 6px; padding-bottom: 4px; align-items: center; }
   #overlay .panel.draft-panel.cf-cache > .screen-heading h2 { margin: 0; font-size: 20px; }
   #overlay .panel.draft-panel.cf-cache > .screen-heading .eyebrow { display: inline; margin: 0 8px 0 0; }
-  #overlay .panel.draft-panel.cf-cache .credit-balance { transform: scale(.82); transform-origin: right center; }
+
   #overlay .panel.draft-panel.cf-cache .room-record { min-height: 28px; margin-bottom: 4px; padding: 2px 8px; }
   #overlay .panel.draft-panel.cf-cache .room-record .cf-chip { height: 26px; }
   #overlay .panel.draft-panel.cf-cache .choice-grid { gap: 8px; padding-top: 2px; }

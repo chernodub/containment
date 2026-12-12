@@ -70,7 +70,8 @@ export function installBoonInspection(root: HTMLElement): () => void {
   }
   function onKeyDown(event: KeyboardEvent): void {
     if (pinned && !root.contains(pinned)) clearPinned();
-    if (document.body.hasAttribute('data-infinite')) return;
+    const draft = document.body.dataset.state === 'reward' && root.querySelector('.cf-cache[data-reward-step="cards"] [data-mutation]');
+    if (!draft) return;
     if (!event.repeat && (event.key === 'Tab' || event.key === 'Alt')) {
       held.add(event.key);
       sync();
@@ -79,22 +80,26 @@ export function installBoonInspection(root: HTMLElement): () => void {
     const card = target?.closest<HTMLElement>('[data-mutation]');
     if (!event.altKey && !event.metaKey && !event.ctrlKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       const current = pinned ?? card;
-      if (current && root.contains(current) && !target?.closest('.cache-sheet')) {
+      if (!target?.closest('.cache-sheet')) {
         event.preventDefault(); event.stopImmediatePropagation();
-        compare(current, event.key === 'ArrowRight' ? 1 : -1, true);
+        const step = event.key === 'ArrowRight' ? 1 : -1;
+        if (current) compare(current, step, true);
+        else choices().at(step === 1 ? 0 : -1)?.focus();
         return;
       }
     }
-    const cacheKey = Boolean(target && root.contains(target) && !root.querySelector('.handling-fit') && root.querySelector('[data-cache-details]'));
-    if ((pinned || card && root.contains(card) || cacheKey) && (event.code === 'KeyI' || event.key.toLowerCase() === 'i')) {
+    const activate = event.key === 'Enter' || event.key === ' ';
+    const draftAction = activate || /^[1-3rx]$/i.test(event.key) || /^(Digit[1-3]|KeyR|KeyX)$/.test(event.code);
+    if (event.code === 'KeyI' || event.key.toLowerCase() === 'i') {
       event.preventDefault();
       if (event.repeat) return;
       if (pinned) clearPinned(true);
-      else pinCard(null);
-    } else if (dismissesBoonInspection(event.key, Boolean(root.querySelector('[data-reward-step="cards"] [data-mutation]')), Boolean(pinned || held.size))) {
+      else pinCard(card ?? null);
+    } else if (dismissesBoonInspection(event.key, Boolean(draft), Boolean(pinned || held.size))) {
       held.clear(); clearPinned(true);
       event.preventDefault(); event.stopImmediatePropagation();
-    } else if ((pinned || held.size && (card && root.contains(card) || root.querySelector('[data-mutation]:hover'))) && !(target?.closest('.cache-sheet, [data-cache-details], [data-compare], [data-take-reviewed]') && (event.key === 'Enter' || event.key === ' ')) && (/^[1-3rx]$/i.test(event.key)||/^Digit[1-3]$/.test(event.code)||event.code==='KeyR'||event.code==='KeyX'||event.key==='Enter'||event.key===' ')) {
+    } else if ((pinned || held.size) && draftAction) {
+      if (activate && target?.closest('.cache-sheet, [data-cache-details], [data-compare], [data-take-reviewed]')) return;
       event.preventDefault(); event.stopImmediatePropagation();
     } else if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(event.key)) {
       const inspected = pinned ?? preview;
@@ -108,12 +113,12 @@ export function installBoonInspection(root: HTMLElement): () => void {
     }
   }
   function onKeyUp(event: KeyboardEvent): void {
-    held.delete(event.key);
-    sync();
+    if (held.delete(event.key)) sync();
   }
   function onClick(event: MouseEvent): void {
     if (event.target instanceof Element && event.target.closest('[data-take-reviewed]') && pinned && root.contains(pinned)) {
       event.preventDefault(); event.stopImmediatePropagation();
+      if (event.altKey || held.size) return;
       const reviewed = pinned;
       clearPinned();
       reviewed.click();
@@ -129,8 +134,7 @@ export function installBoonInspection(root: HTMLElement): () => void {
     const toggle = event.target instanceof Element ? event.target.closest('[data-cache-details]') : null;
     if (toggle) {
       event.preventDefault(); event.stopImmediatePropagation();
-      if (pinned) clearPinned(); else pinCard(null);
-      if (toggle instanceof HTMLElement) toggle.focus({preventScroll:true});
+      if (pinned) clearPinned(true); else pinCard(null);
       return;
     }
     // The fitted-form choice has its own Details button: it presses I on the option in hand.
@@ -144,7 +148,8 @@ export function installBoonInspection(root: HTMLElement): () => void {
       return;
     }
     // Reading a revealed panel must not install the button beneath it.
-    if (event.target instanceof Element && event.target.closest('.boon-inspect-detail')) {
+    if (event.target instanceof Element && (event.target.closest('.boon-inspect-detail')
+      || (pinned || held.size || event.altKey) && event.target.closest('[data-mutation], #salvage, #reroll'))) {
       event.preventDefault(); event.stopImmediatePropagation();
     }
   }

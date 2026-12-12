@@ -119,37 +119,41 @@
 }
 #overlay :is(.record-context, .room-record-archive details, .result-details, .combat-ledger)[open] > summary::before { rotate: 45deg; margin-bottom: 4px; }
 
-/* Clear banner: one slim line — status, optional log, dismiss. */
+/* Keep the clear receipt secondary to the new decision. The log expands
+   under its own summary without moving either action to a different column. */
 #overlay .room-record {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: start;
-  gap: 4px 14px;
-  min-height: 36px;
-  margin: 0 0 14px;
-  padding: 3px 4px 3px 12px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius);
-  background: var(--surface-card);
-  box-shadow: inset 2px 0 0 var(--recovery);
-  color: var(--text);
+  grid-template-columns: minmax(0,auto) 1fr auto auto;
+  align-items: center;
+  column-gap: 12px;
+  margin-bottom: clamp(8px,1.4vh,18px);
+  color: var(--muted);
   text-align: left;
 }
 #overlay .room-record .record-title {
   min-width: 0;
-  overflow: hidden;
-  color: var(--text);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  line-height: 28px;
   white-space: nowrap;
-  text-overflow: ellipsis;
+  font-size: clamp(14px,1.12vw,18px);
 }
-#overlay .room-record .record-title b { color: var(--recovery); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; font-size: var(--text-2xs); }
-#overlay .room-record .record-context { min-width: 0; }
-#overlay .room-record .record-context > summary { min-height: 28px; padding: 0 6px; color: var(--muted); font-size: var(--text-xs); font-weight: 600; }
-#overlay .room-record .record-context > summary:hover { color: var(--text-strong); }
-#overlay .room-record #skip-clear-record { min-height: 28px; padding: 4px 10px; flex-shrink: 0; font-size: var(--text-xs); }
+#overlay .room-record .record-title b {
+  display: inline-flex; align-items: center; gap: 6px; margin-right: 8px; vertical-align: middle;
+  color: var(--recovery); font-size: .82em; letter-spacing: .1em; text-transform: uppercase;
+}
+#overlay .record-title .icon { width: 1.5em; height: 1.5em; }
+#overlay .room-record .record-context { grid-column: 3; }
+#overlay .room-record .record-context > summary {
+  min-height: 32px; padding: 2px 6px;
+  color: var(--muted); font: 600 clamp(13px,1vw,17px)/1.2 var(--font-body);
+}
+#overlay .room-record .record-context > summary::before { display: none; }
+#overlay .room-record .record-context > summary .cf-i { width: 18px; height: 18px; }
+#overlay .room-record .record-context > summary:hover { color: var(--paper); }
+#overlay .room-record #skip-clear-record { grid-area: 1 / 4; border-radius: var(--radius); }
+#overlay .room-record:has(.record-context[open]) { position: relative; }
+#overlay .room-record .record-context[open] { grid-column: 1 / -1; grid-row: 2; }
+#overlay .room-record .record-context[open] > summary { position: absolute; top: 0; right: 46px; color: var(--signal-light); }
+#overlay .room-record:has(.record-context[open]) .record-title { min-height: 34px; line-height: 34px; }
+#overlay .room-record:has(.record-context[open]) .record-first-payment { margin-right: 112px; }
 #overlay .room-record .record-log { margin: 4px 0 4px; padding: 6px 6px 0; border-top: 1px solid var(--hairline); }
 #overlay .panel .room-record .record-log p { margin: 0 0 4px; color: var(--text); font-size: var(--text-sm); line-height: 1.45; }
 #overlay .panel .room-record .record-log .record-status { color: var(--muted); font-size: var(--text-xs); }
@@ -343,7 +347,7 @@
 #overlay .destroy-alternative { margin-top: 8px; }
 
 #overlay .room-record .room-credit { color: var(--muted); font-weight: 400; }
-#overlay .room-record:has(.record-context[open]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+
 #overlay .result-details > summary { max-width: 100%; }
 #overlay .damage-credit-summary { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 #overlay .damage-credit { margin: 10px 0 16px; }
@@ -364,7 +368,7 @@
 #overlay .loadout-credit { color: var(--muted); white-space: nowrap; }
 #overlay :is(.build-socket, .build-divisions li):has(.loadout-credit) > small { white-space: nowrap; }
 
-#overlay :is(.room-record, .debrief-panel) .record-first-payment {
+#overlay .debrief-panel .record-first-payment {
   grid-column: 1 / -1;
   display: grid;
   color: var(--text);

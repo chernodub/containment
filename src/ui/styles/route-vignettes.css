@@ -130,13 +130,10 @@
 #overlay .route-condition { display: grid; gap: 3px; margin-block: 4px; line-height: 1.25; }
 #overlay .route-booked-guardian { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--text-sm); }
 #overlay .route-booked-guardian img { width: 48px; height: 27px; object-fit: cover; border-radius: var(--radius-sm); }
-#overlay .route-heading, #overlay #route-resources, #overlay #route-resources span,
+#overlay .route-heading,
 #overlay .route-context, #overlay .route-kind { display: flex; align-items: center; gap: 8px; }
 #overlay .route-heading { justify-content: space-between; flex-wrap: wrap; }
-#overlay #route-resources { gap: clamp(12px,1.5vw,28px); color: var(--paper); font-variant-numeric: tabular-nums; }
-#overlay #route-resources svg, #overlay .route-kind svg { height: 22px; width: 22px; }
-#overlay #route-resources span:first-child { color: var(--recovery); }
-#overlay #route-resources span:last-child { color: var(--gold); }
+#overlay .route-kind svg { height: 22px; width: 22px; }
 #overlay .route-context { color: var(--muted); gap: 24px; flex-wrap: wrap; }
 #overlay .route-context > span:last-child:not(:first-child) { margin-left: auto; }
 #overlay .route-context + .route-briefing-grid { margin-top: clamp(12px,2vh,28px); }
@@ -159,7 +156,6 @@
 #overlay .route-briefing .route-option-visual img.route-upgrade { object-position: center 31%; }
 #overlay .guardian-portrait { display: block; width: 52px; height: 42px; overflow: hidden; border-radius: 2px; }
 #overlay .guardian-portrait img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 12% center; transform: scale(1.38); filter: brightness(1.24); }
-#overlay .route-briefing #route-resources span:nth-child(4) svg { color: #ffb994; }
 @media (max-height: 740px) {
   #overlay .panel.route-briefing { padding-block: 14px; }
   #overlay .route-briefing .route-briefing-grid:has([data-augment]) .route-option-copy { gap: 6px; padding-block: 13px; }

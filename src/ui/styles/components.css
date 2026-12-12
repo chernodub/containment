@@ -51,13 +51,13 @@
 /* Secondary: crisp dark slate with a hairline. */
 .secondary, .ui-button, .text-button {
   color: var(--text);
-  background: #10212d;
-  border-color: rgba(159, 232, 255, 0.25);
+  background: var(--surface-card);
+  border-color: var(--menu-edge);
   box-shadow: var(--highlight-inset);
 }
 .secondary:hover:not(:disabled), .ui-button:hover:not(:disabled), .text-button:hover:not(:disabled) {
   background: var(--surface-raised);
-  border-color: rgba(159, 232, 255, 0.5);
+  border-color: #b6c8d380;
   color: var(--text-strong);
 }
 
@@ -71,11 +71,11 @@
   height: var(--control-height);
   padding: 8px;
   color: var(--text);
-  background: #10212d;
-  border-color: rgba(159, 232, 255, 0.25);
+  background: var(--surface-card);
+  border-color: var(--menu-edge);
 }
 .icon-button .ui-icon, .icon-button svg { width: 20px; height: 20px; }
-.icon-button:hover:not(:disabled) { background: var(--surface-raised); border-color: rgba(159, 232, 255, 0.5); color: var(--text-strong); }
+.icon-button:hover:not(:disabled) { background: var(--surface-raised); border-color: #b6c8d380; color: var(--text-strong); }
 
 .danger-button { color: #ffe9e3; background: #3a1713; border-color: rgba(255, 90, 54, 0.45); }
 .danger-button:hover:not(:disabled) { background: #4d1d17; border-color: var(--danger); box-shadow: 0 0 18px rgba(255, 90, 54, 0.18); }
@@ -188,7 +188,7 @@ select {
   cursor: pointer;
   transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
 }
-select:hover:not(:disabled) { background-color: var(--surface-raised); border-color: rgba(159, 232, 255, 0.5); }
+select:hover:not(:disabled) { background-color: var(--surface-raised); border-color: #b6c8d380; }
 select option { color: var(--text); background: var(--surface-base); }
 select:disabled, input:disabled { opacity: 0.45; cursor: default; }
 

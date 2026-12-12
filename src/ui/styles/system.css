@@ -22,6 +22,7 @@
 #overlay .panel.recovery-panel, .system-panel {
   background: linear-gradient(125deg,#212b32,#11191f); border-top: 3px solid var(--signal);
 }
+#overlay .recovery-panel .secondary { margin-left: 10px; }
 #overlay .recovery-panel h2, .system-panel h2 {
   font: 700 clamp(30px,3vw,52px)/1.07 var(--font-display); text-transform: uppercase; color: var(--paper);
 }

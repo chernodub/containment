@@ -499,7 +499,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
   const sector=`Sector ${serial(game.node.depth+1)}`;
   const location=infinite?(starting?'Infinite':`Infinite · Level ${infinite.level}`):sector;
   const context=run.bonusDraft?'Bonus pick':`${location}${offers.length?' &nbsp; / &nbsp; Choose one':''}`;
-  return `<section class="panel choice-panel draft-panel cf-cache screen-enter" data-draft-id="${run.seed}-${game.node.id}-${run.draftRoll??0}-${Number(!!run.bonusDraft)}" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}"><div class="screen-heading"><div><span class="eyebrow">${context}</span><h2>${sourceName}</h2></div><span class="credit-balance" role="status" aria-label="${credits} credits">${icon('credits')}<b>${credits}</b> CR</span></div>
+  return `<section class="panel choice-panel draft-panel cf-cache screen-enter" data-draft-id="${run.seed}-${game.node.id}-${run.draftRoll??0}-${Number(!!run.bonusDraft)}" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}"><div class="screen-heading"><div><span class="eyebrow">${context}</span><h2>${sourceName}</h2></div>${creditBalance(credits)}</div>
     <div class="choice-grid">${offers.map(card).join('')}</div>
     <div class="cache-sheet" data-cache-sheet>${sheet}</div>
     ${!offers.length?`<div class="reward-footer"><div><h3>Cache empty</h3><p>Every upgrade from this source is installed. Salvage value: 60 CR</p></div><button id="claim" class="primary">Take salvage</button></div>`:`
@@ -569,13 +569,30 @@ export function handlingPanel(game: DepthGame, offer: DraftOffer, selected?: Mod
 
 const guardianPortrait = (id:string) => `<span class="guardian-portrait">${studioImage(`lesson-${id}`)}</span>`;
 
+function creditBalance(credits:number, announce = true) {
+  return `<span class="credit-balance" ${announce?'role="status"':''} aria-label="${credits} credits">${icon('credits')}<b>${credits}</b> CR</span>`;
+}
+
+/** Keep current supplies in the same order wherever the player spends them. */
+function inventoryStrip(game:DepthGame) {
+  const {health,armor,medkits,grenades,credits}=game.combat.snapshot;
+  const item=(name:string,value:number,label:string)=>
+    `<span class="resource-badge" data-resource="${name}" title="${label}">${icon(name)}<b>${Math.ceil(value)}</b><span class="sr-only"> ${label}</span></span>`;
+  return `<div class="requisition-resources" role="status" aria-label="Current supplies">
+    ${item('health',health,'Health')}${item('armor',armor,'Armor')}${item('medkit',medkits,'Medkits')}${item('grenade',grenades,'Grenades')}
+    ${creditBalance(credits, false)}
+  </div>`;
+}
+
 export function shopScreen(game: DepthGame): string {
   const infinite=getInfinite(game);
   const run=game.expedition.run, resources=game.combat.snapshot;
   const upgrades=availableAugmentUpgrades(game.expedition.build);
   const projection = getShopProjection(game);
+  const projected = (id: string) => projection.resources.find(row => row.id === id)!;
+  // Match the rounded values in the inventory strip, including fractional damage.
   const gain = (id: string, service: 'heal'|'armor'|'ammo') => {
-    const row = projection.resources.find(resource => resource.id === id)!;
+    const row = projected(id);
     return Math.ceil(row.after[service]) - Math.ceil(row.free);
   };
   const ammo = ['rifle','shotgun','plasma','rocket'].map(id => gain(id,'ammo'));
@@ -593,11 +610,11 @@ export function shopScreen(game: DepthGame): string {
     'route-ammo':SERVICE_CATALOG['route-ammo'].description,
   };
   const plural = (count: number, one: string, many = `${one}s`) => count === 1 ? one : many;
-  const grenades = Math.min(2,6-projection.resources.find(row=>row.id==='grenades')!.free);
+  const grenades = Math.min(2,6-projected('grenades').free);
   const gains: Record<(typeof SERVICE_IDS)[number], string> = {
-    heal: `+${gain('health','heal')} HP`, armor: `+${gain('armor','armor')} Armor`, ammo: `+${ammo.reduce((sum,n)=>sum+n,0)} Rounds`,
-    medkit: '+1 Medkit', grenade: `+${grenades} ${plural(grenades,'Grenade')}`, reroll: '+1 Reroll', upgrade: '+1 Upgrade',
-    revive: '+1 Revive', 'route-ammo': '', 'rig-return': '', 'final-fitting':'',
+    heal: `+${gain('health','heal')} HP`, armor: `+${gain('armor','armor')} armor`, ammo: `+${ammo.reduce((sum,n)=>sum+n,0)} rounds`,
+    medkit: '+1 medkit', grenade: `+${grenades} ${plural(grenades,'grenade')}`, reroll: '+1 reroll', upgrade: '+1 upgrade',
+    revive: '+1 revive', 'route-ammo': '', 'rig-return': '', 'final-fitting':'',
   };
   const pair=game.returningRigAugments;
   const kit=kitOf(game.expedition.build);
@@ -622,16 +639,18 @@ export function shopScreen(game: DepthGame): string {
       else if ((id==='medkit' && resources.medkits>=6) || (id==='grenade' && grenades===0)) status='Full';
       else if (id==='upgrade'&&!upgrade) status='No augment';
       else if (id==='reroll'&&run.version===1) status='Unavailable';
-      else if (resources.credits>=cost) status='Full';
+      else if ((id==='reroll'&&(run.rerollTokens??0)>=3)||resources.credits>=cost) status='Full';
     }
     const shortfall = !enabled && !status ? Math.max(0, cost - resources.credits) : 0;
     const outcome=upgrade?AUGMENT_UPGRADE_RULES[upgrade]??outcomes[id]:outcomes[id];
-    const gainText=upgrade?`${outcome} ${augmentUpgradeOutcome(game.expedition.build,upgrade)}`:gains[id];
+    const benefit=upgrade
+      ? `${escapeHtml(outcome)} <span class="upgrade-change">${escapeHtml(augmentUpgradeOutcome(game.expedition.build,upgrade))}</span>`
+      : escapeHtml(gains[id]);
     const reason = shortfall ? ` · ${shortfall} CR short` : '';
     return `<button id="purchase-${upgrade??id}" class="requisition-item" data-purchase="${id}" ${upgrade?`data-augment="${upgrade}"`: ''} title="${escapeHtml(outcome)}${reason}" ${enabled?'':'disabled'}>
       ${upgrade?`<span class="service-illustration service-stamp">${icon(boonIcon(MUTATION_CATALOG[upgrade]))}</span>`:serviceArt(id)}
       <strong class="requisition-name">${escapeHtml(name)}</strong>
-      ${status?`<span class="requisition-status">${status}${upgrade?` · ${escapeHtml(gainText)}`:''}</span>`:`<span class="requisition-gain">${escapeHtml(gainText)}</span>`}
+      ${status?`<span class="requisition-status">${status}${upgrade?` · ${benefit}`:''}</span>`:`<span class="requisition-gain">${benefit}</span>`}
       <span class="requisition-price" data-short="${shortfall>0}">${cost} <small>CR</small>${reason?`<span class="sr-only">${reason}</span>`:''}</span>
     </button>`;
   }).join('');
@@ -642,9 +661,9 @@ export function shopScreen(game: DepthGame): string {
     const slot=(['tactical','power','dash','overdrive'] as const).find(slot=>kit[slot]&&boonMeta(id).needs?.includes(abilityKey(kit[slot]!)))??(own!=='passive'&&own!=='weapon'&&kit[own]?own:undefined);
     return `<button id="purchase-final-fitting" class="requisition-item" data-purchase="final-fitting" data-augment="${id}" ${game.canPurchaseService('final-fitting',id)?'':'disabled'}>
       ${serviceArt('final-fitting')}
-      <strong class="requisition-name">${slot?`<kbd>${SLOT_KEYS[slot]}</kbd> `:''}Final fitting · ${escapeHtml(augment.name)}</strong>
-      <span class="requisition-gain">${escapeHtml(boonSummary(id,game.expedition.build))}</span>
-      <span class="requisition-price">${installed?'Installed':`${serviceCost('final-fitting',game.node.depth)} <small>CR</small>`}</span>
+      <strong class="requisition-name">Final fitting · ${escapeHtml(augment.name)}</strong>
+      <span class="requisition-gain">${slot?`<kbd>${SLOT_KEYS[slot]}</kbd> · `:''}${escapeHtml(boonSummary(id,game.expedition.build))}</span>
+      <span class="requisition-price" data-short="${!installed&&resources.credits<serviceCost('final-fitting',game.node.depth)}">${installed?'Installed':`${serviceCost('final-fitting',game.node.depth)} <small>CR</small>`}</span>
     </button>`;
   })():'';
   const stockGroup=(name:string, upgradesOnly:boolean)=>{
@@ -658,7 +677,7 @@ export function shopScreen(game: DepthGame): string {
     <span class="supply-comparison">${supplyTransformation(id,'before',twinGlacier)}${supplyTransformation(id,'after',twinGlacier)}</span>
   </button>`;
   const pairRow=pair.length?`<section class="supply-doctrine" style="--supply-options:${pair.length}" aria-label="Free · choose one">
-    <h3>Free augments</h3>
+    <h3>Choose one free augment</h3>
     ${pair.map(pairOption).join('')}
   </section>`:'';
   const route=!infinite&&game.node.depth===GUARDIAN_SUPPLY_DEPTH?run.guardianRoute:undefined;
@@ -666,20 +685,30 @@ export function shopScreen(game: DepthGame): string {
   const supplyCost=serviceCost('route-ammo',game.node.depth);
   const supplyStock=serviceStock(run,'route-ammo');
   const supplyEnabled=game.canPurchaseService('route-ammo');
-  const supplyStatus=!supplyStock?'Sold out':supplyEnabled||resources.credits<supplyCost?'':'Full';
+  const reserve=supply&&projected(supply.weapon);
+  const supplyStatus=!supplyStock?'Sold out':!supplyEnabled&&reserve&&reserve.free>=reserve.maximum?'Full':'';
   const routeSupply=route&&supply?`<section class="route-supply">
     <div class="route-supply-heading">${guardianPortrait(route==='brood'?'matron':'warden')}
       <div><strong>Coolant Plant · ${GUARDIAN_ROUTES[route].fight}</strong><p>${supply.guidance}</p></div>
     </div>
     <button id="purchase-route-ammo" data-purchase="route-ammo" class="secondary" ${supplyEnabled?'':'disabled'}>
-      ${serviceArt("route-ammo")} ${supply.name} <span class="requisition-gain">+${supply.rounds}</span><span class="requisition-price">${supplyCost} <small>CR</small></span>${supplyStatus?`<span class="requisition-status">${supplyStatus}</span>`:''}
+      ${serviceArt("route-ammo")} ${supply.name} <span class="requisition-gain">${supplyStatus||`+${supply.rounds}`}</span><span class="requisition-price" data-short="${!supplyStatus&&resources.credits<supplyCost}">${supplyCost} <small>CR</small></span>
     </button>
   </section>`:'';
-  const badge=(name:string,value:number,label:string)=>`<span class="resource-badge" data-resource="${name}" title="${label}" aria-label="${Math.ceil(value)} ${label}">${icon(name)}<b>${Math.ceil(value)}</b></span>`;
+  const freeGain=(id:string)=> {
+    const row=projected(id);
+    return Math.ceil(row.free)-Math.ceil(row.current);
+  };
+  const freeHealth=freeGain('health'), freeArmor=freeGain('armor');
+  const freeRounds=['rifle','shotgun','plasma','rocket'].reduce((sum,id)=>sum+freeGain(id),0);
+  const freeGrenades=freeGain('grenades');
+  const included=[freeHealth && `+${freeHealth} HP`, freeArmor && `+${freeArmor} armor`,
+    freeRounds && `+${freeRounds} rounds`, freeGrenades && `+${freeGrenades} ${plural(freeGrenades,'grenade')}`].filter(Boolean).join(' · ');
+  const allocation=included ? `<p class="supply-included"><b>Included</b> ${included}</p>` : '';
   return `<section class="panel requisition-panel screen-enter" data-reward-step="cards" data-reward-source="${game.node.reward}" aria-labelledby="requisition-title">
     <header class="requisition-header">
-      <div>${tag(infinite?`LEVEL ${infinite.level}`:`SECTOR ${serial(game.node.depth+1)} / ${total(game)}`)}<h2 id="requisition-title">Supply Requisition</h2>${contractPayout(game)}</div>
-      <div class="requisition-resources" role="status">${badge('health',resources.health,'health')}${badge('armor',resources.armor,'armor')}${badge('medkit',resources.medkits,'medkits')}${badge('grenade',resources.grenades,'grenades')}<span class="resource-badge requisition-credits" aria-label="${resources.credits} credits">${icon('credits')}<b>${resources.credits}</b> CR</span></div>
+      <div>${tag(infinite?`LEVEL ${infinite.level}`:`SECTOR ${serial(game.node.depth+1)} / ${total(game)}`)}<h2 id="requisition-title">Supply station</h2>${contractPayout(game)}</div>
+      <div class="station-inventory">${allocation}${inventoryStrip(game)}</div>
     </header>
     <div class="requisition-stock" tabindex="0" role="region" aria-label="Available stock">
       ${pairRow}
@@ -690,9 +719,8 @@ export function shopScreen(game: DepthGame): string {
       </div>
     </div>
     <footer class="requisition-footer">
-      ${pairRow?'':`<span class="supply-included">${projection.resources.some(r=>Math.ceil(r.free)>Math.ceil(r.current))?`Included · ${projection.resources.filter(r=>Math.ceil(r.free)>Math.ceil(r.current)).map(r=>`+${Math.ceil(r.free)-Math.ceil(r.current)} ${r.id==='grenades'&&r.free-r.current===1?'grenade':r.label.toLowerCase()}`).join(' · ')}`:''}</span>`}
       <button id="claim" class="${pairRow?'secondary':'primary'}" ${pairRow?'disabled':''}>
-        ${pairRow?'Choose one free augment to continue':chosen?`Install ${escapeHtml(MUTATION_CATALOG[chosen].name)} and leave ${augmentTarget(MUTATION_CATALOG[chosen],kit)}`:'Leave shop'} ${pairRow?'':arrow()}
+        ${pairRow?'Choose one to continue':chosen?`Leave with ${escapeHtml(MUTATION_CATALOG[chosen].name)} ${augmentTarget(MUTATION_CATALOG[chosen],kit)}`:allocation?'Collect and leave':'Leave station'} ${pairRow?'':arrow()}
       </button>
     </footer>
   </section>`;
@@ -733,12 +761,6 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
   const inventory = game.combat.getRunResources();
   const depth = game.node.depth;
   const firstJunction = Boolean(run.runStructure && next.depth === 3);
-  const current = [
-    ['health', Math.ceil(inventory.health), 'HP'], ['armor', Math.ceil(inventory.armor), 'Armor'],
-    ['medkit',inventory.medkits,inventory.medkits===1?'Medkit':'Medkits'],
-    ['grenade', inventory.grenades, inventory.grenades === 1 ? 'Grenade' : 'Grenades'], ['credits', inventory.credits, 'CR'],
-  ] as const;
-  const resources = current.map(([key,value,label])=>`<span>${icon(key)}${value} ${label}</span>`).join('');
   const gain = (before:number, added:number, cap:number, unit:string, full:string) => {
     const total = Math.ceil(Math.min(cap,before + added));
     const delta = total - Math.ceil(before);
@@ -760,8 +782,8 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
       detour:undefined, risk:undefined, reward:undefined,vignette:undefined,augment:undefined,disabled:false,cost:undefined}));
   return `<section class="panel route-briefing screen-enter" aria-labelledby="route-title">
     ${tag(`SECTOR ${serial(next.depth+1)} / ${total(game)}`)}
-    <header class="route-heading"><h2 id="route-title">${workshop?'Field infirmary':offers.length?nextName:'Select Next Sector'}</h2>
-      <div id="route-resources" aria-label="Current supplies">${resources}</div></header>
+    <header class="route-heading"><h2 id="route-title">${workshop?'Field infirmary':offers.length?nextName:'Select next sector'}</h2>
+      <div id="route-resources">${inventoryStrip(game)}</div></header>
     <div class="route-context">${workshop?`<span>Next hold · Safety Interlock</span>`:''}${guardian}
       ${run.contract?`<span>${escapeHtml(contractFor(run.seed).name)} · ${run.contract.earned}/3 payouts</span>`:''}
     </div>
@@ -1091,16 +1113,16 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   const recruited=legacyRig?undefined:debriefLiaison(game,fieldRecord,fieldChange);
   const profile=recruited?`New expedition · ${DIVISIONS[recruited].short} liaison`:'New expedition';
   const shortcut=complete?'':`<button id="retry-rig" class="secondary">${legacyRig?'Retry preset':'Quick start'}</button>`;
-  const actions=`<div class="result-actions"><button id="start" class="primary">${profile} ${arrow()}</button>${shortcut}<button id="menu" class="quiet">Return to title</button></div>`;
+  const aside=debriefRecipe(game,shownStationLinks);
+  const actions=`<div class="result-actions"><button id="start" class="primary">${profile} ${arrow()}</button>${shortcut}<button id="menu" class="quiet">Return to title</button>${complete?'':aside?.face??''}</div>`;
   const goalFirst=!complete&&fieldRecord&&!game.expedition.run.recipePin?`<div class="field-record field-record-goal">${nextGoal(game,fieldRecord,fieldChange?.newLiaisons[0])}</div>`:'';
   // The ending shows a headline, the first payments as icons, the actions and one Repeat button. The rest is one disclosure.
-  const aside=debriefRecipe(game,shownStationLinks);
   const folded=`${aside?.fold??''}${goalFirst}${complete?'':incomingDamageReport(game,stats,'')}${fieldRecord?fieldRecordRecap(game,fieldRecord,fieldChange,complete):''}${resultsRunRecord(game)}${padDebrief}${stationDebrief}`;
   return `<section class="panel result-panel debrief-panel cf-ending screen-enter" data-outcome="${complete?'complete':'dead'}">${complete?completionEnding(game):`<header class="debrief-heading">${roomBackdrop(game.node.templateId)}${marinePortrait(getAbilities(game)?.rig??'breacher','debrief-marine')}<div>
     ${tag(`Sector ${serial(game.node.depth+1)} / ${escapeHtml(ROOM_TEMPLATES[game.node.templateId].name)}`)}<h2>Expedition Lost</h2>
     <dl class="last-stand"><div><dt>Sectors cleared</dt><dd>${game.expedition.run.completedNodeIds.length}</dd></div>
     <div><dt>Eliminations</dt><dd>${format(stats.kills.total)}</dd></div><div><dt>Combat time</dt><dd>${time}</dd></div></dl>
-    </div></header>`}${closingLine}${actions}${aside?.face??''}<details class="result-details"><summary aria-keyshortcuts="I">${CARD_ICONS.more}<span class="damage-credit-summary">Details</span><kbd>I</kbd></summary>${folded}${creditList}${buildRecap(game)}<div class="result-stats hero-stats">${cell('rooms',`${game.expedition.run.completedNodeIds.length}<small>/${total(game)}</small>`,'SECTORS CLEARED')}${cell('kills',format(stats.kills.total),'HOSTILES ELIMINATED')}${cell('time',time,'COMBAT TIME')}${cell('damage',format(damage),'DAMAGE DEALT')}</div><div class="debrief-telemetry"><section class="damage-summary"><div class="telemetry-heading">${tag('DAMAGE COMPOSITION')}<span>${format(damage)} TOTAL</span></div><div class="damage-source-bar" role="img" aria-label="${Object.entries(stats.damageDealt).map(([source,value])=>`${source} ${format(value)}`).join(', ')}">${Object.entries(stats.damageDealt).filter(([,value])=>value>0).map(([source,value])=>`<i data-damage-source="${source}" style="flex:${value/damage};min-width:3%"></i>`).join('')}</div><div class="damage-source-legend">${Object.entries(stats.damageDealt).map(([source,value])=>cell(source,format(value),source.toUpperCase())).join('')}</div></section><details class="combat-ledger"><summary>Combat and economy details</summary><div class="secondary-stat-groups"><section><h3>Combat</h3><div class="result-secondary">${cell('accuracy',stats.shotsFired?`${Math.round(stats.shotsHit/stats.shotsFired*100)}%`:'—','ACCURACY')}${cell('shots',format(stats.shotsFired),'SHOTS FIRED',`${format(stats.shotsHit)} confirmed hits`)}${cell('taken',format(stats.damageTaken),'DAMAGE TAKEN',stats.selfBlastDamage?`${format(stats.selfBlastDamage)} from your own blast`:'')}${cell('multi-kill',format(stats.highestMultiKill),'BEST MULTI-KILL')}</div></section><section><h3>Abilities &amp; economy</h3><div class="result-secondary">${cell('uses',format(uses),'ABILITY USES',ABILITY_SLOTS.map(slot=>`${ABILITY_KEYS[slot]} ${stats.abilityUses[slot]}`).join(' · '))}${cell('overdrives',format(stats.overdrivesUsed),'OVERDRIVES')}${cell('credits',format(stats.creditsEarned),'CREDITS EARNED')}${cell('boons',String(game.expedition.build.mutations.length),'BOONS')}</div></section></div></details></div></details></section>`;
+    </div></header>`}${closingLine}${actions}${complete?aside?.face??'':''}<details class="result-details"><summary aria-keyshortcuts="I">${CARD_ICONS.more}<span class="damage-credit-summary">Details</span><kbd>I</kbd></summary>${folded}${creditList}${buildRecap(game)}<div class="result-stats hero-stats">${cell('rooms',`${game.expedition.run.completedNodeIds.length}<small>/${total(game)}</small>`,'SECTORS CLEARED')}${cell('kills',format(stats.kills.total),'HOSTILES ELIMINATED')}${cell('time',time,'COMBAT TIME')}${cell('damage',format(damage),'DAMAGE DEALT')}</div><div class="debrief-telemetry"><section class="damage-summary"><div class="telemetry-heading">${tag('DAMAGE COMPOSITION')}<span>${format(damage)} TOTAL</span></div><div class="damage-source-bar" role="img" aria-label="${Object.entries(stats.damageDealt).map(([source,value])=>`${source} ${format(value)}`).join(', ')}">${Object.entries(stats.damageDealt).filter(([,value])=>value>0).map(([source,value])=>`<i data-damage-source="${source}" style="flex:${value/damage};min-width:3%"></i>`).join('')}</div><div class="damage-source-legend">${Object.entries(stats.damageDealt).map(([source,value])=>cell(source,format(value),source.toUpperCase())).join('')}</div></section><details class="combat-ledger"><summary>Combat and economy details</summary><div class="secondary-stat-groups"><section><h3>Combat</h3><div class="result-secondary">${cell('accuracy',stats.shotsFired?`${Math.round(stats.shotsHit/stats.shotsFired*100)}%`:'—','ACCURACY')}${cell('shots',format(stats.shotsFired),'SHOTS FIRED',`${format(stats.shotsHit)} confirmed hits`)}${cell('taken',format(stats.damageTaken),'DAMAGE TAKEN',stats.selfBlastDamage?`${format(stats.selfBlastDamage)} from your own blast`:'')}${cell('multi-kill',format(stats.highestMultiKill),'BEST MULTI-KILL')}</div></section><section><h3>Abilities &amp; economy</h3><div class="result-secondary">${cell('uses',format(uses),'ABILITY USES',ABILITY_SLOTS.map(slot=>`${ABILITY_KEYS[slot]} ${stats.abilityUses[slot]}`).join(' · '))}${cell('overdrives',format(stats.overdrivesUsed),'OVERDRIVES')}${cell('credits',format(stats.creditsEarned),'CREDITS EARNED')}${cell('boons',String(game.expedition.build.mutations.length),'BOONS')}</div></section></div></details></div></details></section>`;
 }
 
 /** Recovery templates keep system messaging consistent when the bootstrap needs them. */
