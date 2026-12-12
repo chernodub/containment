@@ -1,4 +1,4 @@
-import { isPayableStationCard, issuingEdition, isStationId, isStationLinkId, stationsInEdition, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, stationCard, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey, type StationEdition, type StationCardId, type StationId, type StationLinkId, type FollowUpStage, type FollowUpLedger } from './stations';
+import { isPayableStationCard, issuingEdition, isStationId, isStationLinkId, stationsInEdition, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, stationCard, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey, type StationEdition, type DealerEdition, type StationCardId, type StationId, type StationLinkId, type FollowUpStage, type FollowUpLedger } from './stations';
 /**
  * Division Protocol draft engine: what a Cache, Logistics drop or Overclock Module offers.
  *
@@ -66,8 +66,8 @@ export type CacheContext = Readonly<{
   source: RewardSourceId;
   /** Pity counter from RunState.luck. */
   luck?: number;
-  /** Dealt under station edition 12, where every reward is one pick: see `cardTier`. */
-  single?: boolean;
+  /** Rarity follows the run's dealer even when the room has no station signal. */
+  dealerEdition?: DealerEdition;
   /** Keys shown by earlier rolls of this draft; rerolls prefer unseen cards. */
   exclude?: readonly string[];
   catalog?: RewardCatalog;
@@ -103,9 +103,9 @@ export const DRAFT_TUNING = Object.freeze({
   lateMoveMinDepth: 13,
   /** A Division signal promises at least this many cards from that Division. */
   signalMinCards: 2,
-  /** Rarity thresholds at depth 0 with no luck, plus growth per depth and per luck point. */
-  experimental: 0.01, experimentalPerDepth: 0.003, experimentalPerLuck: 0.004,
-  prototype: 0.07, prototypePerDepth: 0.007, prototypePerLuck: 0.035,
+  /** One roll per scalable card. Prototype or better starts at 3%, plus 0.2 points per depth and 0.75 per luck. */
+  experimental: 0.005, experimentalPerDepth: 0.0002, experimentalPerLuck: 0.0005,
+  prototype: 0.025, prototypePerDepth: 0.0018, prototypePerLuck: 0.007,
   enhanced: 0.24, enhancedPerDepth: 0.012, enhancedPerLuck: 0.02,
   maxLuck: 8,
   signalDivision: 10, signalOwnedCore: 5, signalPerEmptyCore: 2, signalCapstone: 4, signalLogistics: 5, signalOverclock: 7,
@@ -575,17 +575,28 @@ function draftOverclock(build: BuildState, context: CacheContext, random: () => 
   return lead?.offer.key;
 }
 
-/**
- * The tier a card arrives at. `single` is the one-pick rule of station edition 12: with no second pick to fill a kit, each card
- * keeps the better of two rolls, and an ability for an empty slot (or over the neutral dash) arrives one tier higher, as a swap does.
- */
-function cardTier(random: () => number, offer: OfferBase, depth: number, luck: number, single = false): RarityTier {
-  const first = rollTier(random, depth, luck), rolled = single ? Math.max(first, rollTier(random, depth, luck)) : first;
-  const raised = offer.replaces || single && offer.kind === 'ability' && offer.class === 'core';
-  return Math.min(3, rolled + Number(!!raised)) as RarityTier;
+// Earlier checkpoints regenerate their spread from the seed, including both draws in editions 12 and 13.
+const LEGACY_RARITY = Object.freeze({
+  experimental: 0.01, experimentalPerDepth: 0.003, experimentalPerLuck: 0.004,
+  prototype: 0.07, prototypePerDepth: 0.007, prototypePerLuck: 0.035,
+  enhanced: 0.24, enhancedPerDepth: 0.012, enhancedPerLuck: 0.02,
+});
+
+function cardTier(random: () => number, offer: OfferBase, context: CacheContext): RarityTier {
+  const edition = context.dealerEdition ?? context.stationEdition ?? STATION_CATALOG_EDITION;
+  const depth = context.depth + (context.elite ? 3 : 0), luck = context.luck ?? 0;
+  const abilityCore = offer.kind === 'ability' && offer.class === 'core';
+  if (edition >= 14) {
+    const tier = rollTier(random, depth, luck, DRAFT_TUNING);
+    // Keep filling or swapping a slot worthwhile without promoting ordinary Enhanced rolls to Prototype.
+    return tier === 0 && (offer.replaces || abilityCore) ? 1 : tier;
+  }
+  const first = rollTier(random, depth, luck, LEGACY_RARITY);
+  const rolled = edition >= 12 ? Math.max(first, rollTier(random, depth, luck, LEGACY_RARITY)) : first;
+  return Math.min(3, rolled + Number(!!offer.replaces || edition >= 12 && abilityCore)) as RarityTier;
 }
-function rollTier(random: () => number, depth: number, luck: number): RarityTier {
-  const tuning = DRAFT_TUNING, d = Math.max(0, Math.min(18, depth)), l = Math.max(0, Math.min(tuning.maxLuck, luck));
+function rollTier(random: () => number, depth: number, luck: number, tuning: typeof DRAFT_TUNING | typeof LEGACY_RARITY): RarityTier {
+  const d = Math.max(0, Math.min(18, depth)), l = Math.max(0, Math.min(DRAFT_TUNING.maxLuck, luck));
   const experimental = tuning.experimental + d * tuning.experimentalPerDepth + l * tuning.experimentalPerLuck;
   const prototype = experimental + tuning.prototype + d * tuning.prototypePerDepth + l * tuning.prototypePerLuck;
   const enhanced = prototype + tuning.enhanced + d * tuning.enhancedPerDepth + l * tuning.enhancedPerLuck;
@@ -633,7 +644,7 @@ function holdLateMove(build: BuildState, context: CacheContext, offers: DraftOff
       const take = drawer(random, context.exclude ?? [], picked);
       while (take(candidates)) {
         const card = picked.at(-1)!;
-        const tier = scalable(card) ? cardTier(random, card, depth + (context.elite ? 3 : 0), context.luck ?? 0, context.single) : card.replaces ? 1 : 0;
+        const tier = scalable(card) ? cardTier(random, card, context) : card.replaces ? 1 : 0;
         const next = { ...card, tier };
         if (lockout && !levelableKeys(applyOffer(build, next)).length) continue;
         offers[at] = isNewHandling(next, build, context.supportForms ?? false) ? {...next, handlingHold:true} : next;
@@ -770,7 +781,7 @@ function toolHasTime(build: BuildState, source: StationId, edition: StationEditi
 /** Three cards (fewer only when the whole game has nothing left to offer). */
 export function draftCache(build: BuildState, context: CacheContext): readonly DraftOffer[] {
   if (!isValidBuildState(build) || !uint(context.seed)) throw new Error('Invalid cache draft');
-  const random = rng(context.seed), luck = context.luck ?? 0;
+  const random = rng(context.seed);
   const picked: OfferBase[] = [];
   let lead: string | undefined;
   if (isStationId(context.source)) {
@@ -828,8 +839,7 @@ export function draftCache(build: BuildState, context: CacheContext): readonly D
   const offers = picked.map((offer): DraftOffer => {
     if (offer.kind === 'overclock') return { ...offer, tier: rankOf(build, offer.target!).tier };
     if (!scalable(offer)) return { ...offer, tier: 0 };
-    // Trading away a Core is a real cost: the replacement always arrives at least one tier up.
-    return { ...offer, tier: cardTier(random, offer, context.depth + (context.elite ? 3 : 0), luck, context.single) };
+    return { ...offer, tier: cardTier(random, offer, context) };
   });
   if (context.elite && !offers.some((offer) => offer.tier >= 2)) {
     const index = offers.findIndex((offer) => scalable(offer));
@@ -850,7 +860,8 @@ export const openingDivision = (core: unknown): CoreDivisionId | undefined =>
  */
 export function draftStartingCache(seed: number, build: BuildState, exclude: readonly string[] = [], liaison?: CoreDivisionId, openingCore?: AbilityId): readonly DraftOffer[] {
   if (!isValidBuildState(build) || !uint(seed)) throw new Error('Invalid starting draft');
-  if (kitOf(build).tactical) return draftCache(build, { seed, depth: 0, source: defaultSignal(seed, 0, build, false, liaison), exclude });
+  // Legacy preset starts already have a Tactical and always used the original single roll.
+  if (kitOf(build).tactical) return draftCache(build, { seed, depth: 0, dealerEdition: 11, source: defaultSignal(seed, 0, build, false, liaison), exclude });
   const random = rng(seed), order = [...CORE_DIVISION_IDS];
   for (let index = order.length - 1; index > 0; index -= 1) {
     const swap = Math.floor(random() * (index + 1));

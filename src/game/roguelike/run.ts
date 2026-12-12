@@ -1,4 +1,4 @@
-import { STATIONS, isStationId, isStationEdition, stationsInEdition, STATION_LINKS, stationCard, isStationCardId, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey } from './stations';
+import { STATIONS, isStationId, isDealerEdition, isStationEdition, stationsInEdition, STATION_LINKS, stationCard, isStationCardId, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey } from './stations';
 import {isHandlingId,isModuleDecision,isHandlingForm} from './handlingVariants';
 import {possibleHazardWager} from './hazardWagers';
 import {HAZARD_KINDS,signalReward} from './types';
@@ -306,9 +306,9 @@ function validRunState(value: unknown, ignoreSignalDepth: boolean): value is Run
   // The dealing rules a run's Caches follow, kept apart from the transient signal so a bonus Cache or a room without a signal cannot lose them.
   if(Object.hasOwn(record,'dealerEdition')){
     const stamped=(record.signal as RunState['signal'])?.stationEdition;
-    if(record.version!==3||(record.dealerEdition!==10&&record.dealerEdition!==11&&record.dealerEdition!==12&&record.dealerEdition!==13)||(stamped!==undefined&&stamped!==record.dealerEdition))return false;
+    if(record.version!==3||!isDealerEdition(record.dealerEdition)||(stamped!==undefined&&stamped!==record.dealerEdition))return false;
   }
-  // Only an edition 12 or 13 run may pin or follow Firebreak and Kiln Door.
+  // Firebreak and Kiln Door can be pinned or followed from edition 12.
   const newLinks=Number(record.dealerEdition??(record.signal as RunState['signal'])?.stationEdition)>=12;
   if(Object.hasOwn(record,'recipePin')&&(record.version!==3||!stationLinks(newLinks?12:7).some(link=>link.id===record.recipePin)))return false;
   if(Object.hasOwn(record,'followUps')){
