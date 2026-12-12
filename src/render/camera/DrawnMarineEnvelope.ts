@@ -2,11 +2,12 @@ import * as T from 'three';
 
 const BANDS=160,STEP=.05,STRIDE=6;
 
+type RigidIsland = { offset:number; points:Float64Array };
 type SkinCache={
   geometry:T.BufferGeometry;position:T.BufferAttribute;skeleton:T.Skeleton;
   joints:T.BufferAttribute;weights:T.BufferAttribute;
   positionVersion:number;jointsVersion:number;weightsVersion:number;bindMatrix:T.Matrix4;
-  bound:Float64Array;offsets:Uint32Array;starts:Uint32Array;influences:Float64Array;weightSums:Float64Array;bones:number[];count:number;
+  rigid:RigidIsland[];bound:Float64Array;offsets:Uint32Array;starts:Uint32Array;influences:Float64Array;weightSums:Float64Array;bones:number[];count:number;
 };
 
 /** Current deformed pose, sampled after ability/socket posing. Presentation only.
@@ -25,16 +26,35 @@ export class DrawnMarineEnvelope {
   private readonly boneTransform=new T.Matrix4();
   private readonly projectedBone=new T.Matrix4();
   private readonly skinCaches=new WeakMap<T.SkinnedMesh,SkinCache>();
+  private readonly rigidCaches=new WeakMap<T.BufferAttribute,{version:number;points:Float64Array}>();
   private projectedBones=new Float64Array(0);
   count=0;
   private readonly visit=(object:T.Object3D)=>{
     if(!(object instanceof T.Mesh)||!object.geometry.attributes.position)return;
     if(object instanceof T.SkinnedMesh){if(this.captureSkin(object))return;object.skeleton.update();}
-    // Rigid attachments can have thousands of vertices. Compose the two
-    // affine transforms once, still visiting every position (including seams).
+    // Rigid attachments repeat many positions at UV and normal seams.
     const position=object.geometry.attributes.position;
     if(object.getVertexPosition===T.Mesh.prototype.getVertexPosition&&!object.morphTargetInfluences?.length){
       const m=this.cameraFromMesh.multiplyMatrices(this.cameraFromWorld,object.matrixWorld).elements;
+      if(position instanceof T.BufferAttribute && position.count>=256){
+        let cached=this.rigidCaches.get(position);
+        if(!cached||cached.version!==position.version){
+          const points:number[]=[],seen=new Set<string>();
+          for(let i=0;i<position.count;i++){
+            const x=position.getX(i),y=position.getY(i),z=position.getZ(i),key=`${x}/${y}/${z}`;
+            if(seen.has(key))continue;
+            seen.add(key);points.push(x,y,z);
+          }
+          cached={version:position.version,points:new Float64Array(points)};
+          this.rigidCaches.set(position,cached);
+        }
+        const points=cached.points;
+        for(let i=0;i<points.length;i+=3){
+          const x=points[i],y=points[i+1],z=points[i+2];
+          this.addCoordinates(m[0]*x+m[4]*y+m[8]*z+m[12],m[1]*x+m[5]*y+m[9]*z+m[13],m[2]*x+m[6]*y+m[10]*z+m[14]);
+        }
+        return;
+      }
       for(let i=0;i<position.count;i++){
         const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
         this.addCoordinates(m[0]*x+m[4]*y+m[8]*z+m[12],m[1]*x+m[5]*y+m[9]*z+m[13],m[2]*x+m[6]*y+m[10]*z+m[14]);
@@ -59,7 +79,7 @@ export class DrawnMarineEnvelope {
       cache.positionVersion!==position.version||cache.jointsVersion!==joints.version||cache.weightsVersion!==weights.version||!cache.bindMatrix.equals(mesh.bindMatrix)){
       const bound=new Float64Array(position.count*3),offsets=new Uint32Array(position.count*4);
       const starts=new Uint32Array(position.count+1),influences=new Float64Array(position.count*4),weightSums=new Float64Array(position.count);
-      const bones=new Set<number>(),seen=new Set<string>();
+      const bones=new Set<number>(),seen=new Set<string>(),islands=new Map<number,number[]>();
       let next=0,count=0;
       for(let i=0;i<position.count;i++){
         this.vertex.fromBufferAttribute(position,i).applyMatrix4(mesh.bindMatrix);
@@ -79,11 +99,20 @@ export class DrawnMarineEnvelope {
         if(seen.has(key)){next=first;continue;}
         seen.add(key);
         for(let j=first;j<next;j++)bones.add(offsets[j]/12);
+        if(next===first+1 && influences[first]===1){
+          const offset=offsets[first];
+          let points=islands.get(offset);
+          if(!points){points=[];islands.set(offset,points);}
+          points.push(this.vertex.x,this.vertex.y,this.vertex.z);
+          next=first;
+          continue;
+        }
         const p=count*3;bound[p]=this.vertex.x;bound[p+1]=this.vertex.y;bound[p+2]=this.vertex.z;
         starts[count]=first;weightSums[count++]=total;
       }
       starts[count]=next;
-      cache={geometry,position,skeleton:mesh.skeleton,joints,weights,positionVersion:position.version,jointsVersion:joints.version,weightsVersion:weights.version,bindMatrix:mesh.bindMatrix.clone(),bound,offsets,starts,influences,weightSums,bones:[...bones],count};
+      const rigid=Array.from(islands,([offset,points])=>({offset,points:new Float64Array(points)}));
+      cache={geometry,position,skeleton:mesh.skeleton,joints,weights,positionVersion:position.version,jointsVersion:joints.version,weightsVersion:weights.version,bindMatrix:mesh.bindMatrix.clone(),rigid,bound:bound.slice(0,count*3),offsets:offsets.slice(0,next),starts:starts.slice(0,count+1),influences:influences.slice(0,next),weightSums:weightSums.slice(0,count),bones:[...bones],count};
       this.skinCaches.set(mesh,cache);
     }
     const bones=mesh.skeleton.bones,inverses=mesh.skeleton.boneInverses;
@@ -99,19 +128,20 @@ export class DrawnMarineEnvelope {
       this.projectedBones[offset+8]=source[2];this.projectedBones[offset+9]=source[6];this.projectedBones[offset+10]=source[10];this.projectedBones[offset+11]=source[14];
     }
     const {bound,offsets,starts,influences,weightSums}=cache,transforms=this.projectedBones;
+    // Most armor vertices have one unit influence. Hoist their transform
+    // out of the vertex loop without changing any coordinates or depth bins.
+    for(const {offset:m,points} of cache.rigid){
+      const xx=transforms[m],xy=transforms[m+1],xz=transforms[m+2],tx=transforms[m+3];
+      const yx=transforms[m+4],yy=transforms[m+5],yz=transforms[m+6],ty=transforms[m+7];
+      const zx=transforms[m+8],zy=transforms[m+9],zz=transforms[m+10],tz=transforms[m+11];
+      for(let j=0;j<points.length;j+=3){
+        const x=points[j],y=points[j+1],z=points[j+2];
+        this.addCoordinates(xx*x+xy*y+xz*z+tx,yx*x+yy*y+yz*z+ty,zx*x+zy*y+zz*z+tz);
+      }
+    }
     for(let i=0;i<cache.count;i++){
       const p=i*3,x=bound[p],y=bound[p+1],z=bound[p+2];
-      // Rigid armor islands have a single unit influence. Read their already
-      // composed camera transform directly, keeping the same bins and vertices.
       const first=starts[i],end=starts[i+1];
-      if(end===first+1&&influences[first]===1){
-        const m=offsets[first];
-        this.addCoordinates(
-          transforms[m]*x+transforms[m+1]*y+transforms[m+2]*z+transforms[m+3],
-          transforms[m+4]*x+transforms[m+5]*y+transforms[m+6]*z+transforms[m+7],
-          transforms[m+8]*x+transforms[m+9]*y+transforms[m+10]*z+transforms[m+11]);
-        continue;
-      }
       // Three applies bindMatrixInverse/world/camera after the weighted sum.
       // Retain its fixed translation even when source weights do not sum to one.
       let px=(1-weightSums[i])*post[12],py=(1-weightSums[i])*post[13],pz=(1-weightSums[i])*post[14];
