@@ -4,7 +4,7 @@ type TimerExtension = {
 };
 const SAMPLE_INTERVAL = 16;
 
-/** Sparse, asynchronous GPU frame samples for adaptive resolution; never blocks or reads pixels. */
+/** Sparse, asynchronous GPU frame samples for diagnostics; never blocks or reads pixels. */
 export class GpuFrameTimer {
   private readonly extension: TimerExtension | null;
   private readonly pending: Array<WebGLQuery | null> = Array(8).fill(null);
@@ -38,7 +38,7 @@ export class GpuFrameTimer {
     if (!enabled) this.clear();
   }
 
-  /** Poll only completed results. Invalid disjoint samples never reach the resolution controller. */
+  /** Poll only completed results. Drop invalid disjoint samples. */
   poll(): number | undefined {
     if (!this.enabledValue || !this.extension || this.disposed || this.gl.isContextLost()) return undefined;
     // Keep sample expiry on the frame clock, but only query driver state

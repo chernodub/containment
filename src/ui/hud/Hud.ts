@@ -73,7 +73,12 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
     const nodes = Object.fromEntries(ids.map(id => [id, el(id)])) as Record<typeof ids[number], HTMLElement>;
     // Font/content/CSS changes can resize a panel without resizing the canvas.
     // Observe those edges once; ordinary projection frames keep the cached fast path.
-    const panelResize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {layoutDirty = true;}) : null;
+    let coachingLayout: {dock: DOMRect; width: number; height: number; revision: number} | undefined;
+    const panelResize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+        layoutDirty = true;
+        coachingLayout = undefined;
+    }) : null;
+    panelResize?.observe(nodes['room-objective']);
     for (const panel of document.querySelectorAll('#action-bar,.vitals,#status-hud,#radar-hud,#boss-hud')) panelResize?.observe(panel);
     const text = (id: typeof ids[number], value: string) => {
         if (nodes[id].textContent !== value) {
@@ -88,6 +93,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         const shown = iconic ? `${iconic.picture}|${iconic.key ?? ''}|${iconic.mark}|${sentence}` : sentence;
         if (node.dataset.drawn === shown) return;
         node.dataset.drawn = shown;
+        coachingLayout = undefined;
         layoutDirty = true;
         if (!iconic) {node.removeAttribute('data-iconic'); node.textContent = sentence; return;}
         node.dataset.iconic = '';
@@ -724,9 +730,15 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         objectiveNode.classList.toggle('anchored-objective', !!anchored || coaching);
         objectiveNode.classList.toggle('coaching-objective', coaching);
         if (coaching) {
-            const dockTop = el('action-bar').getBoundingClientRect().top;
-            const width = objectiveNode.offsetWidth;
-            const height = objectiveNode.offsetHeight;
+            // The actors move every tick, but measuring the same caption and bar
+            // after HUD writes would synchronously lay out the document again.
+            const revision = hudLayoutRevision();
+            if (!panelResize || !coachingLayout || coachingLayout.revision !== revision) {
+                coachingLayout = {dock: el('action-bar').getBoundingClientRect(),
+                    width: objectiveNode.offsetWidth, height: objectiveNode.offsetHeight, revision};
+            }
+            const {dock, width, height} = coachingLayout;
+            const dockTop = dock.top;
             const marine = renderer.playerScreenBounds(game.player.radius);
             let side = '';
             let left = (innerWidth - width) / 2;
@@ -745,16 +757,16 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
                 }
             }
             if (!side) {
-                const dock = el('action-bar').getBoundingClientRect();
                 const clearSlot = [left, dock.left, dock.right - width].find(x => x >= 16 && x + width <= innerWidth - 16
                     && clears(x, top, marine) && (!hasTargetBounds || clears(x, top, actorBounds)));
                 if (clearSlot !== undefined) left = clearSlot;
                 objectiveNode.classList.toggle('coaching-obstructed', clearSlot === undefined);
             } else objectiveNode.classList.remove('coaching-obstructed');
-            objectiveNode.dataset.leader = side;
+            if (objectiveNode.dataset.leader !== side) objectiveNode.dataset.leader = side;
             objectiveNode.style.left = `${left}px`;
             objectiveNode.style.top = `${top}px`;
         } else {
+            coachingLayout = undefined;
             objectiveNode.classList.remove('coaching-obstructed');
         }
         if (!coaching && anchored) {

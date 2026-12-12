@@ -69,10 +69,8 @@ export function setGraphicSurfaceTuning(partial: Partial<GraphicSurfaceTuning>):
 
 const declarations = /* glsl */ `
 uniform float graphicEnabled;
-uniform float graphicMarine;
 uniform vec4 graphicResponse;
 uniform vec2 graphicNormalGain;
-uniform vec2 graphicSurfaceKind;
 uniform float graphicStrength;
 uniform vec3 graphicActorBase;
 uniform float graphicShadowPlane;
@@ -145,10 +143,11 @@ const directResponse = ShaderChunk.lights_physical_pars_fragment.replace(
   reflectedLight.directDiffuse += graphicIrradiance * BRDF_Lambert( material.diffuseContribution );`,
 );
 const directCall = 'if ( directLight.visible ) { RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }';
+// Keep Three's static indexing for the four aperture slots and any shadow
+// samplers. The rest of the pool has a single response and no sampler array.
+// One compact loop avoids inlining a complete physical BRDF per transient light.
+const pointLoop = /#pragma unroll_loop_start\s*for \( int i = 0; i < NUM_POINT_LIGHTS; i \+\+ \) \{[\s\S]*?#pragma unroll_loop_end/;
 const minorPointResponse = /* glsl */ `
-// The first four point slots are authored practicals. Minor pooled flashes and
-// status lights retain colored diffuse energy but skip GGX/DFG texture work.
-#if UNROLLED_LOOP_INDEX >= 4
  if ( directLight.visible ) {
   if (graphicEnabled > .5) {
    float graphicMinorDot = saturate(dot(geometryNormal, directLight.direction));
@@ -158,10 +157,31 @@ const minorPointResponse = /* glsl */ `
    RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   }
  }
-#else
- ${directCall}
-#endif
 `;
+function compactPointLoop(loop: string): string {
+  if (!loop.includes(directCall)) return loop;
+  const fallback = loop.replace(directCall, `
+    #if UNROLLED_LOOP_INDEX >= 4
+    ${minorPointResponse}
+    #else
+    ${directCall}
+    #endif`);
+  return `
+    #if NUM_POINT_LIGHTS > 4 && NUM_POINT_LIGHT_SHADOWS == 0
+    ${loop.replace('NUM_POINT_LIGHTS', '4')}
+    for (int slot = 4; slot < NUM_POINT_LIGHTS; ++slot) {
+      pointLight = pointLights[slot];
+      if (pointLight.color == vec3(0.0)) continue;
+      vec3 delta = pointLight.position - geometryPosition;
+      if (pointLight.distance > 0.0 && dot(delta, delta) > pointLight.distance * pointLight.distance * 1.0001) continue;
+      getPointLightInfo(pointLight, geometryPosition, directLight);
+      ${minorPointResponse}
+    }
+    #else
+    ${fallback}
+    #endif
+  `;
+}
 const mapResponse = ShaderChunk.map_fragment
   .replace('diffuseColor *= sampledDiffuseColor;', `
   float graphicMapLuma = dot(sampledDiffuseColor.rgb, vec3(.2126, .7152, .0722));
@@ -220,16 +240,22 @@ export function patchGraphicSurface(material: MeshStandardMaterial): void {
   // explicit actor shader family instead of flattening every owned material.
   let shadowPlane = shadowPlanes.get(material);
   if (!shadowPlane) { shadowPlane = { value: .30 }; shadowPlanes.set(material, shadowPlane); }
-  const kind = { value: new Vector2(key.includes(':actor-surface-') ? 1 : 0,
-    /floor|deck/.test(material.name)||material.userData.floorDressing===true ? 1 : 0) };
+  // These choices are fixed for the lifetime of this material. In particular,
+  // keep the actor lighting bands out of room pixels and GGX out of deck pixels.
+  const actor = key.includes(':actor-surface-') ? 1 : 0;
+  const deck = /floor|deck/.test(material.name) || material.userData.floorDressing === true ? 1 : 0;
+  const marine = material.userData.containmentMarineSurface ? 1 : 0;
+  const kind = `const vec2 graphicSurfaceKind = vec2(${actor}.0, ${deck}.0);
+const float graphicMarine = ${marine}.0;
+`;
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer);
     Object.assign(shader.uniforms, {
-      graphicEnabled: enabled, graphicMarine:{value:material.userData.containmentMarineSurface?1:0}, graphicResponse: response,
-      graphicNormalGain: normalGain, graphicSurfaceKind: kind,
+      graphicEnabled: enabled, graphicResponse: response,
+      graphicNormalGain: normalGain,
       graphicStrength: strength, graphicActorBase: actorBase, graphicShadowPlane: shadowPlane,
     });
-    shader.fragmentShader = declarations + shader.fragmentShader
+    shader.fragmentShader = kind + declarations + shader.fragmentShader
       .replace('#include <map_fragment>', authoredMapResponse)
       .replace('#include <normal_fragment_begin>', safeNormalBegin)
       .replace('#include <normal_fragment_maps>', normals)
@@ -240,9 +266,7 @@ export function patchGraphicSurface(material: MeshStandardMaterial): void {
       .replace('deckGrain*roomFloorPattern.w', 'deckGrain*roomFloorPattern.w*mix(1.0,.55,graphicEnabled*graphicStrength)')
       .replace('vec3(.002,.0023,.0023)*deckScratch', 'vec3(.002,.0023,.0023)*deckScratch*mix(1.0,.55,graphicEnabled*graphicStrength)')
       .replace('deckGrain*.008', 'deckGrain*.008*mix(1.0,.55,graphicEnabled*graphicStrength)')
-      // LocalLightShading expands point → spot → directional loops first. Only
-      // its first direct call belongs to point lights; later calls stay intact.
-      .replace(directCall, minorPointResponse)
+      .replace(pointLoop, compactPointLoop)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float graphicRoughnessFloor = mix(.14, .22, graphicSurfaceKind.y);
         graphicRoughnessFloor = mix(graphicRoughnessFloor, .56, graphicSurfaceKind.x);
@@ -321,6 +345,6 @@ export function patchGraphicSurface(material: MeshStandardMaterial): void {
         reflectedLight.indirectSpecular = graphicFiniteVec3(reflectedLight.indirectSpecular);
         totalEmissiveRadiance = graphicFiniteVec3(totalEmissiveRadiance);`);
   };
-  material.customProgramCacheKey = () => `${key}:${material.userData.containmentMarineSurface ? "graphic-surface-hero19" : "graphic-surface-v5"}`;
+  material.customProgramCacheKey = () => `${key}:${marine ? "graphic-surface-hero19" : "graphic-surface-v5"}:${actor}:${deck}`;
   material.needsUpdate = true;
 }

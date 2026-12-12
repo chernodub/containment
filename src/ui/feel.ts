@@ -13,6 +13,8 @@ export class GameFeel {
   private hadThreats = false;
 
   setEnabled(value: boolean): void { if (this.enabled !== value) this.reset(); this.enabled = value; }
+  // Hold on the impact pose during hit-stop, even if a partial tick was pending.
+  get interpolation(): number { return this.stopMs > 0 ? 1 : Math.min(1, this.remainder / PRESENTATION_STEP_MS); }
   get renderScale(): number {return this.enabled && this.slowMs > 0 ? .3 : 1;}
   get snapshot() { return {hitStopMs: this.stopMs, slowMotionMs: this.slowMs, remainderMs: this.remainder}; }
   reset(): void { this.stopMs = this.slowMs = this.remainder = 0; this.slowArmed = false; this.hadThreats = false; }

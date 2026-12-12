@@ -103,6 +103,14 @@ export class PostPipeline {
   readonly distortion = new DistortionField();
   readonly adaptive = new AdaptiveResolution();
   gpuTimer?: GpuFrameTimer;
+  private diagnosticFrames = 0;
+  // Adaptive resolution consumes presentation intervals. Only sample GPU
+  // queries while someone is reading the public performance diagnostics.
+  private observePerformance() {
+    if (!this.diagnosticFrames) this.gpuTimer?.setEnabled(this.adaptive.enabled);
+    this.diagnosticFrames = 120;
+    return this.diagnostics;
+  }
   get diagnostics() { return { adaptiveScale:this.adaptive.scale, adaptive:this.adaptive.snapshot, gpu:this.gpuTimer?.snapshot, softParticles:this.softDepth.diagnostics }; }
   /** Borrowed current scene depth for the native-resolution occlusion silhouette. */
   get sceneDepthTexture(): DepthTexture | null { return this.resources?.scene.depthTexture ?? null; }
@@ -171,7 +179,7 @@ export class PostPipeline {
     private readonly renderer: WebGLRenderer,
     private readonly scene: Scene,
     private camera: Camera,
-  ) { this.softDepth=new SoftParticleDepth(renderer);this.releaseGeometryClear=installGeometryClearPolicy(renderer);setRenderDiagnostics(()=>this.diagnostics);this.distortion.setEnabled(false); if(renderer.getContext){const gl=renderer.getContext() as WebGL2RenderingContext;this.gpuTimer=new GpuFrameTimer(gl);this.discardTargetColor.push(gl.COLOR_ATTACHMENT0);this.discardScreenColor.push(gl.COLOR);} }
+  ) { this.softDepth=new SoftParticleDepth(renderer);this.releaseGeometryClear=installGeometryClearPolicy(renderer);setRenderDiagnostics(()=>this.observePerformance());this.distortion.setEnabled(false); if(renderer.getContext){const gl=renderer.getContext() as WebGL2RenderingContext;this.gpuTimer=new GpuFrameTimer(gl);this.discardTargetColor.push(gl.COLOR_ATTACHMENT0);this.discardScreenColor.push(gl.COLOR);} }
 
   /** Borrowed flame/smoke meshes keep their existing preparation/atlas hooks. */
   bindSoftParticles(meshes:readonly Mesh[], receive:(depth:DepthTexture|null)=>void, enabled:()=>boolean, needsDepth:(mesh:Mesh)=>boolean=()=>true):void {
@@ -195,7 +203,7 @@ export class PostPipeline {
     this.tier = tier;
     this.adaptive.setEnabled(tier==='high'&&options.adaptiveResolution&&options.resolutionScale===1);
     resized ||= previousScale!==this.adaptive.scale;
-    this.gpuTimer?.setEnabled(tier==='high'&&options.adaptiveResolution&&options.resolutionScale===1);
+    this.gpuTimer?.setEnabled(this.diagnosticFrames > 0 && this.adaptive.enabled);
     setGraphicShadingEnabled(options.stylizedShading);
     setSurfacePaintDetail(tier==='high');
     this.distortion.setEnabled(tier === 'high' && options.distortion);
@@ -241,11 +249,16 @@ export class PostPipeline {
   render(dt: number, frameMs?: number): void {
     if (this.disposed) return;
     const target = this.renderer.getRenderTarget();
+    if(frameMs!==undefined) { const previous=this.adaptive.scale;this.adaptive.update(frameMs);if(previous!==this.adaptive.scale)this.resizeResources(); }
+    if (!this.diagnosticFrames) return this.renderTo(dt, target, false);
     this.ensureGpuTimer();
     this.gpuTimer?.poll();
-    if(frameMs!==undefined) { const previous=this.adaptive.scale;this.adaptive.update(frameMs);if(previous!==this.adaptive.scale)this.resizeResources(); }
     this.gpuTimer?.beginFrame();
-    try { this.renderTo(dt, target, false); } finally { this.gpuTimer?.endFrame(); }
+    try { this.renderTo(dt, target, false); }
+    finally {
+      this.gpuTimer?.endFrame();
+      if (--this.diagnosticFrames === 0) this.gpuTimer?.setEnabled(false);
+    }
   }
 
   /** Compiles every post shader and draws a complete offscreen warm frame. */

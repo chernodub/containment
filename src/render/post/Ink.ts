@@ -32,9 +32,11 @@ float inkCoverage(vec2 uv, float depth, vec4 center) {
  inkBackdropLuma=1.0;
  combatSilhouette=0.;
  inkWearLine=0.0;
- center.w=floor(center.w+.5);
- float centerRegion=floor(center.w/8.0);center.w=mod(center.w,8.0);
- if(inkMode<.5||center.z<.5||center.w<.5||center.w>6.5||abs(center.z-floor(center.z+.5))>.01||abs(center.w-floor(center.w+.5))>.01)return 0.0;
+ // The unfiltered RGBA8 geometry buffer always returns whole byte IDs.
+ // Low three bits store the class, high five the region (255 is excluded).
+ uint packedId=uint(center.w+.5);
+ float centerRegion=float(packedId>>3u);center.w=float(packedId&7u);
+ if(inkMode<.5||center.z<.5||center.w<.5||center.w>6.5)return 0.0;
  bool actor=center.w>2.5;
  bool floorSurface=center.w<1.5;
  if(floorSurface)return 0.0;
@@ -52,15 +54,12 @@ float inkCoverage(vec2 uv, float depth, vec4 center) {
   float a=float(i)*.7853981634;
   vec2 offset=vec2(cos(a),sin(a))*inkPixel*width;
   vec2 q=clamp(uv+offset,inkPixel,1.0-inkPixel);
-  vec4 neighbor=texture2D(tGeometry,q);neighbor.zw*=255.0;neighbor.w=mod(floor(neighbor.w+.5),8.0);
-  // Identity compares exact normalized-byte integers, never color/luminance edges.
+  vec4 neighbor=texture2D(tGeometry,q);
+  neighbor.z*=255.0;
+  neighbor.w=float(uint(neighbor.w*255.0+.5)&7u);
   float different=step(.5,abs(center.z-neighbor.z));
-  float surface=step(.5,neighbor.z)*step(1.0,neighbor.w)*step(neighbor.w,6.5);
-  surface*=1.0-step(.01,abs(neighbor.z-floor(neighbor.z+.5)));
-  surface*=1.0-step(.01,abs(neighbor.w-floor(neighbor.w+.5)));
-  // Cleared background is class 0. Excluded/priority overlays remain class 255,
-  // so silhouettes close against empty space without drawing over danger.
-  surface=max(surface,1.0-step(.5,neighbor.w));
+  // Silhouettes close against clear pixels but never against priority overlays.
+  float surface=(neighbor.w==0.0 || (neighbor.w<7.0 && neighbor.z>.5))?1.0:0.0;
   // Actor silhouettes depend only on identity. Avoid eight unused depth reads
   // and position reconstructions; major actor creases have their own kernel.
   if(actor) {

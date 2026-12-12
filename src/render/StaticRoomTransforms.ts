@@ -16,3 +16,13 @@ export function freezeStaticRoom(root: Object3D): void {
     if (force) update.call(this, true);
   };
 }
+
+/** Three normally updates even invisible subtrees. Preparation proxies and
+ * the title cast are independent of combat poses. Explicit refreshes still
+ * reach every child during asset preparation and graphics recovery. */
+export function skipHiddenTransforms(root: Object3D): void {
+  const update = root.updateMatrixWorld;
+  root.updateMatrixWorld = function(force?: boolean): void {
+    if (this.visible || force) update.call(this, force);
+  };
+}

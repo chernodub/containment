@@ -150,7 +150,7 @@ const rankBoneMatrices: T.Matrix4[] = [];
 const rankBindVertex = new T.Vector4();
 const rankPoint = new T.Vector3();
 
-function fitRankBounds(mesh: T.SkinnedMesh, bounds: T.Box3, sphere: T.Sphere): void {
+function fitSkinBounds(mesh: T.SkinnedMesh, bounds: T.Box3, sphere?: T.Sphere): void {
   const point = rankPoint;
   const positions = mesh.geometry.getAttribute('position');
   const joints = mesh.geometry.getAttribute('skinIndex');
@@ -181,9 +181,21 @@ function fitRankBounds(mesh: T.SkinnedMesh, bounds: T.Box3, sphere: T.Sphere): v
     } else {
       mesh.getVertexPosition(index, point);
     }
+    if (sphere) sphere.expandByPoint(point);
+    else point.applyMatrix4(mesh.matrixWorld);
     bounds.expandByPoint(point);
-    sphere.expandByPoint(point);
   }
+}
+
+/** As with Box3.expandByObject(mesh, true), include any attachments. For a
+ * leaf skin reuse the current palette instead of rebuilding it per vertex. */
+export function expandCorpseBounds(mesh: T.SkinnedMesh, bounds: T.Box3): void {
+  if (mesh.children.length || !mesh.geometry.hasAttribute('position')) {
+    bounds.expandByObject(mesh, true);
+    return;
+  }
+  mesh.updateWorldMatrix(false, false);
+  fitSkinBounds(mesh, bounds);
 }
 
 function select(skin: CreatureSkin, rank: Rank, force = false): void {
@@ -197,7 +209,7 @@ function select(skin: CreatureSkin, rank: Rank, force = false): void {
   const mesh = skin.mesh;
   const bounds = (mesh.boundingBox ??= new T.Box3()).makeEmpty();
   const sphere = (mesh.boundingSphere ??= new T.Sphere()).makeEmpty();
-  fitRankBounds(mesh, bounds, sphere);
+  fitSkinBounds(mesh, bounds, sphere);
   skin.mesh.updateWorldMatrix(true, false);
   const root = skin.root;
   const toRoot = root.matrixWorld.clone().invert().multiply(skin.mesh.matrixWorld);

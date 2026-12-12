@@ -34,7 +34,7 @@ import type {GraphicsTier} from '../render/FrameBudget';
 import {ENEMY_ATTACK_SHAPES} from '../game/enemies/attackShapes';
 import {canTraverseExpedition} from '../game/world/expeditionGeometry';
 import {hasClearExpeditionShot} from '../game/world/expeditionGeometry';
-import {enemyShotRadius} from '../game/combat/enemyContact';
+import {aimPointer} from '../aimPointer';
 import {ABILITY_CATALOG} from '../game/abilities/catalog';
 import type {PlacementPreviewState, PlacementPreviewPoint, PlacementAbility} from '../render/abilities/PlacementPreview';
 import type {ScreenBox} from './hud/weaponInput';
@@ -296,23 +296,10 @@ export function readPlacementPreview(game: DepthGame, aim: {x:number;y:number} |
   return true;
 }
 
-type AimTarget={id:number;x:number;y:number;radius:number};
-const aimScratch=new WeakMap<DepthRenderer,{pool:AimTarget[];live:AimTarget[]}>();
 /** Reuse native torso picking so preview and the next physical F press share an aim. */
 export function placementPointer(renderer: DepthRenderer, game: DepthGame, x:number, y:number): {x:number;y:number}|null {
   if(typeof renderer.pointer!=='function') return null;
-  let scratch=aimScratch.get(renderer);
-  if(!scratch){scratch={pool:Array.from({length:128},()=>({id:0,x:0,y:0,radius:0})),live:[]};aimScratch.set(renderer,scratch);}
-  let count=0;
-  for(const target of game.targets()) {
-    if(count===scratch.pool.length) break;
-    if(!hasClearExpeditionShot(game.geometry,game.player,target)) continue;
-    const entry=scratch.pool[count],enemy=target.id>0?game.enemies.getSnapshot(target.id):undefined;
-    entry.id=target.id;entry.x=target.x;entry.y=target.y;entry.radius=enemy?enemyShotRadius(enemy.type,enemy.elite,enemy.radius,enemy.champion):target.radius;
-    scratch.live[count++]=entry;
-  }
-  scratch.live.length=count;
-  const point=renderer.pointer(x,y,scratch.live);
+  const point=aimPointer(renderer,game,x,y);
   return point&&Number.isFinite(point.x)&&Number.isFinite(point.y)?point:null;
 }
 

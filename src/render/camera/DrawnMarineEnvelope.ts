@@ -101,10 +101,21 @@ export class DrawnMarineEnvelope {
     const {bound,offsets,starts,influences,weightSums}=cache,transforms=this.projectedBones;
     for(let i=0;i<cache.count;i++){
       const p=i*3,x=bound[p],y=bound[p+1],z=bound[p+2];
+      // Rigid armor islands have a single unit influence. Read their already
+      // composed camera transform directly, keeping the same bins and vertices.
+      const first=starts[i],end=starts[i+1];
+      if(end===first+1&&influences[first]===1){
+        const m=offsets[first];
+        this.addCoordinates(
+          transforms[m]*x+transforms[m+1]*y+transforms[m+2]*z+transforms[m+3],
+          transforms[m+4]*x+transforms[m+5]*y+transforms[m+6]*z+transforms[m+7],
+          transforms[m+8]*x+transforms[m+9]*y+transforms[m+10]*z+transforms[m+11]);
+        continue;
+      }
       // Three applies bindMatrixInverse/world/camera after the weighted sum.
       // Retain its fixed translation even when source weights do not sum to one.
       let px=(1-weightSums[i])*post[12],py=(1-weightSums[i])*post[13],pz=(1-weightSums[i])*post[14];
-      for(let j=starts[i],end=starts[i+1];j<end;j++){
+      for(let j=first;j<end;j++){
         const weight=influences[j],m=offsets[j];
         px+=weight*(transforms[m]*x+transforms[m+1]*y+transforms[m+2]*z+transforms[m+3]);
         py+=weight*(transforms[m+4]*x+transforms[m+5]*y+transforms[m+6]*z+transforms[m+7]);
