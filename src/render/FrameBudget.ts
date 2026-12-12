@@ -1,20 +1,41 @@
 let renderDiagnostics: (()=>unknown) | undefined;
 /** Presentation diagnostics are folded into the existing public performance snapshot. */
 export function setRenderDiagnostics(provider?:()=>unknown):void { renderDiagnostics=provider; }
-/** Cap presentation at 60 Hz while retaining elapsed time on 120/144 Hz displays. */
+/** Follow display callbacks up to 120 Hz in combat. Other screens keep their
+ * existing ceiling. Carry fractional time on faster displays without issuing
+ * catch-up draws after a stall or throwing away simulation time. */
 export class FramePacer {
- private previous:number|null=null;private credit=0;private sinceRender=0;
- reset(){this.previous=null;this.credit=this.sinceRender=0;}
- sample(now:number):number|null{
-  if(this.previous===null){this.previous=now;return 1/60;}
-  const elapsed=Math.max(0,(now-this.previous)/1000);this.previous=now;
-  this.credit+=elapsed;this.sinceRender+=elapsed;
-  // RAF timestamps on high-refresh desktops jitter around the 60 Hz boundary.
-  // Permit at most2ms of early presentation and carry that debt; clamping it
-  // away produces repeated25ms/8ms pairs despite a healthy60fps average.
-  if(this.credit<1/60-.002)return null;
-  const dt=this.sinceRender;this.sinceRender=0;this.credit=elapsed>.1?0:(this.credit-1/60)%(1/60);return dt;
- }
+  private previous: number | null = null;
+  private next = 0;
+  private period = 0;
+  private fastUntil = 0;
+  private fastSamples = 0;
+
+  get highRefresh(): boolean { return this.previous !== null && this.previous < this.fastUntil; }
+
+  reset(): void {
+    this.previous = null;
+    this.next = this.fastUntil = this.fastSamples = 0;
+  }
+
+  sample(now: number, combat = true): number | null {
+    const period = 1000 / (combat ? 120 : 60);
+    if (this.previous === null || this.period !== period) {
+      this.next = now;
+      this.period = period;
+      this.fastUntil = this.fastSamples = 0;
+    }
+    // Carry up to 2 ms of early presentation across jittery refresh boundaries.
+    if (now < this.next - 2) return null;
+    const elapsed = this.previous === null ? period : Math.max(0, now - this.previous);
+    // A single short interval after a late callback is common even at 60 Hz.
+    // Wait for a sustained cadence and bridge intermittent missed refreshes.
+    this.fastSamples = combat && this.previous !== null && elapsed < 15 ? this.fastSamples + 1 : 0;
+    if (this.fastSamples >= 2) this.fastUntil = now + 250;
+    this.previous = now;
+    this.next = (now - this.next >= period ? now : this.next) + period;
+    return elapsed / 1000;
+  }
 }
 export type GraphicsTier='high'|'low';
 

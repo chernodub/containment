@@ -26,77 +26,71 @@ vec3 inkNormal(vec2 e) {
  if(n.z<0.0)n.xy=(1.0-abs(n.yx))*sign(n.xy);
  return normalize(n);
 }
-float inkBackdropLuma=1.0;
 float combatSilhouette=0.;
-float inkCoverage(vec2 uv, float depth, vec4 center) {
- inkBackdropLuma=1.0;
- combatSilhouette=0.;
- inkWearLine=0.0;
- center.w=floor(center.w+.5);
- float centerRegion=floor(center.w/8.0);center.w=mod(center.w,8.0);
- if(inkMode<.5||center.z<.5||center.w<.5||center.w>6.5||abs(center.z-floor(center.z+.5))>.01||abs(center.w-floor(center.w+.5))>.01)return 0.0;
- bool actor=center.w>2.5;
- bool floorSurface=center.w<1.5;
- if(floorSurface)return 0.0;
- // Low's silhouette path performs no normal comparisons.
- float width=actor?inkStyle.x:inkStyle.y;
- // SHADER25: every actor class carries the marine's crisp contour weight.
- if(actor)width*=1.12;
- float committedLevel=center.w>=4.0&&center.w<=6.0?texture2D(combatOutlineIds,vec2((center.z+.5)/256.,.5)).r:0.0;
- bool committed=committedLevel>.004;
- width=mix(width,2.0,committedLevel);
- vec3 p=viewPosition(uv,depth);
- float edge=0.0,crease=0.0;
- vec3 normal=vec3(0.0,0.0,1.0);if(inkMode>1.5)normal=inkNormal(center.xy);
+// Sample only the identity channels for actor silhouettes and authored seams.
+// Keep the two kernels separate: silhouettes reach further than plate seams.
+void actorInk(vec2 uv, uvec2 center, out float edge, out float crease) {
+ uint kind = center.y & 7u;
+ uint region = center.y >> 3u;
+ float committed = kind >= 4u ? texelFetch(combatOutlineIds, ivec2(int(center.x), 0), 0).r : 0.;
+ float width = mix(inkStyle.x * 1.12, 2., committed);
+ edge = crease = 0.;
+ for (int i = 0; i < 8; ++i) {
+  float a = float(i) * .7853981634;
+  vec2 q = clamp(uv + vec2(cos(a), sin(a)) * inkPixel * width, inkPixel, 1. - inkPixel);
+  uvec2 ids = uvec2(texture2D(tGeometry, q).ba * 255. + .5);
+  uint other = ids.y & 7u;
+  // Close against clear pixels, never against priority overlays.
+  if (ids.x != center.x && (other == 0u || (other != 7u && ids.x != 0u))) edge = 1.;
+ }
+ if (committed > .004) combatSilhouette = edge * committed;
+ if (inkMode > 1.5 && region != 28u && region != 30u) {
+  for (int i = 0; i < 4; ++i) {
+   float a = float(i) * 1.5707963268;
+   vec2 q = clamp(uv + vec2(cos(a), sin(a)) * inkPixel, inkPixel, 1. - inkPixel);
+   uvec2 ids = uvec2(texture2D(tGeometry, q).ba * 255. + .5);
+   uint adjacent = ids.y >> 3u;
+   if (ids.x == center.x && (ids.y & 7u) == kind && adjacent != region && adjacent != 28u && adjacent != 30u)
+    crease = max(crease, (region == 29u || adjacent == 29u) ? .55 : .10);
+  }
+ }
+}
+
+// Architecture alone needs the depth and normal kernels. Keep the two
+// widths independent even when distortion moves a tap across a texel.
+void architectureInk(vec2 uv, vec3 p, vec4 center, float mode, float strength, out float edge, out float crease) {
+ center.w=2.;
+ edge=crease=0.;
+ float width=inkStyle.y;
+ vec3 normal=vec3(0.0,0.0,1.0);if(mode>1.5)normal=inkNormal(center.xy);
  for(int i=0;i<8;i++) {
   float a=float(i)*.7853981634;
   vec2 offset=vec2(cos(a),sin(a))*inkPixel*width;
   vec2 q=clamp(uv+offset,inkPixel,1.0-inkPixel);
-  vec4 neighbor=texture2D(tGeometry,q);neighbor.zw*=255.0;neighbor.w=mod(floor(neighbor.w+.5),8.0);
-  // Identity compares exact normalized-byte integers, never color/luminance edges.
+  vec4 neighbor=texture2D(tGeometry,q);
+  neighbor.z*=255.0;
+  neighbor.w=float(uint(neighbor.w*255.0+.5)&7u);
   float different=step(.5,abs(center.z-neighbor.z));
-  float surface=step(.5,neighbor.z)*step(1.0,neighbor.w)*step(neighbor.w,6.5);
-  surface*=1.0-step(.01,abs(neighbor.z-floor(neighbor.z+.5)));
-  surface*=1.0-step(.01,abs(neighbor.w-floor(neighbor.w+.5)));
-  // Cleared background is class 0. Excluded/priority overlays remain class 255,
-  // so silhouettes close against empty space without drawing over danger.
-  surface=max(surface,1.0-step(.5,neighbor.w));
-  // Actor silhouettes depend only on identity. Avoid eight unused depth reads
-  // and position reconstructions; major actor creases have their own kernel.
-  if(actor) {
-   edge=max(edge,different*surface);
-   if(committed)combatSilhouette=max(combatSilhouette,different*surface*committedLevel);
-   continue;
-  }
+  // Silhouettes close against clear pixels but never against priority overlays.
+  float surface=(neighbor.w==0.0 || (neighbor.w<7.0 && neighbor.z>.5))?1.0:0.0;
   float d=texture2D(tDepth,q).x;
-  if(inkMode<1.5) {
+  if(mode<1.5) {
    float dz=abs(viewPosition(q,d).z-p.z);
-   edge=max(edge,mix(smoothstep(.10,.25,dz),smoothstep(.05,.15,dz),inkStrength)*surface);
+   edge=max(edge,mix(smoothstep(.10,.25,dz),smoothstep(.05,.15,dz),strength)*surface);
    continue;
   }
   vec3 delta=viewPosition(q,d)-p;
   float depthEdge=smoothstep(.10,.25,abs(delta.z));
-  float graphicDepth=inkMode>1.5?smoothstep(.02,.065,abs(delta.z))*smoothstep(.006,.018,abs(dot(delta,normal))):smoothstep(.05,.15,abs(delta.z));
-  depthEdge=mix(depthEdge,graphicDepth,inkStrength);
-  // Actors own their inner contour, so a foreground rig also divides a crowd.
+  float graphicDepth=smoothstep(.02,.065,abs(delta.z))*smoothstep(.006,.018,abs(dot(delta,normal)));
+  depthEdge=mix(depthEdge,graphicDepth,strength);
   edge=max(edge,depthEdge*surface);
-  if(inkStrength<1.0&&different<.5&&surface>.5&&abs(center.w-neighbor.w)<.5) {
+  if(strength<1.0&&different<.5&&surface>.5&&abs(center.w-neighbor.w)<.5) {
    float bend=1.0-dot(normal,inkNormal(neighbor.xy));
    float plane=abs(dot(delta,normal));
-   crease=max(crease,smoothstep(.22,.55,bend)*smoothstep(.007,.04,plane)*(1.0-inkStrength));
+   crease=max(crease,smoothstep(.22,.55,bend)*smoothstep(.007,.04,plane)*(1.0-strength));
   }
  }
- // Actor interior ink follows only authored region IDs; normals/depth never contribute.
- if(inkMode>1.5&&actor) {
-  for(int i=0;i<4;i++) {
-   float a=float(i)*1.5707963268;
-   vec2 q=clamp(uv+vec2(cos(a),sin(a))*inkPixel*1.0,inkPixel,1.0-inkPixel);
-   vec4 neighbor=texture2D(tGeometry,q);neighbor.zw=floor(neighbor.zw*255.0+.5);
-   float neighborRegion=floor(neighbor.w/8.);
-   if(centerRegion!=28.&&neighborRegion!=28.&&centerRegion!=30.&&neighborRegion!=30.&&abs(neighbor.z-center.z)<.5&&abs(mod(neighbor.w,8.0)-center.w)<.5)
-    crease=max(crease,step(.5,abs(floor(neighbor.w/8.0)-centerRegion))*((centerRegion==29.||neighborRegion==29.)?.55:.10)); // HERO19/SHADER25: faint plate seams on every actor; bone-weight regions are not creases. HEAVY47: heavy bone (29) seats into the hide with a full seam
-  }
- } else if(inkMode>1.5&&inkStrength>.01) {
+ if(mode>1.5&&strength>.01) {
   for(int i=0;i<4;i++) {
    float a=float(i)*1.5707963268;vec2 q=clamp(uv+vec2(cos(a),sin(a))*inkPixel,inkPixel,1.0-inkPixel);
    vec4 neighbor=texture2D(tGeometry,q);neighbor.zw*=255.0;
@@ -112,12 +106,28 @@ float inkCoverage(vec2 uv, float depth, vec4 center) {
     vec3 inkUp=vec3(cameraWorld[0][1],cameraWorld[1][1],cameraWorld[2][1]);
     float wearSide=inkWear*step(1.5,center.w)*step(center.w,2.5)*step(dot(delta,normal),-.0015)
      *step(dot(neighborNormal,inkUp)+.15,dot(normal,inkUp));
-    if(wearSide>.5){inkWearLine=max(inkWearLine,major*inkStrength);continue;}
+    if(wearSide>.5){inkWearLine=max(inkWearLine,major*strength);continue;}
     }
-    crease=max(crease,major*inkStrength);
+    crease=max(crease,major*strength);
    }
   }
  }
+}
+
+float inkCoverage(vec2 uv, float depth, vec4 center) {
+ combatSilhouette=0.;
+ inkWearLine=0.0;
+ uvec2 ids=uvec2(center.zw+.5);
+ uint kind=ids.y&7u;
+ if(kind<2u || kind==7u || ids.x==0u)return 0.;
+ bool actor=kind>2u;
+ vec3 p=viewPosition(uv,depth);
+ float edge=0.,crease=0.;
+ if(actor)actorInk(uv,ids,edge,crease);
+ // The default bold pass uses only graphic depth and major creases.
+ // Give the compiler constants for all eight taps without another program.
+ else if(inkMode==2. && inkStrength==1.)architectureInk(uv,p,center,2.,1.,edge,crease);
+ else architectureInk(uv,p,center,inkMode,inkStrength,edge,crease);
  // Pixel-space geometry edges fade only into actual depth haze.
  float haze=1.0-smoothstep(35.0,80.0,-p.z)*.65;
  if(inkWearLine>0.0)inkWearLine*=smoothstep(.34,.58,inkWearNoise((cameraWorld*vec4(p,1.0)).xyz))*haze;

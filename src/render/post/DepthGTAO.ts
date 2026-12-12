@@ -7,8 +7,39 @@ import { screenVertex } from './shaders';
 
 type ProjectionCamera = Camera & { near?: number; far?: number; isPerspectiveCamera?: boolean };
 
+// Both game cameras use axis-aligned projections. The lateral offset of an
+// off-center frustum lives in the last column of its inverse. Avoid a full
+// matrix multiply for every horizon tap and every denoiser depth probe.
+function reconstructView(source: string): string {
+  return source.replace('vec4 viewSpacePosition = cameraProjectionMatrixInverse * clipSpacePosition;', `
+    mat4 inv = cameraProjectionMatrixInverse;
+    vec2 xy = vec2(inv[0].x, inv[1].y) * clipSpacePosition.xy + inv[3].xy;
+    vec4 viewSpacePosition = vec4(xy, inv[2].zw * clipSpacePosition.z + inv[3].zw);`);
+}
+
+// The geometry attachment uses nearest-filtered RGBA8, so IDs are always
+// whole bytes. The low three bits in alpha identify the geometry class.
+const geometryNormal = /* glsl */ `
+  vec4 geometry = textureLod(tNormal, uv, 0.);
+  uvec2 ids = uvec2(geometry.ba * 255.0 + 0.5);
+  if (ids.x == 0u || (ids.x == 1u && (ids.y & 7u) == 7u)) return computeNormalFromDepth(uv);
+  vec2 e = geometry.rg * 2.0 - 1.0;
+  vec3 n = vec3(e, 1.0 - abs(e.x) - abs(e.y));
+  if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * sign(n.xy);
+  return normalize(n);`;
+const normalFetch = 'return unpackRGBToNormal(textureLod(tNormal, uv, 0.).rgb);';
+const horizonFragment = reconstructView(GTAOShader.fragmentShader)
+  .replace(normalFetch, geometryNormal)
+  .replace('vec4 sampleClipPos = cameraProjectionMatrix * vec4(sampleViewPos, 1.);', `
+    mat4 proj = cameraProjectionMatrix;
+    vec2 xy = vec2(proj[0].x, proj[1].y) * sampleViewPos.xy + proj[2].xy * sampleViewPos.z + proj[3].xy;
+    vec4 sampleClipPos = vec4(xy, 0., proj[2].w * sampleViewPos.z + proj[3].w);`)
+  // Both are constant throughout gameplay and preparation.
+  .replace('float(STEPS), distanceExponent)', 'float(STEPS), 1.3)')
+  .replace('ao = pow(ao, scale);', '');
+
 // Sample one stored normal, never a bilinear blend across a silhouette. If the
-// selected half-resolution pixel belongs to a different depth surface, retain
+// selected quarter-resolution pixel belongs to a different depth surface, retain
 // the original full-resolution reconstruction for that edge sample.
 const packedNormalLookup = /* glsl */ `
   ivec2 size = textureSize(tNormal, 0);
@@ -16,13 +47,20 @@ const packedNormalLookup = /* glsl */ `
   vec3 normal = normalize(unpackRGBToNormal(texelFetch(tNormal, pixel, 0).gba));
   vec2 packedUv = (vec2(pixel) + 0.5) / vec2(size);
   vec3 packedPosition = getViewPosition(packedUv, getDepth(packedUv));
-  vec3 samplePosition = getViewPosition(uv, getDepth(uv));
   float planeError = abs(dot(packedPosition - samplePosition, normal));
   if (planeError > 0.015) return computeNormalFromDepth(uv);
   return normal;`;
-const packedDenoiseFragment = PoissonDenoiseShader.fragmentShader.replace(
-  'return unpackRGBToNormal(textureLod(tNormal, uv, 0.).rgb);', packedNormalLookup,
-);
+// The bilateral filter already reconstructs each sample's view position.
+// Reuse it for the plane check instead of fetching full-size depth again.
+const packedDenoiseFragment = reconstructView(PoissonDenoiseShader.fragmentShader)
+  .replace(normalFetch, packedNormalLookup)
+  .replace('getViewNormal(const vec2 uv)', 'getViewNormal(const vec2 uv, const vec3 samplePosition)')
+  .replace('vec3 sampleNormal = getViewNormal(sampleUv);', '')
+  .replace('float normalDiff =', 'vec3 sampleNormal = getViewNormal(sampleUv, viewPosSample);\nfloat normalDiff =')
+  .replace('vec3 viewPos = getViewPosition(vUv, depth);', '')
+  .replace('vec3 viewNormal = getViewNormal(vUv);', `
+    vec3 viewPos = getViewPosition(vUv, depth);
+    vec3 viewNormal = getViewNormal(vUv, viewPos);`);
 
 /** Three's horizon-integrated GTAO and bilateral Poisson denoise, using existing depth. */
 export class DepthGTAO {
@@ -34,7 +72,7 @@ export class DepthGTAO {
   constructor(depth: DepthTexture, camera: Camera, packedAO: Texture, geometry?: Texture) {
     this.material = new ShaderMaterial({
       name: 'Containment depth GTAO', vertexShader: screenVertex,
-      fragmentShader: GTAOShader.fragmentShader.replace('return unpackRGBToNormal(textureLod(tNormal, uv, 0.).rgb);', `vec4 geometry=textureLod(tNormal,uv,0.);geometry.zw*=255.0; geometry.w=mod(floor(geometry.w+.5),8.0); if(geometry.z<.5||(geometry.w>6.5&&(geometry.z<1.5||geometry.w>7.5))||abs(geometry.z-floor(geometry.z+.5))>.01||abs(geometry.w-floor(geometry.w+.5))>.01)return computeNormalFromDepth(uv); vec2 e=geometry.rg*2.0-1.0; vec3 n=vec3(e,1.0-abs(e.x)-abs(e.y)); if(n.z<0.0)n.xy=(1.0-abs(n.yx))*sign(n.xy); return normalize(n);`),
+      fragmentShader: horizonFragment,
       defines: {
         ...GTAOShader.defines, NORMAL_VECTOR_TYPE: geometry ? 1 : 0, SAMPLES: 12,
         FRAGMENT_OUTPUT: 'vec4(ao, packNormalToRGB(viewNormal))',
@@ -50,9 +88,7 @@ export class DepthGTAO {
     u.cameraWorldMatrix ??= { value: new Matrix4() };
     u.radius.value = 0.7;
     u.thickness.value = 0.8;
-    u.distanceExponent.value = 1.3;
     u.distanceFallOff.value = 1;
-    u.scale.value = 1;
     this.denoiseMaterial = new ShaderMaterial({
       name: 'Containment GTAO Poisson denoise', vertexShader: screenVertex,
       fragmentShader: packedDenoiseFragment,

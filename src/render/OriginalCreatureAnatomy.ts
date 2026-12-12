@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {skinWeightLanes} from './ActorSkeletonScheduling';
 import {wardenMawSpill} from './WardenMawSpill';
 import {AnatomicalFrost} from './motion/AnatomicalFrost';
 
@@ -150,7 +151,7 @@ const rankBoneMatrices: T.Matrix4[] = [];
 const rankBindVertex = new T.Vector4();
 const rankPoint = new T.Vector3();
 
-function fitRankBounds(mesh: T.SkinnedMesh, bounds: T.Box3, sphere: T.Sphere): void {
+function fitSkinBounds(mesh: T.SkinnedMesh, bounds: T.Box3, sphere?: T.Sphere): void {
   const point = rankPoint;
   const positions = mesh.geometry.getAttribute('position');
   const joints = mesh.geometry.getAttribute('skinIndex');
@@ -158,6 +159,7 @@ function fitRankBounds(mesh: T.SkinnedMesh, bounds: T.Box3, sphere: T.Sphere): v
   const standardSkin = mesh.getVertexPosition === T.SkinnedMesh.prototype.getVertexPosition
     && mesh.applyBoneTransform === T.SkinnedMesh.prototype.applyBoneTransform
     && !mesh.morphTargetInfluences?.length && joints?.itemSize === 4 && weights?.itemSize === 4;
+  const lanes = standardSkin ? skinWeightLanes(mesh.geometry) : 0;
   if (standardSkin) {
     const {bones, boneInverses} = mesh.skeleton;
     for (let i = 0; i < bones.length; i++) {
@@ -168,7 +170,7 @@ function fitRankBounds(mesh: T.SkinnedMesh, bounds: T.Box3, sphere: T.Sphere): v
     if (standardSkin) {
       rankBindVertex.set(positions.getX(index), positions.getY(index), positions.getZ(index), 1).applyMatrix4(mesh.bindMatrix);
       point.set(0, 0, 0);
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < lanes; i++) {
         const weight = weights.getComponent(index, i);
         if (weight === 0) continue;
         const e = rankBoneMatrices[joints.getComponent(index, i)].elements;
@@ -181,9 +183,25 @@ function fitRankBounds(mesh: T.SkinnedMesh, bounds: T.Box3, sphere: T.Sphere): v
     } else {
       mesh.getVertexPosition(index, point);
     }
+    if (sphere) sphere.expandByPoint(point);
+    else point.applyMatrix4(mesh.matrixWorld);
     bounds.expandByPoint(point);
-    sphere.expandByPoint(point);
   }
+}
+
+/** Match Box3.expandByObject(root, true), including hidden attachments. Reuse
+ * the bone palette even when the caller starts at the ragdoll's group. */
+export function expandCorpseBounds(root: T.Object3D, bounds: T.Box3): T.Box3 {
+  if (root instanceof T.SkinnedMesh && root.geometry.hasAttribute('position')) {
+    root.updateWorldMatrix(false, false);
+    fitSkinBounds(root, bounds);
+  } else if ('geometry' in root) {
+    return bounds.expandByObject(root, true);
+  } else {
+    root.updateWorldMatrix(false, false);
+  }
+  for (const child of root.children) expandCorpseBounds(child, bounds);
+  return bounds;
 }
 
 function select(skin: CreatureSkin, rank: Rank, force = false): void {
@@ -197,7 +215,7 @@ function select(skin: CreatureSkin, rank: Rank, force = false): void {
   const mesh = skin.mesh;
   const bounds = (mesh.boundingBox ??= new T.Box3()).makeEmpty();
   const sphere = (mesh.boundingSphere ??= new T.Sphere()).makeEmpty();
-  fitRankBounds(mesh, bounds, sphere);
+  fitSkinBounds(mesh, bounds, sphere);
   skin.mesh.updateWorldMatrix(true, false);
   const root = skin.root;
   const toRoot = root.matrixWorld.clone().invert().multiply(skin.mesh.matrixWorld);

@@ -56,7 +56,7 @@ export function installGeometryClearPolicy(renderer:WebGLRenderer):()=>void {
  entry.users++;const owned=entry;let released=false;
  return ()=>{if(released)return;released=true;if(--owned.users===0){if(renderer.clear===owned.hook)renderer.clear=owned.original;clearHooks.delete(renderer);}};
 }
-function installDrawBufferPolicy(material:Material):void {
+export function installDrawBufferPolicy(material:Material):void {
  if(drawBufferHooks.has(material))return;
  const previous=material.onBeforeRender;
  const hook:Material['onBeforeRender']=function(this:Material,renderer,...args) {

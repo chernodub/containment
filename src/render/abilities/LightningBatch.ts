@@ -21,13 +21,14 @@ export class AbilityLightningBatch {
   readonly mesh: T.InstancedMesh;
   private readonly midpoint = new T.Vector3();
   private readonly orientation = new T.Quaternion();
-  private readonly scale = new T.Vector3();
+  private readonly scale = new T.Vector3(1, 1, 1);
   private readonly matrix = new T.Matrix4();
   private readonly start = new T.Vector3();
   private readonly endpoint = new T.Vector3();
   private readonly direction = new T.Vector3();
   private readonly side = new T.Vector3();
   private readonly color = new T.Color();
+  private readonly palette = new Map<number, T.Color>();
   private readonly alpha: T.InstancedBufferAttribute;
 
   constructor(scene: T.Object3D, readonly capacity = 256) {
@@ -99,14 +100,37 @@ void main(){
     this.scale.y = this.midpoint.length();
     this.orientation.setFromUnitVectors(UP, this.midpoint.divideScalar(this.scale.y || 1));
     this.midpoint.copy(a).add(b).multiplyScalar(.5);
+    this.matrix.compose(this.midpoint, this.orientation, this.scale);
   }
   private segment(width: number, color: T.ColorRepresentation, opacity: number, hdr: number): void {
     if (this.mesh.count >= this.capacity) return;
-    this.scale.x = this.scale.z = width;
-    this.matrix.compose(this.midpoint, this.orientation, this.scale);
-    this.mesh.setMatrixAt(this.mesh.count, this.matrix);
-    this.color.set(color).multiplyScalar(hdr);
-    this.mesh.setColorAt(this.mesh.count, this.color);
+    // Scale only the radial columns. The halo and core use the exact same
+    // rotation, axial scale and translation, with no second quaternion expansion.
+    const index = this.mesh.count, offset = 16 * index;
+    const target = this.mesh.instanceMatrix.array, m = this.matrix.elements;
+    target[offset] = m[0] * width;
+    target[offset+1] = m[1] * width;
+    target[offset+2] = m[2] * width;
+    target[offset+4] = m[4];
+    target[offset+5] = m[5];
+    target[offset+6] = m[6];
+    target[offset+8] = m[8] * width;
+    target[offset+9] = m[9] * width;
+    target[offset+10] = m[10] * width;
+    target[offset+12] = m[12];
+    target[offset+13] = m[13];
+    target[offset+14] = m[14];
+    // InstancedMesh initializes the untouched homogeneous row to [0,0,0,1].
+    let linear: T.Color;
+    if (typeof color === 'number') {
+      const cached = this.palette.get(color);
+      if (cached) linear = cached;
+      else {
+        linear = this.color.set(color);
+        if (this.palette.size < 64) this.palette.set(color, linear.clone());
+      }
+    } else linear = this.color.set(color);
+    this.mesh.instanceColor!.setXYZ(index, linear.r * hdr, linear.g * hdr, linear.b * hdr);
     this.alpha.setX(this.mesh.count++, opacity);
   }
   end(): void {

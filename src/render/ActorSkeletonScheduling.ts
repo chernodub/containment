@@ -6,19 +6,34 @@ const families:Readonly<Partial<Record<string,string>>>={
 };
 
 type Attribute=T.BufferAttribute|T.InterleavedBufferAttribute;
-type WeightedSlots={indices:Attribute;weights:Attribute;indexVersion:number;weightVersion:number;slots:ReadonlySet<number>};
+type WeightedSlots={indices:Attribute;weights:Attribute;indexVersion:number;weightVersion:number;slots:ReadonlySet<number>;lanes:number};
 const weightedByGeometry=new WeakMap<T.BufferGeometry,WeightedSlots>();
 const version=(attribute:Attribute)=>attribute instanceof T.InterleavedBufferAttribute?attribute.data.version:attribute.version;
 
-export function weightedSlots(geometry:T.BufferGeometry):ReadonlySet<number>|undefined {
+function skinLayout(geometry:T.BufferGeometry):WeightedSlots|undefined {
  const indices=geometry.getAttribute('skinIndex'),weights=geometry.getAttribute('skinWeight');
  if(!indices||!weights)return;
  const indexVersion=version(indices),weightVersion=version(weights),cached=weightedByGeometry.get(geometry);
- if(cached&&cached.indices===indices&&cached.weights===weights&&cached.indexVersion===indexVersion&&cached.weightVersion===weightVersion)return cached.slots;
+ if(cached&&cached.indices===indices&&cached.weights===weights&&cached.indexVersion===indexVersion&&cached.weightVersion===weightVersion)return cached;
  const slots=new Set<number>();
- for(let i=0;i<indices.count;i++)for(let c=0;c<4;c++)if(weights.getComponent(i,c)!==0)slots.add(indices.getComponent(i,c));
- weightedByGeometry.set(geometry,{indices,weights,indexVersion,weightVersion,slots});
- return slots;
+ let lanes=0;
+ for(let i=0;i<indices.count;i++)for(let c=0;c<4;c++)if(weights.getComponent(i,c)!==0){
+  slots.add(indices.getComponent(i,c));
+  lanes=Math.max(lanes,c+1);
+ }
+ const layout={indices,weights,indexVersion,weightVersion,slots,lanes};
+ weightedByGeometry.set(geometry,layout);
+ return layout;
+}
+
+export function weightedSlots(geometry:T.BufferGeometry):ReadonlySet<number>|undefined {
+ return skinLayout(geometry)?.slots;
+}
+
+/** Skip only trailing zero weights during CPU posing. A sparse four-lane
+ * skin with a single weight in W must still visit all four lanes. */
+export function skinWeightLanes(geometry:T.BufferGeometry):number {
+ return skinLayout(geometry)?.lanes??4;
 }
 
 /** Source skins and rigid frost islands share a palette across geometry swaps. */

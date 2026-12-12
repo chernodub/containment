@@ -30,6 +30,10 @@ export function setRoomValue(material: MeshStandardMaterial, value=1, saturation
   const u=valueUniforms(material);u.value.value.set(value,saturation,marineGlow,perimeter);u.tint.value.setHex(tint);
 }
 const reflectionLighting = ShaderChunk.lights_fragment_maps
+  // The deck samples this atlas in room coordinates. Its stock UV lookup
+  // has zero gain, while ordinary light maps still use Three's full path.
+  .replace('vec4 lightMapTexel =', 'if (lightMapIntensity != 0.) { vec4 lightMapTexel =')
+  .replace('irradiance += lightMapIrradiance;', 'irradiance += lightMapIrradiance; }')
   .replace('iblIrradiance += getIBLIrradiance( geometryNormal );', 'iblIrradiance += roomDiffuseEnvironmentGain * getIBLIrradiance( geometryNormal );')
   .replace('radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) * mix(1.0,mix(1.0,.02,smoothstep(.15,.5,material.roughness)),1.0-roomDiffuseEnvironmentGain);');
 const sharedKeyOcclusion = /* glsl */ `
@@ -173,6 +177,9 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
         #endif
         totalEmissiveRadiance+=roomCastColor*roomCastField.w*reach*lowEdge*response;
       }
+      // applyRoomMood never grades actors. Their roomValue is the identity
+      // (1,1,0,1) with white tint, including during blackout.
+      #ifndef CAST_ACTOR_RIM
       // LIGHT13 field: fight circle and exit in light, perimeter falling to roomValue.w.
       float roomField=1.0;
       if(roomValue.w!=1.0){
@@ -186,7 +193,6 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
       }
       reflectedLight.directDiffuse=roomValueGrade(reflectedLight.directDiffuse)*roomField;reflectedLight.indirectDiffuse=roomValueGrade(reflectedLight.indirectDiffuse)*roomField;
       reflectedLight.directSpecular=roomValueGrade(reflectedLight.directSpecular)*roomField;reflectedLight.indirectSpecular=roomValueGrade(reflectedLight.indirectSpecular)*roomField;
-      #ifndef CAST_ACTOR_RIM
       if(arenaReceiver.w!=0. && roomValue.z>0.){
         vec3 lensDelta=arenaReceiver.xyz-roomWorld;
         #ifdef ROOM_FLOOR_SURFACE
@@ -246,7 +252,6 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
           }
         }
       }
-      #endif
       if(roomValue.z>0.0){
       float paintValue=1.0;
       #ifndef ROOM_FLOOR_SURFACE
@@ -307,7 +312,8 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
         totalEmissiveRadiance*=.09+.18*reserve;
         float grazing=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);
         reflectedLight.indirectDiffuse+=vec3(.012,.020,.026)*(.25+.75*grazing)*raised;
-      }`);
+      }
+      #endif`);
   };
   material.customProgramCacheKey = () => key + LOCAL_LIGHT_CACHE_SUFFIX;
   material.needsUpdate = true;

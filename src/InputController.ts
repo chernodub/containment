@@ -1,5 +1,5 @@
 import {hasClearExpeditionShot} from './game/world/expeditionGeometry';
-import {enemyShotRadius} from './game/combat/enemyContact';
+import {aimPointer} from './aimPointer';
 import type {DepthGame,GameInput} from './DepthGame';
 import type {DepthRenderer} from './render/DepthRenderer';
 const WEAPONS=['pistol','rifle','shotgun','plasma','rocket'] as const;
@@ -31,7 +31,7 @@ export class InputController {
   const canvas=view.canvas;
   const trackPointer=(e:PointerEvent)=>{
    if(e.pointerType!=='mouse')return;
-   const rect=canvas.getBoundingClientRect();
+   const rect=view.pointerBounds;
    // Retain the edge position on exit, including captured drags. Never let
    // off-window coordinates extend aim or camera look-ahead beyond the view.
    this.mouse={x:Math.max(rect.left,Math.min(rect.right,e.clientX)),
@@ -71,22 +71,27 @@ export class InputController {
   window.addEventListener('blur',()=>{this.reset();this.onPause();});document.addEventListener('visibilitychange',()=>{if(document.hidden){this.reset();this.onPause();}});document.addEventListener('contextmenu',e=>e.preventDefault());
  }
  reset(){this.keys.clear();this.shooting=false;this.mouse.active=false;this.game.setAimPoint(null);}
- read():GameInput{if(!this.gameplayReady()){this.reset();return{x:0,y:0,fire:false,angle:null,autoAim:false};}const k=this.keys;const x=(k.has('KeyD')||k.has('ArrowRight')?1:0)-(k.has('KeyA')||k.has('ArrowLeft')?1:0),y=(k.has('KeyS')||k.has('ArrowDown')?1:0)-(k.has('KeyW')||k.has('ArrowUp')?1:0);let angle:number|null=null;let aimPoint:{x:number;y:number}|null=null;if(this.mouse.active){const point=this.view.pointer(this.mouse.x,this.mouse.y,this.game.targets().filter(t=>hasClearExpeditionShot(this.game.geometry,this.game.player,t)).map(t=>{const e=t.id>0?this.game.enemies.getSnapshot(t.id):undefined;return {...t,radius:e?enemyShotRadius(e.type,e.elite,e.radius,e.champion):t.radius};}));if(point){aimPoint=point;if(!k.has('Space'))angle=Math.atan2(point.y-this.game.player.y,point.x-this.game.player.x);}}// Resolve screen-dependent aim assist at the input boundary. The game receives
+ read():GameInput{if(!this.gameplayReady()){this.reset();return{x:0,y:0,fire:false,angle:null,autoAim:false};}const k=this.keys;const x=(k.has('KeyD')||k.has('ArrowRight')?1:0)-(k.has('KeyA')||k.has('ArrowLeft')?1:0),y=(k.has('KeyS')||k.has('ArrowDown')?1:0)-(k.has('KeyW')||k.has('ArrowUp')?1:0);let angle:number|null=null;let aimPoint:{x:number;y:number}|null=null;if(this.mouse.active){const point=aimPointer(this.view,this.game,this.mouse.x,this.mouse.y);if(point){aimPoint=point;if(!k.has('Space'))angle=Math.atan2(point.y-this.game.player.y,point.x-this.game.player.x);}}// Resolve screen-dependent aim assist at the input boundary. The game receives
   // an explicit angle and never calls back into a renderer to select a target.
   if(k.has('Space')){
    const q=this.game.boss.snapshot,player=this.game.player;
-   const target=this.game.targets().filter(t=>{
-    if(t.health<=0||t.id===-1&&!q.vulnerable)return false;
-    const distance=Math.hypot(t.x-player.x,t.y-player.y);
-    if(distance>=720)return false;
+   // Only a closer candidate (or the lower ID on a tie) needs a visibility
+   // and line-of-sight query. Keep the original range and offscreen rules.
+   let nearest=720, selectedId=Infinity;
+   angle=player.angle;
+   for(const t of this.game.targets()){
+    if(t.health<=0||t.id===-1&&!q.vulnerable)continue;
+    const dx=t.x-player.x,dy=t.y-player.y,distance=Math.hypot(dx,dy);
+    if(distance>=720||distance>nearest||distance===nearest&&t.id>=selectedId)continue;
     if(!this.view.visible(t.x,t.y)){
+     if(distance>430)continue;
      const enemy=this.game.enemies.getSnapshot(t.id);
-     if(distance>430||!(enemy?.type==='spitter'||enemy?.pendingAttack||enemy?.chargeMs||
-      enemy?.meleePhase==='windup'||enemy?.meleePhase==='strike'||t.id===-1))return false;
+     if(!(enemy?.type==='spitter'||enemy?.pendingAttack||enemy?.chargeMs||
+      enemy?.meleePhase==='windup'||enemy?.meleePhase==='strike'||t.id===-1))continue;
     }
-    return hasClearExpeditionShot(this.game.geometry,player,t);
-   }).sort((a,b)=>Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y)||a.id-b.id)[0];
-   angle=target?Math.atan2(target.y-player.y,target.x-player.x):player.angle;
+    if(!hasClearExpeditionShot(this.game.geometry,player,t))continue;
+    nearest=distance;selectedId=t.id;angle=Math.atan2(dy,dx);
+   }
   }
   return{x,y,angle,aimPoint,autoAim:false,fire:this.shooting||k.has('Space')};}
 }

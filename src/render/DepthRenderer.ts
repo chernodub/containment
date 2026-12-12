@@ -1,3 +1,4 @@
+import { CombatMotion } from './CombatMotion';
 import { submitInstances } from './InstanceUploads';
 import { FlightDeckMarker } from './markers/FlightDeckMarker';
 import { SurveyPostMarker } from './markers/SurveyPostMarker';
@@ -40,7 +41,8 @@ import {shipArchitectureRoom} from './world/ShipArchitectureRoom';
 import {attachRoomKits,KIT_STANDARD_ROOMS,prepareKitAssets} from './world/LazyRoomKits';
 import {AREA_ATTACK_DELAY_MS} from '../game/enemies/QueenBossSystem';
 import { registerGeometry, GEOMETRY_CLASSES } from './post/GeometryBuffer';
-import {freezeStaticRoom} from './StaticRoomTransforms';
+import {RoomDepth} from './world/RoomDepth';
+import {freezeStaticRoom,skipHiddenTransforms} from './StaticRoomTransforms';
 import {RoomPreparationCache} from './RoomPreparationCache';
 import {generateRun} from '../game/roguelike/run';
 import {batchStaticRoom} from './StaticRoomBatching';
@@ -118,9 +120,11 @@ const DISSOLVE_DURATION = 2;
 // Negative contact indices select soft brood spill. Positive values belong to Blackout warnings.
 
 export class DepthRenderer {
+ readonly motion = new CombatMotion();
  readonly menuPresentation='cinematic' as const;
  readonly renderer:T.WebGLRenderer;readonly scene=new T.Scene();camera:T.OrthographicCamera|T.PerspectiveCamera=new T.PerspectiveCamera(28);
  private readonly pincerPresentation = new PincerPresentation();
+ private readonly roomDepth=new RoomDepth();
  private contextResources=new ContextResources();private afflictions=new AfflictionBatches(new T.TextureLoader());private healthBars=new EnemyHealthBars();private hudScene=new T.Scene();private supportSetup=new SupportSetupMarkers(this.hudScene);private flightDeckMarker=new FlightDeckMarker(this.hudScene);private surveyPostMarker=new SurveyPostMarker(this.hudScene);private stationMarkers=new StationMarkers(this.hudScene);private settlementMarks=new SettlementMarks(this.hudScene);private world=new T.Group();private actors=new Map<number,ActorModel>();private nests=new Map<number,T.Group>();private queen:ActorModel|null=null;
  private kitDressing:ReturnType<typeof attachRoomKits>|undefined;private gameplayPresentationStarted=false;
  private interimAbilities=new LazyAbilityVisuals(this.scene);private abilityWarmupRoot:T.Object3D|undefined;
@@ -146,7 +150,7 @@ export class DepthRenderer {
  private fadingStrikeOwner=-1;
  private readonly actorPosition = (id:number) => this.actors.get(id)?.body.getWorldPosition(this.recoveryPosition);
  private pendingShots:GameEffect[]=[];private shotSocket=new T.Vector3();
- private reflection:RoomReflectionCapture;private roomWidth=0;private roomHeight=0;private roomEnvironment:ShipEnvironment='cryogenics';private recoveringGraphics=false;private loseGraphics=()=>{this.cancelRoomPrefetch?.();this.cancelRoomPrefetch=undefined;this.graphicsGeneration++;this.initializedTextures=new WeakMap();this.introspectedPrograms=new WeakSet();for(const target of this.preparationTargets)target.dispose();this.preparationTargets.clear();this.recoveringGraphics=true;this.contextResources.track(this.scene);this.contextResources.track(this.hudScene);this.contextResources.invalidate();this.reflection.invalidate(true);this.post.invalidate();this.lighting.invalidateShadows();};private restoreGraphics=()=>{
+ private reflection:RoomReflectionCapture;private roomWidth=0;private roomHeight=0;private roomEnvironment:ShipEnvironment='cryogenics';private recoveringGraphics=false;private loseGraphics=()=>{this.cancelRoomPrefetch?.();this.cancelRoomPrefetch=undefined;this.graphicsGeneration++;this.initializedTextures=new WeakMap();this.introspectedPrograms=new WeakSet();for(const target of this.preparationTargets)target.dispose();this.preparationTargets.clear();this.recoveringGraphics=true;this.roomDepth.clear();this.contextResources.track(this.scene);this.contextResources.track(this.hudScene);this.contextResources.invalidate();this.reflection.invalidate(true);this.post.invalidate();this.lighting.invalidateShadows();};private restoreGraphics=()=>{
   this.shadowsDirty=true;this.recoveringGraphics=true;
   const generation=this.graphicsGeneration;
   // An in-flight room warmup belongs to the lost context, even while it waits on assets.
@@ -187,6 +191,13 @@ export class DepthRenderer {
  /** CSS viewport dimensions sampled on resize, shared with pooled DOM projection. */
  get viewportWidth(){return this.viewportSize?.width??this.canvas.clientWidth;}
  get viewportHeight(){return this.viewportSize?.height??this.canvas.clientHeight;}
+ private readonly pointerNdc=new T.Vector2();
+ private readonly pointerCenter=new T.Vector3();
+ private readonly pointerScale=new T.Vector3();
+ private readonly pointerHit=new T.Vector3();
+ private readonly pointerRay=new T.Ray();
+ private readonly unitSphere=new T.Sphere(new T.Vector3(),1);
+ get pointerBounds(){return this.canvasRect??this.canvas.getBoundingClientRect();}
  private canvasRect?:DOMRect;private projectedPlayer?:{left:number;top:number;right:number;bottom:number};
  private visiblePoint=new T.Vector3();private activePoolIds=new Set<number>();private activeActorIds=new Set<number>();private activeNestIds=new Set<number>();private healthEntries:HealthBarEntry[]=Array.from({length:128},()=>({x:0,z:0,height:0,health:0,maxHealth:1,elite:false,armor:0,maxArmor:0}));private projectileLightIds=new WeakMap<object,number>();private nextProjectileLight=-1000;
  private motionChanged=()=>this.applyQuality();
@@ -231,6 +242,9 @@ export class DepthRenderer {
   this.scene.add(this.warning);this.warning.visible=false;
   this.menuActors.add(this.menuMarine.root,this.menuAlien.root);this.menuMarine.root.scale.setScalar(1.9);this.menuMarine.setAimPitch?.(TITLE_STAGE.marine.aimPitch);this.menuAlien.root.scale.set(1.95,1.22,1.95);this.menuAlien.root.traverse(o=>{if(o instanceof T.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material])if(m instanceof T.MeshStandardMaterial)m.color.multiplyScalar(.68);});this.menuAlien.setStageLight?.(.55);styleTitleActor(this.menuMarine.root,true);styleTitleActor(this.menuAlien.root,false);this.scene.add(this.menuActors);
   configureCinematicLayers(this.title.root,this.menuActors,this.lighting,this.contacts.mesh,this.muzzle);
+  skipHiddenTransforms(this.title.root);
+  skipHiddenTransforms(this.menuActors);
+  skipHiddenTransforms(this.materialWarmup.root);
   this.contextResources.track(this.scene);this.contextResources.track(this.hudScene);this.resize();
  }
  /** Native Start/Continue crosses the lazy gameplay asset boundary once. */
@@ -399,7 +413,7 @@ export class DepthRenderer {
  private checkGraphicsGeneration(generation:number){if(this.disposed||generation!==this.graphicsGeneration||this.renderer.getContext().isContextLost())throw PREPARATION_CANCELLED;}
  private freezeRoomTransforms(){freezeStaticRoom(this.world);}
  private async prepareScene(){
-  const generation=this.graphicsGeneration;this.freezeRoomTransforms();
+  const generation=this.graphicsGeneration;this.roomDepth.clear();this.freezeRoomTransforms();
   const warm:T.Group=new T.Group(),models:ActorModel[]=[];this.scene.add(warm);
   let sliceStarted=performance.now();
   // Yield by CPU work rather than per texture: timer clamping used to add hundreds
@@ -418,6 +432,7 @@ export class DepthRenderer {
    if(this.preparationTiming)this.preparationTiming.phases.actors=performance.now()-actorsStarted;
    this.scene.traverse(object=>{if(object instanceof T.Mesh)for(const material of Array.isArray(object.material)?object.material:[object.material])if(material instanceof T.MeshStandardMaterial&&!material.userData.retainedRoomWarmup)optimizeLocalLights(material);});
    registerGeometry(this.scene);registerGeometry(this.player.root,GEOMETRY_CLASSES.marine);registerGeometry(this.menuMarine.root,GEOMETRY_CLASSES.marine);registerGeometry(this.menuAlien.root,GEOMETRY_CLASSES.enemy);for(const model of models)registerGeometry(model.root,GEOMETRY_CLASSES.enemy);for(const model of this.actors.values())registerGeometry(model.root,model.root.userData.containmentGeometryClass??GEOMETRY_CLASSES.enemy);if(this.queen)registerGeometry(this.queen.root,GEOMETRY_CLASSES.boss);
+   if(this.tier==='high')this.roomDepth.prepare(this.scene,this.world);
    this.contextResources?.track(this.scene);this.contextResources?.track(this.hudScene);
    const textures=new Set<T.Texture>();this.scene.traverse(o=>{if(o instanceof T.Mesh)for(const material of Array.isArray(o.material)?o.material:[o.material])for(const value of Object.values(material))if(value instanceof T.Texture)textures.add(value);});
    const targetAnisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy());
@@ -448,25 +463,27 @@ export class DepthRenderer {
    this.player.resetMotion();
   }finally{this.siegeBoundary.root.visible=false;this.lighting.pool.setPrewarmCount(null);this.applyQuality();this.preparationTargets.delete(warmTarget);warmTarget.dispose();restoreMaterials();restoreArena();restoreBackdrop();restoreAtmosphere();this.renderer.setRenderTarget(originalTarget);this.renderer.toneMapping=mapping;this.renderer.shadowMap.enabled=shadowEnabled;this.renderer.setScissorTest(false);this.resize();for(const m of models)this.actorPool.release(m);disposeModel(warm);this.shadowsDirty=true;}
  }
- pointer(clientX:number,clientY:number,targets:readonly {id:number;x:number;y:number;radius:number}[]=[]){
-  const rect=this.canvas.getBoundingClientRect();
+ pointer(clientX:number,clientY:number,targets:readonly {id:number;x:number;y:number;radius:number}[]=[],
+   reachable?:(target:{x:number;y:number})=>boolean){
+  const rect=this.pointerBounds;
   if(rect.width<=0||rect.height<=0||!Number.isFinite(clientX)||!Number.isFinite(clientY))return null;
   // Re-clamp at projection time so a stationary pointer stays valid on resize.
   const nx=T.MathUtils.clamp((clientX-rect.left)/rect.width,0,1);
   const ny=T.MathUtils.clamp((clientY-rect.top)/rect.height,0,1);
-  this.raycaster.setFromCamera(new T.Vector2(nx*2-1,1-ny*2),this.camera);
+  this.raycaster.setFromCamera(this.pointerNdc.set(nx*2-1,1-ny*2),this.camera);
   // Only a pointer over the torso corrects the floor projection. No cone magnetism.
   let nearest=Infinity,selected:{x:number;y:number}|null=null;
   for(const t of targets){const model=t.id===-1?this.queen:this.actors.get(t.id);if(!model)continue;
-   const radius=t.radius/UNIT,height=model.height,center=new T.Vector3(t.x/UNIT,height*.5,t.y/UNIT);
-   const scale=new T.Vector3(radius,Math.max(.15,height*.48),radius);
-   const ray=this.raycaster.ray.clone();ray.origin.sub(center).divide(scale);ray.direction.divide(scale).normalize();
-   const contact=ray.intersectSphere(new T.Sphere(new T.Vector3(),1),new T.Vector3());if(!contact)continue;
+   const radius=t.radius/UNIT,height=model.height,center=this.pointerCenter.set(t.x/UNIT,height*.5,t.y/UNIT);
+   const scale=this.pointerScale.set(radius,Math.max(.15,height*.48),radius);
+   const ray=this.pointerRay.copy(this.raycaster.ray);ray.origin.sub(center).divide(scale);ray.direction.divide(scale).normalize();
+   const contact=ray.intersectSphere(this.unitSphere,this.pointerHit);if(!contact)continue;
    const distance=contact.multiply(scale).add(center).distanceToSquared(this.raycaster.ray.origin);
-   if(distance<nearest){nearest=distance;selected={x:t.x,y:t.y};}
+   // Visibility only matters for a torso under the pointer that could win.
+   if(distance<nearest&&(!reachable||reachable(t))){nearest=distance;selected={x:t.x,y:t.y};}
   }
   if(selected)return selected;
-  const result=new T.Vector3();return this.raycaster.ray.intersectPlane(this.ground,result)?{x:result.x*UNIT,y:result.z*UNIT}:null;
+  const result=this.pointerHit;return this.raycaster.ray.intersectPlane(this.ground,result)?{x:result.x*UNIT,y:result.z*UNIT}:null;
  }
  visible(x:number,y:number){const p=this.visiblePoint.set(x/UNIT,.6,y/UNIT).project(this.camera),v=this.hudFraming?.viewport??FULL_COMBAT_VIEWPORT;return combatPointVisible(p,v);}
  /** Fill caller-owned CSS bounds for a live body, including its authored family/rank height. */
@@ -536,6 +553,7 @@ export class DepthRenderer {
   this.sealedBank?.dispose();this.sealedBank=undefined;
   this.recoveryKit?.dispose();this.recoveryKit=undefined;
   this.releasedBerth?.dispose();this.releasedBerth=undefined;
+  this.roomDepth.clear();
   this.reflection?.invalidate();this.roomEnvironment=environment??'cryogenics';this.roomKey=node.arena ? String(node.arena.arenaSeed) : node.id;this.roomRevision=-1;this.post?.adaptive.clearHistory();this.shadowsDirty=true;disposeModel(this.world);this.temporaryMaterials.forEach(m=>m.dispose());this.temporaryMaterials=[];this.world=new T.Group();this.scene.add(this.world);this.effects.setWorld(this.world);
   for(const m of this.actors.values()){this.pincerPresentation.releaseActor(m);this.actorPool.release(m);}this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;
   this.ragdolls?.dispose();this.marineDeathStarted=false;this.presentationHold?.reset();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.pickupInstances?.clear();this.effects.clear();this.supportSetup.clearReturns();this.interimAbilities.clear();this.afflictions.clear();this.pendingShots=[];this.projectileLightIds=new WeakMap();this.nextProjectileLight=-1000;this.muzzleLife=0;this.recoil=0;this.buildSignature?.reset();this.buildLooks.reset();
@@ -961,7 +979,7 @@ export class DepthRenderer {
   if(!game.node.arena&&(game.status==='reward'||game.status==='route')&&game.node.next.length&&this.aheadKey!==game.node.id){this.aheadKey=game.node.id;const nodes=generateRun(game.expedition.run.seed,game.expedition.run.version,game.expedition.run.roomOrder).nodes;this.prepareAhead(nodes.filter(node=>game.node.next.includes(node.id)));}
   this.captureRoomReflections();
   if(game.status!=='playing'){for(const model of this.actors.values())model.hit?.(0);this.queen?.hit?.(0);}
-  const realDt=game.status==='paused'||game.status==='reward'||game.status==='route'?0:Math.min(delta,.05);const dt=this.presentationHold?.advance(realDt,this.options.screenShake,!!this.motionQuery?.matches)??realDt;this.time+=dt;const p=game.player;
+  const realDt=game.status==='paused'||game.status==='reward'||game.status==='route'?0:Math.min(delta,.05);const dt=this.presentationHold?.advance(realDt,this.options.screenShake,!!this.motionQuery?.matches)??realDt;this.time+=dt;const p=this.motion.player(game.player);
   // The sector-clear UI freezes combat, not the last victim's presentation.
   const deathDt=!menu&&(game.status==='reward'||game.status==='route')?Math.min(delta,.05):dt;
   const bounds=game.geometry.bounds,enemies=game.enemies.snapshot.enemies;
@@ -1010,7 +1028,7 @@ export class DepthRenderer {
   }
   if(this.title)this.title.root.visible=menu;this.world.visible=!menu;if(this.backdrop)this.backdrop.root.visible=!menu;
 
-  this.effects.beginPriorityActors(this.camera);if(!menu)this.effects.addPriorityActor(p.x/UNIT,p.y/UNIT,Math.max(p.radius/UNIT,.78),this.player.height);
+  this.effects.beginPriorityActors(this.camera);
   // The shadow projection remains anchored to the room, avoiding subpixel shimmer.
   this.player.setColliderDebug?.(this.colliderDebug,p.radius/UNIT);if(!this.ragdolls.has(-2147483648))this.player.root.position.set(p.x/UNIT,0,p.y/UNIT);this.player.root.visible=!menu;this.player.root.rotation.z=0; // M10 death belongs to bones
   const combat=game.combat.snapshot;this.player.equip?.(combat.weaponId);
@@ -1066,7 +1084,8 @@ export class DepthRenderer {
     this.scene.add(model.root);
     this.contextResources?.track(model.root);
    }
-   if(!menu)this.effects.addPriorityActor(e.x/UNIT,e.y/UNIT,e.radius/UNIT,model.height);model.setColliderDebug?.(this.colliderDebug,e.radius/UNIT);if(Number.isFinite(e.x)&&Number.isFinite(e.y))model.root.position.set(e.x/UNIT,0,e.y/UNIT);{const ud=model.root.userData;const base=(ud.swarmBaseScale??=model.root.scale.clone()) as T.Vector3;model.root.scale.copy(base).multiplyScalar(e.fodder?FODDER_VISUAL_SCALE:1);}model.setStageLight?.(blackout?1-.88*T.MathUtils.smoothstep(Math.hypot(e.x-p.x,e.y-p.y),170,260):1);const status=game.boonStatuses(e.id);model.setAffliction?.(status);model.root.userData.visualStatus=status;model.setMotionOptions?.(Math.min(this.options.screenShake,this.options.flashIntensity),!!this.motionQuery?.matches);model.setExposed?.(e.maxArmor>0&&e.armor===0);model.setThreat?.(e.windupMs||(e.broodRemainingMs??0),e.broodRemainingMs?'spit':e.pendingAttack,e.champion,e.alpha);/* I13: presentation follows authoritative guardian clocks. */model.setBossState?.(e.champion||(e.type==='brute'&&e.maxArmor>0&&e.armor<=0)?e.stunRemainingMs??0:0,e.broodRemainingMs??0,e.chargeMs,e.specialCooldownMs,e.champion?Math.atan2(p.y-e.y,p.x-e.x):undefined);if(e.pod)model.setPodCountdown?.(e.podRemainingMs??0,e.podStage,e.podProgress);const ordinary=!e.champion&&!e.pod;
+   const position=this.motion.enemy(e);
+   model.setColliderDebug?.(this.colliderDebug,e.radius/UNIT);if(Number.isFinite(e.x)&&Number.isFinite(e.y))model.root.position.set(position.x/UNIT,0,position.y/UNIT);{const ud=model.root.userData;const base=(ud.swarmBaseScale??=model.root.scale.clone()) as T.Vector3;model.root.scale.copy(base).multiplyScalar(e.fodder?FODDER_VISUAL_SCALE:1);}model.setStageLight?.(blackout?1-.88*T.MathUtils.smoothstep(Math.hypot(e.x-p.x,e.y-p.y),170,260):1);const status=game.boonStatuses(e.id);model.setAffliction?.(status);model.root.userData.visualStatus=status;model.setMotionOptions?.(Math.min(this.options.screenShake,this.options.flashIntensity),!!this.motionQuery?.matches);model.setExposed?.(e.maxArmor>0&&e.armor===0);model.setThreat?.(e.windupMs||(e.broodRemainingMs??0),e.broodRemainingMs?'spit':e.pendingAttack,e.champion,e.alpha);/* I13: presentation follows authoritative guardian clocks. */model.setBossState?.(e.champion||(e.type==='brute'&&e.maxArmor>0&&e.armor<=0)?e.stunRemainingMs??0:0,e.broodRemainingMs??0,e.chargeMs,e.specialCooldownMs,e.champion?Math.atan2(p.y-e.y,p.x-e.x):undefined);if(e.pod)model.setPodCountdown?.(e.podRemainingMs??0,e.podStage,e.podProgress);const ordinary=!e.champion&&!e.pod;
    const ranged=e.engagement==='ranged';
    const waiting=!!e.readyBehaviour||ordinary&&!e.attackSlot&&!e.pendingAttack&&e.meleePhase==='approach'&&
      (e.engagement==='waiting'||ranged)&&Math.hypot(e.x-p.x,e.y-p.y)<(ranged?440:e.meleeShape.range+110);
@@ -1084,10 +1103,10 @@ export class DepthRenderer {
     model.root.position.z+=nz*step;
    }
    if(e.type==='crawler')model.setQueuedBite?.(e.id===queuedBite);
-   model.setAttackState?.(e.meleePhase,e.meleeProgress,e.meleeAngle,e.meleeShape);this.actorPoseBounds.center.set(e.x/UNIT,model.height*.5,e.y/UNIT);this.actorPoseBounds.radius=Math.hypot(model.height*.6,e.radius/UNIT*1.35)+.4+/* C10: footprint-scaled presentation travel culling. */ ((e.type==='stalker'||e.type==='crawler')&&e.meleePhase!=='approach'?e.meleeShape.range/UNIT:0);model.root.userData.perf13CullRadius=this.actorPoseBounds.radius;model.setMotionVisible?.(this.actorPoseFrustum.intersectsSphere(this.actorPoseBounds),e.engagement==='waiting'&&e.meleePhase==='approach'&&!status.chilled&&!status.burning&&!status.poisoned&&!status.frozen&&!status.shocked);this.playerVelocity.x=e.velocityX;this.playerVelocity.y=e.velocityY;const pose=this.pincerPresentation.retreatPose(model,game,e,UNIT,enemyMotionAim(e,p),Math.hypot(e.velocityX,e.velocityY)>2?1:.12,this.playerVelocity);model.animate(this.time+e.id,pose.stride,pose.angle,0,0,this.playerVelocity);this.pincerPresentation.bossPose(model,e,game,UNIT);setActorLOD(model.root,!e.pod&&!e.elite&&!e.champion&&(this.actorLODStudy==='low'||this.actorLODStudy!=='full'&&(e.x-p.x)**2+(e.y-p.y)**2>Math.max((3*UNIT)**2,this.lodDistances[3])));}
+   model.setAttackState?.(e.meleePhase,e.meleeProgress,e.meleeAngle,e.meleeShape);this.actorPoseBounds.center.set(position.x/UNIT,model.height*.5,position.y/UNIT);this.actorPoseBounds.radius=Math.hypot(model.height*.6,e.radius/UNIT*1.35)+.4+/* C10: footprint-scaled presentation travel culling. */ ((e.type==='stalker'||e.type==='crawler')&&e.meleePhase!=='approach'?e.meleeShape.range/UNIT:0);model.root.userData.perf13CullRadius=this.actorPoseBounds.radius;model.setMotionVisible?.(this.actorPoseFrustum.intersectsSphere(this.actorPoseBounds),e.engagement==='waiting'&&e.meleePhase==='approach'&&!status.chilled&&!status.burning&&!status.poisoned&&!status.frozen&&!status.shocked);this.playerVelocity.x=e.velocityX;this.playerVelocity.y=e.velocityY;const pose=this.pincerPresentation.retreatPose(model,game,e,UNIT,enemyMotionAim(e,p),Math.hypot(e.velocityX,e.velocityY)>2?1:.12,this.playerVelocity);model.animate(this.time+e.id,pose.stride,pose.angle,0,0,this.playerVelocity);this.pincerPresentation.bossPose(model,e,game,UNIT);setActorLOD(model.root,!e.pod&&!e.elite&&!e.champion&&(this.actorLODStudy==='low'||this.actorLODStudy!=='full'&&(e.x-p.x)**2+(e.y-p.y)**2>Math.max((3*UNIT)**2,this.lodDistances[3])));}
   for(const [id,model]of this.actors)if(!active.has(id)){this.pincerPresentation.releaseActor(model);this.actorPool.release(model);this.actors.delete(id);}
   for(const [id,pips] of this.hitPips)if(pips.until<=this.time)this.hitPips.delete(id);
-  let healthCount=0;for(const e of enemies){if(healthCount===128)break;if(blackout&&Math.hypot(e.x-p.x,e.y-p.y)>CONDITION_LIGHT_RADIUS)continue;const bar=this.healthEntries[healthCount++];bar.x=e.x/UNIT;bar.z=e.y/UNIT;bar.height=this.actors.get(e.id)?.height??1;bar.health=e.health;bar.maxHealth=e.maxHealth;bar.elite=e.elite||!!e.champion;bar.armor=e.armor;bar.maxArmor=e.maxArmor;
+  let healthCount=0;for(const e of enemies){if(healthCount===128)break;if(blackout&&Math.hypot(e.x-p.x,e.y-p.y)>CONDITION_LIGHT_RADIUS)continue;const bar=this.healthEntries[healthCount++];const position=this.motion.enemy(e);bar.x=position.x/UNIT;bar.z=position.y/UNIT;bar.height=this.actors.get(e.id)?.height??1;bar.health=e.health;bar.maxHealth=e.maxHealth;bar.elite=e.elite||!!e.champion;bar.armor=e.armor;bar.maxArmor=e.maxArmor;
    const impact=this.hitPips.get(e.id);
    bar.hits=impact?.count;
    bar.loss=impact?.loss&&impact.at!==undefined?impact.loss*(1-T.MathUtils.smoothstep(this.time-impact.at,.06,.265)):0;
@@ -1104,8 +1123,8 @@ export class DepthRenderer {
   this.syncPools(game.pools,game.node.arena?game.geometry.boundary:undefined);
 
   if(q.active&&!this.queen){this.queen=this.actorPool.take('queen');registerGeometry(this.queen.root,GEOMETRY_CLASSES.boss);this.queen.setFlashIntensity?.(this.options.flashIntensity);this.scene.add(this.queen.root);this.contextResources?.track(this.queen.root);}
-  if(this.queen){if(!menu&&!q.defeated)this.effects.addPriorityActor(q.x/UNIT,q.y/UNIT,92/UNIT,this.queen.height);this.queen.setColliderDebug?.(this.colliderDebug,92/UNIT);this.queen.setExposed?.(q.vulnerable);this.queen.setAffliction?.(q.defeated?{chilled:false,burning:false,poisoned:false,frozen:false}:game.boonStatuses(-1));this.queen.root.position.set(q.x/UNIT,0,q.y/UNIT);this.queen.animate(this.time,.4,q.rotation);if(q.defeated){this.queen.root.rotation.z=1.25;this.queen.root.position.y=-.35;}}
-  const nestIds=this.activeNestIds;nestIds.clear();for(const n of q.nests){if(!menu)this.effects.addPriorityActor(n.x/UNIT,n.y/UNIT,.7,1.35);nestIds.add(n.id);let model=this.nests.get(n.id);if(!model){model=nest();registerGeometry(model,GEOMETRY_CLASSES.enemy);this.nests.set(n.id,model);this.scene.add(model);this.contextResources?.track(model);}model.position.set(n.x/UNIT,0,n.y/UNIT);updateNest(model,this.time+n.id);}
+  if(this.queen){this.queen.setColliderDebug?.(this.colliderDebug,92/UNIT);this.queen.setExposed?.(q.vulnerable);this.queen.setAffliction?.(q.defeated?{chilled:false,burning:false,poisoned:false,frozen:false}:game.boonStatuses(-1));this.queen.root.position.set(q.x/UNIT,0,q.y/UNIT);this.queen.animate(this.time,.4,q.rotation);if(q.defeated){this.queen.root.rotation.z=1.25;this.queen.root.position.y=-.35;}}
+  const nestIds=this.activeNestIds;nestIds.clear();for(const n of q.nests){nestIds.add(n.id);let model=this.nests.get(n.id);if(!model){model=nest();registerGeometry(model,GEOMETRY_CLASSES.enemy);this.nests.set(n.id,model);this.scene.add(model);this.contextResources?.track(model);}model.position.set(n.x/UNIT,0,n.y/UNIT);updateNest(model,this.time+n.id);}
   for(const[id,model]of this.nests)if(!nestIds.has(id)){updateNest(model,this.time,true);if(this.nests.size>10){disposeModel(model);this.nests.delete(id);}}
   if(this.staticDirty){this.freezeRoomTransforms();if(this.infiniteDeck)this.ragdolls.refreshDeck(this.infiniteDeck);else this.ragdolls.refreshStatic(this.world);this.staticDirty=false;}
   this.ragdolls.update(deathDt,p.x/UNIT,p.y/UNIT);if(this.ragdolls.has(-2147483648))this.player.syncWeaponPose?.(); // M10 falling hand keeps weapon socket
@@ -1124,7 +1143,8 @@ export class DepthRenderer {
     const shooter=e.type==='spitter'&&!e.pod&&e.windupMs>0&&e.pendingAttack==='spit';
     const contactScale=contact&&!shooter?1.25:1;
     const contactInk=contact?(shooter?3:1):0;
-    if(!blackout||contact)this.contacts.add(e.x/UNIT,e.y/UNIT,e.radius/UNIT*contactScale,contactInk,contact?enemyMotionAim(e,p):0);
+    const position=this.motion.enemy(e);
+    if(!blackout||contact)this.contacts.add(position.x/UNIT,position.y/UNIT,e.radius/UNIT*contactScale,contactInk,contact?enemyMotionAim(e,p):0);
    }
    for(const c of this.corpses)this.contacts.add(c.x,c.y,.45);
    // Append small palm shadows after all body and threat indicators.
@@ -1173,7 +1193,6 @@ export class DepthRenderer {
   else updateOriginalInteriorCutaways(this.world.getObjectByName('e9-original-ship-kit'),this.camera,p,this.player.height,enemies,this.actors,this.roomCutawayTargets,deathDt,!!this.motionQuery?.matches,this.corpses);
   updateWorldDressing(this.world,this.time,!!this.motionQuery?.matches,this.camera,p,this.player.height,enemies,this.actors,this.hudFraming.viewport,this.roomCutawayTargets,dt);
   this.effects.beginPriorityActors(this.camera);
-  if(!menu){this.effects.addPriorityActor(p.x/UNIT,p.y/UNIT,Math.max(p.radius/UNIT,.78),this.player.height);for(const e of enemies)this.effects.addPriorityActor(e.x/UNIT,e.y/UNIT,e.radius/UNIT,this.actors.get(e.id)?.height??2.65);if(this.queen&&!q.defeated)this.effects.addPriorityActor(q.x/UNIT,q.y/UNIT,92/UNIT,this.queen.height);for(const n of q.nests)this.effects.addPriorityActor(n.x/UNIT,n.y/UNIT,.7,1.35);}
   this.healthBars.update(this.healthEntries,this.camera,this.viewportHeight,menu);
   // CAM12 final-pose framing end.
   const socket=this.player.muzzleWorld!(this.shotSocket);
@@ -1201,7 +1220,7 @@ export class DepthRenderer {
    this.effects.showFloorDecals(false);
    this.interimAbilities.kit?.hideFloorResidues();
   }
-  let index=0;for(const b of game.bullets){if(b.kind==='hazard')continue;if(index>=320)break;if(b.kind==='player'&&(2-b.life)*b.request.speed<(b.visualMuzzle?.distance??0))continue;const id=b.request.weaponId,grenade=b.kind==='grenade',own=b.kind==='player'&&!grenade?weaponLook:null;this.dummy.position.set(b.x/UNIT,grenade?1+Math.sin((1-b.life/1.1)*Math.PI)*1.4:b.visualMuzzle?.y??.95,b.y/UNIT);this.dummy.rotation.set(0,Math.PI/2-b.request.angle,0);if(grenade){this.dummy.rotateX((1-b.life/1.1)*7.0);this.dummy.scale.set(.058,.058,.095);}else if(id==='rocket'){this.dummy.scale.set(.038,.038,.24);}else if(id==='plasma'){this.dummy.scale.set(.036,.036,.17);}else if(id==='shotgun'){this.dummy.scale.set(.015,.015,.095);}else if(id==='rifle'){this.dummy.scale.set(.016,.016,.15);}else{this.dummy.scale.set(.018,.018,.115);}if(own){this.dummy.scale.x*=own.head;this.dummy.scale.y*=own.head;}this.dummy.updateMatrix();this.bulletMesh.setMatrixAt(index,this.dummy.matrix);if(this.tier==='high'&&this.options.dynamicLights&&(id==='plasma'||id==='rocket')){let lightId=this.projectileLightIds.get(b);if(lightId===undefined){lightId=this.nextProjectileLight--;this.projectileLightIds.set(b,lightId);}const light=this.attachedLight;light.x=this.dummy.position.x;light.y=this.dummy.position.y;light.z=this.dummy.position.z;light.color=own?own.tracer:id==='plasma'?0x9fe8ff:0xffb454;light.intensity=1.7;light.priority=1;this.lighting.pool.attach(lightId,light);light.y=1;}this.bulletMesh.setColorAt(index,own?this.bulletColor.setHex(own.tracer).lerp(this.lookHot.setHex(own.core),.45):this.bulletColor.setHex(grenade?0xd98a3c:id==='plasma'?0x86f0ff:id==='rocket'?0xffba6b:id==='shotgun'?0xffc882:id==='rifle'?0xffdc9e:0xffe5b8));index++;}
+  let index=0;for(const b of game.bullets){if(b.kind==='hazard')continue;if(index>=320)break;if(b.kind==='player'&&(2-b.life)*b.request.speed<(b.visualMuzzle?.distance??0))continue;const id=b.request.weaponId,grenade=b.kind==='grenade',own=b.kind==='player'&&!grenade?weaponLook:null;const position=this.motion.projectile(b);this.dummy.position.set(position.x/UNIT,grenade?1+Math.sin((1-b.life/1.1)*Math.PI)*1.4:b.visualMuzzle?.y??.95,position.y/UNIT);this.dummy.rotation.set(0,Math.PI/2-b.request.angle,0);if(grenade){this.dummy.rotateX((1-b.life/1.1)*7.0);this.dummy.scale.set(.058,.058,.095);}else if(id==='rocket'){this.dummy.scale.set(.038,.038,.24);}else if(id==='plasma'){this.dummy.scale.set(.036,.036,.17);}else if(id==='shotgun'){this.dummy.scale.set(.015,.015,.095);}else if(id==='rifle'){this.dummy.scale.set(.016,.016,.15);}else{this.dummy.scale.set(.018,.018,.115);}if(own){this.dummy.scale.x*=own.head;this.dummy.scale.y*=own.head;}this.dummy.updateMatrix();this.bulletMesh.setMatrixAt(index,this.dummy.matrix);if(this.tier==='high'&&this.options.dynamicLights&&(id==='plasma'||id==='rocket')){let lightId=this.projectileLightIds.get(b);if(lightId===undefined){lightId=this.nextProjectileLight--;this.projectileLightIds.set(b,lightId);}const light=this.attachedLight;light.x=this.dummy.position.x;light.y=this.dummy.position.y;light.z=this.dummy.position.z;light.color=own?own.tracer:id==='plasma'?0x9fe8ff:0xffb454;light.intensity=1.7;light.priority=1;this.lighting.pool.attach(lightId,light);light.y=1;}this.bulletMesh.setColorAt(index,own?this.bulletColor.setHex(own.tracer).lerp(this.lookHot.setHex(own.core),.45):this.bulletColor.setHex(grenade?0xd98a3c:id==='plasma'?0x86f0ff:id==='rocket'?0xffba6b:id==='shotgun'?0xffc882:id==='rifle'?0xffdc9e:0xffe5b8));index++;}
   submitInstances(this.bulletMesh,index);
   this.buildSignature?.update(look,p.x/UNIT,p.y/UNIT,dt,!menu&&!game.combat.snapshot.dead,this.tier==='low',!!this.motionQuery?.matches);
 
@@ -1225,6 +1244,7 @@ export class DepthRenderer {
   }
   this.post.finishCombatOutlines(deathDt);
   try{
+   this.roomDepth.update(!menu&&this.tier==='high');
    this.post.render(dt,frameMs);
    const hidden=menu||combat.dead;
    const reveal=this.graphicsAblation!=='silhouette';
@@ -1309,5 +1329,5 @@ export class DepthRenderer {
   for(const[id,mesh]of this.poolMeshes)if(!poolIds.has(id)){mesh.geometry.dispose();mesh.material.dispose();mesh.removeFromParent();this.poolMeshes.delete(id);}
  }
  private clearPools(){for(const mesh of this.poolMeshes.values()){mesh.geometry.dispose();mesh.material.dispose();mesh.removeFromParent();}this.poolMeshes.clear();}
- dispose(){if(this.disposed)return;this.disposed=true;this.pincerPresentation.dispose();this.conditionVisuals.dispose();this.siegeBoundary.dispose();this.supportSetup.dispose();this.stationMarkers.dispose();this.settlementMarks.dispose();this.flightDeckMarker.dispose();this.surveyPostMarker.dispose();this.floorChoiceMarkers.dispose();this.kitDressing?.dispose();this.infiniteDeck?.dispose();this.aheadRooms?.dispose();this.cancelRoomPrefetch?.();this.ragdolls.dispose();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.corpseIds?.clear();for(const model of this.actors.values())this.actorPool.release(model);this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;this.communalGarden?.dispose();this.communalGarden=undefined;this.residentialGalleryEquipment?.dispose();this.residentialGalleryEquipment=undefined;this.passengerVault?.dispose();this.clearPools();this.recoveryKit?.dispose();this.sealedBank?.dispose();this.releasedBerth?.dispose();disposeModel(this.world);this.temporaryMaterials.forEach(m=>m.dispose());this.practicalPools?.dispose();this.arena?.dispose();this.title?.dispose();this.backdrop?.dispose();this.atmosphere.dispose();this.lighting.dispose();this.contacts.dispose();this.afflictions.dispose();this.actorPool.dispose();this.healthBars.dispose();this.pickupInstances?.dispose();this.buildSignature?.dispose();this.playerBeacon?.dispose();this.effects.dispose();this.interimAbilities.dispose();for(const model of [this.player,this.menuMarine,this.menuAlien])if(model){model.stop?.();disposeModel(model.root);}if(this.bulletMesh.geometry){this.bulletMesh.geometry.dispose();(this.bulletMesh.material as T.Material).dispose();}for(const object of this.warning.children)if(object instanceof T.Mesh){object.geometry.dispose();(object.material as T.Material).dispose();}this.canvas.removeEventListener('webglcontextlost',this.loseGraphics);this.canvas.removeEventListener('webglcontextrestored',this.restoreGraphics);this.motionQuery?.removeEventListener('change',this.motionChanged);this.reflection.dispose();this.post.dispose();this.materialWarmup?.dispose();this.contextResources?.invalidate();this.renderer.dispose();this.surfaces.dispose();}
+ dispose(){if(this.disposed)return;this.disposed=true;this.roomDepth.clear();this.pincerPresentation.dispose();this.conditionVisuals.dispose();this.siegeBoundary.dispose();this.supportSetup.dispose();this.stationMarkers.dispose();this.settlementMarks.dispose();this.flightDeckMarker.dispose();this.surveyPostMarker.dispose();this.floorChoiceMarkers.dispose();this.kitDressing?.dispose();this.infiniteDeck?.dispose();this.aheadRooms?.dispose();this.cancelRoomPrefetch?.();this.ragdolls.dispose();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.corpseIds?.clear();for(const model of this.actors.values())this.actorPool.release(model);this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;this.communalGarden?.dispose();this.communalGarden=undefined;this.residentialGalleryEquipment?.dispose();this.residentialGalleryEquipment=undefined;this.passengerVault?.dispose();this.clearPools();this.recoveryKit?.dispose();this.sealedBank?.dispose();this.releasedBerth?.dispose();disposeModel(this.world);this.temporaryMaterials.forEach(m=>m.dispose());this.practicalPools?.dispose();this.arena?.dispose();this.title?.dispose();this.backdrop?.dispose();this.atmosphere.dispose();this.lighting.dispose();this.contacts.dispose();this.afflictions.dispose();this.actorPool.dispose();this.healthBars.dispose();this.pickupInstances?.dispose();this.buildSignature?.dispose();this.playerBeacon?.dispose();this.effects.dispose();this.interimAbilities.dispose();for(const model of [this.player,this.menuMarine,this.menuAlien])if(model){model.stop?.();disposeModel(model.root);}if(this.bulletMesh.geometry){this.bulletMesh.geometry.dispose();(this.bulletMesh.material as T.Material).dispose();}for(const object of this.warning.children)if(object instanceof T.Mesh){object.geometry.dispose();(object.material as T.Material).dispose();}this.canvas.removeEventListener('webglcontextlost',this.loseGraphics);this.canvas.removeEventListener('webglcontextrestored',this.restoreGraphics);this.motionQuery?.removeEventListener('change',this.motionChanged);this.reflection.dispose();this.post.dispose();this.materialWarmup?.dispose();this.contextResources?.invalidate();this.renderer.dispose();this.surfaces.dispose();}
 }

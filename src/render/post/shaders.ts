@@ -11,8 +11,11 @@ const reconstruct = /* glsl */ `
 uniform sampler2D tDepth;
 uniform mat4 projectionInverse;
 vec3 viewPosition(vec2 uv, float depth) {
-  vec4 p = projectionInverse * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
-  return p.xyz / p.w;
+  // Both game projections are axis aligned. Keep the off-center translation
+  // and depth terms while skipping zero products in every ink tap.
+  vec2 xy = vec2(projectionInverse[0].x, projectionInverse[1].y) * (uv * 2.0 - 1.0) + projectionInverse[3].xy;
+  vec2 zw = projectionInverse[2].zw * (depth * 2.0 - 1.0) + projectionInverse[3].zw;
+  return vec3(xy, zw.x) / zw.y;
 }`;
 
 /** Invalid AO must leave scene lighting intact rather than contaminate HDR color. */

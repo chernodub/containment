@@ -50,6 +50,14 @@ void main(){
 const LOCATOR_SIZE=64;
 const DIRECTION_TEXEL={x:59,y:32};
 
+// The reveal shader reads only visor and shoulder coverage from optics.
+function maskTarget(width:number,height:number) {
+  return new T.WebGLRenderTarget(width,height,{
+    format:T.RGFormat,minFilter:T.NearestFilter,magFilter:T.NearestFilter,
+    depthTexture:new T.DepthTexture(width,height,T.UnsignedIntType),
+  });
+}
+
 /** One tiny authored radial map serves both the soft ring and the solid facing marker. */
 function locatorTexture():T.DataTexture {
   const pixels=new Uint8Array(LOCATOR_SIZE*LOCATOR_SIZE*4);
@@ -73,7 +81,9 @@ function locatorTexture():T.DataTexture {
 export class PlayerBeacon {
   readonly root = new T.Group();
   readonly maskScene=new T.Scene();
-  readonly target=new T.WebGLRenderTarget(1,1,{minFilter:T.NearestFilter,magFilter:T.NearestFilter,depthTexture:new T.DepthTexture(1,1,T.UnsignedIntType)});
+  private activeMask=maskTarget(1,1);
+  private spareMask?:T.WebGLRenderTarget;
+  get target(){return this.activeMask;}
   private readonly skinMaterial=new T.ShaderMaterial({vertexShader:skinVertex,fragmentShader:`uniform sampler2D glow;varying vec2 suitUv;varying float shoulder;
     void main(){vec3 c=texture2D(glow,suitUv).rgb;gl_FragColor=vec4(smoothstep(.015,.12,c.b-c.r),shoulder,0.,1.);}`,uniforms:{glow:{value:null}},toneMapped:false});
   private readonly material=new T.ShaderMaterial({transparent:true,depthWrite:false,depthFunc:T.GreaterDepth,toneMapped:false,
@@ -89,7 +99,21 @@ export class PlayerBeacon {
     const [left,bottom,right,top]=this.projection;
     const x=Math.floor((left+1)*screen.x*.5)-3,y=Math.floor((bottom+1)*screen.y*.5)-3;
     const w=Math.ceil(((right-left)*screen.x*.5+8)/64)*64,h=Math.ceil(((top-bottom)*screen.y*.5+8)/64)*64;
-    this.target.setSize(w,h);this.target.viewport.set(-x,-y,screen.x,screen.y);
+    // Camera motion often oscillates across a 64-pixel boundary. Keep
+    // the previous allocation, never the previous pose or its screen UVs.
+    if(this.activeMask.width!==w||this.activeMask.height!==h){
+      if(this.activeMask.width===1){
+        this.activeMask.setSize(w,h);
+      }else{
+        const next=this.spareMask??maskTarget(w,h);
+        if(next.width!==w||next.height!==h)next.setSize(w,h);
+        this.spareMask=this.activeMask;
+        this.activeMask=next;
+      }
+      u.suitDepth.value=this.activeMask.depthTexture;
+      u.optics.value=this.activeMask.texture;
+    }
+    this.target.viewport.set(-x,-y,screen.x,screen.y);
     u.patchRect.value.set(x,y,w,h);u.rigColor.value.setHex(rig);
     u.sceneDepth.value=depth;u.sceneGeometry.value=geometry;u.classified.value=!!depth&&!!geometry;
     this.material.depthTest=!u.classified.value;
@@ -159,7 +183,7 @@ export class PlayerBeacon {
   dispose(){
     if(this.disposed)return;this.disposed=true;
     this.hitArc.geometry.dispose();this.hitMaterial.dispose();
-    this.maskScene.clear();this.sources.length=0;this.target.dispose();this.skinMaterial.dispose();this.quad.geometry.dispose();
+    this.maskScene.clear();this.sources.length=0;this.target.dispose();this.spareMask?.dispose();this.skinMaterial.dispose();this.quad.geometry.dispose();
     this.material.dispose();this.ring.geometry.dispose();this.direction.geometry.dispose();this.locatorMaterial.dispose();this.locatorMap.dispose();
     this.root.clear();this.root.removeFromParent();
   }

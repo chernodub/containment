@@ -173,11 +173,17 @@ export async function bootstrap() {
     let roomRecovering = true;
     let graphicsLost = false;
     let audioPreparation:Promise<void>|undefined;
-    let audioRoom=-1, audioKit='';
+    let audioRoom=-1;
+    let audioKit: ReturnType<typeof kitOf> | undefined;
+    function audioKitChanged() {
+        const kit = kitOf(game.expedition.build);
+        return !audioKit || kit.dash !== audioKit.dash || kit.tactical !== audioKit.tactical ||
+            kit.power !== audioKit.power || kit.overdrive !== audioKit.overdrive;
+    }
     function prepareRoomAudio(){
         if(game.status!=='playing')return;
-        const ids=Object.values(kitOf(game.expedition.build));
-        audioKit=ids.join('|');
+        audioKit = {...kitOf(game.expedition.build)};
+        const ids = Object.values(audioKit);
         audioRoom=game.roomRevision;
         const work=audio.prepareCombat(ids);
         audioPreparation=work;
@@ -296,13 +302,19 @@ export async function bootstrap() {
         nativeUpdateRenderMs: nativeFrameSamples.snapshot,
         hudMs: {last: hudLastMs, average: hudSamples ? hudTotalMs / hudSamples : 0, samples: hudSamples},
     }) });
-    let controlsForStep: GameInput = {x: 0, y: 0, fire: false, angle: null, autoAim: false};
-    const stepSimulation = (ms: number) => game.update(ms, controlsForStep);
+    let controlsForStep: GameInput | undefined;
+    const stepSimulation = (ms: number) => {
+        // Resolve pointer picking and aim assist once per batch of ticks. Display-only
+        // frames never consume input. Key/mouse events still arrive independently.
+        controlsForStep ??= input.read();
+        if (pacer.highRefresh && game.status === 'playing') renderer.motion.remember(game);
+        game.update(ms, controlsForStep);
+    };
     function frame(now: number) {
         requestAnimationFrame(frame);
         if (document.hidden)
             return;
-        const elapsed = pacer.sample(now);
+        const elapsed = pacer.sample(now, game.status === 'playing' && !roomRecovering && !renderer.roomLoading && !graphicsLost);
         if (elapsed === null)
             return;
         // The title art and its drawers are event/CSS driven. Keep sampling the
@@ -316,7 +328,7 @@ export async function bootstrap() {
         if(lastStatus!==game.status&&(game.status==='menu'||game.status==='dead'||game.status==='complete')){
             audio.endCombatPreparation();audioPreparation=undefined;audioRoom=-1;
         }
-        if(game.status==='playing'&&(audioRoom!==game.roomRevision||audioKit!==Object.values(kitOf(game.expedition.build)).join('|')))void prepareRoomAudio();
+        if(game.status==='playing'&&(audioRoom!==game.roomRevision||audioKitChanged()))void prepareRoomAudio();
         // Synchronize before input/update: a boon, restart or route can change rooms between RAFs.
         if (lastRoom !== game.roomRevision) {
             feel.reset();
@@ -336,13 +348,16 @@ export async function bootstrap() {
         // A hold skips simulation. InputController still receives physical releases,
         // pointer motion and blur, and its next read uses the settled room camera.
         if (!blocked && !recovering && !graphicsHeld) {
-            controlsForStep = input.read();
-            if (presentationFrozen) game.update(dt * 1000, controlsForStep);
+            controlsForStep = undefined;
+            if (presentationFrozen) game.update(dt * 1000, input.read());
             else {
                 feel.setEnabled(presentationEnabled && !motion.matches);
                 feel.advance(dt * 1000, feelContext(), stepSimulation);
             }
         }
+        if (!presentationFrozen && pacer.highRefresh && !blocked && !recovering && !graphicsHeld && game.status === 'playing')
+            renderer.motion.present(game, feel.interpolation);
+        else renderer.motion.reset();
         if(screens.graphicsBlocked) syncScreen();
         beats?.sync();
         if (!hasAudioDirector(audio as object) && game.status === 'playing' && !blocked && !recovering)

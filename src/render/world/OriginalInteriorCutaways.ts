@@ -8,11 +8,18 @@ export type InteriorCutaway = {bounds:T.Box3; actorsOnly?:boolean};
 
 const MAX_CUTAWAY_LENSES = 6;
 const cutawayConfig = { value: new T.Vector4(0, 1, 0.30, 0) };
+const cutawayBounds = { value: new T.Vector4() };
 const cutawayLensA = { value: Array.from({ length: MAX_CUTAWAY_LENSES }, () => new T.Vector4()) };
 const cutawayLensB = { value: Array.from({ length: MAX_CUTAWAY_LENSES }, () => new T.Vector4()) };
 const activeSlotX = new Float64Array(MAX_CUTAWAY_LENSES);
 const activeSlotZ = new Float64Array(MAX_CUTAWAY_LENSES);
-const hookedMaterials = new WeakSet<T.Material>();
+type CutawayOptions = Readonly<{ vertexPlinthAlpha?: boolean; defaultPlinth?: number }>;
+const hookedMaterials = new WeakMap<T.Material, CutawayOptions>();
+
+/** Depth and color must discard precisely the same fragments. */
+export function interiorCutawayOptions(source: T.Material): CutawayOptions | undefined {
+  return hookedMaterials.get(source);
+}
 
 type SecondaryTracker = {
   active: boolean;
@@ -55,12 +62,12 @@ export function clearInteriorCutaways(): void {
 /** Attach localized 3D sightline cutaway + IGN dither shader to a room-owned material. */
 export function applyInteriorCutaway(
   material: T.Material,
-  options: { vertexPlinthAlpha?: boolean; defaultPlinth?: number } = {},
+  options: CutawayOptions = {},
 ): void {
   if (hookedMaterials.has(material)) return;
-  hookedMaterials.add(material);
   const vertexPlinthAlpha = options.vertexPlinthAlpha ?? false;
   const defaultPlinth = options.defaultPlinth ?? 0.08;
+  hookedMaterials.set(material, {vertexPlinthAlpha, defaultPlinth});
   const cacheSuffix = `:interior-cutaway-v1-${vertexPlinthAlpha ? 'va' : defaultPlinth.toFixed(3)}`;
   const previous = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
@@ -68,6 +75,7 @@ export function applyInteriorCutaway(
     previous.call(material, shader, renderer);
     if (shader.fragmentShader.includes('CONTAINMENT_INTERIOR_CUTAWAY')) return;
     shader.uniforms.cutawayConfig = cutawayConfig;
+    shader.uniforms.cutawayBounds = cutawayBounds;
     shader.uniforms.cutawayLensA = cutawayLensA;
     shader.uniforms.cutawayLensB = cutawayLensB;
     shader.vertexShader = 'varying vec3 vCutawayWorld;\nvarying vec3 vCutawayView;\nvarying float vCutawayPlinth;\n' +
@@ -103,7 +111,11 @@ export function applyInteriorCutaway(
     const cutawayComputation = /* glsl */ `
       #include <clipping_planes_fragment>
       float cutawayFade = 1.0;
-      if (vCutawayPlinth < 0.98 && cutawayConfig.x > 0.5 && vCutawayWorld.y > vCutawayPlinth) {
+      float boundsScale = mix(1.0, -vCutawayView.z, cutawayConfig.y);
+      vec2 outside = max(cutawayBounds.xy*boundsScale - vCutawayView.xy,
+                         vCutawayView.xy - cutawayBounds.zw*boundsScale);
+      if (vCutawayPlinth < 0.98 && cutawayConfig.x > 0.5 && vCutawayWorld.y > vCutawayPlinth
+          && max(outside.x, outside.y) <= cutawayConfig.w) {
         float plinthMask = smoothstep(vCutawayPlinth, vCutawayPlinth + 0.22, vCutawayWorld.y);
         for (int i = 0; i < 6; i++) {
           if (float(i) >= cutawayConfig.x) break;
@@ -140,6 +152,7 @@ export function applyInteriorCutaway(
     shader.fragmentShader = /* glsl */ `
       #define CONTAINMENT_INTERIOR_CUTAWAY
       uniform vec4 cutawayConfig;
+      uniform vec4 cutawayBounds;
       uniform vec4 cutawayLensA[6];
       uniform vec4 cutawayLensB[6];
       varying vec3 vCutawayWorld;
@@ -328,6 +341,21 @@ function pushLens(
   scratchB.set(x, yTop, z).applyMatrix4(camera.matrixWorldInverse);
   cutawayLensA.value[slot].set(scratchA.x, scratchA.y, scratchA.z, 1 / Math.max(0.25, radius));
   cutawayLensB.value[slot].set(scratchB.x, scratchB.y, scratchB.z, weight);
+  // All capsules lie inside the endpoint bounds at the fragment's depth,
+  // expanded by the largest view-space radius. Include external lenses too.
+  const perspective = (camera as T.PerspectiveCamera).isPerspectiveCamera;
+  const a = perspective ? 1 / Math.max(-scratchA.z, .01) : 1;
+  const b = perspective ? 1 / Math.max(-scratchB.z, .01) : 1;
+  const bounds = cutawayBounds.value;
+  if (!slot) {
+    bounds.set(Infinity, Infinity, -Infinity, -Infinity);
+    cutawayConfig.value.w = 0;
+  }
+  bounds.x = Math.min(bounds.x, scratchA.x*a, scratchB.x*b);
+  bounds.y = Math.min(bounds.y, scratchA.y*a, scratchB.y*b);
+  bounds.z = Math.max(bounds.z, scratchA.x*a, scratchB.x*b);
+  bounds.w = Math.max(bounds.w, scratchA.y*a, scratchB.y*b);
+  cutawayConfig.value.w = Math.max(cutawayConfig.value.w, Math.max(.25, radius) + .001);
   activeSlotX[slot] = x;
   activeSlotZ[slot] = z;
 }
@@ -490,5 +518,5 @@ export function updateOriginalInteriorCutaways(
     }
   }
 
-  cutawayConfig.value.set(count, perspective ? 1 : 0, 0.30, 0);
+  cutawayConfig.value.set(count, perspective ? 1 : 0, 0.30, cutawayConfig.value.w);
 }
