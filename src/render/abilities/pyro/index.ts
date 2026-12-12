@@ -41,7 +41,7 @@ class PyroPresentation implements AbilityPresentation {
   }));
   private readonly surfaces = Array.from({ length: 32 }, () => ({ id: -1, part: 0, seen: false, seed: -1, slot: undefined as FxSlot | undefined }));
   private readonly burnYield = Array.from({ length: 32 }, () => ({
-    zone: -1, seen: false, gain: 1, weight: new Float32Array(18),
+    zone: -1, seen: false, gain: 1,
   }));
   private next = 0;
 
@@ -98,7 +98,6 @@ class PyroPresentation implements AbilityPresentation {
   event(event: AbilityEvent, x: number, y: number): void {
     if (this.disposed || !Number.isFinite(x) || !Number.isFinite(y)) return;
     x /= UNIT; const z = y / UNIT, kit = this.kit;
-    kit.impact();
     if (event.phase === 'denied' || event.phase === 'ready' || event.phase === 'overdrive-ready') return;
     if (event.ability === 'afterburn') {
       if (event.phase === 'dash-start') {
@@ -177,7 +176,6 @@ class PyroPresentation implements AbilityPresentation {
     }
     if (event.ability === 'meltdown') {
       if (event.phase === 'tick') {
-        kit.sustain();
         const ids = event.targetIds;
         if (!ids || kit.time < kit.heatUntil) return;
         let chosen: number | undefined, best = -Infinity;
@@ -199,7 +197,6 @@ class PyroPresentation implements AbilityPresentation {
           actor.hit?.(.82, angle);
           actor.reactToElement?.('fire', angle);
           actor.powerAccent?.('pyro', angle);
-          kit.impact();
           for (let i = -1; i <= 1; i++) {
             const a = angle + i * .38;
             kit.mote('spark', body.x, body.y + actor.height * .58, body.z,
@@ -239,7 +236,6 @@ class PyroPresentation implements AbilityPresentation {
   hasLiveEffects(): boolean { return this.effects.some(p => p.live) || this.prints.some(p => p.live) || this.surfaces.some(p => p.id >= 0); }
 
   update(frame: AbilityFrame): void {
-    this.kit.impact();
     if (this.disposed || !frame.visible) return;
     const kit = this.kit, dt = Math.max(0, frame.dt);
     for (const pool of this.burnYield) {
@@ -278,13 +274,12 @@ class PyroPresentation implements AbilityPresentation {
       print.age += dt;
       if (print.age >= 1.5) { print.live = false; continue; }
       const fade = 1 - print.age / 1.5;
-      kit.sustain();
       kit.draw('decal', print.x, .035, print.z, .64, .22, 1, 0x231b16, fade * .58, 0, -print.angle, 9);
       kit.directedFlame(print.x, .04, print.z, .16, .36, print.angle + Math.PI, 1.1, print.angle + print.x, fade * .42);
     }
     if (!frame.snapshot) {
       for (const surface of this.surfaces) { if (surface.slot && surface.slot.seed === surface.seed) surface.slot.live = false; surface.id = -1; surface.slot = undefined; }
-      kit.impact(); return;
+      return;
     }
     for (const zone of frame.snapshot.zones) {
       if (zone.element !== 'pyro' || zone.remainingMs <= 0) continue;
@@ -292,7 +287,6 @@ class PyroPresentation implements AbilityPresentation {
       else this.firePool(zone, emit, shimmer, frame);
     }
     if (frame.snapshot.slots?.overdrive?.id === 'meltdown' && frame.snapshot.overdrive.active && frame.game) {
-      kit.impact();
       kit.grade(.7);
       let count = 0;
       for (const bullet of frame.game.bullets) {
@@ -307,7 +301,6 @@ class PyroPresentation implements AbilityPresentation {
       if (surface.slot && surface.slot.seed === surface.seed) surface.slot.live = false;
       surface.id = -1; surface.slot = undefined;
     }
-    kit.impact();
   }
 
   private readonly joints = new WeakMap<Object3D,Object3D[]>();
@@ -317,12 +310,10 @@ class PyroPresentation implements AbilityPresentation {
     const kit = this.kit, hot = impactBeat(p.age);
     const c = Math.cos(p.angle), s = Math.sin(p.angle);
     const fade = Math.max(0, 1 - Math.max(0, p.age - .18) / .4);
-    kit.impact();
     if (fade > 0) {
       if (!this.muzzle || !this.visibleSocket(this.muzzle, frame.marine)) this.muzzle = frame.marine ? this.findMuzzle(frame.marine) : undefined;
       if (this.muzzle) this.muzzle.getWorldPosition(this.source);
       else this.source.set(p.x + c * .55, .95, p.z + s * .55);
-      kit.sustain(p.age);
       kit.sprite('glow', p.x + c*p.range*.48, .05, p.z + s*p.range*.48, p.range*.42, p.range*.27, FIRE, fade*.25, 0, 'ground-light');
       if (p.age < .12) for (const id of p.targetIds ?? []) {
         const actor=kit.statusActor(id);
@@ -356,7 +347,6 @@ class PyroPresentation implements AbilityPresentation {
       }
       const tongueOpacity = fade * (.16 + .84 * Math.max(0, 1 - Math.max(0, p.age - .045) / .15));
       kit.fireFan(p.x, p.z, p.range, p.angle, p.arc, tongueOpacity, this.source.y, this.source.x, this.source.z, p.age <= .15);
-      kit.impact();
     }
     // Compact white-yellow muzzle core, only for the first beats.
     if (p.age < .055) {
@@ -388,7 +378,6 @@ class PyroPresentation implements AbilityPresentation {
 
   private lob(p: Transient, emit: boolean): void {
     const kit = this.kit, t = p.age / p.life;
-    kit.impact();
     const x = p.x + (p.tx - p.x) * t, z = p.z + (p.tz - p.z) * t;
     const height = .85 * (1 - t) + Math.sin(t * Math.PI) * 2.3 + .15;
     const spin = kit.reducedMotion ? 0 : t * Math.PI * 3;
@@ -414,7 +403,6 @@ class PyroPresentation implements AbilityPresentation {
 
   private exhaust(p: Transient, frame: AbilityFrame, emit: boolean): void {
     const kit = this.kit, fraction = Math.min(1, p.age / .14), fade = 1 - p.age / p.life;
-    kit.impact();
     const x = frame.snapshot?.slots?.dash?.id === 'afterburn' && frame.snapshot.dashing && frame.game ? frame.game.player.x / UNIT : p.x + (p.tx - p.x) * fraction;
     const z = frame.snapshot?.slots?.dash?.id === 'afterburn' && frame.snapshot.dashing && frame.game ? frame.game.player.y / UNIT : p.z + (p.tz - p.z) * fraction;
     const cx = Math.cos(p.angle), sz = Math.sin(p.angle);
@@ -432,7 +420,6 @@ class PyroPresentation implements AbilityPresentation {
 
   private ignition(p: Transient): void {
     const kit = this.kit, t = p.age / p.life, fade = 1 - t;
-    kit.sustain(p.age);
     if (p.range > 0) {
       // A canister throws heavy fuel lobes: outward travel, then gravity returns them to the pool.
       for (let i = 0; i < (kit.low ? 4 : 9); i++) {
@@ -454,7 +441,6 @@ class PyroPresentation implements AbilityPresentation {
       }
     } else {
       // Meltdown activation vents upward at the backpack; no radial carpet of fires.
-      kit.impact();
       for (let i = 0; i < 2; i++) {
         const side = i === 0 ? -1 : 1, hot = impactBeat(p.age);
         kit.directedFlame(p.x - Math.cos(p.angle) * .22 - Math.sin(p.angle) * side * .37, .9,
@@ -466,7 +452,6 @@ class PyroPresentation implements AbilityPresentation {
 
   private cooling(p: Transient): void {
     const kit=this.kit,t=p.age/p.life,c=Math.cos(p.angle),s=Math.sin(p.angle);
-    kit.sustain(p.age+.4);
     for(let i=0;i<(kit.low?1:3);i++){
       const side=i-1;
       kit.draw('smoke',p.x-c*.3-s*side*.3,.9+t*.85,p.z-s*.3+c*side*.3,
@@ -479,7 +464,6 @@ class PyroPresentation implements AbilityPresentation {
     const angle = Math.atan2(ez - z, ex - x), radius = zone.width / UNIT * .5;
     const c = Math.cos(angle), s = Math.sin(angle), length = Math.hypot(ex - x, ez - z);
     const fade = Math.min(1, zone.remainingMs / 350), points = Math.min(kit.low ? 3 : 5, Math.max(2, Math.ceil(length / 1.4)));
-    kit.sustain((zone.durationMs - zone.remainingMs) / 1000);
     // One connected native-width strip avoids a row of circular fire stamps.
     this.surface(zone.id, 0, x, z, radius, angle, 0, .038, .038, fade * .85, true, length);
     for (let i = 0; i < points; i++) {
@@ -505,7 +489,6 @@ class PyroPresentation implements AbilityPresentation {
     const kit = this.kit, x = zone.x / UNIT, z = zone.y / UNIT, radius = zone.radius / UNIT;
     const elapsed = (zone.durationMs - zone.remainingMs) / 1000;
     const fade = Math.min(1, zone.remainingMs / 600);
-    kit.sustain(elapsed);
     const meltdown = zone.ability === 'meltdown';
     const enemies = frame.game?.enemies.snapshot.enemies;
     const zones = frame.snapshot?.zones;
@@ -525,7 +508,7 @@ class PyroPresentation implements AbilityPresentation {
     let pool = this.burnYield.find(entry => entry.zone === zone.id);
     if (!pool) {
       pool = this.burnYield.find(entry => entry.zone === -1);
-      if (pool) { pool.zone = zone.id; pool.gain = 1; pool.weight.fill(0); }
+      if (pool) { pool.zone = zone.id; pool.gain = 1; }
     }
     if (pool) {
       pool.seen = true;
@@ -568,35 +551,13 @@ class PyroPresentation implements AbilityPresentation {
         }
         if (insideBlocker) continue;
       }
-      let target = 0;
-      if (enemies) for (const enemy of enemies) {
-        if (enemy.health <= 0 || (enemy.meleePhase === 'approach' && enemy.windupMs <= 0 && enemy.chargeMs <= 0)) continue;
-        const dx = px - enemy.x / UNIT, dz = pz - enemy.y / UNIT;
-        const bodyRadius = enemy.radius / UNIT;
-        const reach = bodyRadius + .38;
-        // Both the body margin and the committed limb's capsule already yield
-        // zero outside this bound. Skip their trigonometry for distant attackers.
-        const maxReach = reach + 1.22;
-        if (dx * dx + dz * dz > maxReach * maxReach) continue;
-        const charge = enemy.pendingAttack === 'charge' || enemy.chargeMs > 0;
-        const facing = enemy.meleePhase !== 'approach' ? enemy.meleeAngle :
-          Math.atan2(charge ? enemy.lockY : enemy.lockY - enemy.y, charge ? enemy.lockX : enemy.lockX - enemy.x);
-        const c = Math.cos(facing), s = Math.sin(facing);
-        const along = Math.max(0, Math.min(reach, dx * c + dz * s));
-        const clearance = Math.min(Math.hypot(dx, dz) - bodyRadius, Math.hypot(dx - along * c, dz - along * s));
-        target = Math.max(target, Math.min(1, (1.22 - clearance) / .4));
-      }
-      const previous = pool?.weight[i] ?? target;
-      const step = Math.max(0, frame.dt) / (target > previous ? .045 : .18);
-      const weight = previous + Math.min(step, Math.max(-step, target - previous));
-      if (pool) pool.weight[i] = weight;
-      const height = ((napalm ? .18 + 1.45 * scatter * scatter : .40 + .66 * scatter) + .17 * Math.sin(clock * 5 + seed)) * (nearSuit ? .78 : 1) * (1 - .67 * weight);
-      const width = (.22 + .13 * scatter) * (1 - .62 * weight);
-      const visibility = 1 - (i % 3 === 0 ? .5 : 1) * weight;
+      // Clip fire to the actor stencil and actual attack warnings in the shader.
+      const height = ((napalm ? .18 + 1.45 * scatter * scatter : .40 + .66 * scatter) + .17 * Math.sin(clock * 5 + seed)) * (nearSuit ? .78 : 1);
+      const width = .22 + .13 * scatter;
       const lean = napalm ? Math.min(.26 + scatter * .69, Math.max(0, radius - reach - .14)) : .26 + scatter * .69;
       kit.flowFlame(px, .07, pz, px + Math.cos(angle) * lean, .10 + height * (i % 5 ? .30 : .72),
-        pz + Math.sin(angle) * lean, width, seed, fade * visibility * flameGain);
-      if (target < .15 && weight < .15 && emit && i % (kit.low ? 8 : 6) === Math.floor(kit.time * 11) % (kit.low ? 8 : 6))
+        pz + Math.sin(angle) * lean, width, seed, fade * flameGain);
+      if (emit && i % (kit.low ? 8 : 6) === Math.floor(kit.time * 11) % (kit.low ? 8 : 6))
         kit.mote('spark', px, height * .75, pz, .12, 1.35 + scatter, .08, .045, .7, HOT);
     }
     if (!meltdown) kit.sprite('glow', x, .052, z, radius * 1.18, radius * 1.18, FIRE, .27 * fade, zone.id, 'ground-light');
@@ -630,7 +591,6 @@ class PyroPresentation implements AbilityPresentation {
       }
       return;
     }
-    kit.sustain(elapsed);
     // One charred footprint; the upright atlas flames above carry its height.
     this.surface(zone.id, 0, x, z, radius, zone.id * .71, zone.ability === 'napalm-charge' ? Math.PI * 2 : 0, .035, .035, fade, true);
     // A single loose smoke column rises from the hottest interior fuel pocket.
@@ -659,26 +619,20 @@ class PyroPresentation implements AbilityPresentation {
     const move = frame.game?.player, moving = move && Math.hypot(move.vx, move.vy) > 18;
     const exhaustAngle = moving ? Math.atan2(-move.vy, -move.vx) : angle + Math.PI;
     const pulse = kit.reducedMotion ? 1 : .88 + Math.sin(kit.time * 8) * .12;
-    const age = (zone.durationMs-zone.remainingMs)/1000;
     kit.sprite('glow', x, .055, z, 1.35, 1.1, HOT, fade * .48, zone.id, 'ground-light');
     this.suitAngle=angle;
     if (frame.marine !== this.suit) {
       this.suit=frame.marine;this.shoulders.fill(undefined);this.suit?.traverse(this.locateVents);
     }
     // Short unequal exhaust curls stay close to the heated shoulder hardware.
-    // Charged seams and shoulder vents retain their attached silhouette priority.
-    kit.impact();
     for (let side = -1; side <= 1; side += 2) {
       const shoulder=this.shoulders[side<0?0:1];
       shoulder?.getWorldPosition(this.vent);
       const bx = shoulder?this.vent.x-c*.14:x-c*.3-s*side*.48;
       const bz = shoulder?this.vent.z-s*.14:z-s*.3+c*side*.48;
       const base = shoulder?this.vent.y:side<0?1.3:1.25;
-      kit.impact();
       kit.draw('solid', bx, base+.06, bz, .32, .20, .35, 0xd95b16, (.9 + pulse * .1) * fade, -angle);
       kit.draw('spark', bx, base+.1, bz, .18, .14, 1, CORE, .96 * fade);
-      kit.sustain(age);
-      // Both curls share the flame batch with the victim wick.
       const exhaust = exhaustAngle + side * .32;
       const reach = side < 0 ? .70 : .45;
       kit.flowFlame(bx, base, bz, bx + Math.cos(exhaust) * reach, base + .74,
@@ -692,8 +646,6 @@ class PyroPresentation implements AbilityPresentation {
     }
     // Low short flank fire and small embers surround the suit without a horn crown.
     // Its narrow shoulders leave the cyan helmet and central aiming silhouette exposed.
-    kit.sustain(age);
-    kit.impact();
     kit.draw('solid', x - c * .3, 1.12, z - s * .3, .22, .55, .36, 0xb9450e, .94 * fade, -angle);
     // Short heated armor seams describe shoulders, chest and weapon, leaving the helmet open.
     for (let side = -1; side <= 1; side += 2) {
@@ -705,7 +657,6 @@ class PyroPresentation implements AbilityPresentation {
     kit.grade(.65 * fade);
 
     if (emit) {
-      kit.sustain(age);
       for (let i = 0; i < (kit.low ? 1 : 3); i++) {
         const turn = kit.time * 3.2 + i * 2.4, rad = .48 + i * .22;
         kit.mote('spark', x + Math.cos(turn) * rad, .15, z + Math.sin(turn) * rad,

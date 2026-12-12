@@ -14,7 +14,6 @@ type EchoSlot = {
   x: number;
   z: number;
   opacity: number;
-  priority: number;
 };
 
 /** Exact native skin poses with borrowed geometry and one private skeleton. */
@@ -34,7 +33,7 @@ export class NativeMarineEchoes {
     try { first = instantiateAsset('marine'); } catch { this.slots = []; return; }
     const material = this.material = new T.ShaderMaterial({
       name: 'overclock-native-time-image',
-      uniforms: { echoAlpha: { value: 0 }, echoPriority: { value: 0 }, echoTime: { value: 0 } },
+      uniforms: { echoAlpha: { value: 0 }, echoTime: { value: 0 } },
       transparent: true, premultipliedAlpha: true, depthWrite: false,
       blending: T.NormalBlending, side: T.FrontSide,
       vertexShader: `
@@ -52,7 +51,7 @@ void main(){
  gl_Position=projectionMatrix*modelViewMatrix*vec4(transformed,1.);
 }`,
       fragmentShader: `
-uniform float echoAlpha;uniform float echoPriority;uniform float echoTime;
+uniform float echoAlpha;uniform float echoTime;
 varying vec3 echoNormal;varying float echoHeight;
 void main(){
  float face=abs(normalize(echoNormal).z);
@@ -65,11 +64,6 @@ void main(){
  gl_FragColor.rgb*=gl_FragColor.a;
 }`,
     });
-    // AbilityVisuals installs its shared mask after all rig constructors. This
-    // fixed hook gives the native skin the same impact grace as pooled instances.
-    material.onBeforeCompile = shader => {
-      shader.fragmentShader = shader.fragmentShader.replace('priority*1.*.97', 'priority*echoPriority*.97');
-    };
     material.customProgramCacheKey = () => 'v8-overclock-native-skin-v1';
     const slots: EchoSlot[] = [];
     for (let i = 0; i < 1; i++) {
@@ -91,7 +85,7 @@ void main(){
         // allocated pose textures there so GPU upload/recovery precedes combat.
         (material as unknown as Record<string, unknown>)[`overclockPose${i}_${skeletonIndex}`] = skeleton.boneTexture;
       }
-      const slot: EchoSlot = { meshes: [], skeletons, valid: false, x: 0, z: 0, opacity: 0, priority: 0 };
+      const slot: EchoSlot = { meshes: [], skeletons, valid: false, x: 0, z: 0, opacity: 0 };
       for (const mesh of meshes) {
         mesh.material = material;
         mesh.name = `ability-overclock-native-${i}-${slot.meshes.length}`;
@@ -102,7 +96,6 @@ void main(){
         mesh.visible = false;
         mesh.onBeforeRender = () => {
           material.uniforms.echoAlpha.value = slot.opacity;
-          material.uniforms.echoPriority.value = slot.priority;
           material.uniformsNeedUpdate = true;
         };
         slot.meshes.push({ mesh, base: new T.Matrix4() });
@@ -147,12 +140,12 @@ void main(){
     return true;
   }
 
-  draw(index: number, x: number, z: number, opacity: number, priority: number, time: number, low: boolean): boolean {
+  draw(index: number, x: number, z: number, opacity: number, time: number, low: boolean): boolean {
     const slot = this.slots[index];
     if (!slot?.valid || this.disposed) return false;
     // Low retains one full native silhouette rather than degrading its anatomy.
     if (low && index !== 0) return true;
-    slot.opacity = opacity; slot.priority = priority;
+    slot.opacity = opacity;
     this.material!.uniforms.echoTime.value = time;
     this.translation.makeTranslation(x - slot.x, 0, z - slot.z);
     for (const record of slot.meshes) {

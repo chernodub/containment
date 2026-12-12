@@ -145,7 +145,6 @@ export class BreacherPresentation implements AbilityPresentation {
           if (!cached) continue;
           tx = cached.x; tz = cached.z; h = cached.h;
         }
-        kit.impact();
         kit.draw('spark', tx, h, tz, .75, .75, 1, CORE, 1);
         kit.draw('spark', tx, h, tz, 1.4, .2, 1, AMBER, .9, 0, -angle);
         for (let j = 0; j < (kit.low ? 3 : 9); j++) {
@@ -217,7 +216,6 @@ export class BreacherPresentation implements AbilityPresentation {
     this.emissionClock += dt;
     const emit = dt > 0 && this.emissionClock >= (this.kit.low ? .1 : .035);
     if (emit) this.emissionClock = 0;
-    this.kit.impact();
     for (const c of this.casts) {
       if (!c.live) continue;
       c.age += dt;
@@ -230,13 +228,11 @@ export class BreacherPresentation implements AbilityPresentation {
       if (!p.live) continue;
       p.age += dt;
       if (p.age >= p.life) { p.live = false; continue; }
-      this.kit.sustain(p.age);
       if (p.kind === 'ram') this.drawRam(p, frame, emit);
       else if (p.kind === 'ram-arrival') this.drawRamArrival(p);
       else if (p.kind === 'slam') this.drawSlam(p);
       else this.drawRailTail(p, frame);
     }
-    this.kit.impact();
     for (const b of this.barriers) b.seen = false;
     for (const entity of frame.snapshot?.deployables ?? NO_DEPLOYABLES) {
       if (entity.ability !== 'bulwark' || entity.health <= 0 || entity.remainingMs <= 0) continue;
@@ -247,7 +243,6 @@ export class BreacherPresentation implements AbilityPresentation {
       this.collapseBarrier(b);
       b.id = -1;
     }
-    this.kit.impact();
   }
 
   private drawSlamCharge(c: Cast, t: number, emit: boolean): void {
@@ -341,7 +336,6 @@ export class BreacherPresentation implements AbilityPresentation {
     const frontFade = Math.max(0, 1 - p.age / .42);
     // A low, broad impact edge rolls out first; dust has distinct radial momentum.
     if (frontFade > 0) {
-      k.sustain(p.age + .2);
       // The retained procedural shock surface owns the advancing front.
     }
     if (p.age < .065) k.sprite('impact', p.x, .24, p.z, .8, .58, CORE, (1 - p.age / .065) * .75, 0, 'light');
@@ -393,7 +387,6 @@ export class BreacherPresentation implements AbilityPresentation {
       p.wallDone = true;
       this.railWallImpact(p, frame);
     }
-    this.kit.sustain(p.age);
     const heat = fade * .78, sideX = -nz, sideZ = nx, count = this.kit.low ? 2 : 4;
     for (let i = 0; i < count; i++) {
       const along = (.12 + i * .21 + Math.sin(i * 3.73) * .04) * p.size, px = p.x + nx * along, pz = p.z + nz * along;
@@ -472,7 +465,6 @@ export class BreacherPresentation implements AbilityPresentation {
     slot.hostileAge += dt;
     const nx = Math.cos(e.angle), nz = Math.sin(e.angle), ux = -nz, uz = nx;
     const age = Math.max(0, (e.durationMs - e.remainingMs) / 1000);
-    k.sustain(age + .2);
     const growth = k.reducedMotion ? 1 : Math.min(1, age / .14), h = 2.4 * growth;
     const fade = Math.min(1, e.remainingMs / 180);
     const flicker = e.remainingMs < 1000 && !k.reducedMotion && !k.low

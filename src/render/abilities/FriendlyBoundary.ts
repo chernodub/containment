@@ -7,8 +7,6 @@ export const FRIENDLY_BOUNDARY_ORDER = -2;
 
 /** Exact hit shapes with open interiors, rotating dashes and cyan-white ownership ticks. */
 export class FriendlyBoundaryBatch extends TelegraphBatch {
-  priorityWeight = 1;
-  private readonly priority: T.InstancedBufferAttribute;
   private readonly capsule: T.InstancedBufferAttribute;
   private readonly dominance: T.InstancedBufferAttribute;
   private readonly cold = new T.Vector3();
@@ -27,8 +25,6 @@ export class FriendlyBoundaryBatch extends TelegraphBatch {
   }
   constructor(root: T.Object3D, capacity: number) {
     super(root, capacity);
-    this.priority = new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage);
-    this.mesh.geometry.setAttribute('abilityPriority', this.priority);
     this.capsule = new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage);
     this.dominance = new T.InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(T.DynamicDrawUsage);
     this.mesh.geometry.setAttribute('boundaryCapsule', this.capsule);
@@ -77,10 +73,8 @@ void main(){
   override set(slot: number, effect: Telegraph): void {
     super.set(slot, effect);
     if (slot < 0 || slot >= this.capacity) return;
-    this.priority.setX(slot, this.priorityWeight);
     this.capsule.setX(slot, 0); this.capsule.needsUpdate = true;
     this.dominance.setXYZ(slot, this.cold.x, this.cold.y, this.cold.z); this.dominance.needsUpdate = true;
-    this.priority.needsUpdate = true;
   }
 
   setTime(time: number, reducedMotion: boolean): void {

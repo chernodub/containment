@@ -33,7 +33,6 @@ class CryoPresentation implements AbilityPresentation {
   event(event: AbilityEvent, x: number, y: number): void {
     if (this.disposed || !Number.isFinite(x) || !Number.isFinite(y)) return;
     const k = this.kit, px = x / UNIT, pz = y / UNIT;
-    k.impact();
     if (event.ability === 'frost-trail') {
       if (event.phase === 'dash-start') {
         k.burst(px, .12, pz, 'cryo', 10, 1.4, .45);
@@ -113,7 +112,6 @@ class CryoPresentation implements AbilityPresentation {
       if (!wave.live) continue;
       wave.age += dt;
       if (wave.age >= wave.life + (wave.aftermath ? 2.2 : 0)) { wave.live = false; continue; }
-      k.sustain(wave.age);
       const progress = Math.min(1, wave.age / wave.life);
       const travel = .12 + .88 * (1 - (1 - Math.min(1, wave.age / .24)) ** 3);
       const radius = wave.radius * travel;
@@ -156,7 +154,6 @@ class CryoPresentation implements AbilityPresentation {
     for (const wall of frame.snapshot?.deployables ?? EMPTY_DEPLOYABLES) {
       if (wall.kind === 'ice-wall' && wall.health > 0 && wall.remainingMs > 0) this.glacier(wall, dt);
     }
-    k.impact();
     for (const clock of this.zones) if (!clock.seen) {
       if (clock.fx && clock.fx.seed === clock.fxSeed) clock.fx.live = false;
       clock.fx = undefined;
@@ -172,7 +169,6 @@ class CryoPresentation implements AbilityPresentation {
     const cx = Math.cos(direction), sz = Math.sin(direction), half = zone.width / UNIT / 2;
     if (half <= 0) return;
     const fade = Math.min(1, zone.remainingMs / 450), age = (zone.durationMs - zone.remainingMs) / 1000;
-    k.sustain(age);
     let clock: ZoneClock | undefined;
     for (const item of this.zones) if (item.id === zone.id) { clock = item; break; }
     if (!clock) {
@@ -241,7 +237,6 @@ class CryoPresentation implements AbilityPresentation {
       }
     }
     k.lightAt(zone.id, x + dx * .5, z + dz * .5, ICE, 1.1 * fade, 3);
-    k.impact();
   }
 
   private blizzard(zone: AbilityZoneSnapshot, dt: number, frame: AbilityFrame): void {
@@ -260,7 +255,6 @@ class CryoPresentation implements AbilityPresentation {
         k.flash(x, z, ICE, 1.1, 4, 3, .1);
       }
     }
-    k.sustain(age / 1000);
     const growth = Math.min(1, age / 150);
     const front = radius * growth;
     const count = k.low ? 4 : 7;
@@ -292,7 +286,6 @@ class CryoPresentation implements AbilityPresentation {
     k.lightAt(zone.id, x, z, ICE, .85 * fade, 4.5);
     this.obstacleCrystals(x, z, front, fade);
     this.frostRims(zone, frame, fade * .85);
-    k.impact();
   }
 
 
@@ -366,7 +359,6 @@ class CryoPresentation implements AbilityPresentation {
       }
       state.health = wall.health;
     }
-    k.sustain(age);
     // A low continuous frozen ridge grounds unequal tapered crystals. Texture
     // facets carry the internal light; no folded planes or procedural glow seams.
     const baseRise = k.reducedMotion ? 1 : Math.min(1, Math.max(.02, age / .095));
@@ -414,7 +406,6 @@ class CryoPresentation implements AbilityPresentation {
 
     }
     k.lightAt(wall.id, x, z, ICE, 2.6 * fade, 4.8);
-    k.impact();
   }
 
   clear(): void {

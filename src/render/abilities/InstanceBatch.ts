@@ -4,7 +4,7 @@ import { EffectAtlas, FIRE_FAN_PHASE, POOL_FLAME_PHASE, EFFECT_ATLAS_GLSL, TEXTU
 import { FRIENDLY_GROUND_ORDER } from './FriendlyBoundary';
 import { createArmorSection, createFractureMass, createMarineEcho, GRAPHIC_SOLID_FRAGMENT, GRAPHIC_FRACTURE_FRAGMENT } from './GraphicLanguage';
 
-export type Primitive = 'contact' | 'shard' | 'spark' | 'smoke' | 'flame' | 'solid' | 'ghost' | 'decal' | 'front';
+export type Primitive = 'contact' | 'jointEmber' | 'shard' | 'spark' | 'smoke' | 'flame' | 'solid' | 'ghost' | 'decal' | 'front';
 const vertex = `
 attribute float abilityAlpha;attribute float abilityPhase;
 varying float alpha;varying float phase;varying vec3 ink;varying vec2 uvLocal;varying vec4 screenPosition;varying vec3 facetNormal;varying float worldHeight;varying float viewDepth;
@@ -34,8 +34,6 @@ export class InstanceBatch {
   private readonly phase: T.InstancedBufferAttribute;
   readonly atlas: EffectAtlas;
   private readonly ownsAtlas: boolean;
-  private readonly priority: T.InstancedBufferAttribute;
-  priorityWeight = 0;
   private view?: T.Vector3;
   private camera?: T.Camera;
   private coverage = 0;
@@ -60,8 +58,6 @@ export class InstanceBatch {
         : new T.PlaneGeometry(2, 2);
     this.alpha = new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage);
     this.phase = new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage);
-    this.priority = new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage);
-    geometry.setAttribute('abilityPriority', this.priority);
     geometry.setAttribute('abilityAlpha', this.alpha);
     geometry.setAttribute('abilityPhase', this.phase);
 
@@ -275,9 +271,6 @@ ${kind === 'ghost' ? 'c*=1.05; a*=.42+.36*smoothstep(.72,.96,sin(worldHeight*32.
  ` : ''}
  float actionBar=(1.-smoothstep(.14,.23,screen.y))*(1.-smoothstep(.27,.36,abs(screen.x-.5)));
  a*=1.-actionBar*.94;
- ${kind === 'flame' ? `#ifdef HAS_ABILITY_PRIORITY_MASK
- if(phase>=0.)a*=1.-smoothstep(.12,.88,prioritySample.r);
- #endif` : ''}
 
  if(a<.004)discard;gl_FragColor=vec4(c,a);
  #include <tonemapping_fragment>
@@ -413,7 +406,6 @@ ${kind === 'ghost' ? 'c*=1.05; a*=.42+.36*smoothstep(.72,.96,sin(worldHeight*32.
     }
     this.mesh.instanceColor!.setXYZ(i, this.colorValues[rgb], this.colorValues[rgb + 1], this.colorValues[rgb + 2]);
     this.alpha.setX(i, opacity);
-    this.priority.setX(i, this.priorityWeight);
     const bodyEmber = this.kind === 'flame' && variant < 0;
     this.phase.setX(i, bodyEmber || this.kind === 'decal' || this.kind === 'shard' || this.kind === 'front' || ((this.kind === 'flame' || this.kind === 'smoke') && variant >= 64 || this.kind === 'spark' && variant >= 200) ? variant : Math.abs(x * 13.7 + z * 19.3 + y * 7.1) % 64);
     this.mesh.count++;
@@ -425,7 +417,6 @@ ${kind === 'ghost' ? 'c*=1.05; a*=.42+.36*smoothstep(.72,.96,sin(worldHeight*32.
     submitInstances(this.mesh, count);
     uploadPrefix(this.alpha, count);
     uploadPrefix(this.phase, count);
-    uploadPrefix(this.priority, count);
   }
 
   dispose(): void {

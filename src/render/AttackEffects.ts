@@ -262,7 +262,7 @@ export class AttackEffects {
   this.emptyPriorityTexture.needsUpdate=true;
   for (const mesh of [this.decalMesh,this.pulseMesh,this.slashMesh,this.beamMesh,this.fireMesh,this.smokeMesh]) {
    const material=mesh.material as T.ShaderMaterial;
-   bindPriorityMask(material,this.emptyPriorityTexture,undefined,true);
+   bindPriorityMask(material,this.emptyPriorityTexture);
    this.maskedGround.push(material);
   }
   for(const [list,limit]of [[this.fire,EFFECT_LIMITS.fire],[this.glow,EFFECT_LIMITS.glow],[this.smoke,EFFECT_LIMITS.smoke],[this.debris,EFFECT_LIMITS.debris],[this.decals,EFFECT_LIMITS.decals]] as const){

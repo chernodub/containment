@@ -29,7 +29,6 @@ type Particle = {
     age: number;
     color: number;
     seed: number;
-    priority: number;
 };
 type Wave = {
     live: boolean;
@@ -115,7 +114,7 @@ export class ElementKit {
     private dynamicLights = true;
     private distortion = true;
     private services?: AbilityServices;
-    private particles: Particle[] = Array.from({ length: ABILITY_VFX_LIMITS.particles }, () => ({ live: false, kind: 'spark', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0, life: 1, age: 0, color: 0, seed: 0, priority: 0 }));
+    private particles: Particle[] = Array.from({ length: ABILITY_VFX_LIMITS.particles }, () => ({ live: false, kind: 'spark', x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0, life: 1, age: 0, color: 0, seed: 0 }));
     private waves: Wave[] = Array.from({ length: ABILITY_VFX_LIMITS.rings }, () => ({ live: false, x: 0, z: 0, radius: 1, life: 1, age: 0, color: 0, reverse: false }));
     private beams: Beam[] = Array.from({ length: ABILITY_VFX_LIMITS.beams }, () => ({ live: false, age: 0, life: 1, delay: 0, ribbon: { start: new T.Vector3(), end: new T.Vector3() } }));
     private decals: Decal[] = Array.from({ length: ABILITY_VFX_LIMITS.decals }, () => ({ live: false, x: 0, z: 0, radius: 1, color: 0, age: 0, life: 1, angle: 0, width: 1, kind: 0 }));
@@ -146,17 +145,27 @@ export class ElementKit {
     private exposure = 0;
     private warm = 0;
     private cool = 0;
-    /** 0 for impact/attached signals, 1 for sustained friendly coverage. */
-    priorityWeight = 0;
-    sustain(age = 1): void { this.priorityWeight = Math.max(0, Math.min(1, (age - .25) / .12)); }
-    impact(): void { this.priorityWeight = 0; }
     peakLights = 0;
     peakParticles = 0;
     peakInstances = 0;
     constructor(root: T.Object3D) {
         root.add(this.root);
         this.root.name = 'ability-element-kit';
-        this.batches = { contact: new InstanceBatch(this.root, 'spark', 32, this.atlas), shard: new InstanceBatch(this.root, 'shard', 512, this.atlas), spark: new InstanceBatch(this.root, 'spark', 512, this.atlas), smoke: new InstanceBatch(this.root, 'smoke', 192, this.atlas), flame: new InstanceBatch(this.root, 'flame', 384, this.atlas), solid: new InstanceBatch(this.root, 'solid', 512, this.atlas), ghost: new InstanceBatch(this.root, 'ghost', 128, this.atlas), decal: new InstanceBatch(this.root, 'decal', 64, this.atlas), front: new InstanceBatch(this.root, 'front', 64, this.atlas) };
+        // Separate joint embers from deck fire so they can share the flame shader
+        // while using different stencil tests.
+        this.batches = {
+            jointEmber: new InstanceBatch(this.root, 'flame', 64, this.atlas),
+            contact: new InstanceBatch(this.root, 'spark', 32, this.atlas),
+            shard: new InstanceBatch(this.root, 'shard', 512, this.atlas),
+            spark: new InstanceBatch(this.root, 'spark', 512, this.atlas),
+            smoke: new InstanceBatch(this.root, 'smoke', 192, this.atlas),
+            flame: new InstanceBatch(this.root, 'flame', 384, this.atlas),
+            solid: new InstanceBatch(this.root, 'solid', 512, this.atlas),
+            ghost: new InstanceBatch(this.root, 'ghost', 128, this.atlas),
+            decal: new InstanceBatch(this.root, 'decal', 64, this.atlas),
+            front: new InstanceBatch(this.root, 'front', 64, this.atlas),
+        };
+        this.batches.jointEmber.mesh.name = 'ability-joint-ember-batch';
         this.batches.contact.mesh.renderOrder = 6;
         (this.batches.contact.mesh.material as T.ShaderMaterial).depthTest = false;
     }
@@ -186,8 +195,7 @@ export class ElementKit {
         if (this.instanceCount >= ABILITY_VFX_LIMITS.instances)
             return;
         const batch = this.batches[kind], before = batch.mesh.count;
-        batch.priorityWeight = this.priorityWeight;
-        batch.draw(x, y, z, sx, sy, sz, color, opacity * (kind === 'spark' || kind === 'flame' ? .35 + .65 * this.flashIntensity : 1), angle, tilt, variant);
+        batch.draw(x, y, z, sx, sy, sz, color, opacity * (kind === 'spark' || kind === 'flame' || kind === 'jointEmber' ? .35 + .65 * this.flashIntensity : 1), angle, tilt, variant);
         this.instanceCount += batch.mesh.count - before;
     }
     /** Authored atlas stamp in retained alpha/light pools; dimensions are half extents. */
@@ -228,14 +236,11 @@ export class ElementKit {
             mark.age += dt;
             const { age, x, z, size, angle, element } = mark;
             const color = ELEMENT_COLORS[element];
-            this.sustain();
             if (age < .051 && mark.frames < 3) {
                 const extent = .42 + size * .39;
-                this.impact();
                 this.sprite('glow', x, .10, z, extent * 1.6, extent, color, .78 * this.flashIntensity, angle, 'ground');
                 this.sprite('glow', x, .36 + age * 5, z, extent * .58, extent, 0xfff1cf, this.flashIntensity, angle, 'light');
                 if (element === 'pyro') this.directedFlame(x, .12, z, extent * .55, extent * 2.3, angle, .42, angle, this.flashIntensity, true);
-                this.sustain();
                 if (dt > 0) mark.frames++;
             }
             const fade = Math.max(0, 1 - age / 3) * Math.min(1, age * 9);
@@ -257,7 +262,6 @@ export class ElementKit {
                 }
             }
         }
-        this.impact();
     }
 
     mote(kind: Primitive, x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, life: number, color: number): void {
@@ -275,7 +279,6 @@ export class ElementKit {
         p.age = 0;
         p.color = color;
         p.seed = ++this.serial;
-        p.priority = this.priorityWeight;
     }
     burst(x: number, y: number, z: number, element: AbilityElement, count = 24, speed = 3, life = .7): void {
         count = this.low ? Math.min(6, count) : count;
@@ -317,7 +320,6 @@ export class ElementKit {
         s.color = color;
         s.opacity = opacity;
         s.progress = progress;
-        this.rings.priorityWeight = this.priorityWeight;
         this.rings.add(s);
     }
     beam(x: number, y: number, z: number, tx: number, ty: number, tz: number, color: number, width = .035, life = .22, lightning = true, delay = 0, clipToHud = false): void {
@@ -344,7 +346,6 @@ export class ElementKit {
         r.opacity = opacity * this.flashIntensity;
         r.lightning = lightning;
         r.seed = 7;
-        this.ribbons.priorityWeight = this.priorityWeight;
         this.ribbons.append(r, this.time, this.reducedMotion);
     }
     decal(x: number, z: number, radius: number, color: number, life = 5, angle = 0): void {
@@ -433,7 +434,7 @@ export class ElementKit {
         const lift = this.flowView.set(this.viewPosition.x - x, this.viewPosition.y - y, this.viewPosition.z - z)
             .normalize().multiplyScalar(radius * .54);
         x += lift.x; y += lift.y; z += lift.z;
-        this.flowCard('flame', x, y, z, x + radius * .20, y + height, z + radius * .13,
+        this.flowCard('jointEmber', x, y, z, x + radius * .20, y + height, z + radius * .13,
             Math.max(.14, radius * .34), 0xfff5c9, opacity, -1 - Math.abs(seed % 63));
     }
     overclockContact(x: number, y: number, z: number, height: number, angle: number): void {
@@ -585,7 +586,6 @@ export class ElementKit {
     begin(dt: number): void {
         this.statusOwners.clear();
         this.time += dt;
-        this.impact();
         this.services?.presentation?.setFlameGrade?.(0, 0, 0);
         this.warm = this.cool = 0;
         this.instanceCount = 0;
@@ -593,7 +593,6 @@ export class ElementKit {
         this.fx.update(dt, this.time, this.reducedMotion);
         this.rings.clear();
         this.ribbons.begin();
-        this.ribbons.priorityWeight = 0;
         for (const kind in this.batches)
             this.batches[kind as Primitive].begin(this.reducedMotion ? 0 : this.time);
         this.drawContacts(dt);
@@ -620,11 +619,8 @@ export class ElementKit {
             }
             p.y = Math.max(.04, p.y);
             const fade = 1 - p.age / p.life, s = p.size * (p.kind === 'smoke' ? 1 + p.age * 2 : 1);
-            this.sustain(p.age);
-            this.priorityWeight = Math.max(this.priorityWeight, p.priority);
             this.draw(p.kind, p.x, p.y, p.z, s, p.kind === 'spark' ? s * 2 : s, s, p.color, fade * (p.kind === 'smoke' ? .22 : .7), p.seed * .8, p.seed + p.age, p.kind === 'smoke' || p.kind === 'flame' ? 64 + p.seed % 64 : 0);
         }
-        this.impact();
         this.peakParticles = Math.max(this.peakParticles, live);
         for (const p of this.waves) {
             if (!p.live)
@@ -642,7 +638,6 @@ export class ElementKit {
             s.color = p.color;
             s.progress = p.reverse ? 1 - p.age / p.life : p.age / p.life;
             s.opacity = (1 - p.age / p.life) * .65 * this.flashIntensity;
-            this.rings.priorityWeight = Math.max(0, Math.min(1, (p.age - .25) / .12));
             this.rings.add(s);
         }
         for (const p of this.beams) {
@@ -656,7 +651,6 @@ export class ElementKit {
             if (p.age < p.delay)
                 continue;
             p.ribbon.opacity = (1 - (p.age - p.delay) / p.life) * this.flashIntensity;
-            this.ribbons.priorityWeight = Math.max(0, Math.min(1, (p.age - p.delay - .25) / .12));
             this.ribbons.append(p.ribbon, this.time, this.reducedMotion);
         }
         for (const p of this.decals) {
@@ -669,7 +663,6 @@ export class ElementKit {
             }
             if (this.instanceCount >= ABILITY_VFX_LIMITS.instances) continue;
             const b = this.batches.decal, before = b.mesh.count;
-            b.priorityWeight = Math.max(0, Math.min(1, (p.age - .25) / .12));
             b.draw(p.x, .027, p.z, p.radius, p.width, 1, p.color, Math.min(1, (p.life - p.age) / Math.min(3, p.life * .4)) * .8, 0, p.angle, p.kind === 2 ? 2 + .1 * Math.max(0, 1 - p.age / 3) : p.kind);
             this.instanceCount += b.mesh.count - before;
         }

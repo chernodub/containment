@@ -557,7 +557,7 @@ void main(){
    vec3 cell=fxCells(q*1.25+.32*n);
    float fissure=1.-smoothstep(.018,.095,cell.y-cell.x);
    #ifdef HAS_ABILITY_PRIORITY_MASK
-   float warningDistance=texture2D(abilityPriorityMap,priorityClip.xy/priorityClip.w*.5+.5).g;
+   float warningDistance=texture2D(abilityPriorityMap,priorityClip.xy/priorityClip.w*.5+.5).r;
    fissure*=mix(.5,1.,smoothstep(.08,.29,abs(warningDistance-.5)));
    #endif
    float peak=1.-smoothstep(.16,.25,age);
@@ -606,21 +606,10 @@ void main(){
  #ifdef HAS_ABILITY_PRIORITY_MASK
  // Ground sheets keep a flat, quiet tint underneath the warning.
  // These depth-tested deck decals are sorted below the hostile warnings.
- // The exact actor depth silhouettes supply coverage, including at the feet.
- if((m>13.5 && m<14.5 && fxArc<1.5)||(m>3.5 && m<4.5 && fxParam>.5 && fxParam<1.5)){
-  vec2 behind=priorityClip.xy/priorityClip.w*.5+.5+vec2(.0025,-.010);
-  float backMask=texture2D(abilityPriorityMap,behind).r;
-  float margin=1.-smoothstep(.008,.68,max(backMask,prioritySample.r));
-  alpha*=margin;emit*=margin;
- }
- if((m>=.5 && m<1.5)||(m>=7.5 && m<8.5)||(m>10.5 && m<11.5)||(m>13.5 && m<14.5 && fxArc==2.)){
-  float silhouette=max(prioritySample.r,texture2D(abilityPriorityMap,priorityClip.xy/priorityClip.w*.5+.5+vec2(0.,-.004)).r);
-  emit*=1.-smoothstep(.035,.65,silhouette);
- }
- if((m>3.5 && m<4.5 && fxParam>.5)||(m>13.5 && m<14.5 && fxArc<2.5))prioritySample=vec2(0.);
+ if((m>3.5 && m<4.5 && fxParam>.5)||(m>13.5 && m<14.5 && fxArc<2.5))prioritySample=0.;
  bool groundSheet=(m>.5&&m<1.5)||(m>3.5&&m<9.)||(m>10.5&&m<13.5)||(m>13.5&&m<14.5);
  if(groundSheet){
-  float warning=prioritySample.g;
+  float warning=prioritySample;
   float coverage=step(.004,alpha+dot(emit,vec3(.333)));
   alpha=mix(alpha,(m>13.5 && fxArc<1.5 ? 0. : .18)*coverage,warning);
   emit=mix(emit,vec3(0.),warning);
@@ -629,9 +618,6 @@ void main(){
  vec2 screen=fxScreen.xy/max(.001,fxScreen.w)*.5+.5;
  float actionBar=(1.-smoothstep(.14,.23,screen.y))*(1.-smoothstep(.27,.36,abs(screen.x-.5)));
  float keep=1.-actionBar*.94;
- #ifdef HAS_ABILITY_PRIORITY_MASK
- if(m<.5 || m>14.5)keep*=1.-smoothstep(.12,.88,prioritySample.r);
- #endif
  // Shared budget: sustained surfaces thin out together when their summed area exceeds the cap.
  if(coldOwner>=0 && coldCount>1){
   int overlaps=0;
@@ -690,7 +676,6 @@ export class FlagshipFx {
   private readonly color = new T.Color();
 
   blockers: readonly Rect[] = [];
-  enemies: readonly {type:string; health:number; x:number; y:number; radius:number}[] = [];
   constructor(parent: T.Object3D, capacity = 32) {
     this.root.name = 'ability-flagship-fx';
     const fuelMaterials: T.ShaderMaterial[] = [], meltdownMaterials: T.ShaderMaterial[] = [];
@@ -814,15 +799,6 @@ export class FlagshipFx {
       if (usesDeckBlockers) {
         const boxes: T.Vector4[] = u.deckBlockers.value;
         let count = 0;
-        if (slot.mode === FxMode.Climax && slot.arc < 1.5) {
-          for (const enemy of this.enemies) {
-            if (enemy.health <= 0 || (enemy.type !== 'brute' && enemy.type !== 'carrier')) continue;
-            const x=enemy.x/UNIT, z=enemy.y/UNIT, radius=enemy.radius/UNIT;
-            if (Math.hypot(x-slot.x,z-slot.z)>slot.range+radius) continue;
-            boxes[count++].set(x,z,radius*.75,radius*.72);
-            if (count===4) break;
-          }
-        }
         for (const rect of this.blockers) {
           const hw = rect.width / (2*UNIT), hd = rect.height / (2*UNIT);
           const cx = rect.x / UNIT + hw, cz = rect.y / UNIT + hd;

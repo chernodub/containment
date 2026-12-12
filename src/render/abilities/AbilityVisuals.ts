@@ -2,7 +2,6 @@ import { advanceCastPulse, castField, startCastPulse } from '../lighting/CastPul
 import * as T from 'three';
 import { ABILITY_CATALOG, ABILITY_SLOTS } from '../../game/abilities/catalog';
 import { PlacementPreview, type PlacementPreviewState } from './PlacementPreview';
-import { ACTOR_STENCIL } from '../post/GeometryBuffer';
 import { AbilityPriorityMask, bindPriorityMask, type HostilePrioritySource } from './PriorityMask';
 import type { AbilitiesSnapshot, AbilityEvent, RigId } from '../../game/abilities/contract';
 import type { DepthGame } from '../../DepthGame';
@@ -22,7 +21,6 @@ export class AbilityVisuals extends AbilityGeometry {
     readonly priorityMask = new AbilityPriorityMask();
     readonly placementPreview = new PlacementPreview(this.root);
     setPlacementPreview(value: PlacementPreviewState | null): void { this.placementPreview.set(value); }
-    private readonly priorityActor = (id: number) => this.kit.statusActor(id);
     private prioritySource?: HostilePrioritySource;
     /** Optional world-renderer accessor; old renderers keep snapshot/projectile fallback. */
     setHostilePrioritySource(source: unknown): void { this.prioritySource = source as HostilePrioritySource; }
@@ -45,12 +43,10 @@ export class AbilityVisuals extends AbilityGeometry {
         this.root.traverse(node => {
             if (!(node instanceof T.Mesh)) return;
             const materials = Array.isArray(node.material) ? node.material : [node.material];
-            const g = node.geometry;
+            const enemyContact = node === this.kit.batches.contact.mesh || node === this.kit.batches.jointEmber.mesh ||
+                node === this.kit.ribbons.mesh;
             for (const material of materials) {
-                if (!(material instanceof T.ShaderMaterial)) continue;
-                this.castMaterials.add(material);
-                bindPriorityMask(material, this.priorityMask.texture,
-                    g.getAttribute('abilityPriority') ? 'abilityPriority' : g.getAttribute('ribbonPriority') ? 'ribbonPriority' : undefined, false, true);
+                if (material instanceof T.ShaderMaterial) bindPriorityMask(material, this.priorityMask.texture, enemyContact);
             }
         });
     }
@@ -77,8 +73,6 @@ export class AbilityVisuals extends AbilityGeometry {
         }
         this.system?.event(event, x, y);
     }
-    private readonly castMaterials = new Set<T.Material>();
-    private enemyProtection: 'none' | 'except-links' | 'all' = 'none';
     private readonly active = new Set<RigId>();
     private includeAbility(id: keyof typeof ABILITY_CATALOG): void {
         const definition = ABILITY_CATALOG[id];
@@ -110,29 +104,13 @@ export class AbilityVisuals extends AbilityGeometry {
             for (const [division, presentation] of this.registry)
                 if (!this.active.has(division) && presentation.hasLiveEffects?.()) this.active.add(division);
         }
-        const protection = this.active.has('pyro') ? 'all' : this.active.has('arc') ? 'except-links' : 'none';
-        if (this.enemyProtection !== protection) {
-            this.enemyProtection = protection;
-            for (const material of this.castMaterials) {
-                // The flame shader clips floor fire against the actor mask. Its
-                // joint-bound ember shares that draw and must reach the skin.
-                const bodyContact = material === this.kit.batches.contact.mesh.material ||
-                    material === this.kit.batches.flame.mesh.material;
-                const protectEnemy = !bodyContact && (protection === 'all' ||
-                    (protection === 'except-links' && material !== this.kit.ribbons.mesh.material));
-                material.stencilFuncMask = ACTOR_STENCIL.marine | (protectEnemy ? ACTOR_STENCIL.enemy : 0);
-            }
-        }
         dt = visible && Number.isFinite(dt) ? Math.max(0, dt) : 0;
 
         this.kit.rings.setColdDominance();
         if (visible) for (const zone of snapshot?.zones ?? []) if (zone.ability === 'whiteout' && zone.remainingMs > 0) {
             this.kit.rings.setColdDominance(zone.x / 32, zone.y / 32, zone.radius / 32); break;
         }
-        if (game) {
-            this.kit.fx.blockers = game.geometry.blockers;
-            this.kit.fx.enemies = game.enemies.snapshot.enemies;
-        }
+        if (game) this.kit.fx.blockers = game.geometry.blockers;
         advanceCastPulse(dt);
         this.kit.begin(dt);
         super.update(visible ? snapshot : undefined, dt, visible);
@@ -150,7 +128,7 @@ export class AbilityVisuals extends AbilityGeometry {
         this.kit.end();
     }
     updatePriority(camera: T.Camera): void {
-        this.priorityMask.update(this.wasVisible ? this.frame.game : undefined, camera, this.prioritySource, this.priorityActor);
+        this.priorityMask.update(this.wasVisible ? this.frame.game : undefined, camera, this.prioritySource);
     }
     override clear(): void { castField.value.w = 0; super.clear(); this.placementPreview?.clear(); this.priorityMask?.clear(); this.kit?.clear(); if (this.registry)
         for (const p of this.registry.values())
