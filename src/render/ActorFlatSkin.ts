@@ -64,7 +64,7 @@ export function prepareFlatActorSkin(
     return 0;
   }
   // The original marine already has designed flat zones and baked surface detail.
-  // Its four named skins must remain independent so hidden variants cost no draw.
+  // Its base and Division kits must remain independent so hidden variants cost no draw.
   if (asset === 'marine' && originalMarineRig(root)) {
     let count = 0;
     root.traverse(object => {

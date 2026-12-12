@@ -13,8 +13,9 @@ HEXWEAVE = Path(__file__).resolve().parents[1] / 'v5-pbr-kit/maps/salvage-hexwea
 
 PALETTE = {
     # linear RGB
-    'ceramic': (.66, .64, .59),
-    'ceramic_game': (.73, .71, .66),
+    'marine_blue': (.035, .097, .135),
+    'ceramic': (.74, .76, .72),
+    'ceramic_game': (.82, .85, .82),
     'amber_game': (.98, .51, .012),
     'amber': (.92, .48, .010),
     'ice': (.012, .54, .79),
@@ -48,6 +49,7 @@ RIG_GLOW = {'breacher': 'amber_glow', 'cryo': 'ice_glow', 'pyro': 'fire_glow', '
 
 # role -> (kind, palette key, roughness, metallic, wear, grime)
 ROLES = {
+    'marine_blue': ('paint', 'marine_blue', .36, .14, .82, .58),
     'ceramic': ('paint', 'ceramic', .31, .0, .72, .68),
     'amber': ('paint', 'amber', .40, .0, 1.0, 1.0),
     'ice': ('paint', 'ice', .40, .0, .9, .9),

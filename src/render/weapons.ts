@@ -23,11 +23,11 @@ export const WEAPON_FIT:Record<WeaponId,{scale:number;aimYaw:number;gripOffset:r
 };
 /** Wrist centers against the angled foregrip, ribbed pump, plasma foregrip and forward launcher grip. */
 export const SUPPORT_WRIST: Partial<Record<WeaponId, readonly [number, number, number]>> = {
- rifle: [.08,-.04,.33], shotgun: [.09,-.035,.43], plasma: [.08,-.04,.25], rocket: [.08,-.16,.27],
+ rifle: [.075,-.045,.205], shotgun: [.09,-.035,.43], plasma: [.067,-.067,.14], rocket: [.075,-.12,.185],
 };
 export function weaponModel(id:WeaponId):GunModel{
  const asset=instantiateAsset(id),root=new T.Group(),slide=new T.Group();root.name=`weapon-${id}`;root.add(slide);slide.add(asset.root);asset.root.scale.multiplyScalar(WEAPON_FIT[id].scale);asset.root.position.set(...WEAPON_FIT[id].gripOffset);
- // HERO14: weapons keep their authored grey-metal atlas instead of the actor family tone.
+ // Preserve the authored enamel and emitter zones under room lighting.
  asset.root.traverse(o=>{if(o instanceof T.Mesh)for(const m of Array.isArray(objectMaterials(o.material))?objectMaterials(o.material):[o.material])m.userData.k10Original=true;});
  const muzzle=asset.root.getObjectByName('muzzle');if(!muzzle)throw new Error(`Missing muzzle socket: ${id}`);
  const ejection=asset.root.getObjectByName('ejection')??undefined;

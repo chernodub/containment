@@ -1,4 +1,4 @@
-# V5 Salvage Marine
+# Bathys salvage marine
 
 Original MIT geometry and finishes. The retained K10 contract provides the
 same joints, inverse binds and animation clips under its separate CC BY-SA
@@ -8,16 +8,11 @@ attribution. Game and close-up skins share the original 6.8× axis conversion.
 npm ci
 K11_THREADS=3 blender -b -t 3 --python-exit-code 1 -P tools/assets/k12-hero/marine.py -- --preview
 sh tools/assets/k12-hero/rebuild.sh
-K11_THREADS=3 blender -b -t 3 --python-exit-code 1 -P tools/assets/k12-hero/marine.py -- --hero --portrait-kit
+K11_THREADS=3 blender -b -t 3 --python-exit-code 1 -P tools/assets/k12-hero/marine.py -- --hero --portrait-kit --hero-v2
 ```
 
-- `salvage.py` authors the V5 shell, harness, joint overlaps, boots and four
-  equipment silhouettes. `body.py`, `helmet.py` and `kit.py` supply the
-  shaped pressure layers, projected plates, gloves and mechanical primitives.
-- The rig paint lives on the left shield and right shoulder stripe. Keep
-  added armor outboard of the weapon sockets, and keep the rear thigh,
-  knee and upper calf open to the charcoal pressure suit. The lower
-  calf skids are side plates, not wraparound shells.
+- `bathys.py` builds the visor bowl, locking collar, overlapping shoulders, articulated limb shells, belt and equipment. Study the deep visor and segmented joints in [diving exosuits](https://www.scubadiving.com/photos/underwater-exosuit-deep-sea-exploration) and the mass distribution of [EVA equipment](https://www.nasa.gov/gallery/sts-82-2/). Use original geometry. The suit retains the fitted boots, gloves and construction utilities in `salvage.py`.
+- Four Division packs and the neutral pack are mutually exclusive. They share the skeleton, body material and atlas. Check the outline from behind, the elbow bend and the free space around the carrying hands in motion.
 - `materials.py` owns the ceramic, smoked glass, metal and emissive roles. The
   satin ceramic leaves the dark steel exposed at the rim. Fabric and
   straps use the V5 kit's hexweave source for tangent relief and thread tone.
@@ -25,7 +20,7 @@ K11_THREADS=3 blender -b -t 3 --python-exit-code 1 -P tools/assets/k12-hero/mari
   No voxel remesh touches the plates. Cycles bakes exploded high-to-low
   normals, assembled contact AO and per-role colour, roughness, metalness
   and emission through the common V5 PBR baker.
-- The packed marine and plain fallback each contain five full skins and five
+- The packed marine and plain fallback each contain six full skins and six
   index-reduced shadow LODs, with shoulder paint and atlas-derived bone
   regions. A shared RGB atlas supplies 1024² base/normal JPEGs and 512²
   ORM JPEG/emissive PNG. Both variants use the same maps.
@@ -33,10 +28,13 @@ K11_THREADS=3 blender -b -t 3 --python-exit-code 1 -P tools/assets/k12-hero/mari
   and raw GLB, and adding `--export` also packs the two shipping GLBs.
   Look for the bake and silhouette outputs under
   `artifacts/v5-marine-preview/`.
-- `--hero --portrait-kit` writes the high-detail
-  `artifacts/nextgen/k12-work/hero/marine-selection.glb` expected by
-  `selection24.py`. Plain `--hero` writes `marine-hero.glb` for the older
-  portrait and key-art tools. No portrait images are rebuilt by default.
+- After rebuilding the motion bank and weapons, run `npm run studio -- --only='^portrait-'`
+  for the four illustrated portraits and `npm run studio -- --only='^weapon-'`
+  for the five equipment images. The studio exports carry poses from the
+  built game and stages the articulated v2 shell in Blender. For optional
+  cinematic studies of the in-game mesh, use `--only='^key-portrait-'`
+  with a separate `--out` directory.
+  Plain `--hero` writes `marine-hero.glb` for the older key-art tools.
 
 ## Close-up hold (`hold.py`)
 
@@ -87,8 +85,8 @@ blender -b -t 3 --python-exit-code 1 -P tools/assets/k12-hero/selection24.py -- 
 ```
 
 Staging scripts select this version by setting `hero.HERO_GLB` to the v2 path
-before calling `hero.stage_hero(..., brace=False, carry=carry)`. The original
-selection GLB remains the default in the selector. The contract still has 122
+before calling `hero.stage_hero(..., brace=False, carry=carry)`. The studio
+passes the v2 path to the selector via `--model`. The contract still has 122
 skin joints and 17 clips.
 
 - `closeup_suit.py` builds one subdivided pressure shell per hand. Four distal
@@ -96,11 +94,9 @@ skin joints and 17 clips.
   web into the opposed thumb. Flex loops blend the neighboring bone weights.
   Rigid ceramic knuckles and a split dorsal shield sit on graphite saddles.
   The finger pads, palm pads and wrist seal follow the pressure shell.
-- The forearm has a tapered sleeve, a two-plane outer plate, an inner splint,
-  retention straps and a separate elbow cop with a recessed pin.
-  `pressure_trousers.py` joins both legs through a weighted crotch gusset and
-  fits the seat panels, upper thigh and waistband to the same garment. The
-  long thigh plates follow the femur and the shorter tassets ride the hip.
+- The v2 close-up model shares both leg lofts and all body plates with Bathys.
+  Leave the pressure fabric registered on both sides. The previous joined
+  garment generator is retired. Inspect the knee bends on a light background.
 - The v2 hold uses triangle contact to choose an elbow pose, fits the palm to
   the prop surface and curls the digit chains through bounded angles.
   `prop_contact.py` measures containment per connected prop piece. This

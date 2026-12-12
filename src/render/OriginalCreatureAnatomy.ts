@@ -240,7 +240,12 @@ export function originalCreatureIdentity(root: T.Group, kind: string, elite: boo
   root.traverse(object => { if (object.userData.k11Original) original = true; });
   if (!original) return;
   const skin = consolidate(root, elite);
-  if (!skin || kind === 'queen') return;
+  if (!skin) return;
+  // The new Queen has its own skinned crown and thorax. Older assets
+  // still need the procedural overlay and its exposure animation.
+  const queen = kind === 'queen';
+  if (queen && ![skin.mesh.material].flat().some(m => m.userData.authoredActorFinish)) return;
+  let previousTime: number | undefined;
   let spill: ReturnType<typeof wardenMawSpill> | undefined;
   const uniforms: Record<string, T.IUniform> = {};
   for (const name of ['Study', 'Charge', 'StageLight', 'Pulse', 'Time', 'Shimmer', 'Elite', 'Champion', 'Exposed', 'Opening', 'Windup', 'OrganMotion', 'Dissolve', 'Status', 'Alpha', 'Death']) {
@@ -269,6 +274,11 @@ export function originalCreatureIdentity(root: T.Group, kind: string, elite: boo
         spill=wardenMawSpill(root,skin.mesh,skin.variants.boss);
       }
       spill?.(champion==='warden' && windup>0 && !dead);
+      if (queen) {
+        const dt = previousTime === undefined ? 0 : T.MathUtils.clamp(time - previousTime, 0, .05);
+        previousTime = time;
+        uniforms.identityOpening.value = T.MathUtils.damp(uniforms.identityOpening.value, exposed ? 1 : 0, 12, dt);
+      }
       uniforms.identityTime.value = time;
       uniforms.identityWindup.value = windup;
       uniforms.identityChampion.value = champion === 'warden' ? 1 : champion === 'matron' ? 2 : 0;
@@ -279,6 +289,7 @@ export function originalCreatureIdentity(root: T.Group, kind: string, elite: boo
     },
     reset() {
       select(skin, elite ? 'elite' : 'base', true);
+      previousTime = undefined;
       spill?.(false);
       mesh.visible = false;
       for (const name of ['Dissolve', 'Status', 'Opening', 'Windup', 'Champion', 'Exposed', 'Death']) uniforms['identity' + name].value = 0;

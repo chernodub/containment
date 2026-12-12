@@ -8,6 +8,7 @@ GRAPHITE = ('222731','464c53','68727b')
 STEEL = ('343b45','737d86','aebbc0')
 INK = ('131822','252b32','363c42')
 PAINT = {
+    'marine_blue': ('142533','285063','548396'),
     'ceramic': IVORY, 'steel': STEEL, 'gunmetal': GRAPHITE, 'heat': GRAPHITE,
     'amber': ('665337','b89850','dac07c'), 'ice': ('345361','6baab8','a3d3d6'),
     'fire': ('795132','c88d4b','e4b16d'), 'violet': ('56416e','9371b3','c1a4d7'),
@@ -54,6 +55,9 @@ def draw(scene, objects, key, resolution, embedded=False, breach=None):
     for mat in materials:
         role = mat.get('k12Role', 'gunmetal')
         tree = mat.node_tree
+        # Keep the prop atlas under the same stepped lighting as the suit.
+        pigment = next((node.image for node in tree.nodes if node.type == 'TEX_IMAGE'
+                        and node.image and '-base' in node.image.name), None)
         tree.nodes.clear()
         emit = tree.nodes.new('ShaderNodeEmission')
         if role in LIGHT:
@@ -89,5 +93,17 @@ def draw(scene, objects, key, resolution, embedded=False, breach=None):
                     tree.links.new(band.outputs[0],mix.inputs[0])
                     tree.links.new(colour,mix.inputs[1])
                     colour = mix.outputs[0]
+            if pigment:
+                paint = tree.nodes.new('ShaderNodeTexImage')
+                paint.image = pigment
+                gain = tree.nodes.new('ShaderNodeVectorMath')
+                gain.operation = 'SCALE'
+                gain.inputs['Scale'].default_value = 4.2
+                tree.links.new(colour, gain.inputs[0])
+                tint = tree.nodes.new('ShaderNodeVectorMath')
+                tint.operation = 'MULTIPLY'
+                tree.links.new(gain.outputs[0], tint.inputs[0])
+                tree.links.new(paint.outputs[0], tint.inputs[1])
+                colour = tint.outputs[0]
             tree.links.new(colour,emit.inputs[0])
         tree.links.new(emit.outputs[0],tree.nodes.new('ShaderNodeOutputMaterial').inputs['Surface'])

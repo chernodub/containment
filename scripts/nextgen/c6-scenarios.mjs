@@ -3,10 +3,13 @@ export async function stageC6Families(room) {
  const d=window.__containmentDebug,g=d.game,r=d.renderer;
  await d.gotoRoom(room,{rig:'breacher'});d.invulnerable(true);g.enemies.reset();
  d.setInput({x:0,y:0,fire:false,angle:0,autoAim:false});
+ // Spawn checks use the catalogue radius, which can exceed the clipped
+ // body radius used by camera framing. Keep every search on legal marks.
+ const clearance=Math.max(...['crawler','spitter','brute','carrier','stalker'].map(type=>d.spawnClearance(type)));
  const b=g.geometry.bounds,centers=[],probe=r.player.root.position.clone();
  for(let y=b.y+80;y<b.y+b.height-80;y+=64)for(let x=b.x+80;x<b.x+b.width-80;x+=64){
   if(!d.canStand(x,y,g.player.radius))continue;
-  let open=0;for(let n=0;n<16;n++)if(d.canStand(x+Math.cos(n*Math.PI/8)*180,y+Math.sin(n*Math.PI/8)*180,28))open++;
+  let open=0;for(let n=0;n<16;n++)if(d.canStand(x+Math.cos(n*Math.PI/8)*180,y+Math.sin(n*Math.PI/8)*180,clearance))open++;
   centers.push({x,y,open});
  }
  centers.sort((a,b)=>b.open-a.open);let selected=[],origin,packingMode='legacy-grid';const fallbackTrials=[];
@@ -18,7 +21,7 @@ export async function stageC6Families(room) {
   r.camera.zoom*=100/122;r.camera.updateProjectionMatrix();
   const candidates=[],i=r.hudInsets,v={left:-1+2*i.left/innerWidth,right:1-2*i.right/innerWidth,top:1-2*i.top/innerHeight,bottom:-1+2*i.bottom/innerHeight};
   for(let y=b.y+40;y<b.y+b.height-40;y+=26)for(let x=b.x+40;x<b.x+b.width-40;x+=26){
-   const distance=Math.hypot(x-center.x,y-center.y);if(distance<105||distance>600||!d.canStand(x,y,28))continue;
+   const distance=Math.hypot(x-center.x,y-center.y);if(distance<105||distance>600||!d.canStand(x,y,clearance))continue;
    let visible=true;
    for(const dx of [-28,28])for(const dz of [-28,28])for(const h of [0,3.2]){
     probe.set((x+dx)/32,h,(y+dz)/32).project(r.camera);
@@ -39,11 +42,11 @@ export async function stageC6Families(room) {
  r.cameraRig.reset(origin.x/32,origin.y/32);r.roomCombatFraming.reset();d.refresh();
  // Keep the tall Warden away from the near-left perspective edge. The
  // smaller Crawler and a shifted bottom row keep the same legal spacing.
- if(packingMode==='legacy-grid'&&selected.length===15){[selected[10],selected[12]]=[selected[12],selected[10]];for(const n of [10,13,14]){const p=selected[n];if(d.canStand(p.x+26,p.y,28))selected[n]={...p,x:p.x+26};}}
+ if(packingMode==='legacy-grid'&&selected.length===15){[selected[10],selected[12]]=[selected[12],selected[10]];for(const n of [10,13,14]){const p=selected[n];if(d.canStand(p.x+26,p.y,clearance))selected[n]={...p,x:p.x+26};}}
  // Put the tall Carrier on the deeper row and its shorter Brute on the
  // northern mark; all native footprints and76-unit separation remain.
- if(packingMode==='legacy-grid'&&selected.length===15){[selected[3],selected[7]]=[selected[7],selected[3]];const row=selected[5].y,shifted=selected.map(p=>p.y===row?{...p,x:p.x+26}:p);if(shifted.every(p=>d.canStand(p.x,p.y,28))&&shifted.every((p,n)=>shifted.every((q,m)=>m===n||Math.hypot(p.x-q.x,p.y-q.y)>=76)))selected=shifted;}
- if(packingMode==='legacy-grid'&&selected.length===15){const p=selected[11],q={...p,x:p.x-52,y:p.y+78};if(d.canStand(q.x,q.y,28)&&selected.every((a,n)=>n===11||Math.hypot(a.x-q.x,a.y-q.y)>=76))selected[11]=q;}
+ if(packingMode==='legacy-grid'&&selected.length===15){[selected[3],selected[7]]=[selected[7],selected[3]];const row=selected[5].y,shifted=selected.map(p=>p.y===row?{...p,x:p.x+26}:p);if(shifted.every(p=>d.canStand(p.x,p.y,clearance))&&shifted.every((p,n)=>shifted.every((q,m)=>m===n||Math.hypot(p.x-q.x,p.y-q.y)>=76)))selected=shifted;}
+ if(packingMode==='legacy-grid'&&selected.length===15){const p=selected[11],q={...p,x:p.x-52,y:p.y+78};if(d.canStand(q.x,q.y,clearance)&&selected.every((a,n)=>n===11||Math.hypot(a.x-q.x,a.y-q.y)>=76))selected[11]=q;}
  const families=['crawler','spitter','brute','carrier','stalker'],placed=[];
  for(const p of selected){const family=families[placed.length%5],elite=placed.length>=10,id=d.spawn(family,p.x,p.y,elite);
   if(!id)throw Error('C6 legal family spawn rejected');
@@ -63,7 +66,7 @@ export async function stageC6Families(room) {
   let best,bestDistance=Infinity;
   for(let y=b.y+40;y<b.y+b.height-40;y+=13)for(let x=b.x+40;x<b.x+b.width-40;x+=13){
    const distance=Math.hypot(x-bad.x,y-bad.y);
-   if(distance>=bestDistance||Math.hypot(x-g.player.x,y-g.player.y)<105||!d.canStand(x,y,28)||placed.some(p=>p!==bad&&Math.hypot(x-p.x,y-p.y)<76)||!fits(bad,x,y,18))continue;
+   if(distance>=bestDistance||Math.hypot(x-g.player.x,y-g.player.y)<105||!d.canStand(x,y,d.spawnClearance(bad.family))||placed.some(p=>p!==bad&&Math.hypot(x-p.x,y-p.y)<76)||!fits(bad,x,y,18))continue;
    best={x,y};bestDistance=distance;
   }
   if(!best){
@@ -93,7 +96,7 @@ export async function stageC6Families(room) {
    Object.assign(g.player,{x:center.x,y:center.y,vx:0,vy:0,angle:0});g.enemies.reset();
    const seed=[],seedCandidates=[];
    for(let y=b.y+40;y<b.y+b.height-40;y+=38)for(let x=b.x+40;x<b.x+b.width-40;x+=38){
-    if(Math.hypot(x-center.x,y-center.y)>=105&&d.canStand(x,y,28))seedCandidates.push({x,y});
+    if(Math.hypot(x-center.x,y-center.y)>=105&&d.canStand(x,y,clearance))seedCandidates.push({x,y});
    }
    // A far north-row bootstrap can select zero contacts in the annular room,
    // leaving no real nearby engagement for production framing to solve.
@@ -113,7 +116,7 @@ export async function stageC6Families(room) {
      for(let iy=-12;iy<=12;iy++)for(let ix=-12;ix<=12;ix++){
       const u=(ix+(iy&1)*.5+(layout&3)*.25)*spacing,w=(iy+((layout>>2)&3)*.25)*row;
       const x=center.x+(layout<16?u:w),y=center.y+(layout<16?w:u);
-      if(Math.hypot(x-center.x,y-center.y)<105||Math.hypot(x-center.x,y-center.y)>600||!d.canStand(x,y,28))continue;
+      if(Math.hypot(x-center.x,y-center.y)<105||Math.hypot(x-center.x,y-center.y)>600||!d.canStand(x,y,clearance))continue;
       marks.push({x,y});
      }
      const edges=actors.map(p=>{const e=g.enemies.snapshot.enemies.find(e=>e.id===p.id);return marks.flatMap((q,n)=>d.canStand(q.x,q.y,e.radius)&&r.actorScreenBounds(p.id,q.x,q.y,e.radius,box)&&box.left>=i.left+bodyPadding&&box.right<=innerWidth-i.right-bodyPadding&&box.top>=i.top+bodyPadding&&box.bottom<=innerHeight-i.bottom-bodyPadding?[n]:[]);});

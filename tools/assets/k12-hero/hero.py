@@ -42,7 +42,7 @@ SELECTION_SHOTS = {
     'breacher': ('shotgun', (.68, -.82, .52)),
     'cryo': ('rifle', (.64, -.84, .54)),
     # Front-left: the launcher rests on the right shoulder, so a right-side camera hides the helmet.
-    'pyro': ('rocket', (.80, .55, .42)),
+    'pyro': ('rocket', (.38, .98, .49)),
     'arc': ('plasma', (.62, -.86, .52)),
 }
 

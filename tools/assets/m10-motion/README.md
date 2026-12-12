@@ -13,16 +13,22 @@ ships one `marine-motion.glb`. The runtime
 loads their clips by existing bone name before actor preparation.
 
 ```sh
-blender -b -P tools/assets/m10-motion/marine_actions.py
-blender -b -P tools/assets/m10-motion/marine_locomotion.py
+# First run the suit bake. Fit the boots and IK to its uncompressed body.
+source_glb=artifacts/v5-marine-preview/bakes/marine-raw.glb
+blender -b -t 3 --python-exit-code 1 -P tools/assets/m10-motion/marine_actions.py -- --source="$source_glb"
+blender -b -t 3 --python-exit-code 1 -P tools/assets/m10-motion/marine_locomotion.py -- --source="$source_glb"
 node tools/assets/m10-motion/merge_marine.mjs
-node tools/assets/i11-models/compact-motion.mjs tools/assets/m10-motion/.build/raw
 blender -b --python-exit-code 1 -P tools/assets/m10-motion/enemy_light.py -- --families=crawler,stalker,spitter
 node tools/assets/i11-models/compact-motion.mjs tools/assets/m10-motion/.build/raw-light
 blender -b --python-exit-code 1 -P tools/assets/m10-motion/enemy_heavy.py -- --families=carrier,brute --out-dir=tools/assets/m10-motion/.build/raw-heavy
 blender -b --python-exit-code 1 -P tools/assets/m10-motion/matron_motion.py -- --out-dir=tools/assets/m10-motion/.build/raw-heavy
 node tools/assets/i11-models/compact-motion.mjs tools/assets/m10-motion/.build/raw-heavy
 ```
+
+The marine has a separate brake step for each foot in all eight lanes. The
+unsuffixed reversal starts on the left foot, and `-R` starts on the right.
+The controller selects by gait phase when travel reverses and returns to
+the run using the take’s exit phase. Stops and turns lead into idle frame zero.
 
 The native phase clock samples enemy wind-up/strike/recovery; the marine holds
 anticipation until its accepted impact receipt. Moving reload/fire/switch layer

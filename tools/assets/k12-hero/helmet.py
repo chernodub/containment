@@ -56,11 +56,12 @@ class Helmet:
     def skull(self):
         seg = 32 if self.high else 16
         verts, faces = [], []
-        for z, rx, ry, cy in SKULL:
+        profile = getattr(self, 'profile', SKULL)
+        for z, rx, ry, cy in profile:
             for j in range(seg):
                 a = math.tau * j / seg
                 verts.append(CENTER + V((math.sin(a) * rx, math.cos(a) * ry + cy, z)))
-        rows = len(SKULL)
+        rows = len(profile)
         for r in range(rows - 1):
             for j in range(seg):
                 a = r * seg + j; b = r * seg + (j + 1) % seg
@@ -82,7 +83,7 @@ class Helmet:
         return self.add(obj, 'fabric' if self.high else 'ceramic')
 
     def plate(self, name, outline, role='ceramic', proj=None, standoff=.010, thickness=.009, crown=.004,
-              profile='panel', fil=4.0):
+              profile='panel', fil=4.0, samples=14):
         proj = proj or self.front
         pts = kit.fillet(outline, fil, 3 if self.high else 2)
         prof = {
@@ -91,7 +92,7 @@ class Helmet:
             'plain': [(0, 0), (.003, .0010)],
         }[profile]
         obj = kit.plate(name, pts, proj, self.bvh, standoff, thickness, prof, crown, self.high,
-                        count=72 if self.high else 14, unit=DEG_PER_M, inner_rings=2)
+                        count=72 if self.high else samples, unit=DEG_PER_M, inner_rings=2)
         return self.add(obj, role)
 
     def hub(self, name, lon, lat, radius, layers, role_cycle=('gunmetal', 'ceramic', 'steel')):

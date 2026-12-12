@@ -10,7 +10,7 @@ export function originalMarineRig(root: T.Object3D): {setRig(rig: string | null)
   root.traverse(object => {
     const name = String(object.userData.name ?? object.name);
     if (name === 'k10-body' || name.startsWith('k10-body_')) original = true;
-    const match = /^k10-rig-(breacher|cryo|pyro|arc)(?:_|$)/.exec(name);
+    const match = /^k10-rig-(base|breacher|cryo|pyro|arc)(?:_|$)/.exec(name);
     if (!match) return;
     const nodes = variants.get(match[1]) ?? [];
     nodes.push(object);
@@ -19,7 +19,7 @@ export function originalMarineRig(root: T.Object3D): {setRig(rig: string | null)
   if (!original) return;
   let selected: string | null | undefined;
   const setRig = (rig: string | null) => {
-    const next = ORIGINAL_RIGS.includes(rig as typeof ORIGINAL_RIGS[number]) ? rig : null;
+    const next = ORIGINAL_RIGS.includes(rig as typeof ORIGINAL_RIGS[number]) ? rig : 'base';
     if (selected === next) return;
     selected = next;
     for (const [name, nodes] of variants) for (const node of nodes) node.visible = name === next;

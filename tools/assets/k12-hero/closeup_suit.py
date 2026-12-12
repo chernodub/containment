@@ -6,7 +6,7 @@ from mathutils import Vector as V
 
 import kit
 import materials
-from salvage import Salvage
+from bathys import Bathys
 
 FINGERS = ('index', 'middle', 'ring', 'pinky')
 # Twelve loop landmarks. Palm and dorsal surfaces have different crowns.
@@ -336,157 +336,13 @@ class Glove:
         self.cuff()
 
 
-class CloseupSuit(Salvage):
-    def build_body(self):
-        super().build_body()
-        self.fit_thigh_mounts()
+class CloseupSuit(Bathys):
+    """Use the game suit's complete pressure layers under the portrait armour.
 
-    def fit_thigh_mounts(self):
-        """Socket the existing thigh castings into the slimmer joined garment."""
-        for obj in self.groups['body']:
-            if not obj.name.startswith(('thigh front plate','thigh side plate','Thigh access seam','hip tasset')):
-                continue
-            side = obj.get('k12Bone','')[-1:]
-            if side not in ('R','L'):
-                continue
-            thigh = 'thigh.'+side
-            a = self.j[thigh]
-            axis = (self.j['shin.'+side]-a).normalized()
-            is_tasset = obj.name.startswith('hip tasset')
-            if not is_tasset:
-                for v in obj.data.vertices:
-                    drop = (v.co-a).dot(axis)
-                    axial = a+axis*drop
-                    # A continuous radial taper preserves the casting's
-                    # chamfers through the inner-thigh concavity.
-                    fade = max(0.,min(1.,(.36-drop)/.27))
-                    v.co = axial+(v.co-axial)*(1-.115*fade)
-                obj.data.update()
-            # The long shells travel with the femur all the way to their
-            # lower edge. Hip drag here pulled that edge through the fabric
-            # in Cryo's spread stance. Only the high tasset rides the yoke.
-            if is_tasset:
-                ids = list(range(len(obj.data.vertices)))
-                obj.vertex_groups[thigh].add(ids,.58,'REPLACE')
-                obj.vertex_groups.new(name='hips').add(ids,.42,'REPLACE')
+    The legacy suit hid each leg during projection and added separate
+    trousers later. Bathys binds its two leg lofts directly to the rig.
+    Only the close-up finger geometry needs to differ here.
+    """
 
-    def glove(self,side):
-        Glove(self,side).build()
-
-    def loft(self,name,sections,*args,**kwargs):
-        if name in ('arm R','arm L'):
-            side = name[-1]
-            elbow, wrist = self.j['forearm.'+side], self.j['hand.'+side]
-            axis = wrist-elbow
-            fitted = []
-            for p,rx,ry,weights in sections:
-                t = (V(p)-elbow).dot(axis)/axis.length_squared
-                # Preserve the elbow under the cop, draw in the wrist and the
-                # medial face, and let the extensor belly own the outer sweep.
-                amt = min(1,max(0,t*3))
-                fitted.append((p,rx*(1-.12*amt),ry*(1-.15*amt),weights))
-            sections = fitted
-        if name in ('leg R','leg L'):
-            # Maintain a fitted projection form for each thigh plate. The
-            # visible pressure garment across both legs is a connected mesh.
-            side = name[-1]
-            sections = [(p,rx*(.86,.87,.91,.98)[i],ry*(.88,.89,.93,.99)[i],w)
-                        if i<4 else (p,rx,ry,w) for i,(p,rx,ry,w) in enumerate(sections)]
-            if not hasattr(self,'trouser_sections'):
-                self.trouser_sections = {}
-            self.trouser_sections[side] = sections
-            kwargs['register'] = False
-        return super().loft(name,sections,*args,**kwargs)
-
-    def forearm_armour(self,side,name,a,b,c):
-        fo = 'forearm.'+side
-        def shell(label, outline, role, lift, depth, crown=.0025, bevel=.0025):
-            return self.limb_plate(label+' '+side,name,b,c,side,outline,role,fo,
-                       radius=.075,standoff=lift,thickness=depth,crown=crown,fil=3,
-                       profile=[(0,0),(bevel,bevel*.8),(bevel*1.6,bevel)])
-        # A long central facet with angled perimeter rails changes the light
-        # plane along the forearm. The radial half terminates before the wrist.
-        shell('Vambrace rolled bed',[(-77,.045),(-39,.031),(21,.042),(70,.058),
-              (83,.083),(61,.179),(30,.209),(-26,.202),(-70,.163)],'graphite',.009,.008)
-        shell('Vambrace radial shell',[(-33,.038),(15,.049),(54,.061),(67,.082),
-              (49,.162),(23,.199),(-13,.188),(-33,.148),(-47,.081)],
-              'ceramic',.015,.009,.0045)
-        shell('Vambrace ulnar blade',[(-72,.060),(-47,.043),(-53,.085),(-40,.144),
-              (-19,.192),(-42,.183),(-64,.152),(-79,.095)],'gunmetal',.015,.007,.002)
-        shell('Vambrace service channel',[(-29,.071),(-18,.066),(10,.088),(18,.102),
-              (12,.107),(-.5,.099),(-26,.084)],'graphite',.024,.004,.0006,.0012)
-        shell('Vambrace inner splint',[(107,.072),(144,.058),(171,.076),
-              (169,.138),(143,.180),(122,.169)],'graphite',.006,.005)
-        # Posterior shell floats behind the flexing elbow. Side journals pick
-        # up its skirt and leave both anterior tendons open when the arm bends.
-        shell('Elbow cop seat',[(-143,-.019),(-108,-.049),(-55,-.047),
-              (-10,-.026),(15,-.013),(16,.014),(-22,.039),(-58,.050),
-              (-101,.045),(-139,.020)],'graphite',.011,.010,.004)
-        shell('Olecranon strike cap',[(-132,-.016),(-103,-.042),(-58,-.039),
-              (-25,-.021),(-11,-.005),(-19,.020),(-52,.037),(-87,.042),
-              (-124,.026)],'ceramic',.021,.012,.007)
-        proj,sign = self.limb(b,c,side)
-        p,n = kit.cast(self.bvh[name],proj,0,0)
-        self.turned('Cop trunnion '+side,p,[(0,-.004),(.025,-.004),(.026,.005),
-                   (.022,.008),(.017,.010),(.015,.006),(0,.006)],'gunmetal',n,fo,sides=16)
-        self.add(kit.fastener('Recessed cop pin '+side,p+n*.008,n,.009,'hex',True,self.col),
-                 'steel',fo)
-        # Two diagonal retention bridges, each ending under the outer shell.
-        for i,z in enumerate((.094,.157)):
-            shell('Forearm retention '+str(i),[(62,z),(137,z-.006),(211,z+.006),
-                  (277,z+.011),(277,z+.026),(207,z+.021),(131,z+.011),(59,z+.016)],
-                  'webbing',.004,.003,.0003,.0009)
-        axis = (c-b).normalized()
-        self.ring('Forearm cuff rim '+side,b.lerp(c,.91),axis,.049,.016,
-                  role='gunmetal',bone=fo,profile=[(.044,-.010),(.049,-.010),
-                  (.052,-.007),(.052,-.002),(.051,.000),(.051,.006),(.048,.009),(.044,.009)])
-
-    def hip_articulation(self,side):
-        if len(self.trouser_sections) == 2:
-            from pressure_trousers import trousers
-            trousers(self)
-
-    def leg(self,side):
-        super().leg(side)
-        a,b = self.j['thigh.'+side],self.j['shin.'+side]
-        # An inset return along the thigh shell leaves the large ceramic
-        # plane readable while a narrow recess catches the rear rim light.
-        self.limb_plate('Thigh access seam '+side,'leg '+side,a,b,side,
-                        [(-7,.100),(-3,.098),(20,.132),(21,.236),(16,.255),
-                         (16,.144)],'gunmetal','thigh.'+side,radius=.11,
-                        standoff=.024,thickness=.004,crown=.0003,fil=1.2,
-                        profile=[(0,0),(.0009,.0006)])
-
-    def torso_plate(self,name,outline,*args,**kwargs):
-        if name.startswith('hip tasset') or name=='codpiece':
-            kwargs['loft'] = 'trousers'
-            kwargs['standoff'] = .011
-        return super().torso_plate(name,outline,*args,**kwargs)
-
-    def torso_armour(self):
-        super().torso_armour()
-        belt = next(o for o in self.groups['body'] if o.name.startswith('utility belt'))
-        # Shape the webbing to the union of the upper trousers and jacket.
-        # Its hidden return is shorter than its outer lip and remains seated.
-        for vertex in belt.data.vertices:
-            p = vertex.co
-            centre = V((0,.004,p.z))
-            direction = (p-centre).normalized()
-            source_radius = math.hypot(p.x,(p.y-.004)/.70)
-            roll = min(1.,max(0.,(source_radius-.160)/.030))
-            hits = [self.bvh[key].ray_cast(centre+direction*.4,-direction,.4)[0]
-                    for key in ('torso','trousers')]
-            skin = max((hit-centre).length for hit in hits if hit is not None)
-            vertex.co = centre+direction*(skin-.003+.007*roll)
-        belt.data.update()
-        # The full torso is retained while projecting the belt and tassets.
-        # Trim the loose lower pressure volume inside the trouser waistband.
-        obj = self.lofts['torso']
-        bm = bmesh.new()
-        bm.from_mesh(obj.data)
-        cut = bmesh.ops.bisect_plane(bm,geom=list(bm.verts)+list(bm.edges)+list(bm.faces),
-                                     dist=.00001,plane_co=(0,0,1.076),plane_no=(0,0,1),clear_inner=True)
-        border = [e for e in cut['geom_cut'] if isinstance(e,bmesh.types.BMEdge) and e.is_boundary]
-        bmesh.ops.holes_fill(bm,edges=border)
-        bm.to_mesh(obj.data)
-        bm.free()
+    def glove(self, side):
+        Glove(self, side).build()
