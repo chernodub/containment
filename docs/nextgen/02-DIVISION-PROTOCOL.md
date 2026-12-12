@@ -76,14 +76,14 @@ neither the tool nor the links count toward Division Resonance.
 Flight Deck joins Gunnery in edition 7 with one pair. Return Pad is offered
 from sector 3 with an equipped dash, including Evade. A qualifying dash leaves
 a pad of radius 32 at departure for three seconds. Walk back onto it after a dash
-of at least 60 units to stagger up to two visible pursuers within 80 units for 0.45 s. From sector 5, a Flight Deck Cache can reserve Cold Crossing
+of at least 60 units to stagger up to two visible pursuers within 80 units for 0.45 s and deal 60 damage to each. From sector 5, a Flight Deck Cache can reserve Cold Crossing
 if the build has Return Pad and a Cryogenics chill producer. Chill pursuers,
 dash past them, then walk back onto the pad. A dim strip traces the dash when
 a chilled pursuer is in the lane. A bright strip prompts the final step, and only
 when a pursuer is forecast to be both still chilled and still inside the lane at
 the moment the foot reaches the pad. The cue reads each body's present motion;
 the step itself pays from where bodies actually stand.
-Cold Crossing freezes up to two targets for 1.1 s in the 80-unit-wide lane
+Cold Crossing freezes up to two targets for 2.2 s in the 80-unit-wide lane
 (capped at 260 units long). Resistant foes stagger for 0.45 s instead. Each pad pays once.
 From edition 11 the Cache is reserved only for a build that dashes with Frost Trail: the trail freezes the dash lane for
 2.5 s and chills whoever crosses it, so the first room after the pick can pay. A Cryogenics chiller alone (an Amplifier
@@ -99,17 +99,17 @@ credited to the link.
 Incendiary shots or an Afterburn dash (Flashfire alone does not count). The pad arms after
 0.3 s. A burning foe that comes within 56 units of it, or a step back onto it with a burning
 foe within 200, fires two flame jets from the pad across the dash line: 240 units long, 160
-wide, up to four foes each (the foe that set it off counts as one), 24 damage (36 to that foe) and a 1.5 s burn. A pad
+wide, up to four foes each (the foe that set it off counts as one), 60 damage (100 to that foe) and a 1.5 s burn. A pad
 fires once and the link rests 4 s; a pad laid during the rest arms when it ends, so the ember
 ring shows only when the trap can fire. The pad's own stagger and Cold Crossing keep their count.
 
 **Kiln Door** (Fieldworks and Thermal, from sector 5) needs Survey Post, an equipped Power and
 a Thermal burn. Fieldworks is live from sector 3: Survey Post sets a post at the first
-placement point of a Power for 10 s, and it staggers the first foe within 55 units for 0.45 s and
+placement point of a Power for 10 s, and it deals 90 damage to the first foe within 55 units, staggers it for 0.45 s and
 shoves it away from the marine at 340 units/s (about 80 units), an ordinary launch that can end in a
 wall slam. Once per post; resistant foes are untouched.
 With Kiln Door, a burning foe that dies within 260 units of the post, in its sight, sends a
-jet from the post through the body: 300 units long, 140 wide, up to five foes, 28 damage and a
+jet from the post through the body: 300 units long, 140 wide, up to five foes, 64 damage and a
 1.5 s burn. A post holds four jets, 0.3 s apart, and keeps the jet when nobody stands in the
 lane. The jet fires on the step after the death, never inside another strike. A new Power moves
 the post.
@@ -248,13 +248,21 @@ station's tool owners by more than half.
 
 | Link | Partner | First sector | Additional requirement and payoff |
 | --- | --- | ---: | --- |
-| Ice Stitch | Cryogenics | 5 | Shoot a sight mark chilled by Cryogenics. Plain chill does not qualify. Ice returns toward the gun, hitting up to three other enemies for 30 damage and one chill stack each. |
-| Bank Warrant | Ordnance | 7 | Fit Bank Shot as Wall Bank. A paid ricochet into the mark deals 24 more damage and throws it along the wall toward a neighbor, or staggers a resistant mark. |
-| Pilot Light | Thermal | 5 | With a Thermal burn on the mark, shoot a different, unlit enemy within 170 of it. The new target ignites and up to two enemies between them take 24. |
-| Switchyard | Power Grid | 6 | Shoot a Grid-shocked mark from at least 110 away. A bolt on either side can deal 28 and shock one enemy within 145 of the mark. |
-| Return Round | Logistics | 6 | Pay Piercing Rounds on the mark. Original pierces through it, Carry Through kills and pierces it, and Cross Bore drills it. The round travels back up to 6.25 m, dealing 26 damage and staggering each living enemy in its path. If the path is empty, it rebounds into the last enemy the shot passed through that still lives. If the lane is empty and no outbound contact survives, it leaves only a faint tracer. |
+| Ice Stitch | Cryogenics | 5 | Shoot a sight mark chilled by Cryogenics. Plain chill does not qualify. Ice returns toward the gun, hitting up to three other enemies for 120 damage and one chill stack each. |
+| Bank Warrant | Ordnance | 7 | Fit Bank Shot as Wall Bank. A paid ricochet into the mark deals 110 more damage and throws it along the wall toward a neighbor, or staggers a resistant mark. |
+| Pilot Light | Thermal | 5 | With a Thermal burn on the mark, shoot a different, unlit enemy within 170 of it. The new target ignites for 2.5 s and it and up to two enemies between them take 110. |
+| Switchyard | Power Grid | 6 | Shoot a Grid-shocked mark from at least 110 away. A bolt on either side can deal 130 and shock one enemy within 145 of the mark. |
+| Return Round | Logistics | 6 | Pay Piercing Rounds on the mark. Original pierces through it, Carry Through kills and pierces it, and Cross Bore drills it. The round travels back up to 6.25 m, dealing 120 damage and staggering each living enemy in its path. If the path is empty, it rebounds into the last enemy the shot passed through that still lives. If the lane is empty and no outbound contact survives, it leaves only a faint tracer. |
 
-Each Gunnery link has its own 1.5-second cooldown. Loadout shows the required parts and the
+A station link takes two picks, so its tool must be worth one by itself and a landed link must kill light
+enemies. The second direct hit on a Spotter Sight mark deals 90 damage, once per mark and at most every 2 s, after that
+shot's links have settled. A round that can still reach
+someone behind the mark lands that hit up to 0.15 s later, so the links it feeds settle first. Over 40 simulated
+campaigns each way, a bot that always took the station card used to lose 5.2 more health and 2.1 s per room than one
+that always took the Division card beside it. It now loses 3.0 more health (95% interval -0.2 to 6.2) and 0.4 s. A bot
+lines up few links, about one a room, so a player who plays for them should do better than that.
+
+Each Gunnery link has its own 2.5-second cooldown. Loadout shows the required parts and the
 HUD names what landed.
 
 Every damaging direct weapon contact reaches Spotter Sight and the links through one

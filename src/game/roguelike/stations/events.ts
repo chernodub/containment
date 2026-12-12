@@ -52,7 +52,7 @@ export interface StationHost {
   canDeckStagger(target: MutationTarget, duration: number): boolean;
   deckStagger(target: MutationTarget, duration: number): boolean;
   deckFreeze(target: MutationTarget, duration: number): boolean;
-  deckPaid(card: 'return-pad'|'cold-crossing', at: Point, outcome: string, recipients: readonly number[], frozen: number): void;
+  deckPaid(card: 'return-pad'|'cold-crossing', at: Point, outcome: string, recipients: readonly number[], frozen: number, points: readonly Point[]): void;
   strike(card: StationCardId, target: MutationTarget, damage: number): {damage: number; died: boolean};
   stagger(target: MutationTarget, duration: number): boolean;
   launch(target: MutationTarget, velocity: Point): boolean;

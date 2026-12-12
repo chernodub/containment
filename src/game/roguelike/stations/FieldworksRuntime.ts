@@ -50,7 +50,7 @@ export class FieldworksRuntime implements StationHandler {
       site.staggered = true;
       // Always away from the marine, so a shove never brings a foe closer.
       const player = host.player(), angle = Math.atan2(target.y-player.y, target.x-player.x), from = {x:target.x,y:target.y};
-      if (host.launch(target, {x:Math.cos(angle)*post.shove, y:Math.sin(angle)*post.shove}))
+      if (!host.strike('survey-post', target, post.damage).died && host.launch(target, {x:Math.cos(angle)*post.shove, y:Math.sin(angle)*post.shove}))
         site.shoved = {at:now, actor:target.id, angle, from};
       host.postPaid(target, target.id);
       return;

@@ -457,7 +457,7 @@ function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
         if(!key.startsWith('boon:'))continue;
         const rawId=key.slice(5);
         if(isStationCardId(rawId)){
-          if(stationCard(rawId)?.kind!=='station-link'||!isStationCardId(rawId)||!stationCards.includes(rawId)||clears<(stationClaims[rawId]??Infinity)+2)return false;
+          if(!stationCards.includes(rawId)||clears<(stationClaims[rawId]??Infinity)+2)return false;
           continue;
         }
         const id = rawId as MutationId;

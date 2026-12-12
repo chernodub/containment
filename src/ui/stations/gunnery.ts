@@ -6,7 +6,7 @@ export const gunneryToolHint = 'Part of five Gunnery Cross-links.';
 export const gunneryToolGlyph = 'spotter-sight';
 
 export function stationMove(id: StationCardId, build: BuildState): string {
-  if (id === 'spotter-sight') return stationCard(id)!.definition.action + ' Resistant marks use a diamond and do not stagger.';
+  if (id === 'spotter-sight') return stationCard(id)!.definition.action + ' Resistant marks use a diamond. They take the damage but do not stagger.';
   if (id === 'return-round') {
     const form = build.handlingVariants?.['piercing-rounds'] ?? 'original';
     return `${RETURN_ROUND_GUNS}: ${RETURN_ROUND_MOVES[form]}. ${RETURN_ROUND_PATH}`;
@@ -16,12 +16,12 @@ export function stationMove(id: StationCardId, build: BuildState): string {
 
 const producerActions: Partial<Record<StationCardId, string>> = {
   'ice-stitch': 'Shoot a mark chilled by Cryogenics to send ice back through enemies toward your gun.',
-  'pilot-light': 'Shoot an unlit foe near a mark burned by Thermal to ignite it and scorch enemies between.',
+  'pilot-light': 'Shoot an unlit foe near a mark burned by Thermal to ignite and scorch it and enemies between.',
   switchyard: 'Shoot a mark shocked by Power Grid from afar to arc to foes on either side.',
 };
 
 const stationFaces: Partial<Record<StationCardId, string>> = {
-  'spotter-sight': 'Swap guns, hit to mark a survivor, then hit again to stagger.',
+  'spotter-sight': 'Swap guns, hit to mark a survivor, then hit again for big damage and a stagger.',
   'bank-warrant': 'Bank a Wall Bank shot into the mark to throw it sideways or stagger it.',
 };
 

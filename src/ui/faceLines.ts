@@ -108,9 +108,9 @@ export const CARD_FACE: Readonly<Record<string, string>> = Object.freeze({
   firestorm: 'Keep enemies burning to call down fire pillars',
   'storm-network': 'Every shock jumps onward through the pack',
   // Station tools
-  'spotter-sight': 'Swap guns, hit to mark, hit again to stagger',
-  'return-pad': 'Dash, then step back on the pad to stagger pursuers',
-  'survey-post': 'Place a Power: its post shoves the first foe away',
+  'spotter-sight': 'Swap guns, hit to mark, then hit again for big damage',
+  'return-pad': 'Dash, then step back on the pad to blast pursuers',
+  'survey-post': 'Place a Power: its post slams the first foe away',
   // Gunnery links
   'ice-stitch': 'Shoot a chilled mark to send ice back through enemies',
   'bank-warrant': 'Bank a shot into the mark to throw or stagger it',

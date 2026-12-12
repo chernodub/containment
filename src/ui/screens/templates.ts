@@ -1089,7 +1089,7 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   const stationDebrief=stationLines.map(line=>line.html).join('');
   const dormantDebrief=dormantCards(game.expedition.build).map(name=>`<p data-station-debrief="dormant"><b>${escapeHtml(name)}</b> · Earned in an earlier version. It cannot fire in this one.</p>`).join('');
   const padDebrief=dormantDebrief+(stationCards.includes('return-pad')?`<p data-station-debrief="return-pad"><b>Return Pad</b> · ${escapeHtml(returnPadRole(game))} · Dash away, then walk back onto the pad.</p>`:'')+
-    (stationCards.includes('survey-post')?`<p data-station-debrief="survey-post"><b>Survey Post</b> · Place a Power to set a post. It shoves the first foe that comes close away from you.</p>`:'');
+    (stationCards.includes('survey-post')?`<p data-station-debrief="survey-post"><b>Survey Post</b> · Place a Power to set a post. It hits the first foe that comes close and shoves it away from you.</p>`:'');
   const complete=game.status==='complete', stats=getRunStats(game);
   const format = (value: number) => escapeHtml(formatDamage(value));
   const elapsedSeconds=Math.floor(Object.values(stats.roomTimeMs).reduce((sum,ms)=>sum+ms,0)/1000);

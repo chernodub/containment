@@ -103,19 +103,20 @@ export class FlightDeckRuntime implements StationHandler {
     const site=this.active;
     if(event.kind!=='foot-path'||!site||event.now>=site.until||
       distance(event.from,site.at)<=pad['pad radius']||distance(event.to,site.at)>pad['pad radius'])return;
-    this.stepBack(site,event,host);
-    // Firebreak's second route keeps its own count, so the pad's stagger on the same step is not spent by it.
+    // Firebreak first: the pad's own hit on this step could kill the burning foe that sets it off. The jets keep
+    // their own count, so the pad's stagger is not spent by them.
     if(this.fireReady(site,event.now,host)){
       const seed=this.burningNear(site,host,fire['foe reach']);
       if(seed)this.firebreak(site,seed,event.now,host);
     }
+    this.stepBack(site,event,host);
   }
 
   private stepBack(site:Pad,event:Readonly<{now:number}>,host:StationHost) {
     if(site.spent)return;
     site.entries++;
     const pay=(id:'return-pad'|'cold-crossing',targets:{id:number;x:number;y:number}[],outcome:string,frozen=0)=>{
-      if(targets.length)host.deckPaid(id,targets[0],outcome,targets.map(t=>t.id),frozen);
+      if(targets.length)host.deckPaid(id,targets[0],outcome,targets.map(t=>t.id),frozen,targets.map(t=>({x:t.x,y:t.y})));
     };
     let frozen=0, staggered=0;
     const affected=new Set<number>();
@@ -147,6 +148,7 @@ export class FlightDeckRuntime implements StationHandler {
       if(stopped.length>=pad.targets)break;
     }
     pay('return-pad',stopped,`Staggered ${stopped.length} on return`);
+    for(const t of stopped)host.strike('return-pad',t as MutationTarget,pad.damage);
     site.spent=!!(crossed.length||stopped.length);
   }
 }

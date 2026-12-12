@@ -13,7 +13,7 @@ type Point = {x:number;y:number};
 type Paid = Readonly<{
   x:number; y:number;
   stationReceipt?:Readonly<{link:SettlementFamily;recipients:readonly number[];points?:readonly Point[];origin:Point;endpoint:Point}>;
-  flightDeckPayment?:Readonly<{card:SettlementFamily;recipients:readonly number[]}>;
+  flightDeckPayment?:Readonly<{card:SettlementFamily;recipients:readonly number[];points?:readonly {x:number;y:number}[]}>;
   postPayment?:Readonly<{card:'survey-post';recipients:readonly number[]}>;
 }>;
 export type SettlementAnchor = Readonly<Point & {height:number;radius:number}>;
@@ -114,11 +114,11 @@ export class SettlementMarks {
     (receipt ?? deck)!.recipients.forEach((body, index) => {
       const slot = this.slots.find(s => s.family === family && s.body === body) ?? this.slots.find(s => !s.family) ??
         this.slots.reduce((a, b) => a.order < b.order ? a : b);
-      const point = receipt?.points?.[index];
+      const point = receipt?.points?.[index] ?? effect.flightDeckPayment?.points?.[index];
       const shape = this.shapes.get(family)!;
       slot.family = family; slot.body = body; slot.start = undefined; slot.order = ++this.order;
       slot.at = {x:point?.x ?? effect.x, y:point?.y ?? effect.y};
-      // A Flight Deck receipt carries no positions: its bodies are alive, so the first frame places them.
+      // A receipt without positions names living bodies, so the first frame places them.
       slot.placed = !!point || index === 0;
       slot.heading = heading;
       slot.height = 1; slot.radius = 14;
