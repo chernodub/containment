@@ -50,10 +50,12 @@ export const SPOTTER_SIGHT = {
   id: 'spotter-sight',
   source: GUNNERY.id,
   name: 'Spotter Sight',
-  action: 'Switch guns, then land a direct hit to mark one surviving enemy. A second direct hit staggers a susceptible mark once.',
+  action: 'Switch guns, then land a direct hit to mark one surviving enemy. A second direct hit deals bonus damage once and staggers a susceptible mark.',
   stats: [
     { key: 'mark', label: 'mark lifetime', value: 3000, unit: 'ms' },
     { key: 'stagger', label: 'stagger', value: 400, unit: 'ms' },
+    { key: 'damage', label: 'damage', value: 90, unit: 'dmg' },
+    { key: 'cooldown', label: 'damage cooldown', value: 2000, unit: 'ms' },
   ],
 } as const satisfies StationToolDefinition;
 
@@ -70,17 +72,17 @@ export const ICE_STITCH = {
   stats: [
     { key: 'length', label: 'lane length', value: 230, unit: 'units' },
     { key: 'width', label: 'lane width', value: 56, unit: 'units' },
-    { key: 'damage', label: 'damage per target', value: 30, unit: 'dmg' },
+    { key: 'damage', label: 'damage per target', value: 120, unit: 'dmg' },
     { key: 'chill', label: 'chill stacks per target', value: 1, unit: 'count' },
     { key: 'targets', label: 'target cap', value: 3, unit: 'count' },
-    { key: 'cooldown', label: 'cooldown', value: 1500, unit: 'ms' },
+    { key: 'cooldown', label: 'cooldown', value: 2500, unit: 'ms' },
   ],
   outcome: 'iced-behind-shot',
 } as const satisfies StationLinkDefinition;
 
 const stat = (key: string, label: string, value: number, unit: FixedBoonStat['unit']): FixedBoonStat =>
   ({ key, label, value, unit });
-const cooldown = stat('cooldown', 'cooldown', 1500, 'ms');
+const cooldown = stat('cooldown', 'cooldown', 2500, 'ms');
 const sight = { kind: 'tool', id: SPOTTER_SIGHT.id } as const;
 
 export const BANK_WARRANT = {
@@ -88,18 +90,18 @@ export const BANK_WARRANT = {
   requiresAll: [sight, { kind: 'form', id: 'ricochet-rounds', form: 'a' }],
   action: 'Ricochet Wall Bank into the sight mark to throw it sideways along the wall or stagger it.',
   stats: [stat('range', 'neighbor search range', 180, 'units'), stat('speed', 'throw speed', 360, 'units/s'),
-    stat('stagger', 'stagger if too heavy', 650, 'ms'), stat('damage', 'damage', 24, 'dmg'), cooldown],
+    stat('stagger', 'stagger if too heavy', 650, 'ms'), stat('damage', 'damage', 110, 'dmg'), cooldown],
   outcome: 'banked-target',
 } as const satisfies StationLinkDefinition;
 
 export const PILOT_LIGHT = {
   id: 'pilot-light', name: 'Pilot Light', sources: [GUNNERY.id, 'pyro'], minDepth: 4,
   requiresAll: [sight, { kind: 'producer', division: 'pyro', status: 'burn' }],
-  action: 'Shoot an unlit enemy near a burning sight mark to ignite it and scorch enemies between them.',
+  action: 'Shoot an unlit enemy near a burning sight mark to ignite and scorch it and enemies between them.',
   stats: [stat('range', 'reach', 170, 'units'), stat('width', 'lane width', 52, 'units'),
-    stat('damage', 'damage per lane target', 24, 'dmg'), stat('targets', 'lane target cap', 2, 'count'),
-    stat('burn', 'burn duration', 1500, 'ms'), stat('tick', 'burn interval', 250, 'ms'),
-    stat('tickDamage', 'damage per burn tick', 4, 'dmg'), cooldown],
+    stat('damage', 'damage per lane target', 110, 'dmg'), stat('targets', 'lane target cap', 2, 'count'),
+    stat('burn', 'burn duration', 2500, 'ms'), stat('tick', 'burn interval', 250, 'ms'),
+    stat('tickDamage', 'damage per burn tick', 10, 'dmg'), cooldown],
   outcome: 'lit-next-target',
 } as const satisfies StationLinkDefinition;
 
@@ -108,7 +110,7 @@ export const SWITCHYARD = {
   requiresAll: [sight, { kind: 'producer', division: 'arc', status: 'shock' }],
   action: 'Shoot a shocked sight mark from a distance to arc into one enemy on each side of the shot.',
   stats: [stat('distance', 'minimum firing distance', 110, 'units'), stat('range', 'branch reach', 145, 'units'),
-    stat('damage', 'damage per target', 28, 'dmg'), stat('shock', 'shock duration', 450, 'ms'),
+    stat('damage', 'damage per target', 130, 'dmg'), stat('shock', 'shock duration', 450, 'ms'),
     stat('targets', 'target cap', 2, 'count'), cooldown],
   outcome: 'branched',
 } as const satisfies StationLinkDefinition;
@@ -127,7 +129,7 @@ export const RETURN_ROUND = {
   requiresAll: [sight, { kind: 'card', id: 'piercing-rounds' }],
   action: `${RETURN_ROUND_GUNS}: ${RETURN_ROUND_MOVES.original}. ${RETURN_ROUND_PATH}`,
   stats: [stat('length', 'lane length', 200, 'units'), stat('width', 'lane width', 42, 'units'),
-    stat('damage', 'damage per target', 26, 'dmg'), stat('stagger', 'stagger duration', 450, 'ms'),
+    stat('damage', 'damage per target', 120, 'dmg'), stat('stagger', 'stagger duration', 450, 'ms'),
     cooldown],
   outcome: 'returned',
 } as const satisfies StationLinkDefinition;
@@ -147,13 +149,13 @@ const angle = (key: string, value: number) => stat(key, key, value, 'deg');
 
 export const RETURN_PAD: StationToolDefinition = {
   id: 'return-pad', source: 'flight-deck', name: 'Return Pad',
-  action: 'Finish a dash to leave a pad at departure. Step back onto it to stagger nearby visible pursuers.',
-  stats: [u('dash distance',60),u('pad radius',32),ms('lifetime',3000),u('reach',80),n('targets',2),ms('stagger',450)],
+  action: 'Finish a dash to leave a pad at departure. Step back onto it to damage and stagger nearby visible pursuers.',
+  stats: [u('dash distance',60),u('pad radius',32),ms('lifetime',3000),u('reach',80),n('targets',2),ms('stagger',450),dmg('damage',60)],
 };
 export const SURVEY_POST: StationToolDefinition = {
   id: 'survey-post', source: 'fieldworks', name: 'Survey Post',
-  action: 'Place a Power to set a post at the first placement point. It staggers the first foe that approaches and shoves it away from you.',
-  stats: [ms('lifetime',10000),u('reach',55),ms('stagger',450),stat('shove','shove speed',340,'units/s')],
+  action: 'Place a Power to set a post at the first placement point. It damages and staggers the first foe that approaches and shoves it away from you.',
+  stats: [ms('lifetime',10000),u('reach',55),ms('stagger',450),stat('shove','shove speed',340,'units/s'),dmg('damage',90)],
 };
 const link = (
   id: StationLinkId, name: string, sources: StationLinkDefinition['sources'], minDepth: number,
@@ -167,10 +169,10 @@ export const FLIGHT_DECK_LINKS = [
     [speed(380),dmg('damage',30),n('other targets',2),u('length',150),u('width',60),angle('minimum turn',30)],'rebounded'),
   link('cold-crossing','Cold Crossing',['flight-deck','cryo'],4,[pad,producer('cryo','chill')],
     'Step back onto the pad to freeze pursuers chilled by Cryogenics along your dash. Resistant foes stagger.',
-    [n('targets',2),u('width',80),u('length',260),ms('freeze',1100),ms('stagger',450)],'froze-lane'),
+    [n('targets',2),u('width',80),u('length',260),ms('freeze',2200),ms('stagger',450)],'froze-lane'),
   link('firebreak','Firebreak',['flight-deck','pyro'],5,[pad,producer('pyro','burn')],
     'Dash away from burning enemies. When one crosses your pad, or you step back onto it with one close, flame jets fire across your dash line.',
-    [u('trap radius',56),u('foe reach',200),ms('arm delay',300),u('jet length',240),u('jet width',160),n('targets per jet',4),dmg('damage',24),dmg('first foe damage',36),ms('burn',1500),dmg('tick damage',4),ms('tick interval',250),ms('cooldown',4000)],'caught-crosswise'),
+    [u('trap radius',56),u('foe reach',200),ms('arm delay',300),u('jet length',240),u('jet width',160),n('targets per jet',4),dmg('damage',60),dmg('first foe damage',100),ms('burn',1500),dmg('tick damage',4),ms('tick interval',250),ms('cooldown',4000)],'caught-crosswise'),
   link('loop-current','Loop Current',['flight-deck','arc'],7,[pad,{kind:'form',id:'ball-lightning',form:'b'}],
     'Burst an orb with Dash Relay on the pad-making dash, then step onto the pad to replay the bolt.',
     [u('length',300),u('width',70),dmg('damage',34),ms('shock',550),n('targets',3)],'replayed-bolt'),
@@ -190,7 +192,7 @@ export const FIELDWORKS_LINKS = [
     [u('charge radius',100),u('trigger radius',85),dmg('damage',26),ms('freeze',1000),ms('stagger',450)],'froze-arrival'),
   link('kiln-door','Kiln Door',['fieldworks','pyro'],4,[post,power,producer('pyro','burn')],
     'Kill a burning enemy near your Survey Post. A flame jet runs from the post through the body into the foes behind.',
-    [u('trigger radius',260),u('jet length',300),u('jet width',140),n('targets',5),n('jets per post',4),dmg('damage',28),ms('burn',1500),dmg('tick damage',4),ms('tick interval',250),ms('cooldown',300)],'vented-through'),
+    [u('trigger radius',260),u('jet length',300),u('jet width',140),n('targets',5),n('jets per post',4),dmg('damage',64),ms('burn',1500),dmg('tick damage',4),ms('tick interval',250),ms('cooldown',300)],'vented-through'),
   link('ground-wire','Ground Wire',['fieldworks','arc'],5,[post,power,producer('arc','shock')],
     'Shock two different foes near the same post to close a damaging wire between them.',
     [u('trigger radius',135),u('length',270),u('width',60),dmg('endpoint damage',18),dmg('lane damage',24),n('other targets',2),ms('shock',550)],'closed-wire'),

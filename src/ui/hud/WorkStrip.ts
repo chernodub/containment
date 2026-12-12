@@ -1,6 +1,6 @@
 import {ABILITY_CATALOG} from '../../game/abilities/catalog';
 import type {AbilityId} from '../../game/abilities/contract';
-import {GUNNERY, SPOTTER_SIGHT} from '../../game/roguelike/stations';
+import {GUNNERY, SPOTTER_SIGHT, STATIONS, stationCard, type StationToolId} from '../../game/roguelike/stations';
 import {isHandlingId, type HandlingForm} from '../../game/roguelike/handlingVariants';
 import type {DepthGame} from '../../DepthGame';
 import {boonMeta, DIVISIONS} from '../../game/roguelike/divisions';
@@ -21,7 +21,7 @@ const pip = (key: string) => {
 };
 
 type Card = {
-    key: `boon:${MutationId}`; fit: string; name: string; color: string; kind: string;
+    key: `boon:${MutationId | StationToolId}`; fit: string; name: string; color: string; kind: string;
     damage: number; suit: number; pendingDamage: number; pendingSuit: number;
     /** When the credit this card is still owed a readout for began to add up. */
     waiting: number;
@@ -398,6 +398,16 @@ export class WorkStrip {
                 if (meta.class === 'crosslink' || meta.class === 'singular') continue;
                 this.cards.push({key: `boon:${id}`, fit:this.fitKey(`boon:${id}`), name: fittedCardName(this.game.expedition.build,id),
                     color: DIVISIONS[meta.division].color, kind: suitKinds[id] ?? 'health and armor',
+                    damage: 0, suit: 0, pendingDamage: 0, pendingSuit: 0, waiting: Infinity, first: 0,
+                    last: -Infinity, strength: 0, pulse: 0});
+            }
+            // A station tool deals its own damage. Links have their own receipts.
+            for (const id of build.stationCards ?? []) {
+                const card = stationCard(id);
+                if (card?.kind !== 'station-tool') continue;
+                const key = `boon:${card.definition.id}` as const;
+                this.cards.push({key, fit: this.fitKey(key), name: card.definition.name,
+                    color: STATIONS[card.definition.source].color, kind: 'damage',
                     damage: 0, suit: 0, pendingDamage: 0, pendingSuit: 0, waiting: Infinity, first: 0,
                     last: -Infinity, strength: 0, pulse: 0});
             }

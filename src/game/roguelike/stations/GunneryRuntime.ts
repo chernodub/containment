@@ -2,7 +2,7 @@ import { BANK_WARRANT, ICE_STITCH, PILOT_LIGHT, RETURN_ROUND, SPOTTER_SIGHT, SWI
 import type { Point } from '../types';
 
 type Target = Point & { id: number; health: number; radius?: number; arrivalProtected?: boolean; resistant?: boolean; immovable?: boolean };
-type Mark = { id: number; until: number; shot: object; staggered: boolean; retired?: boolean; paid: boolean; linked?: Set<GunneryLinkId> };
+export type Mark = { id: number; until: number; shot: object; staggered: boolean; retired?: boolean; struck?: boolean; paid: boolean; linked?: Set<GunneryLinkId> };
 type Host<T extends Target> = {
   targets(): readonly T[];
   visible(a: Point, b: Point): boolean;
@@ -64,7 +64,7 @@ type CueHost<T extends Target> = {
   steady(target: T, ms: number): boolean;
   /** An effect already winding up will kill or throw this body within `ms`. */
   slam(target: T, ms: number): 'kills' | 'throws' | undefined;
-  incoming(target: T, beforeMs: number, accepts: (ms: number, from: Point, root: object, primary: boolean, lethal: boolean, revision: number) => boolean, moving?: boolean): boolean;
+  incoming(target: T, beforeMs: number, accepts: (ms: number, from: Point, root: object, primary: boolean, lethal: boolean, revision: number, felled: boolean) => boolean, moving?: boolean): boolean;
   position(target: T, ms: number, observeMotion?: boolean): T;
   incomingBurn(target: T, beforeMs: number): boolean;
   /** The same status witnesses the payments read. */
@@ -89,18 +89,27 @@ export class GunneryRuntime {
   private mark?: Mark;
   private swap?: number;
   private readyAt = 0;
+  private strikeReadyAt = 0;
   private linkReadyAt = new Map<GunneryLinkId, number>();
   private linkShots = new WeakMap<object, Set<GunneryLinkId>>();
 
-  reset() { this.mark = undefined; this.swap = undefined; this.readyAt = 0; this.linkReadyAt.clear(); this.linkShots = new WeakMap(); }
+  reset() { this.mark = undefined; this.swap = undefined; this.readyAt = 0; this.strikeReadyAt = 0; this.linkReadyAt.clear(); this.linkShots = new WeakMap(); }
   switched(revision: number) { this.swap = revision; }
   markId(now: number) { return this.mark && !this.mark.retired ? this.projectileMarkId(now) : undefined; }
   projectileMarkId(now: number) { return this.mark && now < this.mark.until ? this.mark.id : undefined; }
+  /** The mark, if a contact by `shot` on it now earns the bonus hit. Reading it spends nothing. */
+  strikeable(now: number, id: number, shot?: object): Mark | undefined {
+    const mark = this.mark;
+    return mark && mark.id === id && !mark.struck && now < mark.until && mark.shot !== shot && now >= this.strikeReadyAt ? mark : undefined;
+  }
+  markStruck(now: number, mark: Mark) { mark.struck = true; this.strikeReadyAt = now + SPOTTER_SIGHT.stats[3].value; }
+  markFelled(id: number) { if (this.mark?.id === id) this.mark.retired = true; }
+
   markRemaining(now: number) { return this.mark && !this.mark.retired ? Math.max(0, this.mark.until - now) : 0; }
 
   markSpent(now: number, owns: (id: GunneryLinkId) => boolean) {
     const mark = this.mark;
-    if (!mark?.staggered) return false;
+    if (!mark?.staggered || !mark.struck && this.strikeReadyAt < mark.until) return false;
     return ![ICE_STITCH.id, PILOT_LIGHT.id, SWITCHYARD.id, BANK_WARRANT.id, RETURN_ROUND.id].some(id =>
       owns(id) && now < mark.until &&
       (id === ICE_STITCH.id ? !mark.paid && this.readyAt < mark.until :
@@ -223,7 +232,7 @@ export class GunneryRuntime {
       const settled = projected ? this.iceLane(host.position(seed, ms), from, ahead, ENTRY_INSET) : undefined;
       const reachable = projected?.candidates.filter(target =>
         (lane?.candidates.some(now => now.id === target.id) || settled?.candidates.some(deep => deep.id === target.id)) &&
-        !host.incoming(target, ms, (_eta, _origin, _root, _primary, lethal) => lethal)) ?? [];
+        !host.incoming(target, ms, (_eta, _origin, _root, _primary, _lethal, _revision, felled) => felled)) ?? [];
       // This discharge reaches the lane before it reaches the mark: a body its own pellets kill there is
       // gone by the time the strip is stitched.
       const felled = reachable.length ? movingShot().felled : [];
@@ -268,7 +277,7 @@ export class GunneryRuntime {
       // A body this discharge's own pellets kill on the way is passed over: the branch goes to the next one out.
       const contact = lands ? flanksAt(due, from, shot.felled) : undefined;
       const survives = (flank: T) => host.slam(body(flank.id), due) !== 'kills' &&
-        !host.incoming(body(flank.id), ms, (_eta, _origin, _root, _primary, lethal) => lethal, true);
+        !host.incoming(body(flank.id), ms, (_eta, _origin, _root, _primary, _lethal, _revision, felled) => felled, true);
       const projected: T[] = [], contests: { sign: -1 | 1; either: T[] }[] = [];
       for (const { sign, targets } of contact?.sides ?? []) {
         const [nearest] = targets;
@@ -340,7 +349,7 @@ export class GunneryRuntime {
         if (!shot.lethal) recipients.unshift(target.id);
         const ms = shot.contactMs;
         const thermal = host.thermal(seed.id, ms) &&
-          !(host.canDischarge && host.incoming(seed, ms, (_eta, _origin, _root, _primary, lethal) => lethal, true)) &&
+          !(host.canDischarge && host.incoming(seed, ms, (_eta, _origin, _root, _primary, _lethal, _revision, felled) => felled, true)) &&
           !(host.canDischarge && remarked(ms));
         // The link pays once per mark, regardless of which eligible receiver catches the first shot.
         if (host.canDischarge && thermal && tick(pendingPayMs) > tick(ms)) for (const candidate of next) {
@@ -412,6 +421,7 @@ export class GunneryRuntime {
       origin=marked; endpoint=seed;
       const at = { x: seed.x, y: seed.y };
       const lit = host.ignite(seed,value('tickDamage'),value('burn'));
+      if (lit) damage += host.strike(seed,value('damage')).damage;
       for (const target of lane(marked,seed,value('range'),[markedId,seed.id])) {
         strike(target);
         if (recipients.length>=value('targets')) break;
