@@ -2,6 +2,17 @@ import * as THREE from 'three';
 
 /** Prefer real separation for distinct faces; bias is for intentional overlays. */
 export const MIN_COPLANAR_SEPARATION_M = 0.004;
+
+/** One height for every zone of a deck. Keep the walking skin clear of the
+ * structural hatches below it and the flush hardware mounted above it. */
+export function interiorDeckHeight(id: string): number {
+  // The secondary cladding and grates on these decks reach 10 mm.
+  if (id === 'service-shaft-landing' || id === 'awakening-bay') return .010 + MIN_COPLANAR_SEPARATION_M;
+  // The interlock's cable troughs start at 8 mm.
+  if (id === 'safety-interlock-station') return MIN_COPLANAR_SEPARATION_M;
+  return 2 * MIN_COPLANAR_SEPARATION_M;
+}
+
 export const SURFACE_POLYGON_OFFSETS = {
   recessedShell: 2,
   baseDeck: 1,
@@ -21,6 +32,13 @@ export function applySurfacePolygonOffset(material: THREE.Material, tier: Surfac
   material.polygonOffsetFactor = factor;
   material.polygonOffsetUnits = units;
   material.needsUpdate = true;
+}
+
+/** Tie-break intentional flush finishes in imported and batched scenery.
+ * Slope bias scales with pixel footprint and can pull a whole shell through
+ * its fittings at lower render scales. Use only a few depth units per tier. */
+export function applyFlushFinish(material: THREE.Material, tier: SurfacePolygonOffsetTier): void {
+  applySurfacePolygonOffset(material, 'defaultSurface', 6 * SURFACE_POLYGON_OFFSETS[tier]);
 }
 
 /** Give the receiving mesh an owned material without changing the source or its textures. */

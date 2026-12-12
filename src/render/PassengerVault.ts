@@ -1,4 +1,4 @@
-import {applySurfacePolygonOffset, installRenderLocalSurface} from './world/surfaceDepthLayers';
+import {applyFlushFinish, applySurfacePolygonOffset, installRenderLocalSurface} from './world/surfaceDepthLayers';
 import * as T from 'three';
 import {PASSENGER_BLOCKOUT} from '../game/roguelike/authoredRoomTopologies';
 import type {RoomTemplate} from '../game/roguelike/types';
@@ -68,6 +68,7 @@ export function buildPassengerVault(sources:Sources,plan?:PassengerPlan){
    let local=localMaterials.get(localKey);
    if(!local){
     local=installRenderLocalSurface(material,service?'flushOverlay':'defaultSurface');
+    if(!service&&material.name==='PV_metal')applyFlushFinish(local,'flushOverlay');
     localMaterials.set(localKey,local);allocated.add(local);
    }
    const mesh=new T.Mesh(geometry,local);mesh.castShadow=mesh.receiveShadow=true;

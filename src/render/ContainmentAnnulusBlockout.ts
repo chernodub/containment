@@ -3,6 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {Point,RoomTemplate} from '../game/roguelike/types';
 import {shipDeckGeometry} from './world/ShipDeckGeometry';
 import {act4Architecture} from './Act4Architecture';
+import {applyFlushFinish} from './world/surfaceDepthLayers';
 import {industrialBoxGeometry,industrialCylinderGeometry} from './world/IndustrialFormKit';
 
 type Plan=Pick<RoomTemplate,'width'|'height'|'boundary'|'voids'|'obstacles'>;
@@ -16,6 +17,7 @@ export function containmentAnnulusBlockout(t:Plan):T.Group{
  const finish=(name:string,color:number,roughness=.78,metalness=.2)=>{const m=new T.MeshStandardMaterial({color,roughness,metalness});m.name=name;m.userData.actorMaterial=true;return m;};
  const deck=finish('annulus-deck',0x3d4b51),ceramic=finish('annulus-ceramic',0xb8bab0,.9,.03),metal=finish('annulus-bands',0x66777b,.43,.65),dark=finish('annulus-sealed',0x273237),amber=finish('annulus-unarmed-service',0xb49852),vitals=finish('annulus-living-vitals',0x80aca0);
  const ceramicShade=finish('annulus-ceramic-shadow',0x737f82,.92,.03);
+ applyFlushFinish(metal,'flushOverlay');
  // Broad ceramic courses stay flat and dry; no high-frequency glaze pattern
  // competes with the ink contours as the camera moves.
  const boundary=t.boundary!,core=t.voids![0];
@@ -119,8 +121,8 @@ export function containmentAnnulusBlockout(t:Plan):T.Group{
   for(const dz of [-10,0,10])box(ceramicShade,815,z+49+dz,24,4,19,8);
   box(dark,782,z,8,46,31,4);
  }
- const sourceSigns=[{text:'PASSENGERS ALIVE',x:810,z:350,h:31,width:48,depth:30},{text:'NOT ARMED',x:810,z:490,h:31,width:48,depth:30}];
- root.userData.localSigns=sourceSigns.map(sign=>({...sign,x:sign.x+offset.x,z:sign.z+offset.y,h:sign.h+.1}));
+ const sourceSigns=[{text:'PASSENGERS ALIVE',x:810,z:350,h:31.25,width:48,depth:30},{text:'NOT ARMED',x:810,z:490,h:31.25,width:48,depth:30}];
+ root.userData.localSigns=sourceSigns.map(sign=>({...sign,x:sign.x+offset.x,z:sign.z+offset.y}));
  if(typeof document!=='undefined')for(const sign of sourceSigns){
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=240;const ctx=canvas.getContext('2d');if(!ctx)continue;
   ctx.fillStyle='#172126';ctx.fillRect(0,0,512,240);ctx.fillStyle='#dce1cf';ctx.font='bold 58px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
@@ -128,7 +130,7 @@ export function containmentAnnulusBlockout(t:Plan):T.Group{
   const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=8;
   const material=new T.MeshBasicMaterial({map:texture});material.userData.actorMaterial=true;
   material.addEventListener('dispose',()=>texture.dispose());
-  const g=new T.PlaneGeometry(sign.width/32,sign.depth/32);g.rotateX(-Math.PI/2);add(g,material,sign.x/32,(sign.h+.1)/32,sign.z/32);
+  const g=new T.PlaneGeometry(sign.width/32,sign.depth/32);g.rotateX(-Math.PI/2);add(g,material,sign.x/32,sign.h/32,sign.z/32);
  }
  sourceCore=false;
  // Low perimeter wall cassettes sit against the existing envelope. Rear wall

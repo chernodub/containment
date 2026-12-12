@@ -120,12 +120,12 @@ export function manualControlArchitecture(parent:T.Group,w:number):void{
  // Keep the lintel behind the steep overview sightline. The previous full-depth
  // canopy hid the dark cavity; the projecting sill and jambs still frame its depth.
  b('observation-hood',center,4.06,-.84,opening+.66,.26,.22,MAT.bone);
- for(const x of [left-.15,right+.15])b('observation-jamb',x,3.46,-.46,.30,1.04,.86,MAT.bone);
+ for(const x of [left-.15,right+.15])b('observation-jamb',x,3.46,-.46,.30,1.04,.80,MAT.bone);
  for(const x of [-1.8,1.8])b('observation-mullion',center+x,3.46,-.59,.13,1.02,.49,MAT.steel);
  b('observation-inner-sill',center,2.99,-.68,opening,.055,.24,MAT.bone);
  b('observation-status-lamp',right-.32,3.88,-.61,.30,.055,.06,MAT.amber);
  // A quiet dark service apron anchors the wall without adding a raised platform.
  const apron=b('flush-service-apron',w/2,-.009,2.1,w-.6,.018,3.6,MAT.steel);apron.castShadow=false;
- for(let x=4;x<w;x+=4){const joint=b('apron-joint',x,.0025,2.075,.025,.005,3.55,MAT.black);joint.castShadow=false;}
- const seam=b('apron-edge',w/2,.0025,3.90,w-.6,.005,.045,MAT.edge);seam.castShadow=false;
+ for(let x=4;x<w;x+=4){const joint=b('apron-joint',x,.002,2.075,.025,.004,3.55,MAT.black);joint.castShadow=false;}
+ const seam=b('apron-edge',w/2,.002,3.90,w-.6,.004,.045,MAT.edge);seam.castShadow=false;
 }

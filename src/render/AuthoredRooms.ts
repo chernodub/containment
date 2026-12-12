@@ -254,7 +254,8 @@ function awakeningRacks(f:Fabricator,holes:readonly Outline[],sealed=false){
  // existing flush-landing limit, so neither aisle gains render-only collision.
  for(let z=145;z<625;z+=30){
   box(810,.15,z,52,.3,30,f.paint,0);
-  for(const x of [812,832])box(x,.35,z,2,.2,3,f.bolts,.2);
+  // Embed in the duct cover and leave 5 mm of head above the walking skin.
+  for(const x of [812,832])box(x,.43,z,2,.38,3,f.bolts,.2);
  }
 }
 export function createAwakeningRacks(sealed=false){const f=new Fabricator();awakeningRacks(f,AWAKENING_BLOCKOUT.map(f=>f.footprint),sealed);f.root.name='awakening-racks';return f.finish();}

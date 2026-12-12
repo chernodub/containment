@@ -1,3 +1,4 @@
+import {interiorDeckHeight} from './surfaceDepthLayers';
 import * as T from 'three';
 import type {Point, RoomTemplate} from '../../game/roguelike/types';
 import {shipDeckPolygons} from './ShipDeckGeometry';
@@ -30,20 +31,20 @@ export class InteriorDeckChart {
   readonly positions: number[]=[];
   readonly colors: number[]=[];
   readonly zones: {name:string;triangles:number;area:number}[]=[];
+  private readonly height: number;
   constructor(template:RoomTemplate) {
+    this.height = interiorDeckHeight(template.id);
     this.deck=shipDeckPolygons({...template,voids:[...template.voids??[],...template.obstacles.map(r=>[
       {x:r.x,y:r.y},{x:r.x+r.width,y:r.y},{x:r.x+r.width,y:r.y+r.height},{x:r.x,y:r.y+r.height},
     ])]});
   }
-  polygon(outline:readonly Point[],color:T.Color,y:number,name?:string,exclude:readonly (readonly Point[])[]=[],within?:readonly Point[]):number {
-    const domain=within??outline;
-    const fields=exclude.length?shipDeckPolygons({width:1,height:1,boundary:domain,voids:exclude}):[domain];
+  polygon(outline:readonly Point[],color:T.Color,name?:string,exclude:readonly (readonly Point[])[]=[]):number {
+    const fields=exclude.length?shipDeckPolygons({width:1,height:1,boundary:outline,voids:exclude}):[outline];
     let count=0,totalArea=0;
     for(const field of fields){
     const tris=T.ShapeUtils.triangulateShape(field.map(p=>new T.Vector2(p.x,p.y)),[]);
     for(const row of tris)for(const deck of this.deck) {
-      const piece=clip(deck,row.map(i=>field[i]));
-      const cut=within?clip(piece,outline):piece;
+      const cut=clip(deck,row.map(i=>field[i]));
       if(!cut.length)continue;
       totalArea+=Math.abs(area(cut));
       // XZ winding faces upward.
@@ -51,18 +52,13 @@ export class InteriorDeckChart {
       for(let i=1;i<cut.length-1;i++) {
         if(Math.abs(cross(cut[0],cut[i],cut[i+1]))<1e-5)continue;
         for(const p of [cut[0],cut[i],cut[i+1]]) {
-          this.positions.push(p.x/32,y,p.y/32);this.colors.push(color.r,color.g,color.b);count++;
+          this.positions.push(p.x/32,this.height,p.y/32);this.colors.push(color.r,color.g,color.b);count++;
         }
       }
     }
     }
     if(name)this.zones.push({name,triangles:count/3,area:totalArea});
     return count/3;
-  }
-  strip(a:Point,b:Point,width:number,color:T.Color,y=.018,exclude:readonly (readonly Point[])[]=[],within?:readonly Point[]):void {
-    const length=Math.hypot(b.x-a.x,b.y-a.y);if(length<.001)return;
-    const nx=-(b.y-a.y)/length*width/2,ny=(b.x-a.x)/length*width/2;
-    this.polygon([{x:a.x+nx,y:a.y+ny},{x:b.x+nx,y:b.y+ny},{x:b.x-nx,y:b.y-ny},{x:a.x-nx,y:a.y-ny}],color,y,undefined,exclude,within);
   }
   geometry():T.BufferGeometry {
     const g=new T.BufferGeometry();

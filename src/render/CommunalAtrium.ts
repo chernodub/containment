@@ -186,14 +186,14 @@ export function communalAtrium(t:RoomTemplate, fixtures=COMMUNAL_ATRIUM_BLOCKOUT
    // Low shared backing, when authored, uses its complete collision rectangle.
    solid(footprint,0,32,support);
   }else{
-   // Recess only the welcome housing front .2 units; signal and query stay fixed.
-   const recessed=footprint.map(p=>({x:p.x,y:p.y===f.y+f.h?p.y-.2:p.y}));
+   // Nest the display and lettering inside the front of the solid housing.
+   const recessed=footprint.map(p=>({x:p.x,y:p.y===f.y+f.h?p.y-.7:p.y}));
    solid(recessed,0,62,support);
    // Small welcome display beside the west garden.
-   b(cx,47,f.y+f.h-.6,f.w-12,22,1,signal);
+   b(cx,47,f.y+f.h-.85,f.w-12,22,1,signal);
    // Rough public-information graphic: information symbol and two notice rows.
    // Same support material, contained within the existing face, no new fittings.
-   const ink=(x:number,y:number,w:number,h:number)=>b(x,y,f.y+f.h-.105,w,h,.01,support);
+   const ink=(x:number,y:number,w:number,h:number)=>b(x,y,f.y+f.h-.28,w,h,.36,support);
    const left=f.x+9;
    ink(left+3,53,3,3);ink(left+3,45,3,9);ink(left+3,40,7,2);
    const start=left+12,end=f.x+f.w-10;

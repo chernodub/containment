@@ -2,7 +2,7 @@ import * as T from 'three';
 import type {Point} from '../../game/roguelike/types';
 import type {ShipPlan} from '../../game/roguelike/shipArchitecturePlan';
 import type {InteriorProfile} from './RoomInteriorProfiles';
-import type {InteriorDeckChart} from './InteriorDeckGeometry';
+import type {InteriorDeckPaint} from './InteriorDeckPaint';
 
 /** Room direction for the first nine interiors. Existing native landmarks stay owned by their builders. */
 export const ACT1_INTERIOR_PROFILES:Record<string,InteriorProfile> = {
@@ -50,20 +50,20 @@ const rectangle = (x:number,y:number,w:number,h:number):Point[] => [
 
 /** Add a room's flush functional inlay to the exact clipped deck chart. No raised props or simulation edits. */
 export function buildAct1InteriorInlay(
-  id:string, plan:ShipPlan, chart:InteriorDeckChart, base:T.Color, trim:T.Color,
+  id:string, plan:ShipPlan, chart:InteriorDeckPaint, base:T.Color, trim:T.Color,
 ):boolean {
   if(!Object.hasOwn(ACT1_INTERIOR_PROFILES,id))return false;
   const a=plan.arena;
   const ink=base.clone().lerp(trim,.14), recess=base.clone().multiplyScalar(.88);
   const field=base.clone().multiplyScalar(.96), joint=base.clone().lerp(trim,.06);
   const at=(x:number,y:number):Point=>({x:a.x+x,y:a.y+y});
-  const polygon=(points:readonly (readonly [number,number])[],color:T.Color,y=.017)=>
-    chart.polygon(points.map(([x,z])=>at(x,z)),color,y);
-  const strip=(x0:number,z0:number,x1:number,z1:number,width:number,color=ink,y=.019)=>
-    chart.strip(at(x0,z0),at(x1,z1),width,color,y);
-  const rect=(x:number,z:number,w:number,h:number,color:T.Color,y=.017)=>
-    chart.polygon(rectangle(a.x+x,a.y+z,w,h),color,y);
-  const arc=(radius:number,start:number,end:number,width:number,color:T.Color,y=.018)=>{
+  const polygon=(points:readonly (readonly [number,number])[],color:T.Color)=>
+    chart.polygon(points.map(([x,z])=>at(x,z)),color);
+  const strip=(x0:number,z0:number,x1:number,z1:number,width:number,color=ink)=>
+    chart.strip(at(x0,z0),at(x1,z1),width,color);
+  const rect=(x:number,z:number,w:number,h:number,color:T.Color)=>
+    chart.polygon(rectangle(a.x+x,a.y+z,w,h),color);
+  const arc=(radius:number,start:number,end:number,width:number,color:T.Color)=>{
     const steps=Math.max(2,Math.ceil(Math.abs(end-start)*radius/20));
     const points:Point[]=[];
     for(let i=0;i<=steps;i++) {
@@ -74,63 +74,63 @@ export function buildAct1InteriorInlay(
       const angle=start+(end-start)*i/steps;
       points.push(at((radius-width/2)*Math.cos(angle),(radius-width/2)*Math.sin(angle)));
     }
-    chart.polygon(points,color,y);
+    chart.polygon(points,color);
   };
 
   switch(id) {
     case 'awakening-bay': {
       // The observation floor is a long pressure-test cradle, perpendicular to
       // the pod aisle. Broad chamfers and a split seam replace the tile grid.
-      polygon([[-74,-174],[74,-174],[98,-150],[98,150],[74,174],[-74,174],[-98,150],[-98,-150]],recess,.016);
-      polygon([[-68,-164],[68,-164],[88,-144],[88,144],[68,164],[-68,164],[-88,144],[-88,-144]],field,.017);
+      polygon([[-74,-174],[74,-174],[98,-150],[98,150],[74,174],[-74,174],[-98,150],[-98,-150]],recess);
+      polygon([[-68,-164],[68,-164],[88,-144],[88,144],[68,164],[-68,164],[-88,144],[-88,-144]],field);
       for(const side of [-1,1]) {
         strip(side*83,-138,side*83,138,2,joint);
-        polygon([[side*60,-112],[side*72,-100],[side*60,-88],[side*48,-100]],ink,.020);
+        polygon([[side*60,-112],[side*72,-100],[side*60,-88],[side*48,-100]],ink);
         strip(side*42,132,side*70,132,4,ink);
       }
-      strip(0,-152,0,152,2,recess,.018);
+      strip(0,-152,0,152,2,recess);
       break;
     }
     case 'passenger-vault': {
       // Flush gurney-guide channels continue through the cryo aisle; the entry
       // holds one soft-edged inspection plate rather than a warning target.
       for(const side of [-1,1]) {
-        chart.strip({x:104,y:440+side*49},{x:1058,y:440+side*49},7,recess,.016);
-        chart.strip({x:112,y:440+side*43},{x:1050,y:440+side*43},1.4,joint,.018);
+        chart.strip({x:104,y:440+side*49},{x:1058,y:440+side*49},7,recess);
+        chart.strip({x:112,y:440+side*43},{x:1050,y:440+side*43},1.4,joint);
       }
-      polygon([[-68,-25],[62,-25],[78,-10],[78,10],[62,25],[-68,25],[-82,10],[-82,-10]],field,.019);
-      strip(-55,0,51,0,2,ink,.020);
-      for(const end of [-1,1])strip(end*62,-12,end*62,12,3,ink,.020);
+      polygon([[-68,-25],[62,-25],[78,-10],[78,10],[62,25],[-68,25],[-82,10],[-82,-10]],field);
+      strip(-55,0,51,0,2,ink);
+      for(const end of [-1,1])strip(end*62,-12,end*62,12,3,ink);
       break;
     }
     case 'residential-gallery': {
       // A continuous woven runner ties the six cabin mouths together. Its
       // broad inset and restrained lozenge describe domestic material, not tech.
-      rect(-318,-69,636,138,recess,.016);
-      polygon([[-310,-61],[294,-61],[310,-45],[310,45],[294,61],[-310,61]],field,.017);
-      for(const side of [-1,1])strip(-298,side*52,286,side*52,2,joint,.018);
-      polygon([[-66,0],[0,-31],[66,0],[0,31]],joint,.019);
-      polygon([[-44,0],[0,-19],[44,0],[0,19]],field,.020);
+      rect(-318,-69,636,138,recess);
+      polygon([[-310,-61],[294,-61],[310,-45],[310,45],[294,61],[-310,61]],field);
+      for(const side of [-1,1])strip(-298,side*52,286,side*52,2,joint);
+      polygon([[-66,0],[0,-31],[66,0],[0,31]],joint);
+      polygon([[-44,0],[0,-19],[44,0],[0,19]],field);
       for(const space of plan.spaces.filter(space=>space.name.startsWith('Cabin'))) {
         const north=space.anchor.y<a.y, sill=north?300:660;
-        chart.polygon(rectangle(space.anchor.x-52,sill+(north?-27:4),104,23),recess,.016);
+        chart.polygon(rectangle(space.anchor.x-52,sill+(north?-27:4),104,23),recess);
         chart.strip({x:space.anchor.x-42,y:sill+(north?-13:15)},
-          {x:space.anchor.x+42,y:sill+(north?-13:15)},1.6,joint,.019);
+          {x:space.anchor.x+42,y:sill+(north?-13:15)},1.6,joint);
       }
       break;
     }
     case 'communal-atrium': {
       // Large terrazzo courses and a simple paired-leaf medallion on the west
       // common floor echo the conservatory. No loose chips or repeated scatter.
-      polygon([[-102,-87],[76,-87],[104,-59],[104,87],[-102,87]],recess,.016);
-      polygon([[-95,-80],[73,-80],[97,-56],[97,80],[-95,80]],field,.017);
-      polygon([[-95,-80],[-24,-80],[-24,80],[-95,80]],joint,.018);
-      polygon([[-15,34],[-54,4],[-45,-29],[-11,-6]],ink,.019);
-      polygon([[9,20],[47,-8],[36,-37],[5,-6]],joint,.019);
-      strip(-8,43,-3,-29,1.8,recess,.020);
+      polygon([[-102,-87],[76,-87],[104,-59],[104,87],[-102,87]],recess);
+      polygon([[-95,-80],[73,-80],[97,-56],[97,80],[-95,80]],field);
+      polygon([[-95,-80],[-24,-80],[-24,80],[-95,80]],joint);
+      polygon([[-15,34],[-54,4],[-45,-29],[-11,-6]],ink);
+      polygon([[9,20],[47,-8],[36,-37],[5,-6]],joint);
+      strip(-8,43,-3,-29,1.8,recess);
       // The dining court gets a quieter extension of the same stone module.
-      chart.polygon(rectangle(1000,451,181,84),field,.016);
-      chart.strip({x:1009,y:526},{x:1172,y:526},2,joint,.018);
+      chart.polygon(rectangle(1000,451,181,84),field);
+      chart.strip({x:1009,y:526},{x:1172,y:526},2,joint);
       break;
     }
     case 'armory': {
@@ -138,10 +138,10 @@ export function buildAct1InteriorInlay(
       // Low-value technical ink stays subordinate to the real secured weapons.
       polygon([[-178,-22],[-124,-22],[-108,-10],[-58,-10],[-58,-25],[54,-25],[54,-13],
         [160,-13],[160,-5],[54,-5],[54,15],[2,15],[-10,35],[-29,35],[-32,15],
-        [-101,15],[-127,30],[-178,30]],joint,.017);
-      rect(-47,-17,92,24,field,.018);
-      strip(49,-9,177,-9,2,recess,.020);
-      polygon([[-9,48],[15,48],[10,83],[-13,80]],recess,.018);
+        [-101,15],[-127,30],[-178,30]],joint);
+      rect(-47,-17,92,24,field);
+      strip(49,-9,177,-9,2,recess);
+      polygon([[-9,48],[15,48],[10,83],[-13,80]],recess);
       strip(-166,52,-43,52,1.6,ink);
       strip(42,52,165,52,1.6,ink);
       for(const end of [-1,1])strip(end*176,-42,end*176,-31,2,ink);
@@ -151,24 +151,24 @@ export function buildAct1InteriorInlay(
       // Recessed towing shoes are actual long service rails. The quiet 07 bay
       // numeral is paint inside their module, with no danger-colored chevrons.
       for(const side of [-1,1]) {
-        strip(-386,side*53,292,side*53,12,recess,.016);
-        strip(-374,side*53,280,side*53,2,joint,.018);
-        rect(-392,side*53-11,14,22,joint,.019);
-        rect(286,side*53-11,14,22,joint,.019);
+        strip(-386,side*53,292,side*53,12,recess);
+        strip(-374,side*53,280,side*53,2,joint);
+        rect(-392,side*53-11,14,22,joint);
+        rect(286,side*53-11,14,22,joint);
       }
       const zero=[[-58,-28],[-26,-28],[-19,-20],[-19,22],[-26,30],[-58,30],[-65,22],[-65,-20],[-58,-28]];
-      for(let i=1;i<zero.length;i++)strip(...zero[i-1] as [number,number],...zero[i] as [number,number],4,ink,.020);
-      strip(-4,-28,36,-28,4,ink,.020);
-      strip(36,-28,7,30,4,ink,.020);
+      for(let i=1;i<zero.length;i++)strip(...zero[i-1] as [number,number],...zero[i] as [number,number],4,ink);
+      strip(-4,-28,36,-28,4,ink);
+      strip(36,-28,7,30,4,ink);
       break;
     }
     case 'breached-loading-bay': {
       // The impact ripped through the turntable. Only its far quadrant survives.
-      arc(119,.10,1.38,7,recess,.016);
-      arc(111,.14,1.32,2,joint,.018);
+      arc(119,.10,1.38,7,recess);
+      arc(111,.14,1.32,2,joint);
       for(const offset of [-13,10]){
-        strip(-48+offset,-160,-12+offset,-38,5,recess,.017);
-        strip(-12+offset,-38,35+offset,44,3,joint,.018);
+        strip(-48+offset,-160,-12+offset,-38,5,recess);
+        strip(-12+offset,-38,35+offset,44,3,joint);
       }
       break;
     }
@@ -177,17 +177,17 @@ export function buildAct1InteriorInlay(
       // Offset elbows read as signal infrastructure without bright circuit noise.
       const trunks=[[-126,-172,-126,116],[-126,116,108,116],[108,116,108,-94]];
       for(const [x0,y0,x1,y1] of trunks) {
-        strip(x0,y0,x1,y1,11,recess,.016);
-        strip(x0,y0,x1,y1,2,joint,.018);
+        strip(x0,y0,x1,y1,11,recess);
+        strip(x0,y0,x1,y1,2,joint);
       }
-      rect(-37,-30,74,60,recess,.017);
-      rect(-32,-25,64,50,field,.018);
+      rect(-37,-30,74,60,recess);
+      rect(-32,-25,64,50,field);
       for(const side of [-1,1]) {
-        strip(side*37,0,side*75,0,5,joint,.019);
-        strip(side*75,0,side*75,side*43,5,joint,.019);
+        strip(side*37,0,side*75,0,5,joint);
+        strip(side*75,0,side*75,side*43,5,joint);
       }
-      strip(-14,-9,14,-9,2,ink,.020);
-      strip(-14,9,14,9,2,ink,.020);
+      strip(-14,-9,14,-9,2,ink);
+      strip(-14,9,14,9,2,ink);
       break;
     }
     case 'transmission-chamber': {
@@ -199,17 +199,17 @@ export function buildAct1InteriorInlay(
         const angle=bearing-spread+i*spread/8;
         fan.push(at(164*Math.cos(angle),164*Math.sin(angle)));
       }
-      chart.polygon(fan,field,.016);
-      arc(122,bearing-2.55,bearing+2.55,8,recess,.017);
-      arc(130,bearing-.60,bearing+.60,2,joint,.019);
+      chart.polygon(fan,field);
+      arc(122,bearing-2.55,bearing+2.55,8,recess);
+      arc(130,bearing-.60,bearing+.60,2,joint);
       for(const turn of [-Math.PI/2,0,Math.PI/2,Math.PI]) {
         const angle=bearing+turn;
         strip(Math.cos(angle)*111,Math.sin(angle)*111,
-          Math.cos(angle)*136,Math.sin(angle)*136,3,joint,.019);
+          Math.cos(angle)*136,Math.sin(angle)*136,3,joint);
       }
       const dx=Math.cos(bearing),dy=Math.sin(bearing);
-      strip(dx*27,dy*27,dx*102,dy*102,2,ink,.020);
-      polygon([[-12,-8],[12,-8],[12,8],[-12,8]],recess,.018);
+      strip(dx*27,dy*27,dx*102,dy*102,2,ink);
+      polygon([[-12,-8],[12,-8],[12,8],[-12,8]],recess);
       break;
     }
   }

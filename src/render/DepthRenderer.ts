@@ -263,7 +263,16 @@ export class DepthRenderer {
   this.pixelRatio=basePixelRatio*this.options.resolutionScale;
   this.renderer.setPixelRatio(this.pixelRatio);this.renderer.setSize(w,h,false);this.effects?.setPriorityViewport(this.canvas.width,this.canvas.height);this.post.setSize(w,h,basePixelRatio);
   const viewport=this.viewportSize??={width:0,height:0};viewport.width=this.canvas.clientWidth??Math.round(this.canvasRect.width);viewport.height=this.canvas.clientHeight??Math.round(this.canvasRect.height);this.hudFraming?.resize(viewport.width,viewport.height);
-  const view=h>w?18:COMBAT_VIEW_HEIGHT;this.viewHeight=view;this.viewWidth=view*w/h;if(this.camera instanceof T.OrthographicCamera){this.camera.left=-this.viewWidth/2;this.camera.right=this.viewWidth/2;this.camera.top=view/2;this.camera.bottom=-view/2;}else this.camera.aspect=w/h;this.camera.near=.1;this.camera.far=160;this.camera.updateProjectionMatrix();
+  const view=h>w?18:COMBAT_VIEW_HEIGHT;this.viewHeight=view;this.viewWidth=view*w/h;
+  if(this.camera instanceof T.OrthographicCamera){
+   this.camera.left=-this.viewWidth/2;this.camera.right=this.viewWidth/2;this.camera.top=view/2;this.camera.bottom=-view/2;
+  }else{
+   this.camera.aspect=w/h;
+   // The overview rig looks down from >24 m. Reserve D24 precision for
+   // millimetre-scale joints at deck distance instead of the empty foreground.
+   this.camera.near=2;
+  }
+  this.camera.far=160;this.camera.updateProjectionMatrix();
  }
  /** Switch projection for matched-framing art review; perspective is the shipping default. */
  setCameraProjection(projection:'orthographic'|'perspective'){
@@ -535,7 +544,7 @@ export class DepthRenderer {
     uv.needsUpdate=true;
     const mesh=new T.Mesh(geometry,material);mesh.castShadow=mesh.receiveShadow=true;this.world.add(mesh);return mesh;
    };
-   slab(-.34,.32,this.floorMaterial);slab(-.82,.5,MAT.black);
+   slab(-.34,.32,this.floorMaterial);slab(-.84,.5,MAT.black);
    // Room4 utility header rests on the retained north bulkhead. Its short
    // cantilevers retain the frozen emitter origins without adding floor area.
    box(this.world,w/2,2.45,-.10,w-.8,.65,.20,MAT.dark,0);
@@ -548,8 +557,9 @@ export class DepthRenderer {
     const p=t.boundary![i],q=t.boundary![(i+1)%t.boundary!.length],dx=(q.x-p.x)/UNIT,dz=(q.y-p.y)/UNIT,length=Math.hypot(dx,dz);
     const height=dx<0&&dz>=0?.65:1.1;
     const g=new T.Group();g.position.set((p.x+q.x)/2/UNIT,0,(p.y+q.y)/2/UNIT);g.rotation.y=-Math.atan2(dz,dx);
-    this.surfaces.uv(box(g,0,height/2,-.28,length,height,.32,this.surfaces.wall,0),2);
-    box(g,0,height/2,-.06,length,height,.12,this.surfaces.cover,0);
+    // Seat both wall courses inside the cap and stagger their end faces.
+    this.surfaces.uv(box(g,0,height/2,-.28,length-.03,height,.30,this.surfaces.wall,0),2);
+    box(g,0,height/2,-.075,length-.04,height,.13,this.surfaces.cover,0);
     box(g,0,height+.015,-.22,length,.08,.44,MAT.edge,0);
     g.updateMatrix();for(const child of [...g.children]){child.applyMatrix4(g.matrix);this.world.add(child);}
    }

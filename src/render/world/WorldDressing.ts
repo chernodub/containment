@@ -16,6 +16,7 @@ import {COMMUNAL_ATRIUM_BLOCKOUT} from '../../game/roguelike/authoredRoomTopolog
 import {passengerObservationTexture,serviceCartridge,serviceHousingGeometry} from './EquipmentDetail';
 import {industrialBoxGeometry} from './IndustrialFormKit';
 import {membraneGeometry} from './OrganicGrowth';
+import {applyFlushFinish} from './surfaceDepthLayers';
 import {addConstructionLanguage} from './ConstructionLanguage';
 import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
@@ -115,6 +116,8 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
     m.name=`g2-dressing-${name}`;m.userData.actorMaterial=true;return m;
   };
   const steel=make('steel',0x596771,.68,.43),dark=make('graphite',0x15212a,.5,.65),paint=make('enamel',environment==='habitation'?0xa18c70:0x8d9e9d,.15,.78);
+  applyFlushFinish(dark, 'baseDeck');
+  applyFlushFinish(paint, 'flushOverlay');
   const resin=make('resin',0x364334,.05,.82),signal=make('signal',MOOD_ACCENT[environment],.12,.36,MOOD_ACCENT[environment],.65);
   const vein=make('vein',0x547b3a,.08,.48,environment==='infested'?0x9dff5a:0x6b9a52,environment==='infested'?.62:.18);
   if(environment==='infested'){resin.color.setHex(0x3b2c35);vein.color.setHex(0x677158);vein.emissive.setHex(0x8fb86a);vein.emissiveIntensity=.16;}
@@ -289,6 +292,11 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
   // The Brood kit replaces the old grate-root strands in these rooms.
   const replacedGrowth=['swarm-junction','infested-workshop','breached-loading-bay'].includes(templateId);
   const organic=!replacedGrowth&&(environment==='infested'||templateId==='breached-loading-bay'||templateId==='reactor-vault');
+  // The retained strands are flush with the 25 mm grate bed, below the slats.
+  if(organic){
+    applyFlushFinish(resin,'flushOverlay');
+    applyFlushFinish(vein,'interiorDeckSkin');
+  }
   const growth=environment==='infested'?1:organic?.65:.12;
   for(const [index,b] of template.breaches.entries()){
     if (templateId === 'swarm-junction') break; // Flush torn hatch assets replace the stock grates.
@@ -300,7 +308,7 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
     for(let slat=-4;slat<=4;slat++)box(steel,x+slat*.13,.023,z,.044,.012,.87);
     for(const side of [-1,1]){
       box(steel,x+side*.66,.017,z,.06,.028,1.12);
-      box(signal,x+side*.66,.028,z-.42,.048,.012,.12);
+      box(signal,x+side*.66,.030,z-.42,.048,.012,.12);
     }
     if(organic){
       // Every free-standing growth vertex stays <=3cm: raised eggs only live on solid roofs.
@@ -325,6 +333,7 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
     const frameColor = templateId === 'manual-control-chamber' ? 0x756b57
       : templateId === 'shielding-gate' ? 0x636881 : 0x5d7371;
     const jamb = make('door-enamel', frameColor, .22, .68, frameColor, .44);
+    applyFlushFinish(jamb, 'flushOverlay');
     const warning = make('door-hazard-stripe', 0x796445, .12, .79, 0x9a7841, .26);
     materials.push(arrival, jamb, warning);
     const guidance = world.getObjectByName('exit-guidance');

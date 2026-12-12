@@ -47,21 +47,21 @@ export async function loadDeckSurfaces(world: T.Group, t: RoomTemplate, active: 
       const m = mesh.material as T.MeshStandardMaterial; deckSets.delete(m);
       m.map = m.normalMap = m.aoMap = m.roughnessMap = m.emissiveMap = m.lightMap = null;
     }
-    const trim = world.getObjectByName('e10-threshold-trims');
-    if (trim instanceof T.Mesh && trim.material instanceof T.MeshStandardMaterial) trim.material.map = trim.material.normalMap = null;
   });
   const families = [...new Set([environment, ...(surfaces.length > 1 ? [secondary] : [])])];
-  const requests = [false, true].flatMap(low => [
-    ...families.flatMap(family => ['basecolor','normal','orm'].map(name => ({family,name,low}))),
-    ...['decals','trim-basecolor','trim-normal'].map(name => ({family:'shared',name,low})),
-  ]);
+  // Both tiers sample the same stamp sheet during preparation.
+  const requests = [
+    {family:'shared',name:'decals',low:false},
+    ...[false, true].flatMap(low =>
+      families.flatMap(family => ['basecolor','normal','orm'].map(name => ({family,name,low})))),
+  ];
   const textureStarted=performance.now();
   const results = await Promise.allSettled(requests.map(async ({family,name,low}) => {
     const texture = await loader.loadAsync(base + family + '/' + name + (low ? '-low' : '') + '.webp');
     if (disposed || !active()) { texture.dispose(); return; }
     textures.add(texture); await (texture.image as HTMLImageElement).decode();
     texture.wrapS = texture.wrapT = T.RepeatWrapping;
-    texture.colorSpace = name === 'basecolor' || name === 'decals' || name === 'trim-basecolor' ? T.SRGBColorSpace : T.NoColorSpace;
+    texture.colorSpace = name === 'basecolor' || name === 'decals' ? T.SRGBColorSpace : T.NoColorSpace;
     texture.anisotropy = 16; loaded.set(`${low}/${family}/${name}`,texture);
   }));
   record?.('deckTextures',performance.now()-textureStarted);
@@ -75,18 +75,11 @@ export async function loadDeckSurfaces(world: T.Group, t: RoomTemplate, active: 
   record?.('deckIrradiance',performance.now()-bakeStarted);
   for (const [index,mesh] of surfaces.entries()) {
     const m = mesh.material as T.MeshStandardMaterial, family = index ? secondary : environment;
-    const maps = (low:boolean) => [get(low,family,'basecolor'),get(low,family,'normal'),get(low,family,'orm'),low?story.low:story.high,get(low,'shared','trim-basecolor'),get(low,'shared','trim-normal')];
+    const maps = (low:boolean) => [get(low,family,'basecolor'),get(low,family,'normal'),get(low,family,'orm'),low?story.low:story.high];
     deckSets.set(m,{high:maps(false),low:maps(true)});
     m.normalScale.set(index?1.85:2.15,index?1.85:2.15); m.aoMapIntensity=.58; m.roughness=index?.88:.82; m.metalness=index?.16:.24;
     m.lightMap=light.texture;m.lightMapIntensity=0;
     const old=mesh.geometry;mesh.geometry=tileDeckGeometry(old);old.dispose();
-  }
-  const trim=world.getObjectByName('e10-threshold-trims');
-  if(trim instanceof T.Mesh && trim.material instanceof T.MeshStandardMaterial){
-    trim.material.normalScale.set(2.0,2.0);
-    const p=trim.geometry.getAttribute('position'),uv=new Float32Array(p.count*2);
-    for(let i=0;i<p.count;i++){uv[i*2]=p.getX(i)/5.6;uv[i*2+1]=-p.getZ(i)/5.6;}
-    trim.geometry.setAttribute('uv',new T.BufferAttribute(uv,2));
   }
   setDeckQuality(world,!world.userData.e10LowTier);
   floor.userData.e10Deck={environment,secondary:surfaces.length>1?secondary:undefined,atlas:'four 2.8m tiles',ownedMaps:textures.size,story:'exit wear, breach scorch/acid, chipped thresholds, dragged case'};
@@ -163,14 +156,9 @@ export function setDeckQuality(world: T.Object3D, high: boolean): void {
     const floor=world.getObjectByName(name);
     if(!(floor instanceof T.Mesh)||!(floor.material instanceof T.MeshStandardMaterial))continue;
     const m=floor.material,sets=deckSets.get(m);if(!sets)continue;
-    const [color,normal,orm,decals,trimColor,trimNormal]=high?sets.high:sets.low;
+    const [color,normal,orm,decals]=high?sets.high:sets.low;
     if(sets.selected!==high){sets.selected=high;m.map=color;m.normalMap=normal;m.aoMap=m.roughnessMap=orm;m.emissiveMap=decals;m.needsUpdate=true;}
     for(const texture of [color,normal,orm,decals,m.lightMap])if(texture)active.add(texture);
-    if(name===floorNames[0]){
-      const trim=world.getObjectByName('e10-threshold-trims');
-      if(trim instanceof T.Mesh&&trim.material instanceof T.MeshStandardMaterial){trim.material.map=trimColor;trim.material.normalMap=trimNormal;trim.material.needsUpdate=true;}
-      active.add(trimColor);active.add(trimNormal);
-    }
   }
   world.userData.e10FloorTextureBytes=[...active].reduce((bytes,texture)=>{
     const image=texture.image as {width:number;height:number};return bytes+image.width*image.height*4*(texture.generateMipmaps?4/3:1);

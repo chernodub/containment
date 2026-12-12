@@ -1,5 +1,6 @@
 import {SHIP_ARCHITECTURE_LAYOUTS} from '../../game/roguelike/shipArchitectureLayouts';
 import {kitEquipmentFeeds} from './KitEquipmentFeeds';
+import {applyFlushFinish} from './surfaceDepthLayers';
 import {ROOM_STORY_ROUTE} from '../../game/roguelike/storyRooms';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -43,6 +44,8 @@ export function buildRoomKitDressing(world:T.Group,t:RoomTemplate,env:ShipEnviro
   const index=roles.indexOf(role),organic=role==='resin'||role==='scar';
   m=new T.MeshStandardMaterial({color:organic?role==='resin'?0x362b31:0x819746:palette[Math.max(0,index)],roughness:organic?.93:.84,metalness:organic?0:role==='trim'?.3:.12});
   m.vertexColors=interiorValues;m.name='e6-kit-'+role;m.userData.actorMaterial=true;m.userData.kitRole=role;if(role==='conduit'){m.userData.floorDressing=true;m.roughness=1;m.metalness=0;m.vertexColors=true;m.color.setScalar(KIT_FLOOR_VALUE_GAIN[id]??1);}
+  if(role==='trim')applyFlushFinish(m,'flushOverlay');
+  if(role==='conduit')applyFlushFinish(m,'baseDeck');
   if(role==='scar'){m.emissive.setHex(0x9dff5a);m.emissiveIntensity=.55;m.userData.motivatedEmitter=true;}
   if(role==='accent'){m.emissive.setHex(env==='infested'?0x719a53:0x9fe8ff);m.emissiveIntensity=id==='diagnostic-gallery'?.75:env==='communications'?.38:.10;m.userData.motivatedEmitter=true;}
   finishes.set(role,m);return m;

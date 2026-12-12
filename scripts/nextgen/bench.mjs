@@ -305,7 +305,7 @@ try{
    if (value === 'flameSprites') {
     r.interimAbilities.kit.batches.flame.mesh.layers.disable(0);
    } else {
-    const skins = new Set(['frame16-deck-wear', 'e10-service-lane-decks', 'e10-threshold-trims']);
+    const skins = new Set(['frame16-deck-wear', 'e9-named-space-decks', 'e10-service-lane-decks']);
     r.world.traverse(object => { if (skins.has(object.name)) object.layers.disable(0); });
    }
   }, ablation);
