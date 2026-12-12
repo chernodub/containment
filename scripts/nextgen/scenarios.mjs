@@ -1618,7 +1618,7 @@ const cacheScenarios = [
   ['cache-refit-dependents',{source:'cryo',depth:12,kit:{dash:'afterburn',tactical:'overload',power:'tesla-pylon',overdrive:'meltdown'},boons:['gravity-anchor','aftershock'],offerKey:'ability:glacier'},['[data-mutation="ability:glacier"]:has(.division-swap)']],
 ];
 SCENARIOS.push({...SCENARIOS.find(s=>s.id==='starting-boon'),id:'cache-starting'});
-SCENARIOS.push({id:'cache-top-damage',state:'reward',phase:'reward',required:['.room-record .room-credit'],setup:async()=>{
+SCENARIOS.push({id:'cache-top-damage',state:'reward',phase:'reward',nativeKeys:[['Tab',0],['Enter',0]],required:['.room-record .room-credit'],setup:async()=>{
   const d=window.__containmentDebug;
   await d.stageDraft({source:'cryo',depth:5,kit:{dash:'evade',tactical:'seismic-slam'},boons:['crossfire','phase-drain']});
   // Weapons and the Tactical lead; the third place goes to the picked card, and the armor card is named after the damage.

@@ -33,22 +33,26 @@
   text-transform: uppercase; letter-spacing: .045em; padding-inline: 22px;
 }
 #overlay .panel .primary .screen-arrow { width: 24px; height: 24px; }
-#overlay .panel .credit-balance { height: 42px; font-size: 13px; background: #17191ad9; color: #e2c89d; }
-#overlay .panel .credit-balance b { font: 600 26px/1 var(--font-display); color: var(--paper); }
+#overlay .panel .credit-balance {
+  height: 1.8em; padding: 0; border: 0; background: none;
+  color: var(--gold); font-size: 14px; gap: 6px;
+}
+#overlay .panel .credit-balance svg { width: 21px; height: 21px; }
+#overlay .panel .credit-balance b { font: 600 clamp(21px,1.7vw,28px)/1 var(--font-display); color: var(--paper); font-variant-numeric: tabular-nums; }
 #overlay :is(.modal-overlay, .panel, .title-drawer) kbd {
   background: #11191f; border-color: #bac8d359; box-shadow: 0 1px 0 #bac8d359;
 }
 #overlay .panel :is(.primary, .secondary, .quiet):focus-visible { outline-color: var(--paper); }
 #overlay .panel.difficulty-panel { width: min(1120px, 100%); }
-#overlay .difficulty-panel .difficulty-cards { gap: clamp(14px, 1.45vw, 26px); margin-block: 3vh; }
+#overlay .difficulty-panel .difficulty-cards { gap: var(--menu-gap); margin-block: 3vh; }
 #overlay .difficulty-panel .difficulty-cards button {
-  justify-content: flex-end; gap: 8px; padding: clamp(18px, 2vw, 32px);
-  background: linear-gradient(140deg, #222e36f2, #0d141bf7); border: 1px solid #9db8c03d;
+  gap: 8px; padding: clamp(18px, 2vw, 32px);
+  background: var(--menu-surface); border: 1px solid var(--menu-rule);
   box-shadow: 0 10px 24px #0003; color: #aec1cb;
 }
 #overlay .difficulty-panel .difficulty-cards button[aria-pressed='true'] {
-  background: linear-gradient(140deg, #4b3328f7, #181818f7);
-  border-color: var(--signal); box-shadow: inset 0 3px var(--signal); color: var(--signal-light);
+  background: var(--menu-selected);
+  border-color: var(--signal); box-shadow: inset 0 -2px var(--signal); color: var(--signal-light);
 }
 #overlay .difficulty-panel .difficulty-cards button:hover { border-color: var(--paper); }
 #overlay .difficulty-panel .difficulty-cards button:focus-visible { outline-color: var(--paper); outline-offset: 4px; }
@@ -58,9 +62,9 @@
 #overlay .difficulty-panel .difficulty-cards [aria-pressed='true']::after {
   border-color: var(--signal); box-shadow: none; background: radial-gradient(circle,var(--signal) 0 4px,transparent 5px);
 }
-.mission-badge { height: clamp(74px, 13vh, 156px); max-width: 90%; margin: 0 auto clamp(12px, 2.8vh, 38px); }
+.mission-badge { height: clamp(72px, 12vh, 144px); max-width: 90%; margin: 0 0 clamp(10px, 2.2vh, 32px); }
 #overlay .difficulty-panel .difficulty-cards b { font: 700 clamp(25px, 2.35vw, 40px)/1 var(--font-display); letter-spacing: .015em; text-transform: uppercase; }
-#overlay .difficulty-panel .difficulty-cards span { min-height: 2.6em; color: #d3dadd; font-size: clamp(15px, 1.1vw, 19px); line-height: 1.3; }
+#overlay .difficulty-panel .difficulty-cards span { min-height: 1.3em; color: #d3dadd; font-size: clamp(15px, 1.1vw, 19px); line-height: 1.3; }
 #overlay .difficulty-panel:has(.mission-liaisons) .difficulty-cards { margin-block: 12px; }
 #overlay .difficulty-panel:has(.mission-liaisons) .difficulty-cards button { padding: 16px; }
 #overlay .difficulty-panel:has(.mission-liaisons) .mission-badge { height: clamp(36px, 7vh, 78px); margin: 0 0 4px; }
@@ -75,11 +79,9 @@
 #overlay .difficulty-panel #difficulty-begin { min-width: 244px; font-size: 19px; }
 
 /* Keyboard and settings. */
-#overlay .title-screen .system-settings .settings-primary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 36px; }
 #overlay .system-settings .settings-field > label { color: #cbd9dc; letter-spacing: .12em; font-size: 12px; }
 #overlay .system-settings .settings-range output { font-size: var(--text-md); color: var(--paper); }
 #overlay .system-settings .settings-advanced > summary { color: var(--signal-light); }
-#overlay .system-settings .settings-toggle input:checked + .settings-toggle__track { border-color: var(--signal); }
 #overlay .controls-reference .drawn-key:not(.key-ghost) { background: linear-gradient(160deg, #2a3841, #19232d); border-color: #adbec95c; box-shadow: inset 0 -3px #05090b80; }
 #overlay .controls-reference .drawn-key:is(.key-w,.key-a,.key-s,.key-d) { background: #ff9552; border-color: #ffc287; }
 #overlay .controls-reference .drawn-key:is(.key-w,.key-a,.key-s,.key-d) :is(kbd, span) { color: #151617; }
@@ -105,8 +107,8 @@
   border-color: #9db8c03d; box-shadow: none;
 }
 #overlay .difficulty-panel .liaison-cards button[aria-pressed='true'] {
-  background: linear-gradient(140deg, #4b3328f7, #181818f7);
-  border-color: var(--signal); box-shadow: inset 0 3px var(--signal);
+  background: var(--menu-selected);
+  border-color: var(--signal); box-shadow: inset 0 -2px var(--signal);
 }
 #overlay .difficulty-panel .liaison-cards button > :first-child { grid-row: span 2; align-self: center; justify-self: center; }
 #overlay .difficulty-panel .liaison-cards button > .icon { width: 34px; height: 34px; color: var(--paper); }
@@ -143,7 +145,9 @@
 }
 #overlay .system-settings input[type='range']::-moz-range-progress { background: var(--signal); }
 #overlay .system-settings :is(.settings-mute,select) { background-color: #1b262f; color: var(--paper); border-color: #46555d; }
-#overlay .system-settings .settings-mute { min-height: 34px; }
+#overlay .system-settings .settings-mute { min-height: 34px; padding: 6px 12px; }
+#overlay .system-settings .settings-mute[aria-pressed=true] { color: var(--signal-light); background: var(--menu-selected); border-color: var(--signal); }
+#overlay .system-settings select:hover, #overlay .system-settings .settings-mute:hover { border-color: var(--muted); }
 @media (max-width: 1050px) {
   #overlay .controls-reference { grid-template-columns: 2.25fr 1fr; gap: 18px; }
   #overlay .controls-reference .drawn-key { padding-inline: 4px; }
@@ -153,15 +157,16 @@
 /* Supply, routes and pause all use an in-engine establishing shot and the same type scale. */
 #overlay .requisition-panel :is(.requisition-groups,.supply-doctrine) h3 { font-size: clamp(12px,.95vw,16px); }
 #overlay .requisition-panel .requisition-item {
-  background: linear-gradient(132deg,#202c34,#121b21); border-color: #93afbc3b;
+  background: var(--menu-surface); border-color: var(--menu-rule);
 }
 #overlay .requisition-panel .requisition-item:disabled .service-illustration { opacity: .56; filter: grayscale(.7); }
 #overlay .requisition-panel .requisition-item:disabled .requisition-gain { opacity: .88; }
 #overlay .requisition-panel .requisition-item:disabled .requisition-price { color: #a0afb7; opacity: .82; }
-#overlay .requisition-panel .requisition-item:disabled .requisition-price[data-short=true] { color: #ffad94; opacity: 1; }
-#overlay .requisition-panel .requisition-item:disabled .requisition-price small { color: inherit; }
+#overlay .requisition-panel .route-supply button:disabled { opacity: 1; background: transparent; color: var(--muted); }
+#overlay .requisition-panel button:disabled .requisition-price[data-short=true] { color: #ffad94; opacity: 1; }
+#overlay .requisition-panel button:disabled .requisition-price small { color: inherit; }
 #overlay .requisition-panel :is(.requisition-item,.supply-doctrine-option):enabled:is(:hover,:focus-visible) {
-  background-color: #26333b; border-color: var(--paper); outline-color: var(--paper);
+  background: var(--surface-raised); border-color: var(--signal); outline-color: var(--paper);
 }
 #overlay .requisition-panel .requisition-name { font: 600 clamp(17px,1.35vw,23px)/1.1 var(--font-display); color: var(--paper); }
 #overlay .requisition-panel .requisition-price { font: 600 clamp(18px,1.5vw,25px)/1 var(--font-display); }
@@ -176,13 +181,8 @@
 #overlay .requisition-stock:focus-visible { outline: 2px solid var(--paper); outline-offset: -2px; }
 #overlay .requisition-panel .service-stamp { display: grid; place-items: center; color: #e0c3ff; background: radial-gradient(ellipse at 42% 42%,#443858,#131c27); }
 #overlay .requisition-panel .service-stamp svg { width: 68%; height: 68%; }
-#overlay .requisition-panel .requisition-upgrades .requisition-item { grid-template-columns: 56px minmax(0,1fr) auto; gap: 4px 10px; }
-#overlay .requisition-panel .requisition-upgrades .service-illustration { width: 56px; height: 56px; }
-#overlay .requisition-panel .requisition-groups:not([data-pair-pending=true]) > section:first-child .requisition-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
-#overlay .requisition-panel .requisition-groups:not([data-pair-pending=true]) { grid-template-columns: minmax(0,1.55fr) minmax(320px,1fr); }
-#overlay .requisition-panel .requisition-footer #claim:disabled { opacity: 1; background: transparent; color: var(--paper); border: none; min-height: 26px; }
 #overlay .requisition-panel .supply-doctrine { background: transparent; padding: 0; border: 0; gap: 14px; }
-#overlay .requisition-panel .supply-doctrine-option { padding: clamp(12px,1.2vw,24px); gap: 9px; align-content: start; background: linear-gradient(135deg,#223036,#131d24); }
+#overlay .requisition-panel .supply-doctrine-option { padding: clamp(12px,1.2vw,24px); gap: 9px; align-content: start; background: var(--menu-surface); }
 #overlay .requisition-panel .supply-doctrine-option strong { color: var(--paper); font: 700 clamp(24px,2vw,36px)/1.05 var(--font-display); }
 #overlay .requisition-panel .supply-doctrine-option > span:not(.supply-comparison) { min-height: 2.7em; color: #d3dee4; font-size: clamp(14px,1.1vw,18px); }
 #overlay .requisition-panel .supply-comparison { padding-block: 10px 0; border-top: 1px solid #48545e; }
@@ -190,7 +190,7 @@
 #overlay .requisition-panel .supply-transformation:first-child .ability-vignette { color: #bcc7d0; }
 
 #overlay .route-briefing .route-briefing-grid { gap: clamp(16px,1.6vw,32px); }
-#overlay .route-briefing .route-choice .route-option { border-color: #a2b8c842; background: linear-gradient(150deg,#26343e,#121b23); }
+#overlay .route-briefing .route-choice .route-option { border-color: #a2b8c842; background: var(--menu-surface); }
 #overlay .route-briefing .route-choice .route-option:not([aria-disabled=true]):is(:hover,:focus-visible) { outline-color: var(--paper); border-color: var(--signal); }
 #overlay .route-briefing .route-option .route-option-copy { padding: clamp(15px,1.65vw,28px); gap: 9px; }
 #overlay .route-briefing .route-option .route-option-title { font: 700 clamp(23px,2.1vw,38px)/1.08 var(--font-display); color: var(--paper); letter-spacing: .01em; }
@@ -215,10 +215,10 @@
 #overlay .pause-panel .division-loadout .build-socket small { font-size: clamp(12px,1vw,17px); }
 #overlay .pause-panel .division-loadout .build-divisions h3 { font: 600 clamp(19px,1.6vw,28px)/1.08 var(--font-display); }
 #overlay .pause-panel :is(.build-socket,.build-divisions > *,details,.recipe-pursuit) { border-radius: var(--radius); }
-#overlay .debrief-panel.cf-ending[data-outcome=dead] { background: #10191ff7; border-color: #96aeb940; }
+#overlay .debrief-panel.cf-ending[data-outcome=dead] { background: transparent; border: 0; box-shadow: none; }
 #overlay .debrief-panel.cf-ending[data-outcome=dead] .debrief-heading { border-left: 3px solid #ff8059; padding: clamp(18px,3vw,54px); }
 #overlay .debrief-panel.cf-ending .debrief-heading .room-backdrop {
-  filter: saturate(.65); mask-image: linear-gradient(90deg,transparent 0%,#0001 32%,#0009 65%,black);
+  filter: saturate(.65) brightness(.74); mask-image: linear-gradient(90deg,transparent 0%,#0001 32%,#0009 65%,black);
 }
 #overlay .debrief-panel.cf-ending .debrief-heading .eyebrow { color: #ffad87; margin-bottom: 10px; }
 #overlay .debrief-panel.cf-ending .debrief-heading h2 { font-size: clamp(40px,5vw,84px); }
@@ -226,9 +226,6 @@
 #overlay .debrief-panel .last-stand dt { color: #cbdae1; font-size: clamp(12px,1vw,18px); }
 #overlay .debrief-panel .last-stand dd { margin: 3px 0 0; font: 600 clamp(22px,2.2vw,38px)/1.1 var(--font-display); color: var(--paper); font-variant-numeric: tabular-nums; }
 #overlay .cf-ending .cf-repeat { border-radius: var(--radius); background: #18252b; border-color: #92aabc75; }
-#overlay .debrief-panel.cf-ending[data-outcome=complete]:not(:has(.result-details[open])) .completion-ending[data-ending] {
-  min-height: clamp(230px, calc(100dvh - 263px), 75dvh); padding: 22px 4vw 10px;
-}
 #overlay .debrief-panel.cf-ending .ending-transmission::after { background: linear-gradient(transparent 25%, #060c1159 50%, var(--void) 100%); }
 #overlay .debrief-panel.cf-ending .completion-ending .eyebrow { color: var(--signal-light); }
 #overlay .debrief-panel.cf-ending:not(:has(.result-details[open])) .completion-ending .ending-exact {
@@ -241,29 +238,40 @@
   grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); gap: 3vw; padding: 0 24px 0 0;
   background: linear-gradient(110deg,#22303b,#131c23); border: 1px solid #aac2d22e;
 }
-#overlay .panel .pause-weapons .pause-weapon-art { object-fit: cover; height: clamp(150px,33vh,372px); }
+#overlay .panel .pause-weapons .pause-weapon-art { object-fit: cover; height: clamp(150px,40vh,414px); }
 #overlay .panel .pause-weapons .pause-weapon-detail h3 { font: 700 clamp(24px,2.4vw,42px)/1.1 var(--font-display); color: var(--paper); }
 #overlay .panel .pause-weapon-detail .weapon-ammo strong { font-family: var(--font-display); font-size: clamp(28px,2.4vw,44px); }
 
 /* Keep paid stock in place while comparing the free augments. */
 #overlay .requisition-panel [data-pair-pending=true] .requisition-grid { gap: 7px; }
-#overlay .requisition-panel [data-pair-pending=true] .requisition-item {
-  grid-template-columns: 48px minmax(0,1fr) auto; gap: 4px 8px; padding: 8px;
+@media (min-width: 961px) {
+  #overlay .requisition-panel [data-pair-pending=true] .requisition-item {
+    grid-template-columns: 48px minmax(0,1fr) auto; gap: 4px 8px; padding: 8px;
+  }
+  #overlay .requisition-panel [data-pair-pending=true] .requisition-item .service-illustration { width: 48px; height: 48px; }
 }
-#overlay .requisition-panel [data-pair-pending=true] .requisition-item .service-illustration { width: 48px; height: 48px; }
-#overlay .requisition-panel [data-pair-pending=true] .requisition-item :is(.requisition-name,.requisition-gain,.requisition-status,.requisition-price) { margin: 0; }
 #overlay .requisition-panel [data-pair-pending=true] .requisition-item .requisition-name { font: 600 clamp(14px,1vw,18px)/1.15 var(--font-body); }
 #overlay .requisition-panel [data-pair-pending=true] .requisition-item .requisition-price { font-size: 17px; }
 #overlay .requisition-panel [data-pair-pending=true] .requisition-status { white-space: normal; }
 #overlay .requisition-panel .requisition-price small { letter-spacing: .03em; }
 #overlay .debrief-heading .debrief-marine {
-  display: block; position: absolute; right: 3%; height: 120%; top: -3%; width: 35%;
-  filter: saturate(.58) drop-shadow(-8px 8px 10px #03080ce6); z-index: -1;
-  background: radial-gradient(ellipse at 55% 78%, #04080dfc, transparent 70%);
+  display: block; position: absolute; right: 3%; height: 115%; top: 0; width: 35%;
+  filter: saturate(.35) drop-shadow(0 10px 22px #000b); mask-image: linear-gradient(black 70%,transparent 99%); z-index: -1;
 }
-#overlay .debrief-heading .debrief-marine img { width: 100%; height: 100%; object-fit: contain; }
+#overlay .debrief-heading .debrief-marine img { width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); }
 #overlay .debrief-panel.cf-ending[data-outcome=complete]:not(:has(.result-details[open])) {
   position: relative; isolation: isolate;
+  /* The last fight can add reward icons and a Repeat action. Reserve their
+     actual height and let the transmission fill the rest of the window. */
+  height: 100dvh;
+  grid-template-rows: minmax(min-content, 1fr);
+  row-gap: clamp(8px, 1.6vh, 18px);
+  & .completion-ending[data-ending] { min-height: 0; padding: 22px 4vw 10px; }
+  & > :is(.record-first-payment,.debrief-recipe,.result-actions,.result-details) {
+    justify-self: center; margin-block: 0;
+  }
+  & > .debrief-recipe { width: fit-content; }
+  & > .result-actions { padding-top: 0; border-top: 0; }
   & .completion-ending[data-ending=sacrifice] { position: static; isolation: auto; margin-bottom: 0; }
   & .ending-transmission { pointer-events: none; bottom: 13%; }
   & .ending-render, & .ending-set img { object-position: center bottom; }
@@ -287,8 +295,17 @@
   }
 }
 
-#overlay .requisition-panel .supply-included { margin-right: auto; font-size: var(--text-sm); color: var(--muted); line-height: 1.4; }
+@media (max-height: 680px) {
+  #overlay .requisition-panel:has(.supply-doctrine) {
+    & .supply-doctrine-option { padding-block: 8px; gap: 4px; }
+    & .supply-comparison { padding-top: 4px; }
+    & .supply-transformation .ability-vignette { height: 48px; }
+    & .requisition-footer { margin-top: 8px; padding-top: 8px; }
+    & .requisition-item { padding-block: 5px; }
+  }
+}
+
 #overlay .requisition-panel .requisition-footer { align-items: center; gap: 12px; }
 #overlay .requisition-panel .requisition-footer #claim { flex: none; }
 #overlay .requisition-panel [data-purchase="final-fitting"] .requisition-gain { padding: 0; background: transparent; border: 0; }
-#overlay .requisition-panel .requisition-footer #claim:disabled { border: 1px solid var(--hairline); color: #c7d6df; background: #19242d; }
+#overlay .requisition-panel .requisition-footer #claim:disabled { opacity: 1; border: 1px solid var(--hairline); color: #c7d6df; background: #19242d; }

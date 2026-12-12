@@ -39,6 +39,12 @@
   --signal-light: #ffb585;
   --paper: #fff7e9;
   --coal: #101419;
+  --menu-rule: #b6c8d333;
+  --menu-edge: #b6c8d34d;
+  --menu-surface: linear-gradient(130deg, #202c34, #141e25);
+  --menu-selected: linear-gradient(130deg, #392b24, #211d1b);
+  --menu-width: min(1280px, 100%);
+  --menu-gap: clamp(14px, 1.45vw, 26px);
   color-scheme: dark;
 
   /* Type families */

@@ -25,24 +25,24 @@
 .title-depth i { flex: 1; background: linear-gradient(90deg, transparent, currentColor); height: 1px; }
 .title-depth i:last-child { transform: rotate(180deg); }
 #overlay .title-screen .premise {
-  color: #ccd0cd; font-size: clamp(15px, 1.15vw, 21px); letter-spacing: .035em;
+  color: #d3dce0; font-size: clamp(16px, 1.2vw, 22px); letter-spacing: .015em;
   margin: clamp(16px, 3.6vh, 44px) 0 0; line-height: 1.2;
 }
 #overlay .title-screen .menu-buttons {
-  margin: clamp(30px, 6vh, 84px) auto 0; width: 91%; display: grid; gap: 10px;
+  margin: clamp(28px, 5vh, 70px) auto 0; width: 94%; display: grid; gap: 12px;
 }
 #overlay .menu-buttons > button {
-  position: relative; min-height: clamp(54px, 7.3vh, 78px);
+  position: relative; min-height: clamp(56px, 7.5vh, 80px);
   padding: 10px 6%; border-radius: 2px;
-  text-transform: uppercase; font: 700 clamp(20px, 1.6vw, 30px)/1 var(--font-display); letter-spacing: .045em;
+  text-transform: uppercase; font: 700 clamp(22px, 1.75vw, 32px)/1.05 var(--font-display); letter-spacing: .03em;
 }
 #overlay .menu-buttons .screen-arrow { width: 28px; height: 28px; transition: transform 160ms; }
 #overlay .menu-buttons > button:hover .screen-arrow { transform: translateX(4px); }
-#overlay .menu-buttons > .secondary { background: #172029a6; border-color: #b7c8ce4a; }
+#overlay .menu-buttons > .secondary { background: #162028c9; border-color: var(--menu-edge); color: #e4eaeb; font-size: clamp(18px,1.42vw,26px); }
 #overlay .menu-buttons > .secondary:hover { background: #283641; }
-#overlay .menu-buttons > #continue b { font-weight: 600; }
+#overlay .menu-buttons > #continue b { font-weight: 700; }
 #overlay .menu-buttons > #continue small {
-  display: block; margin-top: 5px; font: 500 clamp(13px, .95vw, 17px)/1.15 var(--font-body);
+  display: block; margin-top: 5px; font: 600 clamp(14px, 1vw, 18px)/1.2 var(--font-body);
   letter-spacing: .015em; text-transform: none; color: #3e271c;
 }
 #overlay .title-utilities {
@@ -50,15 +50,27 @@
 }
 #overlay .title-utilities button {
   display: inline-flex; gap: 8px; align-items: center; padding: 8px 0;
-  background: none; border: 0; color: #d3dade; font-size: clamp(14px, 1.14vw, 20px);
+  background: none; border: 0; color: #e1e8eb; font: 600 clamp(14px, 1.14vw, 20px)/1.2 var(--font-body);
 }
 #overlay .title-utilities svg { width: 1.35em; height: 1.35em; color: #a4b7c1; }
 #overlay .title-utilities button:is(:hover, :focus-visible), #overlay .title-utilities button:is(:hover, :focus-visible) svg { color: var(--signal-light); }
 #overlay .title-screen .title-field-record {
-  width: 91%; display: grid; grid-template-columns: repeat(2, minmax(0,1fr));
-  gap: 5px 8%; padding-top: 14px; margin: 18px auto 0; border-top: 1px solid #d6e1de36;
-  color: #b6c4ca; font: 400 clamp(12px,.95vw,16px)/1.2 var(--font-body);
+  width: 94%; margin: 14px auto 0; border-top: 1px solid var(--menu-rule);
+  color: #b6c4ca; font: 400 clamp(13px,1vw,17px)/1.2 var(--font-body);
 }
+.title-field-record summary {
+  display: flex; align-items: center; gap: 10px; min-height: 42px;
+  cursor: pointer; list-style: none; font-weight: 600;
+}
+.title-field-record summary::-webkit-details-marker { display: none; }
+.title-field-record summary::before {
+  content: ''; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg); margin-left: 2px;
+}
+.title-field-record[open] summary::before { transform: rotate(45deg); }
+.title-field-record summary span { margin-left: auto; font-weight: 400; }
+.title-field-record summary:hover, .title-field-record[open] summary { color: var(--signal-light); }
+.title-field-record dl { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px 6%; margin: 2px 0 0; text-align: left; }
 .title-field-record div { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .title-field-record dd { margin: 0; font-weight: 600; color: var(--paper); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .title-version { position: absolute; bottom: 3%; right: 3%; color: #b3bdc2; font: 12px var(--font-mono); text-shadow: 0 1px 5px #000; }
@@ -66,7 +78,7 @@
 #overlay .title-screen.drawer-open .title-copy { opacity: 0; }
 .title-screen.drawer-open .title-key-art { filter: blur(7px) brightness(.46); }
 #overlay .title-screen .title-drawer {
-  left: 0; right: 0; margin-inline: auto; width: min(960px, 92vw); padding: clamp(22px, 3vw, 44px);
+  left: 0; right: 0; margin-inline: auto; width: min(1100px, 92vw); padding: clamp(20px, min(2.6vw,4vh), 40px);
   border: 1px solid #939ea538; border-top: 3px solid var(--signal);
   background: linear-gradient(135deg,#1d272e,#10171d 52%,#0f1318);
 }
@@ -82,7 +94,7 @@
   #overlay .title-screen { padding-block: 14px; }
   .title-screen .descent { display: none; }
   #overlay .title-screen .menu-buttons { margin-top: 22px; }
-  #overlay .menu-buttons > button { min-height: 40px; }
+  #overlay .menu-buttons > button { min-height: 40px; padding-block: 8px; }
   #overlay .title-utilities { padding-top: 0; }
 }
 @media (max-width: 850px) {

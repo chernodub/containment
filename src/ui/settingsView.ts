@@ -20,7 +20,7 @@ const playerOptions: Record<string, {label:string;hint:string}> = {
   flashIntensity:{label:'Flash intensity',hint:'Brightness of damage and explosion flashes.'},
   stylizedShading:{label:'Stylized shading',hint:'Broad value bands and restrained surface detail.'},
   inkOutlines:{label:'Ink outlines',hint:'Contours help separate actors and ship surfaces.'},
-  adaptiveResolution:{label:'Adaptive res',hint:'Adjusts image resolution to keep combat responsive.'},
+  adaptiveResolution:{label:'Adaptive resolution',hint:'Adjusts image resolution to keep combat responsive.'},
 };
 type OptionCopy = Readonly<{label?: string; hint?: string}>;
 /** Additive renderer metadata is optional; every new key still has readable copy. */
@@ -53,23 +53,24 @@ function graphicsControl(key: string, value: unknown): string {
   return choice(`graphics.${key}`, label, String(value), options.map(option => [option, key === 'inkOutlines' && option === 'silhouette' ? 'Silhouettes' : option.replace(/[_-]/g, ' ').replace(/^./, character => character.toUpperCase())] as const), hint);
 }
 
-const COMPACT_ORDER = ['shadows', 'resolutionScale', 'screenShake', 'flashIntensity', 'inkOutlines'];
-const SWITCH_ORDER = ['bloom', 'ambientOcclusion', 'lensEffects', 'distortion', 'atmosphere', 'dynamicLights', 'stylizedShading', 'adaptiveResolution'];
-const ranked = (order: readonly string[]) => ([a]: [string, unknown], [b]: [string, unknown]) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99);
+const displayOptions = ['resolutionScale','shadows','inkOutlines','adaptiveResolution','stylizedShading','ambientOcclusion'];
+const effectOptions = ['flashIntensity','bloom','dynamicLights','atmosphere','distortion','lensEffects'];
 
-/** Four primary controls stay visible; every renderer and HUD option sits one native disclosure away. */
+/** Build each group in keyboard order. New renderer controls default to Display. */
 export function renderSettings({state, sound, reducedMotion}: {state: UiPreferences; sound: AudioPreferences; reducedMotion: boolean}): string {
-  const graphics = Object.entries(state.graphics) as [string, unknown][];
-  const compact = graphics.filter(([, value]) => typeof value !== 'boolean').sort(ranked(COMPACT_ORDER)).map(([key, value]) => graphicsControl(key, value));
-  compact.push(choice('combatTextDensity', 'Damage numbers', state.combatTextDensity === 'reduced' ? 'reduced' : 'full', [['full', 'Full'], ['reduced', 'Reduced']], 'Reduced hides status chips and small ticks; totals and kills remain.'));
-  const switches = graphics.filter(([, value]) => typeof value === 'boolean').sort(ranked(SWITCH_ORDER)).map(([key, value]) => graphicsControl(key, value));
-  const readout = [
-    pill('largeHudText', 'Large HUD text', state.largeHudText === true, 'Enlarge keys, action labels, charges and cooldowns.'),
-    pill('radar', 'Threat radar', state.radar, 'Compact tactical room display.'),
+  const graphics = new Map<string, unknown>(Object.entries(state.graphics));
+  const controls = (keys: string[]) => keys.filter(key=>graphics.has(key)).map(key=>graphicsControl(key,graphics.get(key))).join('');
+  const extra = [...graphics.keys()].filter(key=>!displayOptions.includes(key)&&!effectOptions.includes(key)&&key!=='screenShake');
+  const combat = [
+    controls(['screenShake']),
+    choice('combatTextDensity', 'Damage numbers', state.combatTextDensity === 'reduced' ? 'reduced' : 'full', [['full', 'Full'], ['reduced', 'Reduced']], 'Reduced shows totals and kills while hiding small hits and status labels.'),
     pill('combatText', 'Combat text', state.combatText, 'Damage numbers and status callouts.'),
-    pill('hints', 'Hints', state.hints !== false, 'Contextual first-use controls during your first expedition.'),
+    pill('largeHudText', 'Large HUD text', state.largeHudText === true, 'Enlarge keys, action labels, charges and cooldowns.'),
+    pill('radar', 'Threat radar', state.radar, 'Show a compact room map.'),
+    pill('hints', 'Control hints', state.hints !== false, 'Show controls on first use.'),
     pill('masteryHints', 'Mastery hints', state.masteryHints !== false, 'Show each rig’s combat prompt again.'),
-  ];
+  ].join('');
+  const group=(label:string,rows:string)=>`<fieldset class="settings-group"><legend>${label}</legend>${rows}</fieldset>`;
   return `<div class="system-settings" data-ui-settings>
     <div class="settings-primary-grid">
       <div class="settings-field"><label for="quality">Graphics quality</label><select id="quality" data-setting="tier" title="High adds visual detail. Low favors speed. Resets advanced graphics."><option value="high"${state.tier === 'high' ? ' selected' : ''}>High</option><option value="low"${state.tier === 'low' ? ' selected' : ''}>Low</option></select></div>
@@ -78,12 +79,10 @@ export function renderSettings({state, sound, reducedMotion}: {state: UiPreferen
       <div class="settings-field"><label for="${idFor('effects')}">Sound effects</label><div class="settings-range">${slider('effects', 'Sound effects', state.effects)}</div></div>
     </div>
     <details class="settings-advanced"><summary>Advanced graphics &amp; HUD</summary><div class="settings-advanced-body">
-      <div class="settings-compact-grid">${compact.join('')}</div>
-      <div class="settings-groups">
-        <fieldset><legend>Picture</legend><div class="settings-switch-grid">${switches.join('')}</div></fieldset>
-        <fieldset><legend>Combat readout</legend><div class="settings-switch-grid">${readout.join('')}</div></fieldset>
-      </div>
-      <div class="settings-advanced-footer"><p class="settings-motion-note" data-reduced-motion${reducedMotion ? '' : ' hidden'}>Reduced motion active · shake and flashes off.</p><a class="settings-credits" href="${import.meta.env.BASE_URL}audio-credits.html" target="_blank" rel="noopener">Audio Credits <span aria-hidden="true">↗</span></a></div>
+      ${group('Display',controls([...displayOptions,...extra]))}
+      ${group('Visual effects',controls(effectOptions))}
+      ${group('Combat',combat)}
+      <div class="settings-advanced-footer"><p class="settings-motion-note" data-reduced-motion${reducedMotion ? '' : ' hidden'}>Reduced motion active · shake and flashes off.</p><a class="settings-credits" href="${import.meta.env.BASE_URL}audio-credits.html" target="_blank" rel="noopener">Audio credits <span aria-hidden="true">↗</span></a></div>
     </div></details>
   </div>`;
 }
