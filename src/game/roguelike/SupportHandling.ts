@@ -1,6 +1,5 @@
 import { sweptCircle } from '../combat/enemyContact';
 import { WEAPONS } from '../combat/catalog';
-import { deriveBuildStats } from './builds';
 import type { CombatSystem } from '../combat/CombatSystem';
 import type { WeaponId } from '../combat/types';
 import type { MutationTarget } from './MutationRuntime';
@@ -13,7 +12,6 @@ export type SupportShot = {
  time:number; muzzle:Point; direction:Point; weapon:WeaponId; epoch:number;
  phase?:Map<number,{kind:CounterPhase;serial:number}>; carrier?:true; primary?:true;
 };
-export type Carry = {armed?:true; spent?:true};
 type Host = {
  player:()=>Point; targets:()=>readonly Target[]; eligible:(t:Target)=>boolean;
  shotRadius:(t:Target)=>number; traverse:(a:Point,b:Point,r:number)=>boolean;
@@ -113,16 +111,17 @@ export class SupportHandling {
   });
  }
  /** Read-only hint for an ordinary aimed round, independent of projectile settlement. */
- carryAlignment(armor:(id:number)=>number, preferably?:number){
+ canCarry(weapon:WeaponId){return eligibleGun(weapon)&&this.form(pierce)==='a';}
+ carryAlignment(lethal:(t:Target,weapon:WeaponId,damage:number,contactMs:number)=>boolean, preferably?:number){
   const combat=this.combat, {weaponId}=combat.snapshot;
-  if(this.form(pierce)!=='a'||!eligibleGun(weaponId)||!combat.canDischarge)return;
+  if(!this.canCarry(weaponId)||!combat.canDischarge)return;
   const gun=WEAPONS[weaponId], player=this.h.player();
-  const damage=gun.damage*combat.modifiers.damageMultiplier*deriveBuildStats(combat.build,weaponId).projectileDamageMultiplier;
+  const damage=combat.baseProjectileDamage;
   const targets=this.h.targets().filter(t=>t.health>0);
   const reach=gun.projectileSpeed*2, fileReach=this.tuning.get(pierce)?.fileReach??0;
   for(const front of targets.slice().sort((a,b)=>Number(b.id===preferably)-Number(a.id===preferably)||distance(player,a)-distance(player,b)||a.id-b.id)){
    const d=distance(player,front);
-   if(!d||d>=reach||!this.h.eligible(front)||armor(front.id)>0||front.health>damage*(weaponId==='plasma'?.8:1)||!this.h.visible(player,front))continue;
+   if(!d||d>=reach||!this.h.eligible(front)||!lethal(front,weaponId,damage,Math.ceil(d/gun.projectileSpeed*60)*1000/60)||!this.h.visible(player,front))continue;
    const shot=combat.shotPaths(Math.atan2(front.y-player.y,front.x-player.x))[0];
    if(!shot)continue;
    const u={x:Math.cos(shot.angle),y:Math.sin(shot.angle)};
@@ -134,8 +133,8 @@ export class SupportHandling {
     return this.h.visible(impact,t)&&this.h.traverse(player,impact,gun.projectileRadius)?[{t,entry}]:[];
    }).sort((a,b)=>a.entry-b.entry||a.t.id-b.t.id);
    if(lane[0]?.t!==front)continue;
-   const rear=lane.slice(1).find(({t})=>this.h.eligible(t));
-   if(rear&&distance(front,rear.t)<=fileReach)return {front:front.id,rear:rear.t.id};
+   const rear=lane[1]?.t;
+   if(rear&&this.h.eligible(rear)&&distance(front,rear)<=fileReach)return {front:front.id,rear:rear.id};
   }
  }
  get returnMark(){return this.mark?{...this.mark,remainingMs:Math.max(0,this.mark.until-this.time)}:undefined;}
@@ -262,14 +261,15 @@ export class SupportHandling {
   }
   return shot;
  }
- carryValid(shot:SupportShot|undefined){return shot?.epoch===this.epoch&&this.form(pierce)==='a';}
+ carryBonus(shot:SupportShot|undefined){
+  return shot?.epoch===this.epoch&&this.canCarry(shot.weapon)?this.n(pierce,'bonus'):0;
+ }
  attackable(t:Target){return this.h.eligible(t);}
- boost(shot:SupportShot|undefined,t:Target,base:number,carry:Carry|undefined,extra:boolean){
+ drillBonus(shot:SupportShot|undefined,t:Target){
   if(!shot||shot.epoch!==this.epoch||!eligibleGun(shot.weapon)||!this.h.eligible(t))return undefined;
-  if(this.form(pierce)==='a'&&carry&&(carry.armed||extra))return {amount:carry.armed?base*(1+this.n(pierce,'bonus')):base,label:'Carried 1',extra};
   const p=this.primer;
   if(this.form(pierce)==='b'&&!shot.primary&&p?.id===t.id&&shot!==p.shot&&shot.time>=p.shot.time&&this.time<=p.until&&shot.time<=p.until&&offset(shot.muzzle,p.shot.muzzle,p.shot.direction)>=this.n(pierce,'sidestep')){
-   return {amount:base+this.n(pierce,'damage'),label:'Drilled',extra:false};
+   return this.n(pierce,'damage');
   }
  }
  contact(shot:SupportShot|undefined,t:Target,at:Point,died:boolean,phase:CounterPhase|undefined,drilled:number){

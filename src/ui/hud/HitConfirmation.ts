@@ -1,3 +1,5 @@
+import type {GameEffect} from '../../DepthGame';
+
 type Marker = {
     hidden: boolean | string;
     style: {
@@ -8,7 +10,7 @@ type Marker = {
         height?: string;
         setProperty?: (name: string, value: string) => void;
     };
-    dataset: {contact?: string; kill?: string; reloading?: string};
+    dataset: {contact?: string; kill?: string; reloading?: string; impact?: string};
     appendChild?: (node: Node) => Node;
 };
 export type ReticleSnapshot = Readonly<{
@@ -23,10 +25,21 @@ export type ReticleSnapshot = Readonly<{
 }>;
 const finite = (value: number | undefined): number => typeof value === 'number' && Number.isFinite(value) ? value : 0;
 const svgNamespace = 'http://www.w3.org/2000/svg';
+// Keep the centre clear. Distinct outlines survive both colour loss and reduced motion.
+const shapes = {
+    hit: 'M3 6L6 3L13 13ZM37 6L34 3L27 13ZM3 34L6 37L13 27ZM37 34L34 37L27 27Z',
+    armor: 'M2 12V3H11L9 6H5V10ZM38 12V3H29L31 6H35V10ZM2 28V37H11L9 34H5V30ZM38 28V37H29L31 34H35V30Z',
+    break: 'M0 10V1H9L5 5ZM40 10V1H31L35 5ZM0 30V39H9L5 35ZM40 30V39H31L35 35ZM6 9L9 6L14 14ZM34 9L31 6L26 14ZM6 31L9 34L14 26ZM34 31L31 34L26 26Z',
+    pierce: 'M-4 12L3 20L-4 28L0 20ZM2 12L9 20L2 28L6 20ZM44 12L37 20L44 28L40 20ZM38 12L31 20L38 28L34 20Z',
+    blocked: 'M5 32L32 5L35 8L8 35Z',
+};
 
 /** A precise pointer core with independent spread, reload and transient contact layers. */
 export class HitConfirmation {
     private life = 0;
+    private age = 0;
+    private priority = 0;
+    private blades: SVGPathElement[] = [];
     private spreadSize = -1;
     private setHidden(value:boolean):void {if(this.marker.hidden!==value)this.marker.hidden=value;}
     private contactOpacity = '';
@@ -88,8 +101,7 @@ export class HitConfirmation {
         const contact = svg('reticle-contact');
         for (const layer of ['reticle-outline', 'reticle-contact-ticks']) {
             const ticks = document.createElementNS(svgNamespace, 'path');
-            // Tapered hit blades: closed wedges aimed at the aim point.
-            ticks.setAttribute('d', 'M6.6 9.2L9.2 6.6L13.4 13.4ZM33.4 9.2L30.8 6.6L26.6 13.4ZM6.6 30.8L9.2 33.4L13.4 26.6ZM33.4 30.8L30.8 33.4L26.6 26.6Z');
+            this.blades.push(ticks);
             ticks.setAttribute('class', layer);
             ticks.setAttribute('vector-effect', 'non-scaling-stroke');
             contact.append(ticks);
@@ -107,9 +119,19 @@ export class HitConfirmation {
             if (this.marker.style.opacity !== '1') this.marker.style.opacity = '1';
         }
     }
-    confirm(contact: 'damage' | 'armor' | 'blocked', kill = false): void {
+    confirm(contact: 'damage' | 'armor' | 'blocked', kill = false, hit?: GameEffect): void {
         if (!this.active || !this.playing) return;
-        this.life = kill ? .18 : .12;
+        const shape = hit?.pierced ? 'pierce' : hit?.plateBroken ? 'break' : contact === 'damage' ? 'hit' : contact;
+        const rank = kill ? 4 : hit?.plateBroken ? 3 : hit?.pierced ? 2 : contact === 'blocked' ? 0 : 1;
+        // Simultaneous splash and pellet hits must not erase a kill or a break.
+        if (this.life > 0 && this.age < .065 && rank < this.priority && !hit?.pierced) return;
+        this.priority = rank;
+        this.age = 0;
+        this.life = kill ? .20 : rank > 1 ? .17 : .115;
+        if (this.marker.dataset.impact !== shape) {
+            this.marker.dataset.impact = shape;
+            for (const blade of this.blades) blade.setAttribute('d', shapes[shape]);
+        }
         this.marker.dataset.contact = contact;
         this.marker.dataset.kill = String(kill);
         this.setHidden(false);
@@ -133,8 +155,14 @@ export class HitConfirmation {
     }
     update(dt: number, playing: boolean): void {
         this.playing = playing;
-        this.life = playing ? Math.max(0, this.life - Math.max(0, finite(dt))) : 0;
-        const fade = Math.min(1, this.life / .12);
+        const step = Math.max(0, finite(dt));
+        this.life = playing ? Math.max(0, this.life - step) : 0;
+        if (this.life > 0 && this.age < .075) {
+            this.age += step;
+            const snap = 1 - Math.min(1, this.age / .075);
+            this.marker.style.setProperty?.('--contact-scale', (1 + snap*snap*.42).toFixed(3));
+        }
+        const fade = Math.min(1, this.life / .075);
         this.setHidden(this.reticle ? !this.active || !playing : this.life === 0);
         const opacity=this.reticle && this.active && playing ? '1' : String(.65 * fade);
         if (this.marker.style.opacity !== opacity) this.marker.style.opacity = opacity;

@@ -117,7 +117,7 @@ export class SettlementMarks {
   }
 
   /** Runs on simulation seconds, so pause and fixed-step captures show the same frames as play. */
-  update(now:number|undefined, anchor:(id:number)=>SettlementAnchor|undefined, unit:number, camera:T.Camera) {
+  update(now:number|undefined, anchor:(id:number)=>SettlementAnchor|undefined, unit:number, camera:T.Camera, calm=false) {
     for (const slot of this.slots) {
       if (!slot.family) continue;
       if (now === undefined) { this.release(slot); continue; }
@@ -128,11 +128,11 @@ export class SettlementMarks {
       // A body the payment killed keeps its mark where it stood.
       if (live) { slot.at = {x:live.x, y:live.y}; slot.height = live.height; slot.radius = live.radius; slot.placed = true; }
       if (!slot.placed) { slot.back.visible = slot.face.visible = false; continue; }
-      this.pose(slot, slot.family, age, unit, camera);
+      this.pose(slot, slot.family, age, unit, camera, calm);
     }
   }
 
-  private pose(slot:Slot, family:SettlementFamily, age:number, unit:number, camera:T.Camera) {
+  private pose(slot:Slot, family:SettlementFamily, age:number, unit:number, camera:T.Camera, calm:boolean) {
     // A little wider than the body it names, and never so large that neighbouring marks merge.
     const size = Math.min(26, Math.max(17, slot.radius*1.15)) / unit;
     const out = (t:number) => 1 - (1-Math.min(1, Math.max(0, t)))**3;
@@ -163,9 +163,13 @@ export class SettlementMarks {
       spin = along;
       const travel = 1.2*out(age/.45);
       x = Math.cos(along)*travel; y = Math.sin(along)*travel;
-    } else {
-      spin = Math.PI*2*out(age/.55);
-      scale = 1.5 - .5*out(age/.55);
+    } else if (family === 'return-round') {
+      // Share the frame with the penetrating hit. Keep the arrow off the
+      // wound, the centre of the sight and the health and plate rails.
+      const snap = calm ? 0 : 1-out(age/.24);
+      x = .88; y = 1.08 - .12*snap;
+      spin = -.9*snap;
+      scale = .31 + .07*snap;
     }
     const alpha = age > LIFE-FADE ? (LIFE-age)/FADE : 1;
     for (const mesh of [slot.back, slot.face]) {

@@ -63,13 +63,16 @@ export function actorImpact(model: ActorModel | undefined, effect: GameEffect) {
   const direction = effect.sourceX !== undefined && effect.sourceY !== undefined
     ? Math.atan2(effect.y - effect.sourceY, effect.x - effect.sourceX)
     : effect.angle ?? Math.PI / 2 - (model.root?.rotation.y ?? Math.PI / 2);
-  // Per-pellet receipts still deserve a shotgun body stagger. These floors
-  // change presentation amplitude only; damage and native shove stay untouched.
-  const base = effect.weapon === 'pistol' ? .43 : effect.weapon === 'rifle' ? .40
-    : effect.weapon === 'shotgun' ? .72 : effect.weapon === 'plasma' ? .55
+  const decisive = effect.plateBroken || effect.precision || effect.exposedHit || effect.pierced === 'carry';
+  const base = effect.weapon === 'pistol' ? .55 : effect.weapon === 'rifle' ? .47
+    : effect.weapon === 'shotgun' ? Math.min(.95,.44+.1*(effect.pellets??1)) : effect.weapon === 'plasma' ? .65
     : effect.weapon === 'rocket' ? 1 : Math.min(1, (effect.damage ?? 24) / 42);
-  const strength = effect.lethal ? Math.max(.68, base) : base;
-  model.hit?.(strength, direction, effect.weapon==='shotgun'||effect.weapon==='rocket'||!!effect.lethal || (!effect.weapon && (effect.damage ?? 0) >= 36) || (effect.impulse ?? 0) > 200, effect.weapon);
+  const strength = decisive || effect.lethal ? Math.max(.86, base) : effect.pierced==='plasma' ? base*.65 : base;
+  if(effect.weapon && !effect.lethal && (effect.damage??0)>0)
+    model.weaponImpact?.(direction,strength,effect.contact==='armor'||effect.weapon==='plasma');
+  const heavy = !!decisive || !!effect.lethal || effect.weapon==='rocket' ||
+    (effect.pellets??0)>=3 || (!effect.weapon && (effect.damage??0)>=36) || (effect.impulse??0)>200;
+  model.hit?.(strength, direction, heavy, effect.weapon);
 }
 
 export function statusDeathCue(status: {frozen?:boolean;burning?:boolean;shocked?:boolean;poisoned?:boolean} | undefined): 'none' | 'frost' | 'burn' | 'arc' | 'acid' {

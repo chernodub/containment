@@ -901,7 +901,7 @@ export function buildIcons(game: DepthGame, recap = false): string {
 }
 
 function pauseWeapons(game: DepthGame): string {
-  const {weapon, ammo} = getWeaponInventory(game);
+  const {weapon, ammo, behavior} = getWeaponInventory(game);
   const ids = Object.keys(WEAPON_JOBS) as WeaponId[];
   return `<section class="pause-weapons">
     <div class="pause-weapon-picker" aria-label="Inspect weapons">${ids.map((id, index) =>
@@ -909,7 +909,7 @@ function pauseWeapons(game: DepthGame): string {
     ).join('')}</div>
     ${ids.map(id => `<article class="pause-weapon-detail" id="pause-weapon-${id}" ${id === weapon ? '' : 'hidden'}>
       ${studioImage(`weapon-${id}`, 'pause-weapon-art')}
-      <div><h3>${WEAPONS[id].label}</h3><p>${WEAPON_JOBS[id]}</p>
+      <div><h3>${WEAPONS[id].label}</h3><p>${WEAPON_JOBS[id]}</p><p>${behavior[id]}</p>
       <p class="weapon-ammo" aria-label="${ammo[id].magazine} loaded, ${ammo[id].reserve === -1 ? 'unlimited' : ammo[id].reserve} reserve"><strong>${ammo[id].magazine}</strong><span>/ ${ammo[id].reserve === -1 ? '∞' : ammo[id].reserve}</span></p></div>
     </article>`).join('')}
   </section>`;

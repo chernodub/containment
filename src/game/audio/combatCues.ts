@@ -12,6 +12,17 @@ const tone = (gain: number, frequency: number, endFrequency: number, duration: n
 const metal = (gain: number, frequency: number, duration: number, extra: Partial<SynthLayer> = {}): SynthLayer =>
   ({ wave: 'metal', gain, frequency, duration, ...extra });
 
+/** Dry attack over the spatial contact sample. Short enough to separate successive rifle hits. */
+export const HIT_ACCENTS = {
+  strike: {id:'contact:strike',family:'impact',bus:'impacts',duration:.085,rms:.078,peak:.39,priority:56,
+    layers:[noise(.8,4600,.026,{decay:5}),tone(.67,380,86,.079,{fm:.45}),metal(.23,1280,.046,{delay:.006})]},
+  fracture: {id:'contact:fracture',family:'impact',bus:'impacts',duration:.21,rms:.092,peak:.48,priority:64,
+    layers:[noise(.8,5400,.055),tone(.75,270,62,.14),metal(.62,1210,.17,{delay:.016}),
+      metal(.4,2130,.12,{delay:.045}),noise(.34,3000,.08,{delay:.054})]},
+  through: {id:'contact:through',family:'impact',bus:'impacts',duration:.145,rms:.079,peak:.39,priority:62,
+    layers:[noise(.42,3700,.038),tone(.67,790,525,.068,{fm:.75}),tone(.6,1260,1040,.1,{delay:.033,fm:.38})]},
+} as const satisfies Record<string,CueRecipe>;
+
 const weapons: Record<WeaponCueId, CueRecipe> = {
   pistol: {
     id: 'weapon:pistol', family: 'weapon', bus: 'weapons', duration: .28, priority: 64, interval: .055,
@@ -191,7 +202,7 @@ for (const [family, profile] of Object.entries(vocals)) {
 
 /** Complete original combat inventory; local licensed samples are layered by the director. */
 export const COMBAT_RECIPES: readonly CueRecipe[] = Object.freeze([
-  ...Object.values(weapons), ...Object.values(impacts), ...enemyRecipes.values(),
+  ...Object.values(weapons), ...Object.values(impacts), ...Object.values(HIT_ACCENTS), ...enemyRecipes.values(),
 ]);
 
 /** Weapon signature independent of the recorded round-robin layer. */

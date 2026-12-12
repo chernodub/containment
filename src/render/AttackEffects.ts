@@ -135,6 +135,15 @@ else if(style>4.5){
  else if(vFrame<3.5){float crystal=pow(1.0-abs(sin(atan(p.y,p.x)*6.0+d*12.0)),12.0);alpha*=edge*(.08+crystal*.6);}
  else{float drops=sin(p.x*17.0)*sin(p.y*21.0);alpha*=edge*(.18+smoothstep(-.1,.4,drops)*.6);}
 }
+else if(style<.5 && vFrame<-.5){
+ // A sharp asymmetric sliver in the existing glow draw. vFrame is unused
+ // by untextured glows; smoke's negative frames still select liquid drops.
+ float taper=max(0.,min((p.x+1.)*1.6,(1.-p.x)*.68));
+ float blade=1.-smoothstep(.24*taper,.24*taper+.18,abs(p.y));
+ float fringe=max(0.,taper-abs(p.y));
+ alpha*=smoothstep(0.,.25,taper)*(.86*blade+.38*fringe);
+ color=mix(color,vec3(1.),.52*blade)*(1.+blade*.8);
+}
 else if(vFrame<0.0){float drop=length(vec2(p.x/(.76-.18*p.y),p.y));alpha*=1.0-smoothstep(.82,1.0,drop);color*=.72+.28*max(0.0,1.0-drop);color=mix(color,mix(color,vec3(1.0),.35),.35*(1.0-smoothstep(.08,.30,length(p-vec2(-.22,.28)))));}
 else if(style<0.5){alpha*=pow(max(0.0,1.0-d),1.8);color*=1.0+2.0*pow(max(0.0,1.0-d),5.0);}
 else if(style<1.5){float n=.86+.09*sin(p.x*13.0+p.y*7.0)+.05*sin(p.y*19.0-p.x*4.0);alpha*=(1.0-smoothstep(.15,1.0,d/n))*.48;}
@@ -470,7 +479,7 @@ export class AttackEffects {
   const item=list.length>=cap?list.shift()!:this.particleFree.get(list)!.pop()!;
   item.p.copy(p);if(v)item.v.copy(v);else item.v.set(0,0,0);item.color.setHex(color);item.age=0;item.life=life;item.size=size;item.stretch=stretch;
   item.spin=list===this.decals?0:(Math.random()-.5)*(list===this.smoke?.9:12)*(this.options.reducedMotion?.2:1);item.rotation=rotation??Math.random()*6.28;item.gravity=gravity;item.ground=list===this.decals;
-  item.liquid=false;item.wall=undefined;item.growth=undefined;item.aspect=undefined;item.direction=undefined;item.variant=list===this.decals?1:undefined;item.dim=undefined;list.push(item);
+  item.liquid=false;item.wall=undefined;item.growth=undefined;item.aspect=undefined;item.direction=undefined;item.variant=list===this.decals?1:undefined;item.dim=undefined;list.push(item);return item;
  }
  private pulse(p:T.Vector3,color:number,radius:number,life:number,angle=0,slash=false,stable=false,arrival=false){
   if(this.pulses.length>=EFFECT_LIMITS.pulses){
@@ -525,7 +534,59 @@ export class AttackEffects {
    }
   }
  }
- event(e:GameEffect,deathCue:DeathCue='none',targetFamily?:string, frozenBody?:T.Vector3){
+ private hitSliver(p:T.Vector3,angle:number,tint:number,length:number,width:number,speed:number,life:number){
+  const v=this.forward.set(Math.cos(angle),0,Math.sin(angle));
+  const chip=this.particle(this.glow,EFFECT_LIMITS.glow,p,tint,length,life,v,0,1,0);
+  chip.p.addScaledVector(v,length*.36);
+  chip.v.multiplyScalar(this.options.reducedMotion?0:speed);
+  chip.direction=angle;chip.aspect=width/length;chip.variant=-1;chip.spin=0;
+ }
+ private weaponContact(e:GameEffect,p:T.Vector3,angle:number,family?:string){
+  const low=this.options.tier==='low',calm=this.options.reducedMotion;
+  const plate=e.contact==='armor',bolt=e.weapon==='plasma';
+  const big=e.plateBroken||e.lethal||e.precision||e.pierced==='carry'||(e.pellets??0)>=3;
+  const size=e.plateBroken?1.48:big?1.26:e.pierced==='plasma'?.76:e.weapon==='rifle'?.90:1;
+  const tint=e.plateBroken?0xb7faff:plate?0x77c9ff:bolt?0x62eeff:e.lethal?0xffbe54:0xff974d;
+  const back=angle+Math.PI;
+  const look=!plate&&this.lookPalette();
+  if(look)this.lookImpact(p,angle,!!big);
+  if(e.exposedHit)this.pulse(p,0xffd28a,.29,1);
+  this.flash(p,tint,big?2.15:1.15,big?2.35:1.65,.095,1);
+  this.particle(this.glow,EFFECT_LIMITS.glow,p,tint,.64*size,e.plateBroken?.16:.105);
+  this.particle(this.glow,EFFECT_LIMITS.glow,p,0xfff9df,.31*size,e.plateBroken?.12:.085);
+  // A line into the contact and diverging fragments back toward the shooter.
+  // Only a second confirmed impact gets the paired, longer trail.
+  if(e.pierced){
+   for(const side of [-1,1])this.hitSliver(p,back+side*.085,0x93f6ff,1.36,.097,.45,.155);
+  }else this.hitSliver(p,back,look?look.tracer:tint,.89*size,.11,.2,.095);
+  const count=low||calm?2:big?6:4;
+  for(let i=0;i<count;i++){
+   const sign=i%2===0?1:-1,band=i>>1;
+   const a=back+sign*((plate?1.23:.58)+band*(plate?-.36:.48)+.18*Math.random());
+   const length=(.48+Math.random()*.23)*size*(1-band*.19);
+   this.hitSliver(p,a,i%3?tint:0xfff9e3,length,e.plateBroken?.15:plate?.085:.115,
+    2.4+Math.random()*1.8,(e.plateBroken?.21:.14)+band*.036);
+  }
+  if(plate){
+   // A plate break throws solid fragments across the shot instead of ichor.
+   if(e.plateBroken)for(let i=0;i<(low?2:4);i++){
+    const a=back+(i%2?1:-1)*(.68+i*.22),speed=calm?.45:3.6+i*.52;
+    this.forward.set(Math.cos(a)*speed,calm?.4:1.6+i*.5,Math.sin(a)*speed);
+    this.particle(this.debris,EFFECT_LIMITS.debris,p,i%2?0xa9d9ef:0x877469,i===0?.34:.145,.88+i*.09,this.forward,9.8,1.55);
+   }
+   return;
+  }
+  const ichor=FAMILY_IDENTITY[family as keyof typeof FAMILY_IDENTITY];
+  if(ichor===undefined)return;
+  for(let i=0;i<(low?2:big?6:3);i++){
+   const a=angle+(i%2?1:-1)*(.36+i*.16),speed=(calm?.8:3.7+i*.42)*size;
+   this.forward.set(Math.cos(a)*speed,calm?.25:1+(i%3)*.52,Math.sin(a)*speed);
+   const drop=this.particle(this.smoke,EFFECT_LIMITS.smoke,p,ichor,(.105-.008*i)*size,.19+i*.026,this.forward,9);
+   drop.liquid=true;drop.aspect=i%2?1.4:2.5;drop.spin=0;
+  }
+ }
+ event(e:GameEffect,deathCue:DeathCue='none',targetFamily?:string,frozenBody?:T.Vector3,
+  actor?:{root:T.Object3D;height:number}){
   if(this.disposed)return;
   if(e.type==='card-paid'||e.type==='protocol-trigger'){this.boons.event(e);return;}
   if(e.type==='boon'&&!e.planReaction){
@@ -583,20 +644,20 @@ export class AttackEffects {
   const angle=e.angle??0,forward=new T.Vector3(Math.cos(angle),0,Math.sin(angle));
   if(e.contact){
    const blocked=e.contact!=='damage',heavy=e.weapon==='shotgun'||e.weapon==='rocket'||!!e.lethal;
-   if(e.exposedHit)this.pulse(p,0xffd28a,.29,1);
-   const color=e.weapon==='plasma'?0x82f4ff:blocked?0x90baca:e.weapon==='pistol'?0xfff1cb:0xffe6b7;
-   if(e.weapon==='plasma'&&e.contact==='armor'){
-    if(e.plateBroken){
-     const basis=this.priorityCamera?.matrixWorld.elements;
-     this.forward.set(basis?basis[4]-basis[0]:-1,0,basis?basis[6]-basis[2]:-1).normalize().multiplyScalar(3.5);
-     this.forward.y=3.2;
-     this.particle(this.debris,EFFECT_LIMITS.debris,p,0xa48c75,.54,3.8,this.forward,9.8,1.55);
+   if(e.weapon&&e.damage&&e.damage>0){
+    // Entry is on the swept collision envelope. Seat the burst just inside
+    // the visible near flank, at this rig's height, even on a lethal receipt.
+    if(actor){
+     const inset=e.contact==='armor'?.42:.69;
+     p.x+=(actor.root.position.x-p.x)*inset;
+     p.z+=(actor.root.position.z-p.z)*inset;
+     p.y=T.MathUtils.clamp(actor.height*.56,.22,1.45);
     }
-    this.particle(this.glow,EFFECT_LIMITS.glow,p,color,.33,.23);
+    this.weaponContact(e,p,angle,targetFamily);
+    return;
    }
-   const lookPal=e.weapon&&!blocked?this.lookPalette():null;
-   this.flash(p,lookPal?lookPal.tracer:color,heavy?1.1:.65,heavy?2.1:1.7,.07,1);
-   if(lookPal)this.lookImpact(p,angle,heavy);
+   const color=blocked?0x90baca:0xffe6b7;
+   this.flash(p,color,heavy?1.1:.65,heavy?2.1:1.7,.07,1);
    // A compact point spark and three short backward splinters locate the
    // accepted impact; the separate liquid follows the shot through the body.
    this.particle(this.glow,EFFECT_LIMITS.glow,p,color,blocked?.16:heavy?.30:.22,.065);
@@ -796,7 +857,7 @@ export class AttackEffects {
     this.dummy.quaternion.copy(camera.quaternion);this.dummy.rotateZ(Math.atan2(this.forward.y,this.forward.x));
    }else this.dummy.rotateZ(s.rotation);
    const size=s.size*(mode==='smoke'?1+t*(s.growth??2.5):mode==='glow'?1-t*.4:mode==='fire'?1+t*.25:1);
-   (mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(index,mode==='decal'?(s.variant??1):Math.min(mode==='fire'?24:63,Math.floor(t*(mode==='fire'?25:64))));
+   (mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(index,s.variant??Math.min(mode==='fire'?24:63,Math.floor(t*(mode==='fire'?25:64))));
    this.dummy.scale.set(size,mode==='debris'?size*.5:size*(s.aspect??1),size*s.stretch);this.dummy.updateMatrix();mesh.setMatrixAt(index,this.dummy.matrix);mesh.setColorAt(index,s.color);alpha.setX(index,priority*(mode==='decal'?.75*(1-t*t):mode==='debris'?Math.min(1,(1-t)*4):mode==='fire'?Math.min(1,(1-t)*4):(1-t)*(mode==='smoke'?Math.min(1,t*10):1)));index++;
   }
   let write=0;const free=this.particleFree.get(list)!;
@@ -869,6 +930,7 @@ export class AttackEffects {
   // Short velocity-aligned spark streaks share the existing bounded beam draw.
   for(const spark of this.glow){
    if(beam>=beamLimit)break;
+   if(spark.variant===-1)continue;
    const speed=spark.v.length();if(speed<2||spark.age+dt>=spark.life)continue;
    const length=Math.min(.28,speed*.035);
    this.forward.copy(spark.v).normalize();this.dummy.position.copy(spark.p).addScaledVector(this.forward,-length*.5);
