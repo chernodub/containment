@@ -1,7 +1,7 @@
 import type {DepthGame} from '../../DepthGame';
 import './tacticalMarkers.css';
 import type {EncounterCues} from './EncounterCues';
-import { hudObstructs, presentationObstructs } from './layout';
+import { hudLayoutRevision, hudObstructs, presentationObstructs } from './layout';
 import type { DepthRenderer } from '../../render/DepthRenderer';
 import type { EnemySnapshot } from '../../game/enemies/EnemySystem';
 import { projectWorld, projectActorBounds, getViewportWidth, getViewportHeight, type ScreenPoint } from '../gameAdapter';
@@ -120,6 +120,8 @@ export class ThreatIndicators {
     private readonly source: ScreenPoint = { x: 0, y: 0, visible: false };
     private readonly aim: ScreenPoint = {x: 0, y: 0, visible: false};
     private readonly dock = document.getElementById('action-bar');
+    private dockRevision = -1;
+    private dockBounds?: DOMRect;
     private readonly edge: Point = { x: 0, y: 0 };
     private readonly bodyBounds = {left:0,top:0,right:0,bottom:0};
     private recentAttack = -1;
@@ -341,11 +343,12 @@ export class ThreatIndicators {
         }
         if (boss?.active && boss.health > 0)
             this.consider(-1, 'boss', boss.x, boss.y, Math.hypot(boss.x - player.x, boss.y - player.y), !!boss.pendingTelegraph, false, 92);
-        for (const marker of this.markers) {
-            marker.active = false;
-            marker.node.hidden = true;
+        for (const marker of this.markers) marker.active = false;
+        if (this.dockRevision !== hudLayoutRevision()) {
+            this.dockBounds = this.dock?.getBoundingClientRect();
+            this.dockRevision = hudLayoutRevision();
         }
-        const tray = this.dock?.getBoundingClientRect();
+        const tray = this.dockBounds;
         // Place high-priority groups first, so lower-priority groups yield their edge space.
         for (let order = 0; order < THREAT_CAPACITY; order++) {
             let index = -1;
@@ -401,7 +404,6 @@ export class ThreatIndicators {
             marker.y = y;
             marker.radius = radius;
             marker.active = true;
-            marker.node.hidden = false;
             marker.node.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) scale(${candidate.attacking ? scale : scale*.78})`;
             marker.node.style.setProperty('--bearing', `${candidate.shotCharge >= 0 ? candidate.shotAngle : candidate.angle}rad`);
             marker.node.style.setProperty('--threat-opacity', String(candidate.attacking ? .88 + near * .12 : .5));
@@ -430,6 +432,9 @@ export class ThreatIndicators {
             marker.count.textContent = count > 1 ? String(count) : '';
             marker.node.dataset.count = String(count);
             marker.node.setAttribute('aria-label', candidate.tactical==='sealed'?'Sealed entry':`${count > 1 ? `${count} threats, ` : ''}${candidate.kind}, ${formatDistance(candidate.distance)}${shot ? candidate.inFlight ? ', incoming projectile' : candidate.shotBlocked ? ', shot blocked by cover' : ', shot charging' : candidate.attacking ? ', attacking' : ''}`);
+        }
+        for (const marker of this.markers) {
+            if (marker.node.hidden === marker.active) marker.node.hidden = !marker.active;
         }
     }
     tick(dt: number): void {

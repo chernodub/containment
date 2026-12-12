@@ -1,3 +1,4 @@
+import { submitInstances, uploadPrefix } from './InstanceUploads';
 import {BoonVisuals} from './vfx/BoonVisuals';
 import {FULL_COMBAT_VIEWPORT,type CombatViewport} from './camera/HudCombatFraming';
 import { bindPriorityMask } from './abilities/PriorityMask';
@@ -803,7 +804,16 @@ export class AttackEffects {
   for(let i=0;i<list.length;i++){const item=list[i];if(item.age>=item.life)free.push(item);else list[write++]=item;}list.length=write;
   this.finish(mesh,index);
  }
- private finish(mesh:T.InstancedMesh,count:number){mesh.count=count;(mesh.geometry.getAttribute('effectShape') as T.InstancedBufferAttribute).needsUpdate=true;(mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).needsUpdate=true;mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;(mesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).needsUpdate=true;}
+ private finish(mesh:T.InstancedMesh,count:number){
+  submitInstances(mesh,count);
+  if(!count)return;
+  const attributes=mesh.geometry.attributes;
+  uploadPrefix(attributes.effectFrame as T.InstancedBufferAttribute,count);
+  uploadPrefix(attributes.effectAlpha as T.InstancedBufferAttribute,count);
+  // All other batches keep the initial zero shape for their entire lifetime.
+  if(mesh===this.hostileWarningMesh||mesh===this.hostileMesh)
+   uploadPrefix(attributes.effectShape as T.InstancedBufferAttribute,count);
+ }
  // A deck skip marks a segment that has already passed beside a visible
  // hostile. It never predicts whether the projectile will hit a later target.
  private readonly skippedRifles: (Bullet | undefined)[] = new Array(24);
@@ -882,7 +892,7 @@ export class AttackEffects {
   this.primaryWarning.value=-1;this.unionCount.value=0;this.warningCoverage=0;this.warningMinX=this.warningMinZ=Infinity;this.warningMaxX=this.warningMaxZ=-Infinity;
   let ring=0,slash=0;for(const pulse of this.pulses){pulse.age+=dt;if(pulse.age>=pulse.life)continue;if(pulse.stable){if(this.warningVisible(pulse.p.x,pulse.p.z,pulse.radius))this.queueWarning(pulse.p.x,pulse.p.z,pulse.radius,0,0,0,0,pulse.age/pulse.life,(pulse.life-pulse.age)*1000,pulse.radius>2,marineX,marineZ,marineRadius);continue;}
    const t=pulse.age/pulse.life,mesh=pulse.slash?this.slashMesh:this.pulseMesh,index=pulse.slash?slash++:ring++;
-   this.dummy.position.copy(pulse.p);this.dummy.rotation.set(-Math.PI/2,0,-pulse.angle);this.dummy.scale.setScalar(pulse.radius*(pulse.slash?.65+t*.35:.15+t*.85));this.dummy.updateMatrix();(mesh.geometry.getAttribute('effectShape') as T.InstancedBufferAttribute).setXYZW(index,0,0,0,0);mesh.setMatrixAt(index,this.dummy.matrix);mesh.setColorAt(index,pulse.color);(mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(index,0);(mesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(index,(1-t)*(pulse.dim=easeDim(pulse.dim,this.warningNear(pulse.p.x,pulse.p.z,pulse.radius)?.20:.8,dt)));
+   this.dummy.position.copy(pulse.p);this.dummy.rotation.set(-Math.PI/2,0,-pulse.angle);this.dummy.scale.setScalar(pulse.radius*(pulse.slash?.65+t*.35:.15+t*.85));this.dummy.updateMatrix();mesh.setMatrixAt(index,this.dummy.matrix);mesh.setColorAt(index,pulse.color);(mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(index,0);(mesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(index,(1-t)*(pulse.dim=easeDim(pulse.dim,this.warningNear(pulse.p.x,pulse.p.z,pulse.radius)?.20:.8,dt)));
   }
   for(const enemy of targets??[]){
    if(enemy.feintProgress===undefined)continue;
@@ -975,6 +985,10 @@ export class AttackEffects {
   return count;
  }
  clear(){this.lastStrikeOwner=-1;this.wallQueue.length=0;this.shooters.clear();this.activeShooters.clear();this.skippedRifles.fill(undefined);this.skipCursor=0;for(const warning of this.nativeWarnings)warning.active=false;this.unionCount.value=0;this.bossWarning=null;this.boons.clear();this.trailClock=0;this.boonBursts=0;this.pulses.length=0;for(const [list,free]of this.particleFree){for(const item of list)free.push(item);list.length=0;}this.previous=new WeakMap();for(const m of this.meshes())m.count=0;}
+ get hasMotion(){
+  return !!(this.wallQueue.length||this.shooters.size||this.pulses.length||this.fire.length||
+   this.glow.length||this.smoke.length||this.debris.length||this.decals.length||this.boons.hasMotion);
+ }
  get counts(){return{fire:this.fire.length,glow:this.glow.length,smoke:this.smoke.length,debris:this.debris.length,pulses:this.pulses.length,decals:this.decals.length};}
  private meshes(){return[this.fireMesh,this.glowMesh,this.smokeMesh,this.debrisMesh,this.decalMesh,this.pulseMesh,this.slashMesh,this.beamMesh,this.hostileMesh,this.hostileWarningMesh];}
  dispose(){if(this.disposed)return;this.clear();this.wallProbe.clear();this.disposed=true;this.boons.dispose();this.emptyPriorityTexture.dispose();this.feedback={};for(const t of this.textures)t.dispose();for(const m of this.meshes()){m.geometry.dispose();(m.material as T.Material).dispose();m.removeFromParent();}this.particleFree.clear();}

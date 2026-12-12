@@ -15,7 +15,7 @@ import {pictogramSvg} from './linkGlyphs';
 import {TargetMarkers} from './TargetMarkers';
 import {SiegeLabel} from './SiegeLabel';
 import {getCombatDamageElement} from '../gameAdapter';
-import { invalidateHudLayout, getHudInsets, beginHudOcclusion, markHudOcclusion, markHudWarningOcclusion, finishHudOcclusion, clearHudOcclusion } from './layout';
+import { hudLayoutRevision, invalidateHudLayout, getHudInsets, beginHudOcclusion, markHudOcclusion, markHudWarningOcclusion, finishHudOcclusion, clearHudOcclusion } from './layout';
 import type { DepthGame } from '../../DepthGame';
 import type { DepthRenderer } from '../../render/DepthRenderer';
 import {abilityKey, boonMeta, DIVISIONS, equippedAbilities, rankOf} from '../../game/roguelike/divisions';
@@ -118,6 +118,9 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
     });
     const weaponBank = document.querySelector<HTMLElement>('.weapon-bank')!;
     const dockSegments = [weaponBank, ...slots.map(slot => slot.node)];
+    for (const segment of dockSegments) panelResize?.observe(segment);
+    let dockRevision = -1;
+    let dockRects: DOMRect[] = [];
     const statusPanel = el('status-hud');
     const capstones = new CapstoneFeedback(nodes.hud, statusPanel, game, renderer);
     /** Bodies a link paid, keyed by link id, from the receipt that precedes its mark; read once by that mark. */
@@ -259,8 +262,22 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
     const updateDockYield = (playing: boolean) => {
         let nearest = Infinity;
         let yielding = 0;
-        const rectangles = dockSegments.map(segment => segment.getBoundingClientRect());
-        if (playing && fighting) for (const enemy of game.enemies.snapshot.enemies) {
+        if (!playing) {
+            for (const segment of dockSegments) {
+                segment.removeAttribute('data-dock-yield');
+                segment.removeAttribute('data-marine-clearance');
+            }
+            dockRevision = -1;
+            return;
+        }
+        // The layout pass tracks panel motion, fonts and viewport changes.
+        // Don't flush layout again after the occlusion styles on every HUD tick.
+        if (!panelResize || dockRevision !== hudLayoutRevision()) {
+            dockRects = dockSegments.map(segment => segment.getBoundingClientRect());
+            dockRevision = hudLayoutRevision();
+        }
+        const rectangles = dockRects;
+        if (fighting) for (const enemy of game.enemies.snapshot.enemies) {
             if (enemy.health <= 0 || enemy.alpha < .2 || !(enemy.pendingAttack || enemy.windupMs > 0 ||
                 enemy.chargeMs > 0 || enemy.meleePhase === 'windup' || enemy.meleePhase === 'strike')) continue;
             const distance = Math.hypot(enemy.x - game.player.x, enemy.y - game.player.y);
@@ -285,7 +302,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         }
         dockSegments.forEach((segment, index) => {
             const rect = rectangles[index];
-            const marineOverlaps = playing && rect.width > 0 && rect.height > 0 &&
+            const marineOverlaps = rect.width > 0 && rect.height > 0 &&
                 rect.left < bounds.right && rect.right > bounds.left &&
                 rect.top < bounds.bottom && rect.bottom > bounds.top;
             segment.toggleAttribute('data-dock-yield', marineOverlaps || Boolean(yielding & (1 << index)));

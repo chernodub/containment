@@ -48,7 +48,7 @@ float inkCoverage(vec2 uv, float depth, vec4 center) {
  vec3 p=viewPosition(uv,depth);
  float edge=0.0,crease=0.0;
  vec3 normal=vec3(0.0,0.0,1.0);if(inkMode>1.5)normal=inkNormal(center.xy);
- if(!floorSurface||inkStrength<.99)for(int i=0;i<8;i++) {
+ for(int i=0;i<8;i++) {
   float a=float(i)*.7853981634;
   vec2 offset=vec2(cos(a),sin(a))*inkPixel*width;
   vec2 q=clamp(uv+offset,inkPixel,1.0-inkPixel);
@@ -79,8 +79,8 @@ float inkCoverage(vec2 uv, float depth, vec4 center) {
   float graphicDepth=inkMode>1.5?smoothstep(.02,.065,abs(delta.z))*smoothstep(.006,.018,abs(dot(delta,normal))):smoothstep(.05,.15,abs(delta.z));
   depthEdge=mix(depthEdge,graphicDepth,inkStrength);
   // Actors own their inner contour, so a foreground rig also divides a crowd.
-  if(!floorSurface)edge=max(edge,actor?different*surface:depthEdge*surface);
-  if(!actor&&inkMode>1.5&&different<.5&&surface>.5&&abs(center.w-neighbor.w)<.5) {
+  edge=max(edge,depthEdge*surface);
+  if(inkStrength<1.0&&different<.5&&surface>.5&&abs(center.w-neighbor.w)<.5) {
    float bend=1.0-dot(normal,inkNormal(neighbor.xy));
    float plane=abs(dot(delta,normal));
    crease=max(crease,smoothstep(.22,.55,bend)*smoothstep(.007,.04,plane)*(1.0-inkStrength));
@@ -101,13 +101,17 @@ float inkCoverage(vec2 uv, float depth, vec4 center) {
    float a=float(i)*1.5707963268;vec2 q=clamp(uv+vec2(cos(a),sin(a))*inkPixel,inkPixel,1.0-inkPixel);
    vec4 neighbor=texture2D(tGeometry,q);neighbor.zw*=255.0;
    if(abs(neighbor.z-center.z)<.5&&abs(neighbor.w-center.w)<.5) {
+    // Coplanar samples and shallow bends have exactly zero major crease.
+    if(neighbor.xy==center.xy)continue;
+    vec3 neighborNormal=inkNormal(neighbor.xy);
+    float bend=1.0-dot(normal,neighborNormal);
+    if(bend<=.24)continue;
     vec3 delta=viewPosition(q,texture2D(tDepth,q).x)-p;
-    float bend=1.0-dot(normal,inkNormal(neighbor.xy));
     float major=smoothstep(.24,.52,bend)*smoothstep(.0025,.012,abs(dot(delta,normal)));
     if(inkWear>.5){
     vec3 inkUp=vec3(cameraWorld[0][1],cameraWorld[1][1],cameraWorld[2][1]);
     float wearSide=inkWear*step(1.5,center.w)*step(center.w,2.5)*step(dot(delta,normal),-.0015)
-     *step(dot(inkNormal(neighbor.xy),inkUp)+.15,dot(normal,inkUp));
+     *step(dot(neighborNormal,inkUp)+.15,dot(normal,inkUp));
     if(wearSide>.5){inkWearLine=max(inkWearLine,major*inkStrength);continue;}
     }
     crease=max(crease,major*inkStrength);

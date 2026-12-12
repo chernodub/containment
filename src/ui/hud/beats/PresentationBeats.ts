@@ -130,7 +130,7 @@ export class PresentationBeats {
       this.bossSeen = this.bossAlive = true; this.show('boss-intro');
     }
     const low = game.status === 'playing' && game.combat.snapshot.health > 0 && game.combat.snapshot.health <= 25;
-    this.edge.hidden = !low;
+    if (this.edge.hidden === low) this.edge.hidden = !low;
     if (low && !this.low) this.cue('low-health');
     this.low = low;
   }
@@ -138,8 +138,9 @@ export class PresentationBeats {
     if (!this.enabled) return;
     const elapsed = Number.isFinite(dt) ? Math.max(0, Math.min(.1, dt)) : 0;
     this.hold = Math.max(0, this.hold - elapsed); this.remaining = Math.max(0, this.remaining - elapsed);
-    this.node.dataset.leaving = String(this.remaining > 0 && this.remaining < .2);
-    if (!this.remaining) this.node.hidden = true;
+    const leaving = String(this.remaining > 0 && this.remaining < .2);
+    if (this.node.dataset.leaving !== leaving) this.node.dataset.leaving = leaving;
+    if (!this.remaining && !this.node.hidden) this.node.hidden = true;
     // Never carry the tail of a transition card over a newly focused blocking menu.
     if (!this.hold && this.game.status !== 'playing' && this.kind) this.dismiss();
   }

@@ -21,7 +21,7 @@ const intersects = (a: ScreenBox, b: ScreenBox, pad = 0) => a.left - pad < b.rig
 let cached: Group[] = [];
 let cachedWidth = 0, cachedHeight = 0, valid = false;
 let revision = 0;
-/** Revision changes only when measured HUD placement changes. */
+/** Invalidate cached client rectangles whenever panel placement is remeasured. */
 export const hudLayoutRevision = () => revision;
 let fontsObserved = false;
 /** Call after content or visibility can change the measured HUD geometry. */
@@ -207,6 +207,8 @@ export function positionHudPanels(player: ScreenBox, width: number, height: numb
         }
         return null;
     };
+    // Even a constrained window with no valid placement can resize the dock.
+    revision++;
     const layout = place(0, []);
     if (!layout) {
         valid = false;
@@ -220,7 +222,6 @@ export function positionHudPanels(player: ScreenBox, width: number, height: numb
         g.previous = box;
     });
     for (const group of cached) if (!groups.some(next => next.element === group.element)) group.edge?.remove();
-    revision++;
     cached = groups;
     cachedWidth = width;
     cachedHeight = height;

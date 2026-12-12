@@ -1,3 +1,4 @@
+import {actorSkinBase} from './ActorSkinning';
 import {shapeBrute} from './HeavyAnatomy';
 import {shapeWardenMouth} from './WardenMouth';
 import * as T from 'three';
@@ -135,6 +136,7 @@ export function patchActorRegions(material: T.MeshStandardMaterial, friendly: bo
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer);
     shader.vertexShader = 'attribute float actorRegion;varying float vActorRegion;\n' + shader.vertexShader
+      .replace('#include <skinbase_vertex>', actorSkinBase)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvActorRegion=actorRegion;');
     shader.fragmentShader = 'varying float vActorRegion;\n' + shader.fragmentShader;
     // Original art owns its palette, baked normals and emission mask.
@@ -152,5 +154,5 @@ export function patchActorRegions(material: T.MeshStandardMaterial, friendly: bo
     `).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=nonPerturbedNormal;');
     if(friendly)shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif(vActorRegion==2.0||vActorRegion==6.0)totalEmissiveRadiance+=vec3(.025,.07,.09);');
   };
-  if (authoredFinish) material.customProgramCacheKey = () => `${previousKey}:${material.userData.k11Original?'k11':'k10'}-authored-regions-v1`;
+  if (authoredFinish) material.customProgramCacheKey = () => `${previousKey}:${material.userData.k11Original?'k11':'k10'}-authored-regions-v2`;
 }

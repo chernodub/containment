@@ -2,6 +2,7 @@ type TimerExtension = {
   TIME_ELAPSED_EXT: number;
   GPU_DISJOINT_EXT: number;
 };
+const SAMPLE_INTERVAL = 16;
 
 /** Sparse, asynchronous GPU frame samples for adaptive resolution; never blocks or reads pixels. */
 export class GpuFrameTimer {
@@ -40,15 +41,16 @@ export class GpuFrameTimer {
   /** Poll only completed results. Invalid disjoint samples never reach the resolution controller. */
   poll(): number | undefined {
     if (!this.enabledValue || !this.extension || this.disposed || this.gl.isContextLost()) return undefined;
+    // Keep sample expiry on the frame clock, but only query driver state
+    // while timing work is pending or about to start.
+    if (this.latest !== undefined && ++this.latestAge > 120) this.latest = undefined;
+    if (this.frame % SAMPLE_INTERVAL !== 0 && !this.pending.some(Boolean)) return undefined;
     const gl = this.gl;
     if (gl.getParameter(this.extension.GPU_DISJOINT_EXT)) {
       this.disjoint++;
       this.clear();
       return undefined;
     }
-    // A stalled driver must not hold one old overload estimate forever. At 60Hz,
-    // two seconds without a result falls back to the controller's frame estimate.
-    if (this.latest !== undefined && ++this.latestAge > 120) this.latest = undefined;
     let sample: number | undefined;
     // Slots are ordered from oldest to newest, so the last valid result wins.
     for (let offset = 0; offset < this.pending.length; offset++) {
@@ -77,7 +79,7 @@ export class GpuFrameTimer {
   /** One sample per sixteen frames; skip when an external profiler owns the query target. */
   beginFrame(): void {
     if (!this.enabledValue || !this.extension || this.disposed || this.gl.isContextLost() || this.active) return;
-    if (this.frame++ % 16 !== 0 || this.pending[this.cursor]) return;
+    if (this.frame++ % SAMPLE_INTERVAL !== 0 || this.pending[this.cursor]) return;
     const gl = this.gl;
     if (gl.getQuery(this.extension.TIME_ELAPSED_EXT, gl.CURRENT_QUERY)) return;
     const query = gl.createQuery();

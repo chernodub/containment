@@ -101,6 +101,10 @@ export class BoonVisuals {
     this.batch = new BoonBatch(scene, empty);
   }
 
+  get hasMotion(): boolean {
+    return this.count > 0 || !this.batch.empty || this.sparks.some(spark => spark.age < .16);
+  }
+
   /** Cosmetic muzzle and contact snaps cannot displace a paid arc. */
   spark(a: T.Vector3, b: T.Vector3) {
     const spark = this.sparks[this.nextSpark++ % this.sparks.length];

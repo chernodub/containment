@@ -1,3 +1,4 @@
+import {actorSkinBase} from '../ActorSkinning';
 import * as T from 'three';
 import {projectBody} from '../world/OriginalInteriorCutaways';
 
@@ -12,7 +13,7 @@ varying vec2 suitUv;
 void main(){
   suitUv=uv;
   shoulder=float(marinePaint>.5 && marinePaint<1.5);
-  #include <skinbase_vertex>
+  ${actorSkinBase}
   #include <begin_vertex>
   #include <skinning_vertex>
   gl_Position=projectionMatrix*modelViewMatrix*vec4(transformed,1.);

@@ -52,7 +52,8 @@ export async function bootstrap() {
     const audioCode=import('../game/audio/AudioSystem');
     const {WebGLRenderer}=await import('three');
     let assetRenderer: InstanceType<typeof WebGLRenderer>;
-    try {assetRenderer=new WebGLRenderer({canvas:el('world') as HTMLCanvasElement,antialias:false,alpha:false,stencil:true,powerPreference:'high-performance'});}
+    // Let the browser and OS choose the adapter on multi-GPU desktops.
+    try {assetRenderer=new WebGLRenderer({canvas:el('world') as HTMLCanvasElement,antialias:false,alpha:false,stencil:true});}
     catch {fail('3D graphics unavailable', 'Open this game in a browser with WebGL 2 enabled.');throw new Error('WebGL renderer unavailable');}
     try {
         await preloadAssets(fraction => {
@@ -256,7 +257,10 @@ export async function bootstrap() {
         confirmation.update(dt, game.status === 'playing' && !graphicsLost && !renderer.roomLoading && !roomRecovering);
     };
     const pacer = new FramePacer(), diagnostics = new FrameDiagnostics(), nativeFrameSamples = new NativeFrameSamples();
-    document.addEventListener('visibilitychange', () => {pacer.reset(); syncAudio();});
+    let heldRevision = -1;
+    let heldBuild: typeof game.expedition.build | undefined;
+    let intermissionTime = 0;
+    document.addEventListener('visibilitychange', () => {heldRevision = -1; pacer.reset(); syncAudio();});
     Object.defineProperty(window, '__containmentPerformance', { get: () => ({
         ...diagnostics.snapshot, quality: renderer.qualityTier,
         drawCalls: renderer.renderer.info.render.calls,
@@ -276,6 +280,10 @@ export async function bootstrap() {
         const elapsed = pacer.sample(now);
         if (elapsed === null)
             return;
+        // The title art and its drawers are event/CSS driven. Keep sampling the
+        // pacer so a click starts with a normal timestep, even after a long idle.
+        if (game.status === 'menu' && lastStatus === 'menu' && lastRoom === game.roomRevision
+            && !roomRecovering && !renderer.roomLoading && !audioPreparation && !screens.graphicsBlocked && !graphicsLost) return;
         const dt = Math.min(.05, elapsed), started = performance.now();
         benchmarkSample.audio=0;benchmarkSample.hud=0;
         if (game.status === 'menu' && lastStatus !== 'menu')
@@ -322,8 +330,22 @@ export async function bootstrap() {
                     syncScreen();
                     syncHud();
                 }
-                renderer.render(game, recovering ? 0 : dt * feel.renderScale, false,
-                    !recovering && !graphicsHeld && game.status === 'playing' ? elapsed * 1000 : undefined);
+                // Keep UI, input, audio and recovery live independently of the 3D backdrop.
+                // Let death poses, return marks and effects finish behind the draft.
+                const betweenRooms = game.status === 'reward' || game.status === 'route';
+                const delta = recovering ? 0 : dt * feel.renderScale;
+                intermissionTime = betweenRooms && lastStatus === game.status && !recovering
+                    ? intermissionTime + delta : 0;
+                const still = game.status === 'paused' || (betweenRooms && intermissionTime >= 2
+                    && !game.bullets.length && !game.enemies.activeCount && renderer.intermissionSettled);
+                if (!still || recovering || graphicsHeld || lastStatus !== game.status ||
+                    heldRevision !== renderer.presentationRevision || heldBuild !== game.expedition.build) {
+                    renderer.render(game, delta, false,
+                        !recovering && !graphicsHeld && game.status === 'playing' ? elapsed * 1000 : undefined);
+                    heldRevision = still && !recovering && !graphicsHeld && lastStatus === game.status
+                        ? renderer.presentationRevision : -1;
+                    heldBuild = game.expedition.build;
+                }
                 if(!optionalPresentationStarted) {optionalPresentationStarted=true;setTimeout(()=>{void warmDeathPhysics();},0);}
                 if (game.status === 'playing')
                     positionHud();
@@ -336,15 +358,20 @@ export async function bootstrap() {
             roomRecovering = true;
         // Project pooled UI from the camera's current rendered pose, including follow-camera moves.
         advancePresentation(blocked || recovering || presentationFrozen ? 0 : dt);
-        el('room-loading').hidden = !blocked || game.status !== 'playing';
-        el('world').setAttribute('aria-busy', String(blocked));
+        const loading = el('room-loading'), hideLoading = !blocked || game.status !== 'playing';
+        if (loading.hidden !== hideLoading) loading.hidden = hideLoading;
+        if (renderer.canvas.getAttribute('aria-busy') !== String(blocked))
+            renderer.canvas.setAttribute('aria-busy', String(blocked));
         const rendered = performance.now();
-        if (lastStatus !== game.status && !beats?.blocking) {
+        const statusChanged = lastStatus !== game.status && !beats?.blocking;
+        if (statusChanged) {
             lastStatus = game.status;
             syncScreen();
         }
         hudTime += dt;
-        if (hudTime > .08) {
+        // Establish the initial build and clear any outgoing combat HUD once
+        // before the title goes idle, preserving first-pick feedback.
+        if (hudTime > .08 || (statusChanged && game.status === 'menu')) {
             hudTime = 0;
             const hudStarted = performance.now();
             syncHud();

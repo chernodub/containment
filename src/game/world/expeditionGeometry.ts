@@ -61,7 +61,11 @@ export function canOccupyExpedition(geometry: ExpeditionGeometry, point: Point, 
   if (!fitsBounds(geometry.bounds, point, radius)) return false;
   if (!clearPolygonTopology(geometry,point,point,radius)) return false;
   const radiusSquared = radius * radius;
-  return geometry.blockers.every(rect => !overlapsBlocker(point, rect, radius, radiusSquared));
+  const blockers = geometry.blockers;
+  for (let i = 0; i < blockers.length; i++) {
+    if (overlapsBlocker(point, blockers[i], radius, radiusSquared)) return false;
+  }
+  return true;
 }
 
 function fitsBounds(bounds: Rect, point: Point, radius: number): boolean {
@@ -78,7 +82,12 @@ function overlapsBlocker(point: Point, rect: Rect, radius: number, radiusSquared
 export function hasClearExpeditionShot(geometry: ExpeditionGeometry, from: Point, to: Point): boolean {
   if (!fitsBounds(geometry.bounds, from, 0) || !fitsBounds(geometry.bounds, to, 0)
     || !clearPolygonTopology(geometry, from, to)) return false;
-  for (const rect of geometry.blockers) {
+  const minX = Math.min(from.x, to.x), maxX = Math.max(from.x, to.x);
+  const minY = Math.min(from.y, to.y), maxY = Math.max(from.y, to.y);
+  const blockers = geometry.blockers;
+  for (let i = 0; i < blockers.length; i++) {
+    const rect = blockers[i];
+    if (rect.x + rect.width < minX || rect.x > maxX || rect.y + rect.height < minY || rect.y > maxY) continue;
     if (segmentIntersectsRect(from, to, rect)) return false;
   }
   return true;
@@ -93,7 +102,9 @@ export function canTraverseExpedition(geometry: ExpeditionGeometry, from: Point,
   const minY = Math.min(from.y, to.y) - radius, maxY = Math.max(from.y, to.y) + radius;
   const dx = to.x - from.x, dy = to.y - from.y, lengthSquared = dx * dx + dy * dy;
   const radiusSquared = radius * radius;
-  for (const rect of geometry.blockers) {
+  const blockers = geometry.blockers;
+  for (let i = 0; i < blockers.length; i++) {
+    const rect = blockers[i];
     if (rect.x + rect.width < minX || rect.x > maxX || rect.y + rect.height < minY || rect.y > maxY) continue;
     if (overlapsBlocker(from, rect, radius, radiusSquared) || overlapsBlocker(to, rect, radius, radiusSquared)
       || segmentIntersectsRect(from, to, rect)) return false;

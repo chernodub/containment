@@ -1,3 +1,4 @@
+import { submitInstances } from './InstanceUploads';
 import * as T from 'three';
 export type HealthBarStatus={chilled?:boolean;chillStacks?:number;burning?:boolean;poisoned?:boolean;frozen?:boolean;shocked?:boolean};
 export type HealthBarEntry={x:number;z:number;height:number;health:number;maxHealth:number;elite?:boolean;armor?:number;maxArmor?:number;hits?:number;status?:HealthBarStatus};
@@ -43,8 +44,9 @@ export class EnemyHealthBars{
     this.pips.setColorAt(pipCount++,this.color.setHex(0xffd99b));
    }
   }
-  this.pips.count=pipCount;if(pipCount){this.pips.instanceMatrix.needsUpdate=true;this.pips.instanceColor!.needsUpdate=true;}
-  this.background.count=this.fill.count=count;this.background.instanceMatrix.needsUpdate=this.fill.instanceMatrix.needsUpdate=true;if(this.fill.instanceColor)this.fill.instanceColor.needsUpdate=true;
+  submitInstances(this.pips,pipCount);
+  submitInstances(this.background,count);
+  submitInstances(this.fill,count);
  }
  dispose(){this.background.geometry.dispose();(this.background.material as T.Material).dispose();(this.fill.material as T.Material).dispose();(this.pips.material as T.Material).dispose();this.root.removeFromParent();}
 }

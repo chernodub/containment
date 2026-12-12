@@ -1,3 +1,4 @@
+import {actorSkinBase} from '../../ActorSkinning';
 import * as T from 'three';
 import { instantiateAsset } from '../../assets';
 
@@ -41,7 +42,7 @@ export class NativeMarineEchoes {
 #include <skinning_pars_vertex>
 varying vec3 echoNormal;varying float echoHeight;
 void main(){
- #include <skinbase_vertex>
+ ${actorSkinBase}
  vec3 objectNormal=normal;
  #include <skinnormal_vertex>
  echoNormal=normalize(normalMatrix*objectNormal);
