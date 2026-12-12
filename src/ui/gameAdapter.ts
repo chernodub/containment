@@ -1,7 +1,8 @@
 import type {ClosingLesson} from '../game/roguelike/checkpoints';
 export type {ClosingLesson} from '../game/roguelike/checkpoints';
 import { STATIONS, stationForLink, stationCard } from '../game/roguelike/stations';
-import {handlingOf as getCardHandling, handlingName, isHandlingId} from '../game/roguelike/handlingVariants';
+import {handlingOf as getCardHandling, handlingName, isHandlingId, projectHandlingStats} from '../game/roguelike/handlingVariants';
+import {boonStat} from '../game/roguelike/boonStats';
 import type {BuildState} from '../game/roguelike/types';
 export {getCardHandling};
 import {completeExpeditionRoom,expeditionRewardOffers,expeditionRewardSource,expeditionBroodPiece} from '../game/roguelike/expedition';
@@ -17,7 +18,7 @@ import type {RunNode} from '../game/roguelike/types';
 import type {AlertCue} from '../game/audio/alertCues';
 import type {EnemySnapshot} from '../game/enemies/EnemySystem';
 import {BOSS_BODIES} from '../game/enemies/bossDefinitions';
-import {ROCKET_ARM_DISTANCE} from '../game/combat/catalog';
+import {PLASMA_RETAINED_DAMAGE,ROCKET_ARM_DISTANCE} from '../game/combat/catalog';
 import {deployableContact, planPowerPlacements} from '../game/abilities/AbilitySystem';
 import type {DepthGame} from '../DepthGame';
 import type {DepthRenderer} from '../render/DepthRenderer';
@@ -705,7 +706,32 @@ export function getWeaponSituation(game: DepthGame, platedId?: number) {
 }
 
 export function getWeaponInventory(game: DepthGame) {
-  return game.combat.getRunResources();
+  const build = game.combat.build;
+  const card = 'piercing-rounds';
+  const form = getCardHandling(build, card);
+  let rounds = 'Stops on the first enemy.';
+  let plasma = `Armour stops the bolt. Otherwise, it hits one more enemy at ${PLASMA_RETAINED_DAMAGE * 100}% power.`;
+  if (form === 'a') {
+    const stats = projectHandlingStats(card, form, game.combat.potency(card));
+    const bonus = stats.find(row => row.key === 'bonus')!.value;
+    rounds = `Kill the first enemy to hit one behind it at ${Math.round(100 * (1 + bonus))}% power.`;
+    plasma = `Unarmoured hits carry ${PLASMA_RETAINED_DAMAGE * 100}% power. ${rounds}`;
+  } else if (form === 'b') {
+    const drill = ' Strafe between hits on the same enemy for extra damage.';
+    rounds += drill;
+    plasma += drill;
+  } else if (build.mutations.includes(card)) {
+    rounds = `Pierces once. The second enemy takes ${Math.round(boonStat(build, card, 'bonus'))}% extra damage.`;
+    plasma = 'Strips armour. ' + rounds;
+  }
+  const behavior = {
+    pistol: 'Pause between shots for extra damage. ' + rounds,
+    rifle: 'Fire in bursts for accuracy. ' + rounds,
+    shotgun: 'Each pellet stops on contact. Get close to land more pellets.',
+    plasma,
+    rocket: 'Detonates on contact after arming. Keep clear of the blast.',
+  };
+  return {...game.combat.getRunResources(), behavior};
 }
 
 /** The floor overlay and the native observer share the exact visibility rules. */

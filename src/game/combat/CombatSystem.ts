@@ -56,6 +56,8 @@ export type ProjectileRequest = Readonly<{
   bullRush?: boolean;
   bullRushBonus?: number;
   precision?: boolean;
+  /** Legacy Piercing Rounds replaces the native rear hit. Snapshot at discharge. */
+  pierceBonus?: number;
   damage: number;
   speed: number;
   radius: number;
@@ -222,7 +224,6 @@ export class ProjectileHitTracker {
   }
 
   extend() { this.#remainingPenetration += 1; }
-  retract() { this.#remainingPenetration = Math.max(0, this.#remainingPenetration - 1); }
 
   hit(targetId: ProjectileTargetId): ProjectileHitResult {
     if (
@@ -620,18 +621,21 @@ export class CombatSystem {
     if (changed) this.#emit();
   }
 
-  /** Geometry of the next discharge, without spending ammo or advancing its spread sequence. */
   /** Unprimed direct damage, without consuming the next shot or its bonuses. */
   get baseProjectileDamage() {
     return WEAPONS[this.#weaponId].damage * this.#modifiers.damageMultiplier * deriveBuildStats(this.#build, this.#weaponId).projectileDamageMultiplier;
   }
 
+  /** Geometry of the next discharge, without spending ammo or advancing its spread sequence. */
   shotPaths(aimAngle: number) {
     const weapon = WEAPONS[this.#weaponId], ammo = this.#ammo[this.#weaponId];
     const spreadRadians = (weapon.spreadRadians + ammo.bloomRadians) * this.#modifiers.spreadMultiplier;
     // Independent per-weapon low-discrepancy sequence: no global RNG or boon-event coupling.
     const sample = ((ammo.shotSequence + 1) * 0.618033988749895) % 1 * 2 - 1;
-    const stats = deriveBuildStats(this.#build, this.#weaponId);
+    // One rear body at most. Pellets and explosives never inherit a piercing modifier.
+    const single = weapon.pellets === 1 && !weapon.splashRadius;
+    const rounds = single && deriveBuildStats(this.#build, this.#weaponId).penetrationBonus > 0;
+    const penetration = single && (rounds || this.#modifiers.penetrationBonus > 0) ? 2 : weapon.penetration;
     return Array.from({ length: weapon.pellets }, (_, index) => {
       const gap = weapon.pellets > 1 ? spreadRadians / (weapon.pellets - 1) : 0;
       const fanOffset = -spreadRadians / 2 + gap * index;
@@ -642,7 +646,8 @@ export class CombatSystem {
         : fanOffset + (inner ? Math.sign(fanOffset) * sample * gap * 0.1 : 0);
       return {
         speed: weapon.projectileSpeed, radius: weapon.projectileRadius, angle: aimAngle + spreadOffset,
-        penetration: weapon.penetration + this.#modifiers.penetrationBonus + stats.penetrationBonus,
+        penetration,
+        ...(rounds ? {pierceBonus: boonStat(this.#build, 'piercing-rounds', 'bonus') / 100} : {}),
         splashRadius: weapon.splashRadius,
       };
     });

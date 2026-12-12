@@ -130,8 +130,8 @@ export async function bootstrap() {
             cameraEffect(renderer, e, motion.matches ? 0 : settings.effectiveGraphicsOptions.screenShake);
             beats?.effect(e);
         }
-        if (e.contact) {
-            confirmation.confirm(e.contact, Boolean((e as GameEffect & {lethal?: boolean}).lethal));
+        if (e.contact && (e.weapon || e.source === 'weapon')) {
+            confirmation.confirm(e.contact, !!e.lethal, e);
         }
         if (e.type === 'hurt') {
             const flash = el('hurt-flash');

@@ -639,10 +639,13 @@ export class DepthRenderer {
   for(const side of [-1,1])box(g,side*(length/2-.1),height/2,.22,.11,height,.12,MAT.edge,.015);
   g.updateMatrix();for(const child of [...g.children]){child.applyMatrix4(g.matrix);this.world.add(child);}
  }
- private readonly hitPips = new Map<number,{count:number;until:number}>();
+ private readonly hitPips = new Map<number,{count:number;until:number;loss?:number;at?:number;shell?:string}>();
  noteHitPips(id:number,count=1) {
   const previous=this.hitPips.get(id);
-  this.hitPips.set(id,{count:Math.min(5,count+(previous&&previous.until>this.time?previous.count:0)),until:this.time+.35});
+  const pips=previous&&previous.until>this.time?previous:{count:0,until:0};
+  pips.count=Math.min(5,pips.count+count);pips.until=this.time+.35;
+  this.hitPips.set(id,pips);
+  return pips;
  }
  private arrivalWoundTimes=new Map<number,number>();
  private arrivalReleases=new Map<number,{effect:GameEffect;at:number}>();
@@ -732,10 +735,22 @@ export class DepthRenderer {
     if(effect.damage)actor.hit?.(Math.min(1,.3+effect.damage/65));
    }
   }
+  if(effect.weapon&&effect.damage&&effect.targetId!==undefined&&!effect.lethal){
+   const pips=this.noteHitPips(effect.targetId,0);
+   const sameShell=!!effect.pellets&&!!effect.shotId&&pips.shell===effect.shotId;
+   if(effect.pellets)pips.shell=effect.shotId;
+   // A negative delta belongs to the plate rail. Never draw lost armor as lost health.
+   const loss=effect.plateBroken?0:effect.contact==='armor'?-effect.damage:effect.damage;
+   const previous=pips.loss??0;
+   pips.loss=loss+((sameShell||pips.at===this.time)&&previous*loss>0?previous:0);pips.at=this.time;
+   // The edge of a pellet fan can arrive a step later. Keep its damage,
+   // but give the target only one flinch unless the later pellet breaks a plate.
+   if(sameShell&&!effect.plateBroken)return;
+  }
   if(effect.contact==='damage'||effect.contact==='armor')actorImpact(targetModel??undefined,effect);
   if(corpseEffectOwned)return;
   if(effect.quietTracer&&effect.targetX!==undefined&&effect.targetY!==undefined){this.supportSetup.returnTracer(effect.x,effect.y,effect.targetX,effect.targetY,UNIT,effect.returnAccent);return;}
-  this.effects.event(effect,motionDeathCue,targetModel?.root.name.replace('alien-',''));
+  this.effects.event(effect,motionDeathCue,targetModel?.root.name.replace('alien-',''),undefined,targetModel??undefined);
  }
  private flushCorpseEffect(c:Corpse){
   if(!c.pendingEffect)return;
@@ -1013,7 +1028,11 @@ export class DepthRenderer {
    model.setAttackState?.(e.meleePhase,e.meleeProgress,e.meleeAngle,e.meleeShape);this.actorPoseBounds.center.set(e.x/UNIT,model.height*.5,e.y/UNIT);this.actorPoseBounds.radius=Math.hypot(model.height*.6,e.radius/UNIT*1.35)+.4+/* C10: footprint-scaled presentation travel culling. */ ((e.type==='stalker'||e.type==='crawler')&&e.meleePhase!=='approach'?e.meleeShape.range/UNIT:0);model.root.userData.perf13CullRadius=this.actorPoseBounds.radius;model.setMotionVisible?.(this.actorPoseFrustum.intersectsSphere(this.actorPoseBounds),e.engagement==='waiting'&&e.meleePhase==='approach'&&!status.chilled&&!status.burning&&!status.poisoned&&!status.frozen&&!status.shocked);this.playerVelocity.x=e.velocityX;this.playerVelocity.y=e.velocityY;const pose=this.pincerPresentation.retreatPose(model,game,e,UNIT,enemyMotionAim(e,p),Math.hypot(e.velocityX,e.velocityY)>2?1:.12,this.playerVelocity);model.animate(this.time+e.id,pose.stride,pose.angle,0,0,this.playerVelocity);this.pincerPresentation.bossPose(model,e,game,UNIT);setActorLOD(model.root,!e.pod&&!e.elite&&!e.champion&&(this.actorLODStudy==='low'||this.actorLODStudy!=='full'&&(e.x-p.x)**2+(e.y-p.y)**2>Math.max((3*UNIT)**2,this.lodDistances[3])));}
   for(const [id,model]of this.actors)if(!active.has(id)){this.pincerPresentation.releaseActor(model);this.actorPool.release(model);this.actors.delete(id);}
   for(const [id,pips] of this.hitPips)if(pips.until<=this.time)this.hitPips.delete(id);
-  let healthCount=0;for(const e of enemies){if(healthCount===128)break;if(blackout&&Math.hypot(e.x-p.x,e.y-p.y)>CONDITION_LIGHT_RADIUS)continue;const bar=this.healthEntries[healthCount++];bar.x=e.x/UNIT;bar.z=e.y/UNIT;bar.height=this.actors.get(e.id)?.height??1;bar.health=e.health;bar.maxHealth=e.maxHealth;bar.elite=e.elite||!!e.champion;bar.armor=e.armor;bar.hits=this.hitPips.get(e.id)?.count;this.actors.get(e.id)?.setPlateOpen?.(e.maxArmor>0?Math.floor(3*(1-e.armor/e.maxArmor))/3:0);bar.status=this.actors.get(e.id)?.root.userData.visualStatus;}for(const n of game.boss.snapshot.nests){if(healthCount===128)break;const bar=this.healthEntries[healthCount++];bar.x=n.x/UNIT;bar.z=n.y/UNIT;bar.height=1.35;bar.health=n.health;bar.maxHealth=n.maxHealth;bar.elite=false;bar.armor=0;bar.hits=undefined;bar.status=undefined;}for(let i=healthCount;i<128;i++)this.healthEntries[i].health=0;
+  let healthCount=0;for(const e of enemies){if(healthCount===128)break;if(blackout&&Math.hypot(e.x-p.x,e.y-p.y)>CONDITION_LIGHT_RADIUS)continue;const bar=this.healthEntries[healthCount++];bar.x=e.x/UNIT;bar.z=e.y/UNIT;bar.height=this.actors.get(e.id)?.height??1;bar.health=e.health;bar.maxHealth=e.maxHealth;bar.elite=e.elite||!!e.champion;bar.armor=e.armor;bar.maxArmor=e.maxArmor;
+   const impact=this.hitPips.get(e.id);
+   bar.hits=impact?.count;
+   bar.loss=impact?.loss&&impact.at!==undefined?impact.loss*(1-T.MathUtils.smoothstep(this.time-impact.at,.06,.265)):0;
+   this.actors.get(e.id)?.setPlateOpen?.(e.maxArmor>0?Math.floor(3*(1-e.armor/e.maxArmor))/3:0);bar.status=this.actors.get(e.id)?.root.userData.visualStatus;}for(const n of game.boss.snapshot.nests){if(healthCount===128)break;const bar=this.healthEntries[healthCount++];bar.x=n.x/UNIT;bar.z=n.y/UNIT;bar.height=1.35;bar.health=n.health;bar.maxHealth=n.maxHealth;bar.elite=false;bar.loss=bar.armor=bar.maxArmor=0;bar.hits=undefined;bar.status=undefined;}for(let i=healthCount;i<128;i++)this.healthEntries[i].health=0;
   this.menuActors.visible=menu;
   if(menu){this.menuMarine.root.position.set(TITLE_STAGE.marine.x,0,TITLE_STAGE.marine.z);this.menuAlien.root.position.set(TITLE_STAGE.creature.x,0,TITLE_STAGE.creature.z);this.menuMarine.animate(this.time,0,TITLE_STAGE.marine.angle);this.menuThreatClock=this.motionQuery?.matches?0:this.menuThreatClock+dt;if(this.menuThreatClock>5.5){this.menuAlien.attack?.();this.menuThreatClock=0;}this.menuAlien.animate(this.time,.12,TITLE_STAGE.creature.angle);}else this.menuThreatClock=0;
   this.lastMenu=menu;
@@ -1173,7 +1192,7 @@ export class DepthRenderer {
    this.supportSetup.updateReturns(game.status==='reward'||game.status==='route'?Math.min(delta,.05):dt,this.camera,!menu);
    this.flightDeckMarker.update(activeSupport?game.flightDeckSite:undefined,UNIT);
    this.stationMarkers.update(activeSupport?game.gunneryView:undefined,id=>{const e=enemies.find(e=>e.id===id&&e.health>0),a=this.actors.get(id);return e&&a?.root.visible?{x:e.x,y:e.y,height:a.height,radius:e.radius}:undefined;},UNIT,this.camera);
-   this.settlementMarks.update(activeSupport?game.elapsed:undefined,id=>{const e=enemies.find(e=>e.id===id&&e.health>0);return e&&{x:e.x,y:e.y,height:this.actors.get(id)?.height??1,radius:e.radius};},UNIT,this.camera);
+   this.settlementMarks.update(activeSupport?game.elapsed:undefined,id=>{const e=enemies.find(e=>e.id===id&&e.health>0);return e&&{x:e.x,y:e.y,height:this.actors.get(id)?.height??1,radius:e.radius};},UNIT,this.camera,!!this.motionQuery?.matches);
    this.renderer.autoClear=false;this.renderer.render(this.hudScene,this.camera);
   }
   finally{this.renderer.autoClear=autoClear;this.camera.layers.mask=cameraLayerMask;}

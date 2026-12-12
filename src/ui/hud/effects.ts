@@ -17,6 +17,11 @@ export type HudEffect = Readonly<{
     id?: number;
     targetId?: number;
     damage?: number;
+    shotId?: string;
+    pellets?: number;
+    precision?: true;
+    pierced?: GameEffect['pierced'];
+    plateBroken?: true;
     /** Optional authoritative (or unambiguous adapter-resolved) element. */
     damageElement?: string;
     element?: string;
