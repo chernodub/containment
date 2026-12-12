@@ -121,6 +121,7 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
  // Cryo strip fixtures have no circular point-light pedestal outside the aperture.
  float stripOnly=max(roomFloorApertureOnly,1.0-step(.5,roomFloorPattern.z));
  directLight.color*=mix(.12+slit*.40,slit*.40,stripOnly);
+ directLight.visible=directLight.color!=vec3(0.0);
  }
 `;
   const nearField={value:floor||material.name==='shaft-deck'?3.24:9};
