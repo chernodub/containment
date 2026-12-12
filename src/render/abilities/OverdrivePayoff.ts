@@ -43,7 +43,6 @@ export class OverdrivePayoff {
     this.rig = event.rig; this.x = px; this.z = pz; this.age = 0; this.level = 1;
     this.radius = event.radius ? event.radius / UNIT : ARC_FIELD;
     this.ensure();
-    k.impact();
     if (event.ability === 'whiteout') {
       k.flash(px, pz, WHITE, 22, this.radius, 6, .1);
       k.flash(px, pz, ICE, 12, this.radius + 2, 5, .5);
@@ -84,7 +83,6 @@ export class OverdrivePayoff {
 
   private rail(x: number, z: number, charge: number): void {
     const k = this.kit;
-    k.impact();
     const column = k.fx.spawn(FxMode.Pillar, x, z, Math.max(.25, charge + .1));
     column.range = .22; column.h0 = .05; column.h1 = 3.6; column.color = AMBER; column.intensity = .9;
     k.flash(x, z, AMBER, 10, 5, 4, Math.max(.2, charge));
@@ -108,7 +106,6 @@ export class OverdrivePayoff {
 
   private finish(): void {
     const k = this.kit, x = this.x, z = this.z;
-    k.impact();
     if (this.rig === 'cryo') {
       const shatter = k.fx.spawn(FxMode.Crack, x, z, .9);
       shatter.range = Math.min(this.radius, 5); shatter.h0 = .05; shatter.color = ICE;
@@ -174,9 +171,7 @@ export class OverdrivePayoff {
     if (this.rig === 'pyro' && this.kit.time < this.kit.heatUntil) contactGain = .018;
     slot.param = this.level * contactGain; slot.intensity = this.kit.low ? .75 : 1;
     if (active && game && this.rig === 'arc') {
-      this.kit.sustain(this.age);
       this.crawl(game, dt);
-      this.kit.impact();
     }
   }
 

@@ -17,8 +17,6 @@ const UP = new T.Vector3(0, 1, 0);
 export class AbilityLightningBatch {
   low = false;
   readonly hudViewport = new T.Vector4(-1,-1,1,1);
-  priorityWeight = 0;
-  private readonly priority: T.InstancedBufferAttribute;
   private readonly branch = new T.Vector3();
   readonly mesh: T.InstancedMesh;
   private readonly midpoint = new T.Vector3();
@@ -35,8 +33,6 @@ export class AbilityLightningBatch {
   constructor(scene: T.Object3D, readonly capacity = 256) {
     const geometry = new T.CylinderGeometry(1, 1, 1, 5, 1, true);
     this.alpha = new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage);
-    this.priority = new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage);
-    geometry.setAttribute('ribbonPriority', this.priority);
     geometry.setAttribute('ribbonAlpha', this.alpha);
     const material = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending,
       uniforms: {hudViewport: {value: this.hudViewport}},
@@ -111,14 +107,12 @@ void main(){
     this.mesh.setMatrixAt(this.mesh.count, this.matrix);
     this.color.set(color).multiplyScalar(hdr);
     this.mesh.setColorAt(this.mesh.count, this.color);
-    this.priority.setX(this.mesh.count, this.priorityWeight);
     this.alpha.setX(this.mesh.count++, opacity);
   }
   end(): void {
     const count = this.mesh.count;
     submitInstances(this.mesh, count);
     uploadPrefix(this.alpha, count);
-    uploadPrefix(this.priority, count);
   }
   clear(): void { this.mesh.count = 0; }
   dispose(): void { this.clear(); this.mesh.geometry.dispose(); (this.mesh.material as T.Material).dispose(); this.mesh.removeFromParent(); }

@@ -81,7 +81,6 @@ export class AbilityGeometry {
     constructor(scene: T.Object3D) {
         // Retained debug inventory name keeps the existing capture evidence contract working.
         this.root.name = 'interim-ability-visuals';
-        this.telegraphs.priorityWeight = 0;
         // Interim footprints mark boundaries while preserving the authored deck and hostile silhouettes.
         for (const material of Object.values(this.zoneMaterials))
             material.uniforms.strength.value = 1;
@@ -240,7 +239,6 @@ void main(){float r=length(p);if(r>1.)discard;float rim=1.-smoothstep(.006,.025,
                 slot.start.scale.set(radius, radius, 1);
                 slot.end.scale.copy(slot.start.scale);
                 slot.start.visible = slot.end.visible = true;
-                this.footprints.priorityWeight = 1;
                 this.footprints.addCapsule(x, z, length, radius * 2, angle, COLORS[zone.element], .22);
             }
         }
@@ -295,7 +293,6 @@ void main(){float r=length(p);if(r>1.)discard;float rim=1.-smoothstep(.006,.025,
                 this.ribbons.append(slot.ribbon, this.time, this.reducedMotion);
             else {
                 slot.shape.progress = slot.cast ? slot.age / slot.life : 1;
-                this.telegraphs.priorityWeight = 0;
                 this.telegraphs.add(slot.shape);
             }
         }
@@ -312,7 +309,6 @@ void main(){float r=length(p);if(r>1.)discard;float rim=1.-smoothstep(.006,.025,
         shape.radius = radius;
         shape.color = color;
         shape.opacity = .22;
-        this.footprints.priorityWeight = 1;
         this.footprints.add(shape);
     }
     private lineFootprint(x: number, z: number, length: number, width: number, angle: number, color: number): void {
@@ -325,7 +321,6 @@ void main(){float r=length(p);if(r>1.)discard;float rim=1.-smoothstep(.006,.025,
         shape.angle = angle;
         shape.color = color;
         shape.opacity = .22;
-        this.footprints.priorityWeight = 1;
         this.footprints.add(shape);
     }
     /** Keep resources allocated across rooms, retiring only room-local state. */

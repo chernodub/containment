@@ -59,7 +59,6 @@ class ArcPresentation implements AbilityPresentation {
   event(event: AbilityEvent, x: number, y: number): void {
     if (this.disposed || !Number.isFinite(x) || !Number.isFinite(y)) return;
     const k = this.kit, px = x / UNIT, pz = y / UNIT;
-    k.impact();
     if (event.phase === 'denied' || event.phase === 'ready' || event.phase === 'overdrive-ready') return;
     if (event.ability === 'static-step') {
       if (event.phase === 'dash-start') {
@@ -191,7 +190,6 @@ class ArcPresentation implements AbilityPresentation {
     this.nativeEchoes.begin();
     if (this.disposed || !frame.visible) return;
     const k = this.kit, dt = frame.dt;
-    k.impact();
     this.emissionAge += dt;
     const emit = dt > 0 && this.emissionAge > .085;
     if (emit) this.emissionAge %= .085;
@@ -200,7 +198,6 @@ class ArcPresentation implements AbilityPresentation {
       f.age += dt;
       if (f.age >= f.life) { f.live = false; continue; }
       const t = f.age / f.life, progress = f.reverse ? 1 - t : Math.min(1, .08 + f.age / .22);
-      k.sustain(f.age);
       if (f.time) this.timeFront(f, progress, 1 - t);
       else {
         // A local forked electrical contact, not a shiny expanding volume. One retained instance.
@@ -208,7 +205,6 @@ class ArcPresentation implements AbilityPresentation {
         k.sprite('impact', f.x, .06, f.z, radius, radius, VIOLET, (1 - t) * .8, f.radius, 'ground', 0, f.age * 1.4);
       }
     }
-    k.impact();
     if (this.dashLive && frame.game) {
       const player = frame.game.player;
       this.bolt(this.dashX, this.dashZ, player.x / UNIT, player.y / UNIT, .85);
@@ -256,15 +252,12 @@ class ArcPresentation implements AbilityPresentation {
         k.flash(d.x, d.z, VIOLET, 5, 2.4, 3, .08);
         k.burst(d.x, .7, d.z, 'arc', 9, 1.8, .45);
       }
-      k.sustain(d.age - d.delay);
       const fade = 1 - (d.age - d.delay) / d.life;
       if (!d.overload) k.ribbon(d.sx, .045, d.sz, d.x, .045, d.z, VIOLET, .09, fade * .36, false);
       const firstContact = d.overload && d.delay === 0;
       const contact = d.age - d.delay < (d.overload ? .17 : .051);
       if (contact) {
-        k.impact();
         k.sprite('glow', d.x, d.ty, d.z, firstContact ? .70 : .52, firstContact ? .85 : .6, VIOLET, k.flashIntensity, d.seed, 'light');
-        k.sustain(d.age - d.delay);
         if (d.overload && d.contactFrames < 2)
           k.sprite('glow',d.x,d.ty+.32,d.z,.86,.64,0xffffff,k.flashIntensity,d.seed,'light');
         if (dt > 0) d.contactFrames++;
@@ -287,7 +280,6 @@ class ArcPresentation implements AbilityPresentation {
           const spread = d.terminal ? 1.9 : 1;
           const crest = y + radius * .68 * spread;
           const power = Math.min(1, (Math.min(.42, d.life) - (d.age - d.delay)) / .08);
-          k.impact();
           for (let side = -1; side <= 1; side += 2) {
             const bx = x + (-dx * .12 - side * dz * .32 * spread) / length * radius;
             const bz = z + (-dz * .12 + side * dx * .32 * spread) / length * radius;
@@ -299,7 +291,6 @@ class ArcPresentation implements AbilityPresentation {
             k.boltCard(bx, crest, bz, x, y + .08, z, .092, d.seed + side, power, WHITE);
           }
           k.sprite('spark', x, y + .12, z, .16, .22, WHITE, power, d.seed, 'light');
-          k.sustain(d.age - d.delay);
         } else if (joint?.parent) {
           const base = joint.parent.matrixWorld.elements, tip = joint.matrixWorld.elements;
           k.ribbon(base[12], base[13], base[14], tip[12], tip[13], tip[14], 0xb8caff, .115, .9 * fade, false);
@@ -329,8 +320,6 @@ class ArcPresentation implements AbilityPresentation {
     }
     for (const state of this.pylons) if (!state.seen) state.id = -1;
     for (const link of frame.snapshot?.links ?? NO_LINKS) {
-      // A live cable is sustained world coverage; contact and suit signals stay unmasked.
-      k.sustain();
       const x = link.x / UNIT, z = link.y / UNIT, tx = link.targetX / UNIT, tz = link.targetY / UNIT;
       // Two drifting bends keep the energized cable visibly alive without widening
       // its contact support or painting a filled strip over hostile bodies.
@@ -355,7 +344,6 @@ class ArcPresentation implements AbilityPresentation {
       this.shotsObserved = frame.game?.stats?.shotsFired ?? 0;
       this.shotBaseline = true;
     }
-    k.impact();
   }
 
   private timeFront(f: Front, progress: number, fade: number): void {
@@ -396,7 +384,6 @@ class ArcPresentation implements AbilityPresentation {
 
   private pylon(p: DeployableSnapshot, dt: number): void {
     const k = this.kit, x = p.x / UNIT, z = p.y / UNIT, radius = p.radius / UNIT;
-    k.impact();
     const age = (p.durationMs - p.remainingMs) / 1000;
     // Machinery arrives from above, compresses at contact, then settles. The
     // native deployable remains in place; this is only the coil assembly height.
@@ -490,7 +477,6 @@ class ArcPresentation implements AbilityPresentation {
     this.overclockAge += frame.dt;
     this.echoAge += frame.dt;
     const angle = g.player.angle ?? 0;
-    k.impact();
     // The suit changes first: charged shoulder plates, chest seams, greaves and gun rail.
     // These signals are attached to the marine rather than orbiting symbols.
     frame.marine?.updateWorldMatrix(true, false);
@@ -532,10 +518,9 @@ class ArcPresentation implements AbilityPresentation {
       if (!echo.live) continue;
       echo.age += frame.dt;
       if (echo.age >= .35) { echo.live = false; continue; }
-      k.sustain(this.overclockAge);
       const opacity = fade * (1 - echo.age / .35) * .085;
       if (echo.native) {
-        this.nativeEchoes.draw(index, echo.x, echo.z, opacity, k.priorityWeight, k.time, k.low);
+        this.nativeEchoes.draw(index, echo.x, echo.z, opacity, k.time, k.low);
         if (!k.low || index === 0) {
           const mx = echo.x + echo.gunX, mz = echo.z + echo.gunZ;
           k.ribbon(mx - Math.cos(echo.angle) * .62, echo.gunY, mz - Math.sin(echo.angle) * .62,
@@ -546,7 +531,6 @@ class ArcPresentation implements AbilityPresentation {
       else k.afterImage(echo.x, echo.z, echo.angle, VIOLET, opacity);
     }
     this.firingEchoes(frame, mx, my, mz, angle, fade);
-    k.sustain(this.overclockAge);
     const speed = Math.hypot(g.player.vx, g.player.vy);
     if (speed > 25) {
       const dx = g.player.vx / speed, dz = g.player.vy / speed;
@@ -559,7 +543,6 @@ class ArcPresentation implements AbilityPresentation {
       k.reducedMotion ? 0 : this.overclockAge * .08);
     k.lightAt(9000, x, z, VIOLET, 1.1 * fade, 4);
     {
-      k.sustain(this.overclockAge);
       let n = 0;
       for (const e of g.enemies.snapshot.enemies) {
         if (n++ >= (k.low ? 12 : 25)) break;
@@ -630,7 +613,6 @@ class ArcPresentation implements AbilityPresentation {
       }
       this.shotsObserved = total!; this.shotBaseline = true;
     }
-    k.sustain(this.overclockAge);
     for (const shot of this.shotEchoes) {
       if (!shot.live) continue;
       shot.age += frame.dt;

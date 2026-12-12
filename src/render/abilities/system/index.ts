@@ -150,7 +150,6 @@ class SystemPresentation implements AbilityPresentation {
     if (this.disposed) return;
     this.restorePose();
     const k = this.kit, dt = frame.dt;
-    k.impact();
     this.payoff.update(frame);
     if (!frame.visible) return;
     const g = frame.game;
@@ -229,9 +228,7 @@ class SystemPresentation implements AbilityPresentation {
     const secondaryFreeze = releaseFrost && !(enemy.id === k.frostVictim && k.time < k.frostUntil);
     if (status?.frozen && actor && !secondaryFreeze) {
       const joints = this.joints(actor.root);
-      k.sustain();
       k.sprite('crack', x, .049, z, radius * 1.5, radius * 1.4, ELEMENT_COLORS.cryo, .62, enemy.id, 'ground');
-      k.impact();
       for (let i = 0; i < Math.min(joints.length, k.low ? 2 : 4); i++) {
         const m = joints[i].matrixWorld.elements;
         k.draw('shard', m[12], m[13], m[14], .09, height * .17, .065, ELEMENT_COLORS.cryo, .78, i, .46);
@@ -244,7 +241,6 @@ class SystemPresentation implements AbilityPresentation {
         k.draw('shard', x + Math.cos(a) * radius * (.7 + t * .2), height * (selected ? .58 + t * 1.14 : .42 * (1 - t * t)),
           z + Math.sin(a) * radius * .8, width, selected ? height * .28 : .063, width, WHITE, Math.sin(t * Math.PI) * .78, a);
       }
-      k.impact();
     }
     if (status?.frozen && !secondaryFreeze) this.frozenShell(x, z, radius, height, enemy.id, receipt?.element === 'cryo' ? 1 - receipt.age / receipt.life : 0);
     else if (!status?.frozen && status?.chilled) this.chilling(x, z, radius, height, enemy.id, Math.min(1, (status.chillStacks ?? 1) / 3));
@@ -253,11 +249,9 @@ class SystemPresentation implements AbilityPresentation {
     if (receipt) {
       if (k.heatVictim === enemy.id && k.time < k.heatUntil) {
         const fade = Math.min(1, (k.heatUntil - k.time) / .18);
-        k.impact();
         k.jointEmber(x, height * .51, z, radius * 1.45, height * .48, enemy.id, fade);
       }
       if (k.time - receipt.ignition < .59) {
-        k.impact();
         k.jointEmber(x, height * .53, z, radius * 1.75, height * .71, enemy.id, k.flashIntensity * Math.min(1,(.59-k.time+receipt.ignition)/.16));
       }
       if (!receipt.emitted && dt > 0) {
@@ -371,7 +365,6 @@ class SystemPresentation implements AbilityPresentation {
     // Lift the wick onto the outer skin of the joint. A bone origin sits
     // inside the opaque mesh, particularly on the crawler's bent rear leg.
     const wick = m[13] + height * .10;
-    k.impact();
     k.jointEmber(m[12], wick, m[14], radius, Math.max(.24, height * (.18 + .17 * flicker)), seed);
   }
 
@@ -408,14 +401,11 @@ class SystemPresentation implements AbilityPresentation {
     const angle = Math.hypot(dx, dz) > .04 ? Math.atan2(dz, dx) : receipt.railAngle;
     const size = Math.min(1.3, Math.max(.45, actor.height * .56));
     if (receipt.age < .1) {
-      k.impact();
       k.sprite('impact', x, actor.height * .54, z, size * 1.45, size, WHITE,
         (1 - receipt.age / .1) * k.flashIntensity, receipt.id, 'light');
     }
     if (receipt.age < .26) return;
-    k.sustain();
     receipt.landed = true;
-    k.impact();
     k.mote('spark', x, .18, z, 0, .42, 0, size * .50, .13, WHITE);
     k.mote('spark', x, .11, z, -Math.cos(angle) * 2, .2, -Math.sin(angle) * 2,
       size * .33, .19, 0xffda95);
@@ -428,7 +418,6 @@ class SystemPresentation implements AbilityPresentation {
       k.mote('smoke', x + c * size * .36, .13, z + s * size * .36,
         c * 1.7, .46, s * 1.7, size * .26, .42, 0xc2b197);
     }
-    k.impact();
   }
 
   private launched(enemy: StruckTarget, radius: number, height: number, receipt: Receipt): void {
