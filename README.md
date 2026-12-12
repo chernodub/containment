@@ -6,6 +6,12 @@ The presentation combines a graphic, inked sci-fi aesthetic with V5 Cycles PBR c
 
 This repository (`chernodub/containment`) integrates and ships from `main` (forked from [cdb-lumen/containment](https://github.com/cdb-lumen/containment)).
 
+## Expedition combat
+
+The top-right counter shows the current wave and how many enemies remain across the whole room. Some waves overlap, so watch the hatches as you finish a group. Clearing the room earns one reward choice. During counterattacks, every ten small crawlers earn one credit and each specialist earns one.
+
+The first four rooms give you space to turn a flank. Circle the recovery trolley in Awakening Bay, cut between the pod rows in Passenger Vault, or slip behind the cabin screens in Residential Gallery. In Communal Atrium, the long path behind the water counter lets you break sight with enemies across the garden.
+
 ## Infinite
 
 Choose **Infinite** on the title screen, select a Division liaison and open the Starting Cache. You start with Thruster Evade, a rifle and your choice of one of three Tacticals. Your liaison guarantees one of those offers.

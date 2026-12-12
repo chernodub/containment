@@ -1,3 +1,4 @@
+import {TRANSFER_BERTH, MEDICAL_LOG} from '../../game/roguelike/authoredRoomTopologies';
 import type {Room41Dressing} from './Room41DressA';
 
 export const passengerVault: Room41Dressing = {
@@ -8,10 +9,10 @@ export const passengerVault: Room41Dressing = {
     'vault-pod-collars-1',
     'vault-pod-collars-2',
     'vault-pod-collars-3',
-    'medical-log',
+    {asset: 'medical-log', sourceCenter: [600, 500], target: MEDICAL_LOG},
     'passenger-block-0',
     'passenger-block-1',
-    'passenger-block-2',
+    {asset: 'passenger-block-2', sourceCenter: [600, 570], target: TRANSFER_BERTH},
     'transfer-hub',
   ],
   incident: {trace: 'M 322 609 L 356 622 L 385 632', color: '#4b4842', retire: ['sealed-berth', 'queue-barrier']},

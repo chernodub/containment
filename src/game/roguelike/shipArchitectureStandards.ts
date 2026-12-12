@@ -6,11 +6,17 @@ const cabinWidth=(x:number)=>x===416?368:352;
 // P11 north common nook: existing gallery fight floor remains clear; its west
 // bypass is 156 units from the cabin boundary and the solid is 202 units
 // north of the arena centre (native fight radius 144).
-const residential=defineShipRoom({width:1200,height:960,
- boundary:poly([[40,0],[392,0],[392,24],[416,24],[416,0],[784,0],[784,24],[808,24],[808,0],[1160,0],[1160,340],[1200,340],[1200,620],[1160,620],[1160,960],[808,960],[808,936],[784,936],[784,960],[416,960],[416,936],[392,936],[392,960],[40,960],[40,620],[0,620],[0,340],[40,340]]),
+const residential=defineShipRoom({width:1456,height:960,
+ boundary:poly([[40,0],[392,0],[392,24],[416,24],[416,0],[784,0],[784,24],[808,24],[808,0],[1160,0],
+  [1160,84],[1376,84],[1416,124],[1416,340],[1456,340],[1456,620],[1416,620],[1416,836],[1376,876],[1160,876],
+  [1160,960],[808,960],[808,936],[784,936],[784,960],[416,960],[416,936],[392,936],[392,960],[40,960],[40,620],[0,620],[0,340],[40,340]]),
  obstacles:rectangles(cabins.flatMap(x=>[[x+24,0,cabinWidth(x)-24,40],[x+24,40,70,100],[x+cabinWidth(x)-68,40,68,60],[x+24,920,cabinWidth(x)-24,40],[x+24,820,70,100],[x+cabinWidth(x)-68,860,68,60]] as [number,number,number,number][]).concat([[0,400,40,160],[572,241,196,38]])),
- voids:[wall(392,24,24,116),wall(784,24,24,116),wall(392,820,24,116),wall(784,820,24,116)],
- spawn:p(200,200),exit:p(1100,480),breaches:poly([[592,80],[1030,80],[200,880],[1030,880]]),
+ // Cut the first partition back to the locker so the fallen bunk leaves
+ // a bypass. Two screens split the exit hall into a straight run and two
+ // sheltered turns from the outer cabins.
+ voids:[wall(392,24,24,76),wall(784,24,24,116),wall(392,820,24,116),wall(784,820,24,116),
+  wall(1160,268,64,126),wall(1160,566,64,126)],
+ spawn:p(200,200),exit:p(1356,480),breaches:poly([[592,80],[1030,80],[200,880],[1352,776]]),
 });
 const checkpoint=defineShipRoom({width:1408,height:880,
  boundary:poly([[0,240],[200,240],[200,80],[520,80],[520,0],[760,0],[760,80],[1080,80],[1080,240],[1408,240],[1408,640],[1080,640],[1080,800],[760,800],[760,880],[520,880],[520,800],[200,800],[200,640],[0,640]]),
@@ -25,14 +31,17 @@ const relay=defineShipRoom({width:1280,height:1000,
  spawn:p(300,500),exit:p(1180,500),breaches:poly([[300,220],[980,220],[300,780],[980,780]]),
 });
 export const SHIP_STANDARD_PLANS:Readonly<Record<'residential-gallery'|'crew-checkpoint'|'relay-racks',ShipPlan>>=Object.freeze({
- 'residential-gallery':{topology:residential,arena:p(600,480),bays:[{space:'Common nook',from:p(0,340),to:p(0,620)},{space:'Exit bay',from:p(1200,340),to:p(1200,620)}],
-  spaces:[space('Gallery',260,300,680,360),space('Common nook',0,300,260,360,160,480),space('Exit bay',940,300,260,360,1060,480),
-   ...cabins.map((x,i)=>space(`Cabin N${i+1}`,x,0,i===1?368:352,300,x+176,220)),...cabins.map((x,i)=>space(`Cabin S${i+1}`,x,660,i===1?368:352,300,x+176,740))],
-  openings:[gate('Common nook','Gallery',260,300,260,460),gate('Common nook','Gallery',260,500,260,660),gate('Gallery','Exit bay',940,300,940,460),gate('Gallery','Exit bay',940,500,940,660),
-   gate('Cabin N1','Common nook',40,300,260,300),gate('Cabin N2','Gallery',416,300,784,300),gate('Cabin N3','Exit bay',940,300,1160,300),
-   gate('Cabin S1','Common nook',40,660,260,660),gate('Cabin S2','Gallery',416,660,784,660),gate('Cabin S3','Exit bay',940,660,1160,660),
-   gate('Cabin N1','Cabin N2',404,140,404,300),gate('Cabin N2','Cabin N3',796,140,796,300),gate('Cabin S1','Cabin S2',404,660,404,820),gate('Cabin S2','Cabin S3',796,660,796,820)],
-  breachFeatures:[feature('N2 rear locker vent',600,40),feature('N3 rear locker vent',1030,40),feature('S1 rear locker vent',200,920),feature('S3 rear locker vent',1030,920)]},
+ 'residential-gallery':{topology:residential,arena:p(600,480),bays:[{space:'Common nook',from:p(0,340),to:p(0,620)},{space:'Exit bay',from:p(1456,340),to:p(1456,620)}],
+  spaces:[space('Gallery',260,300,680,360),space('Common nook',0,300,260,360,160,480),space('East crossing',940,300,220,360,1060,480),
+   ...cabins.map((x,i)=>space(`Cabin N${i+1}`,x,0,cabinWidth(x),i===1?332:300,x+176,i===1?184:220)),
+   ...cabins.map((x,i)=>space(`Cabin S${i+1}`,x,660,cabinWidth(x),300,x+176,740)),
+   space('Exit bay',1224,84,192,792,1336,480)],
+  openings:[gate('Common nook','Gallery',260,344,260,552),gate('Gallery','East crossing',940,448,940,640),
+   gate('Cabin N1','Common nook',40,300,260,300),gate('Cabin N2','Gallery',462,364,602,364),gate('Cabin N3','East crossing',940,300,1160,300),
+   gate('Cabin S1','Common nook',40,660,260,660),gate('Cabin S2','Gallery',416,660,784,660),gate('Cabin S3','East crossing',940,660,1160,660),
+   gate('Cabin N1','Cabin N2',380,110,380,250),gate('Cabin S1','Cabin S2',404,660,404,820),gate('Cabin S2','Cabin S3',796,660,796,820),
+   gate('Cabin N3','Exit bay',1192,108,1192,268),gate('East crossing','Exit bay',1192,394,1192,566),gate('Cabin S3','Exit bay',1192,692,1192,852)],
+  breachFeatures:[feature('N2 rear locker vent',600,40),feature('N3 rear locker vent',1030,40),feature('S1 rear locker vent',200,920),feature('South exit hall vent',1416,776)]},
  'crew-checkpoint':{topology:checkpoint,arena:p(450,440),bays:[{space:'Entry vestibule',from:p(0,240),to:p(0,640)},{space:'Exit lock',from:p(1408,240),to:p(1408,640)}],
   spaces:[space('Entry vestibule',0,280,232,320,100,440),space('Scanner hall',232,280,488,320,450,440),space('Inspection N',232,120,264,160),space('Inspection S',232,600,264,160),
    space('North bypass',520,80,560,180,800,160),space('South bypass',520,620,560,180,800,720),space('Guard cage',744,284,176,312,830,440),space('Guard gallery',920,260,160,360,1000,440),space('Exit lock',1080,280,328,320,1308,440)],

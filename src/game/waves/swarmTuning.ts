@@ -27,7 +27,7 @@ export const LULL_SCALE=.4;
 
 /** Ordinary crawler "screen" groups (not lessons / priority / guardians) become fodder: authored count x this (x difficulty waves relative to standard). */
 export const FODDER_GROUP_MULTIPLIER=Object.freeze([3,4,4.5,5] as const);
-/** Every beat after the room's first gains a fodder surge of this many bodies. */
+/** Ordinary beats after the opener gain this surge. Counterattacks supply their own packs. */
 export const FODDER_SURGE=Object.freeze([8,10,14,16] as const);
 /** Arrival spacing for fodder inside a beat (ms between bodies). */
 export const FODDER_SPACING_MS=130;
@@ -45,6 +45,8 @@ export const FODDER_CREDIT_SCALE=.3;
 export const FODDER_DROP_SCALE=.35;
 /** Fodder bodies render slightly smaller so they read as swarm, not as the lesson crawler. */
 export const FODDER_VISUAL_SCALE=.82;
+/** Pay one credit per ten counterattack crawlers and one per specialist to keep the early shop budget stable. */
+export const COUNTERATTACK_KILLS_PER_CREDIT=10;
 /** Swarm siphon: every N fodder kills restore a little armour, so cutting through the horde sustains the marine. */
 export const FODDER_SIPHON_KILLS=5;
 export const FODDER_SIPHON_ARMOR=3;

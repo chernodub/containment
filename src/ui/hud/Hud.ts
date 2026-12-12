@@ -638,7 +638,9 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         }
         buildSeen = true;
         text('credits', `${s.credits} CR`);
-        text('encounter-count', playing && game.node.kind !== 'boss' ? `${encounterRemaining} remaining` : '');
+        const wave = encounter.beat !== undefined && encounter.beatCount
+            ? `Wave ${encounter.beat + 1}/${encounter.beatCount} · ` : '';
+        text('encounter-count', playing && game.node.kind !== 'boss' ? `${wave}${encounterRemaining} remaining` : '');
         roomPeak = Math.max(roomPeak, encounterRemaining);
         encounterTrack.hidden = !playing || game.node.kind === 'boss' || roomPeak === 0;
         const defeated = Math.max(0, roomPeak - encounterRemaining);
