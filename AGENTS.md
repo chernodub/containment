@@ -1,5 +1,15 @@
 # Containment development
 
+## Ship by default
+
+Ship completed changes without asking for confirmation unless the user explicitly says otherwise. Honor any stopping point they specify, such as “keep it local”, “PR only” or “wait for my review”. The agent responsible for the task owns delivery. Delegated contributors return their work to that agent unless assigned to ship it.
+
+1. Verify the change against the latest `origin/main`. Commit only the task’s changes on a focused topic branch and preserve unrelated work.
+2. Push to `origin` and open or update a PR targeting `main` on `chernodub/containment`. Follow [CONTRIBUTING.md](CONTRIBUTING.md), address check failures and review feedback, and merge once checks pass and required approvals are in place.
+3. Confirm the merge on `main` and verify the production deployment on Vercel. Report the PR link, merge commit and deployment status. If blocked, explain what remains and why.
+
+## Desktop requirements
+
 Containment targets desktop browsers with keyboard and mouse. The user removed all phone compatibility and future mobile testing on 2026-10-31. Do not add or run phone/touch-only controls, compatibility branches, captures, CI gates or release requirements. Historical mobile evidence remains historical and is not a release blocker.
 
 Preserve desktop resizing, keyboard accessibility, native mouse and keyboard actions, graphics recovery and checkpoint persistence feedback as product behaviour. The automated test suites were removed by the owner on 2026-11-15 (see below); `npm run verify` is now the type-check and production build.
