@@ -93,13 +93,13 @@ export function resolveEnemySfx(family: string, phase: EnemyPhase, elite = false
     : boss ? (isWarning ? 77 : 76)
     : caste === 'crawler' ? 65 : 78;
   const interval = boss && phase === 'attack' ? .16 : caste === 'crawler' ? .10 : .12;
-  const level = isWarning ? .84
-    : boss || caste === 'brute' ? .90
-    : caste === 'crawler' ? .68 : .80;
+  const level = isWarning ? (caste === 'crawler' ? .59 : .78)
+    : boss || caste === 'brute' ? .78
+    : caste === 'crawler' ? .52 : .69;
   return {
     clipId: `enemy-${caste}-${phase}`,
     baseRate: elite ? rate * .86 : rate,
-    level: isDeath ? level * .9 : level,
+    level: isDeath ? level * .74 : level,
     priority, interval,
     bus: isWarning ? 'danger' : 'enemies',
   };

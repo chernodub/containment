@@ -39,6 +39,13 @@ function micro(
 }
 
 export const ENVIRONMENT_UI_SFX_CLIPS: readonly SfxClipSpec[] = [
+  micro('card-deal', .134, .34, .065, 'Felt-lined card sliding to a soft stop'),
+  micro('card-pick', .214, .49, .108, 'Clipped latch with a warm piano resonance'),
+  micro('slot-click', .24, .52, .12, 'Heavy module socket detent and damped case resonance'),
+  micro('combo-snap', .34, .55, .12, 'Two module locks seating in succession'),
+  stinger('rarity-experimental', 1.14, 'ui', .65, .14, 'Ascending piano fifths over a quiet case latch'),
+  stinger('rarity-flourish', 1.39, 'ui', .65, .14, 'Open piano chord with low bowed strings'),
+  stinger('slot-capstone', 1.04, 'ui', .68, .15, 'Steel lock landing with a low cello and piano chord'),
   stinger('room-enter', 0.9, 'ui', 0.66, 0.15,
     'Heavy pressure door unlocking, a deep muffled bolt thunk and a soft low hydraulic air sigh'),
   stinger('room-clear', 1.3, 'ui', 0.74, 0.18,
@@ -144,7 +151,6 @@ export const UI_SFX_MAP: Readonly<Record<UiCue, UiSfxRoute>> = {
   // Division Protocol reward cues share recorded takes until dedicated ones are generated.
   'rarity-enhanced': reuse('select', 0.6, 90, 0.25),
   'rarity-prototype': reuse('ability-ready', 0.74, 90, 0.25),
-  // Experimental has its own jackpot sting; the new reward ceremony cues have no recorded take and use the synth recipes.
   'rarity-experimental': route('rarity-experimental', 0.9, 95, 0.35),
   'rarity-flourish': route('rarity-flourish', 0.95, 95, 0.45),
   'card-deal': route('card-deal', 0.55, 70, 0.04),

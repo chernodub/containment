@@ -35,7 +35,7 @@ const stinger = (name: UiCue, duration: number, layers: readonly SynthLayer[], o
   cue(name, duration, layers, { family: 'stinger', priority: 95, interval: .45, ...options });
 
 // Reward ceremony voices (round 39). Soft low-mid foley: every pitch sits under 700 Hz, every voice is low-passed at or below
-// 1.8 kHz, so a card landing or a module seating never reads as a beep. These have no recorded take and always use the synth.
+// 1.8 kHz, so a card landing or a module seating stays soft on the fallback path too.
 const thump = (frequency: number, endFrequency: number, delay: number, duration: number, gain: number): SynthLayer => ({
   wave: 'sine', frequency, endFrequency, delay, gain, duration, attack: .004, decay: 6, cutoff: 900,
 });

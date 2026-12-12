@@ -33,7 +33,7 @@ for (const clip of ALL_SFX_CLIPS) {
 
 export const SFX_BY_ID: ReadonlyMap<string, SfxClipSpec> = byId;
 
-/** Startup UI cues warmed immediately during unlock so menus are instant. */
+/** Full interface and reward bank prepared before combat. */
 export const STARTUP_UI_CLIP_IDS: readonly string[] = Object.freeze(
   ENVIRONMENT_UI_SFX_CLIPS.filter((clip) => clip.bus === 'ui').map((clip) => clip.id),
 );

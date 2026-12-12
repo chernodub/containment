@@ -7,8 +7,13 @@ type ClipOptions = Omit<SfxClipSpec, 'id' | 'tier' | 'prompt'>;
 const clip = (id: string, options: ClipOptions, prompt: string): SfxClipSpec =>
   ({ id, tier: 1, prompt: `${prompt}, isolated game sound effect, no music, no speech`, ...options });
 
-/** Weapons, Foley, contacts, explosions and elemental statuses: layered physical one-shots. */
-export const COMBAT_SFX_CLIPS: readonly SfxClipSpec[] = Object.freeze([
+/** Each close report gets three edits with different transients and reflections. */
+export const BLAST_SUFFIXES = ['', '-b', '-c'] as const;
+const combatSources: readonly SfxClipSpec[] = [
+  ...['plate-l', 'plate-r', 'grate-l', 'grate-r'].map(side =>
+    clip('step-' + side, { bus: 'impacts', durationSeconds: .5, promptInfluence: .65,
+      dsp: 'mechanical', targetPeak: .46, rmsCap: .105 },
+      'Close, padded heavy boot on a steel deck with a short cloth and buckle movement')),
   // Weapons and Foley
   clip('weapon-pistol-blast', { bus: 'weapons', durationSeconds: .6, promptInfluence: .7, dsp: 'ballistic', targetPeak: .88, rmsCap: .24, maxDurationSec: .58 },
     'Single close-mic 9mm tactical pistol shot, bright crisp supersonic muzzle snap, snappy mid-range gunshot crack, metallic steel slide clack, dry tight acoustics'),
@@ -74,7 +79,12 @@ export const COMBAT_SFX_CLIPS: readonly SfxClipSpec[] = Object.freeze([
     'Shattering thick ice, one hard brittle crack, burst of heavy frozen shards scattering and tinkling on a metal floor'),
   clip('elemental-reactor', { bus: 'impacts', durationSeconds: .8, promptInfluence: .65, dsp: 'heavy-impact', targetPeak: .74, rmsCap: .20 },
     'Deep industrial power transformer engaging with a heavy sub-bass thump and warm 120 Hz induction coil swell fading smoothly, no static buzz'),
-]);
+];
+
+export const COMBAT_SFX_CLIPS: readonly SfxClipSpec[] = Object.freeze(
+  combatSources.flatMap(spec => spec.id.endsWith('-blast')
+    ? BLAST_SUFFIXES.map(suffix => ({ ...spec, id: spec.id + suffix })) : [spec]),
+);
 
 type ImpactSfxRoute = Readonly<{ clipId: string; level?: number; rate?: number; priority?: number; interval?: number }>;
 

@@ -15,6 +15,7 @@ import { ENVIRONMENT_PROFILES, ENVIRONMENT_RECIPES, HEARTBEAT_RECIPE } from './e
 import { ALERTS, type AlertCue } from './alertCues';
 import { UI_RECIPES, uiRecipe } from './uiCues';
 import { polishAudioBuffer } from './dspPolish';
+import { BLAST_SUFFIXES } from './catalogs/combatSfx';
 import {
   ALL_SFX_CLIPS,
   ALERT_SFX_MAP,
@@ -36,7 +37,13 @@ export type AudioVolumes = Readonly<{ master: number; music: number; effects: nu
 export type AudioSystemOptions = { context?: BaseAudioContext; loadSamples?: boolean; prewarm?: boolean };
 type AudioWindow = Window & typeof globalThis & { webkitAudioContext?: typeof AudioContext };
 const clamp01 = (n: number) => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
-const MUSIC_FILES = ['ambient.mp3', 'tension.mp3'] as const;
+// Both parts share a 32-bar transport at 96 BPM. Each MP3 includes a quarter
+// second of the opposite end at both edges to keep codec transients off the splice.
+const MUSIC_FILES = ['last-signal.mp3', 'last-signal-drive.mp3'] as const;
+const SCORE_LENGTH = 80;
+const SCORE_PAD = .25;
+const MENU_CUES = new Set<UiCue>(['hover', 'select', 'confirm', 'back', 'tab', 'toggle', 'slider']);
+const MENU_CLIPS = [...MENU_CUES].map(cue => UI_SFX_MAP[cue].clipId);
 type MusicSample = typeof MUSIC_FILES[number];
 const WEAPON_CLIPS: Readonly<Record<WeaponCueId, string>> = {
   pistol: 'weapon-pistol-blast',
@@ -89,11 +96,17 @@ export class AudioSystem implements GameAudioDirector {
   private readonly loops = new Map<string, Loop>();
   private readonly pendingLoops = new Set<string>();
   private loopEpoch = 0;
-  private stems: MixVoice[] = [];
+  private readonly stems = new Map<MusicSample, MixVoice>();
+  private scoreScene: AudioCombatState['scoreScene'] = 'combat';
+  private scoreLoading: Promise<void> | null = null;
   private reloadVoices: MixVoice[] = [];
   private ambience: MixVoice | null = null;
   private heartbeat: MixVoice | null = null;
   private environment: AudioEnvironment | null = null;
+  private walkX = 0;
+  private walkY = 0;
+  private walkDistance = -1;
+  private stepIndex = 0;
   private musicStartedAt = 0;
   private musicPosition = 0;
   private intensity = 0;
@@ -124,7 +137,7 @@ export class AudioSystem implements GameAudioDirector {
   };
 
   static async preload(): Promise<void> {
-    await Promise.all([...MUSIC_FILES.map(loadEncodedMusic), ...STARTUP_UI_CLIP_IDS.map(loadEncodedSfx)]);
+    await Promise.all([...MENU_CLIPS.map(loadEncodedSfx), loadEncodedMusic(MUSIC_FILES[0])]);
   }
   constructor(volumes: Partial<AudioVolumes> = {}, private readonly options: AudioSystemOptions = {}) {
     this.volumes = {
@@ -156,27 +169,13 @@ export class AudioSystem implements GameAudioDirector {
         if (this.options.prewarm !== false) this.scheduleWarm();
       } else {
         this.loading ??= (async () => {
-          const startupSfx = this.isOffline()
-            ? ALL_SFX_CLIPS.map(clip => clip.id)
-            : [...new Set([
-                ...STARTUP_UI_CLIP_IDS,
-                'system-heartbeat',
-                ...(this.environment ? [ENVIRONMENT_SFX_MAP[this.environment]] : []),
-              ])];
-          await Promise.all([
-            ...MUSIC_FILES.map(async name => {
-              try {
-                const data = await loadEncodedMusic(name);
-                if (!data || this.destroyed || context !== this.context) return;
-                const buffer = await context.decodeAudioData(data.slice(0));
-                if (!this.destroyed && context === this.context) {
-                  this.buffers.set(name, buffer);
-                  this.startMusic();
-                }
-              } catch { /* A missing sample must not prevent synthesized fallback or other audio. */ }
-            }),
-            ...startupSfx.map(id => this.loadSfxClip(id)),
-          ]);
+          // Warm reward cues for the Starting Cache without holding up navigation.
+          const offline = this.isOffline();
+          const clips = (offline ? ALL_SFX_CLIPS.map(clip => clip.id) : MENU_CLIPS).map(id => this.loadSfxClip(id));
+          const score = this.loadScore();
+          if (!offline) for (const id of STARTUP_UI_CLIP_IDS) void this.loadSfxClip(id);
+          await Promise.all(clips);
+          if (offline) await score;
         })();
       }
       await this.loading;
@@ -234,10 +233,16 @@ export class AudioSystem implements GameAudioDirector {
     if (environment !== null && environment === this.environment) return;
     this.stopLoops(); this.stopAmbience(.8); this.stopHeartbeat(); this.cancelReload(); this.frozenIds.clear();
     this.environment = environment;
+    this.walkDistance = -1;
     if (environment) { this.startAmbience(); this.updateHeartbeat(); }
   }
   setCombatState(state: AudioCombatState): void {
+    if (state.scoreScene && state.scoreScene !== this.scoreScene) {
+      this.scoreScene = state.scoreScene;
+      this.mixMusic();
+    }
     if (state.paused !== this.effectsPaused) { if (state.paused) this.pauseAll(); else this.resumeAll(); }
+    this.walk(state.walker);
     this.setMusicIntensity(Math.max(state.intensity, state.boss ? .7 : 0));
     const scale = Number.isFinite(state.hostileTimeScale) ? Math.max(.1, Math.min(1, state.hostileTimeScale)) : 1;
     const danger = clamp01(state.danger);
@@ -255,6 +260,31 @@ export class AudioSystem implements GameAudioDirector {
       if (!this.effectsPaused) this.mixer?.setTreatment(danger, scale < 1, state.overdrive);
       this.updateHeartbeat();
     }
+  }
+  private walk(position?: AudioListener): void {
+    if (!position || !this.environment || !this.audible() || this.options.loadSamples === false) {
+      this.walkDistance = -1;
+      return;
+    }
+    // The marine's 3.667 m run cycle has two contacts at 32 world units per metre.
+    // Accumulate displacement so repeated snapshots and running into a wall stay quiet.
+    const stride = 3.667 * 32 / 2;
+    const delta = Math.hypot(position.x - this.walkX, position.y - this.walkY);
+    this.walkX = position.x; this.walkY = position.y;
+    if (this.walkDistance < 0 || delta > stride) {
+      this.walkDistance = stride / 2;
+      return;
+    }
+    this.walkDistance += delta;
+    if (this.walkDistance < stride) return;
+    this.walkDistance -= stride;
+    const grate = this.environment === 'engineering' || this.environment === 'maintenance' || this.environment === 'cargo';
+    const step = this.stepIndex++ % 6;
+    const side = step % 2 ? 'r' : 'l';
+    this.playSfx(`step-${grate ? 'grate' : 'plate'}-${side}`, {
+      bus: 'impacts', level: .32 - .14 * this.intensity, priority: 15,
+      pan: side === 'r' ? .13 : -.13, rate: [1, .95, .98, 1.03, .94, 1.01][step],
+    }, 'footstep', .15);
   }
   private lastMeleeMissAt = -Infinity;
   handleEffect(effect: GameEffect, listener: AudioListener): void {
@@ -277,7 +307,12 @@ export class AudioSystem implements GameAudioDirector {
     if (effect.type === 'ability' && effect.ability) { this.handleAbility(effect.ability, pan, distance); return; }
     if (effect.type === 'shot') this.weapon(effect.weapon ?? 'pistol', pan, distance);
     else if (effect.type === 'hit' && (effect.contact || effect.weapon)) this.contact(effect, pan, distance);
-    else if (effect.type === 'corpse') { this.playImpact('body', { pan, distance }); this.enemy(effect.family ?? 'crawler', 'death', effect.elite, pan, distance); }
+    else if (effect.type === 'corpse') {
+      // Separate the fall from the simultaneous lethal contact and vocal.
+      const heavy = effect.family === 'brute' || effect.elite;
+      this.playImpact('body', { pan, distance, level: heavy ? .68 : .43, delay: heavy ? .14 : .085 });
+      this.enemy(effect.family ?? 'crawler', 'death', effect.elite, pan, distance, undefined, cueSeed(`fall:${effect.id}:${effect.x}`));
+    }
     else if (effect.type === 'wall-slam') this.playImpact('wall', { pan, distance });
     else if (effect.type === 'explosion') this.explosion((effect.radius ?? 120) > 180 ? 'large-explosion' : (effect.radius ?? 120) < 80 ? 'small-explosion' : 'explosion', pan, distance);
     else if (effect.type === 'enemy-warning' || effect.type === 'enemy-attack') {
@@ -304,7 +339,8 @@ export class AudioSystem implements GameAudioDirector {
     if (cue === 'death' || cue === 'victory' || cue === 'room-clear') { this.stopLoops(); this.stopHeartbeat(); }
     if (cue === 'death' || cue === 'victory') this.stopAmbience();
     const route = UI_SFX_MAP[cue];
-    this.playSfx(route.clipId, { bus: 'ui', level: route.level, priority: route.priority, group: `ui:${cue}` }, `ui:${cue}`, route.interval, false, uiRecipe(cue));
+    this.playSfx(route.clipId, { bus: 'ui', level: route.level, priority: route.priority },
+      `ui:${cue}`, route.interval, MENU_CUES.has(cue), uiRecipe(cue));
   }
   playPistol(): void { this.weapon('pistol'); }
   playRifle(): void { this.weapon('rifle'); }
@@ -468,7 +504,7 @@ export class AudioSystem implements GameAudioDirector {
     const material = e.contact === 'armor' ? 'armor' : e.weapon === 'plasma' ? 'plasma-hit' : 'flesh';
     const cue = !e.contact ? 'wall' : e.contact === 'blocked' ? 'blocked' : e.lethal ? 'kill' : material;
     if (!e.weapon || !e.damage || e.damage <= 0) {
-      this.playImpact(cue, {pan, distance, level: e.contact ? .78 : .4});
+      this.playImpact(cue, {pan, distance, level: e.contact ? .53 : .32});
       return;
     }
     const heavy = (e.pellets ?? 0) >= 3 || e.weapon === 'rocket' || e.plateBroken;
@@ -476,7 +512,8 @@ export class AudioSystem implements GameAudioDirector {
     const pitch = (heavy ? .86 : e.precision ? 1.08 : 1) * [1,.965,1.04,.99][step];
     // Keep distinct rate limits for front and rear even when both land in one tick.
     const key = e.pierced ? 'impact:rear' : e.plateBroken ? 'impact:break' : 'impact:weapon:' + cue;
-    if (!this.playImpact(cue, {pan,distance,rate:pitch,level:e.lethal?1:heavy?.95:.82}, key)) return;
+    const level = e.lethal ? .78 : heavy ? .75 : .58;
+    if (!this.playImpact(cue, {pan, distance, rate: pitch, level}, key)) return;
     this.variants.set('contact',(step+1)%4);
     const accent = e.plateBroken ? HIT_ACCENTS.fracture : e.pierced ? HIT_ACCENTS.through : HIT_ACCENTS.strike;
     this.cue(accent, {pan:pan*.52,distance:distance*.35,rate:pitch,
@@ -514,24 +551,25 @@ export class AudioSystem implements GameAudioDirector {
   private weapon(id: WeaponCueId, pan = 0, distance = 0): void {
     const recipe = weaponRecipe(id);
     if (!this.rateLimit(recipe.id, recipe.interval ?? .045)) return;
-    const variant = (this.variants.get(id) ?? 0) % 3; this.variants.set(id, variant + 1);
+    const variant = (this.variants.get(id) ?? 0) % BLAST_SUFFIXES.length; this.variants.set(id, variant + 1);
     const rate = [.985, 1, 1.018][variant], level = [.97, 1, .95][variant];
-    const primaryId = WEAPON_CLIPS[id];
-    const primary = this.options.loadSamples !== false ? this.sfxBuffers.get(primaryId) : undefined;
+    const baseId = WEAPON_CLIPS[id];
+    const primaryId = baseId.endsWith('-blast') ? baseId + BLAST_SUFFIXES[variant] : baseId;
+    const primary = this.sfxBuffers.get(primaryId) ?? this.sfxBuffers.get(baseId);
     if (primary) {
-      this.mixer!.play(primary, { bus: 'weapons', level: id === 'shotgun' ? level * .95 : level * .88, pan, distance, rate, priority: 65, group: recipe.id });
+      this.mixer!.play(primary, { bus: 'weapons', level: id === 'shotgun' ? level * .95 : level * .88, pan, distance, rate, priority: 65, group: primaryId });
       if (id === 'shotgun') {
         const pump = this.sfxBuffers.get('weapon-shotgun-pump');
         if (pump) this.mixer!.play(pump, { bus: 'weapons', level: .68, pan, distance, rate: [.99, 1, 1.015][variant], delay: .34, priority: 58, group: 'weapon:shotgun:pump' });
         else void this.loadSfxClip('weapon-shotgun-pump');
         const shell = this.sfxBuffers.get('weapon-shotgun-shell');
         if (shell && this.rateLimit('shotgun-shell', .18)) {
-          this.mixer!.play(shell, { bus: 'impacts', level: .42, pan, distance, rate: [.97, 1.01, 1.04][variant], delay: .54, priority: 24, group: 'weapon:shotgun:shell' });
+          this.mixer!.play(shell, { bus: 'impacts', level: .35, pan: pan + .26, distance, rate: [.97, 1.01, 1.04][variant], delay: .54, priority: 24, group: 'weapon:shotgun:shell' });
         } else if (!shell) void this.loadSfxClip('weapon-shotgun-shell');
       } else if (id === 'pistol' || id === 'rifle') {
         const casing = this.sfxBuffers.get('weapon-brass-casing');
-        if (casing && this.rateLimit('brass-casing', .09)) {
-          this.mixer!.play(casing, { bus: 'impacts', level: .24, pan, distance, rate: [.94, .98, 1.02][variant], delay: .15, priority: 18, group: 'weapon:casing' });
+        if (casing && this.rateLimit('brass-casing', .15)) {
+          this.mixer!.play(casing, { bus: 'impacts', level: .19, pan: pan + .16 + .08 * variant, distance, rate: [.94, .98, 1.02][variant], delay: .15, priority: 18, group: 'weapon:casing' });
         } else if (!casing) void this.loadSfxClip('weapon-brass-casing');
       }
       return;
@@ -547,13 +585,13 @@ export class AudioSystem implements GameAudioDirector {
   }
   private explosion(kind: 'small-explosion' | 'explosion' | 'large-explosion', pan: number, distance: number): void {
     if (!this.playImpact(kind, { pan, distance, level: kind === 'large-explosion' ? .92 : .88 }, 'explosion', .07)) return;
-    this.duck(kind === 'large-explosion' ? .25 : .45, .30);
+    this.duck(kind === 'large-explosion' ? .46 : .68, .25);
   }
   private enemy(family: string, phase: 'warning' | 'attack' | 'death', elite = false, pan = 0, distance = 0, durationMs?: number, seed = 0): void {
     const swarm=family==='crawler'&&phase!=='death';
     for(let i=this.swarmVoices.length-1;i>=0;i--)if(!this.mixer?.voices.has(this.swarmVoices[i])||this.swarmVoices[i].end<=(this.context?.currentTime??0))this.swarmVoices.splice(i,1);
     if(swarm&&this.swarmVoices.length>=3)return;
-    const variation = seed ? .97 + (seed % 61) / 1000 : 1;
+    const variation = seed ? .93 + (seed % 111) / 1000 : 1;
     const route = resolveEnemySfx(family, phase, elite);
     const sfx = this.options.loadSamples !== false ? this.sfxBuffers.get(route.clipId) : undefined;
     if (sfx) {
@@ -620,7 +658,7 @@ export class AudioSystem implements GameAudioDirector {
         } else this.startAbilityLoop(recipe, key, event.ability, pan, distance, expiresAt);
       }
     }
-    if (event.slot === 'overdrive' && (event.phase === 'impact' || event.phase === 'cast')) this.duck(.24, .65);
+    if (event.slot === 'overdrive' && (event.phase === 'impact' || event.phase === 'cast')) this.duck(.53, .42);
   }
   private startAbilityLoop(recipe: CueRecipe, key: string, ability: string, pan: number, distance: number, expiresAt: number): void {
     const buffer = this.readyBuffer(recipe);
@@ -705,27 +743,60 @@ export class AudioSystem implements GameAudioDirector {
     }
   }
   private cancelReload(): void { for (const voice of this.reloadVoices) this.mixer?.stop(voice); this.reloadVoices.length = 0; }
+  private loadScore(): Promise<void> | undefined {
+    const context = this.context;
+    if (!context || this.options.loadSamples === false || !this.volumes.music || !this.volumes.master) return;
+    return this.scoreLoading ??= Promise.all(MUSIC_FILES.map(async name => {
+      try {
+        const data = await loadEncodedMusic(name);
+        if (!data || this.destroyed || context !== this.context) return;
+        const buffer = await context.decodeAudioData(data.slice(0));
+        if (this.destroyed || context !== this.context || buffer.duration < SCORE_LENGTH + SCORE_PAD) return;
+        this.buffers.set(name, buffer);
+        this.startMusic();
+      } catch { /* Each stem can play independently if its partner fails to decode. */ }
+    })).then(() => undefined);
+  }
   private stopStems(): void {
-    if (this.context && this.stems.length) this.musicPosition += this.context.currentTime - this.musicStartedAt;
-    for (const voice of this.stems) this.mixer?.stop(voice); this.stems.length = 0;
+    if (this.context && this.stems.size) {
+      this.musicPosition = (this.musicPosition + this.context.currentTime - this.musicStartedAt) % SCORE_LENGTH;
+    }
+    for (const voice of this.stems.values()) this.mixer?.stop(voice);
+    this.stems.clear();
   }
   private startMusic(): void {
-    if (!this.usable() || this.musicPaused || this.stems.length || this.volumes.master === 0 || this.volumes.music === 0) return;
-    if (!this.buffers.has('ambient.mp3') || !this.buffers.has('tension.mp3')) return;
-    this.musicStartedAt = this.context!.currentTime;
-    for (const name of ['ambient.mp3', 'tension.mp3'] as const) {
-      const buffer = this.buffers.get(name)!;
-      const voice = this.mixer!.play(buffer, { bus: 'music', level: 0, priority: 100, loop: true, offset: this.musicPosition % buffer.duration });
-      if (voice) this.stems.push(voice);
+    if (!this.usable() || this.musicPaused || !this.volumes.master || !this.volumes.music || this.stems.size === MUSIC_FILES.length) return;
+    if (!this.scoreLoading) void this.loadScore();
+    if (!this.buffers.size) return;
+    const now = this.context!.currentTime;
+    if (!this.stems.size) this.musicStartedAt = now;
+    // A late decode joins at the current beat, including after a mute or pause.
+    const offset = SCORE_PAD + (this.musicPosition + now - this.musicStartedAt) % SCORE_LENGTH;
+    let changed = false;
+    for (const [name, buffer] of this.buffers) {
+      if (this.stems.has(name)) continue;
+      const voice = this.mixer!.play(buffer, {
+        bus: 'music', level: 0, priority: 100, loop: true, offset,
+        loopStart: SCORE_PAD, loopEnd: SCORE_PAD + SCORE_LENGTH,
+      });
+      if (voice) { this.stems.set(name, voice); changed = true; }
     }
-    this.mixMusic();
+    if (changed) this.mixMusic();
   }
   private mixMusic(): void {
     if (!this.context) return;
-    const mix = clamp01((this.intensity - .20) / .65);
     const now = this.context.currentTime;
-    if (this.stems[0]) { this.stems[0].gain.gain.cancelAndHoldAtTime(now); this.stems[0].gain.gain.setTargetAtTime(Math.cos(mix * Math.PI / 2) * .62, now, 1.1); }
-    if (this.stems[1]) { this.stems[1].gain.gain.cancelAndHoldAtTime(now); this.stems[1].gain.gain.setTargetAtTime(Math.sin(mix * Math.PI / 2) * .56, now, 1.1); }
+    const pressure = clamp01((this.intensity - .08) / .77);
+    const drive = pressure * pressure * (3 - 2 * pressure);
+    const levels = this.scoreScene === 'menu' ? [1.32, .09]
+      : this.scoreScene === 'intermission' ? [.83, 0]
+      : [.88 - .34 * drive, .12 + .80 * drive];
+    for (const [index, name] of MUSIC_FILES.entries()) {
+      const gain = this.stems.get(name)?.gain.gain;
+      if (!gain) continue;
+      gain.cancelAndHoldAtTime(now);
+      gain.setTargetAtTime(levels[index], now, index === 1 && drive > .4 ? .33 : .56);
+    }
   }
   /** Prepare before the first playable frame. All authored enemy families are
    * included because conditions, reinforcements and summons can change the mix. */

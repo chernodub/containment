@@ -472,7 +472,10 @@ export function playUiCue(audio: UiAudio, cue: UiCue): void {
   if (hasAudioDirector(audio)) {
     if (audio.unlock && !audioGestures.has(audio)) {
       audioGestures.add(audio);
-      void audio.unlock().then(ok => {if (ok) audio.playUi(cue);});
+      void audio.unlock().then(ok => {
+        if (ok) audio.playUi(cue);
+        else audioGestures.delete(audio);
+      });
     } else audio.playUi(cue);
   } else if (!['hover', 'room-enter', 'low-health', 'ability-ready'].includes(cue)) audio.playUI?.();
 }
@@ -499,10 +502,14 @@ const capstoneCues = new WeakSet<DepthGame>();
 export const requestCapstoneCue = (game: DepthGame) => {capstoneCues.add(game);};
 type AudioLifecycleOptions = Readonly<{paused?: boolean; loading?: boolean}>;
 
-/** Publish actual transport state; passive menus keep UI live while their music is stopped. */
+/** Keep the same musical clock across the title, rooms and draft screens. */
 export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: AudioLifecycleOptions = {}): void {
-  const playing = game.status === 'playing';
-  if (playing && !options.paused && !options.loading && capstoneCues.delete(game)) playPresentationCue(audio, 'capstone-reveal');
+  // Keep the music and menu tails alive through room preparation. Defer
+  // encounter, reward and checkpoint edges until the room is ready.
+  const suspended = options.paused ?? (game.status === 'paused');
+  const paused = suspended || !!options.loading;
+  const playing = game.status === 'playing' && !options.loading;
+  if (playing && !paused && capstoneCues.delete(game)) playPresentationCue(audio, 'capstone-reveal');
   const boss = game.boss.snapshot;
   const intensity = playing ? Math.min(1, game.enemies.activeCount / 12 + (boss.active ? .3 : 0)) : 0;
   if (!hasAudioDirector(audio)) { audio.setMusicIntensity(intensity); return; }
@@ -516,16 +523,17 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
     playAlert?: (cue: AlertCue, pan?: number, distance?: number) => void;
     setBossPhase?: (phase: typeof boss.phase) => void;
   };
-  const paused = options.paused ?? !playing;
   // Preserve an already announced boss through user pause; defer its first edge until audible.
   const bossPresent = paused
     ? lifecycle.revision === game.roomRevision && lifecycle.boss && (playing || game.status === 'paused') && boss.active
     : playing && boss.active;
   const abilities = game.abilities.snapshot;
   const maximum = game.combat.mutationResources().maxHealth;
-  audio.setCombatState({intensity, boss: bossPresent, overdrive: playing && abilities.overdrive.active,
+  const scoreScene = playing ? 'combat' : game.status === 'menu' ? 'menu' : 'intermission';
+  audio.setCombatState({scoreScene, intensity, boss: bossPresent, overdrive: playing && abilities.overdrive.active,
+    walker: playing && !paused && !abilities.dashing ? game.player : undefined,
     danger: playing ? Math.max(0, Math.min(1, 1 - game.combat.snapshot.health / Math.max(1, maximum))) : 0,
-    hostileTimeScale: playing ? abilities.hostileTimeScale : 1, paused});
+    hostileTimeScale: playing ? abilities.hostileTimeScale : 1, paused: suspended});
   // Terminal stingers clear their own loops and must precede any whole-engine stop.
   if (lifecycle.status !== game.status && !paused) {
     if (game.status === 'dead') audio.playUi('death');
@@ -545,7 +553,7 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
     lifecycle.inRoom = true;
     if (playing && !paused) audio.playUi('room-enter');
   }
-  if (playing && !paused) transport.resumeMusic?.();
+  if (!suspended && game.status !== 'dead') transport.resumeMusic?.();
   else transport.pauseMusic?.();
   if (playing && !paused && boss.active) transport.setBossPhase?.(boss.phase);
   if (playing && !paused && transport.playAlert) {
