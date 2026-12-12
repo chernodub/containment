@@ -4,15 +4,37 @@ import {skinBoundsVertices, skinWeightLanes} from './ActorSkeletonScheduling';
 import {expandCorpseBounds} from './OriginalCreatureAnatomy';
 import {isAnatomicalBone} from './motion/AnatomicalFrost';
 import {getStaticColliderParts} from './StaticColliderParts';
-import RAPIER from '@dimforge/rapier3d-compat';
+import SIMD, {type Collider, type ImpulseJoint, type RevoluteImpulseJoint, type RigidBody, type World} from '@dimforge/rapier3d-simd-compat';
 import * as T from 'three';
 import type {ActorModel} from './models';
 import type {RoomTemplate} from '../game/roguelike/types';
 
 let ready=false,initializing:Promise<void>|undefined;
-export function initDeathPhysics(){return initializing??=RAPIER.init().then(()=>{ready=true;});}
+let RAPIER=SIMD;
+export function initDeathPhysics(){
+ return initializing??=initializeEngine();
+}
+
+async function initializeEngine(){
+ try{
+  await SIMD.init();
+ }catch(error){
+  // Keep the existing scalar solver available to browsers without Wasm SIMD.
+  if(!(error instanceof WebAssembly.CompileError))throw error;
+  const fallback=await import('@dimforge/rapier3d-compat');
+  await fallback.init();
+  // Same Rapier version and API. Private handles belong to separate
+  // packages, so select the whole module before creating any worlds.
+  RAPIER=fallback.default as unknown as typeof SIMD;
+ }
+ ready=true;
+}
 const PHYSICS_BUDGET_MS={high:1.5,low:1.0};
 const GROUPS=0x00020001,STATIC_GROUPS=0x00010002,STEP=1/120;
+// Round elapsed presentation time to the nearest physics tick. Starting
+// exactly on the boundary makes 8.3 / 8.4 ms callbacks alternate between
+// no movement and two solves. Keep the fractional remainder across frames.
+const INITIAL_PHASE=STEP/2;
 export const RAGDOLL_BUDGET={high:6,low:3} as const;
 const BODY_BUDGET={high:100,low:50} as const;
 /** Presentation bounds include solver-generated energy as well as the initial shot impulse. */
@@ -82,18 +104,18 @@ function fitSkin(root:T.Object3D,bones:T.Bone[]){
  return fits;
 }
 type BonePose={bone:T.Bone;position:T.Vector3;rotation:T.Quaternion;scale:T.Vector3;auto:boolean};
-type Part={bone:T.Bone;body:RAPIER.RigidBody;bindLinear:T.Matrix4;localAnchor?:T.Vector3};
+type Part={bone:T.Bone;body:RigidBody;bindLinear:T.Matrix4;localAnchor?:T.Vector3};
 type PoseNode={node:T.Object3D;part:Part|undefined};
-type RagdollRecord={skinFloorCheckAt?:number;model:ActorModel;cue:DeathCue;terminalTime:number;terminalPulse:number;parts:Part[];hierarchy:PoseNode[];joints:RAPIER.ImpulseJoint[];poses:BonePose[];age:number;holdTicks:number;settled:boolean;falling:boolean;fallSpeed:number;support:T.Vector3;supportLift:number;rootPosition:T.Vector3;anchor:T.Vector3;anchorOffset:T.Vector2};
+type RagdollRecord={skinFloorCheckAt?:number;model:ActorModel;cue:DeathCue;terminalTime:number;terminalPulse:number;parts:Part[];hierarchy:PoseNode[];joints:ImpulseJoint[];poses:BonePose[];age:number;holdTicks:number;settled:boolean;falling:boolean;fallSpeed:number;support:T.Vector3;supportLift:number;rootPosition:T.Vector3;anchor:T.Vector3;anchorOffset:T.Vector2};
 type AuthoredDeath={id:number;model:ActorModel;family:string;velocity:{x:number;z:number};cue:DeathCue;hold:number;age:number;duration:number;poses:BonePose[];rootPosition:T.Vector3;anchor:T.Vector3};
 type Room=Pick<RoomTemplate,'width'|'height'|'obstacles'|'boundary'|'voids'>;
 
 /** Presentation-only world. Never fed back into combat, navigation or mutation state. */
 export class DeathRagdolls {
- private world:RAPIER.World|undefined;
+ private world:World|undefined;
  private records=new Map<number,RagdollRecord>();
  private authored=new Map<number,AuthoredDeath>();
- private tier:'high'|'low'='high';private accumulator=0;
+ private tier:'high'|'low'='high';private accumulator=INITIAL_PHASE;
  private q=new T.Quaternion();private inverse=new T.Matrix4();private rigidWorld=new T.Matrix4();
  private stepEstimateMs=0;private elapsedMs=0;private physicsMs=0;private starts=0;private steps=0;private overflow=0;private subDeckRecoveries=0;
  private physicsVelocity={x:0,y:0,z:0};
@@ -115,14 +137,14 @@ export class DeathRagdolls {
    this.settleWithoutPhysics(id,death);
   }
  }
- private statics:RAPIER.Collider[]=[];
+ private statics:Collider[]=[];
  private fallLimit=-32;
  private supportRay=new RAPIER.Ray({x:0,y:0,z:0},{x:0,y:-1,z:0});
  private collisionMaterial=new T.MeshBasicMaterial({side:T.DoubleSide});
  setRoom(room:Room,world?:T.Object3D,stream?:InfiniteWorld){
   this.dispose();if(!ready)return;
   this.world=new RAPIER.World({x:0,y:-9.81,z:0});this.world.integrationParameters.numSolverIterations=12;
-  this.accumulator=0;this.elapsedMs=0;this.steps=0;this.starts=0;this.physicsMs=0;this.stepEstimateMs=0;this.overflow=0;this.subDeckRecoveries=0;
+  this.accumulator=INITIAL_PHASE;this.elapsedMs=0;this.steps=0;this.starts=0;this.physicsMs=0;this.stepEstimateMs=0;this.overflow=0;this.subDeckRecoveries=0;
   if(stream){this.refreshDeck(stream);return;}
   if(world){this.refreshStatic(world);return;}
   // Compatibility proxy only. Without rendered geometry furniture heights are
@@ -161,6 +183,11 @@ export class DeathRagdolls {
   if(!this.world)return;
   for(const c of this.statics)this.world.removeCollider(c,false);this.statics=[];
   this.fallLimit=-32;world.updateWorldMatrix(true,true);const partMatrix=new T.Matrix4();
+  // Room materials often span the entire deck. Separate broad-phase boxes
+  // make every falling limb visit dozens of unrelated triangle trees. Fit
+  // each original part first, then let Rapier index the room as one surface.
+  const surfaces:{position:T.BufferAttribute|T.InterleavedBufferAttribute;index:T.BufferAttribute|null;count:number}[]=[];
+  let vertexCount=0,indexCount=0;
   world.traverseVisible(o=>{
    if(!(o instanceof T.Mesh)||o instanceof T.SkinnedMesh||o.userData.ragdollCollision===false)return;
    const materials=Array.isArray(o.material)?o.material:[o.material];
@@ -174,17 +201,36 @@ export class DeathRagdolls {
     if((g.index?.count??g.getAttribute('position')?.count??0)>12288&&size.x<8&&size.z<8&&size.y>.15){
      const center=g.boundingBox!.getCenter(new T.Vector3());g.dispose();g=new T.BoxGeometry(size.x,size.y,size.z).translate(center.x,center.y,center.z);
     }
-    const pos=g.getAttribute('position');if(!pos){g.dispose();return;}
-    const vertices=new Float32Array(pos.count*3);for(let i=0;i<pos.count;i++){vertices[i*3]=pos.getX(i);vertices[i*3+1]=pos.getY(i);vertices[i*3+2]=pos.getZ(i);}
-    const index=g.index?new Uint32Array(g.index.array):Uint32Array.from({length:pos.count},(_,i)=>i);
-    if(index.length<3){g.dispose();return;}
-    this.statics.push(this.world!.createCollider(RAPIER.ColliderDesc.trimesh(vertices,index).setCollisionGroups(STATIC_GROUPS).setFriction(.8)));
+    const position=g.getAttribute('position'),index=g.index;
+    const count=index?.count??position?.count??0;
+    if(position&&count>=3){
+     // Never join an incomplete triangle to the following part.
+     const complete=count-count%3;
+     surfaces.push({position,index,count:complete});
+     vertexCount+=position.count;indexCount+=complete;
+    }
     g.dispose();
    };
    const parts=getStaticColliderParts(o);
    if(parts){for(const part of parts)add(part.geometry,partMatrix.multiplyMatrices(o.matrixWorld,part.matrix));}
    else if(o instanceof T.InstancedMesh){for(let i=0;i<o.count;i++){o.getMatrixAt(i,partMatrix);add(o.geometry,partMatrix.premultiply(o.matrixWorld));}}else add(o.geometry,o.matrixWorld);
   });
+  if(indexCount){
+   const vertices=new Float32Array(vertexCount*3),indices=new Uint32Array(indexCount);
+   let base=0,offset=0;
+   for(const {position,index,count} of surfaces){
+    if(position instanceof T.BufferAttribute && position.array instanceof Float32Array && position.itemSize===3){
+     vertices.set(position.array,base*3);
+    }else{
+     for(let i=0,v=base*3;i<position.count;i++){
+      vertices[v++]=position.getX(i);vertices[v++]=position.getY(i);vertices[v++]=position.getZ(i);
+     }
+    }
+    for(let i=0;i<count;i++)indices[offset++]=base+(index?index.getX(i):i);
+    base+=position.count;
+   }
+   this.statics.push(this.world.createCollider(RAPIER.ColliderDesc.trimesh(vertices,indices).setCollisionGroups(STATIC_GROUPS).setFriction(.8)));
+  }
   // Rapier 0.20 scene queries share the simulation broad phase. Publish changed
   // statics with a zero-duration step, without advancing existing bodies.
   const timestep=this.world.timestep;this.world.timestep=0;this.world.step();this.world.timestep=timestep;
@@ -227,7 +273,7 @@ export class DeathRagdolls {
     }
    }
   }
-  const parts:Part[]=[],joints:RAPIER.ImpulseJoint[]=[],mass=family==='brute'?3.5:family==='carrier'?1.8:1;
+  const parts:Part[]=[],joints:ImpulseJoint[]=[],mass=family==='brute'?3.5:family==='carrier'?1.8:1;
   const posture=DEATH_POSTURE[family]??DEATH_POSTURE.crawler;
   const lift=skipAuthored?0:cue==='frost'?.55:cue==='burn'?.08:cue==='acid'?.04:cue==='arc'?.45:posture.lift;
   // Attenuate before capping: native shotgun (12.75) and rocket (33.75)
@@ -262,7 +308,7 @@ export class DeathRagdolls {
    const other=parts.find(p=>p.bone===parent)??parts[0];
    const anchor=part.body.translation(),op=other.body.translation(),oq=other.body.rotation();
    const local=new T.Vector3(anchor.x-op.x,anchor.y-op.y,anchor.z-op.z).applyQuaternion(new T.Quaternion(oq.x,oq.y,oq.z,oq.w).invert());
-   const joint=this.world.createImpulseJoint(RAPIER.JointData.revolute(local,{x:0,y:0,z:0},{x:1,y:0,z:0}),other.body,part.body,true) as RAPIER.RevoluteImpulseJoint;
+   const joint=this.world.createImpulseJoint(RAPIER.JointData.revolute(local,{x:0,y:0,z:0},{x:1,y:0,z:0}),other.body,part.body,true) as RevoluteImpulseJoint;
    // Align both constraint frames in the captured world pose, then bound flexion.
    const childQ=part.body.rotation(),frame=new T.Quaternion(childQ.x,childQ.y,childQ.z,childQ.w).invert().multiply(new T.Quaternion(oq.x,oq.y,oq.z,oq.w));
    const axisFrame=new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI/2);joint.setFrameX1(axisFrame);joint.setFrameX2(frame.multiply(axisFrame));
@@ -312,7 +358,11 @@ export class DeathRagdolls {
     }
   }
   let active=false,falling=false;for(const r of this.records.values()){active ||= !r.settled;falling ||= r.falling;}
-  if(!active&&!falling)return;const start=performance.now(),delta=Math.min(dt,.05);
+  if(!active){
+   this.accumulator=INITIAL_PHASE;
+   if(!falling)return;
+  }
+  const start=performance.now(),delta=Math.min(dt,.05);
   if(active){
    const budget=PHYSICS_BUDGET_MS[this.tier];
    this.accumulator+=delta;
@@ -356,7 +406,7 @@ export class DeathRagdolls {
    }
    // Keep fractional time only. Busy frames never force a burst later.
    this.accumulator=Math.max(0,this.accumulator)%STEP;
-  }else this.accumulator=0;
+  }
   for(const r of this.records.values()){
    r.age+=delta;r.model.setDeathAge?.(r.age);if(r.falling){this.fall(r,delta);continue;}if(r.settled)continue;if(r.holdTicks>0)continue;this.apply(r);
    if(r.anchor.y<r.rootPosition.y-.85&&this.recoverSubDeck(r))continue;
@@ -525,5 +575,5 @@ export class DeathRagdolls {
   let error=0;for(const j of this.records.get(id)?.joints??[]){const a=j.body1(),b=j.body2(),qa=a.rotation(),qb=b.rotation();const va=new T.Vector3().copy(j.anchor1()).applyQuaternion(new T.Quaternion(qa.x,qa.y,qa.z,qa.w)).add(a.translation());const vb=new T.Vector3().copy(j.anchor2()).applyQuaternion(new T.Quaternion(qb.x,qb.y,qb.z,qb.w)).add(b.translation());error=Math.max(error,va.distanceTo(vb));}return error;
  }
  snapshot(contacts=false){let pairs=0;if(contacts&&this.world)for(const r of this.records.values())for(const part of r.parts)this.world.contactPairsWith(part.body.collider(0),()=>{pairs++;});let active=this.authored.size,falling=0,bodies=0,joints=0;for(const r of this.records.values()){if(!r.settled)active++;if(r.falling)falling++;bodies+=r.parts.length;joints+=r.joints.length;}return{active,falling,bodies,joints,settled:this.records.size+this.authored.size-active-falling,budget:RAGDOLL_BUDGET[this.tier],collisionGroups:GROUPS,staticColliders:(this.world?.colliders.len()??0)-bodies,stepMs:this.elapsedMs,physicsMs:this.physicsMs,starts:this.starts,contacts:pairs,steps:this.steps,overflow:this.overflow,subDeckRecoveries:this.subDeckRecoveries};}
- dispose(){for(const id of this.authored.keys())this.remove(id);for(const id of this.records.keys())this.remove(id);this.world?.free();this.world=undefined;this.statics=[];this.accumulator=0;this.elapsedMs=0;}
+ dispose(){for(const id of this.authored.keys())this.remove(id);for(const id of this.records.keys())this.remove(id);this.world?.free();this.world=undefined;this.statics=[];this.accumulator=INITIAL_PHASE;this.elapsedMs=0;}
 }
