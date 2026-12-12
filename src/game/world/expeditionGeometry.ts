@@ -78,7 +78,7 @@ function fitsBounds(bounds: Rect, point: Point, radius: number): boolean {
     && point.x + radius <= bounds.x + bounds.width && point.y + radius <= bounds.y + bounds.height;
 }
 
-function overlapsBlocker(point: Point, rect: Rect, radius: number, radiusSquared: number): boolean {
+export function overlapsBlocker(point: Point, rect: Rect, radius: number, radiusSquared: number): boolean {
   const dx = point.x - Math.max(rect.x, Math.min(rect.x + rect.width, point.x));
   const dy = point.y - Math.max(rect.y, Math.min(rect.y + rect.height, point.y));
   return radius === 0 ? dx === 0 && dy === 0 : dx * dx + dy * dy < radiusSquared;
