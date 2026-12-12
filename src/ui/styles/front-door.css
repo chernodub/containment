@@ -587,98 +587,6 @@
 /* =====================================================================
    Pause
    ===================================================================== */
-#overlay .panel.pause-panel {
-  width: min(1180px, 100%);
-  max-height: calc(100dvh - var(--pause-top) - var(--pause-bottom));
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  padding: 24px 32px 20px;
-}
-#overlay .pause-panel > .screen-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-}
-#overlay .pause-panel > .screen-heading h2 { margin: 0 0 12px; }
-#overlay .pause-panel .pause-location {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-  color: var(--muted);
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  letter-spacing: var(--tracking-eyebrow);
-  text-transform: uppercase;
-  font-variant-numeric: tabular-nums;
-}
-#overlay .pause-panel .pause-location svg { width: 14px; height: 14px; color: var(--accent); }
-
-/* Text tabs on a hairline baseline (§5.11). */
-#overlay .pause-panel .pause-tabs {
-  display: flex;
-  gap: 2px;
-  margin: 0 0 18px;
-  border-bottom: 1px solid var(--hairline);
-}
-#overlay .pause-panel .pause-tabs button {
-  position: relative;
-  min-height: var(--control-height);
-  margin-bottom: -1px;
-  padding: 10px 16px;
-  color: var(--muted);
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid transparent;
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  box-shadow: none;
-  font: 600 var(--text-md) / 1.2 var(--font-body);
-  text-transform: capitalize;
-  transition: color var(--motion-fast) var(--ease-out), background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
-}
-#overlay .pause-panel .pause-tabs button:hover { color: var(--text); background: var(--accent-wash); }
-#overlay .pause-panel .pause-tabs button[aria-selected='true'] {
-  color: var(--text-strong);
-  background: transparent;
-  border-bottom-color: var(--accent);
-  box-shadow: inset 0 -1px 0 var(--accent);
-}
-#overlay .pause-panel .pause-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-#overlay .pause-panel > :not(#pause-tabpanel) { flex-shrink: 0; }
-#overlay .pause-panel #pause-tabpanel { min-height: 0; overflow: auto; overscroll-behavior: contain; outline-offset: -2px; border-radius: var(--radius-sm); }
-
-/* Resume: portrait, sector coordinate and current objective. */
-#overlay .pause-panel .resume-content {
-  display: grid;
-  grid-template-columns: 128px 128px minmax(0, 1fr);
-  align-items: center;
-  gap: 24px;
-  padding: 12px 0 16px;
-}
-#overlay .pause-panel .resume-coordinate {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  color: var(--text-strong);
-  font: 600 48px / 1 var(--font-body);
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-#overlay .pause-panel .resume-coordinate > span { padding-bottom: 4px; color: var(--muted); font-size: 18px; letter-spacing: 0; }
-#overlay .pause-panel .resume-coordinate small {
-  display: block;
-  margin-top: 6px;
-  color: var(--subtle);
-  font: 600 10px var(--font-body);
-  letter-spacing: var(--tracking-eyebrow);
-}
-#overlay .pause-panel .resume-content h3 { margin: 0 0 6px; font-size: 22px; }
-#overlay .pause-panel .resume-content p { margin: 0 0 6px; color: var(--muted); font-size: var(--text-md); line-height: 1.5; }
-#overlay .pause-panel .resume-content p:empty { display: none; }
-#overlay .pause-panel .resume-content .resume-run-state { margin: 0 0 10px; color: var(--text); font-size: 15px; font-variant-numeric: tabular-nums; }
-
 /* Room record archive: quiet disclosure rows. */
 #overlay .pause-panel .room-record-archive {
   margin-top: 4px;
@@ -784,26 +692,6 @@
 #overlay .pause-panel .pause-difficulty p { flex-basis: 100%; margin: 0; color: var(--muted); font-size: var(--text-sm); }
 #overlay .pause-panel .pause-difficulty button { min-height: 32px; padding: 6px 12px; font-size: var(--text-sm); }
 
-#overlay .pause-panel .pause-footer {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--hairline);
-}
-#overlay .pause-panel .pause-footer #resume { min-width: 200px; min-height: var(--control-height-lg); margin: 0; padding: 12px 18px; font-size: 15px; }
-#overlay .pause-panel .pause-footer #menu { white-space: nowrap; }
-#overlay .pause-panel .pause-footer .screen-arrow { width: 18px; height: 18px; }
-#overlay .pause-panel .pause-footer .save-note {
-  max-width: 52%;
-  margin: 0 0 0 auto;
-  color: var(--subtle);
-  font-size: var(--text-xs);
-  line-height: 1.45;
-  text-align: right;
-}
-
 /* =====================================================================
    Compact tier: 1280×720 and other short desktop windows
    ===================================================================== */
@@ -847,16 +735,6 @@
   #overlay .rig-panel .rig-inspect[open] > summary { margin-bottom: 6px; }
 
   /* Pause */
-  #overlay .panel.pause-panel { padding: 18px 26px 16px; }
-  #overlay .pause-panel > .screen-heading h2 { margin: 0 0 8px; font-size: 26px; }
-  #overlay .pause-panel .pause-location { margin-bottom: 8px; }
-  #overlay .pause-panel .pause-tabs { margin-bottom: 12px; }
-  #overlay .pause-panel .pause-tabs button { min-height: 36px; padding: 8px 14px; }
-  #overlay .pause-panel #pause-tabpanel { min-height: 0; }
-  #overlay .pause-panel .resume-content { grid-template-columns: 104px 112px minmax(0, 1fr); gap: 18px; padding: 4px 0 10px; }
-  #overlay .pause-panel .resume-coordinate { font-size: 40px; }
-  #overlay .pause-panel .resume-content h3 { font-size: 20px; }
-  #overlay .pause-panel .resume-content p { font-size: var(--text-sm); margin-bottom: 4px; }
   #overlay .pause-panel .room-record-archive { padding-top: 10px; }
   #overlay .pause-panel .room-record-archive h3 { margin-bottom: 4px; font-size: 14px; }
   #overlay .pause-panel .room-record-archive details { margin-top: 4px; padding: 6px 10px; }
@@ -873,8 +751,6 @@
   #overlay .pause-panel .pause-weapon-detail p { font-size: var(--text-sm); margin-bottom: 6px; }
   #overlay .pause-panel .pause-difficulty { margin-top: 10px; }
   #overlay .pause-panel .pause-difficulty button { min-height: 30px; padding: 4px 10px; }
-  #overlay .pause-panel .pause-footer { margin-top: 10px; padding-top: 10px; }
-  #overlay .pause-panel .pause-footer #resume { min-height: var(--control-height); padding: 10px 16px; font-size: var(--text-md); }
 }
 
 @media (max-height: 650px) {

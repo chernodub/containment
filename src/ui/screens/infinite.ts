@@ -14,6 +14,15 @@ const arrow = () => icon('arrow','screen-arrow');
 export const randomArenaSeed = () => 1 + crypto.getRandomValues(new Uint32Array(1))[0] % 2147483647;
 const dailySeed = () => new Date().toISOString().slice(0, 10).replaceAll('-', '');
 
+function assistSwitch(id: string, label: string, enabled: boolean) {
+  return `<label><span class="settings-toggle"><input id="${id}" type="checkbox" ${enabled ? 'checked' : ''}><span class="settings-toggle__track" aria-hidden="true"></span></span>${label}</label>`;
+}
+
+export const assistToggles = (assists: InfiniteAssists) => `<div class="infinite-assists" role="group" aria-label="Optional assists">
+    ${assistSwitch('infinite-auto-fire', 'Auto-fire', assists.autoFire)}
+    ${assistSwitch('infinite-auto-cast', 'Auto-cast Q/F', assists.autoCast)}
+  </div>`;
+
 function controls(assists: InfiniteAssists) {
   return `<div class="infinite-instructions">
     <div class="infinite-controls">
@@ -21,10 +30,7 @@ function controls(assists: InfiniteAssists) {
       <span><kbd>Space</kbd> Aim assist</span><span><kbd>Shift</kbd> Dash</span>
       <span><kbd>Q</kbd><kbd>F</kbd> Powers</span><span><kbd>V</kbd> Overdrive</span>
     </div>
-    <div class="infinite-assists" role="group" aria-label="Optional assists">
-      <label><input id="infinite-auto-fire" type="checkbox" ${assists.autoFire ? 'checked' : ''}> Auto-fire</label>
-      <label><input id="infinite-auto-cast" type="checkbox" ${assists.autoCast ? 'checked' : ''}> Auto-cast Q/F</label>
-    </div>
+    ${assistToggles(assists)}
   </div>`;
 }
 
@@ -135,19 +141,13 @@ export class InfiniteSetup {
   }
 }
 
-export function infiniteRecap(run: InfiniteSnapshot, time: string, kills: number): string {
+function infiniteRecap(run: InfiniteSnapshot, time: string, kills: number): string {
   return `<div class="infinite-recap" data-element="${RIG_CATALOG[run.rig].element}">
     ${marinePortrait(run.rig)}
     <div><span class="eyebrow">${DIVISIONS[run.rig].short} · ${escapeHtml(run.arena)}</span><b>${time}</b><span>Seed <strong>${run.seed}</strong> · ${run.sectors} ${run.sectors===1?'area':'areas'} entered</span></div>
     <dl>${[['Wave', run.wave], ['Level', run.level], ['Kills', kills], ['Elites', run.elites]].map(([label, count]) => `<div><dt>${label}</dt><dd>${count}</dd></div>`).join('')}</dl>
   </div>`;
 }
-
-export const infiniteHowTo = (run: InfiniteSnapshot) => `<div class="infinite-how-to">
-  <p>Aim with the mouse and hold fire, or hold Space for assisted fire. New areas appear as you move.</p>
-  <p>Kill enemies and collect cyan shards for XP. Levels bring the same Caches and supply stops as the expedition. Pin a recipe in Loadout.</p>
-  <p>Follow the gold arrow to collect loose shards and restock a grenade. Elite kills collect shards, pay 40 CR and restore up to 15 HP.</p>
-  ${controls(run.assists)}</div>`;
 
 export function infiniteResults(run: InfiniteSnapshot, time: string, best: string, stats: RunStatsSnapshot, build: string): string {
   const fatal = stats.lastDamage;
