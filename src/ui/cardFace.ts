@@ -44,6 +44,7 @@ export const CARD_ICONS = {
   pin: svg('<path d="M12 17v5M8 3h8l-1.5 7 3.5 3.5H6L9.5 10z"/>'),
   close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   log: svg('<path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h3"/>'),
+  stagger: svg('<circle cx="12" cy="12" r="3.6"/><path d="M3 9c1.4 1.2 1.4 4.8 0 6M21 9c-1.4 1.2-1.4 4.8 0 6M6.6 6.5c1 1.6 1 9.4 0 11M17.4 6.5c-1 1.6-1 9.4 0 11"/>'),
   more: svg('<path d="M6 9l6 6 6-6"/>'),
 } as const;
 export type CardIcon = keyof typeof CARD_ICONS;

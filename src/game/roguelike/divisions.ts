@@ -607,7 +607,12 @@ export function rewardSource(id: RewardSourceId): RewardSourceDefinition {
 
 export const isTransformativeAugment = (id: MutationId): boolean => (TRANSFORMATIVE_AUGMENT_IDS as readonly string[]).includes(id);
 
-export function stationLinkChecklist(id: StationLinkId, build: BuildState, depth: number, tools: readonly string[] = build.stationCards ?? []) {
+/**
+ * The rows a link needs. `edition` names the dealing rules the rows are read under: from edition 11 Cold Crossing is only offered to
+ * a build that dashes with Frost Trail, so its chill row is that dash. Without an edition the rows are the ones a held card keeps
+ * for its whole run (any Cryogenics chill), so an older build still validates and pays.
+ */
+export function stationLinkChecklist(id: StationLinkId, build: BuildState, depth: number, tools: readonly string[] = build.stationCards ?? [], edition?: StationEdition) {
   if (id === ICE_STITCH.id) return iceStitchChecklist(build, depth, tools);
   const card = stationCard(id);
   if (card?.kind !== 'station-link') return [];
@@ -628,6 +633,9 @@ export function stationLinkChecklist(id: StationLinkId, build: BuildState, depth
       label = requirement.id === 'ricochet-rounds' ? 'Bank Shot fitted with Wall Bank' : 'Ball Lightning fitted with Dash Relay';
       met = build.mutations.includes(requirement.id) && handlingOf(build, requirement.id) === requirement.form &&
         !unmetRequirement(requirement.id, build);
+    } else if (id === 'cold-crossing' && edition !== undefined && edition >= 11 && !build.stationCards?.includes(id)) {
+      label = 'Frost Trail dash';
+      met = dashChillsLane(build);
     } else {
       label = DIVISIONS[requirement.division].short + ' ' + requirement.status;
       const ability = equippedAbilities(build).find(key => ABILITY_CATALOG[key].rig === requirement.division &&
@@ -659,9 +667,8 @@ export const dashChillsLane = (build: BuildState): boolean => {
 
 export function readyStationLinks(build: BuildState, depth: number, edition: StationEdition) {
   return stationLinks(edition).filter(link => !build.stationCards?.includes(link.id) &&
-    stationLinkChecklist(link.id, build, depth).every(item => item.met) &&
-    // From edition 11 Cold Crossing is dealt only to a dash that chills its own lane.
-    (edition < 11 || link.id !== 'cold-crossing' || dashChillsLane(build)));
+    // From edition 11 Cold Crossing is dealt only to a dash that chills its own lane (its checklist says so).
+    stationLinkChecklist(link.id, build, depth, build.stationCards ?? [], edition).every(item => item.met));
 }
 
 /** Cycle stock by sector in the new edition without changing an older receipt. */

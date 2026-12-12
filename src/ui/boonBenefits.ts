@@ -264,14 +264,15 @@ export function rewardCardModel(build: BuildState, offer: DraftOffer, depth: num
     const links=station.kind==='station-link'?[station.definition]:stationLinks(stationEdition).filter(link=>link.sources.some(source=>source===owner));
     const partner=station.kind==='station-link'&&station.definition.sources.find(id=>id!==owner);
     // A tool taken too late for any of its recipes is offered for what it does on its own: no checklist, no pairing hint.
-    const tooLate=!linked&&!stationLinks(stationEdition).some(link=>stationForLink(link)===owner&&recipeInTime(build,link.id,caches));
-    const checklists=tooLate?[]:links.map(link=>({name:link.name,afterPick:!linked,move:link.id==='return-round'&&linked?RETURN_ROUND_DETAILS:stationMove(link.id,build),rows:[...stationLinkChecklist(link.id,build,depth,linked?build.stationCards??[]:[...(build.stationCards??[]),definition.id])]})).sort((a,b)=>a.rows.filter(row=>!row.met).length-b.rows.filter(row=>!row.met).length).slice(0,1);
+    const tooLate=!linked&&!stationLinks(stationEdition).some(link=>stationForLink(link)===owner&&recipeInTime(build,link.id,caches,stationEdition));
+    const checklists=tooLate?[]:links.map(link=>({name:link.name,afterPick:!linked,move:link.id==='return-round'&&linked?RETURN_ROUND_DETAILS:stationMove(link.id,build),rows:[...stationLinkChecklist(link.id,build,depth,linked?build.stationCards??[]:[...(build.stationCards??[]),definition.id],stationEdition)]})).sort((a,b)=>a.rows.filter(row=>!row.met).length-b.rows.filter(row=>!row.met).length).slice(0,1);
     const rows=definition.stats.map(row=>({label:row.label,value:row.unit==='deg'?`${row.value}°`:format(row.value,row.unit),previous:'',gain:''}));
     const fit=definition.id==='return-round' ? getCardHandling(build,'piercing-rounds') : undefined;
     const parent=fit ? handlingStatRows('piercing-rounds',fit,rankOf(build,'piercing-rounds')).map(row=>({...row,label:`${HANDLING['piercing-rounds'][fit].name} · ${row.label}`}))
       : definition.id==='bank-warrant' && getCardHandling(build,'ricochet-rounds')==='a'
         ? handlingStatRows('ricochet-rounds','a',rankOf(build,'ricochet-rounds')).map(row=>({...row,label:`Wall Bank · ${row.label}`})) : [];
-    return {name:definition.name,description:stationMove(definition.id,build),summary:stationFace(definition.id,build),cost:'',swap:undefined,
+    const returnForm=build.handlingVariants?.['piercing-rounds']??'original';
+    return {name:definition.name,description:stationMove(definition.id,build),summary:stationFace(definition.id,build),faceKey:definition.id==='return-round'?`return-round:${returnForm}`:definition.id,cost:'',swap:undefined,
       checklists,
       offSource:source!==owner&&source!==partner,fixed:true,ability:undefined,boon:undefined,
       icon:STATION_GLYPHS[owner],division:stationSource(owner),partner:partner?(isStationId(partner)?stationSource(partner):DIVISIONS[partner]):undefined,stationPartnerGlyph:partner&&isStationId(partner)?STATION_GLYPHS[partner]:undefined,
@@ -305,6 +306,9 @@ export function rewardCardModel(build: BuildState, offer: DraftOffer, depth: num
   const order:readonly (readonly [string,string])[]|undefined=current?undefined:unlit?[['shove damage','shove now'],['detonation damage','after ignition']]:abilityId==='cryo-nova'?[['nova damage','nova damage'],['flash freeze','freezes for']]:undefined;
   const ledRows=order?[...order.flatMap(([label,shown])=>rows.filter(row=>row.label===label).map(row=>({...row,label:shown}))),...rows.filter(row=>!order.some(([label])=>label===row.label))]:rows;
   const plain=boonId?boonSummary(boonId,build):playerFacingText(ability?.summary??offer.key), summary=gain||unlit||plain;
+  // The authored face line follows what `summary` says: a Module level-up quotes its numbers, a held form quotes the form.
+  const heldForm=boonId&&isHandlingId(boonId)?getCardHandling(build,boonId):undefined;
+  const faceKey=gain?undefined:unlit?'flashfire:unlit':boonId&&twinRunways(boonId,build)?`${boonId}:twin`:heldForm?`${boonId}:${heldForm}`:boonId??abilityId;
   const description=table?.some(row=>row.scales)?plain:boonId?boonDescription(boonId,build):playerFacingText(ability?.description??plain);
   const hints=offerHints(build,offer,depth,installBonus,swapped);
   const swap=coreSwapModel(build,offer,depth);
@@ -316,7 +320,7 @@ export function rewardCardModel(build: BuildState, offer: DraftOffer, depth: num
   const offSource=!!source&&(source==='overclock'?offer.kind!=='overclock':offer.kind==='overclock'||(source!==offer.division&&source!==offer.partner));
   // A card none of whose numbers scale has no rarity to show: a pill reading Standard would promise an upgrade that cannot exist.
   const fixed=offer.kind!=='overclock'&&!scalable(offer);
-  return {name:ability?.name??(boon?fittedCardName(build,boon.id):offer.key),description,summary,cost,swap,checklists,offSource,fixed,ability,boon,
+  return {name:ability?.name??(boon?fittedCardName(build,boon.id):offer.key),description,summary,faceKey,cost,swap,checklists,offSource,fixed,ability,boon,
     icon:ability?.id??(boon?boonIcon(boon):'loadout'),division:DIVISIONS[offer.division],partner:offer.partner?DIVISIONS[offer.partner]:undefined,
     className:boonId&&boonMeta(boonId).resonant?'Resonant Cross-link':classes[offer.class],rarity:RARITIES[offer.tier],slot:offer.slot==='passive'?(offer.class==='crosslink'?'Combo':'No key'):SLOT_NAMES[offer.slot],
     keyCap:offer.slot==='passive'?'':SLOT_KEYS[offer.slot],rows:ledRows,inspectRows,hints:hints.filter(hint=>!swap||!['replaces','resonance'].includes(hint.kind))};

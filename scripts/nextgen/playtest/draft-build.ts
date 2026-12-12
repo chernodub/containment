@@ -11,7 +11,7 @@ export function describeDraftBuild(build: BuildState) {
         ...equippedAbilities(build).filter(id => !isNeutralAbility(id)).map(abilityKey),
         ...build.mutations,
     ].map(key => ({ key, ...rankOf(build, key) }));
-    const near=stationLinks(STATION_CATALOG_EDITION).filter(link=>!build.stationCards?.includes(link.id)&&stationLinkChecklist(link.id,build,Infinity).filter(row=>!row.met).length<=1);
+    const near=stationLinks(STATION_CATALOG_EDITION).filter(link=>!build.stationCards?.includes(link.id)&&stationLinkChecklist(link.id,build,Infinity,build.stationCards??[],STATION_CATALOG_EDITION).filter(row=>!row.met).length<=1);
     return {
         finalKit, ownedBoons, stationNear:near.map(link=>link.id), stationNearSources:[...new Set(near.flatMap(link=>link.sources.filter(isStationId)))], stationCards:build.stationCards??[], cryoChill:cryogenicsChillProvider(build)??null, handlingVariants: {...build.handlingVariants},
         full: !!(finalKit.dash && finalKit.tactical && finalKit.power && finalKit.overdrive),

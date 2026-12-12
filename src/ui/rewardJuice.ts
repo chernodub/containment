@@ -276,6 +276,14 @@ export function createRewardJuice({play, reduced = () => typeof matchMedia === '
     return null;
   };
 
+  /** A departing ghost keeps its frame, art and glyphs and loses every word: it never competes with the screen that replaces it. */
+  const hollow = (ghost: HTMLElement): void => {
+    ghost.querySelectorAll('.cf-top, .cf-meta, .cf-name, .cf-line, .cf-note, kbd, header, .handling-controls, .handling-inspect, .ho-text, .ho-tag, .screen-heading, .cache-sheet, .reward-footer, .credit-balance').forEach(node => node.remove());
+    const walker = document.createTreeWalker(ghost, NodeFilter.SHOW_TEXT), words: Text[] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) words.push(node as Text);
+    for (const node of words) node.remove();
+  };
+
   const ghostOf = (card: HTMLElement, box: DOMRect, transform: string): HTMLElement => {
     const ghost = document.createElement('div');
     ghost.className = `${card.className} rj-ghost`;
@@ -284,6 +292,7 @@ export function createRewardJuice({play, reduced = () => typeof matchMedia === '
     ghost.innerHTML = card.innerHTML;
     ghost.querySelectorAll('.boon-inspect-detail, .sr-only').forEach(node => node.remove());
     ghost.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
+    hollow(ghost);
     ghost.setAttribute('aria-hidden', 'true');
     ghost.style.cssText += `;position:fixed;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;margin:0;pointer-events:none;transform:${transform === 'none' ? 'none' : transform}`;
     return ghost;
@@ -329,6 +338,7 @@ export function createRewardJuice({play, reduced = () => typeof matchMedia === '
       ghost.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
       ghost.querySelectorAll('[inert]').forEach(node => node.removeAttribute('inert'));
       ghost.removeAttribute('inert');
+      hollow(ghost);
       ghost.setAttribute('aria-hidden', 'true');
       ghost.style.cssText += `;position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;margin:0;pointer-events:none`;
       stage.append(ghost);
@@ -434,6 +444,8 @@ export function createRewardJuice({play, reduced = () => typeof matchMedia === '
     colorVars(stage, info);
     chosen.classList.add('rj-chosen');
     chosen.dataset.rjGrade = info.grade;
+    // The screen that follows is already drawn under the ghosts: their frames thin out quickly so the glyph's flight reads alone.
+    stage.animate([{opacity: 1, offset: 0}, {opacity: 1, offset: .3}, {opacity: 0, offset: 1}], {duration: 300, fill: 'forwards', easing: 'ease-out'});
     others.forEach((ghost, i) => {
       ghost.classList.add('rj-fall');
       ghost.style.setProperty('--rj-spin', `${(i % 2 ? 1 : -1) * (3 + i * 2)}deg`);
