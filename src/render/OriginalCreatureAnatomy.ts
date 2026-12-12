@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {skinWeightLanes} from './ActorSkeletonScheduling';
+import {prepareSkinBounds, skinBoundsVertices, skinWeightLanes} from './ActorSkeletonScheduling';
 import {wardenMawSpill} from './WardenMawSpill';
 import {AnatomicalFrost} from './motion/AnatomicalFrost';
 
@@ -133,6 +133,7 @@ export function prepareOriginalCreature(root: T.Object3D): boolean {
     const authoredShape = materials.some(material => material.userData.authoredActorFinish);
     if (!rank || (!authoredShape && !materials.some(material => material.userData.k11Original))) return;
     found = true;
+    prepareSkinBounds(object.geometry);
     prepareEmissionRegions(object, rank, authoredShape);
     if(!authoredShape && object.userData.k11Family!=='brute')prepareBroodInk(object.geometry);
     object.visible = rank === 'base';
@@ -166,7 +167,11 @@ function fitSkinBounds(mesh: T.SkinnedMesh, bounds: T.Box3, sphere?: T.Sphere): 
       (rankBoneMatrices[i] ??= new T.Matrix4()).multiplyMatrices(bones[i].matrixWorld, boneInverses[i]);
     }
   }
-  for (let index = 0; index < positions.count; index++) {
+  // Keep the original accumulation order for Three's expanding sphere.
+  const vertices = standardSkin && !sphere ? skinBoundsVertices(mesh.geometry) : undefined;
+  const count = vertices?.length ?? positions.count;
+  for (let iVertex = 0; iVertex < count; iVertex++) {
+    const index = vertices ? vertices[iVertex] : iVertex;
     if (standardSkin) {
       rankBindVertex.set(positions.getX(index), positions.getY(index), positions.getZ(index), 1).applyMatrix4(mesh.bindMatrix);
       point.set(0, 0, 0);

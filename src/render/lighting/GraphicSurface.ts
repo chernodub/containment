@@ -114,6 +114,22 @@ const safeNormalBegin = ShaderChunk.normal_fragment_begin
   .replace('normalize( cross( fdx, fdy ) )', 'graphicSafeNormalize( cross( fdx, fdy ), vec3( 0.0, 0.0, 1.0 ) )')
   .replace('normalize( vNormal )', 'graphicSafeNormalize( vNormal, vec3( 0.0, 0.0, 1.0 ) )');
 
+// All five PCF taps use the same per-pixel rotation. Leave the kernel radii
+// and golden angles constant so only that rotation needs sin/cos at runtime.
+const rotatedShadowKernel = ShaderChunk.shadowmap_pars_fragment.replace(
+  /float theta = float\( sampleIndex \) \* goldenAngle \+ phi;\s*return vec2\( cos\( theta \), sin\( theta \) \) \* r;/,
+  `float theta = float(sampleIndex) * goldenAngle;
+   vec2 axis = vec2(cos(phi), sin(phi));
+   return mat2(axis, vec2(-axis.y, axis.x)) * (vec2(cos(theta), sin(theta)) * r);`,
+);
+
+// All gameplay point and spot lights use inverse-square attenuation.
+// Retain the general response for any other exponent.
+const localAttenuation = ShaderChunk.lights_pars_begin.replace(
+  'pow( lightDistance, decayExponent )',
+  '(decayExponent == 2.0 ? lightDistance * lightDistance : pow(lightDistance, decayExponent))',
+);
+
 // Every direct GGX lobe and both indirect multiscatter lobes use the
 // same view angle and roughness. Leave clearcoat's separate sample alone.
 const physicalResponse = ShaderChunk.lights_physical_pars_fragment
@@ -204,6 +220,8 @@ function compactPointLoop(loop: string, poolResponse: string): string {
 }
 function litSurface(source: string, graphic: boolean): string {
   return pointRangeShader + 'vec2 graphicViewDFG;\n' + source
+      .replace('#include <shadowmap_pars_fragment>', rotatedShadowKernel)
+      .replace('#include <lights_pars_begin>', localAttenuation)
       .replace('#include <lights_physical_pars_fragment>', graphic ? directResponse : physicalResponse)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         vec3 graphicView = isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition);

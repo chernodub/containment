@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {prepareSkinBounds, skinBoundsVertices} from '../ActorSkeletonScheduling';
 
 const BANDS=160,STEP=.05,STRIDE=6;
 
@@ -77,27 +78,26 @@ export class DrawnMarineEnvelope {
     let cache=this.skinCaches.get(mesh);
     if(!cache||cache.skeleton!==mesh.skeleton||cache.geometry!==geometry||cache.position!==position||cache.joints!==joints||cache.weights!==weights||
       cache.positionVersion!==position.version||cache.jointsVersion!==joints.version||cache.weightsVersion!==weights.version||!cache.bindMatrix.equals(mesh.bindMatrix)){
-      const bound=new Float64Array(position.count*3),offsets=new Uint32Array(position.count*4);
-      const starts=new Uint32Array(position.count+1),influences=new Float64Array(position.count*4),weightSums=new Float64Array(position.count);
-      const bones=new Set<number>(),seen=new Set<string>(),islands=new Map<number,number[]>();
+      // Reuse the same seam index as corpse fitting when a suit or rig first
+      // enters the frame. Mesh-specific bind and camera transforms stay here.
+      prepareSkinBounds(geometry);
+      const vertices=skinBoundsVertices(geometry),capacity=vertices?.length??position.count;
+      const bound=new Float64Array(capacity*3),offsets=new Uint32Array(capacity*4);
+      const starts=new Uint32Array(capacity+1),influences=new Float64Array(capacity*4),weightSums=new Float64Array(capacity);
+      const bones=new Set<number>(),islands=new Map<number,number[]>();
       let next=0,count=0;
-      for(let i=0;i<position.count;i++){
+      for(let v=0;v<capacity;v++){
+        const i=vertices?vertices[v]:v;
         this.vertex.fromBufferAttribute(position,i).applyMatrix4(mesh.bindMatrix);
-        // UV/normal seams duplicate vertices without changing their drawn
-        // positions. Equal bind points and ordered influences add identical
-        // points to the envelope in every pose.
-        let key=`${this.vertex.x}/${this.vertex.y}/${this.vertex.z}`,total=0;
+        let total=0;
         const first=next;
         for(let j=0;j<4;j++){
           const bone=joints.getComponent(i,j),weight=weights.getComponent(i,j);
           if(bone<0||bone>=mesh.skeleton.bones.length||bone>65535)return false;
           total+=weight;
           if(weight===0)continue;
-          key+=`/${bone}/${weight}`;
           offsets[next]=bone*12;influences[next++]=weight;
         }
-        if(seen.has(key)){next=first;continue;}
-        seen.add(key);
         for(let j=first;j<next;j++)bones.add(offsets[j]/12);
         if(next===first+1 && influences[first]===1){
           const offset=offsets[first];

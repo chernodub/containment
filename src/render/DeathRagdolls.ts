@@ -1,6 +1,6 @@
 import type {InfiniteWorld} from './world/InfiniteWorld';
 import {identityRoleVisible} from './ActorIdentity';
-import {skinWeightLanes} from './ActorSkeletonScheduling';
+import {skinBoundsVertices, skinWeightLanes} from './ActorSkeletonScheduling';
 import {expandCorpseBounds} from './OriginalCreatureAnatomy';
 import {isAnatomicalBone} from './motion/AnatomicalFrost';
 import {getStaticColliderParts} from './StaticColliderParts';
@@ -66,7 +66,9 @@ function fitSkin(root:T.Object3D,bones:T.Bone[]){
   const transforms=o.skeleton.bones.map((b,i)=>worldBind.clone().multiply(b.matrixWorld).multiply(o.skeleton.boneInverses[i]).multiply(o.bindMatrix));
   const point=new T.Vector3(),source=new T.Vector3(),roles=o.geometry.getAttribute('identityRole');
   const anatomy=o.material instanceof T.ShaderMaterial?o.material.uniforms:undefined;
-  for(let i=0;i<positions.count;i++){
+  const vertices=skinBoundsVertices(o.geometry),count=vertices?.length??positions.count;
+  for(let v=0;v<count;v++){
+   const i=vertices?vertices[v]:v;
    if(roles&&anatomy&&!identityRoleVisible(roles.getX(i),anatomy.identityElite.value,anatomy.identityChampion.value,anatomy.identityOpening.value,anatomy.identityDeath.value>.5))continue;
    source.fromBufferAttribute(positions,i);
    for(let slot=0;slot<lanes;slot++){
@@ -95,6 +97,8 @@ export class DeathRagdolls {
  private q=new T.Quaternion();private inverse=new T.Matrix4();private rigidWorld=new T.Matrix4();
  private stepEstimateMs=0;private elapsedMs=0;private physicsMs=0;private starts=0;private steps=0;private overflow=0;private subDeckRecoveries=0;
  private physicsVelocity={x:0,y:0,z:0};
+ private physicsPosition={x:0,y:0,z:0};
+ private physicsRotation={x:0,y:0,z:0,w:1};
  private skinFloorBounds=new T.Box3();
  setQuality(tier:'high'|'low'){
   this.tier=tier;
@@ -420,13 +424,18 @@ export class DeathRagdolls {
   r.model.root.updateWorldMatrix(true,false);
   for(const {node,part:p} of r.hierarchy){
    if(p){
-    const position=p.body.translation(),rotation=p.body.rotation(),parent=node.parent!;
+    const rotation=p.body.rotation(this.physicsRotation),parent=node.parent!;
     this.inverse.copy(parent.matrixWorld).invert();
     // Nonuniform fitted skins introduce shear below rotated parents. A TRS
     // decomposition loses that shear and lets rendered skin escape its fitted
     // physics proxies. Retain the exact captured linear map under rigid motion.
     this.rigidWorld.makeRotationFromQuaternion(this.q.set(rotation.x,rotation.y,rotation.z,rotation.w));
-    this.rigidWorld.setPosition(position.x,position.y,position.z);
+    // Connected limbs restore their local anchor below. Only independent
+    // parts need a translation from the physics world.
+    if(!p.localAnchor){
+     const position=p.body.translation(this.physicsPosition);
+     this.rigidWorld.setPosition(position.x,position.y,position.z);
+    }
     node.matrix.multiplyMatrices(this.inverse,this.rigidWorld).multiply(p.bindLinear);
     // Keep physics orientation and the captured shear/scale, but attach a
     // connected child at its captured local joint. Frost islands deliberately
@@ -438,7 +447,7 @@ export class DeathRagdolls {
    // matrix to follow the already updated parent while retaining their locals.
    node.matrixWorldNeedsUpdate=true;node.updateWorldMatrix(false,false);
   }
-  const first=r.parts[0].body.translation();
+  const first=r.parts[0].body.translation(this.physicsPosition);
   r.anchor.set(first.x+r.anchorOffset.x,first.y,first.z+r.anchorOffset.y);
  }
  private cacheSupport(r:RagdollRecord){
