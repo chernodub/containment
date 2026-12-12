@@ -5,6 +5,7 @@
 import type {AbilityId} from '../game/abilities/contract';
 import {isNewHandling, suppliesPart, type DraftOffer} from '../game/roguelike/cacheDraft';
 import {abilityKey} from '../game/roguelike/divisions';
+import {expeditionDealerEdition} from '../game/roguelike/expedition';
 import {HANDLING, type HandlingId} from '../game/roguelike/handlingVariants';
 import {isStationLinkId, stationForLink, stationLinks, STATION_CATALOG_EDITION, STATIONS, type StationLinkId} from '../game/roguelike/stations';
 import type {DepthGame} from '../DepthGame';
@@ -93,5 +94,5 @@ export function repeatMark(game: DepthGame, offer: DraftOffer): RepeatMark | und
     return {kind: 'goal', label: `Your Repeat · fit ${HANDLING[subject][fit].name}`};
   const link = stationLinks(STATION_CATALOG_EDITION).find(item => item.id === recipe);
   if (link && offer.station === STATIONS[stationForLink(link)].tool) return {kind: 'step', label: 'For your Repeat'};
-  return suppliesPart(build, offer, recipe, game.node.depth) ? {kind: 'step', label: 'For your Repeat'} : undefined;
+  return suppliesPart(build, offer, recipe, game.node.depth, expeditionDealerEdition(game.expedition)) ? {kind: 'step', label: 'For your Repeat'} : undefined;
 }

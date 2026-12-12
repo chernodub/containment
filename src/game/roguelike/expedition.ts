@@ -112,7 +112,7 @@ export function expeditionCacheStep(expedition:Expedition):CacheStep|null {
   if(run.phase!=='reward'||run.bonusDraft||!signal||signal.depth!==node.depth||signal.source!==expeditionRewardSource(expedition))return null;
   if(signal.part){
     const link=signal.part;
-    return {link,stage:'part',card:expeditionRewardOffers(expedition).find(offer=>suppliesPart(build,offer,link,node.depth))?.key};
+    return {link,stage:'part',card:expeditionRewardOffers(expedition).find(offer=>suppliesPart(build,offer,link,node.depth,signal.stationEdition??dealEdition(run)))?.key};
   }
   const shown=Object.entries(run.followUps??{}).find(([,depth])=>depth===node.depth),parsed=shown&&parseFollowUpKey(shown[0]);
   if(!parsed||parsed.stage==='part')return null;
@@ -165,7 +165,7 @@ function installBonusRun(expedition:Expedition,offer:DraftOffer,build:BuildState
   const source=expeditionRewardSource(expedition);
   // A card that says "pick again" is always paid: when the swap spends the source, the bonus Cache fills from the fallback pools.
   if(!source||source==='overclock'||isStationId(source))return;
-  const next:RunState={...run,bonusDraft:true,...(reason?{bonusDraftReason:reason}:{}),...(reason==='lockout'&&cost&&cost!=='lockout'?{bonusDraftCost:cost,...(run.signal?.wagerRule?{wagerRule:1 as const}:{})}:{}),draftRoll:0,supportDraftFromRoll:0,moduleDraftFromRoll:0,handlingDraftFromRoll:0,...(seen?{installPrototypeSeen:true as const}:{}),signal:{depth:node.depth,source:reason==='lockout'?'overclock':source}};
+  const next:RunState={...run,bonusDraft:true,dealerEdition:dealEdition(run) as 10|11,...(reason?{bonusDraftReason:reason}:{}),...(reason==='lockout'&&cost&&cost!=='lockout'?{bonusDraftCost:cost,...(run.signal?.wagerRule?{wagerRule:1 as const}:{})}:{}),draftRoll:0,supportDraftFromRoll:0,moduleDraftFromRoll:0,handlingDraftFromRoll:0,...(seen?{installPrototypeSeen:true as const}:{}),signal:{depth:node.depth,source:reason==='lockout'?'overclock':source}};
   if(expeditionRewardOffers({...expedition,run:next,build}).length)return next;
 }
 /**
@@ -205,11 +205,13 @@ export function expeditionPartPreview(expedition:Expedition,key?:string,decision
   if(followUp?.stage!=='part')return null;
   const target=expedition.run.phase==='starting-boon'?currentNode(expedition):nextNode(expedition)!;
   const build=buildAfterPick(expedition,key,decision);
-  const offer=reservedPart(build,{seed:offerSeed({...expedition,run:{...expedition.run,currentNodeId:target.id}}),depth:target.depth},followUp.link);
+  const offer=reservedPart(build,{seed:offerSeed({...expedition,run:{...expedition.run,currentNodeId:target.id}}),depth:target.depth},followUp.link,dealEdition(expedition.run));
   return offer?{offer,build,depth:target.depth,link:followUp.link}:null;
 }
-/** The edition the next Cache is dealt under. A run keeps the edition of its last recorded Cache, so a save made under 10 keeps dealing as 10 did. */
-const dealEdition=(run:RunState):StationEdition=>run.signal?.stationEdition===10?10:STATION_CATALOG_EDITION;
+/** The edition the next Cache is dealt under: the run's own stamp, else the signal of a save made before the stamp (10 keeps dealing as 10 did). */
+const dealEdition=(run:RunState):StationEdition=>run.dealerEdition??(run.signal?.stationEdition===10?10:STATION_CATALOG_EDITION);
+/** The dealing rules this run's Caches follow (10 or 11), for the screens that name what a Cache will offer. */
+export const expeditionDealerEdition=(expedition:Expedition):StationEdition=>dealEdition(expedition.run);
 function expeditionSignalOffer(expedition:Expedition,key?:string,decision=heldDecision(expedition,key),deal=false):SignalOffer {
   const {run}=expedition,starting=run.phase==='starting-boon',none:SignalOffer={options:Object.freeze([])};
   if(run.version!==3||!starting&&run.phase!=='reward')return none;
@@ -290,14 +292,14 @@ function requireHazard(expedition:Expedition,signal:RewardSourceId|undefined,key
 /** Leaves the reward with the chosen signal recorded for the room ahead; a stale signal never survives. */
 function withSignal(run:RunState,signal:RewardSourceId|undefined,offered:SignalOffer,depth:number,wager:HazardWager|null,build:BuildState,edition:StationEdition=dealEdition(run)):RunState {
   const {signal:_stale,...rest}=run;
-  if(signal===undefined)return rest;
+  if(signal===undefined)return {...rest,dealerEdition:edition as 10|11};
   if(!offered.options.includes(signal))throw new Error('Signal is not available');
   const stationKey=isStationId(signal)?stationStock(signal,build,depth,edition,run.recipePin):undefined;
   // The follow-up is spent once it has been put to the player, whichever signal they take.
   const {followUp}=offered;
   const followUps=followUp?{followUps:{...run.followUps,[followUpKey(followUp.link,followUp.stage)]:depth}}:{};
   const part=followUp?.stage==='part'&&followUp.source===signal?{part:followUp.link}:{};
-  return {...rest,...followUps,signal:{depth,source:signal,...part,stationEdition:edition,...(run.recipePin&&edition>=6?{recipePin:run.recipePin}:{}),...(stationKey?{stationKey}:{}),...(wager?{wagerRule:1 as const,hazard:wager.cost==='hits'?true as const:wager.cost,...(wager.reward!==wager.cost?{reward:wager.reward}:{})}:{})}};
+  return {...rest,dealerEdition:edition as 10|11,...followUps,signal:{depth,source:signal,...part,stationEdition:edition,...(run.recipePin&&edition>=6?{recipePin:run.recipePin}:{}),...(stationKey?{stationKey}:{}),...(wager?{wagerRule:1 as const,hazard:wager.cost==='hits'?true as const:wager.cost,...(wager.reward!==wager.cost?{reward:wager.reward}:{})}:{})}};
 }
 export function rerollCost(expedition:Expedition):number{if((expedition.run.rerollTokens??0)>0)return 0;return 75*((expedition.run.draftRoll??0)+1)+currentNode(expedition).depth*10;}
 export function rerollExpedition(expedition:Expedition):Expedition{

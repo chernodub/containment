@@ -341,6 +341,16 @@ body[data-inspect='true'] #overlay .draft-panel.cf-cache .choice-card:is(:hover,
 }
 #overlay .cf-chip .icon { width: 22px; height: 22px; }
 #overlay .cf-chip b { color: #f6fbff; font-variant-numeric: tabular-nums; }
+#overlay :is(.cf-chip, .cf-repeat) .cf-part { display: inline-flex; align-items: center; gap: 3px; color: var(--part, #dbe7ef); }
+#overlay :is(.cf-chip, .cf-repeat) .cf-part :is(.icon, .cf-i) { width: 20px; height: 20px; }
+#overlay :is(.cf-chip, .cf-repeat) .cf-part b { color: #f6fbff; font-variant-numeric: tabular-nums; }
+#overlay .cf-chip[data-mixed] { gap: 8px; }
+#overlay .cf-chip .cf-part:first-of-type { padding-left: 2px; }
+#overlay :is(.cf-chip, .cf-repeat) .cf-part[data-outcome="freeze"], #overlay :is(.cf-chip, .cf-repeat) .cf-part[data-outcome="chill"] { --part: #7fd6ff; }
+#overlay :is(.cf-chip, .cf-repeat) .cf-part[data-outcome="burn"] { --part: #ff7a2e; }
+#overlay :is(.cf-chip, .cf-repeat) .cf-part[data-outcome="shock"] { --part: #b79cff; }
+#overlay :is(.cf-chip, .cf-repeat) .cf-part[data-outcome="hit"] { --part: #b8c5cc; }
+#overlay .cf-repeat .cf-parts { display: inline-flex; align-items: center; gap: 8px; margin-left: 10px; vertical-align: middle; }
 #overlay .room-record .record-credit, #overlay .room-record .record-payments { margin: 0 0 4px; }
 
 /* ---------- Endings: headline, first payments, one Repeat, actions, one disclosure ---------- */
@@ -357,6 +367,7 @@ body[data-inspect='true'] #overlay .draft-panel.cf-cache .choice-card:is(:hover,
 #overlay .cf-repeat[aria-pressed="true"] { border-color: #ecf8ff; background: #17384a; box-shadow: 0 0 14px #e8fbff44; }
 #overlay .debrief-panel.cf-ending .result-details > summary { color: #c3d0db; font-size: clamp(15px, 1.1vw, 20px); }
 #overlay .debrief-panel.cf-ending .result-details > summary::before { display: none; }
+#overlay .debrief-panel.cf-ending .result-details > summary > kbd { margin-left: 8px; }
 #overlay .debrief-panel.cf-ending .result-details > summary .cf-i { width: 20px; height: 20px; transition: transform 140ms ease-out; }
 #overlay .debrief-panel.cf-ending .result-details[open] > summary .cf-i { transform: rotate(180deg); }
 #overlay .debrief-panel.cf-ending .debrief-recipe-more { margin-top: 10px; }
@@ -366,3 +377,56 @@ body[data-inspect='true'] #overlay .draft-panel.cf-cache .choice-card:is(:hover,
 
 /* The completion ending is centred, so its single Repeat button and first-payment icons centre with it. */
 #overlay .debrief-panel.cf-ending[data-outcome='complete'] :is(.debrief-recipe-actions, .record-first-payment) { justify-content: center; }
+
+/* ---------- Very short desktop windows (a small browser window, 480 x 270 and up) ----------
+   The decision is the key, the name and the rarity of every card, and the form choice's two forms with Back and Details.
+   The illustration shrinks first, then goes; the clear banner keeps only its payment icons; nothing needs a scroll. */
+@media (max-height: 560px) {
+  #overlay .panel.draft-panel.cf-cache { padding: 10px 14px; }
+  #overlay .panel.draft-panel.cf-cache > .screen-heading { margin-bottom: 6px; padding-bottom: 4px; align-items: center; }
+  #overlay .panel.draft-panel.cf-cache > .screen-heading h2 { margin: 0; font-size: 20px; }
+  #overlay .panel.draft-panel.cf-cache > .screen-heading .eyebrow { display: inline; margin: 0 8px 0 0; }
+  #overlay .panel.draft-panel.cf-cache .credit-balance { transform: scale(.82); transform-origin: right center; }
+  #overlay .panel.draft-panel.cf-cache .room-record { min-height: 28px; margin-bottom: 4px; padding: 2px 8px; }
+  #overlay .panel.draft-panel.cf-cache .room-record .cf-chip { height: 26px; }
+  #overlay .panel.draft-panel.cf-cache .choice-grid { gap: 8px; padding-top: 2px; }
+  #overlay .panel.draft-panel.cf-cache .choice-card { padding-bottom: 6px; }
+  #overlay .panel.draft-panel.cf-cache .cf-art .reward-art { height: clamp(28px, 13vh, 96px); }
+  #overlay .panel.draft-panel.cf-cache .cf-art .division-art > .ability-vignette { transform: none; }
+  #overlay .panel.draft-panel.cf-cache .cf-name h3 { font-size: clamp(16px, 4.2vh, 24px); }
+  #overlay .panel.draft-panel.cf-cache .cf-line { padding-top: 2px; font-size: 12px; line-height: 1.2; }
+  #overlay .panel.draft-panel.cf-cache .cf-footer { margin-top: 6px; padding-top: 6px; gap: 8px; }
+  #overlay .panel.draft-panel.cf-cache .cf-btn { min-height: 30px; padding: 2px 10px; gap: 6px; font-size: 13px; }
+  #overlay .panel.draft-panel.cf-cache .cf-btn .cf-i { width: 18px; height: 18px; }
+  #overlay .panel.draft-panel .cf-handling { gap: 8px; }
+  #overlay .panel.draft-panel .cf-handling header h2 { font-size: 20px; }
+  #overlay .panel.draft-panel .cf-handling .handling-option { min-height: 0; gap: 6px; padding: 12px 10px 8px; }
+  #overlay .panel.draft-panel .cf-handling .ho-icon { width: clamp(40px, 17vh, 110px); }
+  #overlay .panel.draft-panel .cf-handling .ho-text strong { font-size: clamp(15px, 3.6vh, 26px); }
+  #overlay .panel.draft-panel .cf-handling .ho-text > span { font-size: clamp(11px, 2.6vh, 16px); line-height: 1.2; }
+}
+@media (max-height: 420px) {
+  /* The illustration is dropped; the icon badges (swap, Repeat, bonus, cost) stay as a row of their own. */
+  #overlay .panel.draft-panel.cf-cache .cf-art { margin: 0 8px; overflow: visible; }
+  #overlay .panel.draft-panel.cf-cache .cf-art .reward-art { display: none; }
+  #overlay .panel.draft-panel.cf-cache .cf-badges { position: static; padding: 2px 0 0; gap: 4px; }
+  #overlay .panel.draft-panel.cf-cache .cf-badge { height: 20px; min-width: 20px; border-radius: 10px; }
+  #overlay .panel.draft-panel.cf-cache .cf-badge .cf-i { width: 12px; height: 12px; }
+  #overlay .panel.draft-panel.cf-cache .cf-top { padding: 6px 8px 4px; gap: 6px; }
+  #overlay .panel.draft-panel.cf-cache .cf-top .division-band { font-size: 10px; letter-spacing: .06em; }
+  #overlay .panel.draft-panel.cf-cache .cf-key { padding: 1px 6px; font-size: 11px; min-width: 24px; }
+  #overlay .panel.draft-panel.cf-cache .cf-meta { padding: 4px 10px 0; gap: 6px; font-size: 10px; }
+  #overlay .panel.draft-panel.cf-cache .cf-name { padding: 1px 10px 0; }
+  #overlay .panel.draft-panel.cf-cache .cf-line { padding: 2px 10px 0; font-size: 11px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  #overlay .panel.draft-panel.cf-cache .room-record .record-title { display: none; }
+  #overlay .panel.draft-panel.cf-cache .room-record:not(:has(.cf-chip)) { display: none; }
+  #overlay .panel.draft-panel.cf-cache > .screen-heading > div { display: flex; align-items: baseline; gap: 8px; }
+  #overlay .panel.draft-panel.cf-cache > .screen-heading h2 { font-size: 17px; }
+  #overlay .panel.draft-panel.cf-cache .cf-class { display: none; }
+  #overlay .panel.draft-panel.cf-cache .cf-meta { justify-content: flex-start; }
+  #overlay .panel.draft-panel.cf-cache .cf-meta .cf-rarity { letter-spacing: .02em; font-size: 10px; }
+  #overlay .panel.draft-panel.cf-cache .cf-pips { gap: 3px; }
+  #overlay .panel.draft-panel.cf-cache .cf-pips i { width: 6px; height: 6px; }
+  #overlay .panel.draft-panel.cf-cache .credit-balance { transform: scale(.7); }
+  #overlay .panel.draft-panel .cf-handling .handling-option > kbd { left: 6px; top: 6px; }
+}

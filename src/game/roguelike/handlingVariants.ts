@@ -52,7 +52,7 @@ export const HANDLING: Readonly<Record<HandlingId, HandlingSpec>> = Object.freez
     {name: 'Center Pull', line: 'Throw into the middle of a pack to pull enemies together before the blast.', n: {radius: 150, pullRadius: 260, pullCap: 150}},
     {name: 'Lane Pull', line: 'Throw past the front enemy to drag the file into the blast.', n: {radius: 150, laneLength: 325, laneHalfWidth: 96, pullCap: 225}}),
   'shattershot': spec('Break ice by focused fire or by a dash or slam.',
-    {name: 'Focus Break', line: 'Keep shooting one chilled enemy until its ice breaks.', n: {streak: 3, streakGap: 1000, direct: 88, area: 29, radius: 68, targets: 4}},
+    {name: 'Focus Break', line: 'Keep shooting one chilled enemy until its ice breaks.', n: {streak: 3, streakGap: 1000, direct: 88, area: 29, radius: 68, targets: 4, cooldown: 4000}},
     {name: 'Body Break', line: 'Dash through a chilled enemy or slam it into a wall to burst the ice.', n: {direct: 64, area: 76, radius: 96, targets: 5}}),
   'ice-lance': spec('Fan ice into a crowd or pierce a line.',
     {name: 'Broad Fan', line: 'Shoot a chilled enemy at the edge of a crowd to fan ice through its neighbors.', n: {reach: 125, halfAngle: 58, damage: 21, targets: 2, chill: 2500, cooldown: 800}},

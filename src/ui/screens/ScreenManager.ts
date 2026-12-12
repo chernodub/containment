@@ -164,7 +164,6 @@ export function createScreens(context: ScreenContext) {
   emptySlotCues.set(game,emptySlotCue);
   let recipeReceipt: {revision:number;name:string;logistics:boolean}|undefined;
   let installedBonus: {node:string;offer:DepthGame['rewardOffers'][number]}|undefined;
-  let bonusPulse=false;
   let revealTimer: number|undefined;
   function revealDraft(): void {
     window.clearTimeout(revealTimer);
@@ -175,7 +174,6 @@ export function createScreens(context: ScreenContext) {
 
   function commitReward(key?: string, form?: ModuleDecision): void {
     if(context.graphicsLost()||recoveryPending||game.status!=='reward') return;
-    if(bonusPulse)return;
     const picked=game.rewardOffers.find(offer=>offer.key===key),wasBonus=game.expedition.run.bonusDraft;
     // Capture the cards before the pick rewrites the overlay: the ceremony animates copies, so the next screen is never delayed.
     const plan:PickPlan|null=key!==undefined&&picked?juice.prepare(el('overlay'),key,picked,comboFor(game,picked)):null;
@@ -200,16 +198,12 @@ export function createScreens(context: ScreenContext) {
     if(plan)juice.start(plan);
     else if(key!==undefined) playUiCue(audio,picked?.kind==='overclock'?'overclock-acquired':'boon-acquired');
     if(picked&&!wasBonus&&game.expedition.run.bonusDraft){
+      // The simulation already holds the bonus Cache, so the screen shows it now and its keys work from this frame.
+      // The picked card's glyph keeps flying over it; the outgoing cards leave no text behind.
       installedBonus=game.expedition.run.bonusDraftReason?undefined:{node:game.node.id,offer:picked};
-      const root=el('overlay'),panel=root.querySelector<HTMLElement>('[data-reward-step]');
-      panel?.querySelector('.handling-fit')?.remove();
-      panel?.setAttribute('data-reward-step','install');
-      if(plan)panel?.setAttribute('data-rj-ceremony','');
-      if(panel)panel.inert=true;
-      root.querySelector<HTMLElement>(`[data-mutation="${picked.key}"]`)?.setAttribute('data-chosen','true');
-      bonusPulse=true;
       window.clearTimeout(revealTimer);
-      window.setTimeout(()=>{bonusPulse=false;syncScreen(true);if(!context.graphicsLost()&&!recoveryPending)revealDraft();},matchMedia('(prefers-reduced-motion: reduce)').matches?0:250);
+      syncScreen(true);
+      if(!context.graphicsLost()&&!recoveryPending)revealDraft();
       return;
     }
     syncScreen();
@@ -244,7 +238,7 @@ export function createScreens(context: ScreenContext) {
   }
 
   function openReward(key?: string, form?: ModuleDecision): void {
-    if(bonusPulse||context.graphicsLost()||recoveryPending||game.status!=='reward') return;
+    if(context.graphicsLost()||recoveryPending||game.status!=='reward') return;
     const offer=game.rewardOffers.find(card=>card.key===key);
     if(offer&&(offeredHandling(game.expedition.build,offer)||game.moduleHandling(offer.key))&&!form){
       if(pendingHandling)return;
@@ -259,7 +253,7 @@ export function createScreens(context: ScreenContext) {
 
   function bindRecipePins(root: HTMLElement) {
     const nextPins=[...root.querySelectorAll<HTMLButtonElement>('[data-recipe-next]')]
-      .map(button=>({button,label:button.dataset.recipeLabel??(button.dataset.recipeLabel=button.textContent??'')}));
+      .map(button=>{const text=button.querySelector<HTMLElement>('.cf-repeat-label')??button;return {button,text,label:button.dataset.recipeLabel??(button.dataset.recipeLabel=text.textContent??'')};});
     const preferenceValue=(button: HTMLButtonElement)=>{
       const {recipePin,returnFit,repeat}=button.dataset;
       return recipePin&&isStationLinkId(recipePin)?recipeGoalValue(recipePin,repeat!==undefined,returnFit):recipePin;
@@ -267,9 +261,9 @@ export function createScreens(context: ScreenContext) {
     const syncNextPins=()=>{
       let selected:string|null|undefined;
       try{selected=storage?.getItem(RECIPE_PREFERENCE_KEY);}catch{}
-      for(const {button,label} of nextPins){
+      for(const {button,text,label} of nextPins){
         const active=selected===preferenceValue(button);
-        button.textContent=!active?label:button.hasAttribute('data-repeat')?'Cancel Repeat':'Unpin for next expedition';
+        text.textContent=!active?label:button.hasAttribute('data-repeat')?'Cancel Repeat':'Unpin for next expedition';
         button.setAttribute('aria-pressed',String(active));
       }
     };
@@ -289,7 +283,7 @@ export function createScreens(context: ScreenContext) {
             else storage.setItem(RECIPE_PREFERENCE_KEY,value);
             syncNextPins();
           } catch {
-            button.textContent='Could not save your recipe pin';
+            (button.querySelector('.cf-repeat-label')??button).textContent='Could not save your recipe pin';
           }
           return;
         }
@@ -339,7 +333,7 @@ export function createScreens(context: ScreenContext) {
       if(!hasAudioDirector(audio as object)) audio.pauseAll(); syncScreen(true);
     });
     listen('reroll',()=>{const index=[...root.querySelectorAll('[data-mutation]')].indexOf(document.activeElement!);
-      if(!bonusPulse&&!pendingHandling&&game.reroll()) {
+      if(!pendingHandling&&game.reroll()) {
         playUiCue(audio,'reroll');syncScreen(true);revealDraft();
         const card=root.querySelectorAll<HTMLButtonElement>('[data-mutation]')[index];
         (card&&!card.disabled?card:root.querySelector<HTMLButtonElement>('[data-mutation]:not(:disabled)'))?.focus({preventScroll:true});
@@ -400,7 +394,6 @@ export function createScreens(context: ScreenContext) {
   }
 
   function syncScreen(force = false): void {
-    if(bonusPulse&&!context.graphicsLost())return;
     el('room-loading').hidden=game.status!=='playing'||!context.recovering();
     const phase=getUiPhase(game);
     if(phase==='rig-select'&&!context.graphicsLost()&&!recoveryPending&&game.chooseRig('breacher')) {syncScreen(true);return;}
@@ -417,7 +410,7 @@ export function createScreens(context: ScreenContext) {
       }
     }else if(status!=='menu')fieldChange=undefined;
     if(pendingHandling&&(status!=='reward'||pendingHandling.run!==run))pendingHandling=undefined;
-    if(status==='reward'&&!pendingHandling&&!bonusPulse&&!context.graphicsLost()){
+    if(status==='reward'&&!pendingHandling&&!context.graphicsLost()){
       // Only a pick that still has its form to choose is held across Continue.
       const held=game.pendingRewardChoice,offer=held===null?undefined:game.rewardOffers.find(card=>card.key===held);
       if(offer&&!game.pendingRewardDecision&&(offeredHandling(game.expedition.build,offer)||game.moduleHandling(offer.key)))pendingHandling={key:offer.key,run};
@@ -602,6 +595,18 @@ export function createScreens(context: ScreenContext) {
       const next = /^[1-5]$/.test(shortcut) ? buttons[Number(shortcut) - 1]
         : direction ? buttons[(index + direction + buttons.length) % buttons.length] : undefined;
       if (next) { event.preventDefault(); next.focus(); return; }
+    }
+    // On an ending, I opens and closes Details like everywhere else. The summary keeps its native Enter, Space and focus.
+    if((status==='dead'||status==='complete')&&(event.code==='KeyI'||event.key.toLowerCase()==='i')) {
+      const details=root.querySelector<HTMLDetailsElement>('.result-details');
+      if(details) {
+        event.preventDefault();
+        const summary=details.querySelector<HTMLElement>(':scope > summary');
+        const wasOpen=details.open;
+        details.open=!wasOpen;
+        if(wasOpen&&details.contains(document.activeElement)&&document.activeElement!==summary) summary?.focus({preventScroll:true});
+      }
+      return;
     }
     const salvage=root.querySelector<HTMLButtonElement>('.draft-panel #claim');
     if(status==='reward'&&salvage&&(shortcut==='1'||event.key==='Enter'&&!target?.closest('button, a, summary'))) {

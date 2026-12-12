@@ -1,8 +1,8 @@
 import { createBuild } from '../../game/roguelike/builds';
 import {stationMove} from '../stations/gunnery';
 import type {BuildState} from '../../game/roguelike/types';
-import { isPayableStationCard, isStationId, STATION_CATALOG_EDITION, STATIONS, RETURN_ROUND_MOVES, stationForLink, stationLinks, stationSource, stationCard, type StationLinkId, type FollowUpStage } from '../../game/roguelike/stations';
-import { stationSignalText, stationStock, stationLinkChecklist, dashChillsLane } from '../../game/roguelike/divisions';
+import { isPayableStationCard, isStationId, STATION_CATALOG_EDITION, STATIONS, RETURN_ROUND_MOVES, stationForLink, stationLinks, stationSource, stationCard, type StationLinkId, type StationEdition, type FollowUpStage } from '../../game/roguelike/stations';
+import { stationSignalText, stationStock, stationLinkChecklist } from '../../game/roguelike/divisions';
 import {formatDamage} from '../../game/formatDamage';
 import {HANDLING, type ModuleDecision, type HandlingId, type HandlingForm} from '../../game/roguelike/handlingVariants';
 import {FIELD_CAPSTONES, LIAISON_THRESHOLD, liaisonProgress, fieldCardId, fieldRecordTotals, type FieldRecord, type recordRunEnd} from '../fieldRecord';
@@ -23,7 +23,7 @@ export type {ContinueSummary} from './initialTemplates';
 import type {DepthGame} from '../../DepthGame';
 import {ABILITY_CATALOG, ABILITY_KEYS, ABILITY_SLOTS, RIG_CATALOG} from '../../game/abilities/catalog';
 import {MUTATION_CATALOG, type MutationDefinition} from '../../game/roguelike/mutationCatalog';
-import {buildAfterPick, laterCacheRooms, rerollCost} from '../../game/roguelike/expedition';
+import {buildAfterPick, expeditionDealerEdition, laterCacheRooms, rerollCost} from '../../game/roguelike/expedition';
 import {progressionFor} from '../../game/roguelike/progression';
 import {generateRun, ROOM_KIND_LABELS, ROOM_REWARD_LABELS, runLength} from '../../game/roguelike/run';
 import {ROOM_TEMPLATES} from '../../game/roguelike/roomTemplates';
@@ -37,7 +37,9 @@ import {boonIcon} from '../boonPresentation';
 import {augmentUpgradeOutcome, boonDescription, boonSummary, capstoneChecklist, capstoneShortfall, offeredHandling, handlingStatRows, rewardCardModel, LATE_TOOL_NOTE} from '../boonBenefits';
 import {divisionRewardArt} from '../rewardArt';
 import {CARD_ICONS, faceLine, rarityFx} from '../cardFace';
-import {lessonChips} from '../lessonChips';
+import {cardFaceLine, chooseFaceLine, formFaceLine} from '../faceLines';
+import {formGlyph} from '../formGlyphs';
+import {lessonChips, outcomeIcons} from '../lessonChips';
 import {playerFacingText, formatDistance} from '../units';
 import {unreadCards} from '../hud/unreadCards';
 import {serviceArt} from './serviceArt';
@@ -97,11 +99,11 @@ const DIVISION_GLYPHS: Readonly<Record<string,string>> = {breacher:'boon-Kinetic
 /** A swap's recipe line names a recipe the pick makes ready, or stops being ready, before partial progress. */
 const recipeHeadline=(recipe:{name:string;flip?:'ready'|'broken'})=>recipe.flip==='ready'?`${recipe.name} ready`:recipe.flip==='broken'?`${recipe.name} no longer ready`:recipe.name;
 
-function recipeNext(id: StationLinkId, build: BuildState, depth: number, offered?: string) {
+function recipeNext(id: StationLinkId, build: BuildState, depth: number, offered?: string, edition: StationEdition = STATION_CATALOG_EDITION) {
   const link=stationLinks(STATION_CATALOG_EDITION).find(link=>link.id===id)!;
   const station=STATIONS[stationForLink(link)].name;
-  const missing=stationLinkChecklist(id,build,depth).find(row=>!row.met);
-  if(!missing&&id==='cold-crossing'&&STATION_CATALOG_EDITION>=11&&!dashChillsLane(build))return 'Dash with Frost Trail from a Cryogenics Cache. Its trail chills the lane Cold Crossing freezes.';
+  const missing=stationLinkChecklist(id,build,depth,build.stationCards??[],edition).find(row=>!row.met);
+  if(missing?.label==='Frost Trail dash')return 'Dash with Frost Trail from a Cryogenics Cache. Its trail chills the lane Cold Crossing freezes.';
   if(!missing&&offered!==undefined)return offered||'Ready. No offered Cache names this recipe.';
   if(!missing)return `Ready. A later ${station} Cache offers ${link.name}.`;
   if(missing.label.startsWith('Sector '))return `Reach ${missing.label.toLowerCase()}.`;
@@ -120,7 +122,7 @@ type NextStep = Readonly<{link:StationLinkId;stage:FollowUpStage}>;
 const linkName=(id:StationLinkId)=>stationCard(id)!.definition.name;
 const toolOf=(id:StationLinkId)=>STATIONS[stationForLink(stationLinks(STATION_CATALOG_EDITION).find(link=>link.id===id)!)].tool;
 /** The other half a link still lacks, as the checklist names it. */
-const missingPart=(id:StationLinkId,build:BuildState)=>stationLinkChecklist(id,build,Infinity,[...(build.stationCards??[]),toolOf(id)]).find(row=>!row.met)?.label??'missing part';
+const missingPart=(id:StationLinkId,build:BuildState,edition:StationEdition)=>stationLinkChecklist(id,build,Infinity,[...(build.stationCards??[]),toolOf(id)],edition).find(row=>!row.met)?.label??'missing part';
 const partPhrase=(part:string)=>part==='Bank Shot fitted with Wall Bank'?'Bank Shot, to fit with Wall Bank,':part==='Piercing Rounds'?part:`the ${part}`;
 /** Where a recipe's tool comes from. Station signals are drawn by chance, so nothing here promises one. */
 function stationChance(id:StationLinkId){
@@ -141,10 +143,10 @@ function tradeNotice({offer,build,depth}:PartPreview):string{
   return dash?'It upgrades your starting dash. Your cards stay.':'It replaces nothing you hold.';
 }
 /** A named supplier that takes a slot in use, as one trade: what leaves, what arrives and why. Null when nothing leaves. */
-function partTrade(build:BuildState,offer:DraftOffer,link:StationLinkId,depth:number){
+function partTrade(build:BuildState,offer:DraftOffer,link:StationLinkId,depth:number,edition:StationEdition){
   const model=rewardCardModel(build,offer,depth);
   if(!model.swap)return null;
-  const part=missingPart(link,build), handling=offeredHandling(build,offer);
+  const part=missingPart(link,build,edition), handling=offeredHandling(build,offer);
   const why=part==='Bank Shot fitted with Wall Bank'?`Wall Bank for ${linkName(link)}`:part==='Piercing Rounds'?`needed for ${linkName(link)}`:`${part.split(' ').pop()} for ${linkName(link)}`;
   return {out:model.swap.name,key:model.swap.keyCap,action:model.swap.action,in:model.name,incoming:handling?HANDLING[handling].choose:model.summary,
     sentence:`Trade ${model.swap.name} (${model.swap.keyCap}) for ${model.name}: ${why}.`};
@@ -170,21 +172,21 @@ function repeatCorePanel(core:AbilityId,build:BuildState,spread:readonly DraftOf
 }
 /** The next thing a carried recipe Repeat needs from what is on screen: its link, its tool, then its missing part. */
 function repeatNext(game:DepthGame,goal:StationLinkId,build:BuildState,depth:number,spread:readonly DraftOffer[],offered?:string):{next:string;index:number;sides?:string}{
-  const tool=toolOf(goal);
+  const tool=toolOf(goal),edition=expeditionDealerEdition(game.expedition);
   const take=(index:number,after:string)=>({index,next:`Take ${escapeHtml(rewardCardModel(build,spread[index],depth).name)} from this Cache. <kbd>${index+1}</kbd> ${after}`});
   const own=spread.findIndex(offer=>offer.station===goal);
   if(own>=0)return take(own,'Passing it up ends this Repeat.');
   const start=build.stationCards?.includes(tool)?-1:spread.findIndex(offer=>offer.station===tool);
   if(start>=0)return take(start,'');
-  const part=spread.findIndex(offer=>suppliesPart(build,offer,goal,depth));
+  const part=spread.findIndex(offer=>suppliesPart(build,offer,goal,depth,edition));
   if(part>=0){
     const subject=offeredHandling(build,spread[part]),fit=repeatFit(game,subject);
     const fitted=fit&&subject?`Fit ${HANDLING[subject][fit].name}.`:'';
-    const trade=partTrade(build,spread[part],goal,depth);
+    const trade=partTrade(build,spread[part],goal,depth,edition);
     if(trade)return {index:part,next:`${escapeHtml(trade.sentence)} <kbd>${part+1}</kbd>${fitted?` ${escapeHtml(fitted)}`:''}`,sides:tradeSides(trade,false)};
-    return take(part,escapeHtml(fitted||`It supplies ${partPhrase(missingPart(goal,build)).replace(/,$/,'')}.`));
+    return take(part,escapeHtml(fitted||`It supplies ${partPhrase(missingPart(goal,build,edition)).replace(/,$/,'')}.`));
   }
-  return {index:-1,next:escapeHtml(recipeNext(goal,build,depth,offered))};
+  return {index:-1,next:escapeHtml(recipeNext(goal,build,depth,offered,edition))};
 }
 function recipePursuit(game:DepthGame,build:BuildState,depth:number,offered?:(id:StationLinkId)=>string,spread:readonly DraftOffer[]=[],step?:NextStep,signals:readonly RewardSourceId[]=[]){
   if(game.expedition.run.version!==3)return '';
@@ -192,14 +194,14 @@ function recipePursuit(game:DepthGame,build:BuildState,depth:number,offered?:(id
   const pin=game.expedition.run.recipePin;
   // A carried Repeat keeps the panel on its recipe, even when another recipe is closer or has a follow-up.
   const repeated=game.repeatRecipe;
-  const caches=1+laterCacheRooms(game.expedition.run,depth);
+  const caches=1+laterCacheRooms(game.expedition.run,depth),edition=expeditionDealerEdition(game.expedition);
   // The pin explanation belongs where a reward is being chosen; the paused Loadout stays a map.
   const choosing=!!offered||spread.length>0;
-  const inTime=(id:string)=>recipeInTime(build,id as StationLinkId,caches);
+  const inTime=(id:string)=>recipeInTime(build,id as StationLinkId,caches,edition);
   const padIndex=inTime('cold-crossing')?spread.findIndex(offer=>offer.station==='return-pad'):-1;
   const recipes=stationLinks(STATION_CATALOG_EDITION).filter(link=>link.id===repeated||!build.stationCards?.includes(link.id))
     .filter(link=>link.id===pin||link.id===repeated||inTime(link.id)||spread.some(offer=>offer.station===link.id))
-    .map(link=>({link,missing:stationLinkChecklist(link.id,build,depth).filter(row=>!row.met).length}))
+    .map(link=>({link,missing:stationLinkChecklist(link.id,build,depth,build.stationCards??[],edition).filter(row=>!row.met).length}))
     .sort((a,b)=>a.link.id===pin?-1:b.link.id===pin?1:a.missing-b.missing)
     .filter(({link,missing})=>link.id===pin||link.id===step?.link||missing<=2||link.id==='cold-crossing'&&padIndex>=0);
   if(!recipes.length)return '';
@@ -214,16 +216,16 @@ function recipePursuit(game:DepthGame,build:BuildState,depth:number,offered?:(id
   }
   // The follow-up the player is acting on leads, then a pin; otherwise prefer a recipe this very spread offers, so the panel never sends the player past it.
   const {link}=recipes.find(({link:item})=>item.id===step?.link)??(recipes[0].link.id===pin?recipes[0]:recipes.find(({link:item})=>spread.some(offer=>offer.station===item.id))??recipes.find(({link:item})=>item.id==='cold-crossing'&&padIndex>=0)??recipes[0]);
-  const supplier=step?.stage==='part'&&step.link===link.id?spread.findIndex(offer=>suppliesPart(build,offer,link.id as StationLinkId,depth)):-1;
+  const supplier=step?.stage==='part'&&step.link===link.id?spread.findIndex(offer=>suppliesPart(build,offer,link.id as StationLinkId,depth,edition)):-1;
   const index=supplier>=0?supplier:spread.findIndex(offer=>offer.station===link.id);
   // On the signal screen the missing part can be one click away: say which signal holds it.
   const promised=supplier<0&&step?.stage==='part'&&step.link===link.id?offered?.(link.id as StationLinkId):undefined;
-  const trade=supplier>=0?partTrade(build,spread[supplier],link.id as StationLinkId,depth):null;
+  const trade=supplier>=0?partTrade(build,spread[supplier],link.id as StationLinkId,depth,edition):null;
   const over=index<0&&!inTime(link.id);
   const next=promised?escapeHtml(promised):trade?`${escapeHtml(trade.sentence)} <kbd>${supplier+1}</kbd>`
-    :supplier>=0?`Take ${escapeHtml(rewardCardModel(build,spread[supplier],depth).name)} from this Cache. <kbd>${supplier+1}</kbd> It supplies ${escapeHtml(partPhrase(missingPart(link.id as StationLinkId,build)).replace(/,$/,''))}.`
+    :supplier>=0?`Take ${escapeHtml(rewardCardModel(build,spread[supplier],depth).name)} from this Cache. <kbd>${supplier+1}</kbd> It supplies ${escapeHtml(partPhrase(missingPart(link.id as StationLinkId,build,edition)).replace(/,$/,''))}.`
     :over?outOfTime(link.id as StationLinkId)
-    :link.id==='cold-crossing'&&padIndex>=0?`Take Return Pad from this Cache. <kbd>${padIndex+1}</kbd>`:index>=0?`Take ${escapeHtml(link.name)} from this Cache. <kbd>${index+1}</kbd>`:escapeHtml(recipeNext(link.id as StationLinkId,build,depth,offered?.(link.id as StationLinkId)));
+    :link.id==='cold-crossing'&&padIndex>=0?`Take Return Pad from this Cache. <kbd>${padIndex+1}</kbd>`:index>=0?`Take ${escapeHtml(link.name)} from this Cache. <kbd>${index+1}</kbd>`:escapeHtml(recipeNext(link.id as StationLinkId,build,depth,offered?.(link.id as StationLinkId),edition));
   // A pinned Cold Crossing opens its run on the question, including saves made before a Repeat was saved on its own.
   const asked=game.expedition.run.phase==='starting-boon'&&pin===link.id&&link.id==='cold-crossing'?`<p data-repeat-question>${recipeQuestion('cold-crossing')}</p>`:'';
   const note=choosing&&pin===link.id&&!over&&index<0&&supplier<0&&padIndex<0&&!offered?.(link.id as StationLinkId)?pinNote(game,link.id as StationLinkId,build):'';
@@ -235,7 +237,7 @@ function pinNote(game:DepthGame,id:StationLinkId,build:BuildState):string{
   if(build.rig)return '';
   const {run}=game.expedition, link=stationLinks(STATION_CATALOG_EDITION).find(link=>link.id===id)!;
   const tool=toolOf(id), toolName=stationCard(tool)!.definition.name;
-  const stage=!build.stationCards?.includes(tool)?'tool':stationLinkChecklist(id,build,Infinity).some(row=>!row.met)?'part':'link';
+  const stage=!build.stationCards?.includes(tool)?'tool':stationLinkChecklist(id,build,Infinity,build.stationCards??[],expeditionDealerEdition(game.expedition)).some(row=>!row.met)?'part':'link';
   const where=stage==='tool'?`${toolName} comes from ${stationChance(id)}.`
     :run.followUps?.[`${id}:${stage}`]===undefined?`A later Cache names ${stage==='part'?'the missing part':link.name} once.`
       :`The named offer has passed; a Cache can still draw ${stage==='part'?'the part':link.name} by chance.`;
@@ -268,7 +270,8 @@ function linkQuestion(game: DepthGame, item: DebriefChoice): string {
     return `Your Original shot ${said(last)}. Original is no longer dealt. ${recipeQuestion(id,fit)}`;
   return `${last?`Last time, ${said(last)}. `:''}${recipeQuestion(id,fit,true)}`;
 }
-const nextButton=(value:string,label:string,repeat:boolean,asks=false,fit?:string)=>`<button class="quiet cf-repeat" data-recipe-pin="${value}" data-recipe-next${repeat?' data-repeat':''}${fit?` data-return-fit="${fit}"`:''}${asks?' aria-describedby="repeat-ask"':''} aria-pressed="false">${escapeHtml(label)}</button>`;
+/** `outcome` is what the link paid last time: its icons and counts sit beside the label, so the result that invites the next run is seen without opening Details. */
+const nextButton=(value:string,label:string,repeat:boolean,asks=false,fit?:string,outcome?:string)=>`<button class="quiet cf-repeat" data-recipe-pin="${value}" data-recipe-next${repeat?' data-repeat':''}${fit?` data-return-fit="${fit}"`:''}${asks?' aria-describedby="repeat-ask"':''}${outcome?` title="${escapeHtml(`Last time: ${outcome}`)}"`:''} aria-pressed="false"><span class="cf-repeat-label">${escapeHtml(label)}</span>${outcome?outcomeIcons(outcome):''}</button>`;
 /** The ending shows one Repeat button; the facts, the question and any second button wait in Details. */
 function debriefAside({title,paid,fact,next,buttons,ask,unfinished=false}:{title:string;paid:boolean;fact:string;next:string;buttons:readonly string[];ask?:string;unfinished?:boolean}): {face:string;fold:string} {
   return {
@@ -305,7 +308,7 @@ function debriefRecipe(game: DepthGame, shown: ReadonlySet<StationLinkId>): {fac
   const choices=stationLinks(STATION_CATALOG_EDITION).map(link=>{
     const held=build.stationCards?.includes(link.id);
     const fired=game.combat.protocolTriggers[link.id]??0;
-    const missing=stationLinkChecklist(link.id,build,game.node.depth).filter(row=>!row.met);
+    const missing=stationLinkChecklist(link.id,build,game.node.depth,build.stationCards??[],expeditionDealerEdition(game.expedition)).filter(row=>!row.met);
     return {link,held,fired,missing,priority:link.id===run.recipePin&&!fired?0:held&&fired?1:held?2:shown.has(link.id)?3:4};
   }).sort((a,b)=>a.priority-b.priority||b.fired-a.fired||a.missing.length-b.missing.length);
   const choice=choices[0];
@@ -313,7 +316,7 @@ function debriefRecipe(game: DepthGame, shown: ReadonlySet<StationLinkId>): {fac
   const {link,held,fired,missing}=choice;
   const repeat = (item: DebriefChoice, asks: boolean) => item.priority>=3
     ? nextButton(item.link.id,item.priority===3?`Pin ${item.link.name}`:'Pin for next expedition',false)
-    : nextButton(item.link.id,`Repeat ${item.link.name}`,true,asks,carriedFit(game,item));
+    : nextButton(item.link.id,`Repeat ${item.link.name}`,true,asks,carriedFit(game,item),game.protocolOutcome(item.link.id));
   // A preset retry has no kit for station signals; the choice waits for a new expedition.
   const wait = build.rig&&game.status==='dead' ? ' Choose New expedition to chase it: a preset retry cannot draw it.' : '';
   // A Core Repeat that no Cache ever answered is still the player's question.
@@ -388,11 +391,11 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     :owed?`${held.join(' and ')} cannot fire in this version. ${owed}`:'';
   const step=game.cacheStep??undefined;
   const partCard=step?.stage==='part'?offers.findIndex(offer=>offer.key===step.card):-1;
-  const caches=1+laterCacheRooms(run,game.node.depth);
+  const caches=1+laterCacheRooms(run,game.node.depth),dealer=expeditionDealerEdition(game.expedition);
   // The card the pursuit panel names as the missing part: the follow-up's reservation, else a Repeat's supplier.
   const tradeFor=(offer:DraftOffer,index:number)=>{
-    const link=index===partCard?step!.link:partCard<0&&game.repeatRecipe&&!offers.some(item=>item.station===game.repeatRecipe)&&suppliesPart(build,offer,game.repeatRecipe,game.node.depth)?game.repeatRecipe:undefined;
-    return link?{link,trade:partTrade(build,offer,link,game.node.depth)}:undefined;
+    const link=index===partCard?step!.link:partCard<0&&game.repeatRecipe&&!offers.some(item=>item.station===game.repeatRecipe)&&suppliesPart(build,offer,game.repeatRecipe,game.node.depth,dealer)?game.repeatRecipe:undefined;
+    return link?{link,trade:partTrade(build,offer,link,game.node.depth,dealer)}:undefined;
   };
   const modelOf=(offer: DraftOffer)=>rewardCardModel(build,offer,game.node.depth,run.version===3&&!starting&&!run.bonusDraft&&game.activeHazardReward!=='jam'&&game.activeHazardReward!=='lockout',starting?null:source,run.swapped,run.signal?.stationEdition,caches);
   // A bonus pick every card carries says nothing on a face; the badge marks the card that differs.
@@ -415,7 +418,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     const out=swap?`<b>Out: ${escapeHtml(swap.name)} (${escapeHtml(swap.keyCap)})</b> · ${escapeHtml(swap.action)}`:'';
     const carry=swap?.carried.length?`<span><b>Keeps working:</b> ${escapeHtml(swap.carried.join(', '))}</span>`:'';
     const changes=swap?.resonance.length?`<span>${escapeHtml(swap.resonance.join(' · '))}</span>`:'';
-    const sentence=handling?HANDLING[handling].choose:m.summary;
+    const sentence=handling?HANDLING[handling].choose:m.summary, face=handling?chooseFaceLine(handling,sentence):cardFaceLine(m.faceKey,sentence);
     const pinned=!repeated&&!!run.recipePin&&offer.station===run.recipePin;
     const bonus=m.hints.some(hint=>hint.kind==='bonus'), liaison=starting&&run.liaison===offer.division;
     const tier=capstone||m.fixed?0:offer.tier, frame=capstone?offer.class:m.fixed?'fixed':'ordinary';
@@ -450,7 +453,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
       <span class="cf-art">${divisionRewardArt(m.boon,m.icon,m.ability?abilityVignette(m.ability):offer.class==='crosslink'&&m.partner?`<span class="crosslink-art"><span style="--division:${m.division.color}">${icon(offer.station?m.icon:DIVISION_GLYPHS[offer.division])}</span><b>×</b><span style="--division:${m.partner.color}">${icon(m.stationPartnerGlyph??DIVISION_GLYPHS[offer.station?offer.division:offer.partner!])}</span></span>`:'')}<span class="cf-badges">${badges}</span></span>
       ${meta}
       <span class="cf-name"><h3>${escapeHtml(m.name)}</h3></span>
-      <span class="cf-line">${escapeHtml(faceLine(sentence))}</span>
+      <span class="cf-line" data-face="${face.authored?'authored':'derived'}">${escapeHtml(face.line)}</span>
       <span class="sr-only" id="benefit-${index}">${escapeHtml(sentence)}${swap?` Replaces your ${escapeHtml(swap.name)} (${escapeHtml(swap.keyCap)}).`:''}${m.cost?` ${escapeHtml(m.cost)}`:''}</span>
       ${detail}
     </button>`;
@@ -509,7 +512,7 @@ export function handlingPanel(game: DepthGame, offer: DraftOffer, selected?: Mod
     return [resonance,...(recipes.length?recipes:['No recipe changes'])].map(line=>`<span class="handling-line">${escapeHtml(line)}</span>`).join('');
   })();
   const moduleNumbers=`<strong>Level ${escapeHtml(target)}</strong><span class="handling-line">${escapeHtml(model.summary)}</span>${exchange?'<span class="handling-line">Resonance and recipes unchanged.</span>':''}<span class="handling-numbers">${model.inspectRows.map(row=>`<span><span>${escapeHtml(row.label)}</span><b>${row.previous?`${escapeHtml(row.previous)} → `:''}${escapeHtml(row.value)}</b></span>`).join('')}</span>`;
-  const options: {key:ModuleDecision; name:string; line:string; detail:string}[]= [];
+  const options: {key:ModuleDecision; name:string; line:string; detail:string; face?:string}[]= [];
   if(exchange) options.push({key:'level',name:`Level ${target}`,line:model.summary,detail:moduleNumbers});
   const order=module?.current==='b'?(['b','a'] as const):(['a','b'] as const);
   for(const key of order){
@@ -517,15 +520,15 @@ export function handlingPanel(game: DepthGame, offer: DraftOffer, selected?: Mod
     const form=HANDLING[id][key];
     const label=exchange?`${name} · ${form.name}`:module?.current?`${module.current===key?'Keep':'Switch to'} ${form.name}`:form.name;
     const stationHint=id==='ricochet-rounds'&&key==='a'?' Wall Bank opens Bank Warrant with Spotter Sight.':'';
-    options.push({key,name:label,line:(module?.kind==='refit'&&!module.current?`Change from Original · ${form.line}`:form.line)+stationHint,
+    options.push({key,name:label,line:(module?.kind==='refit'&&!module.current?`Change from Original · ${form.line}`:form.line)+stationHint,face:formFaceLine(id as HandlingId,key,form.line).line,
       detail:handlingDetails(id,key,fittedRank,before)+(stationHint?`<span class="handling-line">${stationHint.trim()}</span>`:'')+exchangeEffects+(module?.kind==='refit'&&!module.levelsAmplifier?moduleNumbers:'')});
   }
   if(module?.kind==='refit'&&!module.current&&module.canKeep) options.push({key:'original',name:'Keep Original',line:`Level ${target} without changing ${name}'s handling.`,detail:moduleNumbers});
-  const glyph=(key:ModuleDecision)=>key==='level'?CARD_ICONS.level:key==='original'?CARD_ICONS.back:icon(model.icon);
+  const glyph=(key:ModuleDecision)=>key==='level'?CARD_ICONS.level:key==='original'?CARD_ICONS.back:formGlyph(id as HandlingId,key)??icon(model.icon);
   const mark=(key:ModuleDecision)=>selected===key?`<small class="ho-tag" aria-label="Selected">${icon('check')}</small>`:key===suggested?`<small class="ho-tag" data-repeat-fit aria-label="Your Repeat">${CARD_ICONS.repeat}</small>`:'';
   return `<section class="handling-fit cf-handling" data-handling-subject-class="${boonMeta(id).class}" data-options="${options.length}" aria-labelledby="handling-title" style="--division:${division.color};--rarity:${RARITIES[offer.tier].color}">
     <header><h2 id="handling-title">${escapeHtml(title)}</h2></header>
-    <div class="handling-options">${options.map(({key,name,line},index)=>`<button type="button" class="handling-option" data-handling="${key}" aria-pressed="${selected===key}"><span class="ho-icon" aria-hidden="true">${glyph(key)}</span><span class="ho-text"><strong>${escapeHtml(name)}</strong><span>${escapeHtml(faceLine(line,8))}</span></span><kbd>${index+1}</kbd>${mark(key)}</button>`).join('')}</div>
+    <div class="handling-options">${options.map(({key,name,line,face},index)=>`<button type="button" class="handling-option" data-handling="${key}" aria-pressed="${selected===key}"><span class="ho-icon" aria-hidden="true">${glyph(key)}</span><span class="ho-text"><strong>${escapeHtml(name)}</strong><span data-face="${face?'authored':'derived'}">${escapeHtml(face??faceLine(line,8))}</span></span><kbd>${index+1}</kbd>${mark(key)}</button>`).join('')}</div>
     <div class="handling-controls"><button type="button" class="cf-btn" data-handling-back aria-label="Back" title="Back">${CARD_ICONS.back}<kbd>Esc</kbd></button><button type="button" class="cf-btn" data-handling-info aria-label="Details" title="Details">${CARD_ICONS.details}<kbd>I</kbd></button></div>
     ${options.map(({key,detail})=>`<section class="handling-inspect" data-handling-detail="${key}" tabindex="0" aria-live="polite" hidden><span class="eyebrow">${escapeHtml(`${division.short} · ${heading}`)}</span>${detail}</section>`).join('')}
   </section>`;
@@ -821,7 +824,7 @@ export function buildIcons(game: DepthGame, recap = false): string {
   const needLabel=(need:string)=>need.startsWith('sector')?`Reach ${need}`:need[0].toUpperCase()+need.slice(1);
   const stationCards=build.stationCards??[];
   const stationRecipes=stationLinks(STATION_CATALOG_EDITION).map((link,index)=>{
-    const rows=stationLinkChecklist(link.id,build,game.node.depth);
+    const rows=stationLinkChecklist(link.id,build,game.node.depth,build.stationCards??[],expeditionDealerEdition(game.expedition));
     const needs=rows.filter(row=>!row.met).map(row=>row.label);
     const picks=needs.filter(label=>!label.startsWith('Sector ')).length;
     const owned=!!build.stationCards?.includes(link.id), fired=game.combat.protocolTriggers[link.id]??0;
@@ -830,7 +833,7 @@ export function buildIcons(game: DepthGame, recap = false): string {
     const other=link.sources.find(id=>id!==issuing)!;
     const partner=isStationId(other)?stationSource(other):DIVISIONS[other];
     const pair=`${owner.short} × ${partner.short}`;
-    const detail=`<span class="capstone-effect">${escapeHtml(stationMove(link.id,build))}</span>${checklistRows([...rows])}${owned?'':`<span>${escapeHtml(recipeNext(link.id,build,game.node.depth))}</span>${pinRecipeButton(link.id,link.name,game.expedition.run.recipePin===link.id)}` }`;
+    const detail=`<span class="capstone-effect">${escapeHtml(stationMove(link.id,build))}</span>${checklistRows([...rows])}${owned?'':`<span>${escapeHtml(recipeNext(link.id,build,game.node.depth,undefined,expeditionDealerEdition(game.expedition)))}</span>${pinRecipeButton(link.id,link.name,game.expedition.run.recipePin===link.id)}` }`;
     return {id:link.id,link,owner,partner,pair,detail,owned,needs,away,order:capstoneIds.length+index,fired,picks,blocked:false};
   });
   const recipes=[...capstoneIds.map((id,order)=>{
@@ -1003,7 +1006,7 @@ function fieldRecordRecap(game:DepthGame, record:FieldRecord, change?:ReturnType
 export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldChange?:ReturnType<typeof recordRunEnd>, stationOfferState:'unknown'|'unseen'|'shown'='unknown', shownStationLinks:ReadonlySet<StationLinkId>=new Set()): string {
   const stationCards=game.expedition.build.stationCards??[];
   const stationLines=stationLinks(STATION_CATALOG_EDITION).map(link=>{
-    const missing=stationLinkChecklist(link.id,game.expedition.build,game.node.depth).filter(row=>!row.met);
+    const missing=stationLinkChecklist(link.id,game.expedition.build,game.node.depth,game.expedition.build.stationCards??[],expeditionDealerEdition(game.expedition)).filter(row=>!row.met);
     const held=stationCards.includes(link.id), fired=game.combat.protocolTriggers[link.id]??0;
     const issuing=stationForLink(link), stationName=STATIONS[issuing].name;
     const other=link.sources.find(source=>source!==issuing)!;
@@ -1046,7 +1049,7 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   // The ending shows a headline, the first payments as icons, one Repeat button and the actions. The rest is one disclosure.
   const aside=debriefRecipe(game,shownStationLinks);
   const folded=`${aside?.fold??''}${goalFirst}${complete?'':incomingDamageReport(game,stats,'')}${fieldRecord?fieldRecordRecap(game,fieldRecord,fieldChange,complete):''}${resultsRunRecord(game)}${padDebrief}${stationDebrief}`;
-  return `<section class="panel result-panel debrief-panel cf-ending screen-enter" data-outcome="${complete?'complete':'dead'}">${complete?completionEnding(game):`<header class="debrief-heading"><div>${tag(`SECTOR ${serial(game.node.depth+1)}`)}<h2>Expedition Lost</h2></div></header>`}${closingLine}${aside?.face??''}${actions}<details class="result-details"><summary>${CARD_ICONS.more}<span class="damage-credit-summary">Details</span></summary>${folded}${creditList}${buildRecap(game)}<div class="result-stats hero-stats">${cell('rooms',`${game.expedition.run.completedNodeIds.length}<small>/${total(game)}</small>`,'SECTORS CLEARED')}${cell('kills',format(stats.kills.total),'HOSTILES ELIMINATED')}${cell('time',time,'COMBAT TIME')}${cell('damage',format(damage),'DAMAGE DEALT')}</div><div class="debrief-telemetry"><section class="damage-summary"><div class="telemetry-heading">${tag('DAMAGE COMPOSITION')}<span>${format(damage)} TOTAL</span></div><div class="damage-source-bar" role="img" aria-label="${Object.entries(stats.damageDealt).map(([source,value])=>`${source} ${format(value)}`).join(', ')}">${Object.entries(stats.damageDealt).filter(([,value])=>value>0).map(([source,value])=>`<i data-damage-source="${source}" style="flex:${value/damage};min-width:3%"></i>`).join('')}</div><div class="damage-source-legend">${Object.entries(stats.damageDealt).map(([source,value])=>cell(source,format(value),source.toUpperCase())).join('')}</div></section><details class="combat-ledger"><summary>Combat and economy details</summary><div class="secondary-stat-groups"><section><h3>Combat</h3><div class="result-secondary">${cell('accuracy',stats.shotsFired?`${Math.round(stats.shotsHit/stats.shotsFired*100)}%`:'—','ACCURACY')}${cell('shots',format(stats.shotsFired),'SHOTS FIRED',`${format(stats.shotsHit)} confirmed hits`)}${cell('taken',format(stats.damageTaken),'DAMAGE TAKEN',stats.selfBlastDamage?`${format(stats.selfBlastDamage)} from your own blast`:'')}${cell('multi-kill',format(stats.highestMultiKill),'BEST MULTI-KILL')}</div></section><section><h3>Abilities &amp; economy</h3><div class="result-secondary">${cell('uses',format(uses),'ABILITY USES',ABILITY_SLOTS.map(slot=>`${ABILITY_KEYS[slot]} ${stats.abilityUses[slot]}`).join(' · '))}${cell('overdrives',format(stats.overdrivesUsed),'OVERDRIVES')}${cell('credits',format(stats.creditsEarned),'CREDITS EARNED')}${cell('boons',String(game.expedition.build.mutations.length),'BOONS')}</div></section></div></details></div></details></section>`;
+  return `<section class="panel result-panel debrief-panel cf-ending screen-enter" data-outcome="${complete?'complete':'dead'}">${complete?completionEnding(game):`<header class="debrief-heading"><div>${tag(`SECTOR ${serial(game.node.depth+1)}`)}<h2>Expedition Lost</h2></div></header>`}${closingLine}${aside?.face??''}${actions}<details class="result-details"><summary aria-keyshortcuts="I">${CARD_ICONS.more}<span class="damage-credit-summary">Details</span><kbd>I</kbd></summary>${folded}${creditList}${buildRecap(game)}<div class="result-stats hero-stats">${cell('rooms',`${game.expedition.run.completedNodeIds.length}<small>/${total(game)}</small>`,'SECTORS CLEARED')}${cell('kills',format(stats.kills.total),'HOSTILES ELIMINATED')}${cell('time',time,'COMBAT TIME')}${cell('damage',format(damage),'DAMAGE DEALT')}</div><div class="debrief-telemetry"><section class="damage-summary"><div class="telemetry-heading">${tag('DAMAGE COMPOSITION')}<span>${format(damage)} TOTAL</span></div><div class="damage-source-bar" role="img" aria-label="${Object.entries(stats.damageDealt).map(([source,value])=>`${source} ${format(value)}`).join(', ')}">${Object.entries(stats.damageDealt).filter(([,value])=>value>0).map(([source,value])=>`<i data-damage-source="${source}" style="flex:${value/damage};min-width:3%"></i>`).join('')}</div><div class="damage-source-legend">${Object.entries(stats.damageDealt).map(([source,value])=>cell(source,format(value),source.toUpperCase())).join('')}</div></section><details class="combat-ledger"><summary>Combat and economy details</summary><div class="secondary-stat-groups"><section><h3>Combat</h3><div class="result-secondary">${cell('accuracy',stats.shotsFired?`${Math.round(stats.shotsHit/stats.shotsFired*100)}%`:'—','ACCURACY')}${cell('shots',format(stats.shotsFired),'SHOTS FIRED',`${format(stats.shotsHit)} confirmed hits`)}${cell('taken',format(stats.damageTaken),'DAMAGE TAKEN',stats.selfBlastDamage?`${format(stats.selfBlastDamage)} from your own blast`:'')}${cell('multi-kill',format(stats.highestMultiKill),'BEST MULTI-KILL')}</div></section><section><h3>Abilities &amp; economy</h3><div class="result-secondary">${cell('uses',format(uses),'ABILITY USES',ABILITY_SLOTS.map(slot=>`${ABILITY_KEYS[slot]} ${stats.abilityUses[slot]}`).join(' · '))}${cell('overdrives',format(stats.overdrivesUsed),'OVERDRIVES')}${cell('credits',format(stats.creditsEarned),'CREDITS EARNED')}${cell('boons',String(game.expedition.build.mutations.length),'BOONS')}</div></section></div></details></div></details></section>`;
 }
 
 /** Recovery templates keep system messaging consistent when the bootstrap needs them. */

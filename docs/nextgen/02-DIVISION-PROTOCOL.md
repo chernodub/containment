@@ -1528,11 +1528,17 @@ from the research's sources (the game's wikis and Supergiant's published intervi
 | Items earned between runs that steer the next one | About two dozen keepsakes | 4 Liaisons |
 | Power carried between runs | Mirror of Night | None, by decision (`00-VISION.md`) |
 
-Division Protocol is level on the structure (sources, slots, tiers, levelling, preview), states
-more before the fight than a door icon does, and is smaller than Hades in every content count
-the research gives: 30 live capstones (26 links and four Singulars) against 39 and 4 between-run items against two dozen. Wagers
-are drawn as a cost and a reward, so 36 pairs stand against Chaos' dozens. The research gives no count of Hades' draftable boons to set the 80 cards
-against.
+Division Protocol is level on the structure (sources, slots, tiers, levelling) and smaller than Hades in
+every content count the research gives: 30 live capstones (26 links and four Singulars) against 39, 4
+between-run items against two dozen, and no count for Hades' draftable boons to set the 80 cards against.
+It is behind Hades on two rows by owner decision, and neither is a gap to close. There is no reward preview:
+no door, signal or icon names the next Cache before a fight, because the game deals the Cache itself
+(2026-12-11, editions 10 and 11), weighted toward the Divisions the build holds and toward Divisions not yet
+seen. There are no wagers: this section was first written when a Cache could carry a cost and a reward
+chosen before the fight, and that comparison (36 cost and reward pairs against Chaos' dozens) is history.
+Wagers were retired on 2026-12-11 (round 37); the sections marked retired describe them, and saves from
+before edition 10 still load one. The current game offers no risk taken for a reward other than the ordinary
+danger of each room.
 
 **Where it stands.** Independent designer reviews scored the build on an eight-criterion rubric
 out of 40 and judged it against eleven principles Hades shows best. Nine successive reviews by

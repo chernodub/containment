@@ -187,7 +187,7 @@ function validRunState(value: unknown, ignoreSignalDepth: boolean): value is Run
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
   const keys = Object.keys(record);
-  if (!STATE_KEYS.every(key => Object.hasOwn(record,key)) || keys.some(key=>!STATE_KEYS.includes(key)&&!['runStructure','roomOrder','guardianRoute','weaponLessons','contract','junctions','draftRoll','bonusDraft','bonusDraftReason','bonusDraftCost','wagerRule','hazardPayout','installPrototypeSeen','startingForm','pendingChoice','pendingChoiceForm','pendingModuleDecision','supportDraftFromRoll','moduleDraftFromRoll','handlingDraftFromRoll','service','detour','rerollTokens','finaleRevive','signal','luck','swapped','liaison','stationClaims','recipePin','followUps','openingCore'].includes(key)))return false;
+  if (!STATE_KEYS.every(key => Object.hasOwn(record,key)) || keys.some(key=>!STATE_KEYS.includes(key)&&!['runStructure','roomOrder','guardianRoute','weaponLessons','contract','junctions','draftRoll','bonusDraft','bonusDraftReason','bonusDraftCost','wagerRule','hazardPayout','installPrototypeSeen','startingForm','pendingChoice','pendingChoiceForm','pendingModuleDecision','supportDraftFromRoll','moduleDraftFromRoll','handlingDraftFromRoll','service','detour','rerollTokens','finaleRevive','signal','luck','swapped','liaison','stationClaims','recipePin','dealerEdition','followUps','openingCore'].includes(key)))return false;
   if(Object.hasOwn(record,'liaison')&&(record.version!==3||!CORE_DIVISION_IDS.some(id=>id===record.liaison)))return false;
   // The repeated Core only shapes the Starting Cache, so no later save carries it.
   if(Object.hasOwn(record,'openingCore')&&(record.version!==3||record.phase!=='starting-boon'||!openingDivision(record.openingCore)))return false;
@@ -301,6 +301,11 @@ function validRunState(value: unknown, ignoreSignalDepth: boolean): value is Run
     const signal=record.signal as NonNullable<RunState['signal']>;
     const target=signal.depth===current.depth?current:graph.nodes.find(node=>current.next.includes(node.id)&&node.depth===signal.depth);
     if(!target||target.reward!=='upgrade'||progressionFor(target).guardian)return false;
+  }
+  // The dealing rules a run's Caches follow, kept apart from the transient signal so a bonus Cache or a room without a signal cannot lose them.
+  if(Object.hasOwn(record,'dealerEdition')){
+    const stamped=(record.signal as RunState['signal'])?.stationEdition;
+    if(record.version!==3||(record.dealerEdition!==10&&record.dealerEdition!==11)||(stamped!==undefined&&stamped!==record.dealerEdition))return false;
   }
   if(Object.hasOwn(record,'recipePin')&&(record.version!==3||!stationLinks(7).some(link=>link.id===record.recipePin)))return false;
   if(Object.hasOwn(record,'followUps')){

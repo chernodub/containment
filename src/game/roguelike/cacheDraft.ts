@@ -20,7 +20,7 @@ import { addMutation, isValidBuildState } from './builds';
 import {
   stationStock, rotateStationLinks, readyStationLinks, stationLinkChecklist, BOON_META, CORE_DIVISION_IDS, DIVISIONS, LIVE_BOON_IDS, MAX_LEVEL, CROSSLINK_MIN_DEPTH, crosslinkMinDepth, RESONANCE_THRESHOLD, SLOT_NAMES,
   abilityInert, abilityKey, abilityOfKey, boonMeta, divisionCount, resonant, equippedAbilities, isNeutralAbility, isTransformativeAugment,
-  canApply, HAZARD_MIN_DEPTH, kitOf, ownedWeaponCore, ownsCore, potencyOfRank, rankOf, requirementsMet, unmetRequirement, WEAPON_CORES, withRank,
+  canApply, HAZARD_MIN_DEPTH, coreCount, SINGULAR_IDS, SINGULAR_CORES, SINGULAR_THRESHOLD, kitOf, ownedWeaponCore, ownsCore, potencyOfRank, rankOf, requirementsMet, unmetRequirement, WEAPON_CORES, withRank,
   type BoonClass, type BoonSlot, type CoreDivisionId, type DivisionId, type RewardSourceId,
 } from './divisions';
 import type { BuildState, HazardKind, MutationId, RarityTier } from './types';
@@ -121,9 +121,13 @@ export const DRAFT_TUNING = Object.freeze({
    * not hold until `refitMinDepth`, so the variety has to be dealt while a slot is open: the opening Caches meet new Divisions
    * and, once the build holds the target, the weights above deepen it as before. `dealShallow` re-deals a Division held by a
    * single card (usually the starting Core) from sector `dealShallowDepth + 1` to `dealShallowMaxDepth + 1`, and `dealFocus`
-   * then concentrates the later Caches on the Division held most (`dealFocusDepth` and `dealFocusMin` set when).
+   * then concentrates the later Caches on the Division held most (`dealFocusDepth` and `dealFocusMin` set when). `dealSingular`
+   * finishes a Singular: from sector `dealSingularDepth + 1` a Division holding at least `dealSingularMinHeld` cards, owning no
+   * Singular and within `dealSingularGap` cards of the Singular's requirement weighs that much more, and `dealSingularBase` of it
+   * also scales the shared slots so the stations, Logistics and Overclock keep the Caches they had.
    */
   dealFresh: 20, dealVariety: 100000, dealVarietyTarget: 3, dealVarietyDepth: 0, dealShallow: 80, dealShallowDepth: 2, dealShallowMaxDepth: 5, dealFocus: 180, dealFocusDepth: 4, dealFocusMin: 2,
+  dealSingular: 160, dealSingularBase: 0.75, dealSingularDepth: 5, dealSingularMinHeld: 4, dealSingularGap: 1,
   /** Edition 11: the shared slots as a share of the Divisions' own weight (edition 10 used the flat dealStation, dealLogistics and dealOverclock). */
   dealStationShare: 0.33, dealLogisticsShare: 0.045, dealOverclockShare: 0.06, dealCoreFloor: 30,
   overclockCore: 3, overclockOther: 2,
@@ -475,8 +479,8 @@ function draftLogistics(build: BuildState, context: CacheContext, random: () => 
   while (picked.length < 3 && take(support)) { /* fill */ }
 }
 /** Deals the card a signal promised as a link's missing part. A reroll prefers another one and never drops the promise. */
-function reservePart(build: BuildState, context: Pick<CacheContext, 'seed' | 'depth' | 'exclude'>, link: StationLinkId, picked: OfferBase[]): string | undefined {
-  const pool = partCandidates(build, link, context.depth), random = rng(mix(context.seed, 0x3c6ef372));
+function reservePart(build: BuildState, context: Pick<CacheContext, 'seed' | 'depth' | 'exclude'>, link: StationLinkId, picked: OfferBase[], edition: StationEdition): string | undefined {
+  const pool = partCandidates(build, link, context.depth, edition), random = rng(mix(context.seed, 0x3c6ef372));
   if (!drawer(random, context.exclude ?? [], picked)(pool) && !drawer(random, [], picked)(pool)) return undefined;
   return picked.at(-1)!.key;
 }
@@ -611,18 +615,18 @@ export type Pursuit = Readonly<{
 }>;
 
 /** Checklist rows still unmet if the station tool were held and the sector reached: the part a Cache must supply. */
-const missingParts = (build: BuildState, link: StationLinkId) => {
+const missingParts = (build: BuildState, link: StationLinkId, edition: StationEdition) => {
   const tool = STATIONS[stationForLink(stationLinks(8).find(item => item.id === link)!)].tool;
-  return stationLinkChecklist(link, build, Infinity, [...(build.stationCards ?? []), tool]).filter(row => !row.met);
+  return stationLinkChecklist(link, build, Infinity, [...(build.stationCards ?? []), tool], edition).filter(row => !row.met);
 };
 
 /**
  * Cards from the link's partner that supply its missing part on their own. Cards that replace nothing come first, so a
  * swap is only promised when there is no other way.
  */
-function partCandidates(build: BuildState, link: StationLinkId, depth: number): Candidate[] {
+function partCandidates(build: BuildState, link: StationLinkId, depth: number, edition: StationEdition): Candidate[] {
   const definition = stationLinks(8).find(item => item.id === link), partner = definition && linkPartner(definition);
-  if (!definition || !partner || !missingParts(build, link).length) return [];
+  if (!definition || !partner || !missingParts(build, link, edition).length) return [];
   const pool = [
     ...(partner === 'logistics' ? [] : coreCandidates(build, partner)),
     ...boonCandidates(build, partner, depth).filter(({ offer }) => !isCapstone(offer)),
@@ -631,7 +635,7 @@ function partCandidates(build: BuildState, link: StationLinkId, depth: number): 
     // A recipe that names a fit is supplied by the card that can take it.
     for (const requirement of definition.requiresAll)
       if (requirement.kind === 'form' && offer.mutation === requirement.id) next = withHandling(next, requirement.id, requirement.form);
-    return !missingParts(next, link).length;
+    return !missingParts(next, link, edition).length;
   });
   const free = pool.filter(({ offer }) => !offer.replaces);
   return free.length ? free : pool;
@@ -641,30 +645,30 @@ function partCandidates(build: BuildState, link: StationLinkId, depth: number): 
  * The card the Cache behind a named-part signal reserves on its first roll, so the signal can say what taking it trades
  * away before the player commits. Same pool and same seed as the dealer.
  */
-export function reservedPart(build: BuildState, context: Pick<CacheContext, 'seed' | 'depth'>, link: StationLinkId): DraftOffer | undefined {
+export function reservedPart(build: BuildState, context: Pick<CacheContext, 'seed' | 'depth'>, link: StationLinkId, edition: StationEdition): DraftOffer | undefined {
   const picked: OfferBase[] = [];
-  reservePart(build, context, link, picked);
+  reservePart(build, context, link, picked, edition);
   return picked[0] && { ...picked[0], tier: 0 };
 }
 
 const linkTool = (link: StationLinkId) => STATIONS[stationForLink(stationLinks(8).find(item => item.id === link)!)].tool;
 
 /** A named part is open only while its tool is held, the part is still missing and some card can supply it. */
-export const partOpen = (build: BuildState, link: StationLinkId, depth: number): boolean =>
-  !!build.stationCards?.includes(linkTool(link)) && partCandidates(build, link, depth).length > 0;
+export const partOpen = (build: BuildState, link: StationLinkId, depth: number, edition: StationEdition): boolean =>
+  !!build.stationCards?.includes(linkTool(link)) && partCandidates(build, link, depth, edition).length > 0;
 
 /**
  * Whether `caches` ordinary Cache rooms (counting the one in front of the player) are enough to finish this link:
  * one for the tool if it is not held, one for a missing part, one for the link itself.
  */
-export function recipeInTime(build: BuildState, link: StationLinkId, caches: number): boolean {
+export function recipeInTime(build: BuildState, link: StationLinkId, caches: number, edition: StationEdition): boolean {
   if (build.stationCards?.includes(link)) return true;
-  return caches >= 1 + Number(!build.stationCards?.includes(linkTool(link))) + Number(missingParts(build, link).length > 0);
+  return caches >= 1 + Number(!build.stationCards?.includes(linkTool(link))) + Number(missingParts(build, link, edition).length > 0);
 }
 
 /** True when taking this card would leave the link with no missing part. */
-export function suppliesPart(build: BuildState, offer: DraftOffer, link: StationLinkId, depth: number): boolean {
-  return partCandidates(build, link, depth).some(candidate => candidate.offer.key === offer.key);
+export function suppliesPart(build: BuildState, offer: DraftOffer, link: StationLinkId, depth: number, edition: StationEdition): boolean {
+  return partCandidates(build, link, depth, edition).some(candidate => candidate.offer.key === offer.key);
 }
 
 /**
@@ -683,13 +687,13 @@ function dueFollowUps(build: BuildState, depth: number, edition: StationEdition,
     if (!owned.includes(STATIONS[station].tool)) {
       // The tool only helps while there is room left to finish the pair after it.
       if (!pinned || stationStock(station, build, depth, edition, pin) !== STATIONS[station].tool ||
-          pursuit.laterRooms < (missingParts(build, id).length ? 2 : 1)) return false;
+          pursuit.laterRooms < (missingParts(build, id, edition).length ? 2 : 1)) return false;
       stage = 'tool'; source = station;
     } else if (ready.some(item => item.id === id)) {
       if (stationStock(station, build, depth, edition, pin) !== id) return false;
       stage = 'link'; source = station;
     } else {
-      if (!partner || pursuit.laterRooms < 1 || !partCandidates(build, id, depth).length) return false;
+      if (!partner || pursuit.laterRooms < 1 || !partCandidates(build, id, depth, edition).length) return false;
       stage = 'part'; source = partner;
     }
     // A pin asks about one recipe. A held tool asks once about its whole station.
@@ -715,7 +719,7 @@ function dueFollowUps(build: BuildState, depth: number, edition: StationEdition,
 
 /** Whether a tool taken from this signal still leaves enough Cache rooms to finish one of its links. */
 function toolHasTime(build: BuildState, source: StationId, edition: StationEdition, laterRooms: number): boolean {
-  return stationLinks(edition).some(link => stationForLink(link) === source && recipeInTime(build, link.id, 1 + laterRooms));
+  return stationLinks(edition).some(link => stationForLink(link) === source && recipeInTime(build, link.id, 1 + laterRooms, edition));
 }
 
 /** Three cards (fewer only when the whole game has nothing left to offer). */
@@ -732,7 +736,7 @@ export function draftCache(build: BuildState, context: CacheContext): readonly D
   } else if (context.source === 'overclock') lead = draftOverclock(build, context, random, picked);
   else {
     // The promised part takes the first place; the Cache fills its other two as usual.
-    const reserved = context.part && !context.bonus ? reservePart(build, context, context.part, picked) : undefined;
+    const reserved = context.part && !context.bonus ? reservePart(build, context, context.part, picked, context.stationEdition ?? STATION_CATALOG_EDITION) : undefined;
     if (context.source === 'logistics') draftLogistics(build, context, random, picked);
     else lead = draftDivision(build, context.source, context, random, picked);
     lead = reserved ?? lead;
@@ -959,7 +963,12 @@ export function dealSignal(seed: number, depth: number, build: BuildState, elite
     // From sector `dealFocusDepth + 1` the Division the build holds most cards from (at least `dealFocusMin`) is dealt more, so a
     // build keeps deepening one Division after the opening has met the others. The shared slots scale with it (see `coreBase`).
     const focus = dealEdition >= 11 && depth >= tuning.dealFocusDepth && mostHeld >= tuning.dealFocusMin && divisionCount(build, division) === mostHeld ? tuning.dealFocus : 0;
-    all.push({ id: division, capstone, thin, base: base + focus, weight: base + (meets ? fresh + variety : 0) + shallow + focus });
+    // A Division one card short of a Singular it does not own yet is dealt more, so the Singular the build is building toward lands.
+    const singularGap = Math.max(SINGULAR_CORES - coreCount(build, division), SINGULAR_THRESHOLD - divisionCount(build, division), 0);
+    const unowned = !SINGULAR_IDS.some(id => BOON_META[id]!.division === division && build.mutations.includes(id));
+    const singular = dealEdition >= 11 && unowned && depth >= tuning.dealSingularDepth && singularGap <= tuning.dealSingularGap &&
+      divisionCount(build, division) >= tuning.dealSingularMinHeld ? tuning.dealSingular : 0;
+    all.push({ id: division, capstone, thin, base: base + focus + singular * tuning.dealSingularBase, weight: base + (meets ? fresh + variety : 0) + shallow + focus + singular });
   }
   if (sourceAvailable(build, depth, 'logistics', elite, catalog)) all.push({ id: 'logistics', weight: tuning.dealLogistics });
   if (sourceAvailable(build, depth, 'overclock', elite, catalog)) all.push({ id: 'overclock', weight: tuning.dealOverclock });

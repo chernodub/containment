@@ -293,7 +293,9 @@ function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
   if(signal && isStationId(signal.source) && stationStock(signal.source,build,signal.depth,signal.stationEdition,signal.recipePin)!==signal.stationKey)return false;
   // A promised part is for a recipe the run has not finished: its tool is held, the part is still missing and a card
   // can supply it. No older issuer ever recorded a follow-up, or a station's turn in the rotation.
-  if(signal?.part&&(stationCards.includes(signal.part)||!partOpen(build,signal.part,signal.depth)))return false;
+  if(signal?.part&&(stationCards.includes(signal.part)||!partOpen(build,signal.part,signal.depth,
+    // A Cold Crossing part dealt before the Frost Trail rule asked only for a chill, and still opens.
+    signal.part==='cold-crossing'&&signal.stationEdition===11?10:signal.stationEdition!)))return false;
   if(run.followUps&&signal?.stationEdition&&signal.stationEdition<8)return false;
   if(tally&&Object.hasOwn(tally,'return-pad')&&!stationCards.includes('return-pad'))return false;
   if(tally&&STATION_LINKS.some(link=>stationCards.includes(link.id)!==Object.hasOwn(tally,link.id)))return false;

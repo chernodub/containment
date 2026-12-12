@@ -3494,3 +3494,11 @@ SCENARIOS.push(...r37cOpenVariants(SCENARIOS));
 // r39v: the build is visible in every shot (weapon, dash and capstone looks).
 import {R39V_SCENARIOS} from "./r39v-scenarios.mjs";
 SCENARIOS.push(...R39V_SCENARIOS);
+
+// r40u: authored face lines, form glyphs, mixed payment chips, ending Details key, short windows.
+import {R40U_SCENARIOS} from "./r40u-scenarios.mjs";
+SCENARIOS.push(...R40U_SCENARIOS);
+
+// r40g: Cold Crossing hints follow the Frost Trail requirement; held station Cross-links join the capstone orbit.
+import {r40gScenes} from "./r40g-scenarios.mjs";
+SCENARIOS.push(...r40gScenes(SCENARIOS));

@@ -111,9 +111,10 @@ export class MutationRuntime {
   #focusBreak?: {target:number;time:number;count:number};
   get focusBreakMark(){
     const mark=this.#focusBreak;
-    return mark && {target:mark.target,remainingMs:Math.max(0,mark.time+this.n('shattershot','streakGap')-this.#time)};
+    return mark&&this.#time>=this.#focusReadyAt?{target:mark.target,remainingMs:Math.max(0,mark.time+this.n('shattershot','streakGap')-this.#time)}:undefined;
   }
   #focusShots=new Set<string>();
+  #focusReadyAt=0;
   #removeChill(id:number){
     this.#chill.delete(id);
     if(this.#focusBreak?.target===id)this.#focusBreak=undefined;
@@ -279,7 +280,9 @@ export class MutationRuntime {
     if(weaponHit&&projectileContact&&!target.arrivalProtected&&this.form('shattershot')==='a'&&!this.#focusShots.has(shotId)){
       this.#focusShots.add(shotId);
       const streakBreak=this.#advanceFocusStreak(target,chilledStacks);
-      focusBreak=chilledStacks>=3||streakBreak;
+      // The ice needs `cooldown` to re-form after a burst; the streak and the held stacks wait it out.
+      focusBreak=(chilledStacks>=3||streakBreak)&&this.#time>=this.#focusReadyAt;
+      if(focusBreak)this.#focusReadyAt=this.#time+this.n('shattershot','cooldown');
     }
     if(!this.#dispatch({ id: eventId, cause: { chainId: shotId, depth: 0 }, type: 'hit',
       weapon, targetId: String(target.id), direction, chilledStacks, ...(focusBreak?{focusBreak:true}:{}) }))return;
@@ -526,7 +529,7 @@ export class MutationRuntime {
     this.#hits.clear();
     this.#shotWeapons.clear();this.#activeShot=undefined;
     this.#commands.length = 0;
-    this.#focusBreak=undefined;this.#focusShots.clear();
+    this.#focusBreak=undefined;this.#focusShots.clear();this.#focusReadyAt=0;
     this.#elements.reset();this.#slow.clear();this.secondaryBudget.clear();this.#time = 0;this.#dashContact=undefined;this.#breachHarvested=0;this.#phaseDrained=0;this.#surgeUntil=0;this.#surgeCooldownUntil=0;this.#wallSlamKills.clear();this.#burns.clear();this.#thermalUntil.clear();this.#fireSlowUntil.clear();this.#phaseSlowUntil.clear();
     this.#combat.resetMutationEncounter();
   }

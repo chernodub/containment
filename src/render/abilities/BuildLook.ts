@@ -1,9 +1,10 @@
 import type {BuildState} from '../../game/roguelike/types';
 import {ABILITY_CATALOG} from '../../game/abilities/catalog';
 import {
-  boonMeta,isLiveBoon,kitOf,isNeutralAbility,ownedWeaponCore,CORE_DIVISION_IDS,
+  boonMeta,isLiveBoon,kitOf,isNeutralAbility,ownedWeaponCore,CORE_DIVISION_IDS,DIVISIONS,
   type CoreDivisionId,
 } from '../../game/roguelike/divisions';
+import {STATIONS,isStationId,stationCard,stationForLink,type StationId} from '../../game/roguelike/stations';
 
 /**
  * r39v: the player's build, read as looks. Presentation only: every field is derived from the
@@ -33,7 +34,12 @@ export const LOOK_PALETTES:Readonly<Record<LookDivision,LookPalette>>=Object.fre
   arc:Object.freeze({tracer:0xb79cff,core:0xf3eeff,spark:0xd2c2ff,beam:0.05,tail:2.8,head:1.5}),
 });
 export type WeaponLook=Readonly<{core:LookDivision;trail:LookDivision;/** Two Divisions blend: core colour from one, trail from the other. */blended:boolean}>;
-export type CapstoneMote=Readonly<{key:string;primary:LookDivision;secondary:LookDivision;singular:boolean}>;
+/** What a mote's colour names: a Core Division, a station (its glyph colour) or Logistics (a link's partner only). */
+export type MoteColorId=LookDivision|StationId|'logistics';
+export type CapstoneMote=Readonly<{key:string;primary:MoteColorId;secondary:MoteColorId;singular:boolean}>;
+const hexNumber=(hex:string)=>Number.parseInt(hex.slice(1),16);
+/** The mote colour for a Division (its tracer colour), a station (its glyph colour) or Logistics. */
+export const moteColor=(id:MoteColorId):number=>id==='logistics'?hexNumber(DIVISIONS.logistics.color):isStationId(id)?hexNumber(STATIONS[id].color):LOOK_PALETTES[id].tracer;
 export type BuildLook=Readonly<{
   weapon:WeaponLook|null;
   dash:LookDivision|null;
@@ -57,7 +63,16 @@ export function deriveBuildLook(build:BuildState):BuildLook{
   const weaponCore=ownedWeaponCore(build);
   const coreDivision=weaponCore&&isCore(boonMeta(weaponCore).division)?boonMeta(weaponCore).division as LookDivision:undefined;
   if(coreDivision)add(coreDivision,10);
-  const capstones:CapstoneMote[]=[];
+  const capstones:CapstoneMote[]=[],stationMotes:CapstoneMote[]=[];
+  // A held station Cross-link (Ice Stitch, Bank Warrant, Pilot Light, Switchyard, Return Round, Cold Crossing) joins the orbit first:
+  // its station's glyph colour for the shard and its partner's colour for the companion. They are scarcer than ordinary links.
+  for(const id of build.stationCards??[]){
+    const card=stationCard(id);
+    if(card?.kind!=='station-link')continue;
+    const station=stationForLink(card.definition),partner=card.definition.sources.find(source=>source!==station);
+    const secondary:MoteColorId=!partner?station:isStationId(partner)||partner==='logistics'||isCore(partner)?partner:station;
+    stationMotes.push({key:id,primary:station,secondary,singular:false});
+  }
   for(const id of build.mutations){
     if(!isLiveBoon(id))continue;
     const meta=boonMeta(id);
@@ -79,16 +94,17 @@ export function deriveBuildLook(build:BuildState):BuildLook{
     // The trail comes from a held link that includes the core Division, else the next best Division.
     let trail:LookDivision|undefined;
     for(const c of capstones)if(!c.singular&&c.primary!==c.secondary){
-      if(c.primary===core){trail=c.secondary;break;}
-      if(c.secondary===core){trail=c.primary;break;}
+      if(c.primary===core){trail=c.secondary as LookDivision;break;}
+      if(c.secondary===core){trail=c.primary as LookDivision;break;}
     }
     trail??=order.find(entry=>entry[0]!==core)?.[0];
     weapon=Object.freeze({core,trail:trail??core,blended:!!trail&&trail!==core});
   }
   const dashId=kitOf(build).dash;
   const dash=dashId&&!isNeutralAbility(dashId)&&isCore(ABILITY_CATALOG[dashId].rig)?ABILITY_CATALOG[dashId].rig as LookDivision:null;
-  if(!weapon&&!dash&&!capstones.length)return EMPTY_LOOK;
-  return Object.freeze({weapon,dash,capstones:Object.freeze(capstones.slice(0,MAX_CAPSTONE_MOTES))});
+  const orbit=[...stationMotes,...capstones];
+  if(!weapon&&!dash&&!orbit.length)return EMPTY_LOOK;
+  return Object.freeze({weapon,dash,capstones:Object.freeze(orbit.slice(0,MAX_CAPSTONE_MOTES))});
 }
 
 /** Memoises on the build object: a card taken replaces the build, so the look changes that frame. */

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {LOOK_PALETTES,MAX_CAPSTONE_MOTES,LOW_CAPSTONE_MOTES,type BuildLook} from '../abilities/BuildLook';
+import {moteColor,MAX_CAPSTONE_MOTES,LOW_CAPSTONE_MOTES,type BuildLook} from '../abilities/BuildLook';
 
 /**
  * r39v: a thin ring of small lit shards that orbits the marine, one per held capstone (Cross-link or
@@ -49,11 +49,11 @@ export class BuildSignature{
       const age=this.clock-mote.born,pop=age<.5&&!reducedMotion?1+(1-age/.5)*(1-age/.5)*1.1:1;
       const base=(c.singular?.125:.092)*pop;
       const px=x+Math.cos(angle)*RING_RADIUS,pz=z+Math.sin(angle)*RING_RADIUS,py=RING_HEIGHT+bob;
-      this.place(index++,px,py,pz,base,angle,LOOK_PALETTES[c.primary].tracer,c.singular?1.8:1.5);
+      this.place(index++,px,py,pz,base,angle,moteColor(c.primary),c.singular?1.8:1.5);
       if(!low&&c.secondary!==c.primary){
         // A Cross-link's companion rides a little further out, in the partner Division's colour.
         const back=angle-.32;
-        this.place(index++,x+Math.cos(back)*(RING_RADIUS+.05),py-.03,z+Math.sin(back)*(RING_RADIUS+.05),base*.6,back,LOOK_PALETTES[c.secondary].tracer,1.4);
+        this.place(index++,x+Math.cos(back)*(RING_RADIUS+.05),py-.03,z+Math.sin(back)*(RING_RADIUS+.05),base*.6,back,moteColor(c.secondary),1.4);
       }
     }
     this.mesh.count=index;this.mesh.visible=true;
