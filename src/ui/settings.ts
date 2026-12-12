@@ -94,6 +94,10 @@ export function createSettings({renderer, audio, storage}: {renderer: DepthRende
       else input.value = typeof value === 'number' ? String(Math.round(value * 100)) : String(value);
       const output = root.querySelector<HTMLOutputElement>(`output[for="${input.id}"]`);
       if (output) {
+        if (input instanceof HTMLInputElement) {
+          const min = Number(input.min);
+          input.style.setProperty('--level', `${100 * (input.valueAsNumber - min) / (Number(input.max) - min)}%`);
+        }
         output.value = `${Math.round(Number(value) * 100)}%`;
         input.setAttribute('aria-valuetext', `${Math.round(Number(value) * 100)} percent${key === 'master' && sound.muted ? ', muted' : ''}`);
       }

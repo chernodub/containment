@@ -29,13 +29,13 @@ import {generateRun, ROOM_KIND_LABELS, ROOM_REWARD_LABELS, runLength} from '../.
 import {ROOM_TEMPLATES} from '../../game/roguelike/roomTemplates';
 import {contractFor, CONTRACT_ENDS} from '../../game/roguelike/contracts';
 import {junctionConsequence, runHeader} from '../../game/roguelike/shipConditions';
-import {routeVignette} from './routeVignettes';
-import {storyRoomFor} from '../../game/roguelike/storyRooms';
+import {roomBackdrop, routeVignette} from './routeVignettes';
+import {conciseStoryStatus, storyRoomFor} from '../../game/roguelike/storyRooms';
 import {getClosingLessons, fittedCardName, hazardCost, hazardReward, getDamageCredit, getSuitCredit, getWeaponInventory, getAbilities, getRunStats, getRoomOpening, getRouteThreat, getShipCondition} from '../gameAdapter';
 import {icon} from '../icons';
 import {boonIcon} from '../boonPresentation';
 import {augmentUpgradeOutcome, boonDescription, boonSummary, capstoneChecklist, capstoneShortfall, offeredHandling, handlingStatRows, rewardCardModel, LATE_TOOL_NOTE} from '../boonBenefits';
-import {divisionRewardArt} from '../rewardArt';
+import {inspectionImage} from '../rewardArt';
 import {CARD_ICONS, faceLine, rarityFx} from '../cardFace';
 import {cardFaceLine, chooseFaceLine, formFaceLine} from '../faceLines';
 import {formGlyph} from '../formGlyphs';
@@ -43,7 +43,7 @@ import {lessonChips, outcomeIcons} from '../lessonChips';
 import {playerFacingText, formatDistance} from '../units';
 import {unreadCards} from '../hud/unreadCards';
 import {serviceArt} from './serviceArt';
-import {abilityVignette, transformationPreview, supplyTransformation} from './abilityVignettes';
+import {abilityVignette, cardDiagram, transformationPreview, supplyTransformation} from './abilityVignettes';
 import {completionEnding, incomingDamageReport} from './damageReport';
 import {pauseRoomRecords} from '../storyPresentation';
 import {CORE_QUESTIONS, recipeQuestion, repeatFit, repeatMark} from '../repeatCore';
@@ -95,7 +95,6 @@ const levelPips = (level: number) => `<span class="build-level" aria-label="Leve
 
 const checklistRows = (rows: ReturnType<typeof capstoneChecklist>) => `<span class="capstone-checklist">${rows.map(row=>`<span data-met="${row.met}"><span aria-hidden="true">${row.met?'✓':'○'}</span><span class="sr-only">${row.met?'Met:':'Not met:'} </span>${escapeHtml(row.label)}</span>`).join('')}</span>`;
 
-const DIVISION_GLYPHS: Readonly<Record<string,string>> = {breacher:'boon-Kinetic',cryo:'boon-Cryo',pyro:'pyro',arc:'arc',logistics:'boon-Recovery'};
 /** A swap's recipe line names a recipe the pick makes ready, or stops being ready, before partial progress. */
 const recipeHeadline=(recipe:{name:string;flip?:'ready'|'broken'})=>recipe.flip==='ready'?`${recipe.name} ready`:recipe.flip==='broken'?`${recipe.name} no longer ready`:recipe.name;
 
@@ -315,7 +314,7 @@ function debriefRecipe(game: DepthGame, shown: ReadonlySet<StationLinkId>): {fac
   if(!choice)return null;
   const {link,held,fired,missing}=choice;
   const repeat = (item: DebriefChoice, asks: boolean) => item.priority>=3
-    ? nextButton(item.link.id,item.priority===3?`Pin ${item.link.name}`:'Pin for next expedition',false)
+    ? nextButton(item.link.id,`Pin ${item.link.name} for next expedition`,false)
     : nextButton(item.link.id,`Repeat ${item.link.name}`,true,asks,carriedFit(game,item),game.protocolOutcome(item.link.id));
   // A preset retry has no kit for station signals; the choice waits for a new expedition.
   const wait = build.rig&&game.status==='dead' ? ' Choose New expedition to chase it: a preset retry cannot draw it.' : '';
@@ -432,7 +431,13 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
       liaison?faceBadge('liaison','liaison','Liaison: always offered').replace('data-badge="liaison"','data-badge="liaison" data-hint="liaison"'):'',
       fresh?faceBadge('new','fresh','New card'):'',
     ].join('');
-    const detail=`<span class="boon-inspect-detail" role="tooltip" tabindex="-1"><span class="eyebrow">${escapeHtml(m.name)} / ${m.className}${capstone||m.fixed?'':` / ${RARITIES[offer.tier].name}`}</span>`
+    const subject=m.faceKey==='return-round:b'?m.faceKey:offer.station??m.boon?.id??'';
+    const diagram=m.ability?abilityVignette(m.ability):cardDiagram(subject,m.name,m.boon?.rig??abilityDivision(kitOf(build).dash??'evade')??undefined,!!m.faceKey?.endsWith(':twin'));
+    const stamp=icon(offer.station??m.icon);
+    const detail=`<span class="boon-inspect-detail" role="tooltip" tabindex="-1">
+      <span class="inspect-visual" aria-hidden="true">${inspectionImage(m.boon,m.ability?.rig)}${diagram||stamp}</span>
+      <span class="inspect-copy"><span class="eyebrow">${m.division.short} / ${m.className}${capstone||m.fixed?'':` / ${RARITIES[offer.tier].name}`}</span>
+      <span class="inspect-name">${stamp}${escapeHtml(m.name)}</span>`
       +`${offerLabel?`<span class="cf-note" data-note="offer">${escapeHtml(offerLabel)}</span>`:''}`
       +`${repeated?`<span class="cf-note" data-note="repeat">${escapeHtml(repeated.label)}</span>`:pinned?'<span class="cf-note" data-note="pin">Pinned recipe</span>':''}`
       +`${fresh?'<span class="cf-note" data-note="new">New in your field record</span>':''}`
@@ -444,22 +449,25 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
       +`${m.cost?`<span class="division-cost" id="cost-${index}">${escapeHtml(m.cost)}</span>`:''}`
       +`<span class="division-stats">${handling?'':m.inspectRows.map(statRow).join('')}</span>`
       +`<span class="division-hints">${m.hints.map(hint=>`<span data-hint="${hint.kind}">${escapeHtml(hint.text)}</span>`).join('')}</span>`
-      +m.checklists.map(list=>`<span class="capstone-requirements"><b>${escapeHtml(list.name)} requirements${list.afterPick?' after this pick':''}</b>${'move' in list&&typeof list.move==='string'?`<span>${escapeHtml(list.move)}</span>`:''}${checklistRows(list.rows)}</span>`).join('')
-      +'<small>Press I or Esc to close.</small></span>';
+      +m.checklists.map(list=>{
+        const move='move' in list && typeof list.move==='string' && list.move!==m.description ? list.move : '';
+        return `<span class="capstone-requirements"><b>${escapeHtml(list.name)} requirements${list.afterPick?' after this pick':''}</b>${move?`<span>${escapeHtml(move)}</span>`:''}${checklistRows(list.rows)}</span>`;
+      }).join('')
+      +'<small class="inspect-guide"><span>← / → Compare cards &nbsp; · &nbsp; I or Esc to close</span><span>Release to close &nbsp; · &nbsp; Press I to keep open</span></small></span></span>';
     const meta=`<span class="cf-meta"><span class="cf-class">${m.className}</span>${capstone||m.fixed?'':`<span class="cf-pips" aria-hidden="true">${Array.from({length:4},(_,i)=>`<i data-filled="${i<=offer.tier}"></i>`).join('')}</span><span class="division-rarity cf-rarity" data-tier="${offer.tier}">${RARITIES[offer.tier].name}</span>`}</span>`;
     return `<button class="choice-card" data-mutation="${offer.key}"${repeated?` data-repeat-card="${repeated.kind}"`:''} data-class="${offer.class}" data-division="${offer.division}" data-tier="${offer.tier}" data-face-tier="${tier}" data-frame="${frame}" data-slot="${offer.slot}" aria-describedby="benefit-${index}" style="--division:${m.division.color};--partner:${m.partner?.color??m.division.color};--rarity:${m.rarity.color};--deal:${index*60+offer.tier*10}ms">
       ${rarityFx(capstone?2:tier)}
       <span class="cf-top"><kbd>${index+1}</kbd><span class="division-band">${m.division.short}${m.partner?` × ${m.partner.short}`:''}</span>${keyChip(m.keyCap)}</span>
-      <span class="cf-art">${divisionRewardArt(m.boon,m.icon,m.ability?abilityVignette(m.ability):offer.class==='crosslink'&&m.partner?`<span class="crosslink-art"><span style="--division:${m.division.color}">${icon(offer.station?m.icon:DIVISION_GLYPHS[offer.division])}</span><b>×</b><span style="--division:${m.partner.color}">${icon(m.stationPartnerGlyph??DIVISION_GLYPHS[offer.station?offer.division:offer.partner!])}</span></span>`:'')}<span class="cf-badges">${badges}</span></span>
+      <span class="cf-art"><span class="reward-art division-art" aria-hidden="true">${diagram||stamp}</span><span class="cf-badges">${badges}</span></span>
       ${meta}
-      <span class="cf-name"><h3>${escapeHtml(m.name)}</h3></span>
+      <span class="cf-name">${stamp}<h3>${escapeHtml(m.name)}</h3></span>
       <span class="cf-line" data-face="${face.authored?'authored':'derived'}">${escapeHtml(face.line)}</span>
       <span class="sr-only" id="benefit-${index}">${escapeHtml(sentence)}${swap?` Replaces your ${escapeHtml(swap.name)} (${escapeHtml(swap.keyCap)}).`:''}${m.cost?` ${escapeHtml(m.cost)}`:''}</span>
       ${detail}
     </button>`;
   };
   const sheet=[
-    starting?'<p class="cf-note" data-note="starting">A Core is a new ability on the key shown on its card. Opens names boons that ability makes available in later Caches.</p>':'',
+    starting?'<p class="cf-note" data-note="starting">Cores grant abilities on the keys shown. Each Core unlocks new boons in later Caches.</p>':'',
     shared&&division?`<p class="cf-note">${division.short} has little left to issue. Other Divisions fill this Cache.</p>`:'',
     dormant?`<p class="cf-note dormant-card" role="status">${escapeHtml(dormant)}</p>`:'',
     run.bonusDraft?`<p class="cf-note install-bonus" role="status"><b>${installed?.replaces?'Refit bonus':installed?'Install bonus':'Bonus Cache'}</b> ${run.bonusDraftReason==='lockout'?'Your wager pays for this Module level. ':''}${installed?.ability?`${escapeHtml(ABILITY_CATALOG[installed.ability].name)} installed in ${SLOT_NAMES[ABILITY_CATALOG[installed.ability].slot]}. `:''}Pick again.</p>`:game.hazardActive?`<p class="cf-note hazard-cache" role="status"><b>Hazard Cache</b> · ${escapeHtml(hazardCacheLabel(game))}</p>`:'',
@@ -467,12 +475,14 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     recipePursuit(game,build,game.node.depth,undefined,offers,step),
     offers.length?`<p class="cf-note" data-note="rules">${exhausted?'No rerolls left.':`Reroll costs ${cost} CR.`}${salvage?` Skip takes no card and pays ${salvage} CR.`:''}</p>`:'',
   ].join('');
-  const context=run.bonusDraft?'Bonus pick':`Sector ${game.node.depth+1}`;
+  const context=run.bonusDraft?'Bonus pick':`Sector ${String(game.node.depth+1).padStart(2,'0')}${offers.length?' &nbsp; / &nbsp; Choose one':''}`;
   return `<section class="panel choice-panel draft-panel cf-cache screen-enter" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}"><div class="screen-heading"><div><span class="eyebrow">${context}</span><h2>${sourceName}</h2></div><span class="credit-balance" role="status" aria-label="${credits} credits">${icon('credits')}<b>${credits}</b> CR</span></div>
     <div class="choice-grid">${offers.map(card).join('')}</div>
     <div class="cache-sheet" data-cache-sheet>${sheet}</div>
     ${!offers.length?`<div class="reward-footer"><div><h3>Cache empty</h3><p>Every upgrade from this source is installed. Salvage value: 60 CR</p></div><button id="claim" class="primary">Take salvage</button></div>`:`
-    <div class="reward-footer cf-footer"><button id="cache-details" class="cf-btn" data-cache-details type="button" aria-label="Details" title="Details">${CARD_ICONS.details}<kbd>I</kbd></button><span class="cf-spacer"></span>${salvage?`<button id="salvage" class="cf-btn" data-salvage type="button" aria-label="Skip: take no card, gain ${salvage} credits" title="Skip: take no card, +${salvage} CR">${CARD_ICONS.skip}<b>+${salvage}</b><kbd>X</kbd></button>`:''}<button id="reroll" class="cf-btn" type="button" ${noReroll?'disabled':''} aria-label="${exhausted?'No rerolls left':`Reroll, ${cost} credits`}" title="${exhausted?'No rerolls left':`Reroll · ${cost} CR`}">${CARD_ICONS.reroll}${exhausted?'<b>0</b>':`<b>${cost}</b>`}<kbd>R</kbd></button></div>`}</section>`;
+    <div class="reward-footer cf-footer"><button id="cache-details" class="cf-btn" data-cache-details type="button" aria-label="Details" title="Details">${CARD_ICONS.details}<span data-details-label>Details</span><kbd>I</kbd></button>
+      ${offers.length>1?`<span class="compare-cards"><button type="button" class="cf-btn" data-compare="-1" aria-label="Previous card">${CARD_ICONS.back}</button><span aria-live="polite" data-card-index></span><button type="button" class="cf-btn" data-compare="1" aria-label="Next card">${CARD_ICONS.arrow}</button></span>`:''}
+      <span class="cf-spacer"></span>${salvage?`<button id="salvage" class="cf-btn" data-salvage type="button" aria-label="Skip: take no card, gain ${salvage} credits" title="Skip: take no card, +${salvage} CR">${CARD_ICONS.skip}Skip <b>+${salvage} CR</b><kbd>X</kbd></button>`:''}<button id="reroll" class="cf-btn" type="button" ${noReroll?'disabled':''} aria-label="${exhausted?'No rerolls left':`Reroll, ${cost} credits`}" title="${exhausted?'No rerolls left':`Reroll · ${cost} CR`}">${CARD_ICONS.reroll}Reroll ${exhausted?'':`<b>${cost} CR</b>`}<kbd>R</kbd></button></div>`}</section>`;
 }
 
 function handlingDetails(id: HandlingId, key: HandlingForm, rank: ReturnType<typeof rankOf>, before?: {form: HandlingForm; rank: ReturnType<typeof rankOf>}): string {
@@ -529,7 +539,7 @@ export function handlingPanel(game: DepthGame, offer: DraftOffer, selected?: Mod
   return `<section class="handling-fit cf-handling" data-handling-subject-class="${boonMeta(id).class}" data-options="${options.length}" aria-labelledby="handling-title" style="--division:${division.color};--rarity:${RARITIES[offer.tier].color}">
     <header><h2 id="handling-title">${escapeHtml(title)}</h2></header>
     <div class="handling-options">${options.map(({key,name,line,face},index)=>`<button type="button" class="handling-option" data-handling="${key}" aria-pressed="${selected===key}"><span class="ho-icon" aria-hidden="true">${glyph(key)}</span><span class="ho-text"><strong>${escapeHtml(name)}</strong><span data-face="${face?'authored':'derived'}">${escapeHtml(face??faceLine(line,8))}</span></span><kbd>${index+1}</kbd>${mark(key)}</button>`).join('')}</div>
-    <div class="handling-controls"><button type="button" class="cf-btn" data-handling-back aria-label="Back" title="Back">${CARD_ICONS.back}<kbd>Esc</kbd></button><button type="button" class="cf-btn" data-handling-info aria-label="Details" title="Details">${CARD_ICONS.details}<kbd>I</kbd></button></div>
+    <div class="handling-controls"><button type="button" class="cf-btn" data-handling-back aria-label="Back" title="Back">${CARD_ICONS.back}Back<kbd>Esc</kbd></button><button type="button" class="cf-btn" data-handling-info aria-label="Details" title="Details">${CARD_ICONS.details}Details<kbd>I</kbd></button></div>
     ${options.map(({key,detail})=>`<section class="handling-inspect" data-handling-detail="${key}" tabindex="0" aria-live="polite" hidden><span class="eyebrow">${escapeHtml(`${division.short} · ${heading}`)}</span>${detail}</section>`).join('')}
   </section>`;
 }
@@ -575,17 +585,27 @@ export function shopScreen(game: DepthGame): string {
   const cards=(items:ReturnType<typeof services>)=>items.map(({id,upgrade})=>{
     const cost=serviceCost(id,game.node.depth), stock=serviceStock(run,id), enabled=game.canPurchaseService(id,upgrade);
     const name=id==='upgrade'&&upgrade?`Upgrade ${MUTATION_CATALOG[upgrade].name}`:SERVICE_CATALOG[id].name;
-    // Only states the credit counter cannot explain earn a pill.
+    // Explain capacity before price. The free allocation may already fill the last gap.
     let status='';
     if(!stock) status='Sold out';
-    else if(!enabled&&resources.credits>=cost) status=id==='upgrade'&&!upgrade?'No augment':id==='reroll'&&run.version===1?'Unavailable':'Full';
+    else if (!enabled) {
+      if (id==='heal' && gain('health','heal')===0) status='Health full';
+      else if (id==='armor' && gain('armor','armor')===0) status='Armor full';
+      else if (id==='ammo' && !ammo.some(amount=>amount>0)) status='Ammo full';
+      else if ((id==='medkit' && resources.medkits>=6) || (id==='grenade' && grenades===0)) status='Full';
+      else if (id==='upgrade'&&!upgrade) status='No augment';
+      else if (id==='reroll'&&run.version===1) status='Unavailable';
+      else if (resources.credits>=cost) status='Full';
+    }
+    const shortfall = !enabled && !status ? Math.max(0, cost - resources.credits) : 0;
     const outcome=upgrade?AUGMENT_UPGRADE_RULES[upgrade]??outcomes[id]:outcomes[id];
     const gainText=upgrade?`${outcome} ${augmentUpgradeOutcome(game.expedition.build,upgrade)}`:gains[id];
-    return `<button id="purchase-${upgrade??id}" class="requisition-item" data-purchase="${id}" ${upgrade?`data-augment="${upgrade}"`: ''} title="${escapeHtml(outcome)}" ${enabled?'':'disabled'}>
+    const reason = shortfall ? ` · ${shortfall} CR short` : '';
+    return `<button id="purchase-${upgrade??id}" class="requisition-item" data-purchase="${id}" ${upgrade?`data-augment="${upgrade}"`: ''} title="${escapeHtml(outcome)}${reason}" ${enabled?'':'disabled'}>
       ${serviceArt(id)}
       <strong class="requisition-name">${escapeHtml(name)}</strong>
       ${status?`<span class="requisition-status">${status}${upgrade?` · ${escapeHtml(gainText)}`:''}</span>`:`<span class="requisition-gain">${escapeHtml(gainText)}</span>`}
-      <span class="requisition-price">${cost} <small>CR</small></span>
+      <span class="requisition-price" data-short="${shortfall>0}">${cost} <small>CR</small>${reason?`<span class="sr-only">${reason}</span>`:''}</span>
     </button>`;
   }).join('');
   const fitting=game.finalFitting;
@@ -602,10 +622,7 @@ export function shopScreen(game: DepthGame): string {
   })():'';
   const stockGroup=(name:string, upgradesOnly:boolean)=>{
     const items=services(upgradesOnly);
-    const hasReserveAmmo=!upgradesOnly&&!!routeSupply;
-    const cheapest=Math.min(...items.map(({id})=>serviceCost(id,game.node.depth)),hasReserveAmmo?supplyCost:Infinity);
-    const summary=pair.length>0||chosen?`<span class="stock-summary"> · from ${cheapest} CR</span>`:'';
-    return `<section class="${upgradesOnly?'requisition-upgrades':''}" aria-label="${name}"><h3>${name}${summary}</h3><div class="requisition-grid">${upgradesOnly?fittingCard:''}${cards(items)}</div></section>`;
+    return `<section class="${upgradesOnly?'requisition-upgrades':''}" aria-label="${name}"><h3>${name}</h3><div class="requisition-grid">${upgradesOnly?fittingCard:''}${cards(items)}</div></section>`;
   };
   const twinGlacier=game.expedition.build.mutations.includes('twin-glacier');
   const pairOption=(id:AugmentId)=>`<button id="purchase-${id}" class="supply-doctrine-option" data-purchase="rig-return" data-augment="${id}" ${game.canPurchaseService('rig-return',id)?'':'disabled'}>
@@ -614,7 +631,7 @@ export function shopScreen(game: DepthGame): string {
     <span class="supply-comparison">${supplyTransformation(id,'before',twinGlacier)}${supplyTransformation(id,'after',twinGlacier)}</span>
   </button>`;
   const pairRow=pair.length?`<section class="supply-doctrine" style="--supply-options:${pair.length}" aria-label="Free · choose one">
-    <h3>Free · choose one</h3>
+    <h3>Choose one free augment to continue</h3>
     ${pair.map(pairOption).join('')}
   </section>`:'';
   const route=game.node.depth===GUARDIAN_SUPPLY_DEPTH?run.guardianRoute:undefined;
@@ -645,7 +662,7 @@ export function shopScreen(game: DepthGame): string {
     </div>
     <footer class="requisition-footer">
       <button id="claim" class="${pairRow?'secondary':'primary'}" ${pairRow?'disabled':''}>
-        ${pairRow?'Choose one to continue':chosen?`Install ${escapeHtml(MUTATION_CATALOG[chosen].name)} and leave ${augmentTarget(MUTATION_CATALOG[chosen],kit)}`:allocated?'Leave supply stop':'Collect allocation and leave'} ${arrow()}
+        ${pairRow?'Choose one to continue':chosen?`Install ${escapeHtml(MUTATION_CATALOG[chosen].name)} and leave ${augmentTarget(MUTATION_CATALOG[chosen],kit)}`:allocated?'Leave shop':game.node.reward==='healing'?'Collect free repairs and leave':'Collect free supplies and leave'} ${arrow()}
       </button>
     </footer>
   </section>`;
@@ -848,7 +865,7 @@ export function buildIcons(game: DepthGame, recap = false): string {
   const mine=recipes.filter(recipe=>recipe.owned).sort((a,b)=>b.fired-a.fired||a.order-b.order);
   type Recipe=typeof recipes[number];
   const recipeCard=(recipe:Recipe)=>{
-    if('link' in recipe)return `<article class="build-node" data-capstone="${recipe.id}" data-state="${recipe.owned?'owned':recipe.needs.length?'locked':'available'}" style="--division:${recipe.owner.color};--partner:${recipe.partner.color}"><b>${recipe.link.name}</b><span>${recipe.pair} · ${recipe.away}</span>${recipe.detail}</article>`;
+    if('link' in recipe)return `<article class="build-node" data-capstone="${recipe.id}" data-state="${recipe.owned?'owned':recipe.needs.length?'locked':'available'}" style="--division:${recipe.owner.color};--partner:${recipe.partner.color}"><b>${icon(recipe.id)}${recipe.link.name}</b><span>${recipe.pair} · ${recipe.away}</span>${recipe.detail}</article>`;
     const {id,owned,needs}=recipe, meta=boonMeta(id), d=DIVISIONS[meta.division], partner=meta.partner?DIVISIONS[meta.partner]:d;
     // Three rows at most, so every card in the row keeps the same height budget.
     const rows=needs.slice(0,3), extra=needs.slice(3);
@@ -857,7 +874,7 @@ export function buildIcons(game: DepthGame, recap = false): string {
     const cache=cacheFor(id);
     const body=owned?`<span class="capstone-fact">${capstoneFact(id)}</span>${effectOf(id)}`
       :effectOf(id)+(rows.length?unmet:checklistRows([{label:cache[0].toUpperCase()+cache.slice(1),met:true}]));
-    return `<article class="build-node" data-capstone="${id}" data-state="${owned?'owned':needs.length?'locked':'available'}" style="--division:${d.color};--partner:${partner.color}"><b>${escapeHtml(MUTATION_CATALOG[id].name)}</b><span>${pairLine(id)}${owned||needs.length?'':' · Ready'}</span>${body}</article>`;
+    return `<article class="build-node" data-capstone="${id}" data-state="${owned?'owned':needs.length?'locked':'available'}" style="--division:${d.color};--partner:${partner.color}"><b>${icon(id)}${escapeHtml(MUTATION_CATALOG[id].name)}</b><span>${pairLine(id)}${owned||needs.length?'':' · Ready'}</span>${body}</article>`;
   };
   const recipeLine=(recipe:Recipe)=>{
     if('link' in recipe)return `<details class="capstone-also" data-capstone="${recipe.id}" data-open="up" data-met="${!recipe.needs.length}" style="--division:${recipe.owner.color}"><summary><span aria-hidden="true">${recipe.needs.length?'○':'✓'}</span><b>${recipe.link.name}</b><span class="recipe-away"> · ${recipe.away}</span></summary><div><span>${recipe.pair}</span>${recipe.detail}</div></details>`;
@@ -923,9 +940,9 @@ export type PauseTab = 'resume'|'loadout'|'weapons'|'settings'|'controls';
 export function pauseScreen(game: DepthGame, active: PauseTab, settings: string, graphicsLost: boolean): string {
   const room = ROOM_TEMPLATES[game.node.templateId].name;
   const note = game.checkpointWarning || (game.checkpointNote.startsWith('Checkpoint saved') ? 'Checkpoint saved · leaving resumes last room boundary' : 'No checkpoint yet · clear this room to save');
-  const resume = `<div class="resume-content">${marinePortrait(getAbilities(game)?.rig??'breacher','pause-marine')}<div class="resume-coordinate">${serial(game.node.depth+1)}<span>/ ${total(game)}<small>SECTORS</small></span></div><div><h3>${room}</h3><p class="resume-run-state">${game.combat.snapshot.health} health · ${game.combat.snapshot.credits} credits · ${game.expedition.build.mutations.length} boons</p><p>${escapeHtml(game.storyRoom?game.storyStatus:'')}</p><p>${escapeHtml(game.storyRoom?.objective??'')}</p></div></div>${pauseRoomRecords(game)}`;
+  const resume = `<div class="resume-content">${roomBackdrop(game.node.templateId)}${marinePortrait(getAbilities(game)?.rig??'breacher','pause-marine')}<div class="resume-coordinate">${serial(game.node.depth+1)}<span>/ ${total(game)}<small>SECTORS</small></span></div><div><h3>${room}</h3><p class="resume-objective">${escapeHtml(game.storyRoom?.objective??'')}</p><p>${escapeHtml(game.storyRoom?conciseStoryStatus(game.storyStatus):'')}</p><p class="resume-run-state">${game.combat.snapshot.health} health · ${game.combat.snapshot.credits} credits${game.expedition.build.mutations.length?` · ${game.expedition.build.mutations.length} boons`:''}</p></div></div>${pauseRoomRecords(game)}`;
   const panel = active==='resume'?resume:active==='loadout'?buildIcons(game):active==='weapons'?pauseWeapons(game):active==='settings'?settings:controlsScreen();
-  return `<section class="panel pause-panel screen-enter"><div class="screen-heading"><h2>${graphicsLost?'Restoring graphics…':'Paused'}</h2><span class="pause-location">${icon('pause')} ${serial(game.node.depth+1)} / ${total(game)} · ${room}</span></div><div class="pause-tabs" role="tablist" aria-label="Pause menu">${(['resume','loadout','weapons','settings','controls'] as const).map(tab=>`<button id="tab-${tab}" role="tab" data-tab="${tab}" data-pause-tab="${tab}" aria-selected="${active===tab}" aria-controls="pause-tabpanel" tabindex="${active===tab?'0':'-1'}">${tab}</button>`).join('')}</div><div id="pause-tabpanel" role="tabpanel" aria-labelledby="tab-${active}" tabindex="0">${panel}</div><footer class="pause-footer"><button id="resume" class="primary" ${graphicsLost?'disabled':''}>Resume ${arrow()}</button>${graphicsLost?'<button id="recover" class="secondary">Reload game</button>':''}<button id="menu" class="quiet">Return to title ${arrow()}</button><p class="save-note" role="status" title="${escapeHtml(game.checkpointNote)}">${escapeHtml(note)}</p></footer></section>`;
+  return `<section class="panel pause-panel screen-enter"><div class="screen-heading"><h2>${graphicsLost?'Restoring graphics…':'Paused'}</h2><span class="pause-location">${icon('pause')} ${serial(game.node.depth+1)} / ${total(game)} · ${room}</span></div><div class="pause-tabs" role="tablist" aria-label="Pause menu">${(['resume','loadout','weapons','settings','controls'] as const).map(tab=>`<button id="tab-${tab}" role="tab" data-tab="${tab}" data-pause-tab="${tab}" aria-selected="${active===tab}" aria-controls="pause-tabpanel" tabindex="${active===tab?'0':'-1'}">${icon(({resume:'pause',loadout:'loadout',weapons:'rifle',settings:'settings',controls:'keyboard'})[tab])}${tab==='resume'?'Mission':tab}</button>`).join('')}</div><div id="pause-tabpanel" role="tabpanel" aria-labelledby="tab-${active}" tabindex="0">${panel}</div><footer class="pause-footer"><button id="resume" class="primary" ${graphicsLost?'disabled':''}>Resume <kbd>Esc</kbd></button>${graphicsLost?'<button id="recover" class="secondary">Reload game</button>':''}<button id="menu" class="quiet">Return to title ${arrow()}</button><p class="save-note" role="status" title="${escapeHtml(game.checkpointNote)}">${escapeHtml(note)}</p></footer></section>`;
 }
 
 /** Destruction is only ever dispatched from the visible, explicit consent button. */
@@ -1049,7 +1066,11 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   // The ending shows a headline, the first payments as icons, one Repeat button and the actions. The rest is one disclosure.
   const aside=debriefRecipe(game,shownStationLinks);
   const folded=`${aside?.fold??''}${goalFirst}${complete?'':incomingDamageReport(game,stats,'')}${fieldRecord?fieldRecordRecap(game,fieldRecord,fieldChange,complete):''}${resultsRunRecord(game)}${padDebrief}${stationDebrief}`;
-  return `<section class="panel result-panel debrief-panel cf-ending screen-enter" data-outcome="${complete?'complete':'dead'}">${complete?completionEnding(game):`<header class="debrief-heading"><div>${tag(`SECTOR ${serial(game.node.depth+1)}`)}<h2>Expedition Lost</h2></div></header>`}${closingLine}${aside?.face??''}${actions}<details class="result-details"><summary aria-keyshortcuts="I">${CARD_ICONS.more}<span class="damage-credit-summary">Details</span><kbd>I</kbd></summary>${folded}${creditList}${buildRecap(game)}<div class="result-stats hero-stats">${cell('rooms',`${game.expedition.run.completedNodeIds.length}<small>/${total(game)}</small>`,'SECTORS CLEARED')}${cell('kills',format(stats.kills.total),'HOSTILES ELIMINATED')}${cell('time',time,'COMBAT TIME')}${cell('damage',format(damage),'DAMAGE DEALT')}</div><div class="debrief-telemetry"><section class="damage-summary"><div class="telemetry-heading">${tag('DAMAGE COMPOSITION')}<span>${format(damage)} TOTAL</span></div><div class="damage-source-bar" role="img" aria-label="${Object.entries(stats.damageDealt).map(([source,value])=>`${source} ${format(value)}`).join(', ')}">${Object.entries(stats.damageDealt).filter(([,value])=>value>0).map(([source,value])=>`<i data-damage-source="${source}" style="flex:${value/damage};min-width:3%"></i>`).join('')}</div><div class="damage-source-legend">${Object.entries(stats.damageDealt).map(([source,value])=>cell(source,format(value),source.toUpperCase())).join('')}</div></section><details class="combat-ledger"><summary>Combat and economy details</summary><div class="secondary-stat-groups"><section><h3>Combat</h3><div class="result-secondary">${cell('accuracy',stats.shotsFired?`${Math.round(stats.shotsHit/stats.shotsFired*100)}%`:'—','ACCURACY')}${cell('shots',format(stats.shotsFired),'SHOTS FIRED',`${format(stats.shotsHit)} confirmed hits`)}${cell('taken',format(stats.damageTaken),'DAMAGE TAKEN',stats.selfBlastDamage?`${format(stats.selfBlastDamage)} from your own blast`:'')}${cell('multi-kill',format(stats.highestMultiKill),'BEST MULTI-KILL')}</div></section><section><h3>Abilities &amp; economy</h3><div class="result-secondary">${cell('uses',format(uses),'ABILITY USES',ABILITY_SLOTS.map(slot=>`${ABILITY_KEYS[slot]} ${stats.abilityUses[slot]}`).join(' · '))}${cell('overdrives',format(stats.overdrivesUsed),'OVERDRIVES')}${cell('credits',format(stats.creditsEarned),'CREDITS EARNED')}${cell('boons',String(game.expedition.build.mutations.length),'BOONS')}</div></section></div></details></div></details></section>`;
+  return `<section class="panel result-panel debrief-panel cf-ending screen-enter" data-outcome="${complete?'complete':'dead'}">${complete?completionEnding(game):`<header class="debrief-heading">${roomBackdrop(game.node.templateId)}${marinePortrait(getAbilities(game)?.rig??'breacher','debrief-marine')}<div>
+    ${tag(`Sector ${serial(game.node.depth+1)} / ${escapeHtml(ROOM_TEMPLATES[game.node.templateId].name)}`)}<h2>Expedition Lost</h2>
+    <dl class="last-stand"><div><dt>Sectors cleared</dt><dd>${game.expedition.run.completedNodeIds.length}</dd></div>
+    <div><dt>Eliminations</dt><dd>${format(stats.kills.total)}</dd></div><div><dt>Combat time</dt><dd>${time}</dd></div></dl>
+    </div></header>`}${closingLine}${aside?.face??''}${actions}<details class="result-details"><summary aria-keyshortcuts="I">${CARD_ICONS.more}<span class="damage-credit-summary">Details</span><kbd>I</kbd></summary>${folded}${creditList}${buildRecap(game)}<div class="result-stats hero-stats">${cell('rooms',`${game.expedition.run.completedNodeIds.length}<small>/${total(game)}</small>`,'SECTORS CLEARED')}${cell('kills',format(stats.kills.total),'HOSTILES ELIMINATED')}${cell('time',time,'COMBAT TIME')}${cell('damage',format(damage),'DAMAGE DEALT')}</div><div class="debrief-telemetry"><section class="damage-summary"><div class="telemetry-heading">${tag('DAMAGE COMPOSITION')}<span>${format(damage)} TOTAL</span></div><div class="damage-source-bar" role="img" aria-label="${Object.entries(stats.damageDealt).map(([source,value])=>`${source} ${format(value)}`).join(', ')}">${Object.entries(stats.damageDealt).filter(([,value])=>value>0).map(([source,value])=>`<i data-damage-source="${source}" style="flex:${value/damage};min-width:3%"></i>`).join('')}</div><div class="damage-source-legend">${Object.entries(stats.damageDealt).map(([source,value])=>cell(source,format(value),source.toUpperCase())).join('')}</div></section><details class="combat-ledger"><summary>Combat and economy details</summary><div class="secondary-stat-groups"><section><h3>Combat</h3><div class="result-secondary">${cell('accuracy',stats.shotsFired?`${Math.round(stats.shotsHit/stats.shotsFired*100)}%`:'—','ACCURACY')}${cell('shots',format(stats.shotsFired),'SHOTS FIRED',`${format(stats.shotsHit)} confirmed hits`)}${cell('taken',format(stats.damageTaken),'DAMAGE TAKEN',stats.selfBlastDamage?`${format(stats.selfBlastDamage)} from your own blast`:'')}${cell('multi-kill',format(stats.highestMultiKill),'BEST MULTI-KILL')}</div></section><section><h3>Abilities &amp; economy</h3><div class="result-secondary">${cell('uses',format(uses),'ABILITY USES',ABILITY_SLOTS.map(slot=>`${ABILITY_KEYS[slot]} ${stats.abilityUses[slot]}`).join(' · '))}${cell('overdrives',format(stats.overdrivesUsed),'OVERDRIVES')}${cell('credits',format(stats.creditsEarned),'CREDITS EARNED')}${cell('boons',String(game.expedition.build.mutations.length),'BOONS')}</div></section></div></details></div></details></section>`;
 }
 
 /** Recovery templates keep system messaging consistent when the bootstrap needs them. */

@@ -1,18 +1,20 @@
 /**
  * Pictograms for the two forms of every Amplifier and Support card, drawn for the form choice. Each one shows the input
  * (you, the foes, the line you move or shoot along) and what it does, so A and B differ by shape and not by name.
- * Every stroke inherits `currentColor`; the choice tile tints it with the Division colour. Presentation only.
+ * Effects take the Division colour. The marine and crawlers keep their Cache colours. Presentation only.
  */
 import type {HandlingForm, HandlingId} from '../game/roguelike/handlingVariants';
 
 const W = 2.4;
-/** A foe: a small ring with a faint fill. */
-const foe = (x: number, y: number, r = 3.4) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor" fill-opacity=".26"/>`;
+/** Simplified crawler for the small form tiles. */
+const foe = (x: number, y: number, r = 3.4) => `<g transform="translate(${x} ${y}) scale(${r/4})">
+  <path fill="#ff8568" stroke="#351f23" stroke-width=".6" d="M-5-4-2-4 0-2 2-4 5-4 3-2 5 0 3 2 5 4 2 4 0 2-2 4-5 4-3 2-5 0-3-2Z"/>
+  <path d="M-2 0H1" stroke="#632e34" stroke-width="1.5"/></g>`;
 /** A finished foe: a cross. */
 const gone = (x: number, y: number, r = 3) => `<path d="M${x - r} ${y - r}l${2 * r} ${2 * r}M${x + r} ${y - r}l${-2 * r} ${2 * r}"/>`;
-/** You: a solid wedge pointing along `deg` (0 = right). */
-const you = (x: number, y: number, deg = 0) => `<path d="M5 0L-3.4 3.6L-1.4 0L-3.4-3.6Z" transform="translate(${x} ${y}) rotate(${deg})" fill="currentColor" stroke-linejoin="round"/>`;
-const head = (x: number, y: number, deg: number, s = 4.6) => `<path d="M${-s} ${-s * .8}L0 0L${-s} ${s * .8}" transform="translate(${x} ${y}) rotate(${deg})"/>`;
+const you = (x: number, y: number, deg = 0) => `<g transform="translate(${x} ${y}) rotate(${deg})" fill="#fff5df" stroke="#0a1620" stroke-width=".7">
+  <path d="M-4-4H1L3-2V2L1 4H-4Z M3-1H6V1H3Z"/><circle r="2.6"/><path d="M1-1V1" stroke="#19a5c3" stroke-width="1.4"/></g>`;
+const head = (x: number, y: number, deg: number, s = 4.6) => `<path d="M${-s} ${-s * .8}L0 0L${-s} ${s * .8}Z" fill="currentColor" stroke-width=".7" transform="translate(${x} ${y}) rotate(${deg})"/>`;
 /** A line with an arrowhead at its far end. `dash` makes it a shot or a ghost. */
 const arrow = (x1: number, y1: number, x2: number, y2: number, dash = '') => {
   const deg = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;

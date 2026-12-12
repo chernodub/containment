@@ -5,6 +5,7 @@ import type {PerformanceSample} from '../../scripts/nextgen/debug';
 import { app, el, mountShell } from './shell';
 import { createHud } from './hud/Hud';
 import { createScreens } from './screens/ScreenManager';
+import {descent} from './icons/insignia';
 import {titleKeyArt} from './screens/title/keyArt';
 import { systemScreen } from './screens/initialTemplates';
 import { createSettings } from './settings';
@@ -47,7 +48,7 @@ export async function bootstrap() {
         el('system-retry').addEventListener('click', () => location.reload());
     };
     function positionHud() { positionHudPanels(renderer.playerScreenBounds(game.player.radius), innerWidth, innerHeight); setHudInsets(renderer, getHudInsets()); }
-    el('overlay').innerHTML = `<div class="asset-loading-art">${titleKeyArt(true)}<div class="asset-loading"><span>CONTAINMENT / DEPTH</span><h2>Establishing connection</h2><p>Synchronizing ship systems</p><div role="progressbar" aria-label="Loading assets" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="asset-track"><i id="asset-progress"></i></div><small>AWAITING MARINE WAKE PROTOCOL</small></div></div>`;
+    el('overlay').innerHTML = `<div class="asset-loading-art">${titleKeyArt(true)}<div class="asset-loading">${descent}<span>CONTAINMENT / DEPTH</span><h2>Establishing connection</h2><p>Synchronizing ship systems</p><div role="progressbar" aria-label="Loading assets" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="asset-track"><i id="asset-progress"></i></div><small>AWAITING MARINE WAKE PROTOCOL</small></div></div>`;
     const rendererCode=import('../render/DepthRenderer');
     const audioCode=import('../game/audio/AudioSystem');
     const {WebGLRenderer}=await import('three');

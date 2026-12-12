@@ -1,0 +1,154 @@
+/* Foil and dust sit behind the subject. Moving reflections can cross the drawing,
+   then fade above the copy. Frames grow outwards to keep all face rows aligned. */
+@property --cf-spin { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+
+#overlay .draft-panel.cf-cache .choice-card {
+  --halo: transparent; --glow: 0px; --rim: 1px; --repeat-ring: 0px; --inner: transparent;
+  --shift: calc(-1.47s * var(--cf-i, 0));
+  box-shadow: 0 0 0 var(--repeat-ring) #e8fbff, 0 0 calc(var(--glow) + var(--raise-glow, 0px)) var(--halo),
+    0 0 12px var(--near, transparent), inset 0 0 38px var(--inner), inset 0 1px 0 #ffffff20, 0 14px 28px #0005;
+}
+#overlay .draft-panel.cf-cache .choice-card[data-repeat-card="goal"] { --repeat-ring: calc(var(--rim) + 3px); }
+#overlay .draft-panel.cf-cache .choice-card[data-frame="fixed"] { --edge: color-mix(in srgb, var(--division) 52%, #35434d); }
+#overlay .draft-panel.cf-cache .choice-card:is([data-frame="fixed"],[data-frame="ordinary"])[data-face-tier="0"]::after {
+  content: ''; position: absolute; inset: -1px -1px auto; height: 3px; background: var(--edge); border-radius: inherit;
+}
+#overlay .draft-panel.cf-cache .choice-card[data-face-tier="1"] {
+  --edge: #6acabe; --pip: #9af9e6; --rim: 2px; --glow: 22px; --halo: #5aedd774;
+  --inner: color-mix(in srgb, var(--division) 18%, transparent);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--division) 20%, #12232a), #0c171c 78%);
+}
+#overlay .draft-panel.cf-cache .choice-card:is([data-face-tier="2"],[data-frame="crosslink"],[data-frame="singular"]) {
+  --edge: #9785dc; --pip: #ddcaff; --rim: 3px; --glow: 36px; --halo: #ac90ff94;
+  --inner: color-mix(in srgb, var(--division) 23%, transparent);
+  --comet: #c9afff; --tail: #89ecff;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--division) 25%, #222133), #101721 75%);
+}
+#overlay .draft-panel.cf-cache .choice-card:is([data-frame="crosslink"],[data-frame="singular"]) {
+  --edge: color-mix(in srgb, var(--division) 68%, #212638);
+  --comet: var(--lit); --tail: var(--partner);
+  --halo: color-mix(in srgb, var(--division) 44%, transparent);
+  --near: color-mix(in srgb, var(--partner) 55%, transparent);
+}
+#overlay .draft-panel.cf-cache .choice-card[data-frame="singular"] { --glow: 44px; --tail: white; }
+#overlay .draft-panel.cf-cache .choice-card[data-face-tier="3"] {
+  --pip: #ffda84; --edge: #ffd27a; --rim: 4px; --comet: #fff3bb; --glow: 44px;
+  --halo: #ffb33f8c; --near: #ffd27aad; --inner: #ffd27a44;
+  background: repeating-linear-gradient(118deg, #ffd27a08 0 7px, #fff3c013 7px 14px),
+    linear-gradient(162deg, #59482b, #1d1b19 72%);
+}
+#overlay .cf-cache .choice-card[data-face-tier="3"] .cf-key { border-color: #ffdc93; box-shadow: 0 0 10px #ffd27a80; }
+#overlay .cf-cache .choice-card[data-face-tier="3"] .cf-art { box-shadow: 0 0 0 1px #ffd27abb, 0 0 22px #ffd27a55; }
+#overlay .cf-cache .choice-card[data-face-tier="2"] .cf-art { box-shadow: 0 0 0 1px #beadff94, 0 0 18px #c289ff57; }
+#overlay .cf-cache .choice-card:is([data-face-tier="2"],[data-face-tier="3"]) { --title-foil: linear-gradient(100deg,#fbf6ff,#cfbaff 42%,#e0fbff 65%,#adf0ff); }
+#overlay .cf-cache .choice-card[data-face-tier="3"] { --title-foil: linear-gradient(100deg,#fff1ce,#ffd27a 38%,#fff6d6 56%,#ffc552); }
+#overlay .cf-cache .choice-card:is([data-frame="crosslink"],[data-frame="singular"]) {
+  --title-foil: linear-gradient(98deg,var(--lit),#fff 48%,color-mix(in srgb,var(--partner) 56%,white));
+}
+#overlay .draft-panel.cf-cache .choice-card:is([data-face-tier="2"],[data-face-tier="3"],[data-frame="crosslink"],[data-frame="singular"]) .cf-name h3 {
+  background: var(--title-foil); background-clip: text; color: transparent;
+}
+#overlay .cf-cache .choice-card > :is(.cf-meta, .cf-top, .cf-name, .cf-line) { position: relative; z-index: 6; }
+
+/* A second light runs opposite the first on two-Division links. */
+#overlay .cf-fx { position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: inherit; }
+#overlay .cf-fx > i { position: absolute; display: block; pointer-events: none; }
+#overlay .cf-ring {
+  inset: calc(0px - var(--rim)); padding: var(--rim); border-radius: calc(var(--radius) + var(--rim));
+  background: conic-gradient(from var(--cf-spin), var(--edge) 0 15%, var(--tail) 37%, var(--edge) 53%, var(--comet) 74%, #fff 82%, var(--tail) 86%, var(--edge) 100%);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude;
+  animation: cf-spin 6s linear var(--shift) infinite;
+}
+#overlay [data-face-tier="1"] .cf-ring { background: var(--edge); animation: none; }
+#overlay [data-face-tier="1"]:is(:hover,:focus-visible) .cf-ring {
+  background: conic-gradient(from var(--cf-spin), var(--edge) 62%, #edffff 94%, var(--edge));
+  animation: cf-spin 1.3s ease-in-out;
+}
+#overlay [data-frame="crosslink"] .cf-ring {
+  background: conic-gradient(from var(--cf-spin), var(--division), var(--comet) 31%, #fff 39%, var(--partner) 50% 70%, #fff 89%, var(--division));
+}
+#overlay [data-face-tier="3"] .cf-ring {
+  background: conic-gradient(from var(--cf-spin), #ffd27a, #fff6d6 10%, #ffb84a 24%, #ffd27a 38%, white 46%, #ffe3a1 54%, #e9a43a 70%, #fff2c5 86%, #ffd27a);
+  animation-duration: 5s;
+}
+#overlay .cf-fx:has(.cf-sheen)::before {
+  content: ''; position: absolute; inset: -5px; color: var(--comet);
+  background: linear-gradient(currentColor 0 0) left top, linear-gradient(currentColor 0 0) right top,
+              linear-gradient(currentColor 0 0) left bottom, linear-gradient(currentColor 0 0) right bottom,
+              linear-gradient(currentColor 0 0) left top, linear-gradient(currentColor 0 0) right top,
+              linear-gradient(currentColor 0 0) left bottom, linear-gradient(currentColor 0 0) right bottom;
+  background-size: 19px 2px,19px 2px,19px 2px,19px 2px,2px 19px,2px 19px,2px 19px,2px 19px;
+  background-repeat: no-repeat;
+}
+@keyframes cf-spin { to { --cf-spin: 360deg; } }
+
+/* The tactical silhouette stays sharp as the material beneath it moves. */
+#overlay .draft-panel.cf-cache .choice-card:has(.cf-sheen) .cf-art .reward-art {
+  position: relative; isolation: isolate;
+  background: radial-gradient(ellipse at 60% 48%, color-mix(in srgb, var(--division) 20%, #141e29), #0b111a 82%);
+}
+#overlay .cf-cache .choice-card:has(.cf-sheen) .cf-art .reward-art::before,
+#overlay .cf-cache .choice-card:has(.cf-sheen) .cf-art .reward-art::after {
+  content: ''; display: block; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: repeating-linear-gradient(128deg,transparent 0 23px,#7fe9ff66 38px,#b79cff66 50px,#e8fbff80 65px,transparent 92px) 0 0 / 240% 240%;
+  mask-image: radial-gradient(ellipse at center,#0002 16%,#0007 51%,black 78%);
+  opacity: .42; mix-blend-mode: color-dodge; animation: cf-holo 7s ease-in-out var(--shift) infinite alternate;
+}
+#overlay .cf-cache .choice-card[data-face-tier="3"] .cf-art .reward-art::before {
+  background: radial-gradient(ellipse at 80% 6%,#ffb74d77,transparent 62%),radial-gradient(ellipse at 10% 110%,#ffc65888,transparent 57%);
+  opacity: .85; mix-blend-mode: screen; animation: none;
+}
+#overlay .cf-cache .choice-card:has(.cf-sheen) .cf-art .reward-art::after {
+  mask-image: radial-gradient(ellipse at center,transparent 25%,#0002 48%,black 80%);
+  opacity: .84; mix-blend-mode: screen; color: var(--comet);
+  background-image: radial-gradient(circle,currentColor 0 1.35px,transparent 2.2px),
+    radial-gradient(circle,#fff 0 .85px,transparent 1.7px),radial-gradient(circle,currentColor 0 1px,transparent 2px);
+  background-size: 74px 96px,118px 140px,57px 75px;
+  animation: cf-drift 11s linear var(--shift) infinite;
+}
+#overlay .cf-cache .choice-card[data-face-tier="3"] .cf-art .reward-art::after { animation-duration: 8s; }
+@keyframes cf-drift {
+  from { background-position: 11px 30px, 60px 70px, 30px 10px; }
+  to { background-position: 11px -66px, 60px -70px, 30px -65px; }
+}
+@keyframes cf-holo { to { background-position: 100% 100%; } }
+#overlay .cf-sheen, #overlay .cf-sweep {
+  inset: 0; mix-blend-mode: screen;
+  mask-image: linear-gradient(black 10%,#0008 33% 48%,transparent 69%);
+  background: linear-gradient(112deg,transparent 38%,color-mix(in srgb, var(--comet) 43%, transparent) 49%,#ffffff66 51%,transparent 62%) 118% 0 / 260% 100% no-repeat;
+  animation: cf-sheen 4.6s ease-in-out var(--shift) infinite;
+}
+#overlay .cf-sweep {
+  background: linear-gradient(104deg,transparent 40%,#fff2c0ac 50%,transparent 60%) 118% 0 / 260% 100% no-repeat;
+  animation-delay: calc(var(--shift) + 2.3s);
+}
+@keyframes cf-sheen { 0%, 8% { background-position: 118% 0; } 48%,100% { background-position: -18% 0; } }
+#overlay .cf-spark {
+  width: clamp(14px, 1.3vw, 24px); aspect-ratio: 1; background: #fff6d6;
+  clip-path: polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);
+  animation: cf-twinkle 2.6s ease-in-out infinite;
+}
+#overlay .cf-spark[data-at="a"] { left: 6%; top: 18%; }
+#overlay .cf-spark[data-at="b"] { right: 4%; top: 49%; animation-delay: -.7s; width: clamp(10px,1vw,17px); }
+#overlay .cf-spark[data-at="c"] { left: 20%; top: -7px; animation-delay: -1.3s; width: 14px; }
+#overlay .cf-spark[data-at="d"] { right: 24%; bottom: -7px; animation-delay: -1.9s; width: 14px; }
+@keyframes cf-twinkle { 0%,100% { opacity: .2; transform: scale(.35); } 45% { opacity: 1; transform: scale(1.25) rotate(45deg); } }
+
+/* A revealed sheet spans the row. Stop all three cards from painting through it. */
+#overlay .draft-panel.cf-cache .choice-grid:has([data-inspect=true]) .choice-card,
+body[data-inspect=true] #overlay .cf-cache .choice-grid:has(.choice-card:is(:hover,:focus-within)) .choice-card {
+  box-shadow: none; border-color: transparent; transition: none;
+  & > :is(.cf-fx,.cf-rv,.rv-burst,.cf-art) { visibility: hidden; }
+  & > .cf-fx, & > .cf-rv, & > .rv-burst { display: none; }
+}
+@media (max-height: 420px) {
+  #overlay .cf-fx::before, #overlay .cf-fx .cf-spark { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #overlay .cf-fx > i, #overlay .cf-cache .choice-card .cf-art .reward-art:is(.division-art)::before,
+  #overlay .cf-cache .choice-card .cf-art .reward-art:is(.division-art)::after { animation: none !important; }
+  #overlay .cf-ring { --cf-spin: 38deg; }
+  #overlay .cf-sheen { background-position: 46% 0; opacity: .7; }
+  #overlay .cf-sweep { background-position: 34% 0; opacity: .55; }
+  #overlay .cf-spark { transform: rotate(45deg); }
+}

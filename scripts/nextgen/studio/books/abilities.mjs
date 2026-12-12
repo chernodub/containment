@@ -71,7 +71,6 @@ function lightStage(id,shot){
   if(id==='reward-twin-glacier'){
     camera.eye=[.90,.60,5.25];camera.target=[.15,1.05,-.65];camera.fov=37;
   }
-  if(id==='lesson-brute')camera.fov=34;
   if(id==='route-workshop-pilgrim-pylon'){
     camera.eye=[1,.75,4.65];camera.target=[-.18,1.1,-.38];camera.fov=34;
   }
@@ -883,7 +882,7 @@ export default function apply(plan,cine) {
   });
 
   // A over-shoulder, mirrored: along the sustained line into depth, anchor at the far end, crosser mid-line.
-  liveWire('workshop',[.65,1.5],[-1.05,-2.9],[-.2,-.7],camera([-.2,2.3,4.7],[-.4,.75,-1.4],28,2));
+  liveWire('workshop',[.65,1.5],[-1.05,-2.9],[-.2,-.7],camera([-.2,2.3,4.7],[-.4,1.05,-1.4],32,2));
 
   for(const [id,shot] of Object.entries(plan)){
     if(/^(reward-|route-workshop-|lesson-)/.test(id))lightStage(id,shot);

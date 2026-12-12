@@ -1,3 +1,4 @@
+import {boonMarks} from './icons/marks';
 import {RIG_CATALOG} from '../game/abilities/catalog';
 import {pathFor} from '../game/roguelike/boonPaths';
 import type {MutationDefinition} from '../game/roguelike/mutationCatalog';
@@ -19,7 +20,7 @@ export function boonElement(boon: MutationDefinition): BoonElement {
 
 /** Every ability augment, transformative ones included, owns a dedicated glyph named by its id. */
 export function boonIcon(boon: MutationDefinition): string {
-  if (boon.abilityOnly) return boon.id;
+  if (boon.abilityOnly || Object.hasOwn(boonMarks, boon.id)) return boon.id;
   const element = boonElement(boon);
   return element === 'pyro' ? 'pyro' : element === 'acid' ? 'acid'
     : element === 'recovery' ? 'boon-Recovery' : element === 'arc' ? 'arc'

@@ -335,8 +335,10 @@ Object.assign(plan['route-workshop-ice-road'],{transparent:false,
   subjects:plan['route-workshop-ice-road'].subjects.map(subject=>subject.kind==='marine'?{...subject,scale:1}:subject),
   cine:cine('workshop',{rig:'cryo',camera:{eye:[-3.7,2.0,4.0],target:[1.0,.7,0]}})});
 Object.assign(plan['lesson-brute'],{
-  subjects:plan['lesson-brute'].subjects.map(subject=>subject.kind==='marine'?{...subject,ghost:false}:subject),
-  cine:cine('lesson',{rig:'brute',camera:{fov:32,eye:[.6,5.6,5.4],target:[-.1,.3,.2]},set:{backdrop:{door:0x5fb8d0}}}),
+  subjects:plan['lesson-brute'].subjects.map(subject=>subject.kind==='marine'
+    ? {...subject,ghost:false}
+    : {...subject,pose:'windup',frame:.76,aim:.63}),
+  cine:cine('lesson',{rig:'brute',camera:{fov:42,eye:[.6,5.6,5.4],target:[-.1,.91,.2]},set:{backdrop:{door:0x5fb8d0}}}),
 });
 Object.assign(plan['route-armory'],{
   subjects:plan['route-armory'].subjects.map(subject=>({...subject,x:2.1,z:4.6,aim:2.5})),

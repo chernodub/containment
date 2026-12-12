@@ -1,5 +1,6 @@
 /* Division Protocol reward console. The card face (rarity frames, art, badges, footer) lives in card-face.css. */
 @import './card-face.css';
+@import './card-rarity.css';
 #overlay .draft-panel[data-reward-source] { width: min(1360px, 100%); }
 #overlay .division-comms { margin: 0 0 12px; border-left: 3px solid var(--division); padding: 5px 12px; color: #e4edf5; }
 #overlay .division-comms b { color: var(--division); }

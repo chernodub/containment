@@ -93,7 +93,7 @@ const creatures={
   crawler:{family:'crawler',pose:'windup',aim:1.04,frame:.85,eye:[-.25,1.7,4.0],key:0x62c5be},
   stalker:{family:'stalker',pose:'attack',aim:2.55,frame:.32,eye:[.35,1.35,4.3],key:0xa9d2ec},
   spitter:{family:'spitter',pose:'spit',aim:1.88,frame:.92,eye:[.35,1.88,4.6],key:0xb1e55a},
-  brute:{family:'brute',pose:'attack',aim:1.04,frame:.38,eye:[-.33,2.18,5.7],key:0xff8653},
+  brute:{family:'brute',pose:'walk',aim:1.04,frame:.24,eye:[-.33,2.18,5.7],key:0xff8653},
   carrier:{family:'carrier',pose:'attack',aim:2.86,frame:.44,eye:[-.65,2.85,5.4],key:0xb98beb},
   warden:{family:'brute',champion:'warden',pose:'ram-load',aim:1.28,frame:.92,eye:[-.6,1.42,6.1],key:0xff8a66},
   matron:{family:'carrier',champion:'matron',pose:'attack',aim:2.38,frame:.7,eye:[2.15,2.9,5.05],key:0xe48cca},

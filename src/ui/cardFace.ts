@@ -52,13 +52,10 @@ export type CardIcon = keyof typeof CARD_ICONS;
 /** A footer or header icon button label: the icon, an optional value, and the key hint. */
 export const keyHint = (key: string) => `<kbd>${key}</kbd>`;
 
-/**
- * Rarity decoration layers. Enhanced is pure card CSS; Prototype adds a sheen and drifting motes; Experimental adds a foil ring,
- * a light sweep and sparkle. The layers are decoration only and every animation has a still-frame equivalent for reduced motion.
- */
+/** Animated frame. The foil and floating dust are drawn behind the diagram in card-rarity.css. */
 export function rarityFx(tier: number): string {
-  if (tier < 2) return '';
-  const motes = '<i class="cf-motes" aria-hidden="true"></i>';
-  if (tier === 2) return `<span class="cf-fx" aria-hidden="true"><i class="cf-ring"></i><i class="cf-holo"></i><i class="cf-sheen"></i>${motes}</span>`;
-  return `<span class="cf-fx" aria-hidden="true"><i class="cf-ring"></i><i class="cf-sheen"></i><i class="cf-sweep"></i>${motes}<i class="cf-spark" data-at="a"></i><i class="cf-spark" data-at="b"></i><i class="cf-spark" data-at="c"></i><i class="cf-spark" data-at="d"></i></span>`;
+  if (tier < 1) return '';
+  const sheen = tier >= 2 ? '<i class="cf-sheen"></i>' : '';
+  const gold = tier === 3 ? '<i class="cf-sweep"></i>' + ['a','b','c','d'].map(at => `<i class="cf-spark" data-at="${at}"></i>`).join('') : '';
+  return `<span class="cf-fx" aria-hidden="true"><i class="cf-ring"></i>${sheen}${gold}</span>`;
 }

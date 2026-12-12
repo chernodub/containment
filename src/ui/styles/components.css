@@ -1,7 +1,3 @@
-/* Precision Deep-Space Telemetry — shared primitives.
-   Layout belongs to the HUD and screen sheets. No corner-shape bevels, no corner
-   accent bars, no slab borders, no translate on press or arrival. */
-
 /* ---------- Panels ---------- */
 .panel, .ui-panel {
   position: relative;
@@ -42,18 +38,15 @@
 }
 .primary svg, .secondary svg, .quiet svg, .text-button svg, .ui-button svg, .danger-button svg { flex-shrink: 0; }
 
-/* Primary: luminous ice-cyan gradient, dark ink. */
+/* Expedition actions share the enamel of the title mark. */
 .primary {
-  color: var(--ink);
-  background: linear-gradient(180deg, var(--accent-bright) 0%, var(--accent-deep) 100%);
-  border-color: #b9f0ff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 1px 2px rgba(0, 0, 0, 0.35);
+  color: #141412;
+  background: var(--signal);
+  border-color: transparent;
+  box-shadow: inset 0 1px #ffffff42, 0 4px 16px #0003;
 }
-.primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #bdf2ff 0%, #8fdcf4 100%);
-  border-color: #d2f6ff;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 0 0 1px rgba(140, 226, 255, 0.18), 0 0 22px var(--accent-glow);
-}
+.primary:hover:not(:disabled) { background: var(--signal-light); }
+.primary:focus-visible { outline-color: var(--paper); }
 
 /* Secondary: crisp dark slate with a hairline. */
 .secondary, .ui-button, .text-button {

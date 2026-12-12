@@ -1,0 +1,95 @@
+/* The first 37% of the five-plate composition is the unlit pressure door. */
+#overlay .title-screen {
+  position: relative; isolation: isolate; display: flex; align-items: safe center;
+  width: 100%; height: 100%; padding: 32px 4.3vw;
+  overflow: auto; background: #070a0d; animation: none;
+}
+.title-screen .title-key-art { transition: filter 240ms; }
+#overlay .title-screen .title-copy {
+  width: min(30vw, 60vh, 590px); min-width: 310px;
+  transition: opacity 180ms; text-align: center;
+}
+#overlay .title-screen h1 { margin: 0; color: var(--paper); }
+.title-screen .descent {
+  display: block; width: clamp(42px, 7.8vh, 94px); margin: 0 auto clamp(16px, 3.2vh, 40px);
+  color: var(--signal);
+}
+.title-screen .title-word { display: block; width: 100%; }
+#overlay .title-screen .title-depth {
+  display: flex; align-items: center; gap: 5%; margin-top: 3.5%;
+  color: var(--signal); text-transform: uppercase;
+  font: 700 clamp(18px, 2vw, 38px)/1 var(--font-display);
+  letter-spacing: .52em;
+}
+.title-depth b { padding-left: .52em; font-weight: inherit; }
+.title-depth i { flex: 1; background: linear-gradient(90deg, transparent, currentColor); height: 1px; }
+.title-depth i:last-child { transform: rotate(180deg); }
+#overlay .title-screen .premise {
+  color: #ccd0cd; font-size: clamp(15px, 1.15vw, 21px); letter-spacing: .035em;
+  margin: clamp(16px, 3.6vh, 44px) 0 0; line-height: 1.2;
+}
+#overlay .title-screen .menu-buttons {
+  margin: clamp(30px, 6vh, 84px) auto 0; width: 91%; display: grid; gap: 10px;
+}
+#overlay .menu-buttons > button {
+  position: relative; min-height: clamp(54px, 7.3vh, 78px);
+  padding: 10px 6%; border-radius: 2px;
+  text-transform: uppercase; font: 700 clamp(20px, 1.6vw, 30px)/1 var(--font-display); letter-spacing: .045em;
+}
+#overlay .menu-buttons .screen-arrow { width: 28px; height: 28px; transition: transform 160ms; }
+#overlay .menu-buttons > button:hover .screen-arrow { transform: translateX(4px); }
+#overlay .menu-buttons > .secondary { background: #172029a6; border-color: #b7c8ce4a; }
+#overlay .menu-buttons > .secondary:hover { background: #283641; }
+#overlay .menu-buttons > #continue b { font-weight: 600; }
+#overlay .menu-buttons > #continue small {
+  display: block; margin-top: 5px; font: 500 clamp(13px, .95vw, 17px)/1.15 var(--font-body);
+  letter-spacing: .015em; text-transform: none; color: #3e271c;
+}
+#overlay .title-utilities {
+  display: flex; justify-content: space-between; gap: 4px; padding-top: clamp(6px, 1.3vh, 22px);
+}
+#overlay .title-utilities button {
+  display: inline-flex; gap: 8px; align-items: center; padding: 8px 0;
+  background: none; border: 0; color: #d3dade; font-size: clamp(14px, 1.14vw, 20px);
+}
+#overlay .title-utilities svg { width: 1.35em; height: 1.35em; color: #a4b7c1; }
+#overlay .title-utilities button:is(:hover, :focus-visible), #overlay .title-utilities button:is(:hover, :focus-visible) svg { color: var(--signal-light); }
+#overlay .title-screen .title-field-record {
+  width: 91%; display: grid; grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 5px 8%; padding-top: 14px; margin: 18px auto 0; border-top: 1px solid #d6e1de36;
+  color: #b6c4ca; font: 400 clamp(12px,.95vw,16px)/1.2 var(--font-body);
+}
+.title-field-record div { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.title-field-record dd { margin: 0; font-weight: 600; color: var(--paper); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.title-version { position: absolute; bottom: 3%; right: 3%; color: #b3bdc2; font: 12px var(--font-mono); text-shadow: 0 1px 5px #000; }
+#overlay .title-screen > .save-note { position: absolute; left: 4.3vw; bottom: 12px; max-width: 75%; margin: 0; background: #090f14ed; padding: 4px 8px; }
+#overlay .title-screen.drawer-open .title-copy { opacity: 0; }
+.title-screen.drawer-open .title-key-art { filter: blur(7px) brightness(.46); }
+#overlay .title-screen .title-drawer {
+  left: 0; right: 0; margin-inline: auto; width: min(960px, 92vw); padding: clamp(22px, 3vw, 44px);
+  border: 1px solid #939ea538; border-top: 3px solid var(--signal);
+  background: linear-gradient(135deg,#1d272e,#10171d 52%,#0f1318);
+}
+#overlay .title-screen .credits-drawer { width: min(620px, 90vw); }
+#overlay .title-screen .drawer-heading h2 { font: 700 clamp(28px, 4.6vh, 52px)/1 var(--font-display); text-transform: uppercase; letter-spacing: .025em; }
+#overlay .drawer-heading button kbd { color: #cedae1; }
+@media (max-aspect-ratio: 3/2) {
+  #overlay .title-screen .title-copy { width: max(34vw, 310px); }
+  .title-screen .ka-grade { background: linear-gradient(90deg,#03080ef7, #03080ece 32%, transparent 65%); }
+  .title-screen .title-key-art img { object-position: 55% center; }
+}
+@media (max-height: 620px) {
+  #overlay .title-screen { padding-block: 14px; }
+  .title-screen .descent { display: none; }
+  #overlay .title-screen .menu-buttons { margin-top: 22px; }
+  #overlay .menu-buttons > button { min-height: 40px; }
+  #overlay .title-utilities { padding-top: 0; }
+}
+@media (max-width: 850px) {
+  .title-screen .ka-grade { background: linear-gradient(90deg,#03080ef5, #03080ebd 44%, transparent 80%); }
+}
+@media (min-aspect-ratio: 2/1) {
+  #overlay .title-screen { padding-left: 7vw; }
+  #overlay .title-screen .title-copy { width: min(27vw, 62vh); }
+  .title-screen .title-key-art img { object-position: center 42%; }
+}

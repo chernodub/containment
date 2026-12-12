@@ -319,6 +319,8 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             entry.motion?.cancel();
             entry.icon.innerHTML = id ? icon(id) : '';
             entry.title.textContent = id ? ABILITY_CATALOG[id].name : 'Empty';
+            const short = entry.node.querySelector('.ability-short');
+            if (short) short.textContent = id === 'napalm-charge' ? 'Napalm' : id ? ABILITY_CATALOG[id].name.split(' ').at(-1)! : '';
             entry.node.style.setProperty('--ability-color', s?.division ? DIVISIONS[s.division].color : '#9aa6b2');
             if (id) entry.node.dataset.element = ABILITY_CATALOG[id].element;
             else delete entry.node.dataset.element;

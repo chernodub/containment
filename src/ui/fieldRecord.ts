@@ -112,6 +112,20 @@ const liveStationCards = [
   ...stationLinks(STATION_CATALOG_EDITION).map(link=>link.id),
 ];
 
+/** The debrief uses the full names. The compact title uses the same totals. */
+export function fieldRecordItems(record:FieldRecord) {
+  const links=FIELD_CAPSTONES.filter(id=>record.capstones[id]||record.taken.includes(id)).length;
+  const discovered=liveStationCards.filter(id=>record.taken.includes(id)).length;
+  const liaisons=Object.values(liaisonProgress(record)).filter(item=>item.unlocked).length;
+  return [
+    {label:'Division links and Singulars', compact:'Links & Singulars', value:`${links} / ${FIELD_CAPSTONES.length}`},
+    {label:'Abilities', value:`${abilities.filter(id=>record.taken.includes(id)).length} / ${abilities.length}`},
+    ...(discovered?[{label:'Station discoveries', compact:'Station cards', value:`${discovered} / ${liveStationCards.length}`}]:[]),
+    {label:'Expeditions', value:String(record.runs)},
+    ...(record.runs?[{label:'Liaisons', value:`${liaisons} / ${CORE_DIVISION_IDS.length}`}]:[]),
+  ];
+}
+
 export function fieldRecordTotals(record:FieldRecord):string {
-  return `Division links and Singulars ${FIELD_CAPSTONES.filter(id=>record.capstones[id]||record.taken.includes(id)).length} / ${FIELD_CAPSTONES.length} · Abilities ${abilities.filter(id=>record.taken.includes(id)).length} / ${abilities.length}${record.taken.some(id=>liveStationCards.some(station=>station===id))?` · Station discoveries ${liveStationCards.filter(id=>record.taken.includes(id)).length} / ${liveStationCards.length}`:''} · Expeditions ${record.runs}${record.runs?` · Liaisons ${Object.values(liaisonProgress(record)).filter(item=>item.unlocked).length} / ${CORE_DIVISION_IDS.length}`: ''}`;
+  return fieldRecordItems(record).map(item=>`${item.label} ${item.value}`).join(' · ');
 }

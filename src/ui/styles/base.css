@@ -34,7 +34,7 @@ a:hover { text-decoration-color: currentColor; }
 
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible,
 summary:focus-visible, [tabindex]:not([tabindex="-1"]):focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--paper);
   outline-offset: 2px;
 }
 [tabindex="-1"]:focus { outline: none; }
