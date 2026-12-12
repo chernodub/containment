@@ -4422,7 +4422,7 @@
   },
   "reward-ember-relay": {
     "file": "reward-ember-relay.webp",
-    "bytes": 33384,
+    "bytes": 32406,
     "shot": {
       "width": 640,
       "height": 360,
@@ -4433,17 +4433,17 @@
           "rig": "pyro",
           "weapon": "rocket",
           "pose": "walk",
-          "x": -1.85,
-          "z": -0.25,
-          "aim": 0.3868757177310281
+          "x": -1.94,
+          "z": -0.65,
+          "aim": 0.6879633121051922
         },
         {
           "kind": "enemy",
           "family": "crawler",
           "pose": "hit",
-          "x": 0.85,
-          "z": 0.85,
-          "aim": -2.7547169358587653,
+          "x": -0.48,
+          "z": 0.55,
+          "aim": -2.453629341484601,
           "scale": 1.35,
           "burning": true
         },
@@ -4451,38 +4451,107 @@
           "kind": "enemy",
           "family": "stalker",
           "pose": "hit",
-          "x": 1.95,
-          "z": -1.6,
-          "aim": 1.9928013566971143,
+          "x": 1.67,
+          "z": -0.65,
+          "aim": 2.63252176516741,
           "burning": true,
           "scale": 1.05
         },
         {
           "kind": "light",
           "color": 16745012,
-          "x": 0.85,
+          "x": -0.48,
           "y": 0.65,
-          "z": 0.85,
-          "intensity": 2.88,
+          "z": 0.55,
+          "intensity": 4.8,
           "distance": 2.7
         },
         {
           "kind": "light",
           "color": 16745776,
-          "x": 1.95,
+          "x": 1.67,
           "y": 0.65,
-          "z": -1.6,
-          "intensity": 2.4,
+          "z": -0.65,
+          "intensity": 3.84,
           "distance": 2.7
+        },
+        {
+          "kind": "ring",
+          "color": 16738062,
+          "x": -0.42,
+          "z": 0.55,
+          "radius": 1,
+          "y": 0.03
+        },
+        {
+          "kind": "trail",
+          "color": 16737805,
+          "points": [
+            [
+              -0.48,
+              0.5,
+              0.55
+            ],
+            [
+              0.07,
+              1.05,
+              0.24
+            ],
+            [
+              0.65,
+              1.22,
+              -0.1
+            ],
+            [
+              1.16,
+              1.06,
+              -0.4
+            ],
+            [
+              1.67,
+              0.67,
+              -0.65
+            ]
+          ],
+          "radius": 0.026,
+          "shadow": 0
+        },
+        {
+          "kind": "trail",
+          "color": 16758839,
+          "points": [
+            [
+              0.23,
+              1,
+              0.19
+            ],
+            [
+              0.8,
+              1.12,
+              -0.1
+            ],
+            [
+              1.24,
+              0.97,
+              -0.39
+            ],
+            [
+              1.67,
+              0.67,
+              -0.65
+            ]
+          ],
+          "radius": 0.012,
+          "shadow": 0
         },
         {
           "kind": "prop",
           "kit": "industrial",
           "name": "Prop_Barrel1",
           "scale": 1.18,
-          "x": -3.6890986653668056,
-          "z": -4.3288733013951886,
-          "aim": 0.4180554470506259,
+          "x": -3.1772536679396763,
+          "z": -4.559534988340932,
+          "aim": 0.23099365644791325,
           "shadow": 0
         },
         {
@@ -4490,9 +4559,9 @@
           "kit": "station",
           "name": "wall-detail",
           "scale": 2.45,
-          "x": 1.8318029117729338,
-          "z": -6.288017445029326,
-          "aim": 0.2680554470506259,
+          "x": 2.6116826663153034,
+          "z": -5.457764423364368,
+          "aim": 0.08099365644791325,
           "shadow": 0
         }
       ],
@@ -4508,11 +4577,11 @@
           "id": 2,
           "ability": "napalm-charge",
           "element": "pyro",
-          "x": 24,
-          "y": 25.6,
+          "x": -13.44,
+          "y": 17.6,
           "shape": "circle",
-          "x2": 24,
-          "y2": 25.6,
+          "x2": -13.44,
+          "y2": 17.6,
           "width": 0,
           "radius": 32,
           "remainingMs": 4620,
@@ -4521,62 +4590,68 @@
         }
       ],
       "links": [],
-      "effect": {
-        "ability": "flashfire",
-        "rig": "pyro",
-        "slot": "tactical",
-        "phase": "impact",
-        "element": "pyro",
-        "angle": 0,
-        "radius": 26,
-        "targetX": 62.4,
-        "targetY": -51.2,
-        "transformation": "ember-relay"
-      },
       "rimColor": 16751424,
       "boonEffects": [
         {
           "type": "hit",
           "weapon": "pistol",
-          "x": 16,
-          "y": 12.799999999999999,
-          "angle": -1.148791296892679,
+          "x": -26.56,
+          "y": 3.200000000000001,
+          "angle": -0.5090708884223832,
           "contact": "damage"
         },
         {
           "type": "boon",
           "boon": "burn",
-          "x": 62.4,
-          "y": -51.2,
+          "x": 53.44,
+          "y": -20.8,
           "radius": 13
         },
         {
           "type": "boon",
           "boon": "burn",
-          "x": 37.76,
-          "y": 3.6799999999999997,
+          "x": 5.279999999999998,
+          "y": 6.08,
           "radius": 4
         },
         {
           "type": "boon",
           "boon": "burn",
-          "x": 44.8,
-          "y": -12.000000000000004,
+          "x": 19.04,
+          "y": -1.6000000000000014,
           "radius": 4
         },
         {
           "type": "boon",
           "boon": "burn",
-          "x": 51.84,
-          "y": -27.680000000000003,
+          "x": 32.8,
+          "y": -9.280000000000001,
           "radius": 4
         },
         {
           "type": "boon",
           "boon": "burn",
-          "x": 58.176,
-          "y": -41.792,
+          "x": 45.184,
+          "y": -16.192000000000007,
           "radius": 4
+        }
+      ],
+      "extraEffects": [
+        {
+          "x": -0.48,
+          "z": 0.55,
+          "event": {
+            "ability": "flashfire",
+            "rig": "pyro",
+            "slot": "tactical",
+            "phase": "impact",
+            "element": "pyro",
+            "angle": 0,
+            "radius": 26,
+            "targetX": 53.44,
+            "targetY": -20.8,
+            "transformation": "ember-relay"
+          }
         }
       ],
       "transparent": false,
@@ -4585,16 +4660,16 @@
         "postBloom": false,
         "environment": 0.38,
         "camera": {
-          "fov": 38,
+          "fov": 32,
           "eye": [
-            1.35,
-            0.95,
-            3.35
+            0.45,
+            2.4,
+            4.95
           ],
           "target": [
-            0.15,
-            0.75,
-            -0.7
+            -0.08,
+            0.76,
+            -0.28
           ],
           "roll": 1
         },
@@ -4605,14 +4680,14 @@
             "color": 16771281,
             "intensity": 2.7,
             "from": [
-              -3.3940019128998906,
+              -4.087201289501602,
               4.7,
-              2.1231277763080296
+              1.834790255655794
             ],
             "to": [
-              0.2565331236342653,
+              0.08873427694222269,
               0.6,
-              -1.044457099750791
+              -0.598635754090443
             ],
             "angle": 43,
             "penumbra": 0.9,
@@ -4624,14 +4699,14 @@
               "color": 16741412,
               "intensity": 3.75,
               "from": [
-                2.081800641901343,
+                2.7004060786781587,
                 3.9,
-                -5.4442751058459455
+                -4.582248486274304
               ],
               "to": [
-                0.2068176659382748,
+                -0.059835588099351064,
                 0.9,
-                -0.5082403774583225
+                -0.08101910520680394
               ],
               "angle": 37,
               "penumbra": 0.92,
@@ -4646,9 +4721,9 @@
           "accents": [
             {
               "at": [
-                -4.132631570097463,
+                -3.825634625696014,
                 2.1,
-                -3.1857728847995226
+                -3.5188611039664974
               ],
               "distance": 7,
               "color": 10606822,
@@ -4682,30 +4757,30 @@
           },
           "background": 2440522,
           "haze": {
-            "near": 4.724038352098617,
-            "far": 15.224038352098617,
+            "near": 5.756786090378798,
+            "far": 16.256786090378796,
             "color": 3492179
           },
           "veils": [
             {
               "at": [
-                -1.1994195660340268,
+                -0.5589047826404121,
                 0.02,
-                -5.254291035364839
+                -5.005796251338407
               ],
               "width": 23,
               "height": 3,
               "color": 5599616,
               "opacity": 0.18,
-              "yaw": 16.50436138175502
+              "yaw": 5.786510272059623
             }
           ],
           "shafts": [
             {
               "at": [
-                -3.1951400821159295,
+                -2.7073658015642716,
                 5,
-                -4.245777464960462
+                -4.386025930844877
               ],
               "width": 1.25,
               "height": 5,
@@ -4983,7 +5058,7 @@
   },
   "reward-pilgrim-pylon": {
     "file": "reward-pilgrim-pylon.webp",
-    "bytes": 31656,
+    "bytes": 29808,
     "shot": {
       "width": 640,
       "height": 360,
@@ -4994,7 +5069,7 @@
           "rig": "arc",
           "weapon": "plasma",
           "pose": "walk",
-          "x": 0.75,
+          "x": 0.28,
           "z": 0.05,
           "aim": 0,
           "scale": 1
@@ -5003,28 +5078,74 @@
           "kind": "enemy",
           "family": "stalker",
           "pose": "walk",
-          "x": 2.6,
-          "z": -1.6,
+          "x": 2.35,
+          "z": -1.5,
           "aim": 2.78,
           "scale": 0.94
         },
         {
           "kind": "light",
           "color": 10979583,
-          "x": -1.55,
+          "x": -1.65,
           "y": 0.65,
           "z": 0.25,
           "intensity": 2.4,
           "distance": 2.7
         },
         {
+          "kind": "trail",
+          "color": 12029439,
+          "points": [
+            [
+              -2.8,
+              0.05,
+              0.33999999999999997
+            ],
+            [
+              -2.3,
+              0.05,
+              0.19999999999999998
+            ],
+            [
+              -1.65,
+              0.05,
+              0.09
+            ]
+          ],
+          "radius": 0.013,
+          "shadow": 0
+        },
+        {
+          "kind": "trail",
+          "color": 12029439,
+          "points": [
+            [
+              -2.8,
+              0.05,
+              0.66
+            ],
+            [
+              -2.3,
+              0.05,
+              0.52
+            ],
+            [
+              -1.65,
+              0.05,
+              0.41000000000000003
+            ]
+          ],
+          "radius": 0.013,
+          "shadow": 0
+        },
+        {
           "kind": "prop",
           "kit": "industrial",
           "name": "Prop_Locker",
           "scale": 0.85,
-          "x": -2.815303740064948,
-          "z": -4.58994404619515,
-          "aim": 0.12242438734880459,
+          "x": -2.5167491375065887,
+          "z": -4.622816657391825,
+          "aim": 0.1097129285371301,
           "shadow": 0
         },
         {
@@ -5032,9 +5153,9 @@
           "kit": "station",
           "name": "wall-detail",
           "scale": 2.45,
-          "x": 3.036876812718915,
-          "z": -4.855618240686003,
-          "aim": -0.027575612651195413,
+          "x": 3.3383356361441066,
+          "z": -4.814081639455427,
+          "aim": -0.040287071462869896,
           "shadow": 0
         }
       ],
@@ -5049,7 +5170,7 @@
           "kind": "pylon",
           "ability": "tesla-pylon",
           "element": "arc",
-          "x": -49.6,
+          "x": -52.8,
           "y": 8,
           "angle": 0,
           "length": 95,
@@ -5067,9 +5188,9 @@
           "id": 1,
           "ability": "tesla-pylon",
           "element": "arc",
-          "x": -49.6,
+          "x": -52.8,
           "y": 8,
-          "targetX": 24,
+          "targetX": 8.96,
           "targetY": 1.6,
           "width": 28
         }
@@ -5081,7 +5202,7 @@
         "phase": "link",
         "element": "arc",
         "angle": 0,
-        "targetX": 24,
+        "targetX": 8.96,
         "targetY": 1.6,
         "width": 28,
         "transformation": "pilgrim-pylon"
@@ -5095,16 +5216,16 @@
         "camera": {
           "fov": 26,
           "eye": [
-            -0.25,
-            1.1,
-            6.6
+            -0.1,
+            1.5,
+            6.9
           ],
           "target": [
-            -0.2,
+            0.04,
             1,
             0
           ],
-          "roll": -5
+          "roll": -3
         },
         "lights": {
           "room": "hide",
@@ -5113,14 +5234,14 @@
             "color": 16771281,
             "intensity": 2.7,
             "from": [
-              -4.412757900095929,
+              -4.193621398435128,
               4.7,
-              1.6681339500110117
+              1.6144503258732352
             ],
             "to": [
-              0.002266923093978259,
+              0.24604454885942748,
               0.6,
-              -0.29847628351695665
+              -0.29588113134384725
             ],
             "angle": 43,
             "penumbra": 0.9,
@@ -5132,14 +5253,14 @@
               "color": 11107839,
               "intensity": 3.75,
               "from": [
-                3.0302103373510234,
+                3.32048423781817,
                 3.9,
-                -3.9756434921243367
+                -3.934262721962851
               ],
               "to": [
-                -0.20151510803815714,
+                0.03594286401683265,
                 0.9,
-                0.19999426103674256
+                0.19995884488467644
               ],
               "angle": 37,
               "penumbra": 0.92,
@@ -5154,9 +5275,9 @@
           "accents": [
             {
               "at": [
-                -3.5726304929377948,
+                -3.286271915342487,
                 2.1,
-                -3.6256535353100374
+                -3.668230519638021
               ],
               "distance": 7,
               "color": 10606822,
@@ -5190,30 +5311,30 @@
           },
           "background": 2440522,
           "haze": {
-            "near": 7.100189391222043,
-            "far": 17.60018939122204,
+            "near": 7.401420143709554,
+            "far": 17.901420143709554,
             "color": 3492179
           },
           "veils": [
             {
               "at": [
-                -0.16401618409376795,
+                0.13635697960022453,
                 0.02,
-                -4.749863699622635
+                -4.749022566011066
               ],
               "width": 23,
               "height": 3,
               "color": 5599616,
               "opacity": 0.18,
-              "yaw": -0.4340506321394094
+              "yaw": -1.162363573502738
             }
           ],
           "shafts": [
             {
               "at": [
-                -2.3669832715742505,
+                -2.071304586097551,
                 5,
-                -4.366541365968879
+                -4.393733372056554
               ],
               "width": 1.25,
               "height": 5,
@@ -19789,6 +19910,5145 @@
               "decay": 0.5
             }
           ]
+        }
+      }
+    }
+  },
+  "reward-ram": {
+    "file": "reward-ram.webp",
+    "bytes": 35596,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "effect": {
+        "ability": "ram",
+        "rig": "breacher",
+        "slot": "dash",
+        "phase": "dash-end",
+        "element": "kinetic",
+        "angle": 0,
+        "targetX": 20.16,
+        "targetY": 5.76,
+        "length": 92,
+        "width": 30
+      },
+      "extraEffects": [
+        {
+          "x": -2.25,
+          "z": 0.25,
+          "event": {
+            "ability": "ram",
+            "rig": "breacher",
+            "slot": "dash",
+            "phase": "dash-start",
+            "element": "kinetic",
+            "angle": 0,
+            "length": 92,
+            "width": 30
+          }
+        }
+      ],
+      "boonEffects": [
+        {
+          "type": "boon",
+          "boon": "impact",
+          "x": 52.8,
+          "y": -2.24,
+          "radius": 28
+        }
+      ],
+      "deployables": [],
+      "zones": [],
+      "links": [],
+      "effectFrames": 5,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "breacher",
+          "weapon": "shotgun",
+          "pose": "ram",
+          "x": 0.63,
+          "z": 0.18,
+          "aim": -0.02,
+          "frame": 0.53
+        },
+        {
+          "kind": "light",
+          "color": 15906354,
+          "x": -0.3,
+          "y": 0.65,
+          "z": 0,
+          "intensity": 2.4,
+          "distance": 2.7
+        },
+        {
+          "kind": "enemy",
+          "family": "crawler",
+          "pose": "hit",
+          "x": 1.65,
+          "z": -0.07,
+          "aim": 3,
+          "shocked": false,
+          "burning": false
+        },
+        {
+          "kind": "prop",
+          "kit": "industrial",
+          "name": "Prop_Crate_Tarp_Large",
+          "scale": 0.76,
+          "x": -3.603046329725827,
+          "z": -3.767605058907327,
+          "aim": 0.3812711862606829,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 1.9861699711299445,
+          "z": -5.522387422121674,
+          "aim": 0.2312711862606829,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 34,
+          "eye": [
+            1.25,
+            1.18,
+            4.48
+          ],
+          "target": [
+            0.1,
+            0.96,
+            0
+          ],
+          "roll": -4
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -3.5454277720336984,
+              4.7,
+              2.690883936346089
+            ],
+            "to": [
+              0.219128800331568,
+              0.6,
+              -0.3403062281703957
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 15906354,
+              "intensity": 3.75,
+              "from": [
+                2.2049691470565267,
+                3.9,
+                -4.670021936772901
+              ],
+              "to": [
+                0.14972708543785962,
+                0.9,
+                0.1937194284883574
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -4.088317822183548,
+                2.1,
+                -2.64158926034682
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 15906354,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 5.1252459394068985,
+            "far": 15.625245939406899,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                -1.0810182791491654,
+                0.02,
+                -4.600836426598488
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": 14.396778485982727
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -3.1124778216453777,
+                5,
+                -3.666399629805318
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-frost-trail": {
+    "file": "reward-frost-trail.webp",
+    "bytes": 32810,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "effect": {
+        "ability": "frost-trail",
+        "rig": "cryo",
+        "slot": "dash",
+        "phase": "dash-end",
+        "element": "cryo",
+        "angle": 0,
+        "targetX": 20.16,
+        "targetY": 5.76,
+        "length": 92,
+        "width": 30
+      },
+      "extraEffects": [
+        {
+          "x": -2.25,
+          "z": 0.25,
+          "event": {
+            "ability": "frost-trail",
+            "rig": "cryo",
+            "slot": "dash",
+            "phase": "dash-start",
+            "element": "cryo",
+            "angle": 0,
+            "length": 92,
+            "width": 30
+          }
+        }
+      ],
+      "boonEffects": [],
+      "deployables": [],
+      "zones": [
+        {
+          "id": 1,
+          "ability": "frost-trail",
+          "element": "cryo",
+          "x": -72,
+          "y": 8,
+          "shape": "strip",
+          "x2": 20.16,
+          "y2": 5.76,
+          "width": 27.2,
+          "radius": 0,
+          "remainingMs": 2772,
+          "durationMs": 3600,
+          "attached": false
+        }
+      ],
+      "links": [],
+      "effectFrames": 5,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "cryo",
+          "weapon": "rifle",
+          "pose": "frost-trail",
+          "x": 0.63,
+          "z": 0.18,
+          "aim": -0.02,
+          "frame": 0.53
+        },
+        {
+          "kind": "light",
+          "color": 8378623,
+          "x": -0.3,
+          "y": 0.65,
+          "z": 0,
+          "intensity": 2.4,
+          "distance": 2.7
+        },
+        {
+          "kind": "enemy",
+          "family": "crawler",
+          "pose": "hit",
+          "x": -1.42,
+          "z": 0.22,
+          "aim": 0,
+          "shocked": false,
+          "burning": false
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "computer-system",
+          "scale": 1.9,
+          "x": -4.181114243047562,
+          "z": -3.0950704092112833,
+          "aim": 0.5493416475500299,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 1.0358059716963934,
+          "z": -5.760092636697553,
+          "aim": 0.39934164755002993,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 34,
+          "eye": [
+            1.95,
+            2.35,
+            4.15
+          ],
+          "target": [
+            0.1,
+            0.96,
+            0
+          ],
+          "roll": -4
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -3.0439295168586487,
+              4.7,
+              3.2627759949198083
+            ],
+            "to": [
+              0.16052366938299814,
+              0.6,
+              -0.35543900383106175
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 8378623,
+              "intensity": 3.75,
+              "from": [
+                1.3941060944437422,
+                3.9,
+                -4.956338307291338
+              ],
+              "to": [
+                0.18143184607894294,
+                0.9,
+                0.18267143850141254
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -4.471187683944986,
+                2.1,
+                -1.903744509683396
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 8378623,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 5.043676925134533,
+            "far": 15.543676925134534,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                -1.8340063443748944,
+                0.02,
+                -4.338446664408548
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": 24.026506578679196
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -3.6805284757325465,
+                5,
+                -3.077353480537351
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-afterburn": {
+    "file": "reward-afterburn.webp",
+    "bytes": 31912,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "effect": {
+        "ability": "afterburn",
+        "rig": "pyro",
+        "slot": "dash",
+        "phase": "dash-end",
+        "element": "pyro",
+        "angle": 0,
+        "targetX": 20.16,
+        "targetY": 5.76,
+        "length": 92,
+        "width": 30
+      },
+      "extraEffects": [
+        {
+          "x": -2.25,
+          "z": 0.25,
+          "event": {
+            "ability": "afterburn",
+            "rig": "pyro",
+            "slot": "dash",
+            "phase": "dash-start",
+            "element": "pyro",
+            "angle": 0,
+            "length": 92,
+            "width": 30
+          }
+        }
+      ],
+      "boonEffects": [],
+      "deployables": [],
+      "zones": [
+        {
+          "id": 1,
+          "ability": "afterburn",
+          "element": "pyro",
+          "x": -72,
+          "y": 8,
+          "shape": "strip",
+          "x2": 20.16,
+          "y2": 5.76,
+          "width": 27.2,
+          "radius": 0,
+          "remainingMs": 2772,
+          "durationMs": 3600,
+          "attached": false
+        }
+      ],
+      "links": [],
+      "effectFrames": 5,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "pyro",
+          "weapon": "rocket",
+          "pose": "afterburn",
+          "x": 0.63,
+          "z": 0.18,
+          "aim": -0.02,
+          "frame": 0.53
+        },
+        {
+          "kind": "light",
+          "color": 16741412,
+          "x": -0.3,
+          "y": 0.65,
+          "z": 0,
+          "intensity": 2.4,
+          "distance": 2.7
+        },
+        {
+          "kind": "enemy",
+          "family": "crawler",
+          "pose": "hit",
+          "x": -1.42,
+          "z": 0.22,
+          "aim": 0,
+          "shocked": false,
+          "burning": true
+        },
+        {
+          "kind": "prop",
+          "kit": "industrial",
+          "name": "Prop_Barrel1",
+          "scale": 1.18,
+          "x": -3.603046329725827,
+          "z": -3.767605058907327,
+          "aim": 0.3812711862606829,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 1.9861699711299445,
+          "z": -5.522387422121674,
+          "aim": 0.2312711862606829,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 34,
+          "eye": [
+            1.25,
+            1.18,
+            4.48
+          ],
+          "target": [
+            0.1,
+            0.96,
+            0
+          ],
+          "roll": -4
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -3.5454277720336984,
+              4.7,
+              2.690883936346089
+            ],
+            "to": [
+              0.219128800331568,
+              0.6,
+              -0.3403062281703957
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 16741412,
+              "intensity": 3.75,
+              "from": [
+                2.2049691470565267,
+                3.9,
+                -4.670021936772901
+              ],
+              "to": [
+                0.14972708543785962,
+                0.9,
+                0.1937194284883574
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -4.088317822183548,
+                2.1,
+                -2.64158926034682
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 16741412,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 5.1252459394068985,
+            "far": 15.625245939406899,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                -1.0810182791491654,
+                0.02,
+                -4.600836426598488
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": 14.396778485982727
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -3.1124778216453777,
+                5,
+                -3.666399629805318
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-static-step": {
+    "file": "reward-static-step.webp",
+    "bytes": 32760,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "effect": {
+        "ability": "static-step",
+        "rig": "arc",
+        "slot": "dash",
+        "phase": "dash-end",
+        "element": "arc",
+        "angle": 0,
+        "targetX": 20.16,
+        "targetY": 5.76,
+        "length": 92,
+        "width": 30
+      },
+      "extraEffects": [
+        {
+          "x": -2.25,
+          "z": 0.25,
+          "event": {
+            "ability": "static-step",
+            "rig": "arc",
+            "slot": "dash",
+            "phase": "dash-start",
+            "element": "arc",
+            "angle": 0,
+            "length": 92,
+            "width": 30
+          }
+        }
+      ],
+      "boonEffects": [
+        {
+          "type": "boon",
+          "boon": "arc",
+          "x": -72,
+          "y": 8,
+          "targetX": 20.16,
+          "targetY": 5.76
+        }
+      ],
+      "deployables": [],
+      "zones": [],
+      "links": [],
+      "effectFrames": 5,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "arc",
+          "weapon": "plasma",
+          "pose": "static-step",
+          "x": 0.63,
+          "z": 0.18,
+          "aim": -0.02,
+          "frame": 0.53
+        },
+        {
+          "kind": "light",
+          "color": 11107839,
+          "x": -0.3,
+          "y": 0.65,
+          "z": 0,
+          "intensity": 2.4,
+          "distance": 2.7
+        },
+        {
+          "kind": "enemy",
+          "family": "crawler",
+          "pose": "hit",
+          "x": -1.42,
+          "z": 0.22,
+          "aim": 0,
+          "shocked": true,
+          "burning": false
+        },
+        {
+          "kind": "prop",
+          "kit": "industrial",
+          "name": "Prop_Locker",
+          "scale": 0.85,
+          "x": -0.4027798780407126,
+          "z": -5.258765291799717,
+          "aim": -0.3001673013507667,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 5.043538775325022,
+          "z": -3.100939273326388,
+          "aim": -0.4501673013507667,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 34,
+          "eye": [
+            -1.85,
+            1.35,
+            4.25
+          ],
+          "target": [
+            0.1,
+            0.96,
+            0
+          ],
+          "roll": -4
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -4.426302049651932,
+              4.7,
+              -0.2063728550868944
+            ],
+            "to": [
+              0.406886059118853,
+              0.6,
+              -0.1892642246133692
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 11107839,
+              "intensity": 3.75,
+              "from": [
+                4.6765586516679125,
+                3.9,
+                -2.3011107986890993
+              ],
+              "to": [
+                0.016595426441566086,
+                0.9,
+                0.1817791987812021
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -1.488964055228625,
+                2.1,
+                -4.6899033285550145
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 11107839,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 5.176002566295275,
+            "far": 15.676002566295274,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                2.0808586220128054,
+                0.02,
+                -4.31725597105355
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": -24.64677085193117
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -0.08552171169728529,
+                5,
+                -4.871147882633919
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-seismic-slam": {
+    "file": "reward-seismic-slam.webp",
+    "bytes": 33956,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "effect": {
+        "ability": "seismic-slam",
+        "rig": "breacher",
+        "slot": "tactical",
+        "phase": "impact",
+        "element": "kinetic",
+        "angle": 0,
+        "radius": 78
+      },
+      "deployables": [],
+      "zones": [],
+      "links": [],
+      "effectFrames": 11,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "breacher",
+          "weapon": "shotgun",
+          "pose": "seismic-slam",
+          "x": 0,
+          "z": 0.05,
+          "aim": 2.6,
+          "frame": 0.72
+        },
+        {
+          "kind": "enemy",
+          "family": "stalker",
+          "pose": "hit",
+          "x": -1.44,
+          "z": 0.32,
+          "aim": 0
+        },
+        {
+          "kind": "enemy",
+          "family": "crawler",
+          "pose": "hit",
+          "x": 1.55,
+          "z": -0.6,
+          "aim": 3.141592653589793
+        },
+        {
+          "kind": "light",
+          "color": 16761962,
+          "x": 0,
+          "y": 0.65,
+          "z": 0,
+          "intensity": 2.88,
+          "distance": 2.7
+        },
+        {
+          "kind": "prop",
+          "kit": "industrial",
+          "name": "Prop_Crate_Tarp_Large",
+          "scale": 0.76,
+          "x": -3.7161618651817188,
+          "z": -4.004669225347172,
+          "aim": 0.38475830243589487,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 1.866901335770119,
+          "z": -5.778931126583125,
+          "aim": 0.23475830243589488,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 30,
+          "eye": [
+            1.25,
+            3.8,
+            4.55
+          ],
+          "target": [
+            0,
+            0.4,
+            -0.25
+          ],
+          "roll": 2
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -3.6360222020101616,
+              4.7,
+              2.4535795802027316
+            ],
+            "to": [
+              0.1179413910826695,
+              0.6,
+              -0.5907195742388229
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 15906354,
+              "intensity": 3.75,
+              "from": [
+                2.0886714728486426,
+                3.9,
+                -4.927333800201594
+              ],
+              "to": [
+                0.050402303881482695,
+                0.9,
+                -0.05645515309510646
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -4.197503867249878,
+                2.1,
+                -2.8769680783028777
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 15906354,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 5.460090724976712,
+            "far": 15.960090724976713,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                -1.197054717185214,
+                0.02,
+                -4.8466901139912215
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": 14.596575525494176
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -3.2252434253760773,
+                5,
+                -3.905175077485125
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-bulwark": {
+    "file": "reward-bulwark.webp",
+    "bytes": 31602,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "effect": {
+        "ability": "bulwark",
+        "rig": "breacher",
+        "slot": "power",
+        "phase": "cast",
+        "element": "kinetic",
+        "angle": 0,
+        "targetX": 8,
+        "targetY": -8.32
+      },
+      "deployables": [
+        {
+          "id": 1,
+          "kind": "barrier",
+          "ability": "bulwark",
+          "element": "kinetic",
+          "x": 8,
+          "y": -8.32,
+          "angle": 0,
+          "length": 85,
+          "thickness": 24,
+          "radius": 23,
+          "remainingMs": 4200,
+          "durationMs": 6000,
+          "health": 100,
+          "maxHealth": 100
+        }
+      ],
+      "zones": [],
+      "links": [],
+      "effectFrames": 14,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "breacher",
+          "weapon": "shotgun",
+          "pose": "bulwark",
+          "x": -1.42,
+          "z": 0.6,
+          "aim": -0.475551808559116,
+          "frame": 0.55
+        },
+        {
+          "kind": "enemy",
+          "family": "stalker",
+          "pose": "hit",
+          "x": 1.95,
+          "z": -0.8,
+          "aim": 2.7,
+          "shocked": false
+        },
+        {
+          "kind": "light",
+          "color": 15906354,
+          "x": 0.25,
+          "y": 1,
+          "z": -0.26,
+          "intensity": 1.92,
+          "distance": 2.7
+        },
+        {
+          "kind": "prop",
+          "kit": "industrial",
+          "name": "Prop_Crate_Tarp_Large",
+          "scale": 0.76,
+          "x": -0.49866902138500846,
+          "z": -5.359156701136687,
+          "aim": -0.30094898740037657,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 4.9459612257160295,
+          "z": -3.1970740310353576,
+          "aim": -0.4509489874003766,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 34,
+          "eye": [
+            -2,
+            1.85,
+            4.25
+          ],
+          "target": [
+            0,
+            0.94,
+            -0.1
+          ],
+          "roll": 1
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -4.52613934802645,
+              4.7,
+              -0.3099109388447896
+            ],
+            "to": [
+              0.3070339105490947,
+              0.6,
+              -0.2890242782632181
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 15906354,
+              "intensity": 3.75,
+              "from": [
+                4.578355999480378,
+                3.9,
+                -2.397532663972817
+              ],
+              "to": [
+                -0.08354664232628428,
+                0.9,
+                0.08171394705966828
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -1.5852975381412437,
+                2.1,
+                -4.7911439666208615
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 15906354,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 5.287744771810627,
+            "far": 15.787744771810626,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                1.9842327552492516,
+                0.02,
+                -4.415706242667121
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": -24.691558163478067
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -0.1817139470596678,
+                5,
+                -4.971291414136912
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-glacier": {
+    "file": "reward-glacier.webp",
+    "bytes": 33146,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "effect": {
+        "ability": "glacier",
+        "rig": "cryo",
+        "slot": "power",
+        "phase": "cast",
+        "element": "cryo",
+        "angle": 0,
+        "targetX": 8,
+        "targetY": -8.32
+      },
+      "deployables": [
+        {
+          "id": 1,
+          "kind": "ice-wall",
+          "ability": "glacier",
+          "element": "cryo",
+          "x": 8,
+          "y": -8.32,
+          "angle": 0,
+          "length": 85,
+          "thickness": 24,
+          "radius": 23,
+          "remainingMs": 4200,
+          "durationMs": 6000,
+          "health": 100,
+          "maxHealth": 100
+        }
+      ],
+      "zones": [],
+      "links": [],
+      "effectFrames": 14,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "cryo",
+          "weapon": "rifle",
+          "pose": "glacier",
+          "x": -1.42,
+          "z": 0.6,
+          "aim": -0.475551808559116,
+          "frame": 0.55
+        },
+        {
+          "kind": "enemy",
+          "family": "stalker",
+          "pose": "hit",
+          "x": 1.95,
+          "z": -0.8,
+          "aim": 2.7,
+          "shocked": false
+        },
+        {
+          "kind": "light",
+          "color": 8378623,
+          "x": 0.25,
+          "y": 1,
+          "z": -0.26,
+          "intensity": 1.92,
+          "distance": 2.7
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "computer-system",
+          "scale": 1.9,
+          "x": -4.503671323448264,
+          "z": -2.861221579364787,
+          "aim": 0.6253112310764204,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 0.4959357832260807,
+          "z": -5.91450322030317,
+          "aim": 0.4753112310764203,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 34,
+          "eye": [
+            2.35,
+            1.85,
+            4.25
+          ],
+          "target": [
+            0,
+            0.94,
+            -0.1
+          ],
+          "roll": 1
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -2.8872281017750017,
+              4.7,
+              3.391978506279888
+            ],
+            "to": [
+              0.03337251396097199,
+              0.6,
+              -0.4590073471559109
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 8378623,
+              "intensity": 3.75,
+              "from": [
+                0.9142046248702629,
+                3.9,
+                -5.14026089640862
+              ],
+              "to": [
+                0.09506110037367783,
+                0.9,
+                0.07596416452148871
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -4.702490603591509,
+                2.1,
+                -1.651316255034274
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 8378623,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 5.444188507733093,
+            "far": 15.944188507733093,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                -2.2577011338748485,
+                0.02,
+                -4.279148907385356
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": 28.379243086107948
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -4.003184742863869,
+                5,
+                -2.8815484742319235
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-tesla-pylon": {
+    "file": "reward-tesla-pylon.webp",
+    "bytes": 32540,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "effect": {
+        "ability": "tesla-pylon",
+        "rig": "arc",
+        "slot": "power",
+        "phase": "cast",
+        "element": "arc",
+        "angle": 0,
+        "targetX": 8,
+        "targetY": -8.32
+      },
+      "deployables": [
+        {
+          "id": 1,
+          "kind": "pylon",
+          "ability": "tesla-pylon",
+          "element": "arc",
+          "x": 8,
+          "y": -8.32,
+          "angle": 0,
+          "length": 85,
+          "thickness": 24,
+          "radius": 23,
+          "remainingMs": 4200,
+          "durationMs": 6000,
+          "health": 100,
+          "maxHealth": 100
+        }
+      ],
+      "zones": [],
+      "links": [
+        {
+          "id": 1,
+          "ability": "tesla-pylon",
+          "element": "arc",
+          "x": 8,
+          "y": -8.32,
+          "targetX": 62.4,
+          "targetY": -25.6,
+          "width": 28
+        }
+      ],
+      "effectFrames": 14,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "arc",
+          "weapon": "plasma",
+          "pose": "tesla-pylon",
+          "x": -1.42,
+          "z": 0.6,
+          "aim": -0.475551808559116,
+          "frame": 0.55
+        },
+        {
+          "kind": "enemy",
+          "family": "stalker",
+          "pose": "hit",
+          "x": 1.95,
+          "z": -0.8,
+          "aim": 2.7,
+          "shocked": true
+        },
+        {
+          "kind": "light",
+          "color": 11107839,
+          "x": 0.25,
+          "y": 1,
+          "z": -0.26,
+          "intensity": 1.92,
+          "distance": 2.7
+        },
+        {
+          "kind": "prop",
+          "kit": "industrial",
+          "name": "Prop_Locker",
+          "scale": 0.85,
+          "x": -0.49866902138500846,
+          "z": -5.359156701136687,
+          "aim": -0.30094898740037657,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 4.9459612257160295,
+          "z": -3.1970740310353576,
+          "aim": -0.4509489874003766,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 34,
+          "eye": [
+            -2,
+            1.85,
+            4.25
+          ],
+          "target": [
+            0,
+            0.94,
+            -0.1
+          ],
+          "roll": 1
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -4.52613934802645,
+              4.7,
+              -0.3099109388447896
+            ],
+            "to": [
+              0.3070339105490947,
+              0.6,
+              -0.2890242782632181
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 11107839,
+              "intensity": 3.75,
+              "from": [
+                4.578355999480378,
+                3.9,
+                -2.397532663972817
+              ],
+              "to": [
+                -0.08354664232628428,
+                0.9,
+                0.08171394705966828
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -1.5852975381412437,
+                2.1,
+                -4.7911439666208615
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 11107839,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 5.287744771810627,
+            "far": 15.787744771810626,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                1.9842327552492516,
+                0.02,
+                -4.415706242667121
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": -24.691558163478067
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -0.1817139470596678,
+                5,
+                -4.971291414136912
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-railbreaker": {
+    "file": "reward-railbreaker.webp",
+    "bytes": 40468,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "effect": {
+        "ability": "railbreaker",
+        "rig": "breacher",
+        "slot": "overdrive",
+        "phase": "impact",
+        "element": "kinetic",
+        "angle": -0.57,
+        "width": 24,
+        "length": 170
+      },
+      "deployables": [],
+      "zones": [],
+      "links": [],
+      "effectFrames": 6,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "breacher",
+          "weapon": "shotgun",
+          "pose": "railbreaker",
+          "x": -1.62,
+          "z": 0.55,
+          "aim": -0.57,
+          "frame": 0.56
+        },
+        {
+          "kind": "enemy",
+          "family": "stalker",
+          "pose": "hit",
+          "x": 0.25,
+          "z": -0.68,
+          "aim": 3.141592653589793
+        },
+        {
+          "kind": "enemy",
+          "family": "brute",
+          "pose": "hit",
+          "x": 1.86,
+          "z": -1.71,
+          "aim": 3.141592653589793,
+          "scale": 0.82
+        },
+        {
+          "kind": "light",
+          "color": 16761456,
+          "x": 0.75,
+          "y": 1.3,
+          "z": -0.6,
+          "intensity": 4.32,
+          "distance": 2.7
+        },
+        {
+          "kind": "prop",
+          "kit": "industrial",
+          "name": "Prop_Crate_Tarp_Large",
+          "scale": 0.76,
+          "x": -1.2570177683166712,
+          "z": -6.000119808959411,
+          "aim": -0.13177637571140194,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 4.473910169672553,
+          "z": -4.785597281554268,
+          "aim": -0.28177637571140196,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 34,
+          "eye": [
+            -1.3,
+            1.66,
+            4.4
+          ],
+          "target": [
+            0.12,
+            0.93,
+            -0.9
+          ],
+          "roll": -4
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -4.376868073408537,
+              4.7,
+              -0.34486260226949783
+            ],
+            "to": [
+              0.390825401519214,
+              0.6,
+              -1.1380201711871423
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 15906354,
+              "intensity": 3.75,
+              "from": [
+                4.246168970656127,
+                3.9,
+                -3.9355773133943663
+              ],
+              "to": [
+                0.0682406365871758,
+                0.9,
+                -0.7068136436000223
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -2.232499517368785,
+                2.1,
+                -5.25726359321761
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 15906354,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 5.986929924830461,
+            "far": 16.486929924830463,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                1.3492848810545746,
+                0.02,
+                -5.4881759644994705
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": -14.998681504494286
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -0.8792837661708282,
+                5,
+                -5.671156249240582
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-overload": {
+    "file": "reward-overload.webp",
+    "bytes": 43320,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "effect": {
+        "ability": "overload",
+        "rig": "arc",
+        "slot": "tactical",
+        "phase": "impact",
+        "element": "arc",
+        "angle": 0
+      },
+      "extraEffects": [
+        {
+          "x": -1.53,
+          "z": 0.61,
+          "event": {
+            "ability": "overload",
+            "rig": "arc",
+            "slot": "tactical",
+            "phase": "link",
+            "element": "arc",
+            "angle": 0,
+            "targetX": -13.44,
+            "targetY": -24
+          }
+        },
+        {
+          "x": -0.42,
+          "z": -0.75,
+          "event": {
+            "ability": "overload",
+            "rig": "arc",
+            "slot": "tactical",
+            "phase": "link",
+            "element": "arc",
+            "angle": 0,
+            "targetX": 22.08,
+            "targetY": 17.6
+          }
+        },
+        {
+          "x": 0.69,
+          "z": 0.55,
+          "event": {
+            "ability": "overload",
+            "rig": "arc",
+            "slot": "tactical",
+            "phase": "link",
+            "element": "arc",
+            "angle": 0,
+            "targetX": 61.44,
+            "targetY": -17.6
+          }
+        }
+      ],
+      "deployables": [],
+      "zones": [],
+      "links": [],
+      "effectFrames": 9,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "arc",
+          "weapon": "plasma",
+          "pose": "overload",
+          "x": -1.53,
+          "z": 0.61,
+          "aim": -0.8862692201187601,
+          "frame": 0.55
+        },
+        {
+          "kind": "enemy",
+          "family": "crawler",
+          "pose": "hit",
+          "x": -0.42,
+          "z": -0.75,
+          "aim": 2.255323433471033,
+          "shocked": true
+        },
+        {
+          "kind": "enemy",
+          "family": "crawler",
+          "pose": "hit",
+          "x": 0.69,
+          "z": 0.55,
+          "aim": -2.277519047922254,
+          "shocked": true
+        },
+        {
+          "kind": "enemy",
+          "family": "stalker",
+          "pose": "hit",
+          "x": 1.92,
+          "z": -0.55,
+          "aim": 2.411930694506559,
+          "shocked": true
+        },
+        {
+          "kind": "light",
+          "color": 11107839,
+          "x": 0.4,
+          "y": 0.7,
+          "z": -0.3,
+          "intensity": 2.88,
+          "distance": 2.7
+        },
+        {
+          "kind": "prop",
+          "kit": "industrial",
+          "name": "Prop_Locker",
+          "scale": 0.85,
+          "x": -2.984892364136906,
+          "z": -4.54464981099659,
+          "aim": 0.24217084262139807,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 2.7936429008674173,
+          "z": -5.507525810854005,
+          "aim": 0.09217084262139806,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 33,
+          "eye": [
+            0.65,
+            2.52,
+            4.05
+          ],
+          "target": [
+            0.16,
+            0.65,
+            -0.3
+          ],
+          "roll": -2
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -3.8233140710590137,
+              4.7,
+              1.8594464594667004
+            ],
+            "to": [
+              0.32516236011789107,
+              0.6,
+              -0.6205017859549118
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 11107839,
+              "intensity": 3.75,
+              "from": [
+                2.8921463720746576,
+                3.9,
+                -4.633056219524423
+              ],
+              "to": [
+                0.18238715254710003,
+                0.9,
+                -0.10125691106145884
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -3.621601257803,
+                2.1,
+                -3.49679400759304
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 11107839,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 4.877510708153665,
+            "far": 15.377510708153665,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                -0.3716948729936259,
+                0.02,
+                -5.020148362290352
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": 6.42691586663228
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -2.5130945462233782,
+                5,
+                -4.376403506395169
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-cryo-nova": {
+    "file": "reward-cryo-nova.webp",
+    "bytes": 27030,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "effect": {
+        "ability": "cryo-nova",
+        "rig": "cryo",
+        "slot": "tactical",
+        "phase": "burst",
+        "element": "cryo",
+        "angle": 0,
+        "radius": 90
+      },
+      "boonEffects": [],
+      "deployables": [],
+      "zones": [],
+      "links": [],
+      "effectFrames": 8,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "cryo",
+          "weapon": "rifle",
+          "pose": "cryo-nova",
+          "x": 0,
+          "z": -0.17,
+          "aim": 1.75,
+          "frame": 0.6
+        },
+        {
+          "kind": "enemy",
+          "family": "stalker",
+          "pose": "frozen",
+          "x": -1.36,
+          "z": 0.18,
+          "aim": 0.1,
+          "burning": false
+        },
+        {
+          "kind": "enemy",
+          "family": "crawler",
+          "pose": "frozen",
+          "x": 1.32,
+          "z": 0.68,
+          "aim": -2.63,
+          "scale": 1.2
+        },
+        {
+          "kind": "light",
+          "color": 8378623,
+          "x": 0.22,
+          "y": 0.8,
+          "z": 0.42,
+          "intensity": 2.4,
+          "distance": 2.7
+        },
+        {
+          "kind": "ring",
+          "color": 8378623,
+          "x": 0,
+          "z": -0.17,
+          "radius": 1.8,
+          "y": 0.025
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "computer-system",
+          "scale": 1.9,
+          "x": -2.1335048162122305,
+          "z": -4.832758756569503,
+          "aim": 0.02024994519352169,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 3.715252948259969,
+          "z": -4.500143945525032,
+          "aim": -0.1297500548064783,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 34,
+          "eye": [
+            -0.4,
+            4.44,
+            3.63
+          ],
+          "target": [
+            0,
+            0.57,
+            0
+          ],
+          "roll": 0
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -4.360931489828145,
+              4.7,
+              1.2297465352767927
+            ],
+            "to": [
+              0.23165565995194087,
+              0.6,
+              -0.2762890790679768
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 8378623,
+              "intensity": 3.75,
+              "from": [
+                3.618866668941904,
+                3.9,
+                -3.6254384607135903
+              ],
+              "to": [
+                -0.021905972572287557,
+                0.9,
+                0.19879670109350955
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -2.9852364122884865,
+                2.1,
+                -3.950742153412061
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 8378623,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 4.151972069991773,
+            "far": 14.651972069991773,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                0.5202668485918295,
+                0.02,
+                -4.721421650970852
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": -6.288214941740683
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -1.7103088085813511,
+                5,
+                -4.564793947078996
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-whiteout": {
+    "file": "reward-whiteout.webp",
+    "bytes": 40122,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "effect": {
+        "ability": "whiteout",
+        "rig": "cryo",
+        "slot": "overdrive",
+        "phase": "burst",
+        "element": "cryo",
+        "angle": 0,
+        "radius": 90
+      },
+      "boonEffects": [],
+      "deployables": [],
+      "zones": [
+        {
+          "id": 1,
+          "ability": "whiteout",
+          "element": "cryo",
+          "x": 0,
+          "y": -5.44,
+          "shape": "circle",
+          "x2": 0,
+          "y2": -5.44,
+          "width": 0,
+          "radius": 58.88,
+          "remainingMs": 3850,
+          "durationMs": 5000,
+          "attached": false
+        }
+      ],
+      "links": [],
+      "effectFrames": 11,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "cryo",
+          "weapon": "rifle",
+          "pose": "whiteout",
+          "x": 0,
+          "z": -0.17,
+          "aim": 1.75,
+          "frame": 0.6
+        },
+        {
+          "kind": "enemy",
+          "family": "stalker",
+          "pose": "frozen",
+          "x": -1.36,
+          "z": 0.18,
+          "aim": 0.1,
+          "burning": false
+        },
+        {
+          "kind": "enemy",
+          "family": "crawler",
+          "pose": "walk",
+          "x": 1.32,
+          "z": 0.68,
+          "aim": -2.63,
+          "scale": 1.2
+        },
+        {
+          "kind": "light",
+          "color": 8378623,
+          "x": 0.22,
+          "y": 0.8,
+          "z": 0.42,
+          "intensity": 2.4,
+          "distance": 2.7
+        },
+        {
+          "kind": "ring",
+          "color": 8378623,
+          "x": 0,
+          "z": -0.17,
+          "radius": 1.8,
+          "y": 0.025
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "computer-system",
+          "scale": 1.9,
+          "x": -4.637192002409565,
+          "z": -2.8475532460765898,
+          "aim": 0.5947489301414418,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 0.45338112000338526,
+          "z": -5.74663332178455,
+          "aim": 0.4447489301414418,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 37,
+          "eye": [
+            1.6,
+            1.67,
+            3.68
+          ],
+          "target": [
+            -0.22,
+            0.81,
+            0.05
+          ],
+          "roll": -4
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -3.212586077487249,
+              4.7,
+              3.4521211866759662
+            ],
+            "to": [
+              -0.17567268812148576,
+              0.6,
+              -0.30781991199711756
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 8378623,
+              "intensity": 3.75,
+              "from": [
+                0.8477956905846538,
+                3.9,
+                -4.959971293647184
+              ],
+              "to": [
+                -0.13036032486789348,
+                0.9,
+                0.22878682457667404
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -4.872890170181376,
+                2.1,
+                -1.6442883651343214
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 8378623,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 4.560701909768803,
+            "far": 15.060701909768802,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                -2.34894228438753,
+                0.02,
+                -4.196187083696008
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": 26.62815223032495
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -4.136318004466731,
+                5,
+                -2.8525770080894883
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-meltdown": {
+    "file": "reward-meltdown.webp",
+    "bytes": 41104,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "effect": {
+        "ability": "meltdown",
+        "rig": "pyro",
+        "slot": "overdrive",
+        "phase": "burst",
+        "element": "pyro",
+        "angle": 0,
+        "radius": 90
+      },
+      "boonEffects": [
+        {
+          "type": "explosion",
+          "elements": [
+            "fire"
+          ],
+          "x": 0,
+          "y": -5.44,
+          "radius": 55
+        }
+      ],
+      "deployables": [],
+      "zones": [],
+      "links": [],
+      "effectFrames": 11,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "pyro",
+          "weapon": "rocket",
+          "pose": "meltdown",
+          "x": 0,
+          "z": -0.17,
+          "aim": 1.75,
+          "frame": 0.25
+        },
+        {
+          "kind": "enemy",
+          "family": "stalker",
+          "pose": "hit",
+          "x": -1.36,
+          "z": 0.18,
+          "aim": 0.1,
+          "burning": true
+        },
+        {
+          "kind": "enemy",
+          "family": "crawler",
+          "pose": "walk",
+          "x": 1.32,
+          "z": 0.68,
+          "aim": -2.63,
+          "scale": 1.2
+        },
+        {
+          "kind": "light",
+          "color": 16741412,
+          "x": 0.22,
+          "y": 0.8,
+          "z": 0.42,
+          "intensity": 2.4,
+          "distance": 2.7
+        },
+        {
+          "kind": "ring",
+          "color": 16741412,
+          "x": 0,
+          "z": -0.17,
+          "radius": 1.8,
+          "y": 0.025
+        },
+        {
+          "kind": "prop",
+          "kit": "industrial",
+          "name": "Prop_Barrel1",
+          "scale": 1.18,
+          "x": -2.937641391664459,
+          "z": -4.340633559519595,
+          "aim": 0.19417908982289273,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 2.880432935604624,
+          "z": -5.025185327008673,
+          "aim": 0.0441790898228927,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 35,
+          "eye": [
+            0.25,
+            2.7,
+            3.94
+          ],
+          "target": [
+            0,
+            0.68,
+            0.05
+          ],
+          "roll": 2
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -4.082323593184572,
+              4.7,
+              2.015867259132368
+            ],
+            "to": [
+              0.1803477336774181,
+              0.6,
+              -0.26220937679291295
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 16741412,
+              "intensity": 3.75,
+              "from": [
+                2.936871771179349,
+                3.9,
+                -4.1469970454659455
+              ],
+              "to": [
+                0.01282700808516487,
+                0.9,
+                0.24958824580516542
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -3.6238863242207793,
+                2.1,
+                -3.324529287045174
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 16741412,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 4.398025141016923,
+            "far": 14.898025141016923,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                -0.3046414420226657,
+                0.02,
+                -4.690220837872678
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": 3.6771909798427664
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -2.4744581297091552,
+                5,
+                -4.149947257325534
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-overclock": {
+    "file": "reward-overclock.webp",
+    "bytes": 36020,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "effect": {
+        "ability": "overclock",
+        "rig": "arc",
+        "slot": "overdrive",
+        "phase": "burst",
+        "element": "arc",
+        "angle": 0,
+        "radius": 90
+      },
+      "boonEffects": [],
+      "deployables": [],
+      "zones": [],
+      "links": [],
+      "effectFrames": 11,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "arc",
+          "weapon": "plasma",
+          "pose": "overclock",
+          "x": 0,
+          "z": -0.17,
+          "aim": 1.75,
+          "frame": 0.6
+        },
+        {
+          "kind": "enemy",
+          "family": "stalker",
+          "pose": "hit",
+          "x": -1.36,
+          "z": 0.18,
+          "aim": 0.1,
+          "burning": false
+        },
+        {
+          "kind": "enemy",
+          "family": "crawler",
+          "pose": "walk",
+          "x": 1.32,
+          "z": 0.68,
+          "aim": -2.63,
+          "scale": 1.2
+        },
+        {
+          "kind": "light",
+          "color": 11107839,
+          "x": 0.22,
+          "y": 0.8,
+          "z": 0.42,
+          "intensity": 2.4,
+          "distance": 2.7
+        },
+        {
+          "kind": "ring",
+          "color": 11107839,
+          "x": 0,
+          "z": -0.17,
+          "radius": 1.8,
+          "y": 0.025
+        },
+        {
+          "kind": "trail",
+          "color": 11764223,
+          "points": [
+            [
+              -1.43,
+              0.35,
+              0.12
+            ],
+            [
+              -0.8,
+              0.38,
+              0.54
+            ],
+            [
+              0.28,
+              0.45,
+              0.84
+            ],
+            [
+              1.3,
+              0.64,
+              0.5
+            ]
+          ],
+          "radius": 0.012,
+          "shadow": 0
+        },
+        {
+          "kind": "trail",
+          "color": 11764223,
+          "points": [
+            [
+              -1.43,
+              0.51,
+              0.12
+            ],
+            [
+              -0.8,
+              0.54,
+              0.54
+            ],
+            [
+              0.28,
+              0.61,
+              0.84
+            ],
+            [
+              1.3,
+              0.8,
+              0.5
+            ]
+          ],
+          "radius": 0.012,
+          "shadow": 0
+        },
+        {
+          "kind": "trail",
+          "color": 11764223,
+          "points": [
+            [
+              -1.43,
+              0.6699999999999999,
+              0.12
+            ],
+            [
+              -0.8,
+              0.7,
+              0.54
+            ],
+            [
+              0.28,
+              0.77,
+              0.84
+            ],
+            [
+              1.3,
+              0.96,
+              0.5
+            ]
+          ],
+          "radius": 0.012,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "industrial",
+          "name": "Prop_Locker",
+          "scale": 0.85,
+          "x": -0.35096872550841796,
+          "z": -5.166735678449602,
+          "aim": -0.31761232831538533,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 5.056879788832713,
+          "z": -2.914231639399191,
+          "aim": -0.46761232831538535,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-pillar",
+          "scale": 5.4,
+          "x": 7.2,
+          "z": -2.7,
+          "aim": -1.5707963267948966,
+          "tint": 4610407,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-pillar",
+          "scale": 5.4,
+          "x": 7.2,
+          "z": 2.7,
+          "aim": -1.5707963267948966,
+          "tint": 4610407,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 37,
+          "eye": [
+            -1.63,
+            0.88,
+            3.62
+          ],
+          "target": [
+            0.06,
+            0.87,
+            0.1
+          ],
+          "roll": 4
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -4.462013327289927,
+              4.7,
+              -0.18529890958832085
+            ],
+            "to": [
+              0.3701409151808405,
+              0.6,
+              -0.0838820620147345
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 11107839,
+              "intensity": 3.75,
+              "from": [
+                4.676003183500801,
+                3.9,
+                -2.1209265206013614
+              ],
+              "to": [
+                -0.02656286484816195,
+                0.9,
+                0.2802966179085976
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -1.4469109371792446,
+                2.1,
+                -4.61690782477351
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 11107839,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 4.404676683158286,
+            "far": 14.904676683158286,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                2.115868040143846,
+                0.02,
+                -4.182044675329194
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": -25.646297270495737
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -0.04052048654705187,
+                5,
+                -4.77364295284178
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-flashfire": {
+    "file": "reward-flashfire.webp",
+    "bytes": 33728,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "effect": {
+        "ability": "flashfire",
+        "rig": "pyro",
+        "slot": "tactical",
+        "phase": "impact",
+        "element": "pyro",
+        "angle": -0.3,
+        "arcRadians": 1.08,
+        "length": 97,
+        "targetX": 29.44,
+        "targetY": -3.2
+      },
+      "deployables": [],
+      "zones": [
+        {
+          "id": 1,
+          "ability": "flashfire",
+          "element": "pyro",
+          "x": 29.44,
+          "y": -3.2,
+          "shape": "circle",
+          "x2": 29.44,
+          "y2": -3.2,
+          "width": 0,
+          "radius": 43.52,
+          "remainingMs": 3850,
+          "durationMs": 5000,
+          "attached": false
+        }
+      ],
+      "links": [],
+      "effectFrames": 14,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "pyro",
+          "weapon": "rocket",
+          "pose": "flashfire",
+          "x": -1.28,
+          "z": 0.6,
+          "aim": -0.30805278102377637,
+          "frame": 0.55
+        },
+        {
+          "kind": "enemy",
+          "family": "crawler",
+          "pose": "hit",
+          "x": 0.92,
+          "z": -0.1,
+          "aim": 2.78,
+          "burning": true,
+          "scale": 1.15
+        },
+        {
+          "kind": "light",
+          "color": 16741926,
+          "x": 0.92,
+          "y": 0.65,
+          "z": -0.1,
+          "intensity": 2.88,
+          "distance": 2.7
+        },
+        {
+          "kind": "prop",
+          "kit": "industrial",
+          "name": "Prop_Barrel1",
+          "scale": 1.18,
+          "x": -2.166363432705444,
+          "z": -4.958118873319409,
+          "aim": 0.02705937554516591,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 3.6845236335777627,
+          "z": -4.665338174502201,
+          "aim": -0.1229406244548341,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 34,
+          "eye": [
+            -0.5,
+            1.8,
+            4.7
+          ],
+          "target": [
+            0,
+            0.83,
+            -0.14
+          ],
+          "roll": 1
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -4.352456576969537,
+              4.7,
+              1.1194132544937823
+            ],
+            "to": [
+              0.22976893252677033,
+              0.6,
+              -0.4178601044509781
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 16741412,
+              "intensity": 3.75,
+              "from": [
+                3.594095788933953,
+                3.9,
+                -3.789996638350126
+              ],
+              "to": [
+                -0.020551782873593057,
+                0.9,
+                0.05894125821638074
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -3.012069297953798,
+                2.1,
+                -4.070322956745936
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 16741412,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 5.365757906020397,
+            "far": 15.865757906020397,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                0.48810484324783504,
+                0.02,
+                -4.864854882639043
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": -5.898063321703185
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -1.7413525628795394,
+                5,
+                -4.693041977815805
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-napalm-charge": {
+    "file": "reward-napalm-charge.webp",
+    "bytes": 35086,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "effect": {
+        "ability": "napalm-charge",
+        "rig": "pyro",
+        "slot": "power",
+        "phase": "impact",
+        "element": "pyro",
+        "angle": 0,
+        "targetX": 29.44,
+        "targetY": -3.2,
+        "radius": 52
+      },
+      "deployables": [],
+      "zones": [
+        {
+          "id": 1,
+          "ability": "napalm-charge",
+          "element": "pyro",
+          "x": 29.44,
+          "y": -3.2,
+          "shape": "circle",
+          "x2": 29.44,
+          "y2": -3.2,
+          "width": 0,
+          "radius": 43.52,
+          "remainingMs": 3850,
+          "durationMs": 5000,
+          "attached": false
+        }
+      ],
+      "links": [],
+      "effectFrames": 14,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "pyro",
+          "weapon": "rocket",
+          "pose": "napalm-charge",
+          "x": -1.28,
+          "z": 0.6,
+          "aim": -0.30805278102377637,
+          "frame": 0.55
+        },
+        {
+          "kind": "enemy",
+          "family": "crawler",
+          "pose": "hit",
+          "x": 0.92,
+          "z": -0.1,
+          "aim": 2.78,
+          "burning": true,
+          "scale": 1.15
+        },
+        {
+          "kind": "light",
+          "color": 16741926,
+          "x": 0.92,
+          "y": 0.65,
+          "z": -0.1,
+          "intensity": 2.88,
+          "distance": 2.7
+        },
+        {
+          "kind": "prop",
+          "kit": "industrial",
+          "name": "Prop_Barrel1",
+          "scale": 1.18,
+          "x": -2.166363432705444,
+          "z": -4.958118873319409,
+          "aim": 0.02705937554516591,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 3.6845236335777627,
+          "z": -4.665338174502201,
+          "aim": -0.1229406244548341,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 34,
+          "eye": [
+            -0.5,
+            3.4,
+            4.7
+          ],
+          "target": [
+            0,
+            0.83,
+            -0.14
+          ],
+          "roll": 1
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -4.352456576969537,
+              4.7,
+              1.1194132544937823
+            ],
+            "to": [
+              0.22976893252677033,
+              0.6,
+              -0.4178601044509781
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 16741412,
+              "intensity": 3.75,
+              "from": [
+                3.594095788933953,
+                3.9,
+                -3.789996638350126
+              ],
+              "to": [
+                -0.020551782873593057,
+                0.9,
+                0.05894125821638074
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -3.012069297953798,
+                2.1,
+                -4.070322956745936
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 16741412,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 5.365757906020397,
+            "far": 15.865757906020397,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                0.48810484324783504,
+                0.02,
+                -4.864854882639043
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": -5.898063321703185
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -1.7413525628795394,
+                5,
+                -4.693041977815805
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-firestorm": {
+    "file": "reward-firestorm.webp",
+    "bytes": 30766,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "effect": {
+        "ability": "napalm-charge",
+        "rig": "pyro",
+        "slot": "power",
+        "phase": "impact",
+        "element": "pyro",
+        "angle": 0,
+        "targetX": 29.44,
+        "targetY": -3.2,
+        "radius": 52
+      },
+      "deployables": [],
+      "zones": [
+        {
+          "id": 1,
+          "ability": "napalm-charge",
+          "element": "pyro",
+          "x": 29.44,
+          "y": -3.2,
+          "shape": "circle",
+          "x2": 29.44,
+          "y2": -3.2,
+          "width": 0,
+          "radius": 43.52,
+          "remainingMs": 3850,
+          "durationMs": 5000,
+          "attached": false
+        }
+      ],
+      "links": [],
+      "effectFrames": 4,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "pyro",
+          "weapon": "rocket",
+          "pose": "fire",
+          "x": -1.28,
+          "z": 0.6,
+          "aim": -0.30805278102377637,
+          "frame": 0.55
+        },
+        {
+          "kind": "enemy",
+          "family": "stalker",
+          "pose": "hit",
+          "x": 0.92,
+          "z": -0.1,
+          "aim": 2.78,
+          "burning": true,
+          "scale": 1.15
+        },
+        {
+          "kind": "light",
+          "color": 16741926,
+          "x": 0.92,
+          "y": 0.65,
+          "z": -0.1,
+          "intensity": 2.88,
+          "distance": 2.7
+        },
+        {
+          "kind": "prop",
+          "kit": "industrial",
+          "name": "Prop_Barrel1",
+          "scale": 1.18,
+          "x": -3.3827765445943694,
+          "z": -3.7655500215520683,
+          "aim": 0.41631487690616625,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 2.1415266956120336,
+          "z": -5.71508168588713,
+          "aim": 0.26631487690616623,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 34,
+          "eye": [
+            1.66,
+            1.15,
+            3.98
+          ],
+          "target": [
+            0.45,
+            0.92,
+            -0.13
+          ],
+          "roll": 2
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -3.0989103939150238,
+              4.7,
+              2.68695491905034
+            ],
+            "to": [
+              0.557132513699901,
+              0.6,
+              -0.47427114968922457
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 16741412,
+              "intensity": 3.75,
+              "from": [
+                2.390055455062262,
+                3.9,
+                -4.870905486432224
+              ],
+              "to": [
+                0.5064838089659609,
+                0.9,
+                0.06185822714884248
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -3.8282984229176176,
+                2.1,
+                -2.623223336257829
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 16741412,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 4.784413612152776,
+            "far": 15.284413612152775,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                -0.8914904629415716,
+                0.02,
+                -4.686632894785008
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": 16.40463405853101
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -2.888963343646917,
+                5,
+                -3.6815945418617537
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-thermal-shock": {
+    "file": "reward-thermal-shock.webp",
+    "bytes": 32308,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "extraEffects": [],
+      "boonEffects": [
+        {
+          "type": "boon",
+          "boon": "frost",
+          "x": 10.56,
+          "y": 8,
+          "radius": 37
+        },
+        {
+          "type": "explosion",
+          "elements": [
+            "fire"
+          ],
+          "x": 10.56,
+          "y": 8,
+          "radius": 42
+        }
+      ],
+      "deployables": [],
+      "zones": [],
+      "links": [],
+      "effectFrames": 6,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "pyro",
+          "weapon": "rocket",
+          "pose": "fire",
+          "x": -1.37,
+          "z": 0.66,
+          "aim": -0.25
+        },
+        {
+          "kind": "ring",
+          "color": 7462399,
+          "x": 0.33,
+          "z": 0.25,
+          "radius": 0.68,
+          "y": 0.025
+        },
+        {
+          "kind": "enemy",
+          "family": "stalker",
+          "pose": "hit",
+          "x": 0.33,
+          "z": 0.25,
+          "aim": 3.141592653589793,
+          "burning": true,
+          "shocked": false
+        },
+        {
+          "kind": "enemy",
+          "family": "crawler",
+          "pose": "hit",
+          "x": 1.6,
+          "z": -0.65,
+          "aim": 3.141592653589793,
+          "shocked": false
+        },
+        {
+          "kind": "light",
+          "color": 8378623,
+          "x": 0.33,
+          "y": 0.72,
+          "z": 0.25,
+          "intensity": 2.4,
+          "distance": 2.7
+        },
+        {
+          "kind": "prop",
+          "kit": "industrial",
+          "name": "Prop_Barrel1",
+          "scale": 1.18,
+          "x": -4.163022999336114,
+          "z": -3.252174581260752,
+          "aim": 0.5121357035728101,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 1.1494185797887737,
+          "z": -5.72129678730586,
+          "aim": 0.3621357035728101,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 36,
+          "eye": [
+            1.7,
+            1.14,
+            4.23
+          ],
+          "target": [
+            0,
+            0.9,
+            0
+          ],
+          "roll": -1
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -3.2631203803316406,
+              4.7,
+              3.1435720738459763
+            ],
+            "to": [
+              0.07370317610859313,
+              0.6,
+              -0.3529416974962093
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 16741412,
+              "intensity": 3.75,
+              "from": [
+                1.4775731972246526,
+                3.9,
+                -4.904770886274233
+              ],
+              "to": [
+                0.07458059487179065,
+                0.9,
+                0.1855740684162791
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -4.497209870768977,
+                2.1,
+                -2.072463118672583
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 16741412,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 5.0588266034145235,
+            "far": 15.558826603414524,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                -1.771289128205028,
+                0.02,
+                -4.407384124886629
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": 21.894763015984314
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -3.663442691040517,
+                5,
+                -3.2158494444643737
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-superconductor": {
+    "file": "reward-superconductor.webp",
+    "bytes": 33792,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "extraEffects": [
+        {
+          "x": 0.33,
+          "z": 0.25,
+          "event": {
+            "ability": "overload",
+            "rig": "arc",
+            "slot": "tactical",
+            "phase": "link",
+            "element": "arc",
+            "angle": 0,
+            "targetX": 51.2,
+            "targetY": -20.8
+          }
+        }
+      ],
+      "boonEffects": [
+        {
+          "type": "boon",
+          "boon": "frost",
+          "x": 10.56,
+          "y": 8,
+          "radius": 37
+        },
+        {
+          "type": "boon",
+          "boon": "arc",
+          "x": 10.56,
+          "y": 8,
+          "targetX": 51.2,
+          "targetY": -20.8
+        }
+      ],
+      "deployables": [],
+      "zones": [],
+      "links": [],
+      "effectFrames": 6,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "arc",
+          "weapon": "plasma",
+          "pose": "fire",
+          "x": -1.37,
+          "z": 0.66,
+          "aim": -0.25
+        },
+        {
+          "kind": "trail",
+          "color": 10185215,
+          "points": [
+            [
+              -0.5,
+              1.16,
+              0.5
+            ],
+            [
+              -0.16,
+              0.91,
+              0.2
+            ],
+            [
+              0.02,
+              1.05,
+              0.24
+            ],
+            [
+              0.33,
+              0.68,
+              0.25
+            ]
+          ],
+          "radius": 0.022,
+          "shadow": 0
+        },
+        {
+          "kind": "trail",
+          "color": 11630591,
+          "points": [
+            [
+              0.33,
+              0.68,
+              0.25
+            ],
+            [
+              0.9,
+              1.1,
+              0.05
+            ],
+            [
+              1,
+              0.77,
+              -0.15
+            ],
+            [
+              1.4,
+              0.91,
+              -0.43
+            ],
+            [
+              1.6,
+              0.41,
+              -0.65
+            ]
+          ],
+          "radius": 0.023,
+          "shadow": 0
+        },
+        {
+          "kind": "enemy",
+          "family": "stalker",
+          "pose": "hit",
+          "x": 0.33,
+          "z": 0.25,
+          "aim": 3.141592653589793,
+          "burning": false,
+          "shocked": true
+        },
+        {
+          "kind": "enemy",
+          "family": "crawler",
+          "pose": "hit",
+          "x": 1.6,
+          "z": -0.65,
+          "aim": 3.141592653589793,
+          "shocked": true
+        },
+        {
+          "kind": "light",
+          "color": 8378623,
+          "x": 0.33,
+          "y": 0.72,
+          "z": 0.25,
+          "intensity": 2.4,
+          "distance": 2.7
+        },
+        {
+          "kind": "prop",
+          "kit": "industrial",
+          "name": "Prop_Locker",
+          "scale": 0.85,
+          "x": -1.0249078252660415,
+          "z": -5.182370495218229,
+          "aim": -0.20023691360841456,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 4.609513439752051,
+          "z": -3.578656989534651,
+          "aim": -0.3502369136084146,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 36,
+          "eye": [
+            -1.45,
+            2.65,
+            4.23
+          ],
+          "target": [
+            0,
+            0.9,
+            0
+          ],
+          "roll": -1
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -4.5243094507871024,
+              4.7,
+              0.2462194011821759
+            ],
+            "to": [
+              0.2864732542364825,
+              0.6,
+              -0.2189362341120346
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 11107839,
+              "intensity": 3.75,
+              "from": [
+                4.32415834810041,
+                3.9,
+                -2.7462073083715888
+              ],
+              "to": [
+                -0.06485342992082742,
+                0.9,
+                0.1891931093552414
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -2.04892112046421,
+                2.1,
+                -4.507984277048411
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 11107839,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 4.971621629789355,
+            "far": 15.471621629789354,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                1.5402689606196514,
+                0.02,
+                -4.4933363471869825
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": -18.921181389188536
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -0.670562102129659,
+                5,
+                -4.828337857605603
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
+        }
+      }
+    }
+  },
+  "reward-cold-circuit": {
+    "file": "reward-cold-circuit.webp",
+    "bytes": 30334,
+    "shot": {
+      "width": 640,
+      "height": 360,
+      "span": 4.2,
+      "webpQuality": 0.9,
+      "extraEffects": [
+        {
+          "x": -1.37,
+          "z": 0.66,
+          "event": {
+            "ability": "overload",
+            "rig": "arc",
+            "slot": "tactical",
+            "phase": "link",
+            "element": "arc",
+            "angle": 0,
+            "targetX": 10.56,
+            "targetY": 8
+          }
+        }
+      ],
+      "boonEffects": [
+        {
+          "type": "boon",
+          "boon": "frost",
+          "x": 10.56,
+          "y": 8,
+          "radius": 37
+        },
+        {
+          "type": "boon",
+          "boon": "arc",
+          "x": -43.84,
+          "y": 21.12,
+          "targetX": 10.56,
+          "targetY": 8
+        }
+      ],
+      "deployables": [],
+      "zones": [],
+      "links": [],
+      "effectFrames": 6,
+      "transparent": false,
+      "subjects": [
+        {
+          "kind": "marine",
+          "rig": "arc",
+          "weapon": "plasma",
+          "pose": "fire",
+          "x": -1.37,
+          "z": 0.66,
+          "aim": -0.25
+        },
+        {
+          "kind": "trail",
+          "color": 10185215,
+          "points": [
+            [
+              -0.5,
+              1.16,
+              0.5
+            ],
+            [
+              -0.16,
+              0.91,
+              0.2
+            ],
+            [
+              0.02,
+              1.05,
+              0.24
+            ],
+            [
+              0.33,
+              0.68,
+              0.25
+            ]
+          ],
+          "radius": 0.022,
+          "shadow": 0
+        },
+        {
+          "kind": "enemy",
+          "family": "stalker",
+          "pose": "frozen",
+          "x": 0.33,
+          "z": 0.25,
+          "aim": 3.141592653589793,
+          "burning": false,
+          "shocked": true
+        },
+        {
+          "kind": "enemy",
+          "family": "crawler",
+          "pose": "hit",
+          "x": 1.6,
+          "z": -0.65,
+          "aim": 3.141592653589793,
+          "shocked": true
+        },
+        {
+          "kind": "light",
+          "color": 8378623,
+          "x": 0.33,
+          "y": 0.72,
+          "z": 0.25,
+          "intensity": 2.4,
+          "distance": 2.7
+        },
+        {
+          "kind": "prop",
+          "kit": "industrial",
+          "name": "Prop_Locker",
+          "scale": 0.85,
+          "x": -1.0249078252660415,
+          "z": -5.182370495218229,
+          "aim": -0.20023691360841456,
+          "shadow": 0
+        },
+        {
+          "kind": "prop",
+          "kit": "station",
+          "name": "wall-detail",
+          "scale": 2.45,
+          "x": 4.609513439752051,
+          "z": -3.578656989534651,
+          "aim": -0.3502369136084146,
+          "shadow": 0
+        }
+      ],
+      "cine": {
+        "ss": 2,
+        "postBloom": false,
+        "environment": 0.38,
+        "camera": {
+          "fov": 36,
+          "eye": [
+            -1.45,
+            1.14,
+            4.23
+          ],
+          "target": [
+            0,
+            0.9,
+            0
+          ],
+          "roll": -1
+        },
+        "lights": {
+          "room": "hide",
+          "key": {
+            "kind": "spot",
+            "color": 16771281,
+            "intensity": 2.7,
+            "from": [
+              -4.5243094507871024,
+              4.7,
+              0.2462194011821759
+            ],
+            "to": [
+              0.2864732542364825,
+              0.6,
+              -0.2189362341120346
+            ],
+            "angle": 43,
+            "penumbra": 0.9,
+            "decay": 0,
+            "shadow": true
+          },
+          "rim": [
+            {
+              "color": 11107839,
+              "intensity": 3.75,
+              "from": [
+                4.32415834810041,
+                3.9,
+                -2.7462073083715888
+              ],
+              "to": [
+                -0.06485342992082742,
+                0.9,
+                0.1891931093552414
+              ],
+              "angle": 37,
+              "penumbra": 0.92,
+              "decay": 0
+            }
+          ],
+          "fill": {
+            "sky": 12113375,
+            "ground": 9209216,
+            "intensity": 0.6
+          },
+          "accents": [
+            {
+              "at": [
+                -2.04892112046421,
+                2.1,
+                -4.507984277048411
+              ],
+              "distance": 7,
+              "color": 10606822,
+              "intensity": 8,
+              "decay": 1.5
+            }
+          ]
+        },
+        "set": {
+          "deck": {
+            "color": 3952989,
+            "tile": 4.7,
+            "roughness": 0.89,
+            "metalness": 0.1,
+            "wear": 0.26
+          },
+          "backdrop": {
+            "kind": "bulkhead",
+            "distance": 5.2,
+            "width": 24,
+            "height": 6.4,
+            "color": 5005420,
+            "glow": 10142930,
+            "glowIntensity": 0.92,
+            "door": 11107839,
+            "doorIntensity": 0.19,
+            "doorWidth": 1.15,
+            "ribs": 7,
+            "side": false,
+            "pipes": true
+          },
+          "background": 2440522,
+          "haze": {
+            "near": 4.971621629789355,
+            "far": 15.471621629789354,
+            "color": 3492179
+          },
+          "veils": [
+            {
+              "at": [
+                1.5402689606196514,
+                0.02,
+                -4.4933363471869825
+              ],
+              "width": 23,
+              "height": 3,
+              "color": 5599616,
+              "opacity": 0.18,
+              "yaw": -18.921181389188536
+            }
+          ],
+          "shafts": [
+            {
+              "at": [
+                -0.670562102129659,
+                5,
+                -4.828337857605603
+              ],
+              "width": 1.25,
+              "height": 5,
+              "color": 12114658,
+              "opacity": 0.08,
+              "tilt": -12
+            }
+          ]
+        },
+        "grade": {
+          "contrast": 1.015,
+          "saturation": 1.06,
+          "brightness": 1,
+          "vignette": 0.19,
+          "bloom": {
+            "threshold": 0.86,
+            "strength": 0.22,
+            "radius": 5
+          }
         }
       }
     }

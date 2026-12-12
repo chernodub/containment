@@ -9,7 +9,7 @@ import {getWeaponSituation} from '../gameAdapter';
 import type {WeaponId} from '../../game/combat/types';
 import {captureWeaponPointer} from './weaponInput';
 import {MasteryHints} from './MasteryHints';
-import {getAwakeningDrill, getMasteryPreview, getRoomOpening, getShipCondition, getHazardLabel, getAbilityRechargeRate} from '../gameAdapter';
+import {getAwakeningDrill, getMasteryPreview, getRoomOpening, getShipCondition, getHazardCostLabel, roomWagerReward, getAbilityRechargeRate} from '../gameAdapter';
 import {EncounterCues, cuePictogram} from './EncounterCues';
 import {pictogramSvg} from './linkGlyphs';
 import {TargetMarkers} from './TargetMarkers';
@@ -48,6 +48,7 @@ export type HudPreferences = Readonly<{
     combatText?: boolean;
     combatTextDensity?: 'full' | 'reduced';
     radar?: boolean;
+    largeHudText?: boolean;
     hints?: boolean;
     masteryHints?: boolean;
 }>;
@@ -67,7 +68,7 @@ function setHudProperty(style:CSSStyleDeclaration,name:string,value:string):void
 }
 /** Cached DOM snapshots; events and frame ticks feed bounded presentation pools. */
 export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud: () => void, preferences: () => HudPreferences = () => ({ combatText: true, radar: false }), storage: Pick<Storage,'getItem'|'setItem'> | null = null): HudController {
-    const ids = ['infinite-cache', 'infinite-direction', 'infinite-cache-name', 'infinite-range', 'infinite-hunter', 'infinite-health', 'infinite-hud', 'infinite-clock', 'infinite-time', 'infinite-kills', 'infinite-level', 'infinite-xp', 'infinite-meter', 'infinite-fill', 'infinite-wave', 'infinite-elite', 'hud', 'suit-vitals', 'story-hud', 'story-status', 'room-objective', 'story-presentation', 'story-line', 'health', 'armor', 'hp-bar', 'hp-lag', 'armor-bar', 'armor-lag', 'weapon-name', 'current-weapon-icon', 'magazine', 'reserve', 'reload-label', 'reload-bar', 'depth-label', 'room-name', 'room-condition', 'room-hazard', 'boss-hud', 'boss-phase', 'boss-bar', 'build-strip', 'credits', 'medkit-count', 'grenade-count', 'encounter-count', 'vital-state', 'ability-bar'] as const;
+    const ids = ['infinite-cache', 'infinite-direction', 'infinite-cache-name', 'infinite-range', 'infinite-hunter', 'infinite-health', 'infinite-hud', 'infinite-clock', 'infinite-time', 'infinite-kills', 'infinite-level', 'infinite-xp', 'infinite-meter', 'infinite-fill', 'infinite-wave', 'infinite-elite', 'hud', 'suit-vitals', 'story-hud', 'story-status', 'room-objective', 'story-presentation', 'story-line', 'health', 'armor', 'hp-bar', 'hp-lag', 'armor-bar', 'armor-lag', 'weapon-name', 'current-weapon-icon', 'magazine', 'reserve', 'reload-label', 'reload-bar', 'depth-label', 'room-name', 'room-condition', 'room-hazard', 'hazard-cost', 'hazard-return', 'boss-hud', 'boss-phase', 'boss-bar', 'build-strip', 'credits', 'medkit-count', 'grenade-count', 'encounter-count', 'vital-state', 'ability-bar'] as const;
     let layoutDirty = true;
     const nodes = Object.fromEntries(ids.map(id => [id, el(id)])) as Record<typeof ids[number], HTMLElement>;
     // Font/content/CSS changes can resize a panel without resizing the canvas.
@@ -582,8 +583,12 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             ? suggestionUntil > game.elapsed : (situationCount.get(situation.weapon) ?? 0) < 3);
         text('depth-label', `${(game.storyRoom?.environment ?? ACT_NAMES[Math.min(2, Math.floor(game.node.depth / 4))]).toUpperCase()} · ${String(game.node.depth + 1).padStart(2, '0')} / ${runLength(game.expedition.run.version)}`);
         text('room-name', infinite?.arena ?? ROOM_TEMPLATES[game.node.templateId].name);
-        const hazard=getHazardLabel(game);
-        text('room-hazard',hazard);hidden('room-hazard',!hazard);
+        const hazard=getHazardCostLabel(game);
+        hidden('room-hazard',!hazard);
+        if(hazard) {
+            text('hazard-cost',hazard);
+            text('hazard-return',roomWagerReward(game));
+        }
         const condition=infinite?undefined:getShipCondition(game),state=game.conditionState;
         const conditionPhase=state?.ventLive?'Vent ':condition?.id==='conduit'?(state?.conduitLive?'Live ':'Live in '):'';
         const chip=condition?conditionChip(condition,state?.countdown,conditionPhase):'';
@@ -754,6 +759,11 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             objectiveNode.style.top = `${Math.max(32, Math.min(innerHeight - getHudInsets().bottom - 12, aboveBody ?? projected.y - (prompt === 'shutter' ? 85 : 20)))}px`;
         }
         const pref = preferences();
+        const hudText=pref.largeHudText?'large':'standard';
+        if(nodes.hud.dataset.hudText!==hudText) {
+            nodes.hud.dataset.hudText=hudText;
+            layoutDirty=true;
+        }
         combatText.setEnabled(pref.combatText !== false);
         combatText.setReduced(pref.combatTextDensity === 'reduced');
         radar.update(game, pref.radar === true && playing);

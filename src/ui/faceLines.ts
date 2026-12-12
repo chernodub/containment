@@ -114,7 +114,7 @@ export const CARD_FACE: Readonly<Record<string, string>> = Object.freeze({
   // Gunnery links
   'ice-stitch': 'Shoot a chilled mark to send ice back through enemies',
   'bank-warrant': 'Bank a shot into the mark to throw or stagger it',
-  'pilot-light': 'Shoot an unlit foe near a burning mark to scorch between',
+  'pilot-light': 'Hit an unlit enemy near a burning mark to ignite the path between them',
   switchyard: 'Shoot a shocked mark from afar to arc to both sides',
   'return-round': 'Pierce the mark into a rear target for a return shot',
   'return-round:original': 'Pierce the mark into a rear target for a return shot',
@@ -157,7 +157,7 @@ export const CHOOSE_FACE: Readonly<Record<HandlingId, string>> = Object.freeze({
   'breach-harvest': 'Repair armor by dashing in or killing at range',
   'phase-drain': 'Drain armor: dash through two foes, or one then shoot',
   'adrenaline-surge': 'Gain armor and speed: answer a miss or shoot a windup',
-  'shock-absorber': 'Reload early to freeze a pack, by venting or by shot',
+  'shock-absorber': 'Reload early to freeze a pack with a pulse or your next shot',
   'piercing-rounds': 'Kill to pierce or strafe for a harder second hit',
 });
 

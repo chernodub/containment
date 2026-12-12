@@ -74,58 +74,6 @@ def material_finish(scene):
     nt.links.new(coat.outputs['Fac'],scale.inputs['Value'])
     nt.links.new(scale.outputs[0],p.inputs['Coat Weight'])
     p.inputs['Coat Roughness'].default_value=.22
-    lips=bpy.data.materials.get('Brood | tightly drawn lips')
-    if lips:
-        lp=next(n for n in lips.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
-        lp.inputs['Coat Weight'].default_value=.58
-        lp.inputs['Coat Roughness'].default_value=.12
-    for name in ('Brood | inner dental arcade', 'Brood | palatal film', 'Brood | compound amber eye'):
-        m=bpy.data.materials[name]
-        enamel=next(n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
-        enamel.inputs['Coat Weight'].default_value=.64
-        enamel.inputs['Coat Roughness'].default_value=.10
-        if name.endswith('eye'):
-            enamel.inputs['Emission Strength'].default_value=5.1
-    film=bpy.data.materials['Brood | palatal film']
-    saliva=next(n for n in film.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
-    saliva.inputs['Transmission Weight'].default_value=.48
-    saliva.inputs['IOR'].default_value=1.335
-    saliva.inputs['Roughness'].default_value=.075
-    # The existing strands are ring meshes in world coordinates. Pin a viscous
-    # bead to each strand at its narrowest point without changing the jaw line.
-    for strand in [o for o in scene.objects if o.name.startswith('Maw | stretched film')]:
-        rings=strand.data.vertices
-        centers=[sum((strand.matrix_world @ rings[j+k].co for k in range(6)),V())/6
-                 for j in range(0,len(rings),6)]
-        center=centers[-2].lerp(centers[-1],.32)
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=16,ring_count=10,location=center)
-        bead=bpy.context.object
-        bead.name='Maw | film bead'
-        bead.scale=(.0046,.0046,.0090)
-        bead.data.materials.append(film)
-        bead['plate']='midground'
-        for face in bead.data.polygons: face.use_smooth=True
-    # Highlights on the primary teeth follow the game's atlas. Separate ivory from
-    # green keratin and purple muscle by the warm RGB channel order of the source.
-    color=p.inputs['Base Color'].links[0].from_socket
-    channel=nt.nodes.new('ShaderNodeSeparateColor')
-    nt.links.new(color,channel.inputs['Color'])
-    ivory=nt.nodes.new('ShaderNodeMath')
-    ivory.operation='SUBTRACT'
-    nt.links.new(channel.outputs['Green'],ivory.inputs[0])
-    nt.links.new(channel.outputs['Blue'],ivory.inputs[1])
-    wet=nt.nodes.new('ShaderNodeMapRange')
-    wet.inputs['From Min'].default_value=.035
-    wet.inputs['From Max'].default_value=.19
-    wet.inputs['To Min'].default_value=0
-    wet.inputs['To Max'].default_value=.80
-    nt.links.new(ivory.outputs[0],wet.inputs['Value'])
-    coat_weight=nt.nodes.new('ShaderNodeMath')
-    coat_weight.operation='MAXIMUM'
-    nt.links.new(scale.outputs[0],coat_weight.inputs[0])
-    nt.links.new(wet.outputs[0],coat_weight.inputs[1])
-    nt.links.new(coat_weight.outputs[0],p.inputs['Coat Weight'])
-    p.inputs['Coat Roughness'].default_value=.14
     # Large illuminators still light the helmet, but their rectangular reflections
     # should never replace the silhouette of the incident in the dark glass.
     for light in bpy.data.lights:

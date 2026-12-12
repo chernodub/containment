@@ -1,5 +1,7 @@
-import {AUGMENT_BOONS, conflictingAugment, type AugmentId} from '../../game/abilities/augmentCatalog';
+import type {AugmentId} from '../../game/abilities/augmentCatalog';
 import type {AbilityDefinition, AbilityId, RigId} from '../../game/abilities/contract';
+import type {HandlingId} from '../../game/roguelike/handlingVariants';
+import {formComparison} from '../formGlyphs';
 import {escapeHtml} from './initialTemplates';
 
 /* ------------------------------------------------------------------------- *
@@ -15,21 +17,22 @@ const TOXIN = '#a6e86c';
 const HEALTH = '#8fe3a6';
 const ARMOR = '#9ccbe6';
 
-/** A plan view of the suit, facing right. White ceramic, dark pack and teal visor. */
+/** A plan view of the suit, facing right. Steel plate, ivory shoulder guards, dark pack and teal visor. */
 const marine = (x = 38, y = 42, angle = 0, ghost = false) => `<g class="vignette-marine${ghost?' vignette-ghost':''}" transform="translate(${x} ${y}) rotate(${angle})" stroke="#07141c" stroke-width=".85">
-  <path fill="#74909e" d="M-9-5H1L8-2V5L-9 5Z"/>
+  <path fill="#394959" stroke="#93adbe" d="M-10-5H0L8-2V5L-10 5Z"/><path stroke="#ffac59" d="M-8-3V3"/>
   <path fill="#f3f5e9" d="M-7-8-4-10H1L4-6 2-4H-6ZM-7 8-4 10H1L4 6 2 4H-6Z"/>
   <path fill="#ebf6f7" d="M2-6 8-5 10 0H7L5-2H2ZM2 6 8 5 9 2H5L2 3Z"/>
   <path fill="#bacad0" d="M3-1H15V2H3Z"/>
-  <path fill="#fffdf3" d="M-3-4H2L5-2V2L2 4H-3L-5 2V-2Z"/>
-  <path fill="#53d3df" d="M1-3 4-2V2L1 3Z"/><path stroke="#ffa669" stroke-width="1.25" d="M-4-8H0"/>
+  <path fill="#354758" stroke="#d7effa" d="M-3-4H2L5-2V2L2 4H-3L-5 2V-2Z"/>
+  <path fill="#7ff2fc" stroke="none" d="M1-3 4-2V2L1 3Z"/><path stroke="#ffa669" stroke-width="1.25" d="M-4-8H0"/>
 </g>`;
 
 /** Crawler pincers and swept hind legs keep their heading at a glance. */
 const enemy = (x: number, y: number, face = 180) => `<g transform="translate(${x} ${y}) rotate(${face})" stroke="none" fill="#ff8568">
-  <path d="M-2-3-6-6-9-4-6-8-1-6 1-3M-2 3-6 6-9 4-6 8-1 6 1 3"/>
-  <path d="M1-3 4-7 9-6 6-5 5-2 7 0 5 2 6 5 9 6 4 7 1 3-4 4-8 0-4-4Z" stroke="#221621" stroke-width=".65"/>
-  <path fill="#732e34" d="M-6 0-2-2 1 0-2 2ZM1-2 5 0 1 2Z"/>
+  <path d="M-6-2-9-5-10-2-10-7-4-5-1-2-3-7-7-9-1-9 2-4 5-7 10-6 7-5 5-1H-5Z"/>
+  <path d="M-6 2-9 5-10 2-10 7-4 5-1 2-3 7-7 9-1 9 2 4 5 7 10 6 7 5 5 1H-5Z"/>
+  <path fill="#ac4240" stroke="#32151c" stroke-width=".7" d="M-8 0-5-4 2-4 6-2 6 2 2 4-5 4Z"/>
+  <path fill="#ffb38c" d="M-6 0-3-3H0L-2 0 0 3H-3ZM1-3 5-2 9-3 6 0 9 3 5 2 1 3 3 0Z"/>
 </g>`;
 const enemies = (...points: ([number, number] | [number, number, number])[]) => points.map(([x, y, face]) => enemy(x, y, face)).join('');
 /** A defeated hostile: dimmed glyph with a strike mark. */
@@ -120,10 +123,11 @@ const radius = (x:number,y:number,r:number) => `<circle class="shape-fill" cx="$
 const shock = (x:number,y:number,r:number) => `<g class="vignette-shock" transform="translate(${x} ${y}) scale(${r/15})" stroke="none">
   <path fill="currentColor" d="M0-15 3-6 12-10 6-2 16 1 6 4 10 13 1 7-5 15-6 5-15 6-8-1-14-10-4-6Z"/>
   <path fill="#fff5c3" d="M-6-7 0-3 5-8 4-1 10 2 3 3 1 9-2 4-9 2-4-1Z"/></g>`;
+const chilled = (x:number,y:number,face=180,stacks=1) => enemy(x,y,face) + chillPips(x,y+10,stacks);
 const iced = (x:number,y:number,face=180) => enemy(x,y,face) + frozen(x,y,11);
 const burning = (x:number,y:number) => enemy(x,y) + flame(x,y-11,.85);
 const novaScene = radius(100,42,34) + `<g opacity=".85" stroke-width="1.25">${Array.from({length:6},(_,i)=>
-  `<path transform="rotate(${i*60} 100 42)" d="M100 27V12m-4 4 4 4 4-4"/>`).join('')}</g>`
+  `<path transform="rotate(${i*60} 100 42)" d="M100 27V12m-4 5 4-5 4 5"/>`).join('')}</g>`
   + marine(100,42,-55) + iced(73,24,32) + iced(130,35,166) + iced(88,68,-60)
   + shard(121,13,2) + shard(57,30,2) + shard(139,53,2) + shard(150,33,1.3) + shard(68,62,1.4);
 const slamScene = radius(88,42,24) + `<path stroke-width="1" d="M75 41 61 39 58 34 48 32M90 28 93 23 90 19 94 13M98 54 105 59 104 63 111 68"/>`
@@ -150,10 +154,11 @@ const scenes: Readonly<Record<AbilityId, Vignette>> = {
   railbreaker: {label: 'Pierce the line; hurl targets sideways into walls', drawing:
     `${wall(70,10,154,10)}${wall(108,74,180,74)}<path stroke-width="5" stroke-opacity=".3" d="M46 42H176"/><path stroke-width="1.8" d="M46 42H172"/>${arrow(168,42,0,14)}${marine(32)}${enemies([88,40],[124,44],[158,42])}${arrow(88,33,-90,15)}${arrow(124,51,90,15)}${arrow(158,35,-90,17)}`},
   'frost-trail': {label: 'Dash away; leave a frost lane that chills pursuers', drawing:
-    `<path class="shape-fill" stroke-width=".8" stroke-opacity=".5" d="M36 33H132V51H36Z"/><path stroke-width=".8" stroke-dasharray="3 5" d="M42 42H126"/>${shard(50,37)}${shard(78,47)}${shard(112,37)}${marine(34,42,0,true)}${enemies([64,36],[98,50])}${frozen(64,36)}${frozen(98,50)}${marine(140)}${arrow(154,42,0,18)}`},
+    `<path class="shape-fill" stroke-width=".8" stroke-opacity=".5" d="M36 33H132V51H36Z"/><path stroke-width=".8" stroke-dasharray="3 5" d="M42 42H126"/>${shard(50,37)}${shard(78,47)}${shard(112,37)}${marine(34,42,0,true)}${chilled(64,36,0)}${chilled(98,50,0)}${marine(140)}${arrow(154,42,0,18)}`},
   'cryo-nova': {label: 'Freeze nearby enemies for longer if chilled', drawing: novaScene},
   glacier: {label: 'Place an ice wall; its fragments chill enemies when it breaks', drawing:
-    `${marine(38,58,-12)}<path stroke-width=".9" stroke-dasharray="3 3" d="M54 55 88 47"/>${iceWall(90,42,48)}${shard(146,34)}${shard(154,46)}<path stroke-width=".9" d="M140 38 160 28M142 46 164 44"/>${enemies([166,24,200],[174,44])}${frozen(166,24,7.5)}`},
+    `${marine(39)}<path stroke-width="1" d="M56 42H86M81 38 86 42 81 46"/><g transform="translate(99 14) rotate(90)">${iceWall(0,0,56)}</g>
+    <path stroke-width=".9" d="M111 37 143 24M112 44 156 50M111 49 130 63"/>${shard(129,30)}${shard(141,48)}${shard(127,61)}${chilled(154,21,160)}${chilled(167,52,194)}`},
   'whiteout': {label: 'Carry a moving blizzard and shatter frozen enemies', drawing: radius(105,42,34) + marine(42,42,0,true) + travel(60,42,85) + marine(105) + iced(88,23,30) + shock(132,53,11) + shard(144,44) + shard(145,60) + shard(129,68)},
   afterburn: {label: 'Dash forward; ignite enemies in the burning exhaust lane', drawing:
     `<path class="shape-fill" stroke-width=".8" stroke-opacity=".5" d="M36 34H132V50H36Z"/>${flame(50,43,.8)}${flame(74,43,.9)}${flame(100,43)}${marine(34,42,0,true)}${enemies([62,27],[102,59])}${flame(62,17,.7)}${flame(102,49,.7)}${marine(140)}${arrow(154,42,0,18)}`},
@@ -268,24 +273,6 @@ const transformations: Partial<Record<AugmentId, Transformation>> = {
   },
 };
 
-export function transformationPreview(id: string, upgraded = false): string {
-  const transformation = transformations[id as AugmentId];
-  const partner = conflictingAugment(id);
-  if (!transformation || !partner) return '';
-  let after = transformation.after;
-  if (id === 'shard-harvest' && upgraded) {
-    after = {
-      label: 'The frozen kill fires shards that damage and chill the five nearest visible enemies',
-      drawing: after.drawing + enemies([112,14],[112,70]) + '<path stroke-width="1" d="M96 35 107 18M96 49 107 66"/>',
-    };
-  }
-  const loss = transformation.lost
-    ? `${transformation.lost} Also locks out ${AUGMENT_BOONS[partner].name}.`
-    : `Access to ${AUGMENT_BOONS[partner].name}.`;
-  return `<span class="transformation-preview"><b class="transformation-title">Transforms: ${transformation.target}</b><span class="reward-combat-preview"><span><small>Before</small>${renderVignette(transformation.before)}</span><b aria-hidden="true">→</b><span><small>After</small>${renderVignette(after)}</span></span><span class="transformation-loss"><b>Gives up</b> ${loss}</span></span>`;
-}
-
-/** The shared comparison column shows each displaced ability once. */
 export function supplyTransformation(id: AugmentId, phase: 'before' | 'after', twin = false): string {
   const change = id === 'ice-road' && twin ? TWIN_ICE_ROAD : transformations[id];
   if (!change) return '';
@@ -321,7 +308,7 @@ function dashWake(rig: RigId, x1: number, x2: number, y: number): string {
   }
 }
 
-const augmentSchematics: Partial<Record<AugmentId, (rig: RigId) => Schematic>> = {
+const augmentSchematics: Partial<Record<AugmentId, (rig: RigId, charges: number) => Schematic>> = {
   afterquake: () => ({drawing:
     `${slamCore(92)}<circle cx="92" cy="42" r="32" stroke-dasharray="3 3" stroke-width="1.3"/><circle cx="92" cy="42" r="37" stroke-dasharray="1.4 4" stroke-width=".9"/>${label(134,76,'+0.45 s','start')}${marine(92,42,-90)}${enemies([66,27,30],[120,30,150],[74,60,-30],[124,58,150])}${arrow(130,30,-20,12)}${arrow(134,58,20,12)}${wall(170,14,170,70)}`}),
   'reinforced-bulwark': () => ({drawing:
@@ -338,8 +325,12 @@ const augmentSchematics: Partial<Record<AugmentId, (rig: RigId) => Schematic>> =
     `${marine(22,46,-20)}${enemies([68,42],[110,20],[118,64],[154,28],[158,56])}${bolt(30,44,62,42,2.2)}${bolt(74,38,104,22,2)}${bolt(74,46,112,62,2)}${bolt(116,22,148,28,2)}${bolt(124,62,152,56,2)}${arrow(104,24,155,16)}${arrow(112,60,-155,16)}<circle cx="68" cy="42" r="11" stroke-dasharray="2.4 2.4"/>${chainNo(68,18,1)}${chainNo(158,70,8)}`}),
   'twin-pylon': () => ({drawing:
     `${marine(34,56,-14)}${pylonAt(118,28)}${pylonAt(118,58)}<path stroke-width=".9" stroke-dasharray="2 3" d="M118 40V48"/>${bolt(48,52,110,30,2.2)}${bolt(48,56,110,58,2.2)}${enemies([156,20],[162,44],[154,68])}${bolt(124,24,148,20)}${bolt(124,30,154,42)}${bolt(124,56,146,66)}`}),
-  'reserve-thruster': rig => ({drawing:
-    `${dashWake(rig,40,118,36)}${marine(34,36,0,true)}${marine(126,36)}${arrow(140,36,0,18)}<g transform="translate(66 60)"><rect x="0" y="0" width="16" height="10" rx="2.4" fill="currentColor"/><rect x="22" y="0" width="16" height="10" rx="2.4" fill="currentColor"/><rect x="44" y="0" width="16" height="10" rx="2.4" stroke-dasharray="2.4 1.8" fill="color-mix(in srgb, currentColor 30%, transparent)"/><path stroke-width="1.4" d="M52 2.4v5.2M49.4 5h5.2"/></g>${label(30,68,'DASH','start')}`}),
+  'reserve-thruster': (rig,charges) => ({drawing:
+    `${dashWake(rig,40,118,36)}${marine(34,36,0,true)}${marine(126,36)}${arrow(140,36,0,18)}
+    <g transform="translate(${92-11*charges} 60)">
+      ${Array.from({length:charges},(_,i)=>`<rect x="${22*i}" width="16" height="10" rx="2" fill="currentColor"/>`).join('')}
+      <g transform="translate(${22*charges} 0)"><rect width="16" height="10" rx="2" stroke-dasharray="2.4 1.8" fill="currentColor" fill-opacity=".25"/><path stroke-width="1.5" d="M8 2v6M5 5h6"/></g>
+    </g>`}),
   'tactical-salvage': () => ({drawing:
     `${marine(32)}${tracer(48,43,84,42,1.4)}${fallen(94,42)}${enemies([122,26])}${fallen(122,26)}<path stroke-width="1" stroke-dasharray="3 3" d="M102 46Q130 64 144 52M128 30Q144 32 148 38"/>${dial(160,46,16,.72)}${arrow(148,66,-30,10)}${label(160,74,'TACTICAL')}`}),
   'drive-dynamo': () => ({drawing:
@@ -484,14 +475,14 @@ const furnace = (x:number) => shock(x,42,16) + flame(x,31,.9);
 const post = (x:number) => pylonAt(x,42) + pool(x,58,14,4);
 const returnPath = '<path stroke-width="1.25" stroke-dasharray="4 3" d="M151 53Q111 86 55 54"/><path fill="currentColor" stroke="none" d="M49 50 55 60 59 53Z"/>';
 const crossScenes: Readonly<Record<string,string>> = {
-  'thermal-shock': iced(45,42) + flame(45,25) + arrow(64,42,0,24) +
+  'thermal-shock': chilled(45,42) + flame(45,25) + arrow(64,42,0,24) +
     partner(radius(127,42,29) + shock(127,42,20)) + enemies([145,19],[152,59]) + arrow(158,16,-12,16) + arrow(163,63,18,14),
   flashover: gunLine + fallen(100,42) + frozen(100,42,11) + partner(impact(100,42,21)) + burning(132,27) + burning(146,57) + burning(77,65),
   'cold-circuit': marine(29) + arcTo(44,42,81,42) + enemy(88,42) + shard(88,24,4) + arrow(102,42,0,24) + iced(145,42) + shard(161,30),
-  avalanche: iced(48,42) + arrow(65,42,0,46) + '<path d="M116 16Q148 42 116 68M125 16Q157 42 125 68"/>' + iced(153,23) + iced(164,57),
+  avalanche: chilled(48,42) + arrow(65,42,0,46) + '<path d="M116 16Q148 42 116 68M125 16Q157 42 125 68"/>' + chilled(153,23,180,2) + chilled(164,57,180,2),
   'live-fuse': burning(54,42) + arcTo(62,42,106,28) + arcTo(62,42,139,62) + burning(113,28) + burning(146,62),
   'comet-trail': pool(52,42,18,10) + pool(95,42,18,10) + pool(138,42,18,10) + flame(52,36) + flame(95,36) + burning(138,42) + arrow(149,42,0,26),
-  icebreaker: lane(24,159) + iced(67,42) + frozen(117,42,14) + shock(117,42,11) + shard(136,31) + shard(103,56),
+  icebreaker: lane(24,159) + chilled(67,42) + iced(117,42) + shock(117,42,11) + shard(136,31) + shard(103,56),
   backdraft: lane() + burning(81,42) + radius(81,42,25) + burning(106,25) + burning(102,65),
   'return-stroke': lane(71,153) + enemy(42,42) + bolt(151,54,49,54) + impact(42,42,16),
   'deck-vise': radius(100,42,21) + shock(100,42,12) + enemies([42,42,0],[158,42]) + arrow(56,42,0,29) + arrow(144,42,180,29) + shock(100,23,9),
@@ -500,14 +491,14 @@ const crossScenes: Readonly<Record<string,string>> = {
   'jumper-cable': lane(28,114) + enemy(68,42) + bolt(58,29,79,29) + bolt(120,35,149,21) + bolt(120,50,154,62) + enemies([156,20],[161,63]),
   'body-check': lane(30,100) + enemy(132,42) + arrow(144,42,0,32) + impact(124,42,16),
   'short-circuit': enemy(39,42) + arrow(51,42,0,35) + enemy(99,42) + shock(114,42,10) + enemy(129,42) + arcTo(120,36,151,20) + arcTo(120,48,151,65) + enemies([160,18],[160,67]),
-  superconductor: marine(26) + bolt(41,42,72,42) + iced(81,42) + arcTo(92,42,140,21) + arcTo(92,42,140,63) + iced(149,21) + iced(149,63),
-  'brittle-impact': thrown + frozen(66,42,11) + shock(142,42,13) + shard(133,22,4) + shard(126,64,3) + shard(113,55),
+  superconductor: marine(26) + bolt(41,42,72,42) + chilled(81,42) + arcTo(92,42,140,21) + arcTo(92,42,140,63) + chilled(149,21) + chilled(149,63),
+  'brittle-impact': thrown + chillPips(66,52,1) + shock(142,42,13) + shard(133,22,4) + shard(126,64,3) + shard(113,55),
   'plasma-arc': marine(31) + arcTo(46,42,98,42) + radius(120,42,32) + furnace(120) + enemies([140,20],[144,62],[98,63]),
   'meteor-slam': thrown + flame(66,27) + radius(136,42,29) + furnace(139) + enemies([118,21],[114,64]),
   'ground-fault': thrown + shock(140,42,13) + arcTo(140,35,83,16) + arcTo(140,50,83,68) + enemies([74,16,0],[74,68,0]),
   'demolition-protocol': thrown + radius(137,42,19) + shock(140,42,13) + enemies([113,26],[113,58]) + arrow(104,21,210,23) + arrow(104,63,150,23),
   'zero-kelvin': frozenBurst + iced(65,31,20) + iced(129,23,143) + iced(125,65,215) + iced(75,63,-40),
-  firestorm: burning(45,48) + arrow(59,47,0,24) + pool(129,60,35,11) + flame(128,37,2.8) + enemies([103,56,0],[152,56]),
+  firestorm: burning(45,48) + arrow(59,47,0,24) + pool(129,60,35,11) + flame(129,36,2.8) + enemy(129,57) + impact(129,59,11),
   'storm-network': bolt(45,42,88,18) + bolt(45,42,88,66) + bolt(88,18,129,42) + bolt(88,66,129,42) + bolt(129,42,168,22) + enemies([45,42,0],[88,18],[88,66],[129,42],[168,22]),
   'spotter-sight': gunLine + cycle(31,42,21) + enemy(103,42) + mark(103,42) + arrow(122,42,0,18) + enemy(155,42) + impact(155,42,16),
   'return-pad': padAt(44) + travel(64,42,133) + marine(151) + returnPath + enemies([29,19,45],[77,22,140]) + impact(44,42,22),
@@ -534,10 +525,26 @@ const crossScenes: Readonly<Record<string,string>> = {
 };
 
 /** Visible draft diagrams never bake in a Standard-rank number. */
-export function cardDiagram(id:string, name:string, rig?:RigId, twin=false):string {
+// The offer and the subsequent Fit screen must describe the same trigger.
+const choiceScenes: Partial<Record<HandlingId,string>> = {
+  'shock-absorber': magazine(31,42,4,2) + cycle(31,42,18) + arrow(56,42,0,18) + marine(88) +
+    '<path class="shape-fill" d="M104 42 156 10Q176 42 156 74Z"/><path d="M126 29Q134 42 126 55"/>' +
+    iced(141,28,150) + iced(147,56,200) + shard(162,36),
+  'breach-harvest': marine(19,42,0,true) + travel(35,42,58) + marine(69) + fallen(92,42) + armorPlate(70,18,.78) +
+    '<path opacity=".3" d="M108 12V72"/>' + marine(121,42) + tracer(137,42,170,42,1.3) + fallen(181,42) +
+    '<path stroke-dasharray="4 3" d="M122 56Q150 81 179 56"/><path d="M171 57 179 56 177 64"/>' + armorPlate(179,18,.78),
+  'volatile-remains': fallen(24,42) + arrow(38,42,-30,29) + dial(85,22,13,.65) +
+    arrow(38,42,30,29) + marine(70,62,0,true) + travel(85,62,101) + marine(112,62) +
+    arrow(108,22,23,30) + arrow(127,57,-38,15) + burst(158,42,25) + shock(158,42,14) + enemies([173,17],[180,62]),
+};
+
+export function cardDiagram(id:string, name:string, options:{rig?:RigId; twin:boolean; handling?:HandlingId; dashCharges:number}):string {
+  const {rig,twin,handling,dashCharges}=options;
+  if (handling) return renderVignette({label:name,drawing:choiceScenes[handling] ?? formComparison(handling)},
+    `class="card-diagram" data-schematic="${handling}" data-form-choice`);
   const change = transformations[id as AugmentId];
   const augment = augmentSchematics[id as AugmentId];
-  const drawing = crossScenes[id] ?? change?.after.drawing ?? augment?.(rig ?? 'breacher').drawing ?? weaponSchematics[id]?.drawing;
+  const drawing = crossScenes[id] ?? change?.after.drawing ?? augment?.(rig ?? 'breacher',dashCharges).drawing ?? weaponSchematics[id]?.drawing;
   if (!drawing) return '';
   const art = twin ? TWIN_ICE_ROAD.after.drawing : drawing;
   return renderVignette({label:name,drawing:art}, `class="card-diagram" data-schematic="${escapeHtml(id)}"`);

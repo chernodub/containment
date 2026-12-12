@@ -44,7 +44,7 @@
 #overlay .fatal-source p span { white-space: nowrap; }
 #overlay .fatal-escape { margin-top: 6px !important; color: var(--gold) !important; font-weight: 600; }
 
-/* Action row: retry (primary), new loadout (secondary), title (quiet). */
+/* Action row: new expedition, optional quick start or preset retry, return to title. */
 #overlay .result-actions {
   display: flex;
   align-items: center;

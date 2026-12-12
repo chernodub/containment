@@ -484,7 +484,7 @@ export function createScreens(context: ScreenContext) {
     const key=JSON.stringify([status,phase,game.node.id,setup.open,infinite?.level,infinite?.draft,infinite?.elites,difficultyOpen,pendingDifficulty,selectedDifficulty,game.difficulty,settingsOpen,creditsOpen,controlsOpen,pauseTab,selectedRoute,continuation,
       game.checkpointStatus,game.checkpointWarning,game.checkpointNote,context.graphicsLost(),recoveryPending,graphicsBlocked?context.recovering():false,
       blocked?game.storyStatus:null,status==='menu'?game.canContinue:null,
-      blocked?game.combat.snapshot.credits:0,status==='reward'?game.combat.snapshot:null,blocked?run.draftRoll:0,run.bonusDraft,blocked?run.recipePin:null,
+      blocked?game.combat.snapshot.credits:0,status==='reward'?game.combat.snapshot:null,blocked?run.draftRoll:0,run.handlingDraftFromRoll,run.supportDraftFromRoll,run.moduleDraftFromRoll,run.bonusDraft,blocked?run.recipePin:null,
       blocked?game.expedition.build.mutations:[],status==='reward'?game.expedition.build.handlingVariants:null,status==='paused'?game.expedition.build:null,
       status==='complete'||status==='dead'?getRunStats(game):null]);
     if(!force&&key===screenKey) return;
@@ -560,12 +560,18 @@ export function createScreens(context: ScreenContext) {
     if(!infinite&&!setup.open&&game.checkpointWarning&&status!=='paused') html=html.replace(/<\/(main|section)>$/,`<p class="save-note" role="status">${escapeHtml(game.checkpointWarning)}</p></$1>`);
     const active=document.activeElement as HTMLElement|null;
     const focusId=root.contains(active)?active?.id:'';
+    const stock = root.querySelector<HTMLElement>('.requisition-stock');
+    const focusedCard = active?.closest<HTMLElement>('[data-mutation]');
+    const deal = focusedCard?.closest<HTMLElement>('[data-draft-id]')?.dataset.draftId;
     const resultExpanded=status===previousStatus&&!!root.querySelector<HTMLDetailsElement>('.result-details')?.open;
     juice.keep(root,()=>{root.innerHTML=html;});
     revealTitleLayers(root);
     if(resultExpanded) root.querySelector<HTMLDetailsElement>('.result-details')?.setAttribute('open','');
     bindActions(root);
-    const focusReplacement=focusId?root.querySelector<HTMLElement>(`[id="${focusId}"]`):null;
+    const nextStock = root.querySelector<HTMLElement>('.requisition-stock');
+    if (stock && nextStock) nextStock.scrollTop = stock.scrollTop;
+    const focusReplacement=focusId?root.querySelector<HTMLElement>(`[id="${focusId}"]`)
+      : deal && focusedCard ? root.querySelector<HTMLElement>(`[data-draft-id="${CSS.escape(deal)}"] [data-mutation="${CSS.escape(focusedCard.dataset.mutation!)}"]`) : null;
     const draftPanel = root.querySelector<HTMLElement>('.infinite-draft');
     const draftId = draftPanel?.dataset.rewardStep ?? '';
     if (draftPanel && draftId !== activeInfiniteDraft) {
@@ -575,7 +581,12 @@ export function createScreens(context: ScreenContext) {
     }
     else if(!graphicsBlocked&&pendingHandling) showHandling(root);
     else if(!infinite&&status==='dead'&&status!==previousStatus&&!graphicsBlocked) (root.querySelector<HTMLElement>('#start.primary')??root.querySelector<HTMLElement>('#retry-rig'))?.focus({preventScroll:true});
-    else if(focusReplacement instanceof HTMLButtonElement&&focusReplacement.disabled&&focusId?.startsWith('purchase-')) (root.querySelector<HTMLElement>('[data-purchase]:not(:disabled)')??root.querySelector<HTMLElement>('#claim'))?.focus({preventScroll:true});
+    else if (stock && nextStock && (active===stock || focusId?.startsWith('purchase-'))) {
+      const replacement = active===stock ? nextStock : focusReplacement && !focusReplacement.matches(':disabled')
+        ? focusReplacement : nextStock.querySelector<HTMLElement>('[data-purchase]:enabled') ?? root.querySelector<HTMLElement>('#claim:enabled') ?? nextStock;
+      replacement.focus({preventScroll:true});
+      replacement.scrollIntoView({block:'nearest'});
+    }
     else if(focusReplacement) focusReplacement.focus({preventScroll:true});
     else if(status!==previousStatus||graphicsBlocked||run.bonusDraft) {
       // A held fire key must never activate a newly arrived choice or restart.

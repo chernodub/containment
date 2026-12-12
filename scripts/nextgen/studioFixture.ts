@@ -36,6 +36,7 @@ type Subject = Mark & (
   | {kind:'room-piece'; pack:OriginalKitPack; name:string; emissiveGain?:number}
   | {kind:'glyph'; name:string; color:number}
   | {kind:'ring'; color:number; radius:number}
+  | {kind:'trail'; color:number; points:[number,number,number][]; radius:number}
   | {kind:'light'; color:number; intensity:number; distance:number}
 );
 export type StudioShot = {
@@ -355,6 +356,16 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
           const pool=new T.Mesh(new T.CircleGeometry(subject.radius,40),mat);
           pool.rotation.x=-Math.PI/2;pool.position.y=.028;
           root=pool;disposable.push(()=>{pool.geometry.dispose();mat.dispose();});
+          break;
+        }
+        case 'trail': {
+          // A short exposure of a moving spark, in studio space. The arc
+          // passes behind actors and scenery using the same depth buffer.
+          const curve=new T.CatmullRomCurve3(subject.points.map(([x,y,z])=>new T.Vector3(x,y,z)));
+          const trace=new T.Mesh(new T.TubeGeometry(curve,48,subject.radius,6,false),
+            new T.MeshBasicMaterial({color:new T.Color(subject.color).multiplyScalar(5)}));
+          root=trace;
+          disposable.push(()=>{trace.geometry.dispose();trace.material.dispose();});
           break;
         }
         case 'ring': {

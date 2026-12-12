@@ -260,11 +260,9 @@
   #overlay .draft-panel:has(.trade-sides) .trade-sides > span { padding-block: 2px; font-size: 12px; }
   #overlay .draft-panel:has(.trade-sides) > .recipe-pursuit .trade-sides b { display: inline; margin-right: .4em; }
   #overlay .draft-panel[data-reward-source]:has(.trade-sides) { padding-block: 14px; }
-  #overlay .draft-panel[data-reward-source] .choice-grid:has(.trade-sides) .reward-art { height: 44px; margin-bottom: 4px; }
 }
 @media (max-height: 800px) {
   #overlay .draft-panel[data-reward-source]:has(> .recipe-pursuit[data-next-step]) { padding-block: 14px; }
-  #overlay .draft-panel[data-reward-source]:has(> .recipe-pursuit[data-next-step]) .choice-grid .reward-art { height: 44px; margin-bottom: 4px; }
 }
 /* The pin explanation does not make a short screen's banner taller than it was without it. */
 @media (max-height: 800px) {

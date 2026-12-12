@@ -23,7 +23,9 @@ Use `src/ui/styles/tokens.css` for the palette. Warm paper carries the heading, 
 
 Read the ability or boon definition, its trigger and its result before drawing. In `src/ui/screens/abilityVignettes.ts`, reuse the overhead suit and crawler in the 200 × 84 coordinate system. Keep actor scale constant across a set. Use a faded starting pose and a dashed path for travel, solid arrows for displacement, a solid boundary for the affected area and the brightest burst for damage. Anchor numbered circles and digits to the same local origin.
 
-For Flashfire, show both the shove and the detonation. For Thermal Shock, show the frozen, burning target and the resulting blast. For enhancements, use the same camera and actor positions in both halves of the shop comparison. Check `abilityVignette`, `cardDiagram`, `supplyTransformation` and the loadout together. Reserve the in-game still and exact numbers for Details. A small diagram should still explain the result without its caption.
+For Flashfire, show both the shove and the detonation. For Thermal Shock, show the chilled, burning target and the resulting blast. For enhancements, use the same camera and actor positions in both halves of the shop comparison. Check `abilityVignette`, `cardDiagram`, `supplyTransformation` and the loadout together. Reserve the in-game still and exact numbers for Details. A small diagram should still explain the result without its caption.
+
+Use the same offered form for copy and drawing. Review the base card, the two-form offer and the subsequent Fit screen. A cracked shield only belongs on the heavy-hit version of Shock Absorber. Read the equipped dash capacity before adding the Reserve Thruster pip. Show chill with small stack marks and reserve the ice shell for a freeze. Glacier crosses the direction of travel.
 
 ## Preserve the reward moment
 
@@ -56,9 +58,15 @@ node scripts/nextgen/studio.mjs --only='^reward-twin-glacier$' --out=artifacts/u
 
 Publish the approved shot and its matching manifest entry in `public/assets/ui/studio`. Preserve the other entries, filenames, byte counts and third-party credits. Check the mapping through `src/ui/rewardArt.ts` or `src/ui/studioArt.ts` and rebuild. The five registered title layers are a separate Blender staging of game models. Follow the [cover and ending rebuild notes](../../../public/assets/ui/u10/README.md) to keep parallax registration, static fallbacks and the transmission intact.
 
+Refresh the cover and ending after a model change. For Details, choose an illustration by ability or boon ID. If there is no accurate plate, let the mechanic diagram fill the space. Inspect the Field Infirmary at sector 12 with Pilgrim Pylon and Ember Relay. Both units must stand on the rendered floor. Show the upgrade's measured stat change for an owned augment. Reserve the installation comparison for the free choice.
+
 ## Interaction and visual review
 
 Keep the native action and checkpoint rules authoritative. Use `gameAdapter.ts` for presentation data. Review Continue with and without a save, disabled stock at zero credits, a resource already filled by free supplies, and a pending free augment. Keep prices and reasons visible. Verify keyboard travel and focus return without a mouse. Check the combat dock under threat fade, a low-health warning and marine clearance. Critical figures retain their local opaque backing.
+
+Start a Cache comparison with Tab on one card and the pointer on another. Open Details with I, compare, then press Esc and Space. Confirm the last reviewed card was taken. Repeat with Alt held, the footer control and a resized window. Keep draft identity separate from `data-deal`, which owns animation state. Check diagram size at 800 and 801 pixels high.
+
+At 1280 × 720, keep the shop exit or mandatory choice prompt visible while stock scrolls. Buy an upgrade with the keyboard and check the next focus target. Review the Infirmary at full health and when short on credits. Check both HUD text sizes, including an empty slot, a hazard and a cooldown. Keep dock type changes local so projected world positions stay accurate.
 
 Use the project's existing tools. Select relevant scenes from [the capture guide](../../../scripts/nextgen/README.md). Run recovery last in its batch because its confirmation screen deliberately persists.
 

@@ -128,15 +128,18 @@
 .settings-row > select { min-width: 112px; min-height: 30px; padding-block: 4px; }
 .settings-row input[type='range'] { height: 30px; }
 
-/* Zone 2: dense pill switches. */
-.settings-switch-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px 8px;
+/* Switches share a baseline and a rule within each group. */
+.settings-groups { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,1fr); gap: 24px; }
+.settings-groups fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.settings-groups legend { padding: 0 0 6px; color: var(--paper); font: 600 18px/1.1 var(--font-display); }
+.settings-switch-grid { display: grid; gap: 0 20px; }
+.settings-groups fieldset:first-child .settings-switch-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+@container (max-width: 730px) {
+  .settings-groups { grid-template-columns: 1fr; gap: 14px; }
+  .settings-groups .settings-switch-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
-@container (min-width: 900px) {
-  .settings-switch-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-}
+#overlay .pause-panel .pause-difficulty { border-top: 1px solid var(--hairline); padding-top: 10px; }
+#overlay .pause-panel .pause-difficulty b { margin-right: auto; }
 .settings-switch {
   display: flex;
   align-items: center;
@@ -144,16 +147,15 @@
   gap: 8px;
   min-width: 0;
   min-height: 34px;
-  padding: 0 4px 0 10px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius);
-  background: var(--surface-card);
+  padding: 0;
+  border-top: 1px solid var(--hairline);
+  background: transparent;
   cursor: pointer;
   transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
 }
 .settings-switch > span:first-child { min-width: 0; overflow: hidden; color: var(--text); font-size: var(--text-sm); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .settings-switch:hover { background: var(--surface-raised); border-color: var(--hairline-strong); }
-.settings-switch:has(input:checked) { border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.settings-switch:has(input:focus-visible) { outline: 2px solid var(--paper); outline-offset: 2px; }
 
 /* Pill switch (36×20 track, 12px knob) drawn behind a native checkbox. */
 .settings-toggle { position: relative; flex: 0 0 40px; width: 40px; height: 30px; }

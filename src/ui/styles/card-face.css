@@ -108,17 +108,17 @@
 /* Anchor the sheet to the row, independent of the number of offers. */
 #overlay .draft-panel.cf-cache .choice-grid { position: relative; }
 #overlay .draft-panel.cf-cache .choice-card[data-inspect='true'],
-body[data-inspect='true'] #overlay .draft-panel.cf-cache .choice-card:is(:hover, :focus-within) {
+#overlay .draft-panel.cf-cache .choice-card[data-preview] {
   position: static; transform: none; animation: none; transition: none; isolation: auto; z-index: 8;
   outline: none; box-shadow: none;
 }
 #overlay .draft-panel.cf-cache .boon-inspect-detail {
   display: none; inset: 0; max-height: 100%; padding: 0; border-radius: var(--radius);
   font-size: clamp(14px, 1.08vw, 19px); line-height: 1.35; background: #121b22; color: var(--text);
-  border: 1px solid var(--lit); grid-template-columns: 31% minmax(0,1fr); overflow: auto; z-index: 10;
+  border: 2px solid var(--edge,var(--lit)); grid-template-columns: 31% minmax(0,1fr); overflow: auto; z-index: 10;
 }
 #overlay .draft-panel.cf-cache .choice-card[data-inspect='true'] .boon-inspect-detail,
-body[data-inspect='true'] #overlay .draft-panel.cf-cache:not(:has([data-inspect])) .choice-card:is(:hover, :focus-within) .boon-inspect-detail { display: grid; }
+#overlay .draft-panel.cf-cache .choice-card[data-preview] .boon-inspect-detail { display: grid; }
 #overlay .draft-panel.cf-cache .choice-card:focus-visible .boon-inspect-detail {
   outline: 2px solid var(--paper); outline-offset: 3px;
 }
@@ -129,6 +129,8 @@ body[data-inspect='true'] #overlay .draft-panel.cf-cache:not(:has([data-inspect]
 #overlay .cf-cache .inspect-copy .capstone-checklist { display: flex; flex-wrap: wrap; gap: 5px 20px; }
 #overlay .cf-cache .inspect-copy .division-stats:has(:nth-child(9)) .division-stat { padding-block: 4px; gap: 2px; }
 #overlay .cf-cache .inspect-name { display: flex; align-items: center; gap: .32em; color: var(--paper); font: 700 clamp(26px,2.4vw,48px)/1.1 var(--font-display); }
+#overlay .cf-cache [data-face-tier="3"] .inspect-name { color: #ffdf97; }
+#overlay .cf-cache [data-take-reviewed] { padding-block: 9px; font-size: clamp(16px,1.3vw,23px); min-height: 38px; }
 #overlay .cf-cache .inspect-name .icon { width: .98em; height: .98em; color: var(--lit); }
 #overlay .cf-cache .choice-card[data-inspect] .inspect-guide span:last-child,
 #overlay .cf-cache .choice-card:not([data-inspect]) .inspect-guide span:first-child { display: none; }
@@ -136,7 +138,7 @@ body[data-inspect='true'] #overlay .draft-panel.cf-cache:not(:has([data-inspect]
   position: sticky; top: 0; display: grid; grid-auto-rows: minmax(0, 1fr); align-self: start; place-items: center; height: 100%; max-height: 51vh;
   color: var(--lit); background: radial-gradient(ellipse at center, color-mix(in srgb, var(--division) 13%, #11181e), #090f14);
 }
-#overlay .cf-cache .inspect-visual img { width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+#overlay .cf-cache .inspect-visual img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 #overlay .cf-cache .inspect-visual svg { width: 95%; height: 100%; max-height: 23vh; margin: 0; }
 #overlay .draft-panel.cf-cache .boon-inspect-detail .eyebrow { margin: 0; font: 600 clamp(12px,.92vw,16px)/1.2 var(--font-body); color: var(--lit); letter-spacing: .14em; }
 #overlay .draft-panel.cf-cache .choice-card .boon-inspect-detail p { margin: 0; font-size: 1.08em; line-height: 1.36; color: #e6eef5; }
@@ -326,7 +328,7 @@ body[data-inspect='true'] #overlay .draft-panel.cf-cache:not(:has([data-inspect]
 #overlay .cf-cache:has([data-inspect=true]) .cf-footer :is(#reroll,#salvage) { display: none; }
 #overlay .cf-cache:has([data-inspect=true]) .choice-card:not([data-inspect=true]) { pointer-events: none; }
 #overlay .cf-cache .choice-grid:has([data-inspect=true]) .choice-card::after,
-body[data-inspect=true] #overlay .cf-cache .choice-card:is(:hover, :focus-within)::after { display: none; }
+#overlay .cf-cache .choice-grid:has([data-preview]) .choice-card::after { display: none; }
 @media (max-height: 560px) {
   #overlay .cf-cache .inspect-copy { padding: 10px 12px; }
   #overlay .cf-cache .boon-inspect-detail .division-stats { grid-template-columns: repeat(auto-fit,minmax(110px,1fr)); }

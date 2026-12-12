@@ -31,14 +31,15 @@ export function roomBackdrop(template: TemplateId): string {
 }
 
 export function routeVignette(template: TemplateId, key?: string, threat?: string): string {
-  const subject = threat ? `threat-${threat}`
-    : key && Object.hasOwn(AUGMENT_UPGRADE_RULES,key) ? `workshop-${key}` : key ?? template;
+  // These shots already contain their own floor, shadows and light.
+  if (key && Object.hasOwn(AUGMENT_UPGRADE_RULES,key)) return studioImage(`reward-${key}`, 'route-illustration route-upgrade');
+  const subject = threat ? `threat-${threat}` : key ?? template;
   if (subject === 'brood' || subject === 'plate-breaker') {
     return studioImage(`route-${subject}`, 'route-illustration', 1120, 476);
   }
   const crop = roomCrops.has(template) ? template : undefined;
   const room = crop ? studioImage(`route-${crop}`, 'route-room-crop', 1120, 476) : '';
-  const creature = threat || subject.startsWith('workshop-')
+  const creature = threat
     || ['protected-passage', 'legacy-queen'].includes(subject);
   return creature
     ? room + studioImage(`route-${subject}`, 'route-illustration route-creature', 1120, 476)

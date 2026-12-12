@@ -15,12 +15,16 @@ export type UiPreferences = Readonly<{
   combatText: boolean;
   combatTextDensity?: 'full' | 'reduced';
   radar: boolean;
+  largeHudText?: boolean;
   hints?: boolean;
   masteryHints?: boolean;
   music: number;
   effects: number;
 }>;
-export type GameplayPreferences = Readonly<{combatText: boolean; combatTextDensity?: 'full' | 'reduced'; radar: boolean; hints?: boolean; masteryHints?: boolean}>;
+export type GameplayPreferences = Pick<UiPreferences, 'combatText'|'combatTextDensity'|'radar'|'largeHudText'|'hints'|'masteryHints'>;
+function gameplayPreferences({combatText,combatTextDensity,radar,largeHudText,hints,masteryHints}:UiPreferences):GameplayPreferences {
+  return Object.freeze({combatText,combatTextDensity,radar,largeHudText,hints,masteryHints});
+}
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const unit = (value: unknown, fallback: number, minimum = 0): number => typeof value === 'number' && Number.isFinite(value) && value >= minimum && value <= 1 ? value : fallback;
 
@@ -52,6 +56,7 @@ export function loadUiPreferences(storage: PreferenceStorage, defaultTier: Graph
     combatText: typeof saved.combatText === 'boolean' ? saved.combatText : true,
     combatTextDensity: saved.combatTextDensity === 'reduced' ? 'reduced' : 'full',
     masteryHints: saved.masteryHints !== false,
+    largeHudText: saved.largeHudText === true,
     hints: typeof saved.hints === 'boolean' ? saved.hints : true,
     radar: typeof saved.radar === 'boolean' ? saved.radar : false,
     music: unit(saved.music, .38), effects: unit(saved.effects, .8),
@@ -68,7 +73,7 @@ export function saveUiPreferences(storage: PreferenceStorage, preferences: UiPre
 export function createSettings({renderer, audio, storage}: {renderer: DepthRenderer; audio: AudioSystem; storage: Storage | null}) {
   let state = loadUiPreferences(storage, renderer.qualityTier === 'low' ? 'low' : 'high');
   let sound = loadAudioPreferences(storage);
-  let preferences: GameplayPreferences = Object.freeze({combatText: state.combatText, combatTextDensity: state.combatTextDensity, radar: state.radar, hints: state.hints, masteryHints: state.masteryHints});
+  let preferences: GameplayPreferences = gameplayPreferences(state);
   let root: HTMLElement | null = null;
   let media: MediaQueryList | null = null;
   let unbind = () => {};
@@ -145,10 +150,10 @@ export function createSettings({renderer, audio, storage}: {renderer: DepthRende
         } else if (key === 'combatTextDensity') {
           if (input.value !== 'full' && input.value !== 'reduced') return;
           state = {...state, combatTextDensity: input.value};
-          preferences = Object.freeze({combatText: state.combatText, combatTextDensity: state.combatTextDensity, radar: state.radar, hints: state.hints, masteryHints: state.masteryHints}); persist();
-        } else if (key === 'combatText' || key === 'radar' || key === 'hints' || key === 'masteryHints') {
+          preferences = gameplayPreferences(state); persist();
+        } else if (key === 'combatText' || key === 'largeHudText' || key === 'radar' || key === 'hints' || key === 'masteryHints') {
           state = {...state, [key]: (input as HTMLInputElement).checked};
-          preferences = Object.freeze({combatText: state.combatText, combatTextDensity: state.combatTextDensity, radar: state.radar, hints: state.hints, masteryHints: state.masteryHints}); persist();
+          preferences = gameplayPreferences(state); persist();
         } else if (key.startsWith('graphics.')) {
           const option = key.slice(9);
           const previous = (state.graphics as unknown as Record<string, unknown>)[option];

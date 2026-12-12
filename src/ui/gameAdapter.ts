@@ -87,14 +87,14 @@ function roomWagerReward(game:DepthGame){
  return text;
 }
 export const getAbilityRechargeRate=(game:DepthGame, infinite=getInfinite(game))=>infinite?.recharge ?? (game.activeHazard==='jam'?DRAFT_TUNING.hazard.rechargeRate:1);
-export const getHazardLabel=(game:DepthGame)=>{
- if(game.status!=='playing'||!game.activeHazard)return '';
- const reward=roomWagerReward(game);
- if(game.activeHazard!=='lockout')return `Hazard · ${hazardCost(game.activeHazard).toLowerCase()} · ${reward}`;
- // The lock counts down in whole seconds and then says it is over, so the tag never claims a lock that has ended.
+export function getHazardCostLabel(game:DepthGame) {
+ if (game.status!=='playing'||!game.activeHazard) return '';
+ if (game.activeHazard==='jam') return `Ability recharge −${hazardPercent(1-DRAFT_TUNING.hazard.rechargeRate)}%`;
+ if (game.activeHazard!=='lockout') return hazardCost(game.activeHazard);
  const ability=game.hazardLockAbility,left=game.hazardLockRemainingMs;
- return ability?`Hazard · ${ABILITY_CATALOG[ability].name} ${left>0?`locked · ${Math.ceil(left/1000)} s`:'unlocked'} · ${reward}`:`Hazard · ability locked · ${reward}`;
-};
+ return ability?`${ABILITY_CATALOG[ability].name} ${left>0?`locked · ${Math.ceil(left/1000)} s`:'unlocked'}`:'Ability locked';
+}
+export {roomWagerReward};
 export {getShopProjection} from './shopProjection';
 
 type NextRenderer = DepthRenderer & {
@@ -179,7 +179,7 @@ export type UiFixture = Readonly<{
   phase?: string;
   abilities?: AbilitiesSnapshot | null;
   stats?: RunStatsSnapshot;
-  preferences?: Readonly<{combatText?: boolean; combatTextDensity?: 'full' | 'reduced'; radar?: boolean; hints?: boolean; masteryHints?: boolean}>;
+  preferences?: Readonly<{combatText?: boolean; combatTextDensity?: 'full' | 'reduced'; radar?: boolean; largeHudText?: boolean; hints?: boolean; masteryHints?: boolean}>;
 }>;
 const fixtures = new WeakMap<DepthGame, UiFixture>();
 const graphics = new WeakMap<DepthRenderer, GraphicsOptions>();
@@ -334,7 +334,7 @@ export function getRunStats(game: DepthGame): RunStatsSnapshot {
 }
 
 /** Presentation fixture overrides stay separate from persisted player preferences. */
-export function getUiPreferences<T extends Readonly<{combatText?: boolean; combatTextDensity?: 'full' | 'reduced'; radar?: boolean; hints?: boolean; masteryHints?: boolean}>>(game: DepthGame, defaults: T): Readonly<{combatText?: boolean; combatTextDensity?: 'full' | 'reduced'; radar?: boolean; hints?: boolean; masteryHints?: boolean}> {
+export function getUiPreferences<T extends Readonly<{combatText?: boolean; combatTextDensity?: 'full' | 'reduced'; radar?: boolean; largeHudText?: boolean; hints?: boolean; masteryHints?: boolean}>>(game: DepthGame, defaults: T): Readonly<{combatText?: boolean; combatTextDensity?: 'full' | 'reduced'; radar?: boolean; largeHudText?: boolean; hints?: boolean; masteryHints?: boolean}> {
   return fixtures.get(game)?.preferences ?? defaults;
 }
 
