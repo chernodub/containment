@@ -185,12 +185,13 @@ export async function bootstrap() {
         return work;
     }
     let lastStatus = '', lastRoom = -1;
-    const start = (resume = false, retry = false, liaison?:import('../game/roguelike/divisions').CoreDivisionId) => {
+    const start = (resume = false, retry = false, liaison?:import('../game/roguelike/divisions').CoreDivisionId, recipe?:import('../game/roguelike/stations').StationLinkId) => {
         if(graphicsLost||screens.graphicsBlocked)return;
         void audio.unlock(); audio.resumeAll(); input.reset(); screens.resetSettings();
         let goal: ReturnType<typeof parseNextGoal>;
         // A preset retry starts without the kit station signals need, so a queued goal waits for a new expedition.
-        if (!resume && !(retry && game.expedition.build.rig)) try {
+        if (recipe) goal={recipe};
+        else if (!resume && !(retry && game.expedition.build.rig)) try {
             goal=parseNextGoal(storage?.getItem(RECIPE_PREFERENCE_KEY));
         }catch{}
         const recipePin=goal?.recipe;

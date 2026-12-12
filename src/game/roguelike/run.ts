@@ -270,8 +270,8 @@ function validRunState(value: unknown, ignoreSignalDepth: boolean): value is Run
     if(record.runStructure!==1||!record.junctions||typeof record.junctions!=='object'||Array.isArray(record.junctions))return false;
     if(Object.entries(record.junctions).some(([key,value])=>key!==String(Number(key))||!isJunction(Number(key))||Number(key)>current.depth||(value!=='direct'&&value!=='salvage')))return false;
   }
-  // Every edition 12 reward is a single pick, so no bonus Cache can belong to such a run.
-  if(record.bonusDraft!==undefined&&(record.bonusDraft!==true||record.dealerEdition===12||!bonusDraftRoom(record)))return false;
+  // From edition 12 every reward is a single pick, so no bonus Cache can belong to such a run.
+  if(record.bonusDraft!==undefined&&(record.bonusDraft!==true||Number(record.dealerEdition??(record.signal as RunState['signal'])?.stationEdition)>=12||!bonusDraftRoom(record)))return false;
   if(Object.hasOwn(record,'bonusDraftReason')){
     const signal=record.signal as RunState['signal'];
     if((record.bonusDraftReason!=='jam'&&record.bonusDraftReason!=='lockout')||record.bonusDraft!==true||current.reward!=='upgrade'||current.depth<HAZARD_MIN_DEPTH||progressionFor(current).guardian||
@@ -306,10 +306,10 @@ function validRunState(value: unknown, ignoreSignalDepth: boolean): value is Run
   // The dealing rules a run's Caches follow, kept apart from the transient signal so a bonus Cache or a room without a signal cannot lose them.
   if(Object.hasOwn(record,'dealerEdition')){
     const stamped=(record.signal as RunState['signal'])?.stationEdition;
-    if(record.version!==3||(record.dealerEdition!==10&&record.dealerEdition!==11&&record.dealerEdition!==12)||(stamped!==undefined&&stamped!==record.dealerEdition))return false;
+    if(record.version!==3||(record.dealerEdition!==10&&record.dealerEdition!==11&&record.dealerEdition!==12&&record.dealerEdition!==13)||(stamped!==undefined&&stamped!==record.dealerEdition))return false;
   }
-  // Only an edition 12 run may pin or follow Firebreak and Kiln Door.
-  const newLinks=(record.dealerEdition??(record.signal as RunState['signal'])?.stationEdition)===12;
+  // Only an edition 12 or 13 run may pin or follow Firebreak and Kiln Door.
+  const newLinks=Number(record.dealerEdition??(record.signal as RunState['signal'])?.stationEdition)>=12;
   if(Object.hasOwn(record,'recipePin')&&(record.version!==3||!stationLinks(newLinks?12:7).some(link=>link.id===record.recipePin)))return false;
   if(Object.hasOwn(record,'followUps')){
     const followUps=record.followUps;

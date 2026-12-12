@@ -110,7 +110,7 @@ export const CARD_FACE: Readonly<Record<string, string>> = Object.freeze({
   // Station tools
   'spotter-sight': 'Swap guns, hit to mark, hit again to stagger',
   'return-pad': 'Dash, then step back on the pad to stagger pursuers',
-  'survey-post': 'Place a Power to set a post that staggers the first foe',
+  'survey-post': 'Place a Power: its post shoves the first foe away',
   // Gunnery links
   'ice-stitch': 'Shoot a chilled mark to send ice back through enemies',
   'bank-warrant': 'Bank a shot into the mark to throw or stagger it',

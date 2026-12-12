@@ -83,6 +83,24 @@ const trigger = async ({link}) => {
   sequence(()=>{for(let i=0;i<150&&!receipt();i++){if(i%30===0&&body(seed))burn(seed,40);d.step(step);}
     if(!receipt())throw Error('Kiln Door did not pay');d.step(150);},()=>d.step(420));
 };
+// Survey Post alone: a foe that slipped past the post, on the marine's side, is shoved back through it.
+const shove = async () => {
+  const d=window.__containmentDebug,g=d.game;
+  await d.gotoRoom('awakening-bay');
+  d.setKit({dash:'evade',tactical:'cryo-nova',power:'napalm-charge'});d.grantStationCards(['survey-post']);
+  d.invulnerable(true);g.skipStory();g.pending=[];g.guardianGroundUntil=g.elapsed+30;g.enemies.reset();g.bullets=[];
+  const p={x:g.player.x,y:g.player.y};
+  const line=Array.from({length:32},(_,i)=>i*Math.PI/16).find(a=>[70,160,240,320].every(n=>d.canStand(p.x+Math.cos(a)*n,p.y+Math.sin(a)*n,24)));
+  if(line===undefined)throw Error('No clear line for the post');
+  const at=(along,side=0)=>({x:p.x+Math.cos(line)*along-Math.sin(line)*side,y:p.y+Math.sin(line)*along+Math.cos(line)*side});
+  d.setInput({x:0,y:0,angle:line,fire:false});g.setAimPoint(at(170));
+  if(!g.useAbility('power'))throw Error('Power placement denied');
+  for(const [along,side] of [[300,40],[320,-60],[350,10]]){const e=g.enemies.spawn('crawler',at(along,side).x,at(along,side).y,false,{healthScale:4});if(e.spawned)g.enemies.stagger(e.enemy.id,4000);}
+  d.step(g.abilities.snapshot.slots.power.castRemainingMs+40);
+  d.events.length=0;d.settlePresentation(9);
+  const spot=at(128,18);g.enemies.spawn('crawler',spot.x,spot.y,false,{healthScale:4});
+  window.__r43Frame=frame=>{if(frame===1)for(let i=0;i<60&&!g.surveyPostSite?.kick;i++)d.step(1000/60);if(frame===1&&!g.surveyPostSite?.kick)throw Error('The post did not shove');d.step(frame===1?50:150);};
+};
 const card = async ({source,kit,boons,stationCards,offerKey}) => {
   const d=window.__containmentDebug;
   await d.stageDraft({source,depth:6,kit,boons,stationCards,offerKey});
@@ -104,7 +122,7 @@ const LINKS=[
   {name:'kiln-door',card:{source:'fieldworks',kit:{dash:'evade',power:'napalm-charge'},boons:['incendiary'],stationCards:['survey-post'],offerKey:'kiln-door'}},
 ];
 const wide={width:1920,height:1080};
-export const R41_SCENARIOS=LINKS.flatMap(({name,card:fixture})=>{
+export const R41_SCENARIOS=[{id:'r43-post-shove',burst:true,frameCount:3,state:'playing',setup:shove,advanceFrame:frame=>window.__r43Frame(frame),viewport:wide},...LINKS.flatMap(({name,card:fixture})=>{
   const paid={state:'playing',setup:trigger,setupArgument:{link:name},advanceFrame:frame=>window.__r41Frame(frame),viewport:wide};
   return [
     {id:`r41-${name}-card`,state:'reward',setup:card,setupArgument:fixture,required:[`[data-mutation="${name}"]`],viewport:wide},
@@ -114,4 +132,4 @@ export const R41_SCENARIOS=LINKS.flatMap(({name,card:fixture})=>{
     {id:`r41-${name}-trigger`,burst:true,frameCount:3,...paid},
     {id:`r41-${name}-reduced`,burst:true,frameCount:2,reducedMotion:true,...paid},
   ];
-});
+})];

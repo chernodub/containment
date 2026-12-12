@@ -48,7 +48,7 @@ export type ScreenContext = {
   confirmation: HitConfirmation;
   storage: Storage|null;
   pause: () => void;
-  start: (resume?: boolean, retry?: boolean, liaison?:CoreDivisionId) => void;
+  start: (resume?: boolean, retry?: boolean, liaison?:CoreDivisionId, recipe?:StationLinkId) => void;
   deployInfinite: (rig: RigId, seed: number, assists: InfiniteAssists) => void;
   graphicsLost: () => boolean;
   recovering: () => boolean;
@@ -281,6 +281,13 @@ export function createScreens(context: ScreenContext) {
       }
     };
     syncNextPins();
+    // Trying a combo is one press: start with it pinned, at the difficulty just played, as Quick start does.
+    root.querySelectorAll<HTMLButtonElement>('[data-try]').forEach(button=>{
+      const id=button.dataset.try;
+      if(button.dataset.recipeBound||!id||!isStationLinkId(id))return;
+      button.dataset.recipeBound='true';
+      button.addEventListener('click',()=>{playUiCue(audio,'confirm');start(false,false,activeLiaison(),id);});
+    });
     root.querySelectorAll<HTMLButtonElement>('[data-recipe-pin]').forEach(button=>{
       if(button.dataset.recipeBound)return;
       button.dataset.recipeBound='true';

@@ -255,6 +255,11 @@
 #overlay .cf-repeat { display: inline-flex; align-items: center; gap: 10px; min-height: 46px; padding: 8px 18px; border: 1px solid #8fb4c8; border-radius: 10px; background: #0d1c28; color: #f2f8ff; font-size: clamp(16px, 1.2vw, 22px); font-weight: 600; }
 #overlay .cf-repeat::before { content: ''; flex: none; width: 22px; height: 22px; background: currentColor; -webkit-mask: var(--cf-icon) center / contain no-repeat; mask: var(--cf-icon) center / contain no-repeat; --cf-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 17v5M8 3h8l-1.5 7 3.5 3.5H6L9.5 10z'/%3E%3C/svg%3E"); }
 #overlay .cf-repeat[data-repeat]::before { --cf-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 2l4 4-4 4'/%3E%3Cpath d='M3 11V9a3 3 0 0 1 3-3h15'/%3E%3Cpath d='M7 22l-4-4 4-4'/%3E%3Cpath d='M21 13v2a3 3 0 0 1-3 3H3'/%3E%3C/svg%3E"); }
+#overlay .cf-repeat[data-try]::before { display: none; }
+#overlay .cf-repeat[data-try] > :is(.icon, .cf-i) { flex: none; width: 28px; height: 28px; }
+#overlay .cf-ending .cf-repeat[data-try] { border-color: var(--division); background: color-mix(in srgb, var(--division) 16%, #10191f); }
+#overlay .cf-ending .cf-repeat[data-try] > svg:first-child { color: var(--division); }
+#overlay .cf-ending .cf-repeat[data-try]:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--division) 30%, #10191f); }
 #overlay .cf-repeat[aria-pressed="true"] { border-color: #ecf8ff; background: #17384a; box-shadow: 0 0 14px #e8fbff44; }
 #overlay .debrief-panel.cf-ending .result-details > summary { color: #c3d0db; font-size: clamp(15px, 1.1vw, 20px); }
 #overlay .debrief-panel.cf-ending .result-details > summary::before { display: none; }
@@ -268,6 +273,7 @@
 
 /* The completion ending is centred, so its single Repeat button and first-payment icons centre with it. */
 #overlay .debrief-panel.cf-ending[data-outcome='complete'] :is(.debrief-recipe-actions, .record-first-payment) { justify-content: center; }
+#overlay .debrief-panel.cf-ending[data-outcome='complete'] > .debrief-recipe { justify-self: center; }
 
 /* ---------- Very short desktop windows (a small browser window, 480 x 270 and up) ----------
    The decision is the key, the name and the rarity of every card, and the form choice's two forms with Back and Details.

@@ -66,7 +66,7 @@ takes priority over Switchyard at the mark and Switchyard takes priority over a 
 Light path along the same endpoints.
 
 A later Gunnery Cache reserves one eligible, unowned link. New expeditions issue station
-edition 12, which rotates ready links by sector and lets a pinned recipe take priority (see
+edition 13, which like edition 12 rotates ready links by sector and lets a pinned recipe take priority (see
 "Pursue a station recipe" below); saves from earlier editions keep their own dealer
 order. The signal names the exact link and it stays reserved across Continue and rerolls. Partner Division Caches
 can roll a link in their usual Cross-link slot. A Logistics Cache can draw Return Round
@@ -105,7 +105,9 @@ ring shows only when the trap can fire. The pad's own stagger and Cold Crossing 
 
 **Kiln Door** (Fieldworks and Thermal, from sector 5) needs Survey Post, an equipped Power and
 a Thermal burn. Fieldworks is live from sector 3: Survey Post sets a post at the first
-placement point of a Power for 10 s, and it staggers the first foe within 55 units for 0.45 s.
+placement point of a Power for 10 s, and it staggers the first foe within 55 units for 0.45 s and
+shoves it away from the marine at 340 units/s (about 80 units), an ordinary launch that can end in a
+wall slam. Once per post; resistant foes are untouched.
 With Kiln Door, a burning foe that dies within 260 units of the post, in its sight, sends a
 jet from the post through the body: 300 units long, 140 wide, up to five foes, 28 damage and a
 1.5 s burn. A post holds four jets, 0.3 s apart, and keeps the jet when nobody stands in the
@@ -143,6 +145,16 @@ Transactions without an edition keep the pre-station spread. The opt-in draft fi
 the current edition. Room handlers live in
 `src/game/roguelike/stations/`. No transient station sites are saved.
 
+Edition 13 is edition 12 plus one dealing rule, and every edition 12 rule named in this document also holds under it.
+In a Cache dealt by a station the station card keeps its place, and one of the other two cards is a Division card that
+changes what a button does now: an ability for an empty slot or in place of a held one (a weapon Core only for an empty
+weapon slot), or an augment or Amplifier the build qualifies for. It comes from the Division the build holds most cards
+from that is not the offered link's partner (a station tool has none; ties are seeded), and from the next Division when
+that one has no such card. A reroll takes an unseen card from a lesser Division before it repeats one. It rolls rarity
+like any card (`cardTier`). The third card is a shared Logistics support; capstones are never added. When no Division has
+such a card the Cache fills as under edition 12. A run stamped 12 keeps dealing edition 12's cards, because an open Cache
+is dealt again from the seed on Continue.
+
 #### Named follow-ups (from edition 8)
 
 A player who takes a station tool gets one named chance to take the next step
@@ -156,9 +168,9 @@ could walk past it. Either way the Cache holds three cards the player may declin
 
 | Stage | When it is due | What the signal does | What the Cache holds |
 | --- | --- | --- | --- |
-| `link` | The tool is held and a link is ready | Dealt as the next Cache (edition 10), or took the second signal slot (editions 8 and 9) | The link, plus two shared choices |
+| `link` | The tool is held and a link is ready | Dealt as the next Cache (edition 10), or took the second signal slot (editions 8 and 9) | The link, plus two other choices (edition 13: a Division card and a shared support) |
 | `part` | The tool is held and the partner's part is missing | Dealt as the partner Division's Cache (edition 10), or took the second signal slot for it (8 and 9), naming the card it holds and what that card replaces | A card that supplies the part first, marked "For <link>" or "Trade for <link>", then that Division's usual cards |
-| `tool` | The pinned recipe's tool is not held | Only names the pinned station's Cache when the deal brings it on its own | The tool, plus two shared choices |
+| `tool` | The pinned recipe's tool is not held | Only names the pinned station's Cache when the deal brings it on its own | The tool, plus two other choices (as above) |
 
 Rules:
 
@@ -1244,8 +1256,8 @@ Edition 10 saves nothing for the old step: a checkpoint saved on the signal scre
 its card not yet taken (the pick is held only when it needs a form); the click that commits it deals the next Cache.
 A wager saved on the room ahead is cleared when the checkpoint is restored (the room is a plain Cache of its source), while a
 wager already earned and fought keeps its reward and is taken like any other Cache. The validator rejects an edition 10 or 11 signal
-that carries `hazard`, `reward` or `wagerRule`, and any edition outside 1 to 12. A run records the edition its Caches deal
-by (`dealerEdition` 10, 11 or 12); Firebreak and Kiln Door signals, pins and follow-ups are accepted only under 12. Survey
+that carries `hazard`, `reward` or `wagerRule`, and any edition outside 1 to 13. A run records the edition its Caches deal
+by (`dealerEdition` 10, 11, 12 or 13); Firebreak and Kiln Door signals, pins and follow-ups are accepted only under 12 and 13. Survey
 Post, Firebreak and Kiln Door were retired ids in older saves and are accepted again. Edition 11 changes nothing in the save format:
 a checkpoint saved under edition 10 loads, deals the same Cache it recorded, and records edition 10 at its next Cache. A recorded
 Overclock signal is still paid while anything can be levelled, even with fewer than three targets.
@@ -1677,9 +1689,26 @@ preference. No cards, ranks or combat power carry over. The only thing a queued
 goal changes in the dealer is that a repeated Core is put in the next Starting
 Cache (see "Run flow"); a recipe pin or Repeat changes no signal.
 
+#### Try another combo
+
+When a station link fired during the run, won or lost, the ending's one button
+offers a different link: its card glyph and "Try Kiln Door". One press stores a plain pin
+and starts the next expedition. The Repeat buttons the ending would otherwise show move into
+Details.
+
+`nextCombo` picks it from the run's trigger counts alone. It takes the link that
+fired most first, looks for a current link that did not fire and shares that
+link's Division, then one that shares its station, and among equals takes the
+newer catalog entry. If that link offers nothing, the next fired link is asked.
+Firebreak leads to Kiln Door and Kiln Door to Firebreak.
+
+An unfinished pin and a Core Repeat that no Cache answered were the player's own
+requests, so they keep the button. A run in which no link fired, or with no
+related link left, ends as the table below describes.
+
 #### Repeat
 
-The ending asks one question about what the run made work. The button stays
+The ending asks one question about what the run made work. Its Repeat button stays
 short ("Repeat Ice Stitch"; once pressed, "Cancel Repeat") and the question
 runs the full width of the panel under it.
 

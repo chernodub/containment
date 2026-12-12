@@ -7,7 +7,7 @@ import {isNewHandling, suppliesPart, type DraftOffer} from '../game/roguelike/ca
 import {abilityKey} from '../game/roguelike/divisions';
 import {expeditionDealerEdition} from '../game/roguelike/expedition';
 import {HANDLING, type HandlingId} from '../game/roguelike/handlingVariants';
-import {isStationLinkId, stationForLink, stationLinks, STATION_CATALOG_EDITION, STATIONS, type StationLinkId} from '../game/roguelike/stations';
+import {isStationId, isStationLinkId, stationForLink, stationLinks, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, type StationLinkId} from '../game/roguelike/stations';
 import type {DepthGame} from '../DepthGame';
 
 /** The one question a Repeat of each tactical Core asks: its own conditional payoff, in the player's words. */
@@ -70,6 +70,22 @@ export function recipeQuestion(id: StationLinkId, fit?: string, again = false): 
     return `Can you do it${again ? ' again' : ''} with ${HANDLING['piercing-rounds'][fit].name}: ${FIT_MOVES[fit]}?`;
   const question = RECIPE_QUESTIONS[id] ?? 'Can you make it fire?';
   return again ? question.replace(/\?$/, ' again?') : question;
+}
+
+/**
+ * The combo to try after one that fired: a current link that shares its Division, else its station, and did not fire.
+ * The link that fired most is asked first. Among equal candidates the newer catalog entry wins.
+ */
+export function nextCombo(triggers: Readonly<Partial<Record<string, number>>>): StationLinkId | undefined {
+  const fired = (id: string) => triggers[id] ?? 0;
+  const open = stationLinks(STATION_CATALOG_EDITION).filter(link => !fired(link.id)).reverse();
+  for (const done of STATION_LINKS.filter(link => fired(link.id) > 0).sort((a, b) => fired(b.id) - fired(a.id))) {
+    const sources: readonly string[] = done.sources, divisions = sources.filter(source => !isStationId(source));
+    const next = open.find(link => link.sources.some(source => divisions.includes(source)))
+      ?? open.find(link => link.sources.some(source => sources.includes(source)));
+    if (next) return next.id;
+  }
+  return undefined;
 }
 
 /** The handling form the carried Repeat suggests when a card asks for one of this boon's forms. */

@@ -502,7 +502,7 @@ const crossScenes: Readonly<Record<string,string>> = {
   'storm-network': bolt(45,42,88,18) + bolt(45,42,88,66) + bolt(88,18,129,42) + bolt(88,66,129,42) + bolt(129,42,168,22) + enemies([45,42,0],[88,18],[88,66],[129,42],[168,22]),
   'spotter-sight': gunLine + cycle(31,42,21) + enemy(103,42) + mark(103,42) + arrow(122,42,0,18) + enemy(155,42) + impact(155,42,16),
   'return-pad': padAt(44) + travel(64,42,133) + marine(151) + returnPath + enemies([29,19,45],[77,22,140]) + impact(44,42,22),
-  'survey-post': marine(32) + radius(103,42,29) + post(103) + enemy(142,42) + arrow(173,42,180,17) + shock(127,42,9),
+  'survey-post': marine(32) + radius(103,42,29) + post(103) + shock(124,42,9) + enemy(138,42) + arrow(150,42,0,24) + enemy(186,42),
   'ice-stitch': marine(29) + iced(155,42) + mark(155,42) + arrow(141,42,180,87) + enemies([96,42],[124,42]) + shard(75,32) + shard(111,54),
   'bank-warrant': marine(28,58,-26) + wall(61,14,167,14) + '<path d="M41 51 84 17 130 40"/>' + enemy(130,40) + mark(130,40) + arrow(144,40,0,31),
   'pilot-light': gunLine + enemy(98,42) + flame(122,42) + burning(152,42) + mark(152,42),

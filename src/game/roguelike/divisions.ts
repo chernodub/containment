@@ -597,7 +597,7 @@ export function rewardSource(id: RewardSourceId): RewardSourceDefinition {
   if (id === 'overclock') return { id, name: 'Overclock Module', summary: 'Level up one boon you already hold.', color: '#ffd27a' };
   if (isStationId(id)) {
     const station = STATIONS[id];
-    return { id, name: station.name + ' Cache', summary: `A named ${station.name} card and two shared choices.`, color: station.color };
+    return { id, name: station.name + ' Cache', summary: `A named ${station.name} card and two more choices.`, color: station.color };
   }
   const definition = DIVISIONS[id];
   return id === 'logistics'

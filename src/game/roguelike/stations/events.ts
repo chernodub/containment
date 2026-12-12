@@ -41,6 +41,9 @@ export interface StationHost {
   site(station: Exclude<StationId,'gunnery'>): StationSite | undefined;
   mark(now: number): number | undefined;
   targets(): readonly MutationTarget[];
+  player(): Point;
+  /** Already flying from an earlier launch, which a weaker one cannot turn. */
+  launched(id: number): boolean;
   visible(from: Point, to: Point): boolean;
   statuses(id: number): ReturnType<MutationRuntime['statuses']>;
   cryoWitness(id: number, horizon?: number): boolean;

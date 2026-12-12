@@ -7,9 +7,9 @@ const post = Object.fromEntries(SURVEY_POST.stats.map(({key,value})=>[key,value]
 const kiln = STATION_LINK_TUNING['kiln-door'];
 const distance = (a:Point,b:Point) => Math.hypot(a.x-b.x,a.y-b.y);
 
-type Post = StationSite & {staggered:boolean; jets:number; firedAt?:number};
+type Post = StationSite & {staggered:boolean; jets:number; firedAt?:number; shoved?:{at:number; actor:number; angle:number; from:Point}};
 
-/** The Survey Post: one post at the latest Power placement. It staggers the first foe that comes close, and Kiln Door vents through it. */
+/** The Survey Post: one post at the latest Power placement. It staggers and shoves the first foe that comes close, and Kiln Door vents through it. */
 export class FieldworksRuntime implements StationHandler {
   private serial = 0;
   private active?: Post;
@@ -43,11 +43,15 @@ export class FieldworksRuntime implements StationHandler {
     if (!site) return;
     if (now >= site.until) { this.active = undefined; return; }
     if (site.staggered) return;
-    const near = host.targets().filter(t=>t.id>0&&t.health>0&&!t.arrivalProtected&&distance(t,site.at)<=post.reach&&host.visible(site.at,t))
+    const near = host.targets().filter(t=>t.id>0&&t.health>0&&!t.arrivalProtected&&!host.launched(t.id)&&distance(t,site.at)<=post.reach&&host.visible(site.at,t))
       .sort((a,b)=>distance(site.at,a)-distance(site.at,b)||a.id-b.id);
     for (const target of near) {
       if (!host.stagger(target, post.stagger)) continue;
       site.staggered = true;
+      // Always away from the marine, so a shove never brings a foe closer.
+      const player = host.player(), angle = Math.atan2(target.y-player.y, target.x-player.x), from = {x:target.x,y:target.y};
+      if (host.launch(target, {x:Math.cos(angle)*post.shove, y:Math.sin(angle)*post.shove}))
+        site.shoved = {at:now, actor:target.id, angle, from};
       host.postPaid(target, target.id);
       return;
     }

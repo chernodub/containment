@@ -152,8 +152,8 @@ export const RETURN_PAD: StationToolDefinition = {
 };
 export const SURVEY_POST: StationToolDefinition = {
   id: 'survey-post', source: 'fieldworks', name: 'Survey Post',
-  action: 'Place a Power to set a post at the first placement point. It staggers the first foe that approaches.',
-  stats: [ms('lifetime',10000),u('reach',55),ms('stagger',450)],
+  action: 'Place a Power to set a post at the first placement point. It staggers the first foe that approaches and shoves it away from you.',
+  stats: [ms('lifetime',10000),u('reach',55),ms('stagger',450),stat('shove','shove speed',340,'units/s')],
 };
 const link = (
   id: StationLinkId, name: string, sources: StationLinkDefinition['sources'], minDepth: number,
@@ -224,13 +224,14 @@ export const STATIONS = {
 // Edition 11 deals the same cards as 10 and changes only how the game weighs the next Cache: a Division the build holds
 // nothing from is dealt sooner, so runs meet more Divisions (see `dealSignal`). A run keeps the edition of its last Cache.
 // Edition 12 opens Fieldworks and two Thermal links, Firebreak and Kiln Door. It weighs the next Cache as 11 does.
-export type StationEdition = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12;
+// Edition 13 is edition 12 with one dealing change: a station Cache holds a Division card beside the station card.
+export type StationEdition = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
 export const isStationEdition = (value: unknown): value is StationEdition =>
-  value === 1 || value === 2 || value === 3 || value === 4 || value === 5 || value === 6 || value === 7 || value === 8 || value === 9 || value === 10 || value === 11 || value === 12;
+  value === 1 || value === 2 || value === 3 || value === 4 || value === 5 || value === 6 || value === 7 || value === 8 || value === 9 || value === 10 || value === 11 || value === 12 || value === 13;
 const EDITION_STATIONS = {
   1: ['gunnery'], 2: ['gunnery'], 3: ['gunnery', 'flight-deck'],
   4: ['gunnery', 'fieldworks'], 5: STATION_IDS, 6: ['gunnery'], 7: ['gunnery','flight-deck'], 8: ['gunnery','flight-deck'],
-  9: ['gunnery','flight-deck'], 10: ['gunnery','flight-deck'], 11: ['gunnery','flight-deck'], 12: STATION_IDS,
+  9: ['gunnery','flight-deck'], 10: ['gunnery','flight-deck'], 11: ['gunnery','flight-deck'], 12: STATION_IDS, 13: STATION_IDS,
 } as const satisfies Record<StationEdition, readonly StationId[]>;
 export const stationsInEdition = (edition: StationEdition): readonly StationId[] => EDITION_STATIONS[edition];
 export const stationSource = (id: StationId) => ({ short: STATIONS[id].name, color: STATIONS[id].color });
@@ -240,11 +241,11 @@ export const stationForLink = (link: StationLinkDefinition): StationId => {
   if (!isStationId(source)) throw new Error('Station link has no issuing station');
   return source;
 };
-/** Edition 12 issues only the station links that have a runtime: every Gunnery link and these three. */
+/** From edition 12 a Cache issues only the station links that have a runtime: every Gunnery link and these three. */
 const EDITION_12_PAIRS: readonly StationLinkId[] = ['cold-crossing', 'firebreak', 'kiln-door'];
 export function stationLinks(edition: StationEdition): readonly StationLinkDefinition[] {
   if (edition === 1) return [ICE_STITCH];
-  if (edition === 12) return STATION_LINKS.filter(link => GUNNERY_LINKS.some(gunnery => gunnery.id === link.id) || EDITION_12_PAIRS.includes(link.id));
+  if (edition >= 12) return STATION_LINKS.filter(link => GUNNERY_LINKS.some(gunnery => gunnery.id === link.id) || EDITION_12_PAIRS.includes(link.id));
   const stations = stationsInEdition(edition);
   return STATION_LINKS.filter(link => {
     if (edition >= 7 && stationForLink(link) === 'flight-deck' && link.id !== 'cold-crossing') return false;
@@ -303,7 +304,7 @@ export function iceStitchOutcome(chilled: number, recipients = chilled): string 
 
 export type StationCardId = StationToolId | StationLinkId;
 export const STATION_CATALOG_EDITION: StationEdition = STATIONS['flight-deck'].live
-  ? STATIONS.fieldworks.live ? 12 : 11
+  ? STATIONS.fieldworks.live ? 13 : 11
   : STATIONS.fieldworks.live ? 4 : 6;
 /** The newest edition a run can hold without a `dealerEdition` stamp: every run created since edition 12 carries one. */
 export const LAST_UNSTAMPED_EDITION = 11;
