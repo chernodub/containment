@@ -1403,6 +1403,9 @@ export class EnemySystem {
         };
         this.#spatialEnemies.set(enemy.id, spatialEnemy);
       } else {
+        // A separation pass usually moves just a few members of the crowd.
+        // Keep all other entries in their current cell and insertion order.
+        if (spatialEnemy.x === enemy.x && spatialEnemy.y === enemy.y) continue;
         spatialEnemy.x = enemy.x;
         spatialEnemy.y = enemy.y;
       }

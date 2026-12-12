@@ -1,5 +1,6 @@
 import type {InfiniteWorld} from './world/InfiniteWorld';
 import {identityRoleVisible} from './ActorIdentity';
+import {expandCorpseBounds} from './OriginalCreatureAnatomy';
 import {isAnatomicalBone} from './motion/AnatomicalFrost';
 import {getStaticColliderParts} from './StaticColliderParts';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -198,7 +199,7 @@ export class DeathRagdolls {
   model.freeze?.();
   const rootPosition=model.root.position.clone();
   model.root.updateMatrixWorld(true);
-  const preBounds=this.skinFloorBounds.setFromObject(model.root,true);
+  const preBounds=expandCorpseBounds(model.root,this.skinFloorBounds.makeEmpty());
   if(!preBounds.isEmpty()){
    const origin=this.supportRay.origin;
    origin.x=rootPosition.x;origin.y=rootPosition.y+.35;origin.z=rootPosition.z;
@@ -366,7 +367,7 @@ export class DeathRagdolls {
  }
  private skinSuspendedAboveSupport(r:RagdollRecord):boolean {
   r.model.root.updateMatrixWorld(true);
-  const bounds=this.skinFloorBounds.setFromObject(r.model.root,true);
+  const bounds=expandCorpseBounds(r.model.root,this.skinFloorBounds.makeEmpty());
   if(bounds.isEmpty())return false;
   const origin=this.supportRay.origin;
   origin.x=(bounds.min.x+bounds.max.x)*.5;origin.z=(bounds.min.z+bounds.max.z)*.5;
@@ -428,7 +429,7 @@ export class DeathRagdolls {
   r.anchor.set(first.x+r.anchorOffset.x,first.y,first.z+r.anchorOffset.y);
  }
  private cacheSupport(r:RagdollRecord){
-  r.model.root.updateMatrixWorld(true);const bounds=this.skinFloorBounds.setFromObject(r.model.root,true);
+  r.model.root.updateMatrixWorld(true);const bounds=expandCorpseBounds(r.model.root,this.skinFloorBounds.makeEmpty());
   if(bounds.isEmpty())r.support.copy(r.anchor).y-=.05;
   else {bounds.getCenter(r.support);r.support.y=bounds.min.y;}
   // Reach the deck even when the terminal skin is embedded, staying below overhead fixtures.
@@ -457,7 +458,7 @@ export class DeathRagdolls {
   if(floorY>r.rootPosition.y+.08)return false;
   this.retire(r,true);
   r.model.root.updateMatrixWorld(true);
-  const bounds=this.skinFloorBounds.setFromObject(r.model.root,true);
+  const bounds=expandCorpseBounds(r.model.root,this.skinFloorBounds.makeEmpty());
   const bottom=bounds.isEmpty()?r.anchor.y:bounds.min.y;
   const lift=floorY-bottom;
   if(lift>0){

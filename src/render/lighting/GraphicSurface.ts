@@ -78,12 +78,13 @@ uniform float graphicShadowPlane;
 // Four broad lit values. Soft transition zones and an analytic terminator
 // preserve movement continuity instead of hard quantization or screen noise.
 float graphicDiffuseRamp(float value) {
+  // The default ramp has no contribution from the four-band curve.
+  float bold = (.16 + .35 * smoothstep(.285, .315, value)
+    + .49 * smoothstep(.665, .695, value)) * smoothstep(0.0, .07, value);
+  if (graphicStrength == 1.) return bold;
   float band = .12 + .27 * smoothstep(.12, .27, value)
     + .31 * smoothstep(.42, .57, value) + .30 * smoothstep(.73, .89, value);
   float subtle = band * smoothstep(0.0, .09, value);
-  // Three clear values with narrow, stable transitions between plateaus.
-  float bold = (.16 + .35 * smoothstep(.285, .315, value)
-    + .49 * smoothstep(.665, .695, value)) * smoothstep(0.0, .07, value);
   return mix(subtle, bold, graphicStrength);
 }
 vec3 graphicDiffuseTint(float value) {
@@ -112,14 +113,20 @@ const safeNormalBegin = ShaderChunk.normal_fragment_begin
   .replace('normalize( cross( fdx, fdy ) )', 'graphicSafeNormalize( cross( fdx, fdy ), vec3( 0.0, 0.0, 1.0 ) )')
   .replace('normalize( vNormal )', 'graphicSafeNormalize( vNormal, vec3( 0.0, 0.0, 1.0 ) )');
 
-// Change angular diffuse response, not source light energy or shadow visibility.
-const directResponse = ShaderChunk.lights_physical_pars_fragment.replace(
+// Every direct GGX lobe and both indirect multiscatter lobes use the
+// same view angle and roughness. Leave clearcoat's separate sample alone.
+const physicalResponse = ShaderChunk.lights_physical_pars_fragment
+.replace('vec2 dfgV = texture2D( dfgLUT, vec2( material.roughness, dotNV ) ).rg;', 'vec2 dfgV = graphicViewDFG;')
+.replace(/(void computeMultiscattering[\s\S]*?)vec2 fab = texture2D\( dfgLUT, vec2\( roughness, dotNV \) \).rg;/,
+  '$1vec2 fab = graphicViewDFG;')
+.replace(
   'vec3 irradiance = dotNL * directLight.color;',
   `#ifndef USE_CLEARCOAT
     if (dotNL <= 0.0) return;
    #endif
    vec3 irradiance = dotNL * directLight.color;`,
-).replace(
+);
+const directResponse = physicalResponse.replace(
   'reflectedLight.directSpecular += irradiance * BRDF_GGX_Multiscatter( directLight.direction, geometryViewDir, geometryNormal, material );',
   `// Fast specular path for full-screen floor decks and rough matte architecture;
    // keeps tight GGX multiscatter on actors, brushed metal, glass and chitin props.
@@ -143,9 +150,8 @@ const directResponse = ShaderChunk.lights_physical_pars_fragment.replace(
   reflectedLight.directDiffuse += graphicIrradiance * BRDF_Lambert( material.diffuseContribution );`,
 );
 const directCall = 'if ( directLight.visible ) { RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }';
-// Keep Three's static indexing for the four aperture slots and any shadow
-// samplers. The rest of the pool has a single response and no sampler array.
-// One compact loop avoids inlining a complete physical BRDF per transient light.
+// Only point shadow samplers require constant indexing. Keep one physical
+// response for the four practicals and one diffuse response for the pool.
 const pointLoop = /#pragma unroll_loop_start\s*for \( int i = 0; i < NUM_POINT_LIGHTS; i \+\+ \) \{[\s\S]*?#pragma unroll_loop_end/;
 const minorPointResponse = /* glsl */ `
  if ( directLight.visible ) {
@@ -158,29 +164,44 @@ const minorPointResponse = /* glsl */ `
   }
  }
 `;
-function compactPointLoop(loop: string): string {
+function compactPointLoop(loop: string, poolResponse: string): string {
   if (!loop.includes(directCall)) return loop;
+  const practicals = loop.replace('#pragma unroll_loop_start', '').replace('#pragma unroll_loop_end', '')
+    .replace('NUM_POINT_LIGHTS', '4').replace('#if UNROLLED_LOOP_INDEX < 4', '#if 1')
+    .replace('roomFloorPracticalShapes[UNROLLED_LOOP_INDEX]', 'roomFloorPracticalShapes[i]')
+    .replaceAll('UNROLLED_LOOP_INDEX', '0');
   const fallback = loop.replace(directCall, `
     #if UNROLLED_LOOP_INDEX >= 4
-    ${minorPointResponse}
+    ${poolResponse}
     #else
     ${directCall}
     #endif`);
   return `
     #if NUM_POINT_LIGHTS > 4 && NUM_POINT_LIGHT_SHADOWS == 0
-    ${loop.replace('NUM_POINT_LIGHTS', '4')}
+    ${practicals}
     for (int slot = 4; slot < NUM_POINT_LIGHTS; ++slot) {
       pointLight = pointLights[slot];
       if (pointLight.color == vec3(0.0)) continue;
       vec3 delta = pointLight.position - geometryPosition;
       if (pointLight.distance > 0.0 && dot(delta, delta) > pointLight.distance * pointLight.distance * 1.0001) continue;
+      #ifndef USE_CLEARCOAT
+        if (dot(delta, geometryNormal) < -0.0001) continue;
+      #endif
       getPointLightInfo(pointLight, geometryPosition, directLight);
-      ${minorPointResponse}
+      ${poolResponse}
     }
     #else
     ${fallback}
     #endif
   `;
+}
+function litSurface(source: string, graphic: boolean): string {
+  return 'vec2 graphicViewDFG;\n' + source
+      .replace('#include <lights_physical_pars_fragment>', graphic ? directResponse : physicalResponse)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        vec3 graphicView = isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition);
+        graphicViewDFG = texture2D(dfgLUT, vec2(material.roughness, saturate(dot(normal, graphicView)))).rg;`)
+      .replace(pointLoop, loop => compactPointLoop(loop, graphic ? minorPointResponse : directCall));
 }
 const mapResponse = ShaderChunk.map_fragment
   .replace('diffuseColor *= sampledDiffuseColor;', `
@@ -223,8 +244,21 @@ const normals = ShaderChunk.normal_fragment_maps.replace(
  * No textures, render targets or disposal obligations are introduced.
  */
 export function patchGraphicSurface(material: MeshStandardMaterial): void {
-  if (installed.has(material) || material.transparent || material.userData.authoredActorFinish) return;
+  if (installed.has(material) || material.transparent) return;
   const key = material.customProgramCacheKey();
+  if (material.userData.authoredActorFinish) {
+    // These meshes keep the full physical response for every light.
+    if (key.includes(':physical-light-loop')) return;
+    installed.add(material);
+    const previous = material.onBeforeCompile;
+    material.onBeforeCompile = (shader, renderer) => {
+      previous.call(material, shader, renderer);
+      shader.fragmentShader = litSurface(shader.fragmentShader, false);
+    };
+    material.customProgramCacheKey = () => key + ':physical-light-loop';
+    material.needsUpdate = true;
+    return;
+  }
   // Retained preparation proxies copy an already-patched hook and cache key.
   if (key.includes(':graphic-surface-v5') || key.includes(':graphic-surface-hero19')) return;
   installed.add(material);
@@ -255,18 +289,16 @@ const float graphicMarine = ${marine}.0;
       graphicNormalGain: normalGain,
       graphicStrength: strength, graphicActorBase: actorBase, graphicShadowPlane: shadowPlane,
     });
-    shader.fragmentShader = kind + declarations + shader.fragmentShader
+    shader.fragmentShader = kind + declarations + litSurface(shader.fragmentShader, true)
       .replace('#include <map_fragment>', authoredMapResponse)
       .replace('#include <normal_fragment_begin>', safeNormalBegin)
       .replace('#include <normal_fragment_maps>', normals)
-      .replace('#include <lights_physical_pars_fragment>', directResponse)
       .replace('float deckGrain=', 'float deckGrain=0.0;if(graphicEnabled*graphicStrength<.99)deckGrain=')
       .replace('float deckScratchPatch=', 'float deckScratchPatch=0.0;if(graphicEnabled*graphicStrength<.99)deckScratchPatch=')
       .replace('float deckScratch=', 'float deckScratch=0.0;if(graphicEnabled*graphicStrength<.99)deckScratch=')
       .replace('deckGrain*roomFloorPattern.w', 'deckGrain*roomFloorPattern.w*mix(1.0,.55,graphicEnabled*graphicStrength)')
       .replace('vec3(.002,.0023,.0023)*deckScratch', 'vec3(.002,.0023,.0023)*deckScratch*mix(1.0,.55,graphicEnabled*graphicStrength)')
       .replace('deckGrain*.008', 'deckGrain*.008*mix(1.0,.55,graphicEnabled*graphicStrength)')
-      .replace(pointLoop, compactPointLoop)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float graphicRoughnessFloor = mix(.14, .22, graphicSurfaceKind.y);
         graphicRoughnessFloor = mix(graphicRoughnessFloor, .56, graphicSurfaceKind.x);

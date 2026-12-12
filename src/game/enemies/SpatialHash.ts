@@ -15,7 +15,7 @@ const MUTATED_ID_ERROR =
 export class SpatialHash<T extends SpatialItem> {
   readonly #cellSize: number;
   readonly #entries = new Map<string, Entry<T>>();
-  readonly #cells = new Map<number, Set<string>>();
+  readonly #cells = new Map<number, Set<Entry<T>>>();
   #identityIds = new WeakMap<T, string>();
   #nextOrder = 0;
 
@@ -41,27 +41,31 @@ export class SpatialHash<T extends SpatialItem> {
     const existing = this.#entries.get(item.id);
     const cellKey = this.#cellKey(item.x, item.y);
     if (existing) {
-      if(existing.cellKey!==cellKey)this.#removeFromCell(item.id, existing.cellKey);
-      if (existing.item !== item) this.#identityIds.delete(existing.item);
-      existing.item = item;
-      const changedCell=existing.cellKey!==cellKey;
-      existing.cellKey = cellKey;
+      if (existing.item !== item) {
+        this.#identityIds.delete(existing.item);
+        existing.item = item;
+        this.#identityIds.set(item, item.id);
+      }
+      if (existing.cellKey !== cellKey) {
+        this.#removeFromCell(existing);
+        existing.cellKey = cellKey;
+        this.#addToCell(existing);
+      }
       existing.x = item.x;
       existing.y = item.y;
-      this.#identityIds.set(item, item.id);
-      if(changedCell)this.#addToCell(item.id, cellKey);
       return;
     }
 
-    this.#entries.set(item.id, {
+    const entry = {
       item,
       cellKey,
       x: item.x,
       y: item.y,
       order: this.#nextOrder++,
-    });
+    };
+    this.#entries.set(item.id, entry);
     this.#identityIds.set(item, item.id);
-    this.#addToCell(item.id, cellKey);
+    this.#addToCell(entry);
   }
 
   /** Re-indexes the item's current finite coordinates. */
@@ -77,7 +81,7 @@ export class SpatialHash<T extends SpatialItem> {
     const entry = this.#entries.get(id);
     if (!entry) return;
 
-    this.#removeFromCell(id, entry.cellKey);
+    this.#removeFromCell(entry);
     this.#entries.delete(id);
     this.#identityIds.delete(entry.item);
   }
@@ -97,26 +101,24 @@ export class SpatialHash<T extends SpatialItem> {
     const minCellY = Math.floor((y - radius) / this.#cellSize);
     const maxCellY = Math.floor((y + radius) / this.#cellSize);
     const cellCount = (maxCellX - minCellX + 1) * (maxCellY - minCellY + 1);
-    const candidateIds = new Set<string>();
+    // Each entry occupies exactly one cell. Preserve the public query's
+    // insertion ordering even when a replacement reuses the same id.
+    const candidates: Entry<T>[] = [];
 
     if (!Number.isSafeInteger(cellCount) || cellCount > this.#cells.size * 4 + 16) {
-      for (const id of this.#entries.keys()) candidateIds.add(id);
+      for (const entry of this.#entries.values()) candidates.push(entry);
     } else {
       for (let cellX = minCellX; cellX <= maxCellX; cellX += 1) {
         for (let cellY = minCellY; cellY <= maxCellY; cellY += 1) {
           const cell = this.#cells.get(cellNum(cellX,cellY));
           if (!cell) continue;
-          for (const id of cell) candidateIds.add(id);
+          for (const entry of cell) candidates.push(entry);
         }
       }
     }
 
-    return [...candidateIds]
-      .map((id) => this.#entries.get(id))
-      .filter((entry): entry is Entry<T> => {
-        if (!entry) return false;
-        return Math.hypot(entry.x - x, entry.y - y) <= radius;
-      })
+    return candidates
+      .filter(entry => Math.hypot(entry.x - x, entry.y - y) <= radius)
       .sort((left, right) => left.order - right.order)
       .map(({ item }) => item);
   }
@@ -126,15 +128,17 @@ export class SpatialHash<T extends SpatialItem> {
     out.length=0;
     if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(radius)||radius<0)return out;
     const rr=radius*radius;
-    const cells=(Math.floor((x+radius)/this.#cellSize)-Math.floor((x-radius)/this.#cellSize)+1)*(Math.floor((y+radius)/this.#cellSize)-Math.floor((y-radius)/this.#cellSize)+1);
+    const minX=Math.floor((x-radius)/this.#cellSize),maxX=Math.floor((x+radius)/this.#cellSize);
+    const minY=Math.floor((y-radius)/this.#cellSize),maxY=Math.floor((y+radius)/this.#cellSize);
+    const cells=(maxX-minX+1)*(maxY-minY+1);
     if(!Number.isSafeInteger(cells)||cells>this.#cells.size*4+16){
       for(const entry of this.#entries.values())if((entry.x-x)**2+(entry.y-y)**2<=rr)out.push(entry.item);
       return out;
     }
-    for(let cx=Math.floor((x-radius)/this.#cellSize);cx<=Math.floor((x+radius)/this.#cellSize);cx++){
-      for(let cy=Math.floor((y-radius)/this.#cellSize);cy<=Math.floor((y+radius)/this.#cellSize);cy++){
+    for(let cx=minX;cx<=maxX;cx++){
+      for(let cy=minY;cy<=maxY;cy++){
         const cell=this.#cells.get(cellNum(cx,cy));if(!cell)continue;
-        for(const id of cell){const entry=this.#entries.get(id)!;if((entry.x-x)**2+(entry.y-y)**2<=rr)out.push(entry.item);}
+        for(const entry of cell)if((entry.x-x)**2+(entry.y-y)**2<=rr)out.push(entry.item);
       }
     }
     return out;
@@ -160,19 +164,21 @@ export class SpatialHash<T extends SpatialItem> {
     return cellNum(Math.floor(x / this.#cellSize),Math.floor(y / this.#cellSize));
   }
 
-  #addToCell(id: string, cellKey: number): void {
+  #addToCell(entry: Entry<T>): void {
+    const cellKey = entry.cellKey;
     let cell = this.#cells.get(cellKey);
     if (!cell) {
-      cell = new Set<string>();
+      cell = new Set<Entry<T>>();
       this.#cells.set(cellKey, cell);
     }
-    cell.add(id);
+    cell.add(entry);
   }
 
-  #removeFromCell(id: string, cellKey: number): void {
+  #removeFromCell(entry: Entry<T>): void {
+    const cellKey = entry.cellKey;
     const cell = this.#cells.get(cellKey);
     if (!cell) return;
-    cell.delete(id);
+    cell.delete(entry);
     if (cell.size === 0) this.#cells.delete(cellKey);
   }
 }

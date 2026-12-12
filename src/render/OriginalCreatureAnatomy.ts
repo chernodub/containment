@@ -187,15 +187,19 @@ function fitSkinBounds(mesh: T.SkinnedMesh, bounds: T.Box3, sphere?: T.Sphere): 
   }
 }
 
-/** As with Box3.expandByObject(mesh, true), include any attachments. For a
- * leaf skin reuse the current palette instead of rebuilding it per vertex. */
-export function expandCorpseBounds(mesh: T.SkinnedMesh, bounds: T.Box3): void {
-  if (mesh.children.length || !mesh.geometry.hasAttribute('position')) {
-    bounds.expandByObject(mesh, true);
-    return;
+/** Match Box3.expandByObject(root, true), including hidden attachments. Reuse
+ * the bone palette even when the caller starts at the ragdoll's group. */
+export function expandCorpseBounds(root: T.Object3D, bounds: T.Box3): T.Box3 {
+  if (root instanceof T.SkinnedMesh && root.geometry.hasAttribute('position')) {
+    root.updateWorldMatrix(false, false);
+    fitSkinBounds(root, bounds);
+  } else if ('geometry' in root) {
+    return bounds.expandByObject(root, true);
+  } else {
+    root.updateWorldMatrix(false, false);
   }
-  mesh.updateWorldMatrix(false, false);
-  fitSkinBounds(mesh, bounds);
+  for (const child of root.children) expandCorpseBounds(child, bounds);
+  return bounds;
 }
 
 function select(skin: CreatureSkin, rank: Rank, force = false): void {
