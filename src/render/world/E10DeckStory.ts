@@ -1,3 +1,4 @@
+import {paintInteriorDeck} from './InteriorDeckPaint';
 import {paintDeckIdentity} from './DeckIdentity';
 import * as T from 'three';
 import {paintFightingDeck,paintDeckWetMask,clipFightingDeck} from './FightingDeck';
@@ -22,6 +23,7 @@ export function buildDeckStory(t: RoomTemplate, atlas: T.Texture): { high: T.Can
   if(plan){
     context.save();context.globalAlpha=.55;context.scale(1024/(width*32),1024/(depth*32));
     context.translate(-minX*32,-minZ*32);
+    paintInteriorDeck(context,t,plan);
     paintDeckIdentity(context,t);
     paintFightingDeck(context,t,plan.arena);
     context.restore();

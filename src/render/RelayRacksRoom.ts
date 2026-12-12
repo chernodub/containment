@@ -59,7 +59,9 @@ export function relayRacksRoom(includeShell=true,template?:RoomTemplate):T.Group
  }
  for(const [i,r]of (template?.obstacles??RELAY_RACKS_FOOTPRINTS).entries()){
   const g=group(`relay-fixture-${i}`),x=r.x+r.width/2,z=r.y+r.height/2;
-  if(template&&(i===4||i===6))markKitFallback(g);
+  // The room kit covers all four perimeter racks, both optical banks and
+  // the south cabinet. Retire each complete assembly, including nested trays.
+  if(template)markKitFallback(g);
   // Author one 170-unit rack assembly, then fit its complete frame (not just
   // a low collision base) along the wall-connected cooling bank.
   const isRack=i<4||!!template&&(i===4||i===6),depthScale=isRack?r.height/170:1;

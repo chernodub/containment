@@ -112,6 +112,9 @@ export function addConstructionLanguage(
     if(length<.7)continue;
     const tx=dx/length,tz=dz/length,nx=tz*winding,nz=-tx*winding,angle=-Math.atan2(dz,dx);
     const rear=(a.y+b.y)/64<h*.2,height=rear?environment==='cargo'?3.0:2.25:profile.height;
+    // Steel uprights project above the dark wall skin. Leave a real step at
+    // repeated tops, including on the low modules adjoining the kit bulkheads.
+    const backingHeight=height-.015;
     const wall=(mat:T.Material,t:number,y:number,span:number,thick:number,depth:number,out=.22)=>{
       // Thin trim is structural stock; only the dominant panel receives a bevel.
       const g=span>3&&thick>1&&depth>.10?industrialBoxGeometry(span,thick,depth):new T.BoxGeometry(span,thick,depth);
@@ -125,12 +128,12 @@ export function addConstructionLanguage(
         wall(m.steel,t+.08,height/2,.10,height,.19,.18);
         if(rear){wall(m.dark,t+span*.56,1.15,span*.56,.68,.05,.23);wall(m.paint,t+span*.56,1.15,span*.47,.52,.05,.195);}
       }else if(environment==='communications'){
-        wall(m.dark,t+span/2,height/2,span,height,.18,.29);
+        wall(m.dark,t+span/2,backingHeight/2,span,backingHeight,.18,.29);
         wall(m.steel,t+.12,height/2,.16,height,.23,.18);
         for(let rail=0;rail<3;rail++)wall(rail===1?m.paint:m.steel,t+span/2,.19+rail*.13,span,.055,.12,.16);
         if(rear)for(let slat=0;slat<4;slat++)wall(m.paint,t+span*.5,.94+slat*.22,span*.67,.045,.06,.17);
       }else if(environment==='infested'){
-        wall(m.dark,t+span/2,height/2,span,height,.18,.29);
+        wall(m.dark,t+span/2,backingHeight/2,span,backingHeight,.18,.29);
         // Consumption is authored below as connected machine-to-hull webs.
       }else if(environment==='cryogenics'){
         wall(m.paint,t+span/2,height*.52,span*.94,height*.90,.14,.30);
@@ -143,11 +146,11 @@ export function addConstructionLanguage(
         for(const end of [.16,span-.16])wall(m.paint,t+end,height*.5,.22,height*.94,.17,.16);
         wall(m.paint,t+span/2,.21,span*.75,.07,.13,.16);
       }else if(environment==='cargo'){
-        wall(m.dark,t+span/2,height/2,span,height,.16,.34);
+        wall(m.dark,t+span/2,backingHeight/2,span,backingHeight,.16,.34);
         for(const end of [.16,.51])wall(m.steel,t+end,height*.5,.18,height,.24,.20);
         for(const y of [.19,height-.12])wall(m.paint,t+span/2,y,span,.12,.24,.19);
       }else if(environment==='engineering'){
-        wall(m.dark,t+span/2,height/2,span,height,.20,.35);
+        wall(m.dark,t+span/2,backingHeight/2,span,backingHeight,.20,.35);
         wall(m.steel,t+.15,height/2,.24,height,.27,.20);
         for(const y of [.24,.48,height-.16])wall(m.steel,t+span*.54,y,span*.86,.10,.18,.18);
         if(rear)for(let slot=0;slot<3;slot++)wall(m.paint,t+span*.54,1.04+slot*.18,span*.64,.075,.08,.17);
@@ -161,7 +164,7 @@ export function addConstructionLanguage(
         for(const y of [.19,height-.13])wall(m.steel,t+span*.5,y,span*.92,.055,.09,.18);
         if(rear)wall(m.dark,t+span*.53,1.25,span*.70,.90,.04,.25);
       }else{
-        wall(m.dark,t+span/2,height/2,span,height,.22,.38);
+        wall(m.dark,t+span/2,backingHeight/2,span,backingHeight,.22,.38);
         for(const end of [.18,.58])wall(m.steel,t+end,height/2,.24,height,.30,.20);
         wall(m.paint,t+span/2,.23,span*.87,.16,.17,.23);
         if(rear)wall(m.steel,t+span*.53,height-.13,span*.90,.19,.24,.21);

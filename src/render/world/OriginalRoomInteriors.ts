@@ -17,7 +17,6 @@ import {p11HabitationPlacements} from './P11HabitationPlacements';
 import {p11InfestedPlacements} from './P11InfestedPlacements';
 import * as T from 'three';
 import type { RoomTemplate } from '../../game/roguelike/types';
-import { SHIP_ARCHITECTURE_PLANS } from '../../game/roguelike/shipArchitectureLayouts';
 import { shipInteriorFurnishings } from '../../game/roguelike/shipInteriorFurnishings';
 import { disposeModel } from '../meshParts';
 import { retireRoomModels } from '../RoomModelCache';
@@ -26,7 +25,7 @@ import { loadDeckSurfaces } from './E10DeckSurfaces';
 import { addCeilingServices } from './E10CeilingServices';
 import { INTERIOR_PROFILES, INTERIOR_WALL_FINISHES } from './RoomInteriorProfiles';
 function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
-    const instances: OriginalKitInstance[] = [], id = t.id, plan = SHIP_ARCHITECTURE_PLANS[id as keyof typeof SHIP_ARCHITECTURE_PLANS];
+    const instances: OriginalKitInstance[] = [], id = t.id;
     const matrix = (x: number, y: number, z: number, angle: number, sx = 1, sy = 1, sz = 1) => new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), angle), new T.Vector3(sx, sy, sz));
     for (const furnishing of shipInteriorFurnishings(t)) {
         if (room41ReplacesFurnishing(t, furnishing.x, furnishing.z)) continue;
@@ -79,20 +78,6 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
             continue;
         const nx = dz / length, nz = -dx / length, angle = -Math.atan2(dz, dx), x = (p.x + q.x) / 64, z = (p.y + q.y) / 64;
         addWall(x + nx * .375, z + nz * .375, length, .75, angle, dx < 0, 'Hull / manufactured cap, baseboard and source strip');
-    }
-    const solids = [hull, ...t.voids ?? [], ...t.obstacles.map(r => [{ x: r.x, y: r.y }, { x: r.x + r.width, y: r.y }, { x: r.x + r.width, y: r.y + r.height }, { x: r.x, y: r.y + r.height }])];
-    const touchesConstruction = (p: {
-        x: number;
-        y: number;
-    }) => solids.some(polygon => polygon.some((a, i) => {
-        const b = polygon[(i + 1) % polygon.length], dx = b.x - a.x, dz = b.y - a.y, length = dx * dx + dz * dz;
-        const f = length ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dz) / length)) : 0;
-        return Math.hypot(p.x - a.x - dx * f, p.y - a.y - dz * f) < 4;
-    }));
-    const openings = plan?.apertures ?? plan?.openings.filter(o => touchesConstruction(o.from) || touchesConstruction(o.to)) ?? [];
-    for (const opening of openings) {
-        const p = opening.from, q = opening.to, dx = (q.x - p.x) / 32, dz = (q.y - p.y) / 32, length = Math.hypot(dx, dz);
-        instances.push({ pack: 'structure', asset: 'door-threshold', matrix: matrix((p.x + q.x) / 64, -.025, (p.y + q.y) / 64, -Math.atan2(dz, dx), length / 4.5, 1, 1), purpose: 'Flush manufactured doorway threshold', castShadow: false });
     }
     instances.push(...p11InfestedPlacements(id), ...p11HabitationPlacements(id), ...p11ControlPlacements(id),
         ...p11CargoPlacements(id), ...p11MaintenancePlacements(id), ...p11ServicePlacements(t));

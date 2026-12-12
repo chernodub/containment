@@ -1,4 +1,4 @@
-import {markKitFallback} from './world/surfaceDepthLayers';
+import {interiorDeckHeight, markKitFallback, MIN_COPLANAR_SEPARATION_M} from './world/surfaceDepthLayers';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {Point,RoomTemplate} from '../game/roguelike/types';
@@ -54,9 +54,10 @@ export function act4Architecture(id:string,t:Plan,palette?:Palette,activePlan?:S
  }
  // Doorway seams and airlock sills coincide with authored openings. Interrupted
  // shoulders mark their function while leaving the central combat plane quiet.
+ const shoulderTop=interiorDeckHeight(id)+MIN_COPLANAR_SEPARATION_M;
  for(const o of plan.openings){
   const dx=o.to.x-o.from.x,dz=o.to.y-o.from.y,len=Math.hypot(dx,dz),angle=-Math.atan2(dz,dx);
-  for(const f of[.12,.88])box('threshold-shoulder',(o.from.x+dx*f)/32,.006,(o.from.y+dz*f)/32,Math.min(24,len*.12)/32,.004,.045,own.edge,angle);
+  for(const f of[.12,.88])box('threshold-shoulder',(o.from.x+dx*f)/32,shoulderTop/2,(o.from.y+dz*f)/32,Math.min(24,len*.12)/32,shoulderTop,.045,own.edge,angle);
  }
  if(id==='swarm-junction'){
   // Fibres cling to the former ventilation gallery's inward faces and seams;

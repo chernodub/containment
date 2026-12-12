@@ -3,7 +3,7 @@ import {clearPolygonTopology} from '../game/world/polygonGeometry';
 import * as T from 'three';
 import {box,rod} from './meshParts';
 import {safetyInterlockEntries,safetyInterlockEntryPoint} from './SafetyInterlockBlockout';
-import {applySurfacePolygonOffset} from './world/surfaceDepthLayers';
+import {applyFlushFinish} from './world/surfaceDepthLayers';
 
 /** Room12 only: flush deck finish and outboard insulation, never new collision. */
 export function safetyInterlockArchitecture(parent:T.Group,w:number,h:number,template?:RoomTemplate){
@@ -12,7 +12,7 @@ export function safetyInterlockArchitecture(parent:T.Group,w:number,h:number,tem
   const m=new T.MeshStandardMaterial({color,metalness,roughness});m.name=`room12-shell-${name}`;m.userData.actorMaterial=true;return m;
  };
  const ceramic=material('ceramic',0xaaa48e,.08,.86),metal=material('steel',0x354246,.55,.72),copper=material('copper',0x624633,.65,.55),orange=material('worn-safety',0x946044,.15,.9),dark=material('recess',0x172123,.1,.95);
- applySurfacePolygonOffset(orange,'flushOverlay');
+ applyFlushFinish(orange,'flushOverlay');
  // These room-owned pieces are static. The existing batcher preserves their
  // names, parent resource boundaries and original collider parts before mood hooks.
  const b=(name:string,x:number,y:number,z:number,width:number,height:number,depth:number,m:T.Material)=>{const mesh=box(shell,x,y,z,width,height,depth,m,.025);mesh.name=name;mesh.userData.bakedEnvironment=true;return mesh;};

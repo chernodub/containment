@@ -10,7 +10,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 import {applyInteriorCutaway,registerOriginalInteriorCutaways,type InteriorCutaway} from './OriginalInteriorCutaways';
-import {applySurfacePolygonOffset,type SurfacePolygonOffsetTier} from './surfaceDepthLayers';
+import {applyFlushFinish,type SurfacePolygonOffsetTier} from './surfaceDepthLayers';
 
 export type OriginalKitPack = 'p11-room41-containment-annulus' | 'p11-room41-diagnostic-gallery' | 'p11-room41-infested-workshop' | 'p11-room41-overload-floor' | 'p11-room41-relay-racks' | 'p11-room41-safety-interlock-station' | 'p11-room41-service-shaft-landing' | 'p11-room41-transmission-chamber' | 'p11-room41-awakening-bay' | 'p11-room41-passenger-vault' | 'p11-room41-residential-gallery' | 'p11-room41-communal-atrium' | 'p11-room41-crew-checkpoint' | 'p11-room41-armory' | 'p11-room41-freight-hold' | 'p11-room41-breached-loading-bay' | 'p11-room40-manual' | 'p11-room40-coolant' | 'p11-room40-swarm' | 'p11-room40-shielding' | 'p11-room14' | 'clinical' | 'security' | 'industrial' | 'structure' | 'p11-comms' | 'p11-habitation' | 'p11-infested' | 'p11-reactor' | 'p11-control' | 'p11-clinical-security' | 'p11-cargo' | 'p11-service' | 'p11-maintenance' | 'p11-incidents' | 'p11-brood' | 'p11-inc13-awakening' | 'p11-inc13-residential' | 'p11-inc13-coolant' | 'p11-inc13-workshop' | 'p11-inc13-manual';
 
@@ -223,6 +223,18 @@ function crushFreightCorner(geometry: T.BufferGeometry): void {
   // normalized-byte attribute quantizes small bevel face areas to zero.
 }
 
+// The ship and room packs share a small set of finish roles. Resolve joins
+// between casings and their trim consistently before the parts are batched.
+function finishTier(name: string): SurfacePolygonOffsetTier {
+  if (name === 'p11-screen' || name.endsWith('-emissive')) return 'recessedDisplay';
+  if (name === 'e9-cyan' || name === 'e9-yellow') return 'thresholdTrim';
+  if (name === 'e9-trim' || name.endsWith('-painted')) return 'interiorDeckSkin';
+  if (name === 'p11-tint' || name === 'e9-ceramic' || name.endsWith('-metal')) return 'flushOverlay';
+  if (name === 'e9-dark' || name.endsWith('-polymer')) return 'baseDeck';
+  if (name === 'e9-body') return 'recessedShell';
+  return 'defaultSurface';
+}
+
 /** Build room-owned stock-PBR batches, preserving native origins and baked AO.
  * Source graphs, immutable source buffers and source materials remain untouched.
  * Dispose the returned group with disposeModel; retire borrowed sources separately. */
@@ -333,12 +345,8 @@ export function buildOriginalShipKit(
             }
             ownedMaterials.add(material); material.emissiveIntensity *= instance.emissionGain ?? 1; material.name = finish; material.vertexColors = true;
             material.userData.actorMaterial = true; material.userData.originalShipKitFinish = finish;
-            const offsetTier: SurfacePolygonOffsetTier = finish === 'p11-screen' ? 'recessedDisplay'
-              : finish === 'e9-yellow' ? 'interiorDeckSkin'
-              : finish === 'p11-tint' ? 'flushOverlay'
-              : 'defaultSurface';
             material.userData.renderLocalSurface = true;
-            applySurfacePolygonOffset(material, offsetTier);
+            applyFlushFinish(material, finishTier(finish));
             if (finish === 'brood-lantern' || finish === 'brood-pod-glow') {
               const previous = material.onBeforeCompile, key = material.customProgramCacheKey();
               const pod = finish === 'brood-pod-glow';

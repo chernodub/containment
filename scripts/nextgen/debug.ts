@@ -51,7 +51,7 @@ export type PresentationDebug = {
 /** Legacy fallback group names that OriginalRoomInteriors hides once the kit is ready. */
 const LEGACY_FALLBACK_NAMES=new Set(['l8-equipment','residential-gallery-equipment-fallback','act1-obstacle-fallbacks','act3-obstacle-fallbacks','act4-obstacle-fallbacks','breached-bay-obstacle-fallbacks','inc13-return-expansion-vessel']);
 const COPLANAR_EPSILON_M=0.0035,PRIMITIVE_VERTEX_LIMIT=512,PAIR_LIMIT=200,FOOTPRINT_MIN=1e-4;
-type StabilityFace={axis:number;sign:number;coord:number;min:[number,number];max:[number,number];material:T.Material;offset:number;owner:string};
+type StabilityFace={axis:number;sign:number;coord:number;min:[number,number];max:[number,number];material:T.Material;factor:number;units:number;owner:string};
 const materialsOf=(mesh:T.Mesh)=>Array.isArray(mesh.material)?mesh.material:[mesh.material];
 const isOpaque=(m:T.Material)=>m.visible&&!m.transparent&&(m.opacity??1)>=0.99&&m.depthWrite&&m.colorWrite;
 const label=(o:T.Object3D)=>o.name||`${o.type}#${o.id}`;
@@ -63,7 +63,8 @@ function inspectMapStability(world:T.Object3D|undefined,roomId:string,kitState:s
  let skippedComplex=0;
  const addFaces=(material:T.Material,matrix:T.Matrix4,owner:string)=>{
   box.copy(local).applyMatrix4(matrix);if(box.isEmpty())return;
-  const offset=material.polygonOffset?material.polygonOffsetFactor:0;
+  const factor=material.polygonOffset?material.polygonOffsetFactor:0;
+  const units=material.polygonOffset?material.polygonOffsetUnits:0;
   for(let axis=0;axis<3;axis++){
    const u=(axis+1)%3,v=(axis+2)%3;
    const min:[number,number]=[box.min.getComponent(u),box.min.getComponent(v)],max:[number,number]=[box.max.getComponent(u),box.max.getComponent(v)];
@@ -72,7 +73,7 @@ function inspectMapStability(world:T.Object3D|undefined,roomId:string,kitState:s
     const coord=sign>0?box.max.getComponent(axis):box.min.getComponent(axis);
     // Floor undersides are never seen from the gameplay camera.
     if(axis===1&&sign<0&&coord<=0.05)continue;
-    faces[axis*2+(sign>0?0:1)].push({axis,sign,coord,min,max,material,offset,owner});
+    faces[axis*2+(sign>0?0:1)].push({axis,sign,coord,min,max,material,factor,units,owner});
    }
   }
  };
@@ -107,7 +108,7 @@ function inspectMapStability(world:T.Object3D|undefined,roomId:string,kitState:s
    const a=bucket[i];
    for(let j=i+1;j<bucket.length&&bucket[j].coord-a.coord<COPLANAR_EPSILON_M;j++){
     const b=bucket[j];
-    if(a.material===b.material||a.offset!==b.offset)continue;
+    if(a.material===b.material||a.factor!==b.factor||a.units!==b.units)continue;
     if(Math.min(a.max[0],b.max[0])-Math.max(a.min[0],b.min[0])<FOOTPRINT_MIN||Math.min(a.max[1],b.max[1])-Math.max(a.min[1],b.min[1])<FOOTPRINT_MIN)continue;
     coplanarDifferentMaterialPairs.push({a:a.owner,b:b.owner,materials:[a.material.name||a.material.type,b.material.name||b.material.type],axis:(['x','y','z'] as const)[a.axis],normalSign:a.sign,separation:+(b.coord-a.coord).toFixed(5)});
     if(coplanarDifferentMaterialPairs.length>=PAIR_LIMIT)break;

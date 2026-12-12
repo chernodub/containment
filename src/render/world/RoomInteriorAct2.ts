@@ -2,7 +2,7 @@ import * as T from 'three';
 import type {Point} from '../../game/roguelike/types';
 import type {ShipPlan} from '../../game/roguelike/shipArchitecturePlan';
 import type {InteriorProfile} from './RoomInteriorProfiles';
-import type {InteriorDeckChart} from './InteriorDeckGeometry';
+import type {InteriorDeckPaint} from './InteriorDeckPaint';
 
 /** Direction for retained machinery; this module does not activate any room. */
 export const ACT2_INTERIOR_PROFILES: Record<string, InteriorProfile> = {
@@ -44,10 +44,10 @@ const rect = (x: number, y: number, width: number, height: number): Point[] => [
   {x, y}, {x: x + width, y}, {x: x + width, y: y + height}, {x, y: y + height},
 ];
 
-/** Quiet, flush, room-specific engineering diagrams. Exact deck intersections
- * are owned by the supplied chart; no inlay can bridge a void or machine base. */
+/** Quiet, flush, room-specific engineering diagrams. The receiving deck
+ * clips the complete diagram at voids and machine bases. */
 export function buildAct2InteriorInlay(
-  id: string, plan: ShipPlan, chart: InteriorDeckChart, base: T.Color, trim: T.Color,
+  id: string, plan: ShipPlan, chart: InteriorDeckPaint, base: T.Color, trim: T.Color,
 ): boolean {
   if (!Object.hasOwn(ACT2_INTERIOR_PROFILES, id)) return false;
   const a = plan.arena;
@@ -55,24 +55,24 @@ export function buildAct2InteriorInlay(
   const recess = base.clone().multiplyScalar(.84);
   const faint = base.clone().lerp(trim, .07);
   const at = (x: number, y: number): Point => ({x: a.x + x, y: a.y + y});
-  const line = (points: readonly (readonly [number, number])[], width: number, color = ink, y = .018) => {
-    for (let i = 1; i < points.length; i++) chart.strip(at(...points[i - 1]), at(...points[i]), width, color, y);
+  const line = (points: readonly (readonly [number, number])[], width: number, color = ink) => {
+    for (let i = 1; i < points.length; i++) chart.strip(at(...points[i - 1]), at(...points[i]), width, color);
   };
   const plate = (x: number, y: number, width: number, height: number, color = recess) =>
-    chart.polygon(rect(a.x + x, a.y + y, width, height), color, .016);
+    chart.polygon(rect(a.x + x, a.y + y, width, height), color);
   const arc = (x: number, y: number, radius: number, start: number, end: number, width: number, color = ink) => {
     const steps = Math.max(3, Math.ceil(Math.abs(end - start) * radius / 23));
     for (let i = 0; i < steps; i++) {
       const p = start + (end - start) * i / steps, q = start + (end - start) * (i + 1) / steps;
-      chart.strip(at(x + radius * Math.cos(p), y + radius * Math.sin(p)), at(x + radius * Math.cos(q), y + radius * Math.sin(q)), width, color, .018);
+      chart.strip(at(x + radius * Math.cos(p), y + radius * Math.sin(p)), at(x + radius * Math.cos(q), y + radius * Math.sin(q)), width, color);
     }
   };
 
   if (id === 'safety-interlock-station') {
     // Two staggered mechanical latches feed one closed authorization circuit.
     // A solid socket and an open keyway distinguish the two sequence stages.
-    line([[-206, -76], [-136, -76], [-136, -30], [-66, -30], [-66, 30], [42, 30], [42, 76], [206, 76]], 7, recess, .016);
-    line([[-206, -76], [-136, -76], [-136, -30], [-66, -30], [-66, 30], [42, 30], [42, 76], [206, 76]], 2.5, ink, .019);
+    line([[-206, -76], [-136, -76], [-136, -30], [-66, -30], [-66, 30], [42, 30], [42, 76], [206, 76]], 7, recess);
+    line([[-206, -76], [-136, -76], [-136, -30], [-66, -30], [-66, 30], [42, 30], [42, 76], [206, 76]], 2.5, ink);
     for (const [x, y] of [[-118, -76], [118, 76]]) {
       plate(x - 27, y - 22, 54, 44);
       line([[x - 20, y - 15], [x + 20, y - 15], [x + 20, y + 15], [x - 20, y + 15], [x - 20, y - 15]], 3, faint);
@@ -82,8 +82,8 @@ export function buildAct2InteriorInlay(
     line([[58, -28], [80, -28], [80, 14]], 4, faint);
   } else if (id === 'coolant-plant') {
     // A pump inspection loop returns through a broad inset drain mouth.
-    line([[-210, -66], [-116, -66], [-116, -96], [116, -96], [116, -66], [210, -66]], 11, recess, .016);
-    line([[-210, 66], [-116, 66], [-116, 96], [116, 96], [116, 66], [210, 66]], 11, recess, .016);
+    line([[-210, -66], [-116, -66], [-116, -96], [116, -96], [116, -66], [210, -66]], 11, recess);
+    line([[-210, 66], [-116, 66], [-116, 96], [116, 96], [116, 66], [210, 66]], 11, recess);
     for (const x of [-116, 116]) {
       arc(x, 0, 39, Math.PI * .65, Math.PI * 2.35, 5, ink);
       line([[x - 14, -11], [x + 14, 0], [x - 14, 11]], 4, faint);
@@ -95,7 +95,7 @@ export function buildAct2InteriorInlay(
     // Three broad, dogleg anti-slip treads identify the lift transfer apron.
     // Their interrupted middle leaves the marine on a calm material field.
     for (const y of [-86, -22, 42]) {
-      chart.polygon([at(-114, y), at(54, y), at(78, y + 18), at(114, y + 18), at(114, y + 30), at(72, y + 30), at(48, y + 12), at(-114, y + 12)], recess, .016);
+      chart.polygon([at(-114, y), at(54, y), at(78, y + 18), at(114, y + 18), at(114, y + 30), at(72, y + 30), at(48, y + 12), at(-114, y + 12)], recess);
       line([[-108, y + 3], [50, y + 3], [74, y + 21], [108, y + 21]], 2, faint);
     }
     // One docking alignment frame reaches toward the actual balcony mouths.
@@ -110,8 +110,8 @@ export function buildAct2InteriorInlay(
       const angle = jaw * Math.PI * 2 / 3;
       arc(0, 0, 97, angle + .15, angle + 1.75, 4, faint);
       const rotate = (x: number, y: number) => at(x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle));
-      chart.polygon([[40, -17], [88, -17], [98, -9], [98, 9], [88, 17], [40, 17]].map(([x, y]) => rotate(x, y)), recess, .016);
-      chart.strip(rotate(49, 0), rotate(86, 0), 3, ink, .018);
+      chart.polygon([[40, -17], [88, -17], [98, -9], [98, 9], [88, 17], [40, 17]].map(([x, y]) => rotate(x, y)), recess);
+      chart.strip(rotate(49, 0), rotate(86, 0), 3, ink);
     }
     arc(0, 0, 37, 0, Math.PI * 2, 3, faint);
   } else if (id === 'shielding-gate') {
@@ -134,9 +134,9 @@ export function buildAct2InteriorInlay(
       const ring: Point[] = [];
       for (let i = 0; i <= 7; i++) { const angle = start + (end - start) * i / 7; ring.push(at(125 * Math.cos(angle), 125 * Math.sin(angle))); }
       for (let i = 7; i >= 0; i--) { const angle = start + (end - start) * i / 7; ring.push(at(107 * Math.cos(angle), 107 * Math.sin(angle))); }
-      chart.polygon(ring, sector % 2 ? recess : base.clone().multiplyScalar(.91), .016);
+      chart.polygon(ring, sector % 2 ? recess : base.clone().multiplyScalar(.91));
       const angle = (start + end) / 2;
-      chart.strip(at(94 * Math.cos(angle), 94 * Math.sin(angle)), at(77 * Math.cos(angle), 77 * Math.sin(angle)), 5, faint, .018);
+      chart.strip(at(94 * Math.cos(angle), 94 * Math.sin(angle)), at(77 * Math.cos(angle), 77 * Math.sin(angle)), 5, faint);
     }
     line([[-28, -22], [-28, 22], [28, 22]], 3, ink);
     line([[28, 7], [28, -22], [-13, -22]], 3, ink);
@@ -145,7 +145,7 @@ export function buildAct2InteriorInlay(
     for (const sign of [-1, 1]) {
       const y = sign * 57, x = sign * -112;
       arc(x, y, 25, 0, Math.PI * 2, 6, recess);
-      line([[x + sign * 25, y], [sign * 82, y], [sign * 82, y - sign * 16], [sign * 104, y - sign * 16]], 8, recess, .016);
+      line([[x + sign * 25, y], [sign * 82, y], [sign * 82, y - sign * 16], [sign * 104, y - sign * 16]], 8, recess);
       line([[sign * 29, y], [sign * 29, y + sign * 16]], 6, faint);
       line([[sign * 56, y], [sign * 56, y + sign * 12]], 6, faint);
     }
@@ -157,11 +157,11 @@ export function buildAct2InteriorInlay(
     for (const row of [-1, 1]) {
       const y = row * 75;
       const joint: [number, number][] = [[-220, y], [-158, y], [-133, y - row * 22], [-78, y - row * 22], [-53, y + row * 14], [30, y + row * 14], [55, y - row * 22], [127, y - row * 22], [152, y], [220, y]];
-      line(joint, 10, recess, .016);
-      line(joint.map(([x, z]) => [x, z + row * 3]), 2, faint, .019);
+      line(joint, 10, recess);
+      line(joint.map(([x, z]) => [x, z + row * 3]), 2, faint);
     }
     // A slotted datum separates the joint halves at the central anchor.
-    chart.polygon([at(-39, -22), at(30, -22), at(39, -13), at(39, 22), at(-30, 22), at(-39, 13)], base.clone().multiplyScalar(.93), .016);
+    chart.polygon([at(-39, -22), at(30, -22), at(39, -13), at(39, 22), at(-30, 22), at(-39, 13)], base.clone().multiplyScalar(.93));
     line([[-24, 0], [24, 0]], 4, ink);
   }
   return true;
