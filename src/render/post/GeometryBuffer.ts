@@ -5,6 +5,7 @@ import { patchGraphicSurface, setGraphicActorBase } from '../lighting/GraphicSur
 import { ReplaceStencilOp, Material, Mesh, MeshStandardMaterial, Object3D, ShaderMaterial, Vector2, WebGLRenderer } from 'three';
 
 export const GEOMETRY_CLASSES = Object.freeze({ floor: 1, architecture: 2, marine: 3, enemy: 4, elite: 5, boss: 6 });
+export const ACTOR_STENCIL = { enemy: 1, marine: 2 } as const;
 export type GeometryClass = typeof GEOMETRY_CLASSES[keyof typeof GEOMETRY_CLASSES];
 const identities = new WeakMap<MeshStandardMaterial, { value: Vector2 }>();
 let nextActorId = 16;
@@ -180,11 +181,11 @@ export function registerGeometry(root: Object3D, kind?: GeometryClass): void {
     if (!(object instanceof Mesh)) return;
     let effect=effectsOnly,inkBlock=false;for(let owner: Object3D|null=object;owner;owner=owner.parent){effect ||= owner.name==='shared-affliction-batches';inkBlock ||= owner.userData.containmentHostilePriority===true||owner.name==='hostile-warning-fills'||owner.name==='hostile-projectiles';}
     for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-      // The closest opaque surface owns bit zero of the HDR scene stencil.
+      // The closest opaque surface owns both actor bits of the scene stencil.
       if (!material.transparent && material.depthWrite && !effect) {
         material.stencilWrite = true;
-        material.stencilWriteMask = 3;
-        material.stencilRef = kind && kind >= GEOMETRY_CLASSES.enemy ? 1 : kind === GEOMETRY_CLASSES.marine ? 2 : 0;
+        material.stencilWriteMask = ACTOR_STENCIL.enemy | ACTOR_STENCIL.marine;
+        material.stencilRef = kind && kind >= GEOMETRY_CLASSES.enemy ? ACTOR_STENCIL.enemy : kind === GEOMETRY_CLASSES.marine ? ACTOR_STENCIL.marine : 0;
         material.stencilZPass = ReplaceStencilOp;
       }
       material.userData.containmentInkBlock=inkBlock;

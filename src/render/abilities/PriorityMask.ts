@@ -2,6 +2,7 @@ import * as T from 'three';
 import type { DepthGame } from '../../DepthGame';
 import type { StatusActor } from './ElementKit';
 import type { Telegraph } from '../vfx/TelegraphBatch';
+import { ACTOR_STENCIL } from '../post/GeometryBuffer';
 
 /** Optional presentation accessor. Coordinates are renderer metres, never simulation units. */
 export interface HostilePrioritySource {
@@ -15,33 +16,35 @@ const SHOOTER_DISTANCE_CAP = .082;
 // The shared danger channel ramps to 65% suppression around a committed limb.
 const WINDUP_DISTANCE_CAP = .061;
 const DISTANCE_RANGE = 1.5;
+const MASK_CHANNELS = 2;
 
 /** Shared shader hook; all materials are patched before renderer preparation. */
 export function bindPriorityMask(material: T.ShaderMaterial, texture: T.Texture, attribute?: string, hostileOnly = false, bodyPocket = false): void {
   if (material.uniforms.abilityPriorityMap) return;
   const baseKey = material.customProgramCacheKey();
-  material.customProgramCacheKey = () => baseKey + ':priority-mask-look24';
+  material.customProgramCacheKey = () => baseKey + ':priority-mask-rg';
+  // Exclude only the marine's visible pixels. Projected circles and capsules
+  // would also cut holes in the deck and in nearby upright constructs.
+  material.stencilWrite = true;
+  material.stencilWriteMask = 0;
+  material.stencilFunc = T.EqualStencilFunc;
+  material.stencilRef = 0;
+  material.stencilFuncMask = ACTOR_STENCIL.marine;
   material.uniforms.abilityPriorityMap = { value: texture };
   material.uniforms.diagnosticPrioritySampling = { value: true };
   material.vertexShader = `varying vec4 priorityClip;${attribute ? `attribute float ${attribute};varying float priorityWeight;` : ''}\n` + material.vertexShader;
   material.vertexShader = material.vertexShader.replace('void main(){', `void main(){${attribute ? `priorityWeight=${attribute};` : ''}`)
     .replace(/gl_Position\s*=\s*([^;]+);/, '$&priorityClip=gl_Position;');
-  material.fragmentShader = `uniform sampler2D abilityPriorityMap;uniform bool diagnosticPrioritySampling;varying vec4 priorityClip;${attribute ? 'varying float priorityWeight;' : ''}\n#define HAS_ABILITY_PRIORITY_MASK\nvec4 abilityPriority(){
- if(!diagnosticPrioritySampling)return vec4(0.);
- vec4 distanceSample=texture2D(abilityPriorityMap,priorityClip.xy/max(.001,priorityClip.w)*.5+.5);
- // Red uses a 0.8-texel fade (12 px at 1080p). Warnings and marine retain their previous fade.
- return smoothstep(vec4(.366667,.4,.4,.4),vec4(.633333,.6,.6,.6),distanceSample);
+  material.fragmentShader = `uniform sampler2D abilityPriorityMap;uniform bool diagnosticPrioritySampling;varying vec4 priorityClip;${attribute ? 'varying float priorityWeight;' : ''}\n#define HAS_ABILITY_PRIORITY_MASK\nvec2 abilityPriority(){
+ if(!diagnosticPrioritySampling)return vec2(0.);
+ vec2 distanceSample=texture2D(abilityPriorityMap,priorityClip.xy/max(.001,priorityClip.w)*.5+.5).rg;
+ // Red protects enemies, green protects hostile warnings and live hazards.
+ return smoothstep(vec2(.366667,.4),vec2(.633333,.6),distanceSample);
 }\n` + material.fragmentShader;
-  material.fragmentShader = material.fragmentShader.replace('void main(){', 'void main(){vec4 prioritySample=abilityPriority();')
+  material.fragmentShader = material.fragmentShader.replace('void main(){', 'void main(){vec2 prioritySample=abilityPriority();')
     .replace('#include <tonemapping_fragment>', `
  ${bodyPocket ? 'gl_FragColor.rgb*=1.-.36*prioritySample.r;' : ''}
- float priority=${hostileOnly ? '0.' : 'max(prioritySample.r*.72,prioritySample.a*.97)'};
- #ifdef FOOT_FIRE_COVER
- float marineCover=FOOT_FIRE_COVER ? prioritySample.a : prioritySample.b;
- #else
- float marineCover=prioritySample.b;
- #endif
- gl_FragColor.a=min(gl_FragColor.a,.07+.93*(1.-marineCover));
+ float priority=${hostileOnly ? '0.' : 'prioritySample.r*.72'};
  gl_FragColor.a=min(gl_FragColor.a*(1.-prioritySample.g),1.-.5*step(.5,prioritySample.g));
  gl_FragColor.a*=1.-priority*${attribute ? 'priorityWeight' : '1.'};
  if(gl_FragColor.a<.004)discard;
@@ -52,8 +55,8 @@ export function bindPriorityMask(material: T.ShaderMaterial, texture: T.Texture,
 export class AbilityPriorityMask {
   readonly width = 128;
   readonly height = 72;
-  readonly pixels = new Uint8Array(this.width * this.height * 4);
-  readonly texture = new T.DataTexture(this.pixels, this.width, this.height, T.RGBAFormat);
+  readonly pixels = new Uint8Array(this.width * this.height * MASK_CHANNELS);
+  readonly texture = new T.DataTexture(this.pixels, this.width, this.height, T.RGFormat);
   private readonly raster = new Uint8Array(this.pixels.length);
   private readonly edgeDistanceSquared = new Float64Array(this.width);
   private readonly crossings: number[] = [];
@@ -81,9 +84,6 @@ export class AbilityPriorityMask {
     if (!game || !camera) {this.clear();return;}
     this.raster.fill(0);
     this.hasDanger = false;
-    const p = game.player;
-    this.segment(p.x / 32, .62 * .35, p.y / 32, p.x / 32, 2.05, p.y / 32, .62, 3);
-    this.shape({shape:'circle',x:p.x/32,z:p.y/32,radius:1.5},2);
     for (const e of game.enemies.snapshot.enemies) {
       if (e.health <= 0) continue;
       // Models are fitted to their family collision envelopes. The snapshot radius
@@ -148,7 +148,7 @@ export class AbilityPriorityMask {
     this.segment(x, 0, z, x, 0, z, radius*1.45, 0);
   }
 
-  private segment(x: number, y: number, z: number, tx: number, ty: number, tz: number, radius: number, channel = 1, distanceCap = DISTANCE_RANGE): void {
+  private segment(x: number, y: number, z: number, tx: number, ty: number, tz: number, radius: number, channel: 0 | 1 = 1, distanceCap = DISTANCE_RANGE): void {
     this.point.set(x, y, z).project(this.camera!);
     let px = (this.point.x * .5 + .5) * this.width, py = (this.point.y * .5 + .5) * this.height;
     this.point.set(x + radius, y, z).project(this.camera!);
@@ -182,8 +182,8 @@ export class AbilityPriorityMask {
     }
   }
 
-  private writeDistance(x: number, y: number, channel: number, distance: number): void {
-    const index = (y * this.width + x) * 4 + channel;
+  private writeDistance(x: number, y: number, channel: 0 | 1, distance: number): void {
+    const index = (y * this.width + x) * MASK_CHANNELS + channel;
     const value = Math.min(255, Math.round(127.5 * (1 + distance / DISTANCE_RANGE)));
     if (value <= this.raster[index]) return;
     this.raster[index] = value;
@@ -191,7 +191,7 @@ export class AbilityPriorityMask {
   }
 
   /** Project the native ground contour, then fill scanlines in the existing small mask. */
-  private shape(s: Readonly<Telegraph>, channel = 1): void {
+  private shape(s: Readonly<Telegraph>): void {
     const camera = this.camera;
     if (!camera) return;
     const lane = s.shape === 'line' || s.shape === 'wall';
@@ -201,7 +201,7 @@ export class AbilityPriorityMask {
     const heading = s.angle ?? 0;
     const span = sector ? s.arc ?? Math.PI : 2 * Math.PI;
     const length = lane ? s.length ?? 0 : 0;
-    const count = sector ? 34 : channel === 2 ? 16 : 32;
+    const count = sector ? 34 : 32;
     let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
     for (let i = 0; i < count; i++) {
       const angle = lane ? heading - Math.PI / 2 + (i % 16) * Math.PI / 15 + (i >= 16 ? Math.PI : 0)
@@ -221,7 +221,7 @@ export class AbilityPriorityMask {
     this.point.set(s.x, .04, s.z).project(camera);
     const originX = this.point.x;
     this.point.set(s.x + 1, .04, s.z).project(camera);
-    const shoulder = channel === 1 ? Math.abs(this.point.x - originX) * this.width * .5 : 0;
+    const shoulder = Math.abs(this.point.x - originX) * this.width * .5;
     const extent = DISTANCE_RANGE + shoulder;
     const x0 = Math.max(0, Math.floor(left - extent));
     const x1 = Math.min(this.width, Math.ceil(right + extent));
@@ -256,7 +256,7 @@ export class AbilityPriorityMask {
         while (crossing < crossings.length && crossings[crossing] <= x + .5) crossing++;
         const distance = Math.sqrt(this.edgeDistanceSquared[x]);
         const signed = crossing % 2 ? distance : -distance;
-        this.writeDistance(x, y, channel, Math.max(signed, Math.min(.01, signed + shoulder)));
+        this.writeDistance(x, y, 1, Math.max(signed, Math.min(.01, signed + shoulder)));
       }
     }
   }
@@ -265,7 +265,7 @@ export class AbilityPriorityMask {
     if (!this.hasDanger) return false;
     for (let y = Math.max(0, Math.floor((1-bottom)*this.height)-1); y <= Math.min(this.height-1, Math.ceil((1-top)*this.height)+1); y++) {
       for (let x = Math.max(0, Math.floor(left*this.width)-1); x <= Math.min(this.width-1, Math.ceil(right*this.width)+1); x++) {
-        if (this.pixels[(y*this.width+x)*4+1] >= 128) return true;
+        if (this.pixels[(y*this.width+x)*MASK_CHANNELS+1] >= 128) return true;
       }
     }
     return false;

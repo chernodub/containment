@@ -610,14 +610,14 @@ void main(){
  if((m>13.5 && m<14.5 && fxArc<1.5)||(m>3.5 && m<4.5 && fxParam>.5 && fxParam<1.5)){
   vec2 behind=priorityClip.xy/priorityClip.w*.5+.5+vec2(.0025,-.010);
   float backMask=texture2D(abilityPriorityMap,behind).r;
-  float margin=1.-smoothstep(.008,.68,max(backMask,max(prioritySample.r,prioritySample.b)));
+  float margin=1.-smoothstep(.008,.68,max(backMask,prioritySample.r));
   alpha*=margin;emit*=margin;
  }
  if((m>=.5 && m<1.5)||(m>=7.5 && m<8.5)||(m>10.5 && m<11.5)||(m>13.5 && m<14.5 && fxArc==2.)){
   float silhouette=max(prioritySample.r,texture2D(abilityPriorityMap,priorityClip.xy/priorityClip.w*.5+.5+vec2(0.,-.004)).r);
   emit*=1.-smoothstep(.035,.65,silhouette);
  }
- if((m>3.5 && m<4.5 && fxParam>.5)||(m>13.5 && m<14.5 && fxArc<2.5))prioritySample=vec4(0.);
+ if((m>3.5 && m<4.5 && fxParam>.5)||(m>13.5 && m<14.5 && fxArc<2.5))prioritySample=vec2(0.);
  bool groundSheet=(m>.5&&m<1.5)||(m>3.5&&m<9.)||(m>10.5&&m<13.5)||(m>13.5&&m<14.5);
  if(groundSheet){
   float warning=prioritySample.g;
@@ -631,11 +631,6 @@ void main(){
  float keep=1.-actionBar*.94;
  #ifdef HAS_ABILITY_PRIORITY_MASK
  if(m<.5 || m>14.5)keep*=1.-smoothstep(.12,.88,prioritySample.r);
- float coreCover=max(prioritySample.b,prioritySample.a);
- if(groundSheet || m<.5 || m>14.5 || coldOwner>=0){
-   // Keep the marine cap here. Actor coverage attenuates premultiplied output once, after shading.
-   keep*=1.-.97*coreCover;
- }
  #endif
  // Shared budget: sustained surfaces thin out together when their summed area exceeds the cap.
  if(coldOwner>=0 && coldCount>1){
