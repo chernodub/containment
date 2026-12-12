@@ -47,6 +47,11 @@ export class PickupInstances {
       source.traverse(object => {
         if (!(object instanceof T.Mesh)) return;
         const mesh = new T.InstancedMesh(object.geometry, object.material, MAX_ACTIVE_PICKUPS);
+        if (kind === 'xp') {
+          // Use the same program as BuildSignature, but keep corpse outlines off the facets.
+          mesh.setColorAt(0, new T.Color());
+          mesh.userData.containmentInkBlock = true;
+        }
         mesh.name = `${source.name}-${this.kinds[kind].length}`;
         mesh.castShadow = object.castShadow;
         mesh.receiveShadow = object.receiveShadow;
@@ -73,13 +78,15 @@ export class PickupInstances {
     for (let i = 0; i < limit; i++) {
       const item = snapshot[i];
       const rise=reveal?.id===item.id?Math.sin(Math.PI*Math.max(0,Math.min(1,reveal.age/1.15)))*.6:0;
-      const height=.18 + Math.sin(time * 2 + item.id) * .07+rise;
-      this.pose.makeRotationY(time * .6);
-      // Crowded clusters merge their XP. Make the richer drops visible at a glance.
-      const size=item.kind==='xp'?1 + Math.min(.65, Math.log2(Math.max(1,item.value)) * .17):item.anchored?1.7:1;
+      const bob = Math.sin(time * 2 + item.id);
+      const xp = item.kind === 'xp';
+      // Keep the cut facing up through the hover. Merged XP grows only within a small footprint.
+      this.pose.makeRotationY(xp ? bob * .14 : time * .6);
+      const size = xp ? 1 + Math.min(.32, Math.log2(Math.max(1, item.value)) * .09) : item.anchored ? 1.7 : 1;
+      const height = xp ? .6 + bob * .035 + rise : (.18 + bob * .07 + rise) * size;
       if(size!==1)this.pose.scale(this.pickupScale.setScalar(size));
       for (const draw of this.kinds[item.kind]) {
-        this.pose.setPosition(item.x / 32, draw.onDeck?0:item.kind==='xp'?height+.38*size:height*size, item.y / 32);
+        this.pose.setPosition(item.x / 32, draw.onDeck ? 0 : height, item.y / 32);
         this.matrix.multiplyMatrices(this.pose, draw.local);
         draw.mesh.setMatrixAt(draw.mesh.count++, this.matrix);
       }
