@@ -2,6 +2,7 @@ import { advanceCastPulse, castField, startCastPulse } from '../lighting/CastPul
 import * as T from 'three';
 import { ABILITY_CATALOG, ABILITY_SLOTS } from '../../game/abilities/catalog';
 import { PlacementPreview, type PlacementPreviewState } from './PlacementPreview';
+import { ACTOR_STENCIL } from '../post/GeometryBuffer';
 import { AbilityPriorityMask, bindPriorityMask, type HostilePrioritySource } from './PriorityMask';
 import type { AbilitiesSnapshot, AbilityEvent, RigId } from '../../game/abilities/contract';
 import type { DepthGame } from '../../DepthGame';
@@ -47,9 +48,6 @@ export class AbilityVisuals extends AbilityGeometry {
             const g = node.geometry;
             for (const material of materials) {
                 if (!(material instanceof T.ShaderMaterial)) continue;
-                material.stencilFunc = T.NotEqualStencilFunc;
-                material.stencilRef = material.stencilFuncMask = 1;
-                material.stencilWriteMask = 0;
                 this.castMaterials.add(material);
                 bindPriorityMask(material, this.priorityMask.texture,
                     g.getAttribute('abilityPriority') ? 'abilityPriority' : g.getAttribute('ribbonPriority') ? 'ribbonPriority' : undefined, false, true);
@@ -80,7 +78,7 @@ export class AbilityVisuals extends AbilityGeometry {
         this.system?.event(event, x, y);
     }
     private readonly castMaterials = new Set<T.Material>();
-    private protectionMask = 0;
+    private enemyProtection: 'none' | 'except-links' | 'all' = 'none';
     private readonly active = new Set<RigId>();
     private includeAbility(id: keyof typeof ABILITY_CATALOG): void {
         const definition = ABILITY_CATALOG[id];
@@ -112,18 +110,17 @@ export class AbilityVisuals extends AbilityGeometry {
             for (const [division, presentation] of this.registry)
                 if (!this.active.has(division) && presentation.hasLiveEffects?.()) this.active.add(division);
         }
-        const protect = (this.active.has('pyro') ? 3 : 0) | (this.active.has('arc') ? 1 : 0);
-        if (this.protectionMask !== protect) {
-            this.protectionMask = protect;
+        const protection = this.active.has('pyro') ? 'all' : this.active.has('arc') ? 'except-links' : 'none';
+        if (this.enemyProtection !== protection) {
+            this.enemyProtection = protection;
             for (const material of this.castMaterials) {
-                material.stencilWrite = protect !== 0 && !(protect === 1 && material === this.kit.ribbons.mesh.material);
-                material.stencilFunc = T.EqualStencilFunc;
-                material.stencilRef = 0;
                 // The flame shader clips floor fire against the actor mask. Its
                 // joint-bound ember shares that draw and must reach the skin.
                 const bodyContact = material === this.kit.batches.contact.mesh.material ||
                     material === this.kit.batches.flame.mesh.material;
-                material.stencilFuncMask = bodyContact ? protect & 2 : protect;
+                const protectEnemy = !bodyContact && (protection === 'all' ||
+                    (protection === 'except-links' && material !== this.kit.ribbons.mesh.material));
+                material.stencilFuncMask = ACTOR_STENCIL.marine | (protectEnemy ? ACTOR_STENCIL.enemy : 0);
             }
         }
         dt = visible && Number.isFinite(dt) ? Math.max(0, dt) : 0;
