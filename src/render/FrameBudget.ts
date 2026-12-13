@@ -59,15 +59,16 @@ export class FramePacer {
   private previous: number | null = null;
   private next = 0;
   private period = 0;
+  private lastCallback = 0;
+  private refreshLead = 0;
   private fastUntil = 0;
-  private fastSamples = 0;
   private deferred = false;
 
   get highRefresh(): boolean { return this.previous !== null && this.previous < this.fastUntil; }
 
   reset(): void {
     this.previous = null;
-    this.next = this.fastUntil = this.fastSamples = 0;
+    this.next = this.fastUntil = this.refreshLead = 0;
   }
 
   sample(now: number, combat: boolean, queue: CombatFrameQueue): number | null {
@@ -77,8 +78,20 @@ export class FramePacer {
       this.deferred = false;
       this.next = now;
       this.period = period;
-      this.fastUntil = this.fastSamples = 0;
+      this.fastUntil = this.refreshLead = 0;
+    } else if (combat) {
+      // Measure the display callbacks, including those deferred by the GPU.
+      // Mixed 8/17 ms intervals still need interpolation. Require more than
+      // one extra half-tick of progress over 60 Hz to reject a lone catch-up
+      // callback, and discount old samples so ordinary jitter can't build up.
+      const interval = now - this.lastCallback;
+      this.refreshLead = Math.max(0, this.refreshLead * .9 + 1000 / 60 - interval);
+      if (this.refreshLead >= 12.5 || (now < this.fastUntil && interval < 15)) {
+        this.fastUntil = now + 1500;
+        this.refreshLead = 0;
+      }
     }
+    this.lastCallback = now;
     // Carry up to 2 ms of early presentation across jittery refresh boundaries.
     if (now < this.next - 2) return null;
     const elapsed = this.previous === null ? period : Math.max(0, now - this.previous);
@@ -86,10 +99,6 @@ export class FramePacer {
     // advance the clock while waiting for an earlier submission.
     this.deferred = combat && elapsed < (this.deferred ? 20 : 13) && queue.busy();
     if (this.deferred) return null;
-    // A single short interval after a late callback is common even at 60 Hz.
-    // Wait for a sustained cadence and bridge intermittent missed refreshes.
-    this.fastSamples = combat && this.previous !== null && elapsed < 15 ? this.fastSamples + 1 : 0;
-    if (this.fastSamples >= 2) this.fastUntil = now + 250;
     this.previous = now;
     this.next = (now - this.next >= period ? now : this.next) + period;
     return elapsed / 1000;
