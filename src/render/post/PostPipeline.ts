@@ -25,6 +25,23 @@ import { DEFAULT_POST_MOOD, type PostMood } from './types';
 export type { PostMood } from './types';
 export type AmbientOcclusionAlgorithm = 'contact' | 'gtao';
 
+// Specialize one common combination. The same list selects the program and
+// folds its branches, so any other setting keeps the general composite.
+// Keep ink uniforms live in both to preserve edge derivatives and wear.
+const combatSwitches = Object.entries({
+  menuPresentation: 0, useAgX: 1, aoEnabled: 1, bloomEnabled: 1, lensEnabled: 1,
+  atmosphereEnabled: 1,
+});
+const combatFragment = combatSwitches.reduce((source, [name, value]) =>
+  source.replace(`uniform float ${name};`, `const float ${name} = ${value}.0;`), compositeFragment);
+
+function matchesCombat(uniforms: ShaderMaterial['uniforms']): boolean {
+  for (const [name, value] of combatSwitches) {
+    if (uniforms[name].value !== value) return false;
+  }
+  return true;
+}
+
 // Three's rejection threshold uses only the center and four axial taps.
 // Keep diagonal taps and the full edge search on the accepted path.
 const fxaaDiagonals = /(l\.ne = SampleLuminance[^\n]*\n\s*l\.nw = SampleLuminance[^\n]*\n\s*l\.se = SampleLuminance[^\n]*\n\s*l\.sw = SampleLuminance[^\n]*\n)/;
@@ -119,9 +136,10 @@ type PostResources = {
   blur: ShaderMaterial;
   distort: ShaderMaterial;
   composite: ShaderMaterial;
+  combatComposite?: ShaderMaterial;
   geometry: BufferGeometry;
   screenScene: Scene;
-  triangle: Mesh<BufferGeometry, ShaderMaterial>;
+  triangle: Mesh<BufferGeometry, ShaderMaterial | ShaderMaterial[]>;
   screenCamera: OrthographicCamera;
 };
 
@@ -304,18 +322,29 @@ export class PostPipeline {
       if(this.tier==='high'&&this.diagnosticSoftDepth&&this.softParticleBinding?.enabled()){this.softDepth.prepare(resources.scene);this.renderer.setRenderTarget(resources.scene);}
       await compile(this.scene,this.camera);
       if(this.disposed||this.resources!==resources)return;
-      // Compile the actual screen color-space variants before the offscreen draw.
-      this.renderer.setRenderTarget(null);
+      // Three compiles every material in an array. Group by output color
+      // space so the screen programs and offscreen programs each wait once.
       this.renderer.toneMapping = NoToneMapping;
-      const materials=this.tier==='low'?[resources.composite,resources.antialias]:[resources.occlusion,resources.gtao.material,resources.gtao.denoiseMaterial,resources.extract,resources.blur,resources.distort,resources.composite,resources.antialias];
-      for (const material of materials) {
-        if (this.disposed || this.resources !== resources) return;
-        this.renderer.setRenderTarget(material===resources.composite&&this.diagnosticFinalAA?resources.present:null);
-        resources.triangle.material = material;
+      const offscreen = resources.combatComposite
+        ? [resources.occlusion, resources.gtao.material, resources.gtao.denoiseMaterial, resources.extract,
+          resources.blur, resources.distort]
+        : [];
+      const screen = [resources.antialias];
+      const grading = this.diagnosticFinalAA ? offscreen : screen;
+      grading.push(resources.composite);
+      if (resources.combatComposite) grading.push(resources.combatComposite);
+      if (offscreen.length) {
+        this.renderer.setRenderTarget(resources.present);
+        resources.triangle.material = offscreen;
         await compile(resources.screenScene, resources.screenCamera);
+        if (this.disposed || this.resources !== resources) return;
       }
-      if (!this.disposed) this.renderTo(0, warmTarget, true);
+      this.renderer.setRenderTarget(null);
+      resources.triangle.material = screen;
+      await compile(resources.screenScene, resources.screenCamera);
+      if (!this.disposed && this.resources === resources) this.renderTo(0, warmTarget, true);
     } finally {
+      resources.triangle.material = resources.antialias;
       warmTarget.dispose();
       this.renderer.toneMapping = originalMapping;
       this.renderer.setRenderTarget(originalTarget);
@@ -417,7 +446,12 @@ export class PostPipeline {
       u.menuPresentation.value = this.menuPresentation ? 1 : 0;
       u.atmosphereEnabled.value = this.tier==='high'&&this.options.atmosphere ? 1 : 0;
       u.useAgX.value = this.agx ? 1 : 0;
-      this.draw(r.composite, this.diagnosticFinalAA ? r.present : output);
+      const gradedTarget = this.diagnosticFinalAA ? r.present : output;
+      const { composite, combatComposite } = r;
+      const selected = combatComposite && matchesCombat(u) ? combatComposite : composite;
+      // Exercise both programs during preparation, before any settings change.
+      if (warm && combatComposite) this.draw(selected === composite ? combatComposite : composite, gradedTarget);
+      this.draw(selected, gradedTarget);
       if (this.diagnosticFinalAA) this.draw(r.antialias, output);
     } finally {
       renderer.toneMapping = originalMapping;
@@ -482,6 +516,9 @@ export class PostPipeline {
       shadowTint: { value: new Color() }, highlightTint: { value: new Color() },
       fogColor: { value: new Color() }, fogDensity: { value: 0 }, fogHeight: { value: 1 },
     });
+    // Both materials read the very same uniform objects, including resized
+    // targets and mood changes. Low needs only the general program.
+    const combatComposite = this.tier === 'high' ? this.material(combatFragment, composite.uniforms) : undefined;
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute([-1, 3, 0, -1, -1, 0, 3, -1, 0], 3));
     geometry.setAttribute('uv', new Float32BufferAttribute([0, 2, 0, 0, 2, 0], 2));
@@ -490,7 +527,7 @@ export class PostPipeline {
     const screenScene = new Scene();
     screenScene.add(triangle);
     this.resources = {
-      scene, present, antialias, ao, aoDenoised, gtao, bloomA, bloomB, distortion, occlusion, extract, blur, distort, composite,
+      scene, present, antialias, ao, aoDenoised, gtao, bloomA, bloomB, distortion, occlusion, extract, blur, distort, composite, combatComposite,
       geometry, triangle, screenScene, screenCamera: new OrthographicCamera(-1, 1, 1, -1, 0, 1),
     };
     this.applyMood(composite);
@@ -564,6 +601,7 @@ export class PostPipeline {
     if (!r) return;
     for (const target of [r.scene, r.present, r.ao, r.aoDenoised, r.bloomA, r.bloomB, r.distortion]) target.dispose();
     r.gtao.dispose();
+    r.combatComposite?.dispose();
     for (const material of [r.occlusion, r.extract, r.blur, r.distort, r.composite, r.antialias]) material.dispose();
     r.geometry.dispose();
     r.screenScene.clear();

@@ -137,7 +137,6 @@ float inkCoverage(vec2 uv, float depth, vec4 center) {
 `;
 
 export const inkComposite = /* glsl */ `
- vec4 actorGeometry=texture2D(tGeometry,uv);actorGeometry.zw*=255.0;
  if(inkMode>.5) {
   float line=inkCoverage(uv,centerDepth,actorGeometry);
   // A worn lip can catch light even where it replaces the dark contour.

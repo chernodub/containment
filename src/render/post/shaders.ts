@@ -133,6 +133,9 @@ void main() {
   vec2 uv = vUv;
   if (distortionEnabled > 0.5) uv += texture2D(tDistortion, vUv).rg;
   uv = clamp(uv, invSize, 1.0 - invSize);
+  // Start the independent ink lookup alongside the HDR and depth reads.
+  vec4 actorGeometry = texture2D(tGeometry, uv);
+  actorGeometry.zw *= 255.0;
   vec3 color = finiteHdr(texture2D(tScene, uv).rgb);
   vec3 sharpColor=color;
   float centerDepth=texture2D(tDepth,uv).x;
