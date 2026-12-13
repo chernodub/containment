@@ -10,6 +10,10 @@ type WeightedSlots={
  indices:Attribute;weights:Attribute;indexVersion:number;weightVersion:number;
  slots:ReadonlySet<number>;lanes:number;
  bounds?:{positions:T.BufferAttribute;version:number;vertices:Uint32Array};
+ initial?:{
+  positions:Attribute;version:number;bind:T.Matrix4;inverse:T.Matrix4;
+  palette:T.Matrix4[];box:T.Box3;sphere:T.Sphere;
+ };
 };
 const weightedByGeometry=new WeakMap<T.BufferGeometry,WeightedSlots>();
 const version=(attribute:Attribute)=>attribute instanceof T.InterleavedBufferAttribute?attribute.data.version:attribute.version;
@@ -87,6 +91,94 @@ export function skinBoundsVertices(geometry: T.BufferGeometry): Uint32Array | un
      !geometry.hasAttribute('identityRole')) return bounds.vertices;
 }
 
+const boneMatrices: T.Matrix4[] = [];
+const bindVertex = new T.Vector4();
+const skinPoint = new T.Vector3();
+const identity = new T.Matrix4();
+
+/** Skin a pose once per bounds query. As in Three, spheres and their boxes
+ * use mesh coordinates. A box alone accumulates the world-space corpse. */
+export function fitSkinBounds(mesh: T.SkinnedMesh, bounds: T.Box3 | null, sphere?: T.Sphere): void {
+  const point = skinPoint;
+  const positions = mesh.geometry.getAttribute('position');
+  const joints = mesh.geometry.getAttribute('skinIndex');
+  const weights = mesh.geometry.getAttribute('skinWeight');
+  const standardSkin = mesh.getVertexPosition === T.SkinnedMesh.prototype.getVertexPosition
+    && mesh.applyBoneTransform === T.SkinnedMesh.prototype.applyBoneTransform
+    && !mesh.morphTargetInfluences?.length && joints?.itemSize === 4 && weights?.itemSize === 4;
+  const layout = standardSkin ? skinLayout(mesh.geometry) : undefined;
+  const lanes = layout?.lanes ?? 4;
+  const localFit = bounds && sphere && bounds.isEmpty() && sphere.isEmpty();
+  // The shipped skins use tightly packed joints and normalized weights.
+  // Read them directly without decoding the attribute type per influence.
+  const jointData = joints instanceof T.BufferAttribute && !joints.normalized &&
+    joints.array instanceof Uint16Array ? joints.array : undefined;
+  const weightData = weights instanceof T.BufferAttribute && weights.normalized &&
+    weights.array instanceof Uint16Array ? weights.array : undefined;
+  const applyBind = !mesh.bindMatrix.equals(identity);
+  const applyInverse = !mesh.bindMatrixInverse.equals(identity);
+  if (standardSkin) {
+    const {bones, boneInverses} = mesh.skeleton;
+    for (let i = 0; i < bones.length; i++) {
+      (boneMatrices[i] ??= new T.Matrix4()).multiplyMatrices(bones[i].matrixWorld, boneInverses[i]);
+    }
+    // Pooled clones start in the same pose. Only reuse the initial local
+    // bounds for the identical geometry, bind transforms and bone palette.
+    // skinLayout already invalidates on either joint or weight changes.
+    const initial = layout?.initial;
+    if (localFit && initial && initial.positions === positions && initial.version === version(positions) &&
+        initial.bind.equals(mesh.bindMatrix) && initial.inverse.equals(mesh.bindMatrixInverse) &&
+        initial.palette.length === bones.length && initial.palette.every((m, i) => m.equals(boneMatrices[i]))) {
+      bounds.copy(initial.box);
+      sphere.copy(initial.sphere);
+      return;
+    }
+  }
+  // Keep the original accumulation order for Three's expanding sphere.
+  const vertices = standardSkin && !sphere ? skinBoundsVertices(mesh.geometry) : undefined;
+  const count = vertices?.length ?? positions.count;
+  for (let iVertex = 0; iVertex < count; iVertex++) {
+    const index = vertices ? vertices[iVertex] : iVertex;
+    if (standardSkin) {
+      bindVertex.set(positions.getX(index), positions.getY(index), positions.getZ(index), 1);
+      if (applyBind) bindVertex.applyMatrix4(mesh.bindMatrix);
+      const {x, y, z, w} = bindVertex;
+      let px = 0, py = 0, pz = 0;
+      for (let i = 0; i < lanes; i++) {
+        const offset = index * 4 + i;
+        const weight = weightData ? weightData[offset] / 65535 : weights.getComponent(index, i);
+        if (weight === 0) continue;
+        const e = boneMatrices[jointData ? jointData[offset] : joints.getComponent(index, i)].elements;
+        px += (e[0]*x + e[4]*y + e[8]*z + e[12]*w) * weight;
+        py += (e[1]*x + e[5]*y + e[9]*z + e[13]*w) * weight;
+        pz += (e[2]*x + e[6]*y + e[10]*z + e[14]*w) * weight;
+      }
+      point.set(px, py, pz);
+      if (applyInverse) point.applyMatrix4(mesh.bindMatrixInverse);
+    } else {
+      mesh.getVertexPosition(index, point);
+    }
+    if (sphere) sphere.expandByPoint(point);
+    else point.applyMatrix4(mesh.matrixWorld);
+    bounds?.expandByPoint(point);
+  }
+  if (localFit && layout && !layout.initial) {
+    layout.initial = {
+      positions, version: version(positions), bind: mesh.bindMatrix.clone(), inverse: mesh.bindMatrixInverse.clone(),
+      palette: boneMatrices.slice(0, mesh.skeleton.bones.length).map(m => m.clone()),
+      box: bounds.clone(), sphere: sphere.clone(),
+    };
+  }
+}
+
+// Three requests this lazily for transparent sorting even with culling
+// disabled. Reuse the joint matrices on the first Overclock echo instead
+// of recomputing them for every weighted vertex of every suit piece.
+function computeSkinSphere(this: T.SkinnedMesh): void {
+ const sphere = (this.boundingSphere ??= new T.Sphere()).makeEmpty();
+ fitSkinBounds(this, null, sphere);
+}
+
 const updateObject = T.Object3D.prototype.updateMatrixWorld;
 
 // A moving actor forces all descendant matrices to be refreshed. Keep that
@@ -118,6 +210,8 @@ export function scheduleActorSkeletons(root:T.Object3D,assetName?:string):void {
   if(object instanceof T.Bone && !(object.parent instanceof T.Bone) && object.updateMatrixWorld===updateObject)
    object.updateMatrixWorld=updateBoneRoot;
   if(!(object instanceof T.SkinnedMesh))return;
+  if(object.computeBoundingSphere===T.SkinnedMesh.prototype.computeBoundingSphere)
+   object.computeBoundingSphere=computeSkinSphere;
   const slots=weightedSlots(object.geometry);
   if(!slots)return;
   let used=palettes.get(object.skeleton);
