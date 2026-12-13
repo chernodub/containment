@@ -66,6 +66,7 @@ export type EnemySystemOptions = Readonly<{readySeed?:number;spitWindupMs?:numbe
   canAttack?: (from:EnemyPlayerState & {type:StandardEnemyId},to:EnemyPlayerState)=>boolean;
   route?: (enemy: EnemyPlayerState & {radius:number}, player:EnemyPlayerState) => EnemyPlayerState|null;
   chargeObstacle?: (enemyId:number, from: {x:number;y:number}, to: {x:number;y:number}, radius:number) => boolean;
+  /** Synchronous probe. Both points are borrowed for the duration of this call. */
   canMove?: (enemyId: number, from: Readonly<Vector>, to: Readonly<Vector>, radius: number) => boolean;
 }>;
 
@@ -292,6 +293,8 @@ export class EnemySystem {
   readonly #streaming: boolean;
   readonly #ordinaryIdleScale:number;
   readonly #canMove?: EnemySystemOptions['canMove'];
+  readonly #probeFrom = {x: 0, y: 0};
+  readonly #probeTo = {x: 0, y: 0};
   readonly #wardenOpeningAim?: EnemySystemOptions['wardenOpeningAim'];
   readonly #crawlerBiteCap:number;
   readonly #crawlerWallQueue:boolean;
@@ -1342,11 +1345,14 @@ export class EnemySystem {
       for(const a of this.#spatialEnemies){
         const enemy=a.enemy;
         if(a.launched)continue;
-        this.#spatialHash.queryRadiusInto(enemy.x,enemy.y,enemy.radius+largestRadius+1,this.#nearby);
+        // The hash already holds this iteration's positions. Apply corrections
+        // to the live enemies only after every pair has been evaluated.
+        const x=a.x,y=a.y,radius=enemy.radius;
+        this.#spatialHash.queryRadiusInto(x,y,radius+largestRadius+1,this.#nearby);
         for(let i=0;i<this.#nearby.length;i++){
           const b=this.#nearby[i],other=b.enemy;
           if(enemy.id>=other.id||b.launched||(!a.movable&&!b.movable))continue;
-          const dx=enemy.x-other.x,dy=enemy.y-other.y,reach=enemy.radius+other.radius+SEPARATION_SKIN;
+          const dx=x-b.x,dy=y-b.y,reach=radius+other.radius+SEPARATION_SKIN;
           if(dx*dx+dy*dy>reach*reach)continue;
           const d=Math.hypot(dx,dy),overlap=reach-d;
           if(overlap<=SEPARATION_SLOP)continue;
@@ -1360,7 +1366,7 @@ export class EnemySystem {
         if(!a.movable)continue;
         for(const solid of solids){
           if(solid.health<=0)continue;
-          const dx=enemy.x-solid.x,dy=enemy.y-solid.y,d=Math.hypot(dx,dy),overlap=enemy.radius+solid.radius+SEPARATION_SKIN-d;
+          const dx=x-solid.x,dy=y-solid.y,d=Math.hypot(dx,dy),overlap=radius+solid.radius+SEPARATION_SKIN-d;
           if(overlap<=SEPARATION_SLOP)continue;
           const angle=enemy.id*2.399963229728653;
           a.correctionX+=(d>1e-9?dx/d:Math.cos(angle))*(overlap-SEPARATION_SLOP);
@@ -1475,8 +1481,13 @@ export class EnemySystem {
       if(Math.hypot(fromX+dx*t-solid.x,fromY+dy*t-solid.y)<radius-1e-7)return false;
     }
     if (!this.#canMove) return true;
+    const from = this.#probeFrom, to = this.#probeTo;
+    from.x = fromX;
+    from.y = fromY;
+    to.x = toX;
+    to.y = toY;
     try {
-      return this.#canMove(enemy.id,{x:fromX,y:fromY},{x:toX,y:toY},probeRadius) === true;
+      return this.#canMove(enemy.id, from, to, probeRadius) === true;
     } catch {
       return false;
     }

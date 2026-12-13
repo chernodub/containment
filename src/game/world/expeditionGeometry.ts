@@ -79,24 +79,24 @@ function prepareClearance(geometry: ExpeditionGeometry): void {
   }
 }
 
-function insideClearDisc(geometry: ExpeditionGeometry, from: Point, to: Point, radius: number): boolean {
+function insideClearDisc(geometry: ExpeditionGeometry, fx: number, fy: number, tx: number, ty: number, radius: number): boolean {
   const grid = clearance.get(geometry);
   if (!grid) return false;
   const {x, y} = geometry.bounds;
-  const col = Math.round((from.x - x) / SPACING), row = Math.round((from.y - y) / SPACING);
+  const col = Math.round((fx - x) / SPACING), row = Math.round((fy - y) / SPACING);
   const index = row * grid.cols + col;
   if (grid.cells[index] < 0) return false;
   const cx = x + col * SPACING, cy = y + row * SPACING;
   // Keep a full unit of slack for edge tolerances and floating-point roundoff.
   const limit = (CLEARANCE - 1 - radius) ** 2;
-  if ((to.x - cx) ** 2 + (to.y - cy) ** 2 > limit || (from.x - cx) ** 2 + (from.y - cy) ** 2 > limit) return false;
+  if ((tx - cx) ** 2 + (ty - cy) ** 2 > limit || (fx - cx) ** 2 + (fy - cy) ** 2 > limit) return false;
   if (!grid.cells[index]) grid.cells[index] = canOccupyExpedition(geometry, {x: cx, y: cy}, CLEARANCE) ? 1 : -1;
   return grid.cells[index] > 0;
 }
 
 export function canOccupyExpedition(geometry: ExpeditionGeometry, point: Point, radius: number): boolean {
   if (!Number.isFinite(point.x)||!Number.isFinite(point.y)||!Number.isFinite(radius)||radius < 0) return false;
-  if (!fitsBounds(geometry.bounds, point, radius)) return false;
+  if (!fitsBounds(geometry.bounds, point.x, point.y, radius)) return false;
   // The streaming boundary is exactly its convex AABB.
   if (!geometry.streaming && !clearPolygonTopology(geometry,point,point,radius)) return false;
   const radiusSquared = radius * radius;
@@ -107,9 +107,9 @@ export function canOccupyExpedition(geometry: ExpeditionGeometry, point: Point, 
   return true;
 }
 
-function fitsBounds(bounds: Rect, point: Point, radius: number): boolean {
-  return point.x - radius >= bounds.x && point.y - radius >= bounds.y
-    && point.x + radius <= bounds.x + bounds.width && point.y + radius <= bounds.y + bounds.height;
+function fitsBounds(bounds: Rect, x: number, y: number, radius: number): boolean {
+  return x - radius >= bounds.x && y - radius >= bounds.y
+    && x + radius <= bounds.x + bounds.width && y + radius <= bounds.y + bounds.height;
 }
 
 export function overlapsBlocker(point: Point, rect: Rect, radius: number, radiusSquared: number): boolean {
@@ -119,7 +119,7 @@ export function overlapsBlocker(point: Point, rect: Rect, radius: number, radius
 }
 
 export function hasClearExpeditionShot(geometry: ExpeditionGeometry, from: Point, to: Point): boolean {
-  if (!fitsBounds(geometry.bounds, from, 0) || !fitsBounds(geometry.bounds, to, 0)
+  if (!fitsBounds(geometry.bounds, from.x, from.y, 0) || !fitsBounds(geometry.bounds, to.x, to.y, 0)
     || (!geometry.streaming && !clearPolygonTopology(geometry, from, to))) return false;
   const minX = Math.min(from.x, to.x), maxX = Math.max(from.x, to.x);
   const minY = Math.min(from.y, to.y), maxY = Math.max(from.y, to.y);
@@ -133,14 +133,15 @@ export function hasClearExpeditionShot(geometry: ExpeditionGeometry, from: Point
 }
 
 export function canTraverseExpedition(geometry: ExpeditionGeometry, from: Point, to: Point, radius: number): boolean {
-  if (!fitsBounds(geometry.bounds, from, radius) || !fitsBounds(geometry.bounds, to, radius)) return false;
-  if (!geometry.streaming && radius >= 0 && radius < CLEARANCE - 1 && insideClearDisc(geometry, from, to, radius)) return true;
+  const fx = from.x, fy = from.y, tx = to.x, ty = to.y;
+  if (!fitsBounds(geometry.bounds, fx, fy, radius) || !fitsBounds(geometry.bounds, tx, ty, radius)) return false;
+  if (!geometry.streaming && radius >= 0 && radius < CLEARANCE - 1 && insideClearDisc(geometry, fx, fy, tx, ty, radius)) return true;
   // The continuous polygon query already checks both endpoints and includes
   // their distances to each nearby edge.
   if (!geometry.streaming && !clearPolygonTopology(geometry, from, to, radius)) return false;
-  const minX = Math.min(from.x, to.x) - radius, maxX = Math.max(from.x, to.x) + radius;
-  const minY = Math.min(from.y, to.y) - radius, maxY = Math.max(from.y, to.y) + radius;
-  const dx = to.x - from.x, dy = to.y - from.y, lengthSquared = dx * dx + dy * dy;
+  const minX = Math.min(fx, tx) - radius, maxX = Math.max(fx, tx) + radius;
+  const minY = Math.min(fy, ty) - radius, maxY = Math.max(fy, ty) + radius;
+  const dx = tx - fx, dy = ty - fy, lengthSquared = dx * dx + dy * dy;
   const radiusSquared = radius * radius;
   const blockers = geometry.blockers;
   for (let i = 0; i < blockers.length; i++) {
@@ -153,8 +154,8 @@ export function canTraverseExpedition(geometry: ExpeditionGeometry, from: Point,
     for (let corner = 0; corner < 4; corner++) {
       const x = rect.x + (corner % 2) * rect.width;
       const y = rect.y + Math.floor(corner / 2) * rect.height;
-      const t = lengthSquared ? Math.max(0, Math.min(1, ((x - from.x) * dx + (y - from.y) * dy) / lengthSquared)) : 0;
-      if ((x - from.x - t * dx) ** 2 + (y - from.y - t * dy) ** 2 < radiusSquared) return false;
+      const t = lengthSquared ? Math.max(0, Math.min(1, ((x - fx) * dx + (y - fy) * dy) / lengthSquared)) : 0;
+      if ((x - fx - t * dx) ** 2 + (y - fy - t * dy) ** 2 < radiusSquared) return false;
     }
   }
   return true;
