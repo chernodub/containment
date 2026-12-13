@@ -37,6 +37,28 @@ const drawStates=new WeakMap<WebGLRenderer,{target:unknown;frame:number;write:bo
 const allBuffers=[0x8ce0,0x8ce1],colorOnly=[0x8ce0,0];
 const geometryClear=new Float32Array(4);
 const clearHooks=new WeakMap<WebGLRenderer,{original:WebGLRenderer['clear'];hook:WebGLRenderer['clear'];users:number;generation:number}>();
+
+// Switching the framebuffer's draw buffers can force a tile store and reload.
+// Three caches extensions per context and rebuilds that cache on recovery.
+function indexedMasks(renderer: WebGLRenderer): OES_draw_buffers_indexed | null {
+  const name = 'OES_draw_buffers_indexed';
+  return renderer.extensions.has(name) ? renderer.extensions.get(name) as OES_draw_buffers_indexed : null;
+}
+
+/** Indexed masks are context state, so restore the second mask before leaving the scene. */
+export function finishGeometryDraws(renderer: WebGLRenderer): void {
+  const state = drawStates.get(renderer);
+  if (state && !state.write) {
+    indexedMasks(renderer)?.colorMaskiOES(1, true, true, true, true);
+    state.frame = -1;
+  }
+}
+
+/** A depth blit rebinds the framebuffer, but leaves indexed masks alone. */
+export function restoreParticleBuffers(renderer: WebGLRenderer): void {
+  if (!indexedMasks(renderer)) (renderer.getContext() as WebGL2RenderingContext).drawBuffers(colorOnly);
+}
+
 /** Clear scene color/depth normally, and clear geometry to its reserved zero ID
  * once before the first mesh. This also survives Three's shadow-target restores. */
 export function installGeometryClearPolicy(renderer:WebGLRenderer):()=>void {
@@ -46,7 +68,7 @@ export function installGeometryClearPolicy(renderer:WebGLRenderer):()=>void {
   const original=renderer.clear;
   const hook:WebGLRenderer['clear']=function(this:WebGLRenderer,color,depth,stencil) {
    if(color!==false&&renderer.getRenderTarget()?.textures[1]?.name==='Containment geometry normal + identity') {
-    (renderer.getContext() as WebGL2RenderingContext).drawBuffers(colorOnly);
+    if (!indexedMasks(renderer)) (renderer.getContext() as WebGL2RenderingContext).drawBuffers(colorOnly);
     const clear=clearHooks.get(renderer);if(clear)clear.generation++;
     const state=drawStates.get(renderer);if(state)state.frame=-1;
    }
@@ -65,12 +87,28 @@ export function installDrawBufferPolicy(material:Material):void {
   const target=renderer.getRenderTarget();
   if(target?.textures[1]?.name!=='Containment geometry normal + identity')return;
   if(material.transparent)transparentObservers.get(renderer)?.();
-  const write=material.userData.containmentInkBlock===true||(!material.transparent&&material.userData.containmentPreserveGeometry!==true),frame=clearHooks.get(renderer)?.generation??renderer.info.render.frame,state=drawStates.get(renderer);
-  const first=!state||state.target!==target||state.frame!==frame;
-  if(first||state.write!==write) {
-   const gl=renderer.getContext() as WebGL2RenderingContext;
-   if(first) { gl.drawBuffers(allBuffers);gl.clearBufferfv(gl.COLOR,1,geometryClear);if(!write)gl.drawBuffers(colorOnly); }
-   else gl.drawBuffers(write?allBuffers:colorOnly);
+  // Only mask geometry for a color draw. Three handles depth-only passes by
+  // disabling both outputs together, then restores both for the next color draw.
+  const write = !material.colorWrite || material.userData.containmentInkBlock === true ||
+    (!material.transparent && material.userData.containmentPreserveGeometry !== true);
+  const frame = clearHooks.get(renderer)?.generation ?? renderer.info.render.frame;
+  const state = drawStates.get(renderer);
+  const first = !state || state.target !== target || state.frame !== frame;
+  if (first || state.write !== write) {
+   const gl = renderer.getContext() as WebGL2RenderingContext;
+   const masks = indexedMasks(renderer);
+   if (first) {
+    if (!masks) gl.drawBuffers(allBuffers);
+    gl.clearBufferfv(gl.COLOR, 1, geometryClear);
+   }
+   if (!first || !write) {
+    if (masks) {
+     // Apply Three's global color mask first. Otherwise a transition from
+     // depth-only to transparent would turn both attachments back on.
+     if (!write) renderer.state.buffers.color.setMask(true);
+     masks.colorMaskiOES(1, write, write, write, write);
+    } else gl.drawBuffers(write ? allBuffers : colorOnly);
+   }
    if(state){state.target=target;state.frame=frame;state.write=write;}else drawStates.set(renderer,{target,frame,write});
   }
   if(write && object instanceof SkinnedMesh)primeActorDepth(renderer,target,scene,camera);

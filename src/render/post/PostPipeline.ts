@@ -3,7 +3,7 @@ import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { AdaptiveResolution } from './AdaptiveResolution';
 import { GpuFrameTimer } from './GpuProfiler';
 import { INK_STRENGTHS } from './Ink';
-import { installGeometryClearPolicy } from './GeometryBuffer';
+import { finishGeometryDraws, installGeometryClearPolicy } from './GeometryBuffer';
 import { prepareActorDepth } from './ActorDepth';
 import { setGraphicStrength, type GraphicStrength, setGraphicShadingEnabled } from '../lighting/GraphicSurface';
 import { setSurfacePaintDetail } from '../lighting/LocalLightShading';
@@ -405,7 +405,12 @@ export class PostPipeline {
       renderer.setRenderTarget(r.scene);
       this.softParticleBinding?.receive(null);
       this.softDepth.begin(this.tier==='high'&&this.diagnosticSoftDepth&&this.softParticleBinding?.enabled()?r.scene:null);
-      try{renderer.render(this.scene, this.camera);}finally{this.softDepth.end();}
+      try {
+        renderer.render(this.scene, this.camera);
+      } finally {
+        finishGeometryDraws(renderer);
+        this.softDepth.end();
+      }
       if (this.tier==='high'&&(this.options.ambientOcclusion || warm)) {
         if(warm||this.occlusionAlgorithm==='contact'){
           r.occlusion.uniforms.projectionInverse.value.copy(this.camera.projectionMatrixInverse);
