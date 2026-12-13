@@ -1256,11 +1256,15 @@ export class DepthRenderer {
   this.post.finishCombatOutlines(deathDt);
   try{
    this.roomDepth.update(!menu&&this.tier==='high');
-   this.post.render(dt,frameMs);
    const hidden=menu||combat.dead;
    const reveal=this.graphicsAblation!=='silhouette';
    this.playerBeacon.update(this.player.root,p.angle,hidden,this.effects.warningNear(p.x/UNIT,p.y/UNIT),dt,blackout,reveal);
-   if(!hidden&&reveal)this.playerBeacon.renderMask(this.renderer,this.camera,p,this.player.height,this.post.sceneDepthTexture,this.post.sceneGeometryTexture,rigAccent(game.abilities.snapshot.rig));
+   // The mask needs this frame's pose and depth. Draw it before presentation
+   // so the full-resolution canvas stays bound through the HUD draw.
+   this.post.render(dt, frameMs, hidden || !reveal ? undefined : () => {
+    this.playerBeacon.renderMask(this.renderer, this.camera, p, this.player.height,
+     this.post.sceneDepthTexture, this.post.sceneGeometryTexture, rigAccent(game.abilities.snapshot.rig));
+   });
    const activeSupport=!menu&&(game.status==='playing'||game.status==='paused');
    const site=activeSupport?game.supportSalvage:undefined;
    const mark=activeSupport?game.supportReturnMark:undefined;
