@@ -48,16 +48,6 @@ export type EnemyPlayerState = {
   readonly vx?:number;readonly vy?:number;
 };
 
-export type CollisionSteeringContext = Readonly<{
-  enemyId: number;
-  enemyType: StandardEnemyId;
-  radius: number;
-  fromX: number;
-  fromY: number;
-  toX: number;
-  toY: number;
-}>;
-
 export type EnemySpawnOptions=Readonly<{closeIngress?:boolean;interceptOpening?:boolean;lessonDamageScale?:number;baitAim?:{x:number;y:number};recoveryFloorMs?:number;broodSupply?:boolean;broodDestination?:'relay'|'supply';openingVolley?:{x:number;y:number}|'lead-marine'|'lead-marine-wide';healthScale?:number;role?:EnemyRole;priority?:boolean;controlResistant?:boolean;beat?:number;lesson?:'crawler'|'brute'|'stalker';pod?:boolean;hatchMs?:number;podOrigin?:Readonly<{x:number;y:number}>;fodder?:boolean}>;
 
 export type EnemySystemOptions = Readonly<{readySeed?:number;spitWindupMs?:number;slick?:(point:{x:number;y:number})=>boolean;openingWindup?:number;lateDifficulty?:boolean;difficulty?:()=>{rest:number;windups:number;lateRest?:number;lateWindups?:number;lateStagger?:number;lateMovement?:number};
@@ -76,7 +66,7 @@ export type EnemySystemOptions = Readonly<{readySeed?:number;spitWindupMs?:numbe
   canAttack?: (from:EnemyPlayerState & {type:StandardEnemyId},to:EnemyPlayerState)=>boolean;
   route?: (enemy: EnemyPlayerState & {radius:number}, player:EnemyPlayerState) => EnemyPlayerState|null;
   chargeObstacle?: (enemyId:number, from: {x:number;y:number}, to: {x:number;y:number}, radius:number) => boolean;
-  canMove?: (context: CollisionSteeringContext) => boolean;
+  canMove?: (enemyId: number, from: Readonly<Vector>, to: Readonly<Vector>, radius: number) => boolean;
 }>;
 
 export type ContactAttackEvent = Readonly<{
@@ -216,6 +206,7 @@ type EnemyState = {withdrawing?:true;withdrawalCancelled?:true;lessonDamageScale
   braceMs?: number;
   blockedMs?: number; yieldMs?: number; yieldX?: number; yieldY?: number;
   stepStartX?: number; stepStartY?: number;
+  attackDistance: number;
   id: number;
   type: StandardEnemyId;
   elite: boolean;
@@ -262,6 +253,7 @@ type SpatialEnemy = {
   x: number;
   y: number;
   enemy: EnemyState;
+  launched: boolean; movable: boolean;
   correctionX: number; correctionY: number; contacts: number;
 };
 
@@ -299,7 +291,7 @@ export class EnemySystem {
   // world clamps for fixed rooms, including the standalone enemy simulation.
   readonly #streaming: boolean;
   readonly #ordinaryIdleScale:number;
-  readonly #canMove?: (context: CollisionSteeringContext) => boolean;
+  readonly #canMove?: EnemySystemOptions['canMove'];
   readonly #wardenOpeningAim?: EnemySystemOptions['wardenOpeningAim'];
   readonly #crawlerBiteCap:number;
   readonly #crawlerWallQueue:boolean;
@@ -481,6 +473,7 @@ export class EnemySystem {
       decisionCooldownRemainingMs: 0,
       decisionVersion: 0,
       camouflageState: type === 'stalker' ? 'camouflaged' : 'none',
+      attackDistance: 0,
       camouflageRemainingMs: type === 'stalker' ? STALKER_CAMOUFLAGED_MS : 0,
       alpha: type === 'stalker' ? CAMOUFLAGED_ALPHA : 1,
       reservedChildren,
@@ -494,7 +487,7 @@ export class EnemySystem {
       id: String(state.id),
       x: state.x,
       y: state.y,
-      enemy: state,correctionX:0,correctionY:0,contacts:0,
+      enemy: state,launched:false,movable:false,correctionX:0,correctionY:0,contacts:0,
     };
     this.#spatialEnemies.push(spatialEnemy);
     this.#spatialHash.insert(spatialEnemy);
@@ -659,8 +652,8 @@ export class EnemySystem {
       this.#resolveCrowd(largestRadius);this.#clearCongestion(movementDelta,largestRadius);
     }
     this.#sanitizePositions();
-    const candidates=combatants.sort((a,b)=>
-      Math.hypot(a.x-player.x,a.y-player.y)-Math.hypot(b.x-player.x,b.y-player.y)||a.id-b.id);
+    for (const enemy of combatants) enemy.attackDistance=Math.hypot(enemy.x-player.x,enemy.y-player.y);
+    const candidates=combatants.sort((a,b)=>a.attackDistance-b.attackDistance||a.id-b.id);
     for(const enemy of candidates){
       if(enemy.speed>0&&!enemy.pod&&enemy.stunRemainingMs===0&&enemy.broodRemainingMs===0)this.#collectAttacks(enemy, player, events);
     }
@@ -1335,30 +1328,36 @@ export class EnemySystem {
    * A small skin and dead band prevent contact/steering chatter. */
   #resolveCrowd(largestRadius:number): void {
     const solids=this.#solids;
+    // Projections only change positions. Launch and melee state are constant
+    // across every pair and iteration of this solve.
+    for(const entry of this.#spatialEnemies){
+      const enemy=entry.enemy;
+      entry.launched=!!this.#launched?.(enemy.id);
+      entry.movable=enemy.speed>0&&!this.#meleeAnchored(enemy);
+    }
     for(let iteration=0,iterations=separationIterations(this.#enemies.size);iteration<iterations;iteration++){
       this.#rebuildSpatialHash();
       let corrections=0;
       for(const entry of this.#spatialEnemies){entry.correctionX=entry.correctionY=entry.contacts=0;}
       for(const a of this.#spatialEnemies){
         const enemy=a.enemy;
-        if(this.#launched?.(enemy.id))continue;
+        if(a.launched)continue;
         this.#spatialHash.queryRadiusInto(enemy.x,enemy.y,enemy.radius+largestRadius+1,this.#nearby);
-        for(const b of this.#nearby){
-          const other=b.enemy;
-          if(enemy.id>=other.id||this.#launched?.(other.id))continue;
-          const dx=enemy.x-other.x,dy=enemy.y-other.y,d=Math.hypot(dx,dy);
-          const overlap=enemy.radius+other.radius+SEPARATION_SKIN-d;
+        for(let i=0;i<this.#nearby.length;i++){
+          const b=this.#nearby[i],other=b.enemy;
+          if(enemy.id>=other.id||b.launched||(!a.movable&&!b.movable))continue;
+          const dx=enemy.x-other.x,dy=enemy.y-other.y,reach=enemy.radius+other.radius+SEPARATION_SKIN;
+          if(dx*dx+dy*dy>reach*reach)continue;
+          const d=Math.hypot(dx,dy),overlap=reach-d;
           if(overlap<=SEPARATION_SLOP)continue;
-          const movableA=enemy.speed>0&&!this.#meleeAnchored(enemy),movableB=other.speed>0&&!this.#meleeAnchored(other);
-          if(!movableA&&!movableB)continue;
           // ID-derived axis resolves exact coincident spawns without randomness.
           const angle=((enemy.id*73+other.id*37)%360)*Math.PI/180;
           const nx=d>1e-9?dx/d:Math.cos(angle),ny=d>1e-9?dy/d:Math.sin(angle);
-          const correction=(overlap-SEPARATION_SLOP)*(movableA && movableB ? .5 : 1);
-          if(movableA){a.correctionX+=nx*correction;a.correctionY+=ny*correction;a.contacts++;}
-          if(movableB){b.correctionX-=nx*correction;b.correctionY-=ny*correction;b.contacts++;}
+          const correction=(overlap-SEPARATION_SLOP)*(a.movable && b.movable ? .5 : 1);
+          if(a.movable){a.correctionX+=nx*correction;a.correctionY+=ny*correction;a.contacts++;}
+          if(b.movable){b.correctionX-=nx*correction;b.correctionY-=ny*correction;b.contacts++;}
         }
-        if(enemy.speed===0||this.#meleeAnchored(enemy))continue;
+        if(!a.movable)continue;
         for(const solid of solids){
           if(solid.health<=0)continue;
           const dx=enemy.x-solid.x,dy=enemy.y-solid.y,d=Math.hypot(dx,dy),overlap=enemy.radius+solid.radius+SEPARATION_SKIN-d;
@@ -1443,30 +1442,31 @@ export class EnemySystem {
     if(enemy.champion==='warden'&&enemy.chargeMs>0&&(
       this.#chargeObstacle?.(enemy.id,enemy,{x:enemy.x+movementX,y:enemy.y+movementY},enemy.radius)||
       !this.#movementAllowed(enemy,enemy.x+movementX,enemy.y+movementY))){enemy.wallStunAngle=Math.atan2(movementY,movementX);enemy.chargeMs=0;enemy.stunRemainingMs=WARDEN_WALL_STUN_MS;enemy.specialCooldownMs=5000;enemy.velocityX=enemy.velocityY=0;this.#cancelMelee(enemy);return;}
-    const candidates = [
-      { x: enemy.x + movementX, y: enemy.y + movementY },
-      { x: enemy.x + movementX, y: enemy.y },
-      { x: enemy.x, y: enemy.y + movementY },
-      { x: enemy.x - movementY, y: enemy.y + movementX },
-      { x: enemy.x + movementY, y: enemy.y - movementX },
-    ];
-    for (const candidate of candidates) {
-      const toX = this.#coordinate(candidate.x, WORLD_WIDTH);
-      const toY = this.#coordinate(candidate.y, WORLD_HEIGHT);
-      if (!this.#movementAllowed(enemy, toX, toY)) continue;
-      if(enemy.chargeMs>0&&!enemy.chargeHit){
-        const dx=toX-enemy.x,dy=toY-enemy.y,den=dx*dx+dy*dy,t=den?clamp(((player.x-enemy.x)*dx+(player.y-enemy.y)*dy)/den,0,1):0;
-        if(Math.hypot(enemy.x+dx*t-player.x,enemy.y+dy*t-player.y)<=enemy.radius+(player.radius??DEFAULT_PLAYER_RADIUS)){enemy.chargeHit=true;events.push(freezeEvent({type:'contact-attack',enemyId:enemy.id,enemyType:enemy.type,damage:enemy.contactDamage,attack:'charge',
-          chargeFootprint:{x:enemy.x,y:enemy.y,angle:Math.atan2(dy,dx),shape:{kind:'line',range:Math.hypot(dx,dy),width:2*enemy.radius,halfAngle:0}}}));}
-      }
-      enemy.x = toX;
-      enemy.y = toY;
-      return;
+    // Try forward, then the two slides and the two perpendicular detours.
+    // Most enemies can advance without evaluating any fallback.
+    const {x,y}=enemy;
+    if(this.#tryStep(enemy,x+movementX,y+movementY,player,events))return;
+    if(this.#tryStep(enemy,x+movementX,y,player,events))return;
+    if(this.#tryStep(enemy,x,y+movementY,player,events))return;
+    if(this.#tryStep(enemy,x-movementY,y+movementX,player,events))return;
+    this.#tryStep(enemy,x+movementY,y-movementX,player,events);
+  }
+
+  #tryStep(enemy: EnemyState, x: number, y: number, player: EnemyPlayerState, events: EnemyEvent[]): boolean {
+    const toX=this.#coordinate(x,WORLD_WIDTH),toY=this.#coordinate(y,WORLD_HEIGHT);
+    if (!this.#movementAllowed(enemy, toX, toY)) return false;
+    if(enemy.chargeMs>0&&!enemy.chargeHit){
+      const dx=toX-enemy.x,dy=toY-enemy.y,den=dx*dx+dy*dy,t=den?clamp(((player.x-enemy.x)*dx+(player.y-enemy.y)*dy)/den,0,1):0;
+      if(Math.hypot(enemy.x+dx*t-player.x,enemy.y+dy*t-player.y)<=enemy.radius+(player.radius??DEFAULT_PLAYER_RADIUS)){enemy.chargeHit=true;events.push(freezeEvent({type:'contact-attack',enemyId:enemy.id,enemyType:enemy.type,damage:enemy.contactDamage,attack:'charge',
+        chargeFootprint:{x:enemy.x,y:enemy.y,angle:Math.atan2(dy,dx),shape:{kind:'line',range:Math.hypot(dx,dy),width:2*enemy.radius,halfAngle:0}}}));}
     }
+    enemy.x = toX;
+    enemy.y = toY;
+    return true;
   }
 
   #movementAllowed(enemy: EnemyState, toX: number, toY: number, fromX=enemy.x, fromY=enemy.y, probeRadius=enemy.radius): boolean {
-    if(!this.#launched?.(enemy.id))for(const solid of this.#solids){
+    if(this.#solids.length&&!this.#launched?.(enemy.id))for(const solid of this.#solids){
       if(solid.health<=0)continue;
       const radius=probeRadius+solid.radius,before=Math.hypot(fromX-solid.x,fromY-solid.y),after=Math.hypot(toX-solid.x,toY-solid.y);
       if(before<radius){if(after<=before+1e-9)return false;continue;}
@@ -1475,17 +1475,8 @@ export class EnemySystem {
       if(Math.hypot(fromX+dx*t-solid.x,fromY+dy*t-solid.y)<radius-1e-7)return false;
     }
     if (!this.#canMove) return true;
-    const context: CollisionSteeringContext = Object.freeze({
-      enemyId: enemy.id,
-      enemyType: enemy.type,
-      radius: probeRadius,
-      fromX,
-      fromY,
-      toX,
-      toY,
-    });
     try {
-      return this.#canMove(context) === true;
+      return this.#canMove(enemy.id,{x:fromX,y:fromY},{x:toX,y:toY},probeRadius) === true;
     } catch {
       return false;
     }
