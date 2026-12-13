@@ -1,5 +1,6 @@
 import {ENEMY_BODY_COLORS} from '../ActorIdentity';
 import { setActorGeometryIdentity } from './ActorGeometryMaterial';
+import { primeActorDepth } from './ActorDepth';
 import { optimizeLocalLights } from '../lighting/LocalLightShading';
 import { patchGraphicSurface, setGraphicActorBase } from '../lighting/GraphicSurface';
 import { ReplaceStencilOp, Material, Mesh, MeshStandardMaterial, Object3D, ShaderMaterial, SkinnedMesh, Vector2, WebGLRenderer } from 'three';
@@ -59,8 +60,8 @@ export function installGeometryClearPolicy(renderer:WebGLRenderer):()=>void {
 export function installDrawBufferPolicy(material:Material):void {
  if(drawBufferHooks.has(material))return;
  const previous=material.onBeforeRender;
- const hook:Material['onBeforeRender']=function(this:Material,renderer,...args) {
-  previous.call(this,renderer,...args);
+ const hook:Material['onBeforeRender']=function(this:Material,renderer,scene,camera,geometry,object,group) {
+  previous.call(this,renderer,scene,camera,geometry,object,group);
   const target=renderer.getRenderTarget();
   if(target?.textures[1]?.name!=='Containment geometry normal + identity')return;
   if(material.transparent)transparentObservers.get(renderer)?.();
@@ -72,6 +73,7 @@ export function installDrawBufferPolicy(material:Material):void {
    else gl.drawBuffers(write?allBuffers:colorOnly);
    if(state){state.target=target;state.frame=frame;state.write=write;}else drawStates.set(renderer,{target,frame,write});
   }
+  if(write && object instanceof SkinnedMesh)primeActorDepth(renderer,target,scene,camera);
  };
  material.onBeforeRender=hook;
  drawBufferHooks.set(material,{hook,stockBase:previous===Material.prototype.onBeforeRender});

@@ -1,5 +1,6 @@
 import type { IUniform, MeshStandardMaterial } from 'three';
 import { skinActorVertices } from '../ActorSkinning';
+import { registerActorDepth } from '../post/ActorDepth';
 
 /** Briefly catch the incoming light on the struck side of the posed shell.
  * The glancing edge reads even when the shot travels away from the camera. */
@@ -17,6 +18,7 @@ if (weaponHit.z > 0.) {
 export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniforms: Record<string, IUniform>) {
   const previous = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
+  registerActorDepth(material, uniforms.actorDissolve);
   // Keep the legacy single-region palette for the pod. Suits and articulated
   // brood use their per-face IDs for ink on both mesh levels.
   material.defines = {...material.defines, [material.userData.anatomicalRegions
@@ -25,7 +27,7 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = 'varying vec3 finishPosition;\n' + skinActorVertices(shader.vertexShader)
+    shader.vertexShader = 'invariant gl_Position;\nvarying vec3 finishPosition;\n' + skinActorVertices(shader.vertexShader)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nfinishPosition = position;');
     shader.fragmentShader = `
       uniform float actorStageLight;
@@ -73,5 +75,5 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
       }
       #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => key + ':authored-actor-finish-v2';
+  material.customProgramCacheKey = () => key + ':authored-actor-finish-v3';
 }
