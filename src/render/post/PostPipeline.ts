@@ -300,16 +300,16 @@ export class PostPipeline {
     if (this.resources) this.resizeResources();
   }
 
-  /** Renders with renderer state restored even if the GPU raises an error. */
-  render(dt: number, frameMs?: number): void {
+  /** Run dependent offscreen work once scene depth is ready, before the final screen pass. */
+  render(dt: number, frameMs?: number, beforePresent?: () => void): void {
     if (this.disposed) return;
     const target = this.renderer.getRenderTarget();
     if(frameMs!==undefined) { const previous=this.adaptive.scale;this.adaptive.update(frameMs);if(previous!==this.adaptive.scale)this.resizeResources(); }
-    if (!this.diagnosticFrames) return this.renderTo(dt, target, false);
+    if (!this.diagnosticFrames) return this.renderTo(dt, target, false, beforePresent);
     this.ensureGpuTimer();
     this.gpuTimer?.poll();
     this.gpuTimer?.beginFrame();
-    try { this.renderTo(dt, target, false); }
+    try { this.renderTo(dt, target, false, beforePresent); }
     finally {
       this.gpuTimer?.endFrame();
       if (--this.diagnosticFrames === 0) this.gpuTimer?.setEnabled(false);
@@ -381,7 +381,7 @@ export class PostPipeline {
     this.gpuTimer=new GpuFrameTimer(gl);this.gpuTimer.setEnabled(this.adaptive.enabled);
   }
 
-  private renderTo(dt: number, output: WebGLRenderTarget | null, warm: boolean): void {
+  private renderTo(dt: number, output: WebGLRenderTarget | null, warm: boolean, beforePresent?: () => void): void {
     const renderer = this.renderer;
     const originalTarget = renderer.getRenderTarget();
     const originalMapping = renderer.toneMapping;
@@ -396,6 +396,8 @@ export class PostPipeline {
         renderer.toneMappingExposure = this.mood.grade.exposure;
         renderer.setRenderTarget(output);
         renderer.render(this.scene, this.camera);
+        // Direct Low draws into the output itself. Its depth must be ready first.
+        beforePresent?.();
         return;
       }
       const r = this.ensureResources();
@@ -427,6 +429,7 @@ export class PostPipeline {
         } else this.draw(r.occlusion, r.ao);
         renderer.setClearColor(this.savedClearColor, originalClearAlpha);
       }
+      beforePresent?.();
       if (this.tier==='high'&&(this.options.bloom || warm)) {
         this.draw(r.extract, r.bloomA);
         r.blur.uniforms.tInput.value = r.bloomA.texture;
