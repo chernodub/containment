@@ -150,14 +150,31 @@ const roomReflections = ShaderChunk.cube_uv_reflection_fragment
     return textureLod(envMap, pixel * vec2(CUBEUV_TEXEL_WIDTH, CUBEUV_TEXEL_HEIGHT), 0.0).rgb;
   }
   `)
-  .replace('vec3 color0 = bilinearCubeUV( envMap, sampleDir, mipInt );',
-    'vec4 address = roomCubeAddress(sampleDir); vec3 color0 = roomCubeSample(envMap, address, mipInt);')
+  .replace('vec3 color0 = bilinearCubeUV( envMap, sampleDir, mipInt );', /* glsl */ `
+    vec4 address = roomCubeAddress(sampleDir);
+    // The blurred levels occupy equal-sized, adjacent six-face tiles.
+    // Only the horizontal offset changes, including the step up to level 4.
+    if (mipInt < cubeUV_minMipLevel) {
+      vec2 pixel = address.xy * (cubeUV_minTileSize - 2.0) + 1.0 + address.zw * cubeUV_minTileSize;
+      pixel.y += 4.0 * (exp2(CUBEUV_MAX_MIP) - cubeUV_minTileSize);
+      const float stride = 3.0 * cubeUV_minTileSize;
+      float offset = (cubeUV_minMipLevel - mipInt) * stride;
+      const vec2 texel = vec2(CUBEUV_TEXEL_WIDTH, CUBEUV_TEXEL_HEIGHT);
+      vec3 a = textureLod(envMap, (pixel + vec2(offset, 0.0)) * texel, 0.0).rgb;
+      if (mipF == 0.0) return vec4(a, 1.0);
+      vec3 b = textureLod(envMap, (pixel + vec2(offset - stride, 0.0)) * texel, 0.0).rgb;
+      return vec4(mix(a, b, mipF), 1.0);
+    }
+    vec3 color0 = roomCubeSample(envMap, address, mipInt);`)
   .replace('bilinearCubeUV( envMap, sampleDir, mipInt + 1.0 )', 'roomCubeSample(envMap, address, mipInt + 1.0)');
 
 // Projection divides by the dominant component, so the length of either
 // direction cancels. Keep the normal and reflection unit length until the
-// roughness blend, then rotate directly into the environment's space.
+// roughness blend. RoomReflectionCapture builds the PMREM in world axes
+// and the scene never rotates it, so the view-to-world transform suffices.
 const roomEnvironment = ShaderChunk.envmap_physical_pars_fragment
+  .replace('envMapRotation * worldNormal', 'worldNormal')
+  .replace('envMapRotation * reflectVec', 'reflectVec')
   .replace('transformNormalByInverseViewMatrix( normal, viewMatrix )', 'normal * mat3(viewMatrix)')
   .replace('normalize( mix( reflectVec, normal, pow4( roughness ) ) )', 'mix( reflectVec, normal, pow4( roughness ) )')
   .replace('transformDirectionByInverseViewMatrix( reflectVec, viewMatrix )', 'reflectVec * mat3(viewMatrix)');
