@@ -20,6 +20,7 @@ function clip(input: Vertex[], axis: 'x' | 'z', edge: number, keepGreater: boole
 export function tileDeckGeometry(source: T.BufferGeometry, tileSize = 2.8, wrapRows = 0): T.BufferGeometry {
   const p = source.getAttribute('position'), c = source.getAttribute('color');
   const positions: number[] = [], colors: number[] = [], uvs: number[] = [];
+  const swaps: number[] = [];
   for (let i = 0; i < p.count; i += 3) {
     const triangle = [0, 1, 2].map(k => ({ x: p.getX(i + k), z: p.getZ(i + k) }));
     const minX = Math.floor(Math.min(...triangle.map(v => v.x)) / tileSize), maxX = Math.floor((Math.max(...triangle.map(v => v.x)) - 1e-7) / tileSize);
@@ -48,6 +49,7 @@ export function tileDeckGeometry(source: T.BufferGeometry, tileSize = 2.8, wrapR
           let u = (v.x / tileSize - tx) * .998 + .001, w = (v.z / tileSize - tz - offset) * .998 + .001;
           if (rotate) [u, w] = [w, u];
           uvs.push((u + offsetX) * .5, (w + offsetZ) * .5);
+          swaps.push(rotate ? 1 : 0);
         }
       }
     }
@@ -57,6 +59,7 @@ export function tileDeckGeometry(source: T.BufferGeometry, tileSize = 2.8, wrapR
   geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
   geometry.setAttribute('normal', new T.BufferAttribute(normals, 3));
+  geometry.setAttribute('deckSwapUV', new T.Uint8BufferAttribute(swaps, 1));
   geometry.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
   geometry.computeBoundingBox(); geometry.computeBoundingSphere();
   return geometry;
