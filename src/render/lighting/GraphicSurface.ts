@@ -361,7 +361,11 @@ export function patchGraphicSurface(material: MeshStandardMaterial): void {
   if (installed.has(material) || material.transparent) return;
   const key = material.customProgramCacheKey();
   const metal = !!material.roughnessMap && material.roughnessMap === material.metalnessMap;
-  const occlusion = !!material.roughnessMap && material.roughnessMap === material.aoMap;
+  // Deck hooks are installed before the textures finish loading. Both tiers
+  // bind AO and roughness to the same ORM in setDeckQuality, or neither
+  // during preparation/disposal. Other materials must already share a map.
+  const occlusion = material.roughnessMap === material.aoMap &&
+    (!!material.roughnessMap || material.userData.light13Deck === true);
   const channels = (metal ? ':rm' : '') + (occlusion ? ':ra' : '');
   if (material.userData.authoredActorFinish) {
     // These meshes keep the full physical response for every light.

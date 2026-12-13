@@ -1,5 +1,5 @@
 import type { IUniform, MeshStandardMaterial } from 'three';
-import { actorSkinBase } from '../ActorSkinning';
+import { skinActorVertices } from '../ActorSkinning';
 
 /** Briefly catch the incoming light on the struck side of the posed shell.
  * The glancing edge reads even when the shot travels away from the camera. */
@@ -25,8 +25,7 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = 'varying vec3 finishPosition;\n' + shader.vertexShader
-      .replace('#include <skinbase_vertex>', actorSkinBase)
+    shader.vertexShader = 'varying vec3 finishPosition;\n' + skinActorVertices(shader.vertexShader)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nfinishPosition = position;');
     shader.fragmentShader = `
       uniform float actorStageLight;
