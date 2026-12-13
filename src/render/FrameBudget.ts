@@ -1,6 +1,57 @@
 let renderDiagnostics: (()=>unknown) | undefined;
 /** Presentation diagnostics are folded into the existing public performance snapshot. */
 export function setRenderDiagnostics(provider?:()=>unknown):void { renderDiagnostics=provider; }
+
+/** When the GPU falls behind, the browser can accept several stale views
+ * before stalling presentation. Track just the last three combat draws. */
+export class CombatFrameQueue {
+  private readonly fences: (WebGLSync | null)[] = [null, null, null];
+  private next = 0;
+  private average = 0;
+  private active = false;
+
+  constructor(private readonly gl: WebGL2RenderingContext) {}
+
+  busy(): boolean {
+    const oldest = this.fences[this.next];
+    // A zero timeout only polls. A missing or failed fence lets the frame through.
+    return !!oldest && this.gl.clientWaitSync(oldest, 0, 0) === this.gl.TIMEOUT_EXPIRED;
+  }
+
+  submitted(frameMs?: number): void {
+    if (frameMs === undefined || !Number.isFinite(frameMs)) {
+      if (this.average) this.reset();
+      return;
+    }
+    // Avoid sync objects on a healthy high-refresh path. Require a sustained
+    // slowdown and a missed 60 Hz refresh before tracking GPU completion.
+    this.average += (Math.min(frameMs, 25) - this.average) * .1;
+    if (!this.active) {
+      if (this.average < 14 || frameMs < 20) return;
+      this.active = true;
+    } else if (this.average < 11) {
+      this.reset();
+      return;
+    }
+    const gl = this.gl;
+    const old = this.fences[this.next];
+    if (old) gl.deleteSync(old);
+    this.fences[this.next] = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    this.next = (this.next + 1) % this.fences.length;
+  }
+
+  reset(): void {
+    if (this.active) {
+      if (!this.gl.isContextLost()) {
+        for (const fence of this.fences) if (fence) this.gl.deleteSync(fence);
+      }
+      this.fences.fill(null);
+    }
+    this.active = false;
+    this.next = this.average = 0;
+  }
+}
+
 /** Follow display callbacks up to 120 Hz in combat. Other screens keep their
  * existing ceiling. Carry fractional time on faster displays without issuing
  * catch-up draws after a stall or throwing away simulation time. */
@@ -10,6 +61,7 @@ export class FramePacer {
   private period = 0;
   private fastUntil = 0;
   private fastSamples = 0;
+  private deferred = false;
 
   get highRefresh(): boolean { return this.previous !== null && this.previous < this.fastUntil; }
 
@@ -18,9 +70,11 @@ export class FramePacer {
     this.next = this.fastUntil = this.fastSamples = 0;
   }
 
-  sample(now: number, combat = true): number | null {
+  sample(now: number, combat: boolean, queue: CombatFrameQueue): number | null {
     const period = 1000 / (combat ? 120 : 60);
     if (this.previous === null || this.period !== period) {
+      queue.reset();
+      this.deferred = false;
       this.next = now;
       this.period = period;
       this.fastUntil = this.fastSamples = 0;
@@ -28,6 +82,10 @@ export class FramePacer {
     // Carry up to 2 ms of early presentation across jittery refresh boundaries.
     if (now < this.next - 2) return null;
     const elapsed = this.previous === null ? period : Math.max(0, now - this.previous);
+    // Defer only on a fast callback. Never hold a regular 60 Hz tick or
+    // advance the clock while waiting for an earlier submission.
+    this.deferred = combat && elapsed < (this.deferred ? 20 : 13) && queue.busy();
+    if (this.deferred) return null;
     // A single short interval after a late callback is common even at 60 Hz.
     // Wait for a sustained cadence and bridge intermittent missed refreshes.
     this.fastSamples = combat && this.previous !== null && elapsed < 15 ? this.fastSamples + 1 : 0;

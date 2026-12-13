@@ -314,7 +314,8 @@ export async function bootstrap() {
         requestAnimationFrame(frame);
         if (document.hidden)
             return;
-        const elapsed = pacer.sample(now, game.status === 'playing' && !roomRecovering && !renderer.roomLoading && !graphicsLost);
+        const combat = game.status === 'playing' && !roomRecovering && !renderer.roomLoading && !graphicsLost;
+        const elapsed = pacer.sample(now, combat, renderer.frameQueue);
         if (elapsed === null)
             return;
         // The title art and its drawers are event/CSS driven. Keep sampling the

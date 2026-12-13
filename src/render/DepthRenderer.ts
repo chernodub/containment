@@ -79,7 +79,7 @@ import {authoredRoom} from './AuthoredRooms';
 import {ActorPool} from './ActorPool';
 import {PickupInstances} from './PickupInstances';
 import {batch} from './meshParts';
-import {RENDER_BUDGET,type GraphicsTier} from './FrameBudget';
+import {CombatFrameQueue,RENDER_BUDGET,type GraphicsTier} from './FrameBudget';
 import {GRAPHICS_PRESETS,resolveGraphicsAblation,resolveGraphicsOptions,type GraphicsAblation,type GraphicsOptions} from './graphicsOptions';
 import {EnvironmentMaterials} from './EnvironmentMaterials';
 import {setFloorLeaks} from './lighting/FloorVariation';
@@ -151,7 +151,7 @@ export class DepthRenderer {
  private fadingStrikeOwner=-1;
  private readonly actorPosition = (id:number) => this.actors.get(id)?.body.getWorldPosition(this.recoveryPosition);
  private pendingShots:GameEffect[]=[];private shotSocket=new T.Vector3();
- private reflection:RoomReflectionCapture;private roomWidth=0;private roomHeight=0;private roomEnvironment:ShipEnvironment='cryogenics';private recoveringGraphics=false;private loseGraphics=()=>{this.cancelRoomPrefetch?.();this.cancelRoomPrefetch=undefined;this.graphicsGeneration++;this.initializedTextures=new WeakMap();this.introspectedPrograms=new WeakSet();for(const target of this.preparationTargets)target.dispose();this.preparationTargets.clear();this.recoveringGraphics=true;this.roomDepth.clear();this.contextResources.track(this.scene);this.contextResources.track(this.hudScene);this.contextResources.invalidate();this.reflection.invalidate(true);this.post.invalidate();this.lighting.invalidateShadows();};private restoreGraphics=()=>{
+ private reflection:RoomReflectionCapture;private roomWidth=0;private roomHeight=0;private roomEnvironment:ShipEnvironment='cryogenics';private recoveringGraphics=false;private loseGraphics=()=>{this.frameQueue.reset();this.cancelRoomPrefetch?.();this.cancelRoomPrefetch=undefined;this.graphicsGeneration++;this.initializedTextures=new WeakMap();this.introspectedPrograms=new WeakSet();for(const target of this.preparationTargets)target.dispose();this.preparationTargets.clear();this.recoveringGraphics=true;this.roomDepth.clear();this.contextResources.track(this.scene);this.contextResources.track(this.hudScene);this.contextResources.invalidate();this.reflection.invalidate(true);this.post.invalidate();this.lighting.invalidateShadows();};private restoreGraphics=()=>{
   this.shadowsDirty=true;this.recoveringGraphics=true;
   const generation=this.graphicsGeneration;
   // An in-flight room warmup belongs to the lost context, even while it waits on assets.
@@ -214,8 +214,10 @@ export class DepthRenderer {
  private readonly conditionVisuals=new ShipConditionVisuals(UNIT);
  private readonly floorChoiceMarkers=new FloorChoiceMarkers();
  private readonly siegeBoundary=new SiegeBoundary(UNIT);
+ readonly frameQueue:CombatFrameQueue;
  constructor(readonly canvas:HTMLCanvasElement,assetRenderer?:T.WebGLRenderer){
   this.renderer=assetRenderer??new T.WebGLRenderer({canvas,antialias:false,alpha:false,stencil:true});
+  this.frameQueue=new CombatFrameQueue(this.renderer.getContext() as WebGL2RenderingContext);
   // Scene roots remain identity; only moving descendants compose local matrices.
   this.scene.matrixAutoUpdate=false;this.hudScene.matrixAutoUpdate=false;
   this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.AgXToneMapping;this.renderer.toneMappingExposure=1.22;
@@ -287,6 +289,7 @@ export class DepthRenderer {
    &&!this.effects.hasMotion&&(!this.corpses.length||!this.ragdolls.snapshot().falling);
  }
  resize(){
+  this.frameQueue.reset();
   this.frameRevision++;
   this.canvasRect=this.canvas.getBoundingClientRect();
   const w=window.innerWidth,h=window.innerHeight,post=this.tier==='high';
@@ -1283,6 +1286,7 @@ export class DepthRenderer {
    this.stationMarkers.update(activeSupport?game.gunneryView:undefined,id=>{const e=enemies.find(e=>e.id===id&&e.health>0),a=this.actors.get(id);return e&&a?.root.visible?{x:e.x,y:e.y,height:a.height,radius:e.radius}:undefined;},UNIT,this.camera);
    this.settlementMarks.update(activeSupport?game.elapsed:undefined,id=>{const e=enemies.find(e=>e.id===id&&e.health>0);return e&&{x:e.x,y:e.y,height:this.actors.get(id)?.height??1,radius:e.radius};},UNIT,this.camera,!!this.motionQuery?.matches);
    this.renderer.autoClear=false;this.renderer.render(this.hudScene,this.camera);
+   this.frameQueue.submitted(frameMs);
   }
   finally{this.renderer.autoClear=autoClear;this.camera.layers.mask=cameraLayerMask;}
  }
@@ -1337,5 +1341,5 @@ export class DepthRenderer {
   for(const[id,mesh]of this.poolMeshes)if(!poolIds.has(id)){mesh.geometry.dispose();mesh.material.dispose();mesh.removeFromParent();this.poolMeshes.delete(id);}
  }
  private clearPools(){for(const mesh of this.poolMeshes.values()){mesh.geometry.dispose();mesh.material.dispose();mesh.removeFromParent();}this.poolMeshes.clear();}
- dispose(){if(this.disposed)return;this.disposed=true;this.roomDepth.clear();this.pincerPresentation.dispose();this.conditionVisuals.dispose();this.siegeBoundary.dispose();this.supportSetup.dispose();this.stationMarkers.dispose();this.settlementMarks.dispose();this.flightDeckMarker.dispose();this.surveyPostMarker.dispose();this.floorChoiceMarkers.dispose();this.kitDressing?.dispose();this.infiniteDeck?.dispose();this.aheadRooms?.dispose();this.cancelRoomPrefetch?.();this.ragdolls.dispose();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.corpseIds?.clear();for(const model of this.actors.values())this.actorPool.release(model);this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;this.communalGarden?.dispose();this.communalGarden=undefined;this.residentialGalleryEquipment?.dispose();this.residentialGalleryEquipment=undefined;this.passengerVault?.dispose();this.clearPools();this.recoveryKit?.dispose();this.sealedBank?.dispose();this.releasedBerth?.dispose();disposeModel(this.world);this.temporaryMaterials.forEach(m=>m.dispose());this.practicalPools?.dispose();this.arena?.dispose();this.title?.dispose();this.backdrop?.dispose();this.atmosphere.dispose();this.lighting.dispose();this.contacts.dispose();this.afflictions.dispose();this.actorPool.dispose();this.healthBars.dispose();this.pickupInstances?.dispose();this.buildSignature?.dispose();this.playerBeacon?.dispose();this.effects.dispose();this.interimAbilities.dispose();for(const model of [this.player,this.menuMarine,this.menuAlien])if(model){model.stop?.();disposeModel(model.root);}if(this.bulletMesh.geometry){this.bulletMesh.geometry.dispose();(this.bulletMesh.material as T.Material).dispose();}for(const object of this.warning.children)if(object instanceof T.Mesh){object.geometry.dispose();(object.material as T.Material).dispose();}this.canvas.removeEventListener('webglcontextlost',this.loseGraphics);this.canvas.removeEventListener('webglcontextrestored',this.restoreGraphics);this.motionQuery?.removeEventListener('change',this.motionChanged);this.reflection.dispose();this.post.dispose();this.materialWarmup?.dispose();this.contextResources?.invalidate();this.renderer.dispose();this.surfaces.dispose();}
+ dispose(){if(this.disposed)return;this.disposed=true;this.frameQueue.reset();this.roomDepth.clear();this.pincerPresentation.dispose();this.conditionVisuals.dispose();this.siegeBoundary.dispose();this.supportSetup.dispose();this.stationMarkers.dispose();this.settlementMarks.dispose();this.flightDeckMarker.dispose();this.surveyPostMarker.dispose();this.floorChoiceMarkers.dispose();this.kitDressing?.dispose();this.infiniteDeck?.dispose();this.aheadRooms?.dispose();this.cancelRoomPrefetch?.();this.ragdolls.dispose();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.corpseIds?.clear();for(const model of this.actors.values())this.actorPool.release(model);this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;this.communalGarden?.dispose();this.communalGarden=undefined;this.residentialGalleryEquipment?.dispose();this.residentialGalleryEquipment=undefined;this.passengerVault?.dispose();this.clearPools();this.recoveryKit?.dispose();this.sealedBank?.dispose();this.releasedBerth?.dispose();disposeModel(this.world);this.temporaryMaterials.forEach(m=>m.dispose());this.practicalPools?.dispose();this.arena?.dispose();this.title?.dispose();this.backdrop?.dispose();this.atmosphere.dispose();this.lighting.dispose();this.contacts.dispose();this.afflictions.dispose();this.actorPool.dispose();this.healthBars.dispose();this.pickupInstances?.dispose();this.buildSignature?.dispose();this.playerBeacon?.dispose();this.effects.dispose();this.interimAbilities.dispose();for(const model of [this.player,this.menuMarine,this.menuAlien])if(model){model.stop?.();disposeModel(model.root);}if(this.bulletMesh.geometry){this.bulletMesh.geometry.dispose();(this.bulletMesh.material as T.Material).dispose();}for(const object of this.warning.children)if(object instanceof T.Mesh){object.geometry.dispose();(object.material as T.Material).dispose();}this.canvas.removeEventListener('webglcontextlost',this.loseGraphics);this.canvas.removeEventListener('webglcontextrestored',this.restoreGraphics);this.motionQuery?.removeEventListener('change',this.motionChanged);this.reflection.dispose();this.post.dispose();this.materialWarmup?.dispose();this.contextResources?.invalidate();this.renderer.dispose();this.surfaces.dispose();}
 }
