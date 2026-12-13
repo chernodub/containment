@@ -1,4 +1,5 @@
 import { Color, type ColorRepresentation, MeshStandardMaterial, ShaderChunk, Vector2, Vector4 } from 'three';
+import { finiteHdrGLSL } from '../FiniteHdr';
 import { pointLightRanges, pointRangeShader } from './PointLightRanges';
 
 export type GraphicSurfaceTuning = Readonly<{
@@ -104,15 +105,7 @@ vec3 graphicSafeNormalize(vec3 v, vec3 fallback) {
   float len2 = dot(v, v);
   return len2 > 1e-8 ? v * inversesqrt(len2) : fallback;
 }
-float graphicFiniteHdr(float v) {
-  // Nonnegative float bits sort in numeric order. The sign bit, infinities
-  // and NaNs all sort above this finite limit. Both zeros yield zero.
-  if (floatBitsToUint(v) <= floatBitsToUint(65000.0)) return v;
-  return 0.0;
-}
-vec3 graphicFiniteVec3(vec3 v) {
-  return vec3(graphicFiniteHdr(v.r), graphicFiniteHdr(v.g), graphicFiniteHdr(v.b));
-}
+${finiteHdrGLSL}
 `;
 const safeNormalBegin = ShaderChunk.normal_fragment_begin
   .replace('normalize( cross( fdx, fdy ) )', 'graphicSafeNormalize( cross( fdx, fdy ), vec3( 0.0, 0.0, 1.0 ) )')
@@ -525,14 +518,17 @@ const float graphicMarine = ${marine}.0;
         #else
           vec3 graphicBevelNormal = graphicSafeNormalize(vNormal, vec3(0.0, 0.0, 1.0));
         #endif
-        float graphicBevel = pow(1.0 - clamp(dot(graphicBevelNormal, graphicSafeNormalize(vViewPosition, vec3(0.0, 0.0, 1.0))), 0.0, 1.0), 5.0)
+        // The near plane keeps visible positions away from the origin. Use
+        // the same normalization as the lighting path and an integer power.
+        float bevelFacing = 1.0 - saturate(dot(graphicBevelNormal, normalize(vViewPosition)));
+        float graphicBevel = pow4(bevelFacing) * bevelFacing
           * smoothstep(.08, .50, dot(graphicBevelNormal, normalize(viewMatrix[1].xyz)));
         totalEmissiveRadiance += vec3(.16, .21, .24) * graphicBevel * graphicEnabled * graphicStrength * mix(1.0,.12,graphicSurfaceKind.x);
-        reflectedLight.directDiffuse = graphicFiniteVec3(reflectedLight.directDiffuse);
-        reflectedLight.indirectDiffuse = graphicFiniteVec3(reflectedLight.indirectDiffuse);
-        reflectedLight.directSpecular = graphicFiniteVec3(reflectedLight.directSpecular);
-        reflectedLight.indirectSpecular = graphicFiniteVec3(reflectedLight.indirectSpecular);
-        totalEmissiveRadiance = graphicFiniteVec3(totalEmissiveRadiance);`);
+        reflectedLight.directDiffuse = finiteHdr(reflectedLight.directDiffuse);
+        reflectedLight.indirectDiffuse = finiteHdr(reflectedLight.indirectDiffuse);
+        reflectedLight.directSpecular = finiteHdr(reflectedLight.directSpecular);
+        reflectedLight.indirectSpecular = finiteHdr(reflectedLight.indirectSpecular);
+        totalEmissiveRadiance = finiteHdr(totalEmissiveRadiance);`);
   };
   material.customProgramCacheKey = () => `${key}:${marine ? "graphic-surface-hero19" : "graphic-surface-v5"}:${actor}:${deck}${channels}`;
   material.needsUpdate = true;

@@ -1,4 +1,5 @@
 import { ShaderChunk } from 'three';
+import { finiteHdrGLSL } from '../FiniteHdr';
 import { inkDeclarations, inkComposite } from './Ink';
 /** One full-screen triangle is shared by all pipeline stages. */
 export const screenVertex = /* glsl */ `
@@ -24,14 +25,6 @@ export const finiteOcclusionGLSL = /* glsl */ `
 float finiteOcclusion(float value) {
   if (value >= 0.0 && value <= 1.0) return value;
   return 1.0;
-}`;
-export const finiteHdrGLSL = /* glsl */ `
-float finiteHdrChannel(float value) {
-  if (value >= 0.0 && value <= 65000.0) return value;
-  return 0.0;
-}
-vec3 finiteHdr(vec3 value) {
-  return vec3(finiteHdrChannel(value.r), finiteHdrChannel(value.g), finiteHdrChannel(value.b));
 }`;
 
 /** Depth-derived contact AO: no normals prepass or additional scene traversal. */
