@@ -52,6 +52,9 @@ const fxaaCross = /l\.m = SampleLuminance[\s\S]*?l\.w = SampleLuminance[^;]+;/;
 // Search both directions together. Stop each side at its own first crossing
 // and keep Three's exact sample positions, threshold, and fallback distance.
 const fxaaSearch = /vec2 puv = uvEdge[\s\S]*?(?=float pDistance, nDistance;)/;
+// Three's unroller needs a literal bound. Keep the upstream step table and
+// fall back to a normal GLSL loop if the define is no longer a literal.
+const fxaaSteps = FXAAShader.fragmentShader.match(/#define EDGE_STEP_COUNT\s+(\d+)\s*$/m)?.[1] ?? 'EDGE_STEP_COUNT';
 const highAntialiasFragment = FXAAShader.fragmentShader
   .replace(fxaaSearch, `
     vec2 puv = uvEdge + edgeStep * edgeSteps[0];
@@ -60,9 +63,10 @@ const highAntialiasFragment = FXAAShader.fragmentShader
     float nLuminanceDelta = SampleLuminance(tex2D, nuv) - edgeLuminance;
     bool pAtEnd = abs(pLuminanceDelta) >= gradientThreshold;
     bool nAtEnd = abs(nLuminanceDelta) >= gradientThreshold;
-    for (int i = 1; i < EDGE_STEP_COUNT; i++) {
-      if (pAtEnd && nAtEnd) break;
-      vec2 offset = edgeStep * edgeSteps[i];
+    vec2 offset;
+    #pragma unroll_loop_start
+    for (int i = 1; i < ${fxaaSteps}; i++) {
+      offset = edgeStep * edgeSteps[i];
       if (!pAtEnd) {
         puv += offset;
         pLuminanceDelta = SampleLuminance(tex2D, puv) - edgeLuminance;
@@ -74,6 +78,7 @@ const highAntialiasFragment = FXAAShader.fragmentShader
         nAtEnd = abs(nLuminanceDelta) >= gradientThreshold;
       }
     }
+    #pragma unroll_loop_end
     if (!pAtEnd) puv += edgeStep * EDGE_GUESS;
     if (!nAtEnd) nuv -= edgeStep * EDGE_GUESS;
   `)
@@ -93,10 +98,10 @@ const highAntialiasFragment = FXAAShader.fragmentShader
   .replace('return dot( Sample( tex2D, uv ).rgb, vec3( 0.3, 0.59, 0.11 ) );', 'return fxaaLuma( Sample( tex2D, uv ).rgb );')
   .replace(fxaaCross, `
     centerColor = Sample( tex2D, uv );
-    casN = Sample( tex2D, uv + vec2( 0.0, texSize.y ) ).rgb;
-    casS = Sample( tex2D, uv - vec2( 0.0, texSize.y ) ).rgb;
-    casE = Sample( tex2D, uv + vec2( texSize.x, 0.0 ) ).rgb;
-    casW = Sample( tex2D, uv - vec2( texSize.x, 0.0 ) ).rgb;
+    casN = textureLodOffset(tex2D, uv, 0.0, ivec2( 0, 1)).rgb;
+    casS = textureLodOffset(tex2D, uv, 0.0, ivec2( 0,-1)).rgb;
+    casE = textureLodOffset(tex2D, uv, 0.0, ivec2( 1, 0)).rgb;
+    casW = textureLodOffset(tex2D, uv, 0.0, ivec2(-1, 0)).rgb;
     l.m = fxaaLuma( centerColor.rgb );
     l.n = fxaaLuma( casN );
     l.e = fxaaLuma( casE );
@@ -105,10 +110,10 @@ const highAntialiasFragment = FXAAShader.fragmentShader
   .replace('return Sample( tex2D, uv );', 'return centerColor;')
   .replace(fxaaDiagonals, '')
   .replace('float pixelBlend = DeterminePixelBlendFactor( luminance );', `
-    luminance.ne = SampleLuminance( tex2D, texSize, uv,  1.0,  1.0 );
-    luminance.nw = SampleLuminance( tex2D, texSize, uv, -1.0,  1.0 );
-    luminance.se = SampleLuminance( tex2D, texSize, uv,  1.0, -1.0 );
-    luminance.sw = SampleLuminance( tex2D, texSize, uv, -1.0, -1.0 );
+    luminance.ne = fxaaLuma(textureLodOffset(tex2D, uv, 0.0, ivec2( 1, 1)).rgb);
+    luminance.nw = fxaaLuma(textureLodOffset(tex2D, uv, 0.0, ivec2(-1, 1)).rgb);
+    luminance.se = fxaaLuma(textureLodOffset(tex2D, uv, 0.0, ivec2( 1,-1)).rgb);
+    luminance.sw = fxaaLuma(textureLodOffset(tex2D, uv, 0.0, ivec2(-1,-1)).rgb);
     float pixelBlend = DeterminePixelBlendFactor( luminance );`)
   .replace('gl_FragColor = ApplyFXAA( tDiffuse, resolution.xy, vUv );', `
     vec4 aa = ApplyFXAA( tDiffuse, resolution.xy, vUv );
