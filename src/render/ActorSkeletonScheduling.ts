@@ -181,6 +181,56 @@ function computeSkinSphere(this: T.SkinnedMesh): void {
 
 const updateObject = T.Object3D.prototype.updateMatrixWorld;
 
+// Freshly cloned bones are animated through quaternions. Defer the conversion
+// to Euler angles until a caller actually uses them. Keep the proxy on the
+// Euler object so the renderer's frequent bone property reads stay direct.
+function deferBoneEuler(bone: T.Bone): void {
+  const {rotation, quaternion} = bone;
+  const sync = quaternion._onChangeCallback;
+  let dirty = false, active = false;
+  quaternion._onChange(() => { dirty = true; });
+  const activate = () => {
+    if (active) return;
+    // Restore the original two-way binding permanently, even for a caller
+    // that retains bone.rotation and only reads it after later pose changes.
+    active = true;
+    quaternion._onChange(sync);
+    if (dirty) sync.call(quaternion);
+  };
+  Object.defineProperty(bone, 'rotation', {value: new Proxy(rotation, {
+    get(target, key, receiver) {
+      activate();
+      return Reflect.get(target, key, receiver);
+    },
+    set(target, key, value, receiver) {
+      activate();
+      return Reflect.set(target, key, value, receiver);
+    },
+  })});
+}
+
+// A rig made entirely of bones and plain socket transforms contributes
+// no draws. World matrix updates and skinning run independently of Three's
+// visibility walk. Restore normal traversal before any new attachment renders.
+function skipEmptyRig(root: T.Bone): void {
+  if (!root.visible) return;
+  const nodes: T.Object3D[] = [];
+  root.traverse(node => nodes.push(node));
+  if (nodes.some(node => node.constructor !== T.Bone && node.constructor !== T.Object3D)) return;
+  const restore = () => {
+    root.visible = true;
+    for (const node of nodes) {
+      node.removeEventListener('childadded', restore);
+      node.removeEventListener('childremoved', restore);
+    }
+  };
+  for (const node of nodes) {
+    node.addEventListener('childadded', restore);
+    node.addEventListener('childremoved', restore);
+  }
+  root.visible = false;
+}
+
 // A moving actor forces all descendant matrices to be refreshed. Keep that
 // common walk on bones only, without dispatching through each scene node.
 // Follow the live hierarchy so new attachments always get their own update.
@@ -207,8 +257,14 @@ export function scheduleActorSkeletons(root:T.Object3D,assetName?:string):void {
  const palettes=new Map<T.Skeleton,Set<number>>();
  const meshesBySkeleton=new Map<T.Skeleton,Array<{mesh:T.SkinnedMesh;geometry:T.BufferGeometry}>>();
  root.traverse(object=>{
-  if(object instanceof T.Bone && !(object.parent instanceof T.Bone) && object.updateMatrixWorld===updateObject)
-   object.updateMatrixWorld=updateBoneRoot;
+  if(object instanceof T.Bone){
+   deferBoneEuler(object);
+   if(!(object.parent instanceof T.Bone) && object.updateMatrixWorld===updateObject){
+    object.updateMatrixWorld=updateBoneRoot;
+    skipEmptyRig(object);
+   }
+   return;
+  }
   if(!(object instanceof T.SkinnedMesh))return;
   if(object.computeBoundingSphere===T.SkinnedMesh.prototype.computeBoundingSphere)
    object.computeBoundingSphere=computeSkinSphere;
