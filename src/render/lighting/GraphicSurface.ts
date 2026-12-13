@@ -205,6 +205,31 @@ const physicalResponse = ShaderChunk.lights_physical_pars_fragment
    #endif
    vec3 irradiance = dotNL * directLight.color;`,
 );
+// The authored skins evaluate full GGX for every light. In Three's direct
+// multiscattering term, Favg * Ems_V and FssEss_V depend only on the surface
+// and view. Factor them out of the light loops, keeping the per-light DFG
+// sample, denominator guard and single-scatter response.
+const actorView = /* glsl */ `
+  vec3 averageFresnel = material.specularColorBlended + (1.0 - material.specularColorBlended) * 0.047619;
+  actorViewLoss = averageFresnel * (1.0 - (graphicViewDFG.x + graphicViewDFG.y));
+  actorViewScatter = actorViewLoss * (material.specularColorBlended * graphicViewDFG.x + material.specularF90 * graphicViewDFG.y);
+`;
+const actorResponse = physicalResponse
+  .replace(/vec2 dfgV = graphicViewDFG;[\s\S]*?return singleScatter \+ multiScatter;/, /* glsl */ `
+    vec2 dfgL = texture2D(dfgLUT, vec2(material.roughness, dotNL)).rg;
+    vec3 FssEss_L = material.specularColorBlended * dfgL.x + material.specularF90 * dfgL.y;
+    float Ems_L = 1.0 - (dfgL.x + dfgL.y);
+    return singleScatter + actorViewScatter * (FssEss_L * Ems_L) / (1.0 - actorViewLoss * Ems_L + EPSILON);`)
+  // All direct lights share the same Lambert factor except rectangular
+  // area lights, which have their own integration in Three.
+  .replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseContribution );', `
+    #if NUM_RECT_AREA_LIGHTS == 0
+      #define ACTOR_DIRECT_IRRADIANCE
+      reflectedLight.directDiffuse += irradiance;
+    #else
+      $&
+    #endif`);
+
 const directResponse = physicalResponse.replace(
   'reflectedLight.directSpecular += irradiance * BRDF_GGX_Multiscatter( directLight.direction, geometryViewDir, geometryNormal, material );',
   `// Fast specular path for full-screen floor decks and rough matte architecture;
@@ -286,15 +311,17 @@ function compactPointLoop(loop: string, poolResponse: string): string {
   `;
 }
 function litSurface(source: string, graphic: boolean): string {
-  return pointRangeShader + 'vec2 graphicViewDFG;\n' + source
+  const view = graphic ? '' : 'vec3 actorViewLoss, actorViewScatter;\n';
+  return pointRangeShader + 'vec2 graphicViewDFG;\n' + view + source
       .replace('#include <cube_uv_reflection_fragment>', roomReflections)
       .replace('#include <envmap_physical_pars_fragment>', roomEnvironment)
       .replace('#include <shadowmap_pars_fragment>', rotatedShadowKernel)
       .replace('#include <lights_pars_begin>', localAttenuation)
-      .replace('#include <lights_physical_pars_fragment>', graphic ? directResponse : physicalResponse)
+      .replace('#include <lights_physical_pars_fragment>', graphic ? directResponse : actorResponse)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         vec3 graphicView = isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition);
-        graphicViewDFG = texture2D(dfgLUT, vec2(material.roughness, saturate(dot(normal, graphicView)))).rg;`)
+        graphicViewDFG = texture2D(dfgLUT, vec2(material.roughness, saturate(dot(normal, graphicView)))).rg;
+        ${graphic ? '' : actorView}`)
       .replace(pointLoop, loop => compactPointLoop(loop, graphic ? minorPointResponse : directCall));
 }
 const mapResponse = ShaderChunk.map_fragment
