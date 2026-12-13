@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {prepareSkinBounds, skinBoundsVertices, skinWeightLanes} from './ActorSkeletonScheduling';
+import {fitSkinBounds, prepareSkinBounds} from './ActorSkeletonScheduling';
 import {wardenMawSpill} from './WardenMawSpill';
 import {AnatomicalFrost} from './motion/AnatomicalFrost';
 
@@ -146,52 +146,6 @@ export function prepareOriginalCreature(root: T.Object3D): boolean {
   });
   if (found) root.userData.k11Original = true;
   return found;
-}
-
-const rankBoneMatrices: T.Matrix4[] = [];
-const rankBindVertex = new T.Vector4();
-const rankPoint = new T.Vector3();
-
-function fitSkinBounds(mesh: T.SkinnedMesh, bounds: T.Box3, sphere?: T.Sphere): void {
-  const point = rankPoint;
-  const positions = mesh.geometry.getAttribute('position');
-  const joints = mesh.geometry.getAttribute('skinIndex');
-  const weights = mesh.geometry.getAttribute('skinWeight');
-  const standardSkin = mesh.getVertexPosition === T.SkinnedMesh.prototype.getVertexPosition
-    && mesh.applyBoneTransform === T.SkinnedMesh.prototype.applyBoneTransform
-    && !mesh.morphTargetInfluences?.length && joints?.itemSize === 4 && weights?.itemSize === 4;
-  const lanes = standardSkin ? skinWeightLanes(mesh.geometry) : 0;
-  if (standardSkin) {
-    const {bones, boneInverses} = mesh.skeleton;
-    for (let i = 0; i < bones.length; i++) {
-      (rankBoneMatrices[i] ??= new T.Matrix4()).multiplyMatrices(bones[i].matrixWorld, boneInverses[i]);
-    }
-  }
-  // Keep the original accumulation order for Three's expanding sphere.
-  const vertices = standardSkin && !sphere ? skinBoundsVertices(mesh.geometry) : undefined;
-  const count = vertices?.length ?? positions.count;
-  for (let iVertex = 0; iVertex < count; iVertex++) {
-    const index = vertices ? vertices[iVertex] : iVertex;
-    if (standardSkin) {
-      rankBindVertex.set(positions.getX(index), positions.getY(index), positions.getZ(index), 1).applyMatrix4(mesh.bindMatrix);
-      point.set(0, 0, 0);
-      for (let i = 0; i < lanes; i++) {
-        const weight = weights.getComponent(index, i);
-        if (weight === 0) continue;
-        const e = rankBoneMatrices[joints.getComponent(index, i)].elements;
-        const {x, y, z, w} = rankBindVertex;
-        point.x += (e[0]*x + e[4]*y + e[8]*z + e[12]*w) * weight;
-        point.y += (e[1]*x + e[5]*y + e[9]*z + e[13]*w) * weight;
-        point.z += (e[2]*x + e[6]*y + e[10]*z + e[14]*w) * weight;
-      }
-      point.applyMatrix4(mesh.bindMatrixInverse);
-    } else {
-      mesh.getVertexPosition(index, point);
-    }
-    if (sphere) sphere.expandByPoint(point);
-    else point.applyMatrix4(mesh.matrixWorld);
-    bounds.expandByPoint(point);
-  }
 }
 
 /** Match Box3.expandByObject(root, true), including hidden attachments. Reuse

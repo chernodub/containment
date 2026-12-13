@@ -122,6 +122,25 @@ const enum Kind { Quaternion = 0, Vector = 1, Generic = 2 }
 const MAX_ENTRIES = 4;
 const EPS = 1e-6;
 
+// At weight one Three's spherical coefficients reduce to zero and one.
+// Keep its hemisphere choice, equal-value shortcut and small-angle
+// normalization. Only the interpolation between keyframes needs trig.
+function fullRotation(pose: Float32Array, o: number, value: Flat): void {
+    const ax = pose[o], ay = pose[o + 1], az = pose[o + 2], aw = pose[o + 3];
+    const bx = value[0], by = value[1], bz = value[2], bw = value[3];
+    if (ax === bx && ay === by && az === bz && aw === bw) return;
+    const dot = ax * bx + ay * by + az * bz + aw * bw;
+    const sign = dot < 0 ? -1 : 1;
+    // Keep the zero terms for the same signed zeros as Quaternion.slerpFlat.
+    const x = ax * 0 + bx * sign, y = ay * 0 + by * sign;
+    const z = az * 0 + bz * sign, w = aw * 0 + bw * sign;
+    const scale = Math.abs(dot) < .9995 ? 1 : 1 / Math.sqrt(x*x + y*y + z*z + w*w);
+    pose[o] = x * scale;
+    pose[o + 1] = y * scale;
+    pose[o + 2] = z * scale;
+    pose[o + 3] = w * scale;
+}
+
 interface ClipBinding {
     readonly clip: T.AnimationClip;
     readonly duration: number;
@@ -695,8 +714,7 @@ export class AnimGraph {
         for (let j = 0; j < indices.length; j++) {
             const i = indices[j], p = binding.props[i], o = this.offset[p];
             const value = binding.interps[i].evaluate(time);
-            // Preserve Three's hemisphere choice and small-angle normalization.
-            if (this.kind[p] === Kind.Quaternion) slerpFlat(pose, o, pose, o, value, 0, 1);
+            if (this.kind[p] === Kind.Quaternion) fullRotation(pose, o, value);
             // Match the Float32 accumulator and the weight-one blend in applyOverride.
             else for (let k = 0; k < this.size[p]; k++) pose[o + k] += Math.fround(value[k]) - pose[o + k];
         }
