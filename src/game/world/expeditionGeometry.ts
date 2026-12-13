@@ -52,12 +52,46 @@ export function createRoomTemplateGeometry(template:RoomTemplate,nodeId:string,o
   })));
   const streaming = template.arenaSeed !== undefined;
   const furnishings = streaming ? [] : shipInteriorFurnishings(template).flatMap(f => f.colliders);
-  return Object.freeze({
+  const geometry = Object.freeze({
     streaming, bounds, boundaryWalls, blockers: Object.freeze([...boundaryWalls, ...template.obstacles,...(template.incidentObstacles??[]), ...furnishings]),
     boundary: template.boundary, voids: paritySafeVoids(template.voids),
     breaches, playerSpawn: template.spawn, exitPoint: template.exit, bossSpawn,
     queenArena: Object.freeze({ ...bounds, roomId: nodeId, safeCenter: bossSpawn, safeRadius: 180 }),
   });
+  if (!streaming) prepareClearance(geometry);
+  return geometry;
+}
+
+// Nearby short steps can share one exact occupancy check. A disc is convex,
+// so containing both endpoint discs also contains the entire swept capsule.
+// The grid only chooses a centre to try. A miss always uses the exact sweep.
+const SPACING = 32, CLEARANCE = 56;
+const clearance = new WeakMap<ExpeditionGeometry, {cols: number; cells: Int8Array}>();
+const frozenPolygon = (polygon: readonly Point[]) => Object.isFrozen(polygon) && polygon.every(Object.isFrozen);
+
+function prepareClearance(geometry: ExpeditionGeometry): void {
+  const {bounds, boundary, voids, blockers} = geometry;
+  if ((boundary && !frozenPolygon(boundary)) || (voids && (!Object.isFrozen(voids) || !voids.every(frozenPolygon)))
+    || !blockers.every(Object.isFrozen)) return;
+  const cols = Math.ceil(bounds.width / SPACING) + 1, rows = Math.ceil(bounds.height / SPACING) + 1;
+  if (cols > 0 && rows > 0 && cols * rows <= 65536) {
+    clearance.set(geometry, {cols, cells: new Int8Array(cols * rows)});
+  }
+}
+
+function insideClearDisc(geometry: ExpeditionGeometry, from: Point, to: Point, radius: number): boolean {
+  const grid = clearance.get(geometry);
+  if (!grid) return false;
+  const {x, y} = geometry.bounds;
+  const col = Math.round((from.x - x) / SPACING), row = Math.round((from.y - y) / SPACING);
+  const index = row * grid.cols + col;
+  if (grid.cells[index] < 0) return false;
+  const cx = x + col * SPACING, cy = y + row * SPACING;
+  // Keep a full unit of slack for edge tolerances and floating-point roundoff.
+  const limit = (CLEARANCE - 1 - radius) ** 2;
+  if ((to.x - cx) ** 2 + (to.y - cy) ** 2 > limit || (from.x - cx) ** 2 + (from.y - cy) ** 2 > limit) return false;
+  if (!grid.cells[index]) grid.cells[index] = canOccupyExpedition(geometry, {x: cx, y: cy}, CLEARANCE) ? 1 : -1;
+  return grid.cells[index] > 0;
 }
 
 export function canOccupyExpedition(geometry: ExpeditionGeometry, point: Point, radius: number): boolean {
@@ -100,6 +134,7 @@ export function hasClearExpeditionShot(geometry: ExpeditionGeometry, from: Point
 
 export function canTraverseExpedition(geometry: ExpeditionGeometry, from: Point, to: Point, radius: number): boolean {
   if (!fitsBounds(geometry.bounds, from, radius) || !fitsBounds(geometry.bounds, to, radius)) return false;
+  if (!geometry.streaming && radius >= 0 && radius < CLEARANCE - 1 && insideClearDisc(geometry, from, to, radius)) return true;
   // The continuous polygon query already checks both endpoints and includes
   // their distances to each nearby edge.
   if (!geometry.streaming && !clearPolygonTopology(geometry, from, to, radius)) return false;

@@ -243,21 +243,30 @@ export function projectBody(
   out[offset + 4] = out[offset + 5] - body.radius * Math.hypot(m[8], m[10]) / 32;
 }
 
-function isPointOccluded(
+function overlapsHeight(b: T.Box3, oy: number, ty: number, tMin: number, tMax: number): boolean {
+  const dy = ty - oy;
+  if (Math.abs(dy) < 1e-8) return oy >= b.min.y && oy <= b.max.y;
+  const invY = 1 / dy;
+  const a = (b.min.y - oy) * invY, c = (b.max.y - oy) * invY;
+  return Math.max(tMin, a < c ? a : c) < Math.min(tMax, a > c ? a : c);
+}
+
+// Head, chest and feet share the same horizontal ray. Intersect each box
+// once in XZ, then test the original discrete heights against that interval.
+function isOccluded(
   pieces: readonly InteriorCutaway[],
   camera: T.Camera,
   perspective: boolean,
-  tx: number, ty: number, tz: number,
+  tx: number, tz: number,
   padX: number, padZ: number,
   isActor: boolean,
+  low: number, mid?: number, high?: number,
 ): boolean {
   const m = camera.matrixWorld.elements;
   const ox = perspective ? m[12] : tx + m[8] * 60;
-  const oy = perspective ? m[13] : ty + m[9] * 60;
   const oz = perspective ? m[14] : tz + m[10] * 60;
-  const dx = tx - ox, dy = ty - oy, dz = tz - oz;
+  const dx = tx - ox, dz = tz - oz;
   const invX = Math.abs(dx) >= 1e-8 ? 1 / dx : 0;
-  const invY = Math.abs(dy) >= 1e-8 ? 1 / dy : 0;
   const invZ = Math.abs(dz) >= 1e-8 ? 1 / dz : 0;
 
   for (let i = 0; i < pieces.length; i++) {
@@ -275,14 +284,6 @@ function isPointOccluded(
       tMax = Math.min(tMax, a > c ? a : c);
       if (tMin >= tMax) continue;
     }
-    if (invY === 0) {
-      if (oy < b.min.y || oy > b.max.y) continue;
-    } else {
-      const a = (b.min.y - oy) * invY, c = (b.max.y - oy) * invY;
-      tMin = Math.max(tMin, a < c ? a : c);
-      tMax = Math.min(tMax, a > c ? a : c);
-      if (tMin >= tMax) continue;
-    }
     if (invZ === 0) {
       if (oz < b.min.z - padZ || oz > b.max.z + padZ) continue;
     } else {
@@ -291,7 +292,9 @@ function isPointOccluded(
       tMax = Math.min(tMax, a > c ? a : c);
       if (tMin >= tMax) continue;
     }
-    return true;
+    if (overlapsHeight(b, perspective ? m[13] : low + m[9] * 60, low, tMin, tMax) ||
+        (mid !== undefined && overlapsHeight(b, perspective ? m[13] : mid + m[9] * 60, mid, tMin, tMax)) ||
+        (high !== undefined && overlapsHeight(b, perspective ? m[13] : high + m[9] * 60, high, tMin, tMax))) return true;
   }
   return false;
 }
@@ -410,9 +413,7 @@ export function updateOriginalInteriorCutaways(
   const padZ = state.marineWeight > 0.05 ? 0.15 : 0.08;
   const headHeight = Math.max(1.55, marineHeight - 0.15);
   const marineOccluded =
-    isPointOccluded(state.pieces, camera, perspective, mx, 0.42, mz, padX, padZ, true) ||
-    isPointOccluded(state.pieces, camera, perspective, mx, 1.15, mz, padX, padZ, true) ||
-    isPointOccluded(state.pieces, camera, perspective, mx, headHeight, mz, padX, padZ, true);
+    isOccluded(state.pieces, camera, perspective, mx, mz, padX, padZ, true, 0.42, 1.15, headHeight);
 
   const teleported = !Number.isFinite(state.lastMarineX) || Math.hypot(mx - state.lastMarineX, mz - state.lastMarineZ) > 2.5;
   if (teleported || step <= 0) {
@@ -438,9 +439,8 @@ export function updateOriginalInteriorCutaways(
     const distSq = (ex - mx) * (ex - mx) + (ez - mz) * (ez - mz);
     if (distSq > 13.5 * 13.5 && !((enemy.windupMs ?? 0) > 0 || (enemy.chargeMs ?? 0) > 0)) continue;
     const eh = model?.height ?? 2.2;
-    if (isPointOccluded(state.pieces, camera, perspective, ex, 0.35, ez, 0.28, 0.08, true) ||
-        isPointOccluded(state.pieces, camera, perspective, ex, Math.min(1.5, eh * 0.55), ez, 0.28, 0.08, true) ||
-        isPointOccluded(state.pieces, camera, perspective, ex, Math.max(0.8, eh * 0.9), ez, 0.28, 0.08, true)) {
+    if (isOccluded(state.pieces, camera, perspective, ex, ez, 0.28, 0.08, true,
+        0.35, Math.min(1.5, eh * 0.55), Math.max(0.8, eh * 0.9))) {
       upsertTracker(
         trackers, 1_000_000 + enemy.id, ex, ez, 0.36,
         Math.max(0.9, eh * 0.95),
@@ -456,8 +456,7 @@ export function updateOriginalInteriorCutaways(
     const {x, y: z} = corpse;
     const bottom = Math.max(0.2, corpse.model.root.position.y + 0.25);
     const top = bottom + Math.max(0.7, corpse.model.height * 0.45);
-    if (isPointOccluded(state.pieces, camera, perspective, x, bottom, z, 0.28, 0.08, true) ||
-        isPointOccluded(state.pieces, camera, perspective, x, top, z, 0.28, 0.08, true)) {
+    if (isOccluded(state.pieces, camera, perspective, x, z, 0.28, 0.08, true, bottom, top)) {
       upsertTracker(trackers, 1_000_000 + corpse.id, x, z, bottom, top, 1.15, 0.88);
     }
   }
@@ -469,7 +468,7 @@ export function updateOriginalInteriorCutaways(
       const distSq = (tx - mx) * (tx - mx) + (tz - mz) * (tz - mz);
       const maxDist = tb.pickup ? 14 : 7.5;
       if (distSq > maxDist * maxDist) continue;
-      if (isPointOccluded(state.pieces, camera, perspective, tx, 0.28, tz, 0.22, 0.06, false)) {
+      if (isOccluded(state.pieces, camera, perspective, tx, tz, 0.22, 0.06, false, 0.28)) {
         const key = 2_000_000 + ((Math.round(tx * 2) + 512) << 10) + (Math.round(tz * 2) + 512);
         upsertTracker(trackers, key, tx, tz, 0.10, 0.72, 0.82, 0.82);
       }

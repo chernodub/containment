@@ -1027,11 +1027,13 @@ export class AbilitySystem {
   }
   /** Hostile movement only: the marine and friendly projectiles never collide with rig walls. */
   blocksMovement(from: AbilityPoint, to: AbilityPoint, radius: number): boolean {
-    return this.deployables.some(d => {
-      if (d.kind === 'pylon' || d.health <= 0) return false;
-      if (this.touches(d, from, from, radius)) return wallClearance(d, to) <= wallClearance(d, from) + 1e-6;
-      return this.touches(d, from, to, radius);
-    });
+    for (const d of this.deployables) {
+      if (d.kind === 'pylon' || d.health <= 0) continue;
+      if (this.touches(d, from, from, radius)
+        ? wallClearance(d, to) <= wallClearance(d, from) + 1e-6
+        : this.touches(d, from, to, radius)) return true;
+    }
+    return false;
   }
   /** Intercept a hostile swept projectile and damage its first blocking wall. */
   interceptProjectile(from: AbilityPoint, to: AbilityPoint, radius: number, damage: number): boolean {

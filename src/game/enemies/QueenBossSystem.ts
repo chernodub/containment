@@ -220,12 +220,16 @@ export class QueenBossSystem {
   #nextEventId = 1;
   #nextTelegraphId = 1;
   #nextRequestId = 1;
+  #idleSnapshot?: QueenBossSnapshot;
 
   get snapshot(): QueenBossSnapshot {
     return this.getSnapshot();
   }
 
   getSnapshot(): QueenBossSnapshot {
+    // Outside the legacy encounter every consumer sees the same frozen
+    // state. Active and defeated encounters still read the live fields.
+    if (this.#phase === 'idle' && this.#idleSnapshot) return this.#idleSnapshot;
     const nests = Object.freeze(
       [...this.#nests.values()].map((nest) =>
         Object.freeze({
@@ -249,7 +253,7 @@ export class QueenBossSystem {
         })
       : null;
 
-    return Object.freeze({
+    const snapshot = Object.freeze({
       active: this.#isActive(),
       defeated: this.#phase === 'defeated',
       phase: this.#phase,
@@ -264,6 +268,8 @@ export class QueenBossSystem {
       nests,
       pendingTelegraph,
     });
+    if (this.#phase === 'idle') this.#idleSnapshot = snapshot;
+    return snapshot;
   }
 
   start(x: number, y: number): boolean {
@@ -330,6 +336,7 @@ export class QueenBossSystem {
 
   reset(): void {
     this.#nests.clear();
+    this.#idleSnapshot = undefined;
     this.#phase = 'idle';
     this.#x = 0;
     this.#y = 0;

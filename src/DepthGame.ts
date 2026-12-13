@@ -499,11 +499,22 @@ export class DepthGame {
    break;
   }
  }
- private makeEnemies(){return new EnemySystem({streaming:!!this.survival,crawlerWallQueue:this.difficulty!=='story'||this.node.depth>=4,crawlerBiteCap:this.crawlerPressureRoom?2:undefined,readySeed:this.expedition.run.seed,spitWindupMs:this.condition?.id==='dark'?650:500,slick:p=>this.roomCondition?.slick(p)??false,difficulty:()=>{
-  const mode=this.difficulty,d=DIFFICULTIES[mode];
-  const lateWindups=Math.round(d.windups+(d.lateWindups-d.windups)*latePressureProgress(this.node.depth,mode,this.expedition.run.version===3));
-  return {...d,lateWindups};
- },ordinaryIdleScale:this.difficulty==='standard'&&this.node.depth>=14?.85:1,
+ private makeEnemies(){
+  // Pausing can change difficulty and Infinite progression can change depth
+  // without replacing the active enemy system.
+  const tuning=(mode:DifficultyId,depth:number,authored:boolean)=>{
+   const d=DIFFICULTIES[mode];
+   const lateWindups=Math.round(d.windups+(d.lateWindups-d.windups)*latePressureProgress(depth,mode,authored));
+   return {mode,depth,authored,...d,lateWindups};
+  };
+  let cached:ReturnType<typeof tuning>|undefined;
+  const difficulty=()=>{
+   const mode=this.difficulty,depth=this.node.depth,authored=this.expedition.run.version===3;
+   if(!cached||mode!==cached.mode||depth!==cached.depth||authored!==cached.authored)cached=tuning(mode,depth,authored);
+   return cached;
+  };
+  return new EnemySystem({streaming:!!this.survival,crawlerWallQueue:this.difficulty!=='story'||this.node.depth>=4,crawlerBiteCap:this.crawlerPressureRoom?2:undefined,readySeed:this.expedition.run.seed,spitWindupMs:this.condition?.id==='dark'?650:500,slick:p=>this.roomCondition?.slick(p)??false,
+ difficulty,ordinaryIdleScale:this.difficulty==='standard'&&this.node.depth>=14?.85:1,
  openingWindup:!this.survival&&this.node.depth===0?1.5:1,lateDifficulty:this.node.depth>=10,canSeePlayer:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),launched:id=>this.mutations?.isLaunched(id)??false,immovables:()=>{const q=this.boss.snapshot;return q.active?[{x:q.x,y:q.y,radius:92,health:q.health},...q.nests.map(n=>({x:n.x,y:n.y,radius:28,health:n.health}))]:[];},balance:this.survival?.director.balance??progressionFor(this.node),roomSpeedMultiplier:this.activeHazard==='swift'?DRAFT_TUNING.hazard.enemySpeed:1,roomHealthMultiplier:this.activeHazard==='brood'?DRAFT_TUNING.hazard.enemyHealth:1,wardenOpeningAim:this.expedition.run.version===3?(enemy,player)=>{
   const shutter=this.relayShutter;
   if(!shutter)return wardenOpeningAim(this.geometry,enemy,player);
@@ -553,7 +564,11 @@ export class DepthGame {
    }
    this.presentation.push({type:'wall-slam',shutterBroken:true,x:shutter.x+shutter.width/2,y:shutter.y+shutter.height/2,targetId:id});
    return true;
-  },canMove:c=>!(this.rackShutter?.spitterId===c.enemyId&&(this.isShutterProtected(c.enemyId)||this.elapsed-(this.rackShutter.openedAt??-Infinity)<3)&&Math.hypot(c.fromX-RELAY_RACKS_SHUTTER_SPITTER.x,c.fromY-RELAY_RACKS_SHUTTER_SPITTER.y)<42)&&canTraverseExpedition(this.geometry,{x:c.fromX,y:c.fromY},{x:c.toX,y:c.toY},c.radius)&&!this.abilities?.blocksMovement({x:c.fromX,y:c.fromY},{x:c.toX,y:c.toY},c.radius),route:(e,p)=>this.navigation.waypoint(e,p,1)});}
+  },canMove:(id,from,to,radius)=>{
+   if(this.rackShutter?.spitterId===id&&(this.isShutterProtected(id)||this.elapsed-(this.rackShutter.openedAt??-Infinity)<3)
+      &&Math.hypot(from.x-RELAY_RACKS_SHUTTER_SPITTER.x,from.y-RELAY_RACKS_SHUTTER_SPITTER.y)<42)return false;
+   return canTraverseExpedition(this.geometry,from,to,radius)&&!this.abilities?.blocksMovement(from,to,radius);
+  },route:(e,p)=>this.navigation.waypoint(e,p,1)});}
  private support=new SupportHandling(()=>this.combat,{
   player:()=>this.player,targets:()=>this.targets(),
   eligible:t=>t.health>0&&!t.arrivalProtected&&!this.isGuardianReserveEscort(t.id)&&!this.isShutterProtected(t.id),

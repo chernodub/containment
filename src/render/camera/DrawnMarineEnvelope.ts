@@ -4,6 +4,12 @@ import {prepareSkinBounds, skinBoundsVertices} from '../ActorSkeletonScheduling'
 const BANDS=160,STEP=.05,STRIDE=6;
 
 type RigidIsland = { offset:number; points:Float64Array };
+function packTransform(matrix:T.Matrix4, target:Float64Array, offset:number):void {
+  const m=matrix.elements;
+  for(let row=0;row<3;row++){
+    target[offset++]=m[row];target[offset++]=m[row+4];target[offset++]=m[row+8];target[offset++]=m[row+12];
+  }
+}
 type SkinCache={
   geometry:T.BufferGeometry;position:T.BufferAttribute;skeleton:T.Skeleton;
   joints:T.BufferAttribute;weights:T.BufferAttribute;
@@ -23,6 +29,7 @@ export class DrawnMarineEnvelope {
   private readonly inverse=new T.Quaternion();
   private readonly cameraFromWorld=new T.Matrix4();
   private readonly cameraFromMesh=new T.Matrix4();
+  private readonly rigidTransform=new Float64Array(12);
   private readonly skinPost=new T.Matrix4();
   private readonly boneTransform=new T.Matrix4();
   private readonly projectedBone=new T.Matrix4();
@@ -49,11 +56,8 @@ export class DrawnMarineEnvelope {
           cached={version:position.version,points:new Float64Array(points)};
           this.rigidCaches.set(position,cached);
         }
-        const points=cached.points;
-        for(let i=0;i<points.length;i+=3){
-          const x=points[i],y=points[i+1],z=points[i+2];
-          this.addCoordinates(m[0]*x+m[4]*y+m[8]*z+m[12],m[1]*x+m[5]*y+m[9]*z+m[13],m[2]*x+m[6]*y+m[10]*z+m[14]);
-        }
+        packTransform(this.cameraFromMesh,this.rigidTransform,0);
+        this.captureRigid(cached.points,this.rigidTransform,0);
         return;
       }
       for(let i=0;i<position.count;i++){
@@ -67,6 +71,17 @@ export class DrawnMarineEnvelope {
       this.addPoint();
     }
   };
+  // Keep the numeric loop shared by rigid attachments and one-bone armor.
+  // The scene visitor also handles asset preparation and generic mesh types.
+  private captureRigid(points:Float64Array, transforms:Float64Array, m:number):void {
+    const xx=transforms[m],xy=transforms[m+1],xz=transforms[m+2],tx=transforms[m+3];
+    const yx=transforms[m+4],yy=transforms[m+5],yz=transforms[m+6],ty=transforms[m+7];
+    const zx=transforms[m+8],zy=transforms[m+9],zz=transforms[m+10],tz=transforms[m+11];
+    for(let j=0;j<points.length;j+=3){
+      const x=points[j],y=points[j+1],z=points[j+2];
+      this.addCoordinates(xx*x+xy*y+xz*z+tx,yx*x+yy*y+yz*z+ty,zx*x+zy*y+zz*z+tz);
+    }
+  }
   /** The ordinary Three skin path multiplies four bone matrices for every vertex.
    * Cache immutable bind positions and compose each bone into camera space once
    * per pose; every authored vertex still contributes to the same depth bins. */
@@ -122,23 +137,12 @@ export class DrawnMarineEnvelope {
     for(const i of cache.bones){
       this.boneTransform.multiplyMatrices(bones[i].matrixWorld,inverses[i]);
       this.projectedBone.multiplyMatrices(this.skinPost,this.boneTransform);
-      const source=this.projectedBone.elements,offset=i*12;
-      this.projectedBones[offset]=source[0];this.projectedBones[offset+1]=source[4];this.projectedBones[offset+2]=source[8];this.projectedBones[offset+3]=source[12];
-      this.projectedBones[offset+4]=source[1];this.projectedBones[offset+5]=source[5];this.projectedBones[offset+6]=source[9];this.projectedBones[offset+7]=source[13];
-      this.projectedBones[offset+8]=source[2];this.projectedBones[offset+9]=source[6];this.projectedBones[offset+10]=source[10];this.projectedBones[offset+11]=source[14];
+      packTransform(this.projectedBone,this.projectedBones,i*12);
     }
     const {bound,offsets,starts,influences,weightSums}=cache,transforms=this.projectedBones;
     // Most armor vertices have one unit influence. Hoist their transform
     // out of the vertex loop without changing any coordinates or depth bins.
-    for(const {offset:m,points} of cache.rigid){
-      const xx=transforms[m],xy=transforms[m+1],xz=transforms[m+2],tx=transforms[m+3];
-      const yx=transforms[m+4],yy=transforms[m+5],yz=transforms[m+6],ty=transforms[m+7];
-      const zx=transforms[m+8],zy=transforms[m+9],zz=transforms[m+10],tz=transforms[m+11];
-      for(let j=0;j<points.length;j+=3){
-        const x=points[j],y=points[j+1],z=points[j+2];
-        this.addCoordinates(xx*x+xy*y+xz*z+tx,yx*x+yy*y+yz*z+ty,zx*x+zy*y+zz*z+tz);
-      }
-    }
+    for(const island of cache.rigid)this.captureRigid(island.points,transforms,island.offset);
     for(let i=0;i<cache.count;i++){
       const p=i*3,x=bound[p],y=bound[p+1],z=bound[p+2];
       const first=starts[i],end=starts[i+1];
