@@ -166,12 +166,12 @@ export class DrawnMarineEnvelope {
   private addCoordinates(x:number,y:number,z:number):void {
     const n=Math.max(0,Math.min(BANDS-1,Math.floor((z+4)/STEP)))*STRIDE;
     const bins=this.bins;
-    if(x<bins[n])bins[n]=x;
-    if(x>bins[n+1])bins[n+1]=x;
-    if(y<bins[n+2])bins[n+2]=y;
-    if(y>bins[n+3])bins[n+3]=y;
-    if(z<bins[n+4])bins[n+4]=z;
-    if(z>bins[n+5])bins[n+5]=z;
+    bins[n]=Math.min(bins[n],x);
+    bins[n+1]=Math.max(bins[n+1],x);
+    bins[n+2]=Math.min(bins[n+2],y);
+    bins[n+3]=Math.max(bins[n+3],y);
+    bins[n+4]=Math.min(bins[n+4],z);
+    bins[n+5]=Math.max(bins[n+5],z);
   }
   capture(root:T.Object3D,camera:T.Camera):void {
     for(let n=0;n<this.bins.length;n+=2){this.bins[n]=Infinity;this.bins[n+1]=-Infinity;}

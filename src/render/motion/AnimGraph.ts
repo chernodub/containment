@@ -141,12 +141,63 @@ function fullRotation(pose: Float32Array, o: number, value: Flat): void {
     pose[o + 3] = w * scale;
 }
 
+type TrackSampler = { evaluate(time: number): Flat };
+
+// Standard glTF position, scale and rotation tracks normally stay in the
+// current interval or advance by one. Keep the lookup numeric throughout,
+// including at the first and last keys, and binary search on seeks or wraps.
+class PoseTrack implements TrackSampler {
+    private right = 1;
+
+    constructor(private readonly times: Float32Array, private readonly values: Float32Array,
+        private readonly rotation: boolean, private readonly result: Float32Array) {}
+
+    evaluate(time: number): Float32Array {
+        const { times, values, rotation, result } = this;
+        const last = times.length - 1;
+        if (!last || time < times[0]) return values;
+        const n = rotation ? 4 : 3;
+        if (!(time < times[last])) {
+            for (let k = 0; k < n; k++) result[k] = values[last * n + k];
+            return result;
+        }
+        let i = this.right;
+        if (time >= times[i]) i++;
+        if (time < times[i - 1] || time >= times[i]) {
+            let lo = 1, hi = last;
+            while (lo < hi) {
+                const mid = (lo + hi) >>> 1;
+                if (time < times[mid]) hi = mid;
+                else lo = mid + 1;
+            }
+            i = lo;
+        }
+        this.right = i;
+        const start = times[i - 1], alpha = (time - start) / (times[i] - start);
+        const b = i * n, a = b - n;
+        if (rotation) slerpFlat(result, 0, values, a, values, b, alpha);
+        else for (let k = 0; k < n; k++) result[k] = values[a + k] * (1 - alpha) + values[b + k] * alpha;
+        return result;
+    }
+}
+
+function trackSampler(source: T.KeyframeTrack, result: Float32Array): TrackSampler {
+    const track = source as T.KeyframeTrack & { createInterpolant(): T.Interpolant };
+    const rotation = track.createInterpolant === T.QuaternionKeyframeTrack.prototype.InterpolantFactoryMethodLinear;
+    const vector = track.createInterpolant === T.KeyframeTrack.prototype.InterpolantFactoryMethodLinear;
+    if ((rotation || vector) && track.getValueSize() === (rotation ? 4 : 3) &&
+        track.times instanceof Float32Array && track.values instanceof Float32Array) {
+        return new PoseTrack(track.times, track.values, rotation, result);
+    }
+    return track.createInterpolant();
+}
+
 interface ClipBinding {
     readonly clip: T.AnimationClip;
     readonly duration: number;
     /** First and last keys match: a wrap from the end to the start is continuous. */
     readonly cyclic: boolean;
-    readonly interps: readonly T.Interpolant[];
+    readonly interps: readonly TrackSampler[];
     readonly props: Int32Array;
     /** Indices for the unblended base path. Duplicate targets still need accumulation. */
     readonly single?: { fixed: number[]; moving: number[] };
@@ -470,6 +521,8 @@ export class AnimGraph {
     private lastDt = 0;
     private forceWrite = true;
     private readonly q = new Float32Array(8);
+    // Each track is consumed immediately before sampling the next one.
+    private readonly trackResult = new Float32Array(4);
 
     /**
      * @param root Object the clip track names resolve against (the mixer root / asset root / skinned mesh).
@@ -637,13 +690,13 @@ export class AnimGraph {
     bind(clip: T.AnimationClip): ClipBinding {
         let binding = this.bindings.get(clip);
         if (binding) return binding;
-        const interps: T.Interpolant[] = [];
+        const interps: TrackSampler[] = [];
         const props: number[] = [];
         const fixed: number[] = [], moving: number[] = [];
         for (const track of clip.tracks) {
             const p = this.propIndex.get(track.name);
             if (p === undefined) continue;
-            interps.push((track as T.KeyframeTrack & { createInterpolant(): T.Interpolant }).createInterpolant());
+            interps.push(trackSampler(track, this.trackResult));
             (track.times.length === 1 ? fixed : moving).push(props.length);
             props.push(p);
         }
@@ -732,7 +785,7 @@ export class AnimGraph {
         for (let i = 0; i < props.length; i++) {
             const p = props[i];
             if (mask && mask[p] <= 0) continue;
-            const value = interps[i].evaluate(time) as ArrayLike<number>;
+            const value = interps[i].evaluate(time);
             const o = this.offset[p], n = this.size[p];
             const prior = this.accW[p];
             if (prior === 0) {
@@ -786,7 +839,7 @@ export class AnimGraph {
                     const p = props[k];
                     const w = mask ? cw * mask[p] : cw;
                     if (w <= 0) continue;
-                    const value = interps[k].evaluate(time) as ArrayLike<number>;
+                    const value = interps[k].evaluate(time);
                     const o = this.offset[p];
                     if (this.kind[p] === Kind.Quaternion) {
                         // pose = pose · slerp(identity, delta, w), as THREE.PropertyMixer does.
