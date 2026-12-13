@@ -337,6 +337,18 @@ const normals = ShaderChunk.normal_fragment_maps.replace(
   `float graphicNormal = mix(1.0, graphicNormalGain.y, graphicSurfaceKind.y);
   graphicNormal = mix(graphicNormal, graphicNormalGain.x, graphicSurfaceKind.x);
   mapN.xy *= normalScale * mix(1.0, graphicNormal, graphicEnabled);`,
+).replace(
+  'normal = normalize( tbn * mapN );',
+  `#ifdef E10_TILED_DECK
+    // tileDeckGeometry maps U/V to world X/Z or Z/X at equal scale.
+    // The deck stays horizontal, including translated Infinite tiles.
+    // Its geometric normal is uniform for Three's roughness derivatives.
+    nonPerturbedNormal = viewMatrix[1].xyz;
+    vec3 deckNormal = e10SwapUV > .5 ? mapN.yzx : mapN.xzy;
+    normal = normalize(mat3(viewMatrix) * deckNormal);
+  #else
+    normal = normalize( tbn * mapN );
+  #endif`,
 );
 
 // glTF metal/roughness and the deck's occlusion/roughness share a texture.

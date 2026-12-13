@@ -125,8 +125,13 @@ export function shapeDeckLight(material: T.MeshStandardMaterial, t: RoomTemplate
     previous.call(material,shader,renderer);
     shader.uniforms.e10LightBounds={value:bounds};shader.uniforms.e10KeyTint={value:keyTint};shader.uniforms.e10FillTint={value:fillTint};shader.uniforms.e10Arena={value:arena};shader.uniforms.e10AccentTint={value:accent};shader.uniforms.light13Floor={value:valueFloor};shader.uniforms.light13Perimeter={value:valuePerimeter};
     const position=local?'transformed':'(modelMatrix*vec4(transformed,1.0)).xyz';
-    shader.vertexShader='varying vec3 e10Position;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ne10Position='+position+';');
-    shader.fragmentShader='varying vec3 e10Position;uniform vec2 e10Arena;uniform vec4 e10LightBounds;uniform vec3 e10KeyTint;uniform vec3 e10FillTint;uniform vec3 e10AccentTint;uniform vec4 light13Floor;uniform vec4 light13Perimeter;\n'+shader.fragmentShader;
+    const deckVaryings='flat varying float e10SwapUV;varying vec3 e10Position;\n';
+    shader.vertexShader='attribute float deckSwapUV;\n'+deckVaryings+shader.vertexShader.replace(
+      '#include <begin_vertex>', `#include <begin_vertex>
+      e10SwapUV=deckSwapUV;
+      e10Position=${position};`);
+    shader.fragmentShader='#define E10_TILED_DECK\n'+deckVaryings+
+      'uniform vec2 e10Arena;uniform vec4 e10LightBounds;uniform vec3 e10KeyTint;uniform vec3 e10FillTint;uniform vec3 e10AccentTint;uniform vec4 light13Floor;uniform vec4 light13Perimeter;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       float e10Calm=1.0-smoothstep(3.5,5.2,distance(e10Position.xz,e10Arena));
       ${T.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;','sampledDiffuseColor.rgb=mix(vec3(.52),sampledDiffuseColor.rgb,mix(1.0,.86,e10Calm));diffuseColor*=sampledDiffuseColor;')}
