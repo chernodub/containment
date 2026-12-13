@@ -30,6 +30,19 @@ const geometryNormal = /* glsl */ `
 const normalFetch = 'return unpackRGBToNormal(textureLod(tNormal, uv, 0.).rgb);';
 const horizonFragment = reconstructView(GTAOShader.fragmentShader)
   .replace(normalFetch, geometryNormal)
+  // With 12 samples Three traces three bidirectional lines 60 degrees apart.
+  // Start with the one nearest horizontal so adjacent pixels read nearby
+  // depth texels despite the noise rotation. Sum in the original order.
+  .replace('for (int i = 0; i < DIRECTIONS; ++i) {', `
+    float slices[DIRECTIONS];
+    int first = abs(tangent.y) <= abs(tangent.x) * 0.577350269
+      ? 0 : (tangent.x * tangent.y > 0.0 ? 2 : 1);
+    for (int stepIndex = 0; stepIndex < DIRECTIONS; ++stepIndex) {
+      int i = (first + stepIndex) % DIRECTIONS;`)
+  .replace('ao += occlusion;', 'slices[i] = occlusion;')
+  .replace('ao = clamp(ao /', `
+    for (int i = 0; i < DIRECTIONS; ++i) ao += slices[i];
+    ao = clamp(ao /`)
   .replace('vec4 sampleClipPos = cameraProjectionMatrix * vec4(sampleViewPos, 1.);', `
     mat4 proj = cameraProjectionMatrix;
     vec2 xy = vec2(proj[0].x, proj[1].y) * sampleViewPos.xy + proj[2].xy * sampleViewPos.z + proj[3].xy;
