@@ -81,12 +81,11 @@ uniform float graphicShadowPlane;
 // preserve movement continuity instead of hard quantization or screen noise.
 float graphicDiffuseRamp(float value) {
   // The default ramp has no contribution from the four-band curve.
-  float bold = (.16 + .35 * smoothstep(.285, .315, value)
-    + .49 * smoothstep(.665, .695, value)) * smoothstep(0.0, .07, value);
-  if (graphicStrength == 1.) return bold;
-  float band = .12 + .27 * smoothstep(.12, .27, value)
-    + .31 * smoothstep(.42, .57, value) + .30 * smoothstep(.73, .89, value);
-  float subtle = band * smoothstep(0.0, .09, value);
+  vec3 b = smoothstep(vec3(.285, .665, 0.), vec3(.315, .695, .07), vec3(value));
+  float bold = (.16 + .35 * b.x + .49 * b.y) * b.z;
+  if (graphicStrength >= 1.) return bold;
+  vec4 s = smoothstep(vec4(.12, .42, .73, 0.), vec4(.27, .57, .89, .09), vec4(value));
+  float subtle = (.12 + .27 * s.x + .31 * s.y + .30 * s.z) * s.w;
   return mix(subtle, bold, graphicStrength);
 }
 vec3 graphicDiffuseTint(float value) {
@@ -176,25 +175,34 @@ const roomEnvironment = ShaderChunk.envmap_physical_pars_fragment
 // Reuse the point range check's squared distance for the quartic cutoff.
 const localAttenuation = ShaderChunk.lights_pars_begin.replace(
   'pow( lightDistance, decayExponent )',
-  '(decayExponent == 2.0 ? lightDistance * lightDistance : pow(lightDistance, decayExponent))',
+  '(lightDistance * lightDistance)',
 ).replace(
   'light.color *= getDistanceAttenuation( lightDistance, pointLight.distance, pointLight.decay );',
-  `if (pointLight.decay == 2.0) {
-    float distanceSquared = dot(lVector, lVector);
-    float falloff = 1.0 / max(distanceSquared, 0.01);
-    if (pointLight.distance > 0.0) {
-      float fraction = distanceSquared / (pointLight.distance * pointLight.distance);
-      falloff *= pow2(saturate(1.0 - fraction * fraction));
-    }
-    light.color *= falloff;
-  } else {
-    light.color *= getDistanceAttenuation(lightDistance, pointLight.distance, pointLight.decay);
-  }`,
+  `float distanceSquared = dot(lVector, lVector);
+   float falloff = 1.0 / max(distanceSquared, 0.01);
+   if (pointLight.distance > 0.0) {
+     float fraction = distanceSquared / (pointLight.distance * pointLight.distance);
+     falloff *= pow2(saturate(1.0 - fraction * fraction));
+   }
+   light.color *= falloff;`,
 );
+
+// Sum incident light before applying the shared Lambert factor. Rectangular
+// lights integrate albedo separately, so retain Three's per-light path there.
+const directDiffuse = /* glsl */ `
+  #if NUM_RECT_AREA_LIGHTS == 0
+    #define SHARED_DIRECT_IRRADIANCE
+    #define DIRECT_DIFFUSE(light) (light)
+  #else
+    #define DIRECT_DIFFUSE(light) ((light) * BRDF_Lambert(material.diffuseContribution))
+  #endif
+`;
 
 // Every direct GGX lobe and both indirect multiscatter lobes use the
 // same view angle and roughness. Leave clearcoat's separate sample alone.
-const physicalResponse = ShaderChunk.lights_physical_pars_fragment
+const physicalResponse = directDiffuse + ShaderChunk.lights_physical_pars_fragment
+.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseContribution );',
+  'reflectedLight.directDiffuse += DIRECT_DIFFUSE(irradiance);')
 .replace('vec2 dfgV = texture2D( dfgLUT, vec2( material.roughness, dotNV ) ).rg;', 'vec2 dfgV = graphicViewDFG;')
 .replace(/(void computeMultiscattering[\s\S]*?)vec2 fab = texture2D\( dfgLUT, vec2\( roughness, dotNV \) \).rg;/,
   '$1vec2 fab = graphicViewDFG;')
@@ -219,16 +227,7 @@ const actorResponse = physicalResponse
     vec2 dfgL = texture2D(dfgLUT, vec2(material.roughness, dotNL)).rg;
     vec3 FssEss_L = material.specularColorBlended * dfgL.x + material.specularF90 * dfgL.y;
     float Ems_L = 1.0 - (dfgL.x + dfgL.y);
-    return singleScatter + actorViewScatter * (FssEss_L * Ems_L) / (1.0 - actorViewLoss * Ems_L + EPSILON);`)
-  // All direct lights share the same Lambert factor except rectangular
-  // area lights, which have their own integration in Three.
-  .replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseContribution );', `
-    #if NUM_RECT_AREA_LIGHTS == 0
-      #define ACTOR_DIRECT_IRRADIANCE
-      reflectedLight.directDiffuse += irradiance;
-    #else
-      $&
-    #endif`);
+    return singleScatter + actorViewScatter * (FssEss_L * Ems_L) / (1.0 - actorViewLoss * Ems_L + EPSILON);`);
 
 const directResponse = physicalResponse.replace(
   'reflectedLight.directSpecular += irradiance * BRDF_GGX_Multiscatter( directLight.direction, geometryViewDir, geometryNormal, material );',
@@ -248,10 +247,10 @@ const directResponse = physicalResponse.replace(
    #endif
    reflectedLight.directSpecular += irradiance * BRDF_GGX_Multiscatter( directLight.direction, geometryViewDir, geometryNormal, material );`,
 ).replace(
-  'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseContribution );',
+  'reflectedLight.directDiffuse += DIRECT_DIFFUSE(irradiance);',
   `vec3 graphicIrradiance = directLight.color * mix(vec3(dotNL), graphicDiffuseRamp(dotNL) * graphicDiffuseTint(dotNL),
     graphicEnabled * graphicResponse.x * mix(.36, 1.0, graphicSurfaceKind.x));
-  reflectedLight.directDiffuse += graphicIrradiance * BRDF_Lambert( material.diffuseContribution );`,
+  reflectedLight.directDiffuse += DIRECT_DIFFUSE(graphicIrradiance);`,
 );
 const directCall = 'if ( directLight.visible ) { RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }';
 // Only point shadow samplers require constant indexing. Keep one physical
@@ -262,7 +261,7 @@ const minorPointResponse = /* glsl */ `
   if (graphicEnabled > .5) {
    float graphicMinorDot = saturate(dot(geometryNormal, directLight.direction));
    float graphicMinorDiffuse = mix(graphicMinorDot, graphicDiffuseRamp(graphicMinorDot), graphicResponse.x);
-   reflectedLight.directDiffuse += graphicMinorDiffuse * directLight.color * graphicDiffuseTint(graphicMinorDot) * BRDF_Lambert(material.diffuseContribution);
+   reflectedLight.directDiffuse += DIRECT_DIFFUSE(graphicMinorDiffuse * directLight.color * graphicDiffuseTint(graphicMinorDot));
   } else {
    RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   }
@@ -549,7 +548,7 @@ const float graphicMarine = ${marine}.0;
         // the same normalization as the lighting path and an integer power.
         float bevelFacing = 1.0 - saturate(dot(graphicBevelNormal, normalize(vViewPosition)));
         float graphicBevel = pow4(bevelFacing) * bevelFacing
-          * smoothstep(.08, .50, dot(graphicBevelNormal, normalize(viewMatrix[1].xyz)));
+          * smoothstep(.08, .50, dot(graphicBevelNormal, viewMatrix[1].xyz));
         totalEmissiveRadiance += vec3(.16, .21, .24) * graphicBevel * graphicEnabled * graphicStrength * mix(1.0,.12,graphicSurfaceKind.x);
         reflectedLight.directDiffuse = finiteHdr(reflectedLight.directDiffuse);
         reflectedLight.indirectDiffuse = finiteHdr(reflectedLight.indirectDiffuse);
