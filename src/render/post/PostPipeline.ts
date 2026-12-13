@@ -4,6 +4,7 @@ import { AdaptiveResolution } from './AdaptiveResolution';
 import { GpuFrameTimer } from './GpuProfiler';
 import { INK_STRENGTHS } from './Ink';
 import { installGeometryClearPolicy } from './GeometryBuffer';
+import { prepareActorDepth } from './ActorDepth';
 import { setGraphicStrength, type GraphicStrength, setGraphicShadingEnabled } from '../lighting/GraphicSurface';
 import { setSurfacePaintDetail } from '../lighting/LocalLightShading';
 import {
@@ -123,6 +124,7 @@ const highAntialiasFragment = FXAAShader.fragmentShader
 
 type PostResources = {
   scene: WebGLRenderTarget;
+  releaseActorDepth?: () => void;
   present: WebGLRenderTarget;
   antialias: ShaderMaterial;
   ao: WebGLRenderTarget;
@@ -527,6 +529,7 @@ export class PostPipeline {
     const screenScene = new Scene();
     screenScene.add(triangle);
     this.resources = {
+      releaseActorDepth: this.tier === 'high' ? prepareActorDepth(scene) : undefined,
       scene, present, antialias, ao, aoDenoised, gtao, bloomA, bloomB, distortion, occlusion, extract, blur, distort, composite, combatComposite,
       geometry, triangle, screenScene, screenCamera: new OrthographicCamera(-1, 1, 1, -1, 0, 1),
     };
@@ -599,6 +602,7 @@ export class PostPipeline {
     this.softParticleBinding?.receive(null);this.softDepth.invalidate();
     const r = this.resources;
     if (!r) return;
+    r.releaseActorDepth?.();
     for (const target of [r.scene, r.present, r.ao, r.aoDenoised, r.bloomA, r.bloomB, r.distortion]) target.dispose();
     r.gtao.dispose();
     r.combatComposite?.dispose();
