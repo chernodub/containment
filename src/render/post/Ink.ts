@@ -56,18 +56,20 @@ void actorInk(vec2 uv, uvec2 center, out float edge, out float crease) {
  }
 }
 
-// Architecture alone needs the depth and normal kernels. Keep the two
-// widths independent even when distortion moves a tap across a texel.
+// The geometry buffer uses nearest filtering. When the four axial depth
+// taps hit the crease texels too, unchanged normals rule out a crease.
 void architectureInk(vec2 uv, vec3 p, vec4 center, float mode, float strength, out float edge, out float crease) {
  center.w=2.;
  edge=crease=0.;
  float width=inkStyle.y;
+ bool normalChange=false;
  vec3 normal=vec3(0.0,0.0,1.0);if(mode>1.5)normal=inkNormal(center.xy);
  for(int i=0;i<8;i++) {
   float a=float(i)*.7853981634;
   vec2 offset=vec2(cos(a),sin(a))*inkPixel*width;
   vec2 q=clamp(uv+offset,inkPixel,1.0-inkPixel);
   vec4 neighbor=texture2D(tGeometry,q);
+  normalChange=normalChange || ((i&1)==0 && neighbor.xy!=center.xy);
   neighbor.z*=255.0;
   neighbor.w=float(uint(neighbor.w*255.0+.5)&7u);
   float different=step(.5,abs(center.z-neighbor.z));
@@ -90,7 +92,11 @@ void architectureInk(vec2 uv, vec3 p, vec4 center, float mode, float strength, o
    crease=max(crease,smoothstep(.22,.55,bend)*smoothstep(.007,.04,plane)*(1.0-strength));
   }
  }
- if(mode>1.5&&strength>.01) {
+ // Stay well inside the half-texel boundary even with distortion, clamping
+ // or upscaling. The two offsets differ by at most .25 texel here.
+ vec2 fromCenter=abs(fract(uv/inkPixel)-.5);
+ bool sharedTaps=width>=.75 && width<=1.25 && all(lessThan(fromCenter,vec2(.125)));
+ if(mode>1.5&&strength>.01 && (normalChange || !sharedTaps)) {
   for(int i=0;i<4;i++) {
    float a=float(i)*1.5707963268;vec2 q=clamp(uv+vec2(cos(a),sin(a))*inkPixel,inkPixel,1.0-inkPixel);
    vec4 neighbor=texture2D(tGeometry,q);neighbor.zw*=255.0;
