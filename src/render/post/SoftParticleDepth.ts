@@ -2,8 +2,7 @@ import {
   DepthTexture, NearestFilter, RedFormat, UnsignedByteType,
   WebGLRenderer, WebGLRenderTarget,
 } from 'three';
-
-const PARTICLE_DRAW_BUFFERS = [0x8ce0, 0];
+import { restoreParticleBuffers } from './GeometryBuffer';
 
 /** One half-resolution detached depth snapshot, without another opaque render. */
 export class SoftParticleDepth {
@@ -63,7 +62,7 @@ export class SoftParticleDepth {
       }
     }finally{
       this.renderer.setRenderTarget(original);
-      if(original===source)gl.drawBuffers(PARTICLE_DRAW_BUFFERS);
+      if(original===source)restoreParticleBuffers(this.renderer);
     }
   }
 
@@ -81,7 +80,7 @@ export class SoftParticleDepth {
       this.copied=true;this.copies++;return this.target!.depthTexture;
     }finally{
       this.renderer.setRenderTarget(source);
-      (this.renderer.getContext() as WebGL2RenderingContext).drawBuffers(PARTICLE_DRAW_BUFFERS);
+      restoreParticleBuffers(this.renderer);
     }
   }
 
