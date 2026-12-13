@@ -191,9 +191,11 @@ void main() {
 ${inkComposite}
   color = max((color + lift) * gain, 0.0);
   color *= 1.0 + abilityPresentation.x * 2.4;
-  color*=1.0-menuPresentation*(1.0-smoothstep(.30,.59,vUv.x))*.78;
-  // Title exposure is localized to the cast; the left45% remains calm.
-  color*=1.0+menuPresentation*smoothstep(.45,.60,vUv.x)*.65;
+  // Title exposure is localized to the cast; the left 45% remains calm.
+  if (menuPresentation > 0.0) {
+    color*=1.0-menuPresentation*(1.0-smoothstep(.30,.59,vUv.x))*.78;
+    color*=1.0+menuPresentation*smoothstep(.45,.60,vUv.x)*.65;
+  }
   color = useAgX > 0.5 ? AgXToneMapping(color) : ACESFilmicToneMapping(color);
   float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
   color = mix(vec3(luminance), color, saturation);
@@ -210,12 +212,17 @@ ${inkComposite}
     color*=mix(vec3(1.),vec3(1.42,.92,.09),fire);
   }
   // Preserve hot hostile red/orange hues while cooling the time-dilated world.
-  float hostileHue = smoothstep(.08,.23,color.r-max(color.g,color.b));
-  float coolState = abilityPresentation.z * (1.0-hostileHue);
-  color = mix(color,vec3(luminance)*vec3(.88,.97,1.08),coolState*.32);
-  color *= vec3(1.0+abilityPresentation.y*.065,1.0,1.0-abilityPresentation.y*.045);
-  float abilityEdge = smoothstep(.28,.74,length((vUv-.5)*vec2(1.,.85)));
-  color += vec3(.035,.008,.07)*coolState*abilityEdge;
+  vec3 abilityGain = vec3(1.0+abilityPresentation.y*.065,1.0,1.0-abilityPresentation.y*.045);
+  if (abilityPresentation.z != 0.0) {
+    float hostileHue = smoothstep(.08,.23,color.r-max(color.g,color.b));
+    float coolState = abilityPresentation.z * (1.0-hostileHue);
+    color = mix(color,vec3(luminance)*vec3(.88,.97,1.08),coolState*.32);
+    color *= abilityGain;
+    float abilityEdge = smoothstep(.28,.74,length((vUv-.5)*vec2(1.,.85)));
+    color += vec3(.035,.008,.07)*coolState*abilityEdge;
+  } else {
+    color *= abilityGain;
+  }
   // A toe-preserving contrast curve retains information in industrial shadows.
   color = pow(max(color, vec3(0.0)), vec3(contrast));
   // ART50 dark-shadow contrast: anchor environment crevices and dark corners cleanly

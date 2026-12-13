@@ -1,4 +1,4 @@
-import {actorSkinBase} from './ActorSkinning';
+import {skinActorVertices} from './ActorSkinning';
 import {shapeBrute} from './HeavyAnatomy';
 import {shapeWardenMouth} from './WardenMouth';
 import * as T from 'three';
@@ -135,8 +135,7 @@ export function patchActorRegions(material: T.MeshStandardMaterial, friendly: bo
   const previousKey = authoredFinish ? material.customProgramCacheKey() : '';
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer);
-    shader.vertexShader = 'attribute float actorRegion;varying float vActorRegion;\n' + shader.vertexShader
-      .replace('#include <skinbase_vertex>', actorSkinBase)
+    shader.vertexShader = 'attribute float actorRegion;varying float vActorRegion;\n' + skinActorVertices(shader.vertexShader)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvActorRegion=actorRegion;');
     shader.fragmentShader = 'varying float vActorRegion;\n' + shader.fragmentShader;
     // Original art owns its palette, baked normals and emission mask.
