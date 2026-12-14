@@ -1,4 +1,4 @@
-import {actorSkinBase} from '../ActorSkinning';
+import {actorSkinPosition} from '../ActorSkinning';
 import * as T from 'three';
 import {projectBody} from '../world/OriginalInteriorCutaways';
 
@@ -13,9 +13,8 @@ varying vec2 suitUv;
 void main(){
   suitUv=uv;
   shoulder=float(marinePaint>.5 && marinePaint<1.5);
-  ${actorSkinBase}
   #include <begin_vertex>
-  #include <skinning_vertex>
+  ${actorSkinPosition}
   gl_Position=projectionMatrix*modelViewMatrix*vec4(transformed,1.);
 }`;
 const revealFragment = `

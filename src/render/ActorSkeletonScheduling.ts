@@ -217,8 +217,23 @@ function skipEmptyRig(root: T.Bone): void {
   const nodes: T.Object3D[] = [];
   root.traverse(node => nodes.push(node));
   if (nodes.some(node => node.constructor !== T.Bone && node.constructor !== T.Object3D)) return;
+  // traverse collects parents before children. While the rig is unchanged,
+  // a forced refresh can walk that same list without recursing or checking
+  // each socket's type. Partial updates still follow Three's dirty flags.
+  const updateRig = function(this: T.Bone, force?: boolean) {
+    if (!force || !this.parent) return updateObject.call(this, force);
+    for (const node of nodes) {
+      if (node.matrixAutoUpdate) node.updateMatrix();
+      if (node.matrixWorldAutoUpdate) node.matrixWorld.multiplyMatrices(node.parent!.matrixWorld, node.matrix);
+      node.matrixWorldNeedsUpdate = false;
+    }
+  };
+  if (nodes.every(node => node === root || node.updateMatrixWorld === updateObject)) {
+    root.updateMatrixWorld = updateRig;
+  }
   const restore = () => {
     root.visible = true;
+    if (root.updateMatrixWorld === updateRig) root.updateMatrixWorld = updateBoneRoot;
     for (const node of nodes) {
       node.removeEventListener('childadded', restore);
       node.removeEventListener('childremoved', restore);
