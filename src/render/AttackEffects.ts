@@ -1,4 +1,6 @@
 import { submitInstances, uploadPrefix } from './InstanceUploads';
+import { Cut, grenadeHeight, DISCHARGE, DISCHARGE_FRAGMENT, PRESSURE_FRAGMENT, STREAK_FRAGMENT } from './vfx/Ordnance';
+import type { CombatMotion } from './CombatMotion';
 import {Ichor} from './vfx/Ichor';
 import {BoonVisuals} from './vfx/BoonVisuals';
 import {FULL_COMBAT_VIEWPORT,type CombatViewport} from './camera/HudCombatFraming';
@@ -21,7 +23,7 @@ import {GRAPHIC_COMBUSTION_GLSL} from './abilities/GraphicLanguage';
 import type {GraphicsOptions} from './graphicsOptions';
 import type {GraphicsTier} from './FrameBudget';
 import type {DeathCue} from './DeathRagdolls';
-const UP=new T.Vector3(0,1,0),WHITE=new T.Color(0xffffff);
+const WHITE=new T.Color(0xffffff);
 const meleeWarningWeight=(family:string,elite=false)=>family==='crawler'?(elite?.17:.12):family==='stalker'?.56:family==='brute'||family==='carrier'?.48:elite?.34:.24;
 export type AttackEffectOptions=Partial<GraphicsOptions>&{reducedMotion?:boolean;tier?:GraphicsTier};
 export type AttackFeedback={
@@ -34,8 +36,13 @@ type Pulse={p:T.Vector3;color:T.Color;age:number;life:number;radius:number;angle
 const easeDim=(current:number|undefined,target:number,dt:number)=>current===undefined?target:Math.abs(target-current)<.005?target:current+(target-current)*Math.min(1,dt*10);
 export const EFFECT_LIMITS={glow:360,smoke:80,debris:80,pulses:24,decals:64,beams:320,fire:16} as const;
 export const PRIORITY_ACTOR_LIMIT=130;
-const vertex=`attribute float effectFrame; varying float vFrame;attribute vec4 effectShape;varying vec4 vShape;attribute float effectAlpha;varying vec2 vUv;varying vec3 vColor;varying float vAlpha;varying vec2 warningWorld;
-void main(){vShape=effectShape;vFrame=effectFrame;vUv=uv;vColor=instanceColor;vAlpha=effectAlpha;warningWorld=(modelMatrix*instanceMatrix*vec4(position,1.0)).xz;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0);}`;
+const vertex=`uniform float style;attribute float effectFrame; varying float vFrame;attribute vec4 effectShape;varying vec4 vShape;attribute float effectAlpha;varying vec2 vUv;varying vec3 vColor;varying float vAlpha;varying vec2 warningWorld;
+void main(){vShape=effectShape;
+ if(style>1.9&&style<2.1){
+  vec3 facet=mat3(instanceMatrix)*normal;
+  vShape.x=dot(facet,vec3(-.4,.74,.54))/max(.0001,length(facet));
+ }
+ vFrame=effectFrame;vUv=uv;vColor=instanceColor;vAlpha=effectAlpha;warningWorld=(modelMatrix*instanceMatrix*vec4(position,1.0)).xz;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0);}`;
 const fragment=`uniform sampler2D map;uniform float inset;uniform float grid;uniform float textured;uniform float flashScale;varying float vFrame;uniform float style;varying vec4 vShape;varying vec2 vUv;varying vec3 vColor;varying float vAlpha;
 ${GRAPHIC_COMBUSTION_GLSL}
 uniform vec4 warningOrigin[57];uniform vec4 warningSize[57];uniform vec4 warningTime[57];
@@ -54,7 +61,10 @@ if(style>6.5){
   float body=1.0-smoothstep(.68,.92,dist);
   float nucleus=1.0-smoothstep(.08,.58,length(vec2((p.x-.30)/.34,(p.y-.10)/.28)));
   color=mix(vec3(.022,.032,.015),mix(vec3(.24,.38,.09),vec3(.62,.84,.22),(.35+.65*tailT)*body),body);
+  float film=smoothstep(.42,.63,dist)*(1.-smoothstep(.65,.79,dist));
+  float glint=1.-smoothstep(.045,.17,length(vec2((p.x-.48)*1.5,p.y-.29)));
   color=mix(color,vec3(1.12,1.28,.52),nucleus*.78);
+  color+=vec3(.39,.61,.12)*film*max(0.,-p.y)+vec3(.69,.78,.44)*glint;
   alpha*=smoothstep(0.0,.18,tailT)*(1.0-smoothstep(.86,1.0,dist));
  }
 }
@@ -107,6 +117,8 @@ else if(style>5.5){
   int leader=int(tm.w);
   bool primary=leader==primaryWarning || i==primaryWarning;
   float pulse=primary ? sin(3.14159*clamp(warningTime[max(0,primaryWarning)].y/.2,0.,1.))*flashScale : 0.;
+  // Preserve the full extent from the first frame. Only the leading threat gets the hot keyline.
+  float urgent=primary?1.-smoothstep(.05,.42,tm.y):0.;
   float advance=lane?smoothstep(0.,max(.08,sz.y+sz.x),q.x):smoothstep(0.,sz.x,radial);
   if(boundary<=0.)fill=max(fill,.042*advance*warningFillScale);
 
@@ -118,22 +130,22 @@ else if(style>5.5){
    float edge=abs(along-front);
    float hull=1.-smoothstep(-.015,.035,boundary);
    float stroke=hull*(1.-smoothstep(.014+.005*pulse,.036+.005*pulse,edge));
-   core=max(core,stroke*(primary?.28:.15));
+   core=max(core,stroke*(primary?.51+.24*urgent:.25));
    pulseInk=max(pulseInk,stroke*pulse);
   }else{
-   float edge=abs(radial-sz.x);
+   float edge=abs(boundary);
    float limit=1.-smoothstep(.003,.032,boundary);
-   key=max(key,.16*(1.-smoothstep(.020,.052,abs(boundary))));
+   key=max(key,(primary?.52:.29)*(1.-smoothstep(.026,.066,abs(boundary))));
    float stroke=limit*(1.-smoothstep(.008+.005*pulse,.028+.006*pulse,edge));
-   core=max(core,stroke*(primary?.40+.10*pulse:.25));
+   core=max(core,stroke*(primary?.58+.19*urgent+.08*pulse:.36));
    pulseInk=max(pulseInk,stroke*pulse);
   }
  }
  float hullDistance=abs(laneBoundary);
- float hullInk=.24*(1.-smoothstep(.008,.026,hullDistance));
- key=max(key,.18*(1.-smoothstep(.022,.055,hullDistance)));
- vec3 ember=vec3(.58,.15,.10);
- vec3 primaryEmber=vec3(.76,.22,.13);
+ float hullInk=.39*(1.-smoothstep(.012,.034,hullDistance));
+ key=max(key,.34*(1.-smoothstep(.026,.067,hullDistance)));
+ vec3 ember=vec3(.89,.137,.055);
+ vec3 primaryEmber=vec3(1.,.32,.08);
  float ink=max(fill,key);
  color=mix(vec3(.012,.008,.009),vec3(.36,.09,.06),fill/max(.001,fill+key));
  color=mix(color,ember,clamp(hullInk*2.2,0.,1.));
@@ -157,19 +169,37 @@ else if(style>4.5){
  else{float drops=sin(p.x*17.0)*sin(p.y*21.0);alpha*=edge*(.18+smoothstep(-.1,.4,drops)*.6);}
 }
 else if(style<.5 && vFrame<-.5){
- // A sharp asymmetric sliver in the existing glow draw. vFrame is unused
- // by untextured glows; smoke's negative frames still select liquid drops.
- float taper=max(0.,min((p.x+1.)*1.6,(1.-p.x)*.68));
- float blade=1.-smoothstep(.24*taper,.24*taper+.18,abs(p.y));
- float fringe=max(0.,taper-abs(p.y));
- alpha*=smoothstep(0.,.25,taper)*(.86*blade+.38*fringe);
- color=mix(color,vec3(1.),.52*blade)*(1.+blade*.8);
+${DISCHARGE_FRAGMENT}
 }
 else if(vFrame<0.0){float drop=length(vec2(p.x/(.76-.18*p.y),p.y));alpha*=1.0-smoothstep(.82,1.0,drop);color*=.72+.28*max(0.0,1.0-drop);color=mix(color,mix(color,vec3(1.0),.35),.35*(1.0-smoothstep(.08,.30,length(p-vec2(-.22,.28)))));}
 else if(style<0.5){alpha*=pow(max(0.0,1.0-d),1.8);color*=1.0+2.0*pow(max(0.0,1.0-d),5.0);}
 else if(style<1.5){float n=.86+.09*sin(p.x*13.0+p.y*7.0)+.05*sin(p.y*19.0-p.x*4.0);alpha*=(1.0-smoothstep(.15,1.0,d/n))*.48;}
-else if(style>2.1&&style<2.4){if(vFrame>.5)alpha*=smoothstep(0.0,0.85,vUv.y)*(0.35+0.65*vUv.y);}
-if(textured>.5&&vFrame>=0.0){float frame=floor(vFrame);vec2 cell=vec2(mod(frame,grid),grid-1.0-floor(frame/grid));vec4 tex=texture2D(map,(cell+clamp(vUv,inset,1.0-inset))/grid,1.5);alpha=vAlpha*graphicCoverage(tex.a)*(style>2.5?.9*smoothstep(.0,.12,vUv.y):.42);color=style>2.5?graphicCombustion(tex):graphicSmoke(tex,vColor);}
+else if(style>2.1&&style<2.4){${STREAK_FRAGMENT}}
+else if(style>2.4&&style<2.5){${PRESSURE_FRAGMENT}}
+else if(style>1.9&&style<2.1){
+ color*=.52+.67*abs(vShape.x);
+ color+=vec3(.23,.18,.11)*pow(max(0.,vShape.x),12.);
+}
+if(textured>.5&&vFrame>=0.0){
+ float frame=floor(vFrame);
+ vec2 cell=vec2(mod(frame,grid),grid-1.0-floor(frame/grid));
+ vec2 uv=clamp(vUv,inset,1.0-inset);
+ vec4 tex=texture2D(map,(cell+uv)/grid,.85);
+ if(style>2.5){
+  float next=min(frame+1.,grid*grid-1.);
+  vec2 adjacent=vec2(mod(next,grid),grid-1.-floor(next/grid));
+  vec4 other=texture2D(map,(adjacent+uv)/grid,.85);
+  float blend=fract(vFrame);
+  vec2 weight=vec2((1.-blend)*tex.a,blend*other.a);
+  tex.a=weight.x+weight.y;
+  tex.rgb=(tex.rgb*weight.x+other.rgb*weight.y)/max(.001,tex.a);
+  color=graphicCombustion(tex);
+  alpha=vAlpha*graphicCoverage(tex.a)*.93*smoothstep(.0,.12,vUv.y);
+ }else{
+  color=graphicSmoke(tex,vColor);
+  alpha=vAlpha*graphicCoverage(tex.a)*.52;
+ }
+}
 if(style<.5||style>2.5&&style<3.5)alpha*=flashScale;
 if(alpha<.003)discard;gl_FragColor=vec4(color,alpha);
 #include <tonemapping_fragment>
@@ -179,7 +209,7 @@ function pool(scene:T.Scene,geometry:T.BufferGeometry,count:number,style:number,
  geometry.setAttribute('effectShape',new T.InstancedBufferAttribute(new Float32Array(count*4),4).setUsage(T.DynamicDrawUsage));
  geometry.setAttribute('effectFrame',new T.InstancedBufferAttribute(new Float32Array(count),1));
  const alpha=new T.InstancedBufferAttribute(new Float32Array(count),1);alpha.setUsage(T.DynamicDrawUsage);geometry.setAttribute('effectAlpha',alpha);
- const material=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,uniforms:{style:{value:style},flashScale:{value:1},map:{value:texture??null},grid:{value:grid},inset:{value:grid===5?.5/256:.5/128},textured:{value:texture?1:0}},transparent:true,depthWrite:false,side:T.DoubleSide,blending:additive?T.AdditiveBlending:T.NormalBlending});
+ const material=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,uniforms:{style:{value:style},flashScale:{value:1},map:{value:texture??null},grid:{value:grid},inset:{value:grid===5?.5/256:.5/128},textured:{value:texture?1:0}},transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:geometry instanceof T.PlaneGeometry||geometry instanceof T.RingGeometry,blending:additive?T.AdditiveBlending:T.NormalBlending});
  const mesh=new T.InstancedMesh(geometry,material,count);mesh.count=0;mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);mesh.setColorAt(0,WHITE);mesh.frustumCulled=false;scene.add(mesh);return mesh;
 }
 /** Bounded GPU instance pools: no lights or draw call per pellet / particle. */
@@ -273,9 +303,9 @@ export class AttackEffects {
   this.smokeMesh=pool(scene,new T.PlaneGeometry(1,1),EFFECT_LIMITS.smoke,1,false,texture('WispySmoke02'),8);
   this.debrisMesh=pool(scene,new T.BoxGeometry(1,1,1),EFFECT_LIMITS.debris,2);
   this.decalMesh=pool(scene,new T.PlaneGeometry(1,1),EFFECT_LIMITS.decals,5);this.decalMesh.name='contact-decals';
-  this.pulseMesh=pool(scene,new T.RingGeometry(.955,1,48),EFFECT_LIMITS.pulses,2,true);this.pulseMesh.renderOrder=20;
+  this.pulseMesh=pool(scene,new T.RingGeometry(.65,1,72),EFFECT_LIMITS.pulses,2.45,true);this.pulseMesh.renderOrder=20;
   this.slashMesh=pool(scene,new T.RingGeometry(.72,1,16,1,-.65,1.3),EFFECT_LIMITS.pulses,2,true);
-  this.beamMesh=pool(scene,new T.CylinderGeometry(.55,.10,1,8,1,true),EFFECT_LIMITS.beams,2.2,true);this.beamMesh.name='weapon-tracers';
+  this.beamMesh=pool(scene,new T.PlaneGeometry(1,1),EFFECT_LIMITS.beams,2.2,true);this.beamMesh.name='weapon-tracers';
   // Keep the existing pool order stable for renderer diagnostics.
   scene.remove(this.fireMesh);scene.add(this.fireMesh);
   this.ichor=new Ichor(scene,this.emptyPriorityTexture);
@@ -286,9 +316,9 @@ export class AttackEffects {
   this.hostileWarningMesh=pool(scene,new T.PlaneGeometry(2,2),2+64,6);this.hostileWarningMesh.name='hostile-warning-union';this.hostileWarningMesh.renderOrder=30;(this.hostileWarningMesh.material as T.Material).depthTest=true;(this.hostileWarningMesh.material as T.Material).forceSinglePass=true;
   Object.assign((this.hostileWarningMesh.material as T.ShaderMaterial).uniforms,{warningMarine:{value:new T.Vector2()},warningOrigin:{value:this.originBuffer},warningSize:{value:this.sizeBuffer},warningTime:{value:this.timeBuffer},warningCount:this.unionCount,primaryWarning:this.primaryWarning,warningFillScale:this.unionFillScale});
   this.emptyPriorityTexture.needsUpdate=true;
-  for (const mesh of [this.decalMesh,this.pulseMesh,this.slashMesh,this.beamMesh,this.fireMesh,this.smokeMesh]) {
+  for (const mesh of [this.decalMesh,this.pulseMesh,this.slashMesh,this.beamMesh,this.fireMesh,this.smokeMesh,this.glowMesh]) {
    const material=mesh.material as T.ShaderMaterial;
-   bindPriorityMask(material,this.emptyPriorityTexture);
+   bindPriorityMask(material,this.emptyPriorityTexture,mesh===this.glowMesh,mesh===this.glowMesh?.7:1);
    this.maskedGround.push(material);
   }
   for(const [list,limit]of [[this.fire,EFFECT_LIMITS.fire],[this.glow,EFFECT_LIMITS.glow],[this.smoke,EFFECT_LIMITS.smoke],[this.debris,EFFECT_LIMITS.debris],[this.decals,EFFECT_LIMITS.decals]] as const){
@@ -514,7 +544,7 @@ export class AttackEffects {
   const cap=this.options.tier==='low'?Math.max(4,Math.floor(limit*.45)):limit;
   const item=list.length>=cap?list.shift()!:this.particleFree.get(list)!.pop()!;
   item.p.copy(p);if(v)item.v.copy(v);else item.v.set(0,0,0);item.color.setHex(color);item.age=0;item.life=life;item.size=size;item.stretch=stretch;
-  item.spin=list===this.decals?0:(Math.random()-.5)*(list===this.smoke?.9:12)*(this.options.reducedMotion?.2:1);item.rotation=rotation??Math.random()*6.28;item.gravity=gravity;item.ground=list===this.decals;
+  item.spin=list===this.decals||list===this.fire?0:(Math.random()-.5)*(list===this.smoke?.9:12)*(this.options.reducedMotion?.2:1);item.rotation=rotation??Math.random()*6.28;item.gravity=gravity;item.ground=list===this.decals;
   item.liquid=false;item.wall=undefined;item.growth=undefined;item.aspect=undefined;item.direction=undefined;item.variant=list===this.decals?1:undefined;item.dim=undefined;list.push(item);return item;
  }
  private pulse(p:T.Vector3,color:number,radius:number,life:number,angle=0,slash=false,stable=false,arrival=false,leak=false){
@@ -533,17 +563,22 @@ export class AttackEffects {
   if(this.disposed)return;
   if(form)this.boons.evolution.muzzle(p.x,p.y,p.z,angle,form);
   const cfg=WEAPON_APPEARANCE[id],look=this.look.weapon,pal=this.lookPalette(),hue=pal?pal.tracer:cfg.color,forward=new T.Vector3(Math.cos(angle),0,Math.sin(angle)),right=new T.Vector3(-forward.z,0,forward.x);
-  this.flash(p,hue,id==='rocket'?4:id==='shotgun'?3:1.6,id==='rocket'?5:3,.065,2);
-  const count=id==='shotgun'?3:id==='plasma'?3:id==='rocket'?4:id==='rifle'?3:2;
-  // Short aim-aligned needles, a broad shotgun fan, and a compact energy pulse.
-  // These are shapes in the existing batch, never another material/program.
-  for(let i=0;i<count;i++){
-   const fan=id==='shotgun'?(i-(count-1)/2)*.055:0;
-   const pos=p.clone().addScaledVector(forward,.07+i*(id==='rifle'?.08:.055)).addScaledVector(right,fan);
-   this.particle(this.glow,EFFECT_LIMITS.glow,pos,cfg.color,id==='shotgun'?.42:id==='rocket'?.34:id==='plasma'?.22:.24,id==='plasma'?.075:id==='shotgun'?.055:.038,forward.clone().multiplyScalar(1.1));
-   const lobe=this.glow[this.glow.length-1];lobe.direction=angle+fan;lobe.aspect=id==='rifle'?.22:id==='plasma'?.6:id==='shotgun'?.65:.38;lobe.spin=0;
+  const profile=DISCHARGE[id],calm=this.options.reducedMotion;
+  const length=profile.length*(calm?.72:1);
+  // A single socket-bound jet survives the first displayed frame even on a slow GPU.
+  const jet=this.particle(this.glow,EFFECT_LIMITS.glow,p,hue,length,profile.life);
+  jet.p.addScaledVector(forward,length*.44);
+  jet.direction=angle;jet.aspect=profile.breadth;jet.spin=0;
+  jet.variant=id==='plasma'?Cut.Coil:Cut.Jet;
+  const flare=this.particle(this.glow,EFFECT_LIMITS.glow,p,hue,length*.86,profile.life*1.25);
+  flare.p.addScaledVector(forward,.11);flare.spin=0;
+  if(id==='shotgun'||id==='rocket'){
+   for(const side of [-1,1]){
+    const tongue=this.particle(this.glow,EFFECT_LIMITS.glow,p,hue,length*.66,profile.life*.85);
+    tongue.p.addScaledVector(forward,.24).addScaledVector(right,side*.098);
+    tongue.variant=Cut.Jet;tongue.direction=angle+side*.37;tongue.aspect=.35;tongue.spin=0;
+   }
   }
-  this.particle(this.glow,EFFECT_LIMITS.glow,p,id==='plasma'?0xc8fbff:0xfff4df,id==='shotgun'?.23:.15,.035);
   for(let i=0;i<(id==='shotgun'?5:id==='rocket'?4:2);i++){
    const v=forward.clone().multiplyScalar(2+Math.random()*5).addScaledVector(right,(Math.random()-.5)*2);v.y=Math.random()*1.4;
    this.particle(this.glow,EFFECT_LIMITS.glow,p,cfg.color,.05,.09+Math.random()*.08,v,2);
@@ -580,7 +615,7 @@ export class AttackEffects {
   const chip=this.particle(this.glow,EFFECT_LIMITS.glow,p,tint,length,life,v,0,1,0);
   chip.p.addScaledVector(v,length*.36);
   chip.v.multiplyScalar(this.options.reducedMotion?0:speed);
-  chip.direction=angle;chip.aspect=width/length;chip.variant=-1;chip.spin=0;
+  chip.direction=angle;chip.aspect=width/length;chip.variant=Cut.Splinter;chip.spin=0;
  }
  private weaponContact(e:GameEffect,p:T.Vector3,angle:number,family?:string){
   const low=this.options.tier==='low',calm=this.options.reducedMotion;
@@ -594,7 +629,8 @@ export class AttackEffects {
   if(e.exposedHit)this.pulse(p,0xffd28a,.29,1);
   this.flash(p,tint,big?2.15:1.15,big?2.35:1.65,.095,1);
   this.particle(this.glow,EFFECT_LIMITS.glow,p,tint,.64*size,e.plateBroken?.16:.105);
-  this.particle(this.glow,EFFECT_LIMITS.glow,p,0xfff9df,.31*size,e.plateBroken?.12:.085);
+  const contact=this.particle(this.glow,EFFECT_LIMITS.glow,p,tint,(plate?.97:.66)*size,e.plateBroken?.16:.092);
+  contact.variant=Cut.Glint;contact.direction=angle+(plate?.67:.19);contact.spin=0;
   // A line into the contact and diverging fragments back toward the shooter.
   // Only a second confirmed impact gets the paired, longer trail.
   if(e.pierced){
@@ -681,8 +717,19 @@ export class AttackEffects {
   if(e.type==='landing'){
    p.y=.035;
    if(e.targetId!==undefined)this.ichor.landing(e.targetId,p.x,p.z,e.impulse??0);
-   for(let i=0;i<4;i++)this.particle(this.debris,EFFECT_LIMITS.debris,p,0xb98678,.07,.38,
-    this.forward.set(Math.cos(i*1.57)*2,1.1,Math.sin(i*1.57)*2),9,1.8);
+   const weight=T.MathUtils.clamp((e.impulse??0)/420,.38,1.35);
+   const count=this.options.reducedMotion?2:this.options.tier==='low'?3:5;
+   for(let i=0;i<count;i++){
+    const a=(e.targetId??0)*.81+i*2.39996;
+    const speed=this.options.reducedMotion?.48:(1.3+i*.55)*weight;
+    this.forward.set(Math.cos(a)*speed,.7+i*.17,Math.sin(a)*speed);
+    this.particle(this.debris,EFFECT_LIMITS.debris,p,i%2?0xa4a09a:0x73574e,.058+i*.009,.48,this.forward,9.8,1.8);
+    if(i<2&&!this.options.reducedMotion){
+     this.forward.y=.21;
+     const dust=this.particle(this.smoke,EFFECT_LIMITS.smoke,p,0x948778,.52*weight,.41,this.forward);
+     dust.p.y=.12;dust.aspect=.51;dust.growth=1.6;
+    }
+   }
    return;
   }
   if(e.bodyImpact){
@@ -774,26 +821,34 @@ export class AttackEffects {
     p.y=.8;for(let i=0;i<7;i++)this.particle(this.glow,EFFECT_LIMITS.glow,p,0x9bd25e,.1,.3,forward.clone().multiplyScalar(1+Math.random()*2).add(new T.Vector3(0,Math.random(),0)),2);
    }else{p.y=.38;this.pulse(p,0xc8c6a3,1.1,.16,angle,true);}return;
   }
-  if(e.type==='pickup'){this.particle(this.glow,EFFECT_LIMITS.glow,p,0x87f3d1,.45,.22,new T.Vector3(0,1,0));return;}
+  if(e.type==='pickup'){
+   const xp=e.shardXp!==undefined,color=xp?0x46fff2:0x9fffd0;
+   const size=xp?.46+Math.min(.26,Math.log2(1+e.shardXp!)*.055):.75;
+   const gleam=this.particle(this.glow,EFFECT_LIMITS.glow,p,color,size,.29);
+   gleam.rotation=gleam.spin=0;gleam.variant=xp?Cut.Catch:Cut.Glint;
+   if(!this.options.reducedMotion){
+    gleam.v.y=1.3;
+    this.particle(this.glow,EFFECT_LIMITS.glow,p,color,size*1.35,.2);
+   }
+   return;
+  }
   if(e.type==='hurt'||e.type==='shot'||e.type==='sync-corpse')return;
   const explosion=e.type==='explosion',acid=e.type==='acid';
   const impactColor=acid?0x9ebc5e:e.weapon==='plasma'?0x69ddff:0xffc68b;
   if(explosion||(acid&&e.radius)){
-   const r=(e.radius??100)/32,fiery=e.elements?.includes('fire')??false,icy=e.elements?.includes('ice')??false,toxic=e.elements?.includes('poison')??false,color=acid||toxic?0x8dd45a:fiery||e.weapon==='rocket'?0xffb64e:icy?0xb9efff:0xcbd8dc;
-   const warningOverlap=e.weapon==='rocket'&&this.warningNear(p.x,p.z,r);
-   this.flash(p,color,warningOverlap?1.5:acid?2:8,Math.min(warningOverlap?3:12,r*3),warningOverlap?.10:.38,4);
-   if(!acid&&!warningOverlap&&this.options.distortion!==false&&!this.options.reducedMotion)this.feedback.shockwave?.({position:p,radius:r,strength:.6*(this.options.flashIntensity??1),duration:.42});
+   const r=(e.radius??100)/32,fiery=e.elements?.includes('fire')??false;
+   const icy=e.elements?.includes('ice')??false,toxic=e.elements?.includes('poison')??false;
+   // Native ordnance includes the status list even on an empty deck. Nest and pod ruptures do not.
+   const ordnance=e.weapon==='rocket'||e.elements!==undefined;
+   const color=acid||toxic?0x8dd45a:icy&&!fiery?0xb9efff:fiery||ordnance?0xffb64e:0xcbd8dc;
+   const warningOverlap=this.warningNear(p.x,p.z,r);
+   if(!acid&&!warningOverlap&&this.options.distortion!==false&&!this.options.reducedMotion)
+    this.feedback.shockwave?.({position:p,radius:r,strength:.52*(this.options.flashIntensity??1),duration:.36});
    // Mixed statuses compose local cues; no global-build tint or hidden priority.
    if(icy)this.event({type:'boon',boon:'shatter',x:e.x,y:e.y,radius:e.radius});
    if(toxic)for(let i=0;i<8;i++){const a=i*Math.PI/4;this.particle(this.debris,EFFECT_LIMITS.debris,p,0x76d958,.08,.55,new T.Vector3(Math.cos(a)*2,1.5,Math.sin(a)*2),6,0);}
    if(toxic)for(let i=0;i<4;i++){const a=i*Math.PI/2;this.particle(this.smoke,EFFECT_LIMITS.smoke,p,0x76c999,.55,.45,new T.Vector3(Math.cos(a)*1.5,.5,Math.sin(a)*1.5));}
-   this.pulse(p,color,r,.24);this.particle(this.glow,EFFECT_LIMITS.glow,p,acid||!fiery?color:0xffedbc,r*.65,.065);
-   if(!acid&&fiery){const center=p.clone(),size=Math.min(5,r*1.5);center.y=size*.38;this.particle(this.fire,EFFECT_LIMITS.fire,center,0xffffff,size,.62,new T.Vector3(0,.65,0));this.fire[this.fire.length-1].spin=0;this.fire[this.fire.length-1].rotation=0;
-    for(let i=0;i<9;i++){const a=i*2.399,s=1.5+Math.random()*r;this.particle(this.debris,EFFECT_LIMITS.debris,p,i%2?0x746c59:0x343a38,.055+Math.random()*.07,3.5,new T.Vector3(Math.cos(a)*s,2+Math.random()*3,Math.sin(a)*s),9.8,1.8);}}
-   for(let i=0;i<16;i++){const a=Math.random()*6.28,s=1+Math.random()*r*2,v=new T.Vector3(Math.cos(a)*s,Math.random()*4+.5,Math.sin(a)*s);this.particle(this.glow,EFFECT_LIMITS.glow,p,color,.10+Math.random()*.08,.25+Math.random()*.4,v,6);}
-   if(!acid&&!fiery&&!icy)for(let i=0;i<7;i++){const a=i*2.399;this.particle(this.debris,EFFECT_LIMITS.debris,p,0x9aabad,.06,1.2,new T.Vector3(Math.cos(a)*2,2,Math.sin(a)*2),9.8,1.8);}
-   if(!icy)for(let i=0;i<5;i++){this.particle(this.smoke,EFFECT_LIMITS.smoke,p,acid?0x758b50:0x667174,.65+Math.random()*.5,acid||fiery?.85+Math.random()*.4:.4+Math.random()*.15,new T.Vector3((Math.random()-.5)*r,1+Math.random(),(Math.random()-.5)*r));if(fiery)this.smoke[this.smoke.length-1].age=-.09;}
-   if(acid||fiery||icy){this.particle(this.decals,EFFECT_LIMITS.decals,new T.Vector3(p.x,.008,p.z),acid?0x283f20:icy?0x72a3ae:0x111719,r*1.4,14);this.decals[this.decals.length-1].variant=acid?2:icy?3:1;}
+   this.blast(p,r,color,ordnance,fiery,icy,warningOverlap);
   }else{
    if(!acid){
     this.flash(p,impactColor,.7,1.8,.08,1);
@@ -822,6 +877,50 @@ export class AttackEffects {
    }
   }
  }
+ /** A lifted core, a fast ground wave and delayed soot moving out between the fragments. */
+ private blast(p:T.Vector3,r:number,color:number,ordnance:boolean,fiery:boolean,icy:boolean,warning:boolean){
+  const restrained=this.options.tier==='low'||this.options.reducedMotion||warning;
+  const motion=this.options.reducedMotion?.28:1;
+  this.pulse(p,color,r,.32);
+  const flash=this.particle(this.glow,EFFECT_LIMITS.glow,p,color,r*.86,.115);
+  flash.p.y=.58;
+  if(ordnance){
+   const size=Math.min(fiery?5:4.4,r*(fiery?1.5:1.18));
+   const core=this.particle(this.fire,EFFECT_LIMITS.fire,p,0xffffff,size,fiery?.62:.43);
+   core.p.y=size*.32;core.v.y=.96*motion;core.rotation=0;
+   if(!restrained){
+    // Off-axis pressure lobes peel away from the rising centre.
+    for(let i=0;i<3;i++){
+     const a=p.x+p.z+i*2.0944;
+     this.forward.set(Math.cos(a)*r*1.26,.75+i*.61,Math.sin(a)*r*1.26);
+     const lobe=this.particle(this.fire,EFFECT_LIMITS.fire,p,color,size*(.39+i*.065),.32+i*.052,this.forward);
+     lobe.p.y=.51;lobe.age=-.024*i;lobe.rotation=.34*Math.sin(a);
+    }
+   }
+   const mark=this.particle(this.decals,EFFECT_LIMITS.decals,p,icy?0x72a3ae:0x191714,r*1.31,fiery?14:7);
+   mark.p.y=.026;mark.variant=icy?3:1;
+  }
+  const count=restrained?6:15;
+  for(let i=0;i<count;i++){
+   const a=i*2.39996+p.x*.72+p.z*.93,c=Math.cos(a),s=Math.sin(a);
+   const speed=Math.min(14,r*(1.55+i%5*.53))*motion;
+   this.forward.set(c*speed,(1.4+i%4)*motion,s*speed);
+   const spark=this.particle(this.glow,EFFECT_LIMITS.glow,p,i%3?color:0xfff0cf,
+    .11+(i%3)*.035,.25+i%5*.064,this.forward,7);
+   spark.p.y=.32;
+   if(i%2===0){
+    this.forward.multiplyScalar(.48);this.forward.y+=motion*1.7;
+    this.particle(this.debris,EFFECT_LIMITS.debris,p,icy?0x98d6ef:i%4?0x665d54:0xa5abb1,
+     .065+(i%3)*.035,1.4+i%3*.46,this.forward,9.8,1.8);
+   }
+   if(i%3===0){
+    const tint=icy?0x96cadb:ordnance?0x756052:0x889296;
+    this.forward.set(c*r*.68*motion,.74*motion,s*r*.68*motion);
+    const dust=this.particle(this.smoke,EFFECT_LIMITS.smoke,p,tint,Math.min(1.05,r*.31),.65+i*.026,this.forward);
+    dust.p.y=.27;dust.age=-.045-i*.006;dust.growth=1.62;
+   }
+  }
+ }
  /** Family-sized fragments follow the killing impulse, leaving the body readable. */
  private death(e:GameEffect,p:T.Vector3,cue:DeathCue,frozenBody?:T.Vector3){
   if(cue==='none')cue=e.elements?.includes('ice')?'frost':e.elements?.includes('fire')?'burn':e.elements?.includes('poison')?'acid':'none';
@@ -830,7 +929,8 @@ export class AttackEffects {
   const dx=(e.vx??0)/32,dz=(e.vy??0)/32,speed=Math.hypot(dx,dz);
   // Native rocket-strength killing momentum gets three longer trailing pieces.
   // This is an impulse variant, not a claim about unreported health overshoot.
-  const highImpulse=speed>=24,count=baseCount+(highImpulse?3:0);
+  const highImpulse=speed>=24;
+  const count=this.options.reducedMotion?3:this.options.tier==='low'?Math.ceil(baseCount*.62):baseCount+(highImpulse?3:0);
   const momentum=Math.min(2.1,speed*.08),direction=Math.atan2(dz,dx);
   const color=cue==='frost'?0xa3eaf3:cue==='burn'?0xd98643:cue==='arc'?0xc6baff:cue==='acid'?0x79aa58:FAMILY_IDENTITY[e.family as keyof typeof FAMILY_IDENTITY]??0x7d8868;
   const reduced=this.options.reducedMotion?.45:1;
@@ -846,19 +946,26 @@ export class AttackEffects {
    }
    this.particle(this.debris,EFFECT_LIMITS.debris,p,color,cue==='frost'?.065:.025+(i%3)*.008,(cue==='frost'?.55:cue==='burn'?.35:.48)+(trailing?.12:0),v,9.8,cue==='frost'?2.6:1.7);
   }
-  if(cue==='burn'){
+  if(cue==='acid'){
+   this.acidSplash(e,p);
+  }else if(cue==='burn'){
    for(let i=0;i<3;i++)this.particle(this.smoke,EFFECT_LIMITS.smoke,p,0x48504a,.25,.45,new T.Vector3((i-1)*.15,.25+i*.08,0));
-   for(let i=0;i<4;i++)this.particle(this.glow,EFFECT_LIMITS.glow,p,color,.035,.16+i*.035,new T.Vector3((i-1.5)*.15,.6,0));
-  }else if(cue==='arc'){
    for(let i=0;i<4;i++){
-    const a=i*Math.PI/2;this.particle(this.glow,EFFECT_LIMITS.glow,p,color,.12,.055+i*.012,new T.Vector3(Math.cos(a)*.8,.2,Math.sin(a)*.8));
+    const a=direction+2.4*i;
+    this.forward.set(.8*Math.cos(a)+momentum*Math.cos(direction),.9+i*.42,.8*Math.sin(a)+momentum*Math.sin(direction));
+    this.particle(this.glow,EFFECT_LIMITS.glow,p,color,.12-i*.011,.26+i*.064,this.forward.multiplyScalar(reduced),-.6);
+   }
+  }else if(cue==='arc'){
+   if(!this.options.reducedMotion)this.boons.spark(p,this.forward.set(p.x+.32,.1,p.z-.41));
+   for(let i=0;i<4;i++){
+    const a=direction+i*2.39996;this.particle(this.glow,EFFECT_LIMITS.glow,p,color,.35,.095+i*.019,this.forward.set(Math.cos(a)*1.2,.2,Math.sin(a)*1.2));
     const spark=this.glow[this.glow.length-1];spark.direction=a;spark.aspect=.2;spark.spin=0;
    }
   }else if(cue==='frost'){
-   this.particle(this.smoke,EFFECT_LIMITS.smoke,p,0x8aa6ad,.22,.24,new T.Vector3(0,.12,0));
+   this.particle(this.smoke,EFFECT_LIMITS.smoke,p,0x98c8dc,.54,.42,this.forward.set(0,.32,0));
    for(let i=0;i<3;i++){
-    this.particle(this.glow,EFFECT_LIMITS.glow,p,0xa3eaf3,.16,.09,new T.Vector3(Math.cos(i*2.1)*.6,.2,Math.sin(i*2.1)*.6));
-    const glint=this.glow[this.glow.length-1];glint.direction=i*2.1;glint.aspect=.18;glint.spin=0;
+    this.particle(this.glow,EFFECT_LIMITS.glow,p,0xa3eaf3,.41,.145,new T.Vector3(Math.cos(i*2.1)*.6,.2,Math.sin(i*2.1)*.6));
+    const glint=this.glow[this.glow.length-1];glint.direction=i*2.1;glint.variant=Cut.Glint;glint.aspect=.56;glint.spin=0;
    }
   }
   // Ordinary deaths already leave the exit stain and a grounded landing.
@@ -868,14 +975,15 @@ export class AttackEffects {
   this.decals[this.decals.length-1].variant=cue==='frost'?3:cue==='burn'?1:4;
  }
  private acidSplash(e:GameEffect,p:T.Vector3){
-  const area=e.radius!==undefined,r=area?Math.min(3,Math.max(.5,(e.radius??32)/32)):1,count=area?18:10;
+  const area=e.radius!==undefined,r=area?Math.min(3,Math.max(.5,(e.radius??32)/32)):1;
+  const count=this.options.reducedMotion?4:this.options.tier==='low'?7:area?16:10;
   // Normal-blended procedural drops share the smoke budget, never spark beams.
   for(let i=0;i<count;i++){
    const a=i*Math.PI*2/count+(Math.random()-.5)*.25,s=(.8+Math.random()*1.4)*r;
-   const v=new T.Vector3(Math.cos(a)*s,1.6+Math.random()*1.6,Math.sin(a)*s);
+   const v=new T.Vector3(Math.cos(a)*s,1.6+Math.random()*1.6,Math.sin(a)*s).multiplyScalar(this.options.reducedMotion?.36:1);
    if(!area){v.x+=Math.cos(e.angle??0)*.8;v.z+=Math.sin(e.angle??0)*.8;}
    this.particle(this.smoke,EFFECT_LIMITS.smoke,p,i%3?0x689d35:0x96bb4f,.12+Math.random()*.12,.8+Math.random()*.3,v,9.8);
-   const drop=this.smoke[this.smoke.length-1];drop.liquid=true;drop.spin=0;
+   const drop=this.smoke[this.smoke.length-1];drop.liquid=true;drop.spin=0;drop.aspect=1.1+i%3*.42;
   }
  }
  /** Body-sized contact fan. No explosion atlas, ground ring or radial particle burst. */
@@ -891,7 +999,7 @@ export class AttackEffects {
    const v=n.clone().multiplyScalar(1.2+Math.random()).addScaledVector(tangent,(Math.random()-.5)*5);v.y=.4+Math.random()*2;
    this.particle(this.glow,EFFECT_LIMITS.glow,p,0xdac8a6,.055,.12+Math.random()*.09,v,5);
   }
-  for(let i=0;i<26;i++){
+  for(let i=0;i<(this.options.reducedMotion?4:this.options.tier==='low'?9:18);i++){
    const pos=p.clone().addScaledVector(tangent,(Math.random()-.5)*.8);pos.y+=(Math.random()-.5)*.35;
    const v=n.clone().multiplyScalar(.8+Math.random()*1.8).addScaledVector(tangent,(Math.random()-.5)*6);v.y=.7+Math.random()*2.6;
    this.particle(this.debris,EFFECT_LIMITS.debris,pos,i%3===0?0xc4cbc7:i%3===1?0x8f9b9e:0x667074,.07+Math.random()*.09,.65+Math.random()*.4,v,8,1.6+Math.random());
@@ -913,19 +1021,48 @@ export class AttackEffects {
    const dust=this.smoke[this.smoke.length-1];dust.wall=n;dust.growth=.45;dust.aspect=.72;dust.spin=0;
   }
  }
- private drawParticles(list:Particle[],mesh:T.InstancedMesh,dt:number,camera:T.Camera,mode:'glow'|'smoke'|'debris'|'decal'|'fire'){
-  const alpha=mesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute;let index=0;
+ private drawParticles(list:Particle[],mesh:T.InstancedMesh,dt:number,camera:T.Camera,mode:'glow'|'smoke'|'debris'|'decal'|'fire',beam=0,beamLimit=0){
+  const alpha=mesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute;
+  const frame=mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute;
+  const free=this.particleFree.get(list)!;
+  let index=0,write=0;
   for(const s of list){
-   s.age+=dt;if(s.age>=s.life||s.age<0)continue;const t=s.age/s.life;
-   if(!s.ground){s.v.y-=s.gravity*dt;s.p.addScaledVector(s.v,dt);s.rotation+=s.spin*dt;if(mode==='debris'&&s.p.y<.035){s.p.y=.035;s.v.y=Math.abs(s.v.y)*.23;s.v.x*=.65;s.v.z*=.65;s.spin*=.55;if(s.v.y<.35&&Math.hypot(s.v.x,s.v.z)<.3){s.ground=true;s.v.set(0,0,0);s.spin=0;}}}
+   const before=s.age;
+   s.age+=dt;
+   if(s.age>=s.life){free.push(s);continue;}
+   list[write++]=s;
+   if(s.age<0)continue;
+   const t=s.age/s.life;
+   const delta=before<0?s.age:dt;
+   if(!s.ground){
+    const drag=mode==='smoke'&&!s.liquid?1.65:mode==='glow'?2.15:0;
+    const travel=drag?delta/(1+drag*delta*.5):delta;
+    s.p.addScaledVector(s.v,travel);s.p.y-=.5*s.gravity*delta*delta;
+    if(drag)s.v.multiplyScalar(1-drag*travel);
+    s.v.y-=s.gravity*delta;s.rotation+=s.spin*delta;
+    if((mode==='debris'||mode==='glow')&&s.p.y<.035&&s.gravity>0){
+     s.p.y=.035;s.v.y=Math.abs(s.v.y)*.26;s.v.x*=.63;s.v.z*=.63;s.spin*=.52;
+     if(s.v.y<.35&&Math.hypot(s.v.x,s.v.z)<.3){s.ground=true;s.v.set(0,0,0);s.spin=0;}
+    }
+   }
    if(s.liquid&&s.p.y<=.012){s.p.y=.012;s.ground=true;s.v.set(0,0,0);}
-   const priority=s.dim=easeDim(s.dim,this.warningNear(s.p.x,s.p.z,.25)?.24:1,dt);
+   // The projected warning mask clips the exact overlap. Avoid erasing a whole
+   // fireball or plume just because its centre is near one edge of a lane.
+   const yieldScale=mode==='fire'?.78:mode==='smoke'?.53:.27;
+   const priority=s.dim=easeDim(s.dim,this.warningNear(s.p.x,s.p.z,.25)?yieldScale:1,dt);
+   // Attach the tail to this frame's integrated spark and share its warning fade.
+   if(beam<beamLimit&&s.variant===undefined&&s.v.lengthSq()>=4){
+    const speed=s.v.length();
+    this.forward.copy(s.v).multiplyScalar(1/speed);
+    beam=this.streak(beam,s.p,this.forward,Math.min(.48,speed*.048),.032,s.color,
+     (1-t)*priority*(this.options.flashIntensity??1),0);
+   }
    this.dummy.position.copy(s.p);this.dummy.quaternion.copy(camera.quaternion);
    if(s.liquid){
     if(s.ground)this.dummy.rotation.set(-Math.PI/2,0,s.rotation);
     else{this.forward.copy(s.v).applyQuaternion(this.dummy.quaternion.invert());this.dummy.quaternion.copy(camera.quaternion);this.dummy.rotateZ(Math.atan2(this.forward.y,this.forward.x)-Math.PI/2);}
     const size=s.size*(s.ground?1.8:1);this.dummy.scale.set(size,size*(s.ground?.8:s.aspect??1.6),1);this.dummy.updateMatrix();
-    mesh.setMatrixAt(index,this.dummy.matrix);mesh.setColorAt(index,s.color);(mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(index,-1);alpha.setX(index,priority*.9*Math.min(1,(1-t)*4));index++;continue;
+    mesh.setMatrixAt(index,this.dummy.matrix);mesh.setColorAt(index,s.color);frame.setX(index,-1);alpha.setX(index,priority*.9*Math.min(1,(1-t)*4));index++;continue;
    }
    if(mode==='decal'||mode==='smoke'&&s.wall){if(s.wall){this.dummy.quaternion.setFromUnitVectors(this.axis,s.wall);this.dummy.rotateZ(s.rotation);}else this.dummy.rotation.set(-Math.PI/2,0,s.rotation);}
    else if(mode==='debris')this.dummy.rotation.set(s.rotation,s.rotation*.7,s.rotation*.4);
@@ -933,13 +1070,13 @@ export class AttackEffects {
     this.forward.set(Math.cos(s.direction),0,Math.sin(s.direction)).applyQuaternion(this.dummy.quaternion.invert());
     this.dummy.quaternion.copy(camera.quaternion);this.dummy.rotateZ(Math.atan2(this.forward.y,this.forward.x));
    }else this.dummy.rotateZ(s.rotation);
-   const size=s.size*(mode==='smoke'?1+t*(s.growth??2.5):mode==='glow'?1-t*.4:mode==='fire'?1+t*.25:1);
-   (mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(index,s.variant??Math.min(mode==='fire'?24:63,Math.floor(t*(mode==='fire'?25:64))));
+   const size=s.size*(mode==='smoke'?1+t*(s.growth??2.5):mode==='glow'?1-t*(s.variant===Cut.Catch?.82:.4):mode==='fire'?.76+.49*(1-(1-t)**3):1);
+   frame.setX(index,s.variant??(mode==='fire'?t*24:Math.floor(t*64)));
    this.dummy.scale.set(size,mode==='debris'?size*.5:size*(s.aspect??1),size*s.stretch);this.dummy.updateMatrix();mesh.setMatrixAt(index,this.dummy.matrix);mesh.setColorAt(index,s.color);alpha.setX(index,priority*(mode==='decal'?.75*(1-t*t):mode==='debris'?Math.min(1,(1-t)*4):mode==='fire'?Math.min(1,(1-t)*4):(1-t)*(mode==='smoke'?Math.min(1,t*10):1)));index++;
   }
-  let write=0;const free=this.particleFree.get(list)!;
-  for(let i=0;i<list.length;i++){const item=list[i];if(item.age>=item.life)free.push(item);else list[write++]=item;}list.length=write;
+  list.length=write;
   this.finish(mesh,index);
+  return beam;
  }
  private finish(mesh:T.InstancedMesh,count:number){
   submitInstances(mesh,count);
@@ -977,62 +1114,98 @@ export class AttackEffects {
   }
  }
  private readonly bulletSkipPoint=new T.Vector3();
- update(dt:number,camera:T.Camera,bullets:readonly Bullet[],marineX=Infinity,marineZ=Infinity,marineRadius=0,targets?:readonly EnemySnapshot[],actorPosition?:(id:number)=>T.Vector3|undefined,strikePosition?:(id:number)=>T.Vector3|undefined,viewport:CombatViewport=FULL_COMBAT_VIEWPORT,game?:DepthGame){
+ private readonly across=new T.Vector3();
+ private readonly facing=new T.Vector3();
+ private readonly streakMatrix=new T.Matrix4();
+ private readonly streakCenter=new T.Vector3();
+ /** The visible segment ends at the interpolated head. Flight and impact never read it back. */
+ private streak(index:number,head:T.Vector3,axis:T.Vector3,length:number,width:number,
+     color:T.Color,opacity:number,frame:number){
+  this.across.crossVectors(axis,this.facing);
+  if(this.across.lengthSq()<1e-6)return index;
+  this.across.normalize().multiplyScalar(width*2);
+  this.streakCenter.copy(head).addScaledVector(axis,-length*.5);
+  this.streakMatrix.makeBasis(this.across,axis.multiplyScalar(length),this.facing).setPosition(this.streakCenter);
+  const mesh=this.beamMesh;
+  mesh.setMatrixAt(index,this.streakMatrix);mesh.setColorAt(index,color);
+  mesh.geometry.getAttribute('effectFrame').setX(index,frame);
+  mesh.geometry.getAttribute('effectAlpha').setX(index,opacity);
+  return index+1;
+ }
+ update(dt:number,camera:T.Camera,bullets:readonly Bullet[],marineX=Infinity,marineZ=Infinity,marineRadius=0,targets?:readonly EnemySnapshot[],actorPosition?:(id:number)=>T.Vector3|undefined,strikePosition?:(id:number)=>T.Vector3|undefined,viewport:CombatViewport=FULL_COMBAT_VIEWPORT,game?:DepthGame,motion?:CombatMotion){
   if(dt<=0||this.disposed)return;
   const allowProbe=this.wallQueue.length<2;
   for(let i=0;i<2&&this.wallQueue.length;i++)this.wallQueue.shift()!();
   this.ichor.update(dt,camera,this.wallProbe,this.world,allowProbe);
-  this.boonBursts=0;this.lookBursts=this.lookTrail=0;const lookPal=this.lookPalette();this.trailClock+=dt;const trail=this.trailClock>.04;if(trail)this.trailClock=0;
-  let beam=0,hostile=0;const beamLimit=this.options.tier==='low'?120:EFFECT_LIMITS.beams,alpha=this.beamMesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute;
+  this.boonBursts=0;this.lookBursts=this.lookTrail=0;const lookPal=this.lookPalette();this.trailClock+=dt;const trail=this.trailClock>.04;if(trail)this.trailClock%=.04;
+  let beam=0,hostile=0;const beamLimit=this.options.tier==='low'?120:EFFECT_LIMITS.beams;
+  this.facing.setFromMatrixColumn(camera.matrixWorld,2);
   for(const b of bullets){
    if(b.kind==='player'&&(2-b.life)*b.request.speed<(b.visualMuzzle?.distance??0))continue;
    const id=b.request.weaponId,grenade=b.kind==='grenade',hazard=b.kind==='hazard';
-   const p=this.bulletPosition.set(b.x/32,grenade?1+Math.sin((1-b.life/1.1)*Math.PI)*1.4:b.visualMuzzle?.y??.99,b.y/32);
+   const position=motion?.projectile(b)??b;
+   const p=this.bulletPosition.set(position.x/32,grenade?grenadeHeight(b.life):b.visualMuzzle?.y??.95,position.y/32);
    if(hazard&&hostile<318){
     // Flight-aligned caustic bio-acid bolus plus soft grounded deck shadow.
     this.dummy.position.copy(p);this.dummy.quaternion.copy(camera.quaternion);
     this.forward.set(Math.cos(b.request.angle),0,Math.sin(b.request.angle)).applyQuaternion(this.dummy.quaternion.invert());
     this.dummy.quaternion.copy(camera.quaternion);this.dummy.rotateZ(Math.atan2(this.forward.y,this.forward.x));
-    this.dummy.scale.set(.21,.095,1);this.dummy.updateMatrix();this.hostileMesh.setMatrixAt(hostile,this.dummy.matrix);this.hostileMesh.setColorAt(hostile,WHITE);(this.hostileMesh.geometry.getAttribute('effectShape') as T.InstancedBufferAttribute).setXYZW(hostile,b.life,b.request.angle,0,0);(this.hostileMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(hostile,0);(this.hostileMesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(hostile++,1);
+    this.dummy.scale.set(.264,.133,1);this.dummy.updateMatrix();this.hostileMesh.setMatrixAt(hostile,this.dummy.matrix);this.hostileMesh.setColorAt(hostile,WHITE);(this.hostileMesh.geometry.getAttribute('effectShape') as T.InstancedBufferAttribute).setXYZW(hostile,this.options.reducedMotion?0:b.life,b.request.angle,0,0);(this.hostileMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(hostile,0);(this.hostileMesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(hostile++,1);
     this.dummy.position.set(p.x,.035,p.z);this.dummy.rotation.set(-Math.PI/2,0,-b.request.angle);this.dummy.scale.set(.16,.08,1);this.dummy.updateMatrix();this.hostileMesh.setMatrixAt(hostile,this.dummy.matrix);this.hostileMesh.setColorAt(hostile,WHITE);(this.hostileMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(hostile,-1);(this.hostileMesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(hostile++,1);
    }
-   let old=this.previous.get(b);
-   if(!old){old=this.bulletPrevious;if(b.visualMuzzle)old.set(b.visualMuzzle.x,b.visualMuzzle.y,b.visualMuzzle.z);else old.copy(p).addScaledVector(this.forward.set(Math.cos(b.request.angle),0,Math.sin(b.request.angle)),-b.request.speed/32*dt);}
-   if(!grenade&&beam<beamLimit){
-    this.forward.copy(p).sub(old);const distance=this.forward.length();
-    if(distance>.002){
-     const own=b.kind==='player'?lookPal:null,base=hazard?.030:id==='plasma'?.052:id==='rocket'?.034:id==='shotgun'?.016:id==='rifle'?.014:.018,width=own?Math.max(base,own.beam):base,reach=own?distance*own.tail:distance;
-     this.dummy.position.copy(p).add(old).multiplyScalar(.5);this.dummy.quaternion.setFromUnitVectors(UP,this.forward.normalize());if(own)this.dummy.position.copy(p).addScaledVector(this.forward,-reach*.5);this.dummy.scale.set(width,reach,width);this.dummy.updateMatrix();this.beamMesh.setMatrixAt(beam,this.dummy.matrix);this.beamMesh.setColorAt(beam,this.beamColor.setHex(hazard?0x8ab83e:own?own.tracer:WEAPON_APPEARANCE[id].color).multiplyScalar(hazard?1.15:own?(id==='plasma'?1.5:1.1):id==='plasma'?2.4:1.65));(this.beamMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(beam,1);alpha.setX(beam,hazard?.42:own?.9:id==='plasma'?.72:.58);beam++;
-     // r39v: a thin hot core inside the Division's tracer.
-     if(own&&beam<beamLimit){this.dummy.scale.set(width*.4,reach,width*.4);this.dummy.updateMatrix();this.beamMesh.setMatrixAt(beam,this.dummy.matrix);this.beamMesh.setColorAt(beam,this.beamColor.setHex(own.core).multiplyScalar(own===LOOK_PALETTES.pyro?3.2:2.4));(this.beamMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(beam,1);alpha.setX(beam,.92);beam++;}
+   if(beam<beamLimit){
+    const profile=DISCHARGE[id],own=b.kind==='player'?lookPal:null;
+    const velocity=b.request.speed/32;
+    const exposure=hazard?.046:grenade?.042:own?Math.max(profile.exposure,own.tail/60):profile.exposure;
+    const reach=velocity*exposure*(this.options.reducedMotion?.6:1);
+    // Keep the tail forward of the muzzle even on the first interpolated tick.
+    const axis=this.forward.set(Math.cos(b.request.angle),0,Math.sin(b.request.angle));
+    const muzzle=b.visualMuzzle;
+    const travel=muzzle?(p.x-muzzle.x)*axis.x+(p.z-muzzle.z)*axis.z:Infinity;
+    let length=Math.min(reach,travel);
+    if(grenade){
+     const dtTrail=Math.min(exposure*(this.options.reducedMotion?.6:1),Math.max(0,1.1-b.life));
+     axis.multiplyScalar(velocity*dtTrail);
+     axis.y=p.y-grenadeHeight(b.life+dtTrail);
+     length=axis.length();
+    }
+    if(length>.005){
+     const width=hazard?.045:grenade?.05:Math.max(profile.width,own?.beam??0);
+     const hue=hazard?0x8ab83e:grenade?0xffbe64:own?.tracer??WEAPON_APPEARANCE[id].color;
+     const opacity=hazard?.56:grenade?.68:id==='shotgun'?.72:.94;
+     beam=this.streak(beam,p,axis.normalize(),length,width,this.beamColor.setHex(hue),
+       opacity*(.46+.54*(this.options.flashIntensity??1)),id==='plasma'&&!hazard?2:1);
     }
    }
-   if(targets && id==='rifle' && b.kind==='player')this.deckSkip(b,old,p,targets);
-   if(old===this.bulletPrevious)this.previous.set(b,p.clone());else old.copy(p);
+   // Only the rifle's deck skip needs history. All trails use exposure distance.
+   if(targets&&id==='rifle'&&b.kind==='player'){
+    const previous=this.previous.get(b);
+    const from=previous??this.bulletPrevious;
+    if(!previous){
+     if(b.visualMuzzle)from.set(b.visualMuzzle.x,b.visualMuzzle.y,b.visualMuzzle.z);
+     else from.copy(p).addScaledVector(this.forward.set(Math.cos(b.request.angle),0,Math.sin(b.request.angle)),-b.request.speed/32*dt);
+    }
+    this.deckSkip(b,from,p,targets);
+    if(previous)previous.copy(p);else this.previous.set(b,p.clone());
+   }
    if(trail&&lookPal&&b.kind==='player'&&this.look.weapon)this.lookTrailParticle(p);
    if(trail&&(id==='plasma'||id==='rocket'||hazard)&&!grenade){
     this.particle(this.glow,EFFECT_LIMITS.glow,p,hazard?0x8ebc42:WEAPON_APPEARANCE[id].color,hazard?.09:id==='rocket'?.22:.19,hazard?.14:.16);
     if(id==='rocket')this.particle(this.smoke,EFFECT_LIMITS.smoke,p,0x77817d,.25,.6,this.forward.set(0,.2,0));
    }
   }
-  // Short velocity-aligned spark streaks share the existing bounded beam draw.
-  for(const spark of this.glow){
-   if(beam>=beamLimit)break;
-   if(spark.variant===-1)continue;
-   const speed=spark.v.length();if(speed<2||spark.age+dt>=spark.life)continue;
-   const length=Math.min(.28,speed*.035);
-   this.forward.copy(spark.v).normalize();this.dummy.position.copy(spark.p).addScaledVector(this.forward,-length*.5);
-   this.dummy.quaternion.setFromUnitVectors(UP,this.forward);this.dummy.scale.set(.009,length,.009);this.dummy.updateMatrix();
-   this.beamMesh.setMatrixAt(beam,this.dummy.matrix);this.beamMesh.setColorAt(beam,spark.color);(this.beamMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(beam,0);alpha.setX(beam++,(1-spark.age/spark.life)*.55*(spark.dim??=this.warningNear(spark.p.x,spark.p.z,.25)?.24:1));
-  }
-  this.finish(this.beamMesh,beam);this.finish(this.hostileMesh,hostile);
+  this.finish(this.hostileMesh,hostile);
   this.drawParticles(this.fire,this.fireMesh,dt,camera,'fire');
-  this.drawParticles(this.glow,this.glowMesh,dt,camera,'glow');this.drawParticles(this.smoke,this.smokeMesh,dt,camera,'smoke');this.drawParticles(this.debris,this.debrisMesh,dt,camera,'debris');this.drawParticles(this.decals,this.decalMesh,dt,camera,'decal');
+  beam=this.drawParticles(this.glow,this.glowMesh,dt,camera,'glow',beam,this.options.reducedMotion?0:beamLimit);
+  this.finish(this.beamMesh,beam);
+  this.drawParticles(this.smoke,this.smokeMesh,dt,camera,'smoke');
+  this.drawParticles(this.debris,this.debrisMesh,dt,camera,'debris');
+  this.drawParticles(this.decals,this.decalMesh,dt,camera,'decal');
   this.boons.update(dt,game,this.warningFrustum,this.options.tier==='low',!!this.options.reducedMotion,this.options.flashIntensity??1);
   this.primaryWarning.value=-1;this.unionCount.value=0;this.warningCoverage=0;this.warningMinX=this.warningMinZ=Infinity;this.warningMaxX=this.warningMaxZ=-Infinity;
   let ring=0,slash=0;for(const pulse of this.pulses){pulse.age+=dt;if(pulse.age>=pulse.life)continue;if(pulse.stable){if(this.warningVisible(pulse.p.x,pulse.p.z,pulse.radius))this.queueWarning(pulse.p.x,pulse.p.z,pulse.radius,0,0,0,0,pulse.age/pulse.life,(pulse.life-pulse.age)*1000,pulse.radius>2,marineX,marineZ,marineRadius,pulse.leak?"leak":"");continue;}
    const t=pulse.age/pulse.life,mesh=pulse.slash?this.slashMesh:this.pulseMesh,index=pulse.slash?slash++:ring++;
-   this.dummy.position.copy(pulse.p);this.dummy.rotation.set(-Math.PI/2,0,-pulse.angle);this.dummy.scale.setScalar(pulse.radius*(pulse.slash?.65+t*.35:.15+t*.85));this.dummy.updateMatrix();mesh.setMatrixAt(index,this.dummy.matrix);mesh.setColorAt(index,pulse.color);(mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(index,0);(mesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(index,(1-t)*(pulse.dim=easeDim(pulse.dim,this.warningNear(pulse.p.x,pulse.p.z,pulse.radius)?.20:.8,dt)));
+   this.dummy.position.copy(pulse.p);this.dummy.rotation.set(-Math.PI/2,0,-pulse.angle);this.dummy.scale.setScalar(pulse.radius*(pulse.slash?.65+t*.35:this.options.reducedMotion?.9+t*.1:1-.86*(1-t)**2));this.dummy.updateMatrix();mesh.setMatrixAt(index,this.dummy.matrix);mesh.setColorAt(index,pulse.color);(mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(index,0);(mesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(index,(1-t)*(this.options.reducedMotion?.46:1)*(.3+.7*(this.options.flashIntensity??1))*(pulse.dim=easeDim(pulse.dim,this.warningNear(pulse.p.x,pulse.p.z,pulse.radius)?.20:.8,dt)));
   }
   for(const enemy of targets??[]){
    if(enemy.feintProgress===undefined)continue;

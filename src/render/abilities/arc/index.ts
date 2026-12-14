@@ -1,4 +1,4 @@
-import { Vector3, type Object3D } from 'three';
+import { MathUtils, Vector3, type Object3D } from 'three';
 import type { AbilityEvent, AbilityLinkSnapshot, DeployableSnapshot } from '../../../game/abilities/contract';
 import type { ElementKit } from '../ElementKit';
 import { ELEMENT_COLORS, UNIT, isContactJoint, type AbilityFrame, type AbilityPresentation } from '../types';
@@ -12,7 +12,7 @@ const STEEL = 0x34414d;
 const TAU = Math.PI * 2;
 const NO_LINKS: readonly AbilityLinkSnapshot[] = [];
 const NO_DEPLOYABLES: readonly DeployableSnapshot[] = [];
-type Discharge = { terminal: boolean; overload: boolean; sx: number; sz: number; sy: number; ty: number; victimId: number; x: number; z: number; live: boolean; age: number; delay: number; life: number; contactFrames: number; fired: boolean; seed: number };
+type Discharge = { terminal: boolean; overload: boolean; sx: number; sz: number; sy: number; ty: number; victimId: number; x: number; z: number; live: boolean; age: number; delay: number; life: number; fired: boolean; seed: number };
 type PylonState = { id: number; health: number; flash: number; seen: boolean };
 type Blink = { live: boolean; x: number; z: number; angle: number; age: number };
 type Bolt = { live: boolean; x: number; z: number; tx: number; tz: number; age: number };
@@ -22,7 +22,7 @@ type Front = { live: boolean; x: number; z: number; radius: number; age: number;
 
 /** Heavy violet-white discharges, grounded machinery and cool time-dilation language. */
 class ArcPresentation implements AbilityPresentation {
-  private discharges: Discharge[] = Array.from({ length: 48 }, () => ({ terminal: false, overload: false, sx: 0, sz: 0, sy: .95, ty: .75, victimId: -1, live: false, x: 0, z: 0, age: 0, delay: 0, life: .55, contactFrames: 0, fired: false, seed: 0 }));
+  private discharges: Discharge[] = Array.from({ length: 48 }, () => ({ terminal: false, overload: false, sx: 0, sz: 0, sy: .95, ty: .75, victimId: -1, live: false, x: 0, z: 0, age: 0, delay: 0, life: .55, fired: false, seed: 0 }));
   private pylons: PylonState[] = Array.from({ length: 8 }, () => ({ id: -1, health: 0, flash: 0, seen: false }));
   private blinks: Blink[] = Array.from({ length: 6 }, () => ({ live: false, x: 0, z: 0, angle: 0, age: 0 }));
   private bolts: Bolt[] = Array.from({ length: 6 }, () => ({ live: false, x: 0, z: 0, tx: 0, tz: 0, age: 0 }));
@@ -167,7 +167,7 @@ class ArcPresentation implements AbilityPresentation {
     d.sx = x; d.sz = z; d.sy = pylon ? 1.5 : .95;
     d.terminal = event.ability !== 'overload';
     d.overload = event.ability === 'overload';
-    d.live = true; d.x = tx; d.z = tz; d.age = 0; d.delay = delay; d.life = d.overload ? .38 : 2.1; d.contactFrames = 0; d.fired = false; d.seed = this.nextDischarge;
+    d.live = true; d.x = tx; d.z = tz; d.age = 0; d.delay = delay; d.life = d.overload ? .38 : 2.1; d.fired = false; d.seed = this.nextDischarge;
     d.ty = .75; d.victimId = event.targetIds?.[0] ?? -1;
     const id = event.targetIds?.[0], root = id === undefined ? undefined : k.statusActor(id)?.root;
     if (root) {
@@ -226,7 +226,7 @@ class ArcPresentation implements AbilityPresentation {
         const dx = d.x - d.sx, dz = d.z - d.sz, length = Math.hypot(dx, dz);
         if (length > .01) {
           const arc = k.fx.spawn(FxMode.Wake, d.sx, d.sz, d.overload ? .195 : Math.min(.55, d.life * .53));
-          arc.angle = Math.atan2(dz, dx); arc.range = length; arc.inner = d.overload ? (d.delay === 0 ? 1.38 : 1.05) : .54;
+          arc.angle = Math.atan2(dz, dx); arc.range = length; arc.inner = d.overload ? (d.delay === 0 ? 1.04 : .85) : .54;
           arc.h0 = d.sy; arc.h1 = d.ty; arc.param = d.overload ? 4 : 3; arc.color = VIOLET; arc.intensity = .86;
           if (d.overload) {
             // Project this native hop onto the deck once, before its airborne bolts expire.
@@ -257,12 +257,14 @@ class ArcPresentation implements AbilityPresentation {
       const fade = 1 - (d.age - d.delay) / d.life;
       if (!d.overload) k.ribbon(d.sx, .045, d.sz, d.x, .045, d.z, VIOLET, .09, fade * .36, false);
       const firstContact = d.overload && d.delay === 0;
-      const contact = d.age - d.delay < (d.overload ? .17 : .051);
+      const elapsed = d.age - d.delay;
+      const duration = d.overload ? .17 : .068;
+      const contact = elapsed < duration;
       if (contact) {
-        k.sprite('glow', d.x, d.ty, d.z, firstContact ? .70 : .52, firstContact ? .85 : .6, VIOLET, k.flashIntensity, d.seed, 'light');
-        if (d.overload && d.contactFrames < 2)
-          k.sprite('glow',d.x,d.ty+.32,d.z,.86,.64,0xffffff,k.flashIntensity,d.seed,'light');
-        if (dt > 0) d.contactFrames++;
+        const energy = k.flashIntensity * (1 - MathUtils.smoothstep(elapsed, .018, duration));
+        k.sprite('glow', d.x, d.ty, d.z, firstContact ? .70 : .52, firstContact ? .85 : .6, VIOLET, energy, d.seed, 'light');
+        if (d.overload && elapsed < .058)
+          k.sprite('glow', d.x, d.ty + .32, d.z, .63, .49, 0xffffff, energy * (1 - elapsed / .058), d.seed, 'light');
       }
       k.sprite('scorch', d.x, .048, d.z, .44, .36, VIOLET, fade * .72, d.seed, 'ground');
       if (d.victimId >= 0 && d.age - d.delay < (d.terminal ? .42 : .34)) {
@@ -426,7 +428,7 @@ class ArcPresentation implements AbilityPresentation {
     k.sprite('glow', x, 1.48 * rise, z, .28, .32, VIOLET, glow * fade * .6, p.id, 'light');
     const arcs = k.low ? 1 : 3;
     for (let i = 0; i < arcs; i++) {
-      const a = p.angle + i * TAU / arcs + (k.reducedMotion ? 0 : Math.floor(k.time * 12) * 1.7);
+      const a = p.angle + i * TAU / arcs + (k.reducedMotion ? 0 : k.time * 1.7 + .28 * Math.sin(k.time * 9 + i));
       k.boltCard(x, 1.55 * rise, z, x + Math.cos(a) * radius * .7, 1.08 * rise,
         z + Math.sin(a) * radius * .7, .085, p.id + i, glow * fade * .65);
     }
@@ -498,7 +500,7 @@ class ArcPresentation implements AbilityPresentation {
     k.boltCard(mx - Math.cos(angle) * .48, my, mz - Math.sin(angle) * .48, mx, my, mz, .11, 19, fade * .85, WHITE);
     const crackles = k.low ? 1 : 3;
     for (let i = 0; i < crackles; i++) {
-      const a = angle + i * TAU / crackles + (k.reducedMotion ? 0 : Math.floor(k.time * 18) * 1.7);
+      const a = angle + i * TAU / crackles + (k.reducedMotion ? 0 : k.time * 2.3 + .32 * Math.sin(k.time * 12 + i));
       k.boltCard(mx, my, mz, mx + Math.cos(a) * .27, my + .13 + i * .045, mz + Math.sin(a) * .27,
         .105, i * 1.73, fade * .9, VIOLET);
     }

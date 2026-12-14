@@ -332,12 +332,9 @@ export class BreacherPresentation implements AbilityPresentation {
 
   private drawSlam(p: Impact): void {
     const k = this.kit, t = p.age / p.life;
-    const progress = Math.min(1, .06 + p.age / .19), radius = p.size * progress;
+    const u = Math.min(1, p.age / .235);
+    const radius = p.size * (k.reducedMotion ? 1 : 1 - (1 - u) ** 2);
     const frontFade = Math.max(0, 1 - p.age / .42);
-    // A low, broad impact edge rolls out first; dust has distinct radial momentum.
-    if (frontFade > 0) {
-      // The retained procedural shock surface owns the advancing front.
-    }
     if (p.age < .065) k.sprite('impact', p.x, .24, p.z, .8, .58, CORE, (1 - p.age / .065) * .75, 0, 'light');
     // Six hinged deck sectors lift from a common impact and settle quickly.
     // Dark bent seams and their cool cut edges remain beneath the debris.
@@ -345,13 +342,14 @@ export class BreacherPresentation implements AbilityPresentation {
     for (let i = 0; i < sectors && buckle > 0; i++) {
       const a = p.angle + i * TAU / sectors, c = Math.cos(a), s = Math.sin(a);
       const inner = p.size * .09, outer = p.size * (.24 + .34 * (Math.sin(i * 3.76 + .2) ** 2));
-      const bend = .06 + Math.sin(Math.min(1, p.age / .48) * Math.PI) * .48;
+      const arrival = Math.min(1, Math.max(0, (p.age - .02 * i) / .31));
+      const bend = k.reducedMotion ? .04 : .34 * 4 * arrival * (1 - arrival);
       k.ribbon(p.x + c * inner, .052, p.z + s * inner,
         p.x + c * outer, .052, p.z + s * outer, 0x101b22, .06, buckle * .85, false);
       k.draw('shard', p.x + c * outer * .64 + bend * .24, .045, p.z + s * outer * .64 + bend * .16,
-        p.size * (.085 + .11 * (Math.sin(i * 2.1) ** 2)), .018, (outer-inner)*.45, 0x080d11, buckle*.85, Math.PI/2-a, 0, 31);
+        p.size * (.045 + .056 * (Math.sin(i * 2.1) ** 2)), .018, (outer-inner)*.45, 0x080d11, buckle*.85, Math.PI/2-a, 0, 31);
       k.draw('shard', p.x + c * outer * .64, .048 + bend * .75, p.z + s * outer * .64,
-        p.size * (.085 + .11 * (Math.sin(i * 2.1) ** 2)), .075, (outer - inner) * .45, STEEL, buckle * .8,
+        p.size * (.045 + .056 * (Math.sin(i * 2.1) ** 2)), .075, (outer - inner) * .45, STEEL, buckle * .8,
         Math.PI / 2 - a, bend, 31);
       k.ribbon(p.x + c * inner - s * .07, .061, p.z + s * inner + c * .07,
         p.x + c * outer - s * .07, .061, p.z + s * outer + c * .07, 0x91a5ad, .012, buckle * .5, false);
@@ -361,11 +359,11 @@ export class BreacherPresentation implements AbilityPresentation {
       const seed = i * 2.39996323, f = Math.sin(seed * 3.17 + .4) ** 2;
       const a = seed + Math.sin(seed * 2.73) * .24;
       const c = Math.cos(a), s = Math.sin(a);
-      const r = Math.min(p.size - .28, p.size * (.1 + f * .12) + p.age * p.size * (.45 + f * .35));
+      const r = Math.min(p.size - .28, p.size * (.1 + f * .12) + (k.reducedMotion ? .045 : p.age) * p.size * (.45 + f * .35));
       const hop = Math.max(0, Math.sin(Math.min(1, p.age / (.45 + f * .2)) * Math.PI));
       // Unequal clipped steel shards eject along the same radial fissures.
       k.draw('shard', p.x + c * r, .065 + hop * (.18 + f * .38), p.z + s * r,
-        .32 + f * .48, .035 + f * .025, .16 + (1 - f) * .22,
+        .18 + f * .32, .035 + f * .025, .12 + (1 - f) * .16,
         i % 3 ? STEEL : 0x91a5ad, (1 - t) * .85,
         Math.PI / 2 - a + p.age * (f - .5), hop * (f - .4), 30);
       if (p.age < .24 && i % 3 === 0) {

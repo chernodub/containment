@@ -29,8 +29,9 @@ export const I4_SCENARIOS=[{
  setup:async()=>{
   const d=window.__containmentDebug,g=d.game;await d.gotoRoom('awakening-bay');d.invulnerable(true);
   const target=g.geometry.exitPoint;let placed=false;
-  for(let k=0;k<16;k++){const a=k*Math.PI/8,x=target.x+Math.cos(a)*160,y=target.y+Math.sin(a)*160;if(!d.canStand(x,y,16)||!d.clearShot(target.x,target.y,{x,y}))continue;Object.assign(g.player,{x,y,vx:0,vy:0,angle:Math.atan2(target.y-y,target.x-x)});placed=true;break;}
+  // Observe the standby chevrons from the approach, within the HUD-safe camera area.
+  for(let k=0;k<16;k++){const a=Math.PI+k*Math.PI/8,x=target.x+Math.cos(a)*112,y=target.y+Math.sin(a)*112;if(!d.canStand(x,y,16)||!d.clearShot(target.x,target.y,{x,y}))continue;Object.assign(g.player,{x,y,vx:0,vy:0,angle:Math.atan2(target.y-y,target.x-x)});placed=true;break;}
   if(!placed)throw Error('No legal exit observation point');d.setInput({x:0,y:0,fire:false,angle:g.player.angle,autoAim:false});d.step(1000);
-  d.i4Proof={kind:'authored-exit-standby',exit:{...target},visible:d.renderer.visible(target.x,target.y)};if(!d.i4Proof.visible)throw Error('Authored exit is outside native framing');d.refresh();
+  d.refresh();d.i4Proof={kind:'authored-exit-standby',exit:{...target},visible:d.renderer.visible(target.x,target.y)};if(!d.i4Proof.visible)throw Error('Authored exit is outside native framing');
  },
 }];

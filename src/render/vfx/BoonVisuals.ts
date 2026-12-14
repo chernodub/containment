@@ -566,10 +566,12 @@ export class BoonVisuals {
       const b = x + dx * k - (dz * shift) / len,
         d = z + dz * k + (dx * shift) / len;
       const y = source + (end - source) * k + arch * amp * .52 + shift * .38 - (radial ? .68 * k : 0);
-      const radius = width * (1 - (radial ? .66 : .24) * k);
-      q.line(a, h, c, b, y, d, radius, arc, brightness, -.34 * jitter, Cut.Discharge);
+      // The leading pulse moves along the confirmed link without shifting its endpoints.
+      const leader = this.calm ? 0 : Math.max(0, 1 - Math.abs(k - t * 3.8) * 3.2);
+      const radius = width * (1 - (radial ? .66 : .24) * k) * (1 + leader * .19);
+      q.line(a, h, c, b, y, d, radius, arc, brightness * (.9 + leader * .32), -.34 * jitter, Cut.Discharge);
       if (!small && !this.low && i < n && i % 2 === 1) {
-        q.card(Cut.Glow, b, y, d, radius * 2.2, radius * 2.2, arc, brightness * .84);
+        q.card(Cut.Glow, b, y, d, radius * 2.2, radius * 2.2, arc, brightness * (.52 + leader * .32));
       }
       if (!small && !this.low && !radial && i % 3 === 2 && i < n) {
         const f = (jitter > 0 ? 1 : -1) * (.66 + .52 * Math.abs(jitter)) * amp / len;

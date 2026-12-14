@@ -171,7 +171,8 @@ export class PlayerBeacon {
     this.hitLife=Math.max(0,this.hitLife-dt);
     // HUD preparation compiles constructor-owned materials even while hidden.
     this.hitArc.visible=this.hitLife>0&&this.hitStrength>0;
-    this.hitMaterial.opacity=this.hitStrength*Math.min(1,this.hitLife/.12)*.86;
+    const hold=T.MathUtils.smoothstep(this.hitLife,0,.24);
+    this.hitMaterial.opacity=this.hitStrength*hold*.92;
     this.hitArc.position.set(player.position.x,.09,player.position.z);
     this.hitArc.rotation.z=-this.hitAngle;
     this.ring.position.set(player.position.x,.055,player.position.z);

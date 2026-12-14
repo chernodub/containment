@@ -22,8 +22,14 @@ void main(){
   float alpha=mix(contactAlpha,beamEdge*beamFade*.19,indicatorMode);
   vec3 color=indicatorColor;
   if(indicatorMode>1.5){
-    color*=1.0-smoothstep(.15,.66,radius);
-    alpha=(1.0-smoothstep(.28,1.0,radius))*.48;
+    // Short, open facets keep the locator distinct from circular attack telegraphs.
+    vec2 p=abs(indicatorUV*2.0-1.0);
+    float cut=p.x+p.y*.63;
+    float aa=clamp(fwidth(cut),.045,.24);
+    float tick=(1.-smoothstep(.012,.012+aa,abs(cut-.78)))*smoothstep(.16,.28,p.x)*(1.-smoothstep(.53,.71,p.y));
+    float bounce=1.-smoothstep(.24,.91,radius);
+    color=indicatorColor*(.38+.35*bounce+.51*tick);
+    alpha=.38*bounce+.45*tick*min(1.,.098/aa);
   }
   if(indicatorMode>2.5){
     vec2 p=indicatorUV*2.0-1.0;

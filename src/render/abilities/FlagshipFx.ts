@@ -180,7 +180,7 @@ void frostBed(vec2 p,float r,float front,float age,bool storm,out vec3 base,out 
   float shelter=smoothstep(.08,.68,clear-deckClearance(p-lee));
   float drift=fxFbm(vec2(p.x*.42+p.y*.28,p.y*1.24)+wind*.28);
   float deposit=smoothstep(.54,.59,drift+shelter*.30+.28*(cells.z-.5));
-  base=mix(vec3(.012,.037,.055),vec3(.12,.27,.32),step(.06,cells.y-cells.x)*(.35+.65*cells.z));
+  base=mix(vec3(.012,.037,.055),vec3(.12,.27,.32),facet*(.32+.46*cells.z+.22*grain));
   alpha*=mix(.045,1.,deposit);
   emit=deposit*bed*facet*(vec3(.025,.075,.095)+bank*vec3(.10,.21,.25));
  }else{
@@ -309,13 +309,15 @@ void main(){
   // Rail lance: white-hot spine with a brief leading flash.
   float s=abs(fxLocal.x),v=fxLocal.y;
   float lead=clamp(age/.018,0.,1.);
-  float reach=smoothstep(lead+.002,lead-.02,v);
+  float reach=1.-smoothstep(lead-.02,lead+.002,v);
   float headGlow=exp(-abs(v-lead)*40.)*(1.-step(1.,lead));
   float life=1.-smoothstep(.045,.16,age);
-  float coreW=.18+.15*life;
+  float coreW=.11+.20*life;
   float core=1.-smoothstep(coreW*.3,coreW,s);
   float halo=exp(-s*s*9.)*.55;
   float flick=.85+.15*fxNoise(vec2(v*40.-t*60.,fxSeed));
+  float sheath=(1.-smoothstep(.012,.06,abs(s-.55+.11*k)))*smoothstep(.32,.68,flick-.48);
+  halo+=sheath*.46;
   emit=(vec3(9.,8.5,7.5)*core+fxColor*3.*halo*flick)*reach*life*fxIntensity+vec3(10.,9.,8.)*headGlow*core;
   alpha=(core*.6+halo*.15)*reach*life;
  }else if(m<3.5){
@@ -324,7 +326,8 @@ void main(){
   if(fxParam>2.5){
    vec4 arc=electricChannel(s,v,along,t,fxSeed,fxParam>3.5?.046:.072,fxColor);
    float gate=(1.-smoothstep(fxParam>3.5?.23:.6,1.,k))*smoothstep(0.,.03,v)*(1.-smoothstep(.96,1.,v));
-   emit=arc.rgb*gate*fxIntensity;
+   float leader=1.-smoothstep(.0,.21,abs(v-k*2.7));
+   emit=arc.rgb*gate*fxIntensity*(.92+.32*leader);
    alpha=arc.a*gate;
   }else{
    // Rail wake: segmented spiral of charged air that lingers, twists and fades.
@@ -333,7 +336,7 @@ void main(){
    for(int i=0;i<2;i++){float ph=spin+float(i)*3.14159;float c=sin(ph)*(.35+.25*smoothstep(0.,.6,k));
     strand+=(1.-smoothstep(.03,.12,abs(s-c)))*(.55+.45*cos(ph));}
    // Broken into charged segments that drift apart as the wake cools.
-   float seg=smoothstep(.42,.62,fxNoise(vec2(along*2.3-t*1.5,fxSeed+float(age>.3))));
+   float seg=smoothstep(.42,.62,fxNoise(vec2(along*2.3-t*1.5,fxSeed+smoothstep(.21,.49,age))));
    float appear=smoothstep(.03,.14,age);
    float fade=1.-smoothstep(.2,1.,k);
    float breakup=smoothstep(k*.9,k*.9+.2,fxFbm(vec2(along*1.4,s*2.)+fxSeed+t*.6));
@@ -345,13 +348,13 @@ void main(){
    alpha=i0*.12+core*.62;
   }
  }else if(m<4.5 && fxParam>.5){
-  float r=fxLocal.y,front=fxRange*smoothstep(0.,.055,age);
+  float r=fxLocal.y,front=fxRange*(1.-pow(1.-clamp(age/.19,0.,1.),2.));
   if(fxParam<1.5){
    frostBed(fxWorld.xz,r,front,age,false,base,emit,alpha);
    emit+=vec3(.12,1.5,2.)*(1.-smoothstep(.22,.95,r))*(1.-smoothstep(.05,.18,age));
   }else{
    if(r>fxRange)discard;
-   front=fxRange*smoothstep(0.,.16,age);
+   front=fxRange*(1.-pow(1.-clamp(age/.235,0.,1.),2.));
    vec2 p=fxWorld.xz-fxOrigin.xz;
    float grit=fxFbm(p*1.3+fxSeed);
    vec3 tile=fxCells(vec2(p.x*.45+p.y*.28,p.y*.87)+vec2(grit,fxNoise(p*.63))*.89);
@@ -363,15 +366,24 @@ void main(){
    base=mix(vec3(.006,.010,.015),vec3(.041,.054,.060),face*tile.z);
    base+=vec3(.013)*dust;
    float seam=(1.-smoothstep(.01,.034,tile.y-tile.x))*smoothstep(.42,.62,grit)*material;
-   emit=vec3(.27,.12,.018)*seam*(1.-smoothstep(.28,1.,age));
-   float rim=(1.-smoothstep(.03,.13,abs(r-front)))*(1.-smoothstep(.12,.20,age));
-   emit+=vec3(2.0,1.1,.38)*rim;
+   float cut=(1.-smoothstep(.018,.056,tile.y-tile.x))*material;
+   float hot=1.-smoothstep(.0,1.3,abs(back-.16));
+   emit=vec3(1.34,.53,.065)*(seam*.63+cut*hot)*(1.-smoothstep(.21,.44,age));
+   // The leading lip stays inside the radius. Slower dust peels off its
+   // lee side as it passes recessed seams and the edges of obstacles.
+   float lag=.31*(1.-grit)+bank*.16;
+   float crest=r-front+lag;
+   float rim=(1.-smoothstep(.013,.079+.065*dust,abs(crest)))*(1.-smoothstep(.12,.20,age));
+   rim*=.28+.72*smoothstep(.22,.62,grit+.18*face);
+   float trail=crest+.24+.31*grit;
+   float reflection=(1.-smoothstep(.01,.095,abs(trail)))*dust*(1.-smoothstep(.14,.28,age));
+   emit+=vec3(1.86,1.14,.42)*rim*(.35+.95*grit)+vec3(.94,.48,.12)*reflection;
    alpha=material*(.08+.23*dust)+rim*.72;
   }
   float core=(1.-smoothstep(.12,.75,r))*(1.-smoothstep(.033,.051,age));
   float settle=fxParam<1.5?1.-smoothstep(.30,.62,age)
     :(1.-.59*smoothstep(.16,.49,age))*(1.-smoothstep(.23,.48,age));
-  float floorGain=mix(1.,.075,smoothstep(.035,.085,age));
+  float floorGain=mix(1.,.23,smoothstep(.09,.31,age));
   alpha*=settle*floorGain;emit=(emit*settle*floorGain+vec3(core))*fxIntensity;
  }else if(m<4.5){
   // Shock ring: hard bright leading edge racing to the exact radius.
@@ -428,10 +440,10 @@ void main(){
   // Element signature on the deck (fxArc: 1 cryo, 2 pyro, 3 arc, else kinetic).
   float el=fxArc;
   float rim=(1.-smoothstep(0.,.07,abs(r-R*(.95+.03*sin(a*7.+t*3.)))))*smoothstep(.35,.6,n+.15*sin(a*3.-t*2.));
-  float fall=smoothstep(R,R*.15,r);
+  float fall=1.-smoothstep(R*.15,R,r);
   float ridge=1.-smoothstep(0.,.045,abs(fxFbm(q*2.2+n*1.3+(el>2.5?vec2(t*1.7,-t*1.3):vec2(0.)))-.5));
   float sig;
-  if(el>2.5)sig=ridge*step(.35,fxNoise(vec2(t*24.,fxSeed)))*1.3;          // arc: flickering crackle
+  if(el>2.5)sig=ridge*smoothstep(.16,.76,fxNoise(vec2(t*7.,fxSeed)))*1.3;          // arc: flickering crackle
   else if(el>1.5)sig=ridge*(.7+.3*sin(t*5.+n*6.))+smoothstep(.5,.8,n)*.25; // pyro: ember fissures + heat
   else if(el>.5)sig=ridge*.8+pow(abs(sin(a*29.+n*5.)),20.)*.6;            // cryo: rime veins + ferns
   else sig=ridge*.6;
@@ -542,28 +554,47 @@ void main(){
    frostBed(fxWorld.xz,r,front,age,true,base,emit,alpha);
    // The passing front deposits sparse frost near its lip; bodies own the sustained storm.
    float drift=1.-smoothstep(.12,1.30,abs(front-r));
-   alpha*=.055+.30*drift;
-   emit*=.085+.40*drift;
+   alpha*=.66+.34*drift;
+   emit*=.67+.55*drift;
+   // Long curved streaks sweep the lee side. Keep the centre clear and the ice grounded.
+   vec2 gust=vec2(q.x*.38+q.y*.22,q.y*2.7-q.x*.84);
+   float wind=fxNoise(gust+vec2(-t*1.35,n*3.1));
+   float sheet=smoothstep(.57,.94,wind)*smoothstep(.21,.87,n);
+   float curl=smoothstep(.25,.68,r/R)*(1.-smoothstep(.81,1.,r/R));
+   float mist=sheet*curl*smoothstep(0.,.17,front-r);
+   emit+=vec3(.16,.39,.52)*mist;
+   alpha+=.26*mist;
    emit+=vec3(1.-smoothstep(.12,.75,r))*(1.-smoothstep(.033,.051,age));
    line=0.;
   }else if(el<2.5){
-   vec3 cell=fxCells(q*1.25+.32*n);
-   float fissure=1.-smoothstep(.018,.095,cell.y-cell.x);
+   // Buckle the cooling crust in two directions. Warping is spatial so the
+   // cracks stay planted while narrow patches of heat travel through them.
+   float slag=fxNoise(q*3.25+fxSeed);
+   float grain=fxNoise(q*8.6);
+   vec3 cell=fxCells(q*vec2(1.12,1.62)+vec2(.65*n,.54*slag)+.14*grain);
+   float seam=cell.y-cell.x;
+   float fissure=1.-smoothstep(.009,.042+.118*slag,seam);
    #ifdef HAS_ABILITY_PRIORITY_MASK
    float warningDistance=texture2D(abilityPriorityMap,priorityClip.xy/priorityClip.w*.5+.5).r;
    fissure*=mix(.5,1.,smoothstep(.08,.29,abs(warningDistance-.5)));
    #endif
    float peak=1.-smoothstep(.16,.25,age);
    float normalized=r/R;
-   float travel=R*clamp(age/.15,0.,1.);
+   float travel=R*clamp(age/.195,0.,1.);
    float edge=travel*(1.-.42*smoothstep(.30,.78,age));
    float behind=edge-r;
    float field=smoothstep(0.,.15,behind);
-   float rim=field*(1.-smoothstep(.08,.32,behind));
+   float rim=field*(1.-smoothstep(.045,.14+.29*slag,behind))*(.31+.69*smoothstep(.21,.72,n+.12*grain));
    float cooling=1.-smoothstep(.16,.72,age);
+   // Heat stays down in the seams after the initial rupture cools.
+   float heat=smoothstep(.28,.64,.56*n+.29*slag+.15*grain);
+   float ember=fissure*field*heat*(.67+.33*cos(t*3.6-r*2.+n*9.));
+   float skirt=smoothstep(.38,.78,normalized)*(1.-smoothstep(.83,1.,normalized));
    base=mix(vec3(.035,.015,.010),vec3(.11,.028,.008),cell.z);
-   alpha=field*(.26+.10*peak)+rim*.50*cooling;
-   emit=vec3(.54,.19,.04)*rim*cooling+vec3(.20,.04,.002)*field*cooling*(.25+.35*fissure);
+   alpha=field*(.18+.16*peak)+rim*.50*cooling+ember*.32;
+   emit=vec3(1.2,.43,.04)*rim*cooling+vec3(.32,.077,.002)*field*cooling*(.25+.35*fissure);
+   emit+=mix(vec3(1.33,.16,.008),vec3(2.3,.96,.095),heat*grain)*ember;
+   emit+=vec3(.37,.055,.003)*(skirt*max(0.,n-.42)+field*heat*(1.-smoothstep(.0,.32,seam)));
    line=0.;
   }else{
    // Overclock: time fractures — straight glass cracks with a chromatic split; outward snap, then flicker.
@@ -571,7 +602,7 @@ void main(){
    float e1=1.-smoothstep(0.,.028,c.y-c.x),e2=1.-smoothstep(0.,.028,d.y-d.x);
    float snapR=R*clamp(age/.16,0.,1.);
    float snap=(1.-smoothstep(snapR-1.2,snapR,r))*smoothstep(snapR-2.4,snapR-1.2,r)*(1.-smoothstep(.12,.5,age));
-   float flick=step(.55,fxNoise(vec2(floor(t*12.)+c.z*9.,c.z*31.)));
+   float flick=smoothstep(.22,.84,fxNoise(vec2(t*4.+c.z*9.,c.z*31.)));
    float fall=1.-smoothstep(R*.45,R,r);
    float live=fall*(.35+flick*.9)+snap*2.2;
    emit=vec3(1.,.35,1.5)*e1*live+vec3(.25,.95,1.5)*e2*live*.8;
@@ -599,7 +630,8 @@ void main(){
  #ifdef HAS_ABILITY_PRIORITY_MASK
  // Ground sheets keep a flat, quiet tint underneath the warning.
  // These depth-tested deck decals are sorted below the hostile warnings.
- if((m>3.5 && m<4.5 && fxParam>.5)||(m>13.5 && m<14.5 && fxArc<2.5))prioritySample=0.;
+ // Preserve a faint sheet under actual danger, never the luminous edge.
+ if((m>3.5 && m<4.5 && fxParam>.5)||(m>13.5 && m<14.5 && fxArc<2.5))prioritySample*=.86;
  bool groundSheet=(m>.5&&m<1.5)||(m>3.5&&m<9.)||(m>10.5&&m<13.5)||(m>13.5&&m<14.5);
  if(groundSheet){
   float warning=prioritySample;

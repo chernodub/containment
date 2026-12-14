@@ -53,8 +53,8 @@ void main(){
  }else{
   if(d>1.)discard;edge=1.-smoothstep(.0015,.006,abs(d-(.02+data.y*.97)));
  }
- float dash=step(.36,fract(along*32.-boundaryTime*.35));
- float tick=step(.90,fract(along*8.-boundaryTime*.0875));
+ float dash=smoothstep(-.68,-.27,cos(along*201.06193-boundaryTime*2.2));
+ float tick=smoothstep(.86,.99,cos(along*50.26548-boundaryTime*.55));
  float a=edge*dash*min(.30,ink.a*data.w);
  // Hot boundaries share the ember cadence of the fuel, including on Low.
  if(ink.r>ink.g*2.3&&ink.g>ink.b*1.6){

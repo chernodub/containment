@@ -79,7 +79,8 @@ void main(){
    a*=glow*glow*glow*flashScale;
  }else if(kind<1.5){
    float y=abs(p.y)/mix(1.,.51+.46*p.x,phase);
-   float core=edge(y,.17,.13);
+   float aa=clamp(fwidth(p.y)*.5,.07,.63);
+   float core=edge(y,.16,aa)*min(1.,.23/aa);
    float body=max(0.,1.-y);
    a*=max(core,body*body*.58)*mix(1.,smoothstep(-1.,.68,p.x)*edge(p.x,.92,.08),phase);
    c=mix(c*1.35,c*1.55+vec3(.85),core);
@@ -88,7 +89,7 @@ void main(){
    float u=p.x+.13*p.y, w=min((1.-p.y)*.71,(p.y+1.)*1.84);
    float rim=w-abs(u);
    a*=smoothstep(-.07,.08,rim);
-   float face=step(.16*p.y,u);
+   float face=smoothstep(.16*p.y-.035,.16*p.y+.035,u);
    float cap=step(.35+p.y*.47,abs(u));
    c=c*mix(.36,1.35,face)+cap*c*.4;
    c+=vec3(.68,.92,1.)*max(edge(abs(u-.16*p.y),.035,.04),edge(rim,.08,.07))*.82;
@@ -97,15 +98,17 @@ void main(){
    float h=.5+.5*p.y;
    float x=p.x+.24*sin(h*6.-phase)*h+.12*sin(phase*1.3+h*12.);
    float body=abs(x)+h*.83+.085*sin(phase+h*14.+x*6.);
-   float heat=edge(body,.54,.08)*edge(h,.7,.25);
+   float heat=edge(body,.59,.09)*edge(h,.6,.25);
+   float lick=edge(abs(x+.12*sin(phase+h*8.)),.14,.085)*edge(h,.59,.18);
    a*=edge(body,.88,.09)*smoothstep(0.,.16,h)*edge(h,.87,.13);
-   c=mix(c*vec3(.84,.33,.15),c*1.9+vec3(.37,.13,.0),heat)+vec3(1.,.98,.32)*edge(body,.25,.07);
+   c=mix(c*vec3(.84,.33,.15),c*1.9+vec3(.37,.13,.0),heat)+vec3(1.,1.24,.52)*lick;
    cover=.86;
  }else if(kind<4.5){
    float spec=edge(length(p+vec2(.24,-.29)),.16,.09);
    float shell=edge(abs(d-.7),.08,.06);
+   float meniscus=edge(abs(d-.59),.03,.05)*smoothstep(.06,.53,-p.y);
    a*=edge(d,.83,.09);
-   c=c*(.48+shell*.83+max(0.,.3-p.y))+spec*vec3(1.7);
+   c=c*(.48+shell*.83+max(0.,.3-p.y))+spec*vec3(1.7)+meniscus*c*.69;
    cover=.74;
  }else if(kind<5.5){
    float angle=atan(p.y,p.x);
