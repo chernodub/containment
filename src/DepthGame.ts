@@ -624,6 +624,7 @@ export class DepthGame {
  }
  get supportReturnMark(){return this.support.returnMark;}
  flight(id:number){return this.mutations.flight(id);}
+ isLaunched(id:number){return this.mutations.isLaunched(id);}
  forEachElementalFlight(visit:FlightVisitor){this.mutations.forEachElementalFlight(visit);}
  private makeMutations(){return new MutationRuntime(this.combat,{
   impactEligible:t=>!this.isShutterProtected(t.id),

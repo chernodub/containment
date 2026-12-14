@@ -1186,7 +1186,18 @@ export class DepthRenderer {
     model.root.position.z+=nz*step;
    }
    if(e.type==='crawler')model.setQueuedBite?.(e.id===queuedBite);
-   model.setAttackState?.(e.meleePhase,e.meleeProgress,e.meleeAngle,e.meleeShape);this.actorPoseBounds.center.set(position.x/UNIT,model.height*.5,position.y/UNIT);this.actorPoseBounds.radius=Math.hypot(model.height*.6,e.radius/UNIT*1.35)+.4+/* C10: footprint-scaled presentation travel culling. */ ((e.type==='stalker'||e.type==='crawler')&&e.meleePhase!=='approach'?e.meleeShape.range/UNIT:0);model.root.userData.perf13CullRadius=this.actorPoseBounds.radius;model.setMotionVisible?.(this.actorPoseFrustum.intersectsSphere(this.actorPoseBounds),e.engagement==='waiting'&&e.meleePhase==='approach'&&!status.chilled&&!status.burning&&!status.poisoned&&!status.frozen&&!status.shocked);this.playerVelocity.x=e.velocityX;this.playerVelocity.y=e.velocityY;const pose=this.pincerPresentation.retreatPose(model,game,e,UNIT,enemyMotionAim(e,p),Math.hypot(e.velocityX,e.velocityY)>2?1:.12,this.playerVelocity);model.animate(this.time+e.id,pose.stride,pose.angle,0,0,this.playerVelocity);this.pincerPresentation.bossPose(model,e,game,UNIT);this.tumble(model,e.id,game,dt);setActorLOD(model.root,!e.pod&&!e.elite&&!e.champion&&(this.actorLODStudy==='low'||this.actorLODStudy!=='full'&&(e.x-p.x)**2+(e.y-p.y)**2>Math.max((3*UNIT)**2,this.lodDistances[3])));}
+   model.setAttackState?.(e.meleePhase,e.meleeProgress,e.meleeAngle,e.meleeShape);this.actorPoseBounds.center.set(position.x/UNIT,model.height*.5,position.y/UNIT);this.actorPoseBounds.radius=Math.hypot(model.height*.6,e.radius/UNIT*1.35)+.4+/* C10: footprint-scaled presentation travel culling. */ ((e.type==='stalker'||e.type==='crawler')&&e.meleePhase!=='approach'?e.meleeShape.range/UNIT:0);model.root.userData.perf13CullRadius=this.actorPoseBounds.radius;model.setMotionVisible?.(this.actorPoseFrustum.intersectsSphere(this.actorPoseBounds),e.engagement==='waiting'&&e.meleePhase==='approach'&&!status.chilled&&!status.burning&&!status.poisoned&&!status.frozen&&!status.shocked);
+   // A launch owns travel until the skid ends. The stored pursuit velocity
+   // would make the feet keep running forward while the body flies back.
+   const launched=game.isLaunched(e.id);
+   this.playerVelocity.x=launched?0:e.velocityX;
+   this.playerVelocity.y=launched?0:e.velocityY;
+   const stride=Math.hypot(this.playerVelocity.x,this.playerVelocity.y)>2?1:.12;
+   const pose=this.pincerPresentation.retreatPose(model,game,e,UNIT,enemyMotionAim(e,p),stride,this.playerVelocity);
+   model.animate(this.time+e.id,pose.stride,pose.angle,0,0,this.playerVelocity);
+   this.pincerPresentation.bossPose(model,e,game,UNIT);
+   this.tumble(model,e.id,game,dt);
+   setActorLOD(model.root,!e.pod&&!e.elite&&!e.champion&&(this.actorLODStudy==='low'||this.actorLODStudy!=='full'&&(e.x-p.x)**2+(e.y-p.y)**2>Math.max((3*UNIT)**2,this.lodDistances[3])));}
   // Every unique snapshot ID now has an actor, including replacements.
   // Only rebuild the membership set when the map contains extra actors.
   if(this.actors.size>enemies.length){
