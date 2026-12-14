@@ -14,6 +14,7 @@ export type EngagementBody = {
     champion?: string;
     x: number;
     y: number;
+    attackDistance: number;
     radius: number;
     speed?: number;
     contactCooldownRemainingMs?: number;
@@ -24,11 +25,17 @@ export type EngagementBody = {
 const angleDistance = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 const heavy = (body: EngagementBody) => MELEE_ATTACKS[body.type as StandardEnemyId]?.heavy === true;
 const SAMPLE_COUNT = 48;
+
+// Keep the comparison result an integer even when the distances are
+// fractional. Attack selection uses the same tie-break after movement.
+export function nearestFirst(a: EngagementBody, b: EngagementBody): number {
+    return a.attackDistance < b.attackDistance ? -1 : a.attackDistance > b.attackDistance ? 1 : a.id - b.id;
+}
+
 export class Engagement {
     #escape = 0;
     #anchorX = Infinity;
     #anchorY = Infinity;
-    readonly #bodies: EngagementBody[] = [];
     readonly #legalSamples = new Map<number, Int8Array>();
     readonly #samples = Array.from({length: SAMPLE_COUNT}, () => ({angle: 0, x: 0, y: 0, open: false}));
     #sampleEscape = NaN;
@@ -41,25 +48,27 @@ export class Engagement {
         this.#escape = 0;
         this.#anchorX = Infinity;
         this.#anchorY = Infinity;
-        this.#bodies.length = this.#occupied.length = this.#candidates.length = 0;
+        this.#occupied.length = this.#candidates.length = 0;
         this.#heavyOccupied = 0;
         this.#legalSamples.clear();
     }
-    update<T extends EngagementBody>(bodies: Iterable<T>, player: {
+    update<T extends EngagementBody>(actors: readonly T[], player: {
         x: number;
         y: number;
         radius?: number;
         angle?: number;
     }, legal: (body: T, x: number, y: number) => boolean, escapeLegal: (x: number, y: number) => boolean, berthLimit = 3): void {
         const capacity = Math.max(1, Math.min(SWARM_BERTH_CAPACITY, Math.floor(berthLimit)));
-        const actors = this.#bodies as T[];
-        actors.length = 0;
-        for (const body of bodies)
-            actors.push(body);
         const pr = player.radius ?? 16;
+        // The player and bodies don't move during berth selection. Share
+        // one distance across the escape check, range checks and sorting.
+        let hasClose = false;
+        for (const body of actors) {
+            body.attackDistance = Math.hypot(body.x - player.x, body.y - player.y);
+            if (body.attackDistance <= 240) hasClose = true;
+        }
         // Keep the lane stable while the marine stands still. Reconsider after moving
         // a body width; prefer a legal straight lane over pointing into architecture.
-        const hasClose = actors.some(body => Math.hypot(body.x - player.x, body.y - player.y) <= 240);
         if (hasClose && Math.hypot(player.x - this.#anchorX, player.y - this.#anchorY) > 48) {
             this.#anchorX = player.x;
             this.#anchorY = player.y;
@@ -122,14 +131,14 @@ export class Engagement {
                 continue;
             }
             const ranged = (body.type === 'spitter' || body.champion === 'matron')&&
-                Math.hypot(body.x-player.x,body.y-player.y)>pr+body.radius+20&&
+                body.attackDistance>pr+body.radius+20&&
                 (!body.meleePhase||body.meleePhase==='approach');
             if (ranged) {
                 body.attackSlot = undefined;
                 body.engagement = 'ranged';
                 continue;
             }
-            if (Math.hypot(body.x - player.x, body.y - player.y) > 240) {
+            if (body.attackDistance > 240) {
                 body.attackSlot = undefined;
                 body.engagement = 'waiting';
                 continue;
@@ -160,7 +169,7 @@ export class Engagement {
                 sample.open = angleDistance(angle, this.#escape) >= Math.PI / 3;
             }
         }
-        this.#candidates.sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y) || a.id - b.id);
+        this.#candidates.sort(nearestFirst);
         for (const body of this.#candidates) {
             if (this.#occupied.length >= capacity)
                 break;

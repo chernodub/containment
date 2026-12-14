@@ -9,7 +9,7 @@ import {
 } from '../constants';
 import { ENEMIES, enemyBodyRadius, STANDARD_ENEMY_IDS } from './catalog';
 import { SpatialHash } from './SpatialHash';
-import {Engagement, type AttackSlot, type EngagementState} from './Engagement';
+import {Engagement, nearestFirst, type AttackSlot, type EngagementState} from './Engagement';
 import type { StandardEnemyId } from './types';
 import {FODDER_HEALTH_SCALE,FODDER_MAX_HEALTH_SCALE,FODDER_DAMAGE_SCALE,FODDER_CREDIT_SCALE,FODDER_DROP_SCALE,SWARM_BERTH_CAPACITY,SWARM_MELEE_START_GAP_MS,SWARM_MELEE_FINISH_GAP_MS} from '../waves/swarmTuning';
 
@@ -253,6 +253,7 @@ type SpatialEnemy = {
   readonly id: string;
   x: number;
   y: number;
+  radius: number;
   enemy: EnemyState;
   launched: boolean; movable: boolean;
   correctionX: number; correctionY: number; contacts: number;
@@ -490,6 +491,7 @@ export class EnemySystem {
       id: String(state.id),
       x: state.x,
       y: state.y,
+      radius: state.radius,
       enemy: state,launched:false,movable:false,correctionX:0,correctionY:0,contacts:0,
     };
     this.#spatialEnemies.push(spatialEnemy);
@@ -527,7 +529,8 @@ export class EnemySystem {
     this.#meleeStartGapMs=Math.max(0,this.#meleeStartGapMs-timerDelta);
     this.#meleeStrikeGapMs=Math.max(0,this.#meleeStrikeGapMs-timerDelta);
 
-    const combatants=Array.from(this.#enemies.values()).filter(enemy=>!enemy.withdrawing);
+    const combatants: EnemyState[] = [];
+    for (const {enemy} of this.#spatialEnemies) if (!enemy.withdrawing) combatants.push(enemy);
     this.#solids=this.#immovables?.()??[];
     this.#engagement.update(combatants,player,(e,x,y)=>this.#movementAllowed(e,x,y,x,y),(x,y)=>{const first=combatants[0];return !first||this.#movementAllowed(first,x,y,player.x,player.y,player.radius??16);},Math.min(SWARM_BERTH_CAPACITY,Math.max(3,this.#windups+2)));
 
@@ -656,7 +659,7 @@ export class EnemySystem {
     }
     this.#sanitizePositions();
     for (const enemy of combatants) enemy.attackDistance=Math.hypot(enemy.x-player.x,enemy.y-player.y);
-    const candidates=combatants.sort((a,b)=>a.attackDistance-b.attackDistance||a.id-b.id);
+    const candidates=combatants.sort(nearestFirst);
     for(const enemy of candidates){
       if(enemy.speed>0&&!enemy.pod&&enemy.stunRemainingMs===0&&enemy.broodRemainingMs===0)this.#collectAttacks(enemy, player, events);
     }
@@ -1050,8 +1053,10 @@ export class EnemySystem {
       return;
     }
 
-    // Seek a clear shot before holding range or retreating.
-    if (enemy.type === 'spitter' && this.#canAttack?.(enemy, player) !== false) {
+    // Neither endpoint moves until integration. Only proposed firing
+    // positions need a separate line-of-sight query during this decision.
+    const clear = this.#canAttack?.(enemy, player) !== false;
+    if (enemy.type === 'spitter' && clear) {
       if (distanceToPlayer < SPITTER_MIN_RANGE) {
         direction = normalized(enemy.x - player.x, enemy.y - player.y);
         targetX = enemy.x + direction.x * SPITTER_MIN_RANGE;
@@ -1110,8 +1115,6 @@ export class EnemySystem {
 
     const attackKind=enemy.type==='spitter'?'ranged':'melee';
     const waiting=!enemy.champion&&!this.#permitsAttack(enemy,player,attackKind);
-    const sight=(point:EnemyPlayerState)=>this.#canAttack?.({...point,type:enemy.type},player)!==false;
-    const clear = sight(enemy);
     const cornerEligible = enemy.type==='stalker'&&!waiting&&this.#enemies.size===1;
     const stationary=(player.vx??0)===0&&(player.vy??0)===0;
     let corner = this.#stalkerCorners.get(enemy);
@@ -1145,7 +1148,7 @@ export class EnemySystem {
         MELEE_ATTACKS[enemy.type].engageRange+enemy.radius+(player.radius??DEFAULT_PLAYER_RADIUS);
       const bearing=Math.atan2(enemy.y-player.y,enemy.x-player.x);
       let angle=bearing, readyRadius=radius, speed=1;
-      if(waiting&&sight(enemy)&&distanceToPlayer<=radius+enemy.radius+30){
+      if(waiting&&clear&&distanceToPlayer<=radius+enemy.radius+30){
         const phase=this.#readyTimeMs+(Math.imul(this.#readySeed^enemy.id,0x9e3779b1)>>>0)%2400;
         const side=enemy.id%2?1:-1;
         if(enemy.type==='crawler'){
@@ -1180,7 +1183,7 @@ export class EnemySystem {
       const ring=enemy.type==='spitter'&&enemy.repositionRemainingMs>0
         ? {x:enemy.repositionX,y:enemy.repositionY}
         : {x:player.x+Math.cos(angle)*readyRadius,y:player.y+Math.sin(angle)*readyRadius};
-      const route=this.#readyRoute(enemy,player,ring,readyRadius,sight);
+      const route=this.#readyRoute(enemy,player,ring,readyRadius,clear);
       if(route){
         if(cornerEligible){
           // Re-entering the obstructed branch near the same spot means the
@@ -1204,25 +1207,25 @@ export class EnemySystem {
     }
 
     const goalLegal=enemy.type!=='spitter'||this.#firingPositionLegal(enemy,{x:targetX,y:targetY});
-    const keepFiringGoal=enemy.type==='spitter'&&enemy.firingGoal&&(distanceToPlayer<SPITTER_MIN_RANGE||distanceToPlayer>SPITTER_MAX_RANGE||Math.abs(player.y-enemy.y)>RANGED_WINDUP_MAX_DY-10||this.#canAttack?.(enemy,player)===false);
+    const keepFiringGoal=enemy.type==='spitter'&&enemy.firingGoal&&(distanceToPlayer<SPITTER_MIN_RANGE||distanceToPlayer>SPITTER_MAX_RANGE||Math.abs(player.y-enemy.y)>RANGED_WINDUP_MAX_DY-10||!clear);
     // A clear direct sweep can reach a berth between grid centers.
     let route=engagementGoal&&this.#movementAllowed(enemy,targetX,targetY)?null:goalLegal&&!keepFiringGoal?this.#route?.(enemy,{x:targetX,y:targetY}):enemy;
     if(enemy.type==='spitter'&&(keepFiringGoal||!goalLegal||(route?.x===enemy.x&&route.y===enemy.y&&(targetX!==enemy.x||targetY!==enemy.y)))){
       const alternative=this.#alternateFiringPosition(enemy,player);
       if(alternative){targetX=alternative.goal.x;targetY=alternative.goal.y;direction=normalized(targetX-enemy.x,targetY-enemy.y);route=alternative.route;}
-      else if(!sight(enemy)||distanceToPlayer>SPITTER_MAX_RANGE||Math.abs(player.y-enemy.y)>RANGED_WINDUP_MAX_DY-10||enemy.repositionRemainingMs>0){
+      else if(!clear||distanceToPlayer>SPITTER_MAX_RANGE||Math.abs(player.y-enemy.y)>RANGED_WINDUP_MAX_DY-10||enemy.repositionRemainingMs>0){
         targetX=player.x;targetY=player.y;direction=normalized(targetX-enemy.x,targetY-enemy.y);route=this.#route?.(enemy,player);
       }else route=enemy;
     }
     // A Matron cannot occupy every marine-sized recess. Seek a reachable
     // visible holding point instead of pinning the route to that narrow goal.
-    if(enemy.champion==='matron'&&(this.#canSeePlayer?this.#canSeePlayer(enemy,player):this.#canAttack?.(enemy,player))===false){
+    if(enemy.champion==='matron'&&(this.#canSeePlayer?this.#canSeePlayer(enemy,player):clear)===false){
       const alternative=this.#alternateFiringPosition(enemy,player);
       if(alternative){targetX=alternative.goal.x;targetY=alternative.goal.y;direction=normalized(targetX-enemy.x,targetY-enemy.y);route=alternative.route;}
     }
     // Navigation returns the current position when a tactical goal has no route.
     // Retry the player goal, and fall back to direct obstacle sliding if needed.
-    const intendedMove=Math.hypot(targetX-enemy.x,targetY-enemy.y)>4||!sight(enemy);
+    const intendedMove=Math.hypot(targetX-enemy.x,targetY-enemy.y)>4||!clear;
     if(intendedMove&&route&&Math.hypot(route.x-enemy.x,route.y-enemy.y)<1){
       targetX=player.x;targetY=player.y;
       direction=normalized(targetX-enemy.x,targetY-enemy.y);
@@ -1267,16 +1270,12 @@ export class EnemySystem {
     enemy.velocityY = direction.y * speed;
   }
 
-  #readyRoute(enemy:EnemyState,player:EnemyPlayerState,ring:EnemyPlayerState,radius:number,
-    sight:(point:EnemyPlayerState)=>boolean):EnemyPlayerState|undefined {
-    const reachable=(goal:EnemyPlayerState)=>{
-      if(!sight(goal)||!this.#firingPositionLegal(enemy,goal))return undefined;
-      if(this.#movementAllowed(enemy,goal.x,goal.y))return goal;
-      const step=this.#route?.(enemy,goal);
-      return step&&Math.hypot(step.x-enemy.x,step.y-enemy.y)>.5?step:undefined;
-    };
-    const direct=reachable(ring);
-    if(direct)return direct;
+  #readyRoute(enemy:EnemyState,player:EnemyPlayerState,ring:EnemyPlayerState,radius:number,clear:boolean):EnemyPlayerState|undefined {
+    if(this.#canAttack?.({...ring,type:enemy.type},player)!==false&&this.#firingPositionLegal(enemy,ring)){
+      if(this.#movementAllowed(enemy,ring.x,ring.y))return ring;
+      const step=this.#route?.(enemy,ring);
+      if(step&&Math.hypot(step.x-enemy.x,step.y-enemy.y)>.5)return step;
+    }
     const outer=enemy.type==='spitter'?Math.min(Math.max(radius+50,132),RANGED_WINDUP_MAX_DY-10):Math.max(radius+90,210);
     const alternative=this.#alternateFiringPosition(enemy,player,[radius,Math.max(radius+enemy.radius*2,120),outer]);
     if(alternative)return alternative.route??alternative.goal;
@@ -1286,7 +1285,7 @@ export class EnemySystem {
       if(this.#firingPositionLegal(enemy,stepGoal)&&this.#movementAllowed(enemy,stepGoal.x,stepGoal.y))return stepGoal;
     }
     // The player's cell is a useful last route even before a firing position opens.
-    if(!sight(enemy)||Math.hypot(player.x-enemy.x,player.y-enemy.y)>radius+16){
+    if(!clear||Math.hypot(player.x-enemy.x,player.y-enemy.y)>radius+16){
       const advance=this.#route?.(enemy,player);
       if(advance&&Math.hypot(advance.x-enemy.x,advance.y-enemy.y)>.5)return advance;
     }
@@ -1335,6 +1334,7 @@ export class EnemySystem {
     // across every pair and iteration of this solve.
     for(const entry of this.#spatialEnemies){
       const enemy=entry.enemy;
+      entry.radius=enemy.radius;
       entry.launched=!!this.#launched?.(enemy.id);
       entry.movable=enemy.speed>0&&!this.#meleeAnchored(enemy);
     }
@@ -1347,13 +1347,16 @@ export class EnemySystem {
         if(a.launched)continue;
         // The hash already holds this iteration's positions. Apply corrections
         // to the live enemies only after every pair has been evaluated.
-        const x=a.x,y=a.y,radius=enemy.radius;
+        const x=a.x,y=a.y,radius=a.radius;
         this.#spatialHash.queryRadiusInto(x,y,radius+largestRadius+1,this.#nearby);
         for(let i=0;i<this.#nearby.length;i++){
           const b=this.#nearby[i],other=b.enemy;
           if(enemy.id>=other.id||b.launched||(!a.movable&&!b.movable))continue;
-          const dx=x-b.x,dy=y-b.y,reach=radius+other.radius+SEPARATION_SKIN;
-          if(dx*dx+dy*dy>reach*reach)continue;
+          const dx=x-b.x,dy=y-b.y,reach=radius+b.radius+SEPARATION_SKIN;
+          // Pairs settle just inside the skin. Skip those within the dead
+          // band, retaining the exact distance test near the threshold.
+          const limit=reach-SEPARATION_SLOP+1e-7;
+          if(dx*dx+dy*dy>limit*limit)continue;
           const d=Math.hypot(dx,dy),overlap=reach-d;
           if(overlap<=SEPARATION_SLOP)continue;
           // ID-derived axis resolves exact coincident spawns without randomness.
@@ -1387,11 +1390,11 @@ export class EnemySystem {
   /** Only a stalled follower yields at a shared choke point. Stable numeric
    * priority breaks symmetric two-body jams without constant crowd jitter. */
   #clearCongestion(deltaMs:number,largestRadius:number):void {
-    for(const enemy of this.#enemies.values()){
-      if(enemy.speed===0||enemy.meleePhase!=='approach'||this.#launched?.(enemy.id)||(enemy.yieldMs??0)>0)continue;
+    for(const {enemy,launched} of this.#spatialEnemies){
+      if(enemy.speed===0||enemy.meleePhase!=='approach'||launched||(enemy.yieldMs??0)>0)continue;
       const stopped=Math.hypot(enemy.x-enemy.stepStartX!,enemy.y-enemy.stepStartY!)<.5;
-      const trying=Math.hypot(enemy.velocityX,enemy.velocityY)>3&&Math.hypot(enemy.targetX-enemy.x,enemy.targetY-enemy.y)>8;
-      enemy.blockedMs=stopped&&trying?(enemy.blockedMs??0)+deltaMs:0;
+      const blocked=stopped&&Math.hypot(enemy.velocityX,enemy.velocityY)>3&&Math.hypot(enemy.targetX-enemy.x,enemy.targetY-enemy.y)>8;
+      enemy.blockedMs=blocked?(enemy.blockedMs??0)+deltaMs:0;
       if(enemy.blockedMs<600)continue;
       this.#spatialHash.queryRadiusInto(enemy.x,enemy.y,enemy.radius+largestRadius+12,this.#nearby);
       for(const entry of this.#nearby){const other=entry.enemy;
@@ -1404,7 +1407,8 @@ export class EnemySystem {
   }
 
   #project(enemy:EnemyState,dx:number,dy:number):boolean {
-    if(this.#meleeAnchored(enemy)||dx===0&&dy===0)return false;
+    // Only movable bodies receive a correction in the crowd solve.
+    if(dx===0&&dy===0)return false;
     const x=enemy.x+dx,y=enemy.y+dy;
     if(!this.#streaming&&(x<enemy.radius||y<enemy.radius||x>WORLD_WIDTH-enemy.radius||y>WORLD_HEIGHT-enemy.radius))return false;
     if(!this.#movementAllowed(enemy,x,y))return false;
