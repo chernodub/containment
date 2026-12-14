@@ -13,10 +13,13 @@ npm run capture -- --label=berth --scenarios=headquarters,headquarters-restored,
 npm run capture -- --label=infinite --scenarios=infinite-setup,infinite-starting,infinite-manual,infinite-deck,infinite-freight,infinite-crossing,infinite-supply,infinite-hunt,infinite-draft,infinite-loadout,infinite-shop,infinite-surge,infinite-pause,infinite-results
 npm run capture -- --label=combat --scenarios=combat-calm:armory,combat-heavy:armory --burst=6 --step-ms=150
 npm run capture -- --label=perk-motion --scenarios=perk-arc,perk-arc-low,perk-cryo,perk-fire,perk-support,perk-support-reduced --burst=3 --step-ms=90
+npm run capture -- --label=impact-review --scenarios=impact-fire,impact-ice,impact-ice-wall,impact-arc,impact-arc-infinite-low,impact-fire-reduced --burst=5 --step-ms=66 --sprite-width=480
 npm run capture -- --label=compare --compare=before-label,after-label
 ```
 
 The `perk-*` scenes replay presentation events in a fixed camera for visual comparison. `perk-mine` and `perk-wake` use a native dash to create live sites. Use the campaign to verify actual triggers and damage.
+
+The `impact-*` scenes stage a pack and prime the front enemy with one status. A single shotgun press drives the launch, collision and elemental reactions. The Low arc scene runs in Infinite.
 
 Key flags:
 - `--label=<name>`: output folder under `artifacts/nextgen/`.

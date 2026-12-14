@@ -1,3 +1,4 @@
+import type { ImpactContact, ImpactElement } from './elementalImpact';
 import type { StationInput } from './stations/events';
 import type { CryoChillProducer } from './stations';
 import {handlingOf, handlingNumber, type AmplifierId} from './handlingVariants';
@@ -30,6 +31,7 @@ type Host={
  push:(target:MutationTarget,dx:number,dy:number,cause:BuildCause,id:string)=>boolean|void;
  explosion?:(x:number,y:number,radius:number)=>void;
  visible:(a:Point,b:Point)=>boolean;
+ spentImpact:(chain:string,id:number)=>ImpactElement|undefined;
  effect:BoonEffectSink;
  worked?:(card:'shock-absorber'|'glacial-wake',x:number,y:number,outcome?:string)=>void;
 };
@@ -74,7 +76,7 @@ export class ElementalRuntime{
    if(result){this.ready(key,protocol(boon,'cooldown'));this.h.combat.recordProtocolTrigger(boon,point,result===true?undefined:result,angle);}
   }finally{this.resonantInFlight.delete(key);}
  }
- private resonantArea(boon:'flashover'|'live-fuse'|'short-circuit',point:Point,anchor:Point,cause:BuildCause,id:string,exclude?:number,eligible?:(target:MutationTarget)=>boolean){
+ private resonantArea(boon:'flashover'|'live-fuse'|'short-circuit',point:Point,anchor:Point,cause:BuildCause,id:string,exclude?:number,eligible?:(target:MutationTarget)=>boolean,paid?:Set<number>){
   this.resonantProc(boon,point,cause,()=>{
    let affected=false;
    for(const victim of this.nearby(point,protocol(boon,'radius'),protocol(boon,'targets'),exclude,anchor,eligible)){
@@ -82,7 +84,7 @@ export class ElementalRuntime{
     if(!this.strike(victim,protocol(boon,shock?'direct':'area'),cause,hit,'boon',
      shock?undefined:()=>this.h.ignite(victim,cause,hit,false,false,boon==='live-fuse')))continue;
     affected=true;
-    if(shock){this.h.effect('arc',point.x,point.y,victim.x,victim.y);this.shock(victim,protocol(boon,'shock'),cause,hit,'crosslink');}
+    if(shock){paid?.add(victim.id);this.h.effect('arc',point.x,point.y,victim.x,victim.y);this.shock(victim,protocol(boon,'shock'),cause,hit,'crosslink');}
    }
    return affected;
   });
@@ -404,6 +406,9 @@ export class ElementalRuntime{
  }
  shatter(t:MutationTarget){
   this.h.evolution.shatter(t);
+  return this.zeroKelvin(t);
+ }
+ zeroKelvin(t:MutationTarget){
   const boon='zero-kelvin';
   if(!this.has(boon))return;
   const radius=protocol(boon,'radius'),victims=this.nearby(t,radius,Infinity,t.id);
@@ -411,6 +416,7 @@ export class ElementalRuntime{
   if(!victims.length||!this.ready(boon,protocol(boon,'cooldown')))return;
   this.h.combat.recordProtocolTrigger(boon,t);this.h.effect('shatter',t.x,t.y,undefined,undefined,radius);
   for(const victim of victims)this.freeze(victim,protocol(boon,'freeze'));
+  return true;
  }
  /** Read only: a pool already on the ground can beat a round to an unlit receiver. */
  pendingCinderIgnition(target:MutationTarget,horizonMs:number,position:(ms:number)=>Point):boolean {
@@ -438,16 +444,25 @@ export class ElementalRuntime{
   this.blast(t,protocol(boon,'area'),protocol(boon,'radius'),BUILD_LIMITS.maxAreaTargets,cause,`${id}:pillar`,'combustion');
   this.cinder(t,cause,`${id}:pillar-pool`,protocol(boon,'count'),t,true);
  }
- slam(kind:'wall'|'body',t:MutationTarget,point:Point,inward:Point,cause:BuildCause,id:string){
+ slam(kind:'wall'|'body',t:MutationTarget,point:Point,inward:Point,cause:BuildCause,id:string,impact?:ImpactContact){
   if(cause.depth>BUILD_LIMITS.maxDepth)return;
   const brittle='brittle-impact',meteor='meteor-slam',ground='ground-fault',demo='demolition-protocol';
-  const chilled=this.h.stacks(t.id)>0,burning=this.h.burning(t.id);
+  // A transferred launch cannot turn this same shot's freshly spread fire
+  // into another Meteor Slam or re-break its own Brittle Impact freeze.
+  const spent=this.h.spentImpact(cause.chainId,t.id);
+  const chilled=spent!=='ice'&&(impact?.element==='ice'||this.h.stacks(t.id)>0);
+  const burning=spent!=='fire'&&(impact?.element==='fire'||this.h.burning(t.id));
+  const arcPaid=impact?.element==='arc'?impact.paid:undefined;
   if(chilled&&this.has(brittle)){
    const radius=protocol(brittle,'radius');
-   this.h.clearChill(t.id,cause.chainId);this.shatter(t);
+   if(impact)impact.burstOwner='brittle-impact';
+   // A corpse already paid its frozen kill, wave and Zero Kelvin at death.
+   if(!impact?.corpse){this.h.clearChill(t.id,cause.chainId);this.shatter(t);}
    this.h.combat.recordProtocolTrigger(brittle,point);this.h.effect('shatter',point.x,point.y,undefined,undefined,radius);
    for(const victim of this.nearby(point,radius,BUILD_LIMITS.maxAreaTargets,undefined,t)){
-    if(this.strike(victim,protocol(brittle,'area'),cause,`${id}:brittle:${victim.id}`)&&this.h.targets().some(live=>live.id===victim.id&&live.health>0))this.freeze(victim,protocol(brittle,'freeze'));
+    if(!this.strike(victim,protocol(brittle,'area'),cause,`${id}:brittle:${victim.id}`))continue;
+    impact?.paid.add(victim.id);
+    if(this.h.targets().some(live=>live.id===victim.id&&live.health>0))this.freeze(victim,protocol(brittle,'freeze'));
    }
   }
   if(burning&&this.has(meteor)){
@@ -463,12 +478,12 @@ export class ElementalRuntime{
     for(const victim of victims){
      const hit=`${id}:ground:${victim.id}`;
      if(!this.strike(victim,protocol(ground,'direct'),cause,hit))continue;
-     triggered=true;this.h.effect('arc',point.x,point.y,victim.x,victim.y);this.shock(victim,protocol(ground,'shock'),cause,hit,'crosslink');
+     arcPaid?.add(victim.id);triggered=true;this.h.effect('arc',point.x,point.y,victim.x,victim.y);this.shock(victim,protocol(ground,'shock'),cause,hit,'crosslink');
     }
     if(triggered)this.h.combat.recordProtocolTrigger(ground,point);
    }
   }
-  if(kind==='body')this.resonantArea('short-circuit',point,t,cause,id);
+  if(kind==='body')this.resonantArea('short-circuit',point,t,cause,id,undefined,undefined,arcPaid);
   const parent=this.demolitionChains.get(cause.chainId);
   if(kind==='wall'&&this.has(demo)&&parent!==false&&this.charges.length<protocol(demo,'count')){
    if(parent)this.demolitionChains.set(cause.chainId,false);
@@ -725,7 +740,8 @@ export class ElementalRuntime{
    this.cinder(t,next,`${id}:cinder`);
   }
   if(this.has('glacial-wake')&&!this.form('glacial-wake')&&this.h.stacks(t.id)>0&&this.first('wake',cause.chainId))this.addFrostField(t);
-  if(this.frozen(t.id)){this.shatter(t);this.resonantArea('flashover',t,t,next,id,t.id);}
+  // EvolutionRuntime.kill already handled the shatter wave for this death.
+  if(this.frozen(t.id)){this.zeroKelvin(t);this.resonantArea('flashover',t,t,next,id,t.id);}
   else if(this.justThawed(t.id,cause.chainId))this.resonantArea('flashover',t,t,next,id,t.id);
   this.thawed.delete(t.id);
   if(this.rod?.id===t.id)this.rod=null;

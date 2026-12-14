@@ -1,3 +1,4 @@
+import { ImpactChain, type ElementalImpact, type FlightVisitor, type ImpactContact, type ImpactElement } from './elementalImpact';
 import { EvolutionRuntime, type SignatureSink } from './EvolutionRuntime';
 import type { StationInput } from './stations/events';
 import { STATION_LINK_TUNING } from './stations';
@@ -34,6 +35,8 @@ export type MutationHost = Readonly<{
   /** Presentation only: a card with no damage of its own just did its job at this point. */
   cardWorked?:(card:'shock-absorber'|'gravity-anchor'|'scavenger'|'glacial-wake'|'cryogenic'|'incendiary'|'breacher',x:number,y:number,outcome?:string)=>void;
   effect?: (x: number, y: number, radius: number) => void;
+  elementalImpact?: (at:Point,impact:ElementalImpact)=>void;
+  impactEligible?: (target:MutationTarget)=>boolean;
   bodyHit?:(target:MutationTarget,angle:number,impulse:number)=>void;
   landed?:(target:MutationTarget,impulse:number)=>void;
   launchCollision?: (from: MutationTarget, target: MutationTarget, wall: boolean) => void;
@@ -49,7 +52,7 @@ export type GravityAnchorLaunch = { readonly kind: 'gravity-anchor'; readonly an
 const massScale=(radius:number)=>(14/Math.max(14,radius))**1.65;
 const finishingSpeed:Record<BuildWeapon,number>={rifle:1600,pistol:1850,plasma:1980,shotgun:2080,rocket:2400};
 type Flight = {angle:number; speed:number; duration:number; age:number};
-type Launch = { flight?:Flight; ballistic?:boolean; carriesIce?:boolean; x: number; y: number; cause: BuildCause; commandId: string; remainingMs: number; touched: Set<number>; ghost?: MutationTarget; owner?: GravityAnchorLaunch; producer?: string };
+type Launch = { flight?:Flight; ballistic?:boolean; carried?:ImpactElement|'chill'; released?:boolean; x: number; y: number; cause: BuildCause; commandId: string; remainingMs: number; touched: Set<number>; ghost?: MutationTarget; owner?: GravityAnchorLaunch; producer?: string };
 type ShotHit = { spread?: {x:number;y:number;count:number}; shotId: string; state: 'rejected' | 'hit' | 'bull-rush' };
 const MAX_LAUNCH_SPEED=2400;
 
@@ -59,6 +62,7 @@ export class MutationRuntime {
   readonly #host: MutationHost;
   readonly #positions = new Map<number, MutationTarget>();
   readonly #chill = new Map<number, { stacks: number; expiresAt: number; cryo?: { producer: CryoChillProducer; until: number } }>();
+  readonly #impactChains = new Map<string, ImpactChain>();
   readonly #launches = new Map<number, Launch>();
   readonly #killed = new Map<number, string | undefined>();
   readonly #bursts = new Map<number,{at:number;count:number}>();
@@ -111,6 +115,7 @@ export class MutationRuntime {
       },
     });
     this.#elements=new ElementalRuntime({combat,evolution:this.evolution,targets:host.targets,player:host.player??(()=>({x:0,y:0})),dashing:host.playerDashing,visible:(a,b)=>host.canAffect?.(a,b)!==false,
+      spentImpact:(chain,id)=>this.#impactChains.get(chain)?.spent(id),
       stacks:id=>this.#stacks(id),burning:id=>(this.#burns.get(id)?.expiresAt??0)>this.#time,clearChill:(id,chain)=>{this.#removeChill(id);this.#elements.clearFreeze(id,chain);},clearBurn:id=>{if(this.#burns.delete(id))this.#consumedBurns.set(id,this.#time);},
       chill:(t,stacks,duration,cause,producer)=>{
         const before=this.#stacks(t.id),expiry=this.#chill.get(t.id)?.expiresAt??0;
@@ -256,6 +261,34 @@ export class MutationRuntime {
 
   flight(id:number):Readonly<Flight>|undefined {return this.#launches.get(id)?.flight;}
 
+  // Live statuses can expire or be consumed. A lethal flight takes exactly
+  // one remaining element with it, without reviving any timers on the corpse.
+  #impactElement(id:number,dead:boolean):ImpactElement|'chill'|undefined {
+    if(this.#elements.frozen(id))return 'ice';
+    if(this.#stacks(id)>0&&(this.#bodyBreak()||this.#combat.hasMutation('brittle-impact')))return 'chill';
+    if(dead&&this.#elements.shocked(id))return 'arc';
+    if((this.#burns.get(id)?.expiresAt??0)>this.#time)return 'fire';
+  }
+
+  #bodyBreak(){return this.#combat.hasMutation('shattershot')&&this.form('shattershot')!=='a';}
+
+  #charge(id:number,launch:Launch,wall=false) {
+    if(!launch.ballistic||launch.released||launch.cause.depth>=BUILD_LIMITS.maxDepth)return;
+    // At a wall we must sample shock before the slam can kill and clear it.
+    if(launch.ghost)return launch.carried;
+    return this.#impactElement(id,false)??(wall&&this.#elements.shocked(id)?'arc':undefined);
+  }
+
+  forEachElementalFlight(visit:FlightVisitor){
+    for(const [id,launch] of this.#launches){
+      const f=launch.flight;
+      if(!f)continue;
+      const element=this.#charge(id,launch),at=launch.ghost??this.#positions.get(id);
+      if(element&&at&&this.#impactChains.get(launch.cause.chainId)?.ready(id)!==false)
+        visit(element==='chill'?'ice':element,at,f.angle,f.age,f.duration,f.speed);
+    }
+  }
+
   /** Only accepted weapon damage builds momentum. Pellets share a shot receipt
    * across ticks so a fan can deliver one shove and a subsequent killing blow. */
   weaponImpact(shot:string,weapon:BuildWeapon,t:MutationTarget,direction:Point,
@@ -316,6 +349,7 @@ export class MutationRuntime {
     const ballistic=producer==='weapon-impact';
     producer=upgraded?.producer??producer;
     this.#launches.set(target.id,{x,y,flight,ballistic,cause,commandId:upgraded?.commandId??commandId,remainingMs,
+      released:upgraded?.released,carried:upgraded?.carried,
       touched:upgraded?.touched??new Set([target.id]),
       owner,
       producer,
@@ -517,19 +551,21 @@ export class MutationRuntime {
     return newlyBurning;
   }
 
-  #triggerShatter(target:MutationTarget,cause:BuildCause,id:string):void{
+  #triggerShatter(target:MutationTarget,cause:BuildCause,id:string,impact?:ImpactContact):void{
     const form=this.form('shattershot');
     if(form&&(target.arrivalProtected||cause.depth>BUILD_LIMITS.maxDepth))return;
     const stat=(key:string)=>form?this.n('shattershot',key)*(key==='direct'||key==='area'?this.#combat.potency('shattershot'):1):this.v('shattershot',key);
-    this.#elements.shatter(target);
-    this.#removeChill(target.id);this.#elements.clearFreeze(target.id,cause.chainId);this.#refreshSlow(target);
+    if(!impact||!this.#killed.has(target.id)){
+      this.#elements.shatter(target);
+      this.#removeChill(target.id);this.#elements.clearFreeze(target.id,cause.chainId);this.#refreshSlow(target);
+    }
     this.#host.boonEffect?.('shatter',target.x,target.y,undefined,undefined,stat('radius'));
     const cmd:BuildCommand={type:'damage',targetId:String(target.id),amount:stat('direct'),source:'secondary',visual:'shatter',id,cause,creditBoon:'shattershot'};
     this.#damage(target,cmd.amount,cmd);
     const radius=stat('radius'),area=stat('area');const nearby=this.#host.targets().filter(t=>t.health>0&&(!form||!t.arrivalProtected)&&Math.hypot(t.x-target.x,t.y-target.y)<=radius&&this.#host.canAffect?.(target,t)!==false)
       .sort((a,b)=>Math.hypot(a.x-target.x,a.y-target.y)-Math.hypot(b.x-target.x,b.y-target.y)||a.id-b.id)
       .slice(0,stat('targets'));
-    for(const victim of nearby)this.#damage(victim,area,cmd);
+    for(const victim of nearby)if(this.#damage(victim,area,cmd))impact?.paid.add(victim.id);
   }
 
   /** A direct lethal hit calls hit first, then kill using the same shot cause. */
@@ -541,8 +577,7 @@ export class MutationRuntime {
     const wallSlamKill = this.#wallSlamKills.delete(target.id);
     const launch = this.#launches.get(target.id);
     if (launch) {
-      // Death clears statuses. A shell killed in flight can still break once at contact.
-      if(launch.ballistic&&(this.#stacks(target.id)>0||this.#elements.frozen(target.id)))launch.carriesIce=true;
+      if(launch.ballistic&&!launch.released)launch.carried=this.#impactElement(target.id,true);
       launch.ghost ??= { ...target, health: 0 };
       launch.remainingMs = Math.max(500, launch.remainingMs);
     }
@@ -642,7 +677,7 @@ export class MutationRuntime {
     this.#elements.pruneInfiniteHistory(chains, active);
     this.#combat.retainMutationChains(chains);
     for (const [id, hit] of this.#hits) if (!chains.has(hit.shotId)) this.#hits.delete(id);
-    for (const records of [this.#shotWeapons, this.#focusShots, this.secondaryBudget])
+    for (const records of [this.#shotWeapons, this.#focusShots, this.secondaryBudget, this.#impactChains])
       for (const chain of records.keys()) if (!chains.has(chain)) records.delete(chain);
     for (const [id, chain] of this.#killed)
       if (!active.has(id) && (!chain || !chains.has(chain))) this.#killed.delete(id);
@@ -663,6 +698,7 @@ export class MutationRuntime {
     this.#positions.clear();
     this.#chill.clear();
     this.#launches.clear();
+    this.#impactChains.clear();
     this.#killed.clear();
     this.#hits.clear();
     this.#bursts.clear();
@@ -777,9 +813,6 @@ export class MutationRuntime {
       if(origin&&event.normal&&event.impulse>0)this.#seismicImpact(origin,event.normal,event.cause,event.id);
       const live = Number.isSafeInteger(targetId) ? this.#host.targets().find(t => t.id === targetId && t.health > 0) : undefined;
       if (live) { this.#elements.stagger(live, Math.max(WALL_SLAM.staggerMs, this.#combat.hasMutation('breacher') ? this.v('breacher','stagger') : 0)); this.#refreshSlow(live); }
-      if (live && this.#combat.hasMutation('shattershot') && this.form('shattershot')!=='a' && this.#stacks(live.id) > 0) {
-        this.#triggerShatter(live, { chainId: event.cause.chainId, depth: event.cause.depth + 1 }, `${event.id}:wall-shatter`);
-      }
     }
     return true;
   }
@@ -844,18 +877,66 @@ export class MutationRuntime {
     if (!launch.ghost) this.#host.stationEvent?.({kind:'launch-end',actor:id,action:launch.commandId});
   }
 
-  #bodyImpact(from:MutationTarget,other:MutationTarget,launch:Launch,speed:number,stampede=false){
+  #contact(id:number,launch:Launch,wall=false):ImpactContact|undefined {
+    const element=this.#charge(id,launch,wall);
+    // Keep the original chilled Body Break trigger even after the shard budget runs out.
+    if(!element)return;
+    const type=element==='chill'?'ice':element;
+    if(this.#impactChains.get(launch.cause.chainId)?.ready(id)===false&&!(type==='ice'&&this.#bodyBreak()))return;
+    return {element:type,corpse:!!launch.ghost,paid:new Set()};
+  }
+
+  #releaseImpact(t:MutationTarget,launch:Launch,impact:ImpactContact,at:Point,direction:Point,speed:number,wall=false){
+    launch.released=true;
+    const {element}=impact;
+    const cause={chainId:launch.cause.chainId,depth:launch.cause.depth+1};
+    const id=launch.commandId+':impact';
+    // A chilled death paid its wave, but only a true freeze paid Zero Kelvin.
+    if(launch.carried==='chill')this.#elements.zeroKelvin(t);
+    if(element==='ice'&&!impact.burstOwner){
+      if(this.#bodyBreak()){
+        impact.burstOwner='shattershot';
+        this.#triggerShatter(t,cause,id+':ice',impact);
+      }
+      else if(!this.#killed.has(t.id)){
+        this.#removeChill(t.id);
+        this.#elements.clearFreeze(t.id,cause.chainId);
+        if(this.#elements.shatter(t))impact.burstOwner='zero-kelvin';
+        this.#refreshSlow(t);
+      }
+    }
+
+    let chain=this.#impactChains.get(cause.chainId);
+    if(!chain)this.#impactChains.set(cause.chainId,chain=new ImpactChain());
+    if(!chain.ready(t.id))return;
+    const result=chain.release(t.id,at,direction,wall,speed,impact,{
+      targets:this.#host.targets,
+      visible:(a,b)=>this.#host.impactEligible?.(b)!==false&&this.#host.canAffect?.(a,b)!==false,
+      burning:id=>(this.#burns.get(id)?.expiresAt??0)>this.#time,
+      apply:(target,amount)=>{
+        const hit=id+':'+element+':'+target.id;
+        const cmd:BuildCommand={type:'damage',targetId:String(target.id),amount,source:'secondary',cause,id:hit};
+        if(element==='fire'){
+          if(!this.#ignite(target,cmd,amount,1000))return false;
+          this.#elements.checkThermalShock(target,cause,hit);
+        }else{
+          if(!this.#damage(target,amount,cmd,'weapon'))return false;
+          // A secondary bolt can prime a follow-up shot, never another primary network.
+          if(element==='arc')this.#elements.shock(target,175,cause,hit,'crosslink');
+        }
+        return true;
+      },
+    });
+    if((element==='ice'&&!impact.burstOwner)||result.hits.length)this.#host.elementalImpact?.(at,result);
+  }
+
+  #bodyImpact(from:MutationTarget,other:MutationTarget,launch:Launch,speed:number,stampede=false,carried?:Launch['carried']){
     const {cause,commandId}=launch;
     if(other.arrivalProtected||speed<240||cause.depth>=BUILD_LIMITS.maxDepth)return;
     const next={chainId:cause.chainId,depth:cause.depth+1},id=commandId+':ram:'+other.id;
     const angle=Math.atan2(launch.y,launch.x);
     this.#host.bodyHit?.(other,angle,speed);
     if(!launch.ballistic)return;
-    if(this.#combat.hasMutation('shattershot')&&this.form('shattershot')!=='a'&&
-        (launch.carriesIce||this.#stacks(from.id)>0||this.#elements.frozen(from.id))){
-      launch.carriesIce=false;
-      this.#triggerShatter(from,next,id+':ice');
-    }
     // Chain Reaction runs first. Preserve its redirect and contact history even
     // if its damage already killed the recipient and only a moving corpse remains.
     const transfer=this.#launches.get(other.id);
@@ -870,7 +951,9 @@ export class MutationRuntime {
       const inherit=stampede?speed*.80:linked?speed*.68:Math.min(520,speed*.45);
       const force=inherit*massScale(other.radius);
       if(this.#startLaunch(live??other,Math.cos(bearing)*force,Math.sin(bearing)*force,next,id,480,!live,linked,undefined,'weapon-impact')){
-        this.#launches.get(other.id)?.touched.add(from.id);
+        const outgoing=this.#launches.get(other.id)!;
+        outgoing.touched.add(from.id);
+        if(!live)outgoing.carried=carried;
       }
     }
     launch.x*=.76;launch.y*=.76;
@@ -929,12 +1012,17 @@ export class MutationRuntime {
       for(const {target:other,entry}of contacts){
         if(other.arrivalProtected||!this.#host.targets().some(t=>t.id===other.id&&t.health>0))continue;
         launch.touched.add(other.id);
+        const carried=launch.ballistic&&speed>=450?this.#impactElement(other.id,true):undefined;
+        const point={x:from.x+travelledX*entry,y:from.y+travelledY*entry};
+        const direction={x:launch.x/speed,y:launch.y/speed};
+        const impact=speed>=240?this.#contact(id,launch):undefined;
         this.#host.launchCollision?.(from,other,false);
         const stampede=this.evolution.body(other,Math.atan2(launch.y,launch.x),speed,!!launch.ghost);
         this.#remember(other);
-        if(this.#dispatch({ id: `${launch.commandId}:body:${other.id}`, cause: launch.cause, type: 'body-collision', targetId: String(other.id), impulse: speed, direction: { x: launch.x, y: launch.y } },()=>this.#elements.slam('body',current,{x:from.x+travelledX*entry,y:from.y+travelledY*entry},{x:-launch.x/speed,y:-launch.y/speed},launch.cause,`${launch.commandId}:body:${other.id}`))){
+        if(this.#dispatch({ id: `${launch.commandId}:body:${other.id}`, cause: launch.cause, type: 'body-collision', targetId: String(other.id), impulse: speed, direction: { x: launch.x, y: launch.y } },()=>this.#elements.slam('body',current,point,{x:-direction.x,y:-direction.y},launch.cause,`${launch.commandId}:body:${other.id}`,impact))){
           this.#chainReaction(current,other,launch,speed,launch.cause,`${launch.commandId}:body:${other.id}`);
-          this.#bodyImpact(current,other,launch,speed,stampede);
+          this.#bodyImpact(current,other,launch,speed,stampede,carried);
+          if(impact)this.#releaseImpact(current,launch,impact,point,direction,speed);
           speed=Math.hypot(launch.x,launch.y);
         }
       }
@@ -947,22 +1035,31 @@ export class MutationRuntime {
         }
         if(this.#launches.get(id)===launch)this.#endLaunch(id,launch);
         const to={x:from.x+dx,y:from.y+dy},reverse={x:-launch.x/speed,y:-launch.y/speed};
-        const wall=()=>this.#host.wallContact?.(current,to)??{x:current.x,y:current.y,normal:reverse};
-        const inward=(contact:ReturnType<typeof wall>)=>contact.normal.x||contact.normal.y?contact.normal:reverse;
-        const seismicContact=this.form('seismic-impact')?wall():undefined;
-        this.#dispatch({ id: `${launch.commandId}:wall`, cause: launch.cause, type: 'wall-hit', targetId: String(id), impulse: speed,
-          ...(seismicContact?{normal:inward(seismicContact)}:{}) },()=>{
-          const contact=seismicContact??wall();
+        const contact=this.#host.wallContact?.(current,to)??{x:current.x,y:current.y,normal:reverse};
+        const normal=contact.normal.x||contact.normal.y?contact.normal:reverse;
+        // The wall itself can finish a stunned carrier after launch ownership ends.
+        const impact=this.#contact(id,launch,true);
+        const wallId=launch.commandId+':wall';
+        const accepted=this.#dispatch({id:wallId,cause:launch.cause,type:'wall-hit',targetId:String(id),impulse:speed,
+          ...(this.form('seismic-impact')?{normal}:{})},()=>{
           this.#host.wallSlam?.(current,to,speed,contact);
-          this.#elements.slam('wall',current,contact,inward(contact),launch.cause,`${launch.commandId}:wall`);
-          if(launch.carriesIce&&this.#combat.hasMutation('shattershot')&&this.form('shattershot')!=='a')
-            this.#triggerShatter(current,{chainId:launch.cause.chainId,depth:launch.cause.depth+1},launch.commandId+':wall-ice');
+          this.#elements.slam('wall',current,contact,normal,launch.cause,wallId,impact);
         });
+        if(accepted){
+          // Trace from the resolved body centre, on the playable side of cover.
+          if(impact&&(impact.element!=='arc'||this.#killed.has(id)))
+            this.#releaseImpact(current,launch,impact,current,normal,speed,true);
+          else if(!launch.ballistic&&this.#bodyBreak()&&this.#stacks(id)>0&&!this.#killed.has(id))
+            this.#triggerShatter(current,{chainId:launch.cause.chainId,depth:launch.cause.depth+1},wallId+':wall-shatter');
+        }
         continue;
       }
       if(launch.flight){
         const f=launch.flight,age=f.age+deltaMs;
         if(age>=f.duration){
+          const impact=this.#contact(id,launch);
+          if(impact&&impact.element!=='ice')
+            this.#releaseImpact(current,launch,impact,current,{x:launch.x/speed,y:launch.y/speed},speed);
           launch.flight=undefined;
           this.#host.landed?.(current,f.speed);
         }else f.age=age;

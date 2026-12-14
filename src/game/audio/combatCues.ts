@@ -41,6 +41,14 @@ export const SIGNATURE_CUES = {
 
 /** Dry attack over the spatial contact sample. Short enough to separate successive rifle hits. */
 export const HIT_ACCENTS = {
+  fire: {id:'contact:fire',family:'impact',bus:'impacts',duration:.43,priority:66,interval:.15,rms:.1,peak:.49,
+    layers:[tone(.95,154,42,.28),noise(.86,1150,.38,{attack:.032,decay:1.75}),
+      noise(.48,3800,.25,{delay:.055,pulse:46,am:.91}),noise(.38,5100,.085,{delay:.25})]},
+  ice: {id:'contact:ice',family:'impact',bus:'impacts',duration:.38,priority:65,interval:.13,rms:.092,peak:.46,
+    layers:[noise(.9,6700,.054),metal(.53,1150,.13),tone(.72,420,74,.12),glass(2440,.043),
+      glass(1610,.072),glass(3220,.122),glass(2090,.195)]},
+  arc: {id:'contact:arc',family:'impact',bus:'impacts',duration:.19,priority:64,interval:.11,rms:.09,peak:.45,
+    layers:[noise(.72,6700,.031),spark(1170,135,.004,.102),spark(166,770,.044,.094),tone(.5,180,69,.15)]},
   rupture: {id:'contact:rupture',family:'impact',bus:'impacts',duration:.24,priority:66,interval:.09,rms:.1,peak:.5,
     layers:[noise(.9,5200,.023,{attack:.001}),tone(.94,206,43,.19,{fm:.29}),metal(.27,1760,.088,{delay:.009}),
       noise(1.05,1250,.19,{delay:.012,am:.87,pulse:41,decay:2.6}),

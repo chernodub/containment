@@ -104,6 +104,8 @@ Use a keyboard and mouse. The keys below follow physical US keyboard positions.
 
 Gunfire can send a creature tumbling into a pack or a wall. Land three quick hits on the same enemy, catch it with the center of a shotgun blast, or break its armor for a stronger push. A killing shot carries the body farther.
 
+Aim a burning creature into a tight group to spread fire. Drive a frozen one through the front rank to send shards down the firing lane, or bounce the shards off a wall for a wider fan. Finish a shocked enemy while the charge lasts and its body can arc through three nearby targets. Each link needs a clear path.
+
 Infinite starts with manual controls. Toggle **Auto-fire** and **Auto-cast Q/F** independently in setup or pause.
 
 <details>

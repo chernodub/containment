@@ -1,3 +1,4 @@
+import { ARC_STEP_SECONDS } from '../roguelike/elementalImpact';
 import type { GameEffect } from '../../DepthGame';
 import type { CombatSnapshot } from '../combat/CombatSystem';
 import type { QueenBossPhase } from '../enemies/QueenBossSystem';
@@ -290,6 +291,17 @@ export class AudioSystem implements GameAudioDirector {
   handleEffect(effect: GameEffect, listener: AudioListener): void {
     const dx = effect.x - listener.x, dy = effect.y - listener.y;
     const pan = Math.max(-.85, Math.min(.85, dx / 500)), distance = Math.hypot(dx, dy);
+    if(effect.elementalImpact){
+      const {element,hits}=effect.elementalImpact;
+      if(element==='arc'){
+        for(let i=0;i<hits.length;i++){
+          const x=hits[i].x-listener.x, y=hits[i].y-listener.y;
+          this.cue(HIT_ACCENTS.arc,{pan:Math.max(-.85,Math.min(.85,x/500)),distance:Math.hypot(x,y),
+            rate:.86+i*.23,level:.9-i*.12,delay:i*ARC_STEP_SECONDS},'contact:arc:'+i);
+        }
+      }else if(!effect.elementalImpact.burstOwner)this.cue(HIT_ACCENTS[element],{pan,distance,level:.94});
+      return;
+    }
     if(effect.bodyImpact){this.cue(HIT_ACCENTS.carom,{pan,distance,level:.88});return;}
     if(effect.type==='landing'){this.playImpact('body',{pan,distance,rate:.86,level:.8},'land',.08);return;}
     if (effect.type === 'melee-miss') {
