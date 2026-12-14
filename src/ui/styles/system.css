@@ -27,47 +27,42 @@
   font: 700 clamp(30px,3vw,52px)/1.07 var(--font-display); text-transform: uppercase; color: var(--paper);
 }
 
-/* Asset preparation: centred instrument readout, thin progress rule. */
-.asset-loading {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 0;
-  background: radial-gradient(ellipse at 50% 38%, #0f202b 0%, var(--void) 62%);
-  color: var(--text);
-  text-align: center;
-  pointer-events: none;
+/* Leave the encounter visible to the right of the pressure door. */
+#overlay .asset-loading-art {
+  position: absolute; inset: 0; isolation: isolate; display: grid; align-items: center;
+  padding: 4vh 5vw; background: #030c12; overflow: auto;
 }
-.asset-loading > .descent { color: var(--signal); width: clamp(44px,4.2vw,72px); margin-bottom: 18px; }
-.asset-loading > span, .asset-loading small {
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  letter-spacing: var(--tracking-eyebrow);
-  text-transform: uppercase;
-  color: var(--signal-light);
+.asset-loading-art::before {
+  content: ''; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(90deg, #030a10f2, #031019dd 29%, #04101766 54%, #06111b22 80%);
 }
-.asset-loading h2 { font: 700 clamp(32px,3.8vw,68px)/1.05 var(--font-display); color: var(--paper); text-transform: uppercase; margin: var(--space-4) 0 var(--space-2); }
-.asset-loading p { color: var(--muted); font-size: var(--text-md); margin: 0; }
-.asset-loading > div {
-  width: min(400px, 84vw);
-  height: 5px;
-  transform: skewX(-20deg);
-  margin: var(--space-6) 0 var(--space-3);
-  background: var(--hairline);
-  border-radius: 1px;
-  overflow: hidden;
+#overlay .asset-loading { width: clamp(330px, 33vw, 630px); max-width: 90vw; color: var(--paper); }
+.loading-brand {
+  display: flex; align-items: center; gap: .75em; color: var(--paper);
+  font: 700 clamp(16px,1.35vw,25px)/1 var(--font-display);
+  letter-spacing: .15em; text-transform: uppercase;
 }
-.asset-loading i {
-  display: block;
-  width: 0;
-  height: 100%;
-  background: var(--signal);
-  transition: width var(--motion-fast) var(--ease-out);
+.loading-brand .descent { width: 2em; color: var(--signal); }
+.loading-brand span { color: var(--signal); }
+#overlay .asset-loading h1 {
+  margin: clamp(20px,4vh,58px) 0 12px; color: var(--paper); text-transform: uppercase;
+  font: 700 clamp(46px,4.7vw,94px)/1 var(--font-display); letter-spacing: -.015em;
 }
-.asset-loading small { color: var(--muted); font-family: var(--font-mono); letter-spacing: 0.06em; text-transform: none; }
+#overlay .asset-loading p {
+  margin: 0; max-width: 36ch; color: #d3dfe4; text-wrap: pretty;
+  font: 400 clamp(16px,1.32vw,24px)/1.45 var(--font-body);
+}
+.loading-readout { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: clamp(24px,5vh,68px) 0 9px; }
+#asset-stage { font: 600 clamp(16px,1.4vw,25px)/1.15 var(--font-body); }
+#asset-percent { color: var(--signal); font: 700 clamp(28px,2.7vw,56px)/1 var(--font-display); font-variant-numeric: tabular-nums; }
+#asset-track { height: clamp(8px,.72vw,14px); background: #41525c; transform: skewX(-16deg); overflow: hidden; }
+#asset-progress { display: block; width: 0; height: 100%; background: var(--signal); transition: width 150ms ease-out; }
+#asset-track::after {
+  content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, #fff5, transparent);
+  animation: loading-sweep 2s linear infinite;
+}
+@keyframes loading-sweep { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+#asset-detail { display: block; margin-top: 13px; color: #b6c8d3; font-size: clamp(14px,1.12vw,20px); font-variant-numeric: tabular-nums; }
 
 /* Room hold: compact centred status well. */
 #room-loading {
@@ -94,6 +89,7 @@
 /* Application notice (checkpoint warnings) uses .ui-toast from components.css. */
 
 @media (prefers-reduced-motion: reduce) {
-  .asset-loading i { transition: none; }
+  #asset-progress { transition: none; }
+  #asset-track::after { animation: none; }
   .system-panel { animation: none; }
 }

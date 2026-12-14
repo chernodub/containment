@@ -506,10 +506,10 @@ export class AttackEffects {
   this.feedback.flash?.({position,color,intensity:intensity*(this.options.flashIntensity??1)*(this.options.reducedMotion?.5:1),radius,duration,priority});
  }
  /** Room loads replace the rendered geometry group. Never retain its disposed predecessor. */
- private readonly wallProbe=new WallSurfaceProbe();
+ private wallProbe=new WallSurfaceProbe();
  private readonly wallQueue:(()=>void)[]=[];
- setWorld(world:T.Object3D){this.wallProbe.clear();this.wallQueue.length=0;this.world=world;}
- prepareWallSurfaces(){if(this.world)this.wallProbe.prepare(this.world);}
+ /** The prepared room owns its wall grid for the full session. */
+ setWorld(world:T.Object3D,probe:WallSurfaceProbe){this.wallQueue.length=0;this.world=world;this.wallProbe=probe;}
  private particle(list:Particle[],limit:number,p:T.Vector3,color:number,size:number,life:number,v?:T.Vector3,gravity=0,stretch=1,rotation?:number){
   const cap=this.options.tier==='low'?Math.max(4,Math.floor(limit*.45)):limit;
   const item=list.length>=cap?list.shift()!:this.particleFree.get(list)!.pop()!;
@@ -1131,5 +1131,5 @@ export class AttackEffects {
  }
  get counts(){return{fire:this.fire.length,glow:this.glow.length,smoke:this.smoke.length,debris:this.debris.length,pulses:this.pulses.length,decals:this.decals.length};}
  private meshes(){return[this.fireMesh,this.glowMesh,this.smokeMesh,this.debrisMesh,this.decalMesh,this.pulseMesh,this.slashMesh,this.beamMesh,this.hostileMesh,this.hostileWarningMesh];}
- dispose(){if(this.disposed)return;this.clear();this.wallProbe.clear();this.disposed=true;this.boons.dispose();this.ichor.batch.dispose();this.emptyPriorityTexture.dispose();this.feedback={};for(const t of this.textures)t.dispose();for(const m of this.meshes()){m.geometry.dispose();(m.material as T.Material).dispose();m.removeFromParent();}this.particleFree.clear();}
+ dispose(){if(this.disposed)return;this.clear();this.disposed=true;this.boons.dispose();this.ichor.batch.dispose();this.emptyPriorityTexture.dispose();this.feedback={};for(const t of this.textures)t.dispose();for(const m of this.meshes()){m.geometry.dispose();(m.material as T.Material).dispose();m.removeFromParent();}this.particleFree.clear();}
 }

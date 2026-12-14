@@ -118,7 +118,7 @@ function inspectMapStability(world:T.Object3D|undefined,roomId:string,kitState:s
  return {roomId,kitState,visibleKitFallbacks,unhookedDoubleSidedOpaque,coplanarDifferentMaterialPairs,skippedComplexMeshes:skippedComplex,pairLimitReached:coplanarDifferentMaterialPairs.length>=PAIR_LIMIT};
 }
 export type PerformanceSample = {frame:number;updateStart:number;update:number;render:number;hud:number;audio:number};
-export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void,beforePrepare:()=>void, uiEvent:(event:Record<string,unknown>)=>void=()=>{},advanceUi:(dt:number)=>void=()=>{},presentation?:PresentationDebug,nativeRead?:()=>GameInput,nativeReady?:()=>boolean,liveObservation=false,observePerformance?:(listener:((sample:PerformanceSample)=>void)|undefined)=>void,prepareAudio?:()=>Promise<void>|undefined,seedFieldRecord?:(record:FieldRecord)=>void){
+export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void,beforePrepare:()=>void, uiEvent:(event:Record<string,unknown>)=>void=()=>{},advanceUi:(dt:number)=>void=()=>{},presentation?:PresentationDebug,nativeRead?:()=>GameInput,nativeReady?:()=>boolean,liveObservation=false,observePerformance?:(listener:((sample:PerformanceSample)=>void)|undefined)=>void,seedFieldRecord?:(record:FieldRecord)=>void){
  let presentationEnabled=false;
  const update=game.update.bind(game),render=renderer.render.bind(renderer),hurt=game.hurt.bind(game),effect=renderer.effect.bind(renderer);
  const events:Array<GameEffect & {at:number}>=[];if(!liveObservation)renderer.effect=e=>{events.push({...e,at:game.elapsed});if(events.length>300)events.shift();effect(e);};
@@ -135,7 +135,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
   };
  }
  const refresh=()=>{render(game,0,game.status==='menu');sync();advanceUi(0);};
- const ready=async()=>{if(game.status!=='menu')renderer.beginGameplayPresentation();beforePrepare();await Promise.all([renderer.prepare(game.node),prepareAudio?.()]);refresh();};
+ const ready=async()=>{beforePrepare();await renderer.prepare(game.node);refresh();};
  // Scripted route staging makes an explicit choice without changing grantOffer's contract.
  const claimFixtureOffer=(offer:DraftOffer)=>game.chooseOffer(offer.key,isNewAmplifier(offer,game.expedition.build)||game.moduleHandling(offer.key)?.kind==='refit'?'a':game.moduleHandling(offer.key)?'level':undefined);
  const api={game,renderer,events,botWallBank:(enemies:Parameters<typeof observeWallBank>[1])=>observeWallBank(game,enemies),returnPadTuning:Object.fromEntries(RETURN_PAD.stats.map(({key,value})=>[key,value])),flightDeckDashDistance:()=>{const id=game.abilities.snapshot.slots?.dash?.id,shape=id&&ABILITY_CATALOG[id].shape;return shape&&shape.kind==='dash'?shape.distance:undefined;},stationLinkTuning:STATION_LINK_TUNING,iceStitchTuning:Object.fromEntries(ICE_STITCH.stats.map(stat=>[stat.key,stat.value])),prepare:ready,

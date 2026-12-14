@@ -151,7 +151,6 @@ export class DeathRagdolls {
   this.dispose();if(!ready)return;
   this.world=new RAPIER.World({x:0,y:-9.81,z:0});this.world.integrationParameters.numSolverIterations=12;
   this.pieces=new LooseParts(this.world,RAPIER,GROUPS);
-  this.accumulator=INITIAL_PHASE;this.elapsedMs=0;this.steps=0;this.starts=0;this.physicsMs=0;this.stepEstimateMs=0;this.overflow=0;this.subDeckRecoveries=0;
   if(stream){this.refreshDeck(stream);return;}
   if(world){this.refreshStatic(world);return;}
   // Compatibility proxy only. Without rendered geometry furniture heights are
@@ -606,5 +605,13 @@ export class DeathRagdolls {
   let error=0;for(const j of this.records.get(id)?.joints??[]){const a=j.body1(),b=j.body2(),qa=a.rotation(),qb=b.rotation();const va=new T.Vector3().copy(j.anchor1()).applyQuaternion(new T.Quaternion(qa.x,qa.y,qa.z,qa.w)).add(a.translation());const vb=new T.Vector3().copy(j.anchor2()).applyQuaternion(new T.Quaternion(qb.x,qb.y,qb.z,qb.w)).add(b.translation());error=Math.max(error,va.distanceTo(vb));}return error;
  }
  snapshot(contacts=false){let pairs=0;if(contacts&&this.world)for(const r of this.records.values())for(const part of r.parts)this.world.contactPairsWith(part.body.collider(0),()=>{pairs++;});let active=this.authored.size,falling=0,bodies=0,joints=0;for(const r of this.records.values()){if(!r.settled)active++;if(r.falling)falling++;bodies+=r.parts.length;joints+=r.joints.length;}return{active,falling,bodies,joints,settled:this.records.size+this.authored.size-active-falling,budget:RAGDOLL_BUDGET[this.tier],collisionGroups:GROUPS,looseParts:this.pieces?.count??0,movingParts:this.pieces?.active??0,staticColliders:(this.world?.colliders.len()??0)-bodies-(this.pieces?.active??0),stepMs:this.elapsedMs,physicsMs:this.physicsMs,starts:this.starts,contacts:pairs,steps:this.steps,overflow:this.overflow,subDeckRecoveries:this.subDeckRecoveries};}
- dispose(){for(const id of this.authored.keys())this.remove(id);for(const id of this.records.keys())this.remove(id);this.pieces?.clear();this.pieces=undefined;this.world?.free();this.world=undefined;this.statics=[];this.accumulator=INITIAL_PHASE;this.elapsedMs=0;}
+ /** Return to the prepared static world without retaining bodies from an earlier visit. */
+ reset(){
+  for(const id of this.authored.keys())this.remove(id);
+  for(const id of this.records.keys())this.remove(id);
+  this.pieces?.clear();
+  this.accumulator=INITIAL_PHASE;this.elapsedMs=0;this.steps=0;this.starts=0;
+  this.physicsMs=0;this.stepEstimateMs=0;this.overflow=0;this.subDeckRecoveries=0;
+ }
+ dispose(){this.reset();this.pieces=undefined;this.world?.free();this.world=undefined;this.statics=[];}
 }

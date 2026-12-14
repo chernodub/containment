@@ -10,7 +10,7 @@ export class EnvironmentMaterials {
  readonly wall:T.MeshStandardMaterial;
  readonly cover:T.MeshStandardMaterial;
  constructor(anisotropy:number){
-  const manager=new T.LoadingManager();this.ready=new Promise(resolve=>{manager.onLoad=()=>resolve();});const loader=new T.TextureLoader(manager);
+  const manager=new T.LoadingManager();this.ready=new Promise((resolve,reject)=>{manager.onLoad=()=>resolve();manager.onError=url=>reject(new Error("Surface unavailable "+url));});const loader=new T.TextureLoader(manager);
   const surface=(name:string,metalness:number)=>{
    const load=(suffix:string,color=false)=>{const t=loader.load(`${import.meta.env.BASE_URL}assets/environment/${name}_${suffix}.jpg`);t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=Math.min(8,anisotropy);if(color)t.colorSpace=T.SRGBColorSpace;this.textures.push(t);return t;};
    const map=load('diff',true),normalMap=load('nor_gl'),arm=load('arm');

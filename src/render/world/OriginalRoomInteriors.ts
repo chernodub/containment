@@ -20,8 +20,8 @@ import type { RoomTemplate } from '../../game/roguelike/types';
 import { shipInteriorFurnishings } from '../../game/roguelike/shipInteriorFurnishings';
 import { disposeModel } from '../meshParts';
 import { retireRoomModels } from '../RoomModelCache';
-import { acquireOriginalShipKit, prefetchOriginalShipKit, buildOriginalShipKit, setOriginalShipKitQuality, type OriginalKitInstance, type OriginalKitPack } from './OriginalShipKitAssets';
-import { loadDeckSurfaces } from './E10DeckSurfaces';
+import { acquireOriginalShipKit, buildOriginalShipKit, setOriginalShipKitQuality, type OriginalKitInstance, type OriginalKitPack } from './OriginalShipKitAssets';
+import { applyDeckSurfaces, type DeckMaps } from './E10DeckSurfaces';
 import type { InfiniteWorld } from './InfiniteWorld';
 import { addCeilingServices } from './E10CeilingServices';
 import { INTERIOR_PROFILES, INTERIOR_WALL_FINISHES } from './RoomInteriorProfiles';
@@ -89,32 +89,9 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
     for(const piece of instances)alignIncidentInstance(id,piece);
     return instances.filter(piece => room41KeepInstanceA(id, piece));
 }
-/** Prepare only compressed or raw GLB bytes. Geometry work stays in the hold. */
-export function prefetchOriginalRoomInteriors(t:RoomTemplate, renderer:T.WebGLRenderer):()=>Promise<void> {
-    if(typeof requestIdleCallback!=='function')return async()=>{};
-    let cancelled=false,handle:number;
-    let packs: Iterator<OriginalKitPack>|undefined;
-    let transfer=Promise.resolve();
-    const schedule=()=>{
-        handle=requestIdleCallback(deadline=>{
-            if(cancelled)return;
-            if(deadline.timeRemaining()<4){schedule();return;}
-            if(!packs){
-                packs=new Set(instancesFor(t).map(instance=>instance.pack)).values();
-                schedule();
-                return;
-            }
-            const next=packs.next();
-            if(!next.done)transfer=prefetchOriginalShipKit(next.value,renderer).finally(()=>{if(!cancelled)schedule();});
-        });
-    };
-    schedule();
-    return ()=>{cancelled=true;cancelIdleCallback(handle);return transfer;};
-}
-
 /** Original model owner settles before combat warmup. Session transfers survive
  * a room cancellation; partial/late borrows retire independently and quietly. */
-export function attachOriginalRoomInteriors(world: T.Group, t: RoomTemplate, onChanged: () => void, prerequisite: Promise<unknown> = Promise.resolve(), highQuality: () => boolean = () => true, renderer?: T.WebGLRenderer, record?: (phase:string, ms:number)=>void, stream?: InfiniteWorld) {
+export function attachOriginalRoomInteriors(maps:DeckMaps, world: T.Group, t: RoomTemplate, onChanged: () => void, prerequisite: Promise<unknown> = Promise.resolve(), highQuality: () => boolean = () => true, renderer?: T.WebGLRenderer, record?: (phase:string, ms:number)=>void, stream?: InfiniteWorld) {
     const controller = new AbortController(), borrowed = new Set<T.Group>(), sources = new Map<OriginalKitPack, T.Group>();
     const restores: (() => void)[] = [];
     let active = true, root: T.Group | undefined, timer: ReturnType<typeof setTimeout>;
@@ -133,7 +110,8 @@ export function attachOriginalRoomInteriors(world: T.Group, t: RoomTemplate, onC
             if (!active)
                 return;
             const instances = stream?.prototypes ?? instancesFor(t), packs = [...new Set(instances.map(i => i.pack))];
-            const results = await Promise.allSettled([loadDeckSurfaces(world, stream?.tiles[0].template ?? t, () => active, dispose => restores.push(dispose),record,stream), ...packs.map(async (pack) => {
+            applyDeckSurfaces(maps, world, stream?.tiles[0].template ?? t, dispose => restores.push(dispose), record, stream);
+            const results = await Promise.allSettled(packs.map(async (pack) => {
                 const source = await acquireOriginalShipKit(pack, controller.signal, renderer, record);
                 if (!active) {
                     retireRoomModels(source);
@@ -141,7 +119,7 @@ export function attachOriginalRoomInteriors(world: T.Group, t: RoomTemplate, onC
                 }
                 borrowed.add(source);
                 sources.set(pack, source);
-            })]);
+            }));
             if (!active)
                 return;
             const failed = results.find(r => r.status === 'rejected');

@@ -15,9 +15,6 @@
 @keyframes u10-fog {from{transform:translate(-4px,2px);opacity:.46}to{transform:translate(8px,-3px);opacity:.64}}
 @keyframes u10-light {0%,100%{opacity:.5}46%{opacity:1}48%{opacity:.78}51%{opacity:1}}
 .key-art-still .ka-breath {animation:none;}
-#overlay .asset-loading-art {position:absolute;inset:0;isolation:isolate;background:#030c12;}
-#overlay .asset-loading-art .title-key-art {opacity:.4;}
-#overlay .asset-loading-art .asset-loading {position:relative;height:100%;background:transparent;}
 @media(prefers-reduced-motion:reduce) {
  .title-key-art .ka-plane {transform:none!important;transition:none!important;}
  .title-key-art .ka-fog,.title-key-art .ka-breath {animation:none!important;}

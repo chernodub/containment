@@ -43,7 +43,7 @@ function matchProjection(finish: T.MeshStandardMaterial): void {
 /** Prime the existing scene depth attachment before shading overlapping decks
  * and kit pieces. No additional framebuffer, scene render or geometry owner. */
 export class RoomDepth {
-  private readonly root = new T.Group();
+  readonly root = new T.Group();
   private readonly draws: {source: T.Mesh; finish: T.MeshStandardMaterial; proxy: T.Mesh}[] = [];
   private readonly materials = new Map<string,T.ShaderMaterial>();
   private readonly restores: Array<() => void> = [];
@@ -55,8 +55,18 @@ export class RoomDepth {
     this.root.matrixAutoUpdate = false;
   }
 
+  /** Keep depth proxies and their compiled materials for the life of this room. */
+  detach(): void {
+    this.endDraw();
+    this.root.removeFromParent();
+  }
+
   prepare(scene: T.Scene, world: T.Group): void {
-    this.clear();
+    if (this.draws.length) {
+      if (this.root.parent !== scene) scene.add(this.root);
+      this.update(true);
+      return;
+    }
     world.traverse(object => {
       // These rigid finishes use unmodified positions. Never substitute a
       // depth draw for an unknown shader, a skinned model or an alpha mask.
@@ -150,10 +160,9 @@ export class RoomDepth {
   }
 
   clear(): void {
-    this.endDraw();
+    this.detach();
     for (const restore of this.restores) restore();
     this.restores.length = 0;
-    this.root.removeFromParent();
     this.root.clear();
     this.draws.length = 0;
     for (const material of this.materials.values()) material.dispose();

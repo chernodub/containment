@@ -86,7 +86,6 @@ export class AbilityVisuals extends AbilityGeometry {
     override update(snapshot: AbilitiesSnapshot | undefined, dt: number, visible = true, game?: DepthGame, marine?: T.Object3D, camera?: T.Camera, marineBody?: T.Object3D): void {
         if (this.dead)
             return;
-        if (visible && game && game.status !== 'menu') void this.prepare();
         if (camera)
             this.kit.setView(camera);
         if (game && (game.status === 'dead' || game.status === 'complete' || game.status === 'menu'))

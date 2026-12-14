@@ -5,7 +5,7 @@ import {icon} from '../icons';
 import {titleKeyArt} from './title/keyArt';
 import {version} from '../../../package.json';
 
-/** Initial title/recovery UI stays independent of the run-screen chunk. */
+/** Shared title and recovery markup. */
 export const escapeHtml = (value: unknown): string => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
 const tag=(text:string)=>`<span class="eyebrow">${text}</span>`;
 const arrow=()=>icon('arrow','screen-arrow');
