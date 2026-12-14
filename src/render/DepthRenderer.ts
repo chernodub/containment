@@ -162,7 +162,7 @@ export class DepthRenderer {
  private fadingStrikeOwner=-1;
  private readonly actorPosition = (id:number) => this.actors.get(id)?.body.getWorldPosition(this.recoveryPosition);
  private pendingShots:GameEffect[]=[];private shotSocket=new T.Vector3();
- private reflection:RoomReflectionCapture;private roomWidth=0;private roomHeight=0;private roomEnvironment:ShipEnvironment='cryogenics';private recoveringGraphics=false;private loseGraphics=()=>{this.frameQueue.reset();this.graphicsGeneration++;this.initializedTextures=new WeakMap();this.introspectedPrograms=new WeakSet();for(const target of this.preparationTargets)target.dispose();this.preparationTargets.clear();this.recoveringGraphics=true;for(const room of this.rooms.values())room.depth.clear();this.contextResources.track(this.scene);this.contextResources.track(this.hudScene);this.contextResources.invalidate();this.reflection.invalidate(true);this.post.invalidate();this.lighting.invalidateShadows();};private restoreGraphics=()=>{
+ private reflection:RoomReflectionCapture;private roomWidth=0;private roomHeight=0;private roomEnvironment:ShipEnvironment='cryogenics';private recoveringGraphics=false;private loseGraphics=()=>{this.frameQueue.reset();this.graphicsGeneration++;this.initializedTextures=new WeakMap();this.introspectedPrograms=new WeakSet();for(const target of this.preparationTargets)target.dispose();this.preparationTargets.clear();this.recoveringGraphics=true;this.roomDepth.detach();this.contextResources.track(this.scene);this.contextResources.track(this.hudScene);this.contextResources.invalidate();this.reflection.invalidate(true);this.post.invalidate();this.lighting.invalidateShadows();};private restoreGraphics=()=>{
   this.shadowsDirty=true;this.recoveringGraphics=true;
   const generation=this.graphicsGeneration;
   // An in-flight room warmup belongs to the lost context, even while it waits on assets.
@@ -287,7 +287,19 @@ export class DepthRenderer {
   const previous=this.options??GRAPHICS_PRESETS[this.tier??'high'];this.options=resolveGraphicsOptions(this.options??GRAPHICS_PRESETS.high,partial);this.applyQuality();if(this.materialWarmup&&(previous.dynamicLights!==this.options.dynamicLights||previous.shadows!==this.options.shadows||previous.atmosphere!==this.options.atmosphere||(this.tier==='low'&&(previous.inkOutlines==='off')!==(this.options.inkOutlines==='off'))))this.queueRoomWarmup();
  }
  setQuality(value:'high'|'low'='high'){
-  const previous=this.options,wasLow=this.tier==='low';this.tier=value==='low'?'low':'high';if(!wasLow&&this.tier==='low')for(const room of this.rooms.values())room.depth.clear();this.options=GRAPHICS_PRESETS[this.tier];this.ragdolls?.setQuality(this.tier);this.trimCorpses(true);this.applyQuality();if(this.materialWarmup&&(wasLow!==(this.tier==='low')||previous?.dynamicLights!==this.options.dynamicLights||previous?.shadows!==this.options.shadows||previous?.atmosphere!==this.options.atmosphere||(this.tier==='low'&&(previous?.inkOutlines==='off')!==(this.options.inkOutlines==='off'))))this.queueRoomWarmup();
+  const previous=this.options,priorTier=this.tier;
+  this.tier=value==='low'?'low':'high';
+  this.options=GRAPHICS_PRESETS[this.tier];
+  if(priorTier!==this.tier&&this.rooms.size){
+   if(this.tier==='low')this.roomDepth.detach();
+   this.contextResources.releaseTierPrograms();
+  }
+  this.ragdolls.setQuality(this.tier);
+  this.trimCorpses(true);
+  this.applyQuality();
+  if(this.materialWarmup&&(priorTier!==this.tier||previous?.dynamicLights!==this.options.dynamicLights||
+   previous?.shadows!==this.options.shadows||previous?.atmosphere!==this.options.atmosphere||
+   (this.tier==='low'&&(previous?.inkOutlines==='off')!==(this.options.inkOutlines==='off'))))this.queueRoomWarmup();
  }
  private applyQuality(){
   this.remains.motion=this.motionQuery?.matches?0:Math.min(this.options.screenShake,this.options.flashIntensity);
@@ -381,14 +393,13 @@ export class DepthRenderer {
     this.room.walls.prepare(this.world);
     this.ragdolls.setRoom(expeditionTemplate(node),this.world,this.infiniteDeck);
     registerGeometry(this.world);
-    if(this.tier==='high'){
-     this.roomDepth.prepare(this.scene,this.world);
-     // Depth proxies live beside the world, so registering the world alone
-     // misses the first use of several cutaway and vertex color variants.
-     this.materialWarmup.register(this.roomDepth.root);
-    }
+    // Register the exact depth and lit variants once, including for a Low
+    // start followed by a switch to High. Low never attaches proxies for play.
+    this.roomDepth.prepare(this.scene,this.world);
+    this.materialWarmup.register(this.roomDepth.root);
+    this.roomDepth.detach();
     this.materialWarmup.register(this.world);
-    this.contextResources.track(this.world);
+    this.contextResources.track(this.world,{room:true});
     this.captureRoomReflections();
    }
   }finally{this.assembling=false;}
@@ -643,8 +654,11 @@ export class DepthRenderer {
   }
   if(!this.assembling){
    if(this.infiniteDeck)this.ragdolls.refreshDeck(this.infiniteDeck);
-   if(this.tier==='high')this.roomDepth.prepare(this.scene,this.world);
-   this.contextResources.track(this.world);
+   if(this.tier==='high'){
+    this.roomDepth.prepare(this.scene,this.world);
+    this.contextResources.track(this.roomDepth.root);
+   }
+   this.contextResources.track(this.world,{room:true});
   }
   timing.phases.build=performance.now()-timing.started;
   timing.total=timing.phases.build;
