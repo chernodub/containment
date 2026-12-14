@@ -4,6 +4,7 @@ import * as T from 'three';
 import { bindPriorityMask } from '../abilities/PriorityMask';
 
 export const enum Cut {
+  Discharge = -1,
   Glow,
   Strand,
   Splinter,
@@ -64,7 +65,16 @@ void main(){
  vec3 c=ink.rgb;
  // The soft light and hard body share a draw, with separate extinction.
  float cover=.18;
- if(kind<.5){
+ if(kind<-.5){
+   // A secondary kink along each span returns to the centre at both
+   // joints. The white channel, blue sheath and violet air share the quad.
+   float y=abs(p.y-phase*(1.-abs(p.x)));
+   float core=edge(y,.105,.085);
+   float sheath=max(0.,1.-y*2.7);
+   float glow=max(0.,1.-y);
+   c=vec3(2.9,3.8,4.)*core+vec3(.17,.61,2.1)*sheath+c*1.65;
+   a*=glow*glow;
+ }else if(kind<.5){
    float glow=max(0.,1.-d);
    a*=glow*glow*glow*flashScale;
  }else if(kind<1.5){
@@ -302,10 +312,11 @@ export class BoonBatch {
     width: number,
     color: T.Color,
     alpha: number,
-    taper = 0,
+    phase = 0,
+    cut: Cut.Strand | Cut.Discharge = Cut.Strand,
   ) {
     this.put(
-      Cut.Strand,
+      cut,
       (x + u) * 0.5,
       (y + v) * 0.5,
       (z + w) * 0.5,
@@ -317,7 +328,7 @@ export class BoonBatch {
       0,
       color,
       alpha,
-      taper,
+      phase,
       2,
     );
   }

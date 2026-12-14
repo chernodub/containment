@@ -13,7 +13,7 @@ export type EnergyRibbon = {
 };
 const UP = new T.Vector3(0, 1, 0);
 
-/** Fixed ability-only pool: centimetre cores, faint halos and 40ms branching strikes. */
+/** Fixed ability-only pool for cores, halos and branching strikes. */
 export class AbilityLightningBatch {
   low = false;
   readonly hudViewport = new T.Vector4(-1,-1,1,1);
@@ -69,7 +69,11 @@ void main(){
     const segments = ribbon.lightning ? Math.max(2, Math.min(this.low ? 6 : 10, Math.ceil(distance * 2.2))) : 1;
     this.side.set(-this.direction.z, 0, this.direction.x).normalize();
     const seed = ribbon.seed ?? 1;
-    const strike = reducedMotion ? 0 : Math.floor(time * 25);
+    // A stable leader carries a faster ripple. Reduced motion keeps the
+    // exact channel pinned to moving endpoints, including vertical arcs.
+    const phase = reducedMotion ? 0 : time * 29;
+    if (this.side.lengthSq() === 0) this.side.set(1, 0, 0);
+    const amplitude = Math.min(.43, distance * .145);
     this.start.copy(ribbon.start);
     // A negative packed alpha marks the two low, persistent Ram skid ribbons.
     const opacity=(ribbon.opacity??1)*(ribbon.clipToHud?-1:1);
@@ -78,16 +82,17 @@ void main(){
       const t = i === segments ? 1 : (i + Math.sin(i * 73.1 + seed) * .24) / segments;
       this.endpoint.copy(ribbon.start).addScaledVector(this.direction, t);
       if (ribbon.lightning && i < segments) {
-        const noise = Math.sin(i * 127.1 + seed * 311.7 + strike * 73.9);
-        this.endpoint.addScaledVector(this.side, noise * Math.sin(t * Math.PI) * Math.min(.4, distance * .12));
+        const noise = Math.sin(i * i * 2.71 + seed * 17.7) + .43 * Math.sin(i * 8.3 + phase + seed);
+        this.endpoint.addScaledVector(this.side, noise * (4 * t * (1 - t)) * amplitude);
       }
       const width = ribbon.lightning ? Math.max(.008, Math.min(.06, ribbon.width ?? .035)) * (1 - t * .45) : ribbon.width ?? .045;
       this.align(this.start, this.endpoint);
-      this.segment(width * (ribbon.lightning ? 2.4 : 3), ribbon.color ?? 0xb79cff, opacity * (ribbon.lightning ? .11 : .14), 1.2);
-      this.segment(width, ribbon.lightning ? 0xf2ecff : ribbon.color ?? 0xb79cff, opacity, ribbon.lightning ? 4 : 3);
+      this.segment(width * 3, ribbon.color ?? 0xb79cff, opacity * (ribbon.lightning ? .24 : .14), 1.2);
+      this.segment(width, ribbon.lightning ? 0xafe4ff : ribbon.color ?? 0xb79cff, opacity, ribbon.lightning ? 3.6 : 3);
       if (ribbon.lightning && distance > 1 && !this.low && i % 3 === 0 && i < segments) {
-        this.branch.copy(this.endpoint).addScaledVector(this.side, Math.sin(seed + i * 7.1 + strike) * .42);
-        this.branch.y += .12 + Math.sin(i + strike) * .18;
+        this.branch.copy(this.endpoint).addScaledVector(this.direction, .68 / segments)
+          .addScaledVector(this.side, Math.sin(seed + i * 7.1) * amplitude * 1.25);
+        this.branch.y += .12 + Math.sin(i + phase) * .12;
         this.align(this.endpoint, this.branch);
         this.segment(width * .45, 0xd9cbff, (ribbon.opacity ?? 1) * .65, 2);
       }

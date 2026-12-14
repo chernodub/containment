@@ -234,15 +234,17 @@ class ArcPresentation implements AbilityPresentation {
             k.scar('arc-track',(d.x+d.sx)*.5,(d.z+d.sz)*.5,length*.5,0x54436a,.46,heading,.30);
             const bendX=(d.sx+d.x)*.5-dz/length*.24, bendZ=(d.sz+d.z)*.5+dx/length*.24;
             const crest=Math.max(d.sy,d.ty)+.92;
-            k.heavyBeam(d.sx,d.sy,d.sz,bendX,crest,bendZ,VIOLET,.39,.25,true);
-            k.heavyBeam(bendX,crest,bendZ,d.x,d.ty+.14,d.z,0xe2d1ff,.32,.25,true);
+            // The wake owns the main channel. One lifted streamer leaves
+            // air between the silhouettes and rejoins the same contact.
+            k.beam(d.sx,d.sy,d.sz,bendX,crest,bendZ,0x985aff,.035,.25,true);
+            k.beam(bendX,crest,bendZ,d.x,d.ty,d.z,0x618bff,.031,.25,true);
           }
           // Two asymmetric branches meet the same native contact; no invented target.
           for (let side = -1; side <= 1; side += 2) {
             const t = side < 0 ? .43 : .67;
             const bx = d.sx + dx * t - dz / length * side * .18;
             const bz = d.sz + dz * t + dx / length * side * .18;
-            k.beam(bx, d.sy + .13, bz, d.x, d.ty, d.z, VIOLET, d.overload ? .23 : .048, .18, true);
+            k.beam(bx, d.sy + .13, bz, d.x, d.ty, d.z, VIOLET, d.overload ? .023 : .029, .18, true);
           }
         }
         if (!d.overload) {

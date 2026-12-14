@@ -71,7 +71,11 @@ export class ShipConditionVisuals {
     const size=id==='brood'?r*2.8:r;
     patch.visible=true;patch.position.set(x+dx/2,.0218,z+dz/2);
     patch.rotation.y=a;patch.scale.set(size,1,size+len/2);
-    uniforms.size.value.set(size,size+len/2);uniforms.lamp.value.set(px,pz);
+    uniforms.size.value.set(size,size+len/2);
+    // The spill reflects the marine's lamp. A conduit is anchored at its
+    // own switch box so equal-length runs never repeat the same waveform.
+    if(id==='conduit')uniforms.source.value.set(x,z);
+    else uniforms.source.value.set(px,pz);
     uniforms.kind.value=id==='coolant'?0:id==='conduit'?1:2;
     uniforms.charge.value=state.conduitLive?1:Math.max(0,1-state.countdown*.001);
     uniforms.clock.value=reduced?0:t;uniforms.abilityPriorityMap.value=mask??this.blank;

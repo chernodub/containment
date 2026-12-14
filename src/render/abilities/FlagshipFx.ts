@@ -1,3 +1,4 @@
+import { electricChannelShader } from '../vfx/ElectricChannel';
 import * as T from 'three';
 import type { Rect } from '../../game/roguelike/types';
 import { ELEMENT_COLORS, UNIT } from './types';
@@ -118,6 +119,7 @@ uniform float fxRange;uniform float fxInner;uniform float fxArc;uniform vec3 fxC
 uniform float fxParam;uniform float fxLow;uniform vec3 fxOrigin;uniform float fxAngle;uniform float fxYield;
 varying vec2 fxLocal;varying vec3 fxWorld;varying vec4 fxScreen;varying float fxSeg;
 float fxHash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+${electricChannelShader}
 float fxNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(fxHash(i),fxHash(i+vec2(1.,0.)),f.x),mix(fxHash(i+vec2(0.,1.)),fxHash(i+vec2(1.)),f.x),f.y);}
 float fxFbm(vec2 p){float s=0.,a=.5;mat2 r=mat2(1.6,1.2,-1.2,1.6);
@@ -317,36 +319,27 @@ void main(){
   emit=(vec3(9.,8.5,7.5)*core+fxColor*3.*halo*flick)*reach*life*fxIntensity+vec3(10.,9.,8.)*headGlow*core;
   alpha=(core*.6+halo*.15)*reach*life;
  }else if(m<3.5){
-  // Rail wake: segmented spiral of charged air that lingers, twists and fades.
   float s=fxLocal.x,v=fxLocal.y;
   float along=v*fxRange;
-  float spin=along*2.6-t*9.-age*14.;
-  float strand=0.;
-  for(int i=0;i<2;i++){float ph=spin+float(i)*3.14159;float c=sin(ph)*(.35+.25*smoothstep(0.,.6,k));
-   strand+=(1.-smoothstep(.03,.12,abs(s-c)))*(.55+.45*cos(ph));}
-  // Broken into charged segments that drift apart as the wake cools.
-  float seg=smoothstep(.42,.62,fxNoise(vec2(along*2.3-t*1.5,fxSeed+float(age>.3))));
-  float appear=smoothstep(.03,.14,age);
-  float fade=1.-smoothstep(.2,1.,k);
-  float breakup=smoothstep(k*.9,k*.9+.2,fxFbm(vec2(along*1.4,s*2.)+fxSeed+t*.6));
-  float trail=exp(-s*s*7.)*.3*(1.-smoothstep(0.,.5,k));
-  float i0=(strand*seg+trail)*fade*breakup*appear;
-  vec3 hot=mix(vec3(2.2,1.9,1.5),fxColor*1.6,smoothstep(0.,.35,k));
   if(fxParam>2.5){
-   float jitter=(fxNoise(vec2(along*3.,floor(t*18.)+fxSeed))-.5)*.48;
-   float bolt=1.-smoothstep(.23,.38,abs(s-jitter));
-   float body=1.-smoothstep(.16,.54,abs(s-jitter));
-   float delta=s-jitter;
-   float halo=exp(-delta*delta*6.25);
-   float fork=1.-smoothstep(.015,.055,abs(s-jitter-sin(along*8.+fxSeed)*.35));
-   if(fxParam>3.5){
-    float split=sin(clamp((v-.30)/.65,0.,1.)*3.14159)*.68;
-    fork=(1.-smoothstep(.08,.15,abs(s-jitter-split)))*smoothstep(.29,.34,v);
-   }
+   vec4 arc=electricChannel(s,v,along,t,fxSeed,fxParam>3.5?.046:.072,fxColor);
    float gate=(1.-smoothstep(fxParam>3.5?.23:.6,1.,k))*smoothstep(0.,.03,v)*(1.-smoothstep(.96,1.,v));
-   emit=(mix(fxColor*.48,vec3(2.4,1.98,2.72),smoothstep(.65,1.4,along))*bolt+fxColor*(body*.8+halo*.25)+(fxParam>3.5?vec3(1.5,.95,2.):fxColor*.6)*fork)*gate*fxIntensity;
-   alpha=(bolt*.82+fork*.25+halo*.07)*gate;
+   emit=arc.rgb*gate*fxIntensity;
+   alpha=arc.a*gate;
   }else{
+   // Rail wake: segmented spiral of charged air that lingers, twists and fades.
+   float spin=along*2.6-t*9.-age*14.;
+   float strand=0.;
+   for(int i=0;i<2;i++){float ph=spin+float(i)*3.14159;float c=sin(ph)*(.35+.25*smoothstep(0.,.6,k));
+    strand+=(1.-smoothstep(.03,.12,abs(s-c)))*(.55+.45*cos(ph));}
+   // Broken into charged segments that drift apart as the wake cools.
+   float seg=smoothstep(.42,.62,fxNoise(vec2(along*2.3-t*1.5,fxSeed+float(age>.3))));
+   float appear=smoothstep(.03,.14,age);
+   float fade=1.-smoothstep(.2,1.,k);
+   float breakup=smoothstep(k*.9,k*.9+.2,fxFbm(vec2(along*1.4,s*2.)+fxSeed+t*.6));
+   float trail=exp(-s*s*7.)*.3*(1.-smoothstep(0.,.5,k));
+   float i0=(strand*seg+trail)*fade*breakup*appear;
+   vec3 hot=mix(vec3(2.2,1.9,1.5),fxColor*1.6,smoothstep(0.,.35,k));
    float core=(1.-smoothstep(.07,.19,abs(s)))*(1.-smoothstep(.045,.21,age));
    emit=(hot*i0+vec3(3.,2.85,2.6)*core)*fxIntensity;
    alpha=i0*.12+core*.62;

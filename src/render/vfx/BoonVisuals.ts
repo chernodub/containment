@@ -551,39 +551,32 @@ export class BoonVisuals {
       q = this.batch;
     if (len < 0.001) return;
     const n = small ? 5 : radial ? (this.low ? 4 : 7) : Math.min(this.low ? 7 : 13, Math.ceil(len * 2) + 3);
-    const amp = Math.min(0.38, len * 0.12) * (this.calm ? 0.6 : 1);
+    const amp = Math.min(.46, len * .14) * (this.calm ? .6 : 1);
+    const pulse = this.calm ? .86 : .88 + .12 * Math.cos(16 * t + seed);
+    const width = small ? .076 : radial ? .164 : charged ? .24 : .189;
+    const brightness = fade * pulse;
     let a = x,
       h = source,
       c = z;
     for (let i = 1; i <= n; i++) {
-      const k = i / n,
-        jitter = noise(seed, i) * 2 - 1;
-      const shift = amp * Math.sin(k * Math.PI) * (jitter + 0.31 * Math.sin(seed + i * 9 + t * (this.calm ? 0 : 13)));
+      const jitter = noise(seed, i) * 2 - 1;
+      const k = i === n ? 1 : (i + .23 * jitter) / n;
+      const arch = 4 * k * (1 - k);
+      const shift = amp * arch * (jitter + .31 * Math.sin(seed + i * 9 + t * (this.calm ? 0 : 13)));
       const b = x + dx * k - (dz * shift) / len,
         d = z + dz * k + (dx * shift) / len;
-      const y = source + (end - source) * k + shift * 0.6 - (radial ? 0.68 * k : 0);
-      const width = small ? 0.059 : radial ? 0.127 * (1 - 0.68 * k) : charged ? .18 : .126;
-      q.line(a, h, c, b, y, d, width, arc, fade);
-      if (!small && !this.low && i < n) {
-        q.card(Cut.Glow, b, y, d, width * 1.36, width * 1.36, arc, fade * 0.56);
+      const y = source + (end - source) * k + arch * amp * .52 + shift * .38 - (radial ? .68 * k : 0);
+      const radius = width * (1 - (radial ? .66 : .24) * k);
+      q.line(a, h, c, b, y, d, radius, arc, brightness, -.34 * jitter, Cut.Discharge);
+      if (!small && !this.low && i < n && i % 2 === 1) {
+        q.card(Cut.Glow, b, y, d, radius * 2.2, radius * 2.2, arc, brightness * .84);
       }
       if (!small && !this.low && !radial && i % 3 === 2 && i < n) {
-        const f = ((jitter > 0 ? 1 : -1) * 0.38) / len;
-        const ex = b - dz * f + dx * 0.054,
-          ez = d + dx * f + dz * 0.054;
-        q.line(b, y, d, ex, y + 0.12, ez, 0.05, bolt, fade * 0.68);
-        q.line(
-          ex - dz * f * 0.48 + dx * 0.105,
-          y + 0.04,
-          ez + dx * f * 0.48 + dz * 0.105,
-          ex,
-          y + 0.12,
-          ez,
-          0.038,
-          arc,
-          fade * 0.79,
-          1,
-        );
+        const f = (jitter > 0 ? 1 : -1) * (.66 + .52 * Math.abs(jitter)) * amp / len;
+        const ex = b - dz * f + dx * .047, ez = d + dx * f + dz * .047;
+        q.line(b, y, d, ex, y + .12, ez, .079, arc, brightness * .72, jitter * .58, Cut.Discharge);
+        q.line(ex, y + .12, ez, ex - dz * f * .42 + dx * .093, y + .04, ez + dx * f * .42 + dz * .093,
+          .046, bolt, brightness * .46, -jitter * .52, Cut.Discharge);
       }
       a = b;
       h = y;
@@ -889,8 +882,9 @@ export class BoonVisuals {
     if (kind === 'arc' && r) {
       const n = this.low ? 5 : 8;
       for (let i = 0; i < n; i++) {
-        const a = seed + (i * tau) / n,
-          s = r * (0.75 + 0.25 * noise(seed, i));
+        const variation = noise(seed, i);
+        const a = seed + (i * tau + variation * 1.55) / n,
+          s = r * (.58 + .42 * variation);
         this.lightning(x, z, x + Math.cos(a) * s, z + Math.sin(a) * s, seed + i, t, fade, true);
       }
       q.card(Cut.Pearl, x, 0.86, z, 0.31 * fade, 0.31 * fade, bolt, fade);

@@ -117,7 +117,7 @@ export class EvolutionArt {
       phase = t * 5;
     switch (kind) {
       case 'wire':
-        if (to) q.line(x, 0.44, z, u, 0.44, v, 0.044, arc, 0.46 * fade);
+        if (to) q.line(x, .44, z, u, .44, v, .062, arc, .46 * fade, .32, Cut.Discharge);
         q.deck(Cut.Coil, x, z, 0.78, arc, 0.83 * fade, phase);
         q.card(Cut.Pearl, x, 1.14, z, 0.115, 0.115, plasma, fade);
         break;
@@ -267,7 +267,7 @@ export class EvolutionArt {
             k = i === n ? 0 : Math.sin(i * 17 + x + turn * t * 7) * Math.min(0.33, len * 0.09);
           const dx = x + (u - x) * d + nx * k,
             dz = z + (v - z) * d + nz * k;
-          q.line(px, 0.64, pz, dx, 0.64, dz, width, c, fade);
+          q.line(px, .64, pz, dx, .64, dz, width, c, fade, -k, Cut.Discharge);
           px = dx;
           pz = dz;
         }
@@ -327,7 +327,8 @@ export class EvolutionArt {
         c = bolt ? arc : hot,
         h = bolt ? 6 : 5 * (1 - t * t);
       q.deck(bolt ? Cut.Coil : Cut.Vortex, x, z, r, c, 0.74 * (bolt ? fade : 1), phase);
-      q.line(x + 0.65, h + 1.6, z + 0.23, x, 0.24 + (bolt ? 0 : h), z, 0.26, c, fade, 1);
+      if (bolt) q.line(x + .65, h + 1.6, z + .23, x, .24, z, .26, c, fade, -.68, Cut.Discharge);
+      else q.line(x + .65, h + 1.6, z + .23, x, .24 + h, z, .26, c, fade, 1);
       q.card(bolt ? Cut.Glow : Cut.Tongue, x, bolt ? 0.44 : h, z, 0.67, 1.22, c, fade, 0, phase);
       return;
     }
