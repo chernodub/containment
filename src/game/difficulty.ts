@@ -5,7 +5,7 @@ export type DifficultyId = 'story'|'standard'|'veteran';
 export const DIFFICULTIES = Object.freeze({
  story:Object.freeze({meleeTokens:2,rangedTokens:1,damage:.7,rest:1.05,windups:3,waves:1.25,elites:.7,pickups:.95,overdrive:1.15,lateWaves:1.9,lateElites:1,lateOverdrive:1,lateRest:.85,lateWindups:3,lateStagger:1,lateMovement:1}),
  standard:Object.freeze({meleeTokens:3,rangedTokens:2,damage:1,rest:.72,windups:4,waves:1.5,elites:1,pickups:.42,overdrive:1,lateWaves:2,lateElites:1,lateOverdrive:1,lateRest:.54,lateWindups:5,lateStagger:1,lateMovement:1,finalActArrivalSpacing:.52,finalActConcurrentBonus:3}),
- veteran:Object.freeze({meleeTokens:5,rangedTokens:3,damage:1.3,rest:.75,windups:4,waves:1.5,elites:1,pickups:.45,overdrive:1,lateWaves:2.5,lateElites:1,lateOverdrive:1,lateRest:.5,lateWindups:7,lateStagger:1,lateMovement:1}),
+ veteran:Object.freeze({meleeTokens:5,rangedTokens:3,damage:1.3,rest:.68,windups:4,waves:1.5,elites:1,pickups:.3,overdrive:1,lateWaves:2.5,lateElites:1,lateOverdrive:1,lateRest:.5,lateWindups:7,lateStagger:1,lateMovement:1.1}),
 });
 export function difficultyId(value:unknown):DifficultyId{return value==='story'||value==='veteran'?value:'standard';}
 
@@ -15,16 +15,33 @@ export function incomingDamageLimit(mode:DifficultyId,family:string):number {
  return Math.min(45,(base[family]??45)*(family==='spitter'?1:1.1)*(mode==='story'?.7:mode==='veteran'?1.3:1));
 }
 
-/**
- * Every reward is one pick, so a kit holds about three cards fewer than the rooms were tuned for, and most of that gap is early.
- * Enemy hits are scaled down to match instead of handing out a second pick. Depth is zero-based; the first room came before any pick.
- * Infinite loses only about two early picks and paces itself by time, so it takes one mild value throughout.
- */
-export function onePickRelief(depth:number,infinite=false):number { return infinite?.88:depth<1?1:depth<=8?.76:.82; }
+/** Each target takes the strongest triggered boon at full damage per window.
+ * Stacking several blasts on the same pack has diminishing returns. */
+export const BOON_WINDOW_MS = 1000;
+export const EXPEDITION_BOONS = Object.freeze({
+ story: Object.freeze({overlapDamage:1, passiveCharge:1}),
+ standard: Object.freeze({overlapDamage:.6, passiveCharge:.5}),
+ veteran: Object.freeze({overlapDamage:.3, passiveCharge:.25}),
+});
 
-/** Depth is zero-based. Veteran and legacy expeditions retain the original step. */
+/** One pick per reward leaves the biggest gap in the opening kit. Veteran
+ * sheds that protection over several rooms, through the first interlock. */
+export function onePickRelief(depth:number, infinite:boolean, mode:DifficultyId):number {
+ if(infinite)return .88;
+ if(depth<1)return 1;
+ if(mode==='veteran'&&depth>=4){
+  if(depth<=8)return .88;
+  return .9 + .1*latePressureProgress(depth,mode,true);
+ }
+ if(depth<=8)return .76;
+ return mode==='standard'?.9:.82;
+}
+
+/** Depth is zero-based. Stagger the surge after Transmission Chamber so
+ * damage, melee pressure and wave size do not all jump at once. */
 export function latePressureProgress(depth: number, mode: DifficultyId, authored: boolean): number {
  if (depth < 10) return 0;
- if (!authored || mode === 'veteran') return 1;
+ if (!authored) return 1;
+ if (mode === 'veteran') return Math.min(1, (depth - 7) / 5);
  return Math.min(1, (depth - 9) / (mode === 'story' ? 3 : 5));
 }

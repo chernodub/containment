@@ -1,3 +1,4 @@
+import { BOON_WINDOW_MS } from '../difficulty';
 import {BOSS_BODIES,guardianRadius,guardianMeleeShape} from './bossDefinitions';
 import type {EnemyRole} from '../waves/authoredEncounters';
 import {ENEMY_ATTACK_SHAPES} from './attackShapes';
@@ -202,6 +203,7 @@ type EnemyState = {withdrawing?:true;withdrawalCancelled?:true;lessonDamageScale
   readyBehaviour?: ReadyBehaviour;
   windupOriginX?: number;
   windupOriginY?: number;
+  boonWindow?: { untilMs: number; peak: number };
   commitmentDeniedAt?: number;
   feintMs?: number;
   braceMs?: number;
@@ -675,6 +677,7 @@ export class EnemySystem {
     knockback?: Readonly<{ x: number; y: number }>,
     weaponHit=false,
     rigHit=false,
+    boonOverlapDamage=1,
   ): DamageResult {
     this.#cachedSnapshot=null;
     const enemy = Number.isSafeInteger(id) ? this.#enemies.get(id) : undefined;
@@ -682,6 +685,18 @@ export class EnemySystem {
       return this.#damageResult(false, 0, 0, false, { x: 0, y: 0 }, []);
     }
 
+    // Each enemy takes the peak plus a fraction of all other hits in the
+    // window. Only discount the overlap so a small hit cannot waste a blast.
+    if (boonOverlapDamage < 1) {
+      const window = enemy.boonWindow ??= { untilMs: 0, peak: 0 };
+      if (this.#readyTimeMs >= window.untilMs) {
+        window.untilMs = this.#readyTimeMs + BOON_WINDOW_MS;
+        window.peak = 0;
+      }
+      const overlap = Math.min(amount, window.peak);
+      window.peak = Math.max(amount, window.peak);
+      amount -= overlap * (1 - boonOverlapDamage);
+    }
     const absorbedByArmor = Math.min(enemy.armor, amount);
     enemy.armor -= absorbedByArmor;
     const healthDamage = Math.min(enemy.health, amount - absorbedByArmor);
