@@ -54,8 +54,9 @@ export class AbilityPriorityMask {
   readonly texture = new T.DataTexture(this.pixels, this.width, this.height, T.RedFormat);
   private readonly raster = new Uint8Array(this.pixels.length);
   private readonly edgeDistanceSquared = new Float64Array(this.width);
-  private readonly crossings: number[] = [];
   private readonly polygon = new Float32Array(68);
+  // Each edge can cross a scanline at most once.
+  private readonly crossings = new Float64Array(this.polygon.length / 2);
   private hasDanger = false;
   private hasMask = false;
   private readonly point = new T.Vector3();
@@ -191,13 +192,23 @@ export class AbilityPriorityMask {
     const crossings = this.crossings;
     for (let y = y0; y < y1; y++) {
       const row = y + .5;
-      crossings.length = 0;
+      let crossingCount = 0;
       this.edgeDistanceSquared.fill(extent ** 2, x0, x1);
       for (let i = 0, j = count - 1; i < count; j = i++) {
         const ax = this.polygon[j * 2], ay = this.polygon[j * 2 + 1];
         const bx = this.polygon[i * 2], by = this.polygon[i * 2 + 1];
         const dx = bx - ax, dy = by - ay;
-        if ((ay > row) !== (by > row)) crossings.push(ax + (row - ay) * dx / dy);
+        if ((ay > row) !== (by > row)) {
+          // Usually a pair. Keep the intersections ordered as they arrive
+          // so even a wide cone needs no scratch array or per-row sort.
+          const x = ax + (row - ay) * dx / dy;
+          let k = crossingCount++;
+          while (k > 0 && crossings[k - 1] > x) {
+            crossings[k] = crossings[k - 1];
+            k--;
+          }
+          crossings[k] = x;
+        }
         if (row < Math.min(ay, by) - extent || row > Math.max(ay, by) + extent) continue;
         const start = Math.max(x0, Math.floor(Math.min(ax, bx) - extent));
         const end = Math.min(x1, Math.ceil(Math.max(ax, bx) + extent));
@@ -210,10 +221,9 @@ export class AbilityPriorityMask {
           this.edgeDistanceSquared[x] = Math.min(this.edgeDistanceSquared[x], distanceSquared);
         }
       }
-      crossings.sort((a, b) => a - b);
       let crossing = 0;
       for (let x = x0; x < x1; x++) {
-        while (crossing < crossings.length && crossings[crossing] <= x + .5) crossing++;
+        while (crossing < crossingCount && crossings[crossing] <= x + .5) crossing++;
         const distance = Math.sqrt(this.edgeDistanceSquared[x]);
         const signed = crossing % 2 ? distance : -distance;
         this.writeDistance(x, y, Math.max(signed, Math.min(.01, signed + shoulder)));

@@ -1045,9 +1045,20 @@ export class DepthRenderer {
   // M9: preferences scale secondary motion; authoritative roots remain snapshot-owned.
   this.player.setMotionOptions?.(Math.min(this.options.screenShake,this.options.flashIntensity),!!this.motionQuery?.matches);this.player.setDead?.(combat.dead);
   if(!combat.dead){this.ragdolls.remove(-2147483648);this.marineDeathStarted=false;}
-  let closeEnemies=0;
-  if(!menu && !combat.dead) for(const enemy of enemies){
-   if(enemy.health>0 && (enemy.x-p.x)**2+(enemy.y-p.y)**2 <= (4*UNIT)**2 && ++closeEnemies===3)break;
+  // Read the frozen snapshot once for crowd lighting, the nearest four
+  // full-detail actors and the first striker in simulation order.
+  let closeEnemies=0, striker:typeof enemies[number]|undefined;
+  const distances=this.lodDistances;
+  distances.fill(Infinity);
+  for(let index=0;index<enemies.length;index++){
+   const e=enemies[index],d=(e.x-p.x)**2+(e.y-p.y)**2;
+   if(!menu&&!combat.dead&&e.health>0&&d<=(4*UNIT)**2)closeEnemies++;
+   if(!striker&&e.type==='crawler'&&(e.meleePhase==='strike'||e.meleePhase==='recovery'&&e.meleeProgress<.75))striker=e;
+   if(d<distances[3]){
+    let i=3;
+    while(i>0&&d<distances[i-1]){distances[i]=distances[i-1];i--;}
+    distances[i]=d;
+   }
   }
   this.crowdRim+=((closeEnemies>=3?1:0)-this.crowdRim)*(1-Math.exp(-dt*12));
   this.player.setCrowdRim?.(this.crowdRim);
@@ -1063,25 +1074,22 @@ export class DepthRenderer {
   }
   this.lighting.setMenu?.(menu);
   const syncFixtures=this.lighting.setPlayer(menu?TITLE_STAGE.marine.x:p.x/UNIT,menu?TITLE_STAGE.marine.z:p.y/UNIT,menu?TITLE_STAGE.marine.angle:p.angle,dt);
-  const active=this.activeActorIds;active.clear();
   this.actorPoseFrustum.setFromProjectionMatrix(this.actorPoseMatrix.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse));
   // M10: borrow this settled frustum for warning GPU instances only.
   this.effects.setWarningFrustum(this.actorPoseFrustum);
-  // PERF13: keep the nearest four and all close silhouettes at authored detail.
-  this.lodDistances.fill(Infinity);for(const e of enemies){const d=(e.x-p.x)**2+(e.y-p.y)**2;for(let i=0;i<4;i++)if(d<this.lodDistances[i]){for(let j=3;j>i;j--)this.lodDistances[j]=this.lodDistances[j-1];this.lodDistances[i]=d;break;}}
   // E10: contact-only actor pool changes do not invalidate the static architecture atlas.
   let queuedBite=-1;
-  const striker=enemies.find(e=>e.type==='crawler' && (e.meleePhase==='strike'||e.meleePhase==='recovery' && e.meleeProgress<.75));
   if(striker){
    let nearest=Infinity;
-   for(const e of enemies){
+   for(let index=0;index<enemies.length;index++){
+    const e=enemies[index];
     if(e.type!=='crawler'||e.meleePhase!=='approach'||e.engagement!=='waiting')continue;
     const distance=(striker.x-e.x)**2+(striker.y-e.y)**2;
     if(distance<(striker.radius+e.radius+UNIT)**2 && distance<nearest){nearest=distance;queuedBite=e.id;}
    }
   }
-  for(const e of enemies){
-   active.add(e.id);
+  for(let index=0;index<enemies.length;index++){
+   const e=enemies[index];
    let model=this.currentEnemyModel(e.id,!!e.pod,e.champion);
    if(!model){
     model=this.actorPool.take(e.pod?'brood-pod':e.type,e.elite,e.champion);
@@ -1113,13 +1121,34 @@ export class DepthRenderer {
    }
    if(e.type==='crawler')model.setQueuedBite?.(e.id===queuedBite);
    model.setAttackState?.(e.meleePhase,e.meleeProgress,e.meleeAngle,e.meleeShape);this.actorPoseBounds.center.set(position.x/UNIT,model.height*.5,position.y/UNIT);this.actorPoseBounds.radius=Math.hypot(model.height*.6,e.radius/UNIT*1.35)+.4+/* C10: footprint-scaled presentation travel culling. */ ((e.type==='stalker'||e.type==='crawler')&&e.meleePhase!=='approach'?e.meleeShape.range/UNIT:0);model.root.userData.perf13CullRadius=this.actorPoseBounds.radius;model.setMotionVisible?.(this.actorPoseFrustum.intersectsSphere(this.actorPoseBounds),e.engagement==='waiting'&&e.meleePhase==='approach'&&!status.chilled&&!status.burning&&!status.poisoned&&!status.frozen&&!status.shocked);this.playerVelocity.x=e.velocityX;this.playerVelocity.y=e.velocityY;const pose=this.pincerPresentation.retreatPose(model,game,e,UNIT,enemyMotionAim(e,p),Math.hypot(e.velocityX,e.velocityY)>2?1:.12,this.playerVelocity);model.animate(this.time+e.id,pose.stride,pose.angle,0,0,this.playerVelocity);this.pincerPresentation.bossPose(model,e,game,UNIT);setActorLOD(model.root,!e.pod&&!e.elite&&!e.champion&&(this.actorLODStudy==='low'||this.actorLODStudy!=='full'&&(e.x-p.x)**2+(e.y-p.y)**2>Math.max((3*UNIT)**2,this.lodDistances[3])));}
-  for(const [id,model]of this.actors)if(!active.has(id)){this.pincerPresentation.releaseActor(model);this.actorPool.release(model);this.actors.delete(id);}
+  // Every unique snapshot ID now has an actor, including replacements.
+  // Only rebuild the membership set when the map contains extra actors.
+  if(this.actors.size>enemies.length){
+   const active=this.activeActorIds;
+   active.clear();
+   for(const e of enemies)active.add(e.id);
+   for(const [id,model] of this.actors)if(!active.has(id)){
+    this.pincerPresentation.releaseActor(model);
+    this.actorPool.release(model);
+    this.actors.delete(id);
+   }
+  }
   for(const [id,pips] of this.hitPips)if(pips.until<=this.time)this.hitPips.delete(id);
-  let healthCount=0;for(const e of enemies){if(healthCount===128)break;if(blackout&&Math.hypot(e.x-p.x,e.y-p.y)>CONDITION_LIGHT_RADIUS)continue;const bar=this.healthEntries[healthCount++];const position=this.motion.enemy(e);bar.x=position.x/UNIT;bar.z=position.y/UNIT;bar.height=this.actors.get(e.id)?.height??1;bar.health=e.health;bar.maxHealth=e.maxHealth;bar.elite=e.elite||!!e.champion;bar.armor=e.armor;bar.maxArmor=e.maxArmor;
+  let healthCount=0;
+  for(let index=0;index<enemies.length&&healthCount<128;index++){
+   const e=enemies[index];
+   if(blackout&&Math.hypot(e.x-p.x,e.y-p.y)>CONDITION_LIGHT_RADIUS)continue;
+   const bar=this.healthEntries[healthCount++],position=this.motion.enemy(e),actor=this.actors.get(e.id);
+   bar.x=position.x/UNIT;bar.z=position.y/UNIT;bar.height=actor?.height??1;
+   bar.health=e.health;bar.maxHealth=e.maxHealth;bar.elite=e.elite||!!e.champion;
+   bar.armor=e.armor;bar.maxArmor=e.maxArmor;
    const impact=this.hitPips.get(e.id);
    bar.hits=impact?.count;
    bar.loss=impact?.loss&&impact.at!==undefined?impact.loss*(1-T.MathUtils.smoothstep(this.time-impact.at,.06,.265)):0;
-   this.actors.get(e.id)?.setPlateOpen?.(e.maxArmor>0?Math.floor(3*(1-e.armor/e.maxArmor))/3:0);bar.status=this.actors.get(e.id)?.root.userData.visualStatus;}for(const n of game.boss.snapshot.nests){if(healthCount===128)break;const bar=this.healthEntries[healthCount++];bar.x=n.x/UNIT;bar.z=n.y/UNIT;bar.height=1.35;bar.health=n.health;bar.maxHealth=n.maxHealth;bar.elite=false;bar.loss=bar.armor=bar.maxArmor=0;bar.hits=undefined;bar.status=undefined;}for(let i=healthCount;i<128;i++)this.healthEntries[i].health=0;
+   actor?.setPlateOpen?.(e.maxArmor>0?Math.floor(3*(1-e.armor/e.maxArmor))/3:0);
+   bar.status=actor?.root.userData.visualStatus;
+  }
+  for(const n of game.boss.snapshot.nests){if(healthCount===128)break;const bar=this.healthEntries[healthCount++];bar.x=n.x/UNIT;bar.z=n.y/UNIT;bar.height=1.35;bar.health=n.health;bar.maxHealth=n.maxHealth;bar.elite=false;bar.loss=bar.armor=bar.maxArmor=0;bar.hits=undefined;bar.status=undefined;}for(let i=healthCount;i<128;i++)this.healthEntries[i].health=0;
   this.menuActors.visible=menu;
   if(menu){this.menuMarine.root.position.set(TITLE_STAGE.marine.x,0,TITLE_STAGE.marine.z);this.menuAlien.root.position.set(TITLE_STAGE.creature.x,0,TITLE_STAGE.creature.z);this.menuMarine.animate(this.time,0,TITLE_STAGE.marine.angle);this.menuThreatClock=this.motionQuery?.matches?0:this.menuThreatClock+dt;if(this.menuThreatClock>5.5){this.menuAlien.attack?.();this.menuThreatClock=0;}this.menuAlien.animate(this.time,.12,TITLE_STAGE.creature.angle);}else this.menuThreatClock=0;
   this.lastMenu=menu;
@@ -1148,7 +1177,8 @@ export class DepthRenderer {
    this.contacts.add(p.x/UNIT,p.y/UNIT,.45);
    if(this.queen)this.contacts.add(q.x/UNIT,q.y/UNIT,1.95);
    for(const n of q.nests)this.contacts.add(n.x/UNIT,n.y/UNIT,.7);
-   for(const e of enemies){
+   for(let index=0;index<enemies.length;index++){
+    const e=enemies[index];
     const attacking=e.windupMs>0||(e.broodRemainingMs??0)>0||e.meleePhase==='windup'||e.meleePhase==='strike'||e.chargeMs>0;
     const contact=blackout&&e.health>0&&(attacking||Math.hypot(e.x-p.x,e.y-p.y)<=6*UNIT);
     const shooter=e.type==='spitter'&&!e.pod&&e.windupMs>0&&e.pendingAttack==='spit';
@@ -1159,7 +1189,9 @@ export class DepthRenderer {
    }
    for(const c of this.corpses)this.contacts.add(c.x,c.y,.45);
    // Append small palm shadows after all body and threat indicators.
-   for(const e of enemies)if(e.type==='brute' && !blackout){
+   if(!blackout)for(let index=0;index<enemies.length;index++){
+    const e=enemies[index];
+    if(e.type!=='brute')continue;
     const palms=this.actors.get(e.id)?.root.userData.heavyPalmContacts;
     if(palms)for(const palm of palms)if(palm.held)
      this.contacts.add(palm.anchor.x,palm.anchor.z,e.radius/UNIT*.24,4);
@@ -1170,7 +1202,16 @@ export class DepthRenderer {
   this.atmosphere.update(dt,this.camera);this.backdrop?.update(dt,this.focus);this.arena?.update(dt,this.options.flashIntensity,!!this.motionQuery?.matches);updateExitSignal(this.exit,this.time,game.escortExitOpen||game.status==='reward'||game.status==='route',!!this.motionQuery?.matches);if(this.atmosphere?.root)this.atmosphere.root.visible=!menu&&this.tier==='high'&&this.options.atmosphere;
   this.heatClock+=dt;if(this.heatClock>1.5&&this.tier==='high'&&this.options.atmosphere&&this.options.distortion&&!this.motionQuery?.matches){this.heatClock=0;if(this.roomEnvironment==='engineering'||this.roomEnvironment==='reactor'||this.roomEnvironment==='cryogenics'){const fixture=this.lighting.fixtures[0],core=game.node.templateId==='overload-floor'?this.lighting.staging:null;this.post.distortion.heat(core?.coreX??fixture.position.x,core?.coreZ??fixture.position.z,core?2.4:3,core?.0024:this.roomEnvironment==='cryogenics'?-.0006:.0012,2.5);}}
   // Age the shared pool before refreshing every continuously attached source.
-  if(this.tier==='high'&&this.options.dynamicLights)for(const e of enemies){const status=this.actors.get(e.id)?.root.userData.visualStatus;if(status&&(status.burning||status.frozen||status.poisoned)){const light=this.attachedLight;light.x=e.x/UNIT;light.z=e.y/UNIT;light.color=status.burning?0xff7a2e:status.poisoned?0x9dff5a:0x7fd6ff;light.intensity=status.burning?2:1.1;light.priority=1;this.lighting.pool.attach(e.id,light);}}
+  if(this.tier==='high'&&this.options.dynamicLights)for(let index=0;index<enemies.length;index++){
+   const e=enemies[index],status=this.actors.get(e.id)?.root.userData.visualStatus;
+   if(status&&(status.burning||status.frozen||status.poisoned)){
+    const light=this.attachedLight;
+    light.x=e.x/UNIT;light.z=e.y/UNIT;
+    light.color=status.burning?0xff7a2e:status.poisoned?0x9dff5a:0x7fd6ff;
+    light.intensity=status.burning?2:1.1;light.priority=1;
+    this.lighting.pool.attach(e.id,light);
+   }
+  }
   this.effects.syncEnemyWarnings(enemies,game.geometry,game,this.strikePosition);
   if(blackout)this.effects.forEachShooterPriority((x,y,z,angle,id)=>{
    this.lighting.pool.attach(`hostile-windup-${id}`,{x:x+Math.cos(angle)*.2,y:y+.22,z:z+Math.sin(angle)*.2,color:0xb85234,intensity:1.0,distance:1.6,duration:.08,priority:4});
@@ -1222,10 +1263,10 @@ export class DepthRenderer {
   this.effects.update(deathDt,this.camera,game.bullets,p.x/UNIT,p.y/UNIT,p.radius/UNIT,enemies,this.actorPosition,this.strikePosition,hud.viewport,menu?undefined:game);
   // The previous owner keeps tracking its own socket while its claw glow fades out.
   const strikeOwner=this.effects.strikeOwner,fadingStrike=this.fadingStrikeOwner;
-  for(const [id,actor] of this.actors){
+  this.actors.forEach((actor,id)=>{
    const owner=id===strikeOwner,point=owner||id===fadingStrike?this.strikePosition(id):undefined;
    actor.strikeLight?.(point,owner?this.effects.strikeStrength:0,deathDt);
-  }
+  });
   if(strikeOwner>=0)this.fadingStrikeOwner=strikeOwner;
   if(this.graphicsAblation==='floorResidues'){
    this.effects.showFloorDecals(false);
@@ -1247,7 +1288,8 @@ export class DepthRenderer {
   const cameraLayerMask=this.camera.layers.mask,autoClear=this.renderer.autoClear;this.camera.layers.set(menu?CINEMATIC_LAYER:0);
   // WARN16 uses the existing ink composite and the actor IDs in its opaque buffer.
   this.post.beginCombatOutlines();
-  if(!menu&&this.graphicsAblation!=='silhouette')for(const enemy of enemies){
+  if(!menu&&this.graphicsAblation!=='silhouette')for(let index=0;index<enemies.length;index++){
+   const enemy=enemies[index];
    // Small bodies inherit the same exclusive owner as the contact stroke.
    if(enemy.type!=='brute' && enemy.id!==this.effects.strikeOwner)continue;
    if(enemy.champion==='warden'||enemy.health<=0||!(enemy.windupMs>0||enemy.chargeMs>0||enemy.meleeOrder===1||enemy.meleePhase==='strike'))continue;
