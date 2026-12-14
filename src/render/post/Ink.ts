@@ -56,20 +56,40 @@ void actorInk(vec2 uv, uvec2 center, out float edge, out float crease) {
  }
 }
 
-// The geometry buffer uses nearest filtering. When the four axial depth
-// taps hit the crease texels too, unchanged normals rule out a crease.
+// The depth and normal must describe the one-pixel crease probe. Its
+// screen position still matters even when a wider edge probe hits the
+// same texel, since viewPosition reconstructs the ray through that point.
+void majorCrease(vec2 q, float depth, vec3 p, vec3 normal, vec2 encodedNormal, float strength, inout float crease) {
+ vec3 neighborNormal=inkNormal(encodedNormal);
+ float bend=1.0-dot(normal,neighborNormal);
+ if(bend<=.24)return;
+ vec3 delta=viewPosition(q,depth)-p;
+ float plane=dot(delta,normal);
+ float major=smoothstep(.24,.52,bend)*smoothstep(.0025,.012,abs(plane));
+ if(inkWear>.5){
+  vec3 inkUp=vec3(cameraWorld[0][1],cameraWorld[1][1],cameraWorld[2][1]);
+  float wearSide=inkWear*step(plane,-.0015)*step(dot(neighborNormal,inkUp)+.15,dot(normal,inkUp));
+  if(wearSide>.5){inkWearLine=max(inkWearLine,major*strength);return;}
+ }
+ crease=max(crease,major*strength);
+}
+
 void architectureInk(vec2 uv, vec3 p, vec4 center, float mode, float strength, out float edge, out float crease) {
  center.w=2.;
  edge=crease=0.;
  float width=inkStyle.y;
- bool normalChange=false;
+ // Both buffers use nearest filtering. A center within .125 texel of
+ // the texel center and an offset difference of at most .25 texel
+ // leave a margin even with distortion, clamping or upscaling.
+ vec2 fromCenter=abs(fract(uv/inkPixel)-.5);
+ bool sharedTaps=width>=.75 && width<=1.25 && all(lessThan(fromCenter,vec2(.125)));
  vec3 normal=vec3(0.0,0.0,1.0);if(mode>1.5)normal=inkNormal(center.xy);
  for(int i=0;i<8;i++) {
   float a=float(i)*.7853981634;
-  vec2 offset=vec2(cos(a),sin(a))*inkPixel*width;
-  vec2 q=clamp(uv+offset,inkPixel,1.0-inkPixel);
+  vec2 axis=vec2(cos(a),sin(a))*inkPixel;
+  vec2 q=clamp(uv+axis*width,inkPixel,1.0-inkPixel);
   vec4 neighbor=texture2D(tGeometry,q);
-  normalChange=normalChange || ((i&1)==0 && neighbor.xy!=center.xy);
+  bool sameSurface=abs(neighbor.z*255.-center.z)<.5 && abs(neighbor.w*255.-center.w)<.5;
   neighbor.z*=255.0;
   neighbor.w=float(uint(neighbor.w*255.0+.5)&7u);
   float different=step(.5,abs(center.z-neighbor.z));
@@ -82,6 +102,9 @@ void architectureInk(vec2 uv, vec3 p, vec4 center, float mode, float strength, o
    continue;
   }
   vec3 delta=viewPosition(q,d)-p;
+  if(sharedTaps && (i&1)==0 && strength>.01 && sameSurface && neighbor.xy!=center.xy) {
+   majorCrease(clamp(uv+axis,inkPixel,1.-inkPixel),d,p,normal,neighbor.xy,strength,crease);
+  }
   float depthEdge=smoothstep(.10,.25,abs(delta.z));
   float graphicDepth=smoothstep(.02,.065,abs(delta.z))*smoothstep(.006,.018,abs(dot(delta,normal)));
   depthEdge=mix(depthEdge,graphicDepth,strength);
@@ -92,29 +115,13 @@ void architectureInk(vec2 uv, vec3 p, vec4 center, float mode, float strength, o
    crease=max(crease,smoothstep(.22,.55,bend)*smoothstep(.007,.04,plane)*(1.0-strength));
   }
  }
- // Stay well inside the half-texel boundary even with distortion, clamping
- // or upscaling. The two offsets differ by at most .25 texel here.
- vec2 fromCenter=abs(fract(uv/inkPixel)-.5);
- bool sharedTaps=width>=.75 && width<=1.25 && all(lessThan(fromCenter,vec2(.125)));
- if(mode>1.5&&strength>.01 && (normalChange || !sharedTaps)) {
+ // Off-center samples and wider styles need separate crease lookups.
+ if(mode>1.5&&strength>.01 && !sharedTaps) {
   for(int i=0;i<4;i++) {
    float a=float(i)*1.5707963268;vec2 q=clamp(uv+vec2(cos(a),sin(a))*inkPixel,inkPixel,1.0-inkPixel);
    vec4 neighbor=texture2D(tGeometry,q);neighbor.zw*=255.0;
-   if(abs(neighbor.z-center.z)<.5&&abs(neighbor.w-center.w)<.5) {
-    // Coplanar samples and shallow bends have exactly zero major crease.
-    if(neighbor.xy==center.xy)continue;
-    vec3 neighborNormal=inkNormal(neighbor.xy);
-    float bend=1.0-dot(normal,neighborNormal);
-    if(bend<=.24)continue;
-    vec3 delta=viewPosition(q,texture2D(tDepth,q).x)-p;
-    float major=smoothstep(.24,.52,bend)*smoothstep(.0025,.012,abs(dot(delta,normal)));
-    if(inkWear>.5){
-    vec3 inkUp=vec3(cameraWorld[0][1],cameraWorld[1][1],cameraWorld[2][1]);
-    float wearSide=inkWear*step(1.5,center.w)*step(center.w,2.5)*step(dot(delta,normal),-.0015)
-     *step(dot(neighborNormal,inkUp)+.15,dot(normal,inkUp));
-    if(wearSide>.5){inkWearLine=max(inkWearLine,major*strength);continue;}
-    }
-    crease=max(crease,major*strength);
+   if(abs(neighbor.z-center.z)<.5 && abs(neighbor.w-center.w)<.5 && neighbor.xy!=center.xy) {
+    majorCrease(q,texture2D(tDepth,q).x,p,normal,neighbor.xy,strength,crease);
    }
   }
  }
@@ -125,19 +132,26 @@ float inkCoverage(vec2 uv, float depth, vec4 center) {
  inkWearLine=0.0;
  uvec2 ids=uvec2(center.zw+.5);
  uint kind=ids.y&7u;
- if(kind<2u || kind==7u || ids.x==0u)return 0.;
+ bool outlined=kind>=2u && kind<7u && ids.x!=0u;
  bool actor=kind>2u;
- vec3 p=viewPosition(uv,depth);
+ vec3 p=vec3(0.);
  float edge=0.,crease=0.;
- if(actor)actorInk(uv,ids,edge,crease);
- // The default bold pass uses only graphic depth and major creases.
- // Give the compiler constants for all eight taps without another program.
- else if(inkMode==2. && inkStrength==1.)architectureInk(uv,p,center,2.,1.,edge,crease);
- else architectureInk(uv,p,center,inkMode,inkStrength,edge,crease);
+ if(outlined) {
+  p=viewPosition(uv,depth);
+  if(actor)actorInk(uv,ids,edge,crease);
+  // The default bold pass uses only graphic depth and major creases.
+  // Give the compiler constants for all eight taps without another program.
+  else if(inkMode==2. && inkStrength==1.)architectureInk(uv,p,center,2.,1.,edge,crease);
+  else architectureInk(uv,p,center,inkMode,inkStrength,edge,crease);
+ }
+ // Take the derivative across the entire quad. Returning earlier leaves
+ // adjacent room edges sampling undefined values at uninked pixels.
+ float edgeWidth=fwidth(edge);
+ if(!outlined)return 0.;
  // Pixel-space geometry edges fade only into actual depth haze.
  float haze=1.0-smoothstep(35.0,80.0,-p.z)*.65;
  if(inkWearLine>0.0)inkWearLine*=smoothstep(.34,.58,inkWearNoise((cameraWorld*vec4(p,1.0)).xyz))*haze;
- if(!actor)edge*=1.0-.18*inkStrength*clamp(fwidth(edge),0.0,1.0);
+ if(!actor)edge*=1.0-.18*inkStrength*clamp(edgeWidth,0.0,1.0);
  return max(edge,crease*inkStyle.w)*haze*inkStyle.z;
 }
 `;
@@ -147,10 +161,9 @@ export const inkComposite = /* glsl */ `
   float line=inkCoverage(uv,centerDepth,actorGeometry);
   // A worn lip can catch light even where it replaces the dark contour.
   if(line>0. || inkWearLine>0.) {
-   float kind=mod(floor(actorGeometry.w+.5),8.0);
    // Hot effects stay above ink; the line inherits a restrained local light tint.
    float hotYield=1.0-smoothstep(1.1,2.4,max(color.r,max(color.g,color.b)));
-   line*=kind==3.0?1.0:mix(hotYield,1.0,inkStrength*step(2.5,kind));
+   line*=actorClass==3.0?1.0:mix(hotYield,1.0,inkStrength*step(2.5,actorClass));
    vec3 neutralInk=min(color*.18,vec3(.006,.008,.011)+min(color,vec3(.5))*.04);
    vec3 boldInk=min(color*.20,vec3(.010,.011,.012)+shadowTint*.0015+min(color,vec3(.5))*.006);
    vec3 contour=mix(neutralInk,boldInk,inkStrength);

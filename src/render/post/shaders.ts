@@ -160,11 +160,12 @@ void main() {
       color.r += finiteHdrChannel(texture2D(tScene, uv + fringe).r)-sharpColor.r;
       color.b += finiteHdrChannel(texture2D(tScene, uv - fringe).b)-sharpColor.b;
     }
-    // Restrained unsharp mask in HDR: preserve fine industrial surface edges.
-    vec3 average = (finiteHdr(texture2D(tScene, uv + vec2(invSize.x, 0.0)).rgb)
-      + finiteHdr(texture2D(tScene, uv - vec2(invSize.x, 0.0)).rgb)
-      + finiteHdr(texture2D(tScene, uv + vec2(0.0, invSize.y)).rgb)
-      + finiteHdr(texture2D(tScene, uv - vec2(0.0, invSize.y)).rgb)) * 0.25;
+    // The HDR target has a single level. Offset the filtered lookup by
+    // exactly one texel while preserving the distorted UV's fractional part.
+    vec3 average = (finiteHdr(textureLodOffset(tScene, uv, 0., ivec2( 1, 0)).rgb)
+      + finiteHdr(textureLodOffset(tScene, uv, 0., ivec2(-1, 0)).rgb)
+      + finiteHdr(textureLodOffset(tScene, uv, 0., ivec2( 0, 1)).rgb)
+      + finiteHdr(textureLodOffset(tScene, uv, 0., ivec2( 0,-1)).rgb)) * 0.25;
     color = max(color + clamp(color - average, -0.12, 0.12) * 0.09, 0.0);
   }
   if (aoEnabled > 0.5) {
@@ -184,6 +185,8 @@ void main() {
       color = mix(color, fogColor * 0.36, haze);
     }
   }
+  uint packedClass=uint(actorGeometry.w+.5);
+  float actorClass=float(packedClass&7u);
 ${inkComposite}
   color = max((color + lift) * gain, 0.0);
   color *= 1.0 + abilityPresentation.x * 2.4;
@@ -195,8 +198,6 @@ ${inkComposite}
   color = useAgX > 0.5 ? AgXToneMapping(color) : ACESFilmicToneMapping(color);
   float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
   color = mix(vec3(luminance), color, saturation);
-  float packedClass=floor(actorGeometry.w+.5);
-  float actorClass=mod(packedClass,8.0);
   // Restore combustion chroma lost in the filmic shoulder. Only colored flame
   // texels in the live fan qualify; the white core and inked actors keep their grade.
   if(flameGrade.z>0. && actorClass<2.5 && sharpColor.r>.23){
@@ -236,7 +237,7 @@ ${inkComposite}
   }
   // Roll graded creature highlights into a shoulder without crushing shadows.
   if(actorClass>=4.0 && actorClass<=6.0){
-    float region=floor(packedClass/8.0);
+    float region=float(packedClass>>3u);
     float value=dot(color,vec3(.2126,.7152,.0722));
     // Grade the final shadow as well as the paint. Room lift can push a
     // channel below zero on a nearly black shell, yielding saturated blue ink.
