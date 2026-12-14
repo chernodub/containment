@@ -16,7 +16,7 @@ export type StaticRoomBatchStats = Readonly<{
 type Bucket = { material: T.Material; meshes: T.Mesh[] };
 
 // These constructor-owned groups contain only rigid procedural ship fittings.
-// Loaded/lazy owners, exit signals, live fixtures and other authored roots keep
+// Asset owners, exit signals, live fixtures and other authored roots keep
 // their existing hierarchy and lifecycle boundaries.
 const rigidEquipmentOwners = new Set([
   'l8-equipment', 'armory-carousel-and-issue-bay',

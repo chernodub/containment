@@ -50,6 +50,8 @@ const decks: Partial<Record<RoomTemplate['id'], Deck>> = {
   },
 };
 
+export const infiniteDeckIds = Object.keys(decks) as RoomTemplate['id'][];
+
 export function infiniteDeck(t: RoomTemplate): Deck {
   const scheme = decks[t.id];
   if (!scheme) throw new Error('Missing arena kit for ' + t.id);

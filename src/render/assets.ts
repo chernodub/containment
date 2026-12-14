@@ -3,7 +3,7 @@ import {extractActorLODs} from './ActorLOD';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import * as T from 'three';
 import {loadAuthoredMotion} from './motion/MotionAssets';
-const initDeathPhysics=()=>import('./DeathRagdolls').then(module=>module.initDeathPhysics());
+import {initDeathPhysics} from './DeathRagdolls';
 import {GLTFLoader,type GLTF} from 'three/addons/loaders/GLTFLoader.js';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
@@ -44,9 +44,9 @@ export function registerAsset(name:AssetName,asset:GLTF){
  finishLOD();
  templates.set(name,asset);
 }
-export async function preloadAssets(progress:(fraction:number)=>void=()=>{},initializePhysics:()=>Promise<void>=initDeathPhysics,renderer?:T.WebGLRenderer){
+export async function preloadAssets(progress:(fraction:number)=>void=()=>{},renderer?:T.WebGLRenderer){
  // Physics is optional presentation. Asset loading must survive WASM failure.
- try{await initializePhysics();}catch{/* Frozen-pose toss remains available. */}
+ const physics=initDeathPhysics().catch(()=>{/* Frozen-pose toss remains available. */});
  const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);let completed=0;
  const compressed=renderer&&['WEBGL_compressed_texture_astc','WEBGL_compressed_texture_etc','WEBGL_compressed_texture_s3tc','EXT_texture_compression_bptc'].some(name=>renderer.extensions.has(name));
  const ktx=compressed?new KTX2Loader().setTranscoderPath(`${import.meta.env.BASE_URL}assets/basis/`).setWorkerLimit(2).detectSupport(renderer):undefined;
@@ -54,6 +54,7 @@ export async function preloadAssets(progress:(fraction:number)=>void=()=>{},init
  if(ktx)loader.setKTX2Loader(ktx);
  // Four concurrent transfers keep startup responsive on slower connections.
  const queue=[...ASSET_NAMES];try{await Promise.all(Array.from({length:4},async()=>{while(queue.length){const name=queue.shift()!;await loadAsset(name,loader);progress(++completed/ASSET_NAMES.length);}}));}finally{ktx?.dispose();}
+ await physics;
 }
 export function instantiateAsset(name:AssetName){
  const asset=templates.get(name);if(!asset)throw new Error(`Asset ${name} was not loaded`);

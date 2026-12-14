@@ -4,7 +4,7 @@ import { registerGeometry } from '../post/GeometryBuffer';
 import { optimizeLocalLights } from '../lighting/LocalLightShading';
 import { ARMOR, BACK, LEFT, LIMB_L, liftPart } from './BroodAnatomy';
 import type { ReleasePart } from './BroodDamage';
-import type { DeathRagdolls } from '../../ui/loading/DeferredRagdolls';
+import type { DeathRagdolls } from '../DeathRagdolls';
 import type { ContextResources } from '../ContextResources';
 
 export class BroodRemains {
@@ -12,7 +12,7 @@ export class BroodRemains {
   private group = new T.Group();
   motion = 1;
 
-  constructor(scene: T.Scene, private physics: DeathRagdolls, private resources: ContextResources) {
+  constructor(scene: T.Scene, private physics: () => DeathRagdolls, private resources: ContextResources) {
     this.group.name = 'brood-remains';
     scene.add(this.group);
   }
@@ -71,7 +71,7 @@ export class BroodRemains {
     const lateral = side * (1.1 + 2.35 * power);
     const velocity = new T.Vector3(x*forward - z*lateral, .32 + 3.2*power, z*forward + x*lateral);
     const spin = new T.Vector3(8*z + 4*side, 5*side, -8*x).multiplyScalar(power);
-    if (!this.physics.scatter(mesh, velocity, spin)) {
+    if (!this.physics().scatter(mesh, velocity, spin)) {
       piece.geometry.dispose();
       return false;
     }

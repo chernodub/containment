@@ -2,9 +2,8 @@ import { ARC_STEP_SECONDS } from '../roguelike/elementalImpact';
 import type { GameEffect } from '../../DepthGame';
 import type { CombatSnapshot } from '../combat/CombatSystem';
 import type { QueenBossPhase } from '../enemies/QueenBossSystem';
-import type { AbilityEvent, RigId } from '../abilities/contract';
+import type { AbilityEvent } from '../abilities/contract';
 import { ABILITY_CATALOG } from '../abilities/catalog';
-import type { AbilityId } from '../abilities/contract';
 import { elementalCueSamples, type ElementalCue } from './elementalCues';
 import { DEFAULT_MASTER_VOLUME } from './preferences';
 import type { AudioCombatState, AudioEnvironment, AudioListener, GameAudioDirector, UiCue } from './contract';
@@ -20,16 +19,13 @@ import { BLAST_SUFFIXES } from './catalogs/combatSfx';
 import {
   ALL_SFX_CLIPS,
   ALERT_SFX_MAP,
-  COMBAT_CORE_CLIP_IDS,
   ELEMENTAL_SFX_MAP,
   ENVIRONMENT_SFX_MAP,
   IMPACT_SFX_MAP,
   resolveAbilityLoopSfx,
   resolveAbilitySfx,
   resolveEnemySfx,
-  rigAbilityIds, rigClipIds,
   SFX_BY_ID,
-  STARTUP_UI_CLIP_IDS,
   UI_SFX_MAP,
 } from './sfxCatalog';
 
@@ -44,7 +40,6 @@ const MUSIC_FILES = ['last-signal.mp3', 'last-signal-drive.mp3'] as const;
 const SCORE_LENGTH = 80;
 const SCORE_PAD = .25;
 const MENU_CUES = new Set<UiCue>(['hover', 'select', 'confirm', 'back', 'tab', 'toggle', 'slider']);
-const MENU_CLIPS = [...MENU_CUES].map(cue => UI_SFX_MAP[cue].clipId);
 type MusicSample = typeof MUSIC_FILES[number];
 const WEAPON_CLIPS: Readonly<Record<WeaponCueId, string>> = {
   pistol: 'weapon-pistol-blast',
@@ -53,26 +48,11 @@ const WEAPON_CLIPS: Readonly<Record<WeaponCueId, string>> = {
   plasma: 'weapon-plasma-discharge',
   rocket: 'weapon-rocket-launch',
 };
-const encodedMusic = new Map<MusicSample, Promise<ArrayBuffer | null>>();
-const loadEncodedMusic = (name: MusicSample): Promise<ArrayBuffer | null> => {
-  let request = encodedMusic.get(name);
-  if (!request) {
-    request = fetch(`${import.meta.env.BASE_URL}assets/audio/${name}`)
-      .then(response => response.ok ? response.arrayBuffer() : null).catch(() => null);
-    encodedMusic.set(name, request);
-  }
-  return request;
-};
-const encodedSfx = new Map<string, Promise<ArrayBuffer | null>>();
-const loadEncodedSfx = (id: string): Promise<ArrayBuffer | null> => {
-  let request = encodedSfx.get(id);
-  if (!request) {
-    request = fetch(`${import.meta.env.BASE_URL}assets/audio/sfx/${id}.mp3`)
-      .then(response => response.ok ? response.arrayBuffer() : null).catch(() => null);
-    encodedSfx.set(id, request);
-  }
-  return request;
-};
+async function audioBytes(path: string) {
+  const response = await fetch(import.meta.env.BASE_URL + 'assets/audio/' + path);
+  if (!response.ok) throw new Error('Audio unavailable: ' + path);
+  return response.arrayBuffer();
+}
 export const AUDIO_RECIPES: readonly CueRecipe[] = [
   ...COMBAT_RECIPES, ...Object.values(SIGNATURE_CUES), ...ABILITY_RECIPES, ...ENVIRONMENT_RECIPES, ...UI_RECIPES, ...Object.values(ALERTS), HEARTBEAT_RECIPE,
 ];
@@ -85,21 +65,18 @@ export class AudioSystem implements GameAudioDirector {
   private volumes: AudioVolumes;
   private readonly buffers = new Map<MusicSample, AudioBuffer>();
   private readonly sfxBuffers = new Map<string, AudioBuffer>();
-  private readonly sfxDecoding = new Map<string, Promise<AudioBuffer | undefined>>();
   private readonly cueBuffers = new Map<string, AudioBuffer>();
   private readonly elementalBuffers = new Map<ElementalCue, AudioBuffer>();
   private loading: Promise<void> | null = null;
+  private decoder?: BaseAudioContext;
   private frozenIds = new Set<number>();
   private frozenRoom = -1;
   private readonly variants = new Map<string, number>();
   private readonly swarmVoices: MixVoice[] = [];
   private readonly lastPlayed = new Map<string, number>();
   private readonly loops = new Map<string, Loop>();
-  private readonly pendingLoops = new Set<string>();
-  private loopEpoch = 0;
   private readonly stems = new Map<MusicSample, MixVoice>();
   private scoreScene: AudioCombatState['scoreScene'] = 'combat';
-  private scoreLoading: Promise<void> | null = null;
   private reloadVoices: MixVoice[] = [];
   private ambience: MixVoice | null = null;
   private heartbeat: MixVoice | null = null;
@@ -120,12 +97,7 @@ export class AudioSystem implements GameAudioDirector {
   private boss = false;
   private bossPhase: 1 | 2 | 3 = 1;
   private previousCombat: CombatSnapshot | null = null;
-  private warmTimer: ReturnType<typeof setTimeout> | null = null;
   private warmIndex = 0;
-  private warmInFlight = false;
-  private combatKit?: readonly AbilityId[];
-  private readonly combatWarm = new Map<string, Promise<void>>();
-  private warmGeneration=0;
   private synthWorker: Worker | null = null;
   private workerFailed = false;
   private readonly pendingBuffers = new Map<string, Array<() => void>>();
@@ -137,8 +109,64 @@ export class AudioSystem implements GameAudioDirector {
     } else if (!this.effectsPaused) { this.startMusic(); this.startAmbience(); this.updateHeartbeat(); }
   };
 
-  static async preload(): Promise<void> {
-    await Promise.all([...MENU_CLIPS.map(loadEncodedSfx), loadEncodedMusic(MUSIC_FILES[0])]);
+  /** AudioBuffers can be shared across contexts. Decode without opening a
+   * playback device or waiting for the browser's first user gesture. */
+  preload(progress: (fraction:number) => void = () => {}): Promise<void> {
+    return this.loading ??= this.prepareBank(progress);
+  }
+
+  private async prepareBank(progress: (fraction:number) => void) {
+    if (this.destroyed) return;
+    if (!this.context && !this.options.context && typeof OfflineAudioContext === 'undefined') {
+      // Playback stays optional on desktops without Web Audio.
+      progress(1);
+      return;
+    }
+    const decoder = this.decoder = this.context ?? this.options.context ?? new OfflineAudioContext(1, 1, 44100);
+    const clips = this.options.loadSamples === false ? [] : ALL_SFX_CLIPS;
+    const jobs = this.options.prewarm === false ? [] : AUDIO_RECIPES.map(recipe => ({recipe, variant: 0}));
+    if (jobs.length) {
+      for (const weapon of ['pistol','rifle','shotgun','plasma','rocket'] as const)
+        for (let variant=1; variant<=2; variant++) jobs.push({recipe:weaponRecipe(weapon), variant});
+      for (const kind of ['freeze','shatter','reactor'] as const)
+        this.elementalBuffers.set(kind, this.pcmBuffer(elementalCueSamples(kind, SYNTH_SAMPLE_RATE), SYNTH_SAMPLE_RATE));
+    }
+    let next = 0, finished = 0;
+    const complete = () => progress(++finished / (clips.length + jobs.length + 1));
+    const samples = Array.from({length: 6}, async () => {
+      while (!this.destroyed && next < clips.length) {
+        const clip = clips[next++];
+        try {
+          const raw = await decoder.decodeAudioData(await audioBytes('sfx/' + clip.id + '.mp3'));
+          if (!this.destroyed) this.sfxBuffers.set(clip.id, polishAudioBuffer(decoder, raw, clip));
+        } catch { /* The synthesized cue remains available. */ }
+        complete();
+      }
+    });
+    const synthesized = jobs.map(({recipe,variant}) => new Promise<void>(resolve => {
+      const done = () => {
+        if (!this.destroyed) {
+          this.buffer(recipe, variant);
+          this.warmIndex++;
+          complete();
+        }
+        resolve();
+      };
+      if (!this.requestWorkerBuffer(recipe, done, variant)) setTimeout(done, 0);
+    }));
+    try {
+      const score = this.options.loadSamples === false ? [] : MUSIC_FILES.map(async name => {
+        try {
+          const buffer = await decoder.decodeAudioData(await audioBytes(name));
+          if (!this.destroyed && buffer.duration >= SCORE_LENGTH + SCORE_PAD) this.buffers.set(name, buffer);
+        } catch { /* Either stem can play on its own. */ }
+      });
+      await Promise.all([...samples, ...synthesized, Promise.all(score).then(complete)]);
+    } finally {
+      this.decoder = undefined;
+      this.synthWorker?.terminate();
+      this.synthWorker = null;
+    }
   }
   constructor(volumes: Partial<AudioVolumes> = {}, private readonly options: AudioSystemOptions = {}) {
     this.volumes = {
@@ -165,22 +193,9 @@ export class AudioSystem implements GameAudioDirector {
       const context = this.context;
       if ((context.state === 'suspended' || String(context.state) === 'interrupted') && 'resume' in context && !this.options.context) await (context as AudioContext).resume();
       if (this.destroyed || context !== this.context) return false;
-      if (this.options.loadSamples === false) {
-        this.loading ??= Promise.resolve();
-        if (this.options.prewarm !== false) this.scheduleWarm();
-      } else {
-        this.loading ??= (async () => {
-          // Warm reward cues for the Starting Cache without holding up navigation.
-          const offline = this.isOffline();
-          const clips = (offline ? ALL_SFX_CLIPS.map(clip => clip.id) : MENU_CLIPS).map(id => this.loadSfxClip(id));
-          const score = this.loadScore();
-          if (!offline) for (const id of STARTUP_UI_CLIP_IDS) void this.loadSfxClip(id);
-          await Promise.all(clips);
-          if (offline) await score;
-        })();
-      }
-      await this.loading;
+      await this.preload();
       if (this.destroyed || context !== this.context) return false;
+      this.mixer?.setSourceReserve(this.volumes.master > 0 && this.volumes.effects > 0);
       this.startMusic(); this.startAmbience(); this.updateHeartbeat();
       this.mixer?.setTreatment(this.danger, this.hostileTimeScale < 1, this.overdrive);
       return this.usable();
@@ -192,9 +207,7 @@ export class AudioSystem implements GameAudioDirector {
       effects: clamp01(volumes.effects ?? this.volumes.effects),
     };
     this.mixer?.setVolumes(this.volumes);
-    if(this.volumes.master===0||this.volumes.effects===0)this.cancelWarm();
-    else if(this.combatKit)void this.prepareCombat(this.combatKit);
-    else if(this.options.loadSamples===false)this.scheduleWarm();
+    this.mixer?.setSourceReserve(this.volumes.master > 0 && this.volumes.effects > 0);
     if (this.volumes.master === 0) { this.stopLoops(); this.stopAmbience(); this.stopHeartbeat(); this.stopStems(); }
     else { this.startMusic(); this.startAmbience(); this.updateHeartbeat(); }
     if (this.volumes.effects === 0) { this.stopLoops(); this.stopAmbience(); this.stopHeartbeat(); }
@@ -379,7 +392,6 @@ export class AudioSystem implements GameAudioDirector {
       const clipId = ELEMENTAL_SFX_MAP[kind];
       const sfx = this.sfxBuffers.get(clipId);
       if (sfx) { this.mixer!.play(sfx, { bus: 'impacts', level: .72, priority: 55, group: clipId }); return; }
-      void this.loadSfxClip(clipId);
     }
     let buffer = this.elementalBuffers.get(kind);
     if (!buffer) { buffer = this.pcmBuffer(elementalCueSamples(kind, SYNTH_SAMPLE_RATE), SYNTH_SAMPLE_RATE); this.elementalBuffers.set(kind, buffer); }
@@ -425,8 +437,11 @@ export class AudioSystem implements GameAudioDirector {
   destroy(): void {
     if (this.destroyed) return;
     this.pauseAll(); this.destroyed = true;
-    this.endCombatPreparation();
-    this.buffers.clear(); this.sfxBuffers.clear(); this.sfxDecoding.clear(); this.cueBuffers.clear(); this.elementalBuffers.clear(); this.frozenIds.clear(); this.lastPlayed.clear(); this.variants.clear(); this.previousCombat = null;
+    this.synthWorker?.terminate();
+    const pending = [...this.pendingBuffers.values()];
+    this.pendingBuffers.clear();
+    for (const callbacks of pending) for (const callback of callbacks) callback();
+    this.buffers.clear(); this.sfxBuffers.clear(); this.cueBuffers.clear(); this.elementalBuffers.clear(); this.frozenIds.clear(); this.lastPlayed.clear(); this.variants.clear(); this.previousCombat = null;
     this.mixer?.destroy(); this.mixer = null;
     const context = this.context; this.context = null;
     context?.removeEventListener('statechange', this.stateChanged);
@@ -443,60 +458,13 @@ export class AudioSystem implements GameAudioDirector {
     this.lastPlayed.set(key, now); return true;
   }
   private pcmBuffer(pcm: Float32Array, rate: number): AudioBuffer {
-    const buffer = this.context!.createBuffer(1, pcm.length, rate); buffer.getChannelData(0).set(pcm); return buffer;
+    const buffer = (this.decoder ?? this.context)!.createBuffer(1, pcm.length, rate); buffer.getChannelData(0).set(pcm); return buffer;
   }
   private buffer(recipe: CueRecipe, variant = 0): AudioBuffer {
     const key = `${recipe.id}:${variant}`;
     let buffer = this.cueBuffers.get(key);
     if (!buffer) { buffer = this.pcmBuffer(synthesize(recipe, SYNTH_SAMPLE_RATE, variant), SYNTH_SAMPLE_RATE); this.cueBuffers.set(key, buffer); }
     return buffer;
-  }
-  private readyBuffer(recipe:CueRecipe,variant=0):AudioBuffer|undefined {
-    const key=`${recipe.id}:${variant}`,buffer=this.cueBuffers.get(key);
-    if(buffer)return buffer;
-    // Interface cues are short and sound on screens that never fight: build them on demand so a first play is never silent.
-    if(!this.combatKit||this.options.prewarm===false||(recipe.bus==='ui'&&recipe.duration<=1.2))return this.buffer(recipe,variant);
-    if(!this.pendingBuffers.has(key)){
-      const generation=this.warmGeneration;
-      const done=()=>{
-        if(generation===this.warmGeneration&&!this.cueBuffers.has(key))
-          setTimeout(()=>{if(generation===this.warmGeneration&&!this.cueBuffers.has(key))this.buffer(recipe,variant);},0);
-      };
-      if(!this.requestWorkerBuffer(recipe,done,variant)){
-        this.pendingBuffers.set(key,[done]);
-        setTimeout(()=>{
-          if(generation!==this.warmGeneration)return;
-          this.pendingBuffers.delete(key);done();
-        },0);
-      }
-    }
-    return undefined;
-  }
-  private loadSfxClip(id: string): Promise<AudioBuffer | undefined> {
-    const cached = this.sfxBuffers.get(id);
-    if (cached) return Promise.resolve(cached);
-    const existing = this.sfxDecoding.get(id);
-    if (existing) return existing;
-    const context = this.context;
-    const spec = SFX_BY_ID.get(id);
-    if (!context || !spec || this.destroyed || this.options.loadSamples === false) return Promise.resolve(undefined);
-    const task = (async () => {
-      try {
-        const data = await loadEncodedSfx(id);
-        if (!data || this.destroyed || context !== this.context) return undefined;
-        const raw = await context.decodeAudioData(data.slice(0));
-        if (this.destroyed || context !== this.context) return undefined;
-        const polished = polishAudioBuffer(context, raw, spec);
-        this.sfxBuffers.set(id, polished);
-        return polished;
-      } catch {
-        return undefined;
-      } finally {
-        this.sfxDecoding.delete(id);
-      }
-    })();
-    this.sfxDecoding.set(id, task);
-    return task;
   }
   private playSfx(
     clipId: string,
@@ -510,10 +478,9 @@ export class AudioSystem implements GameAudioDirector {
     if (this.options.loadSamples !== false) {
       const sfx = this.sfxBuffers.get(clipId);
       if (sfx) return this.mixer!.play(sfx, { group: key, ...options });
-      void this.loadSfxClip(clipId);
     }
     if (fallback) {
-      const buffer = this.readyBuffer(fallback);
+      const buffer = this.buffer(fallback);
       if (buffer) {
         const { rate: _rate, level, bus, priority, ...rest } = options;
         return this.mixer!.play(buffer, { bus: fallback.bus ?? bus, priority: fallback.priority ?? priority ?? 45, group: fallback.id, level, ...rest });
@@ -567,7 +534,7 @@ export class AudioSystem implements GameAudioDirector {
   }
   private cue(recipe: CueRecipe, options: Partial<VoiceOptions> = {}, key = recipe.id, interval = recipe.interval ?? .06, allowPaused = false): MixVoice | null {
     if (!this.rateLimit(key, interval, allowPaused)) return null;
-    const buffer=this.readyBuffer(recipe);
+    const buffer=this.buffer(recipe);
     return buffer?this.mixer!.play(buffer, { bus: recipe.bus, priority: recipe.priority ?? 45, group: recipe.id, ...options }):null;
   }
   private weapon(id: WeaponCueId, pan = 0, distance = 0): void {
@@ -583,25 +550,19 @@ export class AudioSystem implements GameAudioDirector {
       if (id === 'shotgun') {
         const pump = this.sfxBuffers.get('weapon-shotgun-pump');
         if (pump) this.mixer!.play(pump, { bus: 'weapons', level: .68, pan, distance, rate: [.99, 1, 1.015][variant], delay: .34, priority: 58, group: 'weapon:shotgun:pump' });
-        else void this.loadSfxClip('weapon-shotgun-pump');
         const shell = this.sfxBuffers.get('weapon-shotgun-shell');
         if (shell && this.rateLimit('shotgun-shell', .18)) {
           this.mixer!.play(shell, { bus: 'impacts', level: .35, pan: pan + .26, distance, rate: [.97, 1.01, 1.04][variant], delay: .54, priority: 24, group: 'weapon:shotgun:shell' });
-        } else if (!shell) void this.loadSfxClip('weapon-shotgun-shell');
+        }
       } else if (id === 'pistol' || id === 'rifle') {
         const casing = this.sfxBuffers.get('weapon-brass-casing');
         if (casing && this.rateLimit('brass-casing', .15)) {
           this.mixer!.play(casing, { bus: 'impacts', level: .19, pan: pan + .16 + .08 * variant, distance, rate: [.94, .98, 1.02][variant], delay: .15, priority: 18, group: 'weapon:casing' });
-        } else if (!casing) void this.loadSfxClip('weapon-brass-casing');
+        }
       }
       return;
     }
-    if (this.options.loadSamples !== false) {
-      void this.loadSfxClip(primaryId);
-      if (id === 'shotgun') { void this.loadSfxClip('weapon-shotgun-pump'); void this.loadSfxClip('weapon-shotgun-shell'); }
-      else if (id === 'pistol' || id === 'rifle') void this.loadSfxClip('weapon-brass-casing');
-    }
-    const buffer = this.readyBuffer(recipe, variant);
+    const buffer = this.buffer(recipe, variant);
     if (buffer) this.mixer!.play(buffer, { bus: 'weapons', level, pan, distance, rate, priority: 65, group: recipe.id });
     if (id === 'pistol' || id === 'shotgun' || id === 'rifle') this.cue(impactRecipe('shell'), { pan, distance, delay: id === 'shotgun' ? .32 : .15, level: .3 });
   }
@@ -628,7 +589,6 @@ export class AudioSystem implements GameAudioDirector {
       if (swarm && voice) this.swarmVoices.push(voice);
       return;
     }
-    if (this.options.loadSamples !== false) void this.loadSfxClip(route.clipId);
     const recipe = enemyRecipe(family, phase, elite);
     const voice = this.cue(recipe, { pan, distance, group: `${family}:${phase}`, rate: variation * Math.sqrt(this.hostileTimeScale)*(phase==='warning'&&durationMs&&durationMs>0?recipe.duration*1000/durationMs:1) },swarm?`swarm:${phase}`:recipe.id);
     if(swarm&&voice)this.swarmVoices.push(voice);
@@ -650,41 +610,19 @@ export class AudioSystem implements GameAudioDirector {
       abilityRecipe(event),
     );
     const loopClipId = this.options.loadSamples !== false ? resolveAbilityLoopSfx(event.ability) : null;
-    const recipe = loopClipId ? null : abilityLoopRecipe(event.ability);
+    const loop = loopClipId ? this.sfxBuffers.get(loopClipId) : undefined;
+    const recipe = loop ? null : abilityLoopRecipe(event.ability);
     // The first entity tick precedes activation impact, which has no ID. A fresh
     // periodic tick may also restore a loop after pause; explicit end still owns expiry.
     const loopStart = event.entityId !== undefined
       ? event.phase === 'tick' || event.phase === 'impact'
       : event.ability === 'overclock' && event.phase === 'impact';
-    if ((loopClipId || recipe) && loopStart && !this.loops.has(key) && !this.pendingLoops.has(key) && this.audible() && !this.previousCombat?.dead && this.loops.size + this.pendingLoops.size < 8) {
+    if ((loop || recipe) && loopStart && !this.loops.has(key) && this.audible() && !this.previousCombat?.dead && this.loops.size < 8) {
       const expiresAt = this.context!.currentTime + (event.durationMs || ABILITY_CATALOG[event.ability].durationMs || 3000) / 1000 + .1;
-      const epoch = this.loopEpoch;
-      if (loopClipId) {
-        const loopBuffer = this.sfxBuffers.get(loopClipId);
-        if (loopBuffer) this.startLoopBuffer(loopBuffer, key, event.ability, pan, distance, expiresAt, .72);
-        else {
-          this.pendingLoops.add(key);
-          void this.loadSfxClip(loopClipId).then(loaded => {
-            if (epoch !== this.loopEpoch || !this.pendingLoops.delete(key) || !loaded) return;
-            this.startLoopBuffer(loaded, key, event.ability, pan, distance, expiresAt, .72);
-          });
-        }
-      } else if (recipe) {
-        if (!this.cueBuffers.has(`${recipe.id}:0`)) {
-          this.pendingLoops.add(key);
-          const requested = this.requestWorkerBuffer(recipe, () => {
-            if (epoch !== this.loopEpoch || !this.pendingLoops.delete(key)) return;
-            this.startAbilityLoop(recipe, key, event.ability, pan, distance, expiresAt);
-          });
-          if (!requested) { this.pendingLoops.delete(key); this.startAbilityLoop(recipe, key, event.ability, pan, distance, expiresAt); }
-        } else this.startAbilityLoop(recipe, key, event.ability, pan, distance, expiresAt);
-      }
+      if (loop) this.startLoopBuffer(loop, key, event.ability, pan, distance, expiresAt, .72);
+      else if (recipe) this.startLoopBuffer(this.buffer(recipe), key, event.ability, pan, distance, expiresAt, .8);
     }
     if (event.slot === 'overdrive' && (event.phase === 'impact' || event.phase === 'cast')) this.duck(.53, .42);
-  }
-  private startAbilityLoop(recipe: CueRecipe, key: string, ability: string, pan: number, distance: number, expiresAt: number): void {
-    const buffer = this.readyBuffer(recipe);
-    if (buffer) this.startLoopBuffer(buffer, key, ability, pan, distance, expiresAt, .8);
   }
   private startLoopBuffer(buffer: AudioBuffer, key: string, ability: string, pan: number, distance: number, expiresAt: number, level: number): void {
     if (!this.audible() || this.previousCombat?.dead || expiresAt <= this.context!.currentTime + .02) return;
@@ -693,51 +631,31 @@ export class AudioSystem implements GameAudioDirector {
     this.loops.set(key, { voice, ability }); this.mixer!.expire(voice, expiresAt - this.context!.currentTime);
     voice.source.addEventListener('ended', () => { if (this.loops.get(key)?.voice === voice) this.loops.delete(key); }, { once: true });
   }
-  private stopLoop(key: string): void { this.pendingLoops.delete(key); const loop = this.loops.get(key); if (loop) { this.mixer?.stop(loop.voice); this.loops.delete(key); } }
-  private stopLoops(): void { this.loopEpoch++; this.pendingLoops.clear(); for (const loop of this.loops.values()) this.mixer?.stop(loop.voice); this.loops.clear(); }
+  private stopLoop(key: string): void { const loop = this.loops.get(key); if (loop) { this.mixer?.stop(loop.voice); this.loops.delete(key); } }
+  private stopLoops(): void { for (const loop of this.loops.values()) this.mixer?.stop(loop.voice); this.loops.clear(); }
   private startAmbience(): void {
     if (!this.environment || !this.audible() || this.ambience || this.previousCombat?.dead) return;
     const env = this.environment;
     const profile = ENVIRONMENT_PROFILES[env];
-    if (this.options.loadSamples !== false) {
-      const clipId = ENVIRONMENT_SFX_MAP[env];
-      const buffer = this.sfxBuffers.get(clipId);
-      if (!buffer) {
-        void this.loadSfxClip(clipId).then(loaded => { if (loaded && this.environment === env && !this.ambience) this.startAmbience(); });
-        return;
-      }
-      this.mixer!.setReverb(profile.reverbSeconds, profile.damping);
-      this.ambience = this.mixer!.play(buffer, { bus: 'ambience', priority: 95, loop: true, level: .85, fadeIn: .8 });
-      return;
-    }
-    if (!this.cueBuffers.has(`${profile.recipe.id}:0`) && this.requestWorkerBuffer(profile.recipe, () => this.startAmbience())) return;
+    const sample = this.sfxBuffers.get(ENVIRONMENT_SFX_MAP[env]);
     this.mixer!.setReverb(profile.reverbSeconds, profile.damping);
-    const buffer=this.readyBuffer(profile.recipe);if(!buffer)return;
-    this.ambience = this.mixer!.play(buffer, { bus: 'ambience', priority: 95, loop: true, fadeIn: .8 });
+    this.ambience = this.mixer!.play(sample ?? this.buffer(profile.recipe),
+      { bus: 'ambience', priority: 95, loop: true, level: sample ? .85 : 1, fadeIn: .8 });
   }
   private stopAmbience(fade = .018): void { if (this.ambience) this.mixer?.stop(this.ambience, fade); this.ambience = null; }
   private updateHeartbeat(): void {
     if (this.danger < .7 || !this.audible() || this.previousCombat?.dead) { this.stopHeartbeat(); return; }
     if (this.heartbeat) return;
-    if (this.options.loadSamples !== false) {
-      const buffer = this.sfxBuffers.get('system-heartbeat');
-      if (!buffer) {
-        void this.loadSfxClip('system-heartbeat').then(loaded => { if (loaded && !this.heartbeat) this.updateHeartbeat(); });
-        return;
-      }
-      this.heartbeat = this.mixer!.play(buffer, { bus: HEARTBEAT_RECIPE.bus, priority: 90, loop: true, level: .52, fadeIn: .12 });
-      return;
-    }
-    const buffer=this.readyBuffer(HEARTBEAT_RECIPE);
-    if (buffer) this.heartbeat = this.mixer!.play(buffer, { bus: HEARTBEAT_RECIPE.bus, priority: 90, loop: true, level: .38 });
+    const sample = this.sfxBuffers.get('system-heartbeat');
+    this.heartbeat = this.mixer!.play(sample ?? this.buffer(HEARTBEAT_RECIPE),
+      { bus: HEARTBEAT_RECIPE.bus, priority: 90, loop: true, level: sample ? .52 : .38, fadeIn: sample ? .12 : undefined });
   }
   private stopHeartbeat(): void { if (this.heartbeat) this.mixer?.stop(this.heartbeat); this.heartbeat = null; }
   private duck(depth: number, hold: number): void { if (this.audible()) this.mixer?.duck(depth, hold); }
   private playReload(durationMs: number, resume = false): void {
     this.cancelReload(); if (!this.audible()) return;
     if(this.previousCombat?.weaponId==='plasma'){
-      const buffer = (this.options.loadSamples !== false ? this.sfxBuffers.get('weapon-vent') : undefined) ?? this.readyBuffer(impactRecipe('vent'));
-      if (this.options.loadSamples !== false && !this.sfxBuffers.has('weapon-vent')) void this.loadSfxClip('weapon-vent');
+      const buffer = (this.options.loadSamples !== false ? this.sfxBuffers.get('weapon-vent') : undefined) ?? this.buffer(impactRecipe('vent'));
       if(!buffer)return;
       const voice=this.mixer!.play(buffer,{bus:'weapons',level:.68,priority:60});
       if(voice)this.reloadVoices.push(voice);
@@ -751,7 +669,7 @@ export class AudioSystem implements GameAudioDirector {
       let missing = false;
       for (const [clipId, delay, level] of steps) {
         const sfx = this.sfxBuffers.get(clipId);
-        if (!sfx) { missing = true; void this.loadSfxClip(clipId); continue; }
+        if (!sfx) { missing = true; continue; }
         const voice = this.mixer!.play(sfx, { bus: 'weapons', level, priority: 60, delay });
         if (voice) this.reloadVoices.push(voice);
       }
@@ -759,26 +677,12 @@ export class AudioSystem implements GameAudioDirector {
     }
     const cues = resume ? [[Math.max(0, duration - .36)]] : [[0], [Math.max(.08, duration * .48 - .1)], [Math.max(.12, duration - .36)]];
     for (const [delay] of cues) {
-      const buffer=this.readyBuffer(impactRecipe('reload'));if(!buffer)return;
+      const buffer=this.buffer(impactRecipe('reload'));if(!buffer)return;
       const voice = this.mixer!.play(buffer, { bus: 'weapons', level: .65, priority: 60, delay });
       if (voice) this.reloadVoices.push(voice);
     }
   }
   private cancelReload(): void { for (const voice of this.reloadVoices) this.mixer?.stop(voice); this.reloadVoices.length = 0; }
-  private loadScore(): Promise<void> | undefined {
-    const context = this.context;
-    if (!context || this.options.loadSamples === false || !this.volumes.music || !this.volumes.master) return;
-    return this.scoreLoading ??= Promise.all(MUSIC_FILES.map(async name => {
-      try {
-        const data = await loadEncodedMusic(name);
-        if (!data || this.destroyed || context !== this.context) return;
-        const buffer = await context.decodeAudioData(data.slice(0));
-        if (this.destroyed || context !== this.context || buffer.duration < SCORE_LENGTH + SCORE_PAD) return;
-        this.buffers.set(name, buffer);
-        this.startMusic();
-      } catch { /* Each stem can play independently if its partner fails to decode. */ }
-    })).then(() => undefined);
-  }
   private stopStems(): void {
     if (this.context && this.stems.size) {
       this.musicPosition = (this.musicPosition + this.context.currentTime - this.musicStartedAt) % SCORE_LENGTH;
@@ -788,11 +692,10 @@ export class AudioSystem implements GameAudioDirector {
   }
   private startMusic(): void {
     if (!this.usable() || this.musicPaused || !this.volumes.master || !this.volumes.music || this.stems.size === MUSIC_FILES.length) return;
-    if (!this.scoreLoading) void this.loadScore();
     if (!this.buffers.size) return;
     const now = this.context!.currentTime;
     if (!this.stems.size) this.musicStartedAt = now;
-    // A late decode joins at the current beat, including after a mute or pause.
+    // Resume both stems at the same beat after a mute or pause.
     const offset = SCORE_PAD + (this.musicPosition + now - this.musicStartedAt) % SCORE_LENGTH;
     let changed = false;
     for (const [name, buffer] of this.buffers) {
@@ -820,77 +723,12 @@ export class AudioSystem implements GameAudioDirector {
       gain.setTargetAtTime(levels[index], now, index === 1 && drive > .4 ? .33 : .56);
     }
   }
-  /** Prepare before the first playable frame. All authored enemy families are
-   * included because conditions, reinforcements and summons can change the mix. */
-  prepareCombat(kit: RigId | readonly AbilityId[]): Promise<void> {
-    const ids = [...new Set(typeof kit === 'string' ? rigAbilityIds(kit) : kit)].sort();
-    const key = ids.join(',');
-    this.combatKit = ids;
-    const cached = this.combatWarm.get(key);
-    if (cached) return cached;
-    if(!this.usable()||!this.volumes.master||!this.volumes.effects||this.options.prewarm===false)return Promise.resolve();
-    this.mixer?.setSourceReserve(true);
-    const sampled = this.options.loadSamples !== false;
-    const samples = sampled ? [...new Set([
-        ...COMBAT_CORE_CLIP_IDS,
-        ...STARTUP_UI_CLIP_IDS,
-        ...rigClipIds(ids),
-        ...(this.environment ? [ENVIRONMENT_SFX_MAP[this.environment]] : []),
-      ])].map(id => this.loadSfxClip(id)) : [];
-    if (sampled) for (const id of Object.values(ENVIRONMENT_SFX_MAP)) void this.loadSfxClip(id);
-    const generation=this.warmGeneration;
-    const abilities=ABILITY_RECIPES.filter(recipe=>{
-      const [, ability, phase] = recipe.id.split(':');
-      if (sampled) return ability === 'evade' && phase === 'dash-start' && ids.includes(ability);
-      return ability === 'feedback' || (ids.includes(ability as AbilityId) && (ability !== 'evade' || phase === 'dash-start'));
-    });
-    const jobs=[...abilities,...Object.values(SIGNATURE_CUES),...UI_RECIPES,...(sampled ? [...Object.values(HIT_ACCENTS),ALERTS.pickup] : [...COMBAT_RECIPES,...Object.values(ALERTS),HEARTBEAT_RECIPE])]
-      .map(recipe=>({recipe,variant:0}));
-    if (!sampled) for(const weapon of ['pistol','rifle','shotgun','plasma','rocket'] as const)
-      for(let variant=1;variant<=2;variant++)jobs.push({recipe:weaponRecipe(weapon),variant});
-    const warm=Promise.all([...samples,...jobs.map(({recipe,variant})=>new Promise<void>(resolve=>{
-      if(this.cueBuffers.has(`${recipe.id}:${variant}`)){resolve();return;}
-      const done=()=>{
-        if(generation===this.warmGeneration&&!this.cueBuffers.has(`${recipe.id}:${variant}`))this.buffer(recipe,variant);
-        resolve();
-      };
-      if(!this.requestWorkerBuffer(recipe,done,variant))setTimeout(done,0);
-    }))]).then(()=>undefined);
-    this.combatWarm.set(key,warm);
-    return warm;
-  }
-  endCombatPreparation():void {
-    this.combatKit=undefined;
-    this.cancelWarm();
-    this.cueBuffers.clear();this.elementalBuffers.clear();
-    this.variants.clear();this.lastPlayed.clear();this.warmIndex=0;
-  }
-  private cancelWarm():void {
-    this.warmGeneration++;this.combatWarm.clear();
-    if(this.warmTimer!==null)clearTimeout(this.warmTimer);
-    this.warmTimer=null;this.warmInFlight=false;
-    this.mixer?.setSourceReserve(false);
-    this.synthWorker?.terminate();this.synthWorker=null;
-    const pending=[...this.pendingBuffers.values()];this.pendingBuffers.clear();
-    for(const callbacks of pending)for(const callback of callbacks)callback();
+  /** Reset per-run playback history while retaining the complete decoded bank. */
+  endCombatPreparation(): void {
+    this.variants.clear();
+    this.lastPlayed.clear();
   }
 
-  private scheduleWarm(): void {
-    if (!this.volumes.master || !this.volumes.effects || this.options.prewarm===false || this.warmTimer !== null || this.warmInFlight || this.warmIndex >= AUDIO_RECIPES.length || this.destroyed) return;
-    this.warmTimer = setTimeout(() => {
-      this.warmTimer = null;
-      if (this.destroyed || !this.context) return;
-      const recipe = AUDIO_RECIPES[this.warmIndex];
-      if (!this.cueBuffers.has(`${recipe.id}:0`)) {
-        this.warmInFlight = true;
-        const generation=this.warmGeneration;
-        if (this.requestWorkerBuffer(recipe, () => { if(generation!==this.warmGeneration)return;this.warmInFlight = false; this.warmIndex++; this.scheduleWarm(); })) return;
-        this.warmInFlight = false; this.buffer(recipe);
-      }
-      this.warmIndex++;
-      this.scheduleWarm();
-    }, 24);
-  }
   /** Workers are optional; unsupported/failed workers fall back to one task per recipe. */
   private requestWorkerBuffer(recipe: CueRecipe, done: () => void, variant=0): boolean {
     if (this.options.prewarm === false || this.workerFailed || typeof Worker === 'undefined' || this.destroyed) return false;
@@ -898,7 +736,7 @@ export class AudioSystem implements GameAudioDirector {
       try {
         this.synthWorker = new Worker(new URL('./synthesisWorker.ts', import.meta.url), { type: 'module' });
         this.synthWorker.onmessage = (event: MessageEvent<{ key: string; samples?: ArrayBuffer; error?: boolean }>) => {
-          if (this.destroyed || !this.context) return;
+          if (this.destroyed || !this.decoder) return;
           const { key, samples, error } = event.data;
           const callbacks = this.pendingBuffers.get(key); this.pendingBuffers.delete(key);
           if (error || !samples) { this.workerFailed = true; this.synthWorker?.terminate(); this.synthWorker = null; const rest=[...this.pendingBuffers.values()];this.pendingBuffers.clear();for(const group of rest)for(const callback of group)callback(); }

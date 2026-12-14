@@ -27,7 +27,7 @@ export class NativeMarineEchoes {
   private disposed = false;
 
   constructor(root: T.Object3D) {
-    // Actor assets already exist before lazy ability construction. Standalone
+    // Actor assets already exist before ability construction. Standalone
     // unit fixtures intentionally lack them; their existing contour fallback stays.
     let first: ReturnType<typeof instantiateAsset>;
     try { first = instantiateAsset('marine'); } catch { this.slots = []; return; }

@@ -68,7 +68,7 @@ export function registerV7PlacementScenarios(scenarios) {
 /** Page-evaluated proof from the actual prepared renderer owner and native denial receipts. */
 export function inspectV7Placement() {
   const d=window.__containmentDebug,r=d.renderer,g=d.game,proof=d.v7PlacementProof;
-  const owner=r.interimAbilities.owner.placementPreview,mesh=owner.mesh,data=mesh.geometry.getAttribute('preview');
+  const owner=r.interimAbilities.placementPreview,mesh=owner.mesh,data=mesh.geometry.getAttribute('preview');
   const valid=[];for(let i=0;i<mesh.count;i++)valid.push(!!data.getY(i));
   const state=owner.state,first=state?.points?.[0]??state;
   const expected=proof.ability==='bulwark'?{x:g.player.x+Math.cos(g.player.angle)*70,y:g.player.y+Math.sin(g.player.angle)*70}:proof.target;

@@ -103,17 +103,12 @@ function originalPackCache(pack: OriginalKitPack, renderer?:T.WebGLRenderer) {
   return {cache:pack==='structure'?structurePack:functionPacks,url};
 }
 
-/** Fixed, lazy session templates. The caller retires each returned borrow. */
+/** Fixed session templates. The caller retires each returned borrow. */
 export async function acquireOriginalShipKit(pack:OriginalKitPack, signal?:AbortSignal, renderer?:T.WebGLRenderer, record?:ModelPhase):Promise<T.Group> {
   const {cache,url}=originalPackCache(pack,renderer);
   const root=await cache.acquire(url,signal,record);
   if(pack==='p11-brood'||pack==='p11-room14')extractStaticLODs(root);
   return root;
-}
-
-export function prefetchOriginalShipKit(pack:OriginalKitPack, renderer:T.WebGLRenderer):Promise<void> {
-  const {cache,url}=originalPackCache(pack,renderer);
-  return cache.prefetch(url);
 }
 
 export type OriginalKitInstance = {

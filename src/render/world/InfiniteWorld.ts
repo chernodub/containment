@@ -191,10 +191,14 @@ export class InfiniteWorld {
     }
   }
 
+  reset(template:RoomTemplate) {
+    this.sync(initialInfiniteTiles(template.arenaSeed!));
+  }
+
   sync(tiles: readonly InfiniteTile[]) {
     if (tiles === this.tiles) return false;
     this.tiles = tiles;
-    const same = (a: InfiniteTile, b: InfiniteTile) => a.col === b.col && a.row === b.row;
+    const same = (a: InfiniteTile, b: InfiniteTile) => a.col === b.col && a.row === b.row && a.template.arenaSeed === b.template.arenaSeed;
     const recycled = this.slots.filter(slot => !tiles.some(tile => same(tile,slot.tile)));
     if (!recycled.length) return false;
     let remaining = recycled.length;

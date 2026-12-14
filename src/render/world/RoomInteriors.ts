@@ -10,7 +10,7 @@ import { shapeDeckLight } from './E10DeckSurfaces';
 export const INTERIOR_ROOMS = FURNISHED_STORY_ROOMS;
 /** Broad named material fields, distinct from wall/casing paint. Original
  * Blender equipment, wall modules and floor maps arrive together
- * through the room's lazy preparation owner. */
+ * through the room's startup preparation owner. */
 export function buildRoomInteriors(id: string, t: RoomTemplate, _world?: T.Group): T.Group | null {
     if (!INTERIOR_ROOMS.has(id))
         return null;

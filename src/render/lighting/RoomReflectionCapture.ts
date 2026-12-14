@@ -2,6 +2,8 @@ import * as T from 'three';
 
 /** Owns one room-local PMREM, captured only after all asynchronous room preparation settles. */
 export class RoomReflectionCapture {
+  private readonly rooms = new Map<T.Group,T.WebGLRenderTarget>();
+  private world?: T.Group;
   private target: T.WebGLRenderTarget | null = null;
   private generator: T.PMREMGenerator | null = null;
   private captured = false;
@@ -15,14 +17,25 @@ export class RoomReflectionCapture {
   }
 
   constructor(private readonly renderer: T.WebGLRenderer, private readonly scene: T.Scene) {}
+  /** A static room retains its filtered environment, never the temporary cube. */
+  select(world:T.Group) {
+    this.world = world;
+    this.target = this.rooms.get(world) ?? null;
+    this.scene.environment = this.target?.texture ?? null;
+    this.captured = !!this.target;
+  }
+
   /** Drop the old room texture; reset the retained filter on graphics context loss. */
   invalidate(resetGenerator = false) {
     if (this.target) {
       if (this.scene.environment === this.target.texture) this.scene.environment = null;
+      if (this.world) this.rooms.delete(this.world);
       this.target.dispose(); this.target = null;
     }
     this.captured = false;
     if (resetGenerator) {
+      for (const target of this.rooms.values()) target.dispose();
+      this.rooms.clear();
       this.releasePrograms();
       this.generator?.dispose();
       this.generator = null;
@@ -48,6 +61,7 @@ export class RoomReflectionCapture {
       if (warmup) this.retainPrograms(warmup, cube, camera.children[0] as T.Camera);
       camera.position.set(x, y, z); camera.update(this.renderer, this.scene);
       this.target = pmrem.fromCubemap(cube.texture);
+      if (this.world) this.rooms.set(this.world, this.target);
       this.scene.environment = this.target.texture;
       this.captured = true;
       return true;

@@ -27,8 +27,9 @@ import {InfiniteSetup, bindAssists, infiniteResults, randomArenaSeed} from './in
 import {getHeadquartersReturn, setInfiniteAssists, isInfiniteGame, getInfinite, getInfiniteBest, survivalTime, clearClosingLessons,getRunStats, getUiPhase, hasAudioDirector, playUiCue} from '../gameAdapter';
 import {el} from '../shell';
 import {icon} from '../icons';
-import {controlsScreen,escapeHtml,titleScreen,systemScreen} from './initialTemplates';
+import {controlsScreen,escapeHtml,titleScreen} from './initialTemplates';
 import type {PauseTab} from './templates';
+import * as secondary from './templates';
 import '../styles/screens.css';
 import '../styles/division-cache.css';
 import {ABILITY_CATALOG,RIG_CATALOG} from '../../game/abilities/catalog';
@@ -81,8 +82,6 @@ export function createScreens(context: ScreenContext) {
     if(updated!==fieldRecord){fieldRecord=updated;saveField();}
   };
   const disposeBoonInspection = installBoonInspection(el('overlay'));
-  let secondary:typeof import('./templates')|undefined;
-  let secondaryLoad:Promise<void>|undefined;
   const setup = new InfiniteSetup();
   let difficultyOpen = false;
   let pendingDifficulty = '';
@@ -233,7 +232,7 @@ export function createScreens(context: ScreenContext) {
   }
 
   function showHandling(root: HTMLElement): void {
-    if(!pendingHandling||!secondary) return;
+    if(!pendingHandling) return;
     const {key,selected}=pendingHandling;
     const offer=game.rewardOffers.find(card=>card.key===key);
     const panel=root.querySelector<HTMLElement>('[data-reward-step]');
@@ -397,7 +396,7 @@ export function createScreens(context: ScreenContext) {
     });
     listen('start',()=>{
       playUiCue(audio,'select');
-      const offered=game.status==='dead'||game.status==='complete'?secondary?.debriefLiaison(game,fieldRecord,fieldChange):undefined, recruited=offered&&unlockedLiaison(offered)?offered:undefined;
+      const offered=game.status==='dead'||game.status==='complete'?secondary.debriefLiaison(game,fieldRecord,fieldChange):undefined, recruited=offered&&unlockedLiaison(offered)?offered:undefined;
       if(recruited){selectedLiaison=recruited;try{storage?.setItem(LIAISON_KEY,recruited);}catch{}}
       difficultyOpen=true;syncScreen(true);el(recruited?`liaison-${recruited}`:`difficulty-${selectedDifficulty}`)?.focus();
     });
@@ -500,7 +499,7 @@ export function createScreens(context: ScreenContext) {
   }
 
   function syncScreen(force = false): void {
-    el('room-loading').hidden=game.status!=='playing'||!context.recovering();
+    el('room-loading').hidden=game.status!=='playing'||!renderer.roomLoading;
     const phase=getUiPhase(game);
     if(phase==='rig-select'&&!context.graphicsLost()&&!recoveryPending&&game.chooseRig('breacher')) {syncScreen(true);return;}
     const status=game.status;
@@ -585,13 +584,6 @@ export function createScreens(context: ScreenContext) {
     input.reset();
     if(!isMenu&&!hasAudioDirector(audio as object)) audio.pauseAll();
     const settings = () => context.settings?.render()??legacySettings();
-    if(!isMenu&&!graphicsBlocked&&!secondary) {
-      root.innerHTML=systemScreen('Preparing interface','Loading expedition controls…');
-      secondaryLoad??=import('./templates').then(module=>{secondary=module;syncScreen(true);}).catch(()=>{
-        root.innerHTML=systemScreen('Interface interrupted','Reload to restore your last checkpoint.',{id:'recover',label:'Reload game'});bindActions(root);
-      });
-      return;
-    }
     if (stationSession!==game.sessionCards) {
       stationSession=game.sessionCards;
       shownStationLinks.clear();
@@ -609,13 +601,13 @@ export function createScreens(context: ScreenContext) {
     }
     else if(headquarters.open) html=headquarters.render(fieldRecord,game.canContinue,difficultyOpen,game.checkpointWarning);
     else if(setup.open) html=setup.render(getInfiniteBest(game) ? survivalTime(getInfiniteBest(game)) : '––:––');
-    else if(infinite&&status==='dead') html=infiniteResults(infinite,survivalTime(game.elapsed),survivalTime(getInfiniteBest(game)),getRunStats(game),secondary!.buildIcons(game,true),headquarters.debrief());
+    else if(infinite&&status==='dead') html=infiniteResults(infinite,survivalTime(game.elapsed),survivalTime(getInfiniteBest(game)),getRunStats(game),secondary.buildIcons(game,true),headquarters.debrief());
     else if(difficultyOpen) html=difficultyCards();
     else if(isMenu) html=titleScreen(game,settingsOpen?settings():'',settingsOpen,creditsOpen,controlsOpen,continuation,fieldRecord,headquartersButton(headquarters.store.data));
-    else if(status==='paused') html=secondary!.pauseScreen(game,pauseTab,pauseTab==='settings'?settings():'',context.graphicsLost());
-    else if(status==='reward') html=(game.rewardOffers.length||game.node.reward==='upgrade'||game.node.reward==='rare-upgrade')?secondary!.draftScreen(game,installedBonus?.node===game.node.id?installedBonus.offer:undefined,infinite?undefined:fieldRecord):secondary!.shopScreen(game);
-    else if(status==='route') html=game.node.templateId==='manual-control-chamber'?secondary!.destroyScreen():secondary!.routeScreen(game,selectedRoute);
-    else html=secondary!.resultsScreen(game,fieldRecord,fieldChange,stationOfferState,shownStationLinks,headquarters.debrief());
+    else if(status==='paused') html=secondary.pauseScreen(game,pauseTab,pauseTab==='settings'?settings():'',context.graphicsLost());
+    else if(status==='reward') html=(game.rewardOffers.length||game.node.reward==='upgrade'||game.node.reward==='rare-upgrade')?secondary.draftScreen(game,installedBonus?.node===game.node.id?installedBonus.offer:undefined,infinite?undefined:fieldRecord):secondary.shopScreen(game);
+    else if(status==='route') html=game.node.templateId==='manual-control-chamber'?secondary.destroyScreen():secondary.routeScreen(game,selectedRoute);
+    else html=secondary.resultsScreen(game,fieldRecord,fieldChange,stationOfferState,shownStationLinks,headquarters.debrief());
     if (!infinite && status === 'paused' && pauseTab === 'settings' && !graphicsBlocked) {
       const index=modes.indexOf(game.difficulty);
       const controls=`<aside class="pause-difficulty"><b>Difficulty: ${game.difficulty}</b>${pendingDifficulty?`<p>Change to ${pendingDifficulty==='story'?'Story':'Standard'}? You cannot raise difficulty during this expedition.</p><button id="difficulty-confirm" class="secondary">Confirm easier mode</button><button id="difficulty-cancel" class="secondary">Cancel</button>`:modes.slice(0,index).map(mode=>`<button class="secondary" data-easier="${mode}">Change to ${mode==='story'?'Story':'Standard'}</button>`).join('')}</aside>`;

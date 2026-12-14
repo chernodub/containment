@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { RoomTemplate } from '../../game/roguelike/types';
 import { SHIP_ARCHITECTURE_PLANS } from '../../game/roguelike/shipArchitectureLayouts';
-import { shipEnvironment } from '../ShipEnvironments';
+import { shipEnvironment, SHIP_ENVIRONMENTS } from '../ShipEnvironments';
 import { bakeDeckLighting } from '../lighting/DeckLightBake';
 import { roomValueProfile } from '../lighting/RoomValueStandard';
 import { tileDeckGeometry } from './E10DeckTiles';
@@ -37,9 +37,43 @@ export function deckLightSources(t: RoomTemplate): T.Vector4[] {
   return result;
 }
 
-/** Decoded maps, placed wear and static light belong to the lazy room owner.
- * Native sampler slots let retained warmup proxies use synthetic images. */
-export async function loadDeckSurfaces(world: T.Group, t: RoomTemplate, active: () => boolean, own: (dispose: () => void) => void, record?: (phase:string, ms:number)=>void, stream?:InfiniteWorld): Promise<void> {
+/** The two graphics tiers and all rooms borrow the same decoded base maps.
+ * Only wear and baked lighting are unique to a particular deck. */
+export class DeckMaps {
+  private readonly textures = new Map<string,T.Texture>();
+
+  async prepare() {
+    const loader = new T.TextureLoader();
+    const requests = [
+      {family:'shared', name:'decals', low:false},
+      {family:'environment', name:'metal_plate_02_diff', low:false},
+      ...[false,true].flatMap(low => SHIP_ENVIRONMENTS.flatMap(family =>
+        ['basecolor','normal','orm'].map(name => ({family,name,low})))),
+    ];
+    await Promise.all(requests.map(async ({family,name,low}) => {
+      const url = family === 'environment'
+        ? 'environment/' + name + '.jpg'
+        : 'e10-floors/' + family + '/' + name + (low ? '-low' : '') + '.webp';
+      const texture = await loader.loadAsync(import.meta.env.BASE_URL + 'assets/' + url);
+      await (texture.image as HTMLImageElement).decode();
+      texture.wrapS = texture.wrapT = T.RepeatWrapping;
+      texture.colorSpace = name === 'basecolor' || name === 'decals' ? T.SRGBColorSpace : T.NoColorSpace;
+      texture.anisotropy = 16;
+      this.textures.set(`${low}/${family}/${name}`,texture);
+    }));
+  }
+
+  get(low:boolean, family:string, name:string) {
+    return this.textures.get(`${low}/${family}/${name}`)!;
+  }
+
+  dispose() {
+    for (const texture of this.textures.values()) texture.dispose();
+    this.textures.clear();
+  }
+}
+
+export function applyDeckSurfaces(maps:DeckMaps, world: T.Group, t: RoomTemplate, own: (dispose: () => void) => void, record?: (phase:string, ms:number)=>void, stream?:InfiniteWorld) {
   const floor = stream?.floors[0] ?? world.getObjectByName(floorNames[0]);
   if (!(floor instanceof T.Mesh) || !(floor.material instanceof T.MeshStandardMaterial)) return;
   const service = world.getObjectByName(floorNames[1]);
@@ -47,8 +81,7 @@ export async function loadDeckSurfaces(world: T.Group, t: RoomTemplate, active: 
   const surfaces = stream?.floors ?? [floor, ...(service instanceof T.Mesh && service.material instanceof T.MeshStandardMaterial ? [service] : [])];
   const environment = shipEnvironment(t.id) ?? 'cryogenics';
   const secondary = environment === 'containment' || environment === 'maintenance' ? 'security' : environment === 'communications' ? 'cargo' : environment;
-  const base = import.meta.env.BASE_URL + 'assets/e10-floors/', loader = new T.TextureLoader();
-  const textures = new Set<T.Texture>(), loaded = new Map<string, T.Texture>();
+  const textures = new Set<T.Texture>();
   let disposed = false;
   own(() => {
     if (disposed) return;
@@ -60,31 +93,7 @@ export async function loadDeckSurfaces(world: T.Group, t: RoomTemplate, active: 
       m.map = m.normalMap = m.aoMap = m.roughnessMap = m.emissiveMap = m.lightMap = null;
     }
   });
-  const families = [...new Set([environment, ...(!stream && surfaces.length > 1 ? [secondary] : [])])];
-  // Both tiers sample the same stamp sheet during preparation.
-  const requests = [
-    {family:'shared',name:'decals',low:false},
-    ...(stream ? [{family:'environment', name:'metal_plate_02_diff',low:false}] : []),
-    ...[false, true].flatMap(low =>
-      families.flatMap(family => ['basecolor','normal','orm'].map(name => ({family,name,low})))),
-  ];
-  const textureStarted=performance.now();
-  const results = await Promise.allSettled(requests.map(async ({family,name,low}) => {
-    const url = family === 'environment'
-      ? import.meta.env.BASE_URL + 'assets/environment/' + name + '.jpg'
-      : base + family + '/' + name + (low ? '-low' : '') + '.webp';
-    const texture = await loader.loadAsync(url);
-    if (disposed || !active()) { texture.dispose(); return; }
-    textures.add(texture); await (texture.image as HTMLImageElement).decode();
-    texture.wrapS = texture.wrapT = T.RepeatWrapping;
-    texture.colorSpace = name === 'basecolor' || name === 'decals' ? T.SRGBColorSpace : T.NoColorSpace;
-    texture.anisotropy = 16; loaded.set(`${low}/${family}/${name}`,texture);
-  }));
-  record?.('deckTextures',performance.now()-textureStarted);
-  const failure = results.find(r => r.status === 'rejected');
-  if (failure?.status === 'rejected') throw failure.reason;
-  if (!active() || disposed) return;
-  const get = (low:boolean,family:string,name:string) => loaded.get(`${low}/${family}/${name}`)!;
+  const get = maps.get.bind(maps);
   const decals = get(false,'shared','decals');
   if (stream) stream.setWear({decals:decals.image as HTMLImageElement,steel:get(false,'environment','metal_plate_02_diff').image as HTMLImageElement});
   const story = stream ? undefined : buildDeckStory(t,decals);

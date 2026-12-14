@@ -1,13 +1,11 @@
 import type {InfiniteAssists} from '../game/infinite/types';
 import {RECIPE_PREFERENCE_KEY} from './fieldRecord';
 import {parseNextGoal} from './repeatCore';
-import {kitOf} from '../game/roguelike/divisions';
 import type {PerformanceSample} from '../../scripts/nextgen/debug';
-import { app, el, mountShell } from './shell';
+import { app, el } from './shell';
 import { createHud } from './hud/Hud';
 import { createScreens } from './screens/ScreenManager';
-import {descent} from './icons/insignia';
-import {titleKeyArt} from './screens/title/keyArt';
+import {prepareInterface, type showStartup} from './loading/Startup';
 import { systemScreen } from './screens/initialTemplates';
 import { createSettings } from './settings';
 import {startInfinite, getUiPreferences, getAbilities, hasAudioDirector, forwardAudioEffect, playUiCue, playPresentationCue, syncAudioDirector, cameraEffect, setHudInsets} from './gameAdapter';
@@ -26,8 +24,8 @@ import { DepthGame, type GameEffect, type GameInput } from '../DepthGame';
 import { preloadAssets } from '../render/assets';
 import type { DepthRenderer } from '../render/DepthRenderer';
 import { InputController } from '../InputController';
-import type { AudioSystem } from '../game/audio/AudioSystem';
-import {warmDeathPhysics} from './loading/DeferredRagdolls';
+import { AudioSystem } from '../game/audio/AudioSystem';
+import { WebGLRenderer } from 'three';
 import type { WeaponId } from '../game/combat/types';
 import { WEAPONS } from '../game/combat/catalog';
 /** Passive diagnostics keep the normal RAF pipeline only with both explicit query opt-ins. */
@@ -43,54 +41,40 @@ export function debugRunSeed(search: string): number | undefined {
     return Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff ? seed : undefined;
 }
 /** Initialize assets, game, input and graphics recovery. */
-export async function bootstrap() {
-    mountShell();
+export async function bootstrap(startup: ReturnType<typeof showStartup>) {
     const fail = (title: string, message: string) => {
         app.innerHTML = `<div class="system-layer">${systemScreen(title, message, {id: 'system-retry', label: 'Try again'})}</div>`;
         el('system-retry').addEventListener('click', () => location.reload());
     };
     function positionHud() { positionHudPanels(renderer.playerScreenBounds(game.player.radius), innerWidth, innerHeight); setHudInsets(renderer, getHudInsets()); }
-    el('overlay').innerHTML = `<div class="asset-loading-art">${titleKeyArt(true)}<div class="asset-loading">${descent}<span>CONTAINMENT / DEPTH</span><h2>Establishing connection</h2><p>Synchronizing ship systems</p><div role="progressbar" aria-label="Loading assets" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="asset-track"><i id="asset-progress"></i></div><small>AWAITING MARINE WAKE PROTOCOL</small></div></div>`;
-    const rendererCode=import('../render/DepthRenderer');
-    const audioCode=import('../game/audio/AudioSystem');
-    const {WebGLRenderer}=await import('three');
-    let assetRenderer: InstanceType<typeof WebGLRenderer>;
-    // Let the browser and OS choose the adapter on multi-GPU desktops.
-    try {assetRenderer=new WebGLRenderer({canvas:el('world') as HTMLCanvasElement,antialias:false,alpha:false,stencil:true});}
-    catch {fail('3D graphics unavailable', 'Open this game in a browser with WebGL 2 enabled.');throw new Error('WebGL renderer unavailable');}
-    try {
-        await preloadAssets(fraction => {
-            el('asset-progress').style.width = `${fraction * 100}%`;
-            el('asset-track').setAttribute('aria-valuenow', String(Math.round(fraction * 100)));
-        }, async()=>{},assetRenderer);
-        await Promise.all([
-            document.fonts.load('400 16px Barlow'),
-            document.fonts.load('600 16px Barlow'),
-            document.fonts.load('600 32px "Barlow Condensed"'),
-        ]);
-        await document.fonts.ready;
-    }
-    catch (error) {
-        assetRenderer.dispose();
-        fail('Download interrupted', 'Ship assets could not be loaded. Check your connection, then try again.');
-        throw error;
-    }
-    let renderer: DepthRenderer;
-    try {
-        const {DepthRenderer}=await rendererCode;
-        renderer=new DepthRenderer(el('world') as HTMLCanvasElement,assetRenderer);
-        renderer.setQuality('high');
-        configureIntegratedRenderer(renderer);
-    } catch {
-        assetRenderer.dispose();
-        fail('3D graphics unavailable', 'Open this game in a browser with WebGL 2 enabled.');
-        throw new Error('WebGL renderer unavailable');
-    }
     let storage: Storage | null = null;
     try {
         storage = localStorage;
     }
     catch { }
+    const audioPreferences = loadAudioPreferences(storage);
+    const audio = new AudioSystem({ master: audioPreferences.muted ? 0 : audioPreferences.master, music: .38, effects: .8 });
+    let assetRenderer: InstanceType<typeof WebGLRenderer>;
+    // Let the browser and OS choose the adapter on multi-GPU desktops.
+    try {assetRenderer=new WebGLRenderer({canvas:el('world') as HTMLCanvasElement,antialias:false,alpha:false,stencil:true});}
+    catch {fail('3D graphics unavailable', 'Open this game in a browser with WebGL 2 enabled.');throw new Error('WebGL renderer unavailable');}
+    let renderer: DepthRenderer;
+    try {
+        const [{DepthRenderer}] = await Promise.all([
+            import('../render/DepthRenderer'),
+            preloadAssets(fraction => startup.assets('models', fraction), assetRenderer),
+            prepareInterface(fraction => startup.assets('art', fraction)),
+            audio.preload(fraction => startup.assets('audio', fraction)),
+        ]);
+        startup.report(30, 'Preparing graphics', 'Building the ship and its lighting…');
+        renderer = new DepthRenderer(el('world') as HTMLCanvasElement, assetRenderer);
+        configureIntegratedRenderer(renderer);
+    } catch (error) {
+        audio.destroy();
+        assetRenderer.dispose();
+        fail('Loading interrupted', 'The game could not finish loading. Check your connection and try again.');
+        throw error;
+    }
     const marker = document.createElement('div');
     marker.id = 'hit-confirmation';
     marker.hidden = true;
@@ -101,10 +85,6 @@ export async function bootstrap() {
         renderer.canvas.addEventListener(event, e => { if (e.pointerType === 'mouse')
             confirmation.point(e.clientX, e.clientY); });
     let uiEffect: (event: GameEffect) => void = () => { };
-    let audioPreferences = loadAudioPreferences(storage);
-    const {AudioSystem}=await audioCode;
-    const audio = new AudioSystem({ master: audioPreferences.muted ? 0 : audioPreferences.master, music: .38, effects: .8 });
-    void AudioSystem.preload();
     const settings = createSettings({renderer, audio, storage});
     settings.apply();
     const feel = new GameFeel();
@@ -161,35 +141,21 @@ export async function bootstrap() {
         syncScreen();
     };
     try {
-        await renderer.prepare(game.node);
+        await renderer.prepareExpedition(game.node, startup.report);
+        startup.report(100, 'Ready', 'Opening the main menu…');
+        await new Promise(requestAnimationFrame);
     }
     catch (error) {
-        fail('Graphics interrupted', 'The room could not be prepared. Your last checkpoint remains available.');
+        audio.destroy();
+        renderer.dispose();
+        fail('Loading interrupted', 'The ship could not be prepared. Check your connection and try again. Your checkpoint is safe.');
         throw error;
     }
     const input = new InputController(game, renderer, (toggle) => { if (game.status === 'playing' || toggle && game.status === 'paused')
-        pause(); }, () => !graphicsLost && !screens.graphicsBlocked && !audioPreparation && !roomRecovering && lastRoom === game.roomRevision && !renderer.roomLoading,
+        pause(); }, () => !graphicsLost && !screens.graphicsBlocked && !roomRecovering && lastRoom === game.roomRevision && !renderer.roomLoading,
         () => hud.refreshReadout());
     let roomRecovering = true;
     let graphicsLost = false;
-    let audioPreparation:Promise<void>|undefined;
-    let audioRoom=-1;
-    let audioKit: ReturnType<typeof kitOf> | undefined;
-    function audioKitChanged() {
-        const kit = kitOf(game.expedition.build);
-        return !audioKit || kit.dash !== audioKit.dash || kit.tactical !== audioKit.tactical ||
-            kit.power !== audioKit.power || kit.overdrive !== audioKit.overdrive;
-    }
-    function prepareRoomAudio(){
-        if(game.status!=='playing')return;
-        audioKit = {...kitOf(game.expedition.build)};
-        const ids = Object.values(audioKit);
-        audioRoom=game.roomRevision;
-        const work=audio.prepareCombat(ids);
-        audioPreparation=work;
-        void work.finally(()=>{if(audioPreparation===work)audioPreparation=undefined;});
-        return work;
-    }
     let lastStatus = '', lastRoom = -1;
     const start = (resume = false, retry = false, liaison?:import('../game/roguelike/divisions').CoreDivisionId, recipe?:import('../game/roguelike/stations').StationLinkId) => {
         if(graphicsLost||screens.graphicsBlocked)return;
@@ -268,7 +234,7 @@ export async function bootstrap() {
     const screens = createScreens({ game, renderer, input, audio, confirmation, storage, pause, start, deployInfinite, settings, graphicsLost: () => graphicsLost, recovering: () => roomRecovering || lastRoom !== game.roomRevision || renderer.roomLoading });
     function syncAudio(): void {
         const audioStarted=benchmarkListener?performance.now():0;
-        const loading = roomRecovering || lastRoom !== game.roomRevision || renderer.roomLoading || !!audioPreparation;
+        const loading = roomRecovering || lastRoom !== game.roomRevision || renderer.roomLoading;
         syncAudioDirector(audio, game, {paused: game.status === 'paused' || graphicsLost || document.hidden, loading});
         // Reload/switch/death transitions have no separate UI sound path.
         audio.syncCombat(game.combat.snapshot);
@@ -280,7 +246,6 @@ export async function bootstrap() {
     window.addEventListener('resize', () => renderer.resize());
     let hudTime = 0, hudLastMs = 0, hudTotalMs = 0, hudSamples = 0;
     let presentationFrozen = false;
-    let optionalPresentationStarted=false;
     const advancePresentation = (dt: number) => {
         beats?.tick(dt);
         beats?.position(renderer.playerScreenBounds(game.player.radius));
@@ -321,26 +286,20 @@ export async function bootstrap() {
         // The title art and its drawers are event/CSS driven. Keep sampling the
         // pacer so a click starts with a normal timestep, even after a long idle.
         if (game.status === 'menu' && lastStatus === 'menu' && lastRoom === game.roomRevision
-            && !roomRecovering && !renderer.roomLoading && !audioPreparation && !screens.graphicsBlocked && !graphicsLost) return;
+            && !roomRecovering && !renderer.roomLoading && !screens.graphicsBlocked && !graphicsLost) return;
         const dt = Math.min(.05, elapsed), started = performance.now();
         benchmarkSample.audio=0;benchmarkSample.hud=0;
-        if (game.status === 'menu' && lastStatus !== 'menu')
-            renderer.endGameplayPresentation();
         if(lastStatus!==game.status&&(game.status==='menu'||game.status==='dead'||game.status==='complete')){
-            audio.endCombatPreparation();audioPreparation=undefined;audioRoom=-1;
+            audio.endCombatPreparation();
         }
-        if(game.status==='playing'&&(audioRoom!==game.roomRevision||audioKitChanged()))void prepareRoomAudio();
         // Synchronize before input/update: a boon, restart or route can change rooms between RAFs.
         if (lastRoom !== game.roomRevision) {
             feel.reset();
-            // The Starting Cache is outside combat. Acquire lazy room/ability owners
-            // only at the first combat room, before its readiness hold.
-            if (game.status === 'playing') renderer.beginGameplayPresentation();
             renderer.loadRoom(game.node);
             lastRoom = game.roomRevision;
             roomRecovering = true;
         }
-        const blocked = graphicsLost || renderer.roomLoading || !!audioPreparation;
+        const blocked = graphicsLost || renderer.roomLoading;
         const graphicsHeld = screens.graphicsBlocked;
         const recovering = roomRecovering;
         const audioStarted=benchmarkListener?performance.now():0;
@@ -387,7 +346,6 @@ export async function bootstrap() {
                         ? renderer.presentationRevision : -1;
                     heldBuild = game.expedition.build;
                 }
-                if(!optionalPresentationStarted) {optionalPresentationStarted=true;setTimeout(()=>{void warmDeathPhysics();},0);}
                 if (game.status === 'playing')
                     positionHud();
             }
@@ -438,6 +396,6 @@ export async function bootstrap() {
             reset() {feel.reset(); beats?.reset();},
             effect(event) {if (event.type === 'beat') beats?.show(event.kind as import('./hud/beats/PresentationBeats').BeatKind); else {feel.effect(event as GameEffect, feelContext()); beats?.effect(event as GameEffect); uiEffect(event as GameEffect);}},
             step(ms, controls, update) {feel.advance(ms, feelContext(), dt => update(dt, controls)); beats?.sync();},
-        }, () => input.read(), () => !graphicsLost && !screens.graphicsBlocked && !audioPreparation && !roomRecovering && lastRoom === game.roomRevision && !renderer.roomLoading, liveObservation, listener=>{benchmarkListener=listener;}, prepareRoomAudio, screens.seedFieldRecord);
+        }, () => input.read(), () => !graphicsLost && !screens.graphicsBlocked && !roomRecovering && lastRoom === game.roomRevision && !renderer.roomLoading, liveObservation, listener=>{benchmarkListener=listener;}, screens.seedFieldRecord);
     }
 }

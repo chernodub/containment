@@ -54,24 +54,7 @@ export function retireRoomModels(...roots:T.Object3D[]):void {
   release.forEach(done => done());
 }
 
-// An idle transfer is shared with the eventual load but never starts parsing.
-const prefetched = new Map<string, Promise<ArrayBuffer>>();
-
 export async function fetchRoomModel(spec:RoomModelSpec, record?:ModelPhase):Promise<ArrayBuffer> {
-  const pending=prefetched.get(spec.url);
-  if(!pending)return transferRoomModel(spec,record);
-  prefetched.delete(spec.url);
-  const started=performance.now();
-  try {
-    const bytes=await pending;
-    record?.('modelFetch',performance.now()-started);
-    return bytes;
-  } catch {
-    return transferRoomModel(spec,record);
-  }
-}
-
-async function transferRoomModel(spec:RoomModelSpec, record?:ModelPhase):Promise<ArrayBuffer> {
   const started=performance.now();
   // The session cache owns this transfer. Individual room cancellation only retires its borrow.
   const response = await fetch(spec.url);
@@ -101,18 +84,6 @@ export class RoomModelCache {
   constructor(specs:readonly RoomModelSpec[], private readonly loader:(spec:RoomModelSpec, record?:ModelPhase) => Promise<GLTF> = decode) {
     if (specs.length > 3 || new Set(specs.map(spec => spec.url)).size !== specs.length) throw Error('Room model cache requires at most three unique URLs');
     this.specs = new Map(specs.map(spec => [spec.url, spec]));
-  }
-
-  /** Limit speculative transfers to one active room-pack request at a time. */
-  async prefetch(url:string):Promise<void> {
-    const spec=this.specs.get(url);
-    if(this.disposed||!spec||this.entries.has(url)||prefetched.has(url))return;
-    // Bound retained payloads even when a player takes an alternate route.
-    if(prefetched.size>=8)prefetched.delete(prefetched.keys().next().value!);
-    const work=transferRoomModel(spec);
-    prefetched.set(url,work);
-    try {await work;}
-    catch {if(prefetched.get(url)===work)prefetched.delete(url);}
   }
 
   /** Coalesce fetch/decode and return independent transforms/materials with borrowed immutable maps. */

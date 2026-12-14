@@ -9,7 +9,7 @@ export const EFFECT_TILES = Object.freeze({
   spark: 184, impact: 185, dust: 186, shockwave: 187,
 });
 
-/** One image/GPU texture per kit. No request on title; preparation is idempotent. */
+/** One image/GPU texture per kit. Preparation is idempotent across graphics recovery. */
 export class EffectAtlas {
   readonly texture: T.Texture;
   private work?: Promise<void>;
