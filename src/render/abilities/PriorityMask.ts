@@ -30,7 +30,7 @@ export function bindPriorityMask(material: T.ShaderMaterial, texture: T.Texture,
   material.uniforms.abilityPriorityStrength = { value: strength };
   material.uniforms.diagnosticPrioritySampling = { value: true };
   material.vertexShader = 'varying vec4 priorityClip;\n' + material.vertexShader
-    .replace(/gl_Position\s*=\s*([^;]+);/, '$&priorityClip=gl_Position;');
+    .replace(/gl_Position\s*=\s*([^;]+);|#include <project_vertex>/, '$&\npriorityClip=gl_Position;');
   material.fragmentShader = `uniform sampler2D abilityPriorityMap;uniform float abilityPriorityStrength;uniform bool diagnosticPrioritySampling;varying vec4 priorityClip;
 #define HAS_ABILITY_PRIORITY_MASK
 float abilityPriority(){

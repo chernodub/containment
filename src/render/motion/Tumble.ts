@@ -14,6 +14,7 @@ export class Tumble {
   private previousLift=0;
   private recover=0;
   private lift=0;
+  get elevation(){return this.lift;}
   readonly exit={x:0,z:0};
 
   restore(model:ActorModel){

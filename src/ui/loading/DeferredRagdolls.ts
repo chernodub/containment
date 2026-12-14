@@ -35,6 +35,7 @@ export class DeathRagdolls {
   update(...args:Parameters<PhysicsRagdolls['update']>): void {this.delegate?.update(...args);}
   has(id:number): boolean {return this.delegate?.has(id)??false;}
   isActive(id:number): boolean {return this.delegate?.isActive(id)??false;}
+  touchingDeck(id:number){return this.delegate?.touchingDeck(id)??false;}
   position(id:number) {return this.delegate?.position(id);}
   sync(id:number,x:number,z:number): void {this.delegate?.sync(id,x,z);}
   remove(id:number): void {this.delegate?.remove(id);}

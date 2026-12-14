@@ -1,4 +1,5 @@
 import { submitInstances, uploadPrefix } from './InstanceUploads';
+import {Ichor} from './vfx/Ichor';
 import {BoonVisuals} from './vfx/BoonVisuals';
 import {FULL_COMBAT_VIEWPORT,type CombatViewport} from './camera/HudCombatFraming';
 import { bindPriorityMask } from './abilities/PriorityMask';
@@ -153,20 +154,6 @@ else if(style>4.5){
  else if(vFrame<1.5){alpha*=edge*(.3+grain*.35)*(1.0-smoothstep(.25,.95,d));}
  else if(vFrame<2.5){float pools=sin(p.x*11.0+p.y*4.0)*sin(p.y*13.0-p.x*3.0);alpha*=edge*(.18+smoothstep(-.3,.4,pools)*.5);}
  else if(vFrame<3.5){float crystal=pow(1.0-abs(sin(atan(p.y,p.x)*6.0+d*12.0)),12.0);alpha*=edge*(.08+crystal*.6);}
- else if(vFrame>4.5){
-  // Wet centre, torn radial rim, then discrete satellite drops.
-  float a=atan(p.y,p.x);
-  float tooth=sin(a*9.+vFrame)*sin(a*17.-vFrame)+.38*sin(31.*a);
-  float radius=.40+.16*tooth+.075*grain;
-  float pool=1.-smoothstep(radius-.024,radius+.015,d);
-  vec2 beads=vec2(p.x*6.2,p.y*4.6)+vFrame;
-  vec2 cell=floor(beads);
-  float seed=fract(sin(dot(cell,vec2(57.12,8.35)))*971.2);
-  float dotR=.09+seed*seed*.27;
-  float drops=1.-smoothstep(dotR-.045,dotR,length(fract(beads)-vec2(.31+seed*.38,.62-seed*.21)));
-  alpha*=edge*max(pool,drops*step(.40,seed));
-  color*=.52+.58*smoothstep(.03,.46,d)+.12*grain;
- }
  else{float drops=sin(p.x*17.0)*sin(p.y*21.0);alpha*=edge*(.18+smoothstep(-.1,.4,drops)*.6);}
 }
 else if(style<.5 && vFrame<-.5){
@@ -238,6 +225,7 @@ export class AttackEffects {
  forEachShooterPriority(visit:(x:number,y:number,z:number,angle:number,id:number)=>void):void {
   for (const [id,cue] of this.shooters) visit(cue.x,cue.y,cue.z,cue.angle,id);
  }
+ readonly ichor:Ichor;
  private readonly boons:BoonVisuals;
  private readonly boonOrigin=new T.Vector3();
  private fire:Particle[]=[];private fireMesh:T.InstancedMesh;private textures:T.Texture[]=[];
@@ -251,7 +239,7 @@ export class AttackEffects {
    material.uniforms.diagnosticPrioritySampling.value = sample;
   }
  }
- showFloorDecals(visible: boolean): void { this.decalMesh.visible = visible; }
+ showFloorDecals(visible: boolean): void { this.decalMesh.visible = visible; this.ichor.batch.mesh.visible=visible; }
  private hostileMesh:T.InstancedMesh;private hostileWarningMesh:T.InstancedMesh;private bossWarning:{x:number;z:number;radius:number;progress:number}|null=null;
  private readonly priorityViewport=new T.Vector2(1,1);
  private priorityCamera:T.Camera|undefined;private readonly priorityPoint=new T.Vector3();
@@ -290,6 +278,8 @@ export class AttackEffects {
   this.beamMesh=pool(scene,new T.CylinderGeometry(.55,.10,1,8,1,true),EFFECT_LIMITS.beams,2.2,true);this.beamMesh.name='weapon-tracers';
   // Keep the existing pool order stable for renderer diagnostics.
   scene.remove(this.fireMesh);scene.add(this.fireMesh);
+  this.ichor=new Ichor(scene,this.emptyPriorityTexture);
+  this.maskedGround.push(this.ichor.batch.mesh.material);
   this.boons=new BoonVisuals(scene,this.emptyPriorityTexture);
   this.maskedGround.push(this.boons.batch.material);
   this.hostileMesh=pool(scene,new T.PlaneGeometry(2,2),320,7);this.hostileMesh.name='hostile-projectiles';this.hostileMesh.renderOrder=40;(this.hostileMesh.material as T.Material).depthTest=false;
@@ -308,6 +298,7 @@ export class AttackEffects {
  /** Additive preferences; safe to change during combat or tier switches. */
  setOptions(options:AttackEffectOptions){
   this.options={...this.options,...options,flashIntensity:T.MathUtils.clamp(options.flashIntensity??this.options.flashIntensity??1,0,1)};
+  this.ichor.setOptions(this.options.tier==='low',!!this.options.reducedMotion);
   for(const mesh of this.meshes())(mesh.material as T.ShaderMaterial).uniforms.flashScale.value=(this.options.flashIntensity??1)*(this.options.reducedMotion?.55:1);
   if(this.options.tier==='low')for(const [list,free]of this.particleFree){const limit=list===this.fire?EFFECT_LIMITS.fire:list===this.glow?EFFECT_LIMITS.glow:list===this.smoke?EFFECT_LIMITS.smoke:list===this.debris?EFFECT_LIMITS.debris:EFFECT_LIMITS.decals;const cap=Math.max(4,Math.floor(limit*.45));while(list.length>cap)free.push(list.pop()!);}
  }
@@ -628,10 +619,12 @@ export class AttackEffects {
   if(!family)return;
   // A single round leaves a compact exit spray. A finishing shot strips
   // larger chips from the shell and throws longer streaks downrange.
-  const scale=e.lethal?1.32:big?1.04:e.weapon==='rifle'?.71:.84;
+  const round=e.weapon==='rocket'?1.28:e.weapon==='shotgun'?.72+.095*Math.min(6,e.pellets??1):
+   e.weapon==='rifle'?.65:e.weapon==='plasma'?.92:.8;
+  const scale=Math.min(1.5,round+(e.lethal?.33:e.precision||e.exposedHit?.17:0));
   this.spray(p,angle,scale);
  }
- private spray(p:T.Vector3,angle:number,scale:number){
+ private spray(p:T.Vector3,angle:number,scale:number,rebound=false){
   const calm=this.options.reducedMotion,low=this.options.tier==='low';
   const power=scale*(calm?.52:1);
   const chips=scale>=1?(low?3:6):(low?1:2);
@@ -640,42 +633,10 @@ export class AttackEffects {
    const v=this.forward.set(Math.cos(a)*4,1.8+i*.49,Math.sin(a)*4).multiplyScalar(power);
    this.particle(this.debris,EFFECT_LIMITS.debris,p,i%2?0x512639:0xe1b787,.105*scale,.72+i*.06,v,15,2.45);
   }
-  const count=scale>=1?(low||calm?8:17):(low||calm?4:9);
-  for(let i=0;i<count;i++){
-   const a=angle+(Math.random()-.5)*(i%3?1.18:2.55),speed=(3+Math.random()*9)*power;
-   const v=this.forward.set(Math.cos(a)*speed,(1.2+Math.random()*4.7)*power,Math.sin(a)*speed);
-   const drop=this.particle(this.smoke,EFFECT_LIMITS.smoke,p,i%3?0xca164d:0xff4276,
-    scale*(.05+Math.random()*.085),.44+Math.random()*.29,v,19);
-   drop.liquid=true;drop.aspect=i%3?1.95:3.85;drop.spin=0;
-  }
-  const mark=this.forward.set(p.x+Math.cos(angle)*.5,.034,p.z+Math.sin(angle)*.5);
-  this.stain(mark,angle,scale*2.35);
- }
- /** Shed progressively separated drops along the actual path, including
-  * deflections and early wall stops, without simulating another projectile. */
- flightDrops(root:T.Vector3,lift:number,angle:number){
-  if(this.options.reducedMotion)return;
-  const p=this.boonOrigin.copy(root);p.y+=lift;
-  for(let i=0;i<(this.options.tier==='low'?2:4);i++){
-   const a=angle+(Math.random()-.5)*.8,v=this.forward.set(Math.cos(a)*3,-1-i*.52,Math.sin(a)*3);
-   const drop=this.particle(this.smoke,EFFECT_LIMITS.smoke,p,i%2?0xa6093a:0xf43365,.06+i*.012,.48,v,16);
-   drop.liquid=true;drop.aspect=2.6;drop.spin=0;
-  }
- }
- private stain(p:T.Vector3,angle:number,size:number,wall?:T.Vector3){
-  // A burst into one place should deepen one pool, leaving the rest of the
-  // fixed decal budget for marks elsewhere in the room.
-  if(!wall)for(let i=this.decals.length-1;i>=0;i--){
-   const old=this.decals[i];
-   if(old.wall||(old.variant??0)<5||old.p.distanceToSquared(p)>.16)continue;
-   old.age=0;old.size=Math.min(3.3,Math.max(size,old.size+.18));
-   return;
-  }
-  const mark=this.particle(this.decals,EFFECT_LIMITS.decals,p,0x810b30,size,180,undefined,0,1,-angle);
-  mark.variant=5+Math.random()*8;mark.aspect=wall?.86:.61;mark.wall=wall;
+  this.ichor.spray(p,angle,scale,rebound);
  }
  event(e:GameEffect,deathCue:DeathCue='none',targetFamily?:string,frozenBody?:T.Vector3,
-  actor?:{root:T.Object3D;height:number}){
+  actor?:{root:T.Object3D;height:number},lift=0){
   if(this.disposed)return;
   if(e.elementalImpact){
    this.boons.event(e);
@@ -718,7 +679,7 @@ export class AttackEffects {
   const p=new T.Vector3(e.x/32,(e.type==='explosion'||e.radius!==undefined)? .10:.8,e.y/32);
   if(e.type==='landing'){
    p.y=.035;
-   this.stain(p,(e.targetId??0)*2.4,1.38);
+   if(e.targetId!==undefined)this.ichor.landing(e.targetId,p.x,p.z,e.impulse??0);
    for(let i=0;i<4;i++)this.particle(this.debris,EFFECT_LIMITS.debris,p,0xb98678,.07,.38,
     this.forward.set(Math.cos(i*1.57)*2,1.1,Math.sin(i*1.57)*2),9,1.8);
    return;
@@ -759,7 +720,7 @@ export class AttackEffects {
      const inset=e.contact==='armor'?.42:.69;
      p.x+=(actor.root.position.x-p.x)*inset;
      p.z+=(actor.root.position.z-p.z)*inset;
-     p.y=T.MathUtils.clamp(actor.height*.56,.22,1.45);
+     p.y=lift+T.MathUtils.clamp(actor.height*.56,.22,1.45);
     }
     this.weaponContact(e,p,angle,targetFamily);
     return;
@@ -899,6 +860,8 @@ export class AttackEffects {
     const glint=this.glow[this.glow.length-1];glint.direction=i*2.1;glint.aspect=.18;glint.spin=0;
    }
   }
+  // Ordinary deaths already leave the exit stain and a grounded landing.
+  if(cue==='none')return;
   const mark=new T.Vector3(p.x,.009,p.z);
   this.particle(this.decals,EFFECT_LIMITS.decals,mark,cue==='frost'?0x5d8290:cue==='burn'?0x18201e:0x263524,large?.65:.42,10);
   this.decals[this.decals.length-1].variant=cue==='frost'?3:cue==='burn'?1:4;
@@ -917,7 +880,7 @@ export class AttackEffects {
  /** Body-sized contact fan. No explosion atlas, ground ring or radial particle burst. */
  private wallSlam(e:GameEffect,p:T.Vector3){
   let n=new T.Vector3(e.wall!.x,0,e.wall!.y).normalize();
-  const surface=this.world&&this.wallProbe.resolve(this.world,p,n,.35);
+  const surface=this.world&&this.wallProbe.resolve(this.world,p,n,.35,(e.impulse??0)>180);
   if(surface){p.copy(surface.point);n=surface.normal;}
   p.addScaledVector(n,.025);
   const tangent=new T.Vector3(-n.z,0,n.x);
@@ -933,8 +896,9 @@ export class AttackEffects {
    this.particle(this.debris,EFFECT_LIMITS.debris,pos,i%3===0?0xc4cbc7:i%3===1?0x8f9b9e:0x667074,.07+Math.random()*.09,.65+Math.random()*.4,v,8,1.6+Math.random());
   }
   if((e.impulse??0)>180){
-   if(surface?.supported)this.stain(p,Math.atan2(n.z,n.x),1.68,n);
-   this.spray(p,Math.atan2(n.z,n.x),1.03);
+   const power=T.MathUtils.clamp((e.impulse??0)/850,.78,1.28);
+   if(surface)this.ichor.wall(surface,power);
+   this.spray(p,Math.atan2(n.z,n.x),power,true);
   }
   if(surface?.supported){
    this.particle(this.decals,EFFECT_LIMITS.decals,p,0x121b1e,.48,1.15);
@@ -1014,7 +978,9 @@ export class AttackEffects {
  private readonly bulletSkipPoint=new T.Vector3();
  update(dt:number,camera:T.Camera,bullets:readonly Bullet[],marineX=Infinity,marineZ=Infinity,marineRadius=0,targets?:readonly EnemySnapshot[],actorPosition?:(id:number)=>T.Vector3|undefined,strikePosition?:(id:number)=>T.Vector3|undefined,viewport:CombatViewport=FULL_COMBAT_VIEWPORT,game?:DepthGame){
   if(dt<=0||this.disposed)return;
+  const allowProbe=this.wallQueue.length<2;
   for(let i=0;i<2&&this.wallQueue.length;i++)this.wallQueue.shift()!();
+  this.ichor.update(dt,camera,this.wallProbe,this.world,allowProbe);
   this.boonBursts=0;this.lookBursts=this.lookTrail=0;const lookPal=this.lookPalette();this.trailClock+=dt;const trail=this.trailClock>.04;if(trail)this.trailClock=0;
   let beam=0,hostile=0;const beamLimit=this.options.tier==='low'?120:EFFECT_LIMITS.beams,alpha=this.beamMesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute;
   for(const b of bullets){
@@ -1157,12 +1123,12 @@ export class AttackEffects {
   }
   return count;
  }
- clear(){this.lastStrikeOwner=-1;this.wallQueue.length=0;this.shooters.clear();this.activeShooters.clear();this.skippedRifles.fill(undefined);this.skipCursor=0;for(const warning of this.nativeWarnings)warning.active=false;this.unionCount.value=0;this.bossWarning=null;this.boons.clear();this.trailClock=0;this.boonBursts=0;this.pulses.length=0;for(const [list,free]of this.particleFree){for(const item of list)free.push(item);list.length=0;}this.previous=new WeakMap();for(const m of this.meshes())m.count=0;}
+ clear(){this.lastStrikeOwner=-1;this.wallQueue.length=0;this.shooters.clear();this.activeShooters.clear();this.skippedRifles.fill(undefined);this.skipCursor=0;for(const warning of this.nativeWarnings)warning.active=false;this.unionCount.value=0;this.bossWarning=null;this.boons.clear();this.ichor.clear();this.trailClock=0;this.boonBursts=0;this.pulses.length=0;for(const [list,free]of this.particleFree){for(const item of list)free.push(item);list.length=0;}this.previous=new WeakMap();for(const m of this.meshes())m.count=0;}
  get hasMotion(){
   return !!(this.wallQueue.length||this.shooters.size||this.pulses.length||this.fire.length||
-   this.glow.length||this.smoke.length||this.debris.length||this.decals.length||this.boons.hasMotion);
+   this.glow.length||this.smoke.length||this.debris.length||this.decals.length||this.ichor.hasMotion||this.boons.hasMotion);
  }
  get counts(){return{fire:this.fire.length,glow:this.glow.length,smoke:this.smoke.length,debris:this.debris.length,pulses:this.pulses.length,decals:this.decals.length};}
  private meshes(){return[this.fireMesh,this.glowMesh,this.smokeMesh,this.debrisMesh,this.decalMesh,this.pulseMesh,this.slashMesh,this.beamMesh,this.hostileMesh,this.hostileWarningMesh];}
- dispose(){if(this.disposed)return;this.clear();this.wallProbe.clear();this.disposed=true;this.boons.dispose();this.emptyPriorityTexture.dispose();this.feedback={};for(const t of this.textures)t.dispose();for(const m of this.meshes()){m.geometry.dispose();(m.material as T.Material).dispose();m.removeFromParent();}this.particleFree.clear();}
+ dispose(){if(this.disposed)return;this.clear();this.wallProbe.clear();this.disposed=true;this.boons.dispose();this.ichor.batch.dispose();this.emptyPriorityTexture.dispose();this.feedback={};for(const t of this.textures)t.dispose();for(const m of this.meshes()){m.geometry.dispose();(m.material as T.Material).dispose();m.removeFromParent();}this.particleFree.clear();}
 }
