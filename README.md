@@ -146,9 +146,11 @@ The smoke run plays three rooms. The full campaign bot prefers Power Grid with `
 
 </details>
 
-## Source, credits and licensing
+## Credits and licensing
 
-[This edition](https://github.com/chernodub/containment) is a fork of [cdb-lumen/containment](https://github.com/cdb-lumen/containment). The original code, overhaul artwork, models, effects, synthesized audio and score use the [MIT license](LICENSE). **Third-party media has separate terms**, including noncommercial restrictions on some sound effects.
+[@chernodub](https://github.com/chernodub) created the original *Containment* and its standalone continuation, *Containment / Depth*.
+
+The original code, overhaul artwork, models, effects, synthesized audio and score use the [MIT license](LICENSE). **Third-party media has separate terms**, including noncommercial restrictions on some sound effects.
 
 <details>
 <summary><strong>Credits and third-party notices</strong></summary>
