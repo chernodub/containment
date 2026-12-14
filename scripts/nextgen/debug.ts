@@ -244,8 +244,8 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
    game.skipStory();
    refresh();
   },
-  async stageDraft({source,depth,kit={dash:'evade'},boons=[],handling,ranks,tier,cardClass,offerKey,requiresSignal=false,requiresHazard=false,hazardKinds,hazard=false,reward,requiresMixedWager=false,signalSource,swapped,liaison,stationCards=[]}:{
-   source:RewardSourceId;depth?:number;kit?:AbilityKit;boons?:MutationId[];ranks?:BuildState['ranks'];
+  async stageDraft({source,depth,currentDealer,kit={dash:'evade'},boons=[],handling,ranks,tier,cardClass,offerKey,requiresSignal=false,requiresHazard=false,hazardKinds,hazard=false,reward,requiresMixedWager=false,signalSource,swapped,liaison,stationCards=[]}:{
+   source:RewardSourceId;depth?:number;currentDealer?:boolean;kit?:AbilityKit;boons?:MutationId[];ranks?:BuildState['ranks'];
    /** Forms of held Amplifiers in `boons`, staged before the Cache renders; a missing entry is a legacy card (original rule). */
    handling?:Readonly<Record<string,HandlingForm>>;
    tier?:RarityTier|RarityTier[];cardClass?:DraftOffer['class'];offerKey?:string;requiresSignal?:boolean;requiresHazard?:boolean|2;hazard?:boolean|HazardKind;hazardKinds?:HazardKind[];reward?:HazardKind;requiresMixedWager?:boolean;signalSource?:RewardSourceId;
@@ -282,7 +282,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
      const stationEdition:StationEdition=STATION_CATALOG_EDITION;
      const stationKey=isStationId(source)?stationStock(source,build,node.depth,stationEdition):undefined;
      if(isStationId(source)&&!stationKey)continue;
-     const run={version:3 as const,seed:candidate,currentNodeId:node.id,completedNodeIds:path,phase:'reward' as const,...(source==='overclock'||isStationId(source)?{handlingDraftFromRoll:0 as const,moduleDraftFromRoll:0 as const,supportDraftFromRoll:0 as const}:{}),...(stationCards.length?{stationClaims}:{}),...(effectiveReward==='swift'?{hazardPayout:DRAFT_TUNING.hazard.swiftHeal}:effectiveReward==='misfire'?{hazardPayout:DRAFT_TUNING.hazard.misfireCredits}:{}),signal:{depth:node.depth,source,...(stationKey?{stationEdition,stationKey}:{}),...(hazard?{hazard:hazard==='hits'?true as const:hazard,...(reward&&reward!==(hazard===true?'hits':hazard)?{reward}:{})}:{})},...(swapped?.length?{swapped}:{}),...(liaison?{liaison}:{})};
+     const run={version:3 as const,...(currentDealer?{dealerEdition:STATION_CATALOG_EDITION}:{}),seed:candidate,currentNodeId:node.id,completedNodeIds:path,phase:'reward' as const,...(source==='overclock'||isStationId(source)?{handlingDraftFromRoll:0 as const,moduleDraftFromRoll:0 as const,supportDraftFromRoll:0 as const}:{}),...(stationCards.length?{stationClaims}:{}),...(effectiveReward==='swift'?{hazardPayout:DRAFT_TUNING.hazard.swiftHeal}:effectiveReward==='misfire'?{hazardPayout:DRAFT_TUNING.hazard.misfireCredits}:{}),signal:{depth:node.depth,source,...(stationKey?{stationEdition,stationKey}:{}),...(hazard?{hazard:hazard==='hits'?true as const:hazard,...(reward&&reward!==(hazard===true?'hits':hazard)?{reward}:{})}:{})},...(swapped?.length?{swapped}:{}),...(liaison?{liaison}:{})};
      if(!isValidRunState(run))continue;
      // A Misfire receipt is only valid with its credits in hand.
      const held=game.combat.getRunResources();

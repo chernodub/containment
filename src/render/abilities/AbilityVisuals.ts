@@ -1,3 +1,4 @@
+import { UNIT } from './types';
 import { advanceCastPulse, castField, startCastPulse } from '../lighting/CastPulse';
 import * as T from 'three';
 import { ABILITY_CATALOG, ABILITY_SLOTS } from '../../game/abilities/catalog';
@@ -127,6 +128,8 @@ export class AbilityVisuals extends AbilityGeometry {
         for (const [division, presentation] of this.registry)
             if (this.active.has(division)) presentation.update(f);
         this.system?.update(f);
+        const echo = visible && game?.reflection;
+        if (echo) this.kit.afterImage(echo.x / UNIT, echo.y / UNIT, echo.angle, 0x7ceeff, .87, .1);
         this.placementPreview.update(this.kit.time, this.kit.reducedMotion, visible);
         this.kit.end();
     }

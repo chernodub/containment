@@ -1,3 +1,4 @@
+import { EvolutionArt } from './EvolutionArt';
 import * as T from 'three';
 import type { DepthGame, GameEffect } from '../../DepthGame';
 import type { BoonEffect, BoonSiteVisitor } from '../../game/roguelike/ElementalRuntime';
@@ -96,6 +97,7 @@ class Burst {
  * links before spending any of the remaining vertices on airborne fragments. */
 export class BoonVisuals {
   readonly batch: BoonBatch;
+  readonly evolution:EvolutionArt;
   private readonly sparks = Array.from({ length: 6 }, () => ({ a: new T.Vector3(), b: new T.Vector3(), age: 1, seed: 0 }));
   private nextSpark = 0;
   private readonly slots = Array.from({ length: 48 }, () => new Burst());
@@ -108,10 +110,11 @@ export class BoonVisuals {
   private readonly bounds = new T.Sphere();
   constructor(scene: T.Scene, empty: T.Texture) {
     this.batch = new BoonBatch(scene, empty);
+    this.evolution=new EvolutionArt(this.batch);
   }
 
   get hasMotion(): boolean {
-    return this.count > 0 || !this.batch.empty || this.sparks.some(spark => spark.age < .16);
+    return this.evolution.active || this.count > 0 || !this.batch.empty || this.sparks.some(spark => spark.age < .16);
   }
 
   /** Cosmetic muzzle and contact snaps cannot displace a paid arc. */
@@ -155,6 +158,7 @@ export class BoonVisuals {
     b.life = jetLife;
   }
   event(e: GameEffect) {
+    if(e.signature){this.evolution.event(e);return true;}
     const receipt = e.stationReceipt,
       width = receipt && jetWidth[receipt.link];
     if (receipt && width) {
@@ -257,6 +261,7 @@ export class BoonVisuals {
         this.slots[this.count] = b;
       } else if (b.linked) links++;
     }
+    this.evolution.update(game,dt,this.time,low,calm);
     game?.forEachBoonSite(this.site);
     for (let i = 0; i < this.count; i++) {
       const b = this.slots[i];
@@ -849,6 +854,7 @@ export class BoonVisuals {
     this.count = 0;
     this.serial = 0;
     this.time = 0;
+    this.evolution.clear();
     this.batch.clear();
   }
   dispose() {

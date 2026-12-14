@@ -1,3 +1,4 @@
+import { EvolutionRuntime, type SignatureSink } from './EvolutionRuntime';
 import type { StationInput } from './stations/events';
 import { STATION_LINK_TUNING } from './stations';
 import type { CryoChillProducer } from './stations';
@@ -26,6 +27,7 @@ export type MutationHost = Readonly<{
   /** Persistent speed multiplier, 1 restores normal movement. */
   setSlow: (id: number, multiplier: number) => void;
   canAffect?:(from:Readonly<{x:number;y:number}>,to:Readonly<{x:number;y:number}>)=>boolean;
+  signature?:SignatureSink;
   boonEffect?:BoonEffectSink;
   /** Health and armor a card gave back, for the room's credit line. */
   restored?:(card:import('./types').MutationId,amount:number)=>void;
@@ -56,6 +58,7 @@ export class MutationRuntime {
   readonly #hits = new Map<string, ShotHit>();
   #pruneAt = 1000;
   readonly #commands: BuildCommand[] = [];
+  readonly evolution:EvolutionRuntime;
   #elements:ElementalRuntime;
   #slow=new Map<number,number>();private secondaryBudget=new Map<string,number>();
   #executing = false;
@@ -74,7 +77,30 @@ export class MutationRuntime {
   constructor(combat: CombatSystem, host: MutationHost) {
     this.#combat = combat;
     this.#host = host;
-    this.#elements=new ElementalRuntime({combat,targets:host.targets,player:host.player??(()=>({x:0,y:0})),dashing:host.playerDashing,visible:(a,b)=>host.canAffect?.(a,b)!==false,
+    this.evolution=new EvolutionRuntime({
+      combat,player:host.player??(()=>({x:0,y:0})),targets:host.targets,
+      visible:(a,b)=>host.canAffect?.(a,b)!==false,
+      fx:(...args)=>host.signature?.(...args),
+      status:(t,status,amount)=>this.applyAbilityStatus(t,status,amount),
+      breakIce:t=>{
+        if(!this.#elements.frozen(t.id)||!host.targets().some(v=>v.id===t.id&&v.health>0))return;
+        this.#elements.shatter(t);
+        this.#removeChill(t.id);
+        this.#elements.clearFreeze(t.id);
+      },
+      chilled:id=>this.#stacks(id)>0||this.#elements.frozen(id),
+      burning:id=>(this.#burns.get(id)?.expiresAt??0)>this.#time,
+      strike:(t,amount,card)=>{
+        const id=combat.nextMutationEventId('evolution');
+        try{this.#damage(t,amount,{type:'damage',targetId:String(t.id),amount,source:'secondary',cause:{chainId:id,depth:1},id,creditBoon:card});}
+        finally{this.secondaryBudget.delete(id);}
+      },
+      launch:(t,x,y,corpse)=>{
+        const id=combat.nextMutationEventId('eject');
+        if(corpse||host.targets().some(v=>v.id===t.id&&v.health>0))this.#startLaunch(t,x,y,{chainId:id,depth:1},id,750,corpse);
+      },
+    });
+    this.#elements=new ElementalRuntime({combat,evolution:this.evolution,targets:host.targets,player:host.player??(()=>({x:0,y:0})),dashing:host.playerDashing,visible:(a,b)=>host.canAffect?.(a,b)!==false,
       stacks:id=>this.#stacks(id),burning:id=>(this.#burns.get(id)?.expiresAt??0)>this.#time,clearChill:(id,chain)=>{this.#removeChill(id);this.#elements.clearFreeze(id,chain);},clearBurn:id=>{if(this.#burns.delete(id))this.#consumedBurns.set(id,this.#time);},
       chill:(t,stacks,duration,cause,producer)=>{
         const before=this.#stacks(t.id),expiry=this.#chill.get(t.id)?.expiresAt??0;
@@ -329,7 +355,7 @@ export class MutationRuntime {
   prepareDeckVise(point:{x:number;y:number}){return this.#elements.prepareDeckVise(point);}
   deckVise(point:{x:number;y:number},ids?:ReadonlySet<number>){return this.#elements.deckVise(point,ids);}
   onDash(start:Readonly<{x:number;y:number}>):void{this.#elements.onDash(start);}
-  dashEnded(point:Readonly<{x:number;y:number}>,start:Readonly<{x:number;y:number}>,contact:ReadonlySet<number>):void{this.#combat.landBullRush(point,start);this.#elements.dashEnded(point,start,contact);}
+  dashEnded(point:Readonly<{x:number;y:number}>,start:Readonly<{x:number;y:number}>,contact:ReadonlySet<number>):void{this.#combat.landBullRush(point,start);this.#elements.dashEnded(point,start,contact);this.evolution.dash(point,start);}
   manualReload(point:Readonly<{x:number;y:number}>,angle:number,rounds:number,capacity:number):void{this.#elements.manualReload(point,angle,rounds,capacity);}
   dashThrough(target:MutationTarget,direction:Readonly<{x:number;y:number}>,recovering=false):boolean{
     let bodyChecked=false;
@@ -481,6 +507,7 @@ export class MutationRuntime {
       const nearby=this.#host.targets().filter(t=>t.id!==target.id&&t.health>0&&Math.hypot(t.x-target.x,t.y-target.y)<=this.v('scavenger','radius')&&this.#host.canAffect?.(target,t)!==false).sort((a,b)=>Math.hypot(a.x-target.x,a.y-target.y)-Math.hypot(b.x-target.x,b.y-target.y)||a.id-b.id).slice(0,this.v('scavenger','targets'));
       for(const t of nearby)this.#ignite(t,{type:'damage',targetId:String(t.id),amount:4,source:'secondary',id:`${killCause.chainId}:kindling:${target.id}:${t.id}`,cause:{chainId:killCause.chainId,depth:killCause.depth+1}},this.v('scavenger','tick'),this.v('scavenger','duration'),false,false,true);
     }
+    this.evolution.kill(target,source==='direct');
     this.#elements.kill(target,source,killCause);
     this.#removeChill(target.id);this.#burns.delete(target.id);this.#thermalUntil.delete(target.id);this.#fireSlowUntil.delete(target.id);this.#phaseSlowUntil.delete(target.id);this.#supportSlowUntil.delete(target.id);
     const id = eventId ?? this.#combat.nextMutationEventId('kill');
@@ -521,6 +548,7 @@ export class MutationRuntime {
       if(this.#time>=burn.expiresAt){this.#burns.delete(id);this.#thermalUntil.delete(id);}
     }
     this.#elements.update(deltaMs);
+    this.evolution.update(deltaMs);
     const cryo=familyBonuses(this.#combat.build).cryo;for(const target of this.#host.targets())this.#refreshSlow(target,cryo);
     for(const id of this.#slow.keys())if(!active.has(id))this.#slow.delete(id);
     // At most 100ms catch-up; body contacts sweep each resolved movement substep.
@@ -577,7 +605,7 @@ export class MutationRuntime {
     this.#shotWeapons.clear();this.#activeShot=undefined;
     this.#commands.length = 0;
     this.#focusBreak=undefined;this.#focusShots.clear();this.#focusReadyAt=0;
-    this.#elements.reset();this.#slow.clear();this.secondaryBudget.clear();this.#time = 0;this.#dashContact=undefined;this.resetRecoveryLimits();this.#surgeUntil=0;this.#surgeCooldownUntil=0;this.#wallSlamKills.clear();this.#burns.clear();this.#consumedBurns.clear();this.#thermalUntil.clear();this.#fireSlowUntil.clear();this.#phaseSlowUntil.clear();
+    this.evolution.reset();this.#elements.reset();this.#slow.clear();this.secondaryBudget.clear();this.#time = 0;this.#dashContact=undefined;this.resetRecoveryLimits();this.#surgeUntil=0;this.#surgeCooldownUntil=0;this.#wallSlamKills.clear();this.#burns.clear();this.#consumedBurns.clear();this.#thermalUntil.clear();this.#fireSlowUntil.clear();this.#phaseSlowUntil.clear();
     this.#combat.resetMutationEncounter();
   }
 
@@ -614,7 +642,7 @@ export class MutationRuntime {
     this.#elements.wakeApplied(t,otherSlow);
     if((this.#slow.get(t.id)??1)!==slow){this.#slow.set(t.id,slow);this.#host.setSlow(t.id,slow);}
   }
-  completedReload(_player:Readonly<{x:number;y:number}>):void{}
+  completedReload(_player:Readonly<{x:number;y:number}>):void{this.evolution.reload();}
 
   #chainReaction(from:MutationTarget,hit:MutationTarget,direction:{x:number;y:number},speed:number,cause:BuildCause,id:string){
     const card='chain-reaction',form=this.form(card);
@@ -806,6 +834,7 @@ export class MutationRuntime {
         if(!this.#host.targets().some(t=>t.id===other.id&&t.health>0))continue;
         launch.touched.add(other.id);
         this.#host.launchCollision?.(from,other,false);
+        this.evolution.body(other,Math.atan2(launch.y,launch.x),speed,!!launch.ghost);
         this.#remember(other);
         if(this.#dispatch({ id: `${launch.commandId}:body:${other.id}`, cause: launch.cause, type: 'body-collision', targetId: String(other.id), impulse: speed, direction: { x: launch.x, y: launch.y } },()=>this.#elements.slam('body',current,{x:from.x+travelledX*entry,y:from.y+travelledY*entry},{x:-launch.x/speed,y:-launch.y/speed},launch.cause,`${launch.commandId}:body:${other.id}`)))this.#chainReaction(current,other,launch,speed,launch.cause,`${launch.commandId}:body:${other.id}`);
       }

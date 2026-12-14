@@ -3562,7 +3562,7 @@ for (const [view, state, seed, rig] of [
   ['deck', 'playing', 1729, 'arc'], ['freight', 'playing', 5, 'breacher'],
   ['supply', 'playing', 5, 'breacher'], ['hunt', 'playing', 1729, 'arc'],
   ['starting', 'reward', 1729, 'arc'], ['manual', 'playing', 1729, 'arc'], ['crossing', 'playing', 8, 'cryo'],
-  ['shop', 'reward', 1729, 'arc'], ['surge', 'playing', 1729, 'arc'], ['loadout', 'paused', 1729, 'arc'],
+  ['shop', 'reward', 1729, 'arc'], ['surge', 'playing', 1729, 'arc'], ['evolution', 'playing', 1729, 'arc'], ['loadout', 'paused', 1729, 'arc'],
   ['draft', 'reward', 1729, 'arc'], ['pause', 'paused', 8, 'cryo'],
   ['results', 'dead', 7, 'pyro'], ['setup', 'menu', 1729, 'arc'],
 ]) SCENARIOS.push({
@@ -3592,7 +3592,9 @@ for (const [view, state, seed, rig] of [
     g.startInfinite(rig, seed, {autoFire:assisted,autoCast:assisted});
     const choose = () => {
       const offers = g.rewardOffers;
-      const offer = offers.find(o => o.station) ?? offers.find(o => o.kind === 'ability' && !o.replaces) ?? offers[0];
+      const preferred = view === 'evolution' && (offers.find(o => ['mirror-self','thunderhead','ghost-gun'].includes(o.key))
+        ?? offers.find(o => o.key === 'ability:overload') ?? offers.find(o => o.division === 'arc'));
+      const offer = (preferred || undefined) ?? offers.find(o => o.station) ?? offers.find(o => o.kind === 'ability' && !o.replaces) ?? offers[0];
       if (!offer) return g.claimResources();
       const actions = g.rewardOfferActions(offer.key);
       return g.chooseOffer(offer.key, actions.module ? 'level' : actions.handling ? 'a' : undefined);
@@ -3620,7 +3622,7 @@ for (const [view, state, seed, rig] of [
           continue;
         }
         if (view === 'hunt' && g.infinite.eliteAlive && g.elapsed >= 35.4) break;
-        if (view === 'surge' && g.elapsed >= 101) break;
+        if ((view === 'surge' || view === 'evolution') && g.elapsed >= 101) break;
         if (view === 'loadout' && g.elapsed >= 89) {
           g.pause();
           d.refresh();
@@ -3637,7 +3639,7 @@ for (const [view, state, seed, rig] of [
           d.setInput({x:Math.cos(g.elapsed*.84),y:Math.sin(g.elapsed*.84)});
         }
         if (view === 'hunt' && g.elapsed >= 34 || view === 'supply' && cache ||
-            view === 'surge' && g.elapsed >= 99) d.step(100);
+            (view === 'surge' || view === 'evolution') && g.elapsed >= 99) d.step(100);
         else d.stepSimulation(100);
       }
     }
@@ -3648,3 +3650,57 @@ for (const [view, state, seed, rig] of [
 // r41: the two Thermal station links, Firebreak and Kiln Door.
 import {R41_SCENARIOS} from "./r41-scenarios.mjs";
 SCENARIOS.push(...R41_SCENARIOS);
+
+// Recall counts with the starting pick. Show a weapon path and paired dashes side by side.
+SCENARIOS.push({...SCENARIOS.find(s=>s.id==='starting-boon'),id:'evolution-recall',diagnosticOnly:true,
+  setup:async()=>window.__containmentDebug.startRun(1729,{liaison:'cryo',launch:'frost-trail'})});
+
+// Live evolution studies. The scene only supplies a legal pack and player input.
+// Hits, delayed actions and moving fields come from gameplay.
+SCENARIOS.push({id:'legend-cache',diagnosticOnly:true,state:'reward',setup:async()=>{
+  await window.__containmentDebug.stageDraft({source:'pyro',depth:0,currentDealer:true,kit:{dash:'evade',tactical:'overload'},offerKey:'mirror-self'});
+}});
+for (const outcome of ['countdown','repaid','expired']) {
+  SCENARIOS.push({id:'legend-debt-'+outcome,diagnosticOnly:true,state:outcome==='expired'?'dead':'playing',
+    setupArgument:outcome,setup:async outcome=>{
+      const d=window.__containmentDebug,g=d.game;
+      await d.gotoRoom('awakening-bay',{rig:'cryo',seed:1729});
+      d.grantBoons(['time-debt']);
+      d.invulnerable(false);
+      d.setInput({fire:false,x:0,y:0});
+      d.step(500);
+      g.hurt(100000);
+      if(outcome==='repaid'){
+        d.spawn('crawler',g.player.x,g.player.y-92);
+        d.setInput({fire:true,autoAim:true});
+      }
+      d.step(outcome==='expired'?4150:800);
+      d.refresh();
+    }});
+}
+for(const study of ['arc','cryo','pyro','breacher','pyro-low','arc-low','mixed','pyro-reduced',
+  'cryo-pistol','pyro-pistol','breacher-rifle','cryo-shotgun','arc-shotgun','arc-plasma','cryo-plasma','pyro-rocket','breacher-rocket']){
+ SCENARIOS.push({id:'evolution-'+study,diagnosticOnly:true,reducedMotion:study.endsWith('-reduced'),burst:true,state:'playing',room:'awakening-bay',setupArgument:study,setup:async study=>{
+   const d=window.__containmentDebug,g=d.game,rig=study.split('-')[0];
+   await d.gotoRoom('awakening-bay',{rig:rig==='mixed'?'cryo':rig,seed:1729});
+   if(study.endsWith('-low')){d.renderer.setQuality('low');await d.prepare();}
+   d.invulnerable(true);
+   Object.assign(g.player,{x:320,y:440,angle:-Math.PI/2,vx:0,vy:0});
+   d.setInput({x:0,y:0,fire:false,angle:-Math.PI/2,autoAim:false});
+   d.step(3800);g.enemies.reset();
+   if(rig==='mixed')d.setKit({dash:'static-step',tactical:'cryo-nova',power:'tesla-pylon',overdrive:'whiteout'});
+   const boons={arc:['arc-filament','mirror-self'],breacher:['breacher','black-hole'],pyro:['incendiary','second-sun'],cryo:['cryogenic','shattershot'],mixed:['arc-filament','mirror-self','superconductor']};
+   d.grantBoons(boons[rig]);
+   const branch=study.split('-')[1];
+   const weapon=branch&&branch!=='low'&&branch!=='reduced'?branch:rig==='breacher'?'shotgun':'rifle';
+   if(weapon==='rocket')g.player.y+=76;
+   g.switchWeapon(weapon);d.step(350);
+   for(const [x,y] of [[320,326],[245,306],[390,304],[301,249],[361,235],[193,252],[461,256],[324,170]])d.spawn(y>305?'crawler':'brute',x,y);
+   d.refresh();
+   if(rig==='mixed'){d.setInput({y:-1});g.abilities.setIntent(0,-1);g.useAbility('dash');}
+   else if((!branch||branch==='low')&&(rig==='arc'||rig==='cryo'))g.useAbility('tactical');
+   d.setInput({fire:true,autoAim:true});d.step(weapon==='rocket'?410:weapon==='plasma'?660:
+     weapon==='shotgun'||weapon==='pistol'?225:rig==='pyro'?660:450);
+   d.setInput({y:0});
+ }});
+}

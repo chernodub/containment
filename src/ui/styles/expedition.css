@@ -210,6 +210,11 @@
 #overlay .room-backdrop { position: absolute; inset: 0; height: 100%; width: 100%; object-fit: cover; z-index: -1; }
 #overlay .pause-panel .division-loadout .build-socket { padding: 12px; gap: 6px; background: linear-gradient(155deg,color-mix(in srgb,var(--division) 12%,#172029),#111a22); }
 #overlay .pause-panel .division-loadout .build-socket-art { height: clamp(45px,8.4vh,90px); }
+@media (max-height: 960px) {
+  #overlay .pause-panel .division-loadout .build-socket { padding-block: 6px; gap: 4px; }
+  #overlay .pause-panel .division-loadout .build-socket-art { height: 5.2vh; }
+  #overlay .pause-panel .division-loadout .build-divisions p { line-height: 1.24; }
+}
 #overlay .pause-panel .division-loadout .build-socket-art svg { max-height: 100%; margin: 0; }
 #overlay .pause-panel .division-loadout .build-socket strong { color: var(--paper); font: 600 clamp(17px,1.4vw,24px)/1.1 var(--font-display); }
 #overlay .pause-panel .division-loadout .build-socket small { font-size: clamp(12px,1vw,17px); }

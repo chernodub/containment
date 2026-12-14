@@ -78,6 +78,16 @@ export const augmentMarks = {
 
 /** The same marks follow a pick from the Cache through Loadout and combat. */
 export const boonMarks = {
+  'time-debt': cut('M4 2H28V6H25V10L19 16 25 22V26H28V30H4V26H7V22L13 16 7 10V6H4ZM11 6V9L16 14 21 9V6ZM10 26H22L16 20Z'),
+  'frost-vault': cut('M2 14H6V25H26V14H30V29H2Z M16 1L20 12 16 21 12 12Z M6 4L11 12 9 20 5 13Z M26 4L21 12 23 20 27 13Z'),
+  'black-hole': disc(16,16,7)+line('M3 19C0 1 25 0 23 12M29 13C32 31 7 32 9 20'),
+  'wrecking-ball': disc(6,9,5)+disc(26,23,5)+line('M4 16Q5 29 19 28M28 16Q27 3 13 4M6 9L26 23'),
+  'mirror-self': cut('M3 8L12 3V29L3 24ZM20 3L29 8V24L20 29ZM23 10V22L26 20V12Z M15 1H17V31H15Z'),
+  'ghost-gun': cut('M2 6H30V12H15L11 20H4L7 12H2ZM3 23H24V26H3ZM7 28H20V30H7Z'),
+  thunderhead: cut('M3 16Q-1 6 9 6Q16-4 23 6Q33 6 29 16H21L24 9H13L8 16Z M15 11H21L18 17H24L11 31 14 21H8Z'),
+  phoenix: cut('M1 3L14 12 16 5 19 12 31 3 27 15 21 18 29 19 20 23 16 31 12 23 3 19 11 18 5 15Z'),
+  'second-sun': disc(16,16,8)+radial(8,cut('M14 6 16 0 18 6Z')),
+  'red-giant': radial(3,cut('M9 2L22 4 17 10 11 8Z'))+disc(16,16,5),
   breacher: wall + cut('M2 13H12V8L22 16 12 24V19H2Z'),
   cryogenic: frost, incendiary: fire, 'arc-filament': spark,
   'chain-reaction': disc(5,16,4)+disc(16,16,4)+disc(27,16,4)+line('M3 8H22L18 4M29 24H10L14 28'),

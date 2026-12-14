@@ -1,3 +1,4 @@
+import {isLegend} from '../game/roguelike/legends';
 import {stationFace,stationMove} from './stations/gunnery';
 import { gunneryToolHint, gunneryToolGlyph } from './stations/gunnery';
 import { flightDeckToolHint, flightDeckToolGlyph } from './stations/flight-deck';
@@ -321,6 +322,6 @@ export function rewardCardModel(build: BuildState, offer: DraftOffer, depth: num
   const fixed=offer.kind!=='overclock'&&!scalable(offer);
   return {name:ability?.name??(boon?fittedCardName(build,boon.id):offer.key),description,summary,faceKey,cost,swap,checklists,offSource,fixed,ability,boon,
     icon:ability?.id??(boon?boonIcon(boon):'loadout'),division:DIVISIONS[offer.division],partner:offer.partner?DIVISIONS[offer.partner]:undefined,
-    className:boonId&&boonMeta(boonId).resonant?'Resonant Cross-link':classes[offer.class],rarity:RARITIES[offer.tier],slot:offer.slot==='passive'?(offer.class==='crosslink'?'Combo':'No key'):SLOT_NAMES[offer.slot],
+    className:isLegend(boonId)?'Legendary':boonId&&boonMeta(boonId).resonant?'Resonant Cross-link':classes[offer.class],rarity:RARITIES[offer.tier],slot:offer.slot==='passive'?(offer.class==='crosslink'?'Combo':'No key'):SLOT_NAMES[offer.slot],
     keyCap:offer.slot==='passive'?'':SLOT_KEYS[offer.slot],rows:ledRows,inspectRows,hints:hints.filter(hint=>!swap||!['replaces','resonance'].includes(hint.kind))};
 }

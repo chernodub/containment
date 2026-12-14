@@ -13,6 +13,10 @@ export const enum Cut {
   Cinder,
   Coil,
   Plate,
+  Lens,
+  Vortex,
+  Glacier,
+  Fault,
 }
 const capacity = 768;
 const stride = 16;
@@ -127,12 +131,53 @@ void main(){
    float rim=edge(abs(d-.95),.016,.015)*gate;
    float inner=edge(abs(d-.78),.012,.013)*smoothstep(.88,.96,cos(angle*16.+phase*4.));
    a*=max(inner*.76,rim);
- }else{
+ }else if(kind<9.5){
    float bevel=max(abs(p.x)+abs(p.y)*.45,abs(p.y));
    float rim=edge(abs(bevel-.82),.076,.05);
    a*=edge(bevel,.89,.06)*(.3+.7*rim);
    c*=.53+rim;
    cover=.65;
+ }else{
+   if(d>1.)discard;
+   float angle=atan(p.y,p.x);
+   float rim=edge(d,.91,.09);
+   if(kind<10.5){
+     // An opaque pupil, gravitationally lensed hot rim and trailing accretion arms.
+     float core=edge(d,.335,.014);
+     float band=edge(abs(d-.365),.025,.042);
+     float streak=sin(3.*angle+11.*d+phase);
+     float dust=texture2D(fractures,vec2(.55*d,.12*streak)).b;
+     float disk=pow(.5+.5*streak,4.)*(.45+dust)*edge(d,.65,.34);
+     a*=rim*max(core,band+disk);
+     c=mix(c*(1.+disk)+vec3(1.,.75,.41)*band,vec3(.002,.003,.009),core);
+     cover=.4+.6*core;
+   }else if(kind<11.5){
+     // Hot hooked leading edges and broken, cooling tails. Leave the eye clear.
+     float swirl=angle*3.-d*8.+phase;
+     float v=.5+.5*sin(swirl+.27*sin(7.*angle+phase));
+     float grit=texture2D(fractures,p*.39+vec2(.21*sin(phase),.23*cos(phase))).g;
+     float tongue=smoothstep(.77,1.02,v+grit*.11);
+     float wick=edge(abs(v-.92),.016,.031)*(.48+grit);
+     float tail=.35+.65*pow(.5+.5*cos(angle*2.+d*12.+phase*.6),2.);
+     a*=rim*smoothstep(.09,.4,d)*(.035+(wick+tongue*.56)*tail);
+     c=mix(c*vec3(1.,.31,.1),vec3(1.8,.93,.21),wick);
+     cover=.46;
+   }else if(kind<12.5){
+     float hex=cos(mod(angle+.523599,1.047198)-.523599)*d;
+     float lip=edge(abs(hex-.81),.009,.013);
+     float arms=abs(sin(angle*3.))*d;
+     float stem=edge(arms,.019,.016);
+     float vein=edge(abs(arms-.52*fract(6.*d)),.014,.016)*edge(arms,.22,.05);
+     float ice=texture2D(fractures,p*.84).r;
+     a*=max(lip,(stem+.65*vein+edge(ice,.036,.03)*.39)*edge(hex,.8,.02)*smoothstep(.15,.55,d));
+     c+=vec3(.53,.71,.83)*(lip+stem);
+   }else{
+     float cell=fract(angle*1.90986+.5);
+     float serration=abs(cell-.5);
+     float wedge=edge(abs(d-.78+serration*.54),.038,.023);
+     a*=rim*(wedge*step(.23,cell)*step(cell,.77)+.6*edge(abs(d-.84),.014,.01));
+     c+=vec3(.7,.47,.29)*wedge;
+   }
  }
  if(a<.004)discard;
  gl_FragColor=vec4(c*(.58+.42*flashScale),min(a,1.));

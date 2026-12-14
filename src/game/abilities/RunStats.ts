@@ -16,7 +16,7 @@ export type SuitByCard = Readonly<Partial<Record<SuitCardKey, number>>>;
 /** What a credit did for the card it names: opened its tally for the room, added to it, or went elsewhere (a source fallback, nothing). */
 export type CardCredit = 'first' | 'again' | false;
 const CARD_LIMIT = 64;
-const SUIT_CARDS: ReadonlySet<string> = new Set(['boon:phase-drain', 'boon:adrenaline-surge', 'boon:breach-harvest']);
+const SUIT_CARDS: ReadonlySet<string> = new Set(['boon:phase-drain', 'boon:adrenaline-surge', 'boon:breach-harvest', 'boon:time-debt']);
 /**
  * Cards with no damage attribution of their own. Utility effects can support damage,
  * but the attack or proc that actually deals it keeps the credit.

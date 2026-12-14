@@ -29,7 +29,7 @@ Four core Divisions reuse the rig ids; a fifth is slotless support.
 | `logistics` | Logistics | neutral | none | Quartermaster Hale |
 
 Hostile red-orange `#ff5a36` and acid green `#9dff5a` stay reserved for enemies. Gold `#ffd27a` is
-the Experimental rarity colour and marks rare rewards only.
+used for Experimental rolls and Legendary cards.
 
 ## Boon classes
 
@@ -43,6 +43,68 @@ the Experimental rarity colour and marks rare rewards only.
 | Singular | One capstone per Division. | Five boons from that Division, two of them Cores; depth 8 or later. |
 
 Three boons from one Division switch on its **Resonance** bonus.
+
+### Building a run
+
+The same picks power **Expedition** and **Infinite**. The icons above each Starting Cache illustration
+show which weapons can evolve with that Division. Focus a later card and press **I** to see how
+taking it would change your weapons, dash and Division effects. You still take one card.
+
+**Two picks in one Division** evolve every compatible weapon, including ones in reserve.
+A Core counts, a Cross-link counts for each of its Divisions, and raising a card's level adds no picks.
+Each weapon follows its strongest compatible Division. Ties use the left-to-right order below.
+Replacing a Core can change a form. Pause and open **Weapons** to check counts and firing rules.
+If you recall a Core from Berth 13, it counts with your Starting Cache pick. You can enter the
+first room with evolved weapons or a paired dash.
+
+| Weapon | Paths in tie order |
+| --- | --- |
+| Service pistol | **Rime** freezes and splits a patient shot. **Flare** ignites enemies and bursts burning targets. |
+| Assault rifle | **Sleet** rewards three hits on one target. **Circuit** links successive enemies as you sweep. **Fuse** plants a delayed bomb every third shot. **Driver** punches through a lane every fourth shot. |
+| Combat shotgun | **Gravity** gathers enemies and then throws them apart. **Hail** pierces and freezes chilled targets. **Fork** arcs between targets caught in one spread. |
+| Plasma projector | **Halo** pulses around you every third hit. **Prism** splits into two diagonal ice lanes on impact. |
+| Rocket launcher | **Daybreak** scatters timed firebombs. **Quake** sends three impacts downrange. Both require an armed blast. |
+
+**Two different Divisions** add a landing effect to your dash. The two highest counts pair up.
+Ties favour Arc, Breacher, Cryo, then Pyro. Logistics has no dash pairing. These effects have a
+shared 1.25 s recovery, even when your dash has a second charge.
+
+| Pair | Move |
+| --- | --- |
+| Arc + Cryo | **Static Ice** freezes a chain of enemies. |
+| Arc + Pyro | **Solar Flare** ignites a group and sends lightning between enemies. |
+| Arc + Breacher | **Railgun** fires a shock beam in your dash direction. |
+| Breacher + Cryo | **Ice Hammer** freezes nearby enemies and throws them ahead of you. |
+| Breacher + Pyro | **Blast Off** draws a group back to your starting point before it explodes. |
+| Cryo + Pyro | **Steam Engine** chills nearby targets and scalds the area after a short delay. |
+
+**Three and five picks** add a reaction alongside Resonance and then upgrade it. Cross-links
+and Singulars still have their own drafts.
+
+| Division | At three | At five |
+| --- | --- | --- |
+| Cryogenics | **Ice Age** sends a freezing wave from shatters and chilled kills. | A second wave breaks the ice. |
+| Thermal | **Fire Whirl** forms a roaming vortex when two nearby enemies burn. | Twin vortices hunt the pack. |
+| Power Grid | **Hive Mind** wires nearby targets on shock. Shoot one to zap the others. | Pulses recruit another target. |
+| Ordnance | **Stampede** launches bodies on direct kills. | A flying body can launch its next victim. |
+
+**Legendaries** are fixed passives. From the first room onward, alternating sectors and elite
+Caches can offer one alongside ordinary picks. The dealer preserves reserved parts, station stock
+and capstones. The card needs a Core from its Division. Red Giant also needs an Overdrive.
+
+- **Cryo** — Frost Vault banks kills as shards to release on reload. Time Debt gives you four
+  seconds to kill or clear after a fatal hit, once per room or Infinite level.
+- **Pyro** — Second Sun turns burning kills into a hunting sun. Phoenix sends a returning
+  firebird from an empty magazine. Red Giant charges Overdrive at low health and doubles its
+  meteor count at 50 HP or less.
+- **Arc** — Mirror Self echoes damaging ability hits after half a second. Thunderhead turns
+  distance travelled into chain lightning. Ghost Gun leaves a short-lived sentry on a weapon swap.
+- **Breacher** — Black Hole pulls enemies together every fourth kill. Wrecking Ball puts two
+  weights into orbit after you dash. Circle the group to throw enemies into a wall.
+
+Forms and dash partners derive from the build in `evolutions.ts`. Room actions live in
+`EvolutionRuntime.ts`. Dealer edition 15 adds the legendary slot. Earlier dealer editions
+keep their original rolls when resumed.
 
 ### Stations and two-source links
 
@@ -66,7 +128,7 @@ takes priority over Switchyard at the mark and Switchyard takes priority over a 
 Light path along the same endpoints.
 
 A later Gunnery Cache reserves one eligible, unowned link. New expeditions issue station
-edition 14, which rotates ready links by sector and lets a pinned recipe take priority (see
+edition 15, which rotates ready links by sector and lets a pinned recipe take priority (see
 "Pursue a station recipe" below); saves from earlier editions keep their own dealer
 order. The signal names the exact link and it stays reserved across Continue and rerolls. Partner Division Caches
 can roll a link in their usual Cross-link slot. A Logistics Cache can draw Return Round
@@ -157,6 +219,9 @@ is dealt again from the seed on Continue.
 
 Edition 14 keeps the same cards and changes how their rarity is rolled. Older runs keep their original
 odds, including both rolls and the extra tier for ability Cores and swaps in editions 12 and 13.
+
+Edition 15 can replace a shared choice with a legendary. The named station card,
+reserved follow-up, first open Core and elite premium keep their places.
 
 #### Named follow-ups (from edition 8)
 
@@ -1273,8 +1338,8 @@ Edition 10 saves nothing for the old step: a checkpoint saved on the signal scre
 its card not yet taken (the pick is held only when it needs a form); the click that commits it deals the next Cache.
 A wager saved on the room ahead is cleared when the checkpoint is restored (the room is a plain Cache of its source), while a
 wager already earned and fought keeps its reward and is taken like any other Cache. The validator rejects signals from edition 10 onward
-that carry `hazard`, `reward` or `wagerRule`, and any edition outside 1 to 14. A run records the edition its Caches deal
-by (`dealerEdition` 10 through 14). Firebreak and Kiln Door signals, pins and follow-ups require edition 12 or later. Survey
+that carry `hazard`, `reward` or `wagerRule`, and any edition outside 1 to 15. A run records the edition its Caches deal
+by (`dealerEdition` 10 through 15). Firebreak and Kiln Door signals, pins and follow-ups require edition 12 or later. Survey
 Post, Firebreak and Kiln Door were retired ids in older saves and are accepted again. Edition 11 changes nothing in the save format:
 a checkpoint saved under edition 10 loads, deals the same Cache it recorded, and records edition 10 at its next Cache. A recorded
 Overclock signal is still paid while anything can be levelled, even with fewer than three targets.

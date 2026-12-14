@@ -12,6 +12,33 @@ const tone = (gain: number, frequency: number, endFrequency: number, duration: n
 const metal = (gain: number, frequency: number, duration: number, extra: Partial<SynthLayer> = {}): SynthLayer =>
   ({ wave: 'metal', gain, frequency, duration, ...extra });
 
+/** Secondary layers sit behind the recorded round-robin attack. Wind-up,
+ * ignition, arcing contacts and breaking glass have independent envelopes. */
+function signature(id: string, duration: number, ...layers: SynthLayer[]): CueRecipe {
+  return { id: 'evolution:' + id, family: 'weapon', bus: 'weapons', duration, rms: .087, peak: .44, priority: 49, layers };
+}
+const glass = (frequency: number, delay: number): SynthLayer =>
+  ({wave: 'pluck', frequency, delay, duration: .14, gain: .43, decay: 2.8});
+const spark = (from: number, to: number, delay: number, duration: number) =>
+  tone(.72, from, to, duration, {fm: 1.65, modRate: 2.7, delay, am: .5, pulse: 52});
+export const SIGNATURE_CUES = {
+  Rime: signature('rime', .26, tone(.55, 720, 1420, .18), glass(2400, .05), glass(3030, .094)),
+  Sleet: signature('sleet', .145, metal(.5, 1020, .083), glass(1520, .015), noise(.18, 6600, .052)),
+  Hail: signature('hail', .31, noise(.51, 3460, .17), glass(620, .016), glass(1060, .06), glass(1970, .105)),
+  Prism: signature('prism', .26, tone(.52, 460, 1030, .12), glass(1320, .05), glass(910, .085)),
+  Gravity: signature('gravity', .43, tone(.64, 226, 42, .26), noise(.56, 1220, .32, {attack: .12, decay: 1.6}),
+    tone(.68, 51, 310, .24, {delay: .12, attack: .1, decay: 1.1}), metal(.3, 184, .08, {delay: .35})),
+  Quake: signature('quake', .42, tone(.85, 145, 39, .3), metal(.33, 224, .11), tone(.57, 118, 47, .2, {delay: .14})),
+  Driver: signature('driver', .145, tone(.62, 260, 74, .11), metal(.58, 473, .08, {delay: .045})),
+  Circuit: signature('circuit', .136, spark(184, 760, 0, .1), spark(730, 317, .056, .078)),
+  Fork: signature('fork', .25, spark(224, 1200, 0, .14), spark(570, 162, .064, .14), noise(.3, 4100, .08)),
+  Halo: signature('halo', .28, spark(630, 248, 0, .16), tone(.46, 819, 810, .21, {delay: .047, am: .5, pulse: 25})),
+  Daybreak: signature('daybreak', .46, noise(.77, 1210, .39, {attack: .025, decay: 2}), tone(.61, 336, 46, .28),
+    metal(.26, 810, .23, {delay: .12})),
+  Flare: signature('flare', .21, tone(.61, 430, 115, .16), noise(.51, 2700, .18, {delay: .026, am: .38, pulse: 38})),
+  Fuse: signature('fuse', .144, noise(.6, 1960, .14), tone(.5, 376, 116, .092), metal(.26, 730, .05, {delay: .061})),
+} satisfies Record<import('../roguelike/evolutions').Form,CueRecipe>;
+
 /** Dry attack over the spatial contact sample. Short enough to separate successive rifle hits. */
 export const HIT_ACCENTS = {
   strike: {id:'contact:strike',family:'impact',bus:'impacts',duration:.085,rms:.078,peak:.39,priority:56,

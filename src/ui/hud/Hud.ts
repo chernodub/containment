@@ -5,7 +5,8 @@ import {isHandlingId} from '../../game/roguelike/handlingVariants';
 import {getInfinite, autoCasting, isInfiniteGame, survivalTime, fittedCardName} from '../gameAdapter';
 import {emptySlotCues} from './emptySlotCues';
 import {conditionChip} from '../conditionChip';
-import {getWeaponSituation} from '../gameAdapter';
+import {WEAPON_JOBS} from '../../game/combat/catalog';
+import {debtSeconds, evolutions, getWeaponSituation} from '../gameAdapter';
 import type {WeaponId} from '../../game/combat/types';
 import {captureWeaponPointer} from './weaponInput';
 import {MasteryHints} from './MasteryHints';
@@ -433,6 +434,10 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
     // The full HUD runs on a slower cadence. Refresh critical values on the
     // frame they change, even if a slow frame spans an entire HUD interval.
     let lastReadout: typeof game.combat.snapshot | undefined;
+    let armedBuild: typeof game.combat.build | undefined;
+    // Explain the first equipped form in place, before the next fight. Repeated
+    // switches and checkpoint notices keep their ordinary priority.
+    const explained = new Set<string>();
     const syncReadout = (s: typeof game.combat.snapshot) => {
         const previous = lastReadout;
         lastReadout = s;
@@ -460,15 +465,26 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
                 el('desktop-stock').setAttribute('aria-label', medkitAvailable==='true' ? 'Low health. E: use a medkit.' : 'Medical and grenade supplies');
             }
             nodes.hud.classList.toggle('low-health', low);
-            text('vital-state', low ? 'CRITICAL' : s.health <= 50 ? 'DAMAGED' : 'NOMINAL');
+
             text('medkit-count', String(s.medkits));
             text('grenade-count', String(s.grenades));
         }
-        if (previous?.weaponId !== s.weaponId) {
-            text('weapon-name', s.weaponId);
+        const debt = debtSeconds(game);
+        nodes.hud.classList.toggle('time-debt', debt > 0);
+        text('vital-state', debt ? `KILL · ${debt}s` : s.health <= 25 ? 'CRITICAL' : s.health <= 50 ? 'DAMAGED' : 'NOMINAL');
+        if (previous?.weaponId !== s.weaponId || armedBuild !== game.combat.build) {
+            armedBuild = game.combat.build;
+            const forms = evolutions(armedBuild).weapons;
+            const active = forms[s.weaponId];
+            text('weapon-name', active ? `${active.name} · ${s.weaponId}` : s.weaponId);
+            nodes['weapon-name'].style.color = active ? DIVISIONS[active.division].color : '';
             nodes['current-weapon-icon'].innerHTML = icon(s.weaponId);
             for (const button of weapons) {
-                const selected = button.dataset.weapon === s.weaponId;
+                const id = button.dataset.weapon as WeaponId, form = forms[id];
+                const selected = id === s.weaponId;
+                button.title = form ? `${form.name} · ${id}. ${form.rule}` : WEAPON_JOBS[id];
+                button.setAttribute('aria-label', `Equip ${id}. ${button.title}`);
+                button.style.borderTopColor = form ? DIVISIONS[form.division].color : '';
                 button.classList.toggle('selected', selected);
                 button.setAttribute('aria-pressed', String(selected));
             }
@@ -769,6 +785,14 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             objectiveNode.style.top = `${Math.max(32, Math.min(innerHeight - getHudInsets().bottom - 12, aboveBody ?? projected.y - (prompt === 'shutter' ? 85 : 20)))}px`;
         }
         const pref = preferences();
+        if (game.status === 'menu' || game.expedition.run.phase === 'starting-boon') explained.clear();
+        if (playing && pref.hints !== false && armedBuild) {
+            const form = evolutions(armedBuild).weapons[s.weaponId];
+            if (form && !explained.has(form.name)) {
+                explained.add(form.name);
+                toasts.show(`${form.name} · ${form.rule}`, s.weaponId, 'reward', 'form', DIVISIONS[form.division].color);
+            }
+        }
         const hudText=pref.largeHudText?'large':'standard';
         if(nodes.hud.dataset.hudText!==hudText) {
             nodes.hud.dataset.hudText=hudText;

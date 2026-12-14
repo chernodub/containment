@@ -1,3 +1,4 @@
+import { evolutions, type Form } from '../roguelike/evolutions';
 import { STATION_LINKS, isStationCardId } from '../roguelike/stations';
 import {handlingOf, handlingNumber} from '../roguelike/handlingVariants';
 import { boonStat } from '../roguelike/boonStats';
@@ -49,6 +50,8 @@ const MODIFIER_BOUNDS = Object.freeze({
 });
 
 export type ProjectileRequest = Readonly<{
+  form?:Form;
+  charged?:boolean;
   weaponId: WeaponId;
   /** Shared across pellets so mutations resolve once per shot/target. */
   mutationShotId?: string;
@@ -638,7 +641,10 @@ export class CombatSystem {
   /** Geometry of the next discharge, without spending ammo or advancing its spread sequence. */
   shotPaths(aimAngle: number) {
     const weapon = WEAPONS[this.#weaponId], ammo = this.#ammo[this.#weaponId];
-    const spreadRadians = (weapon.spreadRadians + ammo.bloomRadians) * this.#modifiers.spreadMultiplier;
+    const form=evolutions(this.#build).weapons[this.#weaponId]?.name;
+    const charged = form==='Driver' ? ammo.shotSequence%4===3 : form==='Fuse' && ammo.shotSequence%3===2;
+    const focus = form==='Gravity'?.62:form==='Hail'||form==='Fork'?1.32:form==='Circuit'||charged?.52:1;
+    const spreadRadians = (weapon.spreadRadians + ammo.bloomRadians) * this.#modifiers.spreadMultiplier * focus;
     // Independent per-weapon low-discrepancy sequence: no global RNG or boon-event coupling.
     const sample = ((ammo.shotSequence + 1) * 0.618033988749895) % 1 * 2 - 1;
     // One rear body at most. Pellets and explosives never inherit a piercing modifier.
@@ -654,8 +660,10 @@ export class CombatSystem {
         ? sample * spreadRadians / 2
         : fanOffset + (inner ? Math.sign(fanOffset) * sample * gap * 0.1 : 0);
       return {
-        speed: weapon.projectileSpeed, radius: weapon.projectileRadius, angle: aimAngle + spreadOffset,
-        penetration,
+        form, charged,
+        speed: weapon.projectileSpeed * (form==='Prism'||charged?1.35:form==='Daybreak'?.86:1),
+        radius: weapon.projectileRadius, angle: aimAngle + spreadOffset,
+        penetration: form==='Hail'||form==='Driver'&&charged ? 2 : penetration,
         ...(rounds ? {pierceBonus: boonStat(this.#build, 'piercing-rounds', 'bonus') / 100} : {}),
         splashRadius: weapon.splashRadius,
       };
@@ -809,13 +817,15 @@ export class CombatSystem {
     return request;
   }
 
-  applyDamage(amount: number, maximum = Infinity): DamageResult {
+  applyDamage(amount: number, maximum = Infinity, onLethal?:()=>void): DamageResult {
     if (!Number.isFinite(amount) || amount <= 0 || Number.isNaN(maximum) || maximum <= 0 || this.#dead) return noDamage();
 
     amount = Math.min(maximum, amount * deriveBuildStats(this.#build, this.#weaponId).incomingDamageMultiplier);
     const absorbedByArmor = Math.min(this.#armor, amount);
     this.#armor = Math.max(0, this.#armor - absorbedByArmor);
-    const healthDamage = Math.min(this.#health, amount - absorbedByArmor);
+    const lethal = amount - absorbedByArmor >= this.#health;
+    if(lethal)onLethal?.();
+    const healthDamage = Math.min(lethal && onLethal ? Math.max(0,this.#health-1) : this.#health, amount - absorbedByArmor);
     this.#health = Math.max(0, this.#health - healthDamage);
     const died = this.#health === 0;
     if (died) {

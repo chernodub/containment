@@ -1,3 +1,4 @@
+import {evolutions} from '../game/roguelike/evolutions';
 import { CombatMotion } from './CombatMotion';
 import { submitInstances } from './InstanceUploads';
 import { FlightDeckMarker } from './markers/FlightDeckMarker';
@@ -1039,7 +1040,7 @@ export class DepthRenderer {
   this.effects.beginPriorityActors(this.camera);
   // The shadow projection remains anchored to the room, avoiding subpixel shimmer.
   this.player.setColliderDebug?.(this.colliderDebug,p.radius/UNIT);if(!this.ragdolls.has(-2147483648))this.player.root.position.set(p.x/UNIT,0,p.y/UNIT);this.player.root.visible=!menu;this.player.root.rotation.z=0; // M10 death belongs to bones
-  const combat=game.combat.snapshot;this.player.equip?.(combat.weaponId);
+  const combat=game.combat.snapshot;this.player.equip?.(combat.weaponId,evolutions(game.combat.build).weapons[combat.weaponId]?.name);
   const abilities=game.abilities?.snapshot;
   this.player.setRig?.(abilities?.rig??null);this.menuMarine?.setRig?.(abilities?.rig??null);
   // M9: preferences scale secondary motion; authoritative roots remain snapshot-owned.
@@ -1249,7 +1250,7 @@ export class DepthRenderer {
   // CAM12 final-pose framing end.
   const socket=this.player.muzzleWorld!(this.shotSocket);
   const look=this.buildLooks.read(menu?undefined:game.expedition?.build),weaponLook=look.weapon?LOOK_PALETTES[look.weapon.core]:null;this.effects.setBuildLook(look);
-  for(const shot of this.pendingShots){const id=shot.weapon??'pistol';this.effects.shot(socket,shot.angle??p.angle,id);this.muzzleLife=id==='shotgun'?.075:.045;this.muzzle.color.setHex(weaponLook?weaponLook.tracer:WEAPON_APPEARANCE[id].color);this.muzzle.position.copy(socket);}this.pendingShots.length=0;
+  for(const shot of this.pendingShots){const id=shot.weapon??'pistol';this.effects.shot(socket,shot.angle??p.angle,id,shot.form);this.muzzleLife=id==='shotgun'?.075:.045;this.muzzle.color.setHex(weaponLook?weaponLook.tracer:WEAPON_APPEARANCE[id].color);this.muzzle.position.copy(socket);}this.pendingShots.length=0;
   for(const b of game.bullets)if(b.kind==='player'&&!b.visualMuzzle){const distance=Math.max(0,(socket.x-p.x/UNIT)*Math.cos(b.request.angle)+(socket.z-p.y/UNIT)*Math.sin(b.request.angle))*UNIT;b.visualMuzzle={x:socket.x,y:socket.y,z:socket.z,distance};}
   this.muzzleLife-=dt;this.muzzle.intensity=this.muzzleLife>0?6*Math.min(1,this.muzzleLife/.035)*this.options.flashIntensity*(this.motionQuery?.matches?.5:1):0;
   this.interimAbilities.kit?.ribbons.hudViewport.set(hud.viewport.left,hud.viewport.bottom,hud.viewport.right,hud.viewport.top);

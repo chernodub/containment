@@ -523,8 +523,9 @@ export class AttackEffects {
   }
   this.pulses.push({p:p.clone(),color:new T.Color(color),radius,life,age:0,angle,slash,stable,arrival,leak});
  }
- shot(p:T.Vector3,angle:number,id:WeaponId){
+ shot(p:T.Vector3,angle:number,id:WeaponId,form?:GameEffect['form']){
   if(this.disposed)return;
+  if(form)this.boons.evolution.muzzle(p.x,p.y,p.z,angle,form);
   const cfg=WEAPON_APPEARANCE[id],look=this.look.weapon,pal=this.lookPalette(),hue=pal?pal.tracer:cfg.color,forward=new T.Vector3(Math.cos(angle),0,Math.sin(angle)),right=new T.Vector3(-forward.z,0,forward.x);
   this.flash(p,hue,id==='rocket'?4:id==='shotgun'?3:1.6,id==='rocket'?5:3,.065,2);
   const count=id==='shotgun'?3:id==='plasma'?3:id==='rocket'?4:id==='rifle'?3:2;
