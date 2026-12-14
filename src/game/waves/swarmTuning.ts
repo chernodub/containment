@@ -10,6 +10,8 @@
  * carriers, guardians, lessons) keep their numbers, tokens and telegraphs.
  */
 
+import type { DifficultyId } from '../difficulty';
+
 /** Act index used by every per-act table: 0 = rooms 0-3, 1 = 4-9, 2 = 10-14, 3 = 15+. */
 export function swarmAct(position:number):0|1|2|3 {
  return position<4?0:position<10?1:position<15?2:3;
@@ -47,9 +49,18 @@ export const FODDER_DROP_SCALE=.35;
 export const FODDER_VISUAL_SCALE=.82;
 /** Pay one credit per ten counterattack crawlers and one per specialist to keep the early shop budget stable. */
 export const COUNTERATTACK_KILLS_PER_CREDIT=10;
-/** Swarm siphon: every N fodder kills restore a little armour, so cutting through the horde sustains the marine. */
+/** After the first supply stop, growing swarms must not outheal whole
+ * encounters. Count only armor actually restored against the room limit. */
 export const FODDER_SIPHON_KILLS=5;
-export const FODDER_SIPHON_ARMOR=3;
+const OPENING_SIPHON = Object.freeze({armor:3, limit:Infinity});
+const STANDARD_SIPHON = Object.freeze({armor:2, limit:16});
+const VETERAN_SIPHON = Object.freeze({armor:1, limit:6});
+
+export function fodderSiphon(depth:number, mode:DifficultyId) {
+ const act=swarmAct(depth);
+ if(act===0||mode==='story')return OPENING_SIPHON;
+ return mode==='veteran'&&act>=2?VETERAN_SIPHON:STANDARD_SIPHON;
+}
 
 /** Attack admission at density (standard values; story/veteran scale from DIFFICULTIES). */
 export const FODDER_MELEE_TOKEN_COST=.25;

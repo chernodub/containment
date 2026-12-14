@@ -146,7 +146,10 @@ function authoredPlan(options:EncounterOptions):EncounterPlan {
   ?source.at(-1)?.groups.find(group=>!group.guardian&&!group.lesson&&!group.priority):undefined;
  const veteranLate=mode==='veteran'&&position>=10;
  const standardFinalAct=mode==='standard'&&position>=14;
- const arrivalSpacing=cryoCrossfire?.62:node.depth===9&&options.junctions?.[7]==='salvage'?1.1:veteranLate?.58:standardFinalAct?DIFFICULTIES.standard.finalActArrivalSpacing:1;
+ const veteranFinalAct=mode==='veteran'&&position>=14;
+ const veteranSpacing=veteranFinalAct?.48:.58;
+ const arrivalSpacing=cryoCrossfire?.62:node.depth===9&&options.junctions?.[7]==='salvage'?1.1:
+  veteranLate?veteranSpacing:standardFinalAct?DIFFICULTIES.standard.finalActArrivalSpacing:1;
  let state=(options.seed^Math.imul(node.depth+1,0x9e3779b9))>>>0;
  const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/0x100000000;};
  const positions=options.breaches;const center=positions?.length?{x:positions.reduce((n,p)=>n+p.x,0)/positions.length,y:positions.reduce((n,p)=>n+p.y,0)/positions.length}:null;
@@ -205,7 +208,8 @@ function authoredPlan(options:EncounterOptions):EncounterPlan {
     const ordinal=schedule.length-start;
     const fodder=fodderGroup&&!rangedSupport;
     const elite=!fodder&&!group.lesson&&node.depth>1&&(!!group.guardian||random()<Math.min(.28,(position>=10?.21:.06+position*.012)*d.elites));
-    const resistant=!marked&&(!!group.guardian||elite&&!!group.priority);
+    // In the last Veteran rooms, one elite per beat can resist control even outside a priority group.
+    const resistant=!marked&&(!!group.guardian||elite&&(!!group.priority||veteranFinalAct));
     if(resistant)marked=true;
     const side=reserveLeader==='spitter'&&beat.grammar==='pincer'?ordinal%2:role==='flanker'?1+index%Math.max(1,ids.length-1):role==='ranged'?(index%2?Math.floor(ids.length/2):0):beat.grammar==='pincer'?(ordinal%2?Math.floor(ids.length/2):0):0;
     const breachId=ids[(rotation+beatIndex+side+(node.depth<3?opening?.index??0:0)+(group.guardian?beat.breachOffset??0:0))%ids.length];
