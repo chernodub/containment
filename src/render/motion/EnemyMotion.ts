@@ -1,4 +1,5 @@
 import * as T from 'three';
+import type {WeaponId} from '../../game/combat/types';
 import {isAnatomicalBone} from './AnatomicalFrost';
 
 /** Living body motion is presentation-only; the simulation root never moves. */
@@ -50,6 +51,7 @@ export class EnemyMotion {
   private cooldown = 0;
   private impact = 0;
   private impactAge = 1;
+  private recoilDuration = 0;
   private heavy = false;
   private beamAngle: number | undefined;
   private beamAge = 1;
@@ -152,10 +154,14 @@ export class EnemyMotion {
 
   attack() { this.release = .42; }
 
-  hit(strength = 1, direction = 0, heavy = false) {
+  hit(strength = 1, direction = 0, heavy = false, weapon?: WeaponId) {
     if (strength <= 0) { this.impact = this.hold = 0; return; }
     if (this.beamAge > .42) this.beamAngle = undefined;
-    this.impact = Math.max(this.impact, Math.min(1, strength));
+    // Merge simultaneous contacts only. A previous heavy hit must not set
+    // the strength of every subsequent rifle round on this actor.
+    this.impact = Math.max(this.impactAge === 0 ? this.impact : 0, Math.min(1, strength));
+    // Let the rifle recover between rounds, even in a sustained burst.
+    this.recoilDuration = !weapon ? 0 : heavy ? .21 : weapon === 'rifle' ? .115 : .155;
     this.impactAge = 0;
     this.hitAngle = direction;
     this.heavy = heavy;
@@ -221,6 +227,23 @@ export class EnemyMotion {
 
   get rate() { return this.profile.rate * (.96 + this.seed * .08); }
 
+  /** Moving hit clips omit the leg chains. Tip about the far contact edge
+   * so the silhouette recoils without translating the feet or the collider. */
+  private recoil(motion: number) {
+    if (!this.impact || !motion || this.impactAge >= this.recoilDuration) return;
+    const attack = .55 + .45 * T.MathUtils.smoothstep(this.impactAge, 0, .032);
+    const release = 1 - T.MathUtils.smoothstep(this.impactAge, .036, this.recoilDuration);
+    const angle = Math.min(.32, .39 * this.impact / Math.sqrt(this.profile.weight)) * motion * attack * release;
+    const bearing = this.hitAngle + this.root.rotation.y;
+    const dx = Math.cos(bearing), dz = Math.sin(bearing);
+    this.side.set(dz, 0, -dx);
+    this.body.quaternion.setFromAxisAngle(this.side, angle);
+    const reach = this.state.offsetLimit * 2;
+    this.body.position.set(-reach * dx, this.restY, -reach * dz).applyQuaternion(this.body.quaternion);
+    this.body.position.x += reach * dx;
+    this.body.position.z += reach * dz;
+  }
+
   apply(time: number, aim: number, moving: number, anticipation: number, winding: boolean,
     frozen: boolean, burning: boolean, shocked: boolean) {
     if (this.nativePhase !== undefined && (this.nativePhase !== 'approach' || !winding)) {
@@ -231,11 +254,11 @@ export class EnemyMotion {
     if (frozen) { this.freeze(true); return; }
     const p = this.profile, motion = this.strength * (this.reduced ? .3 : 1);
     if(this.authored){
-      // Authored pelvis and limb tracks own travel. Never drag planted feet with the body.
       this.body.position.set(0, this.restY, 0);
       this.body.rotation.set(0, 0, 0);
       this.body.scale.setScalar(1);
       this.state.offsetX = this.state.offsetZ = 0;
+      if (!winding && this.nativePhase !== 'strike') this.recoil(motion);
       return;
     }
 
@@ -370,7 +393,7 @@ export class EnemyMotion {
 
   reset() {
     this.restore(); this.freeze(); this.previous = undefined;
-    this.visualTime = this.cooldown = this.impact = this.release = this.emergence = 0;
+    this.visualTime = this.cooldown = this.impact = this.recoilDuration = this.release = this.emergence = 0;
     this.beamAge = 1; this.beamAngle = undefined; this.fallStarted = false; this.impactAge = 1; this.nativePhase = undefined; this.nativeProgress = this.nativeAngle = this.strikeRange = 0;
     this.state.holdMs = this.state.offsetX = this.state.offsetZ = this.state.anticipation = 0;
     this.state.attackPhase = 'approach'; this.state.strikeRange = 0;

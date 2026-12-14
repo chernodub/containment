@@ -10,6 +10,7 @@ import type { MutationId } from '../../game/roguelike/types';
 import { authoredVariation as noise } from '../abilities/GraphicLanguage';
 import { UNIT } from '../abilities/types';
 import { BoonBatch, Cut } from './BoonBatch';
+import { gunFlightLift } from '../motion/Tumble';
 
 const ice = new T.Color(0x58caff),
   frost = new T.Color(0xbbf6ff);
@@ -340,7 +341,7 @@ export class BoonVisuals {
     const x = at.x / UNIT, z = at.y / UNIT;
     if (this.batch.full || !this.visible(x, z, 2)) return;
     const q = this.batch, dx = Math.cos(angle), dz = Math.sin(angle), t = age / duration;
-    const y = .68 + 4 * t * (1 - t) * (this.calm ? .16 : 1.55) * Math.min(1, speed / 1850);
+    const y = .68 + gunFlightLift(t, speed, this.calm);
     const length = Math.min(this.calm ? .55 : 2.4, speed * Math.min(age, 82) / 32000);
     const hue = element === 'ice' ? ice : element === 'fire' ? fire : arc;
     q.card(Cut.Glow, x, y, z, 1.14, 1.14, hue, .86);
