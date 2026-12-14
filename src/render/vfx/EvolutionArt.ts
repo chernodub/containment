@@ -72,7 +72,7 @@ export class EvolutionArt {
   private spare = 0;
   constructor(private q: BoonBatch) {}
   get active() {
-    return this.flare.age < 0.14 || this.slots.some(s => s.life > s.age);
+    return this.flare.age < 0.14 || this.slots.some((s) => s.life > s.age);
   }
   clear() {
     this.flare.age = 1;
@@ -241,12 +241,37 @@ export class EvolutionArt {
             u + nx * spread * 0.5,
             0.57,
             v + nz * spread * 0.5,
-            0.073,
-            c,
+            kind === 'rail' ? 0.104 : 0.073,
+            kind === 'rail' ? amber : c,
             0.95 * fade,
             1,
           );
         }
+      if (kind === 'rail') {
+        // Moving pairs of brass fins bracket the arc along the dash axis.
+        // Keep both the central bolt and the approach to each target open.
+        const n = Math.min(this.low ? 3 : 6, Math.floor(len / 1.15));
+        for (let i = 0; i < n; i++) {
+          const d = (i + 0.35 + (this.calm ? 0.28 : t * 0.65)) / n;
+          const px = x + (u - x) * d,
+            pz = z + (v - z) * d;
+          for (const side of sides) {
+            const wing = side * (0.57 + 0.34 * ease);
+            q.line(
+              px + nx * wing + nz * 0.41,
+              0.56,
+              pz + nz * wing - nx * 0.41,
+              px + nx * wing * 0.52,
+              0.56,
+              pz + nz * wing * 0.52,
+              0.12,
+              amber,
+              fade,
+              1,
+            );
+          }
+        }
+      }
       if (frost) q.card(Cut.Splinter, u, 0.69, v, 0.17, 0.55, ice, fade, Math.atan2(z - v, x - u) + Math.PI / 2);
       else q.deck(electric ? Cut.Coil : Cut.Fault, u, v, 0.53 + ease * 0.78, c, fade, phase);
       q.card(Cut.Glow, u, 0.62, v, 0.91, 0.91, c, 0.67 * fade);
