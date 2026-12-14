@@ -153,6 +153,20 @@ else if(style>4.5){
  else if(vFrame<1.5){alpha*=edge*(.3+grain*.35)*(1.0-smoothstep(.25,.95,d));}
  else if(vFrame<2.5){float pools=sin(p.x*11.0+p.y*4.0)*sin(p.y*13.0-p.x*3.0);alpha*=edge*(.18+smoothstep(-.3,.4,pools)*.5);}
  else if(vFrame<3.5){float crystal=pow(1.0-abs(sin(atan(p.y,p.x)*6.0+d*12.0)),12.0);alpha*=edge*(.08+crystal*.6);}
+ else if(vFrame>4.5){
+  // Wet centre, torn radial rim, then discrete satellite drops.
+  float a=atan(p.y,p.x);
+  float tooth=sin(a*9.+vFrame)*sin(a*17.-vFrame)+.38*sin(31.*a);
+  float radius=.40+.16*tooth+.075*grain;
+  float pool=1.-smoothstep(radius-.024,radius+.015,d);
+  vec2 beads=vec2(p.x*6.2,p.y*4.6)+vFrame;
+  vec2 cell=floor(beads);
+  float seed=fract(sin(dot(cell,vec2(57.12,8.35)))*971.2);
+  float dotR=.09+seed*seed*.27;
+  float drops=1.-smoothstep(dotR-.045,dotR,length(fract(beads)-vec2(.31+seed*.38,.62-seed*.21)));
+  alpha*=edge*max(pool,drops*step(.40,seed));
+  color*=.52+.58*smoothstep(.03,.46,d)+.12*grain;
+ }
  else{float drops=sin(p.x*17.0)*sin(p.y*21.0);alpha*=edge*(.18+smoothstep(-.1,.4,drops)*.6);}
 }
 else if(style<.5 && vFrame<-.5){
@@ -611,14 +625,54 @@ export class AttackEffects {
    }
    return;
   }
-  const ichor=FAMILY_IDENTITY[family as keyof typeof FAMILY_IDENTITY];
-  if(ichor===undefined)return;
-  for(let i=0;i<(low?2:big?6:3);i++){
-   const a=angle+(i%2?1:-1)*(.36+i*.16),speed=(calm?.8:3.7+i*.42)*size;
-   this.forward.set(Math.cos(a)*speed,calm?.25:1+(i%3)*.52,Math.sin(a)*speed);
-   const drop=this.particle(this.smoke,EFFECT_LIMITS.smoke,p,ichor,(.105-.008*i)*size,.19+i*.026,this.forward,9);
-   drop.liquid=true;drop.aspect=i%2?1.4:2.5;drop.spin=0;
+  if(!family)return;
+  // A single round leaves a compact exit spray. A finishing shot strips
+  // larger chips from the shell and throws longer streaks downrange.
+  const scale=e.lethal?1.32:big?1.04:e.weapon==='rifle'?.71:.84;
+  this.spray(p,angle,scale);
+ }
+ private spray(p:T.Vector3,angle:number,scale:number){
+  const calm=this.options.reducedMotion,low=this.options.tier==='low';
+  const power=scale*(calm?.52:1);
+  const chips=scale>=1?(low?3:6):(low?1:2);
+  for(let i=0;i<chips;i++){
+   const a=angle+(i%2?-1:1)*(.46+i*.29);
+   const v=this.forward.set(Math.cos(a)*4,1.8+i*.49,Math.sin(a)*4).multiplyScalar(power);
+   this.particle(this.debris,EFFECT_LIMITS.debris,p,i%2?0x512639:0xe1b787,.105*scale,.72+i*.06,v,15,2.45);
   }
+  const count=scale>=1?(low||calm?8:17):(low||calm?4:9);
+  for(let i=0;i<count;i++){
+   const a=angle+(Math.random()-.5)*(i%3?1.18:2.55),speed=(3+Math.random()*9)*power;
+   const v=this.forward.set(Math.cos(a)*speed,(1.2+Math.random()*4.7)*power,Math.sin(a)*speed);
+   const drop=this.particle(this.smoke,EFFECT_LIMITS.smoke,p,i%3?0xca164d:0xff4276,
+    scale*(.05+Math.random()*.085),.44+Math.random()*.29,v,19);
+   drop.liquid=true;drop.aspect=i%3?1.95:3.85;drop.spin=0;
+  }
+  const mark=this.forward.set(p.x+Math.cos(angle)*.5,.034,p.z+Math.sin(angle)*.5);
+  this.stain(mark,angle,scale*2.35);
+ }
+ /** Shed progressively separated drops along the actual path, including
+  * deflections and early wall stops, without simulating another projectile. */
+ flightDrops(root:T.Vector3,lift:number,angle:number){
+  if(this.options.reducedMotion)return;
+  const p=this.boonOrigin.copy(root);p.y+=lift;
+  for(let i=0;i<(this.options.tier==='low'?2:4);i++){
+   const a=angle+(Math.random()-.5)*.8,v=this.forward.set(Math.cos(a)*3,-1-i*.52,Math.sin(a)*3);
+   const drop=this.particle(this.smoke,EFFECT_LIMITS.smoke,p,i%2?0xa6093a:0xf43365,.06+i*.012,.48,v,16);
+   drop.liquid=true;drop.aspect=2.6;drop.spin=0;
+  }
+ }
+ private stain(p:T.Vector3,angle:number,size:number,wall?:T.Vector3){
+  // A burst into one place should deepen one pool, leaving the rest of the
+  // fixed decal budget for marks elsewhere in the room.
+  if(!wall)for(let i=this.decals.length-1;i>=0;i--){
+   const old=this.decals[i];
+   if(old.wall||(old.variant??0)<5||old.p.distanceToSquared(p)>.16)continue;
+   old.age=0;old.size=Math.min(3.3,Math.max(size,old.size+.18));
+   return;
+  }
+  const mark=this.particle(this.decals,EFFECT_LIMITS.decals,p,0x810b30,size,180,undefined,0,1,-angle);
+  mark.variant=5+Math.random()*8;mark.aspect=wall?.86:.61;mark.wall=wall;
  }
  event(e:GameEffect,deathCue:DeathCue='none',targetFamily?:string,frozenBody?:T.Vector3,
   actor?:{root:T.Object3D;height:number}){
@@ -655,6 +709,18 @@ export class AttackEffects {
    return;
   }
   const p=new T.Vector3(e.x/32,(e.type==='explosion'||e.radius!==undefined)? .10:.8,e.y/32);
+  if(e.type==='landing'){
+   p.y=.035;
+   this.stain(p,(e.targetId??0)*2.4,1.38);
+   for(let i=0;i<4;i++)this.particle(this.debris,EFFECT_LIMITS.debris,p,0xb98678,.07,.38,
+    this.forward.set(Math.cos(i*1.57)*2,1.1,Math.sin(i*1.57)*2),9,1.8);
+   return;
+  }
+  if(e.bodyImpact){
+   p.y=T.MathUtils.clamp((actor?.height??1)*.62,.35,1.35);
+   this.spray(p,e.angle??0,.92);
+   return;
+  }
   if(e.planReaction){
    const start=new T.Vector3(e.x/32,.55,e.y/32);
    const end=new T.Vector3((e.targetX??e.x)/32,.55,(e.targetY??e.y)/32);
@@ -858,6 +924,10 @@ export class AttackEffects {
    const pos=p.clone().addScaledVector(tangent,(Math.random()-.5)*.8);pos.y+=(Math.random()-.5)*.35;
    const v=n.clone().multiplyScalar(.8+Math.random()*1.8).addScaledVector(tangent,(Math.random()-.5)*6);v.y=.7+Math.random()*2.6;
    this.particle(this.debris,EFFECT_LIMITS.debris,pos,i%3===0?0xc4cbc7:i%3===1?0x8f9b9e:0x667074,.07+Math.random()*.09,.65+Math.random()*.4,v,8,1.6+Math.random());
+  }
+  if((e.impulse??0)>180){
+   if(surface?.supported)this.stain(p,Math.atan2(n.z,n.x),1.68,n);
+   this.spray(p,Math.atan2(n.z,n.x),1.03);
   }
   if(surface?.supported){
    this.particle(this.decals,EFFECT_LIMITS.decals,p,0x121b1e,.48,1.15);

@@ -458,6 +458,7 @@ export class EvolutionRuntime {
     this.h.fx('drive', offset(t, a, -78), 0, 265, t);
     if (level >= 5) this.push(t, a, Math.min(speed, 640));
     this.h.strike(t, Math.min(42, speed * 0.08));
+    return level >= 5;
   }
   reload() {
     for (let i = 0; i < this.shards; i++)

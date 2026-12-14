@@ -22,6 +22,11 @@ export class GameFeel {
   /** Bounded impact pause. A dash or critical-health escape cancels any pending freeze. */
   effect(event: GameEffect, context: FeelContext): void {
     if (!this.enabled || context.dashing || context.critical) return;
+    if(event.type==='hit'&&event.weapon&&event.damage){
+      // A volley pauses once at its strongest contact. Keep automatic fire smooth.
+      const slam=(event.pellets??0)>=3||event.plateBroken;
+      if(slam||event.lethal)this.stopMs=Math.max(this.stopMs,slam?39:event.precision?32:17);
+    }
     const heavy = event.type === 'ability' && ['impact', 'burst'].includes(event.ability?.phase ?? '')
       || event.type === 'wall-slam' || event.type === 'corpse' && event.elite
       || !!event.lethal && (event.weapon === 'rocket' || event.source === 'ability');

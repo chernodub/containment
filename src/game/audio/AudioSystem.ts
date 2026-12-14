@@ -290,6 +290,8 @@ export class AudioSystem implements GameAudioDirector {
   handleEffect(effect: GameEffect, listener: AudioListener): void {
     const dx = effect.x - listener.x, dy = effect.y - listener.y;
     const pan = Math.max(-.85, Math.min(.85, dx / 500)), distance = Math.hypot(dx, dy);
+    if(effect.bodyImpact){this.cue(HIT_ACCENTS.carom,{pan,distance,level:.88});return;}
+    if(effect.type==='landing'){this.playImpact('body',{pan,distance,rate:.86,level:.8},'land',.08);return;}
     if (effect.type === 'melee-miss') {
       const now = performance.now();
       if (now - this.lastMeleeMissAt >= 1500) {
@@ -522,7 +524,8 @@ export class AudioSystem implements GameAudioDirector {
     const level = e.lethal ? .78 : heavy ? .75 : .58;
     if (!this.playImpact(cue, {pan, distance, rate: pitch, level}, key)) return;
     this.variants.set('contact',(step+1)%4);
-    const accent = e.plateBroken ? HIT_ACCENTS.fracture : e.pierced ? HIT_ACCENTS.through : HIT_ACCENTS.strike;
+    const rupture=e.contact==='damage'&&(e.lethal||heavy||e.precision);
+    const accent = e.plateBroken ? HIT_ACCENTS.fracture : e.pierced ? HIT_ACCENTS.through : rupture ? HIT_ACCENTS.rupture : HIT_ACCENTS.strike;
     this.cue(accent, {pan:pan*.52,distance:distance*.35,rate:pitch,
       level:accent!==HIT_ACCENTS.strike?.88:heavy||e.lethal||e.exposedHit||e.precision?.75:.54});
   }

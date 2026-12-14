@@ -7,7 +7,7 @@ export const REACTIONS = {
   cryo: ['Ice Age', 'Shatters and chilled kills send out a freezing wave', 'A second wave breaks the ice'],
   pyro: ['Fire Whirl', 'Two burning enemies form a hunting vortex', 'The vortex splits into twins'],
   arc: ['Hive Mind', 'Shock wires enemies together. Shoot one to zap the rest', 'Pulses recruit fresh enemies'],
-  breacher: ['Stampede', 'Direct kills launch bodies through the pack', 'Collisions launch the next victim too'],
+  breacher: ['Stampede', 'Bodies from direct kills deal extra collision damage', 'Collisions hurl the next victim farther'],
 } as const;
 
 // At equal investment the first listed affinity wins for this weapon. This keeps
