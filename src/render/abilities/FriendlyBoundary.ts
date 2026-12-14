@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { submitInstances, uploadPrefix } from '../InstanceUploads';
 import { TelegraphBatch, type Telegraph } from '../vfx/TelegraphBatch';
 
 /** Ground decoration is submitted before hostile timing fills, regardless of camera depth. */
@@ -75,6 +76,17 @@ void main(){
     if (slot < 0 || slot >= this.capacity) return;
     this.capsule.setX(slot, 0); this.capsule.needsUpdate = true;
     this.dominance.setXYZ(slot, this.cold.x, this.cold.y, this.cold.z); this.dominance.needsUpdate = true;
+  }
+
+  /** Friendly shapes are rebuilt from slot zero. Submit once after all
+   * producers have appended, leaving persistent warning slots independent. */
+  end(): void {
+    const count = this.mesh.count;
+    submitInstances(this.mesh, count);
+    uploadPrefix(this.shapes, count);
+    uploadPrefix(this.inks, count);
+    uploadPrefix(this.capsule, count);
+    uploadPrefix(this.dominance, count);
   }
 
   setTime(time: number, reducedMotion: boolean): void {

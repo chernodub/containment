@@ -298,8 +298,10 @@ void main(){float r=length(p);if(r>1.)discard;float rim=1.-smoothstep(.006,.025,
         }
         this.ribbons.end();
         this.ribbons.mesh.visible = this.ribbons.mesh.count > 0;
-        this.footprints.mesh.visible = this.footprints.mesh.count > 0;
-        this.telegraphs.mesh.visible = this.telegraphs.mesh.count > 0;
+        if (this.ownsBoundaryBatches) {
+            this.footprints.end();
+            this.telegraphs.end();
+        }
     }
     private circleFootprint(x: number, z: number, radius: number, color: number): void {
         const shape = this.footprint;

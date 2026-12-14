@@ -5,6 +5,7 @@ import {SHIP_ARCHITECTURE_LAYOUTS} from '../game/roguelike/shipArchitectureLayou
 import {ENVIRONMENT_COMPOSITION} from './lighting/EnvironmentComposition';
 import * as T from 'three';
 import {groundIndicatorMaterial} from './vfx/GroundIndicatorMaterial';
+import {uploadPrefix} from './InstanceUploads';
 import type {ShipEnvironment} from './ShipEnvironments';
 import type {GraphicsTier} from './FrameBudget';
 import type {ShadowQuality} from './graphicsOptions';
@@ -371,6 +372,10 @@ export class ContactShadows {
   this.contactInk.setX(this.count,ink);
   this.mesh.setMatrixAt(this.count++,this.dummy.matrix);
  }
- end(){this.mesh.count=this.count;this.mesh.instanceMatrix.needsUpdate=true;this.contactInk.needsUpdate=true;}
+ end(){
+  this.mesh.count=this.count;
+  uploadPrefix(this.mesh.instanceMatrix,this.count);
+  uploadPrefix(this.contactInk,this.count);
+ }
  dispose(){this.mesh.dispose();this.mesh.geometry.dispose();(this.mesh.material as T.Material).dispose();this.mesh.removeFromParent();}
 }

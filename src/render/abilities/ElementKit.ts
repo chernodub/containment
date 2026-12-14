@@ -698,7 +698,7 @@ export class ElementKit {
             batch.mesh.visible = batch.mesh.count > 0;
             if (batch.mesh.visible) batch.end();
         }
-        this.rings.mesh.visible = this.rings.mesh.count > 0;
+        this.rings.end();
         let n = 0;
         for (const batch of this.instanceBatches) {
             batch.end();
