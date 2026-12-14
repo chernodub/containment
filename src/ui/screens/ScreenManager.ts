@@ -55,6 +55,7 @@ export type ScreenContext = {
   pause: () => void;
   start: (resume?: boolean, retry?: boolean, liaison?:CoreDivisionId, recipe?:StationLinkId) => void;
   deployInfinite: (rig: RigId, seed: number, assists: InfiniteAssists) => void;
+  presentRoom: () => void;
   graphicsLost: () => boolean;
   recovering: () => boolean;
   settings?: ScreenSettings;
@@ -499,6 +500,7 @@ export function createScreens(context: ScreenContext) {
   }
 
   function syncScreen(force = false): void {
+    context.presentRoom();
     el('room-loading').hidden=game.status!=='playing'||!renderer.roomLoading;
     const phase=getUiPhase(game);
     if(phase==='rig-select'&&!context.graphicsLost()&&!recoveryPending&&game.chooseRig('breacher')) {syncScreen(true);return;}

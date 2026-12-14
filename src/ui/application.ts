@@ -231,7 +231,25 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         syncScreen(true);
         syncHud();
     };
-    const screens = createScreens({ game, renderer, input, audio, confirmation, storage, pause, start, deployInfinite, settings, graphicsLost: () => graphicsLost, recovering: () => roomRecovering || lastRoom !== game.roomRevision || renderer.roomLoading });
+    const pacer = new FramePacer(), diagnostics = new FrameDiagnostics(), nativeFrameSamples = new NativeFrameSamples();
+    function selectRoom() {
+        if (lastRoom === game.roomRevision) return false;
+        feel.reset();
+        renderer.loadRoom(game.node);
+        lastRoom = game.roomRevision;
+        return true;
+    }
+    // A native route or restart already has a complete world. Present its
+    // initial camera pose before releasing the screen and accepting aim input.
+    function presentRoom() {
+        if (graphicsLost || renderer.roomLoading || !selectRoom()) return;
+        renderer.motion.reset();
+        if (game.status !== 'menu') renderer.render(game, 0);
+        if (game.status === 'playing') positionHud();
+        roomRecovering = false;
+        pacer.reset();
+    }
+    const screens = createScreens({ game, renderer, input, audio, confirmation, storage, pause, start, deployInfinite, presentRoom, settings, graphicsLost: () => graphicsLost, recovering: () => roomRecovering || lastRoom !== game.roomRevision || renderer.roomLoading });
     function syncAudio(): void {
         const audioStarted=benchmarkListener?performance.now():0;
         const loading = roomRecovering || lastRoom !== game.roomRevision || renderer.roomLoading;
@@ -252,7 +270,6 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         hud.tick?.(dt);
         confirmation.update(dt, game.status === 'playing' && !graphicsLost && !renderer.roomLoading && !roomRecovering);
     };
-    const pacer = new FramePacer(), diagnostics = new FrameDiagnostics(), nativeFrameSamples = new NativeFrameSamples();
     let heldRevision = -1;
     let heldBuild: typeof game.expedition.build | undefined;
     let intermissionTime = 0;
@@ -292,13 +309,8 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         if(lastStatus!==game.status&&(game.status==='menu'||game.status==='dead'||game.status==='complete')){
             audio.endCombatPreparation();
         }
-        // Synchronize before input/update: a boon, restart or route can change rooms between RAFs.
-        if (lastRoom !== game.roomRevision) {
-            feel.reset();
-            renderer.loadRoom(game.node);
-            lastRoom = game.roomRevision;
-            roomRecovering = true;
-        }
+        // Changes outside the screen actions still settle before the next input sample.
+        if (selectRoom()) roomRecovering = true;
         const blocked = graphicsLost || renderer.roomLoading;
         const graphicsHeld = screens.graphicsBlocked;
         const recovering = roomRecovering;
