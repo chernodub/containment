@@ -9,6 +9,7 @@ Captures staged production scenes (including the DOM HUD) at High graphics quali
 ```sh
 npm run capture -- --label=review --scenarios=all
 npm run capture -- --label=ui --scenarios=title,title-settings,starting-boon,reward,route,pause,dead,shop
+npm run capture -- --label=berth --scenarios=headquarters,headquarters-restored,headquarters-archive
 npm run capture -- --label=infinite --scenarios=infinite-setup,infinite-starting,infinite-manual,infinite-deck,infinite-freight,infinite-crossing,infinite-supply,infinite-hunt,infinite-draft,infinite-loadout,infinite-shop,infinite-surge,infinite-pause,infinite-results
 npm run capture -- --label=combat --scenarios=combat-calm:armory,combat-heavy:armory --burst=6 --step-ms=150
 npm run capture -- --label=perk-motion --scenarios=perk-arc,perk-arc-low,perk-cryo,perk-fire,perk-support,perk-support-reduced --burst=3 --step-ms=90
@@ -20,6 +21,7 @@ The `perk-*` scenes replay presentation events in a fixed camera for visual comp
 Key flags:
 - `--label=<name>`: output folder under `artifacts/nextgen/`.
 - `--scenarios=<list>`: comma-separated scenario IDs from `scenarios.mjs` (supports `name:templateId`, e.g. `combat-calm:awakening-bay`, `ability:cryo-nova`).
+- `headquarters` opens an empty Berth 13. The restored and archive views stage a mature local profile with pinned exhibits. These captures illustrate the room. Play several runs in the same browser profile to check rewards and Continue.
 - `--rooms=<list>`: override the 10 default rooms expanded by `all` or room scenarios.
 - `--burst=<n>` / `--step-ms=<ms>` / `--sprite-width=<px>`: multi-frame simulation bursts and row-major sprite sheets.
 - `--width=<px>` / `--height=<px>` / `--dpr=<n>`: desktop viewport (defaults `1920x1080`, DPR `1`).

@@ -973,13 +973,38 @@ export class DepthGame {
   this.hurtCooldown=Math.max(this.hurtCooldown,.65);
   this.presentation.push({type:'boon',boon:'shield',x:this.player.x,y:this.player.y,radius:66,durationMs:650});
  }
- newRun(seed=(this.runSequence=Math.imul(this.runSequence,1664525)+1013904223>>>0),options:ExpeditionStartOptions={}){this.survival=undefined;this.nextRigDrill=null;this.blockedCombatRemovals=0;this.conditionsEnabled=options.shipConditions!==false;this.difficultyMode=difficultyId(options.difficulty??this.difficultyMode);const nextCombat=this.makeCombat();nextCombat.switchWeapon((options.version??3)===3&&!options.rig&&!options.rigSelect&&!options.startingBoon?'rifle':'shotgun');const nextExpedition=createExpedition(seed,nextCombat.getRunResources(),options);this.presentation.reset();this.discardCheckpoint();this.combat=nextCombat;this.expedition=nextExpedition;this.openSession();this.runStats.reset();this.lastRepair=undefined;this.combat.setBuild(this.expedition.build);this.syncKit(0);this.kills=0;this.elapsed=0;const combat=this.expedition.run.phase==='combat';this.enterRoom(combat);if(!combat)this.status='reward';if(this.checkpointState!=='clear-failed')this.save();}
+ newRun(seed=(this.runSequence=Math.imul(this.runSequence,1664525)+1013904223>>>0),options:ExpeditionStartOptions={}){
+  this.survival=undefined;
+  this.nextRigDrill=null;
+  this.blockedCombatRemovals=0;
+  this.conditionsEnabled=options.shipConditions!==false;
+  this.difficultyMode=difficultyId(options.difficulty??this.difficultyMode);
+  const nextCombat=this.makeCombat();
+  nextCombat.switchWeapon((options.version??3)===3&&!options.rig&&!options.rigSelect&&!options.startingBoon?'rifle':'shotgun');
+  const nextExpedition=createExpedition(seed,nextCombat.getRunResources(),options);
+  if(nextExpedition.run.launch&&!nextCombat.restoreRunResources(nextExpedition.resources))throw new Error('Invalid launch supplies');
+  this.presentation.reset();
+  this.discardCheckpoint();
+  this.combat=nextCombat;
+  this.expedition=nextExpedition;
+  this.openSession();
+  this.runStats.reset();
+  this.lastRepair=undefined;
+  this.combat.setBuild(this.expedition.build);
+  this.syncKit(0);
+  this.kills=0;
+  this.elapsed=0;
+  const combat=this.expedition.run.phase==='combat';
+  this.enterRoom(combat);
+  if(!combat)this.status='reward';
+  if(this.checkpointState!=='clear-failed')this.save();
+ }
  continueRun(){const cp=this.suppressSave?null:loadCheckpoint(this.storage);if(!cp)return false;const c=this.makeCombat();c.setBuild(cp.build);if(!c.restoreRunResources(cp.resources))return false;c.restoreProtocolTriggers(cp.protocolTriggers);this.survival=undefined;this.conditionsEnabled=true;this.combat=c;this.difficultyMode=difficultyId(cp.difficulty);this.expedition=restoreExpedition(cp);this.openSession();this.restorePaymentHistory(cp);this.unreadLessons=cp.unreadLessons??[];this.repeatReturnFit=cp.repeatReturnFit;this.rerollOwed=!!cp.rerollOwed;this.repeatCore=cp.repeatCore;this.repeatRecipe=cp.repeatRecipe;this.lastProtocolOutcomes={...cp.lastProtocolOutcomes};this.runStats.reset(cp.stats);this.lastRepair=cp.repairDecision;this.combat.setBuild(this.expedition.build);this.syncKit(cp.abilities?.overdriveCharge??0);this.kills=this.runStats.snapshot.kills.total;this.elapsed=Object.values(this.runStats.snapshot.roomTimeMs).reduce((a,b)=>a+b,0)/1000;this.enterRoom(false,true);this.nextRigDrill=cp.pendingRigDrill?{augment:cp.pendingRigDrill,depth:this.node.depth+1}:null;this.status=cp.run.phase==='route'?'route':'reward';this.checkpointState='saved';if(this.status==='route')this.finishChoice();return true;}
- retryLoadout(liaison?:ExpeditionStartOptions['liaison'],recipePin?:ExpeditionStartOptions['recipePin'],openingCore?:ExpeditionStartOptions['openingCore']){
+ retryLoadout(liaison?:ExpeditionStartOptions['liaison'],recipePin?:ExpeditionStartOptions['recipePin'],openingCore?:ExpeditionStartOptions['openingCore'],launch?:ExpeditionStartOptions['launch']){
   if(this.status!=='dead'||this.survival)return false;
   const {build,run}=this.expedition;
   // Division Protocol runs redraft their kit from the first Cache; only a legacy rig preset carries over.
-  const options={...(build.rig?{rig:build.rig}:{}),difficulty:this.difficulty,version:run.version,liaison,recipePin,openingCore};
+  const options={...(build.rig?{rig:build.rig}:{}),difficulty:this.difficulty,version:run.version,liaison,recipePin,openingCore,launch};
   const startingBoon=build.rig&&run.version===3?build.mutations[0]:undefined;
   if(startingBoon){
    try{this.newRun(undefined,{...options,startingBoon,startingForm:run.startingForm??(isHandlingId(startingBoon)?build.handlingVariants?.[startingBoon]:undefined)});return true;}catch{/* The saved kit may no longer have a legal first boon. */}
