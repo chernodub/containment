@@ -311,10 +311,15 @@ export function scheduleActorSkeletons(root:T.Object3D,assetName?:string):void {
    let changed=false;
    for(const index of slots){
     offset.multiplyMatrices(skeleton.bones[index].matrixWorld,skeleton.boneInverses[index]);
-    for(let c=0;c<16;c++){
-     const value=Math.fround(offset.elements[c]),at=index*16+c;
-     if(matrices[at]!==value){matrices[at]=value;changed=true;}
+    // The texture upload covers the whole palette. Once a difference is
+    // found, write the remaining slots straight into the Float32 buffer.
+    const start=index*16;
+    if(!changed){
+     for(let c=0;c<16;c++){
+      if(matrices[start+c]!==Math.fround(offset.elements[c])){changed=true;break;}
+     }
     }
+    if(changed)for(let c=0;c<16;c++)matrices[start+c]=offset.elements[c];
    }
    if(changed&&skeleton.boneTexture)skeleton.boneTexture.needsUpdate=true;
   };

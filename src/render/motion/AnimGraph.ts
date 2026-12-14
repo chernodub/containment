@@ -200,7 +200,7 @@ interface ClipBinding {
     readonly interps: readonly TrackSampler[];
     readonly props: Int32Array;
     /** Indices for the unblended base path. Duplicate targets still need accumulation. */
-    readonly single?: { fixed: number[]; moving: number[] };
+    readonly single?: { fixed: number[]; moving: number[]; movingProps: number[] };
 }
 
 const smoother = (x: number) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (x * (x * 6 - 15) + 10);
@@ -498,6 +498,7 @@ export class AnimGraph {
     private readonly rest: Float32Array;
     private readonly basePose: Float32Array;
     private cachedBase?: ClipBinding;
+    private lastUnblended?: ClipBinding['single'];
     private readonly pose: Float32Array;
     private readonly out: Float32Array;
     private readonly outPrev: Float32Array;
@@ -700,8 +701,11 @@ export class AnimGraph {
             (track.times.length === 1 ? fixed : moving).push(props.length);
             props.push(p);
         }
-        binding = { clip, duration: clip.duration, cyclic: isCyclic(clip), interps, props: Int32Array.from(props),
-            single: new Set(props).size === props.length ? { fixed, moving } : undefined };
+        // Keep writes in property order even when the clip orders tracks differently.
+        const single = new Set(props).size === props.length
+            ? { fixed, moving, movingProps: moving.map(i => props[i]).sort((a, b) => a - b) }
+            : undefined;
+        binding = { clip, duration: clip.duration, cyclic: isCyclic(clip), interps, props: Int32Array.from(props), single };
         this.bindings.set(clip, binding);
         return binding;
     }
@@ -716,10 +720,11 @@ export class AnimGraph {
         const snap = this.snapPending || !this.hasOut;
         const layers = this.layers;
         for (let i = 0; i < layers.length; i++) layers[i].advance(dt, snap);
-        this.evaluateBase();
+        let unblended = this.evaluateBase();
         for (let i = 1; i < layers.length; i++) {
             const layer = layers[i];
             if (layer.count === 0 || layer.weight <= 0) continue;
+            unblended = undefined;
             if (layer.mode === 'additive') this.applyAdditive(layer);
             else this.applyOverride(layer);
         }
@@ -731,7 +736,11 @@ export class AnimGraph {
             if (this.inElapsed >= this.inDuration) this.inActive = false;
             else this.applyInertial();
         }
-        this.write();
+        if (this.inActive) unblended = undefined;
+        // Between consecutive samples of the same unblended clip only
+        // multi-key tracks can differ. Keep full writes for all transitions.
+        this.write(true, !snap && unblended === this.lastUnblended ? unblended?.movingProps : undefined);
+        this.lastUnblended = unblended;
         this.outPrev.set(this.out);
         this.hasOutPrev = this.hasOut;
         this.out.set(this.pose);
@@ -742,7 +751,7 @@ export class AnimGraph {
 
     // ---- evaluation -------------------------------------------------------
 
-    private evaluateBase(): void {
+    private evaluateBase(): ClipBinding['single'] {
         const base = this.base, entry = base.entries[0];
         const source = entry.wB === 0 ? entry.a : entry.wB === 1 ? entry.b : null;
         if (base.count !== 1 || base.mask || base.weight !== 1 || !source?.single) {
@@ -761,6 +770,7 @@ export class AnimGraph {
         }
         this.pose.set(this.basePose);
         this.sampleBase(source, source.single.moving, time, this.pose);
+        return source.single;
     }
 
     private sampleBase(binding: ClipBinding, indices: number[], time: number, pose: Float32Array): void {
@@ -949,9 +959,12 @@ export class AnimGraph {
         else this.generic[p]!.getValue(buffer, o);
     }
 
-    private write(own = true): void {
+    private write(own = true, subset?: number[]): void {
         const pose = this.pose, out = this.out, force = this.forceWrite;
-        for (let p = 0; p < this.propCount; p++) {
+        const moving = force ? undefined : subset;
+        const count = moving?.length ?? this.propCount;
+        for (let j = 0; j < count; j++) {
+            const p = moving ? moving[j] : j;
             const o = this.offset[p], n = this.size[p];
             if (!force) {
                 let same = true;
