@@ -1,0 +1,97 @@
+import * as T from 'three';
+import type { ContactShadows } from '../SceneLighting';
+import { registerGeometry } from '../post/GeometryBuffer';
+import { optimizeLocalLights } from '../lighting/LocalLightShading';
+import { ARMOR, BACK, LEFT, LIMB_L, liftPart } from './BroodAnatomy';
+import type { ReleasePart } from './BroodDamage';
+import type { DeathRagdolls } from '../../ui/loading/DeferredRagdolls';
+import type { ContextResources } from '../ContextResources';
+
+export class BroodRemains {
+  private materials = new Map<T.Texture | null, T.MeshStandardMaterial>();
+  private group = new T.Group();
+  motion = 1;
+
+  constructor(scene: T.Scene, private physics: DeathRagdolls, private resources: ContextResources) {
+    this.group.name = 'brood-remains';
+    scene.add(this.group);
+  }
+
+  private finish(skin: T.SkinnedMesh) {
+    const {map} = skin.material as T.MeshStandardMaterial;
+    let material = this.materials.get(map);
+    if (!material) {
+      material = new T.MeshStandardMaterial({map, roughness: .46});
+      material.userData.authoredActorFinish = true;
+      material.customProgramCacheKey = () => 'loose-chitin-v1';
+      material.onBeforeCompile = shader => {
+        shader.vertexShader = 'attribute vec3 torn; varying vec3 vTorn;\n' +
+          shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTorn = torn;');
+        shader.fragmentShader = 'varying vec3 vTorn;\n' +
+          shader.fragmentShader.replace('#include <opaque_fragment>', `
+          float edge = 1. - saturate(dot(normal,normalize(vViewPosition)));
+          outgoingLight += vec3(.12,.16,.18)*edge*edge + .12*diffuseColor.rgb;
+          if (dot(vTorn,vTorn) < 1.6) {
+            vec3 fibres = sin(vTorn * vec3(14.,9.,17.) + 2.*sin(vTorn.zxy*6.));
+            float tendon = .55*fibres.x + .26*fibres.y + .19*fibres.z;
+            float tissue = 1.06 - length(vTorn) + .12*tendon;
+            vec3 joint = mix(vec3(.073,.004,.014),vec3(.59,.051,.056),smoothstep(-.4,.7,tendon));
+            joint *= .62 + .28*normal.y + .33*edge;
+            joint += vec3(.58,.27,.15)*smoothstep(.62,.95,tendon)*(.46+edge);
+            outgoingLight = mix(outgoingLight,joint,smoothstep(-.07,.15,tissue));
+          }
+          #include <opaque_fragment>`);
+      };
+      optimizeLocalLights(material);
+      this.materials.set(map, material);
+    }
+    return material;
+  }
+
+  prepare(warm: T.Group, skin: T.SkinnedMesh) {
+    // All families share this shader. Only the borrowed atlas changes.
+    const geometry = new T.PlaneGeometry(.01,.01);
+    geometry.setAttribute('torn', new T.Float32BufferAttribute(new Float32Array(12).fill(2),3));
+    warm.add(new T.Mesh(geometry, this.finish(skin)));
+  }
+
+  release: ReleasePart = (skin,origin,part,angle,force,socket) => {
+    const piece = liftPart(skin, part, socket);
+    if (!piece) return false;
+    const mesh = new T.Mesh(piece.geometry, this.finish(skin));
+    mesh.name = part & ARMOR ? 'shed-carapace' : 'severed-limb';
+    mesh.position.copy(piece.center);
+    // Keep forward momentum, but throw outward from the posed socket so
+    // the piece clears the torso even if the victim is turning.
+    const x = Math.cos(angle), z = Math.sin(angle);
+    const across = (piece.center.z-origin.z)*x - (piece.center.x-origin.x)*z;
+    const side = part === BACK ? .2 : Math.sign(across) || (part === LEFT || part === LIMB_L ? 1 : -1);
+    const power = force * this.motion;
+    const forward = (part & ARMOR ? 2.9 : 5.3) * power;
+    const lateral = side * (1.1 + 2.35 * power);
+    const velocity = new T.Vector3(x*forward - z*lateral, .32 + 3.2*power, z*forward + x*lateral);
+    const spin = new T.Vector3(8*z + 4*side, 5*side, -8*x).multiplyScalar(power);
+    if (!this.physics.scatter(mesh, velocity, spin)) {
+      piece.geometry.dispose();
+      return false;
+    }
+    registerGeometry(mesh);
+    this.resources.track(mesh);
+    this.group.add(mesh);
+    return true;
+  };
+
+  contacts(shadows: ContactShadows) {
+    for (const piece of this.group.children) {
+      const {x,y,z} = piece.position;
+      const radius = (piece as T.Mesh).geometry.boundingSphere?.radius;
+      if (radius && y >= 0 && y < radius + .1) shadows.add(x,z,radius * .82 * piece.scale.x);
+    }
+  }
+
+  dispose() {
+    this.group.removeFromParent();
+    this.materials.forEach(material => material.dispose());
+    this.materials.clear();
+  }
+}

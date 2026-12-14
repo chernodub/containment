@@ -1,3 +1,4 @@
+import {cutGeometry, intactGeometry} from './damage/BroodAnatomy';
 import {authorActorRegions} from './ActorRegions';
 import {prepareOriginalCreature} from './OriginalCreatureAnatomy';
 import * as T from 'three';
@@ -54,7 +55,11 @@ export function extractActorLODs(root:T.Object3D):()=>void {
 /** Swaps indices only. Rank/skin owners retain materials, skeletons and authored attributes. */
 export function setActorLOD(root:T.Object3D,low:boolean):void {
  let meshes=actorMeshes.get(root);if(!meshes){meshes=[];root.traverse(o=>{if(o instanceof T.Mesh)meshes!.push(o);});actorMeshes.set(root,meshes);}
- for(const o of meshes){const full=fulls.get(o.geometry)??o.geometry;const next=low?lows.get(full)??full:full;if(o.geometry!==next)o.geometry=next;
+ for(const o of meshes){
+  const original=intactGeometry(o.geometry);
+  const full=fulls.get(original)??original;
+  const next=cutGeometry(o, low ? lows.get(full)??full : full);
+  if(o.geometry!==next)o.geometry=next;
   if(!(o.material instanceof T.MeshStandardMaterial))continue;const material=o.material,finish=lowFinishes.get(full);let state=samplerStates.get(o);
   if(!state&&finish){state={material,full:{textures:textureSlots.map(slot=>material[slot]),normalScale:material.normalScale.clone()},low:false};samplerStates.set(o,state);}
   if(!state||state.material!==material)continue;const useLow=low&&!!finish;

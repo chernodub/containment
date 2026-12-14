@@ -3,12 +3,15 @@ import type { AbilityElement } from '../game/abilities/contract';
 import { BOSS_BODIES } from '../game/enemies/bossDefinitions';
 import { ENEMIES } from '../game/enemies/catalog';
 import { afflictionEffects, NO_AFFLICTION } from './afflictions';
-import { originalCreatureEmission } from './OriginalCreatureAnatomy';
+import { expandCorpseBounds, originalCreatureEmission } from './OriginalCreatureAnatomy';
 import { instantiateAsset } from './assets';
 import { colliderDebug, type ActorModel } from './models';
 import { AuthoredMotionPlayer } from './motion/AuthoredMotion';
 import { BroodHitLayer, broodMovingHitBank, preImpactSeconds } from './motion/AuthoredEnemyMotion';
 import type { EnemyAttackPhase } from './motion/EnemyMotion';
+import { BroodDamage } from './damage/BroodDamage';
+import { prepareAnatomy } from './damage/BroodAnatomy';
+import { actorLODGeometry } from './ActorLOD';
 import { actorSurface } from './vfx/ActorSurface';
 
 const radius = BOSS_BODIES.matron.radius / 32;
@@ -99,6 +102,11 @@ export function matronModel(): ActorModel {
   const setColliderDebug = colliderDebug(root, radius);
   const surface = actorSurface(materials);
   const vents = originalCreatureEmission(materials);
+  const mesh = skin.getObjectByProperty('isSkinnedMesh', true);
+  const damage = mesh instanceof T.SkinnedMesh ? new BroodDamage(root, mesh, 'matron', surface) : undefined;
+  // The standalone Matron does not pass through the K11 rank loader.
+  const low = damage && actorLODGeometry(damage.skin.geometry);
+  if (damage && low) prepareAnatomy(damage.skin, 'matron', low);
   const effects = afflictionEffects(root, radius * 2, fit.height);
   const broodSocket = skin.getObjectByName('socket_brood') ?? skin.getObjectByName('brood_socket');
   const jawSocket = skin.getObjectByName('socket_attack') ?? skin.getObjectByName('jaw_socket');
@@ -119,6 +127,7 @@ export function matronModel(): ActorModel {
     contact = .36;
   };
   const reset = () => {
+    damage?.reset();
     player.reset();
     root.rotation.set(0, 0, 0);
     root.scale.setScalar(1);
@@ -143,7 +152,7 @@ export function matronModel(): ActorModel {
     player.sample('idle', 0, 0);
   };
   return {
-    root, body, limbs: [], height: fit.height + .10, groundedDeath: 'authored',
+    root, body, limbs: [], damage, height: fit.height + .10, groundedDeath: 'authored',
     setColliderDebug, setStageLight: surface.stage, setFlashIntensity: surface.setFlashIntensity,
     strikeLight: surface.strike,
     strikeSocket(out) {
@@ -200,6 +209,8 @@ export function matronModel(): ActorModel {
       surface.hit(.25*flash);
       surface.contact(element, contact / .36 * effectStrength, 0, 0);
       if (status.frozen) return;
+      damage?.releasePose();
+      body.rotation.set(0,0,0);body.scale.setScalar(1);
       const travelling = moving > .3 && velocity && Math.hypot(velocity.x, velocity.y) > 2;
       const bearing = phase === 'approach' && !broodMs && travelling ? Math.atan2(velocity.y, velocity.x) : angle;
       // The native brood cast targets the Matron's own position. Plant her
@@ -248,10 +259,12 @@ export function matronModel(): ActorModel {
       const hitDuration = player.duration(hitTake);
       if (!committed && hitAge < hitDuration) hits.play(hitTake, hitAge / hitDuration, effectStrength, player.isCurrent('walk'));
       player.endBatch();
+      damage?.pose(body, dt, player.isCurrent('walk') ? gait : undefined, effectStrength);
     },
     freeze() {
       dead = true;
-      body.position.z = body.rotation.x = 0;
+      body.position.z = body.rotation.x = body.rotation.z = 0;
+      body.scale.setScalar(1);
       player.clearUpper();
       hits.clear();
       effects.reset(!!status.frozen);
@@ -263,7 +276,7 @@ export function matronModel(): ActorModel {
       deathFinished = seconds >= deathHandoff;
       if (deathFinished) {
         root.updateWorldMatrix(true, true);
-        const floor = new T.Box3().setFromObject(skin, true).min.y;
+        const floor = expandCorpseBounds(skin, new T.Box3()).min.y;
         body.position.y += root.position.y - floor;
       }
     },

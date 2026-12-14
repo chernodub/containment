@@ -54,6 +54,7 @@ export function actorSurface(materials: readonly T.MeshStandardMaterial[], frien
   let impactAge=1, impactPower=0;
   const strikeLight={value:new T.Vector4()};
   const coldState={value:0};
+  const woundSite = new T.Vector4(), broodWounds = new T.Vector4(0,0,0,0);
   const form={value:new T.Vector4()};
   const grip={value:new T.Vector4()};
   const bossPalm={value:[new T.Vector3(),new T.Vector3()]};
@@ -78,6 +79,7 @@ export function actorSurface(materials: readonly T.MeshStandardMaterial[], frien
     material.userData.containmentMarineSurface=friendly;
     if (material.userData.authoredActorFinish) {
       patchAuthoredActorFinish(material, {
+        ...(!friendly && material.userData.anatomicalRegions ? {woundSite: {value:woundSite}, broodWounds: {value:broodWounds}} : {}),
         actorStageLight: stageLight, actorFlash: flash, actorFlashIntensity: flashIntensity, weaponHit,
         actorReveal: reveal, actorDissolve: dissolve, actorCamouflage: camouflage,
         actorStrikeLight: strikeLight, actorContact: contact, broodRelease: broodPrime, actorColdState: coldState,
@@ -542,6 +544,7 @@ totalEmissiveRadiance+=${friendly?'actorRimColor':'mix(actorRimColor,vec3(.55,.7
     patchActorRegions(material,friendly);
   }
   return {
+    woundSite, broodWounds,
     weaponImpact(angle:number,power:number,cool:boolean){
       impactAge=0;
       impactPower=power;
