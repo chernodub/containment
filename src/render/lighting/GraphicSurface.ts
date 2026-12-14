@@ -142,22 +142,26 @@ const roomReflections = ShaderChunk.cube_uv_reflection_fragment
     return textureLod(envMap, pixel * vec2(CUBEUV_TEXEL_WIDTH, CUBEUV_TEXEL_HEIGHT), 0.0).rgb;
   }
   `)
-  .replace('vec3 color0 = bilinearCubeUV( envMap, sampleDir, mipInt );', /* glsl */ `
+  .replace('float mip = clamp( roughnessToMip( roughness ), cubeUV_m0, CUBEUV_MAX_MIP );', /* glsl */ `
     vec4 address = roomCubeAddress(sampleDir);
-    // The blurred levels occupy equal-sized, adjacent six-face tiles.
-    // Only the horizontal offset changes, including the step up to level 4.
-    if (mipInt < cubeUV_minMipLevel) {
+    // Inside this interval both levels fit adjacent 16px tiles. Select it
+    // before evaluating the sharp logarithmic tail or clamping the mip.
+    // Let the two reads run together. An integral level gives b zero weight.
+    if (roughness > cubeUV_r6 && roughness < cubeUV_r0) {
+      float mip = roughnessToMip(roughness);
+      float mipF = fract(mip);
+      float mipInt = floor(mip);
       vec2 pixel = address.xy * (cubeUV_minTileSize - 2.0) + 1.0 + address.zw * cubeUV_minTileSize;
       pixel.y += 4.0 * (exp2(CUBEUV_MAX_MIP) - cubeUV_minTileSize);
       const float stride = 3.0 * cubeUV_minTileSize;
       float offset = (cubeUV_minMipLevel - mipInt) * stride;
       const vec2 texel = vec2(CUBEUV_TEXEL_WIDTH, CUBEUV_TEXEL_HEIGHT);
       vec3 a = textureLod(envMap, (pixel + vec2(offset, 0.0)) * texel, 0.0).rgb;
-      if (mipF == 0.0) return vec4(a, 1.0);
       vec3 b = textureLod(envMap, (pixel + vec2(offset - stride, 0.0)) * texel, 0.0).rgb;
       return vec4(mix(a, b, mipF), 1.0);
     }
-    vec3 color0 = roomCubeSample(envMap, address, mipInt);`)
+    $&`)
+  .replace('bilinearCubeUV( envMap, sampleDir, mipInt )', 'roomCubeSample(envMap, address, mipInt)')
   .replace('bilinearCubeUV( envMap, sampleDir, mipInt + 1.0 )', 'roomCubeSample(envMap, address, mipInt + 1.0)');
 
 // Projection divides by the dominant component, so the length of either
@@ -165,7 +169,9 @@ const roomReflections = ShaderChunk.cube_uv_reflection_fragment
 // roughness blend. RoomReflectionCapture builds the PMREM in world axes
 // and the scene never rotates it, so the view-to-world transform suffices.
 const roomEnvironment = ShaderChunk.envmap_physical_pars_fragment
-  .replace('envMapRotation * worldNormal', 'worldNormal')
+  // Diffuse irradiance always reads just the roughest level.
+  .replace('textureCubeUV( envMap, envMapRotation * worldNormal, 1.0 )',
+    'vec4(roomCubeSample(envMap, roomCubeAddress(worldNormal), cubeUV_m0), 1.0)')
   .replace('envMapRotation * reflectVec', 'reflectVec')
   .replace('transformNormalByInverseViewMatrix( normal, viewMatrix )', 'normal * mat3(viewMatrix)')
   .replace('normalize( mix( reflectVec, normal, pow4( roughness ) ) )', 'mix( reflectVec, normal, pow4( roughness ) )')
