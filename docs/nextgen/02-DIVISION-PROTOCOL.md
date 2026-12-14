@@ -50,14 +50,21 @@ The same picks power **Expedition** and **Infinite**. The icons above each Start
 show which weapons can evolve with that Division. Focus a later card and press **I** to see how
 taking it would change your weapons, dash and Division effects. You still take one card.
 
-**Two picks in one Division** evolve every compatible weapon, including ones in reserve.
-A Core counts, a Cross-link counts for each of its Divisions, and raising a card's level adds no picks.
-Each weapon follows its strongest compatible Division. Ties use the left-to-right order below.
-Replacing a Core can change a form. Pause and open **Weapons** to check counts and firing rules.
-If you recall a Core from Berth 13, it counts with your Starting Cache pick. You can enter the
-first room with evolved weapons or a paired dash.
+**Weapon evolutions cost a Cache pick.** A matching Core makes that Division's forms eligible.
+The first weapon card can appear after sector 2, then at 5, 9, 13 and 17. Finish the fight
+holding the weapon you want to evolve. The dealer favours an eligible form for it. A reroll
+looks for a fresh card first. A reserved reward can still take priority.
 
-| Weapon | Paths in tie order |
+Pick **Circuit Rifle**, for example, to string a beam between consecutive targets. The other
+three rifle branches leave the deck for the run. You can still take a shotgun card later.
+The card counts towards its Division and keeps its form if another Division overtakes it.
+Pause and open **Weapons** to check eligibility, fitted forms and firing rules.
+
+A Cross-link counts for each of its Divisions. Levelling a card adds no picks.
+A recalled Core from Berth 13 counts alongside the Starting Cache pick, so you can still
+enter the first room with a paired dash.
+
+| Weapon | Available evolutions |
 | --- | --- |
 | Service pistol | **Rime** freezes and splits a patient shot. **Flare** ignites enemies and bursts burning targets. |
 | Assault rifle | **Sleet** rewards three hits on one target. **Circuit** links successive enemies as you sweep. **Fuse** plants a delayed bomb every third shot. **Driver** punches through a lane every fourth shot. |
@@ -88,9 +95,10 @@ and Singulars still have their own drafts.
 | Power Grid | **Hive Mind** wires nearby targets on shock. Shoot one to zap the others. | Pulses recruit another target. |
 | Ordnance | **Stampede** adds collision damage to bodies launched by direct kills. | A flying body hurls its next victim farther. |
 
-**Legendaries** are fixed passives. From the first room onward, alternating sectors and elite
-Caches can offer one alongside ordinary picks. The dealer preserves reserved parts, station stock
-and capstones. The card needs a Core from its Division. Red Giant also needs an Overdrive.
+**Legendaries** are fixed passives. The first room, elite Caches and alternating ordinary
+Caches without a scheduled weapon card can offer one. A weapon card and a legendary share
+one slot in the three-card spread. The dealer preserves promised parts, station stock and
+capstones. Each needs a Core from its Division. Red Giant also needs an Overdrive.
 
 - **Cryo** — Frost Vault banks kills as shards to release on reload. Time Debt gives you four
   seconds to kill or clear after a fatal hit, once per room or Infinite level.
@@ -102,9 +110,14 @@ and capstones. The card needs a Core from its Division. Red Giant also needs an 
 - **Breacher** — Black Hole pulls enemies together every fourth kill. Wrecking Ball puts two
   weights into orbit after you dash. Circle the group to throw enemies into a wall.
 
-Forms and dash partners derive from the build in `evolutions.ts`. Room actions live in
-`EvolutionRuntime.ts`. Dealer edition 15 adds the legendary slot. Earlier dealer editions
-keep their original rolls when resumed.
+`weaponCards.ts` defines the 13 cards. Their fixed effects in `boonStats.ts` feed both
+Details and combat. `evolutions.ts` resolves the fitted forms and the active dash pair.
+`EvolutionRuntime.ts` owns room actions. Ice Age can start once per 1.3 s, Fire Whirl once
+per 3.9 s and Hive Mind can conduct once per 0.5 s. Fire Whirl and Second Sun tick every 0.4 s.
+
+Dealer edition 16 introduced weapon cards. Earlier saves keep their original rolls and
+automatic forms. Two matching picks evolve each compatible weapon on those runs. The highest
+Division count wins each weapon, with ties going to the first form listed above.
 
 ### Stations and two-source links
 

@@ -1,0 +1,70 @@
+import type { RigId } from '../abilities/contract';
+import type { WeaponId } from '../combat/types';
+
+/** Firing rules shared by cards, the HUD and Weapons. Order breaks ties on older saves. */
+export const FORMS = {
+  pistol: {
+    cryo: ['Rime', 'Wait 0.65 s between shots to freeze a target and scatter ice.'],
+    pyro: ['Flare', 'Ignite on impact. Hit burning enemies to set off a fiery blast.'],
+  },
+  rifle: {
+    cryo: ['Sleet', 'Three hits on one enemy in 1 s freeze it and fan out ice.'],
+    arc: ['Circuit', 'Hit two different enemies within 1.6 s. The beam shocks up to five enemies along the line.'],
+    pyro: ['Fuse', 'Every third shot plants a bomb. After 0.55 s it ignites the group.'],
+    breacher: ['Driver', 'Every fourth round pierces and throws a shockwave through the pack ahead.'],
+  },
+  shotgun: {
+    breacher: ['Gravity', 'Pull enemies together on impact. Hurl them apart 0.38 s later.'],
+    cryo: ['Hail', 'A wide fan pierces and chills. Catch chilled targets in the next blast to freeze them.'],
+    arc: ['Fork', 'Catch multiple targets in one spread to throw lightning between them.'],
+  },
+  plasma: {
+    arc: ['Halo', 'Every third hit pulses a shock field around you.'],
+    cryo: ['Prism', 'Punch through a target to scatter piercing ice down two diagonal lanes.'],
+  },
+  rocket: {
+    pyro: ['Daybreak', 'Armed blasts scatter three delayed firebombs around the crater.'],
+    breacher: ['Quake', 'Armed blasts send three aftershocks forward. Aim down a crowded lane.'],
+  },
+} as const;
+type FormName<M> = M extends Record<string, readonly [infer N extends string, string]> ? N : never;
+export type Form = FormName<(typeof FORMS)[WeaponId]>;
+export type Evolution = { division: RigId; name: Form; rule: string };
+export const ARSENAL = Object.keys(FORMS) as WeaponId[];
+
+export type WeaponCardId = `weapon-${Lowercase<Form>}`;
+export type WeaponCard = Readonly<{
+  id: WeaponCardId;
+  weapon: WeaponId;
+  rig: RigId;
+  name: Form;
+  description: string;
+  family: 'Cryo' | 'Kinetic' | 'Reactor';
+  tradeoff: '';
+  rarity: 'rare';
+}>;
+
+/** One permanent, fixed-strength choice per weapon. */
+export const WEAPON_CARDS = Object.freeze(ARSENAL.flatMap(weapon =>
+  Object.entries(FORMS[weapon]).map(([owner, [name, description]]): WeaponCard => Object.freeze({
+    id: `weapon-${name.toLowerCase()}` as WeaponCardId,
+    weapon, name, description, rig: owner as RigId,
+    family: owner === 'cryo' ? 'Cryo' : owner === 'breacher' ? 'Kinetic' : 'Reactor',
+    tradeoff: '', rarity: 'rare',
+  })),
+));
+export const WEAPON_BOONS = Object.freeze(
+  Object.fromEntries(WEAPON_CARDS.map(card => [card.id, card])) as Record<WeaponCardId, WeaponCard>,
+);
+/** Attribute delayed impacts to the form fired, even after a weapon swap. */
+export const CARD_BY_FORM = Object.freeze(
+  Object.fromEntries(WEAPON_CARDS.map(card => [card.name, card.id])) as Record<Form, WeaponCardId>,
+);
+export const isWeaponCard = (id?: string): id is WeaponCardId => !!id && Object.hasOwn(WEAPON_BOONS, id);
+
+/** Zero-based sector depths. Only ordinary upgrade Caches can use this slot. */
+export const weaponCacheAt = (depth: number) => depth === 1 || (depth > 0 && depth % 4 === 0);
+
+export function fittedWeaponCard(mutations: readonly string[], weapon: WeaponId) {
+  return mutations.find((id): id is WeaponCardId => isWeaponCard(id) && WEAPON_BOONS[id].weapon === weapon);
+}

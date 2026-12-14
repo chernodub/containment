@@ -1,3 +1,4 @@
+import {WEAPON_BOONS} from './weaponCards';
 import {LEGENDS} from './legends';
 import {ELEMENTAL_BOONS} from './elementalCatalog';
 import { AUGMENT_BOONS } from '../abilities/augmentCatalog';
@@ -96,6 +97,7 @@ export const MUTATION_CATALOG: Readonly<Record<MutationId, MutationDefinition>> 
   ...AUGMENT_BOONS,
   ...PROTOCOL_BOONS,
   ...LEGENDS,
+  ...WEAPON_BOONS,
 });
 
 export const MUTATION_IDS = Object.freeze(Object.keys(MUTATION_CATALOG) as MutationId[]);

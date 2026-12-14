@@ -12,6 +12,20 @@ import {faceLine} from './cardFace';
 
 /** Cores, Augments, Supports, Cross-links, Singulars, abilities and station cards. */
 export const CARD_FACE: Readonly<Record<string, string>> = Object.freeze({
+  // Weapon evolutions
+  'weapon-rime': 'Pause between shots to freeze and scatter ice',
+  'weapon-flare': 'Ignite enemies, then shoot them again to detonate',
+  'weapon-sleet': 'Keep hitting one enemy to freeze and spray ice',
+  'weapon-circuit': 'Shock enemies between your last two hits',
+  'weapon-fuse': 'Every third shot plants a delayed firebomb',
+  'weapon-driver': 'Every fourth shot pierces and launches a shockwave',
+  'weapon-gravity': 'Pull a crowd together, then hurl it apart',
+  'weapon-hail': 'Chill a wide group, then blast again to freeze',
+  'weapon-fork': 'Catch several enemies in one spread to chain lightning',
+  'weapon-halo': 'Every third hit pulses lightning around you',
+  'weapon-prism': 'Hit an enemy to split ice down diagonal lanes',
+  'weapon-daybreak': 'Armed blasts scatter delayed firebombs around the crater',
+  'weapon-quake': 'Fire down a lane to send aftershocks through it',
   // Abilities
   evade: 'Dash clear of danger',
   ram: 'Shove enemies aside or crush them on Bulwark',

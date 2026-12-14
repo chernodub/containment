@@ -1,3 +1,4 @@
+import {isWeaponCard, WEAPON_BOONS} from '../../game/roguelike/weaponCards';
 import {isLegend} from '../../game/roguelike/legends';
 import {ARSENAL,evolutions,FORMS,FUSIONS,REACTIONS} from '../../game/roguelike/evolutions';
 import {launchName} from '../headquarters/progress';
@@ -7,7 +8,7 @@ import { createBuild } from '../../game/roguelike/builds';
 import {stationMove} from '../stations/gunnery';
 import type {BuildState} from '../../game/roguelike/types';
 import { isPayableStationCard, issuingEdition, isStationId, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, RETURN_ROUND_MOVES, stationForLink, stationLinks, linkPartner, stationSource, stationCard, type StationLinkId, type StationEdition, type FollowUpStage } from '../../game/roguelike/stations';
-import { stationSignalText, stationStock, stationLinkChecklist } from '../../game/roguelike/divisions';
+import { ownsCore, stationSignalText, stationStock, stationLinkChecklist } from '../../game/roguelike/divisions';
 import {formatDamage} from '../../game/formatDamage';
 import {HANDLING, type ModuleDecision, type HandlingId, type HandlingForm} from '../../game/roguelike/handlingVariants';
 import {FIELD_CAPSTONES, LIAISON_THRESHOLD, liaisonProgress, fieldCardId, fieldRecordTotals, type FieldRecord, type recordRunEnd} from '../fieldRecord';
@@ -428,7 +429,11 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     const before=evolutions(build), after=evolutions(projected);
     const moves:string[]=[], rules:string[]=[];
     let next='';
-    for(const id of ARSENAL){
+    if(isWeaponCard(offer.key)){
+      const weapon=WEAPON_BOONS[offer.key].weapon;
+      next='One per weapon';
+      rules.push(`Fits your ${WEAPONS[weapon].label.toLowerCase()} for this run. Other evolutions for this weapon leave the deck.`);
+    } else if (build.autoEvolutions) for(const id of ARSENAL){
       const form=after.weapons[id];
       if(form?.name===before.weapons[id]?.name)continue;
       moves.push(icon(id)+(form?.name??'Base'));
@@ -448,10 +453,16 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
         unlocks.push(name+(n===5?' +':''));
         rules.unshift(`${name} · ${n===3?first:deep}.`);
       }
-      if(n===1){
+      if(build.autoEvolutions && n===1){
         const paths=ARSENAL.filter(w=>id in FORMS[w]);
         if(starting)next=`At 2 · Evolve ${paths.map(w=>icon(w)).join('')}`;
         rules.push(`At 2 · Evolve ${paths.join(', ')}. The highest Division count wins per weapon.`);
+      } else if(!build.autoEvolutions && ownsCore(projected,id) && !ownsCore(build,id)){
+        const paths=ARSENAL.filter(w=>id in FORMS[w]&&!after.weapons[w]);
+        if(paths.length){
+          if(starting)next=`Weapon cards · ${paths.map(w=>icon(w)).join('')}`;
+          rules.push(`Caches can now offer ${DIVISIONS[id].short} evolutions for ${paths.join(', ')}. Pick one form per weapon.`);
+        }
       }
       if(n===2||n===4)rules.push(`At ${n+1} · ${name} · ${n===2?first:deep}.`);
     }
@@ -533,7 +544,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     </button>`;
   };
   const sheet=[
-    starting?'<p class="cf-note" data-note="starting">Match two perks to evolve weapons. Mix Divisions to transform your dash.</p>':'',
+    starting?`<p class="cf-note" data-note="starting">${build.autoEvolutions?'Match two perks to evolve weapons.':'Draft a weapon card to evolve one gun.'} Mix Divisions to transform your dash.</p>`:'',
     shared&&division?`<p class="cf-note">${division.short} has little left to issue. Other Divisions fill this Cache.</p>`:'',
     dormant?`<p class="cf-note dormant-card" role="status">${escapeHtml(dormant)}</p>`:'',
     run.bonusDraft?`<p class="cf-note install-bonus" role="status"><b>${installed?.replaces?'Refit bonus':installed?'Install bonus':'Bonus Cache'}</b> ${run.bonusDraftReason==='lockout'?'Your wager pays for this Module level. ':''}${installed?.ability?`${escapeHtml(ABILITY_CATALOG[installed.ability].name)} installed in ${SLOT_NAMES[ABILITY_CATALOG[installed.ability].slot]}. `:''}Pick again.</p>`:game.hazardActive?`<p class="cf-note hazard-cache" role="status"><b>Hazard Cache</b> · ${escapeHtml(hazardCacheLabel(game))}</p>`:'',
@@ -993,7 +1004,7 @@ export function buildIcons(game: DepthGame, recap = false): string {
     const d=DIVISIONS[id], count=divisionCount(build,id), online=count>=RESONANCE_THRESHOLD;
     const owned=build.mutations.filter(boon=>boon!==weapon&&!capstoneIds.some(capstone=>capstone===boon)&&boonMeta(boon).division===id).map(boon=>{
       const m=MUTATION_CATALOG[boon], rank=rankOf(build,boon);
-      return `<li title="${escapeHtml(fittedCardName(build,boon)+' · '+boonDescription(boon,build))}">${icon(boonIcon(m))}<span>${escapeHtml(fittedCardName(build,boon))}</span><small>${isLegend(boon)?'Legendary':rarityPill(rank.tier)+' '+levelPips(rank.level)}${credit(`boon:${boon}`)}</small></li>`;
+      return `<li title="${escapeHtml(fittedCardName(build,boon)+' · '+boonDescription(boon,build))}">${icon(boonIcon(m))}<span>${escapeHtml(fittedCardName(build,boon))}</span><small>${isLegend(boon)?'Legendary':isWeaponCard(boon)?'Weapon':rarityPill(rank.tier)+' '+levelPips(rank.level)}${credit(`boon:${boon}`)}</small></li>`;
     });
     return `<section style="--division:${d.color}"><h3>${d.short}</h3><b>${online?'Resonance online':`Resonance ${count}/${RESONANCE_THRESHOLD}`}</b>${online?`<p>${escapeHtml(d.resonance)}</p>`:''}${id==='logistics'?'':`<p><b>${REACTIONS[id][0]} · ${count>=5?'Max':count+'/5'}</b> — ${count<3?'At 3 · ':''}${REACTIONS[id][1]}. ${count<5?'At 5 · ':''}${REACTIONS[id][2]}.</p>`}<ul>${owned.join('')}</ul></section>`;
   }).join('');
@@ -1021,11 +1032,14 @@ export function buildIcons(game: DepthGame, recap = false): string {
 
 function pauseWeapons(game: DepthGame): string {
   const {weapon, ammo, behavior} = getWeaponInventory(game);
-  const kit=evolutions(game.combat.build);
+  const build=game.combat.build, kit=evolutions(build);
+  const guidance=build.autoEvolutions?'Match two perks in one Division. Highest count wins. Ties favour the first listed.':
+    'Pick a weapon card from a Cache to evolve this weapon for the run. Only one form fits.';
   const branches=(id:WeaponId)=>Object.entries(FORMS[id]).map(([owner,[name,rule]])=>{
     const active=kit.weapons[id]?.name===name;
     const division=owner as CoreDivisionId;
-    return `<p><b style="color:${DIVISIONS[division].color}">${active?'✓ ':''}${name} · ${DIVISIONS[division].short} ${kit.counts[division]}</b> ${rule}</p>`;
+    const state=build.autoEvolutions?' '+kit.counts[division]:active?' · Fitted':kit.weapons[id]?' · Locked':ownsCore(build,division)?' · Eligible':' · Needs Core';
+    return `<p><b style="color:${DIVISIONS[division].color}">${active?'✓ ':''}${name} · ${DIVISIONS[division].short}${state}</b> ${rule}</p>`;
   }).join('');
   const infinite = getInfinite(game);
   const ids = Object.keys(WEAPON_JOBS) as WeaponId[];
@@ -1035,7 +1049,7 @@ function pauseWeapons(game: DepthGame): string {
     ).join('')}</div>
     ${ids.map(id => `<article class="pause-weapon-detail" id="pause-weapon-${id}" ${id === weapon ? '' : 'hidden'}>
       ${studioImage(`weapon-${id}`, 'pause-weapon-art')}
-      <div><h3>${WEAPONS[id].label}</h3><p>${WEAPON_JOBS[id]} · ${behavior[id]}</p><p>Match two perks in one Division. Highest count wins. Ties favour the first listed.</p>${branches(id)}
+      <div><h3>${WEAPONS[id].label}</h3><p>${WEAPON_JOBS[id]} · ${behavior[id]}</p><p>${guidance}</p>${branches(id)}
       <p class="weapon-ammo" aria-label="${ammo[id].magazine} loaded, ${infinite || ammo[id].reserve === -1 ? 'unlimited' : ammo[id].reserve} reserve"><strong>${ammo[id].magazine}</strong><span>/ ${infinite || ammo[id].reserve === -1 ? '∞' : ammo[id].reserve}</span></p></div>
     </article>`).join('')}
   </section>`;

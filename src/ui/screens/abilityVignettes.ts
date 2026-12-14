@@ -476,6 +476,20 @@ const post = (x:number) => pylonAt(x,42) + pool(x,58,14,4);
 const returnPath = '<path stroke-width="1.25" stroke-dasharray="4 3" d="M151 53Q111 86 55 54"/><path fill="currentColor" stroke="none" d="M49 50 55 60 59 53Z"/>';
 const pulseLine = () => '<path stroke="#ff876e" d="M44 42H50L54 33L59 52L63 42H69"/>';
 const crossScenes: Readonly<Record<string,string>> = {
+  'weapon-rime': gunLine+dial(62,23,9,.85)+iced(101,42)+shard(123,29)+shard(129,43)+shard(123,57)+enemies([149,18],[161,42],[149,66]),
+  'weapon-flare': marine(26)+tracer(42,43,73,43)+burning(79,43)+arrow(94,43)+radius(145,42,29)+shock(145,42,20)+burning(145,42),
+  'weapon-sleet': marine(26)+[35,43,51].map(y=>tracer(44,y,88,y)).join('')+iced(98,43)+[14,42,70].map(y=>tracer(110,43,151,y)+shard(152,y)).join(''),
+  'weapon-circuit': marine(27)+tracer(43,42,81,18)+tracer(43,42,159,65)+bolt(81,18,159,65)+shock(120,42,18)+enemies([81,18],[120,42],[159,65])+chainNo(63,12,1)+chainNo(177,70,2),
+  'weapon-fuse': gunLine+counter(64,27,3)+grenadeAt(99,43)+dial(99,22,8,.55)+arrow(112,43)+furnace(153)+burning(153,54),
+  'weapon-driver': gunLine+counter(64,27,4)+enemy(99,42)+tracer(105,42,172,42,3)+shock(133,42,23)+enemy(148,29)+arrow(158,24,-22),
+  'weapon-gravity': radius(50,42,26)+enemies([19,20],[81,64])+arrow(27,24,35)+arrow(72,59,-145)+impact(50,42)+arrow(89,42)+burst(145,42,17)+arrow(137,35,-140)+arrow(153,49,40)+enemies([114,16],[176,68]),
+  'weapon-hail': marine(24)+[16,42,68].map(y=>tracer(42,42,89,y)+chilled(96,y)+arrow(112,y)+iced(151,y)).join(''),
+  'weapon-fork': marine(25)+[14,42,70].map(y=>tracer(42,42,y===42?151:117,y)).join('')+bolt(120,14,153,42)+bolt(153,42,120,70)+enemies([120,14],[153,42],[120,70]),
+  'weapon-halo': radius(82,42,35)+shock(82,42,26)+marine(82)+bolt(68,42,37,42)+bolt(95,32,122,16)+tracer(99,42,155,42)+enemies([37,42],[122,16],[160,42])+counter(139,57,3),
+  'weapon-prism': gunLine+enemy(100,42)+[15,69].map(y=>tracer(100,42,169,y,3)+shard(169,y)+enemy(143,y===15?25:59)).join(''),
+  'weapon-daybreak': marine(24)+tracer(43,42,101,42,3)+burst(113,42,16)+[[88,17],[88,67],[154,42]].map(([x,y])=>radius(x,y,13)+flame(x,y+3)).join(''),
+  'weapon-quake': marine(20)+tracer(36,42,59,42,3)+impact(63,42)+[86,122,158].map((x,i)=>shock(x,42,13+i*3)+enemy(x,42)+chainNo(x,15,i+1)).join(''),
+
   'mirror-self': marine(36,26)+marine(64,58,0,true)+dial(97,48,13,.5)+bolt(51,26,152,26)+bolt(79,58,152,58)+enemy(158,26)+burst(158,58,16),
   'black-hole': fallen(26,42)+arrow(45,42)+enemies([83,16],[161,20],[162,66],[85,65])+arrow(94,23,32)+arrow(149,26,150)+arrow(150,60,-150)+arrow(95,59,-32)+'<circle cx="122" cy="42" r="13" fill="#03060a"/><ellipse cx="122" cy="42" rx="32" ry="6" transform="rotate(-16 122 42)"/>',
   'wrecking-ball': marine(24,42,0,true)+travel(39,42,76)+marine(96)+cycle(96,42,30)+'<circle cx="66" cy="42" r="8" fill="currentColor"/><circle cx="126" cy="42" r="8" fill="currentColor"/>'+arrow(137,42)+enemy(171,42),

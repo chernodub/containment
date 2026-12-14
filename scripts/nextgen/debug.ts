@@ -194,7 +194,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
    }
    else{
     const target=nodes[index],path:typeof nodes[number][]=[];let cursor=target;while(cursor.depth>0){cursor=nodes.find(n=>n.depth===cursor.depth-1&&n.next.includes(cursor.id))!;if(!cursor)throw Error('No route to target');path.unshift(cursor);}
-    const previous=path.at(-1)!,serialized=serializeCheckpoint({version:1,savedAt:0,run:{version,seed,...(version===3&&(options.runStructure||options.roomOrder)?{runStructure:1 as const}:{}),...(options.roomOrder?{roomOrder:options.roomOrder}:{}),currentNodeId:previous.id,completedNodeIds:path.map(n=>n.id),phase:'route'},build:{mutations:[],...(options.rig?{rig:options.rig}:{})},resources:game.combat.getRunResources()});
+    const previous=path.at(-1)!,serialized=serializeCheckpoint({version:1,savedAt:0,run:{version,seed,...(version===3?{dealerEdition:STATION_CATALOG_EDITION}:{}),...(version===3&&(options.runStructure||options.roomOrder)?{runStructure:1 as const}:{}),...(options.roomOrder?{roomOrder:options.roomOrder}:{}),currentNodeId:previous.id,completedNodeIds:path.map(n=>n.id),phase:'route'},build:{mutations:[],...(options.rig?{rig:options.rig}:{})},resources:game.combat.getRunResources()});
     if(!serialized)throw Error(`Invalid checkpoint before ${templateId}`);
     game.expedition=restoreExpedition(parseCheckpoint(serialized)!);game.node=previous;game.status='route';
     if(previous.templateId==='manual-control-chamber')game.authorizeDestruction();else game.route(nodes[index].id);

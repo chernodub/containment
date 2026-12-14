@@ -1,6 +1,6 @@
 import { MAX_ACTIVE_ENEMIES } from '../constants';
 import { launchResources } from './launch';
-import { isPayableStationCard, issuingEdition, isRevivedStationCard, isStationId, STATION_LINKS, isStationCardId, stationCard, type GunneryLinkId, type StationCardId, type StationLinkId } from './stations';
+import { WEAPON_CARD_EDITION, isPayableStationCard, issuingEdition, isRevivedStationCard, isStationId, STATION_LINKS, isStationCardId, stationCard, type GunneryLinkId, type StationCardId, type StationLinkId } from './stations';
 import {handlingOf,isHandlingId,withoutHandling} from './handlingVariants';
 import type {RewardCatalog} from './cacheDraft';
 import {signalReward} from './types';
@@ -8,6 +8,7 @@ import {TRANSFORMATIVE_AUGMENT_IDS,type AugmentId} from '../abilities/augmentCat
 import {difficultyId} from '../difficulty';
 import {isValidRunStatsSnapshot} from '../abilities/RunStats';
 import { CombatSystem } from '../combat/CombatSystem';
+import { isWeaponCard, weaponCacheAt } from './weaponCards';
 import { isLegend } from './legends';
 import { isValidBuildState } from './builds';
 import { stationStock, abilityDivision, abilityOfKey, boonMeta, coreCount, coreDivisions, CROSSLINK_MIN_DEPTH, kitOf, logisticsCardCount, LOGISTICS_LINK_THRESHOLD, ownsCore, crosslinkMinDepth, unmetRequirement, SINGULAR_CORES, WEAPON_CORES } from './divisions';
@@ -232,7 +233,18 @@ function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
   }
   // The pending Cache is the only checkpoint that still contains the payout.
   const {run,build,resources}=value;
-  if ((run.dealerEdition??run.signal?.stationEdition??0)<15 && build.mutations.some(isLegend)) return false;
+  const dealer=run.dealerEdition??run.signal?.stationEdition??0;
+  if (dealer<15 && build.mutations.some(isLegend)) return false;
+  const cards=build.mutations.filter(isWeaponCard);
+  if (build.autoEvolutions && dealer >= WEAPON_CARD_EDITION) return false;
+  if (cards.length) {
+    if (dealer < WEAPON_CARD_EDITION) return false;
+    // At a reward boundary the current Cache is still unclaimed.
+    const resolved=run.completedNodeIds.length-Number(run.phase==='reward');
+    const slots=generateRun(run.seed,run.version,run.roomOrder).nodes.filter(node =>
+      node.depth<resolved && node.reward==='upgrade' && weaponCacheAt(node.depth) && run.completedNodeIds.includes(node.id));
+    if (cards.length>slots.length) return false;
+  }
   const {paymentHistory,unreadLessons,repeatReturnFit}=value as ProtocolCheckpoint;
   if (Object.hasOwn(value,'paymentHistory')) {
     if (!paymentHistory || !exactRecord(paymentHistory,Object.keys(paymentHistory)) ||
@@ -395,7 +407,7 @@ function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
           legacyThermalCoreOrders.has(owned.filter(id=>id==='thermal-shock'||WEAPON_CORES.includes(id)).join(',')))))
   );
   const firstDepth=(id:MutationId)=>{
-    if(id==='thermal-shock'&&legacyThermal)return 1;
+    if(isWeaponCard(id)||id==='thermal-shock'&&legacyThermal)return 1;
     const meta=boonMeta(id);
     return meta.class==='crosslink'?crosslinkMinDepth(meta):
       meta.class==='singular'?DRAFT_TUNING.singularMinDepth:undefined;
@@ -409,7 +421,7 @@ function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
   // Reward and route include the current clear. A room start resumes the previous saved boundary.
   for(const id of owned){
     const meta=boonMeta(id), depth=firstDepth(id);
-    if(isLegend(id)&&unmetRequirement(id,build))return false;
+    if((isLegend(id)||isWeaponCard(id))&&unmetRequirement(id,build))return false;
     if(depth!==undefined&&clears<depth+1)return false;
     if(meta.class==='singular'&&meta.division!=='logistics'&&coreCount(build,meta.division)<SINGULAR_CORES)return false;
     if(meta.class!=='crosslink'||id==='thermal-shock'&&legacyThermal)continue;

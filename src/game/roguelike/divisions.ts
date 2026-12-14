@@ -11,6 +11,7 @@
  * `cacheDraft.ts`; scalable numbers live in `boonStats.ts`.
  */
 import { STATIONS, STATION_IDS, STATION_CATALOG_EDITION, isStationId, stationsInEdition, type StationId, ICE_STITCH, SPOTTER_SIGHT, isCryoChillProducer, stationCard, isStationLinkId, stationLinks, linkPartner, type StationEdition, type StationLinkId, type LinkSourceId } from './stations';
+import { WEAPON_CARDS, WEAPON_BOONS, isWeaponCard, fittedWeaponCard } from './weaponCards';
 import { LEGEND_IDS, LEGENDS } from './legends';
 import type { AbilityElement, AbilityId, AbilitySlot, RigId } from '../abilities/contract';
 import { ABILITY_CATALOG, ABILITY_SLOTS, NEUTRAL_DASH, RIG_CATALOG, RIG_IDS } from '../abilities/catalog';
@@ -213,6 +214,7 @@ const singular = (division: CoreDivisionId, status: StatusRequirements): BoonMet
 
 /** Every live boon. Retired boons fall back to `boonMeta()`'s family default. */
 export const BOON_META: Readonly<Partial<Record<MutationId, BoonMeta>>> = Object.freeze({
+  ...Object.fromEntries(WEAPON_CARDS.map(card=>[card.id,amp(card.rig)])),
   ...Object.fromEntries(LEGEND_IDS.map(id=>[id,amp(LEGENDS[id].rig,undefined,id==='red-giant'?['slot:overdrive']:undefined)])),
   // Ordnance
   breacher: core('breacher'),
@@ -393,6 +395,10 @@ export const STATUS_SOURCES:Readonly<Partial<Record<AbilityId | MutationId,reado
   afterburn:['burn'], flashfire:['shock','launch'], 'napalm-charge':['burn'], meltdown:['burn'],
   'static-step':['shock'], overload:['shock'], 'tesla-pylon':['shock'],
   breacher:['launch'], cryogenic:['chill','freeze'], incendiary:['burn'], 'arc-filament':['shock'],
+  'weapon-rime':['freeze','chill'], 'weapon-sleet':['freeze','chill'], 'weapon-hail':['freeze','chill'], 'weapon-prism':['chill'],
+  'weapon-flare':['burn'], 'weapon-fuse':['burn'], 'weapon-daybreak':['burn'],
+  'weapon-circuit':['shock'], 'weapon-halo':['shock'], 'weapon-fork':['shock'],
+  'weapon-driver':['launch'], 'weapon-gravity':['launch'], 'weapon-quake':['launch'],
   'siege-plow':['launch'], 'scorched-fan':['burn'], 'fault-line':['shock'], 'live-wire':['shock'],
   afterquake:['launch'], 'reinforced-bulwark':['launch'], 'spreading-nova':['launch'], 'impact-thruster':['launch'],
   'gravity-anchor':['launch','shock'], 'forked-overload':['launch'], 'shard-harvest':['chill'], 'ice-road':['chill'], 'ember-relay':['burn'],
@@ -473,6 +479,11 @@ export function iceStitchChecklist(build: BuildState, depth: number, tools: read
 /** Why a boon cannot be offered yet, phrased for a card ("Needs …"); undefined when it can. */
 export function unmetRequirement(id: MutationId, build: BuildState, depth?: number): string | undefined {
   const definition = MUTATION_CATALOG[id], meta = boonMeta(id);
+  if (isWeaponCard(id)) {
+    if (build.autoEvolutions) return 'This run uses automatic evolutions';
+    const held = fittedWeaponCard(build.mutations, WEAPON_BOONS[id].weapon);
+    if (held && held !== id) return `Already fitted with ${WEAPON_BOONS[held].name}`;
+  }
   const replacement = inertWith(build, id);
   if (replacement) return `Replaced by ${MUTATION_CATALOG[replacement].name}`;
   const replaced = TRANSFORMATIVE_EFFECTS[id as AugmentId]?.inert.find(augment => build.mutations.includes(augment));

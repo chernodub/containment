@@ -1,3 +1,4 @@
+import {isWeaponCard, WEAPON_BOONS} from '../game/roguelike/weaponCards';
 /**
  * Reward ceremony: the Cache deals in, rarer cards announce themselves, a hovered card lifts and tilts, and a pick pulses,
  * drops the other cards and flies the card's glyph to the HUD slot it fills.
@@ -65,6 +66,10 @@ export function comboFor(game: DepthGame, offer: DraftOffer | undefined): Combo 
     const after = applyOffer(build, offer);
     const previous=evolutions(build), kit=evolutions(after);
     const side = (division: DivisionId) => ({glyph: icon(DIVISION_GLYPHS[division] ?? 'loadout'), color: DIVISIONS[division].color});
+    if (isWeaponCard(offer.key)) {
+      const card = WEAPON_BOONS[offer.key];
+      return {a:side(card.rig), b:{glyph:icon(card.weapon),color:GOLD},name:card.name};
+    }
     if (kit.fusion && kit.fusion!==previous.fusion) {
       const [a,b]=kit.fusion.split('-') as DivisionId[];
       return {a:side(a),b:side(b),name:FUSIONS[kit.fusion][0]};
