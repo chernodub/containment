@@ -3,6 +3,7 @@ import { boonStat } from './boonStats';
 import {handlingOf,parseHandlingVariants} from './handlingVariants';
 import {AUGMENT_IDS,AUGMENT_UPGRADE_RULES,TRANSFORMATIVE_AUGMENT_PAIRS,conflictingAugment} from '../abilities/augmentCatalog';
 import type { BuildState, MutationId } from './types';
+import { isWeaponCard, WEAPON_BOONS } from './weaponCards';
 import { isLegend } from './legends';
 import { MUTATION_CATALOG, MUTATION_IDS, type MutationDefinition } from './mutationCatalog';
 import {BOON_PATHS,activePaths,prerequisitesMet} from './boonPaths';
@@ -40,7 +41,7 @@ function validRanks(value: unknown, build: BuildState): boolean {
     const rank = value[key], ability = abilityOfKey(key);
     if (!(ability ? equipped.includes(ability) : build.mutations.includes(key as MutationId))) return false;
     if (!plain(rank) || Object.keys(rank).length !== 2 || !integer(rank.tier, 0, 3) || !integer(rank.level, 1, MAX_LEVEL)) return false;
-    if (isLegend(key)) return rank.tier === 0 && rank.level === 1;
+    if (isLegend(key) || isWeaponCard(key)) return rank.tier === 0 && rank.level === 1;
     if (!build.kit) return true;
     if (ability) return !isNeutralAbility(ability);
     const kind = boonMeta(key as MutationId).class;
@@ -49,12 +50,17 @@ function validRanks(value: unknown, build: BuildState): boolean {
 }
 export function isValidBuildState(value: unknown): value is BuildState {
   if (typeof value === 'object' && value !== null && validatedBuilds.has(value)) return true;
-  const valid = record(value) && Object.hasOwn(value,'mutations') && Object.keys(value).every(key=>['mutations','rig','augmentUpgrades','kit','ranks','handlingVariants','stationCards'].includes(key)) && (!Object.hasOwn(value,'rig') || typeof value.rig==='string' && Object.hasOwn(RIG_CATALOG,value.rig)) && Array.isArray(value.mutations) && value.mutations.length <= MUTATION_IDS.length && dense(value.mutations) && value.mutations.every(ownedId) && new Set(value.mutations).size === value.mutations.length && Object.values(TRANSFORMATIVE_AUGMENT_PAIRS).every(pair=>!pair.every(id=>(value.mutations as unknown[]).includes(id))) && (value.augmentUpgrades===undefined || Array.isArray(value.augmentUpgrades)&&dense(value.augmentUpgrades)&&new Set(value.augmentUpgrades).size===value.augmentUpgrades.length&&value.augmentUpgrades.every(id=>typeof id==='string'&&Object.hasOwn(AUGMENT_UPGRADE_RULES,id)&&(value.mutations as unknown[]).includes(id)))
+  const valid = record(value) && Object.hasOwn(value,'mutations') && Object.keys(value).every(key=>['autoEvolutions','mutations','rig','augmentUpgrades','kit','ranks','handlingVariants','stationCards'].includes(key)) && (!Object.hasOwn(value,'rig') || typeof value.rig==='string' && Object.hasOwn(RIG_CATALOG,value.rig)) && Array.isArray(value.mutations) && value.mutations.length <= MUTATION_IDS.length && dense(value.mutations) && value.mutations.every(ownedId) && new Set(value.mutations).size === value.mutations.length && Object.values(TRANSFORMATIVE_AUGMENT_PAIRS).every(pair=>!pair.every(id=>(value.mutations as unknown[]).includes(id))) && (value.augmentUpgrades===undefined || Array.isArray(value.augmentUpgrades)&&dense(value.augmentUpgrades)&&new Set(value.augmentUpgrades).size===value.augmentUpgrades.length&&value.augmentUpgrades.every(id=>typeof id==='string'&&Object.hasOwn(AUGMENT_UPGRADE_RULES,id)&&(value.mutations as unknown[]).includes(id)))
     // A build is either a legacy rig preset or a Division Protocol kit, never both.
     && (!Object.hasOwn(value,'kit') || !Object.hasOwn(value,'rig') && validKit(value.kit) && WEAPON_CORES.filter(id=>(value.mutations as MutationId[]).includes(id)).length<=1)
     && (!Object.hasOwn(value,'ranks') || validRanks(value.ranks, value as unknown as BuildState))
     // A chosen handling form names an owned Amplifier and is 'a' or 'b'; a missing entry runs the original rule.
     && (!Object.hasOwn(value,'handlingVariants') || Array.isArray(value.mutations) && parseHandlingVariants(value.handlingVariants, value.mutations as string[]) !== null);
+  if (valid) {
+    if (Object.hasOwn(value,'autoEvolutions') && value.autoEvolutions !== true) return false;
+    const forms = (value.mutations as MutationId[]).filter(isWeaponCard);
+    if (forms.length && (value.autoEvolutions || new Set(forms.map(id => WEAPON_BOONS[id].weapon)).size !== forms.length)) return false;
+  }
   if (valid && Object.hasOwn(value, 'stationCards')) {
     const cards = value.stationCards;
     if (!Array.isArray(cards) || !value.kit || !dense(cards) || !cards.length ||
@@ -86,7 +92,7 @@ export function upgradeBuildAugment(build:BuildState,augment:typeof AUGMENT_IDS[
 export function draftMutationOffers(seed:number,build:BuildState,rare=false,exclude:readonly MutationId[]=[],depth=0,rig?:RigId):readonly MutationDefinition[]{
  if(!integer(seed,0,0xffffffff)||!isValidBuildState(build)||typeof rare!=='boolean'||rig!==undefined&&!Object.hasOwn(RIG_CATALOG,rig))throw new Error('Invalid mutation draft');
  let state=seed>>>0;const next=()=>{state=(state+0x6d2b79f5)>>>0;let x=Math.imul(state^(state>>>15),1|state);x^=x+Math.imul(x^(x>>>7),61|x);return((x^(x>>>14))>>>0)/4294967296;};
- let pool=MUTATION_IDS.filter(id=>{if(isLegend(id))return false;const m=MUTATION_CATALOG[id];return !m.retired&&!build.mutations.includes(id)&&!(conflictingAugment(id as typeof AUGMENT_IDS[number])&&build.mutations.includes(conflictingAugment(id as typeof AUGMENT_IDS[number])!))&&prerequisitesMet(m,build)&&(!m.abilityOnly||rig!==undefined)&&(!m.rig||m.rig===rig);});
+ let pool=MUTATION_IDS.filter(id=>{if(isLegend(id)||isWeaponCard(id))return false;const m=MUTATION_CATALOG[id];return !m.retired&&!build.mutations.includes(id)&&!(conflictingAugment(id as typeof AUGMENT_IDS[number])&&build.mutations.includes(conflictingAugment(id as typeof AUGMENT_IDS[number])!))&&prerequisitesMet(m,build)&&(!m.abilityOnly||rig!==undefined)&&(!m.rig||m.rig===rig);});
  const paths=activePaths(rig===undefined?build:{...build,rig}),result:MutationDefinition[]=[];
  const pick=(candidates:MutationId[])=>{
   const fresh=candidates.filter(id=>!exclude.includes(id));if(fresh.length)candidates=fresh;

@@ -1,3 +1,4 @@
+import {isWeaponCard, WEAPON_BOONS} from '../game/roguelike/weaponCards';
 import {progressionFor} from '../game/roguelike/progression';
 import {generateRun} from '../game/roguelike/run';
 import {legacyRoomEnvironment} from '../game/roguelike/storyRooms';
@@ -40,8 +41,10 @@ import {aimPointer} from '../aimPointer';
 import {ABILITY_CATALOG} from '../game/abilities/catalog';
 import type {PlacementPreviewState, PlacementPreviewPoint, PlacementAbility} from '../render/abilities/PlacementPreview';
 import type {ScreenBox} from './hud/weaponInput';
+const weaponNames = {pistol:'Pistol', rifle:'Rifle', shotgun:'Shotgun', plasma:'Plasma', rocket:'Launcher'};
 export function fittedCardName(build: BuildState, id: MutationId): string {
   const name = MUTATION_CATALOG[id].name;
+  if (isWeaponCard(id)) return name+' '+weaponNames[WEAPON_BOONS[id].weapon];
   if (!isHandlingId(id)) return name;
   const form = getCardHandling(build, id);
   return form ? `${name} · ${handlingName(id, form)}` : name;

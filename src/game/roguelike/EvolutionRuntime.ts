@@ -2,6 +2,8 @@ import type { CombatSystem, ProjectileRequest } from '../combat/CombatSystem';
 import type { MutationTarget as Target } from './MutationRuntime';
 import type { Point } from './types';
 import type { LegendId } from './legends';
+import { FORM_EFFECT } from './boonStats';
+import { CARD_BY_FORM, type WeaponCardId } from './weaponCards';
 import { evolutions } from './evolutions';
 
 export type Signature =
@@ -31,12 +33,13 @@ export type Signature =
   | 'steam';
 export type SignatureSink = (kind: Signature, at: Point, radius: number, durationMs: number, end?: Point) => void;
 type Status = 'freeze' | 'burn' | 'shock' | 'chill';
+type DamageCard = LegendId | WeaponCardId;
 type Host = {
   combat: CombatSystem;
   player: () => Point;
   targets: () => readonly Target[];
   visible: (a: Point, b: Point) => boolean;
-  strike: (t: Target, amount: number, card?: LegendId) => void;
+  strike: (t: Target, amount: number, card?: DamageCard) => void;
   launch: (t: Target, x: number, y: number, corpse: boolean) => void;
   status: (t: Target, status: Status, amount: number) => void;
   breakIce: (t: Target) => void;
@@ -135,7 +138,7 @@ export class EvolutionRuntime {
   private push(t: Target, a: number, speed: number, corpse = false) {
     this.h.launch(t, Math.cos(a) * speed, Math.sin(a) * speed, corpse);
   }
-  private blast(p: Point, r: number, amount: number, kind: Signature, status?: Status, card?: LegendId, shove = 0) {
+  private blast(p: Point, r: number, amount: number, kind: Signature, status?: Status, card?: DamageCard, shove = 0) {
     this.h.fx(kind, p, r, 440);
     for (const t of this.near(p, r, 6)) {
       if (shove) this.push(t, angle(p, t), shove);
@@ -156,12 +159,12 @@ export class EvolutionRuntime {
         this.h.fx('fuse', t, 34, 260);
       }
       this.h.status(t, ice ? 'freeze' : 'shock', ice ? 700 : 200);
-      this.h.strike(t, card ? 24 : 15, card);
+      this.h.strike(t, card ? 24 : 13, card);
       p = t;
       t = this.near(p, 160, 1, v => !hit.has(v.id))[0];
     }
   }
-  private gravity(p: Point, black: boolean) {
+  private gravity(p: Point, black: boolean, card?: WeaponCardId) {
     const r = black ? 172 : 135,
       wait = black ? 800 : 380;
     this.h.fx('well', p, r, wait);
@@ -174,7 +177,7 @@ export class EvolutionRuntime {
     pull();
     if (black) this.later(400, pull);
     this.later(wait, () =>
-      this.blast(p, r, black ? 48 : 19, 'collapse', undefined, black ? 'black-hole' : undefined, black ? 0 : 780),
+      this.blast(p, r, black ? 48 : FORM_EFFECT.Gravity.base, 'collapse', undefined, black ? 'black-hole' : card, black ? 0 : 780),
     );
   }
   private line(
@@ -185,6 +188,7 @@ export class EvolutionRuntime {
     damage: number,
     kind: 'icicle' | 'rail' | 'drive',
     exclude?: number,
+    card?: WeaponCardId,
   ) {
     let d = reach;
     if (!this.h.visible(p, offset(p, a, d))) {
@@ -209,7 +213,7 @@ export class EvolutionRuntime {
         if (kind === 'rail') this.h.status(t, 'shock', 240);
         this.push(t, a, 520);
       }
-      this.h.strike(t, damage);
+      this.h.strike(t, damage, card);
     }
   }
   directHit(t: Target) {
@@ -227,6 +231,9 @@ export class EvolutionRuntime {
     const prior = volley.contact;
     volley.contact = t;
     this.directHit(t);
+    if (!shot.form) return;
+    const card = this.h.combat.build.autoEvolutions ? undefined : CARD_BY_FORM[shot.form];
+    const effect = FORM_EFFECT[shot.form].base;
     switch (shot.form) {
       case 'Rime':
         if (shot.precision) {
@@ -235,12 +242,12 @@ export class EvolutionRuntime {
           for (const v of this.near(t, 145, 3, v => v.id !== t.id)) {
             this.h.fx('icicle', t, 0, 245, v);
             this.h.status(v, 'chill', 2);
-            this.h.strike(v, 18);
+            this.h.strike(v, effect, card);
           }
         }
         break;
       case 'Flare':
-        if (this.h.burning(t.id)) this.blast(t, 92, 18, 'fire', 'burn');
+        if (this.h.burning(t.id)) this.blast(t, 92, effect, 'fire', 'burn', card);
         else {
           this.h.status(t, 'burn', 1);
           this.h.fx('fuse', t, 38, 280);
@@ -267,7 +274,7 @@ export class EvolutionRuntime {
           return x * dx + y * dy >= 0 && x * dx + y * dy <= reach + 0.01 && Math.abs(x * dy - y * dx) <= v.radius + 12;
         })) {
           this.h.status(v, 'shock', 130);
-          this.h.strike(v, rifle ? 10 : 17);
+          this.h.strike(v, effect, card);
         }
         break;
       }
@@ -278,42 +285,44 @@ export class EvolutionRuntime {
         if (++this.streak.hits === 3) {
           this.streak = undefined;
           this.h.status(t, 'freeze', 680);
-          for (const side of [-1, 0, 1]) this.line(t, shot.angle + side * 0.48, 135, 9, 10, 'icicle', t.id);
+          for (const side of [-1, 0, 1]) this.line(t, shot.angle + side * 0.48, 135, 9, effect, 'icicle', t.id, card);
         }
         break;
       case 'Fuse':
         if (first && shot.charged) {
           this.h.fx('fuse', t, 80, 550);
-          this.later(550, () => this.blast(t, 80, 26, 'fire', 'burn'));
+          this.later(550, () => this.blast(t, 80, effect, 'fire', 'burn', card));
         }
         break;
       case 'Driver':
         if (shot.charged) {
           this.push(t, shot.angle, 680);
-          if (first) this.line(t, shot.angle, 172, 16, 19, 'drive', t.id);
+          if (first) this.line(t, shot.angle, 172, 16, effect, 'drive', t.id, card);
         }
         break;
       case 'Gravity':
-        if (first) this.gravity(t, false);
+        if (first) this.gravity(t, false, card);
         break;
       case 'Hail':
-        if (this.h.chilled(t.id)) this.h.status(t, 'freeze', 700);
+        if (this.h.chilled(t.id)) this.h.status(t, 'freeze', effect);
         else this.h.status(t, 'chill', 2);
         this.h.fx('icicle', offset(t, shot.angle, -52), 0, 235, t);
         break;
       case 'Prism':
-        if (first) for (const side of [-1, 1]) this.line(t, shot.angle + side * 0.52, 210, 13, 22, 'icicle', t.id);
+        if (first) for (const side of [-1, 1]) this.line(t, shot.angle + side * 0.52, 210, 13, effect, 'icicle', t.id, card);
         break;
       case 'Halo':
         if (++this.haloHits % 3 === 0)
-          for (let i = 0; i < 3; i++) this.later(260 * i, () => this.blast(this.h.player(), 95, 12, 'halo', 'shock'));
+          for (let i = 0; i < 3; i++) this.later(260 * i, () => this.blast(this.h.player(), 95, effect, 'halo', 'shock', card));
         break;
     }
   }
   rocket(point: Point, shot: ProjectileRequest) {
     const p = copy(point),
       fire = shot.form === 'Daybreak';
-    if (!fire && shot.form !== 'Quake') return;
+    if (shot.form !== 'Daybreak' && shot.form !== 'Quake') return;
+    const card = this.h.combat.build.autoEvolutions ? undefined : CARD_BY_FORM[shot.form];
+    const damage = FORM_EFFECT[shot.form].base;
     for (let i = 0; i < 3; i++) {
       const target = offset(p, shot.angle + (fire ? (i * 2 * Math.PI) / 3 : 0), fire ? 95 : 72 * (i + 1));
       if (!this.h.visible(p, target)) continue;
@@ -322,10 +331,10 @@ export class EvolutionRuntime {
         this.blast(
           target,
           76,
-          fire ? 33 : 39,
+          damage,
           fire ? 'fire' : 'crack',
           fire ? 'burn' : undefined,
-          undefined,
+          card,
           fire ? 0 : 450,
         ),
       );
@@ -350,7 +359,7 @@ export class EvolutionRuntime {
         break;
       }
       case 'arc-breacher':
-        this.line(p, a, 325, 24, 32, 'rail');
+        this.line(p, a, 325, 24, 28, 'rail');
         break;
       case 'breacher-cryo':
         this.h.fx('wave', p, 130, 300);
@@ -358,24 +367,24 @@ export class EvolutionRuntime {
           this.h.status(t, 'freeze', 850);
           this.push(t, a, 740);
           this.h.fx('drive', t, 0, 250, offset(t, a, 70));
-          this.h.strike(t, 22);
+          this.h.strike(t, 20);
         }
         break;
       case 'breacher-pyro':
         this.h.fx('well', from, 150, 480);
         for (const t of this.near(from, 150, 5)) this.push(t, angle(t, from), Math.min(690, distance(t, from) * 4));
-        this.later(480, () => this.blast(from, 120, 32, 'fire', 'burn'));
+        this.later(480, () => this.blast(from, 120, 28, 'fire', 'burn'));
         break;
       case 'cryo-pyro':
         this.h.fx('wave', p, 148, 355);
         for (const t of this.near(p, 148, 6)) this.h.status(t, 'chill', 2);
-        this.later(355, () => this.blast(p, 148, 27, 'steam', 'burn'));
+        this.later(355, () => this.blast(p, 148, 24, 'steam', 'burn'));
         break;
     }
   }
   shatter(p: Point) {
     const cryo = this.kit.counts.cryo;
-    if (cryo < 3 || !this.ready('wave', 1100)) return;
+    if (cryo < 3 || !this.ready('wave', 1300)) return;
     const r = cryo >= 5 ? 192 : 140,
       hit = new Set<number>();
     this.h.fx('wave', p, r, 480);
@@ -391,7 +400,7 @@ export class EvolutionRuntime {
       this.later(720, () => {
         this.h.fx('fracture', p, r, 480);
         for (const t of this.near(p, r, 6)) {
-          this.h.strike(t, 32);
+          this.h.strike(t, 28);
           this.h.breakIce(t);
         }
       });
@@ -400,7 +409,7 @@ export class EvolutionRuntime {
     const level = this.kit.counts.pyro;
     if (level < 3 || (this.locks.get('whirl') ?? 0) > this.now) return;
     const [other] = this.near(t, 200, 1, v => v.id !== t.id && this.h.burning(v.id));
-    if (!other || !this.ready('whirl', 3400)) return;
+    if (!other || !this.ready('whirl', 3900)) return;
     this.hunters.push({ ...copy(t), until: this.now + 2560, next: this.now, sun: false });
     if (level >= 5) {
       this.hunters.push({ ...copy(other), until: this.now + 2560, next: this.now, sun: false });
@@ -419,12 +428,12 @@ export class EvolutionRuntime {
     if (this.nodes.length > 6) this.nodes.splice(0, this.nodes.length - 6);
   }
   private conduct(t: Target) {
-    if (!this.nodes.some(n => n.id === t.id) || !this.ready('conduct', 420)) return;
+    if (!this.nodes.some(n => n.id === t.id) || !this.ready('conduct', 500)) return;
     const members = this.nodes.map(n => n.id);
     const relays = this.near(t, 360, 5, v => v.id !== t.id && members.includes(v.id));
     for (const v of relays) {
       this.h.fx('pulse', t, 0, 280, v);
-      this.h.strike(v, 14);
+      this.h.strike(v, 12);
     }
     if (this.kit.counts.arc >= 5) {
       for (const relay of relays) {
@@ -432,7 +441,7 @@ export class EvolutionRuntime {
         if (!fresh) continue;
         this.wire([fresh]);
         this.h.fx('pulse', relay, 0, 320, fresh);
-        this.h.strike(fresh, 14);
+        this.h.strike(fresh, 12);
         break;
       }
     }
@@ -457,7 +466,7 @@ export class EvolutionRuntime {
     if (!corpse || speed < 140 || level < 3) return;
     this.h.fx('drive', offset(t, a, -78), 0, 265, t);
     if (level >= 5) this.push(t, a, Math.min(speed, 640));
-    this.h.strike(t, Math.min(42, speed * 0.08));
+    this.h.strike(t, Math.min(36, speed * 0.07));
     return level >= 5;
   }
   reload() {
@@ -624,7 +633,7 @@ export class EvolutionRuntime {
         }
       }
       if (h.next > this.now) continue;
-      h.next += 350;
+      h.next += 400;
       for (const v of this.near(h, h.sun ? 66 : 82, 4)) {
         this.h.status(v, 'burn', 1);
         this.h.strike(v, h.sun ? 10 : 8, h.sun ? 'second-sun' : undefined);

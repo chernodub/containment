@@ -3592,7 +3592,8 @@ for (const [view, state, seed, rig] of [
     g.startInfinite(rig, seed, {autoFire:assisted,autoCast:assisted});
     const choose = () => {
       const offers = g.rewardOffers;
-      const preferred = view === 'evolution' && (offers.find(o => ['mirror-self','thunderhead','ghost-gun'].includes(o.key))
+      const preferred = view === 'evolution' && (offers.find(o => o.key === 'weapon-circuit')
+        ?? offers.find(o => ['mirror-self','thunderhead','ghost-gun'].includes(o.key))
         ?? offers.find(o => o.key === 'ability:overload') ?? offers.find(o => o.division === 'arc'));
       const offer = (preferred || undefined) ?? offers.find(o => o.station) ?? offers.find(o => o.kind === 'ability' && !o.replaces) ?? offers[0];
       if (!offer) return g.claimResources();
@@ -3655,6 +3656,27 @@ SCENARIOS.push(...R41_SCENARIOS);
 SCENARIOS.push({...SCENARIOS.find(s=>s.id==='starting-boon'),id:'evolution-recall',diagnosticOnly:true,
   setup:async()=>window.__containmentDebug.startRun(1729,{liaison:'cryo',launch:'frost-trail'})});
 
+// Pick from the native sector two Cache, then inspect the fitted weapon after Continue.
+for (const view of ['cache','details','installed']) {
+  SCENARIOS.push({id:'weapon-'+view,diagnosticOnly:true,state:view==='installed'?'paused':'reward',
+    nativeKeys:view==='details'?[['i',80]]:undefined,setupArgument:view,setup:async view=>{
+    const d=window.__containmentDebug,g=d.game;
+    await d.stageDraft({source:'arc',depth:1,currentDealer:true,kit:{dash:'evade',tactical:'overload'},offerKey:'weapon-circuit'});
+    if(view==='details'){
+      for(let i=0;i<900&&!document.querySelector('[data-mutation=weapon-circuit]');i++)await new Promise(requestAnimationFrame);
+      document.querySelector('[data-mutation=weapon-circuit]').focus();
+    }
+    if(view!=='installed')return;
+    d.grantOffer('weapon-circuit');
+    g.menu();g.continueRun();g.skipStory();
+    await d.prepare();
+    g.pause();d.refresh();
+    for(let i=0;i<900&&!document.querySelector('[data-pause-tab=weapons]');i++)await new Promise(requestAnimationFrame);
+    document.querySelector('[data-pause-tab=weapons]').click();
+    document.querySelector('#inspect-weapon-rifle').click();
+  }});
+}
+
 // Live evolution studies. The scene only supplies a legal pack and player input.
 // Hits, delayed actions and moving fields come from gameplay.
 SCENARIOS.push({id:'legend-cache',diagnosticOnly:true,state:'reward',setup:async()=>{
@@ -3690,9 +3712,11 @@ for(const study of ['arc','cryo','pyro','breacher','pyro-low','arc-low','mixed',
    d.step(3800);g.enemies.reset();
    if(rig==='mixed')d.setKit({dash:'static-step',tactical:'cryo-nova',power:'tesla-pylon',overdrive:'whiteout'});
    const boons={arc:['arc-filament','mirror-self'],breacher:['breacher','black-hole'],pyro:['incendiary','second-sun'],cryo:['cryogenic','shattershot'],mixed:['arc-filament','mirror-self','superconductor']};
-   d.grantBoons(boons[rig]);
    const branch=study.split('-')[1];
    const weapon=branch&&branch!=='low'&&branch!=='reduced'?branch:rig==='breacher'?'shotgun':'rifle';
+   const forms={pistol:{cryo:'rime',pyro:'flare'},rifle:{arc:'circuit',mixed:'circuit',cryo:'sleet',pyro:'fuse',breacher:'driver'},
+     shotgun:{breacher:'gravity',cryo:'hail',arc:'fork'},plasma:{arc:'halo',cryo:'prism'},rocket:{pyro:'daybreak',breacher:'quake'}};
+   d.grantBoons([...boons[rig],'weapon-'+forms[weapon][rig]]);
    if(weapon==='rocket')g.player.y+=76;
    g.switchWeapon(weapon);d.step(350);
    for(const [x,y] of [[320,326],[245,306],[390,304],[301,249],[361,235],[193,252],[461,256],[324,170]])d.spawn(y>305?'crawler':'brute',x,y);

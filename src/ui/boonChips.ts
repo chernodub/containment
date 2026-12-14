@@ -1,3 +1,4 @@
+import {isWeaponCard} from '../game/roguelike/weaponCards';
 import {isLegend} from '../game/roguelike/legends';
 import {fittedCardName} from './gameAdapter';
 import {ABILITY_CATALOG} from '../game/abilities/catalog';
@@ -35,8 +36,8 @@ export function ownedBoonChip(build: BuildState, key: string): string {
   if (!division || !name) return '';
   const {tier,level} = rankOf(build,key), rarity = RARITIES[tier];
   const legendary=isLegend(key);
-  const label = `${name} · ${DIVISIONS[division].short} · ${legendary?'Legendary':rarity.name+' · Level '+level}`;
-  return `<span class="division-boon-chip" style="--division:${DIVISIONS[division].color};--rarity:${legendary?'#ffd27a':rarity.color}" title="${label}" aria-label="${label}">${icon(ability ?? boonIcon(boon!))}<i aria-hidden="true">${legendary?'★':'•'.repeat(level)}</i></span>`;
+  const label = `${name} · ${DIVISIONS[division].short} · ${legendary?'Legendary':isWeaponCard(key)?'Weapon evolution':rarity.name+' · Level '+level}`;
+  return `<span class="division-boon-chip" style="--division:${DIVISIONS[division].color};--rarity:${legendary?'#ffd27a':rarity.color}" title="${label}" aria-label="${label}">${icon(ability ?? boonIcon(boon!))}<i aria-hidden="true">${legendary?'★':isWeaponCard(key)?'✓':'•'.repeat(level)}</i></span>`;
 }
 
 export function resonanceReadout(build: BuildState): string {

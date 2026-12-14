@@ -12,6 +12,7 @@
  * The runtime reads values through `statValue(id, key, potency)`; cards read `statLines(stats, potency)`.
  * Ability numbers live next to the abilities in `../abilities/abilityStats.ts` and use the same format.
  */
+import { WEAPON_CARDS, type Form } from './weaponCards';
 import { potency } from './divisions';
 import type { BuildState, MutationId } from './types';
 
@@ -37,10 +38,29 @@ export function stat(key: string, label: string, base: number, unit: StatUnit, s
   return Object.freeze({ key, label, base, unit, ...(scales ? { scales: true as const } : {}), ...(max === undefined ? {} : { max }) });
 }
 
+// Fixed secondary effects. Inspect and the impact resolver use the same value.
+// Hail changes control and penetration without adding a separate damage packet.
+export const FORM_EFFECT = Object.freeze({
+  Rime: stat('damage', 'shard damage', 16, 'dmg', false),
+  Flare: stat('damage', 'blast damage', 16, 'dmg', false),
+  Sleet: stat('damage', 'damage per shard', 9, 'dmg', false),
+  Circuit: stat('damage', 'damage per target', 9, 'dmg', false),
+  Fuse: stat('damage', 'bomb damage', 23, 'dmg', false),
+  Driver: stat('damage', 'shockwave damage', 17, 'dmg', false),
+  Gravity: stat('damage', 'collapse damage', 17, 'dmg', false),
+  Hail: stat('freeze', 'freeze duration', 700, 'ms', false),
+  Fork: stat('damage', 'damage per arc', 15, 'dmg', false),
+  Halo: stat('damage', 'damage per pulse', 11, 'dmg', false),
+  Prism: stat('damage', 'damage per lane', 20, 'dmg', false),
+  Daybreak: stat('damage', 'damage per bomb', 30, 'dmg', false),
+  Quake: stat('damage', 'damage per wave', 35, 'dmg', false),
+} satisfies Record<Form, StatDef>);
+
 /**
  * One entry per live boon (see BOON_META in divisions.ts).
  */
 export const BOON_STATS: Readonly<Partial<Record<MutationId, readonly StatDef[]>>> = Object.freeze({
+  ...Object.fromEntries(WEAPON_CARDS.map(card => [card.id, [FORM_EFFECT[card.name]]])),
   'breacher': [stat('cap', 'damage cap', 42, 'dmg'), stat('ratio', 'impact damage rate', 14, 'pct'), stat('stagger', 'stagger duration', 350, 'ms'), stat('range', 'range', 144, 'units', false), stat('shotgun', 'launch force', 240, 'units', false), stat('shove', 'shove force', 185, 'units', false)],
   'chain-reaction': [stat('cap', 'damage cap', 24, 'dmg'), stat('ratio', 'impact damage rate', 8, 'pct'), stat('depth', 'chain depth', 3, 'count', false), stat('forceCap', 'impact force cap', 270, 'units', false), stat('transfer', 'force transferred', 55, 'pct', false)],
   'seismic-impact': [stat('area', 'area damage', 28, 'dmg'), stat('radius', 'radius', 110, 'units', false), stat('targets', 'target cap', 4, 'count', false)],

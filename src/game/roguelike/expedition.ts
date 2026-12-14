@@ -1,5 +1,5 @@
 import {isRecall,launchResources,type Launch} from './launch';
-import { isDealerEdition, type DealerEdition, isStationId, stationLinks, followUpKey, parseFollowUpKey, stationForLink, STATIONS, STATION_CATALOG_EDITION, LAST_UNSTAMPED_EDITION, type FollowUpStage, type StationEdition, type StationLinkId } from './stations';
+import { WEAPON_CARD_EDITION, isDealerEdition, type DealerEdition, isStationId, stationLinks, followUpKey, parseFollowUpKey, stationForLink, STATIONS, STATION_CATALOG_EDITION, LAST_UNSTAMPED_EDITION, type FollowUpStage, type StationEdition, type StationLinkId } from './stations';
 import {isHandlingForm,isHandlingId,withHandling,parseHandlingVariants,type ModuleDecision} from './handlingVariants';
 import {hazardWager,type HazardWager} from './hazardWagers';
 import {signalReward} from './types';
@@ -75,7 +75,7 @@ export function createExpedition(seed:number,resources:RunResources,options:Expe
     phase:options.rigSelect?'rig-select':options.startingBoon?'combat':'starting-boon',
     ...(!options.rigSelect&&!options.startingBoon?{supportDraftFromRoll:0,moduleDraftFromRoll:0 as const,handlingDraftFromRoll:0 as const}:{}),
   }:{version,seed,currentNodeId:generateRun(seed,version).startId,completedNodeIds:[],phase:'combat',...(version===2?{draftRoll:0}:{})};
-  const build=createBuild(rig);
+  const build=version===3?createBuild(rig):{...createBuild(rig),autoEvolutions:true as const};
   const starting = options.startingBoon;
   if (!starting || options.rigSelect) return snapshot(run,build,resources);
   const fitted = addMutation(build,starting);
@@ -155,7 +155,7 @@ function rollRewardSpreads(expedition:Expedition,legacyLateSpread=false,catalog:
     const seed=((offerSeed(expedition)^(run.bonusDraft?0x2b795e37:0))+Math.imul(roll,0x9e3779b9))>>>0;
     // Replay each roll at its own rules milestone, including the cards excluded by rerolls.
     const supportForms=roll>=(run.supportDraftFromRoll??Infinity);
-    const offers=starting?draftStartingCache(seed,build,excluded,run.liaison,run.openingCore):draftCache(build,{seed,depth:node.depth,source:source!,stationEdition:run.signal?.stationEdition&&run.signal.stationEdition!==1&&progressionFor(node).guardian?undefined:run.signal?.stationEdition,stationKey:run.signal?.stationKey,recipePin:run.signal?.recipePin,part:run.signal?.depth===node.depth&&run.signal.source===source?run.signal.part:undefined,luck:run.luck??0,dealerEdition:dealEdition(run),exclude:excluded,elite:node.reward==='rare-upgrade',reward:expeditionActiveReward(expedition)??undefined,legacyLateSpread,supportForms,handlingLateSpread:roll>=(run.handlingDraftFromRoll??Infinity),moduleLateSpread:roll>=(run.moduleDraftFromRoll??Infinity),catalog,broodCatalog:expedition.wager?.catalog,...(run.bonusDraft?{bonus:true}:{})});
+    const offers=starting?draftStartingCache(seed,build,excluded,run.liaison,run.openingCore):draftCache(build,{seed,depth:node.depth,weapon:expedition.resources.weapon,source:source!,stationEdition:run.signal?.stationEdition&&run.signal.stationEdition!==1&&progressionFor(node).guardian?undefined:run.signal?.stationEdition,stationKey:run.signal?.stationKey,recipePin:run.signal?.recipePin,part:run.signal?.depth===node.depth&&run.signal.source===source?run.signal.part:undefined,luck:run.luck??0,dealerEdition:dealEdition(run),exclude:excluded,elite:node.reward==='rare-upgrade',reward:expeditionActiveReward(expedition)??undefined,legacyLateSpread,supportForms,handlingLateSpread:roll>=(run.handlingDraftFromRoll??Infinity),moduleLateSpread:roll>=(run.moduleDraftFromRoll??Infinity),catalog,broodCatalog:expedition.wager?.catalog,...(run.bonusDraft?{bonus:true}:{})});
     const plainModule=roll<(run.moduleDraftFromRoll??Infinity);
     spreads.push(Object.freeze(offers.map(offer=>{
       const issued:DraftOffer={...offer,...(supportForms?{supportForms:true as const}:{})};
@@ -431,7 +431,9 @@ export function restoreExpedition(checkpoint:RunCheckpoint):Expedition {
   const wager=run.signal?.wagerRule===1?Object.freeze({
     depth:run.signal.depth,catalog:valid.wagerCatalog??(historical?'historical':'current'),
   } as const):undefined;
-  const restored=snapshot(run,valid.build.kit||valid.build.rig?valid.build:{...valid.build,rig:'breacher'},valid.resources,{...valid,wager});
+  // Keep the original arsenal and the pending spread for existing runs.
+  const build:BuildState=valid.build.kit||valid.build.rig?valid.build:{...valid.build,rig:'breacher'};
+  const restored=snapshot(run,dealEdition(run)<WEAPON_CARD_EDITION?{...build,autoEvolutions:true}:build,valid.resources,{...valid,wager});
   if(!pendingChoice)return restored;
   const revision=valid.heldSpread??(historical?'historical':'current');
   // The form chosen on the old signal step is not carried: the player is back at the form step with the card still held.

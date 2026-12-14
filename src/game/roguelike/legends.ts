@@ -39,7 +39,7 @@ export const LEGENDS = {
     'pyro',
     'Second Sun',
     'Burning kills hatch a miniature sun that hunts the swarm.',
-    'Every other direct hit ignites its target. Burning kills summon a sun that pursues enemies for 3 s, burning and dealing 10 damage every 0.35 s. Burning kills refresh it.',
+    'Every other direct hit ignites its target. Burning kills summon a sun that pursues enemies for 3 s, burning and dealing 10 damage every 0.4 s. Burning kills refresh it.',
   ),
   'red-giant': legend(
     'red-giant',
