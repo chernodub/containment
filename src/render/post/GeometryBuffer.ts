@@ -148,6 +148,11 @@ vec2 containmentOctNormal(vec3 n) {
 }
 ` + shader.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>
 // Geometric normals intentionally omit photographic normal-map detail.
+#ifdef E10_TILED_DECK
+ // Tiled decks are horizontal, translate only, and have no actor regions.
+ vec3 containmentNormal = viewMatrix[1].xyz;
+ float geometryRegion = 0.;
+#else
 #ifdef FLAT_SHADED
  vec3 rawContainmentNormal = cross(dFdx(vViewPosition), dFdy(vViewPosition));
 #else
@@ -155,6 +160,7 @@ vec2 containmentOctNormal(vec3 n) {
 #endif
 vec3 containmentNormal = dot(rawContainmentNormal, rawContainmentNormal) > 1e-8 ? normalize(rawContainmentNormal) : vec3(0.0, 0.0, 1.0);
 float geometryRegion=floor(vActorRegion+.5)*step(2.5,containmentIdentity.y);
+#endif
 // Regions 17..24 preserve authored semantic regions through the post grade; 28 is fallback.
 #ifdef AUTHORED_ACTOR_FINISH
  geometryRegion=28.;

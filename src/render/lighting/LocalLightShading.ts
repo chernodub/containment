@@ -32,8 +32,7 @@ export function setRoomValue(material: MeshStandardMaterial, value=1, saturation
 const reflectionLighting = ShaderChunk.lights_fragment_maps
   // The deck samples this atlas in room coordinates. Its stock UV lookup
   // has zero gain, while ordinary light maps still use Three's full path.
-  .replace('vec4 lightMapTexel =', 'if (lightMapIntensity != 0.) { vec4 lightMapTexel =')
-  .replace('irradiance += lightMapIrradiance;', 'irradiance += lightMapIrradiance; }')
+  .replace('#ifdef USE_LIGHTMAP', '#if defined(USE_LIGHTMAP) && !defined(E10_TILED_DECK)')
   .replace('iblIrradiance += getIBLIrradiance( geometryNormal );', 'iblIrradiance += roomDiffuseEnvironmentGain * getIBLIrradiance( geometryNormal );')
   .replace('radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) * mix(1.0,mix(1.0,.02,smoothstep(.15,.5,material.roughness)),1.0-roomDiffuseEnvironmentGain);');
 const sharedKeyOcclusion = /* glsl */ `
@@ -174,7 +173,12 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
       #endif
       float roomShadowLuma=dot(reflectedLight.directDiffuse+reflectedLight.indirectDiffuse+reflectedLight.directSpecular,vec3(.2126,.7152,.0722));
       reflectedLight.indirectDiffuse+=vec3(.68,.82,1.0)*roomShadowReadability*(1.0-smoothstep(.008,.04,roomShadowLuma));
-      vec3 roomWorld=transpose(mat3(viewMatrix))*geometryPosition+cameraPosition;
+      // Infinite tiles use local paint coordinates and still need world lighting.
+      #ifdef E10_WORLD_DECK
+        vec3 roomWorld=e10Position;
+      #else
+        vec3 roomWorld=transpose(mat3(viewMatrix))*geometryPosition+cameraPosition;
+      #endif
       float roomHeight=${deckPlane ? '0.0' : 'roomWorld.y'};
       if(roomCastField.w>0. && roomHeight<1.7){
         float reach=1.-smoothstep(0.,roomCastField.z,distance(roomWorld.xz,roomCastField.xy));

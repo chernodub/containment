@@ -130,8 +130,15 @@ export function shapeDeckLight(material: T.MeshStandardMaterial, t: RoomTemplate
       '#include <begin_vertex>', `#include <begin_vertex>
       e10SwapUV=deckSwapUV;
       e10Position=${position};`);
-    shader.fragmentShader='#define E10_TILED_DECK\n'+deckVaryings+
+    shader.fragmentShader='#define E10_TILED_DECK\n'+(local?'':'#define E10_WORLD_DECK\n')+deckVaryings+
       'uniform vec2 e10Arena;uniform vec4 e10LightBounds;uniform vec3 e10KeyTint;uniform vec3 e10FillTint;uniform vec3 e10AccentTint;uniform vec4 light13Floor;uniform vec4 light13Perimeter;\n'+shader.fragmentShader;
+    // Both texture sets use the same untransformed plate UVs. Alias after
+    // declarations so the linker can drop the extra interpolators.
+    shader.fragmentShader=shader.fragmentShader.replace('#include <uv_pars_fragment>',`#include <uv_pars_fragment>
+      #ifdef USE_MAP
+        #define vNormalMapUv vMapUv
+        #define vRoughnessMapUv vMapUv
+      #endif`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
       float e10Calm=1.0-smoothstep(3.5,5.2,distance(e10Position.xz,e10Arena));
       ${T.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;','sampledDiffuseColor.rgb=mix(vec3(.52),sampledDiffuseColor.rgb,mix(1.0,.86,e10Calm));diffuseColor*=sampledDiffuseColor;')}
@@ -173,7 +180,7 @@ export function shapeDeckLight(material: T.MeshStandardMaterial, t: RoomTemplate
       reflectedLight.indirectDiffuse+=e10AccentTint*e10Irradiance.b*.12;
     `);
   };
-  material.customProgramCacheKey=()=>key+':e10-deck-service-plates-v2'+(local?':local':'');material.needsUpdate=true;
+  material.customProgramCacheKey=()=>key+':e10-deck-service-plates-v3'+(local?':local':'');material.needsUpdate=true;
 }
 
 /** Both image resolutions decode during readiness; switching is synchronous. */
