@@ -173,7 +173,7 @@ const boonOffer = (id: MutationId): OfferBase => {
   const meta = BOON_META[id] ?? boonMeta(id);
   return { key: id, kind: 'boon', class: meta.class, division: meta.division, ...(meta.partner ? { partner: meta.partner } : {}), slot: meta.slot, mutation: id };
 };
-const abilityOffer = (id: AbilityId): OfferBase => {
+export const abilityOffer = (id: AbilityId): OfferBase => {
   const definition = ABILITY_CATALOG[id];
   return { key: abilityKey(id), kind: 'ability', class: 'core', division: definition.rig, slot: definition.slot, ability: id };
 };

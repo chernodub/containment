@@ -210,6 +210,24 @@ export const SCENARIOS=[
  ...I4_SCENARIOS,...V2_SCENARIOS,...V3_SCENARIOS,
  ...ABILITY_SCENARIOS,...KIT13_ABILITY_SCENARIOS,DESKTOP_ABILITY_SCENARIO,INTEGRATION_SETTINGS_SCENARIO,
  {id:'title',state:'menu',required:['.title-screen','#start'],setup:async()=>{const d=window.__containmentDebug;await d.startRun();d.game.menu();d.refresh();}},
+ ...['headquarters','headquarters-restored','headquarters-archive'].map(id=>({
+  id,state:'menu',setupArgument:id,setup:async scene=>{
+    const d=window.__containmentDebug;
+    d.game.menu();d.refresh();
+    if(scene!=='headquarters'){
+      d.seedFieldRecord({version:1,runs:9,wins:1,bestSector:20,taken:['cryo-nova','frost-trail','ram','afterburn','static-step','glacier','overload','whiteout','tesla-pylon'],capstones:{},lastRun:'3:1729'});
+      localStorage.setItem('containment.headquarters.v1',JSON.stringify({version:1,earned:24,levels:{forge:2,relay:2,garden:2},
+        issue:'frost-trail',kills:{crawler:173,spitter:35,brute:19,stalker:21,carrier:6,warden:3,matron:1},deepest:20,infiniteBest:6,
+        displays:{specimens:'matron',voices:'log-8'},recent:['3:1729']}));
+    }
+    document.querySelector('#headquarters').click();
+    if(scene==='headquarters-restored')document.querySelector('#hq-forge').click();
+    if(scene==='headquarters-archive')document.querySelector('#hq-voices').click();
+    const assets=[...document.querySelectorAll('.hq img')].map(img=>img.src);
+    assets.push(...[...document.querySelectorAll('.hq-bay')].map(bay=>bay.style.backgroundImage.slice(5,-2)));
+    await Promise.all(assets.map(src=>{const img=new Image();img.src=src;return img.decode();}));
+  },
+ })),
  {id:'title-settings',state:'menu',required:['[data-ui-settings]','#quality'],setup:async()=>{const d=window.__containmentDebug;await d.startRun();d.game.menu();d.refresh();document.querySelector('#settings').click();}},
  {id:'starting-boon',state:'reward',phase:'starting-boon',required:['[data-reward-step="cards"] button.choice-card[data-mutation]'],setup:async()=>window.__containmentDebug.startRun()},
  {id:'augment-draft',state:'reward',phase:'reward',required:['.choice-grid','[data-mutation=spreading-nova], [data-mutation=twin-glacier]'],setup:async()=>{

@@ -1,4 +1,5 @@
 import { MAX_ACTIVE_ENEMIES } from '../constants';
+import { launchResources } from './launch';
 import { isPayableStationCard, issuingEdition, isRevivedStationCard, isStationId, STATION_LINKS, isStationCardId, stationCard, type GunneryLinkId, type StationCardId, type StationLinkId } from './stations';
 import {handlingOf,isHandlingId,withoutHandling} from './handlingVariants';
 import type {RewardCatalog} from './cacheDraft';
@@ -418,7 +419,15 @@ function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
   }
   // A liaison steers a drafted kit only: it never rides a preset rig or the legacy rig choice.
   if (value.run.liaison !== undefined && (value.build.rig !== undefined || value.run.phase === 'rig-select')) return false;
-  if (value.run.openingCore !== undefined && value.build.rig !== undefined) return false;
+  if ((value.run.openingCore !== undefined || value.run.launch !== undefined) && value.build.rig !== undefined) return false;
+  if (run.launch) {
+    // At this point no combat or service stop can have changed the issue.
+    // A Relay advance can already have paid for the first reroll.
+    const opening=launchResources(new CombatSystem().getRunResources(),run.launch);
+    if(resources.armor!==opening.armor||resources.medkits!==opening.medkits||run.rerollTokens||roll>1)return false;
+    const paid=roll?rerollCost({run:{...run,draftRoll:0},build,resources}):0;
+    if(resources.credits!==opening.credits-paid)return false;
+  }
   if (value.run.startingForm !== undefined && (!value.build.rig || !value.build.mutations[0] || !isHandlingId(value.build.mutations[0]))) return false;
   // Initial choices cannot contain an already installed boon or completed room.
   if (['rig-select','starting-boon'].includes(value.run.phase) && (value.build.mutations.length !== 0 || value.run.completedNodeIds.length !== 0)) return false;

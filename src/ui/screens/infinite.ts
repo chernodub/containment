@@ -149,7 +149,7 @@ function infiniteRecap(run: InfiniteSnapshot, time: string, kills: number): stri
   </div>`;
 }
 
-export function infiniteResults(run: InfiniteSnapshot, time: string, best: string, stats: RunStatsSnapshot, build: string): string {
+export function infiniteResults(run: InfiniteSnapshot, time: string, best: string, stats: RunStatsSnapshot, build: string, headquarters = ''): string {
   const fatal = stats.lastDamage;
   const acid = fatal?.source === 'acid-pool' || fatal?.source === 'enemy-projectile' && fatal.enemyFamily === 'spitter';
   return `<section class="panel infinite-panel infinite-results screen-enter" aria-labelledby="infinite-title">
@@ -161,6 +161,7 @@ export function infiniteResults(run: InfiniteSnapshot, time: string, best: strin
     ${infiniteRecap(run,time,stats.kills.total)}
     ${fatal ? `<p class="infinite-fatal">Fatal hit · <strong>${escapeHtml(incomingDamageLabel(fatal))}</strong>${acid ? ' · Move off the warning ring before the acid lands.' : ''}</p>` : ''}
     ${run.newBest && !run.bestSaved ? '<p class="save-note" role="status">Could not save your best time on this device.</p>' : ''}
+    ${headquarters}
     <details class="result-details"><summary>View build <kbd>I</kbd></summary><div class="build-recap">${build}</div></details>
     <footer class="infinite-actions">
       <button id="infinite-new" class="primary">New seed ${arrow()}</button>

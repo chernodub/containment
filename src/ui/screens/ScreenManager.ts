@@ -1,3 +1,6 @@
+import {HeadquartersStore, HQ_KEY, equipped, launchName, restored} from '../headquarters/progress';
+import {HeadquartersScreen, headquartersButton} from '../headquarters/screen';
+import {blueprint} from '../headquarters/archives';
 import {marinePortrait} from './rigPortraits';
 import {missionBadge} from '../icons/insignia';
 import type {InfiniteAssists} from '../../game/infinite/types';
@@ -21,7 +24,7 @@ import {ROOM_TEMPLATES} from '../../game/roguelike/roomTemplates';
 import type {HitConfirmation} from '../hud/HitConfirmation';
 import type {RigId} from '../../game/abilities/contract';
 import {InfiniteSetup, bindAssists, infiniteResults, randomArenaSeed} from './infinite';
-import {setInfiniteAssists, isInfiniteGame, getInfinite, getInfiniteBest, survivalTime, clearClosingLessons,getRunStats, getUiPhase, hasAudioDirector, playUiCue} from '../gameAdapter';
+import {getHeadquartersReturn, setInfiniteAssists, isInfiniteGame, getInfinite, getInfiniteBest, survivalTime, clearClosingLessons,getRunStats, getUiPhase, hasAudioDirector, playUiCue} from '../gameAdapter';
 import {el} from '../shell';
 import {icon} from '../icons';
 import {controlsScreen,escapeHtml,titleScreen,systemScreen} from './initialTemplates';
@@ -61,16 +64,21 @@ export function createScreens(context: ScreenContext) {
   const {game, renderer, input, audio, confirmation, storage, pause, start} = context;
   let stationSession:ReadonlySet<string>|undefined, stationOfferState:'unknown'|'unseen'='unknown';
   const shownStationLinks=new Set<StationLinkId>();
-  let fieldRecord=loadFieldRecord(storage), fieldChange:ReturnType<typeof recordRunEnd>|undefined, fieldRecorded='', fieldSeeded=false;
+  let fieldRecord=loadFieldRecord(storage), fieldChange:ReturnType<typeof recordRunEnd>|undefined, fieldSeeded=false;
+  const headquarters=new HeadquartersScreen(new HeadquartersStore(storage,fieldRecord));
+  let recordedSession:ReadonlySet<string>|undefined;
+  const launch=()=>equipped(headquarters.store.data,fieldRecord);
+  const makeId=()=>crypto.randomUUID?.()??Date.now().toString(36);
   // Another tab may have finished expeditions since this one last read the record: start every write from what is stored.
-  const refreshField=()=>{if(!fieldSeeded)fieldRecord=refreshFieldRecord(storage,fieldRecord);};
+  const refreshField=()=>{if(!fieldSeeded&&!headquarters.fieldUnsaved)fieldRecord=refreshFieldRecord(storage,fieldRecord);};
+  const saveField=()=>{headquarters.fieldUnsaved=!saveFieldRecord(storage,fieldRecord);};
   const fieldSeed=()=>{const {version,seed}=game.expedition.run;return `${version}:${seed}`;};
   const fieldRunId=()=>fieldRecord.active?.seed===fieldSeed()?fieldRecord.active.id:fieldSeed();
   const claimFieldCard=(id:string|undefined)=>{
     if(isInfiniteGame(game))return;
     refreshField();
     const updated=recordClaim(fieldRecord,id,fieldRunId());
-    if(updated!==fieldRecord){fieldRecord=updated;saveFieldRecord(storage,fieldRecord);}
+    if(updated!==fieldRecord){fieldRecord=updated;saveField();}
   };
   const disposeBoonInspection = installBoonInspection(el('overlay'));
   let secondary:typeof import('./templates')|undefined;
@@ -102,7 +110,7 @@ export function createScreens(context: ScreenContext) {
           <span>${unlocked?icon(tactical)+ABILITY_CATALOG[tactical].name:`${icon('lock')}<span class="sr-only">Locked. Cards taken </span>${count} / ${LIAISON_THRESHOLD}`}</span></button>`;
       }).join('')}</div><p role="status">${info}</p></section>`;
   };
-  const difficultyCards = () => `<section class="panel difficulty-panel" aria-labelledby="difficulty-title"><span class="eyebrow">New expedition</span><h2 id="difficulty-title">Choose difficulty</h2><div class="difficulty-cards">${modes.map((mode,index)=>`<button id="difficulty-${mode}" data-difficulty="${mode}" aria-pressed="${selectedDifficulty===mode}">${missionBadge(index)}<b>${['Story','Standard','Veteran'][index]}</b><span>${['More healing and gentler attacks.','Balanced combat and recovery.','Fiercer attacks, less recovery time.'][index]}</span></button>`).join('')}</div>${liaisonCards()}<div class="difficulty-actions"><button id="difficulty-back" class="quiet"><kbd>Esc</kbd> Back</button><button id="difficulty-begin" class="primary">Begin expedition ${icon('arrow','screen-arrow')}</button></div></section>`;
+  const difficultyCards = () => `<section class="panel difficulty-panel" aria-labelledby="difficulty-title"><span class="eyebrow">New expedition</span><h2 id="difficulty-title">Choose difficulty</h2><div class="difficulty-cards">${modes.map((mode,index)=>`<button id="difficulty-${mode}" data-difficulty="${mode}" aria-pressed="${selectedDifficulty===mode}">${missionBadge(index)}<b>${['Story','Standard','Veteran'][index]}</b><span>${['More healing and gentler attacks.','Balanced combat and recovery.','Fiercer attacks, less recovery time.'][index]}</span></button>`).join('')}</div>${liaisonCards()}${restored(headquarters.store.data)?`<button class="hq-profile" id="headquarters">${icon('ship')}<b>Headquarters</b> ${launchName(launch())}<span>Change ${icon('arrow')}</span></button>`:''}<div class="difficulty-actions"><button id="difficulty-back" class="quiet"><kbd>Esc</kbd> Back</button><button id="difficulty-begin" class="primary">Begin expedition ${icon('arrow','screen-arrow')}</button></div></section>`;
   let settingsOpen = false;
   let creditsOpen = false;
   let controlsOpen = false;
@@ -353,6 +361,40 @@ export function createScreens(context: ScreenContext) {
       if(game.authorizeDestruction()) { input.reset(); playUiCue(audio,'confirm'); syncScreen(); }
     });
     listen('recover',()=>location.reload());
+    listen('headquarters',()=>{
+      headquarters.store.refresh();
+      headquarters.show();
+      playUiCue(audio,'tab');
+      syncScreen(true);
+      root.querySelector<HTMLElement>('[data-terminal][aria-pressed=true]')?.focus();
+    });
+    const closeHeadquarters=()=>{
+      headquarters.open=false;
+      playUiCue(audio,'back');
+      syncScreen(true);
+      el('headquarters')?.focus();
+    };
+    listen('hq-back',closeHeadquarters);
+    listen('hq-play',()=>{
+      if(difficultyOpen)return closeHeadquarters();
+      headquarters.open=false;
+      if(isInfiniteGame(game))game.menu();
+      difficultyOpen=true;
+      playUiCue(audio,'confirm');
+      syncScreen(true);
+      el('difficulty-'+selectedDifficulty)?.focus();
+    });
+    if(headquarters.open)headquarters.bind(root,fieldRecord,(focus,repair)=>{
+      playUiCue(audio,repair?'purchase':'select');
+      const aside=root.querySelector('.hq-aside');
+      syncScreen(true);
+      const next=root.querySelector('.hq-aside');
+      if(aside&&next&&!focus.startsWith('hq-prev')&&!focus.startsWith('hq-next')&&next.querySelector('#'+focus))next.scrollTop=aside.scrollTop;
+      el(focus)?.focus({preventScroll:true});
+      el(focus)?.scrollIntoView({block:'nearest'});
+      if(repair&&!motion.matches)root.querySelector('[data-terminal][aria-pressed=true]')?.parentElement?.animate(
+        [{filter:'brightness(1.7)'},{filter:'brightness(1)'}],{duration:680,easing:'ease-out'});
+    });
     listen('start',()=>{
       playUiCue(audio,'select');
       const offered=game.status==='dead'||game.status==='complete'?secondary?.debriefLiaison(game,fieldRecord,fieldChange):undefined, recruited=offered&&unlockedLiaison(offered)?offered:undefined;
@@ -464,16 +506,25 @@ export function createScreens(context: ScreenContext) {
     const status=game.status;
     const run=game.expedition.run;
     const infinite=getInfinite(game);
-    if(!infinite&&(status==='dead'||status==='complete')){
-      const id=fieldRunId();
-      if(fieldRecorded!==id&&fieldRecord.lastRun!==id){
-        refreshField();
-        fieldRecorded=id;
+    if((status==='dead'||status==='complete')&&recordedSession!==game.sessionCards){
+      // A terminal snapshot is redrawn for focus, recovery and storage events.
+      // Settle once per actual play session, including retries of one arena seed.
+      recordedSession=game.sessionCards;
+      refreshField();
+      const id=infinite?'arena:'+makeId():fieldRunId();
+      const discovered=!infinite&&fieldRecord.pending?.run===id?fieldRecord.pending.ids.filter(blueprint).length:0;
+      headquarters.receipt=fieldRecord.lastRun===id?undefined:headquarters.store.finish({
+        ...getHeadquartersReturn(game),id,newTech:discovered,firstExpedition:!infinite&&!fieldRecord.runs,
+      });
+      if(!infinite&&headquarters.receipt){
         fieldChange=recordRunEnd(fieldRecord,{id,won:status==='complete',sector:game.node.depth+1,owned:game.expedition.build.mutations,triggers:game.combat.protocolTriggers});
         fieldRecord=fieldChange.record;
-        saveFieldRecord(storage,fieldRecord);
+        saveField();
       }
-    }else if(status!=='menu')fieldChange=undefined;
+    }else if(status!=='menu'&&status!=='dead'&&status!=='complete'){
+      fieldChange=undefined;
+      headquarters.open=false;
+    }
     if(status!=='paused') pendingDifficulty='';
     if(pendingHandling&&(status!=='reward'||pendingHandling.run!==run))pendingHandling=undefined;
     if(status==='reward'&&!pendingHandling&&!context.graphicsLost()){
@@ -498,7 +549,7 @@ export function createScreens(context: ScreenContext) {
       total:runLength(saved.run.version),
     }:null;
     // Snapshot values appear in the key only on their relevant screen, never at combat frequency.
-    const key=JSON.stringify([status,phase,game.node.id,setup.open,infinite?.level,infinite?.elites,difficultyOpen,pendingDifficulty,selectedDifficulty,game.difficulty,settingsOpen,creditsOpen,controlsOpen,pauseTab,selectedRoute,continuation,
+    const key=JSON.stringify([status,phase,headquarters.open,game.node.id,setup.open,infinite?.level,infinite?.elites,difficultyOpen,pendingDifficulty,selectedDifficulty,game.difficulty,settingsOpen,creditsOpen,controlsOpen,pauseTab,selectedRoute,continuation,
       game.checkpointStatus,game.checkpointWarning,game.checkpointNote,context.graphicsLost(),recoveryPending,graphicsBlocked?context.recovering():false,
       blocked?game.storyStatus:null,status==='menu'?game.canContinue:null,
       blocked?game.combat.snapshot.credits:0,status==='reward'?game.combat.snapshot:null,blocked?run.draftRoll:0,run.handlingDraftFromRoll,run.supportDraftFromRoll,run.moduleDraftFromRoll,run.bonusDraft,blocked?run.recipePin:null,
@@ -514,7 +565,7 @@ export function createScreens(context: ScreenContext) {
     el('hud').hidden=isMenu;
     el('signature').hidden=!isMenu;
     el('shade').classList.toggle('visible',blocked);
-    el('overlay').className=isMenu&&!graphicsBlocked&&!difficultyOpen&&!setup.open?'menu-overlay':'modal-overlay';
+    el('overlay').className=!graphicsBlocked&&headquarters.open?'hq-overlay':isMenu&&!graphicsBlocked&&!difficultyOpen&&!setup.open?'menu-overlay':'modal-overlay';
     const root=el('overlay');
     if(status==='reward'&&run.bonusDraft&&!graphicsBlocked)root.dataset.rewardBonus='true';
     else{delete root.dataset.rewardBonus;if(!run.bonusDraft)installedBonus=undefined;}
@@ -526,7 +577,7 @@ export function createScreens(context: ScreenContext) {
     }
     root.setAttribute('role',blocked?'dialog':'presentation');
     if(blocked) root.setAttribute('aria-modal','true');else root.removeAttribute('aria-modal');
-    root.setAttribute('aria-label',graphicsBlocked?'Graphics recovery':setup.open?'Infinite Division selection':infinite?`Infinite ${status}`:difficultyOpen?'Difficulty selection':isMenu?'Main menu':`${status} expedition screen`);
+    root.setAttribute('aria-label',graphicsBlocked?'Graphics recovery':headquarters.open?'Berth 13 headquarters':setup.open?'Infinite Division selection':infinite?`Infinite ${status}`:difficultyOpen?'Difficulty selection':isMenu?'Main menu':`${status} expedition screen`);
     if(!blocked) {
       if(infinite) recipeReceipt=undefined;
       juice.keep(root,()=>{root.innerHTML='';});if(!hasAudioDirector(audio as object)) audio.resumeAll();previousStatus=status;return;
@@ -556,27 +607,28 @@ export function createScreens(context: ScreenContext) {
         : restoring ? 'Your expedition is on hold. Wait for graphics to return, or reload your last checkpoint.' : 'Your expedition is still on hold. Continue when you are ready.';
       html=`<section class="panel recovery-panel" aria-labelledby="recovery-title"><h2 id="recovery-title">${restoring?'Restoring graphics…':'Graphics Restored'}</h2><p role="status">${message}</p><button id="graphics-continue" class="primary" ${restoring?'disabled':''}>${recoveryStatus==='paused'||recoveryStatus==='playing'?'Return to pause':'Continue'}</button><button id="recover" class="secondary">Reload game</button></section>`;
     }
+    else if(headquarters.open) html=headquarters.render(fieldRecord,game.canContinue,difficultyOpen,game.checkpointWarning);
     else if(setup.open) html=setup.render(getInfiniteBest(game) ? survivalTime(getInfiniteBest(game)) : '––:––');
-    else if(infinite&&status==='dead') html=infiniteResults(infinite,survivalTime(game.elapsed),survivalTime(getInfiniteBest(game)),getRunStats(game),secondary!.buildIcons(game,true));
+    else if(infinite&&status==='dead') html=infiniteResults(infinite,survivalTime(game.elapsed),survivalTime(getInfiniteBest(game)),getRunStats(game),secondary!.buildIcons(game,true),headquarters.debrief());
     else if(difficultyOpen) html=difficultyCards();
-    else if(isMenu) html=titleScreen(game,settingsOpen?settings():'',settingsOpen,creditsOpen,controlsOpen,continuation,fieldRecord);
+    else if(isMenu) html=titleScreen(game,settingsOpen?settings():'',settingsOpen,creditsOpen,controlsOpen,continuation,fieldRecord,headquartersButton(headquarters.store.data));
     else if(status==='paused') html=secondary!.pauseScreen(game,pauseTab,pauseTab==='settings'?settings():'',context.graphicsLost());
     else if(status==='reward') html=(game.rewardOffers.length||game.node.reward==='upgrade'||game.node.reward==='rare-upgrade')?secondary!.draftScreen(game,installedBonus?.node===game.node.id?installedBonus.offer:undefined,infinite?undefined:fieldRecord):secondary!.shopScreen(game);
     else if(status==='route') html=game.node.templateId==='manual-control-chamber'?secondary!.destroyScreen():secondary!.routeScreen(game,selectedRoute);
-    else html=secondary!.resultsScreen(game,fieldRecord,fieldChange,stationOfferState,shownStationLinks);
+    else html=secondary!.resultsScreen(game,fieldRecord,fieldChange,stationOfferState,shownStationLinks,headquarters.debrief());
     if (!infinite && status === 'paused' && pauseTab === 'settings' && !graphicsBlocked) {
       const index=modes.indexOf(game.difficulty);
       const controls=`<aside class="pause-difficulty"><b>Difficulty: ${game.difficulty}</b>${pendingDifficulty?`<p>Change to ${pendingDifficulty==='story'?'Story':'Standard'}? You cannot raise difficulty during this expedition.</p><button id="difficulty-confirm" class="secondary">Confirm easier mode</button><button id="difficulty-cancel" class="secondary">Cancel</button>`:modes.slice(0,index).map(mode=>`<button class="secondary" data-easier="${mode}">Change to ${mode==='story'?'Story':'Standard'}</button>`).join('')}</aside>`;
       html=html.replace('<footer class="pause-footer">',controls+'<footer class="pause-footer">');
     }
-    if (!infinite && dismissedRecord !== `${run.seed}:${game.roomRevision}` && !graphicsBlocked) {
+    if (!headquarters.open && !infinite && dismissedRecord !== `${run.seed}:${game.roomRevision}` && !graphicsBlocked) {
       const record = clearRoomRecord(game);
       if (record) html = html.replace(/(<section[^>]*>)/, '$1' + record);
     }
-    if(!graphicsBlocked&&recipeReceipt?.revision===game.roomRevision&&(status==='route'||status==='reward'||status==='complete')) {
+    if(!headquarters.open&&!graphicsBlocked&&recipeReceipt?.revision===game.roomRevision&&(status==='route'||status==='reward'||status==='complete')) {
       html=html.replace(/(<section[^>]*>)/,`$1<p class="division-comms recipe-complete-receipt" data-logistics="${recipeReceipt.logistics}" role="status"><b>Recipe complete</b> · ${escapeHtml(recipeReceipt.name)} taken.</p>`);
     }
-    if(!infinite&&!setup.open&&game.checkpointWarning&&status!=='paused') html=html.replace(/<\/(main|section)>$/,`<p class="save-note" role="status">${escapeHtml(game.checkpointWarning)}</p></$1>`);
+    if(!headquarters.open&&!infinite&&!setup.open&&game.checkpointWarning&&status!=='paused') html=html.replace(/<\/(main|section)>$/,`<p class="save-note" role="status">${escapeHtml(game.checkpointWarning)}</p></$1>`);
     const active=document.activeElement as HTMLElement|null;
     const focusId=root.contains(active)?active?.id:'';
     const stock = root.querySelector<HTMLElement>('.requisition-stock');
@@ -646,6 +698,17 @@ export function createScreens(context: ScreenContext) {
       if(event.key==='Escape') {
         event.preventDefault();
         root.querySelector<HTMLElement>('#graphics-continue:enabled')?.focus();
+      }
+      return;
+    }
+    if(headquarters.open) {
+      if(event.key==='Escape'){event.preventDefault();el('hq-back')?.click();}
+      else if(target?.matches('[data-terminal]')&&event.key.startsWith('Arrow')){
+        event.preventDefault();
+        const buttons=[...root.querySelectorAll<HTMLButtonElement>('[data-terminal]')];
+        const i=buttons.indexOf(target as HTMLButtonElement);
+        const delta=event.key==='ArrowRight'?2:event.key==='ArrowLeft'?-2:i%2?-1:1;
+        buttons[(i+delta+buttons.length)%buttons.length]?.click();
       }
       return;
     }
@@ -820,6 +883,7 @@ export function createScreens(context: ScreenContext) {
     if(!fieldSeeded&&(event.key===null||event.key===FIELD_RECORD_KEY&&event.newValue===null)){const {active}=fieldRecord;fieldRecord={...loadFieldRecord(null),...(active?{active}:{})};fieldChange=undefined;}
     else if(event.key===FIELD_RECORD_KEY)refreshField();
     if(event.key===null||event.key===LIAISON_KEY||event.key===FIELD_RECORD_KEY){try{selectedLiaison=unlockedLiaison(storage?.getItem(LIAISON_KEY))??'none';}catch{}}
+    if(event.key===null||event.key===HQ_KEY)headquarters.store.refresh(fieldRecord);
     // An open debrief reads the record for its goal and its restart button: redraw it too, so the label and what it opens stay the same.
     if(game.status==='menu'||game.status==='dead'||game.status==='complete')syncScreen(true);
   };
@@ -830,13 +894,14 @@ export function createScreens(context: ScreenContext) {
   document.addEventListener('pointermove',onPointerMove);
   return {
     syncScreen,
+    get launch(){return launch();},
     beginFieldRun() {
-      const seed=fieldSeed(), id=`${seed}:${crypto.randomUUID?.()??Date.now().toString(36)}`;
+      const seed=fieldSeed(), id=`${seed}:${makeId()}`;
       refreshField();
       fieldRecord={...fieldRecord,active:{seed,id}};
       delete fieldRecord.pending;
       fieldChange=undefined;
-      saveFieldRecord(storage,fieldRecord);
+      saveField();
     },
     seedFieldRecord(record:FieldRecord) {fieldSeeded=true;fieldRecord=loadFieldRecord({getItem:()=>JSON.stringify(record)});fieldChange=undefined;syncScreen(true);},
     continueFailed() {
@@ -845,7 +910,7 @@ export function createScreens(context: ScreenContext) {
       syncScreen(true);el('start')?.focus();
     },
     get graphicsBlocked() {return context.graphicsLost()||recoveryPending;},
-    resetSettings() {setup.open=false;const notice=el('application-notice');if(notice)notice.hidden=true;settingsOpen=false;creditsOpen=false;controlsOpen=false;pauseTab='resume';context.settings?.reset?.();},
+    resetSettings() {headquarters.open=false;setup.open=false;const notice=el('application-notice');if(notice)notice.hidden=true;settingsOpen=false;creditsOpen=false;controlsOpen=false;pauseTab='resume';context.settings?.reset?.();},
     get quality() {return context.settings?.quality??legacyQuality;},
     dispose() {window.clearTimeout(revealTimer);juice.dispose();if(emptySlotCues.get(game)===emptySlotCue) emptySlotCues.delete(game);disposeBoonInspection();window.removeEventListener('storage',onStorage);el('overlay').removeEventListener('toggle',onToggle,true);el('overlay').removeEventListener('click',onAction,true);window.removeEventListener('resize',onResize);document.removeEventListener('keydown',onKeyDown,true);document.removeEventListener('pointermove',onPointerMove);},
   };

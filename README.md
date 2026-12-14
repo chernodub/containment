@@ -63,11 +63,21 @@ Drop napalm with <kbd>F</kbd>. Wait for the front row to catch fire, then hit <k
 
 ## Two ways aboard
 
-**Expedition** takes you through 20 rooms across 10 environments. Start with a rifle, Thruster Evade and one Tactical from the Starting Cache. Draft the rest as you go. Mix abilities from different Divisions to unlock Cross-links like Thermal Shock. Three boons from one Division activate its Resonance bonus. Open **Pause → Loadout** to pin a station recipe.
+**Expedition** takes you through 20 rooms across 10 environments. On your first run, start with a rifle, Thruster Evade and one Tactical from the Starting Cache. Draft the rest as you go. Mix abilities from different Divisions to unlock Cross-links like Thermal Shock. Three boons from one Division activate its Resonance bonus. Open **Pause → Loadout** to pin a station recipe.
 
 **Infinite** gives you one life and a ship that keeps growing. Pick a liaison to guarantee their Tactical appears in the first Cache. Replay a seed with a new build, or race a friend on the **Daily seed**, shared worldwide until midnight UTC.
 
 > **Try to beat two minutes on seed `1729`.** Kills pay XP immediately. Grab the cyan shards to get paid twice. At 35 seconds the first elite arrives. Kill it to sweep up every loose shard, collect 40 credits and recover up to 15 HP.
+
+## Between runs · Berth 13
+
+Open **Headquarters** from the title or debrief to rebuild a shipboard service bay on New Earth. Even a first-room defeat brings back the two parts you need for one repair. Pick the Foundry for 25 armor, the Relay for 75 credits or the Nursery for an extra medkit. Spend six more parts on a bay to recall a Dash, Overdrive or Power Core you’ve already drafted. Take it alongside your Tactical for 35 less starting armor.
+
+Choose **one** support option for new Expeditions and switch it freely. **Continue** keeps your saved loadout. Infinite earns parts and scans while keeping its own starting conditions. Inspect the three monitors to display specimens, pin blueprints for another run and read transcripts from the passenger manifest.
+
+- Each defeat or victory earns one part, plus one on your first return or a run with a new scan, blueprint or personal distance record.
+- Every four sectors cleared or three Infinite levels gained earn another part, up to five. Victory adds two. Repairs cost 24 parts in all. After that, the archive keeps growing.
+- Your existing Field Record gives you a head start. Headquarters and checkpoints save separately in this browser.
 
 <details>
 <summary><strong>Field notes</strong> · Waves, supplies and saves</summary>
