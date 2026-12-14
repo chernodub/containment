@@ -266,6 +266,23 @@ function updateBoneRoot(this:T.Bone,force?:boolean):void {
  else updateObject.call(this,force);
 }
 
+// Three addresses four RGBA texels per bone using the actual texture width.
+// One row fits every shipped rig (including the marine) and lets the texture
+// use the original Float32 palette without copying or uploading square padding.
+function computeActorBoneTexture<S extends T.Skeleton>(this:S):S {
+ const matrices=this.boneMatrices;
+ const width=this.bones.length*4;
+ // Keep the stock layout for empty, padded or unusually large skeletons.
+ // WebGL2 guarantees a texture width of at least 2048.
+ if(!matrices||!width||width>2048||matrices.length!==width*4){
+  T.Skeleton.prototype.computeBoneTexture.call(this);
+  return this;
+ }
+ this.boneTexture=new T.DataTexture(matrices,width,1,T.RGBAFormat,T.FloatType);
+ this.boneTexture.needsUpdate=true;
+ return this;
+}
+
 /** Source skins and rigid frost islands share a palette across geometry swaps. */
 export function scheduleActorSkeletons(root:T.Object3D,assetName?:string):void {
  const family=assetName&&families[assetName];
@@ -294,6 +311,8 @@ export function scheduleActorSkeletons(root:T.Object3D,assetName?:string):void {
  });
  const diagnostics:{bones:number;weighted:number}[]=[];
  for(const [skeleton,used]of palettes){
+  if(!skeleton.boneTexture&&skeleton.computeBoneTexture===T.Skeleton.prototype.computeBoneTexture)
+   skeleton.computeBoneTexture=computeActorBoneTexture;
   if(family)skeleton.bones.forEach((bone,i)=>{if(isAnatomicalBone(bone.name,family))used.add(i);});
   const entry={bones:skeleton.bones.length,weighted:used.size};
   diagnostics.push(entry);

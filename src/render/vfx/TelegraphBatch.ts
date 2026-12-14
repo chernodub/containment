@@ -45,8 +45,8 @@ export class TelegraphBatch {
   private readonly dummy = new T.Object3D();
   private readonly color = new T.Color();
   private readonly live: Uint8Array;
-  private readonly shapes: T.InstancedBufferAttribute;
-  private readonly inks: T.InstancedBufferAttribute;
+  protected readonly shapes: T.InstancedBufferAttribute;
+  protected readonly inks: T.InstancedBufferAttribute;
   private next = 0;
 
   constructor(scene: T.Object3D, readonly capacity = 32) {
