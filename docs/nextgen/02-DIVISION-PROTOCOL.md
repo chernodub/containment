@@ -86,7 +86,7 @@ and Singulars still have their own drafts.
 | Cryogenics | **Ice Age** sends a freezing wave from shatters and chilled kills. | A second wave breaks the ice. |
 | Thermal | **Fire Whirl** forms a roaming vortex when two nearby enemies burn. | Twin vortices hunt the pack. |
 | Power Grid | **Hive Mind** wires nearby targets on shock. Shoot one to zap the others. | Pulses recruit another target. |
-| Ordnance | **Stampede** launches bodies on direct kills. | A flying body can launch its next victim. |
+| Ordnance | **Stampede** adds collision damage to bodies launched by direct kills. | A flying body hurls its next victim farther. |
 
 **Legendaries** are fixed passives. From the first room onward, alternating sectors and elite
 Caches can offer one alongside ordinary picks. The dealer preserves reserved parts, station stock

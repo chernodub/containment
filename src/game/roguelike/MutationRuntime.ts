@@ -19,7 +19,7 @@ export type MutationHost = Readonly<{
   player?:()=>{x:number;y:number};
   playerDashing?:()=>boolean;
   /** Apply damage and ordinary death rewards; do not report another mutation kill here. */
-  damage: (id: number, amount: number, source?:'status'|'boon', card?:DamageCardKey, outcome?:string|false) => Readonly<{ applied: boolean; died: boolean; damage: number }>;
+  damage: (id: number, amount: number, source?:'status'|'boon'|'weapon', card?:DamageCardKey, outcome?:string|false) => Readonly<{ applied: boolean; died: boolean; damage: number }>;
   /** Move through the same collision/bounds solver used by ordinary enemies. */
   move: (id: number, dx: number, dy: number) => Readonly<{ blocked: boolean }>;
   /** Same collision solver for a corpse whose live entity was already removed. */
@@ -34,6 +34,8 @@ export type MutationHost = Readonly<{
   /** Presentation only: a card with no damage of its own just did its job at this point. */
   cardWorked?:(card:'shock-absorber'|'gravity-anchor'|'scavenger'|'glacial-wake'|'cryogenic'|'incendiary'|'breacher',x:number,y:number,outcome?:string)=>void;
   effect?: (x: number, y: number, radius: number) => void;
+  bodyHit?:(target:MutationTarget,angle:number,impulse:number)=>void;
+  landed?:(target:MutationTarget,impulse:number)=>void;
   launchCollision?: (from: MutationTarget, target: MutationTarget, wall: boolean) => void;
   /** One presentation contact for an accepted wall collision, before its damage commands. */
   wallContact?: (from:MutationTarget,to:Point)=>WallContact;
@@ -43,8 +45,12 @@ type Point={x:number;y:number};
 type WallContact=Point&{normal:Point};
 /** Shared by the launches from one cast. Never used to resolve combat. */
 export type GravityAnchorLaunch = { readonly kind: 'gravity-anchor'; readonly anchor: Readonly<Point>; reported: boolean };
-type Launch = { x: number; y: number; cause: BuildCause; commandId: string; remainingMs: number; touched: Set<number>; ghost?: MutationTarget; owner?: GravityAnchorLaunch; producer?: string };
-type ShotHit = { shotId: string; state: 'rejected' | 'hit' | 'bull-rush' };
+// Collision radii include elite scaling. Large enemies reel without clearing a room.
+const massScale=(radius:number)=>(14/Math.max(14,radius))**1.65;
+const finishingSpeed:Record<BuildWeapon,number>={rifle:1600,pistol:1850,plasma:1980,shotgun:2080,rocket:2400};
+type Flight = {angle:number; speed:number; duration:number; age:number};
+type Launch = { flight?:Flight; ballistic?:boolean; carriesIce?:boolean; x: number; y: number; cause: BuildCause; commandId: string; remainingMs: number; touched: Set<number>; ghost?: MutationTarget; owner?: GravityAnchorLaunch; producer?: string };
+type ShotHit = { spread?: {x:number;y:number;count:number}; shotId: string; state: 'rejected' | 'hit' | 'bull-rush' };
 const MAX_LAUNCH_SPEED=2400;
 
 /** Engine-independent host for all nonterminal build commands. */
@@ -55,6 +61,7 @@ export class MutationRuntime {
   readonly #chill = new Map<number, { stacks: number; expiresAt: number; cryo?: { producer: CryoChillProducer; until: number } }>();
   readonly #launches = new Map<number, Launch>();
   readonly #killed = new Map<number, string | undefined>();
+  readonly #bursts = new Map<number,{at:number;count:number}>();
   readonly #hits = new Map<string, ShotHit>();
   #pruneAt = 1000;
   readonly #commands: BuildCommand[] = [];
@@ -96,6 +103,9 @@ export class MutationRuntime {
         finally{this.secondaryBudget.delete(id);}
       },
       launch:(t,x,y,corpse)=>{
+        // A direct kill already has the shot's vector and chain. Stampede adds
+        // collision damage without replacing that trajectory with a second launch.
+        if(corpse&&this.#launches.get(t.id)?.ballistic)return;
         const id=combat.nextMutationEventId('eject');
         if(corpse||host.targets().some(v=>v.id===t.id&&v.health>0))this.#startLaunch(t,x,y,{chainId:id,depth:1},id,750,corpse);
       },
@@ -244,6 +254,48 @@ export class MutationRuntime {
 
   isLaunched(id:number):boolean { return this.#launches.has(id); }
 
+  flight(id:number):Readonly<Flight>|undefined {return this.#launches.get(id)?.flight;}
+
+  /** Only accepted weapon damage builds momentum. Pellets share a shot receipt
+   * across ticks so a fan can deliver one shove and a subsequent killing blow. */
+  weaponImpact(shot:string,weapon:BuildWeapon,t:MutationTarget,direction:Point,
+      hit:{died:boolean;plateBroken?:boolean;exposedHit?:boolean},
+      options:{precision?:boolean;blastScale?:number}){
+    if(t.arrivalProtected||t.immovable||t.resistant||t.guardian||this.#killed.has(t.id))return;
+    const receipt=this.#hits.get(`${shot}:hit:${t.id}`);
+    if(!receipt||receipt.state==='rejected')return;
+    let force=0,vector=direction,burst=false;
+    if(weapon==='shotgun'){
+      const spread=receipt.spread??={x:0,y:0,count:0};
+      spread.x+=direction.x;spread.y+=direction.y;spread.count++;
+      vector=spread;
+      if(spread.count===3)force=1170;
+    }else if(weapon==='rocket'){
+      force=1720;
+    }else{
+      // Three quick hits reward tracking a moving target or switching weapons.
+      const last=this.#bursts.get(t.id);
+      const count=last&&this.#time-last.at<=410?last.count+1:1;
+      if(count===3){this.#bursts.delete(t.id);burst=true;force=650;}
+      else this.#bursts.set(t.id,{at:this.#time,count});
+      if(options.precision)force=Math.max(force,590);
+    }
+    if(hit.plateBroken)force=Math.max(force,1020);
+    if(receipt.state==='bull-rush')force=Math.max(force,1590);
+    if(hit.died){
+      const previous=this.#launches.get(t.id);
+      const followUp=previous?.flight&&previous.cause.chainId!==shot;
+      force=finishingSpeed[weapon]+(followUp||burst?300:0);
+    }
+    if(!force)return;
+    const speed=force*massScale(t.radius)*(options.blastScale??1)*(hit.exposedHit?1.15:1);
+    const length=Math.hypot(vector.x,vector.y);
+    if(!length||(!hit.died&&speed<250&&weapon!=='rocket'))return;
+    const cause={chainId:shot,depth:1};
+    this.#startLaunch(t,vector.x*speed/length,vector.y*speed/length,cause,`${shot}:impact:${t.id}`,
+      hit.died?720:Math.min(600,150+speed*.28),hit.died,true,undefined,'weapon-impact');
+  }
+
   #startLaunch(target:MutationTarget,x:number,y:number,cause:BuildCause,commandId:string,remainingMs:number,dead=false,upgradeShot=false,owner?:GravityAnchorLaunch,producer?:string):boolean {
     const largest=Math.max(Math.abs(x),Math.abs(y));
     if(target.arrivalProtected||!Number.isFinite(largest)||largest===0)return false;
@@ -257,14 +309,19 @@ export class MutationRuntime {
     const old=this.#launches.get(target.id);
     if(old&&Math.hypot(x,y)<=Math.hypot(old.x,old.y)+1e-6)return false;
     const upgraded=upgradeShot&&old?.cause.chainId===cause.chainId&&old.cause.depth===cause.depth?old:undefined;
-    this.#launches.set(target.id,{x,y,cause,commandId:upgraded?.commandId??commandId,remainingMs,
+    const speed=Math.hypot(x,y);
+    const flight=speed>=360?{angle:Math.atan2(y,x),speed,duration:Math.min(remainingMs,190+speed*.145),age:0}:undefined;
+    // A faster shot can take over the trajectory without stealing the station
+    // credit of a Breacher or another native shove on this same discharge.
+    const ballistic=producer==='weapon-impact';
+    producer=upgraded?.producer??producer;
+    this.#launches.set(target.id,{x,y,flight,ballistic,cause,commandId:upgraded?.commandId??commandId,remainingMs,
       touched:upgraded?.touched??new Set([target.id]),
       owner,
       producer,
       ghost:dead?(old?.ghost??{...target,health:0}):undefined,
     });
     if (!dead && this.#host.stationEvent) {
-      const speed = Math.hypot(x,y);
       this.#host.stationEvent({kind:'launch',actor:target.id,at:target,direction:{x:x/speed,y:y/speed},speed,
         producer,redirected:!!old,action:upgraded?.commandId??commandId});
     }
@@ -478,11 +535,17 @@ export class MutationRuntime {
   /** A direct lethal hit calls hit first, then kill using the same shot cause. */
   kill(target: MutationTarget, source: 'direct' | 'secondary' = 'direct', cause?: BuildCause, eventId?: string): void {
     if (this.#killed.has(target.id)) return;
+    this.#bursts.delete(target.id);
     this.#killed.set(target.id,cause?.chainId??eventId);
     this.#remember(target);
     const wallSlamKill = this.#wallSlamKills.delete(target.id);
     const launch = this.#launches.get(target.id);
-    if (launch) { launch.ghost ??= { ...target, health: 0 }; launch.remainingMs = Math.max(500, launch.remainingMs); }
+    if (launch) {
+      // Death clears statuses. A shell killed in flight can still break once at contact.
+      if(launch.ballistic&&(this.#stacks(target.id)>0||this.#elements.frozen(target.id)))launch.carriesIce=true;
+      launch.ghost ??= { ...target, health: 0 };
+      launch.remainingMs = Math.max(500, launch.remainingMs);
+    }
     if (this.#combat.hasMutation('breach-harvest') && !handlingOf(this.#combat.build,'breach-harvest') && this.#breachHarvested < this.v('breach-harvest','cap')) {
       const player = this.#host.player?.() ?? { x: target.x, y: target.y };
       if (wallSlamKill || Math.hypot(target.x - player.x, target.y - player.y) <= this.v('breach-harvest','range')) {
@@ -583,7 +646,7 @@ export class MutationRuntime {
       for (const chain of records.keys()) if (!chains.has(chain)) records.delete(chain);
     for (const [id, chain] of this.#killed)
       if (!active.has(id) && (!chain || !chains.has(chain))) this.#killed.delete(id);
-    for (const records of [this.#positions, this.#wallSlamKills, this.#consumedBurns, this.#thermalUntil,
+    for (const records of [this.#bursts, this.#positions, this.#wallSlamKills, this.#consumedBurns, this.#thermalUntil,
       this.#fireSlowUntil, this.#phaseSlowUntil, this.#supportSlowUntil])
       for (const id of records.keys()) if (!active.has(id)) records.delete(id);
   }
@@ -602,6 +665,7 @@ export class MutationRuntime {
     this.#launches.clear();
     this.#killed.clear();
     this.#hits.clear();
+    this.#bursts.clear();
     this.#shotWeapons.clear();this.#activeShot=undefined;
     this.#commands.length = 0;
     this.#focusBreak=undefined;this.#focusShots.clear();this.#focusReadyAt=0;
@@ -757,7 +821,7 @@ export class MutationRuntime {
     }
   }
 
-  #damage(target: MutationTarget, amount: number, command: BuildCommand, source:'status'|'boon'='boon',beforeDamage?:()=>void, card?:DamageCardKey, outcome?:string|false): boolean {
+  #damage(target: MutationTarget, amount: number, command: BuildCommand, source:'status'|'boon'|'weapon'='boon',beforeDamage?:()=>void, card?:DamageCardKey, outcome?:string|false): boolean {
     const used=this.secondaryBudget.get(command.cause.chainId)??0;
     if((source!=='status'&&this.secondaryBudget.size>=4096&&!this.secondaryBudget.has(command.cause.chainId))||command.cause.depth>BUILD_LIMITS.maxDepth||used>=BUILD_LIMITS.maxEventsPerChain||!this.#host.targets().some(t=>t.id===target.id&&t.health>0))return false;
     this.secondaryBudget.set(command.cause.chainId,used+1);this.#remember(target);
@@ -780,6 +844,38 @@ export class MutationRuntime {
     if (!launch.ghost) this.#host.stationEvent?.({kind:'launch-end',actor:id,action:launch.commandId});
   }
 
+  #bodyImpact(from:MutationTarget,other:MutationTarget,launch:Launch,speed:number,stampede=false){
+    const {cause,commandId}=launch;
+    if(other.arrivalProtected||speed<240||cause.depth>=BUILD_LIMITS.maxDepth)return;
+    const next={chainId:cause.chainId,depth:cause.depth+1},id=commandId+':ram:'+other.id;
+    const angle=Math.atan2(launch.y,launch.x);
+    this.#host.bodyHit?.(other,angle,speed);
+    if(!launch.ballistic)return;
+    if(this.#combat.hasMutation('shattershot')&&this.form('shattershot')!=='a'&&
+        (launch.carriesIce||this.#stacks(from.id)>0||this.#elements.frozen(from.id))){
+      launch.carriesIce=false;
+      this.#triggerShatter(from,next,id+':ice');
+    }
+    // Chain Reaction runs first. Preserve its redirect and contact history even
+    // if its damage already killed the recipient and only a moving corpse remains.
+    const transfer=this.#launches.get(other.id);
+    const linked=transfer?.cause.chainId===cause.chainId&&transfer.cause.depth===next.depth;
+    const amount=Math.min(18,speed*.014);
+    if(!((linked||stampede)&&transfer?.ghost)&&!this.#damage(other,amount,{
+      type:'damage',targetId:String(other.id),amount,source:'secondary',cause:next,id
+    },'weapon'))return;
+    if(speed>=450){
+      const bearing=linked?Math.atan2(transfer.y,transfer.x):angle;
+      const live=this.#host.targets().find(t=>t.id===other.id&&t.health>0);
+      const inherit=stampede?speed*.80:linked?speed*.68:Math.min(520,speed*.45);
+      const force=inherit*massScale(other.radius);
+      if(this.#startLaunch(live??other,Math.cos(bearing)*force,Math.sin(bearing)*force,next,id,480,!live,linked,undefined,'weapon-impact')){
+        this.#launches.get(other.id)?.touched.add(from.id);
+      }
+    }
+    launch.x*=.76;launch.y*=.76;
+  }
+
   #stepLaunches(deltaMs: number): void {
     const movedSupport=new Map<string,{count:number;at:MutationTarget}>();
     for (const [id, launch] of [...this.#launches]) {
@@ -788,7 +884,7 @@ export class MutationRuntime {
       if (!before||before.arrivalProtected) { this.#endLaunch(id,launch); continue; }
       this.#remember(before);
       const from=this.#positions.get(id)!;
-      const speed = Math.hypot(launch.x, launch.y);
+      let speed = Math.hypot(launch.x, launch.y);
       const dx = launch.x * deltaMs / 1000;
       const dy = launch.y * deltaMs / 1000;
       if(!Number.isFinite(dx)||!Number.isFinite(dy)){this.#endLaunch(id,launch);continue;}
@@ -831,12 +927,16 @@ export class MutationRuntime {
       }
       contacts.sort((a,b)=>a.entry-b.entry||a.target.id-b.target.id);
       for(const {target:other,entry}of contacts){
-        if(!this.#host.targets().some(t=>t.id===other.id&&t.health>0))continue;
+        if(other.arrivalProtected||!this.#host.targets().some(t=>t.id===other.id&&t.health>0))continue;
         launch.touched.add(other.id);
         this.#host.launchCollision?.(from,other,false);
-        this.evolution.body(other,Math.atan2(launch.y,launch.x),speed,!!launch.ghost);
+        const stampede=this.evolution.body(other,Math.atan2(launch.y,launch.x),speed,!!launch.ghost);
         this.#remember(other);
-        if(this.#dispatch({ id: `${launch.commandId}:body:${other.id}`, cause: launch.cause, type: 'body-collision', targetId: String(other.id), impulse: speed, direction: { x: launch.x, y: launch.y } },()=>this.#elements.slam('body',current,{x:from.x+travelledX*entry,y:from.y+travelledY*entry},{x:-launch.x/speed,y:-launch.y/speed},launch.cause,`${launch.commandId}:body:${other.id}`)))this.#chainReaction(current,other,launch,speed,launch.cause,`${launch.commandId}:body:${other.id}`);
+        if(this.#dispatch({ id: `${launch.commandId}:body:${other.id}`, cause: launch.cause, type: 'body-collision', targetId: String(other.id), impulse: speed, direction: { x: launch.x, y: launch.y } },()=>this.#elements.slam('body',current,{x:from.x+travelledX*entry,y:from.y+travelledY*entry},{x:-launch.x/speed,y:-launch.y/speed},launch.cause,`${launch.commandId}:body:${other.id}`))){
+          this.#chainReaction(current,other,launch,speed,launch.cause,`${launch.commandId}:body:${other.id}`);
+          this.#bodyImpact(current,other,launch,speed,stampede);
+          speed=Math.hypot(launch.x,launch.y);
+        }
       }
       if (blocked) {
         if(!launch.ghost){
@@ -855,8 +955,17 @@ export class MutationRuntime {
           const contact=seismicContact??wall();
           this.#host.wallSlam?.(current,to,speed,contact);
           this.#elements.slam('wall',current,contact,inward(contact),launch.cause,`${launch.commandId}:wall`);
+          if(launch.carriesIce&&this.#combat.hasMutation('shattershot')&&this.form('shattershot')!=='a')
+            this.#triggerShatter(current,{chainId:launch.cause.chainId,depth:launch.cause.depth+1},launch.commandId+':wall-ice');
         });
         continue;
+      }
+      if(launch.flight){
+        const f=launch.flight,age=f.age+deltaMs;
+        if(age>=f.duration){
+          launch.flight=undefined;
+          this.#host.landed?.(current,f.speed);
+        }else f.age=age;
       }
       launch.remainingMs -= deltaMs;
       const decay = Math.exp(-4 * deltaMs / 1000);

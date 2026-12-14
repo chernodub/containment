@@ -41,6 +41,13 @@ export const SIGNATURE_CUES = {
 
 /** Dry attack over the spatial contact sample. Short enough to separate successive rifle hits. */
 export const HIT_ACCENTS = {
+  rupture: {id:'contact:rupture',family:'impact',bus:'impacts',duration:.24,priority:66,interval:.09,rms:.1,peak:.5,
+    layers:[noise(.9,5200,.023,{attack:.001}),tone(.94,206,43,.19,{fm:.29}),metal(.27,1760,.088,{delay:.009}),
+      noise(1.05,1250,.19,{delay:.012,am:.87,pulse:41,decay:2.6}),
+      tone(.42,478,116,.065,{delay:.041,fm:1.55}),noise(.53,3200,.12,{delay:.045,am:.9,pulse:67,decay:2}),
+      tone(.22,370,850,.039,{delay:.083,fm:1.1}),noise(.38,1900,.078,{delay:.123})]},
+  carom: {id:'contact:carom',family:'impact',bus:'impacts',duration:.155,priority:55,interval:.063,rms:.078,peak:.4,
+    layers:[tone(.95,164,50,.14),noise(.86,2150,.052),metal(.22,816,.08,{delay:.02})]},
   strike: {id:'contact:strike',family:'impact',bus:'impacts',duration:.085,rms:.078,peak:.39,priority:56,
     layers:[noise(.8,4600,.026,{decay:5}),tone(.67,380,86,.079,{fm:.45}),metal(.23,1280,.046,{delay:.006})]},
   fracture: {id:'contact:fracture',family:'impact',bus:'impacts',duration:.21,rms:.092,peak:.48,priority:64,

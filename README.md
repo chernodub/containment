@@ -102,6 +102,8 @@ Use a keyboard and mouse. The keys below follow physical US keyboard positions.
 | Pistol · Rifle · Shotgun · Plasma · Rocket | <kbd>1</kbd> through <kbd>5</kbd> in order |
 | Inspect a focused card · Pause or back | <kbd>I</kbd> · <kbd>Esc</kbd> |
 
+Gunfire can send a creature tumbling into a pack or a wall. Land three quick hits on the same enemy, catch it with the center of a shotgun blast, or break its armor for a stronger push. A killing shot carries the body farther.
+
 Infinite starts with manual controls. Toggle **Auto-fire** and **Auto-cast Q/F** independently in setup or pause.
 
 <details>
