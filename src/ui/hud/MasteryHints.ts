@@ -2,6 +2,7 @@ import type {AbilityEvent} from '../../game/abilities/contract';
 import type {DepthRenderer} from '../../render/DepthRenderer';
 import {projectWorld, type getMasteryPreview} from '../gameAdapter';
 import {icon} from '../icons';
+import {setHudAttribute, setHudHidden} from './dom';
 import '../styles/mastery.css';
 
 /** A mastery prompt is a key cap and the ability's icon; the sentence is announced, not drawn. */
@@ -17,7 +18,7 @@ type Point = {x: number; y: number};
 export class MasteryHints {
     private readonly layer = document.createElement('div');
     private readonly callout = document.createElement('span');
-    private readonly marks: HTMLElement[] = [];
+    private readonly marks: {node: HTMLElement; text: string; glyph?: string}[] = [];
     private readonly seen = new Set<string>();
     private readonly point = {x: 0, y: 0, visible: false};
     private shown: MasteryAbility | null = null;
@@ -43,10 +44,13 @@ export class MasteryHints {
 
     tick(renderer: DepthRenderer, preview: ReturnType<typeof getMasteryPreview> | null, enabled: boolean, dt: number) {
         this.enabled = enabled;
-        this.callout.hidden = true;
-        for (const mark of this.marks) mark.hidden = true;
         this.remaining -= dt;
-        if (!preview) {this.remaining=0; return;}
+        if (!preview) {
+            for (const mark of this.marks) setHudHidden(mark.node, true);
+            setHudHidden(this.callout, true);
+            this.remaining = 0;
+            return;
+        }
         if (preview.roomRevision !== this.room) {
             this.room=preview.roomRevision;
             this.shownInRoom.clear();
@@ -58,16 +62,22 @@ export class MasteryHints {
             const start = from && {...anchor(from,.1)};
             const end = anchor(point,height);
             if (!end.visible || start && !start.visible) return;
-            let node = this.marks[count++];
-            if (!node) {
-                node = document.createElement('span');
-                this.layer.append(node);
-                this.marks.push(node);
+            let mark = this.marks[count++];
+            if (!mark) {
+                mark = {node: document.createElement('span'), text: ''};
+                this.layer.append(mark.node);
+                this.marks.push(mark);
             }
-            node.className = start ? 'mastery-link' : 'mastery-mark';
-            node.dataset.rig = rig;
-            if (glyph) node.innerHTML = `${icon(glyph)}<b>${text}</b>`; else node.textContent = text;
-            node.hidden = false;
+            const {node} = mark;
+            setHudAttribute(node, 'class', start ? 'mastery-link' : 'mastery-mark');
+            setHudAttribute(node, 'data-rig', rig);
+            if (mark.glyph !== glyph || mark.text !== text) {
+                mark.glyph = glyph;
+                mark.text = text;
+                if (glyph) node.innerHTML = `${icon(glyph)}<b>${text}</b>`;
+                else node.textContent = text;
+            }
+            setHudHidden(node, false);
             node.style.left = `${start?.x ?? end.x}px`;
             node.style.top = `${start?.y ?? end.y}px`;
             node.style.width = start ? `${Math.hypot(end.x-start.x,end.y-start.y)}px` : '';
@@ -85,10 +95,16 @@ export class MasteryHints {
             showMark('arc',preview.link,'',.45,preview.linkFrom);
             showMark('arc',preview.link,'◆',.45);
         }
+        // Only retire unused marks. Active links keep their nodes while moving.
+        for (let i = count; i < this.marks.length; i++) setHudHidden(this.marks[i].node, true);
+        if (!enabled) {
+            this.remaining = 0;
+            setHudHidden(this.callout, true);
+            return;
+        }
         const opportunities: [MasteryAbility, Point | undefined][] = [
             ['glacier',preview.shatter], ['flashfire',preview.ignite[0]], ['ram',preview.crush],
         ];
-        if (!enabled) {this.remaining=0; return;}
         for (const [ability, point] of opportunities) {
             if (!point || !anchor(point,1.3).visible) continue;
             if (this.seen.has(ability)) continue;
@@ -98,7 +114,7 @@ export class MasteryHints {
                 this.remaining=2.5;
             }
             if (this.shown!==ability || this.remaining<=0) continue;
-            this.callout.dataset.rig=prompt[ability].color;
+            setHudAttribute(this.callout, 'data-rig', prompt[ability].color);
             const spoken=ability==='flashfire' ? `Q: Detonate ${preview.ignite.length}` : prompt[ability].text;
             if (this.callout.dataset.spoken!==spoken) {
                 this.callout.dataset.spoken=spoken;
@@ -111,9 +127,10 @@ export class MasteryHints {
             }
             this.callout.style.left=`${this.point.x+16}px`;
             this.callout.style.top=`${this.point.y}px`;
-            this.callout.hidden=false;
-            break;
+            setHudHidden(this.callout, false);
+            return;
         }
+        setHudHidden(this.callout, true);
     }
 
     effect(event: AbilityEvent) {

@@ -9,6 +9,7 @@ import {getWeaponSituation} from '../gameAdapter';
 import type {WeaponId} from '../../game/combat/types';
 import {captureWeaponPointer} from './weaponInput';
 import {MasteryHints} from './MasteryHints';
+import {setHudAttribute, setHudHidden, setHudProperty} from './dom';
 import {getAwakeningDrill, getMasteryPreview, getRoomOpening, getShipCondition, getHazardCostLabel, roomWagerReward, getAbilityRechargeRate} from '../gameAdapter';
 import {EncounterCues, cuePictogram} from './EncounterCues';
 import {pictogramSvg} from './linkGlyphs';
@@ -60,12 +61,6 @@ export type HudController = (() => void) & {
 };
 const clamp = (n: number) => Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0));
 const seconds = (ms: number) => ms >= 10000 ? `${Math.ceil(ms / 1000)}s` : `${(Math.ceil(ms / 100) / 10).toFixed(1)}s`;
-function setHudAttribute(node:Element,name:string,value:string):void {
-    if(node.getAttribute(name)!==value)node.setAttribute(name,value);
-}
-function setHudProperty(style:CSSStyleDeclaration,name:string,value:string):void {
-    if(style.getPropertyValue(name)!==value)style.setProperty(name,value);
-}
 /** Cached DOM snapshots; events and frame ticks feed bounded presentation pools. */
 export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud: () => void, preferences: () => HudPreferences = () => ({ combatText: true, radar: false }), storage: Pick<Storage,'getItem'|'setItem'> | null = null): HudController {
     const ids = ['infinite-sector', 'infinite-coordinates', 'infinite-cache', 'infinite-direction', 'infinite-cache-name', 'infinite-range', 'infinite-hunter', 'infinite-health', 'infinite-hud', 'infinite-clock', 'infinite-time', 'infinite-kills', 'infinite-level', 'infinite-xp', 'infinite-meter', 'infinite-fill', 'infinite-wave', 'infinite-elite', 'hud', 'suit-vitals', 'story-hud', 'story-status', 'room-objective', 'story-presentation', 'story-line', 'health', 'armor', 'hp-bar', 'hp-lag', 'armor-bar', 'armor-lag', 'weapon-name', 'current-weapon-icon', 'magazine', 'reserve', 'reload-label', 'reload-bar', 'depth-label', 'room-name', 'room-condition', 'room-hazard', 'hazard-cost', 'hazard-return', 'boss-hud', 'boss-phase', 'boss-bar', 'build-strip', 'credits', 'medkit-count', 'grenade-count', 'encounter-count', 'vital-state', 'ability-bar'] as const;
@@ -107,10 +102,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         node.replaceChildren(...parts, words);
     };
     const hidden = (id: typeof ids[number], value: boolean) => {
-        if (nodes[id].hidden !== value) {
-            nodes[id].hidden = value;
-            layoutDirty = true;
-        }
+        if (setHudHidden(nodes[id], value)) layoutDirty = true;
     };
     const width = (id: typeof ids[number], value: number) => {
         const next = `${Math.round(clamp(value) * 1000) / 10}%`;
@@ -205,6 +197,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
     const encounterTrack = document.createElement('div');
     encounterTrack.className = 'encounter-progress'; encounterTrack.hidden = true;
     encounterTrack.setAttribute('role','progressbar'); encounterTrack.setAttribute('aria-label','Room enemies defeated');
+    encounterTrack.setAttribute('aria-valuemin', '0');
     const encounterFill = document.createElement('i'); encounterTrack.append(encounterFill); el('run-stock').after(encounterTrack);
     const overdriveEntry = slots.find(entry => entry.slot === 'overdrive')!;
     const activeDial = document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -604,7 +597,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             nodes['room-condition'].dataset.chip=chip;
             nodes['room-condition'].innerHTML=chip;
         }
-        nodes['room-condition'].hidden=!condition;
+        setHudHidden(nodes['room-condition'], !condition);
         const q = game.boss.snapshot;
         hidden('boss-hud', !q.active);
         const phase = q.vulnerable ? 'exposed' : q.phase === 'nest-spawn' ? 'nests' : 'armored';
@@ -612,7 +605,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         width('boss-bar', q.health / Math.max(1, q.maxHealth));
         nodes['boss-hud'].classList.toggle('exposed', q.vulnerable);
         for (const node of phases)
-            node.dataset.active = String(node.dataset.bossPhase === phase);
+            setHudAttribute(node, 'data-active', String(node.dataset.bossPhase === phase));
         const build = game.expedition.build;
         const boons = [...build.mutations, ...equippedAbilities(build).map(abilityKey)];
         const buildKey = boons.map(key => {const {tier,level} = rankOf(build,key); return `${key}:${tier}:${level}:${isHandlingId(key)?build.handlingVariants?.[key]??'':''}`;}).join('|');
@@ -642,11 +635,12 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             ? `Wave ${encounter.beat + 1}/${encounter.beatCount} · ` : '';
         text('encounter-count', playing && game.node.kind !== 'boss' ? `${wave}${encounterRemaining} remaining` : '');
         roomPeak = Math.max(roomPeak, encounterRemaining);
-        encounterTrack.hidden = !playing || game.node.kind === 'boss' || roomPeak === 0;
+        setHudHidden(encounterTrack, !playing || game.node.kind === 'boss' || roomPeak === 0);
         const defeated = Math.max(0, roomPeak - encounterRemaining);
         encounterFill.style.width = `${roomPeak ? defeated / roomPeak * 100 : 0}%`;
-        encounterTrack.setAttribute('aria-valuemin','0'); encounterTrack.setAttribute('aria-valuemax',String(roomPeak)); encounterTrack.setAttribute('aria-valuenow',String(defeated));
-        encounterTrack.setAttribute('aria-valuetext',`${encounterRemaining} enemies remaining`);
+        setHudAttribute(encounterTrack, 'aria-valuemax', String(roomPeak));
+        setHudAttribute(encounterTrack, 'aria-valuenow', String(defeated));
+        setHudAttribute(encounterTrack, 'aria-valuetext', `${encounterRemaining} enemies remaining`);
         const abilities = getAbilities(game);
         hidden('ability-bar', !abilities?.slots);
         if (!abilities?.slots) for (const entry of slots) {entry.ability = undefined; entry.installPending = false; entry.motion?.cancel();}
@@ -654,7 +648,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         if (abilities?.slots)
             for (const entry of slots)
                 updateAbility(entry, abilities.slots[entry.slot], abilities);
-        skipDrill.hidden = !playing || !(drill && !drill.confirmation || game.augmentDrillTarget);
+        setHudHidden(skipDrill, !playing || !(drill && !drill.confirmation || game.augmentDrillTarget));
         const lessonTarget = drill ? game.enemies.getSnapshot(drill.id)
             : game.augmentDrillTarget ?? (game.coverLessonActive
                 ? game.enemies.snapshot.enemies.find(enemy => enemy.health > 0 && enemy.type === 'spitter') : undefined);
@@ -680,7 +674,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         }
         if (prompt !== 'onboarding') onboarding.update(game, abilities, false, !infinite && preferences().hints !== false);
         masteryHints.suppress(prompt !== 'mastery');
-        denial.hidden = prompt !== 'denial';
+        setHudHidden(denial, prompt !== 'denial');
         if (prompt === 'weapon' && situation && shownSituation !== suggestionKey) {
             shownSituation = suggestionKey;
             suggestionUntil = game.elapsed + 2.2;

@@ -9,6 +9,7 @@ import {getViewportHeight, getViewportWidth, projectWorld, requestCapstoneCue, t
 import '../styles/capstone-bursts.css';
 import {GLYPH_EXTENT, type CardGlyph} from './cardGlyphs';
 import {invalidateHudLayout} from './layout';
+import {setHudHidden} from './dom';
 import {pictogramFor, pictogramSvg} from './linkGlyphs';
 
 type Capstone = NonNullable<GameEffect['protocol']>;
@@ -316,11 +317,9 @@ export class CapstoneFeedback {
             if (this.chips.has('return-round')) this.strip.append(this.returnReadout);
             invalidateHudLayout();
         }
-        const stripHidden = !playing || !this.strip.childElementCount;
-        const calloutHidden = !playing || !this.life;
-        if (this.strip.hidden !== stripHidden || this.callout.hidden !== calloutHidden) invalidateHudLayout();
-        this.strip.hidden = stripHidden;
-        this.callout.hidden = calloutHidden;
+        const stripChanged = setHudHidden(this.strip, !playing || !this.strip.childElementCount);
+        const calloutChanged = setHudHidden(this.callout, !playing || !this.life);
+        if (stripChanged || calloutChanged) invalidateHudLayout();
         if (!playing) this.clearBursts(false);
     }
     /** Capstone marks and repeat names end with play; a first-payoff mark waits through a pause or a room change, unless the run itself ends. */

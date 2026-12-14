@@ -5,6 +5,7 @@ import type { HudEffect } from './effects';
 import {hudObstructs, presentationObstructs} from './layout';
 import {icon} from '../icons';
 import {damageToken} from '../damageTokens';
+import {setHudAttribute, setHudHidden, setHudText} from './dom';
 export const COMBAT_TEXT_CAPACITY = 8;
 export const COMBAT_TEXT_MERGE_SECONDS = .25;
 type BodyBounds = {left:number;right:number;top:number;bottom:number};
@@ -243,7 +244,7 @@ export class CombatText {
         entry.node.dataset.priority = String(priority);
         entry.node.hidden = false;
         const label = kind === 'damage' ? this.damageLabel(entry, entry.amount) : statusLabels[status];
-        entry.label.textContent = kind === 'damage' ? this.damageLabel(entry, entry.displayed) : label;
+        setHudText(entry.label, kind === 'damage' && entry.displayed !== entry.amount ? this.damageLabel(entry, entry.displayed) : label);
         if (kind === 'status') {entry.node.title = label; entry.node.setAttribute('aria-label', label);}
         else {entry.node.removeAttribute('title'); entry.node.removeAttribute('aria-label');}
         entry.glyph.hidden = kind !== 'status';
@@ -253,6 +254,7 @@ export class CombatText {
         entry.node.dataset.damageToken = damageToken(color);
         entry.node.dataset.critical = String(entry.critical);
         const fontSize = clusterSize > 1 ? 13 : kind === 'status' ? 12 : entry.lethal ? 29 : entry.critical ? 28 : 18;
+        if (fontSize !== entry.fontSize) entry.scale = 0;
         entry.fontSize = fontSize;
         entry.baseWidth = kind === 'status' ? 26 : Math.max(28, Math.ceil(label.length * fontSize * .7) + 6);
         entry.baseHeight = kind === 'status' ? 26 : fontSize + 5;
@@ -278,6 +280,7 @@ export class CombatText {
             if (pending.count === 1) this.showEffect(pending.effect);
             else this.renderer.noteHitPips(id,pending.count);
         }
+        if (!this.pool.some(p => p.life > 0)) return;
         const w = getViewportWidth(this.renderer), h = getViewportHeight(this.renderer);
         for (const p of this.pool) p.placed = false;
         for (const p of [...this.pool].sort((a,b) => b.priority-a.priority || b.amount-a.amount)) {
@@ -289,35 +292,40 @@ export class CombatText {
             p.countAge += dt;
             if (p.kind === 'damage') {
                 const progress = this.reducedMotion || p.lethal ? 1 : Math.min(1, p.countAge / .12);
-                p.displayed = p.fromAmount + (p.amount - p.fromAmount) * (1 - (1-progress) ** 3);
-                p.label.textContent = this.damageLabel(p, p.displayed);
-                p.node.dataset.settled = String(p.lethal || p.quiet >= COMBAT_TEXT_MERGE_SECONDS);
+                const displayed = p.fromAmount + (p.amount - p.fromAmount) * (1 - (1-progress) ** 3);
+                if (displayed !== p.displayed) {
+                    p.displayed = displayed;
+                    setHudText(p.label, this.damageLabel(p, displayed));
+                }
+                setHudAttribute(p.node, 'data-settled', String(p.lethal || p.quiet >= COMBAT_TEXT_MERGE_SECONDS));
             }
             if (!p.life || p.pipsOnly) {
-                p.node.hidden = true;
+                setHudHidden(p.node, true);
                 continue;
             }
             const point = projectWorld(this.renderer, p.x, p.y, p.point, 1.2);
             if (!point.visible || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
-                p.node.hidden = true;
+                setHudHidden(p.node, true);
                 continue;
             }
-            if (this.reduced && !p.lethal && p.source === 'status' && p.amount < 30) {p.node.hidden=true;continue;}
-            p.node.hidden = false;
+            if (this.reduced && !p.lethal && p.source === 'status' && p.amount < 30) {setHudHidden(p.node, true);continue;}
             // G1 projects world height through its follow camera. Legacy facades
             // that do not project height keep the authored one-to-one font sizes.
             projectWorld(this.renderer, p.x, p.y, p.floor, 0);
             const projectedHeight = Math.abs(point.y - p.floor.y);
-            p.scale = projectedHeight > 1 ? Math.max(.9, Math.min(1.25, projectedHeight / 44)) : 1;
+            const scale = projectedHeight > 1 ? Math.max(.9, Math.min(1.25, projectedHeight / 44)) : 1;
+            if (scale !== p.scale) {
+                p.scale = scale;
+                p.node.style.fontSize = `${p.fontSize * scale}px`;
+                p.node.style.setProperty('--actor-scale', String(scale));
+            }
             p.width = Math.ceil(p.baseWidth * p.scale); p.height = Math.ceil(p.baseHeight * p.scale);
-            p.node.style.fontSize = `${p.fontSize * p.scale}px`;
-            p.node.style.setProperty('--actor-scale', String(p.scale));
             const rise = this.reducedMotion ? 0 : 26 * (1 - Math.exp(-p.age * 6));
             let x = Math.max(8, Math.min(w - p.width - 8, point.x - p.width / 2));
             let y = Math.max(8, Math.min(h - p.height - 8, point.y - p.height - 10 - rise - (p.kind === 'status' ? 48 : 0)));
             const attacker = threats.find(threat => threat.id === p.target);
             if (attacker) {
-                if (p.ticks || p.source === 'status') {p.node.hidden = true;continue;}
+                if (p.ticks || p.source === 'status') {setHudHidden(p.node, true);continue;}
                 const centerX = (attacker.left + attacker.right) / 2;
                 const centerY = (attacker.top + attacker.bottom) / 2;
                 const dx = centerX - (player.left + player.right) / 2;
@@ -335,7 +343,7 @@ export class CombatText {
                 else if (player.bottom + p.height + 20 <= h) y = player.bottom + 12;
                 else if (player.left >= p.width + 20) x = player.left - p.width - 12;
                 else if (player.right + p.width + 20 <= w) x = player.right + 12;
-                else {p.node.hidden = true; continue;}
+                else {setHudHidden(p.node, true); continue;}
                 y = Math.max(8, y);
             }
             // Enemy feedback yields to opaque furniture rather than covering vital copy.
@@ -362,7 +370,8 @@ export class CombatText {
                 if (occupied) continue;
                 placed = true; break;
             }
-            if (!placed) {p.node.hidden=true;continue;}
+            setHudHidden(p.node, !placed);
+            if (!placed) continue;
             p.placed = true; p.placedX = x; p.placedY = y;
             p.node.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
             p.node.style.opacity = String(Math.min(1, p.life / .2));
