@@ -1,7 +1,7 @@
 import {roomPracticalBounds,roomPracticalMap} from './BakedRoomPracticals';
 import {arenaReceiver,arenaReceiverColor,arenaDeckResponse} from './ArenaKey';
 import { castColor, castField } from './CastPulse';
-import { Color, MeshStandardMaterial, ShaderChunk, Vector4 } from 'three';
+import { Color, type IUniform, MeshStandardMaterial, ShaderChunk, Vector4 } from 'three';
 import { MARINE_FLOOR_GLOW, MARINE_FLOOR_GLOW_COLOR, ROOM_VALUE_EXIT, ROOM_VALUE_FIELD, ROOM_LANDMARK, ROOM_LANDMARK_COLOR, ROOM_LANDMARK_GAINS, ROOM_LANDMARK_TRIM } from './RoomValueStandard';
 
 const blackout={value:0};
@@ -131,6 +131,19 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer);
     shader.uniforms??={};
+    // Three refreshes the lights on program and camera changes, but by
+    // default flattens their matrix arrays again for every material. Keep
+    // value writable so the renderer can still bind each view's light state.
+    const lights = shader.uniforms.directionalLights as IUniform & {needsUpdate?: boolean};
+    for (const name of ['directionalShadowMatrix', 'spotLightMatrix', 'pointShadowMatrix']) {
+      const uniform = shader.uniforms[name];
+      if (!lights || !uniform) continue;
+      const matrices = {
+        value: uniform.value,
+        get needsUpdate() { return lights.needsUpdate; },
+      };
+      shader.uniforms[name] = matrices;
+    }
     Object.assign(shader.uniforms,{roomPracticalBounds,roomPracticalMap,arenaDeckResponse});
     shader.uniforms.arenaReceiver=arenaReceiver;shader.uniforms.arenaReceiverColor=arenaReceiverColor;const rv=valueUniforms(material);shader.uniforms.roomCastField=castField;shader.uniforms.roomCastColor=castColor;shader.uniforms.roomBlackout=blackout;shader.uniforms.roomValue=rv.value;shader.uniforms.roomValueTint=rv.tint;shader.uniforms.roomMarineGlow=MARINE_FLOOR_GLOW;shader.uniforms.roomMarineGlowColor=MARINE_FLOOR_GLOW_COLOR;ROOM_VALUE_FIELD.forEach((pool,index)=>{shader.uniforms[`roomValuePool${index}`]=pool;});shader.uniforms.roomLandmark=ROOM_LANDMARK;shader.uniforms.roomLandmarkColor=ROOM_LANDMARK_COLOR;shader.uniforms.roomLandmarkGains=ROOM_LANDMARK_GAINS;shader.uniforms.roomValueExit=ROOM_VALUE_EXIT;shader.uniforms.roomDiffuseEnvironmentGain=environmentGain!;shader.uniforms.roomPracticalShadowFill=shadowFill!;shader.uniforms.roomPracticalNearField=nearField;shader.uniforms.roomShadowReadability=bounce!;shader.uniforms.surfacePaint=surfacePaint;shader.uniforms.roomLandmarkTrim=ROOM_LANDMARK_TRIM;
     const actorSurface = shader.fragmentShader.includes('uniform float actorStageLight;');
