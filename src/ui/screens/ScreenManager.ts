@@ -1,3 +1,4 @@
+import {EXPEDITION_BOONS} from '../../game/difficulty';
 import {HeadquartersStore, HQ_KEY, equipped, launchName, restored} from '../headquarters/progress';
 import {HeadquartersScreen, headquartersButton} from '../headquarters/screen';
 import {blueprint} from '../headquarters/archives';
@@ -110,7 +111,13 @@ export function createScreens(context: ScreenContext) {
           <span>${unlocked?icon(tactical)+ABILITY_CATALOG[tactical].name:`${icon('lock')}<span class="sr-only">Locked. Cards taken </span>${count} / ${LIAISON_THRESHOLD}`}</span></button>`;
       }).join('')}</div><p role="status">${info}</p></section>`;
   };
-  const difficultyCards = () => `<section class="panel difficulty-panel" aria-labelledby="difficulty-title"><span class="eyebrow">New expedition</span><h2 id="difficulty-title">Choose difficulty</h2><div class="difficulty-cards">${modes.map((mode,index)=>`<button id="difficulty-${mode}" data-difficulty="${mode}" aria-pressed="${selectedDifficulty===mode}">${missionBadge(index)}<b>${['Story','Standard','Veteran'][index]}</b><span>${['More healing and gentler attacks.','Balanced combat and recovery.','Fiercer attacks, less recovery time.'][index]}</span></button>`).join('')}</div>${liaisonCards()}${restored(headquarters.store.data)?`<button class="hq-profile" id="headquarters">${icon('ship')}<b>Headquarters</b> ${launchName(launch())}<span>Change ${icon('arrow')}</span></button>`:''}<div class="difficulty-actions"><button id="difficulty-back" class="quiet"><kbd>Esc</kbd> Back</button><button id="difficulty-begin" class="primary">Begin expedition ${icon('arrow','screen-arrow')}</button></div></section>`;
+  const difficultySummary = (mode: typeof modes[number]) => {
+    if (mode === 'story') return 'Gentler attacks and more healing. Boons stack at full damage.';
+    const pressure = mode === 'veteran' ? 'Faster enemies and less armor.' : 'Balanced combat and recovery.';
+    const percent = Math.round(EXPEDITION_BOONS[mode].overlapDamage * 100);
+    return `${pressure} Extra hits from overlapping boons deal ${percent}% damage.`;
+  };
+  const difficultyCards = () => `<section class="panel difficulty-panel" aria-labelledby="difficulty-title"><span class="eyebrow">New expedition</span><h2 id="difficulty-title">Choose difficulty</h2><div class="difficulty-cards">${modes.map((mode,index)=>`<button id="difficulty-${mode}" data-difficulty="${mode}" aria-pressed="${selectedDifficulty===mode}">${missionBadge(index)}<b>${['Story','Standard','Veteran'][index]}</b><span>${difficultySummary(mode)}</span></button>`).join('')}</div>${liaisonCards()}${restored(headquarters.store.data)?`<button class="hq-profile" id="headquarters">${icon('ship')}<b>Headquarters</b> ${launchName(launch())}<span>Change ${icon('arrow')}</span></button>`:''}<div class="difficulty-actions"><button id="difficulty-back" class="quiet"><kbd>Esc</kbd> Back</button><button id="difficulty-begin" class="primary">Begin expedition ${icon('arrow','screen-arrow')}</button></div></section>`;
   let settingsOpen = false;
   let creditsOpen = false;
   let controlsOpen = false;

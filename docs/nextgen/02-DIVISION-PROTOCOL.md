@@ -635,6 +635,18 @@ An Overclock Module only offers a boon whose next level changes at least one num
 boon already at its cap (Experimental Static Step's stun, for example) is never a target, and the
 Module signal needs three targets that gain. The card leads with the number that moves.
 
+## Overlapping boon damage
+
+In a current Expedition, the first triggered boon hit on an enemy starts a one-second window
+on that enemy’s clock. Before armor, the strongest hit counts in full and the rest count at
+60% on Standard or 30% on Veteran. For example, hits of 10 and 40 deal 46 combined on
+Standard and 43 on Veteran in either order. Further hits do not extend the window.
+
+The simulation uses the damage source, so a reaction counts even when it has no named card.
+Weapon hits, active ability hits and status ticks bypass the overlap rule. Damage and kills
+from boons and status effects earn half the usual Overdrive charge on Standard and a quarter
+on Veteran. Story difficulty and Infinite keep full stacking and charge.
+
 ## Run flow
 
 1. **Starting Cache**: one Tactical ability from each of three Divisions. With a Liaison (see

@@ -83,6 +83,9 @@ Choose **one** support option for new Expeditions and switch it freely. **Contin
 <summary><strong>Field notes</strong> · Waves, supplies and saves</summary>
 
 - Expedition waves can overlap. The counter tracks the whole room, so watch the hatches while you finish off a group. In Awakening Bay, circle the recovery trolley to split the pack.
+- When several boons hit the same enemy within a second, the strongest hit counts in full. The others deal 60% damage on Standard and 30% on Veteran. Story keeps every hit at full strength.
+- On Standard, boon and status damage and kills earn half the usual Overdrive charge. On Veteran they earn a quarter. Direct hits with weapons and active abilities still earn full charge.
+- From room 5, every five swarm crawlers you kill restore 2 armor on Standard and Veteran, up to 16 per room. On Veteran that drops to 1 armor per five kills and 6 per room from room 11. Watch for elites that resist freezes and launches in the final six rooms.
 - Infinite changes attack patterns every 45 seconds. Follow the gold arrow to a timed supply drop for a grenade and a shard sweep. Reserves are unlimited. You still have to reload.
 - Each Infinite level earns a draft or service stop. Extra XP carries over. After the last stop, the late rewards repeat and you keep your build.
 - Expedition checkpoints include pending rewards when browser storage is available. **Continue** restores the last checkpoint. Death clears it. Leaving Infinite ends that run and keeps your Expedition checkpoint safe. Your best survival time is stored on this device.
