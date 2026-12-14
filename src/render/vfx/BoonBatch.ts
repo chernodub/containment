@@ -1,3 +1,4 @@
+import { gravityWellShader } from './GravityWellShader';
 import { fractureTexture } from './BoonFracture';
 import * as T from 'three';
 import { bindPriorityMask } from '../abilities/PriorityMask';
@@ -17,6 +18,7 @@ export const enum Cut {
   Vortex,
   Glacier,
   Fault,
+  Infall,
 }
 const capacity = 768;
 const stride = 16;
@@ -55,6 +57,7 @@ uniform sampler2D fractures;
 float edge(float x,float at,float softness){
  return 1.-smoothstep(at-softness,at+softness,x);
 }
+${gravityWellShader}
 void main(){
  float kind=shape.x, phase=shape.y;
  float a=ink.a, d=length(p);
@@ -142,15 +145,10 @@ void main(){
    float angle=atan(p.y,p.x);
    float rim=edge(d,.91,.09);
    if(kind<10.5){
-     // An opaque pupil, gravitationally lensed hot rim and trailing accretion arms.
-     float core=edge(d,.335,.014);
-     float band=edge(abs(d-.365),.025,.042);
-     float streak=sin(3.*angle+11.*d+phase);
-     float dust=texture2D(fractures,vec2(.55*d,.12*streak)).b;
-     float disk=pow(.5+.5*streak,4.)*(.45+dust)*edge(d,.65,.34);
-     a*=rim*max(core,band+disk);
-     c=mix(c*(1.+disk)+vec3(1.,.75,.41)*band,vec3(.002,.003,.009),core);
-     cover=.4+.6*core;
+     vec4 lens=gravityLens(p,phase);
+     c=lens.rgb;
+     a*=rim;
+     cover=min(1.,lens.a);
    }else if(kind<11.5){
      // Hot hooked leading edges and broken, cooling tails. Leave the eye clear.
      float swirl=angle*3.-d*8.+phase;
@@ -171,12 +169,17 @@ void main(){
      float ice=texture2D(fractures,p*.84).r;
      a*=max(lip,(stem+.65*vein+edge(ice,.036,.03)*.39)*edge(hex,.8,.02)*smoothstep(.15,.55,d));
      c+=vec3(.53,.71,.83)*(lip+stem);
-   }else{
+   }else if(kind<13.5){
      float cell=fract(angle*1.90986+.5);
      float serration=abs(cell-.5);
      float wedge=edge(abs(d-.78+serration*.54),.038,.023);
      a*=rim*(wedge*step(.23,cell)*step(cell,.77)+.6*edge(abs(d-.84),.014,.01));
      c+=vec3(.7,.47,.29)*wedge;
+   }else{
+     vec4 wake=gravityWake(d,angle,phase);
+     c=wake.rgb;
+     cover=wake.a;
+     a*=rim;
    }
  }
  if(a<.004)discard;

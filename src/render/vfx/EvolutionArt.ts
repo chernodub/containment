@@ -1,5 +1,5 @@
 import type { Form } from '../../game/roguelike/evolutions';
-import { Color } from 'three';
+import { Color, MathUtils } from 'three';
 import type { DepthGame, GameEffect } from '../../DepthGame';
 import type { Signature, SignatureSink } from '../../game/roguelike/EvolutionRuntime';
 import { UNIT } from '../abilities/types';
@@ -201,6 +201,47 @@ export class EvolutionArt {
       }
     }
   };
+  private gravity({ kind, x, z, r, age, life }: Stroke, t: number) {
+    const q = this.q, calm = this.calm, release = kind === 'collapse';
+    const turn = calm ? 0.16 : 1;
+    const spin = turn * (age * 1.65 + t ** 3 * 0.42);
+    const open = MathUtils.smoothstep(age, 0, 0.075);
+    const close = MathUtils.smoothstep(life - age, 0, 0.11);
+    const spread = 1 - (calm ? 0.25 : 1) * (1 - t) ** 4;
+    const tilt = 0.24;
+    if (release) {
+      // The disk pinches into one hot seam. Only the pressure wave travels out.
+      const flash = (calm ? 0.35 : 1) * Math.max(0, 1 - age / 0.16) ** 2;
+      q.deck(Cut.Shock, x, z, r * (0.18 + 0.94 * spread), amber, 1 - t * t, 3 * t * turn);
+      q.card(Cut.Glow, x, r * 0.18, z, r * 0.51, r * 0.51, hot, flash);
+      q.card(Cut.Glow, x, r * 0.18, z, r * 0.94, r * 0.1, white, flash, tilt);
+    } else {
+      q.deck(Cut.Infall, x, z, r, amber, (0.52 + 0.48 * open) * close, spin);
+    }
+
+    // Stagger the embers so individual heads accelerate ahead of their tails.
+    const count = this.low || calm ? 6 : 16;
+    for (let i = 0; i < count; i++) {
+      const k = (i * 0.394 + i * i * 0.031) % 1;
+      const travel = (age * 1.9 * turn + k) % 1;
+      const alpha = release ? (1 - t) ** 2 : Math.sin(travel * Math.PI) * close;
+      const d = r * (release ? (0.6 + 0.39 * k) * spread : 1 - 0.74 * travel ** 1.5);
+      const a = i * 2.4 - (release ? 0 : travel * (2.1 + (i % 3) * 0.52));
+      const tail = a + (release ? 0.06 : 0.1 + 0.16 * travel) * turn;
+      const back = d * (release ? 0.65 + 0.28 * k : 1.09);
+      const h = 0.1 + (release ? (1 - spread) : travel) * (0.2 + k * 0.48);
+      q.line(
+        x + Math.cos(tail) * back, h, z + Math.sin(tail) * back,
+        x + Math.cos(a) * d, h, z + Math.sin(a) * d,
+        0.038 + k * 0.044, i % 4 ? amber : white, alpha, 1,
+      );
+    }
+    if (!release) {
+      const size = r * 0.82 * (calm ? 0.92 : (0.42 + 0.58 * open) * (0.12 + 0.88 * close));
+      q.card(Cut.Lens, x, r * 0.225, z, size, size * 0.5, amber, calm ? open * close : 1, tilt, spin);
+    }
+  }
+
   private draw(s: Stroke) {
     const { x, z, u, v, kind, r } = s,
       q = this.q,
@@ -277,25 +318,8 @@ export class EvolutionArt {
       q.card(Cut.Glow, u, 0.62, v, 0.91, 0.91, c, 0.67 * fade);
       return;
     }
-    if (kind === 'well') {
-      q.deck(Cut.Lens, x, z, r, amber, 0.86, phase * 1.35);
-      q.card(Cut.Lens, x, 0.36, z, r * 0.57, r * 0.25, white, 0.95, -0.22, phase);
-      for (let i = 0; i < (this.low ? 4 : 9); i++) {
-        const a = i * 2.4 - turn * t * 4,
-          d = r * (1 - 0.74 * t);
-        q.line(
-          x + Math.cos(a + 0.39) * d,
-          0.2,
-          z + Math.sin(a + 0.39) * d,
-          x + Math.cos(a) * d * 0.73,
-          0.38,
-          z + Math.sin(a) * d * 0.73,
-          0.093,
-          amber,
-          fade,
-          1,
-        );
-      }
+    if (kind === 'well' || kind === 'collapse') {
+      this.gravity(s, t);
       return;
     }
     if (kind === 'meteor' || kind === 'thunder') {

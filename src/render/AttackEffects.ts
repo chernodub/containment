@@ -321,7 +321,7 @@ export class AttackEffects {
  }
  private lookPalette():LookPalette|null{const w=this.look.weapon;return w?LOOK_PALETTES[w.core]:null;}
  /** Frost burst, ember scatter, arc snap or shock ring where a player round lands. Bounded per frame. */
- private lookImpact(p:T.Vector3,angle:number,heavy:boolean){
+ private lookImpact(p:T.Vector3,angle:number,heavy:boolean,form:GameEffect['form']){
   const w=this.look.weapon;if(!w||this.lookBursts>=(this.options.tier==='low'?3:8))return;this.lookBursts++;
   const pal=LOOK_PALETTES[w.core],tail=LOOK_PALETTES[w.trail],low=this.options.tier==='low',calm=this.options.reducedMotion?.5:1,n=(low?3:heavy?7:5);
   const back=angle+Math.PI;
@@ -340,7 +340,8 @@ export class AttackEffects {
     this.particle(this.glow,EFFECT_LIMITS.glow,p,pal.core,.36,.08);
     break;}
    default:{
-    this.pulse(p,pal.tracer,heavy?1.0:.78,.3);
+    // Gravity's own horizon replaces the flat impact ring over its center.
+    if(form!=='Gravity')this.pulse(p,pal.tracer,heavy?1.0:.78,.3);
     for(let i=0;i<(low?2:4);i++){const a=back+(i-1.5)*.7;this.forward.set(Math.cos(a)*3.2*calm,(.8+i%2*.5)*calm,Math.sin(a)*3.2*calm);this.particle(this.glow,EFFECT_LIMITS.glow,p,i%2?pal.core:pal.spark,.14,.22,this.forward,6);}
    }
   }
@@ -570,7 +571,7 @@ export class AttackEffects {
     case 'cryo':for(let i=0;i<(low?2:4);i++){const v=forward.clone().multiplyScalar(.9+Math.random()*1.2).addScaledVector(right,(Math.random()-.5)*1.6);v.y=.5+Math.random()*.7;this.particle(this.glow,EFFECT_LIMITS.glow,p,i%2?pal.core:pal.tracer,.1,.38,v.multiplyScalar(calm),3.2);}break;
     case 'pyro':for(let i=0;i<(low?2:4);i++){const v=forward.clone().multiplyScalar(1.4+Math.random()*2).addScaledVector(right,(Math.random()-.5)*1.4);v.y=.9+Math.random()*1.1;this.particle(this.glow,EFFECT_LIMITS.glow,p,i%2?pal.core:pal.tracer,.09,.45+Math.random()*.15,v.multiplyScalar(calm),2.4);}break;
     case 'arc':this.boons.spark(p,this.lookV.copy(p).addScaledVector(forward,.55+Math.random()*.2).addScaledVector(right,(Math.random()-.5)*.35));break;
-    default:this.pulse(p,pal.tracer,id==='shotgun'||id==='rocket'?.9:.66,.24,angle);
+    default:if(form!=='Gravity')this.pulse(p,pal.tracer,id==='shotgun'||id==='rocket'?.9:.66,.24,angle);
    }
   }
  }
@@ -589,7 +590,7 @@ export class AttackEffects {
   const tint=e.plateBroken?0xb7faff:plate?0x77c9ff:bolt?0x62eeff:e.lethal?0xffbe54:0xff974d;
   const back=angle+Math.PI;
   const look=!plate&&this.lookPalette();
-  if(look)this.lookImpact(p,angle,!!big);
+  if(look)this.lookImpact(p,angle,!!big,e.form);
   if(e.exposedHit)this.pulse(p,0xffd28a,.29,1);
   this.flash(p,tint,big?2.15:1.15,big?2.35:1.65,.095,1);
   this.particle(this.glow,EFFECT_LIMITS.glow,p,tint,.64*size,e.plateBroken?.16:.105);
