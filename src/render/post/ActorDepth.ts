@@ -1,6 +1,6 @@
 import { AlwaysStencilFunc, FrontSide, LessEqualDepth, MeshStandardMaterial, Object3D, ShaderMaterial, SkinnedMesh,
   type Camera, type IUniform, type Material, type RenderTarget, type Scene, type WebGLRenderer } from 'three';
-import { actorSkinBase } from '../ActorSkinning';
+import { actorSkinPosition } from '../ActorSkinning';
 
 // Only the authored finish has a known skinning path and a single coverage
 // control. Its dissolve uniform follows the actor through death and pool reuse.
@@ -21,9 +21,8 @@ export function prepareActorDepth(target: RenderTarget): () => void {
       #include <common>
       #include <skinning_pars_vertex>
       void main() {
-        ${actorSkinBase}
         #include <begin_vertex>
-        #include <skinning_vertex>
+        ${actorSkinPosition}
         #include <project_vertex>
       }
     `,
