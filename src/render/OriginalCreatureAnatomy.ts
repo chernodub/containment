@@ -1,3 +1,4 @@
+import {cutGeometry, prepareAnatomy, linkFrostAnatomy} from './damage/BroodAnatomy';
 import * as T from 'three';
 import {fitSkinBounds, prepareSkinBounds} from './ActorSkeletonScheduling';
 import {wardenMawSpill} from './WardenMawSpill';
@@ -133,6 +134,7 @@ export function prepareOriginalCreature(root: T.Object3D): boolean {
     const authoredShape = materials.some(material => material.userData.authoredActorFinish);
     if (!rank || (!authoredShape && !materials.some(material => material.userData.k11Original))) return;
     found = true;
+    if (authoredShape) prepareAnatomy(object, object.name.split('-')[1]);
     prepareSkinBounds(object.geometry);
     prepareEmissionRegions(object, rank, authoredShape);
     if(!authoredShape && object.userData.k11Family!=='brute')prepareBroodInk(object.geometry);
@@ -167,7 +169,7 @@ function select(skin: CreatureSkin, rank: Rank, force = false): void {
   const resolved = skin.variants[rank] ? rank : rank === 'boss' && skin.variants.elite ? 'elite' : 'base';
   if (!force && resolved === skin.rank) return;
   skin.rank = resolved;
-  skin.mesh.geometry = skin.variants[resolved]!;
+  skin.mesh.geometry = cutGeometry(skin.mesh, skin.variants[resolved]!);
   skin.root.updateMatrixWorld(true);
   // Use the same deformed vertices and accumulation as Three. Rank changes
   // and pool resets reuse each bone transform across the full skin.
@@ -287,6 +289,7 @@ export function originalCreatureFrost(root: T.Group, family: string) {
     frost.use();
     const geometry = skin.mesh.geometry;
     geometry.userData.sharedAsset = true;
+    linkFrostAnatomy(original, geometry);
     frostGeometry.set(original, geometry);
   }
   skin.mesh.userData.geometryVariants = [...new Set([
@@ -295,8 +298,8 @@ export function originalCreatureFrost(root: T.Group, family: string) {
   ])];
   skin.mesh.geometry = skin.variants[skin.rank]!;
   return {
-    use() { skin.mesh.geometry = frostGeometry.get(skin.variants[skin.rank]!)!; },
-    reset() { skin.mesh.geometry = skin.variants[skin.rank]!; },
+    use() { skin.mesh.geometry = cutGeometry(skin.mesh, frostGeometry.get(skin.variants[skin.rank]!)!); },
+    reset() { skin.mesh.geometry = cutGeometry(skin.mesh, skin.variants[skin.rank]!); },
   };
 }
 

@@ -76,6 +76,7 @@ export class AuthoredEnemyMotion {
     private previous: number | undefined;
     private age = 0;
     private runSeconds = 0;
+    stridePhase?: number;
     private hitAge = 10;
     private hitDirection = 0;
     private facing = 0;
@@ -209,6 +210,7 @@ export class AuthoredEnemyMotion {
         const dt = this.previous === undefined ? 0 : T.MathUtils.clamp(time - this.previous, 0, .05);
         this.previous = time;
         this.facing = aim;
+        this.stridePhase = undefined;
         if (frozen) return true;
         this.age += dt;
         // Accumulate distance at the current speed. Multiplying the entire
@@ -308,6 +310,7 @@ export class AuthoredEnemyMotion {
         const seconds = name === this.rankTake('m10-run') ? this.runSeconds : name === this.waitingClip ? this.age : time * (moving > .3 ? speed : 1);
         const offset = name === this.rankTake('m10-run') || name === this.waitingClip ? this.waitOffset : 0;
         const cycle = (seconds / duration + offset) % 1;
+        if (name === this.rankTake('m10-run')) this.stridePhase = cycle;
         return this.player.sample(name, cycle, dt, .08, name === 'm10-shocked' || name === 'm10-burning' ? this.feedback : 1);
     }
     private clearReaction(): void {

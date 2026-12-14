@@ -1,4 +1,5 @@
 import {actorLODGeometry} from './ActorLOD';
+import {intactGeometry} from './damage/BroodAnatomy';
 import * as T from 'three';
 
 /** Retire old-generation GL listeners while the context is lost, retaining CPU assets. */
@@ -13,8 +14,10 @@ export class ContextResources {
   track(root:T.Object3D):void {
     root.traverse(object=>{
       if(!(object instanceof T.Mesh))return;
-      this.geometry(object.geometry);
-      const lod=actorLODGeometry(object.geometry);if(lod)this.geometry(lod);
+      // The parent skin owns its cut index buffers. Include inactive ranks,
+      // frost and their LODs, even if a different skin was drawn at loss.
+      this.trackSkin(intactGeometry(object.geometry));
+      for(const variant of object.userData.geometryVariants??[])this.trackSkin(variant);
       for(const material of Array.isArray(object.material)?object.material:[object.material])this.material(material);
       if(object instanceof T.InstancedMesh){
         this.instances.add(object);
@@ -44,6 +47,10 @@ export class ContextResources {
     for(const texture of this.textures)texture.dispose();
   }
 
+  private trackSkin(geometry:T.BufferGeometry){
+    this.geometry(geometry);
+    const lod=actorLODGeometry(geometry);if(lod)this.geometry(lod);
+  }
   private geometry(resource:T.BufferGeometry){
     this.geometries.add(resource);
     if(this.observed.has(resource))return;

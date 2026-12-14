@@ -58,11 +58,12 @@ export class MarineActionMotion {
 }
 
 /** Direction is taken from the existing damage receipt; never from visual overlap. */
-export function actorImpact(model: ActorModel | undefined, effect: GameEffect) {
+export function actorImpact(model: ActorModel | undefined, effect: GameEffect, x?: number, z?: number) {
   if (!model) return;
   const direction = effect.sourceX !== undefined && effect.sourceY !== undefined
     ? Math.atan2(effect.y - effect.sourceY, effect.x - effect.sourceX)
     : effect.angle ?? Math.PI / 2 - (model.root?.rotation.y ?? Math.PI / 2);
+  model.damage?.impact(effect, direction, x, z);
   const decisive = effect.plateBroken || effect.precision || effect.exposedHit || effect.pierced === 'carry';
   const base = effect.weapon === 'pistol' ? .55 : effect.weapon === 'rifle' ? .47
     : effect.weapon === 'shotgun' ? Math.min(.95,.44+.1*(effect.pellets??1)) : effect.weapon === 'plasma' ? .65

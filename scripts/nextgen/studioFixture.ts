@@ -25,7 +25,7 @@ type Subject = Mark & (
   {kind:'marine'; rig:RigId; weapon:WeaponId; pose?:string; frame?:number; reload?:number; ghost?:boolean;
     /** Key-art options: aim pitch in radians, the authored portrait clip, and seconds of idle before the still. */
     aimPitch?:number; portraitClip?:boolean; settle?:number}
-  | {kind:'enemy'; family:StandardEnemyId|'queen'; elite?:boolean; champion?:'warden'|'matron'; pose?:'idle'|'walk'|'attack'|'melee'|'windup'|'spit'|'ram-load'|'charge'|'stun'|'hit'|'frozen'; frame?:number; settleFrames?:number; poseFrames?:number; burning?:boolean; poisoned?:boolean; shocked?:boolean}
+  | {kind:'enemy'; family:StandardEnemyId|'queen'; elite?:boolean; champion?:'warden'|'matron'; pose?:'idle'|'walk'|'attack'|'melee'|'windup'|'spit'|'ram-load'|'charge'|'stun'|'hit'|'frozen'; frame?:number; settleFrames?:number; poseFrames?:number; injury?:{healthFraction:number;armorFraction?:number}; burning?:boolean; poisoned?:boolean; shocked?:boolean}
   | {kind:'pod'; swollen?:boolean; hatchRemainingMs?:number}
   | {kind:'acid-pool'; radius:number}
   | {kind:'ordnance'; weapon:'plasma'|'rocket'|'acid'; from:[number,number,number]}
@@ -182,6 +182,10 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
           actor.reset?.(); actor.setMotionSeed?.(1729); actor.setThreat?.(0,null,subject.champion,1);
           const lead=subject.settleFrames??90;
           for(let tick=0;tick<lead;tick++)actor.animate(tick/60,0,subject.aim??-2);
+          if(subject.injury){
+            const {healthFraction,armorFraction=1}=subject.injury;
+            actor.damage?.update({id:1729,health:healthFraction,maxHealth:1,armor:armorFraction,maxArmor:1,exposedMs:0});
+          }
           if(subject.pose==='attack'||subject.pose==='melee'||subject.pose==='windup'){
             const shape=subject.family==='queen'?undefined:MELEE_ATTACKS[subject.family]?.shape;
             actor.setAttackState?.(subject.pose==='windup'?'windup':'strike',subject.frame??.45,subject.aim??-2,shape);

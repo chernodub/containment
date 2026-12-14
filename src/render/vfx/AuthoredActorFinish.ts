@@ -1,3 +1,4 @@
+import { woundFinish } from '../damage/WoundFinish';
 import type { IUniform, MeshStandardMaterial } from 'three';
 import { skinActorVertices } from '../ActorSkinning';
 import { registerActorDepth } from '../post/ActorDepth';
@@ -30,6 +31,7 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
     shader.vertexShader = 'invariant gl_Position;\nvarying vec3 finishPosition;\n' + skinActorVertices(shader.vertexShader)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nfinishPosition = position;');
     shader.fragmentShader = `
+      ${uniforms.broodWounds ? 'uniform vec4 woundSite, broodWounds;' : ''}
       uniform float actorStageLight;
       uniform float actorFlash;
       uniform float actorFlashIntensity;
@@ -49,6 +51,7 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
         if (ash < actorDissolve) discard;
       }
       float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.);
+      ${uniforms.broodWounds ? woundFinish : ''}
       if (actorColdState > .5) {
         float frost = actorColdState > 1.5 ? .55 : .22;
         float light = dot(outgoingLight, vec3(.2126,.7152,.0722));
@@ -75,5 +78,5 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
       }
       #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => key + ':authored-actor-finish-v3';
+  material.customProgramCacheKey = () => key + (uniforms.broodWounds ? ':brood-wounds-v1' : ':authored-actor-finish-v3');
 }

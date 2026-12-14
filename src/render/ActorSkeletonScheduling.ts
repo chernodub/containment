@@ -1,3 +1,4 @@
+import {intactGeometry, retainedVertices} from './damage/BroodAnatomy';
 import * as T from 'three';
 import {isAnatomicalBone} from './motion/AnatomicalFrost';
 
@@ -19,6 +20,9 @@ const weightedByGeometry=new WeakMap<T.BufferGeometry,WeightedSlots>();
 const version=(attribute:Attribute)=>attribute instanceof T.InterleavedBufferAttribute?attribute.data.version:attribute.version;
 
 function skinLayout(geometry:T.BufferGeometry):WeightedSlots|undefined {
+ // A cut only swaps the index. Keep the full set of weighted slots seeded
+ // and reuse its prepared palette instead of scanning the skin on impact.
+ geometry=intactGeometry(geometry);
  const indices=geometry.getAttribute('skinIndex'),weights=geometry.getAttribute('skinWeight');
  if(!indices||!weights)return;
  const indexVersion=version(indices),weightVersion=version(weights),cached=weightedByGeometry.get(geometry);
@@ -86,6 +90,8 @@ export function prepareSkinBounds(geometry: T.BufferGeometry): void {
 
 /** Modified buffers, procedural overlays and other unprepared geometry use every vertex. */
 export function skinBoundsVertices(geometry: T.BufferGeometry): Uint32Array | undefined {
+ const retained = retainedVertices(geometry);
+ if (retained) return retained;
  const bounds = skinLayout(geometry)?.bounds;
  if (bounds && bounds.positions === geometry.getAttribute('position') && bounds.version === bounds.positions.version &&
      !geometry.hasAttribute('identityRole')) return bounds.vertices;
