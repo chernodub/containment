@@ -11,55 +11,55 @@ import {infiniteDeck} from './InfiniteDeck';
 // steel intact, darker inks absorb light and lighter pigments pick up fill.
 type Scheme = {
   legend:string; at:[number,number]; ink:string; lamp:string;
-  runs:string[]; dial?:[number,number,number]; windows?:[number,number,number,number];
+  runs:string[]; dial?:[number,number,number];
 };
 const plans:Record<StoryTemplateId,Scheme>={
   'awakening-bay':{legend:'THAW',at:[350,316],ink:'#65cbda',lamp:'#60f8ff',
     runs:['M204 478H565L608 521V691L660 743H940L984 699V536L1042 478H1120','M565 478H1042',
       'M608 691L556 743H456L394 805V908L454 968H784L844 908V793L894 743',
       'M984 556L1028 600H1168L1212 644V762L1156 818H908L844 882'],
-    dial:[224,440,107],windows:[62,254,1.15,3]},
+    dial:[224,440,107]},
   'passenger-vault':{legend:'STASIS',at:[215,341],ink:'#69cbb9',lamp:'#83fff0',
     runs:['M54 396H920L962 438H1140','M253 396V644L305 696H932L962 666V438','M600 252V696',
-      'M253 644L172 725V876L242 946H874L962 858V666'],windows:[76,258,1.13,3]},
+      'M253 644L172 725V876L242 946H874L962 858V666']},
   'residential-gallery':{legend:'HAB',at:[349,408],ink:'#edaf72',lamp:'#ffcf7e',
     runs:['M96 204H166L236 274V483L300 515H899L966 480H1408','M236 483V677L285 726H908L966 668V480',
       'M1060 480V244L1116 188H1260L1308 236V724L1260 772H1116L1060 716Z'],
-    windows:[206,116,-.4,4]},
+  },
   'communal-atrium':{legend:'EDEN',at:[320,370],ink:'#afcf85',lamp:'#ffdc8d',
     runs:['M216 488H728Q839 488 900 422L974 348H1148L1220 420H1268','M390 488Q441 488 441 404V294Q441 231 506 231H738Q822 231 852 315L891 429',
       'M390 488Q441 488 441 554V625Q441 718 534 718H856Q932 718 932 642V506Q932 458 891 429'],
-    dial:[579,357,185],windows:[332,161,-.34,6]},
+    dial:[579,357,185]},
   'crew-checkpoint':{legend:'SCREEN',at:[531,387],ink:'#e9ae51',lamp:'#93cfff',
-    runs:['M48 479H620L665 434H1370','M556 479L616 539V665L674 723H953L997 679V479L952 434','M616 479V210L664 162H954L997 205V434'],windows:[300,94,-.25,4]},
+    runs:['M48 479H620L665 434H1370','M556 479L616 539V665L674 723H953L997 679V479L952 434','M616 479V210L664 162H954L997 205V434']},
   armory:{legend:'ISSUE',at:[115,351],ink:'#b7c8df',lamp:'#ffa759',
     runs:['M65 475H196L260 539V605L342 687H851L964 574V525L1014 475H1154','M196 475V305L280 221H330','M1014 475V305L930 221H877','M649 687V445L708 386'],dial:[600,440,300]},
   'freight-hold':{legend:'CARGO',at:[359,372],ink:'#f6b448',lamp:'#ffaf43',
-    runs:['M52 400H194L274 320H871L990 439V674L1037 721H1160','M654 320L591 383V612L651 672H991'],windows:[26,330,1.17,4]},
+    runs:['M52 400H194L274 320H871L990 439V674L1037 721H1160','M654 320L591 383V612L651 672H991']},
   'breached-loading-bay':{legend:'DOCK',at:[166,368],ink:'#f9a464',lamp:'#ff9d4f',
-    runs:['M102 481H296L495 680H876L1026 530H1092','M296 481V261L375 182H525'],windows:[59,399,1.1,3]},
+    runs:['M102 481H296L495 680H876L1026 530H1092','M296 481V261L375 182H525']},
   'relay-racks':{legend:'PATCH',at:[398,406],ink:'#61d7bd',lamp:'#4affda',
     runs:['M56 531H425L485 556H787L847 531H1270','M425 531L485 471V314L595 204H780L847 271V531','M485 556V758L565 838H767L847 758V531']},
   'transmission-chamber':{legend:'UPLINK',at:[453,500],ink:'#8fb6ed',lamp:'#82d9ff',
     runs:['M34 478H265L395 608H854L980 482H1175','M657 608V223H710L764 277H963'],dial:[701,521,225]},
   'diagnostic-gallery':{legend:'SCAN',at:[206,404],ink:'#80cad8',lamp:'#80f0ff',
-    runs:['M36 519H592L655 582H912L982 512H1233','M592 519V394L646 340V162'],windows:[45,323,1.14,4]},
+    runs:['M36 519H592L655 582H912L982 512H1233','M592 519V394L646 340V162']},
   'safety-interlock-station':{legend:'RECORD',at:[317,589],ink:'#eaba73',lamp:'#ffc979',
     runs:['M70 510H442L491 477H808L856 510H1238','M442 510V664L495 717H812L856 673V510'],dial:[647,438,180]},
   'coolant-plant':{legend:'RETURN',at:[304,394],ink:'#63d0bf',lamp:'#58ffe9',
     runs:['M55 510H1302','M468 510V302L557 213H848L941 306V679L856 764H506L468 726Z'],dial:[680,480,239]},
   'service-shaft-landing':{legend:'LIFT',at:[117,319],ink:'#ffc46c',lamp:'#ffb45c',
-    runs:['M58 477H209V208L283 134H1160','M209 477V698L274 763H943L1000 706V189L945 134'],windows:[32,309,1.12,3]},
+    runs:['M58 477H209V208L283 134H1160','M209 477V698L274 763H943L1000 706V189L945 134']},
   'infested-workshop':{legend:'MILL',at:[134,432],ink:'#d9b469',lamp:'#b5ed83',
-    runs:['M48 538H403L493 448H751L923 620H1216','M404 537V666L473 735H788L912 609'],windows:[60,388,1.03,4]},
+    runs:['M48 538H403L493 448H751L923 620H1216','M404 537V666L473 735H788L912 609']},
   'swarm-junction':{legend:'VENT',at:[152,411],ink:'#bfc178',lamp:'#d2eb83',
     runs:['M40 488H429L492 551H989L1052 488H1160','M492 551L570 629V983','M570 551V62'],dial:[605,505,178]},
   'shielding-gate':{legend:'SHIELD',at:[169,384],ink:'#aface9',lamp:'#c7a6ff',
-    runs:['M68 452H259L303 408H534L583 457H1354','M259 452V714L320 775H527L583 719V457','M698 457L823 325H1066L1191 457'],windows:[35,390,1.16,4]},
+    runs:['M68 452H259L303 408H534L583 457H1354','M259 452V714L320 775H527L583 719V457','M698 457L823 325H1066L1191 457']},
   'containment-annulus':{legend:'RING',at:[245,447],ink:'#b2a1e5',lamp:'#c4a0ff',
     runs:['M73 557H404L501 460V345L617 249H1018L1132 363V674L1021 785H614L404 575V557','M1132 557H1404'],dial:[800,520,309]},
   'manual-control-chamber':{legend:'MANUAL',at:[330,465],ink:'#e7b181',lamp:'#ffb36b',
-    runs:['M70 512H495L607 624H779L891 512H1240','M640 623V855'],dial:[640,462,232],windows:[45,407,1.2,3]},
+    runs:['M70 512H495L607 624H779L891 512H1240','M640 623V855'],dial:[640,462,232]},
   'overload-floor':{legend:'CORE',at:[382,457],ink:'#f9a04f',lamp:'#ff842e',
     runs:['M108 568H327L543 784H850L1048 586V409L899 260H390L299 351V540L327 568','M1048 568H1191'],dial:[700,510,266]},
 };
@@ -79,16 +79,16 @@ function castLight(c:Pen,x:number,y:number,rx:number,ry:number,color:string,stre
 
 // Louvered clerestory. Foreshorten each cast pane, soften the far edge,
 // and leave a broken line of dark mullions across the lit approach.
-function skylight(c:Pen,[x,y,angle,count]:NonNullable<Scheme['windows']>,color:string){
+function skylight(c:Pen,[x,y,angle,count]:[number,number,number,number],color:string){
   c.save();c.translate(x,y);c.rotate(-angle);
   const beam=c.createLinearGradient(0,0,0,368);
   beam.addColorStop(0,color+'00');beam.addColorStop(.10,color);
-  beam.addColorStop(.38,color+'90');beam.addColorStop(1,color+'00');
+  beam.addColorStop(.42,color+'c0');beam.addColorStop(1,color+'00');
   for(let i=0;i<count;i++){
     c.fillStyle=beam;
     // The projected jamb loses definition as it recedes across the plates.
     for(let k=0;k<6;k++){
-      c.globalAlpha=.062;
+      c.globalAlpha=.115;
       c.beginPath();c.moveTo(k-3,0);c.lineTo(46-k,0);
       c.lineTo(67-4*k,368);c.lineTo(-20+4*k,368);c.fill();
     }
@@ -222,8 +222,10 @@ export function paintInfiniteTile(c:Pen, tile:InfiniteTile, wear?:InfiniteWear){
     castLight(c,reach-69,-side*17,60,30,ink,.24);
     c.restore();
   }
-  const bank=seed&64?x-315:x+100;
-  skylight(c,[bank,y-250,(seed&128?.36:-.34),2+seed%3],ink);
+  // Keep light clear of a recycled tile's seams. The diagonal leads from
+  // a machine bay towards the aisle without crossing the station label.
+  const west = (seed & 64) !== 0;
+  skylight(c,[west ? x-246 : x+44,y-185,west ? .46 : -.46,2+seed%3],ink);
   if(dial)indexRing(c,[x,y,141],ink);
   const legend=start?'INFINITE':t.name.split(' ').pop()!.toUpperCase();
   station(c,{at:[x,start?y+71:y],legend,ink,lamp:ink,runs:[]},seed%99);
@@ -241,7 +243,7 @@ export function paintInfiniteTile(c:Pen, tile:InfiniteTile, wear?:InfiniteWear){
     const edge=new Path2D();edge.moveTo(cx-22,r.y-7);edge.lineTo(cx+22,r.y-7);
     stroke(c,edge,'#0d1d24',9,.9);
     stroke(c,edge,ink,4,.94);
-    castLight(c,cx,r.y-7,66,42,ink,.36);
+    castLight(c,cx,r.y-7,110,73,ink,.65);
     const apron=new Path2D();
     for(let i=8;i<r.width-12;i+=15){
       apron.moveTo(r.x+i,r.y+r.height+18);
@@ -264,7 +266,7 @@ export function paintInfiniteTile(c:Pen, tile:InfiniteTile, wear?:InfiniteWear){
 
 export function paintDeckIdentity(c:Pen,t:RoomTemplate){
   const scheme=plans[t.id as StoryTemplateId];if(!scheme)return;
-  const {ink,lamp,runs,dial,windows}=scheme;
+  const {ink,lamp,runs,dial}=scheme;
   c.save();clipFightingDeck(c,t);c.globalCompositeOperation='source-over';c.lineJoin='round';
   if(dial)indexRing(c,dial,ink);
   for(const run of runs){
@@ -286,7 +288,6 @@ export function paintDeckIdentity(c:Pen,t:RoomTemplate){
   }
   serviceMarks(c,t.id,ink,lamp);
   paintDeckAftermath(c,t.id);
-  if(windows)skylight(c,windows,lamp);
   for(const p of t.breaches){
     castLight(c,p.x,p.y,72,49,lamp,.24);
     const lip=new Path2D();lip.rect(p.x-27,p.y-22,54,44);

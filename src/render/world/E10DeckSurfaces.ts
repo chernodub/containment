@@ -2,6 +2,7 @@ import * as T from 'three';
 import type { RoomTemplate } from '../../game/roguelike/types';
 import { SHIP_ARCHITECTURE_PLANS } from '../../game/roguelike/shipArchitectureLayouts';
 import { shipEnvironment, SHIP_ENVIRONMENTS } from '../ShipEnvironments';
+import { deckWindow } from '../lighting/DeckWindows';
 import { bakeDeckLighting } from '../lighting/DeckLightBake';
 import { roomValueProfile } from '../lighting/RoomValueStandard';
 import { tileDeckGeometry } from './E10DeckTiles';
@@ -123,16 +124,19 @@ export function shapeDeckLight(material: T.MeshStandardMaterial, t: RoomTemplate
   const arena=new T.Vector2(center.x/32,center.y/32);
   const hull=t.boundary??[{x:0,y:0},{x:t.width,y:t.height}],xs=hull.map(p=>p.x/32),zs=hull.map(p=>p.y/32),minX=Math.min(...xs),minZ=Math.min(...zs);
   const bounds=new T.Vector4(minX,minZ,Math.max(...xs)-minX,Math.max(...zs)-minZ),environment=shipEnvironment(t.id);
-  const keyTint=new T.Color(environment==='habitation'||environment==='cargo'||environment==='engineering'?0xffddad:environment==='maintenance'||environment==='communications'?0xb8e1d8:0xdbe7f4).lerp(new T.Color(0xffffff),.75);
-  const fillTint=new T.Color(environment==='infested'?0xb1a8bf:0xa0b9cb).lerp(new T.Color(0xffffff),.75);
+  const bank = deckWindow(t.id);
+  const windowTint = new T.Color(bank?.light ?? 0xffffff);
+  const fillTint = new T.Color(environment === 'infested' ? 0x9b82c4 : 0x799dd4);
   // LIGHT13 value profile: pools lit, perimeter and hull edges falling to near-black.
   const valueProfile=roomValueProfile(t.id);material.userData.light13Deck=true;
-  const valueFloor=new T.Vector4(valueProfile?.floor.lit??1,valueProfile?.floor.unlit??1,valueProfile?.floor.edge??1,valueProfile?1:0);
-  const valuePerimeter=new T.Vector4(valueProfile?.perimeter.inner??0,valueProfile?.perimeter.outer??1,1,0);// the shared analytic field owns the perimeter
-  const accent=new T.Color(valueProfile?.landmark?.color??0xbfc6c3).lerp(new T.Color(0xc4c7bc),.58);
+  const floor = valueProfile?.floor;
+  // Same affine response for the streamed plates and story decks.
+  const valueFloor = floor ? new T.Vector3(floor.edge, floor.unlit, floor.lit)
+    : new T.Vector3(0, .64 * 1.18, 1.32 * 1.18);
+  const accent = new T.Color(bank?.spill ?? 0xbfc6c3);
   material.onBeforeCompile=(shader,renderer)=>{
     previous.call(material,shader,renderer);
-    shader.uniforms.e10LightBounds={value:bounds};shader.uniforms.e10KeyTint={value:keyTint};shader.uniforms.e10FillTint={value:fillTint};shader.uniforms.e10Arena={value:arena};shader.uniforms.e10AccentTint={value:accent};shader.uniforms.light13Floor={value:valueFloor};shader.uniforms.light13Perimeter={value:valuePerimeter};
+    shader.uniforms.e10LightBounds={value:bounds};shader.uniforms.e10WindowTint={value:windowTint};shader.uniforms.e10FillTint={value:fillTint};shader.uniforms.e10Arena={value:arena};shader.uniforms.e10AccentTint={value:accent};shader.uniforms.light13Floor={value:valueFloor};
     const position=local?'transformed':'(modelMatrix*vec4(transformed,1.0)).xyz';
     const deckVaryings='flat varying float e10SwapUV;varying vec3 e10Position;\n';
     shader.vertexShader='attribute float deckSwapUV;\n'+deckVaryings+shader.vertexShader.replace(
@@ -140,7 +144,7 @@ export function shapeDeckLight(material: T.MeshStandardMaterial, t: RoomTemplate
       e10SwapUV=deckSwapUV;
       e10Position=${position};`);
     shader.fragmentShader='#define E10_TILED_DECK\n'+(local?'':'#define E10_WORLD_DECK\n')+deckVaryings+
-      'uniform vec2 e10Arena;uniform vec4 e10LightBounds;uniform vec3 e10KeyTint;uniform vec3 e10FillTint;uniform vec3 e10AccentTint;uniform vec4 light13Floor;uniform vec4 light13Perimeter;\n'+shader.fragmentShader;
+      'uniform vec2 e10Arena;uniform vec4 e10LightBounds;uniform vec3 e10WindowTint;uniform vec3 e10FillTint;uniform vec3 e10AccentTint;uniform vec3 light13Floor;\n'+shader.fragmentShader;
     // Both texture sets use the same untransformed plate UVs. Alias after
     // declarations so the linker can drop the extra interpolators.
     shader.fragmentShader=shader.fragmentShader.replace('#include <uv_pars_fragment>',`#include <uv_pars_fragment>
@@ -157,17 +161,15 @@ export function shapeDeckLight(material: T.MeshStandardMaterial, t: RoomTemplate
         e10Irradiance=texture2D(lightMap,e10RoomUV);
       #endif
       float e10Pool=e10Irradiance.r;
-      float e10Value=mix(.64,1.32,e10Pool)*mix(.76,1.0,e10Irradiance.g)*1.18;
-      if(light13Floor.w>.5){
-        float light13Outer=smoothstep(light13Perimeter.x,light13Perimeter.y,distance(e10Position.xz,e10Arena));
-        e10Value=mix(light13Floor.z,mix(light13Floor.y,light13Floor.x,e10Pool),e10Irradiance.g)*mix(1.0,light13Perimeter.z,light13Outer*(1.0-e10Pool*.85));
-      }
-      diffuseColor.rgb*=e10Value*mix(e10FillTint,e10KeyTint,e10Pool);
+      float e10Value=mix(light13Floor.x,mix(light13Floor.y,light13Floor.z,e10Pool),e10Irradiance.g);
+      diffuseColor.rgb*=e10Value*mix(e10FillTint,vec3(1.),e10Pool);
       float e10Wet=0.0;
       vec3 e10Bounce=vec3(0.0);
+      vec3 e10Enamel=vec3(.4);
       #ifdef USE_EMISSIVEMAP
         vec4 e10Paint=texture2D(emissiveMap,e10RoomUV);
         e10Wet=1.0-e10Paint.a;
+        e10Enamel=e10Paint.rgb+.085;
         // sRGB #999 is the unpainted deck. Keep the plate normal and
         // lighting under both the painted routes and the window reflections.
         vec3 pigment=e10Paint.rgb-vec3(.31855);
@@ -179,17 +181,19 @@ export function shapeDeckLight(material: T.MeshStandardMaterial, t: RoomTemplate
     shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','// Placed deck wear uses the native sampler in the base-colour path.');
     shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>
-      // Reflected paint is calibrated after the ambient grade. Blackout
-      // kills the window source as well as the ceiling fixtures.
+      // Only the overhead projection takes the key shadow. Reflected paint
+      // and the low worklight retain their colour under the machinery.
+      e10Bounce+=e10AccentTint*e10Irradiance.b*.24;
       #ifdef ROOM_FLOOR_SURFACE
+        #ifdef E10_WORLD_DECK
+        e10Bounce+=e10WindowTint*e10Irradiance.a*roomKeyOcclusion*e10Enamel;
+        #endif
         e10Bounce*=mix(1.0,.13,roomBlackout);
       #endif
-      reflectedLight.indirectDiffuse+=e10Bounce;
-      reflectedLight.indirectDiffuse+=diffuseColor.rgb*(.025+.035*e10Pool);
-      reflectedLight.indirectDiffuse+=e10AccentTint*e10Irradiance.b*.12;
+      reflectedLight.indirectDiffuse+=e10Bounce+diffuseColor.rgb*(.025+.035*e10Pool);
     `);
   };
-  material.customProgramCacheKey=()=>key+':e10-deck-service-plates-v3'+(local?':local':'');material.needsUpdate=true;
+  material.customProgramCacheKey=()=>key+':e10-deck-service-plates-v4'+(local?':local':'');material.needsUpdate=true;
 }
 
 /** Both image resolutions decode during readiness; switching is synchronous. */

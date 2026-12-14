@@ -80,10 +80,19 @@ export function applyRoomMood(world: T.Object3D, environment: ShipEnvironment = 
         const previous=fixtureScales.get(material);const e=material.emissive,peak=Math.max(e.r,e.g,e.b),chroma=peak>0?(peak-Math.min(e.r,e.g,e.b))/peak:0;
         // Recover the unscaled base from our own last write; other owners may have reset it since.
         const base=previous&&material.emissiveIntensity===previous.written?previous.base:material.emissiveIntensity;
+        // An atlas multiplies the white material by coloured lens texels.
+        // Only these masked strips can cross the HDR bloom threshold.
+        const lens=material.userData.originalShipKitFinish && material.emissiveMap && material.name.endsWith('-emissive');
         const scale=valueProfile&&peak>0&&chroma<.45?valueProfile.fixtures:1;
         // Neutral fixtures also take a hard ceiling so a 6–10× panel never out-shouts the marine.
         // Saturated emitters keep their hue but stop blowing out to white (tone-mapped >1.5 reads as a white strip).
-        material.emissiveIntensity=!valueProfile||peak===0?base:scale<1?Math.min(base*scale,.7):Math.min(base,1.5);fixtureScales.set(material,{base,written:material.emissiveIntensity});
+        let written=base;
+        if(valueProfile && peak>0){
+          if(lens)written=Math.min(base*1.65,4.2);
+          else written=scale<1?Math.min(base*scale,.7):Math.min(base,1.5);
+        }
+        material.emissiveIntensity=written;
+        fixtureScales.set(material,{base,written});
       }
       optimizeLocalLights(material,environment==='reactor'?(templateId==='overload-floor'||templateId==='manual-control-chamber'?.22:1):.14,environment==='cargo'||environment==='communications'?.18:.08,Math.max(templateId==='reactor-vault'?.013:templateId==='manual-control-chamber'?.010:surfaceBounce,legacyBounce));
     }
