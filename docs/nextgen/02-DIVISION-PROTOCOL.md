@@ -54,6 +54,8 @@ taking it would change your weapons, dash and Division effects. You still take o
 A Core counts, a Cross-link counts for each of its Divisions, and raising a card's level adds no picks.
 Each weapon follows its strongest compatible Division. Ties use the left-to-right order below.
 Replacing a Core can change a form. Pause and open **Weapons** to check counts and firing rules.
+If you recall a Core from Berth 13, it counts with your Starting Cache pick. You can enter the
+first room with evolved weapons or a paired dash.
 
 | Weapon | Paths in tie order |
 | --- | --- |

@@ -103,8 +103,9 @@ export function recordRunEnd(record:FieldRecord,summary:FieldRunSummary) {
   return {...change,record:next};
 }
 
-export function saveFieldRecord(storage:Pick<Storage,'setItem'>|null|undefined,record:FieldRecord):void {
-  try {storage?.setItem(FIELD_RECORD_KEY,JSON.stringify(record));} catch {}
+export function saveFieldRecord(storage:Pick<Storage,'setItem'>|null|undefined,record:FieldRecord):boolean {
+  if(!storage)return false;
+  try {storage.setItem(FIELD_RECORD_KEY,JSON.stringify(record));return true;} catch {return false;}
 }
 
 const liveStationCards = [

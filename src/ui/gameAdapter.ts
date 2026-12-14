@@ -1,3 +1,5 @@
+import {progressionFor} from '../game/roguelike/progression';
+import {generateRun} from '../game/roguelike/run';
 import {legacyRoomEnvironment} from '../game/roguelike/storyRooms';
 import type {ClosingLesson} from '../game/roguelike/checkpoints';
 export type {ClosingLesson} from '../game/roguelike/checkpoints';
@@ -301,6 +303,15 @@ export function placementPointer(renderer: DepthRenderer, game: DepthGame, x:num
   if(typeof renderer.pointer!=='function') return null;
   const point=aimPointer(renderer,game,x,y);
   return point&&Number.isFinite(point.x)&&Number.isFinite(point.y)?point:null;
+}
+
+export function getHeadquartersReturn(game:DepthGame) {
+  const {run}=game.expedition, infinite=getInfinite(game);
+  const won=game.status==='complete';
+  const completed=infinite?[]:generateRun(run.seed,run.version,run.roomOrder).nodes.filter(node=>run.completedNodeIds.includes(node.id)||won&&node.id===run.currentNodeId);
+  const guardians=completed.flatMap(node=>progressionFor(node).guardianKind??[]);
+  return {kills:getRunStats(game).kills.byFamily,guardians,clears:completed.length,story:!infinite&&run.version===3,
+    won,level:infinite?.level};
 }
 
 /** Nested, immutable simulation statistics drive the debrief. */

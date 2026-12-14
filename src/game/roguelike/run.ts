@@ -1,3 +1,4 @@
+import {isLaunch} from './launch';
 import { STATIONS, isStationId, isDealerEdition, isStationEdition, stationsInEdition, STATION_LINKS, stationCard, isStationCardId, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey } from './stations';
 import {isHandlingId,isModuleDecision,isHandlingForm} from './handlingVariants';
 import {possibleHazardWager} from './hazardWagers';
@@ -187,9 +188,10 @@ function validRunState(value: unknown, ignoreSignalDepth: boolean): value is Run
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
   const keys = Object.keys(record);
-  if (!STATE_KEYS.every(key => Object.hasOwn(record,key)) || keys.some(key=>!STATE_KEYS.includes(key)&&!['runStructure','roomOrder','guardianRoute','weaponLessons','contract','junctions','draftRoll','bonusDraft','bonusDraftReason','bonusDraftCost','wagerRule','hazardPayout','installPrototypeSeen','startingForm','pendingChoice','pendingChoiceForm','pendingModuleDecision','supportDraftFromRoll','moduleDraftFromRoll','handlingDraftFromRoll','service','detour','rerollTokens','finaleRevive','signal','luck','swapped','liaison','stationClaims','recipePin','dealerEdition','followUps','openingCore'].includes(key)))return false;
+  if (!STATE_KEYS.every(key => Object.hasOwn(record,key)) || keys.some(key=>!STATE_KEYS.includes(key)&&!['runStructure','roomOrder','guardianRoute','weaponLessons','contract','junctions','draftRoll','bonusDraft','bonusDraftReason','bonusDraftCost','wagerRule','hazardPayout','installPrototypeSeen','startingForm','pendingChoice','pendingChoiceForm','pendingModuleDecision','supportDraftFromRoll','moduleDraftFromRoll','handlingDraftFromRoll','service','detour','rerollTokens','finaleRevive','signal','luck','swapped','liaison','stationClaims','recipePin','dealerEdition','followUps','openingCore','launch'].includes(key)))return false;
   if(Object.hasOwn(record,'liaison')&&(record.version!==3||!CORE_DIVISION_IDS.some(id=>id===record.liaison)))return false;
   // The repeated Core only shapes the Starting Cache, so no later save carries it.
+  if(Object.hasOwn(record,'launch')&&(record.version!==3||record.phase!=='starting-boon'||!isLaunch(record.launch)))return false;
   if(Object.hasOwn(record,'openingCore')&&(record.version!==3||record.phase!=='starting-boon'||!openingDivision(record.openingCore)))return false;
   if(record.swapped!==undefined){const out=record.swapped;if(record.version!==3||!Array.isArray(out)||!out.length||out.length>32||new Set(out).size!==out.length||!out.every(isDraftableAbility))return false;}
   if(Object.hasOwn(record,'pendingChoiceForm')&&(!isHandlingForm(record.pendingChoiceForm)||

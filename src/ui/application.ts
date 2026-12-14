@@ -203,8 +203,8 @@ export async function bootstrap() {
         const recipePin=goal?.recipe;
         if (resume) {
             if (!game.continueRun()) {screens.continueFailed();syncHud();return;}
-        } else if (retry) {if(!game.retryLoadout(liaison,recipePin,goal?.core))return;}
-        else game.newRun(debugRunSeed(location.search),{liaison,recipePin,openingCore:goal?.core});
+        } else if (retry) {if(!game.retryLoadout(liaison,recipePin,goal?.core,screens.launch))return;}
+        else game.newRun(debugRunSeed(location.search),{liaison,recipePin,openingCore:goal?.core,launch:screens.launch});
         if(!resume){
             const pinned=!!recipePin&&game.expedition.run.recipePin===recipePin;
             game.setRepeatReturnFit(pinned?goal?.fit:undefined);
