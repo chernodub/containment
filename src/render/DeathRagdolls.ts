@@ -106,9 +106,9 @@ function fitSkin(root:T.Object3D,bones:T.Bone[]){
  return fits;
 }
 type BonePose={bone:T.Bone;position:T.Vector3;rotation:T.Quaternion;scale:T.Vector3;auto:boolean};
-type Part={bone:T.Bone;body:RigidBody;bindLinear:T.Matrix4;localAnchor?:T.Vector3};
+type Part={bone:T.Bone;body:RigidBody;bounds:T.Box3;rotation:T.Quaternion;bindLinear:T.Matrix4;localAnchor?:T.Vector3};
 type PoseNode={node:T.Object3D;part:Part|undefined};
-type RagdollRecord={skinFloorCheckAt?:number;model:ActorModel;cue:DeathCue;terminalTime:number;terminalPulse:number;parts:Part[];hierarchy:PoseNode[];joints:ImpulseJoint[];poses:BonePose[];age:number;holdTicks:number;settled:boolean;falling:boolean;fallSpeed:number;support:T.Vector3;supportLift:number;rootPosition:T.Vector3;anchor:T.Vector3;anchorOffset:T.Vector2};
+type RagdollRecord={lowestY?:number;skinFloorCheckAt?:number;model:ActorModel;cue:DeathCue;terminalTime:number;terminalPulse:number;parts:Part[];hierarchy:PoseNode[];joints:ImpulseJoint[];poses:BonePose[];age:number;holdTicks:number;settled:boolean;falling:boolean;fallSpeed:number;support:T.Vector3;supportLift:number;rootPosition:T.Vector3;anchor:T.Vector3;anchorOffset:T.Vector2};
 type AuthoredDeath={id:number;model:ActorModel;family:string;velocity:{x:number;z:number};cue:DeathCue;hold:number;age:number;duration:number;poses:BonePose[];rootPosition:T.Vector3;anchor:T.Vector3};
 type Room=Pick<RoomTemplate,'width'|'height'|'obstacles'|'boundary'|'voids'>;
 
@@ -310,7 +310,7 @@ export class DeathRagdolls {
    // gravity and contacts rather than a canned rotation or independent animation.
    const convulse=skipAuthored?0:cue==='arc'?(parts.length%2?-3.8:3.8):cue==='frost'?(parts.length%2?-2.5:2.5):cue==='burn'?(parts.length%2?-.9:.9):0;
    body.setAngvel({x:velocity.z*scale*posture.torque+convulse,y:0,z:-velocity.x*scale*posture.torque},true);
-   parts.push({bone,body,bindLinear});
+   parts.push({bone,body,bounds,rotation,bindLinear});
   }
   for(const part of cue==='frost'?[]:parts.slice(1)){
    // I13: connected authored creature skins keep anatomical joint offsets.
@@ -478,6 +478,16 @@ export class DeathRagdolls {
   // Stop retained renderer-owned corpses below every static, including real pits.
   if(r.support.y<this.fallLimit){r.falling=false;r.fallSpeed=0;}
  }
+ private readonly deckUp=new T.Vector3();
+ private readonly deckRotation=new T.Quaternion();
+ /** Project the existing fitted boxes onto deck up. The pose already holds
+  * the solved rotations, so this needs no additional Rapier queries. */
+ touchingDeck(id:number){
+  const r=this.records.get(id);
+  if(!r)return this.authored.has(id);
+  const y=r.settled?r.support.y:r.lowestY;
+  return y!==undefined&&y>=-.09&&y<=.065;
+ }
  private apply(r:RagdollRecord){
   // Parent-first world -> local mapping retains imported bind matrices and GPU
   // skinning. Unsimulated bones follow the nearest simulated parent unchanged.
@@ -485,6 +495,7 @@ export class DeathRagdolls {
   // avoids repeatedly walking ancestor chains and entire limb subtrees for
   // worldToLocal/getWorldQuaternion on each simulated part.
   r.model.root.updateWorldMatrix(true,false);
+  let lowestY=Infinity;
   for(const {node,part:p} of r.hierarchy){
    if(p){
     const rotation=p.body.rotation(this.physicsRotation),parent=node.parent!;
@@ -509,7 +520,14 @@ export class DeathRagdolls {
    // Frozen unsimulated bones have matrixAutoUpdate=false, so force their world
    // matrix to follow the already updated parent while retaining their locals.
    node.matrixWorldNeedsUpdate=true;node.updateWorldMatrix(false,false);
+   if(p){
+    const u=this.deckUp.set(0,1,0).applyQuaternion(this.deckRotation.multiplyQuaternions(this.q,p.rotation).invert());
+    const {min,max}=p.bounds;
+    const bottom=node.matrixWorld.elements[13]+u.x*(u.x<0?max.x:min.x)+u.y*(u.y<0?max.y:min.y)+u.z*(u.z<0?max.z:min.z);
+    lowestY=Math.min(lowestY,bottom);
+   }
   }
+  r.lowestY=lowestY;
   const first=r.parts[0].body.translation(this.physicsPosition);
   r.anchor.set(first.x+r.anchorOffset.x,first.y,first.z+r.anchorOffset.y);
  }

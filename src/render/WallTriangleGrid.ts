@@ -3,6 +3,8 @@ import * as T from 'three';
 type Entry={mesh:T.Mesh;matrix:T.Matrix4;geometry:T.BufferGeometry;order:number;active:boolean};
 type Bin={entry:Entry;query:T.Mesh;faces:number[]};
 const CELL=2, EDGE=1e-7;
+// Include the full runout of a wall splash centred at .8 m.
+const LOW=.14,HIGH=1.46;
 const key=(x:number,z:number)=>`${x},${z}`;
 const visible=(object:T.Object3D)=>{for(let o:T.Object3D|null=object;o;o=o.parent)if(!o.visible)return false;return true;};
 
@@ -37,9 +39,7 @@ export class WallTriangleGrid {
      point.fromBufferAttribute(position,index?.getX(i+j)??i+j).applyMatrix4(entry.matrix);
      bounds.expandByPoint(point);low=Math.min(low,point.y);high=Math.max(high,point.y);
     }
-    // All impact origins are at .8 m. The four short support rays remain
-    // within this band even on the steepest accepted face.
-    if(high<.4||low>1.2)continue;
+    if(high<LOW||low>HIGH)continue;
     for(let x=Math.floor((bounds.min.x-EDGE)/CELL);x<=Math.floor((bounds.max.x+EDGE)/CELL);x++)
      for(let z=Math.floor((bounds.min.z-EDGE)/CELL);z<=Math.floor((bounds.max.z+EDGE)/CELL);z++){
       const cell=key(x,z);
@@ -72,7 +72,7 @@ export class WallTriangleGrid {
 
  intersect(world:T.Object3D,ray:T.Raycaster,hits:T.Intersection[],only?:T.Object3D){
   ray.ray.at(ray.far,this.end);
-  if(this.world!==world||Math.min(ray.ray.origin.y,this.end.y)<.4||Math.max(ray.ray.origin.y,this.end.y)>1.2){
+  if(this.world!==world||Math.min(ray.ray.origin.y,this.end.y)<LOW||Math.max(ray.ray.origin.y,this.end.y)>HIGH){
    ray.intersectObject(only??world,!only,hits);
    if(!only)for(let i=hits.length-1;i>=0;i--)if(!visible(hits[i].object))hits.splice(i,1);
    return;

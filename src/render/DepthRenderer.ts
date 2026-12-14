@@ -116,7 +116,7 @@ const UNIT=32;
 const PREPARATION_CANCELLED=Symbol('graphics-generation-replaced');
 export type RoomPreparationTiming={room:string;started:number;total:number;phases:Record<string,number>;compilePasses:number;textureUploads:number;programsBefore:number;programsAfter:number;materialProfiles:number};
 type Corpse={
- model:ActorModel;id:number;x:number;y:number;age:number;pendingEffect?:GameEffect;startDeath?:GameEffect;nextDrop?:number;
+ model:ActorModel;id:number;x:number;y:number;age:number;pendingEffect?:GameEffect;startDeath?:GameEffect;
  fallbackDuration?:number;fallbackHeld?:boolean;fallbackCollapse?:(age:number)=>void;evictAge?:number;
 };
 const dissolveStart = (c:Corpse) => c.model.groundedDeath ? 2.5 : 18;
@@ -239,6 +239,7 @@ export class DepthRenderer {
   this.scene.add(this.world,this.player.root,this.pickupInstances.root);this.materialWarmup.register(this.pickupInstances.root);
   this.muzzle=new T.PointLight(0xffc679,0,3,2);this.scene.add(this.muzzle);
   this.effects=new AttackEffects(this.scene,undefined,this.world);this.effects.setPriorityScene(this.hudScene);
+  this.effects.ichor.bindBoots(this.player.root);
   this.effects.setFeedback({flash:event=>this.lighting.pool.flash({x:event.position.x,y:event.position.y,z:event.position.z,color:event.color,intensity:event.intensity,distance:event.radius,duration:event.duration,priority:event.priority},true),shockwave:event=>this.post.distortion.shockwave(event.position.x,event.position.z,event.radius,event.strength*.012,event.duration)});
 
 
@@ -842,7 +843,8 @@ export class DepthRenderer {
   if(effect.contact==='damage'||effect.contact==='armor')actorImpact(targetModel??undefined,effect,x,z);
   if(corpseEffectOwned)return;
   if(effect.quietTracer&&effect.targetX!==undefined&&effect.targetY!==undefined){this.supportSetup.returnTracer(effect.x,effect.y,effect.targetX,effect.targetY,UNIT,effect.returnAccent);return;}
-  this.effects.event(effect,motionDeathCue,targetModel?.root.name.replace('alien-',''),undefined,targetModel??undefined);
+  this.effects.event(effect,motionDeathCue,targetModel?.root.name.replace('alien-',''),undefined,targetModel??undefined,
+   effect.targetId===undefined?0:this.tumbles.get(effect.targetId)?.elevation);
  }
  private flushCorpseEffect(c:Corpse){
   if(!c.pendingEffect)return;
@@ -947,6 +949,8 @@ export class DepthRenderer {
    pose=new Tumble();this.tumbles.set(id,pose);
   }
   if(!pose.pose(model,flight,dt,!!this.motionQuery?.matches))this.tumbles.delete(id);
+  if(dt>0&&flight)this.effects.ichor.flight(id,model.root.position,pose.elevation+model.height*.42,flight);
+  else if(dt>0)this.effects.ichor.slide(id,model.root.position,pose.elevation<.065,.54);
  }
  private startDeaths(game:DepthGame,dt:number){
   for(const c of this.corpses){
@@ -960,10 +964,6 @@ export class DepthRenderer {
    if((game.status==='playing'||game.status==='paused')&&flight){
     pose?.restore(model);
     this.tumble(model,id,game,dt);
-    if(flight.speed>900&&flight.age>=(c.nextDrop??65)&&flight.age<flight.duration*.8){
-     c.nextDrop=flight.age+92;
-     this.effects.flightDrops(model.root.position,Math.max(.25,model.body.position.y),flight.angle);
-    }
     continue;
    }
    const velocity=pose?.exit??{x:(event.vx??0)/UNIT,z:(event.vy??0)/UNIT};
@@ -988,6 +988,10 @@ export class DepthRenderer {
     c.model.root.scale.set(width,1-.75*fold,width);
    }else if(position){c.x=position.x;c.y=position.z;}
    else if(!c.startDeath&&dt>0)this.poseFallback(c);
+   if(dt>0&&!c.startDeath&&c.age<4&&!c.model.root.userData.broodPod&&c.model.root.userData.motionDeathCue!=='frost'){
+    this.effects.ichor.slide(c.id,position??c.model.root.position,!position||this.ragdolls.touchingDeck(c.id),
+     T.MathUtils.clamp(c.model.height*.64,.52,1.06));
+   }
    if(c.pendingEffect&&(c.model.corpseEffectReady?.(c.age)??true))this.flushCorpseEffect(c);
    const eviction=c.evictAge===undefined?0:(c.age-c.evictAge)/.45;
    c.model.dissolve?.(Math.max(0,(c.age-dissolveStart(c))/DISSOLVE_DURATION,eviction));
@@ -1132,6 +1136,10 @@ export class DepthRenderer {
   this.actorPoseFrustum.setFromProjectionMatrix(this.actorPoseMatrix.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse));
   // M10: borrow this settled frustum for warning GPU instances only.
   this.effects.setWarningFrustum(this.actorPoseFrustum);
+  if(!menu){
+   this.effects.ichor.setDeck(game.geometry,this.actorPoseFrustum);
+   if(dt>0)this.effects.ichor.steps(dt,p.moving&&!combat.dead&&!game.abilities.dashing,Math.atan2(p.vy,p.vx));
+  }
   // E10: contact-only actor pool changes do not invalidate the static architecture atlas.
   let queuedBite=-1;
   if(striker){
