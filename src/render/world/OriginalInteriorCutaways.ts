@@ -9,8 +9,10 @@ export type InteriorCutaway = {bounds:T.Box3; actorsOnly?:boolean};
 const MAX_CUTAWAY_LENSES = 6;
 const cutawayConfig = { value: new T.Vector4(0, 1, 0.30, 0) };
 const cutawayBounds = { value: new T.Vector4() };
-const cutawayLensA = { value: Array.from({ length: MAX_CUTAWAY_LENSES }, () => new T.Vector4()) };
-const cutawayLensB = { value: Array.from({ length: MAX_CUTAWAY_LENSES }, () => new T.Vector4()) };
+// Both passes read the same view-space capsules. Store the vec4 arrays
+// in GPU order once, and skip their upload when the loop has no lenses.
+const cutawayLensA = new Float32Array(MAX_CUTAWAY_LENSES * 4);
+const cutawayLensB = new Float32Array(MAX_CUTAWAY_LENSES * 4);
 const activeSlotX = new Float64Array(MAX_CUTAWAY_LENSES);
 const activeSlotZ = new Float64Array(MAX_CUTAWAY_LENSES);
 type CutawayOptions = Readonly<{ vertexPlinthAlpha?: boolean; defaultPlinth?: number }>;
@@ -76,8 +78,15 @@ export function applyInteriorCutaway(
     if (shader.fragmentShader.includes('CONTAINMENT_INTERIOR_CUTAWAY')) return;
     shader.uniforms.cutawayConfig = cutawayConfig;
     shader.uniforms.cutawayBounds = cutawayBounds;
-    shader.uniforms.cutawayLensA = cutawayLensA;
-    shader.uniforms.cutawayLensB = cutawayLensB;
+    // Standard finishes can also reuse the previous material's upload
+    // within a light refresh. The depth shader has no lighting uniforms.
+    const lights = shader.uniforms.directionalLights as (T.IUniform & {needsUpdate?: boolean}) | undefined;
+    const lens = (value: Float32Array) => ({
+      value,
+      get needsUpdate() { return cutawayConfig.value.x > 0 && lights?.needsUpdate !== false; },
+    });
+    shader.uniforms.cutawayLensA = lens(cutawayLensA);
+    shader.uniforms.cutawayLensB = lens(cutawayLensB);
     shader.vertexShader = 'varying vec3 vCutawayWorld;\nvarying vec3 vCutawayView;\nvarying float vCutawayPlinth;\n' +
       shader.vertexShader;
     if (vertexPlinthAlpha) {
@@ -342,8 +351,11 @@ function pushLens(
 ): void {
   scratchA.set(x, yBottom, z).applyMatrix4(camera.matrixWorldInverse);
   scratchB.set(x, yTop, z).applyMatrix4(camera.matrixWorldInverse);
-  cutawayLensA.value[slot].set(scratchA.x, scratchA.y, scratchA.z, 1 / Math.max(0.25, radius));
-  cutawayLensB.value[slot].set(scratchB.x, scratchB.y, scratchB.z, weight);
+  const offset = slot * 4;
+  scratchA.toArray(cutawayLensA, offset);
+  scratchB.toArray(cutawayLensB, offset);
+  cutawayLensA[offset + 3] = 1 / Math.max(0.25, radius);
+  cutawayLensB[offset + 3] = weight;
   // All capsules lie inside the endpoint bounds at the fragment's depth,
   // expanded by the largest view-space radius. Include external lenses too.
   const perspective = (camera as T.PerspectiveCamera).isPerspectiveCamera;
@@ -377,7 +389,8 @@ export function ensureExternalCutawayLens(
   const count = Math.round(cutawayConfig.value.x);
   for (let i = 0; i < count; i++) {
     if (Math.hypot(activeSlotX[i] - x, activeSlotZ[i] - z) < 0.35) {
-      if (weight > cutawayLensB.value[i].w) cutawayLensB.value[i].w = weight;
+      const offset = i * 4 + 3;
+      cutawayLensB[offset] = Math.max(cutawayLensB[offset], weight);
       return;
     }
   }

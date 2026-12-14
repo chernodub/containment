@@ -246,6 +246,9 @@ export class AttackEffects {
  private readonly warningOrigins=Array.from({length:57},()=>new T.Vector4());
  private readonly warningSizes=Array.from({length:57},()=>new T.Vector4());
  private readonly warningTimes=Array.from({length:57},()=>new T.Vector4());
+ private readonly originBuffer=new Float32Array(this.warningOrigins.length*4);
+ private readonly sizeBuffer=new Float32Array(this.warningSizes.length*4);
+ private readonly timeBuffer=new Float32Array(this.warningTimes.length*4);
  private lastStrikeOwner=-1;
  private readonly strikeRight=new T.Vector3();
  private readonly strikeAlong=new T.Vector3();
@@ -277,7 +280,7 @@ export class AttackEffects {
   this.maskedGround.push(this.boons.batch.material);
   this.hostileMesh=pool(scene,new T.PlaneGeometry(2,2),320,7);this.hostileMesh.name='hostile-projectiles';this.hostileMesh.renderOrder=40;(this.hostileMesh.material as T.Material).depthTest=false;
   this.hostileWarningMesh=pool(scene,new T.PlaneGeometry(2,2),2+64,6);this.hostileWarningMesh.name='hostile-warning-union';this.hostileWarningMesh.renderOrder=30;(this.hostileWarningMesh.material as T.Material).depthTest=true;(this.hostileWarningMesh.material as T.Material).forceSinglePass=true;
-  Object.assign((this.hostileWarningMesh.material as T.ShaderMaterial).uniforms,{warningMarine:{value:new T.Vector2()},warningOrigin:{value:this.warningOrigins},warningSize:{value:this.warningSizes},warningTime:{value:this.warningTimes},warningCount:this.unionCount,primaryWarning:this.primaryWarning,warningFillScale:this.unionFillScale});
+  Object.assign((this.hostileWarningMesh.material as T.ShaderMaterial).uniforms,{warningMarine:{value:new T.Vector2()},warningOrigin:{value:this.originBuffer},warningSize:{value:this.sizeBuffer},warningTime:{value:this.timeBuffer},warningCount:this.unionCount,primaryWarning:this.primaryWarning,warningFillScale:this.unionFillScale});
   this.emptyPriorityTexture.needsUpdate=true;
   for (const mesh of [this.decalMesh,this.pulseMesh,this.slashMesh,this.beamMesh,this.fireMesh,this.smokeMesh]) {
    const material=mesh.material as T.ShaderMaterial;
@@ -401,7 +404,14 @@ export class AttackEffects {
   }
   const primary=this.primaryWarning.value;
   if(primary>=0)this.warningSoonest[this.warningRoot(primary)]=primary;
-  for(let i=0;i<n;i++)this.warningTimes[i].w=this.warningSoonest[this.warningRoot(i)];
+  // Keep the full-precision values for grouping. Pack only the active
+  // prefix for the shader instead of flattening all 57 slots per draw.
+  for(let i=0;i<n;i++){
+   this.warningTimes[i].w=this.warningSoonest[this.warningRoot(i)];
+   this.warningOrigins[i].toArray(this.originBuffer,i*4);
+   this.warningSizes[i].toArray(this.sizeBuffer,i*4);
+   this.warningTimes[i].toArray(this.timeBuffer,i*4);
+  }
  }
  /** Synchronize attack presentation to native shape and remaining wind-up; never drives a hit. */
  syncEnemyWarnings(enemies:DepthGame['enemies']['snapshot']['enemies'],geometry:DepthGame['geometry'], game?:DepthGame, firingSocket?:(id:number)=>T.Vector3|undefined):void {
