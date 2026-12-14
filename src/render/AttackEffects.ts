@@ -1021,11 +1021,18 @@ export class AttackEffects {
    const dust=this.smoke[this.smoke.length-1];dust.wall=n;dust.growth=.45;dust.aspect=.72;dust.spin=0;
   }
  }
- private drawParticles(list:Particle[],mesh:T.InstancedMesh,dt:number,camera:T.Camera,mode:'glow'|'smoke'|'debris'|'decal'|'fire'){
-  const alpha=mesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute;let index=0;
+ private drawParticles(list:Particle[],mesh:T.InstancedMesh,dt:number,camera:T.Camera,mode:'glow'|'smoke'|'debris'|'decal'|'fire',beam=0,beamLimit=0){
+  const alpha=mesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute;
+  const frame=mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute;
+  const free=this.particleFree.get(list)!;
+  let index=0,write=0;
   for(const s of list){
    const before=s.age;
-   s.age+=dt;if(s.age>=s.life||s.age<0)continue;const t=s.age/s.life;
+   s.age+=dt;
+   if(s.age>=s.life){free.push(s);continue;}
+   list[write++]=s;
+   if(s.age<0)continue;
+   const t=s.age/s.life;
    const delta=before<0?s.age:dt;
    if(!s.ground){
     const drag=mode==='smoke'&&!s.liquid?1.65:mode==='glow'?2.15:0;
@@ -1043,12 +1050,19 @@ export class AttackEffects {
    // fireball or plume just because its centre is near one edge of a lane.
    const yieldScale=mode==='fire'?.78:mode==='smoke'?.53:.27;
    const priority=s.dim=easeDim(s.dim,this.warningNear(s.p.x,s.p.z,.25)?yieldScale:1,dt);
+   // Attach the tail to this frame's integrated spark and share its warning fade.
+   if(beam<beamLimit&&s.variant===undefined&&s.v.lengthSq()>=4){
+    const speed=s.v.length();
+    this.forward.copy(s.v).multiplyScalar(1/speed);
+    beam=this.streak(beam,s.p,this.forward,Math.min(.48,speed*.048),.032,s.color,
+     (1-t)*priority*(this.options.flashIntensity??1),0);
+   }
    this.dummy.position.copy(s.p);this.dummy.quaternion.copy(camera.quaternion);
    if(s.liquid){
     if(s.ground)this.dummy.rotation.set(-Math.PI/2,0,s.rotation);
     else{this.forward.copy(s.v).applyQuaternion(this.dummy.quaternion.invert());this.dummy.quaternion.copy(camera.quaternion);this.dummy.rotateZ(Math.atan2(this.forward.y,this.forward.x)-Math.PI/2);}
     const size=s.size*(s.ground?1.8:1);this.dummy.scale.set(size,size*(s.ground?.8:s.aspect??1.6),1);this.dummy.updateMatrix();
-    mesh.setMatrixAt(index,this.dummy.matrix);mesh.setColorAt(index,s.color);(mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(index,-1);alpha.setX(index,priority*.9*Math.min(1,(1-t)*4));index++;continue;
+    mesh.setMatrixAt(index,this.dummy.matrix);mesh.setColorAt(index,s.color);frame.setX(index,-1);alpha.setX(index,priority*.9*Math.min(1,(1-t)*4));index++;continue;
    }
    if(mode==='decal'||mode==='smoke'&&s.wall){if(s.wall){this.dummy.quaternion.setFromUnitVectors(this.axis,s.wall);this.dummy.rotateZ(s.rotation);}else this.dummy.rotation.set(-Math.PI/2,0,s.rotation);}
    else if(mode==='debris')this.dummy.rotation.set(s.rotation,s.rotation*.7,s.rotation*.4);
@@ -1057,12 +1071,12 @@ export class AttackEffects {
     this.dummy.quaternion.copy(camera.quaternion);this.dummy.rotateZ(Math.atan2(this.forward.y,this.forward.x));
    }else this.dummy.rotateZ(s.rotation);
    const size=s.size*(mode==='smoke'?1+t*(s.growth??2.5):mode==='glow'?1-t*(s.variant===Cut.Catch?.82:.4):mode==='fire'?.76+.49*(1-(1-t)**3):1);
-   (mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(index,s.variant??(mode==='fire'?t*24:Math.floor(t*64)));
+   frame.setX(index,s.variant??(mode==='fire'?t*24:Math.floor(t*64)));
    this.dummy.scale.set(size,mode==='debris'?size*.5:size*(s.aspect??1),size*s.stretch);this.dummy.updateMatrix();mesh.setMatrixAt(index,this.dummy.matrix);mesh.setColorAt(index,s.color);alpha.setX(index,priority*(mode==='decal'?.75*(1-t*t):mode==='debris'?Math.min(1,(1-t)*4):mode==='fire'?Math.min(1,(1-t)*4):(1-t)*(mode==='smoke'?Math.min(1,t*10):1)));index++;
   }
-  let write=0;const free=this.particleFree.get(list)!;
-  for(let i=0;i<list.length;i++){const item=list[i];if(item.age>=item.life)free.push(item);else list[write++]=item;}list.length=write;
+  list.length=write;
   this.finish(mesh,index);
+  return beam;
  }
  private finish(mesh:T.InstancedMesh,count:number){
   submitInstances(mesh,count);
@@ -1139,8 +1153,6 @@ export class AttackEffects {
     this.dummy.scale.set(.264,.133,1);this.dummy.updateMatrix();this.hostileMesh.setMatrixAt(hostile,this.dummy.matrix);this.hostileMesh.setColorAt(hostile,WHITE);(this.hostileMesh.geometry.getAttribute('effectShape') as T.InstancedBufferAttribute).setXYZW(hostile,this.options.reducedMotion?0:b.life,b.request.angle,0,0);(this.hostileMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(hostile,0);(this.hostileMesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(hostile++,1);
     this.dummy.position.set(p.x,.035,p.z);this.dummy.rotation.set(-Math.PI/2,0,-b.request.angle);this.dummy.scale.set(.16,.08,1);this.dummy.updateMatrix();this.hostileMesh.setMatrixAt(hostile,this.dummy.matrix);this.hostileMesh.setColorAt(hostile,WHITE);(this.hostileMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(hostile,-1);(this.hostileMesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(hostile++,1);
    }
-   let old=this.previous.get(b);
-   if(!old){old=this.bulletPrevious;if(b.visualMuzzle)old.set(b.visualMuzzle.x,b.visualMuzzle.y,b.visualMuzzle.z);else old.copy(p).addScaledVector(this.forward.set(Math.cos(b.request.angle),0,Math.sin(b.request.angle)),-b.request.speed/32*dt);}
    if(beam<beamLimit){
     const profile=DISCHARGE[id],own=b.kind==='player'?lookPal:null;
     const velocity=b.request.speed/32;
@@ -1165,28 +1177,30 @@ export class AttackEffects {
        opacity*(.46+.54*(this.options.flashIntensity??1)),id==='plasma'&&!hazard?2:1);
     }
    }
-   if(targets && id==='rifle' && b.kind==='player')this.deckSkip(b,old,p,targets);
-   if(old===this.bulletPrevious)this.previous.set(b,p.clone());else old.copy(p);
+   // Only the rifle's deck skip needs history. All trails use exposure distance.
+   if(targets&&id==='rifle'&&b.kind==='player'){
+    const previous=this.previous.get(b);
+    const from=previous??this.bulletPrevious;
+    if(!previous){
+     if(b.visualMuzzle)from.set(b.visualMuzzle.x,b.visualMuzzle.y,b.visualMuzzle.z);
+     else from.copy(p).addScaledVector(this.forward.set(Math.cos(b.request.angle),0,Math.sin(b.request.angle)),-b.request.speed/32*dt);
+    }
+    this.deckSkip(b,from,p,targets);
+    if(previous)previous.copy(p);else this.previous.set(b,p.clone());
+   }
    if(trail&&lookPal&&b.kind==='player'&&this.look.weapon)this.lookTrailParticle(p);
    if(trail&&(id==='plasma'||id==='rocket'||hazard)&&!grenade){
     this.particle(this.glow,EFFECT_LIMITS.glow,p,hazard?0x8ebc42:WEAPON_APPEARANCE[id].color,hazard?.09:id==='rocket'?.22:.19,hazard?.14:.16);
     if(id==='rocket')this.particle(this.smoke,EFFECT_LIMITS.smoke,p,0x77817d,.25,.6,this.forward.set(0,.2,0));
    }
   }
-  // Short velocity-aligned spark streaks share the existing bounded beam draw.
-  for(const spark of this.glow){
-   if(beam>=beamLimit)break;
-   if(spark.variant!==undefined||spark.age<0||this.options.reducedMotion)continue;
-   const speed=spark.v.length();if(speed<2||spark.age+dt>=spark.life)continue;
-   const length=Math.min(.48,speed*.048);
-   const dim=spark.dim??=this.warningNear(spark.p.x,spark.p.z,.25)?.24:1;
-   this.forward.copy(spark.v).normalize();
-   beam=this.streak(beam,spark.p,this.forward,length,.032,spark.color,
-    (1-spark.age/spark.life)*dim*(this.options.flashIntensity??1),0);
-  }
-  this.finish(this.beamMesh,beam);this.finish(this.hostileMesh,hostile);
+  this.finish(this.hostileMesh,hostile);
   this.drawParticles(this.fire,this.fireMesh,dt,camera,'fire');
-  this.drawParticles(this.glow,this.glowMesh,dt,camera,'glow');this.drawParticles(this.smoke,this.smokeMesh,dt,camera,'smoke');this.drawParticles(this.debris,this.debrisMesh,dt,camera,'debris');this.drawParticles(this.decals,this.decalMesh,dt,camera,'decal');
+  beam=this.drawParticles(this.glow,this.glowMesh,dt,camera,'glow',beam,this.options.reducedMotion?0:beamLimit);
+  this.finish(this.beamMesh,beam);
+  this.drawParticles(this.smoke,this.smokeMesh,dt,camera,'smoke');
+  this.drawParticles(this.debris,this.debrisMesh,dt,camera,'debris');
+  this.drawParticles(this.decals,this.decalMesh,dt,camera,'decal');
   this.boons.update(dt,game,this.warningFrustum,this.options.tier==='low',!!this.options.reducedMotion,this.options.flashIntensity??1);
   this.primaryWarning.value=-1;this.unionCount.value=0;this.warningCoverage=0;this.warningMinX=this.warningMinZ=Infinity;this.warningMaxX=this.warningMaxZ=-Infinity;
   let ring=0,slash=0;for(const pulse of this.pulses){pulse.age+=dt;if(pulse.age>=pulse.life)continue;if(pulse.stable){if(this.warningVisible(pulse.p.x,pulse.p.z,pulse.radius))this.queueWarning(pulse.p.x,pulse.p.z,pulse.radius,0,0,0,0,pulse.age/pulse.life,(pulse.life-pulse.age)*1000,pulse.radius>2,marineX,marineZ,marineRadius,pulse.leak?"leak":"");continue;}

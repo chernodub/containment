@@ -41,7 +41,7 @@ class PyroPresentation implements AbilityPresentation {
   }));
   private readonly surfaces = Array.from({ length: 32 }, () => ({ id: -1, part: 0, seen: false, seed: -1, slot: undefined as FxSlot | undefined }));
   private readonly burnYield = Array.from({ length: 32 }, () => ({
-    zone: -1, seen: false, gain: 1,
+    zone: -1, seen: false, gain: 1, settledPockets: 0, supported: 0,
   }));
   private next = 0;
 
@@ -508,7 +508,7 @@ class PyroPresentation implements AbilityPresentation {
     let pool = this.burnYield.find(entry => entry.zone === zone.id);
     if (!pool) {
       pool = this.burnYield.find(entry => entry.zone === -1);
-      if (pool) { pool.zone = zone.id; pool.gain = 1; }
+      if (pool) { pool.zone = zone.id; pool.gain = 1; pool.settledPockets = 0; }
     }
     if (pool) {
       pool.seen = true;
@@ -516,9 +516,17 @@ class PyroPresentation implements AbilityPresentation {
       pool.gain += Math.min(step, Math.max(-step, desiredGain - pool.gain));
     }
     const flameGain = pool?.gain ?? desiredGain;
+    const napalm = zone.ability === 'napalm-charge';
+    const spread = Math.min(1, .15 + elapsed * 3.2);
+    const geometry = frame.game?.geometry;
+    // Once a fixed pool spreads, its roots stay put. Cache support for the entire
+    // sway envelope so flames grazing a wall don't blink on and off as they lean.
+    const settled = napalm && spread === 1 && geometry && !geometry.streaming ? pool : undefined;
+    const reuse = settled?.settledPockets === pockets;
+    let supported = reuse ? settled.supported : 0;
     for (let i = 0; i < pockets; i++) {
+      if (reuse && !(supported & (1 << i))) continue;
       const seed = zone.id * .71 + i * 2.39996;
-      const napalm = zone.ability === 'napalm-charge';
       const interior = i % 3 !== 1;
       const nearSuit = meltdown;
       const scatter = authoredVariation(seed);
@@ -528,27 +536,36 @@ class PyroPresentation implements AbilityPresentation {
         // Two fuel runs feed low licking flames inside the perimeter.
         const cluster = Math.floor(i / 3);
         const run = (Math.floor(cluster / 2) + .42 + .34 * scatter) / Math.ceil(pockets / 6);
-        reach = radius * run * Math.min(1, .15 + elapsed * 3.2);
+        reach = radius * run * spread;
         angle = zone.id * .71 + (cluster % 2 ? .95 : -1.85) + .50 * run
           + .16 * Math.sin(8 * run) + (i % 3 - 1) * .16;
         if (i % 2 === 0) {
           angle = zone.id * .71 + i * Math.PI * 2 / pockets;
-          reach = radius * .90 * Math.min(1, .15 + elapsed * 3.2);
+          reach = radius * .90 * spread;
         }
       }
-      const px = x + Math.cos(angle) * reach + .08 * Math.sin(clock * 2.1 + seed);
-      const pz = z + Math.sin(angle) * reach + .06 * Math.cos(clock * 2.4 + seed);
+      const c = Math.cos(angle), s = Math.sin(angle);
+      const rootX = x + c * reach, rootZ = z + s * reach;
+      if (napalm && !reuse) {
+        if (!kit.supportsEffect(geometry, rootX, rootZ, .14)) continue;
+        supported |= 1 << i;
+      }
+      const px = rootX + .08 * Math.sin(clock * 2.1 + seed);
+      const pz = rootZ + .06 * Math.cos(clock * 2.4 + seed);
       // Earlier pools own the shared fuel so overlapping patches do not stack their flames.
       if (zones && this.sharedFuel(zones, zone.id, px, pz)) continue;
-      if (napalm && !kit.supportsEffect(frame.game?.geometry, px, pz, .04)) continue;
       // Clip fire to the actor stencil and actual attack warnings in the shader.
       const height = ((napalm ? .18 + 1.45 * scatter * scatter : .40 + .66 * scatter) + .17 * Math.sin(clock * 5 + seed)) * (nearSuit ? .78 : 1);
       const width = .22 + .13 * scatter;
       const lean = napalm ? Math.min(.26 + scatter * .69, Math.max(0, radius - reach - .14)) : .26 + scatter * .69;
-      kit.flowFlame(px, .07, pz, px + Math.cos(angle) * lean, .10 + height * (i % 5 ? .30 : .72),
-        pz + Math.sin(angle) * lean, width, seed, fade * flameGain);
+      kit.flowFlame(px, .07, pz, px + c * lean, .10 + height * (i % 5 ? .30 : .72),
+        pz + s * lean, width, seed, fade * flameGain);
       if (emit && i % (kit.low ? 8 : 6) === Math.floor(kit.time * 11) % (kit.low ? 8 : 6))
         kit.mote('spark', px, height * .75, pz, .12, 1.35 + scatter, .08, .045, .7, HOT);
+    }
+    if (settled && !reuse) {
+      settled.settledPockets = pockets;
+      settled.supported = supported;
     }
     if (!meltdown) kit.sprite('glow', x, .052, z, radius * 1.18, radius * 1.18, FIRE, .27 * fade, zone.id, 'ground-light');
     let nearest = radius * radius, lx = x, lz = z;
