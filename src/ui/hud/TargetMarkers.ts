@@ -44,8 +44,8 @@ export class TargetMarkers {
 
     update(game: DepthGame, renderer: DepthRenderer, cues: EncounterCues['locations'], hintTargetId: number | null, showDamage=true) {
         const ctx = this.context;
-        setHudHidden(this.canvas, game.status !== 'playing');
-        if (!ctx || this.canvas.hidden) {
+        if (!ctx || game.status !== 'playing') {
+            setHudHidden(this.canvas, true);
             setHudHidden(this.banked, true);
             for (const marker of Object.values(this.broodIcons)) setHudHidden(marker, true);
             return;
@@ -253,6 +253,9 @@ export class TargetMarkers {
                 ctx.stroke();
             }
         }
+        // An empty canvas still occupies a full viewport in the compositor.
+        // Draw before revealing it. The DOM markers have their own lifetimes.
+        setHudHidden(this.canvas, !this.painted);
         setHudHidden(this.banked, !showBanked);
         setHudHidden(this.broodIcons.relay, !showRelay);
         setHudHidden(this.broodIcons.supply, !showSupply);
