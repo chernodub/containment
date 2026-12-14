@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {electricChannelShader} from './ElectricChannel';
 import {clipDeckRect,shipDeckPolygons} from '../world/ShipDeckGeometry';
 import type {ExpeditionGeometry} from '../../game/world/expeditionGeometry';
 import type {ConditionZone} from '../../game/roguelike/RoomConditionRuntime';
@@ -6,7 +7,7 @@ import type {ConditionZone} from '../../game/roguelike/RoomConditionRuntime';
 /** x is across the fitting; y follows its long axis. Both are in metres. */
 export function conditionDeck(){
  return new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-5,polygonOffsetUnits:-5,uniforms:{
-  size:{value:new T.Vector2()},lamp:{value:new T.Vector2()},kind:{value:0},charge:{value:0},clock:{value:0},
+  size:{value:new T.Vector2()},source:{value:new T.Vector2()},kind:{value:0},charge:{value:0},clock:{value:0},
   neighbours:{value:[new T.Vector3(0,0,-1),new T.Vector3(0,0,-1)]}
  },vertexShader:`
  varying vec2 coord,world;
@@ -16,10 +17,11 @@ export function conditionDeck(){
    world=p.xz;
    gl_Position=projectionMatrix*viewMatrix*p;
  }`,fragmentShader:`
- uniform vec2 size,lamp;
+ uniform vec2 size,source;
  uniform vec3 neighbours[2];
  uniform float kind,charge,clock;
  varying vec2 coord,world;
+ ${electricChannelShader}
  float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
@@ -28,7 +30,6 @@ export function conditionDeck(){
  float d=length(vec2(p.x,max(0.,abs(p.y)-(size.y-size.x))))-size.x;
  float aa=max(.002,fwidth(d)),mask=1.-smoothstep(-aa,aa,d);
  if(mask<=0.)discard;
- float grain=noise(world*3.7),cloud=noise(world*.85);
  vec3 c;float a;
  if(kind<.5){
    // Each wet fragment belongs to its closest spill. The shared world-space
@@ -37,6 +38,7 @@ export function conditionDeck(){
     vec3 zone=neighbours[i];
     if(zone.z>0. && distance(world,zone.xy)-zone.z<d)discard;
    }
+   float grain=noise(world*3.7),cloud=noise(world*.85);
    float shore=d+.12+.50*cloud+.37*noise(world*.48)+.12*grain;
    mask*=1.-smoothstep(-.08,.06,shore);
    float rim=exp(-abs(shore+.09)*9.)*grain*cloud;
@@ -49,18 +51,23 @@ export function conditionDeck(){
    }
    float seam=(second-first)*1.6;
    float frost=(1.-smoothstep(.012,.05,seam))*(.25+.75*grain);
-   float shine=exp(-abs(world.x-lamp.x+.35*(world.y-lamp.y)+cloud*.6)*2.)*exp(-abs(world.y-lamp.y)*.33);
+   float shine=exp(-abs(world.x-source.x+.35*(world.y-source.y)+cloud*.6)*2.)*exp(-abs(world.y-source.y)*.33);
    c=mix(vec3(.035,.105,.13),vec3(.40,.68,.74),clamp(rim*.70+frost*.29*cloud+shine*.58,0.,1.));
    a=.22+.25*cloud+.08*rim;
  }else if(kind<1.5){
    float rail=1.-smoothstep(.055,.13,abs(coord.x+.16));
    float cable=1.-smoothstep(.02,.06,abs(coord.x-.13-.022*sin(p.y*1.8)));
    float wave=charge<1.?exp(-abs(coord.y-(charge*2.-1.))*7.)*charge:1.;
-   float arc=(1.-smoothstep(.015,.085,abs(coord.x-.28*(noise(vec2(p.y*3.8,floor(clock*13.)))*2.-1.))))*step(1.,charge);
-   c=mix(vec3(.048,.049,.061),vec3(.28,.26,.32),max(rail,cable*.64));
-   c+=vec3(.59,.55,.72)*(rail*(.12+wave*.52)+arc);
+   c=mix(vec3(.036,.039,.068),vec3(.24,.23,.33),max(rail,cable*.64));
+   // The travelling charge stays on the rails until the bus is live.
+   c+=vec3(.48,.35,.92)*(rail*(.14+wave*.58)+cable*wave*.65);
+   if(charge>=1.){
+     vec4 arc=electricChannel(coord.x,coord.y*.5+.5,p.y,clock,dot(source,vec2(.73,1.17)),.046,vec3(.44,.16,1.));
+     c+=arc.rgb*.76;
+   }
    a=.80;
  }else{
+   float grain=noise(world*3.7),cloud=noise(world*.85);
    mask*=1.-smoothstep(.55,1.,length(coord)+cloud*.18);
    c=mix(vec3(.10,.056,.043),vec3(.35,.22,.125),grain*cloud);
    float branch=abs(sin(atan(coord.y,coord.x)*3.+.32*sin(length(p)*2.4)));

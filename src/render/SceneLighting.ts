@@ -1,3 +1,4 @@
+import {deckWindow} from './lighting/DeckWindows';
 import {publishBakedRoomPracticals} from './lighting/BakedRoomPracticals';
 import {actorArenaKey,arenaKeySource,arenaReceiver,arenaReceiverColor,arenaDeckResponse} from './lighting/ArenaKey';
 import {laneWorklight} from './lighting/LaneWorklight';
@@ -39,6 +40,7 @@ export class SceneLighting {
  readonly lamp=new MarineLamp();
  mood:EnvironmentMood=getEnvironmentMood();
  staging:ReactorStaging|null=null;
+ private window?:ReturnType<typeof deckWindow>;
  private valueProfile:RoomValueProfile|undefined;private composition:RoomComposition=roomComposition();private width=0;private height=0;private bossArena=false;private manualConsole=false;private overloadFloor=false;private menuPresentation=false;
  private templateArchitecture=false;private interiorPresentation=false;
  private readonly mounts:(Fixture|undefined)[]=new Array(this.fixtures.length);
@@ -91,6 +93,7 @@ export class SceneLighting {
   this.interiorPresentation=!!interior;
   this.templateArchitecture=Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,templateId??'');
   this.width=width;this.height=height;this.bossArena=templateId==='reactor-vault';this.manualConsole=templateId==='manual-control-chamber';this.overloadFloor=templateId==='overload-floor';this.composition=roomComposition(templateId);this.valueProfile=roomValueProfile(templateId);this.menuPresentation=false;
+  this.window=deckWindow(templateId??'');
   const source=arenaKeySource(templateId??'');
   this.keyPower=source?26*source.y*source.y:0;
   if(source){
@@ -308,7 +311,16 @@ export class SceneLighting {
   this.lamp.light.intensity=mood.environment==='infested'?8:12;
   for(const [light,data] of [[this.key,mood.key],[this.fill,mood.fill],[this.rim,mood.rim]] as const){light.color.setHex(data.color);light.intensity=data.intensity*(data.irradianceScale??1);light.target.position.set(width/2,0,height/2);light.position.set(width/2+data.offset[0],data.offset[1],height/2+data.offset[2]);}
   if(this.valueProfile){this.ambient.intensity*=this.valueProfile.ambient;this.fill.intensity*=this.valueProfile.ambient;if(this.manualConsole)this.fill.intensity*=.45;}
-  if(!reactor){const offset=this.composition===roomComposition()?mood.key.offset:this.composition.keyOffset;this.key.position.set(width/2+offset[0],offset[1],height/2+offset[2]);this.key.intensity*=this.composition.keyGain;this.fill.intensity*=this.composition.fillGain;if(this.interiorPresentation)this.key.position.set(width/2-4,25,height/2-3);}
+  if(!reactor){
+   const offset=this.composition===roomComposition()?mood.key.offset:this.composition.keyOffset;
+   // Limit grazing angles so tall kit pieces cast across a lane
+   // without blacking out its entire width.
+   const reach=Math.hypot(offset[0],offset[2]);
+   const elevation=this.interiorPresentation?Math.max(offset[1],.82*reach):offset[1];
+   this.key.position.set(width/2+offset[0],elevation,height/2+offset[2]);
+   this.key.intensity*=this.composition.keyGain;
+   this.fill.intensity*=this.composition.fillGain;
+  }
   if(reactor){
    this.coreKey.angle=this.bossArena?.58:this.manualConsole?Math.PI*.28:Math.PI*.4;this.coreKey.penumbra=.72;const shadowSize=this.shadowQuality==='low'?512:2048;this.coreKey.shadow.radius=this.shadowQuality==='low'?2.5:1.8;this.coreKey.shadow.mapSize.set(shadowSize,shadowSize);
    const core=this.staging;this.coreKey.position.set(core?.coreX??width/2,core?.coreY??3.2,core?.coreZ??height/2);
@@ -326,6 +338,19 @@ export class SceneLighting {
    }
    if(this.bossArena){this.coreKey.position.set(width/2,9,height/2+7);this.coreKey.target.position.set(width/2,1.2,height/2);this.coreKey.intensity=720;this.coreKey.color.setHex(0xffe6c6);this.fill.intensity=5.5;this.rim.color.setHex(0x9ecfe6);this.rim.intensity=.65;this.ambient.intensity=.18;}
   }
+  this.directionalKey.shadow.intensity=this.interiorPresentation?.88:.72;
+  if(this.window){
+   // Share the projection's azimuth with the existing architecture shadow.
+   const key=this.directionalKey;
+   const reach=Math.hypot(key.position.x-width/2,key.position.z-height/2);
+   key.position.x=width/2-reach*Math.sin(this.window.angle);
+   key.position.z=height/2-reach*Math.cos(this.window.angle);
+   key.color.lerp(this.fixtureTint.setHex(this.window.light),.42);
+   this.rim.color.setHex(this.window.spill);
+  }
+  this.rim.intensity*=this.interiorPresentation?3.4:1.75;
+  this.rim.position.y=3;
+  this.fill.color.setHex(0x74a7ff);
  }
 }
 

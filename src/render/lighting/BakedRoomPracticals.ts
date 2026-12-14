@@ -1,4 +1,5 @@
-import {Color, DataTexture, Group, LinearFilter, MeshBasicMaterial, RGBAFormat, Vector4} from 'three';
+import {Color, DataTexture, Group, LinearFilter, Mesh, MeshBasicMaterial, RGBAFormat, Triangle, Vector3, Vector4} from 'three';
+import {deckWindow} from './DeckWindows';
 import {SHIP_ARCHITECTURE_PLANS} from '../../game/roguelike/shipArchitectureLayouts';
 import type {ShipPlan} from '../../game/roguelike/shipArchitecturePlan';
 import {doorPracticalMounts} from './DoorPracticalMounts';
@@ -22,15 +23,53 @@ export function publishBakedRoomPracticals(world:Group):void{
   else roomPracticalBounds.value.set(0,0,0,0);
 }
 
+/** The kit's atlas lenses share a material, so a mesh centre would light
+ * empty space between machines. Group the actual luminous surface by metre
+ * and weight each patch by area, independent of bevel tessellation. */
+function addLensSpill(root: Group, lamps: Practical[], color: number) {
+  const cells = new Map<number, {sum:Vector3; area:number}>();
+  const triangle = new Triangle(), centre = new Vector3();
+  for (const mesh of root.children) {
+    if (!(mesh instanceof Mesh) || Array.isArray(mesh.material) || !mesh.material.name.endsWith('-emissive')) continue;
+    // Merged kit vertices already use room coordinates. The base triangles
+    // are retained even when a detail index is selected for drawing.
+    const position = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < position.count; i += 3) {
+      triangle.a.fromBufferAttribute(position, i);
+      triangle.b.fromBufferAttribute(position, i + 1);
+      triangle.c.fromBufferAttribute(position, i + 2);
+      const area = triangle.getArea();
+      if (area < .0001) continue;
+      triangle.getMidpoint(centre);
+      const key = Math.floor(centre.x) + 128 * Math.floor(centre.z);
+      let cell = cells.get(key);
+      if (!cell) cells.set(key, cell = {sum:new Vector3(), area:0});
+      cell.sum.addScaledVector(centre, area);
+      cell.area += area;
+    }
+  }
+  for (const {area, sum} of cells.values()) {
+    if (area < .005) continue;
+    const {x, y, z} = sum.multiplyScalar(32 / area);
+    lamps.push({x,y,z,color,reach:3.8,gain:Math.min(1.6, area * 5)});
+  }
+}
+
 function bakePracticalWash(room:RoomTemplate,lamps:Practical[]):PracticalBake{
   const bytes=new Uint8Array(size*size*2*4);
   const sources=lamps.map(lamp=>({...lamp,tint:new Color(lamp.color).multiplyScalar(lamp.gain)}));
+  // Bin by row once for both height slices. Distant lamps never enter the
+  // inner pixel loop, including in rooms with long banks of strip lights.
+  const rows = Array.from({length:size}, (_, row) => {
+    const z = (row + .5) * room.height / size;
+    return sources.filter(lamp => Math.abs(lamp.z - z) < lamp.reach * 32);
+  });
   for(let level=0;level<2;level++){
     const surfaceHeight=level*1.05;
     for(let row=0;row<size;row++)for(let column=0;column<size;column++){
       const x=(column+.5)*room.width/size,z=(row+.5)*room.height/size;
       let r=0,g=0,b=0,guideR=0,guideG=0,guideB=0,guideWeight=0;
-      for(const lamp of sources){
+      for(const lamp of rows[row]){
         const dx=(lamp.x-x)/32,dz=(lamp.z-z)/32,dy=lamp.y/32-surfaceHeight;
         const radius2=dx*dx+dy*dy+dz*dz;
         const skirt=1-radius2/(lamp.reach*lamp.reach);
@@ -78,14 +117,14 @@ export function addBakedRoomPracticals(root:Group,room:RoomTemplate,world:Group)
   const doors=doorPracticalMounts(world);
   for(const door of doors){
     const {x,y,z,width,inward}=door;
-    const color=inward>0?0x88a69a:0xb29a76;
+    const color=inward>0?0x52d6d3:0xffae51;
     // The narrow diffusers stay on the inboard shoulder of the cap,
     // clear of the centre's existing ready-state indicator.
     for(const offset of [-.23,.23]){
       pieces.box(x*32,y*32+.34,(z+offset*width)*32,
         width*.25*32,.75,2.3,color,Math.PI/2);
     }
-    lamps.push({x:(x+inward*.78)*32,y:(y-.23)*32,z:z*32,color,reach:3.8,gain:.37});
+    lamps.push({x:(x+inward*.78)*32,y:(y-.23)*32,z:z*32,color,reach:3.8,gain:.84});
   }
   const placements=(root.userData.placements??[]) as readonly KitPlacement[];
   for(const {asset,bounds:[min,max]} of placements){
@@ -135,7 +174,7 @@ export function addBakedRoomPracticals(root:Group,room:RoomTemplate,world:Group)
   if(key){
     const occupied=[...lamps.filter(source=>source.reach>=2.4),{x:key.x*32,z:key.z*32}];
     const washColor=room.id==='manual-control-chamber'?0xb0b7b0:
-      new Color(0xaeb9b8).lerp(new Color(key.color),.19).getHex();
+      new Color(0x5b7c9f).lerp(new Color(key.color),.10).getHex();
     const dimLane=['manual-control-chamber','swarm-junction','transmission-chamber','infested-workshop','containment-annulus'].includes(room.id);
     const gain=dimLane?.93:room.id==='coolant-plant'?.72:.83;
     for(const guide of deckGuidePracticals(room,occupied,doors)){
@@ -160,6 +199,8 @@ export function addBakedRoomPracticals(root:Group,room:RoomTemplate,world:Group)
     pieces.box(x,y+.6,z,length,1.6,3,color,yaw);
     lamps.push({x,y,z,color,reach,gain});
   }
+  const bank=deckWindow(room.id);
+  if(bank)addLensSpill(root,lamps,bank.spill);
   if(!lamps.length)return;
   const bake=bakePracticalWash(room,lamps);
   if(!pieces.parts.length){
