@@ -1,5 +1,6 @@
 import type { ScreenBox } from './weaponInput';
 import type {HudInsets} from '../gameAdapter';
+import {setHudHidden} from './dom';
 type Group = {
     element: HTMLElement;
     box: ScreenBox;
@@ -98,7 +99,7 @@ export function finishHudOcclusion(): void {
         const active = !!group.obscured;
         const state = String(active);
         if (group.element.dataset.obscuresThreat !== state) group.element.dataset.obscuresThreat = state;
-        if (!active) {if (group.edge) group.edge.hidden = true; continue;}
+        if (!active) {if (group.edge) setHudHidden(group.edge, true); continue;}
         if (!group.edge) {
             group.edge = document.createElement('i'); group.edge.className = 'hud-panel-threat';
             group.edge.dataset.panel = group.element.id || 'vitals'; group.edge.setAttribute('aria-hidden','true');
@@ -115,7 +116,7 @@ export function finishHudOcclusion(): void {
         const edgeY = group.element.id === 'action-bar' ? box.top - 15 : side === 0 ? box.top : side === 2 ? box.bottom : y;
         group.edge.style.left = `${edgeX}px`; group.edge.style.top = `${edgeY}px`;
         group.edge.style.setProperty('--hud-threat-angle', `${Math.atan2(group.threatY! - edgeY, group.threatX! - edgeX)}rad`);
-        group.edge.hidden = false;
+        setHudHidden(group.edge, false);
     }
 }
 /** Clear presentation and camera occupancy when combat ends or the HUD is disposed. */

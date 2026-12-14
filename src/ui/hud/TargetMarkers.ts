@@ -4,6 +4,7 @@ import type {DepthRenderer} from '../../render/DepthRenderer';
 import {getViewportWidth, getViewportHeight, projectWorld, projectActorBounds} from '../gameAdapter';
 import {hudObstructs, presentationObstructs} from './layout';
 import {threatEdgePoint} from './ThreatIndicators';
+import {setHudAttribute, setHudHidden, setHudText} from './dom';
 
 import type {EncounterCues} from './EncounterCues';
 
@@ -43,10 +44,12 @@ export class TargetMarkers {
 
     update(game: DepthGame, renderer: DepthRenderer, cues: EncounterCues['locations'], hintTargetId: number | null, showDamage=true) {
         const ctx = this.context;
-        this.canvas.hidden = game.status !== 'playing';
-        this.banked.hidden=true;
-        for(const marker of Object.values(this.broodIcons))marker.hidden=true;
-        if (!ctx || this.canvas.hidden) return;
+        setHudHidden(this.canvas, game.status !== 'playing');
+        if (!ctx || this.canvas.hidden) {
+            setHudHidden(this.banked, true);
+            for (const marker of Object.values(this.broodIcons)) setHudHidden(marker, true);
+            return;
+        }
         const width = getViewportWidth(renderer), height = getViewportHeight(renderer);
         const enemies = game.enemies.snapshot.enemies;
         if (this.canvas.width !== width) this.canvas.width = width;
@@ -134,13 +137,16 @@ export class TargetMarkers {
         }
         if (this.room !== game.roomRevision) {this.room=game.roomRevision;this.resistance.clear();}
         let tokens: CSSStyleDeclaration | undefined;
+        let showBanked = false, showRelay = false, showSupply = false;
         for (const enemy of enemies) {
             if(showDamage&&enemy.arrivalBanked&&projectActorBounds(renderer,enemy.id,enemy.x,enemy.y,enemy.radius,this.body)){
                 const x=(this.body.left+this.body.right)/2,y=this.body.top-24;
                 if(x>=65&&x<=width-65&&y>=32&&y<height&&!hudObstructs(x-60,y-12,x+60,y+12)){
-                    this.banked.textContent=String(Math.round(enemy.arrivalBanked));this.banked.setAttribute('aria-label',`${Math.round(enemy.arrivalBanked)} banked`);
+                    const amount = String(Math.round(enemy.arrivalBanked));
+                    setHudText(this.banked, amount);
+                    setHudAttribute(this.banked, 'aria-label', `${amount} banked`);
                     this.banked.style.transform=`translate(${x}px,${y}px) translate(-50%,-50%)`;
-                    this.banked.hidden=false;
+                    showBanked = true;
                 }
             }
             if (enemy.podStage) {
@@ -155,7 +161,8 @@ export class TargetMarkers {
                     if(!hudObstructs(x-13,y-13,x+13,y+13)){
                         const marker=this.broodIcons[enemy.broodDestination];
                         marker.style.transform=`translate(${x-13}px,${y-13}px)`;
-                        marker.hidden=false;
+                        if (enemy.broodDestination === 'relay') showRelay = true;
+                        else showSupply = true;
                     }
                 }
                 if (point.visible) {
@@ -246,6 +253,9 @@ export class TargetMarkers {
                 ctx.stroke();
             }
         }
+        setHudHidden(this.banked, !showBanked);
+        setHudHidden(this.broodIcons.relay, !showRelay);
+        setHudHidden(this.broodIcons.supply, !showSupply);
     }
 
     private crest(ctx:CanvasRenderingContext2D,x:number,y:number){
