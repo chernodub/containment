@@ -7,6 +7,7 @@ import {TRANSFORMATIVE_AUGMENT_IDS,type AugmentId} from '../abilities/augmentCat
 import {difficultyId} from '../difficulty';
 import {isValidRunStatsSnapshot} from '../abilities/RunStats';
 import { CombatSystem } from '../combat/CombatSystem';
+import { isLegend } from './legends';
 import { isValidBuildState } from './builds';
 import { stationStock, abilityDivision, abilityOfKey, boonMeta, coreCount, coreDivisions, CROSSLINK_MIN_DEPTH, kitOf, logisticsCardCount, LOGISTICS_LINK_THRESHOLD, ownsCore, crosslinkMinDepth, unmetRequirement, SINGULAR_CORES, WEAPON_CORES } from './divisions';
 import { DRAFT_TUNING, fittedLast, acceptsOfferDecision, isNewHandling, levelableKeys, partOpen } from './cacheDraft';
@@ -230,6 +231,7 @@ function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
   }
   // The pending Cache is the only checkpoint that still contains the payout.
   const {run,build,resources}=value;
+  if ((run.dealerEdition??run.signal?.stationEdition??0)<15 && build.mutations.some(isLegend)) return false;
   const {paymentHistory,unreadLessons,repeatReturnFit}=value as ProtocolCheckpoint;
   if (Object.hasOwn(value,'paymentHistory')) {
     if (!paymentHistory || !exactRecord(paymentHistory,Object.keys(paymentHistory)) ||
@@ -406,6 +408,7 @@ function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
   // Reward and route include the current clear. A room start resumes the previous saved boundary.
   for(const id of owned){
     const meta=boonMeta(id), depth=firstDepth(id);
+    if(isLegend(id)&&unmetRequirement(id,build))return false;
     if(depth!==undefined&&clears<depth+1)return false;
     if(meta.class==='singular'&&meta.division!=='logistics'&&coreCount(build,meta.division)<SINGULAR_CORES)return false;
     if(meta.class!=='crosslink'||id==='thermal-shock'&&legacyThermal)continue;

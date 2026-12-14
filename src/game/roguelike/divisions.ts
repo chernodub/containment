@@ -11,6 +11,7 @@
  * `cacheDraft.ts`; scalable numbers live in `boonStats.ts`.
  */
 import { STATIONS, STATION_IDS, STATION_CATALOG_EDITION, isStationId, stationsInEdition, type StationId, ICE_STITCH, SPOTTER_SIGHT, isCryoChillProducer, stationCard, isStationLinkId, stationLinks, linkPartner, type StationEdition, type StationLinkId, type LinkSourceId } from './stations';
+import { LEGEND_IDS, LEGENDS } from './legends';
 import type { AbilityElement, AbilityId, AbilitySlot, RigId } from '../abilities/contract';
 import { ABILITY_CATALOG, ABILITY_SLOTS, NEUTRAL_DASH, RIG_CATALOG, RIG_IDS } from '../abilities/catalog';
 import { TRANSFORMATIVE_AUGMENT_IDS, type AugmentId } from '../abilities/augmentCatalog';
@@ -212,6 +213,7 @@ const singular = (division: CoreDivisionId, status: StatusRequirements): BoonMet
 
 /** Every live boon. Retired boons fall back to `boonMeta()`'s family default. */
 export const BOON_META: Readonly<Partial<Record<MutationId, BoonMeta>>> = Object.freeze({
+  ...Object.fromEntries(LEGEND_IDS.map(id=>[id,amp(LEGENDS[id].rig,undefined,id==='red-giant'?['slot:overdrive']:undefined)])),
   // Ordnance
   breacher: core('breacher'),
   'chain-reaction': amp('breacher', [['launch']]), 'seismic-impact': amp('breacher', [['launch']]), 'bull-rush': amp('breacher'),

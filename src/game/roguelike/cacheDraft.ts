@@ -1,3 +1,4 @@
+import { LEGEND_IDS, LEGENDS, isLegend } from './legends';
 import { isPayableStationCard, issuingEdition, isStationId, isStationLinkId, stationsInEdition, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, stationCard, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey, type StationEdition, type DealerEdition, type StationCardId, type StationId, type StationLinkId, type FollowUpStage, type FollowUpLedger } from './stations';
 /**
  * Division Protocol draft engine: what a Cache, Logistics drop or Overclock Module offers.
@@ -245,7 +246,7 @@ function boonCandidates(build: BuildState, division: DivisionId, depth: number, 
   return LIVE_BOON_IDS
     .filter((id) => {
       const meta = BOON_META[id]!;
-      if ((catalog === 'historical' && meta.logisticsFollowup) || meta.class === 'core' || (meta.division !== division && meta.partner !== division)) return false;
+      if (isLegend(id) || (catalog === 'historical' && meta.logisticsFollowup) || meta.class === 'core' || (meta.division !== division && meta.partner !== division)) return false;
       if ((meta.class === 'crosslink' && depth < crosslinkMinDepth(meta)) || (meta.class === 'singular' && depth < DRAFT_TUNING.singularMinDepth)) return false;
       return available(build, id) && !STATION_LINKS.some(link=>build.stationCards?.includes(link.id) &&
         stationLinkChecklist(link.id,{...build,mutations:[...build.mutations,id]},Infinity).some(row=>!row.met));
@@ -778,6 +779,37 @@ function toolHasTime(build: BuildState, source: StationId, edition: StationEditi
   return stationLinks(edition).some(link => stationForLink(link) === source && recipeInTime(build, link.id, 1 + laterRooms, edition));
 }
 
+/** One legendary competes with the normal picks. Preserve named parts,
+ * station stock, capstones, the first Core and the Guardian premium. */
+function dealLegend(build: BuildState, context: CacheContext, offers: DraftOffer[], lead?: string) {
+  if ((context.dealerEdition ?? context.stationEdition ?? 0) < 15 || context.bonus || context.reward || context.source==='overclock') return;
+  // Alternate ordinary sectors. Guardian Caches can always roll one beside their premium.
+  if (!context.elite && context.depth%2!==0) return;
+  const premium = context.elite ? offers.reduce<DraftOffer | undefined>((best, card) =>
+    card.tier >= 2 && scalable(card) && (!best || card.tier > best.tier) ? card : best, undefined) : undefined;
+  const core = offers.find(o=>o.class==='core'&&!o.replaces);
+  const supplier = statusSupplier(build)===context.source ? offers.find(o=>canApply(applyOffer(build,o),'burn')) : undefined;
+  const fromSignal = (o: DraftOffer) => o.division===context.source || o.partner===context.source;
+  const stock = offers.filter(fromSignal).length;
+  const spare = offers.map((card,index)=>({card,index})).reverse().filter(({card})=>
+    card!==core && card!==premium && card!==supplier && card.key!==lead &&
+    !card.station && !card.handlingHold && !isCapstone(card));
+  const slot = spare.find(({card})=>!fromSignal(card)) ?? spare[0];
+  if (!slot && offers.length>=3) return;
+  const keepSignal = offers.length>=3 && slot && fromSignal(slot.card) && stock<=DRAFT_TUNING.signalMinCards;
+  const pool = LEGEND_IDS.filter(id=>(!keepSignal||LEGENDS[id].rig===context.source) && available(build,id) && keepsTools(build,boonOffer(id)));
+  if (!pool.length) return;
+  const fresh = pool.filter(id=>!context.exclude?.includes(id));
+  const options = fresh.length ? fresh : pool;
+  const affinity = context.depth===0 ? equippedAbilities(build).map(id=>ABILITY_CATALOG[id].rig) : [context.source];
+  const home = options.filter(id=>affinity.includes(LEGENDS[id].rig));
+  const random = rng(mix(context.seed, 0x1e6e));
+  const choices = home.length && (context.depth===0 || random()<.55) ? home : options;
+  const offer = {...boonOffer(choices[Math.floor(random()*choices.length)]),tier:0 as const};
+  if (offers.length < 3) offers.push(offer);
+  else if (slot) offers[slot.index] = offer;
+}
+
 /** Three cards (fewer only when the whole game has nothing left to offer). */
 export function draftCache(build: BuildState, context: CacheContext): readonly DraftOffer[] {
   if (!isValidBuildState(build) || !uint(context.seed)) throw new Error('Invalid cache draft');
@@ -846,6 +878,7 @@ export function draftCache(build: BuildState, context: CacheContext): readonly D
     if (index >= 0) offers[index] = { ...offers[index], tier: 2 };
   }
   if (!context.legacyLateSpread) holdLateMove(build, context, offers, lead);
+  dealLegend(build, context, offers, lead);
   offers.sort((a, b) => Number(b.key === lead) - Number(a.key === lead) || CLASS_ORDER.indexOf(a.class) - CLASS_ORDER.indexOf(b.class));
   return Object.freeze(!context.bonus&&(context.reward==='hits'||context.reward==='brood'&&!missing||context.reward==='lockout'&&!lockoutModuleAvailable(build,offers))?offers.map(offer=>offer.kind!=='overclock'&&scalable(offer)?{...offer,tier:Math.min(3,offer.tier+DRAFT_TUNING.hazard.tierBonus) as RarityTier}:offer):offers);
 }
@@ -1163,7 +1196,7 @@ export function offerHints(build: BuildState, offer: DraftOffer, depth?: number)
   else if (offer.kind === 'ability' && isNeutralAbility(kitOf(build)[offer.slot as 'dash'])) hints.push({ kind: 'replaces', text: `Upgrades ${keyName(abilityKey(kitOf(build)[offer.slot as 'dash']!))}` });
   let after: BuildState;
   try { after = applyOffer(build, offer); } catch { return hints; }
-  const opened = LIVE_BOON_IDS.filter((id) => BOON_META[id]!.class !== 'core' && !available(build, id) && available(after, id));
+  const opened = LIVE_BOON_IDS.filter((id) => !isLegend(id) && BOON_META[id]!.class !== 'core' && !available(build, id) && available(after, id));
   const label = (id: MutationId) => {
     const kind = BOON_META[id]!.class, name = MUTATION_CATALOG[id].name;
     const minDepth = kind === 'crosslink' ? crosslinkMinDepth(boonMeta(id)) : kind === 'singular' ? DRAFT_TUNING.singularMinDepth : 0;

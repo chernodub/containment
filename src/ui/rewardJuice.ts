@@ -10,6 +10,7 @@ import type {DepthGame} from '../DepthGame';
 import type {UiCue} from '../game/audio/contract';
 import {applyOffer, type DraftOffer} from '../game/roguelike/cacheDraft';
 import {boonMeta, CROSSLINK_IDS, DIVISIONS, SINGULAR_IDS, type DivisionId} from '../game/roguelike/divisions';
+import {ARSENAL, evolutions, FUSIONS} from '../game/roguelike/evolutions';
 import {capstoneChecklist} from './boonBenefits';
 import {icon} from './icons';
 import './styles/reward-juice.css';
@@ -56,20 +57,30 @@ export function revealCue(grades: readonly Grade[]): UiCue | null {
 }
 
 type Combo = {a: {glyph: string; color: string}; b: {glyph: string; color: string}; name: string};
-/** A pick that finishes a Cross-link or Singular's prerequisites (the sector gate aside) earns the snap flourish. */
+/** A new dash, a completed recipe or a weapon evolution earns one snap flourish. */
 export function comboFor(game: DepthGame, offer: DraftOffer | undefined): Combo | null {
   if (!offer || offer.class === 'crosslink' || offer.class === 'singular') return null;
   try {
     const {build} = game.expedition, depth = game.node.depth;
     const after = applyOffer(build, offer);
+    const previous=evolutions(build), kit=evolutions(after);
+    const side = (division: DivisionId) => ({glyph: icon(DIVISION_GLYPHS[division] ?? 'loadout'), color: DIVISIONS[division].color});
+    if (kit.fusion && kit.fusion!==previous.fusion) {
+      const [a,b]=kit.fusion.split('-') as DivisionId[];
+      return {a:side(a),b:side(b),name:FUSIONS[kit.fusion][0]};
+    }
     for (const id of [...CROSSLINK_IDS, ...SINGULAR_IDS]) {
       if (build.mutations.includes(id)) continue;
       const need = (rows: ReturnType<typeof capstoneChecklist>) => rows.filter(row => !row.label.startsWith('Reach sector'));
       const before = need(capstoneChecklist(id, build, depth)), now = need(capstoneChecklist(id, after, depth));
       if (!now.every(row => row.met) || before.every(row => row.met)) continue;
       const meta = boonMeta(id), partner = meta.partner as DivisionId | undefined;
-      const side = (division: DivisionId) => ({glyph: icon(DIVISION_GLYPHS[division] ?? 'loadout'), color: DIVISIONS[division].color});
       return {a: side(meta.division as DivisionId), b: partner ? side(partner) : {glyph: icon('loadout'), color: DIVISIONS[meta.division as DivisionId].color}, name: id};
+    }
+    for (const id of ARSENAL) {
+      const next = kit.weapons[id];
+      if(next && previous.weapons[id]?.name !== next.name)
+        return {a:side(next.division), b:{glyph:icon(id),color:GOLD},name:next.name};
     }
   } catch { /* A card the projection cannot read simply earns no flourish. */ }
   return null;

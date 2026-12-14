@@ -1,0 +1,336 @@
+import type { Form } from '../../game/roguelike/evolutions';
+import { Color } from 'three';
+import type { DepthGame, GameEffect } from '../../DepthGame';
+import type { Signature, SignatureSink } from '../../game/roguelike/EvolutionRuntime';
+import { UNIT } from '../abilities/types';
+import { BoonBatch, Cut } from './BoonBatch';
+
+const amber = new Color(0xffaf39),
+  white = new Color(0xfff1af),
+  ice = new Color(0x56caff),
+  pale = new Color(0xbafaff);
+const arc = new Color(0xb477ff),
+  hot = new Color(0xff6714),
+  plasma = new Color(0x80eaff),
+  emerald = new Color(0x5dffc1);
+const tau = 2 * Math.PI;
+const sides = [-1, 1] as const;
+class Stroke {
+  kind: Signature = 'wave';
+  x = 0;
+  z = 0;
+  u = 0;
+  v = 0;
+  r = 0;
+  age = 0;
+  life = 0;
+}
+
+/** One bounded pool for paid hits. Moving builds submit their current
+ * silhouette directly into the same masked instanced pass as the other boons. */
+export class EvolutionArt {
+  private slots = Array.from({ length: 28 }, () => new Stroke());
+  private cursor = 0;
+  private readonly flare = { x: 0, y: 0, z: 0, a: 0, form: 'Rime' as Form, age: 1 };
+  muzzle(x: number, y: number, z: number, a: number, form: Form) {
+    const f = this.flare;
+    f.x = x;
+    f.y = y;
+    f.z = z;
+    f.a = a;
+    f.form = form;
+    f.age = 0;
+  }
+  private drawMuzzle(dt: number) {
+    const f = this.flare;
+    if (f.age >= 0.14) return;
+    const { x, y, z, a, form } = f,
+      q = this.q,
+      t = f.age / 0.14;
+    f.age += dt;
+    const frost = form === 'Rime' || form === 'Sleet' || form === 'Hail' || form === 'Prism';
+    const spark = form === 'Circuit' || form === 'Fork' || form === 'Halo';
+    const fire = form === 'Flare' || form === 'Fuse' || form === 'Daybreak';
+    const color = frost ? ice : spark ? arc : fire ? hot : amber;
+    const wide = form === 'Hail' || form === 'Fork' || form === 'Gravity';
+    const n = wide ? 5 : 3;
+    for (let i = 0; i < n; i++) {
+      const b = a + (i - (n - 1) * 0.5) * (wide ? 0.25 : 0.17),
+        len = (0.76 + 0.74 * t) * (i % 2 ? 0.74 : 1);
+      const u = x + len * Math.cos(b),
+        v = z + len * Math.sin(b);
+      q.line(x, y, z, u, y, v, spark ? 0.053 : 0.084, color, 1 - t, 1);
+      if (frost) q.card(Cut.Splinter, u, y, v, 0.062, 0.17, pale, 1 - t, b + Math.PI / 2);
+      else if (fire) q.card(Cut.Tongue, u, y + 0.1, v, 0.19, 0.3, hot, 1 - t, 0, this.time * 7);
+    }
+    if (!fire && !frost)
+      q.card(spark ? Cut.Coil : Cut.Fault, x, y, z, 0.29 + t * 0.46, 0.29 + t * 0.46, color, 1 - t, 0, t);
+  }
+  private time = 0;
+  private low = false;
+  private calm = false;
+  private spare = 0;
+  constructor(private q: BoonBatch) {}
+  get active() {
+    return this.flare.age < 0.14 || this.slots.some(s => s.life > s.age);
+  }
+  clear() {
+    this.flare.age = 1;
+    for (const s of this.slots) s.life = 0;
+    this.cursor = 0;
+  }
+  event(e: GameEffect) {
+    if (!e.signature) return;
+    const s = this.slots[this.cursor++ % this.slots.length];
+    s.kind = e.signature;
+    s.x = e.x / UNIT;
+    s.z = e.y / UNIT;
+    s.age = 0;
+    s.life = (e.durationMs ?? 400) / 1000;
+    s.u = (e.targetX ?? e.x) / UNIT;
+    s.v = (e.targetY ?? e.y) / UNIT;
+    s.r = (e.radius ?? 0) / UNIT;
+  }
+  update(game: DepthGame | undefined, dt: number, time: number, low: boolean, calm: boolean) {
+    this.time = time;
+    this.low = low;
+    this.calm = calm;
+    this.spare = Math.max(0, this.q.remaining - (low ? 136 : 330));
+    this.drawMuzzle(dt);
+    game?.forEachSignature(this.live);
+    for (let i = 0; i < this.slots.length; i++) {
+      const s = this.slots[(this.cursor + this.slots.length - 1 - i) % this.slots.length];
+      if (s.age >= s.life) continue;
+      s.age += dt;
+      if (s.age < s.life && this.q.remaining > this.spare) this.draw(s);
+    }
+  }
+  private live: SignatureSink = (kind, p, radius, left, to) => {
+    const x = p.x / UNIT,
+      z = p.y / UNIT,
+      r = radius / UNIT,
+      u = (to ?? p).x / UNIT,
+      v = (to ?? p).y / UNIT;
+    const q = this.q,
+      t = this.time,
+      fade = Math.min(1, left / 210),
+      phase = t * 5;
+    switch (kind) {
+      case 'wire':
+        if (to) q.line(x, 0.44, z, u, 0.44, v, 0.044, arc, 0.46 * fade);
+        q.deck(Cut.Coil, x, z, 0.78, arc, 0.83 * fade, phase);
+        q.card(Cut.Pearl, x, 1.14, z, 0.115, 0.115, plasma, fade);
+        break;
+      case 'orbit':
+        q.line(x, 0.4, z, u, 0.55, v, 0.053, amber, 0.67 * fade);
+        q.card(Cut.Plate, u, 0.58, v, 0.51, 0.51, amber, fade, phase);
+        q.card(Cut.Pearl, u, 0.58, v, 0.32, 0.32, white, fade);
+        break;
+      case 'phoenix': {
+        const a = Math.atan2(v - z, u - x);
+        for (const side of sides) {
+          const b = a + side * (0.83 + Math.sin(phase * 3) * 0.14);
+          q.line(x + Math.cos(b) * 1.6, 0.96, z + Math.sin(b) * 1.6, x, 0.56, z, 0.27, hot, fade, 1);
+          q.line(u, 0.4, v, x + Math.cos(b), 0.8, z + Math.sin(b), 0.12, amber, fade, 1);
+        }
+        q.card(Cut.Tongue, x, 0.76, z, 0.59, 1.1, hot, fade, 0, phase);
+        break;
+      }
+      case 'turret':
+        q.deck(Cut.Coil, x, z, r, arc, 0.72 * fade, phase);
+        q.card(Cut.Plate, x, 0.75, z, 0.44, 0.68, arc, fade, Math.PI / 2);
+        q.card(Cut.Pearl, x, 0.74, z, 0.24, 0.24, plasma, fade);
+        break;
+      case 'debt':
+        q.deck(Cut.Coil, x, z, r, ice, 0.87, phase);
+        for (let i = 0; i < 4; i++)
+          q.card(
+            Cut.Splinter,
+            x + (i - 1.5) * 0.28,
+            2.52,
+            z,
+            0.103,
+            0.25,
+            pale,
+            Math.min(1, Math.max(0, left / 1000 - i)),
+          );
+        break;
+      case 'sun':
+      case 'twister': {
+        const sun = kind === 'sun';
+        q.deck(Cut.Vortex, x, z, r, hot, (sun ? 0.48 : 0.73) * fade, phase * 1.6);
+        if (sun) {
+          q.card(Cut.Glow, x, 1.04, z, 1.83, 1.83, hot, 0.8 * fade);
+          q.card(Cut.Pearl, x, 1.04, z, 0.66, 0.66, amber, fade);
+          q.card(Cut.Shock, x, 1.04, z, 0.64, 0.64, white, fade, 0, phase);
+        }
+        // Offset rising ribbons wind around an open centre.
+        const n = this.low ? 4 : 8;
+        for (let i = 0; i < n; i++) {
+          const a = (tau * i) / n - phase,
+            h = 0.5 + 0.48 * Math.sin(a + phase * 1.53);
+          const d = sun ? 0.83 : r * (0.28 + 0.47 * h);
+          const px = x + d * Math.cos(a),
+            pz = z + d * Math.sin(a);
+          q.card(
+            Cut.Tongue,
+            px,
+            sun ? 0.86 : 0.22 + h * 0.9,
+            pz,
+            0.32,
+            0.49 + 0.48 * h,
+            hot,
+            0.78 * fade,
+            Math.cos(a) * 0.69,
+            phase + i,
+          );
+          q.line(
+            x + Math.cos(a + 0.92) * d * 0.74,
+            0.14,
+            z + Math.sin(a + 0.92) * d * 0.74,
+            px,
+            0.47 + h,
+            pz,
+            0.132,
+            amber,
+            0.85 * fade,
+            1,
+          );
+        }
+        break;
+      }
+    }
+  };
+  private draw(s: Stroke) {
+    const { x, z, u, v, kind, r } = s,
+      q = this.q,
+      t = s.age / s.life,
+      fade = 1 - t * t;
+    const ease = 1 - (1 - t) ** 3,
+      turn = this.calm ? 0.2 : 1,
+      phase = this.time * 6;
+    if (kind === 'pulse' || kind === 'icicle' || kind === 'drive' || kind === 'rail') {
+      const frost = kind === 'icicle',
+        electric = kind === 'pulse' || kind === 'rail';
+      const c = frost ? ice : electric ? arc : amber;
+      const len = Math.hypot(u - x, v - z) || 1,
+        nx = (v - z) / len,
+        nz = (x - u) / len;
+      const width = kind === 'rail' ? 0.23 : kind === 'drive' ? 0.18 : 0.112;
+      if (electric) {
+        let px = x,
+          pz = z;
+        const n = this.low ? 4 : 8;
+        for (let i = 1; i <= n; i++) {
+          const d = i / n,
+            k = i === n ? 0 : Math.sin(i * 17 + x + turn * t * 7) * Math.min(0.33, len * 0.09);
+          const dx = x + (u - x) * d + nx * k,
+            dz = z + (v - z) * d + nz * k;
+          q.line(px, 0.64, pz, dx, 0.64, dz, width, c, fade);
+          px = dx;
+          pz = dz;
+        }
+      } else q.line(x, 0.6, z, u, 0.6, v, width, c, fade, 1);
+      if (kind !== 'pulse')
+        for (const side of sides) {
+          const spread = side * (frost ? 0.12 : 0.29 + ease * 0.24);
+          q.line(
+            x + nx * spread,
+            0.57,
+            z + nz * spread,
+            u + nx * spread * 0.5,
+            0.57,
+            v + nz * spread * 0.5,
+            0.073,
+            c,
+            0.95 * fade,
+            1,
+          );
+        }
+      if (frost) q.card(Cut.Splinter, u, 0.69, v, 0.17, 0.55, ice, fade, Math.atan2(z - v, x - u) + Math.PI / 2);
+      else q.deck(electric ? Cut.Coil : Cut.Fault, u, v, 0.53 + ease * 0.78, c, fade, phase);
+      q.card(Cut.Glow, u, 0.62, v, 0.91, 0.91, c, 0.67 * fade);
+      return;
+    }
+    if (kind === 'well') {
+      q.deck(Cut.Lens, x, z, r, amber, 0.86, phase * 1.35);
+      q.card(Cut.Lens, x, 0.36, z, r * 0.57, r * 0.25, white, 0.95, -0.22, phase);
+      for (let i = 0; i < (this.low ? 4 : 9); i++) {
+        const a = i * 2.4 - turn * t * 4,
+          d = r * (1 - 0.74 * t);
+        q.line(
+          x + Math.cos(a + 0.39) * d,
+          0.2,
+          z + Math.sin(a + 0.39) * d,
+          x + Math.cos(a) * d * 0.73,
+          0.38,
+          z + Math.sin(a) * d * 0.73,
+          0.093,
+          amber,
+          fade,
+          1,
+        );
+      }
+      return;
+    }
+    if (kind === 'meteor' || kind === 'thunder') {
+      const bolt = kind === 'thunder',
+        c = bolt ? arc : hot,
+        h = bolt ? 6 : 5 * (1 - t * t);
+      q.deck(bolt ? Cut.Coil : Cut.Vortex, x, z, r, c, 0.74 * (bolt ? fade : 1), phase);
+      q.line(x + 0.65, h + 1.6, z + 0.23, x, 0.24 + (bolt ? 0 : h), z, 0.26, c, fade, 1);
+      q.card(bolt ? Cut.Glow : Cut.Tongue, x, bolt ? 0.44 : h, z, 0.67, 1.22, c, fade, 0, phase);
+      return;
+    }
+    if (kind === 'echo' || kind === 'fuse') {
+      const echo = kind === 'echo',
+        c = echo ? plasma : hot;
+      q.deck(Cut.Coil, x, z, r * (1 - 0.43 * t), c, 0.89, phase);
+      if (echo) {
+        q.card(Cut.Glow, x, 0.98, z, 1.25, 1.6, arc, 0.62 * fade);
+      } else q.card(Cut.Tongue, x, 0.5, z, 0.36, 0.78, hot, 0.93, 0, phase);
+      return;
+    }
+    const burst = kind === 'fracture';
+    const frost = burst || kind === 'wave' || kind === 'steam',
+      fire = kind === 'fire' || kind === 'steam',
+      shock = kind === 'halo';
+    const color = frost ? ice : fire ? hot : shock ? arc : kind === 'paid' ? emerald : amber;
+    const d = r * (burst ? 0.54 + 0.46 * ease : frost ? t : ease);
+    q.deck(
+      frost ? Cut.Glacier : fire ? Cut.Vortex : shock ? Cut.Coil : Cut.Fault,
+      x,
+      z,
+      d * 1.13,
+      color,
+      0.9 * fade,
+      phase,
+    );
+    q.deck(Cut.Shock, x, z, d * 1.2, frost ? pale : shock ? plasma : white, 0.78 * fade, phase);
+    const n = this.low ? 6 : 12;
+    for (let i = 0; i < n; i++) {
+      const a = (i * tau) / n + turn * t * (fire ? 0.67 : 0.09),
+        dx = Math.cos(a),
+        dz = Math.sin(a);
+      const px = x + dx * d,
+        pz = z + dz * d,
+        scale = 0.65 + 0.35 * Math.cos(21 * i);
+      const h = (this.calm ? 0.24 : Math.sin(Math.PI * t)) * scale;
+      if (burst) q.line(x + dx * d * 0.63, 0.25, z + dz * d * 0.63, px, 0.17 + h * 1.32, pz, 0.091, pale, fade, 1);
+      if (frost || fire)
+        q.card(
+          fire ? Cut.Tongue : Cut.Splinter,
+          px,
+          0.12 + h * 0.58,
+          pz,
+          0.14 + h * 0.25,
+          0.24 + h * 0.95,
+          fire ? hot : ice,
+          fade,
+          -dx * 0.57,
+          phase + i,
+        );
+      else q.line(x + dx * d * 0.62, 0.08, z + dz * d * 0.62, px, 0.12 + h * 0.4, pz, 0.15, color, fade, 1);
+    }
+  }
+}

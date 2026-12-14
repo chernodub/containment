@@ -1,0 +1,663 @@
+import type { CombatSystem, ProjectileRequest } from '../combat/CombatSystem';
+import type { MutationTarget as Target } from './MutationRuntime';
+import type { Point } from './types';
+import type { LegendId } from './legends';
+import { evolutions } from './evolutions';
+
+export type Signature =
+  | 'well'
+  | 'collapse'
+  | 'orbit'
+  | 'icicle'
+  | 'wave'
+  | 'sun'
+  | 'twister'
+  | 'meteor'
+  | 'phoenix'
+  | 'echo'
+  | 'fracture'
+  | 'wire'
+  | 'pulse'
+  | 'turret'
+  | 'thunder'
+  | 'rail'
+  | 'drive'
+  | 'fuse'
+  | 'fire'
+  | 'crack'
+  | 'halo'
+  | 'debt'
+  | 'paid'
+  | 'steam';
+export type SignatureSink = (kind: Signature, at: Point, radius: number, durationMs: number, end?: Point) => void;
+type Status = 'freeze' | 'burn' | 'shock' | 'chill';
+type Host = {
+  combat: CombatSystem;
+  player: () => Point;
+  targets: () => readonly Target[];
+  visible: (a: Point, b: Point) => boolean;
+  strike: (t: Target, amount: number, card?: LegendId) => void;
+  launch: (t: Target, x: number, y: number, corpse: boolean) => void;
+  status: (t: Target, status: Status, amount: number) => void;
+  breakIce: (t: Target) => void;
+  chilled: (id: number) => boolean;
+  burning: (id: number) => boolean;
+  fx: SignatureSink;
+};
+type Hunter = { x: number; y: number; until: number; next: number; sun: boolean };
+type Timer = { at: number; run: () => void };
+type Mark = { id: number; until: number };
+export type Volley = { contact?: Target; hits?: Set<number> };
+const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+const copy = (p: Point) => ({ x: p.x, y: p.y });
+const offset = (p: Point, a: number, d: number) => ({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d });
+const angle = (from: Point, to: Point) => Math.atan2(to.y - from.y, to.x - from.x);
+
+/** Room-local actions. All contacts resolve against live bodies and cover,
+ * even when a timer was set by a body that has since died. */
+export class EvolutionRuntime {
+  private now = 0;
+  private timers: Timer[] = [];
+  private locks = new Map<string, number>();
+  private hunters: Hunter[] = [];
+  private nodes: Mark[] = [];
+  private last?: Target;
+  private linkUntil = 0;
+  private lastStep?: { x: number; y: number };
+  private readonly steering: Target[] = [];
+  private readonly orbit = { x: 0, y: 0 };
+  private readonly flight = { x: 0, y: 0 };
+  private travel = 0;
+  private kills = 0;
+  private shards = 0;
+  private impacts = 0;
+  private haloHits = 0;
+  private streak?: { id: number; hits: number; until: number };
+  private echoTimes: number[] = [];
+  private double?: Point & { until: number; angle: number };
+  get reflection() {
+    return this.double && this.now < this.double.until ? this.double : undefined;
+  }
+  private sentry?: Point & { until: number; next: number };
+  private weights?: { until: number; hit: Set<number>[] };
+  private bird?: { x: number; y: number; direction: number; until: number; hit: Set<number>; returning: boolean };
+  constructor(private h: Host) {}
+  reset() {
+    this.now = this.travel = this.linkUntil = this.kills = this.shards = this.impacts = this.haloHits = 0;
+    this.timers.length = this.hunters.length = this.nodes.length = this.echoTimes.length = 0;
+    this.steering.length = 0;
+    this.locks.clear();
+    this.last = this.lastStep = this.streak = this.double = this.sentry = this.weights = this.bird = undefined;
+  }
+  private get kit() {
+    return evolutions(this.h.combat.build);
+  }
+  private has(id: LegendId) {
+    return this.h.combat.hasMutation(id);
+  }
+  private ready(key: string, ms: number) {
+    if ((this.locks.get(key) ?? 0) > this.now) return false;
+    this.locks.set(key, this.now + ms);
+    return true;
+  }
+  private later(ms: number, run: () => void) {
+    if (this.timers.length < 64) this.timers.push({ at: this.now + ms, run });
+  }
+  private near(
+    p: Point,
+    r: number,
+    limit: number,
+    accept?: (t: Target) => boolean,
+    found: Target[] = [],
+    exclude?: Set<number>,
+  ) {
+    // Fields only steer towards one or two bodies. Reject distant candidates
+    // before ray checks and keep the small ordered prefix the action needs.
+    found.length = 0;
+    if (!limit) return found;
+    for (const t of this.h.targets()) {
+      if (t.health <= 0 || t.arrivalProtected || exclude?.has(t.id)) continue;
+      const d = (t.x - p.x) ** 2 + (t.y - p.y) ** 2;
+      if (d > (r + t.radius) ** 2 || (accept && !accept(t))) continue;
+      let index = found.length;
+      while (index > 0) {
+        const prev = found[index - 1],
+          prevD = (prev.x - p.x) ** 2 + (prev.y - p.y) ** 2;
+        if (prevD < d || (prevD === d && prev.id < t.id)) break;
+        index--;
+      }
+      if (index === limit || !this.h.visible(p, t)) continue;
+      for (let j = Math.min(found.length, limit - 1); j > index; j--) found[j] = found[j - 1];
+      found[index] = t;
+    }
+    return found;
+  }
+  private push(t: Target, a: number, speed: number, corpse = false) {
+    this.h.launch(t, Math.cos(a) * speed, Math.sin(a) * speed, corpse);
+  }
+  private blast(p: Point, r: number, amount: number, kind: Signature, status?: Status, card?: LegendId, shove = 0) {
+    this.h.fx(kind, p, r, 440);
+    for (const t of this.near(p, r, 6)) {
+      if (shove) this.push(t, angle(p, t), shove);
+      if (status) this.h.status(t, status, status === 'shock' ? 180 : 1);
+      this.h.strike(t, amount, card);
+    }
+  }
+  private chain(p: Point, first: Target, count: number, source: 'thunderhead' | 'arc-cryo' | 'arc-pyro') {
+    const ice = source === 'arc-cryo',
+      card = source === 'thunderhead' ? source : undefined;
+    const hit = new Set<number>();
+    let t: Target | undefined = first;
+    while (t && hit.size < count) {
+      hit.add(t.id);
+      if (p !== t) this.h.fx(ice ? 'icicle' : 'pulse', p, 0, 290, t);
+      if (source === 'arc-pyro') {
+        this.h.status(t, 'burn', 1);
+        this.h.fx('fuse', t, 34, 260);
+      }
+      this.h.status(t, ice ? 'freeze' : 'shock', ice ? 700 : 200);
+      this.h.strike(t, card ? 24 : 15, card);
+      p = t;
+      t = this.near(p, 160, 1, v => !hit.has(v.id))[0];
+    }
+  }
+  private gravity(p: Point, black: boolean) {
+    const r = black ? 172 : 135,
+      wait = black ? 800 : 380;
+    this.h.fx('well', p, r, wait);
+    const pull = () => {
+      for (const t of this.near(p, r, 6)) {
+        const d = distance(p, t);
+        if (d > 15) this.push(t, angle(t, p), Math.min(800, (d - 10) * 5));
+      }
+    };
+    pull();
+    if (black) this.later(400, pull);
+    this.later(wait, () =>
+      this.blast(p, r, black ? 48 : 19, 'collapse', undefined, black ? 'black-hole' : undefined, black ? 0 : 780),
+    );
+  }
+  private line(
+    p: Point,
+    a: number,
+    reach: number,
+    width: number,
+    damage: number,
+    kind: 'icicle' | 'rail' | 'drive',
+    exclude?: number,
+  ) {
+    let d = reach;
+    if (!this.h.visible(p, offset(p, a, d))) {
+      let lo = 0;
+      for (let i = 0; i < 8; i++) {
+        const mid = (lo + d) / 2;
+        if (this.h.visible(p, offset(p, a, mid))) lo = mid;
+        else d = mid;
+      }
+      d = lo;
+    }
+    this.h.fx(kind, p, width, 310, offset(p, a, d));
+    const dx = Math.cos(a),
+      dy = Math.sin(a);
+    for (const t of this.near(p, d, 5, v => {
+      const x = v.x - p.x,
+        y = v.y - p.y;
+      return v.id !== exclude && x * dx + y * dy >= 0 && Math.abs(x * dy - y * dx) <= width + v.radius;
+    })) {
+      if (kind === 'icicle') this.h.status(t, 'chill', 2);
+      else {
+        if (kind === 'rail') this.h.status(t, 'shock', 240);
+        this.push(t, a, 520);
+      }
+      this.h.strike(t, damage);
+    }
+  }
+  directHit(t: Target) {
+    if (t.arrivalProtected) return;
+    if (this.has('second-sun') && ++this.impacts % 2 === 0) this.h.status(t, 'burn', 1);
+    if (this.nodes.length) this.conduct(t);
+  }
+  impact(t: Target, shot: ProjectileRequest, volley: Volley) {
+    if (t.arrivalProtected) return;
+    if (!shot.form && !this.nodes.length && !this.has('second-sun')) return;
+    const hits = (volley.hits ??= new Set<number>());
+    if (hits.has(t.id)) return;
+    hits.add(t.id);
+    const first = hits.size === 1;
+    const prior = volley.contact;
+    volley.contact = t;
+    this.directHit(t);
+    switch (shot.form) {
+      case 'Rime':
+        if (shot.precision) {
+          this.h.status(t, 'freeze', 1050);
+          this.h.fx('wave', t, 50, 280);
+          for (const v of this.near(t, 145, 3, v => v.id !== t.id)) {
+            this.h.fx('icicle', t, 0, 245, v);
+            this.h.status(v, 'chill', 2);
+            this.h.strike(v, 18);
+          }
+        }
+        break;
+      case 'Flare':
+        if (this.h.burning(t.id)) this.blast(t, 92, 18, 'fire', 'burn');
+        else {
+          this.h.status(t, 'burn', 1);
+          this.h.fx('fuse', t, 38, 280);
+        }
+        break;
+      case 'Circuit':
+      case 'Fork': {
+        const rifle = shot.form === 'Circuit';
+        const prev = rifle ? (this.linkUntil > this.now ? this.last : undefined) : prior;
+        if (rifle) {
+          this.last = t;
+          this.linkUntil = this.now + 1600;
+        }
+        const anchor = prev && (this.h.targets().find(v => v.id === prev.id) ?? prev);
+        if (!anchor || anchor.id === t.id || distance(anchor, t) > 340 || !this.h.visible(anchor, t)) break;
+        this.h.fx('pulse', anchor, 0, 325, t);
+        const a = angle(anchor, t),
+          dx = Math.cos(a),
+          dy = Math.sin(a),
+          reach = distance(anchor, t);
+        for (const v of this.near(anchor, reach, 5, v => {
+          const x = v.x - anchor.x,
+            y = v.y - anchor.y;
+          return x * dx + y * dy >= 0 && x * dx + y * dy <= reach + 0.01 && Math.abs(x * dy - y * dx) <= v.radius + 12;
+        })) {
+          this.h.status(v, 'shock', 130);
+          this.h.strike(v, rifle ? 10 : 17);
+        }
+        break;
+      }
+      case 'Sleet':
+        if (!first) break;
+        if (!this.streak || this.streak.id !== t.id || this.streak.until < this.now)
+          this.streak = { id: t.id, hits: 0, until: this.now + 1000 };
+        if (++this.streak.hits === 3) {
+          this.streak = undefined;
+          this.h.status(t, 'freeze', 680);
+          for (const side of [-1, 0, 1]) this.line(t, shot.angle + side * 0.48, 135, 9, 10, 'icicle', t.id);
+        }
+        break;
+      case 'Fuse':
+        if (first && shot.charged) {
+          this.h.fx('fuse', t, 80, 550);
+          this.later(550, () => this.blast(t, 80, 26, 'fire', 'burn'));
+        }
+        break;
+      case 'Driver':
+        if (shot.charged) {
+          this.push(t, shot.angle, 680);
+          if (first) this.line(t, shot.angle, 172, 16, 19, 'drive', t.id);
+        }
+        break;
+      case 'Gravity':
+        if (first) this.gravity(t, false);
+        break;
+      case 'Hail':
+        if (this.h.chilled(t.id)) this.h.status(t, 'freeze', 700);
+        else this.h.status(t, 'chill', 2);
+        this.h.fx('icicle', offset(t, shot.angle, -52), 0, 235, t);
+        break;
+      case 'Prism':
+        if (first) for (const side of [-1, 1]) this.line(t, shot.angle + side * 0.52, 210, 13, 22, 'icicle', t.id);
+        break;
+      case 'Halo':
+        if (++this.haloHits % 3 === 0)
+          for (let i = 0; i < 3; i++) this.later(260 * i, () => this.blast(this.h.player(), 95, 12, 'halo', 'shock'));
+        break;
+    }
+  }
+  rocket(point: Point, shot: ProjectileRequest) {
+    const p = copy(point),
+      fire = shot.form === 'Daybreak';
+    if (!fire && shot.form !== 'Quake') return;
+    for (let i = 0; i < 3; i++) {
+      const target = offset(p, shot.angle + (fire ? (i * 2 * Math.PI) / 3 : 0), fire ? 95 : 72 * (i + 1));
+      if (!this.h.visible(p, target)) continue;
+      if (fire) this.h.fx('meteor', target, 76, 340 + i * 120);
+      this.later((fire ? 340 : 120) + i * 120, () =>
+        this.blast(
+          target,
+          76,
+          fire ? 33 : 39,
+          fire ? 'fire' : 'crack',
+          fire ? 'burn' : undefined,
+          undefined,
+          fire ? 0 : 450,
+        ),
+      );
+    }
+  }
+  dash(point: Point, start: Point) {
+    if (distance(point, start) < 20) return;
+    const p = copy(point),
+      from = copy(start),
+      a = angle(start, p);
+    if (this.has('wrecking-ball')) this.weights = { until: this.now + 3000, hit: [new Set(), new Set()] };
+    const pair = this.kit.fusion;
+    if (!pair || !this.ready('fusion', 1250)) return;
+    switch (pair) {
+      case 'arc-cryo':
+      case 'arc-pyro': {
+        const ice = pair === 'arc-cryo',
+          [seed] = this.near(p, 175, 1);
+        if (!seed) return;
+        if (!ice) this.blast(seed, 96, 10, 'fire', 'burn');
+        this.chain(p, seed, 4, pair);
+        break;
+      }
+      case 'arc-breacher':
+        this.line(p, a, 325, 24, 32, 'rail');
+        break;
+      case 'breacher-cryo':
+        this.h.fx('wave', p, 130, 300);
+        for (const t of this.near(p, 130, 4)) {
+          this.h.status(t, 'freeze', 850);
+          this.push(t, a, 740);
+          this.h.fx('drive', t, 0, 250, offset(t, a, 70));
+          this.h.strike(t, 22);
+        }
+        break;
+      case 'breacher-pyro':
+        this.h.fx('well', from, 150, 480);
+        for (const t of this.near(from, 150, 5)) this.push(t, angle(t, from), Math.min(690, distance(t, from) * 4));
+        this.later(480, () => this.blast(from, 120, 32, 'fire', 'burn'));
+        break;
+      case 'cryo-pyro':
+        this.h.fx('wave', p, 148, 355);
+        for (const t of this.near(p, 148, 6)) this.h.status(t, 'chill', 2);
+        this.later(355, () => this.blast(p, 148, 27, 'steam', 'burn'));
+        break;
+    }
+  }
+  shatter(p: Point) {
+    const cryo = this.kit.counts.cryo;
+    if (cryo < 3 || !this.ready('wave', 1100)) return;
+    const r = cryo >= 5 ? 192 : 140,
+      hit = new Set<number>();
+    this.h.fx('wave', p, r, 480);
+    for (let i = 1; i <= 6; i++)
+      this.later(i * 80, () => {
+        for (const t of this.near(p, (r * i) / 6, 6 - hit.size, t => !hit.has(t.id))) {
+          hit.add(t.id);
+          this.h.status(t, 'freeze', 950);
+          this.h.strike(t, 15);
+        }
+      });
+    if (cryo >= 5)
+      this.later(720, () => {
+        this.h.fx('fracture', p, r, 480);
+        for (const t of this.near(p, r, 6)) {
+          this.h.strike(t, 32);
+          this.h.breakIce(t);
+        }
+      });
+  }
+  ignite(t: Target) {
+    const level = this.kit.counts.pyro;
+    if (level < 3 || (this.locks.get('whirl') ?? 0) > this.now) return;
+    const [other] = this.near(t, 200, 1, v => v.id !== t.id && this.h.burning(v.id));
+    if (!other || !this.ready('whirl', 3400)) return;
+    this.hunters.push({ ...copy(t), until: this.now + 2560, next: this.now, sun: false });
+    if (level >= 5) {
+      this.hunters.push({ ...copy(other), until: this.now + 2560, next: this.now, sun: false });
+    }
+  }
+  shock(t: Target) {
+    if (this.kit.counts.arc < 3 || !this.ready('nodes', 500)) return;
+    this.wire(this.near(t, 215, 4));
+  }
+  private wire(targets: Target[]) {
+    for (const v of targets) {
+      const held = this.nodes.find(n => n.id === v.id);
+      if (held) held.until = this.now + 3500;
+      else this.nodes.push({ id: v.id, until: this.now + 3500 });
+    }
+    if (this.nodes.length > 6) this.nodes.splice(0, this.nodes.length - 6);
+  }
+  private conduct(t: Target) {
+    if (!this.nodes.some(n => n.id === t.id) || !this.ready('conduct', 420)) return;
+    const members = this.nodes.map(n => n.id);
+    const relays = this.near(t, 360, 5, v => v.id !== t.id && members.includes(v.id));
+    for (const v of relays) {
+      this.h.fx('pulse', t, 0, 280, v);
+      this.h.strike(v, 14);
+    }
+    if (this.kit.counts.arc >= 5) {
+      for (const relay of relays) {
+        const [fresh] = this.near(relay, 215, 1, v => !members.includes(v.id));
+        if (!fresh) continue;
+        this.wire([fresh]);
+        this.h.fx('pulse', relay, 0, 320, fresh);
+        this.h.strike(fresh, 14);
+        break;
+      }
+    }
+  }
+  kill(t: Target, direct: boolean) {
+    if (this.has('black-hole') && ++this.kills % 4 === 0) this.later(1, () => this.gravity(t, true));
+    if (this.has('frost-vault')) this.shards = Math.min(6, this.shards + 1);
+    if (this.h.chilled(t.id)) this.shatter(t);
+    if (this.has('second-sun') && this.h.burning(t.id)) {
+      const sun = this.hunters.find(h => h.sun);
+      if (sun) sun.until = this.now + 3000;
+      else this.hunters.push({ ...copy(t), until: this.now + 3000, next: this.now, sun: true });
+    }
+    if (direct && this.kit.counts.breacher >= 3) {
+      const a = angle(this.h.player(), t);
+      this.push(t, a, 930, true);
+      this.h.fx('drive', offset(t, a, -64), 0, 280, t);
+    }
+  }
+  body(t: Target, a: number, speed: number, corpse: boolean) {
+    const level = this.kit.counts.breacher;
+    if (!corpse || speed < 140 || level < 3) return;
+    this.h.fx('drive', offset(t, a, -78), 0, 265, t);
+    if (level >= 5) this.push(t, a, Math.min(speed, 640));
+    this.h.strike(t, Math.min(42, speed * 0.08));
+  }
+  reload() {
+    for (let i = 0; i < this.shards; i++)
+      this.later(1 + i * 100, () => {
+        const p = this.h.player(),
+          [t] = this.near(p, 450, 1);
+        if (!t) return;
+        this.h.fx('icicle', p, 0, 250, t);
+        if (this.h.chilled(t.id)) this.h.status(t, 'freeze', 900);
+        else this.h.status(t, 'chill', 2);
+        this.h.strike(t, 24, 'frost-vault');
+      });
+    this.shards = 0;
+  }
+  swap() {
+    if (this.has('ghost-gun')) this.sentry = { ...copy(this.h.player()), until: this.now + 3000, next: this.now };
+  }
+  empty(direction: number) {
+    if (this.has('phoenix'))
+      this.bird = { ...copy(this.h.player()), direction, until: this.now + 1600, hit: new Set(), returning: false };
+  }
+  mirror(at: Point, damage: number) {
+    if (!this.has('mirror-self') || damage <= 0) return;
+    this.echoTimes = this.echoTimes.filter(t => t > this.now);
+    if (this.echoTimes.length >= 8) return;
+    this.echoTimes.push(this.now + 1000);
+    const p = copy(at),
+      player = this.h.player();
+    if (!this.double || this.double.until <= this.now) {
+      const a = angle(player, p);
+      const site =
+        [1, -1]
+          .map(side => offset(player, a + side * 1.82, 58))
+          .find(v => this.h.visible(player, v) && this.h.visible(v, p)) ?? player;
+      this.double = { ...copy(site), until: this.now + 720, angle: angle(site, p) };
+      this.h.fx('echo', site, 28, 720);
+    }
+    const origin = this.h.visible(this.double, p) ? this.double : copy(player);
+    this.later(500, () => {
+      const [v] = this.near(p, 145, 1, t => this.h.visible(origin, t));
+      if (!v) return;
+      this.h.fx('pulse', origin, 0, 280, v);
+      this.h.status(v, 'shock', 160);
+      this.h.strike(v, damage * 0.6, 'mirror-self');
+    });
+  }
+  overdrive() {
+    if (!this.has('red-giant')) return;
+    const count = this.h.combat.snapshot.health <= 50 ? 8 : 4;
+    for (let i = 0; i < count; i++)
+      this.later(i * 250, () => {
+        const pack = this.near(this.h.player(), 500, 6);
+        if (!pack.length) return;
+        const p = copy(pack[i % pack.length]);
+        this.h.fx('meteor', p, 85, 330);
+        this.later(330, () => this.blast(p, 85, 42, 'fire', 'burn', 'red-giant'));
+      });
+  }
+  private weight(p: Point, i: number) {
+    const a = this.now * 0.006 + i * Math.PI;
+    this.orbit.x = p.x + Math.cos(a) * 86;
+    this.orbit.y = p.y + Math.sin(a) * 86;
+    return this.orbit;
+  }
+  private fly(ms: number, p: Point) {
+    const b = this.bird!;
+    const step = ms * 0.65;
+    const dest = this.flight;
+    dest.x = b.x + Math.cos(b.direction) * step;
+    dest.y = b.y + Math.sin(b.direction) * step;
+    if (!b.returning && (b.until - this.now <= 1100 || !this.h.visible(b, dest))) {
+      b.returning = true;
+      b.hit.clear();
+    }
+    const a = b.returning ? angle(b, p) : b.direction;
+    if (b.returning) {
+      const travel = Math.min(step, distance(b, p));
+      dest.x = b.x + Math.cos(a) * travel;
+      dest.y = b.y + Math.sin(a) * travel;
+    }
+    if (this.now >= b.until || !this.h.visible(b, dest)) {
+      this.bird = undefined;
+      return;
+    }
+    b.x = dest.x;
+    b.y = dest.y;
+    b.direction = a;
+    for (const t of this.near(b, 30, 4, undefined, this.steering, b.hit)) {
+      b.hit.add(t.id);
+      this.h.status(t, 'burn', 1);
+      this.h.strike(t, 32, 'phoenix');
+    }
+    if (b.returning && distance(b, p) < 5) this.bird = undefined;
+  }
+  update(ms: number) {
+    this.now += ms;
+    // A timer can schedule another action, never recursively resolve it this tick.
+    if (this.timers.some(t => t.at <= this.now)) {
+      const due = this.timers.filter(t => t.at <= this.now);
+      this.timers = this.timers.filter(t => t.at > this.now);
+      for (const timer of due) timer.run();
+    }
+    const p = this.h.player();
+    if (this.has('thunderhead')) {
+      if (this.lastStep) this.travel = Math.min(350, this.travel + Math.min(distance(this.lastStep, p), ms * 2));
+      if (!this.lastStep) this.lastStep = copy(p);
+      else {
+        this.lastStep.x = p.x;
+        this.lastStep.y = p.y;
+      }
+      if (this.travel >= 350 && this.ready('hunt', 180)) {
+        const t = this.near(p, 540, Infinity).at(-1);
+        if (t) {
+          this.travel = 0;
+          this.h.fx('thunder', t, 54, 440);
+          this.chain(t, t, 3, 'thunderhead');
+        }
+      }
+    }
+    if (this.bird) this.fly(ms, p);
+    if (this.weights) {
+      if (this.now >= this.weights.until) this.weights = undefined;
+      else
+        this.weights.hit.forEach((hits, i) => {
+          const w = this.weight(p, i);
+          if (!this.h.visible(p, w)) return;
+          for (const v of this.near(w, 22, 3, undefined, this.steering, hits)) {
+            hits.add(v.id);
+            this.push(v, angle(p, v), 620);
+            this.h.fx('drive', w, 0, 285, v);
+            this.h.strike(v, 32, 'wrecking-ball');
+          }
+        });
+    }
+    if (this.sentry) {
+      const s = this.sentry;
+      if (s.until <= this.now) this.sentry = undefined;
+      else if (s.next <= this.now) {
+        s.next += 500;
+        const [v] = this.near(s, 360, 1);
+        if (v) {
+          this.h.fx('pulse', s, 0, 230, v);
+          this.h.status(v, 'shock', 130);
+          this.h.strike(v, 18, 'ghost-gun');
+        }
+      }
+    }
+    for (let i = this.hunters.length - 1; i >= 0; i--) {
+      const h = this.hunters[i];
+      if (h.until <= this.now) {
+        this.hunters.splice(i, 1);
+        continue;
+      }
+      // Twin funnels favour separate prey while both are within reach.
+      const pack = this.near(h, 420, 2, undefined, this.steering);
+      const prey = !h.sun && i > 0 && !this.hunters[i - 1].sun && pack[1] ? pack[1] : pack[0];
+      if (prey) {
+        const d = distance(h, prey);
+        if (d > 1) {
+          const step = Math.min(1, (ms * (h.sun ? 0.24 : 0.18)) / d);
+          h.x += (prey.x - h.x) * step;
+          h.y += (prey.y - h.y) * step;
+        }
+      }
+      if (h.next > this.now) continue;
+      h.next += 350;
+      for (const v of this.near(h, h.sun ? 66 : 82, 4)) {
+        this.h.status(v, 'burn', 1);
+        this.h.strike(v, h.sun ? 10 : 8, h.sun ? 'second-sun' : undefined);
+      }
+    }
+    if (this.nodes.length) {
+      const live = this.h.targets();
+      for (let i = this.nodes.length - 1; i >= 0; i--) {
+        const node = this.nodes[i];
+        if (node.until <= this.now || !live.some(t => t.id === node.id && t.health > 0)) this.nodes.splice(i, 1);
+      }
+    }
+  }
+  /** Persistent art samples live positions. No damage depends on rendering. */
+  visit(draw: SignatureSink) {
+    const player = this.h.player();
+    for (const h of this.hunters) draw(h.sun ? 'sun' : 'twister', h, h.sun ? 66 : 82, h.until - this.now);
+    if (this.weights)
+      for (let i = 0; i < 2; i++) {
+        const w = this.weight(player, i);
+        if (this.h.visible(player, w)) draw('orbit', player, 22, this.weights.until - this.now, w);
+      }
+    if (this.sentry) draw('turret', this.sentry, 28, this.sentry.until - this.now);
+    if (this.bird)
+      draw('phoenix', this.bird, 30, this.bird.until - this.now, offset(this.bird, this.bird.direction, -45));
+    if (!this.nodes.length) return;
+    const live = this.h.targets();
+    let prev: Target | undefined;
+    for (const node of this.nodes) {
+      const v = live.find(t => t.id === node.id);
+      if (!v) continue;
+      const wired = prev && distance(prev, v) <= 360 && this.h.visible(prev, v);
+      draw('wire', v, 18, node.until - this.now, wired ? prev : undefined);
+      prev = v;
+    }
+  }
+}

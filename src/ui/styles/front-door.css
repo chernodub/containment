@@ -766,7 +766,7 @@
   cursor: pointer;
 }
 #overlay .pause-panel .loadout-recipes[open] > .build-capstones { margin-top: 8px; }
-@media (max-height: 800px) {
+@media (max-height: 960px) {
   #overlay .pause-panel .division-loadout > .recipe-pursuit {
     display: flex;
     flex-wrap: wrap;

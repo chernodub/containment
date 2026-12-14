@@ -160,8 +160,8 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 #hud #desktop-stock b { font-size: var(--text-sm); font-weight: 600; }
 #hud #desktop-stock > span > span { font-size: var(--text-xs); font-weight: 500; }
 #hud[data-medkit-available=true] #desktop-stock > span:first-child { color: var(--recovery); }
-#hud[data-medkit-available=true] #desktop-stock > span:first-child > span { display: none; }
-#hud[data-medkit-available=true] #desktop-stock > span:first-child::after {
+#hud[data-medkit-available=true]:not(.time-debt) #desktop-stock > span:first-child > span { display: none; }
+#hud[data-medkit-available=true]:not(.time-debt) #desktop-stock > span:first-child::after {
   content: 'Heal';
   font-size: var(--text-xs);
   font-weight: 600;
@@ -172,6 +172,13 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 /* Low health: the well rim warms and pulses slowly; numerals never move. */
 #hud.low-health .vitals { border-color: rgba(255, 90, 54, 0.6); }
 #hud.low-health #vital-state { color: var(--danger); }
+#hud.time-debt .vitals[data-obscures-threat=true] .vital-caption { opacity: 1; }
+#hud.time-debt #vital-state {
+  background: #101923;
+  color: #b6f3ff;
+  box-shadow: 0 0 0 3px #101923;
+  font-weight: 700;
+}
 #hud.low-health #hp-bar { background: var(--danger); }
 #hud.low-health .vitals::after {
   content: '';

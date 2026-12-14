@@ -3,6 +3,7 @@ import { boonStat } from './boonStats';
 import {handlingOf,parseHandlingVariants} from './handlingVariants';
 import {AUGMENT_IDS,AUGMENT_UPGRADE_RULES,TRANSFORMATIVE_AUGMENT_PAIRS,conflictingAugment} from '../abilities/augmentCatalog';
 import type { BuildState, MutationId } from './types';
+import { isLegend } from './legends';
 import { MUTATION_CATALOG, MUTATION_IDS, type MutationDefinition } from './mutationCatalog';
 import {BOON_PATHS,activePaths,prerequisitesMet} from './boonPaths';
 import { ABILITY_CATALOG, ABILITY_SLOTS, NEUTRAL_DASH, RIG_CATALOG } from '../abilities/catalog';
@@ -39,6 +40,7 @@ function validRanks(value: unknown, build: BuildState): boolean {
     const rank = value[key], ability = abilityOfKey(key);
     if (!(ability ? equipped.includes(ability) : build.mutations.includes(key as MutationId))) return false;
     if (!plain(rank) || Object.keys(rank).length !== 2 || !integer(rank.tier, 0, 3) || !integer(rank.level, 1, MAX_LEVEL)) return false;
+    if (isLegend(key)) return rank.tier === 0 && rank.level === 1;
     if (!build.kit) return true;
     if (ability) return !isNeutralAbility(ability);
     const kind = boonMeta(key as MutationId).class;
@@ -84,7 +86,7 @@ export function upgradeBuildAugment(build:BuildState,augment:typeof AUGMENT_IDS[
 export function draftMutationOffers(seed:number,build:BuildState,rare=false,exclude:readonly MutationId[]=[],depth=0,rig?:RigId):readonly MutationDefinition[]{
  if(!integer(seed,0,0xffffffff)||!isValidBuildState(build)||typeof rare!=='boolean'||rig!==undefined&&!Object.hasOwn(RIG_CATALOG,rig))throw new Error('Invalid mutation draft');
  let state=seed>>>0;const next=()=>{state=(state+0x6d2b79f5)>>>0;let x=Math.imul(state^(state>>>15),1|state);x^=x+Math.imul(x^(x>>>7),61|x);return((x^(x>>>14))>>>0)/4294967296;};
- let pool=MUTATION_IDS.filter(id=>{const m=MUTATION_CATALOG[id];return !m.retired&&!build.mutations.includes(id)&&!(conflictingAugment(id as typeof AUGMENT_IDS[number])&&build.mutations.includes(conflictingAugment(id as typeof AUGMENT_IDS[number])!))&&prerequisitesMet(m,build)&&(!m.abilityOnly||rig!==undefined)&&(!m.rig||m.rig===rig);});
+ let pool=MUTATION_IDS.filter(id=>{if(isLegend(id))return false;const m=MUTATION_CATALOG[id];return !m.retired&&!build.mutations.includes(id)&&!(conflictingAugment(id as typeof AUGMENT_IDS[number])&&build.mutations.includes(conflictingAugment(id as typeof AUGMENT_IDS[number])!))&&prerequisitesMet(m,build)&&(!m.abilityOnly||rig!==undefined)&&(!m.rig||m.rig===rig);});
  const paths=activePaths(rig===undefined?build:{...build,rig}),result:MutationDefinition[]=[];
  const pick=(candidates:MutationId[])=>{
   const fresh=candidates.filter(id=>!exclude.includes(id));if(fresh.length)candidates=fresh;

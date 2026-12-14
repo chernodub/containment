@@ -10,7 +10,7 @@ import type { AudioCombatState, AudioEnvironment, AudioListener, GameAudioDirect
 import { MixEngine, type MixVoice, type VoiceOptions } from './MixEngine';
 import { SYNTH_SAMPLE_RATE, cueSeed, synthesize, type AudioBus, type CueRecipe } from './synthesis';
 import { ABILITY_RECIPES, abilityLoopRecipe, abilityRecipe } from './abilityCues';
-import { COMBAT_RECIPES, HIT_ACCENTS, enemyRecipe, impactRecipe, weaponRecipe, type ImpactCueId, type WeaponCueId } from './combatCues';
+import { SIGNATURE_CUES, COMBAT_RECIPES, HIT_ACCENTS, enemyRecipe, impactRecipe, weaponRecipe, type ImpactCueId, type WeaponCueId } from './combatCues';
 import { ENVIRONMENT_PROFILES, ENVIRONMENT_RECIPES, HEARTBEAT_RECIPE } from './environmentCues';
 import { ALERTS, type AlertCue } from './alertCues';
 import { UI_RECIPES, uiRecipe } from './uiCues';
@@ -73,7 +73,7 @@ const loadEncodedSfx = (id: string): Promise<ArrayBuffer | null> => {
   return request;
 };
 export const AUDIO_RECIPES: readonly CueRecipe[] = [
-  ...COMBAT_RECIPES, ...ABILITY_RECIPES, ...ENVIRONMENT_RECIPES, ...UI_RECIPES, ...Object.values(ALERTS), HEARTBEAT_RECIPE,
+  ...COMBAT_RECIPES, ...Object.values(SIGNATURE_CUES), ...ABILITY_RECIPES, ...ENVIRONMENT_RECIPES, ...UI_RECIPES, ...Object.values(ALERTS), HEARTBEAT_RECIPE,
 ];
 type Loop = { voice: MixVoice; ability: string };
 
@@ -305,7 +305,10 @@ export class AudioSystem implements GameAudioDirector {
     }
     if (effect.encounterCue) this.playAlert('resolved', pan, distance);
     if (effect.type === 'ability' && effect.ability) { this.handleAbility(effect.ability, pan, distance); return; }
-    if (effect.type === 'shot') this.weapon(effect.weapon ?? 'pistol', pan, distance);
+    if (effect.type === 'shot') {
+      this.weapon(effect.weapon ?? 'pistol', pan, distance);
+      if(effect.form)this.cue(SIGNATURE_CUES[effect.form],{pan,distance,level:.67},'evolved-shot',.082);
+    }
     else if (effect.type === 'hit' && (effect.contact || effect.weapon)) this.contact(effect, pan, distance);
     else if (effect.type === 'corpse') {
       // Separate the fall from the simultaneous lethal contact and vocal.
@@ -331,7 +334,11 @@ export class AudioSystem implements GameAudioDirector {
     else if (effect.type === 'pickup') this.playPickup();
     else if (effect.type === 'acid') this.playImpact('flesh', { pan, distance, level: .42, rate: .82 }, 'acid-splash', .18);
     else if (effect.type === 'boon') {
-      if (effect.boon === 'shatter') this.playElemental('shatter');
+      if(effect.signature==='collapse'||effect.signature==='crack')this.cue(SIGNATURE_CUES.Quake,{pan,distance,level:.79,rate:.76},'implosion',.23);
+      else if(effect.signature==='wave')this.playElemental('freeze');
+      else if(effect.signature==='thunder'||effect.signature==='pulse')this.cue(SIGNATURE_CUES.Fork,{pan,distance,level:.51},'network',.19);
+      else if(effect.signature==='fire')this.cue(SIGNATURE_CUES.Daybreak,{pan,distance,level:.64},'flare',.21);
+      else if (effect.signature==='fracture'||effect.boon === 'shatter') this.playElemental('shatter');
       else if (effect.boon === 'overload') this.playElemental('reactor');
     }
   }
@@ -822,7 +829,7 @@ export class AudioSystem implements GameAudioDirector {
       if (sampled) return ability === 'evade' && phase === 'dash-start' && ids.includes(ability);
       return ability === 'feedback' || (ids.includes(ability as AbilityId) && (ability !== 'evade' || phase === 'dash-start'));
     });
-    const jobs=[...abilities,...UI_RECIPES,...(sampled ? [...Object.values(HIT_ACCENTS),ALERTS.pickup] : [...COMBAT_RECIPES,...Object.values(ALERTS),HEARTBEAT_RECIPE])]
+    const jobs=[...abilities,...Object.values(SIGNATURE_CUES),...UI_RECIPES,...(sampled ? [...Object.values(HIT_ACCENTS),ALERTS.pickup] : [...COMBAT_RECIPES,...Object.values(ALERTS),HEARTBEAT_RECIPE])]
       .map(recipe=>({recipe,variant:0}));
     if (!sampled) for(const weapon of ['pistol','rifle','shotgun','plasma','rocket'] as const)
       for(let variant=1;variant<=2;variant++)jobs.push({recipe:weaponRecipe(weapon),variant});

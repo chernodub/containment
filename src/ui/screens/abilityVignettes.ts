@@ -474,7 +474,18 @@ const frozenBurst = radius(100,42,31) + shock(100,42,14) + shard(88,26) + shard(
 const furnace = (x:number) => shock(x,42,16) + flame(x,31,.9);
 const post = (x:number) => pylonAt(x,42) + pool(x,58,14,4);
 const returnPath = '<path stroke-width="1.25" stroke-dasharray="4 3" d="M151 53Q111 86 55 54"/><path fill="currentColor" stroke="none" d="M49 50 55 60 59 53Z"/>';
+const pulseLine = () => '<path stroke="#ff876e" d="M44 42H50L54 33L59 52L63 42H69"/>';
 const crossScenes: Readonly<Record<string,string>> = {
+  'mirror-self': marine(36,26)+marine(64,58,0,true)+dial(97,48,13,.5)+bolt(51,26,152,26)+bolt(79,58,152,58)+enemy(158,26)+burst(158,58,16),
+  'black-hole': fallen(26,42)+arrow(45,42)+enemies([83,16],[161,20],[162,66],[85,65])+arrow(94,23,32)+arrow(149,26,150)+arrow(150,60,-150)+arrow(95,59,-32)+'<circle cx="122" cy="42" r="13" fill="#03060a"/><ellipse cx="122" cy="42" rx="32" ry="6" transform="rotate(-16 122 42)"/>',
+  'wrecking-ball': marine(24,42,0,true)+travel(39,42,76)+marine(96)+cycle(96,42,30)+'<circle cx="66" cy="42" r="8" fill="currentColor"/><circle cx="126" cy="42" r="8" fill="currentColor"/>'+arrow(137,42)+enemy(171,42),
+  'frost-vault': fallen(22,42)+arrow(36,42)+cycle(79,42,18)+shard(79,42,7)+[18,42,66].map(y=>shard(116,y,4)+arrow(126,y)+iced(164,y,180)).join(''),
+  'time-debt': marine(29)+pulseLine()+dial(95,42,25,.75)+arrow(125,42)+fallen(161,42)+armorPlate(175,19,.78),
+  'second-sun': fallen(29,42)+flame(29,27)+arrow(48,42)+burst(97,42,22)+flame(97,41,1.9)+arrow(125,42)+burning(172,42),
+  'red-giant': marine(30)+pulseLine()+[92,129,166].map((x,i)=>flame(x,15+i*5,1.1)+arrow(x,25+i*5,90,14)+burst(x,54+i*5,14)).join(''),
+  phoenix: marine(30)+magazine(29,67,4,0)+flame(96,23,1.55)+enemies([130,24],[85,56])+'<path d="M47 36Q178 -8 176 38T48 48" stroke-dasharray="4 3"/>'+arrow(68,53,-166),
+  thunderhead: marine(24,60,0,true)+travel(39,60,70)+marine(84,60)+bolt(162,4,162,28)+bolt(158,28,119,30)+bolt(158,28,147,61)+enemies([162,28],[119,30],[147,61]),
+  'ghost-gun': marine(33,24,0,true)+cycle(33,24,20)+marine(84,62)+bolt(48,24,140,24)+enemies([155,24],[166,62])+tracer(99,62,151,62,1.4),
   'thermal-shock': chilled(45,42) + flame(45,25) + arrow(64,42,0,24) +
     partner(radius(127,42,29) + shock(127,42,20)) + enemies([145,19],[152,59]) + arrow(158,16,-12,16) + arrow(163,63,18,14),
   flashover: gunLine + fallen(100,42) + frozen(100,42,11) + partner(impact(100,42,21)) + burning(132,27) + burning(146,57) + burning(77,65),

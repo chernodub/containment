@@ -1,3 +1,5 @@
+import {isLegend} from '../../game/roguelike/legends';
+import {ARSENAL,evolutions,FORMS,FUSIONS,REACTIONS} from '../../game/roguelike/evolutions';
 import {pauseAssists, pauseFrame, pauseMission, type PauseTab} from './pause';
 import {getInfinite, isInfiniteGame} from '../gameAdapter';
 import { createBuild } from '../../game/roguelike/builds';
@@ -419,6 +421,46 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
   const modelOf=(offer: DraftOffer)=>rewardCardModel(build,offer,game.node.depth,starting?null:source,run.signal?.stationEdition,caches);
   const card=(offer: DraftOffer,index: number)=>{
     const m=modelOf(offer);
+    const legendary=isLegend(offer.key);
+    const before=evolutions(build), after=evolutions(applyOffer(build,offer));
+    const moves:string[]=[], rules:string[]=[];
+    let next='';
+    for(const id of ARSENAL){
+      const form=after.weapons[id];
+      if(form?.name===before.weapons[id]?.name)continue;
+      moves.push(icon(id)+(form?.name??'Base'));
+      rules.push(form?`${WEAPONS[id].label} → ${form.name} · ${form.rule}`:`${WEAPONS[id].label} returns to its base form.`);
+    }
+    const unlocks:string[]=[];
+    for(const id of CORE_DIVISION_IDS){
+      const n=after.counts[id], [name,first,deep]=REACTIONS[id];
+      const was=before.counts[id];
+      if(n===was)continue;
+      if(n<was){
+        if(was>=3&&n<3)rules.push(`${name} ends.`);
+        else if(was>=5&&n<5)rules.push(`${name} loses its second effect.`);
+        continue;
+      }
+      if(n===3||n===5){
+        unlocks.push(name+(n===5?' +':''));
+        rules.unshift(`${name} · ${n===3?first:deep}.`);
+      }
+      if(n===1){
+        const paths=ARSENAL.filter(w=>id in FORMS[w]);
+        if(starting)next=`At 2 · Evolve ${paths.map(w=>icon(w)).join('')}`;
+        rules.push(`At 2 · Evolve ${paths.join(', ')}. The highest Division count wins per weapon.`);
+      }
+      if(n===2||n===4)rules.push(`At ${n+1} · ${name} · ${n===2?first:deep}.`);
+    }
+    if(after.fusion&&after.fusion!==before.fusion){
+      const [name,rule]=FUSIONS[after.fusion];
+      unlocks.push('Dash · '+name);
+      rules.unshift(`${name} · ${rule}. Your two strongest Divisions combine on a dash.`);
+    }
+    if(before.fusion&&!after.fusion)rules.push(`${FUSIONS[before.fusion][0]} ends.`);
+    const caption=unlocks.join(' + ')||(moves.length>4?'↗ '+moves.length+' weapon changes':moves.length?'↗ '+moves.join(' '):next);
+    const preview=caption?`<span class="cf-evolution" aria-hidden="true">${caption}</span>`:'';
+    const extra=rules.map(rule=>`<span class="evolution-rule">${escapeHtml(rule)}</span>`).join('');
     const statRow=(row: typeof m.rows[number])=>`<span class="division-stat" data-scaled="${!!(row.gain||row.previous)}"><span>${escapeHtml(row.label)}</span><strong>${row.previous?`${escapeHtml(row.previous)} → `:''}${escapeHtml(row.value)}</strong>${row.gain?`<small>${escapeHtml(row.gain)}</small>`:''}</span>`;
     const claimedId=fieldCardId(offer), fresh=!!(fieldRecord?.runs&&claimedId&&!fieldRecord.taken.includes(claimedId));
     const capstone=offer.class==='crosslink'||offer.class==='singular';
@@ -438,7 +480,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     const sentence=handling?HANDLING[handling].choose:m.summary, face=handling?chooseFaceLine(handling,sentence):cardFaceLine(m.faceKey,sentence);
     const pinned=!repeated&&!!run.recipePin&&offer.station===run.recipePin;
     const liaison=starting&&run.liaison===offer.division;
-    const tier=capstone||m.fixed?0:offer.tier, frame=capstone?offer.class:m.fixed?'fixed':'ordinary';
+    const tier=legendary?3:capstone||m.fixed?0:offer.tier, frame=legendary?'legendary':capstone?offer.class:m.fixed?'fixed':'ordinary';
     const badges=[
       swap?`<span class="cf-badge cf-swap" data-badge="swap" role="img" aria-label="${escapeHtml(`Replaces your ${swap.name} (${swap.keyCap})`)}" title="${escapeHtml(`Replaces your ${swap.name} (${swap.keyCap})`)}"><span class="cf-glyph" data-side="out">${keyIcon(offer.replaces!)}</span>${CARD_ICONS.arrow}<span class="cf-glyph" data-side="in">${icon(m.icon)}</span></span>`:'',
       module?faceBadge('level','level',moduleLine):'',
@@ -469,7 +511,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
       +`${swap?`<span class="division-swap"><span>${out}</span>${swap.oldStats?`<span>${escapeHtml(swap.oldStats)}</span>`:''}${carry}${changes}${swap.recipes.map(recipe=>`<span><b>${escapeHtml(recipeHeadline(recipe))}</b> · ${escapeHtml(recipe.changes.join(' · '))}</span>`).join('')}</span>`:''}`
       +`${m.cost?`<span class="division-cost" id="cost-${index}">${escapeHtml(m.cost)}</span>`:''}`
       +`<span class="division-stats">${handling?'':m.inspectRows.map(statRow).join('')}</span>`
-      +`<span class="division-hints">${m.hints.map(hint=>`<span data-hint="${hint.kind}">${escapeHtml(hint.text)}</span>`).join('')}</span>`
+      +`<span class="division-hints">${extra}${m.hints.map(hint=>`<span data-hint="${hint.kind}">${escapeHtml(hint.text)}</span>`).join('')}</span>`
       +m.checklists.map(list=>{
         const move='move' in list && typeof list.move==='string' && list.move!==m.description ? list.move : '';
         return `<span class="capstone-requirements"><b>${escapeHtml(list.name)} requirements${list.afterPick?' after this pick':''}</b>${move?`<span>${escapeHtml(move)}</span>`:''}${checklistRows(list.rows)}</span>`;
@@ -479,16 +521,16 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     return `<button class="choice-card" data-mutation="${offer.key}"${repeated?` data-repeat-card="${repeated.kind}"`:''} data-class="${offer.class}" data-division="${offer.division}" data-tier="${offer.tier}" data-face-tier="${tier}" data-frame="${frame}" data-slot="${offer.slot}" aria-describedby="benefit-${index}" style="--division:${m.division.color};--partner:${m.partner?.color??m.division.color};--rarity:${m.rarity.color};--deal:${index*60+offer.tier*10}ms">
       ${rarityFx(capstone?2:tier)}
       <span class="cf-top"><kbd>${index+1}</kbd><span class="division-band">${m.division.short}${m.partner?` × ${m.partner.short}`:''}</span>${keyChip(m.keyCap)}</span>
-      <span class="cf-art"><span class="reward-art division-art" aria-hidden="true">${diagram||stamp}</span><span class="cf-badges">${badges}</span></span>
+      <span class="cf-art"><span class="reward-art division-art" aria-hidden="true">${diagram||stamp}</span>${preview}<span class="cf-badges">${badges}</span></span>
       ${meta}
       <span class="cf-name">${stamp}<h3>${escapeHtml(m.name)}</h3></span>
       <span class="cf-line" data-face="${face.authored?'authored':'derived'}">${escapeHtml(face.line)}</span>
-      <span class="sr-only" id="benefit-${index}">${escapeHtml(sentence)}${swap?` Replaces your ${escapeHtml(swap.name)} (${escapeHtml(swap.keyCap)}).`:''}${m.cost?` ${escapeHtml(m.cost)}`:''}</span>
+      <span class="sr-only" id="benefit-${index}">${escapeHtml(sentence)} ${escapeHtml(rules.join(' '))}${swap?` Replaces your ${escapeHtml(swap.name)} (${escapeHtml(swap.keyCap)}).`:''}${m.cost?` ${escapeHtml(m.cost)}`:''}</span>
       ${detail}
     </button>`;
   };
   const sheet=[
-    starting?'<p class="cf-note" data-note="starting">Cores grant abilities on the keys shown. Each Core unlocks new boons in later Caches.</p>':'',
+    starting?'<p class="cf-note" data-note="starting">Match two perks to evolve weapons. Mix Divisions to transform your dash.</p>':'',
     shared&&division?`<p class="cf-note">${division.short} has little left to issue. Other Divisions fill this Cache.</p>`:'',
     dormant?`<p class="cf-note dormant-card" role="status">${escapeHtml(dormant)}</p>`:'',
     run.bonusDraft?`<p class="cf-note install-bonus" role="status"><b>${installed?.replaces?'Refit bonus':installed?'Install bonus':'Bonus Cache'}</b> ${run.bonusDraftReason==='lockout'?'Your wager pays for this Module level. ':''}${installed?.ability?`${escapeHtml(ABILITY_CATALOG[installed.ability].name)} installed in ${SLOT_NAMES[ABILITY_CATALOG[installed.ability].slot]}. `:''}Pick again.</p>`:game.hazardActive?`<p class="cf-note hazard-cache" role="status"><b>Hazard Cache</b> · ${escapeHtml(hazardCacheLabel(game))}</p>`:'',
@@ -940,13 +982,16 @@ export function buildIcons(game: DepthGame, recap = false): string {
   const cards=recap?mine:[...mine.slice(0,2),...nearest].slice(0,5), listed=recap?[]:[...mine,...nearest].filter(recipe=>!cards.includes(recipe));
   const nodes=cards.map(recipeCard).join('');
   const capstones=nodes?`<section class="build-capstones"><h3>Cross-links and Singulars${recap?'':' <small>nearest first</small>'}</h3><div>${nodes}</div>${listed.length?`<details class="recipe-catalog"><summary>All other recipes (${listed.length})</summary><div class="build-recipes">${listed.map(recipeLine).join('')}</div></details>`:''}</section>`:'';
+  const current=evolutions(build);
+  const combo=current.fusion?FUSIONS[current.fusion]:undefined;
+  const summary=combo?`<p class="loadout-station-links"><b>${combo[0]}</b> · ${combo[1]}.</p>`:'';
   const columns=DIVISION_IDS.filter(id=>id==='logistics'||divisionCount(build,id)>0||build.mutations.some(boon=>boonMeta(boon).division===id)).map(id=>{
     const d=DIVISIONS[id], count=divisionCount(build,id), online=count>=RESONANCE_THRESHOLD;
     const owned=build.mutations.filter(boon=>boon!==weapon&&!capstoneIds.some(capstone=>capstone===boon)&&boonMeta(boon).division===id).map(boon=>{
       const m=MUTATION_CATALOG[boon], rank=rankOf(build,boon);
-      return `<li title="${escapeHtml(fittedCardName(build,boon)+' · '+boonDescription(boon,build))}">${icon(boonIcon(m))}<span>${escapeHtml(fittedCardName(build,boon))}</span><small>${rarityPill(rank.tier)} ${levelPips(rank.level)}${credit(`boon:${boon}`)}</small></li>`;
+      return `<li title="${escapeHtml(fittedCardName(build,boon)+' · '+boonDescription(boon,build))}">${icon(boonIcon(m))}<span>${escapeHtml(fittedCardName(build,boon))}</span><small>${isLegend(boon)?'Legendary':rarityPill(rank.tier)+' '+levelPips(rank.level)}${credit(`boon:${boon}`)}</small></li>`;
     });
-    return `<section style="--division:${d.color}"><h3>${d.short}</h3><b>${online?'Resonance online':`Resonance ${count}/${RESONANCE_THRESHOLD}`}</b>${online?`<p>${escapeHtml(d.resonance)}</p>`:''}<ul>${owned.join('')}</ul></section>`;
+    return `<section style="--division:${d.color}"><h3>${d.short}</h3><b>${online?'Resonance online':`Resonance ${count}/${RESONANCE_THRESHOLD}`}</b>${online?`<p>${escapeHtml(d.resonance)}</p>`:''}${id==='logistics'?'':`<p><b>${REACTIONS[id][0]} · ${count>=5?'Max':count+'/5'}</b> — ${count<3?'At 3 · ':''}${REACTIONS[id][1]}. ${count<5?'At 5 · ':''}${REACTIONS[id][2]}.</p>`}<ul>${owned.join('')}</ul></section>`;
   }).join('');
   const station=Object.values(STATIONS).map(({tool,name,color})=>{
     const card=stationCard(tool);
@@ -967,11 +1012,17 @@ export function buildIcons(game: DepthGame, recap = false): string {
   const silent=dormantCards(build);
   const heldLinks=(!recap&&ownedLinks.length?`<p class="loadout-station-links"><b>Station links</b> · ${ownedLinks.map(escapeHtml).join(' · ')}</p>`:'')+
     (!recap&&silent.length?`<p class="loadout-station-links"><b>Cannot fire in this version</b> · ${silent.map(escapeHtml).join(' · ')}</p>`:'');
-  return `<div class="division-loadout"><div class="build-sockets">${slots}</div>${recap?capstones:recipePursuit(game,build,game.node.depth)}<div class="build-divisions">${columns}</div>${station}${heldLinks}${!recap&&capstones?`<details class="loadout-recipes"><summary>${escapeHtml(mapSummary)} <small>· Recipe map</small></summary>${capstones}</details>` : ''}</div>`;
+  return `<div class="division-loadout"><div class="build-sockets">${slots}</div>${recap?capstones:recipePursuit(game,build,game.node.depth)}${summary}<div class="build-divisions">${columns}</div>${station}${heldLinks}${!recap&&capstones?`<details class="loadout-recipes"><summary>${escapeHtml(mapSummary)} <small>· Recipe map</small></summary>${capstones}</details>` : ''}</div>`;
 }
 
 function pauseWeapons(game: DepthGame): string {
   const {weapon, ammo, behavior} = getWeaponInventory(game);
+  const kit=evolutions(game.combat.build);
+  const branches=(id:WeaponId)=>Object.entries(FORMS[id]).map(([owner,[name,rule]])=>{
+    const active=kit.weapons[id]?.name===name;
+    const division=owner as CoreDivisionId;
+    return `<p><b style="color:${DIVISIONS[division].color}">${active?'✓ ':''}${name} · ${DIVISIONS[division].short} ${kit.counts[division]}</b> ${rule}</p>`;
+  }).join('');
   const infinite = getInfinite(game);
   const ids = Object.keys(WEAPON_JOBS) as WeaponId[];
   return `<section class="pause-weapons">
@@ -980,7 +1031,7 @@ function pauseWeapons(game: DepthGame): string {
     ).join('')}</div>
     ${ids.map(id => `<article class="pause-weapon-detail" id="pause-weapon-${id}" ${id === weapon ? '' : 'hidden'}>
       ${studioImage(`weapon-${id}`, 'pause-weapon-art')}
-      <div><h3>${WEAPONS[id].label}</h3><p>${WEAPON_JOBS[id]}</p><p>${behavior[id]}</p>
+      <div><h3>${WEAPONS[id].label}</h3><p>${WEAPON_JOBS[id]} · ${behavior[id]}</p><p>Match two perks in one Division. Highest count wins. Ties favour the first listed.</p>${branches(id)}
       <p class="weapon-ammo" aria-label="${ammo[id].magazine} loaded, ${infinite || ammo[id].reserve === -1 ? 'unlimited' : ammo[id].reserve} reserve"><strong>${ammo[id].magazine}</strong><span>/ ${infinite || ammo[id].reserve === -1 ? '∞' : ammo[id].reserve}</span></p></div>
     </article>`).join('')}
   </section>`;

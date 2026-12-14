@@ -729,6 +729,8 @@ export function getWeaponSituation(game: DepthGame, platedId?: number) {
     return {weapon: 'rocket' as const, target: pair, text: '5 · Rocket for the pair'};
 }
 
+export {evolutions} from '../game/roguelike/evolutions';
+export const debtSeconds = (game:DepthGame)=>Math.ceil(game.timeDebtMs/1000);
 export function getWeaponInventory(game: DepthGame) {
   const build = game.combat.build;
   const card = 'piercing-rounds';
@@ -785,7 +787,7 @@ export function getRoomCardTallies(game: DepthGame): Pick<RunStatsSnapshot, 'roo
 }
 
 /** What each of these cards gives back, in the words the player reads on the suit readout. */
-export const suitKinds: Readonly<Partial<Record<MutationId, string>>> = {'phase-drain': 'armor', 'adrenaline-surge': 'armor', 'breach-harvest': 'health and armor'};
+export const suitKinds: Readonly<Partial<Record<MutationId, string>>> = {'phase-drain': 'armor', 'adrenaline-surge': 'armor', 'breach-harvest': 'health and armor', 'time-debt': 'health'};
 /** Health and armor the player's cards gave back: the credit of a pick that deals no damage. */
 export function getSuitCredit(game: DepthGame, scope: 'room' | 'run') {
   const stats = getRunStats(game);

@@ -1,3 +1,4 @@
+import {LEGENDS} from './legends';
 import {ELEMENTAL_BOONS} from './elementalCatalog';
 import { AUGMENT_BOONS } from '../abilities/augmentCatalog';
 import type { RigId } from '../abilities/contract';
@@ -94,6 +95,7 @@ export const MUTATION_CATALOG: Readonly<Record<MutationId, MutationDefinition>> 
   ...elementalCardText,
   ...AUGMENT_BOONS,
   ...PROTOCOL_BOONS,
+  ...LEGENDS,
 });
 
 export const MUTATION_IDS = Object.freeze(Object.keys(MUTATION_CATALOG) as MutationId[]);

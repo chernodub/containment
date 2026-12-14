@@ -20,6 +20,7 @@ export type BoonSiteVisitor = (kind:'ice'|'cinder'|'mine'|'orb'|'fuse', x:number
 type LogisticsFollowup='frost-pocket'|'flash-vent'|'return-stroke'|'deck-vise';
 type Point={x:number;y:number};
 type Host={
+ evolution:import('./EvolutionRuntime').EvolutionRuntime;
  stationEvent?:(event:StationInput)=>void;
  combat:CombatSystem;targets:()=>readonly MutationTarget[];player:()=>Point;dashing?:()=>boolean;
  stacks:(id:number)=>number;burning:(id:number)=>boolean;clearChill:(id:number,chain?:string)=>void;clearBurn:(id:number)=>void;
@@ -269,6 +270,7 @@ export class ElementalRuntime{
   }),`${boon}:${t.id}`);
  }
  ignited(t:MutationTarget,cause:BuildCause,id:string){
+  if(!t.arrivalProtected)this.h.evolution.ignite(t);
   if(t.arrivalProtected||!this.shocked(t.id))return;
   this.resonantArea('live-fuse',t,t,cause,id,t.id,v=>this.shocked(v.id)&&!this.h.burning(v.id));
  }
@@ -364,6 +366,7 @@ export class ElementalRuntime{
  private gridShocks=new Map<number,number>();
  shock(t:MutationTarget,duration:number,cause:BuildCause,id:string,mode:'primary'|'jump'|'crosslink'='primary', grid=false,producer?:string){
   if(t.arrivalProtected||cause.depth>BUILD_LIMITS.maxDepth||!this.h.targets().some(live=>live.id===t.id&&live.health>0))return;
+  this.h.evolution.shock(t);
   this.shocks.set(t.id,Math.max(this.shocks.get(t.id)??0,this.time+(t.immovable||t.resistant?350:duration)));
   if(grid){
    const amount=t.immovable||t.resistant?350:duration;
@@ -400,6 +403,7 @@ export class ElementalRuntime{
   if(triggered)this.h.combat.recordProtocolTrigger(boon,t);
  }
  shatter(t:MutationTarget){
+  this.h.evolution.shatter(t);
   const boon='zero-kelvin';
   if(!this.has(boon))return;
   const radius=protocol(boon,'radius'),victims=this.nearby(t,radius,Infinity,t.id);

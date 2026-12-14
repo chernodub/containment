@@ -501,9 +501,13 @@ export class AbilitySystem {
   /** Damage/kill receipts charge once per accepted receipt; filling emits exactly one event. */
   addCharge(damage: number, kills = 0): void {
     if (!this.kit || !Number.isFinite(damage) || !Number.isFinite(kills) || damage < 0 || kills < 0) return;
-    const before = this.charge;
     const earlyGain = this.host.roomDepth() < 4 ? 2.4 : 1;
-    const next = this.charge + earlyGain * (damage / 12000 + kills * .0125) * (this.host.reactorSetBonus?.() ? 1.15 : 1);
+    this.gainCharge(earlyGain * (damage / 12000 + kills * .0125) * (this.host.reactorSetBonus?.() ? 1.15 : 1));
+  }
+  gainCharge(fraction:number):void {
+    if(!this.kit||!Number.isFinite(fraction)||fraction<=0)return;
+    const before=this.charge;
+    const next = before + fraction;
     this.charge = next >= 1 - TIMER_EPSILON ? 1 : next;
     if (before !== this.charge) this.cached = null;
     if (before < 1 && this.charge === 1 && !this.overdriveRoomLimited && this.kit.overdrive) this.event(this.kit.overdrive, 'overdrive-ready', this.host.player());

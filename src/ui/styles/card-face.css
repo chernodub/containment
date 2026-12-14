@@ -345,3 +345,18 @@
   #overlay .cf-cache .boon-inspect-detail .division-stats { grid-template-columns: repeat(auto-fit,minmax(110px,1fr)); }
   #overlay .cf-cache .compare-cards { gap: 6px; }
 }
+
+#overlay .cf-cache .cf-evolution {
+  position: absolute; z-index: 3; inset: 5px 5px auto; pointer-events: none;
+  display: flex; align-items: center; justify-content: center; gap: .38em;
+  font: 700 clamp(13px,1.77vh,20px)/1.2 var(--font-display);
+  letter-spacing: .045em; text-transform: uppercase; color: var(--lit);
+  text-shadow: 0 1px 5px #000;
+}
+#overlay .cf-cache .cf-evolution .icon { width: 1.3em; height: 1.3em; margin-left: .25em; }
+#overlay .cf-cache .cf-art:has(.cf-evolution) .reward-art { padding-top: 16px; }
+#overlay .cf-cache .evolution-rule { color: var(--lit); }
+#overlay .cf-cache [data-frame="legendary"] .cf-class { color: #ffd27a; }
+@media (max-height: 580px) {
+  #overlay .cf-cache .cf-evolution { display:none; }
+}
