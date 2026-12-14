@@ -2957,7 +2957,7 @@ export class DepthGame {
     if(burnDamage!==undefined)this.applyRigStatus(t,'burn',1,burnDamage,undefined,'pyro');
     const r=this.damage(t.id,impactDamage,b.request.weaponId==='shotgun'?undefined:{x:direction.x*b.request.knockback,y:direction.y*b.request.knockback},'weapon',false,b.request.weaponId,b,undefined,unboosted,undefined,piercing);
     const {plateBroken}=r;
-    const contact:GameEffect={type:'hit',shotId:b.request.mutationShotId,contact:r.applied?(r.absorbedByArmor>0?'armor':'damage'):'blocked',
+    const contact:GameEffect={type:'hit',shotId:b.request.mutationShotId,form:b.request.form,contact:r.applied?(r.absorbedByArmor>0?'armor':'damage'):'blocked',
      x:from.x+(next.x-from.x)*entry,y:from.y+(next.y-from.y)*entry,angle:b.request.angle,weapon:b.request.weaponId,targetId:t.id,
      ...(r.applied?{damage:r.damage,lethal:r.died,source:'weapon' as const,plateBroken,exposedHit:r.exposedHit,
        pierced:r.damage>0?b.rear?.kind:undefined,precision:b.request.precision?true as const:undefined}:{})};
