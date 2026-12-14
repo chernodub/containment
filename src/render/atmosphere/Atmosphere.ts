@@ -1,3 +1,4 @@
+import { castColor, castField } from '../lighting/CastPulse';
 import * as T from 'three';
 import type { GraphicsTier } from '../FrameBudget';
 import type { GraphicsOptions } from '../graphicsOptions';
@@ -40,6 +41,9 @@ const vertexShader = /* glsl */ `
   attribute vec4 variation;
   uniform float time;
   uniform float rise;
+  uniform vec4 impulse;
+  uniform float kind;
+  varying float scatter;
   uniform float layer;
   uniform float heat;
   varying vec2 vUv;
@@ -54,6 +58,8 @@ const vertexShader = /* glsl */ `
     vec3 p = origin;
     float t = time;
     vFade = 1.0;
+    // Evaluate the room's existing cast light once per vertex. No extra light, depth or draw.
+    scatter = impulse.w * (1.-smoothstep(.0,max(.01,impulse.z),distance(origin.xz,impulse.xy)));
     if (vStory > .5) {
       float cycle=fract(variation.y+t*(vStory>3.5?.4:vStory<1.5?.9:vStory<2.5?.23:1.1));
       float size=.04;
@@ -66,8 +72,10 @@ const vertexShader = /* glsl */ `
     }
     if (layer < 0.5) {
       p.y = .25 + fract((origin.y - .25) / 2.8 + t * rise) * 2.8;
-      p.x += sin(t * .17 + phase) * .16;
-      p.z += cos(t * .13 + phase) * .12;
+      float curl = phase + t * (.45 + variation.z * .37) + p.y * 1.8;
+      p.x += sin(t * .17 + phase) * .16 + .085 * sin(curl);
+      p.z += cos(t * .13 + phase) * .12 + .085 * cos(curl);
+      if(kind>1.5) p.xz += vec2(.15,.06)*sin(curl*.8);
       vFade = smoothstep(.25, .65, p.y) * (1.0 - smoothstep(2.6, 3.05, p.y));
     } else if (layer > 1.5) {
       float cycle = fract(t * .075 + variation.y);
@@ -85,7 +93,8 @@ const vertexShader = /* glsl */ `
       gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
     } else {
       vec4 view = modelViewMatrix * vec4(p, 1.0);
-      view.xy += offset * (layer > 1.5 ? vec2(.62, 1.9) : vec2(1.0));
+      if(layer>1.5) offset.x+=offset.y*.22*sin(phase+t*.72);
+      view.xy += offset * (layer > 1.5 ? vec2(.72, 1.84) : kind>1.5?vec2(.78,1.96):vec2(1.0));
       gl_Position = projectionMatrix * view;
     }
   }
@@ -93,6 +102,8 @@ const vertexShader = /* glsl */ `
 
 const fragmentShader = /* glsl */ `
   uniform vec3 tint;
+  uniform vec3 sourceColor;
+  varying float scatter;
   uniform float opacity;
   uniform float layer;
   uniform float kind;
@@ -114,12 +125,18 @@ const fragmentShader = /* glsl */ `
     if (layer > .5) {
       float folds = sin(p.x * 5.0 + vSeed.x * 20.0 + time * .13)
         * sin(p.y * 6.0 + vSeed.y * 20.0 - time * .09);
-      alpha *= .72 + folds * .28;
+      float swirl=sin(p.x*9.+folds*3.+vSeed.y*24.+time*.43)
+        *cos(p.y*11.-time*.36+folds*1.7);
+      alpha *= .77 + folds * .24 + swirl * .18;
       if (layer > 1.5) alpha *= 1.0 - heat * .65;
     } else if (kind > .5 && kind < 1.5) {
       alpha *= .7 + .3 * cos(r * 12.0);
     }
-    gl_FragColor = vec4(tint, alpha * opacity * vFade);
+    vec3 hue=tint;
+    if(layer<.5 && kind>1.5) hue=mix(vec3(.84,.24,.055),vec3(2.1,1.24,.31),vFade);
+    if(layer<.5 && kind>.5 && kind<1.5) hue=mix(tint,vec3(.39,.55,.21),.36+.29*vSeed.x);
+    hue+=sourceColor*scatter*(layer<.5?2.7:1.26);
+    gl_FragColor = vec4(hue, alpha * opacity * vFade);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -134,8 +151,9 @@ function batch(name: string, capacity: number, layer: number): Batch {
   geometry.setAttribute('variation', new T.InstancedBufferAttribute(new Float32Array(capacity * 4), 4));
   geometry.instanceCount = 0;
   const material = new T.ShaderMaterial({
-    transparent: true, depthWrite: false, depthTest: true, side: T.DoubleSide,
+    transparent: true, depthWrite: false, depthTest: true, side: T.DoubleSide, forceSinglePass: true,
     uniforms: {
+      impulse: castField, sourceColor: castColor,
       time: { value: 0 }, rise: { value: 0 }, layer: { value: layer }, kind: { value: 0 },
       tint: { value: new T.Color() }, opacity: { value: 0 }, heat: { value: 0 },
     },
@@ -186,7 +204,7 @@ export class Atmosphere {
     geometry.translate(0, -.5, 0);
     geometry.setAttribute('fixtureTint', new T.InstancedBufferAttribute(new Float32Array(ATMOSPHERE_CAPS.shafts * 3), 3));
     const material = new T.ShaderMaterial({
-      transparent: true, depthWrite: false, depthTest: true, side: T.DoubleSide, blending: T.AdditiveBlending,
+      transparent: true, depthWrite: false, depthTest: true, side: T.DoubleSide, forceSinglePass: true, blending: T.AdditiveBlending,
       uniforms: { strength: { value: .012 } },
       vertexShader: 'attribute vec3 fixtureTint;varying vec2 vUv;varying vec3 vTint;void main(){vUv=uv;vTint=fixtureTint;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0);}',
       fragmentShader: 'uniform float strength;varying vec2 vUv;varying vec3 vTint;void main(){float a=smoothstep(0.0,.25,vUv.y)*(1.0-smoothstep(.8,1.0,vUv.y))*pow(max(0.0,vUv.y),.65);gl_FragColor=vec4(vTint,a*strength);}',

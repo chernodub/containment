@@ -540,17 +540,7 @@ class PyroPresentation implements AbilityPresentation {
       const pz = z + Math.sin(angle) * reach + .06 * Math.cos(clock * 2.4 + seed);
       // Earlier pools own the shared fuel so overlapping patches do not stack their flames.
       if (zones && this.sharedFuel(zones, zone.id, px, pz)) continue;
-      if (napalm) {
-        const wx = px * UNIT, wz = pz * UNIT;
-        let insideBlocker = false;
-        for (const rect of kit.fx.blockers) {
-          if (wx >= rect.x && wx <= rect.x + rect.width && wz >= rect.y && wz <= rect.y + rect.height) {
-            insideBlocker = true;
-            break;
-          }
-        }
-        if (insideBlocker) continue;
-      }
+      if (napalm && !kit.supportsEffect(frame.game?.geometry, px, pz, .04)) continue;
       // Clip fire to the actor stencil and actual attack warnings in the shader.
       const height = ((napalm ? .18 + 1.45 * scatter * scatter : .40 + .66 * scatter) + .17 * Math.sin(clock * 5 + seed)) * (nearSuit ? .78 : 1);
       const width = .22 + .13 * scatter;

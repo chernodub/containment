@@ -17,6 +17,7 @@ export class PickupInstances {
   private readonly kinds: Record<PickupKind, Draw[]> = {xp: [], credits: [], health: [], armor: [], ammo: [], grenade: []};
   private readonly draws: Draw[] = [];
   private readonly pose = new T.Matrix4();
+  private readonly footprint = new T.Matrix4();
   private readonly pickupScale = new T.Vector3();
   private readonly matrix = new T.Matrix4();
   private disposed = false;
@@ -71,23 +72,29 @@ export class PickupInstances {
   }
 
   /** Match ordinary pickup placement exactly; snapshot alpha remains presentation-neutral. */
-  update(snapshot: readonly PickupSnapshot[], time: number, reveal?:{id:number;age:number}): void {
+  update(snapshot: readonly PickupSnapshot[], time: number, reveal?:{id:number;age:number}, reducedMotion = false): void {
     if (this.disposed) return;
     for (const draw of this.draws) draw.mesh.count = 0;
     const limit = Math.min(snapshot.length, MAX_ACTIVE_PICKUPS);
     for (let i = 0; i < limit; i++) {
       const item = snapshot[i];
-      const rise=reveal?.id===item.id?Math.sin(Math.PI*Math.max(0,Math.min(1,reveal.age/1.15)))*.6:0;
-      const bob = Math.sin(time * 2 + item.id);
+      const lift = reducedMotion || reveal?.id !== item.id ? 0 : Math.sin(Math.PI * T.MathUtils.clamp(reveal.age / 1.15, 0, 1));
+      const bob = reducedMotion ? 0 : Math.sin(time * 2 + item.id);
       const xp = item.kind === 'xp';
-      // Keep the cut facing up through the hover. Merged XP grows only within a small footprint.
-      this.pose.makeRotationY(xp ? bob * .14 : time * .6);
+      // Newly dropped facets settle quickly. Only the item turns, never its deck locator.
+      const settle = reducedMotion || item.anchored ? 0 : 1 - T.MathUtils.smoothstep(item.ageMs, 0, 320);
+      const rise = .6 * lift + settle * (xp ? .14 : .23);
+      this.pose.makeRotationY(xp ? bob * .14 + settle * .58 : reducedMotion ? 0 : time * .6);
       const size = xp ? 1 + Math.min(.32, Math.log2(Math.max(1, item.value)) * .09) : item.anchored ? 1.7 : 1;
       const height = xp ? .6 + bob * .035 + rise : (.18 + bob * .07 + rise) * size;
       if(size!==1)this.pose.scale(this.pickupScale.setScalar(size));
+      this.pose.setPosition(item.x / 32, height, item.y / 32);
+      if (!xp) {
+        const extent = size * (1 + lift * .25 + settle * .19 - bob * .035);
+        this.footprint.makeScale(extent, 1, extent).setPosition(item.x / 32, 0, item.y / 32);
+      }
       for (const draw of this.kinds[item.kind]) {
-        this.pose.setPosition(item.x / 32, draw.onDeck ? 0 : height, item.y / 32);
-        this.matrix.multiplyMatrices(this.pose, draw.local);
+        this.matrix.multiplyMatrices(draw.onDeck ? this.footprint : this.pose, draw.local);
         draw.mesh.setMatrixAt(draw.mesh.count++, this.matrix);
       }
     }

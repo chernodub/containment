@@ -21,7 +21,7 @@ export type LookPalette=Readonly<{
   spark:number;
   /** Tracer beam width in metres (a weapon's own wider beam wins): Ordnance reads heavy, Thermal thin and hot. */
   beam:number;
-  /** How far behind the round the tracer reaches, as a multiple of one frame of travel. */
+  /** How far behind the round the tracer reaches, in sixtieths of a second of travel. */
   tail:number;
   /** Scale of the round itself. */
   head:number;

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { canOccupyExpedition, type ExpeditionGeometry } from '../../game/world/expeditionGeometry';
 import { FriendlyBoundaryBatch } from './FriendlyBoundary';
 import { AbilityLightningBatch, type EnergyRibbon } from './LightningBatch';
 import type { Telegraph } from '../vfx';
@@ -133,6 +134,14 @@ export class ElementKit {
     private line: EnergyRibbon = { start: new T.Vector3(), end: new T.Vector3() };
     private light = { x: 0, y: 1, z: 0, color: 0, intensity: 0, distance: 1, duration: .15, priority: 2 };
     private viewCamera?: T.Camera;
+    private readonly deckPoint = { x: 0, y: 0 };
+    /** Only decorative ground attachments use this read-only query. */
+    supportsEffect(geometry: ExpeditionGeometry | undefined, x: number, z: number, radius: number): boolean {
+        if (!geometry) return true;
+        this.deckPoint.x = x * UNIT;
+        this.deckPoint.y = z * UNIT;
+        return canOccupyExpedition(geometry, this.deckPoint, radius * UNIT);
+    }
     private readonly landingPoint = new T.Vector3();
     landingMargin(x: number, height: number, z: number): number {
         if (!this.viewCamera) return 0;
@@ -203,13 +212,13 @@ export class ElementKit {
         }
         this.low = tier === 'low';
         this.fx.low = this.low;
-        this.fx.flashIntensity = options.flashIntensity * (reducedMotion ? .5 : 1);
+        this.flashIntensity = this.fx.flashIntensity = options.flashIntensity * (reducedMotion ? .5 : 1);
         this.batches.flame.maxCoverage = this.low ? .16 : .30;
         this.batches.smoke.maxCoverage = this.low ? .10 : .18;
         this.batches.decal.maxCoverage = this.low ? .14 : .28;
         for (const batch of this.ribbonBatches) batch.low = this.low;
         this.reducedMotion = reducedMotion;
-        this.flashIntensity = options.flashIntensity * (reducedMotion ? .5 : 1);
+        for (const batch of this.instanceBatches) batch.setFlashIntensity(this.flashIntensity);
         this.dynamicLights = options.dynamicLights;
         this.distortion = options.distortion;
     }
@@ -232,7 +241,7 @@ export class ElementKit {
     }
 
     private readonly contacts = Array.from({ length: 24 }, () => ({
-        age: 4, frames: 0, x: 0, z: 0, size: 1, angle: 0, element: 'kinetic' as AbilityElement,
+        age: 4, x: 0, z: 0, size: 1, angle: 0, element: 'kinetic' as AbilityElement,
     }));
     private nextContact = 0;
 
@@ -249,7 +258,7 @@ export class ElementKit {
         mark.z = (placed ? event.targetY ?? y : y) / UNIT;
         mark.angle = event.angle ?? 0;
         mark.element = event.element;
-        mark.age = mark.frames = 0;
+        mark.age = 0;
         mark.size = Math.min(2.4, Math.max(.55, (event.radius ?? 60) / UNIT * .55));
         this.flash(mark.x, mark.z, ELEMENT_COLORS[event.element], 10 + mark.size * 5, 3 + mark.size, 4, .16);
     }
@@ -260,12 +269,12 @@ export class ElementKit {
             mark.age += dt;
             const { age, x, z, size, angle, element } = mark;
             const color = ELEMENT_COLORS[element];
-            if (age < .051 && mark.frames < 3) {
+            if (age < .086 && this.flashIntensity > 0) {
                 const extent = .42 + size * .39;
-                this.sprite('glow', x, .10, z, extent * 1.6, extent, color, .78 * this.flashIntensity, angle, 'ground');
-                this.sprite('glow', x, .36 + age * 5, z, extent * .58, extent, 0xfff1cf, this.flashIntensity, angle, 'light');
-                if (element === 'pyro') this.directedFlame(x, .12, z, extent * .55, extent * 2.3, angle, .42, angle, this.flashIntensity, true);
-                if (dt > 0) mark.frames++;
+                const energy = this.flashIntensity * (1 - T.MathUtils.smoothstep(age, .022, .086));
+                this.sprite('glow', x, .10, z, extent * 1.6, extent, color, .78 * energy, angle, 'ground');
+                this.sprite('glow', x, .36 + age * 5, z, extent * .58, extent, 0xfff1cf, energy, angle, 'light');
+                if (element === 'pyro') this.directedFlame(x, .12, z, extent * .55, extent * 2.3, angle, .42, angle, energy, true);
             }
             const fade = Math.max(0, 1 - age / 3) * Math.min(1, age * 9);
             const tile = element === 'cryo' ? 'frost' : element === 'arc' ? 'scorch' : 'crack';
@@ -277,8 +286,8 @@ export class ElementKit {
                     const h = (.18 + i % 3 * .11) * fade;
                     this.draw('shard', px, h, pz, .066, h, .08, color, fade, a, .36);
                 } else if (element === 'pyro') {
-                    const rise = (age * .85 + i * .31) % 1;
-                    this.sprite('ember', px, .09 + rise * .84, pz, .065, .1, color, fade * (1 - rise), a, 'light');
+                    const rise = ((this.reducedMotion ? .2 : age * .85) + i * .31) % 1;
+                    this.sprite('ember', px, .09 + rise * .84, pz, .065, .1, color, fade * Math.sin(Math.PI * rise) * (1 - rise), a, 'light');
                 } else if (element === 'kinetic') {
                     this.sprite('dust', px, .16 + age * .36, pz, .18 + age * .11, .28, 0x998d7e, fade * .36, a);
                 } else {
@@ -305,21 +314,26 @@ export class ElementKit {
         p.seed = ++this.serial;
     }
     burst(x: number, y: number, z: number, element: AbilityElement, count = 24, speed = 3, life = .7): void {
-        count = this.low ? Math.min(6, count) : count;
+        const seed = this.serial;
+        count = this.reducedMotion ? Math.min(4, count) : this.low ? Math.min(6, count) : count;
         for (let i = 0; i < count; i++) {
-            const angle = i * 2.3999632297 + this.serial * .13, f = .4 + (i % 7) / 10;
+            const angle = i * 2.3999632297 + seed * .13, f = .4 + (i % 7) / 10;
             this.mote(element === 'cryo' ? 'shard' : element === 'pyro' ? 'flame' : 'spark', x, y, z, Math.cos(angle) * speed * f, (.2 + i % 5 * .16) * speed, Math.sin(angle) * speed * f, element === 'cryo' ? .06 : .09, life * (.6 + i % 4 * .15), ELEMENT_COLORS[element]);
         }
     }
     ringEjecta(x: number, z: number, radius: number, element: 'kinetic' | 'cryo' | 'pyro'): void {
         const kind = element === 'cryo' ? 'shard' : element === 'pyro' ? 'flame' : 'spark';
-        this.mote(kind, x, .85, z, 0, 0, 0, .94 * this.flashIntensity, .05, 0xfffcf0);
-        for (let i = 0; i < (this.low ? 5 : 13); i++) {
-            const angle = i * 2.39996;
-            const reach = radius * (.16 + (i % 3) * .13);
+        const count = this.reducedMotion ? 4 : this.low ? 6 : 14;
+        const seed = this.serial;
+        for (let i = 0; i < count; i++) {
+            const variation = authoredVariation(seed, i);
+            const angle = i * 2.39996 + variation * .26;
+            const reach = radius * (.09 + variation * .18);
             const dx = Math.cos(angle), dz = Math.sin(angle);
-            this.mote(kind, x + reach * dx, .18, z + reach * dz, dx * 2.1, 4.5 + i % 4, dz * 2.1,
-                .18 + i % 3 * .09, .31 + i % 3 * .065, i % 4 ? ELEMENT_COLORS[element] : 0xfff5dc);
+            const speed = Math.min(12, radius * (.66 + variation * 1.15));
+            const size = element === 'kinetic' ? .062 : element === 'cryo' ? .16 : .22;
+            this.mote(kind, x + reach * dx, .18, z + reach * dz, dx * speed, 1.2 + i % 4, dz * speed,
+                size * (.64 + variation), .26 + variation * .31, i % 4 ? ELEMENT_COLORS[element] : 0xfff5dc);
         }
     }
     ring(x: number, z: number, radius: number, color: number, life = .65, reverse = false): void {
@@ -629,20 +643,37 @@ export class ElementKit {
                 continue;
             }
             live++;
-            const motion = this.reducedMotion ? .2 : 1;
-            p.x += p.vx * dt * motion;
-            p.y += p.vy * dt * motion;
-            p.z += p.vz * dt * motion;
-            if (p.kind === 'shard' || p.kind === 'spark' || p.kind === 'solid')
-                p.vy -= dt * (p.kind === 'solid' ? 9.8 : 4);
-            else
-                p.vy += dt * .15;
-            if (p.y < .04 && p.vy < 0 && (p.kind === 'solid' || p.kind === 'shard')) {
+            const gas = p.kind === 'smoke' || p.kind === 'flame';
+            const spark = p.kind === 'spark';
+            const delta = dt * (this.reducedMotion ? .18 : 1);
+            const gravity = gas ? -.42 : 9.8;
+            const drag = gas ? 2.7 : spark ? 1.75 : .38;
+            const travel = delta / (1 + drag * delta * .5);
+            p.x += p.vx * travel;
+            p.y += p.vy * travel - .5 * gravity * delta * delta;
+            p.z += p.vz * travel;
+            const damping = 1 - drag * travel;
+            p.vx *= damping; p.vz *= damping; p.vy = p.vy * damping - gravity * delta;
+            if (p.y < .04 && p.vy < 0 && !gas) {
                 p.vy *= -.28; p.vx *= .55; p.vz *= .55;
             }
             p.y = Math.max(.04, p.y);
-            const fade = 1 - p.age / p.life, s = p.size * (p.kind === 'smoke' ? 1 + p.age * 2 : 1);
-            this.draw(p.kind, p.x, p.y, p.z, s, p.kind === 'spark' ? s * 2 : s, s, p.color, fade * (p.kind === 'smoke' ? .22 : .7), p.seed * .8, p.seed + p.age, p.kind === 'smoke' || p.kind === 'flame' ? 64 + p.seed % 64 : 0);
+            const t = p.age / p.life, fade = 1 - t * t;
+            if (spark && this.viewCamera) {
+                const m = this.viewCamera.matrixWorld.elements;
+                const vx = m[0] * p.vx + m[1] * p.vy + m[2] * p.vz;
+                const vy = m[4] * p.vx + m[5] * p.vy + m[6] * p.vz;
+                const speed = this.reducedMotion ? 0 : Math.sqrt(vx * vx + vy * vy);
+                const width = Math.min(.09, p.size) * (.42 + fade * .4);
+                const length = width * 1.5 + Math.min(.42, speed * .046) * fade;
+                this.draw('spark', p.x, p.y, p.z, width, length, 1, p.color, fade * .86,
+                    0, this.reducedMotion ? 0 : Math.atan2(-vx, vy), 880 + .98 * t);
+            } else {
+                const size = p.size * (p.kind === 'smoke' ? 1 + p.age * 2 : 1);
+                const spin = this.reducedMotion || gas ? 0 : p.age * (p.seed % 2 ? 4 : -5);
+                this.draw(p.kind, p.x, p.y, p.z, size, size, size, p.color,
+                    fade * (p.kind === 'smoke' ? .26 : .74), p.seed * .8, p.seed + spin, gas ? 64 + p.seed % 32 : 0);
+            }
         }
         this.peakParticles = Math.max(this.peakParticles, live);
         for (const p of this.waves) {

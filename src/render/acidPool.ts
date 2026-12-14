@@ -40,11 +40,13 @@ export class AcidPoolMaterial extends T.MeshBasicMaterial {
      vec2 center=vec2(cos(angle),sin(angle))*(0.18+0.46*acidHash(vec2(acidSeed,index+9.0)));
      float phase=fract(acidTime*0.43+acidHash(vec2(index+4.0,acidSeed)));
      float radius=mix(0.025,0.17,phase),d=length(p-center);
-     float ring=1.0-smoothstep(0.008,0.027,abs(d-radius));
+     float ring=1.0-smoothstep(0.006,0.024,abs(d-radius));
+     float bubble=1.0-smoothstep(radius*.64,radius,d);
+     float collapse=smoothstep(.44,.67,phase);
      float life=sin(phase*3.14159265);
      // A tiny off-center glint suggests a bubble without a raised mesh.
      float glint=1.0-smoothstep(0.008,0.033,length(p-center-vec2(-radius*0.4,radius*0.55)));
-     return (ring*0.70+glint*0.35)*life*life;
+     return (ring*(.72+.38*collapse)+(glint*1.24-bubble*.41)*(1.-collapse))*life*life;
     }
    `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
     vec2 acidP=acidPosition;
@@ -55,19 +57,24 @@ export class AcidPoolMaterial extends T.MeshBasicMaterial {
     // Keep the full original perimeter visible; only interior RGB varies.
     float acidInterior=1.0-smoothstep(0.82,0.98,length(acidP));
     float acidWet=mix(1.0,clamp(0.38+acidMottle*0.85+acidFilm*0.25+acidDetail,0.38,1.60),acidInterior);
-    diffuseColor.rgb *= acidWet;
+    float film=acidFilm*.64+acidMottle*.36;
+    float scum=1.-smoothstep(.014,.059,abs(film-.49));
+    vec3 slurry=mix(vec3(.045,.13,.025),diffuseColor.rgb,smoothstep(.18,.69,film));
+    diffuseColor.rgb=mix(diffuseColor.rgb,slurry*acidWet+vec3(.21,.32,.035)*scum
+      +vec3(.58,.66,.28)*max(0.,acidDetail),acidInterior);
     float acidRim=smoothstep(.82,.94,length(acidP));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.009,.012,.008),acidRim);
     // The fixed boundary carries the same dark-backed orange grammar as enemy
     // warnings. Teeth point inward; the green reactive liquid remains inside.
     float acidAngle=atan(acidP.y,acidP.x)/6.2831853;
     float acidSegment=fract(acidAngle*18.0);
-    float acidTeeth=step(abs(acidSegment-.5),.36*(length(acidP)-.77)/.19);
+    float toothWidth=.36*(length(acidP)-.77)/.19;
+    float acidTeeth=1.-smoothstep(toothWidth-.044,toothWidth+.044,abs(acidSegment-.5));
     float acidWarning=acidTeeth*smoothstep(.79,.84,length(acidP))*(1.0-smoothstep(.95,.985,length(acidP)));
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.64,.22,.08),acidWarning);
     diffuseColor.a=max(diffuseColor.a,acidRim*min(1.0,diffuseColor.a*3.2));
    `);
   };
  }
- override customProgramCacheKey(){return 'acid-pool-surface-v4-hostile-teeth';}
+ override customProgramCacheKey(){return 'acid-pool-surface-v5-meniscus';}
 }

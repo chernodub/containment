@@ -115,7 +115,7 @@ export function pickupModel(templates:T.Group,kind:PickupKind):T.Group {
   const contact=new T.Mesh(new T.PlaneGeometry(1.26,1.26),groundIndicatorMaterial('supply',colors[kind]));
   contact.name='deck-contact';
   contact.rotation.x=-Math.PI/2;
-  contact.position.y=.025;
+  contact.position.y=.027;
   root.add(contact);
   return root;
 }

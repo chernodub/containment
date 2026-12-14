@@ -79,7 +79,17 @@ ${kind === 'smoke' ? `
  a*=s.a*mix(.9,.72,vapor)*smoothstep(.015,.22,worldHeight);
  ` : ''}
 ${kind === 'flame' ? TEXTURED_FIRE_GLSL : ''}
-${kind === 'spark' ? `if(phase>=900. && phase<901.){
+${kind === 'spark' ? `if(phase>=880. && phase<881.){
+  // Airborne metal, projected down the direction of travel. Hot leading bead, cooling tail.
+  float t=uvLocal.y;
+  float blade=abs(p.x)/(.21+.74*t);
+  float aa=clamp(fwidth(p.x)*.5,.04,.65);
+  float spine=1.-smoothstep(.26-aa,.26+aa,blade);
+  float head=1.-smoothstep(.18,.84,length(vec2(p.x,(t-.79)*6.)));
+  float tail=smoothstep(.0,.72,t)*(1.-smoothstep(.78,.97,t));
+  a*=max(head,(spine+.29*max(0.,1.-blade))*tail);
+  c=mix(ink*1.6,vec3(3.1,2.7,2.1),head*(1.-fract(phase)));
+ }else if(phase>=900. && phase<901.){
   float age=phase-900.;
   float ray=atan(p.y,p.x);
   float r=length(p);
@@ -109,8 +119,12 @@ ${kind === 'decal' ? `
   if(tile==161.)a*=1.-smoothstep(.62,1.,length(p));
   if(phase<600.)a*=smoothstep(.015,.20,worldHeight);
   if(tile==162.||tile==163.){
-   float scan=.65+.35*sin(uvLocal.y*38.-abilityTime*7.);
-   c=ink*(1.1+stamp.r*1.8);a*=scan;
+   float scan=.77+.23*sin(uvLocal.y*38.-abilityTime*7.);
+   float rim=1.-smoothstep(.0,.11,1.-abs(p.y));
+   float wave=sin(uvLocal.x*6.28318+uvLocal.y*3.1-abilityTime*3.2);
+   float path=smoothstep(.83,1.,wave);
+   c=ink*(.94+stamp.r*1.64+path*.68)+vec3(.34,.62,.75)*rim;
+   a*=scan*(.74+.26*path+.18*rim);
    // Fixed field normals face the aim/danger side; friendly rear face is brighter.
    if(phase>=600.&&phase<1000.){c*=gl_FrontFacing?.52:1.25;a*=gl_FrontFacing?.7:1.;}
   }
@@ -255,8 +269,17 @@ ${kind === 'shard' ? `
  // Manufactured steel owns variants30/31 even when its cool palette is blue.
  float cold=phase>=30.&&phase<32.?0.:step(ink.r*1.1,ink.b);
  vec4 crystal=effectTile(157.,uvLocal);
- c*=mix(1.,.5+crystal.r*1.1,cold);
- c+=ink*pow(crystal.r,4.)*.42*cold;
+ vec3 face=normalize(facetNormal);
+ float glancing=pow(1.-min(1.,abs(face.z)),3.);
+ float vein=smoothstep(.48,.82,crystal.r);
+ float gleam=smoothstep(.78,.99,dot(face,vec3(-.41,.63,.66)));
+ // Deep blue in the broken interior, light caught in the cut edges.
+ c*=mix(1.,.54+crystal.r*.83,cold);
+ c+=cold*(vec3(.11,.33,.41)*glancing+vec3(.52,.87,1.)*vein*(.18+gleam)*flash);
+ if(phase>=30.&&phase<32.){
+  // Scraped steel shows a cool glint above the dark underside.
+  c+=vec3(.25,.33,.37)*gleam*flash+ink*glancing*.4;
+ }
  ` : ''}
 ${kind === 'ghost' ? 'c*=1.05; a*=.42+.36*smoothstep(.72,.96,sin(worldHeight*32.-abilityTime*5.));' : ''}
  vec2 screen=screenPosition.xy/max(.001,screenPosition.w)*.5+.5;
@@ -310,6 +333,10 @@ ${kind === 'ghost' ? 'c*=1.05; a*=.42+.36*smoothstep(.72,.96,sin(worldHeight*32.
     const uniforms = (this.mesh.material as T.ShaderMaterial).uniforms;
     uniforms.softDepth.value = texture ?? this.atlas.texture;
     (uniforms.softCamera.value as T.Vector4).set(near, far, perspective ? 1 : 0, texture ? 1 : 0);
+  }
+
+  setFlashIntensity(strength: number): void {
+    (this.mesh.material as T.ShaderMaterial).uniforms.flash.value = strength;
   }
 
   begin(time = 0): void {

@@ -1,3 +1,4 @@
+import { applySurfacePolygonOffset } from '../world/surfaceDepthLayers';
 import * as T from 'three';
 import {electricChannelShader} from './ElectricChannel';
 import {clipDeckRect,shipDeckPolygons} from '../world/ShipDeckGeometry';
@@ -6,7 +7,7 @@ import type {ConditionZone} from '../../game/roguelike/RoomConditionRuntime';
 
 /** x is across the fitting; y follows its long axis. Both are in metres. */
 export function conditionDeck(){
- return new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-5,polygonOffsetUnits:-5,uniforms:{
+ const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{
   size:{value:new T.Vector2()},source:{value:new T.Vector2()},kind:{value:0},charge:{value:0},clock:{value:0},
   neighbours:{value:[new T.Vector3(0,0,-1),new T.Vector3(0,0,-1)]}
  },vertexShader:`
@@ -53,6 +54,8 @@ export function conditionDeck(){
    float frost=(1.-smoothstep(.012,.05,seam))*(.25+.75*grain);
    float shine=exp(-abs(world.x-source.x+.35*(world.y-source.y)+cloud*.6)*2.)*exp(-abs(world.y-source.y)*.33);
    c=mix(vec3(.035,.105,.13),vec3(.40,.68,.74),clamp(rim*.70+frost*.29*cloud+shine*.58,0.,1.));
+   float ripple=sin(world.x*3.2-world.y*5.7+cloud*6.4-clock*1.18);
+   c+=vec3(.22,.41,.53)*(rim+.26*shine)*smoothstep(.43,.97,ripple);
    a=.22+.25*cloud+.08*rim;
  }else if(kind<1.5){
    float rail=1.-smoothstep(.055,.13,abs(coord.x+.16));
@@ -61,6 +64,8 @@ export function conditionDeck(){
    c=mix(vec3(.036,.039,.068),vec3(.24,.23,.33),max(rail,cable*.64));
    // The travelling charge stays on the rails until the bus is live.
    c+=vec3(.48,.35,.92)*(rail*(.14+wave*.58)+cable*wave*.65);
+   float corona=1.-smoothstep(.07,.38,abs(coord.x+.16));
+   c+=vec3(.22,.15,.41)*corona*wave*(.64+.24*sin(clock*9.+p.y*4.));
    if(charge>=1.){
      vec4 arc=electricChannel(coord.x,coord.y*.5+.5,p.y,clock,dot(source,vec2(.73,1.17)),.046,vec3(.44,.16,1.));
      c+=arc.rgb*.76;
@@ -72,12 +77,16 @@ export function conditionDeck(){
    c=mix(vec3(.10,.056,.043),vec3(.35,.22,.125),grain*cloud);
    float branch=abs(sin(atan(coord.y,coord.x)*3.+.32*sin(length(p)*2.4)));
    float vein=(1.-smoothstep(.04,.15,branch))*exp(-length(coord)*1.6);
-   c+=vec3(.50,.27,.16)*vein;
+   float beat=smoothstep(.22,.93,sin(clock*3.6-length(p)*2.1+cloud));
+   c+=vec3(.50,.27,.16)*vein*(.76+.49*beat);
+   c+=vec3(.17,.05,.024)*smoothstep(.63,.9,grain)*beat;
    a=.64+.18*vein;
  }
  gl_FragColor=vec4(c,a*mask);
  #include <tonemapping_fragment>
  }`});
+ applySurfacePolygonOffset(material,'recessedDisplay');
+ return material;
 }
 
 export function clippedConditions(geometry:ExpeditionGeometry,zones:readonly ConditionZone[],brood:boolean){

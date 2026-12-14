@@ -20,6 +20,7 @@ type WallState = { id: number; health: number; flash: number; seen: boolean };
 
 /** Four Cryo signatures composed exclusively from the shared, prewarmed instance pools. */
 class CryoPresentation implements AbilityPresentation {
+  private readonly deposits = Array.from({ length: 7 }, () => ({ zone: -1, x: 0, z: 0, born: 0, next: 0, live: false }));
   private waves: ColdWave[] = Array.from({ length: PULSE_CAPACITY }, () => ({ live: false, x: 0, z: 0, radius: 1, age: 0, life: 1, shatter: false, aftermath: false }));
   private zones: ZoneClock[] = Array.from({ length: 24 }, () => ({ id: -1, pulse: 0, seen: false, fx: undefined, fxSeed: -1 }));
   private walls: WallState[] = Array.from({ length: 8 }, () => ({ id: -1, health: 0, flash: 0, seen: false }));
@@ -134,7 +135,7 @@ class CryoPresentation implements AbilityPresentation {
         for (let i = 0; i < clusters; i++) {
           const a = i * 2.39996323 + .4, r = wave.radius * (.84 + ((i * .618034) % 1) * .12);
           const g0 = Math.min(1, Math.max(0, (radius - r) / .35)), growth = 1 - (1 - g0) ** 3;
-          if (growth <= 0) continue;
+          if (growth <= 0 || !k.supportsEffect(frame.game?.geometry, wave.x + Math.cos(a) * r, wave.z + Math.sin(a) * r, .18)) continue;
           const tall = (.5 + (i % 4) * .14) * growth * (.55 + .45 * lingering);
           for (let j = 0; j < (k.low ? 2 : 3); j++) {
             const ja = a + (j - 1) * .09, jr = r + (j - 1) * .08, h = tall * (j === 1 ? 1 : .62);
@@ -257,29 +258,64 @@ class CryoPresentation implements AbilityPresentation {
     }
     const growth = Math.min(1, age / 150);
     const front = radius * growth;
+    // Whiteout moves with the player. A cluster stays where it first grew and
+    // melts as the field leaves it. Stagger replacements around the advancing edge.
     const count = k.low ? 4 : 7;
     for (let i = 0; i < count; i++) {
+      const bed = this.deposits[i];
+      if (bed.zone !== zone.id) {
+        bed.zone = zone.id;
+        bed.live = false;
+        bed.next = 105 + i * 13;
+      }
+      if (!bed.live && age >= bed.next) {
+        const a = i * 2.39996 + zone.id + bed.next * .00056;
+        const reach = Math.max(0, front - .62 - .54 * authoredVariation(i + zone.id));
+        bed.x = x + Math.cos(a) * reach;
+        bed.z = z + Math.sin(a) * reach;
+        bed.live = k.supportsEffect(frame.game?.geometry, bed.x, bed.z, .28);
+        bed.born = age;
+        bed.next = age + 260;
+      }
+      if (!bed.live) continue;
+      const margin = front - Math.hypot(bed.x - x, bed.z - z);
+      if (margin < .15) { bed.live = false; continue; }
+      const strength = fade * Math.min(1, (margin - .15) / .64, (age - bed.born) / 170);
+      if (strength <= 0) continue;
+      const h = (.48 + .58 * authoredVariation(i + zone.id)) * strength;
       const angle = i * 2.39996 + zone.id;
-      const h = .48 + .58 * authoredVariation(i + zone.id);
-      const px = x + Math.cos(angle) * (front - .28), pz = z + Math.sin(angle) * (front - .28);
-      k.draw('shard', px, h * .45, pz, .19, h, .12, ICE, fade, angle, .38);
-      k.draw('shard', px + .16, h * .33, pz, .105, h * .70, .09, CORE, fade, angle, -.16);
+      k.draw('shard', bed.x, h * .45, bed.z, .19, h, .12, ICE, strength, angle, .38);
+      k.draw('shard', bed.x + .16, h * .33, bed.z, .105, h * .70, .09, CORE, strength, angle, -.16);
+    }
+    // Discontinuous banks follow one prevailing wind around the native edge.
+    const drift = k.reducedMotion ? 0 : age * .00033;
+    for (let i = 0; i < (k.low ? 4 : 9); i++) {
+      const seed = i * 2.39996 + zone.id, phase = seed + drift;
+      const r = Math.max(0, front - 1.07 - .41 * Math.cos(seed + drift * 2));
+      const px = x + Math.cos(phase) * r, pz = z + Math.sin(phase) * r;
+      if (!k.supportsEffect(frame.game?.geometry, px, pz, .06)) continue;
+      const envelope = fade * (.56 + .34 * Math.sin(seed * 3 - drift * 4));
+      k.gust(px, pz, 2.35, .63, phase + 1.25, seed, envelope * .62);
+      if (!k.low) k.stormWisp(px, .32, pz, .9, .34, seed, envelope * .46);
     }
     let plumes = 0;
     for (const enemy of frame.game?.enemies.snapshot.enemies ?? EMPTY_ENEMIES) {
       const distance = Math.hypot(enemy.x - zone.x, enemy.y - zone.y) / UNIT;
       if (enemy.health <= 0 || distance > front) continue;
-      if (age % 2000 >= 250 && !(enemy.id === k.frostVictim && k.time < k.frostUntil)) continue;
+      const pulse = age % 2000;
+      const witness = enemy.id === k.frostVictim && k.time < k.frostUntil;
+      const envelope = witness ? 1 : Math.sin(Math.PI * Math.min(1, pulse / 540));
+      if (envelope <= .001) continue;
       const actor = k.statusActor(enemy.id);
       if (!actor) continue;
       const body = actor.root.position, width = enemy.radius / UNIT;
       const rise = Math.min(1, Math.max(0, (age - distance / radius * 150) / 320));
       for (let i = 0; i < 3; i++) {
         const angle = enemy.id + i * TAU / 3;
-        const height = (.68 + i * .34) * actor.height * rise;
+        const height = (.32 + i * .19) * actor.height * rise * (.36 + .64 * envelope);
         k.draw('shard', body.x + Math.cos(angle) * width * .82, body.y + height * .50,
           body.z + Math.sin(angle) * width * .82, width * .36, height, width * .24,
-          i === 2 ? CORE : ICE, fade * (.48 + .45 * Math.max(0, 1 - (age % 2000) / 450)), angle, .14);
+          i === 2 ? CORE : ICE, fade * envelope * .82, angle, .14);
       }
       if (++plumes >= (k.low ? 5 : 10)) break;
     }
@@ -409,6 +445,7 @@ class CryoPresentation implements AbilityPresentation {
   }
 
   clear(): void {
+    for (const bed of this.deposits) bed.zone = -1;
     for (const wave of this.waves) wave.live = false;
     for (const clock of this.zones) {
       if (clock.fx && clock.fx.seed === clock.fxSeed) clock.fx.live = false;

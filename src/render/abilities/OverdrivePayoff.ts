@@ -12,6 +12,10 @@ const AMBER = ELEMENT_COLORS.kinetic;
 const RIG_COLOR: Readonly<Record<RigId, number>> = { breacher: AMBER, cryo: ICE, pyro: FIRE, arc: VIOLET };
 /** Overclock has no native area; its fracture field is presentation-only around the marine. */
 const ARC_FIELD = 5.5;
+function recoverDeckLight(seconds: number) {
+  const x = Math.max(0, Math.min(1, seconds / .24));
+  return x * x * (3 - 2 * x);
+}
 
 /**
  * VFX15: four different Overdrive climaxes (no shared ring template).
@@ -166,9 +170,12 @@ export class OverdrivePayoff {
     slot.arc = this.rig === 'cryo' ? 1 : this.rig === 'pyro' ? 2 : 3;
     if (zoneAge !== undefined) slot.age = zoneAge;
     let contactGain = 1;
-    if (this.rig === 'arc') contactGain = this.kit.time < this.kit.arcContactUntil ? .085 : .38;
-    if (this.rig === 'cryo') contactGain = .18 * Math.min(1, Math.max(0, (this.kit.time - this.kit.frostUntil) / .15));
-    if (this.rig === 'pyro' && this.kit.time < this.kit.heatUntil) contactGain = .018;
+    // Yield to a contact locally via the priority mask. Ease the overall deck contribution
+    // so a single frozen victim never switches the whole storm on and off.
+    const k = this.kit;
+    if (this.rig === 'arc') contactGain = .19 + .24 * recoverDeckLight(k.time - k.arcContactUntil);
+    if (this.rig === 'cryo') contactGain = .55 + .26 * recoverDeckLight(k.time - k.frostUntil);
+    if (this.rig === 'pyro') contactGain = .43 + .48 * recoverDeckLight(k.time - k.heatUntil);
     slot.param = this.level * contactGain; slot.intensity = this.kit.low ? .75 : 1;
     if (active && game && this.rig === 'arc') {
       this.crawl(game, dt);
@@ -183,7 +190,7 @@ export class OverdrivePayoff {
     this.arcClock = k.low ? .22 : .11;
     const tick = Math.floor(this.age * 9);
     const blockers = game.geometry?.blockers;
-    if (!blockers || k.low) return;
+    if (!blockers || k.low || k.reducedMotion) return;
     let lit = 0;
     for (let i = 0; i < blockers.length && lit < 2; i++) {
       const b = blockers[(i + tick) % blockers.length];

@@ -365,11 +365,17 @@ class SystemPresentation implements AbilityPresentation {
     const anchor = joints.find(joint => /shin|calf|back_mid|leg[45]_lower/i.test(joint.name)) ?? joints[Math.abs(seed) % joints.length];
     if (!anchor) return;
     const m = anchor.matrixWorld.elements, k = this.kit;
-    const flicker = k.reducedMotion ? .6 : .55 + .45 * Math.sin(k.time * 21 + seed);
+    const flicker = k.reducedMotion ? .6 : .60 + .24 * Math.sin(k.time * 13 + seed) + .16 * Math.sin(k.time * 6.1 - seed);
     // Lift the wick onto the outer skin of the joint. A bone origin sits
     // inside the opaque mesh, particularly on the crawler's bent rear leg.
     const wick = m[13] + height * .10;
     k.jointEmber(m[12], wick, m[14], radius, Math.max(.24, height * (.18 + .17 * flicker)), seed);
+    if (!k.low && !k.reducedMotion) {
+      const t = (k.time * 1.61 + seed * .618) % 1;
+      const drift = radius * t * .46;
+      k.sprite('ember', m[12] + Math.cos(seed) * drift, wick + .14 + height * t * .65,
+        m[14] + Math.sin(seed) * drift, .044, .079, 0xffc264, Math.sin(Math.PI * t) * .71, seed, 'light');
+    }
   }
 
   private joints(root: T.Object3D): T.Object3D[] {
@@ -391,7 +397,7 @@ class SystemPresentation implements AbilityPresentation {
     const tip = joint?.matrixWorld.elements, base = joint?.parent?.matrixWorld.elements;
     const ax = base?.[12] ?? x, ay = base?.[13] ?? height * .58, az = base?.[14] ?? z;
     const bx = tip?.[12] ?? x + radius * .72, by = tip?.[13] ?? height * .26, bz = tip?.[14] ?? z;
-    const flicker = k.reducedMotion ? .8 : .66 + .26 * Math.sin(k.time * 23 + seed);
+    const flicker = k.reducedMotion ? .8 : .69 + .21 * Math.sin(k.time * 15 + seed);
     k.ribbon(ax, ay, az, bx, by, bz, ELEMENT_COLORS.arc, .065, flicker, false);
     k.ribbon(ax, ay + .02, az, bx, by + .02, bz, WHITE, .019, flicker, false);
     k.draw('spark', bx, by, bz, .08, .09, 1, WHITE, flicker);

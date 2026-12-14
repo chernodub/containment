@@ -29,11 +29,24 @@ export function afflictionEffects(root:T.Group,span:number,height:number){
     float iceValue=dot(icyShell,vec3(.2126,.7152,.0722));
     outgoingLight=lanternEmission+mix(icyShell,iceValue*vec3(.56,1.09,1.36),statusFrost*.52);
     #endif
-    vec3 worldUpView=mat3(viewMatrix)*vec3(0.,1.,0.);
-    float iceCap=smoothstep(.12,.72,dot(normalize(normal),worldUpView));
-    float crust=iceCap*(1.-smoothstep(.24,.78,frostEdge))*statusFrost*statusFrost;
-    outgoingLight*=1.-.28*(1.-iceCap)*statusFrost;
-    outgoingLight=mix(outgoingLight,vec3(.17,.34,.42),crust*.68);
+    if(statusFrost>.001){
+      // A dusting catches the tops of the plates. Keep the original painted
+      // occlusion in the joints so overlapping frozen bodies stay distinct.
+      vec3 nIce=normalize(normal);
+      float up=dot(nIce,viewMatrix[1].xyz);
+      float lit=dot(nIce,mat3(viewMatrix)*vec3(-.64,.72,-.27));
+      float plate=smoothstep(.15,.96,up);
+      float facets=smoothstep(.48,.98,lit);
+      float value=dot(outgoingLight,vec3(.2126,.7152,.0722));
+      float cavity=smoothstep(.012,.19,value);
+      float frost=statusFrost*statusFrost;
+      float glazeLight=(.15+.61*plate+.36*facets)*(.26+.74*cavity);
+      vec3 ice=mix(vec3(.045,.15,.23),vec3(.48,.82,.97),glazeLight);
+      outgoingLight*=1.-.30*(1.-plate)*statusFrost;
+      outgoingLight=mix(outgoingLight,ice,frost*(.18+.48*plate));
+      float sheen=smoothstep(.68,.96,lit)*plate;
+      outgoingLight+=vec3(.31,.67,.91)*frost*(.32*sheen+.41*frostEdge);
+    }
     #ifdef BRUTE_PLANES
     if(statusFrost>.01 && bruteBody){
       vec3 ice=band==1 ? vec3(.25,.43,.54) : vec3(.028,.074,.12);
@@ -46,7 +59,7 @@ export function afflictionEffects(root:T.Group,span:number,height:number){
     }
     #endif
     #include <opaque_fragment>
-   `);};m.customProgramCacheKey=()=>previousKey+':actor-frost-v7';m.needsUpdate=true;
+   `);};m.customProgramCacheKey=()=>previousKey+':actor-frost-v8';m.needsUpdate=true;
  }});
  return {set(status:AfflictionStatus){data.status=status;frost.value=status.frozen?1:status.chilled?Math.min(3,Math.max(1,status.chillStacks??1))*.29:0;},animate(_time:number){},reset(frozenBody=false){data.status=NO_AFFLICTION;frost.value=frozenBody?1:0;}};
 }
@@ -71,7 +84,7 @@ ${GRAPHIC_COMBUSTION_GLSL}
 void main(){vec4 s=texture2D(map,texUV,1.5);float edge=smoothstep(0.0,.12,localUV.y)*smoothstep(0.0,.06,localUV.x)*smoothstep(0.0,.06,1.0-localUV.x);float a=graphicCoverage(s.a)*${fire?'.68':'.48'}*edge*opacity;if(a<.008)discard;gl_FragColor=vec4(${fire?'graphicCombustion(s)*flashScale':'graphicSmoke(s,tint)'},a);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
-}`,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.NormalBlending});
+}`,transparent:true,depthWrite:false,forceSinglePass:true,side:T.DoubleSide,blending:T.NormalBlending});
    const mesh=this.batch(geometry,material,count);mesh.userData.grid=[cols,rows];return mesh;
   };
   this.fire=atlas('Flame02',16,4,new T.Color(1,.5,.1),true);this.poison=atlas('WispySmoke02',8,8,new T.Color(.08,.36,.012));
@@ -82,7 +95,7 @@ void main(){vec4 s=texture2D(map,texUV,1.5);float edge=smoothstep(0.0,.12,localU
 void main(){vec2 p=localUV*2.0-1.0;float edge=.72+.12*sin(p.y*9.0+p.x*5.0);float a=(1.0-smoothstep(.15,edge,length(p)))*opacity*.5;if(a<.008)discard;gl_FragColor=vec4(1.0,.42,.08,a);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
-}`,transparent:true,depthWrite:false,side:T.DoubleSide}),capacity*6);
+}`,transparent:true,depthWrite:false,forceSinglePass:true,side:T.DoubleSide}),capacity*6);
   this.root.name='shared-affliction-batches';
   for(const mesh of this.meshes){const attributes=[mesh.instanceMatrix,mesh.geometry.getAttribute('atlas'),mesh.geometry.getAttribute('particleAlpha')];if(mesh===this.ice&&mesh.instanceColor)attributes.push(mesh.instanceColor);
    this.uploads.push({mesh,attributes:attributes.filter((attribute):attribute is T.BufferAttribute=>attribute instanceof T.BufferAttribute).map(attribute=>({attribute,range:{start:0,count:0}}))});
@@ -108,13 +121,20 @@ void main(){vec2 p=localUV*2.0-1.0;float edge=.72+.12*sin(p.y*9.0+p.x*5.0);float
    root.getWorldPosition(this.pos);const {x,y,z}=this.pos,r=d.span*.29,h=d.height,t=time+d.phase;
    // Stagger short buoyant tongues and slower vapor wisps. Fade before wrapping the
    // presentation-clock cycle, so replenishment never pops a full rectangular card.
-   if(s.burning&&!abilityOwners?.has(root)){for(let i=0;i<emberCount;i++){const p=(t/(.55+(i%3)*.08)+i/emberCount)%1,a=i*2.4+d.phase,size=.018+(i%3)*.006;
+   if(s.burning&&!abilityOwners?.has(root)){
+    // The ability owner has a finite target budget. Keep overflow burns local and legible.
+    const phase=t%1;
+    this.card(this.fire,x+Math.cos(d.phase)*r*.85,y+h*.46,z+Math.sin(d.phase)*r*.85,
+     Math.min(.61,r*.89),Math.min(.83,h*.58),t,camera,.72+.18*Math.sin(phase*Math.PI*2));
+    for(let i=0;i<emberCount;i++){const p=(t/(.55+(i%3)*.08)+i/emberCount)%1,a=i*2.4+d.phase,size=.018+(i%3)*.006;
     this.embers.geometry.getAttribute('particleAlpha').setX(this.embers.count,Math.sin(p*Math.PI)*(1-p));
     this.put(this.embers,x+Math.cos(a+p)*r*.7,y+h*(.55+p*.65),z+Math.sin(a+p*.4)*r*.6,size*(1-p*.4),size*1.7*(1-p*.4),1,camera);
    }}
    if(s.poisoned){for(let i=0;i<poisonCount;i++){const p=(t/(1.4+i*.15)+i/poisonCount)%1,a=i*2.399+d.phase,spread=.45+p*.25;
     this.card(this.poison,x+Math.cos(a)*r*spread,y+h*(.3+p*.4),z+Math.sin(a)*r*spread,d.span*(.22+p*.06),h*(.5+p*.2),t*.7+i*.7,camera,Math.sin(p*Math.PI));
-   }for(let i=0;i<dropCount;i++){const p=(t*.45+i/dropCount)%1,a=i*2.4;this.put(this.drops,x+Math.cos(a)*r*.8,y+h*(1-p)*.8+.05,z+Math.sin(a)*r*.8,.045,.075,.045);}}
+   }for(let i=0;i<dropCount;i++){const p=(t*.65+i/dropCount)%1,a=i*2.4+d.phase;
+    const bead=Math.sin(Math.PI*p)*.054;
+    this.put(this.drops,x+Math.cos(a)*r*.93,y+h*(1-p*p)*.8+.05,z+Math.sin(a)*r*.93,bead,bead*(1+p*1.4),bead);}}
    if((s.frozen||s.chilled)&&!abilityOwners?.has(root)){
     const n=s.frozen?(low?6:10):Math.min(3,Math.max(1,s.chillStacks??1))*(low?1:2);
     for(let i=0;i<n;i++){

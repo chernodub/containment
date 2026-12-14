@@ -135,7 +135,8 @@ vec3 graphicCombustion(vec4 source){
  return mix(value,vec3(2.8,1.9,.34),flame*graphicBand(heat,.89));
 }
 vec3 graphicSmoke(vec4 source,vec3 tint){
- float shade=.56+graphicBand(source.r,.28)*.20+graphicBand(source.r,.62)*.24;
- return tint*shade;
+ float shade=.46+graphicBand(source.r,.28)*.20+graphicBand(source.r,.62)*.24;
+ float rim=smoothstep(.06,.32,source.a)*(1.-smoothstep(.32,.68,source.a));
+ return tint*(shade+.24*rim)+vec3(.024,.031,.038)*rim;
 }
 `;

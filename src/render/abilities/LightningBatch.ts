@@ -45,7 +45,7 @@ void main(){
    vec2 ndc=hudClip.xy/hudClip.w;
    if(any(lessThan(ndc,hudViewport.xy))||any(greaterThan(ndc,hudViewport.zw)))discard;
  }
- float cap=smoothstep(0.0,.08,local.y)*smoothstep(0.0,.12,1.0-local.y);gl_FragColor=vec4(color,abs(alpha)*cap);
+ float cap=.74+.26*sin(local.y*3.14159);gl_FragColor=vec4(color,abs(alpha)*cap);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }` });
@@ -73,7 +73,7 @@ void main(){
     // exact channel pinned to moving endpoints, including vertical arcs.
     const phase = reducedMotion ? 0 : time * 29;
     if (this.side.lengthSq() === 0) this.side.set(1, 0, 0);
-    const amplitude = Math.min(.43, distance * .145);
+    const amplitude = Math.min(.43, distance * .145) * (reducedMotion ? .6 : 1);
     this.start.copy(ribbon.start);
     // A negative packed alpha marks the two low, persistent Ram skid ribbons.
     const opacity=(ribbon.opacity??1)*(ribbon.clipToHud?-1:1);
@@ -83,7 +83,9 @@ void main(){
       this.endpoint.copy(ribbon.start).addScaledVector(this.direction, t);
       if (ribbon.lightning && i < segments) {
         const noise = Math.sin(i * i * 2.71 + seed * 17.7) + .43 * Math.sin(i * 8.3 + phase + seed);
-        this.endpoint.addScaledVector(this.side, noise * (4 * t * (1 - t)) * amplitude);
+        const spread = 4 * t * (1 - t) * amplitude;
+        this.endpoint.addScaledVector(this.side, noise * spread);
+        this.endpoint.y += spread * (.24 + .21 * Math.cos(seed + i * 5.3 - phase * .64));
       }
       const width = ribbon.lightning ? Math.max(.008, Math.min(.06, ribbon.width ?? .035)) * (1 - t * .45) : ribbon.width ?? .045;
       this.align(this.start, this.endpoint);

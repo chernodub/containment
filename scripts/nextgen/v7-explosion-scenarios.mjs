@@ -145,7 +145,9 @@ export async function stageV7Explosion({ origin, source, event, room, samples, m
     framing: { scope:materialReview?'complete fire alpha card; full Queen pulse and conservative smoke envelope retained as separate clipping diagnostics':'complete Queen pulse and fire/smoke support', nativeContacts, safeViewport: safe, measuredHudPanels: panels, supportTrace, cameraOverride: false, coreClearance: 52, note: materialReview?'Fire-card support is certified; full pulse and conservative smoke clipping are recorded separately.':'Full pulse/fire/smoke-card support; ejected sparks/debris are separate tiny ballistic tails.' },
     qualification: 'Native payload replay at a common legal mark; this does not simulate its originating action, kill or damage. Native grenade action remains covered by combat-heavy.',
   };
-  const gl = r.renderer.getContext();
+  const gl = r.renderer.getContext(), createProgram = gl.createProgram;
+  // Keep the guard through the last combat frame. Menu preparation may compile title materials.
+  d.finishExplosionCapture = () => { gl.createProgram = createProgram; };
   gl.createProgram = function () { proof.programs++; throw Error('V7 shared explosion compiled a combat shader'); };
   window.__captureSeed?.(1729);proof.effectSeed=1729;
   r.effect(warning); r.effect(proof.event); d.refresh(); assertSupport(0);

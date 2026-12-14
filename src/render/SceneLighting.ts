@@ -51,7 +51,7 @@ export class SceneLighting {
  private refreshFixtures=true;
  private laneLight:{x:number;y:number;z:number;color:number;priority:number;duration:number;distance:number;intensity:number}|undefined;
  private blackout=false;
- private blastLife=0;private time=0;private tier:GraphicsTier='high';private dynamicLights=true;private flashIntensity=1;private disposed=false;private shadowQuality:ShadowQuality='high';
+ private blastLife=0;private blastDuration=1;private blastPeak=0;private time=0;private tier:GraphicsTier='high';private dynamicLights=true;private flashIntensity=1;private disposed=false;private shadowQuality:ShadowQuality='high';
  constructor(private readonly publishActorKey=false){
   this.directionalKey.castShadow=true;this.coreKey.visible=false;this.coreKey.castShadow=true;
   this.coreKey.shadow.mapSize.set(2048,2048);this.coreKey.shadow.camera.near=.3;this.coreKey.shadow.camera.far=75;this.coreKey.shadow.normalBias=.025;this.coreKey.shadow.bias=-.0002;this.coreKey.shadow.radius=1.8;this.coreKey.shadow.intensity=.56;
@@ -237,10 +237,22 @@ export class SceneLighting {
   }
   return changed;
  }
- explosion(x:number,z:number,radius:number){if(!this.dynamicLights)return;this.blast.position.set(x,.9,z);this.blast.distance=Math.min(7,Math.max(3,radius*1.5));this.blastLife=.18;this.blast.intensity=12*this.flashIntensity;}
+ explosion(x:number,z:number,radius:number,color=0xffbc76){
+  if(!this.dynamicLights)return;
+  // A small sympathetic pop should not drag the dominant light off a larger detonation.
+  const peak=Math.min(17,4+radius*2.7);
+  if(this.blast.intensity>peak*this.flashIntensity)return;
+  this.blast.position.set(x,Math.min(1.45,.42+radius*.2),z);
+  this.blast.distance=Math.min(8,Math.max(2.4,radius*1.72));
+  this.blast.color.setHex(color);
+  this.blastPeak=peak;
+  this.blastDuration=this.blastLife=Math.min(.38,.17+radius*.04);
+  this.blast.intensity=peak*this.flashIntensity;
+ }
  update(dt:number){
   const delta=Number.isFinite(dt)?Math.max(0,dt):0;this.time+=delta;this.pool.update(delta);
-  this.blastLife=Math.max(0,this.blastLife-delta);this.blast.intensity=12*this.flashIntensity*(this.blastLife/.18)**2;
+  this.blastLife=Math.max(0,this.blastLife-delta);const heat=this.blastLife/this.blastDuration;
+  this.blast.intensity=this.blastPeak*this.flashIntensity*(.67*heat**4+.33*heat**2);
   if(this.menuPresentation)return;
   if(this.laneLight&&this.tier==='high'&&this.dynamicLights){
    // Match floor illuminance at the source, compensating for the lower lamp height.

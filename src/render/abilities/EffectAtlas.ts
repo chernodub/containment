@@ -109,19 +109,25 @@ export const TEXTURED_FIRE_GLSL = `
   float lane=theta*3.4+wobble*smoothstep(.12,.55,t);
   float strand=floor(lane+.5);
   float seed=fract(sin(strand*41.7+1.)*734.31);
-  float reach=peak ? 1. : .77+.22*seed;
+  float reach=peak ? .90+.10*seed : .77+.22*seed;
   float along=t/reach;
   float width=(.20+.15*seed)*(1.-smoothstep(.57,1.,along)) + (peak ? .13*(1.-smoothstep(.72,1.,t)) : 0.)
        +.09*sin(t*31.+seed*14.-abilityTime*9.)+.12*(grain-.48);
   float across=abs(lane-strand);
-  float tongue=(1.-smoothstep(width,width+.045,across))*(1.-smoothstep(.93,1.,along));
+  // Advect fine detail downstream. Keep the edge of the gameplay cone fixed.
+  float eddy=abilityNoise(vec2(theta*20.+grain*3.,t*27.-abilityTime*14.+seed*9.));
+  width+=.18*(eddy-.5)*t;
+  float tongue=(1.-smoothstep(width-.058,width+.082,across))*(1.-smoothstep(.84,1.,along));
   float muzzle=(1.-smoothstep(.10,.21,t))*(1.-smoothstep(.28,.90,abs(theta)));
   float tear=smoothstep(.38,.75,t)*smoothstep(.50,.62,grain)*smoothstep(.03,.20,across);
   coverage=max(tongue*(1.-tear),muzzle)*smoothstep(.01,.055,t)*(1.-smoothstep(.93,1.,abs(theta)));
   float lip=(1.-smoothstep(.008,.035,1.-t))*smoothstep(.18,.62,grain);
   if(peak)coverage=max(coverage,.76*lip);
-  float spine=1.-smoothstep(.025,.14,across);
-  c=mix(vec3(.78,.16,.004),vec3(1.92,.60,.025),spine*(1.-along*.55));
+  float spine=1.-smoothstep(.018,.28,across);
+  float heat=clamp(.19+.37*spine+.52*eddy+.36*grain-.73*along,0.,1.);
+  coverage*=.62+.38*smoothstep(.04,.44,heat);
+  c=mix(vec3(.43,.039,.004),vec3(1.82,.38,.018),smoothstep(.05,.61,heat));
+  c=mix(c,vec3(2.84,1.92,.56),smoothstep(.57,1.,heat));
   c=mix(c,vec3(2.8,2.52,1.95),muzzle*(peak?1.:.58));
  }else if(phase>=200.){
   vec4 fire=effectGraphicTile(floor(phase)-200.,fireUv);
@@ -157,10 +163,14 @@ export const TEXTURED_FIRE_GLSL = `
   float aa=max(.014,min(.12,fwidth(side)));
   coverage=(1.-smoothstep(1.-aa,1.+aa,side))*smoothstep(.0,.035,t)*(1.-smoothstep(.94,1.,t));
   float body=smoothstep(.08,.23,t)*(1.-smoothstep(.82,1.,side));
-  float tip=smoothstep(.6,.72,t+.08*sin(signedSide*3.+seed));
-  c=mix(vec3(.38,.068,.002),vec3(1.65,.40,.009),body);
-  c=mix(c,vec3(2.4,1.72,.38),tip*body);
-  if(phase>=${POOL_FLAME_PHASE}.)c=mix(vec3(.045,.019,.009),vec3(.68,.18,.015),body*(.5+.5*t));
+  // A fuel-rich foot sheds smaller, cooling rolls along the edges of the jet.
+  float roll=.5+.5*sin(signedSide*4.+sin(t*12.-clock)*1.6+t*18.-clock*2.);
+  float heat=(1.-smoothstep(.19,.89,t+.13*side-.16*roll))*body;
+  float spine=(1.-smoothstep(.08,.38,side))*heat;
+  c=mix(vec3(.28,.041,.002),vec3(1.52,.32,.009),body*(.73+.27*roll));
+  c=mix(c,vec3(2.68,1.36,.15),heat);
+  c+=vec3(.56,1.18,1.44)*spine*flash;
+  if(phase>=${POOL_FLAME_PHASE}.)c=mix(vec3(.078,.021,.005),c,.32+.43*heat);
  }
  a*=coverage;
  // Every path hides all four card edges, including the source end of a jet.
