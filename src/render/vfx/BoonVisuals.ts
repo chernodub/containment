@@ -1,3 +1,4 @@
+import { ARC_STEP_SECONDS, type ElementalImpact, type FlightVisitor } from '../../game/roguelike/elementalImpact';
 import { EvolutionArt } from './EvolutionArt';
 import * as T from 'three';
 import type { DepthGame, GameEffect } from '../../DepthGame';
@@ -84,6 +85,7 @@ class Burst {
   life = 0;
   rank = 0;
   linked = false;
+  impact = false;
   protocol?: GameEffect['protocol'];
   primary = ice;
   secondary = ice;
@@ -145,7 +147,7 @@ export class BoonVisuals {
     if (!b) return;
     b.kind = 'burn';
     b.rank = Priority.Protocol;
-    b.linked = b.singular = false;
+    b.impact = b.linked = b.singular = false;
     b.protocol = undefined;
     b.age = b.radius = 0;
     b.x = from.x / UNIT;
@@ -157,7 +159,45 @@ export class BoonVisuals {
     b.primary = b.secondary = fire;
     b.life = jetLife;
   }
+  private impactPaths(e: GameEffect, { element, hits, angle, burstOwner }: ElementalImpact) {
+    const kind = element === 'ice' ? 'frost' : element === 'arc' ? 'arc' : 'burn';
+    let x = e.x / UNIT, z = e.y / UNIT;
+    // The paths come from accepted simulation hits. Only the leading light is delayed.
+    for (let i = 0; i < hits.length; i++) {
+      const b = this.reserve(Priority.Link);
+      if (!b) break;
+      b.impact = b.linked = true;
+      b.rank = Priority.Link;
+      b.kind = kind;
+      b.jet = b.radius = 0;
+      b.x = x;
+      b.z = z;
+      b.u = hits[i].x / UNIT;
+      b.v = hits[i].y / UNIT;
+      b.primary = colors[kind];
+      b.seed = noise(++this.serial, x + z) * tau;
+      b.age = kind === 'arc' ? -i * ARC_STEP_SECONDS : 0;
+      b.life = kind === 'arc' ? .35 : .46;
+      if (kind === 'arc') { x = b.u; z = b.v; }
+    }
+    if (burstOwner) return;
+    const b = this.reserve(Priority.Area);
+    if (!b) return;
+    b.impact = true;
+    b.linked = false;
+    b.rank = Priority.Area;
+    b.kind = kind;
+    b.jet = b.radius = b.age = 0;
+    b.x = e.x / UNIT;
+    b.z = e.y / UNIT;
+    b.primary = colors[kind];
+    b.seed = noise(++this.serial, x + z) * tau;
+    b.angle = angle;
+    b.life = .53;
+  }
+
   event(e: GameEffect) {
+    if (e.elementalImpact) { this.impactPaths(e, e.elementalImpact); return true; }
     if(e.signature){this.evolution.event(e);return true;}
     const receipt = e.stationReceipt,
       width = receipt && jetWidth[receipt.link];
@@ -208,6 +248,7 @@ export class BoonVisuals {
     b.x = x;
     b.z = z;
     b.age = 0;
+    b.impact = false;
     b.linked = linked;
     b.radius = (e.radius ?? 0) / UNIT;
     b.u = (e.targetX ?? e.x) / UNIT;
@@ -267,8 +308,9 @@ export class BoonVisuals {
       const b = this.slots[i];
       if (!b.linked) continue;
       links--;
-      this.link(b, this.batch.remaining - links);
+      if (b.age >= 0) this.link(b, this.batch.remaining - links);
     }
+    game?.forEachElementalFlight(this.flight);
     for (let rank = Priority.Protocol; rank >= Priority.Utility && !this.batch.full; rank--) {
       for (let i = this.count - 1; i >= 0 && !this.batch.full; i--) {
         const b = this.slots[i];
@@ -278,7 +320,8 @@ export class BoonVisuals {
           continue;
         }
         if (!this.visible(b.x, b.z, b.radius)) continue;
-        if (rank === Priority.Protocol) this.protocol(b);
+        if (b.impact) this.breakup(b);
+        else if (rank === Priority.Protocol) this.protocol(b);
         else if (rank === Priority.Utility) this.restore(b, true);
         else this.burst(b);
       }
@@ -291,6 +334,45 @@ export class BoonVisuals {
       if (t < 1) this.lightning(a.x, a.z, b.x, b.z, seed, t, 1 - t, false, a.y, b.y, true);
     }
     this.batch.end();
+  }
+
+  private readonly flight: FlightVisitor = (element, at, angle, age, duration, speed) => {
+    const x = at.x / UNIT, z = at.y / UNIT;
+    if (this.batch.full || !this.visible(x, z, 2)) return;
+    const q = this.batch, dx = Math.cos(angle), dz = Math.sin(angle), t = age / duration;
+    const y = .68 + 4 * t * (1 - t) * (this.calm ? .16 : 1.55) * Math.min(1, speed / 1850);
+    const length = Math.min(this.calm ? .55 : 2.4, speed * Math.min(age, 82) / 32000);
+    const hue = element === 'ice' ? ice : element === 'fire' ? fire : arc;
+    q.card(Cut.Glow, x, y, z, 1.14, 1.14, hue, .86);
+    const count = this.low || this.calm ? 4 : 8;
+    for (let i = 0; i < count; i++) {
+      const k = i / count, w = (i % 2 ? 1 : -1) * (.44 - k * .19);
+      const u = x - dx * length * k - dz * w, v = z - dz * length * k + dx * w;
+      const h = y + .24 * Math.sin(i * 3.8 + this.time * 8);
+      if (element === 'fire') q.card(Cut.Tongue, u, h, v, .34, .57, fire, 1 - k * .66, dx * .8, this.time * 14 + i);
+      else if (element === 'ice') q.card(Cut.Splinter, u, h, v, .13, .32, ice, 1 - k * .56, i * 2.4);
+      else q.line(u, h, v, u + dx * .48 + dz * w, y, v + dz * .48 - dx * w, .127, arc, 1 - k * .62);
+    }
+  };
+
+  private breakup(b: Burst) {
+    const { x, z, age, life, primary, seed, angle, kind } = b;
+    const q = this.batch, t = age / life, fade = 1 - t * t, cold = kind === 'frost';
+    q.card(Cut.Glow, x, .88, z, 2.1, 2.1, primary, Math.max(0, 1 - t * 2.6));
+    if (cold) q.deck(Cut.Rime, x, z, 1.38 * ease(t), ice, .76 * fade, -1 - seed);
+    const count = this.low ? 7 : 14;
+    for (let i = 0; i < count && !q.full; i++) {
+      const k = noise(seed, i), a = angle + (cold ? 2.7 * ((i + k) / count - .5) : i * 2.4);
+      const dx = Math.cos(a), dz = Math.sin(a);
+      const r = (.52 + k * 1.55) * ease(t) * (this.calm ? .48 : 1);
+      const u = x + dx * r, v = z + dz * r;
+      const h = .68 + (this.calm ? .3 : 1) * t * (2.1 + k * 3 - 4.1 * t);
+      if (cold) q.card(Cut.Splinter, u, Math.max(.09, h), v, .08 + k * .08, .27 + k * .31, ice, fade, seed + i * 2.4 + (this.calm ? 0 : t * 4));
+      else if (kind === 'burn') {
+        if (i % 2) q.card(Cut.Tongue, u, .58 + t, v, .22 + k * .21, .4 + k * .48, fire, fade, -dx * .54, seed + i + t * 7);
+        else q.line(u, .7 + t, v, u + dx * .28, 1 + t * 1.6, v + dz * .28, .072, gold, fade, 1);
+      } else q.line(u - dx * .38, .77, v - dz * .38, u, Math.max(.18, h), v, .084, arc, fade, 1);
+    }
   }
 
   private readonly site: BoonSiteVisitor = (kind, px, py, radius, ms, arming) => {
@@ -373,12 +455,41 @@ export class BoonVisuals {
       q = this.batch;
     // At saturation leave at least one unbroken segment per remaining link.
     // A fully branched bolt uses up to 13 segments, 12 joints, 8 forks and a tip.
-    if (budget < (kind === 'arc' ? (this.low ? 8 : 34) : kind === 'frost' ? (this.low ? 7 : 15) : 3)) {
+    const needed = kind === 'arc' ? (this.low ? 8 : 34) + (b.impact ? 2 : 0)
+      : b.impact ? (this.low ? 7 : kind === 'burn' ? 21 : 16)
+      : kind === 'frost' ? (this.low ? 7 : 15) : 3;
+    if (budget < needed) {
       q.line(x, 0.82, z, u, 0.82, v, 0.09, b.primary, fade);
       return;
     }
     if (kind === 'arc') {
-      this.lightning(x, z, u, v, seed, t, fade, false);
+      this.lightning(x, z, u, v, seed, t, fade, false, .86, .86, false, b.impact);
+      if (b.impact) {
+        q.card(Cut.Glow, u, 1, v, 1.34, 1.34, arc, fade);
+        q.card(Cut.Pearl, u, 1, v, .21, .21, bolt, fade);
+      }
+    } else if (b.impact) {
+      // Split the shell into long, tumbling facets. Fire climbs in a rolling
+      // crest with a hot leading edge, leaving embers behind each connection.
+      const cold = kind === 'frost', n = Math.min(this.low ? 5 : 10, Math.ceil(len * 2.4) + 1);
+      const front = this.calm ? 1 : ease(Math.min(1, t * 2.6));
+      const endX = x + dx * front, endZ = z + dz * front;
+      q.line(x, .92, z, endX, .88, endZ, cold ? .18 : .23, b.primary, fade * .88, 1);
+      q.card(Cut.Glow, endX, .9, endZ, 1, 1, b.primary, fade);
+      for (let i = 0; i < n; i++) {
+        const f = (i + .5) / n, k = noise(seed, i);
+        const side = (k - .5) * (.12 + (this.calm ? .24 : t * .96)) / len;
+        const px = x + dx * f * front - dz * side, pz = z + dz * f * front + dx * side;
+        const h = .84 + (cold ? t * (k * 2 - t * 2) : t * .64 + .14 * Math.sin(i * 2.1));
+        if (cold) q.card(Cut.Splinter, px, h, pz, .06 + k * .06, .17 + k * .26, i % 2 ? ice : frost, fade,
+          Math.atan2(-dx, -dz) + (k - .5) * (this.calm ? .6 : 1 + t * 6));
+        else {
+          const tilt = Math.max(-1, Math.min(1, -dx / len + (k - .5) * 1.4));
+          q.card(Cut.Tongue, px, h, pz, .16 + k * .2, .24 + k * .47, fire, .86 * fade, tilt, seed + i + t * 9);
+          if (!this.low && i % 2) q.line(px, h + .14, pz, px - tilt * .16, h + .27 + k * .26, pz, .052, gold, fade);
+        }
+        if (!this.low && i % 3 === 0) q.card(Cut.Pearl, px, h + .42, pz, .045, .088, cold ? frost : gold, fade);
+      }
     } else {
       const cold = kind === 'frost',
         c = cold ? ice : gold;
@@ -431,6 +542,7 @@ export class BoonVisuals {
     source = 0.86,
     end = 0.86,
     small = false,
+    charged = false,
   ) {
     const dx = u - x,
       dz = v - z,
@@ -449,7 +561,7 @@ export class BoonVisuals {
       const b = x + dx * k - (dz * shift) / len,
         d = z + dz * k + (dx * shift) / len;
       const y = source + (end - source) * k + shift * 0.6 - (radial ? 0.68 * k : 0);
-      const width = small ? 0.059 : radial ? 0.127 * (1 - 0.68 * k) : 0.126;
+      const width = small ? 0.059 : radial ? 0.127 * (1 - 0.68 * k) : charged ? .18 : .126;
       q.line(a, h, c, b, y, d, width, arc, fade);
       if (!small && !this.low && i < n) {
         q.card(Cut.Glow, b, y, d, width * 1.36, width * 1.36, arc, fade * 0.56);

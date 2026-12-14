@@ -542,7 +542,7 @@ bot read the same reach and timing.
 | Bull Rush | **Lead Shot**: Dash toward a target and fire ahead as you land. | **Parting Shot**: Dash away, turn and shoot back down your escape route. |
 | Bank Shot | **Wall Bank**: Shoot a wall beside an enemy to bounce a round into it. | **Edge Bounce**: Shoot the outside enemy in a pack to bounce a round inward. |
 | Gravity Grenade | **Center Pull**: Throw into the middle of a pack to pull enemies together before the blast. | **Lane Pull**: Throw past the front enemy to drag the file into the blast. |
-| Shattershot | **Focus Break**: Keep shooting one chilled enemy until its ice breaks. | **Body Break**: Dash through a chilled enemy or slam it into a wall to burst the ice. |
+| Shattershot | **Focus Break**: Keep shooting one chilled enemy until its ice breaks. | **Body Break**: Dash through a chilled enemy or slam it into a wall or another enemy to burst the ice. |
 | Ice Lance | **Broad Fan**: Shoot a chilled enemy at the edge of a crowd to fan ice through its neighbors. | **Long Needle**: Shoot through a chilled enemy lined up with distant foes. |
 | Glacial Wake | **Rear Guard**: Dash away from pursuers to leave a frost patch in their path. | **Forward Camp**: Dash across an entrance to chill the ground where you land. |
 | Kindling | **Slow Burn**: Light a tough enemy and keep it alive beside fresh targets. | **Torch Pass**: Finish a burning enemy inside a pack to pass the flame on. |
@@ -784,6 +784,26 @@ the cap and the stagger, Ground Fault and Demolition Protocol fire from it. All 
 abilities launch: Bulwark hits the enemies its barricade rises under for 65 (scaled) and throws
 them 420 along the cast direction before it blocks, so it counts as a launch source for
 Amplifiers and capstones like the other three (`STATUS_SOURCES`).
+
+## Elemental gunfire impacts
+
+A gun-launched enemy carries its current status into the first hard body contact or wall.
+Live statuses can expire or be spent on the shot. On death the flight retains one charge,
+in order of priority from ice to shock to fire. Partial chill qualifies only with Body Break,
+legacy Shattershot or Brittle Impact. Fire and charged corpses can also discharge on landing.
+
+- A burning body ignites up to four unlit enemies for one second of normal burn ticks.
+- A frozen body sends shards through up to four targets ahead. A wall turns the fan inward
+  and widens it. Launch speed after mass scaling determines reach and damage, capped at 24
+  per target before modifiers.
+- A shocked corpse arcs to the nearest visible enemy and on to two more for 20, 15 and 10
+  damage. Each hop checks cover again. Survivors get a brief secondary shock.
+
+All pellets, blast victims and transferred launches share a limit of two discharges and five
+distinct recipients per shot. A recipient cannot discharge that shot again. Division effects
+keep their own limits and credit. Shards skip targets already hit by Body Break or Brittle
+Impact at that contact. Arcs skip targets already hit by Ground Fault or Short Circuit.
+The simulation settles the damage immediately. Light and sound follow the confirmed paths.
 
 ## Feedback in combat and after it
 

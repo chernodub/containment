@@ -60,6 +60,7 @@ import {orderRoom,orderRecovery} from './game/roguelike/orderJunctions';
 import {generateRun} from './game/roguelike/run';
 import {authorizeExpeditionDestruction} from './game/roguelike/expedition';
 import {storyRoomFor,SACRIFICE_ENDING} from './game/roguelike/storyRooms';
+import type {ElementalImpact, FlightVisitor} from './game/roguelike/elementalImpact';
 import {MutationRuntime,type MutationTarget} from './game/roguelike/MutationRuntime';
 import {loadCheckpoint,saveCheckpoint,clearCheckpoint,decodeProtocolOutcome,recordLastProtocolOutcome,savedReturnForm,paymentSignature,type ClosingLesson,type LastProtocolOutcomes,type StorageLike} from './game/roguelike/checkpoints';
 import type {MutationId,Point,RunNode} from './game/roguelike/types';
@@ -72,11 +73,12 @@ type RearHit={kind:'plasma'|'carry'|'rounds'|'modifier';scale:number;native:numb
 export type GameEffect={
  signature?:import('./game/roguelike/EvolutionRuntime').Signature;
  form?:import('./game/roguelike/evolutions').Form;
+ elementalImpact?:ElementalImpact;
  bodyImpact?:true;
  leak?:true; shardXp?:number;
  /** Only a confirmed second body may display a piercing accent. */
  pierced?:RearHit['kind']; precision?:true; pellets?:number;
- postPayment?:{card:'survey-post';recipients:readonly number[]};flightDeckPayment?:{card:'return-pad'|'cold-crossing';recipients:readonly number[];frozen:number;points?:readonly {x:number;y:number}[]};quietTracer?:true;returnAccent?:{x:number;y:number};stationReceipt?:StationReceipt;outcome?:string;protocol?:import('./game/roguelike/checkpoints').CapstoneId;firstProtocolTrigger?:true;protocolNote?:import('./game/combat/CombatSystem').ProtocolNote;pod?:boolean;guardian?:'warden'|'matron';grilleEscorts?:number;arrivalSwing?:'strike'|'recovery';reserveCut?:{count:number;family:StandardEnemyId;closedEntry?:string};shutterBroken?:true;plateBroken?:true;exposedHit?:true;floorChoice?:string;planReaction?:true;selfBlast?:{distance:number;radius:number};incomingSource?:IncomingDamageOrigin['source'];encounterCue?:'flank'|'crossfire'|'priority'|'escort-broken'|'pincer-broken';cueX?:number;cueY?:number;meleeShape?:MeleeStrikeShape;dangerWeight?:'low';sourceX?:number;sourceY?:number;ability?:AbilityEvent;damage?:number;lethal?:boolean;source?:DamageSource;card?:DamageCardKey;impulse?:number;contact?:'damage'|'armor'|'blocked';rocketUnarmed?:true;wall?:{x:number;y:number};shotId?:string;type:'landing'|'protocol-trigger'|'breach-departure'|'spitter-escort-arrived'|'guardian-reserve-committing'|'guardian-reserve-held'|'story-hold-grace'|'recovery-grille-closed'|'recovery-escort-entered'|'ability'|'melee-miss'|'recovery-stagger'|'wall-slam'|'shot'|'hit'|'corpse'|'explosion'|'acid'|'hurt'|'pickup'|'sync-corpse'|'ambush'|'enemy-attack'|'enemy-warning'|'arrival-recovery'|'arrival-wound'|'reserve-cut'|'boon'|'card-paid';boon?:BoonEffect;elements?:readonly ('ice'|'poison'|'fire')[];x:number;y:number;id?:number;vx?:number;vy?:number;radius?:number;weapon?:WeaponId;family?:StandardEnemyId;elite?:boolean;angle?:number;targetId?:number;targetX?:number;targetY?:number;durationMs?:number};
+ postPayment?:{card:'survey-post';recipients:readonly number[]};flightDeckPayment?:{card:'return-pad'|'cold-crossing';recipients:readonly number[];frozen:number;points?:readonly {x:number;y:number}[]};quietTracer?:true;returnAccent?:{x:number;y:number};stationReceipt?:StationReceipt;outcome?:string;protocol?:import('./game/roguelike/checkpoints').CapstoneId;firstProtocolTrigger?:true;protocolNote?:import('./game/combat/CombatSystem').ProtocolNote;pod?:boolean;guardian?:'warden'|'matron';grilleEscorts?:number;arrivalSwing?:'strike'|'recovery';reserveCut?:{count:number;family:StandardEnemyId;closedEntry?:string};shutterBroken?:true;plateBroken?:true;exposedHit?:true;floorChoice?:string;planReaction?:true;selfBlast?:{distance:number;radius:number};incomingSource?:IncomingDamageOrigin['source'];encounterCue?:'flank'|'crossfire'|'priority'|'escort-broken'|'pincer-broken';cueX?:number;cueY?:number;meleeShape?:MeleeStrikeShape;dangerWeight?:'low';sourceX?:number;sourceY?:number;ability?:AbilityEvent;damage?:number;lethal?:boolean;source?:DamageSource;card?:DamageCardKey;impulse?:number;contact?:'damage'|'armor'|'blocked';rocketUnarmed?:true;wall?:{x:number;y:number};shotId?:string;type:'elemental-impact'|'landing'|'protocol-trigger'|'breach-departure'|'spitter-escort-arrived'|'guardian-reserve-committing'|'guardian-reserve-held'|'story-hold-grace'|'recovery-grille-closed'|'recovery-escort-entered'|'ability'|'melee-miss'|'recovery-stagger'|'wall-slam'|'shot'|'hit'|'corpse'|'explosion'|'acid'|'hurt'|'pickup'|'sync-corpse'|'ambush'|'enemy-attack'|'enemy-warning'|'arrival-recovery'|'arrival-wound'|'reserve-cut'|'boon'|'card-paid';boon?:BoonEffect;elements?:readonly ('ice'|'poison'|'fire')[];x:number;y:number;id?:number;vx?:number;vy?:number;radius?:number;weapon?:WeaponId;family?:StandardEnemyId;elite?:boolean;angle?:number;targetId?:number;targetX?:number;targetY?:number;durationMs?:number};
 export type GameInput={x:number;y:number;fire:boolean;angle:number|null;autoAim:boolean;aimPoint?:{x:number;y:number}|null};
 type CrossfireContact={shot:string;target:MutationTarget;weapon:WeaponId;swap:number;at:number};
 type ShotReceipt=import('./game/roguelike/EvolutionRuntime').Volley & {hit:boolean;swap:number;stationPrimaryId?:number;crossfireUsed?:true;support?:SupportShot};
@@ -622,7 +624,10 @@ export class DepthGame {
  }
  get supportReturnMark(){return this.support.returnMark;}
  flight(id:number){return this.mutations.flight(id);}
+ forEachElementalFlight(visit:FlightVisitor){this.mutations.forEachElementalFlight(visit);}
  private makeMutations(){return new MutationRuntime(this.combat,{
+  impactEligible:t=>!this.isShutterProtected(t.id),
+  elementalImpact:(at,elementalImpact)=>this.presentation.push({type:'elemental-impact',x:at.x,y:at.y,elementalImpact}),
   bodyHit:(target,angle,impulse)=>this.presentation.push({type:'hit',bodyImpact:true,targetId:target.id,
     x:target.x,y:target.y,angle,impulse,contact:'damage'}),
   landed:(t,impulse)=>this.presentation.push({type:'landing',x:t.x,y:t.y,targetId:t.id,impulse}),

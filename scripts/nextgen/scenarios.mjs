@@ -3704,3 +3704,42 @@ for(const study of ['arc','cryo','pyro','breacher','pyro-low','arc-low','mixed',
    d.setInput({y:0});
  }});
 }
+
+// Stage the pack and its first status only. The shot, contacts and links are live.
+for (const kind of ['fire','ice','ice-wall','arc','arc-infinite-low','fire-reduced']) {
+  SCENARIOS.push({
+    id:'impact-'+kind, diagnosticOnly:true, burst:true, state:'playing', nativePointerHover:'#pause',
+    reducedMotion:kind.endsWith('-reduced'), setupArgument:kind,
+    setup:async kind=>{
+      const d=window.__containmentDebug, g=d.game;
+      const wall=kind==='ice-wall', infinite=kind==='arc-infinite-low', angle=wall?-Math.PI/2:0;
+      if(infinite){
+        g.startInfinite('arc',1729,{autoFire:false,autoCast:false});
+        g.chooseOffer('ability:overload');
+        d.renderer.setQuality('low');
+        await d.prepare();
+      }else await d.gotoRoom('awakening-bay',{seed:1729});
+      d.invulnerable(true);
+      const x=infinite?g.player.x:wall?610:264, y=infinite?g.player.y:wall?503:447;
+      Object.assign(g.player,{x,y,angle,vx:0,vy:0});
+      d.setInput({x:0,y:0,fire:false,angle,autoAim:false});
+      g.switchWeapon('shotgun');
+      d.stepSimulation(infinite?450:3300);
+      d.step(360);
+      g.enemies.reset();
+      d.refresh();
+      const pack=infinite?[[0,83],[0,209],[-65,215],[64,211],[-55,298]]:
+        wall?[[0,70],[-88,46],[83,42],[-142,18],[137,20]]:
+        [[0,83],[0,219],[-74,142],[68,145],[-45,312],[44,310]];
+      const [lead]=pack.map(([side,ahead],i)=>d.spawn(i===0?'crawler':i===1&&!wall?'carrier':i%2?'stalker':'spitter',
+        wall?x+side:x+ahead,wall?y-ahead:y+side));
+      const status=kind.startsWith('fire')?'burn':kind.startsWith('arc')?'shock':'freeze';
+      g.mutations.applyAbilityStatus(g.targets().find(t=>t.id===lead),status,1000);
+      d.step(50);
+      d.setInput({fire:true});
+      d.step(1000/60);
+      d.setInput({fire:false});
+      d.step(65);
+    },
+  });
+}

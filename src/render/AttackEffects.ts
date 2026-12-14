@@ -677,6 +677,13 @@ export class AttackEffects {
  event(e:GameEffect,deathCue:DeathCue='none',targetFamily?:string,frozenBody?:T.Vector3,
   actor?:{root:T.Object3D;height:number}){
   if(this.disposed)return;
+  if(e.elementalImpact){
+   this.boons.event(e);
+   if(e.elementalImpact.burstOwner)return;
+   const kind=e.elementalImpact.element;
+   this.flash(this.boonOrigin.set(e.x/32,.85,e.y/32),kind==='ice'?0x58caff:kind==='fire'?0xff821b:0x9173ff,3.8,4,.17,3);
+   return;
+  }
   if(e.type==='card-paid'||e.type==='protocol-trigger'){this.boons.event(e);return;}
   if(e.type==='boon'&&!e.planReaction){
    if(!this.boons.event(e))return;
