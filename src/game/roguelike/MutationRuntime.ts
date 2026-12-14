@@ -51,10 +51,13 @@ export type GravityAnchorLaunch = { readonly kind: 'gravity-anchor'; readonly an
 // Collision radii include elite scaling. Large enemies reel without clearing a room.
 const massScale=(radius:number)=>(14/Math.max(14,radius))**1.65;
 const finishingSpeed:Record<BuildWeapon,number>={rifle:1600,pistol:1850,plasma:1980,shotgun:2080,rocket:2400};
-type Flight = {angle:number; speed:number; duration:number; age:number};
+type Flight = {angle:number; speed:number; duration:number; age:number; weaponHit?:'live'|'lethal'};
 type Launch = { flight?:Flight; ballistic?:boolean; carried?:ImpactElement|'chill'; released?:boolean; x: number; y: number; cause: BuildCause; commandId: string; remainingMs: number; touched: Set<number>; ghost?: MutationTarget; owner?: GravityAnchorLaunch; producer?: string };
 type ShotHit = { spread?: {x:number;y:number;count:number}; shotId: string; state: 'rejected' | 'hit' | 'bull-rush' };
 const MAX_LAUNCH_SPEED=2400;
+// A thrown body loses most of its remaining speed on deck contact. Keep
+// the short skid in the swept solver so it can still reach a nearby wall.
+const LANDING_SPEED_FRACTION = .32;
 
 /** Engine-independent host for all nonterminal build commands. */
 export class MutationRuntime {
@@ -248,9 +251,10 @@ export class MutationRuntime {
   projectedLaunchTravel(id:number,horizonMs:number,stepMs:number):Point|undefined {
     const launch=this.#launches.get(id);
     if(!launch||launch.ghost||horizonMs<=0)return undefined;
+    const landing=launch.flight?.weaponHit ? launch.flight.duration-launch.flight.age : Infinity;
     let travel=0;
     for(let ms=0;ms<horizonMs&&ms<launch.remainingMs;ms+=stepMs){
-      const decay=Math.exp(-4*ms/1000);
+      const decay=Math.exp(-4*ms/1000)*(ms>=landing?LANDING_SPEED_FRACTION:1);
       if(Math.hypot(launch.x,launch.y)*decay<10)break;
       travel+=decay*Math.min(stepMs,horizonMs-ms)/1000;
     }
@@ -343,10 +347,13 @@ export class MutationRuntime {
     if(old&&Math.hypot(x,y)<=Math.hypot(old.x,old.y)+1e-6)return false;
     const upgraded=upgradeShot&&old?.cause.chainId===cause.chainId&&old.cause.depth===cause.depth?old:undefined;
     const speed=Math.hypot(x,y);
-    const flight=speed>=360?{angle:Math.atan2(y,x),speed,duration:Math.min(remainingMs,190+speed*.145),age:0}:undefined;
+    const ballistic=producer==='weapon-impact';
+    const flight:Flight|undefined=speed>=360?{
+      angle:Math.atan2(y,x),speed,duration:Math.min(remainingMs,190+speed*.145),age:0,
+      weaponHit:ballistic?(dead?'lethal':'live'):undefined,
+    }:undefined;
     // A faster shot can take over the trajectory without stealing the station
     // credit of a Breacher or another native shove on this same discharge.
-    const ballistic=producer==='weapon-impact';
     producer=upgraded?.producer??producer;
     this.#launches.set(target.id,{x,y,flight,ballistic,cause,commandId:upgraded?.commandId??commandId,remainingMs,
       released:upgraded?.released,carried:upgraded?.carried,
@@ -1060,6 +1067,10 @@ export class MutationRuntime {
           const impact=this.#contact(id,launch);
           if(impact&&impact.element!=='ice')
             this.#releaseImpact(current,launch,impact,current,{x:launch.x/speed,y:launch.y/speed},speed);
+          if(f.weaponHit){
+            launch.x*=LANDING_SPEED_FRACTION;
+            launch.y*=LANDING_SPEED_FRACTION;
+          }
           launch.flight=undefined;
           this.#host.landed?.(current,f.speed);
         }else f.age=age;
