@@ -21,6 +21,9 @@
   --slot-w: 40px;
   position: fixed;
   inset: 0;
+  /* The HUD fills the viewport. Anchor its fixed children here so the
+     browser can group their layers without clipping glows or callouts. */
+  contain: layout;
   z-index: 2;
   pointer-events: none;
   color: var(--text);
