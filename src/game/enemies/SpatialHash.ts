@@ -8,7 +8,9 @@ type Entry<T> = {
   order: number;
 };
 
-const cellNum=(cx:number,cy:number)=>(cx+32768)*65536+(cy+32768);
+// Keep nearby cells in the small-integer range. The 16-bit stride still
+// separates rows, without boxing every lookup around the world origin.
+const cellNum=(cx:number,cy:number)=>cx*65536+cy;
 const MUTATED_ID_ERROR =
   'SpatialHash invariant violation: an indexed item id was mutated';
 
