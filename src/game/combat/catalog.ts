@@ -42,7 +42,8 @@ export const WEAPONS: Readonly<
     projectileRadius: 4,
     penetration: 1,
     splashRadius: 0,
-    knockback: 10,
+    // At nine hits per second a full step per round pins a running target.
+    knockback: 2,
   }),
   shotgun: weapon({
     id: 'shotgun',

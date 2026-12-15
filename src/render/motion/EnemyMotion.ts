@@ -160,8 +160,9 @@ export class EnemyMotion {
     // Merge simultaneous contacts only. A previous heavy hit must not set
     // the strength of every subsequent rifle round on this actor.
     this.impact = Math.max(this.impactAge === 0 ? this.impact : 0, Math.min(1, strength));
-    // Let the rifle recover between rounds, even in a sustained burst.
-    this.recoilDuration = !weapon ? 0 : heavy ? .21 : weapon === 'rifle' ? .115 : .155;
+    // Rifle hits are carried by the masked animation. A second pivot here
+    // would lift the feet and rock the entire actor on every round.
+    this.recoilDuration = !weapon || weapon === 'rifle' ? 0 : heavy ? .21 : .155;
     this.impactAge = 0;
     this.hitAngle = direction;
     this.heavy = heavy;

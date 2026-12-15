@@ -105,7 +105,7 @@ Use a keyboard and mouse. The keys below follow physical US keyboard positions.
 | Pistol · Rifle · Shotgun · Plasma · Rocket | <kbd>1</kbd> through <kbd>5</kbd> in order |
 | Inspect a focused card · Pause or back | <kbd>I</kbd> · <kbd>Esc</kbd> |
 
-Gunfire can send a creature tumbling into a pack or a wall. Land three quick hits on the same enemy, catch it with the center of a shotgun blast, or break its armor for a stronger push. A killing shot carries the body farther.
+Track moving enemies with the rifle. Each round makes them flinch, and an ordinary killing shot drops them in place. For a stronger push, land three quick pistol or plasma hits on the same enemy, catch it with the center of a shotgun blast, or fire a rocket. Launch upgrades and elemental kills can still send bodies into a pack or a wall.
 
 Aim a burning creature into a tight group to spread fire. Drive a frozen one through the front rank to send shards down the firing lane, or bounce the shards off a wall for a wider fan. Finish a shocked enemy while the charge lasts and its body can arc through three nearby targets. Each link needs a clear path.
 
