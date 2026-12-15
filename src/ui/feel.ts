@@ -22,7 +22,7 @@ export class GameFeel {
   /** Bounded impact pause. A dash or critical-health escape cancels any pending freeze. */
   effect(event: GameEffect, context: FeelContext): void {
     if (!this.enabled || context.dashing || context.critical) return;
-    if(event.type==='hit'&&event.weapon&&event.damage){
+    if(event.type==='hit'&&event.weapon&&event.weapon!=='rifle'&&event.damage){
       // A volley pauses once at its strongest contact. Keep automatic fire smooth.
       const slam=(event.pellets??0)>=3||event.plateBroken;
       if(slam||event.lethal)this.stopMs=Math.max(this.stopMs,slam?39:event.precision?32:17);

@@ -51,6 +51,9 @@ export type GravityAnchorLaunch = { readonly kind: 'gravity-anchor'; readonly an
 // Collision radii include elite scaling. Large enemies reel without clearing a room.
 const massScale=(radius:number)=>(14/Math.max(14,radius))**1.65;
 const finishingSpeed:Record<BuildWeapon,number>={rifle:1600,pistol:1850,plasma:1980,shotgun:2080,rocket:2400};
+// Cap elemental carries after mass scaling so heavy bodies that used to
+// reach the landing threshold can still release their charge on contact.
+const RIFLE_CARRY_SPEED_LIMIT=540;
 type Flight = {angle:number; speed:number; duration:number; age:number; weaponHit?:'live'|'lethal'};
 type Launch = { flight?:Flight; ballistic?:boolean; carried?:ImpactElement|'chill'; released?:boolean; x: number; y: number; cause: BuildCause; commandId: string; remainingMs: number; touched: Set<number>; ghost?: MutationTarget; owner?: GravityAnchorLaunch; producer?: string };
 type ShotHit = { spread?: {x:number;y:number;count:number}; shotId: string; state: 'rejected' | 'hit' | 'bull-rush' };
@@ -301,8 +304,15 @@ export class MutationRuntime {
     if(t.arrivalProtected||t.immovable||t.resistant||t.guardian||this.#killed.has(t.id))return;
     const receipt=this.#hits.get(`${shot}:hit:${t.id}`);
     if(!receipt||receipt.state==='rejected')return;
-    let force=0,vector=direction,burst=false;
-    if(weapon==='shotgun'){
+    let force=0,vector=direction,burst=false,speedLimit=MAX_LAUNCH_SPEED;
+    if(weapon==='rifle'){
+      // The direct hit already applied its small push. Don't bank automatic
+      // rounds toward a launch or replace momentum from an earlier ability.
+      if(receipt.state!=='bull-rush'){
+        if(!hit.died||!this.#impactElement(t.id,true))return;
+        speedLimit=RIFLE_CARRY_SPEED_LIMIT;
+      }
+    }else if(weapon==='shotgun'){
       const spread=receipt.spread??={x:0,y:0,count:0};
       spread.x+=direction.x;spread.y+=direction.y;spread.count++;
       vector=spread;
@@ -325,7 +335,7 @@ export class MutationRuntime {
       force=finishingSpeed[weapon]+(followUp||burst?300:0);
     }
     if(!force)return;
-    const speed=force*massScale(t.radius)*(options.blastScale??1)*(hit.exposedHit?1.15:1);
+    const speed=Math.min(speedLimit,force*massScale(t.radius)*(options.blastScale??1)*(hit.exposedHit?1.15:1));
     const length=Math.hypot(vector.x,vector.y);
     if(!length||(!hit.died&&speed<250&&weapon!=='rocket'))return;
     const cause={chainId:shot,depth:1};

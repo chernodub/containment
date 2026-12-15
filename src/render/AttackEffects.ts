@@ -620,8 +620,8 @@ export class AttackEffects {
  private weaponContact(e:GameEffect,p:T.Vector3,angle:number,family?:string){
   const low=this.options.tier==='low',calm=this.options.reducedMotion;
   const plate=e.contact==='armor',bolt=e.weapon==='plasma';
-  const big=e.plateBroken||e.lethal||e.precision||e.pierced==='carry'||(e.pellets??0)>=3;
-  const size=e.plateBroken?1.48:big?1.26:e.pierced==='plasma'?.76:e.weapon==='rifle'?.90:1;
+  const big=e.plateBroken||(e.lethal&&e.weapon!=='rifle')||e.precision||e.pierced==='carry'||(e.pellets??0)>=3;
+  const size=e.plateBroken?1.48:big?1.26:e.pierced==='plasma'?.76:e.weapon==='rifle'?.72:1;
   const tint=e.plateBroken?0xb7faff:plate?0x77c9ff:bolt?0x62eeff:e.lethal?0xffbe54:0xff974d;
   const back=angle+Math.PI;
   const look=!plate&&this.lookPalette();

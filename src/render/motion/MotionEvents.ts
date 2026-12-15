@@ -65,13 +65,14 @@ export function actorImpact(model: ActorModel | undefined, effect: GameEffect, x
     : effect.angle ?? Math.PI / 2 - (model.root?.rotation.y ?? Math.PI / 2);
   model.damage?.impact(effect, direction, x, z);
   const decisive = effect.plateBroken || effect.precision || effect.exposedHit || effect.pierced === 'carry';
-  const base = effect.weapon === 'pistol' ? .55 : effect.weapon === 'rifle' ? .47
+  const rifle = effect.weapon === 'rifle';
+  const base = effect.weapon === 'pistol' ? .55 : rifle ? .34
     : effect.weapon === 'shotgun' ? Math.min(.95,.44+.1*(effect.pellets??1)) : effect.weapon === 'plasma' ? .65
     : effect.weapon === 'rocket' ? 1 : Math.min(1, (effect.damage ?? 24) / 42);
-  const strength = decisive || effect.lethal ? Math.max(.86, base) : effect.pierced==='plasma' ? base*.65 : base;
+  const strength = decisive || effect.lethal ? Math.max(rifle ? .52 : .86, base) : effect.pierced==='plasma' ? base*.65 : base;
   if(effect.weapon && !effect.lethal && (effect.damage??0)>0)
     model.weaponImpact?.(direction,strength,effect.contact==='armor'||effect.weapon==='plasma');
-  const heavy = !!decisive || !!effect.lethal || effect.weapon==='rocket' ||
+  const heavy = (!rifle && (!!decisive || !!effect.lethal)) || effect.weapon==='rocket' ||
     (effect.pellets??0)>=3 || (!effect.weapon && (effect.damage??0)>=36) || (effect.impulse??0)>200;
   model.hit?.(strength, direction, heavy, effect.weapon);
 }

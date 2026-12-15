@@ -838,7 +838,7 @@ export class DepthRenderer {
    this.lighting.explosion(x,z,(effect.radius??48)/UNIT,tint);
    this.cameraRig?.addTrauma(.32);this.cameraRig?.punch(.035,240);
   }
-  if(effect.type==='hit'&&effect.weapon&&effect.damage&&(effect.lethal||effect.plateBroken||(effect.pellets??0)>=3)
+  if(effect.type==='hit'&&effect.weapon&&effect.weapon!=='rifle'&&effect.damage&&(effect.lethal||effect.plateBroken||(effect.pellets??0)>=3)
       &&!this.motionQuery?.matches&&this.time>=this.nextImpactKick){
    this.nextImpactKick=this.time+.16;
    const big=effect.weapon==='shotgun'||effect.weapon==='rocket';
@@ -846,7 +846,11 @@ export class DepthRenderer {
    this.cameraRig.addTrauma(big?.19:.085);
   }
   if(effect.type==='shot'){
-   this.recoil=1;this.cameraRig?.kick(effect.angle??0,effect.weapon==='shotgun'?.08:effect.weapon==='rocket'?.12:.025);if(this.pendingShots.length<4)this.pendingShots.push(effect);return;
+   this.recoil=1;
+   const kick=effect.weapon==='rifle'?.010:effect.weapon==='shotgun'?.08:effect.weapon==='rocket'?.12:.025;
+   this.cameraRig?.kick(effect.angle??0,kick);
+   if(this.pendingShots.length<4)this.pendingShots.push(effect);
+   return;
   }
   if(effect.type==='recovery-stagger'&&effect.id!==undefined)this.actors.get(effect.id)?.recoveryStagger?.();
   if(effect.type==='enemy-attack'){if(effect.id===-1)this.queen?.attack?.();else this.actors.get(effect.id!)?.attack?.();}

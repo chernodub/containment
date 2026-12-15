@@ -192,7 +192,7 @@ export class AuthoredEnemyMotion {
             } else if (this.hitAge > 0) this.repeated = this.hitAge < .20;
             this.hitAge = 0;
             this.hitDirection = direction;
-            this.rifle = weapon === 'rifle' && this.player.has(RIFLE_HITS[0]);
+            this.rifle = weapon === 'rifle';
             this.heavy = this.rifle ? false : heavy || this.repeated;
         }
     }
@@ -232,8 +232,10 @@ export class AuthoredEnemyMotion {
         }
         const directionalHit = (this.rifle ? RIFLE_HITS : this.heavy ? HEAVY_HITS : LIGHT_HITS)[directionIndex(this.hitDirection, aim)];
         const hit = this.player.has(directionalHit) ? directionalHit : this.heavy ? 'm10-hit-heavy' : 'm10-hit-light';
-        const durationHit = this.player.duration(hit);
-        const reactionWeight = this.feedback * (this.rifle && this.repeated ? .78 : 1);
+        // Play the full catch and recovery inside a nine-round-per-second
+        // cadence. Keep the stance and gait intact even on a stationary hit.
+        const durationHit = this.rifle ? .083 : this.player.duration(hit);
+        const reactionWeight = this.feedback * (this.rifle ? (this.repeated ? .38 : .54) : this.heavy ? 1 : .8);
         const reacting = this.hitAge < durationHit;
         const elementClip = !this.elementalHold ? '' : this.element === 'arc' ? 'm10-overdrive-arc'
             : this.element === 'fire' ? 'm10-overdrive-fire' : this.element === 'kinetic' ? 'm10-overdrive-kinetic' : '';
@@ -282,7 +284,7 @@ export class AuthoredEnemyMotion {
         if (sampled && !committed && elementClip) this.player.overlay(elementClip, this.contactPose(this.elementAge,false), this.feedback * .60);
         else if (sampled && !committed && reacting) {
             const running = moving > .3 || this.player.isCurrent(this.rankTake('m10-run')) || this.player.isCurrent('m10-ram-charge');
-            this.hits.play(hit, this.hitAge / durationHit, reactionWeight * (this.heavy ? 1 : .8), running);
+            this.hits.play(hit, this.hitAge / durationHit, reactionWeight, running || this.rifle);
         }
         this.player.endBatch();
         this.layered = sampled && !!elementClip;

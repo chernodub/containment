@@ -22,7 +22,7 @@ const FIRES: Record<string, string> = {
 // Peak and recovery times in seconds, then pitch in radians. Match the
 // wrist arc to the loaded shoulder in each authored action.
 const FIRE_ARC: Record<string, readonly [number, number, number]> = {
-    pistol: [.050, .136, .105], rifle: [.033, .082, .049], shotgun: [.033, .188, .155],
+    pistol: [.050, .136, .105], rifle: [.018, .060, .022], shotgun: [.033, .188, .155],
     plasma: [.065, .18, .028], rocket: [.050, .30, .12],
 };
 const STEP = Math.PI / 4;
@@ -189,6 +189,7 @@ export class AuthoredMarineMotion {
             } else if (this.fireAge < this.graph.duration(fire)) {
                 layer = fire;
                 seconds = this.fireAge;
+                this.fireOptions.weight = weapon === 'rifle' ? .55 * this.feedback : 1;
                 this.fire.play(layer, seconds / this.graph.duration(layer), this.fireOptions);
                 // Wrist aim sets the visual muzzle rise. The clip owns recoil on
                 // the chest and arms, with no second procedural kick there.
