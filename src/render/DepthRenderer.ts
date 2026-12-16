@@ -111,7 +111,8 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {attachPassengerVault} from './PassengerVault';
 import {attachResidentialGalleryEquipment} from './ResidentialGalleryEquipment';
 import {MAT,box,ball,rod,marine,alien,nest,updateNest,disposeModel,freezeCorpse,type ActorModel} from './models';
-import {expeditionTemplate} from '../game/world/expeditionGeometry';
+import {bodyClass} from './physics/bodyTypes';
+import {canOccupyExpedition,expeditionTemplate} from '../game/world/expeditionGeometry';
 import type {DepthGame,GameEffect} from '../DepthGame';
 import type {RunNode,RoomTemplate} from '../game/roguelike/types';
 const UNIT=32;
@@ -149,6 +150,10 @@ export class DepthRenderer {
  private readonly overdriveReactions=new OverdriveReactions();
  private nextImpactKick=0;
  private readonly tumbles=new Map<number,Tumble>();
+ private readonly chargeTracks=new Map<number,{x:number;y:number;dirX:number;dirZ:number;peakSpeed:number;active:boolean;slammed:boolean;hitMarine:boolean}>();
+ private readonly chargeTrackPool:Array<{x:number;y:number;dirX:number;dirZ:number;peakSpeed:number;active:boolean;slammed:boolean;hitMarine:boolean}>=[];
+ private readonly chargeProbe={x:0,y:0};
+ private readonly strikerInfo={id:-1,family:'stalker',kg:70};
  private get ragdolls(){return this.room.physics;}
  private corpseIds=new Set<number>();
  private readonly remains=new BroodRemains(this.scene,()=>this.ragdolls,this.contextResources);
@@ -638,7 +643,7 @@ export class DepthRenderer {
   this.effects.setWorld(this.world,this.room.walls);
   this.bodyImpacts.clear();this.ragdolls.onContact=this.bodyImpacts.contact;
   for(const m of this.actors.values()){this.pincerPresentation.releaseActor(m);this.actorPool.release(m);}this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;
-  this.nextImpactKick=0;this.tumbles.clear();this.marineDeathStarted=false;this.presentationHold?.reset();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.pickupInstances?.clear();this.effects.clear();this.supportSetup.clearReturns();this.interimAbilities.clear();this.afflictions.clear();this.pendingShots=[];this.projectileLightIds=new WeakMap();this.nextProjectileLight=-1000;this.muzzleLife=0;this.recoil=0;this.buildSignature?.reset();this.buildLooks.reset();
+  this.nextImpactKick=0;this.tumbles.clear();this.clearChargeTracks();this.marineDeathStarted=false;this.presentationHold?.reset();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.pickupInstances?.clear();this.effects.clear();this.supportSetup.clearReturns();this.interimAbilities.clear();this.afflictions.clear();this.pendingShots=[];this.projectileLightIds=new WeakMap();this.nextProjectileLight=-1000;this.muzzleLife=0;this.recoil=0;this.buildSignature?.reset();this.buildLooks.reset();
   // The marine survives room changes, but pending casts and death poses do not.
   this.player.resetMotion();
   const t=expeditionTemplate(node),w=t.width/UNIT,h=t.height/UNIT;this.roomWidth=w;this.roomHeight=h;
@@ -850,7 +855,40 @@ export class DepthRenderer {
   const hold=combatPresentationHoldSeconds(effect);if(hold)this.presentationHold?.request(hold,this.options.screenShake,!!this.motionQuery?.matches);
   if(effect.type==='ability'){this.player?.motionEvent?.(effect);if(effect.ability){this.interimAbilities.event(effect.ability,effect.x,effect.y);}return;}
   const x=effect.x/UNIT,z=effect.y/UNIT;
-  if(effect.type==='hurt'){/* FEEL12: native receipt drives a stable incoming-side marker. */if(effect.sourceX!==undefined&&effect.sourceY!==undefined||effect.angle!==undefined)this.playerBeacon.hit(effect.sourceX!==undefined&&effect.sourceY!==undefined?Math.atan2(effect.sourceY-effect.y,effect.sourceX-effect.x):(effect.angle??0)+Math.PI,(this.options.flashIntensity??1)*(this.motionQuery?.matches?.65:1));this.cameraRig?.addTrauma(.34);this.cameraRig?.punch(.015,180);actorImpact(this.player,effect);if(effect.selfBlast)this.effects.event(effect);return;}if(effect.type==='sync-corpse')return;
+  if(effect.type==='hurt'){
+   /* FEEL12: native receipt drives a stable incoming-side marker. */
+   const hasSource=effect.sourceX!==undefined&&effect.sourceY!==undefined;
+   if(hasSource||effect.angle!==undefined)this.playerBeacon.hit(hasSource?Math.atan2(effect.sourceY!-effect.y,effect.sourceX!-effect.x):(effect.angle??0)+Math.PI,(this.options.flashIntensity??1)*(this.motionQuery?.matches?.65:1));
+   const src=effect.incomingSource??'';
+   const enemyBlow=src==='enemy-contact'||src==='enemy-charge'||src==='boss-attack';
+   let attackerKg:number|undefined;
+   if(enemyBlow){
+    this.resolveStriker(effect,this.strikerInfo);
+    attackerKg=this.strikerInfo.kg;
+   }
+   const shake=this.motionQuery?.matches?0:this.options.screenShake;
+   if(shake>0){
+    if(enemyBlow&&attackerKg!==undefined){
+     const heft=T.MathUtils.clamp(Math.log(Math.max(35,attackerKg)/35)/Math.log(12),0,1.2);
+     const boost=src==='enemy-charge'?1.25:src==='boss-attack'?1.15:1;
+     this.cameraRig?.addTrauma(T.MathUtils.clamp((.16+.40*heft)*boost,.16,.72));
+     this.cameraRig?.punch(T.MathUtils.clamp((.008+.026*heft)*boost,.008,.048),Math.round(120+120*Math.min(1,heft)*boost));
+     const blowAngle=hasSource?Math.atan2(effect.y-effect.sourceY!,effect.x-effect.sourceX!):effect.angle;
+     if(blowAngle!==undefined)this.cameraRig?.kick(blowAngle+Math.PI,(.03+.11*heft)*boost);
+    }else{
+     this.cameraRig?.addTrauma(src==='acid-pool'?.14:src==='self-blast'?.42:.30);
+     this.cameraRig?.punch(src==='acid-pool'?.006:src==='self-blast'?.025:.015,180);
+    }
+   }
+   actorImpact(this.player,effect,undefined,undefined,attackerKg);
+   if(enemyBlow&&attackerKg!==undefined&&(attackerKg>=190||src==='enemy-charge'||src==='boss-attack')){
+    const slamKg=Math.max(attackerKg,src==='enemy-charge'?420:attackerKg);
+    const heft=T.MathUtils.clamp(Math.log(Math.max(35,slamKg)/35)/Math.log(12),0,1.2);
+    this.bodyImpacts.strike(this.strikerInfo.id,this.strikerInfo.family,x,z,slamKg,src==='enemy-charge'?7.5:4.2+1.8*Math.min(1,heft));
+   }
+   if(effect.selfBlast)this.effects.event(effect);
+   return;
+  }if(effect.type==='sync-corpse')return;
   if(effect.type==='explosion'||(effect.type==='boon'&&(effect.boon==='blast'||(effect.boon==='overload'&&effect.radius!==undefined)))){
    const tint=effect.boon==='overload'?0xb69aff:effect.elements?.includes('fire')?0xff963a:
     effect.elements?.includes('ice')?0x87dfff:effect.elements?.includes('poison')?0xa2d675:0xffbc76;
@@ -896,7 +934,7 @@ export class DepthRenderer {
     // A lethal contact can start a launch after this receipt in the same tick.
     // Wait for the settled snapshot before assigning the pose to Rapier.
     const startDeath=!existing.groundedDeath&&!existing.root.userData.broodPod?effect:undefined;
-    this.actors.delete(effect.id);
+    this.actors.delete(effect.id);this.releaseChargeTrack(effect.id);
     corpseEffectOwned=true;
     this.corpses.push({startDeath,pendingEffect:effect,model:existing,id:effect.id,x,y:z,age:0});
     this.bodyImpacts.expect(effect.id,effect.pod?'crawler':effect.guardian??effect.family??existing.root.name.replace('alien-',''),existing.root,x,z,effect.vx??0,effect.vy??0);
@@ -1053,6 +1091,110 @@ export class DepthRenderer {
    c.fallbackCollapse??=groundedCollapse(model.root,model.body);
    c.fallbackCollapse(c.age);
   }
+ }
+ private resolveStriker(effect:GameEffect,out:{id:number;family:string;kg:number}){
+  const sx=effect.sourceX,sy=effect.sourceY;
+  if(sx!==undefined&&sy!==undefined){
+   let bestDist=Infinity,bestId=-1,bestFamily='';
+   const live=this.liveGame?.enemies.snapshot.enemies;
+   if(live)for(let i=0;i<live.length;i++){
+    const e=live[i],d=Math.hypot(e.x-sx,e.y-sy);
+    if(d<bestDist&&d<=e.radius+72){bestDist=d;bestId=e.id;bestFamily=e.champion??e.type;}
+   }
+   if(!bestFamily){
+    const mx=sx/UNIT,mz=sy/UNIT;
+    for(const [id,model] of this.actors){
+     const d=Math.hypot(model.root.position.x-mx,model.root.position.z-mz);
+     if(d<bestDist&&d<=3){bestDist=d;bestId=id;bestFamily=model.root.name.replace('alien-','');}
+    }
+   }
+   if(!bestFamily&&effect.incomingSource==='boss-attack'&&this.queen){
+    bestId=-1;bestFamily='queen';
+   }
+   if(bestFamily){
+    out.id=bestId;out.family=bestFamily;out.kg=bodyClass(bestFamily).kg;
+    return;
+   }
+  }
+  const dmg=effect.damage;
+  const family=dmg!==undefined&&Number.isFinite(dmg)
+   ?(dmg>=35?'brute':dmg>=22?'carrier':dmg>=14?'stalker':'crawler')
+   :(effect.incomingSource==='enemy-charge'?'brute':effect.incomingSource==='boss-attack'?'warden':'stalker');
+  out.id=-1;out.family=family;out.kg=bodyClass(family).kg;
+ }
+ private releaseChargeTrack(id:number){
+  const track=this.chargeTracks.get(id);
+  if(!track)return;
+  this.chargeTracks.delete(id);
+  track.active=track.slammed=track.hitMarine=false;track.peakSpeed=0;
+  if(this.chargeTrackPool.length<8)this.chargeTrackPool.push(track);
+ }
+ private clearChargeTracks(){
+  for(const track of this.chargeTracks.values()){
+   track.active=track.slammed=track.hitMarine=false;track.peakSpeed=0;
+   if(this.chargeTrackPool.length<8)this.chargeTrackPool.push(track);
+  }
+  this.chargeTracks.clear();
+ }
+ /** Detect a high-speed charge arresting against cover/walls and fire recoil + wall impact. */
+ private syncChargeStop(
+  e:ReturnType<DepthGame['enemies']['snapshot']['enemies']['at']>&object,
+  model:ActorModel,game:DepthGame,dt:number,frozen:boolean,launched:boolean,struckBy:GameEffect|undefined,
+ ){
+  if(frozen||launched){this.releaseChargeTrack(e.id);return;}
+  let track=this.chargeTracks.get(e.id);
+  const hitMarine=struckBy?.incomingSource==='enemy-charge'&&Math.hypot((struckBy.sourceX??Infinity)-e.x,(struckBy.sourceY??Infinity)-e.y)<e.radius+48;
+  if(e.chargeMs>0){
+   const lockLen=Math.hypot(e.lockX,e.lockY);
+   const dirX=lockLen>1e-4?e.lockX/lockLen:track?.dirX??1;
+   const dirZ=lockLen>1e-4?e.lockY/lockLen:track?.dirZ??0;
+   if(!track){
+    track=this.chargeTrackPool.pop()??{x:e.x,y:e.y,dirX,dirZ,peakSpeed:0,active:false,slammed:false,hitMarine:false};
+    this.chargeTracks.set(e.id,track);
+   }
+   if(!track.active){
+    track.active=true;track.slammed=false;track.hitMarine=hitMarine;track.peakSpeed=0;
+    track.x=e.x;track.y=e.y;track.dirX=dirX;track.dirZ=dirZ;
+    return;
+   }
+   if(hitMarine)track.hitMarine=true;
+   if(dt<=0)return;
+   const forwardSpeed=((e.x-track.x)*dirX+(e.y-track.y)*dirZ)/UNIT/dt;
+   track.x=e.x;track.y=e.y;track.dirX=dirX;track.dirZ=dirZ;
+   if(track.slammed)return;
+   if(forwardSpeed>track.peakSpeed)track.peakSpeed=forwardSpeed;
+   if(track.peakSpeed>=4&&forwardSpeed<track.peakSpeed*.30&&!track.hitMarine){
+    this.chargeProbe.x=e.x+dirX*16;this.chargeProbe.y=e.y+dirZ*16;
+    if(!canOccupyExpedition(game.geometry,this.chargeProbe,e.radius)){
+     track.slammed=true;
+     this.emitChargeWallSlam(e,model,dirX,dirZ,track.peakSpeed);
+    }
+   }
+   return;
+  }
+  if(!track)return;
+  if(hitMarine)track.hitMarine=true;
+  if(track.active&&!track.slammed&&!track.hitMarine&&track.peakSpeed>=4){
+   const wardenWall=e.champion==='warden'&&(e.stunRemainingMs??0)>0;
+   this.chargeProbe.x=e.x+track.dirX*18;this.chargeProbe.y=e.y+track.dirZ*18;
+   if(wardenWall||!canOccupyExpedition(game.geometry,this.chargeProbe,e.radius)){
+    this.emitChargeWallSlam(e,model,track.dirX,track.dirZ,track.peakSpeed);
+   }else if(e.type==='brute'){
+    model.springs?.surge(0,-.45,1.35,.7);
+   }
+  }
+  this.releaseChargeTrack(e.id);
+ }
+ private emitChargeWallSlam(
+  e:ReturnType<DepthGame['enemies']['snapshot']['enemies']['at']>&object,
+  model:ActorModel,dirX:number,dirZ:number,speed:number,
+ ){
+  const family=e.champion??e.type,kg=bodyClass(family).kg;
+  if(e.champion!=='warden'){
+   const jolt=T.MathUtils.clamp(speed*.52,3.4,5.5);
+   model.springs?.brace(dirX*jolt,-2.4,dirZ*jolt);
+  }
+  this.bodyImpacts.wallImpact(e.id,family,(e.x+dirX*e.radius)/UNIT,.85,(e.y+dirZ*e.radius)/UNIT,-dirX,-dirZ,kg,T.MathUtils.clamp(speed,4.5,10.5));
  }
  private tumble(model:ActorModel,id:number,game:DepthGame,dt:number){
   const flight=game.flight(id);
@@ -1304,6 +1446,7 @@ export class DepthRenderer {
    // A launch owns travel until the skid ends. The stored pursuit velocity
    // would make the feet keep running forward while the body flies back.
    const launched=game.isLaunched(e.id);
+   if(e.chargeMs>0||this.chargeTracks.has(e.id))this.syncChargeStop(e,model,game,dt,status.frozen,launched,struckBy);
    this.playerVelocity.x=launched?0:e.velocityX;
    this.playerVelocity.y=launched?0:e.velocityY;
    const stride=Math.hypot(this.playerVelocity.x,this.playerVelocity.y)>2?1:.12;
@@ -1321,7 +1464,7 @@ export class DepthRenderer {
    for(const [id,model] of this.actors)if(!active.has(id)){
     this.pincerPresentation.releaseActor(model);
     this.actorPool.release(model);
-    this.tumbles.delete(id);this.actors.delete(id);
+    this.tumbles.delete(id);this.releaseChargeTrack(id);this.actors.delete(id);
    }
   }
   for(const [id,pips] of this.hitPips)if(pips.until<=this.time)this.hitPips.delete(id);

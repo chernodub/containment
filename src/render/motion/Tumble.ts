@@ -123,19 +123,20 @@ export class Tumble {
     body.position.sub(this.offset).applyQuaternion(this.turn).add(this.offset);
     body.position.y+=this.lift;
     body.quaternion.premultiply(this.turn);
-    // A tipped body rides on its lowest limb instead of cutting into the deck.
-    if(springs)body.position.y+=springs.sunk()*contact;
+    // Keep the lowest foot, claw or belly clear of the deck through flight and touchdown recovery.
+    const clearance=f?1:Math.max(contact,1-T.MathUtils.smoothstep(this.down,.18/this.pace,.34/this.pace));
+    if(springs)body.position.y+=springs.sunk()*clearance;
     return true;
   }
 
-  /** Heavy bodies sink and stay down. Light ones hop once and scrabble. */
+  /** Living survivors absorb their landing into a weighted crouch; no pogo hop. */
   private land(model:ActorModel,springs:ActorModel['springs'],kg:number,reduced:boolean,speed:number,a:number){
-    const impact=Math.min(9,Math.max(0,-this.climb));
+    const impact=Math.min(7,Math.max(0,-this.climb));
     this.climb=0;
     if(this.hops++||impact<.4)return;
-    springs?.surge(Math.cos(a)*speed*.35,-impact*(reduced?.4:1),Math.sin(a)*speed*.35);
-    if(reduced||kg>120)return;
-    springs?.scrabble(impact*2.4);
-    this.climb=impact*bodyClass(model.root.name.replace('alien-','')).restitution*1.25;
+    const compress=Math.min(2.6,impact*.42)*(reduced?.4:1);
+    springs?.land(Math.cos(a)*speed*.26,-compress,Math.sin(a)*speed*.26);
+    if(reduced||kg>45)return;
+    springs?.scrabble(Math.min(4.5,impact*.9));
   }
 }

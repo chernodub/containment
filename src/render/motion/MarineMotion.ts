@@ -42,6 +42,8 @@ type Leg = {
   restFoot: T.Vector3;
   restAnkle: T.Vector3;
   restAnkleRotation: T.Quaternion;
+  holdAnkle: T.Vector3;
+  holdShinEnd: T.Vector3;
   side: number;
   planted: boolean;
   weight: number;
@@ -180,7 +182,7 @@ export class MarineMotion {
       foot.getWorldPosition(this.foot);
       const restFoot = root.worldToLocal(this.foot.clone());
       const restAnkle = root.worldToLocal(ankle.getWorldPosition(new T.Vector3()));
-      this.legs.push({thigh, shin, foot, ankle, restFoot, restAnkle, restAnkleRotation: ankle.quaternion.clone(), side: side === 'R' ? 1 : -1, anchor: new T.Vector2(), contactHeight: this.foot.y - root.position.y + .008, planted: false, weight: 0});
+      this.legs.push({thigh, shin, foot, ankle, restFoot, restAnkle, restAnkleRotation: ankle.quaternion.clone(), holdAnkle: new T.Vector3(), holdShinEnd: new T.Vector3(), side: side === 'R' ? 1 : -1, anchor: new T.Vector2(), contactHeight: this.foot.y - root.position.y + .008, planted: false, weight: 0});
     }
     this.bones = affected.filter((bone): bone is T.Object3D => !!bone).map(bone => ({bone, q: bone.quaternion.clone(), p: bone.position.clone(), s: bone.scale.clone()}));
   }
@@ -450,13 +452,22 @@ export class MarineMotion {
     }
   }
 
-  /** Let the body give under a blow while the receiver holds its line. */
+  /** Let the body give under a blow while boots stay planted and the receiver holds its line. */
   private absorb() {
     const {rightArm, rightForearm, rightHand, springs} = this;
     if (!springs.active) { springs.update(0); return; }
     const held = !this.dead && rightArm && rightForearm && rightHand;
     if (held) { rightHand.getWorldPosition(this.grip); rightHand.getWorldQuaternion(this.gripTurn); }
+    const plantLegs = !this.dead && this.legs.length > 0;
+    if (plantLegs) for (const leg of this.legs) {
+      leg.ankle.getWorldPosition(leg.holdAnkle);
+      leg.shin.worldToLocal(leg.holdShinEnd.copy(leg.holdAnkle));
+    }
     springs.update(this.dt);
+    if (plantLegs) for (const leg of this.legs) {
+      this.target.copy(leg.holdAnkle);
+      this.solveChain(leg.thigh, leg.shin, leg.ankle, 0, true, leg.holdShinEnd);
+    }
     if (!held) return;
     this.target.copy(this.grip);
     this.solveChain(rightArm, rightForearm, rightHand);
@@ -741,14 +752,19 @@ export class MarineMotion {
     this.solveChain(this.leftArm, this.leftForearm, this.leftHand);
   }
 
-  private solveChain(upperBone: T.Object3D, lowerBone: T.Object3D, endBone: T.Object3D, brace = 0, detachedAnkle = false) {
+  private solveChain(upperBone: T.Object3D, lowerBone: T.Object3D, endBone: T.Object3D, brace = 0, detachedAnkle = false, shinEnd?: T.Vector3) {
     upperBone.getWorldPosition(this.hip);
     lowerBone.getWorldPosition(this.knee);
     endBone.getWorldPosition(this.foot);
     endBone.getWorldQuaternion(this.footQ);
     // The ankle control belongs to origin. Carry its virtual shin endpoint
     // through both rotations and put the boot at the reachable solution.
-    if(detachedAnkle)lowerBone.worldToLocal(this.shinEndpoint.copy(this.foot));
+    if(detachedAnkle){
+      if(shinEnd){
+        this.shinEndpoint.copy(shinEnd);
+        lowerBone.localToWorld(this.foot.copy(shinEnd));
+      } else lowerBone.worldToLocal(this.shinEndpoint.copy(this.foot));
+    }
     const upper = this.hip.distanceTo(this.knee), lower = this.knee.distanceTo(this.foot);
     this.direction.copy(this.target).sub(this.hip);
     const distance = T.MathUtils.clamp(this.direction.length(), Math.abs(upper - lower) + .001, upper + lower - .001);
