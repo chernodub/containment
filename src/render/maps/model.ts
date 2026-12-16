@@ -20,6 +20,16 @@ function prepare(material:T.Material){
  return litByMap(material);
 }
 
+/** Let the glowing parts of one named group outshine the rest, such as the one lamp that marks the way. */
+export function shine(model:T.Object3D,name:string,strength:number){
+ model.getObjectByName(name)?.traverse(object=>{
+  if(object instanceof T.Mesh&&(object.material as T.Material).name==='glow'){
+   const bright=(object.material as T.MeshBasicMaterial).clone();
+   bright.color.setScalar(GLOW*strength);object.material=bright;
+  }
+ });
+}
+
 /** Multiplies the color of one copy of a repeated object. Copies are named `<object>.<number>`. */
 export type TintCopy=(name:string,position:T.Vector3,color:T.Color)=>void;
 

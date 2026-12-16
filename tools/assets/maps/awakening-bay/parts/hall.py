@@ -254,7 +254,8 @@ def doctors_lamp(kit):
         shade = [(0, -.02), (.05, -.02), (.06, .05), (.14, .09), (.21, .18), (.222, .215), (.206, .218), (.192, .18), (.125, .10), (0, .09)]
         kit.lathe([(*p, 0) for p in shade], 20, finish="petrol", wear=0)
         # One smooth lens: a bulb with edges of its own would be lost in ink lines at this size.
-        kit.lathe([(0, .10), (.12, .12), (.188, .178), (.15, .205), (0, .222)], 20, r=0, finish="beam", wear=0)
+        kit.pivot("doctor-lamp", at=(0, 0, 0))
+        kit.lathe([(0, .10), (.12, .12), (.188, .178), (.15, .205), (0, .222)], 20, r=0, finish="beam", group="doctor-lamp", wear=0)
 
 
 # ------------------------------------------------------------------ recliners

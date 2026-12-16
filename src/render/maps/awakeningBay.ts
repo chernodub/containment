@@ -2,7 +2,7 @@ import * as T from 'three';
 import type {MapBuilder,MapLight} from './contract';
 import {block,clay,greybox,type Box} from './greybox';
 import {lightCeiling} from './light';
-import {loadMapModel,type TintCopy} from './model';
+import {loadMapModel,shine,type TintCopy} from './model';
 import {slidingDoor} from './door';
 import {coldVapour} from './vapour';
 import {hatchGlow} from './hatches';
@@ -39,7 +39,7 @@ export const awakeningBay:MapBuilder=plan=>{
  // Recovery has its own floor, so the two halves read as two places.
  block(root,soft,[[33.4,.004,18.3,13.2,.02,33.9]],'floor');
  let exit:ReturnType<typeof slidingDoor>|undefined;
- const ready=loadMapModel(plan.id,sleeper).then(model=>{root.add(model);exit=slidingDoor(model);});
+ const ready=loadMapModel(plan.id,sleeper).then(model=>{root.add(model);shine(model,'doctor-lamp',5);exit=slidingDoor(model);});
  // The open pod pours cold: part of it sinks into the well, the rest creeps over the kerb to the soldier's feet.
  const vapour=coldVapour([
   {from:[16.56,.8,15.9],width:.8,to:[15.2,.14,20],count:14,seconds:11},
