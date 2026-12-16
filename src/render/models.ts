@@ -12,7 +12,8 @@ import {AuthoredMotionPlayer} from './motion/AuthoredMotion';
 import {AuthoredMarineMotion} from './motion/AuthoredMarineMotion';
 import {AuthoredEnemyMotion,BroodHitLayer,broodMovingHitBank} from './motion/AuthoredEnemyMotion';
 import {AnatomicalFrost} from './motion/AnatomicalFrost';
-import {expandCorpseBounds,originalCreatureFrost,originalCreatureHeight,originalCreatureFootprints,originalCreatureRankScale,originalCreatureRankHeight,originalCreatureStandingBounds,posedFootLift,wardenDeckOffset,originalCreatureEmission,type CreatureEmissionRegion} from './OriginalCreatureAnatomy';
+import {originalCreatureFrost,originalCreatureHeight,originalCreatureFootprints,originalCreatureRankScale,originalCreatureRankHeight,originalCreatureStandingBounds,posedFootLift,wardenDeckOffset,originalCreatureEmission,type CreatureEmissionRegion} from './OriginalCreatureAnatomy';
+import {lowestSkin} from './physics/bodyShapes';
 import {EnemyMotion,type EnemyAttackPhase,type EnemyStrikeShape} from './motion/EnemyMotion';
 import {MarineMotion} from './motion/MarineMotion';
 import {MarineActionMotion,statusDeathCue} from './motion/MotionEvents';
@@ -273,7 +274,7 @@ export function alien(kind:string,elite=false):ActorModel{
  const motion=new EnemyMotion(r.root,r.body,r.assetRoot,kind);motion.authored=authored.player.available;
  let settleWarden: ((age:number)=>void) | undefined;
  let brokenRam=false;
- const corpseBounds=new T.Box3(),frost=kind==='queen'?undefined:originalCreatureFrost(r.root,kind)??new AnatomicalFrost(r.root,kind);let deathCue:'none'|'frost'|'burn'|'acid'|'arc'='none',terminalDissolve=0,liveCrack=false;
+ const frost=kind==='queen'?undefined:originalCreatureFrost(r.root,kind)??new AnatomicalFrost(r.root,kind);let deathCue:'none'|'frost'|'burn'|'acid'|'arc'='none',terminalDissolve=0,liveCrack=false;
  const stunIndicator=kind==='brute'?guardianStunIndicator(r.root):undefined;
  const effects=afflictionEffects(r.root,r.span,r.height),setColliderDebug=colliderDebug(r.root,ENEMY_FAMILY_SCALE[family]?enemyBodyRadius(family,elite)/32:collisionRadius);
  const halo=elite&&ENEMY_FAMILY_SCALE[family]?new T.Mesh(
@@ -369,9 +370,8 @@ export function alien(kind:string,elite=false):ActorModel{
     settleWarden=groundedCollapse(r.root,r.body);
     settleWarden(0);
    }else{
-    corpseBounds.makeEmpty();
-    r.assetRoot.traverseVisible(node=>{if(node instanceof T.SkinnedMesh)expandCorpseBounds(node,corpseBounds);});
-    if(corpseBounds.min.y<r.root.position.y)r.body.position.y+=r.root.position.y-corpseBounds.min.y;
+    const buried=r.root.position.y-lowestSkin(r.assetRoot);
+    r.root.userData.deathLift=buried>0&&buried<1.5?buried:0;r.body.position.y+=r.root.userData.deathLift;
    }status=NO_AFFLICTION;effects?.reset(deathCue==='frost');for(const [i,m] of r.materials.entries())m.emissiveIntensity=original?organStrength[i]*.30:0;surface.hit(0);surface.reveal(0);identity.update(0,0,champion,false,1,true);r.freeze();},stop:r.stop,prepare(){stunIndicator?.prepare(r.height);r.action('run');r.action('attack');r.action('pain1');r.action('pain2');r.action('pain');},reset(){damage?.reset();yawReady=false;yawError=turnAge=ramPhase=footLift=footLiftVelocity=0;turnClip='';brakeAge=Infinity;settleWarden=undefined;brokenRam=false;recoilJaw?.release();contacts?.release();contacts?.reset();spitFollowThrough=0;accentLife=0;if(impulsePivot){impulsePivot.rotation.set(0,0,0);impulsePivot.position.y=0;}contactLife=0;contactKind=0;statusAge=0;r.root.userData.arrivalWoundGlow=0;broodRelease=0;castShadeTime=0;wardenTurnRemaining=0;bossStun=0;brood=0;bossCharge=0;stageLight=1;emission.reset();authored.reset();liveCrack=false;frost?.reset();deathCue='none';terminalDissolve=0;r.root.userData.motionDeathProgress=0;motion.reset();r.reset();stunIndicator?.reset();r.root.userData.visualStatus=undefined;r.root.userData.motionDeathCue='none';surface.reset();if(halo)halo.visible=true;surface.identity(kind==='queen'?ENEMY_BODY_COLORS.queen:elite?0xc1d8e5:FAMILY_IDENTITY[kind as keyof typeof FAMILY_IDENTITY]??FAMILY_IDENTITY.crawler,elite,kind==='queen'?.48:undefined);identity.reset();identity.mesh.castShadow=identity.mesh.receiveShadow=false;windup=0;windupDuration=500;threatKind=null;champion=undefined;surface.warden(false);surface.matron(false);fitFootprint();alpha=1;flinch=0;emergence=0;r.body.position.set(0,restBodyY,0);flash=0;previous=undefined;exposed=dead=false;status=NO_AFFLICTION;effects?.reset();setColliderDebug(false);for(const [i,m] of r.materials.entries()){m.emissiveIntensity=original?organStrength[i]:0;if(legacyFinish)m.emissive.setHex(0xffffff);}},
  hit(strength=1,direction=0,heavy=false,weapon){
   if(!strength)surface.clearImpact();

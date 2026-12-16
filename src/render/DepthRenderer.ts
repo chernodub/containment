@@ -46,6 +46,8 @@ import {attachRoomKits,KIT_STANDARD_ROOMS} from './world/RoomKitDressing';
 import {AREA_ATTACK_DELAY_MS} from '../game/enemies/QueenBossSystem';
 import { registerGeometry, GEOMETRY_CLASSES } from './post/GeometryBuffer';
 import { expandCorpseBounds } from './OriginalCreatureAnatomy';
+import type {DeathHit} from './DeathRagdolls';
+import {prepareBodyShapes} from './physics/bodyShapes';
 import {prepareKitAssets} from './world/RoomKitAssets';
 import {freezeStaticRoom,skipHiddenTransforms} from './StaticRoomTransforms';
 import {PreparedRoom, expeditionRooms, roomKey} from './PreparedRoom';
@@ -492,7 +494,7 @@ export class DepthRenderer {
   try{
    for(const kind of ['crawler','brute','spitter','stalker','carrier','queen','brood-pod'])for(let i=0;i<(kind==='queen'?1:4);i++){
     const champion=i===1?(kind==='brute'?'warden':kind==='carrier'?'matron':undefined):undefined;
-    const m=this.actorPool.take(kind,i===2,champion);m.prepare?.();if(champion)m.setThreat?.(0,null,champion,1);m.animate(0,1,0);if(i===3)setActorLOD(m.root,true);m.root.position.copy(this.focus);warm.add(m.root);models.push(m);await yieldTask();
+    const m=this.actorPool.take(kind,i===2,champion);m.prepare?.();if(champion)m.setThreat?.(0,null,champion,1);m.animate(0,1,0);if(i===3)setActorLOD(m.root,true);prepareBodyShapes(m.root);m.root.position.copy(this.focus);warm.add(m.root);models.push(m);await yieldTask();
    }
    const sample=models.find(m=>m.damage)?.damage;
    if(sample)this.remains.prepare(warm,sample.skin);
@@ -837,7 +839,9 @@ export class DepthRenderer {
     effect.elements?.includes('ice')?0x87dfff:effect.elements?.includes('poison')?0xa2d675:0xffbc76;
    this.lighting.explosion(x,z,(effect.radius??48)/UNIT,tint);
    this.cameraRig?.addTrauma(.32);this.cameraRig?.punch(.035,240);
+   this.ragdolls.disturb(x,z,(effect.radius??48)/UNIT*1.35,620);
   }
+  if(effect.type==='wall-slam'&&(effect.impulse??0)>900)this.ragdolls.disturb(x,z,1.5,170);
   if(effect.type==='hit'&&effect.weapon&&effect.weapon!=='rifle'&&effect.damage&&(effect.lethal||effect.plateBroken||(effect.pellets??0)>=3)
       &&!this.motionQuery?.matches&&this.time>=this.nextImpactKick){
    this.nextImpactKick=this.time+.16;
@@ -881,6 +885,7 @@ export class DepthRenderer {
     this.trimCorpses(true);
    }
   }
+  if(effect.lethal&&effect.weapon&&effect.targetId!==undefined)this.deathHits.set(effect.targetId,{x,z,angle:effect.angle??0,weapon:effect.weapon,pellets:effect.pellets});
   // FEEL12: presentation family survives native lethal-event actor retirement.
   let targetModel=effect.targetId===undefined?undefined:effect.targetId===-1?this.queen:this.actors.get(effect.targetId);
   if(!targetModel&&effect.targetId!==undefined)for(const corpse of this.corpses)if(corpse.id===effect.targetId){targetModel=corpse.model;break;}
@@ -1034,28 +1039,34 @@ export class DepthRenderer {
   if(dt>0&&flight)this.effects.ichor.flight(id,model.root.position,pose.elevation+model.height*.42,flight);
   else if(dt>0)this.effects.ichor.slide(id,model.root.position,pose.elevation<.065,.54);
  }
+ /** Killing receipts waiting for their corpse. Either can arrive first in a tick. */
+ private readonly deathHits=new Map<number,DeathHit>();
  private startDeaths(game:DepthGame,dt:number){
+  this.ragdolls.reduced=!!this.motionQuery?.matches;
   for(const c of this.corpses){
    if(c.pendingEffect || c.age===0){
     c.model.damage?.finish(this.remains.release,c.model.root.userData.motionDeathCue==='frost',game.flight(c.id)?.speed??0);
    }
-   const event=c.startDeath;
-   if(!event)continue;
-   const {model,id}=c,pose=this.tumbles.get(id);
-   const flight=game.flight(id);
-   if((game.status==='playing'||game.status==='paused')&&flight){
-    pose?.restore(model);
-    this.tumble(model,id,game,dt);
-    continue;
+   // A live launch owns the travel, before and after the body goes limp.
+   const launch=game.status==='playing'||game.status==='paused'?game.flight(c.id):undefined;
+   const speed=launch?launch.speed/UNIT*Math.exp(-.004*launch.age):0;
+   const flight=launch&&{seconds:Math.max(0,launch.duration-launch.age)/1000,vx:Math.cos(launch.angle)*speed,vz:Math.sin(launch.angle)*speed};
+   const event=c.startDeath,{model,id}=c;
+   if(event){
+    // The body falls from the pose on screen, including a launch it was already riding.
+    const pose=this.tumbles.get(id),hit=this.deathHits.get(id);
+    const started=this.ragdolls.add(id,model,event.family??model.root.name.replace('alien-',''),
+     {x:(event.vx??0)/UNIT,z:(event.vy??0)/UNIT},model.root.userData.motionDeathCue,{hit,flight});
+    if(!started)pose?.restore(model);
+    this.tumbles.delete(id);
+    c.startDeath=undefined;
+   }else if(flight)this.ragdolls.launch(id,flight);
+   if(dt>0&&launch){
+    const at=this.ragdolls.position(id);
+    if(at)this.effects.ichor.flight(id,at,at.y,launch);
    }
-   const velocity=pose?.exit??{x:(event.vx??0)/UNIT,z:(event.vy??0)/UNIT};
-   const hold=pose||this.motionQuery?.matches?0:.032*Math.min(this.options.screenShake,this.options.flashIntensity);
-   const started=this.ragdolls.add(id,model,event.family??model.root.name.replace('alien-',''),
-    velocity,model.root.userData.motionDeathCue,hold,!!pose);
-   if(!started)pose?.restore(model);
-   this.tumbles.delete(id);
-   c.startDeath=undefined;
   }
+  this.deathHits.clear();
  }
  private updateCorpses(dt:number){
   for(const c of this.corpses){
