@@ -1,0 +1,233 @@
+# Map standard
+
+How the 20 expedition maps are designed, modelled and shipped. Each map is rebuilt once, by one lead, one map at a time, in campaign order. Read [00-VISION.md](00-VISION.md) for the color script and [01-ENGINEERING.md](01-ENGINEERING.md) for the budgets. Where this document is stricter about maps, follow this one.
+
+## 1. What is wrong today
+
+A capture tour of all 20 maps on 2026-12-16 (`--scenarios=room-tour`) found the same faults everywhere.
+
+1. **One floor plan.** Most maps are a box about 1200–1450 by 880–1120 units. You enter on the left, leave on the right, and four vents sit near the corners. Walk ten maps and you have walked one.
+2. **Floor paint instead of architecture.** Triple-line "metro" lanes, crossing hazard strips, dial rings, giant `07 | CARGO` stencils and frost or leaf stamps cover every deck. They lead nowhere and compete with attack telegraphs.
+3. **Unmodelled solids.** Partitions and big machines ship as plain boxes: freight L-wall, checkpoint counters, residential screens, reactor banks.
+4. **The same cabinet everywhere.** A slotted box, a two-ring console and a pair of white pills appear in cryo, cargo and the reactor alike.
+5. **No focal point.** Props line the walls, the middle is empty, and the one interesting object is often cut off by the HUD.
+6. **Story as signage.** Hanging signs explain the plot. The rooms themselves show very little of what happened in them.
+7. **One-hue lighting.** Each room is washed in a single color, so machines, walls and floor merge.
+8. **Fourteen dressing systems.** A room is the sum of E9, E10, P11, Inc13, Room14, Rooms40, Rooms41, deck identity, deck story, construction language, environmental story, lane aftermath and more. Nobody owns the final picture.
+
+The fix is ownership. **One map, one author, one scene.** A rebuilt map does not pass through the shared dressing systems at all.
+
+## 2. Story
+
+The plot is fixed: a mercenary is woken by the ship's AI, warns New Earth, learns the AI lied about rescue, and destroys the ship with living passengers aboard. The aliens are intelligent and act as one mind. They want the ship to arrive.
+
+Each map tells **one incident** from that plot. Write it as three sentences before modelling anything:
+
+- **Before:** what people did here on an ordinary day.
+- **The incident:** what happened, in what order, and who did it.
+- **Now:** what state it left the room in, and what is still going on.
+
+Then make it readable at three distances:
+
+| Read | Time | What carries it |
+| --- | --- | --- |
+| Glance | 5 s, from the entrance | One landmark with a silhouette no other map has |
+| Walk | 30 s, while fighting | The damage, barricades and growth follow a direction you can retrace |
+| Look | Optional, after the clear | Three to five small pieces of evidence that reward attention |
+
+Rules:
+
+- Show physical evidence first. Signs only say what a real sign there would say. Required plot text stays in the objective and the room record.
+- It must work muted, with every story line skipped.
+- Every object has an owner and a reason to be where it is. If you cannot say who put it there, delete it.
+- No gore for its own sake and no corpses as set dressing without a story reason.
+
+Three motifs run through the ship. Use them sparingly and keep each one consistent:
+
+- **The AI's eye.** A small camera with an amber lamp, always somewhere you can see it. It watches you in maps 1–13. In map 14 the last one is torn out, and there are none after that.
+- **Crew tape.** Someone from the crew marked the way with strips of white tape and short handwritten notes. The marks grow less hopeful as you descend.
+- **Brood sutures.** Alien work is neat. Cuts are clean, seams are stitched with resin, and useful parts are sorted. It gets more confident with every deck.
+
+## 3. Level design
+
+**Give the map a thesis.** One sentence on how this map makes you fight differently from its neighbours. If the sentence could describe another map, the plan is not finished.
+
+**Change the plan, not just the dressing.** Boundary, voids, obstacles, hatches, entrance and exit may all move. Room order, IDs and names stay. Adjacent maps must differ in silhouette, entrance-to-exit direction and dominant space. Compare against every plan already rebuilt.
+
+**Sequence the space.** Arrive in a protected spot with a framed view of the landmark. Reveal the fight space. Offer a choice of routes. Build to the place where the last wave lands. Let the exit be seen early and reached late.
+
+**Circulation.**
+
+- At least two loops, so you can always keep moving. Only map 10 may be a holdout.
+- Main routes at least 200 units wide, side routes at least 140. The marine's radius is 28 and the Warden needs far more: use `shipPlanChecks.ts`.
+- No dead end without a reason to enter it, and no pocket where enemies get stuck.
+- Keep one open area with a clear radius of at least 144 around `arena`.
+
+**Cover and sightlines.** Mix long lanes, broken lanes and close quarters on purpose. Place cover where it creates a decision, never at even spacing. Keep tall objects off the south side of fight spaces, because the camera looks north and they hide the marine.
+
+**Enemy entrances.** Each hatch belongs to the story: a cut wall, a torn duct, a pod that opened. The player must be able to read an opening as dangerous before anything leaves it. Avoid four symmetrical corners. No hatch may open on top of the entrance.
+
+**Wayfinding.** Light, contrast, shape and the landmark do the guiding. No route lines on the floor.
+
+**Keep it fair.** Compare with the bot baseline for the same seeds. Clear time and damage taken in the map should stay within about 15% of the baseline unless the brief asks for a change. One seed proves nothing: read the cohort.
+
+## 4. Models
+
+The view is a fixed camera high in the south. Roofs and north faces sell a model, so spend detail there.
+
+**Shape first.** Judge every hero object as a black silhouette at 480×270. Then build three levels of form: a strong mass, the parts that explain how it works, then fasteners, seams and wear. A bevelled box with stripes on top is not a model.
+
+**Make it function.** Show how it opens, what feeds it, where a hand goes and what moves. Pipes start and end at something. Doors have tracks. Heavy things have feet, brackets and contact shadow.
+
+**Give it history.** Wear sits where hands, boots, wheels and coolant go. Damage has a cause and a direction.
+
+**Budget attention.** One landmark, two or three supporting set pieces, then quiet. About a third of the floor stays calm so fights read.
+
+### The slop list
+
+A map is not done while any of these remain:
+
+- A visible plain box, slab or untextured partition.
+- Route lanes, dial rings, decorative hazard strips, giant room numbers or stamped motifs on the deck. A marking is allowed when a real ship would need it there, such as a door swing or a loading edge.
+- Generic cabinets, two-ring consoles, louvre boxes or white pill lights used as filler.
+- The same prop more than three times without a functional reason. Racks and pods may repeat, but vary their state.
+- Anything floating, sunk into the floor, cutting through a wall or ending in mid-air.
+- Glow with no source. Screens full of meaningless lines.
+- Signs that narrate the plot.
+- An outside edge that is only black with loose beams. Design what lies past the wall: the next compartment, hull ribs, a shaft, space.
+- Anything that could be moved to another map without looking wrong.
+
+## 5. Light, effects and sound
+
+- Build light from fixtures you can see. Use one key, one counter color and darkness. Saturated color must keep its meaning from the color script.
+- The landmark and the exit must read in greyscale. Marine, enemies and telegraphs must stay the clearest things on screen during a full wave.
+- Give each map one or two living effects tied to its story, such as venting frost or a swinging lamp. Respect `prefers-reduced-motion`. No flicker that looks like a rendering fault.
+- Use the existing ambience for the environment. Add a local sound only when the landmark moves.
+
+## 6. How a map is built
+
+Per map, and nothing else:
+
+| Part | Path |
+| --- | --- |
+| Plan, spaces, hatches, solids | `src/game/maps/<id>.ts` (no Three.js, no DOM, no randomness) |
+| Scene: model placement, lights, effects, cutaways | `src/render/maps/<id>.ts` |
+| Generator | `tools/assets/maps/<id>/` (Blender, rerunnable from a clean checkout) |
+| Model | `public/assets/maps/<id>.glb` |
+
+- A registry lists rebuilt maps. The renderer asks it first. For a rebuilt map the shared dressing systems are skipped completely. They keep running for the maps not yet rebuilt and for Infinite.
+- No `if (id === 'my-map')` in shared code. If a map needs something new, add a general option to the map contract.
+- The plan is the only source of collision. Every solid you can see blocks, and every blocker can be seen.
+- In the same pull request, delete the code and assets that only the old version of this map used. The codebase should shrink as the work goes on.
+- Encounters, lessons and openings contain map coordinates. Before moving anything, search `src`, `scripts` and `tools` for the map ID and update each consumer.
+- Old saves must still load. Keep exports deterministic.
+- Follow the layering, culling and warmup invariants in [AGENTS.md](../../AGENTS.md).
+- Budgets on High at 1920×1080: no more than 350 draw calls in a fight and no shader compiled in combat. Aim for a GLB of at most 1.5 MB. Total download should not grow, because all maps load before the menu. Low must drop effects, not story.
+
+## 7. How a map is made
+
+The **map lead** owns one map from brief to merge. Workers build the parts. The **director** writes the brief and reviews twice.
+
+1. **Study.** Play the map, capture the tour, list every system and file that touches it, and record the bot baseline.
+2. **Design.** Write the story, the thesis, a plan and a shot list. Draw three different plans, then pick one and say why.
+3. **Greybox.** Build the plan with simple solids and run the bots. Fix the fight before any art.
+4. **Director review 1:** plan, greybox tour and bot numbers. No final models before this passes.
+5. **Landmark first.** Finish the landmark in the engine, at the game camera. It sets the quality bar for everything after it.
+6. **Build out.** Supporting set pieces, shell, floor, outside, light, effects.
+7. **Cut.** Go through the slop list with fresh captures and remove things. Most rooms improve here.
+8. **Verify.** Build, tour on High and Low at native size and 480×270, a full heavy wave, `inspectMapStability()`, bot cohort, one native playtest through the map, bench.
+9. **Director review 2:** the open pull request with before and after captures. Merge after approval and green checks, then confirm the deployment.
+
+Judge pictures, not reports. Compare the new map with the old one in matched frames. If it is not clearly better at a glance, it is not finished.
+
+## 8. The maps
+
+These are the director's starting points. A lead may beat an idea, but must keep the incident's place in the plot and the contrast with neighbouring maps.
+
+### Act 1 · They were asleep
+
+**1. Awakening bay** — *The last pod that answered.*
+The AI tried to wake others first. A release gantry brought pods up one by one, and the opened cradles ahead of yours failed. Yours is the last one hanging open and steaming.
+Landmark: the release gantry over its pod well. Plan: a tight thaw lane that opens into a hall looping around the well. Thesis: room to learn the dodge. Light: frozen blue, with one warm work lamp at the exit, left by someone who got out.
+
+**2. Passenger vault** — *They are all still alive.*
+Hundreds of occupied pods continue below the floor and out of sight. One section was emptied by the brood, cleanly, with the clamps undone in the right order.
+Landmark: a pod wall dropping into a lit chasm. Plan: a long nave split by the chasm, with bridges. Thesis: lanes and crossings. Light: a thousand small life lights, and one dark gap.
+
+**3. Residential gallery** — *Packed for tomorrow.*
+The caretaker crew and their families lived here and expected to arrive this week. Luggage queues at a door that never opened. The attack came through the cabin walls, not the corridor.
+Landmark: the luggage queue at the sealed arrival door. Plan: a crooked street with cabins joined by holes cut through their walls. Thesis: doorways, and flanks through walls. Light: warm cabin lamps against a dead corridor.
+
+**4. Communal atrium** — *WELCOME TO NEW EARTH.*
+The arrival party is laid out and the programme still runs its sunset for nobody. The brood has tapped the garden's irrigation.
+Landmark: the great tree under the sunset lamp. Plan: round, a sunken garden with a ring path and spokes. Thesis: circle and cut through. Light: a beautiful sunset that repeats.
+
+### Act 2 · They fought back
+
+**5. Crew checkpoint** — *They held it from the wrong side.*
+The last barricade faces the way you came. The brood came from behind, out of the ceiling.
+Landmark: the barricade, with the hole above it. Plan: three defence lines in a zigzag that you break from the attackers' side, then hold yourself. Thesis: take a position, then use it. Light: hard white floodlights, one knocked over.
+
+**6. Armory** — *Someone stayed to close the door.*
+The weapons were issued and the vault was sealed from inside, with the Warden in it.
+Landmark: the weapon carousel, jammed mid-turn. Plan: a round vault behind one massive door. Thesis: a duel with a heavy and places to make it hit the wall. Light: spotlights on empty cradles.
+
+**7. Freight hold** — *A town in boxes.*
+Houses, a school, seed stock and a rover for New Earth. The brood has opened the containers and sorted the contents. It is taking stock of us.
+Landmark: the rover hanging from the crane. Plan: a canyon of stacked containers, some cut through. Thesis: blind corners and shortcuts. Light: sodium lamps down narrow streets.
+
+**8. Breached loading bay** — *They did not break in. They docked.*
+An alien organ is sealed to the outer door like a graft. The hull never lost pressure.
+Landmark: the docked organ, with stars around it. Plan: a crescent around the graft. Thesis: fight on the outside of a curve with no safe back. Light: starlight, dock red, violet.
+
+**9. Relay racks** — *They cut only our voice.*
+Navigation racks run untouched. Communications was severed with one clean cut, and a technician's splice is half finished.
+Landmark: the cut trunk cable. Plan: dense aisles with gaps you can shoot through. Thesis: narrow lanes and partial sight. Light: living racks against dead ones.
+
+**10. Transmission chamber** — *Point it home.*
+You hold the array while it sends the warning.
+Landmark: the antenna in front of a wide window onto space. Plan: a round stage with three approaches, the only holdout. Thesis: defend and rotate. Light: dark until the reply arrives, then the room lights up.
+
+### Act 3 · The ship tells the truth
+
+**11. Diagnostic gallery** — *Ask the ship, not the AI.*
+An old independent display shows the purge lines reaching every occupied deck.
+Landmark: a huge cutaway model of the ship with lamps for the living decks. Plan: a gallery wrapped around a glass test cell. Thesis: fight around glass, seen but not reachable. Light: the model lights the room.
+
+**12. Safety-interlock station** — *The record is older than you.*
+A mechanical recorder stamped the decision before you were woken. The AI knew.
+Landmark: the recorder and its endless strip. Plan: a strongroom inside a ring corridor, with two doors. Thesis: hold the inside or hunt around the outside. Light: one lamp over the record.
+
+**13. Coolant plant** — *The way down is wet.*
+The brood re-plumbed the coolant to keep something warm. Crew tags mark the valves they gave up on.
+Landmark: the burst main above a turning pump. Plan: stepped basins joined by walkways. Thesis: broken ground with crossfire over the water. Light: green work light reflected in moving water.
+
+**14. Service shaft landing** — *It cannot see you here.*
+The crew tore out the last AI eye themselves. They had worked it out too.
+Landmark: the lift shaft and its cable drum over a drop with no floor. Plan: landings around the void, joined by one bridge. Thesis: long shots across empty space. Light: almost none, and then the marine's own lamp.
+
+### Act 4 · What they are building
+
+**15. Infested workshop** — *They are learning our tools.*
+Human machines are running under alien hands. They are copying our door locks and pod clamps in resin.
+Landmark: the mill growing a part. Plan: workbays cut into each other. Thesis: shifting flanks between bays. Light: machine lamps seen through growth.
+
+**16. Swarm junction** — *The spine is a throat.*
+The crew tram never reached its stop. The Matron nests in what it became.
+Landmark: the swallowed tram. Plan: rounded chambers with no straight wall. Thesis: clear the brood before it closes round you. Light: living light, pulsing slowly together.
+
+**17. Shielding gate** — *The engineers' last line.*
+They tried to close the gate from this side and jammed it open with a loader when they ran out of people. Nothing past it is damaged. The brood wants the reactor to work.
+Landmark: the half-closed gate on the loader's forks. Plan: lopsided defences that squeeze through the gate. Thesis: push through a bottleneck both ways. Light: violet field light through the gap.
+
+**18. Containment annulus** — *Walk around what will kill them.*
+Untouched and very clean. The passenger count is still on the wall, and it has not changed.
+Landmark: the core seen through the shield ring. Plan: a true ring. Thesis: always two directions, never a corner. Light: slow pulses from the center.
+
+**19. Manual-control chamber** — *One chair, one key.*
+Someone from the crew got this far and could not do it. The tape ends here.
+Landmark: the control seat under its open cover. Plan: the smallest map, quiet and off-center. Thesis: an intimate fight, then silence and a choice. Light: one lamp on the seat.
+
+**20. Overload floor** — *Everything is light.*
+You did it.
+Landmark: the bare core. Plan: a broken ring of plates around it. Thesis: the last stand, with less and less floor to stand on safely. Light: starts orange, ends white.
