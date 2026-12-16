@@ -2,10 +2,10 @@
 
 Each rebuilt map has one generator folder here, one model in `public/assets/maps/<id>.glb`.
 
-
 ```sh
 blender -b -P tools/assets/maps/kit/preview.py -- awakening-bay pod   # look at one part
 blender -b -P tools/assets/maps/kit/build.py -- awakening-bay         # build the model
+node tools/assets/maps/kit/pack.mjs awakening-bay                     # compress it for the game
 ```
 
 ## Space
@@ -58,3 +58,24 @@ can move, with its origin at the pivot.
 ## Text
 
 No names, numbers or words in models. The game adds text on its own small surfaces.
+
+## The game side of a map
+
+| What | Where |
+|---|---|
+| Layout: walls, pits, solids, hatches, exit | `src/game/maps/<map>.ts`, listed in `src/game/maps/index.ts` |
+| Scene: model, light, lamps, moving things | `src/render/maps/<map>.ts`, listed in `src/render/maps/index.ts` |
+| Plain blocks to judge a layout before modelling | `greybox.ts` |
+| Light for the whole map, and a ceiling that keeps it out of where it should be dark | `light.ts` |
+| Two-leaf door, glow in the hatches, cold air | `door.ts`, `hatches.ts`, `vapour.ts` |
+
+A map may use four lamps. Low quality keeps the first two, so put the ones that carry the
+story first. A lamp draws a soft pool on the floor when its `distance` is at most 1.6 times
+its height. Farther than that, the pool gets a hard edge.
+
+## Replacing an old room
+
+The old rooms are dressed by about thirty tables that list every room. A rebuilt map uses
+none of them. `python3 tools/assets/maps/prune_old_room.py <room-id>` takes the room out of
+those tables and lists what is left to remove by hand. Then capture a tour of the other
+rooms before and after: they must look the same.

@@ -6,7 +6,6 @@ SCENARIOS.push({
   id:'inc13-facing', rooms:true, state:'playing', phase:'combat', diagnosticOnly:true,
   setup:async room=>{
     const marks={
-      'awakening-bay':[507,440,547,312],
       'residential-gallery':[270,375,410,242],
       'coolant-plant':[408,459,401,299],
       'infested-workshop':[453,471,515,325],

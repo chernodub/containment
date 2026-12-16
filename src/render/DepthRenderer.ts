@@ -77,9 +77,6 @@ import {clearInteriorCutaways,updateOriginalInteriorCutaways} from './world/Orig
 import {PlayerBeacon} from './vfx/PlayerBeacon';
 import {communalAtrium} from './CommunalAtrium';
 import {attachCommunalGarden} from './CommunalGarden';
-import {attachSealedBank} from './SealedChamberBank';
-import {attachRecoveryKit} from './RecoveryKit';
-import {attachReleasedBerth} from './ReleasedBerth';
 import {SceneLighting,ContactShadows} from './SceneLighting';
 import {authoredRoom} from './AuthoredRooms';
 import {ActorPool} from './ActorPool';
@@ -707,7 +704,6 @@ export class DepthRenderer {
   const staticLoaded=()=>{};
   if(bespoke){if(node.templateId==='service-shaft-landing'){this.appendShaftArchitecture(bespoke);}else this.world.add(bespoke);if(bespoke.userData.templateArchitecture&&node.templateId==='residential-gallery'){const fallback=bespoke.getObjectByName('residential-gallery-equipment-fallback');if(fallback)this.world.add(fallback);}
    if(node.templateId==='passenger-vault')this.room.fixtures.push(attachPassengerVault(bespoke,staticLoaded));
-   if(node.templateId==='awakening-bay')this.room.fixtures.push(attachSealedBank(bespoke,staticLoaded),attachReleasedBerth(bespoke,staticLoaded),attachRecoveryKit(bespoke,staticLoaded));
   }else if(!node.arena){
   // Atrium's straight physical enclosure follows its shared boundary; the
   // template dimensions below remain the unchanged camera/lighting envelope.

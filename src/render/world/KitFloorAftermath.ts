@@ -13,7 +13,6 @@ type FloorPainter={
 export type FloorAftermathProof={idea:string;site:number[];admitted:number};
 
 const IDEAS:Record<string,string>={
- 'awakening-bay':'Wet release tracks leave the only open berth and turn into the escape aisle',
  'passenger-vault':'An interrupted service cart left coolant and twin wheel tracks beside occupied berths',
  'residential-gallery':'One arrival bag was unpacked; clothing and colony papers spread beyond the cabin rug',
  'communal-atrium':'Soil, leaves and a displaced garden mat interrupt the last domestic gathering place',
@@ -71,7 +70,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
   // Other architecture owns its own finish. A single functional annotation
   // belongs to an actual named threshold, never one patch per obstacle.
   const functionByRoom:Record<string,{gate:number;kind:string;color:number;paired?:boolean}>={
-   'awakening-bay':{gate:0,kind:'release-hatch-sill',color:0x7c8b86},
    'passenger-vault':{gate:1,kind:'medical-clean-zone',color:0x637b7c,paired:true},
    'communal-atrium':{gate:5,kind:'conservatory-finish-joint',color:0x696657},
    'armory':{gate:0,kind:'ammunition-issue-boundary',color:0x97856a,paired:true},
@@ -134,7 +132,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
   for(let i=0;i<27;i++){const a=-1+i*.075,b=a+.045;line([Math.cos(a)*radius,Math.sin(a)*radius],[Math.cos(b)*radius,Math.sin(b)*radius],.11,color,kind);}
  };
  switch(id){
-  case 'awakening-bay':shape([[-1,-.6],[.8,-1],[3,-.2],[3.7,.6],[1.3,.8]],0x44565d,'release-thaw-spill');footsteps(-.5,7,'emergency-release-tracks');break;
   case 'passenger-vault':shape([[-.8,-.8],[1.2,-1],[3.4,-.2],[3.1,.9],[.5,.6]],0x405b60,'cart-coolant-spill');for(const v of [-.48,.48])line([0,v],[6.5,v+.45],.14,0x35464b,'interrupted-cart-tracks');mark(2.5,-.8,.6,.85,.35,0x63777a,'discarded-berth-service-cloth');break;
   case 'residential-gallery':shape([[.1,-.7],[1.2,-.9],[1.8,-.1],[1.3,.2],[2.2,.7],[.5,.9],[-.2,.3]],0x55444b,'unpacked-clothing');scatter('arrival-paperwork',0x8d8979,8,true);mark(-.3,.4,.65,.5,.3,0x414444,'spilled-cabin-mug');break;
   case 'communal-atrium':fan('garden-soil-spill',0x3c4330,4.6);scatter('fallen-garden-leaves',0x69754b,18);mark(1.2,-1,1.3,1.8,.4,0x666553,'displaced-garden-mat');break;

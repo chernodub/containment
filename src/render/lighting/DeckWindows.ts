@@ -7,8 +7,7 @@ type Glazing = 'grille' | 'skylight' | 'fan' | 'port';
 function bank(x:number, z:number, angle:number, panes:number, pitch:number, glazing:Glazing, light:number, spill:number) {
   return {x, z, angle, panes, pitch, glazing, light, spill};
 }
-const windows: Record<StoryTemplateId, ReturnType<typeof bank>> = {
-  'awakening-bay':            bank( 68, 308,  1.15, 3,  72, 'skylight', 0x40dbff, 0x35deff),
+const windows: Partial<Record<StoryTemplateId, ReturnType<typeof bank>>> = {
   'passenger-vault':          bank( 22, 353,  1.13, 4,  57, 'grille',   0x53ffcf, 0x53bdff),
   'residential-gallery':      bank(234, 123,  -.40, 4,  62, 'skylight', 0xffae51, 0xff983d),
   'communal-atrium':          bank(274, 149,  -.34, 5,  78, 'port',     0xffdc83, 0xffb03d),

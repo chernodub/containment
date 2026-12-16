@@ -23,9 +23,6 @@ export function brokenLaneEnd(p:IncidentPieces,id:string,origin:number){
    tube(3,31,5,28,z,7,5,steel);tube(28,z,7,43,z,8,4,copper);
    box(30,z,5,18,9,iron);
   }break;
- case 'awakening-bay':
-  box(-19,45,57,35,4,0x607f84,-.21);
-  for(let i=0;i<5;i++)tube(-44+i*10,32,4,-37+i*10,60,6,2.6,0xa6c4be);break;
  case 'residential-gallery':
   box(-14,39,48,31,5,0x927d67,-.28);
   for(const [x,z] of [[-3,43],[25,53],[-34,35]]){rim(x,z,9,3,0xa9afa0);rim(x,z,6,4,0x757e77);}break;

@@ -6,10 +6,6 @@ import type {InteriorDeckPaint} from './InteriorDeckPaint';
 
 /** Room direction for the first nine interiors. Existing native landmarks stay owned by their builders. */
 export const ACT1_INTERIOR_PROFILES:Record<string,InteriorProfile> = {
-  'awakening-bay': {
-    kind:'cryo-recovery', deck:0x203d49, zone:0x355461, trim:0xe2e4ce, key:0x8cdbef,
-    landmark:'Released berth and sealed cryo bank beside the recovery observation floor',
-  },
   'passenger-vault': {
     kind:'cryo-inspection', deck:0x333e5b, zone:0x4d5974, trim:0xd8e4d7, key:0x82d0c3,
     landmark:'Paired occupied cryo banks and their life-sign inspection consoles',
@@ -78,19 +74,6 @@ export function buildAct1InteriorInlay(
   };
 
   switch(id) {
-    case 'awakening-bay': {
-      // The observation floor is a long pressure-test cradle, perpendicular to
-      // the pod aisle. Broad chamfers and a split seam replace the tile grid.
-      polygon([[-74,-174],[74,-174],[98,-150],[98,150],[74,174],[-74,174],[-98,150],[-98,-150]],recess);
-      polygon([[-68,-164],[68,-164],[88,-144],[88,144],[68,164],[-68,164],[-88,144],[-88,-144]],field);
-      for(const side of [-1,1]) {
-        strip(side*83,-138,side*83,138,2,joint);
-        polygon([[side*60,-112],[side*72,-100],[side*60,-88],[side*48,-100]],ink);
-        strip(side*42,132,side*70,132,4,ink);
-      }
-      strip(0,-152,0,152,2,recess);
-      break;
-    }
     case 'passenger-vault': {
       // Flush gurney-guide channels continue through the cryo aisle; the entry
       // holds one soft-edged inspection plate rather than a warning target.

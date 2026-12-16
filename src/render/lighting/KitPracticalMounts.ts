@@ -19,9 +19,6 @@ type KitPractical = Readonly<{
 const cyan = 0x85afa7;
 const amber = 0xb49c75;
 const kitPracticals: Readonly<Partial<Record<string, readonly KitPractical[]>>> = {
-  'awakening-bay': [
-    {asset:'thaw-header',x:640,y:20,z:241.5,length:44,color:cyan,reach:3.9,gain:.28},
-  ],
   'crew-checkpoint': [
     {asset:'watch-officer-desk',x:830,y:55,z:291,length:45,color:cyan,reach:3.8,gain:.28},
   ],

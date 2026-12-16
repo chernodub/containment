@@ -474,10 +474,10 @@ export const SCENARIOS=[
  {id:'results',state:'dead',required:['.result-details','.result-panel','#start'],setup:async()=>{
    const d=window.__containmentDebug,g=d.game;await d.gotoRoom('awakening-bay',{rig:'arc'});
    g.skipStory();d.invulnerable(true);g.enemies.reset();
-   Object.assign(g.player,{x:320,y:440,angle:-Math.PI/2,vx:0,vy:0});
+   Object.assign(g.player,{x:1060,y:800,angle:-Math.PI/2,vx:0,vy:0});
    // Survive the opening Overload so the debrief also exercises confirmed weapon receipts.
-   for(const [x,y]of [[320,280],[350,260],[290,230]])if(!d.spawn('brute',x,y))throw Error('Live results target unavailable');
-   g.switchWeapon('rifle');g.setAimPoint({x:320,y:220});d.setInput({fire:true,angle:null,autoAim:true});
+   for(const [x,y]of [[1060,640],[1090,620],[1030,590]])if(!d.spawn('brute',x,y))throw Error('Live results target unavailable');
+   g.switchWeapon('rifle');g.setAimPoint({x:1060,y:580});d.setInput({fire:true,angle:null,autoAim:true});
    if(!g.useAbility('tactical'))throw Error('Live results tactical denied');d.step(250);d.fillOverdrive();
    if(!g.useAbility('overdrive'))throw Error('Live results Overdrive denied');d.step(5000);d.setInput({fire:false});
    d.invulnerable(false);g.hurt(100000);d.refresh();
@@ -1869,10 +1869,10 @@ SCENARIOS.push({
   d.setKit({dash:'evade',tactical:'cryo-nova',power:'napalm-charge',overdrive:'meltdown'});
   d.grantBoons(['cryogenic','glacial-wake','volatile-remains','phase-drain','frost-pocket','flash-vent']);
   d.invulnerable(true);
-  Object.assign(g.player,{x:320,y:440,angle,vx:0,vy:0});
+  Object.assign(g.player,{x:1060,y:800,angle,vx:0,vy:0});
   d.setInput({x:0,y:0,angle,fire:false});
   d.step(3800);g.enemies.reset();
-  for(const [x,y] of [[245,294],[395,294],[320,181],[320,122]])d.spawn('crawler',x,y);
+  for(const [x,y] of [[985,654],[1135,654],[1060,541],[1060,482]])d.spawn('crawler',x,y);
   d.refresh();
   const pack=g.targets();
   for(const t of pack.slice(0,2))g.mutations.applyAbilityStatus(t,'chill',1);
@@ -1902,10 +1902,10 @@ for(const cue of ['marks','preview'])SCENARIOS.push({
   // so the capture includes the actual bolt and jaws alongside their HUD tags.
   await d.prepare();
   d.invulnerable(true);
-  Object.assign(g.player,{x:320,y:440,angle,vx:0,vy:0});
+  Object.assign(g.player,{x:1060,y:800,angle,vx:0,vy:0});
   d.setInput({x:0,y:0,angle,fire:false});
   d.step(3800);g.enemies.reset();
-  const pack=[[320,490],[320,355],[240,270],[400,270]].map(([x,y])=>g.enemies.spawn('crawler',x,y,false,{healthScale:30}).enemy);
+  const pack=[[1060,850],[1060,715],[980,630],[1140,630]].map(([x,y])=>g.enemies.spawn('crawler',x,y,false,{healthScale:30}).enemy);
   d.refresh();
   g.mutations.applyAbilityStatus(g.targets().find(t=>t.id===pack[0].id),'shock',1800);
   g.abilities.setIntent(0,-1,null);
@@ -1915,14 +1915,14 @@ for(const cue of ['marks','preview'])SCENARIOS.push({
    for(let i=0;i<30&&g.abilities.snapshot.dashing;i++)g.abilities.update(dt);
   }
   if(cue==='marks'){
-   g.abilities.setIntent(0,0,{x:320,y:260});
+   g.abilities.setIntent(0,0,{x:1060,y:620});
    g.useAbility('power');for(let i=0;i<20;i++)g.abilities.update(dt);
    g.presentation.flush();d.step(2*dt);
   }
   d.refresh();
   if(cue==='preview'){
    const r=d.renderer,v=r.camera.matrixWorldInverse.elements,p=r.camera.projectionMatrix.elements;
-   const wx=10,wz=270/32;
+   const wx=1060/32,wz=630/32;
    const vx=v[0]*wx+v[8]*wz+v[12],vy=v[1]*wx+v[9]*wz+v[13],vz=v[2]*wx+v[10]*wz+v[14];
    const qx=p[0]*vx+p[4]*vy+p[8]*vz+p[12],qy=p[1]*vx+p[5]*vy+p[9]*vz+p[13],qw=p[3]*vx+p[7]*vy+p[11]*vz+p[15];
    const box=r.canvas.getBoundingClientRect();
@@ -3525,22 +3525,22 @@ for (const kind of ['arc','cryo','fire','kinetic','support','wake','mine','poiso
   if(kind.endsWith('-low')){r.setQuality('low');await d.prepare();}
   kind=kind.split('-')[0];
   d.invulnerable(true);
-  Object.assign(g.player,{x:320,y:440,angle:-Math.PI/2,vx:0,vy:0});
+  Object.assign(g.player,{x:1060,y:800,angle:-Math.PI/2,vx:0,vy:0});
   d.setInput({x:0,y:0,fire:false,angle:-Math.PI/2,autoAim:false});
   d.step(3800);g.enemies.reset();d.refresh();
   if(kind==='wake'||kind==='mine'){
    d.setKit({dash:'evade',tactical:kind==='wake'?'cryo-nova':'overload'});d.grantBoons([kind==='wake'?'glacial-wake':'aftershock']);g.abilities.setIntent(0,-1);
    g.useAbility('dash');d.step(600);return;
   }
-  for(const [x,y] of [[320,316],[218,249],[395,270]])d.spawn('brute',x,y);
+  for(const [x,y] of [[1060,676],[958,609],[1135,630]])d.spawn('brute',x,y);
   d.refresh();
   const fx=(boon,x,y,radius,targetX,targetY)=>r.effect({type:'boon',boon,x,y,radius,targetX,targetY});
-  if(kind==='arc'){fx('arc',218,249,undefined,320,316);fx('arc',320,316,undefined,395,270);fx('arc',395,270,78);}
-  if(kind==='cryo'){fx('frost',218,249,undefined,320,316);fx('shatter',320,316,92);fx('frost',395,270);}
-  if(kind==='kinetic'){fx('impact',218,249,undefined,320,316);r.effect({type:'boon',boon:'impact',x:320,y:316,radius:165,angle:-Math.PI/2});fx('blast',395,270,85);}
-  if(kind==='fire'){fx('combustion',320,316,85);fx('burn',218,249);fx('burn',395,270);}
-  if(kind==='support'){fx('leech',218,249);fx('shield',320,440);fx('overload',395,270);fx('charge',320,316);}
-  if(kind==='poison')fx('poison',320,316,92);
+  if(kind==='arc'){fx('arc',958,609,undefined,1060,676);fx('arc',1060,676,undefined,1135,630);fx('arc',1135,630,78);}
+  if(kind==='cryo'){fx('frost',958,609,undefined,1060,676);fx('shatter',1060,676,92);fx('frost',1135,630);}
+  if(kind==='kinetic'){fx('impact',958,609,undefined,1060,676);r.effect({type:'boon',boon:'impact',x:1060,y:676,radius:165,angle:-Math.PI/2});fx('blast',1135,630,85);}
+  if(kind==='fire'){fx('combustion',1060,676,85);fx('burn',958,609);fx('burn',1135,630);}
+  if(kind==='support'){fx('leech',958,609);fx('shield',1060,800);fx('overload',1135,630);fx('charge',1060,676);}
+  if(kind==='poison')fx('poison',1060,676,92);
   d.step(100);d.refresh();
  }});
 }
@@ -3707,7 +3707,7 @@ for(const study of ['arc','cryo','pyro','breacher','pyro-low','arc-low','mixed',
    await d.gotoRoom('awakening-bay',{rig:rig==='mixed'?'cryo':rig,seed:1729});
    if(study.endsWith('-low')){d.renderer.setQuality('low');await d.prepare();}
    d.invulnerable(true);
-   Object.assign(g.player,{x:320,y:440,angle:-Math.PI/2,vx:0,vy:0});
+   Object.assign(g.player,{x:1060,y:800,angle:-Math.PI/2,vx:0,vy:0});
    d.setInput({x:0,y:0,fire:false,angle:-Math.PI/2,autoAim:false});
    d.step(3800);g.enemies.reset();
    if(rig==='mixed')d.setKit({dash:'static-step',tactical:'cryo-nova',power:'tesla-pylon',overdrive:'whiteout'});
@@ -3719,7 +3719,7 @@ for(const study of ['arc','cryo','pyro','breacher','pyro-low','arc-low','mixed',
    d.grantBoons([...boons[rig],'weapon-'+forms[weapon][rig]]);
    if(weapon==='rocket')g.player.y+=76;
    g.switchWeapon(weapon);d.step(350);
-   for(const [x,y] of [[320,326],[245,306],[390,304],[301,249],[361,235],[193,252],[461,256],[324,170]])d.spawn(y>305?'crawler':'brute',x,y);
+   for(const [x,y] of [[1060,686],[985,666],[1130,664],[1041,609],[1101,595],[933,612],[1201,616],[1064,530]])d.spawn(y>665?'crawler':'brute',x,y);
    d.refresh();
    if(rig==='mixed'){d.setInput({y:-1});g.abilities.setIntent(0,-1);g.useAbility('dash');}
    else if((!branch||branch==='low')&&(rig==='arc'||rig==='cryo'))g.useAbility('tactical');
@@ -3744,7 +3744,7 @@ for (const kind of ['fire','ice','ice-wall','arc','arc-infinite-low','fire-reduc
         await d.prepare();
       }else await d.gotoRoom('awakening-bay',{seed:1729});
       d.invulnerable(true);
-      const x=infinite?g.player.x:wall?610:264, y=infinite?g.player.y:wall?503:447;
+      const x=infinite?g.player.x:wall?1060:900, y=infinite?g.player.y:wall?800:700;
       Object.assign(g.player,{x,y,angle,vx:0,vy:0});
       d.setInput({x:0,y:0,fire:false,angle,autoAim:false});
       g.switchWeapon('shotgun');

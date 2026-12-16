@@ -38,7 +38,7 @@ async function stageDeath(kind){
 async function stagePod(phase){
   const d=window.__containmentDebug,g=d.game;
   await d.gotoRoom('awakening-bay',{rig:'cryo'});
-  const point=[{x:320,y:280},{x:350,y:260},{x:290,y:230}].find(p=>d.canStand(p.x,p.y,24));
+  const point=[{x:620,y:600},{x:440,y:610},{x:700,y:650}].find(p=>d.canStand(p.x,p.y,24));
   if(!point||!g.enemies.spawn('crawler',point.x,point.y,false,{pod:true}).spawned)throw Error('Pod staging failed');
   d.invulnerable(true);
   d.step(phase==='sealed'?50:phase==='swelling'?1500:2050);
@@ -55,13 +55,13 @@ async function stageMastery(rig){
   await d.gotoRoom('awakening-bay',{rig:rig==='resisted'?'cryo':rig});
   d.invulnerable(true);
   g.skipStory();
-  Object.assign(g.player,{x:320,y:440,angle:-Math.PI/2});
+  Object.assign(g.player,{x:1060,y:800,angle:-Math.PI/2});
   if(rig==='cryo'||rig==='breacher'){
-    g.setAimPoint({x:320,y:345});
+    g.setAimPoint({x:1060,y:705});
     if(!g.useAbility('power'))throw Error('Mastery wall placement failed');
     d.step(170);
   }
-  const [x,y]=rig==='breacher'?[365,423]:rig==='cryo'?[320,309]:[320,310];
+  const [x,y]=rig==='breacher'?[1105,783]:rig==='cryo'?[1060,669]:[1060,670];
   const spawned=g.enemies.spawn('brute',x,y,false,{controlResistant:rig==='resisted',priority:rig==='resisted'});
   if(!spawned.spawned)throw Error('Mastery target unavailable');
   if(rig==='breacher')g.player.angle=0;

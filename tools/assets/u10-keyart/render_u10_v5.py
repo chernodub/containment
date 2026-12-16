@@ -864,7 +864,7 @@ def build_ending_scene(out_dir, preview=False):
         (3.80, 0.55, -20),
     ]):
         before = set(bpy.data.objects)
-        bpy.ops.import_scene.gltf(filepath=str(ROOT / 'public/assets/awakening/released-berth/released-berth.glb'))
+        bpy.ops.import_scene.gltf(filepath=str(ROOT / 'tools/assets/u10-keyart/released-berth.glb'))
         berth_objs = [o for o in bpy.data.objects if o not in before]
         hide_gltf_helpers()
         grp = bpy.data.objects.new(f'CryoBerth_{idx}', None)

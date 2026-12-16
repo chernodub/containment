@@ -28,7 +28,6 @@ const profiles:Record<ShipEnvironment,Profile> = {
   reactor:{pitch:7.4,height:1.38,spine:.27,width:.44,idea:'segmented heat deck / massive thermal buttresses'},
 };
 const narratives:Record<string,string> = {
-  'awakening-bay':'abandoned-emergency-release-tools',
   'passenger-vault':'occupied-life-support-service-index',
   'residential-gallery':'arrival-abandoned',
   'communal-atrium':'garden-arrival-trays-left-unpacked',
@@ -222,10 +221,7 @@ export function addConstructionLanguage(
     }else if(environment==='cryogenics'){
       box(m.dark,cx,roof+.07,cz,size*2,.14,size*1.4,.08);
       box(m.paint,cx+size*.12,roof+.16,cz,size*1.50,.055,size*.9,.08);
-      if(id==='awakening-bay'){
-        box(m.steel,cx-size*.55,roof+.21,cz,size*.16,.05,size*.84,.36);
-        box(m.dark,cx+size*.52,roof+.22,cz-size*.18,size*.34,.09,size*.34,-.20);
-      }else for(let pod=0;pod<5;pod++)box(pod===3?m.dark:m.signal,cx-size*.58+pod*size*.29,roof+.20,cz,size*.13,.025,size*.23);
+      for(let pod=0;pod<5;pod++)box(pod===3?m.dark:m.signal,cx-size*.58+pod*size*.29,roof+.20,cz,size*.13,.025,size*.23);
     }else if(environment==='security'){
       box(m.dark,cx,roof+.08,cz,size*2,.16,size*1.5,.10);
       for(let socket=0;socket<3;socket++){box(m.paint,cx-size*.59+socket*size*.60,roof+.18,cz,size*.43,.06,size*1.12,.10);box(m.dark,cx-size*.59+socket*size*.60,roof+.22,cz,size*.26,.035,size*.82,.10);}
