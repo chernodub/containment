@@ -26,6 +26,12 @@ export type BodyPlan = Readonly<{
   parts: readonly PartSpec[];
   /** Second beat: this part stays up after the legs have gone. */
   hang?: {part: string; until: number};
+  /** Top and bottom of the trunk. A corpse never rests with this line upright. */
+  trunk?: readonly [string, string];
+  /** Least upward speed of a launch, m/s. */
+  hop: number;
+  /** Share of the launch height returned by the first landing. */
+  rebound: number;
   /** Share of muscle tone spent in the legs. */
   legTone: number;
   /** Knees fold inward once the animal is dead, in radians past the death pose. */
@@ -53,7 +59,7 @@ const PLANS: Record<string, BodyPlan> = {
       {bone: 'tail', parent: 'chest', role: 'spine', swing: .5, twist: .3},
       ...[0, 5, 1, 4, 2, 3].flatMap(i => limb(`leg${i}_upper`, 'chest', `leg${i}_lower`, {leg: true, swing: 1.1})),
     ],
-    legTone: 2, curl: .55, tumble: 10, loft: 1.15, settle: .8, maxSpeed: 11, maxSpin: 17,
+    hop: 2.6, rebound: .075, legTone: 2, curl: .55, tumble: 10, loft: 1.5, settle: .8, maxSpeed: 11, maxSpin: 17,
   },
   stalker: {
     parts: [
@@ -67,7 +73,7 @@ const PLANS: Record<string, BodyPlan> = {
         ...limb(`leg_front_up${s}`, 'torso', `leg_front_mid${s}`, {leg: true, hull: true}),
       ]),
     ],
-    legTone: 2.4, curl: .4, tumble: 6.5, loft: 1.1, settle: .85, maxSpeed: 10, maxSpin: 14,
+    trunk: ['neck_lo', 'torso'], hop: 2.6, rebound: .06, legTone: 2.4, curl: .4, tumble: 6.5, loft: 1.3, settle: .85, maxSpeed: 10, maxSpin: 14,
   },
   spitter: {
     parts: [
@@ -80,7 +86,7 @@ const PLANS: Record<string, BodyPlan> = {
         ...limb(`leg_b${s}`, 'bum', `leg_b4${s}`, {leg: true, hull: true, swing: .75}),
       ]),
     ],
-    legTone: 1.8, curl: .4, tumble: 5, loft: 1, settle: .85, maxSpeed: 9, maxSpin: 10,
+    trunk: ['head', 'bum'], hop: 2.6, rebound: .05, legTone: 1.8, curl: .4, tumble: 5, loft: 1.2, settle: .85, maxSpeed: 9, maxSpin: 10,
   },
   carrier: {
     parts: [
@@ -96,7 +102,7 @@ const PLANS: Record<string, BodyPlan> = {
         ...limb(`leg_back${s}`, 'body002', `leg_back002${s}`, {leg: true, hull: true, swing: 1.15, twist: .6}),
       ]),
     ],
-    legTone: .4, curl: .5, tumble: 4, loft: .95, settle: .64, maxSpeed: 8, maxSpin: 7,
+    trunk: ['head', 'body002'], hop: 3.1, rebound: 0, legTone: .34, curl: .5, tumble: 4, loft: .95, settle: .64, maxSpeed: 8, maxSpin: 7,
   },
   brute: {
     parts: [
@@ -106,7 +112,7 @@ const PLANS: Record<string, BodyPlan> = {
       ...sides(s => limb(`shoulder${s}`, 'chest', `forearm${s}`, {hull: true, swing: .8, twist: .35}), ['l', 'r']),
       ...sides(s => limb(`legback${s}`, 'tail', `footback${s}`, {leg: true, hull: true, swing: .7, twist: .3}), ['l', 'r']),
     ],
-    hang: {part: 'chest', until: .8}, legTone: .2,
+    hang: {part: 'chest', until: .56}, trunk: ['neck', 'tail'], hop: 3.5, rebound: 0, legTone: .3,
     curl: .5, tumble: 4.6, loft: .85, settle: .64, maxSpeed: 8, maxSpin: 5.5,
   },
   marine: {
@@ -120,7 +126,7 @@ const PLANS: Record<string, BodyPlan> = {
         {bone: `ankle${s}`, parent: `shin${s}`, role: 'lower', swing: .4, twist: .2, hull: true} as PartSpec,
       ]),
     ],
-    legTone: .75, curl: 0, tumble: 3.4, loft: .85, settle: .9, maxSpeed: 9, maxSpin: 10,
+    trunk: ['head', 'hips'], hop: 2.6, rebound: 0, legTone: .75, curl: 0, tumble: 3.4, loft: .85, settle: .9, maxSpeed: 9, maxSpin: 10,
   },
 };
 

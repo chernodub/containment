@@ -76,12 +76,14 @@ type Part={
  vx:number;vy:number;vz:number;wx:number;wy:number;wz:number;quietUntil:number;probed:number;
 };
 type PoseNode={node:T.Object3D;part:Part|undefined};
-type Support={part:Part;at:T.Vector3;force:number;until:number;damping:number};
+type Support={leg?:Part;part:Part;at:T.Vector3;force:number;until:number;damping:number};
 type Carriage={flying:boolean;seen:boolean;seconds:number;vx:number;vz:number;x:number;z:number;nx:number;nz:number;moved:boolean;idle:number};
 type RagdollRecord={
  id:number;family:string;model:ActorModel;cue:DeathCue;plan:BodyPlan;kind:BodyClass;kg:number;
  parts:Part[];core?:Part;hierarchy:PoseNode[];joints:ImpulseJoint[];supports:Support[];carriage?:Carriage;poses:BonePose[];
  age:number;clock:number;pulse:number;energy:number;landed:number;sink:number;held:number;damping:number;still:number;first:boolean;welded:boolean;whole:boolean;sunk:number;pending?:DeathFlight;
+ /** Highest the trunk has been, whether the one rebound is spent, and where the body leans once its arms go. */
+ peak:number;bounced:boolean;lean:T.Vector2;trunk?:readonly [Part,Part];
  quiet:number;
  settled:boolean;falling:boolean;piled:boolean;proxy?:Collider;fallSpeed:number;lowestY?:number;
  coreHeight:number;support:T.Vector3;supportLift:number;rootPosition:T.Vector3;anchor:T.Vector3;anchorOffset:T.Vector2;
@@ -283,7 +285,7 @@ export class DeathRagdolls {
  }
  private blank(id:number,model:ActorModel,family:string,cue:DeathCue,poses:BonePose[],rootPosition:T.Vector3):RagdollRecord{
   const kind=bodyClass(family);
-  return {id,family,model,cue,plan:bodyPlan(family),kind,kg:kind.kg,parts:[],hierarchy:[],joints:[],supports:[],poses,age:0,clock:0,pulse:0,energy:0,landed:-1,sink:0,held:0,damping:0,still:0,first:false,welded:false,whole:cue!=='frost',sunk:0,quiet:0,
+  return {id,family,model,cue,plan:bodyPlan(family),kind,kg:kind.kg,parts:[],hierarchy:[],joints:[],supports:[],poses,age:0,clock:0,pulse:0,energy:0,landed:-1,sink:0,held:0,damping:0,still:0,first:false,welded:false,whole:cue!=='frost',sunk:0,quiet:0,peak:0,bounced:false,lean:new T.Vector2(),
    settled:false,falling:false,piled:false,fallSpeed:0,coreHeight:0,support:new T.Vector3(),supportLift:.25,rootPosition,anchor:rootPosition.clone(),anchorOffset:new T.Vector2()};
  }
  /** Frost breaks along its own rigid islands. Everything else follows the plan. */
@@ -373,6 +375,7 @@ export class DeathRagdolls {
    if(!brace)this.relax(r,part);
   });
   const byBone=new Map(r.parts.map(p=>[p.bone as T.Object3D,p]));
+  const ends=r.plan.trunk?.map(name=>byName.get(name));r.trunk=r.whole&&ends?.[0]&&ends[1]?[ends[0],ends[1]]:undefined;
   r.hierarchy=[];model.root.traverse(node=>{if(node!==model.root)r.hierarchy.push({node,part:byBone.get(node)});});
   const first=r.parts[0].at;
   r.anchor.set(r.anchor.x,first.y,r.anchor.z);r.anchorOffset.set(r.anchor.x-first.x,r.anchor.z-first.z);
@@ -462,7 +465,7 @@ export class DeathRagdolls {
   const held=hang?carried*.62:0,each=(carried-held)*BODY_GRAVITY/legs.length;
   legs.forEach((leg,i)=>{
    const until=tone*plan.legTone*(legs.length>1?(.12+.88*i/(legs.length-1)):1);
-   r.supports.push({part:leg.parent??core,at:leg.anchor.clone(),force:each,until,damping:0});
+   r.supports.push({leg,part:leg.parent??core,at:leg.anchor.clone(),force:each,until,damping:0});
    leg.release=until;for(const part of r.parts)if(part.parent===leg)part.release=until;
   });
   if(hang&&plan.hang){
@@ -514,6 +517,12 @@ export class DeathRagdolls {
    to.body.applyImpulseAtPoint({x:dx*rest,y:0,z:dz*rest},{x:to.at.x+cc.x,y:to.at.y+cc.y+to.shape.radius*.3,z:to.at.z+cc.z},true);
   }
   for(const part of r.parts)this.readVelocity(part);
+  r.lean.set(dx,dz);
+  if(r.plan.hang&&r.trunk){
+   // It pitches onto its chest and rolls over the shoulder that was hit.
+   const [top,base]=r.trunk,fx=top.at.x-base.at.x,fz=top.at.z-base.at.z,size=Math.hypot(fx,fz)||1,side=-fz*dx+fx*dz>=0?1:-1;
+   r.lean.set(fx/size*.62-fz/size*side*.78,fz/size*.62+fx/size*side*.78);
+  }
   if(r.supports.length){
    // Legs on the side that took the shot are the first to go.
    const legs=r.supports.filter(s=>!s.damping),times=legs.map(s=>s.until).sort((a,b)=>a-b);
@@ -535,7 +544,7 @@ export class DeathRagdolls {
   const seconds=Math.max(.05,flight.seconds*plan.loft),core=r.core!;
   let low=Infinity;for(let i=1;i<core.cloud.length;i+=3)low=Math.min(low,core.cloud[i]);
   const drop=core.at.y+low-r.rootPosition.y;
-  const rise=T.MathUtils.clamp((-Math.max(0,drop)/seconds+BODY_GRAVITY*seconds/2)*(this.reduced?.45:1),2.4*calm,8);
+  const rise=T.MathUtils.clamp((-Math.max(0,drop)/seconds+BODY_GRAVITY*seconds/2)*(this.reduced?.45:1),plan.hop*calm,8);
   const force=T.MathUtils.clamp(speed/24,.5,1),tumble=plan.tumble*force*calm*(this.reduced?.3:1);
   // Top over bottom, away from the blow, with a twist that differs per body.
   const yaw=((Math.imul(r.id|0,0x9e3779b1)>>>0)/4294967296-.5)*tumble*.8;
@@ -547,6 +556,7 @@ export class DeathRagdolls {
    part.vx=yaw*rz-oz*ry-dx*trail;part.vy=rise+oz*rx-ox*rz-trail*.3;part.vz=ox*ry-yaw*rx-dz*trail;
    this.writeLinear(part);this.writeAngular(part);
   }
+  r.lean.set(dx,dz);r.peak=core.at.y;r.bounced=false;
   const old=r.carriage;
   r.carriage={flying:true,seen:true,seconds:flight.seconds,vx:flight.vx,vz:flight.vz,x:old?.x??r.anchor.x,z:old?.z??r.anchor.z,nx:old?.nx??r.anchor.x,nz:old?.nz??r.anchor.z,moved:old?.moved??false,idle:0};
   this.measureEnergy(r);
@@ -573,7 +583,9 @@ export class DeathRagdolls {
   ride.flying=false;ride.idle=0;
   // The native arc either ran out, or a wall cut it short.
   const cut=ride.seconds>.045,speed=Math.hypot(ride.vx,ride.vz);
-  const kept=speed?(cut?Math.min(5.5,speed*.24):Math.min(6,speed*.34))/speed:0;
+  // Still off the deck, it drifts on for the rest of its fall.
+  const aloft=(r.lowestY??0)>r.rootPosition.y+.1;
+  const kept=speed?(cut?Math.min(5.5,speed*.24):Math.min(aloft?7.5:6,speed*(aloft?.5:.34)))/speed:0;
   for(const part of r.parts){part.vx+=ride.vx*kept;part.vz+=ride.vz*kept;this.writeLinear(part);}
   if(!r.whole)this.shatter(r);
   this.measureEnergy(r);
@@ -847,7 +859,12 @@ export class DeathRagdolls {
   }
   if(r.supports.length){
    for(const support of r.supports){
-    const left=support.until-r.clock;if(left<=0)continue;
+    const left=support.until-r.clock;
+    if(left<=0){
+     // Straight legs would go on standing as dead props. Fold them out once.
+     if(support.leg&&r.kg>150)this.splay(support.leg,support.part,r.kg>300?5:3.4);
+     support.leg=undefined;continue;
+    }
     const {part}=support,fade=Math.min(1,left/.05);
     // Failing muscle gives way faster and faster rather than letting go at once.
    const spent=1-left/Math.max(.01,support.until),hold=support.damping?.9-.12*spent:.82-.5*spent*spent;
@@ -858,8 +875,9 @@ export class DeathRagdolls {
     this.lift3.y=force;
     part.body.applyImpulseAtPoint(this.lift3,this.point,true);
    }
-   if(r.supports.every(support=>support.until<=r.clock))r.supports.length=0;
+   if(r.supports.every(support=>support.until<=r.clock)){r.supports.length=0;if(r.plan.hang)this.collapse(r);}
   }
+  if(!r.supports.length&&!r.pending&&!ride?.flying&&(r.landed>=0||r.clock>.35)&&r.age<3)this.topple(r,dt);
   for(const p of r.parts)if(p.deep>.015){
    const rise=Math.min(2.4,(p.deep-.015)*24);
    if(p.vy>=rise)continue;
@@ -877,6 +895,43 @@ export class DeathRagdolls {
     });
     r.energy+=r.kg*.5;
    }
+  }
+ }
+ private splay(p:Part,body:Part,rate:number){
+  const speed=rate*(this.reduced?.5:1),ox=p.at.x+p.shape.center.x-body.at.x-body.shape.center.x,oz=p.at.z+p.shape.center.z-body.at.z-body.shape.center.z,far=Math.hypot(ox,oz)||1;
+  // Swing the foot away from the trunk: up x out, seen from a hanging limb.
+  p.wx-=oz/far*speed;p.wz+=ox/far*speed;this.writeAngular(p);
+ }
+ /** The arms let go. They fold out from under the chest, which goes down over
+  * the side that failed first. */
+ private collapse(r:RagdollRecord){
+  const calm=this.reduced?.5:1,{x,y}=r.lean,core=r.core!;
+  for(const p of r.parts){
+   const limb=p.role==='upper'||p.role==='lower';
+   // Elbows out: an arm left standing would hold the whole wall up.
+   if(p.role==='upper'&&p.parent===core)this.splay(p,core,6.5);
+   else if(!limb){p.wx+=y*1.5*calm;p.wz-=x*1.5*calm;}
+   p.vy-=.5;p.vx+=x*.35*calm;p.vz+=y*.35*calm;
+   this.writeLinear(p);this.writeAngular(p);
+  }
+  this.measureEnergy(r);
+ }
+ /** A trunk that comes to rest upright is a puppet. Tip it over the way it
+  * already leans until it lies down. */
+ private topple(r:RagdollRecord,dt:number){
+  const trunk=r.trunk;if(!trunk||r.welded)return;
+  const [top,base]=trunk,dx=top.at.x-base.at.x,dy=top.at.y+top.shape.center.y*.5-base.at.y,dz=top.at.z-base.at.z,length=Math.hypot(dx,dy,dz)||1,rise=dy/length;
+  if(rise<.28)return;
+  let lx=r.lean.x,lz=r.lean.y;const flat=Math.hypot(dx,dz);
+  if(flat>.12){lx=lx*.6+dx/flat;lz=lz*.6+dz/flat;}
+  const size=Math.hypot(lx,lz)||1,turn=Math.min(1,(rise-.28)*2.2)*16*dt;
+  for(const p of r.parts)if(p.role!=='upper'&&p.role!=='lower'){
+   const wx=lz/size*turn,wz=-lx/size*turn;
+   r.energy+=p.inertia*(Math.abs(p.wx*wx+p.wz*wz)+turn*turn);
+   p.wx+=wx;p.wz+=wz;
+   const push=(p.at.y-base.at.y)*turn*.6;
+   p.vx+=lx/size*push;p.vz+=lz/size*push;r.energy+=p.mass*push*(Math.abs(p.vx)+Math.abs(p.vz)+push);
+   this.writeLinear(p);this.writeAngular(p);
   }
  }
  private readonly lift3={x:0,y:0,z:0};
@@ -916,8 +971,9 @@ export class DeathRagdolls {
    }
    this.measureEnergy(r);
   }else r.energy=energy;
+  if(flying)r.peak=Math.max(r.peak,core.at.y);
   if(flying||r.supports.length||r.pending)return;
-  r.sink=Math.max(r.sink*Math.exp(-dt*9),-core.vy);
+  r.sink=Math.max(r.sink*Math.exp(-dt*9),-core.vy);if(r.landed<0)r.peak=Math.max(r.peak,core.at.y);
   if(r.landed<0){
    // Some bodies come down on folded limbs and the core never meets the deck.
    r.held=core.vy>-.45&&sinking>-.9&&r.clock>.1?r.held+dt:0;
@@ -994,6 +1050,7 @@ export class DeathRagdolls {
   const first=main&&deck&&!r.first&&!r.pending&&closing>=(r.carriage?.flying?1.4:.35);
   if(!first&&(r.clock<p.quietUntil||closing<(main?.8:1.6)||jolt<.5))return;
   if(first)r.first=true;
+  if(main&&deck&&closing>1.6)this.rebound(r,closing);
   p.quietUntil=r.clock+CONTACT_GAP;
   if(!this.onContact||this.emitted>=MAX_CONTACTS&&!first)return;
   this.emitted++;
@@ -1003,6 +1060,17 @@ export class DeathRagdolls {
   const tx=px+closing*nx+(ride?.vx??0),ty=py+closing*ny,tz=pz+closing*nz+(ride?.vz??0);
   e.slide=Math.hypot(tx,ty,tz);e.first=first;
   this.onContact(e);
+ }
+ /** Limbs soak up a landing that a real body would return. Give a light one
+  * back its small, single bounce, never more than it came down with. */
+ private rebound(r:RagdollRecord,closing:number){
+  const share=r.plan.rebound;
+  if(!share||r.bounced||this.reduced||!r.whole||r.welded||r.peak<=0)return;
+  r.bounced=true;
+  const height=Math.max(0,r.peak-r.core!.at.y)*share,speed=Math.min(closing*.4,Math.sqrt(2*BODY_GRAVITY*height));
+  if(speed<.7)return;
+  for(const p of r.parts){p.vy=Math.max(p.vy,0)+speed*(p.role==='lower'?.8:1);this.writeLinear(p);}
+  r.landed=-1;r.held=0;r.energy+=r.kg*speed*speed*.5;
  }
  private fall(r:RagdollRecord,dt:number){
   r.fallSpeed-=BODY_GRAVITY*dt;let dy=r.fallSpeed*dt;
