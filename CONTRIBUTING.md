@@ -33,6 +33,7 @@ This repository uses a partial, sparse checkout that excludes legacy evidence di
   - `art/warden-pauldrons`
   - `docs/contributing-guide`
   - `chore/cleanup-scripts`
+- **Use a Git worktree when the directory has active changes**: every new feature should be developed in a separate `git worktree` off `origin/main` (for example, `git worktree add -b feat/<slug> <path> origin/main`) whenever the current checkout already has active changes, so in-progress work stays isolated and untouched.
 - Keep PRs focused and open them against `main` using the repository pull request template. Both the PR title and every commit in the PR must pass Conventional Commits validation in CI (`.github/workflows/verify.yml`).
 
 ## Commit Convention (Conventional Commits)
