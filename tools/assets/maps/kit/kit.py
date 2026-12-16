@@ -169,7 +169,14 @@ class Kit:
         objects = []
         for group in sorted(self.groups):
             pivot = self.pivots.get(group, Matrix.Identity(4))
-            objects.append(self._object(group, self._mesh(group, self.groups[group], mats, pivot.inverted()), pivot))
+            obj = self._object(group, self._mesh(group, self.groups[group], mats, pivot.inverted()), pivot)
+            objects.append(obj)
+            if group in self.pivots:
+                # Packing moves and scales the mesh itself, so the game turns an empty parent instead.
+                parent = self._object(group, None, pivot)
+                obj.name, parent.name = group + "-mesh", group
+                obj.matrix_world = Matrix.Identity(4)
+                obj.parent = parent
         meshes = {}
         for i, (name, m) in enumerate(self.instances):
             if name not in self.prototypes:

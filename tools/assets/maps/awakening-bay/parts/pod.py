@@ -484,16 +484,23 @@ def harness(kit, pad):
     kit.plate(rect(.15, .05, .015), .05, finish="petrol", at=(-.36, .10, float(pad.z([(-.36, .10)])[0]) - .02), turn=(0, 14, 10), wear=0)
 
 
-def tape(kit, o):
-    """One strip of white cloth tape over the flange at the right shoulder. Its outer end has let go."""
+def tape(kit, o, torn):
+    """One strip of white cloth tape held the lid down at the right shoulder. Opening the pod tore it in two.
+
+    `torn` lists (distance outward from the edge, height) along the strip, with the side it shows.
+    """
     side = o.ring(0)
     k = int(np.argmin(np.linalg.norm(side[:, :2] - [.60, 1.09], axis=1)))
     step = shapes._unit(side[(k + 1) % o.n] - side[k - 1])
-    out = np.array([step[1], -step[0], 0])
-    out = shapes._unit(out + step * .28)  # slightly crooked
-    line = [side[k] + out * d + [0, 0, z] for d, z in ((-.115, .233), (-.06, .235), (.0, .236), (.06, .25), (.12, .29), (.17, .35))]
-    ups = [(0, 0, 1)] * 3 + [tuple(np.array([0, 0, 1]) - out * k) for k in (.3, .6, .8)]
-    kit.add(ribbon(line, .075, .012, ups, 2), "tape", wear=0)
+    out = shapes._unit(np.array([step[1], -step[0], 0]) + step * .28)  # slightly crooked
+    line = [side[k] + out * d + [0, 0, z] for d, z, _, _ in torn]
+    kit.add(ribbon(line, .115, .014, [out * u + np.array([0, 0, v]) for _, _, u, v in torn], 2), "tape", wear=0)
+
+
+# Flat over the pod's flange, the torn end hanging down its side.
+TAPE_POD = ((-.115, .235, 0, 1), (-.06, .237, 0, 1), (-.01, .238, .2, 1), (.018, .21, 1, .5), (.028, .13, 1, 0), (.05, .05, 1, .1))
+# Round the lid's free edge and loose across its dark lining.
+TAPE_LID = ((.012, .33, 1, 0), (.014, .27, 1, -.3), (-.03, .226, 0, -1), (-.10, .22, 0, -1), (-.17, .27, 0, -1), (-.26, .31, 0, -1), (-.36, .30, .2, -1))
 
 
 def hoses(kit):
@@ -528,10 +535,11 @@ def open_pod(kit):
         pad, inside = liner(kit)
         harness(kit, pad)
         strut(kit)
-        tape(kit, o)
+        tape(kit, o, TAPE_POD)
         icicles(kit, rings)
         with kit.placed(lid_matrix()):
             lid(kit, Outlines(48))
+            tape(kit, o, TAPE_LID)
         # Cold air pools in the foot and spills over the flange there.
         foot = lambda p: np.clip((-.62 - p[:, 1]) / .55, 0, 1)
         surface.frost([p for p in body if p.finish == "ceramic"], mask=local(kit, lambda p: foot(p) * .95), up_bias=.3, amount=.85)

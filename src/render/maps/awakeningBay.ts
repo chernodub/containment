@@ -3,6 +3,8 @@ import type {MapBuilder,MapLight} from './contract';
 import {block,clay,greybox,type Box} from './greybox';
 import {lightCeiling} from './light';
 import {loadMapModel,type TintCopy} from './model';
+import {slidingDoor} from './door';
+import {coldVapour} from './vapour';
 
 /**
  * Cold light falls almost straight down through the hoist shaft in the ceiling.
@@ -32,7 +34,15 @@ export const awakeningBay:MapBuilder=plan=>{
  const frame=clay(0xc3ccd2),steel=clay(0x6f7a83),pod=clay(0x93a7b4),ice=clay(0x9fe4ff,1.1),warm=clay(0xffb066,2.2),cut=clay(0x1b1014),cloth=clay(0xb9b3a4),soft=clay(0x8a7c6c);
  // Recovery has its own floor, so the two halves read as two places.
  block(root,soft,[[33.4,.004,18.3,13.2,.02,33.9]]);
- const ready=loadMapModel(plan.id,sleeper).then(model=>{root.add(model);});
+ let exit:ReturnType<typeof slidingDoor>|undefined;
+ const ready=loadMapModel(plan.id,sleeper).then(model=>{root.add(model);exit=slidingDoor(model);});
+ // The open pod pours cold: part of it sinks into the well, the rest creeps over the kerb to the soldier's feet.
+ const vapour=coldVapour([
+  {from:[16.56,.8,15.9],width:.8,to:[15.2,.14,20],count:14,seconds:11},
+  {from:[16.56,.8,15.9],width:.8,to:[17.9,.14,19.8],count:14,seconds:10},
+  {from:[16.56,.5,15.3],width:1.2,to:[16.5,-6,14.6],count:12,seconds:7},
+ ],0x9fd0ee,.3);
+ root.add(vapour.mesh);
  // Five cradles made ready for pods that never came: low saddles, hoses coiled,
  // a folded blanket on each shelf.
  for(let i=0;i<5;i++){
@@ -63,7 +73,11 @@ export const awakeningBay:MapBuilder=plan=>{
    {x:16.6,y:4.2,z:16.6,color:0xbfe9ff,power:130,distance:6.9},
    {x:17.1,y:-4.5,z:12.8,color:0x4fa8e8,power:26,distance:10},
   ],
-  update({exitOpen}){leaf.position.y=exitOpen?2.9:0;},
-  dispose(){},
+  update({time,dt,exitOpen,reducedMotion}){
+   exit?.update(dt,exitOpen,reducedMotion);
+   leaf.position.y=exitOpen?2.9:0;
+   if(!reducedMotion)vapour.update(time);
+  },
+  dispose(){vapour.dispose();},
  };
 };

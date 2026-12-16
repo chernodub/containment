@@ -13,7 +13,7 @@ export const AWAKENING_BAY=defineMap({
   [240,90],[860,90],
   // Recovery hall: wider, and longer at both ends.
   [860,40],[930,40],[930,10],[1110,10],[1110,40],[1280,40],
-  // Recess for the nurses' station.
+  // Recess for the reclining chairs.
   [1280,380],[1330,380],[1330,640],[1280,640],
   [1280,1130],[860,1130],
   [860,1060],[270,1060],[50,840],
@@ -28,7 +28,10 @@ export const AWAKENING_BAY=defineMap({
   // The gantry's legs, parked on their rails at both ends of the well.
   [274,398,30,122],[790,398,30,122],
   [10,360,55,250],
+  // Reclining chairs in their recess.
   [1268,380,62,260],
+  // Nurses' counter beside the exit, with the doctor's lamp on it.
+  [864,40,62,26],
   // Parallel bars where passengers learn to walk again.
   [1215,890,65,190],
  ],

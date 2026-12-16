@@ -3,7 +3,7 @@
 # name: (material, color, worn edge color)
 FINISHES = {
     "ceramic": ("paint", 0xC4CACC, 0x59636A),   # pale enamel on frames and pod shells
-    "petrol": ("paint", 0x2C4654, 0x8996A0),    # machine housings
+    "petrol": ("paint", 0x385465, 0x8996A0),    # machine housings
     "primer": ("paint", 0x59646A, 0x98A2A8),    # plain structure nobody polishes
     "steel": ("metal", 0x8B9298, 0xBFC6CA),
     "dark": ("metal", 0x3A4146, 0x7F888D),
@@ -14,9 +14,16 @@ FINISHES = {
     "cloth": ("soft", 0xB7AE9E, 0xC9C1B3),
     "tape": ("soft", 0xEAE6DA, 0xEAE6DA),
     "frost": ("paint", 0xD3E5EE, 0xE6F2F7),
+    "cream": ("paint", 0xD3C5AE, 0x8F8371),     # the recovery hall is painted warmer than the thaw side
+    "linen": ("soft", 0xD9CFBD, 0xE6DED0),
+    "leather": ("soft", 0x84573B, 0xA9764F),    # chairs people are meant to sit in
+    "cork": ("soft", 0x7E634B, 0x97795D),       # floor for bare feet
+    "hull": ("paint", 0x1B2329, 0x36424A),      # everything past the walls
     "resin": ("metal", 0x2A1418, 0x4A2A2C),     # what the creatures build with, hardened and glossy
     "rim": ("glow", 0xC9EEFF, 0xC9EEFF),        # light inside an open pod
-    "life": ("glow", 0x8FE3FF, 0x8FE3FF),       # a sleeper is alive
+    "dawn": ("glow", 0xC98850, 0xC98850),       # the big lamp that teaches eyes to see again
+    "brood": ("glow", 0x4A0D16, 0x4A0D16),      # deep inside a hatch, barely there
+    "life": ("glow", 0x62D2FF, 0x62D2FF),       # a sleeper is alive
     "amber": ("glow", 0xFFAE45, 0xFFAE45),      # the AI is watching
     "warm": ("glow", 0xFFC27A, 0xFFC27A),
     "ice": ("glass", 0xBFE2F0, 0xBFE2F0),
