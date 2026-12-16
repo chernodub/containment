@@ -28,7 +28,7 @@ import { createArcPresentation } from '../../../src/render/abilities/arc';
 import { createSystemPresentation } from '../../../src/render/abilities/system';
 import { CameraRig } from '../../../src/render/camera/CameraRig';
 import {COMBAT_VIEW_HEIGHT, aimLeadOffset, bossFocusOffset} from '../../../src/render/camera/CombatFraming';
-import { canOccupyExpedition, canTraverseExpedition, hasClearExpeditionShot } from '../../../src/game/world/expeditionGeometry';
+import { airspace, canOccupyExpedition, canTraverseExpedition, hasClearExpeditionShot } from '../../../src/game/world/expeditionGeometry';
 import { describeDraftBuild,modulePickOutcome } from './draft-build';
 import {rankOf, WEAPON_CORES} from '../../../src/game/roguelike/divisions';
 import type { RewardSourceId } from '../../../src/game/roguelike/divisions';
@@ -414,8 +414,8 @@ export function runSimulation(options: SimOptions) {
     let progressSignature = '', lastProgressElapsed = 0;
     let committedToCover=false;
     function snapshot() {
-        const clear = (x: number, y: number, from: {x: number; y: number} = game.player) => canTraverseExpedition(game.geometry, from, { x, y }, weaponCatalog[game.combat.snapshot.weaponId].projectileRadius);
-        const enemies: any[] = game.enemies.snapshot.enemies.filter(e => e.health > 0).map(e => ({ ...e, reserveLeader:!!game.encounter.reserve&&e.priority,interceptionEscort:game.isCrossingEscort?.(e.id)??false,vulnerable:!game.isGuardianReserveEscort?.(e.id)&&!game.isShutterProtected(e.id), clear: clear(e.x, e.y), plasmaClear:canTraverseExpedition(game.geometry,game.player,e,weaponCatalog.plasma.projectileRadius), visible: camera.visible(e.x, e.y), screen:camera.project(e.x,e.y) }));
+        const clear = (x: number, y: number, from: {x: number; y: number} = game.player) => canTraverseExpedition(airspace(game.geometry), from, { x, y }, weaponCatalog[game.combat.snapshot.weaponId].projectileRadius);
+        const enemies: any[] = game.enemies.snapshot.enemies.filter(e => e.health > 0).map(e => ({ ...e, reserveLeader:!!game.encounter.reserve&&e.priority,interceptionEscort:game.isCrossingEscort?.(e.id)??false,vulnerable:!game.isGuardianReserveEscort?.(e.id)&&!game.isShutterProtected(e.id), clear: clear(e.x, e.y), plasmaClear:canTraverseExpedition(airspace(game.geometry),game.player,e,weaponCatalog.plasma.projectileRadius), visible: camera.visible(e.x, e.y), screen:camera.project(e.x,e.y) }));
         for (const t of game.targets().filter(t => t.id < 0 && t.health > 0))
             enemies.push({ ...t, type: 'queen', clear: clear(t.x, t.y), visible: camera.visible(t.x, t.y), screen:camera.project(t.x,t.y), vulnerable: t.id !== -1 || game.boss.snapshot.vulnerable });
         const nearest = [...enemies].sort((a, b) => distance(a, game.player) - distance(b, game.player))[0];

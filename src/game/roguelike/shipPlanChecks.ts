@@ -4,7 +4,7 @@ import {guardianRadius} from '../enemies/bossDefinitions';
 import type {Point,RoomTemplate} from './types';
 import type {ShipPlan,ShipAperture} from './shipArchitecturePlan';
 import {FacilityNavigation} from '../world/FacilityNavigation';
-import {canOccupyExpedition,canTraverseExpedition,type ExpeditionGeometry} from '../world/expeditionGeometry';
+import {canOccupyExpedition,canTraverseExpedition,hatchLanding,type ExpeditionGeometry} from '../world/expeditionGeometry';
 const cross=(a:Point,b:Point,c:Point)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
 export function insidePlanPolygon(p:Point,poly:readonly Point[]):boolean {
  let yes=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){
@@ -143,7 +143,7 @@ export function shipNavigationErrors(g:ExpeditionGeometry):string[]{
   const goal={x,y};if(!canOccupyExpedition(g,goal,16))continue;
   for(const radius of radii){
    for(const b of g.breaches){
-    const p={x:b.x+(b.facing==='east'?56:-56),y:b.y,radius};let arrived=false;
+    const p={...hatchLanding(b),radius};let arrived=false;
     for(let i=0;i<900;i++){
      if(Math.hypot(p.x-x,p.y-y)<=radius+16+8&&canTraverseExpedition(g,p,goal,0)){arrived=true;break;}
      const q=nav.waypoint(p,goal,1)??goal,d=Math.hypot(q.x-p.x,q.y-p.y);if(d<1e-6)break;

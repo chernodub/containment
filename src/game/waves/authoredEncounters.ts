@@ -8,7 +8,8 @@ export type Consequence = 'leader'|'pincer'|'brood';
 export type Cleanup = 'rush'|'withdraw';
 export type BreachPack = Readonly<{
   atMs:number;
-  hatch:0|1|2|3;
+  /** Position in the room's hatch list. */
+  hatch:number;
   crawlers:number;
   lead?:'spitter'|'brute'|'stalker';
 }>;

@@ -4,7 +4,8 @@ import type {AuthoredBeat,BreachPack,EncounterGrammar} from './authoredEncounter
 import type {EncounterOptions,EncounterSpawn} from './EncounterDirector';
 import {FODDER_SPACING_MS} from './swarmTuning';
 
-// Map order is the two northern hatches followed by the two southern ones.
+// Rebuilt maps own their counterattacks in src/game/maps. In the older rooms,
+// hatch order is the two northern hatches followed by the two southern ones.
 // Keep the calls in deck coordinates. A rotation around the centroid would
 // send the flanking packs down a different corridor on each seed.
 const NW=0, NE=1, SW=2, SE=3;
@@ -17,14 +18,6 @@ const attack=(grammar:AuthoredBeat['grammar'],label:string,...packs:BreachPack[]
  * The first push establishes a lane. The next cuts across the player's escape
  * route, with time to turn before the last pack reaches the same crossing. */
 export const COUNTERATTACKS:Readonly<Partial<Record<TemplateId,readonly AuthoredBeat[]>>>={
-  'awakening-bay':[
-    attack('swarm','Sweep the recovery loop',
-      pack(450,SW,3),pack(2900,SE,4),pack(5350,NE,5),pack(7850,SE,4)),
-    attack('crossfire','Use the pods to cut the firing lane',
-      pack(550,NE,3,'spitter'),pack(3000,SE,4),pack(5400,NW,5),pack(7900,SW,4)),
-    attack('pincer','Break through one side of the rush',
-      pack(450,SE,5),pack(2650,NW,5),pack(5200,NE,4),pack(7350,SW,4),pack(8200,SE,4)),
-  ],
   'passenger-vault':[
     attack('interception','Draw the Brute around the pod row',
       pack(500,NE,3,'brute'),pack(2650,SE,5),pack(4850,SW,5),pack(7200,NE,5)),

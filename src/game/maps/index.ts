@@ -1,0 +1,35 @@
+import type {RoomTemplate,TemplateId} from '../roguelike/types';
+import type {ShipPlan} from '../roguelike/shipArchitecturePlan';
+import type {StoryTemplateId} from '../roguelike/storyRooms';
+import type {MapPlan} from './contract';
+import {AWAKENING_BAY} from './awakeningBay';
+
+/** Maps rebuilt on the map contract. Rooms missing here still use the older ship plans. */
+const MAPS:Readonly<Partial<Record<TemplateId,MapPlan>>>=Object.freeze({
+ 'awakening-bay':AWAKENING_BAY,
+});
+
+export const mapPlan=(id:TemplateId):MapPlan|undefined=>MAPS[id];
+
+type Topology=Omit<RoomTemplate,'id'|'name'|'incidentObstacles'>;
+
+/** The layout half of a room template. `name` stays with the story route. */
+function topology(map:MapPlan):Topology{
+ return Object.freeze({
+  width:map.width,height:map.height,boundary:map.boundary,pits:map.pits,
+  spawn:map.spawn,exit:map.exit,obstacles:map.solids,
+  breaches:Object.freeze(map.hatches.map(({x,y,faces})=>Object.freeze({x,y,facing:faces}))),
+ });
+}
+
+/** Rebuilt maps in the shape that shared tools for the older rooms still read. */
+export const MAP_SHIP_PLANS=Object.freeze(Object.fromEntries(Object.values(MAPS).map(map=>[map.id,Object.freeze({
+ topology:topology(map),
+ arena:map.arena,
+ spaces:map.places.map(({name,x,y,width,height})=>({
+  name,anchor:{x:x+width/2,y:y+height/2},
+  outline:[{x,y},{x:x+width,y},{x:x+width,y:y+height},{x,y:y+height}],
+ })),
+ openings:[],bays:[],
+ breachFeatures:map.hatches.map(({name,x,y})=>({name,at:{x,y}})),
+} satisfies ShipPlan)]))) as Readonly<Partial<Record<StoryTemplateId,ShipPlan>>>;

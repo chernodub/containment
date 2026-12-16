@@ -3,6 +3,7 @@ import {SHIP_ACT2_PLANS} from './shipArchitectureAct2';
 import {SHIP_ACT3_PLANS} from './shipArchitectureAct3';
 import {SHIP_ACT4_PLANS} from './shipArchitectureAct4';
 import {SHIP_STANDARD_PLANS} from './shipArchitectureStandards';
+import {MAP_SHIP_PLANS} from '../maps';
 import type {StoryTemplateId} from './storyRooms';
 import type {ShipPlan,ShipRoomTopology} from './shipArchitecturePlan';
 
@@ -13,6 +14,7 @@ export const SHIP_ARCHITECTURE_PLANS=Object.freeze({
  ...SHIP_ACT2_PLANS,
  ...SHIP_ACT3_PLANS,
  ...SHIP_ACT4_PLANS,
+ ...MAP_SHIP_PLANS,
 } satisfies Record<StoryTemplateId,ShipPlan>);
 
 export const SHIP_ARCHITECTURE_LAYOUTS=Object.freeze(

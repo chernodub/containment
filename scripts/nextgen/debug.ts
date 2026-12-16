@@ -24,7 +24,7 @@ import {generateRun,isValidRunState} from '../../src/game/roguelike/run';
 import {restoreExpedition,completeExpeditionRoom,expeditionRewardOffers,expeditionRewardSource,expeditionDealtSignal,expeditionHazardOptions,expeditionHazardKind,expeditionHazardWager} from '../../src/game/roguelike/expedition';
 import {serializeCheckpoint,parseCheckpoint} from '../../src/game/roguelike/checkpoints';
 import {addMutation,isValidBuildState} from '../../src/game/roguelike/builds';
-import {canOccupyExpedition,canTraverseExpedition,hasClearExpeditionShot} from '../../src/game/world/expeditionGeometry';
+import {airspace,canOccupyExpedition,canTraverseExpedition,hasClearExpeditionShot} from '../../src/game/world/expeditionGeometry';
 import {WEAPONS} from '../../src/game/combat/catalog';
 import {enemyShotRadius} from '../../src/game/combat/enemyContact';
 import {ENEMY_ATTACK_SHAPES} from '../../src/game/enemies/attackShapes';
@@ -385,7 +385,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
     for(const offset of [0,1,-1,2,-2,3,-3,4]){
      const angle=base+offset*Math.PI/4,x=impact.x-Math.cos(angle)*distance,y=impact.y-Math.sin(angle)*distance;
      if(canOccupyExpedition(game.geometry,{x,y},ENEMIES[family].radius)&&hasClearExpeditionShot(game.geometry,{x,y},impact)
-       &&(family!=='spitter'||canTraverseExpedition(game.geometry,{x,y},impact,ENEMY_ATTACK_SHAPES.spitterProjectileRadius))){
+       &&(family!=='spitter'||canTraverseExpedition(airspace(game.geometry),{x,y},impact,ENEMY_ATTACK_SHAPES.spitterProjectileRadius))){
       const spawned=game.enemies.spawn(family,x,y,false);
       if(spawned.spawned)return {x,y,angle,id:spawned.enemy.id};
      }
@@ -439,7 +439,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
   canStand(x:number,y:number,radius=16){return canOccupyExpedition(game.geometry,{x,y},radius);},
   botWeaponRange:()=>WEAPONS[game.combat.snapshot.weaponId].projectileSpeed*2,
   botShotClear(x:number,y:number,from:{x:number;y:number}=game.player, weapon=game.combat.snapshot.weaponId){
-    return canTraverseExpedition(game.geometry,from,{x,y},WEAPONS[weapon].projectileRadius);
+    return canTraverseExpedition(airspace(game.geometry),from,{x,y},WEAPONS[weapon].projectileRadius);
   },
   clearShot(x:number,y:number,from:{x:number;y:number}=game.player){return hasClearExpeditionShot(game.geometry,from,{x,y});},
   /** The runner verifies this build's shared policy before collecting a cohort. */
@@ -466,7 +466,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
   },
   botFiringWaypoint(target:{x:number;y:number}){
    const radius=WEAPONS[game.combat.snapshot.weaponId].projectileRadius;
-   return botFiringWaypoint(game,target,point=>canTraverseExpedition(game.geometry,point,target,radius),
+   return botFiringWaypoint(game,target,point=>canTraverseExpedition(airspace(game.geometry),point,target,radius),
     point=>!game.abilities.blocksMovement(game.player,point,game.player.radius));
   },
   botWaypoint(target:{x:number;y:number}){return observeBotWaypoint(game,target);},

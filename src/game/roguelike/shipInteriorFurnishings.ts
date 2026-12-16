@@ -1,3 +1,4 @@
+import { mapPlan } from '../maps';
 import type { Point, Rect, RoomTemplate } from './types';
 import type { ShipPlan, ShipSpace } from './shipArchitecturePlan';
 import { SHIP_ARCHITECTURE_PLANS } from './shipArchitectureLayouts';
@@ -384,7 +385,8 @@ function authoredStations(id: string): ShipInteriorFurnishing[] {
 /** Build once per immutable room template. Placement is static product geometry,
  * independent of actors, clocks, rendering, RNG and saved run state. */
 export function shipInteriorFurnishings(t: RoomTemplate): readonly ShipInteriorFurnishing[] {
-    if (!FURNISHED_STORY_ROOMS.has(t.id))
+    // A rebuilt map's plan already lists everything that blocks.
+    if (!FURNISHED_STORY_ROOMS.has(t.id) || mapPlan(t.id))
         return EMPTY;
     const saved = cached.get(t);
     if (saved)

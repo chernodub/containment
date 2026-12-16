@@ -8,7 +8,7 @@ import { bindPriorityMask } from './abilities/PriorityMask';
 import {BOSS_BODIES} from '../game/enemies/bossDefinitions';
 import {meleeStrikeContains} from '../game/enemies/meleeAttacks';
 import {ENEMY_ATTACK_SHAPES} from '../game/enemies/attackShapes';
-import {canTraverseExpedition} from '../game/world/expeditionGeometry';
+import {airspace,canTraverseExpedition} from '../game/world/expeditionGeometry';
 import type {Telegraph} from './vfx/TelegraphBatch';
 import type {EnemySnapshot} from '../game/enemies/EnemySystem';
 import type {DepthGame} from '../DepthGame';
@@ -515,10 +515,11 @@ export class AttackEffects {
    shape.shape='line';
    if(shape.length!<0||Math.hypot(shape.x-enemy.x/32,shape.z-enemy.y/32)>.03){
     const maximum=charge?(enemy.chargeWarningLength??ENEMY_ATTACK_SHAPES.chargeSpeed*ENEMY_ATTACK_SHAPES.chargeDurationMs/1000):ENEMY_ATTACK_SHAPES.spitterProjectileSpeed*ENEMY_ATTACK_SHAPES.spitterProjectileLife;
+    const lane=charge?geometry:airspace(geometry);
     this.warningFrom.x=enemy.x;this.warningFrom.y=enemy.y;
     let legal=0,blocked=maximum;
-    for(let distance=16;distance<=maximum+16;distance+=16){const probe=Math.min(distance,maximum);this.warningTo.x=enemy.x+Math.cos(angle)*probe;this.warningTo.y=enemy.y+Math.sin(angle)*probe;if(!canTraverseExpedition(geometry,this.warningFrom,this.warningTo,radius)){blocked=probe;break;}legal=probe;if(probe===maximum)break;}
-    if(legal<maximum)for(let step=0;step<6;step++){const probe=(legal+blocked)/2;this.warningTo.x=enemy.x+Math.cos(angle)*probe;this.warningTo.y=enemy.y+Math.sin(angle)*probe;if(canTraverseExpedition(geometry,this.warningFrom,this.warningTo,radius))legal=probe;else blocked=probe;}
+    for(let distance=16;distance<=maximum+16;distance+=16){const probe=Math.min(distance,maximum);this.warningTo.x=enemy.x+Math.cos(angle)*probe;this.warningTo.y=enemy.y+Math.sin(angle)*probe;if(!canTraverseExpedition(lane,this.warningFrom,this.warningTo,radius)){blocked=probe;break;}legal=probe;if(probe===maximum)break;}
+    if(legal<maximum)for(let step=0;step<6;step++){const probe=(legal+blocked)/2;this.warningTo.x=enemy.x+Math.cos(angle)*probe;this.warningTo.y=enemy.y+Math.sin(angle)*probe;if(canTraverseExpedition(lane,this.warningFrom,this.warningTo,radius))legal=probe;else blocked=probe;}
     shape.length=legal/32;
    }
    shape.x=enemy.x/32;shape.z=enemy.y/32;shape.angle=angle;shape.width=radius*2/32;

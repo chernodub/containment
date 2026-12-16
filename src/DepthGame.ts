@@ -51,7 +51,7 @@ import type {StandardEnemyId} from './game/enemies/types';
 import {PickupSystem} from './game/pickups/PickupSystem';
 import {EncounterDirector,type EncounterEvent} from './game/waves/EncounterDirector';
 import {FacilityNavigation} from './game/world/FacilityNavigation';
-import {ingressCandidate,createExpeditionGeometry,canOccupyExpedition,canTraverseExpedition,hasClearExpeditionShot,clipExpeditionLane} from './game/world/expeditionGeometry';
+import {airspace,hatchLanding,ingressCandidate,createExpeditionGeometry,canOccupyExpedition,canTraverseExpedition,hasClearExpeditionShot,clipExpeditionLane} from './game/world/expeditionGeometry';
 import {expeditionDealerEdition,expeditionDealtSignal,holdExpeditionChoice,expeditionSaveFields,rerollExpedition,createExpedition,completeExpeditionRoom,claimExpeditionOffer,claimExpeditionResources,chooseExpeditionRoute,defeatExpedition,restoreExpedition,expeditionClaimPending,expeditionRewardOffers,expeditionRewardSource,expeditionSalvageValue,expeditionSignalOptions,expeditionFollowUp,expeditionPartPreview,expeditionCacheStep,expeditionActiveHazard,expeditionActiveReward,expeditionHazardWager,expeditionBroodPiece,expeditionHazardKind,expeditionHazardLock,expeditionHazardOptions,type Expedition,type ExpeditionStartOptions} from './game/roguelike/expedition';
 import {abilityDivision,abilityKey,BOON_META,dominantDivision,equippedAbilities,kitOf,ownedWeaponCore,requirementsMet,type RewardSourceId} from './game/roguelike/divisions';
 import {DRAFT_TUNING,changesPlay,isNewHandling,moduleHandlingFor,finalFittingChoice,legalTransformativeAugments as legalAugments,type DraftOffer} from './game/roguelike/cacheDraft';
@@ -488,7 +488,7 @@ export class DepthGame {
   const origin={x:this.player.x,y:this.player.y};
   const family=firstLane?'brute':'spitter';
   const breach=this.geometry.breaches.find(point=>point.id===firstLane?.hatch);
-  const ingressPoint=breach&&{x:breach.x+(breach.facing==='east'?56:-56),y:breach.y};
+  const ingressPoint=breach&&hatchLanding(breach);
   const ingress=firstLane?64:128;
   const travel=firstLane?Math.atan2(origin.y-firstLane.y,origin.x-firstLane.x):
    Math.hypot(this.player.vx,this.player.vy)>30?Math.atan2(this.player.vy,this.player.vx):this.player.angle;
@@ -499,7 +499,7 @@ export class DepthGame {
    const shooter=(turn===0?stagedPoint:undefined)??
     {x:origin.x+Math.cos(angle)*ingress,y:origin.y+Math.sin(angle)*ingress};
    if(!canOccupyExpedition(this.geometry,shooter,enemyBodyRadius(family,false))||
-    shooter!==ingressPoint&&shooter!==lane?.shooter&&!canTraverseExpedition(this.geometry,shooter,origin,SPITTER_PROJECTILE_RADIUS))continue;
+    shooter!==ingressPoint&&shooter!==lane?.shooter&&!canTraverseExpedition(airspace(this.geometry),shooter,origin,SPITTER_PROJECTILE_RADIUS))continue;
    const sidesteps=[1,-1].map(side=>({x:origin.x-side*Math.sin(angle)*146,y:origin.y+side*Math.cos(angle)*146}));
    const reward=lane?.pickup??sidesteps.find(step=>canTraverseExpedition(this.geometry,origin,step,this.player.radius));
    if(!reward)continue;
@@ -588,7 +588,7 @@ export class DepthGame {
      cover:(point:{x:number;y:number},pack:Iterable<EnemyCommitment>)=>{
       for(const threat of pack){
        if(threat.type==='spitter'&&Math.hypot(point.x-threat.x,point.y-threat.y)<480&&
-        canTraverseExpedition(this.geometry,threat,point,SPITTER_PROJECTILE_RADIUS))return false;
+        canTraverseExpedition(airspace(this.geometry),threat,point,SPITTER_PROJECTILE_RADIUS))return false;
        if(threat.id!==enemy.id&&threat.meleePhase==='approach'&&
         Math.hypot(point.x-threat.x,point.y-threat.y)<100&&
         canTraverseExpedition(this.geometry,threat,point,this.player.radius))return false;
@@ -601,7 +601,7 @@ export class DepthGame {
     clear:point=>canTraverseExpedition(this.geometry,player,point,this.player.radius)&&
      !this.abilities?.blocksMovement(player,point,this.player.radius),
    }:undefined);
- },canAttack:(a,b)=>(a.type==='spitter'?canTraverseExpedition(this.geometry,a,b,SPITTER_PROJECTILE_RADIUS):hasClearExpeditionShot(this.geometry,a,b))&&!this.abilities?.blocksMovement(a,b,0),chargeObstacle:(id,from,to,radius)=>{
+ },canAttack:(a,b)=>(a.type==='spitter'?canTraverseExpedition(airspace(this.geometry),a,b,SPITTER_PROJECTILE_RADIUS):hasClearExpeditionShot(this.geometry,a,b))&&!this.abilities?.blocksMovement(a,b,0),chargeObstacle:(id,from,to,radius)=>{
    const shutter=this.relayShutter;
    if(!shutter||id!==this.rackShutter?.wardenId||!segmentIntersectsRect(from,to,
      {x:shutter.x-radius,y:shutter.y-radius,width:shutter.width+2*radius,height:shutter.height+2*radius}))return false;
@@ -627,7 +627,7 @@ export class DepthGame {
   eligible:t=>t.health>0&&!t.arrivalProtected&&!this.isGuardianReserveEscort(t.id)&&!this.isShutterProtected(t.id),
   visible:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),
   shotRadius:t=>{const e=this.enemies.getSnapshot(t.id);return e?enemyShotRadius(e.type,e.elite,e.radius,e.champion):t.radius;},
-  traverse:(a,b,r)=>{const shutter=this.relayShutter;return (!shutter||!segmentIntersectsRect(a,b,shutter))&&canTraverseExpedition(this.geometry,a,b,r);},
+  traverse:(a,b,r)=>{const shutter=this.relayShutter;return (!shutter||!segmentIntersectsRect(a,b,shutter))&&canTraverseExpedition(airspace(this.geometry),a,b,r);},
   deck:point=>canOccupyExpedition(this.geometry,point,0),
   phase:id=>this.supportPhase(id),
   available:(card,cap)=>this.mutations.supportBudget(card,cap),
@@ -823,7 +823,7 @@ export class DepthGame {
   return route;
  }
  readonly clipHostileLane=(from:{x:number;y:number},to:{x:number;y:number})=>
-  clipExpeditionLane(this.geometry,from,to,SPITTER_PROJECTILE_RADIUS,(a,b,radius)=>this.abilities.blocksMovement(a,b,radius));
+  clipExpeditionLane(airspace(this.geometry),from,to,SPITTER_PROJECTILE_RADIUS,(a,b,radius)=>this.abilities.blocksMovement(a,b,radius));
  get relayShelter(){
   if(this.node.templateId!=='overload-floor'||!this.relayCoverPreview&&!this.crossingRequired||this.relayBank)return;
   return this.relayShelterStep;
@@ -1663,7 +1663,7 @@ export class DepthGame {
       if(pickup.spawned)this.broodSupply={pod:result.enemy.id,pickup:pickup.pickup.id};
      }
      if(type==='spitter'&&!interceptionEscort&&!options.openingVolley&&this.crawlerPressureRoom&&!this.featuredVolleyUsed&&
-      canTraverseExpedition(this.geometry,p,this.player,SPITTER_PROJECTILE_RADIUS)){
+      canTraverseExpedition(airspace(this.geometry),p,this.player,SPITTER_PROJECTILE_RADIUS)){
       this.featuredVolleyUsed=true;
       this.enemyEvents(this.enemies.startOpeningVolley(result.enemy.id,this.player,this.player));
      }
@@ -1733,7 +1733,7 @@ export class DepthGame {
   this.node.depth>=2&&this.node.depth<=7)this.earlyPressureAt=this.elapsed+1.6;
  const chosen=this.geometry.breaches.find(b=>b.id===e.breachId)??this.geometry.breaches[0];
 
- let x=chosen.x+(chosen.facing==='east'?56:-56),y=chosen.y;
+ let {x,y}=hatchLanding(chosen);
  let openingVolley:EnemySpawnOptions['openingVolley'];
  if(this.node.templateId==='relay-racks'&&e.guardian==='warden'){
   this.rackShutter={broken:false};
@@ -2111,8 +2111,7 @@ export class DepthGame {
    if(attempt>0&&!p.options?.podOrigin){
     const breach=open[attempt-1];
     if(breach){
-     p.x=breach.x+(breach.facing==='east'?56:-56);
-     p.y=breach.y;
+     Object.assign(p,hatchLanding(breach));
     }else{
      const radius=guardianRadius(p.guardian,enemyBodyRadius(p.type,p.elite));
      const point=this.ingressFor(radius).interiorPoint(this.player,radius+this.player.radius+81);
@@ -2257,9 +2256,8 @@ export class DepthGame {
   this.presentation.push({type:'enemy-warning',id:e.enemyId,family:e.enemyType,x:e.x,y:e.y,targetX:e.targetX,targetY:e.targetY,durationMs:e.durationMs,radius:32});
   if(e.spread){
    const away=this.node.depth<=3?e:{x:2*this.player.x-e.x,y:2*this.player.y-e.y};
-   const hatch=this.openBreaches.filter(breach=>canOccupyExpedition(this.geometry,
-    {x:breach.x+(breach.facing==='east'?56:-56),y:breach.y},enemyBodyRadius('brute',false))&&
-    (this.node.depth>3||hasClearExpeditionShot(this.geometry,this.player,{x:breach.x+(breach.facing==='east'?56:-56),y:breach.y}))).sort((a,b)=>
+   const hatch=this.openBreaches.filter(breach=>canOccupyExpedition(this.geometry,hatchLanding(breach),enemyBodyRadius('brute',false))&&
+    (this.node.depth>3||hasClearExpeditionShot(this.geometry,this.player,hatchLanding(breach)))).sort((a,b)=>
     Math.hypot(a.x-away.x,a.y-away.y)-Math.hypot(b.x-away.x,b.y-away.y))[0];
    this.earlyPressureFollow={x:e.x,y:e.y,shooter:e.enemyId,at:this.elapsed+.64,hatch:hatch?.id};
    const angle=Math.atan2(e.targetY-e.y,e.targetX-e.x);
@@ -2272,7 +2270,7 @@ export class DepthGame {
  }else if(e.type==='hazard-attack'){
   const angle=Math.atan2(e.targetY-e.sourceY,e.targetX-e.sourceX);
   this.presentation.push({type:'enemy-attack',id:e.enemyId,family:'spitter',x:e.sourceX,y:e.sourceY,angle});
-  if(e.spread&&canTraverseExpedition(this.geometry,{x:e.sourceX,y:e.sourceY},{x:e.targetX,y:e.targetY},
+  if(e.spread&&canTraverseExpedition(airspace(this.geometry),{x:e.sourceX,y:e.sourceY},{x:e.targetX,y:e.targetY},
    SPITTER_PROJECTILE_RADIUS)){
    this.pools.push({id:++this.poolId,x:e.targetX,y:e.targetY,radius:EARLY_SPIT_IMPACT_RADIUS,warning:0,life:.36,
     damage:12,tick:0,spitterOpening:true});
@@ -2714,7 +2712,7 @@ export class DepthGame {
   const entry=sweptCircle(start,end,origin,radius);
   if(entry===null||!hasClearExpeditionShot(this.geometry,from,target))return null;
   impact.x=from.x+(next.x-from.x)*entry;impact.y=from.y+(next.y-from.y)*entry;
-  return canTraverseExpedition(this.geometry,from,impact,shotRadius)?entry:null;
+  return canTraverseExpedition(airspace(this.geometry),from,impact,shotRadius)?entry:null;
  }
 
  /** Relative sweep against a short motion projection, shared by both forecasts. */
@@ -2958,7 +2956,7 @@ export class DepthGame {
     this.presentation.push({type:'hit',x:from.x,y:from.y,angle:b.request.angle,weapon:b.request.weaponId});
     done=true;break;
    }
-   const wallBlocked=!canTraverseExpedition(this.geometry,from,next,b.request.radius);if(wallBlocked&&b.kind!=='player'){
+   const wallBlocked=!canTraverseExpedition(airspace(this.geometry),from,next,b.request.radius);if(wallBlocked&&b.kind!=='player'){
     if(b.preview&&this.coverPreview){
      this.coverPreview.impactUntil=this.elapsed+1.3;
      this.presentation.push({type:'hit',x:this.coverPreview.x,y:this.coverPreview.y,durationMs:1300,contact:'blocked'});
@@ -3092,18 +3090,18 @@ export class DepthGame {
      let lo=0,hi=1;
      for(let j=0;j<16;j++){
       const u=(lo+hi)/2,p={x:from.x+(next.x-from.x)*u,y:from.y+(next.y-from.y)*u};
-      if(canTraverseExpedition(this.geometry,from,p,b.request.radius))lo=u;else hi=u;
+      if(canTraverseExpedition(airspace(this.geometry),from,p,b.request.radius))lo=u;else hi=u;
      }
      end={x:from.x+(next.x-from.x)*lo,y:from.y+(next.y-from.y)*lo};
     }
     this.mutations.checkShotSegment(relayFrom,end,true);
    }
-   if(!done&&wallBlocked){b.x=from.x;b.y=from.y;if(b.request.splashRadius)this.blast(b);else{if(b.kind==='player'&&this.combat.hasMutation('ricochet-rounds')){const bounceShot=b.request.mutationShotId??this.combat.nextMutationEventId('wall');const bank=handlingOf(this.combat.build,'ricochet-rounds')==='a'?wallContact(this.geometry,from,next,b.request.radius):undefined;const victim=this.mutations.wallBounce(bounceShot,bank?{x:bank.x+bank.normal.x*.01,y:bank.y+bank.normal.y*.01}:from);
+   if(!done&&wallBlocked){b.x=from.x;b.y=from.y;if(b.request.splashRadius)this.blast(b);else{if(b.kind==='player'&&this.combat.hasMutation('ricochet-rounds')){const bounceShot=b.request.mutationShotId??this.combat.nextMutationEventId('wall');const bank=handlingOf(this.combat.build,'ricochet-rounds')==='a'?wallContact(airspace(this.geometry),from,next,b.request.radius):undefined;const victim=this.mutations.wallBounce(bounceShot,bank?{x:bank.x+bank.normal.x*.01,y:bank.y+bank.normal.y*.01}:from);
      if(bank&&victim&&this.stations.markId(this.elapsed*1000)===victim.id){
       const x=-bank.normal.y,y=bank.normal.x;
       const sign=x*Math.cos(b.request.angle)+y*Math.sin(b.request.angle)<0?-1:1;
       this.settleStationLink(BANK_WARRANT.id,b,bounceShot,victim.id,victim,{x:x*sign,y:y*sign});
-     }}if(b.request.weaponId==='shotgun'){const c=wallContact(this.geometry,from,next,b.request.radius);this.presentation.push({type:'hit',x:c.x,y:c.y,angle:b.request.angle,weapon:'shotgun',shotId:b.request.mutationShotId,wall:c.normal});}else this.presentation.push({type:'hit',x:b.x,y:b.y,angle:b.request.angle,weapon:b.request.weaponId});}done=true;}
+     }}if(b.request.weaponId==='shotgun'){const c=wallContact(airspace(this.geometry),from,next,b.request.radius);this.presentation.push({type:'hit',x:c.x,y:c.y,angle:b.request.angle,weapon:'shotgun',shotId:b.request.mutationShotId,wall:c.normal});}else this.presentation.push({type:'hit',x:b.x,y:b.y,angle:b.request.angle,weapon:b.request.weaponId});}done=true;}
   }if(b.life<=0){if(b.kind==='grenade')this.blast(b);done=true;}if(done){const i=this.bullets.indexOf(b);if(i>=0)this.bullets.splice(i,1);}}
   this.settleMarkStrikes();
   if(scatter)for(const contact of scatter.values())this.presentation.push(contact);

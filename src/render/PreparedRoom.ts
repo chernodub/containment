@@ -8,6 +8,7 @@ import {ROOM_TEMPLATES} from '../game/roguelike/roomTemplates';
 import type {RunNode} from '../game/roguelike/types';
 import {disposeModel} from './meshParts';
 import type {InfiniteWorld} from './world/InfiniteWorld';
+import type {MapScene} from './maps/contract';
 import {infiniteDeckIds} from './world/InfiniteDeck';
 
 type Owner = {state:string; ready:Promise<void>; dispose():void};
@@ -23,14 +24,17 @@ export class PreparedRoom {
   kit?: Owner;
   stream?: InfiniteWorld;
   exit: Group|null = null;
+  /** Set when the room is built on the map contract instead of the shared kits. */
+  map?: MapScene;
 
-  ready() { return Promise.all([...this.fixtures.map(owner => owner.ready), this.kit?.ready]); }
+  ready() { return Promise.all([...this.fixtures.map(owner => owner.ready), this.kit?.ready, this.map?.ready]); }
 
   dispose() {
     this.depth.clear();
     this.physics.dispose();
     this.walls.clear();
     this.kit?.dispose();
+    this.map?.dispose();
     this.stream?.dispose();
     for (const owner of this.fixtures) owner.dispose();
     disposeModel(this.world);
