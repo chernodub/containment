@@ -979,7 +979,9 @@ export class DeathRagdolls {
   if(r.landed<0)r.peak=Math.max(r.peak,core.at.y);
   if(r.landed<0){
    // Some bodies come down on folded limbs and the core never meets the deck.
-   r.held=core.vy>-.45&&sinking>-.9&&r.clock>.1?r.held+dt:0;
+   // A chest that came down fast and stopped on its own folded arms has slammed.
+   const slammed=!r.first&&r.sink>(r.kg>100?1.1:.6)&&core.vy>-.5&&core.low<r.rootPosition.y+r.model.height*.3;
+   r.held=slammed?1:core.vy>-.45&&sinking>-.9&&r.clock>.1?r.held+dt:0;
    if(r.held<(core.low<r.rootPosition.y+.07?.06:.17)||core.at.y>r.rootPosition.y+r.model.height)return;
    this.thud(r);
   }else if(core.vy<-2.2){
@@ -1001,7 +1003,8 @@ export class DeathRagdolls {
   r.first=true;if(!this.onContact)return;
   const e=this.event,at=r.core!.at;
   e.id=r.id;e.family=r.family;e.kind='deck';e.part='core';e.kg=r.kg;e.x=at.x;e.y=r.rootPosition.y;e.z=at.z;e.nx=e.nz=0;e.ny=1;
-  e.speed=r.sink;e.slide=Math.hypot(r.core!.vx,r.core!.vz);e.first=true;this.onContact(e);
+  // Even a low body drops its weight. Listeners ignore anything softer.
+  e.speed=Math.max(1.2,r.sink);e.slide=Math.hypot(r.core!.vx,r.core!.vz);e.first=true;this.onContact(e);
  }
  /** Damping grows from the first thud so rest arrives on time, not by chance. */
  private soften(r:RagdollRecord,down:number){
@@ -1068,7 +1071,7 @@ export class DeathRagdolls {
   e.id=r.id;e.family=r.family;e.kind=deck?'deck':found.fixed?'wall':'body';e.part=main||first?'core':'limb';e.kg=main||first?r.kg:p.mass;
   e.x=found.x;e.y=found.y;e.z=found.z;e.nx=nx;e.ny=ny;e.nz=nz;
   // Failing legs ease the last centimetres; the fall just before still counts.
-  e.speed=Math.max(0,closing,first?r.sink:0);
+  e.speed=Math.max(0,closing,first?Math.max(1.2,r.sink):0);
   const tx=px+closing*nx+(ride?.vx??0),ty=py+closing*ny,tz=pz+closing*nz+(ride?.vz??0);
   e.slide=Math.hypot(tx,ty,tz);e.first=first;
   this.onContact(e);
