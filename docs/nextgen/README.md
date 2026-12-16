@@ -1,6 +1,6 @@
 # Architecture and Direction Docs
 
-`main` is the single integration and GitHub Pages release branch.
+`main` is the single integration, GitHub Pages, and Vercel release branch.
 
 ## Current presentation and controls
 
