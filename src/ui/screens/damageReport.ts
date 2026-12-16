@@ -5,7 +5,7 @@ import {exchangeEnemy, exchangeMarine} from './exchangeGlyphs';
 import {ENEMY_ATTACK_SHAPES} from '../../game/enemies/attackShapes';
 import {WEAPONS} from '../../game/combat/catalog';
 import {AREA_ATTACK_RADIUS} from '../../game/enemies/QueenBossSystem';
-import {getDepletedArrival, getRepairDecision, getRoomDamage, isStoryModeGame} from '../gameAdapter';
+import {getDepletedArrival, getRepairDecision, getRoomDamage} from '../gameAdapter';
 import {MELEE_ATTACKS, meleeStrikeContains} from '../../game/enemies/meleeAttacks';
 import type {DepthGame} from '../../DepthGame';
 import type {AttackFootprint, LastExchange} from "../../game/enemies/LastExchange";
@@ -17,7 +17,6 @@ import {ROOM_TEMPLATES} from '../../game/roguelike/roomTemplates';
 import {SACRIFICE_ENDING} from '../../game/roguelike/storyRooms';
 import {escapeHtml} from './initialTemplates';
 import {endingTransmission} from './endingTransmission';
-import {storyEndingEpilogue} from './storyTemplates';
 
 /** Fatal source and the three largest room damage sources lead the debrief. */
 export function incomingDamageReport(game: DepthGame, stats: RunStatsSnapshot, actions: string): string {
@@ -67,8 +66,7 @@ export function completionEnding(game: DepthGame): string {
   const story = game.storyRoom;
   const exactEnding = story ? SACRIFICE_ENDING : 'Containment restored.';
   const lines = exactEnding.split(' / ').map(line => `<span>${escapeHtml(line)}</span>`).join('<span class="ending-separator"> / </span>');
-  const epilogue = story && isStoryModeGame(game) ? storyEndingEpilogue() : '';
-  return `<section class="completion-ending" aria-label="Expedition ending" data-ending="${story ? 'sacrifice' : 'restored'}"><span class="eyebrow">${story ? 'FINAL TRANSMISSION' : 'EXPEDITION COMPLETE'}</span>${story ? endingTransmission() : ''}<h2 class="ending-exact">${lines}</h2><span class="ending-rule" aria-hidden="true"></span>${epilogue}</section>`;
+  return `<section class="completion-ending" aria-label="Expedition ending" data-ending="${story ? 'sacrifice' : 'restored'}"><span class="eyebrow">${story ? 'FINAL TRANSMISSION' : 'EXPEDITION COMPLETE'}</span>${story ? endingTransmission() : ''}<h2 class="ending-exact">${lines}</h2><span class="ending-rule" aria-hidden="true"></span></section>`;
 }
 
 /** A cause-specific illustration for old or incomplete receipts. */

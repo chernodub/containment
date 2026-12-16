@@ -3,7 +3,7 @@
  *  (vitals, dock, room panel). A word is a whitespace-separated token with a letter in it, so numerals, key caps of one letter and
  *  bare counts like "x2" are not sentences; `tokens` also lists them for the record. Runs in the page. */
 export function countCombatWords(){
-  const TRANSIENT='#capstone-callout,#capstone-bursts,#hud-toasts,#contextual-onboarding,#room-objective,.mastery-layer,.siege-label,#combat-text,#threat-indicators,#ability-denial,#work-strip,.settlement-note,.combat-icon-burst,.combat-pop,#story-hud,#story-presentation,#story-prompt,.ability-tooltip';
+  const TRANSIENT='#capstone-callout,#capstone-bursts,#hud-toasts,#contextual-onboarding,#room-objective,.mastery-layer,.siege-label,#combat-text,#threat-indicators,#ability-denial,#work-strip,.settlement-note,.combat-icon-burst,.combat-pop,#story-hud,.ability-tooltip';
   const visible=node=>{
     for(let e=node;e&&e!==document.body;e=e.parentElement){
       if(e.hidden)return false;

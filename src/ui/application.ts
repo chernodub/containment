@@ -153,8 +153,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
     }
     const input = new InputController(game, renderer, (toggle) => { if (game.status === 'playing' || toggle && game.status === 'paused')
         pause(); }, () => !graphicsLost && !screens.graphicsBlocked && !roomRecovering && lastRoom === game.roomRevision && !renderer.roomLoading,
-        () => hud.refreshReadout(),
-        { interact: fromKeyE => hud.advanceStory(fromKeyE), skip: () => hud.skipStoryBeat() });
+        () => hud.refreshReadout());
     let roomRecovering = true;
     let graphicsLost = false;
     let lastStatus = '', lastRoom = -1;
@@ -169,9 +168,9 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         }catch{}
         const recipePin=goal?.recipe;
         if (resume) {
-            if (!game.continueRun(screens.storyContinue())) {screens.continueFailed();syncHud();return;}
-        } else if (retry) {if(!game.retryLoadout(liaison,recipePin,goal?.core,screens.launch,screens.storyStart(true)))return;}
-        else game.newRun(debugRunSeed(location.search),{liaison,recipePin,openingCore:goal?.core,launch:screens.launch,...screens.storyStart(false)});
+            if (!game.continueRun()) {screens.continueFailed();syncHud();return;}
+        } else if (retry) {if(!game.retryLoadout(liaison,recipePin,goal?.core,screens.launch))return;}
+        else game.newRun(debugRunSeed(location.search),{liaison,recipePin,openingCore:goal?.core,launch:screens.launch});
         if(!resume){
             const pinned=!!recipePin&&game.expedition.run.recipePin===recipePin;
             game.setRepeatReturnFit(pinned?goal?.fit:undefined);
@@ -185,6 +184,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         syncHud();
     };
     captureWeaponPointer(el('pause') as HTMLButtonElement);
+    captureWeaponPointer(el('skip-story') as HTMLButtonElement);
     el('pause').addEventListener('click', pause);
     document.querySelectorAll<HTMLButtonElement>('#weapon-picker [data-weapon]').forEach(b => {
         captureWeaponPointer(b);
@@ -196,11 +196,9 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
             b.blur();
         });
     });
+    el('skip-story').addEventListener('click', () => { game.skipStory(); hud(); });
     // END HUD INPUT
-    const hud = createHud(game, renderer, positionHud, () => getUiPreferences(game, settings.preferences), storage, {
-        onCue: cue => playUiCue(audio, cue),
-        onScreenChange: () => syncScreen(),
-    }) as ReturnType<typeof createHud> & {
+    const hud = createHud(game, renderer, positionHud, () => getUiPreferences(game, settings.preferences), storage) as ReturnType<typeof createHud> & {
         effect?: (event: GameEffect) => void;
         tick?: (dt: number) => void;
         dispose?: () => void;

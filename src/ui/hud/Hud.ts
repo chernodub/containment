@@ -32,11 +32,7 @@ import type { AbilitySlotSnapshot, AbilitiesSnapshot } from '../../game/abilitie
 import {ownedBoonChip, resonanceReadout} from '../boonChips';
 import { boonIcon } from '../boonPresentation';
 import { playerFacingText, WORLD_UNITS_PER_METRE } from '../units';
-import { getAbilities, setPlacementPreview, createPlacementPreview, readPlacementPreview, placementPointer, setHudCoachedTarget, setHudInsets, projectWorld, projectActorBounds, isStoryModeGame, getChamberBeat, getOverloadQuiet, getStoryStamp, getStorySector, getSeenStoryBeats, interactStory, skipStory } from '../gameAdapter';
-import type { UiCue } from '../../game/audio/contract';
-import { selectPurserTransmission, type StoryTransmission } from '../../game/roguelike/storyScript';
-import { beatPlates, groundedLamp, PASSENGERS, plateBody, stampBody, storyTruth, truthBody, worldPrompt } from '../screens/storyTemplates';
-import { loadStoryMemory, recordHeardStoryLine, recordSeenStoryBeats } from '../storyMemory';
+import { getAbilities, setPlacementPreview, createPlacementPreview, readPlacementPreview, placementPointer, setHudCoachedTarget, setHudInsets, projectWorld, projectActorBounds } from '../gameAdapter';
 import { icon } from '../icons';
 import { el } from '../shell';
 import { CombatText } from './CombatText';
@@ -62,15 +58,13 @@ export type HudController = (() => void) & {
     refreshReadout: () => void;
     effect: (effect: HudEffect) => void;
     tick: (dt: number) => void;
-    advanceStory: (fromKeyE?: boolean) => boolean;
-    skipStoryBeat: () => boolean;
     dispose: () => void;
 };
 const clamp = (n: number) => Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0));
 const seconds = (ms: number) => ms >= 10000 ? `${Math.ceil(ms / 1000)}s` : `${(Math.ceil(ms / 100) / 10).toFixed(1)}s`;
 /** Cached DOM snapshots; events and frame ticks feed bounded presentation pools. */
-export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud: () => void, preferences: () => HudPreferences = () => ({ combatText: true, radar: false }), storage: Pick<Storage,'getItem'|'setItem'> | null = null, storyHooks?: { onCue?: (cue: UiCue) => void; onScreenChange?: () => void }): HudController {
-    const ids = ['infinite-sector', 'infinite-coordinates', 'infinite-cache', 'infinite-direction', 'infinite-cache-name', 'infinite-range', 'infinite-hunter', 'infinite-health', 'infinite-hud', 'infinite-clock', 'infinite-time', 'infinite-kills', 'infinite-level', 'infinite-xp', 'infinite-meter', 'infinite-fill', 'infinite-wave', 'infinite-elite', 'hud', 'suit-vitals', 'story-hud', 'story-status', 'room-objective', 'story-presentation', 'story-prompt', 'story-live', 'health', 'armor', 'hp-bar', 'hp-lag', 'armor-bar', 'armor-lag', 'weapon-name', 'current-weapon-icon', 'magazine', 'reserve', 'reload-label', 'reload-bar', 'depth-label', 'room-name', 'room-condition', 'room-hazard', 'hazard-cost', 'hazard-return', 'boss-hud', 'boss-phase', 'boss-bar', 'build-strip', 'credits', 'medkit-count', 'grenade-count', 'encounter-count', 'vital-state', 'ability-bar'] as const;
+export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud: () => void, preferences: () => HudPreferences = () => ({ combatText: true, radar: false }), storage: Pick<Storage,'getItem'|'setItem'> | null = null): HudController {
+    const ids = ['infinite-sector', 'infinite-coordinates', 'infinite-cache', 'infinite-direction', 'infinite-cache-name', 'infinite-range', 'infinite-hunter', 'infinite-health', 'infinite-hud', 'infinite-clock', 'infinite-time', 'infinite-kills', 'infinite-level', 'infinite-xp', 'infinite-meter', 'infinite-fill', 'infinite-wave', 'infinite-elite', 'hud', 'suit-vitals', 'story-hud', 'story-status', 'room-objective', 'story-presentation', 'story-line', 'health', 'armor', 'hp-bar', 'hp-lag', 'armor-bar', 'armor-lag', 'weapon-name', 'current-weapon-icon', 'magazine', 'reserve', 'reload-label', 'reload-bar', 'depth-label', 'room-name', 'room-condition', 'room-hazard', 'hazard-cost', 'hazard-return', 'boss-hud', 'boss-phase', 'boss-bar', 'build-strip', 'credits', 'medkit-count', 'grenade-count', 'encounter-count', 'vital-state', 'ability-bar'] as const;
     let layoutDirty = true;
     const nodes = Object.fromEntries(ids.map(id => [id, el(id)])) as Record<typeof ids[number], HTMLElement>;
     // Font/content/CSS changes can resize a panel without resizing the canvas.
@@ -81,59 +75,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         coachingLayout = undefined;
     }) : null;
     panelResize?.observe(nodes['room-objective']);
-    panelResize?.observe(nodes['story-presentation']);
     for (const panel of document.querySelectorAll('#action-bar,.vitals,#status-hud,#radar-hud,#boss-hud')) panelResize?.observe(panel);
-    let plateKey = '', platePage = 0;
-    let replyMemoKey = '', replyMemo: StoryTransmission | undefined;
-    let renderedPresentationKey = '', announcedKey = '', renderedTruthKey = '', previousTruthId = '', renderedPromptMode: '' | 'prompt' | 'grounded' = '';
-    let paintedPromptKey = '', paintedPromptAt = 0;
-    let syncedSeenKey = '';
-    const syncSeenStory = () => {
-        if (!storage || !isStoryModeGame(game)) return;
-        const seen = getSeenStoryBeats(game);
-        const key = seen.join(',');
-        if (key === syncedSeenKey) return;
-        syncedSeenKey = key;
-        if (seen.length) recordSeenStoryBeats(storage, loadStoryMemory(storage), seen);
-    };
-    const resolveBeatReply = (beat: NonNullable<ReturnType<typeof getChamberBeat>>) => {
-        if (beat.spec.timing !== 'post-clear') return undefined;
-        const memoKey = `${game.expedition.run.seed}:${game.node.id}:${beat.spec.id}`;
-        if (memoKey !== replyMemoKey) {
-            replyMemoKey = memoKey;
-            const memory = loadStoryMemory(storage);
-            replyMemo = selectPurserTransmission({
-                room: beat.spec.room,
-                timing: 'clear',
-                seed: game.expedition.run.seed,
-                liaison: game.expedition.run.liaison,
-                guardianRoute: game.expedition.run.guardianRoute,
-                lowHealth: game.combat.snapshot.health <= 45,
-                heardIds: new Set(memory.heardLines),
-            });
-        }
-        return replyMemo;
-    };
-    const currentPlates = (beat: NonNullable<ReturnType<typeof getChamberBeat>>) => {
-        const nextKey = `${game.roomRevision}:${beat.spec.id}:${beat.phase}`;
-        if (nextKey !== plateKey) { plateKey = nextKey; platePage = 0; }
-        return beatPlates(beat, resolveBeatReply(beat));
-    };
-    const stopStoryPointer = (event: PointerEvent) => {
-        if ((event.target as HTMLElement | null)?.closest('button')) event.stopPropagation();
-    };
-    const onStoryClick = (event: MouseEvent) => {
-        const button = (event.target as HTMLElement | null)?.closest<HTMLButtonElement>('button');
-        if (!button) return;
-        event.stopPropagation();
-        if (button.id === 'story-act' || button.id === 'story-next') hud.advanceStory(false);
-        else if (button.id === 'skip-story') {
-            if (!hud.skipStoryBeat()) { skipStory(game); hud(); }
-        }
-        renderer.canvas.focus?.({ preventScroll: true });
-    };
-    nodes['story-presentation'].addEventListener('pointerdown', stopStoryPointer);
-    nodes['story-presentation'].addEventListener('click', onStoryClick);
     const text = (id: typeof ids[number], value: string) => {
         if (nodes[id].textContent !== value) {
             if (nodes[id].textContent?.length !== value.length)
@@ -624,146 +566,26 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
                 entry.flash = 0;
             }
         }
-        const storyMode = !infinite && isStoryModeGame(game);
-        const storyClaim = storyMode && game.storyHoldCombatActions;
-        if (nodes.hud.hasAttribute('data-story') !== storyMode) {
-            nodes.hud.toggleAttribute('data-story', storyMode);
-            layoutDirty = true;
-        }
-        if (nodes.hud.hasAttribute('data-story-claim') !== storyClaim) {
-            nodes.hud.toggleAttribute('data-story-claim', storyClaim);
-        }
-        syncSeenStory();
         hidden('story-hud', !!infinite || !game.storyRoom || !playing);
+        // Story text remains authored verbatim; the optional line alone is skippable.
+        const storyStatus = conciseStoryStatus(game.storyStatus);
+        text('story-status', storyStatus);
         const encounter = game.encounter, encounterRemaining = game.encounterRemaining;
         fighting = playing && (game.enemies.activeCount > 0 || game.boss.snapshot.active);
-        const chamberBeat = storyMode && playing ? getChamberBeat(game) : null;
-        const overloadQuiet = storyMode && playing ? getOverloadQuiet(game) : null;
-        const storyStamp = storyMode && playing && !chamberBeat ? getStoryStamp(game) : null;
-        if (storyMode) {
-            const pendingPostClear = chamberBeat?.spec.timing === 'post-clear' && chamberBeat.phase === 'prompt' ? 1 : 0;
-            const clearedCount = Math.max(game.node.depth, game.expedition.run.completedNodeIds.length - pendingPostClear);
-            const truth = storyTruth(clearedCount);
-            const passengers = game.status === 'complete' ? '0' : PASSENGERS;
-            const nextTruthKey = `${passengers}:${truth.id}`;
-            if (renderedTruthKey !== nextTruthKey) {
-                const changed = previousTruthId !== '' && previousTruthId !== truth.id;
-                previousTruthId = truth.id;
-                renderedTruthKey = nextTruthKey;
-                nodes['story-status'].innerHTML = `<span class="story-count-label">Passengers alive</span><b id="story-passengers" data-hud-critical>${passengers}</b><span id="story-truth" data-truth="${truth.id}"${changed ? ' data-changed' : ''}>${truthBody(truth)}</span>`;
-                layoutDirty = true;
-            }
-            hidden('story-status', !playing);
-        } else {
-            renderedTruthKey = '';
-            previousTruthId = '';
-            // Story text remains authored verbatim; the optional line alone is skippable.
-            const storyStatus = conciseStoryStatus(game.storyStatus);
-            text('story-status', storyStatus);
-            hidden('story-status', playing);
-        }
         const cue = playing && !infinite ? encounterCues.update(encounter.beat ?? -1, encounter.canceledReinforcements ?? 0) : '';
         const drill = getAwakeningDrill(game);
         const lesson = !!drill || game.augmentDrillActive || game.coverLessonActive && !game.siege;
         lessonActive = playing && lesson;
-        const storyObjective = storyMode ? getStorySector(game)?.objective : undefined;
         const objective = infinite ? '' : encounterCues.reserveResult || game.encounterObjective || cue || getRoomOpening(game)
-            || storyObjective
             || combatObjective(game.storyRoom?.templateId, game.storyRoom?.objective ?? '');
-        const critical = storyMode ? '' : combatStoryWarning(game.storyRoom);
+        const critical = combatStoryWarning(game.storyRoom);
         let criticalNode = document.getElementById('objective-critical');
         if (!criticalNode) {criticalNode = document.createElement('p');criticalNode.id='objective-critical';criticalNode.setAttribute('data-hud-critical','');nodes['story-hud'].append(criticalNode);}
         if (criticalNode.textContent !== critical) criticalNode.textContent = critical;
         if (criticalNode.hidden !== !critical) criticalNode.hidden = !critical;
-        if (chamberBeat) {
-            const list = currentPlates(chamberBeat);
-            const index = Math.min(platePage, list.length - 1);
-            const plate = list[index];
-            const reply = resolveBeatReply(chamberBeat);
-            const nextKey = `plate:${game.roomRevision}:${chamberBeat.spec.id}:${chamberBeat.phase}:${index}`;
-            setHudAttribute(nodes['story-presentation'], 'data-variant', 'plate');
-            setHudAttribute(nodes['story-presentation'], 'data-speaker', plate.speaker);
-            if (renderedPresentationKey !== nextKey) {
-                renderedPresentationKey = nextKey;
-                if (storage && reply && plate.speaker === 'purser') {
-                    recordHeardStoryLine(storage, loadStoryMemory(storage), reply.id);
-                }
-                if (chamberBeat.spec.timing === 'post-clear' && chamberBeat.phase === 'prompt' && index === 0) {
-                    const guardKey = `beat:${game.roomRevision}:${chamberBeat.spec.id}`;
-                    if (paintedPromptKey !== guardKey) {
-                        paintedPromptKey = guardKey;
-                        paintedPromptAt = performance.now();
-                    }
-                }
-                nodes['story-presentation'].innerHTML = plateBody(plate, index >= list.length - 1);
-                layoutDirty = true;
-            }
-            if (announcedKey !== nextKey) {
-                announcedKey = nextKey;
-                const spoken = plate.record ? `${plate.name}. ${plate.record.join(' ')}` : `${plate.name}. ${plate.pages[plate.page]}`;
-                nodes['story-live'].textContent = spoken;
-            }
-            hidden('story-presentation', false);
-        } else if (storyStamp) {
-            const nextKey = `stamp:${storyStamp.text}`;
-            setHudAttribute(nodes['story-presentation'], 'data-variant', 'stamp');
-            setHudAttribute(nodes['story-presentation'], 'data-speaker', 'hardware');
-            if (renderedPresentationKey !== nextKey) {
-                renderedPresentationKey = nextKey;
-                nodes['story-presentation'].innerHTML = stampBody(storyStamp.text);
-                layoutDirty = true;
-            }
-            if (announcedKey !== nextKey) {
-                announcedKey = nextKey;
-                nodes['story-live'].textContent = storyStamp.text;
-            }
-            hidden('story-presentation', false);
-        } else {
-            renderedPresentationKey = '';
-            hidden('story-presentation', true);
-        }
-        const showLampPrompt = Boolean(overloadQuiet && !overloadQuiet.lampSetDown);
-        const showGroundedLamp = Boolean(overloadQuiet?.lampSetDown && overloadQuiet.lampPoint);
-        if (showLampPrompt) {
-            if (renderedPromptMode !== 'prompt') {
-                renderedPromptMode = 'prompt';
-                const guardKey = `lamp:${game.roomRevision}`;
-                if (paintedPromptKey !== guardKey) {
-                    paintedPromptKey = guardKey;
-                    paintedPromptAt = performance.now();
-                }
-                nodes['story-prompt'].removeAttribute('data-grounded');
-                nodes['story-prompt'].innerHTML = worldPrompt('lamp', 'Set down work lamp', false);
-                const lampAnnounceKey = `lamp-prompt:${game.roomRevision}`;
-                if (announcedKey !== lampAnnounceKey) {
-                    announcedKey = lampAnnounceKey;
-                    nodes['story-live'].textContent = 'Press E to set down work lamp. Enter to skip.';
-                }
-            }
-            projectWorld(renderer, game.player.x, game.player.y, projected, 1.85);
-            const px = Number.isFinite(projected.x) ? Math.max(160, Math.min(innerWidth - 160, projected.x)) : innerWidth * 0.5;
-            const py = Number.isFinite(projected.y) ? Math.max(72, Math.min(innerHeight - 160, projected.y - 28)) : innerHeight * 0.44;
-            nodes['story-prompt'].style.left = `${px}px`;
-            nodes['story-prompt'].style.top = `${py}px`;
-            hidden('story-prompt', false);
-        } else if (showGroundedLamp && overloadQuiet?.lampPoint) {
-            if (renderedPromptMode !== 'grounded') {
-                renderedPromptMode = 'grounded';
-                setHudAttribute(nodes['story-prompt'], 'data-grounded', 'true');
-                nodes['story-prompt'].innerHTML = groundedLamp();
-            }
-            projectWorld(renderer, overloadQuiet.lampPoint.x, overloadQuiet.lampPoint.y, projected, 0.12);
-            const visible = Number.isFinite(projected.x) && Number.isFinite(projected.y);
-            if (visible) {
-                nodes['story-prompt'].style.left = `${projected.x}px`;
-                nodes['story-prompt'].style.top = `${projected.y}px`;
-            }
-            hidden('story-prompt', !visible);
-        } else {
-            renderedPromptMode = '';
-            nodes['story-prompt'].removeAttribute('data-grounded');
-            hidden('story-prompt', true);
-        }
+        hidden('story-status', playing);
+        hidden('story-presentation', true);
+        text('story-line', game.storyPresentation ?? '');
         syncReadout(s);
         if (game.elapsed < suggestionClock) {
             shownSituation = undefined;
@@ -825,12 +647,11 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         }
         buildSeen = true;
         text('credits', `${s.credits} CR`);
-        const hideEncounter = !playing || game.node.kind === 'boss' || Boolean(chamberBeat || overloadQuiet);
         const wave = encounter.beat !== undefined && encounter.beatCount
             ? `Wave ${encounter.beat + 1}/${encounter.beatCount} · ` : '';
-        text('encounter-count', !hideEncounter ? `${wave}${encounterRemaining} remaining` : '');
-        if (!chamberBeat && !overloadQuiet) roomPeak = Math.max(roomPeak, encounterRemaining);
-        setHudHidden(encounterTrack, hideEncounter || roomPeak === 0);
+        text('encounter-count', playing && game.node.kind !== 'boss' ? `${wave}${encounterRemaining} remaining` : '');
+        roomPeak = Math.max(roomPeak, encounterRemaining);
+        setHudHidden(encounterTrack, !playing || game.node.kind === 'boss' || roomPeak === 0);
         const defeated = Math.max(0, roomPeak - encounterRemaining);
         encounterFill.style.width = `${roomPeak ? defeated / roomPeak * 100 : 0}%`;
         setHudAttribute(encounterTrack, 'aria-valuemax', String(roomPeak));
@@ -1241,77 +1062,10 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         threats.tick(elapsed);
         toasts.tick(elapsed);
     };
-    hud.advanceStory = (fromKeyE = false) => {
-        if (disposed || !isStoryModeGame(game) || game.status !== 'playing') return false;
-        const beforeStatus = game.status;
-        const beat = getChamberBeat(game);
-        if (beat) {
-            if (fromKeyE && beat.spec.timing === 'post-clear' && beat.phase === 'prompt' && platePage === 0) {
-                const expectedKey = `beat:${game.roomRevision}:${beat.spec.id}`;
-                if (paintedPromptKey !== expectedKey || performance.now() - paintedPromptAt < 300) return true;
-            }
-            const list = currentPlates(beat);
-            if (platePage < list.length - 1) {
-                platePage++;
-                storyHooks?.onCue?.('select');
-                hud();
-                return true;
-            }
-            const cue = beat.phase === 'prompt' ? beat.spec.cue : 'confirm';
-            const acted = interactStory(game);
-            if (acted) {
-                storyHooks?.onCue?.(cue);
-                syncSeenStory();
-                hud();
-                if (game.status !== beforeStatus) storyHooks?.onScreenChange?.();
-            }
-            return acted;
-        }
-        const quiet = getOverloadQuiet(game);
-        if (quiet && !quiet.lampSetDown) {
-            if (fromKeyE) {
-                const expectedKey = `lamp:${game.roomRevision}`;
-                if (paintedPromptKey !== expectedKey || performance.now() - paintedPromptAt < 300) return true;
-            }
-            const acted = interactStory(game);
-            if (acted) {
-                storyHooks?.onCue?.('slot-click');
-                hud();
-            }
-            return acted;
-        }
-        return false;
-    };
-    hud.skipStoryBeat = () => {
-        if (disposed || !isStoryModeGame(game) || game.status !== 'playing') return false;
-        const beforeStatus = game.status;
-        const beat = getChamberBeat(game);
-        if (beat) {
-            const list = currentPlates(beat);
-            if (beat.phase === 'resolved' && platePage >= list.length - 1) return hud.advanceStory(false);
-            skipStory(game);
-            storyHooks?.onCue?.('back');
-            syncSeenStory();
-            hud();
-            if (game.status !== beforeStatus) storyHooks?.onScreenChange?.();
-            return true;
-        }
-        if (getOverloadQuiet(game)) {
-            skipStory(game);
-            storyHooks?.onCue?.('confirm');
-            syncSeenStory();
-            hud();
-            if (game.status !== beforeStatus) storyHooks?.onScreenChange?.();
-            return true;
-        }
-        return false;
-    };
     hud.dispose = () => {
         if (disposed)
             return;
         disposed = true;
-        nodes['story-presentation'].removeEventListener('pointerdown', stopStoryPointer);
-        nodes['story-presentation'].removeEventListener('click', onStoryClick);
         forgetUnreadCards(game);
         document.removeEventListener('keydown',onKey);document.removeEventListener('keyup',onKey);document.removeEventListener('pointermove',onPointer);window.removeEventListener('blur',onBlur);window.removeEventListener('resize',onBlur);
         denial.remove();setPlacementPreview(renderer,null);

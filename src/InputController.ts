@@ -6,10 +6,10 @@ const WEAPONS=['pistol','rifle','shotgun','plasma','rocket'] as const;
 const LEGACY_KEY_CODES:Readonly<Record<string,string>>={
  shift:'ShiftLeft',q:'KeyQ',f:'KeyF',v:'KeyV',r:'KeyR',g:'KeyG',e:'KeyE',
  w:'KeyW',a:'KeyA',s:'KeyS',d:'KeyD',arrowup:'ArrowUp',arrowdown:'ArrowDown',
- arrowleft:'ArrowLeft',arrowright:'ArrowRight',' ':'Space',escape:'Escape',enter:'Enter',
+ arrowleft:'ArrowLeft',arrowright:'ArrowRight',' ':'Space',escape:'Escape',
  '1':'Digit1','2':'Digit2','3':'Digit3','4':'Digit4','5':'Digit5',
 };
-const GAMEPLAY_CODES=new Set([...Object.values(LEGACY_KEY_CODES),'ShiftRight','NumpadEnter']);
+const GAMEPLAY_CODES=new Set([...Object.values(LEGACY_KEY_CODES),'ShiftRight']);
 /** Native input uses physical positions; key-only fallback preserves synthetic callers. */
 function gameplayCode(event:KeyboardEvent):string|undefined{
  if(event.code)return GAMEPLAY_CODES.has(event.code)?event.code:undefined;
@@ -27,7 +27,7 @@ function uiOwnsKeys(target: HTMLElement|null): boolean {
 /** Desktop keyboard movement, mouse aiming and Space aim assist. */
 export class InputController {
  private keys=new Set<string>();private mouse={x:0,y:0,active:false};private shooting=false;
- constructor(private game:DepthGame,private view:DepthRenderer,private onPause:(toggle?:boolean)=>void,private gameplayReady:()=>boolean=()=>true,private onLoadoutChange?:()=>void,private storyActions?:{interact:(fromKeyE:boolean)=>boolean;skip:()=>boolean}){
+ constructor(private game:DepthGame,private view:DepthRenderer,private onPause:(toggle?:boolean)=>void,private gameplayReady:()=>boolean=()=>true,private onLoadoutChange?:()=>void){
   const canvas=view.canvas;
   const trackPointer=(e:PointerEvent)=>{
    if(e.pointerType!=='mouse')return;
@@ -46,8 +46,7 @@ export class InputController {
    if(e.defaultPrevented)return;
    if(shortcutModifier(e)){this.keys.clear();return;}
    const code=gameplayCode(e),target=e.target as HTMLElement|null;
-   const inStoryPlate=Boolean(target?.closest?.('#story-presentation'));
-   if(code!=='Escape'&&!(inStoryPlate&&code==='KeyE')&&uiOwnsKeys(target)){this.reset();return;}
+   if(code!=='Escape'&&uiOwnsKeys(target)){this.reset();return;}
    if(!code)return;
    if(game.status==='playing'&&['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code))e.preventDefault();
    if(code==='Escape'){if(!e.repeat){if(game.status==='playing'||game.status==='paused')e.preventDefault();this.onPause(true);}return;}
@@ -57,10 +56,9 @@ export class InputController {
    if(e.repeat)return;
    const slot=({ShiftLeft:'dash',ShiftRight:'dash',KeyQ:'tactical',KeyF:'power',KeyV:'overdrive'} as const)[code as 'ShiftLeft'|'ShiftRight'|'KeyQ'|'KeyF'|'KeyV'];
    if(slot){const intent=this.read();if(intent.angle!==null)game.player.angle=intent.angle;game.setAimPoint(intent.aimPoint??null);game.abilities.setIntent(intent.x,intent.y,intent.aimPoint??null);game.useAbility(slot);}
-   if(code==='Enter'||code==='NumpadEnter'){if(this.storyActions?.skip())e.preventDefault();return;}
    if(code==='KeyR')game.reload(this.read().angle??game.player.angle);
    else if(code==='KeyG')game.grenade(this.mouse.active?this.view.pointer(this.mouse.x,this.mouse.y):null);
-   else if(code==='KeyE'){if(this.storyActions?.interact(true)){e.preventDefault();return;}game.heal();}
+   else if(code==='KeyE')game.heal();
    else if(/^Digit[1-5]$/.test(code))game.switchWeapon(WEAPONS[Number(code.slice(-1))-1]);
    else return;
    this.onLoadoutChange?.();
