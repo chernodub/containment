@@ -650,6 +650,8 @@ export class DeathRagdolls {
   for(const p of r.parts)energy+=.5*p.mass*(p.vx*p.vx+p.vy*p.vy+p.vz*p.vz)+.5*p.inertia*(p.wx*p.wx+p.wy*p.wy+p.wz*p.wz);
   r.energy=energy;
  }
+ /** Seconds of extra room left; far below zero, another spell may start. */
+ private spell=-5;
  private load(){
   let full=this.authored.size,welded=0,parts=0;
   for(const r of this.records.values())if(!r.settled){if(r.welded)welded++;else full++;parts+=r.parts.length;}
@@ -658,10 +660,13 @@ export class DeathRagdolls {
  /** Free capacity without ever stopping a body in mid-air. Rest the stillest,
   * then weld the oldest into one falling shape. */
  private makeRoom(bodies:number,actors:number):boolean{
+  // A brute takes a second to go down. Run over for that long rather than
+  // freeze the rest, but only now and then: a massacre gets no extra room.
+  let spare=0;
+  if(this.spell>0)spare=1;
+  else if(this.spell<-4)for(const r of this.records.values())if(r.kg>300&&!r.settled&&!r.welded&&upright(r)){spare=1;this.spell=1.1;break;}
   for(let guard=0;guard<24;guard++){
-   // A heavy body takes a second to go down. Run over for that long rather than freeze the rest.
-   let spare=0;for(const r of this.records.values())if(!r.settled&&!r.welded&&upright(r)){spare=1;break;}
-   const load=this.load(),full=load.full+actors>RAGDOLL_BUDGET[this.tier]+spare,crowded=load.parts+bodies>BODY_BUDGET[this.tier]+spare*12;
+   const load=this.load(),full=load.full+actors>RAGDOLL_BUDGET[this.tier]+spare,crowded=load.parts+bodies>BODY_BUDGET[this.tier]+spare*10;
    if(!full&&!crowded&&load.welded<=WELDED_BUDGET[this.tier])return true;
    let calm:RagdollRecord|undefined,quiet=Infinity,oldest:RagdollRecord|undefined,welded:RagdollRecord|undefined;
    for(const r of this.records.values())if(!r.settled){
@@ -706,6 +711,7 @@ export class DeathRagdolls {
  update(dt:number,marineX?:number,marineZ?:number){
   this.elapsedMs=this.physicsMs=0;if(!this.world||dt<=0)return;
   const delta=Math.min(dt,.05);
+  this.spell-=delta;
   this.crowd=this.load().parts>CROWD[this.tier];
   // Under load, build bodies on the frames that do not solve.
   this.places=!this.crowd?ADMISSIONS:this.accumulator+delta+1e-9>=2*STEP?0:1;
