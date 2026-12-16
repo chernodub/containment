@@ -51,10 +51,10 @@ export const awakeningBay:MapBuilder=plan=>{
   root,state:'ready',ready,
   light:LIGHT,
   lamps:[
-   // The morning lamp, the doctor's lamp at the door, cold light out of the open pod, the walking rails.
+   // The morning lamp, cold light out of the open pod, the doctor's lamp at the door, the walking rails.
    {x:36.6,y:12.5,z:8,color:0xffb987,power:1250,distance:27},
-   {x:28.8,y:4,z:3,color:0xffb26a,power:330,distance:7},
    {x:16.6,y:4.2,z:16.6,color:0xbfe9ff,power:130,distance:6.9},
+   {x:28.8,y:4,z:3,color:0xffb26a,power:330,distance:7},
    {x:35.5,y:9,z:29.5,color:0xffbe8c,power:360,distance:14.4},
   ],
   update({time,dt,exitOpen,reducedMotion,incoming}){
