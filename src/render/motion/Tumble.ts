@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type {DepthGame} from '../../DepthGame';
 import type {ActorModel} from '../models';
+import {BODY_GRAVITY,bodyClass} from '../physics/bodyTypes';
 
 /** Weapon trails and the body follow the same low arc up to the native landing. */
 export function gunFlightLift(t:number,speed:number,reduced:boolean){
@@ -8,44 +9,70 @@ export function gunFlightLift(t:number,speed:number,reduced:boolean){
   return 4*t*(1-t)*peak;
 }
 
-/** Pivot about the thorax in root space. The native root and its shadow stay on the deck. */
+/** Pivot about the thorax in root space. The native root and its shadow stay on the deck.
+ * The springs trail the limbs in flight and absorb the landing over planted feet. */
 export class Tumble {
   private readonly base=new T.Vector3();
   private readonly rotation=new T.Quaternion();
-  private readonly axis=new T.Vector3();
+  private readonly axis=new T.Vector3(1,0,0);
   private readonly turn=new T.Quaternion();
   private readonly offset=new T.Vector3();
+  private readonly travel=new T.Vector3();
+  private readonly inverse=new T.Quaternion();
   private flight?:ReturnType<DepthGame['flight']>;
   private readonly previousTurn=new T.Quaternion();
   private previousLift=0;
-  private baseScaleY=1;
-  private landing=0;
-  private recover=0;
   private lift=0;
+  private climb=0;
+  /** Seconds since the native flight ended, and the pace this mass recovers at. */
+  private down=0;
+  private pace=1;
+  private hops=0;
   get elevation(){return this.lift;}
   readonly exit={x:0,z:0};
 
   restore(model:ActorModel){
     model.body.position.copy(this.base);
     model.body.quaternion.copy(this.rotation);
-    model.body.scale.y=this.baseScaleY;
   }
 
   pose(model:ActorModel,f:ReturnType<DepthGame['flight']>,dt:number,reduced:boolean){
-    const body=model.body;
+    const body=model.body,springs=model.root.userData.visualStatus?.frozen?undefined:model.springs;
     this.base.copy(body.position);
     this.rotation.copy(body.quaternion);
-    this.baseScaleY=body.scale.y;
     if(f!==this.flight){
+      const ended=this.flight;
       // A follow-up can redirect a live launch or finish it in mid-air.
       // Keep the last displayed pose through the beginning of the new arc.
       this.previousTurn.copy(this.turn);
       this.previousLift=this.lift;
       this.flight=f;
+      const kg=bodyClass(model.root.name.replace('alien-','')).kg;
+      this.pace=Math.cbrt(70/kg);
+      if(f){
+        // The feet leave first. Head, limbs and sacs are still where they were.
+        const speed=Math.min(14,f.speed/32*.45)*(reduced?.3:1),a=f.angle+model.root.rotation.y;
+        springs?.surge(-Math.cos(a)*speed,-speed*.2,-Math.sin(a)*speed,.16);
+      }else if(ended){
+        this.down=this.hops=0;
+        springs?.touchdown();
+        const left=ended.duration-ended.age,speed=Math.min(14,ended.speed/32*Math.exp(-.004*ended.age));
+        if(left>50&&this.previousLift>.05){
+          // A wall took the travel. The mass keeps going into it, then drops.
+          const a=ended.angle+model.root.rotation.y;
+          springs?.surge(Math.cos(a)*speed*.8,0,Math.sin(a)*speed*.8,.5);
+          this.climb=Math.min(0,this.climb);
+        }else{
+          this.climb=Math.min(this.climb,-ended.speed/32*.09);
+          this.lift=0;
+          this.land(model,springs,kg,reduced,speed,ended.angle+model.root.rotation.y);
+        }
+      }
     }
+    let contact=1;
     if(f){
       const t=Math.min(1,f.age/f.duration),arc=4*t*(1-t);
-      const force=Math.min(1,f.speed/1850);
+      const force=Math.min(1,f.speed/1850),from=this.lift;
       let roll=(reduced?.22:1.15)*arc*force;
       if(f.weaponHit){
         this.lift=gunFlightLift(t,f.speed,reduced);
@@ -57,11 +84,9 @@ export class Tumble {
         }else if(!reduced){
           roll=1.1*force*arc*(1.5-t);
         }
-        this.landing=Math.min(1,f.speed/950);
       }else{
         if(!reduced&&f.speed>=970)roll=2*Math.PI*(t+.08*Math.sin(t*Math.PI));
         this.lift=arc*(reduced?.16:1.55)*force;
-        this.landing=0;
       }
       const a=f.angle+model.root.rotation.y;
       this.axis.set(Math.sin(a),0,-Math.cos(a));
@@ -71,27 +96,45 @@ export class Tumble {
         this.lift=T.MathUtils.lerp(this.lift,this.previousLift,blend);
         this.turn.slerp(this.previousTurn,blend);
       }
-      this.recover=1;
+      if(dt>0)this.climb=T.MathUtils.clamp((this.lift-from)/dt,-12,12);
       const residual=Math.min(14,f.speed/32*Math.exp(-.004*f.age));
       this.exit.x=Math.cos(f.angle)*residual;this.exit.z=Math.sin(f.angle)*residual;
+      if(springs&&!reduced){
+        this.travel.set(Math.cos(a)*residual,this.climb*.6,Math.sin(a)*residual);
+        this.travel.applyQuaternion(this.inverse.copy(this.turn).invert());
+        springs.fly(this.travel.x,this.travel.y,this.travel.z,T.MathUtils.smoothstep(this.lift,0,model.height*.35));
+      }
     }else{
-      // Wall contact can cut a launch short. Unwind from the displayed pose.
-      this.recover=Math.max(0,this.recover-dt*6);
-      if(!this.recover)return false;
-      this.turn.identity().slerp(this.previousTurn,this.recover);
-      this.lift=this.previousLift*(this.landing?this.recover**2:this.recover*(2-this.recover));
+      this.down+=dt;
+      if(this.lift>0||this.climb>0){
+        this.climb-=BODY_GRAVITY*dt;
+        this.lift=Math.max(0,this.lift+this.climb*dt);
+        if(!this.lift)this.land(model,springs,bodyClass(model.root.name.replace('alien-','')).kg,reduced,0,0);
+      }
+      // Wall contact can cut a launch short. Right the body at its own pace.
+      const settle=this.down*17*this.pace,left=(1+settle)*Math.exp(-settle);
+      contact=Math.min(1,left);
+      this.turn.identity().slerp(this.previousTurn,left);
+      if(left<.004&&!this.lift&&this.climb<=0)return false;
     }
     const pivot=model.height*.46;
     this.offset.set(0,pivot,0);
     body.position.sub(this.offset).applyQuaternion(this.turn).add(this.offset);
     body.position.y+=this.lift;
     body.quaternion.premultiply(this.turn);
-    if(!f&&this.landing&&!reduced&&!model.root.userData.visualStatus?.frozen){
-      // Absorb the landing once at the feet, then ease back to full height.
-      const compression=.14*this.landing*Math.min(1,(1-this.recover)*6)*this.recover;
-      body.scale.y*=1-compression;
-      body.position.y*=1-compression;
-    }
+    // A tipped body rides on its lowest limb instead of cutting into the deck.
+    if(springs)body.position.y+=springs.sunk()*contact;
     return true;
+  }
+
+  /** Heavy bodies sink and stay down. Light ones hop once and scrabble. */
+  private land(model:ActorModel,springs:ActorModel['springs'],kg:number,reduced:boolean,speed:number,a:number){
+    const impact=Math.min(9,Math.max(0,-this.climb));
+    this.climb=0;
+    if(this.hops++||impact<.4)return;
+    springs?.surge(Math.cos(a)*speed*.35,-impact*(reduced?.4:1),Math.sin(a)*speed*.35);
+    if(reduced||kg>120)return;
+    springs?.scrabble(impact*2.4);
+    this.climb=impact*bodyClass(model.root.name.replace('alien-','')).restitution*1.25;
   }
 }

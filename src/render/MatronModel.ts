@@ -7,8 +7,9 @@ import { expandCorpseBounds, originalCreatureEmission } from './OriginalCreature
 import { instantiateAsset } from './assets';
 import { colliderDebug, type ActorModel } from './models';
 import { AuthoredMotionPlayer } from './motion/AuthoredMotion';
-import { BroodHitLayer, broodMovingHitBank, preImpactSeconds } from './motion/AuthoredEnemyMotion';
+import { BroodHitLayer, broodStepBank, preImpactSeconds } from './motion/AuthoredEnemyMotion';
 import type { EnemyAttackPhase } from './motion/EnemyMotion';
+import { HitSprings } from './motion/HitSprings';
 import { BroodDamage } from './damage/BroodDamage';
 import { prepareAnatomy } from './damage/BroodAnatomy';
 import { actorLODGeometry } from './ActorLOD';
@@ -70,7 +71,7 @@ export function matronModel(): ActorModel {
       new T.QuaternionKeyframeTrack(thorax.name+'.quaternion',[0,2/60,10/60],[...rest,...recoil,...rest])
     ]));
   }
-  const bank = broodMovingHitBank(takes, skin);
+  const bank = broodStepBank(takes, skin);
   const player = new AuthoredMotionPlayer(mixer, bank, undefined, skin, true);
   const hits = new BroodHitLayer(player, bank);
   const numberExtra = (name:string, key:string) => {
@@ -99,6 +100,7 @@ export function matronModel(): ActorModel {
     const stride = node.userData.strideMetres;
     if (Number.isFinite(stride) && stride > 0) strideMetres = stride * fit.scale;
   });
+  const springs = new HitSprings(root, skin, 'matron', radius, fit.height);
   const setColliderDebug = colliderDebug(root, radius);
   const surface = actorSurface(materials);
   const vents = originalCreatureEmission(materials);
@@ -128,6 +130,7 @@ export function matronModel(): ActorModel {
   };
   const reset = () => {
     damage?.reset();
+    springs.reset();
     player.reset();
     root.rotation.set(0, 0, 0);
     root.scale.setScalar(1);
@@ -180,14 +183,23 @@ export function matronModel(): ActorModel {
     setEmissionRegion(region, strength) { if (region === 'matron-vents') vents.set(region, strength); },
     setAttackState(next, fraction) {
       if (next !== 'strike') presentedStrike = false;
+      if (next !== phase) {
+        springs.commit(next);
+        // The skull drives the bite, so the whole mantle follows it down.
+        if (next === 'strike') springs.surge(0, -.2, .7);
+      }
       progress = next === 'windup' && phase === next ? Math.max(progress, fraction) : fraction;
       phase = next;
     },
-    setMotionOptions(strength, reduced) { effectStrength = reduced ? 0 : strength; },
+    setMotionOptions(strength, reduced) { effectStrength = reduced ? 0 : strength; springs.setOptions(strength, reduced); },
     setMotionSeed(seed) { gait = idle = (seed * .618034) % 1; },
     setAffliction(next) { status = next; effects.set(next); surface.cold(!!next.frozen, next.chilled); },
-    hit(strength = 1, direction = 0, heavy = false) {
+    springs,
+    setMotionVisible: springs.setVisible.bind(springs),
+    connectBlow() { springs.surge(0, 0, -1); },
+    hit(strength = 1, direction = 0, heavy = false, _weapon, blow) {
       flash = Math.max(flash, strength);
+      if (blow && strength > 0 && !dead && !status.frozen) springs.hit(blow);
       if (heavy && strength > 0) {
         const side = Math.sin(direction-(Math.PI/2-root.rotation.y));
         hitTake = side > .4 ? 'm10-hit-left' : side < -.4 ? 'm10-hit-right' : 'm10-hit-front';
@@ -197,7 +209,7 @@ export function matronModel(): ActorModel {
     },
     elementContact: showContact, powerAccent: showContact,
     reactToElement(kind) { showContact(kind === 'ice' ? 'cryo' : kind === 'fire' ? 'pyro' : kind); },
-    recoveryStagger() { flash = Math.max(flash, .5); },
+    recoveryStagger() { flash = Math.max(flash, .5); springs.surge(0, -.6, -1); },
     setCrowdRim: surface.reveal,
     animate(time, moving, angle, _recoil, _reload, velocity) {
       const firstFrame = lastTime === undefined;
@@ -210,6 +222,7 @@ export function matronModel(): ActorModel {
       surface.contact(element, contact / .36 * effectStrength, 0, 0);
       if (status.frozen) return;
       damage?.releasePose();
+      springs.release();
       body.rotation.set(0,0,0);body.scale.setScalar(1);
       const travelling = moving > .3 && velocity && Math.hypot(velocity.x, velocity.y) > 2;
       const bearing = phase === 'approach' && !broodMs && travelling ? Math.atan2(velocity.y, velocity.x) : angle;
@@ -257,8 +270,13 @@ export function matronModel(): ActorModel {
       }
       hitAge += dt;
       const hitDuration = player.duration(hitTake);
-      if (!committed && hitAge < hitDuration) hits.play(hitTake, hitAge / hitDuration, effectStrength, player.isCurrent('walk'));
+      if (!committed && hitAge < hitDuration) {
+        // The springs rock the mantle. The clip only braces standing legs.
+        if (player.isCurrent('walk')) hits.clear();
+        else hits.play(hitTake, hitAge / hitDuration, effectStrength);
+      }
       player.endBatch();
+      springs.update(Math.min(dt, .05));
       damage?.pose(body, dt, player.isCurrent('walk') ? gait : undefined, effectStrength);
     },
     freeze() {
@@ -272,6 +290,7 @@ export function matronModel(): ActorModel {
     },
     setDeathAge(seconds) {
       if (!dead || status.frozen || deathFinished) return;
+      springs.rest();
       player.sample('death', Math.min(deathHandoff, seconds) / deathDuration, 1 / 60);
       deathFinished = seconds >= deathHandoff;
       if (deathFinished) {

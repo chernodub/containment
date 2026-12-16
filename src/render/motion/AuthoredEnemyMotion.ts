@@ -3,43 +3,40 @@ import type { EnemyAttackPhase } from './EnemyMotion';
 import type { TargetElement } from './OverdriveReactions';
 import type { DeathCue } from '../DeathRagdolls';
 import { AuthoredMotionPlayer, DEATHS, DIRECTIONS, directionIndex } from './AuthoredMotion';
-const LIGHT_HITS = DIRECTIONS.map(side => `m10-hit-light-${side}`);
-const RIFLE_HITS = DIRECTIONS.map(side => `m10-hit-rifle-${side}`);
 const HEAVY_HITS = DIRECTIONS.map(side => `m10-hit-heavy-${side}`);
-const movingHitBanks = new WeakMap<readonly T.AnimationClip[], readonly T.AnimationClip[]>();
-const contactBone = /^(?:leg|foot|claw|hand|arm|upper_arm|shoulder|forearm|coxa|tibia|ik[._]?(?:leg|foot|claw))/i;
-const upperReactionBone = /^(?:chest|thorax|torso|mantle|body|spine|neck|head|skull|jaw|mandible|antenna|tail|big_butt|mid_butt|sting|brood_sac)/i;
+const stepBanks = new WeakMap<readonly T.AnimationClip[], readonly T.AnimationClip[]>();
+const stanceBone = /^(?:leg|foot|coxa|tibia|ik[._]?(?:leg|foot)|origin$|root$)/i;
+// Regular Brutes stand on their fists.
+const fistBone = /^(?:shoulder|forearm|claw|ik[._]?claw)[._]?[lr]$/i;
+const STEP = '-step';
 
-/** Prebuild gait-safe hit variants. Even a torso channel can move feet if
- * the torso is an ancestor of a contact chain (e.g. Crawler's chest).
+/** A hit has two owners that never share a bone above the stance. HitSprings
+ * moves the torso chain, head, arms and sacs. What remains of a heavy clip is
+ * its catch step: the legs, and only the ancestors that carry them.
  */
-export function broodMovingHitBank(clips: readonly T.AnimationClip[], rig: T.Object3D): readonly T.AnimationClip[] {
-    const cached = movingHitBanks.get(clips);
+export function broodStepBank(clips: readonly T.AnimationClip[], rig: T.Object3D, knuckles = false): readonly T.AnimationClip[] {
+    const cached = stepBanks.get(clips);
     if (cached) return cached;
-    const contacts = new Set<string>();
+    const stance = new Set<string>();
     rig.traverse(node => {
-        if (!(node instanceof T.Bone) || !contactBone.test(node.name)) return;
+        if (!(node instanceof T.Bone) || !(stanceBone.test(node.name) || knuckles && fistBone.test(node.name))) return;
         for (let ancestor: T.Object3D | null = node; ancestor && ancestor !== rig; ancestor = ancestor.parent)
-            contacts.add(ancestor.name);
+            stance.add(ancestor.name);
     });
     const bank = [...clips];
     for (const clip of clips) {
-        if (!clip.name.startsWith('m10-hit-')) continue;
-        const tracks = clip.tracks.filter(track => {
-            const node = T.PropertyBinding.parseTrackName(track.name).nodeName;
-            return upperReactionBone.test(node) && !contacts.has(node);
-        });
+        if (!/^m10-hit-(?:heavy-)?(?:front|right|back|left)$/.test(clip.name)) continue;
+        const tracks = clip.tracks.filter(track => stance.has(T.PropertyBinding.parseTrackName(track.name).nodeName));
         if (!tracks.length) continue;
-        const variant = new T.AnimationClip(movingHitName(clip.name), clip.duration, tracks);
-        Object.assign(variant, { userData: (clip as T.AnimationClip & {userData?: object}).userData });
-        bank.push(variant);
+        const step = new T.AnimationClip(clip.name + STEP, clip.duration, tracks);
+        Object.assign(step, { userData: (clip as T.AnimationClip & {userData?: object}).userData });
+        bank.push(step);
     }
-    movingHitBanks.set(clips, bank);
+    stepBanks.set(clips, bank);
     return bank;
 }
-export const movingHitName = (name: string): string => name + '-moving';
 
-/** Fade brood hits locally. A stepped facade weight would inertialize the
+/** Fade the catch step locally. A stepped facade weight would inertialize the
  * entire output, briefly putting the untouched running legs behind their phase.
  */
 export class BroodHitLayer {
@@ -52,14 +49,12 @@ export class BroodHitLayer {
             blendMode: 'crossfade', blend: .10,
         });
         for (const clip of clips)
-            if (clip.name.startsWith('m10-hit-')) this.layer.prepare(clip.name + '-reaction');
+            if (clip.name.endsWith(STEP)) this.layer.prepare(clip.name + '-reaction');
     }
 
-    play(name: string, progress: number, weight: number, moving: boolean): void {
-        // A standing catch step cannot trail into a moving stride.
-        if (moving && this.layer.current && !this.layer.current.endsWith('-moving-reaction')) this.clear();
+    play(name: string, progress: number, weight: number): void {
         this.options.weight = weight;
-        this.layer.play((moving ? movingHitName(name) : name) + '-reaction', progress, this.options);
+        this.layer.play(name + STEP + '-reaction', progress, this.options);
     }
 
     clear(): void { this.layer.clear(); }
@@ -230,12 +225,10 @@ export class AuthoredEnemyMotion {
             this.clearReaction();
             return this.player.sample('m10-stagger',this.staggerAge/this.player.duration('m10-stagger'),dt,.016,this.feedback);
         }
-        const directionalHit = (this.rifle ? RIFLE_HITS : this.heavy ? HEAVY_HITS : LIGHT_HITS)[directionIndex(this.hitDirection, aim)];
-        const hit = this.player.has(directionalHit) ? directionalHit : this.heavy ? 'm10-hit-heavy' : 'm10-hit-light';
-        // Play the full catch and recovery inside a nine-round-per-second
-        // cadence. Keep the stance and gait intact even on a stationary hit.
-        const durationHit = this.rifle ? .083 : this.player.duration(hit);
-        const reactionWeight = this.feedback * (this.rifle ? (this.repeated ? .38 : .54) : this.heavy ? 1 : .8);
+        // Only a heavy blow moves the feet, and only when they are standing.
+        // The springs carry every other hit over the untouched gait.
+        const hit = HEAVY_HITS[directionIndex(this.hitDirection, aim)];
+        const durationHit = this.heavy ? this.player.duration(hit) : 0;
         const reacting = this.hitAge < durationHit;
         const elementClip = !this.elementalHold ? '' : this.element === 'arc' ? 'm10-overdrive-arc'
             : this.element === 'fire' ? 'm10-overdrive-fire' : this.element === 'kinetic' ? 'm10-overdrive-kinetic' : '';
@@ -284,7 +277,9 @@ export class AuthoredEnemyMotion {
         if (sampled && !committed && elementClip) this.player.overlay(elementClip, this.contactPose(this.elementAge,false), this.feedback * .60);
         else if (sampled && !committed && reacting) {
             const running = moving > .3 || this.player.isCurrent(this.rankTake('m10-run')) || this.player.isCurrent('m10-ram-charge');
-            this.hits.play(hit, this.hitAge / durationHit, reactionWeight, running || this.rifle);
+            // A standing catch step cannot trail into a moving stride.
+            if (running) this.hits.clear();
+            else this.hits.play(hit, this.hitAge / durationHit, this.feedback * .75);
         }
         this.player.endBatch();
         this.layered = sampled && !!elementClip;
