@@ -12,14 +12,17 @@
   container-type: inline-size;
 }
 
-/* ---------- Primary: quality, master, music, effects ---------- */
+/* ---------- Primary: quality, display, master, music, effects ---------- */
 .settings-primary-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px 24px;
 }
 @container (min-width: 900px) {
-  .settings-primary-grid { grid-template-columns: minmax(150px, 0.7fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .settings-primary-grid {
+    grid-template-columns: minmax(124px, 0.62fr) minmax(136px, 0.72fr) minmax(0, 1.32fr) minmax(0, 0.88fr) minmax(0, 0.88fr);
+    gap: 16px 18px;
+  }
 }
 .settings-field { display: grid; gap: 6px; min-width: 0; align-content: start; }
 .settings-field > label,
@@ -68,6 +71,26 @@
   background: color-mix(in srgb, var(--warning) 10%, var(--surface-base));
   border-color: color-mix(in srgb, var(--warning) 45%, transparent);
 }
+.system-settings .settings-fullscreen,
+#overlay .system-settings .settings-fullscreen {
+  width: 100%;
+  min-height: 34px;
+  margin: 0;
+  padding: 6px 11px;
+  justify-content: flex-start;
+  gap: 8px;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.system-settings .settings-fullscreen .icon { width: 16px; height: 16px; color: var(--muted); }
+.system-settings .settings-fullscreen:hover:not(:disabled) .icon { color: var(--text-strong); }
+.system-settings .settings-fullscreen[aria-pressed='true'],
+#overlay .system-settings .settings-fullscreen[aria-pressed='true'] {
+  color: var(--paper);
+  background: color-mix(in srgb, var(--signal) 14%, var(--surface-base));
+  border-color: color-mix(in srgb, var(--signal) 60%, transparent);
+}
+.system-settings .settings-fullscreen[aria-pressed='true'] .icon { color: var(--signal-light); }
 
 /* ---------- Advanced disclosure ---------- */
 .settings-advanced { margin-top: 14px; border-top: 1px solid var(--hairline); }
@@ -226,7 +249,8 @@
   #overlay .system-settings .settings-field { gap: 4px; }
   #overlay .system-settings input[type='range'] { height: 28px; }
   #overlay .system-settings select,
-  #overlay .system-settings .settings-mute { min-height: 30px; }
+  #overlay .system-settings .settings-mute,
+  #overlay .system-settings .settings-fullscreen { min-height: 30px; }
   #overlay .system-settings .settings-advanced { margin-top: 10px; }
   #overlay .system-settings .settings-advanced > summary { min-height: 30px; margin-top: 4px; }
   #overlay .system-settings .settings-advanced-body { row-gap: 6px; padding-top: 6px; }

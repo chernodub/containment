@@ -27,6 +27,7 @@ import type {RigId} from '../../game/abilities/contract';
 import {InfiniteSetup, bindAssists, infiniteResults, randomArenaSeed} from './infinite';
 import {getHeadquartersReturn, setInfiniteAssists, isInfiniteGame, getInfinite, getInfiniteBest, survivalTime, clearClosingLessons,getRunStats, getUiPhase, hasAudioDirector, playUiCue} from '../gameAdapter';
 import {el} from '../shell';
+import {syncFullscreenControls} from '../fullscreen';
 import {icon} from '../icons';
 import {controlsScreen,escapeHtml,titleScreen} from './initialTemplates';
 import type {PauseTab} from './templates';
@@ -645,6 +646,7 @@ export function createScreens(context: ScreenContext) {
     if(fieldOpen) root.querySelector('.title-field-record')?.setAttribute('open','');
     if(resultExpanded) root.querySelector<HTMLDetailsElement>('.result-details')?.setAttribute('open','');
     bindActions(root);
+    syncFullscreenControls(root);
     const nextStock = root.querySelector<HTMLElement>('.requisition-stock');
     if (stock && nextStock) nextStock.scrollTop = stock.scrollTop;
     const focusReplacement=focusId?root.querySelector<HTMLElement>(`[id="${focusId}"]`)
@@ -670,7 +672,8 @@ export function createScreens(context: ScreenContext) {
       } else {
         // Reopening pause keeps its last tab. Follow the tablist's roving
         // tabindex so keyboard focus and the selected panel agree.
-        root.querySelector<HTMLElement>('button:not(:disabled):not([tabindex="-1"]), a[href], [tabindex="0"]')?.focus({preventScroll:true});
+        (root.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+          ?? root.querySelector<HTMLElement>('button:not(:disabled):not([tabindex="-1"]), a[href], [tabindex="0"]'))?.focus({preventScroll:true});
       }
     }
     if(!graphicsBlocked&&status!==previousStatus&&status==='reward'&&game.rewardOffers.length) revealDraft();

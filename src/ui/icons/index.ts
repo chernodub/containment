@@ -114,6 +114,10 @@ const glyphs = {
 
   // Interface chrome.
   pause: A('M7 5H13V27H7ZM19 5H25V27H19Z'),
+  fullscreen: F('M10 10h12v12H10z')
+    + S('M4 12V4h8M20 4h8v8M28 20v8h-8M12 28H4v-8'),
+  'exit-fullscreen': F('M11 11h10v10H11z')
+    + S('M11 4v7H4M21 4v7h7M21 28v-7h7M11 28v-7H4'),
   settings: S('M3 8H8M15 8H29M3 16H17M24 16H29M3 24H8M15 24H29') + ring(11.5,8,3.2) + ring(20.5,16,3.2) + ring(11.5,24,3.2),
   sound: F('M4 12h6l7-7v22l-7-7H4z')
     + S('M4 12h6l7-7v22l-7-7H4zM22 10c4 3 4 9 0 12M26 6c7 6 7 14 0 20')

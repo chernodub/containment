@@ -18,7 +18,8 @@ import { FramePacer, FrameDiagnostics } from '../render/FrameBudget';
 import {NativeFrameSamples} from './performance';
 import { HitConfirmation } from './hud/HitConfirmation';
 import { captureWeaponPointer } from '../WeaponHud';
-import { getHudInsets } from './hud/layout';
+import { getHudInsets, invalidateHudLayout } from './hud/layout';
+import { installFullscreen } from './fullscreen';
 import { positionHudPanels } from '../HudLayout';
 import { DepthGame, type GameEffect, type GameInput } from '../DepthGame';
 import { preloadAssets } from '../render/assets';
@@ -249,6 +250,18 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         roomRecovering = false;
         pacer.reset();
     }
+    const syncViewportLayout = () => {
+        renderer.resize();
+        invalidateHudLayout();
+        if (game.status === 'playing' && !graphicsLost && !renderer.roomLoading && !roomRecovering) positionHud();
+    };
+    installFullscreen({
+        onChange: syncViewportLayout,
+        onToggle: ok => {
+            void audio.unlock();
+            playUiCue(audio, ok ? 'toggle' : 'denied');
+        },
+    });
     const screens = createScreens({ game, renderer, input, audio, confirmation, storage, pause, start, deployInfinite, presentRoom, settings, graphicsLost: () => graphicsLost, recovering: () => roomRecovering || lastRoom !== game.roomRevision || renderer.roomLoading });
     function syncAudio(): void {
         const audioStarted=benchmarkListener?performance.now():0;
@@ -261,7 +274,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
     function syncScreen(force = false) { syncAudio(); if (graphicsLost || screens.graphicsBlocked || !beats?.blocking) screens.syncScreen(force); }
     renderer.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); graphicsLost = true; game.pause(); input.reset(); audio.pauseAll(); syncScreen(true); });
     renderer.canvas.addEventListener('webglcontextrestored', () => { graphicsLost = false; settings.apply(); syncScreen(true); });
-    window.addEventListener('resize', () => renderer.resize());
+    window.addEventListener('resize', syncViewportLayout);
     let hudTime = 0, hudLastMs = 0, hudTotalMs = 0, hudSamples = 0;
     let presentationFrozen = false;
     const advancePresentation = (dt: number) => {

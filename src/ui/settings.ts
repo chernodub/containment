@@ -4,6 +4,7 @@ import type {AudioSystem} from '../game/audio/AudioSystem';
 import {loadAudioPreferences, saveAudioPreferences} from '../game/audio/preferences';
 import {GRAPHICS_PRESETS, GRAPHICS_OPTION_CHOICES, type GraphicsOptions} from '../render/graphicsOptions';
 import {getGraphicsOptions, playUiCue, setGraphicsOptions, setGraphicsTier} from './gameAdapter';
+import {syncFullscreenControls} from './fullscreen';
 import {renderSettings} from './settingsView';
 
 export const UI_STORAGE_KEY = 'containment.ui.v1';
@@ -109,6 +110,7 @@ export function createSettings({renderer, audio, storage}: {renderer: DepthRende
     }
     const mute = root.querySelector<HTMLButtonElement>('#sound');
     if (mute) {mute.textContent = sound.muted ? 'Unmute' : 'Mute'; mute.setAttribute('aria-pressed', String(sound.muted));}
+    syncFullscreenControls(root);
     const reduced = root.querySelector<HTMLElement>('[data-reduced-motion]');
     if (reduced) reduced.hidden = !media?.matches;
   };
