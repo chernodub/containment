@@ -34,7 +34,7 @@ const sleeper:TintCopy=(name,at,color)=>{
 
 /** Blockout for judging the layout. The authored models replace all of it. */
 export const awakeningBay:MapBuilder=plan=>{
- const root=greybox(plan,['walls','solid-0','solid-1','solid-3','solid-4','solid-5','solid-6']);
+ const root=greybox(plan,['walls','solid-0','solid-1','solid-2','solid-3','solid-4','solid-5','solid-6']);
  const frame=clay(0xc3ccd2),steel=clay(0x6f7a83),soft=clay(0x8a7c6c);
  // Recovery has its own floor, so the two halves read as two places.
  block(root,soft,[[33.4,.004,18.3,13.2,.02,33.9]],'floor');
