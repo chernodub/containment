@@ -1,6 +1,5 @@
 import * as T from 'three';
 import type {MapBuilder,MapLight} from './contract';
-import {block,clay,greybox,type Box} from './greybox';
 import {lightCeiling} from './light';
 import {loadMapModel,shine,type TintCopy} from './model';
 import {slidingDoor} from './door';
@@ -32,12 +31,8 @@ const sleeper:TintCopy=(name,at,color)=>{
  color.setRGB(.62,.78,1).multiplyScalar(.42*Math.pow(.42,depth)*(1-.45*near));
 };
 
-/** Blockout for judging the layout. The authored models replace all of it. */
 export const awakeningBay:MapBuilder=plan=>{
- const root=greybox(plan,['walls','solid-0','solid-1','solid-2','solid-3','solid-4','solid-5','solid-6']);
- const soft=clay(0x8a7c6c);
- // Recovery has its own floor, so the two halves read as two places.
- block(root,soft,[[33.4,.004,18.3,13.2,.02,33.9]],'floor');
+ const root=new T.Group();root.name='map-'+plan.id;
  let exit:ReturnType<typeof slidingDoor>|undefined;
  const ready=loadMapModel(plan.id,sleeper).then(model=>{root.add(model);shine(model,'doctor-lamp',5);exit=slidingDoor(model);});
  // The open pod pours cold: part of it sinks into the well, the rest creeps over the kerb to the soldier's feet.
