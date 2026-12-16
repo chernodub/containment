@@ -55,7 +55,8 @@ export class Tumble {
         springs?.surge(-Math.cos(a)*speed,-speed*.2,-Math.sin(a)*speed,.16);
       }else if(ended){
         this.down=this.hops=0;
-        springs?.touchdown();
+        // Ice holds the pose, but a body that lands frozen must not thaw mid-air.
+        model.springs?.touchdown();
         const left=ended.duration-ended.age,speed=Math.min(14,ended.speed/32*Math.exp(-.004*ended.age));
         if(left>50&&this.previousLift>.05){
           // A wall took the travel. The mass keeps going into it, then drops.
