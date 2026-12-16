@@ -47,6 +47,8 @@ const INITIAL_PHASE=STEP/2;
 export const RAGDOLL_BUDGET={high:7,low:4} as const;
 const WELDED_BUDGET={high:3,low:2} as const;
 const BODY_BUDGET={high:50,low:24} as const;
+/** A heavy body still on its haunches. Frozen now, it would sit there for good. */
+const upright=(r:RagdollRecord)=>r.rise>.4&&r.kg>80&&r.clock<1.3;
 const CROWD={high:30,low:12} as const,ADMISSIONS=2;
 /** Resting angular damping of a limp limb. */
 const LIMP=1.8;
@@ -661,8 +663,8 @@ export class DeathRagdolls {
    if(!full&&!crowded&&load.welded<=WELDED_BUDGET[this.tier])return true;
    let calm:RagdollRecord|undefined,quiet=Infinity,oldest:RagdollRecord|undefined,welded:RagdollRecord|undefined;
    for(const r of this.records.values())if(!r.settled){
-    if(r.welded)welded??=r;else if(r.id!==-2147483648)oldest??=r;
-    if(r.landed<0||r.clock-r.landed<.3||r.id===-2147483648)continue;
+    if(r.welded)welded??=r;else if(r.id!==-2147483648&&(!oldest||upright(oldest)&&!upright(r)))oldest=r;
+    if(r.landed<0||r.clock-r.landed<.3||r.id===-2147483648||upright(r))continue;
     const activity=r.energy/r.kg;
     if(activity<quiet){quiet=activity;calm=r;}
    }
@@ -973,7 +975,7 @@ export class DeathRagdolls {
   }else r.energy=energy;
   if(flying)r.peak=Math.max(r.peak,core.at.y);
   if(flying||r.supports.length||r.pending)return;
-  r.sink=Math.max(r.sink*Math.exp(-dt*9),-core.vy);if(r.landed<0)r.peak=Math.max(r.peak,core.at.y);
+  r.sink=Math.max(r.sink*Math.exp(-dt*4),-core.vy);if(r.landed<0)r.peak=Math.max(r.peak,core.at.y);
   if(r.landed<0){
    // Some bodies come down on folded limbs and the core never meets the deck.
    r.held=core.vy>-.45&&sinking>-.9&&r.clock>.1?r.held+dt:0;
@@ -1046,6 +1048,8 @@ export class DeathRagdolls {
   if(main&&(deck||!found.fixed&&ny>.5)&&r.landed<0&&!r.carriage?.flying&&!r.supports.length){
    r.landed=r.clock;settled=r.sink>.8;
   }
+  // Thrown against a wall, it slides down and tips back into the room.
+  if(main&&found.fixed&&Math.abs(ny)<.4){const flat=Math.hypot(nx,nz)||1;r.lean.set(nx/flat*2.5,nz/flat*2.5);}
   // Closing speed at the point itself, so a whipped claw outranks its root.
   const com=p.body.worldCom(this.physicsPosition),rx=found.x-com.x,ry=found.y-com.y,rz=found.z-com.z;
   const px=vx+wy*rz-wz*ry,py=vy+wz*rx-wx*rz,pz=vz+wx*ry-wy*rx,closing=-(px*nx+py*ny+pz*nz);
@@ -1061,7 +1065,9 @@ export class DeathRagdolls {
   this.emitted++;
   const ride=r.carriage?.flying?r.carriage:undefined,e=this.event;
   e.id=r.id;e.family=r.family;e.kind=deck?'deck':found.fixed?'wall':'body';e.part=main||first?'core':'limb';e.kg=main||first?r.kg:p.mass;
-  e.x=found.x;e.y=found.y;e.z=found.z;e.nx=nx;e.ny=ny;e.nz=nz;e.speed=Math.max(0,closing);
+  e.x=found.x;e.y=found.y;e.z=found.z;e.nx=nx;e.ny=ny;e.nz=nz;
+  // Failing legs ease the last centimetres; the fall just before still counts.
+  e.speed=Math.max(0,closing,first?r.sink:0);
   const tx=px+closing*nx+(ride?.vx??0),ty=py+closing*ny,tz=pz+closing*nz+(ride?.vz??0);
   e.slide=Math.hypot(tx,ty,tz);e.first=first;
   this.onContact(e);
@@ -1178,7 +1184,6 @@ export class DeathRagdolls {
   origin.x=this.point.x;origin.y=r.rootPosition.y+.3;origin.z=this.point.z;
   const hit=this.world!.castRay(this.supportRay,.34,true,RAPIER.QueryFilterFlags.ONLY_FIXED,GROUPS);
   const depth=hit?origin.y-hit.timeOfImpact-low:0;
-  if(depth>.03)(globalThis as any).__rd?.(`${r.family} ${p.bone.name} ${p.role} ${p.shape.kind} deep ${depth.toFixed(3)} clock ${r.clock.toFixed(2)} landed ${r.landed.toFixed(2)}`);
   return depth>0&&depth<.7?depth:0;
  }
  private cacheSupport(r:RagdollRecord){
@@ -1225,7 +1230,6 @@ export class DeathRagdolls {
  }
  private retire(r:RagdollRecord,poseCurrent=false){
   if(r.settled)return;
-  (globalThis as any).__rd?.(`${r.family} retire x x deep 0 clock ${r.clock.toFixed(2)} landed ${r.landed.toFixed(2)} still ${r.still} core ${(r.core!.low-r.rootPosition.y).toFixed(3)} rest ${r.energy.toFixed(2)} RISE ${r.rise.toFixed(2)} trunk ${r.trunk?.map(p=>p.bone.name)}`);
   if(!poseCurrent)this.apply(r);
   this.cacheSupport(r);
   // A body resting on another corpse stays there; the deck is not its floor.
@@ -1242,7 +1246,7 @@ export class DeathRagdolls {
    // Thin bodies can come to rest on their limbs alone.
    r.first=true;
    if(this.onContact&&r.support.y<r.rootPosition.y+.12){
-    const e=this.event;e.id=r.id;e.family=r.family;e.kind='deck';e.part='core';e.kg=r.kg;e.x=r.anchor.x;e.y=r.support.y;e.z=r.anchor.z;e.nx=e.nz=0;e.ny=1;e.speed=e.slide=0;e.first=true;
+    const e=this.event;e.id=r.id;e.family=r.family;e.kind='deck';e.part='core';e.kg=r.kg;e.x=r.anchor.x;e.y=r.support.y;e.z=r.anchor.z;e.nx=e.nz=0;e.ny=1;e.speed=r.sink;e.slide=0;e.first=true;
     this.onContact(e);
    }
   }
