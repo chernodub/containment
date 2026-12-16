@@ -714,24 +714,6 @@ export class AttackEffects {
    return;
   }
   const p=new T.Vector3(e.x/32,(e.type==='explosion'||e.radius!==undefined)? .10:.8,e.y/32);
-  if(e.type==='landing'){
-   p.y=.035;
-   if(e.targetId!==undefined)this.ichor.landing(e.targetId,p.x,p.z,e.impulse??0);
-   const weight=T.MathUtils.clamp((e.impulse??0)/420,.38,1.35);
-   const count=this.options.reducedMotion?2:this.options.tier==='low'?3:5;
-   for(let i=0;i<count;i++){
-    const a=(e.targetId??0)*.81+i*2.39996;
-    const speed=this.options.reducedMotion?.48:(1.3+i*.55)*weight;
-    this.forward.set(Math.cos(a)*speed,.7+i*.17,Math.sin(a)*speed);
-    this.particle(this.debris,EFFECT_LIMITS.debris,p,i%2?0xa4a09a:0x73574e,.058+i*.009,.48,this.forward,9.8,1.8);
-    if(i<2&&!this.options.reducedMotion){
-     this.forward.y=.21;
-     const dust=this.particle(this.smoke,EFFECT_LIMITS.smoke,p,0x948778,.52*weight,.41,this.forward);
-     dust.p.y=.12;dust.aspect=.51;dust.growth=1.6;
-    }
-   }
-   return;
-  }
   if(e.bodyImpact){
    p.y=T.MathUtils.clamp((actor?.height??1)*.62,.35,1.35);
    this.spray(p,e.angle??0,.92);
@@ -985,6 +967,28 @@ export class AttackEffects {
    this.particle(this.smoke,EFFECT_LIMITS.smoke,p,i%3?0x689d35:0x96bb4f,.12+Math.random()*.12,.8+Math.random()*.3,v,9.8);
    const drop=this.smoke[this.smoke.length-1];drop.liquid=true;drop.spin=0;drop.aspect=1.1+i%3*.42;
   }
+ }
+ /** Body dust and grit borrow spare pool room only. A pile of corpses must not
+  * evict the smoke and fragments of a live explosion. */
+ dust(x:number,y:number,z:number,vx:number,vy:number,vz:number,size:number,life:number,growth:number,aspect:number,heading?:number){
+  if(this.disposed||this.smoke.length>=EFFECT_LIMITS.smoke*(this.options.tier==='low'?.4:.8))return;
+  const puff=this.particle(this.smoke,EFFECT_LIMITS.smoke,this.contactPoint.set(x,y,z),0x948778,size,life,this.forward.set(vx,vy,vz));
+  puff.aspect=aspect;puff.growth=growth;
+  // Lay a ring segment along its arc, so neighbours join into one low front.
+  if(heading!==undefined){puff.direction=heading;puff.spin=0;}
+ }
+ grit(x:number,y:number,z:number,vx:number,vy:number,vz:number,size:number,life:number){
+  if(this.disposed||this.debris.length>=EFFECT_LIMITS.debris*(this.options.tier==='low'?.4:.8))return;
+  this.particle(this.debris,EFFECT_LIMITS.debris,this.contactPoint.set(x,y,z),size>.047?0x6f675c:0x57483f,size,life,this.forward.set(vx,vy,vz),9.8,1.8);
+ }
+ private readonly contactPoint=new T.Vector3();
+ /** Resolve at most one wall print per frame, behind the native slams. */
+ wallPrint(x:number,y:number,z:number,nx:number,nz:number,power:number){
+  if(this.disposed||this.wallQueue.length)return;
+  this.wallQueue.push(()=>{
+   const surface=this.world&&this.wallProbe.resolve(this.world,new T.Vector3(x,y,z),new T.Vector3(nx,0,nz),.35,true);
+   if(surface)this.ichor.wall(surface,power);
+  });
  }
  /** Body-sized contact fan. No explosion atlas, ground ring or radial particle burst. */
  private wallSlam(e:GameEffect,p:T.Vector3){

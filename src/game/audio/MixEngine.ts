@@ -18,6 +18,8 @@ export type VoiceOptions = {
   rate?: number; delay?: number; offset?: number; duration?: number; loop?: boolean;
   loopStart?: number; loopEnd?: number;
   fadeIn?: number; group?: string;
+  /** Cutoff in Hz. Takes the crack off a soft or distant mass. */
+  lowpass?: number;
 };
 
 /** One graph for legacy samples and original PCM. All sources count toward the cap. */
@@ -137,6 +139,11 @@ export class MixEngine {
     source.connect(gain);
     const nodes: AudioNode[] = [gain];
     let output: AudioNode = gain;
+    if (options.lowpass) {
+      const soft = this.context.createBiquadFilter();
+      soft.type = 'lowpass'; soft.frequency.value = options.lowpass; soft.Q.value = .6;
+      output.connect(soft); nodes.push(soft); output = soft;
+    }
     // Keep close transients intact. Darken far-off voices before both the dry and room sends.
     const distance = options.distance ?? 0;
     if (distance > 160 && options.bus !== 'danger') {
@@ -168,6 +175,16 @@ export class MixEngine {
       param.setValueAtTime(level, this.dangerUntil);
       param.linearRampToValueAtTime(1, this.dangerUntil + .18);
     }
+  }
+  /** Make room under a stronger cue without cutting the voice off. */
+  soften(voice: MixVoice, amount: number): void {
+    const now = this.context.currentTime;
+    if (voice.loop || voice.retiring || !this.voices.has(voice) || voice.end - now < .06) return;
+    voice.level *= amount;
+    voice.gain.gain.cancelAndHoldAtTime(now);
+    voice.gain.gain.linearRampToValueAtTime(voice.level, Math.max(now, voice.start) + .012);
+    voice.gain.gain.setValueAtTime(voice.level, voice.end - .018);
+    voice.gain.gain.linearRampToValueAtTime(0, voice.end);
   }
   stop(voice: MixVoice, fade = .018): void {
     if (!this.voices.has(voice) || voice.retiring) return;

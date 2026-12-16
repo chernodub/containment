@@ -124,6 +124,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
                 flash.animate([{opacity: .35 * settings.effectiveGraphicsOptions.flashIntensity}, {opacity: 0}], {duration: 220});
         }
     };
+    renderer.onBodyImpact = impact => audio.bodyImpact(impact, game.player);
     const query = new URLSearchParams(location.search);
     const grilleRule = query.get('debug') === '1' ? query.get('recovery-grilles') : null;
     const game = new DepthGame(effect, storage, grilleRule === 'release-only' || grilleRule === 'staged-arc' || grilleRule === 'staged-side'
