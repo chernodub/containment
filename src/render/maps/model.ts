@@ -4,7 +4,7 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {litByMap} from './light';
 
 /** How strongly lamps and life lights outshine a lit surface, so they bloom. */
-const GLOW=2.6;
+const GLOW=1.5;
 
 function prepare(material:T.Material){
  if(!(material instanceof T.MeshStandardMaterial))return material;

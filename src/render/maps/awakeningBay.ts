@@ -10,9 +10,9 @@ import {loadMapModel,type TintCopy} from './model';
  * who stand upright: that alone makes one pod bright and thirty dark.
  */
 const LIGHT:MapLight={
- ambient:{sky:0x5d7fa6,ground:0x1d2a38,intensity:.2},
+ ambient:{sky:0x5d7fa6,ground:0x1d2a38,intensity:1.1},
  key:{color:0xd8edff,intensity:3.4,from:[-2.5,20,-2.2]},
- fill:{color:0x4f86c6,intensity:.22,from:[6,10,14]},
+ fill:{color:0x4f86c6,intensity:.75,from:[6,10,14]},
  rim:{color:0x9fd2ff,intensity:.25,from:[-8,6,-10]},
  actors:.75,
  outside:0x04070b,
@@ -20,8 +20,11 @@ const LIGHT:MapLight={
 /** Sleepers sink into the dark with every tier, and make room round the open pod. */
 const sleeper:TintCopy=(_name,at,color)=>{
  const depth=Math.max(0,(-at.y-3.4)/3.2),near=Math.max(0,1-Math.abs(at.x-16.6)/2.6);
- color.setRGB(.62,.78,1).multiplyScalar(.62*Math.pow(.42,depth)*(1-.45*near));
+ color.setRGB(.62,.78,1).multiplyScalar(.42*Math.pow(.42,depth)*(1-.45*near));
 };
+
+/** Middle of each cradle, west to east. */
+const CRADLES=[10.3,12.25,14.2,21.3,23.75];
 
 /** Blockout for judging the layout. The authored models replace all of it. */
 export const awakeningBay:MapBuilder=plan=>{
@@ -33,7 +36,7 @@ export const awakeningBay:MapBuilder=plan=>{
  // Five cradles made ready for pods that never came: low saddles, hoses coiled,
  // a folded blanket on each shelf.
  for(let i=0;i<5;i++){
-  const x=i<3?10.3+i*1.95:21.3+(i-3)*2.45,z=24.55;
+  const x=CRADLES[i],z=24.55;
   block(root,steel,[[x,0,z,1.1,.3,2.7],[x-.62,.3,z-.8,.22,.4,.3],[x+.62,.3,z-.8,.22,.4,.3],[x-.62,.3,z+.8,.22,.4,.3],[x+.62,.3,z+.8,.22,.4,.3]]);
   block(root,pod,[[x,.3,z-.8,1.1,.16,.3],[x,.3,z+.8,1.1,.16,.3]]);
   block(root,frame,[[x,.3,z+1.35,1.3,.22,.4]]);
@@ -43,8 +46,9 @@ export const awakeningBay:MapBuilder=plan=>{
  // Fixed lamp beside the exit, and the recovery trolley.
  block(root,warm,[[28.1,2.5,1.45,.7,.45,.2]]);
  block(root,steel,[[28.1,2.3,1.35,.9,.85,.14],[37.6,.1,2.7,1.5,.85,.75]]);
+ // Down the hoist shaft into the well, ending on its kerb, and one light over each cradle.
  root.add(lightCeiling(LIGHT,plan.width/32,plan.height/32,[
-  [13.7,11.4,5.7,8.6,1.5],[8.7,23.2,6.2,3.4,.8],[20.2,23.2,5,3.4,.8],
+  [14.2,10,4.8,6.22,.01],...CRADLES.map(x=>[x-.8,22.95,1.6,3.4,.2] as const),
  ]));
  const door=new T.Group();door.position.set(plan.exit.x/32,0,.35);root.add(door);
  block(door,frame,[[-1.5,0,0,.4,3.3,.5],[1.5,0,0,.4,3.3,.5],[0,2.9,0,3.4,.5,.5]]);
@@ -55,8 +59,8 @@ export const awakeningBay:MapBuilder=plan=>{
   lamps:[
    // The hall's ceiling, the doctor's lamp at the door, cold light out of the open pod, the glow of the well.
    {x:34,y:14,z:17,color:0xffbe8c,power:1500,distance:19.5},
-   {x:28.4,y:3.1,z:2.8,color:0xffa65c,power:120,distance:12},
-   {x:16.6,y:3.2,z:15.8,color:0xbfe9ff,power:46,distance:7},
+   {x:28.8,y:4,z:3,color:0xffa65c,power:210,distance:6.8},
+   {x:16.6,y:4.2,z:16.6,color:0xbfe9ff,power:130,distance:6.9},
    {x:17.1,y:-4.5,z:12.8,color:0x4fa8e8,power:26,distance:10},
   ],
   update({exitOpen}){leaf.position.y=exitOpen?2.9:0;},

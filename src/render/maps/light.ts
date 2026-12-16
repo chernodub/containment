@@ -8,19 +8,20 @@ export function litByMap<M extends T.MeshStandardMaterial>(material:M){
  return material;
 }
 
-/** A patch of light on the deck: its corner and size in metres, with the corners cut off by `cut`. */
+/**
+ * A patch of light: its corner and size in metres, with the corners cut off by `cut`.
+ * Let its edges fall on kerbs, machines or into pits. Soft pools on open deck are a lamp's job.
+ */
 export type Opening=readonly [x:number,z:number,width:number,depth:number,cut:number];
 const CEILING=10;
 
-/**
- * A ceiling nobody sees: it holds back the key light everywhere but under its openings.
- */
+/** A ceiling nobody sees: it holds back the key light everywhere but under its openings. */
 export function lightCeiling(light:MapLight,width:number,depth:number,openings:readonly Opening[]){
  const [fx,fy,fz]=light.key.from,dx=fx/fy*CEILING,dz=fz/fy*CEILING,reach=24;
  const shape=new T.Shape([[-reach,-reach],[width+reach,-reach],[width+reach,depth+reach],[-reach,depth+reach]].map(([x,z])=>new T.Vector2(x,z)));
  for(const [x,z,w,d,c] of openings){
   const l=x+dx,t=z+dz,r=l+w,b=t+d;
-  shape.holes.push(new T.Path([[l+c,t],[l,t+c],[l,b-c],[l+c,b],[r-c,b],[r,b-c],[r,t+c],[r-c,t]].map(([a,z])=>new T.Vector2(a,z))));
+  shape.holes.push(new T.Path([[l+c,t],[l,t+c],[l,b-c],[l+c,b],[r-c,b],[r,b-c],[r,t+c],[r-c,t]].map(([a,e])=>new T.Vector2(a,e))));
  }
  const ceiling=new T.Mesh(new T.ShapeGeometry(shape).rotateX(Math.PI/2).translate(0,CEILING,0),
   new T.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:T.DoubleSide}));
