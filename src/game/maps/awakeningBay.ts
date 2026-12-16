@@ -21,21 +21,23 @@ export const AWAKENING_BAY=defineMap({
   [50,610],[10,610],[10,360],[50,360],[50,280],
  ],
  // The guard rail around the well. The opening itself sits one kerb further in.
- pits:[[[280,290],[820,290],[820,520],[280,520]]],
+ pits:[[[304,290],[790,290],[790,520],[304,520]]],
  // Two banks of empty cradles with the porters' way between them.
- cover:[[250,730,230,110],[640,730,160,110]],
+ cover:[[298,730,186,110],[642,730,158,110]],
  solids:[
+  // The gantry's legs, parked on their rails at both ends of the well.
+  [274,398,30,122],[790,398,30,122],
   [10,360,55,250],
   [1268,380,62,260],
   // Parallel bars where passengers learn to walk again.
   [1215,890,65,190],
  ],
- spawn:{x:530,y:610},
+ spawn:{x:530,y:582},
  exit:{x:1020,y:62,side:'north'},
  arena:{x:1040,y:640},
  hatches:[
   {name:'burst duct',x:185,y:205,faces:'south'},
-  {name:'broken rail',x:836,y:380,faces:'east'},
+  {name:'broken rail',x:806,y:346,faces:'east'},
   {name:'thaw drain',x:330,y:1010,faces:'north'},
   {name:'stitched cut',x:1250,y:770,faces:'west'},
  ],

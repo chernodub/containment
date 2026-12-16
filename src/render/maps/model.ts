@@ -1,0 +1,51 @@
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+
+/** How strongly lamps and life lights outshine a lit surface, so they bloom. */
+const GLOW=2.6;
+
+function prepare(material:T.Material){
+ if(!(material instanceof T.MeshStandardMaterial))return material;
+ if(material.name==='glow'){
+  const glow=new T.MeshBasicMaterial({name:'glow',vertexColors:true});
+  glow.color.setScalar(GLOW);
+  material.dispose();
+  return glow;
+ }
+ if(material.name==='glass'){
+  material.transparent=true;material.depthWrite=false;
+ }
+ return material;
+}
+
+/**
+ * Load `public/assets/maps/<id>.glb` as a group of named objects.
+ * Objects that share one mesh in the file are drawn together as instances.
+ */
+export async function loadMapModel(id:string):Promise<T.Group>{
+ const url=`${import.meta.env.BASE_URL}assets/maps/${id}.glb`;
+ const {scene}=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+ scene.updateMatrixWorld(true);
+ const materials=new Map<T.Material,T.Material>(),copies=new Map<T.BufferGeometry,T.Mesh[]>();
+ scene.traverse(object=>{
+  if(!(object instanceof T.Mesh))return;
+  const source=object.material as T.Material;
+  if(!materials.has(source))materials.set(source,prepare(source));
+  object.material=materials.get(source)!;
+  object.castShadow=source.name!=='glass'&&source.name!=='glow';
+  object.receiveShadow=true;
+  copies.set(object.geometry,[...copies.get(object.geometry)??[],object]);
+ });
+ for(const [geometry,meshes] of copies){
+  if(meshes.length===1)continue;
+  const batch=new T.InstancedMesh(geometry,meshes[0].material,meshes.length);
+  batch.name=meshes[0].name;
+  batch.castShadow=meshes[0].castShadow;batch.receiveShadow=true;
+  meshes.forEach((mesh,index)=>{batch.setMatrixAt(index,mesh.matrixWorld);mesh.removeFromParent();});
+  batch.computeBoundingSphere();
+  scene.add(batch);
+ }
+ scene.name='map-model-'+id;
+ return scene;
+}
