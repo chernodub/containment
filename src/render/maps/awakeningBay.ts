@@ -19,6 +19,11 @@ const LIGHT:MapLight={
  rim:{color:0x9fd2ff,intensity:.25,from:[-8,6,-10]},
  actors:.75,
  outside:0x04070b,
+ // The two banks of cradles: the cover south of the well.
+ washes:[
+  {x:12.2,z:24.5,width:3.6,depth:.8,soft:3.6,color:0xa9d0ee,strength:.62},
+  {x:22.5,z:24.5,width:2.2,depth:.8,soft:3.6,color:0xa9d0ee,strength:.62},
+ ],
 };
 /** Sleepers sink into the dark with every tier, and make room round the open pod. */
 const sleeper:TintCopy=(name,at,color)=>{
@@ -27,13 +32,10 @@ const sleeper:TintCopy=(name,at,color)=>{
  color.setRGB(.62,.78,1).multiplyScalar(.42*Math.pow(.42,depth)*(1-.45*near));
 };
 
-/** Middle of each cradle, west to east. */
-const CRADLES=[10.3,12.25,14.2,21.3,23.75];
-
 /** Blockout for judging the layout. The authored models replace all of it. */
 export const awakeningBay:MapBuilder=plan=>{
  const root=greybox(plan,['walls','solid-0','solid-1','solid-3','solid-4','solid-5','solid-6']);
- const frame=clay(0xc3ccd2),steel=clay(0x6f7a83),pod=clay(0x93a7b4),ice=clay(0x9fe4ff,1.1),warm=clay(0xffb066,2.2),cut=clay(0x1b1014),cloth=clay(0xb9b3a4),soft=clay(0x8a7c6c);
+ const frame=clay(0xc3ccd2),steel=clay(0x6f7a83),soft=clay(0x8a7c6c);
  // Recovery has its own floor, so the two halves read as two places.
  block(root,soft,[[33.4,.004,18.3,13.2,.02,33.9]],'floor');
  let exit:ReturnType<typeof slidingDoor>|undefined;
@@ -46,16 +48,6 @@ export const awakeningBay:MapBuilder=plan=>{
  ],0x9fd0ee,.3);
  root.add(vapour.mesh);
  const hatches=hatchGlow(plan.hatches,{'stitched cut':[40.1,23.9]});root.add(hatches.mesh);
- // Five cradles made ready for pods that never came: low saddles, hoses coiled,
- // a folded blanket on each shelf.
- for(let i=0;i<5;i++){
-  const x=CRADLES[i],z=24.55;
-  block(root,steel,[[x,0,z,1.1,.3,2.7],[x-.62,.3,z-.8,.22,.4,.3],[x+.62,.3,z-.8,.22,.4,.3],[x-.62,.3,z+.8,.22,.4,.3],[x+.62,.3,z+.8,.22,.4,.3]],'cradles');
-  block(root,pod,[[x,.3,z-.8,1.1,.16,.3],[x,.3,z+.8,1.1,.16,.3]],'cradles');
-  block(root,frame,[[x,.3,z+1.35,1.3,.22,.4]],'cradles');
-  block(root,cloth,[[x,.52,z+1.35,.7,.16,.34]],'cradles');
- }
- // Fixed lamp beside the exit, and the recovery trolley.
  // Down the hoist shaft into the well, ending on its kerb.
  root.add(lightCeiling(LIGHT,plan.width/32,plan.height/32,[
   [14.2,10,4.8,6.22,.01],

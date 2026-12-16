@@ -10,6 +10,12 @@ export type MapLamp=Readonly<{x:number;y:number;z:number;color:number;power:numb
 /** A light from far away. `from` is where it stands, in metres from the middle of the map. */
 type MapSun=Readonly<{color:number;intensity:number;from:readonly [x:number,y:number,z:number]}>;
 
+/**
+ * Soft light from above on a rectangle of deck and what stands there, in metres from its middle.
+ * It fades out over `soft` metres. It costs next to nothing on every quality level, but does not reach characters.
+ */
+export type MapWash=Readonly<{x:number;z:number;width:number;depth:number;soft:number;color:number;strength:number}>;
+
 /** The light every surface gets besides the lamps. Only `key` casts shadows, and only from the map itself. */
 export type MapLight=Readonly<{
  ambient:Readonly<{sky:number;ground:number;intensity:number}>;
@@ -18,6 +24,8 @@ export type MapLight=Readonly<{
  actors:number;
  /** Color of the dark beyond the walls. */
  outside:number;
+ /** At most two, for places that must be found at a glance and have no lamp to spare. */
+ washes?:readonly MapWash[];
 }>;
 
 export type MapFrame=Readonly<{

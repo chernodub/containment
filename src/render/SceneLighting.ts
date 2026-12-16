@@ -10,6 +10,7 @@ import {uploadPrefix} from './InstanceUploads';
 import type {ShipEnvironment} from './ShipEnvironments';
 import type {GraphicsTier} from './FrameBudget';
 import type {MapLight} from './maps/contract';
+import {setMapWashes} from './maps/light';
 import type {ShadowQuality} from './graphicsOptions';
 import {getEnvironmentMood,type EnvironmentMood} from './lighting/EnvironmentMoods';
 import {LightPool} from './lighting/LightPool';
@@ -384,6 +385,7 @@ export class SceneLighting {
    light.position.set(width/2+data.from[0],data.from[1],height/2+data.from[2]);
   }
   this.directionalKey.shadow.intensity=1;
+  setMapWashes(own.washes);
  }
 }
 

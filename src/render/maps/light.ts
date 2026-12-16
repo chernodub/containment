@@ -1,10 +1,35 @@
 import * as T from 'three';
 import {optimizeLocalLights} from '../lighting/LocalLightShading';
-import type {MapLight} from './contract';
+import type {MapLight,MapWash} from './contract';
 
-/** Let the map's own lamps and lights decide how bright a surface is, with no hidden fill. */
+/** Middle and half size of each wash, and its color with the width of its fade. */
+const washes=[0,1].map(()=>({place:{value:new T.Vector4()},light:{value:new T.Vector4(0,0,0,1)}}));
+const color=new T.Color();
+export function setMapWashes(list:readonly MapWash[]=[]){
+ washes.forEach(({place,light},i)=>{
+  const wash=list[i];
+  if(!wash){light.value.set(0,0,0,1);return;}
+  color.setHex(wash.color).multiplyScalar(wash.strength);
+  place.value.set(wash.x,wash.z,wash.width/2,wash.depth/2);light.value.set(color.r,color.g,color.b,wash.soft);
+ });
+}
+const WASH=`#include <lights_fragment_end>
+ vec3 washAt=transpose(mat3(viewMatrix))*geometryPosition+cameraPosition;
+ float washUp=.3+.7*max(0.,dot(viewMatrix[1].xyz,geometryNormal));
+ ${washes.map((_,i)=>`reflectedLight.indirectDiffuse+=diffuseColor.rgb*mapWashLight${i}.rgb*(washUp*(1.-smoothstep(0.,mapWashLight${i}.w,length(max(abs(washAt.xz-mapWash${i}.xy)-mapWash${i}.zw,0.)))));`).join('\n ')}
+`;
+
+/** Let the map's own lamps, lights and washes decide how bright a surface is, with no hidden fill. */
 export function litByMap<M extends T.MeshStandardMaterial>(material:M){
  optimizeLocalLights(material,.14,1,0);
+ const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+ material.onBeforeCompile=(shader,renderer)=>{
+  compile.call(material,shader,renderer);
+  washes.forEach(({place,light},i)=>{shader.uniforms['mapWash'+i]=place;shader.uniforms['mapWashLight'+i]=light;});
+  shader.fragmentShader=washes.map((_,i)=>`uniform vec4 mapWash${i};uniform vec4 mapWashLight${i};\n`).join('')
+   +shader.fragmentShader.replace('#include <lights_fragment_end>',WASH);
+ };
+ material.customProgramCacheKey=()=>key+':map-wash';
  return material;
 }
 

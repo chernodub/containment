@@ -3,6 +3,7 @@
 # name: (material, color, worn edge color)
 FINISHES = {
     "ceramic": ("paint", 0xC4CACC, 0x59636A),   # pale enamel on frames and pod shells
+    "enamel": ("paint", 0x97A4AB, 0xC2CCD1),    # frames to be found in the dark, a step lighter than the deck
     "petrol": ("paint", 0x385465, 0x8996A0),    # machine housings
     "primer": ("paint", 0x59646A, 0x98A2A8),    # plain structure nobody polishes
     "steel": ("metal", 0x8B9298, 0xBFC6CA),
@@ -30,4 +31,4 @@ FINISHES = {
     "ice": ("glass", 0xBFE2F0, 0xBFE2F0),
 }
 
-PARTS = ["pod", "gantry", "well", "hall", "walls", "hatches"]
+PARTS = ["pod", "gantry", "well", "hall", "walls", "hatches", "cradles"]
