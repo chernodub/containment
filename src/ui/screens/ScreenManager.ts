@@ -1,9 +1,9 @@
-import {EXPEDITION_BOONS} from '../../game/difficulty';
+import {EXPEDITION_BOONS, difficultyLabel} from '../../game/difficulty';
 import {HeadquartersStore, HQ_KEY, equipped, launchName, restored} from '../headquarters/progress';
 import {HeadquartersScreen, headquartersButton} from '../headquarters/screen';
 import {blueprint} from '../headquarters/archives';
 import {marinePortrait} from './rigPortraits';
-import {missionBadge} from '../icons/insignia';
+import {descent, missionBadge} from '../icons/insignia';
 import type {InfiniteAssists} from '../../game/infinite/types';
 import {recipeGoalValue, repeatCoreOf, repeatFit} from '../repeatCore';
 import { isStationLinkId, stationCard, type StationLinkId } from '../../game/roguelike/stations';
@@ -25,7 +25,10 @@ import {ROOM_TEMPLATES} from '../../game/roguelike/roomTemplates';
 import type {HitConfirmation} from '../hud/HitConfirmation';
 import type {RigId} from '../../game/abilities/contract';
 import {InfiniteSetup, bindAssists, infiniteResults, randomArenaSeed} from './infinite';
-import {getHeadquartersReturn, setInfiniteAssists, isInfiniteGame, getInfinite, getInfiniteBest, survivalTime, clearClosingLessons,getRunStats, getUiPhase, hasAudioDirector, playUiCue} from '../gameAdapter';
+import {getHeadquartersReturn, setInfiniteAssists, isInfiniteGame, getInfinite, getInfiniteBest, survivalTime, clearClosingLessons,getRunStats, getUiPhase, hasAudioDirector, playUiCue, isStoryModeGame, getAwakeningPrologue, getSeenStoryBeats, wasStoryBeatCondensed, interactStory, skipStory} from '../gameAdapter';
+import {STORY_MEMORY_KEY, STORY_MODE_PREF_KEY, condensedBeatsForRun, loadStoryMemory, loadStoryModeEnabled, recordHeardStoryLine, recordSeenStoryBeats, recordStoryAttempt, recordStoryVictory, saveStoryModeEnabled, setReplayFullStory, shouldPlayOpeningBreakout} from '../storyMemory';
+import {selectDivisionDispatch, selectPurserTransmission, storyServiceStamp} from '../../game/roguelike/storyScript';
+import {dispatchStrip, modeSelector, prologueScreen, replayOpening, serviceStationStrip, storyDestroyPanel, transmissionStrip, type ExpeditionMode} from './storyTemplates';
 import {el} from '../shell';
 import {icon} from '../icons';
 import {controlsScreen,escapeHtml,titleScreen} from './initialTemplates';
@@ -89,7 +92,11 @@ export function createScreens(context: ScreenContext) {
   let pendingDifficulty = '';
   const modes = ['story','standard','veteran'] as const;
   let selectedDifficulty: typeof modes[number] = 'standard';
-  try { const saved = storage?.getItem('containment.difficulty.v1'); if (modes.includes(saved as typeof modes[number])) selectedDifficulty = saved as typeof modes[number]; } catch {}
+  let hasStoredDifficulty = false;
+  try { const saved = storage?.getItem('containment.difficulty.v1'); if (modes.includes(saved as typeof modes[number])) { selectedDifficulty = saved as typeof modes[number]; hasStoredDifficulty = true; } } catch {}
+  let storyMemory = loadStoryMemory(storage);
+  let selectedMode: ExpeditionMode = loadStoryModeEnabled(storage) ? 'story' : 'expedition';
+  if (selectedMode === 'story' && !hasStoredDifficulty) selectedDifficulty = 'story';
   const unlockedLiaison=(value:string|null|undefined)=>{
     if(!fieldRecord.runs)return undefined;
     const id=CORE_DIVISION_IDS.find(id=>id===value);
@@ -117,7 +124,85 @@ export function createScreens(context: ScreenContext) {
     const percent = Math.round(EXPEDITION_BOONS[mode].overlapDamage * 100);
     return `${pressure} Extra hits from overlapping boons deal ${percent}% damage.`;
   };
-  const difficultyCards = () => `<section class="panel difficulty-panel" aria-labelledby="difficulty-title"><span class="eyebrow">New expedition</span><h2 id="difficulty-title">Choose difficulty</h2><div class="difficulty-cards">${modes.map((mode,index)=>`<button id="difficulty-${mode}" data-difficulty="${mode}" aria-pressed="${selectedDifficulty===mode}">${missionBadge(index)}<b>${['Story','Standard','Veteran'][index]}</b><span>${difficultySummary(mode)}</span></button>`).join('')}</div>${liaisonCards()}${restored(headquarters.store.data)?`<button class="hq-profile" id="headquarters">${icon('ship')}<b>Headquarters</b> ${launchName(launch())}<span>Change ${icon('arrow')}</span></button>`:''}<div class="difficulty-actions"><button id="difficulty-back" class="quiet"><kbd>Esc</kbd> Back</button><button id="difficulty-begin" class="primary">Begin expedition ${icon('arrow','screen-arrow')}</button></div></section>`;
+  const difficultyCards = () => {
+    storyMemory = loadStoryMemory(storage);
+    const seenOpening = storyMemory.seenBeats.includes('awakening-breakout');
+    const replay = selectedMode === 'story' && seenOpening ? replayOpening(storyMemory.replayFullStory) : '';
+    const beginLabel = selectedMode === 'story' ? 'Begin story' : 'Begin expedition';
+    return `<section class="panel difficulty-panel" aria-labelledby="difficulty-title"><span class="eyebrow">New expedition</span><h2 id="difficulty-title">Mission profile</h2>${modeSelector(selectedMode, seenOpening, descent)}<div class="difficulty-cards">${modes.map((mode,index)=>`<button id="difficulty-${mode}" data-difficulty="${mode}" aria-pressed="${selectedDifficulty===mode}">${missionBadge(index)}<b>${difficultyLabel(mode)}</b><span>${difficultySummary(mode)}</span></button>`).join('')}</div>${liaisonCards()}${restored(headquarters.store.data)?`<button class="hq-profile" id="headquarters">${icon('ship')}<b>Headquarters</b> ${launchName(launch())}<span>Change ${icon('arrow')}</span></button>`:''}<div class="difficulty-actions"><button id="difficulty-back" class="quiet"><kbd>Esc</kbd> Back</button>${replay}<button id="difficulty-begin" class="primary">${beginLabel} ${icon('arrow','screen-arrow')}</button></div></section>`;
+  };
+  let commsMemoKey = '';
+  let commsMemoHtml = '';
+  let wasPrologue = false;
+  function resolveStoryRewardComms(forShop: boolean): string {
+    const {run} = game.expedition;
+    if (!isStoryModeGame(game) || run.bonusDraft) return '';
+    const condensed = wasStoryBeatCondensed(game);
+    const key = `${run.seed}:${game.node.id}:${run.phase}:${condensed}:${forShop ? 'shop' : game.rewardSource ?? 'none'}`;
+    if (key === commsMemoKey) return commsMemoHtml;
+    commsMemoKey = key;
+    storyMemory = loadStoryMemory(storage);
+    const heard = new Set(storyMemory.heardLines);
+    const lowHealth = game.combat.snapshot.health <= 45;
+    const room = game.node.templateId;
+    const directPurserRoom = room === 'breached-loading-bay' || room === 'transmission-chamber' || room === 'coolant-plant';
+    if (forShop) {
+      if (directPurserRoom || condensed) {
+        const line = selectPurserTransmission({room: room as import('../../game/roguelike/storyRooms').StoryTemplateId, timing: 'clear', seed: run.seed, liaison: run.liaison, guardianRoute: run.guardianRoute, lowHealth, heardIds: heard});
+        if (line && (room === 'breached-loading-bay' || !heard.has(line.id) || condensed)) {
+          storyMemory = recordHeardStoryLine(storage, storyMemory, line.id);
+          return (commsMemoHtml = transmissionStrip(line));
+        }
+      }
+      const rewardKind = game.node.reward === 'healing' ? 'healing' : 'supplies';
+      return (commsMemoHtml = serviceStationStrip(storyServiceStamp(game.node.depth, rewardKind), rewardKind));
+    }
+    const starting = run.phase === 'starting-boon';
+    if (starting) {
+      const purser01 = selectPurserTransmission({room: 'awakening-bay', timing: 'entry', seed: run.seed, liaison: run.liaison, guardianRoute: run.guardianRoute, lowHealth: false, heardIds: storyMemory.replayFullStory ? new Set() : heard});
+      if (purser01 && (storyMemory.replayFullStory || !heard.has(purser01.id))) {
+        storyMemory = recordHeardStoryLine(storage, storyMemory, purser01.id);
+        return (commsMemoHtml = transmissionStrip(purser01));
+      }
+    } else if (directPurserRoom || condensed) {
+      const purserClear = selectPurserTransmission({room: room as import('../../game/roguelike/storyRooms').StoryTemplateId, timing: 'clear', seed: run.seed, liaison: run.liaison, guardianRoute: run.guardianRoute, lowHealth, heardIds: heard});
+      if (purserClear && (room !== 'coolant-plant' || Boolean(run.guardianRoute))) {
+        storyMemory = recordHeardStoryLine(storage, storyMemory, purserClear.id);
+        return (commsMemoHtml = transmissionStrip(purserClear));
+      }
+    }
+    const hasSynergyOffer = game.rewardOffers.some(offer => offer.class === 'crosslink' || offer.class === 'singular' || Boolean(offer.station));
+    const guardianCache = game.node.reward === 'rare-upgrade' || (game.node.depth === 12 && Boolean(run.guardianRoute));
+    const view = selectDivisionDispatch({source: game.rewardSource, starting, depth: game.node.depth, cleared: run.completedNodeIds.includes(game.node.id), seed: run.seed, lowHealth, hasSynergyOffer, guardianCache, liaison: run.liaison, heardIds: heard});
+    if (view) {
+      if (!view.silent) storyMemory = recordHeardStoryLine(storage, storyMemory, view.id);
+      return (commsMemoHtml = dispatchStrip(view));
+    }
+    return (commsMemoHtml = '');
+  }
+  function advancePrologue(): void {
+    const current = getAwakeningPrologue(game);
+    if (!current || context.graphicsLost() || recoveryPending) return;
+    const cue = current.cue;
+    const wasLast = current.index >= 3;
+    if (!interactStory(game)) return;
+    playUiCue(audio, cue);
+    if (wasLast) {
+      storyMemory = recordSeenStoryBeats(storage, loadStoryMemory(storage), getSeenStoryBeats(game));
+      syncScreen(true);
+      if (!context.graphicsLost() && !recoveryPending) revealDraft();
+    } else {
+      syncScreen(true);
+    }
+  }
+  function skipPrologue(): void {
+    if (!getAwakeningPrologue(game) || context.graphicsLost() || recoveryPending) return;
+    skipStory(game);
+    playUiCue(audio, 'back');
+    storyMemory = recordSeenStoryBeats(storage, loadStoryMemory(storage), getSeenStoryBeats(game));
+    syncScreen(true);
+    if (!context.graphicsLost() && !recoveryPending) revealDraft();
+  }
   let settingsOpen = false;
   let creditsOpen = false;
   let controlsOpen = false;
@@ -410,6 +495,19 @@ export function createScreens(context: ScreenContext) {
     });
     listen('difficulty-back',()=>{playUiCue(audio,'back');difficultyOpen=false;syncScreen(true);el('start')?.focus();});
     listen('difficulty-begin',()=>{game.setDifficulty(selectedDifficulty);difficultyOpen=false;playUiCue(audio,'confirm');start(false,false,activeLiaison());});
+    listen('story-replay-opening',()=>{playUiCue(audio,'toggle');storyMemory=setReplayFullStory(storage,loadStoryMemory(storage),!storyMemory.replayFullStory);syncScreen(true);});
+    listen('story-step',advancePrologue);
+    listen('story-skip-opening',skipPrologue);
+    root.querySelectorAll<HTMLButtonElement>('[data-expedition-mode]').forEach(button=>button.addEventListener('click',()=>{
+      const next=button.dataset.expeditionMode as ExpeditionMode;
+      if(next!==selectedMode){
+        playUiCue(audio,'toggle');
+        selectedMode=next;
+        saveStoryModeEnabled(storage,selectedMode==='story');
+        if(!hasStoredDifficulty)selectedDifficulty=selectedMode==='story'?'story':'standard';
+        syncScreen(true);
+      }
+    }));
     root.querySelectorAll<HTMLButtonElement>('[data-liaison]').forEach(button=>button.addEventListener('click',()=>{
       if(button.getAttribute('aria-disabled')==='true')return;
       if(button.getAttribute('aria-pressed')!=='true')playUiCue(audio,'toggle');
@@ -420,6 +518,7 @@ export function createScreens(context: ScreenContext) {
     root.querySelectorAll<HTMLButtonElement>('[data-difficulty]').forEach(button=>button.addEventListener('click',()=>{
       if(selectedDifficulty!==button.dataset.difficulty)playUiCue(audio,'toggle');
       selectedDifficulty=button.dataset.difficulty as typeof modes[number];
+      hasStoredDifficulty=true;
       try{storage?.setItem('containment.difficulty.v1',selectedDifficulty);}catch{}
       syncScreen(true);
     }));
@@ -438,7 +537,7 @@ export function createScreens(context: ScreenContext) {
     listen('graphics-continue',continueGraphics);
     listen('close-credits',()=>{creditsOpen=false; playUiCue(audio,'back'); syncScreen(true); el('overlay').querySelector<HTMLElement>('button#menu-credits')?.focus();});
     listen('resume',pause);
-    listen('skip-clear-record',()=>{clearClosingLessons(game);dismissedRecord=`${game.expedition.run.seed}:${game.roomRevision}`;syncScreen(true);(root.querySelector<HTMLElement>(':is([data-mutation],#claim,#destroy-ship,[data-route]):not(:disabled)')??root.querySelector<HTMLElement>('button:not(:disabled)'))?.focus();});
+    listen('skip-clear-record',()=>{clearClosingLessons(game);dismissedRecord=`${game.expedition.run.seed}:${game.roomRevision}`;syncScreen(true);(root.querySelector<HTMLElement>(':is([data-mutation],#claim,[data-route],.destroy-alternative):not(:disabled)')??root.querySelector<HTMLElement>('button:not(#destroy-ship):not(:disabled)'))?.focus();});
     listen('menu',()=>{
       game.menu(); pendingDifficulty=''; difficultyOpen=false; settingsOpen=false; creditsOpen=false; controlsOpen=false; pauseTab='resume';
       if(hasAudioDirector(audio as object)) {audio.setEnvironment(null);audio.resumeAll();}
@@ -529,6 +628,10 @@ export function createScreens(context: ScreenContext) {
         fieldRecord=fieldChange.record;
         saveField();
       }
+      if(isStoryModeGame(game)){
+        storyMemory=recordSeenStoryBeats(storage,loadStoryMemory(storage),getSeenStoryBeats(game));
+        if(status==='complete')storyMemory=recordStoryVictory(storage,storyMemory);
+      }
     }else if(status!=='menu'&&status!=='dead'&&status!=='complete'){
       fieldChange=undefined;
       headquarters.open=false;
@@ -556,8 +659,10 @@ export function createScreens(context: ScreenContext) {
       sector:savedNode.depth+1,
       total:runLength(saved.run.version),
     }:null;
+    const prologue = status==='reward'&&!graphicsBlocked?getAwakeningPrologue(game):null;
+    const storyConsent = status==='route'&&game.node.templateId==='manual-control-chamber'&&isStoryModeGame(game);
     // Snapshot values appear in the key only on their relevant screen, never at combat frequency.
-    const key=JSON.stringify([status,phase,headquarters.open,game.node.id,setup.open,infinite?.level,infinite?.elites,difficultyOpen,pendingDifficulty,selectedDifficulty,game.difficulty,settingsOpen,creditsOpen,controlsOpen,pauseTab,selectedRoute,continuation,
+    const key=JSON.stringify([status,phase,headquarters.open,game.node.id,setup.open,infinite?.level,infinite?.elites,difficultyOpen,pendingDifficulty,selectedDifficulty,selectedMode,storyMemory.replayFullStory,isStoryModeGame(game),prologue?.id??null,game.difficulty,settingsOpen,creditsOpen,controlsOpen,pauseTab,selectedRoute,continuation,
       game.checkpointStatus,game.checkpointWarning,game.checkpointNote,context.graphicsLost(),recoveryPending,graphicsBlocked?context.recovering():false,
       blocked?game.storyStatus:null,status==='menu'?game.canContinue:null,
       blocked?game.combat.snapshot.credits:0,status==='reward'?game.combat.snapshot:null,blocked?run.draftRoll:0,run.handlingDraftFromRoll,run.supportDraftFromRoll,run.moduleDraftFromRoll,run.bonusDraft,blocked?run.recipePin:null,
@@ -568,11 +673,12 @@ export function createScreens(context: ScreenContext) {
     if(status!==previousStatus||blocked) confirmation.clear();
     const isMenu=status==='menu';
     document.body.dataset.state=status;
+    document.body.toggleAttribute('data-story',isStoryModeGame(game));
     document.body.toggleAttribute('data-infinite',!!infinite);
     document.body.toggleAttribute('data-auto-cast',!!infinite?.assists.autoCast);
     el('hud').hidden=isMenu;
     el('signature').hidden=!isMenu;
-    el('shade').classList.toggle('visible',blocked);
+    el('shade').classList.toggle('visible',blocked&&!prologue);
     el('overlay').className=!graphicsBlocked&&headquarters.open?'hq-overlay':isMenu&&!graphicsBlocked&&!difficultyOpen&&!setup.open?'menu-overlay':'modal-overlay';
     const root=el('overlay');
     if(status==='reward'&&run.bonusDraft&&!graphicsBlocked)root.dataset.rewardBonus='true';
@@ -585,13 +691,34 @@ export function createScreens(context: ScreenContext) {
     }
     root.setAttribute('role',blocked?'dialog':'presentation');
     if(blocked) root.setAttribute('aria-modal','true');else root.removeAttribute('aria-modal');
-    root.setAttribute('aria-label',graphicsBlocked?'Graphics recovery':headquarters.open?'Berth 13 headquarters':setup.open?'Infinite Division selection':infinite?`Infinite ${status}`:difficultyOpen?'Difficulty selection':isMenu?'Main menu':`${status} expedition screen`);
+    root.setAttribute('aria-label',graphicsBlocked?'Graphics recovery':headquarters.open?'Berth 13 headquarters':setup.open?'Infinite Division selection':infinite?`Infinite ${status}`:difficultyOpen?'Mission profile':prologue?'Cryopod awakening':storyConsent?'Destroy the ship?':isMenu?'Main menu':`${status} expedition screen`);
+    if(blocked&&storyConsent) root.setAttribute('aria-describedby','consent-facts');else root.removeAttribute('aria-describedby');
     if(!blocked) {
       if(infinite) recipeReceipt=undefined;
+      wasPrologue=false;
       juice.keep(root,()=>{root.innerHTML='';});if(!hasAudioDirector(audio as object)) audio.resumeAll();previousStatus=status;return;
     }
     input.reset();
     if(!isMenu&&!hasAudioDirector(audio as object)) audio.pauseAll();
+    const existingPrologue=prologue?root.querySelector<HTMLElement>('.story-prologue'):null;
+    if(prologue&&existingPrologue) {
+      existingPrologue.dataset.step=prologue.id;
+      const steps=existingPrologue.querySelector<HTMLElement>('.prologue-steps');
+      if(steps){
+        steps.setAttribute('aria-label',`Step ${prologue.index+1} of 4`);
+        steps.querySelectorAll('i').forEach((bar,i)=>bar.setAttribute('data-on',String(i<=prologue.index)));
+      }
+      const telemetry=existingPrologue.querySelector<HTMLElement>('#prologue-telemetry');
+      if(telemetry)telemetry.textContent=prologue.telemetry;
+      const detail=existingPrologue.querySelector<HTMLElement>('.prologue-detail');
+      if(detail)detail.textContent=prologue.detail;
+      const stepBtn=existingPrologue.querySelector<HTMLButtonElement>('#story-step');
+      if(stepBtn)stepBtn.innerHTML=`<kbd>E</kbd> ${escapeHtml(prologue.actionLabel)}`;
+      if(!existingPrologue.contains(document.activeElement))stepBtn?.focus({preventScroll:true});
+      wasPrologue=true;
+      previousStatus=status;
+      return;
+    }
     const settings = () => context.settings?.render()??legacySettings();
     if (stationSession!==game.sessionCards) {
       stationSession=game.sessionCards;
@@ -614,22 +741,26 @@ export function createScreens(context: ScreenContext) {
     else if(difficultyOpen) html=difficultyCards();
     else if(isMenu) html=titleScreen(game,settingsOpen?settings():'',settingsOpen,creditsOpen,controlsOpen,continuation,fieldRecord,headquartersButton(headquarters.store.data));
     else if(status==='paused') html=secondary.pauseScreen(game,pauseTab,pauseTab==='settings'?settings():'',context.graphicsLost());
-    else if(status==='reward') html=(game.rewardOffers.length||game.node.reward==='upgrade'||game.node.reward==='rare-upgrade')?secondary.draftScreen(game,installedBonus?.node===game.node.id?installedBonus.offer:undefined,infinite?undefined:fieldRecord):secondary.shopScreen(game);
-    else if(status==='route') html=game.node.templateId==='manual-control-chamber'?secondary.destroyScreen():secondary.routeScreen(game,selectedRoute);
+    else if(prologue) html=prologueScreen(prologue);
+    else if(status==='reward') {
+      const hasDraft=game.rewardOffers.length||game.node.reward==='upgrade'||game.node.reward==='rare-upgrade';
+      html=hasDraft?secondary.draftScreen(game,installedBonus?.node===game.node.id?installedBonus.offer:undefined,infinite?undefined:fieldRecord,resolveStoryRewardComms(false)):secondary.shopScreen(game,resolveStoryRewardComms(true));
+    }
+    else if(status==='route') html=game.node.templateId==='manual-control-chamber'?(storyConsent?storyDestroyPanel(game.checkpointStatus==='saved'):secondary.destroyScreen()):secondary.routeScreen(game,selectedRoute);
     else html=secondary.resultsScreen(game,fieldRecord,fieldChange,stationOfferState,shownStationLinks,headquarters.debrief());
     if (!infinite && status === 'paused' && pauseTab === 'settings' && !graphicsBlocked) {
       const index=modes.indexOf(game.difficulty);
-      const controls=`<aside class="pause-difficulty"><b>Difficulty: ${game.difficulty}</b>${pendingDifficulty?`<p>Change to ${pendingDifficulty==='story'?'Story':'Standard'}? You cannot raise difficulty during this expedition.</p><button id="difficulty-confirm" class="secondary">Confirm easier mode</button><button id="difficulty-cancel" class="secondary">Cancel</button>`:modes.slice(0,index).map(mode=>`<button class="secondary" data-easier="${mode}">Change to ${mode==='story'?'Story':'Standard'}</button>`).join('')}</aside>`;
+      const controls=`<aside class="pause-difficulty"><b>Difficulty: ${difficultyLabel(game.difficulty)}</b>${pendingDifficulty?`<p>Change to ${difficultyLabel(pendingDifficulty as typeof modes[number])}? You cannot raise difficulty during this expedition.</p><button id="difficulty-confirm" class="secondary">Confirm easier mode</button><button id="difficulty-cancel" class="secondary">Cancel</button>`:modes.slice(0,index).map(mode=>`<button class="secondary" data-easier="${mode}">Change to ${difficultyLabel(mode)}</button>`).join('')}</aside>`;
       html=html.replace('<footer class="pause-footer">',controls+'<footer class="pause-footer">');
     }
-    if (!headquarters.open && !infinite && dismissedRecord !== `${run.seed}:${game.roomRevision}` && !graphicsBlocked) {
+    if (!headquarters.open && !infinite && !prologue && !storyConsent && dismissedRecord !== `${run.seed}:${game.roomRevision}` && !graphicsBlocked) {
       const record = clearRoomRecord(game);
       if (record) html = html.replace(/(<section[^>]*>)/, '$1' + record);
     }
-    if(!headquarters.open&&!graphicsBlocked&&recipeReceipt?.revision===game.roomRevision&&(status==='route'||status==='reward'||status==='complete')) {
+    if(!headquarters.open&&!graphicsBlocked&&!prologue&&recipeReceipt?.revision===game.roomRevision&&(status==='route'||status==='reward'||status==='complete')) {
       html=html.replace(/(<section[^>]*>)/,`$1<p class="division-comms recipe-complete-receipt" data-logistics="${recipeReceipt.logistics}" role="status"><b>Recipe complete</b> · ${escapeHtml(recipeReceipt.name)} taken.</p>`);
     }
-    if(!headquarters.open&&!infinite&&!setup.open&&game.checkpointWarning&&status!=='paused') html=html.replace(/<\/(main|section)>$/,`<p class="save-note" role="status">${escapeHtml(game.checkpointWarning)}</p></$1>`);
+    if(!headquarters.open&&!infinite&&!setup.open&&!prologue&&game.checkpointWarning&&status!=='paused') html=html.replace(/<\/(main|section)>$/,`<p class="save-note" role="status">${escapeHtml(game.checkpointWarning)}</p></$1>`);
     const active=document.activeElement as HTMLElement|null;
     const focusId=root.contains(active)?active?.id:'';
     const stock = root.querySelector<HTMLElement>('.requisition-stock');
@@ -650,8 +781,10 @@ export function createScreens(context: ScreenContext) {
     const focusReplacement=focusId?root.querySelector<HTMLElement>(`[id="${focusId}"]`)
       : deal && focusedCard ? root.querySelector<HTMLElement>(`[data-draft-id="${CSS.escape(deal)}"] [data-mutation="${CSS.escape(focusedCard.dataset.mutation!)}"]`) : null;
     if(graphicsBlocked && !context.graphicsLost() && !context.recovering()) el('graphics-continue')?.focus();
+    else if(!graphicsBlocked&&prologue) root.querySelector<HTMLElement>('#story-step')?.focus({preventScroll:true});
     else if(!graphicsBlocked&&pendingHandling) showHandling(root);
     else if(!infinite&&status==='dead'&&status!==previousStatus&&!graphicsBlocked) (root.querySelector<HTMLElement>('#start.primary')??root.querySelector<HTMLElement>('#retry-rig'))?.focus({preventScroll:true});
+    else if(!graphicsBlocked&&status==='route'&&game.node.templateId==='manual-control-chamber'&&status!==previousStatus) root.querySelector<HTMLElement>('#menu')?.focus({preventScroll:true});
     else if (stock && nextStock && (active===stock || focusId?.startsWith('purchase-'))) {
       const items = [...nextStock.querySelectorAll<HTMLButtonElement>('[data-purchase]')];
       const index = Math.max(0,items.findIndex(item => item === focusReplacement));
@@ -673,7 +806,8 @@ export function createScreens(context: ScreenContext) {
         root.querySelector<HTMLElement>('button:not(:disabled):not([tabindex="-1"]), a[href], [tabindex="0"]')?.focus({preventScroll:true});
       }
     }
-    if(!graphicsBlocked&&status!==previousStatus&&status==='reward'&&game.rewardOffers.length) revealDraft();
+    if(!graphicsBlocked&&(status!==previousStatus||wasPrologue)&&!prologue&&status==='reward'&&game.rewardOffers.length) revealDraft();
+    wasPrologue=!!prologue;
     previousStatus=status;
   }
 
@@ -692,13 +826,21 @@ export function createScreens(context: ScreenContext) {
     }
     // Repeated Tab must remain contained; only action shortcuts reject repeats.
     if(event.repeat) {
-      if((status==='dead'||status==='reward')&&(event.key==='Enter'||event.key===' ')||status==='reward'&&(/^[1-4rx]$/i.test(event.key)||/^Digit[1-4]$/.test(event.code)||event.code==='KeyR'||event.code==='KeyX')) event.preventDefault();
+      if(getAwakeningPrologue(game)||(status==='dead'||status==='reward'||status==='route')&&(event.key==='Enter'||event.key===' ')||status==='reward'&&(/^[1-4rx]$/i.test(event.key)||/^Digit[1-4]$/.test(event.code)||event.code==='KeyR'||event.code==='KeyX')) event.preventDefault();
       return;
     }
     if(context.graphicsLost()||recoveryPending) {
       if(event.key==='Escape') {
         event.preventDefault();
         root.querySelector<HTMLElement>('#graphics-continue:enabled')?.focus();
+      }
+      return;
+    }
+    if(status==='reward'&&getAwakeningPrologue(game)) {
+      if(event.key==='Escape') {event.preventDefault();skipPrologue();}
+      else if(event.code==='KeyE'||event.key.toLowerCase()==='e') {event.preventDefault();advancePrologue();}
+      else if((event.key==='Enter'||event.key===' ')&&!target?.closest('#story-skip-opening')) {
+        if(!target?.closest('#story-step')){event.preventDefault();advancePrologue();}
       }
       return;
     }
@@ -772,9 +914,10 @@ export function createScreens(context: ScreenContext) {
       }
       return;
     }
-    if(difficultyOpen && target?.matches('[data-difficulty],[data-liaison]') && ['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) {
+    if(difficultyOpen && target?.matches('[data-expedition-mode],[data-difficulty],[data-liaison]') && ['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) {
       event.preventDefault();
-      const items=[...root.querySelectorAll<HTMLElement>(target.matches('[data-difficulty]')?'[data-difficulty]':'[data-liaison]')];
+      const selector=target.matches('[data-expedition-mode]')?'[data-expedition-mode]':target.matches('[data-difficulty]')?'[data-difficulty]':'[data-liaison]';
+      const items=[...root.querySelectorAll<HTMLElement>(selector)];
       const offset=event.key==='ArrowRight'?1:-1;
       const index=event.key==='Home'?0:event.key==='End'?items.length-1:(items.indexOf(target)+offset+items.length)%items.length;
       items[index]?.focus();
@@ -885,6 +1028,10 @@ export function createScreens(context: ScreenContext) {
     else if(event.key===FIELD_RECORD_KEY)refreshField();
     if(event.key===null||event.key===LIAISON_KEY||event.key===FIELD_RECORD_KEY){try{selectedLiaison=unlockedLiaison(storage?.getItem(LIAISON_KEY))??'none';}catch{}}
     if(event.key===null||event.key===HQ_KEY)headquarters.store.refresh(fieldRecord);
+    if(event.key===null||event.key===STORY_MODE_PREF_KEY||event.key===STORY_MEMORY_KEY){
+      storyMemory=loadStoryMemory(storage);
+      selectedMode=loadStoryModeEnabled(storage)?'story':'expedition';
+    }
     // An open debrief reads the record for its goal and its restart button: redraw it too, so the label and what it opens stay the same.
     if(game.status==='menu'||game.status==='dead'||game.status==='complete')syncScreen(true);
   };
@@ -896,6 +1043,21 @@ export function createScreens(context: ScreenContext) {
   return {
     syncScreen,
     get launch(){return launch();},
+      storyContinue() {
+        storyMemory = loadStoryMemory(storage);
+        return { condensedStoryBeats: condensedBeatsForRun(storyMemory) };
+      },
+      storyStart(retry = false) {
+      storyMemory = loadStoryMemory(storage);
+      const enabled = retry ? isStoryModeGame(game) : selectedMode === 'story';
+      if (!enabled) return {};
+      storyMemory = recordStoryAttempt(storage, storyMemory);
+      return {
+        storyMode: true as const,
+        playOpening: shouldPlayOpeningBreakout(storyMemory),
+        condensedStoryBeats: condensedBeatsForRun(storyMemory),
+      };
+    },
     beginFieldRun() {
       const seed=fieldSeed(), id=`${seed}:${makeId()}`;
       refreshField();

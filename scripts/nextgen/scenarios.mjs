@@ -3767,3 +3767,119 @@ for (const kind of ['fire','ice','ice-wall','arc','arc-infinite-low','fire-reduc
     },
   });
 }
+
+// Opt-in Hades-style Story Mode diagnostic scenarios.
+SCENARIOS.push(
+  {
+    id:'story-mission-profile', diagnosticOnly:true, state:'menu',
+    required:['#mode-story[aria-pressed="true"]','#difficulty-story[aria-pressed="true"]','#difficulty-begin'],
+    setup:()=>{
+      localStorage.setItem('containment.story.v1',JSON.stringify({version:1,attempts:1,victories:0,replayFullStory:false,seenBeats:['awakening-breakout'],heardLines:[]}));
+      document.querySelector('#start').click();
+      document.querySelector('#mode-story').click();
+    },
+  },
+  {
+    id:'story-breakout', diagnosticOnly:true, state:'reward', phase:'starting-boon',
+    required:['.story-prologue[data-step="frost"]','#story-step','#story-skip-opening'],
+    setup:async()=>{
+      await window.__containmentDebug.startRun(1729,{storyMode:true,playOpening:true});
+    },
+  },
+  {
+    id:'story-breakout-lamp', diagnosticOnly:true, state:'reward', phase:'starting-boon',
+    required:['.story-prologue[data-step="lamp"]','#story-step'],
+    setup:async()=>{
+      await window.__containmentDebug.startRun(1729,{storyMode:true,playOpening:true});
+      for(let i=0;i<3;i++)document.querySelector('#story-step').click();
+    },
+  },
+  {
+    id:'story-cache-starting', diagnosticOnly:true, state:'reward', phase:'starting-boon',
+    required:['.cache-comms[data-channel="purser"]','button.choice-card[data-mutation]'],
+    setup:async()=>{
+      await window.__containmentDebug.startRun(1729,{storyMode:true,playOpening:false});
+    },
+  },
+  {
+    id:'story-cache-comms', diagnosticOnly:true, state:'reward', phase:'reward',
+    required:['.cache-comms .comms-badge[data-state="post"]','button.choice-card[data-mutation]'],
+    setup:async()=>{
+      await window.__containmentDebug.stageDraft({source:'breacher',depth:5,storyMode:true,kit:{dash:'evade',tactical:'seismic-slam'}});
+    },
+  },
+  {
+    id:'story-cache-silent', diagnosticOnly:true, state:'reward', phase:'reward',
+    required:['.cache-comms[data-channel="signed"]','button.choice-card[data-mutation]'],
+    setup:async()=>{
+      await window.__containmentDebug.stageDraft({source:'cryo',depth:17,storyMode:true,kit:{dash:'frost-trail',tactical:'cryo-nova'}});
+    },
+  },
+  {
+    id:'story-interlock-strip', diagnosticOnly:true, state:'playing', room:'safety-interlock-station',
+    required:['#story-presentation[data-variant="plate"] .plate-record','#story-passengers','#story-truth[data-truth="knew"]'],
+    setup:async()=>{
+      const d=window.__containmentDebug;
+      await d.gotoRoom('safety-interlock-station',{rig:'cryo',storyMode:true,keepStory:true,postClearBeat:true});
+      const beforeTruth=document.querySelector('#story-truth')?.getAttribute('data-truth');
+      if(beforeTruth!=='lethal')throw Error('Expected pre-pull truth lethal, got '+beforeTruth);
+      document.querySelector('#story-act').click();
+      d.refresh();
+    },
+  },
+  {
+    id:'story-destroy-confirm', diagnosticOnly:true, state:'route',
+    required:['.story-consent','.consent-count','.consent-objects','#destroy-ship','#menu'],
+    setup:async()=>{
+      await window.__containmentDebug.gotoRoom('manual-control-chamber',{phase:'route',storyMode:true});
+      if(document.activeElement?.id!=='menu')throw Error('Story consent must focus #menu, got '+document.activeElement?.id);
+    },
+  },
+  {
+    id:'story-shop-accord', diagnosticOnly:true, state:'reward', phase:'reward',
+    required:['.requisition-footer .cache-comms[data-channel="purser"]','#claim'],
+    setup:async()=>{
+      await window.__containmentDebug.gotoRoom('breached-loading-bay',{phase:'reward',storyMode:true});
+    },
+  },
+  {
+    id:'story-purser-reply', diagnosticOnly:true, state:'playing', room:'safety-interlock-station',
+    nativeKeys:[['KeyE',0],['KeyE',0]],
+    required:['#story-presentation[data-variant="plate"][data-speaker="purser"]','#story-line'],
+    setup:async()=>{
+      const d=window.__containmentDebug;
+      await d.gotoRoom('safety-interlock-station',{rig:'cryo',storyMode:true,keepStory:true,postClearBeat:true});
+      document.querySelector('#story-act').click();
+      d.refresh();
+    },
+  },
+  {
+    id:'story-overload-lamp', diagnosticOnly:true, state:'playing', room:'overload-floor',
+    required:['#story-prompt:not([hidden])','#story-truth[data-truth="armed"]'],
+    setup:async()=>{
+      await window.__containmentDebug.gotoRoom('overload-floor',{rig:'breacher',storyMode:true,keepStory:true,postClearBeat:true});
+    },
+  },
+  {
+    id:'story-failure', diagnosticOnly:true, state:'dead',
+    required:['.record-stamp','#start','#retry-rig'],
+    setup:async()=>{
+      const d=window.__containmentDebug;
+      await d.gotoRoom('freight-hold',{rig:'breacher',storyMode:true});
+      d.game.hurt(100000);
+      d.refresh();
+    },
+  },
+  {
+    id:'story-complete', diagnosticOnly:true, state:'complete',
+    required:['.story-epilogue','.epilogue-board','#start'],
+    setup:async()=>{
+      const d=window.__containmentDebug;
+      await d.gotoRoom('overload-floor',{rig:'cryo',storyMode:true});
+      d.grantBoons(['cryogenic','permafrost','spreading-nova','twin-glacier','reserve-thruster','drive-dynamo']);
+      d.game.status='complete';
+      d.uiFixture({stats:{...d.game.stats,kills:{total:652,byFamily:{crawler:450,brute:80,spitter:50,stalker:40,carrier:31,queen:0}},damageDealt:{weapon:30000,ability:8000,status:2082,boon:1000},roomTimeMs:{...d.game.stats.roomTimeMs,'fixture':1227000}}});
+      d.refresh();
+    },
+  },
+);
