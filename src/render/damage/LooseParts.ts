@@ -40,7 +40,8 @@ export class LooseParts {
     if (!shape) return false;
     const {x,y,z} = mesh.position;
     const body = this.world.createRigidBody(this.api.RigidBodyDesc.dynamic()
-      .setTranslation(x,y,z).setLinvel(velocity.x,velocity.y,velocity.z).setAngvel(spin)
+      .setTranslation(x,y,z)// Thrown harder to clear the body under BODY_GRAVITY.
+      .setLinvel(velocity.x,velocity.y*1.5,velocity.z).setAngvel(spin)
       .setLinearDamping(.72).setAngularDamping(1.38).setCcdEnabled(true));
     this.world.createCollider(shape.setCollisionGroups(this.groups).setFriction(.87).setRestitution(.26), body);
     this.pieces.push({mesh,body,age:0});
