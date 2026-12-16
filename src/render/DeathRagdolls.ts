@@ -48,7 +48,7 @@ export const RAGDOLL_BUDGET={high:7,low:4} as const;
 const WELDED_BUDGET={high:3,low:2} as const;
 const BODY_BUDGET={high:50,low:24} as const;
 /** A heavy body still on its haunches. Frozen now, it would sit there for good. */
-const upright=(r:RagdollRecord)=>r.rise>.4&&r.kg>80&&r.clock<1.3;
+const upright=(r:RagdollRecord)=>r.clock<1.3&&(r.kg>80&&r.rise>.4||r.kg>150&&r.landed<0);
 const CROWD={high:30,low:12} as const,ADMISSIONS=2;
 /** Resting angular damping of a limp limb. */
 const LIMP=1.8;
@@ -659,11 +659,13 @@ export class DeathRagdolls {
   * then weld the oldest into one falling shape. */
  private makeRoom(bodies:number,actors:number):boolean{
   for(let guard=0;guard<24;guard++){
-   const load=this.load(),full=load.full+actors>RAGDOLL_BUDGET[this.tier],crowded=load.parts+bodies>BODY_BUDGET[this.tier];
+   // A heavy body takes a second to go down. Run over for that long rather than freeze the rest.
+   let spare=0;for(const r of this.records.values())if(!r.settled&&!r.welded&&upright(r)){spare=1;break;}
+   const load=this.load(),full=load.full+actors>RAGDOLL_BUDGET[this.tier]+spare,crowded=load.parts+bodies>BODY_BUDGET[this.tier]+spare*12;
    if(!full&&!crowded&&load.welded<=WELDED_BUDGET[this.tier])return true;
    let calm:RagdollRecord|undefined,quiet=Infinity,oldest:RagdollRecord|undefined,welded:RagdollRecord|undefined;
    for(const r of this.records.values())if(!r.settled){
-    if(r.welded)welded??=r;else if(r.id!==-2147483648&&(!oldest||upright(oldest)&&!upright(r)))oldest=r;
+    if(r.welded){if(!welded||welded.landed<0&&r.landed>=0)welded=r;}else if(r.id!==-2147483648&&(!oldest||upright(oldest)&&!upright(r)))oldest=r;
     if(r.landed<0||r.clock-r.landed<.3||r.id===-2147483648||upright(r))continue;
     const activity=r.energy/r.kg;
     if(activity<quiet){quiet=activity;calm=r;}
@@ -1270,8 +1272,10 @@ export class DeathRagdolls {
    const dx=x-r.anchor.x,dz=z-r.anchor.z,gap=Math.hypot(dx,dz);
    // The body already came to rest near here. Follow only a real move.
    if(gap<.6)return;
-   r.model.root.position.x+=dx;r.model.root.position.z+=dz;r.support.x+=dx;r.support.z+=dz;r.anchor.x=x;r.anchor.z=z;
-   if(r.core){r.core.at.x+=dx;r.core.at.z+=dz;}
+   // Trail it at that distance, so even a late native push never jumps.
+   const pull=gap>3?1:(gap-.58)/gap;x=r.anchor.x+dx*pull;z=r.anchor.z+dz*pull;
+   r.model.root.position.x+=dx*pull;r.model.root.position.z+=dz*pull;r.support.x+=dx*pull;r.support.z+=dz*pull;r.anchor.x=x;r.anchor.z=z;
+   if(r.core){r.core.at.x+=dx*pull;r.core.at.z+=dz*pull;}
    this.drop(r);return;
   }
   const ride=r.carriage??={flying:false,seen:false,seconds:0,vx:0,vz:0,x:r.anchor.x,z:r.anchor.z,nx:x,nz:z,moved:false,idle:0};
