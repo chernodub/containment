@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {MapPlan} from '../../game/maps/contract';
+import {litByMap} from './light';
 
 const U=32;
 export type Box=readonly [x:number,y:number,z:number,width:number,height:number,depth:number];
@@ -15,7 +16,7 @@ export function block(root:T.Object3D,material:T.Material,rows:readonly Box[]){
  return mesh;
 }
 
-export const clay=(color:number,emissive=0)=>new T.MeshStandardMaterial({color,roughness:.82,metalness:.05,emissive:color,emissiveIntensity:emissive});
+export const clay=(color:number,emissive=0)=>litByMap(new T.MeshStandardMaterial({color,roughness:.82,metalness:.05,emissive:color,emissiveIntensity:emissive}));
 
 /**
  * Plain deck, walls and solids straight from the plan, to judge a layout in the real game.

@@ -1,8 +1,24 @@
 import type * as T from 'three';
 import type {MapPlan} from '../../game/maps/contract';
 
-/** One of at most four fixed lamps that light the actors near them. */
-export type MapLamp=Readonly<{x:number;y:number;z:number;color:number;gain:number;distance:number}>;
+/**
+ * One of at most four fixed lamps. They light the map and the actors near them.
+ * `power` is in candela; Low quality keeps the first two.
+ */
+export type MapLamp=Readonly<{x:number;y:number;z:number;color:number;power:number;distance:number}>;
+
+/** A light from far away. `from` is where it stands, in metres from the middle of the map. */
+type MapSun=Readonly<{color:number;intensity:number;from:readonly [x:number,y:number,z:number]}>;
+
+/** The light every surface gets besides the lamps. Only `key` casts shadows, and only from the map itself. */
+export type MapLight=Readonly<{
+ ambient:Readonly<{sky:number;ground:number;intensity:number}>;
+ key:MapSun;fill:MapSun;rim:MapSun;
+ /** 0 to 1: how much of the key reaches characters where the deck lies in shadow, so a fight stays readable. */
+ actors:number;
+ /** Color of the dark beyond the walls. */
+ outside:number;
+}>;
 
 export type MapFrame=Readonly<{time:number;dt:number;exitOpen:boolean;reducedMotion:boolean}>;
 
@@ -13,6 +29,7 @@ export type MapFrame=Readonly<{time:number;dt:number;exitOpen:boolean;reducedMot
 export type MapScene=Readonly<{
  root:T.Group;
  door:T.Group;
+ light:MapLight;
  lamps:readonly MapLamp[];
  state:string;
  /** Resolves when every model and texture is in the scene. */

@@ -14,6 +14,8 @@ FINISHES = {
     "cloth": ("soft", 0xB7AE9E, 0xC9C1B3),
     "tape": ("soft", 0xEAE6DA, 0xEAE6DA),
     "frost": ("paint", 0xD3E5EE, 0xE6F2F7),
+    "resin": ("metal", 0x2A1418, 0x4A2A2C),     # what the creatures build with, hardened and glossy
+    "rim": ("glow", 0xC9EEFF, 0xC9EEFF),        # light inside an open pod
     "life": ("glow", 0x8FE3FF, 0x8FE3FF),       # a sleeper is alive
     "amber": ("glow", 0xFFAE45, 0xFFAE45),      # the AI is watching
     "warm": ("glow", 0xFFC27A, 0xFFC27A),

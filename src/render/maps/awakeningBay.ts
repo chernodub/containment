@@ -1,7 +1,27 @@
 import * as T from 'three';
-import type {MapBuilder} from './contract';
+import type {MapBuilder,MapLight} from './contract';
 import {block,clay,greybox,type Box} from './greybox';
-import {loadMapModel} from './model';
+import {lightCeiling} from './light';
+import {loadMapModel,type TintCopy} from './model';
+
+/**
+ * Cold light falls almost straight down through the hoist shaft in the ceiling.
+ * It fills the open pod, which lies on its back, and slides past the sleepers,
+ * who stand upright: that alone makes one pod bright and thirty dark.
+ */
+const LIGHT:MapLight={
+ ambient:{sky:0x5d7fa6,ground:0x1d2a38,intensity:.2},
+ key:{color:0xd8edff,intensity:3.4,from:[-2.5,20,-2.2]},
+ fill:{color:0x4f86c6,intensity:.22,from:[6,10,14]},
+ rim:{color:0x9fd2ff,intensity:.25,from:[-8,6,-10]},
+ actors:.75,
+ outside:0x04070b,
+};
+/** Sleepers sink into the dark with every tier, and make room round the open pod. */
+const sleeper:TintCopy=(_name,at,color)=>{
+ const depth=Math.max(0,(-at.y-3.4)/3.2),near=Math.max(0,1-Math.abs(at.x-16.6)/2.6);
+ color.setRGB(.62,.78,1).multiplyScalar(.62*Math.pow(.42,depth)*(1-.45*near));
+};
 
 /** Blockout for judging the layout. The authored models replace all of it. */
 export const awakeningBay:MapBuilder=plan=>{
@@ -9,7 +29,7 @@ export const awakeningBay:MapBuilder=plan=>{
  const frame=clay(0xc3ccd2),steel=clay(0x6f7a83),pod=clay(0x93a7b4),ice=clay(0x9fe4ff,1.1),warm=clay(0xffb066,2.2),cut=clay(0x1b1014),cloth=clay(0xb9b3a4),soft=clay(0x8a7c6c);
  // Recovery has its own floor, so the two halves read as two places.
  block(root,soft,[[33.4,.004,18.3,13.2,.02,33.9]]);
- const ready=loadMapModel(plan.id).then(model=>{root.add(model);});
+ const ready=loadMapModel(plan.id,sleeper).then(model=>{root.add(model);});
  // Five cradles made ready for pods that never came: low saddles, hoses coiled,
  // a folded blanket on each shelf.
  for(let i=0;i<5;i++){
@@ -23,18 +43,21 @@ export const awakeningBay:MapBuilder=plan=>{
  // Fixed lamp beside the exit, and the recovery trolley.
  block(root,warm,[[28.1,2.5,1.45,.7,.45,.2]]);
  block(root,steel,[[28.1,2.3,1.35,.9,.85,.14],[37.6,.1,2.7,1.5,.85,.75]]);
- const flood=new T.SpotLight(0xffa050,900,40,.62,.75,1.7);
- flood.position.set(28.3,3.4,2.2);flood.target.position.set(29.6,0,22);root.add(flood,flood.target);
+ root.add(lightCeiling(LIGHT,plan.width/32,plan.height/32,[
+  [13.7,11.4,5.7,8.6,1.5],[8.7,23.2,6.2,3.4,.8],[20.2,23.2,5,3.4,.8],
+ ]));
  const door=new T.Group();door.position.set(plan.exit.x/32,0,.35);root.add(door);
  block(door,frame,[[-1.5,0,0,.4,3.3,.5],[1.5,0,0,.4,3.3,.5],[0,2.9,0,3.4,.5,.5]]);
  const leaf=block(door,steel,[[0,0,0,2.6,2.9,.2]]);
  return {
   root,door,state:'ready',ready,
+  light:LIGHT,
   lamps:[
-   {x:28.4,y:2.3,z:2.6,color:0xffa65c,gain:2.2,distance:9},
-   {x:32.4,y:3.4,z:15,color:0xffb27a,gain:1.1,distance:11},
-   {x:16.6,y:1.4,z:15.6,color:0xa8e6ff,gain:1.5,distance:8},
-   {x:17.2,y:-2,z:11.5,color:0x7ccfff,gain:1.6,distance:9},
+   // The hall's ceiling, the doctor's lamp at the door, cold light out of the open pod, the glow of the well.
+   {x:34,y:14,z:17,color:0xffbe8c,power:1500,distance:19.5},
+   {x:28.4,y:3.1,z:2.8,color:0xffa65c,power:120,distance:12},
+   {x:16.6,y:3.2,z:15.8,color:0xbfe9ff,power:46,distance:7},
+   {x:17.1,y:-4.5,z:12.8,color:0x4fa8e8,power:26,distance:10},
   ],
   update({exitOpen}){leaf.position.y=exitOpen?2.9:0;},
   dispose(){},

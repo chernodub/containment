@@ -1,0 +1,29 @@
+import * as T from 'three';
+import {optimizeLocalLights} from '../lighting/LocalLightShading';
+import type {MapLight} from './contract';
+
+/** Let the map's own lamps and lights decide how bright a surface is, with no hidden fill. */
+export function litByMap<M extends T.MeshStandardMaterial>(material:M){
+ optimizeLocalLights(material,.14,1,0);
+ return material;
+}
+
+/** A patch of light on the deck: its corner and size in metres, with the corners cut off by `cut`. */
+export type Opening=readonly [x:number,z:number,width:number,depth:number,cut:number];
+const CEILING=10;
+
+/**
+ * A ceiling nobody sees: it holds back the key light everywhere but under its openings.
+ */
+export function lightCeiling(light:MapLight,width:number,depth:number,openings:readonly Opening[]){
+ const [fx,fy,fz]=light.key.from,dx=fx/fy*CEILING,dz=fz/fy*CEILING,reach=24;
+ const shape=new T.Shape([[-reach,-reach],[width+reach,-reach],[width+reach,depth+reach],[-reach,depth+reach]].map(([x,z])=>new T.Vector2(x,z)));
+ for(const [x,z,w,d,c] of openings){
+  const l=x+dx,t=z+dz,r=l+w,b=t+d;
+  shape.holes.push(new T.Path([[l+c,t],[l,t+c],[l,b-c],[l+c,b],[r-c,b],[r,b-c],[r,t+c],[r-c,t]].map(([a,z])=>new T.Vector2(a,z))));
+ }
+ const ceiling=new T.Mesh(new T.ShapeGeometry(shape).rotateX(Math.PI/2).translate(0,CEILING,0),
+  new T.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:T.DoubleSide}));
+ ceiling.name='light-ceiling';ceiling.castShadow=true;
+ return ceiling;
+}

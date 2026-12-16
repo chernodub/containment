@@ -9,6 +9,7 @@ import {groundIndicatorMaterial} from './vfx/GroundIndicatorMaterial';
 import {uploadPrefix} from './InstanceUploads';
 import type {ShipEnvironment} from './ShipEnvironments';
 import type {GraphicsTier} from './FrameBudget';
+import type {MapLight} from './maps/contract';
 import type {ShadowQuality} from './graphicsOptions';
 import {getEnvironmentMood,type EnvironmentMood} from './lighting/EnvironmentMoods';
 import {LightPool} from './lighting/LightPool';
@@ -41,6 +42,10 @@ export class SceneLighting {
  mood:EnvironmentMood=getEnvironmentMood();
  staging:ReactorStaging|null=null;
  private window?:ReturnType<typeof deckWindow>;
+ /** Set when the room is built on the map contract and brings its own light. */
+ private mapLight?:MapLight;
+ /** A rebuilt map shapes its light with one shadow that is drawn once, so it keeps it in every setting. */
+ get shadowed(){return !!this.mapLight||this.tier==='high'&&this.shadowQuality!=='off';}
  private valueProfile:RoomValueProfile|undefined;private composition:RoomComposition=roomComposition();private width=0;private height=0;private bossArena=false;private manualConsole=false;private overloadFloor=false;private menuPresentation=false;
  private templateArchitecture=false;private interiorPresentation=false;
  private readonly mounts:(Fixture|undefined)[]=new Array(this.fixtures.length);
@@ -66,8 +71,9 @@ export class SceneLighting {
  setQuality(tier:GraphicsTier,dynamicLights=true,atmosphere=true,flashIntensity=1,shadows:ShadowQuality='high',halfPool=false){
   this.tier=tier;this.shadowQuality=shadows;this.dynamicLights=dynamicLights;this.flashIntensity=Math.max(0,Math.min(1,flashIntensity));
   this.pool.setIntensityScale(this.flashIntensity);
-  this.key.castShadow=tier==='high'&&shadows!=='off';const size=shadows==='low'?512:2048,radius=shadows==='low'?2.5:1.8;for(const light of [this.directionalKey,this.coreKey]){light.shadow.radius=radius;if(light.shadow.mapSize.x!==size){light.shadow.map?.dispose();light.shadow.map=null;light.shadow.mapSize.set(size,size);light.shadow.needsUpdate=true;}}this.pool.setQuality(tier,tier==='high'&&dynamicLights,halfPool);
+  this.key.castShadow=this.shadowed;const size=shadows==='low'?512:tier==='low'?1024:2048,radius=shadows==='low'?2.5:1.8;for(const light of [this.directionalKey,this.coreKey]){light.shadow.radius=radius;if(light.shadow.mapSize.x!==size){light.shadow.map?.dispose();light.shadow.map=null;light.shadow.mapSize.set(size,size);light.shadow.needsUpdate=true;}}this.pool.setQuality(tier,tier==='high'&&dynamicLights,halfPool);
   this.updateArenaKey();
+  if(this.mapLight&&!this.blackout&&!this.menuPresentation)this.applyMapLight(this.mapLight,this.width,this.height);
   this.blast.visible=dynamicLights;this.lamp.setQuality(tier==='high',atmosphere);
   if(!dynamicLights){this.blastLife=0;this.blast.intensity=0;}
   for(let i=0;i<this.fixtures.length;i++){this.fixtures[i].visible=tier==='high'||i<2;if(!this.fixtures[i].visible){this.fixtures[i].intensity=0;this.practicalShapes[i].z=0;}}this.refreshFixtures=true;
@@ -84,7 +90,9 @@ export class SceneLighting {
   }
   const interior=world.getObjectByName('e9-room-interiors');
   const streaming=interior?.userData.streamingDeck;
-  const size=streaming?38:24;
+  const mapLight:MapLight|undefined=world.userData.mapLight;
+  // A rebuilt map keeps its whole deck and outer walls inside the shadow map.
+  const size=streaming?38:mapLight?Math.hypot(width,height)/2+2:24;
   const shadow=this.directionalKey.shadow.camera;
   if(shadow.right!==size){
    Object.assign(shadow,{left:-size,right:size,top:size,bottom:-size});
@@ -92,15 +100,16 @@ export class SceneLighting {
   }
   this.interiorPresentation=!!interior;
   this.templateArchitecture=Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,templateId??'');
-  this.width=width;this.height=height;this.bossArena=templateId==='reactor-vault';this.manualConsole=templateId==='manual-control-chamber';this.overloadFloor=templateId==='overload-floor';this.composition=roomComposition(templateId);this.valueProfile=roomValueProfile(templateId);this.menuPresentation=false;
-  this.window=deckWindow(templateId??'');
-  const source=arenaKeySource(templateId??'');
+  this.width=width;this.height=height;this.bossArena=templateId==='reactor-vault';this.manualConsole=templateId==='manual-control-chamber';this.overloadFloor=templateId==='overload-floor';this.mapLight=mapLight;this.composition=roomComposition(templateId);this.valueProfile=this.mapLight?undefined:roomValueProfile(templateId);this.menuPresentation=false;
+  const legacyId=this.mapLight?'':templateId??'';
+  this.window=deckWindow(legacyId);
+  const source=arenaKeySource(legacyId);
   this.keyPower=source?26*source.y*source.y:0;
   if(source){
    this.arenaKey.position.set(source.x,source.y,source.z);
    this.arenaKey.color.setHex(source.color).lerp(new T.Color(0xfff4dd),.28);
   }
-  const service=laneWorklight(templateId??'');
+  const service=laneWorklight(legacyId);
   // A worklight is part of the room. Transient flashes must not evict it.
   this.laneLight=service?{x:service.x/32,y:service.y,z:service.z/32,color:service.color,priority:Infinity,duration:1,distance:9.2,intensity:0}:undefined;
   this.blastLife=0;this.blast.intensity=0;this.pool.reset();this.time=0;
@@ -169,7 +178,7 @@ export class SceneLighting {
    light.color.lerp(this.fixtureTint.setHex(accent),this.mood.environment==='reactor'?.92:.9);
   }
   light.distance=fixture.distance??(core?10:this.mood.environment==='reactor'?7.5:this.mood.practical.distance);
-  light.intensity=light.visible?(core?14:this.mood.practical.intensity):0;
+  light.intensity=light.visible?(this.mapLight?fixture.gain??0:core?14:this.mood.practical.intensity):0;
  }
  /** Shift the orthographic shadow map without changing the sun direction,
   * resetting transient lights, or rebuilding the lighting topology. */
@@ -266,7 +275,7 @@ export class SceneLighting {
    const animated=behavior==='alarm'?.8+.2*Math.sin(phase*3):behavior==='pulse'?.72+.28*Math.sin(phase*1.4):behavior==='reactor'?(light.userData.reactorCore?.9+.1*Math.sin(this.time*2.1):.65+.35*Math.pow(Math.max(0,Math.cos(this.time*1.2-i*Math.PI/2)),4)):1;
    const climax=this.mood.environment==='reactor'&&!!this.staging&&!this.bossArena;if(climax&&i>0){light.color.setHex(0xff3018);light.distance=4.2;}
    const reserve=this.blackout?(i===0&&(this.staging||this.valueProfile?.landmark) ? .12 : 0):1;
-   light.intensity=reserve*(light.userData.reactorCore?this.bossArena?25:14:climax?65:this.mood.practical.intensity*this.composition.practicalGain*(this.valueProfile?.practicals??1))*(light.userData.fixtureGain??1)*light.userData.fixtureFade*(1+(animated-1)*this.flashIntensity);
+   light.intensity=this.mapLight?reserve*light.userData.fixtureGain:reserve*(light.userData.reactorCore?this.bossArena?25:14:climax?65:this.mood.practical.intensity*this.composition.practicalGain*(this.valueProfile?.practicals??1))*(light.userData.fixtureGain??1)*light.userData.fixtureFade*(1+(animated-1)*this.flashIntensity);
   }
  }
  setBlackout(active:boolean){
@@ -319,7 +328,7 @@ export class SceneLighting {
   return{coreX:(bounds.min.x+bounds.max.x)/2,coreY:3.2,coreZ:(bounds.min.z+bounds.max.z)/2,coreColor:0xffdfad,coreRadius:Math.max(bounds.max.x-bounds.min.x,bounds.max.z-bounds.min.z)/2};
  }
  private applyMood(width:number,height:number){
-  const mood=this.mood;const reactor=mood.environment==='reactor';this.key.castShadow=this.tier==='high'&&this.shadowQuality!=='off';this.directionalKey.visible=!this.usesCoreSpot;this.coreKey.visible=this.usesCoreSpot;this.lamp.setRoom(this.templateArchitecture?0:mood.environment==='cargo'?40:this.manualConsole?36:this.overloadFloor?48:24);this.ambient.color.setHex(mood.ambient.sky);this.ambient.groundColor.setHex(mood.ambient.ground);this.ambient.intensity=mood.ambient.intensity;
+  const mood=this.mood;const reactor=mood.environment==='reactor';this.key.castShadow=this.shadowed;this.directionalKey.visible=!this.usesCoreSpot;this.coreKey.visible=this.usesCoreSpot;this.lamp.setRoom(this.templateArchitecture?0:mood.environment==='cargo'?40:this.manualConsole?36:this.overloadFloor?48:24);this.ambient.color.setHex(mood.ambient.sky);this.ambient.groundColor.setHex(mood.ambient.ground);this.ambient.intensity=mood.ambient.intensity;
   this.lamp.light.intensity=mood.environment==='infested'?8:12;
   for(const [light,data] of [[this.key,mood.key],[this.fill,mood.fill],[this.rim,mood.rim]] as const){light.color.setHex(data.color);light.intensity=data.intensity*(data.irradianceScale??1);light.target.position.set(width/2,0,height/2);light.position.set(width/2+data.offset[0],data.offset[1],height/2+data.offset[2]);}
   if(this.valueProfile){this.ambient.intensity*=this.valueProfile.ambient;this.fill.intensity*=this.valueProfile.ambient;if(this.manualConsole)this.fill.intensity*=.45;}
@@ -363,6 +372,18 @@ export class SceneLighting {
   this.rim.intensity*=this.interiorPresentation?3.4:1.75;
   this.rim.position.y=3;
   this.fill.color.setHex(0x74a7ff);
+  if(this.mapLight)this.applyMapLight(this.mapLight,width,height);
+ }
+ private applyMapLight(own:MapLight,width:number,height:number){
+  this.ambient.color.setHex(own.ambient.sky);this.ambient.groundColor.setHex(own.ambient.ground);
+  // Low has no reflections to lift the shadows.
+  this.ambient.intensity=own.ambient.intensity*(this.tier==='low'?2:1);
+  for(const [light,data] of [[this.directionalKey,own.key],[this.fill,own.fill],[this.rim,own.rim]] as const){
+   light.color.setHex(data.color);light.intensity=data.intensity;
+   light.target.position.set(width/2,0,height/2);
+   light.position.set(width/2+data.from[0],data.from[1],height/2+data.from[2]);
+  }
+  this.directionalKey.shadow.intensity=1;
  }
 }
 

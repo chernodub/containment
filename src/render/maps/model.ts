@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {litByMap} from './light';
 
 /** How strongly lamps and life lights outshine a lit surface, so they bloom. */
 const GLOW=2.6;
@@ -16,14 +17,18 @@ function prepare(material:T.Material){
  if(material.name==='glass'){
   material.transparent=true;material.depthWrite=false;
  }
- return material;
+ return litByMap(material);
 }
+
+/** Multiplies the color of one copy of a repeated object. Copies are named `<object>.<number>`. */
+export type TintCopy=(name:string,position:T.Vector3,color:T.Color)=>void;
 
 /**
  * Load `public/assets/maps/<id>.glb` as a group of named objects.
  * Objects that share one mesh in the file are drawn together as instances.
+ * `tint` can shade each copy by where it stands; lamps and glass keep their color.
  */
-export async function loadMapModel(id:string):Promise<T.Group>{
+export async function loadMapModel(id:string,tint?:TintCopy):Promise<T.Group>{
  const url=`${import.meta.env.BASE_URL}assets/maps/${id}.glb`;
  const {scene}=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
  scene.updateMatrixWorld(true);
@@ -42,7 +47,15 @@ export async function loadMapModel(id:string):Promise<T.Group>{
   const batch=new T.InstancedMesh(geometry,meshes[0].material,meshes.length);
   batch.name=meshes[0].name;
   batch.castShadow=meshes[0].castShadow;batch.receiveShadow=true;
-  meshes.forEach((mesh,index)=>{batch.setMatrixAt(index,mesh.matrixWorld);mesh.removeFromParent();});
+  const lit=batch.castShadow&&tint,position=new T.Vector3(),color=new T.Color();
+  meshes.forEach((mesh,index)=>{
+   batch.setMatrixAt(index,mesh.matrixWorld);
+   if(lit){
+    tint(mesh.parent?.name||mesh.name,position.setFromMatrixPosition(mesh.matrixWorld),color.setScalar(1));
+    batch.setColorAt(index,color);
+   }
+  });
+  meshes.forEach(mesh=>mesh.removeFromParent());
   batch.computeBoundingSphere();
   scene.add(batch);
  }
