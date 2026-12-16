@@ -46,7 +46,7 @@ const INITIAL_PHASE=STEP/2;
 /** Fully articulated bodies. Older ones keep falling as one welded shape. */
 export const RAGDOLL_BUDGET={high:7,low:4} as const;
 const WELDED_BUDGET={high:3,low:2} as const;
-const BODY_BUDGET={high:66,low:26} as const;
+const BODY_BUDGET={high:50,low:24} as const;
 const CROWD={high:30,low:12} as const,ADMISSIONS=2;
 /** Resting angular damping of a limp limb. */
 const LIMP=1.8;
@@ -73,7 +73,7 @@ type Part={
  low:number;reach:number;
  /** How far the skin has sunk into real deck, which a thin shell of triangles cannot push back. */
  deep:number;cellX:number;cellZ:number;smooth:boolean;
- vx:number;vy:number;vz:number;wx:number;wy:number;wz:number;quietUntil:number;
+ vx:number;vy:number;vz:number;wx:number;wy:number;wz:number;quietUntil:number;probed:number;
 };
 type PoseNode={node:T.Object3D;part:Part|undefined};
 type Support={part:Part;at:T.Vector3;force:number;until:number;damping:number};
@@ -290,7 +290,7 @@ export class DeathRagdolls {
  private simulatedBones(model:ActorModel,family:string,cue:DeathCue):{bone:T.Bone;spec:PartSpec}[]{
   const found=new Map<string,T.Bone>(),out:{bone:T.Bone;spec:PartSpec}[]=[],plan=bodyPlan(family);
   // In a crowd nobody can follow single shins, so they ride with the thigh.
-  const lean=this.tier==='low'||this.load().parts>BODY_BUDGET.high*.45;
+  const lean=this.tier==='low'||this.load().parts>26;
   model.root.traverse(o=>{if(o instanceof T.Bone&&!found.has(bare(o.name)))found.set(bare(o.name),o);});
   if(cue!=='frost')for(const spec of plan.parts){
    const bone=found.get(spec.bone);
@@ -336,7 +336,7 @@ export class DeathRagdolls {
     .setFriction(limb?.38:.7).setRestitution(this.reduced?0:limb?r.kg<50?kind.restitution:0:kind.restitution).setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max),body);
    const part:Part={bone,role:spec.role,body,collider,shape,cloud:shape.points,bindLinear:bone.matrixWorld.clone().setPosition(0,0,0),mass:masses[i],
     inertia:masses[i]*Math.max(4e-4,shape.tip.lengthSq()*.16),anchor:new T.Vector3(),hinged:false,release:0,held:false,curl:0,twist:0,swing:0,at:origin.clone(),turn:new T.Quaternion(),
-    low:Infinity,reach:shape.tip.length(),deep:0,cellX:0,cellZ:0,smooth:false,vx:0,vy:0,vz:0,wx:0,wy:0,wz:0,quietUntil:0};
+    low:Infinity,reach:shape.tip.length(),deep:0,cellX:0,cellZ:0,smooth:false,vx:0,vy:0,vz:0,wx:0,wy:0,wz:0,quietUntil:0,probed:0};
    bone.matrixAutoUpdate=false;
    if(main)r.core=part;
    if(i){
@@ -893,7 +893,7 @@ export class DeathRagdolls {
    const ox=p.vx,oy=p.vy,oz=p.vz,owx=p.wx,owy=p.wy,owz=p.wz;
    this.readVelocity(p);
    const jolt=Math.abs(p.vx-ox)+Math.abs(p.vy-oy+fall)+Math.abs(p.vz-oz),main=p===core;
-   if(main?jolt>(r.landed<0?.3:.9):jolt>1.1&&r.clock>=p.quietUntil)this.contact(r,p,ox,oy,oz,owx,owy,owz,jolt);
+   if(r.clock>=p.probed&&(main?jolt>(r.landed<0?.3:.9):jolt>1.5&&r.clock>=p.quietUntil))this.contact(r,p,ox,oy,oz,owx,owy,owz,jolt);
    work-=p.mass*BODY_GRAVITY*dt*.5*(oy+p.vy);
    mx+=p.mass*p.vx;my+=p.mass*p.vy;mz+=p.mass*p.vz;
    const speed=p.vx*p.vx+p.vy*p.vy+p.vz*p.vz,spin=p.wx*p.wx+p.wy*p.wy+p.wz*p.wz;
@@ -980,6 +980,8 @@ export class DeathRagdolls {
  };
  private contact(r:RagdollRecord,p:Part,vx:number,vy:number,vz:number,wx:number,wy:number,wz:number,jolt:number){
   const {found}=this,main=p===r.core;
+  // Contact queries cross into Wasm; a part that keeps jostling asks rarely.
+  p.probed=r.clock+(main?.03:.05);
   found.hit=false;found.self=p.collider;
   this.world!.contactPairsWith(p.collider,this.visitPair);
   if(!found.hit)return;
@@ -1085,7 +1087,6 @@ export class DeathRagdolls {
     this.inverse.copy(node.parent!.matrixWorld).invert();
     this.rigidWorld.makeRotationFromQuaternion(p.turn).setPosition(p.at);
     node.matrix.multiplyMatrices(this.inverse,this.rigidWorld).multiply(p.bindLinear);
-    node.matrix.decompose(node.position,node.quaternion,node.scale);
    }
    // Frozen unsimulated bones have matrixAutoUpdate=false, so force their world
    // matrix to follow the already updated parent while retaining their locals.
@@ -1163,6 +1164,7 @@ export class DeathRagdolls {
    r.piled=found.hit&&!found.fixed&&found.ny>.35&&r.support.y>r.rootPosition.y+.02;
   }
   for(const p of r.parts)this.world!.removeRigidBody(p.body);
+  for(const {node,part} of r.hierarchy)if(part)node.matrix.decompose(node.position,node.quaternion,node.scale);
   if(!r.first){
    // Thin bodies can come to rest on their limbs alone.
    r.first=true;
