@@ -35,7 +35,7 @@ const sleeper:TintCopy=(name,at,color)=>{
 /** Blockout for judging the layout. The authored models replace all of it. */
 export const awakeningBay:MapBuilder=plan=>{
  const root=greybox(plan,['walls','solid-0','solid-1','solid-2','solid-3','solid-4','solid-5','solid-6']);
- const frame=clay(0xc3ccd2),steel=clay(0x6f7a83),soft=clay(0x8a7c6c);
+ const soft=clay(0x8a7c6c);
  // Recovery has its own floor, so the two halves read as two places.
  block(root,soft,[[33.4,.004,18.3,13.2,.02,33.9]],'floor');
  let exit:ReturnType<typeof slidingDoor>|undefined;
@@ -52,11 +52,8 @@ export const awakeningBay:MapBuilder=plan=>{
  root.add(lightCeiling(LIGHT,plan.width/32,plan.height/32,[
   [14.2,10,4.8,6.22,.01],
  ]));
- const door=new T.Group();door.name='door';door.position.set(plan.exit.x/32,0,.35);root.add(door);
- block(door,frame,[[-1.5,0,0,.4,3.3,.5],[1.5,0,0,.4,3.3,.5],[0,2.9,0,3.4,.5,.5]]);
- const leaf=block(door,steel,[[0,0,0,2.6,2.9,.2]]);
  return {
-  root,door,state:'ready',ready,
+  root,state:'ready',ready,
   light:LIGHT,
   lamps:[
    // The morning lamp, the doctor's lamp at the door, cold light out of the open pod, the walking rails.
@@ -67,7 +64,6 @@ export const awakeningBay:MapBuilder=plan=>{
   ],
   update({time,dt,exitOpen,reducedMotion,incoming}){
    exit?.update(dt,exitOpen,reducedMotion);
-   leaf.position.y=exitOpen?2.9:0;
    if(!reducedMotion)vapour.update(time);
    hatches.update(time,dt,incoming,reducedMotion);
   },

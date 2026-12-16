@@ -28,8 +28,8 @@ FINISHES = {
     "life": ("glow", 0x62D2FF, 0x62D2FF),       # a sleeper is alive
     "amber": ("glow", 0xFFAE45, 0xFFAE45),      # the AI is watching
     "warm": ("glow", 0xFFA94E, 0xFFA94E),
-    "beam": ("glow", 0xFFEBC8, 0xFFEBC8),       # the doctor's lamp, the brightest thing at the exit
+    "beam": ("glow", 0xFFC77E, 0xFFC77E),       # the doctor's lamp, the brightest thing at the exit
     "ice": ("glass", 0xBFE2F0, 0xBFE2F0),
 }
 
-PARTS = ["pod", "gantry", "well", "hall", "walls", "hatches", "cradles", "west"]
+PARTS = ["pod", "gantry", "well", "hall", "walls", "hatches", "cradles", "west", "door"]

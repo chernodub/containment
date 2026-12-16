@@ -693,7 +693,6 @@ export class DepthRenderer {
   const map=node.arena?undefined:buildMapScene(node.templateId);
   if(map){
    this.room.map=map;
-   this.room.exit=map.door;
    this.world.userData.lightFixtures=map.lamps.map(({power,...lamp})=>({...lamp,gain:power,nativeColor:true}));
    this.world.userData.mapLight=map.light;
    this.world.add(map.root);

@@ -40,7 +40,6 @@ export type MapFrame=Readonly<{
  */
 export type MapScene=Readonly<{
  root:T.Group;
- door:T.Group;
  light:MapLight;
  lamps:readonly MapLamp[];
  state:string;
