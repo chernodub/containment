@@ -112,8 +112,8 @@ const PLANS: Record<string, BodyPlan> = {
       ...sides(s => limb(`shoulder${s}`, 'chest', `forearm${s}`, {hull: true, swing: .8, twist: .35}), ['l', 'r']),
       ...sides(s => limb(`legback${s}`, 'tail', `footback${s}`, {leg: true, hull: true, swing: .7, twist: .3}), ['l', 'r']),
     ],
-    hang: {part: 'chest', until: .56}, trunk: ['neck', 'tail'], hop: 3.5, rebound: 0, legTone: .3,
-    curl: .5, tumble: 4.6, loft: .85, settle: .64, maxSpeed: 8, maxSpin: 5.5,
+    hang: {part: 'chest', until: .56}, trunk: ['neck', 'tail'], hop: 4.6, rebound: 0, legTone: .3,
+    curl: .5, tumble: 4.2, loft: .85, settle: .64, maxSpeed: 8, maxSpin: 5.5,
   },
   marine: {
     parts: [
