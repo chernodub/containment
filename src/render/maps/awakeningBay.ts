@@ -45,7 +45,7 @@ export const awakeningBay:MapBuilder=plan=>{
   {from:[16.56,.5,15.3],width:1.2,to:[16.5,-6,14.6],count:12,seconds:7},
  ],0x9fd0ee,.3);
  root.add(vapour.mesh);
- const hatches=hatchGlow(plan.hatches);root.add(hatches.mesh);
+ const hatches=hatchGlow(plan.hatches,{'stitched cut':[40.1,23.9]});root.add(hatches.mesh);
  // Five cradles made ready for pods that never came: low saddles, hoses coiled,
  // a folded blanket on each shelf.
  for(let i=0;i<5;i++){
@@ -55,7 +55,6 @@ export const awakeningBay:MapBuilder=plan=>{
   block(root,frame,[[x,.3,z+1.35,1.3,.22,.4]],'cradles');
   block(root,cloth,[[x,.52,z+1.35,.7,.16,.34]],'cradles');
  }
- block(root,cut,plan.hatches.map((h):Box=>[h.x/32,.03,h.y/32,1.5,.04,1.2]),'hatches');
  // Fixed lamp beside the exit, and the recovery trolley.
  // Down the hoist shaft into the well, ending on its kerb.
  root.add(lightCeiling(LIGHT,plan.width/32,plan.height/32,[

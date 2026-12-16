@@ -41,8 +41,8 @@ export const AWAKENING_BAY=defineMap({
  exit:{x:1020,y:62,side:'north'},
  arena:{x:1040,y:640},
  hatches:[
-  {name:'burst duct',x:185,y:205,faces:'south'},
-  {name:'broken rail',x:806,y:346,faces:'east'},
+  {name:'burst duct',x:197,y:207,faces:'south'},
+  {name:'broken rail',x:816,y:344,faces:'east'},
   {name:'thaw drain',x:540,y:1005,faces:'north'},
   {name:'stitched cut',x:1250,y:770,faces:'west'},
  ],

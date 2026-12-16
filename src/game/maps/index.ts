@@ -5,11 +5,11 @@ import type {MapPlan} from './contract';
 import {AWAKENING_BAY} from './awakeningBay';
 
 /** Maps rebuilt on the map contract. Rooms missing here still use the older ship plans. */
-const MAPS:Readonly<Partial<Record<TemplateId,MapPlan>>>=Object.freeze({
+const MAPS=Object.freeze({
  'awakening-bay':AWAKENING_BAY,
-});
+} satisfies Partial<Record<StoryTemplateId,MapPlan>>);
 
-export const mapPlan=(id:TemplateId):MapPlan|undefined=>MAPS[id];
+export const mapPlan=(id:TemplateId):MapPlan|undefined=>(MAPS as Partial<Record<TemplateId,MapPlan>>)[id];
 
 type Topology=Omit<RoomTemplate,'id'|'name'|'incidentObstacles'>;
 
@@ -32,4 +32,4 @@ export const MAP_SHIP_PLANS=Object.freeze(Object.fromEntries(Object.values(MAPS)
  })),
  openings:[],bays:[],
  breachFeatures:map.hatches.map(({name,x,y})=>({name,at:{x,y}})),
-} satisfies ShipPlan)]))) as Readonly<Partial<Record<StoryTemplateId,ShipPlan>>>;
+} satisfies ShipPlan)]))) as unknown as Readonly<Record<keyof typeof MAPS,ShipPlan>>;

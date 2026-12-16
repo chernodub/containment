@@ -30,4 +30,4 @@ FINISHES = {
     "ice": ("glass", 0xBFE2F0, 0xBFE2F0),
 }
 
-PARTS = ["pod", "gantry", "well", "hall", "walls"]
+PARTS = ["pod", "gantry", "well", "hall", "walls", "hatches"]

@@ -349,6 +349,7 @@ CUT = 1.0
 LOW = [(40.0, -1.25), (40.0, -11.88), (41.56, -11.88), (41.56, -20.0), (40.0, -20.0), (40.0, -35.31), (26.88, -35.31), (26.88, -33.13),
        (8.44, -33.13), (1.56, -26.25), (1.56, -19.06), (0.31, -19.06), (0.31, -11.25), (1.56, -11.25), (1.56, -8.75)]
 FRAME = 1.75
+CUT_OPEN = (-25.01, -23.11)           # the hall's east wall is torn here; `hatches.py` fills the gap
 
 
 def stations(a, b):
@@ -360,26 +361,31 @@ def stations(a, b):
 
 def low_walls(kit):
     """Inner panel, quilted insulation between the frames, a gap for the cold, outer skin."""
-    path = [(*p, 0) for p in LOW]
-    split = 6                       # the hall's side is cream, the thaw side petrol
-    half = (33.4, LOW[6][1], 0)
+    north = [(*p, 0) for p in LOW[:5]] + [(40.0, CUT_OPEN[1], 0)]
+    hall = [(40.0, CUT_OPEN[0], 0)] + [(*p, 0) for p in LOW[5:8]]
+    cold = [(*p, 0) for p in LOW[7:]]  # the hall's side is cream, the thaw side petrol
     inner = [(0.0, 0.0), (0.06, 0.0), (0.06, CUT), (0.0, CUT)]
     with kit.collect() as made:
-        bar(kit, inner, path[:8], "wall")
-        bar(kit, inner, path[7:], "primer")
-        bar(kit, [(0.05, 0.0), (0.27, 0.0), (0.27, 0.84), (0.22, 0.91), (0.12, 0.91), (0.05, 0.86)], path, "pad")
-        bar(kit, box(0.25, 0.36, 0.0, 0.70), path, "hull")
-        bar(kit, box(0.34, 0.41, -1.15, CUT), path, "dark")
+        for p in (north, hall):
+            bar(kit, inner, p, "wall")
+        bar(kit, inner, cold, "primer")
+        for p in (north, hall + cold[1:]):
+            bar(kit, [(0.05, 0.0), (0.27, 0.0), (0.27, 0.84), (0.22, 0.91), (0.12, 0.91), (0.05, 0.86)], p, "pad")
+            bar(kit, box(0.25, 0.36, 0.0, 0.70), p, "hull")
+            bar(kit, box(0.34, 0.41, -1.15, CUT), p, "dark")
         for a, b in zip(LOW, LOW[1:]):
             with on_wall(kit, a, b):
                 for at in stations(a, b):
+                    if a == LOW[4] and CUT_OPEN[0] < a[1] - at < CUT_OPEN[1]:
+                        continue
                     bar(kit, box(0.04, 0.35, 0.5, 0.97), [(at - 0.07, 0, 0), (at + 0.07, 0, 0)], "dark")
                     if a[0] < 10 and b[0] < 10:   # only the west wall shows its inner side on the cold half
                         silhouette(kit, [(0.02, 0), (-0.05, 0), (-0.05, 0.95), (0.02, 0.97)], at, 0.18,
                                    "petrol", 0)
-        for p in (path[:8], path[7:]):
-            bar(kit, box(-0.025, 0.02, 0.0, 0.13), p, "leather" if p[0][0] > 30 else "dark")
-        bar(kit, [(0.02, 0.74), (-0.05, 0.76), (-0.05, 0.88), (0.02, 0.90)], path[:6], "leather")  # the hand rail runs on
+        for p in (north, hall, cold):
+            bar(kit, box(-0.025, 0.02, 0.0, 0.13), p, "leather" if p is not cold else "dark")
+        for p in (north, hall[:2]):  # the hand rail runs on
+            bar(kit, [(0.02, 0.74), (-0.05, 0.76), (-0.05, 0.88), (0.02, 0.90)], p, "leather")
     # The cut is dark: the eye should stop at the wall's edge, not read its filling.
     darken([p for p in made if p.finish in ("pad", "wall", "primer")], lambda p: 0.8 * (p[:, 2] > 0.80))
 
