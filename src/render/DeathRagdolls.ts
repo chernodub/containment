@@ -10,6 +10,7 @@ import SIMD, {type Collider, type ImpulseJoint, type RevoluteImpulseJoint, type 
 import * as T from 'three';
 import type {ActorModel} from './models';
 import type {RoomTemplate} from '../game/roguelike/types';
+import type {BodyContactListener} from './physics/bodyTypes';
 
 let ready=false,initializing:Promise<void>|undefined;
 let RAPIER=SIMD;
@@ -114,6 +115,8 @@ type Room=Pick<RoomTemplate,'width'|'height'|'obstacles'|'boundary'|'voids'>;
 
 /** Presentation-only world. Never fed back into combat, navigation or mutation state. */
 export class DeathRagdolls {
+ /** Presentation feedback for solved body contacts. Never read by gameplay. */
+ onContact?:BodyContactListener;
  private world:World|undefined;
  private pieces?: LooseParts;
  scatter(mesh:T.Mesh,velocity:T.Vector3,spin:T.Vector3) {
