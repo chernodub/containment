@@ -53,7 +53,7 @@ const PLANS: Record<string, BodyPlan> = {
       {bone: 'tail', parent: 'chest', role: 'spine', swing: .5, twist: .3},
       ...[0, 5, 1, 4, 2, 3].flatMap(i => limb(`leg${i}_upper`, 'chest', `leg${i}_lower`, {leg: true, swing: 1.1})),
     ],
-    legTone: 1.5, curl: .55, tumble: 10, loft: 1.15, settle: .8, maxSpeed: 11, maxSpin: 17,
+    legTone: 2, curl: .55, tumble: 10, loft: 1.15, settle: .8, maxSpeed: 11, maxSpin: 17,
   },
   stalker: {
     parts: [
@@ -67,7 +67,7 @@ const PLANS: Record<string, BodyPlan> = {
         ...limb(`leg_front_up${s}`, 'torso', `leg_front_mid${s}`, {leg: true, hull: true}),
       ]),
     ],
-    legTone: 1.6, curl: .4, tumble: 6.5, loft: 1.1, settle: .85, maxSpeed: 10, maxSpin: 14,
+    legTone: 2.4, curl: .4, tumble: 6.5, loft: 1.1, settle: .85, maxSpeed: 10, maxSpin: 14,
   },
   spitter: {
     parts: [
@@ -80,7 +80,7 @@ const PLANS: Record<string, BodyPlan> = {
         ...limb(`leg_b${s}`, 'bum', `leg_b4${s}`, {leg: true, hull: true, swing: .75}),
       ]),
     ],
-    legTone: 1.3, curl: .4, tumble: 5, loft: 1, settle: .85, maxSpeed: 9, maxSpin: 10,
+    legTone: 1.8, curl: .4, tumble: 5, loft: 1, settle: .85, maxSpeed: 9, maxSpin: 10,
   },
   carrier: {
     parts: [
@@ -96,7 +96,7 @@ const PLANS: Record<string, BodyPlan> = {
         ...limb(`leg_back${s}`, 'body002', `leg_back002${s}`, {leg: true, hull: true, swing: 1.15, twist: .6}),
       ]),
     ],
-    legTone: .6, curl: 0, tumble: 4, loft: .95, settle: .64, maxSpeed: 8, maxSpin: 7,
+    legTone: .4, curl: .5, tumble: 4, loft: .95, settle: .64, maxSpeed: 8, maxSpin: 7,
   },
   brute: {
     parts: [

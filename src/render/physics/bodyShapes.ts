@@ -8,6 +8,7 @@ const DIRECTIONS: T.Vector3[] = [];
 for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++)
   if (x || y || z) DIRECTIONS.push(new T.Vector3(x, y, z).normalize());
 const LANES = DIRECTIONS.length;
+const RAYS = new Float32Array(DIRECTIONS.flatMap(d => [d.x, d.y, d.z]));
 const FACES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]
   .map(([x, y, z]) => DIRECTIONS.findIndex(d => d.x === x && d.y === y && d.z === z));
 
@@ -149,12 +150,11 @@ export function fitPart(points: readonly number[], origin: T.Vector3, hull: bool
   const out = new Float32Array(LANES * 3), tip = new T.Vector3();
   let reach = -1;
   for (let i = 0; i < points.length; i += 3) {
-    local.set(points[i] - origin.x, points[i + 1] - origin.y, points[i + 2] - origin.z);
-    const length = local.lengthSq();
-    if (length > reach) {reach = length; tip.copy(local);}
-    for (let d = 0; d < LANES; d++) {
-      const along = DIRECTIONS[d].dot(local);
-      if (along > extremes[d]) {extremes[d] = along; local.toArray(out, d * 3);}
+    const x = points[i] - origin.x, y = points[i + 1] - origin.y, z = points[i + 2] - origin.z, length = x * x + y * y + z * z;
+    if (length > reach) {reach = length; tip.set(x, y, z);}
+    for (let d = 0, r = 0; d < LANES; d++, r += 3) {
+      const along = RAYS[r] * x + RAYS[r + 1] * y + RAYS[r + 2] * z;
+      if (along > extremes[d]) {extremes[d] = along; out[r] = x; out[r + 1] = y; out[r + 2] = z;}
     }
   }
   const axis = tip.clone().normalize();
