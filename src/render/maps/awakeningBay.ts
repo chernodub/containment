@@ -30,10 +30,10 @@ const CRADLES=[10.3,12.25,14.2,21.3,23.75];
 
 /** Blockout for judging the layout. The authored models replace all of it. */
 export const awakeningBay:MapBuilder=plan=>{
- const root=greybox(plan,[0,1]);
+ const root=greybox(plan,['solid-0','solid-1']);
  const frame=clay(0xc3ccd2),steel=clay(0x6f7a83),pod=clay(0x93a7b4),ice=clay(0x9fe4ff,1.1),warm=clay(0xffb066,2.2),cut=clay(0x1b1014),cloth=clay(0xb9b3a4),soft=clay(0x8a7c6c);
  // Recovery has its own floor, so the two halves read as two places.
- block(root,soft,[[33.4,.004,18.3,13.2,.02,33.9]]);
+ block(root,soft,[[33.4,.004,18.3,13.2,.02,33.9]],'floor');
  let exit:ReturnType<typeof slidingDoor>|undefined;
  const ready=loadMapModel(plan.id,sleeper).then(model=>{root.add(model);exit=slidingDoor(model);});
  // The open pod pours cold: part of it sinks into the well, the rest creeps over the kerb to the soldier's feet.
@@ -47,20 +47,20 @@ export const awakeningBay:MapBuilder=plan=>{
  // a folded blanket on each shelf.
  for(let i=0;i<5;i++){
   const x=CRADLES[i],z=24.55;
-  block(root,steel,[[x,0,z,1.1,.3,2.7],[x-.62,.3,z-.8,.22,.4,.3],[x+.62,.3,z-.8,.22,.4,.3],[x-.62,.3,z+.8,.22,.4,.3],[x+.62,.3,z+.8,.22,.4,.3]]);
-  block(root,pod,[[x,.3,z-.8,1.1,.16,.3],[x,.3,z+.8,1.1,.16,.3]]);
-  block(root,frame,[[x,.3,z+1.35,1.3,.22,.4]]);
-  block(root,cloth,[[x,.52,z+1.35,.7,.16,.34]]);
+  block(root,steel,[[x,0,z,1.1,.3,2.7],[x-.62,.3,z-.8,.22,.4,.3],[x+.62,.3,z-.8,.22,.4,.3],[x-.62,.3,z+.8,.22,.4,.3],[x+.62,.3,z+.8,.22,.4,.3]],'cradles');
+  block(root,pod,[[x,.3,z-.8,1.1,.16,.3],[x,.3,z+.8,1.1,.16,.3]],'cradles');
+  block(root,frame,[[x,.3,z+1.35,1.3,.22,.4]],'cradles');
+  block(root,cloth,[[x,.52,z+1.35,.7,.16,.34]],'cradles');
  }
- block(root,cut,plan.hatches.map((h):Box=>[h.x/32,.03,h.y/32,1.5,.04,1.2]));
+ block(root,cut,plan.hatches.map((h):Box=>[h.x/32,.03,h.y/32,1.5,.04,1.2]),'hatches');
  // Fixed lamp beside the exit, and the recovery trolley.
- block(root,warm,[[28.1,2.5,1.45,.7,.45,.2]]);
- block(root,steel,[[28.1,2.3,1.35,.9,.85,.14],[37.6,.1,2.7,1.5,.85,.75]]);
+ block(root,warm,[[28.1,2.5,1.45,.7,.45,.2]],'hall');
+ block(root,steel,[[28.1,2.3,1.35,.9,.85,.14],[37.6,.1,2.7,1.5,.85,.75]],'hall');
  // Down the hoist shaft into the well, ending on its kerb.
  root.add(lightCeiling(LIGHT,plan.width/32,plan.height/32,[
   [14.2,10,4.8,6.22,.01],
  ]));
- const door=new T.Group();door.position.set(plan.exit.x/32,0,.35);root.add(door);
+ const door=new T.Group();door.name='door';door.position.set(plan.exit.x/32,0,.35);root.add(door);
  block(door,frame,[[-1.5,0,0,.4,3.3,.5],[1.5,0,0,.4,3.3,.5],[0,2.9,0,3.4,.5,.5]]);
  const leaf=block(door,steel,[[0,0,0,2.6,2.9,.2]]);
  return {
