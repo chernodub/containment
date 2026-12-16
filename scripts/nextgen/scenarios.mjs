@@ -1290,8 +1290,9 @@ SCENARIOS.push({id:'g3-void-contours',room:'awakening-bay',state:'playing',audit
  if(gl.getError()!==gl.NO_ERROR)throw Error('Void contour proof WebGL readback error');
 }});
 
-SCENARIOS.push({id:'g3-geometry-coverage',room:'awakening-bay',state:'playing',auditGraphics:true,setup:async()=>{
- const d=window.__containmentDebug,r=d.renderer;await d.gotoRoom('awakening-bay');r.setGraphicsOptions({adaptiveResolution:false});await d.prepare();d.refresh();
+// Only the shared room kits tag their deck as floor; rebuilt maps draw one model.
+SCENARIOS.push({id:'g3-geometry-coverage',room:'medicine',state:'playing',auditGraphics:true,setup:async()=>{
+ const d=window.__containmentDebug,r=d.renderer;await d.gotoRoom('medicine');r.setGraphicsOptions({adaptiveResolution:false});await d.prepare();d.refresh();
  const target=r.post.resources.scene,data=new Uint8Array(target.width*target.height*4);r.renderer.readRenderTargetPixels(target,0,0,target.width,target.height,data,undefined,1);
  const counts={};for(let i=0;i<data.length;i+=4)counts[data[i+3]%8]=(counts[data[i+3]%8]??0)+1;
  d.geometryCoverageProof={pixels:target.width*target.height,classes:counts};
