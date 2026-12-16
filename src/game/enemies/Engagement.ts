@@ -36,6 +36,8 @@ export class Engagement {
     #escape = 0;
     #anchorX = Infinity;
     #anchorY = Infinity;
+    #anchorAngle = NaN;
+    #rotationHoldTicks = 0;
     readonly #legalSamples = new Map<number, Int8Array>();
     readonly #samples = Array.from({length: SAMPLE_COUNT}, () => ({angle: 0, x: 0, y: 0, open: false}));
     #sampleEscape = NaN;
@@ -48,6 +50,8 @@ export class Engagement {
         this.#escape = 0;
         this.#anchorX = Infinity;
         this.#anchorY = Infinity;
+        this.#anchorAngle = NaN;
+        this.#rotationHoldTicks = 0;
         this.#occupied.length = this.#candidates.length = 0;
         this.#heavyOccupied = 0;
         this.#legalSamples.clear();
@@ -58,6 +62,7 @@ export class Engagement {
         radius?: number;
         angle?: number;
     }, legal: (body: T, x: number, y: number) => boolean, escapeLegal: (x: number, y: number) => boolean, berthLimit = 3): void {
+        this.#rotationHoldTicks = Math.max(0, this.#rotationHoldTicks - 1);
         const capacity = Math.max(1, Math.min(SWARM_BERTH_CAPACITY, Math.floor(berthLimit)));
         const pr = player.radius ?? 16;
         // The player and bodies don't move during berth selection. Share
@@ -67,11 +72,15 @@ export class Engagement {
             body.attackDistance = Math.hypot(body.x - player.x, body.y - player.y);
             if (body.attackDistance <= 240) hasClose = true;
         }
-        // Keep the lane stable while the marine stands still. Reconsider after moving
-        // a body width; prefer a legal straight lane over pointing into architecture.
-        if (hasClose && Math.hypot(player.x - this.#anchorX, player.y - this.#anchorY) > 48) {
+        // Reconsider after moving a body width or a deliberate turn, with a short hold
+        // to keep small aim corrections from shuffling the entire melee formation.
+        if (hasClose && (Math.hypot(player.x - this.#anchorX, player.y - this.#anchorY) > 48 ||
+            (player.angle !== undefined && (Number.isNaN(this.#anchorAngle) ||
+                (angleDistance(player.angle, this.#anchorAngle) > 0.68 && this.#rotationHoldTicks === 0))))) {
             this.#anchorX = player.x;
             this.#anchorY = player.y;
+            this.#anchorAngle = player.angle ?? 0;
+            this.#rotationHoldTicks = 18;
             const first = actors[0] as T | undefined;
             if (first)
                 for (let i = 0; i < 16; i++) {
@@ -145,7 +154,7 @@ export class Engagement {
             }
             const slot = body.attackSlot, radius = pr + body.radius + .25;
             if (slot && fits(body as T, slot.angle, radius)) {
-                if (slot.radius !== radius)
+                if (Math.abs(slot.radius - radius) > 1e-6)
                     body.attackSlot = Object.freeze({ angle: slot.angle, radius });
                 body.engagement = 'engaged';
                 occupy(body);
@@ -211,19 +220,18 @@ export class Engagement {
             }
         }
     }
-    goal(body: EngagementBody, player: {
-        x: number;
-        y: number;
-    }): {
-        x: number;
-        y: number;
-    } | undefined {
+    /** Writes a berth or waiting-ring goal without allocating a point. */
+    goalInto(body: EngagementBody, player: { x: number; y: number },
+        out: { x: number; y: number }, waitingRingScale = 1): boolean {
         const slot = body.attackSlot;
-        if (slot)
-            return { x: player.x + Math.cos(slot.angle) * slot.radius, y: player.y + Math.sin(slot.angle) * slot.radius };
+        if (slot) {
+            out.x = player.x + Math.cos(slot.angle) * slot.radius;
+            out.y = player.y + Math.sin(slot.angle) * slot.radius;
+            return true;
+        }
         if (body.type === 'spitter' || body.champion === 'matron' || Math.hypot(body.x - player.x, body.y - player.y) > 240)
-            return undefined;
-        const radius = 100 + body.radius + (body.id % 3) * 48;
+            return false;
+        const radius = (100 + body.radius + (body.id % 3) * 48) * waitingRingScale;
         const current = Math.atan2(body.y - player.y, body.x - player.x);
         const distance = Math.hypot(body.x - player.x, body.y - player.y);
         // Waiting enemies hold a second ring instead of seeking the marine's center.
@@ -232,6 +240,14 @@ export class Engagement {
             ? (offset < 0 ? -1 : 1) * (Math.abs(offset) < Math.PI / 3 + .25 ? .22 : (body.id % 2 ? 1 : -1) * .22)
             : 0;
         const angle = this.#escape + (offset < 0 ? -1 : 1) * Math.max(Math.PI / 3 + .15, Math.abs(offset)) + orbit;
-        return { x: player.x + Math.cos(angle) * radius, y: player.y + Math.sin(angle) * radius };
+        out.x = player.x + Math.cos(angle) * radius;
+        out.y = player.y + Math.sin(angle) * radius;
+        return true;
+    }
+
+    /** Compatibility wrapper for callers that own an allocated goal. */
+    goal(body: EngagementBody, player: { x: number; y: number }): { x: number; y: number } | undefined {
+        const out = { x: 0, y: 0 };
+        return this.goalInto(body, player, out) ? out : undefined;
     }
 }

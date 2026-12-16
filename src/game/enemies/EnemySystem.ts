@@ -9,6 +9,8 @@ import {
   WORLD_WIDTH,
 } from '../constants';
 import { ENEMIES, enemyBodyRadius, STANDARD_ENEMY_IDS } from './catalog';
+import { solveContextSteering, hazardPenaltyAtPoint, type TacticalHazard, type SteerContext, type SteerOutput } from './TacticalSteering';
+import { TacticalBlackboard, computeSpitterLeadAimInto, selectTacticalRangedPostInto, computeStalkerPincerGoalInto, computeBruteVanguardGoalInto, computeEliteBruteChargeAimInto, computeCarrierStagingGoalInto, type TacticalPoint, type TacticalRangedPost, type TacticalRangedPostOptions } from './SquadTactics';
 import { SpatialHash } from './SpatialHash';
 import {Engagement, nearestFirst, type AttackSlot, type EngagementState} from './Engagement';
 import type { StandardEnemyId } from './types';
@@ -47,11 +49,17 @@ export type EnemyPlayerState = {
   readonly radius?: number;
   readonly angle?: number;
   readonly vx?:number;readonly vy?:number;
+  readonly firing?: boolean;
+  readonly reloading?: boolean;
 };
 
 export type EnemySpawnOptions=Readonly<{closeIngress?:boolean;interceptOpening?:boolean;lessonDamageScale?:number;baitAim?:{x:number;y:number};recoveryFloorMs?:number;broodSupply?:boolean;broodDestination?:'relay'|'supply';openingVolley?:{x:number;y:number}|'lead-marine'|'lead-marine-wide';healthScale?:number;role?:EnemyRole;priority?:boolean;controlResistant?:boolean;beat?:number;lesson?:'crawler'|'brute'|'stalker';pod?:boolean;hatchMs?:number;podOrigin?:Readonly<{x:number;y:number}>;fodder?:boolean}>;
 
 export type EnemySystemOptions = Readonly<{readySeed?:number;spitWindupMs?:number;slick?:(point:{x:number;y:number})=>boolean;openingWindup?:number;lateDifficulty?:boolean;difficulty?:()=>{rest:number;windups:number;lateRest?:number;lateWindups?:number;lateStagger?:number;lateMovement?:number};
+  roomDepth?: () => number;
+  drillsActive?: () => boolean;
+  isCoverAdjacent?: (point: { x: number; y: number }, radius?: number) => boolean;
+  collectHazards?: (out: TacticalHazard[]) => number;
   streaming?: boolean;
   ordinaryIdleScale?:number;
   roomHealthMultiplier?:number;
@@ -200,6 +208,8 @@ export type DamageResult = Readonly<{
 }>;
 
 type EnemyState = {withdrawing?:true;withdrawalCancelled?:true;lessonDamageScale?:number;recoveryFloorMs?:number;broodDestination?:'relay'|'supply';arrivalDamage?:number;arrivalSwing?:true;arrivalLockLeadMs?:number;firstWardenCharge?:true;openingVolley?:{x:number;y:number}|'lead-marine'|'lead-marine-wide';openingSpitSpread?:number;wallStunAngle?:number;rushing?:boolean;role?:EnemyRole;priority:boolean;controlResistant:boolean;beat?:number;lesson?:'crawler'|'brute'|'stalker';pod:boolean;podRemainingMs:number;podDurationMs:number;podWarned:boolean;stunRemainingMs:number;broodRemainingMs:number;broodDamage:number;slowMultiplier:number;chargeHit:boolean;repositionRemainingMs:number;repositionX:number;repositionY:number;
+  prevSteerSlot?: number;
+  wasMeleeRevealed?: boolean;
   readyBehaviour?: ReadyBehaviour;
   windupOriginX?: number;
   windupOriginY?: number;
@@ -280,9 +290,64 @@ const isStandardEnemyId = (value: unknown): value is StandardEnemyId =>
 
 export class EnemySystem {
   readonly #enemies = new Map<number, EnemyState>();
+  readonly #roomDepth: EnemySystemOptions['roomDepth'];
+  readonly #drillsActive: EnemySystemOptions['drillsActive'];
+  readonly #isCoverAdjacent: EnemySystemOptions['isCoverAdjacent'];
+  readonly #collectHazards: EnemySystemOptions['collectHazards'];
+  readonly #combatants: EnemyState[] = [];
+  readonly #blackboard = new TacticalBlackboard();
+  readonly #hazards: TacticalHazard[] = [];
+  #hazardCount = 0;
+  readonly #steerNeighbors: SpatialEnemy[] = [];
+  readonly #steerOut: SteerOutput = { dirX: 0, dirY: 0, slot: -1 };
+  #steerSubject: EnemyState | null = null;
+  readonly #canSteerStep = (x: number, y: number): boolean => this.#steerSubject !== null && this.#movementAllowed(this.#steerSubject, x, y);
+  readonly #steerCtx: SteerContext = {
+    goalDirX: 0, goalDirY: 0, goalDistance: 0, lateralBias: 0,
+    playerX: 0, playerY: 0, playerAngle: 0, playerFiring: false, drillsActive: false,
+    hazards: this.#hazards, hazardCount: 0, neighbors: this.#steerNeighbors, neighborCount: 0,
+    canStep: this.#canSteerStep, out: this.#steerOut,
+  };
+  readonly #goalScratch: TacticalPoint = { x: 0, y: 0 };
+  readonly #aimScratch: TacticalPoint = { x: 0, y: 0 };
+  readonly #postScratch: TacticalRangedPost = { goalX: 0, goalY: 0, routeX: 0, routeY: 0, hasRoute: false };
+  readonly #readyRadiiScratch = [0, 0, 0];
+  readonly #readyRingScratch: TacticalPoint = {x: 0, y: 0};
+  #rangedStartGapMs = 0;
+  // Suffix holds unadvanced clocks; prefix holds already advanced clocks.
+  readonly #windupSuffix: number[] = [];
+  #windupPrefix = Infinity;
+  #windupIndex = 0;
+  #tacticalSubject: EnemyState | null = null;
+  #tacticalPlayer: EnemyPlayerState = this.#goalScratch;
+  readonly #positionLegal = (p: TacticalPoint): boolean => this.#tacticalSubject !== null && this.#firingPositionLegal(this.#tacticalSubject, p);
+  readonly #coverAdjacent = (p: TacticalPoint): boolean => Boolean(this.#isCoverAdjacent?.(p, this.#tacticalSubject?.radius));
+  readonly #tacticalCanAttack = (p: TacticalPoint): boolean => this.#tacticalSubject !== null && this.#canAttack?.(this.#tacticalSubject, p) !== false;
+  readonly #tacticalCanMove = (from: TacticalPoint, to: TacticalPoint): boolean => this.#tacticalSubject !== null && this.#movementAllowed(this.#tacticalSubject, to.x, to.y, from.x, from.y);
+  readonly #routeProbe: TacticalPoint & { radius: number; probeOnly: true } = { x: 0, y: 0, radius: 12, probeOnly: true };
+  readonly #tacticalRoute = (_from: TacticalPoint, to: TacticalPoint): TacticalPoint | null | undefined => {
+    const subject = this.#tacticalSubject;
+    if (!subject) return null;
+    this.#routeProbe.x = subject.x; this.#routeProbe.y = subject.y; this.#routeProbe.radius = subject.radius;
+    return this.#route?.(this.#routeProbe, to);
+  };
+  readonly #attackProbe = { x: 0, y: 0, type: 'spitter' as StandardEnemyId };
+  readonly #postVisible = (p: TacticalPoint): boolean => {
+    const enemy = this.#tacticalSubject!;
+    if (enemy.champion === 'matron' && !this.#postOptions.ignoreDy && this.#canSeePlayer) return this.#canSeePlayer(p, this.#tacticalPlayer);
+    this.#attackProbe.x = p.x; this.#attackProbe.y = p.y; this.#attackProbe.type = enemy.type;
+    return this.#canAttack?.(this.#attackProbe, this.#tacticalPlayer) !== false;
+  };
+  readonly #postOptions: { -readonly [K in keyof TacticalRangedPostOptions]: TacticalRangedPostOptions[K] } = {
+    minRange: 0, maxRange: 0, maxDy: RANGED_WINDUP_MAX_DY,
+    isPositionLegal: this.#positionLegal, hasLineOfAttack: this.#postVisible,
+    canMoveDirectly: this.#tacticalCanMove, isCoverAdjacent: this.#coverAdjacent,
+  };
+  readonly #postResult: {goal: TacticalPoint; route: TacticalPoint | undefined} = {goal: {x: 0, y: 0}, route: undefined};
+  readonly #postRoute: TacticalPoint = {x: 0, y: 0};
   readonly #stalkerCorners = new WeakMap<EnemyState,{
     player: EnemyPlayerState; origin: EnemyPlayerState; decision: number;
-    returns: number; leg?: EnemyPlayerState; rounding?: true;
+    returns: number; leg?: TacticalPoint; rounding?: true;
     flank?: {last: EnemyPlayerState; previous: EnemyPlayerState};
   }>();
   readonly #spatialHash = new SpatialHash<SpatialEnemy>(96);
@@ -343,6 +408,8 @@ export class EnemySystem {
   #solids:readonly {x:number;y:number;radius:number;health:number}[]=[];
 
   constructor(options: EnemySystemOptions = {}) {
+    this.#roomDepth=options.roomDepth;this.#drillsActive=options.drillsActive;
+    this.#isCoverAdjacent=options.isCoverAdjacent;this.#collectHazards=options.collectHazards;
     this.#spitWindupMs=options.spitWindupMs??500;this.#slick=options.slick;
     if(options.difficulty)this.#difficulty=options.difficulty;
     this.#openingWindup=options.openingWindup??1;
@@ -529,14 +596,25 @@ export class EnemySystem {
     while(trail.length>1&&trail[1].time<=this.#readyTimeMs-1000)trail.shift();
     this.#packFeintMs=Math.max(0,this.#packFeintMs-timerDelta);
     this.#meleeStartGapMs=Math.max(0,this.#meleeStartGapMs-timerDelta);
+    this.#rangedStartGapMs=Math.max(0,this.#rangedStartGapMs-timerDelta);
+    this.#hazardCount=this.#collectHazards?this.#collectHazards(this.#hazards):0;
     this.#meleeStrikeGapMs=Math.max(0,this.#meleeStrikeGapMs-timerDelta);
 
-    const combatants: EnemyState[] = [];
+    const combatants = this.#combatants;
+    combatants.length = 0;
     for (const {enemy} of this.#spatialEnemies) if (!enemy.withdrawing) combatants.push(enemy);
     this.#solids=this.#immovables?.()??[];
     this.#engagement.update(combatants,player,(e,x,y)=>this.#movementAllowed(e,x,y,x,y),(x,y)=>{const first=combatants[0];return !first||this.#movementAllowed(first,x,y,player.x,player.y,player.radius??16);},Math.min(SWARM_BERTH_CAPACITY,Math.max(3,this.#windups+2)));
 
-    for (const enemy of combatants) {
+    this.#windupPrefix=Infinity;
+    for (const enemy of this.#enemies.values()) if (enemy.withdrawing && enemy.meleePhase==='windup')
+      this.#windupPrefix=Math.min(this.#windupPrefix,enemy.meleeRemainingMs);
+    this.#windupSuffix[combatants.length]=Infinity;
+    for(let i=combatants.length-1;i>=0;i--)this.#windupSuffix[i]=Math.min(this.#windupSuffix[i+1],combatants[i].meleePhase==='windup'?combatants[i].meleeRemainingMs:Infinity);
+    for (let i=0;i<combatants.length;i++) {
+      if(i>0){const previous=combatants[i-1];if(previous.meleePhase==='windup')this.#windupPrefix=Math.min(this.#windupPrefix,previous.meleeRemainingMs);}
+      this.#windupIndex=i;
+      const enemy=combatants[i];
       if(enemy.pod){
         if(!enemy.podWarned){enemy.podWarned=true;events.push(freezeEvent({type:'attack-warning',enemyId:enemy.id,enemyType:'crawler',x:enemy.x,y:enemy.y,targetX:enemy.x,targetY:enemy.y,durationMs:enemy.podRemainingMs}));}
         enemy.podRemainingMs=Math.max(0,enemy.podRemainingMs-timerDelta);
@@ -579,6 +657,8 @@ export class EnemySystem {
       this.#advanceMelee(enemy,player,timerDelta,events);
     }
 
+    this.#blackboard.update(combatants,player,this.#marineTrail,this.#readyTimeMs);
+    this.#rebuildSpatialHash();
     this.#smallMeleeActive=this.#heavyMeleeActive=0;
     for(const enemy of combatants)if(enemy.meleePhase==='windup'||enemy.meleePhase==='strike'){
       if(MELEE_ATTACKS[enemy.type].heavy)this.#heavyMeleeActive++;else this.#smallMeleeActive++;
@@ -661,6 +741,7 @@ export class EnemySystem {
     }
     this.#sanitizePositions();
     for (const enemy of combatants) enemy.attackDistance=Math.hypot(enemy.x-player.x,enemy.y-player.y);
+    this.#blackboard.refreshAttackCounts(combatants);
     const candidates=combatants.sort(nearestFirst);
     for(const enemy of candidates){
       if(enemy.speed>0&&!enemy.pod&&enemy.stunRemainingMs===0&&enemy.broodRemainingMs===0)this.#collectAttacks(enemy, player, events);
@@ -776,6 +857,7 @@ export class EnemySystem {
   rejoin(id: number, point: {x:number; y:number}) {
     const enemy = this.#enemies.get(id);
     if (!this.#streaming || !enemy || !this.#validPlayer(point)) return;
+    enemy.prevSteerSlot=undefined;
     this.#cancelMelee(enemy);
     enemy.x = enemy.targetX = enemy.stepStartX = point.x;
     enemy.y = enemy.targetY = enemy.stepStartY = point.y;
@@ -810,6 +892,7 @@ export class EnemySystem {
   beginWithdrawal(id:number){
     const enemy=this.#enemies.get(id);
     if(!enemy||enemy.arrivalSwing||enemy.withdrawalCancelled)return false;
+    enemy.prevSteerSlot=undefined;
     enemy.withdrawing=true;
     enemy.rushing=false;
     enemy.recoveryFloorMs=undefined;
@@ -837,6 +920,7 @@ export class EnemySystem {
     if(!enemy||enemy.arrivalSwing)return;
     this.#cachedSnapshot=null;
     this.#cancelMelee(enemy);
+    enemy.prevSteerSlot=undefined;
     enemy.stunRemainingMs=Math.max(enemy.stunRemainingMs,durationMs);
     if(enemy.champion!=='warden')enemy.wallStunAngle=undefined;
     enemy.windupMs=enemy.chargeMs=enemy.broodRemainingMs=0;
@@ -915,12 +999,30 @@ export class EnemySystem {
     this.#spatialHash.clear();
     this.#spatialEnemies.length = 0;
     this.#slide.clear();
+    this.#combatants.length=this.#hazards.length=this.#steerNeighbors.length=this.#windupSuffix.length=0;
+    this.#hazardCount=this.#rangedStartGapMs=0;
+    this.#steerSubject=this.#tacticalSubject=null;
+    this.#windupPrefix=Infinity;this.#windupIndex=0;
+    this.#goalScratch.x=this.#goalScratch.y=this.#aimScratch.x=this.#aimScratch.y=0;
+    this.#readyRingScratch.x=this.#readyRingScratch.y=0;
+    this.#tacticalPlayer=this.#goalScratch;
+    this.#readyRadiiScratch.fill(0);
+    this.#postScratch.goalX=this.#postScratch.goalY=this.#postScratch.routeX=this.#postScratch.routeY=0;
+    this.#postScratch.hasRoute=false;this.#postResult.route=undefined;
+    this.#postResult.goal.x=this.#postResult.goal.y=this.#postRoute.x=this.#postRoute.y=0;
+    this.#steerCtx.goalDirX=this.#steerCtx.goalDirY=this.#steerCtx.goalDistance=this.#steerCtx.lateralBias=0;
+    this.#steerCtx.playerX=this.#steerCtx.playerY=this.#steerCtx.playerAngle=0;
+    this.#steerCtx.playerFiring=this.#steerCtx.drillsActive=false;
+    this.#steerCtx.hazardCount=this.#steerCtx.neighborCount=0;
+    this.#steerOut.dirX=this.#steerOut.dirY=0;this.#steerOut.slot=-1;
+    this.#marineTrail.length=0;
+    this.#blackboard.reset();
     this.#unretiredIds.clear();
     this.#retiredCount = 0;
     this.#blockedRemovals = 0;
     this.#recoveredPositions = 0;
     this.#reservedCount = 0;
-    this.#nextId = 1;this.#readyTimeMs=0;this.#marineTrail.length=0;this.#laneStalkers.clear();this.#feintsStarted=0;this.#packFeintMs=1800;this.#engagement.reset();this.#meleeStrikeGapMs=this.#meleeStartGapMs=this.#smallMeleeActive=this.#heavyMeleeActive=0;
+    this.#nextId = 1;this.#readyTimeMs=0;this.#laneStalkers.clear();this.#feintsStarted=0;this.#packFeintMs=1800;this.#engagement.reset();this.#meleeStrikeGapMs=this.#meleeStartGapMs=this.#smallMeleeActive=this.#heavyMeleeActive=0;
   }
 
   subscribe(listener: (event: EnemyEvent) => void): () => void {
@@ -1011,6 +1113,14 @@ export class EnemySystem {
   #advanceCamouflage(enemy: EnemyState, deltaMs: number): void {
     if(enemy.lesson==='stalker'){enemy.camouflageState='revealed';enemy.alpha=1;return;}
     if (enemy.type !== 'stalker' || deltaMs === 0) return;
+    if(enemy.meleePhase!=='approach'){
+      enemy.wasMeleeRevealed=true;enemy.camouflageState='revealed';enemy.alpha=1;
+      enemy.camouflageRemainingMs=Math.max(enemy.camouflageRemainingMs,240);return;
+    }
+    if(enemy.wasMeleeRevealed){
+      enemy.wasMeleeRevealed=false;
+      if(enemy.attackDistance>105){enemy.camouflageState='camouflaged';enemy.camouflageRemainingMs=STALKER_CAMOUFLAGED_MS;enemy.alpha=CAMOUFLAGED_ALPHA;return;}
+    }
     let remainingDelta = deltaMs;
     while (remainingDelta >= enemy.camouflageRemainingMs) {
       remainingDelta -= enemy.camouflageRemainingMs;
@@ -1027,14 +1137,17 @@ export class EnemySystem {
     enemy.camouflageRemainingMs -= remainingDelta;
   }
 
-  #anyEarlierWindup(enemy:EnemyState){for(const other of this.#enemies.values())if(other.meleePhase==='windup'&&other.meleeRemainingMs<enemy.meleeRemainingMs)return true;return false;}
-  #crawlerBiters(){let n=0;for(const other of this.#enemies.values())if(other.type==='crawler'&&(other.meleePhase==='windup'||other.meleePhase==='strike'))n++;return n;}
+  #anyEarlierWindup(enemy:EnemyState){return Math.min(this.#windupPrefix,this.#windupSuffix[this.#windupIndex+1])<enemy.meleeRemainingMs;}
   #windupOrder(enemy:EnemyState){let n=1;for(const other of this.#enemies.values())if(other.meleePhase==='windup'&&(other.meleeRemainingMs<enemy.meleeRemainingMs||other.meleeRemainingMs===enemy.meleeRemainingMs&&other.id<enemy.id))n++;return n;}
   #permitsAttack(enemy:EnemyState,player:EnemyPlayerState,attack:'melee'|'ranged'|'charge',attempting=false){
-    if(attack==='ranged'||attack==='charge'){
-      for(const other of this.#enemies.values()){
-        if(other.id!==enemy.id&&other.health>0&&other.windupMs>0&&(other.pendingAttack==='spit'||other.pendingAttack==='charge'))return false;
-      }
+    if(attack==='ranged'){
+      if(this.#blackboard.chargeWindupCount>0&&this.#blackboard.soleChargeWindupId!==enemy.id)return false;
+      const limit=this.#canCommit?2:this.#enemies.size>=8?2:1;
+      if(this.#blackboard.rangedWindupCount>=limit)return false;
+    }
+    if(attack==='charge'){
+      if(this.#blackboard.chargeWindupCount>0&&this.#blackboard.soleChargeWindupId!==enemy.id)return false;
+      if(this.#blackboard.rangedWindupCount>0&&this.#blackboard.soleRangedWindupId!==enemy.id)return false;
     }
     if(this.#canCommit?.(enemy,player,this.#enemies.values(),attack,attempting)!==false)return true;
     enemy.commitmentDeniedAt??=this.#readyTimeMs;
@@ -1044,6 +1157,8 @@ export class EnemySystem {
   #decide(enemy: EnemyState, player: EnemyPlayerState): void {
     if(enemy.speed===0||enemy.stunRemainingMs>0||enemy.pod||enemy.broodRemainingMs>0||enemy.windupMs>0||enemy.meleePhase!=='approach'){enemy.velocityX=enemy.velocityY=0;return;}
     if(enemy.chargeMs>0){const d=normalized(enemy.lockX,enemy.lockY);enemy.velocityX=d.x*ENEMY_ATTACK_SHAPES.chargeSpeed*this.#movement;enemy.velocityY=d.y*ENEMY_ATTACK_SHAPES.chargeSpeed*this.#movement;return;}
+    const drillsActive=Boolean(this.#drillsActive?.());
+    this.#tacticalSubject=enemy;this.#tacticalPlayer=player;
     enemy.readyBehaviour=undefined;
     const distanceToPlayer = Math.hypot(player.x - enemy.x, player.y - enemy.y);
     enemy.decisionIntervalMs =
@@ -1055,16 +1170,11 @@ export class EnemySystem {
 
     let targetX = player.x;
     let targetY = player.y;
-    let direction = normalized(player.x - enemy.x, player.y - enemy.y);
 
     if(enemy.rushing){
       this.#stalkerCorners.delete(enemy);
       const aim=this.#canAttack?.(enemy,player)===false?this.#route?.(enemy,player)??player:player;
-      const heading=normalized(aim.x-enemy.x,aim.y-enemy.y);
-      enemy.velocityX=heading.x*enemy.speed*1.6;
-      enemy.velocityY=heading.y*enemy.speed*1.6;
-      enemy.targetX=this.#coordinate(aim.x, WORLD_WIDTH);
-      enemy.targetY=this.#coordinate(aim.y, WORLD_HEIGHT);
+      this.#applySteering(enemy,player,aim.x,aim.y,enemy.speed*1.6,drillsActive);
       return;
     }
 
@@ -1073,11 +1183,10 @@ export class EnemySystem {
     const clear = this.#canAttack?.(enemy, player) !== false;
     if (enemy.type === 'spitter' && clear) {
       if (distanceToPlayer < SPITTER_MIN_RANGE) {
-        direction = normalized(enemy.x - player.x, enemy.y - player.y);
+        const direction = normalized(enemy.x - player.x, enemy.y - player.y);
         targetX = enemy.x + direction.x * SPITTER_MIN_RANGE;
         targetY = enemy.y + direction.y * SPITTER_MIN_RANGE;
       } else if (distanceToPlayer <= SPITTER_MAX_RANGE && Math.abs(player.y - enemy.y) <= RANGED_WINDUP_MAX_DY - 10) {
-        direction = { x: 0, y: 0 };
         targetX = enemy.x;
         targetY = enemy.y;
         if (enemy.rangedCooldownRemainingMs > 180) {
@@ -1091,7 +1200,6 @@ export class EnemySystem {
             if (Math.abs(player.y - candidateY) <= RANGED_WINDUP_MAX_DY - 14 && this.#firingPositionLegal(enemy, {x: candidateX, y: candidateY})) {
               targetX = candidateX;
               targetY = candidateY;
-              direction = normalized(targetX - enemy.x, targetY - enemy.y);
               break;
             }
           }
@@ -1102,14 +1210,28 @@ export class EnemySystem {
       const flankSide = enemy.id % 2 === 0 ? -1 : 1;
       targetX = player.x + Math.max(-100,Math.min(100,(player.vx??0)*.5)) - toPlayer.y * STALKER_FLANK_DISTANCE * flankSide;
       targetY = player.y + Math.max(-100,Math.min(100,(player.vy??0)*.5)) + toPlayer.x * STALKER_FLANK_DISTANCE * flankSide;
-      direction = normalized(targetX - enemy.x, targetY - enemy.y);
     }
 
-    if(enemy.type==='spitter'&&enemy.repositionRemainingMs>0){targetX=enemy.repositionX;targetY=enemy.repositionY;direction=normalized(targetX-enemy.x,targetY-enemy.y);}
+    if(enemy.type==='stalker'&&!drillsActive&&!enemy.lesson&&distanceToPlayer>(player.reloading?115:140)&&
+      computeStalkerPincerGoalInto(enemy,player,this.#blackboard,this.#positionLegal,this.#hazards,this.#hazardCount,this.#goalScratch,STALKER_FLANK_DISTANCE)){
+      targetX=this.#goalScratch.x;targetY=this.#goalScratch.y;
+    }
+    let staging=false;
+    if(enemy.type==='carrier'&&!enemy.champion&&!drillsActive&&!enemy.lesson&&
+      computeCarrierStagingGoalInto(enemy,player,this.#blackboard,Boolean(player.reloading),this.#positionLegal,this.#coverAdjacent,this.#hazards,this.#hazardCount,this.#goalScratch)){
+      targetX=this.#goalScratch.x;targetY=this.#goalScratch.y;staging=distanceToPlayer>135;
+    }
+    if(enemy.type==='brute'&&!enemy.champion&&!drillsActive&&!enemy.lesson&&enemy.role!=='anchor'&&
+      computeBruteVanguardGoalInto(enemy,player,this.#blackboard,this.#goalScratch)){
+      targetX=this.#goalScratch.x;targetY=this.#goalScratch.y;staging=distanceToPlayer>125;
+    }
+    if(enemy.type==='spitter'&&!drillsActive&&!enemy.lesson&&enemy.repositionRemainingMs===0&&
+      hazardPenaltyAtPoint(enemy.x,enemy.y,enemy.radius,this.#hazards,this.#hazardCount,'spitter',false)>.18)this.#beginReposition(enemy,player);
+    if(enemy.type==='spitter'&&enemy.repositionRemainingMs>0){targetX=enemy.repositionX;targetY=enemy.repositionY;}
     if(enemy.type==='crawler'&&enemy.role==='screen'&&distanceToPlayer>190){
-      let covered:EnemyState|undefined;
-      for(const other of this.#enemies.values())if(other.id!==enemy.id&&other.beat===enemy.beat&&(other.priority||other.role==='ranged')){if(other.priority){covered=other;break;}if(!covered||enemy.id%2===1)covered=other;}
-      if(covered){const front=normalized(player.x-covered.x,player.y-covered.y),side=enemy.id%2?1:-1;targetX=covered.x+front.x*130-front.y*side*55;targetY=covered.y+front.y*130+front.x*side*55;direction=normalized(targetX-enemy.x,targetY-enemy.y);}
+      const summary=this.#blackboard.beatSummary(enemy.beat);
+      const covered=summary?.priorityLeader??summary?.rangedLeader;
+      if(covered){const front=normalized(player.x-covered.x,player.y-covered.y),side=enemy.id%2?1:-1;targetX=covered.x+front.x*130-front.y*side*55;targetY=covered.y+front.y*130+front.x*side*55;}
     }
     if(enemy.champion==='matron'){
       const away=normalized(enemy.x-player.x,enemy.y-player.y);
@@ -1119,14 +1241,13 @@ export class EnemySystem {
         const bearing=Math.atan2(enemy.y-player.y,enemy.x-player.x)+side*.28;
         targetX=player.x+Math.cos(bearing)*255;targetY=player.y+Math.sin(bearing)*255;
       }
-      direction=normalized(targetX-enemy.x,targetY-enemy.y);
     }
     if(enemy.role==='anchor'&&!enemy.priority){
-      let leader:EnemyState|undefined;for(const other of this.#enemies.values())if(other.priority&&other.beat===enemy.beat&&other.id!==enemy.id){leader=other;break;}
-      if(leader&&distanceToPlayer>170){const toward=normalized(player.x-leader.x,player.y-leader.y);targetX=leader.x+toward.x*100;targetY=leader.y+toward.y*100;direction=normalized(targetX-enemy.x,targetY-enemy.y);}
+      const leader=this.#blackboard.beatSummary(enemy.beat)?.priorityLeader;
+      if(leader&&distanceToPlayer>170){const toward=normalized(player.x-leader.x,player.y-leader.y);targetX=leader.x+toward.x*100;targetY=leader.y+toward.y*100;}
     }
-    const engagementGoal=enemy.type==='spitter'||enemy.type==='stalker'&&distanceToPlayer>145||enemy.champion==='matron'||enemy.role==='anchor'&&distanceToPlayer>170||enemy.role==='screen'&&distanceToPlayer>190?undefined:this.#engagement.goal(enemy,player);
-    if(engagementGoal){targetX=engagementGoal.x;targetY=engagementGoal.y;direction=normalized(targetX-enemy.x,targetY-enemy.y);}
+    const engagementGoal=staging||enemy.type==='spitter'||enemy.type==='stalker'&&distanceToPlayer>145||enemy.champion==='matron'||enemy.role==='anchor'&&distanceToPlayer>170||enemy.role==='screen'&&distanceToPlayer>190?undefined:this.#engagement.goalInto(enemy,player,this.#goalScratch,player.reloading&&!drillsActive&&!enemy.lesson ? .84 : 1)?this.#goalScratch:undefined;
+    if(engagementGoal){targetX=engagementGoal.x;targetY=engagementGoal.y;}
 
     const attackKind=enemy.type==='spitter'?'ranged':'melee';
     const waiting=!enemy.champion&&!this.#permitsAttack(enemy,player,attackKind);
@@ -1138,12 +1259,6 @@ export class EnemySystem {
       this.#stalkerCorners.delete(enemy);
       corner=undefined;
     }
-    const followReadyLeg=(leg:EnemyPlayerState,speed:number)=>{
-      enemy.targetX=leg.x;enemy.targetY=leg.y;
-      const heading=normalized(leg.x-enemy.x,leg.y-enemy.y);
-      enemy.velocityX=heading.x*enemy.speed*this.#movement*speed;
-      enemy.velocityY=heading.y*enemy.speed*this.#movement*speed;
-    };
     if(corner?.rounding){
       const prior=corner.leg;
       const destination=corner.flank&&enemy.attackSlot&&engagementGoal?engagementGoal:player;
@@ -1151,8 +1266,9 @@ export class EnemySystem {
         ? prior
         : this.#movementAllowed(enemy,destination.x,destination.y) ? destination : this.#route?.(enemy,destination);
       if(leg&&Math.hypot(leg.x-enemy.x,leg.y-enemy.y)>1&&this.#movementAllowed(enemy,leg.x,leg.y)){
-        corner.leg={x:leg.x,y:leg.y};
-        followReadyLeg(leg,1);
+        const savedLeg=corner.leg??{x:0,y:0};
+        savedLeg.x=leg.x;savedLeg.y=leg.y;corner.leg=savedLeg;
+        this.#applySteering(enemy,player,leg.x,leg.y,enemy.speed*this.#movement,drillsActive);
         return;
       }
       this.#stalkerCorners.delete(enemy);
@@ -1195,9 +1311,10 @@ export class EnemySystem {
           readyRadius*=.92;
         }
       }
-      const ring=enemy.type==='spitter'&&enemy.repositionRemainingMs>0
-        ? {x:enemy.repositionX,y:enemy.repositionY}
-        : {x:player.x+Math.cos(angle)*readyRadius,y:player.y+Math.sin(angle)*readyRadius};
+      if(player.reloading&&!drillsActive&&!enemy.lesson){readyRadius*=.88;speed*=1.12;}
+      const ring=this.#readyRingScratch;
+      ring.x=enemy.type==='spitter'&&enemy.repositionRemainingMs>0?enemy.repositionX:player.x+Math.cos(angle)*readyRadius;
+      ring.y=enemy.type==='spitter'&&enemy.repositionRemainingMs>0?enemy.repositionY:player.y+Math.sin(angle)*readyRadius;
       const route=this.#readyRoute(enemy,player,ring,readyRadius,clear);
       if(route){
         if(cornerEligible){
@@ -1211,12 +1328,13 @@ export class EnemySystem {
             else corner.returns=0;
             corner.decision=enemy.decisionVersion;
             if(corner.returns>=6&&this.#movementAllowed(enemy,route.x,route.y)){
-              corner.leg=route;
+              const savedLeg=corner.leg??{x:0,y:0};
+              savedLeg.x=route.x;savedLeg.y=route.y;corner.leg=savedLeg;
               corner.rounding=true;
             }
           }
         }
-        followReadyLeg(route,speed);
+        this.#applySteering(enemy,player,route.x,route.y,enemy.speed*this.#movement*speed,drillsActive);
         return;
       }
     }
@@ -1227,27 +1345,26 @@ export class EnemySystem {
     let route=engagementGoal&&this.#movementAllowed(enemy,targetX,targetY)?null:goalLegal&&!keepFiringGoal?this.#route?.(enemy,{x:targetX,y:targetY}):enemy;
     if(enemy.type==='spitter'&&(keepFiringGoal||!goalLegal||(route?.x===enemy.x&&route.y===enemy.y&&(targetX!==enemy.x||targetY!==enemy.y)))){
       const alternative=this.#alternateFiringPosition(enemy,player);
-      if(alternative){targetX=alternative.goal.x;targetY=alternative.goal.y;direction=normalized(targetX-enemy.x,targetY-enemy.y);route=alternative.route;}
+      if(alternative){targetX=alternative.goal.x;targetY=alternative.goal.y;route=alternative.route;}
       else if(!clear||distanceToPlayer>SPITTER_MAX_RANGE||Math.abs(player.y-enemy.y)>RANGED_WINDUP_MAX_DY-10||enemy.repositionRemainingMs>0){
-        targetX=player.x;targetY=player.y;direction=normalized(targetX-enemy.x,targetY-enemy.y);route=this.#route?.(enemy,player);
+        targetX=player.x;targetY=player.y;route=this.#route?.(enemy,player);
       }else route=enemy;
     }
     // A Matron cannot occupy every marine-sized recess. Seek a reachable
     // visible holding point instead of pinning the route to that narrow goal.
     if(enemy.champion==='matron'&&(this.#canSeePlayer?this.#canSeePlayer(enemy,player):clear)===false){
       const alternative=this.#alternateFiringPosition(enemy,player);
-      if(alternative){targetX=alternative.goal.x;targetY=alternative.goal.y;direction=normalized(targetX-enemy.x,targetY-enemy.y);route=alternative.route;}
+      if(alternative){targetX=alternative.goal.x;targetY=alternative.goal.y;route=alternative.route;}
     }
     // Navigation returns the current position when a tactical goal has no route.
     // Retry the player goal, and fall back to direct obstacle sliding if needed.
     const intendedMove=Math.hypot(targetX-enemy.x,targetY-enemy.y)>4||!clear;
     if(intendedMove&&route&&Math.hypot(route.x-enemy.x,route.y-enemy.y)<1){
       targetX=player.x;targetY=player.y;
-      direction=normalized(targetX-enemy.x,targetY-enemy.y);
       route=this.#route?.(enemy,player);
       if(route&&Math.hypot(route.x-enemy.x,route.y-enemy.y)<1)route=null;
     }
-    if(route){targetX=route.x;targetY=route.y;direction=normalized(targetX-enemy.x,targetY-enemy.y);}
+    if(route){targetX=route.x;targetY=route.y;}
 
     if(cornerEligible&&clear&&(!corner||corner.flank||enemy.decisionVersion>corner.decision+2)&&
       stationary){
@@ -1277,26 +1394,45 @@ export class EnemySystem {
       this.#stalkerCorners.delete(enemy);
     }
 
-    enemy.targetX = this.#coordinate(targetX, WORLD_WIDTH);
-    enemy.targetY = this.#coordinate(targetY, WORLD_HEIGHT);
     const distance=Math.hypot(targetX-enemy.x,targetY-enemy.y);
     const speed=engagementGoal&&enemy.attackSlot&&distance<.01?0:enemy.speed*this.#movement;
-    enemy.velocityX = direction.x * speed;
-    enemy.velocityY = direction.y * speed;
+    this.#applySteering(enemy,player,targetX,targetY,speed,drillsActive);
+  }
+
+  #applySteering(enemy:EnemyState,player:EnemyPlayerState,legX:number,legY:number,moveSpeed:number,drillsActive:boolean):void {
+    enemy.targetX=this.#coordinate(legX,WORLD_WIDTH);enemy.targetY=this.#coordinate(legY,WORLD_HEIGHT);
+    const dx=enemy.targetX-enemy.x,dy=enemy.targetY-enemy.y,dist=Math.hypot(dx,dy);
+    if(moveSpeed<=0||dist<.01){enemy.velocityX=enemy.velocityY=0;return;}
+    const gx=dx/dist,gy=dy/dist;
+    if(enemy.attackSlot&&dist<=22||enemy.arrivalSwing){enemy.velocityX=gx*moveSpeed;enemy.velocityY=gy*moveSpeed;return;}
+    this.#spatialHash.queryRadiusInto(enemy.x,enemy.y,enemy.radius+72,this.#steerNeighbors);
+    const ctx=this.#steerCtx;
+    ctx.goalDirX=gx;ctx.goalDirY=gy;ctx.goalDistance=dist;
+    ctx.lateralBias=!drillsActive&&!enemy.lesson?(enemy.type==='stalker'&&enemy.attackDistance>115&&!enemy.attackSlot ? .22*this.#blackboard.flankSideFor(enemy.id) : enemy.type==='spitter' ? .14*(enemy.id%2?1:-1) : 0):0;
+    ctx.playerX=player.x;ctx.playerY=player.y;ctx.playerAngle=player.angle??0;ctx.playerFiring=Boolean(player.firing);
+    ctx.drillsActive=drillsActive;ctx.hazardCount=this.#hazardCount;ctx.neighborCount=this.#steerNeighbors.length;
+    this.#steerSubject=enemy;
+    try{solveContextSteering(enemy,ctx);}finally{this.#steerSubject=null;}
+    enemy.prevSteerSlot=this.#steerOut.slot;
+    enemy.velocityX=this.#steerOut.dirX*moveSpeed;enemy.velocityY=this.#steerOut.dirY*moveSpeed;
   }
 
   #readyRoute(enemy:EnemyState,player:EnemyPlayerState,ring:EnemyPlayerState,radius:number,clear:boolean):EnemyPlayerState|undefined {
-    if(this.#canAttack?.({...ring,type:enemy.type},player)!==false&&this.#firingPositionLegal(enemy,ring)){
+    this.#attackProbe.x=ring.x;this.#attackProbe.y=ring.y;this.#attackProbe.type=enemy.type;
+    if(this.#canAttack?.(this.#attackProbe,player)!==false&&this.#firingPositionLegal(enemy,ring)){
       if(this.#movementAllowed(enemy,ring.x,ring.y))return ring;
       const step=this.#route?.(enemy,ring);
       if(step&&Math.hypot(step.x-enemy.x,step.y-enemy.y)>.5)return step;
     }
     const outer=enemy.type==='spitter'?Math.min(Math.max(radius+50,132),RANGED_WINDUP_MAX_DY-10):Math.max(radius+90,210);
-    const alternative=this.#alternateFiringPosition(enemy,player,[radius,Math.max(radius+enemy.radius*2,120),outer]);
+    const radii=this.#readyRadiiScratch;radii[0]=radius;radii[1]=Math.max(radius+enemy.radius*2,120);radii[2]=outer;
+    const alternative=this.#alternateFiringPosition(enemy,player,radii);
     if(alternative)return alternative.route??alternative.goal;
     const currentBearing=Math.atan2(enemy.y-player.y,enemy.x-player.x);
-    for(const turn of [enemy.id%2?.38:-.38,enemy.id%2?-.38:.38]){
-      const stepGoal={x:player.x+Math.cos(currentBearing+turn)*radius,y:player.y+Math.sin(currentBearing+turn)*radius};
+    for(let i=0;i<2;i++){
+      const turn=(enemy.id%2?1:-1)*(i===0?1:-1)*.38;
+      const stepGoal=this.#aimScratch;
+      stepGoal.x=player.x+Math.cos(currentBearing+turn)*radius;stepGoal.y=player.y+Math.sin(currentBearing+turn)*radius;
       if(this.#firingPositionLegal(enemy,stepGoal)&&this.#movementAllowed(enemy,stepGoal.x,stepGoal.y))return stepGoal;
     }
     // The player's cell is a useful last route even before a firing position opens.
@@ -1307,8 +1443,28 @@ export class EnemySystem {
   }
 
   #beginReposition(enemy:EnemyState,player:EnemyPlayerState):void {
-    const toward=normalized(player.x-enemy.x,player.y-enemy.y),side=enemy.id%2?1:-1;
-    enemy.repositionRemainingMs=900;enemy.repositionX=this.#coordinate(enemy.x-toward.y*side*100, WORLD_WIDTH, enemy.radius);enemy.repositionY=this.#coordinate(enemy.y+toward.x*side*100, WORLD_HEIGHT, enemy.radius);enemy.decisionCooldownRemainingMs=0;
+    const drillsActive=Boolean(this.#drillsActive?.());
+    const dx=player.x-enemy.x,dy=player.y-enemy.y,distance=Math.hypot(dx,dy)||1;
+    const towardX=dx/distance,towardY=dy/distance,side=enemy.id%2?1:-1;
+    enemy.repositionRemainingMs=900;enemy.decisionCooldownRemainingMs=0;
+    enemy.repositionX=this.#coordinate(enemy.x-towardY*side*100,WORLD_WIDTH,enemy.radius);
+    enemy.repositionY=this.#coordinate(enemy.y+towardX*side*100,WORLD_HEIGHT,enemy.radius);
+    if(drillsActive||enemy.lesson)return;
+    enemy.firingGoal=undefined;enemy.firingSearch=undefined;
+    const post=this.#alternateFiringPosition(enemy,player);
+    if(post&&Math.hypot(post.goal.x-enemy.x,post.goal.y-enemy.y)>24){
+      enemy.repositionX=post.goal.x;enemy.repositionY=post.goal.y;return;
+    }
+    let best=Infinity;
+    for(let i=0;i<2;i++){
+      const turn=i===0?side:-side;
+      const p=this.#aimScratch;
+      p.x=this.#coordinate(enemy.x-towardY*turn*100,WORLD_WIDTH,enemy.radius);
+      p.y=this.#coordinate(enemy.y+towardX*turn*100,WORLD_HEIGHT,enemy.radius);
+      if(!this.#firingPositionLegal(enemy,p))continue;
+      const penalty=hazardPenaltyAtPoint(p.x,p.y,enemy.radius,this.#hazards,this.#hazardCount,'spitter',false);
+      if(penalty<best){best=penalty;enemy.repositionX=p.x;enemy.repositionY=p.y;}
+    }
   }
 
   #firingPositionLegal(enemy:EnemyState,goal:EnemyPlayerState):boolean {
@@ -1317,27 +1473,47 @@ export class EnemySystem {
   }
 
   #alternateFiringPosition(enemy:EnemyState,player:EnemyPlayerState,readyRadii?:number[]){
-    const carrier=enemy.champion==='matron',minimum=readyRadii?0:carrier?140:SPITTER_MIN_RANGE,maximum=readyRadii?Infinity:carrier?260:SPITTER_MAX_RANGE;
-    const usable=(goal:EnemyPlayerState)=>{
-      const range=Math.hypot(goal.x-player.x,goal.y-player.y);
-      if(range<minimum||range>maximum||(!carrier&&!readyRadii&&Math.abs(goal.y-player.y)>RANGED_WINDUP_MAX_DY-10)||!this.#firingPositionLegal(enemy,goal))return null;
-      const visible=readyRadii?this.#canAttack?.({...goal,type:enemy.type},player):carrier?(this.#canSeePlayer?this.#canSeePlayer(goal,player):this.#canAttack?.({...goal,type:'carrier'},player)):this.#canAttack?.({...goal,type:'spitter'},player);
-      if(visible===false)return null;
-      const route=this.#route?.(enemy,goal);
-      if(route?.x===enemy.x&&route.y===enemy.y)return null;
-      return {goal,route};
-    };
-    const cached=enemy.firingGoal;
-    if(cached&&Math.hypot(cached.playerX-player.x,cached.playerY-player.y)<32){const result=usable(cached);if(result)return result;}
+    this.#tacticalSubject=enemy;this.#tacticalPlayer=player;
+    const options=this.#postOptions,carrier=enemy.champion==='matron',drillsActive=Boolean(this.#drillsActive?.());
+    const minimum=readyRadii?0:carrier?140:SPITTER_MIN_RANGE,maximum=readyRadii?Infinity:carrier?260:SPITTER_MAX_RANGE;
+    options.isMatron=carrier;options.ignoreDy=Boolean(readyRadii);options.radii=readyRadii;
+    options.minRange=minimum;options.maxRange=maximum;
+    options.route=this.#route?this.#tacticalRoute:undefined;
+    options.hazards=drillsActive||enemy.lesson?undefined:this.#hazards;
+    options.hazardCount=drillsActive||enemy.lesson?0:this.#hazardCount;
+    const cached=enemy.firingGoal,result=this.#postResult;
+    if(cached&&Math.hypot(cached.playerX-player.x,cached.playerY-player.y)<32){
+      const range=Math.hypot(cached.x-player.x,cached.y-player.y);
+      const safe=drillsActive||enemy.lesson||hazardPenaltyAtPoint(cached.x,cached.y,enemy.radius,this.#hazards,this.#hazardCount,enemy.type,false)<=.18;
+      if(range>=minimum&&range<=maximum&&(!carrier&&!readyRadii?Math.abs(cached.y-player.y)<=RANGED_WINDUP_MAX_DY-10:true)&&
+        safe&&this.#firingPositionLegal(enemy,cached)&&this.#postVisible(cached)){
+        if(this.#movementAllowed(enemy,cached.x,cached.y)){
+          result.goal.x=cached.x;result.goal.y=cached.y;result.route=undefined;return result;
+        }
+        const route=this.#route?this.#tacticalRoute(enemy,cached):undefined;
+        if(!this.#route||(route&&(Math.hypot(route.x-enemy.x,route.y-enemy.y)>=.5||Math.hypot(cached.x-enemy.x,cached.y-enemy.y)<=1))){
+          result.goal.x=cached.x;result.goal.y=cached.y;
+          if(route){this.#postRoute.x=route.x;this.#postRoute.y=route.y;result.route=this.#postRoute;}else result.route=undefined;
+          return result;
+        }
+      }
+    }
     enemy.firingGoal=undefined;
     const failed=enemy.firingSearch;
     if(failed&&enemy.decisionVersion-failed.decision<5&&Math.hypot(failed.playerX-player.x,failed.playerY-player.y)<32)return null;
-    const candidates:EnemyPlayerState[]=[];
-    for(const radius of (readyRadii??(carrier?[170,220]:[130,230,320])))for(let i=0;i<16;i++){const angle=i*Math.PI/8;candidates.push({x:player.x+Math.cos(angle)*radius,y:player.y+Math.sin(angle)*radius});}
-    candidates.sort((a,b)=>Math.hypot(a.x-enemy.x,a.y-enemy.y)-Math.hypot(b.x-enemy.x,b.y-enemy.y));
-    for(const goal of candidates){const result=usable(goal);if(result){enemy.firingGoal={...goal,playerX:player.x,playerY:player.y};enemy.firingSearch=undefined;return result;}}
-    enemy.firingSearch={decision:enemy.decisionVersion,playerX:player.x,playerY:player.y};
-    return null;
+    if(!selectTacticalRangedPostInto(enemy,player,this.#blackboard,options,this.#postScratch)){
+      const search=enemy.firingSearch??(enemy.firingSearch={decision:0,playerX:0,playerY:0});
+      search.decision=enemy.decisionVersion;search.playerX=player.x;search.playerY=player.y;
+      return null;
+    }
+    const post=this.#postScratch;
+    result.goal.x=post.goalX;result.goal.y=post.goalY;
+    this.#postRoute.x=post.routeX;this.#postRoute.y=post.routeY;
+    result.route=post.hasRoute?this.#postRoute:undefined;
+    const goal=enemy.firingGoal??(enemy.firingGoal={x:0,y:0,playerX:0,playerY:0});
+    goal.x=post.goalX;goal.y=post.goalY;goal.playerX=player.x;goal.playerY=player.y;
+    enemy.firingSearch=undefined;
+    return result;
   }
 
   /** Jacobi projections: all pair corrections read the same positions, then
@@ -1460,7 +1636,7 @@ export class EnemySystem {
       const keep=Math.exp(-deltaMs/155);
       movementX=old?old.x*keep*deltaMs+movementX*(1-keep):movementX;
       movementY=old?old.y*keep*deltaMs+movementY*(1-keep):movementY;
-      this.#slide.set(enemy.id,{x:movementX/deltaMs,y:movementY/deltaMs});
+      if(old){old.x=movementX/deltaMs;old.y=movementY/deltaMs;}else this.#slide.set(enemy.id,{x:movementX/deltaMs,y:movementY/deltaMs});
     }else this.#slide.delete(enemy.id);
     if (movementX === 0 && movementY === 0) return;
 
@@ -1565,6 +1741,7 @@ export class EnemySystem {
   }
 
   #cancelMelee(enemy:EnemyState):void {
+    enemy.prevSteerSlot=undefined;
     if(enemy.meleePhase==='approach'||enemy.arrivalSwing||enemy.recoveryFloorMs&&enemy.meleePhase==='recovery')return;
     // Control releases the berth immediately. A resolved hit still owes its
     // remaining strike/recovery and full rest, without replaying that strike.
@@ -1641,11 +1818,13 @@ export class EnemySystem {
     player: EnemyPlayerState,
     events: EnemyEvent[],
   ): void {
+    const drillsActive=Boolean(this.#drillsActive?.()),roomDepth=this.#roomDepth?.()??3;
+    this.#tacticalSubject=enemy;this.#tacticalPlayer=player;
     const distance = Math.hypot(player.x - enemy.x, player.y - enemy.y);
     const playerRadius = player.radius ?? DEFAULT_PLAYER_RADIUS;
     if(enemy.windupMs>0||enemy.meleePhase!=='approach'||this.#meleeStartGapMs>0)return;
     if(enemy.openingVolley&&distance<=340&&Math.abs(player.y-enemy.y)<=(enemy.openingVolley==='lead-marine-wide'?130:RANGED_WINDUP_MAX_DY-10)){
-      if(!this.#permitsAttack(enemy,player,'ranged'))return;
+      if(this.#rangedStartGapMs>0||!this.#permitsAttack(enemy,player,'ranged'))return;
       const leading=typeof enemy.openingVolley==='string';
       let target=typeof enemy.openingVolley==='string'?player:enemy.openingVolley;
       enemy.openingSpitSpread=enemy.openingVolley==='lead-marine-wide'?.44:undefined;
@@ -1666,15 +1845,19 @@ export class EnemySystem {
      const openingAim=enemy.firstWardenCharge?this.#wardenOpeningAim?.(enemy,player):undefined;
      if(enemy.firstWardenCharge&&!openingAim&&distance>200)return;
      const windup=enemy.champion==='warden'?850:this.#balance.chargeWindupMs??850,cooldown=enemy.champion==='warden'?4600:this.#balance.chargeCooldownMs??4600;
-     const aim=openingAim??player;enemy.firstWardenCharge=undefined;enemy.commitmentDeniedAt=undefined;
+     let aim=openingAim??player;
+     if(!enemy.champion&&!drillsActive&&!enemy.lesson){
+       computeEliteBruteChargeAimInto(enemy,player,this.#blackboard,this.#tacticalCanMove,this.#aimScratch);aim=this.#aimScratch;
+     }
+     enemy.firstWardenCharge=undefined;enemy.commitmentDeniedAt=undefined;
     enemy.windupOriginX=enemy.x;enemy.windupOriginY=enemy.y;
-    this.#meleeStartGapMs=SWARM_MELEE_START_GAP_MS;enemy.chargeHit=false;enemy.windupMs=windup;enemy.pendingAttack='charge';enemy.lockX=aim.x-enemy.x;enemy.lockY=aim.y-enemy.y;enemy.specialCooldownMs=cooldown;enemy.velocityX=enemy.velocityY=0;events.push(freezeEvent({type:'attack-warning',enemyId:enemy.id,enemyType:enemy.type,x:enemy.x,y:enemy.y,targetX:aim.x,targetY:aim.y,durationMs:windup}));return;
+    this.#meleeStartGapMs=SWARM_MELEE_START_GAP_MS;enemy.chargeHit=false;enemy.windupMs=windup;enemy.pendingAttack='charge';this.#blackboard.chargeWindupCount++;this.#blackboard.soleChargeWindupId=this.#blackboard.chargeWindupCount===1?enemy.id:-1;enemy.lockX=aim.x-enemy.x;enemy.lockY=aim.y-enemy.y;enemy.specialCooldownMs=cooldown;enemy.velocityX=enemy.velocityY=0;events.push(freezeEvent({type:'attack-warning',enemyId:enemy.id,enemyType:enemy.type,x:enemy.x,y:enemy.y,targetX:aim.x,targetY:aim.y,durationMs:windup}));return;
     }
     if(enemy.meleePhase!=='approach'||this.#launched?.(enemy.id))return;
     const melee=MELEE_ATTACKS[enemy.type];
     const pressureAvailable=melee.heavy?this.#heavyMeleeActive<1:this.#smallMeleeActive<this.#windups;
     const crawlerSlots=enemy.type!=='crawler'||this.#smallMeleeActive<this.#crawlerBiteCap||
-      this.#crawlerBiters()<this.#crawlerBiteCap;
+      this.#blackboard.crawlerBiterCount<this.#crawlerBiteCap;
     const corner=this.#stalkerCorners.get(enemy);
     const contact=enemy.radius+playerRadius;
     if(corner?.rounding&&corner.flank&&!enemy.attackSlot&&this.#enemies.size===1&&
@@ -1700,8 +1883,9 @@ export class EnemySystem {
       enemy.meleePhase='windup';enemy.meleeProgress=0;enemy.meleeFacingLocked=false;
       this.#aimMelee(enemy,player,true);
       enemy.meleeDurationMs=enemy.meleeRemainingMs=this.#meleeWindup(enemy);
-      for(const other of this.#enemies.values())if(other!==enemy&&other.meleePhase==='windup')
-        enemy.meleeRemainingMs=Math.max(enemy.meleeRemainingMs,other.meleeRemainingMs+SWARM_MELEE_FINISH_GAP_MS);
+      if(this.#blackboard.latestMeleeWindupMs>0)enemy.meleeRemainingMs=Math.max(enemy.meleeRemainingMs,this.#blackboard.latestMeleeWindupMs+SWARM_MELEE_FINISH_GAP_MS);
+      this.#blackboard.latestMeleeWindupMs=Math.max(this.#blackboard.latestMeleeWindupMs,enemy.meleeRemainingMs);
+      if(enemy.type==='crawler')this.#blackboard.crawlerBiterCount++;
       enemy.meleeDurationMs=enemy.meleeRemainingMs;
       if(enemy.meleeDurationMs<=melee.lockLeadMs)enemy.meleeFacingLocked=true;
       enemy.contactCooldownRemainingMs=0;enemy.velocityX=enemy.velocityY=0;enemy.yieldMs=0;enemy.blockedMs=0;
@@ -1718,8 +1902,14 @@ export class EnemySystem {
       Math.abs(player.y - enemy.y) <= RANGED_WINDUP_MAX_DY &&
       enemy.rangedCooldownRemainingMs === 0 && this.#canAttack?.(enemy,player)!==false
     ) {
-      if(!this.#permitsAttack(enemy,player,'ranged'))return;
-      if(this.#balance.specials||this.#canCommit){this.#windUpSpit(enemy,player,events);return;}
+      if(this.#rangedStartGapMs>0||!this.#permitsAttack(enemy,player,'ranged'))return;
+      if(this.#balance.specials||this.#canCommit){
+        if(!drillsActive&&!enemy.lesson){
+          computeSpitterLeadAimInto(enemy,player,this.#blackboard,this.#spitWindupMs,ENEMY_ATTACK_SHAPES.spitterProjectileSpeed,this.#readySeed,roomDepth,this.#tacticalCanAttack,this.#aimScratch);
+          this.#windUpSpit(enemy,this.#aimScratch,events);
+        }else this.#windUpSpit(enemy,player,events);
+        return;
+      }
       events.push(
         freezeEvent({
           type: 'hazard-attack',
@@ -1752,6 +1942,9 @@ export class EnemySystem {
   #windUpSpit(enemy:EnemyState,target:{x:number;y:number},events:EnemyEvent[]):void {
     enemy.commitmentDeniedAt=undefined;
     this.#meleeStartGapMs=SWARM_MELEE_START_GAP_MS;
+    this.#rangedStartGapMs=220;
+    this.#blackboard.rangedWindupCount++;
+    this.#blackboard.soleRangedWindupId=this.#blackboard.rangedWindupCount===1?enemy.id:-1;
     const durationMs=enemy.openingSpitSpread?850:this.#spitWindupMs;
     enemy.windupMs=durationMs;
     enemy.windupOriginX=enemy.x;enemy.windupOriginY=enemy.y;

@@ -480,6 +480,10 @@ export class CombatSystem {
     return weapon === this.#weaponId ? this.#reloading : this.#ammo[weapon].reloadRemainingMs !== undefined;
   }
 
+  get isReloading(): boolean {
+    return this.#reloading;
+  }
+
   get modifiers(): CombatModifiers {
     return this.#modifiers;
   }
