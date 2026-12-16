@@ -73,6 +73,11 @@ A map may use four lamps. Low quality keeps the first two, so put the ones that 
 story first. A lamp draws a soft pool on the floor when its `distance` is at most 1.6 times
 its height. Farther than that, the pool gets a hard edge.
 
+When cover sinks into the dark and no lamp is left, add a `wash` to the map's light: a soft
+patch from above that costs almost nothing and looks the same on Low. At most two. It lights the
+deck and models, not characters. Paint the top edges of cover lighter than the deck as well, so
+its outline survives without light.
+
 ## Replacing an old room
 
 The old rooms are dressed by about thirty tables that list every room. A rebuilt map uses

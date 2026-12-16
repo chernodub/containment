@@ -253,10 +253,8 @@ def doctors_lamp(kit):
     with kit.placed(along(neck, neck + aim)):
         shade = [(0, -.02), (.05, -.02), (.06, .05), (.14, .09), (.21, .18), (.222, .215), (.206, .218), (.192, .18), (.125, .10), (0, .09)]
         kit.lathe([(*p, 0) for p in shade], 20, finish="petrol", wear=0)
-        light = kit.lathe([(0, .08), (.13, .11), (.199, .195), (.192, .202), (.115, .13), (0, .115)], 20, r=0, finish="warm", wear=0)
-        tip = np.array(kit.matrix)[:3, 3]
-        surface.tint(light, 0xE09A50, lambda p: np.clip((np.linalg.norm(p - tip, axis=1) - .12) / .17, 0, 1), .7)
-        kit.lathe([(0, .10), (.05, .10), (.085, .15), (.092, .19), (.07, .24), (.035, .262), (0, .267)], 12, r=0, finish="warm", wear=0)
+        # One smooth lens: a bulb with edges of its own would be lost in ink lines at this size.
+        kit.lathe([(0, .10), (.12, .12), (.188, .178), (.15, .205), (0, .222)], 20, r=0, finish="beam", wear=0)
 
 
 # ------------------------------------------------------------------ recliners

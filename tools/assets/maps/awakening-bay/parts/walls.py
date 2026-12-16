@@ -80,7 +80,7 @@ def vault(kit):
         for i, (d, z, size) in enumerate(TERRACES):
             pitch = 0.51 * size
             # The last panes are seen at a slant, so deeper rows have to be longer.
-            x0, x1 = WINDOW[0] - 0.9 - 0.16 * d, WINDOW[1] + 0.9 + 0.16 * d
+            x0, x1 = WINDOW[0] - 0.9 - 0.6 * d, WINDOW[1] + 0.9 + 0.16 * d
             pods, lights = [], []
             for k in range(int((x1 - x0) / pitch)):
                 if k % 8 == 7:      # a stair between every seven pods
