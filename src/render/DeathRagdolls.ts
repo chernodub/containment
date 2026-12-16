@@ -87,6 +87,8 @@ type RagdollRecord={
  /** Highest the trunk has been, whether the one rebound is spent, and where the body leans once its arms go. */
  peak:number;bounced:boolean;rise:number;lean:T.Vector2;trunk?:readonly [Part,Part];
  quiet:number;
+ /** Age at which a blast last threw this corpse again. Time limits run from here. */
+ woken:number;
  settled:boolean;falling:boolean;piled:boolean;proxy?:Collider;fallSpeed:number;lowestY?:number;
  coreHeight:number;support:T.Vector3;supportLift:number;rootPosition:T.Vector3;anchor:T.Vector3;anchorOffset:T.Vector2;
 };
@@ -287,7 +289,7 @@ export class DeathRagdolls {
  }
  private blank(id:number,model:ActorModel,family:string,cue:DeathCue,poses:BonePose[],rootPosition:T.Vector3):RagdollRecord{
   const kind=bodyClass(family);
-  return {id,family,model,cue,plan:bodyPlan(family),kind,kg:kind.kg,parts:[],hierarchy:[],joints:[],supports:[],poses,age:0,clock:0,pulse:0,energy:0,landed:-1,sink:0,held:0,damping:0,still:0,first:false,welded:false,whole:cue!=='frost',sunk:0,quiet:0,peak:0,bounced:false,rise:0,lean:new T.Vector2(),
+  return {id,family,model,cue,plan:bodyPlan(family),kind,kg:kind.kg,parts:[],hierarchy:[],joints:[],supports:[],poses,age:0,clock:0,pulse:0,energy:0,landed:-1,sink:0,held:0,damping:0,still:0,first:false,welded:false,whole:cue!=='frost',sunk:0,quiet:0,woken:0,peak:0,bounced:false,rise:0,lean:new T.Vector2(),
    settled:false,falling:false,piled:false,fallSpeed:0,coreHeight:0,support:new T.Vector3(),supportLift:.25,rootPosition,anchor:rootPosition.clone(),anchorOffset:new T.Vector2()};
  }
  /** Frost breaks along its own rigid islands. Everything else follows the plan. */
@@ -636,7 +638,7 @@ export class DeathRagdolls {
   this.lift(r);r.welded=false;r.whole=r.cue!=='frost';r.supports.length=0;
   if(!this.embody(r,false)){r.settled=true;return false;}
   if(!r.whole){for(const joint of r.joints)this.world!.removeImpulseJoint(joint,true);r.joints=[];for(const part of r.parts)part.parent=part.joint=undefined;}
-  r.carriage=undefined;this.measureEnergy(r);
+  r.carriage=undefined;r.woken=r.age;this.measureEnergy(r);
   return true;
  }
  private readVelocity(p:Part){
@@ -754,10 +756,11 @@ export class DeathRagdolls {
   for(const r of this.records.values()){
    r.age+=delta;r.model.setDeathAge?.(r.age);if(r.sunk>0)r.sunk=r.sunk>.002?r.sunk*Math.exp(-delta*14):0;if(r.falling){this.fall(r,delta);continue;}if(r.settled)continue;this.apply(r);this.footing(r);
    if(r.anchor.y<r.rootPosition.y-.85&&this.recoverSubDeck(r))continue;
-   const distant=marineX!==undefined&&marineZ!==undefined&&r.age>=1.5&&
+   const loose=r.age-r.woken;
+   const distant=marineX!==undefined&&marineZ!==undefined&&loose>=1.5&&
     (r.anchor.x-marineX)**2+(r.anchor.z-marineZ)**2>18**2;
    if(r.pending&&r.age>.3)r.pending=undefined;
-   if(r.still>=4||r.age>=6||distant&&r.energy<r.kg*.02)this.retire(r,true);
+   if(r.still>=4||loose>=6||distant&&r.energy<r.kg*.02)this.retire(r,true);
   }
   this.pieces?.update(delta);
   this.elapsedMs=performance.now()-start;
@@ -887,7 +890,7 @@ export class DeathRagdolls {
    }
    if(r.supports.every(support=>support.until<=r.clock)){r.supports.length=0;if(r.plan.hang)this.collapse(r);}
   }
-  if(!r.supports.length&&!r.pending&&!ride?.flying&&(r.landed>=0?r.kg>80||r.clock>r.landed+.2:r.clock>.35)&&r.age<3)this.topple(r,dt);
+  if(!r.supports.length&&!r.pending&&!ride?.flying&&(r.landed>=0?r.kg>80||r.clock>r.landed+.2:r.clock>.35)&&r.age-r.woken<3)this.topple(r,dt);
   for(const p of r.parts)if(p.deep>.015){
    const rise=Math.min(2.4,(p.deep-.015)*24);
    if(p.vy>=rise)continue;
