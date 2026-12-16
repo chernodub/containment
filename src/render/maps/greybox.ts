@@ -17,8 +17,11 @@ export function block(root:T.Object3D,material:T.Material,rows:readonly Box[]){
 
 export const clay=(color:number,emissive=0)=>new T.MeshStandardMaterial({color,roughness:.82,metalness:.05,emissive:color,emissiveIntensity:emissive});
 
-/** Plain deck, walls and solids straight from the plan, to judge a layout in the real game. */
-export function greybox(plan:MapPlan){
+/**
+ * Plain deck, walls and solids straight from the plan, to judge a layout in the real game.
+ * `modelled` lists the solids that already have an authored model standing in them.
+ */
+export function greybox(plan:MapPlan,modelled:readonly number[]=[]){
  const root=new T.Group();root.name='map-'+plan.id;
  const floor=clay(0x59636b),wall=clay(0x7c8891),solid=clay(0x8b7d62),shaft=clay(0x2b3944);
  const shape=new T.Shape(plan.boundary.map(p=>new T.Vector2(p.x/U,-p.y/U)));
@@ -41,6 +44,6 @@ export function greybox(plan:MapPlan){
  const tall=(i:number)=>faces(i)>1||faces(i)===0&&faces(i+edges.length-1)>1&&faces(i+1)>1;
  run(edges,i=>tall(i)?3.6:1.1,0,wall,1);
  for(const pit of plan.pits)run(pit,()=>-.6,-14,shaft,1);
- block(root,solid,plan.solids.map(r=>[(r.x+r.width/2)/U,0,(r.y+r.height/2)/U,r.width/U,1.15,r.height/U]));
+ block(root,solid,plan.solids.filter((_,i)=>!modelled.includes(i)).map(r=>[(r.x+r.width/2)/U,0,(r.y+r.height/2)/U,r.width/U,1.15,r.height/U]));
  return root;
 }
