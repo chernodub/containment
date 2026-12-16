@@ -65,6 +65,20 @@ export const HIT_ACCENTS = {
     layers:[noise(.42,3700,.038),tone(.67,790,525,.068,{fm:.75}),tone(.6,1260,1040,.1,{delay:.033,fm:.38})]},
 } as const satisfies Record<string,CueRecipe>;
 
+/** Body layers under the recorded thud: shell, deck mass, ringing plate and a limb. */
+export const BODY_CUES = {
+  chitin: {id:'body:chitin',family:'impact',bus:'impacts',duration:.07,priority:30,rms:.07,peak:.40,
+    layers:[noise(.8,6400,.011,{decay:6,attack:.001}),tone(.5,1650,820,.03,{fm:1.2,decay:6,attack:.001}),
+      noise(.5,5200,.010,{delay:.026,decay:6,attack:.001}),tone(.3,2100,1300,.022,{delay:.026,fm:.9,attack:.001})]},
+  mass: {id:'body:mass',family:'impact',bus:'impacts',duration:.5,priority:58,rms:.15,peak:.56,
+    layers:[tone(1,88,36,.46,{decay:4.2,attack:.003}),tone(.4,150,62,.13,{decay:5}),noise(.5,320,.16,{decay:5})]},
+  plate: {id:'body:plate',family:'impact',bus:'impacts',duration:.72,priority:40,rms:.05,peak:.30,
+    layers:[metal(.7,112,.68,{delay:.012,attack:.012,decay:4.2}),metal(.35,187,.5,{delay:.02,attack:.015,decay:5}),
+      noise(.2,700,.3,{delay:.03,decay:5})]},
+  slap: {id:'body:slap',family:'impact',bus:'impacts',duration:.06,priority:20,rms:.06,peak:.34,
+    layers:[noise(.8,1900,.032,{decay:5,attack:.001}),tone(.5,240,120,.05,{decay:5})]},
+} as const satisfies Record<string,CueRecipe>;
+
 const weapons: Record<WeaponCueId, CueRecipe> = {
   pistol: {
     id: 'weapon:pistol', family: 'weapon', bus: 'weapons', duration: .28, priority: 64, interval: .055,
@@ -244,7 +258,7 @@ for (const [family, profile] of Object.entries(vocals)) {
 
 /** Complete original combat inventory; local licensed samples are layered by the director. */
 export const COMBAT_RECIPES: readonly CueRecipe[] = Object.freeze([
-  ...Object.values(weapons), ...Object.values(impacts), ...Object.values(HIT_ACCENTS), ...enemyRecipes.values(),
+  ...Object.values(weapons), ...Object.values(impacts), ...Object.values(HIT_ACCENTS), ...Object.values(BODY_CUES), ...enemyRecipes.values(),
 ]);
 
 /** Weapon signature independent of the recorded round-robin layer. */

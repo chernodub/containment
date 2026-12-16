@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type {WeaponId} from '../../game/combat/types';
+import {type Blow, HitSprings} from './HitSprings';
 import {type GunModel, WEAPON_FIT, WEAPON_MOTION} from '../weapons';
 
 /** Feet may correct authored stance error, but never pull the actor off its native root. */
@@ -41,6 +42,8 @@ type Leg = {
   restFoot: T.Vector3;
   restAnkle: T.Vector3;
   restAnkleRotation: T.Quaternion;
+  holdAnkle: T.Vector3;
+  holdShinEnd: T.Vector3;
   side: number;
   planted: boolean;
   weight: number;
@@ -139,6 +142,12 @@ export class MarineMotion {
   private readonly to = new T.Vector3();
   private readonly offset = new T.Vector3();
 
+  /** Blows rock the hips, struck shoulder and head. Boots and the firing hand
+   * stay where the clip put them, so aim never follows a hit. */
+  readonly springs: HitSprings;
+  private readonly grip = new T.Vector3();
+  private readonly gripTurn = new T.Quaternion();
+
   constructor(private readonly root: T.Group, private readonly assetRoot: T.Object3D) {
     this.spine = assetRoot.getObjectByName('spine')!;
     this.ribs = assetRoot.getObjectByName('ribs')!;
@@ -156,6 +165,11 @@ export class MarineMotion {
     this.neck = assetRoot.getObjectByName('neck');
     const affected = [this.spine, this.ribs, this.leftArm, this.leftForearm, this.leftHand, this.rightArm, this.rightForearm, this.rightHand, this.leftShoulder, this.rightShoulder, this.head, this.neck, hips];
     if (hips) this.neutral.push({bone: hips, q: hips.quaternion.clone(), p: hips.position.clone(), s: hips.scale.clone()});
+    // The asset faces the root's forward axis while it animates.
+    const yaw = assetRoot.rotation.y;
+    assetRoot.rotation.y = -Math.PI / 2;
+    this.springs = new HitSprings(root, assetRoot, 'marine', MARINE_BODY_RADIUS, 2.05);
+    assetRoot.rotation.y = yaw;
     root.updateWorldMatrix(true, true);
     for (const side of ['R', 'L']) {
       const thigh = assetRoot.getObjectByName(`thigh${side}`);
@@ -168,7 +182,7 @@ export class MarineMotion {
       foot.getWorldPosition(this.foot);
       const restFoot = root.worldToLocal(this.foot.clone());
       const restAnkle = root.worldToLocal(ankle.getWorldPosition(new T.Vector3()));
-      this.legs.push({thigh, shin, foot, ankle, restFoot, restAnkle, restAnkleRotation: ankle.quaternion.clone(), side: side === 'R' ? 1 : -1, anchor: new T.Vector2(), contactHeight: this.foot.y - root.position.y + .008, planted: false, weight: 0});
+      this.legs.push({thigh, shin, foot, ankle, restFoot, restAnkle, restAnkleRotation: ankle.quaternion.clone(), holdAnkle: new T.Vector3(), holdShinEnd: new T.Vector3(), side: side === 'R' ? 1 : -1, anchor: new T.Vector2(), contactHeight: this.foot.y - root.position.y + .008, planted: false, weight: 0});
     }
     this.bones = affected.filter((bone): bone is T.Object3D => !!bone).map(bone => ({bone, q: bone.quaternion.clone(), p: bone.position.clone(), s: bone.scale.clone()}));
   }
@@ -177,11 +191,13 @@ export class MarineMotion {
   setOptions(strength: number, reducedMotion: boolean) {
     this.strength = T.MathUtils.clamp(strength, 0, 1);
     this.reduced = reducedMotion;
+    this.springs.setOptions(strength, reducedMotion);
     if (reducedMotion || this.strength === 0) this.hitLife = this.hitRecover = this.recoilLife = 0;
   }
 
   /** The visual gait clock stays aligned with root travel through impact. */
-  hit(strength = 1, direction = this.aim, _heavy = false) {
+  hit(strength = 1, direction = this.aim, _heavy = false, blow?: Readonly<Blow>) {
+    if (blow && !this.dead && this.authored) this.springs.hit(blow);
     this.hitAmount = T.MathUtils.clamp(strength, 0, 1);
     this.hitAngle = direction;
     this.root.userData.motionHitDirection = direction;
@@ -198,12 +214,13 @@ export class MarineMotion {
   }
 
   setDead(dead: boolean) {
-    if (dead !== this.dead) this.deadAge = 0;
+    if (dead !== this.dead) { this.deadAge = 0; this.springs.settle(); }
     this.dead = dead;
   }
 
   /** Restore the last additive pose before sampling another source-clip frame. */
   begin(time: number, _moving: number, aim: number, vx: number, vy: number) {
+    this.springs.release();
     if (this.saved) for (const state of this.bones) {
       state.bone.quaternion.copy(state.q);
       state.bone.position.copy(state.p);
@@ -415,6 +432,7 @@ export class MarineMotion {
       if(!this.action && this.rig==='arc'){this.carryTorso(.04,-.10);this.stanceFeet(.02,-.05);}
       if(!this.action && this.rig==='breacher')this.carryTorso(-.06,.10);
     }
+    this.absorb();
     if (!this.dead && weapon === 'rocket' && this.supportWeight > .001) this.shoulderLauncher();
     if (this.authoredCasting) return;
     if(!this.dead && !this.action && !reload && (this.rig==='breacher'||this.rig==='pyro'))this.lowerGunElbow();
@@ -432,6 +450,29 @@ export class MarineMotion {
       this.leftHand.parent!.getWorldQuaternion(this.parentQ);
       this.leftHand.quaternion.copy(this.parentQ).invert().multiply(this.footQ);
     }
+  }
+
+  /** Let the body give under a blow while boots stay planted and the receiver holds its line. */
+  private absorb() {
+    const {rightArm, rightForearm, rightHand, springs} = this;
+    if (!springs.active) { springs.update(0); return; }
+    const held = !this.dead && rightArm && rightForearm && rightHand;
+    if (held) { rightHand.getWorldPosition(this.grip); rightHand.getWorldQuaternion(this.gripTurn); }
+    const plantLegs = !this.dead && this.legs.length > 0;
+    if (plantLegs) for (const leg of this.legs) {
+      leg.ankle.getWorldPosition(leg.holdAnkle);
+      leg.shin.worldToLocal(leg.holdShinEnd.copy(leg.holdAnkle));
+    }
+    springs.update(this.dt);
+    if (plantLegs) for (const leg of this.legs) {
+      this.target.copy(leg.holdAnkle);
+      this.solveChain(leg.thigh, leg.shin, leg.ankle, 0, true, leg.holdShinEnd);
+    }
+    if (!held) return;
+    this.target.copy(this.grip);
+    this.solveChain(rightArm, rightForearm, rightHand);
+    rightHand.parent!.getWorldQuaternion(this.parentQ);
+    rightHand.quaternion.copy(this.parentQ).invert().multiply(this.gripTurn);
   }
 
   private readonly socketAnchor = new T.Vector3();
@@ -711,14 +752,19 @@ export class MarineMotion {
     this.solveChain(this.leftArm, this.leftForearm, this.leftHand);
   }
 
-  private solveChain(upperBone: T.Object3D, lowerBone: T.Object3D, endBone: T.Object3D, brace = 0, detachedAnkle = false) {
+  private solveChain(upperBone: T.Object3D, lowerBone: T.Object3D, endBone: T.Object3D, brace = 0, detachedAnkle = false, shinEnd?: T.Vector3) {
     upperBone.getWorldPosition(this.hip);
     lowerBone.getWorldPosition(this.knee);
     endBone.getWorldPosition(this.foot);
     endBone.getWorldQuaternion(this.footQ);
     // The ankle control belongs to origin. Carry its virtual shin endpoint
     // through both rotations and put the boot at the reachable solution.
-    if(detachedAnkle)lowerBone.worldToLocal(this.shinEndpoint.copy(this.foot));
+    if(detachedAnkle){
+      if(shinEnd){
+        this.shinEndpoint.copy(shinEnd);
+        lowerBone.localToWorld(this.foot.copy(shinEnd));
+      } else lowerBone.worldToLocal(this.shinEndpoint.copy(this.foot));
+    }
     const upper = this.hip.distanceTo(this.knee), lower = this.knee.distanceTo(this.foot);
     this.direction.copy(this.target).sub(this.hip);
     const distance = T.MathUtils.clamp(this.direction.length(), Math.abs(upper - lower) + .001, upper + lower - .001);
@@ -749,6 +795,7 @@ export class MarineMotion {
 
   /** Clear all presentation state without discarding pooled rig resources. */
   reset() {
+    this.springs.reset();
     if (this.saved) for (const state of this.bones) {
       state.bone.quaternion.copy(state.q);state.bone.position.copy(state.p);state.bone.scale.copy(state.s);
     }

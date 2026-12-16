@@ -2,6 +2,8 @@ import type {GameEffect} from '../../DepthGame';
 import type {AbilitiesSnapshot, AbilitySlot} from '../../game/abilities/contract';
 import type {ActorModel} from '../models';
 import type {MarineMotion} from './MarineMotion';
+import {WEAPON_IMPULSE} from '../physics/bodyTypes';
+import type {Blow} from './HitSprings';
 
 /** Body-only ability punctuation consumes the same accepted native event as VFX. */
 export class MarineActionMotion {
@@ -57,8 +59,45 @@ export class MarineActionMotion {
   }
 }
 
+/** Reused for every contact. Actors read it inside `hit` and keep nothing. */
+const blow: Blow = {dx: 0, dz: 0, x: NaN, z: NaN, momentum: 0, automatic: false, heavy: false};
+
+/** Fallback incoming momentum when an attacker's mass is not available. */
+const INCOMING: Readonly<Record<string, number>> = {
+  'enemy-contact': 250, 'enemy-charge': 1350, 'boss-attack': 1250, 'enemy-projectile': 110,
+  'self-blast': 480, 'acid-pool': 35,
+};
+
+/** Scale incoming melee/charge momentum by the striking creature's mass so a 35 kg
+ * crawler nip stays a light flinch while a 420 kg brute club drives the marine back. */
+function incomingMomentum(effect: GameEffect, attackerKg?: number) {
+  const source = effect.incomingSource ?? '';
+  if (source === 'enemy-contact' || source === 'enemy-charge' || source === 'boss-attack') {
+    const kg = attackerKg !== undefined && Number.isFinite(attackerKg) && attackerKg > 0 ? attackerKg
+      : effect.damage !== undefined && Number.isFinite(effect.damage)
+        ? (effect.damage >= 35 ? 420 : effect.damage >= 22 ? 190 : effect.damage >= 14 ? 70 : 35)
+        : (source === 'enemy-contact' ? 70 : 420);
+    const base = 140 * Math.pow(Math.max(20, kg) / 35, .85);
+    if (source === 'enemy-charge') return Math.min(1600, base * 1.3);
+    if (source === 'boss-attack') return Math.min(1600, base * 1.2);
+    return Math.min(1300, base);
+  }
+  return INCOMING[source] ?? 150;
+}
+
+/** Momentum of one receipt. Weapons carry their own; blasts, shoves and
+ * claws are read from what they did to the body. */
+function momentum(effect: GameEffect, attackerKg?: number) {
+  if (effect.type === 'hurt') return incomingMomentum(effect, attackerKg);
+  if (!effect.weapon) return Math.min(900, Math.max((effect.damage ?? 24) * 7, (effect.impulse ?? 0) * .6));
+  const carried = WEAPON_IMPULSE[effect.weapon] * (effect.weapon === 'shotgun' ? effect.pellets ?? 1 : 1);
+  // A round that already spent itself in another body arrives with less.
+  const entry = effect.pierced === 'plasma' ? .6 : 1;
+  return carried * entry * (effect.plateBroken ? 2.4 : effect.precision || effect.exposedHit ? 1.35 : 1);
+}
+
 /** Direction is taken from the existing damage receipt; never from visual overlap. */
-export function actorImpact(model: ActorModel | undefined, effect: GameEffect, x?: number, z?: number) {
+export function actorImpact(model: ActorModel | undefined, effect: GameEffect, x?: number, z?: number, attackerKg?: number) {
   if (!model) return;
   const direction = effect.sourceX !== undefined && effect.sourceY !== undefined
     ? Math.atan2(effect.y - effect.sourceY, effect.x - effect.sourceX)
@@ -66,15 +105,27 @@ export function actorImpact(model: ActorModel | undefined, effect: GameEffect, x
   model.damage?.impact(effect, direction, x, z);
   const decisive = effect.plateBroken || effect.precision || effect.exposedHit || effect.pierced === 'carry';
   const rifle = effect.weapon === 'rifle';
+  const carried = momentum(effect, attackerKg);
   const base = effect.weapon === 'pistol' ? .55 : rifle ? .34
     : effect.weapon === 'shotgun' ? Math.min(.95,.44+.1*(effect.pellets??1)) : effect.weapon === 'plasma' ? .65
-    : effect.weapon === 'rocket' ? 1 : Math.min(1, (effect.damage ?? 24) / 42);
+    : effect.weapon === 'rocket' ? 1
+    : effect.type === 'hurt' ? Math.min(1, Math.max(.24, carried / 950))
+    : Math.min(1, (effect.damage ?? 24) / 42);
   const strength = decisive || effect.lethal ? Math.max(rifle ? .52 : .86, base) : effect.pierced==='plasma' ? base*.65 : base;
   if(effect.weapon && !effect.lethal && (effect.damage??0)>0)
     model.weaponImpact?.(direction,strength,effect.contact==='armor'||effect.weapon==='plasma');
   const heavy = (!rifle && (!!decisive || !!effect.lethal)) || effect.weapon==='rocket' ||
-    (effect.pellets??0)>=3 || (!effect.weapon && (effect.damage??0)>=36) || (effect.impulse??0)>200;
-  model.hit?.(strength, direction, heavy, effect.weapon);
+    (effect.pellets??0)>=3 || (!effect.weapon && (effect.damage??0)>=36) || (effect.impulse??0)>200 ||
+    (effect.type === 'hurt' && (carried >= 480 || effect.incomingSource === 'enemy-charge' || effect.incomingSource === 'boss-attack'));
+  // The attacker feels its own contact. The actor loop reads this once.
+  if (effect.type === 'hurt' && (effect.incomingSource === 'enemy-contact' || effect.incomingSource === 'enemy-charge'))
+    model.root.userData.struckBy = effect;
+  blow.dx = Math.cos(direction); blow.dz = Math.sin(direction);
+  blow.x = x ?? NaN; blow.z = z ?? NaN;
+  blow.momentum = carried;
+  blow.automatic = rifle;
+  blow.heavy = heavy || !!effect.plateBroken || blow.momentum >= 480;
+  model.hit?.(strength, direction, heavy, effect.weapon, blow);
 }
 
 export function statusDeathCue(status: {frozen?:boolean;burning?:boolean;shocked?:boolean;poisoned?:boolean} | undefined): 'none' | 'frost' | 'burn' | 'arc' | 'acid' {

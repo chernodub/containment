@@ -1,0 +1,58 @@
+/** Shared vocabulary for heavy bodies. Presentation only: nothing here may
+ * reach combat, navigation, saves or any other simulation state. */
+
+/** One gravity for everything that falls. The native launch arc already implies
+ * a pull well above Earth's at this camera distance, so 9.81 reads as floating. */
+export const BODY_GRAVITY = 26;
+
+export type BodyClass = Readonly<{
+  /** Whole-body mass. An impulse J changes speed by J / kg. */
+  kg: number;
+  /** Share of a core impact returned by the deck. Heavy bodies thud. */
+  restitution: number;
+  /** Seconds of muscle tone left after a grounded kill. */
+  tone: number;
+}>;
+
+export const BODY_CLASS: Readonly<Record<string, BodyClass>> = {
+  crawler: {kg: 35, restitution: .24, tone: .16},
+  stalker: {kg: 70, restitution: .18, tone: .22},
+  spitter: {kg: 95, restitution: .15, tone: .26},
+  marine: {kg: 115, restitution: .12, tone: .30},
+  carrier: {kg: 190, restitution: .09, tone: .34},
+  brute: {kg: 420, restitution: .04, tone: .48},
+  matron: {kg: 800, restitution: .02, tone: .6},
+  warden: {kg: 900, restitution: .02, tone: .6},
+  queen: {kg: 2000, restitution: .01, tone: .6},
+};
+
+export function bodyClass(family: string): BodyClass {
+  return BODY_CLASS[family] ?? BODY_CLASS.crawler;
+}
+
+/** Momentum delivered to the struck part, in kg m/s. Shotgun is per pellet. */
+export const WEAPON_IMPULSE = {
+  rifle: 55, pistol: 120, plasma: 160, shotgun: 90, rocket: 1100,
+} as const;
+
+export type BodyContactKind = 'deck' | 'wall' | 'body';
+
+/** One solved collision worth hearing or seeing. The emitter reuses this
+ * object, so a listener copies whatever it keeps past the call. */
+export interface BodyContact {
+  id: number;
+  family: string;
+  kind: BodyContactKind;
+  part: 'core' | 'limb';
+  kg: number;
+  x: number; y: number; z: number;
+  /** Surface normal, pointing back at the body. */
+  nx: number; ny: number; nz: number;
+  /** Closing speed along the normal in m/s, measured before the solve. */
+  speed: number;
+  /** Tangential speed at contact in m/s, for scrapes and smears. */
+  slide: number;
+  /** First core contact of this death. Emitted exactly once per body. */
+  first: boolean;
+}
+export type BodyContactListener = (contact: Readonly<BodyContact>) => void;

@@ -74,6 +74,25 @@ node scripts/nextgen/video.mjs --dist-dir=dist --label=after --rooms=freight-hol
 
 Output: `artifacts/nextgen/video/<label>/<room>.webm`, `<room>.json` (alive/kill samples) and `summary.json`. Run recordings serially with no competing browser or simulation load.
 
+## Body lab (`scripts/nextgen/bodylab.mjs`)
+
+Shows and measures ragdolls, launches, landings and hit reactions on a production build. It is a diagnostic viewer, not a test or gate.
+
+```sh
+npm run build
+node scripts/nextgen/bodylab.mjs --dist-dir=dist --label=before --cases=core   # or all, or brute-rocket,hits-stalker
+node scripts/nextgen/bodylab.mjs --dist-dir=dist --label=before --bench        # nothing else running
+```
+
+Options: `--tier=high|low`, `--frames=8..48` (cells per strip), `--seed`, `--bench-seconds`, `--bench-repeats`. Cases are `<family>-rifle|shotgun|rocket|wall`, `hits-<family>`, `live-launch-<family>`, `pile` and `marine-death`.
+
+Output in `artifacts/nextgen/bodylab/<label>/`: `<case>.png` (close lab camera, deck ruler in metres, yellow torso path), `<case>.game.png` (the same moments from the game camera), `<case>.json` (per-frame trace), `summary.json` and `bench.json`.
+
+- Weapons, projectiles, damage and hit-stop are native. The lab stages positions, remaining health, the weapon and a plain kit, holds wall, pile and living targets in place, fixes their facing, and removes room waves, brood children and pickups. `marine-death` calls the native `hurt` with a brute as its source. The lab camera pans when the path is longer than the frame and lifts the room fill light.
+- Everything is read from rendered bone matrices, so authored clips, tumbles and physics compare directly. Time zero is the kill, or the first hit for living targets. The clock, `Math.random` and the ragdoll step budget are fixed, so budget drops only show in `--bench`. Each case runs twice; `repeatDriftM` is the largest difference between the two.
+- `apex` is clearance under the lowest skin point (sampled, at most ~5000 vertices per mesh). `air` counts a body that is clear of the deck or visibly thrown. `contact` is the fastest mean-bone fall in the four frames before the first landing. `rebound` is a rise of the whole body of at least 4 cm after landing. `hover` is time spent still but more than 6 cm above the deck. `air artic` is the RMS change of limb angles relative to the torso in flight: a rigid statue scores 0. `pop` is a one-frame torso jump that neither neighbouring frame explains.
+- `hits-*` angles are differences from an identical run without the shots. `recover` is the first return to that pose; `–` means it did not return before the next blow, or the peak was under 1°.
+
 ## Benchmarks (`npm run bench` & `npm run bench:rooms`)
 
 `scripts/nextgen/bench.mjs` scans rooms for peak High-tier draw calls and runs sequential realtime 20s combat trials (25 replenished enemies, native abilities) recording frame/CPU quantiles, draw/triangle counts, adaptive scale, and shader compilation checks:

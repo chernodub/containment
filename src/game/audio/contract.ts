@@ -40,6 +40,23 @@ export type AudioCombatState = Readonly<{
 
 export type AudioListener = Readonly<{ x: number; y: number }>;
 
+/** A body meeting the deck, a wall or another body. Reused by the sender: read it, don't keep it. */
+export type BodyImpactCue = Readonly<{
+  family: string;
+  kind: 'deck' | 'wall' | 'body';
+  /** Torso rather than a limb. */
+  core: boolean;
+  /** First time this body comes down. */
+  landing: boolean;
+  x: number; y: number;
+  /** 0 crawler, .68 carrier, 1 brute. */
+  heft: number;
+  /** Closing speed over 6 m/s, bounded. */
+  force: number;
+  /** Tangential speed in m/s. */
+  slide: number;
+}>;
+
 export interface GameAudioDirector {
   /** Route any simulation effect (shots, hits, explosions, statuses, boons, abilities, pickups, deaths) to sound. */
   handleEffect(effect: GameEffect, listener: AudioListener): void;
