@@ -24,6 +24,8 @@ export class CameraRig {
   private zoomLife = 0;
   private zoomDuration = 0;
   private time = 0;
+  private dipAmount = 0;
+  private dipAge = Infinity;
   private ready = false;
 
   /** Snap on room transitions so a previous room never drags the camera. */
@@ -34,6 +36,7 @@ export class CameraRig {
     this.recoil.set(0, 0);
     this.trauma = this.zoomImpulse = this.zoomLife = this.zoomDuration = this.time = 0;
     this.aimOffset.set(0, 0);
+    this.dipAge = Infinity;
     this.zoomVelocity = 0;
     this.zoomReady = zoom !== undefined && Number.isFinite(zoom) && zoom > 0;
     if (this.zoomReady && zoom !== undefined) this.zoom = zoom;
@@ -53,6 +56,20 @@ export class CameraRig {
     this.recoil.x -= Math.cos(angle) * step;
     this.recoil.y -= Math.sin(angle) * step;
     this.recoil.clampLength(0, .06);
+  }
+
+  /** One heavy body meets the deck: drop, then ease back. Never oscillates or stacks. */
+  dip(amount: number) {
+    const next = T.MathUtils.clamp(amount, 0, .12);
+    if (next <= this.currentDip()) return;
+    this.dipAmount = next;
+    this.dipAge = 0;
+  }
+
+  private currentDip() {
+    if (this.dipAge >= .24) return 0;
+    const t = this.dipAge < .035 ? this.dipAge / .035 : 1 - (this.dipAge - .035) / .205;
+    return this.dipAmount * t * t * (3 - 2 * t);
   }
 
   /** A short zoom-out impulse retains space around an explosion. */
@@ -97,10 +114,12 @@ export class CameraRig {
       this.trauma = this.zoomImpulse = this.zoomLife = this.zoomDuration = 0;
       this.shake.set(0, 0);
       this.recoil.set(0, 0);
+      this.dipAge = Infinity;
     }
     dt = Math.min(.05, Math.max(0, dt));
     if (dt === 0) return;
     this.time += dt;
+    this.dipAge += dt;
     const omega = reducedMotion ? 11 : 14, decay = Math.exp(-omega * dt);
     const dx = this.focus.x - x, dz = this.focus.z - z;
     const tx = (this.velocity.x + omega * dx) * dt;
@@ -150,7 +169,7 @@ export class CameraRig {
 
   getImpulseOffset(strength: number, out: T.Vector2): T.Vector2 {
     const scale = T.MathUtils.clamp(strength, 0, 1);
-    return out.set((this.shake.x + this.recoil.x) * scale, (this.shake.y + this.recoil.y) * scale);
+    return out.set((this.shake.x + this.recoil.x) * scale, (this.shake.y + this.recoil.y + this.currentDip()) * scale);
   }
 
   getPunchScale(strength: number): number {
@@ -162,7 +181,7 @@ export class CameraRig {
   apply(camera: T.OrthographicCamera | T.PerspectiveCamera, baseZoom: number, viewHeight: number, strength = 1, zoomFloor = 0) {
     const scale = T.MathUtils.clamp(strength, 0, 1);
     const x = this.focus.x + (this.shake.x + this.recoil.x) * scale;
-    const z = this.focus.z + (this.shake.y + this.recoil.y) * scale;
+    const z = this.focus.z + (this.shake.y + this.recoil.y + this.currentDip()) * scale;
     const distance = camera instanceof T.PerspectiveCamera
       ? viewHeight / (2 * Math.tan(T.MathUtils.degToRad(camera.fov / 2))) : CAMERA_DISTANCE;
     camera.position.set(x, CAMERA_OFFSET_Y / CAMERA_DISTANCE * distance, z + CAMERA_OFFSET_Z / CAMERA_DISTANCE * distance);

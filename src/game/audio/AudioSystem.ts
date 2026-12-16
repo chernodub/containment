@@ -6,11 +6,12 @@ import type { AbilityEvent } from '../abilities/contract';
 import { ABILITY_CATALOG } from '../abilities/catalog';
 import { elementalCueSamples, type ElementalCue } from './elementalCues';
 import { DEFAULT_MASTER_VOLUME } from './preferences';
-import type { AudioCombatState, AudioEnvironment, AudioListener, GameAudioDirector, UiCue } from './contract';
+import type { AudioCombatState, AudioEnvironment, AudioListener, BodyImpactCue, GameAudioDirector, UiCue } from './contract';
+import { BodyFoley, type BodyLayer } from './bodyFoley';
 import { MixEngine, type MixVoice, type VoiceOptions } from './MixEngine';
 import { SYNTH_SAMPLE_RATE, cueSeed, synthesize, type AudioBus, type CueRecipe } from './synthesis';
 import { ABILITY_RECIPES, abilityLoopRecipe, abilityRecipe } from './abilityCues';
-import { SIGNATURE_CUES, COMBAT_RECIPES, HIT_ACCENTS, enemyRecipe, impactRecipe, weaponRecipe, type ImpactCueId, type WeaponCueId } from './combatCues';
+import { BODY_CUES, SIGNATURE_CUES, COMBAT_RECIPES, HIT_ACCENTS, enemyRecipe, impactRecipe, weaponRecipe, type ImpactCueId, type WeaponCueId } from './combatCues';
 import { ENVIRONMENT_PROFILES, ENVIRONMENT_RECIPES, HEARTBEAT_RECIPE } from './environmentCues';
 import { ALERTS, type AlertCue } from './alertCues';
 import { UI_RECIPES, uiRecipe } from './uiCues';
@@ -233,7 +234,7 @@ export class AudioSystem implements GameAudioDirector {
   pauseMusic(): void { this.musicPaused = true; this.stopStems(); }
   pauseAll(): void {
     this.effectsPaused = true; this.pauseMusic(); this.stopLoops(); this.stopAmbience(); this.stopHeartbeat();
-    this.mixer?.stopAll(); this.reloadVoices.length = 0; this.swarmVoices.length = 0;
+    this.mixer?.stopAll(); this.foley.reset(); this.reloadVoices.length = 0; this.swarmVoices.length = 0;
   }
   resumeMusic(): void { if (!this.destroyed) { this.musicPaused = false; this.startMusic(); } }
   resumeAll(): void {
@@ -316,7 +317,6 @@ export class AudioSystem implements GameAudioDirector {
       return;
     }
     if(effect.bodyImpact){this.cue(HIT_ACCENTS.carom,{pan,distance,level:.88});return;}
-    if(effect.type==='landing'){this.playImpact('body',{pan,distance,rate:.86,level:.8},'land',.08);return;}
     if (effect.type === 'melee-miss') {
       const now = performance.now();
       if (now - this.lastMeleeMissAt >= 1500) {
@@ -338,9 +338,7 @@ export class AudioSystem implements GameAudioDirector {
     }
     else if (effect.type === 'hit' && (effect.contact || effect.weapon)) this.contact(effect, pan, distance);
     else if (effect.type === 'corpse') {
-      // Separate the fall from the simultaneous lethal contact and vocal.
-      const heavy = effect.family === 'brute' || effect.elite;
-      this.playImpact('body', { pan, distance, level: heavy ? .68 : .43, delay: heavy ? .14 : .085 });
+      // The body sounds through bodyImpact when it meets the deck.
       this.enemy(effect.family ?? 'crawler', 'death', effect.elite, pan, distance, undefined, cueSeed(`fall:${effect.id}:${effect.x}`));
     }
     else if (effect.type === 'wall-slam') this.playImpact('wall', { pan, distance });
@@ -369,6 +367,24 @@ export class AudioSystem implements GameAudioDirector {
       else if (effect.boon === 'overload') this.playElemental('reactor');
     }
   }
+  private readonly foley = new BodyFoley();
+  /** A real or fallback body contact. Landings no longer arrive as effects. */
+  bodyImpact(impact: BodyImpactCue, listener: AudioListener): void {
+    if (!this.audible()) return;
+    const dx = impact.x - listener.x, distance = Math.hypot(dx, impact.y - listener.y);
+    this.foley.play(impact, Math.max(-.85, Math.min(.85, dx / 500)), distance, this.mixer!, this.bodyBuffer);
+  }
+  private readonly bodyBuffer = (layer: BodyLayer): AudioBuffer => {
+    const clip = this.options.loadSamples === false ? undefined : this.sfxBuffers.get(layer);
+    if (clip) return clip;
+    switch (layer) {
+      case 'impact-body': return this.buffer(impactRecipe('body'));
+      case 'impact-flesh': return this.buffer(impactRecipe('flesh'));
+      case 'impact-wall': return this.buffer(impactRecipe('wall'));
+      case 'impact-armor': return this.buffer(impactRecipe('armor'));
+      default: return this.buffer(BODY_CUES[layer]);
+    }
+  };
   playUi(cue: UiCue): void {
     if (cue === 'death' || cue === 'victory' || cue === 'room-clear') { this.stopLoops(); this.stopHeartbeat(); }
     if (cue === 'death' || cue === 'victory') this.stopAmbience();
