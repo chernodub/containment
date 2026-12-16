@@ -26,7 +26,7 @@ export function renderShell(): string {
     <div id="infinite-cache" hidden><span data-hud-critical><b id="infinite-direction" aria-hidden="true">➜</b><span id="infinite-cache-name"></span></span><span id="infinite-range" data-hud-critical></span></div>
   </div>
   <div id="run-stock"><span id="credits" data-hud-critical></span><span id="encounter-count" data-hud-critical></span></div>
-  <aside id="story-hud" hidden><p id="story-status" role="status"></p><p id="room-objective" data-hud-critical></p></aside>
+  <aside id="story-hud" hidden><p id="story-status" role="status"></p><p id="room-objective" data-hud-critical></p><div id="story-presentation"><span id="story-line"></span><button id="skip-story" aria-label="Skip dialogue">Skip ${key('↵')}</button></div></aside>
   <div id="build-strip" aria-label="Owned boons and Division Resonance"></div>
  </div>
  <div id="action-bar">
@@ -38,9 +38,6 @@ export function renderShell(): string {
    <div class="overdrive-slot" data-ability="overdrive"><div class="overdrive-top">${key('V')}<span>OVERDRIVE</span><b class="ability-value" data-hud-critical>0%</b></div><div class="overdrive-body"><span class="ability-icon"></span><span class="ability-title"></span></div><div class="overdrive-meter"><i></i></div></div>
   </div>
  </div>
- <div id="story-presentation" hidden><span id="story-line"></span><button id="skip-story" aria-label="Skip dialogue">Skip <kbd>↵</kbd></button></div>
- <div id="story-prompt" hidden aria-hidden="true"></div>
- <div id="story-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
  <div id="combat-text" aria-hidden="true"></div><div id="threat-indicators" aria-hidden="true"></div><div id="damage-directions" aria-hidden="true"></div><div id="hud-toasts" role="status" aria-live="polite" aria-atomic="true"></div>
  <aside id="radar-hud" aria-label="Room radar" hidden><div class="radar-label">${icon('combat')}<span data-hud-critical>LOCAL SCAN</span></div><svg id="radar-map" viewBox="0 0 144 100" aria-hidden="true"></svg></aside>
 </div>

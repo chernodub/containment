@@ -554,7 +554,7 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
     lifecycle.inRoom = true;
     if (playing && !paused) audio.playUi('room-enter');
   }
-  if (!suspended && game.status !== 'dead' && !game.overloadQuiet) transport.resumeMusic?.();
+  if (!suspended && game.status !== 'dead') transport.resumeMusic?.();
   else transport.pauseMusic?.();
   if (playing && !paused && boss.active) transport.setBossPhase?.(boss.phase);
   if (playing && !paused && transport.playAlert) {
@@ -876,14 +876,3 @@ export function takeHandedOffLessonIds(game: DepthGame): ReadonlySet<string> | u
     handedOffIds.delete(game);
     return ids;
 }
-
-export const isStoryModeGame = (game: DepthGame): boolean => game.isStoryMode;
-export const getAwakeningPrologue = (game: DepthGame) => game.awakeningPrologue;
-export const getChamberBeat = (game: DepthGame) => game.chamberBeat;
-export const getOverloadQuiet = (game: DepthGame) => game.overloadQuiet;
-export const getStoryStamp = (game: DepthGame) => game.storyStamp;
-export const wasStoryBeatCondensed = (game: DepthGame): boolean => game.storyBeatCondensedThisClear;
-export const getStorySector = (game: DepthGame) => game.storySector;
-export const getSeenStoryBeats = (game: DepthGame) => game.seenStoryBeats;
-export const interactStory = (game: DepthGame): boolean => game.interactStory();
-export const skipStory = (game: DepthGame): void => game.skipStory();

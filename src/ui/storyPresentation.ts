@@ -1,7 +1,6 @@
-import {getChamberBeat, getClosingLessons, getDamageCredit, getSuitCredit, isStoryModeGame} from './gameAdapter';
+import {getClosingLessons, getDamageCredit, getSuitCredit} from './gameAdapter';
 import type {DepthGame} from '../DepthGame';
 import type {StoryRoom} from '../game/roguelike/storyRooms';
-import {storySectorFor} from '../game/roguelike/storyScript';
 import {generateRun} from '../game/roguelike/run';
 import {ROOM_STORY_ROUTE} from '../game/roguelike/storyRooms';
 import {lessonChips} from './lessonChips';
@@ -34,20 +33,11 @@ export function combatStoryWarning(room: StoryRoom | undefined): string {
 }
 
 const escape = (text: string) => text.replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]!));
-const recordText = (room: StoryRoom, storyMode = false, revealDetails = true) => {
-  const sector = storyMode ? storySectorFor(room.templateId) : undefined;
-  const objective = sector?.objective ?? room.objective;
-  if (!revealDetails) return `<p class="record-objective">${escape(objective)}</p>`;
-  const story = sector?.vignette ?? room.story;
-  const trace = sector?.crewTrace ? `<p class="record-story"><b>${escape(sector.crewTrace)}</b></p>` : '';
-  return `<p class="record-objective">${escape(objective)}</p>${story ? `<p class="record-story">${escape(story)}</p>` : ''}${trace}`;
-};
+const recordText = (room: StoryRoom) => `<p class="record-objective">${escape(room.objective)}</p>${room.story ? `<p class="record-story">${escape(room.story)}</p>` : ''}`;
 
 /** Native clear boundaries show one line: the room, the first payments as icons with counts, a Log and a dismiss. The words live in the Log. */
 export function clearRoomRecord(game: DepthGame): string {
   const room = game.storyRoom;
-  const storyMode = isStoryModeGame(game);
-  const sector = storyMode && room ? storySectorFor(room.templateId) : undefined;
   const lessons = getClosingLessons(game);
   const payment = lessons.length ? `<div class="record-first-payment" role="status">${lessonChips(lessons)}</div>` : '';
   const dismiss = `<button id="skip-clear-record" class="quiet cf-icon-btn" aria-label="Dismiss room record" title="Dismiss">${CARD_ICONS.close}</button>`;
@@ -63,22 +53,16 @@ export function clearRoomRecord(game: DepthGame): string {
   const parts = [...top.map(row => `${row === promoted ? 'Your card: ' : ''}${escape(row.name)} ${Math.round(row.share * 100)}%`), ...(restored ? [`${escape(restored.name)} restored ${restored.amount} ${restored.kind}`] : [])];
   const credit = parts.length ? `<p class="record-credit"><span class="room-credit">${top.length ? 'Top damage: ' : ''}${parts.join(' · ')}</span></p>` : '';
   const said = lessons.length ? `<p class="record-payments">${lessons.map(lesson => escape(lesson.text)).join(' · ')}</p>` : '';
-  const storyLine = sector?.vignette ?? room.story;
-  const traceLine = sector?.crewTrace ? `<p class="record-story"><b>${escape(sector.crewTrace)}</b></p>` : '';
-  const postStamp = sector?.interaction?.timing === 'post-clear' ? `<span class="record-story-stamp">${escape(sector.interaction.stamp)}</span>` : '';
-  return `<aside class="room-record" aria-label="Room clear record"><span class="record-title"><b>${icon('check')}${payment?'Sector clear':'Cleared'}</b> ${escape(room.name)}${postStamp}</span>${payment}<details class="record-context"><summary aria-label="Room log">${CARD_ICONS.log} Room log</summary><div class="record-log">${said}${credit}${storyLine ? `<p class="record-story">${escape(storyLine)}</p>` : ''}${traceLine}<p class="record-objective">${escape(sector?.objective ?? room.objective)}</p><p class="record-status">${escape(game.storyStatus)}</p></div></details>${dismiss}</aside>`;
+  return `<aside class="room-record" aria-label="Room clear record"><span class="record-title"><b>${icon('check')}${payment?'Sector clear':'Cleared'}</b> ${escape(room.name)}</span>${payment}<details class="record-context"><summary aria-label="Room log">${CARD_ICONS.log} Room log</summary><div class="record-log">${said}${credit}${room.story ? `<p class="record-story">${escape(room.story)}</p>` : ''}<p class="record-objective">${escape(room.objective)}</p><p class="record-status">${escape(game.storyStatus)}</p></div></details>${dismiss}</aside>`;
 }
 
 /** Skipping a beat never removes it from the pause archive, including on Continue. */
 export function pauseRoomRecords(game: DepthGame): string {
   if (!game.storyRoom) return '';
-  const storyMode = isStoryModeGame(game);
   const visited = new Set(generateRun(game.expedition.run.seed, game.expedition.run.version, game.expedition.run.roomOrder).nodes.filter(node => node.id === game.node.id || game.expedition.run.completedNodeIds.includes(node.id)).map(node => node.templateId));
   const records = ROOM_STORY_ROUTE.filter(room => visited.has(room.templateId));
   const current = records.find(room => room.templateId === game.node.templateId);
   const earlier = records.filter(room => room !== current);
-  const beat = storyMode ? getChamberBeat(game) : null;
-  const currentCleared = !storyMode || (game.expedition.run.completedNodeIds.includes(game.node.id) && !(beat?.spec.timing === 'post-clear' && beat.phase === 'prompt'));
-  const entry = (room: StoryRoom) => `<details><summary>${room===current?'Current room':escape(room.name)}</summary>${recordText(room, storyMode, room!==current || currentCleared)}</details>`;
+  const entry = (room: StoryRoom) => `<details><summary>${room===current?'Current room':escape(room.name)}</summary>${recordText(room)}</details>`;
   return `<section class="room-record-archive" aria-label="Room records"><h3>Room records</h3>${current ? entry(current) : ''}${earlier.length ? `<details class="earlier-records"><summary>Earlier records · ${earlier.length}</summary>${earlier.map(room => entry(room)).join('')}</details>` : ''}</section>`;
 }

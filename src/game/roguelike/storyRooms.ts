@@ -30,7 +30,6 @@ export const SACRIFICE_ENDING = 'SHIP DESTROYED / ALL ABOARD LOST / NEW EARTH WA
 
 /** Compact presentation only; the game still owns milestone timing and authorization. */
 export function conciseStoryStatus(status:string):string{
- if(status.includes('PASSENGERS ALIVE 4,111')||status.includes('PASSENGERS ALIVE · PURSER:')||status.startsWith('PASSENGERS ALIVE 0'))return status;
  if(status.includes('AI KNEW BEFORE AWAKENING'))return 'New Earth warned · Passengers alive · Purge kills everyone · AI knew before awakening';
  if(status.includes('PURGE DESTROYS OCCUPIED CRYO DECKS'))return 'New Earth warned · Passengers alive · Purge kills everyone';
  if(status.startsWith('WARNING RECEIVED'))return 'New Earth warned · Passengers alive';

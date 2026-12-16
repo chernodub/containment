@@ -1347,9 +1347,8 @@ export class DepthRenderer {
   if(this.title)this.title.root.visible=menu;this.world.visible=!menu;if(this.backdrop)this.backdrop.root.visible=!menu;
 
   this.effects.beginPriorityActors(this.camera);
-  const inPod=!!game.awakeningPrologue;
   // The shadow projection remains anchored to the room, avoiding subpixel shimmer.
-  this.player.setColliderDebug?.(this.colliderDebug,p.radius/UNIT);if(!this.ragdolls.has(-2147483648))this.player.root.position.set(p.x/UNIT,0,p.y/UNIT);this.player.root.visible=!menu&&!inPod;this.player.root.rotation.z=0; // M10 death belongs to bones
+  this.player.setColliderDebug?.(this.colliderDebug,p.radius/UNIT);if(!this.ragdolls.has(-2147483648))this.player.root.position.set(p.x/UNIT,0,p.y/UNIT);this.player.root.visible=!menu;this.player.root.rotation.z=0; // M10 death belongs to bones
   const combat=game.combat.snapshot;this.player.equip?.(combat.weaponId,evolutions(game.combat.build).weapons[combat.weaponId]?.name);
   const abilities=game.abilities?.snapshot;
   this.player.setRig?.(abilities?.rig??null);this.menuMarine?.setRig?.(abilities?.rig??null);
@@ -1646,7 +1645,7 @@ export class DepthRenderer {
   this.post.finishCombatOutlines(deathDt);
   try{
    this.roomDepth.update(!menu&&this.tier==='high');
-   const hidden=menu||inPod||combat.dead;
+   const hidden=menu||combat.dead;
    const reveal=this.graphicsAblation!=='silhouette';
    this.playerBeacon.update(this.player.root,p.angle,hidden,this.effects.warningNear(p.x/UNIT,p.y/UNIT),dt,blackout,reveal);
    // The mask needs this frame's pose and depth. Draw it before presentation

@@ -1,6 +1,7 @@
 import {descent, wordmark} from '../icons/insignia';
 import {fieldRecordItems, type FieldRecord} from '../fieldRecord';
 import type {DepthGame} from '../../DepthGame';
+import {isFullscreenActive, isFullscreenSupported} from '../fullscreen';
 import {icon} from '../icons';
 import {titleKeyArt} from './title/keyArt';
 import {version} from '../../../package.json';
@@ -23,6 +24,10 @@ const drawerHeading=(title:string,close='close-drawer')=>`<div class="drawer-hea
 export function titleScreen(game: DepthGame, settings: string, settingsOpen: boolean, creditsOpen: boolean, controlsOpen = false, continuation?: ContinueSummary | null, fieldRecord?: FieldRecord, headquarters=''): string {
   const drawer = settingsOpen || creditsOpen || controlsOpen;
   const base = import.meta.env.BASE_URL;
+  const fullscreenActive = isFullscreenActive();
+  const fullscreenSupported = isFullscreenSupported();
+  const fullscreenAction = fullscreenActive ? 'Exit fullscreen' : 'Enter fullscreen';
+  const fullscreenHint = fullscreenSupported ? `${fullscreenAction} (F11 or Alt+Enter)` : 'Fullscreen is unavailable in this browser';
   return `<main class="title-screen screen-enter ${drawer?'drawer-open':''}" data-menu-presentation="rendered">${titleKeyArt()}
     <div class="title-copy"${drawer?' inert':''}>
     <h1 aria-label="Containment Depth">${descent}${wordmark}<span class="title-depth"><i></i><b>Depth</b><i></i></span></h1><p class="premise">Restore the uplink. Warn New Earth.</p>
@@ -32,7 +37,7 @@ export function titleScreen(game: DepthGame, settings: string, settingsOpen: boo
       <dl>
       ${fieldRecordItems(fieldRecord).map(item=>`<div><dt>${item.compact??item.label}</dt><dd>${item.value}</dd></div>`).join('')}
       <div><dt>Victories</dt><dd>${fieldRecord.wins}</dd></div></dl></details>`:''}
-    </div><span class="title-version">v${version}</span>
+    </div>${drawer?'':`<button id="title-fullscreen" type="button" class="icon-button title-fullscreen" data-fullscreen-toggle aria-pressed="${fullscreenActive}" aria-label="${fullscreenAction}" title="${fullscreenHint}"${fullscreenSupported?'':' disabled'}>${icon(fullscreenActive?'exit-fullscreen':'fullscreen')}</button>`}<span class="title-version">v${version}</span>
     ${settingsOpen?`<aside class="title-drawer configuration-drawer" aria-label="Settings">${drawerHeading('Settings')}${settings}</aside>`:''}
     ${controlsOpen?`<aside class="title-drawer controls-drawer" aria-label="Controls">${drawerHeading('Controls')}${controlsScreen()}</aside>`:''}
     ${creditsOpen?`<aside class="title-drawer credits-drawer" aria-label="Credits">${drawerHeading('Credits','close-credits')}<p><b>Containment / Depth</b> · MIT license.</p><p>Set in Barlow &amp; Barlow Condensed (SIL OFL 1.1).</p><div class="credits-links"><a href="${base}fonts/OFL.txt" target="_blank" rel="noopener">Font license <span aria-hidden="true">↗</span></a><a href="${base}asset-credits.html" target="_blank" rel="noopener">Model &amp; animation <span aria-hidden="true">↗</span></a><a href="${base}audio-credits.html" target="_blank" rel="noopener">Audio <span aria-hidden="true">↗</span></a></div></aside>`:''}
@@ -61,7 +66,7 @@ export function controlsScreen(): string {
     <path class="mouse-split" d="M60 36v48M29 80q31 8 62 0"/>
     <rect class="mouse-wheel" x="55" y="50" width="10" height="22" rx="5"/><path class="mouse-wheel-ridge" d="M57 57h6M57 61h6M57 65h6"/>
   </svg>`;
-  return `<div class="controls-reference"><section class="keyboard-diagram">${tag('WASD · MOVE &nbsp; / &nbsp; 1–5 · WEAPONS')}<div class="keyboard-drawing" role="img" aria-label="Keyboard controls. Escape pauses, 1 to 5 select weapons, Q tactical, W A S D move, E medkit, R reload, F power, G grenade, Shift dash, V overdrive, Space aim-assisted fire.">${drawn}</div></section><section class="mouse-reference">${tag('AIM & FIRE')}<div class="mouse-diagram">${mouse}<div><b>Move mouse <span>Aim</span></b><b>Left button <span>Fire weapon</span></b></div></div></section><div class="controls-bar"><kbd>Tab</kbd> Navigate · <kbd>Enter / Space</kbd> Confirm</div></div>`;
+  return `<div class="controls-reference"><section class="keyboard-diagram">${tag('WASD · MOVE &nbsp; / &nbsp; 1–5 · WEAPONS')}<div class="keyboard-drawing" role="img" aria-label="Keyboard controls. Escape pauses, 1 to 5 select weapons, Q tactical, W A S D move, E medkit, R reload, F power, G grenade, Shift dash, V overdrive, Space aim-assisted fire, F11 or Alt plus Enter toggles fullscreen.">${drawn}</div></section><section class="mouse-reference">${tag('AIM & FIRE')}<div class="mouse-diagram">${mouse}<div><b>Move mouse <span>Aim</span></b><b>Left button <span>Fire weapon</span></b></div></div></section><div class="controls-bar"><kbd>Tab</kbd> Navigate · <kbd>Enter / Space</kbd> Confirm · <kbd>F11</kbd> / <kbd>Alt+Enter</kbd> Fullscreen</div></div>`;
 }
 
 export function systemScreen(title: string, message: string, action?: {id: string; label: string}): string {
