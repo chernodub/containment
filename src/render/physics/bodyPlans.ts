@@ -57,9 +57,9 @@ const PLANS: Record<string, BodyPlan> = {
     parts: [
       {bone: 'chest', role: 'core'},
       {bone: 'tail', parent: 'chest', role: 'spine', swing: .5, twist: .3},
-      ...[0, 5, 1, 4, 2, 3].flatMap(i => limb(`leg${i}_upper`, 'chest', `leg${i}_lower`, {leg: true, swing: 1.1})),
+      ...[0, 5, 1, 4, 2, 3].flatMap(i => limb(`leg${i}_upper`, 'chest', `leg${i}_lower`, {leg: true, swing: 1.35})),
     ],
-    hop: 2.6, rebound: .075, legTone: 2, curl: .55, tumble: 10, loft: 1.5, settle: .8, maxSpeed: 11, maxSpin: 17,
+    hop: 2.6, rebound: .075, legTone: .65, curl: 1.35, tumble: 10, loft: 1.5, settle: .8, maxSpeed: 11, maxSpin: 17,
   },
   stalker: {
     parts: [
@@ -96,24 +96,24 @@ const PLANS: Record<string, BodyPlan> = {
       {bone: 'tail001', parent: 'tail', role: 'sac', swing: .45, twist: .25},
       {bone: 'head', parent: 'body', role: 'head', swing: .45, twist: .3},
       ...sides(s => [
-        {bone: `upper_arm${s}`, parent: 'body', role: 'upper', swing: .7, twist: .3, hull: true} as PartSpec,
-        ...limb(`leg_front${s}`, 'body', `leg_front002${s}`, {leg: true, hull: true, swing: 1.15, twist: .6}),
-        ...limb(`leg_middle${s}`, 'body', `leg_middle002${s}`, {leg: true, hull: true, swing: 1.15, twist: .6}),
-        ...limb(`leg_back${s}`, 'body002', `leg_back002${s}`, {leg: true, hull: true, swing: 1.15, twist: .6}),
+        {bone: `upper_arm${s}`, parent: 'body', role: 'upper', swing: 1.4, twist: .6, hull: true} as PartSpec,
+        ...limb(`leg_front${s}`, 'body', `leg_front002${s}`, {leg: true, hull: true, swing: 1.25, twist: .65}),
+        ...limb(`leg_middle${s}`, 'body', `leg_middle002${s}`, {leg: true, hull: true, swing: 1.25, twist: .65}),
+        ...limb(`leg_back${s}`, 'body002', `leg_back002${s}`, {leg: true, hull: true, swing: 1.25, twist: .65}),
       ]),
     ],
-    trunk: ['head', 'body002'], hop: 3.1, rebound: 0, legTone: .34, curl: .5, tumble: 4, loft: .95, settle: .64, maxSpeed: 8, maxSpin: 7,
+    trunk: ['head', 'body002'], hop: 3.1, rebound: 0, legTone: .34, curl: .2, tumble: 4, loft: .95, settle: .64, maxSpeed: 8, maxSpin: 7,
   },
   brute: {
     parts: [
       {bone: 'chest', role: 'core'},
       {bone: 'tail', parent: 'chest', role: 'spine', swing: .42, twist: .22},
       {bone: 'neck', parent: 'chest', role: 'head', swing: .75, twist: .4},
-      ...sides(s => limb(`shoulder${s}`, 'chest', `forearm${s}`, {hull: true, swing: .8, twist: .35}), ['l', 'r']),
-      ...sides(s => limb(`legback${s}`, 'tail', `footback${s}`, {leg: true, hull: true, swing: .7, twist: .3}), ['l', 'r']),
+      ...sides(s => limb(`shoulder${s}`, 'chest', `forearm${s}`, {hull: true, swing: 1.15, twist: .45}), ['l', 'r']),
+      ...sides(s => limb(`legback${s}`, 'tail', `footback${s}`, {leg: true, hull: true, swing: 1.1, twist: .4}), ['l', 'r']),
     ],
     hang: {part: 'chest', until: .56}, trunk: ['neck', 'tail'], hop: 4.6, rebound: 0, legTone: .3,
-    curl: .5, tumble: 4.2, loft: .85, settle: .64, maxSpeed: 8, maxSpin: 5.5,
+    curl: .2, tumble: 4.2, loft: .85, settle: .64, maxSpeed: 8, maxSpin: 5.5,
   },
   marine: {
     parts: [
