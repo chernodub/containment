@@ -580,7 +580,7 @@ export class DeathRagdolls {
    else{ride.seconds=flight.seconds;ride.vx=flight.vx;ride.vz=flight.vz;ride.seen=true;}
    return;
   }
-  if(r.settled&&!this.wake(r))return;
+  if(r.settled){if(!this.wake(r))return;this.release(r);}
   if(!r.welded)this.takeOff(r,flight);
  }
  private touchDown(r:RagdollRecord,ride:Carriage){
@@ -612,14 +612,18 @@ export class DeathRagdolls {
  disturb(x:number,z:number,radius:number,impulse:number){
   if(!this.world||!(radius>0)||!(impulse>0))return;
   // Find the closest settled bodies first. Waking more would stall the room.
-  for(let woken=0;woken<3;woken++){
+  const woken:RagdollRecord[]=[];
+  while(woken.length<3){
    let nearest:RagdollRecord|undefined,best=radius*.85;
    for(const r of this.records.values())if(r.settled&&!r.falling&&r.age>.2){
     const distance=Math.hypot(r.anchor.x-x,r.anchor.z-z)+(r.kg>300?radius*.25:0);
     if(distance<best){best=distance;nearest=r;}
    }
    if(!nearest||!this.wake(nearest))break;
+   woken.push(nearest);
   }
+  // Whatever lay on them and stayed asleep has lost its support.
+  for(const r of woken)this.release(r);
   for(const r of this.records.values()){
    if(r.settled||r.carriage?.flying)continue;
    const gain=impulse*(this.reduced?.35:1)/r.kg;let moved=false;
@@ -1281,6 +1285,7 @@ export class DeathRagdolls {
    const dx=x-r.anchor.x,dz=z-r.anchor.z,gap=Math.hypot(dx,dz);
    // The body already came to rest near here. Follow only a real move.
    if(gap<.6)return;
+   this.release(r);
    // Trail it at that distance, so even a late native push never jumps.
    const pull=gap>3?1:(gap-.58)/gap;x=r.anchor.x+dx*pull;z=r.anchor.z+dz*pull;
    r.model.root.position.x+=dx*pull;r.model.root.position.z+=dz*pull;r.support.x+=dx*pull;r.support.z+=dz*pull;r.anchor.x=x;r.anchor.z=z;
