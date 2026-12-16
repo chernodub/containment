@@ -60,7 +60,7 @@ type Rig = Readonly<{parts: readonly PartSpec[]; legs: readonly (readonly [bone:
 const RIGS: Record<string, Rig> = {
   crawler: {
     parts: [
-      {bone: 'chest', end: 'socket_mouth', role: 'core', limit: .46, damp: .30, lean: .38},
+      {bone: 'chest', end: 'socket_mouth', role: 'core', limit: .46, damp: .30, lean: .34},
       {bone: 'tail', end: 'socket_tail', role: 'sac', hz: 4.0, damp: .20, limit: .60, share: .30},
     ],
     legs: [['leg0_upper', 'leg0_lower'], ['leg1_upper', 'leg1_lower'], ['leg2_upper', 'leg2_lower'],
@@ -68,8 +68,8 @@ const RIGS: Record<string, Rig> = {
   },
   stalker: {
     parts: [
-      {bone: 'torso', end: 'neck_lo', role: 'core', limit: .22, lean: .16},
-      {bone: 'chest', end: 'neck_hi', role: 'bend', limit: .50, damp: .30, lean: .30, share: .42},
+      {bone: 'torso', end: 'neck_lo', role: 'core', limit: .24, lean: .20},
+      {bone: 'chest', end: 'neck_hi', role: 'bend', limit: .50, damp: .30, lean: .34, share: .42},
       {bone: 'neck_lo', end: 'head', role: 'head', damp: .26, limit: .50, lean: -.10},
       {bone: 'head', end: 'mandibleR', role: 'head', damp: .18, hz: 4.8},
       {bone: 'arm_upL', end: 'clawL', role: 'limb'},
@@ -120,7 +120,7 @@ const RIGS: Record<string, Rig> = {
     parts: [
       {bone: 'mantle', end: 'skull', role: 'core', limit: .14, damp: .60},
       {bone: 'skull', end: 'socket_attack', role: 'head', limit: .26, damp: .40},
-      {bone: 'brood_sac', end: 'socket_brood', role: 'sac', hz: 2.6, damp: .12, limit: .30},
+      {bone: 'brood_sac', end: 'socket_brood', role: 'sac', hz: 2.6, damp: .20, limit: .30},
     ],
     legs: [],
   },
@@ -138,10 +138,12 @@ const RIGS: Record<string, Rig> = {
 RIGS.warden = RIGS.brute;
 
 const GAIN = .95;
+/** Guardian plate passes on this share of a blow unless it breaks or staggers. */
+const GUARDIAN_KG = 700, GUARDIAN_GIVE = .4;
 /** A reaction reaches the next joint along the chain one frame later. */
 const HOP = 1 / 60;
 const ROD = .35;
-const ASLEEP_ANGLE = 6e-4, ASLEEP_SPEED = 1.2e-2;
+const ASLEEP_ANGLE = 3e-3, ASLEEP_SPEED = 4e-2;
 
 /** Damped spring over one frame, solved exactly. Stable at any frame time. */
 class Step {
@@ -227,17 +229,19 @@ type Part = Character & {
   pins: Pin[];
 };
 /** Keeps a carried bone, and the foot below it, where the clip placed it. */
-type Pin = {bone: T.Object3D; path: T.Object3D[]; leg?: Leg};
+type Pin = {bone: T.Object3D; path: T.Object3D[]; leg?: Leg;
+  /** Legs on one carrier share one correction, solved by the first of them. */
+  same: boolean};
 type Leg = {spring: Spring; arm: T.Vector3; length: number};
 
 const parentTurn = new T.Quaternion(), offset = new T.Quaternion(), inverse = new T.Quaternion();
 const before = new T.Quaternion(), beforeAt = new T.Vector3(), point = new T.Vector3(), chain = new T.Quaternion();
-const axis = new T.Vector3();
+const axis = new T.Vector3(), undoTurn = new T.Quaternion(), undoAt = new T.Vector3();
 
 /** Turn a bone about an actor-space axis. `parentTurn` holds its parent. */
 function turnBone(bone: T.Object3D, x: number, y: number, z: number, limit: number) {
   const angle = Math.sqrt(x * x + y * y + z * z);
-  if (angle < 1e-5) return;
+  if (angle < 1.5e-3) return;
   // Approach the anatomical limit smoothly instead of stopping on it.
   const held = angle / Math.sqrt(1 + (angle / limit) ** 2);
   axis.set(x / angle, y / angle, z / angle).applyQuaternion(inverse.copy(parentTurn).conjugate());
@@ -315,7 +319,7 @@ export class HitSprings {
         turn: new T.Quaternion(), lastX: 0, lastY: 0, lastZ: 0, dx: 0, dy: 0, dz: 0, catch: spec.catch ?? 1, rests: !!spec.rests, pins: []};
       for (const name of spec.pins ?? []) {
         const pinned = find(name);
-        if (pinned) part.pins.push({bone: pinned, path: climb(pinned, [bone])[0]});
+        if (pinned) part.pins.push({bone: pinned, path: climb(pinned, [bone])[0], same: false});
       }
       evaluated.push(bone);
       this.parts.push(part);
@@ -332,11 +336,15 @@ export class HitSprings {
       if (held) held.leg = leg;
       else if (core) {
         const [between, owner] = climb(bone, [core.bone]);
-        if (owner === 0) core.pins.push({bone, path: between, leg});
+        if (owner === 0) core.pins.push({bone, path: between, leg, same: false});
       }
       keep(bone);
     }
-    for (const part of this.parts) for (const pin of part.pins) keep(pin.bone);
+    for (const part of this.parts) part.pins.forEach((pin, i) => {
+      const last = part.pins[i - 1];
+      pin.same = !!last && last.path.length === pin.path.length && last.path.every((node, n) => node === pin.path[n]);
+      keep(pin.bone);
+    });
     for (const name of [...rig.legs.map(leg => leg[0]), ...rig.parts.filter(p => p.role === 'limb' || p.role === 'sac').map(p => p.bone)]) {
       // The far end of the limb, whatever the source rig calls it.
       let tip: T.Object3D | undefined, reach = -1;
@@ -399,6 +407,7 @@ export class HitSprings {
     const jolt = blow.momentum * GAIN * quiet * (follow ? .72 : 1);
     const jx = dx * jolt, jz = dz * jolt;
 
+    const give = this.kg > GUARDIAN_KG ? GUARDIAN_GIVE : 1;
     const struck = this.nearest(x, y, z, size);
     const core = this.parts[0], delay = struck ? Math.min(2, struck.hops) * HOP : 0;
     // The core rocks over planted feet, so its lever is the height above the deck.
@@ -409,7 +418,7 @@ export class HitSprings {
     if (struck) {
       const rx = x - struck.joint.x * size, ry = y - struck.joint.y * size, rz = z - struck.joint.z * size;
       const length = Math.min(struck.length, this.height * .42) * size, mass = ROD * struck.share * this.kg * (length * length + .04);
-      const share = .5 / mass;
+      const share = .5 * give / mass;
       struck.spring.kick((ry * jz) * share, (rz * jx - rx * jz) * share, (-ry * jx) * share);
     }
 
@@ -422,7 +431,7 @@ export class HitSprings {
     if (blow.heavy) {
       const lateral = Math.abs(x) > .05 ? x : -dx || spread;
       this.droopSide = Math.sign(lateral) || 1;
-      this.droop = Math.max(this.droop, quiet * added / (added + 1.1));
+      this.droop = Math.max(this.droop, quiet * give * added / (added + 1.1));
       this.droopHold = .08 + .10 * Math.cbrt(this.kg / 70);
     }
     this.cap();
@@ -546,7 +555,7 @@ export class HitSprings {
     let leanX = 0, leanZ = 0;
     if (held !== Infinity) {
       const decay = Math.exp(-held), x = this.leanX * decay, z = this.leanZ * decay;
-      const total = Math.hypot(x, z), scale = total > 1e-6 ? 1 / (total + 7) : 0;
+      const total = Math.hypot(x, z), scale = total > 1e-6 ? 1 / (total + 4) : 0;
       leanX = x * scale; leanZ = z * scale;
     }
     this.droopHold = Math.max(0, this.droopHold - dt);
@@ -561,7 +570,7 @@ export class HitSprings {
     // Travel first: every free end feels the acceleration of the core.
     this.shift.arrive(dt);
     this.shiftStep.set(core.hz * this.pace * .85, this.calm ? 1 : Math.min(1, core.damp + .18), dt);
-    this.shift.advance(this.shiftStep, leanX * this.radius * .16, -this.droop * this.height * this.size * .035, leanZ * this.radius * .16);
+    this.shift.advance(this.shiftStep, leanX * this.radius * .22, -this.droop * this.height * this.size * .035, leanZ * this.radius * .22);
     const ax = this.shift.vx - this.lastShiftX, ay = this.shift.vy - this.lastShiftY, az = this.shift.vz - this.lastShiftZ;
     this.lastShiftX = this.shift.vx; this.lastShiftY = this.shift.vy; this.lastShiftZ = this.shift.vz;
     moving ||= this.shift.moving;
@@ -644,29 +653,15 @@ export class HitSprings {
     bone.position.add(point);
   }
 
-  /** Solve the carried bone back to the transform it had before its owner moved. */
+  /** Put a carried bone back on the transform it had before its owner moved. */
   private hold(pin: Pin, part: Part) {
-    const {bone, path, leg} = pin, owner = part.bone;
-    // owner' * path * bone' = owner * path * bone
-    point.copy(bone.position); chain.copy(bone.quaternion);
-    const loose = leg ? this.air : 0;
-    for (let i = path.length - 1; i >= 0; i--) {
-      point.multiply(path[i].scale).applyQuaternion(path[i].quaternion).add(path[i].position);
-      chain.premultiply(path[i].quaternion);
-    }
-    point.multiply(owner.scale).applyQuaternion(before).add(beforeAt);
-    chain.premultiply(before);
-    inverse.copy(owner.quaternion).invert();
-    point.sub(owner.position).applyQuaternion(inverse).divide(owner.scale);
-    chain.premultiply(inverse);
-    for (const node of path) {
-      inverse.copy(node.quaternion).invert();
-      point.sub(node.position).applyQuaternion(inverse).divide(node.scale);
-      chain.premultiply(inverse);
-    }
+    const {bone, path, leg} = pin, loose = leg ? this.air : 0;
+    if (!pin.same) this.undo(path, part.bone);
     if (loose < 1) {
-      bone.position.lerp(point, 1 - loose);
-      bone.quaternion.slerp(chain, 1 - loose);
+      point.copy(bone.position).applyQuaternion(undoTurn).add(undoAt);
+      chain.copy(bone.quaternion).premultiply(undoTurn);
+      if (loose > 0) { bone.position.lerp(point, 1 - loose); bone.quaternion.slerp(chain, 1 - loose); }
+      else { bone.position.copy(point); bone.quaternion.copy(chain); }
     }
     if (leg && loose > 0) {
       const {x, y, z} = leg.spring, gain = this.gain * loose;
@@ -675,6 +670,26 @@ export class HitSprings {
       turnBone(bone, x * gain, y * gain, z * gain, 1.15);
     }
     bone.updateMatrix();
+  }
+
+  /** owner' * path * undo = owner * path, for everything that hangs on `path`. */
+  private undo(path: T.Object3D[], owner: T.Object3D) {
+    const at = undoAt.set(0, 0, 0), turn = undoTurn.identity();
+    for (let i = path.length - 1; i >= 0; i--) {
+      const node = path[i];
+      at.multiply(node.scale).applyQuaternion(node.quaternion).add(node.position);
+      turn.premultiply(node.quaternion);
+    }
+    at.multiply(owner.scale).applyQuaternion(before).add(beforeAt);
+    turn.premultiply(before);
+    inverse.copy(owner.quaternion).conjugate();
+    at.sub(owner.position).applyQuaternion(inverse).divide(owner.scale);
+    turn.premultiply(inverse);
+    for (const node of path) {
+      inverse.copy(node.quaternion).conjugate();
+      at.sub(node.position).applyQuaternion(inverse).divide(node.scale);
+      turn.premultiply(inverse);
+    }
   }
 
   /** Come to rest now. The next release still restores the authored pose. */
