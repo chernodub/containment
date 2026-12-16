@@ -61,7 +61,7 @@ def marine_at_terminal(scene,cam,raw):
 
 def berth_group():
     before=set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=str(ROOT/'public/assets/benchmark/sealed-cryo.glb'))
+    bpy.ops.import_scene.gltf(filepath=str(ROOT/'tools/assets/aaa-art/real/sealed-cryo.glb'))
     objects=set(bpy.data.objects)-before
     archive.hide_gltf_helpers()
     shapes=[o for o in objects if o.type=='MESH' and not o.hide_render]
