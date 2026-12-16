@@ -1223,6 +1223,8 @@ export class DepthRenderer {
     if(distance<(striker.radius+e.radius+UNIT)**2 && distance<nearest){nearest=distance;queuedBite=e.id;}
    }
   }
+  const struckBy=this.player.root.userData.struckBy as GameEffect|undefined;
+  this.player.root.userData.struckBy=undefined;
   for(let index=0;index<enemies.length;index++){
    const e=enemies[index];
    let model=this.currentEnemyModel(e.id,!!e.pod,e.champion);
@@ -1258,7 +1260,9 @@ export class DepthRenderer {
     model.root.position.z+=nz*step;
    }
    if(e.type==='crawler')model.setQueuedBite?.(e.id===queuedBite);
-   model.setAttackState?.(e.meleePhase,e.meleeProgress,e.meleeAngle,e.meleeShape);this.actorPoseBounds.center.set(position.x/UNIT,model.height*.5,position.y/UNIT);this.actorPoseBounds.radius=Math.hypot(model.height*.6,e.radius/UNIT*1.35)+.4+/* C10: footprint-scaled presentation travel culling. */ ((e.type==='stalker'||e.type==='crawler')&&e.meleePhase!=='approach'?e.meleeShape.range/UNIT:0);model.root.userData.perf13CullRadius=this.actorPoseBounds.radius;model.setMotionVisible?.(this.actorPoseFrustum.intersectsSphere(this.actorPoseBounds),e.engagement==='waiting'&&e.meleePhase==='approach'&&!status.chilled&&!status.burning&&!status.poisoned&&!status.frozen&&!status.shocked);
+   model.setAttackState?.(e.meleePhase,e.meleeProgress,e.meleeAngle,e.meleeShape);
+   if(struckBy&&Math.hypot((struckBy.sourceX??Infinity)-e.x,(struckBy.sourceY??Infinity)-e.y)<e.radius)model.connectBlow?.();
+   this.actorPoseBounds.center.set(position.x/UNIT,model.height*.5,position.y/UNIT);this.actorPoseBounds.radius=Math.hypot(model.height*.6,e.radius/UNIT*1.35)+.4+/* C10: footprint-scaled presentation travel culling. */ ((e.type==='stalker'||e.type==='crawler')&&e.meleePhase!=='approach'?e.meleeShape.range/UNIT:0);model.root.userData.perf13CullRadius=this.actorPoseBounds.radius;model.setMotionVisible?.(this.actorPoseFrustum.intersectsSphere(this.actorPoseBounds),e.engagement==='waiting'&&e.meleePhase==='approach'&&!status.chilled&&!status.burning&&!status.poisoned&&!status.frozen&&!status.shocked);
    // A launch owns travel until the skid ends. The stored pursuit velocity
    // would make the feet keep running forward while the body flies back.
    const launched=game.isLaunched(e.id);
