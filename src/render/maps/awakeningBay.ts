@@ -46,9 +46,9 @@ export const awakeningBay:MapBuilder=plan=>{
  // Fixed lamp beside the exit, and the recovery trolley.
  block(root,warm,[[28.1,2.5,1.45,.7,.45,.2]]);
  block(root,steel,[[28.1,2.3,1.35,.9,.85,.14],[37.6,.1,2.7,1.5,.85,.75]]);
- // Down the hoist shaft into the well, ending on its kerb, and one light over each cradle.
+ // Down the hoist shaft into the well, ending on its kerb.
  root.add(lightCeiling(LIGHT,plan.width/32,plan.height/32,[
-  [14.2,10,4.8,6.22,.01],...CRADLES.map(x=>[x-.8,22.95,1.6,3.4,.2] as const),
+  [14.2,10,4.8,6.22,.01],
  ]));
  const door=new T.Group();door.position.set(plan.exit.x/32,0,.35);root.add(door);
  block(door,frame,[[-1.5,0,0,.4,3.3,.5],[1.5,0,0,.4,3.3,.5],[0,2.9,0,3.4,.5,.5]]);
