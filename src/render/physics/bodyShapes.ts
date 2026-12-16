@@ -108,6 +108,12 @@ export type PartShape = {
   tip: T.Vector3;
 };
 
+/** Skins of one actor. Culling hides the root of an off-screen actor, which
+ * still has to fall; only parts hidden inside it have left the body. */
+function shownParts(root: T.Object3D, visit: (node: T.Object3D) => void): void {
+  for (const child of root.children) child.traverseVisible(visit);
+}
+
 const world = new T.Vector3(), local = new T.Vector3();
 const extremes = new Float32Array(LANES), collected: number[] = [];
 
@@ -120,7 +126,7 @@ export class PartPoints {
 
   constructor(root: T.Object3D, bones: ReadonlySet<T.Object3D>) {
     for (const bone of bones) this.owned.set(bone, []);
-    root.traverseVisible(node => {
+    shownParts(root, node => {
       if (!(node instanceof T.SkinnedMesh)) return;
       const cloud = skinCloud(node);
       if (!cloud) return;
@@ -219,7 +225,7 @@ const bindUpper = new T.Matrix4(), bindLower = new T.Matrix4(), bindBone = new T
 export function bindHinge(key: string, root: T.Object3D, upper: T.Bone, lower: T.Bone): T.Vector3 | undefined {
   if (hinges.has(key)) return hinges.get(key);
   let axis: T.Vector3 | undefined;
-  root.traverseVisible(node => {
+  shownParts(root, node => {
     if (axis || !(node instanceof T.SkinnedMesh)) return;
     const {bones, boneInverses} = node.skeleton, cloud = skinCloud(node);
     const a = bones.indexOf(upper), b = bones.indexOf(lower);
