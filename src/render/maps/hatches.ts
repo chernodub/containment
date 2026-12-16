@@ -15,11 +15,11 @@ export function hatchGlow(hatches:readonly MapHatch[]){
  }
  const map=new T.DataTexture(data,size,size);map.magFilter=map.minFilter=T.LinearFilter;map.needsUpdate=true;
  const mesh=new T.InstancedMesh(
-  new T.PlaneGeometry(2,2).rotateX(-Math.PI/2),
+  new T.PlaneGeometry(1.7,1.35).rotateX(-Math.PI/2),
   new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,fog:false,blending:T.AdditiveBlending}),hatches.length);
  mesh.name='hatch-glow';mesh.frustumCulled=false;mesh.renderOrder=2;
  const tint=new T.Color(),strength=hatches.map(()=>0);
- hatches.forEach((h,i)=>{mesh.setMatrixAt(i,new T.Matrix4().makeTranslation(h.x/U,.3,h.y/U));mesh.setColorAt(i,tint.setScalar(0));});
+ hatches.forEach((h,i)=>{mesh.setMatrixAt(i,new T.Matrix4().makeTranslation(h.x/U,.06,h.y/U));mesh.setColorAt(i,tint.setScalar(0));});
  return {
   mesh,
   update(time:number,dt:number,incoming:readonly Readonly<{x:number;y:number}>[],reducedMotion:boolean){

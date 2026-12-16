@@ -15,6 +15,7 @@ FINISHES = {
     "tape": ("soft", 0xEAE6DA, 0xEAE6DA),
     "frost": ("paint", 0xD3E5EE, 0xE6F2F7),
     "cream": ("paint", 0xD3C5AE, 0x8F8371),     # the recovery hall is painted warmer than the thaw side
+    "wall": ("paint", 0x8A7C69, 0x6E6353),      # the same paint, kept calm behind the lamps
     "linen": ("soft", 0xD9CFBD, 0xE6DED0),
     "leather": ("soft", 0x84573B, 0xA9764F),    # chairs people are meant to sit in
     "cork": ("soft", 0x7E634B, 0x97795D),       # floor for bare feet
@@ -29,4 +30,4 @@ FINISHES = {
     "ice": ("glass", 0xBFE2F0, 0xBFE2F0),
 }
 
-PARTS = ["pod", "gantry", "well", "hall"]
+PARTS = ["pod", "gantry", "well", "hall", "walls"]

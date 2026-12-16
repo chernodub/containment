@@ -32,7 +32,7 @@ const CRADLES=[10.3,12.25,14.2,21.3,23.75];
 
 /** Blockout for judging the layout. The authored models replace all of it. */
 export const awakeningBay:MapBuilder=plan=>{
- const root=greybox(plan,['solid-0','solid-1','solid-3','solid-4','solid-5','solid-6']);
+ const root=greybox(plan,['walls','solid-0','solid-1','solid-3','solid-4','solid-5','solid-6']);
  const frame=clay(0xc3ccd2),steel=clay(0x6f7a83),pod=clay(0x93a7b4),ice=clay(0x9fe4ff,1.1),warm=clay(0xffb066,2.2),cut=clay(0x1b1014),cloth=clay(0xb9b3a4),soft=clay(0x8a7c6c);
  // Recovery has its own floor, so the two halves read as two places.
  block(root,soft,[[33.4,.004,18.3,13.2,.02,33.9]],'floor');
