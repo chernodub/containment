@@ -136,7 +136,9 @@ export class AuthoredEnemyMotion {
     private waitOffset = 0;
     private feintProgress: number | undefined;
     seedWaiting(id: number): void {
-        this.waitingClip = id % 2 && this.player.has('m10-waiting-low') ? 'm10-waiting-low' : 'm10-waiting';
+        // Brute waiting clips dip 0.39-0.67 m below the deck; keep brutes on m10-idle.
+        this.waitingClip = this.family === 'brute' ? 'm10-idle'
+            : id % 2 && this.player.has('m10-waiting-low') ? 'm10-waiting-low' : 'm10-waiting';
         this.waitOffset = (Math.imul(id, 0x9e3779b1) >>> 0) / 0x100000000;
     }
     private paceSide = 0;
@@ -189,6 +191,9 @@ export class AuthoredEnemyMotion {
             this.hitDirection = direction;
             this.rifle = weapon === 'rifle';
             this.heavy = this.rifle ? false : heavy || this.repeated;
+            // A heavy knockback interrupts vent emergence so a launched survivor
+            // does not replay its spawn pounce or emerge underground after landing.
+            if (this.heavy) this.age = Math.max(this.age, this.player.duration('m10-spawn'));
         }
     }
     attack(): void {

@@ -84,6 +84,21 @@ export class BodyImpacts {
   /** The native slam keeps its own sound and fan. Mute the solved echo. */
   slammed(id:number){this.slams.set(id,this.time);}
 
+  /** A heavy living strike or charge slams into the marine: emit body thud and tremor. */
+  strike(id:number,family:string,x:number,z:number,kg:number,speed:number){
+    const heft=heftOf(kg);
+    if(heft<CAMERA_HEFT)return;
+    this.push(id,family,'body',true,true,x,.6,z,0,0,speed,0,heft);
+  }
+
+  /** A live charging heavy body slams into a wall or cover: dust burst, bulkhead thud and tremor. */
+  wallImpact(id:number,family:string,x:number,y:number,z:number,nx:number,nz:number,kg:number,speed:number){
+    if(speed<1.8)return;
+    if(this.time-(this.slams.get(id)??-Infinity)<SAME_WALL)return;
+    this.slams.set(id,this.time);
+    this.push(id,family,'wall',true,true,x,y,z,nx,nz,speed,0,heftOf(kg));
+  }
+
   /** Called inside the solver loop. Copies and returns. */
   readonly contact=(c:Readonly<BodyContact>)=>{
     const core=c.part==='core';
@@ -227,6 +242,18 @@ export class BodyImpacts {
       this.effects.dust(slot.x-nz*side*.3+nx*.12,y+((i*.618)%1-.5)*.5,slot.z+nx*side*.3+nz*.12,
         (-nz*side*(.8+1.4*heft)+nx*.45)*calm,-.35,(nx*side*(.8+1.4*heft)+nz*.45)*calm,
         (.30+.42*heft)*(.8+.2*force),.32+.22*heft,1.1,.72,Math.atan2(nx,-nz));
+    }
+    if(slot.landing&&heft>=CAMERA_HEFT){
+      // Heavy charge arrests also kick a low deck-level dust crescent back from the bulkhead.
+      const ring=Math.min(this.smoke,this.low||this.reduced?2:4);
+      this.smoke-=ring;
+      const baseAngle=Math.atan2(nz,nx);
+      for(let i=0;i<ring;i++){
+        const spread=ring>1?(i/(ring-1)*2-1)*1.15:0, a=baseAngle+spread;
+        const c=Math.cos(a),s=Math.sin(a), push=(1.4+2.1*heft)*(.7+.3*Math.min(1.2,force))*calm;
+        this.effects.dust(slot.x+c*.28,.12,slot.z+s*.28,c*push,.16,s*push,
+          (.36+.46*heft)*(.85+.15*force),.36+.26*heft,1.25,.58,a+Math.PI/2);
+      }
     }
     const chips=Math.min(this.grit,Math.round((2+4*heft)*(this.low||this.reduced?.5:1)));
     this.grit-=chips;
