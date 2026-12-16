@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type {WeaponId} from '../../game/combat/types';
+import {type Blow, HitSprings} from './HitSprings';
 import {type GunModel, WEAPON_FIT, WEAPON_MOTION} from '../weapons';
 
 /** Feet may correct authored stance error, but never pull the actor off its native root. */
@@ -139,6 +140,12 @@ export class MarineMotion {
   private readonly to = new T.Vector3();
   private readonly offset = new T.Vector3();
 
+  /** Blows rock the hips, struck shoulder and head. Boots and the firing hand
+   * stay where the clip put them, so aim never follows a hit. */
+  readonly springs: HitSprings;
+  private readonly grip = new T.Vector3();
+  private readonly gripTurn = new T.Quaternion();
+
   constructor(private readonly root: T.Group, private readonly assetRoot: T.Object3D) {
     this.spine = assetRoot.getObjectByName('spine')!;
     this.ribs = assetRoot.getObjectByName('ribs')!;
@@ -156,6 +163,11 @@ export class MarineMotion {
     this.neck = assetRoot.getObjectByName('neck');
     const affected = [this.spine, this.ribs, this.leftArm, this.leftForearm, this.leftHand, this.rightArm, this.rightForearm, this.rightHand, this.leftShoulder, this.rightShoulder, this.head, this.neck, hips];
     if (hips) this.neutral.push({bone: hips, q: hips.quaternion.clone(), p: hips.position.clone(), s: hips.scale.clone()});
+    // The asset faces the root's forward axis while it animates.
+    const yaw = assetRoot.rotation.y;
+    assetRoot.rotation.y = -Math.PI / 2;
+    this.springs = new HitSprings(root, assetRoot, 'marine', MARINE_BODY_RADIUS, 2.05);
+    assetRoot.rotation.y = yaw;
     root.updateWorldMatrix(true, true);
     for (const side of ['R', 'L']) {
       const thigh = assetRoot.getObjectByName(`thigh${side}`);
@@ -177,11 +189,13 @@ export class MarineMotion {
   setOptions(strength: number, reducedMotion: boolean) {
     this.strength = T.MathUtils.clamp(strength, 0, 1);
     this.reduced = reducedMotion;
+    this.springs.setOptions(strength, reducedMotion);
     if (reducedMotion || this.strength === 0) this.hitLife = this.hitRecover = this.recoilLife = 0;
   }
 
   /** The visual gait clock stays aligned with root travel through impact. */
-  hit(strength = 1, direction = this.aim, _heavy = false) {
+  hit(strength = 1, direction = this.aim, _heavy = false, blow?: Readonly<Blow>) {
+    if (blow && !this.dead && this.authored) this.springs.hit(blow);
     this.hitAmount = T.MathUtils.clamp(strength, 0, 1);
     this.hitAngle = direction;
     this.root.userData.motionHitDirection = direction;
@@ -198,12 +212,13 @@ export class MarineMotion {
   }
 
   setDead(dead: boolean) {
-    if (dead !== this.dead) this.deadAge = 0;
+    if (dead !== this.dead) { this.deadAge = 0; this.springs.settle(); }
     this.dead = dead;
   }
 
   /** Restore the last additive pose before sampling another source-clip frame. */
   begin(time: number, _moving: number, aim: number, vx: number, vy: number) {
+    this.springs.release();
     if (this.saved) for (const state of this.bones) {
       state.bone.quaternion.copy(state.q);
       state.bone.position.copy(state.p);
@@ -415,6 +430,7 @@ export class MarineMotion {
       if(!this.action && this.rig==='arc'){this.carryTorso(.04,-.10);this.stanceFeet(.02,-.05);}
       if(!this.action && this.rig==='breacher')this.carryTorso(-.06,.10);
     }
+    this.absorb();
     if (!this.dead && weapon === 'rocket' && this.supportWeight > .001) this.shoulderLauncher();
     if (this.authoredCasting) return;
     if(!this.dead && !this.action && !reload && (this.rig==='breacher'||this.rig==='pyro'))this.lowerGunElbow();
@@ -432,6 +448,20 @@ export class MarineMotion {
       this.leftHand.parent!.getWorldQuaternion(this.parentQ);
       this.leftHand.quaternion.copy(this.parentQ).invert().multiply(this.footQ);
     }
+  }
+
+  /** Let the body give under a blow while the receiver holds its line. */
+  private absorb() {
+    const {rightArm, rightForearm, rightHand, springs} = this;
+    if (!springs.active) { springs.update(0); return; }
+    const held = !this.dead && rightArm && rightForearm && rightHand;
+    if (held) { rightHand.getWorldPosition(this.grip); rightHand.getWorldQuaternion(this.gripTurn); }
+    springs.update(this.dt);
+    if (!held) return;
+    this.target.copy(this.grip);
+    this.solveChain(rightArm, rightForearm, rightHand);
+    rightHand.parent!.getWorldQuaternion(this.parentQ);
+    rightHand.quaternion.copy(this.parentQ).invert().multiply(this.gripTurn);
   }
 
   private readonly socketAnchor = new T.Vector3();
@@ -749,6 +779,7 @@ export class MarineMotion {
 
   /** Clear all presentation state without discarding pooled rig resources. */
   reset() {
+    this.springs.reset();
     if (this.saved) for (const state of this.bones) {
       state.bone.quaternion.copy(state.q);state.bone.position.copy(state.p);state.bone.scale.copy(state.s);
     }

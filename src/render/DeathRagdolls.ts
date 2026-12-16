@@ -974,8 +974,9 @@ export class DeathRagdolls {
    this.measureEnergy(r);
   }else r.energy=energy;
   if(flying)r.peak=Math.max(r.peak,core.at.y);
+  r.sink=Math.max(r.sink*Math.exp(-dt*4),-core.vy);
   if(flying||r.supports.length||r.pending)return;
-  r.sink=Math.max(r.sink*Math.exp(-dt*4),-core.vy);if(r.landed<0)r.peak=Math.max(r.peak,core.at.y);
+  if(r.landed<0)r.peak=Math.max(r.peak,core.at.y);
   if(r.landed<0){
    // Some bodies come down on folded limbs and the core never meets the deck.
    r.held=core.vy>-.45&&sinking>-.9&&r.clock>.1?r.held+dt:0;

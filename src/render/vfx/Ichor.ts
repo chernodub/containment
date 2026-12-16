@@ -270,11 +270,11 @@ export class Ichor {
     this.launch(p.x,height,p.z,f.angle+(Math.random()-.5)*1.12,1.8,-1.7,.07+Math.random()*.075,.76);
   }
 
-  landing(id:number,x:number,z:number,force:number){
+  /** A body's first wet contact. Its skid starts here. */
+  print(id:number,x:number,z:number,angle:number,length:number,width:number){
     const t=this.track(id,x,z);
-    t.x=x; t.z=z; t.age=0; t.sliding=true;
-    const size=clamp(force/950,.75,1.54);
-    this.stamp(Print.Splash,x,z,t.angle,1.7*size,1.25*size,.88);
+    t.x=x; t.z=z; t.age=0; t.sliding=true; t.angle=angle;
+    this.stamp(Print.Splash,x,z,angle,length,width,.88);
   }
 
   slide(id:number,p:T.Vector3,contact:boolean,width:number){

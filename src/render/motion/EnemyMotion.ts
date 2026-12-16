@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type {WeaponId} from '../../game/combat/types';
 import {isAnatomicalBone} from './AnatomicalFrost';
+import {HitSprings, type Blow} from './HitSprings';
 
 /** Living body motion is presentation-only; the simulation root never moves. */
 export const ACTOR_OFFSET_FRACTION = .35;
@@ -19,12 +20,23 @@ const PROFILES: Record<string, Profile> = {
   carrier: {rate: .85, pitch: -.08, arm: .20, breath: .012, weight: 1.6, rear: -0.18, squashX: 0.14, squashY: -0.12, squashZ: -0.12, strike: 0.4, entrance: 0.7},
   queen: {rate: .7, pitch: .07, arm: .25, breath: .008, weight: 3, rear: 0.07, squashX: 0, squashY: 0, squashZ: 0, strike: -0.1, entrance: 0.6},
 };
+/** Speed in m/s that a body carries past its own strike. */
+const FOLLOW_THROUGH: Readonly<Record<string, number>> = {crawler: 1.1, stalker: 1.2, spitter: .9, carrier: .9, brute: 1.0};
+const fallback: Blow = {dx: 0, dz: 0, x: NaN, z: NaN, momentum: 0, automatic: false, heavy: false};
+/** Scripted reactions name only a strength. Give them ordinary momentum. */
+function fallbackBlow(strength: number, direction: number, heavy: boolean, weapon?: WeaponId): Blow {
+  fallback.dx = Math.cos(direction); fallback.dz = Math.sin(direction);
+  fallback.momentum = 260 * strength; fallback.automatic = weapon === 'rifle'; fallback.heavy = heavy;
+  return fallback;
+}
 export type EnemyAttackPhase = 'approach' | 'windup' | 'strike' | 'recovery';
 export type EnemyStrikeShape = {kind: 'arc' | 'cone' | 'line'; range: number; halfAngle: number; width: number};
 
 /** Actor-local clocks and reusable bone offsets. No result is returned to gameplay. */
 export class EnemyMotion {
   authored=false;
+  /** Owns the torso chain, head, arms and sacs of every authored body. */
+  readonly springs: HitSprings;
   readonly state = {holdMs: 0, offsetX: 0, offsetZ: 0, anticipation: 0, phase: 0,
     offsetLimit: 0, impulseAge: 1, attackPhase: 'approach' as EnemyAttackPhase, strikeRange: 0};
   private readonly profile: Profile;
@@ -51,7 +63,8 @@ export class EnemyMotion {
   private cooldown = 0;
   private impact = 0;
   private impactAge = 1;
-  private recoilDuration = 0;
+  private step = 0;
+  private visible = true;
   private heavy = false;
   private beamAngle: number | undefined;
   private beamAge = 1;
@@ -107,7 +120,7 @@ export class EnemyMotion {
   private nativeAngle = 0;
   private strikeRange = 0;
 
-  constructor(private root: T.Group, private body: T.Group, asset: T.Object3D, private family: string) {
+  constructor(private root: T.Group, private body: T.Group, asset: T.Object3D, private family: string, height = 1) {
     this.profile = PROFILES[family] ?? PROFILES.crawler;
     this.restY = body.position.y;
     this.head = asset.getObjectByName('head');
@@ -127,11 +140,18 @@ export class EnemyMotion {
       this.joints.push({bone,rest:bone.quaternion.clone(),role,side});
     });
     root.userData.motion = this.state;
+    this.springs = new HitSprings(root, asset, family, root.userData.colliderRadius ?? .5, height);
+  }
+
+  setVisible(visible: boolean) {
+    this.visible = visible;
+    this.springs.setVisible(visible);
   }
 
   setOptions(strength: number, reduced: boolean) {
     this.strength = T.MathUtils.clamp(strength, 0, 1);
     this.reduced = reduced;
+    this.springs.setOptions(strength, reduced);
     if (reduced || strength <= 0) this.hold = this.impact = 0;
   }
 
@@ -141,7 +161,11 @@ export class EnemyMotion {
   }
 
   setAttackState(phase: EnemyAttackPhase, progress: number, angle: number, shape?: EnemyStrikeShape | null) {
-    if (phase === 'strike' && this.nativePhase !== 'strike') this.attack();
+    if (phase === 'strike' && this.nativePhase !== 'strike') {
+      this.attack();
+      this.followThrough(angle);
+    }
+    if (phase !== this.nativePhase) this.springs.commit(phase);
     if (phase === 'approach' && this.nativePhase === 'windup') this.release = 0;
     if (phase === 'recovery' && this.nativePhase !== phase) this.recoveryAge = 0;
     this.nativePhase = phase;
@@ -154,15 +178,25 @@ export class EnemyMotion {
 
   attack() { this.release = .42; }
 
-  hit(strength = 1, direction = 0, heavy = false, weapon?: WeaponId) {
+  /** The body arrives behind its own blow on the frame the strike resolves.
+   * Native timing, reach and facing stay exactly where they are. */
+  private followThrough(angle: number) {
+    const speed = FOLLOW_THROUGH[this.family] ?? 0;
+    if (speed) this.springs.brace(Math.cos(angle) * speed, -speed * .35, Math.sin(angle) * speed);
+  }
+
+  /** The blow landed on something solid: the mass stops and rocks back. */
+  connect() {
+    this.springs.surge(0, 0, (FOLLOW_THROUGH[this.family] ?? 0) * -1.6);
+  }
+
+  hit(strength = 1, direction = 0, heavy = false, weapon?: WeaponId, blow?: Readonly<Blow>) {
     if (strength <= 0) { this.impact = this.hold = 0; return; }
+    if (this.authored) this.springs.hit(blow ?? fallbackBlow(strength, direction, heavy, weapon));
     if (this.beamAge > .42) this.beamAngle = undefined;
     // Merge simultaneous contacts only. A previous heavy hit must not set
     // the strength of every subsequent rifle round on this actor.
     this.impact = Math.max(this.impactAge === 0 ? this.impact : 0, Math.min(1, strength));
-    // Rifle hits are carried by the masked animation. A second pivot here
-    // would lift the feet and rock the entire actor on every round.
-    this.recoilDuration = !weapon || weapon === 'rifle' ? 0 : heavy ? .21 : .155;
     this.impactAge = 0;
     this.hitAngle = direction;
     this.heavy = heavy;
@@ -203,6 +237,7 @@ export class EnemyMotion {
       this.muzzlePose.joint.updateMatrix();
       this.muzzlePose.adjusted=false;
     }
+    this.springs.release();
     if (this.restored) return;
     for (const joint of this.joints) joint.bone.quaternion.copy(joint.rest);
     this.restored = true;
@@ -217,6 +252,7 @@ export class EnemyMotion {
     const stopped = frozen ? dt : Math.min(dt, this.hold);
     this.hold = Math.max(0, this.hold - dt);
     this.visualTime += dt - stopped;
+    this.step = dt - stopped;
     if (this.nativePhase === 'recovery') this.recoveryAge += dt - stopped;
     this.impactAge += dt; this.beamAge += dt;
     this.release = Math.max(0, this.release - dt);
@@ -227,23 +263,6 @@ export class EnemyMotion {
   }
 
   get rate() { return this.profile.rate * (.96 + this.seed * .08); }
-
-  /** Moving hit clips omit the leg chains. Tip about the far contact edge
-   * so the silhouette recoils without translating the feet or the collider. */
-  private recoil(motion: number) {
-    if (!this.impact || !motion || this.impactAge >= this.recoilDuration) return;
-    const attack = .55 + .45 * T.MathUtils.smoothstep(this.impactAge, 0, .032);
-    const release = 1 - T.MathUtils.smoothstep(this.impactAge, .036, this.recoilDuration);
-    const angle = Math.min(.32, .39 * this.impact / Math.sqrt(this.profile.weight)) * motion * attack * release;
-    const bearing = this.hitAngle + this.root.rotation.y;
-    const dx = Math.cos(bearing), dz = Math.sin(bearing);
-    this.side.set(dz, 0, -dx);
-    this.body.quaternion.setFromAxisAngle(this.side, angle);
-    const reach = this.state.offsetLimit * 2;
-    this.body.position.set(-reach * dx, this.restY, -reach * dz).applyQuaternion(this.body.quaternion);
-    this.body.position.x += reach * dx;
-    this.body.position.z += reach * dz;
-  }
 
   apply(time: number, aim: number, moving: number, anticipation: number, winding: boolean,
     frozen: boolean, burning: boolean, shocked: boolean) {
@@ -259,7 +278,7 @@ export class EnemyMotion {
       this.body.rotation.set(0, 0, 0);
       this.body.scale.setScalar(1);
       this.state.offsetX = this.state.offsetZ = 0;
-      if (!winding && this.nativePhase !== 'strike') this.recoil(motion);
+      this.springs.update(this.step);
       return;
     }
 
@@ -393,8 +412,9 @@ export class EnemyMotion {
   }
 
   reset() {
+    this.springs.reset(); this.visible = true;
     this.restore(); this.freeze(); this.previous = undefined;
-    this.visualTime = this.cooldown = this.impact = this.recoilDuration = this.release = this.emergence = 0;
+    this.visualTime = this.cooldown = this.impact = this.step = this.release = this.emergence = 0;
     this.beamAge = 1; this.beamAngle = undefined; this.fallStarted = false; this.impactAge = 1; this.nativePhase = undefined; this.nativeProgress = this.nativeAngle = this.strikeRange = 0;
     this.state.holdMs = this.state.offsetX = this.state.offsetZ = this.state.anticipation = 0;
     this.state.attackPhase = 'approach'; this.state.strikeRange = 0;

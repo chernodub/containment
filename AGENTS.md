@@ -4,7 +4,7 @@
 
 Ship completed changes without asking for confirmation unless the user explicitly says otherwise. Honor any stopping point they specify, such as “keep it local”, “PR only” or “wait for my review”. The agent responsible for the task owns delivery. Delegated contributors return their work to that agent unless assigned to ship it.
 
-1. Verify the change against the latest `origin/main`. Commit only the task’s changes on a focused topic branch and preserve unrelated work.
+1. If the working directory already has active changes (uncommitted edits, untracked work, or another in-progress branch), develop every new feature in a separate `git worktree` off the latest `origin/main` instead of stacking changes in the dirty directory. Verify the change against the latest `origin/main`, commit only the task’s changes on a focused topic branch, and preserve unrelated work.
 2. Push to `origin` and open or update a PR targeting `main` on `chernodub/containment`. Follow [CONTRIBUTING.md](CONTRIBUTING.md), address check failures and review feedback, and merge once checks pass and required approvals are in place.
 3. Confirm the merge on `main` and verify the production deployment on Vercel. Report the PR link, merge commit and deployment status. If blocked, explain what remains and why.
 
@@ -72,7 +72,7 @@ Blender is installed (`blender` on `PATH`, or `/Applications/Blender.app/Content
 
 ## Checkout and licensing
 
-This is a partial, sparse clone. Historical evidence folders `docs/art-evidence`, `docs/pr-screenshots` and `docs/qa-evidence` are intentionally not checked out. Never disable sparse checkout or add files beneath those paths. Work only in the assigned worktree. The single integration and deployment branch is `main` on `chernodub/containment` (`origin` / `fork`; `nextgen` was retired on 2026-12-06). Never push to `upstream` (`cdb-lumen/containment`, push disabled). Follow [CONTRIBUTING.md](CONTRIBUTING.md) and use Conventional Commits (enforced locally via `.githooks/commit-msg` and in CI).
+This is a partial, sparse clone. Historical evidence folders `docs/art-evidence`, `docs/pr-screenshots` and `docs/qa-evidence` are intentionally not checked out. Never disable sparse checkout or add files beneath those paths. Start every new feature in a dedicated `git worktree` off `origin/main` whenever the current directory has active changes, and stay within the task’s assigned worktree without disturbing unrelated checkouts. The single integration and deployment branch is `main` on `chernodub/containment` (`origin` / `fork`; `nextgen` was retired on 2026-12-06). Never push to `upstream` (`cdb-lumen/containment`, push disabled). Follow [CONTRIBUTING.md](CONTRIBUTING.md) and use Conventional Commits (enforced locally via `.githooks/commit-msg` and in CI).
 
 Preserve third-party notices. Original overhaul art/audio uses the repository MIT license; retained model, texture, music and recorded-audio licenses remain separate. Fonts are self-hosted OFL Barlow; preserve `THIRD_PARTY/Barlow-OFL.txt` and `public/fonts/OFL.txt`. Check runtime dependency licenses and include required texts in `THIRD_PARTY/`.
 

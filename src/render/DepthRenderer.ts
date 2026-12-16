@@ -101,6 +101,8 @@ import {AfflictionBatches} from './afflictions';
 import {WEAPON_APPEARANCE,createProjectileGeometry} from './weapons';
 import {BuildLooks,LOOK_PALETTES} from './abilities/BuildLook';
 import {BuildSignature} from './vfx/BuildSignature';
+import {BodyImpacts} from './vfx/BodyImpacts';
+import type {BodyImpactCue} from '../game/audio/contract';
 import {RoomReflectionCapture} from './lighting/RoomReflectionCapture';
 import {getEnvironmentMood} from './lighting/EnvironmentMoods';
 import {applyRoomMood} from './lighting/applyRoomMood';
@@ -161,6 +163,10 @@ export class DepthRenderer {
  private materialWarmup:MaterialWarmup;private surfaces:EnvironmentMaterials;private floorMaterial:T.MeshStandardMaterial;
  private practicalPools=new PracticalPools(this.scene);private arena=new ArenaStaging(this.scene);private backdrop=new ShipBackdrop(this.scene);private atmosphere=new Atmosphere(this.scene);private heatClock=0;private lighting=new SceneLighting(true);private contacts=new ContactShadows();private muzzle:T.PointLight;private muzzlePeak=0;private muzzleDuration=1;private muzzleLife=0;
  private readonly recoveryPosition = new T.Vector3();
+ private bodyImpacts:BodyImpacts;
+ /** Solved and native body landings, for the application's audio director. */
+ set onBodyImpact(listener:((impact:BodyImpactCue)=>void)|undefined){this.bodyImpacts.onImpact=listener;}
+ private liveGame?:DepthGame;
  private readonly strikePosition = (id:number) => this.actors.get(id)?.strikeSocket?.(this.recoveryPosition);
  private fadingStrikeOwner=-1;
  private readonly actorPosition = (id:number) => this.actors.get(id)?.body.getWorldPosition(this.recoveryPosition);
@@ -248,6 +254,15 @@ export class DepthRenderer {
   this.muzzle=new T.PointLight(0xffc679,0,3,2);this.scene.add(this.muzzle);
   this.effects=new AttackEffects(this.scene,new T.TextureLoader(this.effectManager),this.world);this.effects.setPriorityScene(this.hudScene);
   this.effects.ichor.bindBoots(this.player.root);
+  this.bodyImpacts=new BodyImpacts(this.effects,this.cameraRig,(id,out)=>{
+   const corpse=this.corpses.find(c=>c.id===id),anchor=this.ragdolls.position(id);
+   if(!corpse&&!anchor)return false;
+   out.x=anchor?.x??corpse!.x;out.z=anchor?.z??corpse!.y;
+   out.solved=this.ragdolls.isActive(id);
+   out.below=!!anchor&&anchor.y<-.85;
+   out.airborne=!!this.liveGame?.flight(id)||this.ragdolls.has(id)&&!this.ragdolls.touchingDeck(id);
+   return true;
+  });
   this.effects.setFeedback({flash:event=>this.lighting.pool.flash({x:event.position.x,y:event.position.y,z:event.position.z,color:event.color,intensity:event.intensity,distance:event.radius,duration:event.duration,priority:event.priority},true),shockwave:event=>this.post.distortion.shockwave(event.position.x,event.position.z,event.radius,event.strength*.012,event.duration)});
 
 
@@ -305,6 +320,7 @@ export class DepthRenderer {
    (this.tier==='low'&&(previous?.inkOutlines==='off')!==(this.options.inkOutlines==='off'))))this.queueRoomWarmup();
  }
  private applyQuality(){
+  this.bodyImpacts.low=this.tier==='low';this.bodyImpacts.reduced=!!this.motionQuery?.matches;
   this.remains.motion=this.motionQuery?.matches?0:Math.min(this.options.screenShake,this.options.flashIntensity);
   if(this.tier==='low')this.reflection?.releasePrograms();this.pickupInstances?.setLow(this.tier==='low');this.renderer.shadowMap.enabled=this.tier!=='low'&&this.options.shadows!=='off';this.shadowsDirty=true;if(this.muzzle)this.muzzle.visible=this.options.dynamicLights;this.lighting?.setQuality(this.tier,this.options.dynamicLights,this.options.atmosphere,this.options.flashIntensity*(this.motionQuery?.matches?.5:1),this.options.shadows,this.graphicsAblation==='halfLightPool');this.post?.setOptions(this.motionQuery?.matches?{...this.options,distortion:false,lensEffects:false}:this.options,this.tier);this.effects?.setOptions({...this.options,tier:this.tier,reducedMotion:!!this.motionQuery?.matches});this.interimAbilities?.setOptions?.(this.options,this.tier,!!this.motionQuery?.matches);this.afflictions?.setOptions({...this.options,tier:this.tier,reducedMotion:!!this.motionQuery?.matches});this.atmosphere?.setOptions(this.graphicsAblation==='atmosphereLayers'?{atmosphere:false}:this.options,this.tier,!!this.motionQuery?.matches);this.backdrop?.setQuality(this.tier);this.player?.setFlashIntensity?.(this.options.flashIntensity);for(const actor of this.actors?.values()??[])actor.setFlashIntensity?.(this.options.flashIntensity);this.queen?.setFlashIntensity?.(this.options.flashIntensity);for(const corpse of this.corpses??[])corpse.model.setFlashIntensity?.(this.options.flashIntensity);setCeilingQuality(this.world,this.tier==='high');setOriginalShipKitQuality(this.world,this.tier==='high');setEnvironmentalStoryOptions(this.world,this.tier==='high'&&this.options.atmosphere);this.resize();}
  // The compositor retains the last presented canvas while a modal is open.
@@ -620,6 +636,7 @@ export class DepthRenderer {
   this.roomRevision=-1;this.post.adaptive.clearHistory();this.shadowsDirty=true;
   this.ragdolls.setQuality(this.tier);
   this.effects.setWorld(this.world,this.room.walls);
+  this.bodyImpacts.clear();this.ragdolls.onContact=this.bodyImpacts.contact;
   for(const m of this.actors.values()){this.pincerPresentation.releaseActor(m);this.actorPool.release(m);}this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;
   this.nextImpactKick=0;this.tumbles.clear();this.marineDeathStarted=false;this.presentationHold?.reset();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.pickupInstances?.clear();this.effects.clear();this.supportSetup.clearReturns();this.interimAbilities.clear();this.afflictions.clear();this.pendingShots=[];this.projectileLightIds=new WeakMap();this.nextProjectileLight=-1000;this.muzzleLife=0;this.recoil=0;this.buildSignature?.reset();this.buildLooks.reset();
   // The marine survives room changes, but pending casts and death poses do not.
@@ -882,10 +899,19 @@ export class DepthRenderer {
     this.actors.delete(effect.id);
     corpseEffectOwned=true;
     this.corpses.push({startDeath,pendingEffect:effect,model:existing,id:effect.id,x,y:z,age:0});
+    this.bodyImpacts.expect(effect.id,effect.pod?'crawler':effect.guardian??effect.family??existing.root.name.replace('alien-',''),existing.root,x,z,effect.vx??0,effect.vy??0);
     this.trimCorpses(true);
    }
   }
   if(effect.lethal&&effect.weapon&&effect.targetId!==undefined)this.deathHits.set(effect.targetId,{x,z,angle:effect.angle??0,weapon:effect.weapon,pellets:effect.pellets});
+  if(effect.type==='landing'){
+   if(effect.targetId!==undefined){
+    const living=this.actors.get(effect.targetId);
+    this.bodyImpacts.landing(effect.targetId,living?.root.name.replace('alien-',''),x,z,effect.impulse??0);
+   }
+   return;
+  }
+  if(effect.type==='wall-slam'&&effect.targetId!==undefined)this.bodyImpacts.slammed(effect.targetId);
   // FEEL12: presentation family survives native lethal-event actor retirement.
   let targetModel=effect.targetId===undefined?undefined:effect.targetId===-1?this.queen:this.actors.get(effect.targetId);
   if(!targetModel&&effect.targetId!==undefined)for(const corpse of this.corpses)if(corpse.id===effect.targetId){targetModel=corpse.model;break;}
@@ -1234,6 +1260,8 @@ export class DepthRenderer {
     if(distance<(striker.radius+e.radius+UNIT)**2 && distance<nearest){nearest=distance;queuedBite=e.id;}
    }
   }
+  const struckBy=this.player.root.userData.struckBy as GameEffect|undefined;
+  this.player.root.userData.struckBy=undefined;
   for(let index=0;index<enemies.length;index++){
    const e=enemies[index];
    let model=this.currentEnemyModel(e.id,!!e.pod,e.champion);
@@ -1269,7 +1297,9 @@ export class DepthRenderer {
     model.root.position.z+=nz*step;
    }
    if(e.type==='crawler')model.setQueuedBite?.(e.id===queuedBite);
-   model.setAttackState?.(e.meleePhase,e.meleeProgress,e.meleeAngle,e.meleeShape);this.actorPoseBounds.center.set(position.x/UNIT,model.height*.5,position.y/UNIT);this.actorPoseBounds.radius=Math.hypot(model.height*.6,e.radius/UNIT*1.35)+.4+/* C10: footprint-scaled presentation travel culling. */ ((e.type==='stalker'||e.type==='crawler')&&e.meleePhase!=='approach'?e.meleeShape.range/UNIT:0);model.root.userData.perf13CullRadius=this.actorPoseBounds.radius;model.setMotionVisible?.(this.actorPoseFrustum.intersectsSphere(this.actorPoseBounds),e.engagement==='waiting'&&e.meleePhase==='approach'&&!status.chilled&&!status.burning&&!status.poisoned&&!status.frozen&&!status.shocked);
+   model.setAttackState?.(e.meleePhase,e.meleeProgress,e.meleeAngle,e.meleeShape);
+   if(struckBy&&Math.hypot((struckBy.sourceX??Infinity)-e.x,(struckBy.sourceY??Infinity)-e.y)<e.radius)model.connectBlow?.();
+   this.actorPoseBounds.center.set(position.x/UNIT,model.height*.5,position.y/UNIT);this.actorPoseBounds.radius=Math.hypot(model.height*.6,e.radius/UNIT*1.35)+.4+/* C10: footprint-scaled presentation travel culling. */ ((e.type==='stalker'||e.type==='crawler')&&e.meleePhase!=='approach'?e.meleeShape.range/UNIT:0);model.root.userData.perf13CullRadius=this.actorPoseBounds.radius;model.setMotionVisible?.(this.actorPoseFrustum.intersectsSphere(this.actorPoseBounds),e.engagement==='waiting'&&e.meleePhase==='approach'&&!status.chilled&&!status.burning&&!status.poisoned&&!status.frozen&&!status.shocked);
    // A launch owns travel until the skid ends. The stored pursuit velocity
    // would make the feet keep running forward while the body flies back.
    const launched=game.isLaunched(e.id);
@@ -1326,6 +1356,7 @@ export class DepthRenderer {
   this.startDeaths(game,deathDt);
   this.ragdolls.update(deathDt,p.x/UNIT,p.y/UNIT);if(this.ragdolls.has(-2147483648))this.player.syncWeaponPose?.(); // M10 falling hand keeps weapon socket
   this.updateCorpses(deathDt);
+  this.liveGame=game;this.bodyImpacts.update(deathDt,p.x/UNIT,p.y/UNIT);
 
   updateHotFixtureSurfaces(this.motionQuery?.matches?0:this.time);this.lighting.update(dt);
   if(syncFixtures)this.atmosphere?.syncFixtures(this.lighting.fixtures);
@@ -1560,5 +1591,5 @@ export class DepthRenderer {
   for(const[id,mesh]of this.poolMeshes)if(!poolIds.has(id)){mesh.geometry.dispose();mesh.material.dispose();mesh.removeFromParent();this.poolMeshes.delete(id);}
  }
  private clearPools(){for(const mesh of this.poolMeshes.values()){mesh.geometry.dispose();mesh.material.dispose();mesh.removeFromParent();}this.poolMeshes.clear();}
- dispose(){if(this.disposed)return;this.disposed=true;this.frameQueue.reset();this.pincerPresentation.dispose();this.conditionVisuals.dispose();this.siegeBoundary.dispose();this.supportSetup.dispose();this.stationMarkers.dispose();this.settlementMarks.dispose();this.flightDeckMarker.dispose();this.surveyPostMarker.dispose();this.floorChoiceMarkers.dispose();for(const room of this.rooms.values())room.dispose();this.rooms.clear();this.deckMaps.dispose();this.remains.dispose();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.corpseIds?.clear();for(const model of this.actors.values())this.actorPool.release(model);this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;this.clearPools();this.practicalPools?.dispose();this.arena?.dispose();this.title?.dispose();this.backdrop?.dispose();this.atmosphere.dispose();this.lighting.dispose();this.contacts.dispose();this.afflictions.dispose();this.actorPool.dispose();this.healthBars.dispose();this.pickupInstances?.dispose();this.buildSignature?.dispose();this.playerBeacon?.dispose();this.effects.dispose();this.interimAbilities.dispose();for(const model of [this.player,this.menuMarine,this.menuAlien])if(model){model.stop?.();disposeModel(model.root);}if(this.bulletMesh.geometry){this.bulletMesh.geometry.dispose();(this.bulletMesh.material as T.Material).dispose();}for(const object of this.warning.children)if(object instanceof T.Mesh){object.geometry.dispose();(object.material as T.Material).dispose();}this.canvas.removeEventListener('webglcontextlost',this.loseGraphics);this.canvas.removeEventListener('webglcontextrestored',this.restoreGraphics);this.motionQuery?.removeEventListener('change',this.motionChanged);this.reflection.dispose();this.post.dispose();this.materialWarmup?.dispose();this.contextResources?.invalidate();this.renderer.dispose();this.surfaces.dispose();}
+ dispose(){if(this.disposed)return;this.disposed=true;this.bodyImpacts.dispose();for(const room of this.rooms.values())room.physics.onContact=undefined;this.frameQueue.reset();this.pincerPresentation.dispose();this.conditionVisuals.dispose();this.siegeBoundary.dispose();this.supportSetup.dispose();this.stationMarkers.dispose();this.settlementMarks.dispose();this.flightDeckMarker.dispose();this.surveyPostMarker.dispose();this.floorChoiceMarkers.dispose();for(const room of this.rooms.values())room.dispose();this.rooms.clear();this.deckMaps.dispose();this.remains.dispose();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.corpseIds?.clear();for(const model of this.actors.values())this.actorPool.release(model);this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;this.clearPools();this.practicalPools?.dispose();this.arena?.dispose();this.title?.dispose();this.backdrop?.dispose();this.atmosphere.dispose();this.lighting.dispose();this.contacts.dispose();this.afflictions.dispose();this.actorPool.dispose();this.healthBars.dispose();this.pickupInstances?.dispose();this.buildSignature?.dispose();this.playerBeacon?.dispose();this.effects.dispose();this.interimAbilities.dispose();for(const model of [this.player,this.menuMarine,this.menuAlien])if(model){model.stop?.();disposeModel(model.root);}if(this.bulletMesh.geometry){this.bulletMesh.geometry.dispose();(this.bulletMesh.material as T.Material).dispose();}for(const object of this.warning.children)if(object instanceof T.Mesh){object.geometry.dispose();(object.material as T.Material).dispose();}this.canvas.removeEventListener('webglcontextlost',this.loseGraphics);this.canvas.removeEventListener('webglcontextrestored',this.restoreGraphics);this.motionQuery?.removeEventListener('change',this.motionChanged);this.reflection.dispose();this.post.dispose();this.materialWarmup?.dispose();this.contextResources?.invalidate();this.renderer.dispose();this.surfaces.dispose();}
 }

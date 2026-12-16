@@ -14,17 +14,14 @@ function reactionLayer(clip: T.AnimationClip): T.AnimationClip {
     if (!layer) {
         layer = clip.clone();
         layer.name += '-reaction';
-        const rifle = clip.name.startsWith('m10-hit-rifle-');
         const extras = (clip as T.AnimationClip & { userData?: { m10Additive?: boolean } }).userData;
         // Only the brood facade calls this helper. The marine graph binds its
         // own masked layers. Keep the paired pivot and compensation channels
         // on opted-in brood hits, leaving the legacy filter for older takes.
-        const movingHit = clip.name.endsWith('-moving');
         const keepContactDeltas = clip.name.startsWith('m10-hit-') && extras?.m10Additive === true;
         layer.tracks = layer.tracks.filter(track =>
-            (track.name.endsWith('.quaternion') && (!/^(?:ik|eye|antenna|finger|tongue)/i.test(track.name) || (movingHit && /^antenna/i.test(track.name))))
-            || (keepContactDeltas && /\.(?:position|scale)$/.test(track.name))
-            || (rifle && /^(?:chest|torso|body|bum|head|leg[0-5]_upper|arm_up[RL]|hand[RL]|upper_arm[RL])\.position$/.test(track.name)));
+            (track.name.endsWith('.quaternion') && !/^(?:ik|eye|antenna|finger|tongue)/i.test(track.name))
+            || (keepContactDeltas && /\.(?:position|scale)$/.test(track.name)));
         T.AnimationUtils.makeClipAdditive(layer, 0, clip, 60);
         reactionLayers.set(clip, layer);
     }
@@ -129,7 +126,7 @@ export class AuthoredMotionPlayer {
                 const extras = (clip as T.AnimationClip & { userData?: { m10ImpactSeconds?: number } }).userData;
                 if (extras?.m10ImpactSeconds !== undefined)
                     this.markers.set(clip.name, extras.m10ImpactSeconds / clip.duration);
-                if (localMatrixRoot && (clip.name.startsWith('m10-hit-') || clip.name.startsWith('m10-overdrive-') || clip.name === 'm10-stagger')) {
+                if (localMatrixRoot && (/^m10-hit-.*-step$/.test(clip.name) || clip.name.startsWith('m10-overdrive-') || clip.name === 'm10-stagger')) {
                     const layer = reactionLayer(clip);
                     prepared.push(layer);
                     this.overlays.set(clip.name, layer.name);

@@ -2,12 +2,11 @@ import * as T from 'three';
 import type { PlayOptions } from './AnimGraph';
 import type { MarineMotion } from './MarineMotion';
 import type { DeathCue } from '../DeathRagdolls';
-import { AuthoredMotionPlayer, DEATHS, DIRECTIONS, directionIndex } from './AuthoredMotion';
+import { AuthoredMotionPlayer, DEATHS, directionIndex } from './AuthoredMotion';
 const RUNS = Array.from({ length: 8 }, (_, i) => `m10-run-${i * 45}`);
 const STARTS = Array.from({ length: 8 }, (_, i) => `m10-start-${i * 45}`);
 const STOPS = Array.from({ length: 8 }, (_, i) => `m10-stop-${i * 45}`);
 const REVERSALS = Array.from({ length: 8 }, (_, i) => `m10-reversal-${i * 45}`);
-const MARINE_HITS = ['', 'light-', 'heavy-', 'rifle-'].flatMap(kind => DIRECTIONS.map(side => `m10-hit-${kind}${side}`));
 const MARINE_DEATHS = ['m10-death', 'm10-death-right', 'm10-death-back', 'm10-death-left'];
 const CASTS: Record<string, string> = Object.fromEntries([
     'ram', 'seismic-slam', 'bulwark', 'railbreaker',
@@ -55,17 +54,13 @@ export class AuthoredMarineMotion {
     private readonly grip;
     private readonly upper;
     private readonly fire;
-    private readonly hitLayer;
     private readonly run: PlayOptions = { loop: true, mode: 'crossfade', blend: .1, rate: 0 };
     private readonly oneShot: PlayOptions = { blend: .1 };
     private previous: number | undefined;
     private gait = 0;
-    private hitAge = 10;
-    private hitStrength = 0;
     private hitDirection = 0;
     private fireAge = 10;
     barrelKick = 0;
-    private heavyHit = false;
     private impactEntry = false;
     private recoil = 0;
     private switchAge = 10;
@@ -74,7 +69,6 @@ export class AuthoredMarineMotion {
     aimWeight = 1;
     aimCant = 0;
     foreEnd = 0;
-    private readonly hitOptions: PlayOptions = { weight: 0, mode: 'snap' };
     private readonly fireOptions: PlayOptions = { mode: 'snap' };
     private readonly impactOptions: PlayOptions = { mode: 'snap' };
     private readonly idleOptions: PlayOptions = { loop: true, mode: 'inertial', blend: .16 };
@@ -96,26 +90,18 @@ export class AuthoredMarineMotion {
     constructor(readonly player: AuthoredMotionPlayer, private readonly motion: MarineMotion) {
         this.graph = player.graph;
         const upper = this.graph.mask('spine');
-        const hit = upper;
         this.grip = this.graph.layer('grip')!;
         this.upper = this.graph.addLayer('marine-action', { mask: upper, fadeIn: .10, fadeOut: .13 });
         this.fire = this.graph.addLayer('marine-fire', { mode: 'additive', mask: upper, fadeIn: .025, fastAttack: true, fadeOut: .1 });
-        this.hitLayer = this.graph.addLayer('marine-hit', { mode: 'additive', mask: hit, fadeIn: .030, fastAttack: true, fadeOut: .12 });
         for (const name of ['m10-reload', 'm10-switch', ...Object.keys(FIRES).map(id => 'm10-reload-' + id), 'm10-reload-mag', 'm10-reload-shells', 'm10-reload-tube']) this.upper.prepare(name);
         for (const name of Object.values(FIRES)) this.fire.prepare(name);
-        for (const name of MARINE_HITS) this.hitLayer.prepare(name);
     }
     setOptions(strength: number, reduced: boolean): void {
         this.feedback = clamp(strength, 0, 1) * (reduced ? .3 : 1);
     }
-    hit(strength: number, direction: number, heavy?: boolean): void {
-        const heavyReceipt = heavy ?? strength >= .85;
-        if (strength > 0 && (this.hitAge >= .12 || (heavyReceipt && !this.heavyHit))) {
-            this.heavyHit = heavyReceipt;
-            this.hitStrength = clamp(strength, 0, 1) * (this.heavyHit ? 1 : Math.min(1, this.hitAge / .2));
-            this.hitAge = 0;
-            this.hitDirection = direction;
-        }
+    /** The springs own the reaction. Only a death still reads its side. */
+    hit(strength: number, direction: number): void {
+        if (strength > 0) this.hitDirection = direction;
     }
     private extras(name: string): Extras | undefined { return this.graph.extras<Extras>(name); }
     private choose(...names: string[]): string { return names.find(name => this.graph.has(name)) ?? ''; }
@@ -126,7 +112,6 @@ export class AuthoredMarineMotion {
         const dt = initial ? 0 : clamp(time - previous, 0, .05);
         this.previous = time;
         this.aim = aim;
-        this.hitAge += dt;
         this.fireAge += dt;
         this.switchAge += dt;
         if (!this.weapon || time === 0) this.displayWeapon = weapon;
@@ -201,26 +186,13 @@ export class AuthoredMarineMotion {
             if (phase > 0) this.upper.play(layer, phase);
             else if (!casting) this.grip.play('m10-ready-' + this.displayWeapon + '-grip', 0);
         }
-        const side = DIRECTIONS[directionIndex(this.hitDirection, aim)];
-        const hitName = this.choose(
-            this.heavyHit ? `m10-hit-heavy-${side}` : weapon === 'rifle' && this.hitStrength >= .4 ? `m10-hit-rifle-${side}` : `m10-hit-light-${side}`,
-            `m10-hit-light-${side}`, `m10-hit-${side}`, 'm10-hit-front');
-        const hitDuration = this.graph.duration(hitName);
-        if (this.hitAge < hitDuration) {
-            this.hitOptions.weight = this.hitStrength * this.feedback;
-            this.hitLayer.play(hitName, this.hitAge / hitDuration, this.hitOptions);
-        }
         const meta = this.extras(layer);
         const fireFrame = 60 * this.fireAge;
         const pump = weapon === 'shotgun' && !casting && phase === 0
             ? -.09 * smooth(fireFrame, 16, 24) * (1 - smooth(fireFrame, 25, 32)) : 0;
         this.foreEnd = curve(meta?.m10ForeEnd, seconds, pump);
-        const hitMeta = this.hitAge < hitDuration ? this.extras(hitName) : undefined;
-        const hitWeight = this.hitStrength * this.feedback * smooth(this.hitAge, 0, .030);
-        const hitAim = curve(hitMeta?.m10AimWeight, this.hitAge, 1);
-        const hitGrip = curve(hitMeta?.m10SupportIk, this.hitAge, 1);
-        const constraint = curve(meta?.m10AimWeight, seconds, casting || phase > 0 ? 0 : 1) * T.MathUtils.lerp(1, hitAim, hitWeight);
-        let grip = curve(meta?.m10SupportIk, seconds, casting || phase > 0 ? 0 : 1) * T.MathUtils.lerp(1, hitGrip, hitWeight);
+        const constraint = curve(meta?.m10AimWeight, seconds, casting || phase > 0 ? 0 : 1);
+        let grip = curve(meta?.m10SupportIk, seconds, casting || phase > 0 ? 0 : 1);
         const magIn = phase > 0 && reload > 0 && (weapon === 'rifle' || weapon === 'plasma')
             ? meta?.m10Events?.magIn : undefined;
         const seat = magIn === undefined ? 0 : 1 - smooth(Math.abs(seconds - magIn), .025, .09);
@@ -229,7 +201,7 @@ export class AuthoredMarineMotion {
         this.motion.magSeatWeight = initial ? seat : T.MathUtils.damp(this.motion.magSeatWeight, seat, 30, dt);
         grip = Math.max(grip, .6 * seat);
         const blend = initial ? 1 : 1 - Math.exp(-24 * dt);
-        this.aimCant = T.MathUtils.lerp(this.aimCant, curve(meta?.m10Cant, seconds, 0) + hitWeight * curve(hitMeta?.m10Cant, this.hitAge, 0), blend);
+        this.aimCant = T.MathUtils.lerp(this.aimCant, curve(meta?.m10Cant, seconds, 0), blend);
         this.aimWeight = T.MathUtils.lerp(this.aimWeight, clamp(constraint, 0, 1), blend);
         this.motion.supportWeight = T.MathUtils.lerp(this.motion.supportWeight, clamp(grip, 0, 1), blend);
         this.motion.authoredCasting = casting;
@@ -356,12 +328,11 @@ export class AuthoredMarineMotion {
         this.previous = this.idleAim = undefined;
         this.gait = this.lowerYaw = this.recoil = this.turnAngle = 0;
         this.idleSeconds = this.travelHeading = this.lane = this.foreEnd = 0;
-        this.hitAge = this.fireAge = this.switchAge = this.transitionAge = 10;
+        this.fireAge = this.switchAge = this.transitionAge = 10;
         this.cancelCast();
         this.weapon = this.displayWeapon = this.transition = '';
         this.wasMoving = false;
         this.aimWeight = 1;
         this.aimCant = this.barrelKick = 0;
-        this.heavyHit = false;
     }
 }
