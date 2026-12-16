@@ -21,6 +21,13 @@ The fix is ownership. **One map, one author, one scene.** A rebuilt map does not
 
 The plot is fixed: a mercenary is woken by the ship's AI, warns New Earth, learns the AI lied about rescue, and destroys the ship with living passengers aboard. The aliens are intelligent and act as one mind. They want the ship to arrive.
 
+Facts every map must respect:
+
+- **No sleeping passenger dies before the ending.** The brood keeps them alive, because New Earth only opens its approach to a ship that can prove it carries living people. The player is the first to make that number fall.
+- **The small crew on watch was awake, and is gone.** Passengers and their families slept through everything.
+- **The brood travels in human ships.** It reached this one in a freight pod from another liner that still reports all is well.
+- **The ship is close to arrival**, a matter of days.
+
 Each map tells **one incident** from that plot. Write it as three sentences before modelling anything:
 
 - **Before:** what people did here on an ordinary day.
@@ -41,11 +48,13 @@ Rules:
 - It must work muted, with every story line skipped.
 - Every object has an owner and a reason to be where it is. If you cannot say who put it there, delete it.
 - No gore for its own sake and no corpses as set dressing without a story reason.
+- Keep names, numbers and other readable text out of models and textures. The names of the ship and its AI, and the passenger count, may still change. Put text on separate small surfaces that read from one place in the map's render file. The scene must make sense without it.
+- An optional story mode will add one object to use or look at in each map. Leave clear floor in front of the object the brief names, and don't build the interaction.
 
 Three motifs run through the ship. Use them sparingly and keep each one consistent:
 
 - **The AI's eye.** A small camera with an amber lamp, always somewhere you can see it. It watches you in maps 1–13. In map 14 the last one is torn out, and there are none after that.
-- **Crew tape.** Someone from the crew marked the way with strips of white tape and short handwritten notes. The marks grow less hopeful as you descend.
+- **Crew tape.** An engineer went ahead of you and marked the way with strips of white tape and short handwritten notes, from map 11 to the control desk in map 19, where they end. The marks grow less hopeful as you descend. In maps 1–10 other crew members leave a single trace each, never a trail.
 - **Brood sutures.** Alien work is neat. Cuts are clean, seams are stitched with resin, and useful parts are sorted. It gets more confident with every deck.
 
 ## 3. Level design
@@ -58,7 +67,7 @@ Three motifs run through the ship. Use them sparingly and keep each one consiste
 
 **Circulation.**
 
-- At least two loops, so you can always keep moving. Only map 10 may be a holdout.
+- At least two loops, so you can always keep moving. Only map 10 may be planned as a holdout, with one central stage. Maps 12, 16 and 20 also contain hold fights, which take place around the exit, so give their exits real fighting space.
 - Main routes at least 200 units wide, side routes at least 140. The marine's radius is 28 and the Warden needs far more: use `shipPlanChecks.ts`.
 - No dead end without a reason to enter it, and no pocket where enemies get stuck.
 - Keep one open area with a clear radius of at least 144 around `arena`.
@@ -178,16 +187,16 @@ A lead who finds a better exit may take it with the director's agreement. The ne
 
 ### Act 1 · They were asleep
 
-**1. Awakening bay** — *The last pod that answered.*
-The AI tried to wake others first. A release gantry brought pods up one by one, and the opened cradles ahead of yours failed. Yours is the last one hanging open and steaming.
-Landmark: the release gantry over its pod well. Plan: a tight thaw lane that opens into a hall looping around the well. Thesis: room to learn the dodge. Light: frozen blue, with one warm work lamp at the exit, left by someone who got out.
+**1. Awakening bay** — *The only pod that was woken.*
+A doctor hoisted one pod by hand, yours, because you can fight. Then the gantry lost power. The cradles stand ready and unused, and the pods in the well below are still asleep and alive.
+Landmark: the release gantry over its pod well. Plan: a tight thaw lane that opens into a hall looping around the well. Thesis: room to learn the dodge. Light: frozen blue, with one warm work lamp at the exit, left by the doctor.
 
 **2. Passenger vault** — *They are all still alive.*
-Hundreds of occupied pods continue below the floor and out of sight. One section was emptied by the brood, cleanly, with the clamps undone in the right order.
+Hundreds of occupied pods continue below the floor and out of sight. The brood touched none of them. It took only an empty spare rack, with the clamps undone in the right order, to learn how they work. Map 15 shows why.
 Landmark: a pod wall dropping into a lit chasm. Plan: a long nave split by the chasm, with bridges. Thesis: lanes and crossings. Light: a thousand small life lights, and one dark gap.
 
 **3. Residential gallery** — *Packed for tomorrow.*
-The caretaker crew and their families lived here and expected to arrive this week. Luggage queues at a door that never opened. The attack came through the cabin walls, not the corridor.
+The crew on watch lived here and had set out the passengers' luggage for arrival. It still queues at a door that never opened. The attack came through the cabin walls, not the corridor.
 Landmark: the luggage queue at the sealed arrival door. Plan: a crooked street with cabins joined by holes cut through their walls. Thesis: doorways, and flanks through walls. Light: warm cabin lamps against a dead corridor.
 
 **4. Communal atrium** — *WELCOME TO NEW EARTH.*
@@ -209,11 +218,11 @@ Houses, a school, seed stock and a rover for New Earth. The brood has opened the
 Landmark: the rover hanging from the crane. Plan: a canyon of stacked containers, some cut through. Thesis: blind corners and shortcuts. Light: sodium lamps down narrow streets.
 
 **8. Breached loading bay** — *They did not break in. They docked.*
-An alien organ is sealed to the outer door like a graft. The hull never lost pressure.
-Landmark: the docked organ, with stars around it. Plan: a crescent around the graft. Thesis: fight on the outside of a curve with no safe back. Light: starlight, dock red, violet.
+A freight pod from another human liner sits in the outer door, sewn to our hull with resin. The hull never lost pressure. The brood came in one of our own ships.
+Landmark: the grafted pod, with stars around it. Plan: a crescent around the graft. Thesis: fight on the outside of a curve with no safe back. Light: starlight, dock red, violet.
 
 **9. Relay racks** — *They cut only our voice.*
-Navigation racks run untouched. Communications was severed with one clean cut, and a technician's splice is half finished.
+Navigation racks run untouched. Communications was severed with one clean cut, and a technician's splice is half finished. One small transponder was left running, telling New Earth that all is well.
 Landmark: the cut trunk cable. Plan: dense aisles with gaps you can shoot through. Thesis: narrow lanes and partial sight. Light: living racks against dead ones.
 
 **10. Transmission chamber** — *Point it home.*
@@ -249,16 +258,16 @@ The crew tram never reached its stop. The Matron nests in what it became.
 Landmark: the swallowed tram. Plan: rounded chambers with no straight wall. Thesis: clear the brood before it closes round you. Light: living light, pulsing slowly together.
 
 **17. Shielding gate** — *The engineers' last line.*
-They tried to close the gate from this side and jammed it open with a loader when they ran out of people. Nothing past it is damaged. The brood wants the reactor to work.
+The engineer wedged the closing gate with a loader, so that the officer carrying the second reactor key could still get through. Nobody came. Nothing past it is damaged. The brood wants the reactor to work.
 Landmark: the half-closed gate on the loader's forks. Plan: lopsided defences that squeeze through the gate. Thesis: push through a bottleneck both ways. Light: violet field light through the gap.
 
 **18. Containment annulus** — *Walk around what will kill them.*
 Untouched and very clean. The passenger count is still on the wall, and it has not changed.
 Landmark: the core seen through the shield ring. Plan: a true ring. Thesis: always two directions, never a corner. Light: slow pulses from the center.
 
-**19. Manual-control chamber** — *One chair, one key.*
-Someone from the crew got this far and could not do it. The tape ends here.
-Landmark: the control seat under its open cover. Plan: the smallest map, quiet and off-center. Thesis: an intimate fight, then silence and a choice. Light: one lamp on the seat.
+**19. Manual-control chamber** — *Two keys. One is already turned.*
+The desk needs two people, so that no single person or machine can do this alone. The engineer got here, turned the first key and waited. The tape ends at the empty second slot.
+Landmark: the control desk and its one chair, under an open cover. Plan: the smallest map, quiet and off-center. Thesis: an intimate fight, then silence and a choice. Light: one lamp on the seat.
 
 **20. Overload floor** — *Everything is light.*
 You did it.
