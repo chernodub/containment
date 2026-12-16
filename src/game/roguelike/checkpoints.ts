@@ -141,6 +141,8 @@ export type ProtocolCheckpoint = RunCheckpoint & Readonly<{
   retiredCards?:readonly StationCardId[];
   /** That free reroll, while the reroll store is full. It is added as soon as one is spent. */
   rerollOwed?:true;
+  /** Unfinished Story Mode boundary interaction so Continue resumes the opening or post-clear prompt instead of skipping it. */
+  storyPendingBeat?:'opening'|'post-clear';
 }>;
 
 function exactRecord(value: unknown, keys: readonly string[]): value is Record<string, unknown> {
@@ -213,7 +215,7 @@ const legacyThermalCoreOrders = (() => {
 
 function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const optional = ['abilities','stats','difficulty','pendingRigDrill','repairDecision','protocolTriggers','lastProtocolOutcomes','heldSpread','wagerCatalog','paymentHistory','unreadLessons','repeatReturnFit','repeatCore','repeatRecipe','retiredCards','rerollOwed'].filter(key=>Object.hasOwn(value,key));
+  const optional = ['abilities','stats','difficulty','pendingRigDrill','repairDecision','protocolTriggers','lastProtocolOutcomes','heldSpread','wagerCatalog','paymentHistory','unreadLessons','repeatReturnFit','repeatCore','repeatRecipe','retiredCards','rerollOwed','storyPendingBeat'].filter(key=>Object.hasOwn(value,key));
   if (!exactRecord(value, ['version', 'savedAt', 'run', 'build', 'resources', ...optional]) || !isValidCheckpointExtensions(value) ||
     value.version !== 1 || !boundedNumber(value.savedAt, 0, Number.MAX_SAFE_INTEGER, true) ||
     !validRun(value.run) ||
@@ -245,7 +247,12 @@ function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
       node.depth<resolved && node.reward==='upgrade' && weaponCacheAt(node.depth) && run.completedNodeIds.includes(node.id));
     if (cards.length>slots.length) return false;
   }
-  const {paymentHistory,unreadLessons,repeatReturnFit}=value as ProtocolCheckpoint;
+  const {paymentHistory,unreadLessons,repeatReturnFit,storyPendingBeat}=value as ProtocolCheckpoint;
+  if (Object.hasOwn(value,'storyPendingBeat')) {
+    if (!run.storyMode || (storyPendingBeat !== 'opening' && storyPendingBeat !== 'post-clear')) return false;
+    if (storyPendingBeat === 'opening' && run.phase !== 'starting-boon') return false;
+    if (storyPendingBeat === 'post-clear' && run.phase !== 'reward' && run.phase !== 'route') return false;
+  }
   if (Object.hasOwn(value,'paymentHistory')) {
     if (!paymentHistory || !exactRecord(paymentHistory,Object.keys(paymentHistory)) ||
         Object.entries(paymentHistory).some(([id,fit])=>typeof fit!=='string'||paymentSignature(build,id)!==fit)) return false;

@@ -6,7 +6,7 @@ import type {InfiniteSnapshot} from '../../game/infinite/types';
 import type {TemplateId} from '../../game/roguelike/types';
 import {DIVISIONS} from '../../game/roguelike/divisions';
 import {RIG_CATALOG} from '../../game/abilities/catalog';
-import {getAbilities, getInfinite, getInfiniteBest, survivalTime} from '../gameAdapter';
+import {getAbilities, getInfinite, getInfiniteBest, getStorySector, isStoryModeGame, survivalTime} from '../gameAdapter';
 import {icon} from '../icons';
 import {pauseRoomRecords} from '../storyPresentation';
 import {studioImage} from '../studioArt';
@@ -87,12 +87,13 @@ export const pauseAssists = (run: InfiniteSnapshot) => `<div class="pause-assist
 
 function storyMission(game: DepthGame): string {
   const {name} = ROOM_TEMPLATES[game.node.templateId];
+  const sector = isStoryModeGame(game) ? getStorySector(game) : undefined;
   return `<section class="pause-hero">
       ${roomBackdrop(game.node.templateId)}${marinePortrait(getAbilities(game)?.rig ?? 'breacher', 'pause-marine')}
       <div class="pause-hero-copy">
         <span class="eyebrow">Sector ${serial(game.node.depth + 1)} / ${runLength(game.expedition.run.version)}</span>
         <h3>${name}</h3>
-        <p class="pause-objective">${escapeHtml(game.storyRoom?.objective ?? '')}</p>
+        <p class="pause-objective">${escapeHtml(sector?.objective ?? game.storyRoom?.objective ?? '')}</p>
         <p>${escapeHtml(game.storyRoom ? conciseStoryStatus(game.storyStatus) : '')}</p>
       </div>
     </section>

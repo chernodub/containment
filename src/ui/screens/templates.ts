@@ -3,7 +3,9 @@ import {isLegend} from '../../game/roguelike/legends';
 import {ARSENAL,evolutions,FORMS,FUSIONS,REACTIONS} from '../../game/roguelike/evolutions';
 import {launchName} from '../headquarters/progress';
 import {pauseAssists, pauseFrame, pauseMission, type PauseTab} from './pause';
-import {getInfinite, isInfiniteGame} from '../gameAdapter';
+import {getInfinite, isInfiniteGame, isStoryModeGame} from '../gameAdapter';
+import {storyFailureStamp} from '../../game/roguelike/storyScript';
+import {deathStamp} from './storyTemplates';
 import { createBuild } from '../../game/roguelike/builds';
 import {stationMove} from '../stations/gunnery';
 import type {BuildState} from '../../game/roguelike/types';
@@ -396,7 +398,7 @@ function keyIcon(key:string):string{
 const faceBadge=(kind:string,iconName:keyof typeof CARD_ICONS,label:string,extra='')=>`<span class="cf-badge ${extra}" data-badge="${kind}" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${CARD_ICONS[iconName]}</span>`;
 const keyChip=(keyCap:string)=>keyCap?`<span class="cf-key" aria-label="Key ${escapeHtml(keyCap)}">${escapeHtml(keyCap==='SHIFT'?'Shift':keyCap)}</span>`:'';
 
-export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord?: FieldRecord): string {
+export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord?: FieldRecord, storyComms = ''): string {
   const offers=game.rewardOffers, {build,run}=game.expedition, credits=game.combat.snapshot.credits;
   const starting=run.phase==='starting-boon', guardian=game.node.reward==='rare-upgrade', source=game.rewardSource;
   const division=source&&source!=='overclock'&&!isStationId(source)?DIVISIONS[source]:null;
@@ -556,7 +558,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
   const location=infinite?(starting?'Infinite':`Infinite · Level ${infinite.level}`):sector;
   const support=run.launch?` &nbsp; / &nbsp; Berth 13 · ${run.launch==='advance'&&!credits?'Advance spent':launchName(run.launch)}`:'';
   const context=run.bonusDraft?'Bonus pick':`${location}${offers.length?' &nbsp; / &nbsp; Choose one':''}${support}`;
-  return `<section class="panel choice-panel draft-panel cf-cache screen-enter" data-draft-id="${run.seed}-${game.node.id}-${run.draftRoll??0}-${Number(!!run.bonusDraft)}" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}"><div class="screen-heading"><div><span class="eyebrow">${context}</span><h2>${sourceName}</h2></div>${creditBalance(credits)}</div>
+  return `<section class="panel choice-panel draft-panel cf-cache screen-enter" data-draft-id="${run.seed}-${game.node.id}-${run.draftRoll??0}-${Number(!!run.bonusDraft)}" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}"><div class="screen-heading"><div><span class="eyebrow">${context}</span><h2>${sourceName}</h2></div>${storyComms}${creditBalance(credits)}</div>
     <div class="choice-grid">${offers.map(card).join('')}</div>
     <div class="cache-sheet" data-cache-sheet>${sheet}</div>
     ${!offers.length?`<div class="reward-footer"><div><h3>Cache empty</h3><p>Every upgrade from this source is installed. Salvage value: 60 CR</p></div><button id="claim" class="primary">Take salvage</button></div>`:`
@@ -641,7 +643,7 @@ function inventoryStrip(game:DepthGame) {
   </div>`;
 }
 
-export function shopScreen(game: DepthGame): string {
+export function shopScreen(game: DepthGame, storyComms = ''): string {
   const infinite=getInfinite(game);
   const run=game.expedition.run, resources=game.combat.snapshot;
   const upgrades=availableAugmentUpgrades(game.expedition.build);
@@ -776,6 +778,7 @@ export function shopScreen(game: DepthGame): string {
       </div>
     </div>
     <footer class="requisition-footer">
+      ${storyComms}
       <button id="claim" class="${pairRow?'secondary':'primary'}" ${pairRow?'disabled':''}>
         ${pairRow?'Choose one to continue':chosen?`Leave with ${escapeHtml(MUTATION_CATALOG[chosen].name)} ${augmentTarget(MUTATION_CATALOG[chosen],kit)}`:allocation?'Collect and leave':'Leave station'} ${pairRow?'':arrow()}
       </button>
@@ -1068,7 +1071,7 @@ export function pauseScreen(game: DepthGame, active: PauseTab, settings: string,
 
 /** Destruction is only ever dispatched from the visible, explicit consent button. */
 export function destroyScreen(): string {
-  return `<section class="panel result-panel destroy-panel screen-enter">${icon('warning','destroy-emblem')}${tag('MANUAL CONTROL / OVERLOAD NOT ARMED')}<h2>Destroy the Ship?</h2><p class="panel-intro">The passengers are alive. Overload will kill them and you. New Earth has received the warning.</p><div class="destroy-divider"></div><button id="destroy-ship" class="primary">Destroy ship</button><button id="menu" class="secondary destroy-alternative">Not yet · return to title</button></section>`;
+  return `<section class="panel result-panel destroy-panel screen-enter" data-reward-step="destroy">${icon('warning','destroy-emblem')}${tag('MANUAL CONTROL / OVERLOAD NOT ARMED')}<h2>Destroy the Ship?</h2><p class="panel-intro">The passengers are alive. Overload will kill them and you. New Earth has received the warning.</p><div class="destroy-divider"></div><button id="destroy-ship" class="primary">Destroy ship</button><button id="menu" class="secondary destroy-alternative">Not yet · return to title</button></section>`;
 }
 
 function resultsRunRecord(game: DepthGame) {
@@ -1187,8 +1190,9 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   const goalFirst=!complete&&fieldRecord&&!game.expedition.run.recipePin?`<div class="field-record field-record-goal">${nextGoal(game,fieldRecord,fieldChange?.newLiaisons[0])}</div>`:'';
   // The ending shows a headline, the first payments as icons, the actions and one Repeat button. The rest is one disclosure.
   const folded=`${aside?.fold??''}${goalFirst}${complete?'':incomingDamageReport(game,stats,'')}${fieldRecord?fieldRecordRecap(game,fieldRecord,fieldChange,complete):''}${resultsRunRecord(game)}${padDebrief}${stationDebrief}`;
+  const failureStamp=!complete&&isStoryModeGame(game)?deathStamp(storyFailureStamp(game.node.depth,game.expedition.run.completedNodeIds.includes(game.node.id))):'';
   return `<section class="panel result-panel debrief-panel cf-ending screen-enter" data-outcome="${complete?'complete':'dead'}">${complete?completionEnding(game):`<header class="debrief-heading">${roomBackdrop(game.node.templateId)}${marinePortrait(getAbilities(game)?.rig??'breacher','debrief-marine')}<div>
-    ${tag(`Sector ${serial(game.node.depth+1)} / ${escapeHtml(ROOM_TEMPLATES[game.node.templateId].name)}`)}<h2>Expedition Lost</h2>
+    ${tag(`Sector ${serial(game.node.depth+1)} / ${escapeHtml(ROOM_TEMPLATES[game.node.templateId].name)}`)}<h2>Expedition Lost</h2>${failureStamp}
     <dl class="last-stand"><div><dt>Sectors cleared</dt><dd>${game.expedition.run.completedNodeIds.length}</dd></div>
     <div><dt>Eliminations</dt><dd>${format(stats.kills.total)}</dd></div><div><dt>Combat time</dt><dd>${time}</dd></div></dl>
     </div></header>`}${closingLine}${headquarters}${actions}${complete?aside?.face??'':''}<details class="result-details"><summary aria-keyshortcuts="I">${CARD_ICONS.more}<span class="damage-credit-summary">Details</span><kbd>I</kbd></summary>${folded}${creditList}${buildRecap(game)}<div class="result-stats hero-stats">${cell('rooms',`${game.expedition.run.completedNodeIds.length}<small>/${total(game)}</small>`,'SECTORS CLEARED')}${cell('kills',format(stats.kills.total),'HOSTILES ELIMINATED')}${cell('time',time,'COMBAT TIME')}${cell('damage',format(damage),'DAMAGE DEALT')}</div><div class="debrief-telemetry"><section class="damage-summary"><div class="telemetry-heading">${tag('DAMAGE COMPOSITION')}<span>${format(damage)} TOTAL</span></div><div class="damage-source-bar" role="img" aria-label="${Object.entries(stats.damageDealt).map(([source,value])=>`${source} ${format(value)}`).join(', ')}">${Object.entries(stats.damageDealt).filter(([,value])=>value>0).map(([source,value])=>`<i data-damage-source="${source}" style="flex:${value/damage};min-width:3%"></i>`).join('')}</div><div class="damage-source-legend">${Object.entries(stats.damageDealt).map(([source,value])=>cell(source,format(value),source.toUpperCase())).join('')}</div></section><details class="combat-ledger"><summary>Combat and economy details</summary><div class="secondary-stat-groups"><section><h3>Combat</h3><div class="result-secondary">${cell('accuracy',stats.shotsFired?`${Math.round(stats.shotsHit/stats.shotsFired*100)}%`:'—','ACCURACY')}${cell('shots',format(stats.shotsFired),'SHOTS FIRED',`${format(stats.shotsHit)} confirmed hits`)}${cell('taken',format(stats.damageTaken),'DAMAGE TAKEN',stats.selfBlastDamage?`${format(stats.selfBlastDamage)} from your own blast`:'')}${cell('multi-kill',format(stats.highestMultiKill),'BEST MULTI-KILL')}</div></section><section><h3>Abilities &amp; economy</h3><div class="result-secondary">${cell('uses',format(uses),'ABILITY USES',ABILITY_SLOTS.map(slot=>`${ABILITY_KEYS[slot]} ${stats.abilityUses[slot]}`).join(' · '))}${cell('overdrives',format(stats.overdrivesUsed),'OVERDRIVES')}${cell('credits',format(stats.creditsEarned),'CREDITS EARNED')}${cell('boons',String(game.expedition.build.mutations.length),'BOONS')}</div></section></div></details></div></details></section>`;

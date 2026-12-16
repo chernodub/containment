@@ -8,6 +8,7 @@ export const DIFFICULTIES = Object.freeze({
  veteran:Object.freeze({meleeTokens:5,rangedTokens:3,damage:1.3,rest:.68,windups:4,waves:1.5,elites:1,pickups:.3,overdrive:1,lateWaves:2.5,lateElites:1,lateOverdrive:1,lateRest:.5,lateWindups:7,lateStagger:1,lateMovement:1.1}),
 });
 export function difficultyId(value:unknown):DifficultyId{return value==='story'||value==='veteran'?value:'standard';}
+export function difficultyLabel(mode:DifficultyId):'Guided'|'Standard'|'Veteran'{return mode==='story'?'Guided':mode==='veteran'?'Veteran':'Standard';}
 
 /** Final per-contact ceilings include elite, depth and difficulty scaling. */
 export function incomingDamageLimit(mode:DifficultyId,family:string):number {
