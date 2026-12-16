@@ -1,5 +1,7 @@
 import {GRAPHICS_OPTION_LABELS} from '../render/graphicsOptions';
 import type {AudioPreferences} from '../game/audio/preferences';
+import {isFullscreenActive, isFullscreenSupported} from './fullscreen';
+import {icon} from './icons';
 import type {UiPreferences} from './settings';
 import {graphicsChoices} from './settings';
 import './styles/settings.css';
@@ -71,9 +73,15 @@ export function renderSettings({state, sound, reducedMotion}: {state: UiPreferen
     pill('masteryHints', 'Mastery hints', state.masteryHints !== false, 'Show each rig’s combat prompt again.'),
   ].join('');
   const group=(label:string,rows:string)=>`<fieldset class="settings-group"><legend>${label}</legend>${rows}</fieldset>`;
+  const fullscreenActive = isFullscreenActive();
+  const fullscreenSupported = isFullscreenSupported();
+  const fullscreenAction = fullscreenActive ? 'Exit fullscreen' : 'Enter fullscreen';
+  const fullscreenLabel = fullscreenActive ? 'Exit fullscreen' : 'Fullscreen';
+  const fullscreenHint = fullscreenSupported ? `${fullscreenAction} (F11 or Alt+Enter)` : 'Fullscreen is unavailable in this browser';
   return `<div class="system-settings" data-ui-settings>
     <div class="settings-primary-grid">
       <div class="settings-field"><label for="quality">Graphics quality</label><select id="quality" data-setting="tier" title="High adds visual detail. Low favors speed. Resets advanced graphics."><option value="high"${state.tier === 'high' ? ' selected' : ''}>High</option><option value="low"${state.tier === 'low' ? ' selected' : ''}>Low</option></select></div>
+      <div class="settings-field"><label for="fullscreen">Display</label><button id="fullscreen" type="button" class="secondary settings-fullscreen" data-fullscreen-toggle aria-pressed="${fullscreenActive}" aria-label="${fullscreenAction}" title="${fullscreenHint}"${fullscreenSupported ? '' : ' disabled'}>${icon(fullscreenActive ? 'exit-fullscreen' : 'fullscreen')}<span data-fullscreen-label>${fullscreenLabel}</span></button></div>
       <div class="settings-field"><label for="master-volume">Master volume</label><div class="settings-range">${slider('master', 'Master volume', sound.master, {id: 'master-volume'})}<button id="sound" type="button" class="secondary settings-mute" aria-label="Mute sound" aria-pressed="${sound.muted}">${sound.muted ? 'Unmute' : 'Mute'}</button></div></div>
       <div class="settings-field"><label for="${idFor('music')}">Music</label><div class="settings-range">${slider('music', 'Music', state.music)}</div></div>
       <div class="settings-field"><label for="${idFor('effects')}">Sound effects</label><div class="settings-range">${slider('effects', 'Sound effects', state.effects)}</div></div>

@@ -7,6 +7,7 @@ import type {TemplateId} from '../../game/roguelike/types';
 import {DIVISIONS} from '../../game/roguelike/divisions';
 import {RIG_CATALOG} from '../../game/abilities/catalog';
 import {getAbilities, getInfinite, getInfiniteBest, survivalTime} from '../gameAdapter';
+import {isFullscreenActive, isFullscreenSupported} from '../fullscreen';
 import {icon} from '../icons';
 import {pauseRoomRecords} from '../storyPresentation';
 import {studioImage} from '../studioArt';
@@ -112,8 +113,12 @@ export function pauseFrame(game: DepthGame, active: PauseTab, panel: string, gra
     : `Sector ${serial(game.node.depth + 1)} / ${runLength(game.expedition.run.version)} <span>${ROOM_TEMPLATES[game.node.templateId].name}</span>`;
   const note = run ? 'Leaving ends this run. Your expedition checkpoint stays safe.'
     : game.checkpointWarning || (game.checkpointNote.startsWith('Checkpoint saved') ? 'Checkpoint saved · leaving resumes last room boundary' : 'No checkpoint yet · clear this room to save');
+  const fullscreenActive = isFullscreenActive();
+  const fullscreenSupported = isFullscreenSupported();
+  const fullscreenAction = fullscreenActive ? 'Exit fullscreen' : 'Enter fullscreen';
+  const fullscreenHint = fullscreenSupported ? `${fullscreenAction} (F11 or Alt+Enter)` : 'Fullscreen is unavailable in this browser';
   return `<section class="panel pause-panel screen-enter">
-    <div class="screen-heading"><h2>${graphicsLost ? 'Restoring graphics…' : 'Paused'}</h2><span class="pause-location">${location}</span></div>
+    <div class="screen-heading"><h2>${graphicsLost ? 'Restoring graphics…' : 'Paused'}</h2><div class="pause-heading-meta"><span class="pause-location">${location}</span><button id="pause-fullscreen" type="button" class="icon-button pause-fullscreen" data-fullscreen-toggle aria-pressed="${fullscreenActive}" aria-label="${fullscreenAction}" title="${fullscreenHint}"${fullscreenSupported ? '' : ' disabled'}>${icon(fullscreenActive ? 'exit-fullscreen' : 'fullscreen')}</button></div></div>
     <div class="pause-nav"><div class="pause-tabs" role="tablist" aria-label="Pause menu">${TABS.map(([tab, label, mark]) =>
       `<button id="tab-${tab}" role="tab" data-tab="${tab}" data-pause-tab="${tab}" aria-selected="${active === tab}" aria-controls="pause-tabpanel" tabindex="${active === tab ? '0' : '-1'}">${icon(mark)}${label}</button>`).join('')}</div>
       <span class="pause-nav-hint" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd> Switch tabs</span></div>
