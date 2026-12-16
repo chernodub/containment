@@ -4,6 +4,10 @@ Pod space: origin at the centre of the body, +Y toward the sleeper's head, +Z ou
 opening, X across. The body is 2.9 long and 1.36 wide. Its back is at Z -0.45 and the rim
 of the opening at Z +0.22.
 
+The open pod has to be the first thing the eye finds: a pale flange, inside it an unbroken ring of
+light, inside that a dark hollow the shape of the person who just left. So the hollow only ever
+curves away from the viewer, and next to nothing crosses the ring.
+
 Nearly everything is made of rings: the pod's outline as seen from the front, drawn again and
 again at different heights and distances from the edge, then skinned. So shell, seal, liner and
 lid always fit each other.
@@ -22,20 +26,25 @@ from kit import shapes, surface
 from kit.shapes import EDGE, MAIN, Face, along, circle, fasteners, lathe, outline, rect, round_bar
 
 CENTRE, TILT = (16.56, -14.60, 1.55), 36
-OPEN = 115                       # degrees the lid has swung
+OPEN = 112                       # degrees the lid has swung
 HINGE = (-0.77, 0.02)            # x, z of the hinge line
 BANDS = (-0.04, -0.74)           # y of the clamp bands, and of the hinges
 BAND_W = 0.11
 PIN_Y, PIN_Z = 0.55, -0.05
-COUPLINGS = [(-.27, -1.22), (.13, -1.30)]  # x, y of the hose couplings at the foot
-HOSE_OUT = (-.45, -.88, -.1)
+LAMP_Y = 0.24
+COUPLINGS = [(-.22, -1.24, -.25), (.17, -1.27, -.23)]  # where the hoses screw into the foot
+HOSE_OUT = [(-.50, -.74, -.50), (-.36, -.78, -.54)]     # the way each coupling points
+HOSE_ENDS = [(16.2, -15.9, -.6), (16.9, -15.9, -.6)]   # in the map: where the well's own pipes end
 
 # Right half of the outline from the crown of the head down to the foot, and the hollow the
 # body lies in. Point n of one faces point n of the other.
 SHELL = [(0, 1.45), (.26, 1.40), (.48, 1.25), (.63, 1.03), (.68, .77), (.665, .50), (.615, .22),
          (.575, -.08), (.57, -.38), (.575, -.65), (.545, -.93), (.44, -1.19), (.25, -1.38), (0, -1.45)]
-BODY = [(0, 1.21), (.12, 1.175), (.19, 1.07), (.19, .93), (.155, .80), (.37, .65), (.445, .42), (.415, .12),
-        (.36, -.18), (.335, -.48), (.295, -.78), (.245, -1.0), (.14, -1.14), (0, -1.18)]
+BODY = [(0, 1.17), (.125, 1.135), (.195, 1.03), (.20, .90), (.175, .775), (.315, .64), (.375, .42), (.335, .12),
+        (.285, -.18), (.265, -.48), (.235, -.78), (.20, -.97), (.12, -1.10), (0, -1.14)]
+# How deep that hollow is along the body: (y, z). Shallow under the neck, so the head has its own cup.
+DEPTH = [(-1.14, -.22), (-.95, -.26), (-.60, -.23), (-.28, -.27), (.05, -.21), (.42, -.25), (.62, -.20), (.78, -.07), (.95, -.23), (1.17, -.20)]
+CREASES = (.20, -.42)            # y where the upholstery folds when someone sits up
 
 
 # ------------------------------------------------------------------ rings and skins
@@ -80,11 +89,12 @@ class Outlines:
         return np.column_stack([self._inward(self.body, inset), np.full(self.n, z)])
 
 
-def skin(rings, kinds=None, groups=None, loop=False, soft_caps=False):
+def skin(rings, kinds=None, groups=None, loop=False, soft_caps=False, zipped=False):
     """Closed body through matching rings, from its underside outward and up to its top.
 
     `groups` numbers each band; neighbours with the same number are shaded as one curve.
-    `loop` joins the last ring to the first, for seals.
+    `loop` joins the last ring to the first, for seals. `zipped` closes the top by joining left to
+    right across the middle, for a top that isn't flat.
     """
     b = shapes._Builder()
     ids = [b.ring(r) for r in rings]
@@ -96,7 +106,13 @@ def skin(rings, kinds=None, groups=None, loop=False, soft_caps=False):
     if not loop:
         smooth = (groups[0] * 10000 + 1, groups[-1] * 10000 + 1) if soft_caps else (0, 0)
         b.faces.append(Face([ids[0][::-1]], MAIN, smooth[0]))
-        b.faces.append(Face([list(ids[-1])], MAIN, smooth[1]))
+        if zipped:
+            r, n = ids[-1], len(ids[-1])
+            cells = [[r[i], r[i + 1], r[n - i - 1], r[(n - i) % n]] for i in range(n // 2)]
+            for c in cells:
+                b.faces.append(Face([list(dict.fromkeys(c))], MAIN, groups[-1] * 10000 + 1))
+        else:
+            b.faces.append(Face([list(ids[-1])], MAIN, smooth[1]))
     return b.shape()
 
 
@@ -115,20 +131,6 @@ class Surface:
                 raise ValueError(f"Nothing under {x:.2f}, {y:.2f}")
             out.append(hit.z + off * self.side)
         return np.array(out)
-
-
-def cushion(base, o, height, crown=0.02, soft=0.035):
-    """Upholstered pad lying on a `Surface`: round shoulders and a slightly full middle."""
-    o = outline(o)
-    mid = o.pts.mean(0)
-    pull = lambda k: mid + (o.pts - mid) * k
-    rings = []
-    for p, h in ((o.pts, -0.03), (o.pts, height * 0.55), (o.inset(soft * 0.35).pts, height * 0.88),
-                 (o.inset(soft).pts, height), (mid + (o.inset(soft).pts - mid) * 0.5, height + crown)):
-        rings.append(np.column_stack([p, base.z(p, h)]))
-    if base.side < 0:
-        rings = [r[::-1] for r in rings]
-    return skin(rings, soft_caps=True)
 
 
 def ribbon(points, width=0.085, thickness=0.016, up=(0, 0, 1), per=3):
@@ -168,16 +170,16 @@ def strap_over(line, y, width, height):
     for f in b.faces[:-2]:
         if f.kind == MAIN:
             f.smooth = f.smooth % 10000 + 10000
-    s = b.shape()
-    if signed_volume(s) < 0:
-        s.faces = [Face([l[::-1] for l in f.loops], f.kind, f.smooth, f.label) for f in s.faces]
-    return s
+    return outward(b.shape())
 
 
-def signed_volume(shape):
+def outward(shape):
+    """The same body with its faces turned outward, whichever way its line was drawn."""
     t = shape.triangles()
     a, b, c = (t["verts"][t["tris"][:, i]] for i in range(3))
-    return float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum())
+    if float(np.einsum("ij,ij->i", a, np.cross(b, c)).sum()) > 0:
+        return shape
+    return shapes.Shape(shape.verts, [Face([l[::-1] for l in f.loops], f.kind, f.smooth, f.label) for f in shape.faces])
 
 
 def across(rings, y):
@@ -197,7 +199,7 @@ def shell_rings(o, fine=True):
     """Outside of the pressure shell, from the middle of the back up to the rim's collar."""
     low = [(-.45, 0, .68), (-.435, 0, .42), (-.375, 0, .21), (-.26, 0, .07), (-.10, 0, .004), (.03, .004, 0), (.12, .03, 0)]
     if not fine:
-        low = [low[i] for i in (1, 3, 4, 6)]
+        low = [low[i] for i in (1, 3, 6)]
     return [o.ring(z, d, t) for z, d, t in low]
 
 
@@ -212,7 +214,7 @@ def lid_rings(o, fine=True):
 def band_line(rings, y, lid=False):
     right = across(rings, y)
     left = [(-x, z) for x, z in right]
-    return left + right[::-1] if lid else left[::-1] + right
+    return left + right[::-1] if lid else right[::-1] + left
 
 
 def window_outline(grow=0.0, n=None):
@@ -225,14 +227,13 @@ def window_outline(grow=0.0, n=None):
     return Outlines._inward(p, -grow)
 
 
-def life_light(kit, lit):
-    """Lamp on the crown: a short turned housing leaning forward, with a round lens."""
-    turn = along((0, 1.335, .02), (0, 1.335 + .62, .02 + .78))
-    n = 14 if not lit else 10
-    kit.lathe([(0, 0), (.095, 0), (.082, .135), (.058, .135), (.052, .12), (0, .12)] if not lit else [(0, 0), (.092, 0), (.08, .14), (0, .14)],
-              n, finish="petrol", turn=turn)
-    lens = [(0, .10), (.05, .10), (.05, .145), (.03, .16), (0, .165)]
-    kit.lathe(lens, n, r=0.0, finish="life" if lit else "dark", turn=turn)
+def life_light(kit, top, lit, n=10):
+    """Lamp on the front of the lid below the window: a round lens in a dark ring, leaning to the head
+    so that it faces a viewer who looks down on a standing pod."""
+    at = (0, LAMP_Y, float(top.z([(0, LAMP_Y)])[0]))
+    turn = along((0, 0, 0), (0, .34, 1))
+    kit.lathe([(0, -.05), (.085, -.05), (.078, .035), (0, .035)], n, r=0, finish="rubber", at=at, turn=turn, wear=0)
+    kit.lathe([(0, .02), (.056, .02), (.052, .052), (0, .064)], n, r=0, finish="life" if lit else "dark", at=at, turn=turn, wear=0)
 
 
 def local(kit, mask):
@@ -244,19 +245,19 @@ def local(kit, mask):
 # ------------------------------------------------------------------ the closed pod
 
 def closed_pod(kit):
-    o = Outlines(26)
+    o = Outlines(38)  # fine outline, few rings: the edge against the dark is what people see
     low, high = shell_rings(o, False), lid_rings(o, False)
     body = skin(low + [o.ring(.135, .075), o.ring(.215, .075)] + high,
-                groups=[1, 1, 1, 2, 3, 4, 5, 5], soft_caps=True)
+                groups=[1, 1, 2, 3, 4, 5, 5], soft_caps=True)
     with kit.collect() as pieces:
         kit.add(body, "ceramic")
         for y in BANDS:
             kit.add(strap_over(band_line(low, y), y, BAND_W, .03), "petrol")
             kit.add(strap_over(band_line(high, y, True), y, BAND_W, .03), "petrol")
             for s in (-1, 1):  # hinge on the left, latch on the right, both bridging the seam
-                kit.plate(rect(.13, .15), .24, finish="petrol", at=(s * .575, y, .06))
+                kit.plate(rect(.13, .15, 0), .24, edge=.012, finish="petrol", at=(s * .575, y, .06))
         for s in (-1, 1):  # sockets for the lifting pins
-            kit.lathe([(0, 0), (.13, 0), (.10, .19), (0, .19)], 10, finish="petrol",
+            kit.lathe([(0, 0), (.13, 0), (.10, .19), (0, .19)], 10, r=0, finish="petrol",
                       at=(s * .55, PIN_Y, PIN_Z), turn=(0, s * 90, 0))
         # Window: a raised frame, the sleeper's outline, frosted glass over both.
         top = Surface(body)
@@ -269,9 +270,29 @@ def closed_pod(kit):
         pane = window_outline(-.008, n)
         mid = pane.mean(0)
         kit.add(skin([lay(pane, .014), lay(pane, .03), lay(mid + (pane - mid) * .6, .062)], soft_caps=True), "ice")
-    life_light(kit, True)
-    cold = lambda p: np.clip(np.where(p[:, 1] > .2, (p[:, 1] - .2) * 1.0, 0) * (np.abs(p[:, 0]) * 1.5 + .15), 0, 1)
-    surface.frost(pieces[:1], mask=local(kit, cold), amount=.7)
+    life_light(kit, top, True)
+    cold = lambda p: np.clip((p[:, 1] - .45) * 1.3, 0, 1) * np.clip(np.abs(p[:, 0]) * 2.2 - .35, 0, 1)
+    surface.frost(pieces[:1], mask=local(kit, cold), amount=.6)
+
+
+def closed_pod_far(kit):
+    """The same pod for the bottom of the well: outline, window and lamp, hardly anything else."""
+    o = Outlines(26)
+    rings = [o.ring(-.40, 0, .25), o.ring(-.10, .004), o.ring(.15, .03), o.ring(.345, .058, .035), o.ring(.462, .058, .62)]
+    body = skin(rings, groups=[1, 1, 2, 2], soft_caps=True)
+    kit.add(body, "ceramic")
+    top = Surface(body)
+    lay = lambda p, h: np.column_stack([p, top.z(p, h)])
+    pane, dark = window_outline(.03, 14), window_outline(-.06, 10)
+    kit.add(skin([lay(pane, -.02), lay(pane, .05)], soft_caps=True), "petrol")
+    kit.add(skin([lay(dark, .02), lay(dark, .065)], soft_caps=True), "rubber")
+    for y in BANDS:
+        p = np.array(band_line(rings[2:], y, True))
+        box = [[(x, y + a * BAND_W / 2, z + h) for a, h in ((1, -.06), (1, .035), (-1, .035), (-1, -.06))] for x, z in p]
+        b = shapes._Builder()
+        b.stack([np.array(r) for r in box], [MAIN] * (len(box) - 1), [(MAIN, i + 1) for i in range(4)])
+        kit.add(outward(b.shape()), "petrol")
+    life_light(kit, top, True, 8)
 
 
 def sleeper(kit, top):
@@ -288,51 +309,67 @@ def sleeper(kit, top):
 # ------------------------------------------------------------------ the open pod
 
 def open_shell(kit, o):
-    rings = shell_rings(o)
-    # Over the steel-hard collar, down into the groove, then down the inside behind the liner.
-    profile = [(.135, .035), (.145, .020), (.205, .020), (.22, .034), (.22, .068), (.165, .076), (.165, .175), (-.20, .178)]
-    inner = [o.ring(z, d) for z, d in profile] + [o.ring(-.33, .18, .06)]
-    groups = list(range(1, 20))
-    groups[:6] = [1] * 6
-    kinds = [MAIN] * len(groups)
-    kinds[9] = EDGE
-    body = skin(rings + inner, kinds[:len(rings) + len(inner) - 1], groups[:len(rings) + len(inner) - 1], soft_caps=False)
-    kit.add(body, "ceramic", wear=.75)
-    # The lid lands on this seal: a fat lip standing in its groove.
-    kit.add(skin([o.ring(.15, .080), o.ring(.232, .084), o.ring(.248, .104), o.ring(.232, .124), o.ring(.15, .128)],
-                 loop=True, groups=[1, 1, 1, 1, 2]), "rubber")
-    # Between seal and liner the wall is cut open: the insulation shows as a band of pale foam.
-    kit.add(skin([o.ring(.15, .120), o.ring(.200, .122), o.ring(.200, .168), o.ring(.15, .170)], loop=True, groups=[1, 2, 3, 4]), "cloth")
+    """Pressure shell, the broad flange round its mouth, the seal, and the light under the inner lip."""
+    rings = shell_rings(o)[:-1] + [o.ring(.10, .014)]
+    # Out over the flange, then down the inside behind the liner.
+    profile = [(.135, .024), (.165, .004), (.208, .004), (.222, .016), (.222, .100), (.08, .106), (-.20, .150)]
+    inner = [o.ring(z, d) for z, d in profile] + [o.ring(-.345, .17, .06)]
+    groups = [1] * (len(rings) - 1) + list(range(2, len(inner) + 2))
+    body = kit.add(skin(rings + inner, groups=groups), "ceramic", wear=.3)
+    # A shade darker than the lamp inside it, or ring and flange melt into one white band.
+    surface.tint(body, 0x667780, local(kit, lambda p: np.clip((p[:, 2] - .12) / .05, 0, 1)), .85)
+    kit.add(skin([o.ring(.10, .094), o.ring(.212, .094), o.ring(.212, .132), o.ring(.10, .134)], loop=True, groups=[1, 2, 3, 4]), "rubber", wear=0)
+    # Faces the opening and a little inward, so it lights the padding right below it.
+    light = skin([o.ring(.08, .124), o.ring(.204, .126), o.ring(.156, .202), o.ring(.08, .206)], loop=True, groups=[1, 2, 3, 4])
+    kit.add(light, "rim", wear=0)
     return rings, body
 
 
-def liner(kit, o):
-    """Moulded inner tub with a hollow shaped like a person, and the pads that line it."""
-    h = o.hollow
-    rim, hollow = o.ring(.222, .185), h(.10, -.025)
-    middle = rim * .5 + hollow * .5 + [0, 0, .018]
-    tub = skin([o.ring(-.345, .165, .05), o.ring(.15, .160), o.ring(.212, .162), rim, middle, hollow, h(.04, .006), h(-.22, .022), h(-.285, .06)],
-               groups=[1, 2, 3, 3, 3, 3, 3, 3], soft_caps=False)
-    kit.add(tub, "primer")
-    base = Surface(tub)
-    with kit.collect() as pads:
-        # Head rest: a ring of foam with a dip for the skull.
-        a = np.linspace(0, 2 * math.pi, 18, endpoint=False)
-        ring = lambda r, z: np.column_stack([r * .95 * np.cos(a), .99 + r * 1.1 * np.sin(a), np.full(18, z)])
-        kit.add(skin([ring(.15, -.31), ring(.16, -.22), ring(.135, -.165), ring(.095, -.17), ring(.05, -.225)], soft_caps=True), "pad")
-        back = [(-.10, .715, .04), (.10, .715, .04), (.27, .60, .06), (.245, .30, .05), (-.245, .30, .05), (-.27, .60, .06)]
-        waist = [(-.24, .265, .05), (.24, .265, .05), (.20, -.06, .06), (-.20, -.06, .06)]
-        seat = [(-.20, -.095, .05), (.20, -.095, .05), (.245, -.25, .06), (.225, -.40, .05), (-.225, -.40, .05), (-.245, -.25, .06)]
-        for shape, high in ((back, .075), (waist, .085), (seat, .06)):
-            kit.add(cushion(base, shape, high), "pad")
-        for s in (-1, 1):
-            arm = [(s * .31, .545, .035), (s * .385, .50, .04), (s * .375, .10, .04), (s * .315, -.20, .03), (s * .245, -.10, .03), (s * .285, .30, .03)]
-            calf = [(s * .022, -.435, .03), (s * .25, -.435, .05), (s * .215, -.80, .05), (s * .022, -.80, .03)]
-            foot = [(s * .022, -.835, .03), (s * .205, -.835, .04), (s * .15, -1.06, .06), (s * .022, -1.08, .03)]
-            kit.add(cushion(base, arm, .10, .01, .025), "pad")
-            kit.add(cushion(base, calf, .08, .015), "pad")
-            kit.add(cushion(base, foot, .05, .01), "pad")
-    return tub, pads
+def liner(kit):
+    """One moulded, upholstered piece: rounded bolsters, and a body pressed into it."""
+    o = Outlines(70)
+    depth = np.array(DEPTH)
+    edge, lip = o.ring(0, .194), o.hollow(0)
+
+    def at(p, z):
+        return np.column_stack([p[:, :2], np.broadcast_to(z, len(p))])
+
+    def pressed(toward, part):
+        """Ring of the hollow, `toward` the spine and `part` of the way down to its floor."""
+        spine = np.column_stack([np.zeros(o.n), np.clip(lip[:, 1], -.98, 1.0)])
+        p = lip[:, :2] + (spine - lip[:, :2]) * toward
+        floor = np.interp(p[:, 1], depth[:, 0], depth[:, 1])
+        for y in CREASES:
+            floor = floor - .035 * np.exp(-((p[:, 1] - y - .25 * p[:, 0] ** 2) / .045) ** 2)
+        return at(p, .105 + (floor - .105) * part)
+
+    between = lambda k: edge + (lip - edge) * k
+    rings = [o.ring(-.33, .195, .05), o.ring(.06, .180), at(edge, .130), at(between(.32), .156), at(between(.70), .146), pressed(0, 0),
+             pressed(.07, .30), pressed(.18, .58), pressed(.34, .80), pressed(.56, .94), pressed(.80, 1)]
+    shape = skin(rings, groups=[1, 2] + [3] * 8, zipped=True)
+    piece = kit.add(shape, "pad", wear=0)
+    # Lit by the strip: bright and cold right under it, gone at the bottom of the hollow.
+    reach = np.linalg.norm(between(1) - edge, axis=1)
+    loop = np.column_stack([edge[:, :2], reach])
+
+    def lamp(p):
+        """1 right under the strip, 0 where the hollow begins."""
+        d = np.linalg.norm(p[:, None, :2] - loop[None, :, :2], axis=2)
+        k = d.argmin(1)
+        return np.clip(1 - d[np.arange(len(p)), k] / loop[k, 2], 0, 1)
+    z = lambda p: p[:, 2]
+    surface.tint(piece, 0x2F434F, local(kit, lambda p: np.ones(len(p))), .9)
+    surface.tint(piece, 0xC4E2EE, local(kit, lambda p: lamp(p) ** 2 * (z(p) > .08)), .9)
+    surface.tint(piece, 0x04080B, local(kit, lambda p: np.clip((.11 - z(p)) / .26, 0, 1) ** .65), .97)
+    # The far wall of a dent catches the light from above, the near one lies in shadow.
+    down = np.array(kit.matrix.to_3x3())[:, 1]
+
+    def dent(c):
+        k = np.clip(c.n @ down, 0, 1) * np.clip((.10 - inner(c.p)) / .08, 0, 1)
+        c.color = c.color + k[:, None] * np.array([.030, .052, .066])
+    inner = local(kit, z)
+    piece.effects.append(dent)
+    return Surface(shape), piece
 
 
 def hardware(kit, rings):
@@ -340,10 +377,10 @@ def hardware(kit, rings):
     for y in BANDS:
         line = band_line(rings, y)
         kit.add(strap_over(line, y, BAND_W, .035), "petrol")
-        x = line[-1][0]
+        x = line[0][0]
         # Latch on the right: a steel hook plate on a cast block.
-        kit.casting(rect(.10, .17, .025), .15, draft=8, fillet=.02, finish="petrol", at=(x + .02, y, .07))
-        kit.sweep(round_bar(.016, n=6), [(x + .045, y - .055, .2), (x + .045, y - .055, .255), (x + .045, y + .055, .255), (x + .045, y + .055, .2)],
+        kit.plate(rect(.11, .18, .02), .15, finish="petrol", at=(x + .045, y, .05))
+        kit.sweep(round_bar(.016, n=6), [(x + .075, y - .055, .18), (x + .075, y - .055, .235), (x + .075, y + .055, .235), (x + .075, y + .055, .18)],
                   .02, finish="steel")
         # Hinge bracket on the left: two cheeks that carry the pin.
         for s in (-1, 1):
@@ -353,18 +390,18 @@ def hardware(kit, rings):
         kit.drum(.028, .19, finish="steel", at=(HINGE[0], y, HINGE[1]), turn=(90, 0, 0), n=10)
     for s in (-1, 1):
         side = (0, s * 90, 0)
-        kit.lathe([(0, 0), (.185, 0), (.165, .07), (.115, .115), (.115, .185), (0, .185)], 20, finish="petrol",
+        kit.lathe([(0, 0), (.185, 0), (.165, .07), (.115, .115), (.115, .185), (0, .185)], 18, r=0, finish="petrol",
                   at=(s * .555, PIN_Y, PIN_Z), turn=side)
-        kit.lathe([(0, 0), (.07, 0), (.07, .34), (0, .34)], 16, finish="steel", at=(s * .58, PIN_Y, PIN_Z), turn=side, wear=1)
+        kit.lathe([(0, 0), (.07, 0), (.07, .34), (0, .34)], 14, finish="steel", at=(s * .58, PIN_Y, PIN_Z), turn=side, wear=1)
         # Chain lug: an eye plate running back into the shell.
         eye = outline([(-.92, -.06), (-.92, -.34), (-1.22, -.385, .05), (-1.375, -.36, .06), (-1.375, -.24, .06), (-1.25, -.20, .05)])
         stand = Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
         kit.plate(eye, .045, holes=[(-1.30, -.30, .034)], finish="steel", at=(s * .45 - .0225, 0, 0), turn=stand, wear=.9)
-    # Coolant and air couplings at the foot, both turned the way the hoses have to go.
-    for x, y in COUPLINGS:
+    # Coolant and air couplings at the foot, turned the way the hoses have to go.
+    for at, out in zip(COUPLINGS, HOSE_OUT):
         kit.lathe([(0, 0), (.12, 0), (.11, .13), (.08, .145), (.08, .20), (0, .20)], 14, finish="petrol",
-                  at=(x, y, -.12), turn=along((0, 0, 0), HOSE_OUT))
-    # Spine: one duct from the lamp, over the crown and down the whole back.
+                  at=at, turn=along((0, 0, 0), out))
+    # Spine: one duct over the crown and down the whole back.
     up = [r[np.argmax(r[:, 1])] for r in rings]
     down = [r[np.argmin(r[:, 1])] for r in rings]
     path = [p + [0, 0, 0] for p in up[::-1][1:]] + [p for p in down[:4]]
@@ -379,25 +416,23 @@ def lid_matrix():
 def lid(kit, o):
     """The lid in its closed position. The caller swings it open."""
     high = lid_rings(o)
-    inner = [o.ring(.395, .16, .62), o.ring(.385, .16, .33), o.ring(.35, .16, .10), o.ring(.28, .155), o.ring(.247, .148), o.ring(.247, .062), o.ring(.262, .05)]
-    body = skin(inner + high, [MAIN] * 5 + [EDGE] + [MAIN] * 5, [1, 1, 1, 2, 3, 4, 5, 6, 6, 6, 6], soft_caps=True)
-    kit.add(body, "ceramic", wear=.8)
-    kit.add(skin([o.ring(.262, .094), o.ring(.232, .098), o.ring(.232, .124), o.ring(.262, .128)][::-1], loop=True, groups=[1, 1, 1, 2]), "rubber")
-    under, top = Surface(body, -1), Surface(body)
-    # Padding inside: chest, then one pad for each leg.
-    chest = [(-.30, .25, .07), (.30, .25, .07), (.30, -.02, .06), (.265, -.26, .08), (-.265, -.26, .08), (-.30, -.02, .06)]
-    kit.add(cushion(under, chest, .06, .02, .05), "pad")
-    for s in (-1, 1):
-        leg = [(s * .025, -.31, .05), (s * .27, -.31, .07), (s * .265, -.72, .08), (s * .17, -1.02, .10), (s * .025, -1.10, .05)]
-        kit.add(cushion(under, leg, .055, .015, .04), "pad")
-    # Window over the face, framed on both sides.
-    for base, flip in ((under, True), (top, False)):
+    inner = [o.ring(.395, .16, .62), o.ring(.35, .16, .10), o.ring(.247, .12), o.ring(.247, .062), o.ring(.262, .05)]
+    body = skin(inner + high, groups=[1, 1, 2, 3, 4, 5, 5, 5, 5], soft_caps=True)
+    kit.add(body, "ceramic", wear=.4)
+    # The inside lies in shade, so it never competes with the pod: one dark lining, a dim window.
+    lining = skin([o.ring(.365, .17, .62), o.ring(.355, .17, .33), o.ring(.32, .165, .10), o.ring(.232, .128), o.ring(.232, .086), o.ring(.30, .086), o.ring(.41, .20, .40)],
+                  groups=[1, 1, 1, 2, 3, 4], soft_caps=True)
+    kit.add(lining, "rubber", wear=0)
+    under, top = Surface(lining, -1), Surface(body)
+    for base, flip, glass in ((under, True, "petrol"), (top, False, "frost")):
         lay = lambda p, h: np.column_stack([p, base.z(p, h)])[::-1 if flip else 1]
-        kit.add(skin([lay(window_outline(.04), -.03), lay(window_outline(.036), .03), lay(window_outline(.022), .042),
-                      lay(window_outline(-.012), .042), lay(window_outline(-.022), .004)], [MAIN, EDGE, MAIN, MAIN], [1, 2, 3, 4]), "petrol")
-        pane = window_outline(-.01)
+        n = 24
+        kit.add(skin([lay(window_outline(.04, n), -.03), lay(window_outline(.036, n), .03),
+                      lay(window_outline(-.012, n), .036), lay(window_outline(-.022, n), .004)], groups=[1, 2, 3]), "hose" if flip else "petrol", wear=0)
+        pane = window_outline(-.01, n)
         mid = pane.mean(0)
-        kit.add(skin([lay(pane, -.01), lay(pane, .022), lay(mid + (pane - mid) * .6, .04)], groups=[1, 2], soft_caps=True), "frost")
+        kit.add(skin([lay(pane, -.01), lay(pane, .018), lay(mid + (pane - mid) * .6, .03)], groups=[1, 2], soft_caps=True), glass, wear=0)
+    life_light(kit, top, False, 6)
     # Bands over the dome, and the bent arms that carry the lid on the hinge.
     for y in BANDS:
         line = band_line(high, y, True)
@@ -432,52 +467,50 @@ def buckle(kit, at, direction, up, width=.145):
 DOWN = np.array([0, -math.sin(math.radians(TILT)), -math.cos(math.radians(TILT))])  # gravity, in pod space
 
 
-def harness(kit):
-    """Webbing as it fell when the soldier threw it off and climbed out."""
-    def strap(points, ups, width=.085, end=True):
-        kit.add(ribbon(points, width, up=ups), "webbing")
-        if end:
-            p = np.array(points, float)
-            buckle(kit, p[-1], p[-1] - p[-2], ups[-1])
-    z, right, left = (0, 0, 1), (1, 0, .15), (-1, 0, .15)
-    # Right shoulder: flung over the rim, hanging outside.
-    strap([(.10, .70, -.16), (.17, .62, -.10), (.30, .47, .04), (.42, .35, .20), (.53, .28, .262), (.645, .22, .20), (.70, .13, .03),
-           (.705, .00, -.15), (.70, -.13, -.33)], [z, z, (-.5, 0, 1), (-.5, 0, 1), z, (.7, 0, .7), right, right, right])
-    # Left shoulder: slid down inside and folded on the back pad.
-    strap([(-.10, .70, -.16), (-.14, .58, -.145), (-.10, .42, -.135), (.0, .29, -.13), (.06, .16, -.12)], [z] * 5)
-    # Waist: one half out over each side.
-    strap([(.28, -.12, -.17), (.345, -.13, -.02), (.39, -.15, .16), (.46, -.18, .262), (.565, -.21, .20), (.63, -.28, .02), (.635, -.39, -.14)],
-          [(-.8, 0, .6), (-1, 0, .3), (-.8, 0, .6), z, (.7, 0, .7), right, right], .10)
-    strap([(-.28, -.12, -.17), (-.345, -.14, -.02), (-.39, -.17, .16), (-.46, -.21, .262), (-.565, -.25, .20), (-.625, -.34, .0), (-.63, -.47, -.18), (-.625, -.58, -.33)],
-          [(.8, 0, .6), (1, 0, .3), (.8, 0, .6), z, (-.7, 0, .7), left, left, left], .10)
-    # Knees: lies loose across the calves, its end out over the rim.
-    strap([(-.24, -.60, -.15), (-.12, -.57, -.165), (.06, -.60, -.16), (.22, -.56, -.13), (.33, -.53, .06), (.42, -.53, .24), (.52, -.55, .245), (.60, -.62, .08), (.61, -.70, -.08)],
-          [(.5, 0, 1), z, z, (-.5, 0, 1), (-1, 0, .5), (-.4, 0, 1), (.5, 0, 1), right, right])
+def harness(kit, pad):
+    """The two ends of webbing that show, as they fell when the soldier threw them off."""
+    def strap(points, ups):
+        kit.add(ribbon(points, .10, .018, up=ups), "webbing", wear=0)
+        p = np.array(points, float)
+        buckle(kit, p[-1], p[-1] - p[-2], ups[-1], .16)
+    z, right = (0, 0, 1), (1, 0, .35)
+    # Right shoulder: flung over the rim, hanging outside. The only thing that crosses the ring.
+    strap([(.42, .33, .12), (.47, .325, .185), (.55, .31, .238), (.63, .285, .245), (.70, .23, .17), (.735, .13, .0), (.745, .0, -.19), (.74, -.12, -.36)],
+          [(-.4, 0, 1), (-.4, 0, 1), z, (.3, 0, 1), (.9, 0, .6), right, right, right])
+    # Waist: slack along the left bolster.
+    run = np.array([(-.36, .09), (-.34, .0), (-.325, -.12), (-.315, -.27), (-.31, -.42)])
+    strap(np.column_stack([run, pad.z(run, .014) + [-.02, .006, .012, .004, .012]]), [(.25, 0, 1)] * 5)
+    # The slot in the padding it comes out of.
+    kit.plate(rect(.15, .05, .015), .05, finish="petrol", at=(-.36, .10, float(pad.z([(-.36, .10)])[0]) - .02), turn=(0, 14, 10), wear=0)
 
 
-def breathing_line(kit):
-    """Thin air line from beside the head, out over the left rim, its mask hanging free."""
-    pts = [(-.185, 1.02, -.02), (-.25, .78, .16), (-.43, .52, .27), (-.60, .34, .25), (-.70, .22, .05), (-.715, .05, -.20), (-.70, -.09, -.40)]
-    kit.hose(pts, .019, leave=((.6, -.1, .8), None), ends=False, n=7, finish="hose")
-    kit.lathe([(0, 0), (.035, 0), (.035, .05), (0, .05)], 10, finish="steel", at=(-.205, 1.03, -.04), turn=along((0, 0, 0), (.6, -.1, .8)))
-    # The mask: a soft cup with a hard shell.
-    d = along((0, 0, 0), DOWN)
-    kit.lathe([(0, -.02), (.03, -.02), (.04, .02), (.075, .05), (.08, .11), (.06, .115), (.05, .06), (0, .05)], 12, finish="rubber", at=pts[-1], turn=d)
+def tape(kit, o):
+    """One strip of white cloth tape over the flange at the right shoulder. Its outer end has let go."""
+    side = o.ring(0)
+    k = int(np.argmin(np.linalg.norm(side[:, :2] - [.60, 1.09], axis=1)))
+    step = shapes._unit(side[(k + 1) % o.n] - side[k - 1])
+    out = np.array([step[1], -step[0], 0])
+    out = shapes._unit(out + step * .28)  # slightly crooked
+    line = [side[k] + out * d + [0, 0, z] for d, z in ((-.115, .233), (-.06, .235), (.0, .236), (.06, .25), (.12, .29), (.17, .35))]
+    ups = [(0, 0, 1)] * 3 + [tuple(np.array([0, 0, 1]) - out * k) for k in (.3, .6, .8)]
+    kit.add(ribbon(line, .075, .012, ups, 2), "tape", wear=0)
 
 
-def tape(kit, rings, o):
-    """One strip of cloth tape, stuck slantwise from the collar down the shoulder of the shell."""
-    side = [o.ring(.222, .062), o.ring(.222, .032), o.ring(.205, .018), o.ring(.14, .018)] + rings[:2:-1]
-    heights = [float(r[0, 2]) for r in side]
-    def spot(step, y):
-        k = min(int(step), len(side) - 2)
-        a, b = (np.array([across([r], y)[0][0], y, z]) for r, z in zip(side[k:k + 2], heights[k:k + 2]))
-        return a + (b - a) * (step - k)
-    path = [(0, .97), (.6, .91), (1.5, .86), (2.5, .81), (4.2, .745), (5.0, .70)]
-    ups = [(0, 0, 1), (.15, 0, 1), (.6, 0, .8), (.9, 0, .5), (1, 0, .2), (1, 0, 0), (.9, -.5, .2)]
-    line = [spot(k, y) + shapes._unit(u) * .011 for (k, y), u in zip(path, ups)]
-    line.append(line[-1] + np.array([.06, -.055, -.01]))  # the end that has let go
-    kit.add(ribbon(line, .075, .01, ups, 2), "tape")
+def hoses(kit):
+    """Two heavy insulated hoses: out of the foot, a lazy belly, then down into the well's pipes."""
+    m = Matrix.Translation(CENTRE) @ Matrix.Rotation(math.radians(TILT), 4, "X")
+    for at, out, end in zip(COUPLINGS, HOSE_OUT, HOSE_ENDS):
+        out = shapes._unit(out)
+        a, d = np.array(m @ Vector(np.array(at) + out * .19)), np.array(m.to_3x3() @ Vector(out))
+        e = np.array(end)
+        b, c = a + d * .62, e + [0, -.03, .55]
+        line = np.array([a * (1 - t) ** 3 + b * 3 * t * (1 - t) ** 2 + c * 3 * t * t * (1 - t) + e * t ** 3 for t in np.linspace(0, 1, 16)])
+        line[0] -= d * .03
+        with kit.collect() as made:
+            kit.add(shapes._tube(line, [.068] * len(line), 10), "hose", wear=0)
+            for p, q in ((line[0], line[1]), (line[-1], line[-2])):  # crimped steel sleeves
+                kit.lathe([(0, 0), (.08, 0), (.08, .09), (0, .09)], 10, r=0, finish="steel", at=p, turn=along((0, 0, 0), q - p))
+        surface.frost(made, mask=lambda p, q=a: np.clip(1.1 - np.linalg.norm(p - q, axis=1) / .34, 0, .55), up_bias=.7)
 
 
 def icicles(kit, rings):
@@ -487,45 +520,28 @@ def icicles(kit, rings):
 
 
 def open_pod(kit):
-    o = Outlines(60)
+    o = Outlines(62)
     with kit.placed(at=CENTRE, turn=(TILT, 0, 0)):
         with kit.collect() as body:
             rings, shell = open_shell(kit, o)
             hardware(kit, rings)
-        with kit.collect() as inside:
-            liner(kit, o)
-        with kit.collect() as loose:
-            harness(kit)
-            breathing_line(kit)
+        pad, inside = liner(kit)
+        harness(kit, pad)
         strut(kit)
-        life_light(kit, False)
-        tape(kit, rings, o)
+        tape(kit, o)
         icicles(kit, rings)
         with kit.placed(lid_matrix()):
-            with kit.collect() as cover:
-                lid(kit, o)
-        # Cold air pools in the foot and spills over the rim there; the dome keeps only a breath of it.
-        foot = lambda p: np.clip((-.72 - p[:, 1]) / .5, 0, 1)
-        rim = lambda p: np.clip(1 - np.abs(p[:, 2] - .2) / .09, 0, 1) * np.clip(.50 - .28 * p[:, 1], 0, .8)
-        surface.frost(body, mask=local(kit, lambda p: np.maximum(np.maximum(foot(p) * .85, rim(p)), np.clip((p[:, 1] - 1.15) * 1.2, 0, .42))), amount=.8)
-        surface.frost(inside, mask=local(kit, lambda p: foot(p) * .8), up_bias=.25, amount=.75)
-    # Two insulated hoses from the foot couplings down to where the well's own pipes end.
-    m = Matrix.Translation(CENTRE) @ Matrix.Rotation(math.radians(TILT), 4, "X")
-    out = shapes._unit(HOSE_OUT)
-    lead = m.to_3x3() @ Vector(out)
-    for (x, y), belly, end in zip(COUPLINGS, ((15.74, -15.93, .10), (16.42, -16.02, .0)), ((16.2, -15.9, -.6), (16.9, -15.9, -.6))):
-        start = m @ Vector(np.array([x, y, -.12]) + out * .19)
-        with kit.collect() as hoses:
-            kit.hose([start, belly, end], .066, leave=(tuple(lead), (-.35, 0, 1)), finish="hose", detail="steel", n=10)
-        surface.frost(hoses, mask=lambda p, q=np.array(start): np.clip(1.1 - np.linalg.norm(p - q, axis=1) / .42, 0, .8), up_bias=.5)
+            lid(kit, Outlines(48))
+        # Cold air pools in the foot and spills over the flange there.
+        foot = lambda p: np.clip((-.62 - p[:, 1]) / .55, 0, 1)
+        surface.frost([p for p in body if p.finish == "ceramic"], mask=local(kit, lambda p: foot(p) * .95), up_bias=.3, amount=.85)
+        surface.frost(inside, mask=local(kit, lambda p: foot(p) * np.clip((p[:, 2] + .02) / .12, 0, 1)), up_bias=.2, amount=.7)
+    hoses(kit)
 
 
 def build(kit):
     with kit.prototype("pod-closed"):
         closed_pod(kit)
+    with kit.prototype("pod-closed-far"):
+        closed_pod_far(kit)
     open_pod(kit)
-
-    import os
-    if os.environ.get("POD_TEST"):  # TEMPORARY
-        for i in range(3):
-            kit.instance("pod-closed", at=(18.6 + 1.75 * i, -14.6, 1.5), turn=(96, 0, 0))
