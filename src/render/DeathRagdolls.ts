@@ -257,9 +257,9 @@ export class DeathRagdolls {
     for(const pose of poses)pose.bone.matrixAutoUpdate=true;
     const duration=model.poseDeath(cue,0);
     if(duration>0){
-     const bones=this.simulatedBones(model,family,cue),sunk=model.root.userData.deathLift??0;
+     const bones=this.simulatedBones(model,family,cue),sunk=model.root.userData.deathLift??0,rootPosition=model.root.position.clone();
      model.root.userData.deathLift=0;model.root.position.y-=sunk;
-     this.authored.set(id,{id,model,family,velocity,cue,hit,age:0,duration,lead:Math.min(lead,duration),sunk,poses,rootPosition:model.root.position.clone().setY(model.root.position.y+sunk),anchor:model.root.position.clone(),
+     this.authored.set(id,{id,model,family,velocity,cue,hit,age:0,duration,lead:Math.min(lead,duration),sunk,poses,rootPosition,anchor:rootPosition.clone(),
       tracks:bones.map(({bone})=>({bone,at:new T.Vector3(),turn:new T.Quaternion(),velocity:new T.Vector3(),spin:new T.Vector3()}))});
      return true;
     }
@@ -271,8 +271,9 @@ export class DeathRagdolls {
   // Building a body is the costly part. A mass kill spreads it over frames and
   // the rest wait in the pose they were shot in.
   if(this.admitted>=ADMISSIONS||this.waiting||this.crowd){
-   const sunk=model.root.userData.deathLift??0;model.root.position.y-=sunk;
-   this.authored.set(id,{id,model,family,velocity,cue,hit,flight,hold:true,age:0,duration:1,lead:0,sunk,poses,tracks:[],rootPosition:model.root.position.clone().setY(model.root.position.y+sunk),anchor:model.root.position.clone()});
+   const sunk=model.root.userData.deathLift??0,rootPosition=model.root.position.clone();
+   model.root.userData.deathLift=0;model.root.position.y-=sunk;
+   this.authored.set(id,{id,model,family,velocity,cue,hit,flight,hold:true,age:0,duration:1,lead:0,sunk,poses,tracks:[],rootPosition,anchor:rootPosition.clone()});
    this.waiting++;
    return true;
   }
