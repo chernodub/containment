@@ -11,11 +11,12 @@ async function pincer(phase) {
   const flank = game.encounter.pincer?.flankers[0];
   if (!flank) throw Error('Pincer did not stage');
   const breach = game.geometry.breaches.find(point => point.id===flank.breachId);
-  const direction = breach.facing==='east' ? 1 : -1;
+  // Stand in front of the hatch, looking at it.
+  const [dx,dy] = {east:[1,0],west:[-1,0],south:[0,1],north:[0,-1]}[breach.facing];
   const viewpoint = [160,190,130,220].map(distance => ({
-    x:breach.x+direction*distance,y:breach.y,
+    x:breach.x+dx*distance,y:breach.y+dy*distance,
   })).find(point => d.canStand(point.x,point.y,18));
-  if (viewpoint) Object.assign(game.player,viewpoint,{angle:direction===1?Math.PI:0});
+  if (viewpoint) Object.assign(game.player,viewpoint,{angle:Math.atan2(-dy,-dx)});
   d.stepSimulation(2500);
   if (phase==='sealed') {
     for (let i=0; i<120 && game.encounter.pincer?.state!=='sealed'; i++) {

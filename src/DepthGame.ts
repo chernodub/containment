@@ -97,6 +97,8 @@ export class DepthGame {
  private presentation=new PresentationBudget(e=>this.emit(e));
  abilities:AbilitySystem;private runStats=new RunStats();private aimPoint:{x:number;y:number}|null=null;private runSequence=1729;private feedbackBatch=false;private feedback=new Map<string,GameEffect>();
  get stats(){return this.runStats.snapshot;}
+ /** Where creatures are about to climb in. */
+ get incoming():readonly Readonly<{x:number;y:number}>[]{return this.pending;}
  private readonly stations=new StationRuntime();
  private settlingStation = false;
  private readonly stationHost: StationHost = {

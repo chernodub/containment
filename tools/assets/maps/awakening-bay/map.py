@@ -21,12 +21,12 @@ FINISHES = {
     "hull": ("paint", 0x1B2329, 0x36424A),      # everything past the walls
     "resin": ("metal", 0x2A1418, 0x4A2A2C),     # what the creatures build with, hardened and glossy
     "rim": ("glow", 0xC9EEFF, 0xC9EEFF),        # light inside an open pod
-    "dawn": ("glow", 0xC98850, 0xC98850),       # the big lamp that teaches eyes to see again
+    "dawn": ("glow", 0xF0B070, 0xF0B070),       # the big lamp that teaches eyes to see again
     "brood": ("glow", 0x4A0D16, 0x4A0D16),      # deep inside a hatch, barely there
     "life": ("glow", 0x62D2FF, 0x62D2FF),       # a sleeper is alive
     "amber": ("glow", 0xFFAE45, 0xFFAE45),      # the AI is watching
-    "warm": ("glow", 0xFFC27A, 0xFFC27A),
+    "warm": ("glow", 0xFFA94E, 0xFFA94E),
     "ice": ("glass", 0xBFE2F0, 0xBFE2F0),
 }
 
-PARTS = ["pod", "gantry", "well"]
+PARTS = ["pod", "gantry", "well", "hall"]

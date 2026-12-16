@@ -34,6 +34,8 @@ export const AWAKENING_BAY=defineMap({
   [864,40,62,26],
   // Parallel bars where passengers learn to walk again.
   [1215,890,65,190],
+  // Bench under the morning lamp.
+  [1160,40,74,17],
  ],
  spawn:{x:530,y:582},
  exit:{x:1020,y:62,side:'north'},

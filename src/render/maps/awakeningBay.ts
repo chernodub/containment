@@ -5,6 +5,7 @@ import {lightCeiling} from './light';
 import {loadMapModel,type TintCopy} from './model';
 import {slidingDoor} from './door';
 import {coldVapour} from './vapour';
+import {hatchGlow} from './hatches';
 
 /**
  * Cold light falls almost straight down through the hoist shaft in the ceiling.
@@ -20,7 +21,8 @@ const LIGHT:MapLight={
  outside:0x04070b,
 };
 /** Sleepers sink into the dark with every tier, and make room round the open pod. */
-const sleeper:TintCopy=(_name,at,color)=>{
+const sleeper:TintCopy=(name,at,color)=>{
+ if(!name.startsWith('pod'))return;
  const depth=Math.max(0,(-at.y-3.4)/3.2),near=Math.max(0,1-Math.abs(at.x-16.6)/2.6);
  color.setRGB(.62,.78,1).multiplyScalar(.42*Math.pow(.42,depth)*(1-.45*near));
 };
@@ -30,7 +32,7 @@ const CRADLES=[10.3,12.25,14.2,21.3,23.75];
 
 /** Blockout for judging the layout. The authored models replace all of it. */
 export const awakeningBay:MapBuilder=plan=>{
- const root=greybox(plan,['solid-0','solid-1']);
+ const root=greybox(plan,['solid-0','solid-1','solid-3','solid-4','solid-5','solid-6']);
  const frame=clay(0xc3ccd2),steel=clay(0x6f7a83),pod=clay(0x93a7b4),ice=clay(0x9fe4ff,1.1),warm=clay(0xffb066,2.2),cut=clay(0x1b1014),cloth=clay(0xb9b3a4),soft=clay(0x8a7c6c);
  // Recovery has its own floor, so the two halves read as two places.
  block(root,soft,[[33.4,.004,18.3,13.2,.02,33.9]],'floor');
@@ -43,6 +45,7 @@ export const awakeningBay:MapBuilder=plan=>{
   {from:[16.56,.5,15.3],width:1.2,to:[16.5,-6,14.6],count:12,seconds:7},
  ],0x9fd0ee,.3);
  root.add(vapour.mesh);
+ const hatches=hatchGlow(plan.hatches);root.add(hatches.mesh);
  // Five cradles made ready for pods that never came: low saddles, hoses coiled,
  // a folded blanket on each shelf.
  for(let i=0;i<5;i++){
@@ -54,8 +57,6 @@ export const awakeningBay:MapBuilder=plan=>{
  }
  block(root,cut,plan.hatches.map((h):Box=>[h.x/32,.03,h.y/32,1.5,.04,1.2]),'hatches');
  // Fixed lamp beside the exit, and the recovery trolley.
- block(root,warm,[[28.1,2.5,1.45,.7,.45,.2]],'hall');
- block(root,steel,[[28.1,2.3,1.35,.9,.85,.14],[37.6,.1,2.7,1.5,.85,.75]],'hall');
  // Down the hoist shaft into the well, ending on its kerb.
  root.add(lightCeiling(LIGHT,plan.width/32,plan.height/32,[
   [14.2,10,4.8,6.22,.01],
@@ -67,17 +68,18 @@ export const awakeningBay:MapBuilder=plan=>{
   root,door,state:'ready',ready,
   light:LIGHT,
   lamps:[
-   // The hall's ceiling, the doctor's lamp at the door, cold light out of the open pod, the glow of the well.
-   {x:34,y:14,z:17,color:0xffbe8c,power:1500,distance:19.5},
+   // The morning lamp, the doctor's lamp at the door, cold light out of the open pod, the walking rails.
+   {x:36.8,y:8,z:7,color:0xffb987,power:560,distance:24},
    {x:28.8,y:4,z:3,color:0xffa65c,power:210,distance:6.8},
    {x:16.6,y:4.2,z:16.6,color:0xbfe9ff,power:130,distance:6.9},
-   {x:17.1,y:-4.5,z:12.8,color:0x4fa8e8,power:26,distance:10},
+   {x:35.5,y:8,z:29,color:0xffbe8c,power:330,distance:14},
   ],
-  update({time,dt,exitOpen,reducedMotion}){
+  update({time,dt,exitOpen,reducedMotion,incoming}){
    exit?.update(dt,exitOpen,reducedMotion);
    leaf.position.y=exitOpen?2.9:0;
    if(!reducedMotion)vapour.update(time);
+   hatches.update(time,dt,incoming,reducedMotion);
   },
-  dispose(){vapour.dispose();},
+  dispose(){vapour.dispose();hatches.dispose();},
  };
 };

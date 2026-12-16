@@ -20,7 +20,11 @@ export type MapLight=Readonly<{
  outside:number;
 }>;
 
-export type MapFrame=Readonly<{time:number;dt:number;exitOpen:boolean;reducedMotion:boolean}>;
+export type MapFrame=Readonly<{
+ time:number;dt:number;exitOpen:boolean;reducedMotion:boolean;
+ /** Where creatures are about to climb in, in game units. */
+ incoming:readonly Readonly<{x:number;y:number}>[];
+}>;
 
 /**
  * Everything a rebuilt map draws. It replaces the shared room shell, dressing,
