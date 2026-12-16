@@ -69,6 +69,7 @@ export class Tumble {
         }
       }
     }
+    let contact=1;
     if(f){
       const t=Math.min(1,f.age/f.duration),arc=4*t*(1-t);
       const force=Math.min(1,f.speed/1850),from=this.lift;
@@ -101,7 +102,7 @@ export class Tumble {
       if(springs&&!reduced){
         this.travel.set(Math.cos(a)*residual,this.climb*.6,Math.sin(a)*residual);
         this.travel.applyQuaternion(this.inverse.copy(this.turn).invert());
-        springs.fly(this.travel.x,this.travel.y,this.travel.z);
+        springs.fly(this.travel.x,this.travel.y,this.travel.z,T.MathUtils.smoothstep(this.lift,0,model.height*.35));
       }
     }else{
       this.down+=dt;
@@ -112,6 +113,7 @@ export class Tumble {
       }
       // Wall contact can cut a launch short. Right the body at its own pace.
       const settle=this.down*17*this.pace,left=(1+settle)*Math.exp(-settle);
+      contact=Math.min(1,left);
       this.turn.identity().slerp(this.previousTurn,left);
       if(left<.004&&!this.lift&&this.climb<=0)return false;
     }
@@ -120,6 +122,8 @@ export class Tumble {
     body.position.sub(this.offset).applyQuaternion(this.turn).add(this.offset);
     body.position.y+=this.lift;
     body.quaternion.premultiply(this.turn);
+    // A tipped body rides on its lowest limb instead of cutting into the deck.
+    if(springs)body.position.y+=springs.sunk()*contact;
     return true;
   }
 

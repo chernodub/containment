@@ -52,7 +52,9 @@ const ROLES: Readonly<Record<Role, Character>> = {
  * skeleton ancestor, such as a belly that owns the spine in the source rig. */
 type PartSpec = Readonly<{bone: string; end: string; role: Role; on?: string; pins?: readonly string[];
   /** How far off this part still catches a round. Broad plates go below 1. */
-  catch?: number} & Partial<Character>>;
+  catch?: number;
+  /** Reaches the deck at rest, so it gives upward and never down into it. */
+  rests?: boolean} & Partial<Character>>;
 type Rig = Readonly<{parts: readonly PartSpec[]; legs: readonly (readonly [bone: string, end: string])[]}>;
 
 const RIGS: Record<string, Rig> = {
@@ -98,8 +100,8 @@ const RIGS: Record<string, Rig> = {
       {bone: 'tail', end: 'tip', role: 'sac', hz: 2.5, damp: .24, limit: .34, share: .50, lag: .8},
       {bone: 'tail001', end: 'tip', role: 'sac', hz: 3.4, damp: .20, limit: .38, share: .34, lag: .45},
       {bone: 'tip', end: 'socket_brood', role: 'sac', hz: 4.2, damp: .16, limit: .46, share: .24, lag: .45},
-      {bone: 'upper_armL', end: 'clawL', role: 'limb', limit: .30},
-      {bone: 'upper_armR', end: 'clawR', role: 'limb', limit: .30},
+      {bone: 'upper_armL', end: 'clawL', role: 'limb', limit: .26, lag: .35, rests: true},
+      {bone: 'upper_armR', end: 'clawR', role: 'limb', limit: .26, lag: .35, rests: true},
     ],
     legs: [['leg_frontL', 'leg_front002L'], ['leg_frontR', 'leg_front002R'], ['leg_middleL', 'leg_middle002L'],
       ['leg_middleR', 'leg_middle002R'], ['leg_backL', 'leg_back002L'], ['leg_backR', 'leg_back002R']],
@@ -221,7 +223,7 @@ type Part = Character & {
   turn: T.Quaternion;
   lastX: number; lastY: number; lastZ: number;
   dx: number; dy: number; dz: number;
-  catch: number;
+  catch: number; rests: boolean;
   pins: Pin[];
 };
 /** Keeps a carried bone, and the foot below it, where the clip placed it. */
@@ -246,6 +248,8 @@ export class HitSprings {
   private readonly parts: Part[] = [];
   private readonly legs: Leg[] = [];
   private readonly kept: Kept[] = [];
+  /** Claws, feet and tail tips. */
+  private readonly tips: T.Object3D[] = [];
   private readonly shift = new Spring();
   private readonly shiftStep = new Step();
   private readonly legStep = new Step();
@@ -267,7 +271,7 @@ export class HitSprings {
   private calm = false;
   private hush = 0;
   // Airborne velocity in the body's own frame. Legs leave the deck with it.
-  private air = 0; private flying = false;
+  private air = 0; private flying = false; private loose = 1;
   private flightX = 0; private flightY = 0; private flightZ = 0;
 
   constructor(private readonly root: T.Object3D, private readonly asset: T.Object3D, family: string,
@@ -308,7 +312,7 @@ export class HitSprings {
       const part: Part = {...ROLES[spec.role], ...spec, bone, spring: new Spring(), step: new Step(), arm, joint,
         length: Math.max(arm.length() * 2, height * .16), side: Math.abs(joint.x) < .02 ? 0 : Math.sign(joint.x),
         path, parent, carrier, hops: carrier < 0 ? 0 : this.parts[carrier].hops + 1,
-        turn: new T.Quaternion(), lastX: 0, lastY: 0, lastZ: 0, dx: 0, dy: 0, dz: 0, catch: spec.catch ?? 1, pins: []};
+        turn: new T.Quaternion(), lastX: 0, lastY: 0, lastZ: 0, dx: 0, dy: 0, dz: 0, catch: spec.catch ?? 1, rests: !!spec.rests, pins: []};
       for (const name of spec.pins ?? []) {
         const pinned = find(name);
         if (pinned) part.pins.push({bone: pinned, path: climb(pinned, [bone])[0]});
@@ -333,6 +337,16 @@ export class HitSprings {
       keep(bone);
     }
     for (const part of this.parts) for (const pin of part.pins) keep(pin.bone);
+    for (const name of [...rig.legs.map(leg => leg[0]), ...rig.parts.filter(p => p.role === 'limb' || p.role === 'sac').map(p => p.bone)]) {
+      // The far end of the limb, whatever the source rig calls it.
+      let tip: T.Object3D | undefined, reach = -1;
+      const joint = at(name);
+      if (joint) find(name)!.traverse(node => {
+        const length = node.name.startsWith('socket') ? -1 : node.getWorldPosition(point).applyMatrix4(toRoot).distanceTo(joint);
+        if (length > reach) { reach = length; tip = node; }
+      });
+      if (tip && !this.tips.includes(tip)) this.tips.push(tip);
+    }
   }
 
   /** A ranked body keeps its skeleton but not its mass. */
@@ -448,13 +462,30 @@ export class HitSprings {
     }
   }
 
-  /** Velocity of a thrown body in its own tumbling frame, metres per second. */
-  fly(x: number, y: number, z: number) {
+  /** Velocity of a thrown body in its own tumbling frame, metres per second.
+   * `loose` frees the legs as they clear the deck. */
+  fly(x: number, y: number, z: number, loose = 1) {
     if (!this.listening) return;
     this.awake = this.flying = true;
+    this.loose = loose;
+    // Nothing to sink into or buckle over while the deck is out of reach.
+    this.droop = this.droopHold = 0;
+    if (this.shift.y < 0 || this.shift.vy < 0) { this.lastShiftY -= this.shift.vy; this.shift.y = this.shift.vy = 0; }
     this.flightX = x; this.flightY = y; this.flightZ = z;
   }
   touchdown() { this.flying = false; }
+
+  /** How far the displayed limbs reach below the deck. Walks the skeleton, so
+   * only a thrown body asks. */
+  sunk() {
+    let low = Infinity;
+    for (const tip of this.tips) {
+      // The claw itself carries on past its last joint.
+      const joint = tip.parent!.getWorldPosition(axis).y, y = tip.getWorldPosition(point).y;
+      low = Math.min(low, y + Math.min(0, y - joint) * .8);
+    }
+    return low === Infinity ? 0 : Math.max(0, this.root.position.y - low);
+  }
 
   /** Keep a committed attack readable while the body is still reacting. */
   commit(phase: 'approach' | 'windup' | 'strike' | 'recovery') {
@@ -481,8 +512,9 @@ export class HitSprings {
   }
 
   private cap() {
-    for (const part of this.parts) part.spring.cap(part.limit * 2 * Math.PI * part.hz * this.pace * 2.1);
-    this.shift.cap(this.radius * .35 * 2 * Math.PI * this.parts[0].hz * this.pace * 2.1);
+    // Past this speed a part would cross its whole range inside one frame.
+    for (const part of this.parts) part.spring.cap(Math.min(22, part.limit * 2 * Math.PI * part.hz * this.pace * 1.8));
+    this.shift.cap(Math.min(6, this.radius * .35 * 2 * Math.PI * this.parts[0].hz * this.pace * 1.8));
   }
 
   /** Put the authored transforms back before another clip sample is written.
@@ -521,7 +553,7 @@ export class HitSprings {
     if (!this.droopHold) this.droop = 0;
     const damped = this.hush ? Math.exp(-dt * 9 * this.hush) : 1;
     const rate = this.flying ? 1 - Math.exp(-dt * 30) : 1 - Math.exp(-dt * 16);
-    this.air += ((this.flying ? 1 : 0) - this.air) * rate;
+    this.air += ((this.flying ? this.loose : 0) - this.air) * rate;
     if (this.air < .002) this.air = 0;
 
     const core = this.parts[0];
@@ -560,6 +592,7 @@ export class HitSprings {
         tz += (x * this.flightY - y * this.flightX) * k;
       }
       spring.advance(part.step.set(part.hz * this.pace, this.calm ? 1 : part.damp, dt), tx, ty, tz);
+      if (part.rests && spring.x > 0) { spring.x = 0; spring.vx = Math.min(0, spring.vx); }
       if (damped !== 1) { spring.vx *= damped; spring.vy *= damped; spring.vz *= damped; }
       part.dx = spring.vx - part.lastX; part.dy = spring.vy - part.lastY; part.dz = spring.vz - part.lastZ;
       part.lastX = spring.vx; part.lastY = spring.vy; part.lastZ = spring.vz;
