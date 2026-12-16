@@ -171,19 +171,19 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
   studyActorLOD(mode:'auto'|'full'|'low'){if(!['auto','full','low'].includes(mode))throw Error('Unknown LOD study mode');renderer.setActorLODStudy(mode);},
   resetStepPerformance(){stepCosts.length=0;stepCount=stepTotal=stepMaximum=0;},
   get stepPerformance(){const sorted=[...stepCosts].sort((a,b)=>a-b),percentile=(fraction:number)=>sorted[Math.max(0,Math.ceil(sorted.length*fraction)-1)]??0;return {samples:stepCount,retained:sorted.length,updateRenderMs:{average:stepCount?stepTotal/stepCount:0,p50:percentile(.5),p95:percentile(.95),max:stepMaximum}};},
-  async startRun(value=seed,options:{rigSelect?:boolean;rig?:RigId;liaison?:RunState['liaison']}={}){seed=value;controls={x:0,y:0,fire:false,angle:null,autoAim:true};setUiFixture(game,null);presentationEnabled=false;presentation?.setEnabled(false);presentation?.reset();game.newRun(seed,options);if(options.rigSelect&&options.rig)game.chooseRig(options.rig);events.length=0;await ready();},
+  async startRun(value=seed,options:{rigSelect?:boolean;rig?:RigId;liaison?:RunState['liaison'];storyMode?:boolean;playOpening?:boolean}={}){seed=value;controls={x:0,y:0,fire:false,angle:null,autoAim:true};setUiFixture(game,null);presentationEnabled=false;presentation?.setEnabled(false);presentation?.reset();game.newRun(seed,options);if(options.rigSelect&&options.rig)game.chooseRig(options.rig);events.length=0;await ready();},
   /** Bootstrap the first legacy encounter from an untouched native Starting Cache. */
   async startLegacyRun(value:number,rig:RigId){
    const run=game.expedition.run,build=game.expedition.build;
    if(game.status!=='reward'||run.version!==3||run.phase!=='starting-boon'||run.seed!==value||run.completedNodeIds.length||build.mutations.length||build.rig!==undefined)throw Error('Legacy start requires an untouched Starting Cache for the same seed');
    seed=value;setUiFixture(game,null);nativeRealtimeUiDt=null;presentation?.reset();game.newRun(seed,{version:2,rig});events.length=0;await ready();
   },
-  async gotoRoom(templateId:string,options:{version?:1|2|3;phase?:'combat'|'reward'|'route';rig?:RigId;seed?:number;runStructure?:true;carryBuild?:true;roomOrder?:import('../../src/game/roguelike/orderJunctions').RoomOrder}={}){
+  async gotoRoom(templateId:string,options:{version?:1|2|3;phase?:'combat'|'reward'|'route';rig?:RigId;seed?:number;runStructure?:true;carryBuild?:true;roomOrder?:import('../../src/game/roguelike/orderJunctions').RoomOrder;storyMode?:boolean;keepStory?:boolean;postClearBeat?:boolean}={}){
    const carried=options.carryBuild?game.expedition.build:null;
    if(options.seed!==undefined)seed=options.seed;
    const version=options.version??3,nodes=generateRun(seed,version,options.roomOrder).nodes,index=nodes.findIndex(n=>n.templateId===templateId);
    if(index<0)throw Error(`Room ${templateId} is not in run v${version}`);
-   setUiFixture(game,null);presentationEnabled=false;presentation?.setEnabled(false);presentation?.reset();game.newRun(seed,{rigSelect:!!options.rig});if(options.rig&&!game.chooseRig(options.rig))throw Error('Debug rig selection failed');events.length=0;controls={x:0,y:0,fire:false,angle:null,autoAim:true};
+   setUiFixture(game,null);presentationEnabled=false;presentation?.setEnabled(false);presentation?.reset();game.newRun(seed,{rigSelect:!!options.rig,...(options.storyMode?{storyMode:true}:{})});if(options.rig&&!game.chooseRig(options.rig))throw Error('Debug rig selection failed');events.length=0;controls={x:0,y:0,fire:false,angle:null,autoAim:true};
    if(index===0){
     const initial=game.expedition.build;
     claimFixtureOffer(expeditionRewardOffers(game.expedition)[0]);
@@ -194,14 +194,20 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
    }
    else{
     const target=nodes[index],path:typeof nodes[number][]=[];let cursor=target;while(cursor.depth>0){cursor=nodes.find(n=>n.depth===cursor.depth-1&&n.next.includes(cursor.id))!;if(!cursor)throw Error('No route to target');path.unshift(cursor);}
-    const previous=path.at(-1)!,serialized=serializeCheckpoint({version:1,savedAt:0,run:{version,seed,...(version===3?{dealerEdition:STATION_CATALOG_EDITION}:{}),...(version===3&&(options.runStructure||options.roomOrder)?{runStructure:1 as const}:{}),...(options.roomOrder?{roomOrder:options.roomOrder}:{}),currentNodeId:previous.id,completedNodeIds:path.map(n=>n.id),phase:'route'},build:{mutations:[],...(options.rig?{rig:options.rig}:{})},resources:game.combat.getRunResources()});
+    const previous=path.at(-1)!,serialized=serializeCheckpoint({version:1,savedAt:0,run:{version,seed,...(version===3&&options.storyMode?{storyMode:true as const}:{}),...(version===3?{dealerEdition:STATION_CATALOG_EDITION}:{}),...(version===3&&(options.runStructure||options.roomOrder)?{runStructure:1 as const}:{}),...(options.roomOrder?{roomOrder:options.roomOrder}:{}),currentNodeId:previous.id,completedNodeIds:path.map(n=>n.id),phase:'route'},build:{mutations:[],...(options.rig?{rig:options.rig}:{})},resources:game.combat.getRunResources()});
     if(!serialized)throw Error(`Invalid checkpoint before ${templateId}`);
     game.expedition=restoreExpedition(parseCheckpoint(serialized)!);game.node=previous;game.status='route';
     if(previous.templateId==='manual-control-chamber')game.authorizeDestruction();else game.route(nodes[index].id);
    }
    if(game.node.templateId!==templateId)throw Error(`Route did not reach ${templateId}`);
    if(carried){game.expedition=Object.freeze({...game.expedition,build:carried});api.setKit(kitOf(carried),carried.ranks);}
-   game.skipStory();await ready();
+   if(!options.keepStory)game.skipStory();
+   await ready();
+   if(options.postClearBeat&&options.storyMode){
+    (game as unknown as {clearRoom():void}).clearRoom();
+    refresh();
+    return;
+   }
    if(options.phase&&options.phase!=='combat'){
     game.expedition=completeExpeditionRoom(game.expedition,game.combat.getRunResources());
     game.enemies.reset();game.bullets=[];game.pools=[];game.status='reward';
@@ -244,8 +250,8 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
    game.skipStory();
    refresh();
   },
-  async stageDraft({source,depth,currentDealer,kit={dash:'evade'},boons=[],handling,ranks,tier,cardClass,offerKey,requiresSignal=false,requiresHazard=false,hazardKinds,hazard=false,reward,requiresMixedWager=false,signalSource,swapped,liaison,stationCards=[]}:{
-   source:RewardSourceId;depth?:number;currentDealer?:boolean;kit?:AbilityKit;boons?:MutationId[];ranks?:BuildState['ranks'];
+  async stageDraft({source,depth,currentDealer,storyMode=false,kit={dash:'evade'},boons=[],handling,ranks,tier,cardClass,offerKey,requiresSignal=false,requiresHazard=false,hazardKinds,hazard=false,reward,requiresMixedWager=false,signalSource,swapped,liaison,stationCards=[]}:{
+   source:RewardSourceId;depth?:number;currentDealer?:boolean;storyMode?:boolean;kit?:AbilityKit;boons?:MutationId[];ranks?:BuildState['ranks'];
    /** Forms of held Amplifiers in `boons`, staged before the Cache renders; a missing entry is a legacy card (original rule). */
    handling?:Readonly<Record<string,HandlingForm>>;
    tier?:RarityTier|RarityTier[];cardClass?:DraftOffer['class'];offerKey?:string;requiresSignal?:boolean;requiresHazard?:boolean|2;hazard?:boolean|HazardKind;hazardKinds?:HazardKind[];reward?:HazardKind;requiresMixedWager?:boolean;signalSource?:RewardSourceId;
@@ -282,7 +288,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
      const stationEdition:StationEdition=STATION_CATALOG_EDITION;
      const stationKey=isStationId(source)?stationStock(source,build,node.depth,stationEdition):undefined;
      if(isStationId(source)&&!stationKey)continue;
-     const run={version:3 as const,...(currentDealer?{dealerEdition:STATION_CATALOG_EDITION}:{}),seed:candidate,currentNodeId:node.id,completedNodeIds:path,phase:'reward' as const,...(source==='overclock'||isStationId(source)?{handlingDraftFromRoll:0 as const,moduleDraftFromRoll:0 as const,supportDraftFromRoll:0 as const}:{}),...(stationCards.length?{stationClaims}:{}),...(effectiveReward==='swift'?{hazardPayout:DRAFT_TUNING.hazard.swiftHeal}:effectiveReward==='misfire'?{hazardPayout:DRAFT_TUNING.hazard.misfireCredits}:{}),signal:{depth:node.depth,source,...(stationKey?{stationEdition,stationKey}:{}),...(hazard?{hazard:hazard==='hits'?true as const:hazard,...(reward&&reward!==(hazard===true?'hits':hazard)?{reward}:{})}:{})},...(swapped?.length?{swapped}:{}),...(liaison?{liaison}:{})};
+     const run={version:3 as const,...(storyMode?{storyMode:true as const}:{}),...(currentDealer?{dealerEdition:STATION_CATALOG_EDITION}:{}),seed:candidate,currentNodeId:node.id,completedNodeIds:path,phase:'reward' as const,...(source==='overclock'||isStationId(source)?{handlingDraftFromRoll:0 as const,moduleDraftFromRoll:0 as const,supportDraftFromRoll:0 as const}:{}),...(stationCards.length?{stationClaims}:{}),...(effectiveReward==='swift'?{hazardPayout:DRAFT_TUNING.hazard.swiftHeal}:effectiveReward==='misfire'?{hazardPayout:DRAFT_TUNING.hazard.misfireCredits}:{}),signal:{depth:node.depth,source,...(stationKey?{stationEdition,stationKey}:{}),...(hazard?{hazard:hazard==='hits'?true as const:hazard,...(reward&&reward!==(hazard===true?'hits':hazard)?{reward}:{})}:{})},...(swapped?.length?{swapped}:{}),...(liaison?{liaison}:{})};
      if(!isValidRunState(run))continue;
      // A Misfire receipt is only valid with its credits in hand.
      const held=game.combat.getRunResources();
@@ -297,7 +303,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
      // `signalSource` names the Cache the game must deal after one of the staged picks.
      if(signalSource&&!offers.some(card=>expeditionDealtSignal(staged,card.key).options.includes(signalSource)))continue;
      if(swapped?.length&&!offers.some(card=>card.replaces&&card.ability&&swapped.includes(card.ability)))continue;
-     await api.gotoRoom(node.templateId,{seed:candidate});
+     await api.gotoRoom(node.templateId,{seed:candidate,...(storyMode?{storyMode:true}:{})});
      if(effectiveReward==='misfire')game.combat.setCredits(game.combat.snapshot.credits+DRAFT_TUNING.hazard.misfireCredits);
      game.expedition=restoreExpedition({version:1,savedAt:0,run,build,resources:game.combat.getRunResources()});
      game.enemies.reset();game.bullets=[];game.pools=[];game.status='reward';

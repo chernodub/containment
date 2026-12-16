@@ -55,7 +55,7 @@ export function getHudInsets(): HudInsets { return insets; }
 function updateInsets(width: number, height: number): void {
     insets.top = insets.right = insets.bottom = insets.left = 0;
     for (const group of cached) {
-        if (group.element.id === 'hud-toasts') continue;
+        if (group.element.id === 'hud-toasts' || group.element.id === 'story-presentation') continue;
         const box = group.box;
         const preferred = group.element.id === 'action-bar' ? 'bottom' : group.element.id === 'status-hud' || group.element.id === 'radar-hud' ? 'right' : 'top';
         // A relocated panel reserves its nearest edge instead of swallowing the playfield.
@@ -157,7 +157,7 @@ export function positionHudPanels(player: ScreenBox, width: number, height: numb
         if (clear)
             return true;
     }
-    const selectors = ['#status-hud', '#action-bar', '.vitals', '#boss-hud', '#radar-hud', '#capstone-callout', '#hud-toasts'];
+    const selectors = ['#status-hud', '#action-bar', '.vitals', '#boss-hud', '#radar-hud', '#capstone-callout', '#story-presentation', '#hud-toasts'];
     const groups: Group[] = [];
     for (const selector of selectors) {
         const element = document.querySelector<HTMLElement>(selector);
@@ -172,7 +172,8 @@ export function positionHudPanels(player: ScreenBox, width: number, height: numb
         const previous = cached.find(group => group.element === element);
         groups.push({ element, box, previous: last?.box, dx, dy, edge: previous?.edge });
     }
-    groups.sort((a, b) => (b.box.right - b.box.left) * (b.box.bottom - b.box.top) - (a.box.right - a.box.left) * (a.box.bottom - a.box.top));
+    const transient = (el: HTMLElement) => el.id === 'story-presentation' ? 1 : 0;
+    groups.sort((a, b) => transient(a.element) - transient(b.element) || (b.box.right - b.box.left) * (b.box.bottom - b.box.top) - (a.box.right - a.box.left) * (a.box.bottom - a.box.top));
     let attempts = 0;
     const place = (index: number, placed: ScreenBox[]): ScreenBox[] | null => {
         if (index === groups.length)

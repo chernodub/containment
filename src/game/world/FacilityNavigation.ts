@@ -26,6 +26,8 @@ const facilityGrid = makeGrid({ x: 0, y: 0, width: 2560, height: 1440 }, 32);
 const STREAM_CELL = 64;
 const STREAM_CLEARANCE = 32; // Maximum standard or elite body in enemyBodyRadius.
 
+type PrimaryPlayerState = { hasPlayer: boolean; x: number; y: number; wave: number };
+
 /** A shared reverse BFS amortizes route finding across the horde. Local steering
  * still handles other enemies. Clearance covers the largest standard enemy. */
 export class FacilityNavigation {
@@ -35,7 +37,12 @@ export class FacilityNavigation {
   private readonly walkable: Uint8Array;
   private readonly distance: Int32Array;
   private readonly queue: Int32Array;
-  constructor(private readonly geometry?:NavigationGeometry,clearance=30) {
+  private readonly tacticalDistance: Int32Array;
+  private readonly tacticalTouched: Int32Array;
+  private readonly tacticalQueue: Int32Array;
+  private readonly coverAdjacent: Uint8Array;
+  private readonly primaryState: PrimaryPlayerState;
+  constructor(private readonly geometry?:NavigationGeometry,clearance=30,primaryState?:PrimaryPlayerState) {
     // All stream lanes are at least 144 units wide. A single conservative
     // flow field fits every body, with exact per-body sweeps on actual legs.
     this.grid = geometry?.streaming ? makeGrid(geometry.bounds, STREAM_CELL) : facilityGrid;
@@ -44,16 +51,25 @@ export class FacilityNavigation {
     this.walkable = new Uint8Array(this.grid.count);
     this.distance = new Int32Array(this.grid.count);
     this.queue = new Int32Array(this.grid.count);
+    this.tacticalDistance = new Int32Array(this.grid.count).fill(-1);
+    this.tacticalTouched = new Int32Array(this.grid.count);
+    this.tacticalQueue = new Int32Array(this.grid.count);
+    this.coverAdjacent = new Uint8Array(this.grid.count);
+    this.primaryState = primaryState ?? { hasPlayer: false, x: 0, y: 0, wave: -1 };
   }
   private byRadius=new Map<number,FacilityNavigation>();
   private links:number[][]=[];
   private commitments=new WeakMap<object,{wave:number;goal:FacilityPoint;point:FacilityPoint;sample:FacilityPoint;decision?:number;bestRemaining:number;stalled:number}>();
   private wave=-1;private goal=-1;private playerCell=-1;private walls:readonly FacilityRect[]=[];
+  private tacticalTouchedCount=0;private tacticalQueueHead=0;private tacticalQueueTail=0;private tacticalGoalCell=-1;private tacticalWave=-1;
   private expanded=new Map<number,readonly FacilityRect[]>();
   private clear(a:FacilityPoint,b:FacilityPoint,radius:number):boolean {
     if(this.geometry&&!this.geometry.streaming&&!clearPolygonTopology(this.geometry,a,b,radius))return false;
     let walls=this.expanded.get(radius);if(!walls){walls=this.walls.map(r=>({x:r.x-radius,y:r.y-radius,width:r.width+radius*2,height:r.height+radius*2}));this.expanded.set(radius,walls);}
     for(let i=0;i<walls.length;i++){const r=walls[i];if(Math.max(a.x,b.x)<r.x||Math.min(a.x,b.x)>r.x+r.width||Math.max(a.y,b.y)<r.y||Math.min(a.y,b.y)>r.y+r.height)continue;if(!clearRectSweep(a,b,radius,this.walls[i]))return false;}return true;
+  }
+  private legClear(a:FacilityPoint,b:FacilityPoint,radius:number,dynamicClear?:(a:FacilityPoint,b:FacilityPoint,radius:number)=>boolean):boolean {
+    return this.clear(a,b,radius)&&(!dynamicClear||dynamicClear(a,b,radius));
   }
   private closest(p:FacilityPoint,reachable=false,radius=12):number {
     const {index,cols,rows,points}=this.grid;
@@ -83,7 +99,7 @@ export class FacilityNavigation {
     let navigation=this.byRadius.get(radius);
     if(!navigation){
       if(this.byRadius.size>=16)this.byRadius.delete(this.byRadius.keys().next().value!);
-      navigation=new FacilityNavigation(this.geometry,radius);
+      navigation=new FacilityNavigation(this.geometry,radius,this.primaryState);
       this.byRadius.set(radius,navigation);
     }
     return navigation;
@@ -143,6 +159,33 @@ export class FacilityNavigation {
         this.queue[end++]=next;
       }
     }
+    for(let i=0;i<this.tacticalTouchedCount;i++)this.tacticalDistance[this.tacticalTouched[i]]=-1;
+    this.tacticalTouchedCount=0;
+    this.tacticalGoalCell=-1;
+    this.tacticalWave=wave;
+
+    this.coverAdjacent.fill(0);
+    const margin=Math.max(64,r+36);
+    const bx=b?b.x:0,by=b?b.y:0,bw=b?b.width:2560,bh=b?b.height:1440;
+    const {rows}=this.grid;
+    for(let id=0;id<count;id++){
+      if(!this.walkable[id])continue;
+      const p=points[id];
+      if(p.x<bx+margin||p.y<by+margin||p.x>bx+bw-margin||p.y>by+bh-margin)continue;
+      const col=id%cols,row=Math.floor(id/cols);
+      let adjacent=false;
+      for(let dy=-1;dy<=1&&!adjacent;dy++){
+        const ny=row+dy;
+        if(ny<0||ny>=rows)continue;
+        for(let dx=-1;dx<=1;dx++){
+          if(dx===0&&dy===0)continue;
+          const nx=col+dx;
+          if(nx<0||nx>=cols)continue;
+          if(!this.walkable[ny*cols+nx]){adjacent=true;break;}
+        }
+      }
+      if(adjacent)this.coverAdjacent[id]=1;
+    }
   }
 
   private nearestCell(p:FacilityPoint,component?:number,minDistance=0):number {
@@ -177,7 +220,7 @@ export class FacilityNavigation {
     }
   }
 
-  prepare(player:FacilityPoint,wave:number):void {
+  private syncPrimary(player:FacilityPoint,wave:number):void {
     const cell=this.grid.index(player);
     if(wave===this.wave&&cell===this.playerCell)return;
     this.playerCell=cell;
@@ -190,18 +233,30 @@ export class FacilityNavigation {
     this.distance.fill(-1);
     if(goal>=0)this.flood(goal);
   }
-  waypoint(enemy:FacilityPoint & {radius:number;decisionVersion?:number},player:FacilityPoint,wave:number):FacilityPoint|null {
+
+  prepare(player:FacilityPoint,wave:number):void {
+    this.primaryState.hasPlayer=true;
+    this.primaryState.x=player.x;
+    this.primaryState.y=player.y;
+    this.primaryState.wave=wave;
+    this.syncPrimary(player,wave);
+  }
+  waypoint(enemy:FacilityPoint & {radius:number;decisionVersion?:number;probeOnly?:boolean},player:FacilityPoint,wave:number,dynamicClear?:(a:FacilityPoint,b:FacilityPoint,radius:number)=>boolean):FacilityPoint|null {
     const route=this.forRadius(enemy.radius);
-    if(route!==this)return route.waypoint(enemy,player,wave);
+    if(route!==this)return route.waypoint(enemy,player,wave,dynamicClear);
     const {points}=this.grid;
-    this.prepare(player,wave);
-    if(this.clear(enemy,player,enemy.radius)){this.commitments.delete(enemy);return null;}
+    if(this.wave!==wave){this.buildGrid(wave);this.wave=wave;this.goal=-1;this.playerCell=-1;}
+    const hasPrimary=this.primaryState.hasPlayer&&this.primaryState.wave===wave;
+    const usePrimary=hasPrimary&&this.grid.index(player)===this.grid.index(this.primaryState);
+    if(usePrimary)this.syncPrimary(this.primaryState,wave);
+    const trackCommitment=!enemy.probeOnly;
+    if(this.legClear(enemy,player,enemy.radius,dynamicClear)){if(trackCommitment)this.commitments.delete(enemy);return null;}
     // Commit to a visible, swept-clear leg while a nearby moving goal jitters
     // across BFS cells. Otherwise optional flanks can alternate homotopy every
     // decision and never round a perfectly passable bulkhead corner.
-    const committed=this.commitments.get(enemy);
+    const committed=trackCommitment?this.commitments.get(enemy):undefined;
     if(committed&&committed.wave===wave&&Math.hypot(player.x-committed.goal.x,player.y-committed.goal.y)<64
-      &&Math.hypot(enemy.x-committed.point.x,enemy.y-committed.point.y)>8&&this.clear(enemy,committed.point,enemy.radius)){
+      &&Math.hypot(enemy.x-committed.point.x,enemy.y-committed.point.y)>8&&this.legClear(enemy,committed.point,enemy.radius,dynamicClear)){
       // Native decisionVersion advances once per actor decision, including a
       // stationary body. Optional firing probes in that decision count once.
       // Plain geometry callers without versions use distinct body positions.
@@ -216,44 +271,89 @@ export class FacilityNavigation {
       // deterministic evidence that this cached leg is no longer useful.
       if(committed.stalled<8)return {...committed.point};
     }
-    this.commitments.delete(enemy);
+    if(trackCommitment)this.commitments.delete(enemy);
     const sweep=enemy.radius;
     let current=this.closest(enemy,false,sweep);
     const unsweptRecovery=current<0;
     if(unsweptRecovery)current=this.closest(enemy,false,0);
     if(current<0)return null;
-    if(this.distance[current]<0){
-      const closest=this.nearestCell(player,this.component[current]);
-      this.flood(closest);
+    let dist:Int32Array;
+    if(usePrimary&&this.distance[current]>=0){
+      dist=this.distance;
+    }else{
+      const visibleGoal=this.closest(player,false,this.clearance);
+      const tGoal=visibleGoal>=0&&this.component[visibleGoal]===this.component[current]?visibleGoal:this.nearestCell(player,this.component[current]);
+      if(tGoal<0)return null;
+      if(this.tacticalWave!==wave||this.tacticalGoalCell!==tGoal){
+        for(let i=0;i<this.tacticalTouchedCount;i++)this.tacticalDistance[this.tacticalTouched[i]]=-1;
+        this.tacticalTouchedCount=0;
+        this.tacticalWave=wave;
+        this.tacticalGoalCell=tGoal;
+        this.tacticalDistance[tGoal]=0;
+        this.tacticalTouched[this.tacticalTouchedCount++]=tGoal;
+        this.tacticalQueue[0]=tGoal;
+        this.tacticalQueueHead=0;
+        this.tacticalQueueTail=1;
+      }
+      while(this.tacticalQueueHead<this.tacticalQueueTail){
+        const targetDist=this.tacticalDistance[current];
+        const headNode=this.tacticalQueue[this.tacticalQueueHead];
+        if(targetDist>=0&&this.tacticalDistance[headNode]>=targetDist)break;
+        this.tacticalQueueHead++;
+        const nextDist=this.tacticalDistance[headNode]+1;
+        for(const next of this.links[headNode]){
+          if(this.tacticalDistance[next]>=0)continue;
+          this.tacticalDistance[next]=nextDist;
+          this.tacticalTouched[this.tacticalTouchedCount++]=next;
+          this.tacticalQueue[this.tacticalQueueTail++]=next;
+        }
+      }
+      if(this.tacticalDistance[current]<0)return null;
+      dist=this.tacticalDistance;
     }
     let target=points[current];
     if(unsweptRecovery){
-      let best=this.distance[current];
+      let best=dist[current];
       for(const candidate of this.links[current]){
-        const d=this.distance[candidate];
+        const d=dist[candidate];
         if(d>=0&&d<best){best=d;target=points[candidate];}
       }
-      if(Math.hypot(target.x-enemy.x,target.y-enemy.y)<1&&this.distance[current]===0)return null;
+      if(Math.hypot(target.x-enemy.x,target.y-enemy.y)<1&&dist[current]===0)return null;
       return {x:target.x,y:target.y};
     }
+    let hops=0,dynamicBlocked=false;
     for(let n=0;n<7;n++){
-      let next:number|undefined,best=this.distance[current];for(const candidate of this.links[current]){const d=this.distance[candidate];if(d>=0&&d<best){next=candidate;best=d;}}
+      let next:number|undefined,best=dist[current];
+      for(const candidate of this.links[current]){
+        const d=dist[candidate];
+        if(d<0||d>=best)continue;
+        const pt=points[candidate];
+        if(this.legClear(enemy,pt,sweep,dynamicClear)){next=candidate;best=d;}
+        else if(n===0&&dynamicClear&&this.clear(enemy,pt,sweep))dynamicBlocked=true;
+      }
       if(next===undefined)break;
-      const candidate=points[next];if(!this.clear(enemy,candidate,sweep))break;
-      current=next;target=candidate;
+      current=next;target=points[next];hops++;
     }
+    if(hops===0&&(dynamicBlocked||(dist[current]===0&&Boolean(dynamicClear)&&this.clear(enemy,player,sweep))))return null;
     // Approach the edge of a narrow nook once the last grid cell is reached.
-    if(this.distance[current]===0){
+    if(dist[current]===0){
       let lo=0,hi=1;
       for(let i=0;i<8;i++){
         const t=(lo+hi)/2,q={x:target.x+(player.x-target.x)*t,y:target.y+(player.y-target.y)*t};
-        if(this.clear(enemy,q,sweep))lo=t;else hi=t;
+        if(this.legClear(enemy,q,sweep,dynamicClear))lo=t;else hi=t;
       }
       target={x:target.x+(player.x-target.x)*lo,y:target.y+(player.y-target.y)*lo};
     }
     const remaining=Math.hypot(target.x-enemy.x,target.y-enemy.y);
-    if(remaining>8)this.commitments.set(enemy,{wave,goal:{x:player.x,y:player.y},point:{x:target.x,y:target.y},sample:{x:enemy.x,y:enemy.y},decision:Number.isFinite(enemy.decisionVersion)?enemy.decisionVersion:undefined,bestRemaining:remaining,stalled:0});
+    if(trackCommitment&&remaining>8)this.commitments.set(enemy,{wave,goal:{x:player.x,y:player.y},point:{x:target.x,y:target.y},sample:{x:enemy.x,y:enemy.y},decision:Number.isFinite(enemy.decisionVersion)?enemy.decisionVersion:undefined,bestRemaining:remaining,stalled:0});
     return {x:target.x,y:target.y};
+  }
+  isCoverAdjacent(p:FacilityPoint,radius?:number):boolean {
+    if(radius!==undefined){
+      const nav=this.forRadius(radius);
+      if(nav!==this&&nav.wave>=0)return nav.isCoverAdjacent(p);
+    }
+    return this.wave>=0&&this.coverAdjacent[this.grid.index(p)]===1;
   }
   reachable(p:FacilityPoint,radius=12):boolean {return this.closest(p,true,radius)>=0;}
 }

@@ -324,6 +324,17 @@ export function planPowerPlacements(
 }
 
 /** Deterministic Combat Rig state. Timers use simulation milliseconds, never render time. */
+export type AbilityHazardSink = {
+  x: number;
+  y: number;
+  x2: number;
+  y2: number;
+  radius: number;
+  isStrip: boolean;
+  severity: number;
+  roomHazard: boolean;
+};
+
 export class AbilitySystem {
   private rig: RigId | null = null;
   private kit: AbilityKit | null = null;
@@ -1038,6 +1049,44 @@ export class AbilitySystem {
         : this.touches(d, from, to, radius)) return true;
     }
     return false;
+  }
+  /** Populate detached ground ability zones and stationary pylons for tactical AI without allocating snapshots. */
+  collectTacticalHazards(out: AbilityHazardSink[], startIndex = 0): number {
+    let count = startIndex;
+    for (let i = 0; i < this.zones.length; i++) {
+      const z = this.zones[i];
+      if (z.attached || z.remainingMs <= 120) continue;
+      let slot = out[count];
+      if (!slot) slot = out[count] = { x: 0, y: 0, x2: 0, y2: 0, radius: 0, isStrip: false, severity: 0, roomHazard: false };
+      const strip = z.shape === 'strip';
+      slot.x = z.x;
+      slot.y = z.y;
+      slot.x2 = strip ? z.x2 : z.x;
+      slot.y2 = strip ? z.y2 : z.y;
+      slot.radius = strip ? z.width * 0.5 : z.radius;
+      slot.isStrip = strip;
+      slot.severity = z.purpose === 'core' ? 1 : z.element === 'pyro' || z.purpose === 'fissure' ? 0.85 : 0.65;
+      slot.roomHazard = false;
+      count++;
+    }
+    if (!this.host.has('pilgrim-pylon')) {
+      for (let i = 0; i < this.deployables.length; i++) {
+        const d = this.deployables[i];
+        if (d.kind !== 'pylon' || d.health <= 0 || d.remainingMs <= 120) continue;
+        let slot = out[count];
+        if (!slot) slot = out[count] = { x: 0, y: 0, x2: 0, y2: 0, radius: 0, isStrip: false, severity: 0, roomHazard: false };
+        slot.x = d.x;
+        slot.y = d.y;
+        slot.x2 = d.x;
+        slot.y2 = d.y;
+        slot.radius = Math.min(110, d.radius * 0.55);
+        slot.isStrip = false;
+        slot.severity = 0.78;
+        slot.roomHazard = false;
+        count++;
+      }
+    }
+    return count;
   }
   /** Intercept a hostile swept projectile and damage its first blocking wall. */
   interceptProjectile(from: AbilityPoint, to: AbilityPoint, radius: number, damage: number): boolean {
