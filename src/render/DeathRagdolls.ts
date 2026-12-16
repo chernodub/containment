@@ -703,7 +703,7 @@ export class DeathRagdolls {
   const shape=fitPart(points,this.point.set(0,0,0),true)!;
   world.removeCollider(host.collider,false);
   host.shape=shape;host.reach=shape.tip.length();
-  host.collider=world.createCollider(partCollider(RAPIER,shape).setMass(mass).setFriction(.7).setRestitution(0),host.body);
+  host.collider=world.createCollider(partCollider(RAPIER,shape).setMass(mass).setCollisionGroups(CORE_GROUPS).setFriction(.7).setRestitution(0),host.body);
   for(const node of r.hierarchy)if(node.part!==host)node.part=undefined;
   r.parts=[host];r.core=host;r.joints=[];r.supports.length=0;r.welded=true;
   host.cloud=shape.points;this.footing(r,true);host.mass=mass;host.inertia=mass*Math.max(.01,r.model.height*r.model.height*.06);
