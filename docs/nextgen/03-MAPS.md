@@ -69,7 +69,20 @@ Three motifs run through the ship. Use them sparingly and keep each one consiste
 
 **Wayfinding.** Light, contrast, shape and the landmark do the guiding. No route lines on the floor.
 
-**Keep it fair.** Compare with the bot baseline for the same seeds. Clear time and damage taken in the map should stay within about 15% of the baseline unless the brief asks for a change. One seed proves nothing: read the cohort.
+**Keep it fair.** Run the same 20 bot campaigns as the baseline (five rigs, seeds 1729, 2718, 31415 and 4242) and compare the averages for your map. Mean clear time should stay within 15% of the baseline, and mean damage taken within 20 points, unless the brief asks for a change. Damage swings a lot between runs, so a percentage would pass or fail maps by luck. One seed proves nothing.
+
+| Map | Clear time, s | Damage taken | Map | Clear time, s | Damage taken |
+|---|---|---|---|---|---|
+| 1 | 49 | 44 | 11 | 49 | 54 |
+| 2 | 56 | 59 | 12 | 41 | 31 |
+| 3 | 64 | 68 | 13 | 54 | 19 |
+| 4 | 59 | 74 | 14 | 74 | 52 |
+| 5 | 51 | 75 | 15 | 47 | 27 |
+| 6 | 56 | 56 | 16 | 58 | 46 |
+| 7 | 51 | 41 | 17 | 47 | 57 |
+| 8 | 46 | 43 | 18 | 42 | 39 |
+| 9 | 67 | 88 | 19 | 40 | 27 |
+| 10 | 71 | 65 | 20 | 45 | 36 |
 
 ## 4. Models
 
@@ -143,6 +156,25 @@ Judge pictures, not reports. Compare the new map with the old one in matched fra
 ## 8. The maps
 
 These are the director's starting points. A lead may beat an idea, but must keep the incident's place in the plot and the contrast with neighbouring maps.
+
+### How the maps connect
+
+You enter a map from the side opposite the one you left the last map by, so the ship reads as one place. Neighbouring maps never share a route. Exits stay off the south wall, because the camera cannot show a door there.
+
+| Map | Enter | Exit | Map | Enter | Exit |
+|---|---|---|---|---|---|
+| 1 Awakening bay | pod, southwest | north | 11 Diagnostic gallery | west | north |
+| 2 Passenger vault | south | north | 12 Safety-interlock station | south | west |
+| 3 Residential gallery | south | east | 13 Coolant plant | east | west |
+| 4 Communal atrium | west | north | 14 Service shaft landing | east | down the shaft |
+| 5 Crew checkpoint | south | east | 15 Infested workshop | lift, north | east |
+| 6 Armory | west | north | 16 Swarm junction | west | north |
+| 7 Freight hold | south | west | 17 Shielding gate | south | north |
+| 8 Breached loading bay | east | west | 18 Containment annulus | south | east |
+| 9 Relay racks | east | north | 19 Manual-control chamber | west | north |
+| 10 Transmission chamber | south | east | 20 Overload floor | south | none |
+
+A lead who finds a better exit may take it with the director's agreement. The next map then turns to match.
 
 ### Act 1 · They were asleep
 
