@@ -1142,7 +1142,8 @@ export class DeathRagdolls {
  }
  /** Let a settled body find the deck again, with anything that lay on it. */
  private drop(r:RagdollRecord){
-  this.lift(r);r.falling=true;r.piled=false;r.fallSpeed=0;
+  // Native pushes can arrive on every frame of one fall. Keep its speed.
+  this.lift(r);r.falling=true;r.piled=false;
  }
  private release(gone:RagdollRecord){
   for(const r of this.records.values())
