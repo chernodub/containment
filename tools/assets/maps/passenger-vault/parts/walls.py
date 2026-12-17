@@ -179,12 +179,12 @@ def north_vault(kit):
                         continue
                     pods.append(mini_capsule(0.66 * size, 0.38 * size, 0.16 * size).moved((x, 0.0, 0.0)))
                     if rng.random() > 0.06:
-                        lights.append(spark(x, -0.02 * size, 0.145 * size, r=0.042))
+                        lights.append(spark(x, -0.02 * size, 0.150 * size, r=0.054))
                 with kit.placed(at=(0, NORTH + THICK + d, z), turn=(NORTH_LEAN, 0, 0)):
                     if pods:
                         kit.add(shapes.join(pods), finish="ceramic", wear=0)
                     if lights:
-                        kit.add(shapes.join(lights), finish="life", wear=0)
+                        kit.add(shapes.join(lights), finish="life", group="life-lights", wear=0)
                     # Continuous petrol rack shelf beam under the row.
                     path_bar(kit, box_xy(-0.34, 0.32, -0.12, 0.01), [(x0 - 0.12, 0, 0), (x1 + 0.12, 0, 0)], "petrol")
                     for dx in dividers:
@@ -215,7 +215,7 @@ def north_vault(kit):
     away = lambda p, a, b: np.interp(p[:, 1] - NORTH, [2.5, 8.5], [a, b])
     darken([p for p in made if p.finish == "ceramic"], lambda p: away(p, 0.55, 0.985))
     darken([p for p in made if p.finish in ("petrol", "slate", "primer")], lambda p: away(p, 0.68, 0.985))
-    darken([p for p in made if p.finish == "life"], lambda p: away(p, 0.0, 0.58))
+    darken([p for p in made if p.finish == "life"], lambda p: away(p, 0.0, 0.34))
 
 
 # ------------------------------------------------------------------ glazed north observation windows
@@ -622,13 +622,13 @@ def _side_gallery(kit, side):
                     lx = py if side < 0 else -py
                     pods.append(mini_capsule(0.68 * size, 0.39 * size, 0.16 * size).moved((lx, 0.0, 0.0)))
                     if rng.random() > 0.07:
-                        lights.append(spark(lx, -0.02 * size, 0.148 * size, r=0.044))
+                        lights.append(spark(lx, -0.02 * size, 0.152 * size, r=0.056))
 
             with kit.placed(at=(tx, 0.0, tz), turn=(lean, 0, yaw)):
                 if pods:
                     kit.add(shapes.join(pods), finish="ceramic", wear=0)
                 if lights:
-                    kit.add(shapes.join(lights), finish="life", wear=0)
+                    kit.add(shapes.join(lights), finish="life", group="life-lights", wear=0)
                 # Dark structural rack shelf beam carrying the pods.
                 if not recess_only:
                     a_lx = (y_south if side < 0 else -y_north)
@@ -697,7 +697,7 @@ def _side_gallery(kit, side):
     )
     darken(
         [p for p in made if p.finish == "life"],
-        lambda p: np.interp(from_room(p), [0.40, 2.4, 5.2], [0.10, 0.36, 0.65]),
+        lambda p: np.interp(from_room(p), [0.40, 2.4, 5.2], [0.0, 0.18, 0.38]),
     )
 
 

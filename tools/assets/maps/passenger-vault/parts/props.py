@@ -41,18 +41,20 @@ DECK_SOCKET = -0.015
 # ------------------------------------------------------------------------------ small helpers
 
 def _block(kit, x0, x1, y0, y1, z0, z1, finish, wear=0.35, edge=0.014, r=0.016, **more):
-    """Axis-aligned chamfered plate filling [x0..x1] x [y0..y1] x [z0..z1]."""
+    """Axis-aligned chamfered plate filling [x0..x1] x [y0..y1] x [z0..z1] (sharp on sub-14 cm trim)."""
     w, d, h = x1 - x0, y1 - y0, z1 - z0
     cx, cy = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
-    r_use = min(r, 0.35 * min(w, d)) if r else 0.0
-    e_use = min(edge, 0.30 * h, 0.25 * min(w, d)) if edge else 0.0
+    big = min(w, d, h) >= 0.14
+    r_use = min(r, 0.35 * min(w, d)) if (r and big) else 0.0
+    e_use = min(edge, 0.30 * h, 0.25 * min(w, d)) if (edge and big) else 0.0
     return kit.plate(rect(w, d, r_use), h, edge=e_use, finish=finish, at=(cx, cy, z0), wear=wear, **more)
 
 
 def _cylinder(kit, r, z0, z1, finish, at=(0, 0, 0), turn=0, sides=14, bevel=0.008, wear=0.35, **more):
-    """Closed solid cylinder around local Z from z0 to z1."""
-    b = min(bevel, 0.25 * r, 0.25 * abs(z1 - z0))
-    return kit.lathe([(0, z0), (r, z0), (r, z1), (0, z1)], sides=sides, r=b,
+    """Closed solid cylinder around local Z from z0 to z1 (sharp below 1.2 cm per pixel-scale guide)."""
+    b = min(bevel, 0.25 * r, 0.25 * abs(z1 - z0)) if (r >= 0.16 and bevel >= 0.010) else 0.0
+    s = sides if r >= 0.16 else min(sides, 10)
+    return kit.lathe([(0, z0), (r, z0), (r, z1), (0, z1)], sides=s, r=b,
                      finish=finish, at=at, turn=turn, wear=wear, **more)
 
 
@@ -61,8 +63,8 @@ def _caster(kit, x, y, wheel_r=0.088, wheel_w=0.068, yaw=0.0):
     cz = DECK_SOCKET + wheel_r  # wheel bottom lands cleanly at Z = -0.015 m
     with kit.placed(at=(x, y, 0), turn=yaw):
         # Top swivel mounting plate & kingpin collar
-        kit.plate(rect(0.16, 0.16, 0.02), 0.032, edge=0.006, finish="dark", at=(0, 0, cz + wheel_r + 0.018), wear=0.5)
-        _cylinder(kit, 0.052, cz + wheel_r - 0.01, cz + wheel_r + 0.025, "dark", sides=10, bevel=0.004)
+        kit.plate(rect(0.16, 0.16, 0.02), 0.032, edge=0, finish="dark", at=(0, 0, cz + wheel_r + 0.018), wear=0.5)
+        _cylinder(kit, 0.052, cz + wheel_r - 0.01, cz + wheel_r + 0.025, "dark", sides=8, bevel=0)
         # Side fork cheeks bracketing the wheel
         for s in (-1, 1):
             bar(kit, box(0.026, 0.088), (0, s * (wheel_w * 0.5 + 0.018), cz - 0.01),
@@ -71,13 +73,13 @@ def _caster(kit, x, y, wheel_r=0.088, wheel_w=0.068, yaw=0.0):
         kit.lathe([
             (0, -wheel_w / 2), (wheel_r, -wheel_w / 2),
             (wheel_r, wheel_w / 2), (0, wheel_w / 2),
-        ], sides=14, r=0.012, finish="rubber", at=(0, 0, cz), turn=(90, 0, 0), wear=0)
+        ], sides=8, r=0, finish="rubber", at=(0, 0, cz), turn=(90, 0, 0), wear=0)
         kit.lathe([
             (0, -(wheel_w / 2 + 0.032)), (0.036, -(wheel_w / 2 + 0.032)),
             (0.036, wheel_w / 2 + 0.032), (0, wheel_w / 2 + 0.032),
-        ], sides=10, r=0.004, finish="steel", at=(0, 0, cz), turn=(90, 0, 0), wear=0.4)
+        ], sides=8, r=0, finish="steel", at=(0, 0, cz), turn=(90, 0, 0), wear=0.4)
         # Foot brake lock pedal protruding slightly on the outer flank
-        kit.plate(rect(0.095, 0.048, 0.01), 0.022, edge=0.004, finish="steel",
+        kit.plate(rect(0.095, 0.048, 0.01), 0.022, edge=0, finish="steel",
                   at=(0.072, 0.0, cz + 0.042), turn=(0, 16, 0), wear=0.4)
 
 
@@ -87,9 +89,9 @@ def _gauge(kit, at, turn, r=0.068):
         kit.lathe([
             (0, -0.018), (r, -0.018), (r, 0.028), (r * 0.80, 0.038),
             (r * 0.76, 0.020), (0, 0.020),
-        ], sides=14, r=0.003, finish="steel", wear=0.4)
+        ], sides=10, r=0, finish="steel", wear=0.4)
         kit.lathe([(0, 0.006), (r * 0.74, 0.006), (r * 0.74, 0.024), (0, 0.024)],
-                  sides=12, r=0, finish="tape", wear=0)
+                  sides=10, r=0, finish="tape", wear=0)
         kit.sweep(rect(0.014, 0.008, 0), [(-r * 0.16, -r * 0.24, 0.028), (r * 0.42, r * 0.34, 0.028)],
                   chamfer=0, finish="rubber", wear=0)
 
@@ -98,13 +100,13 @@ def _handwheel(kit, at, turn, r=0.145, finish="steel"):
     """Spoked valve handwheel around local Z."""
     with kit.placed(at=at, turn=turn):
         # Stem & hub boss
-        _cylinder(kit, 0.032, -0.09, 0.032, "dark", sides=10, bevel=0.004)
-        _cylinder(kit, 0.044, -0.01, 0.042, finish, sides=10, bevel=0.006)
+        _cylinder(kit, 0.032, -0.09, 0.032, "dark", sides=8, bevel=0)
+        _cylinder(kit, 0.044, -0.01, 0.042, finish, sides=8, bevel=0)
         # Outer rim torus ring
         t = 0.020
         kit.lathe([
             (r - t, -t * 0.85), (r, -t * 0.85), (r, t * 0.85), (r - t, t * 0.85),
-        ], sides=16, r=0.006, finish=finish, wear=0.5)
+        ], sides=12, r=0, finish=finish, wear=0.5)
         # 4 radial spokes
         for k in range(4):
             ang = math.radians(k * 90 + 45)
@@ -220,12 +222,12 @@ def cover_cart(kit):
             ] + arc(0.185, 0.88, 0.170, 0, 74, 5) + [
                 (0.145, 1.03), (0.145, 1.08), (0.175, 1.08), (0.175, 1.11), (0.0, 1.11),
             ]
-            kit.lathe(dewar_prof, sides=20, r=0.008, finish="ceramic", at=(dx, dy, 0), wear=0.25)
+            kit.lathe(dewar_prof, sides=16, r=0, finish="ceramic", at=(dx, dy, 0), wear=0.25)
             # Petrol protective waist bumper band & top retaining collar around Dewar
             kit.lathe([(0.345, 0.54), (0.382, 0.54), (0.382, 0.72), (0.345, 0.72)],
-                      sides=20, r=0.008, finish="petrol", at=(dx, dy, 0), wear=0.5)
+                      sides=16, r=0, finish="petrol", at=(dx, dy, 0), wear=0.5)
             kit.lathe([(0.365, 0.88), (0.415, 0.88), (0.415, 0.94), (0.365, 0.94)],
-                      sides=20, r=0.008, finish="petrol", at=(dx, dy, 0), wear=0.45)
+                      sides=16, r=0, finish="petrol", at=(dx, dy, 0), wear=0.45)
             # Steel pressure manifold tee, relief valve, and south-facing pressure gauge
             _cylinder(kit, 0.042, 1.09, 1.18, "steel", at=(dx, dy, 0), sides=10, bevel=0.004)
             kit.sweep(round_bar(0.026, n=8),
@@ -429,7 +431,7 @@ def cover_console(kit):
             # Tactile keypad blocks (no text)
             for kx in (-0.12, 0.06):
                 for ky in (-0.22, -0.06, 0.10):
-                    kit.plate(rect(0.12, 0.11, 0.012), 0.024, edge=0.005, finish="enamel", at=(kx, ky, 0.010), wear=0.35)
+                    kit.plate(rect(0.12, 0.11, 0), 0.024, edge=0, finish="enamel", at=(kx, ky, 0.010), wear=0.35)
             # Physical steel rotary cryo-loop control valve on north edge of each control bay
             _handwheel(kit, (0.04, 0.28, 0.068), (0, 0, 0), r=0.088, finish="steel")
 
@@ -466,18 +468,18 @@ def cover_console(kit):
             (0.118, -0.022), (0.142, -0.022), (0.142, 0.015),
             (0.092, 0.115), (0.055, 0.145), (0.0, 0.145),
             (0.0, 0.085), (0.070, 0.085), (0.118, 0.010),
-        ], sides=16, r=0.005, finish="dark", wear=0.4)
+        ], sides=14, r=0, finish="dark", wear=0.4)
         # Petrol upper cooling collar on the lamp shade
         kit.lathe([
             (0.050, 0.11), (0.098, 0.11), (0.072, 0.165), (0.0, 0.165), (0.0, 0.11),
-        ], sides=14, r=0.006, finish="petrol", wear=0.35)
+        ], sides=12, r=0, finish="petrol", wear=0.35)
 
     # Glowing warm-amber `beam` lens mesh assigned to `group="console-lamp"` with exact world pivot!
     kit.pivot("console-lamp", lamp_at)
     with kit.placed(hood_mat):
         # Closed, outward-facing warm glowing diffuser dome seated cleanly in the hood mouth
         lens_prof = [(0.0, -0.036)] + arc(0.0, 0.012, 0.116, -65, -4, 4) + [(0.114, 0.024), (0.0, 0.024)]
-        kit.lathe(lens_prof, sides=16, r=0.002, finish="beam", group="console-lamp", wear=0)
+        kit.lathe(lens_prof, sides=14, r=0, finish="beam", group="console-lamp", wear=0)
 
     # 6. THE AI'S CAMERA EYE (`amber`): tall slender NW instrument mast (X ~ 25.55, Y ~ -11.65, Z = 1.04 .. 2.68 m)
     mx, my = 25.55, -11.65
@@ -505,18 +507,18 @@ def cover_console(kit):
                 (0.0, -0.17), (0.105, -0.17), (0.118, -0.13),
                 (0.118, 0.14), (0.105, 0.18), (0.0, 0.18),
             ]
-            kit.lathe(cam_body, sides=16, r=0.008, finish="dark", turn=(-90, 0, 0), wear=0.4)
+            kit.lathe(cam_body, sides=12, r=0, finish="dark", turn=(-90, 0, 0), wear=0.4)
             # Petrol sensor jacket sleeve & top brow visor hood over the lens
             kit.lathe([(0.116, -0.08), (0.130, -0.08), (0.130, 0.08), (0.116, 0.08)],
-                      sides=16, r=0.006, finish="petrol", turn=(-90, 0, 0), wear=0.45)
-            kit.plate(rect(0.24, 0.14, 0.03), 0.024, edge=0.006, finish="dark",
+                      sides=12, r=0, finish="petrol", turn=(-90, 0, 0), wear=0.45)
+            kit.plate(rect(0.24, 0.14, 0.03), 0.024, edge=0, finish="dark",
                       at=(0, 0.15, 0.118), turn=(-8, 0, 0), wear=0.4)
             # Bare steel lens aperture ring
             kit.lathe([(0.082, 0.16), (0.112, 0.16), (0.112, 0.215), (0.082, 0.215)],
-                      sides=16, r=0.004, finish="steel", turn=(-90, 0, 0), wear=0.5)
+                      sides=12, r=0, finish="steel", turn=(-90, 0, 0), wear=0.5)
             # Crisp glowing AMBER (`0xFFAE45`) optical camera eye lens!
             eye_prof = [(0.0, 0.17)] + [(0.084, 0.17), (0.084, 0.205)] + arc(0.0, 0.175, 0.082, 22, 90, 4)
-            kit.lathe(eye_prof, sides=16, r=0.002, finish="amber", turn=(-90, 0, 0), wear=0)
+            kit.lathe(eye_prof, sides=12, r=0, finish="amber", turn=(-90, 0, 0), wear=0)
 
 
 # ------------------------------------------------------------------------------ 3. COVER_CLAMP
@@ -668,19 +670,19 @@ def solid_pump(kit):
     with kit.collect() as cold_gear:
         for ty in tank_ys:
             # Cylindrical support skirt + bolted base flange
-            _cylinder(kit, 0.48, 0.22, 0.36, "slate", at=(vx, ty, 0), sides=18, bevel=0.010)
-            _cylinder(kit, 0.54, 0.22, 0.28, "dark", at=(vx, ty, 0), sides=18, bevel=0.008)
+            _cylinder(kit, 0.48, 0.22, 0.36, "slate", at=(vx, ty, 0), sides=16, bevel=0)
+            _cylinder(kit, 0.54, 0.22, 0.28, "dark", at=(vx, ty, 0), sides=16, bevel=0)
             # Petrol cylindrical pressure vessel shell (Z = 0.34 .. 1.24 m)
-            _cylinder(kit, 0.53, 0.34, 1.24, "petrol", at=(vx, ty, 0), sides=20, bevel=0.018)
+            _cylinder(kit, 0.53, 0.34, 1.24, "petrol", at=(vx, ty, 0), sides=16, bevel=0.016)
             # Twin bare-steel girth flange rings around the pressure shell
             for fz in (0.56, 1.04):
                 kit.lathe([(0.51, fz - 0.045), (0.58, fz - 0.045), (0.58, fz + 0.045), (0.51, fz + 0.045)],
-                          sides=20, r=0.008, finish="steel", at=(vx, ty, 0), wear=0.5)
+                          sides=16, r=0, finish="steel", at=(vx, ty, 0), wear=0.5)
             # Pale ceramic insulated upper dome (Z = 1.22 .. 1.66 m) + steel top nozzle flange
             dome_prof = [(0.0, 1.22), (0.525, 1.22), (0.525, 1.28)] + arc(0.0, 1.18, 0.525, 11, 74, 6) + [
                 (0.14, 1.66), (0.14, 1.70), (0.0, 1.70),
             ]
-            kit.lathe(dome_prof, sides=20, r=0.010, finish="ceramic", at=(vx, ty, 0), wear=0.25)
+            kit.lathe(dome_prof, sides=16, r=0, finish="ceramic", at=(vx, ty, 0), wear=0.25)
             _cylinder(kit, 0.185, 1.66, 1.73, "steel", at=(vx, ty, 0), sides=14, bevel=0.008)
             # Side pressure-relief standpipe & dial gauge on the east flank
             _gauge(kit, (vx + 0.56, ty, 1.16), (90, 0, 90), r=0.072)
@@ -896,7 +898,7 @@ def solid_cradle(kit):
             for ry, rz in ((-0.44, 0.49), (0.0, 0.39), (0.44, 0.49)):
                 kit.lathe([
                     (0, -0.175), (0.068, -0.175), (0.068, 0.175), (0, 0.175),
-                ], sides=14, r=0.010, finish="rubber", at=(0, ry, rz), turn=(0, 90, 0), wear=0)
+                ], sides=10, r=0, finish="rubber", at=(0, ry, rz), turn=(0, 90, 0), wear=0)
                 _cylinder(kit, 0.024, -0.21, 0.21, "steel", at=(0, ry, rz), turn=(0, 90, 0), sides=8, bevel=0.003)
             # Open bare-steel retaining latch jaws flipped back on both saddle horns (empty cradle!)
             for side in (-1, 1):
@@ -923,7 +925,7 @@ def solid_cradle(kit):
                   0.025, chamfer=0, finish="steel", wear=0.4)
         # Thick helical coils of `hose` umbilical tubing wound tightly around the drum!
         coil_pts = []
-        turns, per_turn = 7, 14
+        turns, per_turn = 6, 8
         for k in range(turns * per_turn + 1):
             t = k / (turns * per_turn)
             ang = 2 * math.pi * (k / per_turn)

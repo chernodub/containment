@@ -19,7 +19,7 @@ FINISHES = {
     "frost": ("paint", 0xD4E7F0, 0xE8F4FA),      # frost buildup on cold manifolds and window corners
     "hull": ("paint", 0x182128, 0x334049),       # outer ship ribs and deep chasm structure
     "resin": ("paint", 0x361A22, 0x5C333C),      # hardened brood resin sutures and capped stubs
-    "life": ("glow", 0x68D6FF, 0x68D6FF),        # small sleeper life-status lens (matches Map 1 window)
+    "life": ("glow", 0x5EE8FF, 0x5EE8FF),        # small sleeper life-status lens (matches Map 1 window)
     "screen": ("glow", 0x86EAFF, 0x86EAFF),      # calm biostasis telemetry readouts
     "amber": ("glow", 0xFFAE45, 0xFFAE45),       # the AI's camera eye lens
     "warm": ("glow", 0xFFB866, 0xFFB866),        # door status lens
@@ -28,4 +28,4 @@ FINISHES = {
     "ice": ("glass", 0xC0E4F2, 0xC0E4F2),        # frosted pod face windows and vault glazing
 }
 
-PARTS = ["pods", "chasm"]
+PARTS = ["floor", "pods", "chasm", "walls", "hatches", "props", "door"]

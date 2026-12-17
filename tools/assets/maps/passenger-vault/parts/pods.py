@@ -233,13 +233,13 @@ def life_light(kit, top, lit=True, n=10):
     at = (0, LAMP_Y, float(top.z([(0, LAMP_Y)])[0]))
     turn = along((0, 0, 0), (0, 0.34, 1))
     kit.lathe(
-        [(0, -0.05 * POD_SCALE), (0.085 * POD_SCALE, -0.05 * POD_SCALE),
-         (0.078 * POD_SCALE, 0.035 * POD_SCALE), (0, 0.035 * POD_SCALE)],
+        [(0, -0.05 * POD_SCALE), (0.094 * POD_SCALE, -0.05 * POD_SCALE),
+         (0.088 * POD_SCALE, 0.028 * POD_SCALE), (0, 0.028 * POD_SCALE)],
         n, r=0, finish="rubber", at=at, turn=turn, wear=0,
     )
     kit.lathe(
-        [(0, 0.02 * POD_SCALE), (0.056 * POD_SCALE, 0.02 * POD_SCALE),
-         (0.052 * POD_SCALE, 0.052 * POD_SCALE), (0, 0.064 * POD_SCALE)],
+        [(0, 0.018 * POD_SCALE), (0.074 * POD_SCALE, 0.018 * POD_SCALE),
+         (0.068 * POD_SCALE, 0.058 * POD_SCALE), (0, 0.072 * POD_SCALE)],
         n, r=0, finish="life" if lit else "dark", at=at, turn=turn, wear=0,
     )
 

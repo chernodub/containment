@@ -118,7 +118,7 @@ def shaft(kit, pit_ccw, floor_z, is_north):
     # Outer closed octagonal shaft shell: inward 0.10..0.32, Z = floor_z .. -0.02 (tucked into kerb).
     wall_sec = [(WALL_INSET - WALL_THICK, floor_z - 0.15), (WALL_INSET, floor_z - 0.15),
                 (WALL_INSET, -0.02), (WALL_INSET - WALL_THICK, -0.02)]
-    kit.sweep(outline(wall_sec, 0), path, closed=True, finish="hull", cut=2.8, wear=0)
+    kit.sweep(outline(wall_sec, 0), path, closed=True, finish="hull", cut=3.8, wear=0)
 
     # Solid dark abyss floor slab socketed 12 cm into the shaft wall.
     floor_poly = _inset_poly(pit_ccw, WALL_INSET - 0.12)
@@ -137,10 +137,10 @@ def shaft(kit, pit_ccw, floor_z, is_north):
         angle = math.degrees(math.atan2(tangent[1], tangent[0]))
         with kit.placed(at=(mid[0], mid[1], 0.0), turn=angle):
             # Main slate box-pier (0.56 m wide along chamfer, socketed 14 cm into wall, proud 18 cm).
-            bar(kit, box(0.56, 0.32), (0, 0.02, -0.10), (0, 0.02, floor_z + 0.05), "slate", (0, 1, 0), cut=2.4)
+            bar(kit, box(0.56, 0.32), (0, 0.02, -0.10), (0, 0.02, floor_z + 0.05), "slate", (0, 1, 0), cut=3.4)
             # Petrol edge flanges flanking the pier for bold architectural shadow lines.
             for sx in (-0.29, 0.29):
-                bar(kit, box(0.08, 0.20), (sx, 0.03, -0.12), (sx, 0.03, floor_z + 0.05), "petrol", (0, 1, 0), cut=3.0)
+                bar(kit, box(0.08, 0.20), (sx, 0.03, -0.12), (sx, 0.03, floor_z + 0.05), "petrol", (0, 1, 0), cut=3.8)
             # Heavy horizontal pier collar bands aligned with the ring beams.
             for z in (-4.5, -9.0, -13.5):
                 bar(kit, box(0.66, 0.38), (0, 0.04, z - 0.20), (0, 0.04, z + 0.20), "petrol", (0, 1, 0))
@@ -153,7 +153,7 @@ def shaft(kit, pit_ccw, floor_z, is_north):
             (WALL_INSET + 0.15, z + 0.06), (WALL_INSET + 0.11, z + 0.09),
             (WALL_INSET + 0.11, z + 0.17), (WALL_INSET - 0.08, z + 0.17),
         ]
-        kit.sweep(outline(ring_sec, 0), path, closed=True, finish="slate", cut=2.4, wear=0)
+        kit.sweep(outline(ring_sec, 0), path, closed=True, finish="slate", cut=3.6, wear=0)
 
     # Deep chasm cross-tie girders at Z = -11.5 m and Z = -15.5 m (placed strictly in open gaps).
     girder_sec = shapes.i_beam(height=0.38, width=0.22, flange=0.045, web=0.04)
@@ -260,10 +260,6 @@ def bridge_truss(kit, x0, x1, y_face, face_dir, haunches, pipe_specs):
         y_gus = y_face - face_dir * 0.012
         for zn in (z_top - 0.04, z_bot + 0.04):
             bar(kit, box(0.26, 0.042), (x, y_gus, zn - 0.085), (x, y_gus, zn + 0.085), "petrol", (0, 1, 0))
-            kit.fasteners(
-                [(x + sx, y_face + face_dir * 0.010, zn + sz) for sx in (-0.08, 0.08) for sz in (-0.045, 0.045)],
-                (0, face_dir, 0), size=0.038, kind="dome", finish="steel",
-            )
         if i + 1 < len(clean_nodes):
             xa, xb = clean_nodes[i], clean_nodes[i + 1]
             # Alternate Warren diagonals so every bay forms a crisp open steel triangle.
@@ -462,7 +458,7 @@ def north_rack(kit, origin, tiers, deep_tiers, rng, stripped=False, taped_bay=No
         ]
         for i in range(RACK_BAYS + 1):
             lx = bay_x(i - 0.5) - 17.50
-            bar(kit, tee, (lx, 1.18, 0), (lx, end_y, 0), "dark", cut=1.8)
+            bar(kit, tee, (lx, 1.18, 0), (lx, end_y, 0), "dark", cut=2.8)
 
         # 2. Continuous horizontal folded tier shelf ledges across all 9 bays.
         # Bright enamel upper shelf lip + petrol underside structural apron so empty bays read as shelves!
@@ -473,8 +469,8 @@ def north_rack(kit, origin, tiers, deep_tiers, rng, stripped=False, taped_bay=No
         ledge_top = [(0.06, -0.34), (0.06, 0.23), (0.02, 0.26), (0.00, 0.26), (0.00, -0.34)]
         for t in range(tiers):
             y = -t * TIER_STEP - 1.35
-            bar(kit, ledge_petrol, (-half, y, 0), (half, y, 0), "petrol", cut=1.1)
-            bar(kit, ledge_top, (-half, y, 0), (half, y, 0), "enamel", cut=1.1)
+            bar(kit, ledge_petrol, (-half, y, 0), (half, y, 0), "petrol", cut=1.8)
+            bar(kit, ledge_top, (-half, y, 0), (half, y, 0), "enamel", cut=1.8)
 
         # 3. Clamp housings and jaws (closed petrol on occupied pods, wide-open bare steel on stripped berths).
         clamp_tiers = min(tiers, 3)
@@ -550,10 +546,10 @@ def north_rack(kit, origin, tiers, deep_tiers, rng, stripped=False, taped_bay=No
             for bay in range(RACK_BAYS):
                 lx = bay_x(bay) - 17.50
                 caps.append(mini_capsule(2.35, 1.10, 0.36).moved((lx, ty, -0.05)))
-                spks.append(spark(lx, ty + 0.40, 0.30, r=0.052))
+                spks.append(spark(lx, ty + 0.40, 0.31, r=0.060))
         if caps:
             kit.add(shapes.join(caps), finish="ceramic", wear=0)
-            sparks.append(kit.add(shapes.join(spks), finish="life", wear=0))
+            sparks.append(kit.add(shapes.join(spks), finish="life", group="life-lights", wear=0))
 
     # Add world-space horizontal standoff ties behind the leaning north rack into the vertical shaft wall.
     wall_y = (BRIDGE_S if origin[1] < -20 else NORTH_CHASM_N) - WALL_INSET + 0.08
@@ -624,10 +620,10 @@ def side_rack(kit, side, y_centre, bays, pitch, tiers, deep_tiers, rng):
         for b_idx in range(bays):
             lx = (b_idx - (bays - 1) / 2) * pitch
             caps.append(mini_capsule(2.35, 1.10, 0.36).moved((lx, 0, -0.05)).moved(turn=m_tier))
-            spks.append(spark(lx, 0.40, 0.30, r=0.052).moved(turn=m_tier))
+            spks.append(spark(lx, 0.40, 0.31, r=0.060).moved(turn=m_tier))
     if caps:
         kit.add(shapes.join(caps), finish="ceramic", wear=0)
-        sparks.append(kit.add(shapes.join(spks), finish="life", wear=0))
+        sparks.append(kit.add(shapes.join(spks), finish="life", group="life-lights", wear=0))
     return pipes, sparks
 
 
