@@ -106,7 +106,6 @@ import {getEnvironmentMood} from './lighting/EnvironmentMoods';
 import {applyRoomMood} from './lighting/applyRoomMood';
 
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {attachResidentialGalleryEquipment} from './ResidentialGalleryEquipment';
 import {MAT,box,ball,rod,marine,alien,nest,updateNest,disposeModel,freezeCorpse,type ActorModel} from './models';
 import {bodyClass} from './physics/bodyTypes';
 import {canOccupyExpedition,expeditionTemplate} from '../game/world/expeditionGeometry';
@@ -648,8 +647,6 @@ export class DepthRenderer {
   this.arrivalWoundTimes.clear();this.arrivalReleases.clear();this.hitPips.clear();this.overdriveReactions.reset();this.corpseIds?.clear();
   this.muzzle.intensity=0;this.contacts.begin();this.contacts.end();
   const act=Math.min(2,Math.floor(node.depth/4));this.surfaces.theme(act);if(environment)this.surfaces.shipTheme(environment);
-  // Room-local habitation finish; theme() resets it on every subsequent room.
-  if(node.templateId==='residential-gallery'){this.surfaces.floor.color.setHex(0x747976);this.surfaces.wall.color.setHex(0x788687);}
   if(atrium){this.surfaces.floor.color.setHex(0x77766c);this.surfaces.wall.color.setHex(0x777a6e);this.surfaces.cover.color.setHex(0x64695e);}
   this.focus.set(t.spawn.x/UNIT,0,t.spawn.y/UNIT);this.cameraRig.reset(t.spawn.x/UNIT,t.spawn.y/UNIT);this.roomCombatFraming.reset();
   if(!cached){
@@ -700,7 +697,7 @@ export class DepthRenderer {
   const bespoke=node.arena?null:this.buildRoomArchitecture(node,t);
   // The startup barrier waits for all owners before freezing or probing the graph.
   const staticLoaded=()=>{};
-  if(bespoke){if(node.templateId==='service-shaft-landing'){this.appendShaftArchitecture(bespoke);}else this.world.add(bespoke);if(bespoke.userData.templateArchitecture&&node.templateId==='residential-gallery'){const fallback=bespoke.getObjectByName('residential-gallery-equipment-fallback');if(fallback)this.world.add(fallback);}
+  if(bespoke){if(node.templateId==='service-shaft-landing'){this.appendShaftArchitecture(bespoke);}else this.world.add(bespoke);
   }else if(!node.arena){
   // Atrium's straight physical enclosure follows its shared boundary; the
   // template dimensions below remain the unchanged camera/lighting envelope.
@@ -755,13 +752,9 @@ export class DepthRenderer {
    box(this.world,x,2.2,.21,1.05,.075,.09,MAT.cyan);
    if(!atrium){box(this.world,x,.07,1,.9,.02,.06,MAT.amber,.01);box(this.world,x,.075,h-1,.9,.02,.06,MAT.amber,.01);}
   }
-  // Nested ownership prevents appendEnvironment/bakeWorld from flattening fallback.
-  const residentialFallback=node.templateId==='residential-gallery'?new T.Group():undefined;
-  if(residentialFallback){residentialFallback.name='residential-gallery-equipment-fallback';this.world.add(residentialFallback);}
   if(atrium){this.world.add(communalAtrium(t));const architecture=act1ShipPresentation(node.templateId,t);if(architecture)this.world.add(architecture);}
   for(const [obstacleIndex,r] of (atrium?[]:t.obstacles).entries()){
    const x=(r.x+r.width/2)/UNIT,z=(r.y+r.height/2)/UNIT,rw=r.width/UNIT,rh=r.height/UNIT;
-   if(residentialFallback){residentialFallback.add(environmentObstacle('habitation',{x:r.x/UNIT,y:r.y/UNIT,width:rw,height:rh},obstacleIndex,node.templateId,this.roomSeed(node.id)));continue;}
    if(environment){appendEnvironment(this.world,environmentObstacle(environment,{x:r.x/UNIT,y:r.y/UNIT,width:rw,height:rh},obstacleIndex,node.templateId,this.roomSeed(node.id)));continue;}
    const tall=act===1;const height=tall?1.45:1.05;
    this.surfaces.uv(box(this.world,x,height/2,z,rw,height,rh,this.surfaces.cover,.055),2);this.surfaces.uv(box(this.world,x,height-.08,z,rw-.07,.16,rh-.07,this.surfaces.cover),2);
@@ -790,7 +783,6 @@ export class DepthRenderer {
   if(node.templateId==='reactor-vault'){const hot=MAT.cyan.clone();hot.name='ship-cold-practical';hot.userData.actorMaterial=true;this.world.traverse(object=>{if(object instanceof T.Mesh&&object.material===MAT.cyan)object.material=hot;});}
   this.bakeWorld();
   }
-  if(node.templateId==='residential-gallery'&&!bespoke)this.room.fixtures.push(attachResidentialGalleryEquipment(this.world,staticLoaded));
   if(atrium)this.room.fixtures.push(attachCommunalGarden(this.world,t,staticLoaded));
   this.room.exit=null;
   if(!node.arena){
@@ -802,7 +794,7 @@ export class DepthRenderer {
    // Flat markings and obstacle-supported dressing are registered before room preparation.
    addExitSignal(this.room.exit);addDeckMarkings(this.world,t,this.roomEnvironment,node.templateId);
   }
-  if(!node.arena)addWorldDressing(this.world,t,this.roomEnvironment,node.templateId,this.roomSeed(node.id),(node.templateId==='residential-gallery'||node.templateId==='relay-racks'));
+  if(!node.arena)addWorldDressing(this.world,t,this.roomEnvironment,node.templateId,this.roomSeed(node.id),node.templateId==='relay-racks');
   if(!node.arena&&!ACT3_PRESENTATION_ROOMS.has(node.templateId)&&!bespoke?.getObjectByName('l8-ship-seam-growth'))addEnvironmentalStory(this.world,t,this.roomEnvironment,node.templateId,this.roomSeed(node.id));
   setCeilingQuality(this.world,this.tier==='high');setOriginalShipKitQuality(this.world,this.tier==='high');setEnvironmentalStoryOptions(this.world,this.tier==='high'&&this.options.atmosphere,node.templateId);
   this.world.userData.incidentObstacles=t.incidentObstacles;
@@ -810,7 +802,7 @@ export class DepthRenderer {
   this.world.userData.lightingBoundary=t.boundary?.map(p=>({x:p.x/UNIT,y:p.y/UNIT}));
   if(!node.arena){
    if((!bespoke&&node.templateId!=='armory')||this.roomEnvironment==='containment')addRoomPracticals(this.world,w,h,this.roomEnvironment,this.roomEnvironment==='reactor'?undefined:this.world.userData.lightingBoundary,atrium);
-   addInteriorPracticals(this.world,t,this.roomEnvironment,node.templateId==='residential-gallery');
+   addInteriorPracticals(this.world,t,this.roomEnvironment);
   }
   const batchStarted=performance.now();this.world.userData.staticBatching=batchStaticRoom(this.world);timing.phases.staticBatching=performance.now()-batchStarted;
   if(node.arena){

@@ -2,7 +2,7 @@
 // and number of louvre openings across the throw.
 type Aperture = readonly [width:number, depth:number, taper:number, openings:number];
 const apertures:Record<string,Aperture>={
-  'residential-gallery':[1,.78,.53,1], 'communal-atrium':[1.25,.77,0,3],
+  'communal-atrium':[1.25,.77,0,3],
   'crew-checkpoint':[1.34,.79,0,1], armory:[.82,1.02,.42,2],
   'freight-hold':[1.75,.42,0,1], 'breached-loading-bay':[.70,1.32,.38,1],
   'relay-racks':[.85,1.16,0,3], 'transmission-chamber':[1.48,.65,.4,1],

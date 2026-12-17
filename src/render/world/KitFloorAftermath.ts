@@ -13,7 +13,6 @@ type FloorPainter={
 export type FloorAftermathProof={idea:string;site:number[];admitted:number};
 
 const IDEAS:Record<string,string>={
- 'residential-gallery':'One arrival bag was unpacked; clothing and colony papers spread beyond the cabin rug',
  'communal-atrium':'Soil, leaves and a displaced garden mat interrupt the last domestic gathering place',
  'crew-checkpoint':'A directional blast fan, spent casings and a dragged defense panel record the failed line',
  armory:'An equipment issue was interrupted with ammunition spilling from an opened inventory case',
@@ -39,20 +38,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
  if(Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,id)){
   let admitted=0;
   const stroke=(ax:number,az:number,bx:number,bz:number,width:number,color:number,kind:string)=>{if(p.segment(ax,az,bx,bz,width,color,kind,.023))admitted++;};
-  if(id==='residential-gallery'){
-   for(const [i,left]of [40,416,808].entries())for(const south of [false,true]){
-    const width=i===1?368:352,x=left+width/2,front=south?660:300,color=south?0x4e5855:0x605b52;
-    const field=(x0:number,y0:number,x1:number,y1:number)=>{if(p.quad((x0+x1)/64,(y0+y1)/64,(x1-x0)/32,(y1-y0)/32,0,color,'cabin-vinyl',.018))admitted++;};
-    // The finish fills the actual U-shaped cabin floor between bed, desk and
-    // wardrobe, ending at its gallery threshold. No floating rug rectangle.
-    field(left+.1,south?660.1:140.1,left+width-.1,south?819.9:299.9);
-    field(left+94.1,south?820.1:40.1,left+width-68.1,south?919.9:139.9);
-    field(left+width-67.9,south?820.1:100.1,left+width-.1,south?859.9:139.9);
-    stroke((x-100)/32,front/32,(x+100)/32,front/32,.09,0x918674,'cabin-threshold');
-    for(const side of [-1,1])stroke((x+side*12)/32,(front+(south?14:-14))/32,(x+side*12)/32,(front+(south?36:-36))/32,.05,0x444a43,'doorway-footwear');
-   }
-   return {idea:'Six cabin finishes meet their gallery thresholds',site:[t.spawn.x/32,t.spawn.y/32],admitted};
-  }
   if(id==='crew-checkpoint'){
    for(const y of [288,592])stroke(272/32,y/32,464/32,y/32,.075,0x8c907d,'inspection-booth-threshold');
    for(const y of [344,408,472,536])stroke(476/32,y/32,492/32,y/32,.055,0x899889,'scanner-alignment-ticks');
@@ -130,7 +115,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
   for(let i=0;i<27;i++){const a=-1+i*.075,b=a+.045;line([Math.cos(a)*radius,Math.sin(a)*radius],[Math.cos(b)*radius,Math.sin(b)*radius],.11,color,kind);}
  };
  switch(id){
-  case 'residential-gallery':shape([[.1,-.7],[1.2,-.9],[1.8,-.1],[1.3,.2],[2.2,.7],[.5,.9],[-.2,.3]],0x55444b,'unpacked-clothing');scatter('arrival-paperwork',0x8d8979,8,true);mark(-.3,.4,.65,.5,.3,0x414444,'spilled-cabin-mug');break;
   case 'communal-atrium':fan('garden-soil-spill',0x3c4330,4.6);scatter('fallen-garden-leaves',0x69754b,18);mark(1.2,-1,1.3,1.8,.4,0x666553,'displaced-garden-mat');break;
   case 'crew-checkpoint':fan('failed-defense-blast',0x232b30,6.2);scatter('defense-spent-casings',0x9c8356,30);line([-.4,-.8],[5.8,.4],.24,0x4f5654,'dragged-defense-panel');footsteps(1,4,'defender-retreat-tracks');break;
   case 'armory':shape([[-.3,-.7],[1.8,-1.1],[3.3,-.3],[2.5,1.1],[.2,.7]],0x3b484c,'open-inventory-case-imprint');scatter('issued-ammunition-spill',0x9b8a65,34);mark(2.8,-1.2,.9,1.5,-.5,0x64747b,'removed-issue-tray');break;

@@ -2,7 +2,6 @@ import type {Group} from 'three';
 import type {Rect, RoomTemplate} from '../../game/roguelike/types';
 import {Matrix4} from 'three';
 import type {OriginalKitInstance} from './OriginalShipKitAssets';
-import {residentialGallery} from './Room41ResidentialGallery';
 import {communalAtrium} from './Room41CommunalAtrium';
 import {crewCheckpoint} from './Room41CrewCheckpoint';
 import {armory} from './Room41Armory';
@@ -10,7 +9,7 @@ import {freightHold} from './Room41FreightHold';
 import {breachedLoadingBay} from './Room41BreachedLoadingBay';
 
 export type Room41Dressing = Readonly<{
-  id: 'residential-gallery' | 'communal-atrium'
+  id: 'communal-atrium'
     | 'crew-checkpoint' | 'armory' | 'freight-hold' | 'breached-loading-bay';
   /** A moved kit piece stays centred on the same reservation used by navigation. */
   machinery: readonly (string | {asset: string; sourceCenter: [number, number]; target: Rect})[];
@@ -23,7 +22,7 @@ export type Room41Dressing = Readonly<{
 }>;
 
 const rooms = new Map<string, Room41Dressing>([
-  residentialGallery, communalAtrium, crewCheckpoint,
+  communalAtrium, crewCheckpoint,
   armory, freightHold, breachedLoadingBay,
 ].map(room => [room.id, room]));
 

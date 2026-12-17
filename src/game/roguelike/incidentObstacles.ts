@@ -5,7 +5,6 @@ import {rectangles} from './shipArchitecturePlan';
 import type {Rect} from './types';
 
 export const INCIDENT_OBSTACLES: Readonly<Record<string, readonly Rect[]>> = Object.freeze({
-  'residential-gallery': rectangles([[297,259,168,73],[273,564,136,68],[797,360,136,68]]),
   'communal-atrium': rectangles([[503,383,107,57]]),
   'crew-checkpoint': rectangles([[648,342,78,22],[718,342,51,17]]),
   'armory': rectangles([[341,586,66,40]]),

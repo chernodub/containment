@@ -104,31 +104,16 @@ export function buildRoomKitDressing(world:T.Group,t:RoomTemplate,env:ShipEnviro
  const pipe=(a:T.Vector3,b:T.Vector3,r:number,role='dark')=>{
   const g=new T.CylinderGeometry(r,r,a.distanceTo(b),8).applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),b.clone().sub(a).normalize())).translate(...a.clone().add(b).multiplyScalar(.5).toArray());g.computeBoundingBox();if(boundsSafe(g.boundingBox!))push(g.toNonIndexed(),role);g.dispose();
  };
- const connectedCabins=id==='residential-gallery',architected=Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,id),feedFor=architected?kitEquipmentFeeds(t):undefined;
+ const architected=Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,id),feedFor=architected?kitEquipmentFeeds(t):undefined;
  const equipmentFeeds:{reservation:number;reason:string;path:readonly {x:number;y:number}[]}[]=[];
  const primary=equipmentReservations(t,id),reservations=primary.length?primary:equipmentReservations(t,'e6-'+id);
  const floor=buildKitFloorSurface(t,env,id,reservations);push(floor.geometry,'conduit');root.userData.floorSurface=floor.proof;
  root.userData.perimeter=addKitPerimeter(t,env,id,{place,box,pipe});
  world.updateWorldMatrix(true,true);
  const supportHeight=(x:number,z:number)=>new T.Raycaster(new T.Vector3(x,12,z),new T.Vector3(0,-1,0)).intersectObject(world,true).find(hit=>hit.point.y>.08)?.point.y??.17;
- root.userData.footprintClusters=connectedCabins?[]:addKitFootprintClusters({template:t,environment:env,roomId:id,reservations,place,placeTilted:place,supportHeight});
+ root.userData.footprintClusters=addKitFootprintClusters({template:t,environment:env,roomId:id,reservations,place,placeTilted:place,supportHeight});
  // Infrastructure is physically attached at each end; intervening navigation crossings are inset into the deck.
- if(connectedCabins){
-  for(const [i,x]of [40,416,808].entries())for(const south of [false,true]){
-   const start=south?3:0,bed=t.obstacles[i*6+start+1],desk=t.obstacles[i*6+start+2],rear=t.obstacles[i*6+start],angle=south?Math.PI:0;
-   const center=(r:typeof bed)=>[(r.x+r.width/2)/32,(r.y+r.height/2)/32];
-   const [bx,bz]=center(bed),[dx,dz]=center(desk),[rx,rz]=center(rear),label=`Cabin ${south?'S':'N'}${i+1}`;
-   place('bedSingle',bx,.10,bz,1.90,.78,2.85,angle,label+' made berth inside hull-connected cabin');
-   place('desk',dx,.10,dz,1.75,.74,1.50,angle,label+' writing desk',undefined,false);
-   place('radio',dx,.78,dz,.30,.18,.20,angle,label+' silent radio');
-   place('chairDesk',dx,.10,dz+(south?-.30:.30),.64,.64,.64,angle+.08,label+' chair still tucked under writing desk');
-   // Cutaway lockers retain their CC0 doors and handles at waist height.
-   for(let n=-1;n<=1;n++)place('Prop_Locker',rx+n*2.5,.10,rz,1.85,.62,.95,angle,label+' cutaway rear lockers',undefined,true);
-   place('books',dx,.81,dz+.19,.32,.12,.25,angle,label+' interrupted reading');
-   if(south&&i===2)place('cardboardBoxOpen',bx,.55,bz,.65,.48,.65,.1,'Blocked cabin rear berth packed for an arrival that never happened');
-  }
- }
- for(const [i,r] of (connectedCabins?[]:reservations.slice(0,8)).entries()){
+ for(const [i,r] of reservations.slice(0,8).entries()){
   const x=(r.x+r.width*.5)/32,z=(r.y+r.height*.5)/32,rw=r.width/32,rd=r.height/32;
   if(feedFor){
    const feed=feedFor(r);equipmentFeeds.push({reservation:i,...feed});
@@ -207,12 +192,9 @@ export function buildRoomKitDressing(world:T.Group,t:RoomTemplate,env:ShipEnviro
 /** An optional room owner always settles before shader warmup, and never adds late combat geometry. */
 export function attachRoomKits(world:T.Group,t:RoomTemplate,env:ShipEnvironment,id:string,onChanged:()=>void,prerequisite:Promise<unknown>=Promise.resolve(),load=acquireRoomKit){
  const controller=new AbortController();let root:T.Group|undefined,active=true,timer:ReturnType<typeof setTimeout>;
- const replaced:{object:T.Object3D;visible:boolean}[]=[];
- const hide=(object:T.Object3D)=>{replaced.push({object,visible:object.visible});object.visible=false;};
- const restore=()=>{for(const item of replaced)item.object.visible=item.visible;replaced.length=0;};
  const sources=new Set<T.Group>();
  const retireSources=()=>{sources.forEach(source=>retireRoomModels(source));sources.clear();};
- const owner={state:'loading',error:undefined as unknown,ready:Promise.resolve(),dispose(){if(owner.state==='disposed')return;active=false;controller.abort();clearTimeout(timer);retireSources();if(root){disposeModel(root);root=undefined;}restore();owner.state='disposed';}};
+ const owner={state:'loading',error:undefined as unknown,ready:Promise.resolve(),dispose(){if(owner.state==='disposed')return;active=false;controller.abort();clearTimeout(timer);retireSources();if(root){disposeModel(root);root=undefined;}owner.state='disposed';}};
  const work=async()=>{
   try{
    await prerequisite;
@@ -230,13 +212,11 @@ export function attachRoomKits(world:T.Group,t:RoomTemplate,env:ShipEnvironment,
    const failure=results.find(result=>result.status==='rejected');if(failure?.status==='rejected')throw failure.reason;
    if(!active)return;
    root=buildRoomKitDressing(world,t,env,id,results.flatMap(result=>result.status==='fulfilled'?[result.value]:[]));
-   if(env==='habitation'&&id==='residential-gallery'){const original=world.getObjectByName('residential-gallery-equipment');if(original&&root.userData.majorCabinForms>=6)hide(original);}
-   
    owner.state='ready';onChanged();
   }finally{retireSources();}
  };
  const deadline=new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error('CC0 room dressing preparation timed out')),2500);});
  const cancelled=new Promise<void>(resolve=>controller.signal.addEventListener('abort',()=>resolve(),{once:true}));
- owner.ready=Promise.race([work(),deadline,cancelled]).catch(error=>{if(active){owner.error=error;active=false;controller.abort();retireSources();if(root){disposeModel(root);root=undefined;}restore();owner.state='fallback';console.error('CC0 room dressing failed',error);}}).finally(()=>clearTimeout(timer));
+ owner.ready=Promise.race([work(),deadline,cancelled]).catch(error=>{if(active){owner.error=error;active=false;controller.abort();retireSources();if(root){disposeModel(root);root=undefined;}owner.state='fallback';console.error('CC0 room dressing failed',error);}}).finally(()=>clearTimeout(timer));
  return owner;
 }

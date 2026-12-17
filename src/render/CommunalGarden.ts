@@ -28,7 +28,7 @@ export function validateCommunalGarden(source:T.Group){
  const b=new T.Box3().setFromObject(source,true),e=1e-5;
  if(![...b.min.toArray(),...b.max.toArray()].every(Number.isFinite)||Math.abs(b.min.y)>e||b.max.y>93.909111/32+e||b.min.x< -72/32-e||b.max.x>72/32+e||b.min.z< -1-e||b.max.z>1+e)throw Error('garden bounds rejected');
 }
-/** Same bounded, single-scene protocol as ResidentialGalleryEquipment. */
+/** Bounded single-scene GLB validation and loader for the atrium garden. */
 export async function loadCommunalGarden(signal:AbortSignal){
  const response=await fetch(import.meta.env.BASE_URL+'assets/communal-atrium/signature-garden.glb',{signal});
  if(!response.ok)throw Error(`garden HTTP ${response.status}`);
