@@ -22,7 +22,6 @@ export type ShipInteriorFurnishing = Readonly<{
 }>;
 /** Original room kit, after the three-room standard's native art review. */
 export const FURNISHED_STORY_ROOMS: ReadonlySet<string> = new Set([
-    'communal-atrium',
     'diagnostic-gallery', 'crew-checkpoint', 'swarm-junction',
     'armory', 'freight-hold', 'breached-loading-bay', 'relay-racks', 'transmission-chamber',
     'safety-interlock-station', 'coolant-plant', 'service-shaft-landing', 'infested-workshop',
@@ -59,8 +58,6 @@ const industrial = (name: string, width: number, depth: number): Asset => Object
 const ANALYSER = clinical('clinical-analyser', 4.2, 1.193, -.0035);
 const TESTBENCH = clinical('clinical-testbench', 2.8, 1.2);
 const CRYO = clinical('cryo-service-console', 2.5, 1.104, .002);
-const HABITATION = clinical('habitation-console-locker', 2.4, .8);
-const DESK = clinical('habitation-desk', 1.65, 1.058, .119);
 const COMMS = clinical('comms-rack-low', 1.8, .8795, .00975);
 const CONSOLE = security('security-console', 2.8, 1.2);
 const LOCKERS = security('security-lockers-low', 3, .8);
@@ -75,7 +72,6 @@ const SHIELD = industrial('shielding-servicebay', 3.5, 1.2);
 const REACTOR = industrial('reactor-servicebay', 3.5, 1.2);
 /** Functional equipment vocabulary for each story room. */
 const ROOM_ASSETS: Readonly<Record<string, readonly Asset[]>> = Object.freeze({
-    'communal-atrium': Object.freeze([HABITATION, BENCH, DESK]),
     'crew-checkpoint': Object.freeze([CONSOLE, LOCKERS, BENCH]),
     armory: Object.freeze([LOCKERS, CONSOLE, CONVEYOR]),
     'freight-hold': Object.freeze([CARGO, CONSOLE, MANIFOLD]),

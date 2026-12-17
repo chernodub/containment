@@ -1,4 +1,3 @@
-import {SHIP_ACT1_PLANS} from './shipArchitectureAct1';
 import {SHIP_ACT2_PLANS} from './shipArchitectureAct2';
 import {SHIP_ACT3_PLANS} from './shipArchitectureAct3';
 import {SHIP_ACT4_PLANS} from './shipArchitectureAct4';
@@ -9,7 +8,6 @@ import type {ShipPlan,ShipRoomTopology} from './shipArchitecturePlan';
 
 /** Each room has one complete plan. The act and connected-space tables are disjoint. */
 export const SHIP_ARCHITECTURE_PLANS=Object.freeze({
- ...SHIP_ACT1_PLANS,
  ...SHIP_STANDARD_PLANS,
  ...SHIP_ACT2_PLANS,
  ...SHIP_ACT3_PLANS,

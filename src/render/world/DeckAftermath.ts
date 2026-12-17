@@ -37,26 +37,6 @@ function frost(c:Pen,x:number,y:number,direction:number){
   c.restore();
 }
 
-function orchard(c:Pen){
-  // A drift of blossom collects in the lee of the garden and on the
-  // downstream side of the open vent. Darker olive leaves lie underneath.
-  const next=stream(371);
-  const leaf=new Path2D('M-6 0Q-1 -5 6 0Q0 5 -6 0');
-  const petal=new Path2D('M-4 0Q2 -6 4 -2L3 0L4 2Q2 5 -4 0');
-  for(const [x,y,rx,ry] of [[688,394,127,83],[493,400,69,62],[529,274,111,42],[803,459,57,38],[642,639,64,43],[790,614,41,20]]){
-    for(let i=0;i<65;i++){
-      const a=next()*Math.PI*2,r=next()**.65,scale=.48+next()*.76;
-      c.save();
-      c.translate(x+Math.cos(a)*r*rx,y+Math.sin(a)*r*ry);
-      c.rotate(next()*Math.PI*2);
-      c.scale(scale,scale);
-      c.globalAlpha=.49+next()*.37;
-      c.fillStyle=['#495532','#837e44','#e58b71','#ffd6ab','#d7705c'][i%5];
-      c.fill(i%5<2?leaf:petal);c.restore();
-    }
-  }
-}
-
 function rubber(c:Pen,freight:boolean){
   // Twin sets of tread imprints curve into the tractor's loading position.
   const curve=new Path2D(freight
@@ -157,7 +137,6 @@ export function paintDeckAftermath(c:Pen,id:string){
     case 'crew-checkpoint':
       scanField(c,208,440,72);scanField(c,668,440,72);break;
     case 'diagnostic-gallery': scanField(c,856,480,124);break;
-    case 'communal-atrium': orchard(c);break;
     case 'freight-hold': case 'breached-loading-bay': rubber(c,id==='freight-hold');break;
     case 'infested-workshop':
       tendrils(c,568,337,.2);tendrils(c,889,582,1.45);tendrils(c,643,807,3.4);break;

@@ -41,7 +41,6 @@ import {PresentationHold} from './motion/PresentationHold'; // M10 bounded prese
 import {Tumble} from './motion/Tumble';
 import {actorImpact,actorDeathCue,enemyMotionAim} from './motion/MotionEvents'; // M9 presentation-only routing
 import {act3ShipPresentation,ACT3_PRESENTATION_ROOMS} from './world/Act3ShipPresentation';
-import {act1ShipPresentation} from './world/Act1ShipPresentation';
 import {shipArchitectureRoom} from './world/ShipArchitectureRoom';
 import {attachRoomKits,KIT_STANDARD_ROOMS} from './world/RoomKitDressing';
 import {AREA_ATTACK_DELAY_MS} from '../game/enemies/QueenBossSystem';
@@ -75,8 +74,6 @@ import {addDeckMarkings} from './world/DeckMarkings';
 import {addWorldDressing,updateWorldDressing} from './world/WorldDressing';
 import {clearInteriorCutaways,updateOriginalInteriorCutaways} from './world/OriginalInteriorCutaways';
 import {PlayerBeacon} from './vfx/PlayerBeacon';
-import {communalAtrium} from './CommunalAtrium';
-import {attachCommunalGarden} from './CommunalGarden';
 import {SceneLighting,ContactShadows} from './SceneLighting';
 import {authoredRoom} from './AuthoredRooms';
 import {ActorPool} from './ActorPool';
@@ -643,14 +640,12 @@ export class DepthRenderer {
   // The marine survives room changes, but pending casts and death poses do not.
   this.player.resetMotion();
   const t=expeditionTemplate(node),w=t.width/UNIT,h=t.height/UNIT;this.roomWidth=w;this.roomHeight=h;
-  const atrium=node.templateId==='communal-atrium';
   this.arrivalWoundTimes.clear();this.arrivalReleases.clear();this.hitPips.clear();this.overdriveReactions.reset();this.corpseIds?.clear();
   this.muzzle.intensity=0;this.contacts.begin();this.contacts.end();
   const act=Math.min(2,Math.floor(node.depth/4));this.surfaces.theme(act);if(environment)this.surfaces.shipTheme(environment);
-  if(atrium){this.surfaces.floor.color.setHex(0x77766c);this.surfaces.wall.color.setHex(0x777a6e);this.surfaces.cover.color.setHex(0x64695e);}
   this.focus.set(t.spawn.x/UNIT,0,t.spawn.y/UNIT);this.cameraRig.reset(t.spawn.x/UNIT,t.spawn.y/UNIT);this.roomCombatFraming.reset();
   if(!cached){
-   this.buildWorld(node,t,environment,act,w,h,atrium,timing);
+   this.buildWorld(node,t,environment,act,w,h,timing);
   }else{
    setCeilingQuality(this.world,this.tier==='high');
    setOriginalShipKitQuality(this.world,this.tier==='high');
@@ -685,7 +680,7 @@ export class DepthRenderer {
   timing.programsAfter=this.renderer.info.programs?.length??0;
   timing.materialProfiles=this.materialWarmup.profileCount;
  }
- private buildWorld(node:RunNode,t:RoomTemplate,environment:ShipEnvironment|undefined,act:number,w:number,h:number,atrium:boolean,timing:RoomPreparationTiming){
+ private buildWorld(node:RunNode,t:RoomTemplate,environment:ShipEnvironment|undefined,act:number,w:number,h:number,timing:RoomPreparationTiming){
   const map=node.arena?undefined:buildMapScene(node.templateId);
   if(map){
    this.room.map=map;
@@ -695,65 +690,19 @@ export class DepthRenderer {
    return;
   }
   const bespoke=node.arena?null:this.buildRoomArchitecture(node,t);
-  // The startup barrier waits for all owners before freezing or probing the graph.
-  const staticLoaded=()=>{};
   if(bespoke){if(node.templateId==='service-shaft-landing'){this.appendShaftArchitecture(bespoke);}else this.world.add(bespoke);
   }else if(!node.arena){
-  // Atrium's straight physical enclosure follows its shared boundary; the
-  // template dimensions below remain the unchanged camera/lighting envelope.
-  const shellH=atrium?Math.max(...t.boundary!.map(p=>p.y))/UNIT:h;
-  if(atrium){
-   // Physical polygon only. w/h still own the shipping camera and lighting.
-   const shape=new T.Shape(t.boundary!.map(p=>new T.Vector2(p.x/UNIT,-p.y/UNIT)));
-   const slab=(bottom:number,depth:number,material:T.Material)=>{
-    const geometry=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false,steps:1,curveSegments:1});
-    geometry.rotateX(-Math.PI/2);geometry.translate(0,bottom,0);
-    // Extrusion charts are not six box faces. Author physical per-triangle UVs
-    // without cloning the newly allocated slab; retire the underside after bake.
-    geometry.userData.environmentUV=true;
-    const positions=geometry.getAttribute('position'),uv=geometry.getAttribute('uv');
-    for(let i=0;i<positions.count;i+=3){
-     const points=[0,1,2].map(k=>new T.Vector3().fromBufferAttribute(positions,i+k));
-     const normal=points[1].clone().sub(points[0]).cross(points[2].clone().sub(points[0])).normalize();
-     const tangent=new T.Vector3(normal.z,0,-normal.x).normalize();
-     for(let k=0;k<3;k++){const v=points[k];uv.setXY(i+k,(Math.abs(normal.y)>.5?v.x:v.dot(tangent))/3.2,(Math.abs(normal.y)>.5?v.z:v.y)/3.2);}
-    }
-    uv.needsUpdate=true;
-    const mesh=new T.Mesh(geometry,material);mesh.castShadow=mesh.receiveShadow=true;this.world.add(mesh);return mesh;
-   };
-   slab(-.34,.32,this.floorMaterial);slab(-.84,.5,MAT.black);
-   // Room4 utility header rests on the retained north bulkhead. Its short
-   // cantilevers retain the frozen emitter origins without adding floor area.
-   box(this.world,w/2,2.45,-.10,w-.8,.65,.20,MAT.dark,0);
-   // Tie the existing pipe clamps back into that header, not empty space.
-   for(let x=3;x<w;x+=6)box(this.world,x,2.65,.29,.12,.28,.78,MAT.dark,0);
-
-   // Rear support/ceramic panels remain owned by communalAtrium. Other edges
-   // keep wall/cover/edge roles, with their interior face on the boundary.
-   for(let i=1;i<t.boundary!.length;i++){
-    const p=t.boundary![i],q=t.boundary![(i+1)%t.boundary!.length],dx=(q.x-p.x)/UNIT,dz=(q.y-p.y)/UNIT,length=Math.hypot(dx,dz);
-    const height=dx<0&&dz>=0?.65:1.1;
-    const g=new T.Group();g.position.set((p.x+q.x)/2/UNIT,0,(p.y+q.y)/2/UNIT);g.rotation.y=-Math.atan2(dz,dx);
-    // Seat both wall courses inside the cap and stagger their end faces.
-    this.surfaces.uv(box(g,0,height/2,-.28,length-.03,height,.30,this.surfaces.wall,0),2);
-    box(g,0,height/2,-.075,length-.04,height,.13,this.surfaces.cover,0);
-    box(g,0,height+.015,-.22,length,.08,.44,MAT.edge,0);
-    g.updateMatrix();for(const child of [...g.children]){child.applyMatrix4(g.matrix);this.world.add(child);}
-   }
-  }else{
-  const floor=box(this.world,w/2,-.18,shellH/2,w,.32,shellH,this.floorMaterial,0);floor.receiveShadow=true;this.surfaces.uv(floor,3.2);
-  box(this.world,w/2,-.57,shellH/2,w+.6,.5,shellH+.6,MAT.black);
+  const floor=box(this.world,w/2,-.18,h/2,w,.32,h,this.floorMaterial,0);floor.receiveShadow=true;this.surfaces.uv(floor,3.2);
+  box(this.world,w/2,-.57,h/2,w+.6,.5,h+.6,MAT.black);
   // Low foreground parapets and tall rear bulkheads keep combat readable.
-  for(let x=1;x<w;x+=2){if(!environment)this.wallPanel(x,0,2.6,2,0);this.wallPanel(x,shellH,.65,2,0);}
-  for(let z=1;z<shellH;z+=2){this.wallPanel(0,z,1.1,2,Math.PI/2);this.wallPanel(w,z,1.1,2,Math.PI/2);}
-  }
+  for(let x=1;x<w;x+=2){if(!environment)this.wallPanel(x,0,2.6,2,0);this.wallPanel(x,h,.65,2,0);}
+  for(let z=1;z<h;z+=2){this.wallPanel(0,z,1.1,2,Math.PI/2);this.wallPanel(w,z,1.1,2,Math.PI/2);}
   for(let x=2;x<w-1;x+=5){
    // Keep the existing rear emitters and their light-fixture origins unchanged.
    box(this.world,x,2.2,.21,1.05,.075,.09,MAT.cyan);
-   if(!atrium){box(this.world,x,.07,1,.9,.02,.06,MAT.amber,.01);box(this.world,x,.075,h-1,.9,.02,.06,MAT.amber,.01);}
+   box(this.world,x,.07,1,.9,.02,.06,MAT.amber,.01);box(this.world,x,.075,h-1,.9,.02,.06,MAT.amber,.01);
   }
-  if(atrium){this.world.add(communalAtrium(t));const architecture=act1ShipPresentation(node.templateId,t);if(architecture)this.world.add(architecture);}
-  for(const [obstacleIndex,r] of (atrium?[]:t.obstacles).entries()){
+  for(const [obstacleIndex,r] of t.obstacles.entries()){
    const x=(r.x+r.width/2)/UNIT,z=(r.y+r.height/2)/UNIT,rw=r.width/UNIT,rh=r.height/UNIT;
    if(environment){appendEnvironment(this.world,environmentObstacle(environment,{x:r.x/UNIT,y:r.y/UNIT,width:rw,height:rh},obstacleIndex,node.templateId,this.roomSeed(node.id)));continue;}
    const tall=act===1;const height=tall?1.45:1.05;
@@ -773,17 +722,16 @@ export class DepthRenderer {
     for(let dz=-rh/2+.6;dz<rh/2-.1;dz+=1.1){box(this.world,x,height+.19,z+dz,Math.max(.3,rw-.5),.25,.8,MAT.dark);box(this.world,x-.22,height+.34,z+dz,.28,.02,.4,MAT.cyan,.01);}
    }
   }
-  for(let z=2;!atrium&&z<h-1;z+=3.2)box(this.world,w/2,.001,z,w-1,.012,.022,MAT.black,0);
-  for(const x of [1.35,w-1.35])for(let z=2;!atrium&&z<h-2;z+=1.2)box(this.world,x,.012,z,.075,.015,.6,MAT.industrialPaint,0);
+  for(let z=2;z<h-1;z+=3.2)box(this.world,w/2,.001,z,w-1,.012,.022,MAT.black,0);
+  for(const x of [1.35,w-1.35])for(let z=2;z<h-2;z+=1.2)box(this.world,x,.012,z,.075,.015,.6,MAT.industrialPaint,0);
   // Overhead utility pipes along the back edge, independently lit panels and vents.
   for(const z of [.42,.72]){rod(this.world,new T.Vector3(.4,2.65,z),new T.Vector3(w-.4,2.65,z),.09,.09,MAT.edge);}
   for(let x=3;x<w;x+=6){box(this.world,x,2.65,.58,.12,.28,.8,MAT.dark);}
   for(const b of t.breaches){const x=b.x/UNIT,z=b.y/UNIT;box(this.world,x,.04,z,1.25,.06,1.1,MAT.black);for(let i=-4;i<=4;i++)box(this.world,x+i*.12,.085,z,.05,.04,.9,MAT.edge,.01);}
-  if(environment&&!atrium)environmentArchitecture(this.world,environment,w,h,node.templateId,this.roomSeed(node.id));
+  if(environment)environmentArchitecture(this.world,environment,w,h,node.templateId,this.roomSeed(node.id));
   if(node.templateId==='reactor-vault'){const hot=MAT.cyan.clone();hot.name='ship-cold-practical';hot.userData.actorMaterial=true;this.world.traverse(object=>{if(object instanceof T.Mesh&&object.material===MAT.cyan)object.material=hot;});}
   this.bakeWorld();
   }
-  if(atrium)this.room.fixtures.push(attachCommunalGarden(this.world,t,staticLoaded));
   this.room.exit=null;
   if(!node.arena){
    this.room.exit=new T.Group();this.room.exit.position.set(t.exit.x/UNIT,0,t.exit.y/UNIT);this.world.add(this.room.exit);
@@ -801,7 +749,7 @@ export class DepthRenderer {
   const interiors=node.arena?null:buildRoomInteriors(node.templateId,t,this.world);if(interiors)this.world.add(interiors);
   this.world.userData.lightingBoundary=t.boundary?.map(p=>({x:p.x/UNIT,y:p.y/UNIT}));
   if(!node.arena){
-   if((!bespoke&&node.templateId!=='armory')||this.roomEnvironment==='containment')addRoomPracticals(this.world,w,h,this.roomEnvironment,this.roomEnvironment==='reactor'?undefined:this.world.userData.lightingBoundary,atrium);
+   if((!bespoke&&node.templateId!=='armory')||this.roomEnvironment==='containment')addRoomPracticals(this.world,w,h,this.roomEnvironment,this.roomEnvironment==='reactor'?undefined:this.world.userData.lightingBoundary);
    addInteriorPracticals(this.world,t,this.roomEnvironment);
   }
   const batchStarted=performance.now();this.world.userData.staticBatching=batchStaticRoom(this.world);timing.phases.staticBatching=performance.now()-batchStarted;

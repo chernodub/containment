@@ -12,7 +12,6 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {SHIP_ARCHITECTURE_LAYOUTS} from '../../game/roguelike/shipArchitectureLayouts';
 import type {RoomTemplate} from '../../game/roguelike/types';
 import type {ShipEnvironment} from '../ShipEnvironments';
-import {COMMUNAL_ATRIUM_BLOCKOUT} from '../../game/roguelike/authoredRoomTopologies';
 import {serviceCartridge,serviceHousingGeometry} from './EquipmentDetail';
 import {industrialBoxGeometry} from './IndustrialFormKit';
 import {membraneGeometry} from './OrganicGrowth';
@@ -22,7 +21,6 @@ import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
 const UNIT=32;
 const ROOM_IDEAS:Readonly<Record<string,string>>={
- 'communal-atrium':'last-living-garden',
  'crew-checkpoint':'spent-defense-line','armory':'secured-issue-inventory',
  'freight-hold':'colony-supply-manifests','breached-loading-bay':'boarding-scar-veins',
  'relay-racks':'live-relay-buses','transmission-chamber':'uplink-reflector',
@@ -85,9 +83,9 @@ function insideSolid(x:number,z:number,polygon:readonly {x:number;y:number}[]):b
 }
 
 /** Authored solids are polygons. Only fully-contained roof tiles may carry raised detail. */
-export function equipmentReservations(template:RoomTemplate,templateId:string):Array<{x:number;y:number;width:number;height:number}> {
+export function equipmentReservations(template:RoomTemplate,_templateId:string):Array<{x:number;y:number;width:number;height:number}> {
   const reservations=[...template.obstacles];
-  const polygons=(template.voids??[]).filter((_,i)=>templateId!=='communal-atrium'||COMMUNAL_ATRIUM_BLOCKOUT[i]?.kind==='table');
+  const polygons=template.voids??[];
   for(const polygon of polygons){
     const left=Math.min(...polygon.map(p=>p.x)),right=Math.max(...polygon.map(p=>p.x));
     const near=Math.min(...polygon.map(p=>p.y)),far=Math.max(...polygon.map(p=>p.y));
