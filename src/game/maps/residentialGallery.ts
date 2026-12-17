@@ -28,19 +28,19 @@ export const RESIDENTIAL_GALLERY=defineMap({
  pits:[],
  // Waist-high wheeled luggage carts in stageCoverLesson order.
  cover:[
-  // Lead wheeled baggage cart and strapped colony trunks queued before the sealed arrival bulkhead.
-  [228,720,104,54],
+  // Second-rank wheeled baggage cart and colony trunks queued in the arrival lane.
+  [224,740,104,54],
   // Baggage trolley parked at the crooked residential street bend.
   [756,588,108,58],
   // Steward luggage cart beside the east gallery crossing.
   [1200,620,96,56],
  ],
  solids:[
-  // Arrival luggage manifest podium and open family trunk at the head of the boarding queue.
-  [504,616,104,50],
-  // West cabin corridor front wall with latched cabin doors (160-unit west entry x: 620..780 and 160-unit mid-street doorway x: 960..1120).
+  // Arrival luggage manifest podium, open family trunk and queued cases east of the arrival gate.
+  [504,616,108,50],
+  // West cabin corridor front wall (160-unit jammed-open west doorway x: 620..780 and 160-unit brood-breached street exit x: 960..1120).
   [780,332,180,28],
-  // East cabin corridor front wall with latched cabin door (160-unit east cabin doorway x: 1260..1420).
+  // East cabin corridor front wall (160-unit jammed-open east steward doorway x: 1260..1420).
   [1120,332,140,28],
   // North pier of the breached partition wall between Cabin 1 and Cabin 2.
   [872,60,28,56],
@@ -58,6 +58,8 @@ export const RESIDENTIAL_GALLERY=defineMap({
   [1292,60,68,52],
   // Porter staging rack and folded luggage straps along the south-west arrival wall.
   [80,900,48,76],
+  // Front-rank wheeled baggage cart and stacked family suitcases queued west of the arrival gate.
+  [188,616,104,48],
  ],
  spawn:{x:420,y:860},
  exit:{x:1404,y:550,side:'east'},
