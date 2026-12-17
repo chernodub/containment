@@ -323,22 +323,22 @@ def _wall_upper_frieze(kit, x0, x1, has_cove=False, y_front=0.02):
         mx = cx0 + cove_w * frac
         path_bar(kit, box_xy(0.015, 0.26, 2.48, 3.16), [(mx - 0.032, 0, 0), (mx + 0.032, 0, 0)], "brass", wear=0.78)
 
-    # Recessed luminous warm-sunset `cove` emitter panel (`group="dusk-cove"`, `local Y = 0.24..0.32`).
+    # Recessed luminous warm-sunset `cove` emitter panel (`group="dusk-cove"`, `local Y = 0.13..0.22`).
     # Subtle sunset gradient: golden-peach glow at the lower horizon, warmer rose-amber near top.
     emitter = path_bar(
-        kit, box_xy(0.24, 0.32, 2.50, 3.14),
-        [(cx0 + 0.06, 0, 0), (cx1 - 0.06, 0, 0)], "cove", group="dusk-cove", wear=0, cut=0.45,
+        kit, box_xy(0.13, 0.22, 2.50, 3.14),
+        [(cx0 + 0.06, 0, 0), (cx1 - 0.06, 0, 0)], "cove", group="dusk-cove", wear=0, cut=0.55,
     )
-    surface.tint(emitter, 0xFF8C4C, lambda p: 0.45 * np.clip((p[:, 2] - 2.68) / 0.44, 0.0, 1.0))
+    surface.tint(emitter, 0xFF7E3A, lambda p: 0.45 * np.clip((p[:, 2] - 2.68) / 0.44, 0.0, 1.0))
 
-    # 3 angled brushed `brass` horizontal horizon louvers pitched downward-south so sunset washes down
-    # while generous luminous bands remain unmistakably legible from the 54-deg south camera.
-    for lz in (2.66, 2.83, 3.00):
+    # 2 slim brushed `brass` horizontal horizon louvers pitched parallel to the 54-deg south camera
+    # sightline so three wide glowing sunset horizon bands shine clearly across the northern rotunda!
+    for lz in (2.71, 2.93):
         louver_sec = [
-            (0.035, lz - 0.018),
-            (0.165, lz + 0.022),
-            (0.165, lz + 0.040),
-            (0.035, lz + 0.002),
+            (0.045, lz + 0.016),
+            (0.112, lz - 0.010),
+            (0.112, lz + 0.006),
+            (0.045, lz + 0.032),
         ]
         path_bar(kit, louver_sec, [(cx0 + 0.05, 0, 0), (cx1 - 0.05, 0, 0)], "brass", wear=0.85)
 
@@ -1711,19 +1711,19 @@ def exterior_hull(kit):
 
                 # Inner circumferential stringer deck (`Z = -0.34..-0.18 m`, `local Y = 0.44..1.88 m`).
                 for s0, s1 in inner_spans:
-                    path_bar(kit, box_xy(0.44, 1.88, -0.34, -0.18), [(s0, 0, 0), (s1, 0, 0)], "hull", cut=1.6)
+                    path_bar(kit, box_xy(0.44, 1.88, -0.34, -0.18), [(s0, 0, 0), (s1, 0, 0)], "hull", cut=2.8)
                     path_bar(kit, box_xy(1.64, 1.88, -0.20, -0.05), [(s0, 0, 0), (s1, 0, 0)], "curb", wear=0.25)
 
                 # Outer lower circumferential stringer deck (`Z = -0.74..-0.55 m`, `local Y = 1.72..3.42 m`).
                 for s0, s1 in outer_spans:
-                    path_bar(kit, box_xy(1.72, 3.42, -0.74, -0.55), [(s0, 0, 0), (s1, 0, 0)], "hull", cut=1.8)
+                    path_bar(kit, box_xy(1.72, 3.42, -0.74, -0.55), [(s0, 0, 0), (s1, 0, 0)], "hull", cut=3.0)
                     path_bar(kit, box_xy(3.18, 3.42, -0.58, -0.42), [(s0, 0, 0), (s1, 0, 0)], "curb", wear=0.2)
 
                 # Tall northern wall outer roof-cap hull apron (`Z = 3.22..3.46 m`, `local Y = 0.46..1.52 m`).
                 if tall:
                     roof_spans = ((0.0, 1.65), (5.10, L)) if i == 6 else ((0.0, L),)
                     for s0, s1 in roof_spans:
-                        path_bar(kit, box_xy(0.46, 1.52, 3.22, 3.46), [(s0, 0, 0), (s1, 0, 0)], "hull", cut=1.6)
+                        path_bar(kit, box_xy(0.46, 1.52, 3.22, 3.46), [(s0, 0, 0), (s1, 0, 0)], "hull", cut=2.8)
                         path_bar(kit, box_xy(1.34, 1.52, 3.42, 3.55), [(s0, 0, 0), (s1, 0, 0)], "curb", wear=0.3)
 
         # Clean pie-wedge corner fills ONLY at convex vertices (interior angle < 180 deg) so outer stringer rings

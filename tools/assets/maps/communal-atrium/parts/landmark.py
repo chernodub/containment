@@ -282,10 +282,10 @@ def _shade_canopy(pieces):
     deep pine-teal undersides (`0x18342B`), rich emerald-jade midtones (`0x39663A`), sunlit fresh
     olive-green upper leaves (`0x5E8C4E`, max mix 0.48), and a delicate warm golden-chartreuse
     sunset rim kiss (`0x8CB05C`, max mix 0.24) on the highest south-facing crests."""
-    under_teal = surface.linear(0x18342B)
-    emerald_mid = surface.linear(0x39663A)
-    sun_olive = surface.linear(0x5E8C4E)
-    sunset_kiss = surface.linear(0x8CB05C)
+    under_teal = surface.linear(0x10241D)
+    emerald_mid = surface.linear(0x244A27)
+    sun_olive = surface.linear(0x3D6A3B)
+    sunset_kiss = surface.linear(0x6B9046)
 
     def paint(c):
         nz = c.n[:, 2]

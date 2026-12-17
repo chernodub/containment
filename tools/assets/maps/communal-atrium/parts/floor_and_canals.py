@@ -458,6 +458,8 @@ def _outer_brass_arcs(floor_loop, kerb_outers):
     strips = []
     for a0, a1 in arcs:
         span = a1 - a0
+        if span < 0.34:
+            continue
         steps = max(4, int(round(span / math.radians(6.5))))
         th = np.linspace(a0, a1, steps + 1)
         r_lo = BRASS_OUT_R - BRASS_HALF_W
@@ -588,20 +590,20 @@ def _lay_spoke_bridges(net, bridges):
 
 def _lay_brass_rings(net, floor_loop, kerb_outers):
     """Lay inner Sanctuary Compass Ring (R = 3.95 m) and clipped outer Promenade Horizon Ring (R = 10.65 m)."""
-    n_in = 48
+    n_in = 36
     in_outer = circle_poly(CX, CY, BRASS_IN_R + BRASS_HALF_W, n=n_in)
     in_inner = circle_poly(CX, CY, BRASS_IN_R - BRASS_HALF_W, n=n_in)
-    net.groove_loop(in_outer, width=0.016, depth=0.005, step=0.65)
-    net.groove_loop(in_inner, width=0.016, depth=0.005, step=0.65)
-    net.poly(circle_poly(CX, CY, BRASS_IN_R + BRASS_CROWN_W, n=n_in), step=0.65, z=BRASS_H, keep=False)
-    net.poly(circle_poly(CX, CY, BRASS_IN_R - BRASS_CROWN_W, n=n_in), step=0.65, z=BRASS_H, keep=False)
+    net.groove_loop(in_outer, width=0.016, depth=0.005, step=1.05)
+    net.groove_loop(in_inner, width=0.016, depth=0.005, step=1.05)
+    net.poly(circle_poly(CX, CY, BRASS_IN_R + BRASS_CROWN_W, n=n_in), step=1.05, z=BRASS_H, keep=False)
+    net.poly(circle_poly(CX, CY, BRASS_IN_R - BRASS_CROWN_W, n=n_in), step=1.05, z=BRASS_H, keep=False)
 
     outer_strips = _outer_brass_arcs(floor_loop, kerb_outers)
     outer_polys = []
     for poly, crown in outer_strips:
-        net.groove_loop(poly, width=0.016, depth=0.005, step=0.95)
+        net.groove_loop(poly, width=0.016, depth=0.005, step=1.20)
         if crown is not None:
-            net.poly(crown, step=0.95, z=BRASS_H, keep=False)
+            net.poly(crown, step=1.20, z=BRASS_H, keep=False)
         outer_polys.append(poly)
 
     return in_outer, in_inner, outer_polys
@@ -614,11 +616,11 @@ def _lay_terrazzo_courses(net, floor_loop, exclusions, inner_brass_outer, outer_
 
     # 1. Mitered concentric circular arc grooves (zero chord-corner flaps or slivers!)
     for r in CONCENTRIC_RADII:
-        chord_deg = 7.5 if r < 8.0 else 6.0
+        chord_deg = 9.0 if r < 8.0 else 7.5
         arc_excl = [] if r < 3.0 else all_excl
-        spans = _clipped_circle_spans(CX, CY, r, 0.020, safe_outer, arc_excl, n_ang=360)
+        spans = _clipped_circle_spans(CX, CY, r, 0.022, safe_outer, arc_excl, n_ang=360)
         for a0, a1 in spans:
-            net.groove_arc(CX, CY, r, a0, a1, width=0.024, depth=0.008, chord_deg=chord_deg)
+            net.groove_arc(CX, CY, r, a0, a1, width=0.032, depth=0.0045, chord_deg=chord_deg)
 
     # 2. Staggered radial ashlar joints stopping 3.5 cm shy of concentric rings so zero acute slivers form
     gap = 0.036
@@ -654,7 +656,7 @@ def _deck_loose_points(floor_loop, pits_ccw):
     """Balanced triangular sampling grid across the circular rotunda for smooth foot-wear gradients."""
     x_min, y_min = floor_loop.min(0)
     x_max, y_max = floor_loop.max(0)
-    step = 1.05
+    step = 1.35
     ys = np.arange(y_min + 0.40, y_max - 0.40, step * 0.9)
     pts = np.array(
         [(x + (step * 0.5 if j % 2 else 0.0), y) for j, y in enumerate(ys) for x in np.arange(x_min + 0.40, x_max - 0.40, step)],
