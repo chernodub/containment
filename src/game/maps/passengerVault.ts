@@ -7,69 +7,67 @@ import {defineMap} from './contract';
  */
 export const PASSENGER_VAULT=defineMap({
  id:'passenger-vault',
- width:1200,height:1500,
+ width:1120,height:1350,
  boundary:[
   // North-west structural chamfer and north crossing gallery.
-  [80,170],[170,80],
+  [80,164],[164,80],
   // North airlock recess.
-  [460,80],[460,24],[740,24],[740,80],
-  [1030,80],[1120,170],
+  [430,80],[430,24],[690,24],[690,80],
+  [956,80],[1040,164],
   // East life-support overlook bay.
-  [1120,520],[1180,520],[1180,980],[1120,980],
-  [1120,1360],[1026,1454],
+  [1040,340],[1100,340],[1100,890],[1040,890],
+  [1040,1226],[946,1320],
   // South entrance vestibule from the thaw bay.
-  [740,1454],[740,1480],[460,1480],[460,1454],
-  [174,1454],[80,1360],
+  [690,1320],[690,1344],[430,1344],[430,1320],
+  [174,1320],[80,1226],
   // West cryo-manifold service bay.
-  [80,760],[20,760],[20,440],[80,440],
+  [80,910],[20,910],[20,590],[80,590],
  ],
- // Two deep chasm openings split by the 220-unit central bridge. They stop feet
- // and bodies fall in, while shots cross them.
+ // Two deep chasm openings split by the 210-unit central bridge, with chamfered
+ // structural bridge haunches so packs never snag turning onto a crossing.
  pits:[
-  [[340,320],[860,320],[860,720],[340,720]],
-  [[340,940],[860,940],[860,1104],[340,1104]],
+  [[346,290],[774,290],[810,326],[810,580],[770,620],[350,620],[310,580],[310,326]],
+  [[346,830],[774,830],[810,866],[810,948],[774,984],[346,984],[310,948],[310,866]],
  ],
  // Waist-high cover in stageCoverLesson order.
  cover:[
   // Doctor's cryo service cart on the south-west arrival landing.
-  [224,1246,112,66],
+  [222,1124,108,56],
   // Life-support console overlooking the main chasm (clear floor in front to the east).
-  [860,536,70,124],
-  // West coolant header feeding the sleeper tiers below.
-  [270,460,70,120],
+  [810,364,62,116],
   // Unbolted spare clamp frame resting on the north chasm kerb.
-  [536,256,128,64],
+  [496,230,128,60],
  ],
  solids:[
-  // Sub-cooling pump skid in the north half of the west manifold bay.
-  [20,456,52,136],
-  // Telemetry and power rack recessed in the east overlook wall.
-  [1126,536,54,150],
-  // Airlock pressure stanchion beside the north door.
-  [376,80,72,32],
+  // Sub-cooling pump skid in the north end of the west manifold bay.
+  [20,600,52,124],
+  // Telemetry and power rack recessed in the upper east overlook wall.
+  [1048,364,52,136],
+  // Airlock pressure stanchion beside the north door recess.
+  [348,80,68,30],
   // Disconnected spare pod cradle on the south-east landing wall.
-  [864,1396,144,58],
+  [816,1264,128,56],
  ],
- spawn:{x:600,y:1236},
- exit:{x:600,y:70,side:'north'},
- arena:{x:990,y:830},
+ spawn:{x:560,y:1124},
+ exit:{x:560,y:70,side:'north'},
+ arena:{x:944,y:725},
  hatches:[
-  {name:'west plenum',x:56,y:684,faces:'east'},
-  {name:'stripped rack',x:560,y:744,faces:'south'},
-  {name:'suture cut',x:1092,y:1120,faces:'west'},
-  {name:'return grille',x:960,y:108,faces:'south'},
+  {name:'west plenum',x:56,y:820,faces:'east'},
+  {name:'stripped rack',x:560,y:644,faces:'south'},
+  {name:'suture cut',x:1012,y:956,faces:'west'},
+  {name:'return grille',x:220,y:108,faces:'south'},
  ],
  places:[
-  {name:'South landing',x:100,y:1110,width:1000,height:330},
-  {name:'Central bridge',x:340,y:725,width:520,height:210},
-  {name:'East overlook',x:865,y:330,width:250,height:640},
-  {name:'West nave',x:85,y:330,width:250,height:760},
-  {name:'North crossing',x:180,y:85,width:840,height:165},
+  {name:'South landing',x:95,y:990,width:930,height:320},
+  {name:'Central bridge',x:315,y:625,width:490,height:200},
+  {name:'East overlook',x:815,y:300,width:275,height:580},
+  {name:'West nave',x:85,y:300,width:220,height:680},
+  {name:'North crossing',x:170,y:85,width:780,height:140},
  ],
  counterattacks:[
   {grammar:'interception',label:'Cross a bridge before the Brute seals your lane',packs:[
-   [500,'stripped rack',3,'brute'],[2650,'suture cut',5],[4850,'west plenum',5],[7200,'return grille',5]]},
+   [450,'stripped rack',4,'brute'],[2450,'suture cut',5],[4550,'west plenum',5],[6800,'return grille',5]]},
   {grammar:'crossfire',label:'Cross the chasm between volleys',packs:[
-   [500,'suture cut',5,'spitter'],[2750,'west plenum',5],[5100,'return grille',4,'spitter'],[7500,'stripped rack',6],[9500,'suture cut',5]]},
+   [450,'suture cut',5,'spitter'],[2550,'west plenum',5],[4800,'return grille',4,'spitter'],[7100,'stripped rack',6],[9000,'suture cut',5]]},
  ],
 });
