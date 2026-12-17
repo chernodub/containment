@@ -44,7 +44,7 @@ export const PASSENGER_VAULT=defineMap({
   // Telemetry and power rack recessed in the upper east overlook wall.
   [1048,364,52,136],
   // Airlock pressure stanchion beside the north door recess.
-  [348,80,68,30],
+  [316,80,68,30],
   // Disconnected spare pod cradle on the south-east landing wall.
   [816,1264,128,56],
  ],
@@ -66,8 +66,8 @@ export const PASSENGER_VAULT=defineMap({
  ],
  counterattacks:[
   {grammar:'interception',label:'Cross a bridge before the Brute seals your lane',packs:[
-   [450,'stripped rack',4,'brute'],[2450,'suture cut',5],[4550,'west plenum',5],[6800,'return grille',5]]},
+   [450,'stripped rack',5,'brute'],[2350,'suture cut',6],[4450,'west plenum',6],[6650,'return grille',6]]},
   {grammar:'crossfire',label:'Cross the chasm between volleys',packs:[
-   [450,'suture cut',5,'spitter'],[2550,'west plenum',5],[4800,'return grille',4,'spitter'],[7100,'stripped rack',6],[9000,'suture cut',5]]},
+   [450,'suture cut',6,'spitter'],[2450,'west plenum',6],[4700,'return grille',5,'spitter'],[6950,'stripped rack',7],[8850,'suture cut',6]]},
  ],
 });
