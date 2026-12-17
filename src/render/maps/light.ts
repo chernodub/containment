@@ -50,6 +50,6 @@ export function lightCeiling(light:MapLight,width:number,depth:number,openings:r
  }
  const ceiling=new T.Mesh(new T.ShapeGeometry(shape).rotateX(Math.PI/2).translate(0,CEILING,0),
   new T.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:T.DoubleSide}));
- ceiling.name='light-ceiling';ceiling.castShadow=true;
+ ceiling.name='light-ceiling';ceiling.castShadow=true;ceiling.userData.ragdollCollision=false;
  return ceiling;
 }

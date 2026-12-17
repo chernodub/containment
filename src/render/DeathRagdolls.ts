@@ -201,7 +201,15 @@ export class DeathRagdolls {
    const materials=Array.isArray(o.material)?o.material:[o.material];
    if(materials.every(m=>!m.visible||(m.transparent&&m.opacity<.5)))return;
    const add=(geometry:T.BufferGeometry,matrix:T.Matrix4)=>{
-    let g=geometry.clone().applyMatrix4(matrix);g.computeBoundingBox();
+    let g=geometry.clone();
+    const rawPos=g.getAttribute('position');
+    if(rawPos&&(rawPos.normalized||!(rawPos instanceof T.BufferAttribute)||!(rawPos.array instanceof Float32Array))){
+     const unquantized=new Float32Array(rawPos.count*3);
+     for(let i=0,v=0;i<rawPos.count;i++){unquantized[v++]=rawPos.getX(i);unquantized[v++]=rawPos.getY(i);unquantized[v++]=rawPos.getZ(i);}
+     g.setAttribute('position',new T.BufferAttribute(unquantized,3));
+    }
+    g.deleteAttribute('normal');g.deleteAttribute('tangent');
+    g.applyMatrix4(matrix);g.computeBoundingBox();
     this.fallLimit=Math.min(this.fallLimit,g.boundingBox!.min.y-32);
     const size=g.boundingBox!.getSize(new T.Vector3());
     // Dense standalone equipment gets a fitted finite-height proxy. Broad deck
