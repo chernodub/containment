@@ -64,8 +64,5 @@ export function brokenLaneEnd(p:IncidentPieces,id:string,origin:number){
  case 'overload-floor':
   for(const z of [31,47]){tube(-48,z,4,-6,z+6,8,4,copper);tube(6,z+11,7,37,z+5,3,4,copper);}
   for(const x of [-36,-23,25])box(x,41,6,29,7,iron,.14);break;
- case 'passenger-vault':
-  box(-28,48,66,35,5,iron,.18);box(-28,48,57,27,7,0x92a9a4,.18);
-  box(-48,51,12,26,10,0xb6b6a4,.18);tube(-56,66,3,-1,55,6,3,steel);break;
  }
 }

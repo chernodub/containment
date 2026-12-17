@@ -1,6 +1,5 @@
 /** Authored interruptions, tied to the unchanged room order and story beats. */
 export const ROOM_KIT_STORIES:Readonly<Record<string,Readonly<{idea:string;props:readonly string[]}>>>=Object.freeze({
- 'passenger-vault':{idea:'A service cart stopped beside passengers who are still alive',props:['Prop_Shelves_ThinShort','Prop_HealthPack_Tube','Prop_Ammo_Closed']},
  'residential-gallery':{idea:'Unpacked New Earth belongings beside an interrupted cabin routine',props:['Prop_Mug','Prop_Ammo_Closed','Prop_Chair']},
  'communal-atrium':{idea:'Arrival supplies and a mug left beside the last living garden',props:['Prop_Crate_Tarp','Prop_Mug','Prop_Chair']},
  'crew-checkpoint':{idea:'Opened ammunition and a displaced locker at the failed crew defense',props:['Prop_Ammo','Prop_Locker','Prop_Ammo_Closed']},

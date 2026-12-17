@@ -2,7 +2,6 @@ import type {Point,RoomTemplate} from '../../game/roguelike/types';
 
 type Profile = readonly [mark:string, pitch:number, span:number, yaw:number];
 const profiles: Record<string,Profile> = {
-  'passenger-vault':['BERTH 02',242,212,0],
   'residential-gallery':['CABIN 03',265,184,Math.PI/2],
   'communal-atrium':['GARDEN 04',310,245,.10],
   'crew-checkpoint':['SCREEN 05',262,180,0],
@@ -76,9 +75,6 @@ function bay(c:Brush,id:string,w:number) {
     case 'coolant-plant':
       band(c,0,0,w,52,bed);grate(c,0,16,w,18,-10);
       for(const x of [18,w*.48])line(c,[x,73,x+24,50,x+24,35],4,lip);break;
-    case 'passenger-vault':
-      for(const y of [0,50]){band(c,0,y,w,8,joint);band(c,0,y,w,2,lip);}
-      for(const x of [10,w*.52]){band(c,x,12,w*.42,34,bed);socket(c,x+12,29);}break;
     case 'residential-gallery':
       band(c,0,0,w,58,'#736d60');band(c,0,5,w,3,lip);band(c,0,50,w,3,lip);
       for(let x=8;x<w;x+=23)line(c,[x,11,x+7,23,x,36],2,inset);break;
@@ -139,7 +135,7 @@ export function paintServiceDeck(c:Brush,room:RoomTemplate,arena:Point):void {
   c.shadowColor='rgba(13,19,20,.8)';c.shadowOffsetY=2;c.shadowBlur=3;
   c.globalAlpha=.72;
   switch(room.id){
-    case 'coolant-plant': case 'passenger-vault': case 'infested-workshop':
+    case 'coolant-plant': case 'infested-workshop':
       // A dark irregular wet margin feeds the slots of the drain.
       c.beginPath();c.moveTo(-30,3);c.bezierCurveTo(-18,-14,12,-4,31,-9);
       c.bezierCurveTo(43,-4,20,4,15,8);c.bezierCurveTo(-4,14,-23,9,-30,3);

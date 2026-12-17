@@ -6,7 +6,6 @@ import {shipInteriorFurnishings} from '../../game/roguelike/shipInteriorFurnishi
 // worn edge and the small hardware repeated along the adjacent service bay.
 type Surface=readonly [bearing:number,width:number,tread:string,trail:string,contents:string];
 const surfaces:Record<string,Surface>={
- 'passenger-vault':[-.45,124,'M0 -38h49v76H0 M5 -26h38','M-152 202Q-117 130 -84 96T35 14','M-4 -8q9 -1 9 8l-4 9 -6 -2Z'],
  'residential-gallery':[0,96,'M0 -29h66v58H0Z M8 -19l13 19 -13 19 M31 -19l13 19 -13 19','M-273 81Q-175 104 -112 64T47 12','M-6 0q4 -8 12 -4l-7 10Z'],
  'communal-atrium':[.17,118,'M0 0q12 -16 24 0t24 0 M12 -9q-6 -20 -16 -18q0 15 16 18 M32 8q6 15 18 14q-3 -12 -18 -14','M-228 -119Q-136 -111 -84 -42T37 45','M-8 0Q1 -10 10 -2Q5 6 -8 0Z'],
  'crew-checkpoint':[Math.PI/2,85,'M0 -30h18v60H0Z M24 -31h5v62h-5 M37 -22l12 22 -12 22','M-129 -205Q-147 -120 -65 -46T60 40','M-5 -3h11v6H-5Z'],
@@ -40,11 +39,7 @@ export function paintWorkingLane(c:CanvasRenderingContext2D,room:RoomTemplate,ar
   for(let x=-Math.ceil(reach/80)*80;x<reach;x+=80){
    if(y!==0 && x%160===0){
     const z=y+width/2+32;
-    if(room.id==='passenger-vault'){
-     c.fillStyle='#768384';c.fillRect(x,z-10,44,32);
-     c.fillStyle='#27343b';c.fillRect(x+7,z-5,30,17);
-     c.fillStyle='#a19479';c.fillRect(x+8,z+13,9,4);
-    }else if(room.id==='overload-floor'){
+    if(room.id==='overload-floor'){
      c.fillStyle='#917052';c.fillRect(x,z,160,13);
      c.fillStyle='#86908c';c.fillRect(x+24,z-14,11,29);c.fillRect(x+41,z+12,11,16);
     }else if(room.id==='freight-hold'){

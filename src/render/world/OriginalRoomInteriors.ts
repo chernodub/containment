@@ -43,9 +43,6 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
         if (id === 'residential-gallery' && furnishing.source === 'solid'
             && furnishing.x >= 572 && furnishing.x <= 768
             && furnishing.z >= 241 && furnishing.z <= 279) continue;
-        if (id === 'passenger-vault' && furnishing.source === 'solid'
-            && furnishing.x >= 320 && furnishing.x <= 520
-            && furnishing.z >= 260 && furnishing.z <= 360) continue;
         if (furnishing.source === 'solid' && ((id === 'diagnostic-gallery' && furnishing.x === 790 && furnishing.z === 340)
             || (id === 'safety-interlock-station' && furnishing.x === 650 && furnishing.z === 365)
             || (id === 'manual-control-chamber' && furnishing.x === 640 && furnishing.z === 380))) continue;

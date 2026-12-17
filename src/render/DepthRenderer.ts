@@ -106,7 +106,6 @@ import {getEnvironmentMood} from './lighting/EnvironmentMoods';
 import {applyRoomMood} from './lighting/applyRoomMood';
 
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {attachPassengerVault} from './PassengerVault';
 import {attachResidentialGalleryEquipment} from './ResidentialGalleryEquipment';
 import {MAT,box,ball,rod,marine,alien,nest,updateNest,disposeModel,freezeCorpse,type ActorModel} from './models';
 import {bodyClass} from './physics/bodyTypes';
@@ -702,7 +701,6 @@ export class DepthRenderer {
   // The startup barrier waits for all owners before freezing or probing the graph.
   const staticLoaded=()=>{};
   if(bespoke){if(node.templateId==='service-shaft-landing'){this.appendShaftArchitecture(bespoke);}else this.world.add(bespoke);if(bespoke.userData.templateArchitecture&&node.templateId==='residential-gallery'){const fallback=bespoke.getObjectByName('residential-gallery-equipment-fallback');if(fallback)this.world.add(fallback);}
-   if(node.templateId==='passenger-vault')this.room.fixtures.push(attachPassengerVault(bespoke,staticLoaded));
   }else if(!node.arena){
   // Atrium's straight physical enclosure follows its shared boundary; the
   // template dimensions below remain the unchanged camera/lighting envelope.

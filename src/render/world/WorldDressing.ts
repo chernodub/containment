@@ -13,7 +13,7 @@ import {SHIP_ARCHITECTURE_LAYOUTS} from '../../game/roguelike/shipArchitectureLa
 import type {RoomTemplate} from '../../game/roguelike/types';
 import type {ShipEnvironment} from '../ShipEnvironments';
 import {COMMUNAL_ATRIUM_BLOCKOUT} from '../../game/roguelike/authoredRoomTopologies';
-import {passengerObservationTexture,serviceCartridge,serviceHousingGeometry} from './EquipmentDetail';
+import {serviceCartridge,serviceHousingGeometry} from './EquipmentDetail';
 import {industrialBoxGeometry} from './IndustrialFormKit';
 import {membraneGeometry} from './OrganicGrowth';
 import {applyFlushFinish} from './surfaceDepthLayers';
@@ -22,7 +22,6 @@ import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
 const UNIT=32;
 const ROOM_IDEAS:Readonly<Record<string,string>>={
- 'passenger-vault':'occupied-life-support-chain',
  'residential-gallery':'packed-arrival-belongings','communal-atrium':'last-living-garden',
  'crew-checkpoint':'spent-defense-line','armory':'secured-issue-inventory',
  'freight-hold':'colony-supply-manifests','breached-loading-bay':'boarding-scar-veins',
@@ -88,7 +87,6 @@ function insideSolid(x:number,z:number,polygon:readonly {x:number;y:number}[]):b
 /** Authored solids are polygons. Only fully-contained roof tiles may carry raised detail. */
 export function equipmentReservations(template:RoomTemplate,templateId:string):Array<{x:number;y:number;width:number;height:number}> {
   const reservations=[...template.obstacles];
-  if(templateId==='passenger-vault')return reservations;
   const polygons=(template.voids??[]).filter((_,i)=>templateId!=='communal-atrium'||COMMUNAL_ATRIUM_BLOCKOUT[i]?.kind==='table');
   for(const polygon of polygons){
     const left=Math.min(...polygon.map(p=>p.x)),right=Math.max(...polygon.map(p=>p.x));
@@ -124,11 +122,6 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
   if(templateId==='reactor-vault'){resin.color.setHex(0x49323f);vein.color.setHex(0x70536c);vein.emissive.setHex(0x70536c);vein.emissiveIntensity=.12;}
   const display=make('display',0xd8e5df,.05,.52,MOOD_ACCENT[environment],.65),text=DISPLAY_TEXT[templateId];
   if(text){const texture=instrumentTexture(text);display.map=display.emissiveMap=texture;display.addEventListener('dispose',()=>texture.dispose());root.userData.displayText=[...text];}
-  if(templateId==='passenger-vault'){
-    const texture=passengerObservationTexture();display.map=display.emissiveMap=texture;
-    display.color.setHex(0xd9eef2);display.emissiveIntensity=.24;display.metalness=.22;display.roughness=.23;
-    display.addEventListener('dispose',()=>texture.dispose());root.userData.occupiedWindows=16;
-  }
   const materials=[steel,dark,paint,resin,signal,vein,display],buckets=new Map<T.Material,T.BufferGeometry[]>();
   const random=randomSource(seed,templateId),matrix=new T.Matrix4(),quat=new T.Quaternion(),axis=new T.Vector3(0,1,0);
   const add=(geometry:T.BufferGeometry,m:T.Material,x:number,y:number,z:number,sx=1,sy=1,sz=1,rotation=0)=>{
@@ -253,35 +246,6 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
     const counts=new Map([...buckets].map(([m,list])=>[m,list.reduce((n,g)=>n+g.attributes.position.count,0)]));
     addWarningRepeaters(world,root,template,templateId,{box,pipe,add,vertexCount:m=>(buckets.get(m)??[]).reduce((n,g)=>n+g.attributes.position.count,0)},{structure:resin,screen:display,signal,case:paint,metal:steel,recess:dark});
     root.userData.warningVertexRanges=Object.fromEntries([...buckets].map(([m,list])=>[m.name,{start:counts.get(m)??0,end:list.reduce((n,g)=>n+g.attributes.position.count,0)}]));
-  }
-  if(templateId==='passenger-vault'){
-    // Dark glazing lies below a narrow metal frame on the existing domed lids.
-    // The passenger is behind frosted glass; the reservations and lids remain sealed.
-    for(const [rowX,rowZ,angle]of [[420,300,0],[780,300,0],[420,580,Math.PI],[780,580,Math.PI]])for(let slot=0;slot<4;slot++){
-      // P11 owns the opened north-west carrier, including all of its glazing.
-      if(rowX===420&&rowZ===300)continue;
-      const dx=(slot-1.5)*1.5625,localZ=.25-.22,c=Math.cos(angle),s=Math.sin(angle);
-      const x=rowX/UNIT+c*dx+s*localZ,z=rowZ/UNIT-s*dx+c*localZ;
-      // Authored pod banks are cut down to .91m; the former fixed 1.2m
-      // windows hovered above them. Sample the actual retained lid at all
-      // corners and centre, and omit any unsupported/replaced window.
-      const roof:number[]=[];
-      for(const sx of [-1,0,1])for(const sz of [-1,0,1]){
-        ray.set(point(x+sx*.32,20,z+sz*.655),down);
-        const hit=ray.intersectObject(world,true).find(h=>h.point.y>.2);
-        if(hit)roof.push(hit.point.y);
-      }
-      if(roof.length!==9||Math.max(...roof)-Math.min(...roof)>.08)continue;
-      const lift=Math.max(...roof)-1.19;
-      box(dark,x,1.205+lift,z,.64,.022,1.31,angle);
-      box(display,x,1.219+lift,z,.52,.009,1.17,angle);
-      for(const side of [-1,1]){
-        box(steel,x+side*.292,1.227+lift,z,.025,.025,1.27,angle);
-        box(steel,x,1.227+lift,z+side*.625,.59,.025,.025,angle);
-      }
-      // Individual life-sign index lights complement the retained embossed ECG displays.
-      for(let tick=0;tick<slot+1;tick++)box(signal,x+(tick-slot*.5)*.055,1.233+lift,z+.54,.023,.009,.028,angle);
-    }
   }
   // Vent portals are flush gratings: enemies emerge here, but the deck stays traversable.
   const solids=deckSolidRectangles(template);

@@ -103,26 +103,3 @@ function passengerDistance(u:number,v:number):number {
 
 /** A tilted head, arm resting across the abdomen and one bent knee give the sleeper a natural pose. */
 export function sleepingPassenger(u:number,v:number):boolean {return passengerDistance(u,v)<0;}
-
-/** Frosted observation glazing with an original, restrained sleeping human silhouette. */
-export function passengerObservationTexture():T.DataTexture {
-  const width=128,height=256,pixels=new Uint8Array(width*height*4);
-  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
-    const u=(x+.5)/width,v=(y+.5)/height,dx=u-.5;
-    const distance=passengerDistance(u,v),person=T.MathUtils.clamp(.5-distance/.024,0,1);
-    const edge=Math.pow(Math.max(Math.abs(dx)*2,Math.abs(v-.5)*2),6);
-    const grain=((Math.imul(x+17,374761393)^Math.imul(y+31,668265263))>>>5)%23/23;
-    const frost=edge*(.35+grain*.65),streak=Math.sin(x*.59+y*.032)> .97?.08:0;
-    const volume=Math.exp(-(((u-.478)/.12)**2)-((v-.43)/.27)**2),head=Math.exp(-(((u-.458)/.055)**2)-((v-.213)/.055)**2);
-    const pillow=Math.exp(-(((u-.5)/.28)**4)-((v-.235)/.102)**4)*8;
-    const reflection=Math.exp(-(((u-.29-v*.045)/.065)**2))*6;
-    const i=(y*width+x)*4,bodyLight=volume*12+head*12;
-    // Rounded, softly diffused tissue sits beneath condensation and glass glare.
-    pixels[i]=Math.round(T.MathUtils.lerp(65+pillow,29+bodyLight,person)+frost*30+streak*100+reflection);
-    pixels[i+1]=Math.round(T.MathUtils.lerp(110+pillow,54+bodyLight,person)+frost*30+streak*100+reflection);
-    pixels[i+2]=Math.round(T.MathUtils.lerp(125+pillow,67+bodyLight,person)+frost*30+streak*100+reflection);
-    pixels[i+3]=255;
-  }
-  const texture=new T.DataTexture(pixels,width,height);texture.colorSpace=T.SRGBColorSpace;
-  texture.generateMipmaps=true;texture.minFilter=T.LinearMipmapLinearFilter;texture.magFilter=T.LinearFilter;texture.needsUpdate=true;return texture;
-}
