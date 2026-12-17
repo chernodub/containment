@@ -1,564 +1,148 @@
 import * as T from 'three';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import type {Rect} from '../../game/roguelike/types';
 import type {MapBuilder,MapLight} from './contract';
-import {block,clay,greybox,type Box} from './greybox';
 import {lightCeiling,type Opening} from './light';
 import {loadMapModel,shine} from './model';
+import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
 
 const U=32;
 
 /**
  * Cool desaturated slate corridor key and fill keep the public residential street
- * clearly lighter than dark enemies without the weapon flashlight, while warm
- * tungsten cabin lamps spill out through the breached partition walls and doorways.
+ * calm and clearly lighter than dark enemies without the weapon flashlight, while
+ * warm tungsten cabin lamps fill the three domestic watch-crew cabins and spill
+ * out through the breached walls and doorways.
  */
 const LIGHT:MapLight={
  ambient:{sky:0x627788,ground:0x222c36,intensity:1.06},
- key:{color:0xcfe0ee,intensity:2.05,from:[-2.4,21,-3.4]},
+ key:{color:0xcfe0ee,intensity:2.02,from:[-2.4,21,-3.4]},
  fill:{color:0x56748a,intensity:.76,from:[7,11,14]},
  rim:{color:0x9ec6e0,intensity:.22,from:[-8,7,-10]},
- actors:.84,
+ actors:.85,
  outside:0x04070c,
  washes:[
-  // Arrival Bulkhead apron, luggage queue and lead baggage cart readability on High and Low.
-  {x:11.2,z:21.8,width:8.6,depth:5.2,soft:3.8,color:0xf4ead8,strength:.52},
-  // Warm tungsten interior cabin floor and crooked street bend highlight.
-  {x:31.0,z:7.4,width:17.5,depth:5.8,soft:4.2,color:0xffc27d,strength:.40},
+  // Arrival Bulkhead apron and coupled three-cart boarding queue readability on High and Low.
+  {x:11.4,z:21.8,width:9.2,depth:5.4,soft:3.8,color:0xf4ead8,strength:.48},
+  // Warm domestic tungsten glow inside Cabins 1-3 spilling into the crooked street.
+  {x:31.6,z:6.4,width:19.5,depth:6.0,soft:4.2,color:0xffc078,strength:.44},
  ],
 };
 
-// One clean hull opening lights the playable deck while leaving outer hull ribs in moody shadow.
+// Frames the playable street and cabins cleanly while leaving outer habitation hull ribs in moody shadow.
 const CEILING_OPENINGS:readonly Opening[]=[
  [.6,1.6,45.1,32.1,1.2],
 ];
 
-type RectMetres=Readonly<{x:number;z:number;w:number;d:number;cx:number;cz:number}>;
+type MotePool=Readonly<{
+ center:readonly [x:number,y:number,z:number];
+ spread:readonly [rx:number,ry:number,rz:number];
+ count:number;
+ seconds:number;
+}>;
 
-function toMetres(r:Rect|undefined):RectMetres|undefined{
- return r?{x:r.x/U,z:r.y/U,w:r.width/U,d:r.height/U,cx:(r.x+r.width/2)/U,cz:(r.y+r.height/2)/U}:undefined;
+const hash=(n:number)=>{const v=Math.sin(n*127.1+19.3)*43758.5453;return v-Math.floor(v);};
+
+/** Soft radial glow texture for warm domestic dust motes, generated once per scene load. */
+function moteSprite(size=32){
+ const data=new Uint8Array(size*size*4);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const dx=x/(size-1)*2-1,dy=y/(size-1)*2-1,r=Math.hypot(dx,dy);
+  const a=Math.max(0,1-r)**2.2,i=(y*size+x)*4;
+  data[i]=data[i+1]=data[i+2]=Math.min(255,Math.round(a*255));
+  data[i+3]=255;
+ }
+ const texture=new T.DataTexture(data,size,size);
+ texture.magFilter=texture.minFilter=T.LinearFilter;
+ texture.colorSpace=T.SRGBColorSpace;
+ texture.needsUpdate=true;
+ return texture;
 }
 
-/** Merge axis-aligned boxes with optional pre-transformed geometries into one draw call. */
-function mergedBlock(
- root:T.Object3D,
- material:T.Material,
- rows:readonly Box[],
- extras:readonly T.BufferGeometry[],
- name:string,
-){
- const parts=rows.map(([x,y,z,w,h,d])=>new T.BoxGeometry(w,h,d).translate(x,y+h/2,z));
- const all=[...parts,...extras];
- const mesh=new T.Mesh(mergeGeometries(all),material);
- mesh.name=name;
- all.forEach(part=>part.dispose());
- mesh.castShadow=mesh.receiveShadow=true;
- root.add(mesh);
- return mesh;
+/**
+ * Slow, subtle warm dust motes drifting lazily inside the warm cabin tungsten lamp pools,
+ * leaving the cool-slate public street in dead still air. Single instanced draw call.
+ */
+function warmDustMotes(pools:readonly MotePool[],color=0xffcf88,strength=.42){
+ const count=pools.reduce((sum,p)=>sum+p.count,0);
+ const map=moteSprite();
+ // Tilted to face the 54-degree downward south camera cleanly without per-frame quaternion work.
+ const geometry=new T.PlaneGeometry(1,1).rotateX(-.63);
+ const material=new T.MeshBasicMaterial({
+  map,transparent:true,depthWrite:false,fog:false,blending:T.AdditiveBlending,
+ });
+ const mesh=new T.InstancedMesh(geometry,material,count);
+ mesh.name='cabin-dust-motes';
+ mesh.frustumCulled=false;
+ mesh.renderOrder=3;
+ mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
+ mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+
+ const matrix=new T.Matrix4(),place=new T.Vector3(),turn=new T.Quaternion(),scale=new T.Vector3(),tint=new T.Color();
+ const draw=(time:number)=>{
+  let i=0;
+  for(const p of pools)for(let k=0;k<p.count;k++,i++){
+   const a=hash(i*5+1),b=hash(i*5+2),c=hash(i*5+3),d=hash(i*5+4);
+   const phase=time*(Math.PI*2)/(p.seconds*(.82+.36*a))+k*2.39996;
+   const ox=Math.sin(phase+a*6.28)*.42+(b-.5)*2*.58;
+   const oy=Math.sin(phase*.73+b*6.28)*.45+(c-.5)*2*.55;
+   const oz=Math.cos(phase*.89+c*6.28)*.42+(d-.5)*2*.58;
+   place.set(
+    p.center[0]+ox*p.spread[0],
+    p.center[1]+oy*p.spread[1],
+    p.center[2]+oz*p.spread[2],
+   );
+   const radius=.032+.026*d;
+   matrix.compose(place,turn,scale.set(radius,radius,radius));
+   mesh.setMatrixAt(i,matrix);
+   const falloff=Math.max(0,1-.42*(ox*ox+oy*oy+oz*oz));
+   const shimmer=.65+.35*Math.sin(phase*1.5+d*6.28);
+   mesh.setColorAt(i,tint.setHex(color).multiplyScalar(strength*falloff*shimmer));
+  }
+  mesh.instanceMatrix.needsUpdate=true;
+  mesh.instanceColor!.needsUpdate=true;
+ };
+ draw(0);
+ return {
+  mesh,
+  update:draw,
+  dispose(){
+   map.dispose();
+   geometry.dispose();
+   material.dispose();
+  },
+ };
 }
 
 export const residentialGallery:MapBuilder=plan=>{
- // Omit generic solid placeholders and walls so the Blender landmark and remaining clay walls have zero overlap.
- const root=greybox(plan,['walls',...plan.solids.map((_,i)=>'solid-'+i)]);
+ const root=new T.Group();
+ root.name='map-'+plan.id;
+ let exit:ReturnType<typeof slidingDoor>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
   shine(model,'arrival-lamp',4.5);
   shine(model,'sealed-lamp',2.4);
+  shine(model,'cabin-lamp',4.8);
+  shine(model,'exit-lamp',4.8);
   shine(model,'ai-eye',3.0);
+  exit=slidingDoor(model,1.35,'z');
  });
 
- // Clay geometry buckets for the remaining unmodelled parts (walls, cover[1..2], solids[1..10], east exit).
- const hull:Box[]=[];
- const steel:Box[]=[];
- const dark:Box[]=[];
- const panels:Box[]=[];
- const wood:Box[]=[];
- const trunks:Box[]=[];
- const coverCaps:Box[]=[];
- const brass:Box[]=[];
- const resin:Box[]=[];
- const cabinLamps:Box[]=[];
- const hullExtras:T.BufferGeometry[]=[];
- const woodExtras:T.BufferGeometry[]=[];
- const steelExtras:T.BufferGeometry[]=[];
- const coverCapExtras:T.BufferGeometry[]=[];
- const brassExtras:T.BufferGeometry[]=[];
-
- // Build clay boundary walls with a clean portal opening (x = 9.20..15.68, y = 0..2.26) for the Blender landmark.
- {
-  const edges=plan.boundary;
-  const faces=(i:number)=>edges[(i+1)%edges.length].x-edges[i%edges.length].x;
-  const tall=(i:number)=>faces(i)>1||faces(i)===0&&faces(i+edges.length-1)>1&&faces(i+1)>1;
-  const wallParts:T.BufferGeometry[]=[];
-  for(let i=0;i<edges.length;i++){
-   const a=edges[i],b=edges[(i+1)%edges.length];
-   if(a.y===616&&b.y===616){
-    const z=616/U-.15;
-    // West wall flank (x = 4.375..9.20), east wall flank (x = 15.68..19.375), and upper transom above landmark (y = 1.84..3.60).
-    wallParts.push(new T.BoxGeometry(9.20-4.375+.15,3.6,.3).translate((4.375-.15+9.20)/2,1.8,z));
-    wallParts.push(new T.BoxGeometry(19.375-15.68+.15,3.6,.3).translate((15.68+19.375+.15)/2,1.8,z));
-    wallParts.push(new T.BoxGeometry(15.68-9.20,3.6-1.84,.3).translate((9.20+15.68)/2,(1.84+3.6)/2,z));
-    continue;
-   }
-   const dx=(b.x-a.x)/U,dz=(b.y-a.y)/U,length=Math.hypot(dx,dz),h=tall(i)?3.6:1.1;
-   wallParts.push(
-    new T.BoxGeometry(length+.3,h,.3)
-     .translate(0,h/2,-.15)
-     .rotateY(-Math.atan2(dz,dx))
-     .translate((a.x+b.x)/2/U,0,(a.y+b.y)/2/U),
-   );
-  }
-  const wallMesh=new T.Mesh(mergeGeometries(wallParts),clay(0x7c8891));
-  wallMesh.name='walls';
-  wallMesh.castShadow=wallMesh.receiveShadow=true;
-  root.add(wallMesh);
-  wallParts.forEach(part=>part.dispose());
- }
-
- // ==========================================================================
- // 2. REMAINING CLAY COVER CARTS (plan.cover[1..2] — cover[0] is in landmark.glb)
- // ==========================================================================
- const addLuggageCart=(rect:RectMetres|undefined,variant:0|1|2)=>{
-  if(!rect)return;
-  const {x,z,w,d,cx,cz}=rect;
-  // Undercarriage & 4 heavy casters.
-  dark.push([cx,-.02,cz,w-.36,.20,d-.36]);
-  for(const sx of [-1,1])for(const sz of [-1,1]){
-   dark.push([cx+sx*(w/2-.24),-.02,cz+sz*(d/2-.22),.22,.22,.16]);
-  }
-  // Steel flatbed deck.
-  steel.push([cx,.18,cz,w-.04,.14,d-.04]);
-  // Brass bellhop/porter frame rails at both ends (kept waist-to-chest height).
-  for(const ex of [x+.12,x+w-.12]){
-   brass.push([ex,.28,z+.18,.08,.84,.08]);
-   brass.push([ex,.28,z+d-.18,.08,.84,.08]);
-   brass.push([ex,1.05,cz,.06,.06,d-.30]);
-   brass.push([ex,.68,cz,.05,.05,d-.32]);
-  }
-  brass.push([cx,1.07,z+.18,w-.24,.06,.06]);
-  // Strapped colony trunks with noticeably lighter top caps so cover reads at a glance.
-  const leftW=w*.46,rightW=w*.38;
-  const leftCx=x+.24+leftW/2,rightCx=x+w-.24-rightW/2;
-  const leftH=variant===1?.64:.58;
-  const rightH=variant===2?.52:.62;
-  trunks.push([leftCx,.30,cz+.04,leftW,leftH,d-.34]);
-  coverCaps.push([leftCx,.30+leftH-.02,cz+.04,leftW+.04,.10,d-.30]);
-  brass.push([leftCx-leftW*.28,.29,cz+.04,.08,leftH+.12,d-.26]);
-  brass.push([leftCx+leftW*.28,.29,cz+.04,.08,leftH+.12,d-.26]);
-
-  wood.push([rightCx,.30,cz-.04,rightW,rightH,d-.42]);
-  coverCaps.push([rightCx,.30+rightH-.02,cz-.04,rightW+.04,.10,d-.38]);
-  brass.push([rightCx,.29,cz-.04,.09,rightH+.12,d-.34]);
-
-  // Smaller stacked travel case on top for silhouette variety.
-  const topCx=variant===0?leftCx+.12:variant===1?rightCx-.10:cx;
-  const topBase=.30+(variant===1?rightH:leftH)+.06;
-  trunks.push([topCx,topBase,cz-.06,.92,.18,.78]);
-  coverCaps.push([topCx,topBase+.16,cz-.06,.96,.08,.82]);
- };
- addLuggageCart(toMetres(plan.cover[1]),1);
- addLuggageCart(toMetres(plan.cover[2]),2);
-
- // ==========================================================================
- // 4. SOLID[1] & SOLID[2]: CUTAWAY STREET-FRONT CABIN WALLS (<= 1.04 m TALL)
- //    + SINGLE CREW TRACE: TILTED CHAIR WEDGED UNDER CABIN 2'S LATCHED DOOR
- // ==========================================================================
- const addCutawayCabinWall=(rect:RectMetres|undefined,doorCenters:readonly number[])=>{
-  if(!rect)return;
-  const {z,w,d,cx,cz}=rect;
-  // Painted cutaway wall body (top 0.94 m) and dark structural wall-core cap (top 1.02 m).
-  panels.push([cx,-.02,cz,w-.04,.96,d-.04]);
-  steel.push([cx,.92,cz,w,.10,d]);
-  steel.push([cx,-.02,z+d-.02,w-.02,.16,.04]);
-  // Latched corridor doors cut cleanly at <= 1.04 m with engaged interior bolts.
-  for(const dcx of doorCenters){
-   wood.push([dcx,-.02,cz,1.14,1.01,d+.03]);
-   steel.push([dcx-.62,-.02,cz,.14,1.06,d+.06]);
-   steel.push([dcx+.62,-.02,cz,.14,1.06,d+.06]);
-   // Engaged brass deadbolt & interior door handle on the north (cabin-interior) face.
-   dark.push([dcx-.34,.78,z-.03,.24,.18,.06]);
-   brass.push([dcx-.22,.89,z-.04,.32,.06,.09]);
-   brass.push([dcx-.40,.81,z-.05,.20,.06,.08]);
-   // Exterior corridor pull bar on south face.
-   brass.push([dcx-.26,.82,z+d+.04,.24,.06,.07]);
-  }
- };
- const s1=toMetres(plan.solids[1]);
- const s2=toMetres(plan.solids[2]);
- addCutawayCabinWall(s1,[25.45,28.95]);
- // Cabin 3 door shifted clear of south pier solid[6] (x = 36.0..36.875) inside solid[2] (35.0..39.375).
- addCutawayCabinWall(s2,[37.75]);
-
- // Tilted cabin chair wedged under Cabin 2's latched interior door handle (x = 28.90, z = 9.59..10.35),
- // leaning back at 26 deg so the bright warm-oak seat cushion, lifted front legs, and angled brass
- // prop bar read unmistakably from the 54-deg south camera clear of solid[4] and the walkthrough lane.
- {
-  const pivotX=28.90,pivotZ=9.94,tilt=.45;
-  const addTilted=(bucket:T.BufferGeometry[],lx:number,ly:number,lz:number,w:number,h:number,d:number)=>{
-   const g=new T.BoxGeometry(w,h,d)
-    .translate(lx,ly+h/2,lz)
-    .rotateX(tilt)
-    .translate(pivotX,0,pivotZ);
-   bucket.push(g);
-  };
-  // Rear legs braced on floor at z = 9.94, leaning backrest jammed under the 0.90 m brass door handle.
-  addTilted(steelExtras,-.25,-.01,0,.06,.95,.06);
-  addTilted(steelExtras,.25,-.01,0,.06,.95,.06);
-  // Front legs clearly lifted off the deck at z ≈ 9.59 m.
-  addTilted(steelExtras,-.25,.02,-.40,.06,.44,.06);
-  addTilted(steelExtras,.25,.02,-.40,.06,.44,.06);
-  // Side stretcher bars and front seat rail.
-  addTilted(steelExtras,-.25,.18,-.20,.05,.05,.40);
-  addTilted(steelExtras,.25,.18,-.20,.05,.05,.40);
-  addTilted(steelExtras,0,.40,-.39,.50,.05,.05);
-  // Warm wooden seat base, high-contrast warm-oak/cream seat cushion, and twin backrest slats.
-  addTilted(woodExtras,0,.43,-.21,.56,.06,.44);
-  addTilted(coverCapExtras,0,.48,-.22,.50,.06,.38);
-  addTilted(woodExtras,0,.66,-.02,.54,.11,.04);
-  addTilted(woodExtras,0,.81,-.02,.54,.11,.04);
-  // Brass top wedge rail pressed directly against the interior door latch.
-  addTilted(brassExtras,0,.92,-.01,.56,.06,.06);
-  // Angled brass prop bar wedged from the floor (z = 9.66) straight up under the 0.90 m door handle (z = 10.33).
-  const propLen=Math.hypot(.86,.67);
-  brassExtras.push(
-   new T.BoxGeometry(.065,propLen,.065)
-    .rotateX(Math.atan2(.67,.86))
-    .translate(28.59,.45,9.995),
-  );
-  // Floor foot-chock anchoring the angled prop bar.
-  steelExtras.push(new T.BoxGeometry(.16,.07,.16).translate(28.59,.035,9.66));
- }
-
- // ==========================================================================
- // 5. SOLID[3..6]: BREACHED PARTITION PIERS & BROOD-SUTURED WALL HOLES (5.25 m)
- // ==========================================================================
- const addBreachedPartition=(northSolid:RectMetres|undefined,southSolid:RectMetres|undefined)=>{
-  if(!northSolid||!southSolid)return;
-  const cx=northSolid.cx,w=northSolid.w;
-  // North pier (2.55 m tall), socketed cleanly into north wall z = 1.875 m.
-  panels.push([cx,-.02,northSolid.cz-.03,w-.06,2.48,northSolid.d]);
-  steel.push([cx,2.44,northSolid.cz-.02,w,.11,northSolid.d+.04]);
-  dark.push([cx,-.02,northSolid.z+northSolid.d-.02,w-.20,2.44,.08]);
-  // Neat dark oxblood brood-resin suture ribs lining the north raw cut jamb.
-  for(const sy of [.04,.64,1.24,1.84]){
-   resin.push([cx,sy,northSolid.z+northSolid.d+.03,w+.08,.48,.16]);
-  }
-  resin.push([cx,2.30,northSolid.z+northSolid.d+.04,w+.12,.22,.18]);
-
-  // South pier (1.08 m cutaway), socketed cleanly into cutaway street wall.
-  panels.push([cx,-.02,southSolid.cz+.02,w-.08,1.00,southSolid.d+.04]);
-  steel.push([cx,.96,southSolid.cz+.03,w,.12,southSolid.d+.08]);
-  dark.push([cx,-.02,southSolid.z+.02,w-.20,1.00,.08]);
-  // Neat dark oxblood brood-resin suture ribs lining the south raw cut jamb.
-  for(const sy of [.04,.54]){
-   resin.push([cx,sy,southSolid.z-.03,w+.08,.42,.16]);
-  }
-  resin.push([cx,.92,southSolid.z-.04,w+.12,.14,.18]);
-
-  // Calm dark recessed wall-track sill across the full breach (leaving central 3.5 m clean).
-  const gapZ0=northSolid.z+northSolid.d,gapZ1=southSolid.z;
-  const gapLen=gapZ1-gapZ0,gapCz=(gapZ0+gapZ1)/2;
-  dark.push([cx,-.01,gapCz,w-.16,.026,gapLen-.04]);
-  // Organic stepped dark-oxblood brood-resin suture collars clustered within 0.85 m of each cut jamb.
-  resin.push([cx,-.01,gapZ0+.14,w+.16,.13,.28]);
-  resin.push([cx-.04,-.01,gapZ0+.40,w+.04,.075,.30]);
-  resin.push([cx+.05,-.01,gapZ0+.68,w-.12,.036,.30]);
-  resin.push([cx,-.01,gapZ1-.14,w+.16,.12,.28]);
-  resin.push([cx+.04,-.01,gapZ1-.40,w+.04,.07,.30]);
-  resin.push([cx-.05,-.01,gapZ1-.68,w-.12,.036,.30]);
- };
- addBreachedPartition(toMetres(plan.solids[3]),toMetres(plan.solids[4]));
- addBreachedPartition(toMetres(plan.solids[5]),toMetres(plan.solids[6]));
-
- // ==========================================================================
- // 6. SOLID[7..9]: CABIN BUILT-IN BUNKS, WATCH DESK & WARM LAMPS
- //    SOLID[10]: PORTER STAGING RACK ALONG WEST ARRIVAL WALL
- // ==========================================================================
- // solid[7]: Cabin 1 crew bunk, upper locker & warm wall sconce (clear of NW chamfer x + z = 23.125).
- const s7=toMetres(plan.solids[7]);
- if(s7){
-  const bunkX0=s7.x+1.62,bunkX1=s7.x+s7.w-.04;
-  const bunkW=bunkX1-bunkX0,bunkCx=(bunkX0+bunkX1)/2;
-  const bunkCz=s7.z+.92;
-  steel.push([bunkCx,-.02,bunkCz,bunkW,.48,1.28]);
-  wood.push([bunkCx,.06,bunkCz+.63,bunkW-.16,.34,.08]);
-  // 0.68 m mattress deck + blanket + pillow.
-  coverCaps.push([bunkCx,.46,bunkCz,bunkW-.08,.22,1.18]);
-  trunks.push([bunkCx+.36,.52,bunkCz,bunkW*.56,.20,1.22]);
-  coverCaps.push([bunkX0+.36,.66,bunkCz,.56,.14,.84]);
-  // Low footlocker tucked inside the chamfer corner.
-  trunks.push([s7.x+1.12,-.02,s7.z+1.32,.72,.44,.52]);
-  coverCaps.push([s7.x+1.12,.40,s7.z+1.32,.76,.07,.56]);
-  // 2.2 m upper wall locker against the 3.6 m north wall + warm wall sconce.
-  wood.push([s7.x+2.74,1.48,s7.z+.26,1.60,.74,.58]);
-  brass.push([s7.x+2.74,1.62,s7.z+.56,1.32,.06,.05]);
-  brass.push([s7.x+2.74,1.38,s7.z+.12,.42,.08,.22]);
-  cabinLamps.push([s7.x+2.74,1.24,s7.z+.12,.34,.15,.16]);
- }
-
- // solid[8]: Cabin 2 watch desk (west) + hooded desk lamp + unmade crew bunk (east) + upper shelves.
- const s8=toMetres(plan.solids[8]);
- if(s8){
-  // West half: built-in watch desk (0.82 m high).
-  const deskCx=s8.x+1.60,deskCz=s8.z+.76;
-  wood.push([s8.x+.38,-.02,deskCz+.02,.64,.76,1.46]);
-  wood.push([s8.x+2.80,-.02,deskCz+.02,.64,.76,1.46]);
-  dark.push([deskCx,-.02,s8.z+.24,1.82,.74,.46]);
-  wood.push([deskCx,.72,deskCz,3.14,.10,1.60]);
-  // Open watch logbook & ledger pages on desk surface.
-  coverCaps.push([deskCx-.04,.81,deskCz+.26,.90,.05,.58]);
-  brass.push([deskCx-.04,.85,deskCz+.02,.74,.03,.04]);
-  // Warm glowing hooded desk lamp on east side of watch desk.
-  const lampX=s8.x+2.54,lampZ=s8.z+.62;
-  brass.push([lampX,.80,lampZ,.26,.06,.26]);
-  brass.push([lampX+.06,.84,lampZ-.06,.06,.52,.06]);
-  brass.push([lampX-.08,1.30,lampZ+.04,.56,.14,.38]);
-  cabinLamps.push([lampX-.08,1.23,lampZ+.04,.44,.09,.30]);
-  // Upper cabin shelves above desk.
-  wood.push([deskCx,1.62,s8.z+.24,2.90,.10,.52]);
-  wood.push([deskCx,2.16,s8.z+.24,2.90,.10,.52]);
-  trunks.push([s8.x+.88,1.70,s8.z+.28,.62,.34,.38]);
-  coverCaps.push([s8.x+2.10,1.70,s8.z+.28,.70,.26,.36]);
-  // East half: unmade crew bunk + upper locker.
-  const bunkCx=s8.x+4.88,bunkCz=s8.z+.80;
-  steel.push([bunkCx,-.02,bunkCz,3.14,.50,1.54]);
-  wood.push([bunkCx,.06,bunkCz+.75,2.98,.36,.08]);
-  coverCaps.push([bunkCx,.48,bunkCz,3.02,.22,1.42]);
-  // Bunched blanket at foot & askew pillow at head.
-  trunks.push([bunkCx+.70,.64,bunkCz+.06,1.48,.20,1.38]);
-  coverCaps.push([bunkCx-1.04,.68,bunkCz-.08,.62,.14,.76]);
-  wood.push([bunkCx,1.64,s8.z+.26,2.88,.70,.58]);
-  brass.push([bunkCx,1.80,s8.z+.56,2.52,.06,.05]);
- }
-
- // solid[9]: Cabin 3 steward berth & warm glowing bedside lamp.
- const s9=toMetres(plan.solids[9]);
- if(s9){
-  const cz=s9.z+.80;
-  steel.push([s9.cx,-.02,cz,s9.w-.06,.50,1.54]);
-  trunks.push([s9.cx+.18,.48,cz,s9.w-.48,.22,1.42]);
-  coverCaps.push([s9.x+s9.w-.42,.68,cz-.06,.56,.14,.86]);
-  // Bedside cabinet and warm bedside lamp on west end.
-  wood.push([s9.x+.36,.45,s9.z+.37,.62,.49,.62]);
-  brass.push([s9.x+.36,.92,s9.z+.36,.24,.06,.24]);
-  brass.push([s9.x+.36,1.18,s9.z+.36,.36,.12,.36]);
-  cabinLamps.push([s9.x+.36,.97,s9.z+.36,.26,.22,.26]);
-  // Overhead cabin locker.
-  wood.push([s9.cx,1.64,s9.z+.24,s9.w-.18,.64,.52]);
-  brass.push([s9.cx,1.78,s9.z+.51,s9.w-.48,.05,.05]);
- }
-
- // solid[10]: Porter staging rack & folded luggage straps along west arrival wall (1.12 m tall).
- const s10=toMetres(plan.solids[10]);
- if(s10){
-  const rx=s10.cx+.02,rw=s10.w-.08;
-  // Steel rack uprights and twin shelves (clear of 1.1 m cutaway wall).
-  steel.push([rx,.16,s10.cz,rw,.08,s10.d-.12]);
-  steel.push([rx,.94,s10.cz,rw,.08,s10.d-.12]);
-  for(const rz of [s10.z+.12,s10.cz,s10.z+s10.d-.12]){
-   steel.push([s10.x+.12,-.02,rz,.10,1.14,.10]);
-   steel.push([s10.x+s10.w-.10,-.02,rz,.10,1.14,.10]);
-  }
-  // Stowed valises on lower deck and bright folded straps/tags on top deck (sized to s10.d).
-  trunks.push([rx,.22,s10.cz-s10.d*.23,rw-.22,.54,s10.d*.36]);
-  trunks.push([rx,.22,s10.cz+s10.d*.23,rw-.22,.50,s10.d*.37]);
-  coverCaps.push([rx,1.00,s10.cz-s10.d*.21,rw-.24,.10,s10.d*.32]);
-  coverCaps.push([rx,1.00,s10.cz+s10.d*.21,rw-.24,.10,s10.d*.31]);
-  brass.push([rx,1.08,s10.cz-s10.d*.21,rw-.18,.04,.14]);
-  brass.push([rx,1.08,s10.cz+s10.d*.21,rw-.18,.04,.14]);
- }
-
- // ==========================================================================
- // 8. WORKING EAST EXIT DOOR (x = 45.65 m, z = 17.1875 m)
- // ==========================================================================
- const exitZ=plan.exit.y/U;
- const exitX=45.65;
- // Clearly smaller and mechanically distinct from the monumental Sealed Arrival Bulkhead.
- steel.push([exitX-.09,-.02,exitZ-1.56,.44,2.88,.42]); // North jamb
- steel.push([exitX-.09,-.02,exitZ+1.56,.44,2.88,.42]); // South jamb
- steel.push([exitX-.10,2.42,exitZ,.50,.46,3.64]);      // Header lintel
- panels.push([exitX-.05,-.02,exitZ-.68,.24,2.46,1.28]); // North sliding leaf
- panels.push([exitX-.05,-.02,exitZ+.68,.24,2.46,1.28]); // South sliding leaf
- dark.push([exitX-.01,-.02,exitZ,.20,2.45,.14]);       // Central leaf seam
- brass.push([exitX-.18,1.06,exitZ-.36,.08,.12,.34]);   // North leaf handle bar
- brass.push([exitX-.18,1.06,exitZ+.36,.08,.12,.34]);   // South leaf handle bar
- steel.push([exitX-.28,-.01,exitZ,.50,.04,3.10]);      // Threshold plate
-
- // ==========================================================================
- // 9. PHYSICAL HATCH OPENINGS & BROOD SUTURE LIPS (4 hatches)
- // ==========================================================================
- // 'cabin 1 breach' on north wall (x = 24.875, z = 1.875) — breached service trunk.
- dark.push([24.875,.01,1.93,1.48,1.65,.17]);
- steel.push([24.875,1.64,1.99,1.80,.20,.30]);
- steel.push([24.055,-.02,1.98,.20,1.84,.28]);
- steel.push([25.695,-.02,1.98,.20,1.84,.28]);
- steel.push([24.875,1.38,2.02,1.44,.08,.16]);
- resin.push([24.875,-.01,2.04,1.56,.14,.24]);
- resin.push([24.10,.12,2.08,.22,.84,.20]);
- resin.push([25.65,.12,2.08,.22,.84,.20]);
-
- // 'cabin 3 suture' on north wall (x = 38.625, z = 1.875) — clean resin-stitched cut.
- dark.push([38.625,.01,1.93,1.44,1.57,.17]);
- resin.push([38.625,1.54,2.00,1.82,.22,.32]);
- resin.push([37.825,-.02,1.99,.24,1.74,.30]);
- resin.push([39.425,-.02,1.99,.24,1.74,.30]);
- resin.push([38.625,-.01,2.04,1.52,.12,.24]);
- steel.push([38.625,-.01,2.09,1.62,.05,.26]);
-
- // 'baggage hoist' on west alcove wall (x = 0.875, z = 25.3125, cutaway <= 1.06 m).
- dark.push([.91,.01,25.3125,.16,.95,1.56]);
- steel.push([.97,-.02,24.4525,.26,1.07,.20]);
- steel.push([.97,-.02,26.1725,.26,1.07,.20]);
- steel.push([.98,.94,25.3125,.28,.12,1.92]);
- panels.push([1.05,.78,25.3125,.18,.17,1.50]);
- resin.push([1.04,-.01,25.3125,.24,.12,1.50]);
-
- // 'steward duct' on south street wall (x = 31.125, z = 25.625, cutaway <= 1.04 m).
- dark.push([31.125,.01,25.575,1.50,.91,.15]);
- steel.push([30.295,-.02,25.525,.18,1.05,.25]);
- steel.push([31.955,-.02,25.525,.18,1.05,.25]);
- steel.push([31.125,.92,25.525,1.88,.12,.28]);
- steel.push([31.125,.78,25.495,1.46,.08,.14]);
- resin.push([31.125,-.01,25.475,1.52,.11,.22]);
-
- // ==========================================================================
- // 10. RESIDENTIAL INTERIOR WALL RHYTHM & OUTER SHIP CONTEXT (1480 x 1096)
- // ==========================================================================
- // Subtle pilasters, cornices and brass handrails on the tall 3.6 m interior walls.
- steel.push([31.875,3.32,1.95,21.10,.22,.22]);
- for(const pz of [5.4,8.6,12.0,15.4,18.2])panels.push([19.435,-.02,pz,.20,3.54,.36]);
- for(const pz of [5.4,8.4,11.4])panels.push([44.315,-.02,pz,.20,3.54,.36]);
- brass.push([19.42,.96,11.70,.14,.10,13.40]);
- brass.push([44.315,.96,8.60,.14,.10,7.20]);
-
- // North outer hull roof apron, structural ribs and utility conduit (x = 21.25..42.5, z < 1.55).
- hull.push([31.875,3.22,-.14,21.20,.20,3.30]);
- for(let rx=22.2;rx<=41.6;rx+=3.2)hull.push([rx,2.90,-.06,.26,.62,3.12]);
- steel.push([31.875,3.42,.56,20.80,.22,.22]);
-
- // West outer hull step, ribs, hoist shaft exterior and conduit (west of x = 0.575).
- hull.push([-.84,-1.25,27.0,2.72,.23,16.0]);
- for(let rz=20.0;rz<=34.0;rz+=2.8)hull.push([-.80,-1.04,rz,2.60,.56,.24]);
- hull.push([-.54,-2.20,25.3125,2.14,3.18,5.70]);
- dark.push([-.54,.92,25.3125,1.50,.10,4.60]);
- steel.push([-.35,-.45,27.0,.22,.24,15.4]);
-
- // East outer hull step, ribs, exit corridor stub and conduit (east of x = 46.05).
- hull.push([47.48,-1.25,19.0,2.78,.23,32.0]);
- for(let rz=4.5;rz<=34.5;rz+=3.0)hull.push([47.44,-1.04,rz,2.68,.56,.24]);
- hull.push([47.30,-.60,exitZ,2.40,1.56,4.30]);
- steel.push([46.75,-.45,19.0,.22,.24,31.0]);
-
- // South-east exterior lower-deck hull framing, transverse ribs, longitudinal pipes & deck plating
- // (y = -1.25..-0.35 m, strictly outside z > 25.85 m and southeast of [28.125, 25.625]->[23.75, 32.5]).
- {
-  const diagDx=23.75-28.125,diagDz=32.5-25.625;
-  const diagLen=Math.hypot(diagDx,diagDz);
-  const diagRot=-Math.atan2(diagDz,diagDx);
-  const diagMx=(28.125+23.75)/2,diagMz=(25.625+32.5)/2;
-  // Diagonal hull skirt hugging the outer face of the diagonal wall with zero playable intrusion.
-  hullExtras.push(
-   new T.BoxGeometry(diagLen+.12,.22,2.20)
-    .translate(.14,-1.28+.11,-1.40)
-    .rotateY(diagRot)
-    .translate(diagMx,0,diagMz),
-  );
-  // Diagonal transverse flange ribs and steel service conduit parallel to the diagonal wall.
-  for(const lx of [-2.4,0,2.4]){
-   hullExtras.push(
-    new T.BoxGeometry(.24,.44,1.90)
-     .translate(lx,-1.06+.22,-1.35)
-     .rotateY(diagRot)
-     .translate(diagMx,0,diagMz),
-   );
-  }
-  steelExtras.push(
-   new T.BoxGeometry(diagLen-.20,.22,.22)
-    .translate(.10,-.60+.11,-.82)
-    .rotateY(diagRot)
-    .translate(diagMx,0,diagMz),
-  );
-  // Stepped horizontal lower-deck hull plates across the SE exterior setback (no coplanar overlap).
-  const seBands:readonly [z0:number,z1:number,x0:number][]=[
-   [25.92,27.80,28.35],
-   [27.80,29.60,27.25],
-   [29.60,31.40,26.10],
-   [31.40,32.90,24.95],
-   [32.90,35.20,17.65],
-  ];
-  for(const [z0,z1,x0] of seBands){
-   const w=46.09-x0,d=z1-z0;
-   hull.push([x0+w/2,-1.25,z0+d/2,w,.23,d]);
-  }
-  // Transverse structural ship ribs running N-S across the SE hull deck (y = -1.04..-0.52).
-  for(const rx of [26.5,29.5,32.5,35.5,38.5,41.5,44.5]){
-   const z0=rx<29.0?29.25:26.05;
-   const d=34.90-z0;
-   hull.push([rx,-1.04,z0+d/2,.28,.52,d]);
-  }
-  // Dark recessed deck-plating bays between transverse ribs (y = -1.06..-0.98).
-  for(const bx of [28.0,31.0,34.0,37.0,40.0,43.0]){
-   const z0=bx<29.5?29.35:26.3;
-   const d=34.6-z0;
-   dark.push([bx,-1.06,z0+d/2,2.10,.08,d]);
-  }
-  // Longitudinal E-W hull girders and steel service pipes (y = -1.06..-0.42).
-  for(const rz of [26.80,29.40,32.00,34.00]){
-   const wallX=rz<32.5?23.75+(32.5-rz)*(4.375/6.875):23.75;
-   const x0=Math.max(24.30,wallX+.65);
-   const w=46.05-x0;
-   hull.push([x0+w/2,-1.06,rz,w,.38,.24]);
-  }
-  for(const rz of [27.35,30.10,32.75]){
-   const wallX=rz<32.5?23.75+(32.5-rz)*(4.375/6.875):23.75;
-   const x0=Math.max(24.40,wallX+.75);
-   const w=46.05-x0;
-   steel.push([x0+w/2,-.64,rz,w,.22,.20]);
-  }
- }
-
- // ==========================================================================
- // 11. MERGED CLAY MESHES, REACTIVE EXIT LAMP, HATCH GLOW & LIGHT CEILING
- // ==========================================================================
- const hullMat=clay(0x1b252e);
- const steelMat=clay(0x303e49);
- const darkMat=clay(0x141c24);
- const panelMat=clay(0x88949e);
- const woodMat=clay(0x6e5542);
- const trunkMat=clay(0x8a6d52);
- const coverCapMat=clay(0xd8ccb8);
- const brassMat=clay(0xb89658);
- const resinMat=clay(0x4a1d26);
- const cabinLampMat=clay(0xffb662,2.6);
- const exitLampMat=clay(0xa82418,1.6);
-
- mergedBlock(root,hullMat,hull,hullExtras,'outer-hull');
- mergedBlock(root,steelMat,steel,steelExtras,'steel-structure');
- block(root,darkMat,dark,'dark-recesses');
- block(root,panelMat,panels,'bulkhead-panels');
- mergedBlock(root,woodMat,wood,woodExtras,'cabin-wood');
- block(root,trunkMat,trunks,'trunk-body');
- mergedBlock(root,coverCapMat,coverCaps,coverCapExtras,'cover-caps');
- mergedBlock(root,brassMat,brass,brassExtras,'brass-trim');
- block(root,resinMat,resin,'brood-sutures');
-
- const cabinLampMesh=block(root,cabinLampMat,cabinLamps,'cabin-lamps');
- cabinLampMesh.castShadow=false;
- const exitLampMesh=block(root,exitLampMat,[[exitX-.37,2.54,exitZ,.12,.18,1.84]],'exit-header-lamp');
- exitLampMesh.castShadow=false;
+ const motes=warmDustMotes([
+  {center:[22.1,.86,3.4],spread:[1.55,.44,1.35],count:13,seconds:17},
+  {center:[31.9,.88,3.5],spread:[2.10,.46,1.45],count:17,seconds:19},
+  {center:[40.9,.84,3.4],spread:[1.45,.42,1.30],count:12,seconds:18},
+ ]);
+ root.add(motes.mesh);
 
  const hatches=hatchGlow(plan.hatches,{
-  'cabin 1 breach':[24.875,1.95],
-  'cabin 3 suture':[38.625,1.95],
-  'baggage hoist':[.95,25.3125],
-  'steward duct':[31.125,25.54],
+  'cabin 1 breach':[24.875,1.80],
+  'cabin 3 suture':[38.625,1.80],
+  'baggage hoist':[.80,25.3125],
+  'steward duct':[31.125,25.70],
  });
  root.add(hatches.mesh);
 
  root.add(lightCeiling(LIGHT,plan.width/U,plan.height/U,CEILING_OPENINGS));
-
- let lastExitOpen:boolean|undefined;
 
  return {
   root,
@@ -566,36 +150,23 @@ export const residentialGallery:MapBuilder=plan=>{
   ready,
   light:LIGHT,
   lamps:[
-   // 1. Arrival Bulkhead boarding flood over landmark & luggage queue (survives on Low).
-   {x:11.6,y:5.4,z:20.8,color:0xffe8c6,power:620,distance:8.8},
-   // 2. Cabin 2 warm tungsten desk lamp spilling through breaches & mid-street doorway (survives on Low).
-   {x:31.8,y:4.8,z:5.6,color:0xffad58,power:490,distance:7.8},
-   // 3. Cabin 1 warm berth sconce spilling gold out of Cabin 1's doorway across the street bend in Frame 1.
-   {x:21.8,y:4.6,z:8.6,color:0xffb464,power:410,distance:7.4},
-   // 4. Cabin 3 and East Exit threshold warm spill.
-   {x:42.0,y:5.0,z:13.8,color:0xffc07a,power:420,distance:8.2},
+   // 1. Arrival Bulkhead boarding floodlights over closed leaves & luggage queue (kept on Low).
+   {x:12.4,y:4.6,z:20.9,color:0xffe8c4,power:580,distance:8.8},
+   // 2. Cabin 2 warm tungsten banker lamp over watch desk, open sea-bag & street breach (kept on Low).
+   {x:31.6,y:4.4,z:5.2,color:0xffad58,power:520,distance:8.4},
+   // 3. Cabin 1 warm berth reading sconce spilling gold through west doorway & partition breach.
+   {x:22.0,y:4.3,z:5.6,color:0xffb464,power:390,distance:7.4},
+   // 4. Twin hooded warm threshold work-lamps over the working East Airlock Exit Door.
+   {x:43.2,y:4.4,z:16.8,color:0xffc682,power:430,distance:7.8},
   ],
   update({time,dt,exitOpen,reducedMotion,incoming}){
-   if(exitOpen!==lastExitOpen){
-    lastExitOpen=exitOpen;
-    const hex=exitOpen?0x44df82:0xa82418;
-    exitLampMat.color.setHex(hex);
-    exitLampMat.emissive.setHex(hex);
-    exitLampMat.emissiveIntensity=exitOpen?2.2:1.6;
-   }
+   exit?.update(dt,exitOpen,reducedMotion);
+   if(!reducedMotion)motes.update(time);
    hatches.update(time,dt,incoming,reducedMotion);
   },
   dispose(){
+   motes.dispose();
    hatches.dispose();
-   const geometries=new Set<T.BufferGeometry>();
-   const materials=new Set<T.Material>();
-   root.traverse(object=>{
-    if(!(object instanceof T.Mesh))return;
-    geometries.add(object.geometry);
-    for(const mat of Array.isArray(object.material)?object.material:[object.material])materials.add(mat);
-   });
-   geometries.forEach(g=>g.dispose());
-   materials.forEach(m=>m.dispose());
   },
  };
 };

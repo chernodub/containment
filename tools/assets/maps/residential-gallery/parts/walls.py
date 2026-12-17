@@ -495,17 +495,6 @@ def public_tall_walls(kit):
             trough_spans=((d1 + 0.36, L - 0.34),),
         )
 
-    # South cheek [9]->[10]: (45.75, -20.9375) -> (44.375, -20.9375), L = 1.375 m.
-    a, b = BOUNDARY[9], BOUNDARY[10]
-    L = math.dist(a, b)
-    with on_wall(kit, a, b):
-        _public_wall_span(
-            kit, 0.0, L,
-            rib_xs=(0.14, L - 0.14),
-            rail_spans=((0.32, L - 0.32),),
-            trough_spans=((0.32, L - 0.32),),
-        )
-
     # Solid dark exterior corner posts behind tall-wall junctions so zero vertical light cracks open.
     corner_fills = [
         (BOUNDARY[1], (-0.28, 0.24)),   # NW arrival chamfer -> Arrival wall
@@ -516,8 +505,7 @@ def public_tall_walls(kit):
         (BOUNDARY[6], (0.26, 0.24)),    # NE cabin chamfer -> Cabin 3 east wall
         (BOUNDARY[7], (0.22, 0.22)),    # Cabin 3 east -> East airlock north cheek
         (BOUNDARY[8], (0.24, 0.24)),    # East airlock north cheek -> Exit wall
-        (BOUNDARY[9], (0.24, -0.24)),   # Exit wall -> East airlock south cheek
-        (BOUNDARY[10], (0.22, -0.22)),  # East airlock south cheek -> East lower cutaway
+        (BOUNDARY[9], (0.22, 0.14)),    # South end cap of tall Exit wall (above 1.04 m south cheek cutaway)
     ]
     for (cx, cy), (dx, dy) in corner_fills:
         kit.plate(rect(0.36, 0.36, 0), TALL - 0.05 - DECK_SOCKET, edge=0, finish="dark", at=(cx + dx, cy + dy, DECK_SOCKET), wear=0)
@@ -696,12 +684,13 @@ def _south_arrival_door_relief(kit):
 
 
 def low_cutaway_walls(kit):
-    """Double-skin 1.04 m cutaway perimeter walls around BOUNDARY[10..24] -> BOUNDARY[0].
+    """Double-skin 1.04 m cutaway perimeter walls around BOUNDARY[9..24] -> BOUNDARY[0].
 
-    Split cleanly around `steward_duct` (X = 30.355..31.895 on Y = -25.625) and
-    `baggage_hoist` (Y = -26.09..-24.53 on X = 0.875).
+    Dropping the south cheek BOUNDARY[9]->[10] to 1.04 m cutaway keeps the working East Airlock
+    Exit Door 100% unobstructed from the 54 deg south camera. Split cleanly around `steward_duct`
+    (X = 30.355..31.895 on Y = -25.625) and `baggage_hoist` (Y = -26.09..-24.53 on X = 0.875).
     """
-    run_se = [(*p, 0) for p in BOUNDARY[10:13]] + [(H_SD_X1, -25.625, 0)]
+    run_se = [(*p, 0) for p in BOUNDARY[9:13]] + [(H_SD_X1, -25.625, 0)]
     run_sw = [(H_SD_X0, -25.625, 0)] + [(*p, 0) for p in BOUNDARY[13:23]] + [(0.875, H_BH_Y0, 0)]
     run_nw = [(0.875, H_BH_Y1, 0)] + [(*p, 0) for p in BOUNDARY[23:25]] + [(*BOUNDARY[0], 0)]
 
@@ -720,13 +709,13 @@ def low_cutaway_walls(kit):
             path_bar(kit, skirt_sec, p, "rubber")
 
         # Internal C-stud frames crossing the insulation layer every ~1.75 m.
-        low_pts = BOUNDARY[10:] + [BOUNDARY[0]]
+        low_pts = BOUNDARY[9:] + [BOUNDARY[0]]
         for idx, (a, b) in enumerate(zip(low_pts, low_pts[1:])):
             L = math.dist(a, b)
-            is_steward_seg = (idx == 2)   # (41.875, -25.625) -> (28.125, -25.625)
-            is_south_door = (idx == 6)    # (17.1875, -33.50) -> (9.0625, -33.50)
-            is_hoist_seg = (idx == 12)    # (0.875, -27.8125) -> (0.875, -22.8125)
-            is_west_rack = (idx == 10)    # (2.50, -30.625) -> (2.50, -27.8125)
+            is_steward_seg = (idx == 3)   # (41.875, -25.625) -> (28.125, -25.625)
+            is_south_door = (idx == 7)    # (17.1875, -33.50) -> (9.0625, -33.50)
+            is_hoist_seg = (idx == 13)    # (0.875, -27.8125) -> (0.875, -22.8125)
+            is_west_rack = (idx == 11)    # (2.50, -30.625) -> (2.50, -27.8125)
             with on_wall(kit, a, b):
                 for s_i, at in enumerate(stations(L, STUD_PITCH, margin=0.25)):
                     t = at / max(L, 1e-6)
@@ -1172,13 +1161,8 @@ def exterior_hull(kit):
             "hull",
         )
 
-        # (c) Compact roof-cap crown behind East airlock south cheek [9]->[10] (Y = -21.20..-19.30, X = 44.78..46.30).
-        slab(kit, box_xy(44.78, 46.30, -21.20, -19.30), 3.26, 3.45, "hull", cut=1.5)
-        path_bar(
-            kit, box_xy(-0.12, 0.12, -1.20, 3.30),
-            [(46.20, -19.35, 0), (46.20, -21.12, 0), (44.85, -21.12, 0)],
-            "hull",
-        )
+        # (c) Compact backing crown behind the south wing of the tall Exit wall [8]->[9] (X = 46.05..46.65, Y = -21.05..-19.30).
+        slab(kit, box_xy(46.05, 46.65, -21.05, -19.30), -1.20, 3.45, "hull", cut=1.5)
 
         # Transverse roof structural ribs + insulated domestic pipe headers atop the North & NW/NE roof aprons.
         for rx in np.arange(19.6, 44.4, 2.40):
@@ -1190,7 +1174,7 @@ def exterior_hull(kit):
                     path_bar(kit, box_xy(-0.08, 0.08, 0.0, 0.18), [(at, 0.36, 3.44), (at, 2.75, 3.44)], "curb")
         for ry in np.arange(-17.8, -4.0, 2.40):
             path_bar(kit, box_xy(-0.08, 0.08, 0.0, 0.18), [(16.05, float(ry), 3.44), (18.96, float(ry), 3.44)], "curb")
-        for ry in np.arange(-13.8, -4.0, 2.40):
+        for ry in np.arange(-12.6, -4.0, 2.40):
             path_bar(kit, box_xy(-0.08, 0.08, 0.0, 0.18), [(44.80, float(ry), 3.44), (48.30, float(ry), 3.44)], "curb")
         for py, pz, pr, fin in ((0.15, 3.56, 0.11, "steel"), (1.10, 3.54, 0.095, "curb"), (1.95, 3.52, 0.08, "steel")):
             kit.sweep(round_bar(pr, n=8), [(18.6, py, pz), (44.4, py, pz)], chamfer=0, finish=fin, wear=0)
@@ -1224,8 +1208,12 @@ def exterior_hull(kit):
             y_top = 4.55 if px > 11.5 else 6.80
             kit.sweep(round_bar(pr, n=8), [(px, -15.35, pz), (px, y_top, pz)], chamfer=0, finish=fin, wear=0)
 
-        # (c) Broad NE / East exterior hull bays (overlapping under north_apron to X = 44.80, strictly clear of exit vestibule!).
-        slab(kit, box_xy(44.80, 52.40, -15.05, 4.65), 0.70, 1.15, "hull", cut=2.2)
+        # (c) Broad NE / East exterior hull bays (notched cleanly around the X = 45.75 airlock cheek and exit vestibule!).
+        ne_east_bay = [
+            (44.80, -13.00), (46.18, -13.00), (46.18, -15.05),
+            (52.40, -15.05), (52.40, 4.65), (44.80, 4.65),
+        ]
+        slab(kit, ne_east_bay, 0.70, 1.15, "hull", cut=2.2)
         for ry in np.arange(-14.2, 4.2, 2.50):
             path_bar(kit, box_xy(-0.10, 0.10, 0.70, 1.30), [(48.10, float(ry), 0), (52.30, float(ry), 0)], "curb")
         kit.sweep(round_bar(0.11, n=8), [(49.6, -15.00, 1.30), (49.6, 4.55, 1.30)], chamfer=0, finish="steel", wear=0)
