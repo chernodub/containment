@@ -1120,26 +1120,24 @@ def _build_canal_valve(kit, at_xyz, yaw_deg):
                 (r_maj + r_min * math.cos(a), r_min * math.sin(a))
                 for a in np.linspace(0.0, 2.0 * math.pi, 6, endpoint=False)
             ]
-            with kit.collect() as wheel_parts:
-                kit.lathe(rim_prof, sides=12, r=0, finish="wall", wear=0.72)
-                for i in range(4):
-                    ang = math.radians(i * 90.0 + 45.0)
-                    ca, sa = math.cos(ang), math.sin(ang)
-                    kit.sweep(
-                        round_bar(0.010, n=6),
-                        [(0.018 * ca, 0.018 * sa, 0.0), (0.128 * ca, 0.128 * sa, 0.0)],
-                        chamfer=0,
-                        finish="wall",
-                        wear=0.68,
-                    )
-                kit.lathe(
-                    [(0.0, -0.020), (0.028, -0.020), (0.026, 0.026), (0.0, 0.030)],
-                    sides=8,
-                    r=0,
-                    finish="wall",
-                    wear=0.72,
+            kit.lathe(rim_prof, sides=12, r=0, finish="brass", wear=0.88)
+            for i in range(4):
+                ang = math.radians(i * 90.0 + 45.0)
+                ca, sa = math.cos(ang), math.sin(ang)
+                kit.sweep(
+                    round_bar(0.010, n=6),
+                    [(0.018 * ca, 0.018 * sa, 0.0), (0.128 * ca, 0.128 * sa, 0.0)],
+                    chamfer=0,
+                    finish="brass",
+                    wear=0.84,
                 )
-            surface.tint(wheel_parts, 0xB22E24, lambda p: np.ones(len(p)), amount=0.92)
+            kit.lathe(
+                [(0.0, -0.020), (0.028, -0.020), (0.026, 0.026), (0.0, 0.030)],
+                sides=8,
+                r=0,
+                finish="steel",
+                wear=0.86,
+            )
 
 
 def _build_canal_grate_on_wall(
