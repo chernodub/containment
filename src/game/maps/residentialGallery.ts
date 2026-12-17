@@ -72,8 +72,8 @@ export const RESIDENTIAL_GALLERY=defineMap({
   {name:'Arrival concourse',x:100,y:632,width:510,height:390},
   {name:'West watch cabin',x:632,y:120,width:232,height:204},
   {name:'Breached crew cabins',x:904,y:120,width:244,height:204},
-  {name:'Crooked street',x:632,y:372,width:560,height:430},
-  {name:'East threshold',x:1180,y:372,width:232,height:236},
+  {name:'Crooked street',x:780,y:420,width:460,height:340},
+  {name:'Steward cabin',x:1188,y:120,width:220,height:204},
  ],
  counterattacks:[
   {grammar:'interception',label:'Slip through the breached cabin walls to turn the flank',packs:[
