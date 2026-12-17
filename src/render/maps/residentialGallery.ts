@@ -1,0 +1,172 @@
+import * as T from 'three';
+import type {MapBuilder,MapLight} from './contract';
+import {lightCeiling,type Opening} from './light';
+import {loadMapModel,shine} from './model';
+import {slidingDoor} from './door';
+import {hatchGlow} from './hatches';
+
+const U=32;
+
+/**
+ * Cool desaturated slate corridor key and fill keep the public residential street
+ * calm and clearly lighter than dark enemies without the weapon flashlight, while
+ * warm tungsten cabin lamps fill the three domestic watch-crew cabins and spill
+ * out through the breached walls and doorways.
+ */
+const LIGHT:MapLight={
+ ambient:{sky:0x627788,ground:0x222c36,intensity:1.06},
+ key:{color:0xcfe0ee,intensity:2.02,from:[-2.4,21,-3.4]},
+ fill:{color:0x56748a,intensity:.76,from:[7,11,14]},
+ rim:{color:0x9ec6e0,intensity:.22,from:[-8,7,-10]},
+ actors:.85,
+ outside:0x04070c,
+ washes:[
+  // Arrival Bulkhead apron and coupled three-cart boarding queue readability on High and Low.
+  {x:11.4,z:21.8,width:9.2,depth:5.4,soft:3.8,color:0xf4ead8,strength:.48},
+  // Warm domestic tungsten glow inside Cabins 1-3 spilling into the crooked street.
+  {x:31.6,z:6.4,width:19.5,depth:6.0,soft:4.2,color:0xffc078,strength:.44},
+ ],
+};
+
+// Frames the playable street and cabins cleanly while leaving outer habitation hull ribs in moody shadow.
+const CEILING_OPENINGS:readonly Opening[]=[
+ [.6,1.6,45.1,32.1,1.2],
+];
+
+type MotePool=Readonly<{
+ center:readonly [x:number,y:number,z:number];
+ spread:readonly [rx:number,ry:number,rz:number];
+ count:number;
+ seconds:number;
+}>;
+
+const hash=(n:number)=>{const v=Math.sin(n*127.1+19.3)*43758.5453;return v-Math.floor(v);};
+
+/** Soft radial glow texture for warm domestic dust motes, generated once per scene load. */
+function moteSprite(size=32){
+ const data=new Uint8Array(size*size*4);
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const dx=x/(size-1)*2-1,dy=y/(size-1)*2-1,r=Math.hypot(dx,dy);
+  const a=Math.max(0,1-r)**2.2,i=(y*size+x)*4;
+  data[i]=data[i+1]=data[i+2]=Math.min(255,Math.round(a*255));
+  data[i+3]=255;
+ }
+ const texture=new T.DataTexture(data,size,size);
+ texture.magFilter=texture.minFilter=T.LinearFilter;
+ texture.colorSpace=T.SRGBColorSpace;
+ texture.needsUpdate=true;
+ return texture;
+}
+
+/**
+ * Slow, subtle warm dust motes drifting lazily inside the warm cabin tungsten lamp pools,
+ * leaving the cool-slate public street in dead still air. Single instanced draw call.
+ */
+function warmDustMotes(pools:readonly MotePool[],color=0xffcf88,strength=.42){
+ const count=pools.reduce((sum,p)=>sum+p.count,0);
+ const map=moteSprite();
+ // Tilted to face the 54-degree downward south camera cleanly without per-frame quaternion work.
+ const geometry=new T.PlaneGeometry(1,1).rotateX(-.63);
+ const material=new T.MeshBasicMaterial({
+  map,transparent:true,depthWrite:false,fog:false,blending:T.AdditiveBlending,
+ });
+ const mesh=new T.InstancedMesh(geometry,material,count);
+ mesh.name='cabin-dust-motes';
+ mesh.frustumCulled=false;
+ mesh.renderOrder=3;
+ mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);
+ mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+
+ const matrix=new T.Matrix4(),place=new T.Vector3(),turn=new T.Quaternion(),scale=new T.Vector3(),tint=new T.Color();
+ const draw=(time:number)=>{
+  let i=0;
+  for(const p of pools)for(let k=0;k<p.count;k++,i++){
+   const a=hash(i*5+1),b=hash(i*5+2),c=hash(i*5+3),d=hash(i*5+4);
+   const phase=time*(Math.PI*2)/(p.seconds*(.82+.36*a))+k*2.39996;
+   const ox=Math.sin(phase+a*6.28)*.42+(b-.5)*2*.58;
+   const oy=Math.sin(phase*.73+b*6.28)*.45+(c-.5)*2*.55;
+   const oz=Math.cos(phase*.89+c*6.28)*.42+(d-.5)*2*.58;
+   place.set(
+    p.center[0]+ox*p.spread[0],
+    p.center[1]+oy*p.spread[1],
+    p.center[2]+oz*p.spread[2],
+   );
+   const radius=.032+.026*d;
+   matrix.compose(place,turn,scale.set(radius,radius,radius));
+   mesh.setMatrixAt(i,matrix);
+   const falloff=Math.max(0,1-.42*(ox*ox+oy*oy+oz*oz));
+   const shimmer=.65+.35*Math.sin(phase*1.5+d*6.28);
+   mesh.setColorAt(i,tint.setHex(color).multiplyScalar(strength*falloff*shimmer));
+  }
+  mesh.instanceMatrix.needsUpdate=true;
+  mesh.instanceColor!.needsUpdate=true;
+ };
+ draw(0);
+ return {
+  mesh,
+  update:draw,
+  dispose(){
+   map.dispose();
+   geometry.dispose();
+   material.dispose();
+  },
+ };
+}
+
+export const residentialGallery:MapBuilder=plan=>{
+ const root=new T.Group();
+ root.name='map-'+plan.id;
+ let exit:ReturnType<typeof slidingDoor>|undefined;
+ const ready=loadMapModel(plan.id).then(model=>{
+  root.add(model);
+  shine(model,'arrival-lamp',4.5);
+  shine(model,'sealed-lamp',2.4);
+  shine(model,'cabin-lamp',4.8);
+  shine(model,'exit-lamp',4.8);
+  shine(model,'ai-eye',3.0);
+  exit=slidingDoor(model,1.35,'z');
+ });
+
+ const motes=warmDustMotes([
+  {center:[22.1,.86,3.4],spread:[1.55,.44,1.35],count:13,seconds:17},
+  {center:[31.9,.88,3.5],spread:[2.10,.46,1.45],count:17,seconds:19},
+  {center:[40.9,.84,3.4],spread:[1.45,.42,1.30],count:12,seconds:18},
+ ]);
+ root.add(motes.mesh);
+
+ const hatches=hatchGlow(plan.hatches,{
+  'cabin 1 breach':[24.875,1.80],
+  'cabin 3 suture':[38.625,1.80],
+  'baggage hoist':[.80,25.3125],
+  'steward duct':[31.125,25.70],
+ });
+ root.add(hatches.mesh);
+
+ root.add(lightCeiling(LIGHT,plan.width/U,plan.height/U,CEILING_OPENINGS));
+
+ return {
+  root,
+  state:'ready',
+  ready,
+  light:LIGHT,
+  lamps:[
+   // 1. Arrival Bulkhead boarding floodlights over closed leaves & luggage queue (kept on Low).
+   {x:12.4,y:4.6,z:20.9,color:0xffe8c4,power:580,distance:8.8},
+   // 2. Cabin 2 warm tungsten banker lamp over watch desk, open sea-bag & street breach (kept on Low).
+   {x:31.6,y:4.4,z:5.2,color:0xffad58,power:520,distance:8.4},
+   // 3. Cabin 1 warm berth reading sconce spilling gold through west doorway & partition breach.
+   {x:22.0,y:4.3,z:5.6,color:0xffb464,power:390,distance:7.4},
+   // 4. Twin hooded warm threshold work-lamps over the working East Airlock Exit Door.
+   {x:43.2,y:4.4,z:16.8,color:0xffc682,power:430,distance:7.8},
+  ],
+  update({time,dt,exitOpen,reducedMotion,incoming}){
+   exit?.update(dt,exitOpen,reducedMotion);
+   if(!reducedMotion)motes.update(time);
+   hatches.update(time,dt,incoming,reducedMotion);
+  },
+  dispose(){
+   motes.dispose();
+   hatches.dispose();
+  },
+ };
+};

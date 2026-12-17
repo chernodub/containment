@@ -6,10 +6,6 @@ import type {InteriorDeckPaint} from './InteriorDeckPaint';
 
 /** Room direction for the first nine interiors. Existing native landmarks stay owned by their builders. */
 export const ACT1_INTERIOR_PROFILES:Record<string,InteriorProfile> = {
-  'residential-gallery': {
-    kind:'domestic-gallery', deck:0x655344, zone:0x8e7658, trim:0xc9d7c5, key:0xe4ba7d,
-    landmark:'Six open-front arrival cabins with made berths, writing desks and silent radios',
-  },
   'communal-atrium': {
     kind:'communal-dining', deck:0x765c4b, zone:0x9b8262, trim:0x9fbba5, key:0xe4c37d,
     landmark:'Shared dining table and conservatory garden against the abandoned galley frontage',
@@ -70,22 +66,6 @@ export function buildAct1InteriorInlay(
   };
 
   switch(id) {
-    case 'residential-gallery': {
-      // A continuous woven runner ties the six cabin mouths together. Its
-      // broad inset and restrained lozenge describe domestic material, not tech.
-      rect(-318,-69,636,138,recess);
-      polygon([[-310,-61],[294,-61],[310,-45],[310,45],[294,61],[-310,61]],field);
-      for(const side of [-1,1])strip(-298,side*52,286,side*52,2,joint);
-      polygon([[-66,0],[0,-31],[66,0],[0,31]],joint);
-      polygon([[-44,0],[0,-19],[44,0],[0,19]],field);
-      for(const space of plan.spaces.filter(space=>space.name.startsWith('Cabin'))) {
-        const north=space.anchor.y<a.y, sill=north?300:660;
-        chart.polygon(rectangle(space.anchor.x-52,sill+(north?-27:4),104,23),recess);
-        chart.strip({x:space.anchor.x-42,y:sill+(north?-13:15)},
-          {x:space.anchor.x+42,y:sill+(north?-13:15)},1.6,joint);
-      }
-      break;
-    }
     case 'communal-atrium': {
       // Large terrazzo courses and a simple paired-leaf medallion on the west
       // common floor echo the conservatory. No loose chips or repeated scatter.

@@ -22,7 +22,7 @@ export type ShipInteriorFurnishing = Readonly<{
 }>;
 /** Original room kit, after the three-room standard's native art review. */
 export const FURNISHED_STORY_ROOMS: ReadonlySet<string> = new Set([
-    'residential-gallery', 'communal-atrium',
+    'communal-atrium',
     'diagnostic-gallery', 'crew-checkpoint', 'swarm-junction',
     'armory', 'freight-hold', 'breached-loading-bay', 'relay-racks', 'transmission-chamber',
     'safety-interlock-station', 'coolant-plant', 'service-shaft-landing', 'infested-workshop',
@@ -60,7 +60,6 @@ const ANALYSER = clinical('clinical-analyser', 4.2, 1.193, -.0035);
 const TESTBENCH = clinical('clinical-testbench', 2.8, 1.2);
 const CRYO = clinical('cryo-service-console', 2.5, 1.104, .002);
 const HABITATION = clinical('habitation-console-locker', 2.4, .8);
-const BERTH: Asset = Object.freeze({ ...clinical('habitation-berth', 2.4085, 1.1735 * 1.7, .01175 * 1.7, -.00425), scale: Object.freeze([1, 1, 1.7] as const) });
 const DESK = clinical('habitation-desk', 1.65, 1.058, .119);
 const COMMS = clinical('comms-rack-low', 1.8, .8795, .00975);
 const CONSOLE = security('security-console', 2.8, 1.2);
@@ -76,7 +75,6 @@ const SHIELD = industrial('shielding-servicebay', 3.5, 1.2);
 const REACTOR = industrial('reactor-servicebay', 3.5, 1.2);
 /** Functional equipment vocabulary for each story room. */
 const ROOM_ASSETS: Readonly<Record<string, readonly Asset[]>> = Object.freeze({
-    'residential-gallery': Object.freeze([HABITATION, BERTH, DESK]),
     'communal-atrium': Object.freeze([HABITATION, BENCH, DESK]),
     'crew-checkpoint': Object.freeze([CONSOLE, LOCKERS, BENCH]),
     armory: Object.freeze([LOCKERS, CONSOLE, CONVEYOR]),
@@ -190,8 +188,6 @@ function spaceAssets(id: string, space: ShipSpace, index: number): readonly Asse
         return [CONSOLE, LOCKERS, BENCH];
     }
     const recipe = ROOM_ASSETS[id] ?? [];
-    if (id === 'residential-gallery' && space.name.startsWith('Cabin'))
-        return [BERTH, DESK, HABITATION];
     if (id === 'swarm-junction')
         return space.name === 'South airway' ? [MANIFOLD, PLENUM] : [PLENUM, MANIFOLD];
     return [...recipe.slice(index % Math.max(1, recipe.length)), ...recipe.slice(0, index % Math.max(1, recipe.length))];

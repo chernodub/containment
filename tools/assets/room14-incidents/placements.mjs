@@ -20,7 +20,7 @@ const noop=()=>{},brush=new Proxy({getImageData:(_x,_y,w,h)=>({data:new Uint8Arr
  createLinearGradient:()=>({addColorStop:noop}),createRadialGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]??noop});
 globalThis.document={createElement:()=>({getContext:()=>brush})};
 globalThis.Path2D=class {moveTo(){} lineTo(){} closePath(){} rect(){}};
-const paths={'p11-comms':'p11/comms-engineering','p11-habitation':'p11/habitation','p11-infested':'p11/infested','p11-reactor':'p11/reactor','p11-clinical-security':'p11/clinical-security','p11-cargo':'p11/cargo','p11-maintenance':'p11/maintenance-containment','p11-room14':'room14','p11-inc13-manual':'inc13/manual','p11-inc13-residential':'inc13/residential','p11-service':'p11/service-kit',clinical:'e9-ship-kit/clinical',security:'e9-ship-kit/security','p11-brood':'brood-growth','p11-inc13-workshop':'inc13/workshop','p11-inc13-coolant':'inc13/coolant','p11-inc13-awakening':'inc13/awakening','p11-control':'p11/control','p11-incidents':'p11/incidents'};
+const paths={'p11-comms':'p11/comms-engineering','p11-habitation':'p11/habitation','p11-infested':'p11/infested','p11-reactor':'p11/reactor','p11-clinical-security':'p11/clinical-security','p11-cargo':'p11/cargo','p11-maintenance':'p11/maintenance-containment','p11-room14':'room14','p11-inc13-manual':'inc13/manual','p11-service':'p11/service-kit',clinical:'e9-ship-kit/clinical',security:'e9-ship-kit/security','p11-brood':'brood-growth','p11-inc13-workshop':'inc13/workshop','p11-inc13-coolant':'inc13/coolant','p11-inc13-awakening':'inc13/awakening','p11-control':'p11/control','p11-incidents':'p11/incidents'};
 function inside(x,y,poly){
  let hit=false;
  for(let i=0,j=poly.length-1;i<poly.length;j=i++){

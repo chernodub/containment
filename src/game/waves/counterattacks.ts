@@ -18,12 +18,6 @@ const attack=(grammar:AuthoredBeat['grammar'],label:string,...packs:BreachPack[]
  * The first push establishes a lane. The next cuts across the player's escape
  * route, with time to turn before the last pack reaches the same crossing. */
 export const COUNTERATTACKS:Readonly<Partial<Record<TemplateId,readonly AuthoredBeat[]>>>={
-  'residential-gallery':[
-    attack('interception','Turn back through the doorways',
-      pack(450,NE,5),pack(2600,SE,4,'stalker'),pack(4700,NW,6),pack(7100,SW,5)),
-    attack('pincer','Cut a path past the Brute',
-      pack(550,SW,4,'brute'),pack(2400,NW,5),pack(4600,SE,5),pack(6300,NE,4,'stalker')),
-  ],
   'communal-atrium':[
     attack('crossfire','Circle the garden to reach the Spitter',
       pack(500,NE,5,'spitter'),pack(2900,SW,6),pack(5050,SE,6),pack(7400,NW,6)),

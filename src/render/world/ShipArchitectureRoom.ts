@@ -84,7 +84,7 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
     for(let j=0;j<count;j++){
       const f=(j+.5)/count,x=(a.x+(b.x-a.x)*f)/32,z=(a.y+(b.y-a.y)*f)/32;
       box(x+nx*.24,height/2,z+nz*.24,.16,height,.24,dark,angle);
-      if(dx<=0||authoredFixtures||['residential-gallery','crew-checkpoint','relay-racks'].includes(id))continue;
+      if(dx<=0||authoredFixtures||['crew-checkpoint','relay-racks'].includes(id))continue;
       box(x+nx*.02,height-.16,z+nz*.02,Math.min(1.1,length/count*.4),.08,.08,practical,angle);
       root.userData.lightFixtures.push({x:x+nx*.02,y:height-.16,z:z+nz*.02,color:practical.emissive.getHex(),nativeColor:true,poolStyle:1,poolAngle:angle,poolWidth:.35,poolDepth:5,gain:.55});
     }
@@ -111,12 +111,7 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
    // A failed diffuser remains dark instead of inventing a round task-light pool.
    root.userData.lightFixtures.push({x,y,z,color,nativeColor:true,poolStyle:1,poolAngle:angle,poolWidth:width,poolDepth:depth,gain});
   };
-  if(id==='residential-gallery'){
-   for(const [i,x]of [216,600,984].entries()){
-    fixture(x/32,.12,0,.85,8.4,0xe8bc87,i===2?.14:1);
-    fixture(x/32,(t.height-4)/32,Math.PI,.65,6.8,0xc6d9df,i===1?.28:.55);
-   }
-  }else if(id==='crew-checkpoint'){
+  if(id==='crew-checkpoint'){
    fixture(360/32,84/32,0,.4,6,0xd5e5ea,1);fixture(360/32,796/32,Math.PI,.35,5,0xd2dbdc,.38);
    fixture(800/32,84/32,0,.35,7,0xe8b486,.62);fixture(1084/32,440/32,-Math.PI/2,.4,6,0xbddce3,.75);
   }else if(id==='relay-racks'){
@@ -147,10 +142,10 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
   if(id==='relay-racks')root.add(relayRacksRoom(false,t));
   else if(id==='armory')root.add(armoryCarousel());
   else if(!act3?.userData.replacesGenericObstacles){
-    const equipment=markKitFallback(new T.Group());equipment.name=id==='residential-gallery'?'residential-gallery-equipment-fallback':'l8-equipment';root.add(equipment);
+    const equipment=markKitFallback(new T.Group());equipment.name='l8-equipment';root.add(equipment);
     for(const [i,r]of t.obstacles.entries()){
-      if(t.arenaSeed!==undefined||id==='residential-gallery'||id==='crew-checkpoint'){
-       const h=id==='residential-gallery'?.10:.90;
+      if(t.arenaSeed!==undefined||id==='crew-checkpoint'){
+       const h=.90;
        const g=new T.BoxGeometry(r.width/32,h,r.height/32).translate((r.x+r.width/2)/32,h/2,(r.y+r.height/2)/32);
        const mesh=new T.Mesh(g,dark.clone());mesh.material.userData.actorMaterial=true;mesh.name='cutaway-equipment-plinth';mesh.castShadow=mesh.receiveShadow=true;equipment.add(mesh);
       }else {

@@ -13,10 +13,6 @@ type Scheme = {
   runs:string[]; dial?:[number,number,number];
 };
 const plans:Partial<Record<StoryTemplateId,Scheme>>={
-  'residential-gallery':{legend:'HAB',at:[349,408],ink:'#edaf72',lamp:'#ffcf7e',
-    runs:['M96 204H166L236 274V483L300 515H899L966 480H1408','M236 483V677L285 726H908L966 668V480',
-      'M1060 480V244L1116 188H1260L1308 236V724L1260 772H1116L1060 716Z'],
-  },
   'communal-atrium':{legend:'EDEN',at:[320,370],ink:'#afcf85',lamp:'#ffdc8d',
     runs:['M216 488H728Q839 488 900 422L974 348H1148L1220 420H1268','M390 488Q441 488 441 404V294Q441 231 506 231H738Q822 231 852 315L891 429',
       'M390 488Q441 488 441 554V625Q441 718 534 718H856Q932 718 932 642V506Q932 458 891 429'],
@@ -127,14 +123,6 @@ function serviceMarks(c:Pen,id:string,ink:string,lamp:string){
   c.font='600 17px "Barlow Condensed",sans-serif';
   c.textAlign='left';c.textBaseline='middle';
   switch(id){
-    case 'residential-gallery':
-      // Mirror the cabin signs across the short path to the exit.
-      for(const [y,label] of [[420,'N 01–03'],[540,'S 01–03']] as const){
-        c.globalAlpha=.66;
-        c.fillText(label,1112,y,63);
-        c.fillRect(1182,y-7,3,14);
-      }
-      break;
     case 'communal-atrium':
       castLight(c,711,649,142,88,lamp,.31);
       // The promenade paving echoes the elliptical leaves by the garden.

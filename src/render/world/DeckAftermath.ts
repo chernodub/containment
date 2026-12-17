@@ -154,7 +154,6 @@ export function paintDeckAftermath(c:Pen,id:string){
   c.save();c.setLineDash([]);
   switch(id){
     case 'service-shaft-landing': catwalk(c);break;
-    case 'residential-gallery': baggage(c);break;
     case 'crew-checkpoint':
       scanField(c,208,440,72);scanField(c,668,440,72);break;
     case 'diagnostic-gallery': scanField(c,856,480,124);break;

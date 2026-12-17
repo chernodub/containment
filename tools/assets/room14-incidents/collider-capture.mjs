@@ -21,7 +21,6 @@ SCENARIOS.push({id:'incident-cover',rooms:true,state:'playing',nativePointerHove
 // floor cover. Occupied marks resolve to the nearest legal floor point.
 const views={
   'passenger-vault': [277.983, 580.492, 366, 368],
-  'residential-gallery': [400, 425, 381, 295],
   'communal-atrium': [565, 545, 565, 425],
   'crew-checkpoint': [668, 468, 687, 349],
   'armory': [273, 566, 273, 336],

@@ -22,7 +22,7 @@ import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
 const UNIT=32;
 const ROOM_IDEAS:Readonly<Record<string,string>>={
- 'residential-gallery':'packed-arrival-belongings','communal-atrium':'last-living-garden',
+ 'communal-atrium':'last-living-garden',
  'crew-checkpoint':'spent-defense-line','armory':'secured-issue-inventory',
  'freight-hold':'colony-supply-manifests','breached-loading-bay':'boarding-scar-veins',
  'relay-racks':'live-relay-buses','transmission-chamber':'uplink-reflector',

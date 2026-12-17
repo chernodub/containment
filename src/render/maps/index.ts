@@ -3,10 +3,12 @@ import {mapPlan} from '../../game/maps';
 import type {MapBuilder,MapScene} from './contract';
 import {awakeningBay} from './awakeningBay';
 import {passengerVault} from './passengerVault';
+import {residentialGallery} from './residentialGallery';
 
 const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
  'awakening-bay':awakeningBay,
  'passenger-vault':passengerVault,
+ 'residential-gallery':residentialGallery,
 };
 
 export function buildMapScene(id:TemplateId):MapScene|undefined{

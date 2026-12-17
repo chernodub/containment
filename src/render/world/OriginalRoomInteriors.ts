@@ -35,14 +35,8 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
         if (id === 'relay-racks' && furnishing.source === 'solid' && t.obstacles.some(r =>
             r.x === 606 && furnishing.x > r.x && furnishing.x < r.x + r.width
             && furnishing.z > r.y && furnishing.z < r.y + r.height)) continue;
-        // The north common-nook solid owns bespoke furniture. Its split low
-        // mesh starts above deck height, so generic 3D hero bounds cannot
-        // reliably remove the legacy cabinet mounted on this collider.
         if (id === 'shielding-gate' && furnishing.source === 'solid' && furnishing.x === 460 && furnishing.z === 210) continue;
         if (id === 'transmission-chamber' && furnishing.source === 'solid' && furnishing.x === 816 && furnishing.z === 380) continue;
-        if (id === 'residential-gallery' && furnishing.source === 'solid'
-            && furnishing.x >= 572 && furnishing.x <= 768
-            && furnishing.z >= 241 && furnishing.z <= 279) continue;
         if (furnishing.source === 'solid' && ((id === 'diagnostic-gallery' && furnishing.x === 790 && furnishing.z === 340)
             || (id === 'safety-interlock-station' && furnishing.x === 650 && furnishing.z === 365)
             || (id === 'manual-control-chamber' && furnishing.x === 640 && furnishing.z === 380))) continue;
@@ -141,7 +135,7 @@ export function attachOriginalRoomInteriors(maps:DeckMaps, world: T.Group, t: Ro
                 restores.push(() => { object.visible = visible; });
             };
             const hiddenFallbacks = new Set([
-                'l8-equipment', 'residential-gallery-equipment-fallback',
+                'l8-equipment',
                 'act1-obstacle-fallbacks', 'act3-obstacle-fallbacks',
                 'act4-obstacle-fallbacks', 'breached-bay-obstacle-fallbacks',
                 'inc13-return-expansion-vessel',

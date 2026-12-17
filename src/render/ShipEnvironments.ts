@@ -2,7 +2,6 @@ import {legacyRoomEnvironment} from '../game/roguelike/storyRooms';
 import * as T from 'three';
 import {MIN_COPLANAR_SEPARATION_M} from './world/surfaceDepthLayers';
 import {MAT,box,ball,rod,ring,shell,geometry} from './meshParts';
-import {residentialGalleryBlockout} from './ResidentialGalleryBlockout';
 import {armoryCarousel} from './ArmoryCarousel';
 import {safetyInterlockBlockout} from './SafetyInterlockBlockout';
 import {safetyInterlockArchitecture} from './SafetyInterlockArchitecture';
@@ -34,7 +33,6 @@ export function environmentObstacle(environment:ShipEnvironment,footprint:Footpr
  if(environment==='containment'&&templateId==='shielding-gate')return shieldingGateBlockout(footprint,index);
  if(environment==='infested'&&templateId==='infested-workshop')return infestedWorkshop(footprint,index);
  if(environment==='security'&&templateId==='crew-checkpoint')return crewCheckpointBlockout(footprint,index);
- if(environment==='habitation'&&templateId==='residential-gallery')return residentialGalleryBlockout(footprint,index);
  const root=new T.Group();root.name=`${environment}-obstacle-${index}`;
  const long=Math.max(footprint.width,footprint.height),short=Math.min(footprint.width,footprint.height);
  const columns=environment==='reactor'?1:Math.min(4,Math.max(1,Math.floor(short/2)));
@@ -213,7 +211,6 @@ export function environmentArchitecture(parent:T.Group,env:ShipEnvironment,w:num
  if(env==='engineering'&&templateId==='safety-interlock-station'){const shell=new T.Group();safetyInterlockArchitecture(shell,w,h);appendEnvironment(parent,shell);return;}
  if(env==='reactor'&&templateId==='manual-control-chamber'){manualControlArchitecture(parent,w);return;}
  if(env==='infested'&&templateId==='infested-workshop')return infestedWorkshopArchitecture(parent,w,h);
- const residential=env==='habitation'&&templateId==='residential-gallery';
  const accent=env==='habitation'?MAT.bone:env==='infested'?MAT.acid:env==='containment'?fieldMaterial:['security','engineering','maintenance'].includes(env)?MAT.amber:MAT.cyan;
  const inlay=(x:number,z:number,width:number,depth:number,mat:T.Material)=>{const m=box(parent,x,-.007,z,width,.018,depth,mat,0);m.castShadow=false;return m;};
  // Deck language stays readable even when the nearest prop is off camera.
@@ -252,12 +249,10 @@ export function environmentArchitecture(parent:T.Group,env:ShipEnvironment,w:num
   }else if(env==='containment'||env==='security'){
    for(const side of [-1,1]){const rib=box(parent,x+side*1.25,height/2,-.12,.25,height,.24,MAT.armor);rib.rotation.z=side*.16;}
   }
-  if(env==='habitation'&&!residential){
+  if(env==='habitation'){
    box(parent,x,1.25,-.045,1.6,2.4,.06,MAT.orange);
    box(parent,x,1.4,-.003,1.22,1.8,.015,MAT.black,0);
    box(parent,x+.48,1.1,.01,.05,.22,.012,MAT.bone,0);
-  }else if(residential){
-   // Retain the rear envelope without a competing row of false cabin doors.
   }else if(env==='infested'){
    addWallRoots(parent,x,seed,Math.round(x));
   }else{
