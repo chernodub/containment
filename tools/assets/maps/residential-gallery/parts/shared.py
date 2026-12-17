@@ -48,11 +48,11 @@ CABIN_WEST_X = 620 / U        # 19.375 m
 CABIN_EAST_X = 1420 / U       # 44.375 m
 
 # Cover carts (x0, x1, y_south, y_north) in Blender metres.
-COVER_QUEUE_CART = bl_rect(224, 740, 104, 54)   # (7.00, 10.25, -24.8125, -23.125)
+COVER_QUEUE_CART = bl_rect(176, 740, 152, 54)   # (5.50, 10.25, -24.8125, -23.125)
 COVER_BEND_CART = bl_rect(756, 588, 108, 58)    # (23.625, 27.00, -20.1875, -18.375)
 COVER_EAST_CART = bl_rect(1200, 620, 96, 56)    # (37.50, 40.50, -21.125, -19.375)
 
-# Solids 0..11 (x0, x1, y_south, y_north) in Blender metres.
+# Solids 0..12 (x0, x1, y_south, y_north) in Blender metres.
 SOLID_MANIFEST = bl_rect(504, 616, 108, 50)     # 0: (15.75, 19.125, -20.8125, -19.25)
 SOLID_WALL_W = bl_rect(780, 332, 180, 28)       # 1: (24.375, 30.00, -11.25, -10.375)
 SOLID_WALL_E = bl_rect(1120, 332, 140, 28)      # 2: (35.00, 39.375, -11.25, -10.375)
@@ -65,6 +65,7 @@ SOLID_CABIN2_DESK = bl_rect(920, 60, 208, 52)   # 8: (28.75, 35.25, -3.50, -1.87
 SOLID_CABIN3_BERTH = bl_rect(1292, 60, 68, 52)  # 9: (40.375, 42.50, -3.50, -1.875)
 SOLID_PORTER_RACK = bl_rect(80, 900, 48, 76)    # 10: (2.50, 4.00, -30.50, -28.125)
 SOLID_WEST_CART = bl_rect(188, 616, 104, 48)    # 11: (5.875, 9.125, -20.75, -19.25)
+SOLID_GATE_CURB = bl_rect(292, 616, 212, 18)    # 12: (9.125, 15.75, -19.8125, -19.25)
 
 SPAWN = bl(420, 860)                            # (13.125, -26.875)
 EXIT_DOOR = (1464 / U, -550 / U)                # (45.75, -17.1875) inner face of east exit recess
@@ -73,6 +74,7 @@ EXIT_DOOR = (1464 / U, -550 / U)                # (45.75, -17.1875) inner face o
 ARRIVAL_GATE_X0 = 9.20
 ARRIVAL_GATE_X1 = 15.68
 ARRIVAL_GATE_CX = 0.5 * (ARRIVAL_GATE_X0 + ARRIVAL_GATE_X1)  # 12.44 m
+ARRIVAL_GATE_TOP = 1.84
 
 HATCHES = {
     "cabin_1_breach": (796 / U, -60 / U),       # (24.875, -1.875) on Cabin 1 north wall, faces south

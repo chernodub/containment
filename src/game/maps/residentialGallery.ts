@@ -28,8 +28,8 @@ export const RESIDENTIAL_GALLERY=defineMap({
  pits:[],
  // Waist-high wheeled luggage carts in stageCoverLesson order.
  cover:[
-  // Second-rank wheeled baggage cart and colony trunks queued in the arrival lane.
-  [224,740,104,54],
+  // Coupled two-cart wheeled baggage train and colony trunks queued in the arrival lane.
+  [176,740,152,54],
   // Baggage trolley parked at the crooked residential street bend.
   [756,588,108,58],
   // Steward luggage cart beside the east gallery crossing.
@@ -60,6 +60,8 @@ export const RESIDENTIAL_GALLERY=defineMap({
   [80,900,48,76],
   // Front-rank wheeled baggage cart and stacked family suitcases queued west of the arrival gate.
   [188,616,104,48],
+  // Proud pressure-portal pier shoes and dogging-wheel threshold curb of the sealed arrival gate.
+  [292,616,212,18],
  ],
  spawn:{x:420,y:860},
  exit:{x:1404,y:550,side:'east'},

@@ -4,6 +4,7 @@ import type {Rect} from '../../game/roguelike/types';
 import type {MapBuilder,MapLight} from './contract';
 import {block,clay,greybox,type Box} from './greybox';
 import {lightCeiling,type Opening} from './light';
+import {loadMapModel,shine} from './model';
 import {hatchGlow} from './hatches';
 
 const U=32;
@@ -58,10 +59,16 @@ function mergedBlock(
 }
 
 export const residentialGallery:MapBuilder=plan=>{
- // Omit generic solid placeholders so custom clay pieces carry zero coplanar overlap.
- const root=greybox(plan,plan.solids.map((_,i)=>'solid-'+i));
+ // Omit generic solid placeholders and walls so the Blender landmark and remaining clay walls have zero overlap.
+ const root=greybox(plan,['walls',...plan.solids.map((_,i)=>'solid-'+i)]);
+ const ready=loadMapModel(plan.id).then(model=>{
+  root.add(model);
+  shine(model,'arrival-lamp',4.5);
+  shine(model,'sealed-lamp',2.4);
+  shine(model,'ai-eye',3.0);
+ });
 
- // Clay geometry buckets (14 merged meshes total, plus greybox floor and walls).
+ // Clay geometry buckets for the remaining unmodelled parts (walls, cover[1..2], solids[1..10], east exit).
  const hull:Box[]=[];
  const steel:Box[]=[];
  const dark:Box[]=[];
@@ -71,57 +78,46 @@ export const residentialGallery:MapBuilder=plan=>{
  const coverCaps:Box[]=[];
  const brass:Box[]=[];
  const resin:Box[]=[];
- const arrivalLamp:Box[]=[];
- const sealedBar:Box[]=[];
  const cabinLamps:Box[]=[];
- const aiEye:Box[]=[];
  const hullExtras:T.BufferGeometry[]=[];
  const woodExtras:T.BufferGeometry[]=[];
  const steelExtras:T.BufferGeometry[]=[];
  const coverCapExtras:T.BufferGeometry[]=[];
  const brassExtras:T.BufferGeometry[]=[];
 
- // ==========================================================================
- // 1. SEALED ARRIVAL BULKHEAD (x = 7.4..15.5 m on north wall z = 19.25 m, y <= 2.52 m)
- // ==========================================================================
- const bhZ=19.25;
- const bhCx=11.45;
- // Deep portal surround socketed into the north wall (fits 100% inside Frame 1 at y <= 2.52 m).
- steel.push([bhCx,-.02,bhZ+.02,8.06,2.46,.14]);
- // Heavy splayed outer piers and inner shoulders (east outer pier sits cleanly west of solid[0]).
- panels.push([7.90,-.02,bhZ+.20,.90,2.48,.50]);
- panels.push([8.66,-.02,bhZ+.12,.72,2.30,.34]);
- panels.push([15.00,-.02,bhZ+.20,.90,2.48,.50]);
- panels.push([14.24,-.02,bhZ+.12,.72,2.30,.34]);
- // Heavy plinth boots on the splayed piers.
- steel.push([7.90,-.02,bhZ+.23,.98,.28,.56]);
- steel.push([15.00,-.02,bhZ+.23,.98,.28,.56]);
- // Compact overhead lintel (top 2.52 m) and stepped cantilevered boarding floodlight hood (top 2.50 m).
- steel.push([bhCx,2.18,bhZ+.25,8.10,.34,.60]);
- steel.push([bhCx,2.34,bhZ+.58,5.20,.16,.40]);
- arrivalLamp.push([bhCx,2.21,bhZ+.68,4.72,.15,.28]);
- // Twin closed disembarkation blast leaves (x = 8.98..13.92 m) with central dark seam.
- panels.push([10.18,-.02,bhZ+.08,2.40,2.22,.22]);
- panels.push([12.72,-.02,bhZ+.08,2.40,2.22,.22]);
- dark.push([bhCx,-.02,bhZ+.05,.22,2.20,.16]);
- // Lower leaf kick-armor band.
- steel.push([10.18,.26,bhZ+.19,2.18,.14,.08]);
- steel.push([12.72,.26,bhZ+.19,2.18,.14,.08]);
- // Heavy horizontal brass-clamped dogging bars centered at y = 0.85 m and y = 1.35 m.
- for(const ly of [.85,1.35]){
-  steel.push([bhCx,ly-.09,bhZ+.23,3.50,.18,.18]);
-  for(const cx of [9.95,bhCx,12.95])brass.push([cx,ly-.12,bhZ+.26,.34,.24,.22]);
+ // Build clay boundary walls with a clean portal opening (x = 9.20..15.68, y = 0..2.26) for the Blender landmark.
+ {
+  const edges=plan.boundary;
+  const faces=(i:number)=>edges[(i+1)%edges.length].x-edges[i%edges.length].x;
+  const tall=(i:number)=>faces(i)>1||faces(i)===0&&faces(i+edges.length-1)>1&&faces(i+1)>1;
+  const wallParts:T.BufferGeometry[]=[];
+  for(let i=0;i<edges.length;i++){
+   const a=edges[i],b=edges[(i+1)%edges.length];
+   if(a.y===616&&b.y===616){
+    const z=616/U-.15;
+    // West wall flank (x = 4.375..9.20), east wall flank (x = 15.68..19.375), and upper transom above landmark (y = 1.84..3.60).
+    wallParts.push(new T.BoxGeometry(9.20-4.375+.15,3.6,.3).translate((4.375-.15+9.20)/2,1.8,z));
+    wallParts.push(new T.BoxGeometry(19.375-15.68+.15,3.6,.3).translate((15.68+19.375+.15)/2,1.8,z));
+    wallParts.push(new T.BoxGeometry(15.68-9.20,3.6-1.84,.3).translate((9.20+15.68)/2,(1.84+3.6)/2,z));
+    continue;
+   }
+   const dx=(b.x-a.x)/U,dz=(b.y-a.y)/U,length=Math.hypot(dx,dz),h=tall(i)?3.6:1.1;
+   wallParts.push(
+    new T.BoxGeometry(length+.3,h,.3)
+     .translate(0,h/2,-.15)
+     .rotateY(-Math.atan2(dz,dx))
+     .translate((a.x+b.x)/2/U,0,(a.y+b.y)/2/U),
+   );
+  }
+  const wallMesh=new T.Mesh(mergeGeometries(wallParts),clay(0x7c8891));
+  wallMesh.name='walls';
+  wallMesh.castShadow=wallMesh.receiveShadow=true;
+  root.add(wallMesh);
+  wallParts.forEach(part=>part.dispose());
  }
- // Steady sealed amber-red status bar centered at y = 1.88 m and pier repeaters.
- steel.push([bhCx,1.75,bhZ+.20,2.90,.26,.14]);
- sealedBar.push([bhCx,1.81,bhZ+.25,2.64,.14,.12]);
- sealedBar.push([7.90,1.81,bhZ+.45,.42,.14,.08]);
- sealedBar.push([15.00,1.81,bhZ+.45,.42,.14,.08]);
- // Boarding apron threshold centered under blast leaves, clear of solid[0].
- steel.push([bhCx,-.01,bhZ+.48,5.20,.04,.78]);
 
  // ==========================================================================
- // 2. COVER CARTS (plan.cover[0..2] — wheeled brass-rail baggage carts)
+ // 2. REMAINING CLAY COVER CARTS (plan.cover[1..2] — cover[0] is in landmark.glb)
  // ==========================================================================
  const addLuggageCart=(rect:RectMetres|undefined,variant:0|1|2)=>{
   if(!rect)return;
@@ -161,35 +157,8 @@ export const residentialGallery:MapBuilder=plan=>{
   trunks.push([topCx,topBase,cz-.06,.92,.18,.78]);
   coverCaps.push([topCx,topBase+.16,cz-.06,.96,.08,.82]);
  };
- addLuggageCart(toMetres(plan.cover[0]),0);
  addLuggageCart(toMetres(plan.cover[1]),1);
  addLuggageCart(toMetres(plan.cover[2]),2);
-
- // ==========================================================================
- // 3. SOLID[0]: ARRIVAL MANIFEST PODIUM & OPEN FAMILY TRUNK
- // ==========================================================================
- const s0=toMetres(plan.solids[0]);
- if(s0){
-  // Manifest podium on west side of solid[0], clear of bulkhead leaves.
-  const px=s0.x+.60,pz=s0.z+.96;
-  steel.push([px,-.02,pz,1.04,.16,1.06]);
-  wood.push([px,.12,pz,.88,.92,.88]);
-  wood.push([px,1.00,pz,1.08,.12,1.06]);
-  coverCaps.push([px,1.10,pz+.04,.74,.06,.58]);
-  brass.push([px,1.14,pz-.16,.66,.04,.06]);
-  // Open family trunk on east side of solid[0], overflowing with folded linens.
-  const tx=s0.x+s0.w-.98,tz=s0.z+.98;
-  trunks.push([tx,-.02,tz,1.78,.62,1.10]);
-  brass.push([tx-.62,.02,tz,.09,.56,1.14]);
-  brass.push([tx+.62,.02,tz,.09,.56,1.14]);
-  coverCaps.push([tx,.56,tz+.04,1.54,.16,.84]);
-  wood.push([tx+.36,.66,tz+.08,.56,.22,.46]);
-  coverCaps.push([tx+.36,.86,tz+.08,.58,.05,.48]);
-  // Propped open trunk lid along the north edge of the trunk (south of bulkhead face).
-  trunks.push([tx,.52,tz-.50,1.74,.72,.14]);
-  coverCaps.push([tx,.58,tz-.42,1.56,.58,.06]);
-  brass.push([tx,.54,tz-.50,1.82,.08,.18]);
- }
 
  // ==========================================================================
  // 4. SOLID[1] & SOLID[2]: CUTAWAY STREET-FRONT CABIN WALLS (<= 1.04 m TALL)
@@ -401,16 +370,6 @@ export const residentialGallery:MapBuilder=plan=>{
  }
 
  // ==========================================================================
- // 7. THE AI'S EYE (x = 19.22 m, y = 2.18 m, z = 19.50 m — 100% inside Frame 1)
- // ==========================================================================
- // Cantilevered corner bracket on the Arrival Bulkhead / Cabin 1 street corner,
- // aimed down the public street while all three breached cabins lie behind its gaze.
- steel.push([19.22,2.02,19.26,.28,.36,.12]);
- steel.push([19.22,2.22,19.40,.12,.10,.26]);
- dark.push([19.22,2.07,19.40,.30,.22,.22]);
- aiEye.push([19.22,2.125,19.50,.16,.11,.08]);
-
- // ==========================================================================
  // 8. WORKING EAST EXIT DOOR (x = 45.65 m, z = 17.1875 m)
  // ==========================================================================
  const exitZ=plan.exit.y/U;
@@ -468,20 +427,10 @@ export const residentialGallery:MapBuilder=plan=>{
  // ==========================================================================
  // Subtle pilasters, cornices and brass handrails on the tall 3.6 m interior walls.
  steel.push([31.875,3.32,1.95,21.10,.22,.22]);
- steel.push([11.875,3.32,19.30,14.80,.22,.18]);
  for(const pz of [5.4,8.6,12.0,15.4,18.2])panels.push([19.435,-.02,pz,.20,3.54,.36]);
  for(const pz of [5.4,8.4,11.4])panels.push([44.315,-.02,pz,.20,3.54,.36]);
  brass.push([19.42,.96,11.70,.14,.10,13.40]);
  brass.push([44.315,.96,8.60,.14,.10,7.20]);
-
- // Dark unlit embarkation gangway vestibule beyond the Sealed Arrival Bulkhead (x = 7.2..18.2, z = 15.6..18.95).
- hull.push([12.70,-.58,17.28,10.90,.52,3.34]);
- hull.push([7.35,-.08,17.30,.30,3.30,3.24]);
- hull.push([18.05,-.08,17.30,.30,3.30,3.24]);
- dark.push([12.70,-.08,15.78,6.20,3.00,.28]);
- for(const gz of [16.25,17.25,18.25])steel.push([12.70,2.90,gz,10.40,.34,.24]);
- steel.push([9.60,-.06,17.30,.18,.12,3.08]);
- steel.push([15.80,-.06,17.30,.18,.12,3.08]);
 
  // North outer hull roof apron, structural ribs and utility conduit (x = 21.25..42.5, z < 1.55).
  hull.push([31.875,3.22,-.14,21.20,.20,3.30]);
@@ -581,10 +530,7 @@ export const residentialGallery:MapBuilder=plan=>{
  const coverCapMat=clay(0xd8ccb8);
  const brassMat=clay(0xb89658);
  const resinMat=clay(0x4a1d26);
- const arrivalLampMat=clay(0xfff0d4,2.4);
- const sealedBarMat=clay(0xc83a24,1.8);
  const cabinLampMat=clay(0xffb662,2.6);
- const aiEyeMat=clay(0xffae45,2.4);
  const exitLampMat=clay(0xa82418,1.6);
 
  mergedBlock(root,hullMat,hull,hullExtras,'outer-hull');
@@ -597,14 +543,8 @@ export const residentialGallery:MapBuilder=plan=>{
  mergedBlock(root,brassMat,brass,brassExtras,'brass-trim');
  block(root,resinMat,resin,'brood-sutures');
 
- const arrivalLampMesh=block(root,arrivalLampMat,arrivalLamp,'arrival-lamp');
- arrivalLampMesh.castShadow=false;
- const sealedBarMesh=block(root,sealedBarMat,sealedBar,'sealed-bar');
- sealedBarMesh.castShadow=false;
  const cabinLampMesh=block(root,cabinLampMat,cabinLamps,'cabin-lamps');
  cabinLampMesh.castShadow=false;
- const aiEyeMesh=block(root,aiEyeMat,aiEye,'ai-eye-lamp');
- aiEyeMesh.castShadow=false;
  const exitLampMesh=block(root,exitLampMat,[[exitX-.37,2.54,exitZ,.12,.18,1.84]],'exit-header-lamp');
  exitLampMesh.castShadow=false;
 
@@ -623,7 +563,7 @@ export const residentialGallery:MapBuilder=plan=>{
  return {
   root,
   state:'ready',
-  ready:Promise.resolve(),
+  ready,
   light:LIGHT,
   lamps:[
    // 1. Arrival Bulkhead boarding flood over landmark & luggage queue (survives on Low).
