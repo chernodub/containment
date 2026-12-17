@@ -6,10 +6,6 @@ import type {InteriorDeckPaint} from './InteriorDeckPaint';
 
 /** Room direction for the first nine interiors. Existing native landmarks stay owned by their builders. */
 export const ACT1_INTERIOR_PROFILES:Record<string,InteriorProfile> = {
-  'passenger-vault': {
-    kind:'cryo-inspection', deck:0x333e5b, zone:0x4d5974, trim:0xd8e4d7, key:0x82d0c3,
-    landmark:'Paired occupied cryo banks and their life-sign inspection consoles',
-  },
   'residential-gallery': {
     kind:'domestic-gallery', deck:0x655344, zone:0x8e7658, trim:0xc9d7c5, key:0xe4ba7d,
     landmark:'Six open-front arrival cabins with made berths, writing desks and silent radios',
@@ -74,18 +70,6 @@ export function buildAct1InteriorInlay(
   };
 
   switch(id) {
-    case 'passenger-vault': {
-      // Flush gurney-guide channels continue through the cryo aisle; the entry
-      // holds one soft-edged inspection plate rather than a warning target.
-      for(const side of [-1,1]) {
-        chart.strip({x:104,y:440+side*49},{x:1058,y:440+side*49},7,recess);
-        chart.strip({x:112,y:440+side*43},{x:1050,y:440+side*43},1.4,joint);
-      }
-      polygon([[-68,-25],[62,-25],[78,-10],[78,10],[62,25],[-68,25],[-82,10],[-82,-10]],field);
-      strip(-55,0,51,0,2,ink);
-      for(const end of [-1,1])strip(end*62,-12,end*62,12,3,ink);
-      break;
-    }
     case 'residential-gallery': {
       // A continuous woven runner ties the six cabin mouths together. Its
       // broad inset and restrained lozenge describe domestic material, not tech.

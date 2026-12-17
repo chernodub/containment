@@ -34,7 +34,7 @@ export class IncidentPieces {
   finish(root:T.Group,id:string,x:number,z:number,finish?:T.Material,cutParts=false):T.Mesh {
     const geometry=mergeGeometries(this.parts,false)!;
     // Cut individual parts so a low trailing strip cannot hide a distant raised hinge.
-    if(cutParts||['passenger-vault','ejected-leaf','folded-rib','torn-pallet'].includes(id)){
+    if(cutParts||['ejected-leaf','folded-rib','torn-pallet'].includes(id)){
       let start=0;
       geometry.userData.cutawayRanges=this.parts.map(part=>{
         part.computeBoundingBox();

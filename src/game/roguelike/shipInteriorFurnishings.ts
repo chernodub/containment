@@ -2,6 +2,7 @@ import type { Point, Rect, RoomTemplate } from './types';
 import type { ShipPlan, ShipSpace } from './shipArchitecturePlan';
 import { SHIP_ARCHITECTURE_PLANS } from './shipArchitectureLayouts';
 import { clearPolygonTopology } from '../world/polygonGeometry';
+import { mapPlan } from '../maps';
 export type ShipInteriorFurnishing = Readonly<{
     id: string;
     space: string;
@@ -21,7 +22,7 @@ export type ShipInteriorFurnishing = Readonly<{
 }>;
 /** Original room kit, after the three-room standard's native art review. */
 export const FURNISHED_STORY_ROOMS: ReadonlySet<string> = new Set([
-    'passenger-vault', 'residential-gallery', 'communal-atrium',
+    'residential-gallery', 'communal-atrium',
     'diagnostic-gallery', 'crew-checkpoint', 'swarm-junction',
     'armory', 'freight-hold', 'breached-loading-bay', 'relay-racks', 'transmission-chamber',
     'safety-interlock-station', 'coolant-plant', 'service-shaft-landing', 'infested-workshop',
@@ -75,7 +76,6 @@ const SHIELD = industrial('shielding-servicebay', 3.5, 1.2);
 const REACTOR = industrial('reactor-servicebay', 3.5, 1.2);
 /** Functional equipment vocabulary for each story room. */
 const ROOM_ASSETS: Readonly<Record<string, readonly Asset[]>> = Object.freeze({
-    'passenger-vault': Object.freeze([CRYO, TESTBENCH, COMMS]),
     'residential-gallery': Object.freeze([HABITATION, BERTH, DESK]),
     'communal-atrium': Object.freeze([HABITATION, BENCH, DESK]),
     'crew-checkpoint': Object.freeze([CONSOLE, LOCKERS, BENCH]),
@@ -383,7 +383,7 @@ function authoredStations(id: string): ShipInteriorFurnishing[] {
 /** Build once per immutable room template. Placement is static product geometry,
  * independent of actors, clocks, rendering, RNG and saved run state. */
 export function shipInteriorFurnishings(t: RoomTemplate): readonly ShipInteriorFurnishing[] {
-    if (!FURNISHED_STORY_ROOMS.has(t.id))
+    if (mapPlan(t.id) || !FURNISHED_STORY_ROOMS.has(t.id))
         return EMPTY;
     const saved = cached.get(t);
     if (saved)

@@ -225,7 +225,7 @@ for(const id of ['crawler','stalker','spitter','brute','carrier','warden','matro
 }
 const roomStages={
   'awakening-bay':{at:[620,610],span:4.5,focus:[0,.55,-.25],subject:{z:.45}},
-  'passenger-vault':{at:[560,425],span:4.5,focus:[0,.60,-.15]},
+  'passenger-vault':{at:[560,1060],span:4.5,focus:[0,.60,-.15]},
   'residential-gallery':{at:[520,365],span:4.6,focus:[0,.55,-.20],subject:{z:.45}},
   'communal-atrium':{at:[592,418],span:5.3,focus:[0,.85,-.55],subject:{x:1.15,z:.95}},
   'crew-checkpoint':{at:[580,440],span:4.3,focus:[0,.62,-.10],subject:{x:-.60,z:.15},cameraDirection:[.18,.78,.86]},

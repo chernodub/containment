@@ -8,7 +8,7 @@ import {SHIP_ARCHITECTURE_PLANS} from '../../game/roguelike/shipArchitectureLayo
 
 export const ROOM40_IDS = new Set<string>([
   'manual-control-chamber', 'coolant-plant', 'swarm-junction', 'shielding-gate',
-  'passenger-vault', 'residential-gallery', 'communal-atrium',
+  'residential-gallery', 'communal-atrium',
   'crew-checkpoint', 'armory', 'freight-hold', 'breached-loading-bay',
 ]);
 

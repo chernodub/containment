@@ -28,7 +28,6 @@ const profiles:Record<ShipEnvironment,Profile> = {
   reactor:{pitch:7.4,height:1.38,spine:.27,width:.44,idea:'segmented heat deck / massive thermal buttresses'},
 };
 const narratives:Record<string,string> = {
-  'passenger-vault':'occupied-life-support-service-index',
   'residential-gallery':'arrival-abandoned',
   'communal-atrium':'garden-arrival-trays-left-unpacked',
   'crew-checkpoint':'spent-defense-magazines-and-brace',

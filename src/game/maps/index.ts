@@ -3,10 +3,12 @@ import type {ShipPlan} from '../roguelike/shipArchitecturePlan';
 import type {StoryTemplateId} from '../roguelike/storyRooms';
 import type {MapPlan} from './contract';
 import {AWAKENING_BAY} from './awakeningBay';
+import {PASSENGER_VAULT} from './passengerVault';
 
 /** Maps rebuilt on the map contract. Rooms missing here still use the older ship plans. */
 const MAPS=Object.freeze({
  'awakening-bay':AWAKENING_BAY,
+ 'passenger-vault':PASSENGER_VAULT,
 } satisfies Partial<Record<StoryTemplateId,MapPlan>>);
 
 export const mapPlan=(id:TemplateId):MapPlan|undefined=>(MAPS as Partial<Record<TemplateId,MapPlan>>)[id];

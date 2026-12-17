@@ -3,7 +3,7 @@
 const piece=(pack,name,x,z,aim=0,scale=1)=>({kind:'room-piece',pack,name,x,z,aim,scale,shadow:0});
 const rooms={
   'awakening-bay':{at:[530,490],eye:[-4.7,3.5,7.9],aim:[.35,.75,-.2],key:0xc2dcf1,jamb:false,lamp:false},
-  'passenger-vault':{at:[420,300],eye:[-5.8,3.65,-4.7],aim:[.24,.82,.2],side:1,lamp:false,key:0xc0dce8},
+  'passenger-vault':{at:[580,910],eye:[-3.4,5.4,6.2],aim:[.35,-.85,-1.25],jamb:false,lamp:false,key:0xcce8f2,keyHeight:-.8},
   'residential-gallery':{at:[683,266],eye:[.05,1.65,5.4],aim:[.50,1.32,0],side:1,jamb:false,key:0xffc182},
   'communal-atrium':{at:[595,355],eye:[-4.2,2.6,8.35],aim:[-.4,1.42,-.18],key:0xffe6a8,jamb:false},
   'crew-checkpoint':{exposure:.94,fill:.41,keyHeight:2.2,keyAngle:24,rimHeight:1.7,rimAngle:29,at:[668,440],eye:[-8.4,2.15,2.65],aim:[0,1.11,.42],key:0xe4ddca,jamb:false,lamp:false,

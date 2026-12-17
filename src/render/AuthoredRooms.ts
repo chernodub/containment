@@ -6,8 +6,6 @@ import {act1ShipPresentation} from './world/Act1ShipPresentation';
 import {act4Architecture} from './Act4Architecture';
 import {room8OrganicVoids,room8RepairArchitecture,room8UsesAuthoredLoadingFloor} from './Room8RepairArchitecture';
 import {relayRacksRoom} from './RelayRacksRoom';
-import {PASSENGER_FINISHES} from './RoomEquipmentPalette';
-import {PASSENGER_BLOCKOUT} from '../game/roguelike/authoredRoomTopologies';
 import {containmentAnnulusBlockout} from './ContainmentAnnulusBlockout';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -16,7 +14,7 @@ type Point=Readonly<{x:number;y:number}>;
 type Outline=readonly Point[];
 type RoomPlan=Readonly<{width:number;height:number;boundary?:Outline;voids?:readonly Outline[];obstacles:readonly {x:number;y:number;width:number;height:number}[]}>;
 const U=32,TAU=Math.PI*2;
-export const AUTHORED_ROOMS=['passenger-vault','breached-loading-bay','relay-racks','overload-floor'] as const;
+export const AUTHORED_ROOMS=['breached-loading-bay','relay-racks','overload-floor'] as const;
 const outline=(t:RoomPlan):Outline=>t.boundary??[{x:0,y:0},{x:t.width,y:0},{x:t.width,y:t.height},{x:0,y:t.height}];
 const path=(points:Outline)=>points.map(p=>new T.Vector2(p.x/U,-p.y/U));
 /** The collision template is the sole source of deck edges and cut-outs. */
@@ -118,43 +116,6 @@ function edgeArchitecture(f:Fabricator,t:RoomPlan,scar=false){
    for(let j=0;j<steps;j++){const s=a.clone().lerp(b,(j+.5)/steps).addScaledVector(inward,.14);f.pipe(s.clone().setY(-4),s.clone().setY(-.18),.105,f.shaft);}
   }
  }
-}
-function passengerVault(room:Fabricator,t:RoomPlan){
- const f=new Fabricator();
- // These finishes belong only to this fallback, never the perimeter or global MAT.
- f.paint.color.setHex(PASSENGER_FINISHES.PV_shared_enclosure_monitor_atlas.color);
- f.ivory.color.setHex(PASSENGER_FINISHES.PV_shell.color);
- f.ivory.name='passenger-fallback-lids';
- f.dark.color.setHex(PASSENGER_FINISHES.PV_ancillary_recess.color);
- f.dark.metalness=PASSENGER_FINISHES.PV_ancillary_recess.metalness!;
- f.dark.roughness=PASSENGER_FINISHES.PV_ancillary_recess.roughness!;
- const box=(x:number,h:number,y:number,w:number,d:number,l:number,m:T.Material)=>f.box(x/U,h/U,y/U,w/U,d/U,l/U,m,0);
- // Neutral blockout only. A full-height sealed plinth makes the whole row
- // contact conservative, including the infill between closed chamber volumes.
- f.root.userData.sealedPassengers=16;
- f.root.userData.storyFixtures=PASSENGER_BLOCKOUT.map(({id},i)=>({id,footprint:t.voids?.[i]}));
- for(const [i,role] of PASSENGER_BLOCKOUT.entries()){
-  const b=bounds(t.voids![i]),x=b.x*U,y=b.z*U;
-  box(x,role.row?12:role.height/2,y,b.w*U,role.row?24:role.height,b.d*U,f.paint);
-  if(!role.row)continue;
-  const north=i<2,cy=y+(north?8:-8);
-  for(let slot=0;slot<4;slot++){
-   const cx=b.x0*U+25+slot*50;
-   box(cx,32,cy,40,16,88,f.ivory);
-   // Broad live band at each working face; no exposed occupants or glass.
-   box(cx,36,north?b.z1*U-9:b.z0*U+9,32,6,2,f.cold);
-  }
-  box(x,28,north?b.z0*U+8:b.z1*U-8,200,8,16,f.dark);
- }
- // Flush, neutral route annotations. No raised pipes or extra blockers.
- for(const x of [420,780])for(const [y,length] of [[184,128],[696,128]])box(x,.08,y,3,.16,length,f.seam);
- const fallback=f.finish();fallback.name='passenger-equipment-fallback';room.root.add(fallback);
- room.root.userData.sealedPassengers=16;room.root.userData.storyFixtures=fallback.userData.storyFixtures;
- room.root.userData.lightFixtures=fallback.userData.lightFixtures;delete fallback.userData.lightFixtures;
- // Perimeter volumes are outside the same boundary queried by actors/shots.
- const wall=(x:number,h:number,y:number,w:number,d:number,l:number)=>room.box(x/U,h/U,y/U,w/U,d/U,l/U,room.paint,0);
- if((t.boundary?.length??0)<=8){wall(600,24,34,1132,48,12);wall(600,12,846,1132,24,12);
- wall(34,12,440,12,24,800);wall(1166,12,440,12,24,800);}
 }
 function breachedBay(f:Fabricator,t:RoomPlan & Pick<RoomTemplate,'exit'>){
  // R11: torn pressure plating, exposed frames and supported freight assemblies.
@@ -390,12 +351,11 @@ export function authoredRoom(id:string,t:RoomTemplate):T.Group|null{
  if(id==='relay-racks')return relayRacksRoom(false,t);
  if(!(AUTHORED_ROOMS as readonly string[]).includes(id))return null;
  const f=new Fabricator();f.root.name=`authored-${id}`;
- const deckPlan=id==='passenger-vault'?{...t,voids:[]}:t;
- f.add(shipDeckGeometry(deckPlan,.44,-.02),f.deck);
+ f.add(shipDeckGeometry(t,.44,-.02),f.deck);
  f.root.userData.templateGeometry=t;
- if(id!=='passenger-vault')edgeArchitecture(f,t,id==='breached-loading-bay');
- if(id!=='passenger-vault'&&(t.boundary?.length??0)<=8)deckServices(f,t);
- if(id==='passenger-vault')passengerVault(f,t);else if(id==='breached-loading-bay')breachedBay(f,t);else reactorFloor(f,t);
+ edgeArchitecture(f,t,id==='breached-loading-bay');
+ if((t.boundary?.length??0)<=8)deckServices(f,t);
+ if(id==='breached-loading-bay')breachedBay(f,t);else reactorFloor(f,t);
  const root=f.finish();
  if(id==='breached-loading-bay')root.add(room8RepairArchitecture(t));
  const act1=act1ShipPresentation(id,t);if(act1)root.add(act1);

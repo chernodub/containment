@@ -13,9 +13,6 @@ type Scheme = {
   runs:string[]; dial?:[number,number,number];
 };
 const plans:Partial<Record<StoryTemplateId,Scheme>>={
-  'passenger-vault':{legend:'STASIS',at:[215,341],ink:'#69cbb9',lamp:'#83fff0',
-    runs:['M54 396H920L962 438H1140','M253 396V644L305 696H932L962 666V438','M600 252V696',
-      'M253 644L172 725V876L242 946H874L962 858V666']},
   'residential-gallery':{legend:'HAB',at:[349,408],ink:'#edaf72',lamp:'#ffcf7e',
     runs:['M96 204H166L236 274V483L300 515H899L966 480H1408','M236 483V677L285 726H908L966 668V480',
       'M1060 480V244L1116 188H1260L1308 236V724L1260 772H1116L1060 716Z'],
@@ -130,12 +127,6 @@ function serviceMarks(c:Pen,id:string,ink:string,lamp:string){
   c.font='600 17px "Barlow Condensed",sans-serif';
   c.textAlign='left';c.textBaseline='middle';
   switch(id){
-    case 'passenger-vault':
-      castLight(c,787,878,162,100,lamp,.3);
-      c.globalAlpha=.72;
-      c.fillText('LIFE SUPPORT',728,901,107);
-      for(let i=0;i<11;i++)c.fillRect(729+i*9,916,5,4);
-      break;
     case 'residential-gallery':
       // Mirror the cabin signs across the short path to the exit.
       for(const [y,label] of [[420,'N 01–03'],[540,'S 01–03']] as const){
@@ -284,9 +275,6 @@ export function paintDeckIdentity(c:Pen,t:RoomTemplate){
   }
   castLight(c,t.spawn.x-50,t.spawn.y,148,91,lamp,.37);
   castLight(c,t.exit.x+24,t.exit.y,135,90,lamp,.32);
-  if(t.id==='passenger-vault'){
-    for(const z of [356,520])for(const x of [370,465,730,832])castLight(c,x,z,67,86,lamp,.42);
-  }
   if(dial&&(t.id==='overload-floor'||t.id==='containment-annulus')){
     const [x,y]=dial;
     const radius=t.id==='overload-floor'?173:232;

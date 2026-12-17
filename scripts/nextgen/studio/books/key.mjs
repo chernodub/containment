@@ -90,7 +90,7 @@ export const ENDING={
     {...piece('security','security-console',-.83,-.89,.12,.87),y:1.04},
     ...[-4.4,-1.23,1.94,5.11].flatMap(x=>[
       piece('p11-clinical-security','passenger-sleeper-carrier',x,2.43,-.08,.42),
-      {...piece('p11-room41-passenger-vault','passenger-block-0',x,2.43,-.08,.49),y:1.34,emissiveGain:5.8}]),
+      {...piece('p11-clinical-security','passenger-sleeper-carrier',x,2.43,-.08,.42),y:1.34,emissiveGain:5.8}]),
 
     piece(CHECKPOINT,'scanner-portal-0',-3.10,-6.00,1.57,.83),
     piece('p11-room41-breached-loading-bay','peeled-hull',-4.1,-7.3,-.2,.43),

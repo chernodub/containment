@@ -7,7 +7,7 @@ import {IncidentPieces} from './Inc13StoryIncidents';
 import {environmentClock} from '../lighting/HotFixtureSurface';
 
 export const incidentPracticalColors:Record<string,number>={
- 'passenger-vault':0xbad89b,'residential-gallery':0xd9c093,
+ 'residential-gallery':0xd9c093,
  'communal-atrium':0xc9acd9,'crew-checkpoint':0xe5ad6c,armory:0x9bc89c,
  'freight-hold':0xd3b58d,'breached-loading-bay':0xf0b078,'relay-racks':0xe7af70,
  'transmission-chamber':0xf1b172,'diagnostic-gallery':0xc3a1d6,'safety-interlock-station':0x9cd9ae,

@@ -2,9 +2,11 @@ import type {TemplateId} from '../../game/roguelike/types';
 import {mapPlan} from '../../game/maps';
 import type {MapBuilder,MapScene} from './contract';
 import {awakeningBay} from './awakeningBay';
+import {passengerVault} from './passengerVault';
 
 const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
  'awakening-bay':awakeningBay,
+ 'passenger-vault':passengerVault,
 };
 
 export function buildMapScene(id:TemplateId):MapScene|undefined{

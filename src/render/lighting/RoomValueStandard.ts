@@ -37,13 +37,6 @@ const profile = (p: RoomValueProfile) => Object.freeze(p);
 
 export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = Object.freeze({
   // Occupied pod windows, medical observation face and south life-support chain.
-  'passenger-vault': profile({
-    landmark:{at:[380,551],color:0xb3c5e4,radius:10,body:.48,spill:.035,height:3.1},
-    fixturesAt:[[600,320],[1000,440],[600,700]],
-    floor:{lit:.52,unlit:.27,edge:.14},perimeter:{inner:3.8,outer:9.5,value:.40,lane:.75},
-    wall:{value:.64,saturation:.70},floorSaturation:.62,tint:0xd2ddf2,
-    fixtures:.22,practicals:.52,ambient:.50,marineGlow:1,exit:.9,
-  }),
   // Warm cabin lamps at interrupted packing, opposite cabin and common nook.
   'residential-gallery': profile({
     landmark:{at:[396,303],color:0xffce94,radius:7,body:.42,spill:.025,keyGain:.68,height:2.1},
