@@ -78,28 +78,30 @@ Three motifs run through the ship. Use them sparingly and keep each one consiste
 
 **Wayfinding.** Light, contrast, shape and the landmark do the guiding. No route lines on the floor.
 
-**Keep it fair.** Run the same 20 bot campaigns as the baseline (five rigs, seeds 1729, 2718, 31415 and 4242) and compare the averages for your map. Mean clear time should stay within 15% of the baseline, and mean damage taken within 20 points, unless the brief asks for a change. Damage swings a lot between runs, so a percentage would pass or fail maps by luck. One seed proves nothing.
+**Keep it fair.** Run the same 20 bot campaigns as the baseline (five rigs, seeds 1729, 2718, 31415 and 4242) and compare the averages for your map. Mean clear time should stay within 15% of the baseline, and mean damage taken within 20 points, unless the brief asks for a change. Damage swings a lot between runs, so a percentage would pass or fail maps by luck. One seed proves nothing. Run the old and the new map on the same commit, because combat changes on main move these numbers.
 
 | Map | Clear time, s | Damage taken | Map | Clear time, s | Damage taken |
 |---|---|---|---|---|---|
-| 1 | 49 | 44 | 11 | 49 | 54 |
-| 2 | 56 | 59 | 12 | 41 | 31 |
-| 3 | 64 | 68 | 13 | 54 | 19 |
-| 4 | 59 | 74 | 14 | 74 | 52 |
-| 5 | 51 | 75 | 15 | 47 | 27 |
-| 6 | 56 | 56 | 16 | 58 | 46 |
-| 7 | 51 | 41 | 17 | 47 | 57 |
-| 8 | 46 | 43 | 18 | 42 | 39 |
-| 9 | 67 | 88 | 19 | 40 | 27 |
-| 10 | 71 | 65 | 20 | 45 | 36 |
+| 1 | 52 | 33 | 11 | 48 | 46 |
+| 2 | 55 | 54 | 12 | 42 | 16 |
+| 3 | 63 | 48 | 13 | 52 | 32 |
+| 4 | 59 | 72 | 14 | 73 | 62 |
+| 5 | 54 | 74 | 15 | 45 | 24 |
+| 6 | 56 | 52 | 16 | 58 | 49 |
+| 7 | 51 | 44 | 17 | 47 | 34 |
+| 8 | 45 | 40 | 18 | 41 | 34 |
+| 9 | 64 | 54 | 19 | 44 | 26 |
+| 10 | 70 | 50 | 20 | 44 | 32 |
 
 ## 4. Models
 
-The view is a fixed camera high in the south. Roofs and north faces sell a model, so spend detail there.
+The camera stands high in the south and looks north, so players see tops and south faces. Spend detail there. [The model guide](../../tools/assets/maps/README.md) covers pixel size, ink lines, the five materials and the build commands.
+
+**Order of work:** shape, then material, then light. Write no custom shader before the model stands in the game.
 
 **Shape first.** Judge every hero object as a black silhouette at 480×270. Then build three levels of form: a strong mass, the parts that explain how it works, then fasteners, seams and wear. A bevelled box with stripes on top is not a model.
 
-**Make it function.** Show how it opens, what feeds it, where a hand goes and what moves. Pipes start and end at something. Doors have tracks. Heavy things have feet, brackets and contact shadow.
+**Make it function.** Show how it opens, what feeds it, where a hand goes and what moves. Pipes start and end at something. Doors have tracks. Heavy things have feet, brackets and contact shadow. Socket adjacent or multi-material parts into each other by at least 4 mm instead of butt-joining them flush.
 
 **Give it history.** Wear sits where hands, boots, wheels and coolant go. Damage has a cause and a direction.
 
@@ -123,6 +125,9 @@ A map is not done while any of these remain:
 
 - Build light from fixtures you can see. Use one key, one counter color and darkness. Saturated color must keep its meaning from the color script.
 - The landmark and the exit must read in greyscale. Marine, enemies and telegraphs must stay the clearest things on screen during a full wave.
+- In the first frame, brightness runs from the landmark to the marine, then supporting rows, small lights and structure. Check it in greyscale at 480×270.
+- A lamp the player can see must light the floor in front of it.
+- The deck stays clearly lighter than the enemies standing on it, without help from the weapon light. Cover must be found at a glance.
 - Give each map one or two living effects tied to its story, such as venting frost or a swinging lamp. Respect `prefers-reduced-motion`. No flicker that looks like a rendering fault.
 - Use the existing ambience for the environment. Add a local sound only when the landmark moves.
 
@@ -132,16 +137,18 @@ Per map, and nothing else:
 
 | Part | Path |
 | --- | --- |
-| Plan, spaces, hatches, solids | `src/game/maps/<id>.ts` (no Three.js, no DOM, no randomness) |
+| Layout: walls, pits, cover, solids, hatches, places, counterattacks | `src/game/maps/<id>.ts` (no Three.js, no DOM, no randomness) |
 | Scene: model placement, lights, effects, cutaways | `src/render/maps/<id>.ts` |
 | Generator | `tools/assets/maps/<id>/` (Blender, rerunnable from a clean checkout) |
 | Model | `public/assets/maps/<id>.glb` |
 
+- [Map 1](../../src/game/maps/awakeningBay.ts) is the worked example. `defineMap` describes a layout and `greybox.ts` makes it walkable before anything is modelled.
+- Pits stop feet and bodies fall in. Shots and grenades cross them.
 - A registry lists rebuilt maps. The renderer asks it first. For a rebuilt map the shared dressing systems are skipped completely. They keep running for the maps not yet rebuilt and for Infinite.
 - No `if (id === 'my-map')` in shared code. If a map needs something new, add a general option to the map contract.
 - The plan is the only source of collision. Every solid you can see blocks, and every blocker can be seen.
 - In the same pull request, delete the code and assets that only the old version of this map used. The codebase should shrink as the work goes on.
-- Encounters, lessons and openings contain map coordinates. Before moving anything, search `src`, `scripts` and `tools` for the map ID and update each consumer.
+- Encounters, lessons and openings contain map coordinates. Before moving anything, search `src`, `scripts` and `tools` for the map ID and update each consumer. The lead may correct a combat hint that describes furniture that is no longer there.
 - Old saves must still load. Keep exports deterministic.
 - Follow the layering, culling and warmup invariants in [AGENTS.md](../../AGENTS.md).
 - Budgets on High at 1920×1080: no more than 350 draw calls in a fight and no shader compiled in combat. Aim for a GLB of at most 1.5 MB. Total download should not grow, because all maps load before the menu. Low must drop effects, not story.
@@ -151,16 +158,16 @@ Per map, and nothing else:
 The **map lead** owns one map from brief to merge. Workers build the parts. The **director** writes the brief and reviews twice.
 
 1. **Study.** Play the map, capture the tour, list every system and file that touches it, and record the bot baseline.
-2. **Design.** Write the story, the thesis, a plan and a shot list. Draw three different plans, then pick one and say why.
-3. **Greybox.** Build the plan with simple solids and run the bots. Fix the fight before any art.
+2. **Design.** Write the story, the thesis, a plan and a shot list. Draw three different plans to scale with the first frame outlined, then pick one and say why.
+3. **Greybox.** Build the plan with simple solids and run the bots. Fix the fight before any art. Count stuck enemies against the old map over 60 fresh runs: one that chases from more than 110 units away but moves less than 16 units in 1.5 s.
 4. **Director review 1:** plan, greybox tour and bot numbers. No final models before this passes.
 5. **Landmark first.** Finish the landmark in the engine, at the game camera. It sets the quality bar for everything after it.
 6. **Build out.** Supporting set pieces, shell, floor, outside, light, effects.
 7. **Cut.** Go through the slop list with fresh captures and remove things. Most rooms improve here.
-8. **Verify.** Build, tour on High and Low at native size and 480×270, a full heavy wave, `inspectMapStability()`, bot cohort, one native playtest through the map, bench.
+8. **Verify.** If shared code changed, capture every other map before and after: they must look the same. Then build, tour on High and Low at native size and 480×270, a full heavy wave, `inspectMapStability()`, bot cohort, one native playtest through the map, bench.
 9. **Director review 2:** the open pull request with before and after captures. Merge after approval and green checks, then confirm the deployment.
 
-Judge pictures, not reports. Compare the new map with the old one in matched frames. If it is not clearly better at a glance, it is not finished.
+Judge pictures, not reports. Look at game size and ask what a stranger would say is happening. Compare the new map with the old one in matched frames. If it is not clearly better at a glance, it is not finished.
 
 ## 8. The maps
 
