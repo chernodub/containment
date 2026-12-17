@@ -1,0 +1,55 @@
+import * as T from 'three';
+import {optimizeLocalLights} from '../lighting/LocalLightShading';
+import type {MapLight,MapWash} from './contract';
+
+/** Middle and half size of each wash, and its color with the width of its fade. */
+const washes=[0,1].map(()=>({place:{value:new T.Vector4()},light:{value:new T.Vector4(0,0,0,1)}}));
+const color=new T.Color();
+export function setMapWashes(list:readonly MapWash[]=[]){
+ washes.forEach(({place,light},i)=>{
+  const wash=list[i];
+  if(!wash){light.value.set(0,0,0,1);return;}
+  color.setHex(wash.color).multiplyScalar(wash.strength);
+  place.value.set(wash.x,wash.z,wash.width/2,wash.depth/2);light.value.set(color.r,color.g,color.b,wash.soft);
+ });
+}
+const WASH=`#include <lights_fragment_end>
+ vec3 washAt=transpose(mat3(viewMatrix))*geometryPosition+cameraPosition;
+ float washUp=.3+.7*max(0.,dot(viewMatrix[1].xyz,geometryNormal));
+ ${washes.map((_,i)=>`reflectedLight.indirectDiffuse+=diffuseColor.rgb*mapWashLight${i}.rgb*(washUp*(1.-smoothstep(0.,mapWashLight${i}.w,length(max(abs(washAt.xz-mapWash${i}.xy)-mapWash${i}.zw,0.)))));`).join('\n ')}
+`;
+
+/** Let the map's own lamps, lights and washes decide how bright a surface is, with no hidden fill. */
+export function litByMap<M extends T.MeshStandardMaterial>(material:M){
+ optimizeLocalLights(material,.14,1,0);
+ const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+ material.onBeforeCompile=(shader,renderer)=>{
+  compile.call(material,shader,renderer);
+  washes.forEach(({place,light},i)=>{shader.uniforms['mapWash'+i]=place;shader.uniforms['mapWashLight'+i]=light;});
+  shader.fragmentShader=washes.map((_,i)=>`uniform vec4 mapWash${i};uniform vec4 mapWashLight${i};\n`).join('')
+   +shader.fragmentShader.replace('#include <lights_fragment_end>',WASH);
+ };
+ material.customProgramCacheKey=()=>key+':map-wash';
+ return material;
+}
+
+/**
+ * A patch of light: its corner and size in metres, with the corners cut off by `cut`.
+ * Let its edges fall on kerbs, machines or into pits. Soft pools on open deck are a lamp's job.
+ */
+export type Opening=readonly [x:number,z:number,width:number,depth:number,cut:number];
+const CEILING=10;
+
+/** A ceiling nobody sees: it holds back the key light everywhere but under its openings. */
+export function lightCeiling(light:MapLight,width:number,depth:number,openings:readonly Opening[]){
+ const [fx,fy,fz]=light.key.from,dx=fx/fy*CEILING,dz=fz/fy*CEILING,reach=24;
+ const shape=new T.Shape([[-reach,-reach],[width+reach,-reach],[width+reach,depth+reach],[-reach,depth+reach]].map(([x,z])=>new T.Vector2(x,z)));
+ for(const [x,z,w,d,c] of openings){
+  const l=x+dx,t=z+dz,r=l+w,b=t+d;
+  shape.holes.push(new T.Path([[l+c,t],[l,t+c],[l,b-c],[l+c,b],[r-c,b],[r,b-c],[r,t+c],[r-c,t]].map(([a,e])=>new T.Vector2(a,e))));
+ }
+ const ceiling=new T.Mesh(new T.ShapeGeometry(shape).rotateX(Math.PI/2).translate(0,CEILING,0),
+  new T.MeshBasicMaterial({colorWrite:false,depthWrite:false,side:T.DoubleSide}));
+ ceiling.name='light-ceiling';ceiling.castShadow=true;ceiling.userData.ragdollCollision=false;
+ return ceiling;
+}

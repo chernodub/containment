@@ -4,7 +4,7 @@ import type {StoryTemplateId} from './storyRooms';
 export type TemplateId = StoryTemplateId | 'receiving' | 'forklift-loop' | 'cold-aisle' | 'freight-crossing' | 'pump-ring' | 'specimen-bay' | 'security-lock' | 'reactor-vault'|'rail-depot'|'quarantine-cross'|'cryo-gallery'|'filtration'|'turbine-hall'|'waste-processing'|'power-conduits'|'hive-approach';
 export type Point = Readonly<{x:number;y:number}>;
 export type Rect = Point & Readonly<{width:number;height:number}>;
-export type RoomTemplate = Readonly<{id:TemplateId;name:string;width:number;height:number;spawn:Point;exit:Point;obstacles:readonly Rect[];incidentObstacles?:readonly Rect[];breaches:readonly Point[];boundary?:readonly Point[];voids?:readonly (readonly Point[])[];arenaSeed?:number}>;
+export type RoomTemplate = Readonly<{id:TemplateId;name:string;width:number;height:number;spawn:Point;exit:Point;obstacles:readonly Rect[];incidentObstacles?:readonly Rect[];breaches:readonly (Point&Readonly<{facing?:'north'|'south'|'east'|'west'}>)[];boundary?:readonly Point[];voids?:readonly (readonly Point[])[];pits?:readonly (readonly Point[])[];arenaSeed?:number}>;
 /** Infinite nodes carry a local plan. Their templateId selects the ship environment. */
 export type RunNode = Readonly<{id:string;depth:number;kind:RoomKind;templateId:TemplateId;next:readonly string[];reward:'upgrade'|'healing'|'supplies'|'rare-upgrade'|'victory';arena?:RoomTemplate}>;
 export type RunGraph = Readonly<{seed:number;nodes:readonly RunNode[];startId:string;bossId:string}>;

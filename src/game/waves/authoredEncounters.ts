@@ -8,7 +8,8 @@ export type Consequence = 'leader'|'pincer'|'brood';
 export type Cleanup = 'rush'|'withdraw';
 export type BreachPack = Readonly<{
   atMs:number;
-  hatch:0|1|2|3;
+  /** Position in the room's hatch list. */
+  hatch:number;
   crawlers:number;
   lead?:'spitter'|'brute'|'stalker';
 }>;
@@ -38,7 +39,7 @@ export const AWAKENING_DRILL = Object.freeze({
 
 /** Canonical beat sets in campaign order, also used as the fixed order for older saves. */
 export const AUTHORED_ENCOUNTERS:readonly (readonly AuthoredBeat[])[]=Object.freeze([
- [b('swarm','One commitment: evade, then punish',g('crawler',1,'screen',{lesson:'crawler'})),b('crossfire','Use the wreck to cross the firing lane',g('spitter',1,'ranged'),g('crawler',2,'screen'))],
+ [b('swarm','One commitment: evade, then punish',g('crawler',1,'screen',{lesson:'crawler'})),b('crossfire','Use the cradles to cross the firing lane',g('spitter',1,'ranged'),g('crawler',2,'screen'))],
  [b('priority','One heavy swing: step aside, punish recovery',g('brute',1,'anchor',{lesson:'brute'})),cross(1),swarm(2)],
  [b('interception','One revealed lunge: sidestep, then punish',g('stalker',1,'flanker',{lesson:'stalker'}),g('brute',1,'anchor')),swarm(3),cross(1)],
  [pincer(2),priority(1),flank(1)],

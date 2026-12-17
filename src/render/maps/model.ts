@@ -1,0 +1,74 @@
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {litByMap} from './light';
+
+/** How strongly lamps and life lights outshine a lit surface, so they bloom. */
+const GLOW=1.5;
+
+function prepare(material:T.Material){
+ if(!(material instanceof T.MeshStandardMaterial))return material;
+ if(material.name==='glow'){
+  const glow=new T.MeshBasicMaterial({name:'glow',vertexColors:true});
+  glow.color.setScalar(GLOW);
+  material.dispose();
+  return glow;
+ }
+ if(material.name==='glass'){
+  material.transparent=true;material.depthWrite=false;
+ }
+ return litByMap(material);
+}
+
+/** Let the glowing parts of one named group outshine the rest, such as the one lamp that marks the way. */
+export function shine(model:T.Object3D,name:string,strength:number){
+ model.getObjectByName(name)?.traverse(object=>{
+  if(object instanceof T.Mesh&&(object.material as T.Material).name==='glow'){
+   const bright=(object.material as T.MeshBasicMaterial).clone();
+   bright.color.setScalar(GLOW*strength);object.material=bright;
+  }
+ });
+}
+
+/** Multiplies the color of one copy of a repeated object. Copies are named `<object>.<number>`. */
+export type TintCopy=(name:string,position:T.Vector3,color:T.Color)=>void;
+
+/**
+ * Load `public/assets/maps/<id>.glb` as a group of named objects.
+ * Objects that share one mesh in the file are drawn together as instances.
+ * `tint` can shade each copy by where it stands; lamps and glass keep their color.
+ */
+export async function loadMapModel(id:string,tint?:TintCopy):Promise<T.Group>{
+ const url=`${import.meta.env.BASE_URL}assets/maps/${id}.glb`;
+ const {scene}=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url);
+ scene.updateMatrixWorld(true);
+ const materials=new Map<T.Material,T.Material>(),copies=new Map<T.BufferGeometry,T.Mesh[]>();
+ scene.traverse(object=>{
+  if(!(object instanceof T.Mesh))return;
+  const source=object.material as T.Material;
+  if(!materials.has(source))materials.set(source,prepare(source));
+  object.material=materials.get(source)!;
+  object.castShadow=source.name!=='glass'&&source.name!=='glow';
+  object.receiveShadow=true;
+  copies.set(object.geometry,[...copies.get(object.geometry)??[],object]);
+ });
+ for(const [geometry,meshes] of copies){
+  if(meshes.length===1)continue;
+  const batch=new T.InstancedMesh(geometry,meshes[0].material,meshes.length);
+  batch.name=meshes[0].name;
+  batch.castShadow=meshes[0].castShadow;batch.receiveShadow=true;
+  const lit=batch.castShadow&&tint,position=new T.Vector3(),color=new T.Color();
+  meshes.forEach((mesh,index)=>{
+   batch.setMatrixAt(index,mesh.matrixWorld);
+   if(lit){
+    tint(mesh.parent?.name||mesh.name,position.setFromMatrixPosition(mesh.matrixWorld),color.setScalar(1));
+    batch.setColorAt(index,color);
+   }
+  });
+  meshes.forEach(mesh=>mesh.removeFromParent());
+  batch.computeBoundingSphere();
+  scene.add(batch);
+ }
+ scene.name='map-model-'+id;
+ return scene;
+}

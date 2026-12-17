@@ -22,7 +22,7 @@ import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
 const UNIT=32;
 const ROOM_IDEAS:Readonly<Record<string,string>>={
- 'awakening-bay':'emergency-wake-manifold','passenger-vault':'occupied-life-support-chain',
+ 'passenger-vault':'occupied-life-support-chain',
  'residential-gallery':'packed-arrival-belongings','communal-atrium':'last-living-garden',
  'crew-checkpoint':'spent-defense-line','armory':'secured-issue-inventory',
  'freight-hold':'colony-supply-manifests','breached-loading-bay':'boarding-scar-veins',
@@ -88,7 +88,7 @@ function insideSolid(x:number,z:number,polygon:readonly {x:number;y:number}[]):b
 /** Authored solids are polygons. Only fully-contained roof tiles may carry raised detail. */
 export function equipmentReservations(template:RoomTemplate,templateId:string):Array<{x:number;y:number;width:number;height:number}> {
   const reservations=[...template.obstacles];
-  if(templateId==='passenger-vault'||templateId==='awakening-bay')return reservations;
+  if(templateId==='passenger-vault')return reservations;
   const polygons=(template.voids??[]).filter((_,i)=>templateId!=='communal-atrium'||COMMUNAL_ATRIUM_BLOCKOUT[i]?.kind==='table');
   for(const polygon of polygons){
     const left=Math.min(...polygon.map(p=>p.x)),right=Math.max(...polygon.map(p=>p.x));

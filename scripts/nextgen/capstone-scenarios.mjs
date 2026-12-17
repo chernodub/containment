@@ -28,11 +28,11 @@ async function stageCapstone([id,source,slots,boons]){
  await d.gotoRoom('awakening-bay',{seed:1729,carryBuild:true});
  d.invulnerable(true);g.enemies.reset();
  const wall=['brittle-impact','meteor-slam','ground-fault','demolition-protocol'].includes(id);
- let x=320,y=440,angle=-Math.PI/2,positions=[[320,345],[389,327],[251,327]];
- if(id==='avalanche'||id==='short-circuit')positions=[[320,345],[320,275],[275,290]];
+ let x=1060,y=800,angle=-Math.PI/2,positions=[[1060,705],[1129,687],[991,687]];
+ if(id==='avalanche'||id==='short-circuit')positions=[[1060,705],[1060,635],[1015,650]];
  if(wall){
   let lane;
-  for(let py=200;py<=680&&!lane;py+=20)for(let px=180;px<=940&&!lane;px+=20)for(const a of [-Math.PI/2,0,Math.PI,Math.PI/2]){
+  for(let py=200;py<=1000&&!lane;py+=20)for(let px=180;px<=1200&&!lane;px+=20)for(const a of [-Math.PI/2,0,Math.PI,Math.PI/2]){
    const point=(r,s=0)=>[px+Math.cos(a)*r-Math.sin(a)*s,py+Math.sin(a)*r+Math.cos(a)*s];
    const pack=[point(100),point(95,75),point(95,-75)];
    if(d.canStand(px,py,28)&&pack.every(([tx,ty])=>d.canStand(tx,ty,33)&&d.clearShot(tx,ty,{x:px,y:py}))&&!d.canStand(...point(135),33)){lane={px,py,a,pack};break;}

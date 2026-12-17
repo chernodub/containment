@@ -6,7 +6,6 @@ import {shipInteriorFurnishings} from '../../game/roguelike/shipInteriorFurnishi
 // worn edge and the small hardware repeated along the adjacent service bay.
 type Surface=readonly [bearing:number,width:number,tread:string,trail:string,contents:string];
 const surfaces:Record<string,Surface>={
- 'awakening-bay':[.1,102,'M0 -30h44v60H0 M7 -24v48','M-297 114Q-182 109 -137 51T-59 -8','M-4 0l3 -9 9 2 -1 5Z'],
  'passenger-vault':[-.45,124,'M0 -38h49v76H0 M5 -26h38','M-152 202Q-117 130 -84 96T35 14','M-4 -8q9 -1 9 8l-4 9 -6 -2Z'],
  'residential-gallery':[0,96,'M0 -29h66v58H0Z M8 -19l13 19 -13 19 M31 -19l13 19 -13 19','M-273 81Q-175 104 -112 64T47 12','M-6 0q4 -8 12 -4l-7 10Z'],
  'communal-atrium':[.17,118,'M0 0q12 -16 24 0t24 0 M12 -9q-6 -20 -16 -18q0 15 16 18 M32 8q6 15 18 14q-3 -12 -18 -14','M-228 -119Q-136 -111 -84 -42T37 45','M-8 0Q1 -10 10 -2Q5 6 -8 0Z'],

@@ -1,6 +1,6 @@
 import type { Point, Rect } from '../roguelike/types';
 import { segmentIntersectsRect } from '../input/aimAssist';
-import { canOccupyExpedition, hasClearExpeditionShot, type ExpeditionGeometry } from '../world/expeditionGeometry';
+import { airspace, canOccupyExpedition, hasClearExpeditionShot, type ExpeditionGeometry } from '../world/expeditionGeometry';
 
 export type CoverLesson = { cover: Rect; solids: readonly Rect[]; shooter: Point; pickup: Point; learned: boolean };
 
@@ -11,7 +11,7 @@ export function stageCoverLesson(geometry: ExpeditionGeometry, covers: readonly 
     const solids = geometry.blockers.filter(rect => !geometry.boundaryWalls.includes(rect)
       && rect.x < cover.x+cover.width && rect.x+rect.width > cover.x
       && rect.y < cover.y+cover.height && rect.y+rect.height > cover.y);
-    const clear = {...geometry, blockers: geometry.blockers.filter(rect => !solids.includes(rect))};
+    const clear = {...airspace(geometry), blockers: geometry.blockers.filter(rect => !solids.includes(rect))};
     for (const [u,v] of [[.5,.5],[.75,.5],[.25,.5],[.5,.75],[.5,.25],[.75,.75],[.75,.25],[.25,.75],[.25,.25]]) {
       const center = {x:cover.x+cover.width*u,y:cover.y+cover.height*v};
       const bearing = Math.atan2(center.y-origin.y,center.x-origin.x);

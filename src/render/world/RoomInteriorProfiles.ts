@@ -21,7 +21,6 @@ export const INTERIOR_WALL_FINISHES: Record<string, readonly [
     number,
     number
 ]> = {
-    'awakening-bay': [0xd8d7bd, 0xe2e4ce],
     'passenger-vault': [0xcad9cd, 0xd8e4d7],
     'residential-gallery': [0xaebfb0, 0xc9d7c5],
     'communal-atrium': [0x2f5148, 0x9fbba5],

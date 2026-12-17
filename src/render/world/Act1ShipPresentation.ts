@@ -6,7 +6,7 @@ type Plan=Pick<RoomTemplate,'width'|'height'|'boundary'|'voids'|'obstacles'>;
 /** Hull-backed cryo distribution and galley cupboards. Exact live reservations,
  * sealed waist-height casings; no scenery boxes in circulation. */
 export function act1ShipPresentation(id:string,t:Plan):T.Group|null {
- if(!['awakening-bay','passenger-vault','communal-atrium'].includes(id)||(t.boundary?.length??0)<=8)return null;
+ if(!['passenger-vault','communal-atrium'].includes(id)||(t.boundary?.length??0)<=8)return null;
  const root=new T.Group();root.name='l8-act1-presentation';
  const obstaclesGroup=markKitFallback(new T.Group());obstaclesGroup.name='act1-obstacle-fallbacks';root.add(obstaclesGroup);
  const mat=(name:string,color:number,metalness=.4)=>{const m=new T.MeshStandardMaterial({name,color,metalness,roughness:.84});m.userData.actorMaterial=true;return m;};
@@ -35,8 +35,7 @@ export function act1ShipPresentation(id:string,t:Plan):T.Group|null {
   box(x,z,1.6,.15,.12,recess,1.24,angle);box(x,z,1.4,.165,.038,lamp,1.24,angle);
   fixtures.push({x,y:1.3,z,color,nativeColor:true,poolStyle:1,poolAngle:angle,poolWidth:.45,poolDepth:7,gain});
  };
- if(id==='awakening-bay'){source(640/32,240/32,0,0x8dbdc8,1);source(80/32,780/32,-Math.PI/2,0xc6aa86,.3);}
- else if(id==='passenger-vault'){source(420/32,360/32,0,0x97c8ce,.9);source(780/32,620/32,Math.PI,0x87abae,.35);}
+ if(id==='passenger-vault'){source(420/32,360/32,0,0x97c8ce,.9);source(780/32,620/32,Math.PI,0x87abae,.35);}
  else {source(340/32,170/32,0,0xe4b787,1);source(760/32,180/32,-Math.PI/2,0xa9c4bc,.4);source(1248/32,280/32,0,0xdd8d5f,.25);}
  for(const [m,parts]of bins){const g=mergeGeometries(parts,false)!;parts.forEach(p=>p.dispose());const mesh=new T.Mesh(g,m);mesh.userData.bakedEnvironment=true;mesh.castShadow=mesh.receiveShadow=true;root.add(mesh);}
  for(const [m,parts]of obstacleBins){const g=mergeGeometries(parts,false)!;parts.forEach(p=>p.dispose());const mesh=new T.Mesh(g,m);mesh.userData.bakedEnvironment=true;mesh.castShadow=mesh.receiveShadow=true;obstaclesGroup.add(mesh);}

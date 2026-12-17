@@ -153,9 +153,6 @@ function scanField(c:Pen,x:number,y:number,span:number){
 export function paintDeckAftermath(c:Pen,id:string){
   c.save();c.setLineDash([]);
   switch(id){
-    case 'awakening-bay':
-      frost(c,182,444,.02);frost(c,530,539,4.76);frost(c,690,539,3.8);
-      frost(c,591,346,1.56);frost(c,1108,666,.1);break;
     case 'passenger-vault':
       frost(c,436,335,1.6);frost(c,506,552,4.6);frost(c,740,346,1.56);
       frost(c,355,838,1.65);frost(c,391,838,1.36);frost(c,864,838,1.74);break;

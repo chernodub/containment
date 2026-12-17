@@ -1,27 +1,8 @@
-import {AWAKENING_TOPOLOGY,PASSENGER_BLOCKOUT,COMMUNAL_ATRIUM_BLOCKOUT,TRANSFER_BERTH,MEDICAL_LOG} from './authoredRoomTopologies';
+import {PASSENGER_BLOCKOUT,COMMUNAL_ATRIUM_BLOCKOUT,TRANSFER_BERTH,MEDICAL_LOG} from './authoredRoomTopologies';
 import {defineShipRoom,point as p,polygon as poly,rectangles,spaceBox as space,opening as gate,breachFeature as feature,type ShipPlan} from './shipArchitecturePlan';
 import type {StoryTemplateId} from './storyRooms';
 /** Canonical cryogenic and communal spaces. */
-export const SHIP_ACT1_PLANS:Readonly<Pick<Record<StoryTemplateId,ShipPlan>,'awakening-bay'|'passenger-vault'|'communal-atrium'>>=Object.freeze({
- 'awakening-bay':{
-  topology:AWAKENING_TOPOLOGY,
-  arena:p(1000,440),bays:[{space:'Recovery bay',from:p(0,600),to:p(0,880)},{space:'Observation floor',from:p(1160,80),to:p(1160,548)}],
-  spaces:[
-   space('Release gallery',0,140,440,520,300,440),space('Pod aisle',440,350,400,180,640,440),
-   space('Observation floor',872,140,228,510,1000,440),space('Transfer slip',536,530,144,120),
-   space('South service gallery',290,650,750,202,640,740),space('Recovery bay',0,660,290,396,80,720),
-   space('Trolley bypass',1100,510,260,506,1220,736),space('Treatment bay',290,882,810,222,620,976),
-  ],
-  openings:[
-   gate('Release gallery','Pod aisle',440,386,440,530),gate('Pod aisle','Observation floor',840,350,840,530),
-   gate('Observation floor','South service gallery',884,650,1040,650),
-   gate('Pod aisle','Transfer slip',536,530,680,530),gate('Transfer slip','South service gallery',536,650,680,650),
-   gate('South service gallery','Recovery bay',290,760,290,920),gate('Recovery bay','Release gallery',0,660,160,660),
-   gate('Observation floor','Trolley bypass',1090,510,1090,650),gate('Trolley bypass','South service gallery',1100,758,1100,918),
-   gate('South service gallery','Treatment bay',310,870,490,870),gate('South service gallery','Treatment bay',730,870,1010,870),
-  ],
-  breachFeatures:[feature('Release gallery pod vent',440,240),feature('Observation supply vent',900,140),feature('Recovery service vent',290,700),feature('Trolley bypass vent',1360,852)],
- },
+export const SHIP_ACT1_PLANS:Readonly<Pick<Record<StoryTemplateId,ShipPlan>,'passenger-vault'|'communal-atrium'>>=Object.freeze({
  'passenger-vault':{
   topology:defineShipRoom({width:1200,height:1080,
    // A service passage behind the south manifold reconnects the outer turns.

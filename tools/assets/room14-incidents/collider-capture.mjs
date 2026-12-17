@@ -39,7 +39,6 @@ const views={
   'containment-annulus': [563, 628, 546, 513],
   'manual-control-chamber': [596, 620, 596, 390],
   'overload-floor': [485, 522, 485, 477],
-  'awakening-bay': [640, 445, 635, 269],
 };
 SCENARIOS.push({id:'incident-facing',rooms:true,state:'playing',nativePointerHover:'#pause',setup:new Function('room',`return (async()=>{
  const d=window.__containmentDebug,g=d.game;

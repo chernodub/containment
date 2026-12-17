@@ -164,13 +164,6 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
     wall:{value:.66,saturation:.74},floorSaturation:.66,tint:0xf3ccaa,
     fixtures:.22,practicals:.54,ambient:.50,marineGlow:1,exit:.95,
   }),
-  'awakening-bay': profile({
-    landmark:{at:[497,353],color:0x99ddf2,radius:10,body:.48,spill:.040,height:1.9},
-    fixturesAt:[[440,240],[640,440],[640,800]],
-    floor:{lit:.50,unlit:.26,edge:.14}, perimeter:{inner:3.8,outer:9,value:.40,lane:.7},
-    wall:{value:.64,saturation:.72}, floorSaturation:.64,tint:0xcceaf2,
-    fixtures:.22,practicals:.50,ambient:.50,marineGlow:1,exit:.9,
-  }),
   // Palest room: cold inspection pools on the portal; cage recesses remain moody yet legible.
   'crew-checkpoint': profile({
     landmark:{at:[681,356],color:0xbddfff,radius:6,body:.40,spill:.025,keyGain:.88,height:2.9},

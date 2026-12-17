@@ -1,4 +1,3 @@
-import {CRYO_BANKS} from '../../game/roguelike/authoredRoomTopologies';
 import {paintDeckAftermath} from './DeckAftermath';
 import {ROOM_STORY_ROUTE, type StoryTemplateId} from '../../game/roguelike/storyRooms';
 import type {RoomTemplate} from '../../game/roguelike/types';
@@ -13,12 +12,7 @@ type Scheme = {
   legend:string; at:[number,number]; ink:string; lamp:string;
   runs:string[]; dial?:[number,number,number];
 };
-const plans:Record<StoryTemplateId,Scheme>={
-  'awakening-bay':{legend:'THAW',at:[350,316],ink:'#65cbda',lamp:'#60f8ff',
-    runs:['M204 478H565L608 521V691L660 743H940L984 699V536L1042 478H1120','M565 478H1042',
-      'M608 691L556 743H456L394 805V908L454 968H784L844 908V793L894 743',
-      'M984 556L1028 600H1168L1212 644V762L1156 818H908L844 882'],
-    dial:[224,440,107]},
+const plans:Partial<Record<StoryTemplateId,Scheme>>={
   'passenger-vault':{legend:'STASIS',at:[215,341],ink:'#69cbb9',lamp:'#83fff0',
     runs:['M54 396H920L962 438H1140','M253 396V644L305 696H932L962 666V438','M600 252V696',
       'M253 644L172 725V876L242 946H874L962 858V666']},
@@ -136,11 +130,6 @@ function serviceMarks(c:Pen,id:string,ink:string,lamp:string){
   c.font='600 17px "Barlow Condensed",sans-serif';
   c.textAlign='left';c.textBaseline='middle';
   switch(id){
-    case 'awakening-bay':
-      castLight(c,1136,679,106,82,lamp,.24);
-      stroke(c,new Path2D('M1118 699h19l5 -7 6 14 7 -22 5 15h29'),ink,3,.68);
-      c.fillText('RECOVERY',1118,719,71);
-      break;
     case 'passenger-vault':
       castLight(c,787,878,162,100,lamp,.3);
       c.globalAlpha=.72;
@@ -295,11 +284,7 @@ export function paintDeckIdentity(c:Pen,t:RoomTemplate){
   }
   castLight(c,t.spawn.x-50,t.spawn.y,148,91,lamp,.37);
   castLight(c,t.exit.x+24,t.exit.y,135,90,lamp,.32);
-  if(t.id==='awakening-bay'){
-    for(const bank of CRYO_BANKS)for(const {x,y} of bank.slots){
-      castLight(c,x,y<t.spawn.y?356:520,67,86,lamp,.42);
-    }
-  }else if(t.id==='passenger-vault'){
+  if(t.id==='passenger-vault'){
     for(const z of [356,520])for(const x of [370,465,730,832])castLight(c,x,z,67,86,lamp,.42);
   }
   if(dial&&(t.id==='overload-floor'||t.id==='containment-annulus')){

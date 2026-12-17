@@ -1,7 +1,7 @@
 import {FacilityNavigation} from '../world/FacilityNavigation';
 import {STANDARD_ENEMY_IDS,enemyBodyRadius} from '../enemies/catalog';
 import {guardianRadius} from '../enemies/bossDefinitions';
-import {ingressCandidate,canOccupyExpedition,hasClearExpeditionShot,type ExpeditionGeometry} from '../world/expeditionGeometry';
+import {hatchLanding,ingressCandidate,canOccupyExpedition,hasClearExpeditionShot,type ExpeditionGeometry} from '../world/expeditionGeometry';
 import type {Point} from './types';
 import {BROOD_HATCH_MS,type ShipCondition} from './shipConditions';
 
@@ -46,9 +46,9 @@ export class RoomConditionRuntime {
         const nav=new FacilityNavigation(geometry,radius);
         nav.prepare(spawn,1);
         const hatch=[...nearby].reverse().find(breach=>{
-          const x=breach.x+(breach.facing==='east'?56:-56);
+          const landing=hatchLanding(breach);
           for(let i=0;i<25;i++){
-            const p=ingressCandidate(x,breach.y,i);
+            const p=ingressCandidate(landing.x,landing.y,i);
             if(canOccupyExpedition(geometry,p,radius)&&nav.reachable(p,radius))return true;
           }
           return false;

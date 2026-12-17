@@ -174,10 +174,3 @@ export class RoomModelCache {
     this.entries.clear();
   }
 }
-
-const base = import.meta.env.BASE_URL;
-export const roomModelCache = new RoomModelCache([
-  {url:base + 'assets/benchmark/sealed-cryo.glb', maxBytes:1100000, label:'chamber'},
-  {url:base + 'assets/awakening/released-berth/released-berth.glb', maxBytes:800000, label:'released berth'},
-  {url:base + 'assets/awakening/recovery-kit/room-kit.glb', maxBytes:1800000, label:'recovery kit'},
-]);

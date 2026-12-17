@@ -12,16 +12,16 @@ async function stageAbility({ rig, slot, id, nativeInput = false, kit13 = false,
   const d = window.__containmentDebug, g = d.game;
   await d.gotoRoom('awakening-bay',{rig,seed:1729});
   g.skipStory(); d.invulnerable(true); g.enemies.reset();
-  Object.assign(g.player, { x: 320, y: 440, angle: -Math.PI / 2, vx: 0, vy: 0 });
+  Object.assign(g.player, { x: 1060, y: 800, angle: -Math.PI / 2, vx: 0, vy: 0 });
   d.setInput({ x: 0, y: 0, fire: false, angle: -Math.PI / 2, autoAim: false });
   d.step(3800); // Settle the native camera and expire draft/checkpoint toasts before staging targets.
   g.enemies.reset(); d.refresh(); // Retire rendered actors before reset IDs are reused.
   // Bulwark erupts under enemies in its path, so its pack stands on the barricade line (70 ahead of the marine).
-  const positions = kit13 && id === 'ram' ? [[374, 424]] : id === 'bulwark' ? [[320, 364], [384, 368], [256, 368]] : [[320, 280], [350, 260], [290, 230]];
+  const positions = kit13 && id === 'ram' ? [[1114, 784]] : id === 'bulwark' ? [[1060, 724], [1124, 728], [996, 728]] : [[1060, 640], [1090, 620], [1030, 590]];
   for (const [x, y] of positions) {
     if (!d.canStand(x, y, 28) || !d.clearShot(x, y) || !d.spawn('brute', x, y)) throw Error(`Illegal ability target ${x},${y}`);
   }
-  g.setAimPoint({ x: 320, y: 220 });
+  g.setAimPoint({ x: 1060, y: 580 });
   if (nativeInput) { d.fillOverdrive(); d.refresh(); return; }
   if (kit13 && id === 'flashfire') {
     for (const enemy of g.targets()) g.mutations.applyAbilityStatus(enemy, 'burn', 1);

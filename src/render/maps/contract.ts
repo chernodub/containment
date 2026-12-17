@@ -1,0 +1,51 @@
+import type * as T from 'three';
+import type {MapPlan} from '../../game/maps/contract';
+
+/**
+ * One of at most four fixed lamps. They light the map and the actors near them.
+ * `power` is in candela; Low quality keeps the first two.
+ */
+export type MapLamp=Readonly<{x:number;y:number;z:number;color:number;power:number;distance:number}>;
+
+/** A light from far away. `from` is where it stands, in metres from the middle of the map. */
+type MapSun=Readonly<{color:number;intensity:number;from:readonly [x:number,y:number,z:number]}>;
+
+/**
+ * Soft light from above on a rectangle of deck and what stands there, in metres from its middle.
+ * It fades out over `soft` metres. It costs next to nothing on every quality level, but does not reach characters.
+ */
+export type MapWash=Readonly<{x:number;z:number;width:number;depth:number;soft:number;color:number;strength:number}>;
+
+/** The light every surface gets besides the lamps. Only `key` casts shadows, and only from the map itself. */
+export type MapLight=Readonly<{
+ ambient:Readonly<{sky:number;ground:number;intensity:number}>;
+ key:MapSun;fill:MapSun;rim:MapSun;
+ /** 0 to 1: how much of the key reaches characters where the deck lies in shadow, so a fight stays readable. */
+ actors:number;
+ /** Color of the dark beyond the walls. */
+ outside:number;
+ /** At most two, for places that must be found at a glance and have no lamp to spare. */
+ washes?:readonly MapWash[];
+}>;
+
+export type MapFrame=Readonly<{
+ time:number;dt:number;exitOpen:boolean;reducedMotion:boolean;
+ /** Where creatures are about to climb in, in game units. */
+ incoming:readonly Readonly<{x:number;y:number}>[];
+}>;
+
+/**
+ * Everything a rebuilt map draws. It replaces the shared room shell, dressing,
+ * markings and practicals, so nothing appears here that the map did not place.
+ */
+export type MapScene=Readonly<{
+ root:T.Group;
+ light:MapLight;
+ lamps:readonly MapLamp[];
+ state:string;
+ /** Resolves when every model and texture is in the scene. */
+ ready:Promise<void>;
+ update(frame:MapFrame):void;
+ dispose():void;
+}>;
+export type MapBuilder=(plan:MapPlan)=>MapScene;

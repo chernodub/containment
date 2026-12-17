@@ -2,8 +2,7 @@
 // aim are metres relative to that mark, as used by the cinematic camera.
 const piece=(pack,name,x,z,aim=0,scale=1)=>({kind:'room-piece',pack,name,x,z,aim,scale,shadow:0});
 const rooms={
-  'awakening-bay':{at:[636,298],eye:[-5.8,2.75,7.3],aim:[-.75,.97,.45],key:0xc2dcf1,
-    subjects:[piece('p11-room14','escaped-gurney',-2.6,2.8,-.25,1.08)]},
+  'awakening-bay':{at:[530,490],eye:[-4.7,3.5,7.9],aim:[.35,.75,-.2],key:0xc2dcf1,jamb:false,lamp:false},
   'passenger-vault':{at:[420,300],eye:[-5.8,3.65,-4.7],aim:[.24,.82,.2],side:1,lamp:false,key:0xc0dce8},
   'residential-gallery':{at:[683,266],eye:[.05,1.65,5.4],aim:[.50,1.32,0],side:1,jamb:false,key:0xffc182},
   'communal-atrium':{at:[595,355],eye:[-4.2,2.6,8.35],aim:[-.4,1.42,-.18],key:0xffe6a8,jamb:false},
@@ -78,7 +77,7 @@ const offers={
     subjects:[supply('health',-.58,0,-.25),{...supply('grenade',.51,.18,-.21,1.08),finish:{singleGrenade:true}}]},
   armor:{room:'armory',at:[545,605],eye:[-1.2,2.47,3.18],aim:[-.1,1.17,0],key:0xd9e4f0,
     subjects:[supply('armor',-.43,0,.4,1.2),supply('grenade',.70,.04,-.43,.88)]},
-  medicine:{room:'awakening-bay',at:[380,560],eye:[1.45,2.52,2.8],aim:[-.1,1.38,0],key:0xc2f4dc,
+  medicine:{room:'awakening-bay',at:[1010,170],eye:[1.45,2.52,2.8],aim:[-.1,1.38,0],key:0xc2f4dc,
     subjects:[{...supply('health',.02,0,-.25,1.06),finish:{statusColor:0x6bbd92}}]},
   capacitor:{room:'relay-racks',at:[546,440],eye:[-1.38,1.75,2.45],aim:[-.12,1.24,0],key:0x9fe5ff,
     subjects:[{...supply('overdrive',.04,0,.29,1.14),finish:{statusColor:0x39c2d6,cellSocket:true}}]},

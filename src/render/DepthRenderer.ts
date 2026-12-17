@@ -14,7 +14,7 @@ import {ARENA_APERTURE} from './lighting/RoomValueStandard';
 import {rigAccent} from './ActorIdentity';
 import {FloorChoiceMarkers,type StoryHoldGrace} from './markers/FloorChoiceMarkers';
 import { PincerPresentation } from './world/PincerPresentation';
-import {setRoomBlackout,setSurfacePaintDiagnostic} from './lighting/LocalLightShading';
+import {setRoomBlackout,setRoomKeyFloor,setSurfacePaintDiagnostic} from './lighting/LocalLightShading';
 import {ShipConditionVisuals} from './vfx/ShipConditionVisuals';
 import {CONDITION_LIGHT_RADIUS} from '../game/roguelike/shipConditions';
 import {showIncidentColliders} from './world/IncidentColliderDebug';
@@ -35,6 +35,7 @@ import {setCeilingQuality} from './world/E10CeilingServices';
 import {InfiniteWorld} from './world/InfiniteWorld';
 import {attachOriginalRoomInteriors} from './world/OriginalRoomInteriors';
 import {INTERIOR_ROOMS} from './world/RoomInteriors';
+import {buildMapScene} from './maps';
 import {buildRoomInteriors} from './world/RoomInteriors';
 import {PresentationHold} from './motion/PresentationHold'; // M10 bounded presentation clock
 import {Tumble} from './motion/Tumble';
@@ -76,9 +77,6 @@ import {clearInteriorCutaways,updateOriginalInteriorCutaways} from './world/Orig
 import {PlayerBeacon} from './vfx/PlayerBeacon';
 import {communalAtrium} from './CommunalAtrium';
 import {attachCommunalGarden} from './CommunalGarden';
-import {attachSealedBank} from './SealedChamberBank';
-import {attachRecoveryKit} from './RecoveryKit';
-import {attachReleasedBerth} from './ReleasedBerth';
 import {SceneLighting,ContactShadows} from './SceneLighting';
 import {authoredRoom} from './AuthoredRooms';
 import {ActorPool} from './ActorPool';
@@ -327,7 +325,7 @@ export class DepthRenderer {
  private applyQuality(){
   this.bodyImpacts.low=this.tier==='low';this.bodyImpacts.reduced=!!this.motionQuery?.matches;
   this.remains.motion=this.motionQuery?.matches?0:Math.min(this.options.screenShake,this.options.flashIntensity);
-  if(this.tier==='low')this.reflection?.releasePrograms();this.pickupInstances?.setLow(this.tier==='low');this.renderer.shadowMap.enabled=this.tier!=='low'&&this.options.shadows!=='off';this.shadowsDirty=true;if(this.muzzle)this.muzzle.visible=this.options.dynamicLights;this.lighting?.setQuality(this.tier,this.options.dynamicLights,this.options.atmosphere,this.options.flashIntensity*(this.motionQuery?.matches?.5:1),this.options.shadows,this.graphicsAblation==='halfLightPool');this.post?.setOptions(this.motionQuery?.matches?{...this.options,distortion:false,lensEffects:false}:this.options,this.tier);this.effects?.setOptions({...this.options,tier:this.tier,reducedMotion:!!this.motionQuery?.matches});this.interimAbilities?.setOptions?.(this.options,this.tier,!!this.motionQuery?.matches);this.afflictions?.setOptions({...this.options,tier:this.tier,reducedMotion:!!this.motionQuery?.matches});this.atmosphere?.setOptions(this.graphicsAblation==='atmosphereLayers'?{atmosphere:false}:this.options,this.tier,!!this.motionQuery?.matches);this.backdrop?.setQuality(this.tier);this.player?.setFlashIntensity?.(this.options.flashIntensity);for(const actor of this.actors?.values()??[])actor.setFlashIntensity?.(this.options.flashIntensity);this.queen?.setFlashIntensity?.(this.options.flashIntensity);for(const corpse of this.corpses??[])corpse.model.setFlashIntensity?.(this.options.flashIntensity);setCeilingQuality(this.world,this.tier==='high');setOriginalShipKitQuality(this.world,this.tier==='high');setEnvironmentalStoryOptions(this.world,this.tier==='high'&&this.options.atmosphere);this.resize();}
+  if(this.tier==='low')this.reflection?.releasePrograms();this.pickupInstances?.setLow(this.tier==='low');this.shadowsDirty=true;if(this.muzzle)this.muzzle.visible=this.options.dynamicLights;this.lighting?.setQuality(this.tier,this.options.dynamicLights,this.options.atmosphere,this.options.flashIntensity*(this.motionQuery?.matches?.5:1),this.options.shadows,this.graphicsAblation==='halfLightPool');this.renderer.shadowMap.enabled=!!this.lighting?.shadowed;this.post?.setOptions(this.motionQuery?.matches?{...this.options,distortion:false,lensEffects:false}:this.options,this.tier);this.effects?.setOptions({...this.options,tier:this.tier,reducedMotion:!!this.motionQuery?.matches});this.interimAbilities?.setOptions?.(this.options,this.tier,!!this.motionQuery?.matches);this.afflictions?.setOptions({...this.options,tier:this.tier,reducedMotion:!!this.motionQuery?.matches});this.atmosphere?.setOptions(this.graphicsAblation==='atmosphereLayers'?{atmosphere:false}:this.options,this.tier,!!this.motionQuery?.matches);this.backdrop?.setQuality(this.tier);this.player?.setFlashIntensity?.(this.options.flashIntensity);for(const actor of this.actors?.values()??[])actor.setFlashIntensity?.(this.options.flashIntensity);this.queen?.setFlashIntensity?.(this.options.flashIntensity);for(const corpse of this.corpses??[])corpse.model.setFlashIntensity?.(this.options.flashIntensity);setCeilingQuality(this.world,this.tier==='high');setOriginalShipKitQuality(this.world,this.tier==='high');setEnvironmentalStoryOptions(this.world,this.tier==='high'&&this.options.atmosphere);this.resize();}
  // The compositor retains the last presented canvas while a modal is open.
  // A resize (including quality/recovery), late asset or new effect needs a fresh draw.
  private frameRevision=0;
@@ -665,13 +663,14 @@ export class DepthRenderer {
   }
   if(this.colliderDebug)showIncidentColliders(this.world,true);
   const lightingStarted=performance.now();
-  const pools=deckLightSources(t).filter(p=>p.z>=1).map(p=>({x:p.x,z:p.y}));
-  this.lighting.loadRoom(this.world,w,h,environment,node.templateId,pools);
-  ARENA_APERTURE.value.fromArray(arenaAperture(node.templateId));setRoomValueField(pools.length?pools:[{x:w/2,z:h/2}],t.exit.x/UNIT,t.exit.y/UNIT,roomValueProfile(node.templateId));
-  this.floorMaterial.userData.roomBaseColor=(this.floorMaterial.userData.roomBaseColor??new T.Color()).copy(this.floorMaterial.color);applyRoomMood(this.world,environment,node.templateId,this.lighting.practicalShapes);timing.phases.lightingSetup=performance.now()-lightingStarted;
+  const map=this.room.map;
+  const pools=map?.lamps??deckLightSources(t).filter(p=>p.z>=1).map(p=>({x:p.x,z:p.y}));
+  this.lighting.loadRoom(this.world,w,h,environment,node.templateId,pools);setRoomKeyFloor(map?.light.actors??0);this.renderer.shadowMap.enabled=this.lighting.shadowed;
+  ARENA_APERTURE.value.fromArray(arenaAperture(node.templateId));setRoomValueField(pools.length?pools:[{x:w/2,z:h/2}],t.exit.x/UNIT,t.exit.y/UNIT,map?undefined:roomValueProfile(node.templateId));
+  this.floorMaterial.userData.roomBaseColor=(this.floorMaterial.userData.roomBaseColor??new T.Color()).copy(this.floorMaterial.color);if(!map)applyRoomMood(this.world,environment,node.templateId,this.lighting.practicalShapes);timing.phases.lightingSetup=performance.now()-lightingStarted;
   const leaks=this.world.getObjectByName('g2-world-dressing')?.userData.leakPositions??[];this.world.traverse(object=>{if(object instanceof T.Mesh)for(const material of Array.isArray(object.material)?object.material:[object.material])if(material instanceof T.MeshStandardMaterial)setFloorLeaks(material,leaks);});
-  const mood=getEnvironmentMood(environment);this.scene.fog=new T.FogExp2(mood.fog.color,mood.fog.density*.25);this.scene.background=new T.Color(mood.fog.color).multiplyScalar(.24);this.scene.environmentIntensity=mood.reflectionIntensity;this.post?.setMood(mood);this.atmosphere?.loadRoom(environment,w,h,this.lighting.fixtures);this.backdrop?.loadRoom(this.world,w,h,environment);this.arena?.loadRoom(node.templateId,w,h);this.post?.distortion.clear();this.heatClock=0;
-  if(!cached&&(node.arena||KIT_STANDARD_ROOMS.has(node.templateId))){
+  const mood=getEnvironmentMood(environment);this.scene.fog=new T.FogExp2(mood.fog.color,mood.fog.density*.25);this.scene.background=map?new T.Color(map.light.outside):new T.Color(mood.fog.color).multiplyScalar(.24);this.scene.environmentIntensity=mood.reflectionIntensity;this.post?.setMood(mood);this.atmosphere?.loadRoom(environment,w,h,this.lighting.fixtures);this.backdrop?.loadRoom(this.world,w,h,environment);this.arena?.loadRoom(node.templateId,w,h);this.post?.distortion.clear();this.heatClock=0;
+  if(!cached&&!map&&(node.arena||KIT_STANDARD_ROOMS.has(node.templateId))){
    const original=!!node.arena||INTERIOR_ROOMS.has(node.templateId);
    const kitWorld=this.world,changed=()=>{if(this.world!==kitWorld)return;setCeilingQuality(kitWorld,this.tier==='high');setOriginalShipKitQuality(kitWorld,this.tier==='high');const lightingStarted=performance.now();if(original)this.lighting.loadRoom(kitWorld,w,h,this.roomEnvironment,node.templateId,pools);applyRoomMood(kitWorld,this.roomEnvironment,node.templateId,this.lighting.practicalShapes);timing.phases.lightingSetup+=performance.now()-lightingStarted;};
    const fixtures=this.room.ready();
@@ -691,12 +690,19 @@ export class DepthRenderer {
   timing.materialProfiles=this.materialWarmup.profileCount;
  }
  private buildWorld(node:RunNode,t:RoomTemplate,environment:ShipEnvironment|undefined,act:number,w:number,h:number,atrium:boolean,timing:RoomPreparationTiming){
+  const map=node.arena?undefined:buildMapScene(node.templateId);
+  if(map){
+   this.room.map=map;
+   this.world.userData.lightFixtures=map.lamps.map(({power,...lamp})=>({...lamp,gain:power,nativeColor:true}));
+   this.world.userData.mapLight=map.light;
+   this.world.add(map.root);
+   return;
+  }
   const bespoke=node.arena?null:this.buildRoomArchitecture(node,t);
   // The startup barrier waits for all owners before freezing or probing the graph.
   const staticLoaded=()=>{};
   if(bespoke){if(node.templateId==='service-shaft-landing'){this.appendShaftArchitecture(bespoke);}else this.world.add(bespoke);if(bespoke.userData.templateArchitecture&&node.templateId==='residential-gallery'){const fallback=bespoke.getObjectByName('residential-gallery-equipment-fallback');if(fallback)this.world.add(fallback);}
    if(node.templateId==='passenger-vault')this.room.fixtures.push(attachPassengerVault(bespoke,staticLoaded));
-   if(node.templateId==='awakening-bay')this.room.fixtures.push(attachSealedBank(bespoke,staticLoaded),attachReleasedBerth(bespoke,staticLoaded),attachRecoveryKit(bespoke,staticLoaded));
   }else if(!node.arena){
   // Atrium's straight physical enclosure follows its shared boundary; the
   // template dimensions below remain the unchanged camera/lighting envelope.
@@ -1344,7 +1350,7 @@ export class DepthRenderer {
    this.cameraRig.applyClean(this.camera, this.cameraRig.currentZoom, this.viewHeight);
    this.focus.copy(this.cameraRig.focus);
   }
-  if(this.title)this.title.root.visible=menu;this.world.visible=!menu;if(this.backdrop)this.backdrop.root.visible=!menu;
+  if(this.title)this.title.root.visible=menu;this.world.visible=!menu;if(this.backdrop)this.backdrop.root.visible=!menu&&!this.room.map;
 
   this.effects.beginPriorityActors(this.camera);
   // The shadow projection remains anchored to the room, avoiding subpixel shimmer.
@@ -1503,7 +1509,7 @@ export class DepthRenderer {
 
   updateHotFixtureSurfaces(this.motionQuery?.matches?0:this.time);this.lighting.update(dt);
   if(syncFixtures)this.atmosphere?.syncFixtures(this.lighting.fixtures);
-  this.practicalPools?.update(this.lighting.fixtures,this.tier==='high');
+  this.practicalPools?.update(this.room.map?[]:this.lighting.fixtures,this.tier==='high');
   this.contacts.begin();
   if(!menu)useActorContactShadows(this.player.root);
   if(menu){this.contacts.add(TITLE_STAGE.marine.x,TITLE_STAGE.marine.z,.75);this.contacts.add(TITLE_STAGE.creature.x,TITLE_STAGE.creature.z,1.2);}else{
@@ -1537,7 +1543,7 @@ export class DepthRenderer {
   if(!menu&&!blackout)this.remains.contacts(this.contacts);
   this.contacts.end();
   this.contacts.mesh.visible=this.graphicsAblation!=='contacts';
-  this.atmosphere.update(dt,this.camera);this.backdrop?.update(dt,this.focus);this.arena?.update(dt,this.options.flashIntensity,!!this.motionQuery?.matches);updateExitSignal(this.room.exit,this.time,game.escortExitOpen||game.status==='reward'||game.status==='route',!!this.motionQuery?.matches);if(this.atmosphere?.root)this.atmosphere.root.visible=!menu&&this.tier==='high'&&this.options.atmosphere;
+  this.atmosphere.update(dt,this.camera);this.backdrop?.update(dt,this.focus);this.arena?.update(dt,this.options.flashIntensity,!!this.motionQuery?.matches);const exitOpen=game.escortExitOpen||game.status==='reward'||game.status==='route';updateExitSignal(this.room.exit,this.time,exitOpen,!!this.motionQuery?.matches);this.room.map?.update({time:this.time,dt,exitOpen,reducedMotion:!!this.motionQuery?.matches,incoming:game.incoming});if(this.atmosphere?.root)this.atmosphere.root.visible=!menu&&!this.room.map&&this.tier==='high'&&this.options.atmosphere;
   this.heatClock+=dt;if(this.heatClock>1.5&&this.tier==='high'&&this.options.atmosphere&&this.options.distortion&&!this.motionQuery?.matches){this.heatClock=0;if(this.roomEnvironment==='engineering'||this.roomEnvironment==='reactor'||this.roomEnvironment==='cryogenics'){const fixture=this.lighting.fixtures[0],core=game.node.templateId==='overload-floor'?this.lighting.staging:null;this.post.distortion.heat(core?.coreX??fixture.position.x,core?.coreZ??fixture.position.z,core?2.4:3,core?.0024:this.roomEnvironment==='cryogenics'?-.0006:.0012,2.5);}}
   // Age the shared pool before refreshing every continuously attached source.
   if(this.tier==='high'&&this.options.dynamicLights)for(let index=0;index<enemies.length;index++){

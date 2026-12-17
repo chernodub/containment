@@ -12,6 +12,8 @@ export type ExpeditionGeometry = Readonly<{
   bounds: Rect;
   boundary?: readonly Point[];
   voids?: readonly (readonly Point[])[];
+  /** The same room for anything in flight. Only set when the deck has open pits. */
+  airspace?: ExpeditionGeometry;
   blockers: readonly Rect[];
   boundaryWalls: readonly Rect[];
   breaches: readonly FacilityBreach[];
@@ -25,6 +27,20 @@ export type ExpeditionGeometry = Readonly<{
 export function ingressCandidate(x:number,y:number,index:number):Point {
   const distance=index?20+Math.sqrt(index)*18:0;
   return {x:x+Math.cos(index*2.399)*distance,y:y+Math.sin(index*2.399)*distance};
+}
+
+/** Collision for shots, which cross open pits that stop feet. */
+export const airspace = (geometry: ExpeditionGeometry): ExpeditionGeometry => geometry.airspace ?? geometry;
+
+/** Where an enemy first stands on the deck after coming through a hatch. */
+export function hatchLanding({x, y, facing}: FacilityBreach): Point {
+  const distance = 56;
+  switch (facing) {
+    case 'north': return {x, y: y - distance};
+    case 'south': return {x, y: y + distance};
+    case 'east': return {x: x + distance, y};
+    case 'west': return {x: x - distance, y};
+  }
 }
 
 /** Perimeter solids sit outside authored bounds, preserving authored clearance. */
@@ -48,15 +64,21 @@ export function createRoomTemplateGeometry(template:RoomTemplate,nodeId:string,o
   const breaches: readonly FacilityBreach[] = Object.freeze(template.breaches.map((point, index) => Object.freeze({
     ...point, id: `${nodeId}:breach-${index}`, unlockWave: 0,
     // Existing HordeRuntime adds a 56-unit inward offset. All corners face inward.
-    facing: point.x < bossSpawn.x ? 'east' as const : 'west' as const,
+    facing: point.facing ?? (point.x < bossSpawn.x ? 'east' as const : 'west' as const),
   })));
   const streaming = template.arenaSeed !== undefined;
   const furnishings = streaming ? [] : shipInteriorFurnishings(template).flatMap(f => f.colliders);
-  const geometry = Object.freeze({
+  const layout = {
     streaming, bounds, boundaryWalls, blockers: Object.freeze([...boundaryWalls, ...template.obstacles,...(template.incidentObstacles??[]), ...furnishings]),
-    boundary: template.boundary, voids: paritySafeVoids(template.voids),
+    boundary: template.boundary,
     breaches, playerSpawn: template.spawn, exitPoint: template.exit, bossSpawn,
     queenArena: Object.freeze({ ...bounds, roomId: nodeId, safeCenter: bossSpawn, safeRadius: 180 }),
+  };
+  const open: ExpeditionGeometry = Object.freeze({...layout, voids: paritySafeVoids(template.voids)});
+  if (!streaming) prepareClearance(open);
+  if (!template.pits?.length) return open;
+  const geometry = Object.freeze({
+    ...layout, airspace: open, voids: paritySafeVoids(Object.freeze([...template.voids ?? [], ...template.pits])),
   });
   if (!streaming) prepareClearance(geometry);
   return geometry;
@@ -118,7 +140,8 @@ export function overlapsBlocker(point: Point, rect: Rect, radius: number, radius
   return radius === 0 ? dx === 0 && dy === 0 : dx * dx + dy * dy < radiusSquared;
 }
 
-export function hasClearExpeditionShot(geometry: ExpeditionGeometry, from: Point, to: Point): boolean {
+export function hasClearExpeditionShot(room: ExpeditionGeometry, from: Point, to: Point): boolean {
+  const geometry = airspace(room);
   if (!fitsBounds(geometry.bounds, from.x, from.y, 0) || !fitsBounds(geometry.bounds, to.x, to.y, 0)
     || (!geometry.streaming && !clearPolygonTopology(geometry, from, to))) return false;
   const minX = Math.min(from.x, to.x), maxX = Math.max(from.x, to.x);
