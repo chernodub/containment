@@ -24,12 +24,12 @@ def build(k):
 
     for s in (-1, 1):
         block(s * 65, 193, 22, 26, 43, 82, 'iron', 6, 3)
-        block(s * 42, 225, 12, 88, 63, 78, 'cold', 4, 2)
+        block(s * 39, 225, 12, 88, 63, 78, 'cold', 4, 2)
 
         # The dark floor closes the lifting eye below the worn casting rim.
-        block(s * 42, 266, 25, 25, 68, 84, 'bone', 5, 1.5,
+        block(s * 39, 266, 25, 25, 68, 84, 'bone', 5, 1.5,
               holes=[slot(14 / 32, 5 / 32)], wear=.85)
-        block(s * 42, 266, 19, 16, 74, 82, 'night', 4)
+        block(s * 39, 266, 19, 16, 74, 82, 'night', 4)
 
         # Outboard lug tied back to the transverse rail. A fork straddles
         # its bronze trunnion, leaving the pin visible between the tines.
@@ -63,8 +63,8 @@ def build(k):
         block(s*81, 294, 14, 14, 76, 86, 'iron', 3)
         pin(s*82, 293, 3.5, 83, 87, 'steel')
         pin(s*85, 281, 3.4, 80, 84, 'iron')
-        block(s*42, 219, 8, 49, 73, 79.5, 'steel', 2)
-        block(s*42, 246, 14, 9, 70, 81, 'liner', 2, 1)
+        block(s*39, 219, 8, 49, 73, 79.5, 'steel', 2)
+        block(s*39, 246, 14, 9, 70, 81, 'liner', 2, 1)
         block(s*60, 267, 9, 10, 71, 83, 'slate', 2, 1)
         pin(s*60,267,2.6,81,84,'steel')
 

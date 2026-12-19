@@ -13,16 +13,17 @@ def build(k):
 
     fields = (
         ((-19,-29,1.3), (6,-25,2.1), (-9,-14,1.2), (-16,7,3.8),
-         (12,11,1.6), (-5,22,1), (10,30,1.5), (-23,30,1.1)),
+         (12,11,1.6), (-5,22,1), (10,30,1.5), (-23,30,1.1), (6,-38,1.4), (-2,-46,1.2)),
         ((-13,-29,2.2), (8,-15,1.5), (21,-12,3.8), (-9,6,1.6),
-         (-3,25,2.9), (15,14,1), (22,30,1.4), (-24,18,1)),
+         (-3,25,2.9), (15,14,1), (22,30,1.4), (-24,18,1), (2,-36,1.3), (-21,-43,1.1)),
     )
     for side, field in zip((-1, 1), fields):
         with k.placed(at=p(928 + side * 148, 0, 0)):
             # An uninterrupted plane normal to the sightline. No horizon
             # or wall/floor corner can appear in the pressure window.
-            with k.placed(at=p(0, 205, -38), turn=(36, 0, 0)):
-                slab('night', 0, 0, -6, 116, 161, 7)
+            with k.placed(at=p(0, 201, -32), turn=(36, 0, 0)):
+                # The dark field extends past the frame at oblique angles too.
+                slab('void', 0, -16, -6, 145, 182, 7, .35)
                 for x, y, size in field:
                     k.plate(circle(size/64, n=8), 3/32, edge=.13/32, at=p(x, y, 0),
                             finish='star' if size > 2 else 'halogen', group='stars')
@@ -44,9 +45,9 @@ def build(k):
                   (126, 229), (114, 215)], 28, 4, 'cold')
 
             for s in (-1, 1):
-                slab('hull', s*40, 274, -8, 12, 57, 118, 2)
+                slab('hull', s*40, 261, -8, 12, 30, 118, 2)
                 slab('steel', s*40, 261, 97, 9, 29, 15, 2)
-            slab('slate', 0, 289, -8, 89, 34, 30, 2)
+            slab('slate', 0, 292, -8, 89, 23, 18, 2)
             slab('hull', 0, 252, 99, 89, 21, 17, 2)
             # Local +Y climbs the glass, +Z faces the player.
             with k.placed(at=p(0, 280, 64), turn=(66, 0, 0)):
@@ -59,12 +60,12 @@ def build(k):
                 ring('rubber', 75, 96, 65, 86, -7, 14, 1)
                 slab('pane', 0, 0, -3, 70, 89, 5, .6)
                 for s in (-1, 1):
-                    for row in (-42, 0, 42):
-                        k.plate(circle(2.1/32, n=6), 4/32, edge=.5/32,
-                                at=p(s * 39, row, 8), finish='iron')
+                    for row in (-40, 0, 40):
+                        k.plate(circle(2.3/32, n=6), 4/32, edge=.5/32,
+                                at=p(s * 39, row, 8.5), finish='iron')
                 for x, y, length in ((-31, -24, 16), (31, 29, 11)):
                     slab('glassblue', x, y, .5, 2, length, 3, .4)
 
-            with k.placed(at=p(0, 301, 11), turn=(54, 0, 0)):
-                slab('dark', 0, 0, -5, 28, 10, 10, 1.5)
-                slab('halogen', 0, 0, 3, 17, 2.5, 3.5, .45)
+                # The lamp is set into the pressure rim, above its sill.
+                slab('dark', 0, 50, 7, 28, 10, 5.5, 1.5)
+                slab('halogen', 0, 50, 10, 17, 2.5, 4, .45)

@@ -16,7 +16,7 @@ def build(k):
 
     with k.placed(at=(928/32, 0, 0)):
         # Continuous bearing surface for the seal and its lashings.
-        casting(-82, 82, 308, 360, 65, 77, 'slate', 2)
+        casting(-81, 81, 308, 358, 65, 77, 'slate', 2)
         arch = [(-82,308),(82,308),(82,356),(62,360),(46,360),
                 (34,354),(-34,354),(-46,360),(-62,360),(-82,356)]
         k.plate(outline([(x/32,-y/32) for x,y in arch], r=3/32), 13/32,

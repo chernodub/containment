@@ -20,8 +20,9 @@ FINISHES = {
     'dark': ('metal', 0x2A3843, 0x50687C),
     'rubber': ('soft', 0x18202B, 0x384353),
     'pad': ('soft', 0x080D16, 0x141E29),
-    'night': ('soft', 0x020611, 0x070D1C),
+    'night': ('soft', 0x01030A, 0x01030A),
     'pane': ('glass', 0x19375A),
+    'void': ('glow', 0x000000),
     'star': ('glow', 0xD6EEFF),
     'halogen': ('glow', 0xBCE7FF),
     'sodium': ('glow', 0xFFAD46),
@@ -32,4 +33,4 @@ FINISHES = {
     'wet': ('metal', 0xBF97BF, 0xEEDBE8),
     'pulse': ('glow', 0x925884),
 }
-PARTS = ['visitor', 'throat', 'ports', 'sutures']
+PARTS = ['visitor', 'throat', 'ports', 'sutures', 'deck', 'machines', 'locks', 'hatches', 'watch']

@@ -23,37 +23,37 @@ def build(k):
     # A glossy meniscus swells in the gaps and necks down under each loop.
     line = []
     for i in range(-5, 6):
-        x = i * 12
+        x = i * 11
         if i > -5:
-            line.append((x-6, 301 + .85*(-1)**i, 79.4, 4.65))
+            line.append((x-5.5, 301 + .85*(-1)**i, 79.4, 4.65))
         line.append((x, 301, 78.6, 3.15))
     fibre('skin', line, 10)
     for i, lean in enumerate((2.3, -1.3, 3.6, 1.8, -3.2, 1.3, -2.6, -1.8, 3.1)):
-        x = (i-4)*12
+        x = (i-4)*11
         start, end = 284+(i*7 % 5), 316+(i*3 % 5)
         # Each pull leaves a narrow stretched foot under the turn.
         for anchor, y, z, s in ((x-lean,start,79,-1), (x+lean,end,81,1)):
             fibre('skin', [(anchor-lean*s*.45,y-s*5,z-.8,1.3),
                            (anchor,y,z-.25,3.55),
                            (anchor+s*1.6,y+s*4,z-.14,1.7),
-                           (anchor+s*2.7,y+s*7,z-.7,.25)])
+                           (anchor+s*2.7,y+s*7,z-1.6,.25)])
         twist = .8*(-1)**i
         fibre('resin', [(x-lean-1, start-2, 77, .97), (x-lean, start+1, 80, 2.45),
                         (x-lean*.7+twist, 293, 82.4, 1.65), (x, 301, 83.8, 2.12),
                         (x+lean*.84-twist, 309, 83, 1.56), (x+lean, end-1, 82, 2.45),
                         (x+lean+1, end+2, 80, .72)], 10)
-        fibre('wet', [(x-lean*.7+twist-.8, 293, 83, .25), (x-.7, 300, 85.65, .68),
+        fibre('wet', [(x-lean*.7+twist-.8, 293, 83, .25), (x-.7, 300, 85.94, .81),
                       (x+lean*.4-.7, 304, 84.9, .18)], 6)
         fibre('pulse', [(x+lean*.4-.3, 305, 84.6, .16),
-                        (x+lean*.77-twist-.3, 309, 84.4, .72),
-                        (x+lean*.89-.5, 312, 83.35, .14)], 6)
+                        (x+lean*.77-twist-.3, 309, 84.62, .84),
+                        (x+lean*.89-.5, 313, 83.7, .14)], 6)
 
     # Turn the seam down the two cheeks, stitching it to the inner collar.
     for s in (-1, 1):
         def thread(finish, path):
             fibre(finish, [(x*s, y, z, r) for x, y, z, r in path])
 
-        thread('skin', [(54,301,79,3), (62,302,80,4), (65,311,81,3.8),
+        thread('skin', [(52,301,79,3), (62,302,80,4), (65,311,81,3.8),
                         (64,333,81.4,3.1), (65,356,81,3.9), (66,362,79,3.7),
                         (66,365,69,3.2), (64,376,68,3.5), (64,381,64,3.1),
                         (65,380,46,2.4), (63,380,30,1.9), (60,377,21,.55)])
