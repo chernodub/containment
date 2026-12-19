@@ -224,7 +224,7 @@ function wallCandidate(t: RoomTemplate, plan: ShipPlan, space: ShipSpace, asset:
                 const x = px + nx * (depth / 2 + .35) * sign, z = pz + nz * (depth / 2 + .35) * sign;
                 const rect = footprint(x, z, ux, uz, width, depth);
                 // A gallery must not claim a neighbouring cabin's bed bank.
-                // The three authored standards intentionally use adjacent
+                // The remaining standards intentionally use adjacent
                 // machinery banks; propagated stations own their named space.
                 if (solid && !['diagnostic-gallery','swarm-junction'].includes(t.id) && !inside({x,y:z},space.outline))
                     continue;
