@@ -1,4 +1,6 @@
 """Portable inspection line, west barricade and watch desk."""
+from math import atan2, degrees, hypot
+
 from kit.shapes import rect, round_bar, box_tube
 
 
@@ -30,11 +32,12 @@ def build(kit):
                 block(s*1.81, t*.73, .66, .64, .06, .11, "ochre")
                 block(s*1.48, t*.7, .62, .105, .13, .2, "red")
         block(0, 0, .54, 4.53, 1.09, .065, "hull")
-        for i in range(-8, 9):
-            x = i*.263
-            pin((x, -.55, .72), (x, .55, .72), .085, "dark")
+        with kit.prototype("checkpoint-roller"):
+            pin((0, -.55, 0), (0, .55, 0), .085, "dark")
             for y in (-.26, .26):
-                pin((x, y-.227, .72), (x, y+.227, .72), .118, "steel")
+                pin((0, y-.227, 0), (0, y+.227, 0), .118, "steel")
+        for i in range(-8, 9):
+            kit.instance("checkpoint-roller", at=(i*.263, 0, .72))
 
     for x, y, angle in ((248, 616, 16), (312, 572, 10)):
         with kit.placed(at=(x/32, -y/32, 0), turn=angle):
@@ -54,23 +57,29 @@ def build(kit):
                     block(s*.61, .32, .09, .13, .54, .09, "slate", .04)
                     pin((s*.61, .46, .15), (s*.61, .46, .215), .047, "steel")
 
-    with kit.placed(at=(302/32, -590/32, 0), turn=10.5):
-        for angle in (0, 120, 240):
+    # Aim the local +Z lens normal from the pivot to the deck at (312, 644).
+    dx, south = (312-306)/32, (644-587)/32
+    pitch = 90 + degrees(atan2(1.36, hypot(dx, south)))
+    with kit.placed(at=(306/32, -587/32, 0), turn=degrees(atan2(dx, south))):
+        for angle in (0, 110, 266):
             with kit.placed(turn=angle):
-                block(0, -.22, 0, .105, .14, .06, "rubber", .02)
-                brace((0, -.22, .03), (0, 0, .77), .063, "ochre")
-                pin((0, -.15, .26), (0, 0, .42), .019, "steel")
+                block(0, -.285, 0, .105, .14, .06, "rubber", .02)
+                brace((0, -.285, .03), (0, 0, .77), .063, "ochre")
+                pin((0, -.20, .26), (0, 0, .42), .019, "steel")
         pin((0, 0, .37), (0, 0, 1.16), .041, "steel")
         pin((0, 0, .63), (0, 0, .81), .08, "dark")
         block(0, 0, 1.09, .68, .11, .09, "ochre")
         for s in (-1, 1):
             block(s*.305, 0, 1.12, .07, .11, .3, "ochre")
         pin((-.37, 0, 1.36), (.37, 0, 1.36), .058, "dark")
-        with kit.placed(at=(0, 0, 1.36), turn=(51, 0, 0)):
+        with kit.placed(at=(0, 0, 1.36), turn=(pitch, 0, 0)):
             block(0, 0, -.15, .47, .31, .17, "gunmetal", .055)
             block(0, 0, -.07, .555, .38, .16, "ochre", .06)
             block(0, 0, .07, .49, .32, .058, "rubber", .045)
             block(0, 0, .11, .415, .245, .044, "halogen", .03, group="upright-lens")
+
+            # Return the diffuser over the upper rim for the high south camera.
+            block(0, .155, .035, .39, .105, .11, "halogen", .02, group="upright-lens")
 
     with kit.placed(at=(1014/32, -174/32, 0)):
         block(0, 0, 0, 3.19, .97, .81, "hull", .15)
