@@ -9,6 +9,7 @@ FINISHES = {
     "hull": ("paint", 0x192839, 0x354A59),
     "steel": ("metal", 0x909FA6, 0xD4DDD7),
     "dark": ("metal", 0x344351, 0x637581),
+    "blued": ("metal", 0x0B1119, 0x182634),
     "rubber": ("soft", 0x111921, 0x283039),
     "brass": ("metal", 0xD7A03E, 0xFFE9A2),
     "ochre": ("paint", 0xCC7A29, 0xF6B865),

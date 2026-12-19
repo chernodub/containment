@@ -32,6 +32,8 @@ export const armory:MapBuilder=plan=>{
  // A broken ram vents at the inner release. The trapped indexer stays still.
  const leak=coldVapour([{from:[162/U,2.08,311/U],to:[190/U,.08,292/U],width:.29,count:11,seconds:3.8}],0xb7d8e2,.085);
  const glow=hatchGlow(plan.hatches);
+ // Let the steel trays support fallen bodies all the way to the rails.
+ glow.mesh.userData.ragdollCollision=false;
  root.add(leak.mesh,glow.mesh);
  root.add(lightCeiling(LIGHT,plan.width/U,plan.height/U,[[3.74,3.21,34.59,19.5,3.36]]));
  return {
