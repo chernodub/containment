@@ -434,6 +434,9 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
     if(cine?.actorEdge && firstSubject)disposable.push(cineActorEdge(firstSubject,stage.position,cine.actorEdge));
     for(const child of original.keys()){
       if(shot.room){
+        // Beauty finishes replace the gameplay materials and their invariant
+        // projection. Let the Studio camera draw its own depth with those copies.
+        if(cine?.roomBeauty&&child===owner['roomDepth'].root)child.visible=false;
         const roomLights=cine?.lights?.room??(shot.card&&!shot.roomLighting?'hide':'keep');
         if(roomLights==='hide'&&(child===owner['atmosphere'].root||child===owner['lighting'].root||child instanceof T.Light))child.visible=false;
         if(child===owner['player'].root||[...owner['actors'].values()].some(actor=>actor.root===child))child.visible=false;}
