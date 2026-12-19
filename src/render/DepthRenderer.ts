@@ -9,7 +9,7 @@ import {SupportSetupMarkers} from './markers/SupportSetupMarkers';
 import {StationMarkers} from './markers/StationMarkers';
 import {SettlementMarks} from './markers/SettlementMarks';
 import {arenaAperture} from './lighting/ArenaAperture';
-import {FODDER_VISUAL_SCALE} from '../game/waves/swarmTuning';
+import {FODDER_VISUAL_SCALE,OVERLAP_ALIVE,swarmAct} from '../game/waves/swarmTuning';
 import {ARENA_APERTURE} from './lighting/RoomValueStandard';
 import {rigAccent} from './ActorIdentity';
 import {FloorChoiceMarkers,type StoryHoldGrace} from './markers/FloorChoiceMarkers';
@@ -46,7 +46,7 @@ import {attachRoomKits,KIT_STANDARD_ROOMS} from './world/RoomKitDressing';
 import {AREA_ATTACK_DELAY_MS} from '../game/enemies/QueenBossSystem';
 import { registerGeometry, GEOMETRY_CLASSES } from './post/GeometryBuffer';
 import { expandCorpseBounds } from './OriginalCreatureAnatomy';
-import type {DeathHit} from './DeathRagdolls';
+import {DeathRagdolls,type DeathHit} from './DeathRagdolls';
 import {prepareBodyShapes} from './physics/bodyShapes';
 import {prepareKitAssets} from './world/RoomKitAssets';
 import {freezeStaticRoom,skipHiddenTransforms} from './StaticRoomTransforms';
@@ -76,7 +76,7 @@ import {clearInteriorCutaways,updateOriginalInteriorCutaways} from './world/Orig
 import {PlayerBeacon} from './vfx/PlayerBeacon';
 import {SceneLighting,ContactShadows} from './SceneLighting';
 import {authoredRoom} from './AuthoredRooms';
-import {ActorPool} from './ActorPool';
+import {ActorPool,CRAWLER_RESERVE} from './ActorPool';
 import {PickupInstances} from './PickupInstances';
 import {batch} from './meshParts';
 import {CombatFrameQueue,RENDER_BUDGET,type GraphicsTier} from './FrameBudget';
@@ -441,6 +441,26 @@ export class DepthRenderer {
    }finally{this.compileProgress=undefined;}
   }
   this.checkGraphicsGeneration(generation);
+  this.prepareDeathPhysics(first);
+ }
+ // Loading a room builds static colliders but never exercises articulated
+ // bodies. Run the first joint solves off-scene so the first kill doesn't
+ // compile them during combat or touch a prepared room's contact history.
+ private prepareDeathPhysics(first:RunNode){
+  const room=expeditionTemplate(first),x=room.spawn.x/UNIT,z=room.spawn.y/UNIT;
+  const physics=new DeathRagdolls(),model=this.actorPool.take('crawler');
+  try{
+   physics.setRoom(room);
+   model.root.position.set(x,0,z);
+   model.animate(0,1,0);
+   model.root.updateMatrixWorld(true);
+   if(physics.add(1,model,'crawler',{x:1,z:0},'none',{hit:{x,z,angle:0,weapon:'rifle'}})){
+    for(let i=0;i<12;i++)physics.update(1/120,x,z);
+   }
+  }finally{
+   physics.dispose();
+   this.actorPool.release(model);
+  }
  }
  /** Debug fixtures select the same ready room as a native transition. */
  async prepare(node:RunNode){
@@ -513,10 +533,29 @@ export class DepthRenderer {
   const actorsStarted=performance.now();
   this.siegeBoundary.root.visible=true;
   try{
-   for(const kind of ['crawler','brute','spitter','stalker','carrier','queen','brood-pod'])for(let i=0;i<(kind==='queen'?1:4);i++){
-    const champion=i===1?(kind==='brute'?'warden':kind==='carrier'?'matron':undefined):undefined;
-    const m=this.actorPool.take(kind,i===2,champion);m.prepare?.();if(champion)m.setThreat?.(0,null,champion,1);m.animate(0,1,0);if(i===3)setActorLOD(m.root,true);prepareBodyShapes(m.root);m.root.position.copy(this.focus);warm.add(m.root);models.push(m);await yieldTask();
+   const prepareActor=async(kind:string,elite=false,champion?:'warden'|'matron',low=false)=>{
+    const m=this.actorPool.take(kind,elite,champion);
+    models.push(m);
+    m.prepare?.();
+    if(champion)m.setThreat?.(0,null,champion,1);
+    m.animate(0,1,0);
+    if(low)setActorLOD(m.root,true);
+    prepareBodyShapes(m.root);
+    m.root.position.copy(this.focus);
+    warm.add(m.root);
+    await yieldTask();
+   };
+   for(const kind of ['crawler','brute','spitter','stalker','carrier','brood-pod']){
+    await prepareActor(kind);
+    await prepareActor(kind,false,kind==='brute'?'warden':kind==='carrier'?'matron':undefined);
+    await prepareActor(kind,true);
+    await prepareActor(kind,false,undefined,true);
+    if(kind!=='brood-pod')await prepareActor(kind,true);
    }
+   await prepareActor('queen');
+   // The variants above include three ordinary crawlers. Warm the rest
+   // of the wave, including the first skin upload, before releasing them.
+   for(let i=3;i<CRAWLER_RESERVE;i++)await prepareActor('crawler');
    const sample=models.find(m=>m.damage)?.damage;
    if(sample)this.remains.prepare(warm,sample.skin);
    for(const id of ['pistol','rifle','shotgun','plasma','rocket'] as const){this.player.equip?.(id);this.player.animate(0,0,0);await yieldTask();}this.player.equip?.('shotgun');useActorContactShadows(this.player.root,true);
@@ -1241,7 +1280,11 @@ export class DepthRenderer {
   this.lighting.setBlackout(blackout);
   this.scene.environmentIntensity=getEnvironmentMood(this.roomEnvironment).reflectionIntensity*(blackout?.12:1);
   if(this.roomLoading)return;
-  if(frameMs!==undefined&&this.post.adaptive.update(frameMs,fastDisplay)){
+  // Avoid raising GPU load in the middle of a swarm. Endless decks have
+  // no reliable beat break, so let them recover on timing alone.
+  const canGrow=!fastDisplay||!!this.infiniteDeck||
+   (game.incoming.length===0&&game.enemies.activeCount<=OVERLAP_ALIVE[swarmAct(game.node.depth)]);
+  if(frameMs!==undefined&&this.post.adaptive.update(frameMs,fastDisplay,canGrow)){
    this.sizeTargets(window.innerWidth,window.innerHeight);
   }
   if(this.infiniteDeck&&game.infiniteTiles&&this.infiniteDeck.sync(game.infiniteTiles)){

@@ -50,7 +50,7 @@ import {COUNTERATTACK_KILLS_PER_CREDIT,FODDER_DAMAGE_SCALE,FODDER_SIPHON_KILLS,f
 import type {StandardEnemyId} from './game/enemies/types';
 import {PickupSystem} from './game/pickups/PickupSystem';
 import {EncounterDirector,type EncounterEvent} from './game/waves/EncounterDirector';
-import {FacilityNavigation} from './game/world/FacilityNavigation';
+import {FacilityNavigation,type IngressNavigation} from './game/world/FacilityNavigation';
 import {airspace,hatchLanding,ingressCandidate,createExpeditionGeometry,canOccupyExpedition,canTraverseExpedition,hasClearExpeditionShot,clipExpeditionLane} from './game/world/expeditionGeometry';
 import {expeditionDealerEdition,expeditionDealtSignal,holdExpeditionChoice,expeditionSaveFields,rerollExpedition,createExpedition,completeExpeditionRoom,claimExpeditionOffer,claimExpeditionResources,chooseExpeditionRoute,defeatExpedition,restoreExpedition,expeditionClaimPending,expeditionRewardOffers,expeditionRewardSource,expeditionSalvageValue,expeditionSignalOptions,expeditionFollowUp,expeditionPartPreview,expeditionCacheStep,expeditionActiveHazard,expeditionActiveReward,expeditionHazardWager,expeditionBroodPiece,expeditionHazardKind,expeditionHazardLock,expeditionHazardOptions,type Expedition,type ExpeditionStartOptions} from './game/roguelike/expedition';
 import {abilityDivision,abilityKey,BOON_META,dominantDivision,equippedAbilities,kitOf,ownedWeaponCore,requirementsMet,type RewardSourceId} from './game/roguelike/divisions';
@@ -308,7 +308,7 @@ export class DepthGame {
    if(slots[slot]?.ready)this.lastAbilityReady[slot]=this.elapsed;
  }
  private plateRifleHits=0;
- private spawnNavigation=new Map<number,FacilityNavigation>();
+ private spawnNavigation=new Map<number,IngressNavigation>();
  private relayCrossfire=false;
  private relayVolleyId?:number;
  private consoleRelease=0;
@@ -1117,6 +1117,13 @@ export class DepthGame {
   }
  }
  const condition=this.condition;this.roomCondition=condition?new RoomConditionRuntime(condition,this.geometry,this.expedition.run.seed+this.node.depth):null;this.enemies=this.makeEnemies();this.boss.reset();this.bossSlow=1;this.pickups.reset(this.expedition.run.seed+this.node.depth,!!this.survival);this.bullets=[];this.pools=[];this.pending=[];this.clearRequested=false;this.grenadeRefunds=0;this.hurtCooldown=0;this.heavyHitGrace=0;this.recentHits=[];this.mutations=this.makeMutations();this.director=this.makeDirector();this.combat.setBuild(this.expedition.build);this.combat.setWave(this.node.depth+1);this.lastWeaponDischargeAt=-Infinity;Object.assign(this.player,this.geometry.playerSpawn,{angle:0,moving:false,vx:0,vy:0,firing:false,reloading:false});this.roomRevision++;this.status='playing';
+ // Build each scheduled body's clearance grid once, before the first
+ // combat tick. Unscheduled arrivals still use the same lazy fallback.
+ if(!this.survival){
+  for(const request of this.director.plan.schedule){
+   this.ingressFor(guardianRadius(request.guardian,enemyBodyRadius(request.enemyId,request.elite)));
+  }
+ }
  const junctionRecovery=orderRecovery(this.difficulty);
  if(start&&junctionRecovery.armor&&orderRoom(this.expedition.run.roomOrder,this.node.depth).second){
   const entrance=this.moveCorpse({...this.player,radius:14},48,0);
@@ -1605,8 +1612,7 @@ export class DepthGame {
   if(this.survival){this.navigation.prepare(this.player,1);return this.navigation;}
   let navigation=this.spawnNavigation.get(radius);
   if(!navigation){
-   navigation=new FacilityNavigation(this.geometry,radius);
-   navigation.prepare(this.geometry.playerSpawn,1);
+   navigation=this.navigation.forRadius(radius).ingress(this.geometry.playerSpawn,1);
    this.spawnNavigation.set(radius,navigation);
   }
   return navigation;

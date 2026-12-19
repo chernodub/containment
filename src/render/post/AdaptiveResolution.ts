@@ -5,6 +5,7 @@ const HD_PIXELS = 1920 * 1080;
 /** Presentation timing only. Fixed steps, menus and recovery supply no samples. */
 export class AdaptiveResolution {
   private currentScale = 1;
+  private canvasScale = 1;
   private active = false;
   private readonly samples = new Float32Array(60);
   private cursor = 0;
@@ -19,9 +20,7 @@ export class AdaptiveResolution {
   minimumScale: number = RENDER_BUDGET.adaptiveMinScale;
 
   get scale(): number { return this.currentScale; }
-  // FXAA runs at output resolution. Limit its upscaling ratio on dense
-  // displays, where the final pass alone can otherwise shade 8M pixels.
-  get outputScale(): number { return Math.min(1, this.currentScale / this.minimumScale); }
+  get outputScale(): number { return this.canvasScale; }
   get enabled(): boolean { return this.active; }
   get snapshot() {
     return { enabled: this.active, scale: this.currentScale, outputScale: this.outputScale,
@@ -42,7 +41,7 @@ export class AdaptiveResolution {
   }
 
   reset(): void {
-    this.currentScale = 1;
+    this.currentScale = this.canvasScale = 1;
     this.clearHistory();
     this.holdSeconds = 0;
   }
@@ -51,7 +50,7 @@ export class AdaptiveResolution {
     this.cursor = this.count = this.total = this.misses = this.cleanSeconds = 0;
   }
 
-  update(frameMs: number, fast: boolean): boolean {
+  update(frameMs: number, fast: boolean, canGrow: boolean): boolean {
     if (!this.active || !Number.isFinite(frameMs) || frameMs <= 0) return false;
     if (fast !== this.fast) {
       this.fast = fast;
@@ -102,9 +101,18 @@ export class AdaptiveResolution {
         next = Math.min(next, mean > interval * 1.75 ? target : Math.max(target, aligned));
       }
       this.currentScale = Math.max(floor, next);
-    } else if (this.cleanSeconds >= 6 && this.currentScale < RENDER_BUDGET.adaptiveMaxScale) {
+    } else if (canGrow && this.cleanSeconds >= 6 && this.currentScale < RENDER_BUDGET.adaptiveMaxScale) {
       this.currentScale = Math.min(RENDER_BUDGET.adaptiveMaxScale, this.currentScale + recoveryStep);
     } else return false;
+    // Resizing a busy browser canvas can block for several refreshes. At
+    // high refresh, change only the offscreen targets while HD still fits.
+    // Below HD, reduce the cost of output FXAA once. Regrow the canvas
+    // with headroom only when the recovering scene no longer fits inside.
+    if (!fast || this.currentScale > this.canvasScale) {
+      this.canvasScale = Math.min(1, this.currentScale / this.minimumScale);
+    } else if (this.currentScale < this.hdScale) {
+      this.canvasScale = this.hdScale;
+    }
     this.clearHistory();
     this.holdSeconds = .35;
     return true;
