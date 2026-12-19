@@ -72,7 +72,6 @@ const SHIELD = industrial('shielding-servicebay', 3.5, 1.2);
 const REACTOR = industrial('reactor-servicebay', 3.5, 1.2);
 /** Functional equipment vocabulary for each story room. */
 const ROOM_ASSETS: Readonly<Record<string, readonly Asset[]>> = Object.freeze({
-    'crew-checkpoint': Object.freeze([CONSOLE, LOCKERS, BENCH]),
     armory: Object.freeze([LOCKERS, CONSOLE, CONVEYOR]),
     'freight-hold': Object.freeze([CARGO, CONSOLE, MANIFOLD]),
     'breached-loading-bay': Object.freeze([CARGO, MANIFOLD, CONSOLE]),

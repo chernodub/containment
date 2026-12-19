@@ -2,7 +2,6 @@ import type {Point,RoomTemplate} from '../../game/roguelike/types';
 
 type Profile = readonly [mark:string, pitch:number, span:number, yaw:number];
 const profiles: Record<string,Profile> = {
-  'crew-checkpoint':['SCREEN 05',262,180,0],
   'armory':['ISSUE 06',292,238,-.18],
   'freight-hold':['CARGO 07',290,192,.12],
   'breached-loading-bay':['DOCK 08',305,215,-.30],
@@ -60,11 +59,6 @@ function bay(c:Brush,id:string,w:number) {
       band(c,0,0,w,35,joint);
       for(const y of [6,14,22])line(c,[0,y,w*.34,y,w*.43,y+7,w*.65,y+7,w*.72,y,w,y],3,lip);
       grate(c,0,-2,w*.24,39,17);grate(c,w*.74,-2,w*.26,39,17);break;
-    case 'crew-checkpoint':
-      band(c,0,0,w,57,bed);
-      for(const y of [3,49])band(c,0,y,w,4,paint);
-      for(let x=15;x<w*.68;x+=17)band(c,x,10,6,32,inset);
-      line(c,[w*.78,13,w-12,13,w-12,43,w*.78,43],3,lip);break;
     case 'swarm-junction':
       grate(c,0,0,w*.56,38,28);
       for(const y of [6,20,33])line(c,[w*.55,y,w*.67,y-4,w*.72,y+10,w*.85,y-8,w,y+3],5,inset);
@@ -136,7 +130,7 @@ export function paintServiceDeck(c:Brush,room:RoomTemplate,arena:Point):void {
     case 'diagnostic-gallery': case 'swarm-junction': case 'safety-interlock-station':
       for(const v of [0,5,10])line(c,[-46,v-8,-19,v-8,-1,v+3,20,v+5,41,v-4],3.5,'#445053');
       band(c,-20,-10,5,15,lip);band(c,17,7,5,12,bed);break;
-    case 'armory': case 'containment-annulus': case 'overload-floor': case 'crew-checkpoint':
+    case 'armory': case 'containment-annulus': case 'overload-floor':
       for(let k=0;k<4;k++)line(c,[-18,3+k*2,-4,4+k*3,15+k*5,k-3],4-k*.5,'#393e3b');
       grate(c,-33,-11,22,26,-3);break;
     default:
