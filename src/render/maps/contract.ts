@@ -30,6 +30,8 @@ export type MapLight=Readonly<{
 
 export type MapFrame=Readonly<{
  time:number;dt:number;exitOpen:boolean;reducedMotion:boolean;
+ /** Settle the exit immediately on entry, at sector clear or with reduced motion. */
+ snapExit:boolean;
  /** Where creatures are about to climb in, in game units. */
  incoming:readonly Readonly<{x:number;y:number}>[];
 }>;

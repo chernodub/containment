@@ -223,6 +223,7 @@ export class DepthRenderer {
  private motionQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
  private crowdRim=0;
  private disposed=false;private time=0;private recoil=0;private roomKey='';private roomRevision=-1;
+ private firstMapFrame=true;
  private bulletMesh:T.InstancedMesh;private dummy=new T.Object3D();private buildLooks=new BuildLooks();private buildSignature?:BuildSignature;private lookHot=new T.Color();
  private pickupInstances=new PickupInstances();
  private colliderDebug=false;
@@ -632,6 +633,7 @@ export class DepthRenderer {
   this.roomEnvironment=environment??'cryogenics';
   this.roomKey=node.arena ? String(node.arena.arenaSeed) : node.id;
   this.roomRevision=-1;this.post.adaptive.clearHistory();this.shadowsDirty=true;
+  this.firstMapFrame=true;
   this.ragdolls.setQuality(this.tier);
   this.effects.setWorld(this.world,this.room.walls);
   this.bodyImpacts.clear();this.ragdolls.onContact=this.bodyImpacts.contact;
@@ -1241,9 +1243,10 @@ export class DepthRenderer {
   }
   this.captureRoomReflections();
   if(game.status!=='playing'){for(const model of this.actors.values())model.hit?.(0);this.queen?.hit?.(0);}
-  const realDt=game.status==='paused'||game.status==='reward'||game.status==='route'?0:Math.min(delta,.05);const dt=this.presentationHold?.advance(realDt,this.options.screenShake,!!this.motionQuery?.matches)??realDt;this.time+=dt;const p=this.motion.player(game.player);
+  const intermission=game.status==='reward'||game.status==='route';
+  const realDt=game.status==='paused'||intermission?0:Math.min(delta,.05);const dt=this.presentationHold?.advance(realDt,this.options.screenShake,!!this.motionQuery?.matches)??realDt;this.time+=dt;const p=this.motion.player(game.player);
   // The sector-clear UI freezes combat, not the last victim's presentation.
-  const deathDt=!menu&&(game.status==='reward'||game.status==='route')?Math.min(delta,.05):dt;
+  const deathDt=!menu&&intermission?Math.min(delta,.05):dt;
   const bounds=game.geometry.bounds,enemies=game.enemies.snapshot.enemies;
   this.floorChoiceMarkers.updateReserve(game.geometry.breaches,UNIT,realDt);
   const grilleGame=game as typeof game & {recoveryGrille?:import('./markers/RecoveryGrille').GrillePose};
@@ -1481,7 +1484,14 @@ export class DepthRenderer {
   if(!menu&&!blackout)this.remains.contacts(this.contacts);
   this.contacts.end();
   this.contacts.mesh.visible=this.graphicsAblation!=='contacts';
-  this.atmosphere.update(dt,this.camera);this.backdrop?.update(dt,this.focus);this.arena?.update(dt,this.options.flashIntensity,!!this.motionQuery?.matches);const exitOpen=game.escortExitOpen||game.status==='reward'||game.status==='route';updateExitSignal(this.room.exit,this.time,exitOpen,!!this.motionQuery?.matches);this.room.map?.update({time:this.time,dt,exitOpen,reducedMotion:!!this.motionQuery?.matches,incoming:game.incoming});if(this.atmosphere?.root)this.atmosphere.root.visible=!menu&&!this.room.map&&this.tier==='high'&&this.options.atmosphere;
+  const reducedMotion=!!this.motionQuery?.matches,exitOpen=game.escortExitOpen||intermission;
+  this.atmosphere.update(dt,this.camera);this.backdrop?.update(dt,this.focus);this.arena?.update(dt,this.options.flashIntensity,reducedMotion);
+  updateExitSignal(this.room.exit,this.time,exitOpen,reducedMotion);
+  // Intermissions freeze the map clock. A cached room can still have its last exit pose.
+  this.room.map?.update({time:this.time,dt,exitOpen,reducedMotion,incoming:game.incoming,
+   snapExit:this.firstMapFrame||intermission||reducedMotion});
+  this.firstMapFrame=false;
+  if(this.atmosphere?.root)this.atmosphere.root.visible=!menu&&!this.room.map&&this.tier==='high'&&this.options.atmosphere;
   this.heatClock+=dt;if(this.heatClock>1.5&&this.tier==='high'&&this.options.atmosphere&&this.options.distortion&&!this.motionQuery?.matches){this.heatClock=0;if(this.roomEnvironment==='engineering'||this.roomEnvironment==='reactor'||this.roomEnvironment==='cryogenics'){const fixture=this.lighting.fixtures[0],core=game.node.templateId==='overload-floor'?this.lighting.staging:null;this.post.distortion.heat(core?.coreX??fixture.position.x,core?.coreZ??fixture.position.z,core?2.4:3,core?.0024:this.roomEnvironment==='cryogenics'?-.0006:.0012,2.5);}}
   // Age the shared pool before refreshing every continuously attached source.
   if(this.tier==='high'&&this.options.dynamicLights)for(let index=0;index<enemies.length;index++){

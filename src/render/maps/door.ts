@@ -15,11 +15,10 @@ export function slidingDoor(model:T.Object3D,travel=1.4,axis:'x'|'z'='x'){
   if(object instanceof T.Mesh){lamp=(object.material as T.MeshBasicMaterial).clone();lamp.vertexColors=false;object.material=lamp;}
  });
  return {
-  update(dt:number,ready:boolean,reducedMotion:boolean){
+  update(dt:number,ready:boolean,snap:boolean){
    const target=ready?1:0;
-   if(open===target)return;
-   // The first frame shows the door as it is. Later changes are played.
-   open=open<0||reducedMotion?target:T.MathUtils.clamp(open+Math.sign(target-open)*dt/SECONDS,0,1);
+   if(open===target||(!snap&&dt===0&&open>=0))return;
+   open=open<0||snap?target:T.MathUtils.clamp(open+Math.sign(target-open)*dt/SECONDS,0,1);
    const slide=travel*open*open*(3-2*open);
    for(const [leaf,pos] of [[left,closed[0]-slide],[right,closed[1]+slide]] as const)if(leaf){
     leaf.position[axis]=pos;

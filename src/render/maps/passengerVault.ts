@@ -98,8 +98,8 @@ export const passengerVault:MapBuilder=plan=>{
    // 4. Cold cyan-ice sleeper glow rising from the North Chasm racks onto the unbolted clamp bar.
    {x:17.5,y:5.4,z:10.8,color:0x86e8ff,power:320,distance:8.6},
   ],
-  update({time,dt,exitOpen,reducedMotion,incoming}){
-   exit?.update(dt,exitOpen,reducedMotion);
+  update({time,dt,exitOpen,snapExit,reducedMotion,incoming}){
+   exit?.update(dt,exitOpen,snapExit);
    if(!reducedMotion)vapour.update(time);
    hatches.update(time,dt,incoming,reducedMotion);
   },
