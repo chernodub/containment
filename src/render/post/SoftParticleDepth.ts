@@ -13,6 +13,7 @@ export class SoftParticleDepth {
   private warmupCopies = 0;
   private sourceOwner?:WebGLRenderTarget;
   private sourceDepth?:DepthTexture;
+  private sourceDepthVersion=-1;
   private sourceWidth=0;
   private sourceHeight=0;
   private context?:WebGL2RenderingContext;
@@ -29,7 +30,10 @@ export class SoftParticleDepth {
     if(source.samples!==0)throw Error('Soft-particle depth requires a single-sample source');
     const gl=this.renderer.getContext() as WebGL2RenderingContext;
     const width=Math.max(1,Math.ceil(source.width/2)),height=Math.max(1,Math.ceil(source.height/2));
+    // Three replaces the framebuffer and reuploads depth on resize. The
+    // texture object and dimensions can match again before gas next appears.
     const rebind=!this.target||this.sourceOwner!==source||this.sourceDepth!==source.depthTexture
+      ||this.sourceDepthVersion!==source.depthTexture.version
       ||this.sourceWidth!==source.width||this.sourceHeight!==source.height||this.context!==gl;
     if(!rebind&&(!warm||this.warmed))return;
     const original=this.renderer.getRenderTarget();
@@ -55,6 +59,7 @@ export class SoftParticleDepth {
         if(!read||!draw)throw Error('Soft-particle depth framebuffer initialization failed');
         this.sourceFramebuffer=read;this.targetFramebuffer=draw;
         this.sourceOwner=source;this.sourceDepth=source.depthTexture;
+        this.sourceDepthVersion=source.depthTexture.version;
         this.sourceWidth=source.width;this.sourceHeight=source.height;this.context=gl;this.warmed=false;
       }
       if(warm&&!this.warmed){
@@ -101,6 +106,7 @@ export class SoftParticleDepth {
   invalidate():void {
     this.end();this.target?.dispose();this.target=undefined;this.copied=false;
     this.sourceOwner=undefined;this.sourceDepth=undefined;this.sourceWidth=this.sourceHeight=0;
+    this.sourceDepthVersion=-1;
     this.context=undefined;this.sourceFramebuffer=this.targetFramebuffer=null;this.warmed=false;
   }
 
