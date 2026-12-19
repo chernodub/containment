@@ -42,7 +42,7 @@ def panel(kit):
 
     kit.pipe([(2.28, -.918, 1.224), (2.28, -.82, 1.30),
               (2.71, -.82, 1.30), (2.71, -.918, 1.224)],
-             .034, bend=.065, ends=(None, None), n=8, finish='ochre')
+             .034, bend=.065, ends=(None, None), n=8, finish='line')
     kit.plate(circle(.104, n=10), .16, at=(2.51, -.82, 1.18), finish='brass')
 
     # South-facing test lid and transverse hinge barrel.
