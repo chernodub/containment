@@ -24,8 +24,8 @@ FIELDS = [
     [(542,922),(542,856),(560,838),(668,838),(686,856),(686,922)],
 ]
 # Slate perimeter, pale inspection floor and a burnished intake apron.
-TONES = [0x405668, 0x72838A, 0x435969, 0x536879, 0x91A0A3, 0x607583,
-         0x435866, 0x87989D, 0x455B69, 0xA6AEAA, 0x687981]
+TONES = [0x536A79, 0x6A7E86, 0x536C79, 0x596E7F, 0x788D94, 0x607583,
+         0x516878, 0x718890, 0x4F6778, 0x818F92, 0x687981]
 MOUNTS = [(490,642,154,50),(216,578,64,58),(280,542,64,58),
           (786,506,122,98),(958,152,112,44)]
 
@@ -36,6 +36,13 @@ def contact(p):
         np.maximum(abs(x-a-w/2)-w/2, abs(y-b-h/2)-h/2) for a,b,w,h in MOUNTS
     ])
     return np.clip((16-distance)/22, 0, 1)
+
+
+def wear(p):
+    # The worn steel under the rollers catches the light.
+    x, y = p[:, 0]*32, -p[:, 1]*32
+    along = np.hypot((x-567)/124, (y-674)/73)
+    return np.maximum(0, 1-along) * (.7 + .3*surface.noise(p, .85, 9))
 
 
 def build(kit):
@@ -58,8 +65,10 @@ def build(kit):
         outline = [(x/32, -y/32) for x,y in field]
         sheet = kit.plate(outline, .16, holes=holes, edge=.055, r=0, at=(0,0,-.16),
                           finish="steel" if i >= 9 else "deck", wear=.78)
-        surface.subdivide(sheet, size=1.15, above=-.001)
+        surface.subdivide(sheet, size=.76 if i == 7 else 1.15, above=-.001)
         surface.tint(sheet, TONES[i], lambda p: np.ones(len(p)), .61)
+        surface.tint(sheet, 0x273940, lambda p: surface.noise(p, .43, 3), .13)
+        surface.tint(sheet, 0xBCC5C0, wear, .54)
         surface.tint(sheet, 0x243440, contact, .45)
         surface.tint(sheet, 0x223342, lambda p: -p[:, 2]/.055, .92)
 

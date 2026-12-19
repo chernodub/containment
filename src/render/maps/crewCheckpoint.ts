@@ -10,8 +10,8 @@ import {coldVapour} from './vapour';
 const U=32;
 
 const LIGHT:MapLight={
- ambient:{sky:0x839fb7,ground:0x35445a,intensity:1.03},
- key:{color:0xe4f1ff,intensity:1.80,from:[-5,19,-7]},
+ ambient:{sky:0x839fb7,ground:0x35445a,intensity:1.17},
+ key:{color:0xe4f1ff,intensity:1.68,from:[-5,19,-7]},
  fill:{color:0x739bb9,intensity:.77,from:[7,10,12]},
  rim:{color:0x99deff,intensity:.36,from:[6,6,-10]},
  actors:.92,outside:0x050910,
@@ -35,8 +35,8 @@ export const crewCheckpoint:MapBuilder=plan=>{
  const dust=coldVapour([{from:[822/U,2.9,9.55],to:[862/U,.05,12],width:.65,count:14,seconds:4.7}],0xa0cedf,.13);
  const glow=hatchGlow(plan.hatches,{'plenum drop':[822/U,318/U]});
  root.add(fallenFlood(),dust.mesh,glow.mesh);
- // The long light well ends at the intake threshold and leaves the service galleries dim.
- root.add(lightCeiling(LIGHT,plan.width/U,plan.height/U,[[2.9,8.5,33.9,16.1,4.7]]));
+ // The long light well ends inside the intake threshold and leaves the service galleries dim.
+ root.add(lightCeiling(LIGHT,plan.width/U,plan.height/U,[[1.25,4.4,37.7,23.45,5.65]]));
 
  return {
   root,state:'ready',ready,

@@ -19,25 +19,28 @@ def build(kit):
             x = s*1.83
             block(x, 0, 0, .32, 1.42, .09, "rubber", .06)
             for t in (-1, 1):
-                brace((x, t*.58, .05), (x, t*.48, .71), .15, "slate")
-                brace((x, t*.47, .19), (x-s*.64, t*.47, .66), .075, "dark")
-            block(0, s*.6, .57, 4.72, .19, .25, "gunmetal", .045)
-            block(0, s*.63, .78, 4.59, .17, .06, "pearl")
-            block(s*.57, s*.59, .72, .57, .27, .17, "dark", .05)
-            block(s*.57, s*.415, .8, .45, .16, .145, "ochre", .04)
-            block(s*.57, s*.335, .81, .34, .06, .105, "rubber")
+                # Keep the wide footplates, but rake the rear legs forward.
+                # A shallow roller bed leaves the operator's boots in view.
+                brace((x, t*.58, .05), (x, t*.308-.238, .71), .15, "slate")
+                brace((x, t*.51-.055, .14), (x-s*.64, t*.31-.238, .66), .075, "dark")
+            guide = s*.398-.238
+            block(0, guide, .57, 4.72, .15, .25, "gunmetal", .045)
+            block(0, guide+s*.018, .78, 4.59, .14, .06, "pearl")
+            block(s*.57, guide, .72, .57, .17, .17, "dark", .05)
+            block(s*.57, guide-s*.108, .8, .45, .114, .145, "ochre", .04)
+            block(s*.57, guide-s*.164, .81, .34, .05, .105, "rubber")
             for t in (-1, 1):
                 # Stop arms folded along the side channels.
-                pin((s*2.08, t*.65, .71), (s*2.08, t*.77, .71), .115, "steel")
-                block(s*1.81, t*.73, .66, .64, .06, .11, "ochre")
-                block(s*1.48, t*.7, .62, .105, .13, .2, "red")
-        block(0, 0, .54, 4.53, 1.09, .065, "hull")
+                pin((s*2.08, t*.42-.238, .71), (s*2.08, t*.536-.238, .71), .115, "steel")
+                block(s*1.81, t*.493-.238, .66, .64, .06, .11, "ochre")
+                block(s*1.48, t*.47-.238, .62, .105, .13, .2, "red")
+        block(0, -.238, .54, 4.53, .74, .065, "hull")
         with kit.prototype("checkpoint-roller"):
-            pin((0, -.55, 0), (0, .55, 0), .085, "dark")
-            for y in (-.26, .26):
-                pin((0, y-.227, 0), (0, y+.227, 0), .118, "steel")
+            pin((0, -.38, 0), (0, .38, 0), .085, "dark")
+            for y in (-.175, .175):
+                pin((0, y-.151, 0), (0, y+.151, 0), .118, "steel")
         for i in range(-8, 9):
-            kit.instance("checkpoint-roller", at=(i*.263, 0, .72))
+            kit.instance("checkpoint-roller", at=(i*.263, -.238, .72))
 
     for x, y, angle in ((248, 616, 16), (312, 572, 10)):
         with kit.placed(at=(x/32, -y/32, 0), turn=angle):
