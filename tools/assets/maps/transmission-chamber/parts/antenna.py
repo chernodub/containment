@@ -2,11 +2,11 @@
 
 from math import cos, radians, sin
 
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from kit.shapes import along, rect
 
-VERTEX = Vector((662 / 32, -363 / 32, -2.38))
-AXIS = Vector((-.51, .47, .722)).normalized()
+VERTEX = Vector((665 / 32, -366 / 32, -3.015))
+AXIS = Vector((-.415, .485, .765)).normalized()
 UP = Vector((0, 0, 1))
 AXLE = UP.cross(AXIS).normalized()
 BASE = Vector((670 / 32, -371 / 32, -5.63))
@@ -74,7 +74,7 @@ def feed(kit):
 
 
 def pedestal(kit):
-    hub = VERTEX - AXIS*.62
+    hub = VERTEX - AXIS*.52
     shaft(kit, hub-AXLE*.94, hub+AXLE*.94, .245, 'dark', 24)
     for sign in (-1, 1):
         side = AXLE*sign
@@ -120,7 +120,7 @@ def build(kit):
         'dish_mist': ('paint', 0xB5D2DF, 0xE1ECEF),
         'dish_copper': ('metal', 0xBD804A, 0xE5B77A),
     })
-    with kit.placed(matrix=along(VERTEX, VERTEX+AXIS)):
+    with kit.placed(matrix=along(VERTEX, VERTEX+AXIS) @ Matrix.Scale(.82, 4)):
         reflector(kit)
         feed(kit)
     pedestal(kit)

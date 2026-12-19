@@ -21,18 +21,27 @@ def build(k):
     # A continuous outer bulkhead folds around two deep wells. The short
     # western leg ends at the shoulder shared with the drive housing.
     casting([(620,-58),(808,-246),(1368,-246),(1368,-173),(836,-173),
-             (678,-15),(678,230),(620,230)], .36)
+             (678,-15),(678,230),(655,230),(620,196)], .36)
     casting([(1286,-210),(1386,-210),(1386,296),(1516,426),(1516,711),
              (1386,841),(1386,1178),(1298,1178),(1298,806),(1440,664),
              (1440,454),(1286,300)], .12)
-    casting([(633,145),(734,145),(734,224),(633,224)], -.18, 'service_web')
+    casting([(633,145),(734,145),(734,224),(666,224),(633,192)], -.18, 'service_web')
     casting([(646,158),(718,158),(718,211),(646,211)], .08, 'service_jacket', -.31)
+
+    # Behind the drive cut, a horseshoe return enters the compressor
+    # beneath its two shoulders. Leave the centre well below the cut.
+    casting([(444,5),(628,5),(628,68),(580,68),(549,42),(444,42)], -.33)
+    casting([(448,174),(546,174),(578,194),(578,213),(441,213)], -.66)
+    trunk([(468,30),(567,30),(567,130),(526,171),(526,188)], -1.32, .48)
+    trunk([(460,31),(507,31),(507,111),(436,111)], -1.57, .33, 'service_jacket')
 
     # Two bent headers disappear into the diagonal cheek on either side
     # of the drive. The hatch has an uninterrupted dark well behind it.
     casting([(796,-184),(917,-184),(917,-80),(848,-11),(763,-96)], .62)
     casting([(806,-165),(899,-165),(899,-91),(848,-40),(785,-103)],
             .79, 'service_jacket', .49)
+    # Deep end cheek closes the rack against the diagonal wall.
+    casting([(748,124),(773,124),(801,153),(799,170),(769,170),(748,152)], .38)
     trunk([(753,179),(712,179),(712,23),(835,-100)], -.46, .38)
     trunk([(805,98),(805,64),(886,-17),(886,-111)], -.75, .28, 'service_jacket')
     casting([(1100,-201),(1250,-201),(1250,95),(1216,129),(1162,129),

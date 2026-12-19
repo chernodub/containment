@@ -38,8 +38,8 @@ def build(k):
     mass(34.95, 37, 36.17, 44.5, -.48)
     mass(-7.4, 3.45, -2.1, 7.6, -.33, 'void')
     mass(-6.9, 3.55, -2.65, 7.18, -.07, 'oxide')
-    mass(11.9, 3.4, 15.45, 9.16, -.22)
-    mass(12.55, 4.1, 15.04, 8.86, -.09, 'oxide', -.42)
+    mass(11.9, 3.4, 14.19, 9.16, -.22)
+    mass(12.55, 4.1, 13.87, 8.86, -.09, 'oxide', -.42)
 
     # Paired swept returns pass below the western hatch mouths and loop
     # behind the lock. Offset both elbows to keep the jackets apart.
@@ -69,6 +69,10 @@ def build(k):
     mass(9.28, 38.04, 13.22, 39.84, -.83, 'void')
     mass(15.27, 32.08, 19.84, 34.24, -.77)
     mass(18.86, 31.96, 21.36, 35.29, -.59, 'oxide')
+
+    # Aft collector turns into the hoist support beneath the two flanges.
+    mass(20.64, 34.03, 22.76, 35.18, -.87)
+    line([(21.67,34.45),(21.67,37.42),(24.65,37.42)], -1.56, .39, 'oxide')
 
     # Low counterweight housing behind the shaft's closed back (y=38.71).
     # Leave the shaft, runners and sheaves entirely to machinery.py.
