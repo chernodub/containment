@@ -22,4 +22,4 @@ FINISHES = {
     'ember': ('glow', 0x6B1E26),
 }
 
-PARTS = ['deck', 'skin', 'locks', 'banks', 'trunk', 'splice', 'signals', 'shutter']
+PARTS = ['deck', 'skin', 'plenum', 'locks', 'banks', 'trunk', 'splice', 'signals', 'shutter']

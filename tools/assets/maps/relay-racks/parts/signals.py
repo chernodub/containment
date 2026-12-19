@@ -57,6 +57,6 @@ def build(k):
     k.pivot('eye', pos(743,98,2.71))
     block('hull', 743, 102, 2.61, 24, 33, 3.28, .09, 'eye')
     block('cold', 743, 101, 3.12, 28, 36, 3.38, .11, 'eye')
-    for r, y, depth, mat in ((.285,114,.25,'iron'),(.232,120,.16,'pad'),(.147,124,.085,'sodium')):
+    for r, y, depth, mat in ((.285,114,.25,'iron'),(.232,120,.16,'pad'),(.147,124,.142,'sodium')):
         k.lathe([(0,0),(r,0),(r,depth-.024),(r-.018,depth),(0,depth)],
                 sides=16, at=pos(743,y,2.94), turn=(90,0,0), finish=mat, group='eye')
