@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type {MapBuilder,MapLight} from './contract';
 import {block,clay,greybox} from './greybox';
-import {addBayStudy} from './bayStudy';
+import {loadMapModel,shine} from './model';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
 
@@ -37,7 +37,15 @@ export const breachedLoadingBay:MapBuilder=plan=>{
   wall.rotation.y=-Math.atan2(dz,dx);
   wall.position.set(((a.x+b.x)/2+9*dz/len)/U,0,((a.y+b.y)/2-9*dx/len)/U);
  });
- addBayStudy(root);
+ let graft:T.MeshBasicMaterial|undefined;
+ const ready=loadMapModel(plan.id).then(model=>{
+  root.add(model);
+  shine(model,'graft',1);
+  shine(model,'stars',2.4);
+  model.getObjectByName('graft')?.traverse(o=>{
+   if(o instanceof T.Mesh&&o.material.name==='glow')graft=o.material;
+  });
+ });
 
  // One pressure lock at either end. Leave the far deck visible past the leaves.
  for(const west of [true,false]){
@@ -74,12 +82,13 @@ export const breachedLoadingBay:MapBuilder=plan=>{
  const glow=hatchGlow(plan.hatches);
  root.add(glow.mesh);
  return {
-  root,state:'ready',ready:Promise.resolve(),light:LIGHT,
+  root,state:'ready',ready,light:LIGHT,
   lamps:[
    {x:46/U,y:2.9,z:268/U,color:0x92e5ff,power:33,distance:4.5},
    {x:1440/U,y:3,z:300/U,color:0xffad5d,power:32,distance:4.7},
   ],
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
+   graft?.color.setScalar(reducedMotion?1.6:1.6+.58*Math.sin(time*1.73));
    exit.update(dt,exitOpen,snapExit);
    glow.update(time,dt,incoming,reducedMotion);
   },
