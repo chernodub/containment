@@ -6,8 +6,6 @@ from kit.shapes import circle, rect
 def build(kit):
     w, d = 354 / 32, 80 / 32
 
-
-
     with kit.placed(at=(747 / 32, -430 / 32, 0)):
         for group in ('glazing', 'glints'):
             kit.pivot(group, (0, 0, 1.05))
@@ -55,3 +53,16 @@ def build(kit):
                 kit.plate(rect(t, t), 1.976, edge=.002,
                           at=(post, side * (d / 2 - (.088 if corner else .075)), .102),
                           finish='glint', group='glints')
+
+
+    # Low pressure regulator behind the gasket. Twin ferrules receive the
+    # floor lines. The dial faces the operator on the south maintenance lane.
+    with kit.placed(at=(716/32, -460/32, 0)):
+        kit.plate(rect(.87, .59, .078), .105, at=(0,0,.021), finish='dark')
+        for s in (-1, 1):
+            kit.plate(rect(.17,.43,.045), .082, at=(s*.31,0,.105), finish='enamel')
+            kit.drum(.074,.36,n=10,at=(s*5/32,-.226,.07),turn=(90,0,0),finish='iron')
+        kit.drum(.226,.082,n=24,at=(0,0,.153),finish='rubber')
+        kit.drum(.178,.045,n=24,at=(0,0,.203),finish='pearl')
+        kit.plate(rect(.036,.16,.01), .036, at=(.035,.04,.214), turn=-39, finish='ochre')
+        kit.drum(.043,.047,n=10,at=(0,0,.239),finish='dark')

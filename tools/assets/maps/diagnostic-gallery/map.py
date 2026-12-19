@@ -32,4 +32,4 @@ FINISHES = {
     'glint': ('glass', 0xD5F9FF),
 }
 
-PARTS = ['ship', 'bench', 'instruments', 'locks', 'cell']
+PARTS = ['ship', 'bench', 'instruments', 'locks', 'cell', 'gallery']

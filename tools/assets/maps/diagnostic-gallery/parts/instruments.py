@@ -54,32 +54,34 @@ def pump(k):
 
 
 def observer(k):
-    pivot = (414/32, -305/32, 1.82)
+    # The eye looks past the right trunnion at the engineer's jacks.
+    pivot = (401/32, -356/32, 2.64)
     k.pivot('eye', pivot)
     with k.placed(at=pivot):
-        # Saddle bites into the wall cap. The supply terminates in the fixed spindle.
-        k.plate(rect(.53, .58, .065), .16, at=(-.17, 0, -.34), finish='slate', edge=.023)
-        k.drum(.115, .135, n=14, at=(0, 0, -.153), finish='iron')
-        k.pipe([(-.35, .39, -.36), (-.35, .39, -.147),
-                (-.35, 0, -.147), (-.06, 0, -.147)],
-               .036, bend=.073, ends=(None, None), n=8, finish='rubber')
+        k.plate(rect(.36, 1.03, .065), .145, at=(0, .35, -.36), finish='slate', edge=.023)
+        k.plate(rect(.5, .28, .04), .62, at=(0, .68, -.48), finish='iron')
+        k.drum(.121, .18, n=14, at=(0, 0, -.169), finish='iron')
+        k.drum(.083, .22, n=12, at=(-.17, .76, -.18), finish='dark')
+        k.pipe([(-.17, .76, -.17), (-.17, .76, -.002),
+                (-.24, .54, -.002), (-.24, .08, -.147), (-.06, 0, -.147)],
+               .036, bend=.065, ends=(None, None), n=8, finish='rubber')
         k.drum(.152, .084, n=16, at=(0, 0, -.152), finish='pad', group='eye')
 
-        yaw = degrees(atan2(-47, 96))
-        pitch = degrees(atan2(.52*32, hypot(47, 96)))
+        yaw = degrees(atan2(-34, 45))
+        pitch = degrees(atan2(1.34*32, hypot(34, 45)))
         with k.placed(turn=(pitch, 0, yaw)):
             def hood(mat, y, w, d, h):
                 k.plate(rect(w, d, .05), h, at=(0, y, -h/2),
                         finish=mat, edge=.024, group='eye')
 
-            hood('shell', .035, .435, .59, .315)
-            hood('slate', .27, .46, .155, .345)
+            hood('shell', .035, .51, .62, .39)
+            hood('slate', .27, .54, .155, .43)
             hood('pad', -.26, .37, .135, .272)
             for mat, y, radius, depth in (
-                ('dark', -.343, .132, .14),
-                ('night', -.41, .113, .09),
-                ('sodium', -.454, .083, .048),
-                ('night', -.478, .04, .035),
+                ('pad', -.343, .163, .14),
+                ('night', -.41, .141, .09),
+                ('sodium', -.467, .115, .072),
+                ('night', -.507, .049, .045),
             ):
                 k.drum(radius, depth, n=16, at=(0, y, 0), turn=(90, 0, 0),
                        finish=mat, group='eye')
