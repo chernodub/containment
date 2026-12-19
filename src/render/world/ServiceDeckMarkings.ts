@@ -2,7 +2,6 @@ import type {Point,RoomTemplate} from '../../game/roguelike/types';
 
 type Profile = readonly [mark:string, pitch:number, span:number, yaw:number];
 const profiles: Record<string,Profile> = {
-  'safety-interlock-station':['LOCK 12',286,207,0],
   'coolant-plant':['DRAIN 13',252,196,-.26],
   'service-shaft-landing':['LIFT 14',256,218,Math.PI/2],
   'infested-workshop':['LATHE 15',288,214,.15],
@@ -50,9 +49,6 @@ function bay(c:Brush,id:string,w:number) {
     case 'coolant-plant':
       band(c,0,0,w,52,bed);grate(c,0,16,w,18,-10);
       for(const x of [18,w*.48])line(c,[x,73,x+24,50,x+24,35],4,lip);break;
-    case 'safety-interlock-station':
-      for(const y of [0,27]){band(c,0,y,w,14,joint);band(c,0,y+3,w,3,lip);}
-      for(const x of [44,w*.66]){band(c,x,-8,36,56,bed);socket(c,x+18,18);}break;
     case 'service-shaft-landing':
       grate(c,0,0,w,51,0);for(const x of [32,w*.66])band(c,x,-4,9,60,paint);break;
     case 'infested-workshop':
@@ -100,7 +96,7 @@ export function paintServiceDeck(c:Brush,room:RoomTemplate,arena:Point):void {
       c.beginPath();c.moveTo(-30,3);c.bezierCurveTo(-18,-14,12,-4,31,-9);
       c.bezierCurveTo(43,-4,20,4,15,8);c.bezierCurveTo(-4,14,-23,9,-30,3);
       c.fillStyle='#394c4d';c.fill();grate(c,-20,4,39,10,3);break;
-    case 'manual-control-chamber': case 'swarm-junction': case 'safety-interlock-station':
+    case 'manual-control-chamber': case 'swarm-junction':
       for(const v of [0,5,10])line(c,[-46,v-8,-19,v-8,-1,v+3,20,v+5,41,v-4],3.5,'#445053');
       band(c,-20,-10,5,15,lip);band(c,17,7,5,12,bed);break;
     case 'containment-annulus': case 'overload-floor':

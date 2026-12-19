@@ -6,7 +6,6 @@ import {applyInteriorCutaway,registerInteriorPartCutaways} from './OriginalInter
 
 type Mount='surgery'|'berth'|'pendant'|'skylight'|'channel'|'searchlight'|'jib'|'rack'|'scope'|'signal'|'pipe'|'hoist'|'welder'|'vent'|'shield'|'iris'|'desk'|'port';
 const mounts:Record<string,Mount>={
- 'safety-interlock-station':'signal',
  'coolant-plant':'pipe','service-shaft-landing':'hoist','infested-workshop':'welder','swarm-junction':'vent',
  'shielding-gate':'shield','containment-annulus':'iris','manual-control-chamber':'desk','overload-floor':'port',
 };

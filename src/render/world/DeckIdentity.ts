@@ -13,8 +13,6 @@ type Scheme = {
   runs:string[]; dial?:[number,number,number];
 };
 const plans:Partial<Record<StoryTemplateId,Scheme>>={
-  'safety-interlock-station':{legend:'RECORD',at:[317,589],ink:'#eaba73',lamp:'#ffc979',
-    runs:['M70 510H442L491 477H808L856 510H1238','M442 510V664L495 717H812L856 673V510'],dial:[647,438,180]},
   'coolant-plant':{legend:'RETURN',at:[304,394],ink:'#63d0bf',lamp:'#58ffe9',
     runs:['M55 510H1302','M468 510V302L557 213H848L941 306V679L856 764H506L468 726Z'],dial:[680,480,239]},
   'service-shaft-landing':{legend:'LIFT',at:[117,319],ink:'#ffc46c',lamp:'#ffb45c',

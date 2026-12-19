@@ -19,9 +19,6 @@ type KitPractical = Readonly<{
 const cyan = 0x85afa7;
 const amber = 0xb49c75;
 const kitPracticals: Readonly<Partial<Record<string, readonly KitPractical[]>>> = {
-  'safety-interlock-station': [
-    {asset:'decontamination-intake',x:31,y:76,z:480,length:35,yaw:Math.PI/2,color:amber,reach:3.6,gain:.33},
-  ],
   'service-shaft-landing': [
     {asset:'hoist-drum',x:410,y:4,z:426,length:24,yaw:Math.PI/2,color:amber,reach:2.3,gain:.31},
     {asset:'hoist-drum',x:525,y:4,z:426,length:24,yaw:Math.PI/2,color:amber,reach:2.3,gain:.31},

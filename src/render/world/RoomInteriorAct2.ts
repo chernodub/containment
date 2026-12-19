@@ -6,10 +6,6 @@ import type {InteriorDeckPaint} from './InteriorDeckPaint';
 
 /** Direction for retained machinery; this module does not activate any room. */
 export const ACT2_INTERIOR_PROFILES: Record<string, InteriorProfile> = {
-  'safety-interlock-station': {
-    kind: 'interlock', deck: 0x284754, zone: 0x456575, trim: 0xd8cda8, key: 0xd3b15c,
-    landmark: 'Recorder and AI gallery behind the sealed interlock gate',
-  },
   'coolant-plant': {
     kind: 'coolant', deck: 0x9baf9d, zone: 0x748f7c, trim: 0x9ebfc2, key: 0x73cfbd,
     landmark: 'Paired horizontal pump banks with continuous valve headers',
@@ -68,19 +64,7 @@ export function buildAct2InteriorInlay(
     }
   };
 
-  if (id === 'safety-interlock-station') {
-    // Two staggered mechanical latches feed one closed authorization circuit.
-    // A solid socket and an open keyway distinguish the two sequence stages.
-    line([[-206, -76], [-136, -76], [-136, -30], [-66, -30], [-66, 30], [42, 30], [42, 76], [206, 76]], 7, recess);
-    line([[-206, -76], [-136, -76], [-136, -30], [-66, -30], [-66, 30], [42, 30], [42, 76], [206, 76]], 2.5, ink);
-    for (const [x, y] of [[-118, -76], [118, 76]]) {
-      plate(x - 27, y - 22, 54, 44);
-      line([[x - 20, y - 15], [x + 20, y - 15], [x + 20, y + 15], [x - 20, y + 15], [x - 20, y - 15]], 3, faint);
-      line([[x - 12, y], [x + 12, y]], 5, ink);
-    }
-    line([[-30, -70], [-30, -48], [18, -48], [18, -70]], 4, faint);
-    line([[58, -28], [80, -28], [80, 14]], 4, faint);
-  } else if (id === 'coolant-plant') {
+  if (id === 'coolant-plant') {
     // A pump inspection loop returns through a broad inset drain mouth.
     line([[-210, -66], [-116, -66], [-116, -96], [116, -96], [116, -66], [210, -66]], 11, recess);
     line([[-210, 66], [-116, 66], [-116, 96], [116, 96], [116, 66], [210, 66]], 11, recess);
