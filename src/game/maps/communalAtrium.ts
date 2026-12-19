@@ -54,7 +54,7 @@ export const COMMUNAL_ATRIUM=defineMap({
   // Built-in viewing settee centered on the south promenade wall.
   [584,1152,192,49],
  ],
- spawn:{x:364,y:656},
+ spawn:{x:408,y:656},
  exit:{x:680,y:88,side:'north'},
  arena:{x:1104,y:676},
  // Strictly clockwise NW -> NE -> SE -> SW so opposite pairs sit across the central tree.

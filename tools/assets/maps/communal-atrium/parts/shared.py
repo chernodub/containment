@@ -65,7 +65,7 @@ SOLID_PODIUM = bl_rect(334, 446, 52, 104)       # 1: Story Mode Arrival Welcome 
 SOLID_SIDEBOARD = bl_rect(1216, 488, 52, 84)    # 2: East Loggia Refreshment Sideboard (38.00..39.625, -17.875..-15.25)
 SOLID_SETTEE = bl_rect(584, 1152, 192, 49)      # 3: South Promenade Curved Viewing Settee (18.25..24.25, -37.53125..-36.00)
 
-SPAWN = bl(364, 656)                            # (11.375, -20.50)
+SPAWN = bl(408, 656)                            # (12.750, -20.50)
 EXIT_DOOR = (680.0 / U, -48.0 / U)              # (21.25, -1.50) inner north wall of security airlock recess
 WEST_PORTAL = (52.0 / U, -656.0 / U)            # (1.625, -20.50) inner west wall of arrival vestibule
 
