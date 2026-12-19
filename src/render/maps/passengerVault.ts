@@ -99,9 +99,10 @@ export const passengerVault:MapBuilder=plan=>{
    {x:17.5,y:5.4,z:10.8,color:0x86e8ff,power:320,distance:8.6},
   ],
   update({time,dt,exitOpen,snapExit,reducedMotion,incoming}){
-   exit?.update(dt,exitOpen,snapExit);
+   const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    if(!reducedMotion)vapour.update(time);
    hatches.update(time,dt,incoming,reducedMotion);
+   return doorMoved;
   },
   dispose(){
    vapour.dispose();

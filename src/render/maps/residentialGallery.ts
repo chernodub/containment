@@ -160,9 +160,10 @@ export const residentialGallery:MapBuilder=plan=>{
    {x:43.2,y:4.4,z:16.8,color:0xffc682,power:430,distance:7.8},
   ],
   update({time,dt,exitOpen,snapExit,reducedMotion,incoming}){
-   exit?.update(dt,exitOpen,snapExit);
+   const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    if(!reducedMotion)motes.update(time);
    hatches.update(time,dt,incoming,reducedMotion);
+   return doorMoved;
   },
   dispose(){
    motes.dispose();

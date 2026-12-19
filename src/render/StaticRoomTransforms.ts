@@ -17,9 +17,8 @@ export function freezeStaticRoom(root: Object3D): void {
   };
 }
 
-/** Three normally updates even invisible subtrees. Preparation proxies and
- * the title cast are independent of combat poses. Explicit refreshes still
- * reach every child during asset preparation and graphics recovery. */
+/** Skip invisible subtrees during Three's scene walk. Explicit refreshes
+ * still reach every child, including offscreen actors entering ragdoll. */
 export function skipHiddenTransforms(root: Object3D): void {
   const update = root.updateMatrixWorld;
   root.updateMatrixWorld = function(force?: boolean): void {

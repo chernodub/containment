@@ -63,16 +63,26 @@ export class FramePacer {
   private refreshLead = 0;
   private fastUntil = 0;
   private deferred = false;
+  private shortCallbacks = 0;
+  private fastDisplayUntil = 0;
+
+  // Include unpaced callbacks on light screens. A saturated GPU may miss
+  // every other refresh from the very first frame of a dense room.
+  get fastDisplay(): boolean { return this.lastCallback < this.fastDisplayUntil; }
 
   get highRefresh(): boolean { return this.previous !== null && this.previous < this.fastUntil; }
 
   reset(): void {
     this.previous = null;
     this.next = this.fastUntil = this.refreshLead = 0;
+    this.shortCallbacks = 0;
   }
 
   sample(now: number, combat: boolean, queue: CombatFrameQueue): number | null {
     const period = 1000 / (combat ? 120 : 60);
+    const gap = now - this.lastCallback;
+    this.shortCallbacks = gap > 0 && gap < 9.8 ? this.shortCallbacks + 1 : 0;
+    if (this.shortCallbacks >= 3) this.fastDisplayUntil = now + 8000;
     if (this.previous === null || this.period !== period) {
       queue.reset();
       this.deferred = false;

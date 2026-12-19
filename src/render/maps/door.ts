@@ -17,7 +17,7 @@ export function slidingDoor(model:T.Object3D,travel=1.4,axis:'x'|'z'='x'){
  return {
   update(dt:number,ready:boolean,snap:boolean){
    const target=ready?1:0;
-   if(open===target||(!snap&&dt===0&&open>=0))return;
+   if(open===target||(!snap&&dt===0&&open>=0))return false;
    open=open<0||snap?target:T.MathUtils.clamp(open+Math.sign(target-open)*dt/SECONDS,0,1);
    const slide=travel*open*open*(3-2*open);
    for(const [leaf,pos] of [[left,closed[0]-slide],[right,closed[1]+slide]] as const)if(leaf){
@@ -26,6 +26,7 @@ export function slidingDoor(model:T.Object3D,travel=1.4,axis:'x'|'z'='x'){
     leaf.updateMatrix();leaf.updateMatrixWorld(true);
    }
    lamp?.color.copy(ready?READY:LOCKED).multiplyScalar(1.6);
+   return true;
   },
  };
 }

@@ -367,7 +367,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
                 if (!still || recovering || graphicsHeld || lastStatus !== game.status ||
                     heldRevision !== renderer.presentationRevision || heldBuild !== game.expedition.build) {
                     renderer.render(game, delta, false,
-                        !recovering && !graphicsHeld && game.status === 'playing' ? elapsed * 1000 : undefined);
+                        !recovering && !graphicsHeld && game.status === 'playing' ? elapsed * 1000 : undefined, pacer.fastDisplay);
                     heldRevision = still && !recovering && !graphicsHeld && lastStatus === game.status
                         ? renderer.presentationRevision : -1;
                     heldBuild = game.expedition.build;

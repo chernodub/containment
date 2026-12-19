@@ -176,7 +176,12 @@ class PoseTrack implements TrackSampler {
         const start = times[i - 1], alpha = (time - start) / (times[i] - start);
         const b = i * n, a = b - n;
         if (rotation) slerpFlat(result, 0, values, a, values, b, alpha);
-        else for (let k = 0; k < n; k++) result[k] = values[a + k] * (1 - alpha) + values[b + k] * alpha;
+        else {
+            const beta = 1 - alpha;
+            result[0] = values[a] * beta + values[b] * alpha;
+            result[1] = values[a + 1] * beta + values[b + 1] * alpha;
+            result[2] = values[a + 2] * beta + values[b + 2] * alpha;
+        }
         return result;
     }
 }
@@ -499,9 +504,9 @@ export class AnimGraph {
     private readonly basePose: Float32Array;
     private cachedBase?: ClipBinding;
     private lastUnblended?: ClipBinding['single'];
-    private readonly pose: Float32Array;
-    private readonly out: Float32Array;
-    private readonly outPrev: Float32Array;
+    private pose: Float32Array;
+    private out: Float32Array;
+    private outPrev: Float32Array;
     private readonly acc: Float32Array;
     private readonly accW: Float32Array;
     private readonly touched: Int32Array;
@@ -741,9 +746,13 @@ export class AnimGraph {
         // multi-key tracks can differ. Keep full writes for all transitions.
         this.write(true, !snap && unblended === this.lastUnblended ? unblended?.movingProps : undefined);
         this.lastUnblended = unblended;
-        this.outPrev.set(this.out);
+        // evaluateBase fully initializes the scratch pose on every path.
+        // Recycle the oldest sample only after inertia and bone writes read history.
+        const scratch = this.outPrev;
+        this.outPrev = this.out;
+        this.out = this.pose;
+        this.pose = scratch;
         this.hasOutPrev = this.hasOut;
-        this.out.set(this.pose);
         this.hasOut = true;
         if (dt > 0) this.lastDt = dt;
         this.snapPending = false;
@@ -926,6 +935,7 @@ export class AnimGraph {
 
     private applyInertial(): void {
         const t = this.inElapsed, pose = this.pose, axis = this.inAxis, q = this.q;
+        const t2 = t * t, t3 = t2 * t;
         for (let p = 0; p < this.propCount; p++) {
             const x0 = this.inX0[p];
             if (x0 === 0) continue;
@@ -936,7 +946,6 @@ export class AnimGraph {
             const A = -(a0 * t1_2 + 6 * v0 * t1 + 12 * x0) / (2 * t1_3 * t1_2);
             const B = (3 * a0 * t1_2 + 16 * v0 * t1 + 30 * x0) / (2 * t1_3 * t1);
             const C = -(3 * a0 * t1_2 + 12 * v0 * t1 + 20 * x0) / (2 * t1_3);
-            const t2 = t * t, t3 = t2 * t;
             const x = A * t3 * t2 + B * t3 * t + C * t3 + .5 * a0 * t2 + v0 * t + x0;
             const o = this.offset[p];
             if (this.kind[p] === Kind.Quaternion) {

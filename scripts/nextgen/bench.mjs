@@ -175,6 +175,8 @@ const args=process.argv.slice(2);
 if(args.includes('--breakdown'))args.push('--profile',...(args.includes('--cpu-only')?[]:['--gpu-passes','--audit-costs']));
 const baseline=args.includes('--baseline'),heavyScan=!args.includes('--scan-calm');
 const option=(name,fallback)=>args.find(a=>a.startsWith(`--${name}=`))?.slice(name.length+3)??fallback;
+const deviceScaleFactor=Number(option('dpr',1));
+if(!Number.isFinite(deviceScaleFactor)||deviceScaleFactor<=0)throw new Error('--dpr must be a positive number');
 const boons=option('boons','').split(',').filter(Boolean);
 const seedArg=option('condition-seed',undefined);
 const conditionSeed=seedArg===undefined?undefined:Number(seedArg);
@@ -201,7 +203,7 @@ const storyRooms=['awakening-bay','passenger-vault','residential-gallery','commu
 await mkdir(out,{recursive:true});
 if(!args.includes('--no-build'))execFileSync('npm',['run','build',...(args.includes('--breakdown')?['--','--sourcemap']:[])],{stdio:'inherit'});
 const host=()=>({at:new Date().toISOString(),load:loadavg(),cores:cpus().length});
-const report={boons,perf46Arm:perf46Arm||null,ablation:requestedAblation||null,distSnapshot:{path:dist,sourceSHA:option('dist-source-sha','unrecorded')},baseline,timingAcceptanceEligible:!perf46Arm&&!requestedAblation&&!args.includes('--no-soft-depth')&&!args.includes('--gpu-flush')&&!args.includes('--profile')&&!args.includes('--audit-costs'),cpuOnly:args.includes('--cpu-only'),fixedResolution:args.includes('--fixed-resolution'),noSoftDepth:args.includes('--no-soft-depth'),auditCosts:args.includes('--audit-costs'),gpuPasses:args.includes('--gpu-passes'),gpuFlush:args.includes('--gpu-flush'),gpuMicro:args.includes('--gpu-micro'),sha:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),seconds,repeats,minimumSimulationSeconds:Math.max(0,Math.min(60,Number(option('min-simulation-seconds',0))||0)),host:host(),scan:[],runs:[],errors:[],budgetFailures:[],enemies:ENEMIES,notes:[`${ENEMIES} legal enemies replenished through native spawns; deaths/corpses retained; native ability cooldowns, Overdrive recharged only by actual damage after initial fill. Invulnerable marine is fixture-only.`, 'Audio is main-thread scheduling time; audio render callback timing is unavailable. GPU time uses EXT_disjoint_timer_query_webgl2 when supported.','Timing runs use retained numeric arrays; instrumentation allocates samples intentionally. Heap/CPU sampling runs are flagged and are not quiet budget certification.']};
+const report={deviceScaleFactor,boons,perf46Arm:perf46Arm||null,ablation:requestedAblation||null,distSnapshot:{path:dist,sourceSHA:option('dist-source-sha','unrecorded')},baseline,timingAcceptanceEligible:!perf46Arm&&!requestedAblation&&!args.includes('--no-soft-depth')&&!args.includes('--gpu-flush')&&!args.includes('--profile')&&!args.includes('--audit-costs'),cpuOnly:args.includes('--cpu-only'),fixedResolution:args.includes('--fixed-resolution'),noSoftDepth:args.includes('--no-soft-depth'),auditCosts:args.includes('--audit-costs'),gpuPasses:args.includes('--gpu-passes'),gpuFlush:args.includes('--gpu-flush'),gpuMicro:args.includes('--gpu-micro'),sha:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),seconds,repeats,minimumSimulationSeconds:Math.max(0,Math.min(60,Number(option('min-simulation-seconds',0))||0)),host:host(),scan:[],runs:[],errors:[],budgetFailures:[],enemies:ENEMIES,notes:[`${ENEMIES} legal enemies replenished through native spawns; deaths/corpses retained; native ability cooldowns, Overdrive recharged only by actual damage after initial fill. Invulnerable marine is fixture-only.`, 'Audio is main-thread scheduling time; audio render callback timing is unavailable. GPU time uses EXT_disjoint_timer_query_webgl2 when supported.','Timing runs use retained numeric arrays; instrumentation allocates samples intentionally. Heap/CPU sampling runs are flagged and are not quiet budget certification.']};
 const microStages=option('gpu-micro-stages','gtao,aoDenoise,bloomExtract,bloomBlurHorizontal,bloomBlurVertical,composite,finalAA').split(',');
 const microSamples=Number(option('gpu-micro-samples',2));
 assert(!report.gpuMicro||(Number.isInteger(microSamples)&&microSamples>=2&&microSamples<=4),'--gpu-micro-samples must be2–4');
@@ -222,7 +224,7 @@ const server=createServer(async(req,res)=>{
 try{
  await new Promise((ok,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',ok);});
  browser=await chromium.launch({channel:'chromium',headless:true,args:['--no-sandbox',`--use-angle=${process.platform==='darwin'?'metal':'gl'}`,'--enable-gpu','--ignore-gpu-blocklist']});
- const page=await browser.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:1});page.setDefaultTimeout(180000);
+ const page=await browser.newPage({viewport:{width:1920,height:1080},deviceScaleFactor});page.setDefaultTimeout(180000);
  page.on('pageerror',e=>report.errors.push(e.message));page.on('console',m=>{if(m.type()==='error')report.errors.push(m.text());});
  const url=`http://127.0.0.1:${server.address().port}/containment/?debug=1&seed=1729`;
  async function reset(){await page.goto(url);await page.waitForFunction(()=>!!window.__containmentDebug);await page.evaluate(()=>document.fonts.ready);}
@@ -327,7 +329,7 @@ try{
    // not shadow/post multiplication. Hidden rank variants are excluded.
    const geometryInventory=()=>{const rows=[];const scan=(root,owner)=>{root?.traverseVisible(object=>{if(!object.isMesh)return;const triangles=Math.min(object.geometry.index?.count??object.geometry.attributes.position?.count??0,object.geometry.drawRange.count)/3*(object.isInstancedMesh?object.count:1);let path=object.name||object.type;for(let parent=object.parent;parent&&parent!==root;parent=parent.parent)path=(parent.name||parent.type)+'/'+path;rows.push({owner,path,triangles,bones:object.skeleton?.bones.length??0,low:object.geometry.userData.perf13LOD==='low'});});};scan(r.world,'static world');scan(r.player?.root,'marine');for(const [id,actor]of r.actors)scan(actor.root,'enemy '+id);return rows.sort((a,b)=>b.triangles-a.triangles);};
    const initialGeometryInventory=geometryInventory();
-   const capacity=Math.ceil(seconds*240), samples={frame:[],update:[],render:[],hud:[],audio:[],draws:[],triangles:[],lights:[],instances:[],gpu:[],driver:[],enemies:[],sceneInstances:[],sceneLights:[],adaptiveScale:[],adaptiveGpu:[]};
+   const capacity=Math.ceil(seconds*240), samples={frame:[],update:[],render:[],hud:[],audio:[],draws:[],triangles:[],lights:[],instances:[],gpu:[],driver:[],enemies:[],sceneInstances:[],sceneLights:[],adaptiveScale:[],sceneWidth:[],sceneHeight:[],outputWidth:[],outputHeight:[],adaptiveGpu:[]};
    const ragdollKeys=['physicsMs','stepMs','active','bodies','joints','contacts','steps','starts'];
    if(profile)for(const key of ragdollKeys)samples['ragdoll_'+key]=[];
    let previousRagdoll=r.ragdolls.snapshot();
@@ -378,6 +380,11 @@ try{
     values.sceneInstances[count]=sceneInstances;values.sceneLights[count]=sceneLights;
     const postDiagnostics=r.post.diagnostics??r.post.performanceDiagnostics;
     values.adaptiveScale[count]=postDiagnostics?.adaptiveScale??r.post.adaptiveScale??1;
+    const scene=r.post?.sceneDepthTexture?.image,output=r.renderer.domElement;
+    values.sceneWidth[count]=scene?.width??output.width;
+    values.sceneHeight[count]=scene?.height??output.height;
+    values.outputWidth[count]=output.width;
+    values.outputHeight[count]=output.height;
     values.adaptiveGpu[count]=postDiagnostics?.gpu?.latestMs??0;
     if(costAudit)costAudit.sample(values,count);
     count++;
@@ -488,7 +495,10 @@ try{
   // HUD synchronization runs after render; include it in the conservative main-thread total.
   summary.cpu=stats(data.samples.update.map((v,i)=>v+data.samples.render[i]+data.samples.hud[i]));
   if(data.gpuPassTimings)for(const pass of data.gpuPassTimings.passes)pass.summaryMs=stats(pass.samplesMs);
-  const budget={cpuP95:summary.cpu.p95<=8,frameP95:summary.frame.p95<=20,highFrameP50:summary.frame.p50<=16.7,highFrameP95:summary.frame.p95<=20,lowFrameP50:summary.frame.p50<=16.7,adaptiveScale:summary.adaptiveScale.min>=.75&&summary.adaptiveScale.max<=1,draws:summary.draws.max<=330,headroomDraws:summary.draws.max<=330,programInventory:data.programInventory<=400,programs:data.programs===0};
+  // Keep the 1440×810 minimum of the original 1080p trial at every DPR.
+  // High caps the desktop pixel ratio at two. Record raw scale as well.
+  const minimumScale=.75/Math.max(1,Math.min(2,deviceScaleFactor));
+  const budget={cpuP95:summary.cpu.p95<=8,frameP95:summary.frame.p95<=20,highFrameP50:summary.frame.p50<=16.7,highFrameP95:summary.frame.p95<=20,lowFrameP50:summary.frame.p50<=16.7,adaptiveScale:summary.adaptiveScale.min>=minimumScale&&summary.adaptiveScale.max<=1,draws:summary.draws.max<=330,headroomDraws:summary.draws.max<=330,programInventory:data.programInventory<=400,programs:data.programs===0};
   const run={name,ablation:ablation||null,ablationIndex,room,rig,tier,repeat,timingAcceptanceEligible:!perf46Arm&&!ablation&&!report.gpuFlush&&!report.noSoftDepth,timingScope:ablation?'graphics ablation diagnostic':report.noSoftDepth?'detached soft-depth disabled A/B diagnostic; ineligible for acceptance':report.gpuFlush?'intrusive gl.flush pass isolation; not production frame timing':'ordinary submission; optional asynchronous query instrumentation',nativeAudioContexts:[...audioContexts.values()],before,after:host(),profile,profiling,summary,budget,...data,cdp:{initial:initial.metrics,final:final.metrics}};
   run.cpuBreakdown=summarizeCpuClock(run);
   report.runs.push(run);
@@ -500,7 +510,7 @@ try{
    const misses=[];
    if(precision(summary.frame.p50)>16.7)misses.push({metric:'frameP50',observed:summary.frame.p50,limit:16.7});
    if(tier==='high'&&precision(summary.frame.p95)>20)misses.push({metric:'highFrameP95',observed:summary.frame.p95,limit:20});
-   if(tier==="high"&&summary.adaptiveScale.p50<.75)misses.push({metric:"highMedianScale",observed:summary.adaptiveScale.p50,minimum:.75});
+   if(tier==="high"&&summary.adaptiveScale.p50<minimumScale)misses.push({metric:"highMedianScale",observed:summary.adaptiveScale.p50,minimum:minimumScale});
    report.budgetFailures.push(...misses.map(miss=>({scenario:name,...miss})));
    assert.equal(misses.length,0,'Requested acceptance target missed: '+JSON.stringify(misses));
   }
@@ -509,7 +519,7 @@ try{
   assert(!data.glError&&!data.contextLost,'WebGL error or lost context during combat');
   assert.equal(data.finalLightInventory,data.sceneLightInventory,'Combat allocated new scene lights');assert.equal(data.finalInstanceMeshInventory+data.retiredPodBatches,data.instanceMeshInventory,'Combat allocated new instance meshes');
   if(!baseline&&!budget.programInventory)report.budgetFailures.push({scenario:name,metric:'programInventory',observed:data.programInventory,limit:400});
-  if(!baseline&&ablation!=='adaptive80'&&!budget.adaptiveScale)report.budgetFailures.push({scenario:name,metric:'adaptiveScale',observed:[summary.adaptiveScale.min,summary.adaptiveScale.max],limit:[.75,1]});
+  if(!baseline&&ablation!=='adaptive80'&&!budget.adaptiveScale)report.budgetFailures.push({scenario:name,metric:'adaptiveScale',observed:[summary.adaptiveScale.min,summary.adaptiveScale.max],limit:[minimumScale,1]});
   if(!baseline&&!budget.draws)report.budgetFailures.push({scenario:name,metric:'draws',observed:summary.draws.max,limit:350});
   if(!baseline&&!budget.headroomDraws)report.budgetFailures.push({scenario:name,metric:'headroomDraws',observed:summary.draws.max,limit:330});
   assert(summary.lights.max<=(tier==='high'||perf46Arm==='lowPoolOn'?9:2),'Shared light budget exceeded');

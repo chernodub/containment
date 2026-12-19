@@ -54,7 +54,8 @@ export type MapScene=Readonly<{
  state:string;
  /** Resolves when every model and texture is in the scene. */
  ready:Promise<void>;
- update(frame:MapFrame):void;
+ /** Report shadow caster movement, including instantaneous pose changes. */
+ update(frame:MapFrame):boolean;
  dispose():void;
 }>;
 export type MapBuilder=(plan:MapPlan)=>MapScene;

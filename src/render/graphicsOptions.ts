@@ -37,7 +37,7 @@ export type GraphicsOptions = Readonly<{
   inkOutlines: InkOutlines;
   /** Broad surface value bands and reduced photographic material detail. */
   stylizedShading: boolean;
-  /** Slowly adjust internal resolution between 80–100% of the selected render scale. */
+  /** Adjust scene and output resolution to follow the display during combat. */
   adaptiveResolution: boolean;
   /** Internal resolution multiplier, 0.5–1. */
   resolutionScale: number;
