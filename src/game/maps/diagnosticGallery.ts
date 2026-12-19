@@ -28,7 +28,7 @@ export const DIAGNOSTIC_GALLERY=defineMap({
  ],
  places:[
   {name:'Pump aisle',x:226,y:702,width:124,height:150},
-  {name:'Far side of the cell',x:882,y:204,width:188,height:106},
+  {name:'Far side of the cell',x:670,y:290,width:160,height:80},
  ],
  counterattacks:[
   {grammar:'interception',label:'Break the flank around the glass cell',packs:[
