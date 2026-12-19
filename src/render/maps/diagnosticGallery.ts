@@ -39,9 +39,15 @@ export const diagnosticGallery:MapBuilder=plan=>{
  hull.castShadow=hull.receiveShadow=true;
  root.add(hull);
  block(root,wall,[[x-2.4,1.15,z+.68,2.35,.61,.58],[x-2.4,1.15,z-1.04,2.35,.61,.58]]);
- block(root,dark,[[x+.12,1.38,z+.64,4.28,.94,.52],[x-2.3,.8,z+1,1.66,.35,.61]]);
+ block(root,dark,[[x-2.3,.8,z+1,1.66,.35,.61]]);
+ // Turn the cutaway up toward the player, clear of the arrival title.
+ const face=new T.Group();
+ face.position.set(x+.12,2.59,z+.385);
+ face.rotation.x=-.9;
+ root.add(face);
+ block(face,dark,[[0,-.48,-.25,4.28,.96,.5]]);
  const live=new T.MeshBasicMaterial({color:0xb8ffef});
- block(root,live,[[x+.12,1.53,z+.9,4,.12,.08],[x+.12,1.85,z+.9,4,.12,.08],[x+.12,2.17,z+.9,4,.12,.08]]);
+ block(face,live,[[0,-.38,0,4,.12,.08],[0,-.06,0,4,.12,.08],[0,.26,0,4,.12,.08]]);
  const [cell,pump]=plan.cover;
  cellGreybox(root,cell);
  block(root,clay(0x947b60),[[(pump.x+pump.width/2)/U,0,(pump.y+pump.height/2)/U,pump.width/U,.84,pump.height/U]],'pump');
