@@ -1,6 +1,6 @@
 """Broadside test station, local to the service stand."""
 
-from kit.shapes import _extrude_x, circle, rect
+from kit.shapes import _extrude_x, circle, plate, rect
 
 
 def build(kit):
@@ -21,10 +21,15 @@ def panel(kit):
                       at=(x, 0, .015), finish='steel')
             kit.plate(circle(.079, n=12), .038, at=(x, 0, .019), finish='night')
 
-            # One closed side profile, with a 55 mm return above the adhered strip.
-            kit.add(_extrude_x([(-.35, -.014), (-.084, -.014), (-.084, .019),
-                                (-.326, .019), (-.295, .058), (-.311, .071),
-                                (-.35, .022)], .100), at=(x, 0, 0), finish='tape')
+            # A 100 mm strip sits 6 mm proud. The return folds toward the
+            # socket, with a matching diagonal tear across the two free ends.
+            strip = plate([(-.35, -.010), (-.084, -.010), (-.084, .006),
+                           (-.340, .006), (-.296, .039), (-.2996, .0438),
+                           (-.3436, .0108), (-.35, .005)], .100, edge=.0007)
+            for v in strip.verts:
+                if v[1] > .03:
+                    v[:2] += (v[2] - .05) * .16 * .8, (v[2] - .05) * .16 * .6
+            kit.add(strip, at=(x-.05, 0, 0), turn=(90, 0, 90), finish='tape')
 
         for x in (3.09, 3.32):
             kit.plate(rect(.17, .225, .025), .05, at=(x, -.145, -.02), finish='iron')

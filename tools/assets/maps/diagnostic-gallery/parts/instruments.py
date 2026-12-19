@@ -58,14 +58,14 @@ def observer(k):
     pivot = (401/32, -356/32, 2.64)
     k.pivot('eye', pivot)
     with k.placed(at=pivot):
-        k.plate(rect(.36, 1.03, .065), .145, at=(0, .35, -.36), finish='slate', edge=.023)
-        k.plate(rect(.5, .28, .04), .62, at=(0, .68, -.48), finish='iron')
-        k.drum(.121, .18, n=14, at=(0, 0, -.169), finish='iron')
-        k.drum(.075, .15, n=12, at=(-.13, .446, -.174), finish='dark')
-        k.pipe([(-.13, .446, -.155), (-.13, .446, -.024),
-                (-.29, .385, -.024), (-.29, .068, -.147), (-.06, 0, -.147)],
-               .036, bend=.065, ends=(None, None), n=8, finish='rubber')
-        k.drum(.152, .084, n=16, at=(0, 0, -.152), finish='pad', group='eye')
+        # Feed the stationary journal from the back plate. Even the bottom
+        # of the pitched lens stays above the line throughout the swivel.
+        k.plate(rect(.36, .915, .045), .102, at=(0, .4025, -.605), finish='slate', edge=.017)
+        k.plate(rect(.5, .28, .04), .813, at=(0, .68, -.673), finish='iron')
+        k.drum(.082, .19, n=16, at=(0, 0, -.474), finish='iron')
+        k.drum(.055, .155, n=12, at=(0, .510, -.453), turn=(90, 0, 0), finish='dark')
+        k.drum(.028, .46, n=10, at=(0, .265, -.453), turn=(90, 0, 0), finish='rubber')
+        k.drum(.105, .24, n=16, at=(0, 0, -.29), finish='pad', group='eye')
 
         yaw = degrees(atan2(-34, 45))
         pitch = degrees(atan2(1.34*32, hypot(34, 45)))
