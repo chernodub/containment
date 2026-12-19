@@ -13,8 +13,6 @@ type Scheme = {
   runs:string[]; dial?:[number,number,number];
 };
 const plans:Partial<Record<StoryTemplateId,Scheme>>={
-  'breached-loading-bay':{legend:'DOCK',at:[166,368],ink:'#f9a464',lamp:'#ff9d4f',
-    runs:['M102 481H296L495 680H876L1026 530H1092','M296 481V261L375 182H525']},
   'relay-racks':{legend:'PATCH',at:[398,406],ink:'#61d7bd',lamp:'#4affda',
     runs:['M56 531H425L485 556H787L847 531H1270','M425 531L485 471V314L595 204H780L847 271V531','M485 556V758L565 838H767L847 758V531']},
   'transmission-chamber':{legend:'UPLINK',at:[453,500],ink:'#8fb6ed',lamp:'#82d9ff',

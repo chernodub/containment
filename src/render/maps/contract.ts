@@ -36,6 +36,12 @@ export type MapFrame=Readonly<{
  incoming:readonly Readonly<{x:number;y:number}>[];
 }>;
 
+/** Mount the timed shutter on a door track (metres) and recess ingress guards into the deck. */
+export type MapSealedGates=Readonly<{
+ x:number;z:number;yaw:number;halfWidth:number;depthScale:number;
+ timer:readonly [x:number,y:number,z:number];
+}>;
+
 /**
  * Everything a rebuilt map draws. It replaces the shared room shell, dressing,
  * markings and practicals, so nothing appears here that the map did not place.
@@ -44,6 +50,7 @@ export type MapScene=Readonly<{
  root:T.Group;
  light:MapLight;
  lamps:readonly MapLamp[];
+ sealedGates?:MapSealedGates;
  state:string;
  /** Resolves when every model and texture is in the scene. */
  ready:Promise<void>;

@@ -742,9 +742,7 @@ export function stageCombat({status=false,family}){
   }
   centers.push(remaining.splice(best,1)[0]);
  }
- // Breached bay's narrow approach needs20extra units of pre-grenade
- // corridor: ordinary700ms approach previously consumed its60travel margin.
- const packingExclusion=Math.max(110,g.player.radius+28+12),packingTrials=[],reservedHalfWidth=g.node.templateId==='breached-loading-bay'?120:100;let shotLaneAngle=null;
+ const packingExclusion=Math.max(110,g.player.radius+28+12),packingTrials=[],reservedHalfWidth=100;let shotLaneAngle=null;
  const settlePresentation=(frames=12)=>{
   const before=g.elapsed,clock=d.renderer.time;
   d.realtime(true);try{for(let frame=0;frame<frames;frame++)d.renderer.render(g,1/60,false);}finally{d.realtime(false);}
@@ -865,10 +863,10 @@ export function stageCombat({status=false,family}){
   };
   for(let i=0;i<48;i++)evaluateAngle(i*Math.PI/24);
   const coarseClearance=clearance;
-  // These authored bays have a narrow gap between the unchanged wall/body
+  // The overload floor has a narrow gap between the unchanged wall/body
   // cones after grenade resolution. Keep every sufficient original48-angle
   // aim, then test144 quarter-offsets only if its60-unit travel gate failed.
-  if(['breached-loading-bay','overload-floor'].includes(g.node.templateId)&&(aim===null||clearance<60))for(let i=0;i<192;i++)if(i%4)evaluateAngle(i*Math.PI/96);
+  if(g.node.templateId==='overload-floor'&&(aim===null||clearance<60))for(let i=0;i<192;i++)if(i%4)evaluateAngle(i*Math.PI/96);
   plasmaLaneProof={tested,legal,coarseClearance,clearance,aim,player:{x:g.player.x,y:g.player.y},minimumTravel:60,bodyHalfWidth:60,simulationAdvancedMs:0};
   if(aim===null||clearance<60)throw Error('No legal travelling plasma lane in heavy fixture '+JSON.stringify({room:g.node.templateId,player:{x:g.player.x,y:g.player.y},aim,clearance,reservedAngle:shotLaneAngle}));
   d.setInput({fire:true,angle:aim,autoAim:false});d.step(1000/60);

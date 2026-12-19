@@ -12,7 +12,6 @@ export type KitFloorProof={idea:string;coverage:number;triangles:number;features
 /** Floor-only albedo calibration after the saved all20 density value audit. */
 export const KIT_FLOOR_VALUE_GAIN:Readonly<Record<string,number>>={
  'transmission-chamber':.64,
- 'breached-loading-bay':.60,
  'shielding-gate':.38,'overload-floor':.78,
  'manual-control-chamber':.64,'diagnostic-gallery':.80,
  'infested-workshop':.85,'swarm-junction':.80,
@@ -51,7 +50,7 @@ export function buildKitFloorSurface(t:RoomTemplate,environment:ShipEnvironment,
  let seed=0;for(const c of id)seed=(Math.imul(seed,31)+c.charCodeAt(0))>>>0;
  const authored=Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,id);
  const structuralGrowth=authored&&(id==='infested-workshop'||id==='swarm-junction');
- const phase=(seed%97)/17,matOrganic=environment==='infested'||id==='reactor-vault',organic=matOrganic||id==='breached-loading-bay';
+ const phase=(seed%97)/17,organic=environment==='infested'||id==='reactor-vault';
  const valid=(x:number,z:number)=>kitInside(x*32,z*32,hull)&&!t.voids?.some(p=>kitInside(x*32,z*32,p))&&!t.obstacles.some(r=>x*32>r.x&&x*32<r.x+r.width&&z*32>r.y&&z*32<r.y+r.height);
  const nearest=(x:number,z:number)=>reservations.reduce((best,r)=>{
   const dx=Math.max(r.x/32-x,0,x-(r.x+r.width)/32),dz=Math.max(r.y/32-z,0,z-(r.y+r.height)/32);
@@ -78,7 +77,7 @@ export function buildKitFloorSurface(t:RoomTemplate,environment:ShipEnvironment,
   }
   if(admitted){counts[kind]=(counts[kind]??0)+1;marks.push({x:points.reduce((n,p)=>n+p[0],0)/points.length,z:points.reduce((n,p)=>n+p[1],0)/points.length,kind});}return admitted;
  };
- const pitch=environment==='infested'?.4:matOrganic||environment==='cryogenics'?.55:.8;let legalCells=0,coveredCells=0;
+ const pitch=environment==='infested'?.4:organic||environment==='cryogenics'?.55:.8;let legalCells=0,coveredCells=0;
  const livingField=(x:number,z:number)=>{
   const wave=Math.sin(x*.64+phase)+Math.cos(z*.51-phase);
   const mass=.38+wave*.10-nearest(x,z),branch=-100;
@@ -94,7 +93,7 @@ export function buildKitFloorSurface(t:RoomTemplate,environment:ShipEnvironment,
   const polygon:T.Vector2[]=[];
   for(let i=0;i<4;i++){const a=corners[i],b=corners[(i+1)%4],fa=field(a.x,a.y),fb=field(b.x,b.y);if(fa>=0)polygon.push(a);if((fa>=0)!==(fb>=0))polygon.push(a.clone().lerp(b,fa/(fa-fb)));}
   if(polygon.length<3)return;
-  const c=new T.Color(color),secondary=new T.Color(palette[matOrganic?1:2]),shade=new T.Color();
+  const c=new T.Color(color),secondary=new T.Color(palette[organic?1:2]),shade=new T.Color();
   for(const triangle of T.ShapeUtils.triangulateShape(polygon,[])){
    const [a,b,d]=triangle.map(i=>polygon[i]);
    // Earcut winds for the XY plane; the shipping floor lies in XZ.
@@ -123,7 +122,7 @@ export function buildKitFloorSurface(t:RoomTemplate,environment:ShipEnvironment,
    case 'reactor':field=d<.8;color=wave>.4?palette[0]:palette[3];break;
    case 'security':field=d<.55;color=palette[0];break;
   }
-  if(matOrganic&&!structuralGrowth){contour(x,z,livingField,palette[0],'creep-mat');continue;}
+  if(organic&&!structuralGrowth){contour(x,z,livingField,palette[0],'creep-mat');continue;}
   if(environment==='cryogenics'){contour(x,z,frostField,color,kind);continue;}
   if(field&&!authored){quad(x,z,pitch+.002,pitch+.002,0,color,kind,.018);coveredCells++;}
  }

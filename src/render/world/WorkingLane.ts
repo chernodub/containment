@@ -8,7 +8,6 @@ type Surface=readonly [bearing:number,width:number,tread:string,trail:string,con
 const surfaces:Record<string,Surface>={
  'coolant-plant':[-.16,108,'M0 -28h51v56H0Z M8 -22v44m8 -44v44m8 -44v44m8 -44v44m8 -44v44','',''],
  'transmission-chamber':[0,120,'M0 -25h22l21 25 -21 25H0 M9 -17h10l14 17 -14 17H9 M43 0h20','',''],
- 'breached-loading-bay':[-.32,129,'M0 -28h38l21 14 M0 28h31l17 -18','M-134 -245Q-101 -179 -61 -110T39 40','M-8 -3l15 -4 -6 10Z'],
  'relay-racks':[0,97,'M0 -20h24l14 14h25 M0 -12h20l14 14h29 M0 -4h16l14 14h33','M-190 147Q-95 137 -68 78T26 -21','M-4 -7h9v8l-4 6Z'],
  'diagnostic-gallery':[1.57,105,'M0 -30q-9 0 -9 12v32q0 15 10 15h49v-59Z M5 -19h14v37H5Z','M-204 171Q-137 148 -93 122T-4 66','M-6 1l4 -6 9 1 -3 8Z'],
  'safety-interlock-station':[0,84,'M0 -23h15v15h-15Z M48 -23h15v15H48Z M9 -11l32 -17 M55 -9v30H9v-22','M-230 -83Q-171 -86 -100 -36T32 20','M-6 -2l7 -3 5 5 -8 4Z'],

@@ -6,7 +6,6 @@ import type {OriginalKitInstance} from './OriginalShipKitAssets';
 
 // Legacy incident origins use a rigid offset in native ship units.
 const shifts:Record<string,readonly [number,number]>={
-  'breached-loading-bay':[74,-36],
   'relay-racks':[74,0], 'transmission-chamber':[36,-24], 'safety-interlock-station':[-48,0],
   'diagnostic-gallery':[23,70], 'service-shaft-landing':[40,0],
   'coolant-plant':[-72,186], 'infested-workshop':[74,-26],

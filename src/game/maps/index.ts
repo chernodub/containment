@@ -4,6 +4,7 @@ import type {StoryTemplateId} from '../roguelike/storyRooms';
 import type {MapPlan} from './contract';
 import {ARMORY} from './armory';
 import {AWAKENING_BAY} from './awakeningBay';
+import {BREACHED_LOADING_BAY} from './breachedLoadingBay';
 import {COMMUNAL_ATRIUM} from './communalAtrium';
 import {CREW_CHECKPOINT} from './crewCheckpoint';
 import {FREIGHT_HOLD} from './freightHold';
@@ -19,6 +20,7 @@ const MAPS=Object.freeze({
  'crew-checkpoint':CREW_CHECKPOINT,
  armory:ARMORY,
  'freight-hold':FREIGHT_HOLD,
+ 'breached-loading-bay':BREACHED_LOADING_BAY,
 } satisfies Partial<Record<StoryTemplateId,MapPlan>>);
 
 export const mapPlan=(id:TemplateId):MapPlan|undefined=>(MAPS as Partial<Record<TemplateId,MapPlan>>)[id];

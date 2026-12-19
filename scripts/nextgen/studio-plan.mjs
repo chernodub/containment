@@ -231,7 +231,7 @@ const roomStages={
   'crew-checkpoint':{at:[847,555],span:5.2,focus:[0,.28,-.16],cameraDirection:[.78,1.05,.94]},
   armory:{at:[452,407],span:5.35,focus:[0,.77,.62],cameraDirection:[-.43,1.15,.88]},
   'freight-hold':{at:[918,685],span:5.7,focus:[.24,2.36,0],cameraDirection:[-.31,.02,.95]},
-  'breached-loading-bay':{at:[555,575],span:5.2,focus:[0,.78,-.55]},
+  'breached-loading-bay':{at:[928,350],span:6.4,focus:[0,1.58,-.16],cameraDirection:[.2,.65,.76]},
   'relay-racks':{at:[700,560],span:4.6,focus:[0,.65,-.15],subject:{x:1.65,z:.15}},
   'transmission-chamber':{at:[795,450],span:5.2,focus:[0,.90,-.45],subject:{x:-1.05,z:.45}},
   'diagnostic-gallery':{at:[365,365],span:4.8,focus:[0,.68,-.30],subject:{x:.75,z:.55},cameraDirection:[.24,.62,.95]},
@@ -261,11 +261,7 @@ const rush=[
 const orderThreats={
   'freight-hold':[],
   'infested-workshop':rush,
-  'breached-loading-bay':[
-    strike('spitter',-2.45,-.72,.53,.45),strike('spitter',2.45,-.72,2.61,.53),
-    {kind:'ordnance',weapon:'acid',from:[-1.73,.37,-.3],x:1.18,y:.22,z:1.41,shadow:0},
-    {kind:'ordnance',weapon:'acid',from:[1.73,.37,-.3],x:-1.18,y:.22,z:1.41,shadow:0},
-  ],
+  'breached-loading-bay':[],
   'swarm-junction':[strike('brute',1.12,.18,2.03,.32),strike('spitter',-1.85,-.45,.92,.58)],
 };
 const nodes=L8_CAPTURE_API.generateRun(1729,3).nodes;

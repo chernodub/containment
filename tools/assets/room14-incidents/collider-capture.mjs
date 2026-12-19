@@ -25,7 +25,7 @@ const views={
   'crew-checkpoint': [668, 468, 687, 349],
   'armory': [310, 510, 452, 410],
   'freight-hold': [712, 664, 918, 685],
-  'breached-loading-bay': [540, 576, 566, 456],
+  'breached-loading-bay': [823, 552, 995, 613],
   'relay-racks': [545, 562, 620, 422],
   'transmission-chamber': [870, 565, 864, 469],
   'diagnostic-gallery': [453, 438, 475, 337],

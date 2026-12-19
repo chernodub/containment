@@ -42,7 +42,7 @@ function ownRackFinishes(equipment: T.Group): void {
 /** One template-driven deck/bulkhead family, batched at the room boundary.
  * Cutaway heights keep foreground walls below bodies. Solids never overhang
  * their collision polygons; external ribs sit outside the authored hull. */
-export const BESPOKE_SHIP_ROOMS=new Set(['service-shaft-landing','containment-annulus','overload-floor','breached-loading-bay']);
+export const BESPOKE_SHIP_ROOMS=new Set(['service-shaft-landing','containment-annulus','overload-floor']);
 export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
   if(t.arenaSeed===undefined&&(!Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,id)||BESPOKE_SHIP_ROOMS.has(id)))return null;
   const root=new T.Group();root.name='l8-ship-architecture';
