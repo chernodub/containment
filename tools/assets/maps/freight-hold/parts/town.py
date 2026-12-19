@@ -1,0 +1,145 @@
+"""Three different destinations, one missing part. The sorted clasps face south."""
+
+from kit.shapes import box_tube, rect, round_bar
+
+
+def build(k):
+    # The tall load is open toward the turning court. Keep the front half
+    # low so the three stripped window frames read behind the display lip.
+    with k.placed(at=(275/32,-76/32,0)):
+        _rack(k)
+        for i, subject in enumerate((_house, _school, _nursery)):
+            with k.placed(at=((i-1)*1.95,0,0)):
+                subject(k)
+                _socket(k)
+        _growth(k)
+        _camera(k)
+
+
+def _pads(k):
+    def pad(mat,x,y,z,w,d,h,r=.025,turn=0):
+        k.plate(rect(w,d,r),h,finish=mat,at=(x,y,z),turn=turn,
+                edge=min(.018,h*.29,w*.18,d*.18))
+    return pad
+
+
+def _rack(k):
+    b = _pads(k)
+    b('dark',0,0,-.055,6.18,2.24,.391,.085)
+    b('slate',0,.125,.246,6.095,1.967,.584,.068)
+    b('hull',0,.951,.61,6.12,.33,3.728,.051)
+    for x in (-2.976,2.976):
+        b('iron',x,.395,.098,.212,1.394,4.264,.043)
+        b('bone',x,-.278,.657,.166,.123,3.491)
+        b('dark',x,-.67,.124,.173,.812,.818)
+        b('cold',x,.377,4.108,.228,1.462,.327)
+    # A shallow sealed upper cassette and a work lamp tucked under its flange.
+    b('slate',0,.697,3.688,5.972,.84,.657,.078)
+    b('hull',0,.397,3.746,5.73,.378,.42)
+    b('steel',0,.222,3.633,5.849,.19,.162)
+    for x in (-1.953,0,1.953):
+        b('iron',x,.293,4.221,1.74,.374,.219,.06)
+        b('dark',x,.152,3.639,.814,.243,.197)
+        b('halogen',x,.04,3.648,.68,.149,.112)
+    b('iron',0,-.905,.264,5.989,.399,.467,.04)
+    b('dark',0,-.915,.67,6.11,.409,.117,.037)
+
+
+def _empty_frame(k, x,y,z, width,height,mat, tilt=22):
+    # One dark empty mortise in each lower sash. Exposed pin ends echo
+    # the three brass barrels on the sorting ledge.
+    b = _pads(k)
+    with k.placed(at=(x,y,z),turn=(90-tilt,0,0)):
+        k.plate(rect(width,height,.069),.105,
+                holes=[rect(width-.208,height-.216,.041)],finish=mat,edge=.021)
+        for s in (-1,1):
+            b('brass',s*.241,-height/2+.055,.07,.092,.13,.109,.024)
+        b('pad',0,-height/2+.054,.062,.358,.136,.075)
+        b('steel',.12,0,.026,.057,height-.142,.067)
+
+
+def _house(k):
+    b = _pads(k)
+    # Two leaves of a folded gable, with terracotta cladding.
+    for i in range(2):
+        with k.placed(at=(0,.716-i*.335,.768),turn=(76,0,0)):
+            k.plate([(-.886,0),(.886,0),(.886,1.46),(0,2.244),(-.886,1.46)],
+                    .127, holes=[rect(1.13,.91,.045,y=.88)],finish='bone',edge=.026,r=.044)
+            k.sweep(box_tube(.162,.221),[(-.952,1.439,.075),(0,2.294,.075),
+                    (.952,1.439,.075)],finish='red')
+    _empty_frame(k,0,.152,1.65,1.288,1.09,'pearl',14)
+    b('marine',0,-.157,.771,1.795,.292,.181)
+    for x in (-.77,.77):
+        b('saffron',x,-.207,.9,.128,.26,.23)
+
+
+def _school(k):
+    b = _pads(k)
+    # Folded skylight behind a short desk and a stack of three small chairs.
+    for x in (-.75,.75):
+        k.sweep(box_tube(.121,.107),[(x,.26,.76),(x,.59,3.25)],finish='marine')
+    _empty_frame(k,0,.565,2.668,1.696,1.197,'cold',26)
+    for x in (-.285,.285):
+        b('iron',x,.319,.775,.143,.526,1.24)
+    b('bone',0,.272,1.784,1.617,.648,.147,.079)
+    b('marine',0,-.04,1.743,1.643,.092,.104)
+    for i in range(3):
+        with k.placed(at=(-.378+i*.287,-.386,.812+i*.131),turn=-16):
+            for x in (-.19,.19):
+                k.sweep(round_bar(.029),[(x,-.18,-i*.054),(x,-.122,.382),
+                        (x,.124,.382),(x,.17,-i*.054)],bend=.037,finish='steel')
+                k.sweep(round_bar(.031),[(x,.13,.355),(x,.184,.782)],finish='iron')
+            b('saffron',0,0,.34,.508,.464,.092,.06)
+            b('saffron',0,.164,.644,.519,.097,.225,.048)
+
+
+def _nursery(k):
+    b = _pads(k)
+    b('marine',0,.342,.763,1.747,.794,1.08,.109)
+    _empty_frame(k,0,.414,2.172,1.644,1.286,'reed',29)
+    for i in range(2):
+        with k.placed(at=(0,.246-i*.612,1.512-i*.576)):
+            b('reed',0,0,-.135,1.713,.677,.22,.094)
+            for x in (-.582,-.194,.194,.582):
+                k.lathe([(0,.051),(.196,.051),(.172,.254),(0,.254)],sides=8,at=(x,0,0),finish='rubber')
+                k.drum(.121,.083,n=8,at=(x,0,.253),finish='bone')
+                for s in (-1,1):
+                    k.plate([(-.061,0),(-.113,.161),(.032,.341),(.095,.198),(.064,.046)],
+                            .079,at=(x,.04,.268),turn=(58,22*s,9*s),
+                            finish='reed' if s==1 else 'marine')
+
+
+def _socket(k):
+    b = _pads(k)
+    # Brood pods fit these pieces alone, with each lever facing the same way.
+    b('resin',0,-.831,.687,1.022,.558,.17,.242)
+    k.lathe([(.215,.78),(.336,.75),(.39,.882),(.341,.984),(.25,.923)],
+            sides=13,finish='wax',at=(0,-.743,0))
+    k.drum(.259,.143,n=12,at=(0,-.743,.857),finish='pad')
+    k.drum(.084,.514,n=10,at=(0,-.808,1.004),turn=(0,90,0),finish='saffron')
+    b('brass',0,-.712,.896,.158,.281,.165,.053)
+    b('pearl',0,-.587,1.009,.239,.159,.133,.037)
+
+
+def _growth(k):
+    # The bundle threads under the lip, then vanishes in the packing seam.
+    for i in range(3):
+        k.hose([(-2.87,-.675,.673),(-1.92,-.746,.814),(-.63,-.863+i*.077,.786),
+                (.34,-.842,.817),(1.72,-.942+i*.092,.817),(2.62,-.654,.747),
+                (2.76,-.397,.56+i*.071)],radius=.048+i*.011,finish='resin',ends=False,n=6)
+
+
+def _camera(k):
+    # Independent ship fitting. A pan bearing and two trunnions carry the
+    # lens, with clear wall between the swivel and the packing below.
+    b = _pads(k)
+    with k.placed(at=(2.857,-.295,3.407)):
+        b('dark',0,0,0,.409,.362,.52,.057)
+        k.drum(.163,.237,n=14,at=(0,-.091,-.061),finish='steel')
+        with k.placed(at=(0,-.2,-.228),turn=-24):
+            b('slate',0,.103,-.169,.469,.32,.249,.042)
+            k.drum(.113,.557,n=12,turn=(0,90,0),finish='iron')
+            b('pearl',0,-.07,-.187,.377,.569,.381,.066)
+            b('pad',0,-.356,-.145,.336,.121,.27,.058)
+            k.drum(.111,.148,n=14,at=(0,-.391,.018),turn=(90,0,0),finish='brass')
+            k.drum(.087,.054,n=12,at=(0,-.48,.018),turn=(90,0,0),finish='sodium',group='eye')

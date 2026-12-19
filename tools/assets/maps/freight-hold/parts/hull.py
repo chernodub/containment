@@ -1,0 +1,106 @@
+"""Freight hold shell. Local X follows the rim and positive Y points outboard."""
+
+from math import atan2, degrees, hypot, tan
+from kit.shapes import rect
+
+
+RIM = [(32, 364), (128, 364), (128, 160), (176, 112), (176, 40),
+       (1152, 40), (1296, 184), (1296, 812), (1160, 948), (982, 948),
+       (982, 988), (746, 988), (746, 948), (718, 920), (344, 920),
+       (128, 704), (128, 588), (32, 588)]
+
+
+def _block(k, finish, x, y, bottom, top, w, d, edge=.025):
+    k.plate(rect(w, d, 0), top-bottom, at=(x, y, bottom),
+            finish=finish, edge=edge)
+
+
+def build(k):
+    runs = list(zip(RIM, RIM[1:]))
+    angles = [atan2(y-v, u-x) for (x, y), (u, v) in runs]
+    for i, ((x, y), (u, v)) in enumerate(runs):
+        if i == 10:
+            continue
+        length = hypot(u-x, v-y)/32
+        a = angles[i]
+        left = 0 if i in (0, 11) else tan((angles[i-1]-a)/2)
+        right = 0 if i in (9, 16) else tan((a-angles[i+1])/2)
+        with k.placed(at=(x/32, -y/32, 0), turn=degrees(a)):
+            # Lap the mitres inside the wall, keeping the deck line exact.
+            def course(mat, near, far, bottom, top):
+                def span(y):
+                    lap = min(.045, y*.3)
+                    return (-left*y - (0 if i in (0, 11) else lap),
+                            length + right*y + (0 if i in (9, 16) else lap))
+                p, q = span(near)
+                r, s = span(far)
+                k.plate([(p, near), (q, near), (s, far), (r, far)],
+                        top-bottom, r=0, edge=.018, at=(0, 0, bottom), finish=mat)
+
+            step = .032*(i % 2)
+            if i in (4, 5):
+                course('hull', 0, 1.12, -.08, .51+step)
+                course('dark', .52, 1.04, .42, 4.52+step)
+                course('hull', .09, 1.19, 4.22, 4.68+step)
+                _gantry(k, i, length)
+                continue
+
+            height = (.63 if x == u else .31) + step
+            course('hull', 0, .66, -.08, height)
+            course('dark', .29, .96, -.71-step, height-.13)
+            lo = max(.08, -left*1.1+.08)
+            hi = length-max(.08, -right*1.1+.08)
+            if i == 9:
+                hi = .69
+            if hi-lo > .4:
+                _block(k, 'iron', (lo+hi)/2, .15, height-.06, height+.09,
+                       hi-lo, .21)
+            if i == 9:
+                # The lens looks up and west over the roller bed.
+                _block(k, 'pad', 1, .24, .52, .71, .48, .43)
+                _block(k, 'sodium', 1.06, .12, .68, .76, .28, .18, .012)
+            if length > 3.1:
+                _margin(k, lo, hi, height)
+
+
+def _margin(k, lo, hi, h):
+    # Twin longitudinal channels below the cut edge. Wide bent saddles wrap
+    # their outer ends and carry the retaining jaw up over the sill.
+    for y in (1.07, 1.53):
+        _block(k, 'iron', (lo+hi)/2, y, -.53, -.23, hi-lo, .34)
+        _block(k, 'dark', (lo+hi)/2, y, -.31, -.19, hi-lo-.12, .16, .014)
+    count = max(2, round((hi-lo)/3.7)+1)
+    for n in range(count):
+        x = lo+.46+n*(hi-lo-.92)/(count-1)
+        w = .84 if n in (0, count-1) else .58
+        _block(k, 'dark', x, 1.32, -.81, -.4, w+.16, 1.54, .055)
+        _block(k, 'hull', x, 1.73, -.57, .04, w, .46, .06)
+        _block(k, 'hull', x, 1.06, -.26, .12, w-.12, 1.37, .045)
+        _block(k, 'slate', x, .56, -.16, h+.11, w-.21, .53, .05)
+
+
+def _gantry(k, i, length):
+    if i == 4:
+        # Plain backstop behind the story load. Two sealed freight ends
+        # share a deep bay between the eastern crane supports.
+        _block(k, 'hull', 3.11, .4, .36, 4.39, 6.32, .76)
+        sockets = (7.4, 14.2, 19.4, 28.9)
+        for x in (22.06, 26.24):
+            for z, paint in ((.49, 'marine'), (2.35, 'slate')):
+                _block(k, 'rubber', x, .42, z, z+1.81, 4.04, .43, .055)
+                for side in (-1, 1):
+                    door = x+side*.96
+                    _block(k, paint, door, .24, z+.09, z+1.72, 1.86, .28, .05)
+                    _block(k, 'iron', x+side*.27, .105, z+.15, z+1.66, .12, .15)
+                _block(k, 'cold', x, .13, z+.71, z+1.02, .87, .21)
+    else:
+        sockets = (1.28, length-1.28)
+
+    for x in sockets:
+        _block(k, 'slate', x, .44, .31, 4.4, .85, .72, .07)
+        _block(k, 'pad', x, .13, 1.26, 2.96, .54, .2, .045)
+        _block(k, 'iron', x, .19, .45, 1.12, 1.14, .35, .065)
+        _block(k, 'iron', x, .63, 4.46, 4.79, 1.32, .84, .055)
+        _block(k, 'dark', x, .29, 3.22, 3.94, 1.72, .5, .065)
+        for side in (-1, 1):
+            _block(k, 'sodium', x+side*.37, .08, 3.43, 3.71, .6, .13)
