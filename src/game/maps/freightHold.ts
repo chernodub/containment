@@ -19,7 +19,7 @@ export const FREIGHT_HOLD=defineMap({
  solids:[
   [176,40,198,72], // The high stack backs onto the hull.
  ],
- spawn:{x:808,y:783},
+ spawn:{x:864,y:783},
  exit:{x:80,y:476,side:'west'},
  arena:{x:288,y:476},
  hatches:[
@@ -29,8 +29,8 @@ export const FREIGHT_HOLD=defineMap({
   {name:'lift motor',x:1268,y:620,faces:'west'},
  ],
  places:[
-  {name:'Crossing the cut',x:472,y:408,width:104,height:136},
-  {name:'Crane return',x:860,y:312,width:200,height:164},
+  {name:'Crane street',x:622,y:415,width:170,height:130},
+  {name:'Open town kits',x:206,y:132,width:156,height:88},
  ],
  counterattacks:[
   {grammar:'crossfire',label:'Cross behind the freight stacks',packs:[

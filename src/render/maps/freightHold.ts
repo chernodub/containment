@@ -2,7 +2,7 @@ import * as T from 'three';
 import type {MapPlan} from '../../game/maps/contract';
 import type {MapBuilder,MapLight} from './contract';
 import {slidingDoor} from './door';
-import {freightLiftStudy} from './freightLiftStudy';
+import {loadMapModel} from './model';
 import {freightStackStudy} from './freightStackStudy';
 import {block,clay,greybox} from './greybox';
 import {hatchGlow} from './hatches';
@@ -45,7 +45,7 @@ function shell(root:T.Group,plan:MapPlan){
  indicator.dispose();
 
  // Pick up the starboard roller bed from the Armory, leaving the center open.
- block(root,returns,Array.from({length:12},(_,i)=>[906/U,-.07,(1002-i*16)/U,1.6,.089,.26] as const),'roller-bed');
+ block(root,returns,Array.from({length:12},(_,i)=>[924/U,-.07,(1002-i*16)/U,1.6,.089,.26] as const),'roller-bed');
  block(root,returns,plan.hatches.map(h=>[h.x/U,-.04,h.y/U,1.45,.058,1.42] as const),'hatch-mouths');
  return door;
 }
@@ -54,14 +54,14 @@ function shell(root:T.Group,plan:MapPlan){
 export const freightHold:MapBuilder=plan=>{
  const root=greybox(plan,['walls','solid-0']);
  const door=shell(root,plan);
- freightLiftStudy(root,plan.cover[0]);
+ const ready=loadMapModel(plan.id).then(model=>{root.add(model);});
  freightStackStudy(root,plan);
  const glow=hatchGlow(plan.hatches);
  root.add(glow.mesh);
  return {
-  root,state:'ready',ready:Promise.resolve(),light:LIGHT,
+  root,state:'ready',ready,light:LIGHT,
   lamps:[
-   {x:880/U,y:4.71,z:698/U,color:0xe9f7ff,power:51,distance:6.2},
+   {x:890/U,y:3.98,z:704/U,color:0xd9efff,power:13,distance:4.5},
    {x:718/U,y:4.7,z:416/U,color:0xffae5f,power:66,distance:7.34},
    {x:55/U,y:3.1,z:465/U,color:0xffc478,power:38,distance:4.8},
   ],
@@ -74,7 +74,7 @@ export const freightHold:MapBuilder=plan=>{
    const materials=new Set<T.Material>();
    root.traverse(object=>{
     if(object instanceof T.InstancedMesh)object.dispose();
-    if(object instanceof T.Mesh)materials.add(object.material);
+    if(object instanceof T.Mesh)for(const material of Array.isArray(object.material)?object.material:[object.material])materials.add(material);
    });
    materials.forEach(m=>m.dispose());
   },
