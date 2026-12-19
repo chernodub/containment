@@ -65,7 +65,7 @@ def feed(kit):
 
         # A shallow triangular web in the radial plane leaves the sky between legs open.
         knee = foot.lerp(head, .32) + radial*.19 + UP*.17
-        shaft(kit, foot, head, .058, 'slate', 10, .043)
+        shaft(kit, foot, head, .066, 'cold', 10, .047)
         shaft(kit, foot, knee, .041, 'steel')
         shaft(kit, knee, head, .041, 'steel', 10, .027)
         shaft(kit, knee, foot.lerp(head, .17), .029, 'iron', 8)
@@ -81,12 +81,17 @@ def pedestal(kit):
         root = BASE + side*.47 + UP*.49
         bearing = hub + side*.69
         kit.sweep(rect(.31, .49, .022), [root, root+UP*.47, bearing],
-                  up=UP.cross(side), bend=.32, finish='slate')
+                  up=UP.cross(side), bend=.32, finish='edge_fork' if sign == 1 else 'slate')
+        if sign == 1:
+            # Painted return catches starlight on the fork facing the glass.
+            lip = side*.205
+            kit.sweep(rect(.19, .095, .014), [root+lip, root+UP*.47+lip, bearing+lip],
+                      up=side, bend=.32, finish='cold')
         brace = UP.cross(side)*.26
-        shaft(kit, root+UP*.03+brace, bearing, .115, 'iron', 12, .08)
+        shaft(kit, root+UP*.03+brace, bearing, .115, 'cold' if sign == 1 else 'iron', 12, .08)
         for start, end, radius, finish in (
-                (.46, .87, .366, 'slate'), (.82, .93, .322, 'steel'),
-                (.91, .988, .259, 'dark'), (.96, 1.025, .172, 'cold')):
+                (.46, .87, .366, 'cold'), (.82, .93, .322, 'dish_mist'),
+                (.91, .988, .259, 'dark'), (.96, 1.025, .172, 'dish_ivory')):
             shaft(kit, hub+side*start, hub+side*end, radius, finish, 24)
 
     # Recess the underside at the south port, below the uninterrupted bearing race.
@@ -98,23 +103,19 @@ def pedestal(kit):
     kit.lathe([(.88, .27), (.976, .27), (.976, .35), (.88, .35)],
               sides=48, at=BASE, finish='steel', r=0)
 
-    # Rectangular guide wraps behind the elevation drive, then enters the kingpost.
-    south = Vector((0, -1, 0))
-    elbow = BASE + south*.53
-    low = BASE + UP*.09
-    kit.sweep(rect(.16, .32, .015),
-              [BASE+UP*(hub.z-BASE.z), elbow+UP*(hub.z-BASE.z), elbow+UP*.92,
-               BASE+UP*.92, low, low+south*(29/32)],
-              up=(1, 0, 0), bend=.21, chamfer=0, finish='dish_copper')
-    for z in (1.25, 2.43):
-        kit.sweep(rect(.255, .425, .02), [elbow+UP*z, elbow+UP*(z+.085)],
-                  up=(1, 0, 0), finish='steel')
-    kit.sweep(rect(.18, .41, .016), [low+south*.795, low+south*.87],
-              up=(1, 0, 0), finish='iron')
+    # Driven elbow behind the bearing. Its transverse section feeds the wall.
+    elbow = BASE + Vector((0, -.54, 0))
+    kit.sweep(rect(.19, .34, .018),
+              [hub, elbow+UP*(hub.z-BASE.z), elbow+UP*1.72,
+               elbow+Vector((.85, 0, 1.72))],
+              up=(1, 0, 0), bend=.23, chamfer=0, finish='dish_copper')
+    kit.sweep(rect(.27, .425, .02), [elbow+UP*2.15, elbow+UP*2.26],
+              up=(1, 0, 0), finish='cold')
 
 
 def build(kit):
     kit.finishes.update({
+        'edge_fork': ('paint', 0x748E9B, 0xC2DADC),
         'dish_ivory': ('paint', 0xE2E8E7, 0xF5F6F1),
         'dish_mist': ('paint', 0xB5D2DF, 0xE1ECEF),
         'dish_copper': ('metal', 0xBD804A, 0xE5B77A),

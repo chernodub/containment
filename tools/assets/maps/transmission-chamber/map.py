@@ -22,4 +22,4 @@ FINISHES = {
     'ember': ('glow', 0x6B1E26),
 }
 
-PARTS = ['antenna']
+PARTS = ['antenna', 'deck', 'hull', 'locks', 'receiver', 'aperture', 'machinery']
