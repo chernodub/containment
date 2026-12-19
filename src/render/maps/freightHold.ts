@@ -42,7 +42,15 @@ export const freightHold:MapBuilder=plan=>{
    {x:906/U,y:1.46,z:319/U,color:0xffac52,power:18,distance:4.7},
   ],
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
-   if(eye)eye.rotation.y=reducedMotion?0:.22*Math.sin(time*.66);
+   if(eye){
+    const pan=reducedMotion?0:.22*Math.sin(time*.66);
+    if(eye.rotation.y!==pan){
+     eye.rotation.y=pan;
+     // Static room transforms are frozen. Only the swivel needs a refresh.
+     eye.updateMatrix();
+     eye.updateMatrixWorld(true);
+    }
+   }
    exit?.update(dt,exitOpen,snapExit);
    glow.update(time,dt,incoming,reducedMotion);
   },
