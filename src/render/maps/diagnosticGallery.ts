@@ -32,7 +32,7 @@ export const diagnosticGallery:MapBuilder=plan=>{
  block(root,new T.MeshBasicMaterial(),[[lockX,2.75,lockZ-.1,1.1,.14,.19]],'door-lamp');
  const door=slidingDoor(root,1.82);
  const bench=plan.solids[0],x=(bench.x+bench.width/2)/U,z=(bench.y+bench.height/2)/U;
- block(root,dark,[[x,0,z,bench.width/U,.89,bench.height/U]],'service-stand');
+ block(root,dark,[[x,0,z,bench.width/U-.06,.89,bench.height/U-.06]],'service-stand');
  const hull=new T.Mesh(new T.CylinderGeometry(.92,.92,6.42,12),pale);
  hull.rotation.z=Math.PI/2;
  hull.position.set(x,1.81,z-.17);
