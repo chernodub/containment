@@ -83,14 +83,15 @@ async function stageLook25(rig, dark) {
  await d.gotoRoom(room,{rig,seed:12,runStructure:dark});
  d.invulnerable(true);
  g.enemies.reset();
- Object.assign(g.player,{x:779,y:698,angle:-.83});
- const cases=[['crawler',865,583,true],['stalker',915,600,false],['spitter',815,603,false],
-  ['crawler',875,670,false],['stalker',945,600,true],['crawler',982,745,false],
-  ['spitter',920,760,false],['crawler',974,544,false]];
+ // Keep the entire exchange west of the low clamp, including the elite stalker.
+ Object.assign(g.player,{x:619,y:698,angle:-.83});
+ const cases=[['crawler',705,583,true],['stalker',755,600,false],['spitter',655,603,false],
+  ['crawler',715,670,false],['stalker',785,600,true],['crawler',822,745,false],
+  ['spitter',760,760,false],['crawler',814,544,false]];
  const ids=[];
  for(const [family,x,y,elite] of cases)ids.push(d.spawn(family,x,y,elite));
  d.step(120);
- g.setAimPoint({x:875,y:610});g.useAbility('tactical');
+ g.setAimPoint({x:715,y:610});g.useAbility('tactical');
  d.step(340);
  const targets=g.targets();
  ids.forEach((id,i)=>{
