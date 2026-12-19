@@ -11,6 +11,7 @@ import {freightHold} from './freightHold';
 import {passengerVault} from './passengerVault';
 import {relayRacks} from './relayRacks';
 import {residentialGallery} from './residentialGallery';
+import {safetyInterlockStation} from './safetyInterlockStation';
 import {transmissionChamber} from './transmissionChamber';
 
 const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
@@ -25,6 +26,7 @@ const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
  'relay-racks':relayRacks,
  'transmission-chamber':transmissionChamber,
  'diagnostic-gallery':diagnosticGallery,
+ 'safety-interlock-station':safetyInterlockStation,
 };
 
 export function buildMapScene(id:TemplateId):MapScene|undefined{
