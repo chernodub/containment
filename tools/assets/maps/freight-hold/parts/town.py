@@ -75,19 +75,20 @@ def _house(k):
 
 def _school(k):
     b = _pads(k)
-    # Folded skylight behind a short desk and a stack of three small chairs.
+    # Folded skylight behind a short desk and two loose chairs.
     for x in (-.75,.75):
         k.sweep(box_tube(.121,.107),[(x,.26,.76),(x,.59,3.25)],finish='marine')
     _empty_frame(k,0,.565,2.668,1.696,1.197,'cold',26)
     for x in (-.285,.285):
-        b('iron',x,.319,.775,.143,.526,1.24)
+        b('iron',x,.319,.775,.143,.526,1.09)
     b('bone',0,.272,1.784,1.617,.648,.147,.079)
     b('marine',0,-.04,1.743,1.643,.092,.104)
-    for i in range(3):
-        with k.placed(at=(-.378+i*.287,-.386,.812+i*.131),turn=-16):
+    # Sink all four tube ends 4 cm into the packing tray at z=.830.
+    for offset,depth,yaw in ((-.454,-.248,-9),(.454,-.292,8)):
+        with k.placed(at=(offset,depth,.79),turn=yaw):
             for x in (-.19,.19):
-                k.sweep(round_bar(.029),[(x,-.18,-i*.054),(x,-.122,.382),
-                        (x,.124,.382),(x,.17,-i*.054)],bend=.037,finish='steel')
+                k.sweep(round_bar(.029),[(x,-.18,0),(x,-.122,.382),
+                        (x,.124,.382),(x,.17,0)],bend=.037,finish='steel')
                 k.sweep(round_bar(.031),[(x,.13,.355),(x,.184,.782)],finish='iron')
             b('saffron',0,0,.34,.508,.464,.092,.06)
             b('saffron',0,.164,.644,.519,.097,.225,.048)
@@ -95,8 +96,12 @@ def _school(k):
 
 def _nursery(k):
     b = _pads(k)
-    b('marine',0,.342,.763,1.747,.794,1.08,.109)
-    _empty_frame(k,0,.414,2.172,1.644,1.286,'reed',29)
+    b('marine',0,.385,.763,1.747,.745,.69,.109)
+    # Rear hinge arms prop the stripped sash clear of both rows of plugs.
+    for x in (-.758,.758):
+        k.sweep(box_tube(.112,.107),[(x,.664,1.322),(x,.664,2.232),
+                (x,.219,2.232)],bend=.063,finish='iron')
+    _empty_frame(k,0,.539,2.76,1.644,1.286,'reed',20)
     for i in range(2):
         with k.placed(at=(0,.246-i*.612,1.512-i*.576)):
             b('reed',0,0,-.135,1.713,.677,.22,.094)
