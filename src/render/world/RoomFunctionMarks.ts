@@ -7,7 +7,6 @@ interface Stamp {
   inset?: string;
 }
 const stamps:Record<string,Stamp>={
-  'diagnostic-gallery':{pitch:[140,201],grooves:'M22 153V36Q22 17 40 17H88Q106 17 106 36V153 M28 136H100 M35 45Q65 32 94 45',inset:'M42 24H86V32H42Z M16 81H28V101H16Z M100 81H112V101H100Z'},
   'safety-interlock-station':{pitch:[191,124],grooves:'M0 55H58V40H85 M97 40h33v39h61 M58 55v23h42 M72 40l18 -13 M98 78l18 -13'},
   'coolant-plant':{pitch:[175,147],grooves:'M20 72H119V97H20Z M33 75v19 M47 75v19 M61 75v19 M75 75v19 M89 75v19 M103 75v19 M67 73l-9 -19 -20 -16 M58 54l3 -16',inset:'M23 68Q65 46 99 65T143 95Q119 83 94 74Z'},
   'service-shaft-landing':{pitch:[176,150],grooves:'M20 53h55 M42 38L22 53l20 15 M89 53h55 M123 38l20 15 -20 15'},

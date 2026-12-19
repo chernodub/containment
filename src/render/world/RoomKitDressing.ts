@@ -37,7 +37,7 @@ const roles=['body','dark','trim','accent','cloth'];
 export function buildRoomKitDressing(world:T.Group,t:RoomTemplate,env:ShipEnvironment,id:string,sources:readonly T.Group[]):T.Group {
  const root=new T.Group();root.name='e6-room-kits';root.userData.visualOnly=true;
  const interiorValues=!!world.getObjectByName('e9-room-interiors');
- const palette=id==='diagnostic-gallery'?[0x7d959a,0x132831,0xb1c5c7,0x6cd7e8,0x506771]:KIT_PALETTES[env],finishes=new Map<string,T.MeshStandardMaterial>(),parts=new Map<string,T.BufferGeometry[]>(),models=new Map<string,T.Object3D>();
+ const palette=KIT_PALETTES[env],finishes=new Map<string,T.MeshStandardMaterial>(),parts=new Map<string,T.BufferGeometry[]>(),models=new Map<string,T.Object3D>();
  for(const source of sources)for(const child of source.children)models.set(child.name,child);
  const finish=(role:string)=>{
   let m=finishes.get(role);if(m)return m;
@@ -47,7 +47,7 @@ export function buildRoomKitDressing(world:T.Group,t:RoomTemplate,env:ShipEnviro
   if(role==='trim')applyFlushFinish(m,'flushOverlay');
   if(role==='conduit')applyFlushFinish(m,'baseDeck');
   if(role==='scar'){m.emissive.setHex(0x9dff5a);m.emissiveIntensity=.55;m.userData.motivatedEmitter=true;}
-  if(role==='accent'){m.emissive.setHex(env==='infested'?0x719a53:0x9fe8ff);m.emissiveIntensity=id==='diagnostic-gallery'?.75:env==='communications'?.38:.10;m.userData.motivatedEmitter=true;}
+  if(role==='accent'){m.emissive.setHex(env==='infested'?0x719a53:0x9fe8ff);m.emissiveIntensity=env==='communications'?.38:.10;m.userData.motivatedEmitter=true;}
   finishes.set(role,m);return m;
  };
  const story=ROOM_KIT_STORIES[id],storyDisplay=world.getObjectByName('g2-world-dressing')?.userData.storyDisplay;let triangleCount=0;

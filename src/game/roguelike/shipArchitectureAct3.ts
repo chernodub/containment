@@ -5,14 +5,6 @@ import type {Point} from './types';
 /** Engineering decks have inhabited service galleries rather than machine islands.
  * Equipment backplates meet hull; the few independent interlocks remain open on
  * both sides. Coordinates are simulation units, not presentation dimensions. */
-const diagnostic=defineShipRoom({width:1280,height:960,
- boundary:poly([[40,0],[1240,0],[1240,320],[1280,320],[1280,640],[1240,640],[1240,960],[40,960],[40,640],[0,640],[0,320],[40,320]]),
- // The warning recorder remains the first equipment role and keeps a full roof.
- obstacles:rectangles([[260,0,260,130],[40,40,160,180],[1080,40,160,180],[40,740,160,180],[1080,740,160,180],[600,830,220,90],[726,319,128,42]]),
- voids:[wall(40,0,1200,40),wall(40,920,1200,40),wall(520,40,24,120),wall(520,300,24,20),wall(840,40,24,280),wall(560,660,24,20),wall(560,820,24,100),
-  wall(176,220,24,100),wall(176,660,24,80),wall(1080,660,24,80),wall(200,40,60,90)],
- spawn:p(100,480),exit:p(1180,480),breaches:poly([[600,80],[960,80],[456,880],[960,880]]),
-});
 const safety=defineShipRoom({width:1280,height:960,
  boundary:poly([[40,0],[1240,0],[1240,320],[1280,320],[1280,640],[1240,640],[1240,960],[40,960],[40,640],[0,640],[0,320],[40,320]]),
  // The recorder and disconnected AI occupy real booths; battery backs onto hull.
@@ -40,14 +32,6 @@ const workshop=defineShipRoom({width:1280,height:1000,
  spawn:p(100,500),exit:p(1180,640),breaches:poly([[100,100],[1100,100],[80,730],[1180,720]]),
 });
 const aperture=(name:string,kind:ShipAperture['kind'],from:Point,to:Point,lanes:readonly ShipOpening[]):ShipAperture=>Object.freeze({name,kind,from,to,lanes:Object.freeze(lanes)});
-const diagnosticMouths=Object.freeze([
- aperture('Port to return service side door','door',p(572,680),p(572,820),[gate('Port service workbay','Return service workbay',572,680,572,820)]),
- aperture('Recorder to instrument side door','door',p(532,160),p(532,300),[gate('Recorder workbay','Instrument workbay',532,160,532,300)]),
- aperture('Recorder workbay front','wide workbay mouth',p(200,308),p(520,308),[gate('Recorder workbay','Diagnostic nave',200,308,340,308),gate('Recorder workbay','Diagnostic nave',380,308,520,308)]),
- aperture('Instrument workbay front','wide workbay mouth',p(544,308),p(840,308),[gate('Instrument workbay','Diagnostic nave',544,308,684,308),gate('Instrument workbay','Diagnostic nave',700,308,840,308)]),
- aperture('Port service workbay front','wide workbay mouth',p(200,672),p(560,672),[gate('Port service workbay','Diagnostic nave',200,672,360,672),gate('Port service workbay','Diagnostic nave',400,672,560,672)]),
- aperture('Return service workbay front','wide workbay mouth',p(584,672),p(1080,672),[gate('Return service workbay','Diagnostic nave',584,672,804,672),gate('Return service workbay','Diagnostic nave',860,672,1080,672)]),
-]);
 const workshopMouths=Object.freeze([
  aperture('Loading to lathe side door','door',p(260,180),p(260,320),[gate('Loading dock','Lathe service workbay',260,180,260,320)]),
  aperture('Loading to work threshold','wide workbay mouth',p(260,340),p(260,640),[gate('Loading dock','Work floor',260,340,260,480),gate('Loading dock','Work floor',260,500,260,640)]),
@@ -60,12 +44,7 @@ const safetyDoors=Object.freeze([
  aperture('Interlock cage west door','door',p(520,400),p(520,560),[gate('Port inspection','Interlock cage',520,400,520,560)]),
  aperture('Interlock cage east door','door',p(776,400),p(776,560),[gate('Interlock cage','Starboard gallery',776,400,776,560)]),
 ]);
-export const SHIP_ACT3_PLANS:Readonly<Record<'diagnostic-gallery'|'safety-interlock-station'|'coolant-plant'|'service-shaft-landing'|'infested-workshop',ShipPlan>>=Object.freeze({
- 'diagnostic-gallery':{topology:diagnostic,arena:p(620,480),apertures:diagnosticMouths,
-  spaces:[space('Diagnostic nave',200,320,880,340,620,480),space('Recorder workbay',200,130,320,190,360,230),space('Instrument workbay',544,40,296,280,692,200),space('Port service workbay',200,660,360,260,380,780),space('Return service workbay',584,660,496,260,900,760),space('Port access landing',0,320,200,320,100,480),space('Starboard access landing',1080,320,200,320,1180,480)],
-  openings:[...diagnosticMouths.flatMap(m=>m.lanes),gate('Port access landing','Diagnostic nave',200,320,200,460),gate('Port access landing','Diagnostic nave',200,500,200,640),gate('Diagnostic nave','Starboard access landing',1080,320,1080,460),gate('Diagnostic nave','Starboard access landing',1080,500,1080,640)],
-  bays:[{space:'Port access landing',from:p(0,320),to:p(0,640)},{space:'Starboard access landing',from:p(1280,320),to:p(1280,640)}],
-  breachFeatures:[feature('Recorder rear header vent',600,40),feature('Instrument rear header vent',960,40),feature('Service rear header vent',456,920),feature('Return rear header vent',960,920)]},
+export const SHIP_ACT3_PLANS:Readonly<Record<'safety-interlock-station'|'coolant-plant'|'service-shaft-landing'|'infested-workshop',ShipPlan>>=Object.freeze({
  'safety-interlock-station':{topology:safety,arena:p(350,480),apertures:safetyDoors,
   spaces:[space('Entry vestibule',0,320,200,320,100,480),space('Port inspection',200,320,300,320,350,480),space('Open recorder and AI gallery',200,40,880,280,640,200),space('Interlock cage',524,344,232,272,640,480),space('Starboard gallery',780,320,300,320,930,480),space('Battery return',200,640,880,180,640,730),space('Exit lock',1080,320,200,320,1180,480)],
   openings:[gate('Entry vestibule','Port inspection',200,320,200,460),gate('Entry vestibule','Port inspection',200,500,200,640),gate('Port inspection','Open recorder and AI gallery',200,320,500,320),gate('Starboard gallery','Open recorder and AI gallery',812,320,1080,320),

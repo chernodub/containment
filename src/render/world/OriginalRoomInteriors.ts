@@ -27,8 +27,7 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
     for (const furnishing of shipInteriorFurnishings(t)) {
         if (room41ReplacesFurnishing(t, furnishing.x, furnishing.z)) continue;
         if (id === 'shielding-gate' && furnishing.source === 'solid' && furnishing.x === 460 && furnishing.z === 210) continue;
-        if (furnishing.source === 'solid' && ((id === 'diagnostic-gallery' && furnishing.x === 790 && furnishing.z === 340)
-            || (id === 'safety-interlock-station' && furnishing.x === 650 && furnishing.z === 365)
+        if (furnishing.source === 'solid' && ((id === 'safety-interlock-station' && furnishing.x === 650 && furnishing.z === 365)
             || (id === 'manual-control-chamber' && furnishing.x === 640 && furnishing.z === 380))) continue;
         // The low plenum preserves the full blocker footprint and leaves the
         // Matron's crown and legs in view just south of the brood banks.
@@ -37,7 +36,7 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
             rect.y <= t.spawn.y && rect.y + rect.height >= t.spawn.y
             && (rect.x < 2 || rect.x + rect.width > t.width - 2))) continue;
         const asset = furnishing.asset;
-        instances.push({ pack: furnishing.pack, asset, matrix: matrix(furnishing.x / 32, 0, furnishing.z / 32, furnishing.angle, ...furnishing.scale), purpose: furnishing.space + ' / ' + asset,cutaway:furnishing.source==='portal' });
+        instances.push({ pack: furnishing.pack, asset, matrix: matrix(furnishing.x / 32, 0, furnishing.z / 32, furnishing.angle, ...furnishing.scale), purpose: furnishing.space + ' / ' + asset });
     }
     // P11 landmarks replace the repeated overhead utility rafts.
     const hull = t.boundary ?? [{ x: 0, y: 0 }, { x: t.width, y: 0 }, { x: t.width, y: t.height }, { x: 0, y: t.height }];

@@ -11,7 +11,7 @@ export type KitFloorProof={idea:string;coverage:number;triangles:number;features
 /** Floor-only albedo calibration after the saved all20 density value audit. */
 export const KIT_FLOOR_VALUE_GAIN:Readonly<Record<string,number>>={
  'shielding-gate':.38,'overload-floor':.78,
- 'manual-control-chamber':.64,'diagnostic-gallery':.80,
+ 'manual-control-chamber':.64,
  'infested-workshop':.85,'swarm-junction':.80,
  'containment-annulus':.962,
  'service-shaft-landing':.90,

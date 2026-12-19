@@ -22,7 +22,7 @@ export function p11ServicePlacements(t:RoomTemplate):OriginalKitInstance[]{
  };
  const consoleRoom=consoleAsset[t.id];
  const candidates=shipInteriorFurnishings(t)
-  .filter(f=>f.source!=='portal'&&(height[f.asset]!==undefined||f.source==='wall')&&f.z<plan.arena.y-80)
+  .filter(f=>(height[f.asset]!==undefined||f.source==='wall')&&f.z<plan.arena.y-80)
   .sort((a,b)=>(consoleRoom?Number(height[b.asset]!==undefined)-Number(height[a.asset]!==undefined):0)||a.z-b.z||a.x-b.x).slice(0,2);
  const industrial=['cargo','maintenance','infested','reactor'].includes(environment);
  return candidates.flatMap((f,i)=>{

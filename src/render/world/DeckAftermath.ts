@@ -116,23 +116,10 @@ function baggage(c:Pen){
   }
 }
 
-function scanField(c:Pen,x:number,y:number,span:number){
-  c.save();c.translate(x,y);
-  const wash=c.createLinearGradient(-62,0,62,0);
-  wash.addColorStop(0,'#83deff00');wash.addColorStop(.5,'#83deff');
-  wash.addColorStop(1,'#83deff00');
-  c.globalAlpha=.34;c.fillStyle=wash;c.fillRect(-62,-span,124,span*2);
-  c.fillStyle='#b7efff';
-  for(const offset of [-9,9])c.fillRect(offset,-span,2,span*2);
-  for(let i=-span;i<=span;i+=10)c.fillRect(-6,i,12,2);
-  c.restore();
-}
-
 export function paintDeckAftermath(c:Pen,id:string){
   c.save();c.setLineDash([]);
   switch(id){
     case 'service-shaft-landing': catwalk(c);break;
-    case 'diagnostic-gallery': scanField(c,856,480,124);break;
     case 'infested-workshop':
       tendrils(c,568,337,.2);tendrils(c,889,582,1.45);tendrils(c,643,807,3.4);break;
     case 'swarm-junction':

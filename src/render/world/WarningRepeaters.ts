@@ -7,7 +7,7 @@ import {SHIP_ARCHITECTURE_PLANS} from '../../game/roguelike/shipArchitectureLayo
 
 const BOARD_HEIGHT=5.8,BOARD_DEPTH=1.2;
 export const WARNING_FRAME_LOWEST=BOARD_HEIGHT-BOARD_DEPTH/2-.0225;
-export const WARNING_REPEATER_ROOMS=new Set(['diagnostic-gallery','safety-interlock-station','manual-control-chamber']);
+export const WARNING_REPEATER_ROOMS=new Set(['safety-interlock-station','manual-control-chamber']);
 type Writer={vertexCount:(m:T.Material)=>number;box:(m:T.Material,x:number,y:number,z:number,w:number,h:number,d:number,rotation?:number)=>void;pipe:(m:T.Material,a:T.Vector3,b:T.Vector3,r:number)=>void;add:(g:T.BufferGeometry,m:T.Material,x:number,y:number,z:number)=>void};
 type Finishes={structure:T.MeshStandardMaterial;screen:T.MeshStandardMaterial;signal:T.MeshStandardMaterial;case:T.Material;metal:T.Material;recess:T.Material};
 type Body={x:number;y:number;radius:number};
@@ -31,9 +31,6 @@ export function addWarningRepeaters(world:T.Group,root:T.Group,t:RoomTemplate,id
  // Keep the interlock entry face clear of the objective HUD and floor controls.
  const centers=[{x:t.spawn.x+(interlock?135:220),z:t.spawn.y+forward-(interlock?55:0)},{x:plan.arena.x+(interlock?108:96),z:plan.arena.y+forward}];
  if(Math.hypot(centers[0].x-centers[1].x,centers[0].z-centers[1].z)<170)centers.splice(0,1);
- // Keep the first diagnostic face inside the HUD-safe window while kiting
- // along the right inspection lane; the second face protects the arena mark.
- if(id==='diagnostic-gallery')centers[0].x=plan.arena.x-96;
  // Suspend the control-room record just to the above and to the right of the damaged workstation.
  // The board's projection clears the bridge and remains on its approach.
  if(id==='manual-control-chamber'&&centers.length>1)centers[1]={x:560,z:493+forward};
@@ -75,7 +72,7 @@ export function addWarningRepeaters(world:T.Group,root:T.Group,t:RoomTemplate,id
   }
   const count=Math.max(1,Math.ceil(length/3.0));for(let j=0;j<count;j++){const f=(j+.5)/count;beam('tray-cross-rib',a.x+dx*f,y+.055,a.z+dz*f,alongX?.018:.15,.018,alongX?.15:.018);}
  };
- const lampColor=id==='diagnostic-gallery'?0xb4dee5:id==='safety-interlock-station'?0xe5c99c:0x9bd6c2;m.signal.color.setHex(lampColor);m.signal.emissive.setHex(lampColor);
+ const lampColor=id==='safety-interlock-station'?0xe5c99c:0x9bd6c2;m.signal.color.setHex(lampColor);m.signal.emissive.setHex(lampColor);
  m.screen.emissive.setHex(lampColor);
  m.screen.transparent=true;m.screen.opacity=.96;m.screen.depthWrite=false;m.screen.vertexColors=true;
  // Manufactured service fronts occupy the actual sealed machine bays. Deep
@@ -103,7 +100,7 @@ export function addWarningRepeaters(world:T.Group,root:T.Group,t:RoomTemplate,id
    w.box(m.recess,cx,.46,near-.035,sw+.13,sh+.12,.045);
    for(let row=0;row<3;row++){w.box(m.signal,cx-sw*.36,.64-row*.17,near-.001,sw*.10,.055,.008);w.box(m.metal,cx+sw*.07,.64-row*.17,near-.001,sw*(row===1?.43:.62),.025,.008);}
   }
-  bayParts.push({role:id==='manual-control-chamber'?'guarded-authorization-workbay':id==='safety-interlock-station'?'recorder-isolation-cabinet':'cryo-instrument-workbay',support:{...cell},maxHeight:.81});
+  bayParts.push({role:id==='manual-control-chamber'?'guarded-authorization-workbay':'recorder-isolation-cabinet',support:{...cell},maxHeight:.81});
  }
  root.userData.warningWorkBays=bayParts;
  const supports=[];
