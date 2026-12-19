@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type {MapBuilder,MapLight} from './contract';
 import {slidingDoor} from './door';
-import {loadMapModel,shine} from './model';
+import {cameraSwivel,loadMapModel,shine} from './model';
 import {hatchGlow} from './hatches';
 import {lightCeiling} from './light';
 
@@ -22,11 +22,11 @@ export const freightHold:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
  let exit:ReturnType<typeof slidingDoor>|undefined;
- let eye:T.Object3D|undefined;
+ let swivel:ReturnType<typeof cameraSwivel>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
   shine(model,'eye',2.4);
-  eye=model.getObjectByName('eye');
+  swivel=cameraSwivel(model);
   exit=slidingDoor(model,1.65,'z');
  });
  const glow=hatchGlow(plan.hatches);
@@ -42,19 +42,13 @@ export const freightHold:MapBuilder=plan=>{
    {x:906/U,y:1.46,z:319/U,color:0xffac52,power:18,distance:4.7},
   ],
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
-   if(eye){
-    // The rack is at the western end of the hold. Sweep east from the
-    // bearing aimed at the sorted load, towards the approaching marine.
-    const pan=reducedMotion?0:.1*(1-Math.cos(time*.66));
-    if(eye.rotation.y!==pan){
-     eye.rotation.y=pan;
-     // Static room transforms are frozen. Only the swivel needs a refresh.
-     eye.updateMatrix();
-     eye.updateMatrixWorld(true);
-    }
-   }
-   exit?.update(dt,exitOpen,snapExit);
+   // The rack is at the western end of the hold. Sweep east from the
+   // bearing aimed at the sorted load, towards the approaching marine.
+   const pan=reducedMotion?0:.1*(1-Math.cos(time*.66));
+   const eyeMoved=swivel?.(pan,snapExit)??false;
+   const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    glow.update(time,dt,incoming,reducedMotion);
+   return doorMoved||eyeMoved;
   },
   dispose(){
    glow.dispose();

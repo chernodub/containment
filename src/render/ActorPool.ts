@@ -2,6 +2,7 @@ import * as T from 'three';
 import {matronModel} from './MatronModel';
 import {broodPodModel} from './BroodPodModel';
 import {setActorLOD} from './ActorLOD';
+import {skipHiddenTransforms} from './StaticRoomTransforms';
 import {alien,disposeModel,type ActorModel} from './models';
 type Baseline={rootScale:T.Vector3;bodyPosition:T.Vector3;bodyQuaternion:T.Quaternion;bodyScale:T.Vector3};
 /** Retain prepared rigs/materials after death instead of rebuilding and releasing GPU programs. */
@@ -32,6 +33,9 @@ export class ActorPool {
   let model=this.free.get(key)?.pop();
   if(!model){
    model=matron?matronModel():kind==='brood-pod'?broodPodModel():alien(kind,elite);
+   // The final camera sets root visibility before the scene walk. Death
+   // handoff and preparation force a full update even when off screen.
+   skipHiddenTransforms(model.root);
    this.baselines.set(model,{
     rootScale:model.root.scale.clone(),
     bodyPosition:model.body.position.clone(),

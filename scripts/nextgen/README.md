@@ -107,10 +107,13 @@ Output in `artifacts/nextgen/bodylab/<label>/`: `<case>.png` (close lab camera, 
 
 ```sh
 npm run bench
+npm run bench -- --label=dense-display --rooms=passenger-vault --rigs=arc --tiers=high --dpr=2
 npm run bench -- --label=bench-check --rooms=relay-racks,swarm-junction --rigs=arc --tiers=high,low --repeat=3
 npm run bench -- --label=perk-storm --rooms=relay-racks --rigs=arc --tiers=high,low --boons=arc-filament,ball-lightning,aftershock,storm-network
 npm run bench:rooms
 ```
+
+`--dpr` sets the device pixel ratio of the 1920×1080 desktop viewport. It defaults to 1. Use 2 to measure rendering at up to 3840×2160 with the same camera and HUD layout. The report records this as `deviceScaleFactor`.
 
 `--boons` grants the listed IDs through the existing combat fixture before sampling. The report records the requested build. Keep the same IDs and rig across comparison runs.
 

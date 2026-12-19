@@ -301,10 +301,9 @@ export class PostPipeline {
   }
 
   /** Run dependent offscreen work once scene depth is ready, before the final screen pass. */
-  render(dt: number, frameMs?: number, beforePresent?: () => void): void {
+  render(dt: number, beforePresent?: () => void): void {
     if (this.disposed) return;
     const target = this.renderer.getRenderTarget();
-    if(frameMs!==undefined) { const previous=this.adaptive.scale;this.adaptive.update(frameMs);if(previous!==this.adaptive.scale)this.resizeResources(); }
     if (!this.diagnosticFrames) return this.renderTo(dt, target, false, beforePresent);
     this.ensureGpuTimer();
     this.gpuTimer?.poll();
@@ -578,7 +577,7 @@ export class PostPipeline {
   private resizeResources(): void {
     const r = this.resources;
     if (!r) return;
-    const scale = Math.max(0.5, Math.min(1, this.options.resolutionScale*this.adaptive.scale));
+    const scale = this.options.resolutionScale * this.adaptive.scale;
     const width = Math.max(1, Math.round(this.width * this.pixelRatio * scale));
     const height = Math.max(1, Math.round(this.height * this.pixelRatio * scale));
     r.scene.setSize(width, height);

@@ -212,11 +212,12 @@ export const communalAtrium:MapBuilder=plan=>{
    {x:32.6,y:4.8,z:18.6,color:0xffbb84,power:270,distance:7.6},
   ],
   update({time,dt,exitOpen,snapExit,reducedMotion,incoming}){
-   exit?.update(dt,exitOpen,snapExit);
+   const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    const gain=reducedMotion?1:1+.07*Math.sin(time*.55);
    for(const {color,steady} of emitters)color.copy(steady).multiplyScalar(gain);
    if(!reducedMotion)motes.update(time);
    hatches.update(time,dt,incoming,reducedMotion);
+   return doorMoved;
   },
   dispose(){
    motes.dispose();
