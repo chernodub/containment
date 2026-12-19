@@ -93,24 +93,6 @@
       "method": "three-segment high bevel"
     },
     {
-      "mesh": "shifted-load--e9-body",
-      "role": "e9-body",
-      "seconds": 0.964,
-      "method": "three-segment high bevel"
-    },
-    {
-      "mesh": "shifted-load--e9-dark",
-      "role": "e9-dark",
-      "seconds": 0.638,
-      "method": "three-segment high bevel"
-    },
-    {
-      "mesh": "shifted-load--p11-steel",
-      "role": "p11-steel",
-      "seconds": 0.453,
-      "method": "three-segment high bevel"
-    },
-    {
       "mesh": "relay-sled--e9-body",
       "role": "e9-body",
       "seconds": 0.424,
@@ -188,5 +170,6 @@
       "seconds": 0.355,
       "method": "three-segment high bevel"
     }
-  ]
+  ],
+  "note": "Timings and pixel statistics describe the original ten-model bake. Only retained targets are listed. The atlas and UVs are unchanged. A fresh Blender bake repacks the nine remaining models."
 }

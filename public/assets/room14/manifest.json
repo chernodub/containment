@@ -103,24 +103,6 @@
         "method": "three-segment high bevel"
       },
       {
-        "mesh": "shifted-load--e9-body",
-        "role": "e9-body",
-        "seconds": 0.964,
-        "method": "three-segment high bevel"
-      },
-      {
-        "mesh": "shifted-load--e9-dark",
-        "role": "e9-dark",
-        "seconds": 0.638,
-        "method": "three-segment high bevel"
-      },
-      {
-        "mesh": "shifted-load--p11-steel",
-        "role": "p11-steel",
-        "seconds": 0.453,
-        "method": "three-segment high bevel"
-      },
-      {
         "mesh": "relay-sled--e9-body",
         "role": "e9-body",
         "seconds": 0.424,
@@ -198,7 +180,8 @@
         "seconds": 0.355,
         "method": "three-segment high bevel"
       }
-    ]
+    ],
+    "note": "Timings and pixel statistics describe the original ten-model bake. Only retained targets are listed. The atlas and UVs are unchanged. A fresh Blender bake repacks the nine remaining models."
   },
   "materials": {
     "e9-body": "#24343c",
@@ -314,33 +297,6 @@
       },
       "triangles": 296,
       "budget": 2600,
-      "finishes": [
-        "e9-body",
-        "e9-dark",
-        "p11-steel"
-      ]
-    },
-    {
-      "name": "shifted-load",
-      "size": [
-        2.0505,
-        3.2007,
-        1.22
-      ],
-      "bounds": {
-        "min": [
-          -0.69,
-          -0.0264,
-          -0.52
-        ],
-        "max": [
-          1.3605,
-          3.1743,
-          0.7
-        ]
-      },
-      "triangles": 248,
-      "budget": 4200,
       "finishes": [
         "e9-body",
         "e9-dark",
@@ -485,9 +441,9 @@
   ],
   "output": {
     "file": "incidents.glb",
-    "bytes": 441524,
-    "sha256": "32908aa1629b28eaed044f4afb200563c3bf55a72bca0c576db6d0f16b91a952",
-    "triangles": 4616
+    "bytes": 423684,
+    "sha256": "7dc1686131dbd0d0693e4d5b0d7cae0769cadd11f9621e462ed870583206aff5",
+    "triangles": 4368
   },
   "overBudget": [],
   "uvEncoding": "normalized UNSIGNED_SHORT; maximum error0.004 atlas texel at512; native glTF2",
