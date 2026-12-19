@@ -135,6 +135,22 @@ def buttresses(kit):
           (845,1155),(831,1128)], .364)
     foot([(195,986),(223,986),(223,1037),(217,1046),(195,1033)], .369)
 
+    # Gasketed bearing covers on the broad shoulders. The west hoist
+    # bearing sits below the diagonal crown, in the narrow heel of the foot.
+    def bearing(x, y, z, radius):
+        at = (x/32, -y/32, z)
+        kit.lathe([(0, -.035), (radius, -.035), (radius, .026), (0, .026)],
+                  at=at, sides=16, r=0, finish='rubber', group='static')
+        seat = radius - .055
+        kit.lathe([(0, .006), (seat, .006), (seat, .052),
+                   (seat-.024, .076), (seat*.55, .076),
+                   (seat*.55, .046), (0, .046)],
+                  at=at, sides=12, r=0, finish='iron', group='static')
+
+    bearing(730, 958, .367, .48)
+    bearing(852, 1142, .364, .265)
+    bearing(1130, 1143, .554, .48)
+
 
 def build(kit):
     buttresses(kit)

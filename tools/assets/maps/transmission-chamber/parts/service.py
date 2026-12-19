@@ -28,6 +28,20 @@ def build(k):
     casting([(633,145),(734,145),(734,224),(666,224),(633,192)], -.18, 'service_web')
     casting([(646,158),(718,158),(718,211),(646,211)], .08, 'service_jacket', -.31)
 
+    # Removable covers over the elbow and the longer straight run.
+    # Each lid sinks into a dark compression seal seated in the casting.
+    def cover(north, south):
+        def outline(inset):
+            w, e = 627 + inset, 671 - inset
+            a, b = north + inset, south - inset
+            return [(w+7,a),(e,a),(e,b-7),(e-7,b),(w,b),(w,a+7)]
+
+        casting(outline(0), .44, 'service_web', .30)
+        casting(outline(3), .54, 'service_cast', .38)
+
+    cover(-27, 38)
+    cover(57, 169)
+
     # Behind the drive cut, a horseshoe return enters the compressor
     # beneath its two shoulders. Leave the centre well below the cut.
     casting([(444,5),(628,5),(628,68),(580,68),(549,42),(444,42)], -.33)
@@ -43,6 +57,11 @@ def build(k):
     # Deep end cheek closes the rack against the diagonal wall.
     casting([(748,124),(773,124),(801,153),(799,170),(769,170),(748,152)], .38)
     trunk([(753,179),(712,179),(712,23),(835,-100)], -.46, .38)
+    # Tie the first straight after the bend back into the bulkhead.
+    # The arm ends inside the sleeve, short of the exposed pipe.
+    casting([(674,59),(698,59),(698,69),(674,69)], -.28, 'service_cast', -.64)
+    trunk([(712,54),(712,74)], -.46, .52, 'service_web')
+    trunk([(712,57),(712,71)], -.46, .57, 'service_cast')
     trunk([(805,98),(805,64),(886,-17),(886,-111)], -.75, .28, 'service_jacket')
     casting([(1100,-201),(1250,-201),(1250,95),(1216,129),(1162,129),
              (1162,-41),(1100,-41)], .48)
