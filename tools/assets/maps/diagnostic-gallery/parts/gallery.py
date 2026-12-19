@@ -73,8 +73,14 @@ def floor(k):
         # Flush rail bottoms continue under the cell frame. Sliding shoes
         # are inset into the reinforced bed, away from the turn at either end.
         for x in (612,747,882):
-            inlay(x,430+sign*54,106,4,'iron')
+            # Leave a gap for the two flush feeds below the regulator.
+            if sign == 1 and x == 747:
+                inlay(764,484,72,4,'iron')
+            else:
+                inlay(x,430+sign*54,106,4,'iron')
             for d in (-1, 1):
+                if sign == 1 and x == 747 and d == -1:
+                    continue
                 inlay(x+43*d,430+sign*60,10,3,'tread')
         x = 810+114*sign
         inlay(x,146,3.8,129,'tread')
