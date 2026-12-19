@@ -971,8 +971,12 @@ def _stamp_tint(group):
             d.vector = rgb
 
 
-def export(pack: str, out_dir: Path, filename: str, description: str, rebuild: str, preview=None, normal_atlas=True):
-    """Merge parts per finish, bake, export GLB + manifest. Returns manifest."""
+def export(pack: str, out_dir: Path, filename: str, description: str, rebuild: str, preview=None, normal_atlas=True, bake_only=()):
+    """Merge parts per finish, bake, export GLB + manifest. Returns manifest.
+
+    Groups named in bake_only participate in the shared UV layout and normal
+    bake but do not ship as models.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     models = []
     over = []
@@ -988,6 +992,8 @@ def export(pack: str, out_dir: Path, filename: str, description: str, rebuild: s
         _stamp_tint(group)
         _merge(group)
         _bake(group)
+        if group.name in bake_only:
+            continue
         points = [obj.matrix_world @ Vector(corner) for obj in group.children for corner in obj.bound_box]
         low = [min(p[i] for p in points) for i in range(3)]
         high = [max(p[i] for p in points) for i in range(3)]
@@ -1012,6 +1018,8 @@ def export(pack: str, out_dir: Path, filename: str, description: str, rebuild: s
         normal_bake = bake_normal_atlas(ASSETS, out_dir / (Path(filename).stem + '-normal.png'), size=512)
     bpy.ops.object.select_all(action='DESELECT')
     for group in ASSETS:
+        if group.name in bake_only:
+            continue
         group.select_set(True)
         for obj in group.children:
             obj.select_set(True)
