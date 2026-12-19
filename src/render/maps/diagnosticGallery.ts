@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {getStaticColliderParts,setStaticColliderParts} from '../StaticColliderParts';
 import type {MapBuilder} from './contract';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
@@ -9,6 +10,10 @@ const U=32;
 // The paired faces must add only a little tint to the actor. A stronger, narrow
 // reflection carries the outline through the actor without masking the warning.
 function sealGlass(model:T.Group){
+ // Transparent surfaces are skipped by the ragdoll pass. Let the stationary
+ // steel sill borrow the closed pane in its own (quantized) mesh space.
+ const sill=model.getObjectByName('static')?.getObjectsByProperty('isMesh',true)
+  .find((o):o is T.Mesh=>o instanceof T.Mesh&&o.material.name==='metal');
  for(const [name,opacity] of [['glazing',.052],['glints',.29]] as const){
   model.getObjectByName(name)?.traverse(o=>{
    if(!(o instanceof T.Mesh)||o.material.name!=='glass')return;
@@ -19,6 +24,11 @@ function sealGlass(model:T.Group){
    }else{
     source.opacity=opacity;
     source.roughness=.38;
+    if(sill){
+     const parts=getStaticColliderParts(sill)??[{geometry:sill.geometry,matrix:new T.Matrix4(),name:sill.name}];
+     const matrix=sill.matrixWorld.clone().invert().multiply(o.matrixWorld);
+     setStaticColliderParts(sill,[...parts,{geometry:o.geometry,matrix,name:o.name}]);
+    }
    }
    o.userData.ragdollCollision=false;
    o.receiveShadow=false;
