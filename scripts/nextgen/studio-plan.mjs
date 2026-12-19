@@ -230,7 +230,7 @@ const roomStages={
   'communal-atrium':{at:[680,768],span:5.1,focus:[0,.85,-.75],subject:{x:-1.35,z:.65}},
   'crew-checkpoint':{at:[847,555],span:5.2,focus:[0,.28,-.16],cameraDirection:[.78,1.05,.94]},
   armory:{at:[452,407],span:5.35,focus:[0,.77,.62],cameraDirection:[-.43,1.15,.88]},
-  'freight-hold':{at:[545,560],span:4.5,focus:[0,.55,-.30]},
+  'freight-hold':{at:[918,685],span:5.7,focus:[.24,2.36,0],cameraDirection:[-.31,.02,.95]},
   'breached-loading-bay':{at:[555,575],span:5.2,focus:[0,.78,-.55]},
   'relay-racks':{at:[700,560],span:4.6,focus:[0,.65,-.15],subject:{x:1.65,z:.15}},
   'transmission-chamber':{at:[795,450],span:5.2,focus:[0,.90,-.45],subject:{x:-1.05,z:.45}},
@@ -259,7 +259,7 @@ const rush=[
   strike('crawler',2.05,.16,2.28,.69),
 ];
 const orderThreats={
-  'freight-hold':rush,
+  'freight-hold':[],
   'infested-workshop':rush,
   'breached-loading-bay':[
     strike('spitter',-2.45,-.72,.53,.45),strike('spitter',2.45,-.72,2.61,.53),
