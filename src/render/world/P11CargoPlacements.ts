@@ -6,9 +6,7 @@ export function p11CargoPlacements(id:string):OriginalKitInstance[]{
   pack:'p11-cargo',asset,purpose:'P11 cargo / '+asset,cutaway:true,
   matrix:new T.Matrix4().compose(new T.Vector3(x/32,0,z/32),new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),angle),new T.Vector3(1,heightScale,1)),
  });
- // Gantry footprint fits the established 260×108-unit machinery island.
- // Lower the crown to 4.16m: the native tour cropped its original 5.62m height.
- // Compact assembly follows the diagonal void; no gameplay collider added.
+ // The wedged pod follows the diagonal void in the loading bay.
  if(id==='breached-loading-bay')return [place('loading-wedged-pod',690,390,-.58)];
  return [];
 }
