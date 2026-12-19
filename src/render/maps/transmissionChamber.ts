@@ -19,13 +19,13 @@ const REPLY:readonly MapWash[]=[
  {x:1120/U,z:564/U,width:3.1,depth:12,soft:10.8,color:0x83ffeb,strength:2.86},
 ];
 
-// Luminous points at differing depths beyond the cradle. No plate or visible sky edge.
+// Only the recess under the pressure window opens on space.
 function stars(){
  const parts:T.BufferGeometry[]=[];
  const fraction=(n:number)=>n-Math.floor(n);
- for(let i=0;i<650;i++){
+ for(let i=0;i<116;i++){
   parts.push(new T.OctahedronGeometry(.018+.039*fraction(i*1.235)).translate(
-   fraction(i*.618034)*70-16,-11-fraction(i*.72991)*4,fraction(i*.373657)*29-14));
+   15.4+fraction(i*.618034)*9.4,-7.3-fraction(i*.72991)*2.65,1.3+fraction(i*.373657)*11.5));
  }
  const sky=new T.Mesh(mergeGeometries(parts),new T.MeshBasicMaterial({color:0xd9ecff,fog:false}));
  parts.forEach(g=>g.dispose());
@@ -50,18 +50,9 @@ export const transmissionChamber:MapBuilder=plan=>{
   shine(model,'eye',2.2);
   model.traverse(o=>{
    if(o instanceof T.Mesh&&o.material.name==='glass'){
-    // Let the tint disappear into space above the glazing rebate. A hard
-    // top edge would project as a blue triangle over the stars from the drive.
-    const g=o.geometry,c=g.getAttribute('color'),p=g.getAttribute('position');
-    g.computeBoundingBox();
-    const {min,max}=g.boundingBox!;
-    const rgba=new T.BufferAttribute(new Float32Array(p.count*4),4);
-    for(let i=0;i<p.count;i++){
-     const fade=(max.y-p.getY(i))/(max.y-min.y);
-     rgba.setXYZW(i,c.getX(i),c.getY(i),c.getZ(i),fade);
-    }
-    g.setAttribute('color',rgba);
-    o.material.opacity=.104;
+    // A solid laminate. Only its crew-facing surface reflects the interior.
+    o.material.side=T.FrontSide;
+    o.material.opacity=.255;
     o.userData.ragdollCollision=false;
    }
   });

@@ -87,7 +87,73 @@ def crown(k, a, b, h, lit):
                 block(k, x, y, h-.07, pitch-.53, .125, h, 'halogen', group='reply')
 
 
+def section(k, i, length, left, right, h):
+    # Three elevations close the odd-length loop at 30 -> 0 without
+    # coplanar shoulders. Keep the return continuous through height changes.
+    step = .032 if i == 30 else .016 * (i % 2)
+
+    def corner(end, depth, socket):
+        vertex = (i + end) % len(RIM)
+        # The two inward mitres consume the entire 2.44 m web at 1.69 m.
+        # Taper both approaching flanges into the same short landing.
+        if vertex in (22, 23) and depth > 1.25:
+            depth = 1.25 + (depth - 1.25) * .55
+        # Square off beyond the existing backing at the rack and hoist.
+        reach = min(depth, .95) if vertex in (6, 19, 20) else depth
+        if end:
+            return (length + right * reach + socket, depth)
+        return (-left * reach - socket, depth)
+
+    def skin(inner, outer, bottom, top, finish, socket, bevel=.012):
+        # Stagger the closed ends too, including the exposed jambs.
+        outline = [corner(0, inner, socket), corner(1, inner, socket),
+                   corner(1, outer, socket), corner(0, outer, socket)]
+        k.plate(outline, top - bottom, at=(0, 0, bottom - step),
+                r=0, edge=bevel, finish=finish)
+
+    # Full-depth web closes the trench and leaves a recessed compression
+    # channel between the broad cut face and the lower folded outer skin.
+    skin(.81, 1.79, -2.75, h - .53, 'pad', .05)
+    skin(.865, 1.29, h - .61, h - .145, 'slate', .027, .018)
+    skin(1.25, 1.52, h - .65, h - .36, 'rubber', .015)
+    skin(1.48, 1.85, -2.68, h - .29, 'hull', .029)
+    skin(1.455, 1.82, h - .38, h - .225, 'dark', .022, .014)
+
+
+def buttresses(kit):
+    # The outer flange turns into load-bearing uprights at the two re-entrant
+    # corners, and into the hoist casing at its guide rails.
+    def foot(points, z):
+        kit.plate([(x/32, -y/32) for x,y in points], z+2.68, edge=.032,
+                  r=.092, at=(0,0,-2.68), finish='slate', wear=.19)
+
+    foot([(499,999),(539,999),(539,1019),(525,1033),(499,1033)], .366)
+    foot([(701,936),(757,936),(757,987),(737,987),(689,967)], .367)
+    foot([(1116,1111),(1159,1111),(1159,1147),(1134,1167),
+          (1104,1167),(1104,1122),(1116,1122)], .554)
+    foot([(850,1091),(881,1122),(890,1122),(890,1155),
+          (845,1155),(831,1128)], .364)
+    foot([(195,986),(223,986),(223,1037),(217,1046),(195,1033)], .369)
+
+    # Gasketed bearing covers on the broad shoulders. The west hoist
+    # bearing sits below the diagonal crown, in the narrow heel of the foot.
+    def bearing(x, y, z, radius):
+        at = (x/32, -y/32, z)
+        kit.lathe([(0, -.035), (radius, -.035), (radius, .026), (0, .026)],
+                  at=at, sides=16, r=0, finish='rubber', group='static')
+        seat = radius - .055
+        kit.lathe([(0, .006), (seat, .006), (seat, .052),
+                   (seat-.024, .076), (seat*.55, .076),
+                   (seat*.55, .046), (0, .046)],
+                  at=at, sides=12, r=0, finish='iron', group='static')
+
+    bearing(730, 958, .367, .48)
+    bearing(852, 1142, .364, .265)
+    bearing(1130, 1143, .554, .48)
+
+
 def build(kit):
+    buttresses(kit)
     edges = [(b[0]-a[0], b[1]-a[1]) for a, b in zip(RIM, RIM[1:]+RIM[:1])]
     angles = [atan2(dy, dx) for dx, dy in edges]
     for i, (dx, dy) in enumerate(edges):
@@ -98,19 +164,33 @@ def build(kit):
         prev, nxt = (i-1) % len(RIM), (i+1) % len(RIM)
         left = 0 if prev in OPEN else tan((angles[i]-angles[prev])/2)
         right = 0 if nxt in OPEN else tan((angles[nxt]-angles[i])/2)
-        h = 3.2 if i in (0, 1, 6, 7) else (.42 if dx < 0 else 1.05)
+        # Keep whole runs at one cut elevation. In particular, two short
+        # returns around the keel would otherwise expose the sharp end of
+        # each taller mitre in front of the walking surface.
+        if i in (0, 1, 6, 7):
+            h = 3.2
+        elif 14 <= i <= 18:
+            h = .68
+        elif 19 <= i <= 29:
+            h = .48
+        else:
+            h = 1.05
         with kit.placed(at=(x/32, -y/32, 0), turn=-degrees(angles[i])):
             # Mitre the backing all the way to the outer corner. Stagger
             # neighbouring shoulders so the embedded joints have no shared top.
             front = .78 if i == 1 else .035
             outline = [(-left*front-.03, front), (length+right*front+.03, front),
                        (length+right*.95+.03, .95), (-left*.95-.03, .95)]
-            top = h-(.29 if i % 2 else .315)
+            top = h-(.174 if i % 2 else .19)
             if i == 19:
                 top = -.19
+            elif i in (1, 5) or i in THROATS:
+                top = h-.29
             shell = kit.plate(outline, top+.55, r=0, edge=.025,
                               at=(0, 0, -.55), finish='hull')
             surface.grime(shell, from_floor=0, amount=.46)
+            if i not in (5, 19):
+                section(kit, i, length, left, right, h)
             if i == 1:
                 pitch = length/5
                 for j in range(5):

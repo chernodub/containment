@@ -1,14 +1,17 @@
-"""Laminated corner, elevation-drive support and the return to the hull."""
+"""One raked pressure window, the ship's sill and the outboard bearing."""
 
 from math import atan2, degrees, hypot
-from kit.shapes import rect
+import numpy as np
+
+from kit import surface
+from kit.shapes import outline, rect
 
 
 def build(k):
     k.finishes.update({
-        'pane': ('glass', 0x578397),
-        'edge': ('paint', 0x48677A, 0x80AFBD),
-        'gasket': ('soft', 0x0B181F, 0x10232F),
+        'pane': ('glass', 0x345A6A, 0xA6CED9),
+        'edge': ('paint', 0x55798C, 0xA5CAD5),
+        'gasket': ('soft', 0x0B181F, 0x152531),
         'guide': ('paint', 0xDFA970, 0xFFE9BD),
     })
 
@@ -16,44 +19,82 @@ def build(k):
         k.plate(rect(w, d, corner), h, at=(x, y, base), edge=min(.018, h*.23),
                 finish=mat, group=group, wear=.28)
 
-    # The pressure shoe wraps the tip of the corner. It contains the section
-    # of the active radius beyond the walkable deck.
-    def shoe(points, base, z, finish):
-        k.plate([(x/32, -y/32) for x, y in points], z-base, edge=.021,
-                at=(0, 0, base), r=0, finish=finish)
+    def plan(points):
+        return [(x/32, -y/32) for x, y in points]
 
-    shoe([(694,499),(724,449),(763,393),(778,388),(739,495)], -1.08, .17, 'hull')
-    shoe([(701,495),(730,449),(768,397),(773,396),(736,491)], .13, .206, 'dark')
+    def web(points, base, z, finish):
+        k.plate(plan(points), z-base, edge=.021, at=(0, 0, base),
+                r=0, finish=finish, wear=.28)
 
-    corners = [(502,346),(568,528),(740,496),(800,332)]
-    for i, ((x,y),(a,b)) in enumerate(zip(corners,corners[1:])):
-        span = hypot(a-x,b-y)/32
-        with k.placed(at=((x+a)/64,-(y+b)/64,0),turn=degrees(atan2(y-b,a-x))):
-            block('hull',0,.235,-1.23,span+.066,.49,1.39)
-            block('edge',0,.195,.093,span+.085,.41,.154)
-            block('gasket',0,.245,.182,span,.19,.12)
-            block('iron',0,.058,.192,span,.084,.093)
-            block('pane',0,.23,.26,span+.02,.034,3.54)
-            # Narrow paired marine lights on the *inner* rebate.
-            if span > 3:
+    # The outer eastern cheek catches the live radius just past the elbow.
+    web([(694,499),(724,449),(763,393),(778,388),(739,495)], -1.08, .17, 'hull')
+    web([(701,495),(730,449),(768,397),(773,396),(736,491)], .13, .206, 'dark')
+
+    # The glazing plane follows the skew of the sill and rises northward.
+    # All four seats, including the continuous compression seal, share it.
+    slope = .397
+    plane = ((1, 0, 0, 0), (0, 1, 0, 0),
+             (-slope*32/172, slope, 1, .405+slope*(528/32+568/172)),
+             (0, 0, 0, 1))
+    corners = [(512,375), (568,528), (740,496), (787,368)]
+    frame = outline(plan(corners), .48)
+    with k.placed(matrix=plane):
+        def rim(outer, inner, bottom, top, finish, bevel):
+            k.plate(frame.inset(outer), top-bottom, holes=[frame.inset(inner)],
+                    at=(0,0,bottom), edge=bevel, finish=finish, wear=.27)
+
+        rim(-.08, .395, -.246, .008, 'hull', .024)
+        rim(-.04, .297, -.06, .147, 'edge', .022)
+        rim(.22, .402, -.122, .078, 'gasket', .012)
+        rim(.36, .417, -.048, .031, 'cold', .009)
+        rim(.035, .141, .096, .182, 'steel', .012)
+        pane = k.plate(frame.inset(.31), .112, at=(0,0,-.139), edge=.01,
+                       finish='pane', wear=0)
+        # Diffuse reflections from the two recessed light banks at the watch.
+        # Bake into the laminate itself so they terminate inside the gasket.
+        surface.subdivide(pane, .18)
+        def reflected(p):
+            x = p[:,0] - 18.9 + (p[:,1]+14)*.53
+            return np.exp(-((x+.86)/.31)**2)*.62 + np.exp(-((x+.16)/.166)**2)*.38
+        surface.tint(pane, 0xC6EBF7, reflected)
+        surface.tint(pane, 0x8FCCDF, lambda p: np.clip((p[:,0]-21.1)*.36,0,.61))
+
+        # Compression dogs cover the frame mitres, clear of the view.
+        for x,y in plan([(520,382),(574,519),(733,490),(778,375)]):
+            block('slate', x, y, -.12, .715, .68, .36, .13)
+            block('cold', x, y, .21, .514, .49, .086, .08)
+            block('dark', x, y, .25, .239, .212, .095, .045)
+
+        for (x,y),(a,b) in zip(corners,corners[1:]):
+            span = hypot(a-x,b-y)/32
+            with k.placed(at=((x+a)/64,-(y+b)/64,0),turn=degrees(atan2(y-b,a-x))):
+                # Full-depth boxed sections support the inclined side rebates.
+                block('hull', 0,.19,-3.3,span+.066,.414,3.108)
                 for s in (-1,1):
-                    block('dark',s*(span/2-.63),.064,.235,.73,.125,.074)
-                    block('live',s*(span/2-.63),.062,.288,.55,.079,.04,group='reply')
-            for j in range(1,4):
-                block('dark',span*(j-2)/4,.205,-.13,.14,.475,.41)
-    for x,y,turn in [(568,528,5),(740,496,50)]:
-        with k.placed(at=(x/32,-y/32,0),turn=turn):
-            block('slate',0,.18,-1.16,.64,.65,1.41,.11)
-            block('cold',0,.19,.18,.39,.45,.17,.055)
-            block('gasket',0,.19,.32,.2,.26,.055,.05)
-    for x,y in (corners[0],corners[3]):
+                    block('dark',s*(span/2-.91),.175,.06,.794,.161,.13,.04)
+                    block('live',s*(span/2-.91),.171,.169,.57,.086,.05,.024,'reply')
+
+        # One solid bridge carries the far edge. The casting bears on the
+        # watch post at one end and the azimuth drive housing at the other.
+        with k.placed(at=(650/32,-371/32,0),turn=1.5):
+            block('slate',0,.315,-.43,8.91,.79,.588,.11)
+            block('cold',0,.188,.115,8.08,.225,.1,.036)
+            block('dark',0,.51,.11,8.41,.295,.088,.035)
+            for s in (-1,1):
+                block('edge',3.09*s,.372,.128,.325,.69,.131,.035)
+                block('steel',3.09*s,.376,.204,.156,.53,.094,.035)
+
+    # Solid shoulders continue the deck cut to the crown of the window.
+    web([(485,317),(510,317),(519,364),(514,378),(499,346),(485,346)],-2.81,2.52,'hull')
+    web([(489,316),(508,316),(518,363),(513,372),(503,344),(489,344)],2.41,2.64,'slate')
+    web([(765,312),(802,315),(801,332),(775,402),(762,374)],-2.85,1.63,'hull')
+    web([(767,323),(798,323),(798,338),(780,384),(768,373)],1.59,1.751,'slate')
+    for x,y,z in [(503,349,3.17),(798,334,2.65)]:
         with k.placed(at=(x/32,-y/32,0)):
-            block('hull',0,.34,-1.2,.62,.9,5.04,.08)
-            block('edge',0,.04,-.36,.49,.42,4.35,.055)
-            block('iron',0,-.045,.24,.31,.32,3.54,.065)
-            block('dark',0,.27,3.74,.72,1.02,.36,.065)
-            for z in (.35,3.27):
-                block('slate',0,.045,z,.68,.74,.27,.09)
+            block('hull',0,.16,-1.2,.62,.94,z+1.2,.08)
+            block('edge',0,.01,-.36,.49,.42,z+.427,.055)
+            block('dark',0,.17,z-.15,.72,1.02,.31,.065)
+            block('slate',0,.045,.35,.68,.74,.27,.09)
 
     with k.placed(at=(670/32,-371/32,-5.63)):
         # Saddle and diagonal steel spar cantilever from the starboard hull.
