@@ -233,7 +233,7 @@ const roomStages={
   'freight-hold':{at:[918,685],span:5.7,focus:[.24,2.36,0],cameraDirection:[-.31,.02,.95]},
   'breached-loading-bay':{at:[928,350],span:6.4,focus:[0,1.58,-.16],cameraDirection:[.2,.65,.76]},
   'relay-racks':{at:[755,422],span:5.25,focus:[0,1.04,.10],cameraDirection:[-.08,.66,.82]},
-  'transmission-chamber':{at:[662,363],span:6.5,focus:[0,-1.92,0],cameraDirection:[-.21,.76,.63]},
+  'transmission-chamber':{at:[665,366],span:6,focus:[.16,-2.62,.08],cameraDirection:[-.12,.84,.53]},
   'diagnostic-gallery':{at:[287,370],span:8.6,focus:[0,1.66,0],cameraDirection:[.04,.83,.76]},
   'safety-interlock-station':{at:[826,654],span:4.7,focus:[0,1.56,0],cameraDirection:[-.18,.92,1]},
   'coolant-plant':{at:[485,425],span:4.9,focus:[0,.65,-.30],subject:{x:.15,z:.30}},
