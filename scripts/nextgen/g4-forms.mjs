@@ -3,7 +3,7 @@ async function stageForms({room,low=false,mark=null}) {
   const d=window.__containmentDebug,g=d.game;
   await d.gotoRoom(room);
   if(low){d.renderer.setQuality('low');await d.prepare();}
-  const b=g.geometry.bounds,marks={armory:[300,600],'communal-atrium':[440,520],'relay-racks':[600,280],'diagnostic-gallery':[550,440],'safety-interlock-station':[560,440]};
+  const b=g.geometry.bounds,marks={armory:[300,600],'communal-atrium':[440,520],'relay-racks':[600,280],'diagnostic-gallery':[500,440],'safety-interlock-station':[560,440]};
   const target=mark??marks[room]??[b.x+b.width*.48,b.y+b.height*.53],candidates=[];
   for(let y=b.y+40;y<b.y+b.height-40;y+=16)for(let x=b.x+40;x<b.x+b.width-40;x+=16)if(d.canStand(x,y,g.player.radius))candidates.push({x,y,distance:Math.hypot(x-target[0],y-target[1])});
   candidates.sort((a,b)=>a.distance-b.distance);if(!candidates.length)throw Error('No legal form inspection mark');
