@@ -23,7 +23,7 @@ const views={
   'passenger-vault': [277.983, 580.492, 366, 368],
   'communal-atrium': [565, 545, 565, 425],
   'crew-checkpoint': [668, 468, 687, 349],
-  'armory': [273, 566, 273, 336],
+  'armory': [310, 510, 452, 410],
   'freight-hold': [276.736, 439.118, 306, 292],
   'breached-loading-bay': [540, 576, 566, 456],
   'relay-racks': [545, 562, 620, 422],

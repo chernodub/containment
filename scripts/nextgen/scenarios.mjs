@@ -290,9 +290,9 @@ export const SCENARIOS=[
   if(room!=='armory')throw Error('The incident-facing fixture is authored for Armory');
   await d.gotoRoom(room);
   d.invulnerable(true);
-  // Face the Armory carousel from a clear gap inside the issue counter.
-  const target={x:515,y:488};
-  const position=[{x:665,y:488},{x:515,y:638},{x:365,y:488}].find(p=>d.canStand(p.x,p.y,28));
+  // Face northeast toward the jammed rack from the open approach.
+  const target={x:452,y:410};
+  const position=[{x:310,y:510},{x:290,y:510},{x:310,y:530}].find(p=>d.canStand(p.x,p.y,28));
   if(!position)throw Error('Armory incident has no clear viewing position');
   const facing=Math.atan2(target.y-position.y,target.x-position.x);
   Object.assign(g.player,position,{vx:0,vy:0,angle:facing});
@@ -1418,9 +1418,9 @@ SCENARIOS.push({id:'play25-brute-scale',state:'playing',room:'armory',setup:asyn
   const x=p.x+Math.cos(angle)*115,y=p.y+Math.sin(angle)*115;
   if(!d.canStand(x,y,43)||!d.botShotClear(x,y))continue;
   const brute=g.enemies.spawn('brute',x,y);
-  if(brute.spawned){g.enemies.stagger(brute.enemy.id,2500);break;}
+  if(brute.spawned){g.enemies.stagger(brute.enemy.id,2500);d.refresh();return;}
  }
- d.refresh();
+ throw Error('No clear Armory brute scale position at 115 units');
 }});
 for(const index of [0,1])SCENARIOS.push({
  id:`play25-route-${index}`,state:'playing',room:'overload-floor',setupArgument:index,setup:async index=>{

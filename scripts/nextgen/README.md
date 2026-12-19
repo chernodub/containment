@@ -17,6 +17,14 @@ npm run capture -- --label=impact-review --scenarios=impact-fire,impact-ice,impa
 npm run capture -- --label=compare --compare=before-label,after-label
 ```
 
+Use `--scenarios=incident-facing:armory` for the live jammed rack. The I10 replay preserves a saved presentation from the retired carousel room and is excluded from `all`. To inspect it, build commit `c31646040f32a860cad81bfd3d43dc0d5aa45934` separately with `npm ci && npm run build`. From the current checkout, point capture at that build and record its actual revision.
+
+```sh
+npm run capture -- --label=historical-armory --scenarios=i10-organic-armory-replay \
+  --width=1920 --height=1080 --seed=1729 --dist=/absolute/path/to/old/dist \
+  --dist-source-sha=c31646040f32a860cad81bfd3d43dc0d5aa45934
+```
+
 The `perk-*` scenes replay presentation events in a fixed camera for visual comparison. `perk-mine` and `perk-wake` use a native dash to create live sites. Use the campaign to verify actual triggers and damage.
 
 The `impact-*` scenes stage a pack and prime the front enemy with one status. A single shotgun press drives the launch, collision and elemental reactions. The Low arc scene runs in Infinite.
