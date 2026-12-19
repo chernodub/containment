@@ -31,6 +31,7 @@ export const relayRacks:MapBuilder=plan=>{
   exit=slidingDoor(model,1.78);
   eye=model.getObjectByName('eye');
   shine(model,'eye',2.2);
+  shine(model,'field',2.6);
   shine(model,'beacon',1);
   model.getObjectByName('beacon')?.traverse(o=>{
    if(o instanceof T.Mesh&&o.material.name==='glow')beacon=o.material;
@@ -46,7 +47,7 @@ export const relayRacks:MapBuilder=plan=>{
  return {
   root,state:'ready',ready,light:LIGHT,
   lamps:[
-   {x:751/U,y:2.15,z:411/U,color:0xffc477,power:36,distance:4.2},
+   {x:753/U,y:1.98,z:420/U,color:0xffc477,power:36,distance:4.2},
    {x:375/U,y:2.8,z:32/U,color:0x9de4ff,power:29,distance:4.8},
    {x:1307/U,y:2.35,z:562/U,color:0xffad59,power:28,distance:5.7},
    {x:944/U,y:1.66,z:106/U,color:0x83ffde,power:9,distance:3.2},

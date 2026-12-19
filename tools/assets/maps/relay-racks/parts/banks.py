@@ -31,6 +31,12 @@ def build(kit):
                               (312, .14, 'rubber')):
         line(finish, radius, (x, 523, -1), (x, 651, -1))
 
+    # A cable cradle picks up enough light to show the drop past the near lip.
+    for y in (559, 614):
+        slab('iron', 224, 330, y, y+5, -1.32, -1.095)
+        for x in (255, 299):
+            line('iron', .192, (x, y-1, -1), (x, y+6, -1))
+
     def drawer_bank(x, y, width, length, live=False, missing=False):
         end = y + length
         stop = 500 if live else end
@@ -49,13 +55,18 @@ def build(kit):
             if missing and i == 1:
                 for rail in (c-26, c+21):
                     slab('iron', rail, rail+5, n, s, .42, .53)
+                for pin in (c-14, c-5, c+4):
+                    slab('brass', pin, pin+5, n, n+7, .435, .515, .035)
                 continue
             slab('slate', x+10, x+width-10, n, s, .41, .61, .095)
             slab('hull', c-21, c+21, s-10, s-1, .56, .63, .075)
-            line('steel', .052, (c-15, s-5, .57), (c-15, s-5, .72),
+            line('cold', .063, (c-15, s-5, .57), (c-15, s-5, .72),
                  (c+15, s-5, .72), (c+15, s-5, .57))
             slab('live' if live and i != 1 else 'rubber',
                  c-34, c-24, n+3, s-4, .55, .65, .05)
+            # A quarter-turn fastener and the pull recess at the end of each drawer.
+            slab('dark', c+25, c+34, n+2, s-3, .56, .64, .04)
+            slab('iron' if live else 'brass', c+28, c+31, n+3, s-5, .61, .67, .025)
         # Heavy end stop over a recessed south-facing intake.
         slab('iron', x+8, x+width-8, stop-10, stop-3, .36, .74, .085)
         slab('pad', c-32, c+32, stop-4, stop-1.5, .09, .37)
@@ -63,7 +74,7 @@ def build(kit):
             slab('dark', c-30, c+30, stop-2, stop, z, z+.055)
         if live:
             for side in (x+2, x+width-14):
-                slab('dark', side, side+12, 496, 512, -.05, .24, .12)
+                slab('dark', side, side+12, 496, 508, -.05, .24, .12)
 
     drawer_bank(228, 392, 98, 134, live=True)
     drawer_bank(228, 648, 98, 152)

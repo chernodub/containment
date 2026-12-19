@@ -56,17 +56,18 @@ def build(kit):
     pad("rim", 919, 419, .21, .415, 11, 11)
     bar("steel", .158, (916, 419, .47), (922, 419, .47))
 
-    # The elbow folds back from the cut so the ivory cores read in silhouette.
-    pad("rim", 751, 398, .21, .38, 17, 15, .045)
-    for x in (748, 754):
-        bar("rim", .062, (x, 398, .34), (x, 385, 1.41))
-        bar("steel", .048, (x, 385, 1.41), (x, 401, 2.35))
-    for y, h in ((398, .42), (385, 1.41), (401, 2.35)):
-        bar("slot", .116, (745, y, h), (757, y, h))
-        bar("steel", .065, (744, y, h), (758, y, h))
-    pad("rim", 751, 404, 2.32, 2.50, 26, 10, .045)
-    pad("slot", 751, 405, 2.26, 2.36, 24, 9, .019)
-    pad("lens", 751, 407, 2.19, 2.29, 22, 10, .02)
+    # The short shade sits between the cut faces, below the line of sight
+    # to a running boot at the north edge of the bench.
+    pad("rim", 753, 398, .21, .38, 17, 15, .045)
+    for x in (750, 756):
+        bar("rim", .062, (x, 398, .34), (x, 393, 1.41))
+        bar("steel", .048, (x, 393, 1.41), (x, 411, 2.17))
+    for y, h in ((398, .42), (393, 1.41), (411, 2.17)):
+        bar("slot", .116, (747, y, h), (759, y, h))
+        bar("steel", .065, (746, y, h), (760, y, h))
+    pad("rim", 753, 414, 2.14, 2.32, 21, 10, .045)
+    pad("slot", 753, 415, 2.08, 2.18, 19, 9, .019)
+    pad("lens", 753, 417, 2.01, 2.11, 17, 10, .02)
 
     # Three die channels share one cradle. Only the near die has a sleeve.
     pad("rim", 753, 445, .21, .51, 48, 22, .05)
@@ -79,5 +80,5 @@ def build(kit):
     for sign in (-1, 1):
         bar("steel", .065, (762, 451 + sign*3, .56),
             (762, 451 + sign*3, .74), (765, 451, .82), bend=.055)
-        bar("slot", .069, (765, 451, .82), (772 + sign*3, 433, .71))
+        bar("slot", .069, (765, 451, .82), (766 + sign*3, 435, .71))
     bar("steel", .105, (765, 451, .68), (765, 451, .91))

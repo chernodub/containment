@@ -22,6 +22,17 @@ def _lock(k, half, sliding):
     if not sliding:
         block('night', 0, 3.43, -.08, 3.85, .3, 2.64)
         block('pad', 0, 3.24, .04, 3.48, .19, 2.28)
+        # Ribbed threshold and worn aprons sit on the same pair of guides
+        # as the cargo walkway on the other side of the overhead bearing.
+        for sign in (-1, 1):
+            block('slate', sign*.81, 3.12, -.06, 1.58, .24, 2.55, .055)
+            block('iron', sign*.13, 3.04, .08, .18, .24, 2.42)
+            block('dark', sign*.78, 3.07, 2.35, 1.38, .52, .21)
+            block('brass', sign*.67, 2.94, 2.42, .56, .22, .21)
+            block('iron', sign*1.38, 1.51, -.06, .16, 3.07, .095)
+            block('sodium', sign*1.26, 2.52, -.02, .08, .51, .041)
+        for n in range(6):
+            block('dark', 0, .34+n*.433, -.06, 2.51, .19, .095, .014)
 
     for s, name in ((-1, 'door-left'), (1, 'door-right')):
         # The near cargo jamb is cut down to expose the landing.

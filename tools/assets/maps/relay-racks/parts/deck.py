@@ -40,6 +40,10 @@ def shade(p):
 
 
 def build(k):
+    def dock(p):
+        x, y = p[:,0]*32, -p[:,1]*32
+        return np.clip((x-745)/554, 0, 1)**2 * np.clip(1-((y-561)/121)**2, 0, 1)
+
     for i, plate in enumerate(PLATES):
         panel = k.plate([(x/32, -y/32) for x, y in plate], .48, at=(0, 0, -.48),
                         finish='deck', edge=.027, r=0, wear=.28)
@@ -48,7 +52,8 @@ def build(k):
         if i in (9,10):
             color = 0x656D72
         surface.tint(panel, color, lambda p: np.ones(len(p)), .86)
-        surface.tint(panel, 0x182D41, lambda p: surface.noise(p,.67,7), .23)
+        surface.tint(panel, 0x182D41, lambda p: surface.noise(p,.67,7), .34)
+        surface.tint(panel, 0xA57B57, dock, .46)
         surface.tint(panel, 0x101A29, shade, .97)
         surface.tint(panel, 0x1B2837, lambda p: -p[:,2]/.029, .93)
 
@@ -58,8 +63,8 @@ def build(k):
     # Paired louvres close over a solid, walkable pressure plate.
     for x, y, turn in ((124,178,90),(1212,246,90),(410,944,0),(964,992,0)):
         with k.placed(at=(x/32,-y/32,0),turn=turn):
-            lid('iron', 0, 0, 2.1, 1.65, .012, .18)
-            lid('pad', 0, 0, 1.92, 1.49, .024, .13)
+            lid('iron', 0, 0, 2.1, 1.65, .012, .38)
+            lid('pad', 0, 0, 1.92, 1.49, .024, .30)
             for s in (-1, 1):
                 lid('ember', s*.83, 0, .09, 1.04, .036)
                 lid('dark', 0, s*.55, 1.57, .15, .043)
@@ -67,9 +72,17 @@ def build(k):
                     lid('hull', s*(.102+i*.144), 0, .1, 1.06, .038)
             lid('iron', 0, 0, .097, 1.26, .05)
 
+    # The trapdoor fasteners sit in pairs at the ends of the supply panels.
+    for x, y in ((207,370),(346,370),(207,821),(346,821),(579,377),(579,459),
+                 (979,377),(979,459),(734,757),(888,757),(734,858),(888,858)):
+        with k.placed(at=(x/32,-y/32,0)):
+            lid('tread', 0, 0, .46, .71, .012, .09)
+            lid('dark', 0, 0, .26, .48, .024, .08)
+            lid('iron', 0, 0, .28, .12, .036)
+
     # Long anti-slip inserts fastened along the two joins of the cargo walkway.
     for y in (492, 630):
-        for x, end in ((594, 814),(822, 1098),(1106, 1240)):
+        for x, end in ((594, 814),(822, 1098),(1106, 1309)):
             with k.placed(at=((x+end)/64,-y/32,0)):
                 w = (end-x)/32
                 lid('tread', 0, 0, w, .29, .012, .09)
