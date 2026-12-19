@@ -1,7 +1,6 @@
 """Interlocks. Oiled green enamel against a worn brown magnesium deck."""
 FINISHES = {
     'deck': ('paint', 0x7B7064, 0xB7A58B),
-    'deck-light': ('paint', 0x8B8070, 0xC0AF93),
     'tread': ('soft', 0x534D48, 0x8A7B69),
     'slate': ('paint', 0x454947, 0x979688),
     'hull': ('paint', 0x252A2C, 0x666B67),
@@ -27,7 +26,6 @@ FINISHES = {
     'halogen': ('glow', 0xBCE7FF),
     'lamp': ('glow', 0xFFE1A8),
     'sodium': ('glow', 0xFFAB3B),
-    'ember': ('glow', 0x7A251C),
     'sleeper': ('glow', 0x50CAD1),
 }
-PARTS = ['reader']
+PARTS = ['hull', 'locks', 'shelter', 'reader', 'instruments']
