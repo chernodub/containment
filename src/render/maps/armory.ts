@@ -1,82 +1,55 @@
 import * as T from 'three';
 import type {MapBuilder,MapLight} from './contract';
-import {block,clay,greybox} from './greybox';
-import {blockArmoryProps} from './armoryProps';
-import {hatchGlow} from './hatches';
+import {lightCeiling} from './light';
 import {slidingDoor} from './door';
+import {hatchGlow} from './hatches';
+import {loadMapModel,shine} from './model';
+import {coldVapour} from './vapour';
 
 const U=32;
 const LIGHT:MapLight={
- ambient:{sky:0x9bacc3,ground:0x414c5b,intensity:1.04},
- key:{color:0xf2f9ff,intensity:1.8,from:[-8,20,6]},
- fill:{color:0x6190af,intensity:.65,from:[11,10,8]},
- rim:{color:0x93d1ed,intensity:.48,from:[2,8,-11]},
- actors:.9,outside:0x070d15,
+ ambient:{sky:0x93abc3,ground:0x374658,intensity:1.16},
+ key:{color:0xe4f2ff,intensity:2.08,from:[-6,20,-5]},
+ fill:{color:0x7d9bb8,intensity:.75,from:[11,10,8]},
+ rim:{color:0x93d1ed,intensity:.38,from:[2,8,-11]},
+ actors:.92,outside:0x070d15,
  washes:[
-  {x:445/U,z:402/U,width:3,depth:2.4,soft:2.6,color:0xfff0ce,strength:.8},
-  {x:430/U,z:685/U,width:10,depth:1.2,soft:2.4,color:0xc2e0f2,strength:1.1},
+  {x:445/U,z:428/U,width:2.55,depth:1.24,soft:2.23,color:0xffcf93,strength:1.45},
+  {x:766/U,z:33/U,width:2.95,depth:1.85,soft:2.65,color:0xffe6c6,strength:1.17},
  ],
 };
 
-/** Full-size working volumes for the two returns and the heavy's impact walls. */
 export const armory:MapBuilder=plan=>{
- const root=greybox(plan,['walls']);
- const steel=clay(0x536874),lip=clay(0xb6ced8),dark=clay(0x202c36);
- const edges=plan.boundary;
- function wall(x:number,y:number,endX:number,endY:number,h:number,m=steel){
-  const length=Math.hypot(endX-x,endY-y);
-  const depth=m===lip?1.52:.68;
-  const piece=block(root,m,[[0,-.18,-depth/2,length/U+.05,h+.18,depth]]);
-  piece.rotation.y=-Math.atan2(endY-y,endX-x);
-  piece.position.set((x+endX)/2/U,0,(y+endY)/2/U);
- }
- const doorX=plan.exit.x;
- edges.forEach(({x,y},i)=>{
-  const b=edges[(i+1)%edges.length];
-  if(x===174&&x===b.x)return; // The parked slab and sockets occupy the jambs.
-  if(y===380&&y===b.y)return wall(x,y,131,y,1.8);
-  if(y===596&&y===b.y)return wall(131,y,b.x,y,.65);
-  if(x<doorX&&b.x>doorX&&y===b.y){
-   wall(x,y,doorX-48,y,3);
-   wall(doorX+48,y,b.x,b.y,3);
-  }else if(y===686&&y===b.y||x===1184&&x===b.x){
-   wall(x,y,b.x,b.y,y===686?1.06:1.75,lip);
-  }else wall(x,y,b.x,b.y,b.x>x?3:.8);
+ const root=new T.Group();
+ root.name='map-'+plan.id;
+ let exit:ReturnType<typeof slidingDoor>|undefined;
+ const ready=loadMapModel(plan.id).then(model=>{
+  root.add(model);
+  shine(model,'rack-lenses',2.6);
+  exit=slidingDoor(model,1.55);
  });
- blockArmoryProps(root);
- // Lower the north end to expose feet directly behind it.
- const bench=plan.cover[3];
- const center=(bench.x+bench.width/2)/U;
- const top=(bench.y+bench.height/2+20)/U;
- block(root,steel,[
-  [center,0,top,bench.width/U,.93,(bench.height-40)/U],
-  [center,0,(bench.y+21)/U,bench.width/U,.43,42/U],
- ]);
- block(root,lip,[[center,.89,top,(bench.width-2)/U,.17,(bench.height-42)/U]]);
+
+ // A broken ram vents at the inner release. The trapped indexer stays still.
+ const leak=coldVapour([{from:[162/U,2.08,311/U],to:[190/U,.08,292/U],width:.29,count:11,seconds:3.8}],0xb7d8e2,.085);
  const glow=hatchGlow(plan.hatches);
- root.add(glow.mesh);
- for(const h of plan.hatches){
-  const side=h.faces==='west';
-  block(root,dark,[[h.x/U,-.12,h.y/U,side?1:2.6,.15,side?2.6:1]]);
- }
- for(const s of [-1,1]){
-  block(root,dark,[[(doorX+s*24)/U,-.12,1.18,1.5,2.85,.56]],s<0?'door-left':'door-right');
- }
- const signal=new T.MeshBasicMaterial();
- block(root,signal,[[(doorX-62)/U,2.97,1.21,.65,.14,.42]],'door-lamp');
- const exit=slidingDoor(root,1.55);
- signal.dispose();
+ root.add(leak.mesh,glow.mesh);
+ root.add(lightCeiling(LIGHT,plan.width/U,plan.height/U,[[3.74,3.21,34.59,19.5,3.36]]));
  return {
-  root,state:'ready',ready:Promise.resolve(),light:LIGHT,
+  root,state:'ready',ready,light:LIGHT,
   lamps:[
-   {x:419/U,y:1.9,z:402/U,color:0xffbe72,power:13,distance:3},
-   {x:480/U,y:2.28,z:446/U,color:0xffb76b,power:16,distance:3.4},
+   // Low keeps both warm work lamps, over the fork and the last carrier.
+   {x:412/U,y:1.53,z:409/U,color:0xffad59,power:39,distance:2.44},
+   {x:481/U,y:1.85,z:442/U,color:0xffbd76,power:42,distance:2.94},
+   {x:766/U,y:2.18,z:17/U,color:0xffaf52,power:48,distance:3.46},
+   {x:177/U,y:2.37,z:299/U,color:0xd9f4ff,power:48,distance:3.78},
   ],
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
-   exit.update(dt,exitOpen,snapExit);
+   exit?.update(dt,exitOpen,snapExit);
+   leak.update(reducedMotion?0:time);
    glow.update(time,dt,incoming,reducedMotion);
   },
   dispose(){
+   leak.dispose();
    glow.dispose();
    const materials=new Set<T.Material>();
    root.traverse(object=>{
