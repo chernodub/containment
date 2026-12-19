@@ -63,7 +63,7 @@ def build(kit):
 
         # Split cheeks leave x=3..13 clear under the bridging track cover.
         side(-3, 96, 12, 68, -.3, 2.31, 'hull')
-        side(17, 96, 8, 68, -.32, 2.33, 'iron')
+        side(17, 97, 8, 67, -.32, 2.33, 'iron')
         side(7, 133, 31, 12, -.37, 2.36, 'hull')
         side(7, 100, 32, 75, 2.21, 2.43, 'slate', 2)
         side(20, 99, 5, 56, .09, 2.18, 'jade', 1)
