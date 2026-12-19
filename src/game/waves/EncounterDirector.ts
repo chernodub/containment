@@ -92,7 +92,7 @@ function authoredPlan(options:EncounterOptions):EncounterPlan {
   const index=source.findIndex(beat=>beat.grammar==='interception');
   if(index>=0){
    const [beat]=source.splice(index,1);
-   source.unshift({...beat,label:'Cut back around the recorder and return fire'});
+   source.unshift({...beat,label:'Cut back around the glass cell and return fire'});
   }
  }
  const route=node.depth===GUARDIAN_ROUTE_DEPTH?options.guardianRoute:undefined;
@@ -423,7 +423,7 @@ function authoredPlan(options:EncounterOptions):EncounterPlan {
  });
  const concurrentBonus=cryoCrossfire?2:veteranLate?3:standardFinalAct?DIFFICULTIES.standard.finalActConcurrentBonus:0;
  const concurrentCap=mode==='story'&&node.templateId==='safety-interlock-station'?12:SWARM_CONCURRENT_CAP[swarmAct(position)]+concurrentBonus;
- return Object.freeze({nodeId:node.id,kind:node.kind,wave:position+1,totalSpawns:schedule.length,concurrentCap,schedule:Object.freeze(schedule),beats:Object.freeze(beats),...(opening?{openingName:shutterOpening?'Bait the ram into the rack shutter':coverOpening?'Use the relay receiver as cover':galleryOpening?'Cut back around the recorder':route?`${GUARDIAN_ROUTES[route].name} · ${GUARDIAN_ROUTES[route].banner}`:opening.name}:{})});
+ return Object.freeze({nodeId:node.id,kind:node.kind,wave:position+1,totalSpawns:schedule.length,concurrentCap,schedule:Object.freeze(schedule),beats:Object.freeze(beats),...(opening?{openingName:shutterOpening?'Bait the ram into the rack shutter':coverOpening?'Use the relay receiver as cover':galleryOpening?'Cut back around the glass cell':route?`${GUARDIAN_ROUTES[route].name} · ${GUARDIAN_ROUTES[route].banner}`:opening.name}:{})});
 }
 
 export function createEncounterPlan(options: EncounterOptions): EncounterPlan {

@@ -18,10 +18,6 @@ const attack=(grammar:AuthoredBeat['grammar'],label:string,...packs:BreachPack[]
  * The first push establishes a lane. The next cuts across the player's escape
  * route, with time to turn before the last pack reaches the same crossing. */
 export const COUNTERATTACKS:Readonly<Partial<Record<TemplateId,readonly AuthoredBeat[]>>>={
-  'diagnostic-gallery':[
-    attack('interception','Break the flank around the recorder',
-      pack(500,NE,8,'stalker'),pack(2450,NW,7),pack(4400,SE,7,'brute'),pack(6650,SW,8),pack(8600,NE,8)),
-  ],
   'infested-workshop':[
     attack('swarm','Sweep the workshop perimeter',
       pack(450,SW,9),pack(2300,NW,9),pack(4200,NE,8),pack(6300,SE,8),pack(7750,SW,8)),
