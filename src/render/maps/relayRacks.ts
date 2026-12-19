@@ -24,15 +24,15 @@ export const relayRacks:MapBuilder=plan=>{
  box('lips',steel,[264,-.12,587,8,.15,124],[354,-.12,587,8,.15,124]);
  box('well',dark,[309,-2.1,587,96,.2,124]);
  box('conduit',clay(0x38858d,.3),[296,-.92,587,15,.34,126],[322,-1.1,587,10,.26,126]);
- box('drawers',steel,[309,.05,453,94,.42,144],[309,.05,733,94,.42,131],[770,.05,780,100,.42,130]);
- box('drawer backs',dark,[310,.32,457,81,.44,123],[310,.28,744,81,.44,102],[770,.32,792,85,.45,99]);
+ box('drawers',steel,[309,.05,453,94,.42,144],[309,.05,733,94,.42,131],[810,.05,819,100,.42,116]);
+ box('drawer backs',dark,[310,.32,457,81,.44,123],[310,.28,744,81,.44,102],[810,.32,832,85,.45,85]);
  box('live bank',live,[914,2.4,98,118,.23,5],[1066,2.4,98,102,.23,5],[310,.74,432,68,.075,9]);
  // Block in the target diameter, angled faces, three core groups and unbroken partner.
- box('navigation bus',clay(0x338c88,.36),[815,.045,386,390,.39,15]);
- box('trunk return',socket,[638,.03,429,49,1.02,75]);
- box('sockets',socket,[686,.04,433,60,1.38,70],[994,.04,433,58,1.38,70]);
+ box('navigation bus',clay(0x338c88,.36),[780,.045,386,334,.39,15]);
+ box('trunk return',socket,[676,.03,429,32,1.02,75]);
+ box('sockets',socket,[637,.04,433,60,1.38,70],[906,.04,433,58,1.38,70]);
  const core=clay(0xffe6be,.46);
- for(const [x,z,sign] of [[830,427,1],[898,419,-1]]){
+ for(const [x,z,sign] of [[742,427,1],[810,419,-1]]){
   const cut=new T.Matrix4().makeShear(0,0,-.7*sign,0,-.38*sign,0);
   const cylinder=(mat:T.Material,r:number,len:number,dx:number,dy=0,dz=0)=>{
    const geometry=new T.CylinderGeometry(r,r,len,20).rotateZ(-Math.PI/2)
@@ -41,14 +41,14 @@ export const relayRacks:MapBuilder=plan=>{
    mesh.position.set(x/U,1.02,z/U);
    root.add(mesh);
   };
-  const length=sign>0?4.05:2.85;
+  const length=sign>0?3.4:2.85;
   cylinder(jacket,.91,length,-length*.5*sign);
   cylinder(dark,.73,.11,.015*sign);
   for(const [y,b] of [[.33,0],[-.18,.32],[-.18,-.32]])cylinder(core,.19,.09,.07*sign,y,b);
  }
- box('splice',steel,[864,.02,455,48,.52,22]);
- box('task light',warm,[864,1.96,417,39,.14,9]);
- box('task post',dark,[864,.035,417,7,1.96,7]);
+ box('splice',steel,[776,.02,455,48,.52,22]);
+ box('task light',warm,[776,1.96,417,39,.14,9]);
+ box('task post',dark,[776,.035,417,7,1.96,7]);
  box('east lock',dark,[1314,-.04,562,6,2.1,128]);
  box('north door',dark,[375,-.04,20,120,3.2,6]);
  const exitLens=clay(0x9c3425,1.3);
@@ -83,7 +83,7 @@ export const relayRacks:MapBuilder=plan=>{
    actors:.96,outside:0x080c13,
   },
   lamps:[
-   {x:864/U,y:2.02,z:423/U,color:0xffc880,power:15,distance:4.7},
+   {x:776/U,y:2.02,z:423/U,color:0xffc880,power:15,distance:4.7},
    {x:375/U,y:2.8,z:41/U,color:0x9de4ff,power:28,distance:4.8},
   ],
   updateShutter(frame){
