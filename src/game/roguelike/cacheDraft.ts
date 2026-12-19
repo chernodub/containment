@@ -1,3 +1,4 @@
+import { isRecall, type Launch, type StarterGroup } from './launch';
 import { LEGEND_IDS, LEGENDS, isLegend } from './legends';
 import { WEAPON_CARDS, isWeaponCard, weaponCacheAt } from './weaponCards';
 import { WEAPON_CARD_EDITION, isPayableStationCard, issuingEdition, isStationId, isStationLinkId, stationsInEdition, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, stationCard, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey, type StationEdition, type DealerEdition, type StationCardId, type StationId, type StationLinkId, type FollowUpStage, type FollowUpLedger } from './stations';
@@ -896,11 +897,40 @@ export function draftCache(build: BuildState, context: CacheContext): readonly D
 export const openingDivision = (core: unknown): CoreDivisionId | undefined =>
   CORE_DIVISION_IDS.find((division) => RIG_CATALOG[division].abilities.tactical === core);
 
-/**
- * First choice of a run: one Tactical ability from each of three Divisions. A Liaison's card is always among them.
- * `openingCore` (a Repeat the last ending asked for) is on the first roll beside two other Divisions.
- */
-export function draftStartingCache(seed: number, build: BuildState, exclude: readonly string[] = [], liaison?: CoreDivisionId, openingCore?: AbilityId): readonly DraftOffer[] {
+/** All standalone, standard first picks. Reserve the recalled slot before
+ * presenting a choice, since the two cards are installed atomically. */
+export function draftStartingCache(seed: number, build: BuildState, group: StarterGroup = 'suggested', launch?: Launch,
+  liaison?: CoreDivisionId, openingCore?: AbilityId): readonly DraftOffer[] {
+  if (!isValidBuildState(build) || !uint(seed)) throw new Error('Invalid starting draft');
+  const reserved = isRecall(launch) ? ABILITY_CATALOG[launch].slot : undefined;
+  const pool = [
+    ...CORE_DIVISION_IDS.flatMap(id => coreCandidates(build, id)),
+    ...boonCandidates(build, 'logistics', 0),
+  ].map(({offer}) => offer).filter(card => !card.ability || card.slot !== reserved);
+  const category = (card: OfferBase) => card.class === 'core' ? card.slot
+    : MUTATION_CATALOG[card.mutation!].family === 'Recovery' ? 'recovery' : 'utility';
+  const picks: OfferBase[] = [];
+  if (group === 'suggested') {
+    // Preserve both promises, even when they point to the same Tactical.
+    for (const id of new Set([liaison, openingDivision(openingCore)])) {
+      if (id) picks.push(abilityOffer(RIG_CATALOG[id].abilities.tactical));
+    }
+    const random = rng(seed);
+    while (picks.length < 3) {
+      // Lead with a usable ability, then vary both category and Division.
+      const choices = pool.filter(card => (picks.length || card.ability) && !picks.some(pick =>
+        category(pick) === category(card) || pick.division === card.division));
+      if (!choices.length) break;
+      picks.push(choices[Math.floor(random() * choices.length)]);
+    }
+  } else {
+    picks.push(...pool.filter(card => category(card) === group));
+  }
+  return Object.freeze(picks.map((card): DraftOffer => ({...card, tier: 0})));
+}
+
+/** Preset kits and checkpoints from before free starting selection. */
+export function legacyStartingCache(seed: number, build: BuildState, exclude: readonly string[] = [], liaison?: CoreDivisionId, openingCore?: AbilityId): readonly DraftOffer[] {
   if (!isValidBuildState(build) || !uint(seed)) throw new Error('Invalid starting draft');
   // Legacy preset starts already have a Tactical and always used the original single roll.
   if (kitOf(build).tactical) return draftCache(build, { seed, depth: 0, dealerEdition: 11, source: defaultSignal(seed, 0, build, false, liaison), exclude });

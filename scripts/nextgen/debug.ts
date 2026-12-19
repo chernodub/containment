@@ -9,7 +9,7 @@ import type { StationCardId } from '../../src/game/roguelike/stations';
 import {isHandlingId,isHandlingForm,withHandling,withoutHandling,type HandlingForm,type ModuleDecision} from '../../src/game/roguelike/handlingVariants';
 import {cardSource, type RunStats} from '../../src/game/abilities/RunStats';
 import type {FieldRecord} from '../../src/ui/fieldRecord';
-import {applyOffer, applyOfferDecision, DRAFT_TUNING, isNewAmplifier, type DraftOffer} from '../../src/game/roguelike/cacheDraft';
+import {applyOffer, applyOfferDecision, DRAFT_TUNING, isNewHandling, type DraftOffer} from '../../src/game/roguelike/cacheDraft';
 import {abilityOfKey, dominantDivision, kitOf, type RewardSourceId} from '../../src/game/roguelike/divisions';
 import {describeDraftBuild} from './playtest/draft-build';
 import {drawnExchange} from '../../src/ui/gameAdapter';
@@ -137,7 +137,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
  const refresh=()=>{render(game,0,game.status==='menu');sync();advanceUi(0);};
  const ready=async()=>{beforePrepare();await renderer.prepare(game.node);refresh();};
  // Scripted route staging makes an explicit choice without changing grantOffer's contract.
- const claimFixtureOffer=(offer:DraftOffer)=>game.chooseOffer(offer.key,isNewAmplifier(offer,game.expedition.build)||game.moduleHandling(offer.key)?.kind==='refit'?'a':game.moduleHandling(offer.key)?'level':undefined);
+ const claimFixtureOffer=(offer:DraftOffer)=>game.chooseOffer(offer.key,isNewHandling(offer,game.expedition.build)||game.moduleHandling(offer.key)?.kind==='refit'?'a':game.moduleHandling(offer.key)?'level':undefined);
  const api={game,renderer,events,botWallBank:(enemies:Parameters<typeof observeWallBank>[1])=>observeWallBank(game,enemies),returnPadTuning:Object.fromEntries(RETURN_PAD.stats.map(({key,value})=>[key,value])),flightDeckDashDistance:()=>{const id=game.abilities.snapshot.slots?.dash?.id,shape=id&&ABILITY_CATALOG[id].shape;return shape&&shape.kind==='dash'?shape.distance:undefined;},stationLinkTuning:STATION_LINK_TUNING,iceStitchTuning:Object.fromEntries(ICE_STITCH.stats.map(stat=>[stat.key,stat.value])),prepare:ready,
   seedFieldRecord(record:FieldRecord){if(liveObservation)throw Error('Field record staging requires fixture mode');seedFieldRecord?.(record);},
   async studio(shot:StudioShot){

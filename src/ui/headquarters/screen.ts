@@ -34,7 +34,7 @@ function bayPanel(h:Headquarters,id:Bay,record:FieldRecord) {
   const issue=equipped(h,record);
   const options=CORE_DIVISION_IDS.map(division=>RIG_CATALOG[division].abilities[slot]);
   const found=options.filter(key=>record.taken.includes(key));
-  const recall=`${found.length?'Recall a discovered '+noun+' Core.':'Draft your first '+noun+' Core to unlock it.'} Start with it alongside your Q for ${ARMOR_TRADE} less armor.`;
+  const recall=`${found.length?'Recall a discovered '+noun+' Core.':'Draft your first '+noun+' Core to unlock it.'} Start with it alongside your starting pick for ${ARMOR_TRADE} less armor.`;
   const spend=cost?`<button class="primary hq-repair" data-level="${level}" id="hq-repair" ${balance<cost?'disabled':''}>
     ${level?'Upgrade':restored(h)?'Restore':'Restore & equip'} <span>${partMark}${amount(cost)}</span></button>`:'';
   return `<span class="hq-kicker">${['Sealed','Online','Fully restored'][level]} · ${level} / 2</span>

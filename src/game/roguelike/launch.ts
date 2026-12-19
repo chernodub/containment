@@ -4,7 +4,7 @@ import {isDraftableAbility} from './divisions';
 import type {RunResources} from './types';
 
 /** Only the chosen issue crosses the simulation boundary. A recalled Core
- * occupies a non-tactical slot so Repeat and the Liaison still own the draw. */
+ * reserves its slot. Repeat and the Liaison can still suggest a Tactical. */
 export type Supply = 'plating' | 'advance' | 'medicine';
 export type Launch = Supply | AbilityId;
 export const ARMOR_TRADE = 35;
@@ -13,6 +13,12 @@ export const isRecall = (id:unknown):id is AbilityId =>
   isDraftableAbility(id) && ABILITY_CATALOG[id].slot !== 'tactical';
 export const isLaunch = (id:unknown):id is Launch =>
   typeof id==='string' && (Object.hasOwn(SUPPLIES,id) || isRecall(id));
+
+export const STARTER_GROUPS = ['suggested', 'weapon', 'dash', 'tactical', 'power', 'overdrive', 'recovery', 'utility'] as const;
+export type StarterGroup = typeof STARTER_GROUPS[number];
+export const starterGroups = (launch?: Launch) => isRecall(launch)
+  ? STARTER_GROUPS.filter(group => group !== ABILITY_CATALOG[launch].slot)
+  : STARTER_GROUPS;
 
 /** Paid once by the factory, never by restoreExpedition or a Cache roll. */
 export function launchResources(resources:RunResources, launch:Launch):RunResources {

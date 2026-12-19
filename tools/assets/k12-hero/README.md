@@ -13,6 +13,7 @@ K11_THREADS=3 blender -b -t 3 --python-exit-code 1 -P tools/assets/k12-hero/mari
 
 - `bathys.py` builds the visor bowl, locking collar, overlapping shoulders, articulated limb shells, belt and equipment. Study the deep visor and segmented joints in [diving exosuits](https://www.scubadiving.com/photos/underwater-exosuit-deep-sea-exploration) and the mass distribution of [EVA equipment](https://www.nasa.gov/gallery/sts-82-2/). Use original geometry. The suit retains the fitted boots, gloves and construction utilities in `salvage.py`.
 - Four Division packs and the neutral pack are mutually exclusive. They share the skeleton, body material and atlas. Check the outline from behind, the elbow bend and the free space around the carrying hands in motion.
+- The runtime enamel in `AuthoredActorFinish.ts` uses both LODs' shoulder paint mask and anatomical regions in the Z-up bind pose. Keep the centre of the helmet at Y = 0. Check the crown, wrist bands, knee panels and pack caps after changing the proportions. A studio marine accepts a run `build` and an Overdrive `charge` from 0 to 1 for these views.
 - `materials.py` owns the ceramic, smoked glass, metal and emissive roles. The
   satin ceramic leaves the dark steel exposed at the rim. Fabric and
   straps use the V5 kit's hexweave source for tangent relief and thread tone.

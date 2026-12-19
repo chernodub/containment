@@ -649,10 +649,11 @@ on Veteran. Story difficulty and Infinite keep full stacking and charge.
 
 ## Run flow
 
-1. **Starting Cache**: one Tactical ability from each of three Divisions. With a Liaison (see
-   "Between runs") that Division's Tactical is always one of the three and is listed first. A
-   carried Core Repeat adds its Core's Division on the first roll, after the Liaison's, so the
-   Core is on offer beside two other choices. A reroll deals normally.
+1. **Starting Cache** offers one free pick from all five Core slots and standalone Logistics
+   cards. Three seeded suggestions lead with the liaison's Tactical and any carried Core Repeat.
+   Browse the categories freely. A recalled Core reserves its slot. The save records the selected
+   group until the pick is installed, including while choosing a handling form. Older saves
+   without a group retain their original deal and paid rerolls.
 2. A draft room pays one **reward source**: a Division Cache (cards from that Division), a
    Logistics drop (three support boons) or an Overclock Module (level one of three owned boons).
    A Division is dealt only while it can put at least two of

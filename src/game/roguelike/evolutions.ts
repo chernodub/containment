@@ -24,6 +24,8 @@ export type Fusion = keyof typeof FUSIONS;
 export type EvolutionKit = Readonly<{
   counts: Readonly<Record<RigId, number>>;
   weapons: Readonly<Partial<Record<WeaponId, Evolution>>>;
+  /** Strongest first, before canonical ordering of the fusion key. */
+  leaders: readonly RigId[];
   fusion?: Fusion;
 }>;
 const cache = new WeakMap<BuildState, EvolutionKit>();
@@ -56,12 +58,12 @@ export function evolutions(build: BuildState): EvolutionKit {
     }
   }
   // The stable alphabetical order also settles ties between dash partners.
-  const pair = (Object.keys(counts) as RigId[])
+  const leaders = (Object.keys(counts) as RigId[])
     .filter(key => counts[key])
     .sort((a, b) => counts[b] - counts[a])
-    .slice(0, 2)
-    .sort();
-  const result = { counts, weapons, fusion: pair.length === 2 ? (pair.join('-') as Fusion) : undefined };
+    .slice(0, 2);
+  const fusion = leaders.length === 2 ? [...leaders].sort().join('-') as Fusion : undefined;
+  const result = { counts, weapons, leaders, fusion };
   if (Object.isFrozen(build) && Object.isFrozen(build.mutations) && Object.isFrozen(build.kit))
     cache.set(build, result);
   return result;
