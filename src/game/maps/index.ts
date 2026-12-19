@@ -9,6 +9,7 @@ import {COMMUNAL_ATRIUM} from './communalAtrium';
 import {CREW_CHECKPOINT} from './crewCheckpoint';
 import {FREIGHT_HOLD} from './freightHold';
 import {PASSENGER_VAULT} from './passengerVault';
+import {RELAY_RACKS} from './relayRacks';
 import {RESIDENTIAL_GALLERY} from './residentialGallery';
 
 /** Maps rebuilt on the map contract. Rooms missing here still use the older ship plans. */
@@ -21,6 +22,7 @@ const MAPS=Object.freeze({
  armory:ARMORY,
  'freight-hold':FREIGHT_HOLD,
  'breached-loading-bay':BREACHED_LOADING_BAY,
+ 'relay-racks':RELAY_RACKS,
 } satisfies Partial<Record<StoryTemplateId,MapPlan>>);
 
 export const mapPlan=(id:TemplateId):MapPlan|undefined=>(MAPS as Partial<Record<TemplateId,MapPlan>>)[id];
