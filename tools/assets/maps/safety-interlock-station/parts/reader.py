@@ -73,8 +73,8 @@ def spindle(k):
         k.plate(rect(.17, .058), .057, at=(0, 0, .18), finish='steel')
     # The upper roller presses the web onto the anvil. The left barrel
     # turns it into the tray. Both axles pass through the side cheeks.
-    for x, z in ((1., 1.73), (-1.02, 1.41)):
-        shaft(k, 'iron', x, 0, z, .169, 1.135)
+    for x, z, radius in ((1., 1.73, .164), (-1.02, 1.41, .15)):
+        shaft(k, 'iron', x, 0, z, radius, 1.135)
         shaft(k, 'steel', x, 0, z, .069, 1.53)
         for side in (-1, 1):
             box(k, 'jade', x, side*.624, .252, .146, 1.205, z+.04)
