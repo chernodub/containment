@@ -10,9 +10,9 @@ export const RELAY_RACKS=defineMap({
   [1316,682],[1144,682],[1144,860],[984,1020],[602,1020],[602,972],
   [124,972],[32,880],
  ],
- pits:[[[260,526],[358,526],[358,648],[260,648]]],
+ pits:[[[228,526],[326,526],[326,648],[228,648]]],
  cover:[
-  [260,350,98,176],[260,648,98,152],
+  [228,392,98,134],[228,648,98,152],
   [604,358,352,112],
   [758,730,104,148],
  ],
@@ -27,7 +27,7 @@ export const RELAY_RACKS=defineMap({
   {name:'cooling riser',x:964,y:992,faces:'north'},
  ],
  places:[
-  {name:'Open cable well',x:96,y:542,width:112,height:90},
+  {name:'Open cable well',x:80,y:542,width:112,height:90},
   {name:'Navigation feed',x:1024,y:164,width:146,height:96},
  ],
  counterattacks:[
