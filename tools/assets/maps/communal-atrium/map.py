@@ -23,8 +23,9 @@ FINISHES = {
     "ceramic": ("paint", 0xD6CFC2, 0xEFE9DD),      # untouched reception plates, porcelain cups & platters
     "rubber": ("soft", 0x171B1F, 0x2D3339),        # airlock pressure gaskets, caster tires & pipe seals
     "resin": ("paint", 0x3D1622, 0x6E2E3E),        # surgical dark-oxblood brood-resin manifold couplers & arteries
-    "sunset": ("glow", 0xFF943A, 0xFFC874),        # faceted golden-rose solar emitter vanes on armillary ring
-    "cove": ("glow", 0xFF9E48, 0xFFCC7C),          # recessed warm-dusk horizon coves on northern rotunda walls
+    "sunset": ("glow", 0xFF6514, 0xFFB046),        # faceted golden-rose solar emitter vanes on armillary ring
+    "fresnel": ("glow", 0xFFAA3A, 0xFFD680),       # brighter cores in the nine raised prisms
+    "cove": ("glow", 0xFF7836, 0xFFBC67),          # recessed warm-dusk horizon coves on northern rotunda walls
     "amber": ("glow", 0xFFAE45, 0xFFAE45),         # the AI's Eye camera lens
     "door_status": ("glow", 0xFFB866, 0xFFB866),   # working north security airlock brow status lens
     "exit_beam": ("glow", 0xFFD08E, 0xFFD08E),     # twin hooded north exit threshold lamps

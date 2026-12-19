@@ -169,10 +169,10 @@ def resin_strand(kit, points, radii, n=8, ribs=0.0):
 
 
 def _fern_frond(kit, length, width, arch_h, droop, curl=0.0, roll_deg=0.0, finish="foliage"):
-    """Closed manifold 6-station arching conservatory fern frond (cohesive with landmark ferns)."""
-    t_vals = (0.00, 0.20, 0.42, 0.64, 0.84, 1.00)
-    w_facs = (0.18, 0.45, 0.56, 0.48, 0.28, 0.05)
-    th_vals = (0.010, 0.014, 0.015, 0.012, 0.008, 0.005)
+    """Keep the arch and folded blade readable in the shadow of the wall niche."""
+    t_vals = (0.00, 0.26, 0.48, 0.76, 1.00)
+    w_facs = (0.18, 0.48, 0.56, 0.38, 0.05)
+    th_vals = (0.010, 0.014, 0.015, 0.010, 0.005)
     roll = math.radians(roll_deg)
 
     rings = []
@@ -412,7 +412,7 @@ def _wall_planter_niche(kit, x0, x1, seed_id=0):
         moss_r = 0.175 + rng.uniform(-0.02, 0.025)
         kit.lathe(
             [(0.0, 1.00), (moss_r, 1.00), (moss_r * 0.88, 1.09), (moss_r * 0.45, 1.14), (0.0, 1.16)],
-            sides=10, r=0.012, finish="moss", at=(fx, fy, 0.0), wear=0,
+            sides=8, r=0, finish="moss", at=(fx, fy, 0.0), wear=0,
         )
         # 8 varied-height arching conservatory fern fronds fanning along the niche (`local Y >= 0.032`).
         fan_angles = (-28, 2, 26, 52, 128, 154, 178, 208)
@@ -609,7 +609,7 @@ def rotunda_pilasters(kit):
         back_h = TALL_H - 0.02 if is_tall_joint else CUT_H - 0.04
         back_d = (0.30 if not is_reflex else 0.26) / cos_half
         kit.plate(
-            rect(0.40, 0.40, 0.02), back_h - DECK_SOCKET, edge=0,
+            rect(0.40, 0.40, 0), back_h - DECK_SOCKET, edge=0,
             finish="curb", at=(vx + bx * back_d, vy + by * back_d, DECK_SOCKET), turn=bis_deg, wear=0.2,
         )
 
@@ -630,7 +630,8 @@ def rotunda_pilasters(kit):
             # Machined `brass` conservatory collar rings (`Z = 0.34, 1.18, 2.40, 3.34 m`).
             collar_r = 0.198 if not is_reflex else 0.192
             for cz, ch, cr in ((0.33, 0.055, collar_r + 0.005), (1.16, 0.062, collar_r), (2.39, 0.058, collar_r), (3.34, 0.072, collar_r + 0.010)):
-                kit.drum(cr, ch, flange=0, n=12, finish="brass", at=(px, py, cz + ch * 0.5), wear=0.88)
+                kit.lathe([(0, 0), (cr, 0), (cr, ch), (0, ch)], sides=12, r=0,
+                          finish="brass", at=(px, py, cz), wear=0.88)
 
             # Pilaster capital abacus (`Z = 3.38..3.64 m`).
             kit.sweep(oct_base, [(px, py, 3.38), (px, py, 3.64)], chamfer=0.015, up=(1, 0, 0), finish="curb", wear=0.48)
@@ -1789,6 +1790,18 @@ def exterior_hull(kit):
                     [(1.10, -0.04, 0.082, "brass"), (1.42, -0.10, 0.064, "steel")]
                 )
                 for s0, s1 in p_spans:
+                    # The lines drop into the hull at each end of a service bay.
+                    # One penetration block takes both pipes on the lower deck.
+                    for x in (s0, s1):
+                        kit.plate(rect(0.23, 0.59, 0), 0.32, edge=0,
+                                  finish="curb", at=(x, 1.26, -0.23), wear=0.36)
+                        if tall:
+                            kit.plate(rect(0.20, 0.32, 0.025), 0.25, edge=0,
+                                      finish="curb", at=(x, 1.12, 3.40), wear=0.36)
+                            collar = x + (0.12 if x == s0 else -0.12)
+                            kit.lathe([(0, -0.04), (0.105, -0.04), (0.105, 0.04), (0, 0.04)],
+                                      sides=8, r=0, finish="dark", at=(collar, 1.12, 3.52),
+                                      turn=(0, 90, 0), wear=0.42)
                     for py, pz, pr, fin in pipe_defs:
                         kit.sweep(
                             round_bar(pr, n=8), [(s0, py, pz), (s1, py, pz)],
@@ -1798,7 +1811,7 @@ def exterior_hull(kit):
                         for ci in range(n_c):
                             cx_p = s0 + (s1 - s0) * (ci + 0.5) / n_c
                             kit.plate(
-                                rect(0.08, pr * 2.4, 0.01), pr * 2.1, edge=0,
+                                rect(0.08, pr * 2.4, 0), pr * 2.1, edge=0,
                                 finish="dark", at=(cx_p, py, pz - pr * 1.15), wear=0.2,
                             )
 
