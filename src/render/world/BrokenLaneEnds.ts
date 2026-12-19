@@ -10,10 +10,6 @@ export function brokenLaneEnd(p:IncidentPieces,id:string,origin:number){
    p.rod([origin+x,h,z],[origin+u,k,v],r,color);
  const rim=(x:number,z:number,r:number,h:number,color:number)=>p.rod([origin+x,.5,z],[origin+x,h,z],r,color);
  switch(id){
- case 'freight-hold':
-  box(-27,39,80,17,6,iron,-.23);box(11,44,13,49,8,steel,-.23);
-  tube(-60,49,3,-34,61,6,4,copper);tube(-34,61,6,-6,57,5,4,copper);
-  for(const x of [-7,8])box(x,58,4,17,7,steel,.17);break;
  case 'transmission-chamber':
   for(const [x,z] of [[-43,31],[-21,31],[1,31]])box(x,z,20,17,7,iron);
   for(const z of [3,59]){

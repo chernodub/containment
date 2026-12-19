@@ -12,12 +12,11 @@ import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 import {applyInteriorCutaway,registerOriginalInteriorCutaways,type InteriorCutaway} from './OriginalInteriorCutaways';
 import {applyFlushFinish,type SurfacePolygonOffsetTier} from './surfaceDepthLayers';
 
-export type OriginalKitPack = 'p11-room41-containment-annulus' | 'p11-room41-diagnostic-gallery' | 'p11-room41-infested-workshop' | 'p11-room41-overload-floor' | 'p11-room41-relay-racks' | 'p11-room41-safety-interlock-station' | 'p11-room41-service-shaft-landing' | 'p11-room41-transmission-chamber' | 'p11-room41-crew-checkpoint' | 'p11-room41-freight-hold' | 'p11-room41-breached-loading-bay' | 'p11-room40-manual' | 'p11-room40-coolant' | 'p11-room40-swarm' | 'p11-room40-shielding' | 'p11-room14' | 'clinical' | 'security' | 'industrial' | 'structure' | 'p11-comms' | 'p11-infested' | 'p11-reactor' | 'p11-control' | 'p11-clinical-security' | 'p11-cargo' | 'p11-service' | 'p11-maintenance' | 'p11-incidents' | 'p11-brood' | 'p11-inc13-coolant' | 'p11-inc13-workshop' | 'p11-inc13-manual';
+export type OriginalKitPack = 'p11-room41-containment-annulus' | 'p11-room41-diagnostic-gallery' | 'p11-room41-infested-workshop' | 'p11-room41-overload-floor' | 'p11-room41-relay-racks' | 'p11-room41-safety-interlock-station' | 'p11-room41-service-shaft-landing' | 'p11-room41-transmission-chamber' | 'p11-room41-crew-checkpoint' | 'p11-room41-breached-loading-bay' | 'p11-room40-manual' | 'p11-room40-coolant' | 'p11-room40-swarm' | 'p11-room40-shielding' | 'p11-room14' | 'clinical' | 'security' | 'industrial' | 'structure' | 'p11-comms' | 'p11-infested' | 'p11-reactor' | 'p11-control' | 'p11-clinical-security' | 'p11-cargo' | 'p11-service' | 'p11-maintenance' | 'p11-incidents' | 'p11-brood' | 'p11-inc13-coolant' | 'p11-inc13-workshop' | 'p11-inc13-manual';
 
 const base = import.meta.env.BASE_URL + 'assets/e9-ship-kit/';
 const URLs: Record<OriginalKitPack, string> = {
   'p11-room41-crew-checkpoint': import.meta.env.BASE_URL + 'assets/rooms41/crew-checkpoint.glb',
-  'p11-room41-freight-hold': import.meta.env.BASE_URL + 'assets/rooms41/freight-hold.glb',
   'p11-room41-breached-loading-bay': import.meta.env.BASE_URL + 'assets/rooms41/breached-loading-bay.glb',
   'p11-room41-containment-annulus': import.meta.env.BASE_URL + 'assets/rooms41/containment-annulus.glb',
   'p11-room41-diagnostic-gallery': import.meta.env.BASE_URL + 'assets/rooms41/diagnostic-gallery.glb',
@@ -196,20 +195,6 @@ function sourceEmitters(geometry: T.BufferGeometry): Emitter[] {
   return emitters;
 }
 
-/** The forward port corner of the lowest Freight container folded under load.
- * Both shipping LODs and their captive bands use the same asset-space crease. */
-function crushFreightCorner(geometry: T.BufferGeometry): void {
-  const positions = geometry.getAttribute('position');
-  for (let i = 0; i < positions.count; i++) {
-    const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
-    if (y > 1.02 || x >= -.18 || z <= .12) continue;
-    const crease = Math.min(1, (-.18 - x) / .40) * Math.min(1, (z - .12) / .32);
-    positions.setXYZ(i, x + .23 * crease, y * (1 - .53 * crease), z - .15 * crease);
-  }
-  // Retain the baked bevel normals. Recomputing them into the shipping
-  // normalized-byte attribute quantizes small bevel face areas to zero.
-}
-
 // The ship and room packs share a small set of finish roles. Resolve joins
 // between casings and their trim consistently before the parts are batched.
 function finishTier(name: string): SurfacePolygonOffsetTier {
@@ -293,11 +278,7 @@ export function buildOriginalShipKit(
           }
           for (const name of Object.keys(geometry.attributes)) if (name !== 'position' && name !== 'normal' && !(name === 'uv' && (sourceMaterial.normalMap || atlasKit))) geometry.deleteAttribute(name);
           geometry.setAttribute('color', new T.BufferAttribute(rgb, 4));
-          if (instance.asset === 'shifted-load') {
-            geometry.applyMatrix4(relative);
-            crushFreightCorner(geometry);
-            geometry.applyMatrix4(instance.matrix);
-          } else geometry.applyMatrix4(combined);
+          geometry.applyMatrix4(combined);
           if (floorCreep && template) {
             // Only owned output triangles are trimmed. Source buffers and native
             // floor/collision geometry remain untouched; no query mesh is created.

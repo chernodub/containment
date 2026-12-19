@@ -8,7 +8,7 @@ import {SHIP_ARCHITECTURE_PLANS} from '../../game/roguelike/shipArchitectureLayo
 
 export const ROOM40_IDS = new Set<string>([
   'manual-control-chamber', 'coolant-plant', 'swarm-junction', 'shielding-gate',
-  'freight-hold', 'breached-loading-bay',
+  'breached-loading-bay',
 ]);
 
 type Box = (material: Material, x: number, y: number, z: number, width: number, height: number, depth: number, angle?: number) => void;

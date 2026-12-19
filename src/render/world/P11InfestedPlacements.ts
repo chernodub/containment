@@ -94,8 +94,8 @@ export function p11InfestedPlacements(id: string): OriginalKitInstance[] {
         new T.Vector3(gap.length()/1.5,.3,.5));
     }
   }
-  if (id === 'freight-hold' || id === 'breached-loading-bay') {
-    const x = id === 'freight-hold' ? 1150 : 215, z = id === 'freight-hold' ? 125 : 265;
+  if (id === 'breached-loading-bay') {
+    const x = 215, z = 265;
     for(const [asset,dx,dz,scale] of [['brood-burst-duct',0,0,.55],['brood-creep-c',-12,25,.65]] as const) result.push({
       pack:'p11-brood',asset,purpose:'DRESS13 / first trace / '+asset,
       matrix:new T.Matrix4().compose(new T.Vector3((x+dx)/32,asset.startsWith('brood-creep') ? .024 : .002,(z+dz)/32),new T.Quaternion(),new T.Vector3(scale,asset.startsWith('brood-creep') ? .015 : scale,scale)),cutaway:false,castShadow:false,surfaceGain:.65,

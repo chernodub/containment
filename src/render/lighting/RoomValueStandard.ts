@@ -39,14 +39,6 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
   // Occupied pod windows, medical observation face and south life-support chain.
   // Warm cabin lamps at interrupted packing, opposite cabin and common nook.
   // Skylight on the garden, promenade water counter and dining court.
-  // Suspension gantry, loading booth and dispatch lamps.
-  'freight-hold': profile({
-    landmark:{at:[807,483],color:0xf9bd68,radius:6.5,body:.63,spill:.048,keyColor:0xc2d3d8,keyGain:.86,height:3.1},
-    fixturesAt:[[790, 486], [318, 584], [1000, 600]],
-    floor:{lit:.56,unlit:.29,edge:.15},perimeter:{inner:3.8,outer:9.5,value:.42,lane:.8},
-    wall:{value:.66,saturation:.72},floorSaturation:.64,tint:0xf2d1a4,
-    fixtures:.22,practicals:.54,ambient:.52,marineGlow:1,exit:.9,
-  }),
   // Boarding scar, wedged pod and pressure lock.
   'breached-loading-bay': profile({
     landmark:{at:[563,501],color:0x90cfff,radius:7,body:.46,spill:.035,height:1.7,keyGain:.85},

@@ -1,6 +1,5 @@
 export type IncidentLaneLayout = readonly [sourceX:number, sourceZ:number, endX:number, endZ:number];
 export const incidentLanes:Readonly<Record<string,IncidentLaneLayout>> = {
-  'freight-hold':[480,468,741,725],
   'breached-loading-bay':[599,618,652,718],
   'diagnostic-gallery':[382,423,583,496],
   'safety-interlock-station':[509,453,391,504],

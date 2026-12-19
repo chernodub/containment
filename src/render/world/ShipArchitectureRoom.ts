@@ -13,7 +13,7 @@ import {act4Architecture} from '../Act4Architecture';
 import {manualControlArchitecture} from '../ManualControlBlockout';
 import {shipDeckGeometry} from './ShipDeckGeometry';
 
-// The freight crates and uplink racks use six stock finishes. Keep the
+// The uplink racks use six stock finishes. Keep the
 // authored emitter strength, since other rooms grade the shared palette.
 const rackFinishes = new Map([MAT.steel, MAT.orange, MAT.edge, MAT.black, MAT.bone, MAT.cyan]
   .map(material => [material, material.emissiveIntensity] as const));
@@ -89,7 +89,7 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
     }
   }
   // Partitions are sealed wall ribbons; unlike scenery boxes their top and
-  // sides reproduce the exact polygon, including L-shaped control booths.
+  // sides reproduce the exact polygon.
   for(const p of t.voids??[]){
     const wallShape=new T.Shape(path(p));
     const wall=new T.ExtrudeGeometry(wallShape,{depth:.90,bevelEnabled:false,steps:1,curveSegments:1});wall.rotateX(-Math.PI/2);push(wall,cutaway);
@@ -151,7 +151,7 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
        model.userData.cutawaySourceHeight=sourceHeight;model.userData.cutawayHeight=.91;equipment.add(model);
       }
     }
-    if (id === 'freight-hold' || id === 'transmission-chamber') ownRackFinishes(equipment);
+    if (id === 'transmission-chamber') ownRackFinishes(equipment);
   }
   const growth=buildL8ShipSeamGrowth(id,t);if(growth)root.add(growth);
   root.userData.templateArchitecture=true;

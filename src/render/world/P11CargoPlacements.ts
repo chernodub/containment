@@ -8,7 +8,6 @@ export function p11CargoPlacements(id:string):OriginalKitInstance[]{
  });
  // Gantry footprint fits the established 260×108-unit machinery island.
  // Lower the crown to 4.16m: the native tour cropped its original 5.62m height.
- if(id==='freight-hold')return [place('freight-suspension-gantry',790,486,0,.74)];
  // Compact assembly follows the diagonal void; no gameplay collider added.
  if(id==='breached-loading-bay')return [place('loading-wedged-pod',690,390,-.58)];
  return [];

@@ -2,7 +2,6 @@ import type {Point,RoomTemplate} from '../../game/roguelike/types';
 
 type Profile = readonly [mark:string, pitch:number, span:number, yaw:number];
 const profiles: Record<string,Profile> = {
-  'freight-hold':['CARGO 07',290,192,.12],
   'breached-loading-bay':['DOCK 08',305,215,-.30],
   'relay-racks':['BUS 09',255,198,0],
   'transmission-chamber':['ARRAY 10',309,235,.25],
@@ -50,10 +49,6 @@ function bay(c:Brush,id:string,w:number) {
     case 'breached-loading-bay':
       band(c,0,0,w,42,bed);band(c,0,3,w,4,paint);band(c,0,34,w*.62,5,paint);
       socket(c,42,19);socket(c,w-45,19);line(c,[82,40,104,55,156,55],3,lip);break;
-    case 'freight-hold':
-      for(const x of [18,w-52]){band(c,x,0,32,90,bed);socket(c,x+16,13);socket(c,x+16,75);}
-      for(const y of [27,57]){band(c,0,y,w,7,joint);band(c,0,y+1,w,2,lip);}
-      break;
     case 'relay-racks':
       band(c,0,0,w,35,joint);
       for(const y of [6,14,22])line(c,[0,y,w*.34,y,w*.43,y+7,w*.65,y+7,w*.72,y,w,y],3,lip);

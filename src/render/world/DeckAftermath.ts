@@ -37,11 +37,9 @@ function frost(c:Pen,x:number,y:number,direction:number){
   c.restore();
 }
 
-function rubber(c:Pen,freight:boolean){
-  // Twin sets of tread imprints curve into the tractor's loading position.
-  const curve=new Path2D(freight
-    ? 'M702 474H655C528 474 616 736 414 736H178'
-    : 'M110 276C433 276 264 748 704 748Q970 748 1022 578');
+function rubber(c:Pen){
+  // Twin sets of tread imprints curve into the loader's tipping point.
+  const curve=new Path2D('M110 276C433 276 264 748 704 748Q970 748 1022 578');
   for(const side of [-1,1]){
     c.save();c.translate(0,side*33);
     c.strokeStyle='#212631';
@@ -135,7 +133,7 @@ export function paintDeckAftermath(c:Pen,id:string){
   switch(id){
     case 'service-shaft-landing': catwalk(c);break;
     case 'diagnostic-gallery': scanField(c,856,480,124);break;
-    case 'freight-hold': case 'breached-loading-bay': rubber(c,id==='freight-hold');break;
+    case 'breached-loading-bay': rubber(c);break;
     case 'infested-workshop':
       tendrils(c,568,337,.2);tendrils(c,889,582,1.45);tendrils(c,643,807,3.4);break;
     case 'swarm-junction':

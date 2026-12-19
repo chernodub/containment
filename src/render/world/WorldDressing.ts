@@ -21,7 +21,7 @@ import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
 const UNIT=32;
 const ROOM_IDEAS:Readonly<Record<string,string>>={
- 'freight-hold':'colony-supply-manifests','breached-loading-bay':'boarding-scar-veins',
+ 'breached-loading-bay':'boarding-scar-veins',
  'relay-racks':'live-relay-buses','transmission-chamber':'uplink-reflector',
  'diagnostic-gallery':'independent-warning-wall','safety-interlock-station':'locked-safety-record',
  'coolant-plant':'pressure-instrument-chain','service-shaft-landing':'isolated-local-power',

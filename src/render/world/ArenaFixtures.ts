@@ -4,9 +4,9 @@ import {IncidentPieces} from './Inc13StoryIncidents';
 import {arenaKeySource,fixtureMount} from '../lighting/ArenaKey';
 import {applyInteriorCutaway,registerInteriorPartCutaways} from './OriginalInteriorCutaways';
 
-type Mount='surgery'|'berth'|'pendant'|'skylight'|'channel'|'searchlight'|'gantry'|'jib'|'rack'|'coil'|'scope'|'signal'|'pipe'|'hoist'|'welder'|'vent'|'shield'|'iris'|'desk'|'port';
+type Mount='surgery'|'berth'|'pendant'|'skylight'|'channel'|'searchlight'|'jib'|'rack'|'coil'|'scope'|'signal'|'pipe'|'hoist'|'welder'|'vent'|'shield'|'iris'|'desk'|'port';
 const mounts:Record<string,Mount>={
- 'freight-hold':'gantry','breached-loading-bay':'jib',
+ 'breached-loading-bay':'jib',
  'relay-racks':'rack','transmission-chamber':'coil','diagnostic-gallery':'scope','safety-interlock-station':'signal',
  'coolant-plant':'pipe','service-shaft-landing':'hoist','infested-workshop':'welder','swarm-junction':'vent',
  'shielding-gate':'shield','containment-annulus':'iris','manual-control-chamber':'desk','overload-floor':'port',
@@ -36,14 +36,11 @@ export function addArenaFixture(root:Group,room:RoomTemplate,arena:Point,radius:
   for(let i=0;i<count;i++)p.rod(at(i/count),at((i+1)/count),width,color);
  };
  const steel=0x475354,edge=0x697575,iron=0x30393b,copper=0x886952,cold=0xa3c4c5,amber=0xd4a567;
- const side=['surgery','pendant','gantry','rack','scope','pipe','welder','shield','desk'].includes(mount)?-1:1;
+ const side=['surgery','pendant','rack','scope','pipe','welder','shield','desk'].includes(mount)?-1:1;
  const x=side*Math.min(radius*.32,42);
- const trussed=mount==='gantry'||mount==='jib'||mount==='shield';
+ const trussed=mount==='jib'||mount==='shield';
  const hung=mount==='pendant'||mount==='hoist'||mount==='welder'||mount==='berth';
- // The freight boom cantilevers from the loading tractor. Running it
- // all the way to the west wall put a beam over the arrival and booth.
- const [wx,wz]=mount==='gantry'?[807-sourceX,523-z]:
-   wallSocket(room,sourceX,z,trussed?side:side*.25,trussed?-.30:-1);
+ const [wx,wz]=wallSocket(room,sourceX,z,trussed?side:side*.25,trussed?-.30:-1);
  p.box(wx,38,wz,20,17,14,iron);
  if(trussed){
   beam([wx,46,wz],[0,67,-12],4,steel);
@@ -100,16 +97,15 @@ export function addArenaFixture(root:Group,room:RoomTemplate,arena:Point,radius:
    }
    break;
   }
-  case 'gantry':case 'jib':{
-   const span=mount==='gantry'?106:61;
+  case 'jib':{
+   const span=61;
    p.rod([-span*.5,67,-12],[span*.5,67,-12],3.5,edge);
    p.rod([-span*.5,52,-5],[span*.5,52,-5],3.5,steel);
    for(let i=0;i<4;i++){
     const dx=span*(i/4-.5),dy=i%2?52:67;
     p.rod([dx,dy,dy===52?-5:-12],[dx+span/4,119-dy,dy===52?-12:-5],2.5,copper);
    }
-   if(mount==='gantry')p.rod([-44,48,-2],[44,48,-2],3.8,amber);
-   else hood(23,-1,17,0x8b6547);
+   hood(23,-1,17,0x8b6547);
    break;
   }
   case 'vent':case 'skylight':case 'channel':case 'rack':{
@@ -178,7 +174,7 @@ export function addArenaFixture(root:Group,room:RoomTemplate,arena:Point,radius:
  const source=arenaKeySource(room.id);
  if(source){
   const color=new Color(source.color).lerp(new Color(0xfff4dd),.45);
-  const strip=['vent','skylight','channel','rack','gantry','desk','shield'].includes(mount);
+  const strip=['vent','skylight','channel','rack','desk','shield'].includes(mount);
   const optic=new SphereGeometry(1,12,6).scale(strip?12:6,2.6,strip?4:6);
   optic.translate(source.x*32-sourceX,source.y*32+2,source.z*32-z);
   p.add(optic,color.getHex());

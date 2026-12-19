@@ -28,7 +28,6 @@ const profiles:Record<ShipEnvironment,Profile> = {
   reactor:{pitch:7.4,height:1.38,spine:.27,width:.44,idea:'segmented heat deck / massive thermal buttresses'},
 };
 const narratives:Record<string,string> = {
-  'freight-hold':'colony-cargo-manifest-and-dragged-lid',
   'breached-loading-bay':'sealed-scar-swallowing-repair-panel',
   'relay-racks':'relay-bus-repair-with-removed-cassette',
   'transmission-chamber':'uplink-repair-interrupted',
@@ -225,7 +224,6 @@ export function addConstructionLanguage(
       box(m.paint,cx-size*.15,roof+.19,cz-size*.08,size*1.4,.06,size*.94,-.16);
       for(const side of [-1,1])box(m.steel,cx+side*size*.65,roof+.22,cz,size*.10,.045,size*1.34,.13);
       box(m.paint,cx+size*.53,roof+.24,cz+size*.43,size*.46,.04,size*.33,.48);
-      if(id==='freight-hold')box(m.dark,cx+size*.53,roof+.267,cz+size*.43,size*.32,.008,size*.19,.48);
     }else if(environment==='engineering'){
       box(m.dark,cx,roof+.06,cz,size*1.90,.12,size*1.4,.08);
       box(m.steel,cx-size*.12,roof+.16,cz,size*1.30,.10,size*.88,.08);

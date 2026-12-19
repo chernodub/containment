@@ -6,10 +6,6 @@ import type {InteriorDeckPaint} from './InteriorDeckPaint';
 
 /** Room direction for the first nine interiors. Existing native landmarks stay owned by their builders. */
 export const ACT1_INTERIOR_PROFILES:Record<string,InteriorProfile> = {
-  'freight-hold': {
-    kind:'freight', deck:0x786844, zone:0x9a875b, trim:0x9bb5bf, key:0xe2bf73,
-    landmark:'Heavy stacked colony freight banks and the enclosed loading control booth',
-  },
   'breached-loading-bay': {
     kind:'docking', deck:0x3c5665, zone:0x5c7782, trim:0xd2c6a4, key:0xd6b17a,
     landmark:'Retained diagonal hull scar and torn metal along the repaired docking trunk',
@@ -58,21 +54,6 @@ export function buildAct1InteriorInlay(
   };
 
   switch(id) {
-    case 'freight-hold': {
-      // Recessed towing shoes are actual long service rails. The quiet 07 bay
-      // numeral is paint inside their module, with no danger-colored chevrons.
-      for(const side of [-1,1]) {
-        strip(-386,side*53,292,side*53,12,recess);
-        strip(-374,side*53,280,side*53,2,joint);
-        rect(-392,side*53-11,14,22,joint);
-        rect(286,side*53-11,14,22,joint);
-      }
-      const zero=[[-58,-28],[-26,-28],[-19,-20],[-19,22],[-26,30],[-58,30],[-65,22],[-65,-20],[-58,-28]];
-      for(let i=1;i<zero.length;i++)strip(...zero[i-1] as [number,number],...zero[i] as [number,number],4,ink);
-      strip(-4,-28,36,-28,4,ink);
-      strip(36,-28,7,30,4,ink);
-      break;
-    }
     case 'breached-loading-bay': {
       // The impact ripped through the turntable. Only its far quadrant survives.
       arc(119,.10,1.38,7,recess);

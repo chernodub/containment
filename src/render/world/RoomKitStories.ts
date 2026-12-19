@@ -1,6 +1,5 @@
 /** Authored interruptions, tied to the unchanged room order and story beats. */
 export const ROOM_KIT_STORIES:Readonly<Record<string,Readonly<{idea:string;props:readonly string[]}>>>=Object.freeze({
- 'freight-hold':{idea:'Colony freight was being unloaded when the work stopped',props:['Prop_Crate_Tarp_Large','Prop_Crate_Large','Prop_Shelves_WideShort']},
  'breached-loading-bay':{idea:'Torn cargo wrapping and repair stock swallowed by the boarding scar',props:['Prop_Crate_Tarp','Prop_Barrel2_Open','Prop_Crate']},
  'relay-racks':{idea:'An open relay service bay with removed cassettes and a chair left skewed',props:['Prop_Shelves_ThinTall','Prop_Desk_Small','Prop_Chair']},
  'transmission-chamber':{idea:'A portable dish and local work desk kept the warning uplink alive',props:['Prop_SatelliteDish','Prop_Desk_Medium','Prop_Mug']},

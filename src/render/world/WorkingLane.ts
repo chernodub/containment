@@ -6,7 +6,6 @@ import {shipInteriorFurnishings} from '../../game/roguelike/shipInteriorFurnishi
 // worn edge and the small hardware repeated along the adjacent service bay.
 type Surface=readonly [bearing:number,width:number,tread:string,trail:string,contents:string];
 const surfaces:Record<string,Surface>={
- 'freight-hold':[.12,138,'M0 -42h30v12H9v13H0Z M0 42h30V30H9V17H0Z','',''],
  'coolant-plant':[-.16,108,'M0 -28h51v56H0Z M8 -22v44m8 -44v44m8 -44v44m8 -44v44m8 -44v44','',''],
  'transmission-chamber':[0,120,'M0 -25h22l21 25 -21 25H0 M9 -17h10l14 17 -14 17H9 M43 0h20','',''],
  'breached-loading-bay':[-.32,129,'M0 -28h38l21 14 M0 28h31l17 -18','M-134 -245Q-101 -179 -61 -110T39 40','M-8 -3l15 -4 -6 10Z'],
@@ -38,11 +37,6 @@ export function paintWorkingLane(c:CanvasRenderingContext2D,room:RoomTemplate,ar
     if(room.id==='overload-floor'){
      c.fillStyle='#917052';c.fillRect(x,z,160,13);
      c.fillStyle='#86908c';c.fillRect(x+24,z-14,11,29);c.fillRect(x+41,z+12,11,16);
-    }else if(room.id==='freight-hold'){
-     for(const rail of [-13,13]){
-      c.fillStyle='#849496';c.fillRect(x,z+rail,145,6);
-      c.fillStyle='#343c42';c.fillRect(x+23,z+rail-4,13,14);
-     }
     }
    }
    if(Math.abs(y)<160 && Math.abs(x)<280){
