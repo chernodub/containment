@@ -27,7 +27,7 @@ export const BREACHED_LOADING_BAY=defineMap({
  ],
  places:[
   {name:'Inspection apron',x:684,y:314,width:144,height:96},
-  {name:'Tender return',x:250,y:230,width:144,height:96},
+  {name:'Tender return',x:212,y:526,width:144,height:96},
  ],
  counterattacks:[
   {grammar:'pincer',label:'Keep an escape lane along the hull',packs:[
