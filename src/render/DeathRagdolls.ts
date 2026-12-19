@@ -1351,11 +1351,16 @@ export class DeathRagdolls {
   // Reach the deck even when the terminal skin is embedded, staying below overhead fixtures.
   r.supportLift=T.MathUtils.clamp(r.rootPosition.y+.25-r.support.y,.25,1.1);
  }
- /** Displayed bounds from the fitted points. Never walks the skin again. */
+ /** Once ice breaks apart, only the fragment carrying the corpse anchor
+  * supports the final pose. A shard falling through a hole elsewhere must
+  * never lift the pieces that stayed on deck. */
  private poseBounds(r:RagdollRecord,bounds:T.Box3){
   bounds.makeEmpty();
-  for(const p of r.parts)for(let i=0;i<p.cloud.length;i+=3)
-   bounds.expandByPoint(this.point.fromArray(p.cloud,i).applyQuaternion(p.turn).add(p.at));
+  for(const p of r.parts){
+   for(let i=0;i<p.cloud.length;i+=3)
+    bounds.expandByPoint(this.point.fromArray(p.cloud,i).applyQuaternion(p.turn).add(p.at));
+   if(!r.whole&&!r.joints.length)break; // apply() anchors to the first part.
+  }
  }
  private settleWithoutPhysics(id:number,death:AuthoredDeath){
   death.model.poseDeath?.(death.cue,1);

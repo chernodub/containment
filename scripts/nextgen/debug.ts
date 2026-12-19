@@ -557,10 +557,19 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
     const solidDeck=(x:number,y:number)=>Number.isFinite(x)&&Number.isFinite(y)&&x>=4&&y>=4&&x<=bounds.width-4&&y<=bounds.height-4&&clearPolygonTopology(game.geometry,{x,y},{x,y},4);
     const probe=new T.Vector3();
     const box=new T.Box3();
-    const measureVisibleBounds=(root:T.Object3D)=>{
+    const measureVisibleBounds=(root:T.Object3D,ice=false)=>{
      box.makeEmpty();
      root.traverseVisible(node=>{
-      if(node instanceof T.Mesh&&node.name!=='debug-collider-disc'&&node.name!=='elite-ground-halo')box.expandByObject(node,true);
+      if(!(node instanceof T.Mesh)||node.name==='debug-collider-disc'||node.name==='elite-ground-halo')return;
+      if(!ice||!(node instanceof T.SkinnedMesh)){box.expandByObject(node,true);return;}
+      // One skin can contain independent pieces on opposite sides of a
+      // ledge. Check buried vertices against the deck beneath each one.
+      node.updateWorldMatrix(false,false);
+      const positions=node.geometry.getAttribute('position');
+      for(let i=0;i<positions.count;i++){
+       node.getVertexPosition(i,probe).applyMatrix4(node.matrixWorld);
+       if(probe.y>=0||solidDeck(probe.x*32,probe.z*32))box.expandByPoint(probe);
+      }
      });
      return box;
     };
@@ -625,7 +634,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
      if(options.fast){
       if(ry<-0.45)subDeckActors.push({id:corpse.id,kind:'corpse',minY:ry,maxY:ry});
      }else if(corpse.model.root.visible){
-      const visibleBounds=measureVisibleBounds(corpse.model.root);
+      const visibleBounds=measureVisibleBounds(corpse.model.root,corpse.model.root.userData.motionDeathCue==='frost');
       if(!visibleBounds.isEmpty()&&(ry<-0.45||visibleBounds.max.y<0.03||(visibleBounds.min.y+visibleBounds.max.y)*.5<-0.15)){
        subDeckActors.push({id:corpse.id,kind:'corpse',minY:+visibleBounds.min.y.toFixed(4),maxY:+visibleBounds.max.y.toFixed(4)});
       }
