@@ -44,21 +44,31 @@ def build(k):
         x, y = p[:,0]*32, -p[:,1]*32
         return np.clip((x-745)/554, 0, 1)**2 * np.clip(1-((y-561)/121)**2, 0, 1)
 
+    def spill(p, x, y, width, length):
+        return np.clip(1-((p[:,0]*32-x)/width)**2-((-p[:,1]*32-y)/length)**2, 0, 1)**2
+
     for i, plate in enumerate(PLATES):
         panel = k.plate([(x/32, -y/32) for x, y in plate], .48, at=(0, 0, -.48),
                         finish='deck', edge=.027, r=0, wear=.28)
-        surface.subdivide(panel, .54, above=-.001)
-        color = (0x4C606D, 0x526372, 0x4B5F70, 0x465A68)[i%4]
+        surface.subdivide(panel, .41, above=-.001)
+        color = (0x45535E, 0x536576, 0x485D69, 0x415766)[i%4]
         if i in (9,10):
-            color = 0x656D72
+            color = 0x707472
+        elif i in (0,2,4,13,16,17):
+            color = 0x333F4C
         surface.tint(panel, color, lambda p: np.ones(len(p)), .86)
         surface.tint(panel, 0x182D41, lambda p: surface.noise(p,.67,7), .34)
         surface.tint(panel, 0xA57B57, dock, .46)
-        surface.tint(panel, 0x101A29, shade, .97)
+        surface.tint(panel, 0x1C2839, shade, .91)
+        surface.tint(panel, 0xAADCE7, lambda p: spill(p,375,49,111,171), .38)
+        surface.tint(panel, 0x84BEBC, lambda p: spill(p,995,93,191,132), .35)
+        surface.tint(panel, 0xF5AD6A, lambda p: spill(p,754,461,128,95), .27)
+        surface.tint(panel, 0x99BCBD, lambda p: spill(p,277,578,143,92), .36)
+        surface.tint(panel, 0x8B99A7, lambda p: spill(p,812,902,109,91), .41)
         surface.tint(panel, 0x1B2837, lambda p: -p[:,2]/.029, .93)
 
     def lid(mat, x, y, w, d, top, cut=.02):
-        k.plate(rect(w, d, cut), .09+top, at=(x, y, -.09), edge=.009, finish=mat)
+        return k.plate(rect(w, d, cut), .09+top, at=(x, y, -.09), edge=.009, finish=mat)
 
     # Paired louvres close over a solid, walkable pressure plate.
     for x, y, turn in ((124,178,90),(1212,246,90),(410,944,0),(964,992,0)):
@@ -72,23 +82,72 @@ def build(k):
                     lid('hull', s*(.102+i*.144), 0, .1, 1.06, .038)
             lid('iron', 0, 0, .097, 1.26, .05)
 
-    # The trapdoor fasteners sit in pairs at the ends of the supply panels.
-    for x, y in ((207,370),(346,370),(207,821),(346,821),(579,377),(579,459),
-                 (979,377),(979,459),(734,757),(888,757),(734,858),(888,858)):
-        with k.placed(at=(x/32,-y/32,0)):
-            lid('tread', 0, 0, .46, .71, .012, .09)
-            lid('dark', 0, 0, .26, .48, .024, .08)
-            lid('iron', 0, 0, .28, .12, .036)
+    k.finishes.update({
+        'access': ('paint', 0x60727B, 0x8F9D9F),
+        'rubbed': ('soft', 0x465667, 0x738590),
+        'slot': ('soft', 0x243341, 0x334555),
+        'track': ('paint', 0x56646B, 0x899496),
+    })
 
-    # Long anti-slip inserts fastened along the two joins of the cargo walkway.
-    for y in (492, 630):
-        for x, end in ((594, 814),(822, 1098),(1106, 1309)):
+    def cover(x, y, w, length, turn, mat, drain=False):
+        # A strip of raised floor can be lifted one panel at a time. Two
+        # hand slots face the aisle. A return grate occupies the outside edge.
+        with k.placed(at=(x/32,-y/32,0),turn=turn):
+            w, l = w/32, length/32
+            lid('slot' if drain else 'tread', 0, 0, w, l, .013, .065)
+            surface_plate = lid(mat, 0, 0, w-.08, l-.08, .032, .073)
+            if not drain:
+                surface.subdivide(surface_plate, .34)
+                surface.tint(surface_plate, 0x283646, lambda p: surface.noise(p,.55,13), .33)
+                # A dull, scuffed centre between the protected edges of the service run.
+                surface.tint(surface_plate, 0x839092,
+                             lambda p, half=l*.39: np.clip(1-abs(p[:,1]/half),0,1)**1.4, .18)
+            if drain:
+                lid('pad', 0, .5*l-.39, w-.49, .49, .047, .07)
+                for i in range(3):
+                    lid('dark', 0, .5*l-.24-.15*i, w-.39, .061, .061)
+            for sign in (-1,1):
+                a, b = sign*(.5*w-.46), -.5*l+.34
+                lid('dark', a, b, .48, .24, .047, .055)
+                lid('slot', a, b, .37, .13, .059)
+                lid('iron', a, b, .11, .16, .071)
+
+    # Replaceable cold-aisle deck. The west bank shares two long intake
+    # channels. They end at the well coping, leaving its entire width open.
+    for left, right in ((178,227),(327,376)):
+        for y, end in ((363,444),(444,521),(652,736),(736,819)):
+            cover((left+right)/2,(y+end)/2,end-y,right-left,90 if left==178 else -90,'rubbed',True)
+    for x,turn in ((728,90),(892,-90)):
+        for y in (759,845):
+            cover(x,y,86,54,turn,'access',True)
+    for x in (668,772,876):
+        cover(x,930,104,72,180,'rubbed',True)
+    for x in (198,287,535):
+        cover(x,934,89,70,180,'rubbed',True)
+
+    # The transfer aisle leads into the cooler north lock. Outside its
+    # return grates the centre of the fight stays on the steel deck.
+    for x, w in ((213,102),(533,94),(627,94),(721,94),(815,94)):
+        cover(x,134,w,40,0,'rubbed',True)
+    cover(375,60,172,76,0,'access')
+    cover(375,134,148,55,180,'track')
+    for x, end in ((603,818),(818,971),(971,1102),(1102,1309)):
+        cover((x+end)/2,562,end-x,126,180 if x in (818,1102) else 0,'track')
+    for y in (490,634):
+        for x, end in ((594,818),(818,1102),(1102,1311)):
             with k.placed(at=((x+end)/64,-y/32,0)):
                 w = (end-x)/32
-                lid('tread', 0, 0, w, .29, .012, .09)
-                lid('dark', 0, 0, w-.28, .072, .023)
+                lid('slot', 0, 0, w, .46, .014, .04)
+                lid('iron', 0, 0, w-.12, .09, .029)
                 for side in (-1,1):
-                    lid('iron', side*(w/2-.23), 0, .14, .23, .037)
+                    lid('slate', side*(w/2-.23), 0, .19, .39, .041)
+    for x, turn in ((578,90),(982,-90)):
+        cover(x,413,116,44,turn,'rubbed',True)
+
+    # A dim service light under the south cabinet picks out the return.
+    with k.placed(at=(810/32,-878/32,0)):
+        lid('dark', 0, .08, 1.96, .29, .22, .04)
+        lid('halogen', 0, -.095, 1.14, .15, .175, .025)
 
     # Low, open drain combs on the north side of the drawers.
     for x, y in ((277,392),(277,648),(810,730)):

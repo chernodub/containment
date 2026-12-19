@@ -26,16 +26,27 @@ def build(kit):
     for north, south in ((520, 526), (648, 654)):
         slab('rubber', 225, 329, north, south, -2.39, -.31)
         slab('dark', 231, 323, north+1, south-1, -.37, .055)
-    for x, radius, finish in ((244, .13, 'dark'), (255, .15, 'rubber'),
-                              (268, .12, 'slate'), (299, .17, 'dark'),
-                              (312, .14, 'rubber')):
+    # Inset trim on the walking side. The two deep webs are visible all
+    # the way down to the cable cradles, clear of the actual line of fire.
+    kit.finishes['sleeve'] = ('paint', 0xD17B3F, 0xEFAD72)
+    kit.finishes['recess'] = ('paint', 0x587787, 0x86A2AE)
+    kit.finishes['slotLight'] = ('glow', 0x97C8DE)
+    for x, side in ((228,-1),(326,1)):
+        c = x+side*5
+        slab('iron', c-6, c+6, 525, 649, -.22, .042, .09)
+        slab('cold', x-1.6, x+1.6, 528, 646, -.45, .061)
+        slab('recess', x-1, x+1, 527, 647, -1.32, -.32)
+        for y in (542,632):
+            slab('dark', c-5, c+5, y-6, y+6, -.09, .064, .05)
+        slab('slotLight', x-1.9, x+1.9, 568, 606, -.24, -.09)
+    for x, radius, finish in ((244, .163, 'recess'), (257, .191, 'sleeve'),
+                              (271, .133, 'iron'), (299, .2, 'bus'),
+                              (312, .15, 'recess')):
         line(finish, radius, (x, 523, -1), (x, 651, -1))
-
-    # A cable cradle picks up enough light to show the drop past the near lip.
     for y in (559, 614):
-        slab('iron', 224, 330, y, y+5, -1.32, -1.095)
-        for x in (255, 299):
-            line('iron', .192, (x, y-1, -1), (x, y+6, -1))
+        slab('slate', 224, 330, y, y+5, -1.39, -1.127)
+        for x in (257, 299):
+            line('steel', .22, (x, y-1, -1), (x, y+6, -1))
 
     def drawer_bank(x, y, width, length, live=False, missing=False):
         end = y + length
@@ -45,28 +56,47 @@ def build(kit):
         slab('dark', x+2, x+width-2, y+1, y+29, -.06, .08, .11)
         slab('hull', x+1, x+width-1, y+25, stop-2, -.09, .39, .16)
         slab('pad', x+5, x+width-5, y+29, stop-5, .33, .47)
-        for side in (x, x+width-9):
-            slab('slate', side, side+9, y+28, stop-1, .14, .69, .1)
-        # One continuous slide bed. The removed cassette exposes its runners.
-        pitch = (stop-y-42)/3
-        for i in range(3):
-            n = y+32+i*pitch
-            s = n+pitch-2
+        # The outer channel carries an insulated supply pair under three
+        # hinged retaining shoes. Each cassette plugs in beside the channel.
+        left, right = x+26, x+width-9
+        for side in (x, x+width-8):
+            slab('iron', side, side+8, y+28, stop-1, .14, .63, .085)
+            slab('slate', side+1, side+7, y+37, stop-12, .58, .69, .065)
+        for offset, finish in ((12, 'sleeve'), (19, 'bus' if live else 'dark')):
+            line(finish, .085, (x+offset,y+21,.22), (x+offset,y+33,.56),
+                 (x+offset,stop-17,.56), (x+offset,stop-8,.24))
+        for yy in (y+33,(stop+y+21)/2,stop-16):
+            slab('iron', x+6, x+26, yy-2.5, yy+2.5, .52, .68, .035)
+        # Recessed extraction bars span about half a metre. Air goes down
+        # through each louver pack and returns under the south bumper.
+        count = 2 if live else 3
+        pitch = (stop-y-40)/count
+        for i in range(count):
+            n = y+30+i*pitch
+            s = n+pitch-1.6
+            middle = (left+right)/2
             if missing and i == 1:
-                for rail in (c-26, c+21):
-                    slab('iron', rail, rail+5, n, s, .42, .53)
-                for pin in (c-14, c-5, c+4):
-                    slab('brass', pin, pin+5, n, n+7, .435, .515, .035)
+                slab('pad',left,right,n,s,.44,.49)
+                for rail in (left+3,right-7):
+                    slab('steel', rail, rail+4, n, s, .42, .56)
+                for pin in (middle-14,middle-5,middle+4):
+                    slab('brass', pin, pin+5, n, n+7, .435, .555, .035)
                 continue
-            slab('slate', x+10, x+width-10, n, s, .41, .61, .095)
-            slab('hull', c-21, c+21, s-10, s-1, .56, .63, .075)
-            line('cold', .063, (c-15, s-5, .57), (c-15, s-5, .72),
-                 (c+15, s-5, .72), (c+15, s-5, .57))
-            slab('live' if live and i != 1 else 'rubber',
-                 c-34, c-24, n+3, s-4, .55, .65, .05)
-            # A quarter-turn fastener and the pull recess at the end of each drawer.
-            slab('dark', c+25, c+34, n+2, s-3, .56, .64, .04)
-            slab('iron' if live else 'brass', c+28, c+31, n+3, s-5, .61, .67, .025)
+            slab('dark', left, right, n, s, .35, .625, .065)
+            slab('recess', left+1, right-1, n+1, s-2, .54, .662, .072)
+            slab('rubber', left+4, right-4, n+3, s-13, .59, .679, .04)
+            for j in range(6):
+                a = left+7+j*8
+                slab('iron', a, a+3.7, n+2, s-12, .637, .717, .028)
+            slab('pad', middle-14, middle+14, s-12, s-1, .59, .683, .065)
+            line('cold', .065, (middle-9,s-7,.63), (middle-9,s-7,.765),
+                 (middle+9,s-7,.765), (middle+9,s-7,.63))
+            slab('live' if live else 'rubber', left+4,left+11,s-10,s-4,.637,.702,.046)
+            slab('brass', right-10,right-5,s-11,s-3,.625,.698,.03)
+        for a in (x+1,x+width-10):
+            for yy in (y+30,stop-11):
+                slab('cold',a,a+9,yy,yy+9,.55,.708,.07)
+                slab('dark',a+2,a+7,yy+2,yy+7,.67,.734,.04)
         # Heavy end stop over a recessed south-facing intake.
         slab('iron', x+8, x+width-8, stop-10, stop-3, .36, .74, .085)
         slab('pad', c-32, c+32, stop-4, stop-1.5, .09, .37)
@@ -86,6 +116,9 @@ def build(kit):
     for left, right, active in ((842, 931, (1, 2)), (957, 1046, (2,)),
                                 (1049, 1140, (0, 1))):
         slab('slate', left, right, 40, 94, 3.49, 3.9, .18)
+        slab('dark', left+12,right-12,49,81,3.8,3.93,.085)
+        for j in range(5):
+            slab('iron',left+15,right-15,51+6*j,54+6*j,3.88,3.97)
         for post in (left, right-9):
             slab('hull', post, post+9, 46, 98, .18, 3.69, .105)
         # Open plenum between the cheeks, with deep spaced baffles.
