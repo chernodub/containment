@@ -19,6 +19,8 @@ type NamedAttack=Readonly<{grammar:AuthoredBeat['grammar'];label:string;packs:re
 export type MapPlan=Readonly<{
  id:StoryTemplateId;
  width:number;height:number;
+ /** A single stage can replace the usual two circulation loops. */
+ holdout?:boolean;
  /** Clockwise outline of the walls' inner faces. */
  boundary:readonly Point[];
  /** Openings in the deck. They stop feet and bodies fall in, but shots cross them. */

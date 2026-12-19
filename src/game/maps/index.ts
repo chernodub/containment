@@ -11,6 +11,7 @@ import {FREIGHT_HOLD} from './freightHold';
 import {PASSENGER_VAULT} from './passengerVault';
 import {RELAY_RACKS} from './relayRacks';
 import {RESIDENTIAL_GALLERY} from './residentialGallery';
+import {TRANSMISSION_CHAMBER} from './transmissionChamber';
 
 /** Maps rebuilt on the map contract. Rooms missing here still use the older ship plans. */
 const MAPS=Object.freeze({
@@ -23,6 +24,7 @@ const MAPS=Object.freeze({
  'freight-hold':FREIGHT_HOLD,
  'breached-loading-bay':BREACHED_LOADING_BAY,
  'relay-racks':RELAY_RACKS,
+ 'transmission-chamber':TRANSMISSION_CHAMBER,
 } satisfies Partial<Record<StoryTemplateId,MapPlan>>);
 
 export const mapPlan=(id:TemplateId):MapPlan|undefined=>(MAPS as Partial<Record<TemplateId,MapPlan>>)[id];
@@ -42,6 +44,7 @@ function topology(map:MapPlan):Topology{
 export const MAP_SHIP_PLANS=Object.freeze(Object.fromEntries(Object.values(MAPS).map(map=>[map.id,Object.freeze({
  topology:topology(map),
  arena:map.arena,
+ ...(map.holdout?{holdout:true}:{}),
  spaces:map.places.map(({name,x,y,width,height})=>({
   name,anchor:{x:x+width/2,y:y+height/2},
   outline:[{x,y},{x:x+width,y},{x:x+width,y:y+height},{x,y:y+height}],
