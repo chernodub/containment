@@ -18,12 +18,6 @@ const attack=(grammar:AuthoredBeat['grammar'],label:string,...packs:BreachPack[]
  * The first push establishes a lane. The next cuts across the player's escape
  * route, with time to turn before the last pack reaches the same crossing. */
 export const COUNTERATTACKS:Readonly<Partial<Record<TemplateId,readonly AuthoredBeat[]>>>={
-  'crew-checkpoint':[
-    attack('pincer','Clear one side of the checkpoint',
-      pack(450,NW,7),pack(2200,NE,6,'brute'),pack(4650,SW,7),pack(7000,SE,8)),
-    attack('crossfire','Push through the checkpoint under fire',
-      pack(450,NE,6,'spitter'),pack(2450,SW,6),pack(4700,SE,7,'spitter'),pack(6900,NW,8)),
-  ],
   armory:[
     attack('interception','Keep the lockers between you and the flank',
       pack(500,SW,7),pack(2300,NE,6,'stalker'),pack(4400,NW,7),pack(6400,SE,7,'stalker'),pack(8700,NE,6)),

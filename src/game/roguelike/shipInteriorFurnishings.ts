@@ -22,7 +22,7 @@ export type ShipInteriorFurnishing = Readonly<{
 }>;
 /** Original room kit, after the three-room standard's native art review. */
 export const FURNISHED_STORY_ROOMS: ReadonlySet<string> = new Set([
-    'diagnostic-gallery', 'crew-checkpoint', 'swarm-junction',
+    'diagnostic-gallery', 'swarm-junction',
     'armory', 'freight-hold', 'breached-loading-bay', 'relay-racks', 'transmission-chamber',
     'safety-interlock-station', 'coolant-plant', 'service-shaft-landing', 'infested-workshop',
     'shielding-gate', 'containment-annulus', 'manual-control-chamber', 'overload-floor',
@@ -61,8 +61,6 @@ const CRYO = clinical('cryo-service-console', 2.5, 1.104, .002);
 const COMMS = clinical('comms-rack-low', 1.8, .8795, .00975);
 const CONSOLE = security('security-console', 2.8, 1.2);
 const LOCKERS = security('security-lockers-low', 3, .8);
-const BENCH = security('security-bench', 2.2, .75);
-const QUEUE = security('security-queue-rail', 2.52, .36);
 const CONVEYOR = security('security-baggage-conveyor', 3.2, 1.141, .0205);
 const PLENUM = industrial('swarm-plenum-low', 4.8, 1.4);
 const MANIFOLD = industrial('pipe-manifold', 3.2, .7);
@@ -173,15 +171,6 @@ function reserved(t: RoomTemplate, plan: ShipPlan, rect: Rect, openingMargin = 7
 function spaceAssets(id: string, space: ShipSpace, index: number): readonly Asset[] {
     if (id === 'diagnostic-gallery')
         return space.name === 'Diagnostic nave' ? [ANALYSER, TESTBENCH, CRYO] : [TESTBENCH, CRYO, COMMS];
-    if (id === 'crew-checkpoint') {
-        if (space.name === 'Scanner hall')
-            return [CONVEYOR, CONSOLE, BENCH];
-        if (space.name.includes('bypass'))
-            return [LOCKERS, BENCH, CONSOLE];
-        if (space.name === 'Guard cage' || space.name === 'Guard gallery')
-            return [CONSOLE, BENCH, LOCKERS, QUEUE];
-        return [CONSOLE, LOCKERS, BENCH];
-    }
     const recipe = ROOM_ASSETS[id] ?? [];
     if (id === 'swarm-junction')
         return space.name === 'South airway' ? [MANIFOLD, PLENUM] : [PLENUM, MANIFOLD];
@@ -237,7 +226,7 @@ function wallCandidate(t: RoomTemplate, plan: ShipPlan, space: ShipSpace, asset:
                 // A gallery must not claim a neighbouring cabin's bed bank.
                 // The three authored standards intentionally use adjacent
                 // machinery banks; propagated stations own their named space.
-                if (solid && !['diagnostic-gallery','crew-checkpoint','swarm-junction'].includes(t.id) && !inside({x,y:z},space.outline))
+                if (solid && !['diagnostic-gallery','swarm-junction'].includes(t.id) && !inside({x,y:z},space.outline))
                     continue;
                 if (!solid && (!inside({ x, y: z }, space.outline) || fronts.some(r => overlaps(rect, r, 2))))
                     continue;
@@ -286,26 +275,6 @@ function furnishing(id: string, space: string, candidate: Candidate, source: 'wa
         colliders: source === 'solid' ? Object.freeze([]) : Object.freeze([Object.freeze(candidate.rect)]),
     });
 }
-function checkpointPortal(t: RoomTemplate, plan: ShipPlan): ShipInteriorFurnishing | undefined {
-    if (t.id !== 'crew-checkpoint')
-        return;
-    const x = 208, z = 440, halfDepth = .6 * UNIT, outer = 2.85 * UNIT, inner = 4.484 * UNIT / 2;
-    // Only the actual posts obstruct the deck. The 3.039m beam underside is
-    // overhead; its 143.488-unit native clear aperture is never a solid box.
-    const posts: Rect[] = [
-        { x: x - halfDepth, y: z - outer, width: halfDepth * 2, height: outer - inner },
-        { x: x - halfDepth, y: z + inner, width: halfDepth * 2, height: outer - inner },
-    ];
-    if (posts.some(rect => !clearFloor(t, rect) || distanceSquared(rect, plan.arena) < FIGHT_RADIUS ** 2 ||
-        distanceSquared(rect, t.spawn) < 34 ** 2 || distanceSquared(rect, t.exit) < 34 ** 2))
-        return;
-    if (!clearFloor(t, { x: x - 140, y: z - inner, width: 280, height: inner * 2 }))
-        return;
-    return Object.freeze({ id: 'crew-checkpoint-scanner-portal', space: 'Entry vestibule',
-        pack: 'security', asset: 'security-scanner-gate', x, z, angle: Math.PI / 2, scale: SCALE,
-        colliders: Object.freeze(posts.map(rect => Object.freeze(rect))), source: 'portal',
-    });
-}
 /** Authored stations use the whole shallow wall bay, rather than treating every
  * virtual sub-space boundary as a physical doorway. Dimensions are native kit
  * bounds; passage widths and the clear fight circle belong to the room plan. */
@@ -320,26 +289,6 @@ function authoredStations(id: string): ShipInteriorFurnishing[] {
             colliders: Object.freeze([Object.freeze(rect)]),
         });
     };
-    if (id === 'crew-checkpoint') {
-        const x = 364, z = 250, outer = 2.85 * UNIT, inner = 4.484 * UNIT / 2, depth = .6 * UNIT;
-        return [
-            Object.freeze({ id: id + '-inspection-gate', space: 'Inspection N', pack: 'security', asset: 'security-scanner-gate',
-                x, z, angle: 0, scale: SCALE, source: 'portal', colliders: Object.freeze([
-                    Object.freeze({ x: x - outer, y: z - depth, width: outer - inner, height: depth * 2 }),
-                    Object.freeze({ x: x + inner, y: z - depth, width: outer - inner, height: depth * 2 }),
-                ]) }),
-            Object.freeze({ id: id + '-departure-gate', space: 'Scanner hall', pack: 'security', asset: 'security-scanner-gate',
-                x: 668, z: 440, angle: Math.PI / 2, scale: Object.freeze([1, .76, 1] as const), source: 'portal', colliders: Object.freeze([
-                    Object.freeze({ x: 648.8, y: 348.8, width: 38.4, height: 19.456 }),
-                    Object.freeze({ x: 648.8, y: 511.744, width: 38.4, height: 19.456 }),
-                ]) }),
-            // 45.2u into the cage from its north partition; the west gate stays open.
-            station('glazed-guard-desk', 'Guard cage', security('security-guard-booth', 2.8, 1.4115, .00575), 830, 306.584, 0, .55),
-            // 36.5u / 25.6u from the bypass walls leave 143.5u / 154.4u clear.
-            station('baggage-trays', 'North bypass', CONVEYOR, 950, 98.256),
-            station('return-lockers', 'South bypass', LOCKERS, 950, 787.2, Math.PI),
-        ];
-    }
     if (id === 'diagnostic-gallery')
         return [
             Object.freeze({ id: id + '-probe-arch', space: 'Diagnostic nave', pack: 'clinical', asset: 'clinical-scanner-arch',
@@ -383,12 +332,6 @@ export function shipInteriorFurnishings(t: RoomTemplate): readonly ShipInteriorF
     if (!plan)
         return EMPTY;
     const result: ShipInteriorFurnishing[] = [], occupied: Rect[] = [], fronts: Rect[] = [];
-    const portal = checkpointPortal(t, plan);
-    if (portal) {
-        result.push(portal);
-        occupied.push({ x: portal.x - .6 * UNIT, y: portal.z - 2.85 * UNIT, width: 1.2 * UNIT, height: 5.7 * UNIT });
-        fronts.push({ x: portal.x - 140, y: portal.z - 4.484 * UNIT / 2, width: 280, height: 4.484 * UNIT });
-    }
     for (const station of authoredStations(t.id)) {
         result.push(station);
         occupied.push(...station.colliders);
@@ -398,7 +341,7 @@ export function shipInteriorFurnishings(t: RoomTemplate): readonly ShipInteriorF
         if (result.some(f => f.space === space.name))
             continue;
         const recipe = spaceAssets(t.id, space, index);
-        const slots = ['diagnostic-gallery', 'crew-checkpoint', 'swarm-junction'].includes(t.id) ? 1 : 3;
+        const slots = ['diagnostic-gallery', 'swarm-junction'].includes(t.id) ? 1 : 3;
         for (let slot = 0; slot < slots; slot++) {
             const assets = [...recipe.slice(slot % recipe.length), ...recipe.slice(0, slot % recipe.length)]
                 .filter(asset => !result.some(f => f.space === space.name && f.asset === asset.name));
