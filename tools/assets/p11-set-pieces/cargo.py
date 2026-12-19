@@ -1,6 +1,5 @@
-"""Original P11 cargo heroes. Blender metres; MIT repository license."""
-import sys,math
-from mathutils import Matrix,Vector
+"""Original P11 cargo pod. Blender metres; MIT repository license."""
+import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import p11lib as L
@@ -61,90 +60,6 @@ def cargo_pod(x,y,z,wide=4.4,deep=1.85,height=1.8):
   xx=x+end*(wide/2-.055)
   L.inset_panel('End pressure inspection',(xx,y,z+height*.56),deep*.62,height*.50,.03,.04,inner_role='e9-body',axis='X' if end>0 else '-X')
 
-def gantry():
- L.asset('freight-suspension-gantry',12000)
- for x in [-3.5,3.5]:
-  L.box('Anchored bogie foot',(x,0,.13),(.65,2.8,.26),'e9-dark',.04)
-  L.profile_x('Tapered portal leg',[(-1.1,.26),(.9,.26),(.42,4.7),(-.42,4.7)],x-.17,x+.17,'e9-body',.025)
-  for sy in [-1,1]:
-   L.box('Leg service rib',(x,sy*.4,3),(.4,.08,2.8),'e9-trim',.012)
-  L.inset_panel('Leg inspection door',(x,-.72,.9),.28,.6,.02,.035,'e9-body','e9-dark')
-  L.hazard_band((x,-1.11,.25),.55,.13,stripes=4)
-  for y in [-.8,.8]: L.bolt((x,y,.265),.055,'Z')
- for i in range(3):
-  L.box('Portal inspection tread',(3.5,-1.1+i*.23,.12+i*.14),(.54,.25,.055),'e9-trim',.008)
-  L.box('Tread grip',(3.5,-1.1+i*.23,.15+i*.14),(.44,.04,.008),'e9-dark',0)
- # Guard the rear maintenance walkway without obscuring the trolley side.
- for x in [-3.3,-1.1,1.1,3.3]: L.box('Walkway guard upright',(x,.46,5.18),(.045,.045,.88),'e9-body',.006)
- for z in [5.12,5.6]: L.sweep('Walkway safety rail',[(-3.3,.46,z),(3.3,.46,z)],.025,'e9-trim',6)
- L.box('Crane upper flange',(0,0,4.72),(7.6,1.1,.16),'e9-body',.025)
- for y in [-.35,.35]: L.box('Trolley running rail',(0,y,4.83),(7.4,.06,.06),'e9-trim',.006)
- for x in [-3,-1.5,0,1.5,3]:
-  for y in [-.35,.35]: L.bolt((x,y,4.87),.025,'Z')
- L.box('Crane load web',(0,0,4.48),(7.4,.35,.42),'e9-body',.015)
- L.box('Crane lower flange',(0,0,4.25),(7.6,1.1,.14),'e9-body',.025)
- for x in [-3,-2,-1,0,1,2,3]: L.box('Web stiffener',(x,0,4.49),(.06,.7,.4),'e9-dark',.008)
- # Load paths are visible: triangular gussets brace the beam into each leg.
- for x in [-3.5,3.5]:
-  for y in [-.43,.43]:
-   gusset=L.slab('Bolted beam haunch',[(0,0),(.70,0),(0,-.72)],0,.045,'e9-body',.006)
-   gusset.rotation_euler=(math.pi/2,0,0 if x<0 else math.pi)
-   gusset.location=(x,y,4.24)
-   for dx,dz in [(0,.12),(.12,0),(.32,0)]:L.bolt((x+(dx if x<0 else -dx),y-.03,4.18-dz),.035,'Y')
- L.box('Crane control junction',(-3.5,.58,2.8),(.42,.25,.6),'e9-dark',.025)
- L.sweep('Rigid leg power feed',[(-3.5,.58,3.1),(-3.5,.58,4.65),(-3.4,.6,4.75)],.04,'e9-trim',8)
- L.box('Travelling hoist carriage',(.25,0,4.04),(1.45,1.35,.3),'e9-body',.04)
- L.cylinder('Winch drum',(.25,0,3.8),.28,1.1,'e9-trim','X',16,.015)
- for x in [-.25,.75]: L.torus('Winch flange',(x,0,3.8),.29,.045,'e9-dark','X',16,4)
- for x in [-.3,.8]:
-  for y in [-.5,.5]:
-   L.cylinder('Trolley wheel',(x,y,4.27),.16,.12,'e9-dark','Y',12,0)
-   L.cylinder('Wheel hub',(x,y*1.14,4.27),.075,.04,'e9-trim','Y',8,0)
- L.cylinder('Drive motor',(1.1,0,4.04),.22,.55,'e9-body','X',14,.02)
- for x in [.9,1.05,1.2]: L.torus('Motor cooling ring',(x,0,4.04),.225,.015,'e9-trim','X',12,4)
- for x in [-.15,0,.15,.3,.45,.6]: L.torus('Wound lifting cable',(x,0,3.8),.285,.018,'p11-rubber','X',16,4)
- L.sweep('Terminated power conduit',[(1.3,0,4.1),(1.45,.5,4.1),(.25,.65,4.3)],.035,'p11-rubber',7,bend=.1)
- # One failed rigging leg has rolled and displaced the suspended load.
- before=set(L.bpy.data.objects)
- for y in [-.65,.65]: L.box('Spreader side beam',(0,y,2.9),(3.4,.14,.18),'e9-body',.02)
- for x in [-1.5,1.5]: L.box('Spreader cross beam',(x,0,2.9),(.14,1.5,.18),'e9-trim',.02)
- cargo_pod(0,0,.9)
- for x in [-1.5,1.5]:
-  for y in [-.65,.65]:
-   L.torus('Certified lifting eye',(x,y,2.86),.08,.025,'e9-trim','Y',12,5)
-   L.box('Eye welded foot',(x,y,2.73),(.22,.18,.08),'e9-body',.012)
- transform=Matrix.Translation((.35,0,1.8))@Matrix.Rotation(.17,4,'Y')@Matrix.Rotation(.065,4,'X')@Matrix.Translation((0,0,-1.8))
- for obj in set(L.bpy.data.objects)-before: obj.matrix_world=transform@obj.matrix_world
- for x in [-1.5,1.5]:
-  for y in [-.65,.65]:
-   end=transform@Vector((x,y,2.86));start=Vector((x*.2+.25,y*.5,3.9))
-   if x==1.5 and y==-.65:
-    tip=start+Vector((.06,-.12,-.55))
-    L.sweep('Snapped hanging hoist rope',[start,start+Vector((.10,-.08,-.30)),tip],.035,'p11-rubber',7)
-    for i in range(5):L.sweep('Frayed wire strand',[tip,tip+Vector(((i-2)*.035,-.04,-.12-abs(i-2)*.02))],.008,'e9-trim',4)
-    L.sweep('Broken eye rope tail',[end,end+Vector((.13,-.12,-.20)),end+Vector((.30,-.15,-.22))],.025,'p11-rubber',6)
-   else:L.sweep('Loaded three-leg sling',[start,end],.032,'p11-rubber',7)
- # Collapsed handling pallet and a torn restraint remain inside the portal feet.
- for i in range(5):
-  L.box('Split pallet runner',(-1.25+i*.58,.12,.12),(.42,1.48,.12),'e9-body',.012,rotation=(0,(i-2)*.026,(-1)**i*.11))
- for x in [-1.45,.85]:L.box('Crushed pallet bearer',(x,.05,.055),(.18,1.65,.11),'e9-dark',.008)
- L.box('Failed restraint ratchet',(2.35,-.80,.13),(.28,.25,.18),'e9-dark',.015)
- L.cylinder('Ratchet spool',(2.35,-.80,.24),.09,.32,'e9-trim','Y',10,0)
- L.sweep('Torn restraint laid over deck',[(2.35,-.8,.14),(2.05,-.92,.06),(1.4,-.86,.04),(.9,-1.02,.045)],.045,'p11-rubber',4)
- L.sweep('Bent ratchet lever',[(2.35,-.98,.23),(2.53,-1.03,.30),(2.73,-1.03,.16)],.03,'e9-trim',6)
- # Brake disc and reduction gearbox connect the motor shaft to the cable drum.
- L.box('Reduction gearbox',(.95,0,3.8),(.38,.60,.48),'e9-dark',.025)
- L.cylinder('Inspection bearing cap',(1.16,0,3.8),.19,.055,'e9-body','X',10,0)
- L.cylinder('Fail-safe brake disc',(-.40,0,3.8),.31,.05,'e9-dark','X',16,0)
- L.box('Brake caliper',(-.42,-.26,3.8),(.18,.20,.30),'e9-body',.015)
- for x in [-.3,.8]:
-  L.box('Wheel bearing yoke',(x,-.59,4.2),(.38,.07,.32),'e9-body',.018)
-  L.bolt((x,-.64,4.27),.06,'Y')
- L.sweep('Motor power gland',[(1.35,0,4.04),(1.44,.12,4.04),(1.44,.58,4.1)],.04,'p11-rubber',7)
- L.lamp_strip('Hoist status' ,(.25,-.7,4.07),1.0)
- L.stencil('LIFT 7',(0,-.19,4.48),.22)
- L.sweep('Festoon cable',[(-3.4,.6,4.75),(-2.2,.6,4.15),(-.8,.6,4.75),(.25,.6,4.35)],.045,'p11-rubber',7)
-
 def folded_skin(name,side,xs,tops,leans):
  # Authored cross-sections: buckled knee and independently bent torn lip.
  # No repeated teeth; every segment has a different crush/shear direction.
@@ -194,8 +109,8 @@ def tear():
   L.box('Detached deck insulation',(x,-.80,.075),(.40,.25,.06),'e9-body',.008,rotation=(0,.06,x*.12))
  L.hazard_band((.05,-1.08,.20),.95,.10,stripes=4)
 
-gantry();tear()
-L.export('cargo',L.ROOT/'public/assets/p11/cargo','cargo.glb','Failed sling on a shifted suspended load, crushed pallet and torn restraint; grounded torn hull around a wedged freight pod.','blender -b -P tools/assets/p11-set-pieces/cargo.py')
+tear()
+L.export('cargo',L.ROOT/'public/assets/p11/cargo','cargo.glb','Grounded torn hull around a wedged freight pod.','blender -b -P tools/assets/p11-set-pieces/cargo.py')
 if '--render' in L.args():
  stage=L._stage
  def modest_stage():

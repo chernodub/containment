@@ -68,5 +68,6 @@
       "seconds": 0.034,
       "method": "three-segment high bevel"
     }
-  ]
+  ],
+  "layout": "Original shared bake. Targets and timings include retired geometry for provenance. Rebuilding cargo.py repacks and rebakes the pod alone."
 }

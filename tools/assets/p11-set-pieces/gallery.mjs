@@ -19,7 +19,6 @@ const rooms=[
  ['residential-gallery','Residential Gallery','residential-common-nook'],
  ['communal-atrium','Communal Atrium','atrium-conservatory'],
  ['crew-checkpoint','Crew Checkpoint','checkpoint-scanner-gate'],
- ['freight-hold','Freight Hold','freight-suspension-gantry'],
  ['breached-loading-bay','Breached Loading Bay','loading-wedged-pod'],
  ['relay-racks','Relay Racks','relay-monolith-spine'],
  ['transmission-chamber','Transmission Chamber','uplink-tracking-dish'],
