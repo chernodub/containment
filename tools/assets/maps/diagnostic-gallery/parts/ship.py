@@ -21,9 +21,10 @@ def base(k):
     surface.tint(tray, 0x31888F, lambda p: (1-((p[:, 0]-9.3)/2.75)**2
                                              - ((p[:, 1]+12.24)/.78)**2), .73)
     slab('night', 0, 1.18, 7.77, .31, .75, 2.19, .13)
-    for x in (-3.78, 3.78):
-        slab('slate', x, 1, .26, .58, .81, 2.18, .07)
-        slab('steel', x, .81, .16, .26, 1.22, 1.55)
+    slab('slate', -3.78, 1, .26, .58, .81, 2.18, .07)
+    slab('steel', -3.78, .81, .16, .26, 1.22, 1.55)
+    # Set the right upright into the backing, behind the swivel's swept hood.
+    slab('slate', 3.78, 1.14, .26, .30, .81, 2.18, .07)
     # Bearing housings on the ship's long axis. Both shafts enter an end cap.
     for sign in (-1, 1):
         x = sign*3.59
