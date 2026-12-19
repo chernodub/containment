@@ -61,6 +61,36 @@ def build(k):
                 _block(k, 'sodium', 1.06, .12, .68, .76, .28, .18, .012)
             if length > 3.1:
                 _margin(k, lo, hi, height)
+            if i in (1, 6):
+                with k.placed(at=((.856 if i==1 else length-1.34),0,0)):
+                    _flood(k)
+            if i in (0, 16):
+                _buffers(k, length, i==0)
+
+
+def _flood(k):
+    _block(k,'dark',0,.42,.29,1.43,.67,.67,.064)
+    _block(k,'slate',0,.37,1.27,1.97,1.34,.73,.079)
+    for side in (-1,1):
+        _block(k,'sodium',side*.267,.044,1.51,1.81,.427,.147)
+    _block(k,'iron',0,.42,1.91,2.1,1.56,.84,.042)
+
+
+def _buffers(k, length, north):
+    # Double hydraulic buffers stop the lock from bearing the weight of
+    # the next compartment. Pipes return through the lining on both sides.
+    base = .26 if north else length-.26
+    sense = 1 if north else -1
+    _block(k,'hull',base+sense*1.12,1.71,-1.02,-.45,3.54,2.61)
+    for x in (base,base+sense*2.39):
+        _block(k,'dark',x,1.59,-.76,.14,.67,2.71,.067)
+        _block(k,'slate',x,1.71,-.32,.34,.451,1.89,.062)
+    for y in (1.36,2.21):
+        for u,w,r,mat in ((.53,1.25,.285,'iron'),(1.63,1.26,.162,'steel'),
+                          (1.12,.25,.325,'brass'),(1.93,.287,.241,'dark')):
+            k.drum(r,w,turn=(0,90,0),n=10,
+                   at=(base+sense*u,y,.11),finish=mat)
+    _block(k,'iron',base+sense*1.29,2.785,-.47,.05,2.87,.265)
 
 
 def _margin(k, lo, hi, h):
