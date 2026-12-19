@@ -22,10 +22,10 @@ export function freightLiftStudy(root:T.Group,cradle:Rect){
  const mast=x+w/2-.45;
  block(base,frame,[
   [mast,.08,0,.8,.42,1.8],
-  [mast,.48,0,.36,4.7,.46],
-  [mast/2-.25,5.08,0,mast+.98,.22,.25],
+  [mast,.48,0,.36,4.33,.46],
+  [mast/2-.25,4.71,0,mast+.98,.22,.25],
  ],'jib');
- block(base,steel,[[0,4.73,0,.66,.42,.52],[0,4.08,0,.12,.68,.12]],'trolley');
+ block(base,steel,[[0,4.36,0,.66,.42,.52],[0,4.08,0,.12,.36,.12]],'trolley');
 
  const truck=new T.Group();
  truck.rotation.y=T.MathUtils.degToRad(16);
@@ -47,14 +47,14 @@ export function freightLiftStudy(root:T.Group,cradle:Rect){
  block(truck,steel,[[0,3.96,0,1.58,.16,.18]],'spreader');
  for(const side of [-1,1]){
   const axle=side*1.78,sling=side*.62;
-  block(truck,frame,[[axle,.08,.23,.54,.31,2.74]],'empty-saddle');
+  block(truck,frame,[[axle,.065,.09,.54,.33,2.61]],'empty-saddle');
   block(truck,steel,[
    [sling,3.81,0,.14,.17,2.55],
    [sling,1.32,0,.14,.14,2.55],
   ],'sling-bars');
   for(const flank of [-1,1]){
    block(truck,steel,[
-    [axle,.38,flank*1.1+.23,.62,.14,.49],
+    [axle,.38,flank*1.04+.09,.62,.14,.49],
     [sling,1.44,flank*1.23,.09,2.39,.09],
    ],'saddle-pad-and-sling');
    const wheel=new T.Mesh(new T.CylinderGeometry(.51,.51,.47,24),dark);

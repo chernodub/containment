@@ -20,7 +20,7 @@ export function freightStackStudy(root:T.Group,plan:MapPlan){
    [x+(w-t)/2,t,z(d/2),t,h-2*t,d],
   ],'freight-shell');
   block(root,open?inside:panel,[
-   [x,t,z((d+recess)/2),w-2*t,h-2*t,d-recess],
+   [x,t-.02,z((d+recess-.03)/2),w-2*t+.04,h-2*t+.04,d-recess-.03],
   ],open?'freight-cavity':'freight-sealed');
   if(!open){
    block(root,shell,[[x,h-t,z(d/2),w,t,d]],'freight-lid');
