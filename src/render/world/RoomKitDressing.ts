@@ -141,7 +141,7 @@ export function buildRoomKitDressing(world:T.Group,t:RoomTemplate,env:ShipEnviro
   const replace=env==='habitation';
   let roof=replace?.17:.2;
   if(!replace){world.updateWorldMatrix(true,true);const ray=new T.Raycaster(new T.Vector3(x,12,z),new T.Vector3(0,-1,0));roof=ray.intersectObject(world,true).find(hit=>hit.point.y>.15)?.point.y??.2;}
-  if((i===0&&id!=='transmission-chamber'||i===1&&id==='transmission-chamber')&&story&&env!=='containment'&&env!=='reactor'&&env!=='infested'&&id!=='service-shaft-landing'){
+  if(i===0&&story&&env!=='containment'&&env!=='reactor'&&env!=='infested'&&id!=='service-shaft-landing'){
    const anchorY=env==='habitation'?.17:roof+.02;
    for(const [n,name] of story.props.entries()){
     const px=x+(n-1)*Math.min(rw*.23,.75),pz=z+rd*.22;

@@ -21,7 +21,6 @@ import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
 const UNIT=32;
 const ROOM_IDEAS:Readonly<Record<string,string>>={
- 'transmission-chamber':'uplink-reflector',
  'diagnostic-gallery':'independent-warning-wall','safety-interlock-station':'locked-safety-record',
  'coolant-plant':'pressure-instrument-chain','service-shaft-landing':'isolated-local-power',
  'infested-workshop':'living-machine-seams','swarm-junction':'brood-nursery',
@@ -228,13 +227,6 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
         root.userData.storyDisplay={center:screen.toArray(),corners:[[-.45,-.4],[.45,-.4],[.45,.4],[-.45,.4]].map(([x,y])=>panelPoint(x*width,y*panelHeight,.067).toArray()),normal:[0,-s,c]};
         // The manual authorization retains one concentrated console light.
         root.userData.lightFixtures=[{x:cx,y:displayY+.28,z:displayZ,color:MOOD_ACCENT[environment],nativeColor:true}];
-      }
-      if(templateId==='transmission-chamber'&&index===signatureIndex){
-        const dishY=highest+.08,radius=Math.min(1.6,Math.min(w,d)*.3),profile=[new T.Vector2(0,0),new T.Vector2(radius*.3,.05),new T.Vector2(radius*.65,.18),new T.Vector2(radius,.44)];
-        pipe(steel,point(cx,centerHit.point.y,cz),point(cx,dishY+.1,cz),.14);add(new T.LatheGeometry(profile.reverse(),40),paint,cx,dishY,cz);
-        const rim=new T.TorusGeometry(radius,.035,8,48);rim.rotateX(Math.PI/2);add(rim,signal,cx,dishY+.44,cz);
-        pipe(steel,point(cx,dishY,cz),point(cx,dishY+.7,cz),.045);sphere(signal,cx,dishY+.7,cz,.09,.09,.09);
-        root.userData.lightFixtures=[{x:cx,y:dishY+.72,z:cz,color:0x71dac4,nativeColor:true}];
       }
     }
   }

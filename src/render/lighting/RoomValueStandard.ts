@@ -40,14 +40,6 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
   // Warm cabin lamps at interrupted packing, opposite cabin and common nook.
   // Skylight on the garden, promenade water counter and dining court.
   // Boarding scar, wedged pod and pressure lock.
-  // Tracking dish, uplink chancel and service rack.
-  'transmission-chamber': profile({
-    landmark:{at:[852,472],color:0xa2ceff,radius:5.5,body:.50,spill:.035,height:1.22,keyGain:.88},
-    fixturesAt:[[816, 380], [600, 160], [300, 600]],
-    floor:{lit:.68,unlit:.34,edge:.16},perimeter:{inner:3.8,outer:9.5,value:.42,lane:.8},
-    wall:{value:.66,saturation:.72},floorSaturation:.64,tint:0xc5d8f2,
-    fixtures:.22,practicals:.54,ambient:.52,marineGlow:1,exit:.9,
-  }),
   'diagnostic-gallery': profile({
     landmark:{at:[382,423],color:0x68dfec,radius:6,body:.50,spill:.03,keyGain:.86,height:3.5},
     // Recorder diffuser, southern service recorder, starboard instrument lamp.

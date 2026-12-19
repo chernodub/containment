@@ -4,7 +4,6 @@ import {room41InfestedWorkshop, room41InfestedWorkshopTraffic, room41InfestedWor
 import {room41OverloadFloor, room41OverloadFloorTraffic, room41OverloadFloorMark} from './Room41OverloadFloor';
 import {room41SafetyInterlockStation, room41SafetyInterlockStationTraffic, room41SafetyInterlockStationMark} from './Room41SafetyInterlockStation';
 import {room41ServiceShaftLanding, room41ServiceShaftLandingTraffic, room41ServiceShaftLandingMark} from './Room41ServiceShaftLanding';
-import {room41TransmissionChamber, room41TransmissionChamberTraffic, room41TransmissionChamberMark} from './Room41TransmissionChamber';
 import type {RoomTemplate} from '../../game/roguelike/types';
 import type {OriginalKitInstance} from './OriginalShipKitAssets';
 
@@ -15,7 +14,6 @@ const kits: Readonly<Partial<Record<string, () => OriginalKitInstance[]>>> = {
   'overload-floor': room41OverloadFloor,
   'safety-interlock-station': room41SafetyInterlockStation,
   'service-shaft-landing': room41ServiceShaftLanding,
-  'transmission-chamber': room41TransmissionChamber,
 };
 
 // Re-skin only the furnishing boxes represented by a new native-footprint asset.
@@ -41,8 +39,7 @@ export function addRoom41Kit(room: RoomTemplate, instances: OriginalKitInstance[
     const isLatheShell = room.id === 'infested-workshop'
       && asset === 'brood-consumed-shell'
       && Math.abs(instance.matrix.elements[12] * 32 - 650) < 20;
-    if ((room.id === 'infested-workshop' && (asset === 'swallowed-workbay' || asset === 'engulfed-milling-machine' || asset === 'engulfed-repair-bench' || isLatheShell)) ||
-        (room.id === 'transmission-chamber' && asset === 'uplink-tracking-dish')) {
+    if (room.id === 'infested-workshop' && (asset === 'swallowed-workbay' || asset === 'engulfed-milling-machine' || asset === 'engulfed-repair-bench' || isLatheShell)) {
       instances.splice(i, 1);
     }
   }
@@ -50,7 +47,6 @@ export function addRoom41Kit(room: RoomTemplate, instances: OriginalKitInstance[
 }
 
 export const room41Traffic: Readonly<Partial<Record<string, readonly (readonly [number, number, number, number])[]>>> = {
-  'transmission-chamber': room41TransmissionChamberTraffic,
   'diagnostic-gallery': room41DiagnosticGalleryTraffic,
   'safety-interlock-station': room41SafetyInterlockStationTraffic,
   'service-shaft-landing': room41ServiceShaftLandingTraffic,
@@ -60,7 +56,6 @@ export const room41Traffic: Readonly<Partial<Record<string, readonly (readonly [
 };
 
 export const room41Marks: Readonly<Partial<Record<string, readonly [number, number, string, boolean]>>> = {
-  'transmission-chamber': room41TransmissionChamberMark,
   'diagnostic-gallery': room41DiagnosticGalleryMark,
   'safety-interlock-station': room41SafetyInterlockStationMark,
   'service-shaft-landing': room41ServiceShaftLandingMark,

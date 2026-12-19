@@ -4,14 +4,12 @@ import type {RoomTemplate} from '../../game/roguelike/types';
 import type {ShipEnvironment} from '../ShipEnvironments';
 import {kitHull,kitInside} from './KitSafety';
 import {addKitFloorAftermath,type FloorAftermathProof} from './KitFloorAftermath';
-import {addKitDeckArchitecture,type DeckArchitectureProof} from './KitDeckArchitecture';
 
 type Reservation={x:number;y:number;width:number;height:number};
 type Mark={x:number;z:number;kind:string};
-export type KitFloorProof={idea:string;coverage:number;triangles:number;features:Record<string,number>;views:{x:number;z:number;features:string[]}[];maxHeight:number;aftermath:FloorAftermathProof;architecture:DeckArchitectureProof};
+export type KitFloorProof={idea:string;coverage:number;triangles:number;features:Record<string,number>;views:{x:number;z:number;features:string[]}[];maxHeight:number;aftermath:FloorAftermathProof};
 /** Floor-only albedo calibration after the saved all20 density value audit. */
 export const KIT_FLOOR_VALUE_GAIN:Readonly<Record<string,number>>={
- 'transmission-chamber':.64,
  'shielding-gate':.38,'overload-floor':.78,
  'manual-control-chamber':.64,'diagnostic-gallery':.80,
  'infested-workshop':.85,'swarm-junction':.80,
@@ -147,7 +145,6 @@ export function buildKitFloorSurface(t:RoomTemplate,environment:ShipEnvironment,
    }
   }
  }
- const architecture=addKitDeckArchitecture(t,id,reservations,{quad,segment});
  const aftermath=addKitFloorAftermath(t,id,reservations,{valid,quad,segment,patch});
  // Low-contrast circulation wear reaches quiet edges without repeating a pile
  // of story props in every bay. It is a separate large-scale surface feature.
@@ -171,5 +168,5 @@ export function buildKitFloorSurface(t:RoomTemplate,environment:ShipEnvironment,
  // Approximate shipping long-lens surface view, sampled across legal room positions.
  const views:KitFloorProof['views']=[];
  for(let x=1.5;x<w;x+=4)for(let z=1.5;z<h;z+=4)if(valid(x,z))views.push({x,z,features:[...new Set(marks.filter(m=>Math.abs(m.x-x)<10&&m.z>z-8&&m.z<z+6).map(m=>m.kind))]});
- return{geometry,proof:{idea:FLOOR_IDEAS[environment],coverage:coveredCells/Math.max(1,legalCells),triangles:positions.length/9,features:counts,views,maxHeight:.029*.75,aftermath,architecture}};
+ return{geometry,proof:{idea:FLOOR_IDEAS[environment],coverage:coveredCells/Math.max(1,legalCells),triangles:positions.length/9,features:counts,views,maxHeight:.029*.75,aftermath}};
 }

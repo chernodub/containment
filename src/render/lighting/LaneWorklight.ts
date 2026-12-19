@@ -5,7 +5,6 @@ import {roomValueProfile} from './RoomValueStandard';
 type Pin=[number,number];
 const terminals:Record<string,Pin>={
   'service-shaft-landing':[203,198],
-  'transmission-chamber':[677,535],
   'shielding-gate':[669,505],'manual-control-chamber':[659,573],'coolant-plant':[417,450],
 };
 export function laneTerminal(id:string):Pin|undefined{const layout=incidentLanes[id];return layout?[layout[2],layout[3]]:terminals[id];}
@@ -26,7 +25,6 @@ export function laneWorklight(id:string){
 // The second housing is fastened to the receiver flange or the split pipe header.
 // It uses the existing landmark key and a baked spill, leaving combat slots available.
 export function landmarkHousing(id:string){
-  if(id==='transmission-chamber')return {x:820,z:486,y:1.08,color:0xa2ceff,angle:-1.20};
   if(id==='coolant-plant')return {x:378,z:326,y:.92,color:0xb7eafa,angle:.32};
   const landmark=roomValueProfile(id)?.landmark,end=laneTerminal(id);
   if(!landmark||!end)return;

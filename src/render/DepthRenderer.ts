@@ -1504,7 +1504,8 @@ export class DepthRenderer {
   updateExitSignal(this.room.exit,this.time,exitOpen,reducedMotion);
   // Intermissions freeze the map clock. A cached room can still have its last exit pose.
   const snapExit=this.firstMapFrame||intermission||reducedMotion;
-  const casterMoved=this.room.map?.update({time:this.time,dt,exitOpen,reducedMotion,incoming:game.incoming,snapExit});
+  const casterMoved=this.room.map?.update({time:this.time,dt,exitOpen,reducedMotion,incoming:game.incoming,snapExit,
+   cleared:!menu&&game.expedition.run.completedNodeIds.length>game.node.depth});
   this.firstMapFrame=false;
   if(this.atmosphere?.root)this.atmosphere.root.visible=!menu&&!this.room.map&&this.tier==='high'&&this.options.atmosphere;
   this.heatClock+=dt;if(this.heatClock>1.5&&this.tier==='high'&&this.options.atmosphere&&this.options.distortion&&!this.motionQuery?.matches){this.heatClock=0;if(this.roomEnvironment==='engineering'||this.roomEnvironment==='reactor'||this.roomEnvironment==='cryogenics'){const fixture=this.lighting.fixtures[0],core=game.node.templateId==='overload-floor'?this.lighting.staging:null;this.post.distortion.heat(core?.coreX??fixture.position.x,core?.coreZ??fixture.position.z,core?2.4:3,core?.0024:this.roomEnvironment==='cryogenics'?-.0006:.0012,2.5);}}

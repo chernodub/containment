@@ -4,9 +4,9 @@ import {IncidentPieces} from './Inc13StoryIncidents';
 import {arenaKeySource,fixtureMount} from '../lighting/ArenaKey';
 import {applyInteriorCutaway,registerInteriorPartCutaways} from './OriginalInteriorCutaways';
 
-type Mount='surgery'|'berth'|'pendant'|'skylight'|'channel'|'searchlight'|'jib'|'rack'|'coil'|'scope'|'signal'|'pipe'|'hoist'|'welder'|'vent'|'shield'|'iris'|'desk'|'port';
+type Mount='surgery'|'berth'|'pendant'|'skylight'|'channel'|'searchlight'|'jib'|'rack'|'scope'|'signal'|'pipe'|'hoist'|'welder'|'vent'|'shield'|'iris'|'desk'|'port';
 const mounts:Record<string,Mount>={
- 'transmission-chamber':'coil','diagnostic-gallery':'scope','safety-interlock-station':'signal',
+ 'diagnostic-gallery':'scope','safety-interlock-station':'signal',
  'coolant-plant':'pipe','service-shaft-landing':'hoist','infested-workshop':'welder','swarm-junction':'vent',
  'shielding-gate':'shield','containment-annulus':'iris','manual-control-chamber':'desk','overload-floor':'port',
 };
@@ -122,15 +122,12 @@ export function addArenaFixture(root:Group,room:RoomTemplate,arena:Point,radius:
    }
    break;
   }
-  case 'coil':case 'pipe':case 'berth':{
+  case 'pipe':case 'berth':{
    const r=mount==='pipe'?9:5;
    p.rod([0,65,-13],[0,53,1],r,steel);
-   p.rod([-32,53,1],[32,53,1],r,mount==='coil'?copper:edge);
+   p.rod([-32,53,1],[32,53,1],r,edge);
    for(const dx of [-27,0,27]){
-    if(mount==='coil'){
-     for(const h of [45,50,55])lens(dx,h,3,9,0x8d7762);
-     lens(dx,58,3,5,0xafc2ac);
-    }else if(mount==='pipe'){
+    if(mount==='pipe'){
      cone(dx,51,6,8,8,19,0x567774);p.box(dx,50,13,11,12,5,0x92b9ab);
     }else{
      p.rod([dx,54,1],[dx,43,10],2.5,copper);cone(dx,42,10,6,9,9,0x736b59);lens(dx,42,15,5,amber);
