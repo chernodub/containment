@@ -4,8 +4,7 @@ import type {MapBuilder,MapLight} from './contract';
 import {slidingDoor} from './door';
 import {greybox,block,clay} from './greybox';
 import {hatchGlow} from './hatches';
-import {cameraSwivel} from './model';
-import {dishProxy} from './transmissionDishGreybox';
+import {cameraSwivel,loadMapModel} from './model';
 
 const U=32;
 const LIGHT:MapLight={
@@ -62,9 +61,7 @@ export const transmissionChamber:MapBuilder=plan=>{
  const brace=new T.Shape([[694,499],[724,449],[763,393],[778,388],[739,495]]
   .map(([x,z])=>new T.Vector2(x/U,-z/U)));
  part(new T.ExtrudeGeometry(brace,{depth:1.04,bevelEnabled:false}).rotateX(-Math.PI/2),dark,0,-.87,0);
- const dish=dishProxy();
- dish.position.set(662/U,-2.38,363/U);
- root.add(dish);
+ const ready=loadMapModel(plan.id).then(model=>{root.add(model);});
  run(670,430,36,.66,166,dark,-6.24);
  run(670,430,10,.23,160,steel,-5.65);
  run(670,501,35,6.03,22,dark,-6.18);
@@ -83,7 +80,9 @@ export const transmissionChamber:MapBuilder=plan=>{
 
  const [r]=plan.cover;
  const cx=r.x+r.width/2,cz=r.y+r.height-39;
- run(cx,r.y+r.height/2,r.width,.53,r.height,dark,-.1);
+ // A low toe plate keeps a running boot and the crawler's feet clear on the return.
+ run(cx,r.y+r.height/2,r.width,.19,r.height,dark,-.1);
+ run(cx,r.y+r.height/2+13,r.width-2,.39,r.height-28,dark,.04);
  run(r.x+35,cz,66,1.85,72,steel,.26);
  run(r.x+r.width-16,cz,28,1.94,68,wall,.23);
  const gland=(x:number,length:number,radius:number,mat:T.Material)=>
@@ -114,7 +113,7 @@ export const transmissionChamber:MapBuilder=plan=>{
  for(const h of plan.hatches)run(h.x,h.y,49,.16,49,dark,-.14);
 
  return {
-  root,state:'ready',ready:Promise.resolve(),light:LIGHT,
+  root,state:'ready',ready,light:LIGHT,
   lamps:[
    {x:(r.x+32)/U,y:2.55,z:(cz+37)/U,color:0xffc477,power:25,distance:4.7},
    {x:1127/U,y:2.7,z:500/U,color:0xb1e5ff,power:12,distance:5.6},

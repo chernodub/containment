@@ -1,0 +1,125 @@
+"""Prime-focus tracking dish, including the rotary joint and south guide stub."""
+
+from math import cos, radians, sin
+
+from mathutils import Vector
+from kit.shapes import along, rect
+
+VERTEX = Vector((662 / 32, -363 / 32, -2.38))
+AXIS = Vector((-.51, .47, .722)).normalized()
+UP = Vector((0, 0, 1))
+AXLE = UP.cross(AXIS).normalized()
+BASE = Vector((670 / 32, -371 / 32, -5.63))
+
+
+def shaft(kit, a, b, radius, finish, sides=10, tip=None):
+    length = (b - a).length
+    kit.lathe([(0, 0), (radius, 0), (tip or radius, length), (0, length)],
+              sides=sides, r=0, turn=along(a, b), finish=finish)
+
+
+def reflector(kit):
+    # Wind from the inner back edge outwards, then return on the optical face.
+    radii = [.24 + 2.32 * i / 12 for i in range(13)]
+    front = [(r, .52 * (r / 2.56)**2) for r in radii]
+    section = [(r, z - .105) for r, z in front] + front[::-1]
+    for i in range(12):
+        kit.lathe(section, sides=7, arc=29, turn=30*i + .5, r=0,
+                  finish='dish_mist' if i % 2 == 0 else 'dish_ivory')
+
+    # Continuous rolled channel behind the seams. Its outer lip stops below the face.
+    kit.lathe([(2.39, .31), (2.53, .31), (2.56, .34), (2.56, .38),
+               (2.52, .395), (2.51, .45), (2.42, .405), (2.42, .35),
+               (2.39, .345)], sides=84, r=0, finish='cold')
+    for i in range(6):
+        rib = [(r, z - .08) for r, z in front[1:]]
+        back = [(r, z - .21 + .052*r) for r, z in rib]
+        kit.lathe(back + rib[::-1], arc=3, sides=2, r=0,
+                  turn=13.5 + 60*i, finish='iron')
+
+    kit.lathe([(0, -.69), (.33, -.69), (.42, -.32), (.59, -.19),
+               (.59, -.055), (.39, -.055), (.39, .042), (.32, .073),
+               (0, .073)], sides=36, r=0, finish='iron')
+    kit.lathe([(.28, .02), (.44, .02), (.44, .058), (.28, .058)],
+              sides=36, r=0, finish='steel')
+
+
+def feed(kit):
+    # Open bell with the throat at the 3.15 m focus.
+    kit.lathe([(.355, 2.94), (.395, 2.94), (.395, 3.005), (.36, 3.005),
+               (.183, 3.29), (.13, 3.29), (.13, 3.15)],
+              sides=32, r=0, finish='dish_mist')
+    shaft(kit, UP*3.13, UP*3.34, .146, 'dark', 24)
+    shaft(kit, UP*3.22, UP*3.36, .226, 'dish_copper', 24)
+    shaft(kit, UP*3.33, UP*3.55, .194, 'iron', 24)
+    for z in (3.34, 3.425, 3.51):
+        shaft(kit, UP*z, UP*(z+.043), .226, 'steel', 24)
+    shaft(kit, UP*3.52, UP*3.575, .151, 'slate', 20)
+
+    for angle in (15, 135, 255):
+        radial = Vector((cos(radians(angle)), sin(radians(angle)), 0))
+        tangent = UP.cross(radial)
+        foot = radial*2.39 + UP*.46
+        head = radial*.175 + UP*3.265
+        shaft(kit, foot-UP*.075, foot+UP*.093, .128, 'iron', 12, .095)
+
+        # A shallow triangular web in the radial plane leaves the sky between legs open.
+        knee = foot.lerp(head, .32) + radial*.19 + UP*.17
+        shaft(kit, foot, head, .058, 'slate', 10, .043)
+        shaft(kit, foot, knee, .041, 'steel')
+        shaft(kit, knee, head, .041, 'steel', 10, .027)
+        shaft(kit, knee, foot.lerp(head, .17), .029, 'iron', 8)
+        shaft(kit, knee, foot.lerp(head, .51), .029, 'iron', 8)
+        shaft(kit, knee-tangent*.06, knee+tangent*.06, .062, 'cold', 10)
+
+
+def pedestal(kit):
+    hub = VERTEX - AXIS*.62
+    shaft(kit, hub-AXLE*.94, hub+AXLE*.94, .245, 'dark', 24)
+    for sign in (-1, 1):
+        side = AXLE*sign
+        root = BASE + side*.47 + UP*.49
+        bearing = hub + side*.69
+        kit.sweep(rect(.31, .49, .022), [root, root+UP*.47, bearing],
+                  up=UP.cross(side), bend=.32, finish='slate')
+        brace = UP.cross(side)*.26
+        shaft(kit, root+UP*.03+brace, bearing, .115, 'iron', 12, .08)
+        for start, end, radius, finish in (
+                (.46, .87, .366, 'slate'), (.82, .93, .322, 'steel'),
+                (.91, .988, .259, 'dark'), (.96, 1.025, .172, 'cold')):
+            shaft(kit, hub+side*start, hub+side*end, radius, finish, 24)
+
+    # Recess the underside at the south port, below the uninterrupted bearing race.
+    kit.lathe([(.32, 0), (1.01, 0), (1.01, .165), (.32, .165)],
+              sides=45, arc=328, turn=286, at=BASE, finish='iron', r=0)
+    kit.lathe([(0, .14), (1.04, .14), (1.04, .235), (.92, .235),
+               (.92, .39), (1, .39), (1, .48), (.82, .62), (0, .62)],
+              sides=48, at=BASE, finish='slate', r=0)
+    kit.lathe([(.88, .27), (.976, .27), (.976, .35), (.88, .35)],
+              sides=48, at=BASE, finish='steel', r=0)
+
+    # Rectangular guide wraps behind the elevation drive, then enters the kingpost.
+    south = Vector((0, -1, 0))
+    elbow = BASE + south*.53
+    low = BASE + UP*.09
+    kit.sweep(rect(.16, .32, .015),
+              [BASE+UP*(hub.z-BASE.z), elbow+UP*(hub.z-BASE.z), elbow+UP*.92,
+               BASE+UP*.92, low, low+south*(29/32)],
+              up=(1, 0, 0), bend=.21, chamfer=0, finish='dish_copper')
+    for z in (1.25, 2.43):
+        kit.sweep(rect(.255, .425, .02), [elbow+UP*z, elbow+UP*(z+.085)],
+                  up=(1, 0, 0), finish='steel')
+    kit.sweep(rect(.18, .41, .016), [low+south*.795, low+south*.87],
+              up=(1, 0, 0), finish='iron')
+
+
+def build(kit):
+    kit.finishes.update({
+        'dish_ivory': ('paint', 0xE2E8E7, 0xF5F6F1),
+        'dish_mist': ('paint', 0xB5D2DF, 0xE1ECEF),
+        'dish_copper': ('metal', 0xBD804A, 0xE5B77A),
+    })
+    with kit.placed(matrix=along(VERTEX, VERTEX+AXIS)):
+        reflector(kit)
+        feed(kit)
+    pedestal(kit)
