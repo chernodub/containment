@@ -1,4 +1,4 @@
-"""Original P11 uplink, diagnostics, interlock and reactor machinery. MIT."""
+"""Original P11 uplink and reactor machinery. MIT."""
 import sys, math
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
@@ -29,31 +29,6 @@ def uplink_base():
     for x in (-.65,.65):
         L.profile_x('Pedestal gusset',[(-.62,.48),(.62,.48),(.28,.95),(-.28,.95)],x-.035,x+.035,'e9-trim',.012)
     L.stencil('UPLINK 10',(-.6,-.91,.34),.13)
-
-def lab_base():
-    feet(3.4,1.5)
-    L.box('Instrument chassis',(0,0,.29),(3.4,1.5,.25),'e9-dark',.045)
-    for x in (-1.2,1.2):
-        L.profile_x('Cast instrument support',[(-.65,.4),(.6,.4),(.48,.98),(-.48,.98)],x-.38,x+.38,'e9-body',.045)
-        hatch('Service access',x,-.67,.63,.6,.4)
-    L.box('Precision bed',(0,0,.96),(3.35,1.4,.16),'e9-trim',.025)
-    for y in (-.5,.5):
-        L.box('Ground instrument rail',(0,y,1.06),(2.9,.08,.05),'p11-steel',.008)
-    L.box('Vacuum manifold',(0,.35,.62),(1.35,.35,.28),'e9-dark',.03)
-    for x in (-.45,0,.45):
-        L.cylinder('Vacuum port',(x,.35,.8),.08,.14,'e9-trim','Z',10)
-    L.box('Recessed specimen drawer',(0,-.5,.64),(1.3,.2,.42),'e9-body',.025)
-    L.handle((0,-.63,.65),.6)
-    L.stencil('SPECIMEN 11',(-.65,-.76,.29),.11)
-
-def key_base():
-    feet(3.6,1.4)
-    L.box('Interlock bed',(0,0,.32),(3.6,1.4,.26),'e9-dark',.035)
-    for x in (-1.1,0,1.1):
-        L.profile_x('Key mechanism gearbox',[(-.65,.45),(.6,.45),(.6,1.05),(-.4,1.05),(-.65,.85)],x-.5,x+.5,'e9-body',.035)
-        hatch('Gearcase cover',x,-.68,.67,.8,.35)
-    L.box('Rear hydraulic distributor',(0,.56,.7),(3.3,.15,.25),'e9-dark',.02)
-    L.stencil('INTERLOCK 12',(-.7,-.715,.33),.11)
 
 def uplink():
     L.asset('uplink-tracking-dish',12000)
@@ -101,92 +76,6 @@ def uplink():
         L.box('Terminal ceramic',(1.04+i*.14,-.45,1.075),(.08,.28,.07),'e9-ceramic',.008)
         L.sweep('Cut drive wire',[(1.04+i*.14,-.42,1.12),(1.22+i*.12,-.61,1.2),(1.28+i*.12,-.78,.8)],.015,'p11-rubber',5)
     L.stencil('MANUAL',(-1.46,-.68,1.14),.09,face='Z')
-
-
-def diagnostic():
-    L.asset('specimen-probe-cradle',12000)
-    lab_base()
-    for x in (-1,1):
-        L.cylinder('Cradle roller',(x,0,1.04),.18,1.05,'e9-trim','Y',12)
-    L.lathe('Specimen capsule',[(.05,0),(.32,.15),(.4,.45),(.4,1.5),(.3,1.7),(.05,1.8)],(-.9,0,1.22),'e9-glass',20,axis='X')
-    L.cylinder('Probe pedestal',(1.25,.35,1.45),.25,.9,'e9-body','Z',12)
-    for a,b in [((1.25,.35,1.8),(.65,.35,2.65)),((.65,.35,2.65),(-.45,.1,2.35)),((-.45,.1,2.35),(-.45,0,1.85))]:
-        L.sweep('Probe articulated link',[a,b],.11,'e9-body',6)
-        L.sweep('Link edge rib',[(a[0],a[1]-.12,a[2]),(b[0],b[1]-.12,b[2])],.025,'e9-trim',6)
-        L.cylinder('Joint bearing',a,.18,.28,'e9-trim','Y',12)
-    L.cylinder('Probe lens',(-.45,0,1.84),.15,.14,'p11-screen','Z',12)
-    L.cable_bundle('Probe harness',(1.25,.5,1.3),(-.4,.2,2.2),3,.25)
-    for x in (-.76,.65):
-        L.torus('Capsule seal',(x,0,1.22),.4,.045,'e9-trim','X',20,6)
-    for x in (-1,1):
-        L.flange((x,-.56,1.04),.2,'Y',.045,6)
-    for x,y,z in ((1.25,.35,1.8),(.65,.35,2.65),(-.45,.1,2.35)):
-        L.flange((x,y-.16,z),.18,'Y',.04,6)
-    L.sweep('Arm hydraulic ram',[(1.4,.2,1.45),(.8,.2,2.5)],.045,'e9-trim',8)
-    L.cylinder('Specimen core',(-.15,0,1.22),.23,1.2,'p11-tint','X',12,tint='olive')
-    for i in range(4):
-        L.torus('Capsule retaining strap',(-.6+i*.36,0,1.22),.41,.025,'e9-dark','X',16,4)
-    L.box('Spectral control head',(-1.22,-.69,.79),(.72,.16,.35),'e9-dark',.025)
-    L.screen('Spectral display' ,(-1.22,-.79,.79),.6,.25,pattern='wave')
-    L.flange((1.25,.35,1.09),.35,'Z',.07,6)
-    L.cylinder('Probe drive motor',(1.25,.66,1.5),.21,.3,'e9-dark','Y',12)
-    for i in range(5):L.cylinder('Probe motor fin',(1.25,.56+i*.045,1.5),.24,.015,'e9-trim','Y',12)
-    L.cylinder('Capsule vacuum gland',(.82,0,1.22),.08,.16,'e9-trim','X',10)
-    L.sweep('Specimen vacuum hose',[(.9,0,1.22),(1.05,.36,1.2),(.45,.35,.8)],.035,'p11-rubber',8)
-    for x in (-.76,.65):
-        L.box('Capsule saddle',(x,0,1.08),(.2,1,.08),'e9-dark',.02)
-        for y in (-.4,.4):L.bolt((x,y,1.13),.025,'Z')
-    L.box('Instrument serial plate',(.1,-.76,.93),(.75,.015,.1),'p11-tint',0,tint='cream')
-    L.stencil('VAC - 02',(-.23,-.775,.93),.065,tint='black')
-    # Interrupted diagnosis: live specimen cassette removed from an occupied berth.
-    L.box('Open evidence drawer',(-.4,-.6,1.07),(1.25,.32,.07),'e9-dark',.025)
-    for i in range(3):
-        x=-.83+i*.42
-        L.box('Patient evidence cassette',(x,-.6,1.15),(.32,.28,.1),'e9-ceramic',.02)
-        L.box('Casette observation window',(x,-.6,1.21),(.23,.22,.012),'e9-dark',.005)
-        L.box('Life reading',(x,-.6,1.222),(.025,.16,.012),'e9-cyan',0)
-        L.stencil(str(41+i),(x-.1,-.68,1.234),.07,face='Z',tint='cream')
-    L.sweep('Detached patient lead',[(-.8,-.6,1),(-1.1,-.65,1.2),(-1.5,-.5,1.05)],.024,'p11-rubber',6)
-
-
-def interlock():
-    L.asset('key-cylinder-interlock',12000)
-    key_base()
-    for x in (-1.1,0,1.1):
-        L.cylinder('Key drum',(x,0,1.65),.4,1.15,'e9-body','Z',16)
-        for z in (1.15,1.65,2.15):
-            L.torus('Key bearing',(x,0,z),.4,.055,'e9-trim','Z',16,6)
-        L.stencil(str(int((x+1.1)/1.1)+1),(x,-.42,1.92),.14)
-        L.flange((x,0,2.23),.32,'Z',.045,6)
-        L.box('Physical key socket',(x,-.4,1.65),(.16,.05,.55),'e9-dark',.01)
-        L.box('Key shank',(x,-.44,1.65),(.055,.05,.43),'e9-trim',.008)
-        for dz in (-.14,.02,.15):L.box('Key ward',(x+.055,-.44,1.65+dz),(.08,.05,.045),'e9-trim',0)
-        L.handle((x,-.49,1.44),.25,'X',.07,.018)
-        L.sweep('Cylinder lock ram',[(x+.46,.2,1.2),(x+.46,.2,2.05)],.055,'e9-dark',8)
-        L.cylinder('Lock piston gland',(x+.46,.2,1.96),.085,.08,'e9-trim','Z',12)
-        L.lamp_strip('Key status',(x,-.43,2.05),.22)
-    for x in (-1.75,1.75):
-        L.box('Cage post',(x,0,1.7),(.12,1.45,1.5),'e9-trim',.02)
-    L.box('Cage crown rear',(0,.58,2.5),(3.6,.22,.12),'e9-body',.025)
-    L.box('Cage crown front',(0,-.58,2.5),(3.6,.22,.12),'e9-body',.025)
-    for x in (-1.45,-.7,.7,1.45):
-        L.box('Rear cage bar',(x,.65,1.7),(.04,.04,1.5),'e9-dark',0)
-    for x in (-1.1,0,1.1):
-        for i in range(10):
-            a=i*math.tau/10
-            L.box('Indexing tooth',(x+.33*math.cos(a),.33*math.sin(a),2.29),(.09,.08,.08),'e9-dark',.005,rotation=(0,0,a))
-        L.cylinder('Key lock spindle',(x,0,2.36),.1,.2,'e9-trim','Z',12)
-        L.sweep('Key actuator feed',[(x,.45,1.2),(x,.53,.75)],.035,'p11-rubber',8)
-    for x in (-1.75,1.75):
-        L.bolt_row((x,-.73,1.05),(x,-.73,2.3),5,.02)
-    L.sweep('Interlock service rail',[(-1.6,.58,.6),(0,.58,.6),(1.6,.58,.6)],.06,'e9-trim',8)
-    L.screen('Release sequence',(0,-.715,.69),.65,.23,pattern='schematic')
-    # Emergency lock welded shut from the operator side; a snapped release handle.
-    L.box('Seal weld backing',(0,-.61,1.53),(2.9,.075,.24),'e9-dark',.018,rotation=(0,.08,0))
-    for i in range(19):
-        L.box('Irregular weld bead',(-1.3+i*.145,-.66,1.53+.035*math.sin(i*2.1)),(.17,.045,.07),'p11-steel',.012)
-    L.sweep('Broken release lever',[(1.1,-.45,1.8),(1.35,-.57,1.88),(1.53,-.55,1.76)],.055,'e9-trim',6)
-    L.stencil('SEALED',(-.36,-.66,1.56),.1)
 
 
 def dais():
@@ -283,11 +172,12 @@ def crown():
             L.box('Torn coupling fragment',((1.8+j*.24)*c,(1.8+j*.24)*d,.18),(.18,.21,.08),'e9-trim',.012,rotation=(.2,.1,a+j))
 
 
-for pack, builders in (('control',(uplink,diagnostic,interlock)),('reactor',(dais,crown))):
+for pack, builders in (('control',(uplink,)),('reactor',(dais,crown))):
     if '--pack' in L.args() and pack != L.args()[L.args().index('--pack')+1]:continue
     L.reset_scene()
     for f in builders:f()
-    L.export(pack+'-heroes',L.ROOT/('public/assets/p11/'+pack),pack+'.glb','Original mechanical control, diagnostic and reactor hero machinery.','blender -b --factory-startup -P tools/assets/p11-set-pieces/control_heroes.py')
+    L.export(pack+'-heroes',L.ROOT/('public/assets/p11/'+pack),pack+'.glb','Original tracking dish and drive pedestal.' if pack=='control' else 'Original reactor hero machinery.',
+             'blender -b --factory-startup -P tools/assets/p11-set-pieces/control_heroes.py -- --pack '+pack)
     if '--render' in L.args():
         for a in L.ASSETS:
             if '--only' in L.args() and a.name != L.args()[L.args().index('--only')+1]:continue

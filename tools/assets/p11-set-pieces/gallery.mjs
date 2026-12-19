@@ -20,8 +20,6 @@ const rooms=[
  ['communal-atrium','Communal Atrium','atrium-conservatory'],
  ['crew-checkpoint','Crew Checkpoint','checkpoint-scanner-gate'],
  ['transmission-chamber','Transmission Chamber','uplink-tracking-dish'],
- ['diagnostic-gallery','Diagnostic Gallery','specimen-probe-cradle'],
- ['safety-interlock-station','Safety Interlock Station','key-cylinder-interlock'],
  ['coolant-plant','Coolant Plant','frost-manifold-turbines'],
  ['service-shaft-landing','Service Shaft Landing','lift-winch-machinery'],
  ['infested-workshop','Infested Workshop','engulfed-milling-machine'],
