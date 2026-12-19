@@ -10,6 +10,7 @@ import {freightHold} from './freightHold';
 import {passengerVault} from './passengerVault';
 import {relayRacks} from './relayRacks';
 import {residentialGallery} from './residentialGallery';
+import {transmissionChamber} from './transmissionChamber';
 
 const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
  'awakening-bay':awakeningBay,
@@ -21,6 +22,7 @@ const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
  'freight-hold':freightHold,
  'breached-loading-bay':breachedLoadingBay,
  'relay-racks':relayRacks,
+ 'transmission-chamber':transmissionChamber,
 };
 
 export function buildMapScene(id:TemplateId):MapScene|undefined{
