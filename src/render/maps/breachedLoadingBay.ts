@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type {MapBuilder,MapLight} from './contract';
-import {loadMapModel,shine} from './model';
+import {cameraSwivel,loadMapModel,shine} from './model';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
 
@@ -21,12 +21,12 @@ export const breachedLoadingBay:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
  let exit:ReturnType<typeof slidingDoor>|undefined;
- let eye:T.Object3D|undefined;
+ let swivel:ReturnType<typeof cameraSwivel>|undefined;
  let graft:T.MeshBasicMaterial|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
   shine(model,'eye',2.4);
-  eye=model.getObjectByName('eye');
+  swivel=cameraSwivel(model);
   shine(model,'stars',2.4);
   shine(model,'graft',1);
   model.getObjectByName('graft')?.traverse(object=>{
@@ -50,18 +50,12 @@ export const breachedLoadingBay:MapBuilder=plan=>{
   ],
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
    graft?.color.setScalar(reducedMotion?1.64:1.64+.69*Math.sin(time*1.73));
-   if(eye){
-    // Sweep from the transfer sill to the ends of the three roots.
-    const pan=reducedMotion ? .06 : .06+.036*Math.sin(time*.67);
-    if(eye.rotation.y!==pan){
-     eye.rotation.y=pan;
-     // Static room transforms are frozen. Only the swivel needs a refresh.
-     eye.updateMatrix();
-     eye.updateMatrixWorld(true);
-    }
-   }
-   exit?.update(dt,exitOpen,snapExit);
+   // Sweep from the transfer sill to the ends of the three roots.
+   const pan=reducedMotion ? .06 : .06+.036*Math.sin(time*.67);
+   const eyeMoved=swivel?.(pan,snapExit)??false;
+   const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    glow.update(time,dt,incoming,reducedMotion);
+   return doorMoved||eyeMoved;
   },
   dispose(){
    glow.dispose();

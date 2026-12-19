@@ -30,6 +30,26 @@ export function shine(model:T.Object3D,name:string,strength:number){
  });
 }
 
+/** Both security cameras turn within 0.8 m of their pivot. Animate every
+ * frame, but refresh the room shadow only after at most 14 mm of travel
+ * (under half a texel across these rooms' 2048-wide key projections). */
+export function cameraSwivel(model:T.Object3D){
+ const eye=model.getObjectByName('eye');
+ let shadowPan=Infinity;
+ return (pan:number,snap:boolean)=>{
+  if(!eye)return false;
+  if(eye.rotation.y!==pan){
+   eye.rotation.y=pan;
+   // The rest of the map is frozen.
+   eye.updateMatrix();
+   eye.updateMatrixWorld(true);
+  }
+  if(shadowPan===pan||(!snap&&Math.abs(shadowPan-pan)<.017))return false;
+  shadowPan=pan;
+  return true;
+ };
+}
+
 /** Multiplies the color of one copy of a repeated object. Copies are named `<object>.<number>`. */
 export type TintCopy=(name:string,position:T.Vector3,color:T.Color)=>void;
 

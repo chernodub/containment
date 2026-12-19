@@ -186,7 +186,8 @@ export class DepthRenderer {
   if(!this.disposed&&generation===this.graphicsGeneration)this.recoveringGraphics=false;
  }
  private focus=new T.Vector3(18,0,14);private raycaster=new T.Raycaster();private ground=new T.Plane(new T.Vector3(0,1,0),0);
- private post:PostPipeline;private tier:GraphicsTier='high';private shadowTime=0;private shadowsDirty=true;private pixelRatio=1;
+ private mapShadowPending=false;
+ private post:PostPipeline;private tier:GraphicsTier='high';private shadowTime=0;private shadowsDirty=true;private basePixelRatio=1;
  private options:GraphicsOptions=GRAPHICS_PRESETS.high;
  private marineEnvelope=new DrawnMarineEnvelope();private roomCombatFraming=new RoomCombatFraming();private cameraRig=new CameraRig();private viewHeight=13;private viewWidth=13;private desiredFocus=new T.Vector3();private screenPoint=new T.Vector3();private screenTarget=new T.Vector3();private bulletColor=new T.Color();private playerVelocity={x:0,y:0};private attachedLight={x:0,y:1,z:0,color:0xffffff,intensity:1,distance:3,duration:.1,priority:1};
  hudCoachedTargetId:number|null=null;
@@ -340,15 +341,9 @@ export class DepthRenderer {
   const w=window.innerWidth,h=window.innerHeight,post=this.tier==='high';
   const maxPixels=post?8_500_000:4_000_000;
   const areaCap=Math.sqrt(maxPixels/Math.max(1,w*h));
-  const basePixelRatio=Math.min(Math.max(1,devicePixelRatio||1),post?2:1.5,Math.max(1,areaCap));
-  this.pixelRatio=basePixelRatio*this.options.resolutionScale;
-  // Preparation also calls resize to restore the viewport after warmup. A
-  // same-size canvas assignment would clear and reallocate its backing store.
-  if(this.renderer.getPixelRatio()!==this.pixelRatio||
-    this.canvas.width!==Math.floor(w*this.pixelRatio)||this.canvas.height!==Math.floor(h*this.pixelRatio)){
-   this.renderer.setDrawingBufferSize(w,h,this.pixelRatio);
-  }else this.renderer.setViewport(0,0,w,h);
-  this.effects?.setPriorityViewport(this.canvas.width,this.canvas.height);this.post.setSize(w,h,basePixelRatio);
+  this.basePixelRatio=Math.min(Math.max(1,devicePixelRatio||1),post?2:1.5,Math.max(1,areaCap));
+  this.post.adaptive.setPixels(w*h*this.basePixelRatio**2);
+  this.sizeTargets(w,h);
   const viewport=this.viewportSize??={width:0,height:0};viewport.width=this.canvas.clientWidth??Math.round(this.canvasRect.width);viewport.height=this.canvas.clientHeight??Math.round(this.canvasRect.height);this.hudFraming?.resize(viewport.width,viewport.height);
   const view=h>w?18:COMBAT_VIEW_HEIGHT;this.viewHeight=view;this.viewWidth=view*w/h;
   if(this.camera instanceof T.OrthographicCamera){
@@ -360,6 +355,17 @@ export class DepthRenderer {
    this.camera.near=2;
   }
   this.camera.far=160;this.camera.updateProjectionMatrix();
+ }
+ private sizeTargets(w:number,h:number){
+  const ratio=this.basePixelRatio*this.options.resolutionScale*this.post.adaptive.outputScale;
+  // Do not resize a same-size canvas during preparation or a change to
+  // internal resolution alone. CSS coordinates and picking stay unchanged.
+  if(this.renderer.getPixelRatio()!==ratio||
+    this.canvas.width!==Math.floor(w*ratio)||this.canvas.height!==Math.floor(h*ratio)){
+   this.renderer.setDrawingBufferSize(w,h,ratio);
+  }else this.renderer.setViewport(0,0,w,h);
+  this.effects?.setPriorityViewport(this.canvas.width,this.canvas.height);
+  this.post.setSize(w,h,this.basePixelRatio);
  }
  /** Switch projection for matched-framing art review; perspective is the shipping default. */
  setCameraProjection(projection:'orthographic'|'perspective'){
@@ -1214,7 +1220,7 @@ export class DepthRenderer {
  }
  syncCorpse(id:number,x:number,y:number){this.frameRevision++;const corpse=this.corpses.find(c=>c.id===id);if(corpse){corpse.x=x/UNIT;corpse.y=y/UNIT;if(this.ragdolls.has(id))this.ragdolls.sync(id,x/UNIT,y/UNIT);else{corpse.model.root.position.x=x/UNIT;corpse.model.root.position.z=y/UNIT;}}}
  get roomLoading(){return this.assembling||this.roomWarmPending||this.recoveringGraphics;}
- render(game:DepthGame,delta:number,menu=false,frameMs?:number){
+ render(game:DepthGame,delta:number,menu=false,frameMs?:number,fastDisplay=false){
   // An explicit load from the application already cleared room-owned state.
   // Bind that new room to its first snapshot without queuing a duplicate warmup.
   // Infinite advances through ordinary perk nodes without leaving this deck.
@@ -1235,6 +1241,9 @@ export class DepthRenderer {
   this.lighting.setBlackout(blackout);
   this.scene.environmentIntensity=getEnvironmentMood(this.roomEnvironment).reflectionIntensity*(blackout?.12:1);
   if(this.roomLoading)return;
+  if(frameMs!==undefined&&this.post.adaptive.update(frameMs,fastDisplay)){
+   this.sizeTargets(window.innerWidth,window.innerHeight);
+  }
   if(this.infiniteDeck&&game.infiniteTiles&&this.infiniteDeck.sync(game.infiniteTiles)){
    const {x,y,width,height}=game.geometry.bounds;
    this.lighting.moveDeck((x+width/2)/UNIT,(y+height/2)/UNIT,this.infiniteDeck.lamps);
@@ -1435,6 +1444,7 @@ export class DepthRenderer {
   for(const n of game.boss.snapshot.nests){if(healthCount===128)break;const bar=this.healthEntries[healthCount++];bar.x=n.x/UNIT;bar.z=n.y/UNIT;bar.height=1.35;bar.health=n.health;bar.maxHealth=n.maxHealth;bar.elite=false;bar.loss=bar.armor=bar.maxArmor=0;bar.hits=undefined;bar.status=undefined;}for(let i=healthCount;i<128;i++)this.healthEntries[i].health=0;
   this.menuActors.visible=menu;
   if(menu){this.menuMarine.root.position.set(TITLE_STAGE.marine.x,0,TITLE_STAGE.marine.z);this.menuAlien.root.position.set(TITLE_STAGE.creature.x,0,TITLE_STAGE.creature.z);this.menuMarine.animate(this.time,0,TITLE_STAGE.marine.angle);this.menuThreatClock=this.motionQuery?.matches?0:this.menuThreatClock+dt;if(this.menuThreatClock>5.5){this.menuAlien.attack?.();this.menuThreatClock=0;}this.menuAlien.animate(this.time,.12,TITLE_STAGE.creature.angle);}else this.menuThreatClock=0;
+  if(this.lastMenu!==menu)this.shadowsDirty=true;
   this.lastMenu=menu;
   const q=game.boss.snapshot;this.lighting.setBossState?.(q.x/UNIT,q.y/UNIT,q.vulnerable,q.defeated);
   this.warning.visible=false;
@@ -1493,8 +1503,8 @@ export class DepthRenderer {
   this.atmosphere.update(dt,this.camera);this.backdrop?.update(dt,this.focus);this.arena?.update(dt,this.options.flashIntensity,reducedMotion);
   updateExitSignal(this.room.exit,this.time,exitOpen,reducedMotion);
   // Intermissions freeze the map clock. A cached room can still have its last exit pose.
-  this.room.map?.update({time:this.time,dt,exitOpen,reducedMotion,incoming:game.incoming,
-   snapExit:this.firstMapFrame||intermission||reducedMotion});
+  const snapExit=this.firstMapFrame||intermission||reducedMotion;
+  const casterMoved=this.room.map?.update({time:this.time,dt,exitOpen,reducedMotion,incoming:game.incoming,snapExit});
   this.firstMapFrame=false;
   if(this.atmosphere?.root)this.atmosphere.root.visible=!menu&&!this.room.map&&this.tier==='high'&&this.options.atmosphere;
   this.heatClock+=dt;if(this.heatClock>1.5&&this.tier==='high'&&this.options.atmosphere&&this.options.distortion&&!this.motionQuery?.matches){this.heatClock=0;if(this.roomEnvironment==='engineering'||this.roomEnvironment==='reactor'||this.roomEnvironment==='cryogenics'){const fixture=this.lighting.fixtures[0],core=game.node.templateId==='overload-floor'?this.lighting.staging:null;this.post.distortion.heat(core?.coreX??fixture.position.x,core?.coreZ??fixture.position.z,core?2.4:3,core?.0024:this.roomEnvironment==='cryogenics'?-.0006:.0012,2.5);}}
@@ -1585,8 +1595,14 @@ export class DepthRenderer {
   const revealed=game.savedArmourReveal;
   this.pickupInstances?.update(visiblePickups,this.time,revealed&&{id:revealed.id,age:game.elapsed-revealed.at},!!this.motionQuery?.matches);
   if(this.pickupInstances)this.pickupInstances.root.visible=!menu;
-  this.shadowTime+=dt;this.renderer.shadowMap.needsUpdate=this.shadowsDirty||((menu||(!game.node.arena&&!INTERIOR_ROOMS.has(game.node.templateId)))&&this.shadowTime>=1/30);
-  if(this.renderer.shadowMap.needsUpdate){this.shadowTime=0;this.shadowsDirty=false;}
+  // Rebuilt maps keep their key even on Low. Rate-limit moving casters, but
+  // flush the last pose when motion stops or the map clock freezes.
+  if(casterMoved)this.mapShadowPending=true;
+  if(this.mapShadowPending&&(!casterMoved||snapExit||dt===0))this.shadowsDirty=true;
+  const periodic=menu||this.mapShadowPending||(!this.room.map&&!game.node.arena&&!INTERIOR_ROOMS.has(game.node.templateId));
+  this.shadowTime+=dt;
+  this.renderer.shadowMap.needsUpdate=this.shadowsDirty||(periodic&&this.shadowTime>=1/30);
+  if(this.renderer.shadowMap.needsUpdate){this.shadowTime=0;this.shadowsDirty=false;this.mapShadowPending=false;}
   this.afflictions.update(this.scene.children,this.camera,this.time,this.interimAbilities.kit?.statusOwners);this.renderer.info.reset();
   this.screenPoint.set(menu?TITLE_STAGE.marine.x:p.x/UNIT,1.4,menu?TITLE_STAGE.marine.z:p.y/UNIT).applyMatrix4(this.camera.matrixWorldInverse);this.post.setFocus?.(-this.screenPoint.z,menu);
   // Keep preparation/picking on the normal layer, including after interrupted frames.
@@ -1609,7 +1625,7 @@ export class DepthRenderer {
    this.playerBeacon.update(this.player.root,p.angle,hidden,this.effects.warningNear(p.x/UNIT,p.y/UNIT),dt,blackout,reveal);
    // The mask needs this frame's pose and depth. Draw it before presentation
    // so the full-resolution canvas stays bound through the HUD draw.
-   this.post.render(dt, frameMs, hidden || !reveal ? undefined : () => {
+   this.post.render(dt, hidden || !reveal ? undefined : () => {
     this.playerBeacon.renderMask(this.renderer, this.camera, p, this.player.height,
      this.post.sceneDepthTexture, this.post.sceneGeometryTexture, rigAccent(rig));
    });

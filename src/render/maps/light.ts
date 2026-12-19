@@ -21,15 +21,17 @@ const WASH=`#include <lights_fragment_end>
 
 /** Let the map's own lamps, lights and washes decide how bright a surface is, with no hidden fill. */
 export function litByMap<M extends T.MeshStandardMaterial>(material:M){
+ // These surfaces never receive the legacy room grade or arena lamps.
  optimizeLocalLights(material,.14,1,0);
  const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
  material.onBeforeCompile=(shader,renderer)=>{
+  shader.fragmentShader='#define MAP_OWN_LIGHT\n'+shader.fragmentShader;
   compile.call(material,shader,renderer);
   washes.forEach(({place,light},i)=>{shader.uniforms['mapWash'+i]=place;shader.uniforms['mapWashLight'+i]=light;});
   shader.fragmentShader=washes.map((_,i)=>`uniform vec4 mapWash${i};uniform vec4 mapWashLight${i};\n`).join('')
    +shader.fragmentShader.replace('#include <lights_fragment_end>',WASH);
  };
- material.customProgramCacheKey=()=>key+':map-wash';
+ material.customProgramCacheKey=()=>key+':map-wash-v2';
  return material;
 }
 

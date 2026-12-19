@@ -49,9 +49,10 @@ export const crewCheckpoint:MapBuilder=plan=>{
    {x:1420/U,y:2.4,z:452/U,color:0xffae5c,power:48,distance:5.5},
   ],
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
-   exit?.update(dt,exitOpen,snapExit);
+   const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    dust.update(reducedMotion?0:time);
    glow.update(time,dt,incoming,reducedMotion);
+   return doorMoved;
   },
   dispose(){
    glow.dispose();

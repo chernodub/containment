@@ -46,9 +46,10 @@ export const armory:MapBuilder=plan=>{
    {x:177/U,y:2.37,z:299/U,color:0xd9f4ff,power:48,distance:3.78},
   ],
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
-   exit?.update(dt,exitOpen,snapExit);
+   const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    leak.update(reducedMotion?0:time);
    glow.update(time,dt,incoming,reducedMotion);
+   return doorMoved;
   },
   dispose(){
    leak.dispose();

@@ -152,7 +152,7 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
     Object.assign(shader.uniforms,{roomPracticalBounds,roomPracticalMap,arenaDeckResponse});
     shader.uniforms.arenaReceiver=arenaReceiver;shader.uniforms.arenaReceiverColor=arenaReceiverColor;const rv=valueUniforms(material);shader.uniforms.roomCastField=castField;shader.uniforms.roomCastColor=castColor;shader.uniforms.roomBlackout=blackout;shader.uniforms.roomValue=rv.value;shader.uniforms.roomValueTint=rv.tint;shader.uniforms.roomMarineGlow=MARINE_FLOOR_GLOW;shader.uniforms.roomMarineGlowColor=MARINE_FLOOR_GLOW_COLOR;ROOM_VALUE_FIELD.forEach((pool,index)=>{shader.uniforms[`roomValuePool${index}`]=pool;});shader.uniforms.roomLandmark=ROOM_LANDMARK;shader.uniforms.roomLandmarkColor=ROOM_LANDMARK_COLOR;shader.uniforms.roomLandmarkGains=ROOM_LANDMARK_GAINS;shader.uniforms.roomValueExit=ROOM_VALUE_EXIT;shader.uniforms.roomDiffuseEnvironmentGain=environmentGain!;shader.uniforms.roomPracticalShadowFill=shadowFill!;shader.uniforms.roomKeyFloor=keyFloor;shader.uniforms.roomPracticalNearField=nearField;shader.uniforms.roomShadowReadability=bounce!;shader.uniforms.surfacePaint=surfacePaint;shader.uniforms.roomLandmarkTrim=ROOM_LANDMARK_TRIM;
     const actorSurface = shader.fragmentShader.includes('uniform float actorStageLight;');
-    if(!actorSurface&&!floor){
+    if(!actorSurface&&!floor&&!shader.fragmentShader.includes('#define MAP_OWN_LIGHT')){
       shader.vertexShader='uniform vec4 arenaReceiver;varying vec2 roomLensPaint;\n'+shader.vertexShader.replace(
         '#include <project_vertex>',`#include <project_vertex>
         roomLensPaint=vec2(0.0);
@@ -211,7 +211,7 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
       }
       // applyRoomMood never grades actors. Their roomValue is the identity
       // (1,1,0,1) with white tint, including during blackout.
-      #ifndef CAST_ACTOR_RIM
+      #if !defined(CAST_ACTOR_RIM) && !defined(MAP_OWN_LIGHT)
       // LIGHT13 field: fight circle and exit in light, perimeter falling to roomValue.w.
       float roomField=1.0;
       if(roomValue.w!=1.0){
