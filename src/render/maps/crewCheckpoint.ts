@@ -51,7 +51,7 @@ export const crewCheckpoint:MapBuilder=plan=>{
  }
  // The missing grille exposes a shaft climbing out through the top of the bulkhead.
  const breach=new T.Group();
- breach.position.set(822/U,0,212/U);
+ breach.position.set(822/U,0,304/U);
  root.add(breach);
  block(breach,dark,[[0,.03,.045,2.02,3.61,.12],[.18,3.62,.02,1.27,.36,.15]],'plenum');
  for(const side of [-1,1]){
@@ -73,11 +73,11 @@ export const crewCheckpoint:MapBuilder=plan=>{
    fill:{color:0x91bcd5,intensity:.95,from:[7,10,12]},
    rim:{color:0x99deff,intensity:.55,from:[6,6,-10]},
    actors:.88,outside:0x050910,
-   washes:[{x:912/U,z:562/U,width:5,depth:1.85,soft:2,color:0xfff3d9,strength:.72}],
+   washes:[{x:852/U,z:563/U,width:3.5,depth:1.8,soft:2,color:0xe6f4ff,strength:.44}],
   },
   lamps:[
-   {x:862/U,y:2.6,z:552/U,color:0xfff4dd,power:84,distance:4.15},
-   {x:822/U,y:3,z:292/U,color:0x95dfff,power:51,distance:4.8},
+   {x:852/U,y:2.6,z:526/U,color:0xf9fcff,power:82,distance:4.15},
+   {x:822/U,y:3,z:364/U,color:0x95dfff,power:51,distance:4.8},
    {x:1200/U,y:3,z:gateZ,color:0xb8e6ff,power:58,distance:4.8},
   ],
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){

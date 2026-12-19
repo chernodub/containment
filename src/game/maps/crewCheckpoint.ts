@@ -5,8 +5,8 @@ export const CREW_CHECKPOINT=defineMap({
  id:'crew-checkpoint',
  width:1296,height:944,
  boundary:[
-  [16,380],[168,228],[432,228],[560,100],[706,100],[706,212],
-  [936,212],[936,152],[1092,152],[1216,276],[1216,410],
+  [16,380],[168,228],[432,228],[560,100],[742,100],[742,304],
+  [936,304],[936,152],[1092,152],[1216,276],[1216,410],
   [1264,410],[1264,646],[1216,646],[1054,808],[854,808],
   [740,922],[490,922],[490,892],[224,892],[16,684],
  ],
@@ -14,23 +14,23 @@ export const CREW_CHECKPOINT=defineMap({
  cover:[
   [490,642,154,50],
   [216,578,64,58],[280,542,64,58],
-  [790,532,192,70],
+  [786,506,122,98],
  ],
  solids:[
   [958,152,112,44], // Guard log terminal
  ],
- spawn:{x:614,y:754},
+ spawn:{x:604,y:744},
  exit:{x:1216,y:528,side:'east'},
  arena:{x:604,y:376},
  hatches:[
   {name:'west cut',x:44,y:426,faces:'east'},
-  {name:'plenum drop',x:822,y:240,faces:'south'},
+  {name:'plenum drop',x:822,y:332,faces:'south'},
   {name:'east duct',x:1188,y:358,faces:'west'},
   {name:'queue return',x:304,y:864,faces:'north'},
  ],
  places:[
   {name:'Double shoulder',x:66,y:392,width:200,height:180},
-  {name:'Inside the watch post',x:694,y:338,width:288,height:190},
+  {name:'Inside the watch post',x:666,y:406,width:168,height:84},
  ],
  counterattacks:[
   {grammar:'pincer',label:'Clear one side of the checkpoint',packs:[
