@@ -18,10 +18,6 @@ const attack=(grammar:AuthoredBeat['grammar'],label:string,...packs:BreachPack[]
  * The first push establishes a lane. The next cuts across the player's escape
  * route, with time to turn before the last pack reaches the same crossing. */
 export const COUNTERATTACKS:Readonly<Partial<Record<TemplateId,readonly AuthoredBeat[]>>>={
-  'breached-loading-bay':[
-    attack('pincer','Keep an escape lane along the hull',
-      pack(450,SW,7,'brute'),pack(2300,NE,7),pack(4600,NW,6,'stalker'),pack(7000,SE,8),pack(9400,NE,7)),
-  ],
   'relay-racks':[
     attack('swarm','Sweep the aisles before the rush converges',
       pack(450,NW,8),pack(2200,SW,8),pack(4100,NE,8),pack(6000,SE,8),pack(6900,NW,5)),
