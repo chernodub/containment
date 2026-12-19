@@ -87,6 +87,39 @@ def crown(k, a, b, h, lit):
                 block(k, x, y, h-.07, pitch-.53, .125, h, 'halogen', group='reply')
 
 
+def section(k, i, length, left, right, h):
+    # Three elevations close the odd-length loop at 30 -> 0 without
+    # coplanar shoulders. Keep the return continuous through height changes.
+    step = .032 if i == 30 else .016 * (i % 2)
+
+    def corner(end, depth, socket):
+        vertex = (i + end) % len(RIM)
+        # The two inward mitres consume the entire 2.44 m web at 1.69 m.
+        # Taper both approaching flanges into the same short landing.
+        if vertex in (22, 23) and depth > 1.25:
+            depth = 1.25 + (depth - 1.25) * .55
+        # Square off beyond the existing backing at the rack and hoist.
+        reach = min(depth, .95) if vertex in (6, 19, 20) else depth
+        if end:
+            return (length + right * reach + socket, depth)
+        return (-left * reach - socket, depth)
+
+    def skin(inner, outer, bottom, top, finish, socket, bevel=.012):
+        # Stagger the closed ends too, including the exposed jambs.
+        outline = [corner(0, inner, socket), corner(1, inner, socket),
+                   corner(1, outer, socket), corner(0, outer, socket)]
+        k.plate(outline, top - bottom, at=(0, 0, bottom - step),
+                r=0, edge=bevel, finish=finish)
+
+    # Full-depth web closes the trench and leaves a recessed compression
+    # channel between the broad cut face and the lower folded outer skin.
+    skin(.81, 1.79, -2.75, h - .53, 'pad', .05)
+    skin(.865, 1.29, h - .61, h - .145, 'slate', .07, .018)
+    skin(1.25, 1.52, h - .65, h - .36, 'rubber', .015)
+    skin(1.48, 1.85, -2.68, h - .29, 'hull', .09)
+    skin(1.455, 1.82, h - .38, h - .225, 'dark', .11, .014)
+
+
 def build(kit):
     edges = [(b[0]-a[0], b[1]-a[1]) for a, b in zip(RIM, RIM[1:]+RIM[:1])]
     angles = [atan2(dy, dx) for dx, dy in edges]
@@ -111,6 +144,8 @@ def build(kit):
             shell = kit.plate(outline, top+.55, r=0, edge=.025,
                               at=(0, 0, -.55), finish='hull')
             surface.grime(shell, from_floor=0, amount=.46)
+            if i not in (5, 19):
+                section(kit, i, length, left, right, h)
             if i == 1:
                 pitch = length/5
                 for j in range(5):
