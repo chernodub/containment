@@ -28,13 +28,15 @@ export type AmbientOcclusionAlgorithm = 'contact' | 'gtao';
 
 // Specialize one common combination. The same list selects the program and
 // folds its branches, so any other setting keeps the general composite.
-// Keep ink uniforms live in both to preserve edge derivatives and wear.
+// The bold outline uses the same taps and derivatives as the general pass.
+// Constant widths let the compiler discard the other styles' crease paths.
 const combatSwitches = Object.entries({
   menuPresentation: 0, useAgX: 1, aoEnabled: 1, bloomEnabled: 1, lensEnabled: 1,
-  atmosphereEnabled: 1,
+  atmosphereEnabled: 1, inkMode: 2, inkStrength: 1,
 });
 const combatFragment = combatSwitches.reduce((source, [name, value]) =>
-  source.replace(`uniform float ${name};`, `const float ${name} = ${value}.0;`), compositeFragment);
+  source.replace(`uniform float ${name};`, `const float ${name} = ${value}.0;`), compositeFragment)
+  .replace('uniform vec4 inkStyle;', `const vec4 inkStyle = vec4(${INK_STRENGTHS.bold.join(',')});`);
 
 function matchesCombat(uniforms: ShaderMaterial['uniforms']): boolean {
   for (const [name, value] of combatSwitches) {
