@@ -19,7 +19,7 @@ export const CREW_CHECKPOINT=defineMap({
  solids:[
   [958,152,112,44], // Guard log terminal
  ],
- spawn:{x:604,y:744},
+ spawn:{x:624,y:725},
  exit:{x:1216,y:528,side:'east'},
  arena:{x:604,y:376},
  hatches:[
@@ -30,7 +30,7 @@ export const CREW_CHECKPOINT=defineMap({
  ],
  places:[
   {name:'Double shoulder',x:66,y:440,width:200,height:132},
-  {name:'Inside the watch post',x:666,y:406,width:168,height:84},
+  {name:'Inside the watch post',x:666,y:423,width:168,height:84},
  ],
  counterattacks:[
   {grammar:'pincer',label:'Clear one side of the checkpoint',packs:[
