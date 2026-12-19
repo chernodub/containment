@@ -49,7 +49,7 @@ export type PresentationDebug = {
  step(ms:number,input:GameInput,update:(ms:number,input:GameInput)=>void):void;
 };
 /** Legacy fallback group names that OriginalRoomInteriors hides once the kit is ready. */
-const LEGACY_FALLBACK_NAMES=new Set(['l8-equipment','act1-obstacle-fallbacks','act3-obstacle-fallbacks','act4-obstacle-fallbacks','breached-bay-obstacle-fallbacks','inc13-return-expansion-vessel']);
+const LEGACY_FALLBACK_NAMES=new Set(['l8-equipment','act1-obstacle-fallbacks','act3-obstacle-fallbacks','act4-obstacle-fallbacks','inc13-return-expansion-vessel']);
 const COPLANAR_EPSILON_M=0.0035,PRIMITIVE_VERTEX_LIMIT=512,PAIR_LIMIT=200,FOOTPRINT_MIN=1e-4;
 type StabilityFace={axis:number;sign:number;coord:number;min:[number,number];max:[number,number];material:T.Material;factor:number;units:number;owner:string};
 const materialsOf=(mesh:T.Mesh)=>Array.isArray(mesh.material)?mesh.material:[mesh.material];

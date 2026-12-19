@@ -21,7 +21,6 @@ import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
 const UNIT=32;
 const ROOM_IDEAS:Readonly<Record<string,string>>={
- 'breached-loading-bay':'boarding-scar-veins',
  'relay-racks':'live-relay-buses','transmission-chamber':'uplink-reflector',
  'diagnostic-gallery':'independent-warning-wall','safety-interlock-station':'locked-safety-record',
  'coolant-plant':'pressure-instrument-chain','service-shaft-landing':'isolated-local-power',
@@ -252,8 +251,8 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
     return deckFootprintSupported(template,corners,solids);
   };
   // The Brood kit replaces the old grate-root strands in these rooms.
-  const replacedGrowth=['swarm-junction','infested-workshop','breached-loading-bay'].includes(templateId);
-  const organic=!replacedGrowth&&(environment==='infested'||templateId==='breached-loading-bay'||templateId==='reactor-vault');
+  const replacedGrowth=['swarm-junction','infested-workshop'].includes(templateId);
+  const organic=!replacedGrowth&&(environment==='infested'||templateId==='reactor-vault');
   // The retained strands are flush with the 25 mm grate bed, below the slats.
   if(organic){
     applyFlushFinish(resin,'flushOverlay');

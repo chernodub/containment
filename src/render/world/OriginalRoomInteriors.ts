@@ -1,5 +1,4 @@
 import {isKitFallback} from './surfaceDepthLayers';
-import {room41KeepInstanceA, room41KitA} from './Room41DressA';
 import {ROOM40_IDS} from './Room40Doors';
 import {room40Kit} from './Room40Kit';
 import {addRoom41Kit, room41ReplacesFurnishing} from './Room41Kit';
@@ -10,7 +9,6 @@ import {addBakedRoomPracticals} from '../lighting/BakedRoomPracticals';
 import {registerInteriorPartCutaways} from './OriginalInteriorCutaways';
 import {p11ServicePlacements} from './P11ServicePlacements';
 import {p11MaintenancePlacements} from './P11MaintenancePlacements';
-import {p11CargoPlacements} from './P11CargoPlacements';
 import {p11ControlPlacements} from './P11ControlPlacements';
 import {p11InfestedPlacements} from './P11InfestedPlacements';
 import * as T from 'three';
@@ -67,11 +65,11 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
         addWall(x + nx * .375, z + nz * .375, length, .75, angle, dx < 0, 'Hull / manufactured cap, baseboard and source strip');
     }
     instances.push(...p11InfestedPlacements(id), ...p11ControlPlacements(id),
-        ...p11CargoPlacements(id), ...p11MaintenancePlacements(id), ...p11ServicePlacements(t));
-    instances.push(...room40Kit(t), ...room41KitA(id));
+        ...p11MaintenancePlacements(id), ...p11ServicePlacements(t));
+    instances.push(...room40Kit(t));
     addRoom41Kit(t, instances);
     for(const piece of instances)alignIncidentInstance(id,piece);
-    return instances.filter(piece => room41KeepInstanceA(id, piece));
+    return instances;
 }
 /** Original model owner settles before combat warmup. Session transfers survive
  * a room cancellation; partial/late borrows retire independently and quietly. */
@@ -133,7 +131,7 @@ export function attachOriginalRoomInteriors(maps:DeckMaps, world: T.Group, t: Ro
             const hiddenFallbacks = new Set([
                 'l8-equipment',
                 'act1-obstacle-fallbacks', 'act3-obstacle-fallbacks',
-                'act4-obstacle-fallbacks', 'breached-bay-obstacle-fallbacks',
+                'act4-obstacle-fallbacks',
                 'inc13-return-expansion-vessel',
             ]);
             world.traverse(object => {
@@ -157,7 +155,7 @@ export function attachOriginalRoomInteriors(maps:DeckMaps, world: T.Group, t: Ro
                     m.color.setHex(finishes[0]);
                 if (finishes && m.name === 'e9-ceramic')
                     m.color.setHex(finishes[1]);
-                if (profile && m.name === 'e9-yellow' && !['breached-loading-bay', 'service-shaft-landing', 'infested-workshop', 'swarm-junction'].includes(t.id))
+                if (profile && m.name === 'e9-yellow' && !['service-shaft-landing', 'infested-workshop', 'swarm-junction'].includes(t.id))
                     m.color.setHex(profile.trim);
                 if (profile && m.name === 'e9-cyan') {
                     m.color.setHex(profile.key);

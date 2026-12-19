@@ -133,7 +133,6 @@ export function paintDeckAftermath(c:Pen,id:string){
   switch(id){
     case 'service-shaft-landing': catwalk(c);break;
     case 'diagnostic-gallery': scanField(c,856,480,124);break;
-    case 'breached-loading-bay': rubber(c);break;
     case 'infested-workshop':
       tendrils(c,568,337,.2);tendrils(c,889,582,1.45);tendrils(c,643,807,3.4);break;
     case 'swarm-junction':

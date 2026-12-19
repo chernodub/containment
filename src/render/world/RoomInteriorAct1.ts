@@ -6,10 +6,6 @@ import type {InteriorDeckPaint} from './InteriorDeckPaint';
 
 /** Room direction for the first nine interiors. Existing native landmarks stay owned by their builders. */
 export const ACT1_INTERIOR_PROFILES:Record<string,InteriorProfile> = {
-  'breached-loading-bay': {
-    kind:'docking', deck:0x3c5665, zone:0x5c7782, trim:0xd2c6a4, key:0xd6b17a,
-    landmark:'Retained diagonal hull scar and torn metal along the repaired docking trunk',
-  },
   'relay-racks': {
     kind:'data-relay', deck:0x35484c, zone:0x506267, trim:0xc4d9cb, key:0x74d4b8,
     landmark:'Paired hull-backed relay rack banks and the long central service spine',
@@ -54,16 +50,6 @@ export function buildAct1InteriorInlay(
   };
 
   switch(id) {
-    case 'breached-loading-bay': {
-      // The impact ripped through the turntable. Only its far quadrant survives.
-      arc(119,.10,1.38,7,recess);
-      arc(111,.14,1.32,2,joint);
-      for(const offset of [-13,10]){
-        strip(-48+offset,-160,-12+offset,-38,5,recess);
-        strip(-12+offset,-38,35+offset,44,3,joint);
-      }
-      break;
-    }
     case 'relay-racks': {
       // Patch trays follow the actual paired aisles and turn toward the spine.
       // Offset elbows read as signal infrastructure without bright circuit noise.

@@ -11,7 +11,7 @@ for (const family of ['crawler','spitter']) {
   const focus=[0,crawler ? .27 : .45,0];
   const deck=crawler
     ? {room:'infested-workshop', origin:[585/32,445/32]}
-    : {room:'breached-loading-bay', origin:[555/32,575/32]};
+    : {room:'breached-loading-bay', origin:[710/32,606/32]};
   const studio={view:'gameplay',webpQuality:1,span,focus,rim:[4,3,-4]};
   const lit={...deck,roomLighting:true,view:'gameplay',cameraDirection:overhead,webpQuality:1};
   for (const [width,height] of [[1440,810],[480,270]]) {
@@ -23,7 +23,7 @@ for (const family of ['crawler','spitter']) {
     if (crawler) {
       shot('base-carapace',{...studio,cameraDirection:[.48,1.72,.93],frameSubject:true,subjectHeight:.80},
         [enemy(family,false,'idle')]);
-      shot('base-cool-deck',{...lit,room:'breached-loading-bay',origin:[555/32,575/32],
+      shot('base-cool-deck',{...lit,room:'breached-loading-bay',origin:[710/32,606/32],
         span:1.75,focus:[0,.30,0]},[enemy(family,false,'walk')]);
       shot('base-oral',{...studio,cameraDirection:[.57,.43,1.20],frameSubject:true,subjectHeight:.80,transparent:true},
         [enemy(family,false,'windup',0,0,1.13,.58)]);

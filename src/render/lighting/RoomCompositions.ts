@@ -4,7 +4,6 @@ export type RoomComposition=Readonly<{
 }>;
 const composition=(idea:string,keyOffset:readonly [number,number,number],keyGain=1,fillGain=1,practicalGain=1):RoomComposition=>Object.freeze({idea,keyOffset,keyGain,fillGain,practicalGain});
 export const ROOM_COMPOSITIONS:Readonly<Record<string,RoomComposition>>=Object.freeze({
-  'breached-loading-bay':composition('The boarding scar sealed inside the hull',[-4,14,8],2.0,1.25,1.5),
   'relay-racks':composition('Low cooling-aisle light and data task lamps leave dark rack backs',[-16,5,-10],1.15,.65,1.4),
   'transmission-chamber':composition('A single bright uplink against quiet racks',[-14,6,-7],1.2,.85,1.4),
   'diagnostic-gallery':composition('Low hot service light isolates the independent warning recorder',[-14,4.2,8],1.85,3.8),
