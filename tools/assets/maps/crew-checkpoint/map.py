@@ -22,4 +22,4 @@ FINISHES = {
     "ember": ("glow", 0x501621, 0x672125),
 }
 
-PARTS = ["shields", "reload", "plenum"]
+PARTS = ["deck", "hull", "gate", "equipment", "shields", "reload", "plenum"]
