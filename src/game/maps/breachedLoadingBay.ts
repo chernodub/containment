@@ -13,10 +13,10 @@ export const BREACHED_LOADING_BAY=defineMap({
  ],
  cover:[
   [930,590,128,80],
-  [322,422,190,106],
+  [322,404,190,96],
  ],
  solids:[],
- spawn:{x:1140,y:366},
+ spawn:{x:982,y:424},
  exit:{x:76,y:311,side:'west'},
  arena:{x:710,y:606},
  hatches:[
@@ -26,7 +26,7 @@ export const BREACHED_LOADING_BAY=defineMap({
   {name:'capstan',x:1280,y:696,faces:'west'},
  ],
  places:[
-  {name:'Inspection apron',x:848,y:408,width:144,height:96},
+  {name:'Inspection apron',x:684,y:314,width:144,height:96},
   {name:'Tender return',x:250,y:230,width:144,height:96},
  ],
  counterattacks:[
