@@ -74,7 +74,7 @@ export class RoomDepth {
       const source = object.material;
       if (!(source instanceof T.MeshStandardMaterial) ||
           !(source.userData.originalShipKitFinish || source.userData.floorDressing ||
-            source.userData.arenaFixture ||
+            source.userData.arenaFixture || source.userData.mapFinish ||
             source.name === 'painted-steel-deck' || source.name === 'worn-deck-stencil' ||
             source.name.startsWith('g2-dressing-')) ||
           source.transparent || source.alphaTest || source.alphaHash || source.displacementMap ||
