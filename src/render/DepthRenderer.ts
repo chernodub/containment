@@ -622,6 +622,7 @@ export class DepthRenderer {
   this.clearPools();
   this.roomDepth.detach();
   this.ragdolls.reset();
+  this.room.map?.updateShutter?.(undefined);
   this.world.removeFromParent();
   const key=roomKey(node),cached=this.rooms.get(key);
   if(!cached&&!this.assembling)throw new Error('Missing prepared room '+key);
@@ -1253,7 +1254,9 @@ export class DepthRenderer {
   const sampleGrille=!Reflect.has(game,'recoveryGrille')&&game.node.templateId==='manual-control-chamber'
     ?{x:614,y:390,angle:0,state:'waiting',changedAt:0}:undefined;
   this.floorChoiceMarkers.recovery.update(menu?undefined:grilleGame.recoveryGrille??game.encounterHatch??sampleGrille,game.elapsed);
-  this.floorChoiceMarkers.update(menu?[]:game.floorControls,game.geometry.breaches,UNIT,menu?undefined:game.siege,menu?undefined:game.relayShutterFrame,menu?undefined:game.relayShelter);
+  const shutterFrame=menu?undefined:game.relayShutterFrame;
+  this.room.map?.updateShutter?.(shutterFrame);
+  this.floorChoiceMarkers.update(menu?[]:game.floorControls,game.geometry.breaches,UNIT,menu?undefined:game.siege,this.room.map?.updateShutter?undefined:shutterFrame,menu?undefined:game.relayShelter);
   const holdGrace=menu?undefined:(game as DepthGame & {storyHoldGrace?:StoryHoldGrace}).storyHoldGrace;
   this.floorChoiceMarkers.updateStoryHold(holdGrace,game.floorControls,UNIT,realDt,game.roomRevision);
   this.siegeBoundary.update(menu?null:game.siege,p,enemies);

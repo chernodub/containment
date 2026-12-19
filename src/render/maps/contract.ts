@@ -55,6 +55,8 @@ export type MapScene=Readonly<{
  /** Resolves when every model and texture is in the scene. */
  ready:Promise<void>;
  update(frame:MapFrame):void;
+ /** Own the breakable shutter in game units. Clear it when inactive or leaving the room. */
+ updateShutter?(frame:Readonly<{x:number;y:number;width:number;height:number;broken:boolean}>|undefined):void;
  dispose():void;
 }>;
 export type MapBuilder=(plan:MapPlan)=>MapScene;
