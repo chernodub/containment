@@ -28,8 +28,46 @@ const geometryNormal = /* glsl */ `
   if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * sign(n.xy);
   return normalize(n);`;
 const normalFetch = 'return unpackRGBToNormal(textureLod(tNormal, uv, 0.).rgb);';
+// Store the depth at each AO pixel in the two half-float channels that
+// distortion will overwrite later. Half floats represent all integers up
+// to 2048 exactly. Keeping the fraction separately avoids quantizing a
+// distant deck to a single half-float depth.
+const depthFragment = /* glsl */ `
+  uniform highp sampler2D tDepth;
+  varying vec2 vUv;
+  void main() {
+    float scaled = textureLod(tDepth, vUv, 0.).x * 2048.;
+    gl_FragColor = vec4(floor(scaled), fract(scaled), 0., 1.);
+  }
+`;
+
+const depthLookup = /* glsl */ `
+  uniform highp sampler2D tAoDepth;
+  ivec2 aoPixel(vec2 uv) {
+    return clamp(ivec2(uv * resolution), ivec2(0), ivec2(resolution) - 1);
+  }
+  vec2 aoPixelCenter(vec2 uv) {
+    return (floor(uv * resolution) + .5) / resolution;
+  }
+  float aoDepth(vec2 uv) {
+    vec2 parts = texelFetch(tAoDepth, aoPixel(uv), 0).rg;
+    return (parts.x + parts.y) / 2048.;
+  }
+`;
+
 const horizonFragment = reconstructView(GTAOShader.fragmentShader)
   .replace(normalFetch, geometryNormal)
+  // Keep the center and closest pair of probes on each line at full
+  // resolution for contact detail. Match each farther ray to the pixel
+  // that supplied its depth, including on oblique surfaces.
+  .replace('vec3 getSceneUvAndDepth(vec3 sampleViewPos) {', `${depthLookup}
+    vec3 getSceneUvAndDepth(vec3 sampleViewPos, int ring) {`)
+  .replace(/getSceneUvAndDepth\(viewPos ([+-]) sampleViewOffset\)/g,
+    'getSceneUvAndDepth(viewPos $1 sampleViewOffset, j)')
+  .replace('float sampleSceneDepth = getDepth(sampleUv);', `
+    if (ring == 0) return vec3(sampleUv, getDepth(sampleUv));
+    sampleUv = aoPixelCenter(sampleUv);
+    float sampleSceneDepth = aoDepth(sampleUv);`)
   // With 12 samples Three traces three bidirectional lines 60 degrees apart.
   // Start with the one nearest horizontal so adjacent pixels read nearby
   // depth texels despite the noise rotation. Sum in the original order.
@@ -51,38 +89,33 @@ const horizonFragment = reconstructView(GTAOShader.fragmentShader)
   .replace('float(STEPS), distanceExponent)', 'float(STEPS), 1.3)')
   .replace('ao = pow(ao, scale);', '');
 
-// Sample one stored normal, never a bilinear blend across a silhouette. If the
-// selected quarter-resolution pixel belongs to a different depth surface, retain
-// the original full-resolution reconstruction for that edge sample.
+// The filter still interpolates AO, but takes depth and normal from the
+// same nearest pixel. The two can no longer straddle a silhouette.
 const packedNormalLookup = /* glsl */ `
-  ivec2 size = textureSize(tNormal, 0);
-  ivec2 pixel = clamp(ivec2(uv * vec2(size)), ivec2(0), size - ivec2(1));
-  vec3 normal = normalize(unpackRGBToNormal(texelFetch(tNormal, pixel, 0).gba));
-  vec2 packedUv = (vec2(pixel) + 0.5) / vec2(size);
-  vec3 packedPosition = getViewPosition(packedUv, getDepth(packedUv));
-  float planeError = abs(dot(packedPosition - samplePosition, normal));
-  if (planeError > 0.015) return computeNormalFromDepth(uv);
-  return normal;`;
-// The bilateral filter already reconstructs each sample's view position.
-// Reuse it for the plane check instead of fetching full-size depth again.
+  return normalize(unpackRGBToNormal(texelFetch(tNormal, aoPixel(uv), 0).gba));`;
 const packedDenoiseFragment = reconstructView(PoissonDenoiseShader.fragmentShader)
   .replace(normalFetch, packedNormalLookup)
-  .replace('getViewNormal(const vec2 uv)', 'getViewNormal(const vec2 uv, const vec3 samplePosition)')
-  .replace('vec3 sampleNormal = getViewNormal(sampleUv);', '')
-  .replace('float normalDiff =', 'vec3 sampleNormal = getViewNormal(sampleUv, viewPosSample);\nfloat normalDiff =')
-  .replace('vec3 viewPos = getViewPosition(vUv, depth);', '')
-  .replace('vec3 viewNormal = getViewNormal(vUv);', `
-    vec3 viewPos = getViewPosition(vUv, depth);
-    vec3 viewNormal = getViewNormal(vUv, viewPos);`);
+  .replace('float getDepth(const vec2 uv) {', `${depthLookup}
+    float getDepth(const vec2 uv) {`)
+  .replace('float sampleDepth = getDepth(sampleUv);', `
+    sampleUv = aoPixelCenter(sampleUv);
+    float sampleDepth = aoDepth(sampleUv);`)
+  .replace('float depth = getDepth(vUv.xy);', 'float depth = aoDepth(vUv);');
 
 /** Three's horizon-integrated GTAO and bilateral Poisson denoise, using existing depth. */
 export class DepthGTAO {
   readonly noise = generateMagicSquareNoise(5);
   readonly denoiseNoise = generateMagicSquareNoise(7);
+  readonly depthMaterial: ShaderMaterial;
   readonly material: ShaderMaterial;
   readonly denoiseMaterial: ShaderMaterial;
 
-  constructor(depth: DepthTexture, camera: Camera, packedAO: Texture, geometry?: Texture) {
+  constructor(depth: DepthTexture, camera: Camera, packedAO: Texture, aoDepth: Texture, geometry?: Texture) {
+    this.depthMaterial = new ShaderMaterial({
+      name: 'Containment AO depth', vertexShader: screenVertex, fragmentShader: depthFragment,
+      uniforms: { tDepth: { value: depth } },
+      depthTest: false, depthWrite: false, toneMapped: false,
+    });
     this.material = new ShaderMaterial({
       name: 'Containment depth GTAO', vertexShader: screenVertex,
       fragmentShader: horizonFragment,
@@ -95,6 +128,7 @@ export class DepthGTAO {
     });
     const u = this.material.uniforms;
     u.tDepth.value = depth;
+    u.tAoDepth = { value: aoDepth };
     u.tNormal.value = geometry ?? null;
     u.tNoise.value = this.noise;
     // @types/three predates this runtime uniform in Three 0.185.
@@ -115,6 +149,7 @@ export class DepthGTAO {
     });
     const denoise = this.denoiseMaterial.uniforms;
     denoise.tDepth.value = depth;
+    denoise.tAoDepth = { value: aoDepth };
     denoise.tDiffuse.value = packedAO;
     denoise.tNormal.value = packedAO;
     denoise.tNoise.value = this.denoiseNoise;
@@ -152,6 +187,7 @@ export class DepthGTAO {
   }
 
   dispose(): void {
+    this.depthMaterial.dispose();
     this.material.dispose();
     this.denoiseMaterial.dispose();
     this.noise.dispose();

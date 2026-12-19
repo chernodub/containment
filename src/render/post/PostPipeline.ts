@@ -334,7 +334,7 @@ export class PostPipeline {
       // space so the screen programs and offscreen programs each wait once.
       this.renderer.toneMapping = NoToneMapping;
       const offscreen = resources.combatComposite
-        ? [resources.occlusion, resources.gtao.material, resources.gtao.denoiseMaterial, resources.extract,
+        ? [resources.occlusion, resources.gtao.depthMaterial, resources.gtao.material, resources.gtao.denoiseMaterial, resources.extract,
           resources.blur, resources.distort]
         : [];
       const screen = [resources.antialias];
@@ -424,6 +424,9 @@ export class PostPipeline {
         if (warm) this.draw(r.occlusion, r.ao);
         if (this.occlusionAlgorithm === 'gtao' || warm) {
           r.gtao.update(this.camera);
+          // Both passes need the same quarter-size RG16F storage at
+          // different times. Distortion overwrites every pixel when used.
+          this.draw(r.gtao.depthMaterial, r.distortion);
           this.draw(r.gtao.material, r.ao);
           r.gtao.denoiseMaterial.uniforms.tDiffuse.value = r.ao.texture;
           this.draw(r.gtao.denoiseMaterial, r.aoDenoised);
@@ -501,11 +504,11 @@ export class PostPipeline {
     const ao = this.target(1, 1);
     // F11: only red is consumed after denoise; retain identical half-float precision.
     const aoDenoised = this.target(1, 1);aoDenoised.texture.format=RedFormat;
-    const gtao = new DepthGTAO(scene.depthTexture!, this.camera, ao.texture, scene.textures[1]);
     const bloomA = this.target(1, 1);
     const bloomB = this.target(1, 1);
     const distortion = this.target(1, 1);
     distortion.texture.format = RGFormat; // Only the two signed half-float offsets are sampled.
+    const gtao = new DepthGTAO(scene.depthTexture!, this.camera, ao.texture, distortion.texture, scene.textures[1]);
     const occlusion = this.material(occlusionFragment, {
       tDepth: { value: scene.depthTexture }, projectionInverse: { value: new Matrix4() },
       projection: { value: new Matrix4() }, invSize: { value: new Vector2() },
