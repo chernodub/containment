@@ -73,4 +73,3 @@ def build(k):
     block(-19,219,19,6,73,78,'steel',2)
     for x in (-27,-11):
         block(x,219,5,13,72,79,'liner',1)
-

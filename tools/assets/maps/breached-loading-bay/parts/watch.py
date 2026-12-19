@@ -39,6 +39,9 @@ def build(k):
         head('cold',0,-.068,.48,.74,.438)
         head('slate',.225,.17,.51,.22,.24)
         head('pad',-.36,.015,.42,.18,.33)
-        for y,r,t,mat in ((-.45,.156,.23,'brass'),(-.55,.13,.14,'iron'),
-                          (-.602,.097,.083,'sodium')):
-            k.drum(r,t,n=16,at=(0,y,.178),turn=(90,0,0),finish=mat,group='eye')
+        # Sink the amber lens inside a bored sun hood. Its lip stays
+        # proud of the glass throughout the sweep.
+        k.drum(.158,.21,n=16,at=(0,-.441,.178),turn=(90,0,0),finish='iron',group='eye')
+        k.plate(circle(.151,n=16),.172,holes=[circle(.109,n=16)],edge=.013,
+                at=(0,-.487,.178),turn=(90,0,0),finish='brass',group='eye')
+        k.drum(.115,.108,n=16,at=(0,-.56,.178),turn=(90,0,0),finish='sodium',group='eye')

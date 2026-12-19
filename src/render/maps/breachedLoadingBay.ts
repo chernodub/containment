@@ -48,7 +48,8 @@ export const breachedLoadingBay:MapBuilder=plan=>{
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
    graft?.color.setScalar(reducedMotion?1.64:1.64+.69*Math.sin(time*1.73));
    if(eye){
-    const pan=reducedMotion?0:.135*Math.sin(time*.67);
+    // Sweep from the transfer sill to the ends of the three roots.
+    const pan=reducedMotion ? .06 : .06+.036*Math.sin(time*.67);
     if(eye.rotation.y!==pan){
      eye.rotation.y=pan;
      // Static room transforms are frozen. Only the swivel needs a refresh.
