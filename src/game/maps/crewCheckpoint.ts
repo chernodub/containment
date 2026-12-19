@@ -29,7 +29,7 @@ export const CREW_CHECKPOINT=defineMap({
   {name:'queue return',x:304,y:864,faces:'north'},
  ],
  places:[
-  {name:'Double shoulder',x:66,y:392,width:200,height:180},
+  {name:'Double shoulder',x:66,y:440,width:200,height:132},
   {name:'Inside the watch post',x:666,y:406,width:168,height:84},
  ],
  counterattacks:[
