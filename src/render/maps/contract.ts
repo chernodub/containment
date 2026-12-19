@@ -30,6 +30,8 @@ export type MapLight=Readonly<{
 
 export type MapFrame=Readonly<{
  time:number;dt:number;exitOpen:boolean;reducedMotion:boolean;
+ /** The run has completed this node. A temporary opening during combat does not count. */
+ cleared:boolean;
  /** Settle the exit immediately on entry, at sector clear or with reduced motion. */
  snapExit:boolean;
  /** Where creatures are about to climb in, in game units. */
