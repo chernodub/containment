@@ -21,12 +21,13 @@ function cutLock(root:T.Group,plan:MapPlan){
   const b=boundary[(i+1)%boundary.length];
   if(a.x===lockX&&b.x===lockX&&a.y>exit.y-62&&b.y<exit.y+62){
    for(const [lo,hi] of [[b.y,exit.y-62],[exit.y+62,a.y]]){
-    if(hi>lo)returns.push([lockX/U-.15,0,(lo+hi)/2/U,.3,.39,(hi-lo)/U]);
+    if(hi>lo)returns.push([lockX/U-.15,0,(lo+hi)/2/U,.3,2.1,(hi-lo)/U]);
    }
   }else{
    for(let j=i*stride;j<(i+1)*stride;j++){
     const vertex=index.getX(j);
-    if(b.x<=a.x&&positions.getY(vertex)<=1.11)positions.setY(vertex,Math.min(.39,positions.getY(vertex)));
+    // Keep an upstand beside the exposed east hatch to catch bodies.
+    if(b.x<=a.x&&positions.getY(vertex)>0)positions.setY(vertex,a.x===b.x&&a.x===1256?2.1:.39);
     kept.push(vertex);
    }
   }
@@ -53,9 +54,15 @@ export const safetyInterlockStation:MapBuilder=plan=>{
  block(root,steel,bases,'cutaway');
  block(root,clay(0x89979e),masses,'strongroom');
 
- // Side elevation of the press. The web feeds left over the receiving ledge.
+ // Slope the back of the press down to the cutaway. A body thrown against
+ // the reader can slide off, with no hidden shelf behind a vertical riser.
+ const bed=block(root,dark,[[832/U,.34,654/U,132/U,.82,62/U]],'press-bed');
+ const vertices=bed.geometry.getAttribute('position');
+ for(let i=0;i<vertices.count;i++){
+  if(vertices.getY(i)<.38&&vertices.getZ(i)<654/U)vertices.setZ(i,(recorder.y+1)/U);
+ }
+ bed.geometry.computeVertexNormals();
  block(root,dark,[
-  [832/U,.34,654/U,132/U,.82,62/U],
   [869/U,1.12,654/U,53/U,.48,54/U],
   [809/U,1.12,654/U,72/U,.22,52/U],
  ],'press');
