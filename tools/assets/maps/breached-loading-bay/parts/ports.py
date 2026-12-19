@@ -22,8 +22,12 @@ def build(k):
             # An uninterrupted plane normal to the sightline. No horizon
             # or wall/floor corner can appear in the pressure window.
             with k.placed(at=p(0, 201, -32), turn=(36, 0, 0)):
-                # The dark field extends past the frame at oblique angles too.
-                slab('void', 0, -16, -6, 145, 182, 7, .35)
+                # The dark field returns to the frame on three sides.
+                # All faces are unlit, including the edges in the cutaway.
+                slab('void', 0, 7, -6, 91, 126, 7, .35)
+                slab('void', 0, -55, -4, 90, 4, 122, .35)
+                for s in (-1, 1):
+                    slab('void', s*42, 4, -3, 4, 116, 84, .35)
                 for x, y, size in field:
                     k.plate(circle(size/64, n=8), 3/32, edge=.13/32, at=p(x, y, 0),
                             finish='star' if size > 2 else 'halogen', group='stars')

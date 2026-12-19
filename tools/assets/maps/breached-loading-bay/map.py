@@ -22,7 +22,7 @@ FINISHES = {
     'pad': ('soft', 0x080D16, 0x141E29),
     'night': ('soft', 0x01030A, 0x01030A),
     'pane': ('glass', 0x19375A),
-    'void': ('glow', 0x000000),
+    'void': ('glow', 0x000000, 0x000000),
     'star': ('glow', 0xD6EEFF),
     'halogen': ('glow', 0xBCE7FF),
     'sodium': ('glow', 0xFFAD46),
