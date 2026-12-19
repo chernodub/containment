@@ -16,9 +16,6 @@ export function brokenLaneEnd(p:IncidentPieces,id:string,origin:number){
    tube(3,31,5,28,z,7,5,steel);tube(28,z,7,43,z,8,4,copper);
    box(30,z,5,18,9,iron);
   }break;
- case 'relay-racks':
-  box(-15,39,61,15,6,iron,.13);
-  for(let i=0;i<7;i++)tube(-40+i*8,39,4,-35+i*9,57+6*Math.sin(i),7,2,copper);break;
  case 'diagnostic-gallery':
   tube(-47,49,4,-16,32,8,3,steel);tube(-16,32,8,22,32,5,3,steel);
   for(const x of [-41,22])rim(x,42,7,5,iron);box(30,45,18,25,5,0x8cb3a6,.33);break;

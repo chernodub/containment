@@ -7,7 +7,6 @@ import {IncidentPieces} from './Inc13StoryIncidents';
 import {environmentClock} from '../lighting/HotFixtureSurface';
 
 export const incidentPracticalColors:Record<string,number>={
- 'relay-racks':0xe7af70,
  'transmission-chamber':0xf1b172,'diagnostic-gallery':0xc3a1d6,'safety-interlock-station':0x9cd9ae,
  'coolant-plant':0xe4b071,'service-shaft-landing':0xc9c1e5,'infested-workshop':0xe6bd85,
  'swarm-junction':0xa7cba4,'shielding-gate':0xe4b56c,'containment-annulus':0xe6b277,
@@ -17,7 +16,6 @@ type Strip=readonly [number,number,number,number,number,number];
 // x, z, elevation, length, width and yaw on the existing machine. Incident
 // lanes use the source socket's longitudinal axis; other machines use deck axes.
 const strips:Record<string,readonly Strip[]>={
-  'relay-racks':[[108,-72,8.2,82,4,0]],
   'transmission-chamber':[[126,-56,11,70,4,0],[-23,16,23,34,4,.5]],
   'diagnostic-gallery':[[215,79,17.8,6,68,0]],
   'safety-interlock-station':[[76,0,10,48,5,0]],

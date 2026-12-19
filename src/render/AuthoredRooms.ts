@@ -3,7 +3,6 @@ import * as T from 'three';
 import type {RoomTemplate} from '../game/roguelike/types';
 import {shipDeckGeometry} from './world/ShipDeckGeometry';
 import {act4Architecture} from './Act4Architecture';
-import {relayRacksRoom} from './RelayRacksRoom';
 import {containmentAnnulusBlockout} from './ContainmentAnnulusBlockout';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -12,7 +11,7 @@ type Point=Readonly<{x:number;y:number}>;
 type Outline=readonly Point[];
 type RoomPlan=Readonly<{width:number;height:number;boundary?:Outline;voids?:readonly Outline[];obstacles:readonly {x:number;y:number;width:number;height:number}[]}>;
 const U=32,TAU=Math.PI*2;
-export const AUTHORED_ROOMS=['relay-racks','overload-floor'] as const;
+export const AUTHORED_ROOMS=['overload-floor'] as const;
 const outline=(t:RoomPlan):Outline=>t.boundary??[{x:0,y:0},{x:t.width,y:0},{x:t.width,y:t.height},{x:0,y:t.height}];
 const path=(points:Outline)=>points.map(p=>new T.Vector2(p.x/U,-p.y/U));
 /** The collision template is the sole source of deck edges and cut-outs. */
@@ -183,7 +182,6 @@ function deckServices(f:Fabricator,t:RoomPlan){
 }
 export function authoredRoom(id:string,t:RoomTemplate):T.Group|null{
  if(id==='containment-annulus')return containmentAnnulusBlockout(t);
- if(id==='relay-racks')return relayRacksRoom(false,t);
  if(!(AUTHORED_ROOMS as readonly string[]).includes(id))return null;
  const f=new Fabricator();f.root.name=`authored-${id}`;
  f.add(shipDeckGeometry(t,.44,-.02),f.deck);

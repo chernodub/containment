@@ -129,12 +129,6 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
     fixtures:.22, practicals:.64, ambient:.50, marineGlow:1, exit:.9,
   }),
   // Already dark: cooling-aisle pools on the lanes, rack backs moody, panels crisp.
-  'relay-racks': profile({
-    landmark:{at:[656,456],color:0x43dbdf,radius:9,body:.52,spill:.038,height:3.2,keyGain:.88},
-    floor:{lit:.72,unlit:.34,edge:.16}, perimeter:{inner:4.5,outer:10,value:.46,lane:.7},
-    wall:{value:.72,saturation:.74}, floorSaturation:.66, tint:0xc8e3df,
-    fixtures:.26, practicals:.78, ambient:.62, marineGlow:1, exit:.9,
-  }),
 });
 
 export function roomValueProfile(templateId?: string): RoomValueProfile | undefined {

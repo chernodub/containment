@@ -745,7 +745,7 @@ export class DepthRenderer {
    // Flat markings and obstacle-supported dressing are registered before room preparation.
    addExitSignal(this.room.exit);addDeckMarkings(this.world,t,this.roomEnvironment,node.templateId);
   }
-  if(!node.arena)addWorldDressing(this.world,t,this.roomEnvironment,node.templateId,this.roomSeed(node.id),node.templateId==='relay-racks');
+  if(!node.arena)addWorldDressing(this.world,t,this.roomEnvironment,node.templateId,this.roomSeed(node.id));
   if(!node.arena&&!ACT3_PRESENTATION_ROOMS.has(node.templateId)&&!bespoke?.getObjectByName('l8-ship-seam-growth'))addEnvironmentalStory(this.world,t,this.roomEnvironment,node.templateId,this.roomSeed(node.id));
   setCeilingQuality(this.world,this.tier==='high');setOriginalShipKitQuality(this.world,this.tier==='high');setEnvironmentalStoryOptions(this.world,this.tier==='high'&&this.options.atmosphere,node.templateId);
   this.world.userData.incidentObstacles=t.incidentObstacles;

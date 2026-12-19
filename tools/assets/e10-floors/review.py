@@ -6,7 +6,7 @@ from PIL import Image,ImageDraw
 import sys,json
 raw=Path(sys.argv[1]);out=Path(sys.argv[2]);out.mkdir(parents=True,exist_ok=True)
 before=Path('/Users/chernodub/.t3/worktrees/containment-game/t3-84b6dc1b/artifacts/nextgen/e9-final/native')
-rooms=sys.argv[3].split(',') if len(sys.argv)>3 else ['shielding-gate','coolant-plant','relay-racks']
+rooms=sys.argv[3].split(',') if len(sys.argv)>3 else ['shielding-gate','coolant-plant']
 for room in rooms:
  files=[f'room-tour-{room}-{i:02d}.png' for i in range(1,6)]
  board=Image.new('RGB',(2400,588),(15,20,24));d=ImageDraw.Draw(board)

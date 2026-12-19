@@ -26,11 +26,6 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
     const matrix = (x: number, y: number, z: number, angle: number, sx = 1, sy = 1, sz = 1) => new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), angle), new T.Vector3(sx, sy, sz));
     for (const furnishing of shipInteriorFurnishings(t)) {
         if (room41ReplacesFurnishing(t, furnishing.x, furnishing.z)) continue;
-        // The two optical banks own their solid fittings. Leave the space
-        // between them free for the crosspatch route.
-        if (id === 'relay-racks' && furnishing.source === 'solid' && t.obstacles.some(r =>
-            r.x === 606 && furnishing.x > r.x && furnishing.x < r.x + r.width
-            && furnishing.z > r.y && furnishing.z < r.y + r.height)) continue;
         if (id === 'shielding-gate' && furnishing.source === 'solid' && furnishing.x === 460 && furnishing.z === 210) continue;
         if (id === 'transmission-chamber' && furnishing.source === 'solid' && furnishing.x === 816 && furnishing.z === 380) continue;
         if (furnishing.source === 'solid' && ((id === 'diagnostic-gallery' && furnishing.x === 790 && furnishing.z === 340)
@@ -44,9 +39,6 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
             && (rect.x < 2 || rect.x + rect.width > t.width - 2))) continue;
         const asset = furnishing.asset;
         instances.push({ pack: furnishing.pack, asset, matrix: matrix(furnishing.x / 32, 0, furnishing.z / 32, furnishing.angle, ...furnishing.scale), purpose: furnishing.space + ' / ' + asset,cutaway:furnishing.source==='portal' });
-    }
-    if(id==='relay-racks') {
-        instances.push({pack:'p11-comms',asset:'relay-crosspatch',matrix:matrix(640/32,0,24/32,0),purpose:'P11 north cross-aisle patch wall',cutaway:true});
     }
     // P11 landmarks replace the repeated overhead utility rafts.
     const hull = t.boundary ?? [{ x: 0, y: 0 }, { x: t.width, y: 0 }, { x: t.width, y: t.height }, { x: 0, y: t.height }];

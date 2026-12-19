@@ -19,7 +19,6 @@ const rooms=[
  ['residential-gallery','Residential Gallery','residential-common-nook'],
  ['communal-atrium','Communal Atrium','atrium-conservatory'],
  ['crew-checkpoint','Crew Checkpoint','checkpoint-scanner-gate'],
- ['relay-racks','Relay Racks','relay-monolith-spine'],
  ['transmission-chamber','Transmission Chamber','uplink-tracking-dish'],
  ['diagnostic-gallery','Diagnostic Gallery','specimen-probe-cradle'],
  ['safety-interlock-station','Safety Interlock Station','key-cylinder-interlock'],
@@ -34,7 +33,6 @@ const rooms=[
 ];
 const incidentBoards={
  'crew-checkpoint':['checkpoint-failed-barrier'],
- 'relay-racks':['failed-relay-patch'],
  'service-shaft-landing':['abandoned-winch-repair'],
  'shielding-gate':['failed-shield-leaves'],
  'containment-annulus':['strained-containment-diaphragm'],

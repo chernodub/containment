@@ -20,7 +20,6 @@ export const INTERIOR_WALL_FINISHES: Record<string, readonly [
     number,
     number
 ]> = {
-    'relay-racks': [0xa3c2b7, 0xc4d9cb],
     'transmission-chamber': [0xd4cfaa, 0xddd4b6],
     'diagnostic-gallery': [0x344b57, 0xd5ded3],
     'swarm-junction': [0x4b4651, 0xa59a82],

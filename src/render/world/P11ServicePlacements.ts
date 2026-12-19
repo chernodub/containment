@@ -19,7 +19,7 @@ export function p11ServicePlacements(t:RoomTemplate):OriginalKitInstance[]{
   'security-lockers-low':.9,
  };
  const consoleAsset:Record<string,string>={
-  'relay-racks':'service-console-bars','transmission-chamber':'service-console-schematic',
+  'transmission-chamber':'service-console-schematic',
  };
  const consoleRoom=consoleAsset[t.id];
  const candidates=shipInteriorFurnishings(t)

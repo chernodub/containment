@@ -6,10 +6,6 @@ import type {InteriorDeckPaint} from './InteriorDeckPaint';
 
 /** Room direction for the first nine interiors. Existing native landmarks stay owned by their builders. */
 export const ACT1_INTERIOR_PROFILES:Record<string,InteriorProfile> = {
-  'relay-racks': {
-    kind:'data-relay', deck:0x35484c, zone:0x506267, trim:0xc4d9cb, key:0x74d4b8,
-    landmark:'Paired hull-backed relay rack banks and the long central service spine',
-  },
   'transmission-chamber': {
     kind:'uplink', deck:0x4d3d53, zone:0x6f5872, trim:0xddd4b6, key:0x8bd8ce,
     landmark:'Elevated uplink dish behind the staggered chancel screens and transmission nave',
@@ -50,24 +46,6 @@ export function buildAct1InteriorInlay(
   };
 
   switch(id) {
-    case 'relay-racks': {
-      // Patch trays follow the actual paired aisles and turn toward the spine.
-      // Offset elbows read as signal infrastructure without bright circuit noise.
-      const trunks=[[-126,-172,-126,116],[-126,116,108,116],[108,116,108,-94]];
-      for(const [x0,y0,x1,y1] of trunks) {
-        strip(x0,y0,x1,y1,11,recess);
-        strip(x0,y0,x1,y1,2,joint);
-      }
-      rect(-37,-30,74,60,recess);
-      rect(-32,-25,64,50,field);
-      for(const side of [-1,1]) {
-        strip(side*37,0,side*75,0,5,joint);
-        strip(side*75,0,side*75,side*43,5,joint);
-      }
-      strip(-14,-9,14,-9,2,ink);
-      strip(-14,9,14,9,2,ink);
-      break;
-    }
     case 'transmission-chamber': {
       // Quiet bearing/fan chart points toward the retained northern uplink.
       // A single filled aperture and two engraved arcs replace an arena target.

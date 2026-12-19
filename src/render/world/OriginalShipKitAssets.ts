@@ -12,7 +12,7 @@ import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 import {applyInteriorCutaway,registerOriginalInteriorCutaways,type InteriorCutaway} from './OriginalInteriorCutaways';
 import {applyFlushFinish,type SurfacePolygonOffsetTier} from './surfaceDepthLayers';
 
-export type OriginalKitPack = 'p11-room41-containment-annulus' | 'p11-room41-diagnostic-gallery' | 'p11-room41-infested-workshop' | 'p11-room41-overload-floor' | 'p11-room41-relay-racks' | 'p11-room41-safety-interlock-station' | 'p11-room41-service-shaft-landing' | 'p11-room41-transmission-chamber' | 'p11-room41-crew-checkpoint' | 'p11-room41-breached-loading-bay' | 'p11-room40-manual' | 'p11-room40-coolant' | 'p11-room40-swarm' | 'p11-room40-shielding' | 'p11-room14' | 'clinical' | 'security' | 'industrial' | 'structure' | 'p11-comms' | 'p11-infested' | 'p11-reactor' | 'p11-control' | 'p11-clinical-security' | 'p11-cargo' | 'p11-service' | 'p11-maintenance' | 'p11-incidents' | 'p11-brood' | 'p11-inc13-coolant' | 'p11-inc13-workshop' | 'p11-inc13-manual';
+export type OriginalKitPack = 'p11-room41-containment-annulus' | 'p11-room41-diagnostic-gallery' | 'p11-room41-infested-workshop' | 'p11-room41-overload-floor' | 'p11-room41-safety-interlock-station' | 'p11-room41-service-shaft-landing' | 'p11-room41-transmission-chamber' | 'p11-room41-crew-checkpoint' | 'p11-room41-breached-loading-bay' | 'p11-room40-manual' | 'p11-room40-coolant' | 'p11-room40-swarm' | 'p11-room40-shielding' | 'clinical' | 'security' | 'industrial' | 'structure' | 'p11-infested' | 'p11-reactor' | 'p11-control' | 'p11-clinical-security' | 'p11-cargo' | 'p11-service' | 'p11-maintenance' | 'p11-incidents' | 'p11-brood' | 'p11-inc13-coolant' | 'p11-inc13-workshop' | 'p11-inc13-manual';
 
 const base = import.meta.env.BASE_URL + 'assets/e9-ship-kit/';
 const URLs: Record<OriginalKitPack, string> = {
@@ -22,7 +22,6 @@ const URLs: Record<OriginalKitPack, string> = {
   'p11-room41-diagnostic-gallery': import.meta.env.BASE_URL + 'assets/rooms41/diagnostic-gallery.glb',
   'p11-room41-infested-workshop': import.meta.env.BASE_URL + 'assets/rooms41/infested-workshop.glb',
   'p11-room41-overload-floor': import.meta.env.BASE_URL + 'assets/rooms41/overload-floor.glb',
-  'p11-room41-relay-racks': import.meta.env.BASE_URL + 'assets/rooms41/relay-racks.glb',
   'p11-room41-safety-interlock-station': import.meta.env.BASE_URL + 'assets/rooms41/safety-interlock-station.glb',
   'p11-room41-service-shaft-landing': import.meta.env.BASE_URL + 'assets/rooms41/service-shaft-landing.glb',
   'p11-room41-transmission-chamber': import.meta.env.BASE_URL + 'assets/rooms41/transmission-chamber.glb',
@@ -30,14 +29,12 @@ const URLs: Record<OriginalKitPack, string> = {
   'p11-room40-coolant': import.meta.env.BASE_URL + 'assets/rooms40/coolant-plant.glb',
   'p11-room40-swarm': import.meta.env.BASE_URL + 'assets/rooms40/swarm-junction.glb',
   'p11-room40-shielding': import.meta.env.BASE_URL + 'assets/rooms40/shielding-gate.glb',
-  'p11-room14': import.meta.env.BASE_URL + 'assets/room14/plain/incidents.glb',
   'p11-inc13-manual': import.meta.env.BASE_URL + 'assets/inc13/manual/dais.glb',
   'p11-inc13-workshop': import.meta.env.BASE_URL + 'assets/inc13/workshop/duct.glb',
   'p11-inc13-coolant': import.meta.env.BASE_URL + 'assets/inc13/coolant/header.glb',
   'p11-incidents': import.meta.env.BASE_URL + 'assets/p11/incidents/incidents.glb',
   // GROW13 Brood growth kit (tools/assets/k11-creatures/growth).
   'p11-brood': import.meta.env.BASE_URL + 'assets/brood-growth/brood-growth.glb',
-  'p11-comms': import.meta.env.BASE_URL + 'assets/p11/comms-engineering/comms-engineering.glb',
   'p11-infested': import.meta.env.BASE_URL + 'assets/p11/infested/infested.glb',
   'p11-reactor': import.meta.env.BASE_URL + 'assets/p11/reactor/reactor.glb',
   'p11-control': import.meta.env.BASE_URL + 'assets/p11/control/control.glb',
@@ -81,14 +78,14 @@ async function decodeCompressedRoomKit(spec: RoomModelSpec, renderer: T.WebGLRen
 
 function originalPackCache(pack: OriginalKitPack, renderer?:T.WebGLRenderer) {
   const paletteKit = pack !== 'p11-room40-manual' && /^p11-room4[01]-/.test(pack);
-  const formats = (pack === 'p11-brood' || pack === 'p11-room14' || paletteKit) && renderer ? compressedFormats.filter(name => renderer.extensions.has(name)).join(',') : '';
+  const formats = (pack === 'p11-brood' || paletteKit) && renderer ? compressedFormats.filter(name => renderer.extensions.has(name)).join(',') : '';
   const compressed = Boolean(formats);
-  const url = compressed && !paletteKit ? (pack === 'p11-room14' ? URLs[pack].replace('/plain/', '/') : import.meta.env.BASE_URL + 'assets/brood-growth/brood-growth-ktx.glb') : URLs[pack];
+  const url = compressed && !paletteKit ? import.meta.env.BASE_URL + 'assets/brood-growth/brood-growth-ktx.glb' : URLs[pack];
   if (!url) throw Error('Unknown original ship kit pack: ' + pack);
   if(pack.startsWith('p11-')) {
     const cacheKey = url + '/' + formats;
     let cache=p11Packs.get(cacheKey);
-    if(!cache){cache=new RoomModelCache([{url,maxBytes:pack==='p11-brood'?4_000_000:2_000_000,label:'Original '+pack+' set pieces'}], compressed ? (spec, phase) => decodeCompressedRoomKit(spec, renderer!, phase) : pack==='p11-room14' ? async(spec,phase)=>new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await fetchRoomModel(spec,phase),spec.url.slice(0,spec.url.lastIndexOf('/')+1)) : undefined);p11Packs.set(cacheKey,cache);}
+    if(!cache){cache=new RoomModelCache([{url,maxBytes:pack==='p11-brood'?4_000_000:2_000_000,label:'Original '+pack+' set pieces'}], compressed ? (spec, phase) => decodeCompressedRoomKit(spec, renderer!, phase) : undefined);p11Packs.set(cacheKey,cache);}
     return {cache,url};
   }
   return {cache:pack==='structure'?structurePack:functionPacks,url};
@@ -98,7 +95,7 @@ function originalPackCache(pack: OriginalKitPack, renderer?:T.WebGLRenderer) {
 export async function acquireOriginalShipKit(pack:OriginalKitPack, signal?:AbortSignal, renderer?:T.WebGLRenderer, record?:ModelPhase):Promise<T.Group> {
   const {cache,url}=originalPackCache(pack,renderer);
   const root=await cache.acquire(url,signal,record);
-  if(pack==='p11-brood'||pack==='p11-room14')extractStaticLODs(root);
+  if(pack==='p11-brood')extractStaticLODs(root);
   return root;
 }
 
@@ -302,15 +299,10 @@ export function buildOriginalShipKit(
           totalTriangles += count; instanceTriangles += count;
           const finish = sourceMaterial.name;
           // Each pack owns a distinct UV atlas; equal finish names cannot merge across it.
-          const rooted = instance.asset === 'split-plenum' && finish === 'p11-rubber';
-          const bucketKey = (rooted ? 'torn-root/' : '') + (sourceMaterial.normalMap || atlasKit || instance.pack==='p11-room14' ? instance.pack + '/' + finish : finish) + (instance.emissionGain === undefined ? '' : '/emission-' + instance.emissionGain);
+          const bucketKey = (sourceMaterial.normalMap || atlasKit ? instance.pack + '/' + finish : finish) + (instance.emissionGain === undefined ? '' : '/emission-' + instance.emissionGain);
           let bucket = buckets.get(bucketKey);
           if (!bucket) {
             const material = sourceMaterial.clone();
-            if(rooted){
-              material.color.setHex(0x97788e);material.roughness=.23;
-              material.emissive.setHex(0x493244);material.emissiveIntensity=.21;
-            }
             ownedMaterials.add(material); material.emissiveIntensity *= instance.emissionGain ?? 1; material.name = finish; material.vertexColors = true;
             material.userData.actorMaterial = true; material.userData.originalShipKitFinish = finish;
             material.userData.renderLocalSurface = true;
