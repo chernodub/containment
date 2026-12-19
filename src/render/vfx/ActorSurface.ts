@@ -1,3 +1,4 @@
+import type {SuitLook} from '../abilities/BuildLook';
 import {patchAuthoredActorFinish,WEAPON_HIT_LIGHT} from './AuthoredActorFinish';
 import * as T from 'three';
 import {patchActorRegions} from '../ActorRegions';
@@ -72,6 +73,8 @@ export function actorSurface(materials: readonly T.MeshStandardMaterial[], frien
   const hierarchy = { value: new T.Vector3(friendly ? .42 : .42, friendly ? .55 : 0, friendly ? 1.35 : elite ? 2.3 : 1.8) };
   const lanternColor = { value: new T.Color(0xffffff) };
   const reveal = { value: 0 }, attackLoad = { value: 0 };
+  const suit=friendly?{suitLeft:{value:new T.Color()},suitRight:{value:new T.Color()},suitRanks:{value:new T.Vector4()}}:null;
+  let previousSuit:SuitLook|null=null;
   const rigColor = { value: new T.Color(0xffd063) }, bodyHue = { value: new T.Color(0x43312b) }, eliteBody = { value: elite ? 1 : 0 };
   // CREATURE26: lit albedo per atlas zone (armour, plate, flesh, bone); families keep the SHADER25b levels unless set.
   const zoneLevel = { value: new T.Vector4(.040, .056, .15, .165) }, wetPick = { value: 0 };
@@ -79,6 +82,7 @@ export function actorSurface(materials: readonly T.MeshStandardMaterial[], frien
     material.userData.containmentMarineSurface=friendly;
     if (material.userData.authoredActorFinish) {
       patchAuthoredActorFinish(material, {
+        ...suit,
         ...(!friendly && material.userData.anatomicalRegions ? {woundSite: {value:woundSite}, broodWounds: {value:broodWounds}} : {}),
         actorStageLight: stageLight, actorFlash: flash, actorFlashIntensity: flashIntensity, weaponHit,
         actorReveal: reveal, actorDissolve: dissolve, actorCamouflage: camouflage,
@@ -576,7 +580,19 @@ totalEmissiveRadiance+=${friendly?'actorRimColor':'mix(actorRimColor,vec3(.55,.7
     castShade(value:number) { castShade.value=value; },
     load(value:number) { attackLoad.value = T.MathUtils.clamp(value, 0, 1); },
     lantern(color:number) { lanternColor.value.setHex(color); },
-    rig(color:number) { rigColor.value.setHex(color); },
+    rig(color:number, look:SuitLook|null=null, charge=0) {
+      rigColor.value.setHex(color);
+      if(!suit)return;
+      if(previousSuit!==look){
+        previousSuit=look;
+        if(look){
+          suit.suitLeft.value.setHex(look.left);
+          suit.suitRight.value.setHex(look.right);
+        }
+        suit.suitRanks.value.set(look?.leftCount??0,look?.rightCount??0,look?.logistics??0,0);
+      }
+      suit.suitRanks.value.w=charge;
+    },
     body(color:number) { bodyHue.value.setHex(color); },
     zones(armour:number,plate:number,flesh:number,bone:number,wet=0) { zoneLevel.value.set(armour,plate,flesh,bone);wetPick.value=wet; },
     stage(value:number) { stageLight.value=T.MathUtils.clamp(value,0,1); },

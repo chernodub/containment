@@ -1,3 +1,5 @@
+import type {BuildState} from '../../src/game/roguelike/types';
+import {deriveBuildLook} from '../../src/render/abilities/BuildLook';
 import {icon} from '../../src/ui/icons';
 import {AcidPoolMaterial} from '../../src/render/acidPool';
 import {groundIndicatorMaterial} from '../../src/render/vfx/GroundIndicatorMaterial';
@@ -22,7 +24,7 @@ type Mark = {x?:number; z?:number; aim?:number; y?:number; scale?:number; shadow
   /** Key-art plate this subject belongs to (`cine.plate`); default 'background'. */
   layer?:string};
 type Subject = Mark & (
-  {kind:'marine'; rig:RigId; weapon:WeaponId; pose?:string; frame?:number; reload?:number; ghost?:boolean;
+  {kind:'marine'; rig:RigId; build?:BuildState; charge?:number; weapon:WeaponId; pose?:string; frame?:number; reload?:number; ghost?:boolean;
     /** Key-art options: aim pitch in radians, the authored portrait clip, and seconds of idle before the still. */
     aimPitch?:number; portraitClip?:boolean; settle?:number}
   | {kind:'enemy'; family:StandardEnemyId|'queen'; elite?:boolean; champion?:'warden'|'matron'; pose?:'idle'|'walk'|'attack'|'melee'|'windup'|'spit'|'ram-load'|'charge'|'stun'|'hit'|'frozen'; frame?:number; settleFrames?:number; poseFrames?:number; injury?:{healthFraction:number;armorFraction?:number}; burning?:boolean; poisoned?:boolean; shocked?:boolean}
@@ -144,7 +146,9 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
       switch(subject.kind){
         case 'marine': {
           const actor=marine();
-          actor.setRig?.(subject.rig); actor.equip?.(subject.weapon);
+          const suit=subject.build?deriveBuildLook(subject.build).suit:null;
+          actor.setRig?.(suit?.pack??subject.rig,suit,subject.charge);
+          actor.equip?.(subject.weapon);
           if(shot.framePortrait)actor.setAimPitch?.(-.30);
           if(subject.aimPitch!==undefined)actor.setAimPitch?.(subject.aimPitch);
           actor.setMotionSeed?.(1729); actor.setMotionOptions?.(1,true);

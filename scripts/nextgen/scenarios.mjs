@@ -280,6 +280,7 @@ export const SCENARIOS=[
    for(let frame=0;frame<900&&!document.querySelector('[data-mutation]');frame++)await new Promise(requestAnimationFrame);
    const first=document.querySelector('[data-mutation]');if(!first)throw Error('Onboarding starter missing');
    first.click();
+   document.querySelector('[data-handling="a"]')?.click();
    await d.prepare();d.game.skipStory();d.step(100);d.refresh();
  }},
  {id:'low-ammo',state:'playing',room:'armory',required:['.weapon-hud[data-ammo=low]'],setup:async()=>{const d=window.__containmentDebug;await d.gotoRoom('armory');d.invulnerable(true);d.game.switchWeapon('rifle');d.setInput({fire:true,angle:0,autoAim:false});for(let i=0;i<400&&d.game.combat.snapshot.magazine>Math.ceil(d.game.combat.snapshot.magazineCapacity*.2);i++)d.step(1000/60);d.setInput({fire:false});d.abilityFixture('breacher','ready');d.refresh();}},
@@ -3158,7 +3159,7 @@ const r35rEnding = async ({outcome,kind,at='.debrief-recipe'}) => {
 };
 const r35rStart = async ({repeat}) => {
   const d=window.__containmentDebug,g=d.game;
-  g.newRun(1729,repeat==='core'?{}:{recipePin:'cold-crossing'});
+  g.newRun(1729,repeat==='core'?{openingCore:'cryo-nova'}:{recipePin:'cold-crossing'});
   if(repeat==='core')g.setRepeatCore('cryo-nova');
   d.refresh();
 };

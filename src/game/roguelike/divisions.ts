@@ -355,8 +355,8 @@ export const SINGULAR_CORES = 2;
 export const resonant = (build: BuildState, division: DivisionId): boolean => divisionCount(build, division) >= RESONANCE_THRESHOLD;
 
 /**
- * One Division for consumers that can only show a single identity (marine armour accent, backpack,
- * portrait). Abilities weigh 2, the weapon Core 1; ties go to the later slot (overdrive first).
+ * Single kit identity for ability feedback and portraits. Abilities weigh 2, the weapon Core 1.
+ * Ties go to the later slot (overdrive first). Suit colours follow the full build instead.
  */
 export function dominantDivision(build: BuildState): CoreDivisionId | null {
   const kit = kitOf(build);

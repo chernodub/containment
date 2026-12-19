@@ -446,6 +446,12 @@ export function createScreens(context: ScreenContext) {
       playUiCue(audio,'back');
       if(!hasAudioDirector(audio as object)) audio.pauseAll(); syncScreen(true);
     });
+    root.querySelectorAll<HTMLButtonElement>('[data-starter]').forEach(button=>button.addEventListener('click',()=>{
+      if(pendingHandling||button.ariaPressed==='true'||!game.browseStarters(button.dataset.starter!))return;
+      playUiCue(audio,'tab');
+      syncScreen(true);
+      root.querySelector<HTMLElement>('[data-starter][aria-pressed=true]')?.focus({preventScroll:true});
+    }));
     listen('reroll',()=>{const index=[...root.querySelectorAll('[data-mutation]')].indexOf(document.activeElement!);
       if(!pendingHandling&&game.reroll()) {
         playUiCue(audio,'reroll');syncScreen(true);revealDraft();
@@ -561,7 +567,7 @@ export function createScreens(context: ScreenContext) {
     const key=JSON.stringify([status,phase,headquarters.open,game.node.id,setup.open,infinite?.level,infinite?.elites,difficultyOpen,pendingDifficulty,selectedDifficulty,game.difficulty,settingsOpen,creditsOpen,controlsOpen,pauseTab,selectedRoute,continuation,
       game.checkpointStatus,game.checkpointWarning,game.checkpointNote,context.graphicsLost(),recoveryPending,graphicsBlocked?context.recovering():false,
       blocked?game.storyStatus:null,status==='menu'?game.canContinue:null,
-      blocked?game.combat.snapshot.credits:0,status==='reward'?game.combat.snapshot:null,blocked?run.draftRoll:0,run.handlingDraftFromRoll,run.supportDraftFromRoll,run.moduleDraftFromRoll,run.bonusDraft,blocked?run.recipePin:null,
+      blocked?game.combat.snapshot.credits:0,status==='reward'?game.combat.snapshot:null,blocked?run.draftRoll:0,run.starterGroup,run.handlingDraftFromRoll,run.supportDraftFromRoll,run.moduleDraftFromRoll,run.bonusDraft,blocked?run.recipePin:null,
       blocked?game.expedition.build.mutations:[],status==='reward'?game.expedition.build.handlingVariants:null,status==='paused'?game.expedition.build:null,
       status==='complete'||status==='dead'?getRunStats(game):null]);
     if(!force&&key===screenKey) return;
@@ -813,7 +819,7 @@ export function createScreens(context: ScreenContext) {
     if(status==='reward'&&salvage&&(shortcut==='1'||event.key==='Enter'&&!target?.closest('button, a, summary'))) {
       event.preventDefault();salvage.click();return;
     }
-    if(status==='reward'&&/^[1-3]$/.test(shortcut)) {
+    if(status==='reward'&&/^[1-4]$/.test(shortcut)) {
       const choice=root.querySelectorAll<HTMLButtonElement>('[data-mutation]')[Number(shortcut)-1];
       if(choice) {event.preventDefault();choice.click();}
     } else if(status==='reward'&&shortcut==='r') {
