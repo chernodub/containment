@@ -45,7 +45,9 @@ export const safetyInterlockStation:MapBuilder=plan=>{
   const x=(r.x+r.width/2)/U,w=r.width/U;
   bases.push([x,0,(r.y+r.height/2)/U,w,.38,r.height/U]);
   if(r!==recorder&&r.height>26){
-   masses.push([x,.35,(r.y+25+r.height)/2/U,w-.07,.8,(r.height-27)/U]);
+   // Recess the upper wall 26 units from its north edge, one from the south.
+   const near=r.y+r.height-1,far=r.y+26;
+   masses.push([x,.35,(near+far)/2/U,w-.07,.8,(near-far)/U]);
   }
  }
  block(root,steel,bases,'cutaway');
@@ -53,15 +55,20 @@ export const safetyInterlockStation:MapBuilder=plan=>{
 
  // Side elevation of the press. The web feeds left over the receiving ledge.
  block(root,dark,[
-  [853/U,.34,654/U,168/U,.82,62/U],
-  [902/U,1.12,654/U,64/U,.48,54/U],
-  [827/U,1.12,654/U,88/U,.22,52/U],
+  [832/U,.34,654/U,132/U,.82,62/U],
+  [869/U,1.12,654/U,53/U,.48,54/U],
+  [809/U,1.12,654/U,72/U,.22,52/U],
  ],'press');
- const drum=new T.Mesh(new T.CylinderGeometry(.76,.76,1.6,20).rotateX(Math.PI/2),clay(0x1b2025));
- drum.position.set(902/U,1.69,654/U);
+ const drum=new T.Mesh(new T.CylinderGeometry(.68,.68,1.6,20).rotateX(Math.PI/2),clay(0x1b2025));
+ drum.position.set(869/U,1.69,654/U);
  drum.castShadow=drum.receiveShadow=true;
  root.add(drum);
- block(root,clay(0xffe6af,.24),[[834/U,1.31,654/U,96/U,.08,36/U]],'web');
+ block(root,clay(0xffe6af,.24),[[812/U,1.31,654/U,72/U,.08,36/U]],'web');
+ // Reserve both impression locations for title and HUD clearance checks.
+ block(root,dark,[
+  [795/U,1.37,654/U,.32,.045,.30],
+  [826/U,1.37,654/U,.42,.045,.26],
+ ],'impressions');
 
  const x=lockX,{y}=plan.exit;
  for(const sign of [-1,1]){
