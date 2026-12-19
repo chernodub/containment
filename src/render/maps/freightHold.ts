@@ -43,7 +43,9 @@ export const freightHold:MapBuilder=plan=>{
   ],
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
    if(eye){
-    const pan=reducedMotion?0:.22*Math.sin(time*.66);
+    // The rack is at the western end of the hold. Sweep east from the
+    // bearing aimed at the sorted load, towards the approaching marine.
+    const pan=reducedMotion?0:.1*(1-Math.cos(time*.66));
     if(eye.rotation.y!==pan){
      eye.rotation.y=pan;
      // Static room transforms are frozen. Only the swivel needs a refresh.
