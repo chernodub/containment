@@ -3,23 +3,23 @@ import {defineMap} from './contract';
 /** Let the pack commit to the crane street, then cut west through the open load. */
 export const FREIGHT_HOLD=defineMap({
  id:'freight-hold',
- width:1344,height:992,
+ width:1344,height:1016,
  boundary:[
   [32,364],[128,364],[128,160],[176,112],[176,40],
   [1152,40],[1296,184],
-  [1296,784],[1160,920],[982,920],[982,960],[746,960],
-  [746,920],[344,920],[128,704],[128,588],[32,588],
+  [1296,812],[1160,948],[982,948],[982,988],[746,988],
+  [746,948],[718,920],[344,920],[128,704],[128,588],[32,588],
  ],
  // The transport cradle, two ends of the same cut load and a transverse sealed load.
  cover:[
-  [816,494,256,212],
+  [816,536,256,212],
   [448,244,152,152],[448,556,152,158],
   [894,214,220,82],
  ],
  solids:[
   [176,40,198,72], // The high stack backs onto the hull.
  ],
- spawn:{x:832,y:828},
+ spawn:{x:808,y:783},
  exit:{x:80,y:476,side:'west'},
  arena:{x:288,y:476},
  hatches:[
