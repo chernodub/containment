@@ -17,7 +17,7 @@ const lenses:Record<string,readonly [number,number,number]>={
 };
 
 export function fixtureMount(id:string,arena:{x:number;y:number},radius:number){
-  return {x:arena.x-(id==='crew-checkpoint'?radius*.82:0),z:arena.y-radius*arenaAperture(id)[1]};
+  return {x:arena.x,z:arena.y-radius*arenaAperture(id)[1]};
 }
 
 export function arenaKeySource(id:string){

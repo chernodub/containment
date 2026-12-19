@@ -16,7 +16,7 @@ export type DeckArchitectureProof = {
 export function addKitDeckArchitecture(t:RoomTemplate,id:string,reservations:readonly Reservation[],p:FloorPainter):DeckArchitectureProof {
   const proof:DeckArchitectureProof={idea:'Equipment access covers with narrow wall feeds',bays:0,connections:0,triangles:0,baseArea:0,maxHeight:0,anchors:[]};
   if(Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,id))return proof;
-  if(!['crew-checkpoint','transmission-chamber'].includes(id))return proof;
+  if(id!=='transmission-chamber')return proof;
   const quad=(x:number,z:number,w:number,d:number,color:number,kind:string,y=.024)=>{
     if(proof.triangles>=800||!p.quad(x,z,w,d,0,color,kind,y))return false;
     proof.triangles+=2;proof.maxHeight=Math.max(proof.maxHeight,y*.75);return true;

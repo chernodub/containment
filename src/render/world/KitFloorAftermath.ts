@@ -36,11 +36,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
  if(Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,id)){
   let admitted=0;
   const stroke=(ax:number,az:number,bx:number,bz:number,width:number,color:number,kind:string)=>{if(p.segment(ax,az,bx,bz,width,color,kind,.023))admitted++;};
-  if(id==='crew-checkpoint'){
-   for(const y of [288,592])stroke(272/32,y/32,464/32,y/32,.075,0x8c907d,'inspection-booth-threshold');
-   for(const y of [344,408,472,536])stroke(476/32,y/32,492/32,y/32,.055,0x899889,'scanner-alignment-ticks');
-   return {idea:'Inspection booth thresholds and scanner alignment',site:[450/32,440/32],admitted};
-  }
   if(id==='relay-racks'){
    for(const r of reservations){const end=(r.y+r.height)/32+.12,x=(r.x+r.width/2)/32;
     stroke(r.x/32,end,(r.x+r.width)/32,end,.07,0x68797b,'rack-service-threshold');

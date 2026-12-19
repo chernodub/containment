@@ -10,7 +10,6 @@ import {manualControlBlockout,manualControlArchitecture} from './ManualControlBl
 import {shieldingGateBlockout} from './ShieldingGateBlockout';
 import {infestedWorkshop} from './InfestedWorkshop';
 import {infestedWorkshopArchitecture} from './InfestedWorkshopArchitecture';
-import {crewCheckpointBlockout} from './CrewCheckpointBlockout';
 import {cabinetFace,pressureCylinderDetail,serviceCartridge} from './world/EquipmentDetail';
 import {industrialBoxGeometry,industrialCylinderGeometry,industrialCrate,industrialCabinet} from './world/IndustrialFormKit';
 import {addBroodCell,addWallRoots,GROWTH_MAT} from './world/OrganicGrowth';
@@ -32,7 +31,6 @@ export function environmentObstacle(environment:ShipEnvironment,footprint:Footpr
  if(environment==='reactor'&&templateId==='manual-control-chamber')return manualControlBlockout(footprint,index);
  if(environment==='containment'&&templateId==='shielding-gate')return shieldingGateBlockout(footprint,index);
  if(environment==='infested'&&templateId==='infested-workshop')return infestedWorkshop(footprint,index);
- if(environment==='security'&&templateId==='crew-checkpoint')return crewCheckpointBlockout(footprint,index);
  const root=new T.Group();root.name=`${environment}-obstacle-${index}`;
  const long=Math.max(footprint.width,footprint.height),short=Math.min(footprint.width,footprint.height);
  const columns=environment==='reactor'?1:Math.min(4,Math.max(1,Math.floor(short/2)));

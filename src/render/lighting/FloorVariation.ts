@@ -104,8 +104,6 @@ export function applyFloorVariation(material: T.MeshStandardMaterial, environmen
           vec2 inspection=fract(roomFloorP/vec2(2.9,1.25));
           vec2 edge=min(inspection,1.0-inspection)*vec2(2.9,1.25);
           deckJoint=roomFloorLine(min(edge.x,edge.y),.023);
-          float stop=roomFloorLine(abs(mod(roomFloorP.y,5.0)-.25),.22);
-          // Inspection stop paint belongs to actual checkpoint hardware.
         }else if(construction<3.5){
           float freightRow=floor(roomFloorP.y/2.3);
           vec2 freight=fract(vec2(roomFloorP.x/6.4+mod(freightRow,2.0)*.14,roomFloorP.y/2.3));

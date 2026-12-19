@@ -127,17 +127,6 @@ export function addBakedRoomPracticals(root:Group,room:RoomTemplate,world:Group)
     lamps.push({x:(x+inward*.78)*32,y:(y-.23)*32,z:z*32,color,reach:3.8,gain:.84});
   }
   const placements=(root.userData.placements??[]) as readonly KitPlacement[];
-  for(const {asset,bounds:[min,max]} of placements){
-    if(!asset.startsWith('scanner-portal-'))continue;
-    const x=(min[0]+max[0])*16,z=(min[2]+max[2])*16;
-    const y=max[1]*32,color=0x82a8a0;
-    // The rebuilt lintel runs north-south. Seat the two diffusers on
-    // its cap at the same stations as the existing reader indicators.
-    for(const offset of [-57,57]){
-      pieces.box(x-4,y+.35,z+offset,25,.8,2.8,color,Math.PI/2);
-    }
-    lamps.push({x:x-14,y:y-7.5,z,color,reach:3.7,gain:.32});
-  }
   const mount=(point:Point,height:number,length:number,yaw:number,color:number,reach:number,gain:number)=>
     strip(point.x,height,point.y,length,yaw,color,reach,gain);
   switch(room.id){
