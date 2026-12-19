@@ -60,7 +60,7 @@ export const breachedLoadingBay:MapBuilder=plan=>{
   box(iron,x,z,-3,r.width,r.height,15);
   if(r===clamp){
    for(const s of [-1,1])box(warm,x+s*42,z+10,10,32,54,27);
-   box(edge,x,z+8,10,68,31,18);
+   box(edge,x,z+8,8,68,31,20);
   }else{
    box(edge,x,z+9,10,r.width-12,r.height-30,23);
    box(cold,x-50,z+20,29,60,55,26);
