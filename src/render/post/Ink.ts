@@ -74,6 +74,48 @@ void majorCrease(vec2 q, float depth, vec3 p, vec3 normal, vec2 encodedNormal, f
  crease=max(crease,major*strength);
 }
 
+// On the default bold pass, depth differences below 2 cm cannot contribute
+// an edge. Probe four depths at a time and defer the four diagonal identity
+// reads and plane reconstructions until their group could actually draw ink.
+bool inkDepthStep(vec4 samples, float centerZ) {
+ vec4 ndc=samples*2.-1.;
+ vec4 z=(projectionInverse[2].z*ndc+projectionInverse[3].z) /
+        (projectionInverse[2].w*ndc+projectionInverse[3].w);
+ return any(greaterThan(abs(z-centerZ),vec4(.0199)));
+}
+
+float boldStep(vec2 q,float d,vec3 p,vec3 n,vec4 neighbor) {
+ uint kind=uint(neighbor.w*255.+.5)&7u;
+ if(kind==7u||(kind!=0u&&neighbor.z==0.))return 0.;
+ vec3 delta=viewPosition(q,d)-p;
+ return smoothstep(.02,.065,abs(delta.z))*smoothstep(.006,.018,abs(dot(delta,n)));
+}
+
+// For an undistorted texel and 1.1 px stroke, the nearest samples are
+// exactly the adjacent texels. Reconstruct the authored subpixel positions
+// for the edge and the one-pixel positions for the worn bevel separately.
+void boldArchitecture(vec2 uv,vec3 p,vec4 center,out float edge,out float crease) {
+ vec4 a=vec4(textureLodOffset(tDepth,uv,0.,ivec2(1,0)).x,textureLodOffset(tDepth,uv,0.,ivec2(0,1)).x,
+             textureLodOffset(tDepth,uv,0.,ivec2(-1,0)).x,textureLodOffset(tDepth,uv,0.,ivec2(0,-1)).x);
+ vec4 b=vec4(textureLodOffset(tDepth,uv,0.,ivec2(1,1)).x,textureLodOffset(tDepth,uv,0.,ivec2(-1,1)).x,
+             textureLodOffset(tDepth,uv,0.,ivec2(-1,-1)).x,textureLodOffset(tDepth,uv,0.,ivec2(1,-1)).x);
+ vec3 n=inkNormal(center.xy);
+ edge=crease=0.;
+ bool useAxis=inkDepthStep(a,p.z);
+ ${[[1,0],[0,1],[-1,0],[0,-1]].map(([i,j],k)=>`{
+   vec4 hit=textureLodOffset(tGeometry,uv,0.,ivec2(${i},${j}));
+   vec2 axis=vec2(${i}.,${j}.)*inkPixel;
+   if(useAxis)edge=max(edge,boldStep(uv+axis*inkStyle.y,a[${k}],p,n,hit));
+   if(hit.xy!=center.xy && abs(hit.z*255.-center.z)<.5 && abs(hit.w*255.-2.)<.5)
+     majorCrease(uv+axis,a[${k}],p,n,hit.xy,1.,crease);
+ }`).join('\n')}
+ if(inkDepthStep(b,p.z)){
+   vec2 diag=inkPixel*(inkStyle.y*.7071067812);
+   ${[[1,1],[-1,1],[-1,-1],[1,-1]].map(([i,j],k)=>`
+   edge=max(edge,boldStep(uv+diag*vec2(${i}.,${j}.),b[${k}],p,n,textureLodOffset(tGeometry,uv,0.,ivec2(${i},${j}))));`).join('\n')}
+ }
+}
+
 void architectureInk(vec2 uv, vec3 p, vec4 center, float mode, float strength, out float edge, out float crease) {
  center.w=2.;
  edge=crease=0.;
@@ -141,7 +183,13 @@ float inkCoverage(vec2 uv, float depth, vec4 center) {
   if(actor)actorInk(uv,ids,edge,crease);
   // The default bold pass uses only graphic depth and major creases.
   // Give the compiler constants for all eight taps without another program.
-  else if(inkMode==2. && inkStrength==1.)architectureInk(uv,p,center,2.,1.,edge,crease);
+  else if(inkMode==2. && inkStrength==1.){
+   vec2 margin=min(uv,1.-uv);
+   if(inkStyle.y==1.1 && all(greaterThan(margin,inkPixel*2.15)) &&
+      all(lessThan(abs(fract(uv/inkPixel)-.5),vec2(.125))))
+     boldArchitecture(uv,p,center,edge,crease);
+   else architectureInk(uv,p,center,2.,1.,edge,crease);
+  }
   else architectureInk(uv,p,center,inkMode,inkStrength,edge,crease);
  }
  // Take the derivative across the entire quad. Returning earlier leaves
