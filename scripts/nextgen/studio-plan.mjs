@@ -228,7 +228,7 @@ const roomStages={
   'passenger-vault':{at:[560,1060],span:4.5,focus:[0,.60,-.15]},
   'residential-gallery':{at:[420,760],span:4.6,focus:[0,.55,-.20],subject:{z:.45}},
   'communal-atrium':{at:[680,768],span:5.1,focus:[0,.85,-.75],subject:{x:-1.35,z:.65}},
-  'crew-checkpoint':{at:[580,440],span:4.3,focus:[0,.62,-.10],subject:{x:-.60,z:.15},cameraDirection:[.18,.78,.86]},
+  'crew-checkpoint':{at:[847,555],span:5.2,focus:[0,.28,-.16],cameraDirection:[.78,1.05,.94]},
   armory:{at:[595,455],span:5.6,focus:[.25,.85,-.20],subject:{x:1.35,z:1.65},cameraDirection:[.20,.78,.88]},
   'freight-hold':{at:[545,560],span:4.5,focus:[0,.55,-.30]},
   'breached-loading-bay':{at:[555,575],span:5.2,focus:[0,.78,-.55]},
