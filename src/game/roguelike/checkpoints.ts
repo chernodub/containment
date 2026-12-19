@@ -318,6 +318,10 @@ function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
   if(run.followUps&&signal?.stationEdition&&signal.stationEdition<8)return false;
   if(tally&&Object.hasOwn(tally,'return-pad')&&!stationCards.includes('return-pad'))return false;
   if(tally&&STATION_LINKS.some(link=>stationCards.includes(link.id)!==Object.hasOwn(tally,link.id)))return false;
+  if(run.starterGroup && run.pendingChoice){
+    const held=expeditionRewardOffers({run,build,resources}).find(card=>card.key===run.pendingChoice);
+    if(!held||!isNewHandling(held,build))return false;
+  }
   if(run.pendingChoice && (signal?.stationEdition || isStationCardId(run.pendingChoice)) && run.pendingChoice!=='claim'){
     const offers=expeditionRewardOffers({run,build,resources,heldSpread:value.heldSpread as HeldSpread|undefined,
       ...(signal?.wagerRule===1?{wager:{depth:signal.depth,catalog}}:{})});
@@ -434,7 +438,7 @@ function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
   }
   // A liaison steers a drafted kit only: it never rides a preset rig or the legacy rig choice.
   if (value.run.liaison !== undefined && (value.build.rig !== undefined || value.run.phase === 'rig-select')) return false;
-  if ((value.run.openingCore !== undefined || value.run.launch !== undefined) && value.build.rig !== undefined) return false;
+  if ((value.run.openingCore !== undefined || value.run.launch !== undefined || value.run.starterGroup !== undefined) && value.build.rig !== undefined) return false;
   if (run.launch) {
     // At this point no combat or service stop can have changed the issue.
     // A Relay advance can already have paid for the first reroll.

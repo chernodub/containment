@@ -1,3 +1,4 @@
+import type {SuitLook} from './abilities/BuildLook';
 import type { AbilitiesSnapshot, AbilityElement } from '../game/abilities/contract';
 import {applySurfacePolygonOffset} from './world/surfaceDepthLayers';
 import {BroodDamage} from './damage/BroodDamage';
@@ -80,7 +81,7 @@ export type ActorModel={
  corpseEffectReady?:(seconds:number)=>boolean;
  poseDeath?:(cue:import('./DeathRagdolls').DeathCue,progress:number)=>number;
  setAttackState?:(phase:EnemyAttackPhase,progress:number,lockedAngle:number,shape?:EnemyStrikeShape|null)=>void;
- setCrowdRim?:(strength:number)=>void;setRig?:(rig:string|null)=>void;prepareRigVariants?:()=>()=>void;setAimPitch?:(radians:number)=>void;setStageLight?:(strength:number)=>void;setThreat?:(windupMs:number,pendingAttack:'spit'|'charge'|null,champion?:string,alpha?:number)=>void;equip?:(id:WeaponId,form?:Form)=>void;muzzleWorld?:(target:T.Vector3)=>T.Vector3;
+ setCrowdRim?:(strength:number)=>void;setRig?:(rig:string|null,suit?:SuitLook|null,charge?:number)=>void;prepareRigVariants?:()=>()=>void;setAimPitch?:(radians:number)=>void;setStageLight?:(strength:number)=>void;setThreat?:(windupMs:number,pendingAttack:'spit'|'charge'|null,champion?:string,alpha?:number)=>void;equip?:(id:WeaponId,form?:Form)=>void;muzzleWorld?:(target:T.Vector3)=>T.Vector3;
  reset?:()=>void;prepare?:()=>void;setAffliction?:(status:AfflictionStatus)=>void;freeze?:()=>void;attack?:()=>void;hit?:(strength?:number,direction?:number,heavy?:boolean,weapon?:WeaponId,blow?:Readonly<Blow>)=>void;
  /** Secondary body motion: thrown limbs, landings and blows that connect. */
  readonly springs?:HitSprings;connectBlow?:()=>void;setMotionOptions?:(strength:number,reducedMotion:boolean)=>void;setMotionSeed?:(seed:number)=>void;setAction?:(id:string,progress:number)=>void;setDead?:(dead:boolean)=>void;motionEvent?:(event:GameEffect)=>void;setExposed?:(exposed:boolean)=>void;stop?:()=>void;
@@ -601,7 +602,11 @@ export function marine():ActorModel & {resetMotion():void}{
   motion.reset();
   authored.reset();
  };
- return{root:r.root,body:r.body,limbs:[],height:r.height,weapon,equip(id,form){requested=id;requestedForm=form;if(!motion.authored)equip(id);},syncWeaponPose,setCrowdRim:surface.reveal,prepareRigVariants:identity.prepareRigVariants,posePortrait(){equip(requested);authoredPlayer.clearUpper();authoredPlayer.snapNext();authoredPlayer.sample('m10-portrait-'+current.id,0,0);aimWeapon();syncWeaponPose();},setColliderDebug:colliderDebug(r.root,.5),setAimPitch(radians){aimPitch=T.MathUtils.clamp(radians,-.6,.6);},setRig(rig){motion.rig=rig;identity.setRig(rig);surface.rig(rig==='pyro'?0xffa036:rigAccent(rig));},setFlashIntensity:surface.setFlashIntensity,stop:r.stop,muzzleWorld(target){return current.muzzle.getWorldPosition(target);},
+ return{root:r.root,body:r.body,limbs:[],height:r.height,weapon,equip(id,form){requested=id;requestedForm=form;if(!motion.authored)equip(id);},syncWeaponPose,setCrowdRim:surface.reveal,prepareRigVariants:identity.prepareRigVariants,posePortrait(){equip(requested);authoredPlayer.clearUpper();authoredPlayer.snapNext();authoredPlayer.sample('m10-portrait-'+current.id,0,0);aimWeapon();syncWeaponPose();},setColliderDebug:colliderDebug(r.root,.5),setAimPitch(radians){aimPitch=T.MathUtils.clamp(radians,-.6,.6);},setRig(rig,suit,charge){
+    motion.rig=rig;
+    identity.setRig(rig);
+    surface.rig(rig==='pyro'?0xffa036:rigAccent(rig),suit,charge);
+  },setFlashIntensity:surface.setFlashIntensity,stop:r.stop,muzzleWorld(target){return current.muzzle.getWorldPosition(target);},
   setMotionOptions(strength,reduced){motion.setOptions(strength,reduced);authored.setOptions(strength,reduced);},setAction:motion.setAction.bind(motion),poseDeath(cue,progress){const handoff=authored.death(cue,progress);if(handoff&&!aimConstrained)syncWeaponPose();return handoff;},springs:motion.springs,hit(strength=1,direction=0,heavy,_weapon,blow){motion.hit(strength,direction,heavy,blow);authored.hit(strength,direction);},setDead(dead){aimConstrained=!dead;motion.setDead(dead);},motionEvent:actionMotion.event.bind(actionMotion),resetMotion,
  reset(){resetMotion();r.reset();r.body.position.set(0,soleY,0);if(motion.authored)r.mixer.stopAllAction();equip(requested);pose?.play();if(pose)pose.paused=true;r.mixer.update(0);},
  animate(time,moving,aim,recoil=0,reload=0,velocity,slots){r.root.rotation.y=Math.PI/2-aim;

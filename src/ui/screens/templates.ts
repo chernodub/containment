@@ -1,3 +1,4 @@
+import {starterGroups} from '../../game/roguelike/launch';
 import {isWeaponCard, WEAPON_BOONS} from '../../game/roguelike/weaponCards';
 import {isLegend} from '../../game/roguelike/legends';
 import {ARSENAL,evolutions,FORMS,FUSIONS,REACTIONS} from '../../game/roguelike/evolutions';
@@ -6,7 +7,7 @@ import {pauseAssists, pauseFrame, pauseMission, type PauseTab} from './pause';
 import {getInfinite, isInfiniteGame} from '../gameAdapter';
 import { createBuild } from '../../game/roguelike/builds';
 import {stationMove} from '../stations/gunnery';
-import type {BuildState} from '../../game/roguelike/types';
+import type {BuildState,RunState} from '../../game/roguelike/types';
 import { isPayableStationCard, issuingEdition, isStationId, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, RETURN_ROUND_MOVES, stationForLink, stationLinks, linkPartner, stationSource, stationCard, type StationLinkId, type StationEdition, type FollowUpStage } from '../../game/roguelike/stations';
 import { ownsCore, stationSignalText, stationStock, stationLinkChecklist } from '../../game/roguelike/divisions';
 import {formatDamage} from '../../game/formatDamage';
@@ -168,13 +169,15 @@ type PartTrade = NonNullable<ReturnType<typeof partTrade>>;
 /** Outgoing and incoming actions side by side. The card names both halves; the banner's sentence already has. */
 const tradeSides=(trade:PartTrade,named:boolean,id='')=>`<span class="trade-sides"${id?` id="${id}"`:''}><span data-trade="out"><b>${escapeHtml(named?`Out: ${trade.out} (${trade.key})`:'You give up')}</b> ${escapeHtml(trade.action)}</span><span data-trade="in"><b>${escapeHtml(named?`In: ${trade.in}`:'You get')}</b> ${escapeHtml(trade.incoming)}</span></span>`;
 /** A carried Core Repeat leads every Cache, signal screen and the loadout until a Cache that shows the Core is resolved. */
-function repeatCorePanel(core:AbilityId,build:BuildState,spread:readonly DraftOffer[],signals:readonly RewardSourceId[],starting:boolean):string{
+function repeatCorePanel(core:AbilityId,build:BuildState,spread:readonly DraftOffer[],signals:readonly RewardSourceId[],run:RunState):string{
+  const starting=run.phase==='starting-boon';
   const ability=ABILITY_CATALOG[core],division=ability.rig as CoreDivisionId,short=DIVISIONS[division].short;
   const index=spread.findIndex(offer=>offer.key===abilityKey(core)),signal=signals.indexOf(division);
   const equipped=kitOf(build).tactical;
   // The dealer withholds a swap that would switch off a held card, so say that instead of promising a Cache.
   const blocked=equipped&&equipped!==core?swapBreaks(build,{...build,kit:{...kitOf(build),tactical:core}}):[];
   const where=index>=0?`Take ${escapeHtml(ability.name)} from this Cache. <kbd>${index+1}</kbd> Passing it up ends this Repeat.`
+    :run.starterGroup?`Open Tactical to take ${escapeHtml(ability.name)}. Choosing another perk ends this Repeat.`
     :equipped===core?'Yours after this pick.'
     :escapeHtml(blocked.length?`Your build cannot swap it in: ${blocked.map(id=>stationCard(id)?.definition.name??MUTATION_CATALOG[id as MutationId].name).join(', ')} needs ${ABILITY_CATALOG[equipped!].name}.`
       :signal>=0?`The next ${short} Cache may offer it.`
@@ -205,7 +208,7 @@ function repeatNext(game:DepthGame,goal:StationLinkId,build:BuildState,depth:num
 const availableCaches=(game:DepthGame,depth:number)=>isInfiniteGame(game)?Infinity:1+laterCacheRooms(game.expedition.run,depth);
 function recipePursuit(game:DepthGame,build:BuildState,depth:number,offered?:(id:StationLinkId)=>string,spread:readonly DraftOffer[]=[],step?:NextStep,signals:readonly RewardSourceId[]=[]){
   if(game.expedition.run.version!==3)return '';
-  if(game.repeatCore)return repeatCorePanel(game.repeatCore,build,spread,signals,game.expedition.run.phase==='starting-boon');
+  if(game.repeatCore)return repeatCorePanel(game.repeatCore,build,spread,signals,game.expedition.run);
   const pin=game.expedition.run.recipePin;
   // A carried Repeat keeps the panel on its recipe, even when another recipe is closer or has a follow-up.
   const repeated=game.repeatRecipe;
@@ -407,7 +410,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
   // An older version could reserve or issue a card that never fires. Say so where something else can be chosen.
   const reserved=isStationId(source)&&run.signal?.stationKey&&!isPayableStationCard(run.signal.stationKey,issuingEdition(run.signal.stationEdition))?stationCard(run.signal.stationKey)?.definition.name:undefined;
   const held=dormantCards(build);
-  const noReroll=run.version===1||exhausted||credits<cost;
+  const noReroll=!!run.starterGroup||run.version===1||exhausted||credits<cost;
   const owed=!held.length?'':game.rerollOwed?'Your free rerolls are full, so one more is added when you use one.'
     :!run.rerollTokens?'':!noReroll&&offers.length?'You have a free reroll to use here.':'This Cache cannot be rerolled, so your free reroll carries to another Cache.';
   const dormant=reserved?`${reserved} cannot fire in this version. This Cache offers another card in its place.`
@@ -493,7 +496,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     const changes=swap?.resonance.length?`<span>${escapeHtml(swap.resonance.join(' · '))}</span>`:'';
     const sentence=handling?HANDLING[handling].choose:m.summary, face=handling?chooseFaceLine(handling,sentence):cardFaceLine(m.faceKey,sentence);
     const pinned=!repeated&&!!run.recipePin&&offer.station===run.recipePin;
-    const liaison=starting&&run.liaison===offer.division;
+    const liaison=starting&&!!run.liaison&&offer.ability===RIG_CATALOG[run.liaison].abilities.tactical;
     const tier=legendary?3:capstone||m.fixed?0:offer.tier, frame=legendary?'legendary':capstone?offer.class:m.fixed?'fixed':'ordinary';
     const badges=[
       swap?`<span class="cf-badge cf-swap" data-badge="swap" role="img" aria-label="${escapeHtml(`Replaces your ${swap.name} (${swap.keyCap})`)}" title="${escapeHtml(`Replaces your ${swap.name} (${swap.keyCap})`)}"><span class="cf-glyph" data-side="out">${keyIcon(offer.replaces!)}</span>${CARD_ICONS.arrow}<span class="cf-glyph" data-side="in">${icon(m.icon)}</span></span>`:'',
@@ -518,7 +521,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
       +`${offerLabel?`<span class="cf-note" data-note="offer">${escapeHtml(offerLabel)}</span>`:''}`
       +`${repeated?`<span class="cf-note" data-note="repeat">${escapeHtml(repeated.label)}</span>`:pinned?'<span class="cf-note" data-note="pin">Pinned recipe</span>':''}`
       +`${fresh?'<span class="cf-note" data-note="new">New in your field record</span>':''}`
-      +`${starting&&run.liaison===offer.division?'<span data-hint="liaison" class="cf-note">Liaison: always offered</span>':''}`
+      +`${liaison?'<span data-hint="liaison" class="cf-note">Liaison: always offered</span>':''}`
       +`${handling?handlingDetails(handling,'a',{tier:offer.tier,level:1})+handlingDetails(handling,'b',{tier:offer.tier,level:1}):`<p>${escapeHtml(m.description)}</p>`}`
       +`${moduleLine?`<span class="division-module-choice">${escapeHtml(moduleLine)}</span>`:''}`
       +`${trade?tradeSides(trade,true):''}`
@@ -555,14 +558,20 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
   const sector=`Sector ${serial(game.node.depth+1)}`;
   const location=infinite?(starting?'Infinite':`Infinite · Level ${infinite.level}`):sector;
   const support=run.launch?` &nbsp; / &nbsp; Berth 13 · ${run.launch==='advance'&&!credits?'Advance spent':launchName(run.launch)}`:'';
+  const groups=run.starterGroup?`<div class="starter-groups" role="group" aria-label="Starting perks">${starterGroups(run.launch).map(id=>{
+    const active=run.starterGroup===id;
+    const label=id==='suggested'?'Suggested':id==='recovery'?'Recovery':id==='utility'?'Utility':SLOT_NAMES[id];
+    return `<button type="button" id="starter-${id}" data-starter="${id}" aria-pressed="${active}" tabindex="${active?0:-1}">${label}</button>`;
+  }).join('')}</div>`:'';
   const context=run.bonusDraft?'Bonus pick':`${location}${offers.length?' &nbsp; / &nbsp; Choose one':''}${support}`;
   return `<section class="panel choice-panel draft-panel cf-cache screen-enter" data-draft-id="${run.seed}-${game.node.id}-${run.draftRoll??0}-${Number(!!run.bonusDraft)}" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}"><div class="screen-heading"><div><span class="eyebrow">${context}</span><h2>${sourceName}</h2></div>${creditBalance(credits)}</div>
+    ${groups}
     <div class="choice-grid">${offers.map(card).join('')}</div>
     <div class="cache-sheet" data-cache-sheet>${sheet}</div>
     ${!offers.length?`<div class="reward-footer"><div><h3>Cache empty</h3><p>Every upgrade from this source is installed. Salvage value: 60 CR</p></div><button id="claim" class="primary">Take salvage</button></div>`:`
     <div class="reward-footer cf-footer"><button id="cache-details" class="cf-btn" data-cache-details type="button" aria-label="Details" title="Details">${CARD_ICONS.details}<span data-details-label>Details</span><kbd>I</kbd></button>
       ${offers.length>1?`<span class="compare-cards"><button type="button" class="cf-btn" data-compare="-1" aria-label="Previous card">${CARD_ICONS.back}</button><span aria-live="polite" data-card-index></span><button type="button" class="cf-btn" data-compare="1" aria-label="Next card">${CARD_ICONS.arrow}</button></span>`:''}
-      <span class="cf-spacer"></span><button type="button" class="primary" data-take-reviewed hidden></button>${salvage?`<button id="salvage" class="cf-btn" data-salvage type="button" aria-label="Skip: take no card, gain ${salvage} credits" title="Skip: take no card, +${salvage} CR">${CARD_ICONS.skip}Skip <b>+${salvage} CR</b><kbd>X</kbd></button>`:''}<button id="reroll" class="cf-btn" type="button" ${noReroll?'disabled':''} aria-label="${exhausted?'No rerolls left':`Reroll, ${cost} credits`}" title="${exhausted?'No rerolls left':`Reroll · ${cost} CR`}">${CARD_ICONS.reroll}Reroll ${exhausted?'':`<b>${cost} CR</b>`}<kbd>R</kbd></button></div>`}</section>`;
+      <span class="cf-spacer"></span><button type="button" class="primary" data-take-reviewed hidden></button>${salvage?`<button id="salvage" class="cf-btn" data-salvage type="button" aria-label="Skip: take no card, gain ${salvage} credits" title="Skip: take no card, +${salvage} CR">${CARD_ICONS.skip}Skip <b>+${salvage} CR</b><kbd>X</kbd></button>`:''}${groups?'<span class="starter-guide">Browse perks <kbd>←</kbd><kbd>→</kbd> &nbsp; Pick <kbd>1–'+offers.length+'</kbd></span>':''}<button id="reroll" class="cf-btn" type="button" ${groups?'hidden':''} ${noReroll?'disabled':''} aria-label="${exhausted?'No rerolls left':`Reroll, ${cost} credits`}" title="${exhausted?'No rerolls left':`Reroll · ${cost} CR`}">${CARD_ICONS.reroll}Reroll ${exhausted?'':`<b>${cost} CR</b>`}<kbd>R</kbd></button></div>`}</section>`;
 }
 
 function handlingDetails(id: HandlingId, key: HandlingForm, rank: ReturnType<typeof rankOf>, before?: {form: HandlingForm; rank: ReturnType<typeof rankOf>}): string {

@@ -1298,7 +1298,10 @@ export class DepthRenderer {
   this.player.setColliderDebug?.(this.colliderDebug,p.radius/UNIT);if(!this.ragdolls.has(-2147483648))this.player.root.position.set(p.x/UNIT,0,p.y/UNIT);this.player.root.visible=!menu;this.player.root.rotation.z=0; // M10 death belongs to bones
   const combat=game.combat.snapshot;this.player.equip?.(combat.weaponId,evolutions(game.combat.build).weapons[combat.weaponId]?.name);
   const abilities=game.abilities?.snapshot;
-  this.player.setRig?.(abilities?.rig??null);this.menuMarine?.setRig?.(abilities?.rig??null);
+  const look=this.buildLooks.read(menu?undefined:game.expedition?.build);
+  const rig=look.suit?.pack??abilities?.rig??null;
+  this.player.setRig?.(rig,look.suit,abilities?.overdrive.active?1:abilities?.overdrive.charge);
+  this.menuMarine?.setRig?.(abilities?.rig??null);
   // M9: preferences scale secondary motion; authoritative roots remain snapshot-owned.
   this.player.setMotionOptions?.(Math.min(this.options.screenShake,this.options.flashIntensity),!!this.motionQuery?.matches);this.player.setDead?.(combat.dead);
   if(!combat.dead){this.ragdolls.remove(-2147483648);this.marineDeathStarted=false;}
@@ -1540,7 +1543,7 @@ export class DepthRenderer {
   this.healthBars.update(this.healthEntries,this.camera,this.viewportHeight,menu);
   // CAM12 final-pose framing end.
   const socket=this.player.muzzleWorld!(this.shotSocket);
-  const look=this.buildLooks.read(menu?undefined:game.expedition?.build),weaponLook=look.weapon?LOOK_PALETTES[look.weapon.core]:null;this.effects.setBuildLook(look);
+  const weaponLook=look.weapon?LOOK_PALETTES[look.weapon.core]:null;this.effects.setBuildLook(look);
   this.muzzleLife=Math.max(0,this.muzzleLife-dt);
   for(const shot of this.pendingShots){
    const id=shot.weapon??'pistol',profile=DISCHARGE[id];
@@ -1606,7 +1609,7 @@ export class DepthRenderer {
    // so the full-resolution canvas stays bound through the HUD draw.
    this.post.render(dt, frameMs, hidden || !reveal ? undefined : () => {
     this.playerBeacon.renderMask(this.renderer, this.camera, p, this.player.height,
-     this.post.sceneDepthTexture, this.post.sceneGeometryTexture, rigAccent(game.abilities.snapshot.rig));
+     this.post.sceneDepthTexture, this.post.sceneGeometryTexture, rigAccent(rig));
    });
    const activeSupport=!menu&&(game.status==='playing'||game.status==='paused');
    const site=activeSupport?game.supportSalvage:undefined;

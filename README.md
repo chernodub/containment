@@ -63,7 +63,9 @@ Drop napalm with <kbd>F</kbd>. Wait for the front row to catch fire, then hit <k
 
 ## Two ways aboard
 
-**Expedition** takes you through 20 rooms across 10 environments. On your first run, start with a rifle, Thruster Evade and one Tactical from the Starting Cache. Draft the rest as you go. Mix abilities from different Divisions to unlock Cross-links like Thermal Shock. Three boons from one Division activate its Resonance bonus. Open **Pause → Loadout** to pin a station recipe.
+**Expedition** takes you through 20 rooms across 10 environments. Start with a rifle, Thruster Evade and one perk from the Starting Cache. Take a suggestion or browse weapons, abilities, recovery and utility for free. Use the arrow keys to browse and a number key to pick. Draft the rest as you go. Mix abilities from different Divisions to unlock Cross-links like Thermal Shock. Three boons from one Division activate its Resonance bonus. Open **Pause → Loadout** to pin a station recipe.
+
+Your suit shows your two strongest Divisions on the helmet and shoulders. The leading Division supplies the backpack. Its lights brighten as Overdrive charges. Three cards from one Division paint the gauntlet on its side, and five paint the knee. Logistics adds ivory cuffs.
 
 **Infinite** gives you one life and a ship that keeps growing. Pick a liaison to guarantee their Tactical appears in the first Cache. Replay a seed with a new build, or race a friend on the **Daily seed**, shared worldwide until midnight UTC.
 
@@ -71,7 +73,7 @@ Drop napalm with <kbd>F</kbd>. Wait for the front row to catch fire, then hit <k
 
 ## Between runs · Berth 13
 
-Open **Headquarters** from the title or debrief to rebuild a shipboard service bay on New Earth. Even a first-room defeat brings back the two parts you need for one repair. Pick the Foundry for 25 armor, the Relay for 75 credits or the Nursery for an extra medkit. Spend six more parts on a bay to recall a Dash, Overdrive or Power Core you’ve already drafted. Take it alongside your Tactical for 35 less starting armor.
+Open **Headquarters** from the title or debrief to rebuild a shipboard service bay on New Earth. Even a first-room defeat brings back the two parts you need for one repair. Pick the Foundry for 25 armor, the Relay for 75 credits or the Nursery for an extra medkit. Spend six more parts on a bay to recall a Dash, Overdrive or Power Core you’ve already drafted. It fills its slot alongside your starting pick for 35 less starting armor.
 
 Choose **one** support option for new Expeditions and switch it freely. **Continue** keeps your saved loadout. Infinite earns parts and scans while keeping its own starting conditions. Inspect the three monitors to display specimens, pin blueprints for another run and read transcripts from the passenger manifest.
 

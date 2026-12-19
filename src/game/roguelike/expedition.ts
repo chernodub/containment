@@ -1,4 +1,4 @@
-import {isRecall,launchResources,type Launch} from './launch';
+import {isRecall,launchResources,starterGroups,type Launch} from './launch';
 import { WEAPON_CARD_EDITION, isDealerEdition, type DealerEdition, isStationId, stationLinks, followUpKey, parseFollowUpKey, stationForLink, STATIONS, STATION_CATALOG_EDITION, LAST_UNSTAMPED_EDITION, type FollowUpStage, type StationEdition, type StationLinkId } from './stations';
 import {isHandlingForm,isHandlingId,withHandling,parseHandlingVariants,type ModuleDecision} from './handlingVariants';
 import {hazardWager,type HazardWager} from './hazardWagers';
@@ -9,7 +9,7 @@ import type {RigId} from '../abilities/contract';
 import {RIG_CATALOG} from '../abilities/catalog';
 import {createRun,generateRun,clearRoom,finishReward,enterRoom,endRun,freezeRunState,isValidRunState,usesHandlingDraft} from './run';
 import {createBuild,addMutation,isValidBuildState} from './builds';
-import {DRAFT_TUNING,broodPiece,dealSignal,signalStock,acceptsOfferDecision,applyOfferDecision,abilityOffer,applyOffer,moduleHandlingFor,defaultSignal,draftCache,draftStartingCache,isNewHandling,levelableKeys,lockoutModuleAvailable,nextLuck,openingDivision,reservedPart,signalOptions,signalOffer,sourceAvailable,suppliesPart,type DraftOffer,type FollowUp,type RewardCatalog,type SignalOffer} from './cacheDraft';
+import {DRAFT_TUNING,broodPiece,dealSignal,signalStock,acceptsOfferDecision,applyOfferDecision,abilityOffer,applyOffer,moduleHandlingFor,defaultSignal,draftCache,draftStartingCache,legacyStartingCache,isNewHandling,levelableKeys,lockoutModuleAvailable,nextLuck,openingDivision,reservedPart,signalOptions,signalOffer,sourceAvailable,suppliesPart,type DraftOffer,type FollowUp,type RewardCatalog,type SignalOffer} from './cacheDraft';
 import { stationStock, CORE_DIVISION_IDS,abilityOfKey,kitOf,type CoreDivisionId,type RewardSourceId} from './divisions';
 import {CAPSTONE_IDS,hasHistoricalCatalog,type HeldSpread,type ProtocolCheckpoint,isValidRunResources,isValidCheckpointExtensions,normalizeCheckpoint,parseCheckpoint,serializeCheckpoint} from './checkpoints';
 import type {BuildState,HazardKind,MutationId,RunCheckpoint,RunNode,RunResources,RunState} from './types';
@@ -69,6 +69,7 @@ export function createExpedition(seed:number,resources:RunResources,options:Expe
     ...createRun(seed),
     dealerEdition:isDealerEdition(STATION_CATALOG_EDITION)?STATION_CATALOG_EDITION:LAST_UNSTAMPED_EDITION,
     ...(options.recipePin?{recipePin:options.recipePin}:{}),
+    ...(drafting?{starterGroup:'suggested' as const}:{}),
     ...(openingCore?{openingCore}:{}),
     ...(launch?{launch}:{}),
     ...(drafting&&options.liaison?{liaison:options.liaison}:{}),
@@ -133,10 +134,18 @@ export function expeditionCacheStep(expedition:Expedition):CacheStep|null {
   return signal.stationKey===card?{link:parsed.link.id as StationLinkId,stage:parsed.stage,card}:null;
 }
 
+export function browseStarters(expedition:Expedition,group:string):Expedition {
+  const {run,build,resources}=expedition;
+  const starterGroup=starterGroups(run.launch).find(id=>id===group);
+  if(!run.starterGroup||!starterGroup||run.pendingChoice)throw new Error('Starting group unavailable');
+  return snapshot({...run,starterGroup},build,resources,expedition);
+}
+
 export function holdExpeditionChoice(expedition:Expedition,key:string|null,decision?:ModuleDecision):Expedition {
   const offer=expeditionRewardOffers(expedition).find(card=>card.key===key);
   const fitted=offer&&isNewHandling(offer,expedition.build);
   const module=offer&&moduleHandlingFor(expedition.build,offer,currentNode(expedition).depth);
+  if(expedition.run.starterGroup&&key!==null&&!fitted)throw new Error('Only a handling choice can be held');
   if(decision!==undefined&&(!offer||!acceptsOfferDecision(expedition.build,offer,currentNode(expedition).depth,decision)))throw new Error('Invalid handling decision');
   if(key!==null&&(!(offer||key==='claim'&&expeditionClaimPending(expedition))||
     !fitted&&!module&&!expeditionSignalOptions(expedition,key==='claim'?undefined:key).length))throw new Error('Choice is not available');
@@ -155,7 +164,11 @@ function rollRewardSpreads(expedition:Expedition,legacyLateSpread=false,catalog:
     const seed=((offerSeed(expedition)^(run.bonusDraft?0x2b795e37:0))+Math.imul(roll,0x9e3779b9))>>>0;
     // Replay each roll at its own rules milestone, including the cards excluded by rerolls.
     const supportForms=roll>=(run.supportDraftFromRoll??Infinity);
-    const offers=starting?draftStartingCache(seed,build,excluded,run.liaison,run.openingCore):draftCache(build,{seed,depth:node.depth,weapon:expedition.resources.weapon,source:source!,stationEdition:run.signal?.stationEdition&&run.signal.stationEdition!==1&&progressionFor(node).guardian?undefined:run.signal?.stationEdition,stationKey:run.signal?.stationKey,recipePin:run.signal?.recipePin,part:run.signal?.depth===node.depth&&run.signal.source===source?run.signal.part:undefined,luck:run.luck??0,dealerEdition:dealEdition(run),exclude:excluded,elite:node.reward==='rare-upgrade',reward:expeditionActiveReward(expedition)??undefined,legacyLateSpread,supportForms,handlingLateSpread:roll>=(run.handlingDraftFromRoll??Infinity),moduleLateSpread:roll>=(run.moduleDraftFromRoll??Infinity),catalog,broodCatalog:expedition.wager?.catalog,...(run.bonusDraft?{bonus:true}:{})});
+    const offers=starting
+      ? run.starterGroup
+        ? draftStartingCache(seed,build,run.starterGroup,run.launch,run.liaison,run.openingCore)
+        : legacyStartingCache(seed,build,excluded,run.liaison,run.openingCore)
+      : draftCache(build,{seed,depth:node.depth,weapon:expedition.resources.weapon,source:source!,stationEdition:run.signal?.stationEdition&&run.signal.stationEdition!==1&&progressionFor(node).guardian?undefined:run.signal?.stationEdition,stationKey:run.signal?.stationKey,recipePin:run.signal?.recipePin,part:run.signal?.depth===node.depth&&run.signal.source===source?run.signal.part:undefined,luck:run.luck??0,dealerEdition:dealEdition(run),exclude:excluded,elite:node.reward==='rare-upgrade',reward:expeditionActiveReward(expedition)??undefined,legacyLateSpread,supportForms,handlingLateSpread:roll>=(run.handlingDraftFromRoll??Infinity),moduleLateSpread:roll>=(run.moduleDraftFromRoll??Infinity),catalog,broodCatalog:expedition.wager?.catalog,...(run.bonusDraft?{bonus:true}:{})});
     const plainModule=roll<(run.moduleDraftFromRoll??Infinity);
     spreads.push(Object.freeze(offers.map(offer=>{
       const issued:DraftOffer={...offer,...(supportForms?{supportForms:true as const}:{})};
@@ -328,7 +341,7 @@ function withSignal(run:RunState,signal:RewardSourceId|undefined,offered:SignalO
 export function rerollCost(expedition:Expedition):number{if((expedition.run.rerollTokens??0)>0)return 0;return 75*((expedition.run.draftRoll??0)+1)+currentNode(expedition).depth*10;}
 export function rerollExpedition(expedition:Expedition):Expedition{
  const cost=rerollCost(expedition),roll=expedition.run.draftRoll??0;
- if(expedition.run.version===1||roll>=2||!expeditionRewardOffers(expedition).length||expedition.resources.credits<cost)throw new Error('Reroll unavailable');
+ if(expedition.run.starterGroup||expedition.run.version===1||roll>=2||!expeditionRewardOffers(expedition).length||expedition.resources.credits<cost)throw new Error('Reroll unavailable');
  const {pendingChoice:_choice,pendingChoiceForm:_form,pendingModuleDecision:_module,...run}=expedition.run;
  // An older Cache already rerolled without a receipt has an unknown opening balance.
  const spend=signalReward(run.signal)==='misfire'&&(roll===0||run.rerollSpend!==undefined)
@@ -356,7 +369,7 @@ export function claimExpeditionOffer(expedition:Expedition,key:string,signal?:Re
   const swapped=out&&!expedition.run.swapped?.includes(out)?{swapped:[...(expedition.run.swapped??[]),out]}:{};
   const luck=settledLuck(expedition,spreads),bonus=installBonusRun(expedition,offer,build,spreads.flat().some(card=>card.tier>=2));
   if(bonus){if(signal!==undefined)throw new Error('Signal is not available');return snapshot({...bonus,...swapped},build,expedition.resources,expedition);}
-  const {pendingChoice:_held,pendingChoiceForm:_form,pendingModuleDecision:_module,handlingDraftFromRoll:_handlingDraft,supportDraftFromRoll:_supportDraft,moduleDraftFromRoll:_moduleDraft,openingCore:_opening,launch:_launch,...startingRun}=expedition.run;
+  const {pendingChoice:_held,pendingChoiceForm:_form,pendingModuleDecision:_module,handlingDraftFromRoll:_handlingDraft,supportDraftFromRoll:_supportDraft,moduleDraftFromRoll:_moduleDraft,openingCore:_opening,launch:_launch,starterGroup:_group,...startingRun}=expedition.run;
   const advanced:RunState=starting?{...startingRun,phase:'combat' as const,draftRoll:0,...(expedition.build.rig&&isHandlingForm(decision)?{startingForm:decision}:{})}:finishReward(withoutRerollSpend(expedition.run));
   const stationClaims=offer.station?{stationClaims:{...advanced.stationClaims,[offer.station]:node.depth}}:{};
   const run=withSignal({...advanced,...swapped,...stationClaims,...(expedition.run.version===3?{luck}:{})},chosen,offered,starting?node.depth:node.depth+1,hazard&&signal?expeditionHazardWager(expedition,signal,key,decision):null,build,dealEdition(expedition.run));

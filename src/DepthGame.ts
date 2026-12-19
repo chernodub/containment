@@ -36,7 +36,7 @@ import {PresentationBudget} from './game/abilities/PresentationBudget';
 import {AbilitySystem,type AbilityHazardSink} from './game/abilities/AbilitySystem';
 import type {AbilityEvent,AbilityId,AbilitySlot,RigId} from './game/abilities/contract';
 import {RunStats,type DamageCardKey,type DamageSource,type IncomingDamageOrigin} from './game/abilities/RunStats';
-import {chooseExpeditionRig} from './game/roguelike/expedition';
+import {browseStarters,chooseExpeditionRig} from './game/roguelike/expedition';
 import {enemyShotRadius,sweptCircle} from './game/combat/enemyContact';
 import {moveMarine} from './game/world/marineMovement';
 import {wallContact} from './game/world/wallContact';
@@ -1244,6 +1244,12 @@ export class DepthGame {
   }
   return true;
  }
+ /** Browsing costs nothing and leaves the seeded suggestions intact. */
+ browseStarters(group:string):boolean{
+  if(this.status!=='reward')return false;
+  try{this.expedition=browseStarters(this.expedition,group);}catch{return false;}
+  this.save();return true;
+ }
  /** Holds a card and its handling decision while its form is chosen. */
  holdRewardChoice(key:string|null,decision?:import('./game/roguelike/handlingVariants').ModuleDecision):boolean{
   if(this.status!=='reward'||this.expedition.run.phase!=='reward'&&this.expedition.run.phase!=='starting-boon')return false;
@@ -1254,8 +1260,10 @@ export class DepthGame {
   *  handling form ('a' or 'b'). A Module with handling requires a refit or exchange decision. */
  chooseOffer(key:string,decision?:import('./game/roguelike/handlingVariants').ModuleDecision):boolean{if(this.status!=='reward'||this.expedition.run.phase==='rig-select')return false;const hadAugment=TRANSFORMATIVE_AUGMENT_IDS.some(augment=>this.expedition.build.mutations.includes(augment));
  const piercing=this.repeatReturnFit&&decision&&(key==='piercing-rounds'||this.moduleHandling(key)?.amplifier==='piercing-rounds');
- const shown=this.rewardOffers;
+ const shown=this.rewardOffers,openStarters=!!this.expedition.run.starterGroup;
  try{this.expedition=claimExpeditionOffer(this.expedition,key,undefined,false,decision);}catch{return false;}
+ // Every Tactical was available in this Cache, even if a different tab was open at confirmation.
+ if(openStarters)this.repeatCore=undefined;
  this.unreadLessons=[];this.settleRepeat(shown);
  if(piercing)this.repeatReturnFit=undefined;
  if(!this.survival)this.scheduleFirstAugmentDrill(key,hadAugment);

@@ -17,6 +17,7 @@ if (weaponHit.z > 0.) {
 /** Keep glTF base colour, roughness, metallic response and normal maps.
  * Gameplay feedback is layered over the lit skin in the same opaque draw. */
 export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniforms: Record<string, IUniform>) {
+  const marine = !!uniforms.suitRanks;
   const previous = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   registerActorDepth(material, uniforms.actorDissolve);
@@ -30,6 +31,14 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = 'invariant gl_Position;\nvarying vec3 finishPosition;\n' + skinActorVertices(shader.vertexShader)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nfinishPosition = position;');
+    if (marine) {
+      // Share the baked, triangle-constant region with GeometryBuffer. Both
+      // detail levels carry the same shoulder mask and Z-up bind coordinates.
+      shader.vertexShader = 'attribute float actorRegion, marinePaint; varying float vActorRegion; varying float suitPaint;\n'
+        + shader.vertexShader.replace('finishPosition = position;', 'finishPosition = position; vActorRegion = actorRegion; suitPaint = marinePaint;');
+      shader.fragmentShader = suitUniforms + shader.fragmentShader.replace('#include <color_fragment>',
+        '#include <color_fragment>\n' + suitEnamel);
+    }
     shader.fragmentShader = `
       ${uniforms.broodWounds ? 'uniform vec4 woundSite, broodWounds;' : ''}
       uniform float actorStageLight;
@@ -50,6 +59,7 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
         float ash = fract(sin(dot(cell, vec3(12.9898, 78.233, 31.47))) * 43758.5453);
         if (ash < actorDissolve) discard;
       }
+      ${marine ? 'outgoingLight += suitLights;' : ''}
       float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.);
       ${uniforms.broodWounds ? woundFinish : ''}
       if (actorColdState > .5) {
@@ -78,5 +88,52 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
       }
       #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => key + (uniforms.broodWounds ? ':brood-wounds-v1' : ':authored-actor-finish-v3');
+  material.customProgramCacheKey = () => key + (marine ? ':marine-enamel-v1' : uniforms.broodWounds ? ':brood-wounds-v1' : ':authored-actor-finish-v3');
 }
+
+const suitUniforms = /* glsl */ `
+uniform vec3 suitLeft, suitRight;
+uniform vec4 suitRanks; // left and right Division counts, Logistics, Overdrive charge
+varying float vActorRegion;
+varying float suitPaint;
+`;
+
+const suitEnamel = /* glsl */ `
+vec3 suitLights = vec3(0.);
+if (suitRanks.x + suitRanks.z > 0.) {
+  vec3 p = finishPosition;
+  float side = step(0., p.y);
+  vec3 enamel = mix(suitLeft, suitRight, side);
+  float count = mix(suitRanks.x, suitRanks.y, side);
+  float resonance = step(3., count), deep = step(5., count);
+  float region = floor(vActorRegion + .5);
+  float mask = suitPaint;
+  float width = abs(p.y);
+  if (region == 2.) {
+    // Split the crown along its centre seam. Leave the smoked visor clear.
+    float crown = smoothstep(13.13,13.30,p.z);
+    float stripe = width - .22 * p.x;
+    float outer = .55 + .22 * resonance + .20 * deep;
+    mask = crown * smoothstep(.02,.11,width) * (1.-smoothstep(outer,outer+.09,stripe));
+    float trim = 1.-smoothstep(.045,.11,abs(stripe-outer-.14));
+    suitLights += crown * trim * enamel * (.12 + .8 * suitRanks.w);
+  } else if (region == 8.) {
+    // Dorsal cells. A brighter cap follows the meter without a time pulse.
+    mask = smoothstep(.39,.60,width) * .78;
+    suitLights += enamel * mask * smoothstep(10.65,11.06,p.z) * (.10 + .62 * suitRanks.w);
+  } else if (region == 3. || region == 4.) {
+    // Wrap the gauntlet at Resonance. Ivory cuffs mark Logistics support.
+    mask = resonance * smoothstep(7.85,8.0,p.z) * (1.-smoothstep(9.14,9.25,p.z));
+    if (suitRanks.z > 0. && abs(p.z-8.06) < .20) {
+      enamel = vec3(.64,.95,.9);
+      mask = 1.;
+    }
+  } else if (region == 5.) {
+    mask = deep * smoothstep(2.83,2.95,p.z) * (1.-smoothstep(4.18,4.32,p.z));
+  }
+  // Retain seams, atlas wear and directional light on the ceramic.
+  float value = dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
+  diffuseColor.rgb = mix(diffuseColor.rgb, enamel * (.22 + .85 * value), mask);
+  suitLights += enamel * mask * (.085 + .07 * resonance + .06 * deep);
+}
+`;

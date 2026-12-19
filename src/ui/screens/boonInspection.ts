@@ -78,7 +78,23 @@ export function installBoonInspection(root: HTMLElement): () => void {
     }
     const target = event.target instanceof HTMLElement ? event.target : null;
     const card = target?.closest<HTMLElement>('[data-mutation]');
+    if (!pinned && !held.size && !event.altKey && !event.metaKey && !event.ctrlKey) {
+      const next = event.key === 'ArrowDown' && target?.matches('[data-starter]') ? choices()[0]
+        : event.key === 'ArrowUp' && card ? root.querySelector<HTMLElement>('[data-starter][aria-pressed=true]') : null;
+      if (next) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        next.focus();
+        return;
+      }
+    }
     if (!event.altKey && !event.metaKey && !event.ctrlKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      const groups = [...root.querySelectorAll<HTMLButtonElement>('[data-starter]')];
+      if (!pinned && groups.length && (!target?.closest('button') || target.matches('[data-starter]'))) {
+        event.preventDefault(); event.stopImmediatePropagation();
+        const index = groups.findIndex(button => button.ariaPressed === 'true');
+        groups[(index + (event.key === 'ArrowRight' ? 1 : -1) + groups.length) % groups.length].click();
+        return;
+      }
       const current = pinned ?? card;
       if (!target?.closest('.cache-sheet')) {
         event.preventDefault(); event.stopImmediatePropagation();
@@ -89,7 +105,7 @@ export function installBoonInspection(root: HTMLElement): () => void {
       }
     }
     const activate = event.key === 'Enter' || event.key === ' ';
-    const draftAction = activate || /^[1-3rx]$/i.test(event.key) || /^(Digit[1-3]|KeyR|KeyX)$/.test(event.code);
+    const draftAction = activate || /^[1-4rx]$/i.test(event.key) || /^(Digit[1-4]|KeyR|KeyX)$/.test(event.code);
     if (event.code === 'KeyI' || event.key.toLowerCase() === 'i') {
       event.preventDefault();
       if (event.repeat) return;
