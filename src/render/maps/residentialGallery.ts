@@ -159,8 +159,8 @@ export const residentialGallery:MapBuilder=plan=>{
    // 4. Twin hooded warm threshold work-lamps over the working East Airlock Exit Door.
    {x:43.2,y:4.4,z:16.8,color:0xffc682,power:430,distance:7.8},
   ],
-  update({time,dt,exitOpen,reducedMotion,incoming}){
-   exit?.update(dt,exitOpen,reducedMotion);
+  update({time,dt,exitOpen,snapExit,reducedMotion,incoming}){
+   exit?.update(dt,exitOpen,snapExit);
    if(!reducedMotion)motes.update(time);
    hatches.update(time,dt,incoming,reducedMotion);
   },

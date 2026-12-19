@@ -28,7 +28,6 @@ const profiles:Record<ShipEnvironment,Profile> = {
   reactor:{pitch:7.4,height:1.38,spine:.27,width:.44,idea:'segmented heat deck / massive thermal buttresses'},
 };
 const narratives:Record<string,string> = {
-  'communal-atrium':'garden-arrival-trays-left-unpacked',
   'crew-checkpoint':'spent-defense-magazines-and-brace',
   armory:'opened-issue-case-and-empty-equipment-sockets',
   'freight-hold':'colony-cargo-manifest-and-dragged-lid',
@@ -209,7 +208,6 @@ export function addConstructionLanguage(
       box(m.paint,cx-size*.24,roof+.19,cz+size*.08,size*1.1,.055,size*.85,-.14);
       box(m.steel,cx+size*.66,roof+.05,cz+size*.65,size*.48,.035,size*.72,.42);
       box(m.signal,cx+size*.66,roof+.071,cz+size*.65,size*.29,.006,size*.46,.42);
-      if(id==='communal-atrium')for(let tray=0;tray<3;tray++){box(m.dark,cx-size*.4+tray*size*.4,roof+.22,cz-size*.15,size*.30,.08,size*.38);box(m.paint,cx-size*.4+tray*size*.4,roof+.27,cz-size*.15,size*.22,.035,size*.29);}
       flat(m.dark,x-rw*.15,z+rd*.5+.23,.85,.12,.28);
     }else if(environment==='communications'){
       box(m.dark,cx,roof+.04,cz,size*2,.08,size*1.5);

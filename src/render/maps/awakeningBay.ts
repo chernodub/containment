@@ -57,8 +57,8 @@ export const awakeningBay:MapBuilder=plan=>{
    {x:28.8,y:4,z:3,color:0xffb26a,power:330,distance:7},
    {x:35.5,y:9,z:29.5,color:0xffbe8c,power:360,distance:14.4},
   ],
-  update({time,dt,exitOpen,reducedMotion,incoming}){
-   exit?.update(dt,exitOpen,reducedMotion);
+  update({time,dt,exitOpen,snapExit,reducedMotion,incoming}){
+   exit?.update(dt,exitOpen,snapExit);
    if(!reducedMotion)vapour.update(time);
    hatches.update(time,dt,incoming,reducedMotion);
   },

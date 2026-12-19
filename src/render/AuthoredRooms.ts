@@ -2,7 +2,6 @@ import {applySurfacePolygonOffset, markKitFallback} from './world/surfaceDepthLa
 import * as T from 'three';
 import type {RoomTemplate} from '../game/roguelike/types';
 import {shipDeckGeometry} from './world/ShipDeckGeometry';
-import {act1ShipPresentation} from './world/Act1ShipPresentation';
 import {act4Architecture} from './Act4Architecture';
 import {room8OrganicVoids,room8RepairArchitecture,room8UsesAuthoredLoadingFloor} from './Room8RepairArchitecture';
 import {relayRacksRoom} from './RelayRacksRoom';
@@ -358,7 +357,6 @@ export function authoredRoom(id:string,t:RoomTemplate):T.Group|null{
  if(id==='breached-loading-bay')breachedBay(f,t);else reactorFloor(f,t);
  const root=f.finish();
  if(id==='breached-loading-bay')root.add(room8RepairArchitecture(t));
- const act1=act1ShipPresentation(id,t);if(act1)root.add(act1);
  if(id==='overload-floor'&&(t.boundary?.length??0)>8){const act4=act4Architecture(id,t);if(act4)root.add(act4);}
  return root;
 }

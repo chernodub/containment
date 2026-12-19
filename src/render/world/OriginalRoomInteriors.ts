@@ -13,7 +13,6 @@ import {p11MaintenancePlacements} from './P11MaintenancePlacements';
 import {p11CargoPlacements} from './P11CargoPlacements';
 import {p11ClinicalSecurityPlacements} from './P11ClinicalSecurityPlacements';
 import {p11ControlPlacements} from './P11ControlPlacements';
-import {p11HabitationPlacements} from './P11HabitationPlacements';
 import {p11InfestedPlacements} from './P11InfestedPlacements';
 import * as T from 'three';
 import type { RoomTemplate } from '../../game/roguelike/types';
@@ -68,7 +67,7 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
         const nx = dz / length, nz = -dx / length, angle = -Math.atan2(dz, dx), x = (p.x + q.x) / 64, z = (p.y + q.y) / 64;
         addWall(x + nx * .375, z + nz * .375, length, .75, angle, dx < 0, 'Hull / manufactured cap, baseboard and source strip');
     }
-    instances.push(...p11InfestedPlacements(id), ...p11HabitationPlacements(id), ...p11ControlPlacements(id),
+    instances.push(...p11InfestedPlacements(id), ...p11ControlPlacements(id),
         ...p11CargoPlacements(id), ...p11MaintenancePlacements(id), ...p11ServicePlacements(t));
     // The cryogenic owners and the Armory carousel already provide these complete solids.
     if (id === 'crew-checkpoint') instances.push(...p11ClinicalSecurityPlacements(id));
@@ -146,7 +145,6 @@ export function attachOriginalRoomInteriors(maps:DeckMaps, world: T.Group, t: Ro
                     && ['ship-bulkhead', 'ship-bulkhead-ribs', 'ship-bulkhead-recess', 'ship-warm-practical', 'ship-cold-practical'].includes(object.material.name)) hide(object);
                 if (!BESPOKE_SHIP_ROOMS.has(t.id) && object.name === 'outboard-bulkhead-seams') hide(object);
                 if (hiddenFallbacks.has(object.name) || isKitFallback(object)) hide(object);
-                if (t.id === 'communal-atrium' && object.userData.communalLegacyGarden) hide(object);
                 if (t.id === 'armory' && object.userData.armoryCounterUpper) hide(object);
             });
             if (t.id === 'shielding-gate') {

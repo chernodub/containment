@@ -13,10 +13,6 @@ type Scheme = {
   runs:string[]; dial?:[number,number,number];
 };
 const plans:Partial<Record<StoryTemplateId,Scheme>>={
-  'communal-atrium':{legend:'EDEN',at:[320,370],ink:'#afcf85',lamp:'#ffdc8d',
-    runs:['M216 488H728Q839 488 900 422L974 348H1148L1220 420H1268','M390 488Q441 488 441 404V294Q441 231 506 231H738Q822 231 852 315L891 429',
-      'M390 488Q441 488 441 554V625Q441 718 534 718H856Q932 718 932 642V506Q932 458 891 429'],
-    dial:[579,357,185]},
   'crew-checkpoint':{legend:'SCREEN',at:[531,387],ink:'#e9ae51',lamp:'#93cfff',
     runs:['M48 479H620L665 434H1370','M556 479L616 539V665L674 723H953L997 679V479L952 434','M616 479V210L664 162H954L997 205V434']},
   armory:{legend:'ISSUE',at:[115,351],ink:'#b7c8df',lamp:'#ffa759',
@@ -123,12 +119,6 @@ function serviceMarks(c:Pen,id:string,ink:string,lamp:string){
   c.font='600 17px "Barlow Condensed",sans-serif';
   c.textAlign='left';c.textBaseline='middle';
   switch(id){
-    case 'communal-atrium':
-      castLight(c,711,649,142,88,lamp,.31);
-      // The promenade paving echoes the elliptical leaves by the garden.
-      c.translate(844,618);c.rotate(.3);c.globalAlpha=.42;
-      c.fill(new Path2D('M0 24Q-43 9 -34 -19Q-2 -15 0 24M4 20Q-2 -18 22 -33Q30 -9 4 20M9 22Q20 5 39 5Q32 24 9 22'));
-      break;
   }
   c.restore();
 }

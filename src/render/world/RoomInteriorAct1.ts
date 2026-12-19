@@ -6,10 +6,6 @@ import type {InteriorDeckPaint} from './InteriorDeckPaint';
 
 /** Room direction for the first nine interiors. Existing native landmarks stay owned by their builders. */
 export const ACT1_INTERIOR_PROFILES:Record<string,InteriorProfile> = {
-  'communal-atrium': {
-    kind:'communal-dining', deck:0x765c4b, zone:0x9b8262, trim:0x9fbba5, key:0xe4c37d,
-    landmark:'Shared dining table and conservatory garden against the abandoned galley frontage',
-  },
   'armory': {
     kind:'ordnance', deck:0x26364e, zone:0x3e5170, trim:0xdce0ba, key:0xd8bf73,
     landmark:'Secured radial rifle carousel inside the horseshoe issue and maintenance counter',
@@ -66,20 +62,6 @@ export function buildAct1InteriorInlay(
   };
 
   switch(id) {
-    case 'communal-atrium': {
-      // Large terrazzo courses and a simple paired-leaf medallion on the west
-      // common floor echo the conservatory. No loose chips or repeated scatter.
-      polygon([[-102,-87],[76,-87],[104,-59],[104,87],[-102,87]],recess);
-      polygon([[-95,-80],[73,-80],[97,-56],[97,80],[-95,80]],field);
-      polygon([[-95,-80],[-24,-80],[-24,80],[-95,80]],joint);
-      polygon([[-15,34],[-54,4],[-45,-29],[-11,-6]],ink);
-      polygon([[9,20],[47,-8],[36,-37],[5,-6]],joint);
-      strip(-8,43,-3,-29,1.8,recess);
-      // The dining court gets a quieter extension of the same stone module.
-      chart.polygon(rectangle(1000,451,181,84),field);
-      chart.strip({x:1009,y:526},{x:1172,y:526},2,joint);
-      break;
-    }
     case 'armory': {
       // Engraved maintenance drawing: receiver, stock, bore, detached magazine.
       // Low-value technical ink stays subordinate to the real secured weapons.

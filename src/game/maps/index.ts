@@ -3,6 +3,7 @@ import type {ShipPlan} from '../roguelike/shipArchitecturePlan';
 import type {StoryTemplateId} from '../roguelike/storyRooms';
 import type {MapPlan} from './contract';
 import {AWAKENING_BAY} from './awakeningBay';
+import {COMMUNAL_ATRIUM} from './communalAtrium';
 import {PASSENGER_VAULT} from './passengerVault';
 import {RESIDENTIAL_GALLERY} from './residentialGallery';
 
@@ -11,6 +12,7 @@ const MAPS=Object.freeze({
  'awakening-bay':AWAKENING_BAY,
  'passenger-vault':PASSENGER_VAULT,
  'residential-gallery':RESIDENTIAL_GALLERY,
+ 'communal-atrium':COMMUNAL_ATRIUM,
 } satisfies Partial<Record<StoryTemplateId,MapPlan>>);
 
 export const mapPlan=(id:TemplateId):MapPlan|undefined=>(MAPS as Partial<Record<TemplateId,MapPlan>>)[id];

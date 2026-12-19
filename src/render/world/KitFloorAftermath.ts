@@ -13,7 +13,6 @@ type FloorPainter={
 export type FloorAftermathProof={idea:string;site:number[];admitted:number};
 
 const IDEAS:Record<string,string>={
- 'communal-atrium':'Soil, leaves and a displaced garden mat interrupt the last domestic gathering place',
  'crew-checkpoint':'A directional blast fan, spent casings and a dragged defense panel record the failed line',
  armory:'An equipment issue was interrupted with ammunition spilling from an opened inventory case',
  'freight-hold':'Freight wrapping and crate contents spill across the loading bay beneath a long skid trail',
@@ -54,7 +53,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
   // Other architecture owns its own finish. A single functional annotation
   // belongs to an actual named threshold, never one patch per obstacle.
   const functionByRoom:Record<string,{gate:number;kind:string;color:number;paired?:boolean}>={
-   'communal-atrium':{gate:5,kind:'conservatory-finish-joint',color:0x696657},
    'armory':{gate:0,kind:'ammunition-issue-boundary',color:0x97856a,paired:true},
    'freight-hold':{gate:1,kind:'loading-clearance-stop',color:0x827a5c,paired:true},
    'breached-loading-bay':{gate:0,kind:'repair-clearance-sill',color:0x877d69},
@@ -115,7 +113,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
   for(let i=0;i<27;i++){const a=-1+i*.075,b=a+.045;line([Math.cos(a)*radius,Math.sin(a)*radius],[Math.cos(b)*radius,Math.sin(b)*radius],.11,color,kind);}
  };
  switch(id){
-  case 'communal-atrium':fan('garden-soil-spill',0x3c4330,4.6);scatter('fallen-garden-leaves',0x69754b,18);mark(1.2,-1,1.3,1.8,.4,0x666553,'displaced-garden-mat');break;
   case 'crew-checkpoint':fan('failed-defense-blast',0x232b30,6.2);scatter('defense-spent-casings',0x9c8356,30);line([-.4,-.8],[5.8,.4],.24,0x4f5654,'dragged-defense-panel');footsteps(1,4,'defender-retreat-tracks');break;
   case 'armory':shape([[-.3,-.7],[1.8,-1.1],[3.3,-.3],[2.5,1.1],[.2,.7]],0x3b484c,'open-inventory-case-imprint');scatter('issued-ammunition-spill',0x9b8a65,34);mark(2.8,-1.2,.9,1.5,-.5,0x64747b,'removed-issue-tray');break;
   case 'freight-hold':shape([[-.5,-.9],[1.8,-1.3],[1.5,-.2],[3.2,.2],[2.6,1.4],[.6,.8]],0x8b846d,'torn-freight-wrapping');scatter('spilled-crate-contents',0x6e6954,17);for(const v of [-.7,.7])line([-.5,v],[6,v+.9],.2,0x343c3e,'crate-skid-tracks');break;
