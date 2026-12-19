@@ -3,6 +3,7 @@ import {mapPlan} from '../../game/maps';
 import type {MapBuilder,MapScene} from './contract';
 import {awakeningBay} from './awakeningBay';
 import {communalAtrium} from './communalAtrium';
+import {crewCheckpoint} from './crewCheckpoint';
 import {passengerVault} from './passengerVault';
 import {residentialGallery} from './residentialGallery';
 
@@ -11,6 +12,7 @@ const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
  'passenger-vault':passengerVault,
  'residential-gallery':residentialGallery,
  'communal-atrium':communalAtrium,
+ 'crew-checkpoint':crewCheckpoint,
 };
 
 export function buildMapScene(id:TemplateId):MapScene|undefined{
