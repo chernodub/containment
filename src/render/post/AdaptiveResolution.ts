@@ -82,14 +82,28 @@ export class AdaptiveResolution {
     // Keep the 75% floor at 1080p and below. Dense displays may trade
     // excess device pixels for cadence before reducing scene detail.
     const floor = this.minimumScale * this.hdScale;
-    if (this.count >= 24 && mean > interval * (fast ? 1.065 : 1.12) && this.currentScale > floor) {
-      // When missing almost every other refresh, shed excess device
-      // pixels in one step instead of reallocating several large targets.
+    const recoveryStep = .05 * this.hdScale;
+    const dense = fast && this.currentScale > 1.1 * this.hdScale;
+    // At least five missed refreshes in twelve samples can justify an
+    // early move. Wait for the full window for smaller corrections.
+    const early = dense && this.count >= 12 && this.misses >= 5 && mean > interval * 1.35;
+    const overloaded = this.count >= 24 && mean > interval * (fast ? 1.065 : 1.12);
+    if ((early || overloaded) && this.currentScale > floor) {
       const step = mean > interval * 1.45 ? .15 : .075;
-      const cap = fast && mean > interval * 1.75 ? this.hdScale * 1.1 : 1;
-      this.currentScale = Math.max(floor, Math.min(cap, this.currentScale - step));
+      let next = this.currentScale - step;
+      // On a dense, fast display each intermediate size reallocates the
+      // entire post chain. Use the measured rate to shed excess pixels
+      // in one move. A linear scale change leaves room for fixed costs
+      // and the larger FXAA output. Keep small steps near HD and below.
+      if (dense) {
+        const estimate = this.currentScale * interval / mean;
+        const aligned = Math.round(estimate / recoveryStep) * recoveryStep;
+        const target = 1.1 * this.hdScale;
+        next = Math.min(next, mean > interval * 1.75 ? target : Math.max(target, aligned));
+      }
+      this.currentScale = Math.max(floor, next);
     } else if (this.cleanSeconds >= 6 && this.currentScale < RENDER_BUDGET.adaptiveMaxScale) {
-      this.currentScale = Math.min(RENDER_BUDGET.adaptiveMaxScale, this.currentScale + .05 * this.hdScale);
+      this.currentScale = Math.min(RENDER_BUDGET.adaptiveMaxScale, this.currentScale + recoveryStep);
     } else return false;
     this.clearHistory();
     this.holdSeconds = .35;
