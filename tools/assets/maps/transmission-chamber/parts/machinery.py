@@ -16,19 +16,21 @@ def build(k):
                  (1.45, 2.35), (.095, .91)], 1.5, r=0, edge=.036,
                 at=(0, 0, -.82), finish='hull')
         bar('iron', 3.48, 2.3, .64, 3.61, .1, .735)
-        bar('iron', 2.81, .47, .61, 5.58, .86, .84)
-        bar('rubber', 2.83, .51, .79, 5.6, .39, .87)
-        bar('steel', 2.8, .33, .77, 5.56, .28, 1.08)
+        bar('iron', 2.81, .41, .61, 5.58, .74, .714)
+        bar('rubber', 2.83, .47, .678, 5.6, .39, .754)
+        bar('steel', 2.8, .28, .67, 5.56, .22, 1.08)
         for x in (.47, 5.16):
             bar('slate', x, .58, .81, .61, 1.07, 1.28)
             bar('cold', x, .57, 1.21, .29, 1.1, 1.31)
-        # Pitch spacing fits a 16-tooth pinion. Its centre sits halfway
-        # between two teeth on the rack.
+        # Leave 30 mm between the solid back and the 830 mm tooth tips.
+        # Taper the rack flanks to clear the pinion roots as it rolls.
         pitch = 2*pi*.74/16
         for j in range(14):
-            bar('cold', 2.8+(j-6.5)*pitch, .505, .82, .131, .23, 1.04, .011)
+            k.plate([(-.065,.355), (.065,.355), (.033,.57), (-.033,.57)],
+                    .22, r=0, edge=.009, at=(2.8+(j-6.5)*pitch, 0, .82),
+                    finish='cold', wear=.37)
         with k.placed(at=(2.8, 1.25, 0)):
-            k.lathe([(0, .51), (.81, .51), (.81, .71), (.54, .71),
+            k.lathe([(0, .51), (.81, .51), (.81, .701), (.54, .701),
                      (.54, .86), (0, .86)], sides=32, r=0, finish='iron')
             teeth = []
             for j in range(16):
@@ -47,14 +49,18 @@ def build(k):
         for x in (3.98, 4.18, 4.38, 4.58, 4.78):
             k.lathe([(0, 0), (.401, 0), (.401, .086), (0, .086)],
                     sides=14, r=0, at=(x, 1.71, .86), turn=(0,90,0), finish='iron')
-        bar('slate', 3.68, 1.67, .5, .41, 1.07, 1.04)
-        k.lathe([(0, 0), (.17, 0), (.17, .51), (0, .51)], sides=12, r=0,
-                at=(3.24, 1.29, .75), turn=(0,90,0), finish='iron')
-        # Insulated leads return through the outboard cheek of the post.
-        for y in (1.22, 1.64):
-            k.pipe([(2.63, y, .36), (1.18, y, .36), (.29, y, -.94),
-                    (.29, y, -2.05), (.29, .23, -2.05), (.29, .23, -.45)],
-                   .109, bend=.3, n=10, ends=(None,None), finish='iron')
+        # Reduction housing clears the 3.63 m swept edge. The spindle
+        # enters the lower race below the brass gear.
+        bar('slate', 3.857, 1.67, .5, .39, 1.07, 1.04)
+        k.lathe([(0, 0), (.099, 0), (.099, .63), (0, .63)], sides=12, r=0,
+                at=(3.24, 1.29, .641), turn=(0,90,0), finish='iron')
+        # Both ends socket into metal. The chase under the drive brings the
+        # armoured leads through the outboard cheek of the window jamb.
+        bar('slate', 1.61, 1.24, -1.04, .63, .85, -.58)
+        bar('slate', .54, .24, -1.83, .67, .68, -.45)
+        for x, y, end in ((1.48, 1.11, .13), (1.76, 1.38, .39)):
+            k.pipe([(x, y, -.9), (x, y, -1.52), (x, end, -1.52), (.6, end, -1.52)],
+                   .09, bend=.2, n=10, ends=(None,None), finish='iron')
 
     # The shaft is outside the south sill. Cropped runners keep the opening
     # low in the foreground. The counterweight runs behind the open car.
@@ -67,26 +73,30 @@ def build(k):
         for j in (-1, 0, 1):
             bar('iron', j*1.14, -.94, -.76, 1.09, 1.72, -.607)
         bar('steel', 0, -.17, -.71, 3.52, .12, -.565)
-        for j in range(4):
-            bar('slate' if j % 2 else 'deck', 0, -2.72-j*.01, -1.66+j*.27,
-                2.59, .75, -1.4+j*.27)
-        bar('cold', 0, -2.73, -.67, 2.78, .8, -.49)
+        for j in range(6):
+            bar('slate' if j % 2 else 'deck', 0, -2.72-j*.01, -1.09+j*.27,
+                2.59, .75, -.81+j*.27)
+        bar('cold', 0, -2.73, .49, 2.78, .8, .68)
         for s in (-1, 1):
             bar('hull', 3.033*s, -1.65, -3.75, .85, 3.64, .14)
             bar('slate', 3.041*s, -1.55, .05, .58, 3.11, .26)
             bar('iron', s*2.35, -1.23, -3.8, .64, .81, 1.4)
             bar('steel', s*2.137, -1.23, -3.71, .33, .47, 1.5)
             bar('cold', s*2.37, -1.19, 1.34, .71, .93, 1.55)
+            bar('dark', s*2.37, -1.19, 1.46, .5, .61, 1.61)
+            bar('steel', s*2.37, -1.19, 1.54, .135, .45, 1.69)
+            for i in range(5):
+                bar('iron', 3.04*s, -.61-i*.49, .18, .64, .22, .31)
             bar('enamel', 1.913*s, -.97, -.95, .18, 2.05, -.17)
             bar('brass', s*2.028, -1.25, -.91, .383, .75, .045)
             bar('slate', s*2.031, -1.257, -.087, .43, .52, .115)
             # Each return passes over a sheave into the counterweight yoke.
-            bar('iron', s*1.66, -2.633, -3.77, .23, .59, .89)
-            bar('dark', s*1.36, -2.47, -.023, .69, .49, .37)
+            bar('iron', s*1.66, -2.633, -3.77, .23, .59, 2.04)
+            bar('dark', s*1.36, -2.47, 1.19, .69, .49, 1.64)
             k.lathe([(0, 0), (.382, 0), (.382, .287), (0, .287)],
-                    sides=18, r=.021, at=(1.34*s-.143,-2.31,.36),
+                    sides=18, r=.021, at=(1.34*s-.143,-2.31,1.58),
                     turn=(0,90,0), finish='steel')
-            k.pipe([(1.34*s,-1.92,-.75),(1.34*s,-1.92,.74),
-                    (1.34*s,-2.7,.74),(1.34*s,-2.7,-.58)],
+            k.pipe([(1.34*s,-1.92,-.75),(1.34*s,-1.92,1.96),
+                    (1.34*s,-2.7,1.96),(1.34*s,-2.7,.57)],
                    .056, n=8, bend=.385, ends=(None,None), finish='dark')
-            bar('brass', 1.25*s, -2.71, -.59, .29, .45, -.31)
+            bar('brass', 1.25*s, -2.71, .58, .29, .45, .89)
