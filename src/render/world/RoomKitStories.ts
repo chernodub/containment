@@ -1,6 +1,5 @@
 /** Authored interruptions, tied to the unchanged room order and story beats. */
 export const ROOM_KIT_STORIES:Readonly<Record<string,Readonly<{idea:string;props:readonly string[]}>>>=Object.freeze({
- 'safety-interlock-station':{idea:'A locked recorder, empty chair and opened service case preserve the prior decision',props:['Prop_Locker','Prop_Chair','Prop_Ammo_Closed']},
  'coolant-plant':{idea:'An open coolant drum and disconnected pressure maintenance stock',props:['Prop_Barrel2_Open','Prop_Barrel1','Prop_Ammo_Closed']},
  'service-shaft-landing':{idea:'Local repair supplies stopped at the disconnected lower-deck link',props:['Prop_Shelves_ThinShort','Prop_Barrel1','Prop_Ammo_Closed']},
  'infested-workshop':{idea:'A stock shelf and service drum engulfed across the machine supports',props:['Prop_Shelves_WideShort','Prop_Barrel2_Open','Prop_Crate']},

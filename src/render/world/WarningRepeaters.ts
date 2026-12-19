@@ -7,7 +7,7 @@ import {SHIP_ARCHITECTURE_PLANS} from '../../game/roguelike/shipArchitectureLayo
 
 const BOARD_HEIGHT=5.8,BOARD_DEPTH=1.2;
 export const WARNING_FRAME_LOWEST=BOARD_HEIGHT-BOARD_DEPTH/2-.0225;
-export const WARNING_REPEATER_ROOMS=new Set(['safety-interlock-station','manual-control-chamber']);
+export const WARNING_REPEATER_ROOMS=new Set(['manual-control-chamber']);
 type Writer={vertexCount:(m:T.Material)=>number;box:(m:T.Material,x:number,y:number,z:number,w:number,h:number,d:number,rotation?:number)=>void;pipe:(m:T.Material,a:T.Vector3,b:T.Vector3,r:number)=>void;add:(g:T.BufferGeometry,m:T.Material,x:number,y:number,z:number)=>void};
 type Finishes={structure:T.MeshStandardMaterial;screen:T.MeshStandardMaterial;signal:T.MeshStandardMaterial;case:T.Material;metal:T.Material;recess:T.Material};
 type Body={x:number;y:number;radius:number};
@@ -18,22 +18,20 @@ const EMPTY:readonly NativeBody[]=Object.freeze([]);
 const NORMAL_ALPHA=184;
 type Component={board?:number;kind:string;min:number[];max:number[];start:number;end:number;faded:boolean;material:T.Material;alpha:number;colors?:T.Uint8BufferAttribute};
 /** Physical, ceiling-supported warning boards. Masts stand on the
- * actual recorder/control cabinet; the entire cross-room span clears champions.
+ * actual control cabinet; the entire cross-room span clears champions.
  * Manufactured structure and actor-aware text/structure cutaways preserve silhouettes. */
 export function addWarningRepeaters(world:T.Group,root:T.Group,t:RoomTemplate,id:string,w:Writer,m:Finishes):void {
  const plan=SHIP_ARCHITECTURE_PLANS[id as keyof typeof SHIP_ARCHITECTURE_PLANS];if(!plan||!WARNING_REPEATER_ROOMS.has(id))return;
- const r=t.obstacles[0];if(!r)throw Error('Warning gantry has no recorder/control support');
+ const r=t.obstacles[0];if(!r)throw Error('Warning gantry has no control support');
  const source=new T.Vector3((r.x+r.width/2)/32,0,(r.y+r.height*.5)/32),ray=new T.Raycaster(new T.Vector3(source.x,20,source.z),new T.Vector3(0,-1,0));world.updateMatrixWorld(true);
  const support=ray.intersectObject(world,true).find(hit=>hit.point.y>.2);if(!support)throw Error('Warning gantry support has no physical cabinet roof');
  source.y=support.point.y;
  const height=BOARD_HEIGHT,panelHeight=BOARD_DEPTH,width=3.6,ceiling=6.8,forward=height*19/26*32;
- const interlock=id==='safety-interlock-station';
- // Keep the interlock entry face clear of the objective HUD and floor controls.
- const centers=[{x:t.spawn.x+(interlock?135:220),z:t.spawn.y+forward-(interlock?55:0)},{x:plan.arena.x+(interlock?108:96),z:plan.arena.y+forward}];
+ const centers=[{x:t.spawn.x+220,z:t.spawn.y+forward},{x:plan.arena.x+96,z:plan.arena.y+forward}];
  if(Math.hypot(centers[0].x-centers[1].x,centers[0].z-centers[1].z)<170)centers.splice(0,1);
  // Suspend the control-room record just to the above and to the right of the damaged workstation.
  // The board's projection clears the bridge and remains on its approach.
- if(id==='manual-control-chamber'&&centers.length>1)centers[1]={x:560,z:493+forward};
+ if(centers.length>1)centers[1]={x:560,z:493+forward};
  const canonicalCenters=centers.length;
  // Repeat the same fatal record at the named workbays and exit, rather than
  // covering only the old spawn/arena crops. Lateral clearance keeps every
@@ -45,14 +43,14 @@ export function addWarningRepeaters(world:T.Group,root:T.Group,t:RoomTemplate,id
  for(const anchor of [...plan.spaces.map(space=>space.anchor),t.exit]){
   if(centers.slice(0,canonicalCenters).some(center=>Math.abs(center.z-forward-anchor.y)<100&&Math.abs(center.x-anchor.x)<380))continue;
   const z=Math.min(maxZ,anchor.y+forward),apparentY=z-forward;
-  const offsets=id==='safety-interlock-station'?[-130,130,-144,144,-220,220]:[144,-144,220,-220,130,-130];
+  const offsets=[144,-144,220,-220,130,-130];
   const x=offsets.map(offset=>anchor.x+offset).find(candidate=>candidate>=minX&&candidate<=maxX&&anchors.every(other=>Math.abs(apparentY-other.y)>=100||Math.abs(candidate-other.x)>=120));
   if(x===undefined)continue;
   if(centers.some(center=>Math.hypot(center.x-x,center.z-z)<150))continue;
   centers.push({x,z});
  }
  const canonical=centers.slice(0,canonicalCenters),headerZ=Math.min(...canonical.map(p=>p.z))/32-.70,routeX=source.x;
- const structural=m.structure;structural.color.setHex(id==='manual-control-chamber'?0x71675a:0x64747a);structural.metalness=.65;structural.roughness=.62;structural.transparent=false;structural.opacity=1;structural.vertexColors=true;structural.depthWrite=true;structural.alphaTest=.3;structural.userData.warningCutaway=true;
+ const structural=m.structure;structural.color.setHex(0x71675a);structural.metalness=.65;structural.roughness=.62;structural.transparent=false;structural.opacity=1;structural.vertexColors=true;structural.depthWrite=true;structural.alphaTest=.3;structural.userData.warningCutaway=true;
  applyInteriorCutaway(structural,{defaultPlinth:0});
  const components:Component[]=[];let board=-1;
  const beam=(kind:string,x:number,y:number,z:number,bw:number,bh:number,bd:number,material:T.Material=structural,alpha=NORMAL_ALPHA)=>{
@@ -72,7 +70,7 @@ export function addWarningRepeaters(world:T.Group,root:T.Group,t:RoomTemplate,id
   }
   const count=Math.max(1,Math.ceil(length/3.0));for(let j=0;j<count;j++){const f=(j+.5)/count;beam('tray-cross-rib',a.x+dx*f,y+.055,a.z+dz*f,alongX?.018:.15,.018,alongX?.15:.018);}
  };
- const lampColor=id==='safety-interlock-station'?0xe5c99c:0x9bd6c2;m.signal.color.setHex(lampColor);m.signal.emissive.setHex(lampColor);
+ const lampColor=0x9bd6c2;m.signal.color.setHex(lampColor);m.signal.emissive.setHex(lampColor);
  m.screen.emissive.setHex(lampColor);
  m.screen.transparent=true;m.screen.opacity=.96;m.screen.depthWrite=false;m.screen.vertexColors=true;
  // Manufactured service fronts occupy the actual sealed machine bays. Deep
@@ -100,7 +98,7 @@ export function addWarningRepeaters(world:T.Group,root:T.Group,t:RoomTemplate,id
    w.box(m.recess,cx,.46,near-.035,sw+.13,sh+.12,.045);
    for(let row=0;row<3;row++){w.box(m.signal,cx-sw*.36,.64-row*.17,near-.001,sw*.10,.055,.008);w.box(m.metal,cx+sw*.07,.64-row*.17,near-.001,sw*(row===1?.43:.62),.025,.008);}
   }
-  bayParts.push({role:id==='manual-control-chamber'?'guarded-authorization-workbay':'recorder-isolation-cabinet',support:{...cell},maxHeight:.81});
+  bayParts.push({role:'guarded-authorization-workbay',support:{...cell},maxHeight:.81});
  }
  root.userData.warningWorkBays=bayParts;
  const supports=[];
@@ -110,7 +108,7 @@ export function addWarningRepeaters(world:T.Group,root:T.Group,t:RoomTemplate,id
   for(let y=source.y+.7;y<ceiling;y+=.95)beam('upright-cable-clamp',x,y,source.z,.22,.07,.24);supports.push({x:x*32,y:source.z*32,roof:source.y});
  }
  // A continuous cable tray and return rail connect the real case to the
- // repeated displays. The route follows the recorder's actual service axis;
+ // repeated displays. The route follows the cabinet's actual service axis;
  // individual beam bounds drive cutaway where actors cross that axis.
  tray(new T.Vector3(routeX,ceiling,source.z),new T.Vector3(routeX,ceiling,headerZ));
  const left=Math.min(routeX,...canonical.map(p=>p.x/32-width*.5)),right=Math.max(routeX,...canonical.map(p=>p.x/32+width*.5));
@@ -147,7 +145,7 @@ export function addWarningRepeaters(world:T.Group,root:T.Group,t:RoomTemplate,id
  board=-1;
  // A real underside service luminaire gives the arena a fixture-shaped
  // source while retaining the low authorization console as the reactor key.
- const lampX=Math.max(left+.5,Math.min(right-.5,(plan.arena.x+(id==='safety-interlock-station'?150:-180))/32));
+ const lampX=Math.max(left+.5,Math.min(right-.5,(plan.arena.x-180)/32));
  beam('linear-service-luminaire-case',lampX,ceiling-.12,headerZ,1.90,.18,.40);
  m.signal.transparent=true;m.signal.depthWrite=false;m.signal.vertexColors=true;
  beam('linear-service-luminaire-diffuser',lampX,ceiling-.215,headerZ,1.62,.025,.24,m.signal,255);

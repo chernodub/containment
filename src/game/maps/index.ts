@@ -12,6 +12,7 @@ import {FREIGHT_HOLD} from './freightHold';
 import {PASSENGER_VAULT} from './passengerVault';
 import {RELAY_RACKS} from './relayRacks';
 import {RESIDENTIAL_GALLERY} from './residentialGallery';
+import {SAFETY_INTERLOCK_STATION} from './safetyInterlockStation';
 import {TRANSMISSION_CHAMBER} from './transmissionChamber';
 
 /** Maps rebuilt on the map contract. Rooms missing here still use the older ship plans. */
@@ -27,6 +28,7 @@ const MAPS=Object.freeze({
  'relay-racks':RELAY_RACKS,
  'transmission-chamber':TRANSMISSION_CHAMBER,
  'diagnostic-gallery':DIAGNOSTIC_GALLERY,
+ 'safety-interlock-station':SAFETY_INTERLOCK_STATION,
 } satisfies Partial<Record<StoryTemplateId,MapPlan>>);
 
 export const mapPlan=(id:TemplateId):MapPlan|undefined=>(MAPS as Partial<Record<TemplateId,MapPlan>>)[id];

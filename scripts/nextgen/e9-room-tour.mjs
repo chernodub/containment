@@ -21,12 +21,7 @@ export const E9_ROOM_TOURS = Object.fromEntries(L8_CAPTURE_ROOMS.map(room => {
   assert(legal(room.exit), room.id + ': illegal native exit');
   const fixed = [room.spawn, room.arena, room.exit];
   const candidates = plan.spaces.map(space => {
-    // CAM12 keeps the actor in its native HUD-safe envelope. Inspect these
-    // same wide bays from their legal west shoulder so the fatal sign remains
-    // in view too; neither the game camera nor the warning guard is changed.
-    const inspectionAnchor = room.id === 'safety-interlock-station'
-      && ['Open recorder and AI gallery', 'Battery return'].includes(space.name)
-      ? {x: 580, y: space.anchor.y} : space.anchor;
+    const inspectionAnchor = space.anchor;
     const points = [inspectionAnchor];
     const xs = space.outline.map(p => p.x), ys = space.outline.map(p => p.y);
     for (let y = Math.min(...ys) + 16; y < Math.max(...ys); y += 16) {

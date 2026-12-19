@@ -4,13 +4,12 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {Point,RoomTemplate} from '../../game/roguelike/types';
 import {clearPolygonTopology} from '../../game/world/polygonGeometry';
 import {environmentObstacle} from '../ShipEnvironments';
-import {safetyInterlockArchitecture} from '../SafetyInterlockArchitecture';
 
-export const ACT3_PRESENTATION_ROOMS:ReadonlySet<string>=new Set(['safety-interlock-station','coolant-plant','service-shaft-landing','infested-workshop']);
+export const ACT3_PRESENTATION_ROOMS:ReadonlySet<string>=new Set(['coolant-plant','service-shaft-landing','infested-workshop']);
 export type Act3Fixture=Readonly<{x:number;y:number;z:number;color:number;nativeColor:true;poolStyle:1;poolAngle:number;poolWidth:number;poolDepth:number;gain:number}>;
 /** Called once alongside the template hull builder (or the bespoke shaft).
- * Replaces generic obstacle dispatch in all three non-shaft rooms. Existing
- * source recorder/AI, workshop mechanics and their owned materials remain whole.
+ * Replaces generic obstacle dispatch in both non-shaft rooms. Existing
+ * workshop mechanics and their owned materials remain whole.
  * Fixture coordinates are render metres; construction coordinates below are
  * simulation units. All raised geometry occupies a live solid or hull edge. */
 export function act3ShipPresentation(id:string,t:RoomTemplate):T.Group|null {
@@ -55,12 +54,7 @@ export function act3ShipPresentation(id:string,t:RoomTemplate):T.Group|null {
   box(x,y*32-1.5,z,52,5,7,dark,angle);box(x,y*32+.2,z,46,2.6,2.5,gain<.2?dark:lamp,angle);
   fixtures.push({x:x/32,y,z:z/32,color,nativeColor:true,poolStyle:1,poolAngle:angle,poolWidth:width,poolDepth:depth,gain});
  };
- if(id==='safety-interlock-station'){
-  const equipment=new T.Group();equipment.name='act3-source-equipment';obstaclesGroup.add(equipment);
-  for(const [i,r]of t.obstacles.entries())equipment.add(environmentObstacle('engineering',{x:r.x/32,y:r.y/32,width:r.width/32,height:r.height/32},i,id));
-  safetyInterlockArchitecture(root,t.width/32,t.height/32,t);
-  fixture(370,176,0,.40,6.3,0xb8d8dd,.92);fixture(910,176,0,.35,5.2,0xb0bfbe,.12);fixture(640,824,Math.PI,.35,5.7,0xc9ad82,.38);fixture(528,370,-Math.PI/2,.30,4.5,0xb2d5d7,.46,.84);
- }else if(id==='coolant-plant'){
+ if(id==='coolant-plant'){
   for(const [i,r]of t.obstacles.entries()){
    if(i===4)continue; // P11 turbines replace the visible upper central manifold solid.
    const x=r.x+r.width/2,z=r.y+r.height/2,w=r.width-16,d=r.height-16;

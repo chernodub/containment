@@ -2,8 +2,6 @@ import {legacyRoomEnvironment} from '../game/roguelike/storyRooms';
 import * as T from 'three';
 import {MIN_COPLANAR_SEPARATION_M} from './world/surfaceDepthLayers';
 import {MAT,box,ball,rod,ring,shell,geometry} from './meshParts';
-import {safetyInterlockBlockout} from './SafetyInterlockBlockout';
-import {safetyInterlockArchitecture} from './SafetyInterlockArchitecture';
 import {manualControlBlockout,manualControlArchitecture} from './ManualControlBlockout';
 import {shieldingGateBlockout} from './ShieldingGateBlockout';
 import {infestedWorkshop} from './InfestedWorkshop';
@@ -24,7 +22,6 @@ export const fieldMaterial=new T.MeshStandardMaterial({color:0x84719f,emissive:0
 
 /** All models are authored in a local cell, then fitted inside the authoritative collision rectangle. */
 export function environmentObstacle(environment:ShipEnvironment,footprint:Footprint,index=0,templateId='',seed=1729):T.Group{
- if(environment==='engineering'&&templateId==='safety-interlock-station')return safetyInterlockBlockout(footprint,index);
  if(environment==='reactor'&&templateId==='manual-control-chamber')return manualControlBlockout(footprint,index);
  if(environment==='containment'&&templateId==='shielding-gate')return shieldingGateBlockout(footprint,index);
  if(environment==='infested'&&templateId==='infested-workshop')return infestedWorkshop(footprint,index);
@@ -196,7 +193,6 @@ export function appendEnvironment(parent:T.Group,model:T.Group){
 
 /** Flush deck inlays and outboard rear architecture never occupy a walkable tile. */
 export function environmentArchitecture(parent:T.Group,env:ShipEnvironment,w:number,h:number,templateId='',seed=1729){
- if(env==='engineering'&&templateId==='safety-interlock-station'){const shell=new T.Group();safetyInterlockArchitecture(shell,w,h);appendEnvironment(parent,shell);return;}
  if(env==='reactor'&&templateId==='manual-control-chamber'){manualControlArchitecture(parent,w);return;}
  if(env==='infested'&&templateId==='infested-workshop')return infestedWorkshopArchitecture(parent,w,h);
  const accent=env==='habitation'?MAT.bone:env==='infested'?MAT.acid:env==='containment'?fieldMaterial:['security','engineering','maintenance'].includes(env)?MAT.amber:MAT.cyan;

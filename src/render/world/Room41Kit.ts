@@ -1,7 +1,6 @@
 import {room41ContainmentAnnulus, room41ContainmentAnnulusTraffic, room41ContainmentAnnulusMark} from './Room41ContainmentAnnulus';
 import {room41InfestedWorkshop, room41InfestedWorkshopTraffic, room41InfestedWorkshopMark} from './Room41InfestedWorkshop';
 import {room41OverloadFloor, room41OverloadFloorTraffic, room41OverloadFloorMark} from './Room41OverloadFloor';
-import {room41SafetyInterlockStation, room41SafetyInterlockStationTraffic, room41SafetyInterlockStationMark} from './Room41SafetyInterlockStation';
 import {room41ServiceShaftLanding, room41ServiceShaftLandingTraffic, room41ServiceShaftLandingMark} from './Room41ServiceShaftLanding';
 import type {RoomTemplate} from '../../game/roguelike/types';
 import type {OriginalKitInstance} from './OriginalShipKitAssets';
@@ -10,14 +9,12 @@ const kits: Readonly<Partial<Record<string, () => OriginalKitInstance[]>>> = {
   'containment-annulus': room41ContainmentAnnulus,
   'infested-workshop': room41InfestedWorkshop,
   'overload-floor': room41OverloadFloor,
-  'safety-interlock-station': room41SafetyInterlockStation,
   'service-shaft-landing': room41ServiceShaftLanding,
 };
 
 // Re-skin only the furnishing boxes represented by a new native-footprint asset.
 const replacedFurnishings: Readonly<Partial<Record<string, readonly (readonly [number, number])[]>>> = {
   'infested-workshop': [[22.75, 340], [11.55, 500], [416, 179.55]],
-  'safety-interlock-station': [[19.55, 384], [19.55, 480], [14.11, 576]],
   'containment-annulus': [[19.55, 392], [19.55, 520], [14.11, 616]],
   'overload-floor': [[54.11, 424], [59.55, 520], [51.55, 648]],
 };
@@ -44,7 +41,6 @@ export function addRoom41Kit(room: RoomTemplate, instances: OriginalKitInstance[
 }
 
 export const room41Traffic: Readonly<Partial<Record<string, readonly (readonly [number, number, number, number])[]>>> = {
-  'safety-interlock-station': room41SafetyInterlockStationTraffic,
   'service-shaft-landing': room41ServiceShaftLandingTraffic,
   'infested-workshop': room41InfestedWorkshopTraffic,
   'containment-annulus': room41ContainmentAnnulusTraffic,
@@ -52,7 +48,6 @@ export const room41Traffic: Readonly<Partial<Record<string, readonly (readonly [
 };
 
 export const room41Marks: Readonly<Partial<Record<string, readonly [number, number, string, boolean]>>> = {
-  'safety-interlock-station': room41SafetyInterlockStationMark,
   'service-shaft-landing': room41ServiceShaftLandingMark,
   'infested-workshop': room41InfestedWorkshopMark,
   'containment-annulus': room41ContainmentAnnulusMark,

@@ -363,11 +363,12 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
      runtime.hurtCooldown=0;
      game.hurt(29,undefined,{source:'enemy-projectile',enemyFamily:'spitter'});
     }
+    // Give the Cryo rig a workshop upgrade before dealing the gallery reward.
+    if(repair==='salvage')api.grantBoons(['ice-road']);
     runtime.clearRoom();
     claimFixtureOffer(expeditionRewardOffers(game.expedition)[0]);
     if(game.expedition.run.bonusDraft)claimFixtureOffer(game.rewardOffers[0]);
-    if(repair==='salvage')api.grantBoons(['pilgrim-pylon']);
-    if(game.status==='route')game.route(game.node.next[0],repair,repair==='salvage'?'pilgrim-pylon':undefined);
+    if(game.status==='route')game.route(game.node.next[0],repair,repair==='salvage'?'ice-road':undefined);
     await ready();
    }else await api.gotoRoom(room,{rig:'cryo'});
    game.skipStory();

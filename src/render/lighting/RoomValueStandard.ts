@@ -40,14 +40,6 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
   // Warm cabin lamps at interrupted packing, opposite cabin and common nook.
   // Skylight on the garden, promenade water counter and dining court.
   // Boarding scar, wedged pod and pressure lock.
-  'safety-interlock-station': profile({
-    landmark:{at:[507,351],color:0xffc575,radius:6,body:.46,spill:.025,keyGain:.55},
-    // Locked recorder, cage inspection diffuser, battery return task light.
-    fixturesAt:[[370,176],[528,370],[640,824]],
-    floor:{lit:.48,unlit:.25,edge:.13},perimeter:{inner:3.8,outer:9.5,value:.38,lane:.75},
-    wall:{value:.62,saturation:.70},floorSaturation:.64,tint:0xeee0c0,
-    fixtures:.22,practicals:.48,ambient:.50,marineGlow:1,exit:.9,
-  }),
   'service-shaft-landing': profile({
     landmark:{at:[346,425],color:0x53e0bc,radius:8,body:.48,spill:.02,keyGain:1,height:4.1},
     // Bridge work lamps, upper and lower docking diffusers.

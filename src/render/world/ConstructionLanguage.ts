@@ -28,7 +28,6 @@ const profiles:Record<ShipEnvironment,Profile> = {
   reactor:{pitch:7.4,height:1.38,spine:.27,width:.44,idea:'segmented heat deck / massive thermal buttresses'},
 };
 const narratives:Record<string,string> = {
-  'safety-interlock-station':'locked-original-safety-recorder',
   'coolant-plant':'cut-pressure-union-and-displaced-cover',
   'service-shaft-landing':'disconnected-local-power-bridge',
   'infested-workshop':'tool-manifold-engulfed-by-living-machine',
@@ -224,7 +223,7 @@ export function addConstructionLanguage(
       box(m.dark,cx,roof+.06,cz,size*1.90,.12,size*1.4,.08);
       box(m.steel,cx-size*.12,roof+.16,cz,size*1.30,.10,size*.88,.08);
       box(m.paint,cx+size*.65,roof+.10,cz+size*.28,size*.72,.045,size*.94,.42);
-      for(let lock=0;lock<(id==='safety-interlock-station'?3:1);lock++)box(m.dark,cx-size*.42+lock*size*.36,roof+.225,cz,size*.20,.06,size*.28);
+      box(m.dark,cx-size*.42,roof+.225,cz,size*.20,.06,size*.28);
       box(m.signal,cx+size*.38,roof+.22,cz-size*.20,size*.10,.015,size*.13);
     }else if(environment==='maintenance'){
       box(m.dark,cx,roof+.045,cz,size*2,.09,size*1.4,-.10);

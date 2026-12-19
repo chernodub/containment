@@ -287,8 +287,15 @@ for pack, builders in (('control',(uplink,diagnostic,interlock)),('reactor',(dai
     if '--pack' in L.args() and pack != L.args()[L.args().index('--pack')+1]:continue
     L.reset_scene()
     for f in builders:f()
-    L.export(pack+'-heroes',L.ROOT/('public/assets/p11/'+pack),pack+'.glb','Original mechanical control, diagnostic and reactor hero machinery.','blender -b --factory-startup -P tools/assets/p11-set-pieces/control_heroes.py')
+    # Studio's ending depends on the original dish UV islands. Preserve the
+    # shared unwrap and bake, then omit the two retired props from the GLB.
+    bake_only = ('specimen-probe-cradle', 'key-cylinder-interlock') if pack == 'control' else ()
+    L.export(pack+'-heroes', L.ROOT/('public/assets/p11/'+pack), pack+'.glb',
+             'Original tracking dish and drive pedestal.' if bake_only else 'Original reactor hero machinery.',
+             'blender -b --factory-startup -P tools/assets/p11-set-pieces/control_heroes.py -- --pack '+pack,
+             bake_only=bake_only)
     if '--render' in L.args():
         for a in L.ASSETS:
+            if a.name in bake_only:continue
             if '--only' in L.args() and a.name != L.args()[L.args().index('--only')+1]:continue
             L.render(L.ROOT/'artifacts/nextgen/p11-final/beauty'/f'{a.name}.png',[a.name],'hero')

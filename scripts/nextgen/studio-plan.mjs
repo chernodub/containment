@@ -235,7 +235,7 @@ const roomStages={
   'relay-racks':{at:[755,422],span:5.25,focus:[0,1.04,.10],cameraDirection:[-.08,.66,.82]},
   'transmission-chamber':{at:[662,363],span:6.5,focus:[0,-1.92,0],cameraDirection:[-.21,.76,.63]},
   'diagnostic-gallery':{at:[287,370],span:8.6,focus:[0,1.66,0],cameraDirection:[.04,.83,.76]},
-  'safety-interlock-station':{at:[640,475],span:4.7,focus:[0,.60,-.20],subject:{z:.25}},
+  'safety-interlock-station':{at:[826,654],span:4.7,focus:[0,1.56,0],cameraDirection:[-.18,.92,1]},
   'coolant-plant':{at:[485,425],span:4.9,focus:[0,.65,-.30],subject:{x:.15,z:.30}},
   'service-shaft-landing':{at:[255,440],span:4.4,focus:[1.85,.50,0],cameraDirection:[.15,.76,.88]},
   'infested-workshop':{at:[585,445],span:4.8,focus:[0,.68,-.60]},
@@ -261,6 +261,7 @@ const rush=[
 const orderThreats={
   'freight-hold':[],
   'diagnostic-gallery':[],
+  'safety-interlock-station':[],
   'infested-workshop':rush,
   'breached-loading-bay':[],
   'swarm-junction':[strike('brute',1.12,.18,2.03,.32),strike('spitter',-1.85,-.45,.92,.58)],
