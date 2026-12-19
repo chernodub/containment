@@ -97,6 +97,8 @@ export const safetyInterlockStation:MapBuilder=plan=>{
    rim:{color:0xb7e6ea,intensity:.55,from:[0,8,-11]},
    actors:.96,outside:0x09131f,
   },
+  // The relay is inland. The temporary shutter rides just inside the hull track.
+  sealedGates:{x:(x-5.5)/U,z:y/U,yaw:Math.PI/2,halfWidth:58/U,depthScale:.46,timer:[(x+26)/U,.017,(y-63)/U]},
   lamps:[
    {x:825/U,y:2.8,z:678/U,color:0xffd49a,power:18,distance:4.3},
    {x:(x-36)/U,y:1.9,z:y/U,color:0x91defa,power:26,distance:4},
