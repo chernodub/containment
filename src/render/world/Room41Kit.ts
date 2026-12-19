@@ -2,7 +2,6 @@ import {room41ContainmentAnnulus, room41ContainmentAnnulusTraffic, room41Contain
 import {room41DiagnosticGallery, room41DiagnosticGalleryTraffic, room41DiagnosticGalleryMark} from './Room41DiagnosticGallery';
 import {room41InfestedWorkshop, room41InfestedWorkshopTraffic, room41InfestedWorkshopMark} from './Room41InfestedWorkshop';
 import {room41OverloadFloor, room41OverloadFloorTraffic, room41OverloadFloorMark} from './Room41OverloadFloor';
-import {room41RelayRacks, room41RelayRacksTraffic, room41RelayRacksMark} from './Room41RelayRacks';
 import {room41SafetyInterlockStation, room41SafetyInterlockStationTraffic, room41SafetyInterlockStationMark} from './Room41SafetyInterlockStation';
 import {room41ServiceShaftLanding, room41ServiceShaftLandingTraffic, room41ServiceShaftLandingMark} from './Room41ServiceShaftLanding';
 import {room41TransmissionChamber, room41TransmissionChamberTraffic, room41TransmissionChamberMark} from './Room41TransmissionChamber';
@@ -14,7 +13,6 @@ const kits: Readonly<Partial<Record<string, () => OriginalKitInstance[]>>> = {
   'diagnostic-gallery': room41DiagnosticGallery,
   'infested-workshop': room41InfestedWorkshop,
   'overload-floor': room41OverloadFloor,
-  'relay-racks': room41RelayRacks,
   'safety-interlock-station': room41SafetyInterlockStation,
   'service-shaft-landing': room41ServiceShaftLanding,
   'transmission-chamber': room41TransmissionChamber,
@@ -52,7 +50,6 @@ export function addRoom41Kit(room: RoomTemplate, instances: OriginalKitInstance[
 }
 
 export const room41Traffic: Readonly<Partial<Record<string, readonly (readonly [number, number, number, number])[]>>> = {
-  'relay-racks': room41RelayRacksTraffic,
   'transmission-chamber': room41TransmissionChamberTraffic,
   'diagnostic-gallery': room41DiagnosticGalleryTraffic,
   'safety-interlock-station': room41SafetyInterlockStationTraffic,
@@ -63,7 +60,6 @@ export const room41Traffic: Readonly<Partial<Record<string, readonly (readonly [
 };
 
 export const room41Marks: Readonly<Partial<Record<string, readonly [number, number, string, boolean]>>> = {
-  'relay-racks': room41RelayRacksMark,
   'transmission-chamber': room41TransmissionChamberMark,
   'diagnostic-gallery': room41DiagnosticGalleryMark,
   'safety-interlock-station': room41SafetyInterlockStationMark,

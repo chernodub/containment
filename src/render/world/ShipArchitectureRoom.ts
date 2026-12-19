@@ -7,7 +7,6 @@ import type {RoomTemplate,Point} from '../../game/roguelike/types';
 import {SHIP_ARCHITECTURE_LAYOUTS,SHIP_ARCHITECTURE_PLANS} from '../../game/roguelike/shipArchitectureLayouts';
 import {environmentObstacle,shipEnvironment} from '../ShipEnvironments';
 import {MAT} from '../meshParts';
-import {relayRacksRoom} from '../RelayRacksRoom';
 import {act3ShipPresentation,ACT3_PRESENTATION_ROOMS} from './Act3ShipPresentation';
 import {act4Architecture} from '../Act4Architecture';
 import {manualControlArchitecture} from '../ManualControlBlockout';
@@ -83,7 +82,7 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
     for(let j=0;j<count;j++){
       const f=(j+.5)/count,x=(a.x+(b.x-a.x)*f)/32,z=(a.y+(b.y-a.y)*f)/32;
       box(x+nx*.24,height/2,z+nz*.24,.16,height,.24,dark,angle);
-      if(dx<=0||authoredFixtures||id==='relay-racks')continue;
+      if(dx<=0||authoredFixtures)continue;
       box(x+nx*.02,height-.16,z+nz*.02,Math.min(1.1,length/count*.4),.08,.08,practical,angle);
       root.userData.lightFixtures.push({x:x+nx*.02,y:height-.16,z:z+nz*.02,color:practical.emissive.getHex(),nativeColor:true,poolStyle:1,poolAngle:angle,poolWidth:.35,poolDepth:5,gain:.55});
     }
@@ -109,10 +108,6 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
    // A failed diffuser remains dark instead of inventing a round task-light pool.
    root.userData.lightFixtures.push({x,y,z,color,nativeColor:true,poolStyle:1,poolAngle:angle,poolWidth:width,poolDepth:depth,gain});
   };
-  if(id==='relay-racks'){
-   fixture(196/32,170/32,-Math.PI/2,.4,8,0x89cad5,.82);fixture(1084/32,170/32,Math.PI/2,.4,8,0x9be0d2,.42);
-   fixture(640/32,964/32,Math.PI,.55,8,0x9cc8c6,1);fixture(640/32,304/32,Math.PI,.4,6,0xc1e6dc,.48);
-  }
   if(id==='swarm-junction'){
    const plan=SHIP_ARCHITECTURE_PLANS['swarm-junction']!;
    for(const [i,f]of plan.breachFeatures.entries())fixture(f.at.x/32,f.at.y/32,i<2?0:Math.PI,.30,i<2?6:4.5,0xa5c8bc,[.85,.14,.26,.38][i],.84);
@@ -134,8 +129,7 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
    const northY=Math.min(...hull.map(p=>p.y)),north=hull.filter(p=>p.y===northY),left=Math.min(...north.map(p=>p.x)),right=Math.max(...north.map(p=>p.x));
    const shell=new T.Group();shell.name='manual-control-template-observation';shell.position.set(left/32,0,northY/32);manualControlArchitecture(shell,(right-left)/32);root.add(shell);
   }
-  if(id==='relay-racks')root.add(relayRacksRoom(false,t));
-  else if(!act3?.userData.replacesGenericObstacles){
+  if(!act3?.userData.replacesGenericObstacles){
     const equipment=markKitFallback(new T.Group());equipment.name='l8-equipment';root.add(equipment);
     for(const [i,r]of t.obstacles.entries()){
       if(t.arenaSeed!==undefined){

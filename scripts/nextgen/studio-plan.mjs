@@ -232,7 +232,7 @@ const roomStages={
   armory:{at:[452,407],span:5.35,focus:[0,.77,.62],cameraDirection:[-.43,1.15,.88]},
   'freight-hold':{at:[918,685],span:5.7,focus:[.24,2.36,0],cameraDirection:[-.31,.02,.95]},
   'breached-loading-bay':{at:[928,350],span:6.4,focus:[0,1.58,-.16],cameraDirection:[.2,.65,.76]},
-  'relay-racks':{at:[700,560],span:4.6,focus:[0,.65,-.15],subject:{x:1.65,z:.15}},
+  'relay-racks':{at:[755,422],span:5.25,focus:[0,1.04,.10],cameraDirection:[-.08,.66,.82]},
   'transmission-chamber':{at:[795,450],span:5.2,focus:[0,.90,-.45],subject:{x:-1.05,z:.45}},
   'diagnostic-gallery':{at:[365,365],span:4.8,focus:[0,.68,-.30],subject:{x:.75,z:.55},cameraDirection:[.24,.62,.95]},
   'safety-interlock-station':{at:[640,475],span:4.7,focus:[0,.60,-.20],subject:{z:.25}},

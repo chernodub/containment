@@ -13,7 +13,6 @@ type FloorPainter={
 export type FloorAftermathProof={idea:string;site:number[];admitted:number};
 
 const IDEAS:Record<string,string>={
- 'relay-racks':'Removed relay covers and a loose coiled service cable break the pristine access-floor field',
  'transmission-chamber':'Torn uplink thermal foil and a relocated service rig leave asymmetric drag tracks',
  'diagnostic-gallery':'Diagnostic printouts scatter from a burned service connection beneath the fatal warning',
  'safety-interlock-station':'An abandoned lockout mat and opened record docket stop at the sealed interlock',
@@ -33,13 +32,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
  if(Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,id)){
   let admitted=0;
   const stroke=(ax:number,az:number,bx:number,bz:number,width:number,color:number,kind:string)=>{if(p.segment(ax,az,bx,bz,width,color,kind,.023))admitted++;};
-  if(id==='relay-racks'){
-   for(const r of reservations){const end=(r.y+r.height)/32+.12,x=(r.x+r.width/2)/32;
-    stroke(r.x/32,end,(r.x+r.width)/32,end,.07,0x68797b,'rack-service-threshold');
-    for(const side of [-1,1])stroke(x+side*.25,end,x+side*.25,end+.55,.04,0x34494f,'cooling-access-wear');
-   }
-   return {idea:'Rack service thresholds follow the live banks',site:[t.spawn.x/32,t.spawn.y/32],admitted};
-  }
   const plan=SHIP_ARCHITECTURE_PLANS[id as keyof typeof SHIP_ARCHITECTURE_PLANS];
   // Other architecture owns its own finish. A single functional annotation
   // belongs to an actual named threshold, never one patch per obstacle.
@@ -101,7 +93,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
   for(let i=0;i<27;i++){const a=-1+i*.075,b=a+.045;line([Math.cos(a)*radius,Math.sin(a)*radius],[Math.cos(b)*radius,Math.sin(b)*radius],.11,color,kind);}
  };
  switch(id){
-  case 'relay-racks':mark(.8,-.8,1.2,2.3,.52,0x394d56,'removed-relay-cover');mark(2.9,.8,.9,1.8,-.47,0x536872,'removed-relay-cover');cable('loose-relay-service-cable');scatter('relay-service-notes',0x849292,6,true);break;
   case 'transmission-chamber':shape([[0,-1.1],[2.4,-1.6],[1.5,-.5],[4,-.1],[2.5,.5],[3.4,1.1],[.4,.8]],0x7e8b8c,'torn-uplink-thermal-foil');for(const v of [-.7,.7])line([-.5,v],[5.3,v+.55],.18,0x354a53,'uplink-rig-drag-tracks');scatter('uplink-repair-docket',0x829496,7,true);break;
   case 'diagnostic-gallery':fan('burned-diagnostic-connection',0x30363b,4.5);scatter('discarded-diagnostic-printouts',0x90948c,11,true);cable('disconnected-diagnostic-lead');break;
   case 'safety-interlock-station':shape([[-.7,-1],[1.5,-1.1],[3,.2],[1.6,.8],[-.5,.6]],0x414b4b,'abandoned-lockout-mat');scatter('locked-record-docket',0x8b8d7e,9,true);for(let i=0;i<3;i++)mark(1+i*.5,-.9,.16,1.2,.3,0xa38e62,'torn-lockout-strips');break;

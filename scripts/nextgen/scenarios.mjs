@@ -906,13 +906,13 @@ export async function stageKiting(attempt=0){
   if(!headings.length)continue;headings.sort((a,b)=>b.score-a.score);
   candidates.push({x,y,headings,score:floor.length-Math.hypot(x-bounds.x-bounds.width/2,y-bounds.y-bounds.height/2)/10000});
  }
- // The manual chamber/relay north rim can straddle both sides of the marine:
+ // The manual chamber north rim can straddle both sides of the marine:
  // its initial shot can show twenty bodies, then native auto-aim flips the
  // contact composition and loses the twelve-body reserve. Prefer the legal
- // west-side approach in these authored rooms, keeping the crowd on the same
+ // west-side approach in that room, keeping the crowd on the same
  // side through the burst. Candidate legality, all32 lane attempts, spacing,
  // native abilities and every saved-frame visibility guard remain unchanged.
- const westApproach=['manual-control-chamber','relay-racks'].includes(g.node.templateId);
+ const westApproach=g.node.templateId==='manual-control-chamber';
  candidates.sort((a,b)=>westApproach?a.x-b.x||b.score-a.score:b.score-a.score);
  const lanes=[],remaining=[...candidates];
  while(remaining.length&&lanes.length<16){

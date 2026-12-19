@@ -8,6 +8,7 @@ import {communalAtrium} from './communalAtrium';
 import {crewCheckpoint} from './crewCheckpoint';
 import {freightHold} from './freightHold';
 import {passengerVault} from './passengerVault';
+import {relayRacks} from './relayRacks';
 import {residentialGallery} from './residentialGallery';
 
 const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
@@ -19,6 +20,7 @@ const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
  armory,
  'freight-hold':freightHold,
  'breached-loading-bay':breachedLoadingBay,
+ 'relay-racks':relayRacks,
 };
 
 export function buildMapScene(id:TemplateId):MapScene|undefined{

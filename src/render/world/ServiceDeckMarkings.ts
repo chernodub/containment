@@ -2,7 +2,6 @@ import type {Point,RoomTemplate} from '../../game/roguelike/types';
 
 type Profile = readonly [mark:string, pitch:number, span:number, yaw:number];
 const profiles: Record<string,Profile> = {
-  'relay-racks':['BUS 09',255,198,0],
   'transmission-chamber':['ARRAY 10',309,235,.25],
   'diagnostic-gallery':['TRIAGE 11',292,198,0],
   'safety-interlock-station':['LOCK 12',286,207,0],
@@ -45,10 +44,6 @@ function bay(c:Brush,id:string,w:number) {
       band(c,0,0,w,39,joint);band(c,0,3,w,6,lip);band(c,0,28,w,5,lip);
       for(let x=0;x<w-25;x+=38)line(c,[x,15,x+20,25],7,'#a19b79');
       band(c,12,42,76,4,paint);break;
-    case 'relay-racks':
-      band(c,0,0,w,35,joint);
-      for(const y of [6,14,22])line(c,[0,y,w*.34,y,w*.43,y+7,w*.65,y+7,w*.72,y,w,y],3,lip);
-      grate(c,0,-2,w*.24,39,17);grate(c,w*.74,-2,w*.26,39,17);break;
     case 'swarm-junction':
       grate(c,0,0,w*.56,38,28);
       for(const y of [6,20,33])line(c,[w*.55,y,w*.67,y-4,w*.72,y+10,w*.85,y-8,w,y+3],5,inset);
@@ -113,7 +108,7 @@ export function paintServiceDeck(c:Brush,room:RoomTemplate,arena:Point):void {
       c.beginPath();c.moveTo(-30,3);c.bezierCurveTo(-18,-14,12,-4,31,-9);
       c.bezierCurveTo(43,-4,20,4,15,8);c.bezierCurveTo(-4,14,-23,9,-30,3);
       c.fillStyle='#394c4d';c.fill();grate(c,-20,4,39,10,3);break;
-    case 'relay-racks': case 'manual-control-chamber': case 'transmission-chamber':
+    case 'manual-control-chamber': case 'transmission-chamber':
     case 'diagnostic-gallery': case 'swarm-junction': case 'safety-interlock-station':
       for(const v of [0,5,10])line(c,[-46,v-8,-19,v-8,-1,v+3,20,v+5,41,v-4],3.5,'#445053');
       band(c,-20,-10,5,15,lip);band(c,17,7,5,12,bed);break;

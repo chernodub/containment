@@ -27,7 +27,7 @@ export function buildRoomInteriors(id: string, t: RoomTemplate, _world?: T.Group
     chart.polygon(hull, base, undefined,plan.spaces.map(s=>s.outline));
     for (const [i, space] of plan.spaces.entries()) {
         const service = /service|bypass|cross aisle|console bay|pump return|entry lock|exit lock/i.test(space.name);
-        const tone = service ? new T.Color(id==='shielding-gate'?0x655f46:id==='relay-racks'?0x69624e:id==='coolant-plant'?0x414b45:profile.deck).lerp(zone,.15)
+        const tone = service ? new T.Color(id==='shielding-gate'?0x655f46:id==='coolant-plant'?0x414b45:profile.deck).lerp(zone,.15)
           : base.clone().lerp(zone, i % 2 ? .72 : .10).multiplyScalar(1 + (i % 3 - 1) * .045);
         const field = service ? serviceChart : chart;
         field.polygon(space.outline, tone, space.name,claimed);

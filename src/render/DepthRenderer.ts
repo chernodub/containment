@@ -628,6 +628,7 @@ export class DepthRenderer {
   this.clearPools();
   this.roomDepth.detach();
   this.ragdolls.reset();
+  this.room.map?.updateShutter?.(undefined);
   this.world.removeFromParent();
   const key=roomKey(node),cached=this.rooms.get(key);
   if(!cached&&!this.assembling)throw new Error('Missing prepared room '+key);
@@ -750,7 +751,7 @@ export class DepthRenderer {
    // Flat markings and obstacle-supported dressing are registered before room preparation.
    addExitSignal(this.room.exit);addDeckMarkings(this.world,t,this.roomEnvironment,node.templateId);
   }
-  if(!node.arena)addWorldDressing(this.world,t,this.roomEnvironment,node.templateId,this.roomSeed(node.id),node.templateId==='relay-racks');
+  if(!node.arena)addWorldDressing(this.world,t,this.roomEnvironment,node.templateId,this.roomSeed(node.id));
   if(!node.arena&&!ACT3_PRESENTATION_ROOMS.has(node.templateId)&&!bespoke?.getObjectByName('l8-ship-seam-growth'))addEnvironmentalStory(this.world,t,this.roomEnvironment,node.templateId,this.roomSeed(node.id));
   setCeilingQuality(this.world,this.tier==='high');setOriginalShipKitQuality(this.world,this.tier==='high');setEnvironmentalStoryOptions(this.world,this.tier==='high'&&this.options.atmosphere,node.templateId);
   this.world.userData.incidentObstacles=t.incidentObstacles;
@@ -1262,7 +1263,8 @@ export class DepthRenderer {
   const sampleGrille=!Reflect.has(game,'recoveryGrille')&&game.node.templateId==='manual-control-chamber'
     ?{x:614,y:390,angle:0,state:'waiting',changedAt:0}:undefined;
   this.floorChoiceMarkers.recovery.update(menu?undefined:grilleGame.recoveryGrille??game.encounterHatch??sampleGrille,game.elapsed);
-  this.floorChoiceMarkers.update(menu?[]:game.floorControls,game.geometry.breaches,UNIT,menu?undefined:game.siege,menu?undefined:game.relayShutterFrame,menu?undefined:game.relayShelter);
+  this.room.map?.updateShutter?.(menu?undefined:game.relayShutterFrame);
+  this.floorChoiceMarkers.update(menu?[]:game.floorControls,game.geometry.breaches,UNIT,menu?undefined:game.siege,menu?undefined:game.relayShelter);
   const holdGrace=menu?undefined:(game as DepthGame & {storyHoldGrace?:StoryHoldGrace}).storyHoldGrace;
   this.floorChoiceMarkers.updateStoryHold(holdGrace,game.floorControls,UNIT,realDt,game.roomRevision);
   this.siegeBoundary.update(menu?null:game.siege,p,enemies);

@@ -21,7 +21,7 @@ import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
 const UNIT=32;
 const ROOM_IDEAS:Readonly<Record<string,string>>={
- 'relay-racks':'live-relay-buses','transmission-chamber':'uplink-reflector',
+ 'transmission-chamber':'uplink-reflector',
  'diagnostic-gallery':'independent-warning-wall','safety-interlock-station':'locked-safety-record',
  'coolant-plant':'pressure-instrument-chain','service-shaft-landing':'isolated-local-power',
  'infested-workshop':'living-machine-seams','swarm-junction':'brood-nursery',
@@ -101,7 +101,7 @@ export function equipmentReservations(template:RoomTemplate,_templateId:string):
 }
 
 /** Deterministic, material-merged fittings. Raised detail is supported by existing solids. */
-export function addWorldDressing(world:T.Group,template:RoomTemplate,environment:ShipEnvironment,templateId:string,seed=1729,kitReplacement=false):T.Group {
+export function addWorldDressing(world:T.Group,template:RoomTemplate,environment:ShipEnvironment,templateId:string,seed=1729):T.Group {
   const root=new T.Group();root.name='g2-world-dressing';
   const overheadWarning=Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,templateId)&&WARNING_REPEATER_ROOMS.has(templateId);
   root.userData.seed=seed;root.userData.signature=templateId;root.userData.visualIdea=ROOM_IDEAS[templateId]??'retained-ship-utility';
@@ -144,7 +144,7 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
     const cx=(left+right)/2,cz=(near+far)/2;
     // Architecture helpers already own these mounted mechanisms. Preserve the
     // signature screens below without repeating loose generic roof cartridges.
-    const looseFittings=Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,templateId)||kitReplacement?0:environment==='communications'||environment==='maintenance'||environment==='cargo'||environment==='infested'?0:Math.min(6,Math.ceil(w*d/9));
+    const looseFittings=Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,templateId)?0:environment==='communications'||environment==='maintenance'||environment==='cargo'||environment==='infested'?0:Math.min(6,Math.ceil(w*d/9));
     for(let n=0;n<looseFittings;n++){
       const margin=Math.min(.52,w*.35,d*.35),x=left+margin+random()*Math.max(0,w-2*margin),z=near+margin+random()*Math.max(0,d-2*margin);
       ray.set(point(x,20,z),down);const hit=ray.intersectObject(world,true).find(h=>h.point.y>.15);if(!hit)continue;
@@ -199,7 +199,7 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
       }
       root.userData.consumedArchitecture=(root.userData.consumedArchitecture??0)+1;
     }
-    if(!kitReplacement&&environment!=='infested'&&centerHit&&(index<4||index===signatureIndex)){
+    if(environment!=='infested'&&centerHit&&(index<4||index===signatureIndex)){
       const top=centerHit.point.y+.018,sw=Math.min(w*.46,1.6),sd=Math.min(d*.22,.48);
       box(dark,cx,top+.025,cz,sw,.05,sd);
       for(let tick=0;tick<7;tick++)box(tick===0?signal:paint,cx-sw*.4+tick*sw*.12,top+.055,cz,sw*.055,.008,sd*(tick%3===0?.6:.3));

@@ -56,6 +56,8 @@ export type MapScene=Readonly<{
  ready:Promise<void>;
  /** Report shadow caster movement, including instantaneous pose changes. */
  update(frame:MapFrame):boolean;
+ /** Own the breakable shutter in game units. Clear it when inactive or leaving the room. */
+ updateShutter?(frame:Readonly<{x:number;y:number;width:number;height:number;broken:boolean}>|undefined):void;
  dispose():void;
 }>;
 export type MapBuilder=(plan:MapPlan)=>MapScene;

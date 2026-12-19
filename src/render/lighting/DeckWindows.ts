@@ -8,7 +8,6 @@ function bank(x:number, z:number, angle:number, panes:number, pitch:number, glaz
   return {x, z, angle, panes, pitch, glazing, light, spill};
 }
 const windows: Partial<Record<StoryTemplateId, ReturnType<typeof bank>>> = {
-  'relay-racks':              bank(169, 252,  -.47, 3,  48, 'grille',   0x32ffbf, 0x45ffcd),
   'transmission-chamber':     bank(530, 665, -2.80, 2,  89, 'fan',      0x6abaff, 0x60baff),
   'diagnostic-gallery':       bank( 38, 393,  1.14, 4,  53, 'grille',   0x54f0ff, 0xff983d),
   'safety-interlock-station': bank( 32, 547,  1.94, 2,  83, 'fan',      0xffae4a, 0xff983d),

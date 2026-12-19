@@ -1,14 +1,12 @@
 import {SHIP_ACT2_PLANS} from './shipArchitectureAct2';
 import {SHIP_ACT3_PLANS} from './shipArchitectureAct3';
 import {SHIP_ACT4_PLANS} from './shipArchitectureAct4';
-import {SHIP_STANDARD_PLANS} from './shipArchitectureStandards';
 import {MAP_SHIP_PLANS} from '../maps';
 import type {StoryTemplateId} from './storyRooms';
 import type {ShipPlan,ShipRoomTopology} from './shipArchitecturePlan';
 
 /** Each room has one complete plan. The act and connected-space tables are disjoint. */
 export const SHIP_ARCHITECTURE_PLANS=Object.freeze({
- ...SHIP_STANDARD_PLANS,
  ...SHIP_ACT2_PLANS,
  ...SHIP_ACT3_PLANS,
  ...SHIP_ACT4_PLANS,

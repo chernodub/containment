@@ -68,10 +68,9 @@ export class FloorChoiceMarkers {
  private readonly coverGlyphGeometry=coveredBankHead();
  private readonly bankMaterial=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.72,toneMapped:false,depthWrite:false});
  private readonly coverGlyph=new T.Mesh(this.coverGlyphGeometry,this.bankMaterial);
- private readonly shutterGeometry=new T.BoxGeometry(1,1,1);
- private readonly shutterMaterial=new T.MeshStandardMaterial({color:0x74513a,emissive:0xe78338,emissiveIntensity:.55});
- private readonly shutterPanels=[new T.Mesh(this.shutterGeometry,this.shutterMaterial),new T.Mesh(this.shutterGeometry,this.shutterMaterial)];
- private readonly grilles=Array.from({length:2},()=>new T.Mesh(this.shutterGeometry,this.shutterMaterial));
+ private readonly grilleGeometry=new T.BoxGeometry(1,1,1);
+ private readonly grilleMaterial=new T.MeshStandardMaterial({color:0x74513a,emissive:0xe78338,emissiveIntensity:.55});
+ private readonly grilles=Array.from({length:2},()=>new T.Mesh(this.grilleGeometry,this.grilleMaterial));
  private reserve?:{x:number;y:number;life:number;entry?:string};
  closeReserve(x:number,y:number,entry?:string){this.reserve={x,y,life:3,entry};}
  resetReserve(){this.reserve=undefined;}
@@ -95,7 +94,6 @@ export class FloorChoiceMarkers {
    mesh.visible=false;
    this.root.add(mesh);
   }
-  this.root.add(...this.shutterPanels);
   this.coverGlyph.visible=false;
   this.root.add(this.coverGlyph);
  }
@@ -107,19 +105,7 @@ export class FloorChoiceMarkers {
   const mesh=new T.Mesh(this.arrowGeometry,this.materials[0]);
   mesh.visible=false;this.root.add(mesh);return mesh;
  });
- update(choices:DepthGame['floorControls'],breaches:DepthGame['geometry']['breaches'],unit:number,siege?:DepthGame['siege'],shutter?:DepthGame['relayShutterFrame'],covered?:DepthGame['relayShelter']){
-  this.shutterPanels.forEach((panel,index)=>{
-   panel.visible=!!shutter;
-   if(!shutter)return;
-   if(shutter.broken){
-    panel.position.set((shutter.x+shutter.width/2)/unit,.06,(shutter.y+shutter.height*(index===0?.12:.88))/unit);
-    panel.scale.set(.65,index===0?1.55:.12,.35);
-    if(index===0)panel.position.y=.775;
-    return;
-   }
-   panel.position.set((shutter.x+shutter.width/2)/unit,index===0?.28:1.04,(shutter.y+shutter.height/2)/unit);
-   panel.scale.set(shutter.width/unit,index===0?.56:.48,shutter.height/unit);
-  });
+ update(choices:DepthGame['floorControls'],breaches:DepthGame['geometry']['breaches'],unit:number,siege?:DepthGame['siege'],covered?:DepthGame['relayShelter']){
   this.coverGlyph.visible=!!covered;
   if(covered)this.coverGlyph.position.set(covered.x/unit,.055,covered.y/unit);
   this.arrows.forEach((arrow,index)=>{
@@ -141,5 +127,5 @@ export class FloorChoiceMarkers {
    mesh.scale.setScalar(choice.radius/unit);
   });
  }
- dispose(){this.recovery.dispose();this.root.removeFromParent();this.geometry.dispose();this.graceRing.geometry.dispose();this.graceNotch.geometry.dispose();this.graceMaterial.dispose();this.notchMaterial.dispose();this.shutterGeometry.dispose();this.shutterMaterial.dispose();this.coverGlyphGeometry.dispose();this.bankMaterial.dispose();this.failedGeometry.dispose();this.arrowGeometry.dispose();this.failed.dispose();this.materials.forEach(m=>m.dispose());}
+ dispose(){this.recovery.dispose();this.root.removeFromParent();this.geometry.dispose();this.graceRing.geometry.dispose();this.graceNotch.geometry.dispose();this.graceMaterial.dispose();this.notchMaterial.dispose();this.grilleGeometry.dispose();this.grilleMaterial.dispose();this.coverGlyphGeometry.dispose();this.bankMaterial.dispose();this.failedGeometry.dispose();this.arrowGeometry.dispose();this.failed.dispose();this.materials.forEach(m=>m.dispose());}
 }
