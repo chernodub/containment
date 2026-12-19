@@ -57,12 +57,12 @@ export const breachedLoadingBay:MapBuilder=plan=>{
  const [clamp]=plan.cover;
  for(const r of plan.cover){
   const x=r.x+r.width/2,z=r.y+r.height/2;
-  box(iron,x,z,-3,r.width,r.height,23);
+  box(iron,x,z,-3,r.width,r.height,15);
   if(r===clamp){
-   for(const s of [-1,1])box(warm,x+s*42,z,18,32,70,19);
-   box(edge,x,z+8,17,68,31,11);
+   for(const s of [-1,1])box(warm,x+s*42,z+10,10,32,54,27);
+   box(edge,x,z+8,10,68,31,18);
   }else{
-   box(edge,x,z+6,18,r.width-12,r.height-26,15);
+   box(edge,x,z+9,10,r.width-12,r.height-30,23);
    box(cold,x-50,z+20,29,60,55,26);
    box(iron,x+32,z+11,31,76,45,11);
   }

@@ -22,7 +22,7 @@ export function addBayStudy(root:T.Group):void {
  box(shell,0,351,-6,182,21,87);
  box(rubber,0,361,-3,114,10,69);
  box(steel,0,370,-5,140,20,7);
- box(rim,0,191,70,152,14,9);
+ box(rim,0,191,68,146,14,11);
  box(rim,0,288,68,146,11,11);
  for(const side of [-1,1]){
   box(shell,side*46,243,71,11,132,7);
@@ -31,8 +31,8 @@ export function addBayStudy(root:T.Group):void {
   box(steel,side*66,193,70,20,24,12);
 
   const x=148*side;
-  box(steel,x,277,-4,88,58,22);
-  box(rim,x,297,12,86,16,12);
+  box(steel,x,277,-4,86,58,22);
+  box(rim,x,296,12,83,14,12);
   box(rim,x,262,103,87,27,11);
   for(const edge of [-1,1]) box(shell,x+39*edge,275,14,10,60,94);
   // Recess the stars behind the front lips of the pressure frame.
@@ -45,7 +45,7 @@ export function addBayStudy(root:T.Group):void {
 
   box(steel,side*90,335,-7,28,90,84);
   box(shell,side*88,345,66,31,44,21);
-  box(rim,side*87,351,82,33,22,10);
+  box(rim,side*87,351,82,31,22,10);
   box(steel,side*66,361,-4,28,38,74);
   box(rim,side*47,366,1,13,31,60).rotation.y=side*.8;
  }
