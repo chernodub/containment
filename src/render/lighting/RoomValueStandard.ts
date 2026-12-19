@@ -144,14 +144,6 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
     fixtures:.22,practicals:.54,ambient:.50,marineGlow:1,exit:.95,
   }),
   // Palest room: cold inspection pools on the portal; cage recesses remain moody yet legible.
-  'crew-checkpoint': profile({
-    landmark:{at:[681,356],color:0xbddfff,radius:6,body:.40,spill:.025,keyGain:.88,height:2.9},
-    // Scanner arch inspection lamps and guard-gallery ceiling fixture.
-    fixturesAt:[[364,200],[364,680],[1000,440]],
-    floor:{lit:.36,unlit:.18,edge:.10}, perimeter:{inner:1.6,outer:4.8,value:.34,lane:.85},
-    wall:{value:.58,saturation:.68}, floorSaturation:.60, tint:0xdde6f2,
-    fixtures:.22, practicals:.46, ambient:.50, marineGlow:1, exit:.9,
-  }),
   // Wet teal plant: warm copper loops stay as tint, the floor stops being a green wash.
   'coolant-plant': profile({
     landmark:{at:[329,305],color:0xb7eafa,radius:7,body:.52,spill:.016,keyColor:0xefffff,keyGain:.5,height:2.5},

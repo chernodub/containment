@@ -13,7 +13,6 @@ type FloorPainter={
 export type FloorAftermathProof={idea:string;site:number[];admitted:number};
 
 const IDEAS:Record<string,string>={
- 'crew-checkpoint':'A directional blast fan, spent casings and a dragged defense panel record the failed line',
  armory:'An equipment issue was interrupted with ammunition spilling from an opened inventory case',
  'freight-hold':'Freight wrapping and crate contents spill across the loading bay beneath a long skid trail',
  'breached-loading-bay':'A jagged decompression scar draws torn insulation and ash inward from the hull breach',
@@ -37,11 +36,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
  if(Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,id)){
   let admitted=0;
   const stroke=(ax:number,az:number,bx:number,bz:number,width:number,color:number,kind:string)=>{if(p.segment(ax,az,bx,bz,width,color,kind,.023))admitted++;};
-  if(id==='crew-checkpoint'){
-   for(const y of [288,592])stroke(272/32,y/32,464/32,y/32,.075,0x8c907d,'inspection-booth-threshold');
-   for(const y of [344,408,472,536])stroke(476/32,y/32,492/32,y/32,.055,0x899889,'scanner-alignment-ticks');
-   return {idea:'Inspection booth thresholds and scanner alignment',site:[450/32,440/32],admitted};
-  }
   if(id==='relay-racks'){
    for(const r of reservations){const end=(r.y+r.height)/32+.12,x=(r.x+r.width/2)/32;
     stroke(r.x/32,end,(r.x+r.width)/32,end,.07,0x68797b,'rack-service-threshold');
@@ -113,7 +107,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
   for(let i=0;i<27;i++){const a=-1+i*.075,b=a+.045;line([Math.cos(a)*radius,Math.sin(a)*radius],[Math.cos(b)*radius,Math.sin(b)*radius],.11,color,kind);}
  };
  switch(id){
-  case 'crew-checkpoint':fan('failed-defense-blast',0x232b30,6.2);scatter('defense-spent-casings',0x9c8356,30);line([-.4,-.8],[5.8,.4],.24,0x4f5654,'dragged-defense-panel');footsteps(1,4,'defender-retreat-tracks');break;
   case 'armory':shape([[-.3,-.7],[1.8,-1.1],[3.3,-.3],[2.5,1.1],[.2,.7]],0x3b484c,'open-inventory-case-imprint');scatter('issued-ammunition-spill',0x9b8a65,34);mark(2.8,-1.2,.9,1.5,-.5,0x64747b,'removed-issue-tray');break;
   case 'freight-hold':shape([[-.5,-.9],[1.8,-1.3],[1.5,-.2],[3.2,.2],[2.6,1.4],[.6,.8]],0x8b846d,'torn-freight-wrapping');scatter('spilled-crate-contents',0x6e6954,17);for(const v of [-.7,.7])line([-.5,v],[6,v+.9],.2,0x343c3e,'crate-skid-tracks');break;
   case 'breached-loading-bay':fan('decompression-ash-scar',0x2b3032,7);shape([[1,-1.5],[3.6,-1],[2.8,-.4],[5,.3],[4.1,.8],[1.6,.1]],0x87908a,'torn-hull-insulation');scatter('breach-fragments',0x5a6363,22);break;

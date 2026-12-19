@@ -13317,38 +13317,27 @@
   },
   "route-crew-checkpoint": {
     "file": "route-crew-checkpoint.webp",
-    "bytes": 18828,
+    "bytes": 19626,
     "shot": {
       "width": 1120,
       "height": 476,
-      "span": 4.3,
-      "subjects": [
-        {
-          "kind": "room-piece",
-          "pack": "p11-clinical-security",
-          "name": "checkpoint-failed-barrier",
-          "x": 0.85,
-          "z": -1.7,
-          "aim": -1.15,
-          "scale": 0.88,
-          "shadow": 0
-        }
-      ],
+      "span": 5.2,
+      "subjects": [],
       "room": "crew-checkpoint",
       "origin": [
-        20.875,
-        13.75
+        26.46875,
+        17.34375
       ],
       "focus": [
         0,
-        0.62,
-        -0.1
+        0.28,
+        -0.16
       ],
       "roomLighting": true,
       "cameraDirection": [
-        0.18,
         0.78,
-        0.86
+        1.05,
+        0.94
       ],
       "card": true,
       "view": "gameplay",
@@ -13359,34 +13348,34 @@
         "postBloom": true,
         "environment": 0.33,
         "camera": {
-          "fov": 32,
+          "fov": 36,
           "eye": [
-            -8.4,
-            2.15,
-            2.65
+            3.8,
+            5.25,
+            4.55
           ],
           "target": [
             0,
-            1.11,
-            0.42
+            0.28,
+            -0.16
           ]
         },
         "lights": {
           "key": {
             "kind": "spot",
-            "color": 14998986,
+            "color": 14282239,
             "intensity": 5.8,
             "from": [
-              -2.0784799763113555,
+              4.374246707277939,
               5.6,
-              4.28263135544576
+              0.16552379923456995
             ],
             "to": [
-              0.038488239153905465,
-              2.2,
-              0.5649781205797336
+              0.11674241835493591,
+              0.55,
+              -0.25418708911863197
             ],
-            "angle": 24,
+            "angle": 32,
             "penumbra": 0.89,
             "decay": 0,
             "shadow": true
@@ -13394,49 +13383,60 @@
           "rim": [
             {
               "from": [
-                2.646426010582439,
+                -5.499204080470301,
                 3.4,
-                -4.421118607358501
+                -0.6058188884948579
               ],
               "to": [
                 0,
-                1.7,
-                0.42
+                0.8,
+                -0.16
               ],
               "color": 9555935,
               "intensity": 5.7,
-              "angle": 29,
+              "angle": 35,
               "decay": 0
             }
           ],
           "fill": {
             "sky": 12703716,
             "ground": 9215138,
-            "intensity": 0.41
+            "intensity": 0.56
           },
           "room": "hide",
-          "accents": []
+          "accents": [
+            {
+              "at": [
+                0.16,
+                0.5,
+                -0.69
+              ],
+              "color": 12774655,
+              "intensity": 2,
+              "distance": 2.4
+            }
+          ]
         },
         "set": {
           "haze": {
             "color": 2506313,
-            "near": 6.778953928151453,
-            "far": 27.690966574553144
+            "near": 4.720392191333258,
+            "far": 25.051784860683664
           },
           "background": 2506313,
           "backdrop": {
             "kind": "bulkhead",
-            "distance": 13,
+            "distance": 18,
             "width": 40,
             "height": 6.8,
             "color": 3622220,
             "ribs": 9,
             "pipes": true,
-            "yaw": -1.1713057045272355,
+            "yaw": 0.8188699510166944,
             "offset": [
-              0.359223565436451,
+              1.0895959046460686,
               0,
-              1.7731291254108468
+              -1.039079498440565
             ],
             "glow": 9754076,
             "glowIntensity": 1.75
@@ -13444,9 +13444,9 @@
           "shafts": [
             {
               "at": [
-                2.9662983718615337,
+                -3.8170557169129795,
                 6,
-                -2.4367593474235125
+                -1.7059901856033695
               ],
               "width": 2.8,
               "height": 6,
@@ -13468,7 +13468,7 @@
           "brightness": 0.99
         },
         "roomBeauty": {
-          "exposure": 0.94,
+          "exposure": 1.07,
           "emissiveGain": 0.74,
           "studioReflection": 0.17,
           "ink": 0.54
@@ -16556,7 +16556,7 @@
   },
   "route-locker": {
     "file": "route-locker.webp",
-    "bytes": 20204,
+    "bytes": 12286,
     "shot": {
       "width": 1120,
       "height": 476,

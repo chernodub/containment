@@ -116,17 +116,6 @@ function paintRoomInlay(id: string, plan: ShipPlan, chart: InteriorDeckPaint, ba
     const trace = [[-182, 4], [-124, 4], [-110, -12], [-90, 19], [-67, -40], [-42, 34], [-20, 4], [66, 4], [83, -14], [102, 4], [182, 4]];
     for (let n = 1; n < trace.length; n++)
       chart.strip({ x: a.x + trace[n - 1][0], y: a.y + trace[n - 1][1] }, { x: a.x + trace[n][0], y: a.y + trace[n][1] }, 2.3, ink);
-  } else if (id === 'crew-checkpoint') {
-    const paint = new Color(0xa38e43), black = new Color(0x28353b);
-    for (const dy of [-132, 132])
-      for (let n = -4; n <= 4; n++) {
-        const x = a.x + n * 47;
-        chart.polygon([{ x: x - 19, y: a.y + dy - 7 }, { x: x + 10, y: a.y + dy - 7 }, { x: x + 21, y: a.y + dy + 7 }, { x: x - 8, y: a.y + dy + 7 }], n % 2 ? paint : black);
-      }
-    for (const x of [a.x - 136, a.x + 136]) {
-      chart.strip({ x, y: a.y - 62 }, { x, y: a.y + 62 }, 4, dark);
-      chart.polygon([{ x: x - 10, y: a.y - 25 }, { x: x + 8, y: a.y }, { x: x - 10, y: a.y + 25 }], new Color(0x708780));
-    }
   } else {
     for (const dy of [-106, 106])
       chart.strip({ x: a.x - 230, y: a.y + dy }, { x: a.x + 230, y: a.y + dy }, 16, dark);

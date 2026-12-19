@@ -28,7 +28,6 @@ const profiles:Record<ShipEnvironment,Profile> = {
   reactor:{pitch:7.4,height:1.38,spine:.27,width:.44,idea:'segmented heat deck / massive thermal buttresses'},
 };
 const narratives:Record<string,string> = {
-  'crew-checkpoint':'spent-defense-magazines-and-brace',
   armory:'opened-issue-case-and-empty-equipment-sockets',
   'freight-hold':'colony-cargo-manifest-and-dragged-lid',
   'breached-loading-bay':'sealed-scar-swallowing-repair-panel',
@@ -221,8 +220,7 @@ export function addConstructionLanguage(
     }else if(environment==='security'){
       box(m.dark,cx,roof+.08,cz,size*2,.16,size*1.5,.10);
       for(let socket=0;socket<3;socket++){box(m.paint,cx-size*.59+socket*size*.60,roof+.18,cz,size*.43,.06,size*1.12,.10);box(m.dark,cx-size*.59+socket*size*.60,roof+.22,cz,size*.26,.035,size*.82,.10);}
-      if(id==='crew-checkpoint')for(let mag=0;mag<3;mag++)box(m.steel,cx+size*.65,roof+.24+mag*.025,cz+size*.35, size*.25,.045,size*.52,.34+mag*.13);
-      else box(m.steel,cx-size*.19,roof+.26,cz-size*.15,size*.15,.075,size*.86,.10);
+      box(m.steel,cx-size*.19,roof+.26,cz-size*.15,size*.15,.075,size*.86,.10);
     }else if(environment==='cargo'){
       box(m.dark,cx,roof+.08,cz,size*2,.16,size*1.60,.13);
       box(m.paint,cx-size*.15,roof+.19,cz-size*.08,size*1.4,.06,size*.94,-.16);

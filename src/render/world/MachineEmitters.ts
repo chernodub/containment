@@ -7,7 +7,7 @@ import {IncidentPieces} from './Inc13StoryIncidents';
 import {environmentClock} from '../lighting/HotFixtureSurface';
 
 export const incidentPracticalColors:Record<string,number>={
- 'crew-checkpoint':0xe5ad6c,armory:0x9bc89c,
+ armory:0x9bc89c,
  'freight-hold':0xd3b58d,'breached-loading-bay':0xf0b078,'relay-racks':0xe7af70,
  'transmission-chamber':0xf1b172,'diagnostic-gallery':0xc3a1d6,'safety-interlock-station':0x9cd9ae,
  'coolant-plant':0xe4b071,'service-shaft-landing':0xc9c1e5,'infested-workshop':0xe6bd85,
@@ -18,7 +18,6 @@ type Strip=readonly [number,number,number,number,number,number];
 // x, z, elevation, length, width and yaw on the existing machine. Incident
 // lanes use the source socket's longitudinal axis; other machines use deck axes.
 const strips:Record<string,readonly Strip[]>={
-  'crew-checkpoint':[[48,-12,9.8,48,5,.20]],
   'freight-hold':[[324,42,14.4,62,4,0]],
   'breached-loading-bay':[[94,3,9.7,18,3,.15]],
   'relay-racks':[[108,-72,8.2,82,4,0]],
@@ -37,7 +36,6 @@ const strips:Record<string,readonly Strip[]>={
 const inspectionLamps:Record<string,Strip>={
   'service-shaft-landing':[82,481,39,15,4,-.38],
   'transmission-chamber':[99,43,9.7,13,4,0],
-  'crew-checkpoint':[76,66,4.2,17,5,-.27],
   'shielding-gate':[92,-64,6.2,13,4,.18],
 };
 

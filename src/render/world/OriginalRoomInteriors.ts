@@ -11,7 +11,6 @@ import {registerInteriorPartCutaways} from './OriginalInteriorCutaways';
 import {p11ServicePlacements} from './P11ServicePlacements';
 import {p11MaintenancePlacements} from './P11MaintenancePlacements';
 import {p11CargoPlacements} from './P11CargoPlacements';
-import {p11ClinicalSecurityPlacements} from './P11ClinicalSecurityPlacements';
 import {p11ControlPlacements} from './P11ControlPlacements';
 import {p11InfestedPlacements} from './P11InfestedPlacements';
 import * as T from 'three';
@@ -69,8 +68,6 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
     }
     instances.push(...p11InfestedPlacements(id), ...p11ControlPlacements(id),
         ...p11CargoPlacements(id), ...p11MaintenancePlacements(id), ...p11ServicePlacements(t));
-    // The cryogenic owners and the Armory carousel already provide these complete solids.
-    if (id === 'crew-checkpoint') instances.push(...p11ClinicalSecurityPlacements(id));
     instances.push(...room40Kit(t), ...room41KitA(id));
     addRoom41Kit(t, instances);
     for(const piece of instances)alignIncidentInstance(id,piece);
@@ -161,7 +158,7 @@ export function attachOriginalRoomInteriors(maps:DeckMaps, world: T.Group, t: Ro
                     m.color.setHex(finishes[0]);
                 if (finishes && m.name === 'e9-ceramic')
                     m.color.setHex(finishes[1]);
-                if (profile && m.name === 'e9-yellow' && !['crew-checkpoint', 'armory', 'freight-hold', 'breached-loading-bay', 'service-shaft-landing', 'infested-workshop', 'swarm-junction'].includes(t.id))
+                if (profile && m.name === 'e9-yellow' && !['armory', 'freight-hold', 'breached-loading-bay', 'service-shaft-landing', 'infested-workshop', 'swarm-junction'].includes(t.id))
                     m.color.setHex(profile.trim);
                 if (profile && m.name === 'e9-cyan') {
                     m.color.setHex(profile.key);

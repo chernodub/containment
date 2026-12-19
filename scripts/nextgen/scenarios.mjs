@@ -1512,7 +1512,9 @@ SCENARIOS.push(...['railbreaker','overload'].map(ability=>({
   await d.gotoRoom('crew-checkpoint',{rig});
   d.invulnerable(true);
   g.skipStory();g.enemies.reset();
-  const origin=g.player;
+  // Look east along the angled shields so the far Brute stays in frame during knockback.
+  const origin=Object.assign(g.player,{x:166,y:506,angle:0});
+  d.settlePresentation(20);
   const formation=Array.from({length:64},(_,i)=>{
    const angle=i*Math.PI/32;
    const positions=[126,216,306].map(distance=>({
@@ -1530,7 +1532,8 @@ SCENARIOS.push(...['railbreaker','overload'].map(ability=>({
   g.setAimPoint(formation.positions[0]);
   if(rail)d.fillOverdrive();
   if(!g.useAbility(slot))throw Error('Ability unavailable in staged fight');
-  d.step(g.abilities.snapshot.slots[slot].castRemainingMs+110);
+  // Catch the lance on impact, before the middle target flies up the open aisle.
+  d.step(g.abilities.snapshot.slots[slot].castRemainingMs+(rail?1000/60:110));
   d.refresh();
  },
 })));

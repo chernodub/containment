@@ -13,7 +13,6 @@ export type InteriorProfile = {
 export const INTERIOR_PROFILES: Record<string, InteriorProfile> = {
     ...ACT1_INTERIOR_PROFILES, ...ACT2_INTERIOR_PROFILES,
     'diagnostic-gallery': { kind: 'diagnostics', deck: 0x3c5058, zone: 0x5b6c70, trim: 0xd5ded3, key: 0x65d8e6, landmark: 'Probe arch and recorder workbays beneath the fatal-purge gantry' },
-    'crew-checkpoint': { kind: 'checkpoint', deck: 0xd5d4bd, zone: 0x95b1b3, trim: 0xb2a15c, key: 0x71c793, landmark: 'Inspection scanner and glazed security booth' },
     'swarm-junction': { kind: 'ventilation', deck: 0x857055, zone: 0x5d6055, trim: 0xb0a58b, key: 0xb286d1, landmark: 'Raised ventilation plenums split by rooted growth' },
 };
 /** Main casing and lighter cap paint; floors deliberately use another family. */
@@ -27,7 +26,6 @@ export const INTERIOR_WALL_FINISHES: Record<string, readonly [
     'relay-racks': [0xa3c2b7, 0xc4d9cb],
     'transmission-chamber': [0xd4cfaa, 0xddd4b6],
     'diagnostic-gallery': [0x344b57, 0xd5ded3],
-    'crew-checkpoint': [0x172d3c, 0x8faaa8],
     'swarm-junction': [0x4b4651, 0xa59a82],
     'safety-interlock-station': [0xc3b68d, 0xd8cda8],
     'coolant-plant': [0x294653, 0x9ebfc2],
