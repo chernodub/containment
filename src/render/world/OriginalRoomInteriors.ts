@@ -36,7 +36,7 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
             rect.y <= t.spawn.y && rect.y + rect.height >= t.spawn.y
             && (rect.x < 2 || rect.x + rect.width > t.width - 2))) continue;
         const asset = furnishing.asset;
-        instances.push({ pack: furnishing.pack, asset, matrix: matrix(furnishing.x / 32, 0, furnishing.z / 32, furnishing.angle, ...furnishing.scale), purpose: furnishing.space + ' / ' + asset,cutaway:furnishing.source==='portal' });
+        instances.push({ pack: furnishing.pack, asset, matrix: matrix(furnishing.x / 32, 0, furnishing.z / 32, furnishing.angle, ...furnishing.scale), purpose: furnishing.space + ' / ' + asset });
     }
     // P11 landmarks replace the repeated overhead utility rafts.
     const hull = t.boundary ?? [{ x: 0, y: 0 }, { x: t.width, y: 0 }, { x: t.width, y: t.height }, { x: 0, y: t.height }];

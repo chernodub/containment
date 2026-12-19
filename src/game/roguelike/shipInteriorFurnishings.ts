@@ -18,7 +18,7 @@ export type ShipInteriorFurnishing = Readonly<{
         number
     ];
     colliders: readonly Rect[];
-    source: 'wall' | 'solid' | 'portal';
+    source: 'wall' | 'solid';
 }>;
 /** Original room kit, after the three-room standard's native art review. */
 export const FURNISHED_STORY_ROOMS: ReadonlySet<string> = new Set([
