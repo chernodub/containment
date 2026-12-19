@@ -1280,8 +1280,8 @@ export class DepthRenderer {
   this.lighting.setBlackout(blackout);
   this.scene.environmentIntensity=getEnvironmentMood(this.roomEnvironment).reflectionIntensity*(blackout?.12:1);
   if(this.roomLoading)return;
-  // Growing the post targets can stall a wave for several refreshes. Wait
-  // for a beat break on fast displays. Endless decks have no such break.
+  // Avoid raising GPU load in the middle of a swarm. Endless decks have
+  // no reliable beat break, so let them recover on timing alone.
   const canGrow=!fastDisplay||!!this.infiniteDeck||
    (game.incoming.length===0&&game.enemies.activeCount<=OVERLAP_ALIVE[swarmAct(game.node.depth)]);
   if(frameMs!==undefined&&this.post.adaptive.update(frameMs,fastDisplay,canGrow)){
