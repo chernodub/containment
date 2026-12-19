@@ -74,23 +74,23 @@ def build(k):
 
 
 def _feed(k, kind):
-    # The armoured cover has split down the middle. Red light below a deep slot.
     def pad(mat,x,y,w,d,h):
         k.plate(rect(w,d,.025),.28+h,at=(x,y,-.28),edge=.012,finish=mat)
-    pad('pad',0,0,2.61,1.47,-.233)
+    # A shallow steel tray catches bodies between the split teeth and side rails.
+    pad('blued',0,0,2.61,1.47,-.064)
     for s in (-1,1):
         pad('gunmetal',s*1.119,0,.276,1.39,-.017)
         pad('steel',s*1.069,0,.072,.85,.002)
         pad('dark',0,s*.60,1.993,.18,-.045)
         pad('slate',0,s*.527,1.976,.18,-.023)
         for x in (-.68,0,.68):
-            pad('ember',x,s*.275,.42,.089,-.178)
+            pad('ember',x,s*.275,.42,.089,-.051)
     if kind==9:  # Cargo hoist drum and the rollers beyond use the same end caps.
         for x in (-.84,-.64,.64,.84):
             k.drum(.092,1.11,turn=(90,0,0),at=(x,0,-.107),n=10,finish='steel')
     elif kind==7:  # Sheared vanes at the turn of the duct.
         for x in (-.86,-.625,.4,.635,.87):
-            pad('slate',x,.13,.106,.756,-.085)
+            pad('slate',x,.13,.106,.756,-.037)
     else:
         for i in range(6):
             x = (i-2.5)*.321
