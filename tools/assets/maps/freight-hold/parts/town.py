@@ -140,7 +140,7 @@ def _camera(k):
         with k.placed(at=(0,-.2,-.228),turn=-24):
             b = _pads(k,'eye')
             b('slate',0,.103,-.169,.469,.32,.249,.042)
-            k.drum(.113,.557,n=12,turn=(0,90,0),finish='iron',group='eye')
+            k.drum(.113,.69,n=12,turn=(0,90,0),finish='iron',group='eye')
             b('pearl',0,-.07,-.187,.377,.569,.381,.066)
             b('pad',0,-.356,-.145,.336,.121,.27,.058)
             k.drum(.111,.148,n=14,at=(0,-.391,.018),turn=(90,0,0),finish='brass',group='eye')
