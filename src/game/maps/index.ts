@@ -6,6 +6,7 @@ import {ARMORY} from './armory';
 import {AWAKENING_BAY} from './awakeningBay';
 import {COMMUNAL_ATRIUM} from './communalAtrium';
 import {CREW_CHECKPOINT} from './crewCheckpoint';
+import {FREIGHT_HOLD} from './freightHold';
 import {PASSENGER_VAULT} from './passengerVault';
 import {RESIDENTIAL_GALLERY} from './residentialGallery';
 
@@ -17,6 +18,7 @@ const MAPS=Object.freeze({
  'communal-atrium':COMMUNAL_ATRIUM,
  'crew-checkpoint':CREW_CHECKPOINT,
  armory:ARMORY,
+ 'freight-hold':FREIGHT_HOLD,
 } satisfies Partial<Record<StoryTemplateId,MapPlan>>);
 
 export const mapPlan=(id:TemplateId):MapPlan|undefined=>(MAPS as Partial<Record<TemplateId,MapPlan>>)[id];

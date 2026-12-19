@@ -64,13 +64,6 @@ for x in [-.38,.34]:
     tube('Stripped ceiling cable',[(x,.24,2.65),(x-.14,.22,2.13),(x+.11,.16,1.48),(x+.22,.12,1.51)],.036,dark)
 tube('Intact retention strap',[(.72,.34,2.65),(.81,.34,1.43),(.69,.30,.94)],.033,steel)
 
-L.asset('shifted-load',4200)
-for i,(x,z,a) in enumerate([(0,.49,0),(.17,1.51,.14),(.56,2.50,.31)]):
-    box('Shipping container',(x,0,z),(1.38,1.04,.99),body,a)
-    for side in [-1,1]:
-        box('Captive band',(x+side*.47*math.cos(a),-.532,z-side*.47*math.sin(a)),(.075,.035,.96),steel,a)
-box('Loose chock',(.89,-.52,.14),(.48,.36,.23),dark,-.26)
-
 L.asset('relay-sled',3200)
 for x in [-.56,.56]:
     box('Extraction runner',(x,0,.1),(.11,2.3,.14),steel)

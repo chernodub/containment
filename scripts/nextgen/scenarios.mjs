@@ -400,8 +400,12 @@ export const SCENARIOS=[
   const d=window.__containmentDebug;
   await d.gotoRoom('armory',{runStructure:true,phase:'reward'});
   const game=d.game, {run,build}=game.expedition;
+  // The old route record predates draft tracking. Copying today's pending
+  // reward fields into a completed route would make this save invalid.
+  const {version,seed,runStructure,currentNodeId,completedNodeIds}=run;
   localStorage.setItem('containment-depth:run:v1',JSON.stringify({
-   version:1,savedAt:0,run:{...run,phase:'route'},build,resources:game.combat.getRunResources(),
+   version:1,savedAt:0,run:{version,seed,runStructure,currentNodeId,completedNodeIds,phase:'route'},
+   build,resources:game.combat.getRunResources(),
   }));
   game.menu();
   d.refresh();

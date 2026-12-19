@@ -6,7 +6,7 @@ import {roomValueProfile} from './RoomValueStandard';
 // Lens offsets from the ROOM37b mount, in ship-plan units. Clustered heads
 // share the optical centre of their lenses.
 const lenses:Record<string,readonly [number,number,number]>={
-  'freight-hold':[0,48,-2], 'breached-loading-bay':[23,45,2],
+  'breached-loading-bay':[23,45,2],
   'relay-racks':[0,69,-4], 'transmission-chamber':[0,58,3],
   'diagnostic-gallery':[0,60,8], 'safety-interlock-station':[-16,59,6],
   'coolant-plant':[0,50,13], 'service-shaft-landing':[0,31,3],

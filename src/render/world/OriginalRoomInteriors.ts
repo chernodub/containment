@@ -157,7 +157,7 @@ export function attachOriginalRoomInteriors(maps:DeckMaps, world: T.Group, t: Ro
                     m.color.setHex(finishes[0]);
                 if (finishes && m.name === 'e9-ceramic')
                     m.color.setHex(finishes[1]);
-                if (profile && m.name === 'e9-yellow' && !['freight-hold', 'breached-loading-bay', 'service-shaft-landing', 'infested-workshop', 'swarm-junction'].includes(t.id))
+                if (profile && m.name === 'e9-yellow' && !['breached-loading-bay', 'service-shaft-landing', 'infested-workshop', 'swarm-junction'].includes(t.id))
                     m.color.setHex(profile.trim);
                 if (profile && m.name === 'e9-cyan') {
                     m.color.setHex(profile.key);

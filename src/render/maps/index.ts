@@ -5,6 +5,7 @@ import {armory} from './armory';
 import {awakeningBay} from './awakeningBay';
 import {communalAtrium} from './communalAtrium';
 import {crewCheckpoint} from './crewCheckpoint';
+import {freightHold} from './freightHold';
 import {passengerVault} from './passengerVault';
 import {residentialGallery} from './residentialGallery';
 
@@ -15,6 +16,7 @@ const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
  'communal-atrium':communalAtrium,
  'crew-checkpoint':crewCheckpoint,
  armory,
+ 'freight-hold':freightHold,
 };
 
 export function buildMapScene(id:TemplateId):MapScene|undefined{

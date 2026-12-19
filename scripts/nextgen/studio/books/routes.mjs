@@ -11,8 +11,10 @@ const rooms={
   armory:{at:[452,407],eye:[-2.37,6.38,4.82],aim:[0,.77,.62],fov:36,jamb:false,lamp:false,key:0xffe6c6,
     accents:[{at:[-1.28,1.65,.3],color:0xffb560,intensity:2.4,distance:2.2},
       {at:[.77,1.95,1.31],color:0xffbd76,intensity:2.7,distance:2.4}]},
-  'freight-hold':{at:[787,470],eye:[3.5,3.2,-7.8],aim:[.1,.95,-.2],side:1,key:0xffce8b,
-    subjects:[{kind:'prop',kit:'industrial',name:'Prop_Crate_Tarp_Large',x:3.1,z:-2.7,aim:-.13,scale:.66}]},
+  'freight-hold':{at:[918,685],eye:[-2.85,2.52,8.75],aim:[.24,2.36,0],fov:33,
+    jamb:false,lamp:false,key:0xffdea6,wall:21,reflection:.28,fill:.75,keyHeight:2.1,rimHeight:2.55,
+    accents:[{at:[-1.11,4.08,.72],color:0xd9efff,intensity:2.8,distance:2.8},
+      {at:[2.38,1.54,2.59],color:0xffb257,intensity:3.3,distance:3.6}]},
   'breached-loading-bay':{reflection:.18,fill:.68,at:[671,396],eye:[-7,4.95,9],aim:[.2,1.05,0],key:0xffc096,side:1,lamp:false,wall:15,vapor:[{at:[.35,.90,-.35],width:2.9,height:2.6,lean:-.22,color:0x96bac3,opacity:.42}]},
   'relay-racks':{at:[656,511],eye:[-4.3,2.7,7.8],aim:[0,1.05,-.8],key:0xbcecd8,side:1,lamp:false,accents:[{at:[-3.55,1.85,1.9],color:0xe6b77c,intensity:4,distance:3.3}],
     subjects:[piece('p11-room14','relay-sled',-3.15,-.34,-.14,.91)]},
@@ -73,7 +75,7 @@ const contracts={
 };
 
 const offers={
-  cache:{room:'freight-hold',at:[600,635],eye:[-.95,2.85,3.3],aim:[-.15,1.36,0],key:0xffcf81,
+  cache:{room:'freight-hold',at:[786,781],eye:[-1.23,2.74,3.56],aim:[-.15,1.36,0],key:0xffcf81,
     subjects:[supply('cache-open',.22,-.06,-.12),supply('credits',-1,.37,-.31,.53)]},
   locker:{room:'crew-checkpoint',at:[572,448],eye:[1.25,2.12,3.15],aim:[0,1.24,0],key:0xc2ecde,
     subjects:[supply('health',-.58,0,-.25),{...supply('grenade',.51,.18,-.21,1.08),finish:{singleGrenade:true}}]},
