@@ -44,7 +44,10 @@ function matchProjection(finish: T.MeshStandardMaterial): void {
  * and kit pieces. No additional framebuffer, scene render or geometry owner. */
 export class RoomDepth {
   readonly root = new T.Group();
-  private readonly draws: {source: T.Mesh; finish: T.MeshStandardMaterial; proxy: T.Mesh}[] = [];
+  private readonly draws: {
+    source: T.Mesh; finish: T.MeshStandardMaterial; proxy: T.Mesh;
+    instancesUnchanged?: () => boolean;
+  }[] = [];
   private readonly materials = new Map<string,T.ShaderMaterial>();
   private readonly restores: Array<() => void> = [];
   private active?: T.MeshStandardMaterial;
@@ -70,20 +73,26 @@ export class RoomDepth {
     world.traverse(object => {
       // These rigid finishes use unmodified positions. Never substitute a
       // depth draw for an unknown shader, a skinned model or an alpha mask.
-      if (!(object instanceof T.Mesh) || object.constructor !== T.Mesh || object.morphTargetInfluences) return;
+      if (!(object instanceof T.Mesh) || object.morphTargetInfluences) return;
       const source = object.material;
-      if (!(source instanceof T.MeshStandardMaterial) ||
-          !(source.userData.originalShipKitFinish || source.userData.floorDressing ||
+      if (!(source instanceof T.MeshStandardMaterial)) return;
+      // Repeated pod shells overlap each other and the deck. Prime the
+      // opaque painted batches only. Other instance owners can move, fade
+      // or deform individual copies independently of the object transform.
+      const batch = object instanceof T.InstancedMesh && object.constructor === T.InstancedMesh &&
+        !object.morphTexture && object.count === object.instanceMatrix.count &&
+        source.userData.mapFinish && source.name === 'paint' ? object : undefined;
+      if (!batch && object.constructor !== T.Mesh) return;
+      if (!(source.userData.originalShipKitFinish || source.userData.floorDressing ||
             source.userData.arenaFixture || source.userData.mapFinish ||
             source.name === 'painted-steel-deck' || source.name === 'worn-deck-stencil' ||
             source.name.startsWith('g2-dressing-')) ||
           source.transparent || source.alphaTest || source.alphaHash || source.displacementMap ||
           !source.depthTest || !source.depthWrite || source.depthFunc !== T.LessEqualDepth ||
           source.clippingPlanes?.length || source.wireframe) return;
-      // Share depth state across different paint finishes. The only shader
-      // variants here are the plinth mode and the vertex color layout.
+      // Keep rigid and instanced programs on their own materials.
       const cutaway = interiorCutawayOptions(source);
-      const key = [source.side, source.polygonOffset, source.polygonOffsetFactor, source.polygonOffsetUnits,
+      const key = [!!batch, source.side, source.polygonOffset, source.polygonOffsetFactor, source.polygonOffsetUnits,
         source.vertexColors ? object.geometry.attributes.color?.itemSize : 0,
         cutaway?.vertexPlinthAlpha, cutaway?.defaultPlinth].join('/');
       let depth = this.materials.get(key);
@@ -98,14 +107,27 @@ export class RoomDepth {
         installDrawBufferPolicy(depth);
         this.materials.set(key, depth);
       }
-      const proxy = new T.Mesh(object.geometry, depth);
+      let proxy: T.Mesh, instancesUnchanged: (() => boolean) | undefined;
+      if (batch) {
+        // The GLB loader fixes these transforms at construction. Own the
+        // matrix buffer separately so disposing a proxy cannot release a
+        // live batch's attributes. A changed batch falls back to one draw.
+        const {instanceMatrix, count} = batch;
+        const version = instanceMatrix.version;
+        const copy = new T.InstancedMesh(batch.geometry, depth, count);
+        copy.instanceMatrix.copyArray(instanceMatrix.array);
+        instancesUnchanged = () => batch.count === count && batch.instanceMatrix === instanceMatrix &&
+          instanceMatrix.version === version && !batch.morphTexture;
+        this.restores.push(() => copy.dispose());
+        proxy = copy;
+      } else proxy = new T.Mesh(object.geometry, depth);
       proxy.matrixAutoUpdate = proxy.matrixWorldAutoUpdate = false;
       proxy.matrixWorld = object.matrixWorld;
       proxy.layers = object.layers;
       proxy.frustumCulled = object.frustumCulled;
       this.matchDepth(object, source, proxy);
       this.root.add(proxy);
-      this.draws.push({source: object, finish: source, proxy});
+      this.draws.push({source: object, finish: source, proxy, instancesUnchanged});
     });
     if (this.draws.length) scene.add(this.root);
     this.update(true);
@@ -150,12 +172,13 @@ export class RoomDepth {
     this.endDraw(); // Also recover from an interrupted render.
     this.root.visible = enabled;
     if (!enabled) return;
-    for (const {source, finish, proxy} of this.draws) {
+    for (const {source, finish, proxy, instancesUnchanged} of this.draws) {
       // Some room owners replace or hide their stand-ins asynchronously.
       let node: T.Object3D | null = source;
       while (node && node.visible && node !== this.root.parent) node = node.parent;
       proxy.visible = node !== null && node === this.root.parent && finish.visible &&
-        source.geometry === proxy.geometry && source.material === finish;
+        source.geometry === proxy.geometry && source.material === finish &&
+        (!instancesUnchanged || instancesUnchanged());
     }
   }
 
