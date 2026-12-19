@@ -219,7 +219,7 @@ const physicalResponse = directDiffuse + ShaderChunk.lights_physical_pars_fragme
    #endif
    vec3 irradiance = dotNL * directLight.color;`,
 );
-// The authored skins evaluate full GGX for every light. In Three's direct
+// The marine's metal panels use full GGX for every light. In Three's direct
 // multiscattering term, Favg * Ems_V and FssEss_V depend only on the surface
 // and view. Factor them out of the light loops, keeping the per-light DFG
 // sample, denominator guard and single-scatter response.
@@ -389,18 +389,32 @@ function compactPointLoop(loop: string, poolResponse: string): string {
     #endif
   `;
 }
-function litSurface(source: string, graphic: boolean): string {
-  const view = graphic ? '' : 'vec3 actorViewLoss, actorViewScatter;\n';
+// Brood shells and map paint have little metal. Keep the GGX highlight
+// but omit the small multiple-bounce correction for each direct light.
+// The environment response and paint's vertex lighting stay unchanged.
+function singleScatter(source: string): string {
+  return source.replace('BRDF_GGX_Multiscatter( directLight.direction,', 'BRDF_GGX( directLight.direction,');
+}
+const lightResponses = {
+  actor: actorResponse,
+  shell: singleScatter(physicalResponse),
+  graphic: directResponse,
+  paint: singleScatter(directResponse),
+};
+
+function litSurface(source: string, finish: keyof typeof lightResponses): string {
+  const graphic = finish === 'graphic' || finish === 'paint';
+  const view = finish === 'actor' ? 'vec3 actorViewLoss, actorViewScatter;\n' : '';
   return pointRangeShader + 'vec2 graphicViewDFG;\n' + view + source
       .replace('#include <cube_uv_reflection_fragment>', roomReflections)
       .replace('#include <envmap_physical_pars_fragment>', roomEnvironment)
       .replace('#include <shadowmap_pars_fragment>', rotatedShadowKernel)
       .replace('#include <lights_pars_begin>', localAttenuation)
-      .replace('#include <lights_physical_pars_fragment>', graphic ? directResponse : actorResponse)
+      .replace('#include <lights_physical_pars_fragment>', lightResponses[finish])
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
         vec3 graphicView = isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition);
         graphicViewDFG = texture2D(dfgLUT, vec2(material.roughness, saturate(dot(normal, graphicView)))).rg;
-        ${graphic ? '' : actorView}`)
+        ${finish === 'actor' ? actorView : ''}`)
       .replace(pointLoop, loop => compactPointLoop(loop, graphic ? minorPointResponse : directCall));
 }
 const mapResponse = ShaderChunk.map_fragment
@@ -496,20 +510,20 @@ export function patchGraphicSurface(material: MeshStandardMaterial): void {
     (!!material.roughnessMap || material.userData.light13Deck === true);
   const channels = (metal ? ':rm' : '') + (occlusion ? ':ra' : '');
   if (material.userData.authoredActorFinish) {
-    // These meshes keep the full physical response for every light.
     if (key.includes(':physical-light-loop')) return;
     installed.add(material);
+    const shell = material.userData.containmentMarineSurface === false && !!material.userData.anatomicalRegions;
     const aliases = actorAtlasUVs(material);
     const previous = material.onBeforeCompile;
     material.onBeforeCompile = (shader, renderer) => {
       previous.call(material, shader, renderer);
       shader.uniforms.pointRange = pointLightRanges(renderer, shader.uniforms.pointLights);
-      shader.fragmentShader = reusePackedChannels(litSurface(shader.fragmentShader, false), metal, occlusion);
+      shader.fragmentShader = reusePackedChannels(litSurface(shader.fragmentShader, shell ? 'shell' : 'actor'), metal, occlusion);
       // Alias after the declarations so the linker can drop unused varyings.
       if (aliases.length) shader.fragmentShader = shader.fragmentShader.replace('#include <uv_pars_fragment>',
         ['#include <uv_pars_fragment>', ...aliases.map(name => `#define ${name} vMapUv`)].join('\n'));
     };
-    const signature = key + ':physical-light-loop' + channels + ':' + aliases.join(':');
+    const signature = key + ':physical-light-loop' + (shell ? ':shell' : '') + channels + ':' + aliases.join(':');
     material.customProgramCacheKey = () => signature;
     material.needsUpdate = true;
     return;
@@ -558,7 +572,7 @@ const float graphicMarine = ${marine}.0;
         `reflectedLight.directDiffuse += paintKeyDiffuse * roomKeyOcclusion + paintFillDiffuse;
          reflectedLight.directSpecular += paintKeySpecular * roomKeyOcclusion + paintFillSpecular;`);
     }
-    shader.fragmentShader = kind + declarations + reusePackedChannels(litSurface(shader.fragmentShader, true), metal, occlusion)
+    shader.fragmentShader = kind + declarations + reusePackedChannels(litSurface(shader.fragmentShader, vertexLight ? 'paint' : 'graphic'), metal, occlusion)
       .replace('#include <map_fragment>', authoredMapResponse)
       .replace('#include <normal_fragment_begin>', safeNormalBegin)
       .replace('#include <normal_fragment_maps>', normals)
@@ -649,6 +663,6 @@ const float graphicMarine = ${marine}.0;
         reflectedLight.indirectSpecular = finiteHdr(reflectedLight.indirectSpecular);
         totalEmissiveRadiance = finiteHdr(totalEmissiveRadiance);`);
   };
-  material.customProgramCacheKey = () => `${key}:${marine ? "graphic-surface-hero19" : "graphic-surface-v5"}:${actor}:${deck}${channels}${paint ? ':map-paint-v1' : ''}`;
+  material.customProgramCacheKey = () => `${key}:${marine ? "graphic-surface-hero19" : "graphic-surface-v5"}:${actor}:${deck}${channels}${paint ? ':map-paint-v2' : ''}`;
   material.needsUpdate = true;
 }
