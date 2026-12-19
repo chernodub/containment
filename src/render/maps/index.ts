@@ -3,6 +3,7 @@ import {mapPlan} from '../../game/maps';
 import type {MapBuilder,MapScene} from './contract';
 import {armory} from './armory';
 import {awakeningBay} from './awakeningBay';
+import {breachedLoadingBay} from './breachedLoadingBay';
 import {communalAtrium} from './communalAtrium';
 import {crewCheckpoint} from './crewCheckpoint';
 import {freightHold} from './freightHold';
@@ -17,6 +18,7 @@ const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
  'crew-checkpoint':crewCheckpoint,
  armory,
  'freight-hold':freightHold,
+ 'breached-loading-bay':breachedLoadingBay,
 };
 
 export function buildMapScene(id:TemplateId):MapScene|undefined{
