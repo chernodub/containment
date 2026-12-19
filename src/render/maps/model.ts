@@ -17,6 +17,7 @@ function prepare(material:T.Material){
  if(material.name==='glass'){
   material.transparent=true;material.depthWrite=false;
  }
+ if(!material.transparent)material.userData.mapFinish=true;
  return litByMap(material);
 }
 

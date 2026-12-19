@@ -258,6 +258,80 @@ const directResponse = physicalResponse.replace(
     graphicEnabled * graphicResponse.x * mix(.36, 1.0, graphicSurfaceKind.x));
   reflectedLight.directDiffuse += DIRECT_DIFFUSE(graphicIrradiance);`,
 );
+// Painted map meshes have broad highlights and vertex colors. Interpolate
+// the sun, fill and rim responses while keeping the key shadow at pixel
+// resolution. All local lights still use the actual position of each pixel.
+const directionalLoop = /#if \( NUM_DIR_LIGHTS > 0 \) && defined\( RE_Direct \)[\s\S]*?#pragma unroll_loop_end\s*#endif/;
+const paintVaryings = /* glsl */ `
+  varying vec3 paintKeyDiffuse, paintKeySpecular, paintFillDiffuse, paintFillSpecular;
+  varying vec3 paintAmbient;
+`;
+// Three normally supplies the PMREM atlas dimensions to the fragment
+// stage only. The paint vertex stage samples the same room reflection.
+function paintEnvironment(height: number | null): string {
+  if (!height) return '';
+  return `
+    #define ENVMAP_TYPE_CUBE_UV
+    #define CUBEUV_TEXEL_WIDTH ${1 / (3 * Math.max(height / 4, 112))}
+    #define CUBEUV_TEXEL_HEIGHT ${1 / height}
+    #define CUBEUV_MAX_MIP ${(Math.log2(height) - 2).toFixed(1)}
+    #include <envmap_common_pars_fragment>
+    ${roomReflections}
+    ${roomEnvironment}
+  `;
+}
+const paintVertex = /* glsl */ `
+  uniform vec3 diffuse;
+  uniform float metalness, roughness, roomDiffuseEnvironmentGain;
+  vec2 graphicViewDFG;
+  #include <lights_pars_begin>
+  ${directResponse}
+  void paintLighting(vec3 n, vec3 viewDir, vec3 base) {
+    PhysicalMaterial material;
+    material.diffuseColor = base;
+    material.metalness = metalness;
+    material.diffuseContribution = base * (1.0 - metalness);
+    material.roughness = roughness;
+    material.specularColor = vec3(.04);
+    material.specularColorBlended = mix(material.specularColor, base, metalness);
+    material.specularF90 = 1.0;
+    graphicViewDFG = texture2D(dfgLUT, vec2(roughness, saturate(dot(n, viewDir)))).rg;
+    ReflectedLight total = ReflectedLight(vec3(0.), vec3(0.), vec3(0.), vec3(0.));
+    paintKeyDiffuse = paintKeySpecular = vec3(0.);
+    #if NUM_DIR_LIGHTS > 0
+      IncidentLight light;
+      #pragma unroll_loop_start
+      for ( int i = 0; i < NUM_DIR_LIGHTS; i ++ ) {
+        getDirectionalLightInfo(directionalLights[ i ], light);
+        RE_Direct(light, vec3(0.), n, viewDir, vec3(0.), material, total);
+        #if UNROLLED_LOOP_INDEX == 0
+          paintKeyDiffuse = total.directDiffuse;
+          paintKeySpecular = total.directSpecular;
+          total.directDiffuse = total.directSpecular = vec3(0.);
+        #endif
+      }
+      #pragma unroll_loop_end
+    #endif
+    vec3 ambient = getAmbientLightIrradiance(ambientLightColor);
+    #if NUM_HEMI_LIGHTS > 0
+      #pragma unroll_loop_start
+      for ( int i = 0; i < NUM_HEMI_LIGHTS; i ++ ) {
+        ambient += getHemisphereLightIrradiance(hemisphereLights[ i ], n);
+      }
+      #pragma unroll_loop_end
+    #endif
+    RE_IndirectDiffuse(ambient, vec3(0.), n, viewDir, vec3(0.), material, total);
+    #ifdef ENVMAP_TYPE_CUBE_UV
+      vec3 reflected = getIBLRadiance(viewDir, n, roughness);
+      float gain = mix(1., mix(1., .02, smoothstep(.15,.5,roughness)), 1. - roomDiffuseEnvironmentGain);
+      RE_IndirectSpecular(reflected * gain, roomDiffuseEnvironmentGain * getIBLIrradiance(n),
+        vec3(0.), vec3(0.), n, viewDir, vec3(0.), material, total);
+    #endif
+    paintFillDiffuse = total.directDiffuse;
+    paintFillSpecular = total.directSpecular + total.indirectSpecular;
+    paintAmbient = total.indirectDiffuse;
+  }
+`;
 const directCall = 'if ( directLight.visible ) { RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }';
 // Only point shadow samplers require constant indexing. Keep one physical
 // response for the four practicals and one diffuse response for the pool.
@@ -460,6 +534,9 @@ export function patchGraphicSurface(material: MeshStandardMaterial): void {
   const actor = key.includes(':actor-surface-') ? 1 : 0;
   const deck = /floor|deck/.test(material.name) || material.userData.floorDressing === true ? 1 : 0;
   const marine = material.userData.containmentMarineSurface ? 1 : 0;
+  const paint = material.userData.mapFinish && material.name === 'paint' && material.vertexColors &&
+    !material.flatShading && !material.map && !material.normalMap && !material.roughnessMap &&
+    !material.metalnessMap && material.roughness >= .6;
   const kind = `const vec2 graphicSurfaceKind = vec2(${actor}.0, ${deck}.0);
 const float graphicMarine = ${marine}.0;
 `;
@@ -471,6 +548,16 @@ const float graphicMarine = ${marine}.0;
       graphicNormalGain: normalGain,
       graphicStrength: strength, graphicActorBase: actorBase, graphicShadowPlane: shadowPlane,
     });
+    const vertexLight = paint && directionalLoop.test(shader.fragmentShader);
+    if (vertexLight) {
+      shader.vertexShader = kind + declarations + paintVaryings + shader.vertexShader
+        .replace('void main() {', paintEnvironment(shader.envMapCubeUVHeight) + paintVertex + '\nvoid main() {')
+        .replace('#include <fog_vertex>', `#include <fog_vertex>
+          paintLighting(normalize(transformedNormal), isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition), diffuse * vColor.rgb);`);
+      shader.fragmentShader = paintVaryings + shader.fragmentShader.replace(directionalLoop,
+        `reflectedLight.directDiffuse += paintKeyDiffuse * roomKeyOcclusion + paintFillDiffuse;
+         reflectedLight.directSpecular += paintKeySpecular * roomKeyOcclusion + paintFillSpecular;`);
+    }
     shader.fragmentShader = kind + declarations + reusePackedChannels(litSurface(shader.fragmentShader, true), metal, occlusion)
       .replace('#include <map_fragment>', authoredMapResponse)
       .replace('#include <normal_fragment_begin>', safeNormalBegin)
@@ -485,7 +572,7 @@ const float graphicMarine = ${marine}.0;
         float graphicRoughnessFloor = mix(.14, .22, graphicSurfaceKind.y);
         graphicRoughnessFloor = mix(graphicRoughnessFloor, .56, graphicSurfaceKind.x);
         roughnessFactor = mix(roughnessFactor, max(roughnessFactor, graphicRoughnessFloor), graphicEnabled);`)
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      .replace('#include <lights_fragment_end>', `${vertexLight ? 'reflectedLight.indirectDiffuse += paintAmbient;' : '#include <lights_fragment_end>'}
         // SHADE15: no clipped specular on characters (it read as blown highlights / pattern).
         float graphicSpecularGain = mix(1.0, graphicResponse.y, graphicEnabled) * (1.0 - .92 * graphicSurfaceKind.x);
         reflectedLight.directSpecular *= graphicSpecularGain;
@@ -562,6 +649,6 @@ const float graphicMarine = ${marine}.0;
         reflectedLight.indirectSpecular = finiteHdr(reflectedLight.indirectSpecular);
         totalEmissiveRadiance = finiteHdr(totalEmissiveRadiance);`);
   };
-  material.customProgramCacheKey = () => `${key}:${marine ? "graphic-surface-hero19" : "graphic-surface-v5"}:${actor}:${deck}${channels}`;
+  material.customProgramCacheKey = () => `${key}:${marine ? "graphic-surface-hero19" : "graphic-surface-v5"}:${actor}:${deck}${channels}${paint ? ':map-paint-v1' : ''}`;
   material.needsUpdate = true;
 }
