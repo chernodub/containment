@@ -213,75 +213,10 @@ def broken_barrier():
     L.sweep('Severed barrier power cable',[(-2.3,-.22,1.1),(-2.0,-.25,.96),(-1.7,-.24,.94),(-1.5,-.24,1.08)],.025,'p11-rubber',6)
     L.stencil('HOLD',(-1.4,-.19,1.19),.15,'-Y','cream')
 
-def armory():
-    L.asset('armory-weapon-carousel',12000)
-    L.cylinder('Carousel base',(0,0,.16),1.45,.32,'p11-tint-metal','Z',24,.025,tint='navy')
-    L.cylinder('Rotary bearing',(0,0,.38),1.23,.14,'e9-trim','Z',24,.015)
-    # Open drive shaft and a bolted octagonal motor casing replace the blank drum.
-    L.cylinder('Central drive shaft',(0,0,1.30),.12,1.55,'p11-steel','Z',12,.012)
-    L.cylinder('Motor cast housing',(0,0,.69),.43,.46,'p11-tint-metal','Z',8,.025,tint='navy')
-    L.cylinder('Upper latch distributor',(0,0,1.85),.31,.43,'p11-tint-metal','Z',8,.025,tint='navy')
-    L.cylinder('Distributor end plate',(0,0,2.08),.28,.045,'p11-steel','Z',8,.008)
-    L.cylinder('Recessed shaft cap',(0,0,2.11),.11,.025,'p11-rubber','Z',8,0)
-    for i in range(8):
-        a=i*math.pi/4
-        L.bolt((math.cos(a)*.22,math.sin(a)*.22,2.115),.022,'Z')
-        L.box('Motor cooling rib',(math.cos(a)*.4,math.sin(a)*.4,.69),(.06,.15,.33),'p11-steel',.008,rotation=(0,0,a))
-        L.sweep('Latch actuation cable',[(math.cos(a)*.26,math.sin(a)*.26,1.85),(math.cos(a)*.65,math.sin(a)*.65,1.66),(math.cos(a)*.93,math.sin(a)*.93,1.55)],.018,'p11-rubber',5)
-        L.box('Base captive inspection panel',(math.cos(a)*1.25,math.sin(a)*1.25,.33),(.22,.24,.025),'p11-rubber',.01,rotation=(0,0,a))
-    L.box('Gearbox service hatch',(0,-.435,.7),(.4,.035,.25),'p11-steel',.018)
-    L.bolt_row((-.14,-.46,.78),(.14,-.46,.78),2,.022,'-Y')
-    L.torus('Upper retaining hoop',(0,0,2.2),1.02,.045,'p11-steel','Z',24,6)
-    L.torus('Lower retaining hoop',(0,0,.60),1.02,.06,'p11-steel','Z',24,6)
-    for i in range(8):
-        a=i*math.pi/4;x,y=math.cos(a)*.93,math.sin(a)*.93
-        # Authored rifle silhouette: swept butt, trigger well, angled magazine,
-        # vented handguard and offset optic; all geometry rotates with its rack.
-        before=set(L.CURRENT.children)
-        L.profile_x('Weapon swept stock',[(-.09,.7),(.21,.7),(.21,.82),(.10,.94),(.10,1.05),(-.07,1.05)],-.075,.075,'p11-rubber',.012)
-        L.box('Weapon receiver',(0,0,1.30),(.14,.22,.51),'p11-tint-metal',.016,tint='navy')
-        L.box('Receiver ejection recess',(.075,.005,1.40),(.008,.12,.09),'p11-rubber',.004)
-        L.box('Charging lever',(.105,.015,1.43),(.06,.035,.035),'p11-steel',.004)
-        L.box('Stock shoulder pad',(0,.06,.71),(.17,.29,.055),'p11-rubber',.012)
-        for zz in (1.19,1.31):L.bolt((-.078,-.02,zz),.015,'X')
-        L.profile_x('Weapon pistol grip',[(-.10,1.30),(-.23,1.22),(-.28,1.02),(-.17,1.02),(-.09,1.19)],-.055,.055,'p11-rubber',.008)
-        L.torus('Trigger guard',(0,-.13,1.29),.07,.012,'p11-steel','X',10,4)
-        L.box('Weapon magazine',(0,.15,1.10),(.10,.15,.30),'p11-steel',.008,rotation=(.22,0,0))
-        L.box('Vented handguard',(0,0,1.65),(.16,.15,.30),'p11-rubber',.012)
-        for z in (1.56,1.64,1.72):L.box('Handguard cooling slot',(0,-.079,z),(.105,.012,.025),'e9-trim',0)
-        L.cylinder('Weapon barrel',(0,0,2.0),.032,.44,'p11-steel','Z',8,0)
-        L.cylinder('Weapon muzzle',(0,0,2.23),.045,.10,'p11-rubber','Z',8,0)
-        L.cylinder('Weapon optic',(0,-.13,1.66),.038,.22,'p11-steel','Z',10,0)
-        weapons=set(L.CURRENT.children)-before
-        if i in (0,1,2):
-            # Empty clamps record an interrupted emergency issue, not a full display.
-            for ob in weapons:bpy.data.objects.remove(ob,do_unlink=True)
-        else:
-            transform=(Matrix.Translation((0,1.2,.62)) @ Matrix.Rotation(math.pi/2,4,'X')) if i==6 else Matrix.Translation((x,y,0)) @ Matrix.Rotation(a,4,'Z')
-            for ob in weapons:ob.data.transform(transform)
-        L.box('Captive rifle clamp',(x,y,1.55),(.19,.23,.055),'e9-trim',.008,rotation=(0,0,a))
-        L.sweep('Carousel spoke',[(0,0,.61),(x,y,.61)],.035,'p11-steel',6)
-        L.cylinder('Slot status',(x,y,.44),.035,.01,'e9-cyan','Z',8,0)
-    # Open ammunition cassette beside the dropped rifle, on the solid base.
-    L.box('Issue cassette shell',(.65,-.32,.50),(.56,.61,.30),'p11-tint-metal',.025,tint='navy')
-    L.box('Cassette recessed interior',(.65,-.32,.655),(.45,.50,.018),'p11-rubber',.015)
-    L.box('Issue cassette flipped lid',(.65,.04,.76),(.56,.045,.47),'p11-tint-metal',.018,rotation=(-.24,0,0),tint='navy')
-    L.handle((.65,-.64,.50),.25,'X',.05,.02)
-    for xx in (.51,.65,.79):
-        for yy in (-.45,-.25):
-            L.cylinder('Foam cartridge socket',(xx,yy,.67),.045,.015,'p11-rubber','Z',8,0)
-            if xx!=.79:L.cylinder('Unissued cartridge',(xx,yy,.74),.032,.15,'p11-steel','Z',8,0)
-    for xx,yy,a in ((-.54,-.65,.4),(-.68,-.51,1.0),(-.43,-.39,-.5)):
-        L.cylinder('Spent cartridge on carousel',(xx,yy,.35),.026,.13,'e9-trim','X',8,0)
-    L.decal_quad('Abandoned issue ticket',(.72,-.91,.331),.25,.21,'Z','paper',rotation=.24)
-    L.box('Issue console',(0,-1.15,.64),(.65,.36,.48),'p11-steel',.03)
-    L.screen('Issue inventory',(0,-1.34,.7),.48,.26,'-Y','grid')
-    L.stencil('ISSUE 04',(0,-1.35,.46),.09,'-Y')
-
 L.reset_scene()
-for f in (awakening,passenger,scanner,broken_barrier,armory):f()
+for f in (awakening,passenger,scanner,broken_barrier):f()
 L.export('clinical-security',OUT,'clinical-security.glb','Cryogenic recovery and security landmarks.', 'blender -b --factory-startup -P tools/assets/p11-set-pieces/clinical_security.py')
 from compact_uv import compact_uv
 compact_uv(OUT/'clinical-security.glb',OUT/'manifest.json')
 if '--render' in L.args():
- for a in [v for v in L.ASSETS if not any(a.startswith('--only=') for a in L.args()) or '--only='+v.name in L.args()]:L.render(RENDERS/(a.name+'-game.png'),[a.name],'game',scale=1.25 if a.name=='armory-weapon-carousel' else 1.0)
+ for a in [v for v in L.ASSETS if not any(a.startswith('--only=') for a in L.args()) or '--only='+v.name in L.args()]:L.render(RENDERS/(a.name+'-game.png'),[a.name],'game')

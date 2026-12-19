@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Offline P11 evidence gallery; links native sources, writes only HTML/thumbnails.
  * node tools/assets/p11-set-pieces/gallery.mjs <final-capture-dir> [--out=...] [--before=...] [--beauty=...]
- * --beauties-only refreshes the twenty-hero contact sheet without reading captures.
+ * --beauties-only refreshes the legacy contact sheet without reading captures.
  * No server/browser, capture mutation, intermediate copying, or acceptance gates.
  */
 import {readFile,writeFile,mkdir,readdir,access,stat} from 'node:fs/promises';
@@ -19,7 +19,6 @@ const rooms=[
  ['residential-gallery','Residential Gallery','residential-common-nook'],
  ['communal-atrium','Communal Atrium','atrium-conservatory'],
  ['crew-checkpoint','Crew Checkpoint','checkpoint-scanner-gate'],
- ['armory','Armory','armory-weapon-carousel'],
  ['freight-hold','Freight Hold','freight-suspension-gantry'],
  ['breached-loading-bay','Breached Loading Bay','loading-wedged-pod'],
  ['relay-racks','Relay Racks','relay-monolith-spine'],
@@ -108,9 +107,9 @@ else {
   if(await exists(resolve(out,file)))evidence.push(`<a href="${href(resolve(out,file))}">${esc(label)}</a>`);
  }
  const evidenceNav=evidence.length?`<p>${evidence.join(' · ')}</p><p>Benchmark exception: Atrium failed sustained enemy population. Timing is uncertified on the heavily loaded host; see the report for remaining art and budget limitations.</p>`:'';
- const html=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P11 · twenty-room craft review</title>
+ const html=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>P11 · legacy craft review</title>
 <style>body{margin:0;background:#11181e;color:#d8e2e6;font:16px/1.5 system-ui,sans-serif}main{max-width:1020px;margin:auto;padding:32px}a{color:#9cdae6}h1,h2,h3{line-height:1.2}section{border-top:1px solid #47535a;margin-top:48px;padding-top:16px}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,480px));gap:16px}figure{margin:0}figcaption{font-size:14px;margin:6px 0}img{max-width:100%;height:auto;background:#111;display:block}.rooms,.beauties{columns:2}.notice,.missing{background:#3a3030;padding:12px}.meta{overflow-wrap:anywhere;color:#aabac3}summary{cursor:pointer}code{font-size:13px}</style>
-<main id="top"><h1>P11 · twenty-room craft review</h1><p>Five tour positions and kiting frame 02, matched with E10. Thumbnails are exact 480×270; beauty images preserve aspect ratio with letterboxing. Native PNGs remain in their original directories.</p><p class="meta">Source: <code>${esc(source)}</code> · seed ${esc(manifest.seed??'unrecorded')} · viewport ${esc(JSON.stringify(manifest.viewport??{}))} · <a href="${href(manifestPath)}">capture manifest</a></p><p>E10 uses the earlier actor models; P11 uses the merged marine and creature updates. These images show appearance, not timing or GPU performance.</p>${notices.length?`<details class="notice" open><summary>${notices.length} missing items or recorded capture issues</summary><ul>${notices.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></details>`:''}${evidenceNav}<nav><ol class="rooms">${rooms.map(([id,title])=>`<li><a href="#${id}">${esc(title)}</a></li>`).join('')}</ol></nav><p><a href="all-heroes-480.png">Twenty-hero contact sheet · 480×270 per tile</a> · <a href="#beauties">All beauty renders</a></p>${sections}<section id="beauties"><h2>Beauty renders</h2><ul class="beauties">${beautyLinks}</ul></section></main></html>`;
+<main id="top"><h1>P11 · legacy craft review</h1><p>Five tour positions and kiting frame 02, matched with E10. Thumbnails are exact 480×270; beauty images preserve aspect ratio with letterboxing. Native PNGs remain in their original directories.</p><p class="meta">Source: <code>${esc(source)}</code> · seed ${esc(manifest.seed??'unrecorded')} · viewport ${esc(JSON.stringify(manifest.viewport??{}))} · <a href="${href(manifestPath)}">capture manifest</a></p><p>E10 uses the earlier actor models; P11 uses the merged marine and creature updates. These images show appearance, not timing or GPU performance.</p>${notices.length?`<details class="notice" open><summary>${notices.length} missing items or recorded capture issues</summary><ul>${notices.map(n=>`<li>${esc(n)}</li>`).join('')}</ul></details>`:''}${evidenceNav}<nav><ol class="rooms">${rooms.map(([id,title])=>`<li><a href="#${id}">${esc(title)}</a></li>`).join('')}</ol></nav><p><a href="all-heroes-480.png">Twenty-hero contact sheet · 480×270 per tile</a> · <a href="#beauties">All beauty renders</a></p>${sections}<section id="beauties"><h2>Beauty renders</h2><ul class="beauties">${beautyLinks}</ul></section></main></html>`;
  await writeFile(resolve(out,'index.html'),html);
  console.log(`Wrote ${resolve(out,'index.html')}; ${rooms.length} room sections; ${notices.length} visible notices.`);
 }
