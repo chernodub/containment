@@ -13,7 +13,7 @@ export const FREIGHT_HOLD=defineMap({
  // The transport cradle, two ends of the same cut load and a transverse sealed load.
  cover:[
   [816,536,256,212],
-  [448,244,152,152],[448,556,152,158],
+  [448,284,152,112],[448,556,152,158],
   [894,214,220,82],
  ],
  solids:[
