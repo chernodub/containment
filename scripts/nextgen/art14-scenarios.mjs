@@ -6,7 +6,8 @@ async function stageLesson(family) {
   const source={source:family==='spitter'?'enemy-projectile':'enemy-contact',enemyFamily:family};
   for(let i=0;i<28&&g.status==='playing';i++){
     g.hurt(90,origin,source);
-    if(g.status==='playing')d.step(300);
+    // Let each projectile clear hit recovery without relying on a stray melee hit.
+    if(g.status==='playing')d.step(family==='spitter'?320:300);
   }
   d.refresh();
 }
