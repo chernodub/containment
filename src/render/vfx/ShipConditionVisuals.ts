@@ -2,6 +2,7 @@ import * as T from 'three';
 import type {DepthGame} from '../../DepthGame';
 import type {RoomConditionRuntime} from '../../game/roguelike/RoomConditionRuntime';
 import type {LightPool} from '../lighting/LightPool';
+import type {MapSealedGates} from '../maps/contract';
 import {bindPriorityMask} from '../abilities/PriorityMask';
 import {conditionMount} from './ConditionMount';
 import {ConditionFittings} from './ConditionFittings';
@@ -30,7 +31,7 @@ export class ShipConditionVisuals {
   for(const p of this.patches){bindPriorityMask(p.material,this.blank);p.renderOrder=3;}
   this.root.add(this.fittings.root,...this.patches);
  }
- update(state:RoomConditionRuntime|null,low:boolean,reduced:boolean,game?:DepthGame,lights?:LightPool,mask?:T.Texture){
+ update(state:RoomConditionRuntime|null,low:boolean,reduced:boolean,game?:DepthGame,lights?:LightPool,mask?:T.Texture,gates?:MapSealedGates){
   const f=this.fittings;
   f.begin(mask??this.blank);
   for(const p of this.patches)p.visible=false;
@@ -144,9 +145,20 @@ export class ShipConditionVisuals {
     if(state.eggs.size)this.mist(x,z,t+i,low);
    }else if(id==='sealed'){
     const exit=i===state.closedBreaches.length;
+    const seconds=Math.ceil(state.countdown/1000);
+    if(gates&&!exit){
+     const face=game.geometry.breaches.find(b=>b.id===state.closedBreaches[i])?.facing;
+     // Shift the inset towards the opening, clear of the winding hub.
+     const yaw=face==='east'?Math.PI/2:face==='west'?-Math.PI/2:face==='north'?Math.PI:0;
+     this.deckGuard(x+.125*Math.sin(yaw),z+.125*Math.cos(yaw),yaw,seconds);
+     continue;
+    }
     const open=exit&&((game.status!=='playing'&&game.status!=='paused')||(!state.countdown&&!state.sealedHold));
-    if(open&&this.unlockedAt<0){this.unlockedAt=t;lights?.flash({x,z,color:0xffdfa6,duration:.45,distance:4,intensity:5});}
-    this.shutter(x,z,(zone.angle??0)+Math.PI/2,r,open?(game.status==='playing'||game.status==='paused'?Math.min(1,(t-this.unlockedAt)*3):1):0,Math.ceil(state.countdown/1000),low,game.node.templateId==='service-shaft-landing'&&!exit);
+    const sx=gates?.x??x,sz=gates?.z??z;
+    if(open&&this.unlockedAt<0){this.unlockedAt=t;lights?.flash({x:sx,z:sz,color:0xffdfa6,duration:.45,distance:4,intensity:5});}
+    const travel=open?(game.status==='playing'||game.status==='paused'?Math.min(1,(t-this.unlockedAt)*3):1):0;
+    this.shutter(sx,sz,gates?.yaw??((zone.angle??0)+Math.PI/2),gates?.halfWidth??r,
+     travel,seconds,low,game.node.templateId==='service-shaft-landing'&&!exit,gates);
    }
   }
   if(id==='coolant'){
@@ -180,9 +192,16 @@ export class ShipConditionVisuals {
    this.fittings.part(x+.35*p,.25+p*.72,z+.11*Math.sin(t+j),.35+.25*p,.52*(1-p),.1,0x9dafb2,p+j,0,true,true);
   }
  }
- private shutter(x:number,z:number,a:number,r:number,open:number,seconds:number,low:boolean,recessed=false){
+ private deckGuard(x:number,z:number,a:number,seconds:number){
+  // Inside the frame, below its warning glow. Two brass catches flank a flush counter.
+  this.fittings.part(x,.014,z,1.26,.034,.45,STEEL,a);
+  for(const s of [-.48,.48])this.fittings.part(x+s*Math.cos(a),.024,z-s*Math.sin(a),.18,.034,.36,BRASS,a);
+  this.counter(x,.018,z,seconds,.54);
+ }
+ private shutter(x:number,z:number,a:number,r:number,open:number,seconds:number,low:boolean,recessed=false,gates?:MapSealedGates){
+  const depth=gates?.depthScale??1;
   const part=(s:number,y:number,d:number,w:number,h:number,l:number,color:number,roll=0,lit=false)=>
-   this.fittings.part(x+s*Math.cos(a)+d*Math.sin(a),y,z-s*Math.sin(a)+d*Math.cos(a),w,h,l,color,a,roll,lit);
+   this.fittings.part(x+s*Math.cos(a)+d*depth*Math.sin(a),y,z-s*Math.sin(a)+d*depth*Math.cos(a),w,h,l*depth,color,a,roll,lit);
   if(recessed){
    // Recess the ingress shutter into the deck. The timed blocker remains native.
    part(0,.015,0,r*2,.012,.42,INK);
@@ -205,10 +224,16 @@ export class ShipConditionVisuals {
    for(const face of [-1,1])part(side*r*(.50+leafOpen),.75,face*.182,.14,.67,.035,BRASS,-side*.52);
   }
   // The readout sits horizontally on the jamb; its glyphs face the fixed deck camera.
-  const panelX=x+r*Math.cos(a),panelZ=z-r*Math.sin(a);
-  this.fittings.part(panelX,1.60,panelZ,1.16,.10,.80,INK);
+  if(gates)this.counter(...gates.timer,seconds);
+  else this.counter(x+r*Math.cos(a),1.60,z-r*Math.sin(a),seconds);
+ }
+ private counter(x:number,y:number,z:number,seconds:number,scale=1){
+  this.fittings.part(x,y,z,1.16*scale,.10*scale,.80*scale,INK);
   for(const [i,ch] of String(seconds).padStart(2,'0').slice(-2).split('').entries()){
-   SEGMENTS.forEach(([dx,dz,horiz],j)=>{if(DIGITS[Number(ch)]&(1<<j))this.fittings.part(panelX+(i-.5)*.44+dx*1.5,1.66,panelZ-dz*1.5,horiz?.23:.05,.012,horiz?.05:.20,0xdad4ad,0,0,true);});
+   SEGMENTS.forEach(([dx,dz,horiz],j)=>{
+    if(DIGITS[Number(ch)]&(1<<j))this.fittings.part(x+((i-.5)*.44+dx*1.5)*scale,y+.05*scale+.01,z-dz*1.5*scale,
+     (horiz?.23:.05)*scale,.012*scale,(horiz?.05:.20)*scale,0xdad4ad,0,0,true);
+   });
   }
  }
  dispose(){

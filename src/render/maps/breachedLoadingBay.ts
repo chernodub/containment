@@ -39,6 +39,8 @@ export const breachedLoadingBay:MapBuilder=plan=>{
 
  return {
   root,state:'ready',ready,light:LIGHT,
+  // Between the west lock's hooked shoes and the deck edge at x=28.
+  sealedGates:{x:22.5/U,z:plan.exit.y/U,yaw:Math.PI/2,halfWidth:46/U,depthScale:.46,timer:[24/U,2.54,227/U]},
   lamps:[
    {x:21/U,y:2.63,z:251/U,color:0x9de4ff,power:28,distance:4.8},
    {x:1491/U,y:2.63,z:252/U,color:0xffae59,power:41,distance:5.7},
