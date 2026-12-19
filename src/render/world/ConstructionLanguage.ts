@@ -28,7 +28,6 @@ const profiles:Record<ShipEnvironment,Profile> = {
   reactor:{pitch:7.4,height:1.38,spine:.27,width:.44,idea:'segmented heat deck / massive thermal buttresses'},
 };
 const narratives:Record<string,string> = {
-  armory:'opened-issue-case-and-empty-equipment-sockets',
   'freight-hold':'colony-cargo-manifest-and-dragged-lid',
   'breached-loading-bay':'sealed-scar-swallowing-repair-panel',
   'relay-racks':'relay-bus-repair-with-removed-cassette',

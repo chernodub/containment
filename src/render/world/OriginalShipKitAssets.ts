@@ -12,12 +12,11 @@ import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 import {applyInteriorCutaway,registerOriginalInteriorCutaways,type InteriorCutaway} from './OriginalInteriorCutaways';
 import {applyFlushFinish,type SurfacePolygonOffsetTier} from './surfaceDepthLayers';
 
-export type OriginalKitPack = 'p11-room41-containment-annulus' | 'p11-room41-diagnostic-gallery' | 'p11-room41-infested-workshop' | 'p11-room41-overload-floor' | 'p11-room41-relay-racks' | 'p11-room41-safety-interlock-station' | 'p11-room41-service-shaft-landing' | 'p11-room41-transmission-chamber' | 'p11-room41-crew-checkpoint' | 'p11-room41-armory' | 'p11-room41-freight-hold' | 'p11-room41-breached-loading-bay' | 'p11-room40-manual' | 'p11-room40-coolant' | 'p11-room40-swarm' | 'p11-room40-shielding' | 'p11-room14' | 'clinical' | 'security' | 'industrial' | 'structure' | 'p11-comms' | 'p11-infested' | 'p11-reactor' | 'p11-control' | 'p11-clinical-security' | 'p11-cargo' | 'p11-service' | 'p11-maintenance' | 'p11-incidents' | 'p11-brood' | 'p11-inc13-coolant' | 'p11-inc13-workshop' | 'p11-inc13-manual';
+export type OriginalKitPack = 'p11-room41-containment-annulus' | 'p11-room41-diagnostic-gallery' | 'p11-room41-infested-workshop' | 'p11-room41-overload-floor' | 'p11-room41-relay-racks' | 'p11-room41-safety-interlock-station' | 'p11-room41-service-shaft-landing' | 'p11-room41-transmission-chamber' | 'p11-room41-crew-checkpoint' | 'p11-room41-freight-hold' | 'p11-room41-breached-loading-bay' | 'p11-room40-manual' | 'p11-room40-coolant' | 'p11-room40-swarm' | 'p11-room40-shielding' | 'p11-room14' | 'clinical' | 'security' | 'industrial' | 'structure' | 'p11-comms' | 'p11-infested' | 'p11-reactor' | 'p11-control' | 'p11-clinical-security' | 'p11-cargo' | 'p11-service' | 'p11-maintenance' | 'p11-incidents' | 'p11-brood' | 'p11-inc13-coolant' | 'p11-inc13-workshop' | 'p11-inc13-manual';
 
 const base = import.meta.env.BASE_URL + 'assets/e9-ship-kit/';
 const URLs: Record<OriginalKitPack, string> = {
   'p11-room41-crew-checkpoint': import.meta.env.BASE_URL + 'assets/rooms41/crew-checkpoint.glb',
-  'p11-room41-armory': import.meta.env.BASE_URL + 'assets/rooms41/armory.glb',
   'p11-room41-freight-hold': import.meta.env.BASE_URL + 'assets/rooms41/freight-hold.glb',
   'p11-room41-breached-loading-bay': import.meta.env.BASE_URL + 'assets/rooms41/breached-loading-bay.glb',
   'p11-room41-containment-annulus': import.meta.env.BASE_URL + 'assets/rooms41/containment-annulus.glb',
@@ -386,17 +385,7 @@ export function buildOriginalShipKit(
         for(const {geometry,bucket} of instanceGeometries){
           bucket.cutaway=true;
           const color=geometry.getAttribute('color') as T.BufferAttribute;
-          if(instance.asset==='armory-weapon-carousel'){
-            // The rotary bearing and bolted base stay seated when the rifle rack cuts away.
-            const pos=geometry.getAttribute('position');
-            for(let i=0;i<pos.count;i+=3){
-              const raised=Math.max(pos.getY(i),pos.getY(i+1),pos.getY(i+2))>.63;
-              const plinth=raised?.63:1.0;
-              color.setW(i,plinth);color.setW(i+1,plinth);color.setW(i+2,plinth);
-            }
-          }else{
-            for(let i=0;i<color.count;i++)color.setW(i,basePlinth);
-          }
+          for(let i=0;i<color.count;i++)color.setW(i,basePlinth);
         }
         const spanX=bounds.max.x-bounds.min.x,spanZ=bounds.max.z-bounds.min.z;
         if(Math.max(spanX,spanZ)<=1.8){

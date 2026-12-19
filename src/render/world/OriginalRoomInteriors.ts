@@ -142,7 +142,6 @@ export function attachOriginalRoomInteriors(maps:DeckMaps, world: T.Group, t: Ro
                     && ['ship-bulkhead', 'ship-bulkhead-ribs', 'ship-bulkhead-recess', 'ship-warm-practical', 'ship-cold-practical'].includes(object.material.name)) hide(object);
                 if (!BESPOKE_SHIP_ROOMS.has(t.id) && object.name === 'outboard-bulkhead-seams') hide(object);
                 if (hiddenFallbacks.has(object.name) || isKitFallback(object)) hide(object);
-                if (t.id === 'armory' && object.userData.armoryCounterUpper) hide(object);
             });
             if (t.id === 'shielding-gate') {
                 const oldGate = world.getObjectByName('shielding-gate-west');
@@ -158,7 +157,7 @@ export function attachOriginalRoomInteriors(maps:DeckMaps, world: T.Group, t: Ro
                     m.color.setHex(finishes[0]);
                 if (finishes && m.name === 'e9-ceramic')
                     m.color.setHex(finishes[1]);
-                if (profile && m.name === 'e9-yellow' && !['armory', 'freight-hold', 'breached-loading-bay', 'service-shaft-landing', 'infested-workshop', 'swarm-junction'].includes(t.id))
+                if (profile && m.name === 'e9-yellow' && !['freight-hold', 'breached-loading-bay', 'service-shaft-landing', 'infested-workshop', 'swarm-junction'].includes(t.id))
                     m.color.setHex(profile.trim);
                 if (profile && m.name === 'e9-cyan') {
                     m.color.setHex(profile.key);

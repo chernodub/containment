@@ -7,7 +7,6 @@ import type {RoomTemplate,Point} from '../../game/roguelike/types';
 import {SHIP_ARCHITECTURE_LAYOUTS,SHIP_ARCHITECTURE_PLANS} from '../../game/roguelike/shipArchitectureLayouts';
 import {environmentObstacle,shipEnvironment} from '../ShipEnvironments';
 import {MAT} from '../meshParts';
-import {armoryCarousel} from '../ArmoryCarousel';
 import {relayRacksRoom} from '../RelayRacksRoom';
 import {act3ShipPresentation,ACT3_PRESENTATION_ROOMS} from './Act3ShipPresentation';
 import {act4Architecture} from '../Act4Architecture';
@@ -92,7 +91,6 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
   // Partitions are sealed wall ribbons; unlike scenery boxes their top and
   // sides reproduce the exact polygon, including L-shaped control booths.
   for(const p of t.voids??[]){
-    if(id==='armory'&&p.length>4)continue;
     const wallShape=new T.Shape(path(p));
     const wall=new T.ExtrudeGeometry(wallShape,{depth:.90,bevelEnabled:false,steps:1,curveSegments:1});wall.rotateX(-Math.PI/2);push(wall,cutaway);
     for(let i=0;i<p.length;i++){
@@ -137,7 +135,6 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
    const shell=new T.Group();shell.name='manual-control-template-observation';shell.position.set(left/32,0,northY/32);manualControlArchitecture(shell,(right-left)/32);root.add(shell);
   }
   if(id==='relay-racks')root.add(relayRacksRoom(false,t));
-  else if(id==='armory')root.add(armoryCarousel());
   else if(!act3?.userData.replacesGenericObstacles){
     const equipment=markKitFallback(new T.Group());equipment.name='l8-equipment';root.add(equipment);
     for(const [i,r]of t.obstacles.entries()){

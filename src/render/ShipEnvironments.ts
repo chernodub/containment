@@ -2,17 +2,15 @@ import {legacyRoomEnvironment} from '../game/roguelike/storyRooms';
 import * as T from 'three';
 import {MIN_COPLANAR_SEPARATION_M} from './world/surfaceDepthLayers';
 import {MAT,box,ball,rod,ring,shell,geometry} from './meshParts';
-import {armoryCarousel} from './ArmoryCarousel';
 import {safetyInterlockBlockout} from './SafetyInterlockBlockout';
 import {safetyInterlockArchitecture} from './SafetyInterlockArchitecture';
-import {armoryBlockout} from './ArmoryBlockout';
 import {manualControlBlockout,manualControlArchitecture} from './ManualControlBlockout';
 import {shieldingGateBlockout} from './ShieldingGateBlockout';
 import {infestedWorkshop} from './InfestedWorkshop';
 import {infestedWorkshopArchitecture} from './InfestedWorkshopArchitecture';
 import {cabinetFace,pressureCylinderDetail,serviceCartridge} from './world/EquipmentDetail';
 import {industrialBoxGeometry,industrialCylinderGeometry,industrialCrate,industrialCabinet} from './world/IndustrialFormKit';
-import {addBroodCell,addWallRoots,GROWTH_MAT} from './world/OrganicGrowth';
+import {addBroodCell,addWallRoots} from './world/OrganicGrowth';
 
 export const SHIP_ENVIRONMENTS=['cryogenics','habitation','security','cargo','communications','engineering','maintenance','infested','containment','reactor'] as const;
 export type ShipEnvironment=typeof SHIP_ENVIRONMENTS[number];
@@ -27,7 +25,6 @@ export const fieldMaterial=new T.MeshStandardMaterial({color:0x84719f,emissive:0
 /** All models are authored in a local cell, then fitted inside the authoritative collision rectangle. */
 export function environmentObstacle(environment:ShipEnvironment,footprint:Footprint,index=0,templateId='',seed=1729):T.Group{
  if(environment==='engineering'&&templateId==='safety-interlock-station')return safetyInterlockBlockout(footprint,index);
- if(environment==='security'&&templateId==='armory')return armoryBlockout(footprint,index);
  if(environment==='reactor'&&templateId==='manual-control-chamber')return manualControlBlockout(footprint,index);
  if(environment==='containment'&&templateId==='shielding-gate')return shieldingGateBlockout(footprint,index);
  if(environment==='infested'&&templateId==='infested-workshop')return infestedWorkshop(footprint,index);
@@ -83,13 +80,7 @@ export function environmentObstacle(environment:ShipEnvironment,footprint:Footpr
    }
    case 'security':{
     b(0,.15,0,1.9,.3,2.5,MAT.black);
-    if(templateId==='armory'){
-     b(0,1,-.55,1.72,1.8,1.1,MAT.steel);
-     for(const x of [-.55,0,.55]){pipe(v(x,.65,-.05),v(x,1.7,-.05),.06,MAT.black);b(x,1.05,.01,.25,.18,.15,MAT.rubber);}
-     for(let x=-.77;x<.8;x+=.25)b(x,1.1,.16,.035,1.6,.035,MAT.edge,0);
-    }else{
-     for(const z of [-.64,.64]){const panel=b(0,.9,z,1.8,1.35,.4,MAT.steel);panel.rotation.x=z>0?-.14:.14;b(0,1.6,z,1.7,.12,.5,MAT.armor);}
-    }
+    for(const z of [-.64,.64]){const panel=b(0,.9,z,1.8,1.35,.4,MAT.steel);panel.rotation.x=z>0?-.14:.14;b(0,1.6,z,1.7,.12,.5,MAT.armor);}
     for(const x of [-.7,.7]){b(x,.6,0,.2,1,2.35,MAT.edge);b(x,1.17,0,.15,.08,.65,MAT.amber);}
     break;
    }
@@ -205,7 +196,6 @@ export function appendEnvironment(parent:T.Group,model:T.Group){
 
 /** Flush deck inlays and outboard rear architecture never occupy a walkable tile. */
 export function environmentArchitecture(parent:T.Group,env:ShipEnvironment,w:number,h:number,templateId='',seed=1729){
- if(env==='security'&&templateId==='armory'){appendEnvironment(parent,armoryCarousel());return;}
  if(env==='engineering'&&templateId==='safety-interlock-station'){const shell=new T.Group();safetyInterlockArchitecture(shell,w,h);appendEnvironment(parent,shell);return;}
  if(env==='reactor'&&templateId==='manual-control-chamber'){manualControlArchitecture(parent,w);return;}
  if(env==='infested'&&templateId==='infested-workshop')return infestedWorkshopArchitecture(parent,w,h);

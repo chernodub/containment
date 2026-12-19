@@ -8,7 +8,7 @@ import * as T from 'three';
 import {L8_CAPTURE_API as api,L8_CAPTURE_ROOMS as rooms} from '../../../scripts/nextgen/l8-capture-data.mjs';
 const scratch=mkdtempSync(resolve('node_modules/.room14-'));
 writeFileSync(scratch+'/enemy-radius.ts','export {enemyBodyRadius} from '+JSON.stringify(resolve('src/game/enemies/catalog.ts')));
-const modules=['Room14Mounts','Room14Debris','Room14Fittings','Inc13Manual','Inc13StoryIncidents','Dress13EarlyIncidents','Dress13ServiceIncidents','Dress13ServiceDetails','P11InfestedPlacements','P11MaintenancePlacements','P11ClinicalSecurityPlacements','P11CargoPlacements','P11ControlPlacements','P11ServicePlacements','P11IncidentPlacements'];
+const modules=['Room14Mounts','Room14Debris','Room14Fittings','Inc13Manual','Inc13StoryIncidents','Dress13EarlyIncidents','Dress13ServiceIncidents','Dress13ServiceDetails','P11InfestedPlacements','P11MaintenancePlacements','P11CargoPlacements','P11ControlPlacements','P11ServicePlacements','P11IncidentPlacements'];
 const entry=scratch+'/source.ts';
 writeFileSync(entry,modules.map(n=>'export * from '+JSON.stringify(resolve('src/render/world/'+n+'.ts'))).join('\n')+'\nexport * from "./enemy-radius";');
 const bundle=await rolldown({input:entry,external:id=>id.startsWith('three')});
@@ -71,7 +71,7 @@ for(const {id} of rooms){
  art.addDress13ServiceDetails(root,id);art.addDress13EarlyDetails(root,id);
  root.updateMatrixWorld(true);
  root.traverse(o=>{if(o.isMesh&&o.name!=='inc13-ground-vapour')parts.push([o.name||o.material.name,new T.Box3().setFromObject(o),o]);});
- const kits=[...art.room14Debris(id),...art.p11IncidentPlacements(id),...art.p11ControlPlacements(id),...art.p11CargoPlacements(id),...art.p11InfestedPlacements(id),...art.p11MaintenancePlacements(id),...art.p11ClinicalSecurityPlacements(id),...art.p11ServicePlacements(room)];
+ const kits=[...art.room14Debris(id),...art.p11IncidentPlacements(id),...art.p11ControlPlacements(id),...art.p11CargoPlacements(id),...art.p11InfestedPlacements(id),...art.p11MaintenancePlacements(id),...art.p11ServicePlacements(room)];
  for(const i of kits){
   const {models}=JSON.parse(readFileSync('public/assets/'+paths[i.pack]+'/manifest.json'));
   const {bounds}=models.find(m=>m.name===i.asset);

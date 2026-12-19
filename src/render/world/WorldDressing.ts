@@ -21,7 +21,6 @@ import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
 const UNIT=32;
 const ROOM_IDEAS:Readonly<Record<string,string>>={
- 'armory':'secured-issue-inventory',
  'freight-hold':'colony-supply-manifests','breached-loading-bay':'boarding-scar-veins',
  'relay-racks':'live-relay-buses','transmission-chamber':'uplink-reflector',
  'diagnostic-gallery':'independent-warning-wall','safety-interlock-station':'locked-safety-record',
@@ -149,7 +148,7 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
     const looseFittings=Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,templateId)||kitReplacement?0:environment==='communications'||environment==='maintenance'||environment==='cargo'||environment==='infested'?0:Math.min(6,Math.ceil(w*d/9));
     for(let n=0;n<looseFittings;n++){
       const margin=Math.min(.52,w*.35,d*.35),x=left+margin+random()*Math.max(0,w-2*margin),z=near+margin+random()*Math.max(0,d-2*margin);
-      ray.set(point(x,20,z),down);const hit=ray.intersectObject(world,true).find(h=>h.point.y>.15&&(templateId!=='armory'||h.point.y<1.5));if(!hit)continue;
+      ray.set(point(x,20,z),down);const hit=ray.intersectObject(world,true).find(h=>h.point.y>.15);if(!hit)continue;
       const y=hit.point.y+.015,angle=environment==='habitation'||environment==='infested'?random()*Math.PI:w>d?Math.PI/2:0,span=Math.min(.34,w*.12,d*.12);
       if(environment==='habitation'){
         // Luggage, a folded blanket and a worn personal data slate form a lived-in cluster.
