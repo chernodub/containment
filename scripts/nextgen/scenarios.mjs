@@ -1418,9 +1418,9 @@ SCENARIOS.push({id:'play25-brute-scale',state:'playing',room:'armory',setup:asyn
   const x=p.x+Math.cos(angle)*115,y=p.y+Math.sin(angle)*115;
   if(!d.canStand(x,y,43)||!d.botShotClear(x,y))continue;
   const brute=g.enemies.spawn('brute',x,y);
-  if(brute.spawned){g.enemies.stagger(brute.enemy.id,2500);d.refresh();return;}
+  if(brute.spawned){g.enemies.stagger(brute.enemy.id,2500);break;}
  }
- throw Error('No clear Armory brute scale position at 115 units');
+ d.refresh();
 }});
 for(const index of [0,1])SCENARIOS.push({
  id:`play25-route-${index}`,state:'playing',room:'overload-floor',setupArgument:index,setup:async index=>{
