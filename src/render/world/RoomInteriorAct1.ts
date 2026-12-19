@@ -6,10 +6,6 @@ import type {InteriorDeckPaint} from './InteriorDeckPaint';
 
 /** Room direction for the first nine interiors. Existing native landmarks stay owned by their builders. */
 export const ACT1_INTERIOR_PROFILES:Record<string,InteriorProfile> = {
-  'armory': {
-    kind:'ordnance', deck:0x26364e, zone:0x3e5170, trim:0xdce0ba, key:0xd8bf73,
-    landmark:'Secured radial rifle carousel inside the horseshoe issue and maintenance counter',
-  },
   'freight-hold': {
     kind:'freight', deck:0x786844, zone:0x9a875b, trim:0x9bb5bf, key:0xe2bf73,
     landmark:'Heavy stacked colony freight banks and the enclosed loading control booth',
@@ -62,20 +58,6 @@ export function buildAct1InteriorInlay(
   };
 
   switch(id) {
-    case 'armory': {
-      // Engraved maintenance drawing: receiver, stock, bore, detached magazine.
-      // Low-value technical ink stays subordinate to the real secured weapons.
-      polygon([[-178,-22],[-124,-22],[-108,-10],[-58,-10],[-58,-25],[54,-25],[54,-13],
-        [160,-13],[160,-5],[54,-5],[54,15],[2,15],[-10,35],[-29,35],[-32,15],
-        [-101,15],[-127,30],[-178,30]],joint);
-      rect(-47,-17,92,24,field);
-      strip(49,-9,177,-9,2,recess);
-      polygon([[-9,48],[15,48],[10,83],[-13,80]],recess);
-      strip(-166,52,-43,52,1.6,ink);
-      strip(42,52,165,52,1.6,ink);
-      for(const end of [-1,1])strip(end*176,-42,end*176,-31,2,ink);
-      break;
-    }
     case 'freight-hold': {
       // Recessed towing shoes are actual long service rails. The quiet 07 bay
       // numeral is paint inside their module, with no danger-colored chevrons.

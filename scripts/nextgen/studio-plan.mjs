@@ -229,7 +229,7 @@ const roomStages={
   'residential-gallery':{at:[420,760],span:4.6,focus:[0,.55,-.20],subject:{z:.45}},
   'communal-atrium':{at:[680,768],span:5.1,focus:[0,.85,-.75],subject:{x:-1.35,z:.65}},
   'crew-checkpoint':{at:[847,555],span:5.2,focus:[0,.28,-.16],cameraDirection:[.78,1.05,.94]},
-  armory:{at:[595,455],span:5.6,focus:[.25,.85,-.20],subject:{x:1.35,z:1.65},cameraDirection:[.20,.78,.88]},
+  armory:{at:[452,407],span:5.35,focus:[0,.77,.62],cameraDirection:[-.43,1.15,.88]},
   'freight-hold':{at:[545,560],span:4.5,focus:[0,.55,-.30]},
   'breached-loading-bay':{at:[555,575],span:5.2,focus:[0,.78,-.55]},
   'relay-racks':{at:[700,560],span:4.6,focus:[0,.65,-.15],subject:{x:1.65,z:.15}},
@@ -339,18 +339,6 @@ Object.assign(plan['lesson-brute'],{
     ? {...subject,ghost:false}
     : {...subject,pose:'windup',frame:.76,aim:.63}),
   cine:cine('lesson',{rig:'brute',camera:{fov:42,eye:[.6,5.6,5.4],target:[-.1,.91,.2]},set:{backdrop:{door:0x5fb8d0}}}),
-});
-Object.assign(plan['route-armory'],{
-  subjects:plan['route-armory'].subjects.map(subject=>({...subject,x:2.1,z:4.6,aim:2.5})),
-  cine:cine('room',{rig:'breacher',camera:{fov:42,eye:[-2.4,2.4,9.2],target:[.2,1.0,0]},
-    lights:{key:{intensity:1.2,from:[0,6.5,2],to:[0,.5,0],angle:26},
-      accents:[{color:0xc46cff,intensity:7,at:[2.4,1.3,4.5],distance:3.2},{color:0xffb24a,intensity:9,at:[0,3.0,.6],distance:4.5}]},
-    set:{veils:[{at:[0,0,-6],width:40,height:6,color:0x10222b,opacity:.75}],
-      shafts:[{at:[-.2,7.5,.2],width:3.2,height:7.5,color:0xbfe9ff,opacity:.35,tilt:-8}]},
-    grade:{contrast:1.32,brightness:.8,saturation:1.15,bottomFade:[.32,.7],topFade:[.22,.55],vignette:.7,
-      glows:[{x:.3,y:.22,r:.55,color:'rgba(140,215,240,.55)',alpha:.55,squash:1.3},
-        {x:.3,y:.62,r:.5,color:'rgba(242,182,50,.5)',alpha:.45,squash:.35},
-        {x:.74,y:.62,r:.28,color:'rgba(196,108,255,.6)',alpha:.4}]}}),
 });
 // ---- Cinematic shot books (one owner per file; later entries win over the look-development block above).
 import applyAbilityBook from './studio/books/abilities.mjs';

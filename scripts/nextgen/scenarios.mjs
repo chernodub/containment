@@ -290,9 +290,9 @@ export const SCENARIOS=[
   if(room!=='armory')throw Error('The incident-facing fixture is authored for Armory');
   await d.gotoRoom(room);
   d.invulnerable(true);
-  // Face the Armory carousel from a clear gap inside the issue counter.
-  const target={x:515,y:488};
-  const position=[{x:665,y:488},{x:515,y:638},{x:365,y:488}].find(p=>d.canStand(p.x,p.y,28));
+  // Face northeast toward the jammed rack from the open approach.
+  const target={x:452,y:410};
+  const position=[{x:310,y:510},{x:290,y:510},{x:310,y:530}].find(p=>d.canStand(p.x,p.y,28));
   if(!position)throw Error('Armory incident has no clear viewing position');
   const facing=Math.atan2(target.y-position.y,target.x-position.x);
   Object.assign(g.player,position,{vx:0,vy:0,angle:facing});

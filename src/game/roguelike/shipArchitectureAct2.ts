@@ -1,13 +1,7 @@
-import {ARMORY_SOLIDS} from '../world/armoryCarouselLayout';
 import {defineShipRoom,point as p,polygon as poly,rectangles,partition as wall,spaceBox as space,opening as gate,breachFeature as feature,type ShipPlan} from './shipArchitecturePlan';
 
-// Equipment is fixed to the ship's structure: magazine spine, loading banks,
+// Equipment is fixed to the ship's structure: loading banks,
 // repaired docking trunk and uplink apse. The large fighting floors stay quiet.
-const armory=defineShipRoom({width:1200,height:880,
- boundary:poly([[0,240],[80,240],[80,0],[1120,0],[1120,240],[1200,240],[1200,640],[1120,640],[1120,880],[80,880],[80,640],[0,640]]),
- voids:[...ARMORY_SOLIDS,wall(480,0,240,200)],obstacles:[],
- spawn:p(100,440),exit:p(1100,440),breaches:poly([[140,100],[1060,100],[140,780],[1060,780]]),
-});
 const freight=defineShipRoom({width:1200,height:880,
  boundary:poly([[0,240],[180,240],[180,80],[1000,80],[1000,0],[1200,0],[1200,480],[1120,480],[1120,640],[1200,640],[1200,880],[180,880],[180,640],[0,640]]),
  obstacles:rectangles([[400,80,320,160],[320,816,300,64],[1080,240,120,240],[708,426,198,114]]),
@@ -31,12 +25,7 @@ const transmission=defineShipRoom({width:1200,height:880,
  voids:[wall(420,320,160,24),wall(760,336,112,24)],
  spawn:p(600,440),exit:p(1100,440),breaches:poly([[280,160],[1080,160],[100,560],[940,780]]),
 });
-export const SHIP_ACT2_PLANS:Readonly<Record<'armory'|'freight-hold'|'breached-loading-bay'|'transmission-chamber',ShipPlan>>=Object.freeze({
- armory:{topology:armory,arena:p(600,700),
-  spaces:[space('Port magazine',0,0,480,700,180,380),space('Issue court',80,700,1040,180,600,740),space('Starboard fitting bay',720,0,480,700,1020,380)],
-  openings:[gate('Port magazine','Issue court',80,700,220,700),gate('Port magazine','Issue court',220,700,360,700),gate('Issue court','Starboard fitting bay',840,700,980,700),gate('Issue court','Starboard fitting bay',980,700,1120,700)],
-  bays:[{space:'Port magazine',from:p(0,240),to:p(0,640)},{space:'Starboard fitting bay',from:p(1200,240),to:p(1200,640)}],
-  breachFeatures:[feature('Port magazine vent',80,100),feature('Starboard magazine vent',1120,100),feature('Port issue door',80,780),feature('Starboard issue door',1120,780)]},
+export const SHIP_ACT2_PLANS:Readonly<Record<'freight-hold'|'breached-loading-bay'|'transmission-chamber',ShipPlan>>=Object.freeze({
  'freight-hold':{topology:freight,arena:p(780,700),
   spaces:[{name:'Port cargo court',outline:poly([[0,0],[660,0],[660,640],[420,640],[420,480],[240,480],[240,640],[0,640]]),anchor:p(220,440)},space('Starboard dispatch court',660,0,540,640,1000,600),space('Tow floor',180,640,1020,240,780,700),space('Loading control booth',240,504,156,160,318,584)],
   openings:[gate('Loading control booth','Port cargo court',240,508,240,664),gate('Loading control booth','Tow floor',240,664,396,664),gate('Port cargo court','Tow floor',440,640,580,640),gate('Starboard dispatch court','Tow floor',680,640,820,640),gate('Starboard dispatch court','Tow floor',820,640,960,640),gate('Port cargo court','Starboard dispatch court',660,260,660,400)],

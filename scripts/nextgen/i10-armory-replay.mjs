@@ -14,6 +14,7 @@ export async function stageI10ArmoryReplay(payload){
  const w=r.viewportWidth,h=r.viewportHeight;
  if(w!==f.viewport.width||h!==f.viewport.height)throw Error('Armory replay requires the original 1920x1080 desktop viewport');
  await d.gotoRoom(f.room,{rig:f.rig,version:f.run.version,seed:f.seed});
+ if(g.geometry.playerSpawn.x!==100||g.geometry.playerSpawn.y!==440)throw Error('Historical Armory replay requires the carousel room. Supply its pre-redesign --dist and --dist-source-sha.');
  d.realtime(false);d.setInput({x:0,y:0,fire:false,angle:f.player.angle,autoAim:false});
  d.grantBoons(f.build.mutations);g.skipStory();g.enemies.reset();
  const {screen,...player}=f.player;Object.assign(g.player,clone(player));
@@ -24,7 +25,7 @@ export async function stageI10ArmoryReplay(payload){
   if(!d.canStand(e.x,e.y,e.radius))throw Error('Original Armory enemy position is no longer legal: '+e.id);
   // Native IDs are part of the source, including the deceased ID6 gap. The
   // temporary allocator entry is immediately removed, never a saved actor.
-  while(next<e.id){const skipped=d.spawn(e.type,e.x,e.y,e.elite);if(skipped!==next||!g.enemies.remove(skipped))throw Error('Armory native ID gap allocation failed');next++;}
+  while(next<e.id){const skipped=d.spawn(e.type,e.x,e.y,e.elite);if(skipped!==next||!g.enemies.remove(skipped,'fixture'))throw Error('Armory native ID gap allocation failed');next++;}
   const id=d.spawn(e.type,e.x,e.y,e.elite);if(id!==e.id)throw Error('Armory native spawn/ID rejected '+e.id);next++;
   if(e.champion)g.enemies.promote(id,e.champion);
   const native=g.enemies.getSnapshot(id);
@@ -100,5 +101,5 @@ export function inspectI10ArmoryReplay(){
 
 export function registerI10ArmoryReplay(scenarios){
  if(scenarios.some(s=>s.id==='i10-organic-armory-replay'))return;
- scenarios.push({id:'i10-organic-armory-replay',room:'armory',state:'playing',burst:false,i10ArmoryReplay:true,setupArgument:{fixture:ARMORY_REPLAY_FIXTURE,fixtureSHA256:ARMORY_REPLAY_SHA256},setup:stageI10ArmoryReplay});
+ scenarios.push({id:'i10-organic-armory-replay',room:'armory',state:'playing',burst:false,diagnosticOnly:true,i10ArmoryReplay:true,setupArgument:{fixture:ARMORY_REPLAY_FIXTURE,fixtureSHA256:ARMORY_REPLAY_SHA256},setup:stageI10ArmoryReplay});
 }

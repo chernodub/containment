@@ -13,7 +13,6 @@ type FloorPainter={
 export type FloorAftermathProof={idea:string;site:number[];admitted:number};
 
 const IDEAS:Record<string,string>={
- armory:'An equipment issue was interrupted with ammunition spilling from an opened inventory case',
  'freight-hold':'Freight wrapping and crate contents spill across the loading bay beneath a long skid trail',
  'breached-loading-bay':'A jagged decompression scar draws torn insulation and ash inward from the hull breach',
  'relay-racks':'Removed relay covers and a loose coiled service cable break the pristine access-floor field',
@@ -47,7 +46,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
   // Other architecture owns its own finish. A single functional annotation
   // belongs to an actual named threshold, never one patch per obstacle.
   const functionByRoom:Record<string,{gate:number;kind:string;color:number;paired?:boolean}>={
-   'armory':{gate:0,kind:'ammunition-issue-boundary',color:0x97856a,paired:true},
    'freight-hold':{gate:1,kind:'loading-clearance-stop',color:0x827a5c,paired:true},
    'breached-loading-bay':{gate:0,kind:'repair-clearance-sill',color:0x877d69},
    'transmission-chamber':{gate:0,kind:'uplink-operator-sill',color:0x778589},
@@ -107,7 +105,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
   for(let i=0;i<27;i++){const a=-1+i*.075,b=a+.045;line([Math.cos(a)*radius,Math.sin(a)*radius],[Math.cos(b)*radius,Math.sin(b)*radius],.11,color,kind);}
  };
  switch(id){
-  case 'armory':shape([[-.3,-.7],[1.8,-1.1],[3.3,-.3],[2.5,1.1],[.2,.7]],0x3b484c,'open-inventory-case-imprint');scatter('issued-ammunition-spill',0x9b8a65,34);mark(2.8,-1.2,.9,1.5,-.5,0x64747b,'removed-issue-tray');break;
   case 'freight-hold':shape([[-.5,-.9],[1.8,-1.3],[1.5,-.2],[3.2,.2],[2.6,1.4],[.6,.8]],0x8b846d,'torn-freight-wrapping');scatter('spilled-crate-contents',0x6e6954,17);for(const v of [-.7,.7])line([-.5,v],[6,v+.9],.2,0x343c3e,'crate-skid-tracks');break;
   case 'breached-loading-bay':fan('decompression-ash-scar',0x2b3032,7);shape([[1,-1.5],[3.6,-1],[2.8,-.4],[5,.3],[4.1,.8],[1.6,.1]],0x87908a,'torn-hull-insulation');scatter('breach-fragments',0x5a6363,22);break;
   case 'relay-racks':mark(.8,-.8,1.2,2.3,.52,0x394d56,'removed-relay-cover');mark(2.9,.8,.9,1.8,-.47,0x536872,'removed-relay-cover');cable('loose-relay-service-cable');scatter('relay-service-notes',0x849292,6,true);break;

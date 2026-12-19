@@ -19,14 +19,13 @@ type Bucket = { material: T.Material; meshes: T.Mesh[] };
 // Asset owners, exit signals, live fixtures and other authored roots keep
 // their existing hierarchy and lifecycle boundaries.
 const rigidEquipmentOwners = new Set([
-  'l8-equipment', 'armory-carousel-and-issue-bay',
+  'l8-equipment',
   'safety-recorder', 'disconnected-ai-housing', 'split-contactor-battery',
 ]);
 // These fixed equipment pieces have descriptive leaf names only.
 // Their original names remain available to collider consumers in collider parts.
 const interchangeableEquipmentParts = new Set([
   'safety-recorder', 'disconnected-ai-housing', 'split-contactor-battery',
-  'armory-carousel-and-issue-bay',
 ]);
 const sharedRoomFinishKeys = new Map<T.Material, string>(
   Object.values(MAT).map(material => [material, material.customProgramCacheKey()]),

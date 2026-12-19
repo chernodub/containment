@@ -2,7 +2,6 @@ import type {Point,RoomTemplate} from '../../game/roguelike/types';
 
 type Profile = readonly [mark:string, pitch:number, span:number, yaw:number];
 const profiles: Record<string,Profile> = {
-  'armory':['ISSUE 06',292,238,-.18],
   'freight-hold':['CARGO 07',290,192,.12],
   'breached-loading-bay':['DOCK 08',305,215,-.30],
   'relay-racks':['BUS 09',255,198,0],
@@ -67,9 +66,6 @@ function bay(c:Brush,id:string,w:number) {
     case 'coolant-plant':
       band(c,0,0,w,52,bed);grate(c,0,16,w,18,-10);
       for(const x of [18,w*.48])line(c,[x,73,x+24,50,x+24,35],4,lip);break;
-    case 'armory':
-      band(c,0,0,w,47,bed);
-      for(let x=12;x<w-20;x+=38){band(c,x,7,23,29,joint);band(c,x+4,11,15,5,lip);}break;
     case 'transmission-chamber':
       for(const y of [0,12,24])line(c,[0,y,w*.25,y,w*.45,y+35,w*.66,y+35,w*.85,y,w,y],3,lip);
       grate(c,w*.45,23,w*.2,52,0);break;
@@ -130,7 +126,7 @@ export function paintServiceDeck(c:Brush,room:RoomTemplate,arena:Point):void {
     case 'diagnostic-gallery': case 'swarm-junction': case 'safety-interlock-station':
       for(const v of [0,5,10])line(c,[-46,v-8,-19,v-8,-1,v+3,20,v+5,41,v-4],3.5,'#445053');
       band(c,-20,-10,5,15,lip);band(c,17,7,5,12,bed);break;
-    case 'armory': case 'containment-annulus': case 'overload-floor':
+    case 'containment-annulus': case 'overload-floor':
       for(let k=0;k<4;k++)line(c,[-18,3+k*2,-4,4+k*3,15+k*5,k-3],4-k*.5,'#393e3b');
       grate(c,-33,-11,22,26,-3);break;
     default:

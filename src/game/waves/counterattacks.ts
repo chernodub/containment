@@ -18,10 +18,6 @@ const attack=(grammar:AuthoredBeat['grammar'],label:string,...packs:BreachPack[]
  * The first push establishes a lane. The next cuts across the player's escape
  * route, with time to turn before the last pack reaches the same crossing. */
 export const COUNTERATTACKS:Readonly<Partial<Record<TemplateId,readonly AuthoredBeat[]>>>={
-  armory:[
-    attack('interception','Keep the lockers between you and the flank',
-      pack(500,SW,7),pack(2300,NE,6,'stalker'),pack(4400,NW,7),pack(6400,SE,7,'stalker'),pack(8700,NE,6)),
-  ],
   'freight-hold':[
     attack('crossfire','Cross behind the freight stacks',
       pack(500,SE,7,'spitter'),pack(2500,SW,7),pack(4700,NE,6,'brute'),pack(6900,NW,7),pack(8900,SE,6)),

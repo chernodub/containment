@@ -20,7 +20,6 @@ export const INTERIOR_WALL_FINISHES: Record<string, readonly [
     number,
     number
 ]> = {
-    armory: [0xb9c3a0, 0xdce0ba],
     'freight-hold': [0x304a5a, 0x9bb5bf],
     'breached-loading-bay': [0xc8c2a6, 0xd2c6a4],
     'relay-racks': [0xa3c2b7, 0xc4d9cb],

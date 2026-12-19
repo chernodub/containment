@@ -198,7 +198,8 @@
         "seconds": 0.037,
         "method": "three-segment high bevel"
       }
-    ]
+    ],
+    "note": "Original atlas retained with the original UVs. Bake targets include the retired carousel."
   },
   "materials": {
     "e9-ceramic": "#d5ded3",
@@ -339,45 +340,13 @@
         "p11-tint",
         "p11-tint-metal"
       ]
-    },
-    {
-      "name": "armory-weapon-carousel",
-      "size": [
-        2.9,
-        2.28,
-        2.9
-      ],
-      "bounds": {
-        "min": [
-          -1.45,
-          0.0,
-          -1.45
-        ],
-        "max": [
-          1.45,
-          2.28,
-          1.45
-        ]
-      },
-      "triangles": 6520,
-      "budget": 12000,
-      "finishes": [
-        "e9-cyan",
-        "e9-dark",
-        "e9-trim",
-        "p11-rubber",
-        "p11-screen",
-        "p11-steel",
-        "p11-tint",
-        "p11-tint-metal"
-      ]
     }
   ],
   "output": {
     "file": "clinical-security.glb",
-    "bytes": 1970540,
-    "sha256": "7828b1b3af1601eeab18c5027df09c6c6fb747e8b63a00369691adf3dcf18424",
-    "triangles": 26760
+    "bytes": 1587660,
+    "sha256": "3e904adf18822cabd5b068a15e3e10e779da55bf5ed8b2c165c0d2dcc8ad3d73",
+    "triangles": 20240
   },
   "overBudget": [],
   "uvEncoding": "normalized UNSIGNED_SHORT; maximum error0.004 atlas texel at512; native glTF2"

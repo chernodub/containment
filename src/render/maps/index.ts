@@ -1,6 +1,7 @@
 import type {TemplateId} from '../../game/roguelike/types';
 import {mapPlan} from '../../game/maps';
 import type {MapBuilder,MapScene} from './contract';
+import {armory} from './armory';
 import {awakeningBay} from './awakeningBay';
 import {communalAtrium} from './communalAtrium';
 import {crewCheckpoint} from './crewCheckpoint';
@@ -13,6 +14,7 @@ const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
  'residential-gallery':residentialGallery,
  'communal-atrium':communalAtrium,
  'crew-checkpoint':crewCheckpoint,
+ armory,
 };
 
 export function buildMapScene(id:TemplateId):MapScene|undefined{

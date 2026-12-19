@@ -39,14 +39,6 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
   // Occupied pod windows, medical observation face and south life-support chain.
   // Warm cabin lamps at interrupted packing, opposite cabin and common nook.
   // Skylight on the garden, promenade water counter and dining court.
-  // Carousel spindle, port magazine and starboard fitting lamps.
-  'armory': profile({
-    landmark:{at:[485,540],color:0xe6efff,radius:5.5,body:.46,spill:.038,keyGain:.82,height:1.35},
-    fixturesAt:[[600, 450], [180, 380], [1020, 380]],
-    floor:{lit:.46,unlit:.24,edge:.13},perimeter:{inner:3.8,outer:9.5,value:.42,lane:.8},
-    wall:{value:.66,saturation:.72},floorSaturation:.64,tint:0xd4ddf0,
-    fixtures:.22,practicals:.54,ambient:.52,marineGlow:1,exit:.9,
-  }),
   // Suspension gantry, loading booth and dispatch lamps.
   'freight-hold': profile({
     landmark:{at:[807,483],color:0xf9bd68,radius:6.5,body:.63,spill:.048,keyColor:0xc2d3d8,keyGain:.86,height:3.1},
