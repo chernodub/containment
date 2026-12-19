@@ -9,7 +9,7 @@ import {SupportSetupMarkers} from './markers/SupportSetupMarkers';
 import {StationMarkers} from './markers/StationMarkers';
 import {SettlementMarks} from './markers/SettlementMarks';
 import {arenaAperture} from './lighting/ArenaAperture';
-import {FODDER_VISUAL_SCALE} from '../game/waves/swarmTuning';
+import {FODDER_VISUAL_SCALE,OVERLAP_ALIVE,swarmAct} from '../game/waves/swarmTuning';
 import {ARENA_APERTURE} from './lighting/RoomValueStandard';
 import {rigAccent} from './ActorIdentity';
 import {FloorChoiceMarkers,type StoryHoldGrace} from './markers/FloorChoiceMarkers';
@@ -46,7 +46,7 @@ import {attachRoomKits,KIT_STANDARD_ROOMS} from './world/RoomKitDressing';
 import {AREA_ATTACK_DELAY_MS} from '../game/enemies/QueenBossSystem';
 import { registerGeometry, GEOMETRY_CLASSES } from './post/GeometryBuffer';
 import { expandCorpseBounds } from './OriginalCreatureAnatomy';
-import type {DeathHit} from './DeathRagdolls';
+import {DeathRagdolls,type DeathHit} from './DeathRagdolls';
 import {prepareBodyShapes} from './physics/bodyShapes';
 import {prepareKitAssets} from './world/RoomKitAssets';
 import {freezeStaticRoom,skipHiddenTransforms} from './StaticRoomTransforms';
@@ -441,6 +441,26 @@ export class DepthRenderer {
    }finally{this.compileProgress=undefined;}
   }
   this.checkGraphicsGeneration(generation);
+  this.prepareDeathPhysics(first);
+ }
+ // Loading a room builds static colliders but never exercises articulated
+ // bodies. Run the first joint solves off-scene so the first kill doesn't
+ // compile them during combat or touch a prepared room's contact history.
+ private prepareDeathPhysics(first:RunNode){
+  const room=expeditionTemplate(first),x=room.spawn.x/UNIT,z=room.spawn.y/UNIT;
+  const physics=new DeathRagdolls(),model=this.actorPool.take('crawler');
+  try{
+   physics.setRoom(room);
+   model.root.position.set(x,0,z);
+   model.animate(0,1,0);
+   model.root.updateMatrixWorld(true);
+   if(physics.add(1,model,'crawler',{x:1,z:0},'none',{hit:{x,z,angle:0,weapon:'rifle'}})){
+    for(let i=0;i<12;i++)physics.update(1/120,x,z);
+   }
+  }finally{
+   physics.dispose();
+   this.actorPool.release(model);
+  }
  }
  /** Debug fixtures select the same ready room as a native transition. */
  async prepare(node:RunNode){
@@ -1260,7 +1280,11 @@ export class DepthRenderer {
   this.lighting.setBlackout(blackout);
   this.scene.environmentIntensity=getEnvironmentMood(this.roomEnvironment).reflectionIntensity*(blackout?.12:1);
   if(this.roomLoading)return;
-  if(frameMs!==undefined&&this.post.adaptive.update(frameMs,fastDisplay)){
+  // Growing the post targets can stall a wave for several refreshes. Wait
+  // for a beat break on fast displays. Endless decks have no such break.
+  const canGrow=!fastDisplay||!!this.infiniteDeck||
+   (game.incoming.length===0&&game.enemies.activeCount<=OVERLAP_ALIVE[swarmAct(game.node.depth)]);
+  if(frameMs!==undefined&&this.post.adaptive.update(frameMs,fastDisplay,canGrow)){
    this.sizeTargets(window.innerWidth,window.innerHeight);
   }
   if(this.infiniteDeck&&game.infiniteTiles&&this.infiniteDeck.sync(game.infiniteTiles)){

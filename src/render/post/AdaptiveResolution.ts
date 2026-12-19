@@ -51,7 +51,7 @@ export class AdaptiveResolution {
     this.cursor = this.count = this.total = this.misses = this.cleanSeconds = 0;
   }
 
-  update(frameMs: number, fast: boolean): boolean {
+  update(frameMs: number, fast: boolean, canGrow: boolean): boolean {
     if (!this.active || !Number.isFinite(frameMs) || frameMs <= 0) return false;
     if (fast !== this.fast) {
       this.fast = fast;
@@ -102,7 +102,7 @@ export class AdaptiveResolution {
         next = Math.min(next, mean > interval * 1.75 ? target : Math.max(target, aligned));
       }
       this.currentScale = Math.max(floor, next);
-    } else if (this.cleanSeconds >= 6 && this.currentScale < RENDER_BUDGET.adaptiveMaxScale) {
+    } else if (canGrow && this.cleanSeconds >= 6 && this.currentScale < RENDER_BUDGET.adaptiveMaxScale) {
       this.currentScale = Math.min(RENDER_BUDGET.adaptiveMaxScale, this.currentScale + recoveryStep);
     } else return false;
     this.clearHistory();
