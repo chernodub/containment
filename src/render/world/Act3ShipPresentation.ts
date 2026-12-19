@@ -1,15 +1,15 @@
 import {markKitFallback} from './surfaceDepthLayers';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import type {Point,Rect,RoomTemplate} from '../../game/roguelike/types';
+import type {Point,RoomTemplate} from '../../game/roguelike/types';
 import {clearPolygonTopology} from '../../game/world/polygonGeometry';
 import {environmentObstacle} from '../ShipEnvironments';
 import {safetyInterlockArchitecture} from '../SafetyInterlockArchitecture';
 
-export const ACT3_PRESENTATION_ROOMS:ReadonlySet<string>=new Set(['diagnostic-gallery','safety-interlock-station','coolant-plant','service-shaft-landing','infested-workshop']);
+export const ACT3_PRESENTATION_ROOMS:ReadonlySet<string>=new Set(['safety-interlock-station','coolant-plant','service-shaft-landing','infested-workshop']);
 export type Act3Fixture=Readonly<{x:number;y:number;z:number;color:number;nativeColor:true;poolStyle:1;poolAngle:number;poolWidth:number;poolDepth:number;gain:number}>;
 /** Called once alongside the template hull builder (or the bespoke shaft).
- * Replaces generic obstacle dispatch in all four non-shaft rooms. Existing
+ * Replaces generic obstacle dispatch in all three non-shaft rooms. Existing
  * source recorder/AI, workshop mechanics and their owned materials remain whole.
  * Fixture coordinates are render metres; construction coordinates below are
  * simulation units. All raised geometry occupies a live solid or hull edge. */
@@ -55,28 +55,7 @@ export function act3ShipPresentation(id:string,t:RoomTemplate):T.Group|null {
   box(x,y*32-1.5,z,52,5,7,dark,angle);box(x,y*32+.2,z,46,2.6,2.5,gain<.2?dark:lamp,angle);
   fixtures.push({x:x/32,y,z:z/32,color,nativeColor:true,poolStyle:1,poolAngle:angle,poolWidth:width,poolDepth:depth,gain});
  };
- const machinery=(r:Rect,index:number)=>{
-  const x=r.x+r.width/2,z=r.y+r.height/2,w=r.width-16,d=r.height-16;
-  // Continuous waist-height roof owns the story display's 119-ray support plane.
-  // Its inset panel and service drawer are manufactured equipment, not floor pads.
-  box(x,14,z,w,28,d,steel,0,obstacleBatches);box(x,28.6,z,w-7,1.2,d-7,edge,0,obstacleBatches);
-  const count=Math.max(1,Math.round(w/112));
-  for(let n=0;n<count;n++){
-   const cx=r.x+8+(n+.5)*w/count;
-   box(cx,17,r.y+r.height-7,w/count-5,15,2,dark,0,obstacleBatches);
-   box(cx,17,r.y+r.height-5,w/count-18,12,1,steel,0,obstacleBatches);
-   box(cx,22,r.y+r.height-4,13,2,1,edge,0,obstacleBatches);
-  }
-  // One recessed reading face per bank: no tiling of free-standing consoles.
-  box(x,29.4,z,w*.46,.6,Math.min(d*.38,25),dark,0,obstacleBatches);
-  if(index===0)box(x-16,29.8,z,20,.5,4,paint,0,obstacleBatches);
- };
- if(id==='diagnostic-gallery'){
-  t.obstacles.forEach(machinery);
-  // E9's broad flush thresholds own the open workbay mouths; the old dark
-  // floor hairlines misleadingly read as heightless partitions.
-  fixture(390,126,0,.45,7.2,0x78cddd,.85);fixture(710,826,Math.PI,.40,6.0,0x8bbcc9,.42);fixture(1084,180,Math.PI/2,.30,4.5,0x70c5da,.30);
- }else if(id==='safety-interlock-station'){
+ if(id==='safety-interlock-station'){
   const equipment=new T.Group();equipment.name='act3-source-equipment';obstaclesGroup.add(equipment);
   for(const [i,r]of t.obstacles.entries())equipment.add(environmentObstacle('engineering',{x:r.x/32,y:r.y/32,width:r.width/32,height:r.height/32},i,id));
   safetyInterlockArchitecture(root,t.width/32,t.height/32,t);

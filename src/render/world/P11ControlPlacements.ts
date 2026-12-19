@@ -5,7 +5,6 @@ import {dress13GatePlacements} from './Dress13GatePlacements';
 /** Native machinery solids retain collision ownership; these are presentation replacements. */
 export function p11ControlPlacements(id:string):OriginalKitInstance[]{
  const placements:Record<string,[string,number,number,number,number,number]>={
-  'diagnostic-gallery':['specimen-probe-cradle',790,340,1.1,.85,.8],
   'safety-interlock-station':['key-cylinder-interlock',650,365,1,.85,.8],
  };
  const growth=dress13GatePlacements(id);

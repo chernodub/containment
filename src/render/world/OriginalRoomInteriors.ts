@@ -27,8 +27,7 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
     for (const furnishing of shipInteriorFurnishings(t)) {
         if (room41ReplacesFurnishing(t, furnishing.x, furnishing.z)) continue;
         if (id === 'shielding-gate' && furnishing.source === 'solid' && furnishing.x === 460 && furnishing.z === 210) continue;
-        if (furnishing.source === 'solid' && ((id === 'diagnostic-gallery' && furnishing.x === 790 && furnishing.z === 340)
-            || (id === 'safety-interlock-station' && furnishing.x === 650 && furnishing.z === 365)
+        if (furnishing.source === 'solid' && ((id === 'safety-interlock-station' && furnishing.x === 650 && furnishing.z === 365)
             || (id === 'manual-control-chamber' && furnishing.x === 640 && furnishing.z === 380))) continue;
         // The low plenum preserves the full blocker footprint and leaves the
         // Matron's crown and legs in view just south of the brood banks.

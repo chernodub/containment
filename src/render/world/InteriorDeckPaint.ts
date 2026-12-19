@@ -106,23 +106,12 @@ export function paintInteriorDeck(c: CanvasRenderingContext2D, t: RoomTemplate, 
 function paintRoomInlay(id: string, plan: ShipPlan, chart: InteriorDeckPaint, base: Color, trim: Color) {
   if (buildAct2InteriorInlay(id, plan, chart, base, trim)) return;
   const a = plan.arena, ink = base.clone().lerp(trim, .12), dark = base.clone().multiplyScalar(.67);
-  if (id === 'diagnostic-gallery') {
-    for (const side of [-1, 1]) {
-      chart.strip({ x: a.x - 240, y: a.y + side * 106 }, { x: a.x + 240, y: a.y + side * 106 }, 12, dark);
-      for (let n = -3; n <= 3; n++)
-        chart.strip({ x: a.x + n * 62, y: a.y + side * 99 }, { x: a.x + n * 62, y: a.y + side * 111 }, 2, ink);
-    }
-    const trace = [[-182, 4], [-124, 4], [-110, -12], [-90, 19], [-67, -40], [-42, 34], [-20, 4], [66, 4], [83, -14], [102, 4], [182, 4]];
-    for (let n = 1; n < trace.length; n++)
-      chart.strip({ x: a.x + trace[n - 1][0], y: a.y + trace[n - 1][1] }, { x: a.x + trace[n][0], y: a.y + trace[n][1] }, 2.3, ink);
-  } else {
-    for (const dy of [-106, 106])
-      chart.strip({ x: a.x - 230, y: a.y + dy }, { x: a.x + 230, y: a.y + dy }, 16, dark);
-    for (let n = 0; n < 8; n++) {
-      const angle = n * Math.PI / 4;
-      const p = { x: a.x + 130 * Math.cos(angle), y: a.y + 130 * Math.sin(angle) }, q = { x: a.x + 130 * Math.cos(angle + .49), y: a.y + 130 * Math.sin(angle + .49) };
-      chart.strip(p, q, 3, ink);
-      chart.polygon(partition(p.x - 4, p.y - 4, 8, 8), dark);
-    }
+  for (const dy of [-106, 106])
+    chart.strip({ x: a.x - 230, y: a.y + dy }, { x: a.x + 230, y: a.y + dy }, 16, dark);
+  for (let n = 0; n < 8; n++) {
+    const angle = n * Math.PI / 4;
+    const p = { x: a.x + 130 * Math.cos(angle), y: a.y + 130 * Math.sin(angle) }, q = { x: a.x + 130 * Math.cos(angle + .49), y: a.y + 130 * Math.sin(angle + .49) };
+    chart.strip(p, q, 3, ink);
+    chart.polygon(partition(p.x - 4, p.y - 4, 8, 8), dark);
   }
 }

@@ -22,7 +22,7 @@ export type ShipInteriorFurnishing = Readonly<{
 }>;
 /** Original room kit, after the three-room standard's native art review. */
 export const FURNISHED_STORY_ROOMS: ReadonlySet<string> = new Set([
-    'diagnostic-gallery', 'swarm-junction',
+    'swarm-junction',
     'safety-interlock-station', 'coolant-plant', 'service-shaft-landing', 'infested-workshop',
     'shielding-gate', 'containment-annulus', 'manual-control-chamber', 'overload-floor',
 ]);
@@ -54,9 +54,7 @@ type Candidate = {
 const clinical = (name: string, width: number, depth: number, centerZ = 0, centerX = 0): Asset => Object.freeze({ pack: 'clinical', name, width, depth, centerX, centerZ });
 const security = (name: string, width: number, depth: number, centerZ = 0): Asset => Object.freeze({ pack: 'security', name, width, depth, centerX: 0, centerZ });
 const industrial = (name: string, width: number, depth: number): Asset => Object.freeze({ pack: 'industrial', name, width, depth, centerX: 0, centerZ: 0 });
-const ANALYSER = clinical('clinical-analyser', 4.2, 1.193, -.0035);
 const TESTBENCH = clinical('clinical-testbench', 2.8, 1.2);
-const CRYO = clinical('cryo-service-console', 2.5, 1.104, .002);
 const COMMS = clinical('comms-rack-low', 1.8, .8795, .00975);
 const CONSOLE = security('security-console', 2.8, 1.2);
 const PLENUM = industrial('swarm-plenum-low', 4.8, 1.4);
@@ -66,7 +64,6 @@ const SHIELD = industrial('shielding-servicebay', 3.5, 1.2);
 const REACTOR = industrial('reactor-servicebay', 3.5, 1.2);
 /** Functional equipment vocabulary for each story room. */
 const ROOM_ASSETS: Readonly<Record<string, readonly Asset[]>> = Object.freeze({
-    'diagnostic-gallery': Object.freeze([ANALYSER, TESTBENCH, CRYO]),
     'safety-interlock-station': Object.freeze([TESTBENCH, COMMS, CONSOLE]),
     'coolant-plant': Object.freeze([PUMP, MANIFOLD, CONSOLE]),
     'service-shaft-landing': Object.freeze([MANIFOLD, CONSOLE, COMMS]),
@@ -160,8 +157,6 @@ function reserved(t: RoomTemplate, plan: ShipPlan, rect: Rect, openingMargin = 7
     return false;
 }
 function spaceAssets(id: string, space: ShipSpace, index: number): readonly Asset[] {
-    if (id === 'diagnostic-gallery')
-        return space.name === 'Diagnostic nave' ? [ANALYSER, TESTBENCH, CRYO] : [TESTBENCH, CRYO, COMMS];
     const recipe = ROOM_ASSETS[id] ?? [];
     if (id === 'swarm-junction')
         return space.name === 'South airway' ? [MANIFOLD, PLENUM] : [PLENUM, MANIFOLD];
@@ -214,10 +209,7 @@ function wallCandidate(t: RoomTemplate, plan: ShipPlan, space: ShipSpace, asset:
                 const nx = -uz * side, nz = ux * side, sign = solid ? -1 : 1;
                 const x = px + nx * (depth / 2 + .35) * sign, z = pz + nz * (depth / 2 + .35) * sign;
                 const rect = footprint(x, z, ux, uz, width, depth);
-                // A gallery must not claim a neighbouring cabin's bed bank.
-                // The remaining standards intentionally use adjacent
-                // machinery banks; propagated stations own their named space.
-                if (solid && !['diagnostic-gallery','swarm-junction'].includes(t.id) && !inside({x,y:z},space.outline))
+                if (solid && t.id !== 'swarm-junction' && !inside({x,y:z},space.outline))
                     continue;
                 if (!solid && (!inside({ x, y: z }, space.outline) || fronts.some(r => overlaps(rect, r, 2))))
                     continue;
@@ -280,19 +272,6 @@ function authoredStations(id: string): ShipInteriorFurnishing[] {
             colliders: Object.freeze([Object.freeze(rect)]),
         });
     };
-    if (id === 'diagnostic-gallery')
-        return [
-            Object.freeze({ id: id + '-probe-arch', space: 'Diagnostic nave', pack: 'clinical', asset: 'clinical-scanner-arch',
-                x: 856, z: 480, angle: Math.PI / 2, scale: SCALE, source: 'portal', colliders: Object.freeze([
-                    Object.freeze({ x: 836.8, y: 340.8, width: 38.4, height: 9.92 }),
-                    Object.freeze({ x: 836.8, y: 609.28, width: 38.4, height: 9.92 }),
-                ]) }),
-            station('recorder-workstation', 'Recorder workbay', CRYO, 217.664, 260, Math.PI / 2),
-            station('instrument-workstation', 'Instrument workbay', TESTBENCH, 820.8, 200, -Math.PI / 2),
-            station('return-testbench', 'Return service workbay', TESTBENCH, 980, 900.8, Math.PI),
-            station('return-instrument-stack', 'Return service workbay', clinical('clinical-diagnostic-tower', 1.6, .9), 1065.6, 700, -Math.PI / 2, .6),
-            station('entry-instrument-panel', 'Port access landing', CRYO, 17.664, 400, Math.PI / 2),
-        ];
     if (id === 'swarm-junction') {
         const result = [
             station('port-growth-plenum', 'Port approach', PLENUM, 300, 361.728),
@@ -332,7 +311,7 @@ export function shipInteriorFurnishings(t: RoomTemplate): readonly ShipInteriorF
         if (result.some(f => f.space === space.name))
             continue;
         const recipe = spaceAssets(t.id, space, index);
-        const slots = ['diagnostic-gallery', 'swarm-junction'].includes(t.id) ? 1 : 3;
+        const slots = t.id === 'swarm-junction' ? 1 : 3;
         for (let slot = 0; slot < slots; slot++) {
             const assets = [...recipe.slice(slot % recipe.length), ...recipe.slice(0, slot % recipe.length)]
                 .filter(asset => !result.some(f => f.space === space.name && f.asset === asset.name));
@@ -350,7 +329,7 @@ export function shipInteriorFurnishings(t: RoomTemplate): readonly ShipInteriorF
                         continue;
                     // Keep the analyser as the room's hero; compact fallback groups should
                     // otherwise use the closest native bank rather than a distant cabinet.
-                    mount.score += preference * (t.id === 'diagnostic-gallery' && space.name === 'Diagnostic nave' ? 10000 : 24);
+                    mount.score += preference * 24;
                     if (!candidate || mount.score < candidate.score)
                         candidate = mount;
                 }

@@ -21,7 +21,7 @@ import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
 const UNIT=32;
 const ROOM_IDEAS:Readonly<Record<string,string>>={
- 'diagnostic-gallery':'independent-warning-wall','safety-interlock-station':'locked-safety-record',
+ 'safety-interlock-station':'locked-safety-record',
  'coolant-plant':'pressure-instrument-chain','service-shaft-landing':'isolated-local-power',
  'infested-workshop':'living-machine-seams','swarm-junction':'brood-nursery',
  'shielding-gate':'violet-shield-emitters','containment-annulus':'shielding-test-points',
@@ -31,7 +31,6 @@ const ROOM_IDEAS:Readonly<Record<string,string>>={
 const MOOD_ACCENT:Record<ShipEnvironment,number>={cryogenics:0x9fe8ff,habitation:0xe5ad70,security:0xff7354,cargo:0xddad61,communications:0x71dac4,engineering:0xffc260,maintenance:0x7fcdb9,infested:0x9dff5a,containment:0xb79cff,reactor:0xffad61};
 
 const DISPLAY_TEXT:Readonly<Record<string,readonly string[]>>={
- 'diagnostic-gallery':['INDEPENDENT DIAGNOSTIC','OCCUPIED CRYO DECKS','PURGE IS FATAL'],
  'safety-interlock-station':['LOCAL SAFETY RECORD','RESCUE IMPOSSIBLE','RECORD LOCKED'],
  'manual-control-chamber':['MANUAL AUTHORIZATION','PASSENGERS ALIVE','PURGE IS FATAL'],
  'service-shaft-landing':['LOCAL ACCESS ONLY','UPLINK LOST','LOWER DECK SERVICE'],
@@ -206,7 +205,7 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
         const radius=Math.min(.21,w*.1,d*.1);const dial=new T.TorusGeometry(radius,.025,6,24);dial.rotateX(-Math.PI/2);add(dial,steel,cx,top+.12,cz);
         box(signal,cx,top+.09,cz,radius*1.5,.015,radius*1.5);box(dark,cx,top+.13,cz,.026,.01,radius*1.3,.8);
       }
-      if(!overheadWarning&&index===signatureIndex&&(templateId==='diagnostic-gallery'||templateId==='safety-interlock-station'||templateId==='manual-control-chamber'||templateId==='service-shaft-landing')){
+      if(!overheadWarning&&index===signatureIndex&&(templateId==='safety-interlock-station'||templateId==='manual-control-chamber'||templateId==='service-shaft-landing')){
         const width=Math.min(w*.72,3.6),panelHeight=Math.min(width/4,d*.62),displayY=highest+.72;
         const tilt=-Math.atan2(26,19),c=Math.cos(tilt),s=Math.sin(tilt);
         // Bring the entire reading surface forward of overhead service runs;

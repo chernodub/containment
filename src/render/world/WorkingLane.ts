@@ -6,7 +6,6 @@ import {shipInteriorFurnishings} from '../../game/roguelike/shipInteriorFurnishi
 type Surface=readonly [bearing:number,width:number,tread:string,trail:string,contents:string];
 const surfaces:Record<string,Surface>={
  'coolant-plant':[-.16,108,'M0 -28h51v56H0Z M8 -22v44m8 -44v44m8 -44v44m8 -44v44m8 -44v44','',''],
- 'diagnostic-gallery':[1.57,105,'M0 -30q-9 0 -9 12v32q0 15 10 15h49v-59Z M5 -19h14v37H5Z','M-204 171Q-137 148 -93 122T-4 66','M-6 1l4 -6 9 1 -3 8Z'],
  'safety-interlock-station':[0,84,'M0 -23h15v15h-15Z M48 -23h15v15H48Z M9 -11l32 -17 M55 -9v30H9v-22','M-230 -83Q-171 -86 -100 -36T32 20','M-6 -2l7 -3 5 5 -8 4Z'],
  'service-shaft-landing':[.72,99,'M0 -27v54 M8 -27v54 M19 -22l15 -8 15 8 M34 -30v58','M235 204Q157 121 92 93T4 12','M-10 0q7 -5 17 1l-7 2Z'],
  'infested-workshop':[0,122,'M0 -19h42v38H0Z M7 -10h28v7H7Z M7 4h28v7H7Z M48 -19v38','M-212 102Q-110 114 -53 67T26 -9','M-7 0q2 -8 10 -6l-3 3 -4 2 9 4 -4 3Z'],
