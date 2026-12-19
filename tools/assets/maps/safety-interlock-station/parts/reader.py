@@ -30,6 +30,11 @@ def chassis(k):
           finish='jade', at=(.49, 0, 0))
     box(k, 'dark', .49, -.02, 4.29, 1.98, 1.05, 1.185, .083, wear=.78)
     box(k, 'enamel', .47, -.02, 4.18, 1.90, 1.14, 1.247, .08, wear=.9)
+    # The rear of the die casting is a continuous slope up to the
+    # bearing. A flat ledge below the linkage would trap small bodies.
+    k.add(_extrude_x([(.935, .326), (2.582, .326), (1.504, 1.593), (.935, 1.593)], 3.998),
+          finish='jade', at=(.484, 0, 0))
+    box(k, 'iron', .484, 1.236, 3.921, .455, 1.512, 1.632, .044, wear=.81)
     # Worn inspection rim and drawer sunk into the front face.
     with k.placed(at=(0, -.945, .77), turn=(90, 0, 0)):
         box(k, 'rubber', -.01, 0, 2.67, .53, 0, .068)
@@ -152,9 +157,9 @@ def die_and_lamp(k):
     box(k, 'dark', .756, 0, .226, .628, 1.748, 1.85)
     box(k, 'copper', .756, 0, .172, .535, 1.693, 1.786)
     shaft(k, 'steel', .781, .725, 1.978, .109, .51)
-    k.pipe([(.816, .92, 1.987), (.56, .93, 2.264), (.36, .93, 2.264)],
+    k.pipe([(.816, .92, 1.987), (1.014, .979, 2.387), (1.12, .985, 2.387)],
            .042, ends=(None, None), bend=.039, finish='steel')
-    k.drum(.072, .284, at=(.276, .93, 2.264), turn=(0, 90, 0), finish='oxblood')
+    k.drum(.072, .284, at=(1.148, .985, 2.387), turn=(0, 90, 0), finish='oxblood')
 
     # The shade is carried from the back of the casting. Its lit underside
     # points at the two impressions and stays north of the operator's view.
