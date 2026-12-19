@@ -1,4 +1,3 @@
-import { ACT1_INTERIOR_PROFILES } from './RoomInteriorAct1';
 import { ACT2_INTERIOR_PROFILES } from './RoomInteriorAct2';
 /** Original room-specific interior color/function direction. No simulation state. */
 export type FunctionKind = string;
@@ -11,7 +10,7 @@ export type InteriorProfile = {
     landmark: string;
 };
 export const INTERIOR_PROFILES: Record<string, InteriorProfile> = {
-    ...ACT1_INTERIOR_PROFILES, ...ACT2_INTERIOR_PROFILES,
+    ...ACT2_INTERIOR_PROFILES,
     'diagnostic-gallery': { kind: 'diagnostics', deck: 0x3c5058, zone: 0x5b6c70, trim: 0xd5ded3, key: 0x65d8e6, landmark: 'Probe arch and recorder workbays beneath the fatal-purge gantry' },
     'swarm-junction': { kind: 'ventilation', deck: 0x857055, zone: 0x5d6055, trim: 0xb0a58b, key: 0xb286d1, landmark: 'Raised ventilation plenums split by rooted growth' },
 };
@@ -20,7 +19,6 @@ export const INTERIOR_WALL_FINISHES: Record<string, readonly [
     number,
     number
 ]> = {
-    'transmission-chamber': [0xd4cfaa, 0xddd4b6],
     'diagnostic-gallery': [0x344b57, 0xd5ded3],
     'swarm-junction': [0x4b4651, 0xa59a82],
     'safety-interlock-station': [0xc3b68d, 0xd8cda8],

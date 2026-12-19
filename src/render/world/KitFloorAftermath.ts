@@ -13,7 +13,6 @@ type FloorPainter={
 export type FloorAftermathProof={idea:string;site:number[];admitted:number};
 
 const IDEAS:Record<string,string>={
- 'transmission-chamber':'Torn uplink thermal foil and a relocated service rig leave asymmetric drag tracks',
  'diagnostic-gallery':'Diagnostic printouts scatter from a burned service connection beneath the fatal warning',
  'safety-interlock-station':'An abandoned lockout mat and opened record docket stop at the sealed interlock',
  'coolant-plant':'A pressure-fluid spill follows the drain away from a serviced pump',
@@ -36,7 +35,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
   // Other architecture owns its own finish. A single functional annotation
   // belongs to an actual named threshold, never one patch per obstacle.
   const functionByRoom:Record<string,{gate:number;kind:string;color:number;paired?:boolean}>={
-   'transmission-chamber':{gate:0,kind:'uplink-operator-sill',color:0x778589},
    'diagnostic-gallery':{gate:0,kind:'diagnostic-clean-boundary',color:0x70807e},
    'safety-interlock-station':{gate:1,kind:'interlock-release-line',color:0x8a8669,paired:true},
    'coolant-plant':{gate:0,kind:'pump-service-drain',color:0x3d625c},
@@ -93,7 +91,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
   for(let i=0;i<27;i++){const a=-1+i*.075,b=a+.045;line([Math.cos(a)*radius,Math.sin(a)*radius],[Math.cos(b)*radius,Math.sin(b)*radius],.11,color,kind);}
  };
  switch(id){
-  case 'transmission-chamber':shape([[0,-1.1],[2.4,-1.6],[1.5,-.5],[4,-.1],[2.5,.5],[3.4,1.1],[.4,.8]],0x7e8b8c,'torn-uplink-thermal-foil');for(const v of [-.7,.7])line([-.5,v],[5.3,v+.55],.18,0x354a53,'uplink-rig-drag-tracks');scatter('uplink-repair-docket',0x829496,7,true);break;
   case 'diagnostic-gallery':fan('burned-diagnostic-connection',0x30363b,4.5);scatter('discarded-diagnostic-printouts',0x90948c,11,true);cable('disconnected-diagnostic-lead');break;
   case 'safety-interlock-station':shape([[-.7,-1],[1.5,-1.1],[3,.2],[1.6,.8],[-.5,.6]],0x414b4b,'abandoned-lockout-mat');scatter('locked-record-docket',0x8b8d7e,9,true);for(let i=0;i<3;i++)mark(1+i*.5,-.9,.16,1.2,.3,0xa38e62,'torn-lockout-strips');break;
   case 'coolant-plant':shape([[-1,-.5],[1,-1.2],[3.5,-.6],[4.2,.4],[2.3,1.1],[.2,.7]],0x36564e,'pressure-fluid-spill');line([1,-.2],[6,1.1],.34,0x4c6b5e,'coolant-follows-drain');arc('pump-cart-wheel-sweep',0x3d4e48,2.6);break;

@@ -3,7 +3,6 @@ import {laneWorklight} from '../lighting/LaneWorklight';
 // Silhouettes of pieces shed by the fixture. Each pair shares the shape
 // language of one machine, and is painted into the existing clipped skin.
 const debris:Record<string,readonly [string,string]>={
- 'transmission-chamber':['M-42 -8h29l10 8h35v9H-8l-10 -8h-24Z','M-37 -4h23l10 9h32'],
  'safety-interlock-station':['M-36 -10h22v12l28 -8v-6h20v18H11v-6l-26 10h-21Z','M-29 -6v8m8 -8v8m40 -9v8m7 -8v8'],
  'coolant-plant':['M-38 5Q-25 -9 -12 -6T9 -4Q21 -12 35 -5L19 3Q4 -1 -4 8T-38 5Z','M-30 3q12 -8 22 -4'],
  'service-shaft-landing':['M-40 -3Q-25 -17 -13 -8T12 1Q21 -9 37 -6L40 -1Q26 -3 17 6T-12 0Q-23 -11 -38 4Z','M-30 -6q9 -5 17 2m22 8q10 2 21 -8'],

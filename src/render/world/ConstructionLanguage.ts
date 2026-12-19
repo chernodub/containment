@@ -28,7 +28,6 @@ const profiles:Record<ShipEnvironment,Profile> = {
   reactor:{pitch:7.4,height:1.38,spine:.27,width:.44,idea:'segmented heat deck / massive thermal buttresses'},
 };
 const narratives:Record<string,string> = {
-  'transmission-chamber':'uplink-repair-interrupted',
   'diagnostic-gallery':'independent-recorder-and-removed-service-cover',
   'safety-interlock-station':'locked-original-safety-recorder',
   'coolant-plant':'cut-pressure-union-and-displaced-cover',

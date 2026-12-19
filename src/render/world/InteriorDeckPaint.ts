@@ -2,7 +2,6 @@ import {Color} from 'three';
 import {partition, type ShipPlan} from '../../game/roguelike/shipArchitecturePlan';
 import type {Point, RoomTemplate} from '../../game/roguelike/types';
 import {INTERIOR_PROFILES} from './RoomInteriorProfiles';
-import {buildAct1InteriorInlay} from './RoomInteriorAct1';
 import {buildAct2InteriorInlay} from './RoomInteriorAct2';
 
 /** Flush artwork shares the room's mipmapped wear map. Strokes composite in
@@ -105,7 +104,7 @@ export function paintInteriorDeck(c: CanvasRenderingContext2D, t: RoomTemplate, 
 }
 
 function paintRoomInlay(id: string, plan: ShipPlan, chart: InteriorDeckPaint, base: Color, trim: Color) {
-  if (buildAct1InteriorInlay(id, plan, chart, base, trim) || buildAct2InteriorInlay(id, plan, chart, base, trim)) return;
+  if (buildAct2InteriorInlay(id, plan, chart, base, trim)) return;
   const a = plan.arena, ink = base.clone().lerp(trim, .12), dark = base.clone().multiplyScalar(.67);
   if (id === 'diagnostic-gallery') {
     for (const side of [-1, 1]) {
