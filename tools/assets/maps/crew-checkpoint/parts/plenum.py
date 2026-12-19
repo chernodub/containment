@@ -38,11 +38,25 @@ def build(kit):
             bar((side*1.2, 1.04, 3.34), (side*1.21, 2.79, 3.37),
                 .28, .2, "slate")
             panel(1.52, end-.31, .56, 3.39, .51, .065, "pearl")
-            # Remnants of each ochre blade captured in the jamb.
+            # A peeled liner reveals the black gasket and the cut ends of all
+            # seven blades. The stepped flange still carries the hinge sockets.
+            panel(1.35, 1.57, .086, .01, .19, 1.83, "dark")
+            panel(1.56, 1.76, .07, .23, .165, 1.74, "gunmetal")
+            bar((side*1.65, .025, 1.86), (side*1.88, -.085, 2.46), .185, .096, "steel")
+            bar((side*1.88, -.085, 2.46), (side*2.08, .045, 2.74), .175, .1, "steel")
+            for z in (.35, 1.33, 2.79):
+                panel(1.83, end-.31, .06, z, .094, .048, "slate")
             panel(1.075, 1.43, .23, .02, .38, 1.81, "gunmetal")
             for i in range(-3, 4):
-                panel(.89 + .045*((side*i)%3), 1.18, .14, .88+i*PITCH,
-                      .15, .081, "ochre")
+                z = .91+i*PITCH
+                bar((side*1.17, .14, z),
+                    (side*(.83+.055*((side*i)%3)), .025, z+.032*(i%3-1)),
+                    .15, .081, "ochre")
+            scar([(side*1.17, .02, .13), (side*1.22, .038, .56),
+                  (side*1.19, .021, 1.08), (side*1.26, .022, 1.75)], .061)
+            for i in (0, 2, 4):
+                z = .46 + i*PITCH
+                scar([(side*1.06, .012, z-.04), (side*1.44, -.009, z+.08)], .028, "suture")
             for offset in MOUNTS:
                 panel(1.04, 1.36, .12, .83+offset, .21, .18, "steel")
                 kit.plate(rect(.13, .105), .04, at=(side*HALF, .045, .92+offset),
@@ -71,8 +85,17 @@ def build(kit):
         for side in (-1, 1):
             bar((side*1.22, 1.16, 3.36), (side*(.49+side*.21), 1.36+side*.38, 3.14+side*.14),
                 .23, .14, "pearl")
-        scar([(.8, .16, .099), (.8, .055, -.024), (.77, -.51, -.024), (.95, -1.08, -.024),
-              (.86, -1.66, -.024), (1.04, -2.96, -.024)], .044)
+        # The lanyard on the lower left mount is still crimped into the
+        # opposite hinge of the rotated grille. The resin has set around it.
+        bar((-1.12, .13, .22), (-1.12, -.125, .22), .156, .152, "steel")
+        scar([(-1.12, -.088, .22), (-1.04, -.294, .081), (-.88, -.49, .031),
+              (-.76, -.86, .032), (-.49, -1.25, .038), (-.15, -1.53, .028),
+              (.12, -1.97, .024), (.29, -2.16, .067), (.422, -2.545, .064)], .035, "rubber")
+        scar([(-1.20, .04, .2), (-1.11, -.28, .026), (-.96, -.5, .012),
+              (-.83, -.85, .007), (-.55, -1.26, .014), (-.15, -1.56, .006),
+              (.16, -2.01, .012), (.28, -2.20, .014), (.42, -2.52, .03)], .062)
+        for x, y in ((-1, -.48), (-.86, -.85), (-.58, -1.25), (.16, -2.01)):
+            scar([(x-.102, y-.054, .012), (x+.09, y+.085, .08)], .024, "suture")
 
     with kit.placed(at=(862/32, -416/32, 0), turn=-16):
         kit.plate(rect(2*HALF, 1.84), .048, holes=[rect(1.96, 1.54)],
@@ -87,3 +110,7 @@ def build(kit):
         for side in (-1, 1):
             for y in MOUNTS:
                 slab(side*1.06, y, .007, .18, .105, .046, "steel")
+                bar((side*1.03, y, .024), (side*1.16, y+.025, .09), .078, .11, "dark")
+        slab(-1.06, .69, .033, .148, .175, .077, "ochre")
+        for x, dy in ((-.36, .12), (.55, -.08)):
+            bar((x-.15, .878, .015), (x+.082, .891+dy, .106), .082, .036, "steel")
