@@ -3,16 +3,8 @@ import {defineShipRoom,point as p,polygon as poly,rectangles,partition as wall,s
 import type {Point} from './types';
 
 /** Engineering decks have inhabited service galleries rather than machine islands.
- * Equipment backplates meet hull; the few independent interlocks remain open on
+ * Equipment backplates meet hull; the few independent machines remain open on
  * both sides. Coordinates are simulation units, not presentation dimensions. */
-const safety=defineShipRoom({width:1280,height:960,
- boundary:poly([[40,0],[1240,0],[1240,320],[1280,320],[1280,640],[1240,640],[1240,960],[40,960],[40,640],[0,640],[0,320],[40,320]]),
- // The recorder and disconnected AI occupy real booths; battery backs onto hull.
- obstacles:rectangles([[280,0,180,180],[820,0,180,180],[500,820,280,140],[586,344,128,42]]),
- voids:[wall(40,0,1200,40),wall(40,920,460,40),wall(780,920,460,40),wall(40,760,160,160),wall(1080,760,160,160),
-  wall(516,332,280,12),wall(516,344,24,56),wall(772,344,24,56),wall(500,616,280,24),wall(500,560,24,56),wall(756,560,24,56)],
- spawn:p(100,480),exit:p(1180,480),breaches:poly([[160,80],[1100,80],[360,880],[920,880]]),
-});
 const coolant=defineShipRoom({width:1360,height:960,
  boundary:poly([[40,0],[1320,0],[1320,320],[1360,320],[1360,640],[1320,640],[1320,960],[40,960],[40,640],[0,640],[0,320],[40,320]]),
  obstacles:rectangles([[40,0,220,300],[1100,0,220,300],[40,660,220,300],[1100,660,220,300],[600,300,160,100],[600,560,160,100]]),voids:[],
@@ -40,17 +32,7 @@ const workshopMouths=Object.freeze([
  aperture('Gantry workbay front','wide workbay mouth',p(888,300),p(888,696),[gate('Work floor','Gantry workbay',888,300,888,440),gate('Work floor','Gantry workbay',888,460,888,696)]),
  aperture('Rear service workbay front','wide workbay mouth',p(484,812),p(876,812),[gate('Work floor','Rear service workbay',484,812,664,812),gate('Work floor','Rear service workbay',696,812,876,812)]),
 ]);
-const safetyDoors=Object.freeze([
- aperture('Interlock cage west door','door',p(520,400),p(520,560),[gate('Port inspection','Interlock cage',520,400,520,560)]),
- aperture('Interlock cage east door','door',p(776,400),p(776,560),[gate('Interlock cage','Starboard gallery',776,400,776,560)]),
-]);
-export const SHIP_ACT3_PLANS:Readonly<Record<'safety-interlock-station'|'coolant-plant'|'service-shaft-landing'|'infested-workshop',ShipPlan>>=Object.freeze({
- 'safety-interlock-station':{topology:safety,arena:p(350,480),apertures:safetyDoors,
-  spaces:[space('Entry vestibule',0,320,200,320,100,480),space('Port inspection',200,320,300,320,350,480),space('Open recorder and AI gallery',200,40,880,280,640,200),space('Interlock cage',524,344,232,272,640,480),space('Starboard gallery',780,320,300,320,930,480),space('Battery return',200,640,880,180,640,730),space('Exit lock',1080,320,200,320,1180,480)],
-  openings:[gate('Entry vestibule','Port inspection',200,320,200,460),gate('Entry vestibule','Port inspection',200,500,200,640),gate('Port inspection','Open recorder and AI gallery',200,320,500,320),gate('Starboard gallery','Open recorder and AI gallery',812,320,1080,320),
-   safetyDoors[0].lanes[0],safetyDoors[1].lanes[0],gate('Port inspection','Battery return',200,640,500,640),gate('Starboard gallery','Battery return',780,640,1080,640),gate('Starboard gallery','Exit lock',1080,320,1080,460),gate('Starboard gallery','Exit lock',1080,500,1080,640)],
-  bays:[{space:'Entry vestibule',from:p(0,320),to:p(0,640)},{space:'Exit lock',from:p(1280,320),to:p(1280,640)}],
-  breachFeatures:[feature('Recorder port rear vent',160,40),feature('AI starboard rear vent',1080,40),feature('Battery port return vent',360,920),feature('Battery starboard return vent',920,920)]},
+export const SHIP_ACT3_PLANS:Readonly<Record<'coolant-plant'|'service-shaft-landing'|'infested-workshop',ShipPlan>>=Object.freeze({
  'coolant-plant':{topology:coolant,arena:p(430,480),
   spaces:[space('North pump header',260,0,840,300,680,150),space('Port pump gallery',260,300,420,360,430,480),space('Starboard pump gallery',680,300,420,360,930,480),space('South pump return',260,660,840,300,680,810),space('Entry lock',0,320,260,320,130,480),space('Exit lock',1100,320,260,320,1230,480)],
   openings:[gate('North pump header','Port pump gallery',260,300,600,300),gate('North pump header','Starboard pump gallery',760,300,1100,300),gate('Port pump gallery','South pump return',260,660,600,660),gate('Starboard pump gallery','South pump return',760,660,1100,660),
