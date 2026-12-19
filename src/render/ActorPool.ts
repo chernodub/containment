@@ -1,10 +1,14 @@
 import * as T from 'three';
+import {SWARM_CONCURRENT_CAP} from '../game/waves/swarmTuning';
 import {matronModel} from './MatronModel';
 import {broodPodModel} from './BroodPodModel';
 import {setActorLOD} from './ActorLOD';
 import {skipHiddenTransforms} from './StaticRoomTransforms';
 import {alien,disposeModel,type ActorModel} from './models';
 type Baseline={rootScale:T.Vector3;bodyPosition:T.Vector3;bodyQuaternion:T.Quaternion;bodyScale:T.Vector3};
+// A whole wave can arrive as ordinary crawlers. Keep the prepared rigs
+// through room changes, including when a corpse returns after the wave.
+export const CRAWLER_RESERVE = Math.max(...SWARM_CONCURRENT_CAP);
 /** Retain prepared rigs/materials after death instead of rebuilding and releasing GPU programs. */
 export class ActorPool {
  private free=new Map<string,ActorModel[]>();
@@ -48,7 +52,8 @@ export class ActorPool {
  release(model:ActorModel){
   model.root.removeFromParent();const key=this.keys.get(model);if(!key){disposeModel(model.root);return;}
   const list=this.free.get(key)??[];if(list.includes(model))return;
-  if(list.length>=(key.endsWith(':true')?8:24)){model.stop?.();disposeModel(model.root);return;}
+  const capacity=key==='crawler:false'?CRAWLER_RESERVE:key.endsWith(':true')?8:24;
+  if(list.length>=capacity){model.stop?.();disposeModel(model.root);return;}
   setActorLOD(model.root,false);model.reset?.();this.sanitize(model);list.push(model);this.free.set(key,list);
  }
  dispose(){for(const list of this.free.values())for(const model of list){model.stop?.();disposeModel(model.root);}this.free.clear();}

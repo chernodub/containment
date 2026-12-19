@@ -76,7 +76,7 @@ import {clearInteriorCutaways,updateOriginalInteriorCutaways} from './world/Orig
 import {PlayerBeacon} from './vfx/PlayerBeacon';
 import {SceneLighting,ContactShadows} from './SceneLighting';
 import {authoredRoom} from './AuthoredRooms';
-import {ActorPool} from './ActorPool';
+import {ActorPool,CRAWLER_RESERVE} from './ActorPool';
 import {PickupInstances} from './PickupInstances';
 import {batch} from './meshParts';
 import {CombatFrameQueue,RENDER_BUDGET,type GraphicsTier} from './FrameBudget';
@@ -513,10 +513,29 @@ export class DepthRenderer {
   const actorsStarted=performance.now();
   this.siegeBoundary.root.visible=true;
   try{
-   for(const kind of ['crawler','brute','spitter','stalker','carrier','queen','brood-pod'])for(let i=0;i<(kind==='queen'?1:4);i++){
-    const champion=i===1?(kind==='brute'?'warden':kind==='carrier'?'matron':undefined):undefined;
-    const m=this.actorPool.take(kind,i===2,champion);m.prepare?.();if(champion)m.setThreat?.(0,null,champion,1);m.animate(0,1,0);if(i===3)setActorLOD(m.root,true);prepareBodyShapes(m.root);m.root.position.copy(this.focus);warm.add(m.root);models.push(m);await yieldTask();
+   const prepareActor=async(kind:string,elite=false,champion?:'warden'|'matron',low=false)=>{
+    const m=this.actorPool.take(kind,elite,champion);
+    models.push(m);
+    m.prepare?.();
+    if(champion)m.setThreat?.(0,null,champion,1);
+    m.animate(0,1,0);
+    if(low)setActorLOD(m.root,true);
+    prepareBodyShapes(m.root);
+    m.root.position.copy(this.focus);
+    warm.add(m.root);
+    await yieldTask();
+   };
+   for(const kind of ['crawler','brute','spitter','stalker','carrier','brood-pod']){
+    await prepareActor(kind);
+    await prepareActor(kind,false,kind==='brute'?'warden':kind==='carrier'?'matron':undefined);
+    await prepareActor(kind,true);
+    await prepareActor(kind,false,undefined,true);
+    if(kind!=='brood-pod')await prepareActor(kind,true);
    }
+   await prepareActor('queen');
+   // The variants above include three ordinary crawlers. Warm the rest
+   // of the wave, including the first skin upload, before releasing them.
+   for(let i=3;i<CRAWLER_RESERVE;i++)await prepareActor('crawler');
    const sample=models.find(m=>m.damage)?.damage;
    if(sample)this.remains.prepare(warm,sample.skin);
    for(const id of ['pistol','rifle','shotgun','plasma','rocket'] as const){this.player.equip?.(id);this.player.animate(0,0,0);await yieldTask();}this.player.equip?.('shotgun');useActorContactShadows(this.player.root,true);

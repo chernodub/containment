@@ -27,6 +27,7 @@ const STREAM_CELL = 64;
 const STREAM_CLEARANCE = 32; // Maximum standard or elite body in enemyBodyRadius.
 
 type PrimaryPlayerState = { hasPlayer: boolean; x: number; y: number; wave: number };
+export type IngressNavigation = Pick<FacilityNavigation, 'reachable' | 'interiorPoint'>;
 
 /** A shared reverse BFS amortizes route finding across the horde. Local steering
  * still handles other enemies. Clearance covers the largest standard enemy. */
@@ -59,6 +60,7 @@ export class FacilityNavigation {
   }
   private byRadius=new Map<number,FacilityNavigation>();
   private links:number[][]=[];
+  private gridWave = -1;
   private commitments=new WeakMap<object,{wave:number;goal:FacilityPoint;point:FacilityPoint;sample:FacilityPoint;decision?:number;bestRemaining:number;stalled:number}>();
   private wave=-1;private goal=-1;private playerCell=-1;private walls:readonly FacilityRect[]=[];
   private tacticalTouchedCount=0;private tacticalQueueHead=0;private tacticalQueueTail=0;private tacticalGoalCell=-1;private tacticalWave=-1;
@@ -71,7 +73,9 @@ export class FacilityNavigation {
   private legClear(a:FacilityPoint,b:FacilityPoint,radius:number,dynamicClear?:(a:FacilityPoint,b:FacilityPoint,radius:number)=>boolean):boolean {
     return this.clear(a,b,radius)&&(!dynamicClear||dynamicClear(a,b,radius));
   }
-  private closest(p:FacilityPoint,reachable=false,radius=12):number {
+  private closest(p:FacilityPoint,radius:number,goal?:number):number {
+    if(goal!==undefined&&goal<0)return -1;
+    const component=goal===undefined?undefined:this.component[goal];
     const {index,cols,rows,points}=this.grid;
     const center=index(p),col=center%cols,row=Math.floor(center/cols);
     const left=Math.max(0,col-4),right=Math.min(cols-1,col+4);
@@ -80,7 +84,7 @@ export class FacilityNavigation {
     // Most legs can reach the nearest eligible cell. Resolve cheap distances
     // first so the common case only needs one swept clearance probe.
     for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
-      const id=y*cols+x;if(!this.walkable[id]||(reachable&&(this.goal<0||this.component[id]!==this.component[this.goal])))continue;
+      const id=y*cols+x;if(!this.walkable[id]||(component!==undefined&&this.component[id]!==component))continue;
       const q=points[id],d=(p.x-q.x)**2+(p.y-q.y)**2;
       if(d<nearestScore){nearestScore=d;nearest=id;}
     }
@@ -89,7 +93,7 @@ export class FacilityNavigation {
     // row-major tie break and all remaining continuous clearance checks.
     let best=-1,score=Infinity;
     for(let y=top;y<=bottom;y++)for(let x=left;x<=right;x++){
-      const id=y*cols+x;if(id===nearest||!this.walkable[id]||(reachable&&(this.goal<0||this.component[id]!==this.component[this.goal])))continue;
+      const id=y*cols+x;if(id===nearest||!this.walkable[id]||(component!==undefined&&this.component[id]!==component))continue;
       const q=points[id],d=(p.x-q.x)**2+(p.y-q.y)**2;
       if(d<score&&this.clear(p,q,radius)){score=d;best=id;}
     }return best;
@@ -124,6 +128,10 @@ export class FacilityNavigation {
   }
 
   private buildGrid(wave:number){
+    // Ingress can prepare the static topology before this radius starts
+    // steering. Leave the live wave, player cell and cover query state alone.
+    if (this.gridWave === wave) return;
+    this.gridWave = wave;
     this.expanded.clear();
     this.walls=this.geometry?.blockers??facilityBlockers(wave);
     const {points,count,cols}=this.grid;
@@ -199,10 +207,30 @@ export class FacilityNavigation {
     return best;
   }
 
+  private goalCell(point:FacilityPoint):number {
+    const visible = this.closest(point, this.clearance);
+    return visible >= 0 ? visible : this.nearestCell(point);
+  }
+
+  /** Hatch placement stays connected to the room entrance even after the
+   * player moves. It needs only a component, never a second distance field. */
+  ingress(origin:FacilityPoint, wave:number):IngressNavigation {
+    this.buildGrid(wave);
+    const goal = this.goalCell(origin);
+    return {
+      reachable: (point, radius = 12) => this.closest(point, radius, goal) >= 0,
+      interiorPoint: (point, minimum = 0) => this.interiorFrom(goal, point, minimum),
+    };
+  }
+
   /** Pick a legal interior position in the prepared goal's connected component. */
   interiorPoint(p:FacilityPoint,minDistance=0):FacilityPoint|undefined {
-    if(this.goal<0)return;
-    const id=this.nearestCell(p,this.component[this.goal],minDistance);
+    return this.interiorFrom(this.goal,p,minDistance);
+  }
+
+  private interiorFrom(goal:number,p:FacilityPoint,minDistance:number):FacilityPoint|undefined {
+    if(goal<0)return;
+    const id=this.nearestCell(p,this.component[goal],minDistance);
     if(id>=0)return {...this.grid.points[id]};
   }
 
@@ -227,8 +255,7 @@ export class FacilityNavigation {
     if(wave!==this.wave){this.buildGrid(wave);this.wave=wave;this.goal=-1;}
     // A marine may stand closer to a wall than this body can. Project that
     // goal onto floor the body can occupy, even if the final sweep cannot fit.
-    const visible=this.closest(player,false,this.clearance);
-    const goal=visible>=0?visible:this.nearestCell(player);
+    const goal=this.goalCell(player);
     this.goal=goal;
     this.distance.fill(-1);
     if(goal>=0)this.flood(goal);
@@ -273,15 +300,15 @@ export class FacilityNavigation {
     }
     if(trackCommitment)this.commitments.delete(enemy);
     const sweep=enemy.radius;
-    let current=this.closest(enemy,false,sweep);
+    let current=this.closest(enemy,sweep);
     const unsweptRecovery=current<0;
-    if(unsweptRecovery)current=this.closest(enemy,false,0);
+    if(unsweptRecovery)current=this.closest(enemy,0);
     if(current<0)return null;
     let dist:Int32Array;
     if(usePrimary&&this.distance[current]>=0){
       dist=this.distance;
     }else{
-      const visibleGoal=this.closest(player,false,this.clearance);
+      const visibleGoal=this.closest(player,this.clearance);
       const tGoal=visibleGoal>=0&&this.component[visibleGoal]===this.component[current]?visibleGoal:this.nearestCell(player,this.component[current]);
       if(tGoal<0)return null;
       if(this.tacticalWave!==wave||this.tacticalGoalCell!==tGoal){
@@ -355,5 +382,5 @@ export class FacilityNavigation {
     }
     return this.wave>=0&&this.coverAdjacent[this.grid.index(p)]===1;
   }
-  reachable(p:FacilityPoint,radius=12):boolean {return this.closest(p,true,radius)>=0;}
+  reachable(p:FacilityPoint,radius=12):boolean {return this.closest(p,radius,this.goal)>=0;}
 }
