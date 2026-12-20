@@ -5,11 +5,6 @@ import type {Point} from './types';
 /** Engineering decks have inhabited service galleries rather than machine islands.
  * Equipment backplates meet hull; the few independent machines remain open on
  * both sides. Coordinates are simulation units, not presentation dimensions. */
-const coolant=defineShipRoom({width:1360,height:960,
- boundary:poly([[40,0],[1320,0],[1320,320],[1360,320],[1360,640],[1320,640],[1320,960],[40,960],[40,640],[0,640],[0,320],[40,320]]),
- obstacles:rectangles([[40,0,220,300],[1100,0,220,300],[40,660,220,300],[1100,660,220,300],[600,300,160,100],[600,560,160,100]]),voids:[],
- spawn:p(100,480),exit:p(1260,480),breaches:poly([[350,180],[1010,180],[350,780],[1010,780]]),
-});
 const shaft=defineShipRoom({width:1200,height:880,
  // A narrow starboard bridge closes the loop around the lift. The outer
  // cable drop still separates the two docking collars.
@@ -32,13 +27,7 @@ const workshopMouths=Object.freeze([
  aperture('Gantry workbay front','wide workbay mouth',p(888,300),p(888,696),[gate('Work floor','Gantry workbay',888,300,888,440),gate('Work floor','Gantry workbay',888,460,888,696)]),
  aperture('Rear service workbay front','wide workbay mouth',p(484,812),p(876,812),[gate('Work floor','Rear service workbay',484,812,664,812),gate('Work floor','Rear service workbay',696,812,876,812)]),
 ]);
-export const SHIP_ACT3_PLANS:Readonly<Record<'coolant-plant'|'service-shaft-landing'|'infested-workshop',ShipPlan>>=Object.freeze({
- 'coolant-plant':{topology:coolant,arena:p(430,480),
-  spaces:[space('North pump header',260,0,840,300,680,150),space('Port pump gallery',260,300,420,360,430,480),space('Starboard pump gallery',680,300,420,360,930,480),space('South pump return',260,660,840,300,680,810),space('Entry lock',0,320,260,320,130,480),space('Exit lock',1100,320,260,320,1230,480)],
-  openings:[gate('North pump header','Port pump gallery',260,300,600,300),gate('North pump header','Starboard pump gallery',760,300,1100,300),gate('Port pump gallery','South pump return',260,660,600,660),gate('Starboard pump gallery','South pump return',760,660,1100,660),
-   gate('Entry lock','Port pump gallery',260,320,260,460),gate('Entry lock','Port pump gallery',260,500,260,640),gate('Starboard pump gallery','Exit lock',1100,320,1100,460),gate('Starboard pump gallery','Exit lock',1100,500,1100,640),gate('Port pump gallery','Starboard pump gallery',680,400,680,560)],
-  bays:[{space:'Entry lock',from:p(0,320),to:p(0,640)},{space:'Exit lock',from:p(1360,320),to:p(1360,640)}],
-  breachFeatures:[feature('Port header vent',260,180),feature('Starboard header vent',1100,180),feature('Port return door',260,780),feature('Starboard return door',1100,780)]},
+export const SHIP_ACT3_PLANS:Readonly<Record<'service-shaft-landing'|'infested-workshop',ShipPlan>>=Object.freeze({
  'service-shaft-landing':{topology:shaft,arena:p(170,170),
   spaces:[space('Upper docking balcony',0,0,1200,240,1060,120),space('Starboard bridge',900,240,180,400,990,440),space('Local lift landing',0,240,340,400,170,440),space('Lower docking balcony',0,640,1200,240,1060,760)],
   openings:[gate('Upper docking balcony','Starboard bridge',900,240,1080,240),gate('Starboard bridge','Lower docking balcony',900,640,1080,640),gate('Upper docking balcony','Local lift landing',0,240,160,240),gate('Upper docking balcony','Local lift landing',180,240,340,240),gate('Local lift landing','Lower docking balcony',0,640,160,640),gate('Local lift landing','Lower docking balcony',180,640,340,640)],
