@@ -5,6 +5,7 @@ import {armory} from './armory';
 import {awakeningBay} from './awakeningBay';
 import {breachedLoadingBay} from './breachedLoadingBay';
 import {communalAtrium} from './communalAtrium';
+import {coolantPlant} from './coolantPlant';
 import {crewCheckpoint} from './crewCheckpoint';
 import {diagnosticGallery} from './diagnosticGallery';
 import {freightHold} from './freightHold';
@@ -27,6 +28,7 @@ const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
  'transmission-chamber':transmissionChamber,
  'diagnostic-gallery':diagnosticGallery,
  'safety-interlock-station':safetyInterlockStation,
+ 'coolant-plant':coolantPlant,
 };
 
 export function buildMapScene(id:TemplateId):MapScene|undefined{
