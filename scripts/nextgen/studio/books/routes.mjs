@@ -1,6 +1,5 @@
 // The origin is a landmark on the authored ship plan (native units). Eye and
 // aim are metres relative to that mark, as used by the cinematic camera.
-const piece=(pack,name,x,z,aim=0,scale=1)=>({kind:'room-piece',pack,name,x,z,aim,scale,shadow:0});
 const rooms={
   'awakening-bay':{at:[530,490],eye:[-4.7,3.5,7.9],aim:[.35,.75,-.2],key:0xc2dcf1,jamb:false,lamp:false},
   'passenger-vault':{at:[580,910],eye:[-3.4,5.4,6.2],aim:[.35,-.85,-1.25],jamb:false,lamp:false,key:0xcce8f2,keyHeight:-.8},
@@ -40,7 +39,10 @@ const rooms={
     fov:37,jamb:false,lamp:false,wall:22,reflection:.24,fill:.75,keyHeight:1.38,rimHeight:2.1,
     accents:[{at:[-.29,1.63,.88],color:0xffd9a1,intensity:3.7,distance:2.6},
       {at:[3.86,2.38,.16],color:0xd4f383,intensity:3.3,distance:3.2}]},
-  'shielding-gate':{at:[449,398],eye:[5.9,4.0,7.65],aim:[.1,1.1,.08],key:0xffdfa0,lamp:false,subjects:[piece('p11-incidents','failed-shield-leaves',1.30,1.35,.20,.89)]},
+  'shielding-gate':{at:[489,650],eye:[2.64,4.07,8.35],aim:[0,1.34,.04],key:0xffe6c6,
+    fov:33,jamb:false,lamp:false,wall:23,reflection:.28,fill:.76,keyHeight:1.55,rimHeight:2.28,
+    accents:[{at:[3.41,1.88,-1.38],color:0xb89aff,intensity:5.7,distance:3.1},
+      {at:[-.84,2.1,1.32],color:0xffd69a,intensity:2.6,distance:2.74}]},
   'containment-annulus':{reflection:.23,fill:.71,at:[740,520],eye:[-8.8,5.4,8.5],aim:[.35,1.43,0],key:0xc2e5df,fov:36},
   'manual-control-chamber':{at:[449,648],eye:[2.2,2.75,5.45],aim:[0,1.1,-.1],key:0xb9d7e5,jamb:false,lamp:false},
   'overload-floor':{emission:.78,exposure:.98,bloom:{threshold:.77,strength:.39,radius:5},reflection:.22,at:[700,508],eye:[-6.7,4.0,9.3],aim:[.1,1.55,0],lamp:false,jamb:false,key:0xffac69,haze:0x303338},

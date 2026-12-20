@@ -30,7 +30,6 @@ const rooms=[
 ];
 const incidentBoards={
  'crew-checkpoint':['checkpoint-failed-barrier'],
- 'shielding-gate':['failed-shield-leaves'],
  'containment-annulus':['strained-containment-diaphragm'],
  'infested-workshop':['consuming-workstation-mantle'],
  'swarm-junction':['brood-stronghold-wall'],
