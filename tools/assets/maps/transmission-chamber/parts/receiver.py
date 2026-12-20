@@ -51,6 +51,33 @@ def build(kit):
         barrel('steel', 368.5, 373.5, .968, .025)
         barrel('iron', 410, 413, .79, .038)
 
+        # Two raised folds stiffen the removable ochre drum cover. A dark
+        # gasket under the joint separates it from the fixed winding.
+        for x in (337, 362):
+            kit.lathe([(.88,0),(.943,0),(.97,.023),(.97,.074),(.88,.074)],
+                      at=(0,1.18,x/32), sides=24, arc=206, turn=-13,
+                      r=0, finish='jacket')
+        kit.lathe([(.89,0),(.948,0),(.948,.055),(.89,.055)],
+                  at=(0,1.18,365/32), sides=24, r=0, finish='rubber')
+
+        # Cable gland, porcelain insulator and exposed center contact
+        # on the east face. Stay inside the width of the plinth.
+        for radius, start, end, finish in (
+                (.59,412,413.28,'rubber'), (.45,412.66,413.52,'brass'),
+                (.324,413.1,413.78,'porcelain'), (.176,413.55,414,'iron')):
+            kit.lathe([(0,0),(radius,0),(radius,(end-start)/32),(0,(end-start)/32)],
+                      at=(0,1.18,start/32), sides=16, r=0, finish=finish)
+
+    # A toggle clamp bridges the split along the front of the drum.
+    with kit.placed(at=(350/32,-601/32,1.18), turn=(51,0,0)):
+        for finish, w, d, z, h in (
+                ('rubber',.68,.302,.842,.091), ('brass',.594,.227,.907,.078),
+                ('iron',.268,.294,.958,.081), ('steel',.117,.343,1.015,.076)):
+            kit.plate(rect(w,d,0), h, at=(0,0,z), edge=.016, finish=finish)
+        for x in (-.232,.232):
+            kit.lathe([(0,0),(.05,0),(.05,.074),(0,.074)], sides=6, r=0,
+                      at=(x,0,.952), finish='dark')
+
     # The broad cheek slopes one metre down per metre south. Local +Z
     # points out of the cheek, +Y runs uphill toward the crown.
     with kit.placed(at=(295 / 32, -613 / 32, 1.44875), turn=(45, 0, 0)):
@@ -97,3 +124,31 @@ def build(kit):
         for y in (573,589):
             kit.lathe([(0,0),(.07,0),(.07,.073),(0,.073)],sides=6,r=.007,
                       at=(x/32,-y/32,1.94),finish='iron')
+
+    # A protected pair of telltales faces the operator. The twin insulated
+    # jumpers loop over the socket shoulder into the strain reliefs.
+    slab('dark', 398, 611, 2.118, 2.25, 22, 14, 0, .027)
+    slab('iron', 398, 611, 2.214, 2.29, 19, 11, 0, .021)
+    for x in (393.5,402.5):
+        kit.lathe([(0,0),(.117,0),(.117,.089),(0,.089)], sides=12,
+                  at=(x/32,-611/32,2.25), r=0, finish='rubber')
+        kit.lathe([(0,0),(.084,0),(.084,.061),(.057,.082),(0,.082)],
+                  sides=12, at=(x/32,-611/32,2.312), r=0,
+                  finish='live', group='reply')
+    for x, finish in ((392,'brass'),(403,'rubber')):
+        for y in (576,595):
+            kit.lathe([(0,0),(.124,0),(.124,.172),(.086,.172),(.086,.224),(0,.224)],
+                      sides=8, at=(x/32,-y/32,2.044 if y == 576 else 2.15),
+                      r=0, finish='steel')
+        kit.pipe([(x/32,-576/32,2.235),(x/32,-576/32,2.48),
+                  (x/32,-595/32,2.48),(x/32,-595/32,2.32)],
+                 .058, n=8, bend=.113, ends=(None,None), finish=finish)
+
+    # Cooling slots in the socket apron and captive latches at its feet.
+    slab('rubber', 398, 635, .66, 1.57, 21, 3, 0, .021)
+    for i in range(4):
+        z = .763 + i*.207
+        slab('iron', 398, 636, z, z+.091, 18, 4, 0, .014)
+    for x in (278,316,398):
+        slab('iron', x, 636, .18, .523, 12, 6, 0, .021)
+        slab('brass', x, 636, .493, .57, 8, 4, 0, .014)

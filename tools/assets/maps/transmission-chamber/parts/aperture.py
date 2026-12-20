@@ -12,6 +12,8 @@ def build(k):
         'pane': ('glass', 0x345A6A, 0xA6CED9),
         'edge': ('paint', 0x55798C, 0xA5CAD5),
         'gasket': ('soft', 0x0B181F, 0x152531),
+        'dog': ('paint', 0xC08041, 0xF5C78A),
+        'seal': ('paint', 0x345665, 0x8AB0C3),
         'guide': ('paint', 0xDFA970, 0xFFE9BD),
     })
 
@@ -47,6 +49,7 @@ def build(k):
         rim(-.04, .297, -.06, .147, 'edge', .022)
         rim(.22, .402, -.122, .078, 'gasket', .012)
         rim(.36, .417, -.048, .031, 'cold', .009)
+        rim(.409, .456, -.069, -.009, 'gasket', .007)
         rim(.035, .141, .096, .182, 'steel', .012)
         pane = k.plate(frame.inset(.31), .112, at=(0,0,-.139), edge=.01,
                        finish='pane', wear=0)
@@ -65,11 +68,27 @@ def build(k):
             block('cold', x, y, .21, .514, .49, .086, .08)
             block('dark', x, y, .25, .239, .212, .095, .045)
 
+            k.lathe([(0,0),(.171,0),(.171,.086),(.114,.112),(0,.112)],
+                    sides=8, r=0, at=(x,y,.294), finish='dog')
+            block('dark',x,y,.374,.156,.054,.047)
+
+        # The glazing compression is held by over-centre toggle latches.
+        # On the inclined lower edge the pale lifting handles project onto
+        # the rubber, with the two hinge pins seated in separate shoes.
         for (x,y),(a,b) in zip(corners,corners[1:]):
             span = hypot(a-x,b-y)/32
             with k.placed(at=((x+a)/64,-(y+b)/64,0),turn=degrees(atan2(y-b,a-x))):
                 # Full-depth boxed sections support the inclined side rebates.
                 block('hull', 0,.19,-3.3,span+.066,.414,3.108)
+                for side in (-1,1):
+                    with k.placed(at=(side*span*.157,.155,0)):
+                        block('gasket',0,0,.043,.445,.555,.166,.06)
+                        block('seal',0,-.045,.147,.36,.404,.119,.052)
+                        k.lathe([(0,0),(.071,0),(.071,.463),(0,.463)],
+                                sides=8,r=0,at=(-.231,-.123,.266),
+                                turn=(0,90,0),finish='dog')
+                        block('steel',0,.05,.227,.157,.429,.084,.03)
+                        block('dark',0,.216,.188,.243,.124,.135)
                 for s in (-1,1):
                     block('dark',s*(span/2-.91),.175,.06,.794,.161,.13,.04)
                     block('live',s*(span/2-.91),.171,.169,.57,.086,.05,.024,'reply')
@@ -81,6 +100,11 @@ def build(k):
             block('cold',0,.188,.115,8.08,.225,.1,.036)
             block('dark',0,.51,.11,8.41,.295,.088,.035)
             for s in (-1,1):
+                block('gasket',s*1.52,.508,.175,2.52,.219,.091)
+                block('steel',s*1.51,.51,.236,2.32,.117,.053)
+                for u in (.55,2.42):
+                    block('edge',s*u,.483,.183,.118,.41,.155)
+                block('dog',s*2.821,.49,.182,.264,.216,.121)
                 block('edge',3.09*s,.372,.128,.325,.69,.131,.035)
                 block('steel',3.09*s,.376,.204,.156,.53,.094,.035)
 
@@ -115,6 +139,20 @@ def build(k):
         block('iron',2.57,-.54,1.78,.34,.69,.7,.08)
         block('cold',2.39,-.54,1.84,.11,.52,.58,.065)
         block('rubber',2.32,-.54,1.89,.1,.38,.48,.035)
+
+        # Two rising braces transfer the transverse load into the top
+        # of the drive casting. The lower joint lies behind the dish.
+        beam = [(.42,.63,-.26),(1.65,1.52,1.22),(3.36,1.73,2.87)]
+        k.sweep(rect(.19,.235,0),beam,bend=.24,up=(0,0,1),finish='edge')
+        k.sweep(rect(.161,.176,0),[(-.42,.63,-.26),(1.68,1.52,1.24)],
+                up=(0,0,1),finish='iron')
+        block('slate',3.14,1.44,.78,.85,1.08,2.72,.085)
+        block('cold',3.02,1.62,2.56,.86,.55,.49,.056)
+        block('guide',2.93,1.46,2.72,.82,.16,.152)
+        k.sweep(rect(.166,.175,0),[(.25,.84,-.35),(2.86,1.39,1.14)],
+                up=(0,0,1),finish='iron')
+        for u,v in [((1.26,1.25,.78),(1.97,1.21,.62)),((1.96,1.18,.55),(2.34,1.62,1.9))]:
+            k.sweep(rect(.091,.09,0),[u,v],up=(0,0,1),finish='cold')
 
     # The camera is ship hardware, fixed to the far post rather than the pane.
     with k.placed(at=(800/32,-353/32,2.03)):

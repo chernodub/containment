@@ -21,7 +21,7 @@ THROATS = {7: (66,), 19: (120,), 30: (46, 392)}
 
 def block(k, x, y, bottom, w, d, top, finish, bevel=.016, group='static', wear=None):
     k.plate(rect(w, d, r=0), top-bottom, at=(x, y, bottom), finish=finish,
-            edge=bevel, group=group, wear=wear)
+            edge=0 if min(w,d,top-bottom)<.148 else bevel, group=group, wear=wear)
 
 
 def station(k, pitch):
@@ -53,6 +53,10 @@ def station(k, pitch):
            ends=(None, None), n=7, finish='rubber')
     block(k, .44, .57, 1.39, .87, .26, 2.32, 'slate', .04)
     block(k, .44, .44, 1.55, .68, .12, 2.18, 'night')
+    # Recessed load meter on the inside of the call bank. The bank
+    # returns together once the warning is received.
+    for j in range(4):
+        block(k, .218+j*.144,.363,1.653,.078,.073,1.92+j*.049,'live',group='reply')
     block(k, .44, .405, 2.27, .99, .56, 2.57, 'cold', .035)
     block(k, .44, .24, 2.41, .83, .29, 2.6, 'dark')
     block(k, .44, .24, 2.56, .71, .17, 2.627, 'live', group='reply')
@@ -85,6 +89,28 @@ def crown(k, a, b, h, lit):
             block(k, x, .46, h-.11, pitch-.36, .51, h-.025, 'rubber')
             for y in (.34, .58):
                 block(k, x, y, h-.07, pitch-.53, .125, h, 'halogen', group='reply')
+
+
+def radiator(k, length, h):
+    # The fin bank behind the jacket handles the drive oil. Rear supports
+    # reach the full-height rib, with a working gap above the hatch caps.
+    block(k,length/2,.031,-.63,length-.18,.306,.23,'slate')
+    for x in (.92,length-1.08):
+        block(k,x,.032,.04,.32,.41,h-.16,'slate',.042)
+        block(k,x,.022,1.14,.42,.465,1.48,'iron')
+        block(k,x,-.175,1.24,.239,.123,1.39,'brass')
+    x=length/2-.08
+    block(k,x,.02,.68,length-1.57,.14,2.52,'dark')
+    block(k,x,-.026,.86,length-2.45,.16,2.35,'rubber')
+    for j in range(6):
+        block(k,x,-.138,.96+j*.21,length-2.53,.174,1.063+j*.21,
+              'iron' if j%2 else 'slate')
+    for s in (-1,1):
+        block(k,x+s*.21*(length-2.1),-.111,2.31,(length-2.38)*.49,.22,2.51,'cold')
+        block(k,x+s*.21*(length-2.1),-.19,2.32,(length-2.41)*.46,.18,2.395,'halogen',group='reply')
+    block(k,x,-.109,.62,length-2.43,.2,.804,'slate')
+    block(k,x,-.18,.647,length-2.75,.15,.73,'bus')
+    block(k,x,-.236,.655,length-3,.094,.712,'live',group='reply')
 
 
 def section(k, i, length, left, right, h):
@@ -178,7 +204,7 @@ def build(kit):
         with kit.placed(at=(x/32, -y/32, 0), turn=-degrees(angles[i])):
             # Mitre the backing all the way to the outer corner. Stagger
             # neighbouring shoulders so the embedded joints have no shared top.
-            front = .78 if i == 1 else .035
+            front = .78 if i == 1 else .375 if i in (6,7) else .035
             outline = [(-left*front-.03, front), (length+right*front+.03, front),
                        (length+right*.95+.03, .95), (-left*.95-.03, .95)]
             top = h-(.174 if i % 2 else .19)
@@ -200,6 +226,12 @@ def build(kit):
                     block(kit, .07+j*(length-.14)/5, .49, -.5, .17, .94, h, 'slate', .03)
                 block(kit, length/2, .855, 2.83, length-.12, .25, 3.14, 'cold')
                 continue
+            if i in (6,7):
+                # Recess the complete bank behind the walk plane.
+                with kit.placed(at=(0,.347,0)):
+                    radiator(kit,length,h)
+                for end in (0,length):
+                    block(kit,end,.295,-.52,.305,.48,h-.21,'hull')
             if i == 5:
                 continue
             if i == 19:

@@ -3,7 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {MapBuilder,MapLight,MapWash} from './contract';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
-import {setMapWashes} from './light';
+import {litByMap,setMapWashes} from './light';
 import {cameraSwivel,loadMapModel,shine} from './model';
 
 const U=32;
@@ -13,10 +13,14 @@ const LIGHT:MapLight={
  fill:{color:0xbac7ef,intensity:.58,from:[10,8,7]},
  rim:{color:0x99dbf0,intensity:.66,from:[0,8,-11]},
  actors:.96,outside:0x070b16,
+ washes:[
+  {x:507/U,z:969/U,width:2.6,depth:1.75,soft:4.7,color:0xffae5f,strength:1.65},
+  {x:752/U,z:192/U,width:2.1,depth:3.3,soft:4.1,color:0xffb360,strength:1.25},
+ ],
 };
 const REPLY:readonly MapWash[]=[
- {x:326/U,z:428/U,width:10.2,depth:3.1,soft:8.7,color:0xffe6ae,strength:1.82},
- {x:1120/U,z:564/U,width:3.1,depth:12,soft:10.8,color:0x83ffeb,strength:2.86},
+ {x:428/U,z:581/U,width:15.2,depth:16.5,soft:10.7,color:0xffe6ae,strength:2.15},
+ {x:989/U,z:554/U,width:10.7,depth:17,soft:10.8,color:0x83ffeb,strength:2.55},
 ];
 
 // Only the recess under the pressure window opens on space.
@@ -31,6 +35,51 @@ function stars(){
  parts.forEach(g=>g.dispose());
  sky.userData.ragdollCollision=false;
  return sky;
+}
+
+// The rolled tread is only on replaceable walking plates. Broad burnishing
+// lives in their vertex colours. Finer scuffs run across the mill grain
+// except where boots scrub tangentially around the inspection ports.
+function finishPlates(model:T.Group){
+ const plates=model.getObjectByName('satin');
+ if(!(plates instanceof T.Mesh))return;
+ const m=litByMap(new T.MeshStandardMaterial({
+  name:'watch-satin',vertexColors:true,metalness:.18,roughness:.65,
+ }));
+ m.userData.mapFinish=true;
+ const compile=m.onBeforeCompile,key=m.customProgramCacheKey();
+ m.onBeforeCompile=(shader,renderer)=>{
+  compile.call(m,shader,renderer);
+  shader.vertexShader='varying vec2 platen;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+   #include <project_vertex>
+   platen=(modelMatrix*vec4(transformed,1.)).xz-vec2(28.25,17.625);
+  `);
+  shader.fragmentShader=`
+   varying vec2 platen;
+   float tooth(vec2 p){
+    vec3 n=fract(floor(p).xyx*vec3(.1031,.103,.0973));
+    n+=dot(n,n.yzx+33.33);
+    vec2 h=fract((n.xx+n.yz)*n.zy);
+    vec2 f=fract(p)-.5;
+    float edge=max(abs(f.x),abs(f.y+f.x*(h.x-.5))*1.6);
+    return (h.y-.5)*(1.-smoothstep(.17,.5,edge));
+   }
+  `+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   float radius=length(platen);
+   float buff=(1.-smoothstep(.05,.46,abs(radius-3.47)))*smoothstep(2.6,3.54,-platen.x-.34*platen.y);
+   vec2 shear=mat2(.96,-.28,.28,.96)*platen;
+   float mill=tooth(shear*vec2(7.,23.))+.67*tooth(platen.yx*vec2(17.,31.));
+   float sweep=tooth(vec2(shear.y*2.7,radius*22.));
+   float scratch=mix(mill,sweep*1.7,buff);
+   diffuseColor.rgb*=1.+.32*scratch+.13*tooth(platen*3.4);
+  `).replace('#include <roughnessmap_fragment>',`
+   #include <roughnessmap_fragment>
+   roughnessFactor-=.11*buff+.13*scratch;
+  `);
+ };
+ m.customProgramCacheKey=()=>key+':watch-satin';
+ plates.material=m;
 }
 
 export const transmissionChamber:MapBuilder=plan=>{
@@ -48,8 +97,17 @@ export const transmissionChamber:MapBuilder=plan=>{
   door=slidingDoor(model,1.78,'z');
   swivel=cameraSwivel(model);
   shine(model,'eye',2.2);
+  finishPlates(model);
   model.traverse(o=>{
    if(o instanceof T.Mesh&&o.material.name==='glass'){
+    if(o.name==='ports'){
+     // These pressure covers also support fallen bodies.
+     o.material=litByMap(o.material.clone());
+     o.material.opacity=.5;
+     o.material.side=T.FrontSide;
+     o.material.roughness=.29;
+     return;
+    }
     // A solid laminate. Only its crew-facing surface reflects the interior.
     o.material.side=T.FrontSide;
     o.material.opacity=.255;
@@ -70,8 +128,8 @@ export const transmissionChamber:MapBuilder=plan=>{
  return {
   root,state:'ready',ready,light:LIGHT,
   lamps:[
-   {x:294/U,y:2.29,z:604/U,color:0xffc477,power:28,distance:4.7},
-   {x:1127/U,y:2.7,z:500/U,color:0xb1e5ff,power:14,distance:5.6},
+   {x:294/U,y:2.29,z:604/U,color:0xffc477,power:39,distance:5.7},
+   {x:1127/U,y:2.7,z:500/U,color:0xb1e5ff,power:26,distance:6.4},
   ],
   sealedGates:{x:1141/U,z:564/U,yaw:Math.PI/2,halfWidth:55/U,depthScale:.46,timer:[1118/U,.027,500/U]},
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit,cleared}){

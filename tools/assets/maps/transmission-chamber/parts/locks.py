@@ -6,7 +6,8 @@ from kit.shapes import rect
 def build(kit):
     # Local metres, +Y north. Heights are measured from the walking surface.
     def slab(x, y, w, d, bottom, top, finish, radius=0, group='static'):
-        piece = kit.plate(rect(w, d, radius), top-bottom, at=(x, y, bottom),
+        edge = 0 if min(w, d, top-bottom) < .15 else .015
+        piece = kit.plate(rect(w, d, radius), top-bottom, at=(x, y, bottom), edge=edge,
                           finish=finish, group=group)
         if group == 'static' and finish != 'halogen':
             surface.grime(piece, from_floor=0, under=.42, amount=.55)
@@ -14,12 +15,38 @@ def build(kit):
 
     with kit.placed(at=(1136/32, -564/32, 0)):
         slab(4, 0, 8, 5.6, -.48, -.055, 'hull')
-        for i, face in enumerate(('cold', 'cold', 'deck', 'slate')):
-            slab(1+i*2, 0, 1.98, 4.12, -.12, -.012, face, .065)
+        # Removable wash trays between the polished trolley runners.
+        def spill(piece):
+            surface.tint(piece, 0xBCE7FF, lambda p:
+                         .12 + .44 * abs(p[:, 1]+564/32) / 2
+                         + .08 * surface.noise(p, .48, 7))
+
+        for i in range(4):
+            x = 1+i*2
+            slab(x, 0, 1.98, 4.12, -.12, -.034, 'dark', .065)
+            spill(slab(x, 0, 1.94, 1.62, -.06, -.009,
+                       'cold' if i < 2 else 'deck', .08))
+            for s in (-1, 1):
+                slab(x, s*.915, 1.96, .16, -.06, -.014, 'iron')
+                slab(x, s*.915, 1.89, .072, -.035, -.004, 'steel')
+                spill(slab(x, s*1.29, 1.93, .53, -.06, -.012, 'slate', .04))
+                slab(x, s*1.75, 1.96, .34, -.06, -.023, 'rubber')
+                for j in range(9):
+                    slab(x-.84+j*.21, s*1.75, .132, .3, -.05, -.008, 'iron')
+                for end in (-1, 1):
+                    slab(x+end*.76, s*.63, .21, .08, -.04, -.002, 'slate')
+        # Filter bank and recessed examination light at the gallery end.
         slab(7.91, 0, .42, 5.55, -.34, 3.14, 'hull')
         for y in (-1.35, 0, 1.35):
             slab(7.68, y, .18, 1.31, .12, 2.92, 'slate', .06)
             slab(7.57, y, .13, 1.12, .43, 2.6, 'deck', .045)
+
+            for j in range(5):
+                slab(7.49, y, .09, .88, 1.83+j*.125, 1.89+j*.125, 'cold')
+            slab(7.48, y, .12, .94, .72, 1.55, 'pearl', .04)
+            slab(7.415, y, .07, .7, 1.28, 1.39, 'enamel')
+        slab(7.51, 0, .49, 3.92, 2.67, 2.96, 'iron')
+        slab(7.27, 0, .14, 3.54, 2.71, 2.82, 'halogen', group='reply')
 
         for s, leaf in ((1, 'door-left'), (-1, 'door-right')):
             # 270 mm overall. A black compression seal meets its mate on centre.
@@ -40,6 +67,25 @@ def build(kit):
             slab(.54, s*1.89, .31, .14, .08, 2.79, 'rubber', .045)
             slab(.54, s*1.82, .18, .07, .27, 2.59, 'live', .02, 'reply')
 
+            # Paired pressure dogs ride with the door inside its 270 mm pocket.
+            for y in (.39, 1.46):
+                slab(.1875, s*y, .235, .16, .21, 2.54, 'iron', group=leaf)
+                for z in (.48, 2.08):
+                    slab(.1875, s*y, .255, .29, z, z+.19, 'steel', group=leaf)
+                slab(.1875, s*y, .19, .23, 2.62, 2.675, 'dark', group=leaf)
+
+            # Exposed ram between the fixed end stop and enamel latch cover.
+            slab(.45, s*2.99, .61, .99, 3, 3.065, 'rubber', .06)
+            for x in (.25, .65):
+                slab(x, s*2.97, .12, 1.22, 3.01, 3.16, 'iron')
+                slab(x, s*2.95, .058, 1.13, 3.13, 3.18, 'steel')
+            slab(.45, s*3.13, .22, .58, 3.04, 3.21, 'slate', .04)
+            slab(.45, s*2.67, .105, .49, 3.055, 3.15, 'steel')
+            slab(.45, s*2.48, .47, .12, 3.04, 3.19, 'brass')
+            slab(.45, s*3.43, .71, .18, 3.015, 3.22, 'cold', .04)
+            slab(.55, s*2.07, .27, .09, 3.07, 3.12, 'pearl')
+            slab(.55, s*2.07, .09, .27, 3.075, 3.13, 'pearl')
+
             # Low foreground parapet keeps the far cabinets and deck visible.
             high = 3.04 if s > 0 else .63
             slab(4.29, s*2.43, 7.24, .77, -.4, high, 'hull')
@@ -49,10 +95,26 @@ def build(kit):
                 slab(x, s*2.18, 1.68, .47, .12, high+.07,
                      'pearl' if i == 0 else 'cold', .09)
                 slab(x, s*2.14, 1.49, .29, high+.015, high+.105, 'dark', .065)
+                # Socket the lamp rail into the sill at each module joint.
+                for end in (-1, 1):
+                    slab(x+end*.76, s*1.96, .12, .32, .16, high+.12, 'iron')
+                slab(x, s*1.86, 1.61, .105, high-.08, high+.025, 'steel')
                 if i < 3:
                     for side in (-1, 1):
                         slab(x, s*2.14+side*.06, 1.33, .075, high+.08,
                              high+.128, 'halogen', .024, 'reply')
+                if s > 0 and i == 0:
+                    # Sterile supply drawer with a recessed pull and cross.
+                    spill(slab(x, 1.89, 1.33, .28, .2, 2.69, 'cold', .06))
+                    slab(x, 1.75, 1.21, .12, .57, 2.48, 'pearl')
+                    slab(x, 1.68, 1.14, .09, 1.31, 2.36, 'enamel')
+                    slab(x, 1.63, .61, .06, 1.74, 1.93, 'pearl')
+                    slab(x, 1.62, .19, .06, 1.53, 2.14, 'pearl')
+                    slab(x, 1.68, .87, .1, .87, 1.14, 'dark')
+                    slab(x, 1.62, .73, .1, 1.02, 1.1, 'steel')
+                if s > 0:
+                    slab(x, 1.83, 1.39, .48, 2.56, 2.81, 'iron', .04)
+                    slab(x, 1.6, 1.16, .14, 2.6, 2.71, 'halogen', group='reply')
                 if s > 0 and i >= 1:
                     slab(x, 1.91, 1.42, .34, .18, 2.47, 'slate', .075)
                     slab(x, 1.745, 1.24, .13, .33, 1.27, 'deck', .04)
