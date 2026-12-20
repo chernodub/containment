@@ -43,7 +43,10 @@ const rooms={
     fov:33,jamb:false,lamp:false,wall:23,reflection:.28,fill:.76,keyHeight:1.55,rimHeight:2.28,
     accents:[{at:[3.41,1.88,-1.38],color:0xb89aff,intensity:5.7,distance:3.1},
       {at:[-.84,2.1,1.32],color:0xffd69a,intensity:2.6,distance:2.74}]},
-  'containment-annulus':{reflection:.23,fill:.71,at:[740,520],eye:[-8.8,5.4,8.5],aim:[.35,1.43,0],key:0xc2e5df,fov:36},
+  'containment-annulus':{at:[576,400],eye:[-2.6,6.6,5.9],aim:[0,-1.37,.35],key:0xd9ceff,
+    fov:32,jamb:false,lamp:false,wall:24,reflection:.22,fill:.71,keyHeight:-1.38,rimHeight:-1.2,
+    accents:[{at:[0,-1.38,.34],color:0xb095ff,intensity:6,distance:3.6},
+      {at:[0,-2.72,.38],color:0xb69aff,intensity:4,distance:3.3}]},
   'manual-control-chamber':{at:[449,648],eye:[2.2,2.75,5.45],aim:[0,1.1,-.1],key:0xb9d7e5,jamb:false,lamp:false},
   'overload-floor':{emission:.78,exposure:.98,bloom:{threshold:.77,strength:.39,radius:5},reflection:.22,at:[700,508],eye:[-6.7,4.0,9.3],aim:[.1,1.55,0],lamp:false,jamb:false,key:0xffac69,haze:0x303338},
 };
