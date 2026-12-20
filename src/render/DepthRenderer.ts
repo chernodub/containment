@@ -77,7 +77,7 @@ import {clearInteriorCutaways,updateOriginalInteriorCutaways} from './world/Orig
 import {PlayerBeacon} from './vfx/PlayerBeacon';
 import {SceneLighting,ContactShadows} from './SceneLighting';
 import {authoredRoom} from './AuthoredRooms';
-import {ActorPool,CORPSE_CAP,CORPSE_FADE_RESERVE,CRAWLER_RESERVE} from './ActorPool';
+import {ActorPool,CORPSE_CAP,CORPSE_FADE_RESERVE,WAVE_RESERVES} from './ActorPool';
 import {PickupInstances} from './PickupInstances';
 import {batch} from './meshParts';
 import {CombatFrameQueue,RENDER_BUDGET,type GraphicsTier} from './FrameBudget';
@@ -565,17 +565,16 @@ export class DepthRenderer {
     warm.add(m.root);
     await yieldTask();
    };
-   for(const kind of ['crawler','brute','spitter','stalker','carrier','brood-pod']){
-    await prepareActor(kind);
-    await prepareActor(kind,false,kind==='brute'?'warden':kind==='carrier'?'matron':undefined);
-    await prepareActor(kind,true);
-    await prepareActor(kind,false,undefined,true);
-    if(kind!=='brood-pod')await prepareActor(kind,true);
+   for(const [kind,{regular,elite}] of Object.entries(WAVE_RESERVES)){
+    // One ordinary rig exercises the lower LOD. The Warden borrows
+    // a Brute rig, while the Matron has a separate pool of her own.
+    for(let i=0;i<regular;i++){
+     await prepareActor(kind,false,kind==='brute'&&i===1?'warden':undefined,i===regular-1);
+    }
+    for(let i=0;i<elite;i++)await prepareActor(kind,true);
    }
+   await prepareActor('carrier',false,'matron');
    await prepareActor('queen');
-   // The variants above include three ordinary crawlers. Warm the rest
-   // of the wave, including the first skin upload, before releasing them.
-   for(let i=3;i<CRAWLER_RESERVE;i++)await prepareActor('crawler');
    const sample=models.find(m=>m.damage)?.damage;
    if(sample)this.remains.prepare(warm,sample.skin);
    for(const id of ['pistol','rifle','shotgun','plasma','rocket'] as const){this.player.equip?.(id);this.player.animate(0,0,0);await yieldTask();}this.player.equip?.('shotgun');useActorContactShadows(this.player.root,true);

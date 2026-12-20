@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {DIFFICULTIES} from '../game/difficulty';
 import {SWARM_CONCURRENT_CAP} from '../game/waves/swarmTuning';
 import {matronModel} from './MatronModel';
 import {broodPodModel} from './BroodPodModel';
@@ -10,7 +11,22 @@ type Baseline={rootScale:T.Vector3;bodyPosition:T.Vector3;bodyQuaternion:T.Quate
 // live slots again. Prepare enough for both, including a Low to High switch.
 export const CORPSE_CAP = {high:10,low:6} as const;
 export const CORPSE_FADE_RESERVE = 6;
-export const CRAWLER_RESERVE = Math.max(...SWARM_CONCURRENT_CAP) + CORPSE_CAP.high + CORPSE_FADE_RESERVE;
+// Standard and Veteran can admit three extra bodies in late encounters.
+const liveSlots = Math.max(...SWARM_CONCURRENT_CAP) + DIFFICULTIES.standard.finalActConcurrentBonus;
+const crawlerReserve = liveSlots + CORPSE_CAP.high + CORPSE_FADE_RESERVE;
+
+// Warm both ranks before combat. Late flanks can bring ten Stalkers, and
+// Veteran interleaves Spitters with the firing lanes and crawler screen.
+// These are preparation budgets only. Overlapping beats can still borrow
+// extra rigs, and the pool keeps them for the next wave.
+export const WAVE_RESERVES = {
+ crawler: {regular: crawlerReserve, elite: 2},
+ brute: {regular: 3, elite: 3},
+ spitter: {regular: 10, elite: 6},
+ stalker: {regular: 10, elite: 6},
+ carrier: {regular: 2, elite: 2},
+ 'brood-pod': {regular: 3, elite: 1},
+} as const;
 /** Retain prepared rigs/materials after death instead of rebuilding and releasing GPU programs. */
 export class ActorPool {
  private free=new Map<string,ActorModel[]>();
@@ -54,7 +70,7 @@ export class ActorPool {
  release(model:ActorModel){
   model.root.removeFromParent();const key=this.keys.get(model);if(!key){disposeModel(model.root);return;}
   const list=this.free.get(key)??[];if(list.includes(model))return;
-  const capacity=key==='crawler:false'?CRAWLER_RESERVE:key.endsWith(':true')?8:24;
+  const capacity=key==='crawler:false'?crawlerReserve:key.endsWith(':true')?8:24;
   if(list.length>=capacity){model.stop?.();disposeModel(model.root);return;}
   setActorLOD(model.root,false);model.reset?.();this.sanitize(model);list.push(model);this.free.set(key,list);
  }
