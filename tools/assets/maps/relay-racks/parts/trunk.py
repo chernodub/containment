@@ -10,6 +10,7 @@ def build(kit):
     kit.finishes.update({
         "txCase": ("paint", 0x344653, 0x8399A4),
         "txBoot": ("soft", 0x101921, 0x263542),
+        "txDie": ("paint", 0xA85E34, 0xF5C98B),
         "txSteel": ("metal", 0x849BA6, 0xDCE6E2),
         "txWire": ("metal", 0xEAD3A0, 0xFFF4D8),
         "txShell": ("paint", 0xE4A840, 0xFFDA78),
@@ -34,6 +35,19 @@ def build(kit):
             block("txCase", 0, 0, .33, width / 32 - .09, 2.04, .89)
             block("txBoot", 0, -1.02, .30, .68, .14, .42)
             block("txSteel", 0, -1.04, .65, .81, .10, .12)
+            # A double-acting vise. A worn bridge ties the two yokes and
+            # carries a sliding lock toggle over the crown of the gland.
+            block("txBoot", -.03, 0, 2.08, .89, .78, .18)
+            block("txSteel", -.03, 0, 2.21, 1.37, .49, .15)
+            block("txCase", -.13, 0, 2.30, .68, .58, .14)
+            block("txDie", .05, -.13, 2.38, .20, .84, .13)
+            for x in (-.57,.49):
+                for y in (-.78,.78):
+                    block("txSteel", x,y,1.27,.20,.35,.64)
+                    block("txBoot", x,y,1.69,.27,.39,.19)
+                    block("txCase", x,y*.82,1.78,.33,.51,.29)
+                    kit.lathe([(0,0),(.103,0),(.103,.13),(0,.13)],r=0,
+                              sides=6,at=(x*hand,y*.86,2.01),finish="txWire")
             for side in (-1, 1):
                 block("txSteel", 0, side * .91, 1.15, 1.60, .30, .19)
                 for x in (-.58, .58):
@@ -69,21 +83,37 @@ def build(kit):
             for offset in (-.62, .40):
                 plug("txSteel", 1.055, root + offset, root + offset + .16, .035)
             plug("txBoot", .967, root + .56, root + .86, .04)
-            turn("txShell", [(0, root + .45), (.91, root + .45),
-                             *[(.91, (length - .72) * (i / 8 - 1)) for i in range(8)],
-                             (.91, -.12), (.87, -.075), (0, -.075)])
+            # The jacket necks down where the vise bit. Keep the actual cut
+            # plane and strand coordinates identical to the Transmission lead.
+            turn("txShell", [(0,root+.45),(.91,root+.45),(.91,root+.81),
+                             (.86,root+.94),(.86,root+1.08),(.926,root+1.20),
+                             (.917,-.34),(.89,-.21),(.853,-.125),(0,-.125)])
+            plug("txBoot", .935, root+.91, root+1.07, .018)
+            plug("txSteel", .953, root+.948, root+1.017, .014)
 
-            for station in (root + 1.08, -.54):
-                plug("txBoot", .942, station - .14, station + .14, .018)
-                plug("txSteel", .968, station - .085, station + .085, .025)
+            if hand > 0:
+                # The copper-lined upper half of the split coupling has been
+                # dogged onto just one side of the break.
+                turn("txDie", [(.85,-1.23),(1.04,-1.23),(1.04,-.46),(.85,-.46)],
+                     18, sweep=180)
+                turn("txSteel", [(.97,-1.19),(1.09,-1.19),(1.14,-1.12),
+                                 (1.14,-.58),(1.07,-.52),(.97,-.52)],18,sweep=180)
+                for angle in (.15,.79,1.43,2.07,2.71):
+                    turn("txCase", [(1.08,-1.08),(1.17,-1.08),(1.17,-.63),(1.08,-.63)],
+                         3, angle=angle, sweep=16)
+                for side in (-1,1):
+                    kit.plate(rect(.34,.26,.025),.72,at=(side*1.04,.04,-1.2),
+                              edge=.035,finish="txSteel")
+                    kit.pipe([(side*1.11,-.16,-.84),(side*1.11,.26,-.84)],.095,
+                             n=6,ends=(None,None),finish="txDie")
 
-            # Short exposed shield with counter-wound bright flat braids.
-            plug("txSteel", .817, -.18, .026, .025)
+            # The armoured braid has a narrow freshly exposed bright lip.
+            plug("txSteel", .817, -.21, .026, .025)
             for i in range(24):
-                turn("txWire", [(.788, -.105), (.838, -.105), (.838, .018), (.788, .018)],
-                     2, angle=i * tau / 24, sweep=10, twist=1.15)
-                turn("txWire", [(.763, -.02), (.799, -.02), (.799, .046), (.763, .046)],
-                     2, angle=i * tau / 24, sweep=11, twist=-1.55)
+                turn("txWire", [(.788,-.17),(.853,-.17),(.853,.018),(.788,.018)],
+                     2, angle=i*tau/24, sweep=10, twist=1.27)
+                turn("txWire", [(.763,-.02),(.799,-.02),(.799,.046),(.763,.046)],
+                     2, angle=i*tau/24, sweep=11, twist=-1.55)
             plug("txBoot", .737, -.12, .066, .035)
 
             for north, up, radius, sleeve, metal in (
