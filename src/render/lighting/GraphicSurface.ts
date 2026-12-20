@@ -345,12 +345,12 @@ const paintVertex = /* glsl */ `
   }
 `;
 const directCall = 'if ( directLight.visible ) { RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }';
-// Only point shadow samplers require constant indexing. Keep one physical
-// response for the four practicals and one diffuse response for the pool.
+// Only point shadow samplers require constant indexing. The first four
+// slots are fixtures. Only the pool after them can use diffuse-only lighting.
 const pointLoop = /#pragma unroll_loop_start\s*for \( int i = 0; i < NUM_POINT_LIGHTS; i \+\+ \) \{[\s\S]*?#pragma unroll_loop_end/;
-const minorPointResponse = /* glsl */ `
+const minorPointResponse = (index: string) => /* glsl */ `
  if ( directLight.visible ) {
-  if (graphicEnabled > .5) {
+  if (${index} >= 4 && graphicEnabled > .5) {
    float graphicMinorDot = saturate(dot(geometryNormal, directLight.direction));
    float graphicMinorDiffuse = mix(graphicMinorDot, graphicDiffuseRamp(graphicMinorDot), graphicResponse.x);
    reflectedLight.directDiffuse += DIRECT_DIFFUSE(graphicMinorDiffuse * directLight.color * graphicDiffuseTint(graphicMinorDot));
@@ -359,43 +359,29 @@ const minorPointResponse = /* glsl */ `
   }
  }
 `;
-function compactPointLoop(loop: string, poolResponse: string): string {
+function compactPointLoop(loop: string, graphic: boolean): string {
   if (!loop.includes(directCall)) return loop;
-  const practicals = loop.replace('#pragma unroll_loop_start', '').replace('#pragma unroll_loop_end', '')
+  // Pop slots in increasing order so the fixture and combat contributions
+  // still accumulate in the same order, with just one copy of the light math.
+  const compact = loop.replace('#pragma unroll_loop_start', '').replace('#pragma unroll_loop_end', '')
     .replace('for ( int i = 0; i < NUM_POINT_LIGHTS; i ++ ) {', `
-      for (highp uint fixedSlots = nearbyLights & 15u; fixedSlots != 0u; fixedSlots &= fixedSlots - 1u) {
-        int i = firstPoint(fixedSlots);`)
-    // The mask already excludes black lights. Reject back-facing practicals
-    // before calculating their attenuation, shadow fill and floor aperture.
+      for (highp uint slots = pointMask(geometryPosition.xy); slots != 0u; slots &= slots - 1u) {
+        int i = firstPoint(slots);`)
+    // The mask already excludes black lights. Reject back-facing lights
+    // before calculating attenuation, shadow fill and floor apertures.
     .replace('pointLight.color == vec3( 0.0 ) ||', `
       #ifndef USE_CLEARCOAT
         dot(pointLight.position - geometryPosition, geometryNormal) < -0.0001 ||
       #endif
     `)
-    .replace('#if UNROLLED_LOOP_INDEX < 4', '#if 1')
+    .replace('#if UNROLLED_LOOP_INDEX < 4', '#if 1\n        if (i < 4)')
     .replace('roomFloorPracticalShapes[UNROLLED_LOOP_INDEX]', 'roomFloorPracticalShapes[i]')
-    .replaceAll('UNROLLED_LOOP_INDEX', '0');
-  const fallback = loop.replace(directCall, `
-    #if UNROLLED_LOOP_INDEX >= 4
-    ${poolResponse}
-    #else
-    ${directCall}
-    #endif`);
+    .replaceAll('UNROLLED_LOOP_INDEX', '0')
+    .replace(directCall, graphic ? minorPointResponse('i') : directCall);
+  const fallback = graphic ? loop.replace(directCall, minorPointResponse('UNROLLED_LOOP_INDEX')) : loop;
   return `
     #if NUM_POINT_LIGHTS > 4 && NUM_POINT_LIGHTS <= 16 && NUM_POINT_LIGHT_SHADOWS == 0
-    highp uint nearbyLights = pointMask(geometryPosition.xy);
-    ${practicals}
-    for (highp uint slots = nearbyLights & ~15u; slots != 0u; slots &= slots - 1u) {
-      int slot = firstPoint(slots);
-      pointLight = pointLights[slot];
-      vec3 delta = pointLight.position - geometryPosition;
-      if (pointLight.distance > 0.0 && dot(delta, delta) > pointLight.distance * pointLight.distance * 1.0001) continue;
-      #ifndef USE_CLEARCOAT
-        if (dot(delta, geometryNormal) < -0.0001) continue;
-      #endif
-      getPointLightInfo(pointLight, geometryPosition, directLight);
-      ${poolResponse}
-    }
+    ${compact}
     #else
     ${fallback}
     #endif
@@ -427,7 +413,7 @@ function litSurface(source: string, finish: keyof typeof lightResponses): string
         vec3 graphicView = isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition);
         graphicViewDFG = texture2D(dfgLUT, vec2(material.roughness, saturate(dot(normal, graphicView)))).rg;
         ${finish === 'actor' ? actorView : ''}`)
-      .replace(pointLoop, loop => compactPointLoop(loop, graphic ? minorPointResponse : directCall));
+      .replace(pointLoop, loop => compactPointLoop(loop, graphic));
 }
 const mapResponse = ShaderChunk.map_fragment
   .replace('diffuseColor *= sampledDiffuseColor;', `
