@@ -4,7 +4,6 @@ export type RoomComposition=Readonly<{
 }>;
 const composition=(idea:string,keyOffset:readonly [number,number,number],keyGain=1,fillGain=1,practicalGain=1):RoomComposition=>Object.freeze({idea,keyOffset,keyGain,fillGain,practicalGain});
 export const ROOM_COMPOSITIONS:Readonly<Record<string,RoomComposition>>=Object.freeze({
-  'service-shaft-landing':composition('A fading green bridge above the disconnected ship',[-16,9,10],1.45,1.35,1.5),
   'infested-workshop':composition('Human machinery reclaimed by living tissue',[-16,8,10],.9,.9,.9),
   'swarm-junction':composition('Brood eggs glowing against magenta vascular growth',[-14,9,10],.82,.85,.82),
   'shielding-gate':composition('The field mechanism owns the clinical violet light',[10,8,-8],.95,.65,2.0),

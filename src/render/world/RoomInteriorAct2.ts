@@ -6,10 +6,6 @@ import type {InteriorDeckPaint} from './InteriorDeckPaint';
 
 /** Direction for retained machinery; this module does not activate any room. */
 export const ACT2_INTERIOR_PROFILES: Record<string, InteriorProfile> = {
-  'service-shaft-landing': {
-    kind: 'shaft', deck: 0x5b5747, zone: 0x77705c, trim: 0xb8cbd0, key: 0xd8bd74,
-    landmark: 'Open service shaft, docking balconies and local lift console',
-  },
   'infested-workshop': {
     kind: 'workshop', deck: 0x4f4a42, zone: 0x6b6856, trim: 0xabc3b0, key: 0xb6ca78,
     landmark: 'Lathe and wall gantry workbays consumed along their service seams',
@@ -60,18 +56,7 @@ export function buildAct2InteriorInlay(
     }
   };
 
-  if (id === 'service-shaft-landing') {
-    // Three broad, dogleg anti-slip treads identify the lift transfer apron.
-    // Their interrupted middle leaves the marine on a calm material field.
-    for (const y of [-86, -22, 42]) {
-      chart.polygon([at(-114, y), at(54, y), at(78, y + 18), at(114, y + 18), at(114, y + 30), at(72, y + 30), at(48, y + 12), at(-114, y + 12)], recess);
-      line([[-108, y + 3], [50, y + 3], [74, y + 21], [108, y + 21]], 2, faint);
-    }
-    // One docking alignment frame reaches toward the actual balcony mouths.
-    line([[-142, -116], [-142, 102], [-112, 102]], 4, ink);
-    line([[142, -116], [142, 102], [112, 102]], 4, ink);
-    plate(-26, 104, 52, 14, faint);
-  } else if (id === 'infested-workshop') {
+  if (id === 'infested-workshop') {
     // A three-jaw workholding chuck and its long lathe axis survive the growth.
     line([[-220, 0], [-104, 0]], 5, recess);
     line([[104, 0], [220, 0]], 5, recess);

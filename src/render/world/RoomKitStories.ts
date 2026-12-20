@@ -1,6 +1,5 @@
 /** Authored interruptions, tied to the unchanged room order and story beats. */
 export const ROOM_KIT_STORIES:Readonly<Record<string,Readonly<{idea:string;props:readonly string[]}>>>=Object.freeze({
- 'service-shaft-landing':{idea:'Local repair supplies stopped at the disconnected lower-deck link',props:['Prop_Shelves_ThinShort','Prop_Barrel1','Prop_Ammo_Closed']},
  'infested-workshop':{idea:'A stock shelf and service drum engulfed across the machine supports',props:['Prop_Shelves_WideShort','Prop_Barrel2_Open','Prop_Crate']},
  'swarm-junction':{idea:'Transit freight and service storage consumed as a continuous brood foundation',props:['Prop_Crate_Tarp','Prop_Locker','Prop_Barrel1']},
  'shielding-gate':{idea:'Calibration supplies left beside the last defensive field mechanism',props:['Prop_Desk_Small','Prop_Ammo_Closed','Prop_Barrel2_Closed']},

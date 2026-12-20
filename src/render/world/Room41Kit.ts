@@ -1,7 +1,6 @@
 import {room41ContainmentAnnulus, room41ContainmentAnnulusTraffic, room41ContainmentAnnulusMark} from './Room41ContainmentAnnulus';
 import {room41InfestedWorkshop, room41InfestedWorkshopTraffic, room41InfestedWorkshopMark} from './Room41InfestedWorkshop';
 import {room41OverloadFloor, room41OverloadFloorTraffic, room41OverloadFloorMark} from './Room41OverloadFloor';
-import {room41ServiceShaftLanding, room41ServiceShaftLandingTraffic, room41ServiceShaftLandingMark} from './Room41ServiceShaftLanding';
 import type {RoomTemplate} from '../../game/roguelike/types';
 import type {OriginalKitInstance} from './OriginalShipKitAssets';
 
@@ -9,7 +8,6 @@ const kits: Readonly<Partial<Record<string, () => OriginalKitInstance[]>>> = {
   'containment-annulus': room41ContainmentAnnulus,
   'infested-workshop': room41InfestedWorkshop,
   'overload-floor': room41OverloadFloor,
-  'service-shaft-landing': room41ServiceShaftLanding,
 };
 
 // Re-skin only the furnishing boxes represented by a new native-footprint asset.
@@ -41,14 +39,12 @@ export function addRoom41Kit(room: RoomTemplate, instances: OriginalKitInstance[
 }
 
 export const room41Traffic: Readonly<Partial<Record<string, readonly (readonly [number, number, number, number])[]>>> = {
-  'service-shaft-landing': room41ServiceShaftLandingTraffic,
   'infested-workshop': room41InfestedWorkshopTraffic,
   'containment-annulus': room41ContainmentAnnulusTraffic,
   'overload-floor': room41OverloadFloorTraffic,
 };
 
 export const room41Marks: Readonly<Partial<Record<string, readonly [number, number, string, boolean]>>> = {
-  'service-shaft-landing': room41ServiceShaftLandingMark,
   'infested-workshop': room41InfestedWorkshopMark,
   'containment-annulus': room41ContainmentAnnulusMark,
   'overload-floor': room41OverloadFloorMark,

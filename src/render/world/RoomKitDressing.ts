@@ -141,7 +141,7 @@ export function buildRoomKitDressing(world:T.Group,t:RoomTemplate,env:ShipEnviro
   const replace=env==='habitation';
   let roof=replace?.17:.2;
   if(!replace){world.updateWorldMatrix(true,true);const ray=new T.Raycaster(new T.Vector3(x,12,z),new T.Vector3(0,-1,0));roof=ray.intersectObject(world,true).find(hit=>hit.point.y>.15)?.point.y??.2;}
-  if(i===0&&story&&env!=='containment'&&env!=='reactor'&&env!=='infested'&&id!=='service-shaft-landing'){
+  if(i===0&&story&&env!=='containment'&&env!=='reactor'&&env!=='infested'){
    const anchorY=env==='habitation'?.17:roof+.02;
    for(const [n,name] of story.props.entries()){
     const px=x+(n-1)*Math.min(rw*.23,.75),pz=z+rd*.22;
@@ -178,7 +178,7 @@ export function buildRoomKitDressing(world:T.Group,t:RoomTemplate,env:ShipEnviro
    }
    place(i%2?'rock_largeD':'rock_largeA',x-rw*.15,Math.max(.1,roof-.18),z+rd*.10,rw*.55,.65,rd*.56,i*.6,'thick cyst shell attached to machine seam','resin');
    for(let n=0;n<3;n++)place('rock_smallTopA',x+rw*(.12+n*.08),roof+.06,z-rd*.12+n*.08,Math.min(.34,rw*.12),.27+n*.05,Math.min(.3,rd*.12),n*.7,'identifiable luminous cyst cluster','scar');
-  }else if(env!=='containment'&&env!=='reactor'&&env!=='engineering'&&id!=='service-shaft-landing'){
+  }else if(env!=='containment'&&env!=='reactor'&&env!=='engineering'){
    const name=env==='cargo'?'Prop_Crate_Tarp_Large':env==='security'?'container-flat-open':env==='maintenance'?'pipe-ring':env==='cryogenics'?'computer':env==='containment'?'computer-screen':'computer-wide';
    place(name,x,roof+.03,z,Math.min(rw*.78,2.4),.75,Math.min(rd*.76,1.5),i%2?Math.PI/2:0,'interrupted '+env+' service work');
   }

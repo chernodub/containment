@@ -74,31 +74,6 @@ function tendrils(c:Pen,x:number,y:number,angle:number){
   c.restore();
 }
 
-function catwalk(c:Pen){
-  // Riveted cross-members and serrated traction plates span the east
-  // return. Flank paint stops at the actual corners of the two openings.
-  c.save();
-  c.translate(990,240);
-  c.fillStyle='#32434a';c.globalAlpha=.4;c.fillRect(-83,0,166,400);
-  for(let i=0;i<5;i++){
-    const y=i*80;
-    c.fillStyle='#94a5aa';c.globalAlpha=.74;c.fillRect(-72,y+3,144,74);
-    c.fillStyle='#3e4b54';c.globalAlpha=.46;
-    for(let j=0;j<10;j++){
-      for(const x of [-66,24])c.fillRect(x,y+11+j*6,42,3);
-    }
-    for(const x of [-65,65]){
-      c.fillRect(x,y+4,4,4);c.fillRect(x,y+72,4,4);
-    }
-  }
-  c.globalAlpha=.75;c.fillStyle='#e6ac58';
-  for(let n=0;n<20;n++){
-    c.fillRect(-87,n*20,7,13);
-    if(n>=15)c.fillRect(80,n*20,7,13);
-  }
-  c.restore();
-}
-
 function baggage(c:Pen){
   // Torn tickets and splayed manifests drift away from the tipped trolley.
   const next=stream(117);
@@ -119,7 +94,6 @@ function baggage(c:Pen){
 export function paintDeckAftermath(c:Pen,id:string){
   c.save();c.setLineDash([]);
   switch(id){
-    case 'service-shaft-landing': catwalk(c);break;
     case 'infested-workshop':
       tendrils(c,568,337,.2);tendrils(c,889,582,1.45);tendrils(c,643,807,3.4);break;
     case 'swarm-junction':

@@ -19,10 +19,6 @@ type KitPractical = Readonly<{
 const cyan = 0x85afa7;
 const amber = 0xb49c75;
 const kitPracticals: Readonly<Partial<Record<string, readonly KitPractical[]>>> = {
-  'service-shaft-landing': [
-    {asset:'hoist-drum',x:410,y:4,z:426,length:24,yaw:Math.PI/2,color:amber,reach:2.3,gain:.31},
-    {asset:'hoist-drum',x:525,y:4,z:426,length:24,yaw:Math.PI/2,color:amber,reach:2.3,gain:.31},
-  ],
   'containment-annulus': [
     {asset:'segmented-containment-collar',x:750,y:57,z:675,length:44,color:cyan,reach:3.4,gain:.28},
     {asset:'segmented-containment-collar',x:850,y:57,z:675,length:44,color:cyan,reach:3.4,gain:.28},

@@ -20,7 +20,6 @@ import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
 const UNIT=32;
 const ROOM_IDEAS:Readonly<Record<string,string>>={
- 'service-shaft-landing':'isolated-local-power',
  'infested-workshop':'living-machine-seams','swarm-junction':'brood-nursery',
  'shielding-gate':'violet-shield-emitters','containment-annulus':'shielding-test-points',
  'manual-control-chamber':'single-manual-console','overload-floor':'terminal-alarm-sequence',
@@ -30,7 +29,6 @@ const MOOD_ACCENT:Record<ShipEnvironment,number>={cryogenics:0x9fe8ff,habitation
 
 const DISPLAY_TEXT:Readonly<Record<string,readonly string[]>>={
  'manual-control-chamber':['MANUAL AUTHORIZATION','PASSENGERS ALIVE','PURGE IS FATAL'],
- 'service-shaft-landing':['LOCAL ACCESS ONLY','UPLINK LOST','LOWER DECK SERVICE'],
 };
 
 /** Original 5x7 instrument lettering; no font, DOM canvas or external image dependency. */
@@ -202,7 +200,7 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
         const radius=Math.min(.21,w*.1,d*.1);const dial=new T.TorusGeometry(radius,.025,6,24);dial.rotateX(-Math.PI/2);add(dial,steel,cx,top+.12,cz);
         box(signal,cx,top+.09,cz,radius*1.5,.015,radius*1.5);box(dark,cx,top+.13,cz,.026,.01,radius*1.3,.8);
       }
-      if(!overheadWarning&&index===signatureIndex&&(templateId==='manual-control-chamber'||templateId==='service-shaft-landing')){
+      if(!overheadWarning&&index===signatureIndex&&templateId==='manual-control-chamber'){
         const width=Math.min(w*.72,3.6),panelHeight=Math.min(width/4,d*.62),displayY=highest+.72;
         const tilt=-Math.atan2(26,19),c=Math.cos(tilt),s=Math.sin(tilt);
         // Bring the entire reading surface forward of overhead service runs;
