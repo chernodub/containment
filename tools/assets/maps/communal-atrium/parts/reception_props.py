@@ -2,7 +2,7 @@
 (`communal-atrium`).
 
 Story: "WELCOME TO NEW EARTH." The watch crew laid out an untouched arrival reception
-party around the Great Tree for thousands of sleeping colonists who never woke up.
+party around the Great Tree for hundreds of sleeping colonists who never woke up.
 The brood ignored the reception furniture completely.
 
 ZERO readable words, letters, or numbers exist in this Blender geometry.
@@ -66,6 +66,7 @@ from shared import (  # noqa: E402
     SOLID_PODIUM,
     SOLID_SETTEE,
     SOLID_SIDEBOARD,
+    folded_leaf,
 )
 
 # Exact Welcome Podium display contract constants (Blender space).
@@ -76,12 +77,22 @@ PODIUM_DISPLAY_TILT_DEG = 32.0
 
 def build(kit):
     """Build all six arrival reception furniture & prop assemblies."""
+    start = len(kit.groups.get("static", ()))
     _build_banquet_table(kit)
     _build_service_cart_and_programme_table(kit)
     _build_planter_bench(kit)
     _build_welcome_podium(kit)
     _build_refreshment_sideboard(kit)
     _build_viewing_settee(kit)
+
+    def sunset(c):
+        # Warm light pools under the wall gardens and at the west reception lamps.
+        low = surface._step(.12, .85, c.p[:,2])
+        c.color *= 1 + np.outer(low,[.77,.34,.12])
+
+    for item in kit.groups["static"][start:]:
+        if item.finish in ("linen", "ceramic", "foliage", "walnut", "brass"):
+            item.effects.append(sunset)
 
 
 # ------------------------------------------------------------------ Bounds & Shading Helpers
@@ -217,6 +228,33 @@ def _shade_brass(pieces):
 # ------------------------------------------------------------------ Shared Micro-Assemblies
 
 
+def _dye(piece, rgb):
+    """Keep the original weave and wear beneath the saturated colour."""
+    pigment = surface.linear(rgb)
+
+    def paint(c):
+        c.color = surface._mix(c.color, pigment, 0.68 + 0.22 * np.maximum(c.n[:, 2], 0))
+
+    piece.effects.append(paint)
+
+
+def _posy(kit, at, size, phase):
+    """Three cupped, five-lobed flowers with a contrasting folded throat."""
+    for i, colour in enumerate((0xE75464, 0xFFAF42, 0xFFE2AB)):
+        angle = math.radians(phase + 120 * i)
+        x = at[0] + size * 0.75 * math.cos(angle)
+        y = at[1] + size * 0.75 * math.sin(angle)
+        t = angle + np.arange(10) * math.pi / 5
+        lobes = np.arange(10) % 2
+        rings = []
+        for radius, height, scallop in ((0.24, 0, 0), (1, 0.85, 0.42), (0.32, 0.68, 0)):
+            r = size * radius * (1 - scallop * lobes)
+            z = at[2] + size * (height + 0.1 * i - scallop * lobes * 0.55)
+            rings.append(np.column_stack((x + r * np.cos(t), y + r * np.sin(t), z)))
+        bloom = kit.loft(rings, closed_ends=False, smooth=1, finish="linen", wear=0.02)
+        _dye(bloom, colour)
+
+
 def _coupe_glass_shape():
     """Turned champagne coupe glass (Z = 0..0.132 m, max r = 0.044 m): closed manifold solid."""
     profile = [
@@ -231,7 +269,7 @@ def _coupe_glass_shape():
         (0.033, 0.106),
         (0.0, 0.088),
     ]
-    return shapes.lathe(profile, sides=10, r=0.0)
+    return shapes.lathe(profile, sides=7, r=0.0)
 
 
 def _place_coupe_glass(kit, at, liquid_fill=False):
@@ -248,11 +286,11 @@ def _place_coupe_glass(kit, at, liquid_fill=False):
                 (0.033, 0.114),
                 (0.0, 0.114),
             ],
-            sides=12,
-            r=0.0015,
+            sides=8,
+            r=0.0,
         )
         lp = kit.add(liq, finish="walnut", at=(x, y, z - 0.004), wear=0.0)
-        amber = surface.linear(0xA45C24)
+        amber = surface.linear(0xFF9A22)
         lp.effects.append(lambda c, col=amber: setattr(c, "color", surface._mix(c.color, col, np.full(len(c.p), 0.72))))
         out.append(lp)
     return out
@@ -353,7 +391,7 @@ def _tucked_reception_chair(kit, at, turn, walnut_bag, linen_bag, brass_bag):
                 kit.lathe(
                     [(0.0, -0.015), (0.017, -0.015), (0.019, 0.065), (0.0, 0.065)],
                     sides=8,
-                    r=0.002,
+                    r=0.0,
                     finish="brass",
                     at=(lx, ly, 0.0),
                     wear=0.35,
@@ -364,31 +402,12 @@ def _tucked_reception_chair(kit, at, turn, walnut_bag, linen_bag, brass_bag):
                 kit.lathe(
                     [(0.0, 0.055), (0.018, 0.055), (0.023, 0.435), (0.0, 0.435)],
                     sides=8,
-                    r=0.002,
+                    r=0.0,
                     finish="walnut",
                     at=(lx, ly, 0.0),
                     wear=0.45,
                 )
             )
-
-        # Lower H-stretcher rails (Z = 0.15 m).
-        for sx in (-0.175, 0.175):
-            walnut_bag.append(
-                kit.sweep(
-                    rect(0.024, 0.026, 0.004),
-                    [(sx, -0.175, 0.15), (sx, 0.165, 0.15)],
-                    finish="walnut",
-                    wear=0.4,
-                )
-            )
-        walnut_bag.append(
-            kit.sweep(
-                rect(0.024, 0.026, 0.004),
-                [(-0.175, 0.0, 0.15), (0.175, 0.0, 0.15)],
-                finish="walnut",
-                wear=0.4,
-            )
-        )
 
         # Walnut seat frame (0.41 m x 0.39 m, Z = 0.41..0.455 m).
         walnut_bag.append(
@@ -477,8 +496,8 @@ def _hurricane_candle_lamp(kit, at, brass_bag):
                     (0.048, 0.046),
                     (0.0, 0.046),
                 ],
-                sides=12,
-                r=0.0015,
+                sides=8,
+                r=0.0,
                 finish="brass",
                 wear=0.35,
             )
@@ -492,7 +511,7 @@ def _hurricane_candle_lamp(kit, at, brass_bag):
                 (0.018, 0.118),
                 (0.0, 0.116),
             ],
-            sides=10,
+            sides=7,
             r=0.0,
             finish="ceramic",
             wear=0.05,
@@ -521,7 +540,7 @@ def _hurricane_candle_lamp(kit, at, brass_bag):
                 (0.051, 0.095),
                 (0.047, 0.054),
             ],
-            sides=12,
+            sides=8,
             r=0.0,
             finish="glass",
             wear=0.05,
@@ -535,7 +554,7 @@ def _hurricane_candle_lamp(kit, at, brass_bag):
                     (0.051, 0.164),
                     (0.044, 0.164),
                 ],
-                sides=12,
+                sides=8,
                 r=0.0,
                 finish="brass",
                 wear=0.25,
@@ -551,8 +570,8 @@ def _banquet_floral_compote(kit, at, brass_bag, foliage_bag):
         brass_bag.append(
             kit.lathe(
                 [(0.0, 0.0), (0.058, 0.0), (0.058, 0.012), (0.036, 0.022), (0.0, 0.022)],
-                sides=12,
-                r=0.002,
+                sides=8,
+                r=0.0,
                 finish="brass",
                 wear=0.35,
             )
@@ -567,8 +586,8 @@ def _banquet_floral_compote(kit, at, brass_bag, foliage_bag):
                 (0.082, 0.044),
                 (0.0, 0.038),
             ],
-            sides=14,
-            r=0.002,
+            sides=10,
+            r=0.0,
             finish="ceramic",
             wear=0.10,
         )
@@ -588,16 +607,7 @@ def _banquet_floral_compote(kit, at, brass_bag, foliage_bag):
                         finish="foliage",
                     )
                 )
-        # 3 small ivory/ceramic botanical blossom buds nestled in the moss dome.
-        for bx, by, bz in ((-0.032, -0.024, 0.074), (0.036, 0.018, 0.078), (-0.005, 0.034, 0.072)):
-            kit.lathe(
-                [(0.0, 0.0), (0.018, 0.010), (0.020, 0.024), (0.010, 0.032), (0.0, 0.034)],
-                sides=8,
-                r=0.002,
-                finish="ceramic",
-                at=(bx, by, bz),
-                wear=0.0,
-            )
+        _posy(kit, (0, 0, 0.074), 0.079, 35)
 
 
 def _banquet_place_setting(kit, x, y, z, side_sign, linen_bag, brass_bag):
@@ -606,6 +616,9 @@ def _banquet_place_setting(kit, x, y, z, side_sign, linen_bag, brass_bag):
     # Facing direction toward table center (+X for West guests, -X for East guests).
     yaw = -90.0 if side_sign < 0 else 90.0
     with kit.placed(at=(x, y, z - 0.003), turn=yaw):
+        # Jewel-coloured folded cloth beneath each ivory setting.
+        _dye(kit.plate(rect(0.42, 0.33, 0.025), 0.014, edge=0.0,
+                       finish="linen", at=(0, 0, -0.010)), 0x14736D)
         # Brass charger plate (r = 0.132 m).
         brass_bag.append(
             kit.lathe(
@@ -617,7 +630,7 @@ def _banquet_place_setting(kit, x, y, z, side_sign, linen_bag, brass_bag):
                     (0.098, 0.009),
                     (0.0, 0.009),
                 ],
-                sides=14,
+                sides=10,
                 r=0.0,
                 finish="brass",
                 wear=0.25,
@@ -633,7 +646,7 @@ def _banquet_place_setting(kit, x, y, z, side_sign, linen_bag, brass_bag):
                 (0.074, 0.014),
                 (0.0, 0.014),
             ],
-            sides=14,
+            sides=10,
             r=0.0,
             finish="ceramic",
             wear=0.08,
@@ -694,7 +707,7 @@ def _build_banquet_table(kit):
                     walnut_bag.append(
                         kit.lathe(
                             [(0.0, 0.08), (0.062, 0.08), (0.048, 0.16), (0.044, 0.28), (0.0, 0.28)],
-                            sides=10,
+                            sides=7,
                             r=0.003,
                             finish="walnut",
                             at=(table_x + sx, ty, 0.0),
@@ -785,8 +798,8 @@ def _build_banquet_table(kit):
 
             # --- 6 untouched symmetrical place settings (3 West, 3 East) ---
             for py in (-0.78, 0.0, 0.78):
-                _banquet_place_setting(kit, table_x - 0.34, py, 0.780, -1, linen_bag, brass_bag)
-                _banquet_place_setting(kit, table_x + 0.34, py, 0.780, +1, linen_bag, brass_bag)
+                _banquet_place_setting(kit, table_x - 0.34, py, 0.785, -1, linen_bag, brass_bag)
+                _banquet_place_setting(kit, table_x + 0.34, py, 0.785, +1, linen_bag, brass_bag)
 
             # --- 4 slim curved-back walnut & linen chairs tucked 100% INSIDE COVER_BANQUET ---
             # 2 West/promenade chairs facing East (+X, turn=-90), tucked under west overhang.
@@ -820,12 +833,12 @@ def _swivel_caster(kit, at, yaw, brass_bag):
                 (0.066, 0.022),
                 (0.0, 0.022),
             ],
-            sides=14,
-            r=0.002,
+            sides=10,
+            r=0.0,
         )
         kit.add(tire, finish="rubber", at=(0.0, -0.018, 0.060), turn=(0.0, 90.0, 0.0), wear=0.35)
         # Steel hub & axle cap.
-        hub = shapes.lathe([(0.0, -0.032), (0.028, -0.032), (0.028, 0.032), (0.0, 0.032)], sides=10, r=0.002)
+        hub = shapes.lathe([(0.0, -0.032), (0.028, -0.032), (0.028, 0.032), (0.0, 0.032)], sides=7, r=0.002)
         kit.add(hub, finish="steel", at=(0.0, -0.018, 0.060), turn=(0.0, 90.0, 0.0), wear=0.50)
         # Steel U-fork legs embracing tire & rising to swivel plate.
         for sx in (-0.034, 0.034):
@@ -840,8 +853,8 @@ def _swivel_caster(kit, at, yaw, brass_bag):
         brass_bag.append(
             kit.lathe(
                 [(0.0, 0.158), (0.036, 0.158), (0.036, 0.180), (0.028, 0.212), (0.0, 0.212)],
-                sides=10,
-                r=0.002,
+                sides=7,
+                r=0.0,
                 finish="brass",
                 wear=0.40,
             )
@@ -868,8 +881,8 @@ def _beverage_carafe(kit, at, full, brass_bag):
                 (0.054, 0.036),
                 (0.0, 0.012),
             ],
-            sides=14,
-            r=0.002,
+            sides=10,
+            r=0.0,
             finish="glass",
             wear=0.05,
         )
@@ -878,16 +891,16 @@ def _beverage_carafe(kit, at, full, brass_bag):
             liq_profile = [(0.0, 0.016), (0.045, 0.022), (0.050, 0.052), (0.043, 0.098), (0.032, 0.114), (0.0, 0.114)]
         else:
             liq_profile = [(0.0, 0.016), (0.045, 0.022), (0.049, 0.054), (0.0, 0.054)]
-        lp = kit.lathe(liq_profile, sides=12, r=0.0018, finish="walnut", wear=0.0)
-        amber = surface.linear(0x763412)
+        lp = kit.lathe(liq_profile, sides=8, r=0.0, finish="walnut", wear=0.0)
+        amber = surface.linear(0xE47119)
         lp.effects.append(lambda c, col=amber: setattr(c, "color", surface._mix(c.color, col, np.full(len(c.p), 0.78))))
 
         # Brushed brass neck collar + slender pouring handle.
         brass_bag.append(
             kit.lathe(
                 [(0.027, 0.124), (0.035, 0.124), (0.036, 0.146), (0.028, 0.146)],
-                sides=12,
-                r=0.0015,
+                sides=8,
+                r=0.0,
                 finish="brass",
                 wear=0.30,
             )
@@ -905,8 +918,8 @@ def _beverage_carafe(kit, at, full, brass_bag):
         # Brass stopper: seated in full carafe, or set down beside half-poured carafe!
         stopper = shapes.lathe(
             [(0.0, 0.0), (0.018, 0.0), (0.024, 0.014), (0.012, 0.020), (0.016, 0.032), (0.0, 0.036)],
-            sides=10,
-            r=0.0018,
+            sides=7,
+            r=0.0,
         )
         if full:
             brass_bag.append(kit.add(stopper, finish="brass", at=(0.0, 0.0, 0.156), wear=0.30))
@@ -947,8 +960,8 @@ def _build_service_cart_and_programme_table(kit):
                 brass_bag.append(
                     kit.lathe(
                         [(0.0, 0.89), (0.026, 0.905), (0.026, 0.922), (0.014, 0.936), (0.0, 0.938)],
-                        sides=10,
-                        r=0.002,
+                        sides=7,
+                        r=0.0,
                         finish="brass",
                         at=(lx, ly, 0.0),
                         wear=0.30,
@@ -1070,7 +1083,7 @@ def _build_service_cart_and_programme_table(kit):
             # --- Middle shelf (Z = 0.554 m): stacked spare ceramic plates & folded linen napkins ---
             plate_shape = shapes.lathe(
                 [(0.0, 0.0), (0.086, 0.0), (0.106, 0.019), (0.096, 0.021), (0.076, 0.010), (0.0, 0.010)],
-                sides=12,
+                sides=8,
                 r=0.0,
             )
             for sx, sy in ((-0.44, -0.14), (-0.44, 0.16), (-0.18, 0.02)):
@@ -1114,8 +1127,8 @@ def _build_service_cart_and_programme_table(kit):
                     (0.080, 0.024),
                     (0.0, 0.020),
                 ],
-                sides=16,
-                r=0.0025,
+                sides=12,
+                r=0.0,
                 finish="steel",
                 at=(-0.44, 0.16, tray_z - 0.004),
                 wear=0.30,
@@ -1124,8 +1137,8 @@ def _build_service_cart_and_programme_table(kit):
                 brass_bag.append(
                     kit.lathe(
                         [(br - 0.006, bz), (br + 0.005, bz), (br + 0.005, bz + 0.014), (br - 0.006, bz + 0.014)],
-                        sides=16,
-                        r=0.0015,
+                        sides=12,
+                        r=0.0,
                         finish="brass",
                         at=(-0.44, 0.16, tray_z - 0.004),
                         wear=0.30,
@@ -1136,8 +1149,8 @@ def _build_service_cart_and_programme_table(kit):
                 brass_bag.append(
                     kit.lathe(
                         [(0.012, -0.006), (0.022, -0.006), (0.022, 0.006), (0.012, 0.006)],
-                        sides=10,
-                        r=0.0015,
+                        sides=7,
+                        r=0.0,
                         finish="brass",
                         at=(-0.44, 0.16 + sy, tray_z + 0.112),
                         turn=(90.0, 0.0, 0.0),
@@ -1147,7 +1160,7 @@ def _build_service_cart_and_programme_table(kit):
             # Frosted ice bed + chilled champagne bottle neck poking cleanly out of bucket (max Z <= 0.995 m).
             kit.lathe(
                 [(0.0, 0.095), (0.088, 0.095), (0.094, 0.140), (0.056, 0.156), (0.0, 0.158)],
-                sides=12,
+                sides=8,
                 r=0.004,
                 finish="glass",
                 at=(-0.44, 0.16, tray_z - 0.004),
@@ -1155,15 +1168,15 @@ def _build_service_cart_and_programme_table(kit):
             )
             bottle = shapes.lathe(
                 [(0.0, 0.0), (0.036, 0.0), (0.036, 0.075), (0.017, 0.120), (0.016, 0.165), (0.020, 0.174), (0.0, 0.174)],
-                sides=12,
-                r=0.002,
+                sides=8,
+                r=0.0,
             )
             kit.add(bottle, finish="moss", at=(-0.44, 0.16, tray_z + 0.018), turn=(14.0, -16.0, 0.0), wear=0.08)
             brass_bag.append(
                 kit.lathe(
                     [(0.0, 0.128), (0.018, 0.128), (0.018, 0.176), (0.0, 0.176)],
-                    sides=12,
-                    r=0.002,
+                    sides=8,
+                    r=0.0,
                     finish="brass",
                     at=(-0.44, 0.16, tray_z + 0.018),
                     turn=(14.0, -16.0, 0.0),
@@ -1180,15 +1193,18 @@ def _build_service_cart_and_programme_table(kit):
             # Two glass-and-brass beverage carafes along south front: one full, one half-poured + half-filled coupe!
             _beverage_carafe(kit, (-0.34, -0.19, tray_z), full=True, brass_bag=brass_bag)
             _beverage_carafe(kit, (-0.02, -0.20, tray_z), full=False, brass_bag=brass_bag)
-            _place_coupe_glass(kit, (0.20, -0.21, tray_z), liquid_fill=True)
+            # A single skewed service cloth under the interrupted pour.
+            _dye(kit.plate(rect(0.35, 0.235, 0.012), 0.014, edge=0.0, finish="linen",
+                           at=(0.24, -0.20, tray_z - 0.005), turn=-12), 0xE7B159)
+            _place_coupe_glass(kit, (0.20, -0.21, tray_z + 0.014), liquid_fill=True)
             # Small circular brass tray coaster under the half-filled coupe.
             brass_bag.append(
                 kit.lathe(
-                    [(0.0, 0.0), (0.056, 0.0), (0.056, 0.008), (0.0, 0.008)],
-                    sides=14,
-                    r=0.0015,
+                    [(0.0, 0.0), (0.082, 0.0), (0.082, 0.008), (0.0, 0.008)],
+                    sides=10,
+                    r=0.0,
                     finish="brass",
-                    at=(0.20, -0.21, tray_z - 0.003),
+                    at=(0.20, -0.21, tray_z + 0.006),
                     wear=0.25,
                 )
             )
@@ -1258,7 +1274,7 @@ def _build_service_cart_and_programme_table(kit):
                 )
                 brass_bag.append(
                     kit.sweep(
-                        round_bar(0.008, n=8),
+                        round_bar(0.008, n=5),
                         [(dx - 0.10, -0.472, 0.678), (dx - 0.10, -0.502, 0.678), (dx + 0.10, -0.502, 0.678), (dx + 0.10, -0.472, 0.678)],
                         bend=0.012,
                         finish="brass",
@@ -1355,8 +1371,8 @@ def _build_service_cart_and_programme_table(kit):
             brass_bag.append(
                 kit.lathe(
                     [(0.0, 0.0), (0.014, 0.0), (0.014, 0.014), (0.020, 0.022), (0.014, 0.032), (0.0, 0.034)],
-                    sides=10,
-                    r=0.002,
+                    sides=7,
+                    r=0.0,
                     finish="brass",
                     at=(0.42, 0.06, 0.888),
                     wear=0.40,
@@ -1401,7 +1417,7 @@ def _build_service_cart_and_programme_table(kit):
                 )
                 brass_bag.append(
                     kit.sweep(
-                        round_bar(0.008, n=8),
+                        round_bar(0.008, n=5),
                         [(-0.044, 0.130, 0.028), (0.044, 0.130, 0.028)],
                         finish="brass",
                         wear=0.40,
@@ -1582,8 +1598,21 @@ def _build_planter_bench(kit):
                         else:
                             flen, fwid, farch, fdroop = max_len * 0.68, 0.095, 0.230, 0.035
                         with kit.placed(at=(0.0, 0.0, 0.0), turn=ang):
-                            foliage_bag.append(_arching_frond(kit, flen, fwid, farch, fdroop, finish="foliage"))
+                            foliage_bag.append(_arching_frond(kit, flen, fwid * 1.48, farch, fdroop, finish="foliage"))
 
+            # Mounded blooms bridge the gaps between the fern crowns.
+            for j, fx in enumerate((-1.34, -0.64, -0.18, 0.53, 1.21)):
+                fy = planter_cy + (0.09 if j % 2 else -0.08)
+                foliage_bag.append(_moss_cushion(kit, fx, fy, 0.73, 0.30, 0.21, 0.156, seed=j))
+                _posy(kit, (fx, fy, 0.859), 0.145 if j % 2 else 0.13, j * 71)
+
+            # New growth spilling over the front edge of the planter.
+            rng = kit.random("orange blossom")
+            for x in np.linspace(-1.51, 1.51, 13):
+                for _ in range(5):
+                    tip = (x+rng.uniform(-.24,.24),rng.uniform(-.35,.24),rng.uniform(.61,.85))
+                    folded_leaf(kit,(x,.34,.816),tip,rng.uniform(.065,.11),.127,
+                                rng.choice((0x73B831,0xCABA38,0x239750,0x16865B)))
             # --- Integrated cantilevered walnut-slat & tailored linen-cushion promenade bench ---
             # South/promenade half: world Y = -30.65..-29.92 => local y = -0.805..-0.075
             # 3 sculpted cast brass cantilevered support brackets (x = -1.30, 0.0, +1.30).
@@ -1645,6 +1674,13 @@ def _build_planter_bench(kit):
                     )
                 )
 
+                # Gathered lumbar roll against the trough.
+                roll = kit.casting(rect(1.38, 0.245, 0.085), 0.205, draft=8, fillet=0.045,
+                                   finish="linen", at=(c_cx, -0.235, 0.505))
+                _dye(roll, 0xD78636)
+                brass_bag.append(kit.plate(rect(1.52, 0.59, 0.04), 0.036, edge=0.0,
+                                           at=(c_cx, bench_cy, 0.432), finish="brass"))
+
             # 3 cast brass armrest brackets with curved walnut arm caps (x = -1.67, 0.0, +1.67).
             for ax in (-1.67, 0.0, 1.67):
                 arm_path = [
@@ -1670,6 +1706,8 @@ def _build_planter_bench(kit):
     _shade_stone(stone_bag, from_floor=0.38, amount=0.48)
     _shade_walnut(walnut_bag)
     _shade_linen(linen_bag, hem_z=0.42, top_z=0.53, grime_skirt=False)
+    for seat in linen_bag:
+        _dye(seat, 0x179683)
     _shade_brass(brass_bag)
     _shade_botanical(foliage_bag, z_low=0.73, z_high=1.01)
     _assert_footprint("COVER_PLANTER_BENCH", all_pieces, COVER_PLANTER_BENCH, margin=0.025, max_z=1.02)
@@ -1698,8 +1736,8 @@ def _stanchion_post(kit, at, brass_bag):
                     (0.036, 0.806),
                     (0.0, 0.816),
                 ],
-                sides=14,
-                r=0.0025,
+                sides=10,
+                r=0.0,
                 finish="brass",
                 wear=0.38,
             )
@@ -1738,13 +1776,14 @@ def _floral_urn_pedestal(kit, at, stone_bag, brass_bag, foliage_bag):
                     (0.098, 0.618),
                     (0.0, 0.600),
                 ],
-                sides=14,
-                r=0.0025,
+                sides=10,
+                r=0.0,
                 finish="brass",
                 wear=0.35,
             )
         )
         foliage_bag.append(_moss_cushion(kit, 0.0, 0.0, 0.650, 0.112, 0.112, 0.055, seed=29))
+        _posy(kit, (0, 0, 0.697), 0.121, 15)
         for i in range(6):
             ang = i * 60.0 + 12.0
             with kit.placed(at=(0.0, 0.0, 0.680), turn=ang):
@@ -1752,7 +1791,7 @@ def _floral_urn_pedestal(kit, at, stone_bag, brass_bag, foliage_bag):
                     _arching_frond(
                         kit,
                         length=0.20,
-                        width=0.068,
+                        width=0.118,
                         arch_h=0.110,
                         droop=0.065,
                         finish="foliage",
@@ -1967,12 +2006,19 @@ def _ceremonial_samovar(kit, at, brass_bag, walnut_bag):
                     (0.022, 0.440),
                     (0.0, 0.452),
                 ],
-                sides=16,
-                r=0.0025,
+                sides=12,
+                r=0.0,
                 finish="brass",
                 wear=0.32,
             )
         )
+        # Enamel belly framed by exposed brass shoulders and a broad bell foot.
+        _dye(brass_bag[-1], 0x16877B)
+        for profile in (
+            [(0, 0.018), (0.17, 0.018), (0.17, 0.056), (0.075, 0.094), (0, 0.094)],
+            [(0, 0.318), (0.127, 0.331), (0.121, 0.361), (0.044, 0.403), (0, 0.403)],
+        ):
+            brass_bag.append(kit.lathe(profile, sides=12, r=0, finish="brass"))
         # Projecting West (-X) brass spigot tap + downturned nozzle + walnut/brass T-lever.
         brass_bag.append(
             kit.sweep(
@@ -2027,7 +2073,7 @@ def _demitasse_cup_and_saucer(kit, at, yaw=0.0):
         # Saucer (r = 0.062 m).
         kit.lathe(
             [(0.0, -0.003), (0.046, -0.003), (0.062, 0.013), (0.055, 0.015), (0.040, 0.006), (0.0, 0.006)],
-            sides=10,
+            sides=7,
             r=0.0,
             finish="ceramic",
             wear=0.05,
@@ -2042,7 +2088,7 @@ def _demitasse_cup_and_saucer(kit, at, yaw=0.0):
                 (0.020, 0.016),
                 (0.0, 0.014),
             ],
-            sides=10,
+            sides=7,
             r=0.0,
             finish="ceramic",
             wear=0.05,
@@ -2162,7 +2208,7 @@ def _build_refreshment_sideboard(kit):
                 )
                 brass_bag.append(
                     kit.sweep(
-                        round_bar(0.008, n=8),
+                        round_bar(0.008, n=5),
                         [(-0.702, dy - 0.12, 0.76), (-0.732, dy - 0.12, 0.76), (-0.732, dy + 0.12, 0.76), (-0.702, dy + 0.12, 0.76)],
                         bend=0.012,
                         finish="brass",
@@ -2264,8 +2310,8 @@ def _build_refreshment_sideboard(kit):
                             (0.028, 0.370),
                             (0.0, 0.378),
                         ],
-                        sides=12,
-                        r=0.002,
+                        sides=8,
+                        r=0.0,
                         finish="brass",
                         wear=0.35,
                     )
@@ -2274,8 +2320,8 @@ def _build_refreshment_sideboard(kit):
                 brass_bag.append(
                     kit.lathe(
                         [(0.016, -0.006), (0.028, -0.006), (0.028, 0.006), (0.016, 0.006)],
-                        sides=12,
-                        r=0.0015,
+                        sides=8,
+                        r=0.0,
                         finish="brass",
                         at=(0.0, 0.0, 0.396),
                         turn=(90.0, 0.0, 0.0),
@@ -2286,8 +2332,8 @@ def _build_refreshment_sideboard(kit):
                 for tz, tr, count in ((0.088, 0.200, 6), (0.238, 0.145, 5)):
                     kit.lathe(
                         [(0.0, tz), (tr - 0.022, tz), (tr, tz + 0.020), (tr - 0.012, tz + 0.022), (0.0, tz + 0.010)],
-                        sides=16,
-                        r=0.002,
+                        sides=12,
+                        r=0.0,
                         finish="ceramic",
                         wear=0.06,
                     )
@@ -2299,8 +2345,8 @@ def _build_refreshment_sideboard(kit):
                         walnut_bag.append(
                             kit.lathe(
                                 [(0.0, 0.0), (0.026, 0.0), (0.028, 0.022), (0.020, 0.032), (0.0, 0.034)],
-                                sides=10,
-                                r=0.002,
+                                sides=7,
+                                r=0.0,
                                 finish="walnut" if pi % 2 == 0 else "linen",
                                 at=(px, py, tz + 0.008),
                                 wear=0.05,
@@ -2333,8 +2379,8 @@ def _build_refreshment_sideboard(kit):
                             (r_bowl * 0.45, 0.092),
                             (0.0, 0.098),
                         ],
-                        sides=12,
-                        r=0.002,
+                        sides=8,
+                        r=0.0,
                         finish="brass",
                         at=(-0.18, fy, 0.884),
                         wear=0.30,
@@ -2443,13 +2489,13 @@ def _build_viewing_settee(kit):
             )
 
             # Vertical fluted walnut architectural ribs along South back face (seen directly by camera!).
-            for deg in np.linspace(-7.6, 7.6, 13):
+            for deg in np.linspace(-7.6, 7.6, 7):
                 rad = math.radians(deg)
                 rx = (R_BACK + 0.008) * math.sin(rad)
                 ry = ARC_CY - (R_BACK + 0.008) * math.cos(rad)
                 walnut_bag.append(
                     kit.plate(
-                        rect(0.048, 0.028, 0.007),
+                        rect(0.105, 0.028, 0.007),
                         0.62,
                         edge=0.005,
                         finish="walnut",
@@ -2506,13 +2552,27 @@ def _build_viewing_settee(kit):
                     kit.lathe(
                         [(0.0, 0.0), (0.016, 0.004), (0.014, 0.016), (0.0, 0.018)],
                         sides=8,
-                        r=0.002,
+                        r=0.0,
                         finish="brass",
                         at=(bx, by, 0.655),
                         turn=(-82.0, 0.0, amid),
                         wear=0.30,
                     )
                 )
+
+            # Lean a pair of apricot velvet pillows into each outer arm.
+            for side in (-1, 1):
+                for radius, deg, width, colour in (
+                    (15.98, 6.95, 0.46, 0xC84B50),
+                    (15.84, 5.57, 0.35, 0xF1BA61),
+                ):
+                    angle = math.radians(side * deg)
+                    pillow = kit.casting(
+                        rect(width, 0.34, 0.095), 0.138, draft=7, fillet=0.052,
+                        at=(radius * math.sin(angle), ARC_CY - radius * math.cos(angle), 0.548),
+                        turn=(34, side * 9, side * 23), finish="linen", wear=0.06,
+                    )
+                    _dye(pillow, colour)
 
             # --- 4 Cast brass & walnut armrest dividers at bay boundaries ---
             for deg in (-8.25, -2.75, 2.75, 8.25):
@@ -2566,6 +2626,13 @@ def _build_viewing_settee(kit):
                         wear=0.48,
                     )
                 )
+                # Paired low floral bowls nested behind the untouched glasses.
+                with kit.placed(at=(16.26 * math.sin(math.radians((a0+a1)/2)),
+                                    ARC_CY - 16.26 * math.cos(math.radians((a0+a1)/2)), 0.535)):
+                    brass_bag.append(kit.lathe([(0, 0), (0.13, 0), (0.184, 0.108), (0, 0.108)],
+                                               sides=10, r=0, finish="brass"))
+                    _moss_cushion(kit, 0, 0, 0.092, 0.18, 0.18, 0.08)
+                    _posy(kit, (0, 0, 0.143), 0.117, side_sign * 42)
                 # Brass coaster & untouched glass champagne coupe glass on each end-table ledge!
                 deg_g = (a0 + a1) / 2.0
                 rad_g = math.radians(deg_g)
@@ -2575,8 +2642,8 @@ def _build_viewing_settee(kit):
                 brass_bag.append(
                     kit.lathe(
                         [(0.0, 0.0), (0.056, 0.0), (0.056, 0.009), (0.0, 0.009)],
-                        sides=14,
-                        r=0.0015,
+                        sides=10,
+                        r=0.0,
                         finish="brass",
                         at=(gx, gy, 0.538),
                         wear=0.25,
@@ -2588,4 +2655,6 @@ def _build_viewing_settee(kit):
     _shade_walnut(walnut_bag)
     _shade_linen(linen_bag, hem_z=0.36, top_z=0.82, grime_skirt=False)
     _shade_brass(brass_bag)
+    for i, cushion in enumerate(linen_bag):
+        _dye(cushion, 0xE29A47 if i % 3 else 0x198B7A)
     _assert_footprint("SOLID_SETTEE", all_pieces, SOLID_SETTEE, margin=0.025, max_z=0.88)

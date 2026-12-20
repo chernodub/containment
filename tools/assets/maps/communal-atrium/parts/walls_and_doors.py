@@ -18,8 +18,7 @@ Groups exported with exact pivots:
   - `ai-eye`     : glowing amber optic lens at `(17.55, -4.05, 2.86)` aimed at `(CX, CY, 1.0)`
 
 Every mesh is closed manifold (0 non-manifold edges, 0 inverted faces), socketed >= 1 cm
-(deck bases down to Z = -0.04 m), and preserves 100% walkable clearance inside `BOUNDARY`
-below Z = 2.75 m.
+(deck bases down to Z = -0.04 m), with low foreground parapets and planted reveals at the room boundary.
 """
 
 import math
@@ -49,6 +48,7 @@ from shared import (  # noqa: E402
     box,
     box_xy,
     darken,
+    folded_leaf,
     is_tall_edge,
     on_wall,
 )
@@ -108,11 +108,11 @@ def path_bar(kit, section, path, finish, bend=0.0, cut=None, wear=0, **more):
     return kit.sweep(outline(section, 0), path, bend=bend, chamfer=0, finish=finish, cut=cut, wear=wear, **more)
 
 
-def slab(kit, points, low, high, finish, at=(0, 0), cut=None, wear=0):
+def slab(kit, points, low, high, finish, at=(0, 0), cut=None, wear=0, **more):
     """Flat sharp-edged horizontal slab from Z = `low` to `high`."""
     return kit.sweep(
         outline(points, 0), [(*at, low), (*at, high)],
-        chamfer=0, up=(0, 1, 0), finish=finish, cut=cut, wear=wear,
+        chamfer=0, up=(0, 1, 0), finish=finish, cut=cut, wear=wear, **more,
     )
 
 
@@ -414,8 +414,8 @@ def _wall_planter_niche(kit, x0, x1, seed_id=0):
             [(0.0, 1.00), (moss_r, 1.00), (moss_r * 0.88, 1.09), (moss_r * 0.45, 1.14), (0.0, 1.16)],
             sides=8, r=0, finish="moss", at=(fx, fy, 0.0), wear=0,
         )
-        # 8 varied-height arching conservatory fern fronds fanning along the niche (`local Y >= 0.032`).
-        fan_angles = (-28, 2, 26, 52, 128, 154, 178, 208)
+        # Four varied-height arching conservatory fern fronds fanning along the niche (`local Y >= 0.032`).
+        fan_angles = (-28, 26, 128, 178)
         for fi, base_ang in enumerate(fan_angles):
             ang = base_ang + rng.uniform(-9.0, 9.0)
             rad = math.radians(ang)
@@ -432,7 +432,17 @@ def _wall_planter_niche(kit, x0, x1, seed_id=0):
                     _fern_frond(kit, flen, fwid, farch, fdroop, curl=rng.uniform(-0.07, 0.07), roll_deg=rng.uniform(-14, 14))
                 )
 
-    fern_tip = surface.linear(0x78B460)
+    # The vines run out of the lit upper hydroponic gutter and into a lower fern bed.
+    path_bar(kit, box_xy(-.14,.11,2.14,2.32), [(x0-.03,0,0),(x1+.03,0,0)], "brass")
+    path_bar(kit, box_xy(-.165,-.095,2.16,2.235), [(x0,0,0),(x1,0,0)], "cove", group="dusk-cove")
+    for j in range(n_clumps+2):
+        sx = x0+.19+(span-.38)*j/(n_clumps+1)
+        _creeper(kit,sx,-.122,2.23,rng,rng.randint(3,8))
+        for k in range(5):
+            tip = (sx+rng.uniform(-.30,.30),rng.uniform(-.25,-.11),rng.uniform(1.10,1.67))
+            folded_leaf(kit,(sx,.08,1.03),tip,rng.uniform(.07,.14),.12,
+                        rng.choice((0x399C45,0x9CC636,0x409F75,0xE5C244)))
+    fern_tip = surface.linear(0x99D84D)
     fern_mid = surface.linear(0x40723F)
     fern_base = surface.linear(0x1D3B27)
     for fp in fronds:
@@ -448,6 +458,11 @@ def _wall_planter_niche(kit, x0, x1, seed_id=0):
                 ),
             )
         )
+
+
+def _under_glass(c):
+    height = surface._step(.35,2.15,c.p[:,2])
+    c.color *= 1 + np.outer(height,[2.45,1.18,.32])
 
 
 def _tall_edge_wall(kit, idx):
@@ -470,6 +485,13 @@ def _tall_edge_wall(kit, idx):
                 path_bar(kit, box_xy(0.02, 0.065, 1.20, 2.94), [(sx0, 0, 0), (sx1, 0, 0)], "wall", wear=0.22, cut=1.2)
                 # Dark pocket ceiling & outer vertical pocket stop cap so pocket is a closed real slot.
                 path_bar(kit, box_xy(0.04, 0.26, 2.90, 2.98), [(sx0, 0, 0), (sx1, 0, 0)], "dark", wear=0.2)
+                center = (sx0 + sx1)/2
+                _hanging_garden(kit, center-0.63, center+0.63, 30+int(sx0), high=True)
+                for dx in (-0.48, 0.48):
+                    x = center + dx
+                    path_bar(kit, box_xy(0, 0.05, 0.32, 3.12), [(x-0.04,0,0),(x+0.04,0,0)], "brass")
+                path_bar(kit, box_xy(0.004, 0.04, 1.53, 2.67),
+                         [(center-0.085,0,0),(center+0.085,0,0)], "cove", group="dusk-cove")
             # Outer pocket end caps at x = 0 and x = L.
             path_bar(kit, box_xy(0.04, 0.26, DECK_SOCKET, 2.94), [(0.0, 0, 0), (0.18, 0, 0)], "curb", wear=0.2)
             path_bar(kit, box_xy(0.04, 0.26, DECK_SOCKET, 2.94), [(L - 0.18, 0, 0), (L, 0, 0)], "curb", wear=0.2)
@@ -507,7 +529,11 @@ def _tall_edge_wall(kit, idx):
                 path_bar(kit, box_xy(0.10, WALL_THICK, DECK_SOCKET, 2.40), [(sx0, 0, 0), (sx1, 0, 0)], "curb", wear=0.15)
                 _wall_base_and_dado(kit, sx0, sx1, z_top=1.16)
                 _wall_mid_bulkhead(kit, sx0, sx1, z_lo=1.20, z_hi=2.40)
-            _wall_planter_niche(kit, p0, p1, seed_id=idx)
+            with kit.collect() as pocket:
+                _wall_planter_niche(kit, p0, p1, seed_id=idx)
+            for piece in pocket:
+                if piece.finish in ("foliage", "moss", "travertine"):
+                    piece.effects.append(_under_glass)
             _wall_upper_frieze(kit, 0.0, L, has_cove=(idx in COVE_EDGES))
             _wall_cornice(kit, 0.0, L)
             return
@@ -528,13 +554,13 @@ def _cutaway_wall_segment(kit, x0, x1):
     # Stepped curb base plinth (`Z = -0.04..0.24 m`).
     plinth = path_bar(
         kit, box_xy(0.00, CUT_THICK, DECK_SOCKET, 0.24),
-        [(x0, 0, 0), (x1, 0, 0)], "curb", wear=0.35, cut=1.5,
+        [(x0, 0, 0), (x1, 0, 0)], "curb", wear=0.35, cut=2.8,
     )
     surface.grime(plinth, from_floor=0.22, under=0.20, amount=0.35)
     # Recessed architectural wall body (`Z = 0.22..0.97 m`).
     body = path_bar(
         kit, box_xy(0.02, CUT_THICK - 0.02, 0.22, 0.97),
-        [(x0, 0, 0), (x1, 0, 0)], "wall", wear=0.25, cut=1.5,
+        [(x0, 0, 0), (x1, 0, 0)], "wall", wear=0.25, cut=2.6,
     )
     surface.grime(body, from_floor=0.35, under=0.18, amount=0.22)
     # Outer structural hull skirt lip on exterior face (`local Y = 0.36..0.44`).
@@ -548,9 +574,60 @@ def _cutaway_wall_segment(kit, x0, x1):
         (0.025, CUT_H),
         (0.00, 1.035),
     ]
-    path_bar(kit, cap_sec, [(x0, 0, 0), (x1, 0, 0)], "travertine", wear=0.45, cut=1.5)
+    path_bar(kit, cap_sec, [(x0, 0, 0), (x1, 0, 0)], "travertine", wear=0.45, cut=2.8)
     # Recessed brushed `brass` inlay strip along the cutaway cap centerline (`Z = 1.045..1.062 m`).
     path_bar(kit, box_xy(0.16, 0.28, 1.045, 1.062), [(x0, 0, 0), (x1, 0, 0)], "brass", wear=0.85)
+
+
+def _hanging_garden(kit, left, right, seed, *, high=False):
+    """Folded, pointed leaves cascade from a recessed brass-edged irrigation box."""
+    rng = kit.random(f"cascade-{seed}")
+    sign, y, z = (-1, .035, 3.32) if high else (1, .33, .965)
+    def rail(d0, d1, bottom, top, finish, **options):
+        lo, hi = sorted((y + sign*d0, y + sign*d1))
+        return path_bar(kit, box_xy(lo, hi, z+bottom, z+top),
+                        [(left, 0, 0), (right, 0, 0)], finish, **options)
+
+    rail(-0.06, 0.22, -0.24, 0.02, "soil")
+    rail(0.18, 0.25, -0.25, -0.16, "brass")
+    rail(0.215, 0.254, -0.17, -0.115, "cove", group="dusk-cove")
+    count = max(2, round((right-left) / (0.36 if seed == 19 else 0.48)))
+    palette = (0x297363, 0x659849, 0xA7BE56, 0x428951, 0x226051, 0xDB9342)
+    for i in range(count):
+        x = left + (i + rng.uniform(0.33, 0.67)) * (right-left)/count
+        depth = rng.uniform(0.36, 0.82)
+        for j in range(7 if seed == 19 else 5):
+            side = (-1 if j % 2 else 1)
+            reach = rng.uniform(0.24, 0.43) if j < 4 else rng.uniform(0.06, 0.23)
+            drop = depth * (0.03 + 0.12*j)
+            root = np.array((x, y + sign*0.13, z-0.015))
+            delta = np.array((side*reach, sign*rng.uniform(0.32, 0.61), -drop))
+            if high:
+                delta[1] = max(delta[1], -0.38)
+                delta[2] = max(delta[2], -0.51)
+            tone = rng.choice(palette[:5]) if rng.random()>.06 else palette[-1]
+            folded_leaf(kit,root,root+delta,rng.uniform(.086,.155),.075,tone)
+        if high:
+            _creeper(kit, x, -.19, z, rng, 6 if i%2 else 4)
+        elif i%3 != 1:
+            # Foliage drapes over the hull side, clear of the playable border.
+            _creeper(kit, x, .57, z, rng, 4, side=1)
+
+
+def _creeper(kit, x, y, z, rng, segments, side=-1):
+    """Paired pendulous shoots and occasional copper-coloured new growth."""
+    path = [(x,y,z)]
+    for j in range(segments):
+        path.append((x + .095*math.sin(1.3*j), y+side*(.045+.009*j), z-(j+1)*.178))
+    kit.sweep(round_bar(.018,n=3),path,finish="moss",chamfer=0,wear=0)
+    for i,base in enumerate(path[1:]):
+        for d in (-1,1):
+            reach = rng.uniform(.14,.31)*(1-.32*i/segments)
+            tip = np.array(base)+[d*reach,side*rng.uniform(.055,.108),rng.uniform(-.24,-.05)]
+            tone = rng.choice((0x208967,0x219A52,0x66BF35,0x278E4B,0x79B831))
+            if i==0 and rng.random()<.3:
+                tone = 0xFFA638
+            folded_leaf(kit,base,tip,reach*.41,.044,tone)
 
 
 def _cutaway_edge_wall(kit, idx):
@@ -575,6 +652,17 @@ def _cutaway_edge_wall(kit, idx):
             return
 
         _cutaway_wall_segment(kit, 0.0, L)
+        if idx == 12:
+            rng = kit.random("tea-loggia")
+            path_bar(kit, box_xy(-.07,.075,.68,.85), [(2.78,0,0),(L-.27,0,0)], "brass")
+            path_bar(kit, box_xy(-.095,-.046,.69,.76), [(2.81,0,0),(L-.30,0,0)], "cove", group="dusk-cove")
+            for x in np.linspace(2.94,L-.41,20):
+                for _ in range(6):
+                    folded_leaf(kit,(x,-.04,.82),
+                                (x+rng.uniform(-.31,.31),rng.uniform(-.36,-.12),rng.uniform(.36,.88)),
+                                .12,.133,rng.choice((0x6CBE37,0xC5BA50,0x17865F,0x2BAD54)))
+        if idx in (12, 18, 19, 20, 22):
+            _hanging_garden(kit, 0.43, L-0.43, idx)
 
 
 def rotunda_pilasters(kit):
@@ -621,20 +709,20 @@ def rotunda_pilasters(kit):
             px, py = vx + bx * d_out, vy + by * d_out
 
             # Stepped octagonal `curb` base plinth (`Z = -0.04..0.34 m`).
-            p_base = kit.sweep(oct_base, [(px, py, DECK_SOCKET), (px, py, 0.34)], chamfer=0.015, up=(1, 0, 0), finish="curb", wear=0.45)
+            p_base = kit.sweep(oct_base, [(px, py, DECK_SOCKET), (px, py, 0.34)], chamfer=0, up=(1, 0, 0), finish="curb", wear=0.45)
             surface.grime(p_base, from_floor=0.28, under=0.2, amount=0.35)
 
             # Fluted 16-sided `curb` conservatory shaft (`Z = 0.30..3.38 m`).
             kit.sweep(fluted_prof, [(px, py, 0.30), (px, py, 3.38)], chamfer=0, up=(1, 0, 0), finish="curb", wear=0.38)
 
-            # Machined `brass` conservatory collar rings (`Z = 0.34, 1.18, 2.40, 3.34 m`).
+            # Machined `brass` conservatory collar rings (`Z = 1.18, 2.40 m`).
             collar_r = 0.198 if not is_reflex else 0.192
-            for cz, ch, cr in ((0.33, 0.055, collar_r + 0.005), (1.16, 0.062, collar_r), (2.39, 0.058, collar_r), (3.34, 0.072, collar_r + 0.010)):
-                kit.lathe([(0, 0), (cr, 0), (cr, ch), (0, ch)], sides=12, r=0,
+            for cz, ch, cr in ((1.16, 0.062, collar_r), (2.39, 0.058, collar_r)):
+                kit.lathe([(0, 0), (cr, 0), (cr, ch), (0, ch)], sides=8, r=0,
                           finish="brass", at=(px, py, cz), wear=0.88)
 
             # Pilaster capital abacus (`Z = 3.38..3.64 m`).
-            kit.sweep(oct_base, [(px, py, 3.38), (px, py, 3.64)], chamfer=0.015, up=(1, 0, 0), finish="curb", wear=0.48)
+            kit.sweep(oct_base, [(px, py, 3.38), (px, py, 3.64)], chamfer=0, up=(1, 0, 0), finish="curb", wear=0.48)
 
             # Inward-curving upper conservatory haunch bracket (`Z = 2.85..3.64 m`),
             # projecting <= 0.15 m inward strictly above Z = 2.75 m so walkable clearance below is untouched!
@@ -648,7 +736,7 @@ def rotunda_pilasters(kit):
                     (-0.15, 3.64),
                     (d_out + 0.12, 3.64),
                 ]
-                silhouette(kit, haunch_pts, 0.0, 0.22, "curb", edge=0.016, wear=0.52)
+                silhouette(kit, haunch_pts, 0.0, 0.22, "curb", edge=0, wear=0.52)
                 # Curved brushed `brass` soffit rib tracing the underside of the haunch bracket!
                 strap_pts = [
                     (0.00, 2.86),
@@ -660,21 +748,21 @@ def rotunda_pilasters(kit):
                     (-0.02, 3.06),
                     (0.04, 2.88),
                 ]
-                silhouette(kit, strap_pts, 0.0, 0.085, "brass", edge=0.006, wear=0.88)
+                silhouette(kit, strap_pts, 0.0, 0.085, "brass", edge=0, wear=0.88)
         else:
             # Cutaway parapet corner cap pier (`Z = -0.04..1.07 m`, strictly outside BOUNDARY).
             d_out = min(0.32, 0.21 / cos_half)
             px, py = vx + bx * d_out, vy + by * d_out
             kit.plate(
-                rect(0.42, 0.42, 0.02), CUT_H - 0.08 - DECK_SOCKET, edge=0.01,
+                rect(0.42, 0.42, 0), CUT_H - 0.08 - DECK_SOCKET, edge=0,
                 finish="curb", at=(px, py, DECK_SOCKET), turn=bis_deg, wear=0.35,
             )
             kit.plate(
-                rect(0.45, 0.45, 0.025), 0.105, edge=0.012,
+                rect(0.45, 0.45, 0), 0.105, edge=0,
                 finish="travertine", at=(px, py, 0.96), turn=bis_deg, wear=0.48,
             )
             kit.plate(
-                rect(0.16, 0.16, 0.015), 0.022, edge=0.004,
+                rect(0.16, 0.16, 0), 0.022, edge=0,
                 finish="brass", at=(px, py, 1.052), turn=bis_deg, wear=0.88,
             )
 
@@ -856,7 +944,7 @@ def _airlock_lintel_and_lamps(kit, half):
                 (0.0, -0.02), (0.058, -0.02), (0.072, 0.024), (0.128, 0.068),
                 (0.140, 0.112), (0.120, 0.114), (0.110, 0.074), (0.068, 0.036), (0.0, 0.032),
             ]
-            kit.lathe([(*p, 0) for p in cowl], sides=18, finish="dark", wear=0.45)
+            kit.lathe([(*p, 0) for p in cowl], sides=10, finish="dark", wear=0.45)
 
             bezel = [
                 (0.110, 0.094), (0.144, 0.094), (0.144, 0.120), (0.128, 0.134),
@@ -926,6 +1014,16 @@ def _airlock_sliding_leaf(kit, half, group):
     )
     surface.grime(leaf, from_floor=0.36, under=0.20, amount=0.30)
 
+    # Paired sunburst marquetry inside the moving panels, clear of the pocket skins.
+    surface.tint(leaf, 0x164945, lambda p: np.full(len(p), 0.89))
+    for angle in (-58, -29, 0, 29, 58):
+        t = math.radians(angle)
+        x, h = -0.74 + 0.47*math.sin(t), 1.78 + 0.79*math.cos(t)
+        kit.plate(outline([(-0.74+.12*math.sin(t), 1.76+.12*math.cos(t)), (x+.046, h-.05), (x, h), (x-.046, h-.05)], 0),
+                  0.028, edge=0, finish="brass", at=(0, 0.122, 0), **more)
+
+    kit.plate(circle(.127,n=12),.040,edge=.008,at=(-.74,.125,1.80),
+              finish="brass",**more)
     # Recessed rubber grip pocket + vertical brushed `brass` grab handle bar.
     kit.plate(
         rect(0.135, 0.40, 0.038, -0.32, 1.14), 0.024, edge=0,
@@ -1011,7 +1109,9 @@ def _airlock_corridor_vestibule(kit, half):
     top_z = 3.10
     with kit.collect() as made:
         # Dark corridor floor slab (`hull`) + 6 transverse `steel` security tread ribs.
-        path_bar(kit, box_xy(near, far, -0.04, 0.01), [(-w_half, 0, 0), (w_half, 0, 0)], "hull", cut=0.5)
+        floor = path_bar(kit, box_xy(near, far, -0.04, 0.01), [(-w_half, 0, 0), (w_half, 0, 0)], "hull", cut=0.5)
+        surface.tint(floor, 0xE89651, lambda p: 0.55*np.exp(-((np.abs(p[:,0]-CX)-1.22)/0.58)**2)
+                     * (0.65+0.35*np.cos((p[:,1]-EXIT_DOOR[1]-0.70)*math.tau/0.82)))
         for i in range(6):
             y = near + 0.28 + i * 0.40
             kit.sweep(
@@ -1035,17 +1135,26 @@ def _airlock_corridor_vestibule(kit, half):
                 ]
                 kit.plate(outline(rib_pts, 0), 0.15, edge=0.01, finish="curb", at=(0, ry + 0.15, 0), turn=FLAT, wear=0.35)
 
-        # Ceiling bulkhead slab & overhead transverse security rib beams.
-        path_bar(kit, box_xy(near - 0.02, far + 0.04, top_z - 0.16, top_z), [(-w_half, 0, 0), (w_half, 0, 0)], "hull", cut=0.6)
-        for ry in (0.56, 1.16, 1.76, 2.36):
-            path_bar(kit, box_xy(ry, ry + 0.15, top_z - 0.24, top_z - 0.10), [(-half - 0.06, 0, 0), (half + 0.06, 0, 0)], "curb", wear=0.3)
+        # Cut away the roof along the sightline. Retain the perimeter beams.
+        for side in (-1, 1):
+            x = side*1.45
+            slab(kit, box_xy(x-0.12, x+0.12, near, far), 3.06, 3.15, "brass")
 
         # Far dark checkpoint closing bulkhead (`local Y = 2.75..2.88`, world `Y = +1.25..+1.38`).
         slab(kit, box_xy(-w_half, w_half, far - 0.10, far + 0.04), -0.04, top_z, "dark", wear=0)
 
     # Fade vestibule surfaces smoothly northwards into `ABYSS` so open doors reveal a real dark passage!
     front_y = EXIT_DOOR[1] + 0.20  # -1.30
-    darken(made, lambda p: 0.36 + 0.62 * np.clip((p[:, 1] - front_y) / 2.20, 0.0, 1.0) ** 0.58, to=ABYSS)
+    darken(made, lambda p: 0.12 + 0.51 * np.clip((p[:, 1] - front_y) / 2.20, 0.0, 1.0) ** 0.58, to=ABYSS)
+    # Flush amber guides and pools of reflected light along the passage.
+    for side in (-1, 1):
+        x = side*1.26
+        for ry in (0.44, 1.26, 2.08):
+            slab(kit, box_xy(x-0.055, x+0.055, ry, ry+0.52), -0.02, 0.028, "cove", group="dusk-cove")
+            path_bar(kit, box_xy(ry, ry+0.065, 0.18, 2.62),
+                     sorted([(side*1.32,0,0), (side*1.49,0,0)]), "cove", group="dusk-cove")
+    path_bar(kit, box_xy(2.69, 2.8, 1.85, 2.15), [(-1.38,0,0), (1.38,0,0)], "cove", group="dusk-cove")
+
 
 
 # ------------------------------------------------------------------ 3. Closed West Arrival Portal
@@ -1170,9 +1279,9 @@ def _hatch_greywater_main(kit):
         back_y = 1.48
         with kit.collect() as throat:
             for sx in (x0 + 0.06, x1 - 0.06):
-                slab(kit, box_xy(sx - 0.08, sx + 0.08, 0.34, back_y), DECK_SOCKET, top_z + 0.06, "hull", cut=0.5)
-            slab(kit, box_xy(x0 - 0.02, x1 + 0.02, 0.34, back_y), top_z - 0.04, top_z + 0.08, "hull", cut=0.5)
-            slab(kit, box_xy(x0 - 0.02, x1 + 0.02, 0.34, back_y), DECK_SOCKET, 0.05, "dark", cut=0.5)
+                slab(kit, box_xy(sx - 0.08, sx + 0.08, 0.34, back_y), DECK_SOCKET, top_z + 0.06, "hull", cut=1.2)
+            slab(kit, box_xy(x0 - 0.02, x1 + 0.02, 0.34, back_y), top_z - 0.04, top_z + 0.08, "hull", cut=1.2)
+            slab(kit, box_xy(x0 - 0.02, x1 + 0.02, 0.34, back_y), DECK_SOCKET, 0.05, "dark", cut=1.2)
             slab(kit, box_xy(x0 - 0.04, x1 + 0.04, back_y - 0.10, back_y + 0.04), DECK_SOCKET, top_z + 0.08, "hull")
         # Fade throat steeply into `ABYSS` moving northward (+Y world, since E02 runs +X with outward +Y = world +Y!).
         y_wall = a[1]  # -8.00
@@ -1239,9 +1348,9 @@ def _hatch_misting_return(kit):
         back_y = 1.48
         with kit.collect() as throat:
             for sx in (x0 + 0.06, x1 - 0.06):
-                slab(kit, box_xy(sx - 0.08, sx + 0.08, 0.34, back_y), DECK_SOCKET, top_z + 0.04, "hull", cut=0.5)
-            slab(kit, box_xy(x0 - 0.02, x1 + 0.02, 0.34, back_y), top_z - 0.05, top_z + 0.06, "hull", cut=0.5)
-            slab(kit, box_xy(x0 - 0.02, x1 + 0.02, 0.34, back_y), DECK_SOCKET, 0.05, "dark", cut=0.5)
+                slab(kit, box_xy(sx - 0.08, sx + 0.08, 0.34, back_y), DECK_SOCKET, top_z + 0.04, "hull", cut=1.2)
+            slab(kit, box_xy(x0 - 0.02, x1 + 0.02, 0.34, back_y), top_z - 0.05, top_z + 0.06, "hull", cut=1.2)
+            slab(kit, box_xy(x0 - 0.02, x1 + 0.02, 0.34, back_y), DECK_SOCKET, 0.05, "dark", cut=1.2)
             slab(kit, box_xy(x0 - 0.04, x1 + 0.04, back_y - 0.10, back_y + 0.04), DECK_SOCKET, top_z + 0.06, "hull")
             # Internal dark return plenum turning vanes.
             for vy in (0.72, 1.04):
@@ -1309,9 +1418,9 @@ def _hatch_root_drain_sump(kit):
         back_y = 1.38
         with kit.collect() as culvert:
             for sx in (x0 + 0.06, x1 - 0.06):
-                slab(kit, box_xy(sx - 0.08, sx + 0.08, 0.02, back_y), sump_bot, cut_top - 0.06, "hull", cut=0.6)
-            slab(kit, box_xy(x0 - 0.04, x1 + 0.04, back_y - 0.12, back_y + 0.04), sump_bot, cut_top - 0.06, "hull", cut=0.6)
-            slab(kit, box_xy(x0 - 0.02, x1 + 0.02, 0.02, back_y), sump_bot, sump_bot + 0.12, "dark", cut=0.5)
+                slab(kit, box_xy(sx - 0.08, sx + 0.08, 0.02, back_y), sump_bot, cut_top - 0.06, "hull", cut=1.2)
+            slab(kit, box_xy(x0 - 0.04, x1 + 0.04, back_y - 0.12, back_y + 0.04), sump_bot, cut_top - 0.06, "hull", cut=1.2)
+            slab(kit, box_xy(x0 - 0.02, x1 + 0.02, 0.02, back_y), sump_bot, sump_bot + 0.12, "dark", cut=1.2)
             # Open-top cutaway curb collar rim around the sump well (`Z = 0.95..1.04 m`, leaving center open!).
             slab(kit, box_xy(x0 - 0.04, x0 + 0.18, 0.36, back_y + 0.04), 0.95, cut_top, "curb", wear=0.45)
             slab(kit, box_xy(x1 - 0.18, x1 + 0.04, 0.36, back_y + 0.04), 0.95, cut_top, "curb", wear=0.45)
@@ -1381,9 +1490,9 @@ def _hatch_pantry_shutter(kit):
         back_y = 1.35
         with kit.collect() as shaft:
             for sx in (x0 + 0.06, x1 - 0.06):
-                slab(kit, box_xy(sx - 0.08, sx + 0.08, 0.02, back_y), shaft_bot, cut_top - 0.06, "hull", cut=0.6)
-            slab(kit, box_xy(x0 - 0.04, x1 + 0.04, back_y - 0.12, back_y + 0.04), shaft_bot, cut_top - 0.06, "hull", cut=0.6)
-            slab(kit, box_xy(x0 - 0.02, x1 + 0.02, 0.02, back_y), shaft_bot, shaft_bot + 0.12, "dark", cut=0.5)
+                slab(kit, box_xy(sx - 0.08, sx + 0.08, 0.02, back_y), shaft_bot, cut_top - 0.06, "hull", cut=1.2)
+            slab(kit, box_xy(x0 - 0.04, x1 + 0.04, back_y - 0.12, back_y + 0.04), shaft_bot, cut_top - 0.06, "hull", cut=1.2)
+            slab(kit, box_xy(x0 - 0.02, x1 + 0.02, 0.02, back_y), shaft_bot, shaft_bot + 0.12, "dark", cut=1.2)
             # Open-top cutaway curb rim collar (`Z = 0.95..1.04 m`).
             slab(kit, box_xy(x0 - 0.04, x0 + 0.18, 0.32, back_y + 0.04), 0.95, cut_top, "curb", wear=0.45)
             slab(kit, box_xy(x1 - 0.18, x1 + 0.04, 0.32, back_y + 0.04), 0.95, cut_top, "curb", wear=0.45)
@@ -1522,7 +1631,7 @@ def ai_eye(kit):
             (0.056, 0.084), (0.092, 0.084), (0.092, 0.136),
             (0.072, 0.148), (0.058, 0.148), (0.054, 0.125),
         ]
-        kit.lathe([(*p, 0) for p in bezel], sides=18, finish="dark", wear=0.52)
+        kit.lathe([(*p, 0) for p in bezel], sides=10, finish="dark", wear=0.52)
         # Protective upper glare visor hood (`local +Y` is UP!).
         hood_outer = [(-0.092, 0.01), (-0.080, 0.080), (-0.032, 0.106), (0.032, 0.106), (0.080, 0.080), (0.092, 0.01)]
         hood_poly = list(hood_outer) + [(x * 0.82, y * 0.82) for x, y in reversed(hood_outer)]
@@ -1533,7 +1642,7 @@ def ai_eye(kit):
             (0.0, 0.092), (0.054, 0.098), (0.058, 0.132),
             (0.048, 0.154), (0.024, 0.166), (0.0, 0.170),
         ]
-        kit.lathe(eye_lens, sides=18, r=0, finish="amber", group="ai-eye", wear=0)
+        kit.lathe(eye_lens, sides=10, r=0, finish="amber", group="ai-eye", wear=0)
 
 
 # ------------------------------------------------------------------ 6. Curved Exterior Conservatory Ribs & Ship Pressure-Hull
@@ -1592,7 +1701,6 @@ def exterior_hull(kit):
       - 2 concentric exterior dark `hull` circumferential stringer decks (`Z = -0.55 m` and `Z = -0.18 m`)
         with clean mitered convex corner wedges (zero overlapping square corners!)
       - Stepped outer roof-cap hull apron behind the tall northern conservatory wall
-      - Insulated exterior `brass`/`steel` greywater ring-main pipes hugging the outer hull bay
       - Smooth fade toward `ABYSS` past `2.4 m` outside `BOUNDARY` via `shared.darken`.
     """
     with kit.collect() as made:
@@ -1639,24 +1747,7 @@ def exterior_hull(kit):
                         (r_in, 3.45),
                         (r_foot, 0.00),
                     ]
-                    silhouette(kit, rib_prof, 0.0, 0.26, "hull", edge=0.012, wear=0.25)
-                    spine_prof = [
-                        (r_in + 0.02, 3.75),
-                        (r_in + 0.48, 3.72),
-                        (r_in + 1.00, 3.08),
-                        (r_in + 1.54, 2.08),
-                        (r_in + 2.04, 1.08),
-                        (r_in + 2.54, 0.28),
-                        (r_out + 0.04, -0.32),
-                        (r_out + 0.04, -0.52),
-                        (r_in + 2.40, 0.14),
-                        (r_in + 1.86, 0.96),
-                        (r_in + 1.36, 1.94),
-                        (r_in + 0.84, 2.94),
-                        (r_in + 0.36, 3.54),
-                        (r_in + 0.02, 3.58),
-                    ]
-                    silhouette(kit, spine_prof, 0.0, 0.14, "curb", edge=0.006, wear=0.35)
+                    silhouette(kit, rib_prof, 0.0, 0.26, "hull", edge=0, wear=0.25)
                 else:
                     # Cutaway foreground ship pressure-hull rib frame (`Z = -1.10..1.02 m`), stepping down smoothly!
                     rib_prof = [
@@ -1671,22 +1762,7 @@ def exterior_hull(kit):
                         (r_in, 0.92),
                         (r_foot, 0.00),
                     ]
-                    silhouette(kit, rib_prof, 0.0, 0.24, "hull", edge=0.010, wear=0.25)
-                    cap_prof = [
-                        (r_in + 0.02, 1.02),
-                        (r_in + 0.72, 0.90),
-                        (r_in + 1.10, 0.18),
-                        (r_in + 1.86, 0.00),
-                        (r_in + 2.16, -0.52),
-                        (r_out + 0.02, -0.58),
-                        (r_out + 0.02, -0.72),
-                        (r_in + 2.06, -0.66),
-                        (r_in + 1.74, -0.12),
-                        (r_in + 0.98, 0.06),
-                        (r_in + 0.60, 0.78),
-                        (r_in + 0.02, 0.88),
-                    ]
-                    silhouette(kit, cap_prof, 0.0, 0.13, "curb", edge=0.005, wear=0.38)
+                    silhouette(kit, rib_prof, 0.0, 0.24, "hull", edge=0, wear=0.25)
 
         # -------------------------------------------------- 2. Two Concentric Exterior Dark `hull` Stringer Decks
         # & Tall-Arc Conservatory Roof-Cap Apron, using clean mitered outer rings (zero awkward corner squares!).
@@ -1712,19 +1788,19 @@ def exterior_hull(kit):
 
                 # Inner circumferential stringer deck (`Z = -0.34..-0.18 m`, `local Y = 0.44..1.88 m`).
                 for s0, s1 in inner_spans:
-                    path_bar(kit, box_xy(0.44, 1.88, -0.34, -0.18), [(s0, 0, 0), (s1, 0, 0)], "hull", cut=2.8)
+                    path_bar(kit, box_xy(0.44, 1.88, -0.34, -0.18), [(s0, 0, 0), (s1, 0, 0)], "hull")
                     path_bar(kit, box_xy(1.64, 1.88, -0.20, -0.05), [(s0, 0, 0), (s1, 0, 0)], "curb", wear=0.25)
 
                 # Outer lower circumferential stringer deck (`Z = -0.74..-0.55 m`, `local Y = 1.72..3.42 m`).
                 for s0, s1 in outer_spans:
-                    path_bar(kit, box_xy(1.72, 3.42, -0.74, -0.55), [(s0, 0, 0), (s1, 0, 0)], "hull", cut=3.0)
+                    path_bar(kit, box_xy(1.72, 3.42, -0.74, -0.55), [(s0, 0, 0), (s1, 0, 0)], "hull")
                     path_bar(kit, box_xy(3.18, 3.42, -0.58, -0.42), [(s0, 0, 0), (s1, 0, 0)], "curb", wear=0.2)
 
                 # Tall northern wall outer roof-cap hull apron (`Z = 3.22..3.46 m`, `local Y = 0.46..1.52 m`).
                 if tall:
                     roof_spans = ((0.0, 1.65), (5.10, L)) if i == 6 else ((0.0, L),)
                     for s0, s1 in roof_spans:
-                        path_bar(kit, box_xy(0.46, 1.52, 3.22, 3.46), [(s0, 0, 0), (s1, 0, 0)], "hull", cut=2.8)
+                        path_bar(kit, box_xy(0.46, 1.52, 3.22, 3.46), [(s0, 0, 0), (s1, 0, 0)], "hull")
                         path_bar(kit, box_xy(1.34, 1.52, 3.42, 3.55), [(s0, 0, 0), (s1, 0, 0)], "curb", wear=0.3)
 
         # Clean pie-wedge corner fills ONLY at convex vertices (interior angle < 180 deg) so outer stringer rings
@@ -1764,56 +1840,6 @@ def exterior_hull(kit):
                 p2 = (vx + n1[0] * 1.52, vy + n1[1] * 1.52)
                 p3 = (vx + n1[0] * 0.46, vy + n1[1] * 0.46)
                 slab(kit, [p0, p1, pm, p2, p3], 3.22, 3.46, "hull", wear=0)
-
-        # -------------------------------------------------- 3. Insulated Exterior `brass`/`steel` Greywater Ring-Main Pipes
-        # Strictly inset from reflex corners (skipping short alcove cheek edges < 3.0 m) so zero clamps poke inside walls!
-        for i in range(n):
-            a, b, L, _, _ = _edge_geom(i)
-            tall = is_tall_edge(i)
-            if L < 3.0:
-                continue
-            with on_wall(kit, a, b):
-                if i == 6:
-                    p_spans = ((0.30, 1.55), (5.20, L - 0.30))
-                elif i == 24:
-                    p_spans = ((0.25, 1.15), (5.60, L - 0.25))
-                elif i in HATCH_SPECS:
-                    spec = HATCH_SPECS[i]
-                    h0, h1 = spec["cx"] - spec["half_w"] - 0.18, spec["cx"] + spec["half_w"] + 0.18
-                    p_spans = tuple((s0, s1) for s0, s1 in ((0.30, h0), (h1, L - 0.30)) if s1 - s0 > 0.70)
-                else:
-                    p_spans = ((0.35, L - 0.35),)
-
-                pipe_defs = (
-                    [(1.10, -0.04, 0.082, "brass"), (1.42, -0.10, 0.064, "steel"), (1.12, 3.52, 0.072, "brass")]
-                    if tall else
-                    [(1.10, -0.04, 0.082, "brass"), (1.42, -0.10, 0.064, "steel")]
-                )
-                for s0, s1 in p_spans:
-                    # The lines drop into the hull at each end of a service bay.
-                    # One penetration block takes both pipes on the lower deck.
-                    for x in (s0, s1):
-                        kit.plate(rect(0.23, 0.59, 0), 0.32, edge=0,
-                                  finish="curb", at=(x, 1.26, -0.23), wear=0.36)
-                        if tall:
-                            kit.plate(rect(0.20, 0.32, 0.025), 0.25, edge=0,
-                                      finish="curb", at=(x, 1.12, 3.40), wear=0.36)
-                            collar = x + (0.12 if x == s0 else -0.12)
-                            kit.lathe([(0, -0.04), (0.105, -0.04), (0.105, 0.04), (0, 0.04)],
-                                      sides=8, r=0, finish="dark", at=(collar, 1.12, 3.52),
-                                      turn=(0, 90, 0), wear=0.42)
-                    for py, pz, pr, fin in pipe_defs:
-                        kit.sweep(
-                            round_bar(pr, n=8), [(s0, py, pz), (s1, py, pz)],
-                            chamfer=0, finish=fin, wear=0.35,
-                        )
-                        n_c = max(1, int((s1 - s0) / 2.2))
-                        for ci in range(n_c):
-                            cx_p = s0 + (s1 - s0) * (ci + 0.5) / n_c
-                            kit.plate(
-                                rect(0.08, pr * 2.4, 0), pr * 2.1, edge=0,
-                                finish="dark", at=(cx_p, py, pz - pr * 1.15), wear=0.2,
-                            )
 
     # Smooth fade toward `ABYSS` past `2.4 m` outside `BOUNDARY` so screen corners read as grounded ship hull!
     darken(

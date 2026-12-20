@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type {MapBuilder,MapLight} from './contract';
+import type {MapBuilder,MapLamp,MapLight} from './contract';
 import {lightCeiling,litByMap,type Opening} from './light';
 import {loadMapModel,shine} from './model';
 import {slidingDoor} from './door';
@@ -16,23 +16,130 @@ const U=32;
  */
 const LIGHT:MapLight={
  ambient:{sky:0x6996ae,ground:0x332332,intensity:1.25},
- key:{color:0xffbb8e,intensity:1.8,from:[-11,16,-9]},
- fill:{color:0x66afbe,intensity:1.08,from:[7,11,14]},
- rim:{color:0xff936a,intensity:.42,from:[-8,7,-10]},
+ key:{color:0xffb492,intensity:1.85,from:[-11,16,-9]},
+ fill:{color:0x6ab7bd,intensity:1.07,from:[7,11,14]},
+ rim:{color:0xff895d,intensity:.62,from:[-8,7,-10]},
  actors:.85,
  outside:0x04080c,
  washes:[
   // Central warm golden-rose sunset pool around the Great Tree & tapped basin.
-  {x:21.25,z:20.5,width:5.8,depth:5.8,soft:4.5,color:0xff8046,strength:.28},
-  // West arrival threshold, Welcome Podium & SW Banquet Table readability on High and Low.
-  {x:11.2,z:20.5,width:6.2,depth:10.6,soft:3.8,color:0xffcca2,strength:.15},
+  {x:21.25,z:20.5,width:5.8,depth:5.8,soft:4.5,color:0xff9b46,strength:.42},
+  // The two long cove windows frame the door even without the High threshold lamp.
+  {x:21.25,z:5.6,width:13.6,depth:4.7,soft:5.2,color:0xff8049,strength:.59},
  ],
 };
+
+const LAMPS:readonly MapLamp[]=[
+ // 1. Central Sunset Armillary Ring Lamp — carries the repeating sunset focal pool on High and Low.
+ {x:20.2,y:4.5,z:19.1,color:0xffb345,power:303,distance:7.1},
+ // 2. West Arrival, Welcome Podium & SW Banquet Table Lamp (kept on Low).
+ {x:11.6,y:4.6,z:20.6,color:0xffb35d,power:183,distance:7.3},
+ // 3. North Security Airlock Threshold Work-Lamps.
+ {x:21.25,y:4.4,z:3.2,color:0xff9d50,power:248,distance:7.0},
+ // 4. East Banquet Loggia & NE Catering Trolley Lamp.
+ {x:32.6,y:4.8,z:18.6,color:0xff9951,power:335,distance:7.6},
+];
 
 // Octagonal ceiling opening frames the circular rotunda and alcoves while leaving outer hull ribs in moody shadow.
 const CEILING_OPENINGS:readonly Opening[]=[
  [1.6,1.5,38.1,36.5,7.0],
 ];
+
+// Only the promenade and bridge stone share this finish. The Blender mesh carries
+// the slab joints, traffic polish, wet margins and reflected light. Cut shells
+// range from grit to thumb-sized chips, fixed in metres across triangle edges.
+function finishPaving(model:T.Group){
+ const floor=model.getObjectByName('paving');
+ if(!(floor instanceof T.Mesh))return;
+ const material=litByMap(new T.MeshStandardMaterial({
+  name:'atrium-terrazzo',vertexColors:true,roughness:.48,metalness:.12,
+ }));
+ material.userData.mapFinish=true;
+ const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+ material.onBeforeCompile=(shader,renderer)=>{
+  compile.call(material,shader,renderer);
+  shader.vertexShader='varying vec2 stone;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+   #include <project_vertex>
+   stone=(modelMatrix*vec4(transformed,1.)).xz;
+  `);
+  shader.fragmentShader=`
+   varying vec2 stone;
+   vec3 aggregate(vec2 p){
+    vec3 v=fract(p.xyx*vec3(.1031,.1030,.0973));
+    v+=dot(v,v.yzx+33.33);
+    return fract((v.xxy+v.yzz)*v.zyx);
+   }
+   float chips(vec2 p){
+    vec3 seed=aggregate(floor(p));
+    vec2 q=fract(p)-.5+(seed.xy-.5)*.51;
+    q.x+=q.y*(seed.x-.5);
+    float d=max(abs(q.x),abs(q.y)*1.3)+.36*abs(q.x+q.y);
+    float footprint=max(fwidth(p.x),fwidth(p.y));
+    return (seed.z-.49)*(1.-smoothstep(.07,.27+footprint*.42,d))*
+           (1.-smoothstep(.45,1.3,footprint));
+   }
+  `+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   vec2 cut=mat2(.8,-.6,.6,.8)*stone;
+   float chip=chips(stone*6.7)+.75*chips(cut*14.1)+.46*chips(stone*29.);
+   diffuseColor.rgb*=1.+min(0.,chip)*1.12;
+   diffuseColor.rgb+=vec3(.36,.34,.25)*max(0.,chip);
+  `);
+ };
+ material.customProgramCacheKey=()=>key+':atrium-terrazzo';
+ floor.material=material;
+}
+
+// The vertex tint falls away at the culvert walls. Ripple normals break up the
+// reflected fittings without a planar reflection pass or another depth buffer.
+function finishWater(model:T.Group,clock:T.Uniform<number>){
+ const race=model.getObjectByName('greywater');
+ if(!(race instanceof T.Mesh))return;
+ const material=litByMap(new T.MeshStandardMaterial({
+  name:'atrium-water',vertexColors:true,roughness:.31,metalness:.22,
+ }));
+ material.userData.mapFinish=true;
+ const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+ const fittings=LAMPS.map(({x,y,z})=>new T.Vector3(x,y,z));
+ const tint=LAMPS.map(({color,power})=>new T.Color(color).multiplyScalar(power/300));
+ material.onBeforeCompile=(shader,renderer)=>{
+  compile.call(material,shader,renderer);
+  shader.uniforms.raceTime=clock;
+  shader.uniforms.fitting={value:fittings};
+  shader.uniforms.lampTint={value:tint};
+  shader.vertexShader='varying vec3 racePoint;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+   #include <project_vertex>
+   racePoint=(modelMatrix*vec4(transformed,1.)).xyz;
+  `);
+  shader.fragmentShader=`
+   varying vec3 racePoint;
+   uniform vec3 fitting[4],lampTint[4];
+   uniform float raceTime;
+  `+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+   #include <emissivemap_fragment>
+   vec2 p=racePoint.xz;
+   // Slow eddies steer two short, crossing ripples. Keep their wavelengths
+   // well above a pixel at play height and still when motion is reduced.
+   vec2 bend=sin(mat2(2.5,-4.7,3.8,1.9)*p+vec2(.21,-.19)*raceTime);
+   vec2 swell=sin(mat2(5.1,2.4,-3.3,7.2)*p+1.4*bend.yx+vec2(-.29,.34)*raceTime);
+   vec2 ripple=sin(mat2(7.5,-9.6,15.2,12.7)*p+1.25*swell+1.7*bend-.48*raceTime);
+   vec2 wake=sin(mat2(-4.5,12.4,22.,6.1)*p+1.6*swell.yx-1.6*bend.yx+.57*raceTime);
+   vec2 slope=.12*swell+.07*bend+(.21+.045*bend.x)*ripple+.13*wake;
+   vec3 N=normalize(vec3(slope.x,1.,slope.y));
+   vec3 ray=reflect(normalize(racePoint-cameraPosition),N);
+   float bank=smoothstep(.018,.145,diffuseColor.g);
+   vec3 reflected=vec3(.033,.125,.14)*smoothstep(.42,.98,ray.y);
+   for(int i=0;i<4;i++){
+    vec3 L=normalize(fitting[i]-racePoint);
+    float facing=max(0.,dot(ray,L));
+    reflected+=lampTint[i]*(.19*pow(facing,10.)+1.05*pow(facing,42.));
+   }
+   totalEmissiveRadiance+=bank*reflected*(.66+.20*bend.y);
+  `);
+ };
+ material.customProgramCacheKey=()=>key+':atrium-water';
+ race.material=material;
+}
 
 /** The podium's changeable face sits above the brass bezel in the model. */
 function welcomePlaque(){
@@ -159,12 +266,15 @@ export const communalAtrium:MapBuilder=plan=>{
  root.name='map-'+plan.id;
 
  let exit:ReturnType<typeof slidingDoor>|undefined;
+ const clock=new T.Uniform(0);
  const emitters:{color:T.Color;steady:T.Color}[]=[];
 
  const ready=loadMapModel(plan.id).then(model=>{
+  finishPaving(model);
+  finishWater(model,clock);
   root.add(model);
   shine(model,'sunset-ring',5.0);
-  shine(model,'dusk-cove',2.8);
+  shine(model,'dusk-cove',3.65);
   shine(model,'exit-lamp',4.4);
   shine(model,'ai-eye',3.0);
   model.getObjectByName('sunset-ring')?.traverse(object=>{
@@ -201,18 +311,10 @@ export const communalAtrium:MapBuilder=plan=>{
   state:'ready',
   ready,
   light:LIGHT,
-  lamps:[
-   // 1. Central Sunset Armillary Ring Lamp — carries the repeating sunset focal pool on High and Low.
-   {x:20.2,y:4.5,z:19.1,color:0xff944b,power:211,distance:7.1},
-   // 2. West Arrival, Welcome Podium & SW Banquet Table Lamp (kept on Low).
-   {x:11.6,y:4.6,z:20.6,color:0xffc799,power:157,distance:7.3},
-   // 3. North Security Airlock Threshold Work-Lamps.
-   {x:21.25,y:4.4,z:3.2,color:0xffb471,power:235,distance:7.0},
-   // 4. East Banquet Loggia & NE Catering Trolley Lamp.
-   {x:32.6,y:4.8,z:18.6,color:0xffbb84,power:270,distance:7.6},
-  ],
+  lamps:LAMPS,
   update({time,dt,exitOpen,snapExit,reducedMotion,incoming}){
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
+   if(!reducedMotion)clock.value=time;
    const gain=reducedMotion?1:1+.07*Math.sin(time*.55);
    for(const {color,steady} of emitters)color.copy(steady).multiplyScalar(gain);
    if(!reducedMotion)motes.update(time);
