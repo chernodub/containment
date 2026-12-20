@@ -89,8 +89,16 @@ def build(k):
         k.plate(pit.inset(-.06), .16, holes=[pit.inset(.074)], at=(0,0,-.333),
                 finish='deep', group='lining', edge=.023)
 
-    # The fixed verge reaches within one unit of the car sill.
-    k.plate(rect(3.91,.158,.024), .135, at=(898/32,-527/32,-.13), finish='dark')
+    # A fixed landing channel under the entire stroke of the timed shutters.
+    # Its rear edge at 524.5 clears the car sill even during descent.
+    k.plate(rect(188/32, 5.6/32, .018), .205, at=(898/32,-527.3/32,-.20), finish='dark')
+    k.plate(rect(186/32, 2.8/32, .012), .098, at=(898/32,-526.25/32,-.018),
+            finish='steel', edge=.012)
+    for x in (805,991):
+        k.plate(rect(2/32, 3.2/32, .011), .174, at=(x/32,-526.25/32,-.038), finish='iron')
+    for x in (810,826):
+        k.plate(rect(4/32, 9/32, .024), .31, at=(x/32,-529.5/32,-.44),
+                finish='hull', group='lining')
 
     for x in (496, 832):
         for y in (559, 697):

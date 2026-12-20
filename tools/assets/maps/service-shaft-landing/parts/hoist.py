@@ -2,7 +2,7 @@
 
 from math import asin, atan2, cos, hypot, pi, sin, tau
 
-from kit.shapes import box_tube, i_beam, rect, round_bar
+from kit.shapes import box_tube, i_beam, outline, rect, round_bar
 
 
 def p(x, y, z):
@@ -26,9 +26,11 @@ def bearing(k, y):
 
 
 def engine(k):
-    block(k, 'pad', 1006, 444, 84, 168, -.12, .10, .09)
-    block(k, 'hull', 1006, 444, 83, 167, .06, .27, .08)
-    block(k, 'iron', 1006, 444, 82.5, 166.5, .24, .31, .06)
+    # Rebate all three courses of the bed for the east shutter and its stop.
+    bed = [(964,360), (1048,360), (1048,528), (993,528), (993,520), (964,520)]
+    foot = outline([(x/32, -y/32) for x,y in bed], r=.045)
+    for finish, inset, base, top in [('pad',0,-.12,.10), ('hull',.5,.06,.27), ('iron',.75,.24,.31)]:
+        k.plate(foot.inset(inset/32), top-base, at=(0,0,base), finish=finish)
     for x in (970, 1040):
         for y in (369, 401, 489):
             k.drum(.083, .08, n=6, at=p(x, y, .329), finish='steel')

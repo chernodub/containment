@@ -45,7 +45,8 @@ export const serviceShaftLanding:MapBuilder=plan=>{
    {x:236/U,y:-.18,z:645/U,color:0xffb565,power:8,distance:3.3},
    {x:646/U,y:2.41,z:-13/U,color:0xacdfff,power:38,distance:5.8},
   ],
-  sealedGates:{x:898/U,z:525/U,yaw:0,halfWidth:46/U,depthScale:.46,timer:[842/U,.017,550/U]},
+  // The landing shutter sits between the descending work lamp and the bridge.
+  sealedGates:{x:898/U,z:526.25/U,yaw:0,halfWidth:46/U,depthScale:.16,timer:[842/U,.017,550/U]},
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
    glow.update(time,dt,incoming,reducedMotion);
    const moved=door?.update(dt,exitOpen,snapExit)??false;
