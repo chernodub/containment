@@ -15,6 +15,7 @@ import {relayRacks} from './relayRacks';
 import {residentialGallery} from './residentialGallery';
 import {safetyInterlockStation} from './safetyInterlockStation';
 import {serviceShaftLanding} from './serviceShaftLanding';
+import {swarmJunction} from './swarmJunction';
 import {transmissionChamber} from './transmissionChamber';
 
 const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
@@ -33,6 +34,7 @@ const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
  'coolant-plant':coolantPlant,
  'service-shaft-landing':serviceShaftLanding,
  'infested-workshop':infestedWorkshop,
+ 'swarm-junction':swarmJunction,
 };
 
 export function buildMapScene(id:TemplateId):MapScene|undefined{
