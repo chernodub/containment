@@ -81,6 +81,23 @@ def pressure_frame(kit, half, height, finish):
         shoe = [(0.0, -0.02), (-0.27, -0.02), (-0.27, 0.10), (-0.215, 0.24), (0.0, 0.30)]
         x = side * (half + 0.185)
         kit.sweep(outline(shoe, 0.02), [(x - 0.19, 0, 0), (x + 0.19, 0, 0)], finish=finish, wear=0.9)
+    # The guide is bolted into deep socket castings. A second rolled
+    # edge stands proud of the seal, leaving a dark channel for the dogs.
+    kit.sweep(outline([(.16, .08), (.21, .29), (.26, .33), (.37, .33), (.44, .17), (.44, -.033), (.29, -.033)], .022),
+              path, .37, up=up, chamfer=0, finish=finish, wear=.7)
+    for side in (-1, 1):
+        x = side * (half + .32)
+        kit.plate(rect(.17, 1.94, .063), .083, finish="dark", at=(x, -.309, 1.47), turn=FLAT)
+        kit.drum(.055, 1.96, at=(x, -.395, 1.465), finish="steel", n=10)
+        for z in (.54, 2.40):
+            kit.plate(rect(.376, .356, .069), .31, finish="enamel", at=(x, -.218, z), turn=FLAT)
+            kit.drum(.109, .084, at=(x, -.533, z), turn=FLAT, finish="dark", n=12)
+            kit.drum(.061, .041, at=(x, -.576, z), turn=FLAT, finish="steel", n=6)
+        kit.drum(.089, .43, at=(x, -.394, 1.03), finish="cream", n=12)
+        # Compressed air line into the upper ram.
+        kit.sweep(round_bar(.054, n=8), [(x, -.37, 2.45), (x, -.29, 2.89),
+                  (side * (half + .23), -.22, 3.19), (side * (half - .04), -.18, 3.25)],
+                  .121, finish="primer", chamfer=0)
     # Opening it by hand: a lever on the right post.
     x = half + 0.10
     kit.plate(rect(0.17, 0.46, 0.05), 0.05, finish="dark", at=(x, -0.17, 1.22), turn=FLAT, wear=0.5)
@@ -189,7 +206,16 @@ def one_leaf(kit, half, height, finish, group):
     reach, wide = 0.92, half - 0.435
     ring = [(-0.098, mid + reach), (-wide, mid + reach), (-wide, mid - reach), (-0.098, mid - reach)]
     kit.sweep(outline([(-0.09, -0.02, 0), (0.09, -0.02, 0), (0.05, 0.05, 0.04), (-0.05, 0.05, 0.04)]), [(x, face, z) for x, z in ring], 0.62,
-              chamfer=0, up=(0, -1, 0), finish=finish, group=group, wear=0)
+              chamfer=0, up=(0, -1, 0), finish="enamel", group=group, wear=0)
+    # Tinted vertical inspection ports follow the curvature of the rib.
+    for scale, offset, depth, stock in ((1, .0, .057, "petrol"), (.77, .036, .045, "rubber"), (.63, .064, .035, "petrol")):
+        pane = kit.plate(rect(.425 * scale, .884 * scale, .185 * scale), depth,
+                         at=(-.706, face + .012 - offset, 1.497), finish=stock, **more)
+        if stock == "petrol":
+            shade([pane], (.09, .27, .45) if scale == 1 else (.04, .18, .38))
+    kit.plate(rect(.149, .085, .021), .036, at=(-.706, face - .07, 1.65), finish="primer", **more)
+    kit.sweep(round_bar(.035, n=8), [(-.4, face + .013, 1.37), (-.4, face - .085, 1.31),
+              (-.4, face - .085, 1.02), (-.4, face + .013, .97)], .043, finish="steel", group=group, chamfer=0)
     # Kick plate.
     kick = kit.plate(outline([(out + 0.05, low + 0.02), (-0.098, low + 0.02), (-0.098, 0.40), (out + 0.05, 0.40)], 0.03), 0.035, finish="steel",
                      at=(0, face + 0.012, 0), wear=0.9, **more)

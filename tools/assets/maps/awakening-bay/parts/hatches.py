@@ -370,8 +370,14 @@ def grate(kit):
 
 def thaw_drain(kit):
     sump(kit)
-    grate(kit)
+    with kit.collect() as loose:
+        grate(kit)
+    surface.tint(loose, 0xB0C7CA, lambda p: .64 + .26 * np.sin(6 * p[:, 0]))
     x, y = DRAIN
+    # Sump inspection lamp, recessed in the north lip. Its spill catches
+    # the loose grate even with the overhead gantry switched off.
+    kit.plate(rect(.71, .141, .041), .109, at=(x - .255, y + .57, -.012), finish="rubber")
+    kit.plate(rect(.55, .077, .026), .048, at=(x - .255, y + .57, .071), finish="life")
     resin(kit, [
         [(x + 0.38, y - 0.14, 0.055), (x + 0.46, y + 0.12, 0.065), (x + 0.56, y + 0.40, 0.085), (x + 0.64, y + 0.62, 0.11), (x + 0.58, y + 0.84, 0.085), (x + 0.48, y + 1.00, 0.06)],
         [(x + 0.62, y - 0.20, 0.055), (x + 0.68, y + 0.10, 0.06), (x + 0.76, y + 0.40, 0.085), (x + 0.82, y + 0.64, 0.075)],

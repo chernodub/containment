@@ -213,12 +213,36 @@ def to_the_kerb(kit):
     kit.plate(rect(1.0, 0.24, 0.03), 0.03, holes=[(-0.35, 0.0, 0.05), (0.35, 0.0, 0.05)], finish="primer", at=(16.55, -15.93, -0.635))
 
 
+def supply_tap(kit, bay, tier):
+    """A clipped oxygen return from the jacket to the header. Each regulator
+    has a dark guard and a short column of charged sight glasses."""
+    side = -1 if bay < BAYS // 2 else 1
+    with kit.placed(at=(bay_x(bay), -tier * TIER, 0)):
+        x = side * .736
+        kit.plate(rect(.235, .62, .05), .52, finish="petrol", at=(x, -.43, -.23))
+        kit.plate(rect(.205, .49, .04), .07, finish="rubber", at=(x, -.426, .28))
+        # Stepped, recessed neck on the foot of the pod.
+        kit.lathe([(0, -.05), (.138, -.05), (.143, .024), (.093, .05), (.09, .122), (0, .122)],
+                  10, r=0, finish="enamel", at=(side * .19, -1.013, .405))
+        line = [(side * .19, -1.013, .48), (side * .25, -1.19, .62),
+                (side * .48, -1.243 - .047 * (bay % 3), .60),
+                (x, -1.09, .49), (x, -.86, .38), (x, -.655, .229)]
+        kit.add(shapes._tube(shapes._catmull(np.array(line), 2), [.048] * 11, 6), "primer", wear=0)
+        kit.lathe([(0, -.07), (.088, -.07), (.085, .064), (0, .064)],
+                  8, r=0, finish="cream", at=(x, -.718, .302), turn=(51, 0, 0))
+        for i in range(3):
+            kit.plate(rect(.112, .065, .012), .043, edge=0, at=(x, -.317 - .115 * i, .33),
+                      finish="life" if i <= (bay * 5 + tier) % 3 else "hose", wear=0)
+
+
 def sleepers(kit):
     """Copies of the closed pod. The game darkens each one by how deep it stands."""
     with on_rack(kit):
         for t in range(TIERS):
             for bay in range(BAYS):
                 if (t, bay) not in EMPTY:
+                    if t < 2:
+                        supply_tap(kit, bay, t)
                     kit.instance(NEAR_POD if t < 2 else FAR_POD, at=(bay_x(bay), -t * TIER, 0))
 
 

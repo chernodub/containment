@@ -270,6 +270,14 @@ def closed_pod(kit):
         pane = window_outline(-.008, n)
         mid = pane.mean(0)
         kit.add(skin([lay(pane, .014), lay(pane, .03), lay(mid + (pane - mid) * .6, .062)], soft_caps=True), "ice")
+    # Ribbed vacuum jacket between the two bands. A dark service panel
+    # follows the curvature of the shell, with a bright rolled lower lip.
+    for y in (-.22, -.39, -.56):
+        line = [(x, float(top.z([(x, y)])[0])) for x in np.linspace(-.405, .405, 9)]
+        kit.add(strap_over(line, y, .085, .029), "enamel", wear=.7)
+    for x in (-.37, .37):
+        kit.sweep(round_bar(.033, n=7), [(x, .36, .34), (x, .36, .494),
+                  (x, .81, .494), (x, .81, .33)], .067, finish="enamel", chamfer=0)
     life_light(kit, top, True)
     cold = lambda p: np.clip((p[:, 1] - .45) * 1.3, 0, 1) * np.clip(np.abs(p[:, 0]) * 2.2 - .35, 0, 1)
     surface.frost(pieces[:1], mask=local(kit, cold), amount=.6)
@@ -318,10 +326,13 @@ def open_shell(kit, o):
     body = kit.add(skin(rings + inner, groups=groups), "ceramic", wear=.3)
     # A shade darker than the lamp inside it, or ring and flange melt into one white band.
     surface.tint(body, 0x667780, local(kit, lambda p: np.clip((p[:, 2] - .12) / .05, 0, 1)), .85)
-    kit.add(skin([o.ring(.10, .094), o.ring(.212, .094), o.ring(.212, .132), o.ring(.10, .134)], loop=True, groups=[1, 2, 3, 4]), "rubber", wear=0)
+    kit.add(skin([o.ring(.10, .094), o.ring(.272, .062), o.ring(.265, .134), o.ring(.10, .134)], loop=True, groups=[1, 2, 3, 4]), "rubber", wear=0)
     # Faces the opening and a little inward, so it lights the padding right below it.
     light = skin([o.ring(.08, .124), o.ring(.204, .126), o.ring(.156, .202), o.ring(.08, .206)], loop=True, groups=[1, 2, 3, 4])
     kit.add(light, "rim", wear=0)
+    # The pressure lip traps a black bulb seal between two steel lands.
+    kit.add(skin([o.ring(.18, -.014), o.ring(.236, -.012), o.ring(.248, .017),
+                  o.ring(.232, .05), o.ring(.18, .046)], loop=True), "steel")
     return rings, body
 
 
@@ -432,6 +443,11 @@ def lid(kit, o):
         pane = window_outline(-.01, n)
         mid = pane.mean(0)
         kit.add(skin([lay(pane, -.01), lay(pane, .018), lay(mid + (pane - mid) * .6, .03)], groups=[1, 2], soft_caps=True), glass, wear=0)
+    # Vacuum stiffeners on the inside of the raised lid.
+    for y in (-.91, -.69, -.47, -.25, -.03):
+        half = .26 if y < -.8 else .34
+        underside = [(x, y, float(under.z([(x, y)], .014)[0])) for x in np.linspace(-half, half, 7)]
+        kit.sweep(round_bar(.041, n=7), underside, finish="primer", chamfer=0)
     life_light(kit, top, False, 6)
     # Bands over the dome, and the bent arms that carry the lid on the hinge.
     for y in BANDS:
@@ -514,7 +530,15 @@ def hoses(kit):
         line = np.array([a * (1 - t) ** 3 + b * 3 * t * (1 - t) ** 2 + c * 3 * t * t * (1 - t) + e * t ** 3 for t in np.linspace(0, 1, 16)])
         line[0] -= d * .03
         with kit.collect() as made:
-            kit.add(shapes._tube(line, [.068] * len(line), 10), "hose", wear=0)
+            kit.add(shapes._tube(line, [.071] * len(line), 10), "hose", wear=0)
+            for i in (1, 3, 5, 12):
+                kit.lathe([(0, -.027), (.09, -.027), (.092, .026), (0, .026)], 10, r=0,
+                          finish="enamel", at=line[i], turn=along((0, 0, 0), line[i+1] - line[i-1]))
+            # Quarter-turn release with a broad leather pull tab.
+            with kit.placed(along(a, a + d)):
+                kit.lathe([(0, -.11), (.144, -.11), (.139, -.04), (.105, .02), (0, .02)],
+                          10, r=0, finish="leather")
+                kit.plate(rect(.27, .075, .018), .075, finish="leather", at=(.105, 0, -.097))
             for p, q in ((line[0], line[1]), (line[-1], line[-2])):  # crimped steel sleeves
                 kit.lathe([(0, 0), (.08, 0), (.08, .09), (0, .09)], 10, r=0, finish="steel", at=p, turn=along((0, 0, 0), q - p))
         surface.frost(made, mask=lambda p, q=a: np.clip(1.1 - np.linalg.norm(p - q, axis=1) / .34, 0, .55), up_bias=.7)
@@ -526,6 +550,38 @@ def icicles(kit, rings):
         kit.lathe([(0, -.03), (.03, -.03), (.024, size * .35), (.011, size * .75), (0, size)], 7, r=0, finish="frost", at=(x, y, z), turn=along((0, 0, 0), DOWN))
 
 
+def rescue_fittings(kit, pad):
+    """Fold-out handles and the slack lap belt spilling over the foot-side grip."""
+    for side in (-1, 1):
+        for y in (-.21, -.62):
+            kit.plate(rect(.20, .14, .032), .19, finish="petrol", at=(side * .611, y, .052))
+        x = side * .76
+        kit.sweep(round_bar(.041, n=8), [(side * .60, -.21, .19), (x, -.21, .30),
+                  (x, -.62, .30), (side * .60, -.62, .19)], .076, chamfer=0, finish="ceramic")
+        kit.drum(.059, .24, finish="hose", at=(x, -.414, .30), turn=(90, 0, 0), n=10)
+
+    # The torn-away restraint has caught on the handle. The tail hangs free.
+    strap = [(-.33, -.34, .095), (-.21, -.39, -.08), (-.06, -.46, -.15),
+             (.14, -.48, -.10), (.33, -.53, .16), (.47, -.54, .31),
+             (.71, -.56, .36), (.81, -.59, .345), (.87, -.69, .18), (.85, -.84, -.05)]
+    kit.add(ribbon(strap, .136, .026, [(0, 0, 1)] * 7 + [(.7, 0, 1), (1, 0, .4), (1, 0, .05)]), "leather", wear=0)
+    buckle(kit, strap[-1], (0, -.15, -.23), (1, 0, .05), .20)
+    # Padded cross ribs can still be seen in the impression left by the legs.
+    for y in (-.91, -.74, -.59, -.22, -.06, .10):
+        pts = [(x, y + .14 * x * x) for x in np.linspace(-.205, .205, 9)]
+        kit.add(ribbon(np.column_stack([pts, pad.z(pts, .015)]), .081, .058, per=1), "primer", wear=0)
+
+    # The ice cracked away in two scallops when the right-hand latch went.
+    for i, (x, y, r) in enumerate(((.56, -.73, .092), (.546, -.84, .075), (.51, -.94, .104),
+                                    (.458, -1.05, .102), (.34, -1.24, .085), (.26, -1.32, .114),
+                                    (.16, -1.36, .076), (-.06, -1.408, .07))):
+        kit.lathe([(0, -.08), (r, -.035), (r * .90, .022), (r * .48, .054), (0, .063)],
+                  6, r=0, finish="frost", at=(x, y, .245), turn=(0, 13 * (i % 3), 34 * i))
+        if i in (0, 2, 4, 5):
+            kit.lathe([(0, -.04), (.048, 0), (.027, .16), (0, .22 + i * .028)], 6, r=0,
+                      finish="frost", at=(x + .055, y - .035, .237), turn=along((0, 0, 0), DOWN))
+
+
 def open_pod(kit):
     o = Outlines(62)
     with kit.placed(at=CENTRE, turn=(TILT, 0, 0)):
@@ -534,6 +590,7 @@ def open_pod(kit):
             hardware(kit, rings)
         pad, inside = liner(kit)
         harness(kit, pad)
+        rescue_fittings(kit, pad)
         strut(kit)
         tape(kit, o, TAPE_POD)
         icicles(kit, rings)

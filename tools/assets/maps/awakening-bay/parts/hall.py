@@ -145,6 +145,23 @@ def morning_lamp(kit):
                 d = np.linalg.norm((c.p - middle) * [1, .6, 1], axis=1) / 1.2
                 c.color = np.stack([np.interp(d, (0, .35, .65, .88, 1.02), stops[:, k]) for k in range(3)], 1)
             moon.effects.append(sunrise)
+            # The diffuser slides out of the ring on four spring clips.
+            # Three curved, downward-facing shutters shade the seated patient's
+            # eyes. Their ends turn back into the side of the rolled dish.
+            kit.lathe([(1.076, -.083), (1.186, -.075), (1.216, .025), (1.18, .083),
+                       (1.097, .083), (1.076, .041)], 44, r=0, finish="petrol")
+            for angle in (42, 138, 222, 318):
+                with kit.placed(turn=angle):
+                    kit.plate(rect(.26, .17, .03), .125, finish="cream", at=(1.105, 0, .027))
+                    kit.drum(.049, .08, n=10, finish="steel", at=(1.143, 0, .144))
+            for v in (.18, .47, .73):
+                reach = math.sqrt(1.135 ** 2 - v ** 2)
+                curve = [(u, v, dome(math.hypot(u, v)) + .074) for u in np.linspace(-reach, reach, 15)]
+                kit.sweep(outline([(-.042, -.116), (.013, -.108), (.038, .074), (.002, .092)], 0),
+                          curve, up=(0, 0, 1), chamfer=0, finish="cream")
+            for side in (-1, 1):
+                # Blunt hinge blocks either side of the light, with an insulated feed through the axle.
+                kit.plate(rect(.26, .43, .06), .25, finish="primer", at=(side * 1.24, 0, -.10))
             for s in (-1, 1):  # trunnions, growing out of the dish
                 kit.lathe([(0, 0), (.10, 0), (.085, .08), (.055, .12), (.055, .22), (0, .22)], 12, finish="steel", at=(s * 1.06, 0, -.04), turn=(0, s * 90, 0))
         # Yoke: a bar across the wall behind the dish, and at each end a broad arm reaching out to a pivot.
@@ -155,6 +172,15 @@ def morning_lamp(kit):
         for s in (-1, 1):
             kit.plate(arm, .09, finish="cream", at=(s * reach - .045, LAMP_OFF + .005, 0), turn=stand, wear=.6)
             kit.lathe([(0, 0), (.04, 0), (.04, .03), (.08, .04), (.07, .10), (0, .10)], 12, finish="steel", at=(s * (reach + .04), 0, 0), turn=(0, s * 90, 0), wear=.8)
+    # Dimmer with a physical rotary control and a return cable entering the yoke.
+    with kit.placed(at=(x - 1.82, y, z - .36), turn=(90, 0, 0)):
+        kit.plate(rect(.54, 1.08, .095), .198, finish="petrol", at=(0, 0, -.035))
+        kit.plate(rect(.43, .82, .06), .055, finish="enamel", at=(0, .044, .146))
+        kit.lathe([(0, .17), (.171, .17), (.161, .24), (.126, .29), (0, .29)], 14, finish="rubber")
+        kit.plate(rect(.058, .226, .016), .066, at=(0, 0, .264), turn=24, finish="cream")
+        kit.plate(rect(.21, .061, .016), .06, at=(0, .289, .171), finish="warm")
+        kit.sweep(round_bar(.041, n=8), [(0, .48, .06), (0, .88, .065), (.432, .88, .076),
+                  (.432, .36, .29), (.57, .36, .32)], .11, chamfer=0, finish="hose")
     bench(kit, x, y)
 
 
@@ -214,6 +240,38 @@ def counter(kit):
             kit.lathe([(0, 0), (.04, 0), (.05, .12), (.038, .12), (.032, .03), (0, .03)], 10, r=0, finish="tape", at=(bx, by, .735), wear=0)
         glove(kit, (1.66, -.47, .952), 24)
         doctors_lamp(kit)
+        # One abandoned auscultation set. The bell hangs just clear of the
+        # pulled drawer and the two earpieces still lie under the work light.
+        line = [(1.394, -.23, .966), (1.454, -.32, .973), (1.45, -.50, .973),
+                (1.54, -.623, .942), (1.553, -.642, .761),
+                (1.62, -.635, .626), (1.70, -.579, .608)]
+        points = shapes._catmull(np.array(line), 4)
+        kit.add(shapes._tube(points, [.018] * len(points), 7), "rubber", wear=0)
+        kit.lathe([(0, -.06), (.079, -.06), (.084, -.02), (.068, .013), (0, .018)],
+                  12, finish="steel", at=line[-1], turn=(90, 0, 0))
+        for sign in (-1, 1):
+            tip = (1.61, -.205 + sign * .07, .966)
+            kit.sweep(round_bar(.014, n=6), [line[0], (1.511, -.212 + sign * .109, .968),
+                      (1.61, -.206 + sign * .117, .967), tip], .045, finish="dark")
+            kit.drum(.028, .06, at=tip, turn=(90, 0, 0), n=7, finish="rubber")
+        # A wall-mounted charging dock feeds the articulated arm.
+        kit.plate(rect(.44, .46, .06), .14, at=(1.00, .023, 1.68), turn=(90, 0, 0), finish="petrol")
+        kit.sweep(round_bar(.022, n=7), [(1.01, -.08, 1.64), (.76, -.18, 1.49),
+                  (.82, -.18, 1.09), (1.12, -.205, 1.0)], .12, finish="hose", chamfer=0)
+        kit.plate(rect(.215, .105, .02), .044, at=(1.0, -.09, 1.764), turn=(90, 0, 0), finish="amber")
+        kit.plate(rect(.73, .41, .072), .134, finish="petrol", at=(.371, .018, 1.56), turn=(90, 0, 0))
+        kit.plate(rect(.62, .314, .046), .092, finish="cream", at=(.372, -.088, 1.56), turn=(90, 0, 0))
+        kit.plate(rect(.402, .062, .021), .044, finish="rubber", at=(.375, -.154, 1.48), turn=(90, 0, 0))
+        kit.add(ribbon_towel(), "linen", at=(.375, -.20, 1.48), wear=0)
+
+
+def ribbon_towel():
+    """The exposed edge of the sterile roll in the dispenser."""
+    rows = []
+    for z, d in ((0, .034), (-.044, -.032), (-.16, -.043), (-.23, -.015)):
+        top = [(x, d + .013 * math.sin(x * 42), z + x * .088) for x in np.linspace(-.163, .163, 9)]
+        rows.append(np.array(top + [(x, y + .022, h) for x, y, h in top[::-1]]))
+    return skin(rows, sheet=True)
 
 
 def drawers(kit):
@@ -247,8 +305,9 @@ def doctors_lamp(kit):
     kit.lathe([(0, 0), (.13, 0), (.12, .035), (.045, .055), (.035, .10), (0, .10)], 16, finish="petrol", at=foot - [0, 0, .01])
     for a, b in ((foot + [0, 0, .07], knee), (knee, neck)):
         kit.sweep(round_bar(.02, n=8), [tuple(a), tuple(b)], finish="steel")
+        kit.sweep(round_bar(.018, n=7), [tuple(a + [.065, 0, 0]), tuple(b + [.065, 0, 0])], finish="petrol")
     for p in (knee, neck):
-        kit.drum(.038, .075, finish="petrol", at=p, turn=(90, 0, 0), n=10)
+        kit.drum(.073, .099, finish="petrol", at=p, turn=(90, 0, 0), n=10)
     aim = shapes._unit(np.array([.48, -.86, -.06]))
     with kit.placed(along(neck, neck + aim)):
         shade = [(0, -.02), (.05, -.02), (.06, .05), (.14, .09), (.21, .18), (.222, .215), (.206, .218), (.192, .18), (.125, .10), (0, .09)]

@@ -76,6 +76,15 @@ def spark(x, y, z, r):
 def vault(kit):
     """Rows of sleepers on terraces, falling away into the dark."""
     rng = kit.random("vault")
+    # In the three nearest rows the cheeks and brow of a pod project off
+    # the shell. A dark face port and lower rib echo the full-size jacket.
+    with kit.prototype("vault-port"):
+        # Small enough to read as a single bevel at the far glazing.
+        port = [(-.09, -.12), (.09, -.12), (.126, -.054), (.106, .074),
+                (.052, .13), (-.052, .13), (-.106, .074), (-.126, -.054)]
+        for scale, z, depth, finish in ((1, .074, .089, "enamel"), (.72, .138, .046, "petrol")):
+            kit.plate(outline(np.array(port) * scale, 0), depth, edge=0, finish=finish, at=(0, .09, z))
+        kit.plate(rect(.238, .057, 0), .11, edge=0, finish="primer", at=(0, -.171, .011))
     with kit.collect() as made:
         for i, (d, z, size) in enumerate(TERRACES):
             pitch = 0.51 * size
@@ -87,16 +96,19 @@ def vault(kit):
                     continue
                 x = x0 + (k + 0.5) * pitch
                 pods.append(capsule(0.62 * size, 0.37 * size, 0.15 * size).moved((x, 0, 0)))
-                if rng.random() > 0.06:
-                    lights.append(spark(x, -0.02 * size, 0.135 * size, 0.036))
+                # Even the farthest berth is alive. Vary diffusion by pane and
+                # by the distance to the lamp behind each frosted cover.
+                lights.append(spark(x, -.076, .136 if i < 3 else .124 * size, rng.uniform(.043, .057)))
+                if i < 3:
+                    kit.instance("vault-port", at=(x, NORTH + THICK + d, z), turn=(LEANS, 0, 0))
             with kit.placed(at=(0, NORTH + THICK + d, z), turn=(LEANS, 0, 0)):
                 kit.add(shapes.join(pods), finish="ceramic", wear=0)
                 kit.add(shapes.join(lights), finish="life", wear=0)
                 bar(kit, box(-0.33, 0.30, -0.12, 0.01), [(x0, 0, 0), (x1, 0, 0)], "petrol")
     away = lambda p, a, b: np.interp(p[:, 1] - NORTH, [4.0, 9.8], [a, b])
-    darken([p for p in made if p.finish == "ceramic"], lambda p: away(p, 0.62, 0.985))
+    darken([p for p in made if p.finish == "ceramic"], lambda p: away(p, .38, .945))
     darken([p for p in made if p.finish == "petrol"], lambda p: away(p, 0.80, 0.98))
-    darken([p for p in made if p.finish == "life"], lambda p: away(p, 0.0, 0.62))
+    darken([p for p in made if p.finish == "life"], lambda p: away(p, .04, .42))
 
 
 # ------------------------------------------------------------------ the long window
@@ -122,8 +134,41 @@ def window(kit):
                   finish="petrol", wear=0)
         kit.sweep(outline([(-0.035, -0.03), (0.035, -0.03), (0.0, 0.03)], 0), ring(0.0, NORTH + 0.20), closed=True, up=(0, -1, 0),
                   finish="rubber", wear=0, chamfer=0)
+        # A retaining bead stands forward of the seal. Paired dogs pull
+        # the glass tight into its shoulder, clear of the frost at the sill.
+        kit.sweep(outline([(-.036, -.04), (.036, -.04), (.039, .035), (-.018, .06)], 0),
+                  ring(.039, NORTH - .031), closed=True, up=(0, -1, 0), finish="enamel", chamfer=0)
+        for side in (-1, 1):
+            kit.plate(rect(.287, .15, .034), .12, at=(x + side * .99, NORTH + .015, HEAD),
+                      turn=(90, 0, 0), finish="primer")
         ice(kit, x)
+    defroster(kit, (MIDDLES[1] + MIDDLES[2]) / 2)
     surface.tint(frame, 0xC6DCE8, lambda p: 0.75 * np.clip(1.1 - (p[:, 2] - SILL) / 0.5, 0, 1) * (p[:, 1] > NORTH + 0.035) * (p[:, 2] > SILL - 0.02))
+
+
+def defroster(kit, x):
+    """Pressure reduction and heat exchange on a mullion, connected to the
+    sill heater. The cylindrical water trap can be removed from below."""
+    with kit.placed(at=(x, NORTH, 0)):
+        kit.plate(rect(.79, 2.44, .16), .216, at=(0, .018, 2.07), turn=(90, 0, 0), finish="petrol")
+        kit.plate(rect(.64, 2.24, .12), .064, at=(0, -.171, 2.07), turn=(90, 0, 0), finish="rubber")
+        for side in (-1, 1):
+            kit.sweep(round_bar(.046, n=7), [(side * .102, -.261, 2.62), (side * .13, -.27, 3.13),
+                      (side * .12, -.16, 3.65), (side * .12, .47, 3.67), (side * .11, .47, 3.49)],
+                      .165, chamfer=0, finish="steel")
+            kit.sweep(round_bar(.044, n=7), [(side * .16, -.26, 1.53), (side * .225, -.252, .80),
+                      (side * 1.49, -.171, .77), (side * 1.58, -.05, .73)],
+                      .12, chamfer=0, finish="primer")
+        kit.plate(rect(.52, .69, .08), .25, at=(0, -.204, 2.41), turn=(90, 0, 0), finish="enamel")
+        for r, d, finish in ((.202, .095, "dark"), (.155, .117, "cream")):
+            kit.drum(r, d, at=(0, -.454, 2.49), turn=(90, 0, 0), finish=finish, n=14)
+        kit.sweep(round_bar(.019, n=6), [(-.079, -.515, 2.56), (.043, -.515, 2.44)], finish="rubber")
+        kit.lathe([(0, 1.18), (.103, 1.20), (.161, 1.28), (.161, 2.03), (.12, 2.14), (0, 2.14)],
+                  12, finish="ceramic", at=(0, -.298, 0))
+        for z in (1.38, 1.88):
+            kit.drum(.185, .091, at=(0, -.298, z), finish="steel", n=12)
+        # Work light under the gauge housing washes the inspection walk.
+        kit.plate(rect(.47, .092, .021), .071, at=(0, -.41, 2.166), turn=(100, 0, 0), finish="life")
 
 
 # Upper edge of the frost from the left corner inward, as (distance from the corner, height).
@@ -141,6 +186,13 @@ def ice(kit, x):
     up = [(x + side * (w - d), h * tall[side] + 0.02) for side in (-1, 1) for d, h in (FROST if side < 0 else FROST[::-1])]
     sheet = kit.sweep(outline([(x + w, -0.03), *up[::-1], (x - w, -0.03)], 0), [(0, 0, 0), (0, 0, 0.012)], chamfer=0, up=(0, 1, 0), finish="frost", wear=0,
                       at=(0, NORTH + 0.10, SILL), turn=(68, 0, 0))
+    # Condensation trails merge with the crust, longest near the cold return.
+    for sign in (-1, 1):
+        for j in range(3):
+            u = sign * (w - .152 - .115 * j)
+            h = rng.uniform(.46, 1.01) * tall[sign]
+            way = [(x + u, NORTH + .088 + v * .405, SILL + v) for v in (.04, h * .54, h)]
+            kit.add(shapes._tube(way, [.051, .027, .011], 5), "enamel", wear=0)
     rim = lambda p: np.clip((PANE / 2 - np.min(np.abs(p[:, None, 0] - np.array(MIDDLES)), axis=1)) / 0.9, 0, 1)
     darken([sheet], lambda p: 0.15 + 0.55 * rim(p) + 0.75 * np.clip((p[:, 2] - SILL) / 0.8, 0, 1), np.array([0.015, 0.045, 0.08]))
 

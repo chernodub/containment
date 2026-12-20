@@ -104,6 +104,11 @@ def jaws(kit, y, w, swing):
         a = math.radians(-swing)
         turned = [(s * (x + p[0] * math.cos(a) - p[1] * math.sin(a)), PIN_Z + p[0] * math.sin(a) + p[1] * math.cos(a), *p[2:]) for p in claw]
         piece = across(kit, outline(turned), y, .145, "primer", .020, wear=.5)
+        # A replaceable warm pad wraps the nose and swings with the jaw.
+        pad = [(-.218, .237), (-.114, .219), (-.081, .173), (-.194, .157), (-.226, .18)]
+        across(kit, outline([(s * (x + u * math.cos(a) - v * math.sin(a)),
+                              PIN_Z + u * math.sin(a) + v * math.cos(a)) for u, v in pad]),
+               y, .185, "leather", .012, wear=0)
         # Colored like bare steel but not shiny: there is nothing bright here for steel to mirror, and it turns black.
         surface.tint(piece, 0x929BA1, lambda p: np.ones(len(p)), .8)
 
@@ -149,8 +154,38 @@ def shelf(kit):
         kit.sweep(box_tube(.07, .12, 0), [(s * RAIL_X, -1.52, .21), (s * RAIL_X, -1.48, SHELF_Z - .025)], up=(0, 1, 0), finish="enamel", chamfer=0)
 
 
+def care_frame(kit):
+    """Split bolster on a rocking yoke. The centre stays open for the pod keel."""
+    for side in (-1, 1):
+        x = side * .43
+        # The link folds down about the axle on the rear crossmember.
+        link = [(1.15, .16), (1.39, .16), (1.39, .31), (1.23, .49),
+                (1.19, .64), (1.01, .64), (1.01, .46), (1.15, .31)]
+        kit.sweep(outline(link), [(x - .066, 0, 0), (x + .066, 0, 0)],
+                  chamfer=.018, finish="petrol")
+        for y, z in ((1.28, .245), (1.105, .55)):
+            kit.lathe([(0, -.085), (.098, -.085), (.098, .08), (.067, .105), (0, .105)],
+                      10, r=0, finish="enamel", at=(x, y, z), turn=(0, side * 90, 0))
+        with kit.placed(at=(side * .312, 1.15, .535), turn=(12, -side * 22, 0)):
+            kit.plate(rect(.40, .49, .085), .08, edge=.018, finish="ceramic")
+            kit.add(soft(rect(.35, .45, .095), [(.025, .06), (0, .095), (.012, .175), (.06, .204)]),
+                    "leather", wear=0)
+
+        # Telescoping assist between horns, with a supply loop back to the spine.
+        a = (side * .652, -.69, .58)
+        b = (side * .708, .30, .769)
+        kit.sweep(round_bar(.045, n=8), [a, b], finish="steel", chamfer=0)
+        kit.lathe([(0, 0), (.092, 0), (.092, .49), (.078, .54), (0, .54)],
+                  10, r=0, finish="petrol", at=a, turn=along((0, 0, 0), np.subtract(b, a)))
+        kit.lathe([(0, .40), (.105, .40), (.105, .48), (0, .48)],
+                  10, r=0, finish="cream", at=a, turn=along((0, 0, 0), np.subtract(b, a)))
+        kit.add(hose([(side * .29, -.51, .19), (side * .56, -.55, .245),
+                      (side * .704, -.434, .354), (side * .67, -.40, .61)]), "hose", wear=0)
+
+
 def cradle(kit):
     base(kit)
+    care_frame(kit)
     for y, w in (HEAD, FOOT):
         saddle(kit, y, w)
     jaws(kit, *HEAD, OPEN)
@@ -231,10 +266,19 @@ def supply(kit, half):
 def blanket(kit, finish="linen", turn=0):
     """Folded in three, one soft layer on the other."""
     with kit.placed(at=(BLANKET_X, SHELF_Y - .005, SHELF_Z), turn=turn):
-        slab = [(.022, 0), (0, .024), (.004, .056), (.040, .078)]
-        kit.add(soft(rect(.66, .33, .06), slab), finish, wear=0)
-        kit.add(soft(rect(.64, .315, .06), slab), finish, at=(.006, .004, .068), turn=1.2, wear=0)
-        kit.add(soft(rect(.65, .30, .06), slab), finish, at=(-.004, .008, .134), turn=-.8, wear=0)
+        # Follow a continuous S in section, including the two deep return folds.
+        section = [(-.14, -.012), (.133, -.012), (.164, .017), (.167, .099),
+                   (.14, .126), (-.103, .126), (-.106, .143), (.115, .143),
+                   (.147, .163), (.143, .19), (.11, .215), (-.13, .215),
+                   (-.164, .184), (-.167, .098), (-.135, .068), (.105, .068),
+                   (.109, .051), (-.137, .051), (-.166, .027)]
+        rings = []
+        for x, lift, skew in [(-.327, -.019, .01), (-.296, .005, .006), (-.19, .018, 0),
+                              (-.135, -.013, -.01), (-.045, .012, -.012), (.125, .018, 0),
+                              (.18, -.018, .006), (.245, .009, .008), (.32, -.018, -.008)]:
+            rings.append(np.array([(x + z * skew, y + skew, z * (1 + lift * 4) + lift * y)
+                                   for y, z in section]))
+        kit.add(strip(rings), finish, wear=0)
 
 
 def wrapped(kit):
@@ -274,6 +318,54 @@ def laid_out(kit):
     coupling(kit, way[-1], np.subtract(way[-1], way[-2]))
 
 
+def sling(kit, half_open):
+    """Dry transfer sling. One was unfolded between the horns. Another
+    is still bundled over the outer horn, clear of the empty channel."""
+    rows = []
+    # X, height and fold amplitude across the two saddles.
+    anchors = ([(-.82, .64, .02), (-.75, .91, .017), (-.67, .944, .033), (-.566, .914, .041),
+                (-.54, .77, .048), (-.573, .646, .03), (-.502, .485, .021), (-.392, .39, .012)]
+               if half_open else
+               [(-.837, .70, .024), (-.745, .944, .019), (-.638, .93, .052),
+                (-.495, .695, .039), (-.26, .536, .014), (.03, .481, .008),
+                (.29, .519, .022), (.56, .762, .048), (.68, .939, .027), (.778, .89, .016), (.80, .72, .01)])
+    for i, (x, z, amplitude) in enumerate(anchors):
+        line = []
+        dx, dz = np.subtract(anchors[min(i + 1, len(anchors)-1)][:2], anchors[max(i - 1, 0)][:2])
+        normal = shapes._unit(np.array([-dz, 0, dx]))
+        for y in np.linspace(-.75, .35, 14):
+            ripple = math.sin(y * 19 + x * 3) + .43 * math.sin(35 * y - 4 * x)
+            line.append(np.array([x, y + x * .027, z]) + normal * (amplitude * ripple + .023))
+        rows.append(np.array(line + [q - .036 * normal for q in line[::-1]]))
+    # The rippled hems need one closing quad per pleat. A single cap
+    # would fold over itself on the tight return around the horn.
+    b = shapes._Builder()
+    ids = [b.ring(row) for row in reversed(rows)]
+    n = len(rows[0])
+    tags = [(MAIN, 1 if k < n // 2 - 1 else 2 if n // 2 <= k < n - 1 else 0) for k in range(n)]
+    for left, right in zip(ids, ids[1:]):
+        b.band(left, right, tags, MAIN, 1)
+    for end, flip in ((ids[0], True), (ids[-1], False)):
+        for i in range(n // 2 - 1):
+            quad = [end[i], end[i + 1], end[-i - 2], end[-i - 1]]
+            b.faces.append(Face([quad[::-1] if flip else quad], MAIN, 0))
+    piece = kit.add(b.shape(), "linen" if half_open else "cloth", wear=0)
+    surface.tint(piece, 0x57727B, lambda p: np.clip((.65 - p[:, 2]) * 2.4, 0, 1))
+
+
+def swivel(kit, raised):
+    """A foldaway examination rest hinged to one saddle, in two positions."""
+    with kit.placed(at=(.70, .43, .73)):
+        arm = [(0, 0, 0), (0, .28, .355), (-.126, .504, .588)] if raised else [
+            (0, 0, 0), (.036, .416, .01), (.0, .746, .044)]
+        kit.sweep(round_bar(.055, n=8), arm, .075, finish="enamel", chamfer=0)
+        kit.drum(.10, .161, at=arm[1], turn=(0, 90, 0), finish="petrol", n=10)
+        with kit.placed(at=arm[2], turn=(29 if raised else 6, 0, -19 if raised else 0)):
+            kit.plate(rect(.334, .52, .072), .094, at=(0, 0, -.025), finish="primer")
+            kit.add(soft(rect(.31, .49, .067), [(.04, .052), (0, .088), (.015, .14), (.055, .155)]),
+                    "linen", wear=0)
+
+
 def build(kit):
     with kit.prototype("cradle"):
         cradle(kit)
@@ -285,10 +377,16 @@ def build(kit):
         coil(kit)
     with kit.prototype("cradle-slippers"):
         slippers(kit)
+    with kit.prototype("cradle-blanket"):
+        blanket(kit)
     for i, x in enumerate(CRADLES):
         kit.instance("cradle", at=(x, ROW_Y, 0))
         kit.instance("cradle-slippers", at=(x, ROW_Y, 0))
         with kit.placed(at=(x, ROW_Y, 0)):
+            if i in (0, 3):
+                sling(kit, i == 3)
+            if i in (1, 2, 4):
+                swivel(kit, i == 1)
             if i == 2:
                 jaws(kit, *FOOT, 0)  # somebody tried the clamp and left it shut
             else:
@@ -296,7 +394,10 @@ def build(kit):
             if i == 0:
                 wrapped(kit)
             elif i != 4:  # the fifth blanket went with the one person who did wake up
-                blanket(kit, turn=(0, 0, 5, -3)[i])
+                if i == 2:
+                    blanket(kit, finish="cloth", turn=5)
+                else:
+                    kit.instance("cradle-blanket", at=(0, 0, 0) if i == 1 else (.077, -.011, 0), turn=0 if i == 1 else -3)
     for k, x in enumerate(POSTS):
         with kit.placed(at=(x, ROW_Y, 0)):
             supply(kit, (CRADLES[k + (k == 2) + 1] - CRADLES[k + (k == 2)]) / 2)
