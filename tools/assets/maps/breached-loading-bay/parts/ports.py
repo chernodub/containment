@@ -48,6 +48,21 @@ def build(k):
                   (121, 264), (118, 262), (126, 253), (129, 243),
                   (126, 229), (114, 215)], 28, 4, 'cold')
 
+            # The outer saddle is on the other side of two laminated panes.
+            # Only the knuckle, rib ends and the short hydraulic link show.
+            for y in (213,235,255):
+                slab('iron', -side*25,y,18,24,7,18)
+                slab('liner',-side*20,y,32,14,4,7)
+            slab('seal',-side*20,240,26,15,30,12,2)
+            slab('steel',-side*17,233,35,6,36,6)
+            slab('dark',-side*15,244,36,9,13,9)
+            # Deep jambs return to the crown, concealing the cut through
+            # the pressure hull both left and right of the visiting pod.
+            slab('rib',-side*56,228,-23,34,89,93,3)
+            slab('hull',-side*59,237,53,24,78,20,2)
+            slab('iron',-side*59,241,65,11,63,12,2)
+            slab('hull',0,213,83,93,64,28,2)
+            slab('rib',0,206,97,77,43,17,1)
             for s in (-1, 1):
                 slab('hull', s*40, 261, -8, 12, 30, 118, 2)
                 slab('steel', s*40, 261, 97, 9, 29, 15, 2)
@@ -62,7 +77,25 @@ def build(k):
 
                 ring('cold', 89, 111, 70, 91, -6, 16, 1.4)
                 ring('rubber', 75, 96, 65, 86, -7, 14, 1)
-                slab('pane', 0, 0, -3, 70, 89, 5, .6)
+                ring('iron', 70, 91, 61, 82, -12, 14, .8)
+                ring('dark', 65, 87, 60, 80, -15, 11, .65)
+                slab('pane',0,0,-12,64,84,5,.6)
+                slab('pane',0,0,-5,65,87,5,.6)
+                # Pin lights are recessed behind the glass, in the dark
+                # opening between the rib ends and the distant field.
+                for x,y,size in ((-6,-30,1.26),(3,16,.91),(7,-4,.56),(1,-13,.67),
+                                 (-3,33,.52),(10,22,.58),(5,30,.79)):
+                    k.plate(circle(size/32,n=7),1.2/32,edge=0,
+                            at=p(x*side, y*side, -22),finish='star',group='stars')
+                # Faint streaks in the laminate catch light from the sill.
+                for x,y,w in [(-15,-27,9),(-24,-15,3),(18,26,5)]:
+                    with k.placed(at=p(x,y,-1),turn=-34):
+                        slab('glint',0,0,-2,w,38,4,.4)
+                for x in (-38,38):
+                    slab('slate',x,0,8,11,39,6,1)
+                    slab('steel',x,2,12,3,28,3,.6)
+                slab('dark',0,-49,7,54,9,8,1)
+                slab('sky',0,-46,11,40,4,5,.5)
                 for s in (-1, 1):
                     for row in (-40, 0, 40):
                         k.plate(circle(2.3/32, n=6), 4/32, edge=.5/32,
@@ -72,4 +105,6 @@ def build(k):
 
                 # The lamp is set into the pressure rim, above its sill.
                 slab('dark', 0, 50, 7, 28, 10, 5.5, 1.5)
-                slab('halogen', 0, 50, 10, 17, 2.5, 4, .45)
+                slab('halogen', 0, 50, 10, 22, 3.5, 4, .45)
+                for x in (-28,28):
+                    slab('seal',x,49,8,9,12,5,1)

@@ -1,19 +1,21 @@
 import * as T from 'three';
 import type {MapBuilder,MapLight} from './contract';
 import {cameraSwivel,loadMapModel,shine} from './model';
+import {litByMap} from './light';
+import {finishLoadingApron} from './loadingApron';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
 
 const U=32;
 const LIGHT:MapLight={
- ambient:{sky:0xb1b6cf,ground:0x48566a,intensity:1.04},
- key:{color:0xc9e7ff,intensity:2.17,from:[-8,17,-11]},
- fill:{color:0xcac1ef,intensity:.68,from:[10,8,7]},
+ ambient:{sky:0xb6bad9,ground:0x48566a,intensity:1.04},
+ key:{color:0xbadfff,intensity:2.17,from:[-8,17,-11]},
+ fill:{color:0xe0b4ff,intensity:.79,from:[10,8,7]},
  rim:{color:0xa9d2ec,intensity:.56,from:[0,8,-11]},
  actors:.96,outside:0x080c13,
  washes:[
-  {x:1350/U,z:330/U,width:5,depth:2.4,soft:4.7,color:0xffae57,strength:1.84},
-  {x:930/U,z:380/U,width:5,depth:2,soft:3,color:0xa397ed,strength:.94},
+  {x:1380/U,z:330/U,width:5,depth:2.4,soft:5.2,color:0xff943d,strength:1.52},
+  {x:930/U,z:380/U,width:5,depth:2,soft:3,color:0xb490ff,strength:1.13},
  ],
 };
 
@@ -25,6 +27,17 @@ export const breachedLoadingBay:MapBuilder=plan=>{
  let graft:T.MeshBasicMaterial|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
+  finishLoadingApron(model);
+  model.getObjectByName('outboard')?.traverse(o=>{o.userData.ragdollCollision=false;});
+  const seal=model.getObjectByName('resin');
+  if(seal instanceof T.Mesh){
+   // Share the paint program but keep a wet highlight on the resin alone.
+   const resin=litByMap((seal.material as T.MeshStandardMaterial).clone());
+   resin.roughness=.24;
+   resin.metalness=.16;
+   seal.material=resin;
+   seal.userData.ragdollCollision=false;
+  }
   shine(model,'eye',2.4);
   swivel=cameraSwivel(model);
   shine(model,'stars',2.4);
@@ -35,6 +48,7 @@ export const breachedLoadingBay:MapBuilder=plan=>{
   exit=slidingDoor(model,1.65,'z');
  });
  const glow=hatchGlow(plan.hatches);
+ glow.mesh.userData.ragdollCollision=false;
  root.add(glow.mesh);
 
  return {
@@ -43,10 +57,10 @@ export const breachedLoadingBay:MapBuilder=plan=>{
   // The timer sits flush at the foot of the north jamb, below the suit HUD.
   sealedGates:{x:22.5/U,z:plan.exit.y/U,yaw:Math.PI/2,halfWidth:46/U,depthScale:.46,timer:[44/U,.017,217/U]},
   lamps:[
-   {x:21/U,y:2.63,z:251/U,color:0x9de4ff,power:28,distance:4.8},
+   {x:46/U,y:2.48,z:260/U,color:0x8ddfff,power:72,distance:5.8},
    {x:1491/U,y:2.63,z:252/U,color:0xffae59,power:41,distance:5.7},
-   {x:780/U,y:.43,z:309/U,color:0xb9dbff,power:4,distance:2.55},
-   {x:1076/U,y:.43,z:309/U,color:0xb9dbff,power:4,distance:2.55},
+   {x:432/U,y:2.17,z:192/U,color:0xff784b,power:26,distance:4.7},
+   {x:137/U,y:1.65,z:570/U,color:0x7dd2ff,power:24,distance:3.6},
   ],
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
    graft?.color.setScalar(reducedMotion?1.64:1.64+.69*Math.sin(time*1.73));
