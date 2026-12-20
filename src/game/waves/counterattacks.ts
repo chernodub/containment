@@ -1,28 +1,7 @@
-import type {TemplateId} from '../roguelike/types';
 import {DIFFICULTIES} from '../difficulty';
-import type {AuthoredBeat,BreachPack,EncounterGrammar} from './authoredEncounters';
+import type {BreachPack,EncounterGrammar} from './authoredEncounters';
 import type {EncounterOptions,EncounterSpawn} from './EncounterDirector';
 import {FODDER_SPACING_MS} from './swarmTuning';
-
-// Rebuilt maps own their counterattacks in src/game/maps. In the older rooms,
-// hatch order is the two northern hatches followed by the two southern ones.
-// Keep the calls in deck coordinates. A rotation around the centroid would
-// send the flanking packs down a different corridor on each seed.
-const NW=0, NE=1, SW=2, SE=3;
-const pack=(atMs:number,hatch:BreachPack['hatch'],crawlers:number,lead?:BreachPack['lead']):BreachPack=>
-  Object.freeze({atMs,hatch,crawlers,lead});
-const attack=(grammar:AuthoredBeat['grammar'],label:string,...packs:BreachPack[]):AuthoredBeat=>
-  Object.freeze({grammar,label,packs:Object.freeze(packs),cleanup:'rush',lullMs:2000,groups:Object.freeze([])});
-
-/** Local counterattacks use the regular director, warning, cap and cleanup.
- * The first push establishes a lane. The next cuts across the player's escape
- * route, with time to turn before the last pack reaches the same crossing. */
-export const COUNTERATTACKS:Readonly<Partial<Record<TemplateId,readonly AuthoredBeat[]>>>={
-  'manual-control-chamber':[
-    attack('interception','Cut off the rush at the console',
-      pack(450,SE,9),pack(2350,NW,8,'stalker'),pack(4550,NE,9),pack(6750,SW,8,'brute'),pack(8450,SE,8)),
-  ],
-};
 
 const roles = {crawler:'screen',brute:'anchor',spitter:'ranged',stalker:'flanker'} as const;
 

@@ -3,7 +3,7 @@ import {deckWindow} from './DeckWindows';
 import {SHIP_ARCHITECTURE_PLANS} from '../../game/roguelike/shipArchitectureLayouts';
 import type {ShipPlan} from '../../game/roguelike/shipArchitecturePlan';
 import {doorPracticalMounts} from './DoorPracticalMounts';
-import type {Point, RoomTemplate} from '../../game/roguelike/types';
+import type {RoomTemplate} from '../../game/roguelike/types';
 import {IncidentPieces} from '../world/Inc13StoryIncidents';
 import {arenaKeySource} from './ArenaKey';
 import {deckGuidePracticals} from './DeckGuidePracticals';
@@ -103,17 +103,6 @@ export function addBakedRoomPracticals(root:Group,room:RoomTemplate,world:Group)
   const plan=SHIP_ARCHITECTURE_PLANS[room.id as keyof typeof SHIP_ARCHITECTURE_PLANS] as ShipPlan|undefined;
   if(!plan)return;
   const pieces=new IncidentPieces(),lamps:Practical[]=[];
-  function strip(x:number,y:number,z:number,length:number,yaw:number,color:number,reach:number,gain:number){
-    if(y<3){
-      // The original hatch is a flush floor insert. Keep this inset below
-      // the crest of its rim so it never reads as a raised obstruction.
-      pieces.box(x,.693,z,length,.014,4.6,color,yaw);
-    }else{
-      pieces.box(x,y+1.1,z,length+2,3,6,0x343b3e,yaw);
-      pieces.box(x,y+2.7,z,length,1.2,4,color,yaw);
-    }
-    lamps.push({x,y,z,color,reach,gain});
-  }
   const doors=doorPracticalMounts(world);
   for(const door of doors){
     const {x,y,z,width,inward}=door;
@@ -127,26 +116,11 @@ export function addBakedRoomPracticals(root:Group,room:RoomTemplate,world:Group)
     lamps.push({x:(x+inward*.78)*32,y:(y-.23)*32,z:z*32,color,reach:3.8,gain:.84});
   }
   const placements=(root.userData.placements??[]) as readonly KitPlacement[];
-  const mount=(point:Point,height:number,length:number,yaw:number,color:number,reach:number,gain:number)=>
-    strip(point.x,height,point.y,length,yaw,color,reach,gain);
-  switch(room.id){
-    case 'manual-control-chamber': {
-      // The centre authorization bank sits in the shallow booth blocker.
-      const console=room.obstacles.find(rect=>rect.width>rect.height*3&&
-        plan.arena.x>=rect.x&&plan.arena.x<=rect.x+rect.width&&
-        rect.y<plan.arena.y&&plan.arena.y-rect.y<240);
-      if(console)mount({x:console.x+console.width*.39,y:console.y+console.height*.84},
-        45,21,0,0xa3d6c1,3.35,.55);
-      break;
-    }
-  }
   const key=arenaKeySource(room.id);
   if(key){
     const occupied=[...lamps.filter(source=>source.reach>=2.4),{x:key.x*32,z:key.z*32}];
-    const washColor=room.id==='manual-control-chamber'?0xb0b7b0:
-      new Color(0x5b7c9f).lerp(new Color(key.color),.10).getHex();
-    const dimLane=room.id==='manual-control-chamber';
-    const gain=dimLane?.93:.83;
+    const washColor=new Color(0x5b7c9f).lerp(new Color(key.color),.10).getHex();
+    const gain=.83;
     for(const guide of deckGuidePracticals(room,occupied,doors)){
       const {x,z,yaw,wall,reach}=guide;
       const y=wall?20:14;

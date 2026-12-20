@@ -25,7 +25,6 @@ const rooms=[
  ['swarm-junction','Swarm Junction','ruptured-brood-plenum'],
  ['shielding-gate','Shielding Gate','shield-field-emitter'],
  ['containment-annulus','Containment Annulus','containment-ring-cradle'],
- ['manual-control-chamber','Manual Control Chamber','manual-authorisation-dais'],
  ['overload-floor','Overload Floor','reactor-crown'],
 ];
 const incidentBoards={

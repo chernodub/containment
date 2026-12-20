@@ -29,7 +29,7 @@ export class SceneLighting {
  readonly ambient=new T.HemisphereLight();
  private readonly directionalKey=new T.DirectionalLight();
  readonly coreKey=new T.SpotLight(0xffdfad,352,60,Math.PI*.4,.65,2);
- private get usesCoreSpot():boolean{return this.mood.environment==='reactor'&&(this.bossArena||this.keyPower===0);}
+ private get usesCoreSpot():boolean{return !this.mapLight&&this.mood.environment==='reactor'&&(this.bossArena||this.keyPower===0);}
  get key():T.DirectionalLight|T.SpotLight{return this.usesCoreSpot?this.coreKey:this.directionalKey;}
  readonly fill=new T.DirectionalLight();
  readonly rim=new T.DirectionalLight();
@@ -47,7 +47,7 @@ export class SceneLighting {
  private mapLight?:MapLight;
  /** A rebuilt map shapes its light with one shadow that is drawn once, so it keeps it in every setting. */
  get shadowed(){return !!this.mapLight||this.tier==='high'&&this.shadowQuality!=='off';}
- private valueProfile:RoomValueProfile|undefined;private composition:RoomComposition=roomComposition();private width=0;private height=0;private bossArena=false;private manualConsole=false;private overloadFloor=false;private menuPresentation=false;
+ private valueProfile:RoomValueProfile|undefined;private composition:RoomComposition=roomComposition();private width=0;private height=0;private bossArena=false;private overloadFloor=false;private menuPresentation=false;
  private templateArchitecture=false;private interiorPresentation=false;
  private readonly mounts:(Fixture|undefined)[]=new Array(this.fixtures.length);
  private readonly fixtureTint=new T.Color();
@@ -82,12 +82,7 @@ export class SceneLighting {
  loadRoom(world:T.Group,width:number,height:number,environment?:ShipEnvironment,templateId?:string,pools:readonly {x:number;z:number}[]=[]){
   if(this.publishActorKey){
    publishBakedRoomPracticals(world);
-   arenaDeckResponse.value.set(
-     1,
-     templateId==='manual-control-chamber'?.52:1,
-     0,
-     0,
-   );
+   arenaDeckResponse.value.set(1,1,0,0);
   }
   const interior=world.getObjectByName('e9-room-interiors');
   const streaming=interior?.userData.streamingDeck;
@@ -101,7 +96,7 @@ export class SceneLighting {
   }
   this.interiorPresentation=!!interior;
   this.templateArchitecture=Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,templateId??'');
-  this.width=width;this.height=height;this.bossArena=templateId==='reactor-vault';this.manualConsole=templateId==='manual-control-chamber';this.overloadFloor=templateId==='overload-floor';this.mapLight=mapLight;this.composition=roomComposition(templateId);this.valueProfile=this.mapLight?undefined:roomValueProfile(templateId);this.menuPresentation=false;
+  this.width=width;this.height=height;this.bossArena=templateId==='reactor-vault';this.overloadFloor=templateId==='overload-floor';this.mapLight=mapLight;this.composition=roomComposition(templateId);this.valueProfile=this.mapLight?undefined:roomValueProfile(templateId);this.menuPresentation=false;
   const legacyId=this.mapLight?'':templateId??'';
   this.window=deckWindow(legacyId);
   const source=arenaKeySource(legacyId);
@@ -329,10 +324,10 @@ export class SceneLighting {
   return{coreX:(bounds.min.x+bounds.max.x)/2,coreY:3.2,coreZ:(bounds.min.z+bounds.max.z)/2,coreColor:0xffdfad,coreRadius:Math.max(bounds.max.x-bounds.min.x,bounds.max.z-bounds.min.z)/2};
  }
  private applyMood(width:number,height:number){
-  const mood=this.mood;const reactor=mood.environment==='reactor';this.key.castShadow=this.shadowed;this.directionalKey.visible=!this.usesCoreSpot;this.coreKey.visible=this.usesCoreSpot;this.lamp.setRoom(this.templateArchitecture?0:mood.environment==='cargo'?40:this.manualConsole?36:this.overloadFloor?48:24);this.ambient.color.setHex(mood.ambient.sky);this.ambient.groundColor.setHex(mood.ambient.ground);this.ambient.intensity=mood.ambient.intensity;
+  const mood=this.mood;const reactor=mood.environment==='reactor';this.key.castShadow=this.shadowed;this.directionalKey.visible=!this.usesCoreSpot;this.coreKey.visible=this.usesCoreSpot;this.lamp.setRoom(this.templateArchitecture?0:mood.environment==='cargo'?40:this.overloadFloor?48:24);this.ambient.color.setHex(mood.ambient.sky);this.ambient.groundColor.setHex(mood.ambient.ground);this.ambient.intensity=mood.ambient.intensity;
   this.lamp.light.intensity=mood.environment==='infested'?8:12;
   for(const [light,data] of [[this.key,mood.key],[this.fill,mood.fill],[this.rim,mood.rim]] as const){light.color.setHex(data.color);light.intensity=data.intensity*(data.irradianceScale??1);light.target.position.set(width/2,0,height/2);light.position.set(width/2+data.offset[0],data.offset[1],height/2+data.offset[2]);}
-  if(this.valueProfile){this.ambient.intensity*=this.valueProfile.ambient;this.fill.intensity*=this.valueProfile.ambient;if(this.manualConsole)this.fill.intensity*=.45;}
+  if(this.valueProfile){this.ambient.intensity*=this.valueProfile.ambient;this.fill.intensity*=this.valueProfile.ambient;}
   if(!reactor){
    const offset=this.composition===roomComposition()?mood.key.offset:this.composition.keyOffset;
    // Limit grazing angles so tall kit pieces cast across a lane
@@ -344,18 +339,17 @@ export class SceneLighting {
    this.fill.intensity*=this.composition.fillGain;
   }
   if(reactor){
-   this.coreKey.angle=this.bossArena?.58:this.manualConsole?Math.PI*.28:Math.PI*.4;this.coreKey.penumbra=.72;const shadowSize=this.shadowQuality==='low'?512:2048;this.coreKey.shadow.radius=this.shadowQuality==='low'?2.5:1.8;this.coreKey.shadow.mapSize.set(shadowSize,shadowSize);
+   this.coreKey.angle=this.bossArena?.58:Math.PI*.4;this.coreKey.penumbra=.72;const shadowSize=this.shadowQuality==='low'?512:2048;this.coreKey.shadow.radius=this.shadowQuality==='low'?2.5:1.8;this.coreKey.shadow.mapSize.set(shadowSize,shadowSize);
    const core=this.staging;this.coreKey.position.set(core?.coreX??width/2,core?.coreY??3.2,core?.coreZ??height/2);
    this.coreKey.target.position.set(width*.12,0,core?.coreZ??height/2);this.coreKey.intensity=mood.key.intensity*980*this.composition.keyGain;this.coreKey.distance=Math.max(30,Math.hypot(width,height)*1.1);this.fill.intensity*=this.composition.fillGain;
-   if(this.manualConsole&&this.staging){this.coreKey.target.position.set(width*.28,0,this.staging.coreZ);}
    if(this.keyPower>0){
     // Restore raking directional shadow relief in story reactor rooms alongside
     // the mounted arena lens so consoles, core housings and actors model cleanly.
     if(!this.usesCoreSpot){
      this.directionalKey.position.set(width/2-12,16,height/2+9);
      this.directionalKey.target.position.set(width/2,0,height/2);
-     this.directionalKey.color.setHex(this.manualConsole?0xffdfc2:0xffcaa0);
-     this.directionalKey.intensity=this.manualConsole?.64:.72;
+     this.directionalKey.color.setHex(0xffcaa0);
+     this.directionalKey.intensity=.72;
     }
    }
    if(this.bossArena){this.coreKey.position.set(width/2,9,height/2+7);this.coreKey.target.position.set(width/2,1.2,height/2);this.coreKey.intensity=720;this.coreKey.color.setHex(0xffe6c6);this.fill.intensity=5.5;this.rim.color.setHex(0x9ecfe6);this.rim.intensity=.65;this.ambient.intensity=.18;}

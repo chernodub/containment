@@ -4,7 +4,6 @@ import {roomValueProfile} from './RoomValueStandard';
 
 type Pin=[number,number];
 const terminals:Record<string,Pin>={
-  'manual-control-chamber':[659,573],
 };
 export function laneTerminal(id:string):Pin|undefined{const layout=incidentLanes[id];return layout?[layout[2],layout[3]]:terminals[id];}
 
@@ -17,7 +16,7 @@ export function laneWorklight(id:string){
   const dx=source.at[0]-arena.x,dz=source.at[1]-arena.y;
   const reach=Math.min(1,92/Math.max(1,Math.hypot(dx,dz)));
   const [x,z]=laneTerminal(id)??[arena.x+dx*reach,arena.y+dz*reach];
-  const color=id==='manual-control-chamber'?0x9acbbb:source.color;
+  const color=source.color;
   return {x:x+9,z:z-10,color,y:.76,angle:Math.atan2(source.at[0]-x,source.at[1]-z)};
 }
 

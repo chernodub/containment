@@ -6,7 +6,7 @@ import {roomValueProfile} from './RoomValueStandard';
 // Lens offsets from the ROOM37b mount, in ship-plan units. Clustered heads
 // share the optical centre of their lenses.
 const lenses:Record<string,readonly [number,number,number]>={
-  'manual-control-chamber':[1,57,5], 'overload-floor':[0,59,9],
+  'overload-floor':[0,59,9],
 };
 
 export function fixtureMount(id:string,arena:{x:number;y:number},radius:number){

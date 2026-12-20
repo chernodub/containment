@@ -6,7 +6,7 @@ import {applyInteriorCutaway,registerInteriorPartCutaways} from './OriginalInter
 
 type Mount='surgery'|'berth'|'pendant'|'skylight'|'channel'|'searchlight'|'jib'|'rack'|'scope'|'signal'|'welder'|'vent'|'shield'|'desk'|'port';
 const mounts:Record<string,Mount>={
- 'manual-control-chamber':'desk','overload-floor':'port',
+ 'overload-floor':'port',
 };
 
 // Trace a support from the lamp to the first bulkhead it reaches.

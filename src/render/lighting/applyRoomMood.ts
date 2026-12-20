@@ -91,7 +91,7 @@ export function applyRoomMood(world: T.Object3D, environment: ShipEnvironment = 
         material.emissiveIntensity=written;
         fixtureScales.set(material,{base,written});
       }
-      optimizeLocalLights(material,environment==='reactor'?(templateId==='overload-floor'||templateId==='manual-control-chamber'?.22:1):.14,environment==='cargo'||environment==='communications'?.18:.08,Math.max(templateId==='reactor-vault'?.013:templateId==='manual-control-chamber'?.010:surfaceBounce,legacyBounce));
+      optimizeLocalLights(material,environment==='reactor'?(templateId==='overload-floor'?.22:1):.14,environment==='cargo'||environment==='communications'?.18:.08,Math.max(templateId==='reactor-vault'?.013:surfaceBounce,legacyBounce));
     }
   });
 }

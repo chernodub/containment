@@ -1,4 +1,4 @@
-import {COUNTERATTACKS,counterattackSpawns} from './counterattacks';
+import {counterattackSpawns} from './counterattacks';
 import {mapPlan} from '../maps';
 import {meleeStrikeContains} from '../enemies/meleeAttacks';
 import {WARDEN_WALL_STUN_MS,type EnemyCommitment} from '../enemies/EnemySystem';
@@ -127,7 +127,7 @@ function authoredPlan(options:EncounterOptions):EncounterPlan {
   node.depth===GUARDIAN_ROUTE_DEPTH?plantKind:node.depth===finalDepth?finalKind:undefined;
  // Keep the seeded opener, lesson exchanges and earned detours in their
  // original order. Finish the teaching rooms with the two skills combined.
- const counterattacks=mapPlan(node.templateId)?.counterattacks??COUNTERATTACKS[node.templateId];
+ const counterattacks=mapPlan(node.templateId)?.counterattacks;
  if(counterattacks)source.splice(node.depth<3?source.length:source.length-1,0,...counterattacks);
  const extra=options.salvage?DETOUR_BEATS[position]:undefined;
  if(extra)source.push(extra);

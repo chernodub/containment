@@ -7,7 +7,6 @@ SCENARIOS.push({
   setup:async room=>{
     const marks={
       'infested-workshop':[453,471,515,325],
-      'manual-control-chamber':[288,519,585,380],
     };
     const d=window.__containmentDebug,g=d.game;
     await d.gotoRoom(room);d.invulnerable(true);g.enemies.reset();

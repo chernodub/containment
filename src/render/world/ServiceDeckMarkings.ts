@@ -2,7 +2,6 @@ import type {Point,RoomTemplate} from '../../game/roguelike/types';
 
 type Profile = readonly [mark:string, pitch:number, span:number, yaw:number];
 const profiles: Record<string,Profile> = {
-  'manual-control-chamber':['BYPASS 19',296,185,0],
   'overload-floor':['CORE 20',262,205,-.15],
 };
 const joint='#263237',lip='#687472',paint='#969888',bed='#455257';
@@ -31,10 +30,6 @@ function socket(c:Brush,x:number,y:number) {
 // exactly at pitch. All measures are ship units. The caller owns the hull clip.
 function bay(c:Brush,id:string,w:number) {
   switch(id){
-    case 'manual-control-chamber':
-      band(c,0,0,w,46,joint);
-      for(const x of [4,w*.34,w*.67]){band(c,x,3,w*.30,40,bed);band(c,x+7,12,15,4,lip);}
-      break;
     case 'overload-floor':
       for(const y of [0,15,30])line(c,[0,y,w*.30,y,w*.38,y+19,w*.63,y+19,w*.72,y,w,y],7,y===15?'#877d69':joint);
       break;
@@ -66,9 +61,6 @@ export function paintServiceDeck(c:Brush,room:RoomTemplate,arena:Point):void {
   c.shadowColor='rgba(13,19,20,.8)';c.shadowOffsetY=2;c.shadowBlur=3;
   c.globalAlpha=.72;
   switch(room.id){
-    case 'manual-control-chamber':
-      for(const v of [0,5,10])line(c,[-46,v-8,-19,v-8,-1,v+3,20,v+5,41,v-4],3.5,'#445053');
-      band(c,-20,-10,5,15,lip);band(c,17,7,5,12,bed);break;
     case 'overload-floor':
       for(let k=0;k<4;k++)line(c,[-18,3+k*2,-4,4+k*3,15+k*5,k-3],4-k*.5,'#393e3b');
       grate(c,-33,-11,22,26,-3);break;

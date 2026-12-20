@@ -7,13 +7,12 @@ import {IncidentPieces} from './Inc13StoryIncidents';
 import {environmentClock} from '../lighting/HotFixtureSurface';
 
 export const incidentPracticalColors:Record<string,number>={
- 'manual-control-chamber':0xa1d5ae,'overload-floor':0xb6d5e1,
+ 'overload-floor':0xb6d5e1,
 };
 type Strip=readonly [number,number,number,number,number,number];
 // x, z, elevation, length, width and yaw on the existing machine. Incident
 // lanes use the source socket's longitudinal axis; other machines use deck axes.
 const strips:Record<string,readonly Strip[]>={
-  'manual-control-chamber':[[-107,26,7.4,69,4,-.025]],
 };
 
 function mountedStrips(id:string){

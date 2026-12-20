@@ -1625,7 +1625,7 @@ export class DepthRenderer {
   // CAM12: camera-projected presentation consumers use the final matrix.
   if(menu)clearInteriorCutaways();
   else updateOriginalInteriorCutaways(this.world.getObjectByName('e9-original-ship-kit'),this.camera,p,this.player.height,enemies,this.actors,this.roomCutawayTargets,deathDt,!!this.motionQuery?.matches,this.corpses);
-  updateWorldDressing(this.world,this.time,!!this.motionQuery?.matches,this.camera,p,this.player.height,enemies,this.actors,this.hudFraming.viewport,this.roomCutawayTargets,dt);
+  updateWorldDressing(this.world,this.time,!!this.motionQuery?.matches);
   this.effects.beginPriorityActors(this.camera);
   this.healthBars.update(this.healthEntries,this.camera,this.viewportHeight,menu);
   // CAM12 final-pose framing end.

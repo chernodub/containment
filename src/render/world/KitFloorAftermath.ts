@@ -13,7 +13,6 @@ type FloorPainter={
 export type FloorAftermathProof={idea:string;site:number[];admitted:number};
 
 const IDEAS:Record<string,string>={
- 'manual-control-chamber':'One operator path ends at the console beside a spilled mug and scorched service mat',
  'overload-floor':'Unequal radial scorch fans and loose insulation carry reactor heat into the circulation floor',
  'reactor-vault':'Consumed repair stock leaves torn human floor remnants inside the Queen foundation',
 };
@@ -27,7 +26,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
   // Other architecture owns its own finish. A single functional annotation
   // belongs to an actual named threshold, never one patch per obstacle.
   const functionByRoom:Record<string,{gate:number;kind:string;color:number;paired?:boolean}>={
-   'manual-control-chamber':{gate:0,kind:'manual-console-access',color:0x8e775f},
    'overload-floor':{gate:0,kind:'core-control-heat-stop',color:0xa17b5e,paired:true},
   };
   const fn=functionByRoom[id],g=plan&&fn?plan.openings[fn.gate]:undefined;
@@ -72,7 +70,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
   for(let i=0;i<44;i++){const a=curve.getPoint(i/44),b=curve.getPoint((i+1)/44);if(p.segment(a.x,a.z,b.x,b.z,.065,0x283a43,kind,.027))admitted++;}
  };
  switch(id){
-  case 'manual-control-chamber':fan('scorched-operator-service-mat',0x292d34,5.8);footsteps(-.8,7,'last-operator-path');mark(.3,.65,.85,.65,.3,0x39373a,'operator-mug-spill');scatter('manual-authorization-docket',0x9c8b76,5,true);break;
   case 'overload-floor':fan('reactor-heat-scar',0x292a31,7);shape([[1,-1.7],[4,-1.9],[3.5,-.3],[6.4,.5],[4.8,1.3],[1.6,.3]],0x50403b,'unequal-radial-heat-plating');scatter('overload-insulation-ash',0x625850,24);for(const v of [-.75,.75])line([.5,v],[6.6,v*1.7],.13,0x966e48,'heat-fracture-edge');break;
   case 'reactor-vault':shape([[-.8,-.8],[2,-1.1],[3.6,-.1],[2,1.2],[.1,.6]],0x46504d,'consumed-repair-floor-remnant');scatter('nest-crushed-insulation',0x777062,22);cable('consumed-human-power-feed');break;
  }

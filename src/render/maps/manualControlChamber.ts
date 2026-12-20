@@ -39,17 +39,17 @@ export const manualControlChamber:MapBuilder=plan=>{
   root,state:'ready',ready,lowRecoveryGuard:true,
   light:{
    ambient:{sky:0xe9efff,ground:0x9389a5,intensity:.79},
-   key:{color:0xfff0d7,intensity:1.75,from:[-8,16,9]},
+   key:{color:0xe1eaff,intensity:1.38,from:[-8,16,9]},
    fill:{color:0xacc5eb,intensity:.71,from:[10,8,6]},
    rim:{color:0xc2b1ff,intensity:1.05,from:[0,8,-11]},
    actors:.98,outside:0x0d1523,
    washes:[
-    {x:358/U,z:382/U,width:5.25,depth:2.6,soft:3.85,color:0xffdea1,strength:.39},
+    {x:358/U,z:382/U,width:4.7,depth:2.5,soft:3.35,color:0xffc583,strength:1.17},
     {x:532/U,z:51/U,width:2.65,depth:2.2,soft:2.9,color:0xbba7ff,strength:.37},
    ],
   },
   lamps:[
-   {x:363/U,y:1.53,z:365/U,color:0xffe6be,power:1.9,distance:2.42},
+   {x:363/U,y:2.39,z:369/U,color:0xffd697,power:22,distance:4.3},
    {x:20/U,y:2.18,z:311/U,color:0xd9d3ff,power:13,distance:3.42},
    {x:467/U,y:1.76,z:48/U,color:0xddd2ff,power:14,distance:2.8},
    {x:597/U,y:1.76,z:48/U,color:0xddd2ff,power:14,distance:2.8},

@@ -1,6 +1,4 @@
 import {isKitFallback} from './surfaceDepthLayers';
-import {ROOM40_IDS} from './Room40Doors';
-import {room40Kit} from './Room40Kit';
 import {addRoom41Kit, room41ReplacesFurnishing} from './Room41Kit';
 import {alignIncidentInstance} from './Room14Mounts';
 import {BESPOKE_SHIP_ROOMS} from './ShipArchitectureRoom';
@@ -8,7 +6,6 @@ import {addRoom14Fittings} from './Room14Fittings';
 import {addBakedRoomPracticals} from '../lighting/BakedRoomPracticals';
 import {registerInteriorPartCutaways} from './OriginalInteriorCutaways';
 import {p11ServicePlacements} from './P11ServicePlacements';
-import {p11ControlPlacements} from './P11ControlPlacements';
 import {p11InfestedPlacements} from './P11InfestedPlacements';
 import * as T from 'three';
 import type { RoomTemplate } from '../../game/roguelike/types';
@@ -25,10 +22,6 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
     const matrix = (x: number, y: number, z: number, angle: number, sx = 1, sy = 1, sz = 1) => new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), angle), new T.Vector3(sx, sy, sz));
     for (const furnishing of shipInteriorFurnishings(t)) {
         if (room41ReplacesFurnishing(t, furnishing.x, furnishing.z)) continue;
-        if (furnishing.source === 'solid' && id === 'manual-control-chamber' && furnishing.x === 640 && furnishing.z === 380) continue;
-        if (ROOM40_IDS.has(id) && furnishing.colliders.some(rect =>
-            rect.y <= t.spawn.y && rect.y + rect.height >= t.spawn.y
-            && (rect.x < 2 || rect.x + rect.width > t.width - 2))) continue;
         const asset = furnishing.asset;
         instances.push({ pack: furnishing.pack, asset, matrix: matrix(furnishing.x / 32, 0, furnishing.z / 32, furnishing.angle, ...furnishing.scale), purpose: furnishing.space + ' / ' + asset });
     }
@@ -48,9 +41,7 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
         const nx = dz / length, nz = -dx / length, angle = -Math.atan2(dz, dx), x = (p.x + q.x) / 64, z = (p.y + q.y) / 64;
         addWall(x + nx * .375, z + nz * .375, length, .75, angle, dx < 0, 'Hull / manufactured cap, baseboard and source strip');
     }
-    instances.push(...p11InfestedPlacements(id), ...p11ControlPlacements(id),
-        ...p11ServicePlacements(t));
-    instances.push(...room40Kit(t));
+    instances.push(...p11InfestedPlacements(id), ...p11ServicePlacements(t));
     addRoom41Kit(t, instances);
     for(const piece of instances)alignIncidentInstance(id,piece);
     return instances;

@@ -1,12 +1,7 @@
 import {captureDoorPracticalMounts} from '../lighting/DoorPracticalMounts';
 import {addRoom41Doors} from './Room41Doors';
-import {addRoom40Cover} from './Room40Cover';
-import {addRoom40Doors, ROOM40_IDS} from './Room40Doors';
-import type {RoomCutawayTargets} from './RoomCutawayTargets';
 import * as T from 'three';
-import type {CombatViewport} from '../camera/HudCombatFraming';
 import {addMountedIngress} from './MountedIngress';
-import {addWarningRepeaters,prepareWarningVertexColors,updateWarningRepeaterVisibility,WARNING_REPEATER_ROOMS} from './WarningRepeaters';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {SHIP_ARCHITECTURE_LAYOUTS} from '../../game/roguelike/shipArchitectureLayouts';
 import type {RoomTemplate} from '../../game/roguelike/types';
@@ -20,42 +15,10 @@ import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
 const UNIT=32;
 const ROOM_IDEAS:Readonly<Record<string,string>>={
- 'manual-control-chamber':'single-manual-console','overload-floor':'terminal-alarm-sequence',
+ 'overload-floor':'terminal-alarm-sequence',
  'reactor-vault':'queen-nest-foundation',
 };
 const MOOD_ACCENT:Record<ShipEnvironment,number>={cryogenics:0x9fe8ff,habitation:0xe5ad70,security:0xff7354,cargo:0xddad61,communications:0x71dac4,engineering:0xffc260,maintenance:0x7fcdb9,infested:0x9dff5a,containment:0xb79cff,reactor:0xffad61};
-
-const DISPLAY_TEXT:Readonly<Record<string,readonly string[]>>={
- 'manual-control-chamber':['MANUAL AUTHORIZATION','PASSENGERS ALIVE','PURGE IS FATAL'],
-};
-
-/** Original 5x7 instrument lettering; no font, DOM canvas or external image dependency. */
-function instrumentTexture(lines:readonly string[]):T.DataTexture {
- const glyphs:Record<string,string>={
-  A:'01110/10001/10001/11111/10001/10001/10001',B:'11110/10001/10001/11110/10001/10001/11110',C:'01111/10000/10000/10000/10000/10000/01111',
-  D:'11110/10001/10001/10001/10001/10001/11110',E:'11111/10000/10000/11110/10000/10000/11111',F:'11111/10000/10000/11110/10000/10000/10000',
-  G:'01111/10000/10000/10111/10001/10001/01110',H:'10001/10001/10001/11111/10001/10001/10001',I:'11111/00100/00100/00100/00100/00100/11111',
-  J:'00111/00010/00010/00010/10010/10010/01100',K:'10001/10010/10100/11000/10100/10010/10001',L:'10000/10000/10000/10000/10000/10000/11111',
-  M:'10001/11011/10101/10101/10001/10001/10001',N:'10001/11001/10101/10011/10001/10001/10001',O:'01110/10001/10001/10001/10001/10001/01110',
-  P:'11110/10001/10001/11110/10000/10000/10000',Q:'01110/10001/10001/10001/10101/10010/01101',R:'11110/10001/10001/11110/10100/10010/10001',
-  S:'01111/10000/10000/01110/00001/00001/11110',T:'11111/00100/00100/00100/00100/00100/00100',U:'10001/10001/10001/10001/10001/10001/01110',
-  V:'10001/10001/10001/10001/10001/01010/00100',W:'10001/10001/10001/10101/10101/10101/01010',X:'10001/10001/01010/00100/01010/10001/10001',
-  Y:'10001/10001/01010/00100/00100/00100/00100',Z:'11111/00001/00010/00100/01000/10000/11111',
- };
- const width=512,height=128,pixels=new Uint8Array(width*height*4);
- const pixel=(x:number,y:number,r:number,g:number,b:number)=>{const i=((height-1-y)*width+x)*4;pixels[i]=r;pixels[i+1]=g;pixels[i+2]=b;pixels[i+3]=255;};
- for(let y=0;y<height;y++)for(let x=0;x<width;x++)pixel(x,y,16+(y%8===0?3:0),23,27);
- for(let line=0;line<lines.length;line++){
-  const text=lines[line],scale=3,startX=24,startY=12+line*37;
-  for(let char=0;char<text.length;char++){
-   const rows=glyphs[text[char]]?.split('/');if(!rows)continue;
-   for(let y=0;y<7;y++)for(let x=0;x<5;x++)if(rows[y][x]==='1')for(let sy=0;sy<scale;sy++)for(let sx=0;sx<scale;sx++){
-    const px=startX+char*6*scale+x*scale+sx,py=startY+y*scale+sy;if(px<width&&py<height)pixel(px,py,line===2?255:202,line===2?178:228,line===2?105:229);
-   }
-  }
- }
- const texture=new T.DataTexture(pixels,width,height);texture.colorSpace=T.SRGBColorSpace;texture.minFilter=T.LinearMipmapLinearFilter;texture.magFilter=T.LinearFilter;texture.generateMipmaps=true;texture.needsUpdate=true;return texture;
-}
 
 function randomSource(seed:number,text:string){
   for(let i=0;i<text.length;i++)seed=Math.imul(seed^text.charCodeAt(i),16777619);
@@ -94,7 +57,6 @@ export function equipmentReservations(template:RoomTemplate,_templateId:string):
 /** Deterministic, material-merged fittings. Raised detail is supported by existing solids. */
 export function addWorldDressing(world:T.Group,template:RoomTemplate,environment:ShipEnvironment,templateId:string,seed=1729):T.Group {
   const root=new T.Group();root.name='g2-world-dressing';
-  const overheadWarning=Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,templateId)&&WARNING_REPEATER_ROOMS.has(templateId);
   root.userData.seed=seed;root.userData.signature=templateId;root.userData.visualIdea=ROOM_IDEAS[templateId]??'retained-ship-utility';
   const make=(name:string,color:number,metalness:number,roughness:number,emissive=0,intensity=0)=>{
     const m=new T.MeshStandardMaterial({color,metalness,roughness,emissive,emissiveIntensity:intensity});
@@ -107,9 +69,7 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
   const vein=make('vein',0x547b3a,.08,.48,environment==='infested'?0x9dff5a:0x6b9a52,environment==='infested'?.62:.18);
   if(environment==='infested'){resin.color.setHex(0x3b2c35);vein.color.setHex(0x677158);vein.emissive.setHex(0x8fb86a);vein.emissiveIntensity=.16;}
   if(templateId==='reactor-vault'){resin.color.setHex(0x49323f);vein.color.setHex(0x70536c);vein.emissive.setHex(0x70536c);vein.emissiveIntensity=.12;}
-  const display=make('display',0xd8e5df,.05,.52,MOOD_ACCENT[environment],.65),text=DISPLAY_TEXT[templateId];
-  if(text){const texture=instrumentTexture(text);display.map=display.emissiveMap=texture;display.addEventListener('dispose',()=>texture.dispose());root.userData.displayText=[...text];}
-  const materials=[steel,dark,paint,resin,signal,vein,display],buckets=new Map<T.Material,T.BufferGeometry[]>();
+  const materials=[steel,dark,paint,resin,signal,vein],buckets=new Map<T.Material,T.BufferGeometry[]>();
   const random=randomSource(seed,templateId),matrix=new T.Matrix4(),quat=new T.Quaternion(),axis=new T.Vector3(0,1,0);
   const add=(geometry:T.BufferGeometry,m:T.Material,x:number,y:number,z:number,sx=1,sy=1,sz=1,rotation=0)=>{
     matrix.compose(new T.Vector3(x,y,z),quat.setFromAxisAngle(axis,rotation),new T.Vector3(sx,sy,sz));
@@ -198,34 +158,7 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
         const radius=Math.min(.21,w*.1,d*.1);const dial=new T.TorusGeometry(radius,.025,6,24);dial.rotateX(-Math.PI/2);add(dial,steel,cx,top+.12,cz);
         box(signal,cx,top+.09,cz,radius*1.5,.015,radius*1.5);box(dark,cx,top+.13,cz,.026,.01,radius*1.3,.8);
       }
-      if(!overheadWarning&&index===signatureIndex&&templateId==='manual-control-chamber'){
-        const width=Math.min(w*.72,3.6),panelHeight=Math.min(width/4,d*.62),displayY=highest+.72;
-        const tilt=-Math.atan2(26,19),c=Math.cos(tilt),s=Math.sin(tilt);
-        // Bring the entire reading surface forward of overhead service runs;
-        // reserve its projected shell depth so no part leaves the solid roof.
-        const displayZ=Math.min(near+d*.90,far-panelHeight*.5*Math.abs(s)-.12*Math.abs(c)-.03);
-        const panelPoint=(x:number,y:number,z:number)=>point(cx+x,displayY+c*y-s*z,displayZ+s*y+c*z);
-        for(const side of [-1,1]){
-          const px=cx+side*width*.38;ray.set(point(px,20,displayZ),down);const support=ray.intersectObject(world,true).find(h=>h.point.y>0)?.point.y??.02;
-          pipe(steel,point(px,support,displayZ-.12),point(px,displayY-.08,displayZ-.12),.045);
-        }
-        add(industrialBoxGeometry(width,panelHeight,.12).rotateX(tilt),dark,cx,displayY,displayZ);
-        const screen=panelPoint(0,0,.067);
-        add(new T.PlaneGeometry(width*.9,panelHeight*.80).rotateX(tilt),display,screen.x,screen.y,screen.z);
-        for(const side of [-1,1]){
-          const edge=panelPoint(side*width*.474,0,.055);
-          add(industrialBoxGeometry(width*.025,panelHeight*.92,.035).rotateX(tilt),steel,edge.x,edge.y,edge.z);
-        }
-        root.userData.storyDisplay={center:screen.toArray(),corners:[[-.45,-.4],[.45,-.4],[.45,.4],[-.45,.4]].map(([x,y])=>panelPoint(x*width,y*panelHeight,.067).toArray()),normal:[0,-s,c]};
-        // The manual authorization retains one concentrated console light.
-        root.userData.lightFixtures=[{x:cx,y:displayY+.28,z:displayZ,color:MOOD_ACCENT[environment],nativeColor:true}];
-      }
     }
-  }
-  if(overheadWarning){
-    const counts=new Map([...buckets].map(([m,list])=>[m,list.reduce((n,g)=>n+g.attributes.position.count,0)]));
-    addWarningRepeaters(world,root,template,templateId,{box,pipe,add,vertexCount:m=>(buckets.get(m)??[]).reduce((n,g)=>n+g.attributes.position.count,0)},{structure:resin,screen:display,signal,case:paint,metal:steel,recess:dark});
-    root.userData.warningVertexRanges=Object.fromEntries([...buckets].map(([m,list])=>[m.name,{start:counts.get(m)??0,end:list.reduce((n,g)=>n+g.attributes.position.count,0)}]));
   }
   // Vent portals are flush gratings: enemies emerge here, but the deck stays traversable.
   const solids=deckSolidRectangles(template);
@@ -270,21 +203,8 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
     }
     root.userData.breachCount=index+1;
   }
-  if (ROOM40_IDS.has(templateId)) {
-    const arrival = make('arrival-status', 0x347457, .1, .5, 0x438b62, .5);
-    const frameColor = 0x756b57;
-    const jamb = make('door-enamel', frameColor, .22, .68, frameColor, .44);
-    applyFlushFinish(jamb, 'flushOverlay');
-    const warning = make('door-hazard-stripe', 0x796445, .12, .79, 0x9a7841, .26);
-    materials.push(arrival, jamb, warning);
-    const guidance = world.getObjectByName('exit-guidance');
-    const doorBox = captureDoorPracticalMounts(world, template.width / (2 * UNIT), box, jamb);
-    addRoom40Doors(template, doorBox, jamb, dark, warning, arrival, guidance instanceof T.Mesh ? guidance : undefined);
-    addRoom40Cover(template, box, steel, dark);
-  } else {
-    const doorBox = captureDoorPracticalMounts(world, template.width / (2 * UNIT), box, steel);
-    addRoom41Doors(template, doorBox, steel, dark, paint, signal, world.getObjectByName('exit-guidance'));
-  }
+  const doorBox = captureDoorPracticalMounts(world, template.width / (2 * UNIT), box, steel);
+  addRoom41Doors(template, doorBox, steel, dark, paint, signal, world.getObjectByName('exit-guidance'));
 
   const ingressBuckets=new Set(buckets.keys());
   root.userData.mountedIngress=addMountedIngress(templateId,template,{box,vertexCount:m=>(buckets.get(m)??[]).reduce((n,g)=>n+g.attributes.position.count,0)},{steel,dark,signal});
@@ -303,16 +223,15 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
   for(const [material,list] of buckets){
     // Every primitive contributes the same position/normal/uv layout.
     const g=mergeGeometries(list,false);for(const part of list)part.dispose();if(!g)throw Error('World dressing geometry mismatch');
-    prepareWarningVertexColors(root,material,g);const mesh=new T.Mesh(g,material);mesh.name=material.name;mesh.userData.bakedEnvironment=true;mesh.castShadow=!material.transparent;mesh.receiveShadow=true;root.add(mesh);
+    const mesh=new T.Mesh(g,material);mesh.name=material.name;mesh.userData.bakedEnvironment=true;mesh.castShadow=!material.transparent;mesh.receiveShadow=true;root.add(mesh);
   }
   for(const material of materials)if(!buckets.has(material))material.dispose();
   world.add(root);return root;
 }
 
 /** Uniform-only biological breathing; no geometry, textures or arrays allocated per frame. */
-export function updateWorldDressing(world:T.Object3D,time:number,reducedMotion=false,camera?:T.Camera,marine?:{x:number;y:number;radius:number},marineHeight=2.05,enemies?:readonly {id:number;x:number;y:number;radius:number}[],models?:ReadonlyMap<number,{height:number;root?:T.Object3D}>,viewport?:CombatViewport,targets?:RoomCutawayTargets,dt=1/60):void {
+export function updateWorldDressing(world:T.Object3D,time:number,reducedMotion=false):void {
   const root=world.name==='g2-world-dressing'?world:world.getObjectByName('g2-world-dressing');if(!root)return;
   const material=root.userData.pulseMaterial as T.MeshStandardMaterial|undefined;
-  updateWarningRepeaterVisibility(root,camera,marine,marineHeight,enemies,models,viewport,targets,dt,reducedMotion);
   if(material)material.emissiveIntensity=(root.userData.growthIntensity as number)*(reducedMotion?1:1+Math.sin(time*1.4)*.1);
 }

@@ -17,6 +17,5 @@ export const INTERIOR_WALL_FINISHES: Record<string, readonly [
     number,
     number
 ]> = {
-    'manual-control-chamber': [0x263f53, 0xa2b6bd],
     'overload-floor': [0xa88d70, 0xd1bea0],
 };

@@ -12,7 +12,7 @@ import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 import {applyInteriorCutaway,registerOriginalInteriorCutaways,type InteriorCutaway} from './OriginalInteriorCutaways';
 import {applyFlushFinish,type SurfacePolygonOffsetTier} from './surfaceDepthLayers';
 
-export type OriginalKitPack = 'p11-room41-overload-floor' | 'p11-room41-transmission-chamber' | 'p11-room41-crew-checkpoint' | 'p11-room41-breached-loading-bay' | 'p11-room40-manual' | 'clinical' | 'security' | 'industrial' | 'structure' | 'p11-infested' | 'p11-reactor' | 'p11-control' | 'p11-clinical-security' | 'p11-cargo' | 'p11-service' | 'p11-maintenance' | 'p11-brood' | 'p11-inc13-manual';
+export type OriginalKitPack = 'p11-room41-overload-floor' | 'p11-room41-transmission-chamber' | 'p11-room41-crew-checkpoint' | 'p11-room41-breached-loading-bay' | 'clinical' | 'security' | 'industrial' | 'structure' | 'p11-infested' | 'p11-reactor' | 'p11-control' | 'p11-clinical-security' | 'p11-cargo' | 'p11-service' | 'p11-maintenance' | 'p11-brood';
 
 const base = import.meta.env.BASE_URL + 'assets/e9-ship-kit/';
 const URLs: Record<OriginalKitPack, string> = {
@@ -20,8 +20,6 @@ const URLs: Record<OriginalKitPack, string> = {
   'p11-room41-breached-loading-bay': import.meta.env.BASE_URL + 'assets/rooms41/breached-loading-bay.glb',
   'p11-room41-overload-floor': import.meta.env.BASE_URL + 'assets/rooms41/overload-floor.glb',
   'p11-room41-transmission-chamber': import.meta.env.BASE_URL + 'assets/rooms41/transmission-chamber.glb',
-  'p11-room40-manual': import.meta.env.BASE_URL + 'assets/rooms40/manual-control-chamber.glb',
-  'p11-inc13-manual': import.meta.env.BASE_URL + 'assets/inc13/manual/dais.glb',
   // GROW13 Brood growth kit (tools/assets/k11-creatures/growth).
   'p11-brood': import.meta.env.BASE_URL + 'assets/brood-growth/brood-growth.glb',
   'p11-infested': import.meta.env.BASE_URL + 'assets/p11/infested/infested.glb',
@@ -66,7 +64,7 @@ async function decodeCompressedRoomKit(spec: RoomModelSpec, renderer: T.WebGLRen
 }
 
 function originalPackCache(pack: OriginalKitPack, renderer?:T.WebGLRenderer) {
-  const paletteKit = pack !== 'p11-room40-manual' && /^p11-room4[01]-/.test(pack);
+  const paletteKit = /^p11-room41-/.test(pack);
   const formats = (pack === 'p11-brood' || paletteKit) && renderer ? compressedFormats.filter(name => renderer.extensions.has(name)).join(',') : '';
   const compressed = Boolean(formats);
   const url = compressed && !paletteKit ? import.meta.env.BASE_URL + 'assets/brood-growth/brood-growth-ktx.glb' : URLs[pack];
@@ -228,7 +226,7 @@ export function buildOriginalShipKit(
         const support=new T.Vector3().setFromMatrixPosition(instance.matrix);support.y=0;
         if(heroBounds.some(b=>b.containsPoint(support)))continue;
       }
-      const atlasKit = instance.pack !== 'p11-room40-manual' && /^p11-room4[01]-/.test(instance.pack);
+      const atlasKit = /^p11-room41-/.test(instance.pack);
       const source = sources.get(instance.pack), asset = source?.getObjectByName(instance.asset);
       if (!source || !asset) throw Error(`Original ${instance.pack} ship kit asset missing: ${instance.asset}`);
       if (!instance.matrix.elements.every(Number.isFinite) || Math.abs(instance.matrix.determinant()) < 1e-12)
