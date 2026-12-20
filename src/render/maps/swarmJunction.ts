@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type {MapBuilder} from './contract';
 import {block,clay,greybox,type Box} from './greybox';
+import {loadMapModel} from './model';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
 
@@ -10,7 +11,7 @@ const U=32;
 export const swarmJunction:MapBuilder=plan=>{
  const root=greybox(plan,['walls']);
  const lining=clay(0x414d57),edge=clay(0x86919a),iron=clay(0x27323b);
- const rib=clay(0x81645d),shell=clay(0xc9cfbf),dark=clay(0x152630);
+ const rib=clay(0x81645d);
  const spans:Box[]=[];
  for(const [i,p] of plan.boundary.entries()){
   const q=plan.boundary[(i+1)%plan.boundary.length];
@@ -35,26 +36,25 @@ export const swarmJunction:MapBuilder=plan=>{
  for(const [n,x] of [['left',872],['right',928]] as const)
   block(root,edge,[[x/U,0,33/U,1.75,2.41,.2]],'door-'+n);
  const door=slidingDoor(root,58/U);
- const track=new T.Group();
- track.position.set(292/U,0,391/U);
- track.rotation.y=Math.atan(1/3);
- root.add(track);
- block(track,iron,[[2.95,-1.34,0,11.44,.44,2.86]],'rail bed');
- block(track,edge,[-.69,.69].map(z=>[2.95,-.92,z,11.3,.26,.14]),'guide rails');
- block(track,lining,[[-2.62,-.86,0,.24,.98,2.88],[2.95,-.9,-1.73,11.45,1.92,.5]],'stop');
- block(track,dark,[[3.41,-.68,0,6.5,.66,1.93],[3.40,.46,0,6.76,1.04,2.08]],'running gear and glass');
- block(track,shell,[[3.40,-.03,0,6.8,.56,2.18],[3.40,1.43,0,6.8,.43,2.18],
-  [.54,.5,0,.18,.98,2.17],[2.12,.5,0,.18,.98,2.17],[3.61,.5,0,.18,.98,2.17],
-  [0,.5,0,.055,.98,.14]],'car envelope');
- for(const [x,h] of [[4.5,2.25],[5.65,2.41],[6.44,2.56]]){
-  block(track,rib,[[x,-.74,1.17,.43,h+.74,.27],[x,-.74,-1.17,.43,h+.74,.27],
-   [x,h-.28,0,.43,.3,2.49]],'clamp');
- }
+ const tissue:T.MeshBasicMaterial[][]=[];
+ const ready=loadMapModel(plan.id).then(model=>{
+  root.add(model);
+  for(const name of ['throat','return-vein','outer-vein']){
+   const veins:T.MeshBasicMaterial[]=[];
+   model.getObjectByName(name)?.traverse(o=>{
+    if(o instanceof T.Mesh&&o.material.name==='glow'){
+     o.material=o.material.clone();
+     veins.push(o.material);
+    }
+   });
+   tissue.push(veins);
+  }
+ });
  const glow=hatchGlow(plan.hatches);
  glow.mesh.userData.ragdollCollision=false;
  root.add(glow.mesh);
  return {
-  root,state:'ready',ready:Promise.resolve(),
+  root,state:'ready',ready,
   light:{
    ambient:{sky:0xe4f0fe,ground:0x9d8c99,intensity:.91},
    key:{color:0xfff0de,intensity:1.73,from:[-8,16,6]},
@@ -62,10 +62,17 @@ export const swarmJunction:MapBuilder=plan=>{
    rim:{color:0xceb5d0,intensity:.84,from:[0,8,-11]},
    actors:.98,outside:0x101822,
   },
-  lamps:[],
+  lamps:[
+   {x:10.91,y:1.75,z:12.48,color:0xffce84,power:12,distance:2.79},
+   {x:15.10,y:2.15,z:11.10,color:0xd9f899,power:10,distance:3.37},
+  ],
   sealedGates:{x:900/U,z:40/U,yaw:0,halfWidth:56/U,depthScale:.25,timer:[972/U,.017,75/U]},
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
    glow.update(time,dt,incoming,reducedMotion);
+   for(const [i,veins] of tissue.entries()){
+    const breath=reducedMotion ? .5 : .5+.5*Math.cos(time*1.36-i*.36);
+    for(const vein of veins)vein.color.setScalar(.87+.91*breath*breath);
+   }
    return door.update(dt,exitOpen,snapExit);
   },
   dispose(){
