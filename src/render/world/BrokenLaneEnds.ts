@@ -10,8 +10,6 @@ export function brokenLaneEnd(p:IncidentPieces,id:string,origin:number){
    p.rod([origin+x,h,z],[origin+u,k,v],r,color);
  const rim=(x:number,z:number,r:number,h:number,color:number)=>p.rod([origin+x,.5,z],[origin+x,h,z],r,color);
  switch(id){
- case 'shielding-gate':
-  box(-16,43,54,24,5,iron,.19);for(let i=0;i<3;i++)box(-35+i*18,50-i*3,12,31,8,steel,.19);break;
  case 'containment-annulus':
   for(let i=0;i<6;i++){const a=.25+i*.23;box(-48+65*Math.sin(a),12+53*Math.cos(a),19,10,7,i%2?steel:0x749a8c,a);}break;
  case 'manual-control-chamber':

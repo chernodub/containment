@@ -7,7 +7,6 @@ interface Stamp {
   inset?: string;
 }
 const stamps:Record<string,Stamp>={
-  'shielding-gate':{pitch:[202,161],grooves:'M0 38H202 M0 45H202 M0 104H202 M0 111H202',inset:'M49 37h42v10H49Z M124 103h42v10h-42Z'},
   'manual-control-chamber':{pitch:[182,156],grooves:'M0 65H57l24 -26h51 M0 72h62l24 -26h46 M116 32h39v24h-39Z M39 73v30h52'},
   'overload-floor':{pitch:[178,137],grooves:'M0 34h43l18 18h57l18 -18h42 M0 42h40l18 18h63l18 -18h39 M63 78h53 M63 84h53'},
 };

@@ -20,7 +20,7 @@ import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
 const UNIT=32;
 const ROOM_IDEAS:Readonly<Record<string,string>>={
- 'shielding-gate':'violet-shield-emitters','containment-annulus':'shielding-test-points',
+ 'containment-annulus':'shielding-test-points',
  'manual-control-chamber':'single-manual-console','overload-floor':'terminal-alarm-sequence',
  'reactor-vault':'queen-nest-foundation',
 };
@@ -273,8 +273,7 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
   }
   if (ROOM40_IDS.has(templateId)) {
     const arrival = make('arrival-status', 0x347457, .1, .5, 0x438b62, .5);
-    const frameColor = templateId === 'manual-control-chamber' ? 0x756b57
-      : templateId === 'shielding-gate' ? 0x636881 : 0x5d7371;
+    const frameColor = 0x756b57;
     const jamb = make('door-enamel', frameColor, .22, .68, frameColor, .44);
     applyFlushFinish(jamb, 'flushOverlay');
     const warning = make('door-hazard-stripe', 0x796445, .12, .79, 0x9a7841, .26);

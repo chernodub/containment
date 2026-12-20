@@ -7,21 +7,14 @@ import {IncidentPieces} from './Inc13StoryIncidents';
 import {environmentClock} from '../lighting/HotFixtureSurface';
 
 export const incidentPracticalColors:Record<string,number>={
- 'shielding-gate':0xe4b56c,'containment-annulus':0xe6b277,
+ 'containment-annulus':0xe6b277,
  'manual-control-chamber':0xa1d5ae,'overload-floor':0xb6d5e1,
 };
 type Strip=readonly [number,number,number,number,number,number];
 // x, z, elevation, length, width and yaw on the existing machine. Incident
 // lanes use the source socket's longitudinal axis; other machines use deck axes.
 const strips:Record<string,readonly Strip[]>={
-  'shielding-gate':[[-83,36,10,70,5,0],[-39,-36,10,48,5,0]],
   'manual-control-chamber':[[-107,26,7.4,69,4,-.025]],
-};
-
-// Deck-level inspection lamps recovered with the failed hardware. Positions are
-// relative to the same terminal as the matching fittings, in ship-plan units.
-const inspectionLamps:Record<string,Strip>={
-  'shielding-gate':[92,-64,6.2,13,4,.18],
 };
 
 function mountedStrips(id:string){
@@ -30,7 +23,7 @@ function mountedStrips(id:string){
   const angle=layout?Math.atan2(layout[3]-layout[1],layout[2]-layout[0]):0;
   const end=layout?Math.hypot(layout[2]-layout[0],layout[3]-layout[1]):0;
   const lamp:Strip=[end,0,13,36,11,0];
-  return {origin,angle,color:incidentPracticalColors[id]??source.color,parts:strips[id]??[],lamp,inspection:inspectionLamps[id]};
+  return {origin,angle,color:incidentPracticalColors[id]??source.color,parts:strips[id]??[],lamp};
 }
 
 export function addMachineEmitters(root:Group,id:string){
@@ -45,11 +38,6 @@ export function addMachineEmitters(root:Group,id:string){
   const core=new Color(mount.color).offsetHSL(0,.28,.09).getHex();
   pieces.box(x,y+1,z,31,1.6,6,core);
   for(const dx of [-10,0,10])pieces.box(x+dx,y+2,z,2.1,3,13,0x334043);
-  if(mount.inspection){
-    const [x,z,y,w,d,yaw]=mount.inspection;
-    pieces.box(x,y-1,z,w+5,2,d+4,0x434d50,yaw);
-    pieces.box(x,y+.3,z,w,.7,d,tone,yaw);
-  }
   const material=new MeshBasicMaterial({vertexColors:true});
   const mesh=pieces.finish(root,'machine-diffusers',mount.origin[0],mount.origin[1],material);
   mesh.onBeforeRender=()=>material.color.setScalar(.89+.11*Math.sin(environmentClock.value*1.7+mount.angle));

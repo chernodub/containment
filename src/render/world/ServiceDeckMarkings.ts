@@ -2,7 +2,6 @@ import type {Point,RoomTemplate} from '../../game/roguelike/types';
 
 type Profile = readonly [mark:string, pitch:number, span:number, yaw:number];
 const profiles: Record<string,Profile> = {
-  'shielding-gate':['GATE 17',288,182,.08],
   'containment-annulus':['SEAL 18',320,224,.30],
   'manual-control-chamber':['BYPASS 19',296,185,0],
   'overload-floor':['CORE 20',262,205,-.15],
@@ -33,10 +32,6 @@ function socket(c:Brush,x:number,y:number) {
 // exactly at pitch. All measures are ship units. The caller owns the hull clip.
 function bay(c:Brush,id:string,w:number) {
   switch(id){
-    case 'shielding-gate':
-      band(c,0,0,w,39,joint);band(c,0,3,w,6,lip);band(c,0,28,w,5,lip);
-      for(let x=0;x<w-25;x+=38)line(c,[x,15,x+20,25],7,'#a19b79');
-      band(c,12,42,76,4,paint);break;
     case 'containment-annulus':
       for(const y of [0,14,26]){c.beginPath();c.moveTo(0,y);c.quadraticCurveTo(w/2,y+48,w,y);c.strokeStyle=y===14?lip:joint;c.lineWidth=y===14?8:5;c.stroke();}break;
     case 'manual-control-chamber':

@@ -4,7 +4,7 @@ import {roomValueProfile} from './RoomValueStandard';
 
 type Pin=[number,number];
 const terminals:Record<string,Pin>={
-  'shielding-gate':[669,505],'manual-control-chamber':[659,573],
+  'manual-control-chamber':[659,573],
 };
 export function laneTerminal(id:string):Pin|undefined{const layout=incidentLanes[id];return layout?[layout[2],layout[3]]:terminals[id];}
 

@@ -13,7 +13,6 @@ type FloorPainter={
 export type FloorAftermathProof={idea:string;site:number[];admitted:number};
 
 const IDEAS:Record<string,string>={
- 'shielding-gate':'A damaged calibration sweep and broken probe strips interrupt the field test floor',
  'containment-annulus':'A crescent of safety glass and abandoned probes records a failed annulus inspection',
  'manual-control-chamber':'One operator path ends at the console beside a spilled mug and scorched service mat',
  'overload-floor':'Unequal radial scorch fans and loose insulation carry reactor heat into the circulation floor',
@@ -29,7 +28,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
   // Other architecture owns its own finish. A single functional annotation
   // belongs to an actual named threshold, never one patch per obstacle.
   const functionByRoom:Record<string,{gate:number;kind:string;color:number;paired?:boolean}>={
-   'shielding-gate':{gate:0,kind:'field-calibration-baseline',color:0x737f87,paired:true},
    'containment-annulus':{gate:0,kind:'containment-airlock-sill',color:0x8a936f,paired:true},
    'manual-control-chamber':{gate:0,kind:'manual-console-access',color:0x8e775f},
    'overload-floor':{gate:0,kind:'core-control-heat-stop',color:0xa17b5e,paired:true},
@@ -79,7 +77,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
   for(let i=0;i<27;i++){const a=-1+i*.075,b=a+.045;line([Math.cos(a)*radius,Math.sin(a)*radius],[Math.cos(b)*radius,Math.sin(b)*radius],.11,color,kind);}
  };
  switch(id){
-  case 'shielding-gate':arc('broken-calibration-sweep',0x4a5361,3.8);for(let i=0;i<7;i++)mark(.3+random()*3,(random()-.5)*2,.14,.65+random()*.6,random()*2,0x7f8992,'broken-field-probe');scatter('field-inspection-glass',0x869396,17);break;
   case 'containment-annulus':arc('failed-annulus-inspection',0x465365,3.6);scatter('safety-glass-crescent',0x8d9ca2,28);for(let i=0;i<4;i++)mark(.5+i*.55,.5-i*.32,.17,1.3,.5+i*.2,0x6a7889,'abandoned-calibration-probe');break;
   case 'manual-control-chamber':fan('scorched-operator-service-mat',0x292d34,5.8);footsteps(-.8,7,'last-operator-path');mark(.3,.65,.85,.65,.3,0x39373a,'operator-mug-spill');scatter('manual-authorization-docket',0x9c8b76,5,true);break;
   case 'overload-floor':fan('reactor-heat-scar',0x292a31,7);shape([[1,-1.7],[4,-1.9],[3.5,-.3],[6.4,.5],[4.8,1.3],[1.6,.3]],0x50403b,'unequal-radial-heat-plating');scatter('overload-insulation-ash',0x625850,24);for(const v of [-.75,.75])line([.5,v],[6.6,v*1.7],.13,0x966e48,'heat-fracture-edge');break;

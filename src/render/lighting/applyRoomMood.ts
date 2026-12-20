@@ -20,7 +20,6 @@ const deckTint: Readonly<Record<ShipEnvironment, number>> = {
 const deckBounce: Readonly<Record<ShipEnvironment,number>>={cryogenics:.006,habitation:.006,security:.001,cargo:.004,communications:.016,engineering:.004,maintenance:.006,infested:.010,containment:.002,reactor:.012};
 const readableSteel = new T.Color(0x657481);
 const reactorSteel = new T.Color(0x626b73);
-const roomDeckGain:Readonly<Record<string,number>>={'shielding-gate':.93};
 const deckNames = new Set(['painted-steel-deck','annulus-deck','annulus-circulation','environment-floor']);
 // A readable deck toe must not become an ambient wash across dark rack faces.
 const hardwareBounce:Partial<Record<ShipEnvironment,number>> = {infested:.001,communications:.006,security:.0002,containment:.0005,reactor:.007};
@@ -28,7 +27,7 @@ const hardwareBounce:Partial<Record<ShipEnvironment,number>> = {infested:.001,co
 /** Tune room-owned surfaces and hot fixtures without changing warning, enemy or navigation colors. */
 export function applyRoomMood(world: T.Object3D, environment: ShipEnvironment = 'cryogenics', templateId?:string, practicalShapes?:T.Vector4[], valueStandard=true) {
   const valueProfile = roomValueProfile(templateId);
-  const deckGain = (roomDeckGain[templateId ?? ''] ?? 1) * (valueProfile ? .83 : 1);
+  const deckGain = valueProfile ? .83 : 1;
   const mood = getEnvironmentMood(environment), seen = new Set<T.MeshStandardMaterial>();
   const legacyBounce=['cold-aisle','cryo-gallery','turbine-hall','power-conduits'].includes(templateId??'')?.006:0;
   const tint = new T.Color(deckTint[environment]),reactorDeck=templateId==='overload-floor'?new T.Color(0x46505a):reactorSteel;

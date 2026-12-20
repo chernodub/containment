@@ -139,11 +139,6 @@ export function addBakedRoomPracticals(root:Group,room:RoomTemplate,world:Group)
         45,21,0,0xa3d6c1,3.35,.55);
       break;
     }
-    case 'shielding-gate': {
-      const rail=room.incidentObstacles?.find(rect=>rect.width>rect.height*3);
-      if(rail)mount({x:rail.x+rail.width*.52,y:rail.y+6},25,rail.width*.60,0,0x9e9dd0,2.5,.42);
-      break;
-    }
   }
   const key=arenaKeySource(room.id);
   if(key){
