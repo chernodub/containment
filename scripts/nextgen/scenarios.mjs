@@ -430,9 +430,9 @@ export const SCENARIOS=[
    await d.gotoRoom(room,{rig:'arc',roomOrder:room==='relay-racks'?{5:order}:{5:'direct',13:order}});
    d.presentation(true);
    if(room==='shielding-gate'){
-    // Frame the scheduled hatch from the scanner floor, then let the live
+    // Frame the scheduled hatch from each side of the shielding gate, then let the live
     // dispatch create its ordinary warning and spawn.
-    Object.assign(d.game.player,order==='direct'?{x:760,y:430}:{x:700,y:751});
+    Object.assign(d.game.player,order==='direct'?{x:838,y:248}:{x:880,y:904});
     d.step(1850);
    }else d.step(2500);
    d.refresh();
