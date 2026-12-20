@@ -40,7 +40,7 @@ export const manualControlChamber:MapBuilder=plan=>{
   box(ivory,532+side*28,31,55,13,0,2.25,side<0?'door-left':'door-right');
   box(violet,532+side*61,43,6,6,.1,2.2);
   box(steel,13,376+side*83,26,54,0,side<0?2.4:.52);
-  box(dark,-80,376+side*66,176,20,-.26,side<0?2.35:.63);
+  box(dark,-80,376+side*68,176,20,-.26,side<0?2.35:.63);
   box(violet,20,376+side*64,7,10,.08,side<0?2.35:.5);
  }
  const lens=box(new T.MeshBasicMaterial(),609,31,24,13,2.56,.16,'door-lamp');
@@ -51,32 +51,35 @@ export const manualControlChamber:MapBuilder=plan=>{
 
  const [desk,seat,isolator]=plan.cover;
  const cx=desk.x+desk.width/2,cz=desk.y+desk.height/2;
- box(dark,cx,cz,desk.width,desk.height,0,.91);
- box(fabric,cx,cz,desk.width-2,desk.height-2,.89,.16);
- // The hood's open frame is behind both stops. Keep the centre clear for the lamp.
+ // The back steps up toward the switches. Walking feet stay above its silhouette.
+ box(dark,cx,cz,desk.width,desk.height,0,.26);
+ box(dark,cx,cz+4,desk.width-1,desk.height-9,.24,.31);
+ box(fabric,cx,cz+8,desk.width-2,desk.height-18,.53,.27);
+ // Low open hood behind the two cylinders, with a work light across its lip.
  for(const side of [-1,1]){
-  box(dark,cx+side*82,cz-16,6,8,1,.86);
-  const x=cx+side*48;
-  disk(dark,x,cz+5,20,1.03,.095);
-  disk(ivory,x,cz+5,16,1.115,.11);
-  disk(recess,x,cz+5,12,1.21,.04);
-  for(const s of [-1,1])box(steel,x+s*7,cz+5,6,15,1.22,.1);
-  disk(recess,x,cz+2,6,1.245,.09);
+  box(dark,cx+side*82,cz-5,6,6,.78,.36);
+  const x=cx+5+side*39;
+  disk(dark,x,cz+9,15.5,.78,.09);
+  disk(ivory,x,cz+9,13.8,.85,.10);
+  disk(recess,x,cz+9,10,.94,.04);
+  for(const s of [-1,1])box(steel,x+s*6.6,cz+9,5,14,.96,.095);
+  disk(recess,x,cz+6,5.6,.975,.1);
  }
- box(dark,cx,cz-16,170,7,1.8,.12);
- box(white,cx,cz-12,56,4,1.78,.1);
- box(brass,cx-48,cz+5,8,9,1.28,.64);
- box(brass,cx-48,cz+5,38,10,1.84,.24);
- box(brass,cx-48,cz+13,9,20,1.77,.26);
- box(white,cx+70,cz+12,4,18,1.04,.04);
+ box(dark,cx,cz-5,170,5,1.08,.105);
+ box(white,cx,cz-2,56,3,1.065,.09);
+ box(brass,cx-34,cz+9,8,9,1.04,.36);
+ box(brass,cx-34,cz+9,38,10,1.34,.24);
+ box(brass,cx-34,cz+16,9,16,1.3,.24);
+ box(white,cx+63,cz+13,4,18,.79,.055);
  const sx=seat.x+seat.width/2,sz=seat.y+seat.height/2;
  box(dark,sx,sz,seat.width,seat.height,0,.48);
  box(fabric,sx,sz,seat.width-2,seat.height-3,.46,.17);
- box(fabric,sx+3,sz+12,seat.width-4,6,.55,.92);
- for(const side of [-1,1])box(ivory,sx+side*13,sz,4,22,.55,.26);
+ box(fabric,sx,sz+12,seat.width-4,6,.55,.92);
+ for(const side of [-1,1])box(ivory,sx+side*11,sz,4,22,.54,.27);
  const ix=isolator.x+isolator.width/2,iz=isolator.y+isolator.height/2;
- box(dark,ix,iz,isolator.width,isolator.height,0,.82);
- box(steel,ix,iz,isolator.width-6,isolator.height-6,.8,.42);
+ box(dark,ix,iz,isolator.width,isolator.height,0,.28);
+ box(dark,ix,iz+6,isolator.width-2,isolator.height-14,.26,.39);
+ box(steel,ix,iz+15,isolator.width-6,isolator.height-36,.63,.54);
  for(const h of plan.hatches)box(black,h.x,h.y,44,36,-.05,.07);
  const glow=hatchGlow(plan.hatches);
  glow.mesh.userData.ragdollCollision=false;
@@ -92,7 +95,7 @@ export const manualControlChamber:MapBuilder=plan=>{
    washes:[{x:cx/U,z:(cz+27)/U,width:4.2,depth:2.4,soft:3.3,color:0xffdea1,strength:.43}],
   },
   lamps:[
-   {x:cx/U,y:2.48,z:(cz+4)/U,color:0xffe6be,power:9,distance:4.3},
+   {x:cx/U,y:1.88,z:(cz+4)/U,color:0xffe6be,power:4.6,distance:4.3},
    {x:532/U,y:2.4,z:52/U,color:0xb8a5ff,power:22,distance:3.7},
   ],
   sealedGates:{x:532/U,z:41/U,yaw:0,halfWidth:56/U,depthScale:.25,timer:[606/U,.047,84/U]},

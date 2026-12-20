@@ -5,13 +5,13 @@ export const MANUAL_CONTROL_CHAMBER=defineMap({
  id:'manual-control-chamber',
  width:952,height:708,
  boundary:[
-  [26,266],[94,266],[94,194],[198,90],[384,90],[432,42],
+  [26,266],[198,90],[384,90],[432,42],
   [650,42],[716,108],[812,108],[918,214],[918,522],[812,628],
   [640,628],[590,678],[220,678],[94,552],[94,486],[26,486],
  ],
  cover:[
-  [266,326,184,64], // consoleLead uses the first cover rectangle for the key desk
-  [342,390,30,32],  // chair seat
+  [266,328,184,52], // consoleLead uses the first cover rectangle for the key desk
+  [328,380,26,30],  // chair tucked against the turned key, clear of the return
   [682,300,76,156], // service isolator
  ],
  solids:[],
