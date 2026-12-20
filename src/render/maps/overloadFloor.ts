@@ -9,20 +9,22 @@ const x=626/U,z=598/U;
 
 // Ground-in scratches along the rolling direction of the stock. World coordinates
 // keep the grain stationary under the marine and continuous across cut triangles.
-function rolledSteel(){
+function rolledSteel(mill:number){
  const material=litByMap(new T.MeshStandardMaterial({
-  name:'roller-deck',vertexColors:true,roughness:.72,metalness:.16,
+  name:'roller-deck',vertexColors:true,roughness:.66+mill*.09,metalness:.16,
  }));
  material.userData.mapFinish=true;
  const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
  material.onBeforeCompile=(shader,renderer)=>{
   compile.call(material,shader,renderer);
+  shader.uniforms.mill={value:new T.Vector2(Math.cos(mill*1.14),Math.sin(mill*1.14))};
   shader.vertexShader='varying vec2 rolled;\n'+shader.vertexShader.replace('#include <project_vertex>',`
    #include <project_vertex>
    rolled=(modelMatrix*vec4(transformed,1.)).xz;
   `);
   shader.fragmentShader=`
    varying vec2 rolled;
+   uniform vec2 mill;
    float fleck(vec2 p){
     vec3 u=fract(p.xyx*vec3(.1031,.1030,.0973));
     u+=dot(u,u.yzx+33.33);
@@ -36,10 +38,10 @@ function rolledSteel(){
    }
   `+shader.fragmentShader.replace('#include <color_fragment>',`
    #include <color_fragment>
-   vec2 along=mat2(.8,-.6,.6,.8)*rolled;
-   float scuff=grain(along*vec2(1.7,38.));
+   vec2 along=mat2(mill.x,-mill.y,mill.y,mill.x)*rolled;
+   float scuff=grain(along*vec2(8.,34.));
    float scuffMask=grain(rolled*3.1);
-   diffuseColor.rgb*=.72+.35*scuff+.21*scuffMask+.46*smoothstep(.70,.94,scuff)*scuffMask;
+   diffuseColor.rgb*=.75+.14*scuff+.22*scuffMask+.24*grain(rolled*15.)+.27*smoothstep(.78,.93,scuff)*scuffMask;
   `);
  };
  material.customProgramCacheKey=()=>key+':overload-rolled';
@@ -67,7 +69,7 @@ export const overloadFloor:MapBuilder=plan=>{
    if(cleared)seam.color.setRGB(4.5,4.7,5.4);
    else seam.color.setRGB(.28+3.26*hold,.057+1.24*hold,.02+.36*hold*hold);
   }
-  const bounce=cleared?1.55:.64*hold;
+  const bounce=cleared?1.72:.095*hot+.72*hold;
   reflect.color.setRGB(1+.69*bounce,1-.16*hold,1-.43*hold);
   reflect.emissive.setRGB(bounce,bounce*(cleared?.66:.24),bounce*(cleared?.36:.044));
  }
@@ -78,8 +80,15 @@ export const overloadFloor:MapBuilder=plan=>{
   }
   model.traverse(o=>{
    if(!(o instanceof T.Mesh))return;
-   if(o.name==='walkway')o.material=rolledSteel();
-   if(o.name==='reflect')o.material=reflect;
+   if(o.name.startsWith('walkway-'))o.material=rolledSteel(Number(o.name.slice(-1)));
+   if(o.name==='load-glass'){
+    // Laminated inspection covers take the weight of the marine and fallen bodies.
+    o.material.side=T.FrontSide;
+    o.material.opacity=.5;
+    o.material.color.setScalar(.32);
+    o.material.roughness=.49;
+   }
+   if(o.name==='reflect'||o.parent?.name==='reflect')o.material=reflect;
    if(o.material.name!=='glow')return;
    o.userData.ragdollCollision=false;
    if(o.name==='seam')seam=o.material=o.material.clone();

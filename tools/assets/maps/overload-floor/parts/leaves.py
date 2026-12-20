@@ -14,7 +14,8 @@ def build(k):
     def slab(x, y, end, south, base, top, finish, bevel=.025, corner=2):
         w, d = end-x, south-y
         k.plate(rect(w/32, d/32, min(corner, w*.19, d*.19)/32), top-base,
-                at=point(x+w/2, y+d/2, base), edge=bevel, finish=finish, wear=.54)
+                at=point(x+w/2, y+d/2, base), edge=bevel, finish=finish, wear=.54,
+                group='reflect' if finish in ('violet','ceramic','seat') else 'static')
 
     def pin(x, y, z, size=3):
         for r, low, high, finish, sides in (

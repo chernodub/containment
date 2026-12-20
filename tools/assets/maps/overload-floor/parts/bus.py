@@ -8,7 +8,7 @@ path = import_module('overload-floor.parts.deck').path
 
 def build(k):
     def plate(loop, top, finish, group='trim'):
-        k.plate(loop,top+.051,at=(0,0,-.051),finish=finish,group=group,edge=0)
+        k.plate(loop,top+.051,at=(0,0,-.235),finish=finish,group=group,edge=0)
 
     def bar(x,y,w,d,h,colour,corner=0,group='trim'):
         plate(rect(w/32,d/32,corner/32,x/32,-y/32),h,colour,group)
@@ -78,6 +78,11 @@ def build(k):
                     bar(0,s*31,31,9,.135,'ceramic',3,'reflect')
                     bar(0,s*31,22,4,.147,'brass',1)
 
+    # Narrow tie bars clamp the glazing along the supported partitions.
+    for a,b,y in ((1043,1145,176),(1068,1159,274),(216,330,143),
+                  (978,1043,106),(933,994,535),(401,463,724),(474,577,154)):
+        k.plate(rect((b-a)/32,.131,0),.074,at=((a+b)/64,-y/32,-.05),
+                finish='iron',group='trim',edge=.009)
     # Broad hold. One return tucks under the lip of the east shield pocket.
     duct([(1012,60),(1012,230),(1040,270),(1040,360)])
     duct([(1040,354),(1040,435),(964,511),(964,648)])
@@ -113,7 +118,7 @@ def build(k):
 
     # The opened access casing exposes the bus rejects along its length.
     # A replacement lid on the far bank has a different footprint and finish.
-    for x,y,turn,n in ((1012,191,0,4),(364,104,180,2)):
+    for x,y,turn,n in ((1012,217,0,4),(364,104,180,2)):
         with k.placed(at=(x/32,-y/32,0),turn=turn):
             length=33*n+19
             bar(58,0,76,length,.012,'grip',6)

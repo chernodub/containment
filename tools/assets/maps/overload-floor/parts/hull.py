@@ -40,7 +40,7 @@ def build(k):
         def strip(a, b, lo, hi, finish, group='static'):
             loop = [point(i, a), point(j, a), point(j, b), point(i, b)]
             k.plate([(px / 32, -py / 32) for px, py in loop], hi-lo, r=0,
-                    at=(0, 0, lo), finish=finish, group=group)
+                    at=(0, 0, lo), edge=0, finish=finish, group=group)
 
         if y == v == 990:
             strip(29, 161, -3.25, -2.64, 'graphite', 'exterior')
@@ -91,6 +91,41 @@ def build(k):
                   (x+85, y+dy+sign*31, -1.61)], .17, finish, 'exterior')
             block(x+33, y+dy, 16, 15, -.47, -.21, 'blued', 2, 'exterior')
 
+    # The cut at the starboard arm exposes a jacketed bypass and a bank of
+    # strainers downstream of the feeder. The tubes turn into the two risers.
+    for x,y,a in ((1250,251,-77),(1274,353,-97),(1258,476,-111)):
+        with k.placed(at=(x/32,-y/32,0),turn=a):
+            block(55,-55,108,57,-2.63,-1.03,'hull',0,'exterior')
+            block(55,-46,101,32,-1.22,-.63,'shell',3,'exterior')
+            block(55,-42,87,28,-.85,-.54,'smoke',2,'reflect')
+            for offset in (17,91):
+                block(offset,-46,15,53,-1.09,-.22,'iron',2,'exterior')
+                block(offset,-44,8,47,-.53,-.16,'oxide',1,'reflect')
+            if y!=353:
+                for offset,material in ((-38,'linen'),(-56,'copper')):
+                    line([(17,offset,-.48),(37,offset,-.17),(74,offset,-.17),
+                          (91,offset,-.46)],.145,material,'exterior')
+            else:
+                for u in (35,55,75):
+                    block(u,-46,16,42,-1.31,-.23,'indigo',3,'exterior')
+                    block(u,-45,12,35,-.52,-.13,'edge',2,'reflect')
+                    block(u,-39,8,11,-.26,-.04,'brass',1,'exterior')
+    # Raking heat under the cabinets catches the return at the bottom of the wall.
+    for x,y,angle,width in ((364,43,0,180),(1012,69,-13,134)):
+        with k.placed(at=(x/32,-y/32,0),turn=angle):
+            for side in (-1,1):
+                u=side*(width/4+9)
+                if side<0 and x==364:
+                    continue
+                block(u,-2,width/2-21,8,-.25,1.33,'shell',1,'reflect')
+                block(u,1,width/2-26,5,.34,1.18,'violet',1,'reflect')
+                for level in (.48,.69,.90):
+                    block(u,4,width/2-31,3,level,level+.07,'iron')
+    with k.placed(at=(309/32,-54/32,0),turn=11.6):
+        block(0,-2,67,9,-.25,1.33,'shell',1,'reflect')
+        block(0,1,62,5,.34,1.18,'violet',1,'reflect')
+        for level in (.48,.69,.90):
+            block(0,4,58,3,level,level+.07,'iron')
     # Local +y runs toward the deck. Both cabinets open to the south.
     for relay, x, y, z, angle in ((False, 364, 43, 1.75, 0),
                                   (True, 1012, 69, 1.95, -13)):

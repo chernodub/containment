@@ -16,6 +16,7 @@ FINISHES = {
     'smoke': ('paint', 0x313344, 0x696e84),
     'grate': ('metal', 0x485261, 0xbdc1c3),
     'warm': ('paint', 0xd49961, 0xffebb5),
+    'window': ('glass', 0x68768b),
     'graphite': ('soft', 0x242439, 0x434259),
 }
 
