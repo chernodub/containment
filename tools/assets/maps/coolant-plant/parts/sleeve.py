@@ -47,6 +47,17 @@ def build(kit):
         add(shapes._tube(spine, radii, 20), 'graft')
         add(shapes._tube(ridge, [.074] * len(path), 12), 'suture')
 
+    def seam(point_on_axis, tangent, count):
+        # Paired edges of living tissue hooked over the pale seam.
+        across = np.cross(tangent, (0, 0, 1))
+        for i in range(count):
+            center = point_on_axis + np.array(tangent)*(.146*i)
+            lip = [center + across*dx + np.array(tangent)*lean + (0, 0, z)
+                   for dx, lean, z in [(-.185, -.04, .096), (-.148, -.046, .194),
+                                       (-.061, -.023, .26), (0, 0, .292),
+                                       (.077, .035, .262), (.171, .038, .166), (.18, .04, .094)]]
+            add(shapes._tube(lip, [.021,.038,.032,.025,.032,.037,.021], 8), 'skin')
+
     up = (0, 0, 1)
     cuff(point(934, 458, 1.09), west, length=6 / 32)
     feed = [(point(932, 458, 1.09), up, .212),
@@ -66,6 +77,8 @@ def build(kit):
     feed.append((point(887, 538, -.82), up, .217))
     jacket(feed)
     cinch(489, 1.09)
+    seam(point(925, 458, 1.09), west, 4)
+    seam(point(887, 503, 1.09), south, 2)
 
     wall = point(887, 740, -.76)
     turned(wall, south, [(0, 0), (.385, 0), (.385, .145), (.32, .19), (0, .19)], 'iron')
@@ -78,6 +91,7 @@ def build(kit):
     tail.append((point(887, 796, -1.48), south, .21))
     jacket(tail)
     cinch(766, -.76)
+    seam(point(887, 779, -.76), south, 2)
 
     socket = point(887, 796, -1.30)
     turned(socket, down, [(0, 0), (.28, 0), (.32, .08), (.32, .30),

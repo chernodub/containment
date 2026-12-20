@@ -25,15 +25,17 @@ function water(plan:MapPlan){
    '#include <color_fragment>',`
    vec2 source=vWell.y < -2.0 ? vec2(476.,452.) : (vWell.y < -1.5 ? vec2(806.,742.) : vec2(850.,256.));
    vec2 p=vWell.xz-source/32.;
-   float crosswake=sin(4.3*p.x+4.*p.y+uWake*.7)+.52*sin(8.*p.x-3.*p.y-uWake);
-   float crest=sin(23.*p.y+1.5*crosswake-uWake*1.3)+.58*sin(41.*p.y-2.*crosswake+uWake*.88);
-   float wake=sin(9.*p.y+crosswake-uWake*.8);
+   float swell=sin(2.7*p.x+1.6*p.y+.45*uWake)+.65*cos(3.9*p.y-1.4*p.x-.72*uWake);
+   float crosswake=sin(4.3*p.x+4.*p.y+uWake*.7+swell)+.52*sin(8.*p.x-3.*p.y-uWake);
+   float wave=p.y+.065*swell+.026*crosswake;
+   float crest=sin(23.*wave+.98*crosswake-uWake*1.3)+.58*sin(41.*wave-1.7*crosswake+uWake*.88);
+   float wake=sin(9.*wave+crosswake-uWake*.8);
    float strip=abs(p.x+.34*crosswake+.23*crest);
-   float sheen=(1.-smoothstep(.15,1.55,strip))*exp(-.43*p.y);
-   float line=smoothstep(.78,1.34,crest)*smoothstep(-.73,.65,wake);
-   vec3 tint=vec3(.008,.028,.044)+vec3(.003,.011,.014)*(wake+.27*crest);
-   tint+=vec3(.022,.14,.118)*sheen+vec3(.28,.92,.62)*line*sheen;
-   tint+=vec3(.018,.056,.067)*line;
+   float sheen=(1.-smoothstep(.10,1.37,strip))*exp(-.56*p.y);
+   float line=smoothstep(.92,1.36,crest)*smoothstep(-.76,.51,wake);
+   vec3 tint=vec3(.006,.023,.037)+vec3(.002,.007,.011)*(wake+.22*crest+.31*swell);
+   tint+=vec3(.021,.162,.126)*sheen+vec3(.57,1.68,1.27)*line*sheen;
+   tint+=vec3(.016,.038,.053)*line;
    if(vWell.y > -1.5){
     float copper=1.-smoothstep(.08,.75,abs(p.x-3.66+.23*crosswake+.11*crest));
     tint+=vec3(.24,.083,.026)*copper*(.11+line)*smoothstep(.3,2.8,p.y);
@@ -61,6 +63,7 @@ export const coolantPlant:MapBuilder=plan=>{
   door=slidingDoor(model,62/U,'z');
   swivel=cameraSwivel(model);
   shine(model,'eye',2.2);
+  shine(model,'lining',1.45);
   coupling=model.getObjectByName('coupling');
   for(const name of ['sleeve','lining','outboard']){
    model.getObjectByName(name)?.traverse(o=>{o.userData.ragdollCollision=false;});
@@ -75,7 +78,7 @@ export const coolantPlant:MapBuilder=plan=>{
    rim:{color:0xf9dcbb,intensity:.62,from:[0,8,-11]},
    actors:.96,outside:0x0c1219,
    washes:[
-    {x:984/U,z:503/U,width:2.7,depth:2.2,soft:3.5,color:0x9fffe1,strength:1.28},
+    {x:1016/U,z:529/U,width:3,depth:2,soft:3.65,color:0x9fffe1,strength:1.49},
     {x:476/U,z:452/U,width:3,depth:1.2,soft:3.5,color:0x99ffdf,strength:1.32},
    ],
   },
