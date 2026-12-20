@@ -1,6 +1,5 @@
 import {captureDoorPracticalMounts} from '../lighting/DoorPracticalMounts';
 import {addRoom41Doors} from './Room41Doors';
-import {addRoom40Workstation} from './Room40Workstations';
 import {addRoom40Cover} from './Room40Cover';
 import {addRoom40Doors, ROOM40_IDS} from './Room40Doors';
 import type {RoomCutawayTargets} from './RoomCutawayTargets';
@@ -21,7 +20,7 @@ import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
 const UNIT=32;
 const ROOM_IDEAS:Readonly<Record<string,string>>={
- 'coolant-plant':'pressure-instrument-chain','service-shaft-landing':'isolated-local-power',
+ 'service-shaft-landing':'isolated-local-power',
  'infested-workshop':'living-machine-seams','swarm-junction':'brood-nursery',
  'shielding-gate':'violet-shield-emitters','containment-annulus':'shielding-test-points',
  'manual-control-chamber':'single-manual-console','overload-floor':'terminal-alarm-sequence',
@@ -290,7 +289,6 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
     const doorBox = captureDoorPracticalMounts(world, template.width / (2 * UNIT), box, jamb);
     addRoom40Doors(template, doorBox, jamb, dark, warning, arrival, guidance instanceof T.Mesh ? guidance : undefined);
     addRoom40Cover(template, box, steel, dark);
-    addRoom40Workstation(root, templateId);
   } else {
     const doorBox = captureDoorPracticalMounts(world, template.width / (2 * UNIT), box, steel);
     addRoom41Doors(template, doorBox, steel, dark, paint, signal, world.getObjectByName('exit-guidance'));

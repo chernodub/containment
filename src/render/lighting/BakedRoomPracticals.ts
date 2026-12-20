@@ -139,11 +139,6 @@ export function addBakedRoomPracticals(root:Group,room:RoomTemplate,world:Group)
         45,21,0,0xa3d6c1,3.35,.55);
       break;
     }
-    case 'coolant-plant': {
-      const pump=room.incidentObstacles?.at(-1);
-      if(pump)mount({x:pump.x+pump.width*.79,y:pump.y+pump.height*.5},47,23,0,0xa8d7d9,2.5,.42);
-      break;
-    }
     case 'swarm-junction':
       for(const [index,breach] of room.breaches.entries()){
         const yaw=[0,-.88,-.48,Math.PI*.84][index]??0;
@@ -165,7 +160,7 @@ export function addBakedRoomPracticals(root:Group,room:RoomTemplate,world:Group)
     const washColor=room.id==='manual-control-chamber'?0xb0b7b0:
       new Color(0x5b7c9f).lerp(new Color(key.color),.10).getHex();
     const dimLane=['manual-control-chamber','swarm-junction','infested-workshop','containment-annulus'].includes(room.id);
-    const gain=dimLane?.93:room.id==='coolant-plant'?.72:.83;
+    const gain=dimLane?.93:.83;
     for(const guide of deckGuidePracticals(room,occupied,doors)){
       const {x,z,yaw,wall,reach}=guide;
       const y=wall?20:14;

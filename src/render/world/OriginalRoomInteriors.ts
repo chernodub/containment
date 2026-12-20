@@ -121,7 +121,6 @@ export function attachOriginalRoomInteriors(maps:DeckMaps, world: T.Group, t: Ro
                 'l8-equipment',
                 'act1-obstacle-fallbacks', 'act3-obstacle-fallbacks',
                 'act4-obstacle-fallbacks',
-                'inc13-return-expansion-vessel',
             ]);
             world.traverse(object => {
                 if (object instanceof T.Mesh && !Array.isArray(object.material)

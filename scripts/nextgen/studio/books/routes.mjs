@@ -31,7 +31,7 @@ const rooms={
   'safety-interlock-station':{at:[826,654],eye:[-.92,4.75,3.99],aim:[0,1.734,0],fov:34,
     jamb:false,lamp:false,key:0xffe6bc,haze:0x191714,wall:18,fill:.75,keyHeight:1.55,rimHeight:2.2,
     accents:[{at:[-.68,2.4,-.54],color:0xffc068,intensity:2.6,distance:2.85}]},
-  'coolant-plant':{at:[328,310],eye:[3.95,2.55,7.85],aim:[-.3,.65,0],key:0xf7cb9e,jamb:false,lamp:false,vapor:[{at:[.72,.87,.13],width:1.75,height:2.1,lean:.18,color:0xb4e3e3,opacity:.59}]},
+  'coolant-plant':{at:[1023,490],eye:[1.77,6.41,8.05],aim:[-.2,1.24,-.14],key:0xffe6bf,jamb:false,lamp:false,fov:32},
   'service-shaft-landing':{reflection:.26,fill:.75,at:[468,430],eye:[-8.5,4.15,6.4],side:1,aim:[.3,1.35,-.3],key:0xe8c5a1},
   'infested-workshop':{at:[580,318],eye:[-3.1,2.3,5.6],aim:[.28,.85,0],key:0xfac19c,jamb:false},
   'swarm-junction':{at:[390,440],eye:[-3.8,2.15,5.15],aim:[.05,1.05,0],key:0xf7b998,side:1,lamp:false,
@@ -73,10 +73,10 @@ function setRoom(plan,cine,id,spec){
 const enemy=(family,champion,pose,aim,frame,x=0,z=0)=>({kind:'enemy',family,champion,pose,aim,frame,x,z});
 const supply=(id,x=0,z=0,aim=.2,scale=1)=>({kind:'supply',id,x,z,aim,scale,finish:{}});
 const contracts={
-  'plate-breaker':{room:'coolant-plant',at:[490,465],eye:[-3.8,2.15,7.35],aim:[-.2,1.34,-.1],key:0xeacdb2,fov:33,
+  'plate-breaker':{room:'coolant-plant',at:[995,591],lamp:false,jamb:false,eye:[-3.98,2.65,7.72],aim:[-.2,1.51,-.1],key:0xeacdb2,fov:33,
     subjects:[enemy('brute','warden','windup',2.4,.48,.22,0),
       {kind:'ordnance',weapon:'plasma',from:[-3.65,.85,1.65],x:-.35,y:1.83,z:.71,shadow:0}]},
-  brood:{room:'coolant-plant',at:[490,465],eye:[-2.7,1.65,5.75],aim:[-.2,.94,-.1],key:0xeacdb2,fov:33,
+  brood:{room:'coolant-plant',at:[995,591],lamp:false,jamb:false,eye:[-2.7,1.65,5.75],aim:[-.2,.94,-.1],key:0xeacdb2,fov:33,
     subjects:[enemy('carrier','matron','attack',2.52,.68,-.65,-.55),
       {kind:'pod',x:.96,z:.68,scale:.82},{kind:'pod',x:1.75,z:.14,scale:.96,hatchRemainingMs:350},
       {kind:'ordnance',weapon:'rocket',from:[2.85,1.3,1.75],x:1.45,y:.76,z:.81,shadow:0}]},

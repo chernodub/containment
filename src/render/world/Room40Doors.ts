@@ -6,7 +6,7 @@ import type {StoryTemplateId} from '../../game/roguelike/storyRooms';
 import {SHIP_ARCHITECTURE_PLANS} from '../../game/roguelike/shipArchitectureLayouts';
 
 export const ROOM40_IDS = new Set<string>([
-  'manual-control-chamber', 'coolant-plant', 'swarm-junction', 'shielding-gate',
+  'manual-control-chamber', 'swarm-junction', 'shielding-gate',
 ]);
 
 type Box = (material: Material, x: number, y: number, z: number, width: number, height: number, depth: number, angle?: number) => void;

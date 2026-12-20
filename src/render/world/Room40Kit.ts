@@ -4,7 +4,6 @@ import type {OriginalKitInstance, OriginalKitPack} from './OriginalShipKitAssets
 
 const kits: Readonly<Record<string, readonly [OriginalKitPack, string, number]>> = {
   'manual-control-chamber': ['p11-room40-manual', 'authorization-bank', 5],
-  'coolant-plant': ['p11-room40-coolant', 'coolant-pump', 6],
   'swarm-junction': ['p11-room40-swarm', 'brood-plenum', 2],
   'shielding-gate': ['p11-room40-shielding', 'shield-machinery', 3],
 };
@@ -18,10 +17,6 @@ export function room40Kit(room: RoomTemplate): OriginalKitInstance[] {
     pack, asset: `${asset}-${index}`, matrix: new Matrix4(), purpose: 'Room 40 / ' + asset,
     cutaway: true, castShadow: true,
   }));
-  if (id === 'coolant-plant') instances.push({
-    pack, asset: 'ruptured-header-and-pump', matrix: new Matrix4(),
-    purpose: 'Room 40 / connected pressure failure', cutaway: true, castShadow: true,
-  });
   if (id === 'shielding-gate') {
     // The exported slide is anchored to the original port corner (401,314).
     const slide = room.incidentObstacles?.[0];

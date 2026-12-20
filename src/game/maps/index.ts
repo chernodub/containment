@@ -6,6 +6,7 @@ import {ARMORY} from './armory';
 import {AWAKENING_BAY} from './awakeningBay';
 import {BREACHED_LOADING_BAY} from './breachedLoadingBay';
 import {COMMUNAL_ATRIUM} from './communalAtrium';
+import {COOLANT_PLANT} from './coolantPlant';
 import {CREW_CHECKPOINT} from './crewCheckpoint';
 import {DIAGNOSTIC_GALLERY} from './diagnosticGallery';
 import {FREIGHT_HOLD} from './freightHold';
@@ -29,6 +30,7 @@ const MAPS=Object.freeze({
  'transmission-chamber':TRANSMISSION_CHAMBER,
  'diagnostic-gallery':DIAGNOSTIC_GALLERY,
  'safety-interlock-station':SAFETY_INTERLOCK_STATION,
+ 'coolant-plant':COOLANT_PLANT,
 } satisfies Partial<Record<StoryTemplateId,MapPlan>>);
 
 export const mapPlan=(id:TemplateId):MapPlan|undefined=>(MAPS as Partial<Record<TemplateId,MapPlan>>)[id];
