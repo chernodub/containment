@@ -153,3 +153,25 @@ def darken(pieces, where, to=ABYSS):
                 c, "color", surface._mix(c.color, target + c.color * 0.015, np.clip(fn(c.p), 0, 1))
             )
         )
+
+
+def folded_leaf(kit, base, tip, half_width, arch, color, thickness=0.024):
+    """Closed lanceolate blade, chalky along the fold, dark at the stem."""
+    base, tip = np.asarray(base), np.asarray(tip)
+    axis = tip - base
+    wing = np.array([-axis[1], axis[0], 0])
+    wing *= half_width / np.linalg.norm(wing)
+    mid = base + axis * .47 + [0, 0, arch]
+    pts = [base, mid-wing, tip, mid+wing, mid+[0, 0, thickness], mid-[0, 0, thickness]]
+    faces = [shapes.Face([[a, b, pole]], smooth=pole) for i in range(4)
+             for a, b, pole in ((i, (i+1)%4, 4), ((i+1)%4, i, 5))]
+    leaf = kit.add(shapes.Shape(np.array(pts), faces), finish="foliage", wear=0)
+    root = leaf.world_verts()[0]
+    tint = surface.linear(color)
+
+    def shade(c):
+        reach = np.clip(np.linalg.norm(c.p-root, axis=1)/np.linalg.norm(axis), 0, 1)
+        c.color = tint * ((.34+.85*reach)*(.82+.32*c.n[:, 2]-.16*c.n[:, 0]))[:, None]
+
+    leaf.effects.append(shade)
+    return leaf

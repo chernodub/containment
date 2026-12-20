@@ -1,6 +1,6 @@
 """Hero Landmark for Map 4: Communal atrium (`communal-atrium`):
 The Great Botanical Tree, Pried Octagonal Irrigation Basin, Brood-Tapped Brass Greywater
-Header Ring, and Tilted 32-deg Sunset Armillary (`SOLID_TREE_BASIN`: X=18.875..23.625,
+Header Ring, and Tilted 17-deg Sunset Armillary (`SOLID_TREE_BASIN`: X=18.875..23.625,
 Y=-22.75..-18.25, centered at (CX=21.25, CY=-20.50), deck Z=0).
 
 Every opaque vertex above Z = 0.005 m is verified against `assert_landmark_ray_safe`:
@@ -14,14 +14,14 @@ Four cohesive sculptural layers (0 non-manifold edges, 0 inverted faces):
    a South-East inspection gap (`lx = +0.38..+1.46`) with a dislodged coping block and exposed
    brass dowel pins; wide dark earth & mossy root mound and 5 graceful arching fern rosettes.
 2. Circular brushed-brass greywater header ring inside the recessed basin trench with bolted
-   flange couplings, forged steel pipe clamps, brushed-brass spoked isolation handwheel valves,
+   flange couplings, forged steel pipe clamps, brushed-brass spoked isolation handwheel valve,
    radial mist-riser nozzles, and bold segmented peristaltic dark-oxblood brood-resin manifold
-   couplers feeding twin ribbed resin arteries cleanly into 4 chamfered-corner culvert collars.
+   couplers feeding a paired artery into the opened southwest drain.
 3. A forked olive with fluted heartwood, buttress roots and sprays of lanceolate leaves.
-4. Precision 32-deg north-tilted sunset armillary cradling the tree: East & West gimbal trunnion
+4. Precision 17-deg north-tilted sunset armillary cradling the tree: East & West gimbal trunnion
    pylons, low north brass anchor shoe, graceful curved south meridian arc brace on the central
    keystone pier, twin concentric brass horizon rings, and open-framed faceted golden-rose
-   prismatic emitter vanes (`group="sunset-ring"`) with slim glass diffuser shields.
+   prismatic emitter vanes (`group="sunset-ring"`) with bright raised glass crests.
 """
 
 import math
@@ -40,12 +40,13 @@ from shared import (  # noqa: E402
     CX,
     CY,
     assert_landmark_ray_safe,
+    folded_leaf,
     box,
     darken,
 )
 
-RING_CENTER_LOCAL = (0.0, -0.46, 1.56)
-RING_TILT_DEG = -32.0  # tilts +Y (north) down to Z~0.58m and -Y (south) up to Z~2.58m
+RING_CENTER_LOCAL = (0.0, -0.29, 1.18)
+RING_TILT_DEG = -17.0
 RING_R_OUT = 1.85
 RING_R_IN = 1.68
 
@@ -274,10 +275,10 @@ def _grime_fast(pieces, from_floor=0.35, under=0.42, amount=0.52, floor=0.0):
         piece.effects.append(paint)
 
 
-def _shade_canopy(pieces, sunlit=False):
+def _shade_canopy(pieces):
     shadow = surface.linear(0x072C30)
-    body = surface.linear(0x32764A if sunlit else 0x11634D)
-    light = surface.linear(0x91B555 if sunlit else 0x339853)
+    body = surface.linear(0x11634D)
+    light = surface.linear(0x339853)
 
     def paint(c):
         grain = surface.noise(c.p, 7, seed=29)
@@ -307,8 +308,8 @@ def _shade_bark(pieces):
 
 def _shade_resin(pieces):
     """Glossy surgical dark-oxblood brood-resin peristaltic ridge highlights & deep recessed sutures."""
-    crest = surface.linear(0x802338)
-    mid_oxblood = surface.linear(0x420E1C)
+    crest = surface.linear(0xAF3747)
+    mid_oxblood = surface.linear(0x590E23)
     trough = surface.linear(0x120308)
 
     def paint(c):
@@ -521,9 +522,9 @@ def _irrigation_basin_and_groundcover(kit):
     #     shifted & tilted on the SW breach apron/ledge (strictly inside SOLID_TREE_BASIN:
     #     X in [-2.35, 2.35], Y in [-2.23, 2.23]) so a stranger instantly reads the pried coping!
     dislodged_parts = []
-    with kit.placed(at=(-1.36, -1.82, 0.165), turn=(6.0, -7.0, 26.0)):
+    with kit.placed(at=(-1.32, -1.91, 0.318), turn=(19.0, 27.0, 12.0)):
         slab = kit.plate(
-            outline([(-0.42, -0.17), (0.44, -0.16), (0.40, 0.17), (-0.38, 0.18)], 0),
+            outline([(-0.49, -0.17), (0.44, -0.16), (0.34, 0.02), (0.40, 0.17), (-0.38, 0.18)], 0),
             0.105,
             edge=0.015,
             finish="travertine",
@@ -566,6 +567,16 @@ def _irrigation_basin_and_groundcover(kit):
         amount=0.52,
     )
 
+    # Rain-darkened joints at the breach, with pale limescale at the high water mark.
+    def seep(c):
+        wet = surface._step(-.76, -1.84, c.p[:,1]-CY)*surface._step(.53, .16, c.p[:,2])
+        c.color = surface._mix(c.color, surface.linear(0x244D46), .77*wet)
+
+    for stone in [wall, sw_sill, se_sill, plinth, slab, se_shard]:
+        stone.effects.append(seep)
+    for side in (-1, 1):
+        for y in (-1.22, .42, 1.07):
+            kit.plate(rect(.445,.055,0), .044, edge=0, finish="brass", at=(side*2.0,y,.503))
     _soil_bed_and_root_mound(kit)
     _moss_cushions(kit)
     _fern_rosettes(kit)
@@ -742,7 +753,7 @@ def _greywater_header_and_resin_taps(kit):
     """Circular shipboard brass greywater header ring, bolted flanges, forged steel clamps on curb
     blocks, brushed-brass spoked isolation handwheel valves (NO red paint), 4 mist-riser nozzles,
     and bold segmented dark-oxblood brood-resin manifold couplers with twin ribbed arteries diving
-    cleanly into 4 prominent chamfered-corner sub-deck culvert collars."""
+    into the southwest culvert."""
     hx, hy = HEADER_CENTER_LOCAL
     R = HEADER_RADIUS
     hz = HEADER_Z
@@ -812,10 +823,8 @@ def _greywater_header_and_resin_taps(kit):
                 wear=0.86,
             )
 
-    # 2d. Two authentic conservatory brushed-`brass` spoked isolation handwheel valves with `steel`
-    #     hub nuts: one prominently exposed in the SE front breach trench (`-70 deg`), and one on
-    #     the NW flank (`156 deg`).
-    for deg in (-70.0, 156.0):
+    # 2d. The isolation handwheel is exposed in the southeast inspection gap.
+    for deg in (-70.0,):
         rad = math.radians(deg)
         vx, vy = hx + R * math.cos(rad), hy + R * math.sin(rad)
         _isolation_valve(kit, (vx, vy, hz), yaw=deg + 90.0)
@@ -855,7 +864,7 @@ def _greywater_header_and_resin_taps(kit):
         )
 
     # 2f. Bold segmented peristaltic dark-oxblood brood-resin manifold couplers & twin ribbed
-    #     arteries diving cleanly into 4 prominent chamfered-corner sub-deck culvert collars.
+    #     arteries diving into the southwest culvert.
     _brood_resin_taps(kit, hx, hy, R, hz)
 
 
@@ -908,10 +917,7 @@ def _isolation_valve(kit, at, yaw=0.0):
 
 
 def _brood_resin_taps(kit, hx, hy, R, hz):
-    """Bold segmented peristaltic dark-oxblood brood-resin manifold couplers (`radius 0.10-0.13 m`
-    with 4 surgical suture ribs) at SW, S-SW, SE, NW, and NE brass header junctions, feeding twin
-    ribbed dark-oxblood resin arteries (`radius 0.055-0.072 m`) cleanly into 4 prominent
-    chamfered-corner `curb`/`dark` sub-deck canal culvert collars."""
+    """A ribbed sleeve on the header feeds the breached southwest drain."""
     resin_pieces = []
 
     def _graft_sleeve(center_deg, arc_span=22.0, r_peak=0.126):
@@ -998,58 +1004,22 @@ def _brood_resin_taps(kit, hx, hy, R, hz):
         darken(plug, lambda p: np.ones(len(p)) * 0.97)
         _grime_fast([base_curb, collar], from_floor=0.16, under=0.35, amount=0.45)
 
-    # Four prominent chamfered-corner sub-deck culvert collars:
-    # SW & SE at exact `(±1.56, -1.44)` right inside the pried front breach corners!
-    # NW & NE nestled cleanly inside the intact northern trench corners `(±1.54, +1.18)`.
-    culverts = {
-        "SW": (-1.56, -1.44),
-        "SE": (1.56, -1.44),
-        "NW": (-1.54, 1.18),
-        "NE": (1.54, 1.18),
-    }
-    for cx_c, cy_c in culverts.values():
-        _culvert_collar(cx_c, cy_c)
-
-    # 1. SW primary breach sleeve (`-142 deg`) -> twin bold ribbed arteries diving into SW culvert.
-    # 2. SE inspection-gap sleeve (`-46 deg`) -> twin bold ribbed arteries diving into SE culvert.
-    # 3. NW flank sleeve (`138 deg`) -> twin ribbed arteries diving into NW culvert.
-    # 4. NE flank sleeve (`42 deg`) -> twin ribbed arteries diving into NE culvert.
-    corner_taps = [
-        (-142.0, culverts["SW"], -1.0, 0.126, 0.068, 0.058, 22.0),
-        (-46.0, culverts["SE"], 1.0, 0.124, 0.066, 0.056, 22.0),
-        (138.0, culverts["NW"], 1.0, 0.114, 0.060, 0.055, 20.0),
-        (42.0, culverts["NE"], -1.0, 0.114, 0.060, 0.055, 20.0),
-    ]
-    for idx, (deg, (sx, sy), lat_sign, bulge, r_a, r_b, span) in enumerate(corner_taps):
-        _graft_sleeve(deg, arc_span=span, r_peak=bulge)
-        rad = math.radians(deg)
-        gx, gy = hx + R * math.cos(rad), hy + R * math.sin(rad)
-        tx, ty = -math.sin(rad), math.cos(rad)
-
-        for pair_idx, (t_off, r_art, arch_z) in enumerate(((-0.088, r_a, 0.37), (0.088, r_b, 0.32))):
-            p0 = (gx + tx * t_off, gy + ty * t_off, hz + 0.015)
-            p1 = (0.64 * p0[0] + 0.36 * sx + tx * t_off * 0.90, 0.64 * p0[1] + 0.36 * sy + ty * t_off * 0.90, arch_z)
-            p2 = (sx + tx * t_off * 0.45 * lat_sign, sy + ty * t_off * 0.45 * lat_sign, 0.25 - 0.02 * pair_idx)
-            p3 = (sx + tx * t_off * 0.32, sy + ty * t_off * 0.32, 0.065)
-            _ribbed_artery(p0, p1, p2, p3, r_base=r_art, phase=idx * 1.3 + pair_idx * 2.1)
-
-    # 5. Hero S-SW front breach peristaltic manifold coupler (`-106 deg`), dead-center in the wide
-    #    pried-open SW stone breach facing the 54-deg camera! Feeds twin unmistakable dark-oxblood
-    #    ribbed arteries sweeping west along the exposed SW breach trench into the SW culvert!
+    # The sole tap is in the open southwest maintenance bay.
+    _culvert_collar(-1.56, -1.44)
     _graft_sleeve(-106.0, arc_span=24.0, r_peak=0.130)
     rad_ssw = math.radians(-106.0)
     gx_s, gy_s = hx + R * math.cos(rad_ssw), hy + R * math.sin(rad_ssw)
-    sx_sw, sy_sw = culverts["SW"]
-    # Outer heroic sweeping artery hugging the front lip of the SW breach trench.
+    sx_sw, sy_sw = -1.56, -1.44
+    # Raised lip of the siphon across the breach.
     _ribbed_artery(
         (gx_s - 0.06, gy_s - 0.04, hz + 0.02),
-        (-0.88, -1.58, 0.30),
-        (-1.32, -1.56, 0.25),
+        (-0.88, -1.84, 0.69),
+        (-1.42, -1.73, 0.62),
         (sx_sw + 0.03, sy_sw - 0.03, 0.065),
-        r_base=0.070,
+        r_base=0.122,
         phase=0.6,
     )
-    # Companion inner peristaltic artery paralleling it slightly higher into the SW culvert.
+    # Companion inner peristaltic artery passing underneath into the SW culvert.
     _ribbed_artery(
         (gx_s - 0.14, gy_s + 0.02, hz + 0.01),
         (-0.96, -1.48, 0.30),
@@ -1059,6 +1029,8 @@ def _brood_resin_taps(kit, hx, hy, R, hz):
         phase=2.4,
     )
 
+    for x, z in ((-.84,.523),(-1.015,.541),(-1.19,.47)):
+        kit.drum(.15,.041,flange=0,n=9,finish="brass",at=(x,-1.69,z),turn=(0,81,0))
     _shade_resin(resin_pieces)
 
 
@@ -1151,106 +1123,89 @@ def _great_botanical_tree(kit):
          (-0.21, -0.61, 1.14, 0.072), (0.08, -0.47, 1.31, 0.026))
     limb((0.48, -0.74, 0.52, 0.046), (0.13, -0.65, 0.70, 0.112), (0.02, -0.56, 0.98, 0.072),
          (0.09, -0.47, 1.26, 0.034))
+    # The leader grows back over the low northern arc. Two old scaffolds
+    # reach out past the trunnions, with open sky between the leaf pads.
+    limb((-.35,-.45,1.22,.13), (-.72,-.34,1.45,.12), (-1.25,-.40,1.56,.096),
+         (-1.58,-.34,1.87,.071), (-1.97,-.43,1.99,.025))
+    limb((-1.21,-.39,1.57,.084), (-1.36,-.21,1.76,.058), (-1.62,.02,1.76,.023))
+    limb((.48,-.4,1.35,.13), (.94,-.53,1.47,.112), (1.34,-.67,1.81,.086),
+         (1.69,-.74,1.85,.068), (2.03,-.84,1.74,.026))
+    limb((1.32,-.67,1.79,.069), (1.58,-.48,1.98,.045), (1.84,-.43,2.01,.026))
+    limb((.29,-.47,1.6,.105), (.03,-.26,1.84,.086), (-.43,-.1,1.85,.063),
+         (-.78,.09,1.74,.05), (-1.05,.30,1.5,.025))
+    limb((.76,-.28,1.6,.079), (1.04,-.06,1.64,.055), (1.16,.33,1.45,.025))
+    limb((-.11,-.39,1.99,.071), (-.45,-.58,2.24,.058), (-.81,-.62,2.41,.03))
+
+    limb((-.79,-.56,1.57,.087),(-1.12,-.91,1.76,.062),(-1.38,-1.29,2.05,.032))
+    limb((-1.58,-.34,1.87,.056),(-1.81,-.83,1.95,.046),(-1.96,-1.19,1.93,.022))
+    # Ivory feeder roots grip the wet breach and run down the exposed return.
+    for sign, x in ((1, .95), (-1, 1.16)):
+        limb((.47,-.74,.52,.085), (x-.26,-1.12,.41,.075), (x,-1.31,.38,.055),
+             (x+.18*sign,-1.55,.29,.042), (x+.19*sign,-1.63,.085,.018), sides=6)
     _shade_bark(bark_pieces)
 
-    # Overlapping tufts form five unequal branch silhouettes. Local axes follow
-    # the sweep of each twig. The last field selects an exposed leaf fan.
-    tufts = [
-        # west elbow and its higher, receding fork
-        (-0.96, -0.63, 1.74, 0.35, 0.27, 0.21, 12, -125),
-        (-1.19, -0.48, 1.78, 0.23, 0.17, 0.13, 36, None),
-        (-0.84, -0.81, 1.82, 0.28, 0.18, 0.16, -38, -54),
-        (-0.76, 0.04, 1.57, 0.38, 0.22, 0.17, 18, 152),
-        (-0.53, 0.10, 1.66, 0.25, 0.19, 0.15, -21, None),
-        (-1.02, -0.87, 1.66, 0.25, 0.19, 0.16, 29, -118),
-        (-0.71, -0.99, 1.73, 0.21, 0.15, 0.13, -38, None),
-        # east arm and low trailing spur
-        (0.98, -0.25, 1.74, 0.36, 0.25, 0.19, 28, 16),
-        (1.12, -0.44, 1.69, 0.26, 0.18, 0.16, -26, -55),
-        (0.84, -0.18, 1.81, 0.22, 0.16, 0.13, 45, None),
-        (0.81, -0.92, 1.64, 0.39, 0.26, 0.19, -18, -38),
-        (1.07, -0.77, 1.66, 0.22, 0.18, 0.12, 34, 8),
-        (0.62, -1.03, 1.72, 0.21, 0.15, 0.13, 25, None),
-        # wind-swept crown
-        (-0.26, -0.48, 2.11, 0.46, 0.27, 0.24, -10, 168),
-        (-0.48, -0.54, 2.15, 0.32, 0.22, 0.21, 26, -95),
-        (-0.31, -0.57, 2.33, 0.35, 0.19, 0.18, 38, -146),
-        (-0.62, -0.48, 2.25, 0.26, 0.19, 0.18, 17, -165),
-        (0.02, -0.51, 2.08, 0.26, 0.24, 0.19, -31, -71),
-        (0.58, -0.61, 2.18, 0.32, 0.19, 0.18, 20, -35),
-        (0.46, -0.79, 2.23, 0.23, 0.17, 0.17, -27, None),
+    # Sun-facing olive sprays stand proud of irregular, overlapping shade masses.
+    # Position, half-spread, depth, crown thickness and direction of new growth.
+    pads = [
+        (-1.75,-.39,1.94,.39,.27,.21,162), (-1.49,-.05,1.72,.38,.22,.19,138),
+        (-1.94,-.61,1.84,.26,.23,.18,224), (-1.24,-.68,1.92,.34,.21,.17,254),
+        (-1.09,.29,1.45,.46,.29,.21,146), (-.65,.24,1.45,.41,.26,.19,75),
+        (-.42,-.08,1.79,.46,.22,.18,165), (-.76,-.66,2.31,.41,.26,.2,190),
+        (-.42,-.76,2.39,.38,.25,.23,302), (-.96,-.84,2.27,.28,.22,.19,232),
+        (-.01,-.43,2.10,.29,.22,.18,327), (.37,-.63,2.16,.29,.18,.17,220),
+        (.75,-.57,2.17,.37,.22,.19,16), (.99,-.16,1.69,.34,.22,.19,42),
+        (1.23,.29,1.44,.38,.28,.17,67), (1.55,-.42,1.96,.36,.19,.18,19),
+        (1.89,-.53,1.98,.27,.22,.16,351), (1.86,-.87,1.78,.30,.23,.18,318),
+        (1.57,-1.12,1.83,.38,.23,.18,256), (.87,-1.04,1.61,.28,.23,.19,305),
+        (-1.38,-1.28,2.1,.32,.28,.22,218), (-1.67,-1.36,2.065,.29,.26,.23,245),
+        (-1.97,-1.11,1.97,.22,.21,.23,267), (-1.78,-.89,1.97,.27,.25,.19,166),
     ]
-    canopy = []
+    rng = kit.random("olive")
     sprays = []
-    for i, (x, y, z, a, b, h, yaw, fan) in enumerate(tufts):
+    canopy = []
+    for i, (x, y, z, a, b, h, yaw) in enumerate(pads):
         centre = np.array([x, y, z])
-        angle = math.radians(yaw)
-        along = np.array([math.cos(angle), math.sin(angle), 0])
-        across = np.array([-along[1], along[0], 0])
-        t = np.arange(14) * math.tau / 14
-        cuts = 0.92 + 0.19*np.sin(5*t+i) + 0.13*np.cos(3*t-i*2) + 0.09*np.sin(6*t+i)
+        t = np.arange(10)*math.tau/10
+        cuts = .96 + .20*np.sin(4*t+i) + .11*np.cos(3*t-i*2)
         rings = []
-        for width, rise, drift in ((0.42, -0.64, -0.18), (1, 0, 0), (0.74, 0.64, 0.12), (0.34, 0.88, 0.21)):
-            u = a * (width*cuts*np.cos(t) + drift)
-            v = b * width*cuts*np.sin(t)
-            w = h * (rise + width*0.24*np.sin(4*t+i) + 0.19*np.cos(t+i))
-            rings.append(centre + np.outer(u, along) + np.outer(v, across) + np.outer(w, [0, 0, 1]))
+        for width, rise in ((.48,-.74), (1,0), (.58,.76)):
+            rings.append(centre + np.column_stack((
+                a*width*cuts*np.cos(t), b*width*cuts*np.sin(t),
+                h*(rise+.24*np.sin(3*t+i)))))
         canopy.append(kit.loft(rings, closed_ends=False, smooth=1, finish="foliage", wear=0))
-        if fan is None:
-            continue
-        bearing = math.radians(fan)
-        start = centre + [0.145*math.cos(bearing), 0.13*math.sin(bearing), h*0.39]
-        for j in range(-2, 3):
-            theta = bearing + 0.42*j
-            tip = start + np.array([math.cos(theta), math.sin(theta), 0.46-0.13*j]) * (0.248-0.018*abs(j))
-            sprays.append(_organic_loft(
-                kit, [start, 0.44*start+0.56*tip+[0, 0, 0.033], tip],
-                [0.016, 0.052, 0.009], n=4, flutes=0, flute_amp=0, scale_y=0.36,
-                smooth=1, finish="foliage", wear=0,
-            ))
-
-    _assert_canopy_ring_clearance(canopy + sprays)
+        for j in range(15):
+            theta = math.radians(yaw) + j*2.40
+            direction = np.array([a*math.cos(theta), b*math.sin(theta), 0])
+            base = centre + direction*rng.uniform(.03,.54) + [0,0,rng.uniform(-.03,.12)]
+            tip = base + direction*rng.uniform(.68,1.14) + [0,0,rng.uniform(-.10,.14)]
+            tip[0] = np.clip(tip[0], -2.31, 2.31)
+            tip[2] = min(tip[2], (2.18-tip[1])/1.08)
+            tone = rng.choice((0x8BBD26,0x389C32,0x127856,0x138C48,0xA3C137,0x418824))
+            if j < 3 and i%3 == 1:
+                tone = 0xFFD063
+            sprays.append(folded_leaf(kit, base, tip, rng.uniform(.048,.089), .057, tone))
     _shade_canopy(canopy)
-    _shade_canopy(sprays, sunlit=True)
+    _assert_canopy_ring_clearance(canopy + sprays)
 
 
-def _assert_canopy_ring_clearance(canopy_pieces, min_gap=0.14):
-    """Verify zero brass-ring-to-foliage clipping with at least `min_gap` air clearance from `R_in`."""
-    rcx, rcy, rcz = RING_CENTER_LOCAL
-    tilt_rad = math.radians(RING_TILT_DEG)
-    ct, st = math.cos(tilt_rad), math.sin(tilt_rad)
-    max_r = 0.0
-    max_abs_x = 0.0
-    for piece in canopy_pieces:
-        # Local coords relative to landmark center (CX, CY, 0)
-        v = piece.world_verts()
-        lx = v[:, 0] - CX
-        ly = v[:, 1] - CY
-        lz = v[:, 2]
-        max_abs_x = max(max_abs_x, float(np.max(np.abs(lx))))
-        dy = ly - rcy
-        dz = lz - rcz
-        u = lx - rcx
-        vp = dy * ct + dz * st
-        r = np.sqrt(u * u + vp * vp)
-        max_r = max(max_r, float(np.max(r)))
-    inner_clear_limit = RING_R_IN - 0.022 - min_gap  # 1.68 - 0.022 - 0.14 = 1.518 m
-    if max_r > inner_clear_limit:
-        raise ValueError(
-            f"Olive foliage violates armillary ring clearance: max r_ring={max_r:.3f}m > {inner_clear_limit:.3f}m "
-            f"(max |lx|={max_abs_x:.3f}m)"
-        )
-    print(
-        f"  canopy armillary clearance verified: max_r={max_r:.3f}m <= {inner_clear_limit:.3f}m "
-        f"(gap={(RING_R_IN - 0.022 - max_r) * 100:.1f} cm, max |lx|={max_abs_x:.3f}m)"
-    )
+def _assert_canopy_ring_clearance(canopy_pieces, min_gap=.14):
+    """Measure distance to the tilted annulus, including branches above its outer edge."""
+    tilt = math.radians(RING_TILT_DEG)
+    ct, st = math.cos(tilt), math.sin(tilt)
+    points = np.concatenate([piece.world_verts() for piece in canopy_pieces])
+    x, y, z = (points - [CX, CY, 0] - RING_CENTER_LOCAL).T
+    radius = np.hypot(x, y*ct + z*st)
+    gap = np.hypot(radius - np.clip(radius, RING_R_IN-.022, RING_R_OUT+.036), z*ct-y*st)
+    if gap.min() < min_gap:
+        raise ValueError(f"Olive too close to armillary at {points[gap.argmin()]}: {gap.min():.3f}m")
+    print(f"  canopy armillary clearance: {gap.min():.3f}m")
 
 
-# ------------------------------------------------------------------ 4. Tilted 32-deg Sunset Armillary
+# ------------------------------------------------------------------ 4. Tilted 17-deg Sunset Armillary
 
 
 def _sunset_armillary(kit):
-    """Precision shipboard 32-deg north-tilted solar-horizon armillary cradling the tree:
+    """Precision shipboard 17-deg north-tilted solar-horizon armillary cradling the tree:
     - East & West cast curb/brass gimbal trunnion pylons with graduated collars & steel pins
     - Low north brass anchor shoe & graceful curved south meridian arc brace
     - Twin concentric brushed-brass horizon rings + 12 radial spacers
@@ -1260,11 +1215,11 @@ def _sunset_armillary(kit):
     R_out = RING_R_OUT
     R_in = RING_R_IN
 
-    # 4a. East & West Gimbal Trunnion Pylons (`lx = ±1.98, ly = -0.46, Z = 0.44..1.68 m`).
+    # 4a. East & West Gimbal Trunnion Pylons (`lx = ±1.98, ly = -0.29, Z = 0.44..1.31 m`).
     for side in (-1, 1):
         _trunnion_pylon(kit, side, x_pylon=side * 1.98, y_pylon=cy, z_axis=cz, x_ring=side * R_out)
 
-    # 4b. Low North `brass` Anchor Shoe cradling the dipping northmost arc (`ly ≈ +1.11, Z ≈ 0.58 m`).
+    # 4b. Low North `brass` Anchor Shoe cradling the dipping northmost arc (`ly ≈ +1.48, Z ≈ 0.64 m`).
     tilt_rad = math.radians(RING_TILT_DEG)
     north_y = cy + R_out * math.cos(tilt_rad)
     north_z = cz + R_out * math.sin(tilt_rad)
@@ -1348,59 +1303,25 @@ def _solar_emitter_vane(kit, deg, R_vane):
     rad = math.radians(deg)
     vx, vy = R_vane * math.cos(rad), R_vane * math.sin(rad)
     with kit.placed(at=(vx, vy, 0.0), turn=deg - 90.0):
-        for sx in (-0.118, 0.118):
-            kit.plate(
-                rect(0.024, 0.195, 0),
-                0.088,
-                edge=0,
-                finish="brass",
-                at=(sx, 0.0, -0.022),
-                wear=0.90,
-            )
-
-        with kit.placed(at=(0.0, 0.0, 0.048), turn=(20.0, 0.0, 0.0)):
-            kit.plate(
-                rect(0.255, 0.048, 0),
-                0.020,
-                edge=0,
-                finish="brass",
-                at=(0.0, 0.0, -0.046),
-                wear=0.92,
-            )
-            kit.plate(
-                rect(0.248, 0.030, 0),
-                0.012,
-                edge=0,
-                finish="brass",
-                at=(0.0, 0.024, 0.060),
-                wear=0.92,
-            )
-
-            prism_yz = [
-                (0.050, -0.034), (-0.054, -0.034), (-0.064, 0.010),
-                (-0.026, 0.073), (0.032, 0.064), (0.056, 0.006),
-            ]
-            kit.sweep(
-                outline(prism_yz, 0),
-                [(-0.115, 0.0, 0.0), (0.115, 0.0, 0.0)],
-                chamfer=0,
-                finish="fresnel",
-                group="sunset-ring",
-                wear=0,
-            )
-
-            kit.plate(
-                rect(0.220, 0.012, 0),
-                0.070,
-                edge=0,
-                finish="glass",
-                at=(0.0, -0.062, -0.030),
-                wear=0,
-            )
+        # Each prism has a flared bronze shoe and a raised two-colour glass fin.
+        height = .13 + .16 * math.cos(math.radians(1.46*(deg+90)))**2
+        for sx in (-.144, .144):
+            kit.plate(rect(.036, .258, 0), .13, edge=0, finish="brass",
+                      at=(sx, 0, -.046), wear=.86)
+        foot = [(-.12,-.06), (.12,-.06), (.11,.075), (-.11,.075)]
+        fin = [(-.16,-.084), (.16,-.084), (.125,.045), (-.125,.045)]
+        def profile(points,z):
+            return [(x,y,z) for x,y in points]
+        kit.loft([profile(foot,.003),profile(fin,height)], closed_ends=False,
+                 smooth=0, finish="sunset", group="sunset-ring", wear=0)
+        kit.plate(outline(fin,0), .045, edge=0, at=(0,0,height-.02),
+                  finish="fresnel", group="sunset-ring", wear=0)
+        kit.plate(rect(.35,.036,0), .064, edge=0, at=(0,.042,height-.032),
+                  finish="brass", wear=.84)
 
 
 def _trunnion_pylon(kit, side, x_pylon, y_pylon, z_axis, x_ring):
-    """East/West gimbal trunnion pylon standing on the basin coping (`Z = 0.44..1.70 m`) with
+    """East/West gimbal trunnion pylon standing on the basin coping (`Z = 0.44..1.31 m`) with
     machined brass yoke, graduated degree-index collar, and steel trunnion axle pin."""
     with kit.placed(at=(x_pylon, y_pylon, 0.0)):
         shoe = kit.plate(
@@ -1425,13 +1346,13 @@ def _trunnion_pylon(kit, side, x_pylon, y_pylon, z_axis, x_ring):
         for sy in (-1, 1):
             kit.sweep(
                 outline(box(0.095, 0.062), 0),
-                [(0.0, sy * 0.125, 0.93), (0.0, sy * 0.065, 1.44), (0.0, sy * 0.045, z_axis)],
+                [(0.0, sy * 0.125, 0.93), (0.0, sy * 0.065, 1.08), (0.0, sy * 0.045, z_axis)],
                 bend=0.04,
                 chamfer=0,
                 finish="brass",
                 wear=0.90,
             )
-        kit.plate(rect(0.064, 0.14, 0), 0.48, edge=0, finish="dark", at=(0.0, 0.0, 0.96), wear=0.55)
+        kit.plate(rect(0.064, 0.14, 0), 0.18, edge=0, finish="dark", at=(0.0, 0.0, 0.96), wear=0.55)
 
         with kit.placed(at=(0.0, 0.0, z_axis), turn=(0, 90 * side, 0)):
             kit.lathe(
@@ -1490,15 +1411,15 @@ def _south_meridian_brace(kit, south_y, south_z):
 
     arc_path = [
         (0.0, foot_y, 0.58),
-        (0.0, foot_y - 0.14, 1.06),
-        (0.0, south_y - 0.14, 1.62),
-        (0.0, south_y - 0.08, 2.12),
+        (0.0, foot_y - 0.10, .81),
+        (0.0, south_y - 0.10, 1.11),
+        (0.0, south_y - 0.06, 1.36),
         (0.0, south_y, south_z - 0.03),
     ]
     rib_sec = outline([(-0.028, -0.046), (0.028, -0.046), (0.028, 0.046), (-0.028, 0.046)], 0)
-    kit.sweep(rib_sec, arc_path, bend=0.22, up=(0, -1, 0), chamfer=0, finish="brass", wear=0.90)
+    kit.sweep(rib_sec, arc_path, bend=0.07, up=(0, -1, 0), chamfer=0, finish="brass", wear=0.90)
 
-    kit.plate(rect(0.082, 0.118, 0), 0.068, edge=0, finish="steel", at=(0.0, south_y - 0.135, 1.56), wear=0.88)
+    kit.plate(rect(0.082, 0.118, 0), 0.068, edge=0, finish="steel", at=(0.0, south_y - 0.1, 1.07), wear=0.88)
 
     kit.plate(
         rect(0.18, 0.13, 0),

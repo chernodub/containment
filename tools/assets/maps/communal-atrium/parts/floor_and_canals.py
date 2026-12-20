@@ -6,7 +6,7 @@ Two seamlessly socketed, watertight layers (0 non-manifold edges, 0 inverted fac
 1. Watertight Circular Rotunda Stone Paving Deck (`delaunay_2d_cdt`, `Z = 0.0 m`,
    `BASE_Z = -0.08 m`, exact 4-pit cutouts, 2 cm north exit airlock sill notch):
    - Concentric circular `terrazzo` promenade courses centered on `(CX=21.25, CY=-20.50)`
-     with mitered concentric grooves, staggered radial ashlar joints, ±3.5% per-slab
+     with mitered concentric grooves, staggered radial ashlar joints, graded per-slab
      tonal variation, and gentle radial promenade foot-polish wear.
    - Warm `travertine` bevelled `0.26 m` canal kerb collars (`+4 mm` proud bevelled crown)
      framing all 4 curved `PITS`, seamlessly meeting 4 warm `travertine` radial spoke
@@ -14,21 +14,17 @@ Two seamlessly socketed, watertight layers (0 non-manifold edges, 0 inverted fac
      `steel` abutment expansion drains (`-0.022 m` dark slots).
    - Two flush architectural `brass` inlay rings (`0.11 m` wide, `+3.5 mm` proud bevel):
      inner Sanctuary Compass Ring (`R = 3.95 m`) and outer Promenade Horizon Ring
-     (`R = 10.65 m`, clipped cleanly outside canal kerbs and perimeter walls).
+     (`R = 11.85 m`, clipped cleanly outside canal kerbs and perimeter walls).
 
 2. Four Curved `-0.88 m` Opened Irrigation Canals (`shared.PITS`: NW, NE, SE, SW):
    - Stepped stone canal liners: upper recessed `travertine` ashlar wall (`Z = -0.45..-0.068 m`),
      inward `0.14 m` maintenance shelf & lower dark `curb` trough wall (`Z = -0.94..-0.435 m`),
      capped vertical masonry pilasters, and dark arched stone bridge culvert mouths on both
      radial end-walls.
-   - Submerged `canal_tile` drainage bed (`Z = -0.90 m`) and glistening dark wet `water`
-     greywater sheet (`Z = -0.74 m`) with culvert-shadow depth gradients.
-   - Twin curved `brass` irrigation supply (`r = 0.052 m`, `Z = -0.58 m`) and return
-     (`r = 0.036 m`, `Z = -0.66 m`) mains on submerged `curb` piers & `steel` saddle clamps,
-     with bolted `brass` flanges, cast isolation check valves, and mist-branch stubs.
-   - Surgical ribbed dark-oxblood brood `resin` arteries bursting from the tree-side inner
-     wall, splicing cleanly onto the brass mains via bulbous manifold sleeves, and snaking
-     with rhythmic peristaltic ribs into both dark radial culvert mouths.
+   - Opaque greywater at -0.74 m with vertex shadows under the banks, separate from the
+     stepped liner so the renderer can reflect the sunset lamps only in the water.
+   - A brass main on stone saddles and a single oxblood siphon from the southwest
+     basin breach through the west culvert to the northwest return.
    - Two heavy pried-open slotted `dark` cast-iron & `brass`-trimmed canal grates per canal
      (8 total, real open 3D slots via `kit.plate(..., holes=...)`) physically grounded
      against the stone maintenance shelf/walls with lower edges dipping into the greywater,
@@ -50,7 +46,7 @@ if _PARTS not in sys.path:
     sys.path.insert(0, _PARTS)
 
 from kit import shapes, surface  # noqa: E402
-from kit.shapes import MAIN, Face, Shape, circle, outline, rect, round_bar  # noqa: E402
+from kit.shapes import MAIN, Face, Shape, outline, rect, round_bar  # noqa: E402
 from kit.surface import linear, noise  # noqa: E402
 from shared import (  # noqa: E402
     BOUNDARY,
@@ -58,8 +54,8 @@ from shared import (  # noqa: E402
     CY,
     EXIT_DOOR,
     PITS,
-    SOLID_TREE_BASIN,
     darken,
+    folded_leaf,
 )
 
 # ------------------------------------------------------------------ layout constants
@@ -75,7 +71,7 @@ DOOR_SILL_Y = -1.52
 # Concentric architectural radii around (CX, CY)
 BASIN_RING_R = 2.42      # crisp stone plinth perimeter ring beneath SOLID_TREE_BASIN
 BRASS_IN_R = 3.95
-BRASS_OUT_R = 10.65
+BRASS_OUT_R = 11.85
 BRASS_HALF_W = 0.058     # ~0.116 m total brass inlay ring width
 BRASS_CROWN_W = 0.032    # flat top bevel crown (+3.5 mm proud)
 BRASS_H = 0.0035
@@ -97,7 +93,6 @@ CONCENTRIC_RADII = (BASIN_RING_R, 6.20, 12.80, 14.95, 17.10)
 TERRAZZO, TRAVERTINE, BRASS, STEEL = 0, 1, 2, 3
 
 # Deck linear palette
-TERRAZZO_BASE = linear(0x6E787C)      # ±3.5% slab range 0x697378..0x758085
 TERRAZZO_WORN = linear(0x889397)
 TRAVERTINE_BASE = linear(0x9C9484)
 TRAVERTINE_CREST = linear(0xC6BEA9)
@@ -449,11 +444,10 @@ def _clipped_circle_spans(cx, cy, r, half_w, safe_outer, exclusions, n_ang=360):
     return spans
 
 
-def _outer_brass_arcs(floor_loop, kerb_outers):
-    """Exact closed CCW polygonal arc strips for the R = 10.65 m Promenade Horizon Ring."""
-    margin_kerbs = [offset(k, 0.08) for k in kerb_outers]
-    safe_outer = offset(floor_loop, -0.14)
-    arcs = _clipped_circle_spans(CX, CY, BRASS_OUT_R, BRASS_HALF_W, safe_outer, margin_kerbs, n_ang=360)
+def _outer_brass_arcs():
+    """Each garden has an individual edging, stopped at the bridge cheeks."""
+    end = math.asin(SPOKE_HALF / BRASS_OUT_R)
+    arcs = [(a + end, a + math.pi/2 - end) for a in np.arange(4)*math.pi/2]
 
     strips = []
     for a0, a1 in arcs:
@@ -519,13 +513,13 @@ def _lay_spoke_bridges(net, bridges):
         if horiz:
             net.groove((x0, y0), (x1, y0), width=0.024, depth=0.008, step=0.95)
             net.groove((x0, y1), (x1, y1), width=0.024, depth=0.008, step=0.95)
-            net.groove((x0, y0), (x0, y1), width=0.022, depth=0.007, step=0.90)
-            net.groove((x1, y0), (x1, y1), width=0.022, depth=0.007, step=0.90)
+            net.groove((x0, y0), (x0, y1), width=0.039, depth=0.010, step=0.90)
+            net.groove((x1, y0), (x1, y1), width=0.039, depth=0.010, step=0.90)
         else:
             net.groove((x0, y0), (x0, y1), width=0.024, depth=0.008, step=0.95)
             net.groove((x1, y0), (x1, y1), width=0.024, depth=0.008, step=0.95)
-            net.groove((x0, y0), (x1, y0), width=0.022, depth=0.007, step=0.90)
-            net.groove((x0, y1), (x1, y1), width=0.022, depth=0.007, step=0.90)
+            net.groove((x0, y0), (x1, y0), width=0.039, depth=0.010, step=0.90)
+            net.groove((x0, y1), (x1, y1), width=0.039, depth=0.010, step=0.90)
 
         # Recessed slotted steel abutment drains (inner & outer ends of each spoke bridge)
         for dx0, dx1, dy0, dy1 in drains:
@@ -535,7 +529,7 @@ def _lay_spoke_bridges(net, bridges):
             net.groove((dx0, dy0), (dx0, dy1), width=0.018, depth=0.007, step=0.40)
             net.groove((dx1, dy0), (dx1, dy1), width=0.018, depth=0.007, step=0.40)
 
-            n_seg = 4
+            n_seg = 6
             if horiz:
                 seg_l = (dx1 - dx0) / n_seg
                 yc = 0.5 * (dy0 + dy1)
@@ -545,7 +539,7 @@ def _lay_spoke_bridges(net, bridges):
                         net.groove((sx0, dy0 + 0.018), (sx0, dy1 - 0.018), width=0.015, depth=0.006, step=0.30)
                     for k in range(2):
                         sx = sx0 + seg_l * (0.30 + 0.40 * k)
-                        net.drain_slot(sx, yc, turn=True, long=0.16, wide=0.036, depth=0.022)
+                        net.drain_slot(sx, yc, turn=True, long=0.18, wide=0.079, depth=0.022)
             else:
                 seg_l = (dy1 - dy0) / n_seg
                 xc = 0.5 * (dx0 + dx1)
@@ -555,7 +549,7 @@ def _lay_spoke_bridges(net, bridges):
                         net.groove((dx0 + 0.018, sy0), (dx1 - 0.018, sy0), width=0.015, depth=0.006, step=0.30)
                     for k in range(2):
                         sy = sy0 + seg_l * (0.30 + 0.40 * k)
-                        net.drain_slot(xc, sy, turn=False, long=0.16, wide=0.036, depth=0.022)
+                        net.drain_slot(xc, sy, turn=False, long=0.18, wide=0.079, depth=0.022)
 
         # Warm travertine ashlar masonry slabs across the bridge span (inset 2.5 cm from border grooves)
         if horiz:
@@ -570,7 +564,7 @@ def _lay_spoke_bridges(net, bridges):
                     frac = (j - 0.5 * off) / n_slabs
                     if 0.08 < frac < 0.92:
                         xs = x0 + frac * (x1 - x0)
-                        net.groove((xs, ca + 0.028), (xs, cb - 0.028), width=0.020, depth=0.007, step=0.80)
+                        net.groove((xs, ca + 0.028), (xs, cb - 0.028), width=0.035, depth=0.010, step=0.80)
         else:
             xa = x0 + DRAIN_W
             xb = x1 - DRAIN_W
@@ -583,13 +577,13 @@ def _lay_spoke_bridges(net, bridges):
                     frac = (j - 0.5 * off) / n_slabs
                     if 0.08 < frac < 0.92:
                         ys = y0 + frac * (y1 - y0)
-                        net.groove((ca + 0.028, ys), (cb - 0.028, ys), width=0.020, depth=0.007, step=0.80)
+                        net.groove((ca + 0.028, ys), (cb - 0.028, ys), width=0.035, depth=0.010, step=0.80)
 
     return bridge_polys, drain_polys
 
 
-def _lay_brass_rings(net, floor_loop, kerb_outers):
-    """Lay inner Sanctuary Compass Ring (R = 3.95 m) and clipped outer Promenade Horizon Ring (R = 10.65 m)."""
+def _lay_brass_rings(net):
+    """Lay inner Sanctuary Compass Ring (R = 3.95 m) and clipped outer Promenade Horizon Ring (R = 11.85 m)."""
     n_in = 36
     in_outer = circle_poly(CX, CY, BRASS_IN_R + BRASS_HALF_W, n=n_in)
     in_inner = circle_poly(CX, CY, BRASS_IN_R - BRASS_HALF_W, n=n_in)
@@ -598,7 +592,12 @@ def _lay_brass_rings(net, floor_loop, kerb_outers):
     net.poly(circle_poly(CX, CY, BRASS_IN_R + BRASS_CROWN_W, n=n_in), step=1.05, z=BRASS_H, keep=False)
     net.poly(circle_poly(CX, CY, BRASS_IN_R - BRASS_CROWN_W, n=n_in), step=1.05, z=BRASS_H, keep=False)
 
-    outer_strips = _outer_brass_arcs(floor_loop, kerb_outers)
+    # Complete the stone seam across each crossing where the metal stops.
+    for a in np.arange(4)*math.pi/2:
+        reach = math.asin(SPOKE_HALF / BRASS_OUT_R)
+        net.groove_arc(CX, CY, BRASS_OUT_R, a-reach, a+reach,
+                       width=.036, depth=.009, chord_deg=3.0)
+    outer_strips = _outer_brass_arcs()
     outer_polys = []
     for poly, crown in outer_strips:
         net.groove_loop(poly, width=0.016, depth=0.005, step=1.20)
@@ -620,7 +619,7 @@ def _lay_terrazzo_courses(net, floor_loop, exclusions, inner_brass_outer, outer_
         arc_excl = [] if r < 3.0 else all_excl
         spans = _clipped_circle_spans(CX, CY, r, 0.022, safe_outer, arc_excl, n_ang=360)
         for a0, a1 in spans:
-            net.groove_arc(CX, CY, r, a0, a1, width=0.032, depth=0.0045, chord_deg=chord_deg)
+            net.groove_arc(CX, CY, r, a0, a1, width=0.048, depth=0.010, chord_deg=chord_deg)
 
     # 2. Staggered radial ashlar joints stopping 3.5 cm shy of concentric rings so zero acute slivers form
     gap = 0.036
@@ -648,7 +647,7 @@ def _lay_terrazzo_courses(net, floor_loop, exclusions, inner_brass_outer, outer_
                 ln = float(np.linalg.norm(d))
                 if ln > 0.22:
                     u = d / ln
-                    net.groove(s0 + u * 0.025, s1 - u * 0.025, width=0.022, depth=0.007, step=1.25)
+                    net.groove(s0 + u * 0.025, s1 - u * 0.025, width=0.039, depth=0.010, step=1.25)
             ang += step_deg
 
 
@@ -656,7 +655,7 @@ def _deck_loose_points(floor_loop, pits_ccw):
     """Balanced triangular sampling grid across the circular rotunda for smooth foot-wear gradients."""
     x_min, y_min = floor_loop.min(0)
     x_max, y_max = floor_loop.max(0)
-    step = 1.35
+    step = .87
     ys = np.arange(y_min + 0.40, y_max - 0.40, step * 0.9)
     pts = np.array(
         [(x + (step * 0.5 if j % 2 else 0.0), y) for j, y in enumerate(ys) for x in np.arange(x_min + 0.40, x_max - 0.40, step)],
@@ -696,7 +695,7 @@ def _pit_edge_damp(p, pits_ccw):
 
 
 def _terrazzo_color(p, mid, wear, damp):
-    """Concentric circular terrazzo stone courses with ±3.5% per-slab tonal variation."""
+    """Concentric circular terrazzo stone courses with graded per-slab tonal variation."""
     dx_m = mid[:, 0] - CX
     dy_m = mid[:, 1] - CY
     r_m = np.hypot(dx_m, dy_m)
@@ -708,15 +707,27 @@ def _terrazzo_color(p, mid, wear, damp):
     ang_idx = np.floor(((ang_m - phase_tbl[band]) % 360.0) / step_tbl[band])
 
     slab_hash = (np.sin(band * 41.317 + ang_idx * 93.719 + 5.1) * 43758.5453) % 1.0
-    tone = 1.0 + 0.072 * (slab_hash - 0.5) + 0.036 * (noise(p, 0.65, seed=5) - 0.5)
-    tone = tone + 0.055 * wear - 0.10 * np.clip(damp, 0.0, 1.0)
+    # Green marble at the planted margins, crushed shell in the sunny walk.
+    stone = np.array([linear(h) for h in (
+        0x405D5F, 0x456668, 0x778481, 0x577275, 0x7C928C, 0x829092, 0x607A7E, 0x475F62)])
+    tone = 1.0 + 0.32 * (slab_hash - 0.5) + 0.19 * (noise(p, 0.65, seed=5) - 0.5)
+    tone = tone + 0.09 * wear - 0.44 * np.clip(damp, 0.0, 1.0)
 
-    col = TERRAZZO_BASE * tone[:, None]
+    col = stone[band] * tone[:, None]
     r_p = np.hypot(p[:, 0] - CX, p[:, 1] - CY)
     warm_pool = np.exp(-((r_p / 6.8) ** 2)) * 0.10
     dusk_tint = linear(0x888175)
     col = col + (TERRAZZO_WORN - col) * (0.14 * wear)[:, None]
     col = col + (dusk_tint - col) * warm_pool[:, None]
+    # Baked spill from the two sloping rows of sunset glazing, the loggia
+    # and the lamps beneath the south window boxes. Leave cool gaps between.
+    for x, y, w, d, slope in ((14,-6.8,2.4,4,.39), (28,-7,2.6,4,-.44),
+                             (36,-21,3.8,2.7,.58), (17,-34,3.4,2.2,-.54),
+                             (27,-32,2.8,3.5,.58), (7,-18,2,4,-.5)):
+        v = p[:,1]-y
+        u = p[:,0]-x-slope*v
+        falloff = np.exp(-(u/w)**2-(v/d)**2)
+        col *= 1 + np.outer(falloff, [2.15,.28,-.145])
     return col
 
 
@@ -726,13 +737,13 @@ def _travertine_color(p, mid, wear, damp):
     cell_y = np.floor(mid[:, 1] / 1.35)
     block_hash = (np.sin(cell_x * 29.13 + cell_y * 67.41 + 1.7) * 31947.21) % 1.0
 
-    tone = 1.0 + 0.078 * (block_hash - 0.5) + 0.035 * (noise(p, 1.15, seed=11) - 0.5)
+    tone = 1.0 + 0.21 * (block_hash - 0.5) + 0.115 * (noise(p, 1.15, seed=11) - 0.5)
     col = TRAVERTINE_BASE * tone[:, None]
     vein = surface._step(0.35, 0.72, noise(np.column_stack([p[:, 0] * 1.4, p[:, 1] * 0.8, p[:, 2]]), 1.5, seed=31))
     col = col + (TRAVERTINE_WARM - col) * (0.30 * vein)[:, None]
     crest_lift = np.clip(p[:, 2] / KERB_H, 0.0, 1.0)
     col = col + (TRAVERTINE_CREST - col) * (0.44 * crest_lift + 0.14 * wear)[:, None]
-    col = col * (1.0 - 0.08 * np.clip(damp, 0.0, 1.0))[:, None]
+    col = col * (1.0 - 0.36 * np.clip(damp, 0.0, 1.0))[:, None]
     return col
 
 
@@ -750,6 +761,39 @@ def _steel_drain_color(p, wear):
     tone = 1.0 + 0.040 * (noise(p, 1.2, seed=23) - 0.5)
     col = STEEL_BASE * tone[:, None]
     return col + (STEEL_BRIGHT - col) * (0.28 * wear)[:, None]
+
+
+def _garden_margins(kit, pits):
+    # The band is let into a widened dovetail socket where the bridge meets the walk.
+    for arc, _ in _outer_brass_arcs():
+        for end, sign in ((arc[0], 1), (arc[len(arc)//2-1], -1)):
+            a = math.atan2(end[1]-CY, end[0]-CX)
+            with kit.placed(at=(CX+BRASS_OUT_R*math.cos(a),CY+BRASS_OUT_R*math.sin(a),0),
+                            turn=math.degrees(a)):
+                def socket(points, finish, top):
+                    kit.plate(outline([(x,y*sign) for x,y in points][::sign],0),
+                              .025+top, edge=0, finish=finish, at=(0,0,-.025), wear=.6)
+                socket([(-.18,-.07),(.18,-.07),(.18,.1),(.08,.27),(-.08,.27),(-.18,.1)], "curb", .009)
+                socket([(-.14,-.035),(.14,-.035),(.14,.08),(.05,.24),(-.05,.24),(-.14,.08)], "brass", .018)
+
+    # Drift gathers in the lee of the tree and furniture, never over open water.
+    margins = [offset(pit,.11) for pit in pits]
+    rng = kit.random("leeward")
+    for x, y, angle, count in ((19.3,-22.77,16,19), (23.83,-20.3,96,11),
+                               (10.12,-16.2,70,12), (11.8,-23.51,0,9), (24.2,-10.51,-34,12),
+                               (26,-30.98,7,23), (19.1,-35.62,9,23), (23.9,-35.83,20,10),
+                               (14,-5.22,-16,13), (28.2,-5.48,23,16), (37.53,-17.4,75,11)):
+        for _ in range(count):
+            a = math.radians(angle)
+            u, v = rng.uniform(-.95,.95), rng.uniform(-.26,.26)
+            start = np.array([x+u*math.cos(a)-v*math.sin(a),y+u*math.sin(a)+v*math.cos(a),-.013])
+            theta = rng.uniform(0,math.tau)
+            length = rng.uniform(.10,.29)
+            tip = start + [length*math.cos(theta),length*math.sin(theta),.042]
+            if any(shapes._inside(margin,np.array([start[:2],tip[:2]])).any() for margin in margins):
+                continue
+            folded_leaf(kit,start,tip,length*.24,.022,
+                        rng.choice((0xD5A042,0xC78134,0x648133,0xEAC991,0x467445)),.012)
 
 
 def _build_rotunda_deck(kit, pits_ccw):
@@ -773,7 +817,7 @@ def _build_rotunda_deck(kit, pits_ccw):
     kerb_outers = _lay_pit_kerbs(net, pits_ccw)
     bridges = _bridge_specs()
     bridge_polys, drain_polys = _lay_spoke_bridges(net, bridges)
-    in_brass_outer, in_brass_inner, outer_brass_polys = _lay_brass_rings(net, floor_loop, kerb_outers)
+    in_brass_outer, in_brass_inner, outer_brass_polys = _lay_brass_rings(net)
 
     terrazzo_exclusions = kerb_outers + bridge_polys
     _lay_terrazzo_courses(net, floor_loop, terrazzo_exclusions, in_brass_outer, outer_brass_polys)
@@ -830,7 +874,8 @@ def _build_rotunda_deck(kit, pits_ccw):
         if not len(mine):
             continue
         for comp in _edge_components(mine):
-            solid = kit.add(relief_solid(verts, comp, base=BASE_Z), finish=finish, wear=0)
+            solid = kit.add(relief_solid(verts, comp, base=BASE_Z), finish=finish, wear=0,
+                            group="paving" if which in (TERRAZZO, TRAVERTINE) else "static")
 
             def paint(c, which=which):
                 m = np.repeat(c.p.reshape(-1, 3, 3).mean(1), 3, 0)
@@ -953,7 +998,7 @@ def _organic_loft(
 
 def _shade_resin(pieces):
     """Glossy dark-oxblood/plum brood-resin peristaltic highlights & deep seam troughs."""
-    crest = linear(0x8C374F)
+    crest = linear(0xAE3448)
     trough = linear(0x16040A)
 
     def paint(c):
@@ -1027,11 +1072,11 @@ def _build_culvert_mouth(kit, p_inner, p_outer, inward_dir):
     if float(test_y @ inward_dir) < 0:
         yaw += 180.0
 
-    at_xy = mid + inward_dir * 0.165
-    arch_w = min(1.12, wall_len - 0.52)
+    at_xy = mid + inward_dir * 0.255
+    arch_w = min(1.54, wall_len - 0.32)
     half_w = arch_w * 0.5
-    arch_h = 0.48     # Z = -0.90 .. -0.42 m (throat clears pipes & resin arteries cleanly)
-    pier_w = 0.13
+    arch_h = 0.69
+    pier_w = 0.18
     throat_hw = half_w - pier_w
     throat_h = arch_h - 0.10
 
@@ -1061,10 +1106,10 @@ def _build_culvert_mouth(kit, p_inner, p_outer, inward_dir):
                 (arch_hood, 0.26, -0.14),
             ):
                 kit.plate(
-                    outline(prof, 0.008),
+                    outline(prof, 0),
                     depth,
                     edge=0.010,
-                    finish="curb",
+                    finish="travertine",
                     at=(0.0, y0 + depth, 0.0),
                     turn=(90.0, 0.0, 0.0),
                     wear=0.72,
@@ -1093,53 +1138,11 @@ def _build_culvert_mouth(kit, p_inner, p_outer, inward_dir):
             0.09,
             edge=0,
             finish="dark",
-            at=(0.0, 0.025, 0.0),
+            at=(0.0, 0.045, 0.0),
             turn=(90.0, 0.0, 0.0),
             wear=0,
         )
         darken(throat, lambda p: np.ones(len(p)) * 0.96)
-
-
-def _build_canal_valve(kit, at_xyz, yaw_deg):
-    """Cast brass pressure check & isolation valve with weathered-red spoked handwheel."""
-    with kit.placed(at=at_xyz, turn=yaw_deg):
-        kit.lathe(
-            [
-                (0.0, -0.068), (0.072, -0.068), (0.076, 0.064),
-                (0.052, 0.112), (0.032, 0.158), (0.0, 0.158),
-            ],
-            sides=10,
-            r=0,
-            finish="brass",
-            wear=0.86,
-        )
-        kit.plate(circle(0.034, n=6), 0.034, edge=0, finish="steel", at=(0.0, 0.0, 0.140), wear=0.85)
-        kit.drum(0.014, 0.072, flange=0, n=6, finish="steel", at=(0.0, 0.0, 0.184), wear=0.85)
-
-        with kit.placed(at=(0.0, 0.0, 0.208)):
-            r_maj, r_min = 0.132, 0.017
-            rim_prof = [
-                (r_maj + r_min * math.cos(a), r_min * math.sin(a))
-                for a in np.linspace(0.0, 2.0 * math.pi, 6, endpoint=False)
-            ]
-            kit.lathe(rim_prof, sides=12, r=0, finish="brass", wear=0.88)
-            for i in range(4):
-                ang = math.radians(i * 90.0 + 45.0)
-                ca, sa = math.cos(ang), math.sin(ang)
-                kit.sweep(
-                    round_bar(0.010, n=6),
-                    [(0.018 * ca, 0.018 * sa, 0.0), (0.128 * ca, 0.128 * sa, 0.0)],
-                    chamfer=0,
-                    finish="brass",
-                    wear=0.84,
-                )
-            kit.lathe(
-                [(0.0, -0.020), (0.028, -0.020), (0.026, 0.026), (0.0, 0.030)],
-                sides=8,
-                r=0,
-                finish="steel",
-                wear=0.86,
-            )
 
 
 def _build_canal_grate_on_wall(
@@ -1151,8 +1154,8 @@ def _build_canal_grate_on_wall(
     tilt_deg=44.0,
     yaw_skew=6.0,
     roll_skew=4.0,
-    length=0.92,
-    width=0.58,
+    length=1.38,
+    width=0.81,
     thick=0.044,
 ):
     """Heavy pried-open slotted cast-iron & brass canal grate physically propped against a canal wall
@@ -1172,36 +1175,24 @@ def _build_canal_grate_on_wall(
         inward = -inward
         u_wall = -u_wall  # keep right-handed: +X along wall, +Y inward into canal
 
-    # Compute physically grounded placement:
-    # - Local +Y points INWARD into canal; pitching +tilt_deg about local +X lifts -Y (wall side) UP
-    #   and plunges +Y (canal side) DOWN into the -0.74 m greywater!
-    # Wait: rotation about +X by +deg sends (0, y, 0) -> (0, y*cos, y*sin).
-    # So pitch = -tilt_deg sends:
-    #   - top edge (y = -width/2) -> y_world = -(width/2)*cos(t) toward wall, z = +(width/2)*sin(t) UP!
-    #   - bottom edge (y = +width/2) -> y_world = +(width/2)*cos(t) into canal, z = -(width/2)*sin(t) DOWN!
+    # Pitch the free edge down into the water from a wall-mounted hinge.
     rad_t = math.radians(tilt_deg)
     half_horiz = 0.5 * width * math.cos(rad_t)
     half_vert = 0.5 * width * math.sin(rad_t)
 
-    # Target top edge leaning cleanly into the upper wall / shelf (inward_dist ~ 0.14 m, Z ~ -0.34 m)
-    # and bottom edge plunging 4-5 cm into the dark -0.74 m greywater (Z ~ -0.79 m).
-    center_inward = 0.145 + half_horiz
+    center_inward = 0.13 + half_horiz
     center_z = -0.795 + half_vert
     center_xy = anchor_xy + inward * center_inward
     base_yaw = math.degrees(math.atan2(u_wall[1], u_wall[0])) + yaw_skew
 
-    # 2 rows x 6 real open 3D drainage slots cut through the heavy cast-iron frame
-    slot_holes = []
-    n_cols, n_rows = 6, 2
-    frame_x, frame_y = 0.062, 0.056
-    bar_x, bar_y = 0.034, 0.044
-    slot_w = (length - 2.0 * frame_x - (n_cols - 1) * bar_x) / n_cols
-    slot_h = (width - 2.0 * frame_y - (n_rows - 1) * bar_y) / n_rows
-    for r in range(n_rows):
-        sy = -width * 0.5 + frame_y + slot_h * 0.5 + r * (slot_h + bar_y)
-        for c in range(n_cols):
-            sx = -length * 0.5 + frame_x + slot_w * 0.5 + c * (slot_w + bar_x)
-            slot_holes.append(rect(slot_w, slot_h, 0.012, x=sx, y=sy))
+    hinge = anchor_xy + inward * 0.11
+    kit.plate(rect(0.54, 0.22, 0), 0.095, edge=0.008, finish="steel",
+              at=(*hinge, center_z + half_vert - 0.075), turn=base_yaw - yaw_skew, wear=0.72)
+
+    # Broad daylight slots stay legible in the shadow of the rim.
+    pitch = (length - 0.12) / 6
+    slot_holes = [rect(pitch - 0.068, width - 0.18, 0, x=(i - 2.5) * pitch)
+                  for i in range(6)]
 
     with kit.collect() as grate_pieces:
         with kit.placed(at=(center_xy[0], center_xy[1], center_z), turn=(-tilt_deg, roll_skew, base_yaw)):
@@ -1209,38 +1200,19 @@ def _build_canal_grate_on_wall(
                 rect(length, width, 0.022),
                 thick,
                 holes=slot_holes,
-                edge=0.005,
-                finish="dark",
-                wear=0.85,
+                edge=0,
+                finish="steel",
+                wear=0.62,
             )
-            for sy in (-width * 0.5 + 0.028, width * 0.5 - 0.028):
-                kit.plate(
-                    rect(length - 0.06, 0.032, 0.006),
-                    0.014,
-                    edge=0.003,
-                    finish="brass",
-                    at=(0.0, sy, thick - 0.006),
-                    wear=0.88,
-                )
-            kit.plate(
-                rect(length - 0.08, 0.024, 0.004),
-                0.012,
-                edge=0.003,
-                finish="brass",
-                at=(0.0, 0.0, thick - 0.006),
-                wear=0.86,
-            )
-            for sx in (-length * 0.5 + 0.042, length * 0.5 - 0.042):
-                for sy in (-width * 0.5 + 0.042, width * 0.5 - 0.042):
-                    kit.plate(
-                        circle(0.018, n=6),
-                        0.012,
-                        edge=0,
-                        finish="steel",
-                        at=(sx, sy, thick - 0.004),
-                        wear=0.88,
-                    )
+            for sy in (-width * 0.5 + 0.05, width * 0.5 - 0.05):
+                kit.plate(rect(length - 0.04, 0.075, 0), 0.028, edge=0,
+                          finish="brass", at=(0, sy, thick - 0.012), wear=0.68)
 
+    def wet_iron(c):
+        glint = surface._step(-0.74, -0.28, c.p[:, 2]) * np.maximum(c.n[:, 2], 0)
+        c.color = surface._mix(c.color, linear(0xB4D7CB), glint * 0.82)
+
+    grate_pieces[0].effects.append(wet_iron)
     _grime_fast(grate_pieces, from_z=-0.88, height=0.45, under=0.45, amount=0.48)
 
     # Strict geometric verification: every grate vertex strictly inside pit & below +0.015 m
@@ -1333,314 +1305,103 @@ def _build_single_canal(kit, idx, pit_raw, pit_ccw):
             inward = -inward
         _build_culvert_mouth(kit, p_in_v, p_out_v, inward)
 
-    # 3. Submerged Drainage Tile Bed (`canal_tile`, Z = -0.90 m) & Glistening Greywater (`water`, Z = -0.74 m)
-    bed_poly = offset(pit_ccw, -0.140)
-    water_poly = offset(pit_ccw, -0.145)
+    # Mineral tide mark along the exposed lip of the stepped liner.
+    def lime(c):
+        salt = surface._step(0.25, 0.72, noise(c.p, 1.65, seed=18))
+        c.color = surface._mix(c.color, linear(0xCAD3AA),
+                               np.maximum(c.n[:, 2], 0) * (0.36 + 0.60 * salt))
 
-    tile_bed = kit.plate(
-        outline(bed_poly, 0),
-        0.060,
-        edge=0,
-        finish="canal_tile",
-        at=(0.0, 0.0, -0.960),
-        wear=0,
-        cut=0.65,
-    )
-    water_sheet = kit.plate(
-        outline(water_poly, 0),
-        0.045,
-        edge=0,
-        finish="water",
-        at=(0.0, 0.0, -0.785),
-        wear=0,
-        cut=0.52,
-    )
+    lower_liner.effects.append(lime)
+    # Water has dried in uneven mineral ribbons above the submerged return.
+    for i in (0, 1, 2, 5):
+        edge = p_raw[i+1]-p_raw[i]
+        n = np.array([-edge[1],edge[0]]) / np.linalg.norm(edge)
+        mid = p_raw[i]+edge*.5
+        if not shapes._inside(pit_ccw,(mid+n*.2)[None])[0]:
+            n = -n
+        points = [(*(p_raw[i]+edge*t+n*.029), -.338+.034*math.cos(10*t+idx))
+                  for t in np.linspace(.015,.985,7)]
+        stain = kit.sweep(outline([(-.028,-.033),(.028,-.018),(.028,.017),(-.028,.04)],0),
+                          points,finish="travertine",chamfer=0,wear=0)
+        stain.effects.append(lime)
 
-    end_a_mid = 0.5 * (p_raw[7] + p_raw[0])
-    end_b_mid = 0.5 * (p_raw[4] + p_raw[3])
-    tile_hi = linear(0x364D57)
-    tile_lo = linear(0x0E1A1F)
+    # The opaque water closes the trench. Keep the margins dark under the masonry.
+    water = kit.plate(outline(offset(pit_ccw, -0.145), 0), 0.045, edge=0,
+                      finish="water", group="greywater", at=(0, 0, -0.785), wear=0, cut=0.52)
 
-    def paint_tiles(c, ea=end_a_mid, eb=end_b_mid):
-        gx = np.abs(np.sin(c.p[:, 0] * math.pi / 0.36))
-        gy = np.abs(np.sin(c.p[:, 1] * math.pi / 0.36))
-        grout = surface._step(0.18, 0.06, np.minimum(gx, gy))
-        d_end = np.minimum(np.hypot(c.p[:, 0] - ea[0], c.p[:, 1] - ea[1]), np.hypot(c.p[:, 0] - eb[0], c.p[:, 1] - eb[1]))
-        culv_sh = surface._step(1.35, 0.25, d_end)
-        c.color = surface._mix(c.color, tile_hi, (0.20 * noise(c.p, 1.8, seed=7 + idx)) * (1.0 - culv_sh))
-        c.color = surface._mix(c.color, tile_lo, np.clip(0.45 * grout + 0.65 * culv_sh, 0.0, 0.85))
+    def reflection(c):
+        gap = shapes._gap(pit_ccw, c.p[:, :2])
+        light = surface._step(0.19, 0.72, gap)
+        wave = noise(c.p * np.array([0.72, 3.8, 1]), 1.22, seed=31 + idx)
+        sky = surface._mix(linear(0x0D474F), linear(0x277875), wave)
+        c.color = surface._mix(linear(0x081A23), sky, light * (c.face_n[:, 2] > 0.5))
 
-    tile_bed.effects.append(paint_tiles)
+    water.effects.append(reflection)
 
-    water_sheen = linear(0x386170)
-    water_dusk = linear(0x5E5346)
-    water_deep = linear(0x040B0F)
-    water_mid = p_raw.mean(0)
+    # Woody roots cling to the inner shelf, then slip below the waterline.
+    start, stop = p_raw[6], p_raw[5]
+    along = stop - start
+    normal = np.array([-along[1], along[0]]) / np.linalg.norm(along)
+    if not shapes._inside(pit_ccw, (start + along * 0.5 + normal * 0.3)[None])[0]:
+        normal = -normal
+    base = 0.36 + idx * 0.085
+    for direction, radius in ((1, 0.086), (-1, 0.055)):
+        root = [(*(start + along * (base + direction * t) + normal * d), z)
+                for t, d, z in ((0, -0.09, -0.14), (0.04, 0.04, -0.21),
+                                (0.10, 0.08, -0.375), (0.22, 0.16, -0.41),
+                                (0.28, 0.22, -0.52), (0.32, 0.24, -0.80))]
+        _organic_loft(kit, root, np.linspace(radius, 0.026, len(root)), n=6, finish="bark")
 
-    def paint_water(c, ea=end_a_mid, eb=end_b_mid, wm=water_mid, pit_ref=pit_ccw):
-        top = c.face_n[:, 2] > 0.5
-        d_end = np.minimum(np.hypot(c.p[:, 0] - ea[0], c.p[:, 1] - ea[1]), np.hypot(c.p[:, 0] - eb[0], c.p[:, 1] - eb[1]))
-        culv_sh = surface._step(1.55, 0.22, d_end)
-        wall_gap = shapes._gap(pit_ref, c.p[:, :2])
-        edge_sh = surface._step(0.68, 0.18, wall_gap)
-        ripple = 0.55 * noise(c.p * np.array([2.0, 2.0, 1.0]), 1.6, seed=31 + idx) + 0.45 * noise(c.p, 3.6, seed=53 + idx)
-        center_glow = np.exp(-(((c.p[:, 0] - wm[0]) ** 2 + (c.p[:, 1] - wm[1]) ** 2) / 3.6))
-        col = c.color.copy()
-        col = surface._mix(col, water_sheen, np.clip(ripple * (1.0 - edge_sh * 0.72) * (1.0 - culv_sh) * 0.66, 0.0, 0.66))
-        col = surface._mix(col, water_dusk, np.clip(center_glow * (0.45 + 0.55 * ripple) * 0.24, 0.0, 0.28))
-        col = surface._mix(col, water_deep, np.clip(np.maximum(culv_sh * 0.86, edge_sh * 0.64), 0.0, 0.88))
-        c.color = np.where(top[:, None], col, water_deep)
+    # One exposed main, held above water by broad stone saddles.
+    main = _canal_arc_points(pit_raw, 0.36, -0.57, extend_ends=0, n_samples=17)
+    kit.sweep(round_bar(0.073, n=8), main, chamfer=0, finish="brass", wear=0.72)
+    for station in (0.18, 0.5, 0.82):
+        xy, tangent, _ = _canal_frame(pit_raw, 0.36, station)
+        yaw = math.degrees(math.atan2(tangent[1], tangent[0]))
+        kit.plate(rect(0.23, 0.39, 0), 0.22, edge=0.012, finish="curb",
+                  at=(*xy, -0.84), turn=yaw, wear=0.72)
+        kit.plate(rect(0.105, 0.205, 0), 0.17, edge=0.014, finish="steel",
+                  at=(*xy, -0.64), turn=yaw, wear=0.66)
 
-    water_sheet.effects.append(paint_water)
+    if idx in (0, 3):
+        # A single siphon descends through the torn southwest coping, follows
+        # the western main under the bridge and clamps onto the north return.
+        graft = []
+        radii = []
+        def station(u, t, z, width):
+            xy, _, _ = _canal_frame(pit_raw, u, t)
+            graft.append((*xy, z))
+            radii.append(width)
 
-    # 4. Twin Curved `brass` Greywater Supply (Z = -0.58 m, r = 0.052) & Return (Z = -0.66 m, r = 0.036) Mains
-    supply_u = 0.35
-    return_u = 0.55
-    supply_z = -0.58
-    return_z = -0.66
-    supply_pts = _canal_arc_points(pit_raw, supply_u, supply_z, extend_ends=0.22, n_samples=12)
-    return_pts = _canal_arc_points(pit_raw, return_u, return_z, extend_ends=0.22, n_samples=12)
+        if idx == 3:
+            for u, t, z, width in ((-.09,.46,-.27,.118), (.03,.47,-.25,.126),
+                                   (.21,.49,-.29,.108), (.33,.53,-.35,.143)):
+                station(u, t, z, width)
+            for t in np.linspace(.56,1,16):
+                station(.36+.05*math.sin(21*t), t, -.412-.175*surface._step(.87,.96,t), .105)
+        else:
+            for t in np.linspace(0,.64,20):
+                station(.36+.145*math.sin(12*t), t, -.585+.245*surface._step(.02,.15,t), .11)
+            for t, z, width in ((.67,-.36,.135),(.69,-.412,.18),(.71,-.47,.15),(.73,-.528,.075)):
+                station(.36,t,z,width)
+        _shade_resin([_organic_loft(kit,graft,radii,n=8,rib_amp=.135)])
+        # Blunt ferrules pinch the graft, followed by pale, evenly drawn sutures.
+        for k in (4, len(graft)-4):
+            direction = np.subtract(graft[k+1],graft[k-1])
+            matrix = shapes.along(graft[k],np.add(graft[k],direction))
+            with kit.placed(matrix=matrix):
+                kit.lathe([(0,-.116),(.132,-.118),(.171,-.079),(.155,0),
+                           (.177,.08),(.127,.12),(0,.12)],sides=9,r=0,finish="resin")
+                for offset_z in (-.078,.068):
+                    kit.drum(.181,.032,flange=0,n=9,finish="brass",at=(0,0,offset_z))
+        for k in range(6,len(graft)-5,3):
+            direction = np.subtract(graft[k+1],graft[k-1])
+            kit.drum(.123,.038,flange=0,n=8,finish="resin",
+                     turn=shapes.along(graft[k],np.add(graft[k],direction)))
 
-    with kit.collect() as brass_pipes:
-        kit.sweep(round_bar(0.052, n=10), supply_pts, chamfer=0, finish="brass", wear=0.88)
-        kit.sweep(round_bar(0.036, n=8), return_pts, chamfer=0, finish="brass", wear=0.86)
-    _grime_fast(brass_pipes, from_z=-0.76, height=0.24, under=0.48, amount=0.36)
-
-    # Submerged `curb` saddle piers + `steel` pipe clamps at 3 stations
-    for frac in (0.22, 0.50, 0.78):
-        pos_s, tang_s, _ = _canal_frame(pit_raw, supply_u, frac)
-        pos_r, _, _ = _canal_frame(pit_raw, return_u, frac)
-        mid_sr = 0.5 * (pos_s + pos_r)
-        span_sr = math.dist(pos_s, pos_r) + 0.22
-        yaw_p = math.degrees(math.atan2(tang_s[1], tang_s[0]))
-
-        pier = kit.plate(
-            rect(0.14, span_sr, 0.012),
-            0.295,
-            edge=0.008,
-            finish="curb",
-            at=(mid_sr[0], mid_sr[1], -0.925),
-            turn=yaw_p,
-            wear=0.68,
-        )
-        _grime_fast(pier, from_z=-0.90, height=0.30, under=0.45, amount=0.55)
-
-        for p_xy, pz, pr in ((pos_s, supply_z, 0.052), (pos_r, return_z, 0.036)):
-            kit.plate(
-                rect(0.054, pr * 2.55, 0.004),
-                pr * 2.35,
-                edge=0.004,
-                finish="steel",
-                at=(p_xy[0], p_xy[1], pz - pr - 0.025),
-                turn=yaw_p,
-                wear=0.85,
-            )
-
-    # Bolted `brass` pipe flanges + `steel` hex bolts at 3 stations
-    for frac in (0.14, 0.52, 0.86):
-        for u_val, pz, pr in ((supply_u, supply_z, 0.052), (return_u, return_z, 0.036)):
-            pos_f, tang_f, _ = _canal_frame(pit_raw, u_val, frac)
-            m_fl = shapes.along((pos_f[0], pos_f[1], pz), (pos_f[0] + tang_f[0], pos_f[1] + tang_f[1], pz))
-            kit.lathe(
-                [(0.0, -0.022), (pr + 0.036, -0.022), (pr + 0.036, 0.022), (0.0, 0.022)],
-                sides=10,
-                r=0,
-                finish="brass",
-                turn=m_fl,
-                wear=0.88,
-            )
-            kit.plate(
-                circle(0.018, n=6),
-                0.028,
-                edge=0,
-                finish="steel",
-                at=(pos_f[0], pos_f[1], pz + pr + 0.018),
-                wear=0.86,
-            )
-
-    # Cast brass + weathered-red handwheel isolation check valve on the primary supply main
-    valve_frac = 0.65 if idx in (0, 2) else 0.35
-    v_pos, v_tang, _ = _canal_frame(pit_raw, supply_u, valve_frac)
-    _build_canal_valve(kit, (v_pos[0], v_pos[1], supply_z), math.degrees(math.atan2(v_tang[1], v_tang[0])))
-
-    # Two vertical brass mist-branch riser stubs per canal
-    for stub_frac in (0.28, 0.72):
-        st_pos, _, st_rad = _canal_frame(pit_raw, supply_u, stub_frac)
-        kit.lathe(
-            [(0.0, 0.0), (0.044, 0.0), (0.038, 0.042), (0.022, 0.056), (0.0, 0.056)],
-            sides=8,
-            r=0,
-            finish="brass",
-            at=(st_pos[0], st_pos[1], supply_z + 0.02),
-            wear=0.86,
-        )
-        kit.sweep(
-            round_bar(0.018, n=6),
-            [
-                (st_pos[0], st_pos[1], supply_z + 0.05),
-                (st_pos[0], st_pos[1], -0.35),
-                (st_pos[0] - st_rad[0] * 0.13, st_pos[1] - st_rad[1] * 0.13, -0.30),
-            ],
-            bend=0.045,
-            chamfer=0,
-            finish="brass",
-            wear=0.86,
-        )
-        kit.lathe(
-            [(0.0, -0.018), (0.028, -0.018), (0.030, 0.020), (0.0, 0.020)],
-            sides=8,
-            r=0,
-            finish="steel",
-            at=(st_pos[0] - st_rad[0] * 0.13, st_pos[1] - st_rad[1] * 0.13, -0.30),
-            wear=0.84,
-        )
-
-    # 5. Surgical Ribbed Brood `resin` Arteries splicing cleanly onto both brass mains & diving into culverts
-    resin_pieces = []
-    tap_frac = 0.44 if idx in (0, 2) else 0.56
-    in_pos, in_tang, in_rad = _canal_frame(pit_raw, 0.05, tap_frac)
-    sp_pos, _, _ = _canal_frame(pit_raw, supply_u, tap_frac)
-
-    # Tree-side inner wall breakthrough entry collar
-    wall_at = in_pos - in_rad * 0.08
-    m_port = shapes.along(
-        (wall_at[0] - in_rad[0] * 0.06, wall_at[1] - in_rad[1] * 0.06, -0.55),
-        (wall_at[0] + in_rad[0] * 0.14, wall_at[1] + in_rad[1] * 0.14, -0.55),
-    )
-    resin_pieces.append(
-        kit.lathe(
-            [(0.0, 0.0), (0.112, 0.0), (0.122, 0.052), (0.092, 0.102), (0.0, 0.102)],
-            sides=10,
-            r=0,
-            finish="resin",
-            turn=m_port,
-            wear=0.72,
-        )
-    )
-
-    # Ribbed feeder artery sweeping from tree-side wall into the bulbous supply manifold sleeve
-    feeder_spine = [
-        (wall_at[0] - in_rad[0] * 0.03, wall_at[1] - in_rad[1] * 0.03, -0.55),
-        (0.74 * in_pos[0] + 0.26 * sp_pos[0] + in_tang[0] * 0.05,
-         0.74 * in_pos[1] + 0.26 * sp_pos[1] + in_tang[1] * 0.05, -0.52),
-        (0.46 * in_pos[0] + 0.54 * sp_pos[0] + in_tang[0] * 0.02,
-         0.46 * in_pos[1] + 0.54 * sp_pos[1] + in_tang[1] * 0.02, -0.53),
-        (0.20 * in_pos[0] + 0.80 * sp_pos[0] - in_tang[0] * 0.02,
-         0.20 * in_pos[1] + 0.80 * sp_pos[1] - in_tang[1] * 0.02, -0.55),
-        (sp_pos[0], sp_pos[1], supply_z + 0.012),
-    ]
-    resin_pieces.append(
-        _organic_loft(
-            kit, feeder_spine, [0.068, 0.062, 0.058, 0.062, 0.066],
-            n=8, flutes=4, flute_amp=0.07, twist=0.6, phase=idx * 0.9, rib_amp=0.14, smooth=1, finish="resin",
-        )
-    )
-
-    # Bulbous surgical resin manifold splice sleeve clamped right over the brass supply main
-    sleeve_spine = []
-    for dt in (-0.068, -0.034, 0.0, 0.034, 0.068):
-        p_sl, _, _ = _canal_frame(pit_raw, supply_u, min(0.92, max(0.08, tap_frac + dt)))
-        sleeve_spine.append((p_sl[0], p_sl[1], supply_z + 0.005))
-    resin_pieces.append(
-        _organic_loft(
-            kit, sleeve_spine, [0.068, 0.088, 0.102, 0.088, 0.068],
-            n=10, flutes=5, flute_amp=0.07, twist=0.45, phase=idx * 1.1, rib_amp=0.13, smooth=1, finish="resin",
-        )
-    )
-
-    # Main ribbed brood artery coiling organically along supply main into End A dark culvert throat
-    n_a = 15
-    a_fracs = np.linspace(tap_frac, 0.0, n_a)
-    a_spine = []
-    for k, fr in enumerate(a_fracs):
-        t_prog = k / max(n_a - 1, 1)
-        ang_w = k * 0.72 + idx * 0.7
-        p_c, _, r_c = _canal_frame(pit_raw, supply_u, fr)
-        # Taper lateral coil & drop slightly at culvert mouth so it dives squarely inside the arch throat
-        end_fade = 1.0 - 0.75 * surface._step(0.75, 1.0, np.array([t_prog]))[0]
-        lat = 0.068 * math.sin(ang_w) * end_fade
-        dz = 0.048 * end_fade + 0.026 * math.cos(ang_w) * end_fade - 0.02 * (1.0 - end_fade)
-        a_spine.append((p_c[0] + r_c[0] * lat, p_c[1] + r_c[1] * lat, supply_z + dz))
-    d_a = np.asarray(a_spine[-1]) - np.asarray(a_spine[-2])
-    d_a[2] = 0.0
-    d_a /= max(float(np.linalg.norm(d_a)), 1e-9)
-    a_spine.append(tuple(np.asarray(a_spine[-1]) + d_a * 0.22 + np.array([0.0, 0.0, -0.02])))
-    a_rads = [0.064 if k < 2 else (0.054 if k % 2 == 0 else 0.060) for k in range(len(a_spine))]
-    resin_pieces.append(
-        _organic_loft(
-            kit, a_spine, a_rads,
-            n=8, flutes=4, flute_amp=0.06, twist=1.3, phase=idx * 0.6, rib_amp=0.14, smooth=1, finish="resin",
-        )
-    )
-
-    # Secondary ribbed brood branch: smooth sweeping S-curve from supply sleeve onto return main -> End B culvert
-    # (Zero sharp bends, guaranteeing 0 inverted faces!)
-    n_b = 15
-    b_fracs = np.linspace(tap_frac, 1.0, n_b)
-    b_spine = []
-    for k, fr in enumerate(b_fracs):
-        t_prog = k / max(n_b - 1, 1)
-        # Smoothly transition radial_u from supply_u -> return_u over first 35% of arc
-        blend_u = float(surface._step(0.0, 0.35, np.array([t_prog]))[0])
-        u_now = supply_u * (1.0 - blend_u) + return_u * blend_u
-        z_now = (supply_z + 0.015) * (1.0 - blend_u) + (return_z + 0.040) * blend_u
-        p_c, _, r_c = _canal_frame(pit_raw, u_now, fr)
-        end_fade = 1.0 - 0.80 * float(surface._step(0.72, 1.0, np.array([t_prog]))[0])
-        ang_w = k * 0.78 - idx * 0.5
-        lat = 0.052 * math.sin(ang_w) * blend_u * end_fade
-        dz = 0.022 * math.cos(ang_w) * blend_u * end_fade - 0.025 * (1.0 - end_fade)
-        b_spine.append((p_c[0] + r_c[0] * lat, p_c[1] + r_c[1] * lat, z_now + dz))
-    d_b = np.asarray(b_spine[-1]) - np.asarray(b_spine[-2])
-    d_b[2] = 0.0
-    d_b /= max(float(np.linalg.norm(d_b)), 1e-9)
-    b_spine.append(tuple(np.asarray(b_spine[-1]) + d_b * 0.22 + np.array([0.0, 0.0, -0.02])))
-    b_rads = [0.056 if k % 2 == 0 else 0.050 for k in range(len(b_spine))]
-    resin_pieces.append(
-        _organic_loft(
-            kit, b_spine, b_rads,
-            n=8, flutes=4, flute_amp=0.06, twist=1.2, phase=idx * 1.3 + 0.4, rib_amp=0.14, smooth=1, finish="resin",
-        )
-    )
-
-    # Compact resin graft collar where the secondary branch locks onto the return main
-    ret_tap = min(0.90, tap_frac + 0.35 * (1.0 - tap_frac))
-    ret_sleeve = []
-    for dt in (-0.042, 0.0, 0.042):
-        p_rs, _, _ = _canal_frame(pit_raw, return_u, min(0.94, max(0.06, ret_tap + dt)))
-        ret_sleeve.append((p_rs[0], p_rs[1], return_z + 0.008))
-    resin_pieces.append(
-        _organic_loft(
-            kit, ret_sleeve, [0.054, 0.076, 0.054],
-            n=8, flutes=4, flute_amp=0.06, twist=0.35, phase=idx * 0.8, rib_amp=0.10, smooth=1, finish="resin",
-        )
-    )
-
-    _shade_resin(resin_pieces)
-
-    # 6. Two Heavy Pried-Open Slotted Cast-Iron / Brass Architectural Canal Grates per canal
-    #    Physically propped against the outer stone wall & shelf with lower edges dipping into the water!
-    grate_specs = [
-        # Each canal: [(seg_a, seg_b, frac_along, tilt_deg, yaw_skew, roll_skew), ...]
-        # Outer wall segments are (0,1), (1,2), (2,3). Vary segment & skew organically per quadrant.
-        [(0, 1, 0.46, 44.0, 5.0, 3.0), (2, 3, 0.56, 42.0, -6.0, -3.5)],
-        [(0, 1, 0.48, 43.0, -5.5, 2.5), (2, 3, 0.48, 45.0, 6.0, -3.0)],
-        [(0, 1, 0.46, 44.0, 6.0, -3.0), (2, 3, 0.52, 42.0, -5.0, 3.5)],
-        [(0, 1, 0.52, 43.0, -6.0, 3.0), (2, 3, 0.46, 45.0, 5.5, -2.5)],
-    ]
-    for ia, ib, frac_w, tilt_d, y_sk, r_sk in grate_specs[idx]:
-        _build_canal_grate_on_wall(
-            kit,
-            pit_ccw,
-            p_raw[ia],
-            p_raw[ib],
-            frac_along=frac_w,
-            tilt_deg=tilt_d,
-            yaw_skew=y_sk,
-            roll_skew=r_sk,
-            length=0.92,
-            width=0.58,
-            thick=0.044,
-        )
+    for ia, frac, skew in ((0, 0.44, 4), (2, 0.58, -4)):
+        _build_canal_grate_on_wall(kit, pit_ccw, p_raw[ia], p_raw[ia + 1],
+                                   frac_along=frac, yaw_skew=skew, roll_skew=skew * 0.5)
 
 
 def _build_all_canals(kit, pits_ccw):
@@ -1653,4 +1414,5 @@ def _build_all_canals(kit, pits_ccw):
 def build(kit):
     pits_ccw = [ensure_ccw(pit) for pit in PITS]
     _build_rotunda_deck(kit, pits_ccw)
+    _garden_margins(kit, pits_ccw)
     _build_all_canals(kit, pits_ccw)
