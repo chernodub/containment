@@ -52,6 +52,13 @@ export class AdaptiveResolution {
     this.cursor = this.count = this.total = this.misses = this.cleanSeconds = 0;
   }
 
+  private settleAfterResize(): void {
+    // Queued frames still reflect the previous size, even on the first
+    // transition from the native canvas to the combat resolution.
+    this.clearHistory();
+    this.holdSeconds = .35;
+  }
+
   update(frameMs: number, fast: boolean, canGrow: boolean): boolean {
     if (!this.active || !Number.isFinite(frameMs) || frameMs <= 0) return false;
     if (fast !== this.fast) {
@@ -67,6 +74,7 @@ export class AdaptiveResolution {
       const start = 1.2 * this.hdScale;
       if (this.currentScale > start) {
         this.currentScale = start;
+        this.settleAfterResize();
         return true;
       }
     }
@@ -127,8 +135,7 @@ export class AdaptiveResolution {
     } else if (this.currentScale < this.hdScale) {
       this.canvasScale = this.hdScale;
     }
-    this.clearHistory();
-    this.holdSeconds = .35;
+    this.settleAfterResize();
     return true;
   }
 }
