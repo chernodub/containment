@@ -52,7 +52,11 @@ export class BroodRemains {
     // All families share this shader. Only the borrowed atlas changes.
     const geometry = new T.PlaneGeometry(.01,.01);
     geometry.setAttribute('torn', new T.Float32BufferAttribute(new Float32Array(12).fill(2),3));
-    warm.add(new T.Mesh(geometry, this.finish(skin)));
+    // The sample sits at the world origin, often outside the warmup camera.
+    // Submit a real draw so the driver builds the pipeline before the first kill.
+    const sample = new T.Mesh(geometry, this.finish(skin));
+    sample.frustumCulled = false;
+    warm.add(sample);
   }
 
   release: ReleasePart = (skin,origin,part,angle,force,socket) => {
