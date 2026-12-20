@@ -28,7 +28,7 @@ def build(k):
             k.drum(radius, length, n=20, at=(0, y, 0), turn=(90, 0, 0), finish=finish)
 
     # The side service flap has been levered out to starboard. The
-    # fluorescent white release strip retains the plant's curled port end.
+    # warm white release strip retains the plant's curled port end.
     with k.placed(at=(1037/32, -514/32, .91), turn=(0, -18, 0)):
         k.drum(.043, .35, n=10, turn=(90, 0, 0), finish='iron')
         k.plate(rect(.34, .30, .024), .044, at=(.155, 0, -.024), finish='deep')
@@ -38,7 +38,7 @@ def build(k):
         for v in strip.verts:
             if v[1] > .03:
                 v[:2] += (v[2] - .05) * .16 * .8, (v[2] - .05) * .16 * .6
-        k.add(strip, at=(.398, .045, .023), turn=(90, 0, 0), finish='tape')
+        k.add(strip, at=(.398, .045, .020), turn=(90, 0, 0), finish='tape')
 
     # The extracted steel pin lies beside the housing on its rubber boot.
     with k.placed(at=(1041/32, -523/32, .405)):

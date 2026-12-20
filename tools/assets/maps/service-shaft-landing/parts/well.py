@@ -75,6 +75,7 @@ def stop(k, x, y, z):
 
 
 def build(k):
+    service_channels(k)
     liner(k, MAIN)
     liner(k, SOUTH)
     for y, x, width in ((220, 658, 282), (728, 683, 530)):
@@ -93,3 +94,52 @@ def build(k):
     block(k, 'dark', 696, 226, 23, 19, -1.39, -1.19)
     block(k, 'amber', 696, 232, 17, 8, -1.52, -1.35)
     block(k, 'warm', 696, 235, 12, 4, -1.55, -1.42)
+
+
+def service_channels(k):
+    """Cold pressure trunk on the east. Deep conduit runs back the cut walls."""
+    rim = [(20,308),(92,236),(92,96),(172,16),(840,16),(886,62),(1164,62),
+           (1276,174),(1276,324),(1288,336),(1288,912),(1156,1044),(244,1044),(20,820)]
+    out = [(-147,-141),(1236,-141),(1458,81),(1458,991),(1240,1210),(154,1210),(-147,909)]
+
+    def loop(path):
+        return outline([(x/32,-y/32) for x,y in path], r=0)
+
+    edge, far = loop(rim), loop(out)
+    k.plate(far, .5, holes=[edge], at=(0,0,-3.85), finish='night', group='lining', wear=.02)
+    k.plate(edge.inset(-.79), 3.08, holes=[edge.inset(-.071)], at=(0,0,-3.47),
+            finish='well', group='lining', wear=.08)
+    k.plate(far, 2.98, holes=[far.inset(.38)], at=(0,0,-3.67),
+            finish='depth', group='lining', wear=.05)
+
+    # Oil pipes pass through the service diaphragms, below the pressure trunk.
+    for x, y, angle, length, ribs in [
+        (1374, 516, 90, 956, [-458,-298,-156,-10,156,306,458]),
+        (-51, 502, 90, 1030, [-496,-330,-180,-42,132,258,358,496]),
+        (692, 1131, 0, 1152, [-559,-404,-211,0,211,404,559]),
+        (654, -83, 0, 1300, [-633,-420,-245,0,245,420,633]),
+    ]:
+        with k.placed(at=p(x,y,0), turn=angle):
+            for side, r in ((-1,.38),(1,.24)):
+                k.drum(r, length/32, n=14, at=(0,side*.54,-1.96),
+                       turn=(0,90,0), finish='well', group='lining', wear=.04)
+                for pos in ribs:
+                    k.drum(r+.086, .34, n=12, at=(pos/32,side*.54,-1.96),
+                           turn=(0,90,0), finish='hull', group='lining', wear=.06)
+            for pos in ribs:
+                k.plate(rect(.20,2.77,.035), 1.99, at=(pos/32,0,-3.45),
+                        finish='depth', group='lining', wear=.10)
+                k.plate(rect(.32,2.87,.031), .14, at=(pos/32,0,-1.54),
+                        finish='well', group='lining', wear=.07)
+
+    # A ribbed lid keeps the adjacent lock below the cropped east wall.
+    block(k,'depth',1380,448,158,113,-1.32,-.44)
+    block(k,'well',1381,448,161,103,-.55,-.26)
+    for y in (392,504):
+        block(k,'hull',1380,y,157,8,-.56,-.11)
+    for x in (1328,1381,1434):
+        block(k,'depth',x,448,7,111,-.44,-.15)
+    for x,y,w,d in [(1388,812,147,57),(-44,196,217,58),
+                    (982,-53,56,169),(338,1142,57,147)]:
+        block(k,'depth',x,y,w,d,-1.31,-.42)
+        block(k,'well',x,y,w-6,d-6,-.54,-.27)
