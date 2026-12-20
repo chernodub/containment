@@ -639,7 +639,7 @@ export class PostPipeline {
     const screenScene = new Scene();
     screenScene.add(triangle);
     this.resources = {
-      releaseActorDepth: this.tier === 'high' ? prepareActorDepth(scene) : undefined,
+      releaseActorDepth: this.tier === 'high' ? prepareActorDepth(scene, this.renderer) : undefined,
       scene, present, antialias, upscale, ao, aoDenoised, gtao, bloomA, bloomB, distortion, occlusion, extract, blur, distort, composite, combatComposite, grade,
       geometry, triangle, screenScene, screenCamera: new OrthographicCamera(-1, 1, 1, -1, 0, 1),
     };

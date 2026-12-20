@@ -1,6 +1,6 @@
 import { woundFinish } from '../damage/WoundFinish';
 import type { IUniform, MeshStandardMaterial } from 'three';
-import { skinActorVertices } from '../ActorSkinning';
+import { actorPose, actorPoseShader, skinActorVertices, supportsActorPose } from '../ActorSkinning';
 import { registerActorDepth } from '../post/ActorDepth';
 
 /** Briefly catch the incoming light on the struck side of the posed shell.
@@ -20,6 +20,7 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
   const marine = !!uniforms.suitRanks;
   const previous = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
+  const pose = actorPose(material);
   registerActorDepth(material, uniforms.actorDissolve);
   // Keep the legacy single-region palette for the pod. Suits and articulated
   // brood use their per-face IDs for ink on both mesh levels.
@@ -29,6 +30,10 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
+    if (pose && supportsActorPose(renderer)) {
+      shader.uniforms.actorPose = {value: pose};
+      shader.vertexShader = shader.vertexShader.replace('#include <skinning_pars_vertex>', actorPoseShader);
+    }
     shader.vertexShader = 'invariant gl_Position;\nvarying vec3 finishPosition;\n' + skinActorVertices(shader.vertexShader)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nfinishPosition = position;');
     if (marine) {
@@ -88,7 +93,8 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
       }
       #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => key + (marine ? ':marine-enamel-v1' : uniforms.broodWounds ? ':brood-wounds-v1' : ':authored-actor-finish-v3');
+  const finish = marine ? ':marine-enamel-v1' : uniforms.broodWounds ? ':brood-wounds-v1' : ':authored-actor-finish-v3';
+  material.customProgramCacheKey = () => key + (pose ? ':uniform-pose' : '') + finish;
 }
 
 const suitUniforms = /* glsl */ `

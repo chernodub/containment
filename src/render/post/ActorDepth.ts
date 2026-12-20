@@ -1,6 +1,6 @@
 import { AlwaysStencilFunc, FrontSide, LessEqualDepth, MeshStandardMaterial, Object3D, ShaderMaterial, SkinnedMesh,
   type Camera, type IUniform, type Material, type RenderTarget, type Scene, type WebGLRenderer } from 'three';
-import { actorSkinPosition } from '../ActorSkinning';
+import { actorPose, actorPoseShader, actorSkinPosition, supportsActorPose } from '../ActorSkinning';
 
 // Only the authored finish has a known skinning path and a single coverage
 // control. Its dissolve uniform follows the actor through death and pool reuse.
@@ -13,13 +13,15 @@ export function registerActorDepth(material: MeshStandardMaterial, dissolve: IUn
 
 /** Prime only the existing High scene depth. The lit draw still owns the
  * stencil, both MRT colors and the usual less-or-equal tie breaking. */
-export function prepareActorDepth(target: RenderTarget): () => void {
+export function prepareActorDepth(target: RenderTarget, renderer: WebGLRenderer): () => void {
+  const usePose = supportsActorPose(renderer);
   const depth = new ShaderMaterial({
     name: 'Solid actor depth', colorWrite: false, toneMapped: false,
+    uniforms: usePose ? {actorPose: {value: null}} : {},
     vertexShader: /* glsl */ `
       invariant gl_Position;
       #include <common>
-      #include <skinning_pars_vertex>
+      ${usePose ? actorPoseShader : '#include <skinning_pars_vertex>'}
       void main() {
         #include <begin_vertex>
         ${actorSkinPosition}
@@ -57,6 +59,15 @@ export function primeActorDepth(renderer: WebGLRenderer, target: RenderTarget, s
         finish.clippingPlanes?.length || finish.displacementMap || finish.wireframe || finish.polygonOffset ||
         !finish.depthTest || !finish.depthWrite || finish.depthFunc !== LessEqualDepth ||
         (finish.stencilWrite && finish.stencilFunc !== AlwaysStencilFunc)) continue;
+    // This pass shares one material across the whole crowd. Explicitly
+    // refresh its palette every draw. Unmatched skins use lit depth alone.
+    const pose = pass.depth.uniforms.actorPose;
+    if (pose) {
+      const matrices = actorPose(finish);
+      if (!matrices || matrices !== object.skeleton.boneMatrices) continue;
+      pose.value = matrices;
+      pass.depth.uniformsNeedUpdate = true;
+    }
     object.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
     // Three passes null for a full draw despite the non-null group type.
     renderer.renderBufferDirect(camera, scene, geometry, pass.depth, object, null!);

@@ -1,7 +1,42 @@
+import type {Material, SkinnedMesh, WebGLRenderer} from 'three';
+
+// One program size covers the marine (122 bones) and the brood. Leave at
+// least 256 vertex uniform vectors for Three's transforms, lights and hooks.
+const poseCapacity = 128;
+export function supportsActorPose(renderer: WebGLRenderer): boolean {
+  return renderer.capabilities.maxVertexUniforms >= 4 * poseCapacity + 256;
+}
+
+export const actorPoseShader = /* glsl */ `
+#ifdef USE_SKINNING
+  uniform mat4 bindMatrix, bindMatrixInverse;
+  uniform mat4 actorPose[${poseCapacity}];
+  mat4 getBoneMatrix(const in float i) { return actorPose[int(i)]; }
+#endif
+`;
+
+// Materials are cloned per actor. Three uploads standard material uniforms
+// only on a material change, so a finish shared across different skeletons
+// must keep using Three's per-draw texture binding.
+const poses = new WeakMap<Material, Float32Array | null>();
+export function registerActorPose(mesh: SkinnedMesh): void {
+  const {bones, boneMatrices} = mesh.skeleton;
+  const fits = bones.length > 0 && bones.length <= poseCapacity && boneMatrices?.length === 16 * bones.length;
+  for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+    if (!material.userData.authoredActorFinish) continue;
+    const previous = poses.get(material);
+    poses.set(material, fits && (previous === undefined || previous === boneMatrices) ? boneMatrices : null);
+  }
+}
+
+export function actorPose(material: Material): Float32Array | null {
+  return poses.get(material) ?? null;
+}
+
 /**
- * Most suit and creature vertices are rigid. Each getBoneMatrix fetches four
- * texels. Keep Three's position, normal and tangent math and its summation
- * order, but don't fetch a matrix whose coefficient is exactly zero. Check
+ * Most suit and creature vertices are rigid. Keep Three's position,
+ * normal and tangent math and its summation order, but don't fetch a
+ * matrix whose coefficient is exactly zero. Check
  * lanes independently so this also works with sparse frost and LOD weights.
  */
 export const actorSkinBase = /* glsl */ `
