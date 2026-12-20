@@ -118,20 +118,23 @@ function finishWater(model:T.Group,clock:T.Uniform<number>){
   `+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
    #include <emissivemap_fragment>
    vec2 p=racePoint.xz;
-   float drift=sin(p.x*2.35-p.y*1.63+raceTime*.38);
-   float swell=sin(p.x*4.2+p.y*7.1+raceTime*.69+1.9*drift);
-   float crest=sin(21.*p.y+3.1*swell-raceTime*.91);
-   float crossWave=sin(p.x*8.9-p.y*29.+raceTime*1.14+swell+2.6*drift);
-   vec3 N=normalize(vec3(.32*crossWave+.14*swell,1.,.34*crest+.19*swell));
+   // Slow eddies steer two short, crossing ripples. Keep their wavelengths
+   // well above a pixel at play height and still when motion is reduced.
+   vec2 bend=sin(mat2(2.5,-4.7,3.8,1.9)*p+vec2(.21,-.19)*raceTime);
+   vec2 swell=sin(mat2(5.1,2.4,-3.3,7.2)*p+1.4*bend.yx+vec2(-.29,.34)*raceTime);
+   vec2 ripple=sin(mat2(7.5,-9.6,15.2,12.7)*p+1.25*swell+1.7*bend-.48*raceTime);
+   vec2 wake=sin(mat2(-4.5,12.4,22.,6.1)*p+1.6*swell.yx-1.6*bend.yx+.57*raceTime);
+   vec2 slope=.12*swell+.07*bend+(.21+.045*bend.x)*ripple+.13*wake;
+   vec3 N=normalize(vec3(slope.x,1.,slope.y));
    vec3 ray=reflect(normalize(racePoint-cameraPosition),N);
    float bank=smoothstep(.018,.145,diffuseColor.g);
    vec3 reflected=vec3(.033,.125,.14)*smoothstep(.42,.98,ray.y);
    for(int i=0;i<4;i++){
     vec3 L=normalize(fitting[i]-racePoint);
     float facing=max(0.,dot(ray,L));
-    reflected+=lampTint[i]*(.23*pow(facing,10.)+1.6*pow(facing,61.));
+    reflected+=lampTint[i]*(.19*pow(facing,10.)+1.05*pow(facing,42.));
    }
-   totalEmissiveRadiance+=bank*reflected*(.68+.21*drift);
+   totalEmissiveRadiance+=bank*reflected*(.66+.20*bend.y);
   `);
  };
  material.customProgramCacheKey=()=>key+':atrium-water';

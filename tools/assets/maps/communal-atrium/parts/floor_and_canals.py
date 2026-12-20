@@ -1329,10 +1329,17 @@ def _build_single_canal(kit, idx, pit_raw, pit_ccw):
     water = kit.plate(outline(offset(pit_ccw, -0.145), 0), 0.045, edge=0,
                       finish="water", group="greywater", at=(0, 0, -0.785), wear=0, cut=0.52)
 
+    # Bake shelter beneath the pipe feet and graft ferrules. The same tint
+    # damps the lamp reflection without any per-fitting work at runtime.
+    anchors = []
+
     def reflection(c):
         gap = shapes._gap(pit_ccw, c.p[:, :2])
         light = surface._step(0.19, 0.72, gap)
-        wave = noise(c.p * np.array([0.72, 3.8, 1]), 1.22, seed=31 + idx)
+        for xy in anchors:
+            distance = np.linalg.norm(c.p[:, :2] - xy, axis=1)
+            light *= 0.36 + 0.64 * surface._step(0.14, 0.65, distance)
+        wave = noise(c.p * np.array([0.93, 1.68, 1]), 1.22, seed=31 + idx)
         sky = surface._mix(linear(0x0D474F), linear(0x277875), wave)
         c.color = surface._mix(linear(0x081A23), sky, light * (c.face_n[:, 2] > 0.5))
 
@@ -1357,6 +1364,7 @@ def _build_single_canal(kit, idx, pit_raw, pit_ccw):
     kit.sweep(round_bar(0.073, n=8), main, chamfer=0, finish="brass", wear=0.72)
     for station in (0.18, 0.5, 0.82):
         xy, tangent, _ = _canal_frame(pit_raw, 0.36, station)
+        anchors.append(xy)
         yaw = math.degrees(math.atan2(tangent[1], tangent[0]))
         kit.plate(rect(0.23, 0.39, 0), 0.22, edge=0.012, finish="curb",
                   at=(*xy, -0.84), turn=yaw, wear=0.72)
@@ -1387,6 +1395,7 @@ def _build_single_canal(kit, idx, pit_raw, pit_ccw):
         _shade_resin([_organic_loft(kit,graft,radii,n=8,rib_amp=.135)])
         # Blunt ferrules pinch the graft, followed by pale, evenly drawn sutures.
         for k in (4, len(graft)-4):
+            anchors.append(graft[k][:2])
             direction = np.subtract(graft[k+1],graft[k-1])
             matrix = shapes.along(graft[k],np.add(graft[k],direction))
             with kit.placed(matrix=matrix):
