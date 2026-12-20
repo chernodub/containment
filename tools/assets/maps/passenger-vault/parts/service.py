@@ -19,6 +19,11 @@ from shared import BRIDGE_N, BRIDGE_S, NORTH_CHASM_N, bar, box, box_xy
 
 CENTRE = (BRIDGE_N + BRIDGE_S) / 2
 NORTH = NORTH_CHASM_N + 3.25
+RAIL_OFFSET, RAIL_LENGTH = .83, 15.24
+AXLE, FLANGE = .57, .109
+STOP_OFFSET, STOP_WIDTH = .34, .093
+# Park against the east buffer with 16 mm between the flange and snubber.
+TOW_X = 17.50 + RAIL_LENGTH/2 - STOP_OFFSET - STOP_WIDTH/2 - FLANGE - .016 - AXLE
 
 # Fitting, centre, length, breadth, turn. Ends of the trolley run are beside
 # the bearings. Leave a gap round the broken ladder on the north lip.
@@ -31,7 +36,8 @@ FITTINGS = [
     ("pipes", 32.39, -19.53, 6.46, .74, 90),
     ("pipes", 3.34, -15.03, 5.86, .83, 90),
     ("pump", 4.08, -20.83, 3.65, 1.62, 90),
-    ("bogie", 23.75, CENTRE, 1.77, 1.46, 0),
+    ("rail", 17.50, CENTRE - RAIL_OFFSET, RAIL_LENGTH, .40, 0),
+    ("rail", 17.50, CENTRE + RAIL_OFFSET, RAIL_LENGTH, .40, 0),
     ("web", 17.50, CENTRE - 2.61, 13.36, 1.01, 0),
     ("web", 13.41, CENTRE + 2.63, 5.18, .98, 0),
     ("web", 21.59, CENTRE + 2.63, 5.18, .98, 0),
@@ -51,17 +57,17 @@ def rebates():
         yield np.array(box_xy(x - w/2, x + w/2, y - d/2, y + d/2))
 
 
-def surround(kit, w, d):
+def surround(kit, w, d, lip=.01):
     section = [(-.06, -.06), (-.06, -.19), (.055, -.19), (.055, -.025),
-               (.029, .01), (-.04, .01), (-.06, -.008)]
+               (.029, lip), (-.04, lip), (-.06, -.008)]
     kit.sweep(outline(section, 0), [(x, y, 0) for x, y in box(w, d)],
               closed=True, finish="primer", wear=0)
 
 
-def shaft(kit, x, y, z, length, r, finish, across=False):
+def shaft(kit, x, y, z, length, r, finish, across=False, sides=10):
     axis = (90, 0, 0) if across else (0, 90, 0)
     h = length / 2
-    kit.lathe([(0, -h), (r, -h), (r, h), (0, h)], 10, r=0,
+    kit.lathe([(0, -h), (r, -h), (r, h), (0, h)], sides, r=0,
               at=(x, y, z), turn=axis, finish=finish, wear=0)
 
 
@@ -140,38 +146,61 @@ def bearing(kit):
                       finish="dark", at=(x, y, -.021))
 
 
-def bogie(kit, w, d):
-    """Empty tow saddle parked flush in its pocket at the telemetry end."""
-    for side in (-1, 1):
-        x = side * .56
-        shaft(kit, x, 0, -.116, 1.48, .059, "dark", True)
-        for y in (-.53, .53):
-            shaft(kit, x, y, -.116, .21, .125, "steel", True)
-            shaft(kit, x, y, -.116, .076, .136, "petrol", True)
-    kit.plate(rect(w - .24, .70, .084), .162, edge=.032, finish="primer", at=(0, 0, -.16))
-    kit.plate(rect(.86, .49, .08), .099, edge=.024, finish="dark", at=(0, 0, -.087))
-    for x in (-.24, .24):
-        shaft(kit, x, 0, -.046, .34, .067, "brass", True)
+def tow_rail(kit, length, side):
+    """Continuous recessed rail. The inboard flange clears the crown and both lips."""
+    half = length / 2
+    # The rail bed rises from the bottom of the tray to the wheel tread at -186 mm.
+    bar(kit, box(.174, .042), (-half, 0, -.240), (half, 0, -.240), "dark")
+    bar(kit, box(.124, .055), (-half, 0, -.2135), (half, 0, -.2135), "steel")
+    for end in (-1, 1):
+        # A bolted end casting with a rubber snubber faces the wheel at each end.
+        kit.plate(rect(.26, .32, .03), .267, edge=.024, finish="petrol",
+                  at=(end * (half - .177), 0, -.252))
+        kit.plate(rect(STOP_WIDTH, .25, 0), .214, edge=0, finish="rubber",
+                  at=(end * (half - STOP_OFFSET), 0, -.21))
+        for dy in (-.082, .082):
+            kit.lathe([(0, 0), (.044, 0), (.044, .049), (0, .049)],
+                      6, r=0, finish="brass", at=(end * (half - .17), dy, -.028))
+    # Four wheels sit on the two crowns. Short stub axles leave the deck
+    # between the channels intact all the way across the bridge.
+    for dx in (-AXLE, AXLE):
+        x = TOW_X - 17.50 + dx
+        shaft(kit, x, 0, -.098, .144, .088, "steel", True, sides=12)
+        shaft(kit, x, -side*.080, -.098, .030, FLANGE, "brass", True, sides=12)
+        shaft(kit, x, -side*.008, -.098, .25, .038, "dark", True)
+        kit.plate(rect(.255, .038, 0), .163, edge=0, finish="petrol",
+                  at=(x, -side*.119, -.15))
+
+
+def trolley(kit):
+    """The thin tow plate slides over the deck on the four inboard axle blocks."""
+    with kit.placed(at=(TOW_X, CENTRE, 0)):
+        # The underside passes above the guide lips. Recessed eyes leave the
+        # walking surface clear when the detachable tow yoke is put away.
+        eyes = [rect(.285, .43, .04, dx, 0) for dx in (-.345, .345)]
+        # Short ears sit on the axle blocks. Cut back the web between them
+        # to expose both tracks and the deck running beneath the carriage.
+        edge = [(-.72, .62), (-.64, .725), (-.45, .725), (-.30, .40),
+                (.30, .40), (.45, .725), (.64, .725), (.72, .62)]
+        plate = edge + [(x, -y) for x, y in reversed(edge)]
+        kit.plate(outline(plate[::-1], 0), .015, holes=eyes, edge=.004, finish="petrol",
+                  at=(0, 0, .006))
+        for x in (-.345, .345):
+            kit.plate(rect(.32, .46, .04), .006, edge=0, finish="rubber", at=(x, 0, .005))
+            kit.plate(rect(.098, .48, 0), .012, edge=0, finish="brass", at=(x, 0, .004))
 
 
 def build(kit):
     for kind, x, y, w, d, angle in FITTINGS:
         with kit.placed(at=(x, y, 0), turn=angle):
-            surround(kit, w, d)
+            surround(kit, w, d, -.006 if kind == "rail" else .01)
             if kind == "lid":
                 lid(kit, w, d)
             elif kind == "bearing":
                 bearing(kit)
-            elif kind == "bogie":
-                bogie(kit, w, d)
+            elif kind == "rail":
+                tow_rail(kit, w, 1 if y > CENTRE else -1)
             else:
                 web(kit, w, d, kind)
 
-    # Recessed flange, polished crown and short splice plates at rail joints.
-    for y in (CENTRE - .83, CENTRE + .83):
-        bar(kit, box(.187, .063), (9.88, y, -.026), (25.12, y, -.026), "slate")
-        bar(kit, box(.073, .058), (9.94, y, -.016), (25.06, y, -.016), "steel")
-        for x in (10.12, 14.32, 18.64, 24.90):
-            for side in (-1, 1):
-                bar(kit, box(.059, .048), (x - .14, y + side*.076, -.004),
-                    (x + .14, y + side*.076, -.004), "primer")
+    trolley(kit)
