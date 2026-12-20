@@ -36,9 +36,10 @@ const rooms={
   'infested-workshop':{at:[597,341],eye:[.36,7.36,6.11],aim:[.01,1.37,-.70],key:0xffe6c6,
     fov:34,jamb:false,lamp:false,keyHeight:1.28,rimHeight:2.33,reflection:.24,wall:21,
     accents:[{at:[-.47,2.62,-1.34],color:0xffe5b3,intensity:2.8,distance:3.4}]},
-  'swarm-junction':{at:[390,440],eye:[-3.8,2.15,5.15],aim:[.05,1.05,0],key:0xf7b998,side:1,lamp:false,
-    subjects:[piece('p11-infested','ruptured-brood-plenum',.24,-.1,-.28,1.1),
-      piece('p11-brood','brood-creep-a',-.25,.35,.3,.85),piece('p11-infested','egg-clutch',-1.42,.70,.65,.95)]},
+  'swarm-junction':{at:[364,359],eye:[-2.86,4.6,8.67],aim:[-.2,.59,.22],key:0xffe5b3,
+    fov:37,jamb:false,lamp:false,wall:22,reflection:.24,fill:.75,keyHeight:1.38,rimHeight:2.1,
+    accents:[{at:[-.29,1.63,.88],color:0xffd9a1,intensity:3.7,distance:2.6},
+      {at:[3.86,2.38,.16],color:0xd4f383,intensity:3.3,distance:3.2}]},
   'shielding-gate':{at:[449,398],eye:[5.9,4.0,7.65],aim:[.1,1.1,.08],key:0xffdfa0,lamp:false,subjects:[piece('p11-incidents','failed-shield-leaves',1.30,1.35,.20,.89)]},
   'containment-annulus':{reflection:.23,fill:.71,at:[740,520],eye:[-8.8,5.4,8.5],aim:[.35,1.43,0],key:0xc2e5df,fov:36},
   'manual-control-chamber':{at:[449,648],eye:[2.2,2.75,5.45],aim:[0,1.1,-.1],key:0xb9d7e5,jamb:false,lamp:false},
@@ -82,7 +83,7 @@ const contracts={
     subjects:[enemy('carrier','matron','attack',2.52,.68,-.65,-.55),
       {kind:'pod',x:.96,z:.68,scale:.82},{kind:'pod',x:1.75,z:.14,scale:.96,hatchRemainingMs:350},
       {kind:'ordnance',weapon:'rocket',from:[2.85,1.3,1.75],x:1.45,y:.76,z:.81,shadow:0}]},
-  'warden-cache':{room:'swarm-junction',at:[545,522],eye:[3.45,2.3,6.5],aim:[.12,1.30,0],key:0xffcb92,
+  'warden-cache':{room:'swarm-junction',at:[413,534],lamp:false,jamb:false,eye:[3.65,3.39,7.89],aim:[.12,1.35,0],fov:33,key:0xffcb92,
     subjects:[enemy('brute','warden','windup',.94,.52,-.72,-.25),supply('cache-closed',1.28,.6,-.48)]},
 };
 
