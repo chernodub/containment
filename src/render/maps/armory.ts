@@ -41,11 +41,11 @@ export const armory:MapBuilder=plan=>{
  return {
   root,state:'ready',ready,light:LIGHT,
   lamps:[
-   // Hold the machine pools on Low. The gate and carrier have baked bounce.
-   {x:445/U,y:2.27,z:439/U,color:0xffae5d,power:83,distance:3.58},
+   // Low keeps the release and the press. The carousel and gate have washes.
+   {x:187/U,y:2.55,z:339/U,color:0xc2ecff,power:124,distance:4.03},
    {x:898/U,y:2.15,z:381/U,color:0xffa140,power:92,distance:3.42},
    {x:90/U,y:2.7,z:435/U,color:0xffaa54,power:112,distance:4.29},
-   {x:187/U,y:2.55,z:339/U,color:0xc2ecff,power:124,distance:4.03},
+   {x:445/U,y:2.27,z:439/U,color:0xffae5d,power:83,distance:3.58},
   ],
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
