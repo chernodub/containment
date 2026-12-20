@@ -5,6 +5,7 @@ import {armory} from './armory';
 import {awakeningBay} from './awakeningBay';
 import {breachedLoadingBay} from './breachedLoadingBay';
 import {communalAtrium} from './communalAtrium';
+import {containmentAnnulus} from './containmentAnnulus';
 import {coolantPlant} from './coolantPlant';
 import {crewCheckpoint} from './crewCheckpoint';
 import {diagnosticGallery} from './diagnosticGallery';
@@ -32,6 +33,7 @@ const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
  'transmission-chamber':transmissionChamber,
  'diagnostic-gallery':diagnosticGallery,
  'safety-interlock-station':safetyInterlockStation,
+ 'containment-annulus':containmentAnnulus,
  'coolant-plant':coolantPlant,
  'service-shaft-landing':serviceShaftLanding,
  'infested-workshop':infestedWorkshop,

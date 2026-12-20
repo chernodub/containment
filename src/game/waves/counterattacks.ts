@@ -18,10 +18,6 @@ const attack=(grammar:AuthoredBeat['grammar'],label:string,...packs:BreachPack[]
  * The first push establishes a lane. The next cuts across the player's escape
  * route, with time to turn before the last pack reaches the same crossing. */
 export const COUNTERATTACKS:Readonly<Partial<Record<TemplateId,readonly AuthoredBeat[]>>>={
-  'containment-annulus':[
-    attack('pincer','Break the rush circling the ring',
-      pack(450,NW,8,'brute'),pack(2100,NE,9),pack(4050,SE,8),pack(5950,SW,8,'stalker'),pack(8100,NW,10)),
-  ],
   'manual-control-chamber':[
     attack('interception','Cut off the rush at the console',
       pack(450,SE,9),pack(2350,NW,8,'stalker'),pack(4550,NE,9),pack(6750,SW,8,'brute'),pack(8450,SE,8)),

@@ -6,6 +6,7 @@ import {ARMORY} from './armory';
 import {AWAKENING_BAY} from './awakeningBay';
 import {BREACHED_LOADING_BAY} from './breachedLoadingBay';
 import {COMMUNAL_ATRIUM} from './communalAtrium';
+import {CONTAINMENT_ANNULUS} from './containmentAnnulus';
 import {COOLANT_PLANT} from './coolantPlant';
 import {CREW_CHECKPOINT} from './crewCheckpoint';
 import {DIAGNOSTIC_GALLERY} from './diagnosticGallery';
@@ -34,6 +35,7 @@ const MAPS=Object.freeze({
  'transmission-chamber':TRANSMISSION_CHAMBER,
  'diagnostic-gallery':DIAGNOSTIC_GALLERY,
  'safety-interlock-station':SAFETY_INTERLOCK_STATION,
+ 'containment-annulus':CONTAINMENT_ANNULUS,
  'coolant-plant':COOLANT_PLANT,
  'service-shaft-landing':SERVICE_SHAFT_LANDING,
  'infested-workshop':INFESTED_WORKSHOP,
