@@ -21,6 +21,13 @@ def build(kit):
 
         part(length / 2, 0, length, 164, -.62, -.16, 'night')
         part(length / 2 - 1, 0, length, 115, -.24, -.015, 'rubber')
+        if west:
+            # Closed reverse of the Annulus lock. The steel sleeve continues
+            # behind the leaves, with the inboard sill ending on the hull line.
+            for run in (45, 106, 167):
+                part(run, 0, 60, 113, -.095, -.002, 'slate', 1)
+            part(5, 0, 10, 114, -.23, .008, 'iron')
+            part(2.6, 0, 2.5, 113, -.05, .021, 'ceramic')
         part(length - 7, 0, 14, 162, -.41, 2.12, 'hull')
         part(length - 14, 0, 5, 115, -.12, 1.99, 'pad', 1)
         for sign in (-1, 1):
@@ -44,6 +51,14 @@ def build(kit):
                 bank(13.5, 84, 23, 56, -.38, top + .04, 'slate')
                 bank(13, 85, 19, 53, top, top + .12, 'violet', 2)
                 bank(12, 86, 13, 37, top + .08, top + .17, 'ceramic', 2)
+                bank(10, 29, 7, 57, -.105, 2.40, 'dark')
+                bank(10 + sign * 1.65, 1.5, 3, 3.6, -.04, 2.37, 'steel')
+                bank(7, 30, 4, 51, .04, 2.34, 'violet')
+                bank(6.5, 5, 5, 3, -.025, 2.36, 'steel')
+                with kit.placed(at=(22.4 / 32, -(376 + sign * 31) / 32, 1.21),
+                                turn=(90, 0, 90)):
+                    kit.plate(rect(1.34, 1.97, .15), .088, edge=.012,
+                              at=(0, 0, -.088), finish='ceramic', wear=.72)
             else:
                 leaf = 'door-left' if sign < 0 else 'door-right'
                 # Interleaved centre seals. Moving envelope runs from 6.56 to
