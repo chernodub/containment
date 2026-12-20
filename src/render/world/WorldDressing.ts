@@ -20,7 +20,6 @@ import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
 const UNIT=32;
 const ROOM_IDEAS:Readonly<Record<string,string>>={
- 'swarm-junction':'brood-nursery',
  'shielding-gate':'violet-shield-emitters','containment-annulus':'shielding-test-points',
  'manual-control-chamber':'single-manual-console','overload-floor':'terminal-alarm-sequence',
  'reactor-vault':'queen-nest-foundation',
@@ -236,9 +235,7 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
     const corners=[[-w,-d],[w,-d],[w,d],[-w,d]].map(([u,v])=>({x:(x+u*c-v*s)*UNIT,y:(z+u*s+v*c)*UNIT}));
     return deckFootprintSupported(template,corners,solids);
   };
-  // The Brood kit replaces the old grate-root strands in these rooms.
-  const replacedGrowth=templateId==='swarm-junction';
-  const organic=!replacedGrowth&&(environment==='infested'||templateId==='reactor-vault');
+  const organic=(environment==='infested'||templateId==='reactor-vault');
   // The retained strands are flush with the 25 mm grate bed, below the slats.
   if(organic){
     applyFlushFinish(resin,'flushOverlay');
@@ -246,7 +243,6 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
   }
   const growth=environment==='infested'?1:organic?.65:.12;
   for(const [index,b] of template.breaches.entries()){
-    if (templateId === 'swarm-junction') break; // Flush torn hatch assets replace the stock grates.
     const x=b.x/UNIT,z=b.y/UNIT;
     // The complete grate (including rails) must lie on deck, not just its
     // centre. Omit grates on openings; mounted ingress owns those breaches.

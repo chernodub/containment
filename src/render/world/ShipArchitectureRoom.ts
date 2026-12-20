@@ -17,7 +17,7 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
   if(t.arenaSeed===undefined&&(!Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,id)||BESPOKE_SHIP_ROOMS.has(id)))return null;
   const root=new T.Group();root.name='l8-ship-architecture';
   const environment=shipEnvironment(id)!;
-  const authoredFixtures=['swarm-junction','shielding-gate','manual-control-chamber'].includes(id);
+  const authoredFixtures=['shielding-gate','manual-control-chamber'].includes(id);
   const material=(name:string,color:number,metalness=.2)=>{
     const m=new T.MeshStandardMaterial({color,metalness,roughness:.83});
     m.name=name;m.userData.actorMaterial=true;return m;
@@ -79,10 +79,7 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
    // A failed diffuser remains dark instead of inventing a round task-light pool.
    root.userData.lightFixtures.push({x,y,z,color,nativeColor:true,poolStyle:1,poolAngle:angle,poolWidth:width,poolDepth:depth,gain});
   };
-  if(id==='swarm-junction'){
-   const plan=SHIP_ARCHITECTURE_PLANS['swarm-junction']!;
-   for(const [i,f]of plan.breachFeatures.entries())fixture(f.at.x/32,f.at.y/32,i<2?0:Math.PI,.30,i<2?6:4.5,0xa5c8bc,[.85,.14,.26,.38][i],.84);
-  }else if(id==='shielding-gate'){
+  if(id==='shielding-gate'){
    const north=t.obstacles[0],south=t.obstacles[2];
    fixture((north.x+north.width/2)/32,(north.y+north.height-2)/32,0,.35,7,0xbad7db,1,.84);
    fixture((south.x+south.width/2)/32,(south.y+2)/32,Math.PI,.30,6,0xc8ad88,.38,.84);

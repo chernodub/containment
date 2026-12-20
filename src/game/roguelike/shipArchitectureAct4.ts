@@ -1,14 +1,8 @@
 import {defineShipRoom,point as p,polygon as poly,rectangles,partition,spaceBox as space,opening as gate,breachFeature as feature,type ShipPlan} from './shipArchitecturePlan';
 
-/** Act4: a growth-distorted junction, paired shielding locks, a live-passenger
+/** Act4: paired shielding locks, a live-passenger
  * annulus, the authorization booth, and the final core floor. Hull machinery
  * encloses service spaces; both directions around sealed mechanisms stay open. */
-const swarm=defineShipRoom({width:1200,height:1040,
- boundary:poly([[0,320],[160,320],[160,0],[1040,0],[1040,320],[1200,320],[1200,720],[1040,720],[1040,1040],[160,1040],[160,720],[0,720]]),
- // Attached former ventilation galleries now carry growth along their seams.
- obstacles:[],voids:[poly([[160,0],[424,0],[424,310],[394,340],[160,340]]),poly([[776,0],[1040,0],[1040,340],[806,340],[776,310]]),poly([[160,860],[410,860],[440,890],[440,1040],[160,1040]]),poly([[790,860],[1040,860],[1040,1040],[760,1040],[760,890]])],
- spawn:p(100,520),exit:p(1100,520),breaches:poly([[280,440],[920,440],[280,780],[920,780]]),
-});
 const shielding=defineShipRoom({width:1408,height:960,
  boundary:poly([[0,280],[200,280],[200,80],[560,80],[560,0],[848,0],[848,80],[1208,80],[1208,280],[1408,280],[1408,680],[1208,680],[1208,880],[848,880],[848,960],[560,960],[560,880],[200,880],[200,680],[0,680]]),
  // Source assemblies0/1/2 retain shield / power cabinet / shield ownership.
@@ -38,11 +32,7 @@ const overload=defineShipRoom({width:1280,height:1040,
  obstacles:rectangles([[360,0,560,200],[400,900,480,140]]),
  spawn:p(200,520),exit:p(1140,520),breaches:poly([[240,300],[1040,300],[240,800],[1040,800]]),
 });
-export const SHIP_ACT4_PLANS:Readonly<Record<'swarm-junction'|'shielding-gate'|'containment-annulus'|'manual-control-chamber'|'overload-floor',ShipPlan>> & Readonly<Record<string,ShipPlan>>=Object.freeze({
- 'swarm-junction':{topology:swarm,arena:p(600,400),bays:[{space:'Port approach',from:p(0,320),to:p(0,720)},{space:'Hull exit',from:p(1200,320),to:p(1200,720)}],
-  spaces:[space('Port approach',0,320,320,400,100,520),space('Growth crossing',320,360,560,360,600,520),space('Hull exit',880,320,320,400,1100,520),space('North airway',424,0,352,360,600,180),space('South airway',160,720,880,140,600,790)],
-  openings:[gate('Port approach','Growth crossing',320,384,320,528),gate('Port approach','Growth crossing',320,560,320,720),gate('Growth crossing','Hull exit',880,384,880,528),gate('Growth crossing','Hull exit',880,560,880,720),gate('North airway','Growth crossing',456,360,600,360),gate('North airway','Growth crossing',600,360,744,360),gate('South airway','Growth crossing',440,720,760,720),gate('South airway','Port approach',160,720,320,720),gate('South airway','Hull exit',880,720,1040,720)],
-  breachFeatures:[feature('Port north growth tear',280,340),feature('Starboard north vent',920,340),feature('Port south vent',280,860),feature('Starboard south growth tear',920,860)]},
+export const SHIP_ACT4_PLANS:Readonly<Record<'shielding-gate'|'containment-annulus'|'manual-control-chamber'|'overload-floor',ShipPlan>> & Readonly<Record<string,ShipPlan>>=Object.freeze({
  'shielding-gate':{topology:shielding,arena:p(704,480),bays:[{space:'Entry lock',from:p(0,280),to:p(0,680)},{space:'Exit lock',from:p(1408,280),to:p(1408,680)}],
   spaces:[space('Entry lock',0,340,500,280,100,480),space('Scanner floor',500,340,548,280,704,480),space('Exit lock',1048,280,360,400,1308,480),space('Inspection gallery',500,160,708,180,824,240),space('Sterilization bypass',200,620,708,260,580,740)],
   openings:[gate('Entry lock','Scanner floor',500,340,500,480),gate('Entry lock','Scanner floor',500,480,500,620),gate('Scanner floor','Exit lock',1048,340,1048,480),gate('Scanner floor','Exit lock',1048,480,1048,620),gate('Inspection gallery','Scanner floor',560,340,880,340),gate('Inspection gallery','Exit lock',1048,280,1208,280),gate('Sterilization bypass','Scanner floor',500,620,820,620),gate('Sterilization bypass','Entry lock',200,620,500,620)],

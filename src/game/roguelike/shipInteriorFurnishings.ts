@@ -22,7 +22,6 @@ export type ShipInteriorFurnishing = Readonly<{
 }>;
 /** Original room kit, after the three-room standard's native art review. */
 export const FURNISHED_STORY_ROOMS: ReadonlySet<string> = new Set([
-    'swarm-junction',
     'shielding-gate', 'containment-annulus', 'manual-control-chamber', 'overload-floor',
 ]);
 type Asset = Readonly<{
@@ -55,13 +54,11 @@ const security = (name: string, width: number, depth: number, centerZ = 0): Asse
 const industrial = (name: string, width: number, depth: number): Asset => Object.freeze({ pack: 'industrial', name, width, depth, centerX: 0, centerZ: 0 });
 const COMMS = clinical('comms-rack-low', 1.8, .8795, .00975);
 const CONSOLE = security('security-console', 2.8, 1.2);
-const PLENUM = industrial('swarm-plenum-low', 4.8, 1.4);
 const MANIFOLD = industrial('pipe-manifold', 3.2, .7);
 const SHIELD = industrial('shielding-servicebay', 3.5, 1.2);
 const REACTOR = industrial('reactor-servicebay', 3.5, 1.2);
 /** Functional equipment vocabulary for each story room. */
 const ROOM_ASSETS: Readonly<Record<string, readonly Asset[]>> = Object.freeze({
-    'swarm-junction': Object.freeze([PLENUM, MANIFOLD]),
     'shielding-gate': Object.freeze([SHIELD, CONSOLE, COMMS]),
     'containment-annulus': Object.freeze([SHIELD, COMMS, CONSOLE]),
     'manual-control-chamber': Object.freeze([REACTOR, CONSOLE, COMMS]),
@@ -69,7 +66,6 @@ const ROOM_ASSETS: Readonly<Record<string, readonly Asset[]>> = Object.freeze({
 });
 const UNIT = 32, MAX_PROTRUSION = 48, FRONT_CLEARANCE = 140, FIGHT_RADIUS = 144;
 const SCALE = Object.freeze([1, 1, 1] as const);
-const EMPTY_COLLIDERS: readonly Rect[] = Object.freeze([]);
 const EMPTY: readonly ShipInteriorFurnishing[] = Object.freeze([]);
 const cached = new WeakMap<RoomTemplate, readonly ShipInteriorFurnishing[]>();
 const rectangle = (r: Rect): readonly Point[] => [
@@ -149,10 +145,8 @@ function reserved(t: RoomTemplate, plan: ShipPlan, rect: Rect, openingMargin = 7
     }
     return false;
 }
-function spaceAssets(id: string, space: ShipSpace, index: number): readonly Asset[] {
+function spaceAssets(id: string, index: number): readonly Asset[] {
     const recipe = ROOM_ASSETS[id] ?? [];
-    if (id === 'swarm-junction')
-        return space.name === 'South airway' ? [MANIFOLD, PLENUM] : [PLENUM, MANIFOLD];
     return [...recipe.slice(index % Math.max(1, recipe.length)), ...recipe.slice(0, index % Math.max(1, recipe.length))];
 }
 function facesFor(t: RoomTemplate): Face[] {
@@ -202,7 +196,7 @@ function wallCandidate(t: RoomTemplate, plan: ShipPlan, space: ShipSpace, asset:
                 const nx = -uz * side, nz = ux * side, sign = solid ? -1 : 1;
                 const x = px + nx * (depth / 2 + .35) * sign, z = pz + nz * (depth / 2 + .35) * sign;
                 const rect = footprint(x, z, ux, uz, width, depth);
-                if (solid && t.id !== 'swarm-junction' && !inside({x,y:z},space.outline))
+                if (solid && !inside({x,y:z},space.outline))
                     continue;
                 if (!solid && (!inside({ x, y: z }, space.outline) || fronts.some(r => overlaps(rect, r, 2))))
                     continue;
@@ -251,38 +245,6 @@ function furnishing(id: string, space: string, candidate: Candidate, source: 'wa
         colliders: source === 'solid' ? Object.freeze([]) : Object.freeze([Object.freeze(candidate.rect)]),
     });
 }
-/** Authored stations use the whole shallow wall bay, rather than treating every
- * virtual sub-space boundary as a physical doorway. Dimensions are native kit
- * bounds; passage widths and the clear fight circle belong to the room plan. */
-function authoredStations(id: string): ShipInteriorFurnishing[] {
-    const station = (name: string, space: string, asset: Asset, cx: number, cz: number, angle = 0, sy = 1): ShipInteriorFurnishing => {
-        const nx = Math.sin(angle), nz = Math.cos(angle);
-        const rect = footprint(cx, cz, nz, -nx, asset.width * UNIT, asset.depth * UNIT);
-        return Object.freeze({ id: `${id}-${name}`, space, pack: asset.pack, asset: asset.name,
-            x: cx - UNIT * (nz * asset.centerX + nx * asset.centerZ),
-            z: cz - UNIT * (-nx * asset.centerX + nz * asset.centerZ), angle,
-            scale: Object.freeze([1, sy, 1] as const), source: 'wall',
-            colliders: Object.freeze([Object.freeze(rect)]),
-        });
-    };
-    if (id === 'swarm-junction') {
-        const result = [
-            station('port-growth-plenum', 'Port approach', PLENUM, 300, 361.728),
-            station('starboard-growth-plenum', 'Hull exit', PLENUM, 900, 361.728),
-        ];
-        // The two far-wall crowns stand above their native banks. Their shallow
-        // bases stop before the 384u airway mouths and leave breach approaches open.
-        const crowns = result.map(f => Object.freeze({ ...f, asset: 'swarm-plenum-tall',
-            scale: Object.freeze([1, 1, .97] as const),
-            colliders: Object.freeze(f.colliders.map(r => Object.freeze({ ...r, y: 340, height: 43.456 }))),
-        }));
-        const southern = [330, 870].map((x, n) => Object.freeze({
-            ...station('south-bank-' + n, 'South airway', PLENUM, x, 882.4), source: 'solid' as const, colliders: EMPTY_COLLIDERS,
-        }));
-        return [...crowns, ...southern];
-    }
-    return [];
-}
 /** Build once per immutable room template. Placement is static product geometry,
  * independent of actors, clocks, rendering, RNG and saved run state. */
 export function shipInteriorFurnishings(t: RoomTemplate): readonly ShipInteriorFurnishing[] {
@@ -295,17 +257,12 @@ export function shipInteriorFurnishings(t: RoomTemplate): readonly ShipInteriorF
     if (!plan)
         return EMPTY;
     const result: ShipInteriorFurnishing[] = [], occupied: Rect[] = [], fronts: Rect[] = [];
-    for (const station of authoredStations(t.id)) {
-        result.push(station);
-        occupied.push(...station.colliders);
-    }
     const faces = facesFor(t);
     for (const [index, space] of plan.spaces.entries()) {
         if (result.some(f => f.space === space.name))
             continue;
-        const recipe = spaceAssets(t.id, space, index);
-        const slots = t.id === 'swarm-junction' ? 1 : 3;
-        for (let slot = 0; slot < slots; slot++) {
+        const recipe = spaceAssets(t.id, index);
+        for (let slot = 0; slot < 3; slot++) {
             const assets = [...recipe.slice(slot % recipe.length), ...recipe.slice(0, slot % recipe.length)]
                 .filter(asset => !result.some(f => f.space === space.name && f.asset === asset.name));
             let candidate: Candidate | undefined, source: 'wall' | 'solid' = 'wall';

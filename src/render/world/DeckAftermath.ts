@@ -49,31 +49,6 @@ function rubber(c:Pen){
   }
 }
 
-function tendrils(c:Pen,x:number,y:number,angle:number){
-  const next=stream(131*x+y);
-  // Roots lift the caulk out of deck joints. The shadow is widest where
-  // each strand meets the rupture and disappears along the hairline ends.
-  function root(length:number,width:number){
-    c.save();
-    for(let j=0;j<7;j++){
-      c.rotate((next()-.5)*.8);
-      const step=length/7,tip=width*(1-j/7);
-      c.beginPath();c.moveTo(-1,0);c.quadraticCurveTo(step*.65,2,step+1,0);
-      c.lineWidth=tip*2.7;c.globalAlpha=.26;c.strokeStyle='#15182b';c.stroke();
-      c.lineWidth=tip;c.globalAlpha=.77;c.strokeStyle='#592d44';c.stroke();
-      c.lineWidth=tip*.28;c.globalAlpha=.56;c.strokeStyle='#ba8278';c.stroke();
-      c.translate(step,0);
-      if(width>2&&(j===2||j===4)){
-        c.save();c.rotate(j===2?.79:-.83);root(length*.39,width*.41);c.restore();
-      }
-    }
-    c.restore();
-  }
-  c.save();c.translate(x,y);c.rotate(angle);
-  for(let i=0;i<8;i++){c.rotate(.35);root(45+next()*98,3+next()*5);}
-  c.restore();
-}
-
 function baggage(c:Pen){
   // Torn tickets and splayed manifests drift away from the tipped trolley.
   const next=stream(117);
@@ -94,10 +69,6 @@ function baggage(c:Pen){
 export function paintDeckAftermath(c:Pen,id:string){
   c.save();c.setLineDash([]);
   switch(id){
-    case 'swarm-junction':
-      tendrils(c,338,333,.1);tendrils(c,814,322,.54);
-      tendrils(c,846,866,2.7);tendrils(c,327,869,3.44);tendrils(c,386,552,-1.7);
-      tendrils(c,771,652,.4);break;
   }
   c.restore();
 }

@@ -16,6 +16,7 @@ import {RELAY_RACKS} from './relayRacks';
 import {RESIDENTIAL_GALLERY} from './residentialGallery';
 import {SAFETY_INTERLOCK_STATION} from './safetyInterlockStation';
 import {SERVICE_SHAFT_LANDING} from './serviceShaftLanding';
+import {SWARM_JUNCTION} from './swarmJunction';
 import {TRANSMISSION_CHAMBER} from './transmissionChamber';
 
 /** Maps rebuilt on the map contract. Rooms missing here still use the older ship plans. */
@@ -35,6 +36,7 @@ const MAPS=Object.freeze({
  'coolant-plant':COOLANT_PLANT,
  'service-shaft-landing':SERVICE_SHAFT_LANDING,
  'infested-workshop':INFESTED_WORKSHOP,
+ 'swarm-junction':SWARM_JUNCTION,
 } satisfies Partial<Record<StoryTemplateId,MapPlan>>);
 
 export const mapPlan=(id:TemplateId):MapPlan|undefined=>(MAPS as Partial<Record<TemplateId,MapPlan>>)[id];

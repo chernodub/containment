@@ -10,8 +10,6 @@ export function brokenLaneEnd(p:IncidentPieces,id:string,origin:number){
    p.rod([origin+x,h,z],[origin+u,k,v],r,color);
  const rim=(x:number,z:number,r:number,h:number,color:number)=>p.rod([origin+x,.5,z],[origin+x,h,z],r,color);
  switch(id){
- case 'swarm-junction':
-  for(let i=0;i<6;i++){const x=origin-37+i*12,z=45+10*Math.sin(i*1.4);p.face([[x,1,z],[x+3,7,z-9],[x+11,9,z-6],[x+17,1,z+2],[x+9,3,z-1]],i%2?0x9d838e:0xaf9b95);}break;
  case 'shielding-gate':
   box(-16,43,54,24,5,iron,.19);for(let i=0;i<3;i++)box(-35+i*18,50-i*3,12,31,8,steel,.19);break;
  case 'containment-annulus':

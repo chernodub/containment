@@ -6,7 +6,6 @@ import {roomValueProfile} from './RoomValueStandard';
 // Lens offsets from the ROOM37b mount, in ship-plan units. Clustered heads
 // share the optical centre of their lenses.
 const lenses:Record<string,readonly [number,number,number]>={
-  'swarm-junction':[0,69,-4],
   'shielding-gate':[0,63,6], 'containment-annulus':[0,59,9],
   'manual-control-chamber':[1,57,5], 'overload-floor':[0,59,9],
 };

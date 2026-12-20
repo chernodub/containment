@@ -11,14 +11,12 @@ export type InteriorProfile = {
 };
 export const INTERIOR_PROFILES: Record<string, InteriorProfile> = {
     ...ACT2_INTERIOR_PROFILES,
-    'swarm-junction': { kind: 'ventilation', deck: 0x857055, zone: 0x5d6055, trim: 0xb0a58b, key: 0xb286d1, landmark: 'Raised ventilation plenums split by rooted growth' },
 };
 /** Main casing and lighter cap paint; floors deliberately use another family. */
 export const INTERIOR_WALL_FINISHES: Record<string, readonly [
     number,
     number
 ]> = {
-    'swarm-junction': [0x4b4651, 0xa59a82],
     'shielding-gate': [0xc7c4a8, 0xdfddc3],
     'containment-annulus': [0x493b50, 0xb6a9c6],
     'manual-control-chamber': [0x263f53, 0xa2b6bd],
