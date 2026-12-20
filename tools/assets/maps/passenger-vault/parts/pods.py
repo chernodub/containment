@@ -22,7 +22,7 @@ POD_SCALE = 0.86
 BANDS = (-0.04 * POD_SCALE, -0.74 * POD_SCALE)
 BAND_W = 0.11 * POD_SCALE
 PIN_Y, PIN_Z = 0.55 * POD_SCALE, -0.05 * POD_SCALE
-LAMP_Y = 0.24 * POD_SCALE
+LAMP_Y = 0.165 * POD_SCALE
 
 # Right half of Map 1's capsule outline and inner body weighting curve, scaled by POD_SCALE.
 _SHELL_BASE = [
@@ -228,18 +228,18 @@ def window_outline(grow=0.0, n=None):
     return Outlines._inward(loop[k], -grow)
 
 
-def life_light(kit, top, lit=True, n=10):
+def life_light(kit, top, lit=True, n=8):
     """Round lamp below the window, tilted toward (0, 0.34, 1) to face the high south camera."""
     at = (0, LAMP_Y, float(top.z([(0, LAMP_Y)])[0]))
     turn = along((0, 0, 0), (0, 0.34, 1))
     kit.lathe(
-        [(0, -0.05 * POD_SCALE), (0.094 * POD_SCALE, -0.05 * POD_SCALE),
-         (0.088 * POD_SCALE, 0.028 * POD_SCALE), (0, 0.028 * POD_SCALE)],
+        [(0, -0.05 * POD_SCALE), (0.126 * POD_SCALE, -0.05 * POD_SCALE),
+         (0.115 * POD_SCALE, 0.028 * POD_SCALE), (0, 0.028 * POD_SCALE)],
         n, r=0, finish="rubber", at=at, turn=turn, wear=0,
     )
     kit.lathe(
-        [(0, 0.018 * POD_SCALE), (0.074 * POD_SCALE, 0.018 * POD_SCALE),
-         (0.068 * POD_SCALE, 0.058 * POD_SCALE), (0, 0.072 * POD_SCALE)],
+        [(0, 0.018 * POD_SCALE), (0.097 * POD_SCALE, 0.018 * POD_SCALE),
+         (0.089 * POD_SCALE, 0.058 * POD_SCALE), (0, 0.072 * POD_SCALE)],
         n, r=0, finish="life" if lit else "dark", at=at, turn=turn, wear=0,
     )
 
@@ -277,7 +277,6 @@ def _relief(kit, top, poly, peak, finish="petrol", wear=0.12, base=0.012, crest_
     rings = [
         lay(p, -0.010),
         lay(p, base + 0.004),
-        lay(mid + (p - mid) * 0.78, base + (peak - base) * 0.72),
         lay(mid + (p - mid) * 0.42, peak),
     ]
     piece = kit.add(outward(skin(rings, soft_caps=True)), finish, wear=wear)
@@ -300,8 +299,8 @@ def _sleeper_a(kit, top):
         (0.205 * s, 0.650 * s), (0.088 * s, 0.715 * s), (0.062 * s, 0.760 * s),
     ]
     chest = np.array(right + [(-x, y) for x, y in right[:0:-1]])
-    neck = _oval(0.0, 0.755 * s, 0.056 * s, 0.055 * s, n=10)
-    head = _oval(0.0, 0.875 * s, 0.118 * s, 0.148 * s, n=14)
+    neck = _oval(0.0, 0.755 * s, 0.056 * s, 0.055 * s, n=8)
+    head = _oval(0.0, 0.875 * s, 0.118 * s, 0.148 * s, n=12)
     _relief(kit, top, chest, 0.029, "petrol")
     _relief(kit, top, neck, 0.025, "petrol", tint_amount=0.22)
     _relief(kit, top, head, 0.039, "petrol", tint_amount=0.50)
@@ -323,7 +322,7 @@ def _sleeper_b(kit, top):
         (-0.212 * s, 0.480 * s),
         (-0.172 * s, 0.405 * s),
     ])
-    neck = _oval(0.013, 0.748 * s, 0.054 * s, 0.055 * s, angle_deg=-9.0, n=10)
+    neck = _oval(0.013, 0.748 * s, 0.054 * s, 0.055 * s, angle_deg=-9.0, n=8)
     head = _oval(0.025, 0.865 * s, 0.112 * s, 0.145 * s, angle_deg=-12.0, n=14, asym=0.08)
     _relief(kit, top, chest, 0.028, "petrol")
     _relief(kit, top, neck, 0.025, "petrol", tint_amount=0.22)
@@ -345,8 +344,8 @@ def _sleeper_c(kit, top):
         (0.198 * w * s, 0.600 * s), (0.084 * w * s, 0.655 * s), (0.058 * w * s, 0.700 * s),
     ]
     chest = np.array(right + [(-x, y) for x, y in right[:0:-1]])
-    neck = _oval(-0.004, 0.708 * s, 0.052 * w * s, 0.050 * s, angle_deg=4.0, n=10)
-    head = _oval(-0.006, 0.812 * s, 0.116 * w * s, 0.136 * s, angle_deg=5.0, n=14)
+    neck = _oval(-0.004, 0.708 * s, 0.052 * w * s, 0.050 * s, angle_deg=4.0, n=8)
+    head = _oval(-0.006, 0.812 * s, 0.116 * w * s, 0.136 * s, angle_deg=5.0, n=12)
     # Folded blanket cuff curving gently across the upper chest.
     blanket = np.array([
         (-0.185 * s, 0.455 * s), (-0.090 * s, 0.435 * s), (0.0, 0.430 * s),
@@ -376,7 +375,7 @@ def _medical_tape(kit, body, frame):
     side = np.array([-tangent[1], tangent[0]])
 
     xys = [a + (b - a) * t for t in ts]
-    half_w = 0.035
+    half_w = 0.052
     z_raw = []
     for xy in xys:
         # Take max height across the tape width so the top face clears the bezel and lid dome cleanly.
@@ -403,14 +402,14 @@ def _medical_tape(kit, body, frame):
         points.append([xy[0], xy[1], float(z_seat)])
         ups.append(nrm)
 
-    kit.add(ribbon(points, width=0.075, thickness=0.014, up=ups, per=2), "tape", wear=0)
+    kit.add(ribbon(points, width=2 * half_w, thickness=0.032, up=ups, per=1), "tape", wear=0)
 
 
 # ------------------------------------------------------------------ near-tier closed pod
 
 def _closed_pod(kit, sleeper_fn, frost_amount, taped=False):
     s = POD_SCALE
-    o = Outlines(36)
+    o = Outlines(30)
     low, high = shell_rings(o, False), lid_rings(o, False)
     body = skin(
         low + [o.ring(0.135 * s, 0.075 * s), o.ring(0.215 * s, 0.075 * s)] + high,
@@ -420,22 +419,33 @@ def _closed_pod(kit, sleeper_fn, frost_amount, taped=False):
     with kit.collect() as pieces:
         kit.add(body, "ceramic")
         for y in BANDS:
-            kit.add(strap_over(band_line(low, y), y, BAND_W, 0.03 * s), "petrol")
+            kit.add(simple_strap(band_line(low, y), y, BAND_W, 0.03 * s), "petrol")
             kit.add(strap_over(band_line(high, y, True), y, BAND_W, 0.03 * s), "petrol")
             for side in (-1, 1):  # left hinge, right latch bridging the collar seam
                 kit.plate(
-                    rect(0.13 * s, 0.15 * s, 0), 0.24 * s, edge=0.010,
+                    rect(0.13 * s, 0.15 * s, 0), 0.24 * s, edge=0,
                     finish="petrol", at=(side * 0.575 * s, y, 0.06 * s),
                 )
         for side in (-1, 1):  # lifting-pin sockets
             kit.lathe(
                 [(0, 0), (0.13 * s, 0), (0.10 * s, 0.19 * s), (0, 0.19 * s)],
-                10, r=0, finish="petrol", at=(side * 0.55 * s, PIN_Y, PIN_Z), turn=(0, side * 90, 0),
+                8, r=0, finish="petrol", at=(side * 0.55 * s, PIN_Y, PIN_Z), turn=(0, side * 90, 0),
             )
+
+        # Insulated return from the left shoulder gland to the upper clamp block.
+        # Both the 1.40 m and 1.44 m pitch racks carry this socket.
+        feed = [(-.395, .70, .29), (-.395, .70, .465), (-.465, .67, .51),
+                (-.59, .54, .445), (-.685, .31, .25), (-.71, .15, .02),
+                (-.71, BANDS[0], -.125)]
+        kit.add(shapes._tube(feed, [.047] * len(feed), 7, up=(1, 0, 0)), "hose", wear=0)
+        kit.lathe(
+            [(0, 0), (.103, 0), (.103, .125), (.076, .16), (0, .16)],
+            8, r=0, finish="steel", at=(-.395, .70, .265), wear=0,
+        )
 
         top = Surface(body)
         lay = lambda p, h: np.column_stack([p, top.z(p, h)])
-        n = 18
+        n = 20
 
         # Dark recessed interior backing inside the window, 1.2-1.4 cm proud of ceramic lid.
         backing_edge = window_outline(0.002 * s, n)
@@ -446,18 +456,20 @@ def _closed_pod(kit, sleeper_fn, frost_amount, taped=False):
         ))
         kit.add(backing, "rubber", wear=0)
 
-        # Raised petrol egg-shaped window bezel (closed hollow ring via loop=True).
+        # A brushed lip catches the overhead wash above the inset pane.
         frame = outward(skin(
             [
-                lay(window_outline(0.045 * s, n), -0.020),
-                lay(window_outline(0.036 * s, n), 0.040),
-                lay(window_outline(-0.010 * s, n), 0.048),
+                lay(window_outline(0.109 * s, n), -0.020),
+                lay(window_outline(0.087 * s, n), 0.076),
+                lay(window_outline(-0.010 * s, n), 0.104),
                 lay(window_outline(-0.018 * s, n), -0.016),
             ],
             groups=[1, 2, 3, 4],
             loop=True,
         ))
-        kit.add(frame, "petrol")
+        rim = kit.add(frame, "steel", wear=0)
+        surface.tint(rim, 0xE2EFF4, local(kit, lambda p: np.clip(
+            (p[:, 2] - top.z(p[:, :2]) - .04) / .035, 0, 1)), amount=.88)
 
         # Volumetric sleeper silhouette inside the dark backing.
         sleeper_fn(kit, top)
@@ -478,7 +490,17 @@ def _closed_pod(kit, sleeper_fn, frost_amount, taped=False):
             groups=[1, 1, 2, 3, 3],
             soft_caps=True,
         ))
-        kit.add(glass, "ice", wear=0)
+        lens = kit.add(glass, "ice", wear=0)
+        surface.tint(lens, 0x092439, lambda p: np.ones(len(p)))
+        # Condensation gathers on one cold shoulder and trails down the seal.
+        # Leave the centre clear so the head and blanket read through the pane.
+        def mist(p):
+            x, y = p[:, 0] / s, p[:, 1] / s
+            drift = (frost_amount - .54) * 4
+            edge = ((x - drift * .09) / .28) ** 2 + ((y - .74) / .39) ** 2
+            return np.clip((edge - .46) * 1.35 + .16 * np.sin(y * 17 + drift), 0, 1)
+
+        surface.tint(lens, 0xBCE7F4, local(kit, mist), amount=frost_amount)
 
         if taped:
             _medical_tape(kit, body, frame)
@@ -507,9 +529,9 @@ def _closed_pod_far(kit):
     top = Surface(body)
     lay = lambda p, h: np.column_stack([p, top.z(p, h)])
 
-    pane = window_outline(0.03 * s, 12)
-    dark = window_outline(-0.045 * s, 10)
-    kit.add(outward(skin([lay(pane, -0.020), lay(pane, 0.038)], soft_caps=True)), "petrol")
+    pane = window_outline(0.084 * s, 12)
+    dark = window_outline(-0.005 * s, 12)
+    kit.add(outward(skin([lay(pane, -0.020), lay(pane, 0.038)], soft_caps=True)), "steel")
     kit.add(outward(skin([lay(dark, 0.014), lay(dark, 0.050)], soft_caps=True)), "rubber", wear=0)
 
     # Subtle dark head bump inside the recessed window.

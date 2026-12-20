@@ -125,18 +125,11 @@ def exit_work_lamps(kit, frame_finish):
         # Lamp head tilted 14 deg below horizontal facing south (-Y): local +Z points (0, -0.970, -0.242),
         # so the 54 deg downward game camera sees both the dark cast hood visor and the glowing `beam` lens.
         with kit.placed(at=(lx, -0.44, 3.22), turn=(104, 0, 0)):
-            # Cast dark industrial lamp cowl (closed revolved wall, thick rim, deep inner reflector cavity).
-            cowl = [
-                (0.0, -0.02), (0.058, -0.02), (0.072, 0.025), (0.128, 0.068),
-                (0.140, 0.112), (0.122, 0.114), (0.112, 0.074), (0.068, 0.036), (0.0, 0.032),
-            ]
-            kit.lathe([(*p, 0) for p in cowl], sides=18, finish="dark", wear=0.4)
-            # Machined steel front bezel ring framing the lens mouth.
-            bezel = [
-                (0.112, 0.095), (0.145, 0.095), (0.145, 0.122), (0.130, 0.134),
-                (0.114, 0.134), (0.110, 0.120),
-            ]
-            kit.lathe([(*p, 0) for p in bezel], sides=18, finish="steel", wear=0.6)
+            # Solid lamp body behind the diffuser and a single turned bezel.
+            kit.lathe([(0, -0.02), (0.06, -0.02), (0.135, 0.07), (0.135, 0.105), (0, 0.105)],
+                      sides=12, r=0, finish="dark", wear=0.4)
+            kit.lathe([(0.096, 0.09), (0.145, 0.09), (0.145, 0.13), (0.096, 0.13)],
+                      sides=12, r=0, finish="steel", wear=0.6)
             # Cast dark top glare-hood visor arching over the upper half of the bezel without masking the lens.
             visor = [(-0.125, 0.02), (-0.105, 0.105), (-0.045, 0.145), (0.045, 0.145), (0.105, 0.105), (0.125, 0.02)]
             visor_thick = (
@@ -145,8 +138,8 @@ def exit_work_lamps(kit, frame_finish):
             )
             kit.sweep(outline(visor_thick, 0), [(0, 0, 0.085), (0, 0, 0.148)], chamfer=0, finish="dark", wear=0.3)
             # Recessed convex glowing warm lens assigned to `exit-lamp` for `shine(model, "exit-lamp", 5)`.
-            lens = [(0.0, 0.044), (0.074, 0.050), (0.110, 0.094), (0.098, 0.118), (0.054, 0.134), (0.0, 0.142)]
-            kit.lathe(lens, sides=18, r=0, finish="beam", group="exit-lamp", wear=0)
+            lens = [(0, 0.08), (0.11, 0.08), (0.11, 0.12), (0.075, 0.14), (0, 0.145)]
+            kit.lathe(lens, sides=12, r=0, finish="beam", group="exit-lamp", wear=0)
 
 
 def lintel(kit, half, finish):
@@ -248,8 +241,23 @@ def one_leaf(kit, half, height, finish, group):
     kit.plate(rect(0.13, 0.41, 0.05, -0.33, 1.16), 0.02, edge=0, finish="rubber", at=(0, face + 0.05, 0), wear=0, **more)
     reach, wide = 0.92, half - 0.435
     ring = [(-0.098, mid + reach), (-wide, mid + reach), (-wide, mid - reach), (-0.098, mid - reach)]
-    kit.sweep(outline([(-0.09, -0.02, 0), (0.09, -0.02, 0), (0.05, 0.05, 0.04), (-0.05, 0.05, 0.04)]),
+    kit.sweep(outline([(-0.09, -0.02, 0), (0.09, -0.02, 0), (0.05, 0.05, 0), (-0.05, 0.05, 0)]),
               [(x, face, z) for x, z in ring], 0.62, chamfer=0, up=(0, -1, 0), finish=finish, group=group, wear=0)
+    # Armoured inspection port and paired latch shoes travel with each leaf.
+    # Keep the outermost bezel behind the jamb seal when the panel retracts.
+    port = [(-0.88, 1.65), (-0.29, 1.65), (-0.21, 1.73), (-0.21, 2.10),
+            (-0.74, 2.10), (-0.88, 1.96)]
+    kit.plate(outline(port, 0), 0.055, edge=0.014, finish="rubber",
+              at=(0, face + 0.02, 0), wear=0.5, **more)
+    pane = [(-0.80, 1.73), (-0.33, 1.73), (-0.29, 1.77), (-0.29, 2.02),
+            (-0.70, 2.02), (-0.80, 1.92)]
+    kit.plate(outline(pane, 0), 0.035, edge=0.007, finish="petrol",
+              at=(0, face - 0.015, 0), wear=0, **more)
+    for z in (0.72, 2.57):
+        kit.plate(rect(0.44, 0.18, 0, -0.31, z), 0.055, edge=0.015,
+                  finish="steel", at=(0, face + 0.02, 0), wear=0.8, **more)
+        kit.plate(rect(0.17, 0.12, 0, -0.19, z), 0.035, edge=0,
+                  finish="petrol", at=(0, face - 0.015, 0), wear=0.5, **more)
     kick = kit.plate(outline([(out + 0.05, low + 0.02), (-0.098, low + 0.02), (-0.098, 0.40), (out + 0.05, 0.40)], 0.03),
                      0.035, finish="steel", at=(0, face + 0.012, 0), wear=0.9, **more)
     surface.tint(kick, 0xE2E6E8, lambda p: np.full(len(p), 0.8))
@@ -261,7 +269,7 @@ def carriage(kit, x, group, finish, shade_by):
         for dx in (-0.34, 0.34):
             tread = [(0, -0.04), (WHEEL, -0.04), (WHEEL, 0.02), (WHEEL + 0.022, 0.03),
                      (WHEEL + 0.022, 0.05), (0.06, 0.035), (0.04, 0.075), (0, 0.075)]
-            kit.lathe(tread, sides=14, r=0, finish="steel", at=(dx, RAIL_Y, RAIL_Z + WHEEL), turn=FLAT, group=group, wear=0)
+            kit.lathe(tread, sides=10, r=0, finish="steel", at=(dx, RAIL_Y, RAIL_Z + WHEEL), turn=FLAT, group=group, wear=0)
             bar(kit, box(dx - 0.07, dx + 0.07, 0.255, 0.275), [(0, 0, 3.0), (0, 0, 3.80)], "dark", up=(0, 1, 0), group=group)
         side = kit.plate(rect(0.90, 0.20, 0.06), 0.045, edge=0, finish=finish, at=(0, 0.27, RAIL_Z + WHEEL), turn=FLAT, group=group, wear=0)
         nut = kit.casting(rect(0.22, 0.34, 0.02), 0.16, fillet=0.02, finish=finish, at=(0, 0.08, RAIL_Z + 0.025), group=group)

@@ -9,6 +9,7 @@ FINISHES = {
     "petrol": ("paint", 0x355060, 0x86959F),     # cryo machinery, clamp bands and window rings
     "primer": ("paint", 0x5A666C, 0x99A3A9),     # structural frames and airlock bulkheads
     "console": ("paint", 0xD2CABB, 0x8E8575),    # warm ivory trim on the life-support console and north airlock
+    "brass": ("paint", 0xC68A56, 0xFFE0A6),     # insulating bronze on release fittings
     "steel": ("metal", 0x8C949A, 0xC3CACE),      # bare steel rails, open C-clamps, bolts and ladder rungs
     "dark": ("metal", 0x343C42, 0x7A848A),       # deep rack channels, girders and cast shoes
     "rubber": ("soft", 0x171B1E, 0x2B3136),      # gaskets, dunnage mats, tires and dark recesses
@@ -28,4 +29,4 @@ FINISHES = {
     "ice": ("glass", 0xC0E4F2, 0xC0E4F2),        # frosted pod face windows and vault glazing
 }
 
-PARTS = ["floor", "pods", "chasm", "walls", "hatches", "props", "door"]
+PARTS = ["floor", "service", "pods", "chasm", "walls", "hatches", "props", "door"]

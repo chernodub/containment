@@ -178,8 +178,7 @@ def north_vault(kit):
                         dividers.append(x)
                         continue
                     pods.append(mini_capsule(0.66 * size, 0.38 * size, 0.16 * size).moved((x, 0.0, 0.0)))
-                    if rng.random() > 0.06:
-                        lights.append(spark(x, -0.02 * size, 0.150 * size, r=0.054))
+                    lights.append(spark(x, -0.02 * size, 0.150 * size, r=rng.uniform(.040, .059)))
                 with kit.placed(at=(0, NORTH + THICK + d, z), turn=(NORTH_LEAN, 0, 0)):
                     if pods:
                         kit.add(shapes.join(pods), finish="ceramic", wear=0)
@@ -621,8 +620,7 @@ def _side_gallery(kit, side):
                         continue
                     lx = py if side < 0 else -py
                     pods.append(mini_capsule(0.68 * size, 0.39 * size, 0.16 * size).moved((lx, 0.0, 0.0)))
-                    if rng.random() > 0.07:
-                        lights.append(spark(lx, -0.02 * size, 0.152 * size, r=0.056))
+                    lights.append(spark(lx, -0.02 * size, 0.152 * size, r=rng.uniform(.042, .061)))
 
             with kit.placed(at=(tx, 0.0, tz), turn=(lean, 0, yaw)):
                 if pods:
@@ -777,7 +775,48 @@ def outside_hull(kit):
 
 # ------------------------------------------------------------------ entry point
 
+def pressure_regulators(kit):
+    """Two balancing rams at the jambs. Each tees into the door header."""
+    for side in (-1, 1):
+        with kit.placed(at=(17.50 + side * 2.92, AIRLOCK_Y, 0)):
+            kit.plate(rect(1.50, 1.99, .13), .13, finish="dark",
+                      at=(0, .04, 1.58), turn=(90, 0, 0))
+            kit.plate(rect(1.32, 1.80, .11), .065, finish="petrol",
+                      at=(0, -.07, 1.58), turn=(90, 0, 0))
+            for x in (-.32, .32):
+                feed_z = 2.83 - x * side * .56
+                kit.sweep(round_bar(.067, n=8),
+                          [(x, -.158, .65), (x, -.158, feed_z), (-side * 1.18, -.158, feed_z)],
+                          .13, chamfer=0, finish="steel")
+                kit.lathe([(0, 0), (.17, 0), (.17, .85), (.13, .94), (0, .94)], 10, r=0,
+                          finish="enamel", at=(x, -.158, .93))
+                for z in (.90, 1.74, 2.31):
+                    kit.lathe([(0, 0), (.19, 0), (.19, .103), (0, .103)], 10, r=0,
+                              finish="primer", at=(x, -.158, z))
+            kit.plate(rect(.99, .21, 0), .25, finish="slate", at=(0, -.10, 1.29), turn=(90, 0, 0))
+            kit.plate(rect(.54, .085, 0), .05, edge=0, finish="life", at=(0, -.33, 1.29), turn=(90, 0, 0))
+
+
+def gallery_feeds(kit):
+    """Paired rails in the cut wall return through blocks to the terraces below."""
+    for x, y, length, yaw in ((34.375, -16.04, 10.97, -90), (2.50, -17.87, 8.44, 90),
+                              (32.50, -31.24, 6.21, -90), (2.50, -36.92, 7.68, 90)):
+        with kit.placed(at=(x, y, 0), turn=yaw):
+            for d, r, finish in ((.12, .071, "enamel"), (.272, .059, "brass")):
+                kit.sweep(round_bar(r, n=7), [(0, d, .72), (0, d, 1.035),
+                                             (length, d, 1.035), (length, d, .72)],
+                          .13, chamfer=0, finish=finish)
+            for u in (.53, length * .5, length - .53):
+                kit.plate(rect(.56, .46, .02), .31, finish="slate", at=(u, .20, .83))
+                kit.plate(rect(.39, .33, .02), .062, finish="petrol", at=(u, .20, 1.119))
+                kit.plate(rect(.21, .091, 0), .035, edge=0, finish="screen", at=(u, .20, 1.162))
+                kit.sweep(round_bar(.085, n=7),
+                          [(u, .35, 1), (u, .63, 1), (u, .63, -1.78)], .13, chamfer=0, finish="primer")
+
+
 def build(kit):
+    pressure_regulators(kit)
+    gallery_feeds(kit)
     north_vault(kit)
     windows(kit)
     north_walls(kit)

@@ -153,10 +153,10 @@ def shaft(kit, pit_ccw, floor_z, is_north):
             (WALL_INSET + 0.15, z + 0.06), (WALL_INSET + 0.11, z + 0.09),
             (WALL_INSET + 0.11, z + 0.17), (WALL_INSET - 0.08, z + 0.17),
         ]
-        kit.sweep(outline(ring_sec, 0), path, closed=True, finish="slate", cut=3.6, wear=0)
+        kit.sweep(outline(ring_sec, 0), path, closed=True, finish="slate", wear=0)
 
     # Deep chasm cross-tie girders at Z = -11.5 m and Z = -15.5 m (placed strictly in open gaps).
-    girder_sec = shapes.i_beam(height=0.38, width=0.22, flange=0.045, web=0.04)
+    girder_sec = box(.22, .38)
     wx, ex = CHASM_W + WALL_INSET - 0.08, CHASM_E - WALL_INSET + 0.08
     if is_north:
         # Pass cleanly through the gaps between the 5 side-wall bays (centres -11.32 .. -17.08 -> gaps -13.48, -16.36).
@@ -205,7 +205,7 @@ def mains(kit, pit_ccw, floor_z, is_north):
             (wall_in[0], wall_in[1], z_top),
             (wall_in[0], wall_in[1], floor_z + 0.05),
         ]
-        pipes.append(kit.sweep(round_bar(0.11, n=12), path, 0.18, chamfer=0, finish="primer", cut=2.6, wear=0))
+        pipes.append(kit.sweep(round_bar(0.11, n=8), path, 0.18, chamfer=0, finish="primer", cut=2.6, wear=0))
 
         # Bolted wall penetration plate & collar flange facing inward along `inward`.
         yaw = math.degrees(math.atan2(inward[1], inward[0]))
@@ -214,13 +214,13 @@ def mains(kit, pit_ccw, floor_z, is_north):
                   @ Matrix.Rotation(math.radians(90), 4, "Y"))
         with kit.placed(matrix=m_wall):
             kit.plate(rect(0.56, 0.56, 0.04), 0.045, finish="petrol", at=(0, 0, -0.02))
-            kit.lathe([(0, 0), (0.175, 0), (0.175, 0.055), (0, 0.055)], sides=12, finish="primer", at=(0, 0, 0.02))
+            kit.lathe([(0, 0), (0.175, 0), (0.175, 0.055), (0, 0.055)], sides=8, r=0, finish="primer", at=(0, 0, 0.02))
             kit.fasteners([(sx, sy, 0.025) for sx in (-0.20, 0.20) for sy in (-0.20, 0.20)],
                           (0, 0, 1), size=0.055, finish="steel")
 
         # Heavy expansion collars & wall support straps down the shaft.
         for zc in (-2.25, -6.4, -10.8):
-            kit.lathe([(0, 0), (0.165, 0), (0.165, 0.11), (0, 0.11)], sides=12, finish="dark",
+            kit.lathe([(0, 0), (0.165, 0), (0.165, 0.11), (0, 0.11)], sides=8, r=0, finish="dark",
                       at=(wall_in[0], wall_in[1], zc))
         for zs in (-3.6, -7.6, -12.0):
             bar(kit, box(0.28, 0.11), (wall_back[0], wall_back[1], zs), (wall_in[0], wall_in[1], zs), "petrol")
@@ -280,7 +280,7 @@ def bridge_truss(kit, x0, x1, y_face, face_dir, haunches, pipe_specs):
         for x in clean_nodes[1:-1:2]:
             # Petrol saddle hanger tying pipe up into bottom chord.
             bar(kit, box(0.055, 0.045), (x, py, pz), (x, y_mid, z_bot + 0.02), "petrol", (0, 1, 0))
-            kit.lathe([(0, 0), (pr + 0.024, 0), (pr + 0.024, 0.055), (0, 0.055)], sides=10, finish="dark",
+            kit.lathe([(0, 0), (pr + 0.024, 0), (pr + 0.024, 0.055), (0, 0.055)], sides=8, r=0, finish="dark",
                       at=(x - 0.0275, py, pz), turn=(0, 90, 0))
     return pipes
 
@@ -325,74 +325,56 @@ def build_bridges(kit):
 
 # ------------------------------------------------------------------------------ C-clamp jaws & racks
 
-def _jaw_outline(open_=False, side=1):
-    """C-clamp jaw in rack (x, z) cross-section.
-
-    Closed: curves from the rail block out around the pod's flank at x = 0.22..0.28, z = +0.16.
-    Open (`open_=True`): swung open 65 deg outward into the open chasm (+z) without crossing
-    x = 0 into the neighbouring bay, framing empty stripped berths in gleaming bare steel.
-    """
-    pts = [
-        (0.05, -0.04), (0.14, -0.07), (0.24, -0.02), (0.30, 0.08),
-        (0.28, 0.18), (0.21, 0.20), (0.21, 0.10), (0.14, 0.03), (0.06, 0.05),
-    ]
-    if open_:
-        a = math.radians(65)
-        cx, cz = 0.09, 0.02
-        ca, sa = math.cos(a), math.sin(a)
-        pts = [(cx + (x - cx) * ca - (z - cz) * sa, cz + (x - cx) * sa + (z - cz) * ca) for x, z in pts]
-    return [(side * x, z) for x, z in pts]
+def _closed_jaw(side):
+    return [(side * x, -z) for x, z in (
+        (.04, -.08), (.21, -.05), (.30, .08), (.27, .19), (.20, .19), (.18, .06), (.05, .02),
+    )]
 
 
-def _stripped_berth_detail(kit, lx, ty, rng):
-    """Unbolted stripped berth interior: deep dark shadow channel, skeletal mounting plates with
-    empty bolt bosses, and two severed umbilical hoses capped with bulbous oxblood brood-resin plugs.
-    """
-    resin_pieces = []
-
-    # 1. Matte dark rubber shadow backing behind the empty berth so it reads unmistakably DEEP & HOLLOW.
-    back = bar(kit, box(1.22, 0.05), (lx, ty - 1.24, -0.44), (lx, ty + 1.18, -0.44), "rubber", (0, 0, 1), wear=0)
-    surface.tint(back, 0x0B1014, lambda p: np.ones(len(p)))
-
-    # 2. Pale primer / slate skeletal mounting plates with 4 empty bolt-hole bosses each
-    # (clear visual proof that pod sub-frames were cleanly unbolted in order).
-    for py in (0.36, -0.64):
-        plate_y = ty + py
-        # Horizontal structural carrier crossbar tying between the two flanking guide rails.
-        bar(kit, box(1.38, 0.055), (lx - 0.69, plate_y, -0.35), (lx + 0.69, plate_y, -0.35), "dark", (0, 0, 1))
-        # Compact pale primer mounting plate with 4 drilled bolt holes.
-        holes = [(-0.34, -0.078, 0.032), (0.34, -0.078, 0.032), (-0.34, 0.078, 0.032), (0.34, 0.078, 0.032)]
-        kit.plate(rect(0.92, 0.28, 0.02), 0.030, holes=holes, finish="primer",
-                  at=(lx, plate_y, -0.33))
-        # Empty raised steel bolt-boss collars around the unbolted holes (hollow ring profile).
-        boss_prof = [(0.030, 0.0), (0.060, 0.0), (0.060, 0.032), (0.038, 0.042), (0.030, 0.042)]
-        for hx, hy, _ in holes:
-            kit.lathe(boss_prof, sides=10, finish="steel", at=(lx + hx, plate_y + hy, -0.305))
-
-    # 3. Two disconnected umbilical hoses curving up from the tier manifold pipe and sealed
-    # with neat bulbous dark oxblood brood-resin caps.
-    man_y, man_z = ty - 1.56, 0.28
-    for sx, reach, drift in ((-0.26, 0.72, -0.06), (0.24, 0.92, 0.08)):
-        jitter_y = rng.uniform(-0.07, 0.07)
-        jitter_z = rng.uniform(-0.03, 0.04)
-        p0 = np.array([lx + sx, man_y, man_z])
-        p1 = np.array([lx + sx + drift * 0.4, ty - 1.32, 0.36])
-        p2 = np.array([lx + sx + drift, ty - 1.56 + reach + jitter_y, 0.22 + jitter_z])
-        pts = shapes.curve([p0, p1, p2], per=3)[0]
-        kit.add(shapes._tube(pts, [0.036] * len(pts), 8), finish="hose", wear=0)
-
-        # Steel crimped coupling sleeve + bulbous oxblood brood-resin cap sealing the severed end.
-        tip_dir = shapes._unit(pts[-1] - pts[-2])
-        m_cap = shapes.along(pts[-1] - tip_dir * 0.03, pts[-1] + tip_dir * 0.05)
-        with kit.placed(matrix=m_cap):
-            kit.lathe([(0, 0), (0.048, 0), (0.048, 0.055), (0, 0.055)], sides=8, finish="steel")
-            # Bulbous teardrop resin plug sealing the mouth cleanly.
-            cap_prof = [
-                (0, 0.04), (0.052, 0.04), (0.068, 0.085), (0.074, 0.135),
-                (0.058, 0.185), (0.028, 0.215), (0, 0.225),
-            ]
-            resin_pieces.append(kit.lathe(cap_prof, sides=10, finish="resin", wear=0))
-    return resin_pieces
+def _spare(kit):
+    """One double-width spare cassette. Local +Y is up and +Z out into the well."""
+    plugs = []
+    # The centre guide stops at the shoe. A single shadow runs right through
+    # the missing carriage, framed by the rubbed returns of its two slideways.
+    kit.plate(rect(2.84, 2.64, 0), .085, edge=0, finish="rubber", at=(0, 0, -.46))
+    bar(kit, box(.22, .39), (-.88, -1.19, -.24), (.88, -1.19, -.24), "slate")
+    for side in (-1, 1):
+        with kit.placed(matrix=Matrix.Diagonal((side, 1, 1, 1))):
+            path = [(1.26, 1.28, -.24), (1.26, -.88, -.24), (.94, -1.19, -.24), (.81, -1.19, -.24)]
+            kit.sweep(rect(.24, .38, 0), path, finish="petrol", chamfer=0)
+            # The shoe runs right through the bottom of the carriage.
+            edge = [(x - .048, y + .048, -.035) for x, y, _ in path[:-1]]
+            kit.sweep(rect(.084, .065, 0), edge, chamfer=0, finish="frost")
+            bar(kit, box(.15, .12), (.73, -1.23, -.34), (.73, 1.18, -.34), "dark")
+            for y in (.70, -.65):
+                # Empty key sockets behind the polished clevis.
+                kit.plate(rect(.36, .34, .018), .10, finish="slate", at=(.73, y, -.30))
+                kit.lathe([(.064, 0), (.117, 0), (.117, .055), (.064, .055)],
+                          8, r=0, finish="enamel", at=(.73, y, -.22))
+            for y in (.47, -.58):
+                # The dog folds out and away from the extracted crossbar. Seen
+                # from above, the hook, heel and bearing are separate silhouettes.
+                kit.plate(rect(.37, .39, .02), .35, finish="slate", at=(1.225, y, -.12))
+                kit.lathe([(0, -.21), (.146, -.21), (.146, .24), (0, .24)], 8, r=0,
+                          finish="brass", at=(1.19, y, .225), turn=(-90, 0, 0))
+                dog = [(1.25, .16), (1.31, .46), (1.18, .71), (.90, .85),
+                       (.74, .82), (.73, .67), (.89, .64), (1.04, .52), (1.09, .19)]
+                kit.sweep(outline([(x, -z) for x, z in dog], 0), [(0, 0, 0), (0, 0, .19)],
+                          finish="console", chamfer=.023, up=(0, 1, 0), at=(0, y - .095, 0), turn=LIE)
+                kit.plate(rect(.15, .23, 0), .19, finish="brass", at=(.79, y, .68))
+    # Crosshead above the vacant seat and its two clipped-off, still sealed drops.
+    bar(kit, box(.19, .40), (-1.42, 1.18, -.19), (1.42, 1.18, -.19), "slate")
+    bar(kit, box(.085, .06), (-1.22, 1.12, .02), (1.22, 1.12, .02), "frost")
+    for x, dx, stop in ((-.36, .20, -.10), (.34, -.08, .27)):
+        path = [(x, 1.19, -.12), (x, 1.19, .19), (x + dx, .93, .26), (x + dx, stop, .34)]
+        kit.sweep(round_bar(.055, n=7), path, .15, chamfer=0, finish="hose")
+        kit.lathe([(0, -.045), (.105, -.045), (.105, .13), (0, .13)],
+                  8, r=0, finish="brass", at=(x, 1.19, 0))
+        with kit.placed(matrix=shapes.along(path[-1], np.multiply(path[-1], 2) - path[-2])):
+            kit.lathe([(0, -.14), (.094, -.14), (.115, -.04), (.115, .09), (0, .09)],
+                      8, r=0, finish="frost")
+            plugs.append(kit.lathe([(0, .07), (.12, .07), (.10, .19), (0, .23)], 8, r=0, finish="resin"))
+    return plugs
 
 
 def _stripped_rail_resin(kit):
@@ -458,7 +440,8 @@ def north_rack(kit, origin, tiers, deep_tiers, rng, stripped=False, taped_bay=No
         ]
         for i in range(RACK_BAYS + 1):
             lx = bay_x(i - 0.5) - 17.50
-            bar(kit, tee, (lx, 1.18, 0), (lx, end_y, 0), "dark", cut=2.8)
+            start = -1.30 if stripped and i == 6 else 1.18
+            bar(kit, tee, (lx, start, 0), (lx, end_y, 0), "dark", cut=4.8)
 
         # 2. Continuous horizontal folded tier shelf ledges across all 9 bays.
         # Bright enamel upper shelf lip + petrol underside structural apron so empty bays read as shelves!
@@ -473,30 +456,24 @@ def north_rack(kit, origin, tiers, deep_tiers, rng, stripped=False, taped_bay=No
             bar(kit, ledge_top, (-half, y, 0), (half, y, 0), "enamel", cut=1.8)
 
         # 3. Clamp housings and jaws (closed petrol on occupied pods, wide-open bare steel on stripped berths).
-        clamp_tiers = min(tiers, 3)
+        clamp_tiers = min(tiers, 2)
         for t in range(clamp_tiers):
             for band in BANDS:
                 y = -t * TIER_STEP + band
                 for i in range(RACK_BAYS + 1):
                     lx = bay_x(i - 0.5) - 17.50
-                    bar(kit, box(0.14, 0.22), (lx, y, RAIL - 0.02), (lx, y, RAIL + 0.13), "petrol", (0, 1, 0))
+                    if stripped and i == 6:
+                        continue
+                    bar(kit, box(.14, .22), (lx, y, RAIL - .02), (lx, y, RAIL + .13), "petrol", (0, 1, 0))
                     for side, bay in ((-1, i - 1), (1, i)):
-                        if 0 <= bay < RACK_BAYS:
-                            is_open = (t, bay) in empty
-                            jaw_h = 0.145 if is_open else 0.115
-                            shape = [(px, -pz) for px, pz in _jaw_outline(is_open, side)]
-                            kit.sweep(
-                                outline(shape, 0), [(0, 0, 0), (0, 0, jaw_h)], chamfer=0, up=(0, 1, 0),
-                                finish="steel" if is_open else "petrol", wear=0.9 if is_open else 0,
-                                at=(lx, y - jaw_h / 2, 0), turn=LIE,
-                            )
+                        if 0 <= bay < RACK_BAYS and (t, bay) not in empty:
+                            kit.sweep(outline(_closed_jaw(side), 0), [(0, 0, 0), (0, 0, .115)],
+                                      chamfer=0, up=(0, 1, 0), finish="petrol", wear=0,
+                                      at=(lx, y - .0575, 0), turn=LIE)
 
-        # 4. Stripped dark spare rack interior detail (Tiers 0..2, Bays 5 & 6) + Bay 5 rail resin trail.
         if stripped:
-            for t in range(min(tiers, 3)):
-                ty = -t * TIER_STEP
-                for bay in STRIPPED_BAYS:
-                    resin_pieces += _stripped_berth_detail(kit, bay_x(bay) - 17.50, ty, rng)
+            with kit.placed(at=(bay_x(5.5) - 17.50, 0, 0)):
+                resin_pieces += _spare(kit)
             resin_pieces += _stripped_rail_resin(kit)
 
         # 5. Tier coolant manifolds & occupied pod umbilical hoses.
@@ -511,18 +488,6 @@ def north_rack(kit, origin, tiers, deep_tiers, rng, stripped=False, taped_bay=No
                         lx = bay_x(bay) - 17.50
                         way = [(lx + 0.24, my, mz), (lx + 0.22, foot - 1.36, 0.34), (lx + 0.16, foot - 1.12, 0.14)]
                         kit.add(shapes._tube(shapes.curve(way, per=2)[0], [0.032] * 5, 6), finish="hose", wear=0)
-
-        # 6. Standoff anchor struts tying the leaning rails back into the vertical shaft wall.
-        wall_y = (BRIDGE_S if origin[1] < -20 else NORTH_CHASM_N) - WALL_INSET + 0.10
-        m = np.array(kit.matrix)
-        for t in range(1, tiers):
-            ly = -t * TIER_STEP - 1.35
-            for i in (0, 3, 6, 9):
-                lx = bay_x(i - 0.5) - 17.50
-                p_rail = (m @ [lx, ly, WALL_BACK + 0.04, 1.0])[:3]
-                if wall_y > p_rail[1] + 0.08:
-                    # Place in world space by computing local delta back to the shaft wall.
-                    pass
 
         # 7. Instanced sleeper pods (Tiers 0..tiers-1).
         for t in range(tiers):
@@ -604,7 +569,7 @@ def side_rack(kit, side, y_centre, bays, pitch, tiers, deep_tiers, rng):
                         bar(kit, box(0.13, 0.20), (lx, band, RAIL - 0.02), (lx, band, RAIL + 0.12), "petrol", (0, 1, 0))
                         for js, b_idx in ((-1, i - 1), (1, i)):
                             if 0 <= b_idx < bays:
-                                shape = [(px, -pz) for px, pz in _jaw_outline(False, js)]
+                                shape = _closed_jaw(js)
                                 kit.sweep(outline(shape, 0), [(0, 0, 0), (0, 0, 0.11)], chamfer=0, up=(0, 1, 0),
                                           finish="petrol", wear=0, at=(lx, band - 0.055, 0), turn=LIE)
             # Pod instances (t=0 near pod, t>=1 lean far pod).
@@ -685,7 +650,7 @@ def _stanchion(kit, x, y, yaw=0.0):
 
 def _terminal_post(kit, x, y):
     """Neat vertical terminal return post base collar where a rail ends cleanly beside cover."""
-    kit.lathe([(0, 0), (0.068, 0), (0.068, 0.038), (0, 0.038)], sides=10, finish="dark",
+    kit.lathe([(0, 0), (0.068, 0), (0.068, 0.038), (0, 0.038)], sides=8, r=0, finish="dark",
               at=(x, y, KERB_TOP - 0.012))
 
 
