@@ -13,8 +13,6 @@ type Scheme = {
   runs:string[]; dial?:[number,number,number];
 };
 const plans:Partial<Record<StoryTemplateId,Scheme>>={
-  'containment-annulus':{legend:'RING',at:[245,447],ink:'#b2a1e5',lamp:'#c4a0ff',
-    runs:['M73 557H404L501 460V345L617 249H1018L1132 363V674L1021 785H614L404 575V557','M1132 557H1404'],dial:[800,520,309]},
   'manual-control-chamber':{legend:'MANUAL',at:[330,465],ink:'#e7b181',lamp:'#ffb36b',
     runs:['M70 512H495L607 624H779L891 512H1240','M640 623V855'],dial:[640,462,232]},
   'overload-floor':{legend:'CORE',at:[382,457],ink:'#f9a04f',lamp:'#ff842e',
@@ -227,9 +225,9 @@ export function paintDeckIdentity(c:Pen,t:RoomTemplate){
   }
   castLight(c,t.spawn.x-50,t.spawn.y,148,91,lamp,.37);
   castLight(c,t.exit.x+24,t.exit.y,135,90,lamp,.32);
-  if(dial&&(t.id==='overload-floor'||t.id==='containment-annulus')){
+  if(dial&&t.id==='overload-floor'){
     const [x,y]=dial;
-    const radius=t.id==='overload-floor'?173:232;
+    const radius=173;
     for(let i=0;i<8;i++){
       const a=i*Math.PI/4;
       castLight(c,x+Math.cos(a)*radius,y+Math.sin(a)*radius,109,66,lamp,.34,a);

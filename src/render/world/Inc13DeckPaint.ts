@@ -76,7 +76,7 @@ export function paintIncidentDeck(root:T.Group,name:string,bounds:[number,number
   const roomDressing=/^room4[01]-/.test(name);
   const flatDeck=roomDressing||name==='frame16-deck-wear';
   const normalMap=flatDeck?undefined:relief(canvas);
-  const layered=roomDressing||name==='inc13-cryo-fluid'||name==='inc13-containment-annulus-deck';
+  const layered=roomDressing||name==='inc13-cryo-fluid';
   // The named-space slabs already use -2. Keep flush service inlays above
   // those slabs at grazing angles while raised machine feet still occlude them.
   const bias=layered||name==='frame16-deck-wear'?-5:-1;

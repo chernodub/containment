@@ -19,10 +19,6 @@ type KitPractical = Readonly<{
 const cyan = 0x85afa7;
 const amber = 0xb49c75;
 const kitPracticals: Readonly<Partial<Record<string, readonly KitPractical[]>>> = {
-  'containment-annulus': [
-    {asset:'segmented-containment-collar',x:750,y:57,z:675,length:44,color:cyan,reach:3.4,gain:.28},
-    {asset:'segmented-containment-collar',x:850,y:57,z:675,length:44,color:cyan,reach:3.4,gain:.28},
-  ],
   'overload-floor': [
     {asset:'reactor-crown',x:738,y:97,z:576,length:16,yaw:Math.PI/3,color:amber,reach:4.4,gain:.37},
   ],

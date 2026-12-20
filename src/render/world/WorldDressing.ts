@@ -20,7 +20,6 @@ import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
 const UNIT=32;
 const ROOM_IDEAS:Readonly<Record<string,string>>={
- 'containment-annulus':'shielding-test-points',
  'manual-control-chamber':'single-manual-console','overload-floor':'terminal-alarm-sequence',
  'reactor-vault':'queen-nest-foundation',
 };

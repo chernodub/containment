@@ -28,7 +28,6 @@ const profiles:Record<ShipEnvironment,Profile> = {
   reactor:{pitch:7.4,height:1.38,spine:.27,width:.44,idea:'segmented heat deck / massive thermal buttresses'},
 };
 const narratives:Record<string,string> = {
-  'containment-annulus':'unarmed-mechanical-authorization-seals',
   'manual-control-chamber':'last-manual-key-cover-and-disconnected-service-tools',
   'overload-floor':'burnt-terminal-sequence-and-spent-service-cable',
   'reactor-vault':'crushed-machine-remnants-in-queen-foundation',

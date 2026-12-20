@@ -12,13 +12,12 @@ import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 import {applyInteriorCutaway,registerOriginalInteriorCutaways,type InteriorCutaway} from './OriginalInteriorCutaways';
 import {applyFlushFinish,type SurfacePolygonOffsetTier} from './surfaceDepthLayers';
 
-export type OriginalKitPack = 'p11-room41-containment-annulus' | 'p11-room41-overload-floor' | 'p11-room41-transmission-chamber' | 'p11-room41-crew-checkpoint' | 'p11-room41-breached-loading-bay' | 'p11-room40-manual' | 'clinical' | 'security' | 'industrial' | 'structure' | 'p11-infested' | 'p11-reactor' | 'p11-control' | 'p11-clinical-security' | 'p11-cargo' | 'p11-service' | 'p11-maintenance' | 'p11-brood' | 'p11-inc13-manual';
+export type OriginalKitPack = 'p11-room41-overload-floor' | 'p11-room41-transmission-chamber' | 'p11-room41-crew-checkpoint' | 'p11-room41-breached-loading-bay' | 'p11-room40-manual' | 'clinical' | 'security' | 'industrial' | 'structure' | 'p11-infested' | 'p11-reactor' | 'p11-control' | 'p11-clinical-security' | 'p11-cargo' | 'p11-service' | 'p11-maintenance' | 'p11-brood' | 'p11-inc13-manual';
 
 const base = import.meta.env.BASE_URL + 'assets/e9-ship-kit/';
 const URLs: Record<OriginalKitPack, string> = {
   'p11-room41-crew-checkpoint': import.meta.env.BASE_URL + 'assets/rooms41/crew-checkpoint.glb',
   'p11-room41-breached-loading-bay': import.meta.env.BASE_URL + 'assets/rooms41/breached-loading-bay.glb',
-  'p11-room41-containment-annulus': import.meta.env.BASE_URL + 'assets/rooms41/containment-annulus.glb',
   'p11-room41-overload-floor': import.meta.env.BASE_URL + 'assets/rooms41/overload-floor.glb',
   'p11-room41-transmission-chamber': import.meta.env.BASE_URL + 'assets/rooms41/transmission-chamber.glb',
   'p11-room40-manual': import.meta.env.BASE_URL + 'assets/rooms40/manual-control-chamber.glb',

@@ -6,10 +6,6 @@ import type {InteriorDeckPaint} from './InteriorDeckPaint';
 
 /** Direction for retained machinery; this module does not activate any room. */
 export const ACT2_INTERIOR_PROFILES: Record<string, InteriorProfile> = {
-  'containment-annulus': {
-    kind: 'annulus', deck: 0xa6bcc3, zone: 0x809eaa, trim: 0xb6a9c6, key: 0xc1a7e2,
-    landmark: 'Intact containment core surrounded by its inspection ring',
-  },
   'manual-control-chamber': {
     kind: 'manual-control', deck: 0x8f836a, zone: 0xaa9b7a, trim: 0xa2b6bd, key: 0xd6b268,
     landmark: 'Guarded authorization console beneath the observation aperture',
@@ -42,21 +38,7 @@ export function buildAct2InteriorInlay(
     }
   };
 
-  if (id === 'containment-annulus') {
-    // Four broad status sectors reference the intact ring without drawing a
-    // bright combat radius. The centre is left quiet below the marine.
-    for (let sector = 0; sector < 4; sector++) {
-      const start = sector * Math.PI / 2 + .11, end = (sector + 1) * Math.PI / 2 - .11;
-      const ring: Point[] = [];
-      for (let i = 0; i <= 7; i++) { const angle = start + (end - start) * i / 7; ring.push(at(125 * Math.cos(angle), 125 * Math.sin(angle))); }
-      for (let i = 7; i >= 0; i--) { const angle = start + (end - start) * i / 7; ring.push(at(107 * Math.cos(angle), 107 * Math.sin(angle))); }
-      chart.polygon(ring, sector % 2 ? recess : base.clone().multiplyScalar(.91));
-      const angle = (start + end) / 2;
-      chart.strip(at(94 * Math.cos(angle), 94 * Math.sin(angle)), at(77 * Math.cos(angle), 77 * Math.sin(angle)), 5, faint);
-    }
-    line([[-28, -22], [-28, 22], [28, 22]], 3, ink);
-    line([[28, 7], [28, -22], [-13, -22]], 3, ink);
-  } else if (id === 'manual-control-chamber') {
+  if (id === 'manual-control-chamber') {
     // Two opposed physical keyways must meet one authorization socket.
     for (const sign of [-1, 1]) {
       const y = sign * 57, x = sign * -112;
