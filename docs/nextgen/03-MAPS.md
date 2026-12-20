@@ -68,7 +68,7 @@ Three motifs run through the ship. Use them sparingly and keep each one consiste
 **Circulation.**
 
 - At least two loops, so you can always keep moving. Only map 10 may be planned as a holdout, with one central stage. Maps 12, 16 and 20 also contain hold fights, which take place around the exit, so give their exits real fighting space.
-- Main routes at least 200 units wide, side routes at least 140. The marine's radius is 28 and the Warden needs far more: use `shipPlanChecks.ts`.
+- Main routes at least 200 units wide, side routes at least 140. The [marine](../../src/DepthGame.ts) has a collision radius of 16 units. Check the larger bodies separately. [`shipNavigationErrors`](../../src/game/roguelike/shipPlanChecks.ts) routes enemies from hatch landings toward sampled marine positions, including runs at Warden and Matron radii.
 - No dead end without a reason to enter it, and no pocket where enemies get stuck.
 - Keep one open area with a clear radius of at least 144 around `arena`.
 
@@ -146,7 +146,7 @@ Per map, and nothing else:
 - Pits stop feet and bodies fall in. Shots and grenades cross them.
 - A registry lists rebuilt maps. The renderer asks it first. For a rebuilt map the shared dressing systems are skipped completely. They keep running for the maps not yet rebuilt and for Infinite.
 - No `if (id === 'my-map')` in shared code. If a map needs something new, add a general option to the map contract.
-- The plan is the only source of collision. Every solid you can see blocks, and every blocker can be seen.
+- The plan controls movement and shots. Every solid you can see blocks, and every blocker can be seen. Falling bodies also need physical support in the [packed model](../../tools/assets/maps/README.md#checking-the-packed-room).
 - In the same pull request, delete the code and assets that only the old version of this map used. The codebase should shrink as the work goes on.
 - Encounters, lessons and openings contain map coordinates. Before moving anything, search `src`, `scripts` and `tools` for the map ID and update each consumer. The lead may correct a combat hint that describes furniture that is no longer there.
 - Old saves must still load. Keep exports deterministic.
