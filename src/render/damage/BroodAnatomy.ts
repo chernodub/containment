@@ -152,6 +152,22 @@ function islandOf(source: T.BufferGeometry, layout: Layout, part: number) {
   return island;
 }
 
+// Match Three's indexed, area-weighted normals on the posed Float32
+// positions, before centering. Each piece owns a fresh packed buffer.
+function accumulateNormals(positions: Float32Array, indices: Island['indices']) {
+  const normals = new Float32Array(positions.length);
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = 3 * indices[i], b = 3 * indices[i+1], c = 3 * indices[i+2];
+    const ax = positions[a] - positions[b], ay = positions[a+1] - positions[b+1], az = positions[a+2] - positions[b+2];
+    const cx = positions[c] - positions[b], cy = positions[c+1] - positions[b+1], cz = positions[c+2] - positions[b+2];
+    const x = cy*az - cz*ay, y = cz*ax - cx*az, z = cx*ay - cy*ax;
+    normals[a] += x; normals[a+1] += y; normals[a+2] += z;
+    normals[b] += x; normals[b+1] += y; normals[b+2] += z;
+    normals[c] += x; normals[c+1] += y; normals[c+2] += z;
+  }
+  return normals;
+}
+
 /** Bake only the loose island, in its actual pose at contact. Neither a
  * pooled actor nor its bone texture is retained by the rigid piece. */
 export function liftPart(mesh: T.SkinnedMesh, part: number, socket?: T.Vector4) {
@@ -163,11 +179,20 @@ export function liftPart(mesh: T.SkinnedMesh, part: number, socket?: T.Vector4) 
   const torn = new Float32Array(positions.length);
   const bind = source.getAttribute('position'), p = new T.Vector3();
   const shoulder = socket && mesh.name.startsWith('k11-brute-');
+  // A piece spans just a few joints. Resolve their matrices once from
+  // the live pose, even for a kill between two skin texture uploads.
+  const joints = source.getAttribute('skinIndex'), weights = source.getAttribute('skinWeight');
+  const packedWeights = mesh.applyBoneTransform === T.SkinnedMesh.prototype.applyBoneTransform &&
+    mesh.getVertexPosition === T.SkinnedMesh.prototype.getVertexPosition && !mesh.morphTargetInfluences?.length &&
+    joints?.itemSize === 4 && weights?.itemSize === 4 && weights instanceof T.BufferAttribute &&
+    weights.normalized && weights.array instanceof Uint16Array ? weights.array : undefined;
+  const palette: T.Matrix4[] = [], point = new T.Vector4(), posed = new T.Vector4();
+  const {bones, boneInverses} = mesh.skeleton;
   if (!socket) torn.fill(2);
   for (let i = 0; i < vertices.length; i++) {
     const v = vertices[i];
+    if (socket || packedWeights) p.fromBufferAttribute(bind, v);
     if (socket) {
-      p.fromBufferAttribute(bind, v);
       const x = (p.x-socket.x)/socket.w, y = (p.y-socket.y)/socket.w, z = (p.z-socket.z)/socket.w;
       torn[3*i] = x; torn[3*i+1] = y; torn[3*i+2] = z;
       if (shoulder) {
@@ -178,6 +203,20 @@ export function liftPart(mesh: T.SkinnedMesh, part: number, socket?: T.Vector4) 
         p.y += Math.sign(socket.y)*tissue*(.82*Math.max(0, 2.12-Math.abs(p.y)) + ridge);
         p.z -= tissue*(.32 + ridge);
       }
+    }
+    if (packedWeights) {
+      point.set(p.x,p.y,p.z,1).applyMatrix4(mesh.bindMatrix);
+      p.set(0,0,0);
+      for (let lane = 0; lane < 4; lane++) {
+        const weight = packedWeights[4*v+lane];
+        if (!weight) continue;
+        const joint = joints.getComponent(v, lane);
+        const offset = palette[joint] ??= new T.Matrix4().multiplyMatrices(bones[joint].matrixWorld, boneInverses[joint]);
+        posed.copy(point).applyMatrix4(offset);
+        p.addScaledVector(posed, weight / 65535);
+      }
+      p.applyMatrix4(mesh.bindMatrixInverse);
+    } else if (socket) {
       mesh.applyBoneTransform(v, p);
     } else mesh.getVertexPosition(v, p);
     p.applyMatrix4(mesh.matrixWorld).toArray(positions, 3*i);
@@ -189,9 +228,17 @@ export function liftPart(mesh: T.SkinnedMesh, part: number, socket?: T.Vector4) 
   geometry.setAttribute('position', new T.BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new T.BufferAttribute(uv, 2));
   geometry.setAttribute('torn', new T.BufferAttribute(torn, 3));
-  geometry.computeVertexNormals();
-  geometry.computeBoundingBox();
-  const center = geometry.boundingBox!.getCenter(new T.Vector3());
-  geometry.translate(-center.x, -center.y, -center.z);
+  const normals = accumulateNormals(positions, indices);
+  geometry.setAttribute('normal', new T.BufferAttribute(normals, 3));
+  const bounds = new T.Box3().setFromArray(positions);
+  const center = bounds.getCenter(new T.Vector3());
+  // A translation leaves the normals unchanged. Normalize just once.
+  for (let i = 0; i < positions.length; i += 3) {
+    positions[i] -= center.x;
+    positions[i+1] -= center.y;
+    positions[i+2] -= center.z;
+    p.fromArray(normals, i).normalize().toArray(normals, i);
+  }
+  geometry.boundingBox = bounds.setFromArray(positions);
   return {geometry, center};
 }
