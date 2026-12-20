@@ -8,7 +8,7 @@ Author pack page and author-uploaded OpenGameArt entry both explicitly identify 
 
 Conversion: Author static glTF/GLB geometry, world transforms baked, origin centered at footprint/base, source palette sampled into body/dark/trim/accent/cloth roles, textures/UVs removed, weld/dedup/prune; Quaternius only: meshoptimizer simplify target25%, relative error<=1%; no decoder extension.
 
-Shipped file: kit.glb, 960656 bytes, SHA-256 `5d22c38307cb32495a19fc4df5ac07b1725c81d3ff7a561e3cd344816d4492f7`.
+Shipped file: kit.glb, 931156 bytes, SHA-256 `17ed9a3a7ea97e6cb98dedf43ddd420e4d214fe1271a0290263bbaf29727b1df`.
 
 ## Selected original models
 
@@ -28,7 +28,6 @@ Shipped file: kit.glb, 960656 bytes, SHA-256 `5d22c38307cb32495a19fc4df5ac07b172
 - Prop_HealthPack_Tube.gltf — 7d8c3210629244410a4fba5c7debaa9d5ae355b87ef71cead3f57d1a989ec2c2
 - Prop_Mug.gltf — 81c6aca3656b84a338db681729f3a7e2abff11ceca19bed1fbe2739aaa8a5107
 - Prop_SatelliteDish.gltf — 2d311ee9fa42ebc541036d934de2ceb989364c1e724de14a4b21b2e901a51b21
-- Prop_Shelves_ThinShort.gltf — e90fd40a9e04afd53616615cd24c2da844301edccf5e8cb92f726bbca19b29ee
 - Prop_Shelves_ThinTall.gltf — 6fffd2c3a37d736298b3f693c601e422ac2b2f8a62b7b50c2a747d010dd92675
 - Prop_Shelves_WideShort.gltf — 96f68e5e43fc23f8f781d7d1eb9f96afa82b2988f04dd005e4f963ed2d21e242
 - Prop_Shelves_WideTall.gltf — 5ae989d2547cb9331bf13fe078938c254645f85b5213105c91989577fc5011d9

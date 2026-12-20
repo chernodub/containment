@@ -21,7 +21,6 @@ const rooms=[
  ['crew-checkpoint','Crew Checkpoint','checkpoint-scanner-gate'],
  ['transmission-chamber','Transmission Chamber','uplink-tracking-dish'],
  ['coolant-plant','Coolant Plant','frost-manifold-turbines'],
- ['service-shaft-landing','Service Shaft Landing','lift-winch-machinery'],
  ['infested-workshop','Infested Workshop','engulfed-milling-machine'],
  ['swarm-junction','Swarm Junction','ruptured-brood-plenum'],
  ['shielding-gate','Shielding Gate','shield-field-emitter'],
@@ -31,7 +30,6 @@ const rooms=[
 ];
 const incidentBoards={
  'crew-checkpoint':['checkpoint-failed-barrier'],
- 'service-shaft-landing':['abandoned-winch-repair'],
  'shielding-gate':['failed-shield-leaves'],
  'containment-annulus':['strained-containment-diaphragm'],
  'infested-workshop':['consuming-workstation-mantle'],
