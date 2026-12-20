@@ -7,7 +7,7 @@ import type {OriginalKitInstance} from './OriginalShipKitAssets';
 // Legacy incident origins use a rigid offset in native ship units.
 const shifts:Record<string,readonly [number,number]>={
   'service-shaft-landing':[40,0],
-  'coolant-plant':[-72,186], 'infested-workshop':[74,-26],
+  'infested-workshop':[74,-26],
   'manual-control-chamber':[0,89.6], 'swarm-junction':[0,409], 'shielding-gate':[-18,-120], 'overload-floor':[88,-96],
 };
 
@@ -17,7 +17,6 @@ export function incidentTransform(room:string):T.Matrix4 {
 }
 
 export function alignIncidentInstance(room:string,p:OriginalKitInstance):void {
-  if(p.asset==='frozen-pump-jacket')return;
   if(p.pack.startsWith('p11-inc13')||p.purpose.startsWith('DRESS13 /')){
     p.matrix.premultiply(incidentTransform(room));
     if(p.pack.startsWith('p11-inc13'))p.cutaway=true;

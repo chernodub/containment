@@ -6,10 +6,6 @@ import type {InteriorDeckPaint} from './InteriorDeckPaint';
 
 /** Direction for retained machinery; this module does not activate any room. */
 export const ACT2_INTERIOR_PROFILES: Record<string, InteriorProfile> = {
-  'coolant-plant': {
-    kind: 'coolant', deck: 0x9baf9d, zone: 0x748f7c, trim: 0x9ebfc2, key: 0x73cfbd,
-    landmark: 'Paired horizontal pump banks with continuous valve headers',
-  },
   'service-shaft-landing': {
     kind: 'shaft', deck: 0x5b5747, zone: 0x77705c, trim: 0xb8cbd0, key: 0xd8bd74,
     landmark: 'Open service shaft, docking balconies and local lift console',
@@ -64,18 +60,7 @@ export function buildAct2InteriorInlay(
     }
   };
 
-  if (id === 'coolant-plant') {
-    // A pump inspection loop returns through a broad inset drain mouth.
-    line([[-210, -66], [-116, -66], [-116, -96], [116, -96], [116, -66], [210, -66]], 11, recess);
-    line([[-210, 66], [-116, 66], [-116, 96], [116, 96], [116, 66], [210, 66]], 11, recess);
-    for (const x of [-116, 116]) {
-      arc(x, 0, 39, Math.PI * .65, Math.PI * 2.35, 5, ink);
-      line([[x - 14, -11], [x + 14, 0], [x - 14, 11]], 4, faint);
-    }
-    plate(-40, -32, 80, 64);
-    line([[-32, -22], [32, -22], [32, 22], [-32, 22], [-32, -22]], 3, faint);
-    for (const x of [-20, 0, 20]) line([[x - 5, -14], [x + 5, 14]], 5, ink);
-  } else if (id === 'service-shaft-landing') {
+  if (id === 'service-shaft-landing') {
     // Three broad, dogleg anti-slip treads identify the lift transfer apron.
     // Their interrupted middle leaves the marine on a calm material field.
     for (const y of [-86, -22, 42]) {

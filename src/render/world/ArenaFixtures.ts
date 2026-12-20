@@ -4,9 +4,9 @@ import {IncidentPieces} from './Inc13StoryIncidents';
 import {arenaKeySource,fixtureMount} from '../lighting/ArenaKey';
 import {applyInteriorCutaway,registerInteriorPartCutaways} from './OriginalInteriorCutaways';
 
-type Mount='surgery'|'berth'|'pendant'|'skylight'|'channel'|'searchlight'|'jib'|'rack'|'scope'|'signal'|'pipe'|'hoist'|'welder'|'vent'|'shield'|'iris'|'desk'|'port';
+type Mount='surgery'|'berth'|'pendant'|'skylight'|'channel'|'searchlight'|'jib'|'rack'|'scope'|'signal'|'hoist'|'welder'|'vent'|'shield'|'iris'|'desk'|'port';
 const mounts:Record<string,Mount>={
- 'coolant-plant':'pipe','service-shaft-landing':'hoist','infested-workshop':'welder','swarm-junction':'vent',
+ 'service-shaft-landing':'hoist','infested-workshop':'welder','swarm-junction':'vent',
  'shielding-gate':'shield','containment-annulus':'iris','manual-control-chamber':'desk','overload-floor':'port',
 };
 
@@ -34,7 +34,7 @@ export function addArenaFixture(root:Group,room:RoomTemplate,arena:Point,radius:
   for(let i=0;i<count;i++)p.rod(at(i/count),at((i+1)/count),width,color);
  };
  const steel=0x475354,edge=0x697575,iron=0x30393b,copper=0x886952,cold=0xa3c4c5,amber=0xd4a567;
- const side=['surgery','pendant','rack','scope','pipe','welder','shield','desk'].includes(mount)?-1:1;
+ const side=['surgery','pendant','rack','scope','welder','shield','desk'].includes(mount)?-1:1;
  const x=side*Math.min(radius*.32,42);
  const trussed=mount==='jib'||mount==='shield';
  const hung=mount==='pendant'||mount==='hoist'||mount==='welder'||mount==='berth';
@@ -121,16 +121,12 @@ export function addArenaFixture(root:Group,room:RoomTemplate,arena:Point,radius:
    }
    break;
   }
-  case 'pipe':case 'berth':{
-   const r=mount==='pipe'?9:5;
+  case 'berth':{
+   const r=5;
    p.rod([0,65,-13],[0,53,1],r,steel);
    p.rod([-32,53,1],[32,53,1],r,edge);
    for(const dx of [-27,0,27]){
-    if(mount==='pipe'){
-     cone(dx,51,6,8,8,19,0x567774);p.box(dx,50,13,11,12,5,0x92b9ab);
-    }else{
-     p.rod([dx,54,1],[dx,43,10],2.5,copper);cone(dx,42,10,6,9,9,0x736b59);lens(dx,42,15,5,amber);
-    }
+    p.rod([dx,54,1],[dx,43,10],2.5,copper);cone(dx,42,10,6,9,9,0x736b59);lens(dx,42,15,5,amber);
    }
    break;
   }

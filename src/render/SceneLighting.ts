@@ -83,9 +83,9 @@ export class SceneLighting {
   if(this.publishActorKey){
    publishBakedRoomPracticals(world);
    arenaDeckResponse.value.set(
-     templateId==='coolant-plant'?.53:1,
+     1,
      templateId==='manual-control-chamber'?.52:1,
-     templateId==='coolant-plant'?.25:0,
+     0,
      0,
    );
   }

@@ -98,12 +98,6 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
   }),
   // Palest room: cold inspection pools on the portal; cage recesses remain moody yet legible.
   // Wet teal plant: warm copper loops stay as tint, the floor stops being a green wash.
-  'coolant-plant': profile({
-    landmark:{at:[329,305],color:0xb7eafa,radius:7,body:.52,spill:.016,keyColor:0xefffff,keyGain:.5,height:2.5},
-    floor:{lit:.48,unlit:.25,edge:.13}, perimeter:{inner:4.5,outer:10,value:.36},
-    wall:{value:.62,saturation:.72}, floorSaturation:.60, tint:0xcce3dc,
-    fixtures:.22, practicals:.64, ambient:.50, marineGlow:1, exit:.9,
-  }),
   // Already dark: cooling-aisle pools on the lanes, rack backs moody, panels crisp.
 });
 

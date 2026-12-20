@@ -1,8 +1,7 @@
 import {paintInteriorDeck} from './InteriorDeckPaint';
 import {paintDeckIdentity} from './DeckIdentity';
 import * as T from 'three';
-import {paintFightingDeck,paintDeckWetMask,clipFightingDeck} from './FightingDeck';
-import {coolantRunoff} from './LaneAftermath';
+import {paintFightingDeck,paintDeckWetMask} from './FightingDeck';
 import type { RoomTemplate } from '../../game/roguelike/types';
 import { SHIP_ARCHITECTURE_PLANS } from '../../game/roguelike/shipArchitectureLayouts';
 
@@ -72,11 +71,6 @@ export function buildDeckStory(t: RoomTemplate, atlas: T.Texture): { high: T.Can
   if(plan){
     context.save();context.scale(1024/(width*32),1024/(depth*32));
     context.translate(-minX*32,-minZ*32);paintDeckWetMask(context,plan.arena);
-    if(t.id==='coolant-plant'){
-      clipFightingDeck(context,t);context.translate(plan.arena.x,plan.arena.y);
-      context.globalCompositeOperation='destination-out';context.fillStyle='rgba(0,0,0,.78)';
-      context.fill(new Path2D(coolantRunoff));
-    }
     context.restore();
   }
   const make = (image:HTMLCanvasElement) => {
