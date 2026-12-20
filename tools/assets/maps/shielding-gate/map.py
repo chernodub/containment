@@ -33,8 +33,14 @@ FINISHES = {
     'edge': ('paint', 0x9997b4, 0xd1d2ee),
     'field': ('glow', 0xe6dbff),
     'shell': ('paint', 0x414460, 0x8889a8),
+    'watch-blue': ('paint', 0x305368, 0x7994a2),
+    'heart': ('paint', 0x40263f, 0x8e4a6b),
+    'rind': ('paint', 0x683957, 0xc38093),
+    'skin': ('paint', 0xa1516b, 0xdf948c),
+    'bone': ('paint', 0xd59e85, 0xffddaa),
+    'wax': ('paint', 0x8c9842, 0xd5d980),
     'apron': ('paint', 0x536069, 0x8b9b9f),
     'porcelain': ('paint', 0xc3cdd5, 0xf0f6ff),
 }
 
-PARTS = ['deck', 'slide', 'loader']
+PARTS = ['deck', 'slide', 'loader', 'lock', 'cover']
