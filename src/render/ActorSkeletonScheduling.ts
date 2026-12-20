@@ -1,6 +1,7 @@
 import {intactGeometry, retainedVertices} from './damage/BroodAnatomy';
 import * as T from 'three';
 import {isAnatomicalBone} from './motion/AnatomicalFrost';
+import {registerActorPose} from './ActorSkinning';
 
 const families:Readonly<Partial<Record<string,string>>>={
  marine:'marine',dretch:'crawler',basilisk:'stalker',marauder:'spitter',dragoon:'carrier',brute:'brute',tyrant:'brute',
@@ -319,11 +320,15 @@ export function scheduleActorSkeletons(root:T.Object3D,assetName?:string):void {
  for(const [skeleton,used]of palettes){
   if(!skeleton.boneTexture&&skeleton.computeBoneTexture===T.Skeleton.prototype.computeBoneTexture)
    skeleton.computeBoneTexture=computeActorBoneTexture;
+  // Only bind an array that stays in place if a shadow or effect pass
+  // first requests a texture. Three's default may replace it with a padded one.
+  const tracked=meshesBySkeleton.get(skeleton)??[];
+  if(skeleton.computeBoneTexture===computeActorBoneTexture)
+   for(const {mesh} of tracked)registerActorPose(mesh);
   if(family)skeleton.bones.forEach((bone,i)=>{if(isAnatomicalBone(bone.name,family))used.add(i);});
   const entry={bones:skeleton.bones.length,weighted:used.size};
   diagnostics.push(entry);
   if(used.size>=skeleton.bones.length||[...used].some(i=>i<0||i>=skeleton.bones.length))continue;
-  const tracked=meshesBySkeleton.get(skeleton)??[];
   let slots=[...used],seeded=false,bypassed=false;
   const offset=new T.Matrix4(),original=skeleton.update.bind(skeleton);
   skeleton.update=()=>{
