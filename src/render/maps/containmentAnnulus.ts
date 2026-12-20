@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type {MapBuilder} from './contract';
 import {block,clay,greybox} from './greybox';
+import {loadMapModel} from './model';
 import {hatchGlow} from './hatches';
 
 const U=32,X=576/U,Z=432/U;
@@ -9,7 +10,7 @@ const spineZ=400/U;
 export const containmentAnnulus:MapBuilder=plan=>{
  const root=greybox(plan);
  const ceramic=clay(0xd3cfea),shield=clay(0x69728d),steel=clay(0x38435b);
- const violet=clay(0xb69aff,.6),white=clay(0xe5dcff,1.35);
+ const violet=clay(0xb69aff,.6);
  plan.cover.forEach((r,i)=>{
   // The foot reaches the collider. Rake the back away from the boots of
   // someone skirting the north edge, where the camera sees the least.
@@ -34,46 +35,25 @@ export const containmentAnnulus:MapBuilder=plan=>{
  block(trim,steel,plan.hatches.map(h=>[h.x/U,-.05,h.y/U,1.6,.062,1.18]),'grates');
  trim.traverse(o=>{o.userData.ragdollCollision=false;});
 
- function mount(name:string,geometry:T.BufferGeometry,material:T.Material,y:number,z=spineZ){
-  const mesh=new T.Mesh(geometry,material);
-  mesh.name=name;mesh.position.set(X,y,z);
-  mesh.castShadow=mesh.receiveShadow=true;
-  root.add(mesh);
- }
- function drum(name:string,radius:number,bottom:number,top:number,material:T.Material){
-  mount(name,new T.CylinderGeometry(radius,radius,top-bottom,32),material,(bottom+top)/2);
- }
- mount('shaft-bottom',new T.CylinderGeometry(3.75,3.75,.55,32),steel,-14.075,Z);
- drum('foundation',1.64,-13.95,-6.85,steel);
- drum('socket',.94,-7,-6,shield);
- drum('live-spine',.53,-6.2,-.45,white);
-
- // The bore stays on the spine axis while the two outer rims lean opposite ways.
- for(const side of [-1,1]){
-  const ring=new T.Shape();
-  ring.absarc(.34*side,0,1.18,0,2*Math.PI,false);
-  const bore=new T.Path();
-  bore.absarc(0,0,.49,0,2*Math.PI,true);
-  ring.holes.push(bore);
-  mount('conductor',new T.ExtrudeGeometry(ring,{depth:.44,bevelEnabled:false,curveSegments:16})
-   .rotateX(-Math.PI/2),ceramic,(side<0?-1.32:-2.92)-.22);
- }
-
- // Angles run east through north. Leave the camera-facing quadrant open.
- for(const angle of [0,Math.PI/2,Math.PI]){
-  const arc=new T.Shape(),a=angle-.69,b=angle+.69;
-  arc.absarc(0,0,3.56,a,b,false);
-  arc.absarc(0,0,2.56,b,a,true);
-  arc.closePath();
-  mount('shield-segment',new T.ExtrudeGeometry(arc,{depth:8,bevelEnabled:false,curveSegments:8})
-   .rotateX(-Math.PI/2),shield,-8.84,Z);
- }
-
+ const flux:T.MeshBasicMaterial[]=[];
+ const ready=loadMapModel(plan.id).then(model=>{
+  root.add(model);
+  model.traverse(o=>{
+   if(!(o instanceof T.Mesh)||o.material.name!=='glow')return;
+   o.userData.ragdollCollision=false;
+   const band=/^flux-(\d)$/.exec(o.name);
+   if(band){
+    const material=o.material.clone();
+    flux[Number(band[1])]=material;
+    o.material=material;
+   }
+  });
+ });
  const glow=hatchGlow(plan.hatches);
  glow.mesh.userData.ragdollCollision=false;
  root.add(glow.mesh);
  return {
-  root,state:'greybox',ready:Promise.resolve(),
+  root,state:'ready',ready,
   light:{
    ambient:{sky:0xe9efff,ground:0x9588a6,intensity:.83},
    key:{color:0xfff0d7,intensity:1.88,from:[-8,16,9]},
@@ -87,6 +67,10 @@ export const containmentAnnulus:MapBuilder=plan=>{
   ],
   update({time,dt,incoming,reducedMotion}){
    glow.update(time,dt,incoming,reducedMotion);
+   for(let i=0;i<flux.length;i++){
+    const wave=reducedMotion?0:Math.sin(time*1.05-i*1.38);
+    flux[i].color.setScalar(1.7+.47*wave);
+   }
    return false;
   },
   dispose(){
