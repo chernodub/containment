@@ -93,8 +93,68 @@ const gradeMapping = ShaderChunk.tonemapping_pars_fragment
       return (((((15.5 * x - 40.14) * x + 31.96) * x - 6.868) * x + 0.4298) * x + 0.1191) * x - 0.00232;
     }`);
 
-export const compositeFragment = /* glsl */ `
+// The volume and the live grade share these functions. Flame and ability
+// effects operate between them and need the original scene inputs.
+const grade = /* glsl */ `
 ${gradeMapping}
+uniform float saturation;
+uniform float contrast;
+uniform vec3 shadowTint;
+uniform vec3 highlightTint;
+vec3 saturateGrade(vec3 color, out float luminance) {
+  luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
+  return mix(vec3(luminance), color, saturation);
+}
+vec3 finishGrade(vec3 color, float luminance, bool environment) {
+  color = pow(max(color, vec3(0.0)), vec3(contrast));
+  // Anchor environment crevices without flattening actors.
+  if (environment) {
+    float envLuma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    color *= mix(0.84, 1.0, smoothstep(0.014, 0.15, envLuma));
+  }
+  color += (shadowTint - 0.5) * (1.0 - smoothstep(0.0, 0.35, luminance)) * 0.018;
+  color += (highlightTint - 0.5) * smoothstep(0.45, 1.0, luminance) * 0.012;
+  return color;
+}`;
+
+// Two cubes share a texture, one with the environment toe and one without.
+// Store square roots for smoother interpolation near black. The bias keeps
+// negative shadow tints intact until the final display clamp.
+export const GRADE_SIZE = 64;
+const volumeSpace = /* glsl */ `
+const float gradeSize = ${GRADE_SIZE}.0;
+const float gradeStops = 16.;
+const float gradeFloor = 1. / 128.;
+const float gradeBias = .01;`;
+
+export const gradeSliceFragment = /* glsl */ `
+${grade}
+${volumeSpace}
+uniform float layer;
+void main() {
+  vec3 grid = vec3(floor(gl_FragCoord.xy), mod(layer, gradeSize)) / (gradeSize - 1.);
+  vec3 color = gradeFloor * (exp2(grid * gradeStops) - 1.);
+  float luminance;
+  color = saturateGrade(AgXToneMapping(color), luminance);
+  color = finishGrade(color, luminance, layer < gradeSize);
+  gl_FragColor = vec4(sqrt(max(color + gradeBias, 0.)), 1.);
+}`;
+
+export const compositeFragment = /* glsl */ `
+${grade}
+#ifdef COMBAT_GRADE
+${volumeSpace}
+uniform highp sampler3D tGrade;
+vec3 lookupGrade(vec3 color, float actorClass) {
+  // Log spacing covers zero through 512 HDR. Sample at texel centers
+  // so even the endpoints never blend across the two blue ranges.
+  vec3 grid = min(log2(1. + color / gradeFloor) / gradeStops, 1.);
+  vec3 xyz = grid * (gradeSize - 1.) + .5;
+  xyz.z += step(2.5, actorClass) * gradeSize;
+  vec3 value = textureLod(tGrade, xyz / vec3(gradeSize, gradeSize, 2. * gradeSize), 0.).rgb;
+  return value * value - gradeBias;
+}
+#endif
 varying vec2 vUv;
 uniform sampler2D tScene;
 uniform sampler2D tAO;
@@ -111,14 +171,10 @@ uniform float focusDistance;
 uniform float menuPresentation;
 uniform float atmosphereEnabled;
 uniform float useAgX;
-uniform float saturation;
 uniform vec3 abilityPresentation;
 uniform vec3 flameGrade;
-uniform float contrast;
 uniform vec3 lift;
 uniform vec3 gain;
-uniform vec3 shadowTint;
-uniform vec3 highlightTint;
 uniform vec3 fogColor;
 uniform float fogDensity;
 uniform float fogHeight;
@@ -126,6 +182,38 @@ ${reconstruct}
 ${finiteOcclusionGLSL}
 ${finiteHdrGLSL}
 ${inkDeclarations}
+vec3 applyGrade(vec3 color, float actorClass, vec3 sharpColor, vec2 uv, float centerDepth) {
+  #ifdef COMBAT_GRADE
+  return lookupGrade(color, actorClass);
+  #else
+  color = useAgX > 0.5 ? AgXToneMapping(color) : ACESFilmicToneMapping(color);
+  float luminance;
+  color = saturateGrade(color, luminance);
+  // Restore combustion chroma lost in the filmic shoulder. Only colored flame
+  // texels in the live fan qualify; the white core and inked actors keep their grade.
+  if(flameGrade.z>0. && actorClass<2.5 && sharpColor.r>.23){
+    vec3 world=(cameraWorld*vec4(viewPosition(uv,centerDepth),1.)).xyz;
+    float local=1.-smoothstep(flameGrade.z*.85,flameGrade.z,distance(world.xz,flameGrade.xy));
+    float green=sharpColor.g/max(.001,sharpColor.r);
+    float fire=local*smoothstep(.035,.09,green)*(1.-smoothstep(.84,.98,green))
+      *(1.-smoothstep(.06,.19,sharpColor.b/sharpColor.r));
+    color*=mix(vec3(1.),vec3(1.42,.92,.09),fire);
+  }
+  // Preserve hot hostile red/orange hues while cooling the time-dilated world.
+  vec3 abilityGain = vec3(1.0+abilityPresentation.y*.065,1.0,1.0-abilityPresentation.y*.045);
+  if (abilityPresentation.z != 0.0) {
+    float hostileHue = smoothstep(.08,.23,color.r-max(color.g,color.b));
+    float coolState = abilityPresentation.z * (1.0-hostileHue);
+    color = mix(color,vec3(luminance)*vec3(.88,.97,1.08),coolState*.32);
+    color *= abilityGain;
+    float abilityEdge = smoothstep(.28,.74,length((vUv-.5)*vec2(1.,.85)));
+    color += vec3(.035,.008,.07)*coolState*abilityEdge;
+  } else {
+    color *= abilityGain;
+  }
+  return finishGrade(color, luminance, actorClass < 2.5);
+  #endif
+}
 float noise(vec2 p) {
   return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
 }
@@ -195,42 +283,7 @@ ${inkComposite}
     color*=1.0-menuPresentation*(1.0-smoothstep(.30,.59,vUv.x))*.78;
     color*=1.0+menuPresentation*smoothstep(.45,.60,vUv.x)*.65;
   }
-  color = useAgX > 0.5 ? AgXToneMapping(color) : ACESFilmicToneMapping(color);
-  float luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
-  color = mix(vec3(luminance), color, saturation);
-  // Restore combustion chroma lost in the filmic shoulder. Only colored flame
-  // texels in the live fan qualify; the white core and inked actors keep their grade.
-  if(flameGrade.z>0. && actorClass<2.5 && sharpColor.r>.23){
-    vec3 world=(cameraWorld*vec4(viewPosition(uv,centerDepth),1.)).xyz;
-    float local=1.-smoothstep(flameGrade.z*.85,flameGrade.z,distance(world.xz,flameGrade.xy));
-    float green=sharpColor.g/max(.001,sharpColor.r);
-    float fire=local*smoothstep(.035,.09,green)*(1.-smoothstep(.84,.98,green))
-      *(1.-smoothstep(.06,.19,sharpColor.b/sharpColor.r));
-    color*=mix(vec3(1.),vec3(1.42,.92,.09),fire);
-  }
-  // Preserve hot hostile red/orange hues while cooling the time-dilated world.
-  vec3 abilityGain = vec3(1.0+abilityPresentation.y*.065,1.0,1.0-abilityPresentation.y*.045);
-  if (abilityPresentation.z != 0.0) {
-    float hostileHue = smoothstep(.08,.23,color.r-max(color.g,color.b));
-    float coolState = abilityPresentation.z * (1.0-hostileHue);
-    color = mix(color,vec3(luminance)*vec3(.88,.97,1.08),coolState*.32);
-    color *= abilityGain;
-    float abilityEdge = smoothstep(.28,.74,length((vUv-.5)*vec2(1.,.85)));
-    color += vec3(.035,.008,.07)*coolState*abilityEdge;
-  } else {
-    color *= abilityGain;
-  }
-  // A toe-preserving contrast curve retains information in industrial shadows.
-  color = pow(max(color, vec3(0.0)), vec3(contrast));
-  // ART50 dark-shadow contrast: anchor environment crevices and dark corners cleanly
-  // without flattening actors or washing out lit material highlights.
-  if (actorClass < 2.5) {
-    float envLuma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    float shadowAnchor = mix(0.84, 1.0, smoothstep(0.014, 0.15, envLuma));
-    color *= shadowAnchor;
-  }
-  color += (shadowTint - 0.5) * (1.0 - smoothstep(0.0, 0.35, luminance)) * 0.018;
-  color += (highlightTint - 0.5) * smoothstep(0.45, 1.0, luminance) * 0.012;
+  color = applyGrade(color, actorClass, sharpColor, uv, centerDepth);
   if (lensEnabled > 0.5) {
     float vignette = smoothstep(0.26, 0.80, length((vUv - 0.5) * vec2(1.0, 0.85)));
     color *= 1.0 - vignette * mix(0.07, 0.11, menuPresentation);

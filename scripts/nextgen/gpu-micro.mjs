@@ -153,7 +153,7 @@ export function runGpuMicro(configuration = {}) {
       if (material === resources.gtao?.denoiseMaterial) return 'aoDenoise';
       if (material === resources.extract) return 'bloomExtract';
       if (material === resources.blur) return target === resources.bloomB ? 'bloomBlurHorizontal' : 'bloomBlurVertical';
-      if (material === resources.composite || material === resources.combatComposite) return 'composite';
+      if (material === resources.composite || material === resources.combatComposite || material === resources.grade?.composite) return 'composite';
       if (material === resources.antialias) return 'finalAA';
       return null;
     };

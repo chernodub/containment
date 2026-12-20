@@ -37,13 +37,14 @@ export function installPerf46Arm(arm){
   const ensure=r.post.ensureResources.bind(r.post),applied=new WeakSet();
   r.post.ensureResources=()=>{
    const resources=ensure();
-   for(const material of [resources.composite,resources.combatComposite]){
+   for(const material of [resources.composite,resources.combatComposite,resources.grade?.composite]){
     if(!material||applied.has(material))continue;
     applied.add(material);
     const shader=material.fragmentShader;
     material.fragmentShader=shader
      .replace('color = max((color + lift) * gain, 0.0);','')
-     .replace('color = mix(vec3(luminance), color, saturation);','')
+     .replace('#define COMBAT_GRADE','')
+     .replace('return mix(vec3(luminance), color, saturation);','return color;')
      .replace('color = pow(max(color, vec3(0.0)), vec3(contrast));','')
      .replace(/^  color \+= \((shadowTint|highlightTint)[^\n]*/gm,'');
     material.needsUpdate=true;

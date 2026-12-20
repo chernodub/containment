@@ -11,7 +11,7 @@ import {
   ACESFilmicToneMapping, AgXToneMapping, BufferGeometry, Camera, Color, DataTexture, DepthTexture,
   Float32BufferAttribute, HalfFloatType, LinearFilter, NearestFilter, Matrix4, Mesh, NoBlending, RGFormat,
   NoToneMapping, OrthographicCamera, Scene, ShaderMaterial, SRGBColorSpace, RGBFormat, RedFormat, UnsignedInt101111Type, UnsignedInt248Type, DepthStencilFormat, UnsignedByteType, UniformsUtils,
-  Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget,
+  Vector2, Vector3, Vector4, WebGL3DRenderTarget, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { setRenderDiagnostics, type GraphicsTier } from '../FrameBudget';
 import { GRAPHICS_PRESETS, type GraphicsOptions } from '../graphicsOptions';
@@ -19,7 +19,7 @@ import { DistortionField, distortionFragment } from './DistortionField';
 import { DepthGTAO } from './DepthGTAO';
 import { SoftParticleDepth } from './SoftParticleDepth';
 import {
-  bloomBlurFragment, bloomExtractFragment, compositeFragment, occlusionFragment, screenVertex,
+  bloomBlurFragment, bloomExtractFragment, compositeFragment, GRADE_SIZE, gradeSliceFragment, occlusionFragment, screenVertex,
 } from './shaders';
 import { DEFAULT_POST_MOOD, type PostMood } from './types';
 
@@ -182,6 +182,13 @@ type PostResources = {
   distort: ShaderMaterial;
   composite: ShaderMaterial;
   combatComposite?: ShaderMaterial;
+  grade?: {
+    target: WebGL3DRenderTarget;
+    slice: ShaderMaterial;
+    composite: ShaderMaterial;
+    key: string;
+    baked?: string;
+  };
   geometry: BufferGeometry;
   screenScene: Scene;
   triangle: Mesh<BufferGeometry, ShaderMaterial | ShaderMaterial[]>;
@@ -373,6 +380,8 @@ export class PostPipeline {
         ? [resources.occlusion, resources.gtao.depthMaterial, resources.gtao.material, resources.gtao.denoiseMaterial, resources.extract,
           resources.blur, resources.distort]
         : [];
+      const { grade } = resources;
+      if (grade && grade.baked !== grade.key) offscreen.push(grade.slice);
       const screen = [resources.antialias];
       if (resources.upscale) {
         offscreen.push(resources.upscale.filter);
@@ -381,11 +390,20 @@ export class PostPipeline {
       const grading = this.diagnosticFinalAA ? offscreen : screen;
       grading.push(resources.composite);
       if (resources.combatComposite) grading.push(resources.combatComposite);
+      if (grade) grading.push(grade.composite);
       if (offscreen.length) {
         this.renderer.setRenderTarget(resources.present);
         resources.triangle.material = offscreen;
         await compile(resources.screenScene, resources.screenCamera);
         if (this.disposed || this.resources !== resources) return;
+      }
+      if (grade && grade.baked !== grade.key) {
+        for (let layer = 0; layer < grade.target.depth; layer++) {
+          grade.slice.uniforms.layer.value = layer;
+          grade.slice.uniformsNeedUpdate = true;
+          this.draw(grade.slice, grade.target, layer);
+        }
+        grade.baked = grade.key;
       }
       this.renderer.setRenderTarget(null);
       resources.triangle.material = screen;
@@ -506,10 +524,20 @@ export class PostPipeline {
       u.atmosphereEnabled.value = this.tier==='high'&&this.options.atmosphere ? 1 : 0;
       u.useAgX.value = this.agx ? 1 : 0;
       const gradedTarget = this.diagnosticFinalAA ? r.present : output;
-      const { composite, combatComposite } = r;
-      const selected = combatComposite && matchesCombat(u) ? combatComposite : composite;
-      // Exercise both programs during preparation, before any settings change.
-      if (warm && combatComposite) this.draw(selected === composite ? combatComposite : composite, gradedTarget);
+      const { composite, combatComposite, grade } = r;
+      let selected = composite;
+      if (combatComposite && matchesCombat(u)) {
+        // An exposure pulse is upstream of the grade. Flame and ability
+        // tints change its intermediate colors and need the live curve.
+        selected = grade && grade.baked === grade.key && this.flameGrade.z <= 0 &&
+          this.abilityPresentation.y === 0 && this.abilityPresentation.z === 0
+          ? grade.composite : combatComposite;
+      }
+      if (warm) {
+        for (const program of [composite, combatComposite, grade?.composite]) {
+          if (program && program !== selected) this.draw(program, gradedTarget);
+        }
+      }
       this.draw(selected, gradedTarget);
       if (this.diagnosticFinalAA) {
         if (r.upscale && (warm || r.upscale.active)) this.draw(r.upscale.filter, r.upscale.filtered);
@@ -524,10 +552,10 @@ export class PostPipeline {
     }
   }
 
-  private draw(material: ShaderMaterial, target: WebGLRenderTarget | null): void {
+  private draw(material: ShaderMaterial, target: WebGLRenderTarget | null, layer = 0): void {
     const r = this.resources!;
     r.triangle.material = material;
-    this.renderer.setRenderTarget(target);
+    this.renderer.setRenderTarget(target, layer);
     // F11: fullscreen replacement passes overwrite every pixel. GTAO/denoise
     // discard background, so they retain their white clear.
     const autoClear=this.renderer.autoClear;
@@ -588,9 +616,21 @@ export class PostPipeline {
       shadowTint: { value: new Color() }, highlightTint: { value: new Color() },
       fogColor: { value: new Color() }, fogDensity: { value: 0 }, fogHeight: { value: 1 },
     });
-    // Both materials read the very same uniform objects, including resized
+    // All variants read the very same uniform objects, including resized
     // targets and mood changes. Low needs only the general program.
-    const combatComposite = this.tier === 'high' ? this.material(combatFragment, composite.uniforms) : undefined;
+    let combatComposite: ShaderMaterial | undefined, grade: PostResources['grade'];
+    if (this.tier === 'high') {
+      const target = new WebGL3DRenderTarget(GRADE_SIZE, GRADE_SIZE, 2 * GRADE_SIZE, {
+        type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false,
+      });
+      target.texture.name = 'Containment combat grade';
+      const slice = this.material(gradeSliceFragment, { ...composite.uniforms, layer: { value: 0 } });
+      combatComposite = this.material(combatFragment, composite.uniforms);
+      const lookup = this.material('#define COMBAT_GRADE\n' + combatFragment, {
+        ...composite.uniforms, tGrade: { value: target.texture },
+      });
+      grade = { target, slice, composite: lookup, key: '' };
+    }
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute([-1, 3, 0, -1, -1, 0, 3, -1, 0], 3));
     geometry.setAttribute('uv', new Float32BufferAttribute([0, 2, 0, 0, 2, 0], 2));
@@ -600,7 +640,7 @@ export class PostPipeline {
     screenScene.add(triangle);
     this.resources = {
       releaseActorDepth: this.tier === 'high' ? prepareActorDepth(scene) : undefined,
-      scene, present, antialias, upscale, ao, aoDenoised, gtao, bloomA, bloomB, distortion, occlusion, extract, blur, distort, composite, combatComposite,
+      scene, present, antialias, upscale, ao, aoDenoised, gtao, bloomA, bloomB, distortion, occlusion, extract, blur, distort, composite, combatComposite, grade,
       geometry, triangle, screenScene, screenCamera: new OrthographicCamera(-1, 1, 1, -1, 0, 1),
     };
     this.applyMood(composite);
@@ -662,6 +702,10 @@ export class PostPipeline {
   private applyMood(material: ShaderMaterial): void {
     const u = material.uniforms;
     const grade = this.mood.grade;
+    // Lift, gain and flashes are applied before the lookup. Rooms that
+    // differ only in those inputs can share the prepared volume.
+    const volume = this.resources?.grade;
+    if (volume) volume.key = [grade.exposure, grade.saturation, grade.contrast, grade.shadowTint, grade.highlightTint].join(',');
     u.toneMappingExposure.value = grade.exposure;
     u.saturation.value = grade.saturation;
     u.contrast.value = grade.contrast;
@@ -682,6 +726,9 @@ export class PostPipeline {
     for (const target of [r.scene, r.present, r.ao, r.aoDenoised, r.bloomA, r.bloomB, r.distortion]) target.dispose();
     r.gtao.dispose();
     r.combatComposite?.dispose();
+    r.grade?.target.dispose();
+    r.grade?.slice.dispose();
+    r.grade?.composite.dispose();
     r.upscale?.filtered.dispose();
     r.upscale?.filter.dispose();
     r.upscale?.output.dispose();

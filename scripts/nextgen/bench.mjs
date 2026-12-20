@@ -117,7 +117,7 @@ function installCostAudit(r = globalThis.__containmentDebug.renderer) {
   else if(material===resources?.extract)name='bloomExtract';
   else if(material===resources?.blur)name=target===resources.bloomB?'bloomBlurHorizontal':'bloomBlurVertical';
   else if(material===resources?.distort)name='distortion';
-  else if(material===resources?.composite||material===resources?.combatComposite)name='composite';
+  else if(material===resources?.composite||material===resources?.combatComposite||material===resources?.grade?.composite)name='composite';
   else if(material===resources?.antialias)name='finalAA';
   postPass(name,target);return original.call(this,material,target,...parameters);
  });
