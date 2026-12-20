@@ -50,8 +50,12 @@ export const overloadFloor:MapBuilder=plan=>{
  bareSpindle(root);
  for(const r of plan.cover){
   const cx=(r.x+r.width/2)/U,cz=(r.y+r.height/2)/U;
-  block(root,armour,[[cx,-.24,cz,r.width/U,1.11,r.height/U]],'drive');
-  block(root,brass,[[cx,.81,cz+.32,r.width/U-.25,.36,r.height/U-.94]]);
+  // The runner stays low under a crawler's feet. Put the bulk of the motor further south.
+  block(root,armour,[
+   [cx,-.24,cz,r.width/U,.48,r.height/U],
+   [cx,.18,cz+.34,r.width/U-.08,.69,r.height/U-.84],
+  ],'drive');
+  block(root,brass,[[cx,.81,cz+.37,r.width/U-.25,.36,r.height/U-1.42]]);
  }
  // Placeholders for the retracted leaves, seated in the two drops.
  block(root,armour,[
