@@ -67,39 +67,39 @@ def headframe(k):
     # The pair of wall brackets and a deep knee under each post take the
     # moment of the overhanging boom. Nothing crosses the car's swept volume.
     for x in (840, 956):
-        block(k, 'hull', x, 373, 11, 12, -18, 3.22)
+        block(k, 'hull', x, 373, 11, 11, -18, 3.22)
         block(k, 'steel', x, 378, 6, 2, -17.9, 2.89)
         for z in (-1.70, -9.60):
             k.sweep(i_beam(.53, .36, .07, .085), [p(x, 215, z), p(x, 374, z)], finish='slate')
             k.sweep(box_tube(.24, .30), [p(x, 266, z-.12), p(x, 373, z-2.6)], finish='hull')
             block(k, 'iron', x, 221, 21, 8, z-.52, z+.51)
         block(k, 'sea', x, 373, 15, 13, 2.65, 3.25)
-        k.sweep(i_beam(.4, .31, .06, .09), [p(x, 369, 3.04), p(x, 409, 3.04)], finish='deep')
-    k.sweep(i_beam(.45, .39, .061, .12), [p(831,403,3.01), p(965,403,3.01)], finish='sea')
+        k.sweep(i_beam(.4, .31, .06, .09), [p(x, 369, 3.04), p(x, 413, 3.04)], finish='deep')
+    k.sweep(i_beam(.45, .39, .061, .12), [p(831,407,3.01), p(965,407,3.01)], finish='sea')
     for x in (840, 956):
-        block(k, 'iron', x, 403, 13, 11, 3.21, 3.30)
+        block(k, 'iron', x, 407, 13, 11, 3.21, 3.30)
         for dx in (-3.4, 3.4):
-            k.drum(.062, .08, n=6, at=p(x+dx, 403, 3.311), finish='steel')
+            k.drum(.062, .08, n=6, at=p(x+dx, 407, 3.311), finish='steel')
     # Stagger the wheels on two short stub axles. Their common support
     # sits BETWEEN the two rope planes, leaving the vertical runs clear.
     k.sweep(i_beam(.49, .35, .065, .13), [p(918, 398, 3.29), p(918, 460, 3.29)], finish='sea')
     for x in (865, 952):
-        k.sweep(box_tube(.18, .24), [p(x, 403, 3.05), p(918, 435, 3.16)], finish='deep')
-    block(k, 'iron', 915.6, 454, 51, 12, 3.19, 3.56)
+        k.sweep(box_tube(.18, .24), [p(x, 407, 3.05), p(918, 435, 3.16)], finish='deep')
+    block(k, 'iron', 915.6, 454, 51, 12, 3.12, 3.45)
     for x, sign in ((895.6, -1), (935.6, 1)):
-        block(k, 'sea', x, 454, 11, 14, 3.43, 3.82)
-        k.drum(.183, .49, n=20, at=p(x, 454, 3.76), turn=(90, 0, 0), finish='iron')
-        k.drum(.156, .61, n=16, at=p(x, 454, 3.76), turn=(90, 0, 0), finish='ochre')
-        k.drum(.102, 1.16, n=20, at=p(x, 454+sign*10, 3.76), turn=(90, 0, 0), finish='steel')
+        block(k, 'sea', x, 454, 11, 14, 3.37, 3.67)
+        k.drum(.183, .49, n=20, at=p(x, 454, 3.56), turn=(90, 0, 0), finish='iron')
+        k.drum(.156, .61, n=16, at=p(x, 454, 3.56), turn=(90, 0, 0), finish='ochre')
+        k.drum(.102, 1.03, n=20, at=p(x, 456+sign*10, 3.56), turn=(90, 0, 0), finish='steel')
 
 
 def fall(k, x, y, hand):
     # Pitch circles in the x / height plane. Continue the line tangent to
     # both circles over the sheave to its vertical tangent over the hitch.
     drum, head = 1.08, .55
-    dx, dz = (1006 - x)/32, 3.76 - 1.45
+    dx, dz = (1006 - x)/32, 3.56 - 1.45
     a = atan2(dz, dx) - asin((drum-head)/hypot(dx, dz))
-    with k.placed(at=p(x, y, 3.76), turn=(90, 0, 0)):
+    with k.placed(at=p(x, y, 3.56), turn=(90, 0, 0)):
         k.sheave(.613, .276, groove=.124, n=32, finish='ochre')
         k.drum(.223, .225, n=20, finish='iron')
         k.drum(.144, .368, n=16, finish='steel')
@@ -112,7 +112,7 @@ def fall(k, x, y, hand):
         path.append(p(1006+32*r*sin(angle), y+hand*i*6.05/36, 1.45+r*cos(angle)))
     for i in range(17):
         angle = a - (a+pi/2)*i/16
-        path.append(p(x+32*head*sin(angle), y, 3.76+head*cos(angle)))
+        path.append(p(x+32*head*sin(angle), y, 3.56+head*cos(angle)))
     path.append(p(x-32*head, y, 2.49))
     k.sweep(round_bar(.07, n=10), path, up=(0, 1, 0), finish='rope', wear=.22)
 
@@ -120,5 +120,5 @@ def fall(k, x, y, hand):
 def build(k):
     engine(k)
     headframe(k)
-    fall(k, 895.6, 432, -1)
+    fall(k, 895.6, 436, -1)
     fall(k, 935.6, 476, 1)

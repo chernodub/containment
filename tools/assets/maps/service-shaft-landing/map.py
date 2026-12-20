@@ -31,4 +31,4 @@ FINISHES = {
     'depth': ('soft', 0x060e18, 0x12212a),
 }
 
-PARTS = ['hoist', 'car', 'eye']
+PARTS = ['deck', 'well', 'hull', 'gallery', 'brake', 'hoist', 'car', 'eye']

@@ -69,8 +69,8 @@ def build(k):
     # into its own ferrule, with a dark shoulder around the brass rope.
     slab('iron', 898, 464, 124, 7, 2.22, 2.42)
     slab('sea', 898, 464, 126, 13, 2.37, 2.45, .05)
-    k.sweep(box_tube(.34, .18), [point(874, 427.6, 2.385), point(922, 480.4, 2.385)],
+    k.sweep(box_tube(.34, .18), [point(874, 432, 2.385), point(922, 480, 2.385)],
             finish='deep')
-    for x,y in ((878, 432), (918, 476)):
+    for x,y in ((878, 436), (918, 476)):
         k.drum(.204, .10, n=12, at=point(x, y, 2.45), finish='ivory')
         k.drum(.118, .08, n=12, at=point(x, y, 2.51), finish='dark')
