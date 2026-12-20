@@ -11,6 +11,7 @@ import {crewCheckpoint} from './crewCheckpoint';
 import {diagnosticGallery} from './diagnosticGallery';
 import {freightHold} from './freightHold';
 import {infestedWorkshop} from './infestedWorkshop';
+import {manualControlChamber} from './manualControlChamber';
 import {passengerVault} from './passengerVault';
 import {relayRacks} from './relayRacks';
 import {residentialGallery} from './residentialGallery';
@@ -38,6 +39,7 @@ const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
  'service-shaft-landing':serviceShaftLanding,
  'infested-workshop':infestedWorkshop,
  'shielding-gate':shieldingGate,
+ 'manual-control-chamber':manualControlChamber,
  'swarm-junction':swarmJunction,
 };
 
