@@ -539,6 +539,8 @@ export class DepthRenderer {
  private async prepareScene(){
   const generation=this.graphicsGeneration;this.freezeRoomTransforms();
   const warm:T.Group=new T.Group(),models:ActorModel[]=[];this.scene.add(warm);
+  const cuts=new T.Group(),preparedCuts=new Set<T.BufferGeometry>();
+  warm.add(cuts);
   let sliceStarted=performance.now();
   // Yield by CPU work rather than per texture: timer clamping used to add hundreds
   // of milliseconds of idle delay to every already-cached room entry.
@@ -556,6 +558,13 @@ export class DepthRenderer {
     m.animate(0,1,0);
     if(low)setActorLOD(m.root,true);
     prepareBodyShapes(m.root);
+    const skin=m.damage?.skin;
+    if(skin&&!elite&&!champion&&!preparedCuts.has(skin.geometry)){
+     // Multiple crawlers can shed the same part in one shotgun volley.
+     // Reserve each regular LOD once, leaving rarer variants on demand.
+     preparedCuts.add(skin.geometry);
+     this.remains.prepareWave(cuts,skin,kind==='crawler'?5:kind==='spitter'?2:1);
+    }
     m.root.position.copy(this.focus);
     warm.add(m.root);
     await yieldTask();
@@ -615,7 +624,10 @@ export class DepthRenderer {
    // The final sample above is the launcher. Start the next visible frame
    // from the live loadout without playing a draw from the warmup pose.
    this.player.resetMotion();
-  }finally{this.siegeBoundary.root.visible=false;this.lighting.pool.setPrewarmCount(null);this.applyQuality();this.preparationTargets.delete(warmTarget);warmTarget.dispose();restoreMaterials();restoreArena();restoreBackdrop();restoreAtmosphere();this.renderer.setRenderTarget(originalTarget);this.renderer.toneMapping=mapping;this.renderer.shadowMap.enabled=shadowEnabled;this.renderer.setScissorTest(false);this.resize();for(const m of models)this.actorPool.release(m);disposeModel(warm);this.shadowsDirty=true;}
+  }finally{
+   // Return reserved meshes and detach borrowed skeletons before disposing the warmup group.
+   cuts.clear();
+   this.siegeBoundary.root.visible=false;this.lighting.pool.setPrewarmCount(null);this.applyQuality();this.preparationTargets.delete(warmTarget);warmTarget.dispose();restoreMaterials();restoreArena();restoreBackdrop();restoreAtmosphere();this.renderer.setRenderTarget(originalTarget);this.renderer.toneMapping=mapping;this.renderer.shadowMap.enabled=shadowEnabled;this.renderer.setScissorTest(false);this.resize();for(const m of models)this.actorPool.release(m);disposeModel(warm);this.shadowsDirty=true;}
  }
  pointer(clientX:number,clientY:number,targets:readonly {id:number;x:number;y:number;radius:number}[]=[],
    reachable?:(target:{x:number;y:number})=>boolean){

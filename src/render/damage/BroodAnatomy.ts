@@ -84,6 +84,10 @@ export function cutGeometry(mesh: T.Mesh, source: T.BufferGeometry) {
   if (!mask) return source;
   const layout = layouts.get(source);
   if (!layout) return source;
+  return cut(source, layout, mask);
+}
+
+function cut(source: T.BufferGeometry, layout: Layout, mask: number) {
   const cached = layout.cuts.get(mask);
   if (cached) return cached;
   let count = 0;
@@ -152,10 +156,44 @@ function islandOf(source: T.BufferGeometry, layout: Layout, part: number) {
   return island;
 }
 
+function looseGeometry({vertices, indices, uv}: Island) {
+  const geometry = new T.BufferGeometry();
+  // Only immutable CPU arrays can be shared. Each airborne piece has its
+  // own GPU attributes, including its own upload of the index and UVs.
+  geometry.setIndex(new T.BufferAttribute(indices, 1));
+  geometry.setAttribute('uv', new T.BufferAttribute(uv, 2));
+  for (const name of ['position', 'normal', 'torn']) {
+    geometry.setAttribute(name, new T.BufferAttribute(new Float32Array(3 * vertices.length), 3));
+  }
+  return geometry;
+}
+
+/** Prime just the first cut of each kind. Later combinations of missing
+ * plates still use the ordinary on-demand cache. */
+export function prepareCuts(source: T.BufferGeometry, copies: number) {
+  const layout = layouts.get(source);
+  if (!layout) return [];
+  const cuts = [];
+  for (const part of [LEFT, RIGHT, BACK, LIMB_L, LIMB_R, AXIAL]) {
+    const island = islandOf(source, layout, part);
+    if (!island.indices.length) continue;
+    const pieces = Array.from({length: copies}, () => {
+      const geometry = looseGeometry(island);
+      geometry.userData.sharedAsset = true;
+      for (const name of ['position', 'normal', 'torn']) {
+        (geometry.getAttribute(name) as T.BufferAttribute).setUsage(T.DynamicDrawUsage);
+      }
+      return geometry;
+    });
+    cuts.push({part, body: cut(source, layout, part), pieces});
+  }
+  return cuts;
+}
+
 // Match Three's indexed, area-weighted normals on the posed Float32
-// positions, before centering. Each piece owns a fresh packed buffer.
-function accumulateNormals(positions: Float32Array, indices: Island['indices']) {
-  const normals = new Float32Array(positions.length);
+// positions, before centering. A reused piece must start with zero sums.
+function accumulateNormals(positions: Float32Array, indices: Island['indices'], normals: Float32Array) {
+  normals.fill(0);
   for (let i = 0; i < indices.length; i += 3) {
     const a = 3 * indices[i], b = 3 * indices[i+1], c = 3 * indices[i+2];
     const ax = positions[a] - positions[b], ay = positions[a+1] - positions[b+1], az = positions[a+2] - positions[b+2];
@@ -165,18 +203,20 @@ function accumulateNormals(positions: Float32Array, indices: Island['indices']) 
     normals[b] += x; normals[b+1] += y; normals[b+2] += z;
     normals[c] += x; normals[c+1] += y; normals[c+2] += z;
   }
-  return normals;
 }
 
 /** Bake only the loose island, in its actual pose at contact. Neither a
  * pooled actor nor its bone texture is retained by the rigid piece. */
-export function liftPart(mesh: T.SkinnedMesh, part: number, socket?: T.Vector4) {
+export function liftPart(mesh: T.SkinnedMesh, part: number, socket?: T.Vector4, spare?: T.BufferGeometry) {
   const source = intactGeometry(mesh.geometry), layout = layouts.get(source);
   if (!layout) return;
-  const {vertices, indices, uv} = islandOf(source, layout, part);
+  const island = islandOf(source, layout, part);
+  const {vertices, indices} = island;
   if (!indices.length) return;
-  const positions = new Float32Array(vertices.length * 3);
-  const torn = new Float32Array(positions.length);
+  const geometry = spare ?? looseGeometry(island);
+  const positions = geometry.attributes.position.array as Float32Array;
+  const torn = geometry.attributes.torn.array as Float32Array;
+  const normals = geometry.attributes.normal.array as Float32Array;
   const bind = source.getAttribute('position'), p = new T.Vector3();
   const shoulder = socket && mesh.name.startsWith('k11-brute-');
   // A piece spans just a few joints. Resolve their matrices once from
@@ -221,16 +261,8 @@ export function liftPart(mesh: T.SkinnedMesh, part: number, socket?: T.Vector4) 
     } else mesh.getVertexPosition(v, p);
     p.applyMatrix4(mesh.matrixWorld).toArray(positions, 3*i);
   }
-  // Share only immutable CPU arrays. Give every piece its own GPU
-  // attributes so settling or disposing a sibling cannot retire its buffers.
-  const geometry = new T.BufferGeometry();
-  geometry.setIndex(new T.BufferAttribute(indices, 1));
-  geometry.setAttribute('position', new T.BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new T.BufferAttribute(uv, 2));
-  geometry.setAttribute('torn', new T.BufferAttribute(torn, 3));
-  const normals = accumulateNormals(positions, indices);
-  geometry.setAttribute('normal', new T.BufferAttribute(normals, 3));
-  const bounds = new T.Box3().setFromArray(positions);
+  accumulateNormals(positions, indices, normals);
+  const bounds = (geometry.boundingBox ?? new T.Box3()).setFromArray(positions);
   const center = bounds.getCenter(new T.Vector3());
   // A translation leaves the normals unchanged. Normalize just once.
   for (let i = 0; i < positions.length; i += 3) {
@@ -240,5 +272,11 @@ export function liftPart(mesh: T.SkinnedMesh, part: number, socket?: T.Vector4) 
     p.fromArray(normals, i).normalize().toArray(normals, i);
   }
   geometry.boundingBox = bounds.setFromArray(positions);
+  if (spare) {
+    geometry.boundingSphere = null;
+    geometry.attributes.position.needsUpdate = true;
+    geometry.attributes.normal.needsUpdate = true;
+    geometry.attributes.torn.needsUpdate = true;
+  }
   return {geometry, center};
 }
