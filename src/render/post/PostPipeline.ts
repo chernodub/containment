@@ -51,39 +51,56 @@ const fxaaDiagonals = /(l\.ne = SampleLuminance[^\n]*\n\s*l\.nw = SampleLuminanc
 // FXAA and the final sharpening filter sample the same five texels. Keep
 // their colors for sharpening and reuse the center on FXAA's early exit.
 const fxaaCross = /l\.m = SampleLuminance[\s\S]*?l\.w = SampleLuminance[^;]+;/;
-// Search both directions together. Stop each side at its own first crossing
-// and keep Three's exact sample positions, threshold, and fallback distance.
-const fxaaSearch = /vec2 puv = uvEdge[\s\S]*?(?=float pDistance, nDistance;)/;
-// Three's unroller needs a literal bound. Keep the upstream step table and
-// fall back to a normal GLSL loop if the define is no longer a literal.
-const fxaaSteps = FXAAShader.fragmentShader.match(/#define EDGE_STEP_COUNT\s+(\d+)\s*$/m)?.[1] ?? 'EDGE_STEP_COUNT';
-const highAntialiasFragment = FXAAShader.fragmentShader
-  .replace(fxaaSearch, `
-    vec2 puv = uvEdge + edgeStep * edgeSteps[0];
-    vec2 nuv = uvEdge - edgeStep * edgeSteps[0];
-    float pLuminanceDelta = SampleLuminance(tex2D, puv) - edgeLuminance;
-    float nLuminanceDelta = SampleLuminance(tex2D, nuv) - edgeLuminance;
-    bool pAtEnd = abs(pLuminanceDelta) >= gradientThreshold;
-    bool nAtEnd = abs(nLuminanceDelta) >= gradientThreshold;
-    vec2 offset;
+// Work in texels so all four samples in a pair of steps can issue together.
+// Keep the first crossing on each side and Three's last-sample sign when
+// extrapolating. Fall back to the original search if the step table changes
+// to an odd or nonliteral length that Three's unroller cannot pair.
+const fxaaSearch = /vec2 puv = uvEdge[\s\S]*?(?=float shortestDistance;)/;
+const fxaaSteps = Number(FXAAShader.fragmentShader.match(/#define EDGE_STEP_COUNT\s+(\d+)\s*$/m)?.[1]);
+const pairedSearch = fxaaSteps && fxaaSteps % 2 === 0
+  ? FXAAShader.fragmentShader.replace(fxaaSearch, `
+    float pDistance = 0., nDistance = 0., distanceAlong = 0.;
+    float pLuminanceDelta = 0., nLuminanceDelta = 0.;
     #pragma unroll_loop_start
-    for (int i = 1; i < ${fxaaSteps}; i++) {
-      offset = edgeStep * edgeSteps[i];
-      if (!pAtEnd) {
-        puv += offset;
-        pLuminanceDelta = SampleLuminance(tex2D, puv) - edgeLuminance;
-        pAtEnd = abs(pLuminanceDelta) >= gradientThreshold;
-      }
-      if (!nAtEnd) {
-        nuv -= offset;
-        nLuminanceDelta = SampleLuminance(tex2D, nuv) - edgeLuminance;
-        nAtEnd = abs(nLuminanceDelta) >= gradientThreshold;
+    for (int i = 0; i < ${fxaaSteps / 2}; i++) {
+      if (pDistance == 0. || nDistance == 0.) {
+        float a = distanceAlong + edgeSteps[2 * UNROLLED_LOOP_INDEX];
+        float b = a + edgeSteps[2 * UNROLLED_LOOP_INDEX + 1];
+        vec2 nearDelta = vec2(SampleLuminance(tex2D, uvEdge + edgeStep * a),
+                              SampleLuminance(tex2D, uvEdge - edgeStep * a)) - edgeLuminance;
+        vec2 farDelta = vec2(SampleLuminance(tex2D, uvEdge + edgeStep * b),
+                             SampleLuminance(tex2D, uvEdge - edgeStep * b)) - edgeLuminance;
+        if (pDistance == 0. && abs(nearDelta.x) >= gradientThreshold) {
+          pDistance = a;
+          pLuminanceDelta = nearDelta.x;
+        }
+        if (nDistance == 0. && abs(nearDelta.y) >= gradientThreshold) {
+          nDistance = a;
+          nLuminanceDelta = nearDelta.y;
+        }
+        if (pDistance == 0. && abs(farDelta.x) >= gradientThreshold) {
+          pDistance = b;
+          pLuminanceDelta = farDelta.x;
+        }
+        if (nDistance == 0. && abs(farDelta.y) >= gradientThreshold) {
+          nDistance = b;
+          nLuminanceDelta = farDelta.y;
+        }
+        if (UNROLLED_LOOP_INDEX == ${fxaaSteps / 2 - 1}) {
+          if (pDistance == 0.) { pDistance = b + EDGE_GUESS; pLuminanceDelta = farDelta.x; }
+          if (nDistance == 0.) { nDistance = b + EDGE_GUESS; nLuminanceDelta = farDelta.y; }
+        }
+        distanceAlong = b;
       }
     }
     #pragma unroll_loop_end
-    if (!pAtEnd) puv += edgeStep * EDGE_GUESS;
-    if (!nAtEnd) nuv -= edgeStep * EDGE_GUESS;
   `)
+  : FXAAShader.fragmentShader;
+
+const finalDither = /* glsl */ `
+    float finalDither = fract( 52.9829189 * fract( dot( gl_FragCoord.yx + 19.0, vec2( 0.06711056, 0.00583715 ) ) ) );
+    gl_FragColor.rgb += ( finalDither - 0.5 ) / 255.0;`;
+const highAntialiasFragment = pairedSearch
   // The graded target has one mip. Keep bilinear filtering without relying
   // on implicit derivatives where neighboring pixels stop at different taps.
   .replace('return texture( tex2D, uv );', 'return textureLod( tex2D, uv, 0.0 );')
@@ -126,14 +143,33 @@ const highAntialiasFragment = FXAAShader.fragmentShader
     vec3 casRgb = clamp( ( aa.rgb + ( casN + casS + casE + casW ) * casWgt ) / ( 1.0 + 4.0 * casWgt ), casMn, casMx );
     gl_FragColor = vec4( max( casRgb, vec3( 0.0 ) ), aa.a );
 #include <colorspace_fragment>
-    float finalDither = fract( 52.9829189 * fract( dot( gl_FragCoord.yx + 19.0, vec2( 0.06711056, 0.00583715 ) ) ) );
-    gl_FragColor.rgb += ( finalDither - 0.5 ) / 255.0;`);
+    ${finalDither}`);
+
+// For large upscales, search edges once per source pixel. Reduce the
+// subpixel shift because the following bilinear sample also blends the
+// contour. Dither only after the final output color conversion.
+const scaledAntialiasFragment = highAntialiasFragment.replace(finalDither, '')
+  .replace('float finalBlend = max( pixelBlend, edgeBlend );',
+    'float finalBlend = .33 * max( pixelBlend, edgeBlend );');
+const upscaleFragment = /* glsl */ `
+  uniform sampler2D tDiffuse;
+  uniform vec2 resolution;
+  varying vec2 vUv;
+  void main() {
+    // Bias bilinear weights towards the nearest sample to retain thin ink.
+    vec2 f = fract(vUv / resolution - .5);
+    vec2 uv = vUv + (smoothstep(0., 1., f) - f) * .35 * resolution;
+    gl_FragColor = texture2D(tDiffuse, uv);
+    #include <colorspace_fragment>
+    ${finalDither}
+  }`;
 
 type PostResources = {
   scene: WebGLRenderTarget;
   releaseActorDepth?: () => void;
   present: WebGLRenderTarget;
   antialias: ShaderMaterial;
+  upscale?: { filtered: WebGLRenderTarget; filter: ShaderMaterial; output: ShaderMaterial; active: boolean };
   ao: WebGLRenderTarget;
   aoDenoised: WebGLRenderTarget;
   gtao: DepthGTAO;
@@ -338,6 +374,10 @@ export class PostPipeline {
           resources.blur, resources.distort]
         : [];
       const screen = [resources.antialias];
+      if (resources.upscale) {
+        offscreen.push(resources.upscale.filter);
+        screen.push(resources.upscale.output);
+      }
       const grading = this.diagnosticFinalAA ? offscreen : screen;
       grading.push(resources.composite);
       if (resources.combatComposite) grading.push(resources.combatComposite);
@@ -471,7 +511,10 @@ export class PostPipeline {
       // Exercise both programs during preparation, before any settings change.
       if (warm && combatComposite) this.draw(selected === composite ? combatComposite : composite, gradedTarget);
       this.draw(selected, gradedTarget);
-      if (this.diagnosticFinalAA) this.draw(r.antialias, output);
+      if (this.diagnosticFinalAA) {
+        if (r.upscale && (warm || r.upscale.active)) this.draw(r.upscale.filter, r.upscale.filtered);
+        this.draw(r.upscale?.active && !warm ? r.upscale.output : r.antialias, output);
+      }
     } finally {
       renderer.toneMapping = originalMapping;
       renderer.toneMappingExposure = originalExposure;
@@ -501,6 +544,16 @@ export class PostPipeline {
     const present=this.target(1,1);present.texture.type=UnsignedByteType;present.texture.colorSpace=SRGBColorSpace;present.texture.name='Containment graded ink';
     const antialias=this.material(this.tier==='low'?lowAntialiasFragment:highAntialiasFragment,UniformsUtils.clone(FXAAShader.uniforms));
     antialias.name=this.tier==='low'?'Containment final compact AA':'Containment final FXAA';antialias.uniforms.tDiffuse.value=present.texture;
+    let upscale: PostResources['upscale'];
+    if (this.tier === 'high') {
+      const filtered = present.clone();
+      filtered.texture.name = 'Containment filtered ink';
+      const filter = this.material(scaledAntialiasFragment, antialias.uniforms);
+      const output = this.material(upscaleFragment, {
+        tDiffuse: { value: filtered.texture }, resolution: antialias.uniforms.resolution,
+      });
+      upscale = { filtered, filter, output, active: false };
+    }
     const ao = this.target(1, 1);
     // F11: only red is consumed after denoise; retain identical half-float precision.
     const aoDenoised = this.target(1, 1);aoDenoised.texture.format=RedFormat;
@@ -547,7 +600,7 @@ export class PostPipeline {
     screenScene.add(triangle);
     this.resources = {
       releaseActorDepth: this.tier === 'high' ? prepareActorDepth(scene) : undefined,
-      scene, present, antialias, ao, aoDenoised, gtao, bloomA, bloomB, distortion, occlusion, extract, blur, distort, composite, combatComposite,
+      scene, present, antialias, upscale, ao, aoDenoised, gtao, bloomA, bloomB, distortion, occlusion, extract, blur, distort, composite, combatComposite,
       geometry, triangle, screenScene, screenCamera: new OrthographicCamera(-1, 1, 1, -1, 0, 1),
     };
     this.applyMood(composite);
@@ -587,6 +640,12 @@ export class PostPipeline {
     const height = Math.max(1, Math.round(this.height * this.pixelRatio * scale));
     r.scene.setSize(width, height);
     r.present.setSize(width,height);r.antialias.uniforms.resolution.value.set(1/width,1/height);
+    if (r.upscale) {
+      // Beyond roughly half the output pixel count the extra pass costs
+      // more than it saves. Keep just a warm pixel outside this range.
+      r.upscale.active = this.adaptive.enabled && scale <= .68 * this.adaptive.outputScale;
+      r.upscale.filtered.setSize(r.upscale.active ? width : 1, r.upscale.active ? height : 1);
+    }
     r.ao.setSize(this.tier==='low'?1:Math.max(1, Math.ceil(width / 4)),this.tier==='low'?1:Math.max(1, Math.ceil(height / 4)));
     r.aoDenoised.setSize(r.ao.width, r.ao.height);
     r.gtao.setSize(r.ao.width, r.ao.height);
@@ -623,6 +682,9 @@ export class PostPipeline {
     for (const target of [r.scene, r.present, r.ao, r.aoDenoised, r.bloomA, r.bloomB, r.distortion]) target.dispose();
     r.gtao.dispose();
     r.combatComposite?.dispose();
+    r.upscale?.filtered.dispose();
+    r.upscale?.filter.dispose();
+    r.upscale?.output.dispose();
     for (const material of [r.occlusion, r.extract, r.blur, r.distort, r.composite, r.antialias]) material.dispose();
     r.geometry.dispose();
     r.screenScene.clear();
