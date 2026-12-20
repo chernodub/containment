@@ -149,7 +149,6 @@ export class MaterialWarmup {
     for(const material of [surfaces.floor,surfaces.wall,surfaces.cover])this.add(this.cloneMaterial(material) as T.MeshStandardMaterial);
     addRoomPracticals(this.root,2,2,'infested');
     const hot=this.owned({emissive:0xffd69a,emissiveIntensity:3.4});applyHotFixtureSurface(hot);this.add(hot);
-    const annulus=this.owned({roughness:.82,metalness:.2});annulus.name='annulus-deck';applyFloorVariation(annulus,'containment');this.add(annulus);
     // Relay relief and emissive signage use texture combinations absent from
     // the first room. Numeric colors/roughness do not change shader topology.
     const relief=this.owned({normalMap:surfaces.floor.normalMap});relief.name='painted-steel-deck';applyFloorVariation(relief,'communications');this.add(relief);

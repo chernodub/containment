@@ -25,7 +25,7 @@ export function act4Architecture(id:string,t:Plan,palette?:Palette,activePlan?:S
  // The sealed passenger housing and reaction-feed/exhaust chambers have broad
  // load-bearing bodies. Repeated inspection lids are modules within one body,
  // never isolated combat cover or stretched generic reactor props.
- if(id==='containment-annulus'||id==='overload-floor')for(const [i,r]of t.obstacles.entries()){
+ if(id==='overload-floor')for(const [i,r]of t.obstacles.entries()){
   const x=(r.x+r.width/2)/32,z=(r.y+r.height/2)/32,w=r.width/32,d=r.height/32;
   box('grounded-hull-housing',x,.42,z,w,.84,d,own.shell,0,obstacleBatches);
   box('recessed-inspection-course',x,.855,z,w-.12,.03,d-.12,own.recess,0,obstacleBatches);

@@ -4,9 +4,9 @@ import {IncidentPieces} from './Inc13StoryIncidents';
 import {arenaKeySource,fixtureMount} from '../lighting/ArenaKey';
 import {applyInteriorCutaway,registerInteriorPartCutaways} from './OriginalInteriorCutaways';
 
-type Mount='surgery'|'berth'|'pendant'|'skylight'|'channel'|'searchlight'|'jib'|'rack'|'scope'|'signal'|'welder'|'vent'|'shield'|'iris'|'desk'|'port';
+type Mount='surgery'|'berth'|'pendant'|'skylight'|'channel'|'searchlight'|'jib'|'rack'|'scope'|'signal'|'welder'|'vent'|'shield'|'desk'|'port';
 const mounts:Record<string,Mount>={
- 'containment-annulus':'iris','manual-control-chamber':'desk','overload-floor':'port',
+ 'manual-control-chamber':'desk','overload-floor':'port',
 };
 
 // Trace a support from the lamp to the first bulkhead it reaches.
@@ -125,17 +125,16 @@ export function addArenaFixture(root:Group,room:RoomTemplate,arena:Point,radius:
    }
    break;
   }
-  case 'iris':case 'port':case 'searchlight':{
+  case 'port':case 'searchlight':{
    // A forward-facing flanged throat, with the lens inside the lip.
-   const r=mount==='port'?24:mount==='iris'?21:15;
+   const r=mount==='port'?24:15;
    const flange=(cz:number,h:number,rad:number,length:number,color:number)=>{
-    p.add(new CylinderGeometry(rad,rad,length,mount==='iris'?12:8).rotateX(Math.PI*.30).translate(0,h,cz),color);
+    p.add(new CylinderGeometry(rad,rad,length,8).rotateX(Math.PI*.30).translate(0,h,cz),color);
    };
    p.rod([0,65,-13],[0,49,-9],6,steel);
    flange(-7,48,r,21,mount==='port'?0x775c4b:steel);
    flange(3,54,r+3,5,mount==='port'?copper:edge);flange(6,57,r-3,5,iron);
-   flange(9,59,r*.63,4,mount==='port'?0xe1a36b:mount==='iris'?0x9cb8ac:cold);
-   if(mount==='iris')flange(12,61,r*.36,3,steel);
+   flange(9,59,r*.63,4,mount==='port'?0xe1a36b:cold);
    if(mount==='searchlight')for(const dx of [-19,19])p.box(dx,53,2,4,20,21,0x5e6861);
    break;
   }

@@ -113,7 +113,7 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
   installed.add(material);
   const previous = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
-  const floor=['environment-floor','painted-steel-deck','annulus-deck','annulus-circulation'].includes(material.name)||material.userData.floorDressing===true;
+  const floor=['environment-floor','painted-steel-deck'].includes(material.name)||material.userData.floorDressing===true;
   // Only shapeDeckLight's tiled planes (including Infinite) use interiorDeckHeight.
   // At 4–14 mm every height mask below is on its floor plateau. The first
   // transition starts at 25 mm. Keep roomWorld intact for actual light vectors.

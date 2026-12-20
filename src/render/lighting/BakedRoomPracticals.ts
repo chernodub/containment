@@ -145,7 +145,7 @@ export function addBakedRoomPracticals(root:Group,room:RoomTemplate,world:Group)
     const occupied=[...lamps.filter(source=>source.reach>=2.4),{x:key.x*32,z:key.z*32}];
     const washColor=room.id==='manual-control-chamber'?0xb0b7b0:
       new Color(0x5b7c9f).lerp(new Color(key.color),.10).getHex();
-    const dimLane=['manual-control-chamber','containment-annulus'].includes(room.id);
+    const dimLane=room.id==='manual-control-chamber';
     const gain=dimLane?.93:.83;
     for(const guide of deckGuidePracticals(room,occupied,doors)){
       const {x,z,yaw,wall,reach}=guide;

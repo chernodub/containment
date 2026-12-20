@@ -8,7 +8,6 @@ type Box = (material: Material, x: number, y: number, z: number, width: number, 
 // Use the active hull stations. Some architectural bays are service frontage
 // rather than the endpoints of the live route.
 export const room41DoorStations: Readonly<Record<string, readonly [number, number, number, number]>> = {
-  'containment-annulus': [0, 520, 1440, 520],
   'overload-floor': [40, 520, 1240, 520],
 };
 

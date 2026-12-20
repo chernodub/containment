@@ -3,7 +3,6 @@ import * as T from 'three';
 import type {RoomTemplate} from '../game/roguelike/types';
 import {shipDeckGeometry} from './world/ShipDeckGeometry';
 import {act4Architecture} from './Act4Architecture';
-import {containmentAnnulusBlockout} from './ContainmentAnnulusBlockout';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -181,7 +180,6 @@ function deckServices(f:Fabricator,t:RoomPlan){
  }
 }
 export function authoredRoom(id:string,t:RoomTemplate):T.Group|null{
- if(id==='containment-annulus')return containmentAnnulusBlockout(t);
  if(!(AUTHORED_ROOMS as readonly string[]).includes(id))return null;
  const f=new Fabricator();f.root.name=`authored-${id}`;
  f.add(shipDeckGeometry(t,.44,-.02),f.deck);

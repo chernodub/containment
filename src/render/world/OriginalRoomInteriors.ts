@@ -8,7 +8,6 @@ import {addRoom14Fittings} from './Room14Fittings';
 import {addBakedRoomPracticals} from '../lighting/BakedRoomPracticals';
 import {registerInteriorPartCutaways} from './OriginalInteriorCutaways';
 import {p11ServicePlacements} from './P11ServicePlacements';
-import {p11MaintenancePlacements} from './P11MaintenancePlacements';
 import {p11ControlPlacements} from './P11ControlPlacements';
 import {p11InfestedPlacements} from './P11InfestedPlacements';
 import * as T from 'three';
@@ -50,7 +49,7 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
         addWall(x + nx * .375, z + nz * .375, length, .75, angle, dx < 0, 'Hull / manufactured cap, baseboard and source strip');
     }
     instances.push(...p11InfestedPlacements(id), ...p11ControlPlacements(id),
-        ...p11MaintenancePlacements(id), ...p11ServicePlacements(t));
+        ...p11ServicePlacements(t));
     instances.push(...room40Kit(t));
     addRoom41Kit(t, instances);
     for(const piece of instances)alignIncidentInstance(id,piece);

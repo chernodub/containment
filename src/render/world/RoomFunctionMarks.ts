@@ -13,16 +13,6 @@ const stamps:Record<string,Stamp>={
 
 export function paintRoomFunction(c:CanvasRenderingContext2D,room:RoomTemplate,arena:Point){
   const stamp=stamps[room.id];
-  if(room.id==='containment-annulus'){
-    // These witness lines share the centre of the sealed core.
-    c.save();c.strokeStyle='rgba(152,165,156,.54)';c.lineWidth=3;
-    for(let radius=160;radius<990;radius+=87){
-      for(const offset of [0,9]){
-        c.beginPath();c.ellipse(800,520,radius+offset,(radius+offset)*.76,0,0,2*Math.PI);c.stroke();
-      }
-    }
-    c.restore();return;
-  }
   if(!stamp)return;
   const [w,h]=stamp.pitch, grooves=new Path2D(stamp.grooves),inset=new Path2D(stamp.inset??'');
   c.save();c.translate(arena.x%w-w/2,arena.y%h-h/2);
