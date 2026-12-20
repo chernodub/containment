@@ -20,6 +20,7 @@ import {abilityStat} from './game/abilities/abilityStats';
 import {TRANSFORMATIVE_AUGMENT_PAIRS,TRANSFORMATIVE_AUGMENT_IDS,type AugmentId} from './game/abilities/augmentCatalog';
 import {EARLY_LOCKER} from './game/roguelike/economy';
 import {ROOM_TEMPLATES} from './game/roguelike/roomTemplates';
+import {SHAFT_APPROACH,shaftGallery,shaftLunge} from './game/maps/serviceShaftLanding';
 import {stageCoverLesson,type CoverLesson} from './game/waves/CoverLesson';
 import {segmentIntersectsRect} from './game/input/aimAssist';
 import {PLASMA_RETAINED_DAMAGE,ROCKET_ARM_DISTANCE} from './game/combat/catalog';
@@ -1787,26 +1788,25 @@ export class DepthGame {
   const [first,second]=this.director.plan.schedule.filter(request=>request.enemyId==='stalker');
   const firstLunge=e.spawnId===first?.spawnId;
   const secondLunge=e.spawnId===second?.spawnId;
-  const farApproach={x:265,y:270};
+  const farApproach=SHAFT_APPROACH;
   if(firstLunge&&second&&!second.approachLeadMs)this.presentation.push({type:'enemy-warning',...farApproach,
    radius:38,durationMs:1050,encounterCue:'flank',cueX:farApproach.x,cueY:farApproach.y});
   const radius=enemyBodyRadius(e.enemyId,e.elite);
-  if(firstLunge||secondLunge){
-   const landing=this.player;
-   const point=secondLunge?farApproach:[1,-1].map(side=>({
-    x:Math.max(78,Math.min(145,landing.x)),y:landing.y+side*145,
-   })).find(point=>canTraverseExpedition(this.geometry,point,landing,radius)&&
-    canTraverseExpedition(this.geometry,landing,{x:landing.x+this.player.radius*2,y:landing.y},this.player.radius));
-   if(point&&canOccupyExpedition(this.geometry,point,radius))({x,y}=point);
+  if(secondLunge){
+   ({x,y}=farApproach);
+  }else if(firstLunge){
+   // A delayed interception can follow crossfire on the opposite landing.
+   // Keep its scheduled hatch when the player has already left the entry lane.
+   const {escape,approaches}=shaftLunge(this.player);
+   if(canTraverseExpedition(this.geometry,this.player,escape,this.player.radius)){
+    const near=approaches.find(p=>canTraverseExpedition(this.geometry,p,this.player,radius));
+    if(near)({x,y}=near);
+   }
   }else if(e.beat!==undefined){
-   if(this.shaftIngress?.beat!==e.beat)this.shaftIngress={
-    beat:e.beat,deckY:this.player.y<440?125:775,x:Math.min(1080,Math.max(510,this.player.x+255)),
-   };
+   if(this.shaftIngress?.beat!==e.beat)this.shaftIngress=shaftGallery(e.beat,this.player,e.grammar==='pincer');
    const ingress=this.shaftIngress;
-   // Feed the pincer along the outer shoulder of the existing shaft wall.
-   const deckY=e.grammar==='pincer'?(ingress.deckY<440?102:798):ingress.deckY;
    const offsets=[0,-38,38];
-   const point=offsets.map(offset=>({x:ingress.x,y:deckY+offset})).find(point=>
+   const point=offsets.map(offset=>({x:ingress.x,y:ingress.deckY+offset})).find(point=>
     canOccupyExpedition(this.geometry,point,radius)&&
     Math.hypot(point.x-this.player.x,point.y-this.player.y)>radius+this.player.radius+80);
    if(point)({x,y}=point);
