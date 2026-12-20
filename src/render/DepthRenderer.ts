@@ -541,6 +541,15 @@ export class DepthRenderer {
  }
  private checkGraphicsGeneration(generation:number){if(this.disposed||generation!==this.graphicsGeneration||this.renderer.getContext().isContextLost())throw PREPARATION_CANCELLED;}
  private freezeRoomTransforms(){freezeStaticRoom(this.world);}
+ // Compilation prepares programs, but Three uploads instance attributes only
+ // for visible draws. Include the real pools even when their count is zero.
+ // A tier change or context restore can also enter here with live instances.
+ private warmInstanceBuffers(scene:T.Scene,pools:T.Object3D[]){
+  const hidden=pools.filter(object=>!object.visible);
+  for(const object of hidden)object.visible=true;
+  try{this.renderer.render(scene,this.camera);}
+  finally{for(const object of hidden)object.visible=false;}
+ }
  private async prepareScene(){
   const generation=this.graphicsGeneration;this.freezeRoomTransforms();
   const warm:T.Group=new T.Group(),models:ActorModel[]=[];this.scene.add(warm);
@@ -597,13 +606,23 @@ export class DepthRenderer {
    await this.compilePrepared(this.scene,this.camera);
    const uploadStarted=performance.now();
    const restoreRigVariants=this.player.prepareRigVariants?.();
-   try{this.renderer.shadowMap.needsUpdate=true;this.renderer.render(this.scene,this.camera);}
+   try{
+    this.renderer.shadowMap.needsUpdate=true;
+    const pickups=this.pickupInstances.root;
+    this.warmInstanceBuffers(this.scene,[this.effects.ichor.batch.mesh,pickups,...pickups.children]);
+   }
    finally{restoreRigVariants?.();}
    if(this.preparationTiming)this.preparationTiming.phases.warmRenderWithShadows=performance.now()-uploadStarted;
    // HUD skins and bars draw to the screen after HDR compositing, so they
    // require the screen color-space/tone-mapping program, not the HDR variant.
    this.renderer.setRenderTarget(null);this.renderer.toneMapping=mapping;
    await this.compilePrepared(this.hudScene,this.camera);
+   // Bind bars, damage rails and status pips against their actual output.
+   // An empty scissor also protects a paused frame during graphics changes.
+   const bars=this.healthBars.root,scissor=this.renderer.getScissor(new T.Vector4());
+   this.renderer.setScissor(0,0,0,0);
+   try{this.warmInstanceBuffers(this.hudScene,[bars,...bars.children]);}
+   finally{this.renderer.setScissor(scissor);}
    this.renderer.setRenderTarget(this.playerBeacon.target);await this.compilePrepared(this.playerBeacon.maskScene,this.camera);
    this.renderer.setRenderTarget(this.tier==='high'?warmTarget:null);this.renderer.toneMapping=this.tier==='high'?T.NoToneMapping:T.AgXToneMapping;
    await this.post.prepare((scene,camera)=>this.compilePrepared(scene,camera));
