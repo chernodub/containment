@@ -1,5 +1,5 @@
 """One mechanically coupled pair. X/Y positions below are plan coordinates."""
-from kit.shapes import arc, circle, plate, rect
+from kit.shapes import arc, circle, outline, plate, rect
 
 U = 32
 
@@ -28,9 +28,16 @@ def cylinder(k, engaged):
         with k.placed(turn=angle):
             k.plate(rect(.19, .104, .022), .168, at=(.41, 0, .952), finish='iron')
             k.plate(rect(.148, .06, .012), .04, at=(.416, 0, 1.105), finish='brass')
+    # The same traveller bears against one end of the quadrant on each lock.
+    # Its inner edge clears the bit slot when the barrel is empty.
+    with k.placed(turn=0 if engaged else -90):
+        k.plate(rect(.226, .20, .018), .149, at=(.369, 0, 1.001), finish='ochre')
     if not engaged:
+        bore = outline(keyway, 0)
+        k.plate(bore.inset(-.011), .132, holes=[bore.inset(.019)], edge=.004,
+                at=(0, 0, .897), finish='night', group='keyway')
+        k.plate(bore.inset(-.014), .068, at=(0, 0, .873), finish='night', group='keyway')
         return
-    k.plate(rect(.42, .134, .026), .125, at=(.245, 0, 1.034), finish='ochre')
     k.lathe([(0, .89), (.135, .89), (.135, 1.086), (.182, 1.086),
              (.182, 1.174), (.11, 1.174), (.11, 1.482), (0, 1.482)], sides=16, finish='brass')
     # Orange T grip with a short thumb lever. Its worn spot is bare brass, never emissive.
@@ -50,7 +57,7 @@ def last_strip(k):
     for v in strip.verts:
         if v[1] > .03:
             v[:2] += (v[2] - .05) * .16 * .8, (v[2] - .05) * .16 * .6
-    k.add(strip, at=(421.5/U, -361/U, .844), turn=(90, 0, 80), finish='tape')
+    k.add(strip, at=(419.5/U, -361/U, .844), turn=(90, 0, 94), finish='tape')
 
 
 def hood(k):
@@ -67,7 +74,8 @@ def hood(k):
         pad(k, 'brass', x, 375, 7, 7, .764, .887)
         pad(k, 'rubber', x, 376, 4, 3, .865, .908, .018)
     pad(k, 'jade', 358, 349, 164, 4.5, 1.113, 1.218, .035)
-    pad(k, 'iron', 358, 348, 163, 2.8, 1.198, 1.247, .023)
+    for x,w in ((293,31),(361,41),(420,39)):
+        pad(k, 'dark', x, 348, w, 2.8, 1.198, 1.247, .023)
     # A shielded central work light leaves dark space above both barrels.
     pad(k, 'hull', 363, 351, 27, 8, 1.09, 1.296, .081)
     pad(k, 'ivory', 363, 352, 24, 6, 1.254, 1.316, .055)
@@ -97,6 +105,6 @@ def build(k):
         k.pipe([((x-side*12)/U, -364/U, .92), ((363+side*6)/U, -364/U, .92)],
                .076, ends=('swage', 'swage'), finish='copper', detail='steel', n=12)
         pad(k, 'iron', 363+side*5, 364, 4.5, 12, .899, 1.026, .035)
-    pad(k, 'brass', 363, 364, 8, 10, .927, 1.054, .035)
+    pad(k, 'iron', 363, 364, 8, 10, .927, 1.054, .035)
     last_strip(k)
     hood(k)

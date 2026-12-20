@@ -27,6 +27,6 @@ FINISHES = {
     'white': ('glow', 0xF8F2FF),
     'indigo': ('paint', 0x2D2750, 0x695E95),
     'conductor': ('paint', 0xE4B773, 0xFFEBC3),
-    'grip': ('paint', 0xF07D21, 0xFFD99E),
+    'grip': ('paint', 0xD35213, 0xF39638),
 }
-PARTS = ['interlock', 'chair']
+PARTS = ['interlock', 'chair', 'isolator', 'hull', 'locks', 'deck']

@@ -33,9 +33,9 @@ def build(kit):
                 kit.plate(outline(profile, 0), depth, edge=.018,
                           at=(0, 0, start), finish=finish)
 
-            back(.285, .245, .16, .37, 1.335, .335, .095, 'slate')
+            back(.285, .245, .16, .37, 1.335, .335, .095, 'cold')
             back(.265, .225, .14, .46, 1.38, .25, .115, 'hide')
-            back(.205, .18, .115, .49, 1.26, .405, .06375, 'hull')
+            back(.205, .18, .115, .49, 1.26, .405, .06375, 'seam')
 
         for side in (-1, 1):
             x = side * .345
