@@ -4,23 +4,32 @@ import type { RigidBody, World } from '@dimforge/rapier3d-simd-compat';
 
 type Piece = {mesh: T.Mesh; body?: RigidBody; age: number};
 
+const directions: T.Vector3[] = [];
+for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+  if (x || y || z) directions.push(new T.Vector3(x, y, z));
+}
+
 /** A small convex proxy keeps the tooth, toe and shoulder tips. Sampling
  * extrema avoids sending thousands of UV seam duplicates to the hull solver. */
 function hull(geometry: T.BufferGeometry) {
   const pos = geometry.getAttribute('position'), point = new T.Vector3();
-  const extremes = new Float32Array(26 * 3);
-  const distances = new Float32Array(26).fill(-Infinity);
+  const extremes = new Float32Array(directions.length * 3);
+  const distances = new Float32Array(directions.length).fill(-Infinity);
   for (let i = 0; i < pos.count; i++) {
     point.fromBufferAttribute(pos, i);
-    let index = 0;
-    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
-      if (!(x || y || z)) continue;
-      const d = point.x*x + point.y*y + point.z*z;
+    // Opposite directions share a dot product. Preserve both Float32
+    // comparisons and the original point order supplied to Rapier.
+    for (let index = 0; index < directions.length / 2; index++) {
+      const d = point.dot(directions[index]);
       if (d > distances[index]) {
         distances[index] = d;
         point.toArray(extremes, index * 3);
       }
-      index++;
+      const opposite = directions.length - 1 - index;
+      if (-d > distances[opposite]) {
+        distances[opposite] = -d;
+        point.toArray(extremes, opposite * 3);
+      }
     }
   }
   return extremes;
