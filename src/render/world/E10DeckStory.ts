@@ -1,5 +1,4 @@
 import {paintInteriorDeck} from './InteriorDeckPaint';
-import {paintDeckIdentity} from './DeckIdentity';
 import * as T from 'three';
 import {paintFightingDeck,paintDeckWetMask} from './FightingDeck';
 import type { RoomTemplate } from '../../game/roguelike/types';
@@ -23,7 +22,6 @@ export function buildDeckStory(t: RoomTemplate, atlas: T.Texture): { high: T.Can
     context.save();context.globalAlpha=.55;context.scale(1024/(width*32),1024/(depth*32));
     context.translate(-minX*32,-minZ*32);
     paintInteriorDeck(context,t,plan);
-    paintDeckIdentity(context,t);
     if(plan)paintFightingDeck(context,t,plan.arena);
     context.restore();
   }
