@@ -18,7 +18,10 @@ def build(k):
     slab('pad', 898, 450, 122, 130, -.06, -.012)
     slab('hull', 898, 452, 107, 120, -.04, .008, .09)
     slab('ivory', 898, 518, 130, 11, -.09, .022, .04)
-    slab('dark', 898, 520, 129.5, 5, -.018, .035)
+    slab('dark', 898, 515, 129.5, 10, -.018, .035)
+    for y in (512, 515, 518):
+        slab('iron', 898, y, 129, 1.5, .012, .047, .013)
+        slab('dark', 898, y, 129, 2.4, 2.285, 2.39, .012)
 
     slab('hull', 898, 389, 120, 9, -.07, 2.29)
     slab('deep', 898, 394, 110, 4, -.04, .24)
@@ -43,19 +46,28 @@ def build(k):
         slab('deep', x, 448, 9, 116, 2.17, 2.34)
         slab('sea', x, 464, 12, 16, -.11, 2.39, .05)
         slab('iron', x, 464, 13, 19, 2.09, 2.31)
-        slab('sea', 898 + side * 55.5, 506, 19, 18, -.10, 2.47, .07)
-        slab('deep', 898 + side * 55, 515, 16, 4, .005, 2.37)
-        slab('steel', 898 + side * 48, 515, 3, 5, -.015, 2.39)
+        slab('sea', 898 + side * 55.5, 501, 19, 16, -.10, 2.47, .07)
+        slab('deep', 898 + side * 55, 508, 16, 4, .005, 2.37)
+        slab('steel', 898 + side * 48, 508, 3, 4.5, -.015, 2.39)
 
-        # Both leaves scale about the meeting line. Keep the end of each
-        # horizontal tie inside the last upright even at full extension.
-        k.pivot(group, point(898, 520, 0))
-        for offset in (2, 12.5, 23, 33.5, 44):
-            slab('steel', 898 + side * offset, 520, 3, 3.6, .015, 2.36,
-                 group=group)
-        for z in (.15, 1.05, 2.13):
-            slab('iron', 898 + side * 23, 521.8, 43, 2, z, z + .085,
-                 group=group)
+        # Headstock bears on the stiles behind the innermost track.
+        slab('deep', 898 + side * 55, 509, 18, 12, 2.365, 2.495, .03)
+
+        # Three rigid gates on parallel tracks. Each origin marks the pickup
+        # stop for the preceding gate. Allow a full unit between uprights
+        # in adjacent tracks, including when all three occupy one pocket.
+        for index, y in enumerate((518, 515, 512)):
+            name = group if not index else f'{group}-{index}'
+            stop = 898 + side * 15.25 * index
+            k.pivot(name, point(stop, y, 0))
+            for offset in (1.7, 14.85):
+                center = stop + side * offset
+                slab('steel', center, y, 2.5, 2, .039, 2.314, .016, name)
+                slab('dark', center, y, 3, 2.46, .029, .126, .012, name)
+            for z in (.17, 1.05, 2.13):
+                slab('iron', stop + side * 8.275, y, 14.26, 1.66,
+                     z, z + .089, .014, name)
+            slab('dark', stop + side * 8.275, y, 15.84, 2.22, 2.21, 2.296, .012, name)
 
     # Extrude the lintel section west to east. Its sloping south face catches
     # light above a continuous recessed work lamp.

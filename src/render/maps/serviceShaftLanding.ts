@@ -9,14 +9,17 @@ const U=32;
 export const serviceShaftLanding:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
- const leaves:T.Object3D[]=[];
+ const followers:{lead:T.Object3D;panel:T.Object3D;stop:number;left:boolean}[]=[];
  let door:ReturnType<typeof slidingDoor>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
   model.getObjectByName('lining')?.traverse(o=>{o.userData.ragdollCollision=false;});
   for(const name of ['door-left','door-right']){
-   const leaf=model.getObjectByName(name);
-   if(leaf)leaves.push(leaf);
+   const lead=model.getObjectByName(name)!;
+   for(const i of [1,2]){
+    const panel=model.getObjectByName(name+'-'+i)!;
+    followers.push({lead,panel,stop:panel.position.x,left:name==='door-left'});
+   }
   }
   door=slidingDoor(model,48/U);
  });
@@ -46,10 +49,11 @@ export const serviceShaftLanding:MapBuilder=plan=>{
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
    glow.update(time,dt,incoming,reducedMotion);
    const moved=door?.update(dt,exitOpen,snapExit)??false;
-   // Concertina into the two jambs without sliding out above the well.
-   if(moved)for(const leaf of leaves){
-    leaf.scale.x=1-.64*Math.abs(leaf.position.x*U-898)/48;
-    leaf.updateMatrix();leaf.updateMatrixWorld(true);
+   // The driven panel takes up each sliding stop in turn. On closing,
+   // the followers stop at their own jamb while the lead keeps travelling.
+   if(moved)for(const {lead,panel,stop,left} of followers){
+    panel.position.x=left?Math.min(stop,lead.position.x):Math.max(stop,lead.position.x);
+    panel.updateMatrix();panel.updateMatrixWorld(true);
    }
    return moved;
   },
