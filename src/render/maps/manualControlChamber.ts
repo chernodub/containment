@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type {MapBuilder} from './contract';
 import {block,clay,greybox} from './greybox';
+import {loadMapModel} from './model';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
 
@@ -10,17 +11,10 @@ const U=32;
 export const manualControlChamber:MapBuilder=plan=>{
  const root=greybox(plan,['walls']);
  const steel=clay(0x788791),dark=clay(0x293443),ivory=clay(0xcecebf);
- const black=clay(0x0b121a),brass=clay(0xe88724),white=clay(0xfff9d5,1.05);
- const recess=new T.MeshBasicMaterial({color:0x100e13});
- const violet=clay(0xb7aeff,.62),fabric=clay(0x395967);
+ const black=clay(0x0b121a);
+ const violet=clay(0xb7aeff,.62);
  const box=(material:T.Material,x:number,z:number,w:number,d:number,y:number,h:number,name='')=>
   block(root,material,[[x/U,y,z/U,w/U,h,d/U]],name);
- const disk=(material:T.Material,x:number,z:number,r:number,y:number,h:number)=>{
-  const mesh=new T.Mesh(new T.CylinderGeometry(r/U,r/U,h,24),material);
-  mesh.position.set(x/U,y+h/2,z/U);
-  mesh.castShadow=mesh.receiveShadow=true;
-  root.add(mesh);
- };
  // Low cut walls at the south and the return. Stand-ins for the two lock passages.
  for(const [i,a] of plan.boundary.entries()){
   const b=plan.boundary[(i+1)%plan.boundary.length],dx=b.x-a.x,dz=b.y-a.y;
@@ -49,33 +43,14 @@ export const manualControlChamber:MapBuilder=plan=>{
  original.dispose();
  lens.userData.ragdollCollision=false;
 
- const [desk,seat,isolator]=plan.cover;
+ const ready=loadMapModel(plan.id).then(model=>{
+  model.traverse(o=>{
+   if(o instanceof T.Mesh&&o.material.name==='glow')o.userData.ragdollCollision=false;
+  });
+  root.add(model);
+ });
+ const [desk,,isolator]=plan.cover;
  const cx=desk.x+desk.width/2,cz=desk.y+desk.height/2;
- // The back steps up toward the switches. Walking feet stay above its silhouette.
- box(dark,cx,cz,desk.width,desk.height,0,.26);
- box(dark,cx,cz+4,desk.width-1,desk.height-9,.24,.31);
- box(fabric,cx,cz+8,desk.width-2,desk.height-18,.53,.27);
- // Low open hood behind the two cylinders, with a work light across its lip.
- for(const side of [-1,1]){
-  box(dark,cx+side*82,cz-5,6,6,.78,.36);
-  const x=cx+5+side*39;
-  disk(dark,x,cz+9,15.5,.78,.09);
-  disk(ivory,x,cz+9,13.8,.85,.10);
-  disk(recess,x,cz+9,10,.94,.04);
-  for(const s of [-1,1])box(steel,x+s*6.6,cz+9,5,14,.96,.095);
-  disk(recess,x,cz+6,5.6,.975,.1);
- }
- box(dark,cx,cz-5,170,5,1.08,.105);
- box(white,cx,cz-2,56,3,1.065,.09);
- box(brass,cx-34,cz+9,8,9,1.04,.36);
- box(brass,cx-34,cz+9,38,10,1.34,.24);
- box(brass,cx-34,cz+16,9,16,1.3,.24);
- box(white,cx+63,cz+13,4,18,.79,.055);
- const sx=seat.x+seat.width/2,sz=seat.y+seat.height/2;
- box(dark,sx,sz,seat.width,seat.height,0,.48);
- box(fabric,sx,sz,seat.width-2,seat.height-3,.46,.17);
- box(fabric,sx,sz+12,seat.width-4,6,.55,.92);
- for(const side of [-1,1])box(ivory,sx+side*11,sz,4,22,.54,.27);
  const ix=isolator.x+isolator.width/2,iz=isolator.y+isolator.height/2;
  box(dark,ix,iz,isolator.width,isolator.height,0,.28);
  box(dark,ix,iz+6,isolator.width-2,isolator.height-14,.26,.39);
@@ -85,7 +60,7 @@ export const manualControlChamber:MapBuilder=plan=>{
  glow.mesh.userData.ragdollCollision=false;
  root.add(glow.mesh);
  return {
-  root,state:'ready',ready:Promise.resolve(),
+  root,state:'ready',ready,lowRecoveryGuard:true,
   light:{
    ambient:{sky:0xe9efff,ground:0x9389a5,intensity:.78},
    key:{color:0xfff0d7,intensity:1.75,from:[-8,16,9]},
@@ -95,7 +70,7 @@ export const manualControlChamber:MapBuilder=plan=>{
    washes:[{x:cx/U,z:(cz+27)/U,width:4.2,depth:2.4,soft:3.3,color:0xffdea1,strength:.43}],
   },
   lamps:[
-   {x:cx/U,y:1.88,z:(cz+4)/U,color:0xffe6be,power:4.6,distance:4.3},
+   {x:363/U,y:1.69,z:357/U,color:0xffe6be,power:4.6,distance:4.3},
    {x:532/U,y:2.4,z:52/U,color:0xb8a5ff,power:22,distance:3.7},
   ],
   sealedGates:{x:532/U,z:41/U,yaw:0,halfWidth:56/U,depthScale:.25,timer:[606/U,.047,84/U]},
