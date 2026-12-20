@@ -46,7 +46,7 @@ def build(kit):
                 bank(12, 86, 13, 37, top + .08, top + .17, 'ceramic', 2)
             else:
                 leaf = 'door-left' if sign < 0 else 'door-right'
-                # Interleaved centre seals. Moving envelope runs from 7 to
+                # Interleaved centre seals. Moving envelope runs from 6.56 to
                 # 15 in depth and reaches 117 laterally at full travel.
                 bank(11, 30, 5, 58, -.035, 2.40, 'dark', 0, leaf)
                 bank(11 + sign * 1.25, 1.4, 2.2, 3.2, .01, 2.37, 'steel', 0, leaf)
@@ -56,10 +56,10 @@ def build(kit):
                                 turn=(90, 0, 0)):
                     kit.plate(rect(1.32, 1.91, .16), .055, edge=.012,
                               at=(0, 0, -.055), finish='cold', wear=.72, group=leaf)
-                bank(8, 6, 2, 3, .04, 2.36, 'steel', 0, leaf)
+                bank(8.06, 6, 3, 3, .04, 2.36, 'steel', 0, leaf)
 
                 # Separate cheek plates, end stop, bed and removable head.
-                bank(4.5, 89, 4, 66, -.32, 2.49, 'slate')
+                bank(4.1, 89, 4, 66, -.32, 2.49, 'slate')
                 bank(19, 89, 7, 66, -.34, 2.51, 'iron')
                 bank(12, 121, 21, 5, -.39, 2.53, 'hull')
                 bank(11, 89, 18, 66, -.42, -.065, 'pad')
@@ -74,8 +74,8 @@ def build(kit):
             # The near cut exposes just the toe of the west light assembly.
             height = .35 if low_cut else (2.37 if west else 2.44)
             bank(2.4, 65, 4, 16, -.09, height, 'indigo', 1)
-            bank(1.4, 65, 2, 8, .075, height - .04, 'uv')
-            bank(.75, 65, 1.5, 4, .115 if low_cut else .19, height - .07, 'white')
+            bank(.95, 65, 2.1, 8, .075, height - .04, 'uv')
+            bank(.25, 65, 1.7, 4, .115 if low_cut else .19, height - .07, 'white')
             for lip in (59, 71):
                 bank(1.7, lip, 3, 3, .02, height + .025, 'steel', .5)
 
