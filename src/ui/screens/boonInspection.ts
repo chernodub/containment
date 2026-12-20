@@ -78,23 +78,7 @@ export function installBoonInspection(root: HTMLElement): () => void {
     }
     const target = event.target instanceof HTMLElement ? event.target : null;
     const card = target?.closest<HTMLElement>('[data-mutation]');
-    if (!pinned && !held.size && !event.altKey && !event.metaKey && !event.ctrlKey) {
-      const next = event.key === 'ArrowDown' && target?.matches('[data-starter]') ? choices()[0]
-        : event.key === 'ArrowUp' && card ? root.querySelector<HTMLElement>('[data-starter][aria-pressed=true]') : null;
-      if (next) {
-        event.preventDefault(); event.stopImmediatePropagation();
-        next.focus();
-        return;
-      }
-    }
     if (!event.altKey && !event.metaKey && !event.ctrlKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-      const groups = [...root.querySelectorAll<HTMLButtonElement>('[data-starter]')];
-      if (!pinned && groups.length && (!target?.closest('button') || target.matches('[data-starter]'))) {
-        event.preventDefault(); event.stopImmediatePropagation();
-        const index = groups.findIndex(button => button.ariaPressed === 'true');
-        groups[(index + (event.key === 'ArrowRight' ? 1 : -1) + groups.length) % groups.length].click();
-        return;
-      }
       const current = pinned ?? card;
       if (!target?.closest('.cache-sheet')) {
         event.preventDefault(); event.stopImmediatePropagation();

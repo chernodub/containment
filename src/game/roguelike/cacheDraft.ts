@@ -899,7 +899,7 @@ export const openingDivision = (core: unknown): CoreDivisionId | undefined =>
 
 /** All standalone, standard first picks. Reserve the recalled slot before
  * presenting a choice, since the two cards are installed atomically. */
-export function draftStartingCache(seed: number, build: BuildState, group: StarterGroup = 'suggested', launch?: Launch,
+export function draftStartingCache(seed: number, build: BuildState, group: StarterGroup = 'random', launch?: Launch,
   liaison?: CoreDivisionId, openingCore?: AbilityId): readonly DraftOffer[] {
   if (!isValidBuildState(build) || !uint(seed)) throw new Error('Invalid starting draft');
   const reserved = isRecall(launch) ? ABILITY_CATALOG[launch].slot : undefined;
@@ -907,6 +907,17 @@ export function draftStartingCache(seed: number, build: BuildState, group: Start
     ...CORE_DIVISION_IDS.flatMap(id => coreCandidates(build, id)),
     ...boonCandidates(build, 'logistics', 0),
   ].map(({offer}) => offer).filter(card => !card.ability || card.slot !== reserved);
+  if (group === 'random') {
+    // Equal odds for each eligible perk. Draw without replacement using only the run seed.
+    const random = rng(seed), picks: DraftOffer[] = [];
+    while (picks.length < 3 && pool.length) {
+      const [card] = pool.splice(Math.floor(random() * pool.length), 1);
+      picks.push({...card, tier: 0});
+    }
+    return Object.freeze(picks);
+  }
+
+  // Reproduce the exact group saved before random starts, including an unfinished form choice.
   const category = (card: OfferBase) => card.class === 'core' ? card.slot
     : MUTATION_CATALOG[card.mutation!].family === 'Recovery' ? 'recovery' : 'utility';
   const picks: OfferBase[] = [];

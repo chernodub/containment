@@ -1,4 +1,4 @@
-import {isRecall,launchResources,starterGroups,type Launch} from './launch';
+import {isRecall,launchResources,type Launch} from './launch';
 import { WEAPON_CARD_EDITION, isDealerEdition, type DealerEdition, isStationId, stationLinks, followUpKey, parseFollowUpKey, stationForLink, STATIONS, STATION_CATALOG_EDITION, LAST_UNSTAMPED_EDITION, type FollowUpStage, type StationEdition, type StationLinkId } from './stations';
 import {isHandlingForm,isHandlingId,withHandling,parseHandlingVariants,type ModuleDecision} from './handlingVariants';
 import {hazardWager,type HazardWager} from './hazardWagers';
@@ -9,7 +9,7 @@ import type {RigId} from '../abilities/contract';
 import {RIG_CATALOG} from '../abilities/catalog';
 import {createRun,generateRun,clearRoom,finishReward,enterRoom,endRun,freezeRunState,isValidRunState,usesHandlingDraft} from './run';
 import {createBuild,addMutation,isValidBuildState} from './builds';
-import {DRAFT_TUNING,broodPiece,dealSignal,signalStock,acceptsOfferDecision,applyOfferDecision,abilityOffer,applyOffer,moduleHandlingFor,defaultSignal,draftCache,draftStartingCache,legacyStartingCache,isNewHandling,levelableKeys,lockoutModuleAvailable,nextLuck,openingDivision,reservedPart,signalOptions,signalOffer,sourceAvailable,suppliesPart,type DraftOffer,type FollowUp,type RewardCatalog,type SignalOffer} from './cacheDraft';
+import {DRAFT_TUNING,broodPiece,dealSignal,signalStock,acceptsOfferDecision,applyOfferDecision,abilityOffer,applyOffer,moduleHandlingFor,defaultSignal,draftCache,draftStartingCache,legacyStartingCache,isNewHandling,levelableKeys,lockoutModuleAvailable,nextLuck,reservedPart,signalOptions,signalOffer,sourceAvailable,suppliesPart,type DraftOffer,type FollowUp,type RewardCatalog,type SignalOffer} from './cacheDraft';
 import { stationStock, CORE_DIVISION_IDS,abilityOfKey,kitOf,type CoreDivisionId,type RewardSourceId} from './divisions';
 import {CAPSTONE_IDS,hasHistoricalCatalog,type HeldSpread,type ProtocolCheckpoint,isValidRunResources,isValidCheckpointExtensions,normalizeCheckpoint,parseCheckpoint,serializeCheckpoint} from './checkpoints';
 import type {BuildState,HazardKind,MutationId,RunCheckpoint,RunNode,RunResources,RunState} from './types';
@@ -17,7 +17,7 @@ import type {BuildState,HazardKind,MutationId,RunCheckpoint,RunNode,RunResources
 export type Expedition = Readonly<{run:RunState;build:BuildState;resources:RunResources;abilities?:RunCheckpoint['abilities'];stats?:RunCheckpoint['stats'];heldSpread?:HeldSpread; wager?:Readonly<{depth:number;catalog:RewardCatalog}>}>;
 export type ExpeditionRuntimeState = Pick<Expedition,'abilities'|'stats'>;
 type SnapshotRuntime = ExpeditionRuntimeState & Pick<Expedition,'heldSpread'|'wager'>;
-export type ExpeditionStartOptions = {launch?:Launch;openingCore?:import('../abilities/contract').AbilityId;shipConditions?:boolean;difficulty?:import('../difficulty').DifficultyId;rigSelect?:boolean;version?:1|2|3;rig?:RigId;startingBoon?:MutationId;startingForm?:import('./handlingVariants').HandlingForm;recipePin?:import('./stations').StationLinkId;liaison?:CoreDivisionId};
+export type ExpeditionStartOptions = {launch?:Launch;shipConditions?:boolean;difficulty?:import('../difficulty').DifficultyId;rigSelect?:boolean;version?:1|2|3;rig?:RigId;startingBoon?:MutationId;startingForm?:import('./handlingVariants').HandlingForm;recipePin?:import('./stations').StationLinkId;liaison?:CoreDivisionId};
 const resourcesCopy=(resources:RunResources):RunResources=>Object.freeze({...resources,ammo:Object.freeze(Object.fromEntries(Object.entries(resources.ammo).map(([key,ammo])=>[key,Object.freeze({...ammo})])) as RunResources['ammo'])});
 // The receipt belongs to the pending Cache, not to the underlying route state.
 export function withoutRerollSpend<T>(run:T):T {
@@ -60,17 +60,14 @@ export function createExpedition(seed:number,resources:RunResources,options:Expe
   if(version!==1&&version!==2&&version!==3)throw new Error('Unsupported run version');
   if(rig!==undefined&&!Object.hasOwn(RIG_CATALOG,rig))throw new Error('Unknown starting rig');
   if(options.recipePin&&version===3&&!stationLinks(STATION_CATALOG_EDITION).some(link=>link.id===options.recipePin))throw new Error('Unknown station recipe');
-  // A repeated Core joins the first roll of a drafted kit's Starting Cache. A preset kit has no Starting Cache of Cores.
   const drafting=version===3&&!rig&&!options.rigSelect&&!options.startingBoon;
-  const openingCore=drafting&&openingDivision(options.openingCore)?options.openingCore:undefined;
   const launch=drafting?options.launch:undefined;
   if(launch)resources=launchResources(resources,launch);
   const run:RunState=version===3?{
     ...createRun(seed),
     dealerEdition:isDealerEdition(STATION_CATALOG_EDITION)?STATION_CATALOG_EDITION:LAST_UNSTAMPED_EDITION,
     ...(options.recipePin?{recipePin:options.recipePin}:{}),
-    ...(drafting?{starterGroup:'suggested' as const}:{}),
-    ...(openingCore?{openingCore}:{}),
+    ...(drafting?{starterGroup:'random' as const}:{}),
     ...(launch?{launch}:{}),
     ...(drafting&&options.liaison?{liaison:options.liaison}:{}),
     phase:options.rigSelect?'rig-select':options.startingBoon?'combat':'starting-boon',
@@ -134,13 +131,6 @@ export function expeditionCacheStep(expedition:Expedition):CacheStep|null {
   return signal.stationKey===card?{link:parsed.link.id as StationLinkId,stage:parsed.stage,card}:null;
 }
 
-export function browseStarters(expedition:Expedition,group:string):Expedition {
-  const {run,build,resources}=expedition;
-  const starterGroup=starterGroups(run.launch).find(id=>id===group);
-  if(!run.starterGroup||!starterGroup||run.pendingChoice)throw new Error('Starting group unavailable');
-  return snapshot({...run,starterGroup},build,resources,expedition);
-}
-
 export function holdExpeditionChoice(expedition:Expedition,key:string|null,decision?:ModuleDecision):Expedition {
   const offer=expeditionRewardOffers(expedition).find(card=>card.key===key);
   const fitted=offer&&isNewHandling(offer,expedition.build);
@@ -161,7 +151,9 @@ function rollRewardSpreads(expedition:Expedition,legacyLateSpread=false,catalog:
   if(!starting&&!source)return Object.freeze([]);
   const spreads:(readonly DraftOffer[])[]=[],excluded:string[]=[];
   for(let roll=0;roll<=(run.draftRoll??0);roll++){
-    const seed=((offerSeed(expedition)^(run.bonusDraft?0x2b795e37:0))+Math.imul(roll,0x9e3779b9))>>>0;
+    // The opening draw has its own stream. Hashing a seed with its own decimal node prefix
+    // would, for example, give every single-digit seed the same opening hand.
+    const seed=run.starterGroup==='random'?run.seed:((offerSeed(expedition)^(run.bonusDraft?0x2b795e37:0))+Math.imul(roll,0x9e3779b9))>>>0;
     // Replay each roll at its own rules milestone, including the cards excluded by rerolls.
     const supportForms=roll>=(run.supportDraftFromRoll??Infinity);
     const offers=starting

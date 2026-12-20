@@ -37,7 +37,7 @@ import {PresentationBudget} from './game/abilities/PresentationBudget';
 import {AbilitySystem,type AbilityHazardSink} from './game/abilities/AbilitySystem';
 import type {AbilityEvent,AbilityId,AbilitySlot,RigId} from './game/abilities/contract';
 import {RunStats,type DamageCardKey,type DamageSource,type IncomingDamageOrigin} from './game/abilities/RunStats';
-import {browseStarters,chooseExpeditionRig} from './game/roguelike/expedition';
+import {chooseExpeditionRig} from './game/roguelike/expedition';
 import {enemyShotRadius,sweptCircle} from './game/combat/enemyContact';
 import {moveMarine} from './game/world/marineMovement';
 import {wallContact} from './game/world/wallContact';
@@ -1072,16 +1072,16 @@ export class DepthGame {
   if(this.checkpointState!=='clear-failed')this.save();
  }
  continueRun(){const cp=this.suppressSave?null:loadCheckpoint(this.storage);if(!cp)return false;const c=this.makeCombat();c.setBuild(cp.build);if(!c.restoreRunResources(cp.resources))return false;c.restoreProtocolTriggers(cp.protocolTriggers);this.survival=undefined;this.conditionsEnabled=true;this.combat=c;this.difficultyMode=difficultyId(cp.difficulty);this.expedition=restoreExpedition(cp);this.openSession();this.restorePaymentHistory(cp);this.unreadLessons=cp.unreadLessons??[];this.repeatReturnFit=cp.repeatReturnFit;this.rerollOwed=!!cp.rerollOwed;this.repeatCore=cp.repeatCore;this.repeatRecipe=cp.repeatRecipe;this.lastProtocolOutcomes={...cp.lastProtocolOutcomes};this.runStats.reset(cp.stats);this.lastRepair=cp.repairDecision;this.combat.setBuild(this.expedition.build);this.syncKit(cp.abilities?.overdriveCharge??0);this.kills=this.runStats.snapshot.kills.total;this.elapsed=Object.values(this.runStats.snapshot.roomTimeMs).reduce((a,b)=>a+b,0)/1000;this.enterRoom(false,true);this.nextRigDrill=cp.pendingRigDrill?{augment:cp.pendingRigDrill,depth:this.node.depth+1}:null;this.status=cp.run.phase==='route'?'route':'reward';this.checkpointState='saved';if(this.status==='route')this.finishChoice();return true;}
- retryLoadout(liaison?:ExpeditionStartOptions['liaison'],recipePin?:ExpeditionStartOptions['recipePin'],openingCore?:ExpeditionStartOptions['openingCore'],launch?:ExpeditionStartOptions['launch']){
+ retryLoadout(seed:number,{liaison,recipePin,launch}:Pick<ExpeditionStartOptions,'liaison'|'recipePin'|'launch'>={}){
   if(this.status!=='dead'||this.survival)return false;
   const {build,run}=this.expedition;
   // Division Protocol runs redraft their kit from the first Cache; only a legacy rig preset carries over.
-  const options={...(build.rig?{rig:build.rig}:{}),difficulty:this.difficulty,version:run.version,liaison,recipePin,openingCore,launch};
+  const options={...(build.rig?{rig:build.rig}:{}),difficulty:this.difficulty,version:run.version,liaison,recipePin,launch};
   const startingBoon=build.rig&&run.version===3?build.mutations[0]:undefined;
   if(startingBoon){
-   try{this.newRun(undefined,{...options,startingBoon,startingForm:run.startingForm??(isHandlingId(startingBoon)?build.handlingVariants?.[startingBoon]:undefined)});return true;}catch{/* The saved kit may no longer have a legal first boon. */}
+   try{this.newRun(seed,{...options,startingBoon,startingForm:run.startingForm??(isHandlingId(startingBoon)?build.handlingVariants?.[startingBoon]:undefined)});return true;}catch{/* The saved kit may no longer have a legal first boon. */}
   }
-  try{this.newRun(undefined,options);return true;}catch{return false;}
+  try{this.newRun(seed,options);return true;}catch{return false;}
  }
  private enterRoom(start=true,preserveCredit=false){
  this.counterattackKills=0;
@@ -1150,9 +1150,7 @@ export class DepthGame {
  repeatReturnFit:'a'|'b'|undefined;
  /** A retired card's free reroll that is waiting for room in the reroll store. */
  rerollOwed=false;
- /** A tactical Core or station recipe the last ending asked to repeat. It labels the choice that can answer it; a Core also
-  *  joins the new run's Starting Cache (`ExpeditionStartOptions.openingCore`). It lasts until a Cache that shows its card is
-  *  resolved, with the card taken or passed over. */
+ /** A Repeat highlights its card until the first Cache that shows it is resolved. */
  repeatCore:AbilityId|undefined;
  repeatRecipe:StationLinkId|undefined;
  setRepeatCore(ability:AbilityId|undefined){
@@ -1252,12 +1250,6 @@ export class DepthGame {
   }
   return true;
  }
- /** Browsing costs nothing and leaves the seeded suggestions intact. */
- browseStarters(group:string):boolean{
-  if(this.status!=='reward')return false;
-  try{this.expedition=browseStarters(this.expedition,group);}catch{return false;}
-  this.save();return true;
- }
  /** Holds a card and its handling decision while its form is chosen. */
  holdRewardChoice(key:string|null,decision?:import('./game/roguelike/handlingVariants').ModuleDecision):boolean{
   if(this.status!=='reward'||this.expedition.run.phase!=='reward'&&this.expedition.run.phase!=='starting-boon')return false;
@@ -1268,10 +1260,8 @@ export class DepthGame {
   *  handling form ('a' or 'b'). A Module with handling requires a refit or exchange decision. */
  chooseOffer(key:string,decision?:import('./game/roguelike/handlingVariants').ModuleDecision):boolean{if(this.status!=='reward'||this.expedition.run.phase==='rig-select')return false;const hadAugment=TRANSFORMATIVE_AUGMENT_IDS.some(augment=>this.expedition.build.mutations.includes(augment));
  const piercing=this.repeatReturnFit&&decision&&(key==='piercing-rounds'||this.moduleHandling(key)?.amplifier==='piercing-rounds');
- const shown=this.rewardOffers,openStarters=!!this.expedition.run.starterGroup;
+ const shown=this.rewardOffers;
  try{this.expedition=claimExpeditionOffer(this.expedition,key,undefined,false,decision);}catch{return false;}
- // Every Tactical was available in this Cache, even if a different tab was open at confirmation.
- if(openStarters)this.repeatCore=undefined;
  this.unreadLessons=[];this.settleRepeat(shown);
  if(piercing)this.repeatReturnFit=undefined;
  if(!this.survival)this.scheduleFirstAugmentDrill(key,hadAugment);

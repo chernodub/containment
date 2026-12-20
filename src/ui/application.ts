@@ -34,7 +34,7 @@ export function debugLiveObservation(search: string): boolean {
     const query = new URLSearchParams(search);
     return query.get('debug') === '1' && query.get('playtest-live') === '1';
 }
-/** Seeded native UI starts are opt-in diagnostic runs; normal play keeps its sequence. */
+/** A diagnostic seed makes the same opening deal reproducible across launches. */
 export function debugRunSeed(search: string): number | undefined {
     const query = new URLSearchParams(search), raw = query.get('seed');
     if (query.get('debug') !== '1' || raw === null || !/^\d+$/.test(raw)) return undefined;
@@ -189,9 +189,12 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         const recipePin=goal?.recipe;
         if (resume) {
             if (!game.continueRun()) {screens.continueFailed();syncHud();return;}
-        } else if (retry) {if(!game.retryLoadout(liaison,recipePin,goal?.core,screens.launch))return;}
-        else game.newRun(debugRunSeed(location.search),{liaison,recipePin,openingCore:goal?.core,launch:screens.launch});
-        if(!resume){
+        } else {
+            const seed=debugRunSeed(location.search)??crypto.getRandomValues(new Uint32Array(1))[0];
+            const options={liaison,recipePin,launch:screens.launch};
+            if(retry){
+                if(!game.retryLoadout(seed,options))return;
+            }else game.newRun(seed,options);
             const pinned=!!recipePin&&game.expedition.run.recipePin===recipePin;
             game.setRepeatReturnFit(pinned?goal?.fit:undefined);
             game.setRepeatCore(goal?.core);

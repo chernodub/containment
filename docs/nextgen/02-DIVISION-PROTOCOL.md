@@ -649,11 +649,12 @@ on Veteran. Story difficulty and Infinite keep full stacking and charge.
 
 ## Run flow
 
-1. **Starting Cache** offers one free pick from all five Core slots and standalone Logistics
-   cards. Three seeded suggestions lead with the liaison's Tactical and any carried Core Repeat.
-   Browse the categories freely. A recalled Core reserves its slot. The save records the selected
-   group until the pick is installed, including while choosing a handling form. Older saves
-   without a group retain their original deal and paid rerolls.
+1. **Starting Cache** deals three distinct Standard perks in Expedition and Infinite. Pick one.
+   Each eligible Core and standalone Logistics card has equal odds. A recalled Core reserves its
+   slot. Liaisons and Repeat goals cannot reserve a card. There are no tabs or rerolls.
+   Fresh expeditions and retries get a new seed from the browser. The same seed and Recall
+   reproduce the same draw on Continue, including while choosing a handling form. Older saves
+   keep their selected group or their original ungrouped deal and paid rerolls.
 2. A draft room pays one **reward source**: a Division Cache (cards from that Division), a
    Logistics drop (three support boons) or an Overclock Module (level one of three owned boons).
    A Division is dealt only while it can put at least two of
@@ -769,37 +770,15 @@ The one thing a player earns across runs and then uses is steering, not power.
   stored, older records unlock at once, and a lost run still moves the count.
 - **Choice.** After the first finished expedition the Mission Profile screen shows a "Division
   Liaison" group under the difficulty cards (`[data-liaison="none|breacher|cryo|pyro|arc"]`).
-  A locked Liaison shows "n / 8 Cryogenics cards taken" and a bar in the Division's colour. The
-  group's one line of explanation: "Optional. A liaison steers your Caches toward one Division. It
-  adds no stats; your first Resonance just comes sooner." The last choice is a UI preference
-  (`containment.liaison.v1`), used only while that Liaison is unlocked. "New expedition" on the
-  results screen starts with the same choice. A new player never sees the group.
-- **Effect.** The run stores the choice (`RunState.liaison`, drafted version-3 runs only). The
-  Starting Cache always deals that Division's Tactical, and its signal stays on offer until its
-  Resonance is active. It steps aside when the Division cannot fill a Cache, and a Guardian's
-  capstone signal comes first; the screen covers both with "is offered whenever it can be".
-  Nothing else changes: no stats, no rarity, no extra cards. It is not free of effect on power: a
-  steered run switches its first Resonance on earlier (see Tuning). A save may carry a Liaison
-  only on a drafted kit. Without a Liaison every draft is exactly what it was before the feature
-  existed.
-- **Shown.** The Starting Cache card carries "Liaison: always offered" and the steered signal
-  "Liaison: on offer until Resonance". The debrief announces a new Liaison ("New liaison:
-  Cryogenics Lab. Your Starting Cache can now always offer Cryo Nova.") or the nearest one's
-  progress, and its main button becomes "Try the Cryogenics liaison", which opens the Mission
-  Profile with that Liaison already chosen. The next-expedition goal and that button always name
-  the same Liaison (`debriefLiaison`): one for a Division the goal is short of ("Your Thermal
-  liaison puts Flashfire in your Starting Cache and keeps Thermal signals on offer until its
-  Resonance."; the player still picks it, and the steering stops at Resonance); failing that, one for the
-  recipe's other Division, with the text saying which half it covers ("Take Thermal signals early: that
-  is the half this run was missing. Your Cryogenics liaison covers the Cryogenics half.", or for a capstone that was ready but
-  never drawn "Your Cryogenics liaison puts Cryo Nova in your Starting Cache: pick it to rebuild
-  the Cryogenics half." A Singular has one Division, so its line says "this recipe", not a half); a Liaison recruited by this run steers the goal to a capstone it serves when one is
-  within reach, and is preferred among equals. With no usable Liaison the goal says "Take Thermal
-  signals early." and the button names none; a legacy rig preset restarts without a Liaison, so
-  its goal gives no Liaison advice either. A recommended Liaison that was not recruited this
-  run is offered as "Start with the Thermal liaison", after a victory as "Play again with the
-  Thermal liaison"; when the run already used it the button keeps its plain label and the Mission
-  Profile opens unchanged. The title totals count Liaisons.
+  A locked Liaison shows progress toward eight discoveries. The last choice is a UI preference
+  (`containment.liaison.v1`) used only while that Liaison is unlocked. Infinite lets the player
+  choose any Division for the run.
+- **Effect.** The run stores the choice (`RunState.liaison`, drafted version-3 runs only).
+  After the starting pick, an eligible Division gains extra weight until Resonance activates.
+  The opening draw, card rarity and stats are unchanged.
+- **Shown.** The debrief announces a new Liaison or progress toward the nearest one.
+  The goal and restart button recommend the same Liaison (`debriefLiaison`). They prefer
+  a missing Division, then a recipe partner. A legacy preset restarts without a Liaison.
 
 ## Base combat rule: wall slam
 
@@ -1222,7 +1201,9 @@ so an older expedition continued here can earn follow-ups from its next signal.
 
 Edition 9 adds `RunState.openingCore`, the repeated Core the Starting Cache was
 asked to hold. It is legal only on a version-3 run still at its Starting Cache
-without a preset rig.
+without a preset rig. New runs mark the opening deal with `RunState.starterGroup = 'random'`
+and cannot carry `openingCore`. A Core Repeat now highlights the card when it appears and
+stays active until the player resolves a Cache that offered it.
 
 Editions 3 to 5 could reserve or award station cards that have no native payment
 (Rebound among them). A reservation of one still loads; its Cache deals the
@@ -1777,7 +1758,7 @@ judgements of single principles, not comparisons of whole games.
 | Every pick changes what the player does | Hades | Level: Cores, augments, capstones, three Logistics moves, every Amplifier and the five passive Support cards change a button (each is taken in one of two forms asking for a different aim, range, timing, position or target; see "Handling variants"), and a Module also keeps, switches or exchanges a form. From sector 14 every Cache holds a card that changes play while any is legal. Round-27 review, focused cohort: 134 of 134 late spreads (depth 13 to 17) offered an action and 130 of 134 picks changed play; the four numerical picks were deliberate Module keeps. Earlier rounds: 118 of 129 (round 26), 91 of 129 (round 25) |
 | Two-source combinations | Hades (duo boons) | Matches per pair, twice, for all ten source pairs: each of the six Division pairs has a Cross-link from sector 5 and a Resonant Cross-link from sector 8 once both Divisions hold their Resonance, and each core Division has a dash maneuver with Logistics from sector 5 and a second Logistics link from sector 8 (a landing, a reload, a withdrawing dash or a Power placement), requirements shown in advance. Live: 28 Cross-link cards over 18 distinct source pairs, including five Gunnery pairs, Flight Deck with Cryogenics and with Thermal, and Fieldworks with Thermal, described in "Stations and two-source links", against 28 pairs in Hades |
 | Viable, not equal, measured by pick rate | Slay the Spire | Same method, weaker data: seeded bot cohorts and per-card pick rates. Bot picks follow the bot's scoring, not a human's taste, and a passed Cache costs less than a skipped card does in Slay the Spire |
-| An item earned between runs that steers the next one | Hades (keepsakes) | Matches in kind: four Division Liaisons, each recruited by finding 8 of that Division's cards, guarantee its Tactical and keep its signal on offer until Resonance. Four against Hades' two dozen keepsakes |
+| An item earned between runs that steers the next one | Hades (keepsakes) | Matches in kind: four Division Liaisons, each recruited by finding 8 of that Division's cards, make that Division’s Caches more likely after the starting pick until Resonance. Four against Hades' two dozen keepsakes |
 | Permanent progress between runs | Hades II | Light by choice: a field record of discoveries, records, the next goal and the Liaisons. No power carries over |
 
 ## Not in this version
@@ -1813,9 +1794,8 @@ the next expedition. An unfinished pin comes first on either ending, with a
 used link offered separately when available. The queued preference is consumed
 on launch (a preset rig retry cannot draw station cards, so it leaves it
 queued). Continue restores the checkpoint’s own goal without consuming a queued
-preference. No cards, ranks or combat power carry over. The only thing a queued
-goal changes in the dealer is that a repeated Core is put in the next Starting
-Cache (see "Run flow"); a recipe pin or Repeat changes no signal.
+preference. No cards, ranks or combat power carry over. The Starting Cache draws
+independently of queued goals. A Core Repeat highlights the matching card if it appears.
 
 #### Try another combo
 
@@ -1851,12 +1831,12 @@ runs the full width of the panel under it.
 | No link held or pinned, tactical Core dealt damage | the Core's own conditional payoff | the Core |
 | A Core Repeat that no Cache answered | the same question | the Core |
 
-What the next run is told matches what it deals. A Core is said to be in the
-next Starting Cache (except on a preset-rig retry, which has none), and edition 9
-deals it there beside two other cards. A recipe names the card to take first and
-says its station's signals appear by chance. Neither the recipe nor its tool is
-promised, because no signal is added. Over 60 seeds per path, with a scripted
-policy that follows the marks and signals, the goal card was offered:
+A Core Repeat stays active if the Starting Cache misses it. A recipe names the
+card to take first and says its station's Caches appear by chance.
+
+These historical results predate random starts. Edition 9 reserved a repeated Core
+in the Starting Cache. A scripted policy followed the marks and signals over 60
+seeds per path.
 
 | Repeat | Edition 8 | Edition 9 |
 |---|---:|---:|

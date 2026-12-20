@@ -1,4 +1,3 @@
-import {starterGroups} from '../../game/roguelike/launch';
 import {isWeaponCard, WEAPON_BOONS} from '../../game/roguelike/weaponCards';
 import {isLegend} from '../../game/roguelike/legends';
 import {ARSENAL,evolutions,FORMS,FUSIONS,REACTIONS} from '../../game/roguelike/evolutions';
@@ -13,7 +12,7 @@ import { ownsCore, stationSignalText, stationStock, stationLinkChecklist } from 
 import {formatDamage} from '../../game/formatDamage';
 import {HANDLING, type ModuleDecision, type HandlingId, type HandlingForm} from '../../game/roguelike/handlingVariants';
 import {FIELD_CAPSTONES, LIAISON_THRESHOLD, liaisonProgress, fieldCardId, fieldRecordTotals, type FieldRecord, type recordRunEnd} from '../fieldRecord';
-import {applyOffer, openingDivision, recipeInTime, DRAFT_TUNING, lockoutModuleAvailable, overclockPreview, divisionSignalCapstones, partnerStationLink, signalStock, suppliesPart, swapBreaks, type DraftOffer} from '../../game/roguelike/cacheDraft';
+import {applyOffer, recipeInTime, DRAFT_TUNING, lockoutModuleAvailable, overclockPreview, divisionSignalCapstones, partnerStationLink, signalStock, suppliesPart, swapBreaks, type DraftOffer} from '../../game/roguelike/cacheDraft';
 import {abilityDivision, abilityKey, boonMeta, withArticle, CORE_DIVISION_IDS, CROSSLINK_IDS, logisticsCardCount, LOGISTICS_LINK_THRESHOLD, RESONANT_CROSSLINK_MIN_DEPTH, divisionCount, DIVISIONS, DIVISION_IDS, isNeutralAbility, kitOf, MAX_LEVEL, ownedWeaponCore, RARITIES, rankOf, requirementsMet, RESONANCE_THRESHOLD, rewardSource, resonant, SINGULAR_IDS, SLOT_NAMES, SLOT_KEYS, abilityOfKey, type RewardSourceId} from '../../game/roguelike/divisions';
 import type {CoreDivisionId} from '../../game/roguelike/divisions';
 import {studioImage} from '../studioArt';
@@ -28,7 +27,7 @@ import {escapeHtml,controlsScreen} from './initialTemplates';
 export {escapeHtml,controlsScreen,titleScreen,systemScreen} from './initialTemplates';
 export type {ContinueSummary} from './initialTemplates';
 import type {DepthGame} from '../../DepthGame';
-import {ABILITY_CATALOG, ABILITY_KEYS, ABILITY_SLOTS, RIG_CATALOG} from '../../game/abilities/catalog';
+import {ABILITY_CATALOG, ABILITY_KEYS, ABILITY_SLOTS} from '../../game/abilities/catalog';
 import {MUTATION_CATALOG, type MutationDefinition} from '../../game/roguelike/mutationCatalog';
 import {buildAfterPick, expeditionDealerEdition, laterCacheRooms, rerollCost} from '../../game/roguelike/expedition';
 import {progressionFor} from '../../game/roguelike/progression';
@@ -177,7 +176,6 @@ function repeatCorePanel(core:AbilityId,build:BuildState,spread:readonly DraftOf
   // The dealer withholds a swap that would switch off a held card, so say that instead of promising a Cache.
   const blocked=equipped&&equipped!==core?swapBreaks(build,{...build,kit:{...kitOf(build),tactical:core}}):[];
   const where=index>=0?`Take ${escapeHtml(ability.name)} from this Cache. <kbd>${index+1}</kbd> Passing it up ends this Repeat.`
-    :run.starterGroup?`Open Tactical to take ${escapeHtml(ability.name)}. Choosing another perk ends this Repeat.`
     :equipped===core?'Yours after this pick.'
     :escapeHtml(blocked.length?`Your build cannot swap it in: ${blocked.map(id=>stationCard(id)?.definition.name??MUTATION_CATALOG[id as MutationId].name).join(', ')} needs ${ABILITY_CATALOG[equipped!].name}.`
       :signal>=0?`The next ${short} Cache may offer it.`
@@ -304,11 +302,7 @@ function debriefAside({title,paid,fact,next,buttons,ask,unfinished=false}:{title
   };
 }
 const chanceLine=(id:StationLinkId)=>`It comes from ${stationChance(id)}.`;
-/** A repeated Core is dealt into the next Starting Cache. A preset retry has none, so it waits for a later Cache. */
-function coreNext(game:DepthGame,core:AbilityId):string{
-  const name=ABILITY_CATALOG[core].name, preset=game.status==='dead'&&game.expedition.build.rig;
-  return !preset&&openingDivision(core)?`Repeat puts ${name} in your next Starting Cache.`:`Take ${name} when a Cache offers it.`;
-}
+const coreNext=(core:AbilityId)=>`Repeat highlights ${ABILITY_CATALOG[core].name} when a Cache offers it.`;
 /** With no link to repeat, the ending asks about whatever the player actually made work: the pad, else the active Core. */
 function repeatEarned(game: DepthGame, other: StationLinkId, otherName: string): {face:string;fold:string}|'' {
   const {build}=game.expedition;
@@ -322,7 +316,7 @@ function repeatEarned(game: DepthGame, other: StationLinkId, otherName: string):
   const dealt=core?game.stats.damageByCard?.[`ability:${core}`]??0:0;
   if(!core||!question||dealt<=0)return '';
   const name=ABILITY_CATALOG[core].name;
-  return debriefAside({title:name,paid:true,fact:`Your Q dealt ${formatDamage(dealt)} damage.`,next:coreNext(game,core),
+  return debriefAside({title:name,paid:true,fact:`Your Q dealt ${formatDamage(dealt)} damage.`,next:coreNext(core),
     buttons:[nextButton(`core:${core}`,`Repeat ${name}`,true,true),nextButton(other,`Pin ${otherName} instead`,false)],ask:question});
 }
 
@@ -347,7 +341,7 @@ function debriefRecipe(game: DepthGame, shown: ReadonlySet<StationLinkId>): {fac
   const core=game.repeatCore;
   if(core&&kitOf(build).tactical!==core){
     const name=ABILITY_CATALOG[core].name, paid=choices.find(item=>item.held&&item.fired);
-    return debriefAside({title:name,paid:false,unfinished:true,fact:'No Cache offered it.',next:coreNext(game,core),
+    return debriefAside({title:name,paid:false,unfinished:true,fact:'No Cache offered it.',next:coreNext(core),
       buttons:[nextButton(`core:${core}`,`Repeat ${name}`,true,true),...(paid?[repeat(paid,false)]:[])],ask:CORE_QUESTIONS[core]});
   }
   // Nothing pinned is waiting and no link is held: lead with what this run did make work.
@@ -496,7 +490,6 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     const changes=swap?.resonance.length?`<span>${escapeHtml(swap.resonance.join(' · '))}</span>`:'';
     const sentence=handling?HANDLING[handling].choose:m.summary, face=handling?chooseFaceLine(handling,sentence):cardFaceLine(m.faceKey,sentence);
     const pinned=!repeated&&!!run.recipePin&&offer.station===run.recipePin;
-    const liaison=starting&&!!run.liaison&&offer.ability===RIG_CATALOG[run.liaison].abilities.tactical;
     const tier=legendary?3:capstone||m.fixed?0:offer.tier, frame=legendary?'legendary':capstone?offer.class:m.fixed?'fixed':'ordinary';
     const badges=[
       swap?`<span class="cf-badge cf-swap" data-badge="swap" role="img" aria-label="${escapeHtml(`Replaces your ${swap.name} (${swap.keyCap})`)}" title="${escapeHtml(`Replaces your ${swap.name} (${swap.keyCap})`)}"><span class="cf-glyph" data-side="out">${keyIcon(offer.replaces!)}</span>${CARD_ICONS.arrow}<span class="cf-glyph" data-side="in">${icon(m.icon)}</span></span>`:'',
@@ -504,7 +497,6 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
       repeated?faceBadge('repeat',repeated.kind==='goal'?'repeat':'step',repeated.label,`repeat-mark${repeated.kind==='step'?'':' cf-hot'}`).replace('data-badge="repeat"',`data-repeat-mark="${repeated.kind}" data-badge="repeat"`):pinned?faceBadge('pin','pin','Pinned recipe','pinned-recipe-mark'):'',
       !repeated&&!pinned&&offerLabel&&(trade||index===partCard)?faceBadge('step','step',offerLabel):'',
       m.cost&&(m.boon?.risk||/Disables/.test(m.cost))?faceBadge('cost','warn',m.cost,'cf-warn'):'',
-      liaison?faceBadge('liaison','liaison','Liaison: always offered').replace('data-badge="liaison"','data-badge="liaison" data-hint="liaison"'):'',
       fresh?faceBadge('new','fresh','New card'):'',
     ].join('');
     const subject=m.faceKey==='return-round:b'?m.faceKey:offer.station??m.boon?.id??'';
@@ -521,7 +513,6 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
       +`${offerLabel?`<span class="cf-note" data-note="offer">${escapeHtml(offerLabel)}</span>`:''}`
       +`${repeated?`<span class="cf-note" data-note="repeat">${escapeHtml(repeated.label)}</span>`:pinned?'<span class="cf-note" data-note="pin">Pinned recipe</span>':''}`
       +`${fresh?'<span class="cf-note" data-note="new">New in your field record</span>':''}`
-      +`${liaison?'<span data-hint="liaison" class="cf-note">Liaison: always offered</span>':''}`
       +`${handling?handlingDetails(handling,'a',{tier:offer.tier,level:1})+handlingDetails(handling,'b',{tier:offer.tier,level:1}):`<p>${escapeHtml(m.description)}</p>`}`
       +`${moduleLine?`<span class="division-module-choice">${escapeHtml(moduleLine)}</span>`:''}`
       +`${trade?tradeSides(trade,true):''}`
@@ -558,21 +549,15 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
   const sector=`Sector ${serial(game.node.depth+1)}`;
   const location=infinite?(starting?'Infinite':`Infinite · Level ${infinite.level}`):sector;
   const support=run.launch?` &nbsp; / &nbsp; Berth 13 · ${run.launch==='advance'&&!credits?'Advance spent':launchName(run.launch)}`:'';
-  const groups=run.starterGroup?`<div class="starter-groups" role="group" aria-label="Starting perks">${starterGroups(run.launch).map(id=>{
-    const active=run.starterGroup===id;
-    const label=id==='suggested'?'Suggested':id==='recovery'?'Recovery':id==='utility'?'Utility':SLOT_NAMES[id];
-    return `<button type="button" id="starter-${id}" data-starter="${id}" aria-pressed="${active}" tabindex="${active?0:-1}">${label}</button>`;
-  }).join('')}</div>`:'';
   const context=run.bonusDraft?'Bonus pick':`${location}${support}`;
   const note=offers.length&&!run.bonusDraft?'<span class="cache-tape">Choose one</span>':'';
   return `<section class="panel choice-panel draft-panel cf-cache sector-console screen-enter" data-draft-id="${run.seed}-${game.node.id}-${run.draftRoll??0}-${Number(!!run.bonusDraft)}" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}"><div class="screen-heading"><div><span class="eyebrow">${context}</span><div class="cache-title"><h2>${sourceName}</h2>${note}</div></div>${creditBalance(credits)}</div>
-    ${groups}
     <div class="choice-grid">${offers.map(card).join('')}</div>
     <div class="cache-sheet" data-cache-sheet>${sheet}</div>
     ${!offers.length?`<div class="reward-footer"><div><h3>Cache empty</h3><p>Every upgrade from this source is installed. Salvage value: 60 CR</p></div><button id="claim" class="primary">Take salvage</button></div>`:`
     <div class="reward-footer cf-footer"><button id="cache-details" class="cf-btn" data-cache-details type="button" aria-label="Details" title="Details">${CARD_ICONS.details}<span data-details-label>Details</span><kbd>I</kbd></button>
       ${offers.length>1?`<span class="compare-cards"><button type="button" class="cf-btn" data-compare="-1" aria-label="Previous card">${CARD_ICONS.back}</button><span aria-live="polite" data-card-index></span><button type="button" class="cf-btn" data-compare="1" aria-label="Next card">${CARD_ICONS.arrow}</button></span>`:''}
-      <span class="cf-spacer"></span><button type="button" class="primary" data-take-reviewed hidden></button>${salvage?`<button id="salvage" class="cf-btn" data-salvage type="button" aria-label="Skip: take no card, gain ${salvage} credits" title="Skip: take no card, +${salvage} CR">${CARD_ICONS.skip}Skip <b>+${salvage} CR</b><kbd>X</kbd></button>`:''}${groups?'<span class="starter-guide">Browse perks <kbd>←</kbd><kbd>→</kbd> &nbsp; Pick <kbd>1–'+offers.length+'</kbd></span>':''}<button id="reroll" class="cf-btn" type="button" ${groups?'hidden':''} ${noReroll?'disabled':''} aria-label="${exhausted?'No rerolls left':`Reroll, ${cost} credits`}" title="${exhausted?'No rerolls left':`Reroll · ${cost} CR`}">${CARD_ICONS.reroll}Reroll ${exhausted?'':`<b>${cost} CR</b>`}<kbd>R</kbd></button></div>`}</section>`;
+      <span class="cf-spacer"></span><button type="button" class="primary" data-take-reviewed hidden></button>${salvage?`<button id="salvage" class="cf-btn" data-salvage type="button" aria-label="Skip: take no card, gain ${salvage} credits" title="Skip: take no card, +${salvage} CR">${CARD_ICONS.skip}Skip <b>+${salvage} CR</b><kbd>X</kbd></button>`:''}<button id="reroll" class="cf-btn" type="button" ${run.starterGroup?'hidden':''} ${noReroll?'disabled':''} aria-label="${exhausted?'No rerolls left':`Reroll, ${cost} credits`}" title="${exhausted?'No rerolls left':`Reroll · ${cost} CR`}">${CARD_ICONS.reroll}Reroll ${exhausted?'':`<b>${cost} CR</b>`}<kbd>R</kbd></button></div>`}</section>`;
 }
 
 function handlingDetails(id: HandlingId, key: HandlingForm, rank: ReturnType<typeof rankOf>, before?: {form: HandlingForm; rank: ReturnType<typeof rankOf>}): string {
@@ -1121,17 +1106,12 @@ function goalPlan(game:DepthGame, record:FieldRecord, prefer?:CoreDivisionId) {
   const boon=MUTATION_CATALOG[goal.id], division=DIVISIONS[goal.source], partner=DIVISIONS[boonMeta(goal.id).partner??goal.source];
   // Every requirement met and still not owned: it was never drawn. A Guardian Cache shows one eligible capstone of its own Division, its Singular before a Cross-link.
   const plan=!near.length?`First step toward ${boon.name}: ${[...goal.needs,...goal.other][0]}`:goal.total?`${boon.name} needed ${list([...goal.needs,...goal.other])}`:partner===division?`${boon.name} was ready: ${withArticle(division.short)} Cache can draw it, and ${withArticle(division.short)} Guardian Cache always shows it`:`${boon.name} was ready: ${withArticle(division.short)} or ${partner.short} Cache can draw it. A Guardian Cache of either Division always shows one ready capstone, its Singular before a Cross-link`;
-  // A liaison for a Division the plan is short of comes first. Failing that, a liaison for the recipe's other Division secures that half,
-  // and the text says which half it is, so the plan and the restart button never point at different Divisions. A just-recruited one is preferred.
+  // Prefer a missing Division, then a partner. A legacy preset restarts without a liaison.
   const progress=liaisonProgress(record), unlocked=(ids:readonly CoreDivisionId[])=>[...ids].sort((a,b)=>Number(b===prefer)-Number(a===prefer)).find(id=>progress[id].unlocked);
   const pair=[...new Set([goal.source,boonMeta(goal.id).partner??goal.source])].filter((id):id is CoreDivisionId=>CORE_DIVISION_IDS.some(core=>core===id));
-  // A legacy rig preset restarts without a Liaison, so its goal gives no Liaison advice either.
-  const preset=!!game.expedition.build.rig, missing=preset?undefined:unlocked(goal.short), half=preset||missing?undefined:unlocked(pair), liaison=missing??half;
-  const tactical=liaison?ABILITY_CATALOG[RIG_CATALOG[liaison].abilities.tactical].name:'', name=liaison?DIVISIONS[liaison].short:'';
-  // A liaison puts its Tactical in the Starting Cache; the player still picks it. "Half" is only said of a two-Division recipe.
-  const guidance=missing?` Your ${name} liaison puts ${tactical} in your Starting Cache and keeps ${name} Caches coming until its Resonance.`
-    :half?(goal.short.length?` Take ${DIVISIONS[goal.short[0]].short} cards early: that is the half this run was missing. Your ${name} liaison covers the ${name} half.`:` Your ${name} liaison puts ${tactical} in your Starting Cache: pick it to rebuild ${partner!==division?`the ${name} half`:'this recipe'}.`)
-    :goal.short.length?` Take ${DIVISIONS[goal.short[0]].short} cards early.`:'';
+  const liaison=game.expedition.build.rig?undefined:unlocked(goal.short)??unlocked(pair);
+  const guidance=(goal.short.length?` Take ${DIVISIONS[goal.short[0]].short} cards early.`:'')
+    +(liaison?` After your starting pick, your liaison makes ${DIVISIONS[liaison].short} Caches more likely until Resonance.`:'');
   return {liaison,html:`<div class="next-goal" style="--division-a:${division.color};--division-b:${partner.color}"><small>Next expedition${goal.found?'':' · undiscovered'}</small><b>${escapeHtml(plan)}</b><span>${escapeHtml(playerFacingText(boon.whatChanges??boon.description)+guidance+(boonMeta(goal.id).partner==='logistics'&&logisticsCardCount(game.expedition.build)<LOGISTICS_LINK_THRESHOLD?' Take a Logistics card when one is offered.':''))}</span></div>`};
 }
 const nextGoal=(game:DepthGame, record:FieldRecord, prefer?:CoreDivisionId)=>goalPlan(game,record,prefer)?.html??'';
@@ -1149,7 +1129,7 @@ function fieldRecordRecap(game:DepthGame, record:FieldRecord, change?:ReturnType
   const discoveries=change?[...change.newCapstones.map(id=>MUTATION_CATALOG[id].name),...change.newAbilities.map(id=>ABILITY_CATALOG[id as keyof typeof ABILITY_CATALOG].name),...change.newBoons.map(id=>stationCard(id)?.definition.name??MUTATION_CATALOG[id as keyof typeof MUTATION_CATALOG].name)]:[];
   const progress=liaisonProgress(record), closest=CORE_DIVISION_IDS.filter(id=>!progress[id].unlocked).sort((a,b)=>progress[b].count-progress[a].count)[0];
   const lines=[
-    ...(change?.newLiaisons.length?change.newLiaisons.map(id=>`New liaison: ${DIVISIONS[id].name}. Your Starting Cache can now always offer ${ABILITY_CATALOG[RIG_CATALOG[id].abilities.tactical].name}.`):closest?[`${DIVISIONS[closest].name} liaison: ${progress[closest].count} / ${LIAISON_THRESHOLD} cards taken`]:[]),
+    ...(change?.newLiaisons.length?change.newLiaisons.map(id=>`New liaison · ${DIVISIONS[id].name}. Choose it to find more ${DIVISIONS[id].short} Caches after your starting pick.`):closest?[`${DIVISIONS[closest].name} liaison: ${progress[closest].count} / ${LIAISON_THRESHOLD} cards taken`]:[]),
     ...(change?.bestSector?[`New best · Sector ${record.bestSector}`]:[]),
     ...(change?.capstoneRecords.map(id=>{const count=record.capstones[id]!.best;return `${MUTATION_CATALOG[id].name} · ${count} ${CAPSTONE_FACTS[id][count===1?0:1]} · new record`;})??[]),
     ...discoveries.map(name=>`New · ${name} discovered`),

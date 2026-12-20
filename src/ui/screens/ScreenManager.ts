@@ -34,7 +34,7 @@ import type {PauseTab} from './templates';
 import * as secondary from './templates';
 import '../styles/screens.css';
 import '../styles/division-cache.css';
-import {ABILITY_CATALOG,RIG_CATALOG} from '../../game/abilities/catalog';
+import {RIG_CATALOG} from '../../game/abilities/catalog';
 import {boonMeta,CORE_DIVISION_IDS,DIVISIONS,type CoreDivisionId,type RewardSourceId} from '../../game/roguelike/divisions';
 import {clearRoomRecord} from '../storyPresentation';
 import {bindConsole} from './title/console';
@@ -103,13 +103,13 @@ export function createScreens(context: ScreenContext) {
     if(!fieldRecord.runs)return '';
     const progress=liaisonProgress(fieldRecord), selected=activeLiaison()??'none';
     const info=selected==='none'?`No preferred Division. Take ${LIAISON_THRESHOLD} cards from a Division to unlock its liaison.`:
-      `Start with a guaranteed ${ABILITY_CATALOG[RIG_CATALOG[selected].abilities.tactical].name} offer. More ${DIVISIONS[selected].short} Caches appear until Resonance activates.`;
+      `After the Starting Cache, ${DIVISIONS[selected].short} Caches are more likely until Resonance activates.`;
     return `<section class="mission-liaisons" aria-labelledby="liaison-title"><h3 id="liaison-title">Division Liaison</h3>
       <div class="liaison-cards"><button id="liaison-none" data-liaison="none" aria-pressed="${selected==='none'}">${icon('reload')}<b>None</b><span>Open draw</span></button>${CORE_DIVISION_IDS.map(id=>{
         const division=DIVISIONS[id], {count,unlocked}=progress[id], tactical=RIG_CATALOG[id].abilities.tactical;
         return `<button id="liaison-${id}" data-liaison="${id}" aria-pressed="${selected===id}" ${unlocked?'':'aria-disabled="true"'} style="--division:${division.color}">
           ${marinePortrait(id)}<b>${division.short}</b>
-          <span>${unlocked?icon(tactical)+ABILITY_CATALOG[tactical].name:`${icon('lock')}<span class="sr-only">Locked. Cards taken </span>${count} / ${LIAISON_THRESHOLD}`}</span></button>`;
+          <span>${unlocked?icon(tactical)+division.status.split(' · ')[0]:`${icon('lock')}<span class="sr-only">Locked. Cards taken </span>${count} / ${LIAISON_THRESHOLD}`}</span></button>`;
       }).join('')}</div><p role="status">${info}</p></section>`;
   };
   const difficultySummary = (mode: typeof modes[number]) => {
@@ -463,12 +463,6 @@ export function createScreens(context: ScreenContext) {
       playUiCue(audio,'back');
       if(!hasAudioDirector(audio as object)) audio.pauseAll(); syncScreen(true);
     });
-    root.querySelectorAll<HTMLButtonElement>('[data-starter]').forEach(button=>button.addEventListener('click',()=>{
-      if(pendingHandling||button.ariaPressed==='true'||!game.browseStarters(button.dataset.starter!))return;
-      playUiCue(audio,'tab');
-      syncScreen(true);
-      root.querySelector<HTMLElement>('[data-starter][aria-pressed=true]')?.focus({preventScroll:true});
-    }));
     listen('reroll',()=>{const index=[...root.querySelectorAll('[data-mutation]')].indexOf(document.activeElement!);
       if(!pendingHandling&&game.reroll()) {
         playUiCue(audio,'reroll');syncScreen(true);revealDraft();
