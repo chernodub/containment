@@ -9,6 +9,7 @@ RIM = [(16,380), (168,228), (432,228), (560,100), (742,100), (742,304),
 
 
 def build(kit):
+    search_bank(kit)
     # Continuous lower decks up to the two sides of the gate gallery.
     for path in (RIM[:12] + [(1630,410), (1630,-260), (-360,-260), (-360,380)],
                  RIM[12:] + [RIM[0], (-360,380), (-360,1280), (1630,1280), (1630,646)]):
@@ -120,3 +121,73 @@ def build(kit):
             for k in range(3):
                 block(side*32,76*k-76,54,70,-.93,-.7,"gunmetal",8)
                 block(side*32,76*k-76,44,55,-.78,-.64,"hull",6)
+
+
+def search_bank(kit):
+    """Folding cuffs and the powered charge rack along the west bulkhead."""
+    from kit.shapes import box_tube, rect, round_bar
+
+    def case(x,y,z,w,d,h,finish,cut=.03):
+        kit.plate(rect(w,d,cut), h, at=(x,y,z), edge=0, finish=finish)
+
+    # Face the recess into the search bay. Everything stays behind the
+    # floor edge, including the raised flood heads and their clamp arms.
+    with kit.placed(at=(16/32,-523/32,0),turn=90):
+        case(0,.61,-.94,8.48,1.26,1.76,"hull",.12)
+        case(0,.56,.67,8.21,1.07,.23,"slate")
+        for i,x in enumerate((-3.64,-2.16,-.68,.8,2.28,3.76)):
+            case(x,.51,.73,.11,1.02,.52,"steel")
+            if i==5:
+                continue
+            x+=.74
+            case(x,.54,.8,1.28,.97,.18,"rubber",.09)
+            if i in (0,2,3):
+                # Paired charging nests, one unit still cradled on charge.
+                for side in (-1,1):
+                    a=x+side*.315
+                    case(a,.54,.945,.5,.75,.097,"gunmetal",.06)
+                    for y in (.22,.84):
+                        case(a,y,.99,.42,.114,.16,"ochre")
+                    if (i,side) in ((0,-1),(2,1),(3,-1)):
+                        case(a,.56,1,.34,.63,.24,"canvas" if i==0 else "pearl",.046)
+                        case(a,.535,1.2,.356,.16,.07,"hull")
+                        case(a,.39,1.223,.178,.073,.048,"amber")
+                    else:
+                        for k in (-1,1):
+                            case(a+k*.076,.56,1.01,.056,.29,.062,"brass",.012)
+                continue
+            case(x,.52,.935,1.12,.83,.21,"dark",.083)
+            case(x,.49,1.095,.99,.67,.092,"pearl")
+            case(x,.44,1.161,.91,.39,.08,"hull")
+            for offset in (-.17,.17):
+                case(x+offset,.403,1.21,.294,.209,.068,"halogen")
+            for t in (-1,1):
+                kit.sweep(round_bar(.054,n=8),[(x+t*.49,.14,.95),
+                    (x+t*.49,.17,1.23),(x+t*.49,.69,1.23),
+                    (x+t*.49,.77,.94)],bend=.09,finish="ochre")
+        for y in (1.22,1.43):
+            kit.sweep(round_bar(.111,n=10), [(-4,y,-.55),(-4,y,.42),
+                      (3.85,y,.42),(3.85,y,-.58)],bend=.18,finish="steel" if y>1.3 else "ochre")
+        for x in (-3.1,-.72,2.18):
+            case(x,1.33,.1,.152,.59,.56,"gunmetal")
+        # Work lights with knuckles carried by the top rail.
+        for x in (-3.32, .03, 3.78):
+            kit.sweep(box_tube(.162,.16),[(x,.74,.66),(x,.74,1.56),
+                      (x,.26,1.69)],finish="dark")
+            case(x,.291,1.47,.66,.353,.29,"ochre",.062)
+            case(x,.179,1.59,.589,.246,.21,"gunmetal")
+            case(x,.095,1.662,.45,.136,.154,"halogen")
+
+    # Inspection barrier bus above the diagonal return.
+    with kit.placed(at=(16/32,-380/32,0),turn=45):
+        for x,w in ((1.24,1.89),(3.46,2.15),(5.59,1.74)):
+            case(x,.36,.91,w,.708,.72,"slate",.12)
+            case(x,.29,1.52,w-.162,.55,.18,"pearl",.08)
+            case(x,.28,1.64,w-.36,.34,.112,"dark",.04)
+            for s in (-1,1):
+                case(x+s*(w/2-.24),.32,.37,.14,.61,1.43,"gunmetal")
+                case(x+s*(w/2-.24),.11,1.74,.166,.178,.126,"ochre")
+            case(x,.092,1.261,w-.72,.189,.189,"rubber")
+            case(x,.044,1.317,w-.86,.114,.109,"halogen")
+            for i in range(-2,3):
+                case(x+i*.17,.32,1.72,.094,.36,.063,"steel")
