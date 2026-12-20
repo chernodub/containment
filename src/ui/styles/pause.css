@@ -11,7 +11,7 @@
   /* Only the tab content scrolls. Keep both actions in place across tabs. */
   height: min(980px, 100dvh - 2 * var(--pause-inset));
   max-height: none;
-  padding: 24px 32px 20px;
+  padding: clamp(16px,2.1vh,28px) clamp(20px,2.2vw,40px) clamp(18px,2.5vh,32px);
   overflow: hidden;
 }
 #overlay .pause-panel > :not(#pause-tabpanel) { flex-shrink: 0; }
@@ -26,7 +26,22 @@
 
 /* Heading and tabs */
 #overlay .pause-panel > .screen-heading { align-items: center; margin-bottom: 12px; }
-#overlay .panel.pause-panel > .screen-heading h2 { margin: 0; }
+#overlay .panel.pause-panel > .screen-heading h2 {
+  display: flex;
+  gap: .3em;
+  align-items: center;
+  font: 700 clamp(32px, 5.2vh, 60px)/1 var(--fd-label);
+  letter-spacing: .01em;
+  margin: 0;
+  text-shadow: 0 2px 2px #000b;
+}
+#overlay .pause-panel > .screen-heading h2::before {
+  content: '';
+  width: .56em;
+  height: .64em;
+  background: linear-gradient(90deg, #ffb342 0 37%, transparent 37% 63%, #ffb342 63%);
+  filter: drop-shadow(0 1px 5px #ff8c184a);
+}
 #overlay .pause-panel .pause-heading-meta {
   display: flex;
   align-items: center;
@@ -39,8 +54,9 @@
   height: 34px;
   min-height: 34px;
   padding: 7px;
-  background: #1a252d;
-  border-color: #aac2d23d;
+  background: var(--fd-key);
+  box-shadow: var(--fd-bezel);
+  border-color: #111617;
   color: var(--text);
 }
 #overlay .pause-panel .pause-fullscreen .icon { width: 17px; height: 17px; }
@@ -54,49 +70,65 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--paper);
-  font: 600 clamp(15px, 1.2vw, 20px)/1.2 var(--font-display);
+  padding: .6em 1em;
+  font: 700 clamp(13px, 1vw, 17px)/1.2 var(--fd-mono);
+  text-transform: uppercase;
   letter-spacing: .03em;
   font-variant-numeric: tabular-nums;
 }
-#overlay .pause-panel .pause-location > span { padding-left: 10px; color: var(--muted); border-left: 1px solid var(--hairline-strong); }
+#overlay .pause-panel .pause-location > span { padding-left: 10px; border-left: 1px solid #90ffcb70; }
 #overlay .pause-panel .pause-location .infinite-mark { width: 26px; }
 #overlay .pause-panel .pause-nav {
   display: flex;
   align-items: center;
-  margin-bottom: clamp(12px, 1.8vh, 20px);
-  border-bottom: 1px solid var(--hairline-strong);
+  gap: 16px;
+  margin-bottom: clamp(10px, 1.6vh, 18px);
 }
-#overlay .pause-panel .pause-tabs { flex: 1; gap: 4px; border: 0; }
+#overlay .pause-panel .pause-tabs {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 4px 4px 8px;
+  gap: 6px;
+  background: #0a0e0e;
+  border-radius: 9px;
+  box-shadow: var(--fd-inset);
+  border: 0;
+}
 #overlay .pause-panel .pause-tabs button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 9px;
-  min-height: 44px;
-  padding: 10px clamp(12px, 1.4vw, 26px);
-  border-bottom: 3px solid transparent;
-  color: #c1ced5;
-  font: 600 clamp(15px, 1.1vw, 18px)/1.2 var(--font-body);
+  min-height: clamp(36px, 5.3vh, 56px);
+  padding: 6px;
+  border: 1px solid #131a1c;
+  border-radius: var(--radius);
+  background: var(--fd-key);
+  color: var(--fd-paper);
+  box-shadow: var(--fd-bezel);
+  font: 700 clamp(16px, 1.34vw, 23px)/1.1 var(--fd-label);
+  text-transform: uppercase;
+  letter-spacing: .012em;
 }
-#overlay .pause-panel .pause-tabs .icon { width: 20px; height: 20px; }
-#overlay .pause-panel .pause-tabs button:hover { color: var(--paper); background: #ffffff0d; }
+#overlay .pause-panel .pause-tabs .icon { width: 1.12em; height: 1.12em; color: inherit; }
+#overlay .pause-panel .pause-tabs button:hover { filter: brightness(1.16); }
 #overlay .pause-panel .pause-tabs button[aria-selected='true'] {
-  color: var(--paper);
-  background: linear-gradient(#ff884b0a, #ff884b2e);
-  border-bottom-color: var(--signal);
-  box-shadow: none;
+  color: #301c09;
+  background: var(--fd-amber);
+  border-color: #ffba51;
+  box-shadow: var(--fd-press);
 }
-#overlay .pause-panel .pause-tabs button[aria-selected='true'] .icon { color: var(--signal-light); }
-#overlay .pause-panel .pause-tabs button:focus-visible { outline: 2px solid var(--paper); outline-offset: -4px; }
+#overlay .pause-panel .pause-tabs button:focus-visible { outline: 2px solid var(--fd-paper); outline-offset: 1px; }
 #overlay .pause-panel .pause-nav-hint {
   display: flex;
   align-items: center;
   gap: 4px;
   color: var(--muted);
   font-size: 13px;
-  visibility: hidden;
+  white-space: nowrap;
 }
-#overlay .pause-panel .pause-tabs:has(:focus-visible) + .pause-nav-hint { visibility: visible; }
+
 
 /* Mission: the marine stands in front of the current deck. */
 #overlay .pause-panel .pause-hero {
@@ -109,7 +141,8 @@
   align-items: center;
   gap: clamp(16px, 2vw, 40px);
   min-height: var(--hero);
-  border: 1px solid #aac2d23d;
+  border: 2px solid #070c0d;
+  box-shadow: var(--fd-inset);
   border-radius: var(--radius-panel);
   background: linear-gradient(110deg, #22303b, #131c23);
 }
@@ -121,19 +154,24 @@
   z-index: -1;
   background:
     radial-gradient(ellipse 24% 70% at 12% 76%, color-mix(in srgb, var(--element, var(--signal)) 26%, transparent), transparent),
-    linear-gradient(90deg, #101a22b0 0%, #0e171ef5 24%, #0e171eeb 48%, #0e171e4d 72%, #0e171e0a);
+    linear-gradient(90deg, #1018198c, #0d1414f7 26%, #0d1414df 51%, #0d141432 86%, #0d141411);
 }
 #overlay .pause-panel .pause-marine { position: absolute; left: 0; bottom: 0; width: calc(var(--hero) * 1.12); height: calc(var(--hero) * 1.12); translate: 0 9%; }
 #overlay .pause-panel .pause-marine img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(6px 8px 12px #04090dcc); mask-image: linear-gradient(90deg, #000 90%, transparent); }
-#overlay .pause-panel .pause-hero-copy { grid-column: 2; max-width: 660px; padding-block: 16px; }
-#overlay .pause-panel .pause-hero .eyebrow { display: block; color: var(--signal-light); font-size: clamp(13px, .95vw, 16px); letter-spacing: .1em; text-transform: uppercase; }
+#overlay .pause-panel .pause-hero-copy { grid-column: 2; max-width: 660px; padding: 16px 16px 16px 0; }
+#overlay .pause-panel .pause-hero .eyebrow { display: flex; align-items: center; gap: .8em; color: var(--fd-mint); font: 700 clamp(13px, .98vw, 17px)/1.3 var(--fd-mono); letter-spacing: .05em; text-transform: uppercase; }
+#overlay .pause-panel .pause-route {
+  width: clamp(96px, 14vw, 260px);
+  height: .6em;
+  background: linear-gradient(90deg, currentColor 0 var(--through), #40635a99 var(--through));
+  mask: linear-gradient(90deg, #000 80%, transparent 80%) 0 0 / calc(100% / var(--sectors)) 100%; }
 #overlay .pause-panel .pause-sector { color: var(--muted); letter-spacing: .04em; white-space: nowrap; }
-#overlay .pause-panel .pause-hero h3 { margin: 6px 0; color: var(--paper); font: 700 clamp(32px, 3.2vw, 56px)/1.05 var(--font-display); }
+#overlay .pause-panel .pause-hero h3 { margin: 8px 0 10px; text-transform: uppercase; color: var(--paper); font: 700 clamp(32px, 3.8vw, 70px)/1 var(--fd-label); }
 #overlay .pause-panel .pause-hero p { margin: 0 0 4px; color: #c5d1d8; font-size: clamp(15px, 1.05vw, 18px); line-height: 1.4; }
 #overlay .pause-panel .pause-hero p:empty { display: none; }
 #overlay .pause-panel .pause-hero .pause-objective { color: var(--paper); font-size: clamp(18px, 1.4vw, 24px); }
 #overlay .pause-panel .pause-survival { display: flex; align-items: center; gap: 18px; margin-block: 4px clamp(10px, 1.8vh, 20px); }
-#overlay .pause-panel .pause-survival b { color: var(--paper); font: 700 clamp(64px, 11.5vh, 124px)/1 var(--font-display); font-variant-numeric: tabular-nums; }
+#overlay .pause-panel .pause-survival b { color: var(--fd-mint); text-shadow: 0 1px 16px #72ffc444; font: 700 clamp(60px, 10.2vh, 112px)/1 var(--fd-mono); font-variant-numeric: tabular-nums; }
 #overlay .pause-panel .pause-survival span { color: var(--paper); font: 600 clamp(18px, 1.5vw, 26px)/1.15 var(--font-display); }
 #overlay .pause-panel .pause-survival small { display: block; margin-top: 3px; color: #c1ced5; font: 400 clamp(14px, 1vw, 17px)/1.3 var(--font-body); }
 #overlay .pause-panel .pause-tallies { display: flex; gap: clamp(22px, 2.4vw, 44px); margin: 0; }
@@ -150,8 +188,9 @@
   display: flex;
   flex-direction: column;
   padding: clamp(12px, 1.8vh, 22px) clamp(14px, 1.2vw, 22px);
-  background: linear-gradient(140deg, #202d36, #121b22);
-  border: 1px solid #aac2d22e;
+  background: linear-gradient(140deg, #212d2d, #101617);
+  border: 1px solid #090e0e;
+  box-shadow: var(--fd-inset);
   border-radius: var(--radius-panel);
 }
 #overlay .pause-panel .pause-card header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
@@ -159,11 +198,12 @@
 #overlay .pause-panel .pause-card header > span { color: #c5d1d8; font-size: clamp(14px, 1vw, 17px); font-weight: 600; font-variant-numeric: tabular-nums; }
 #overlay .pause-panel .pause-card > strong { margin-top: 8px; color: var(--text); font-size: clamp(15px, 1.05vw, 18px); font-weight: 600; font-variant-numeric: tabular-nums; }
 #overlay .pause-panel .pause-card > p { margin: auto 0 0; padding-top: 8px; color: #b9c7cf; font-size: clamp(13px, .95vw, 16px); line-height: 1.4; text-wrap: pretty; }
-#overlay .pause-panel .pause-meter { height: 6px; margin-top: 9px; background: #ffffff1f; }
+#overlay .pause-panel .pause-meter { height: 9px; margin-top: 9px; background: #effdf42b;
+  mask: linear-gradient(90deg, #000 calc(100% - 2px), transparent 0) 0 0 / 5% 100%; }
 #overlay .pause-panel .pause-meter i { transition: none; }
 #overlay .pause-panel [data-tone='xp'] i { background: var(--cyan); }
 #overlay .pause-panel [data-tone='elite'] i { background: var(--gold); }
-#overlay .pause-panel [data-tone='health'] i { background: var(--paper); }
+#overlay .pause-panel [data-tone='health'] i { background: var(--fd-mint); }
 #overlay .pause-panel .pause-threat > :is(strong, p, .pause-meter) { max-width: 63%; }
 #overlay .pause-panel .pause-threat-art {
   position: absolute;
@@ -220,17 +260,17 @@
 #overlay .pause-panel .pause-footer #resume { min-width: clamp(240px, 20vw, 340px); min-height: 48px; margin: 0; font-size: clamp(20px, 1.5vw, 26px); }
 #overlay .pause-panel .pause-footer #resume:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
 #overlay .pause-panel #resume kbd { color: inherit; background: transparent; border-color: #3a211b88; box-shadow: none; font: 600 13px/1.1 var(--font-body); }
-#overlay .pause-panel .pause-footer #menu { order: 3; min-height: 44px; gap: 10px; padding-inline: 16px; white-space: nowrap; font-size: 15px; }
-#overlay .pause-panel .pause-footer #menu.secondary { color: var(--text); background: #1a252d; border-color: #aac2d23d; }
+#overlay .pause-panel .pause-footer #menu { order: 3; min-height: 44px; gap: 10px; padding-inline: 16px; white-space: nowrap; text-transform: uppercase; font: 700 clamp(16px, 1.2vw, 21px)/1 var(--fd-label); }
+#overlay .pause-panel .pause-footer #menu.secondary { color: var(--fd-paper); background: var(--fd-key); border-color: #101515; }
 #overlay .pause-panel .pause-footer #menu.secondary:hover { border-color: #aac2d299; }
-#overlay .pause-panel .pause-footer #menu.danger-button { color: #ffb5a3; background: #2a1512a6; border-color: #ff5a3673; }
+#overlay .pause-panel .pause-footer #menu.danger-button { color: #fff1da; background: linear-gradient(#993d25, #702818); border-color: #380d05; box-shadow: var(--fd-bezel); }
 #overlay .pause-panel .pause-footer #menu.danger-button:hover { color: #fff; background: #5a2018; border-color: #ff7a5c; box-shadow: none; }
 #overlay .pause-panel .pause-footer #menu:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
 #overlay .pause-panel .pause-footer #menu .icon { width: 18px; height: 18px; }
 #overlay .pause-panel .pause-footer .save-note { order: 2; margin: 0 0 0 auto; max-width: 46ch; color: #b9c7cf; font-size: 14px; line-height: 1.4; text-align: right; text-wrap: balance; }
 
 @media (max-height: 820px) {
-  #overlay .panel.pause-panel { padding: 12px 26px; }
+  #overlay .panel.pause-panel { padding: 14px 24px 18px; }
   #overlay .pause-panel > .screen-heading { margin-bottom: 6px; }
 }
 /* Short windows keep the readouts and drop the standing advice first. */
@@ -247,7 +287,7 @@
 }
 @media (max-width: 1080px) {
   #overlay .pause-panel .pause-nav-hint { display: none; }
-  #overlay .pause-panel .pause-tabs button { padding-inline: 12px; }
+  #overlay .pause-panel .pause-tabs button { padding-inline: 6px; }
   #overlay .pause-panel .pause-threat-art { opacity: .4; }
   #overlay .pause-panel .pause-threat > :is(strong, p) { max-width: 100%; }
   #overlay .pause-panel .pause-assists > span { font-size: 13px; }

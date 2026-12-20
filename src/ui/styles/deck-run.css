@@ -1,0 +1,307 @@
+/* Run console. The same segmented display and tractor-feed stock carry
+   between the live instruments, the debrief and the bays at Berth 13. */
+#overlay :is(.pause-panel, .hq, .debrief-panel, .infinite-results) {
+  --run-crt: repeating-linear-gradient(#0000 0 2px, #0002 2px 3px), var(--fd-glass);
+  --run-skin: linear-gradient(114deg, #343e41bf, #202729bf 44%, #2a3235bf 77%, #192023bf), var(--fd-grain), var(--fd-metal);
+  --run-seam: #060a0bb3;
+  --run-stamp: #ac371b;
+}
+#overlay :is(.panel.pause-panel, .panel.infinite-results, .hq, .panel.debrief-panel.cf-ending[data-outcome=dead]),
+#overlay .panel.debrief-panel.cf-ending:has(.result-details[open]) {
+  background: var(--run-skin);
+  background-blend-mode: normal, soft-light, normal;
+  border: 1px solid #060809;
+  border-radius: 12px;
+  box-shadow: inset 0 2px 2px #e6ecdc4d, inset 0 -3px 4px #000b, 0 2px 0 #111617, 0 16px 70px #000a;
+}
+#overlay :is(.pause-panel .pause-location, .pause-panel .pause-card.pause-suit, .hq .hq-balance, .infinite-results .infinite-record, .panel .weapon-ammo) {
+  color: var(--fd-mint);
+  background: var(--run-crt);
+  border: 2px solid #080e0c;
+  box-shadow: var(--fd-inset);
+  border-radius: 7px;
+  text-shadow: 0 0 10px #74fcb655;
+}
+#overlay :is(.hq .hq-aside, .debrief-panel .debrief-heading > div:has(.last-stand), .infinite-results .infinite-recap) {
+  --punch: radial-gradient(circle at center, transparent 0 2.8px, #000 3.5px);
+  background: linear-gradient(98deg, #e5dbc0dc, #f8f2dddc 33%, #efe8d1dc 83%, #e0d6b8dc), var(--fd-grain), var(--fd-paper);
+  background-blend-mode: normal, multiply, normal;
+  color: var(--fd-ink);
+  text-shadow: none;
+  mask: var(--punch) left top / 24px 18px repeat-y, var(--punch) right top / 24px 18px repeat-y,
+    linear-gradient(#000 0 0) center / calc(100% - 46px) 100% no-repeat;
+}
+#overlay :is(.hq-aside > .hq-kicker, .debrief-panel.cf-ending .debrief-heading .eyebrow) {
+  color: var(--run-stamp);
+  display: flex;
+  align-items: center;
+  font: 700 clamp(13px,1vw,17px)/1.2 var(--fd-mono);
+  letter-spacing: .04em;
+  gap: 12px;
+}
+#overlay :is(.hq-aside > .hq-kicker, .debrief-panel.cf-ending .debrief-heading .eyebrow)::after {
+  content: '';
+  height: 6px;
+  flex: 1;
+  background: repeating-linear-gradient(-55deg, currentColor 0 2px, transparent 2px 5px);
+}
+#overlay :is(.pause-footer, .hq footer, .result-actions, .infinite-results .infinite-actions) :is(.secondary, .quiet) {
+  color: var(--fd-paper);
+  font: 700 clamp(16px,1.22vw,22px)/1.1 var(--fd-label);
+  text-transform: uppercase;
+  background: var(--fd-key);
+  border: 1px solid #101515;
+  box-shadow: var(--fd-bezel);
+}
+#overlay :is(.pause-footer, .hq footer, .result-actions, .infinite-results .infinite-actions) :is(.secondary, .quiet):hover:enabled { filter: brightness(1.16); }
+
+/* Inventory windows keep the division markings on a black instrument face. */
+#overlay .pause-panel .pause-suit :is(.pause-health > span, .pause-health b, .pause-stock dd, .pause-stock .icon) {
+  color: var(--fd-mint);
+}
+#overlay .pause-panel .pause-stock dt { color: #aed2be; }
+#overlay .pause-panel .pause-suit .pause-health[data-low=true] :is(b,.icon) { color: #ff916b; text-shadow: 0 0 9px #ff5b2b70; }
+#overlay .pause-panel .room-record-archive h3 { font: 700 clamp(15px,1.2vw,20px)/1.1 var(--fd-label); text-transform: uppercase; }
+#overlay .pause-panel .room-record-archive details {
+  background: linear-gradient(175deg, #303a3e, #232c2e);
+  border: 1px solid var(--run-seam);
+  box-shadow: inset 0 1px #eff4dc29, 0 2px 2px #080a0b91;
+}
+#overlay .pause-panel .room-record-archive summary { font-size: clamp(14px,1.1vw,19px); }
+#overlay .pause-panel .room-record-archive summary::marker { color: var(--signal); }
+#overlay .pause-panel .pause-weapon-picker { gap: 6px; padding: 4px 4px 8px; background: #0c1112; border-radius: 8px; box-shadow: var(--fd-inset); }
+#overlay .pause-panel .pause-weapon-picker button {
+  background: var(--fd-key);
+  border-color: #11191a;
+  box-shadow: var(--fd-bezel);
+  font: 700 clamp(15px,1.2vw,21px)/1.1 var(--fd-label);
+  text-transform: uppercase;
+}
+#overlay .pause-panel .pause-weapon-picker button[aria-pressed=true] {
+  background: var(--run-crt);
+  box-shadow: var(--fd-inset);
+  color: var(--fd-mint);
+  border-color: #70dcab;
+}
+#overlay .pause-panel .pause-weapon-picker button:hover { filter: brightness(1.2); }
+#overlay .pause-panel .pause-weapons .pause-weapon-detail:not([hidden]) {
+  background: linear-gradient(120deg, #293838, #101718);
+  border: 2px solid var(--run-seam);
+  box-shadow: var(--fd-inset);
+  border-radius: 8px;
+  overflow: hidden;
+}
+#overlay .pause-panel .pause-weapons .pause-weapon-detail h3 { text-transform: uppercase; }
+#overlay .pause-panel .pause-weapons .pause-weapon-detail .weapon-ammo {
+  width: fit-content;
+  padding: 3px 16px;
+  gap: 8px;
+}
+#overlay .pause-panel .pause-weapon-detail .weapon-ammo :is(strong,span) { color: inherit; }
+#overlay :is(.pause-panel, .debrief-panel, .infinite-results) .division-loadout :is(.build-socket, .build-node, .build-divisions > section) {
+  background: linear-gradient(145deg, #232d2e, #101718);
+  border-color: var(--run-seam);
+  box-shadow: var(--fd-inset);
+  border-radius: 6px;
+}
+#overlay :is(.pause-panel, .debrief-panel, .infinite-results) .division-loadout .build-socket:not([data-empty=true]) {
+  background: radial-gradient(ellipse at 50% 30%, color-mix(in srgb, var(--division) 17%, #152125), #101718 80%);
+  border-bottom: 4px solid var(--division);
+}
+#overlay :is(.pause-panel, .debrief-panel, .infinite-results) .division-loadout .build-divisions > section { border-left-color: var(--division); }
+#overlay .pause-panel .division-loadout :is(.build-socket strong, .build-divisions h3) { text-transform: uppercase; }
+#overlay .pause-panel .division-loadout .build-socket-art { filter: drop-shadow(0 3px 4px #0008); }
+
+#overlay :is(.debrief-panel, .infinite-results) :is(.result-actions, .infinite-actions) .primary {
+  text-transform: uppercase;
+  font: 700 clamp(17px,1.36vw,23px)/1.1 var(--fd-label);
+}
+#overlay .debrief-panel.cf-ending .cf-repeat {
+  background: var(--fd-key);
+  border: 1px solid #151a1a;
+  box-shadow: var(--fd-bezel);
+  color: var(--fd-paper);
+  font-size: clamp(15px,1.16vw,20px);
+}
+#overlay .debrief-panel.cf-ending .cf-repeat:hover { filter: brightness(1.14); }
+
+/* End of expedition. The paper is bound to the scene and stays clear of
+   the operator portrait. Its compact form leaves more space for the log. */
+#overlay .debrief-panel.cf-ending[data-outcome=dead] .debrief-heading {
+  padding: clamp(24px, 4.2vh, 58px) clamp(22px, 3.2vw, 56px);
+  border: 2px solid #070c0d;
+  border-radius: 7px;
+  background: linear-gradient(100deg, #152122, #32241f);
+  box-shadow: var(--fd-inset);
+}
+#overlay .debrief-panel.cf-ending .debrief-heading .room-backdrop {
+  filter: saturate(.72) brightness(.77);
+  mask-image: linear-gradient(90deg, #0002, #000 75%);
+}
+#overlay .debrief-panel.cf-ending .debrief-heading .debrief-marine {
+  filter: saturate(.65) drop-shadow(0 10px 20px #000b);
+  width: 39%;
+  right: 2%;
+}
+#overlay .debrief-panel.cf-ending .debrief-heading > div:has(.last-stand) {
+  width: fit-content;
+  max-width: 64%;
+  padding: clamp(20px,3.8vh,44px) clamp(34px,3.2vw,56px);
+}
+#overlay .debrief-panel.cf-ending .debrief-heading h2 {
+  color: var(--fd-ink);
+  font: 700 clamp(36px, min(4.4vw, 7.5vh), 70px)/1 var(--fd-label);
+  letter-spacing: -.012em;
+  text-shadow: none;
+  text-transform: uppercase;
+}
+#overlay .debrief-panel.cf-ending .last-stand {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  padding-top: clamp(9px,1.6vh,20px);
+  margin-top: clamp(14px,2.4vh,24px);
+  gap: 12px;
+  border-top: 1px dashed #5049307d;
+}
+#overlay .debrief-panel.cf-ending .last-stand dt { color: #393c32; font: 500 clamp(13px,1.1vw,18px)/1.2 var(--font-body); }
+#overlay .debrief-panel.cf-ending .last-stand dd { color: var(--fd-ink); font: 700 clamp(22px,1.95vw,32px)/1.1 var(--fd-mono); }
+#overlay :is(.debrief-panel.cf-ending, .infinite-results) .result-details > summary {
+  font: 700 clamp(16px,1.2vw,22px)/1 var(--fd-label);
+  padding-inline: 8px;
+  text-transform: uppercase;
+  color: var(--fd-paper);
+}
+#overlay :is(.debrief-panel.cf-ending, .infinite-results) .result-details > summary:hover { color: var(--signal-light); }
+#overlay :is(.debrief-panel.cf-ending, .infinite-results):has(.result-details[open]) {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px,1.6vh,18px);
+}
+#overlay :is(.debrief-panel.cf-ending, .infinite-results):has(.result-details[open]) > :not(.result-details) { flex-shrink: 0; }
+#overlay :is(.debrief-panel.cf-ending, .infinite-results) > .result-details[open] {
+  flex: 1 1 auto;
+  min-height: 150px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  width: 100%;
+  margin-top: 0;
+  padding: 0 clamp(12px,1.3vw,24px) 16px;
+  background: #10191a;
+  border: 1px solid #0b1011;
+  border-radius: 6px;
+  box-shadow: var(--fd-inset);
+  scroll-padding-top: 48px;
+}
+#overlay :is(.debrief-panel.cf-ending, .infinite-results) > .result-details[open] > summary {
+  display: flex;
+  width: 100%;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  color: var(--fd-mint);
+  background: #10191a;
+  padding-inline: 0;
+  border-bottom: 1px solid var(--hairline);
+  outline-offset: -2px;
+}
+#overlay .debrief-panel.cf-ending[data-outcome=dead]:has(.result-details[open]) .debrief-heading { padding: 0; }
+#overlay .debrief-panel.cf-ending:has(.result-details[open]) .debrief-heading > div:has(.last-stand) {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 5px clamp(22px,3vw,52px);
+  max-width: 88%;
+  padding: 14px clamp(28px,2.25vw,40px);
+}
+#overlay .debrief-panel.cf-ending:has(.result-details[open]) .debrief-heading .eyebrow { margin-bottom: 0; font-size: 13px; }
+#overlay .debrief-panel.cf-ending:has(.result-details[open]) .debrief-heading h2 { font-size: clamp(24px,2.4vw,36px); }
+#overlay .debrief-panel.cf-ending:has(.result-details[open]) .last-stand {
+  grid-area: 1 / 2 / 3;
+  align-self: center;
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 0;
+  gap: clamp(12px,2vw,34px);
+}
+#overlay .debrief-panel.cf-ending:has(.result-details[open]) .last-stand dd { font-size: clamp(19px,1.5vw,25px); }
+#overlay .debrief-panel.cf-ending:has(.result-details[open]) .debrief-marine { right: 0; width: 18%; }
+#overlay .debrief-panel .hero-stats {
+  padding-inline: 16px;
+  background: var(--run-crt);
+  border-radius: 6px;
+  box-shadow: var(--fd-inset);
+}
+#overlay .debrief-panel .hero-stats [data-stat] > b { color: var(--fd-mint); font-family: var(--fd-mono); }
+
+/* Preserve the illustrated transmission until the player opens Details. */
+#overlay .debrief-panel.cf-ending[data-outcome=complete]:not(:has(.result-details[open])) {
+  & .completion-ending > .eyebrow {
+    display: flex;
+    align-items: center;
+    gap: .75em;
+    padding: .36em .85em;
+    font: 700 clamp(13px,1.08vw,19px)/1.25 var(--fd-mono);
+    color: var(--fd-mint);
+    background: #0a1c17df;
+    text-shadow: 0 0 8px #7fffbd6e;
+    letter-spacing: .12em;
+  }
+  & .completion-ending > .eyebrow::before {
+    content: '';
+    width: .56em;
+    height: .56em;
+    background: currentColor;
+    border-radius: 50%;
+    box-shadow: 0 0 8px currentColor;
+  }
+  & .completion-ending .ending-exact { text-shadow: 0 2px 6px #000c; }
+  & .ending-exact span:last-child { color: var(--fd-mint); text-shadow: 0 1px 5px #06120d, 0 0 24px #4bd89b4f; }
+  & .ending-rule {
+    border: 0;
+    height: 6px;
+    width: clamp(100px,12vw,235px);
+    margin-top: clamp(10px,1.25vh,18px);
+    background: repeating-linear-gradient(90deg, var(--fd-mint) 0 5%, transparent 5% 6.25%);
+    opacity: .7;
+  }
+  & > .result-actions {
+    background: #080e0f;
+    box-shadow: var(--fd-inset);
+    border-radius: 8px;
+    padding: 4px 4px 8px;
+  }
+}
+#overlay .debrief-panel.cf-ending[data-outcome=complete]:has(.result-details[open]) {
+  align-items: center;
+  & > :is(.hq-return,.result-actions,.completion-ending) { width: min(1180px,100%); margin-top: 0; }
+}
+
+/* Infinite results fit on a single punched timecard. */
+#overlay .panel.infinite-panel.infinite-results { width: min(990px,100%); }
+#overlay .infinite-results .infinite-header h2 {
+  color: var(--paper); text-transform: uppercase; font: 700 clamp(32px,3.3vw,54px)/1.05 var(--fd-label);
+}
+#overlay .infinite-results .infinite-record { padding: 8px 18px; text-align: center; }
+#overlay .infinite-results .infinite-record small { color: inherit; }
+#overlay .infinite-results .infinite-record b { color: inherit; font: 700 30px/1.1 var(--fd-mono); }
+#overlay .infinite-results .infinite-recap {
+  border: 0;
+  padding: clamp(14px,2.1vh,28px) clamp(30px,3.4vw,58px);
+  gap: clamp(10px,1.6vw,24px);
+}
+#overlay .infinite-results .infinite-recap .eyebrow {
+  color: var(--run-stamp);
+  font: 700 clamp(12px,.94vw,16px)/1.2 var(--fd-mono);
+  text-transform: uppercase;
+}
+#overlay .infinite-results .infinite-recap :is(dt,dd,span:last-child,strong) { color: var(--fd-ink); }
+#overlay .infinite-results .infinite-recap :is(b,dd) { font-family: var(--fd-mono); }
+#overlay .infinite-results .infinite-recap dl { padding-left: 2vw; border-left: 1px dashed #5049307d; }
+#overlay .infinite-results .infinite-fatal strong { color: var(--signal-light); }
+#overlay .infinite-results:has(.result-details[open]) > :is(.infinite-header, .hq-return, .infinite-actions, .infinite-fatal) { margin-block: 0; }
+@media (max-width: 960px) {
+  #overlay .infinite-results .infinite-recap { flex-wrap: wrap; }
+  #overlay .infinite-results .infinite-recap dl { border: 0; padding: 0; }
+  #overlay .debrief-panel.cf-ending .debrief-heading > div:has(.last-stand) { max-width: 78%; }
+  #overlay .debrief-panel.cf-ending:has(.result-details[open]) .debrief-heading > div:has(.last-stand) { max-width: 100%; }
+}

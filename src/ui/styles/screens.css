@@ -1,20 +1,12 @@
 @import './title-key-art.css';
 @import './boon-cards.css';
-/* Precision Deep-Space Telemetry — shared overlay base and run-flow components.
-   Owner: Worker 3. Front-door families (title, drawers, controls, rig select,
-   difficulty, recovery) live in front-door.css. Pause lives in pause.css.
-   boon-cards.css (drafts), requisition.css (supply), route-vignettes.css (route),
-   results.css (debrief). See UI_DESIGN_SPEC.md §5, §7. */
-
-/* ---------- Overlay shells ---------- */
+/* Shared layout for the title and expedition screens. The deck styles
+   supply the instrument panels, controls, readouts and reports. */
 #overlay.menu-overlay {
   display: block;
   padding: 0;
-  background:
-    radial-gradient(ellipse at 72% 35%, rgba(35, 76, 95, 0.4), transparent 55%),
-    linear-gradient(110deg, #030b10 5%, #071620f5 50%, #02080eaa);
+  background: #03090c;
 }
-#overlay.menu-overlay:has(.title-screen[data-menu-presentation='cinematic']) { background: transparent; }
 #overlay.modal-overlay { align-items: safe center; justify-content: center; padding: 24px 40px; }
 /* ---------- Modal panel (§7.1) ---------- */
 #overlay .panel {

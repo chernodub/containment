@@ -1,3 +1,4 @@
+import {bindVolumeDial} from './screens/title/console';
 import type {DepthRenderer} from '../render/DepthRenderer';
 import type {GraphicsTier} from '../render/FrameBudget';
 import type {AudioSystem} from '../game/audio/AudioSystem';
@@ -18,6 +19,7 @@ export type UiPreferences = Readonly<{
   radar: boolean;
   largeHudText?: boolean;
   hints?: boolean;
+  ivoryKeys?: boolean;
   masteryHints?: boolean;
   music: number;
   effects: number;
@@ -56,6 +58,7 @@ export function loadUiPreferences(storage: PreferenceStorage, defaultTier: Graph
     version: 1, tier, graphics: graphics as unknown as GraphicsOptions,
     combatText: typeof saved.combatText === 'boolean' ? saved.combatText : true,
     combatTextDensity: saved.combatTextDensity === 'reduced' ? 'reduced' : 'full',
+    ivoryKeys: saved.ivoryKeys === true,
     masteryHints: saved.masteryHints !== false,
     largeHudText: saved.largeHudText === true,
     hints: typeof saved.hints === 'boolean' ? saved.hints : true,
@@ -93,6 +96,7 @@ export function createSettings({renderer, audio, storage}: {renderer: DepthRende
   const persist = () => saveUiPreferences(storage, state);
   const sync = () => {
     if (!root) return;
+    root.querySelector('.fd-console')?.classList.toggle('ivory', !!state.ivoryKeys);
     for (const input of root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-setting]')) {
       const key = input.dataset.setting!;
       const value = key === 'tier' ? state.tier : key === 'master' ? sound.master : key.startsWith('graphics.') ? (state.graphics as unknown as Record<string, unknown>)[key.slice(9)] : (state as unknown as Record<string, unknown>)[key];
@@ -130,6 +134,11 @@ export function createSettings({renderer, audio, storage}: {renderer: DepthRende
     },
     bind(nextRoot: HTMLElement): void {
       unbind(); root = nextRoot;
+      const dial = root.querySelector<HTMLButtonElement>('#title-audio');
+      if (dial) bindVolumeDial(dial,sound,(next,tick)=>{
+        sound = next; applyAudio(); saveAudioPreferences(storage,sound);
+        if(tick){void audio.unlock();playUiCue(audio,'toggle');}
+      });
       const onInput = (event: Event) => {
         const input = event.target;
         if (!(input instanceof HTMLInputElement || input instanceof HTMLSelectElement) || !input.dataset.setting) return;
@@ -153,7 +162,7 @@ export function createSettings({renderer, audio, storage}: {renderer: DepthRende
           if (input.value !== 'full' && input.value !== 'reduced') return;
           state = {...state, combatTextDensity: input.value};
           preferences = gameplayPreferences(state); persist();
-        } else if (key === 'combatText' || key === 'largeHudText' || key === 'radar' || key === 'hints' || key === 'masteryHints') {
+        } else if (key === 'ivoryKeys' || key === 'combatText' || key === 'largeHudText' || key === 'radar' || key === 'hints' || key === 'masteryHints') {
           state = {...state, [key]: (input as HTMLInputElement).checked};
           preferences = gameplayPreferences(state); persist();
         } else if (key.startsWith('graphics.')) {

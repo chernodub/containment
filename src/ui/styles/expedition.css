@@ -6,7 +6,7 @@
 }
 #overlay.modal-overlay:has(.difficulty-panel) {
   background: linear-gradient(90deg, #070b10ed, #0d1419c4 55%, #070b10a1),
-    linear-gradient(0deg,#06090e,transparent 65%), url('/assets/ui/u10/title-1920.webp') center / cover;
+    linear-gradient(0deg,#06090e,transparent 65%), url('/assets/ui/flight-deck/pressure-door.jpg') center / cover;
 }
 #overlay.modal-overlay > .panel:is(.draft-panel, .difficulty-panel, .route-briefing, .requisition-panel, .pause-panel) {
   border: none; background: none; border-radius: 0; box-shadow: none;
@@ -47,20 +47,10 @@
 #overlay .difficulty-panel .difficulty-cards { gap: var(--menu-gap); margin-block: 3vh; }
 #overlay .difficulty-panel .difficulty-cards button {
   gap: 8px; padding: clamp(18px, 2vw, 32px);
-  background: var(--menu-surface); border: 1px solid var(--menu-rule);
-  box-shadow: 0 10px 24px #0003; color: #aec1cb;
 }
-#overlay .difficulty-panel .difficulty-cards button[aria-pressed='true'] {
-  background: var(--menu-selected);
-  border-color: var(--signal); box-shadow: inset 0 -2px var(--signal); color: var(--signal-light);
-}
-#overlay .difficulty-panel .difficulty-cards button:hover { border-color: var(--paper); }
 #overlay .difficulty-panel .difficulty-cards button:focus-visible { outline-color: var(--paper); outline-offset: 4px; }
 #overlay .difficulty-panel .difficulty-cards button::after {
   border: 1px solid #aebcc568; height: 16px; width: 16px; top: 20px; right: 20px;
-}
-#overlay .difficulty-panel .difficulty-cards [aria-pressed='true']::after {
-  border-color: var(--signal); box-shadow: none; background: radial-gradient(circle,var(--signal) 0 4px,transparent 5px);
 }
 .mission-badge { height: clamp(72px, 12vh, 144px); max-width: 90%; margin: 0 0 clamp(10px, 2.2vh, 32px); }
 #overlay .difficulty-panel .difficulty-cards b { font: 700 clamp(25px, 2.35vw, 40px)/1 var(--font-display); letter-spacing: .015em; text-transform: uppercase; }
@@ -79,11 +69,7 @@
 #overlay .difficulty-panel #difficulty-begin { min-width: 244px; font-size: 19px; }
 
 /* Keyboard and settings. */
-#overlay .system-settings .settings-field > label { color: #cbd9dc; letter-spacing: .12em; font-size: 12px; }
-#overlay .system-settings .settings-range output { font-size: var(--text-md); color: var(--paper); }
 #overlay .system-settings .settings-advanced > summary { color: var(--signal-light); }
-#overlay .controls-reference .drawn-key:not(.key-ghost) { background: linear-gradient(160deg, #2a3841, #19232d); border-color: #adbec95c; box-shadow: inset 0 -3px #05090b80; }
-#overlay .controls-reference .drawn-key:is(.key-w,.key-a,.key-s,.key-d) { background: #ff9552; border-color: #ffc287; }
 #overlay .controls-reference .drawn-key:is(.key-w,.key-a,.key-s,.key-d) :is(kbd, span) { color: #151617; }
 #overlay .controls-reference .drawn-key kbd { font: 700 17px/1 var(--font-display); border: none; box-shadow: none; background: none; }
 #overlay .controls-reference .mouse-left { fill: var(--signal); }
@@ -106,10 +92,6 @@
   grid-template-rows: auto auto; min-height: 94px; padding: 8px 6px; gap: 5px 8px;
   border-color: #9db8c03d; box-shadow: none;
 }
-#overlay .difficulty-panel .liaison-cards button[aria-pressed='true'] {
-  background: var(--menu-selected);
-  border-color: var(--signal); box-shadow: inset 0 -2px var(--signal);
-}
 #overlay .difficulty-panel .liaison-cards button > :first-child { grid-row: span 2; align-self: center; justify-self: center; }
 #overlay .difficulty-panel .liaison-cards button > .icon { width: 34px; height: 34px; color: var(--paper); }
 #overlay .difficulty-panel .liaison-cards .marine-portrait { width: 100%; height: auto; overflow: visible; }
@@ -124,7 +106,6 @@
 #overlay .difficulty-panel .mission-liaisons button:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
 #overlay .panel .choice-card[data-division="pyro"] { --lit: #ff886e; }
 #overlay .panel .choice-card[data-division="breacher"] { --lit: #f3cf7e; }
-#overlay .title-screen .controls-drawer { width: min(1090px, 94vw); }
 #overlay .controls-reference { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); }
 #overlay .controls-reference .keyboard-drawing { max-width: 640px; grid-auto-rows: clamp(46px,6.65vh,66px); }
 #overlay .controls-reference .drawn-key { position: relative; }
@@ -144,9 +125,7 @@
   background: linear-gradient(90deg, var(--signal) var(--level), #41515a var(--level));
 }
 #overlay .system-settings input[type='range']::-moz-range-progress { background: var(--signal); }
-#overlay .system-settings :is(.settings-mute,select) { background-color: #1b262f; color: var(--paper); border-color: #46555d; }
 #overlay .system-settings .settings-mute { min-height: 34px; padding: 6px 12px; }
-#overlay .system-settings .settings-mute[aria-pressed=true] { color: var(--signal-light); background: var(--menu-selected); border-color: var(--signal); }
 #overlay .system-settings select:hover, #overlay .system-settings .settings-mute:hover { border-color: var(--muted); }
 @media (max-width: 1050px) {
   #overlay .controls-reference { grid-template-columns: 2.25fr 1fr; gap: 18px; }

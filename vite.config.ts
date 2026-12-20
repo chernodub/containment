@@ -2,9 +2,11 @@ import {defineConfig} from 'vite';
 import {readdirSync} from 'node:fs';
 import {assetCachePlugin} from './scripts/build/assetCachePlugin';
 
-const uiArt = ['studio','berth13','u10'].flatMap(folder =>
+const uiArt = ['studio','berth13','u10','flight-deck'].flatMap(folder =>
  readdirSync('public/assets/ui/' + folder)
-  .filter(name => name.endsWith('.webp') || /^key-portrait-.*\.png$/.test(name))
+  .filter(name => folder==='u10' ? /^ending-.*\.webp$/.test(name) :
+    folder==='flight-deck' ? /\.(webp|jpg|png)$/.test(name) :
+    name.endsWith('.webp') || /^key-portrait-.*\.png$/.test(name))
   .sort()
   .map(name => folder + '/' + name));
 

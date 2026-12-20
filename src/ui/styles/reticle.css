@@ -8,7 +8,7 @@
   border: 0;
   background: none;
   box-shadow: none;
-  color: #edfbff;
+  color: #effff8;
   transform: translate(-50%, -50%);
 }
 #hit-confirmation::before, #hit-confirmation::after { content: none; }
@@ -23,10 +23,10 @@
   pointer-events: none;
 }
 #hit-confirmation .reticle-outline { stroke: var(--surface-sunken); stroke-width: 6px; }
-#hit-confirmation .reticle-arc { stroke: #dff8ff; stroke-width: 2.4px; }
+#hit-confirmation .reticle-arc { stroke: #e1ffed; stroke-width: 2.4px; }
 /* CAD cardinal notches: a hairline cross-tick with its own tight keyline. */
 #hit-confirmation .reticle-core .reticle-notch-outline { stroke-width: 4.2px; stroke-linecap: butt; }
-#hit-confirmation .reticle-notch { stroke: #dff8ff; stroke-width: 1.5px; stroke-linecap: butt; opacity: 0.92; }
+#hit-confirmation .reticle-notch { stroke: #e1ffed; stroke-width: 1.5px; stroke-linecap: butt; opacity: 0.92; }
 #hit-confirmation .reticle-dot {
   position: absolute;
   left: 50%;
@@ -59,7 +59,7 @@
 
 #hit-confirmation .reticle-spread {inset:auto;left:50%;top:50%;width:var(--spread-size,40px);height:var(--spread-size,40px);transform:translate(-50%,-50%);}
 #hit-confirmation .reticle-spread .reticle-outline {stroke-width:3.4px;}
-#hit-confirmation .reticle-spread-ring {stroke:#dff8ff;stroke-width:1.2px;opacity:.9;shape-rendering:geometricPrecision;}
+#hit-confirmation .reticle-spread-ring {stroke:#e1ffed;stroke-width:1.2px;opacity:.9;shape-rendering:geometricPrecision;}
 /* Denial reads as a compact toast beside the cursor: danger inset accent, no slab. */
 .reticle-denial {
   position: fixed;
@@ -67,12 +67,14 @@
   pointer-events: none;
   transform: translate(-50%, 32px);
   padding: 5px 10px 5px 11px;
-  background: var(--surface-base);
-  border: 1px solid rgba(255, 90, 54, 0.45);
-  border-radius: var(--radius);
-  box-shadow: inset 2px 0 0 var(--danger), 0 4px 12px rgba(0, 0, 0, 0.5);
-  color: #fff0e8;
-  font: 600 var(--text-sm)/1.2 var(--font-body);
+  background: #351b16;
+  border: 2px solid #1f2322;
+  border-radius: 5px;
+  box-shadow: inset 2px 0 var(--danger), var(--fd-inset), 0 4px 12px #0008;
+  color: #ffceb4;
+  font: 700 15px/1.2 var(--fd-label);
+  letter-spacing: .03em;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 .reticle-denial[hidden],body:not([data-state=playing]) .reticle-denial {display:none!important;}

@@ -1,6 +1,6 @@
 import {EXPEDITION_BOONS} from '../../game/difficulty';
 import {HeadquartersStore, HQ_KEY, equipped, launchName, restored} from '../headquarters/progress';
-import {HeadquartersScreen, headquartersButton} from '../headquarters/screen';
+import {HeadquartersScreen, headquartersStatus} from '../headquarters/screen';
 import {blueprint} from '../headquarters/archives';
 import {marinePortrait} from './rigPortraits';
 import {missionBadge} from '../icons/insignia';
@@ -37,7 +37,7 @@ import '../styles/division-cache.css';
 import {ABILITY_CATALOG,RIG_CATALOG} from '../../game/abilities/catalog';
 import {boonMeta,CORE_DIVISION_IDS,DIVISIONS,type CoreDivisionId,type RewardSourceId} from '../../game/roguelike/divisions';
 import {clearRoomRecord} from '../storyPresentation';
-import {revealTitleLayers} from './title/keyArt';
+import {bindConsole} from './title/console';
 import {installBoonInspection} from './boonInspection';
 import {comboFor,createRewardJuice,type PickPlan} from '../rewardJuice';
 
@@ -118,7 +118,24 @@ export function createScreens(context: ScreenContext) {
     const percent = Math.round(EXPEDITION_BOONS[mode].overlapDamage * 100);
     return `${pressure} Extra hits from overlapping boons deal ${percent}% damage.`;
   };
-  const difficultyCards = () => `<section class="panel difficulty-panel" aria-labelledby="difficulty-title"><span class="eyebrow">New expedition</span><h2 id="difficulty-title">Choose difficulty</h2><div class="difficulty-cards">${modes.map((mode,index)=>`<button id="difficulty-${mode}" data-difficulty="${mode}" aria-pressed="${selectedDifficulty===mode}">${missionBadge(index)}<b>${['Story','Standard','Veteran'][index]}</b><span>${difficultySummary(mode)}</span></button>`).join('')}</div>${liaisonCards()}${restored(headquarters.store.data)?`<button class="hq-profile" id="headquarters">${icon('ship')}<b>Headquarters</b> ${launchName(launch())}<span>Change ${icon('arrow')}</span></button>`:''}<div class="difficulty-actions"><button id="difficulty-back" class="quiet"><kbd>Esc</kbd> Back</button><button id="difficulty-begin" class="primary">Begin expedition ${icon('arrow','screen-arrow')}</button></div></section>`;
+  const difficultyCards = () => `<section class="panel difficulty-panel" aria-labelledby="difficulty-title">
+    <span class="eyebrow">New expedition</span>
+    <h2 id="difficulty-title">Choose difficulty</h2>
+    <div class="difficulty-cards">${modes.map((mode,index)=>`
+      <button id="difficulty-${mode}" data-difficulty="${mode}" aria-pressed="${selectedDifficulty===mode}">
+        ${missionBadge(index)}<b>${['Story','Standard','Veteran'][index]}</b><span>${difficultySummary(mode)}</span>
+      </button>`).join('')}
+    </div>
+    ${liaisonCards()}
+    ${restored(headquarters.store.data)?`<button class="hq-profile" id="headquarters">
+      ${icon('ship')}<b>Headquarters</b> ${launchName(launch())}<span>Change ${icon('arrow')}</span>
+    </button>`:''}
+    <div class="difficulty-actions">
+      <button id="difficulty-back" class="quiet"><kbd>Esc</kbd> Back</button>
+      ${game.canContinue?'<span class="checkpoint-hint">Starting a new expedition replaces your checkpoint.</span>':''}
+      <button id="difficulty-begin" class="primary">Begin expedition ${icon('arrow','screen-arrow')}</button>
+    </div>
+  </section>`;
   let settingsOpen = false;
   let creditsOpen = false;
   let controlsOpen = false;
@@ -479,6 +496,7 @@ export function createScreens(context: ScreenContext) {
     }));
     root.querySelectorAll<HTMLButtonElement>('[data-inspect-route]').forEach(button=>button.addEventListener('click',()=>{
       selectedRoute=button.dataset.inspectRoute!;playUiCue(audio,'select');syncScreen(true);
+      root.querySelector<HTMLButtonElement>(`.route-option[data-route="${selectedRoute}"]`)?.focus();
     }));
     const weaponButtons = root.querySelectorAll<HTMLButtonElement>('.pause-weapon-picker [data-weapon]');
     for (const button of weaponButtons) {
@@ -568,6 +586,8 @@ export function createScreens(context: ScreenContext) {
       game.checkpointStatus,game.checkpointWarning,game.checkpointNote,context.graphicsLost(),recoveryPending,graphicsBlocked?context.recovering():false,
       blocked?game.storyStatus:null,status==='menu'?game.canContinue:null,
       blocked?game.combat.snapshot.credits:0,status==='reward'?game.combat.snapshot:null,blocked?run.draftRoll:0,run.starterGroup,run.handlingDraftFromRoll,run.supportDraftFromRoll,run.moduleDraftFromRoll,run.bonusDraft,blocked?run.recipePin:null,
+      // Guardian stock and the free fitting can change without spending credits.
+      status==='reward'?run.guardianRoute:null, status==='reward'?run.service:null,
       blocked?game.expedition.build.mutations:[],status==='reward'?game.expedition.build.handlingVariants:null,status==='paused'?game.expedition.build:null,
       status==='complete'||status==='dead'?getRunStats(game):null]);
     if(!force&&key===screenKey) return;
@@ -619,7 +639,7 @@ export function createScreens(context: ScreenContext) {
     else if(setup.open) html=setup.render(getInfiniteBest(game) ? survivalTime(getInfiniteBest(game)) : '––:––');
     else if(infinite&&status==='dead') html=infiniteResults(infinite,survivalTime(game.elapsed),survivalTime(getInfiniteBest(game)),getRunStats(game),secondary.buildIcons(game,true),headquarters.debrief());
     else if(difficultyOpen) html=difficultyCards();
-    else if(isMenu) html=titleScreen(game,settingsOpen?settings():'',settingsOpen,creditsOpen,controlsOpen,continuation,fieldRecord,headquartersButton(headquarters.store.data));
+    else if(isMenu) html=titleScreen(game,settingsOpen?settings():'',settingsOpen,creditsOpen,controlsOpen,continuation,fieldRecord,headquartersStatus(headquarters.store.data));
     else if(status==='paused') html=secondary.pauseScreen(game,pauseTab,pauseTab==='settings'?settings():'',context.graphicsLost());
     else if(status==='reward') html=(game.rewardOffers.length||game.node.reward==='upgrade'||game.node.reward==='rare-upgrade')?secondary.draftScreen(game,installedBonus?.node===game.node.id?installedBonus.offer:undefined,infinite?undefined:fieldRecord):secondary.shopScreen(game);
     else if(status==='route') html=game.node.templateId==='manual-control-chamber'?secondary.destroyScreen():secondary.routeScreen(game,selectedRoute);
@@ -647,7 +667,7 @@ export function createScreens(context: ScreenContext) {
     const fieldOpen=!!root.querySelector<HTMLDetailsElement>('.title-field-record')?.open;
     const resultExpanded=status===previousStatus&&!!root.querySelector<HTMLDetailsElement>('.result-details')?.open;
     juice.keep(root,()=>{root.innerHTML=html;});
-    revealTitleLayers(root);
+    bindConsole(root,()=>playUiCue(audio,'select'));
     if(advancedOpen) root.querySelector('.settings-advanced')?.setAttribute('open','');
     if(fieldOpen) root.querySelector('.title-field-record')?.setAttribute('open','');
     if(resultExpanded) root.querySelector<HTMLDetailsElement>('.result-details')?.setAttribute('open','');
@@ -701,7 +721,7 @@ export function createScreens(context: ScreenContext) {
     }
     // Repeated Tab must remain contained; only action shortcuts reject repeats.
     if(event.repeat) {
-      if((status==='dead'||status==='reward')&&(event.key==='Enter'||event.key===' ')||status==='reward'&&(/^[1-4rx]$/i.test(event.key)||/^Digit[1-4]$/.test(event.code)||event.code==='KeyR'||event.code==='KeyX')) event.preventDefault();
+      if((status==='dead'||status==='reward'||status==='route')&&(event.key==='Enter'||event.key===' ')||status==='reward'&&(/^[1-4rx]$/i.test(event.key)||/^Digit[1-4]$/.test(event.code)||event.code==='KeyR'||event.code==='KeyX')) event.preventDefault();
       return;
     }
     if(context.graphicsLost()||recoveryPending) {
@@ -847,19 +867,11 @@ export function createScreens(context: ScreenContext) {
         const index=game.node.next.indexOf(selectedRoute),delta=event.key==='ArrowLeft'||event.key==='ArrowUp'?-1:1;
         selectedRoute=game.node.next[(index+delta+game.node.next.length)%game.node.next.length];
         playUiCue(audio,'select');syncScreen(true);
-        root.querySelector<HTMLButtonElement>(`.route-option[data-route="${selectedRoute}"],.deck-node[data-inspect-route="${selectedRoute}"]`)?.focus();
-      } else if(event.key==='Enter'&&target?.closest('[data-inspect-route]')) {
-        event.preventDefault();root.querySelector<HTMLButtonElement>('[data-route]')?.click();
+        root.querySelector<HTMLButtonElement>(`.route-option[data-route="${selectedRoute}"]`)?.focus();
       }
 
     }
   }
-  const onPointerMove=(event:PointerEvent)=>{
-    if(document.body.dataset.state!=='menu'||motion.matches||settingsOpen||creditsOpen||controlsOpen) return;
-    const title=el('overlay').querySelector<HTMLElement>('.title-screen');
-    title?.style.setProperty('--parallax-x',`${(event.clientX/innerWidth-.5)*10}px`);
-    title?.style.setProperty('--parallax-y',`${(event.clientY/innerHeight-.5)*7}px`);
-  };
   const onResize=()=>{const active=document.activeElement;if(active instanceof HTMLElement&&active.matches('.owned-boon')) positionBuildTooltip(active);};
   let mouseSequenceStep: string | undefined;
   const onAction=(event:MouseEvent)=>{
@@ -901,7 +913,6 @@ export function createScreens(context: ScreenContext) {
   window.addEventListener('resize',onResize);
   // Handle modal shortcuts before gameplay sees Escape and toggles pause.
   document.addEventListener('keydown',onKeyDown,true);
-  document.addEventListener('pointermove',onPointerMove);
   return {
     syncScreen,
     get launch(){return launch();},
@@ -922,6 +933,6 @@ export function createScreens(context: ScreenContext) {
     get graphicsBlocked() {return context.graphicsLost()||recoveryPending;},
     resetSettings() {headquarters.open=false;setup.open=false;const notice=el('application-notice');if(notice)notice.hidden=true;settingsOpen=false;creditsOpen=false;controlsOpen=false;pauseTab='resume';context.settings?.reset?.();},
     get quality() {return context.settings?.quality??legacyQuality;},
-    dispose() {window.clearTimeout(revealTimer);juice.dispose();if(emptySlotCues.get(game)===emptySlotCue) emptySlotCues.delete(game);disposeBoonInspection();window.removeEventListener('storage',onStorage);el('overlay').removeEventListener('toggle',onToggle,true);el('overlay').removeEventListener('click',onAction,true);window.removeEventListener('resize',onResize);document.removeEventListener('keydown',onKeyDown,true);document.removeEventListener('pointermove',onPointerMove);},
+    dispose() {window.clearTimeout(revealTimer);juice.dispose();if(emptySlotCues.get(game)===emptySlotCue) emptySlotCues.delete(game);disposeBoonInspection();window.removeEventListener('storage',onStorage);el('overlay').removeEventListener('toggle',onToggle,true);el('overlay').removeEventListener('click',onAction,true);window.removeEventListener('resize',onResize);document.removeEventListener('keydown',onKeyDown,true);},
   };
 }

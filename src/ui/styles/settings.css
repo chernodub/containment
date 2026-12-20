@@ -1,7 +1,7 @@
 /* Settings console — shared by the title Settings drawer and the pause Settings tab.
    Four primary controls are always visible; every renderer and HUD option lives in
    one native disclosure (.settings-advanced). Selects, sliders and buttons inherit
-   components.css primitives; only layout, density and the pill switch live here.
+   components.css primitives; only layout, density and the rocker switch live here.
    Fit contract: with .settings-advanced open the pause panel fits 1280×720. */
 .system-settings {
   width: 100%;
@@ -175,46 +175,25 @@
 }
 .settings-switch:hover span:first-child { color: var(--paper); }
 
-/* Pill switch (36×20 track, 12px knob) drawn behind a native checkbox. */
+/* Rocker switch drawn behind a native checkbox. */
 .settings-toggle { position: relative; flex: 0 0 40px; width: 40px; height: 30px; }
 .settings-toggle input {
-  appearance: none;
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: transparent;
-  cursor: pointer;
+  appearance:none; position:absolute; inset:0; z-index:1; width:100%; height:100%;
+  margin:0; border:0; border-radius:4px; background:transparent; cursor:pointer;
 }
 .settings-toggle__track {
-  position: absolute;
-  top: 5px;
-  left: 2px;
-  width: 36px;
-  height: 20px;
-  border: 1px solid var(--hairline-strong);
-  border-radius: var(--radius-pill);
-  background: var(--surface-sunken);
-  transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
+  position:absolute; inset:5px 1px; border:1px solid #040708; border-radius:4px;
+  box-shadow:var(--fd-inset); background:#0d1214;
 }
 .settings-toggle__track::before {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--muted);
-  transition: transform var(--motion) var(--ease-out), background-color var(--motion-fast) var(--ease-out);
+  content:''; position:absolute; top:1px; left:1px; width:17px; height:16px; border-radius:3px;
+  background:linear-gradient(90deg, transparent 34%,#131616 35% 41%,transparent 42% 58%,#131616 59% 65%,transparent 66%),var(--fd-key);
+  box-shadow:inset 0 1px #ffffff66,0 1px 2px #000; transition:transform var(--motion) var(--ease-out);
 }
-.settings-toggle input:checked + .settings-toggle__track { background: var(--signal); border-color: var(--signal); }
-.settings-toggle input:checked + .settings-toggle__track::before { background: var(--coal); transform: translateX(16px); }
-.settings-toggle input:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+.settings-toggle input:checked + .settings-toggle__track::before {
+  transform:translateX(17px); background:var(--fd-amber); box-shadow:inset 0 1px #ffefb0,0 0 7px #ff8a2e66;
+}
+.settings-toggle input:focus-visible {outline:2px solid var(--paper);outline-offset:0}
 
 /* Zone 3: footer row. */
 .settings-advanced-footer { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 12px; min-height: 24px; }

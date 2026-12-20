@@ -25,8 +25,13 @@ const returnLine=(r:Receipt)=>{
     r.tech?`${r.tech} blueprint${r.tech>1?'s':''}`:'',tapes?`${tapes} recording${tapes>1?'s':''}`:''].filter(Boolean).join(' · ');
 };
 
-export function headquartersButton(h:Headquarters) {
-  return `<button id="headquarters" class="secondary"><span>Headquarters</span><small>${restored(h)||parts(h)?recordLabel(h):'Berth 13'}</small>${icon('arrow','screen-arrow')}</button>`;
+export function headquartersStatus(h:Headquarters) {
+  const balance=parts(h), repairs=restored(h);
+  return {
+    progress: Math.round(20 * repairs / 6),
+    repair: !!ready(h),
+    status: repairs === 6 ? 'Fully restored' : balance ? amount(balance) : 'Headquarters',
+  };
 }
 
 function bayPanel(h:Headquarters,id:Bay,record:FieldRecord) {

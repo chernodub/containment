@@ -1,4 +1,4 @@
-/* Precision Deep-Space Telemetry — system holds (fatal/recovery, asset and room loading).
+/* System holds (fatal/recovery, asset and room loading).
    Asset and room holds deliberately avoid intercepting game input. */
 .system-layer {
   position: fixed;
@@ -20,7 +20,7 @@
 .system-panel .primary { margin-top: var(--space-5); }
 
 #overlay .panel.recovery-panel, .system-panel {
-  background: linear-gradient(125deg,#212b32,#11191f); border-top: 3px solid var(--signal);
+  background: var(--fd-metal); border: 1px solid #060809; box-shadow: var(--fd-bezel);
 }
 #overlay .recovery-panel .secondary { margin-left: 10px; }
 #overlay .recovery-panel h2, .system-panel h2 {
@@ -33,30 +33,24 @@
   padding: 4vh 5vw; background: #030c12; overflow: auto;
 }
 .asset-loading-art::before {
-  content: ''; position: absolute; inset: 0; z-index: -1;
+  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
   background: linear-gradient(90deg, #030a10f2, #031019dd 29%, #04101766 54%, #06111b22 80%);
 }
-#overlay .asset-loading { width: clamp(330px, 33vw, 630px); max-width: 90vw; color: var(--paper); }
-.loading-brand {
-  display: flex; align-items: center; gap: .75em; color: var(--paper);
-  font: 700 clamp(16px,1.35vw,25px)/1 var(--font-display);
-  letter-spacing: .15em; text-transform: uppercase;
-}
-.loading-brand .descent { width: 2em; color: var(--signal); }
-.loading-brand span { color: var(--signal); }
+#overlay .asset-loading { position: relative; width: clamp(330px, 34vw, 630px); max-width: 90vw; color: var(--paper); }
+.loading-brand .deck-insignia { width: 100%; max-height: 36vh; object-fit: contain; object-position: left; height: auto; display: block; }
 #overlay .asset-loading h1 {
   margin: clamp(20px,4vh,58px) 0 12px; color: var(--paper); text-transform: uppercase;
-  font: 700 clamp(46px,4.7vw,94px)/1 var(--font-display); letter-spacing: -.015em;
+  font: 700 clamp(30px,min(3vw,5vh),54px)/1 var(--font-display); letter-spacing: -.015em;
 }
 #overlay .asset-loading p {
   margin: 0; max-width: 36ch; color: #d3dfe4; text-wrap: pretty;
   font: 400 clamp(16px,1.32vw,24px)/1.45 var(--font-body);
 }
 .loading-readout { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: clamp(24px,5vh,68px) 0 9px; }
-#asset-stage { font: 600 clamp(16px,1.4vw,25px)/1.15 var(--font-body); }
-#asset-percent { color: var(--signal); font: 700 clamp(28px,2.7vw,56px)/1 var(--font-display); font-variant-numeric: tabular-nums; }
-#asset-track { height: clamp(8px,.72vw,14px); background: #41525c; transform: skewX(-16deg); overflow: hidden; }
-#asset-progress { display: block; width: 0; height: 100%; background: var(--signal); transition: width 150ms ease-out; }
+#asset-stage { text-transform: uppercase; color: var(--fd-mint); font: 700 clamp(14px,1.25vw,23px)/1.15 var(--fd-mono); }
+#asset-percent { color: var(--fd-mint); font: 700 clamp(28px,2.7vw,56px)/1 var(--font-display); font-variant-numeric: tabular-nums; }
+#asset-track { position: relative; height: clamp(9px,.8vw,16px); background: #21483d; mask-image: repeating-linear-gradient(90deg, black 0 4%,transparent 4% 5%); overflow: hidden; }
+#asset-progress { display: block; width: 0; height: 100%; background: var(--fd-mint); transition: width 150ms ease-out; }
 #asset-track::after {
   content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, #fff5, transparent);
   animation: loading-sweep 2s linear infinite;
@@ -75,15 +69,13 @@
   min-width: 280px;
   max-width: calc(100% - 48px);
   padding: var(--space-4) var(--space-5);
-  border: 1px solid var(--hairline-strong);
-  border-top: 2px solid var(--signal);
-  border-radius: var(--radius-panel);
-  background: var(--surface-base);
-  box-shadow: var(--shadow-pop);
+  border: 6px solid #293336; border-radius: 9px;
+  background: repeating-linear-gradient(#0000 0 2px,#0002 2px 3px),var(--fd-glass);
+  box-shadow: var(--fd-inset),0 0 0 2px #060908,0 6px 26px #000b;
   pointer-events: none;
   text-align: center;
 }
-#room-loading b { display: block; font: 700 24px/1.1 var(--font-display); color: var(--text-strong); }
+#room-loading b { display: block; font: 700 20px/1.1 var(--fd-mono); color: var(--fd-mint); text-transform: uppercase; }
 #room-loading span { display: block; margin-top: var(--space-1); color: var(--muted); font-size: var(--text-sm); }
 
 /* Application notice (checkpoint warnings) uses .ui-toast from components.css. */

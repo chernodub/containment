@@ -1,16 +1,7 @@
 /* The loop is shared by the entry, dispatch and debrief. */
 .infinite-mark { width: 30px; height: auto; color: var(--accent); }
-#overlay .title-screen #infinite {
-  gap: 10px;
-  background: linear-gradient(110deg, #102637f5, #0d1e2af2);
-  border-color: #427085;
-}
-#overlay .title-screen #infinite:hover { background: #193747; border-color: var(--accent); }
-#overlay #infinite .infinite-mark { width: 24px; }
-#overlay #infinite small { color: #b6d2de; font: 500 clamp(13px, .95vw, 17px)/1.15 var(--font-body); text-transform: none; letter-spacing: .015em; margin-left: auto; }
-#overlay #infinite .screen-arrow { margin-left: 6px; }
 #overlay.modal-overlay:has(#infinite-setup) {
-  background: linear-gradient(130deg,#02080ed6, #07141dc4), url('/assets/ui/u10/title-1920.webp') center / cover;
+  background: linear-gradient(130deg,#02080ed6, #07141dc4), url('/assets/ui/flight-deck/infinite.jpg') center / cover;
 }
 #overlay .panel.infinite-panel {
   width: min(1112px, 100%);
@@ -230,11 +221,6 @@ body[data-auto-cast] #hud .ability-slot:not([data-state=empty]) .ability-caption
 @media (max-width: 810px) {
   .infinite-rigs { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .infinite-portrait { height: 120px; }
-}
-@media (max-height: 540px) {
-  #overlay .title-screen .title-copy { max-height: 100%; overflow: auto; padding: 5px; }
-  #overlay .title-screen .title-seal, #overlay .title-screen .title-version { display: none !important; }
-  #overlay .title-screen h1 .title-word { font-size: 60px; }
 }
 .infinite-fatal strong { color: var(--text-strong); }
 #overlay .infinite-fatal { color: #b6cbd6; margin: 12px 0; }

@@ -12,3 +12,6 @@
 @import './ui/styles/system.css';
 @import './ui/styles/title.css';
 @import './ui/styles/expedition.css';
+@import './ui/styles/flight-deck.css';
+@import './ui/styles/deck-rewards.css';
+@import './ui/styles/deck-run.css';

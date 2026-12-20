@@ -2,7 +2,7 @@
 .panel, .ui-panel {
   position: relative;
   color: var(--text);
-  background: linear-gradient(180deg, #0c1822fa 0%, var(--panel) 100%);
+  background: var(--fd-metal);
   border: 1px solid var(--hairline-strong);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-panel), var(--highlight-inset);
@@ -40,23 +40,23 @@
 
 /* Expedition actions share the enamel of the title mark. */
 .primary {
-  color: #141412;
-  background: var(--signal);
-  border-color: transparent;
-  box-shadow: inset 0 1px #ffffff42, 0 4px 16px #0003;
+  color: #301c09;
+  background: var(--fd-amber);
+  border-color: #ffba51;
+  box-shadow: var(--fd-press);
 }
-.primary:hover:not(:disabled) { background: var(--signal-light); }
+.primary:hover:not(:disabled) { filter: brightness(1.12); }
 .primary:focus-visible { outline-color: var(--paper); }
 
-/* Secondary: crisp dark slate with a hairline. */
+/* Separate the moving keycap from its fixed socket. */
 .secondary, .ui-button, .text-button {
   color: var(--text);
-  background: var(--surface-card);
-  border-color: var(--menu-edge);
-  box-shadow: var(--highlight-inset);
+  background: var(--fd-key);
+  border-color: #131b1c;
+  box-shadow: var(--fd-bezel);
 }
 .secondary:hover:not(:disabled), .ui-button:hover:not(:disabled), .text-button:hover:not(:disabled) {
-  background: var(--surface-raised);
+  filter: brightness(1.18);
   border-color: #b6c8d380;
   color: var(--text-strong);
 }

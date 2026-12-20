@@ -1,0 +1,582 @@
+/* Between encounters, the control desk becomes a bank of removable cartridges.
+   The only lamps driven here are native state, selection and live game values. */
+#overlay.modal-overlay > .panel.sector-console {
+  --socket: #0c1112;
+  --instrument: repeating-linear-gradient(#a7ecbb05 0 1px, #06160e09 1px 3px), var(--fd-glass);
+  --enamel: linear-gradient(165deg, #415056, #293539 56%, #222b2e);
+  --slip: linear-gradient(105deg, #ded3b6, #f8efd3 37%, #e5dcbe 74%, #eee4c6);
+  --screw: radial-gradient(circle, transparent 49%, #161a1b 51% 59%, #949b9077 63%, transparent 70%),
+    linear-gradient(139deg, transparent 42%, #060808 44% 51%, #c3ccbb73 52% 56%, transparent 57%),
+    radial-gradient(circle at 38% 30%, #a5a799, #424747 44%, #1b2122 60%, transparent 61%);
+  --bolt: clamp(9px, 1vw, 14px);
+  --offset: clamp(4px, .42vw, 8px);
+  border-radius: 12px;
+  color: var(--fd-paper);
+  background: linear-gradient(140deg, #39464a99, #21292b99 53%, #192125aa), var(--fd-grain), var(--fd-metal);
+  background-blend-mode: normal, soft-light, normal;
+  box-shadow: inset 0 2px 2px #e3ebd45c, inset 0 -3px 4px #030607a1, 0 0 0 2px var(--socket),
+    0 5px 0 #111718, 0 6px 0 #020303, 0 14px 36px #000b;
+}
+
+/* Recessed fasteners, outside the usable content area. */
+#overlay.modal-overlay > .panel.sector-console::before,
+#overlay.modal-overlay > .panel.sector-console::after {
+  content: '';
+  position: absolute;
+  inset: var(--offset) var(--offset) auto;
+  width: auto;
+  height: var(--bolt);
+  background: var(--screw), var(--screw);
+  background-size: var(--bolt) var(--bolt);
+  background-position: left, left, left, right, right, right;
+  background-repeat: no-repeat;
+  mask: radial-gradient(circle, black 68%, transparent 70%) left / var(--bolt) 100% no-repeat,
+    radial-gradient(circle, black 68%, transparent 70%) right / var(--bolt) 100% no-repeat;
+  pointer-events: none;
+}
+#overlay.modal-overlay > .panel.sector-console::after {
+  inset-block: auto var(--offset);
+}
+#overlay.modal-overlay .panel.sector-console > .room-record,
+#overlay .panel.sector-console.route-briefing > .room-record:not(:has([open])) {
+  color: #d7e7d9;
+  background: var(--instrument);
+  box-shadow: var(--fd-inset);
+  border-radius: 5px;
+  padding-inline: 12px 4px;
+}
+#overlay .panel.sector-console .room-record .record-title b {
+  color: var(--fd-mint);
+  font-family: var(--fd-mono);
+  text-shadow: 0 0 7px #65ffaf66;
+}
+#overlay .panel.sector-console .room-record :is(summary, #skip-clear-record) {
+  color: #c1e2cf;
+}
+#overlay .panel.sector-console .room-record :is(summary, #skip-clear-record):hover {
+  color: var(--fd-paper);
+  background: #e6ffec14;
+}
+
+#overlay .panel.sector-console :is(.screen-heading, .requisition-header) .eyebrow,
+#overlay .panel:is(.route-briefing, .route-transit) > .eyebrow {
+  display: flex;
+  align-items: center;
+  font: 700 clamp(12px, .94vw, 16px)/1.2 var(--fd-mono);
+  letter-spacing: .08em;
+  color: #fecd7a;
+  gap: .75em;
+}
+#overlay .panel.sector-console :is(.screen-heading, .requisition-header) .eyebrow::before,
+#overlay .panel:is(.route-briefing, .route-transit) > .eyebrow::before {
+  content: '';
+  margin: 0;
+  width: .68em;
+  height: .68em;
+  border-radius: 50%;
+  background: var(--fd-amber);
+  box-shadow: 0 0 0 2px var(--socket), 0 2px 0 2px #afa99244, 0 0 11px #ffae3799;
+  transform: none;
+}
+#overlay .panel.sector-console h2 {
+  text-shadow: 0 2px 2px #0009;
+  font-family: var(--fd-label);
+  letter-spacing: 0;
+}
+#overlay .panel.sector-console :is(.screen-heading, .requisition-header) {
+  border-color: #12181a;
+  box-shadow: 0 1px #e3efd91c;
+}
+#overlay .cache-title { display: flex; align-items: center; gap: clamp(12px, 1.6vw, 30px); }
+#overlay .cache-title .cache-tape {
+  flex: none;
+  padding: .3em .76em .18em;
+  color: var(--fd-ink);
+  background: var(--fd-grain), var(--slip);
+  background-blend-mode: soft-light, normal;
+  clip-path: polygon(1% 0, 100% 1%, 98% 17%, 100% 35%, 98.5% 62%, 100% 77%, 98% 100%, 0 98%, 1.5% 77%, 0 53%, 1.5% 36%, 0 14%);
+  font: 700 clamp(15px, 1.45vw, 24px)/1.1 var(--fd-hand);
+  transform: rotate(-5deg);
+  white-space: nowrap;
+}
+#overlay .cf-cache:has([data-inspect=true]) .cache-tape { display: none; }
+
+/* Credit meter and carried inventory share one piece of glass. */
+#overlay .draft-panel .screen-heading > .credit-balance,
+#overlay :is(.requisition-panel, .route-briefing) .requisition-resources {
+  background: var(--instrument);
+  border-radius: 6px;
+  box-shadow: var(--fd-inset);
+  padding: 6px clamp(10px, 1.1vw, 20px);
+}
+#overlay .draft-panel .screen-heading > .credit-balance {
+  min-height: 2.8em;
+  min-width: 6.4em;
+  justify-content: center;
+}
+#overlay .panel.sector-console :is(.resource-badge, .credit-balance, .credit-balance b) {
+  font-family: var(--fd-mono);
+  color: var(--fd-mint);
+  text-shadow: 0 0 8px #64ffc57a;
+}
+#overlay .requisition-resources .resource-badge { font-size: clamp(15px, 1.18vw, 21px); }
+#overlay .sector-console .requisition-resources .credit-balance {
+  border-radius: 0;
+  border-left: 1px solid #78ebaf4d;
+  padding-left: clamp(10px, 1vw, 20px);
+}
+#overlay .panel.sector-console .credit-balance svg { color: #ffcb74; }
+
+/* Cache selector and transport controls use the same moulded key shapes as the title desk. */
+#overlay .cf-cache .starter-groups {
+  padding: 4px 4px 8px;
+  border-radius: 7px;
+  background: var(--socket);
+  box-shadow: var(--fd-inset);
+  gap: 4px;
+}
+#overlay .cf-cache .starter-groups button,
+#overlay .draft-panel .cf-btn {
+  color: var(--fd-paper);
+  background: var(--fd-key);
+  border: 1px solid #111718;
+  border-radius: 5px;
+  box-shadow: var(--fd-bezel);
+  font: 700 clamp(15px, 1.2vw, 20px)/1.1 var(--fd-label);
+  text-transform: uppercase;
+  letter-spacing: .035em;
+}
+#overlay .cf-cache .starter-groups button:is(:hover, :focus-visible),
+#overlay .draft-panel .cf-btn:not(:disabled):is(:hover, :focus-visible) {
+  color: var(--paper);
+  background: linear-gradient(#586668, #3e4b4f);
+  border-color: #ebcb97;
+}
+#overlay .cf-cache .starter-groups button[aria-pressed=true],
+#overlay .draft-panel .cf-btn[aria-pressed=true] {
+  color: #371c09;
+  background: var(--fd-amber);
+  border-color: #ffbb62;
+  box-shadow: var(--fd-press);
+}
+#overlay .draft-panel .cf-btn:disabled {
+  color: #b7c1bd;
+  background: #212a2d;
+  opacity: 1;
+  box-shadow: var(--fd-inset);
+}
+#overlay .draft-panel .cf-btn b {
+  color: var(--fd-mint);
+  font: 700 .8em/1.1 var(--fd-mono);
+}
+#overlay .draft-panel .cf-btn:disabled b { color: #c7cbc7; }
+#overlay .draft-panel :is(.cf-footer, .handling-controls) kbd {
+  background: #171d1e;
+  color: var(--fd-paper);
+  font-family: var(--fd-mono);
+  border-color: #0f1414;
+  box-shadow: var(--fd-inset);
+}
+#overlay .draft-panel .starter-guide { color: #d4dfd9; }
+
+/* Each cartridge has a numbered key, a glass scope and a printed field label.
+   Keep the authored foil, animated rims, stars and tier colours on rare cards. */
+#overlay .draft-panel.cf-cache .choice-card {
+  border-radius: 9px;
+}
+#overlay .draft-panel.cf-cache .choice-card[data-face-tier='0']:is([data-frame='ordinary'], [data-frame='fixed']) {
+  background: var(--enamel);
+  border-color: var(--socket);
+  box-shadow: 0 0 0 var(--repeat-ring) #e8fbff, var(--fd-bezel), 0 8px 18px #0005;
+}
+#overlay .draft-panel.cf-cache .choice-card[data-face-tier='0']:is([data-frame='ordinary'], [data-frame='fixed'])::after {
+  background: var(--division);
+  height: 3px;
+  inset-inline: 8%;
+  box-shadow: 0 1px 5px color-mix(in srgb, var(--lit) 45%, transparent);
+}
+#overlay .draft-panel.cf-cache .choice-card[data-face-tier='0']:is(:focus-visible, :hover) {
+  border-color: var(--signal-light);
+}
+#overlay .cf-cache .cf-top { text-shadow: 0 1px #0004; }
+#overlay .cf-cache .cf-top .division-band {
+  font: 700 clamp(12px, 1.15vw, 18px)/1.15 var(--fd-label);
+  letter-spacing: .095em;
+  text-shadow: none;
+}
+#overlay .cf-cache .cf-key {
+  font-family: var(--fd-mono);
+  box-shadow: var(--fd-inset);
+  color: var(--lit);
+  background: #10191a;
+}
+#overlay .cf-cache .cf-top kbd,
+#overlay .route-briefing .route-option-visual kbd,
+#overlay .cf-handling .handling-option > kbd {
+  background: linear-gradient(170deg, #f8f2dd, #c3bda5);
+  color: #242927;
+  font-family: var(--fd-mono);
+  border: 1px solid #222927;
+  border-radius: 5px;
+  box-shadow: inset 0 1px #fff, inset 0 -2px 2px #5547345c, 0 2px #6e6c60, 0 3px 1px #121513;
+}
+#overlay :is(.choice-card, .handling-option, .route-option):is(:hover, :focus-visible):not([aria-disabled=true]) :is(.cf-top kbd, .route-option-visual kbd, .handling-option > kbd),
+#overlay .cf-handling .handling-option[aria-pressed=true] > kbd {
+  color: #291a0b;
+  background: var(--fd-amber);
+  box-shadow: var(--fd-press);
+}
+#overlay .cf-cache .cf-art {
+  margin-inline: 8px;
+  border: 1px solid var(--socket);
+  border-radius: 6px;
+  box-shadow: 0 1px 1px #adbbab59;
+}
+#overlay .draft-panel.cf-cache .choice-card:not(:has(.cf-sheen)) .cf-art .reward-art {
+  background: radial-gradient(circle, #c6eed219 .8px, transparent 1px) center / 14px 14px,
+    radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--division) 12%, #112120), #091213);
+}
+#overlay .draft-panel.cf-cache .cf-art .reward-art {
+  box-shadow: inset 0 3px 9px #000c;
+}
+#overlay .cf-cache .cf-meta { color: #c9d6d4; }
+#overlay .cf-cache .cf-pips i { background: #101719; box-shadow: 0 1px 0 #edf6d73d; }
+#overlay .cf-cache .cf-pips i[data-filled=true] { background: currentColor; box-shadow: 0 0 5px color-mix(in srgb, currentColor 50%, transparent); }
+#overlay .cf-cache .choice-card:is([data-frame='ordinary'], [data-frame='fixed']) .cf-name { text-shadow: 0 2px 2px #0004; }
+#overlay .draft-panel.cf-cache .choice-card .cf-line {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  background: var(--fd-grain), var(--slip);
+  background-blend-mode: soft-light, normal;
+  color: #222822;
+  font-weight: 600;
+  min-height: 3.18em;
+  margin: 10px 9px 0;
+  padding: .33em clamp(7px, 1vw, 18px);
+  border-radius: 2px;
+  box-shadow: 0 1px 2px #000c, inset 0 1px 2px #44321a40;
+}
+#overlay .draft-panel.cf-cache .choice-card { padding-bottom: 10px; }
+#overlay .cf-cache .choice-card .cf-meta { padding-top: clamp(8px, 1.45vh, 20px); }
+
+/* Opening a cartridge replaces the centre row with a large instrument readout. */
+#overlay .draft-panel.cf-cache .boon-inspect-detail {
+  background: var(--fd-metal);
+  border-radius: 8px;
+  border-color: var(--lit);
+  box-shadow: var(--fd-bezel);
+}
+#overlay .draft-panel.cf-cache .inspect-copy {
+  color: #e4e9e3;
+  background: linear-gradient(120deg, #242f32, #182123);
+}
+#overlay .draft-panel .cf-handling .handling-inspect {
+  max-height: min(280px, 37vh);
+  background: #192325;
+  border: 1px solid var(--socket);
+  border-radius: 7px;
+  box-shadow: var(--fd-inset);
+}
+#overlay .draft-panel .handling-numbers > span { padding: .12em .5em; }
+#overlay .draft-panel .handling-numbers { gap: 4px; }
+#overlay .draft-panel.cf-cache .inspect-visual {
+  background: var(--instrument);
+  box-shadow: var(--fd-inset);
+}
+#overlay .draft-panel.cf-cache .division-stat,
+#overlay .draft-panel .handling-numbers > span {
+  background: var(--instrument);
+  box-shadow: var(--fd-inset);
+  border-radius: 4px;
+  border: 0;
+  color: #bfdfd1;
+}
+#overlay .draft-panel.cf-cache .division-stat :is(b, strong),
+#overlay .draft-panel .handling-numbers b {
+  font-family: var(--fd-mono);
+  color: var(--fd-mint);
+  text-shadow: 0 0 6px #64ffc56b;
+}
+#overlay .draft-panel .inspect-copy .inspect-guide { color: #c6d5cd; }
+#overlay .draft-panel .cf-handling .handling-option {
+  background: radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--division) 18%, transparent), transparent 68%), var(--enamel);
+  box-shadow: var(--fd-bezel);
+  border-color: var(--socket);
+  border-radius: 8px;
+}
+#overlay .draft-panel .cf-handling .handling-option:is(:hover, :focus-visible, [aria-pressed=true]) {
+  border-color: var(--signal-light);
+  box-shadow: inset 0 0 0 1px var(--signal-light), var(--fd-bezel);
+}
+#overlay .cf-handling .ho-icon {
+  border-radius: 50%;
+  background: var(--instrument);
+  padding: 5%;
+  box-shadow: var(--fd-inset);
+}
+#overlay .cf-handling .ho-tag {
+  background: var(--instrument);
+  color: var(--fd-mint);
+  border: 1px solid var(--socket);
+  box-shadow: var(--fd-inset);
+}
+
+/* Supply station. Inventory stays live while the stock rack scrolls. */
+#overlay .requisition-panel :is(.requisition-groups, .supply-doctrine) h3 {
+  color: #d3dbd3;
+  font-family: var(--fd-mono);
+  letter-spacing: .09em;
+}
+#overlay .requisition-panel .supply-doctrine h3,
+#overlay .requisition-panel .supply-included b { color: var(--fd-mint); }
+#overlay .requisition-panel .supply-included { color: #e6ede8; }
+#overlay .requisition-panel :is(.requisition-item, .supply-doctrine-option),
+#overlay .route-briefing .route-choice .route-option {
+  background: var(--enamel);
+  border: 1px solid var(--socket);
+  border-radius: 7px;
+  box-shadow: var(--fd-bezel);
+}
+#overlay .requisition-panel :is(.requisition-item, .supply-doctrine-option):enabled:is(:hover, :focus-visible),
+#overlay .route-briefing .route-choice .route-option:not([aria-disabled=true]):is(:hover, :focus-visible) {
+  border-color: #ffcd76;
+  background: var(--fd-key);
+  box-shadow: 0 0 0 1px var(--signal), var(--fd-bezel), 0 0 16px #f28a293b;
+}
+#overlay .requisition-panel .requisition-item:disabled {
+  opacity: 1;
+  background: linear-gradient(170deg, #263133, #1d2729);
+  box-shadow: var(--fd-inset);
+  border-color: #161e20;
+}
+#overlay .requisition-panel .requisition-item:disabled .service-illustration {
+  opacity: .78;
+  filter: saturate(.56);
+}
+#overlay .requisition-panel .requisition-item:disabled :is(.requisition-name, .requisition-status) { color: #ced7d2; }
+#overlay .requisition-panel .requisition-item .service-illustration {
+  border-radius: 4px;
+  box-shadow: var(--fd-inset);
+}
+#overlay .requisition-panel .requisition-price {
+  font: 700 clamp(14px, 1.17vw, 21px)/1.15 var(--fd-mono);
+  color: var(--fd-mint);
+}
+#overlay .requisition-panel .requisition-price small {
+  color: inherit;
+  font-size: .72em;
+}
+#overlay .requisition-panel .requisition-item:disabled .requisition-price { color: #c4cfcc; }
+#overlay .requisition-panel .requisition-item:disabled .requisition-price[data-short=true] { color: #ffb899; }
+#overlay .requisition-panel .requisition-item:enabled:is(:hover, :focus-visible) .requisition-price { color: #ffd291; }
+#overlay .requisition-panel .requisition-item:enabled .requisition-gain {
+  color: color-mix(in srgb, var(--service-color, #b0eed7) 75%, #fffbef);
+}
+#overlay .requisition-panel .supply-doctrine-option {
+  grid-template-rows: auto 1fr auto;
+  align-items: start;
+}
+#overlay .requisition-panel .supply-comparison {
+  background: var(--instrument);
+  box-shadow: var(--fd-inset);
+  border: 0;
+  border-radius: 5px;
+  padding: 6px;
+}
+#overlay .requisition-panel .supply-transformation:last-child { color: var(--fd-mint); }
+#overlay .requisition-panel .route-supply {
+  border: 1px solid var(--socket);
+  background: var(--instrument);
+  box-shadow: var(--fd-inset);
+  border-radius: 5px;
+}
+#overlay .requisition-panel .requisition-footer #claim:disabled {
+  opacity: 1;
+  color: #cfdbd6;
+  background: #1b2425;
+  box-shadow: var(--fd-inset);
+}
+
+/* A printed strip under the live inventory terms previews the next fight. */
+#overlay .route-briefing .route-choice .route-option {
+  overflow: hidden;
+  border-radius: 8px;
+}
+#overlay .route-briefing .route-option[aria-disabled=true] {
+  background: #192325;
+  box-shadow: var(--fd-inset);
+  opacity: 1;
+  filter: none;
+}
+#overlay .route-briefing .route-option[aria-disabled=true] .route-option-visual { opacity: .62; filter: saturate(.45); }
+#overlay .route-briefing .route-option-visual {
+  border-bottom: 2px solid #131c1c;
+  box-shadow: 0 1px #e2e5d645;
+}
+#overlay .route-briefing .route-option .route-option-terms[data-route-term=reward] { color: var(--fd-mint); }
+#overlay .route-briefing .route-option .route-option-terms[data-route-term=risk] { color: #ffb799; }
+#overlay .route-briefing .route-option .route-approach {
+  background: var(--fd-grain), var(--slip);
+  background-blend-mode: soft-light, normal;
+  border: 0;
+  border-top: 1px dashed #5048389c;
+  box-shadow: inset 0 1px 3px #473d2852, inset 0 -2px 3px #1e1a1170;
+}
+#overlay .route-briefing .route-approach :is(.route-option-subtitle, small) {
+  color: var(--fd-ink);
+  font-weight: 600;
+}
+#overlay .route-briefing .route-approach .route-option-subtitle b {
+  color: #723621;
+  font-family: var(--fd-mono);
+  letter-spacing: .02em;
+}
+#overlay .route-briefing .route-approach small.route-benefit { color: #155739; }
+#overlay .route-briefing .route-approach small.route-risk { color: #8d2a15; }
+#overlay .panel.route-transit { width: min(660px, 100%); }
+#overlay .panel.route-transit h2 {
+  margin-block: 8px;
+  text-transform: uppercase;
+  font-size: clamp(32px, 3.4vw, 58px);
+}
+#overlay .panel.route-transit p { color: #d1dfd7; }
+#overlay .route-transit [data-route] { width: 100%; margin-top: 16px; }
+
+/* Final manual override. Keep the two actions visually and physically distinct. */
+#overlay .panel.destroy-panel { border-color: #863a20; }
+#overlay .panel.destroy-panel .destroy-emblem {
+  width: 38px;
+  height: 38px;
+  margin-bottom: 10px;
+  color: #ff8661;
+  filter: drop-shadow(0 0 6px #ee5d365e);
+}
+#overlay .panel.destroy-panel .eyebrow {
+  font: 700 clamp(12px, .95vw, 15px)/1.3 var(--fd-mono);
+  color: #ff9976;
+  letter-spacing: .06em;
+}
+#overlay .panel.destroy-panel .panel-intro {
+  background: var(--fd-grain), var(--slip);
+  background-blend-mode: soft-light, normal;
+  color: var(--fd-ink);
+  padding: 10px 14px;
+  font-weight: 600;
+  box-shadow: 0 2px 4px #0006;
+}
+#overlay .panel.destroy-panel .destroy-divider {
+  height: 7px;
+  margin: 20px 0;
+  border: 0;
+  background: repeating-linear-gradient(-55deg, #ea6230 0 9px, #14191a 9px 18px);
+}
+#overlay .panel.destroy-panel #destroy-ship {
+  background: linear-gradient(#a53221, #721e0f);
+  border-color: #490d07;
+  box-shadow: inset 0 1px 2px #ffc1998a, inset 0 -2px 2px #58160c, 0 3px #300e07, 0 4px #100703;
+  color: #fff3e8;
+}
+#overlay .panel.destroy-panel #destroy-ship:is(:hover, :focus-visible) {
+  background: linear-gradient(#bc3822, #902416);
+  border-color: #ffaf7a;
+  box-shadow: 0 0 16px #ff5a3666;
+}
+#overlay .panel.destroy-panel .destroy-alternative {
+  margin-top: 14px;
+  color: var(--fd-paper);
+  background: var(--fd-key);
+  box-shadow: var(--fd-bezel);
+}
+
+/* Smaller desktop windows keep control labels, card text and prices readable. */
+@media (max-height: 660px), (max-width: 1080px) {
+  #overlay .cf-cache .starter-groups { padding: 3px 3px 6px; gap: 3px; }
+  #overlay .cf-cache .starter-groups button { min-height: 29px; padding-block: 4px; font-size: 14px; }
+  #overlay .cf-cache .cache-title .cache-tape { font-size: 14px; }
+  #overlay .draft-panel.cf-cache .choice-card .cf-line {
+    min-height: 0;
+    margin: 6px 6px 0;
+    padding: 4px 8px;
+  }
+  #overlay .draft-panel.cf-cache .choice-card { padding-bottom: 6px; }
+  #overlay .draft-panel.cf-cache .choice-card .cf-meta { padding-top: 6px; }
+  #overlay .requisition-panel .requisition-price { font-size: 14px; }
+  #overlay .draft-panel .screen-heading > .credit-balance { min-height: 2em; }
+  #overlay :is(.requisition-panel, .route-briefing) .requisition-resources { gap: 8px; padding: 4px 8px; }
+}
+@media (max-height: 560px), (max-width: 820px) {
+  #overlay .draft-panel.cf-cache .choice-card .cf-line { margin: 4px; padding: 3px 5px; }
+  #overlay .draft-panel.cf-cache .choice-card { padding-bottom: 2px; }
+  #overlay .cf-cache .starter-groups button { font-size: 13px; padding-inline: 5px; }
+}
+@media (max-height: 420px), (max-width: 820px) {
+  #overlay .cf-cache .cache-title .cache-tape { display: none; }
+}
+@media (max-height: 600px) {
+  #overlay.modal-overlay:has(> .sector-console) { align-items: safe center; }
+}
+@media (min-height: 480px) and (max-height: 560px) and (min-width: 881px) {
+  #overlay .panel.sector-console.draft-panel.cf-cache > .screen-heading h2 { font-size: 5.6vh; }
+  #overlay .panel.sector-console.draft-panel.cf-cache > .screen-heading .eyebrow { display: flex; margin-bottom: 4px; }
+  #overlay .panel.sector-console.draft-panel.cf-cache .cf-art .reward-art { height: min(21vh, 14vw); }
+  #overlay .panel.sector-console.draft-panel.cf-cache .cf-line { font-size: 13px; }
+}
+
+/* Saved expeditions with branching decks. Map buttons inspect a destination.
+   Only the numbered route keys on the right commit the choice. */
+#overlay .branch-console {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: clamp(14px, 2vw, 28px);
+  margin-top: 16px;
+  align-items: center;
+}
+#overlay .branch-console .deck-map {
+  background: var(--instrument);
+  box-shadow: var(--fd-inset), 0 0 0 4px var(--socket);
+  container-type: inline-size;
+}
+#overlay .branch-console .deck-hull { fill: #173c3280; stroke: #91deb944; }
+#overlay .branch-console .deck-band text { fill: #a4d8c0; font: 700 14px var(--fd-mono); }
+#overlay .branch-console .deck-node {
+  width: 7.6cqw;
+  height: 3.68cqw;
+  background: #10251f;
+  border-color: #5b998072;
+  color: #97bcac;
+  font: 700 1.9cqw/1 var(--fd-mono);
+}
+#overlay .branch-console .deck-node svg { width: 2.35cqw; height: 2.35cqw; }
+#overlay .branch-console .deck-node.current { color: #12251c; background: var(--fd-mint); }
+#overlay .branch-console .deck-node.current::after {
+  left: calc(100% + .6cqw);
+  font-size: 1.35cqw;
+  letter-spacing: 0;
+}
+#overlay .branch-console .deck-node.available { background: var(--fd-key); color: var(--fd-paper); border-color: var(--signal); }
+#overlay .branch-console .deck-node.available:is(:hover,.selected) { background: var(--fd-amber); color: #351804; }
+#overlay .branch-console .route-briefing-grid { grid-template-columns: 1fr; gap: 12px; }
+#overlay .branch-console .route-destination .route-option {
+  display: grid;
+  grid-template-columns: 38% 1fr;
+  grid-template-rows: 1fr auto;
+}
+#overlay .branch-console .route-option[data-inspected=true] { border-color: var(--signal); }
+#overlay .branch-console .route-option-visual { grid-row: span 2; border: 0; }
+#overlay .branch-console .route-option-visual :is(img,svg).route-illustration {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100% !important;
+  max-height: none;
+  object-fit: cover;
+}
+#overlay .branch-console .route-option .route-option-copy { gap: 4px; padding: 14px; }
+#overlay .branch-console .route-option .route-kind { color: var(--fd-mint); }
+#overlay .branch-console .route-option .route-approach { min-height: 0; padding: 10px 14px; }
+@media (max-width: 930px) {
+  #overlay .branch-console { grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); }
+  #overlay .branch-console .route-destination .route-option { grid-template-columns: 25% 1fr; }
+  #overlay .branch-console .route-option .route-option-copy { padding: 8px; }
+}

@@ -1,15 +1,14 @@
-import {descent, wordmark} from '../icons/insignia';
+import {modeKey, instrument, volumeDial} from './title/console';
 import {fieldRecordItems, type FieldRecord} from '../fieldRecord';
 import type {DepthGame} from '../../DepthGame';
 import {isFullscreenActive, isFullscreenSupported} from '../fullscreen';
 import {icon} from '../icons';
-import {titleKeyArt} from './title/keyArt';
+import {insignia, titleKeyArt} from './title/keyArt';
 import {version} from '../../../package.json';
 
 /** Shared title and recovery markup. */
 export const escapeHtml = (value: unknown): string => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]!));
 const tag=(text:string)=>`<span class="eyebrow">${text}</span>`;
-const arrow=()=>icon('arrow','screen-arrow');
 const serial=(value:number)=>String(value).padStart(2,'0');
 
 export const infiniteMark = `<svg class="infinite-mark" viewBox="0 0 46 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" aria-hidden="true">
@@ -20,27 +19,62 @@ export type ContinueSummary = Readonly<{location: string; sector: number; total:
 
 const drawerHeading=(title:string,close='close-drawer')=>`<div class="drawer-heading"><h2>${title}</h2><button id="${close}" class="quiet">Close <kbd>Esc</kbd></button></div>`;
 
-/** Self-contained front door, with one native action per menu row. */
-export function titleScreen(game: DepthGame, settings: string, settingsOpen: boolean, creditsOpen: boolean, controlsOpen = false, continuation?: ContinueSummary | null, fieldRecord?: FieldRecord, headquarters=''): string {
+/** Every action is a native control. The readout is a mirror of the focused key. */
+export function titleScreen(game: DepthGame, settings: string, settingsOpen: boolean, creditsOpen: boolean, controlsOpen = false, continuation?: ContinueSummary | null, fieldRecord?: FieldRecord, headquarters={status:'Headquarters', repair:false, progress:0}): string {
   const drawer = settingsOpen || creditsOpen || controlsOpen;
   const base = import.meta.env.BASE_URL;
   const fullscreenActive = isFullscreenActive();
   const fullscreenSupported = isFullscreenSupported();
   const fullscreenAction = fullscreenActive ? 'Exit fullscreen' : 'Enter fullscreen';
   const fullscreenHint = fullscreenSupported ? `${fullscreenAction} (F11 or Alt+Enter)` : 'Fullscreen is unavailable in this browser';
-  return `<main class="title-screen screen-enter ${drawer?'drawer-open':''}" data-menu-presentation="rendered">${titleKeyArt()}
-    <div class="title-copy"${drawer?' inert':''}>
-    <h1 aria-label="Containment Depth">${descent}${wordmark}<span class="title-depth"><i></i><b>Depth</b><i></i></span></h1><p class="premise">Restore the uplink. Warn New Earth.</p>
-    <nav class="menu-buttons" aria-label="Main menu">${game.canContinue?`<button class="primary menu-continue" id="continue"><span><b>Continue</b><small>${continuation?`Sector ${serial(continuation.sector)}/${continuation.total} · ${escapeHtml(continuation.location)}`:'Last checkpoint'}</small></span>${arrow()}</button>`:''}<button class="${game.canContinue?'secondary':'primary'} menu-start" id="start"><span>${game.canContinue?'New expedition':'Start expedition'}</span>${arrow()}</button><button class="secondary menu-infinite" id="infinite"><span>Infinite</span>${infiniteMark}<small>Endless survival</small>${arrow()}</button>${headquarters}<div class="title-utilities"><button id="settings" class="menu-utility" aria-expanded="${settingsOpen}">${icon('settings')}<span>Settings</span></button><button id="controls" class="menu-utility" aria-expanded="${controlsOpen}">${icon('keyboard')}<span>Controls</span></button><button id="menu-credits" class="menu-utility" aria-expanded="${creditsOpen}">${icon('credits-info')}<span>Credits</span></button></div></nav>
-    ${fieldRecord?.runs?`<details class="title-field-record">
-      <summary>Field record <span>Best · Sector ${serial(fieldRecord.bestSector)}</span></summary>
-      <dl>
-      ${fieldRecordItems(fieldRecord).map(item=>`<div><dt>${item.compact??item.label}</dt><dd>${item.value}</dd></div>`).join('')}
-      <div><dt>Victories</dt><dd>${fieldRecord.wins}</dd></div></dl></details>`:''}
-    </div>${drawer?'':`<button id="title-fullscreen" type="button" class="icon-button title-fullscreen" data-fullscreen-toggle aria-pressed="${fullscreenActive}" aria-label="${fullscreenAction}" title="${fullscreenHint}"${fullscreenSupported?'':' disabled'}>${icon(fullscreenActive?'exit-fullscreen':'fullscreen')}</button>`}<span class="title-version">v${version}</span>
+  const position=continuation?`Sector ${serial(continuation.sector)} / ${continuation.total}`:'Expedition';
+  const progress=continuation?Math.round(20*continuation.sector/continuation.total):0;
+  return `<main class="title-screen ${drawer?'drawer-open':''}">
+    <div class="fd-console"${drawer?' inert':''} data-count="${game.canContinue?4:3}">
+      ${titleKeyArt()}<div class="shutter"></div>
+      <header><h1>${insignia}</h1><p>Restore the uplink. Warn New Earth.</p></header>
+      <section class="deck" aria-label="Control console">
+        <div class="rack">
+          <i class="bolt tl"></i><i class="bolt tr"></i><i class="bolt bl"></i><i class="bolt br"></i>
+          ${instrument}
+          <nav class="modes" aria-label="Game modes">
+            ${game.canContinue ? modeKey('continue','Continue',position,escapeHtml(continuation?.location??'Last checkpoint'),progress) : ''}
+            ${modeKey('start',game.canContinue?'New expedition':'Start expedition','Expedition','Set difficulty')}
+            ${modeKey('infinite','Infinite','Infinite','Endless survival',20)}
+            ${modeKey('headquarters','Headquarters',headquarters.status,headquarters.repair?'Repair ready':'Berth 13',headquarters.progress,headquarters.repair)}
+          </nav>
+          <nav class="utility" aria-label="Other options">
+            <button id="settings" aria-expanded="${settingsOpen}"><span>Settings</span></button>
+            <button id="controls" aria-expanded="${controlsOpen}"><span>Controls</span></button>
+            <button id="menu-credits" aria-expanded="${creditsOpen}"><span>Credits</span></button>
+            ${fieldRecord?.runs?`<details class="title-field-record">
+              <summary><span>Field record</span></summary>
+              <div class="deck-record"><h2>Field record</h2><dl>
+                <div><dt>Best sector</dt><dd>${serial(fieldRecord.bestSector)}</dd></div>
+                ${fieldRecordItems(fieldRecord).map(item=>`<div><dt>${item.compact??item.label}</dt><dd>${item.value}</dd></div>`).join('')}
+                <div><dt>Victories</dt><dd>${fieldRecord.wins}</dd></div>
+              </dl></div></details>`:''}
+          </nav>
+          ${volumeDial}
+        </div>
+      </section>
+      ${drawer?'':`<button id="title-fullscreen" type="button" data-fullscreen-toggle aria-pressed="${fullscreenActive}" aria-label="${fullscreenAction}" title="${fullscreenHint}"${fullscreenSupported?'':' disabled'}>${icon(fullscreenActive?'exit-fullscreen':'fullscreen')}</button>`}
+    </div>
     ${settingsOpen?`<aside class="title-drawer configuration-drawer" aria-label="Settings">${drawerHeading('Settings')}${settings}</aside>`:''}
     ${controlsOpen?`<aside class="title-drawer controls-drawer" aria-label="Controls">${drawerHeading('Controls')}${controlsScreen()}</aside>`:''}
-    ${creditsOpen?`<aside class="title-drawer credits-drawer" aria-label="Credits">${drawerHeading('Credits','close-credits')}<p><b>Containment / Depth</b> · MIT license.</p><p>Set in Barlow &amp; Barlow Condensed (SIL OFL 1.1).</p><div class="credits-links"><a href="${base}fonts/OFL.txt" target="_blank" rel="noopener">Font license <span aria-hidden="true">↗</span></a><a href="${base}asset-credits.html" target="_blank" rel="noopener">Model &amp; animation <span aria-hidden="true">↗</span></a><a href="${base}audio-credits.html" target="_blank" rel="noopener">Audio <span aria-hidden="true">↗</span></a></div></aside>`:''}
+    ${creditsOpen?`<aside class="title-drawer credits-drawer" aria-label="Credits">
+      ${drawerHeading('Credits','close-credits')}
+      <p><b>Containment / Depth</b> · v${version} · MIT license.</p>
+      <p>Flight deck paintings and insignia created with OpenAI image generation using original game art as reference.</p>
+      <p>Barlow, IBM Plex Mono and Kalam · SIL OFL 1.1.</p>
+      <div class="credits-links">
+        <a href="${base}fonts/OFL.txt" target="_blank" rel="noopener">Barlow <span aria-hidden="true">↗</span></a>
+        <a href="${base}fonts/IBMPlexMono-OFL.txt" target="_blank" rel="noopener">IBM Plex Mono ↗</a>
+        <a href="${base}fonts/Kalam-OFL.txt" target="_blank" rel="noopener">Kalam ↗</a>
+        <a href="${base}asset-credits.html" target="_blank" rel="noopener">Model &amp; animation <span aria-hidden="true">↗</span></a>
+        <a href="${base}audio-credits.html" target="_blank" rel="noopener">Audio <span aria-hidden="true">↗</span></a>
+      </div>
+    </aside>`:''}
   </main>`;
 }
 

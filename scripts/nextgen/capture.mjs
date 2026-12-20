@@ -152,7 +152,23 @@ try{
   try{
    // Reload isolates renderer animation time, effect pools, caches, and random state.
    await page.evaluate(keys=>{for(const key of keys)localStorage.removeItem(key);},['containment.fieldRecord.v1','containment.headquarters.v1',...(scenario.resetPreferences??[])]);
-   if(scenarioIndex++||scenario.resetPreferences){await page.evaluate(async()=>{const d=window.__containmentDebug;document.querySelector('#hq-back')?.click();document.querySelector('#difficulty-back')?.click();document.querySelector('#infinite-back')?.click();d.game.menu();d.refresh();});await page.waitForSelector('.title-key-art');await page.evaluate(()=>Promise.all([...document.querySelectorAll('.title-key-art img')].map(image=>image.decode())));await page.waitForLoadState('networkidle');await page.reload();await page.waitForFunction(()=>!!window.__containmentDebug);await page.evaluate(()=>document.fonts.ready);}
+   if(scenarioIndex++||scenario.resetPreferences){
+    await page.evaluate(()=>{
+     const d=window.__containmentDebug;
+     // Recovery deliberately blocks menu actions until the user acknowledges it.
+     document.querySelector('#graphics-continue:enabled')?.click();
+     document.querySelector('#hq-back')?.click();
+     document.querySelector('#difficulty-back')?.click();
+     document.querySelector('#infinite-back')?.click();
+     d.game.menu();d.refresh();
+    });
+    await page.waitForSelector('.title-key-art');
+    await page.evaluate(()=>Promise.all([...document.querySelectorAll('.title-key-art img')].map(image=>image.decode())));
+    await page.waitForLoadState('networkidle');
+    await page.reload();
+    await page.waitForFunction(()=>!!window.__containmentDebug);
+    await page.evaluate(()=>document.fonts.ready);
+   }
    await page.emulateMedia({reducedMotion:scenario.reducedMotion?'reduce':'no-preference'});
    if(scenario.auditGraphics)await page.evaluate(installDrawAudit);
    await page.evaluate(seed=>{window.__captureSeed(seed);},seed);
@@ -212,13 +228,13 @@ try{
     else if(scenario.kiting)await page.evaluate(advanceKiting,{frame,stepMs:frameStepMs});
     else if(frame&&scenario.advanceFrame)await page.evaluate(scenario.advanceFrame,frame);
     else if(frame)await page.evaluate(ms=>window.__containmentDebug.step(ms),frameStepMs);
-    if(scenario.titleArtTimeline) await page.evaluate(ms=>{
+    if(scenario.titleArtTimeline) await page.evaluate(index=>{
+     // Each focus destination now owns a complete painting. Finish its crossfade
+     // before capturing, even when a debug refresh has just rebuilt the menu.
+     document.querySelector(['#start','#infinite','#headquarters'][index%3])?.focus();
      const art=document.querySelector('.title-key-art');
-     if(!art)throw Error('Title artwork is absent');
-     // Debug refreshes rebuild the menu; replay the same production entry CSS at an exact time.
-     art.classList.remove('key-art-revealed');
-     for(const animation of art.getAnimations({subtree:true})){animation.pause();animation.currentTime=ms;}
-    },frame*frameStepMs);
+     for(const animation of art.getAnimations({subtree:true})) animation.finish();
+    },frame);
     // Opt-in failed-case diagnosis records camera and evidence in one page task,
     // before the unchanged visibility/HUD assertions run. Ordinary captures keep
     // their original inspection path and presentation clocks.
@@ -247,9 +263,10 @@ try{
     if(scenario.nativeReload){assert(await page.evaluate(()=>window.__containmentDebug.game.combat.snapshot.reloading),`${name}: native reload is absent`);assert.equal(await page.locator('#reload-label').innerText(),'RELOADING');}
     if(scenario.titleArtTimeline){
      assert.equal(await page.locator('.title-screen').evaluate(node=>getComputedStyle(node).opacity),'1','Title shell exposed the hidden 3D cast');
-     evidence.titleArt=await page.evaluate(()=>Object.fromEntries(['ka-emergency','ka-marine-reveal','ka-eyes-main'].map(name=>[name,Number(getComputedStyle(document.querySelector('.'+name)).opacity)])));
-     if(frame===0){assert(evidence.titleArt['ka-marine-reveal']<=.061,'Marine reveal skipped its dark opening');assert.equal(evidence.titleArt['ka-eyes-main'],0,'Threat eyes opened before the light');}
-     if(frame*frameStepMs>=1800){assert.equal(evidence.titleArt['ka-marine-reveal'],1);assert.equal(evidence.titleArt['ka-eyes-main'],1);}
+     evidence.titleArt=await page.locator('.fd-console').evaluate(deck=>({
+      destination:deck.dataset.picture,
+      readout:deck.querySelector('.readout').textContent,
+     }));
     }
     if(scenario.i11Duration){
      const {ability,durationMs}=scenario.i11Duration,slot=evidence.abilities.slots.overdrive;
