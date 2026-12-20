@@ -16,12 +16,15 @@ export function finishFreightDeck(model:T.Group){
   const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
   material.onBeforeCompile=(shader,renderer)=>{
    compile.call(material,shader,renderer);
+   // Both finishes share a program. Only the apron has sheet joints and wheel turns.
+   shader.uniforms.freightApron={value:apron};
    shader.vertexShader='varying vec2 freight;\n'+shader.vertexShader.replace('#include <project_vertex>',`
     #include <project_vertex>
     freight=(modelMatrix*vec4(transformed,1.)).xz;
    `);
    shader.fragmentShader=`
     varying vec2 freight;
+    uniform bool freightApron;
     float lot(vec2 p){
      vec3 u=fract(p.xyx*vec3(.1031,.1030,.0973));
      u+=dot(u,u.yzx+33.33);
@@ -43,7 +46,7 @@ export function finishFreightDeck(model:T.Group){
     float nick=grain(p*vec2(6.7,31.));
     float tooth=grain(mat2(.83,-.55,.55,.83)*p*vec2(24.,14.));
     diffuseColor.rgb*=.49+.42*dirt+.27*nick+.24*tooth;
-    ${apron?`
+    if(freightApron){
      // Broad staggered sheets. Each batch keeps a slightly different oxide
      // tone, with dirt in the bevels and polished edges on the exposed side.
      vec2 steel=vec2(4.78,2.54);
@@ -72,9 +75,9 @@ export function finishFreightDeck(model:T.Group){
      diffuseColor.rgb*=1.-traffic*(.18+.48*dirt)*(.44+tooth);
      diffuseColor.rgb+=vec3(.19,.144,.101)*polish*nick*tooth;
 
-    `:`
+    }else{
      diffuseColor.rgb+=vec3(.066,.054,.043)*smoothstep(.65,.94,nick)*tooth;
-    `}
+    }
     // The feet of the two removed braces scoured through the open side.
     // These follow one line across both the liner and the adjacent street.
     vec2 fork=p-vec2(16.375,14.875);
@@ -86,7 +89,7 @@ export function finishFreightDeck(model:T.Group){
     diffuseColor.rgb+=vec3(.28,.183,.099)*depth*(flake*nick+track(slip,.09)*tooth*.36);
    `);
   };
-  material.customProgramCacheKey=()=>key+':freight-'+name;
+  material.customProgramCacheKey=()=>key+':freight-steel';
   mesh.material=material;
  }
 }
