@@ -7,7 +7,6 @@ import type {Rect} from './types';
 export const INCIDENT_OBSTACLES: Readonly<Record<string, readonly Rect[]>> = Object.freeze({
   // A second swallowed duct staggers the southern loop, clear of the
   // Matron's arrival and both eastern hatch approaches.
-  'swarm-junction': rectangles([[252,530,160,63],[705,594,130,69]]),
   'shielding-gate': rectangles([[354,488,154,28],[330,504,61,178]]),
   'containment-annulus': rectangles([[534,465,28,56],[534,537,28,20]]),
   'manual-control-chamber': rectangles([[366,539,128,60],[451,621,51,41]]),

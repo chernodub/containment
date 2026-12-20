@@ -2,13 +2,12 @@ import type {Point,RoomTemplate} from '../../game/roguelike/types';
 
 type Profile = readonly [mark:string, pitch:number, span:number, yaw:number];
 const profiles: Record<string,Profile> = {
-  'swarm-junction':['DUCT 16',272,209,-.08],
   'shielding-gate':['GATE 17',288,182,.08],
   'containment-annulus':['SEAL 18',320,224,.30],
   'manual-control-chamber':['BYPASS 19',296,185,0],
   'overload-floor':['CORE 20',262,205,-.15],
 };
-const joint='#263237',lip='#687472',paint='#969888',bed='#455257',inset='#344247';
+const joint='#263237',lip='#687472',paint='#969888',bed='#455257';
 type Brush=CanvasRenderingContext2D;
 
 function band(c:Brush,x:number,y:number,w:number,h:number,color:string) {
@@ -38,11 +37,6 @@ function bay(c:Brush,id:string,w:number) {
       band(c,0,0,w,39,joint);band(c,0,3,w,6,lip);band(c,0,28,w,5,lip);
       for(let x=0;x<w-25;x+=38)line(c,[x,15,x+20,25],7,'#a19b79');
       band(c,12,42,76,4,paint);break;
-    case 'swarm-junction':
-      grate(c,0,0,w*.56,38,28);
-      for(const y of [6,20,33])line(c,[w*.55,y,w*.67,y-4,w*.72,y+10,w*.85,y-8,w,y+3],5,inset);
-      for(const side of [-1,1])line(c,[w*.76,20,w*.78,20+side*17,w*.86,20+side*30,w*.93,20+side*38],3,'#7f8375');
-      break;
     case 'containment-annulus':
       for(const y of [0,14,26]){c.beginPath();c.moveTo(0,y);c.quadraticCurveTo(w/2,y+48,w,y);c.strokeStyle=y===14?lip:joint;c.lineWidth=y===14?8:5;c.stroke();}break;
     case 'manual-control-chamber':
@@ -80,7 +74,7 @@ export function paintServiceDeck(c:Brush,room:RoomTemplate,arena:Point):void {
   c.shadowColor='rgba(13,19,20,.8)';c.shadowOffsetY=2;c.shadowBlur=3;
   c.globalAlpha=.72;
   switch(room.id){
-    case 'manual-control-chamber': case 'swarm-junction':
+    case 'manual-control-chamber':
       for(const v of [0,5,10])line(c,[-46,v-8,-19,v-8,-1,v+3,20,v+5,41,v-4],3.5,'#445053');
       band(c,-20,-10,5,15,lip);band(c,17,7,5,12,bed);break;
     case 'containment-annulus': case 'overload-floor':

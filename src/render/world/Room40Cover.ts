@@ -1,12 +1,11 @@
 import type {Material} from 'three';
 import type {RoomTemplate} from '../../game/roguelike/types';
-const coveredIncidents = new Set(['manual-control-chamber', 'swarm-junction']);
 
 type Box = (material: Material, x: number, y: number, z: number, width: number, height: number, depth: number) => void;
 
 /** Keep the readable outer face inside the native blocking rectangle. */
 export function addRoom40Cover(room: RoomTemplate, box: Box, steel: Material, dark: Material): void {
-  if (!coveredIncidents.has(room.id)) return;
+  if (room.id !== 'manual-control-chamber') return;
   for (const rect of room.incidentObstacles ?? []) {
     const x = (rect.x + rect.width / 2) / 32;
     const z = (rect.y + rect.height / 2) / 32;

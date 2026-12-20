@@ -28,7 +28,6 @@ const profiles:Record<ShipEnvironment,Profile> = {
   reactor:{pitch:7.4,height:1.38,spine:.27,width:.44,idea:'segmented heat deck / massive thermal buttresses'},
 };
 const narratives:Record<string,string> = {
-  'swarm-junction':'nursery-consumes-transit',
   'shielding-gate':'abandoned-shield-calibration-jig',
   'containment-annulus':'unarmed-mechanical-authorization-seals',
   'manual-control-chamber':'last-manual-key-cover-and-disconnected-service-tools',
@@ -251,7 +250,7 @@ export function addConstructionLanguage(
     root.userData.narrativeVignette={id:narratives[id],source:'storyRooms.ts',outboard:true,objective:storyRoomFor(id)?.objective??'The Queen occupies the reactor.'};
   }
   root.userData.narrativeVignette.parts=acceptedParts-beforeNarrative;
-  const consumed=(environment==='infested' && id !== 'swarm-junction')||id==='reactor-vault';
+  const consumed=environment==='infested'||id==='reactor-vault';
   if(consumed){
     type ConsumptionFixture={x:number;y:number;z:number;color:number;nativeColor:true;poolStyle:3;growthSource:true;poolWidth:number;poolDepth:number;poolAngle:number;gain:number};
     const fixtures:ConsumptionFixture[]=[],forms:Array<{kind:string;source:number[];footprint?:Rect}>=[];

@@ -4,24 +4,6 @@ import type { OriginalKitInstance } from './OriginalShipKitAssets';
 /** Tall takeover pieces stay outside the fight circle; shallow crust remains walkable. */
 export function p11InfestedPlacements(id: string): OriginalKitInstance[] {
   const result: OriginalKitInstance[] = [];
-  if (id === 'swarm-junction') {
-    // Front inner edge of the attached north duct bank, wholly inside its chamfer.
-    // The authored Brood kit replaces the thin plenum growth.
-    const brood = (asset: string, x: number, z: number, scale = 1, y = 0, angle = 0) => result.push({
-      pack: 'p11-brood', asset, purpose: 'DRESS13 / stronghold / ' + asset,
-      matrix: new T.Matrix4().compose(new T.Vector3(x / 32, /^brood-creep-[abc]$/.test(asset) ? .024 : y, z / 32),
-        new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), angle), new T.Vector3(scale, /^brood-creep-[abc]$/.test(asset) ? .015 : scale, scale)),
-      cutaway: asset === 'brood-creep-wall' || !asset.startsWith('brood-creep'), castShadow: !asset.startsWith('brood-creep'),
-      surfaceGain: asset.startsWith('brood-creep') ? .6 : 1,
-    });
-    // Recreate the modeller's wall-backed group on the actual registered bank
-    // face (z340), keeping the crossing bare between the banks and heart.
-    for (const [x,z,a] of [[300,341,0],[900,341,0]]) {
-      brood('brood-creep-wall',x,z,.55,.15,a);
-      result[result.length-1].matrix.scale(new T.Vector3(2,1,1));
-      result[result.length-1].matrix.multiply(new T.Matrix4().makeRotationX(Math.PI/2));
-    }
-  }
   if (id === 'overload-floor') {
     const dead = (asset: string, x: number, z: number, scale = 1, angle = 0, y = 0) => result.push({
       pack: 'p11-brood', asset, purpose: 'DRESS13 / heat-killed perimeter / ' + asset,

@@ -139,15 +139,6 @@ export function addBakedRoomPracticals(root:Group,room:RoomTemplate,world:Group)
         45,21,0,0xa3d6c1,3.35,.55);
       break;
     }
-    case 'swarm-junction':
-      for(const [index,breach] of room.breaches.entries()){
-        const yaw=[0,-.88,-.48,Math.PI*.84][index]??0;
-        // The torn hatch's outflow covers its centre. Mount the inset on
-        // the upstream lip, clear of the painted runoff at every rotation.
-        const inset={x:breach.x-11*Math.sin(yaw),y:breach.y-11*Math.cos(yaw)};
-        mount(inset,2.5,20,yaw,0xc48ca5,1.75,.67);
-      }
-      break;
     case 'shielding-gate': {
       const rail=room.incidentObstacles?.find(rect=>rect.width>rect.height*3);
       if(rail)mount({x:rail.x+rail.width*.52,y:rail.y+6},25,rail.width*.60,0,0x9e9dd0,2.5,.42);
@@ -159,7 +150,7 @@ export function addBakedRoomPracticals(root:Group,room:RoomTemplate,world:Group)
     const occupied=[...lamps.filter(source=>source.reach>=2.4),{x:key.x*32,z:key.z*32}];
     const washColor=room.id==='manual-control-chamber'?0xb0b7b0:
       new Color(0x5b7c9f).lerp(new Color(key.color),.10).getHex();
-    const dimLane=['manual-control-chamber','swarm-junction','containment-annulus'].includes(room.id);
+    const dimLane=['manual-control-chamber','containment-annulus'].includes(room.id);
     const gain=dimLane?.93:.83;
     for(const guide of deckGuidePracticals(room,occupied,doors)){
       const {x,z,yaw,wall,reach}=guide;

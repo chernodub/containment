@@ -2,7 +2,6 @@
 type Shape='strip'|'broken ring'|'split fan'|'under-glow'|'spill';
 type Aperture=readonly [Shape,number,number];
 export const incidentApertures:Record<string,Aperture>={
- 'swarm-junction':['spill',57,41],
  'shielding-gate':['strip',87,17], 'containment-annulus':['broken ring',72,42],
  'manual-control-chamber':['under-glow',41,23], 'overload-floor':['spill',85,41],
 };

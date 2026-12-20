@@ -28,9 +28,6 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
         if (room41ReplacesFurnishing(t, furnishing.x, furnishing.z)) continue;
         if (id === 'shielding-gate' && furnishing.source === 'solid' && furnishing.x === 460 && furnishing.z === 210) continue;
         if (furnishing.source === 'solid' && id === 'manual-control-chamber' && furnishing.x === 640 && furnishing.z === 380) continue;
-        // The low plenum preserves the full blocker footprint and leaves the
-        // Matron's crown and legs in view just south of the brood banks.
-        if (furnishing.asset === 'swarm-plenum-tall') continue;
         if (ROOM40_IDS.has(id) && furnishing.colliders.some(rect =>
             rect.y <= t.spawn.y && rect.y + rect.height >= t.spawn.y
             && (rect.x < 2 || rect.x + rect.width > t.width - 2))) continue;
@@ -143,7 +140,7 @@ export function attachOriginalRoomInteriors(maps:DeckMaps, world: T.Group, t: Ro
                     m.color.setHex(finishes[0]);
                 if (finishes && m.name === 'e9-ceramic')
                     m.color.setHex(finishes[1]);
-                if (profile && m.name === 'e9-yellow' && t.id !== 'swarm-junction')
+                if (profile && m.name === 'e9-yellow')
                     m.color.setHex(profile.trim);
                 if (profile && m.name === 'e9-cyan') {
                     m.color.setHex(profile.key);

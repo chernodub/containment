@@ -4,7 +4,7 @@ import type {ShipPlan} from '../../game/roguelike/shipArchitecturePlan';
 import {SHIP_ARCHITECTURE_PLANS} from '../../game/roguelike/shipArchitectureLayouts';
 
 const U=32;
-export const ACT4_MOUNTED_INGRESS=new Set(['swarm-junction','shielding-gate','containment-annulus','manual-control-chamber','overload-floor']);
+export const ACT4_MOUNTED_INGRESS=new Set(['shielding-gate','containment-annulus','manual-control-chamber','overload-floor']);
 type Frame=Readonly<{center:Point;tangent:Point;normal:Point;face:readonly [Point,Point];width:number}>;
 export type IngressPart={name:string;material:string;start:number;end:number;center:number[];size:number[];angle:number};
 export type MountedIngress=Frame & {index:number;name:string;kind:'vent'|'door'|'tear';at:Point;parts:IngressPart[]};

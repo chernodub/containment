@@ -12,7 +12,7 @@ import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 import {applyInteriorCutaway,registerOriginalInteriorCutaways,type InteriorCutaway} from './OriginalInteriorCutaways';
 import {applyFlushFinish,type SurfacePolygonOffsetTier} from './surfaceDepthLayers';
 
-export type OriginalKitPack = 'p11-room41-containment-annulus' | 'p11-room41-overload-floor' | 'p11-room41-transmission-chamber' | 'p11-room41-crew-checkpoint' | 'p11-room41-breached-loading-bay' | 'p11-room40-manual' | 'p11-room40-swarm' | 'p11-room40-shielding' | 'clinical' | 'security' | 'industrial' | 'structure' | 'p11-infested' | 'p11-reactor' | 'p11-control' | 'p11-clinical-security' | 'p11-cargo' | 'p11-service' | 'p11-maintenance' | 'p11-incidents' | 'p11-brood' | 'p11-inc13-manual';
+export type OriginalKitPack = 'p11-room41-containment-annulus' | 'p11-room41-overload-floor' | 'p11-room41-transmission-chamber' | 'p11-room41-crew-checkpoint' | 'p11-room41-breached-loading-bay' | 'p11-room40-manual' | 'p11-room40-shielding' | 'clinical' | 'security' | 'industrial' | 'structure' | 'p11-infested' | 'p11-reactor' | 'p11-control' | 'p11-clinical-security' | 'p11-cargo' | 'p11-service' | 'p11-maintenance' | 'p11-incidents' | 'p11-brood' | 'p11-inc13-manual';
 
 const base = import.meta.env.BASE_URL + 'assets/e9-ship-kit/';
 const URLs: Record<OriginalKitPack, string> = {
@@ -22,7 +22,6 @@ const URLs: Record<OriginalKitPack, string> = {
   'p11-room41-overload-floor': import.meta.env.BASE_URL + 'assets/rooms41/overload-floor.glb',
   'p11-room41-transmission-chamber': import.meta.env.BASE_URL + 'assets/rooms41/transmission-chamber.glb',
   'p11-room40-manual': import.meta.env.BASE_URL + 'assets/rooms40/manual-control-chamber.glb',
-  'p11-room40-swarm': import.meta.env.BASE_URL + 'assets/rooms40/swarm-junction.glb',
   'p11-room40-shielding': import.meta.env.BASE_URL + 'assets/rooms40/shielding-gate.glb',
   'p11-inc13-manual': import.meta.env.BASE_URL + 'assets/inc13/manual/dais.glb',
   'p11-incidents': import.meta.env.BASE_URL + 'assets/p11/incidents/incidents.glb',

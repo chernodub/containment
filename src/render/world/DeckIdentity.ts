@@ -13,8 +13,6 @@ type Scheme = {
   runs:string[]; dial?:[number,number,number];
 };
 const plans:Partial<Record<StoryTemplateId,Scheme>>={
-  'swarm-junction':{legend:'VENT',at:[152,411],ink:'#bfc178',lamp:'#d2eb83',
-    runs:['M40 488H429L492 551H989L1052 488H1160','M492 551L570 629V983','M570 551V62'],dial:[605,505,178]},
   'shielding-gate':{legend:'SHIELD',at:[169,384],ink:'#aface9',lamp:'#c7a6ff',
     runs:['M68 452H259L303 408H534L583 457H1354','M259 452V714L320 775H527L583 719V457','M698 457L823 325H1066L1191 457']},
   'containment-annulus':{legend:'RING',at:[245,447],ink:'#b2a1e5',lamp:'#c4a0ff',

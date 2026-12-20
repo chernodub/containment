@@ -1,6 +1,5 @@
 /** Authored interruptions, tied to the unchanged room order and story beats. */
 export const ROOM_KIT_STORIES:Readonly<Record<string,Readonly<{idea:string;props:readonly string[]}>>>=Object.freeze({
- 'swarm-junction':{idea:'Transit freight and service storage consumed as a continuous brood foundation',props:['Prop_Crate_Tarp','Prop_Locker','Prop_Barrel1']},
  'shielding-gate':{idea:'Calibration supplies left beside the last defensive field mechanism',props:['Prop_Desk_Small','Prop_Ammo_Closed','Prop_Barrel2_Closed']},
  'containment-annulus':{idea:'Unarmed shielding maintenance stock awaits manual authorization',props:['Prop_Locker','Prop_Desk_Small','Prop_Ammo_Closed']},
  'manual-control-chamber':{idea:'The final operator left a mug and open service case beside the manual key',props:['Prop_Desk_Small','Prop_Mug','Prop_Ammo_Closed']},

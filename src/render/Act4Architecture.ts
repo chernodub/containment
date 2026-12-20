@@ -1,11 +1,11 @@
 import {interiorDeckHeight, markKitFallback, MIN_COPLANAR_SEPARATION_M} from './world/surfaceDepthLayers';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import type {Point,RoomTemplate} from '../game/roguelike/types';
+import type {RoomTemplate} from '../game/roguelike/types';
 import {SHIP_ACT4_PLANS} from '../game/roguelike/shipArchitectureAct4';
 import type {ShipPlan} from '../game/roguelike/shipArchitecturePlan';
 
-type Plan=Pick<RoomTemplate,'width'|'height'|'obstacles'|'boundary'|'voids'>;
+type Plan=Pick<RoomTemplate,'width'|'height'|'obstacles'>;
 type Palette=Readonly<{shell:T.MeshStandardMaterial;recess:T.MeshStandardMaterial;edge:T.MeshStandardMaterial}>;
 /** Act4 presentation only. Housings are built to live collider rectangles;
  * source core/gate/control models stay with their existing asset owners. */
@@ -15,7 +15,7 @@ export function act4Architecture(id:string,t:Plan,palette?:Palette,activePlan?:S
  const root=new T.Group();root.name='act4-function-architecture';root.userData.lightFixtures=[];
  const obstaclesGroup=markKitFallback(new T.Group());obstaclesGroup.name='act4-obstacle-fallbacks';root.add(obstaclesGroup);
  const material=(name:string,color:number,metalness:number)=>{const m=new T.MeshStandardMaterial({color,metalness,roughness:.86});m.name=name;m.userData.actorMaterial=true;return m;};
- const own=palette??{shell:material('act4-shielded-housing',id==='overload-floor'?0x66594b:0x66736d,.25),recess:material('act4-service-recess',0x25332f,.12),edge:material('act4-service-edge',id==='swarm-junction'?0x78816a:0x8e9384,.35)};
+ const own=palette??{shell:material('act4-shielded-housing',id==='overload-floor'?0x66594b:0x66736d,.25),recess:material('act4-service-recess',0x25332f,.12),edge:material('act4-service-edge',0x8e9384,.35)};
  const batches=new Map<T.Material,T.BufferGeometry[]>(),obstacleBatches=new Map<T.Material,T.BufferGeometry[]>();
  const box=(name:string,x:number,y:number,z:number,w:number,h:number,d:number,m:T.Material,angle=0,target=batches)=>{
   const source=new T.BoxGeometry(w,h,d).rotateY(angle).translate(x,y,z),g=source.toNonIndexed();source.dispose();
@@ -58,20 +58,6 @@ export function act4Architecture(id:string,t:Plan,palette?:Palette,activePlan?:S
  for(const o of plan.openings){
   const dx=o.to.x-o.from.x,dz=o.to.y-o.from.y,len=Math.hypot(dx,dz),angle=-Math.atan2(dz,dx);
   for(const f of[.12,.88])box('threshold-shoulder',(o.from.x+dx*f)/32,shoulderTop/2,(o.from.y+dz*f)/32,Math.min(24,len*.12)/32,shoulderTop,.045,own.edge,angle);
- }
- if(id==='swarm-junction'){
-  // Fibres cling to the former ventilation gallery's inward faces and seams;
-  // no random scatter, detached nests or invented gameplay blockers.
-  const hull=t.boundary!,holes=t.voids??[];
-  const inside=(p:Point,a:readonly Point[])=>{let yes=false;for(let i=0,j=a.length-1;i<a.length;j=i++){const u=a[i],v=a[j];if((u.y>p.y)!==(v.y>p.y)&&p.x<(v.x-u.x)*(p.y-u.y)/(v.y-u.y)+u.x)yes=!yes;}return yes;};
-  for(const hole of holes)for(let i=0;i<hole.length;i++){
-   const a=hole[i],b=hole[(i+1)%hole.length],dx=b.x-a.x,dz=b.y-a.y,len=Math.hypot(dx,dz),mx=(a.x+b.x)/2,mz=(a.y+b.y)/2;
-   const floor=[-1,1].map(sign=>({x:mx-sign*dz/len*12,y:mz+sign*dx/len*12})).find(q=>inside(q,hull)&&!holes.some(p=>inside(q,p)));
-   if(!floor)continue;
-   const nx=(floor.x-mx)/12,nz=(floor.y-mz)/12,angle=-Math.atan2(dz,dx);
-   for(const rise of[.28,.62])box('seam-bound-growth', (mx-nx*2)/32,rise,(mz-nz*2)/32,Math.max(.1,(len-8)/32),.065,.09,own.recess,angle);
-   for(let distance=28;distance<len-14;distance+=64){const f=distance/len;box('growth-clamp',(a.x+dx*f-nx*3)/32,.48,(a.y+dz*f-nz*3)/32,.10,.42,.11,own.edge,angle);}
-  }
  }
  for(const [material,parts]of batches){const geometry=mergeGeometries(parts,false)!;parts.forEach(p=>p.dispose());const mesh=new T.Mesh(geometry,material);mesh.castShadow=mesh.receiveShadow=true;mesh.userData.bakedEnvironment=true;root.add(mesh);}
  for(const [material,parts]of obstacleBatches){const geometry=mergeGeometries(parts,false)!;parts.forEach(p=>p.dispose());const mesh=new T.Mesh(geometry,material);mesh.castShadow=mesh.receiveShadow=true;mesh.userData.bakedEnvironment=true;obstaclesGroup.add(mesh);}

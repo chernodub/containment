@@ -7,14 +7,13 @@ import {IncidentPieces} from './Inc13StoryIncidents';
 import {environmentClock} from '../lighting/HotFixtureSurface';
 
 export const incidentPracticalColors:Record<string,number>={
- 'swarm-junction':0xa7cba4,'shielding-gate':0xe4b56c,'containment-annulus':0xe6b277,
+ 'shielding-gate':0xe4b56c,'containment-annulus':0xe6b277,
  'manual-control-chamber':0xa1d5ae,'overload-floor':0xb6d5e1,
 };
 type Strip=readonly [number,number,number,number,number,number];
 // x, z, elevation, length, width and yaw on the existing machine. Incident
 // lanes use the source socket's longitudinal axis; other machines use deck axes.
 const strips:Record<string,readonly Strip[]>={
-  'swarm-junction':[[70,0,15.2,61,4,0]],
   'shielding-gate':[[-83,36,10,70,5,0],[-39,-36,10,48,5,0]],
   'manual-control-chamber':[[-107,26,7.4,69,4,-.025]],
 };
