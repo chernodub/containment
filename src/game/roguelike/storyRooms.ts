@@ -14,7 +14,7 @@ const route = [
  {templateId:'diagnostic-gallery',name:'Diagnostic gallery',environment:'engineering',objective:'Read the independent service display while clearing the gallery.',story:'PHYSICAL SERVICE DISPLAY: Purge destroys every deck, including occupied cryopods.'},
  {templateId:'safety-interlock-station',name:'Safety-interlock station',environment:'engineering',objective:'Clear the interlock station. Review the pre-awakening safety record.',story:'LOCAL RECORD, BEFORE AWAKENING: Rescue impossible. AI acknowledged. Survival promise issued afterward.'},
  {templateId:'coolant-plant',name:'Coolant plant',environment:'maintenance',objective:'Descend through the coolant pumps, knowing the fatal cost.'},
- {templateId:'service-shaft-landing',name:'Service shaft landing',environment:'maintenance',objective:'Cross the connected service platforms. Reach the lower decks.',story:'LOCAL ACCESS ONLY. AI connection lost below this landing.'},
+ {templateId:'service-shaft-landing',name:'Service shaft landing',environment:'maintenance',objective:'Clear the landing. Take the lift to the lower decks.',story:'LOCAL ACCESS ONLY. AI connection lost below this landing.'},
  {templateId:'infested-workshop',name:'Infested workshop',environment:'infested',objective:'Clear the converted workshop and its converging attackers.'},
  {templateId:'swarm-junction',name:'Swarm junction',environment:'infested',objective:'Break the concentrated swarm guarding reactor access.'},
  {templateId:'shielding-gate',name:'Shielding gate',environment:'containment',objective:'Clear the last defensive line before the reactor.'},

@@ -17,7 +17,7 @@ export function combatObjective(id: string | undefined, fallback: string): strin
     'relay-racks': 'Clear aisles. Restore the relay.', 'transmission-chamber': 'Defend the warning uplink.',
     'diagnostic-gallery': 'Clear threats · details after clear.',
     'safety-interlock-station': 'Clear threats · details after clear.',
-    'coolant-plant': 'Descend through the coolant pumps.', 'service-shaft-landing': 'Reach the lower decks.',
+    'coolant-plant': 'Descend through the coolant pumps.', 'service-shaft-landing': 'Board the lift at the bridge.',
     'infested-workshop': 'Clear the converted workshop.', 'swarm-junction': 'Break the reactor guard swarm.',
     'shielding-gate': 'Clear the last defensive line.', 'containment-annulus': 'Reach the manual controls.',
     'manual-control-chamber': 'Clear threats. Choose at controls.', 'overload-floor': 'Defend the overload sequence.',

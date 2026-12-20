@@ -237,7 +237,7 @@ const roomStages={
   'diagnostic-gallery':{at:[287,370],span:8.6,focus:[0,1.66,0],cameraDirection:[.04,.83,.76]},
   'safety-interlock-station':{at:[826,654],span:4.7,focus:[0,1.56,0],cameraDirection:[-.18,.92,1]},
   'coolant-plant':{at:[1021,498],span:5.7,focus:[0,1.3,-.24],cameraDirection:[.18,.92,1]},
-  'service-shaft-landing':{at:[255,440],span:4.4,focus:[1.85,.50,0],cameraDirection:[.15,.76,.88]},
+  'service-shaft-landing':{at:[949,465],span:7.8,focus:[0,1.84,0],cameraDirection:[.25,.78,1]},
   'infested-workshop':{at:[585,445],span:4.8,focus:[0,.68,-.60]},
   'swarm-junction':{at:[455,445],span:5.0,focus:[-.35,.68,-.45]},
   'shielding-gate':{at:[525,445],span:4.9,focus:[0,.72,-.30],subject:{x:.75,z:.30}},

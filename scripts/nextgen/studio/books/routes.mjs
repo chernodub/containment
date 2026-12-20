@@ -32,7 +32,7 @@ const rooms={
     jamb:false,lamp:false,key:0xffe6bc,haze:0x191714,wall:18,fill:.75,keyHeight:1.55,rimHeight:2.2,
     accents:[{at:[-.68,2.4,-.54],color:0xffc068,intensity:2.6,distance:2.85}]},
   'coolant-plant':{at:[1023,490],eye:[1.77,6.41,8.05],aim:[-.2,1.24,-.14],key:0xffe6bf,jamb:false,lamp:false,fov:32},
-  'service-shaft-landing':{reflection:.26,fill:.75,at:[468,430],eye:[-8.5,4.15,6.4],side:1,aim:[.3,1.35,-.3],key:0xe8c5a1},
+  'service-shaft-landing':{at:[949,465],eye:[1.92,7.56,8.35],aim:[-.2,1.87,0],key:0xffe6bf,jamb:false,lamp:false,fov:36},
   'infested-workshop':{at:[580,318],eye:[-3.1,2.3,5.6],aim:[.28,.85,0],key:0xfac19c,jamb:false},
   'swarm-junction':{at:[390,440],eye:[-3.8,2.15,5.15],aim:[.05,1.05,0],key:0xf7b998,side:1,lamp:false,
     subjects:[piece('p11-infested','ruptured-brood-plenum',.24,-.1,-.28,1.1),
