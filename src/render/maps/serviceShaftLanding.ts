@@ -30,25 +30,25 @@ export const serviceShaftLanding:MapBuilder=plan=>{
   const mesh=new T.Mesh(new T.CylinderGeometry(r,r,length/U,24).rotateX(Math.PI/2),material);
   mesh.position.set(x/U,y,z/U);mesh.castShadow=mesh.receiveShadow=true;root.add(mesh);
  }
- block(root,steel,[box(1006,0,444,84,.32,167),box(1006,.28,371,60,1.35,20),
+ block(root,steel,[box(1006,0,444,84,.32,167),box(1006,.28,394,60,1.35,20),
   box(998,.28,509,42,1.35,20)],'supports');
  // The rear uprights belong to the well. Only the hitch below the wheels rides the car.
  block(root,steel,[box(840,-13,373,11,16.28,12),box(956,-13,373,11,16.28,12),
-  box(898,2.88,373,130,.46,13),box(879,3.17,429,13,.47,111),
-  box(898,3.35,430,45,.33,7),box(898,3.35,480,45,.33,7)],'headframe');
+  box(898,2.88,373,130,.46,13),box(879,3.08,431,13,.47,116),
+  box(898,3.19,443,45,.33,7),box(898,3.19,485,45,.33,7)],'headframe');
  block(root,dark,[box(840,-1.7,294,12,.56,156),box(956,-1.7,294,12,.56,156)],'ties');
- block(root,steel,[box(898,2.22,455,126,.23,13),box(898,2.38,455,11,.17,34)],'hitch');
- wheel(915.6,3.62,455,.12,60,dark);
- wheel(1006,1.45,444,1.01,112,dark);
- for(const z of [389,499])wheel(1006,1.45,z,1.15,7,pale);
- for(const z of [444,466]){
-  wheel(915.6,3.62,z,.61,10,pale);
+ block(root,steel,[box(898,2.22,464,126,.23,13),box(898,2.38,464,11,.17,34)],'hitch');
+ wheel(915.6,3.46,464,.12,52,dark);
+ wheel(1006,1.45,453,1.01,94,dark);
+ for(const z of [407,499])wheel(1006,1.45,z,1.15,7,pale);
+ for(const z of [454,474]){
+  wheel(915.6,3.46,z,.61,10,pale);
   // Common upper tangent between the two pitch circles.
-  const span=block(root,rope,[box(0,-.07,0,113,.14,4.5)]);
-  span.position.set(973.45/U,3.248,z/U);
-  span.rotation.z=-.506;
-  block(root,rope,[box(898,2.51,z,4.5,1.13,4.5)]);
-  wheel(915.6,3.62,z,.63,4,rope);
+  const span=block(root,rope,[box(0,-.07,0,110,.14,4.5)]);
+  span.position.set(972.49/U,3.183,z/U);
+  span.rotation.z=-.465;
+  block(root,rope,[box(898,2.51,z,4.5,.97,4.5)]);
+  wheel(915.6,3.46,z,.63,4,rope);
   wheel(1006,1.45,z,1.145,4,rope);
  }
  block(root,dark,[box(1042,.24,510,8,1.32,10),box(1040,1.53,510,13,.13,12)],'saddle');
@@ -74,7 +74,7 @@ export const serviceShaftLanding:MapBuilder=plan=>{
    {x:1144/U,y:4,z:448/U,color:0xc2e6ff,power:56,distance:8},
    {x:380/U,y:4,z:628/U,color:0xc2e6ff,power:50,distance:8},
   ],
-  sealedGates:{x:898/U,z:525/U,yaw:0,halfWidth:46/U,depthScale:.46,timer:[898/U,.017,550/U]},
+  sealedGates:{x:898/U,z:525/U,yaw:0,halfWidth:46/U,depthScale:.46,timer:[842/U,.017,550/U]},
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
    glow.update(time,dt,incoming,reducedMotion);
    const moved=door.update(dt,exitOpen,snapExit||reducedMotion);
