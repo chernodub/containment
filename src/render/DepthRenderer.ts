@@ -1,7 +1,6 @@
 import { DISCHARGE, grenadeHeight } from './vfx/Ordnance';
 import {evolutions} from '../game/roguelike/evolutions';
 import { BroodRemains } from './damage/BroodRemains';
-import {AXIAL, LIMB_L, LIMB_R, liftPart, setMissingParts} from './damage/BroodAnatomy';
 import { CombatMotion } from './CombatMotion';
 import { submitInstances } from './InstanceUploads';
 import { FlightDeckMarker } from './markers/FlightDeckMarker';
@@ -47,7 +46,7 @@ import {AREA_ATTACK_DELAY_MS} from '../game/enemies/QueenBossSystem';
 import { registerGeometry, GEOMETRY_CLASSES } from './post/GeometryBuffer';
 import { expandCorpseBounds } from './OriginalCreatureAnatomy';
 import {DeathRagdolls,type DeathHit} from './DeathRagdolls';
-import {prepareBodyShapes, skinCloud} from './physics/bodyShapes';
+import {prepareBodyShapes} from './physics/bodyShapes';
 import {prepareKitAssets} from './world/RoomKitAssets';
 import {freezeStaticRoom,skipHiddenTransforms} from './StaticRoomTransforms';
 import {PreparedRoom, expeditionRooms, roomKey} from './PreparedRoom';
@@ -438,30 +437,22 @@ export class DepthRenderer {
   const physics=new DeathRagdolls(),model=this.actorPool.take('crawler');
   try{
    physics.setRoom(room);
-   model.root.position.set(x,0,z);
-   model.animate(0,1,0);
-   model.root.updateMatrixWorld(true);
-   // The first wave can shed a part on the same tick as the first joint
-   // solve. Precompute each crawler cut for both the live and corpse LOD.
-   // Only the isolated world sees these initial poses and loose hulls.
-   const skin=model.damage?.skin;
-   if(skin){
-    for(const low of [true,false]){
-     setActorLOD(model.root,low);
-     for(const part of [LIMB_L,LIMB_R,AXIAL]){
-      const piece=liftPart(skin,part);
-      if(!piece)continue;
-      const mesh=new T.Mesh(piece.geometry,skin.material);
-      mesh.position.copy(piece.center);
-      if(!physics.scatter(mesh,new T.Vector3(1,1,0),new T.Vector3()))piece.geometry.dispose();
-      setMissingParts(skin,part);
-      skinCloud(skin);
-      setMissingParts(skin,0);
-     }
+   const release=this.remains.releaseInto(()=>physics);
+   // Fit the actual wounded skin, including both limb sockets and the
+   // axial cut, at each detail level. No event enters the game or audio.
+   for(const low of [true,false])for(const side of [-1,1,0]){
+    model.root.position.set(x,0,z);
+    model.animate(0,1,0);
+    setActorLOD(model.root,low);
+    const angle=Math.PI/2-model.root.rotation.y+side*Math.PI/2;
+    model.damage?.impact({type:'hit',targetId:1,x,y:z,weapon:'shotgun',pellets:3,
+     damage:40,lethal:true,precision:side===0?true:undefined},angle);
+    model.damage?.finish(release,false,0);
+    if(physics.add(1,model,'crawler',{x:1,z:0},'none',{hit:{x,z,angle,weapon:'shotgun'}})){
+     for(let i=0;i<2;i++)physics.update(1/120,x,z);
     }
-   }
-   if(physics.add(1,model,'crawler',{x:1,z:0},'none',{hit:{x,z,angle:0,weapon:'rifle'}})){
-    for(let i=0;i<12;i++)physics.update(1/120,x,z);
+    physics.reset();
+    model.reset?.();
    }
   }finally{
    physics.dispose();
