@@ -33,7 +33,9 @@ const rooms={
     accents:[{at:[-.68,2.4,-.54],color:0xffc068,intensity:2.6,distance:2.85}]},
   'coolant-plant':{at:[1023,490],eye:[1.77,6.41,8.05],aim:[-.2,1.24,-.14],key:0xffe6bf,jamb:false,lamp:false,fov:32},
   'service-shaft-landing':{at:[949,465],eye:[1.92,7.56,8.35],aim:[-.2,1.87,0],key:0xffe6bf,jamb:false,lamp:false,fov:36},
-  'infested-workshop':{at:[580,318],eye:[-3.1,2.3,5.6],aim:[.28,.85,0],key:0xfac19c,jamb:false},
+  'infested-workshop':{at:[597,341],eye:[.36,7.36,6.11],aim:[.01,1.37,-.70],key:0xffe6c6,
+    fov:34,jamb:false,lamp:false,keyHeight:1.28,rimHeight:2.33,reflection:.24,wall:21,
+    accents:[{at:[-.47,2.62,-1.34],color:0xffe5b3,intensity:2.8,distance:3.4}]},
   'swarm-junction':{at:[390,440],eye:[-3.8,2.15,5.15],aim:[.05,1.05,0],key:0xf7b998,side:1,lamp:false,
     subjects:[piece('p11-infested','ruptured-brood-plenum',.24,-.1,-.28,1.1),
       piece('p11-brood','brood-creep-a',-.25,.35,.3,.85),piece('p11-infested','egg-clutch',-1.42,.70,.65,.95)]},
@@ -97,7 +99,8 @@ const offers={
     subjects:[{...supply('overdrive',.04,0,.29,1.14),finish:{statusColor:0x39c2d6,cellSocket:true}}]},
   'meltdown-capacitor':{room:'overload-floor',at:[545,570],eye:[1.15,1.68,2.45],aim:[.06,1.26,0],key:0xff8549,
     subjects:[{...supply('overdrive',-.06,0,-.55,1.14),finish:{statusColor:0xff691e,cellSocket:true}}]},
-  upgrade:{fill:.38,keyHeight:1.2,room:'infested-workshop',at:[562,423],eye:[2.65,1.85,3.65],aim:[-.12,1.02,0],key:0xf4cc90,
+  upgrade:{fill:.43,keyHeight:1.2,room:'infested-workshop',at:[609,444],eye:[2.08,2.85,3.97],
+    aim:[0,.935,.04],fov:35,key:0xffdbac,lamp:false,jamb:false,rimHeight:1.43,wall:16,
     subjects:[supply('upgrade',.06,0,.24,1.16)]},
 };
 
