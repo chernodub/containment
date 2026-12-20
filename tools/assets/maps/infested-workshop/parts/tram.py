@@ -18,7 +18,7 @@ def build(k):
         # The entrance shoes stay at the edges of the illuminated threshold.
         slab('iron', 1323, 572+side*47, 86, 5, -.083, .032)
         slab('deep', 1431, 572+side*67, 151, 15, -.31, .45)
-        slab('ice', 1421, 572+side*62, 84, 5, .336, .469)
+        slab('ice', 1421, 572+side*64, 84, 5, .336, .469)
         slab('slate', 1282, 572+side*86, 5, 73, -.36, 2.48)
         slab('hull', 1319, 572+side*87, 30, 75, -.34, 2.52)
         slab('iron', 1293, 572+side*87, 25, 72, 2.47, 2.61)
