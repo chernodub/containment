@@ -40,7 +40,7 @@ FRAME = 1.75                             # the hull's frames; plates are one wid
 COLUMNS = [17.10 + FRAME * k for k in range(-9, 6)]
 DRAIN_X, DRAIN_N, DRAIN_S = 17.60, -22.00, -30.75          # between the two banks of cradles
 KERB_DRAIN, KERB_W, KERB_E = -16.90, COLUMNS[6], COLUMNS[11]
-HALF = 0.15                              # half the width of a drain cover
+HALF = 0.215                              # half the width of a drain cover
 RAILS, RAIL_N, RAIL_S = (8.90, 25.31), -9.40, -27.30        # slots of the crane's floor rails
 POD_X = 16.60                            # the crane's path
 
@@ -256,7 +256,7 @@ def lay_deck(net, floor):
 
 
 def lay_channel(net, a, b, across, n, step=1.17):
-    """Cover of a channel from a to b in `n` lengths, each with three slots and a plain end to lift it by."""
+    """Cover of a channel from a to b in `n` lengths, each with a slotted grate and a plain end to lift it by."""
     a, b = np.array(a, float), np.array(b, float)
     d = (b - a) / np.linalg.norm(b - a)
     side = np.array([-d[1], d[0]])
@@ -269,9 +269,11 @@ def lay_channel(net, a, b, across, n, step=1.17):
         if 0 < i < n:
             net.groove(p + side * across[0], p + side * across[1], 0.022, 0.008)
         if i < n:
-            for k in range(3):
-                q = p + d * (long / 2 + (k - 1) * 0.36) + middle
-                net.slot(q[0], q[1], abs(d[0]) > 0.5)
+            grate = abs(d[0]) > 0.5 or a[0] == DRAIN_X
+            count = 11 if grate else 4
+            for k in range(count):
+                q = p + d * long * (k + 1) / (count + 1) + middle
+                net.slot(*q, abs(d[0]) > 0.5, .314 if grate else .21, .078 if grate else .055)
 
 
 def lay_drains(net):
@@ -327,9 +329,83 @@ def lay_grips(net):
             net.island(x, y, False, [(rim, 0.0), (rim * [0.95, 0.45], 0.007)])
 
 
+# Bonded inserts replace the floor inside their rolled edges. The warm side
+# has a washable speckled apron at the door and resilient green-grey rubber
+# below the chair swivels. The crane lowers its load onto a much heavier shoe.
+def insert(x, y, w, h, r):
+    return shapes.rect(w, h, r, x, y).pts
+
+
+LANDING = insert(POD_X, -18.91, 4.52, 3.40, .52)
+THRESHOLD = shapes.outline([(30.1, -.62), (33.65, -.62), (34.68, -3.84, .89),
+                            (34.12, -4.85, .72), (29.63, -4.85, .72), (29.07, -3.84, .89)]).pts
+CHAIR_PADS = [insert(39.49, y, 3.83, 1.86, .51) for y in (-12.60, -14.58, -16.56, -18.54)]
+BARS = insert(38.60, -30.73, 2.64, 6.96, .44)
+BENCH = insert(37.39, -2.54, 3.47, 2.34, .79)
+WORK = insert(28.04, -2.61, 1.83, 2.48, .34)
+# Removable pump and cable covers along the dry side of the water barrier.
+HATCHES = [insert(27.93, y, 1.38, 2.07, .19) for y in (-8.1, -14.45, -23.31, -30.36)]
+
+
+def lay_inserts(net):
+    for loop in [LANDING, THRESHOLD, *CHAIR_PADS, BARS, BENCH, WORK, *HATCHES]:
+        for d in (-.052, 0, .048, .11):
+            rim = shapes.outline(loop, 0).inset(d).pts
+            net.line(sum([net.run(a, b, .48)[:-1] for a, b in zip(rim, np.roll(rim, -1, 0))], []), closed=True)
+    for loop in HATCHES:
+        x, y = np.mean(loop, axis=0)
+        for side in (-1, 1):
+            net.slot(x, y + side * .74, False, .38, .11)
+
+
+def inlay(p, mid, color, loops, stock):
+    for loop in loops:
+        inside = shapes._inside(loop, mid[:, :2])
+        q = p[inside]
+        d = from_line(q[:, :2], np.vstack([loop, loop[0]]))
+        # One dark caulk bed, one pressed retaining shoe with a polished lip.
+        field = linear(stock) * (.79 + .42 * noise(q, 1.85, 11))[:, None]
+        if loop is THRESHOLD:
+            path = np.exp(-((q[:, 0] - 31.91) / 1.16) ** 2)
+            field = surface._mix(field, linear(0xC2B596), path * (.33 + .40 * noise(q, 2, 9)))
+        elif loop is LANDING:
+            field *= (1 + .68 * np.clip(q[:, 2] / .007, 0, 1))[:, None]
+        else:
+            field *= np.clip(.76 + d * .72, .76, 1.26)[:, None]
+        edge = np.where((d < .024)[:, None], linear(0x222C2E), linear(0x988D79))
+        color[inside] = np.where((d < .080)[:, None], edge, field)
+    return color
+
+
+# Paired caster scuffs occur where the trolley pivots, not along its
+# entire route. One wheel skids more than the other on each turn.
+PIVOTS = [curve(points, .16) for points in (
+    [(13.49, -22.66), (13.65, -22.18), (14.04, -21.76), (14.64, -21.49)],
+    [(18.87, -21.52), (19.58, -21.75), (20.15, -22.11), (20.44, -22.75)],
+    [(22.58, -26.32), (22.36, -26.92), (21.75, -27.54), (20.26, -27.98), (18.35, -28.15)],
+    [(26.97, -19.54), (28.24, -19.20), (29.48, -18.60), (30.18, -17.51), (30.34, -16.80)],
+    [(36.52, -15.25), (37.21, -15.44), (37.57, -15.78), (37.74, -16.32)],
+    [(29.33, -5.93), (30.31, -5.68), (30.92, -5.24), (31.22, -4.43)],
+)]
+
+
+def scuffs(p, color):
+    for line in PIVOTS:
+        margin = .86
+        pick = np.all((p[:, :2] > line.min(0) - margin) & (p[:, :2] < line.max(0) + margin), 1)
+        q = p[pick]
+        for side, strength in ((.0, .52), (.62, .32)):
+            track = beside(line, side)
+            fade = np.minimum(np.linalg.norm(q[:, :2] - track[0], axis=1), np.linalg.norm(q[:, :2] - track[-1], axis=1))
+            tire = np.clip(1 - from_line(q[:, :2], track) / .062, 0, 1)
+            k = strength * tire * np.clip(fade / .37, 0, 1) * (.14 + 1.22 * noise(q, 3.8, 24))
+            color[pick] *= (1 - k[:, None])
+
+
 def lay_tracks(net):
     """Lines along every track and path, so that a worn line keeps its shape and fades out on both sides."""
     lines = [beside(route, wheel + d) for route in ROUTES for wheel in (-GAUGE, GAUGE) for d in (-0.11, 0.0, 0.11)]
+    lines += [beside(line, side + d) for line in PIVOTS for side in (0, .62) for d in (-.061, 0, .061)]
     lines += [beside(line, d) for line, _ in WALKS for d in (-1.0, -0.45, 0.0, 0.45, 1.0)]
     # None may touch the barrier, whose slots have heights of their own.
     sides = [line[:, 0].mean() > COVER_W for line in lines]
@@ -359,22 +435,25 @@ def loose_points():
 def deck_color(p, mid, frost):
     """Grey plate. Pale where wheels and boots polish it, dark where water stands, white where cold sinks."""
     xy, middle = p[:, :2], mid[:, :2]
+    # At the two banks the drain replaces the joint at column nine.
+    # Sample the plate on the correct side so the cut never fans across a triangle.
     i = np.searchsorted(COLUMNS, middle[:, 0])
+    i = np.where((middle[:, 1] < DRAIN_N) & (middle[:, 0] < DRAIN_X) & (i == 10), 9, i)
     row = np.floor((middle[:, 1] + 4.5 + FRAME * (i % 2)) / (2 * FRAME))
     plate = (np.sin(i * 12.9898 + row * 78.233) * 43758.5453) % 1
-    tone = 1 + 0.075 * (plate - 0.5) + 0.05 * (noise(p, 0.45, 5) - 0.5)
+    tone = 1 + 0.28 * (plate - 0.5) + 0.23 * (noise(p, 0.45, 5) - 0.5)
 
     wheels = np.zeros(len(p))
     for route in ROUTES:
         for side in (-GAUGE, GAUGE):
             wheels = np.maximum(wheels, np.clip(1 - from_line(xy, beside(route, side)) / 0.11, 0, 1))
-    wheels *= 0.8 + 0.4 * noise(p, 0.3, 8)
+    wheels *= 0.06 + 1.34 * surface._step(.22, .82, noise(p, 1.17, 8))
     boots = np.zeros(len(p))
     for x0, x1 in ((9.4, 15.1), (20.1, 25.0)):      # round each bank of cradles, most at its front
         d = np.hypot(np.maximum(np.maximum(x0 - p[:, 0], p[:, 0] - x1), 0), np.maximum(np.maximum(-26.3 - p[:, 1], p[:, 1] + 22.9), 0))
         boots = np.maximum(boots, np.clip(1 - d / 1.3, 0, 1) * (0.5 + 0.8 * noise(p, 0.9, 13)))
     gate = np.clip(1 - np.abs(p[:, 1] - CROSSING) / 3.2, 0, 1) * np.clip(1 - (COVER_W - p[:, 0]) / 2.6, 0, 1)
-    tone = tone + 0.17 * wheels + 0.07 * np.maximum(boots, gate)
+    tone = tone + 0.37 * wheels + 0.22 * np.maximum(boots, gate)
 
     ragged = 0.4 + 1.2 * noise(p, 1.1, 17)
     along = np.clip((p[:, 0] - KERB_W + 0.6) / 1.2, 0, 1) * np.clip((KERB_E + 0.6 - p[:, 0]) / 1.2, 0, 1)
@@ -382,11 +461,16 @@ def deck_color(p, mid, frost):
     wet = np.maximum(wet, np.clip(1 - np.abs(p[:, 0] - DRAIN_X) / 0.9, 0, 1) * np.clip((DRAIN_N + 0.5 - p[:, 1]) / 1, 0, 1) * np.clip((p[:, 1] - DRAIN_S + 0.5) / 1, 0, 1))
     wet = np.maximum(wet, 1.1 * np.clip(1.25 - (COVER_W - p[:, 0]) / 0.9, 0, 1))
     tone = tone * (1 - 0.22 * np.clip(wet * ragged, 0, 1))
-    for x in GRIPS:
-        tone = np.where(in_box(mid, x - PAD[0], x + PAD[0], PAD[1], PAD[2]), 0.80 * tone, tone)
-    tone = tone + 0.30 * np.clip(p[:, 2] / 0.007, 0, 1)     # ribs are rubbed bright on top
+    # Reflected light in the wet depression around the loose grate.
+    splash = np.exp(-((p[:, 0] - 16.56) ** 2 + (p[:, 1] + 31.32) ** 2) / 2.25)
+    tone += 1.75 * splash
+
     color = PLATE * tone[:, None]
-    return color + (ICE - color) * (0.9 * frost)[:, None]
+    inlay(p, mid, color, [LANDING], 0x38464A)
+    for x in GRIPS:
+        cleat = in_box(mid, x - PAD[0], x + PAD[0], PAD[1], PAD[2])
+        color[cleat] *= (.48 + 1.65 * np.clip((p[cleat, 2] - .003) / .007, 0, 1))[:, None]
+    return color + (ICE - color) * (0.72 * frost)[:, None]
 
 
 def frost_on(p):
@@ -404,16 +488,20 @@ def mat_color(p, mid):
     i = np.floor((mid[:, 0] - LIP_E) / SHEET)
     row = np.floor((mid[:, 1] + 6.0 - (i % 2) * SHEET) / (2 * SHEET))
     sheet = (np.sin(i * 41.31 + row * 17.77 + 3) * 9631.17) % 1
-    tone = 1 + 0.06 * (sheet - 0.5) + 0.06 * (noise(p, 0.5, 6) - 0.5)
+    tone = 1 + 0.31 * (sheet - 0.5) + 0.26 * (noise(p, 0.5, 6) - 0.5)
     border = ~shapes._inside(HALL_IN, mid[:, :2])
-    tone = np.where(border, 0.86, tone)
+    tone = np.where(border, 0.49, tone)
     worn = np.zeros(len(p))
     for line, much in WALKS:
         worn = np.maximum(worn, much * np.clip((1.0 - from_line(p[:, :2], line)) / 0.8, 0, 1))
     worn = worn * (0.35 + 1.0 * noise(p, 0.45, 23))
-    pale = linear(0x928A7B)
+    pale = linear(0xA79C82)
     color = MATTING * tone[:, None]
-    return color + (pale - color) * np.clip(0.34 * worn, 0, 1)[:, None]
+    color = surface._mix(color, pale, np.clip(.44 * worn, 0, 1))
+    inlay(p, mid, color, CHAIR_PADS + [BARS], 0x465755)
+    inlay(p, mid, color, [BENCH, WORK], 0x75503B)
+    inlay(p, mid, color, [THRESHOLD], 0x8B816C)
+    return inlay(p, mid, color, HATCHES, 0x625E53)
 
 
 def steel_color(p, mid):
@@ -443,6 +531,7 @@ def build(kit):
     lay_barrier(net)
     lay_matting(net)
     lay_grips(net)
+    lay_inserts(net)
 
     frost, wide = loose_points()
     tracks = lay_tracks(net)
@@ -464,6 +553,12 @@ def build(kit):
         z[i] = h
     for x in RAILS:
         z = np.where(in_box(flat, x - 0.103, x + 0.103, RAIL_S + 0.005, RAIL_N - 0.005), -0.026, z)
+    for loop in [LANDING, THRESHOLD, *CHAIR_PADS, BARS, BENCH, WORK, *HATCHES]:
+        mask = shapes._inside(loop, flat)
+        edge = from_line(flat[mask], np.vstack([loop, loop[0]]))
+        # Retaining rim, then filled rubber. Preserve the raised cleats and recessed pulls.
+        section = np.interp(edge, [0, .048, .11, .16], [-.009, .008, .002, .003])
+        z[mask] = np.where(z[mask] < -.02, z[mask], np.maximum(z[mask], 0) + section)
     z[np.abs(z) < 1e-5] = 0
     verts = np.column_stack([flat, z])
 
@@ -474,7 +569,8 @@ def build(kit):
         used = np.unique(mine)
         index = np.zeros(len(verts), int)
         index[used] = np.arange(len(used))
-        skin = kit.add(Shape(verts[used], [Face([list(map(int, t))], MAIN, 1) for t in index[mine]]), finish=finish, wear=0)
+        skin = kit.add(Shape(verts[used], [Face([list(map(int, t))], MAIN, 1) for t in index[mine]]), finish=finish, wear=0,
+                       group="thaw-deck" if which == DECK else "clinic-floor" if which == MAT else "static")
 
         def paint(c, which=which):
             m = np.repeat(c.p.reshape(-1, 3, 3).mean(1), 3, 0)
@@ -486,8 +582,10 @@ def build(kit):
                 c.color = steel_color(c.p, m)
                 ice = 0.6 * frost_on(c.p)
                 c.color = c.color + (ICE - c.color) * ice[:, None]
+            if which in (MAT, DECK):
+                scuffs(c.p, c.color)
             low = np.clip(-c.p[:, 2] / 0.010, 0, 1)
-            c.color = c.color * (1 - 0.45 * low)[:, None]
+            c.color = c.color * (1 - 0.67 * low)[:, None]
             c.color = np.where((c.p[:, 2] < -0.028)[:, None], BLACK, np.where((c.p[:, 2] < -0.015)[:, None], PLATE * 0.3, c.color))
             # Joints have soft shoulders: level at the rim and in the middle, tilted between.
             level = np.array([0.0, 0.0, 1.0])
@@ -495,3 +593,38 @@ def build(kit):
             n = level + (c.face_n - level) * (np.where(tilted, 0.55, 0.0) * np.where(c.p[:, 2] < -0.004, 0.5, 1))[:, None]
             c.n = n / np.linalg.norm(n, axis=1)[:, None]
         skin.effects.append(paint)
+    runoff(kit)
+
+
+def runoff(kit):
+    """Cold water on each bank of the drain. The thin overflow on the
+    rubber fans to the right of the marine and stalls against a cleat."""
+    def sheet(loop, z, seed):
+        rim = shapes.outline(loop, .095, steps=3)
+        film = kit.plate(rim, z + .018, edge=.004, at=(0, 0, -.018),
+                         finish="primer", group="meltwater", wear=0, cut=.106)
+
+        def wet(c):
+            # The lip of the film picks up broken reflections of the hoist.
+            x, y = c.p[:, 0], c.p[:, 1]
+            d = from_line(c.p[:, :2], np.vstack([rim.pts, rim.pts[0]]))
+            ripple = noise(c.p * [1, 3.8, 1], 3, seed)
+            shine = np.exp(-((x - 16.68 + .18 * np.sin(y * 10)) / .76) ** 2)
+            light = (.03 + .49 * ripple) * np.clip(1 - d / .029, 0, 1) + .18 * shine * ripple
+            c.color = surface._mix(linear(0x1C313C), linear(0xB4D9E5), np.clip(light, 0, 1))
+        film.effects.append(wet)
+
+    sheet([(15.35, -16.68), (15.63, -16.54), (16.15, -16.52), (16.30, -16.22),
+           (16.98, -16.22), (17.08, -16.45), (17.55, -16.43), (17.46, -16.55),
+           (17.94, -16.54), (18.38, -16.69), (17.89, -16.72), (16.68, -16.71),
+           (16.13, -16.70), (15.85, -16.65)], .014, 42)
+    sheet([(16.29, -17.10), (17.04, -17.095), (17.45, -17.18), (18.18, -17.105),
+           (18.33, -17.12), (18.11, -17.23), (17.95, -17.33), (17.61, -17.34),
+           (17.42, -17.49), (17.72, -17.67), (18.03, -17.65), (18.26, -17.83),
+           (18.20, -17.98), (17.98, -18.06), (17.79, -18.32), (17.94, -18.40),
+           (17.84, -18.51), (17.47, -18.55), (17.37, -18.79), (17.21, -18.83),
+           (17.15, -18.59), (17.26, -18.44), (16.98, -18.08), (16.40, -17.88),
+           (16.20, -17.56), (15.63, -17.49), (15.88, -17.30), (16.18, -17.35)], .020, 6)
+    for i, (x, y, w, h) in enumerate(((15.57, -17.62, .47, .12), (18.22, -18.26, .21, .08),
+                                      (17.06, -19.04, .13, .22), (15.04, -16.63, .28, .10))):
+        sheet([(x + w * .5 * math.cos(a), y + h * .5 * math.sin(a)) for a in np.arange(8) * math.pi / 4], .015, 12 + i)

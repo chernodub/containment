@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type {MapBuilder,MapLight} from './contract';
-import {lightCeiling} from './light';
+import {lightCeiling,litByMap} from './light';
 import {loadMapModel,shine,type TintCopy} from './model';
 import {slidingDoor} from './door';
 import {coldVapour} from './vapour';
@@ -18,29 +18,97 @@ const LIGHT:MapLight={
  rim:{color:0x9fd2ff,intensity:.25,from:[-8,6,-10]},
  actors:.75,
  outside:0x04070b,
- // The two banks of cradles: the cover south of the well.
+ // The two banks share a soft wash. The second catches the sill heater.
  washes:[
-  {x:12.2,z:24.5,width:3.6,depth:.8,soft:3.6,color:0xa9d0ee,strength:.62},
-  {x:22.5,z:24.5,width:2.2,depth:.8,soft:3.6,color:0xa9d0ee,strength:.62},
+  {x:17.2,z:24.84,width:13.6,depth:1.75,soft:3.9,color:0xa9d0ee,strength:.62},
+  {x:15.38,z:3.03,width:1.7,depth:1.04,soft:3.52,color:0x83cbea,strength:.77},
  ],
 };
 /** Sleepers sink into the dark with every tier, and make room round the open pod. */
 const sleeper:TintCopy=(name,at,color)=>{
+ if(name.startsWith('vault-port')){
+  color.setRGB(.37,.68,1).multiplyScalar(.77*Math.pow(.73,Math.max(0,(-at.y-2.6)/.4)));
+  return;
+ }
  if(!name.startsWith('pod'))return;
  const depth=Math.max(0,(-at.y-3.4)/3.2),near=Math.max(0,1-Math.abs(at.x-16.6)/2.6);
- color.setRGB(.62,.78,1).multiplyScalar(.42*Math.pow(.42,depth)*(1-.45*near));
+ // Jacket replacements arrived in three batches. Keep the lamp and pane
+ // independent of the enamel so every occupied berth still reads as live.
+ const bay=Math.round((at.x-10.975)/1.75),row=Math.round((-at.y-2.1)/3.2);
+ const batch=(bay+2*row)%5;
+ if(batch===0||batch===3)color.setRGB(.48,.88,.86);
+ else if(batch===2)color.setRGB(.86,.84,.80);
+ else color.setRGB(.59,.75,1);
+ color.multiplyScalar((batch===1 ? .49 : .70)*Math.pow(.45,depth)*(1-.55*near));
 };
+
+/** Only the two continuous floor meshes use this finish. The cork is made
+ * from compressed flecks, the plates have been brushed along the rolling axis. */
+function floorFinish(cork:boolean){
+ const material=litByMap(new T.MeshStandardMaterial({
+  name:cork?'recovery-cork':'rolled-deck',vertexColors:true,
+  roughness:cork ? .83 : .55,metalness:cork ? 0 : .15,
+ }));
+ material.userData.mapFinish=true;
+ const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+ material.onBeforeCompile=(shader,renderer)=>{
+  compile.call(material,shader,renderer);
+  shader.uniforms.bayGrain={value:cork?new T.Vector2(23,26):new T.Vector2(35,12)};
+  shader.vertexShader='varying vec2 bayFloor;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+   #include <project_vertex>
+   bayFloor=(modelMatrix*vec4(transformed,1.)).xz;
+  `);
+  shader.fragmentShader=`
+   varying vec2 bayFloor;
+   uniform vec2 bayGrain;
+   float chip(vec2 p){
+    vec3 u=fract(p.xyx*vec3(.1031,.1030,.0973));
+    u+=dot(u,u.yzx+33.33);
+    return fract((u.x+u.y)*u.z);
+   }
+   float aggregate(vec2 p){
+    vec2 i=floor(p),f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(chip(i),chip(i+vec2(1,0)),f.x),
+               mix(chip(i+vec2(0,1)),chip(i+1.),f.x),f.y);
+   }
+  `+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   vec2 grit=bayFloor*bayGrain;
+   float grain=aggregate(grit);
+   float small=1.-smoothstep(.48,1.,max(fwidth(grit.x),fwidth(grit.y)));
+   diffuseColor.rgb*=.79+.24*aggregate(bayFloor*1.78)+.18*aggregate(bayFloor*7.7)
+                     +small*(.21*(grain-.5)+.18*smoothstep(.83,.96,grain));
+  `);
+ };
+ material.customProgramCacheKey=()=>key+':awakening-floor';
+ return material;
+}
 
 export const awakeningBay:MapBuilder=plan=>{
  const root=new T.Group();root.name='map-'+plan.id;
  let exit:ReturnType<typeof slidingDoor>|undefined;
- const ready=loadMapModel(plan.id,sleeper).then(model=>{root.add(model);shine(model,'doctor-lamp',5);exit=slidingDoor(model);});
+ const ready=loadMapModel(plan.id,sleeper).then(model=>{
+  root.add(model);
+  for(const name of ['clinic-floor','thaw-deck']){
+   const mesh=model.getObjectByName(name);
+   if(mesh instanceof T.Mesh)mesh.material=floorFinish(name==='clinic-floor');
+  }
+  const water=model.getObjectByName('meltwater');
+  if(water instanceof T.Mesh){
+   water.userData.ragdollCollision=false;
+   water.material=litByMap(new T.MeshStandardMaterial({name:'runoff',vertexColors:true,roughness:.21}));
+   water.material.userData.mapFinish=true;
+  }
+  shine(model,'doctor-lamp',5);
+  exit=slidingDoor(model);
+ });
  // The open pod pours cold: part of it sinks into the well, the rest creeps over the kerb to the soldier's feet.
  const vapour=coldVapour([
   {from:[16.56,.8,15.9],width:.8,to:[15.2,.14,20],count:14,seconds:11},
   {from:[16.56,.8,15.9],width:.8,to:[17.9,.14,19.8],count:14,seconds:10},
   {from:[16.56,.5,15.3],width:1.2,to:[16.5,-6,14.6],count:12,seconds:7},
- ],0x9fd0ee,.3);
+ ],0x9fd0ee,.20);
  root.add(vapour.mesh);
  const hatches=hatchGlow(plan.hatches,{'stitched cut':[40.1,23.9]});root.add(hatches.mesh);
  // Down the hoist shaft into the well, ending on its kerb.
@@ -63,6 +131,14 @@ export const awakeningBay:MapBuilder=plan=>{
    hatches.update(time,dt,incoming,reducedMotion);
    return doorMoved;
   },
-  dispose(){vapour.dispose();hatches.dispose();},
+  dispose(){
+   vapour.dispose();hatches.dispose();
+   const materials=new Set<T.Material>();
+   root.traverse(o=>{
+    if(o instanceof T.InstancedMesh)o.dispose();
+    if(o instanceof T.Mesh)materials.add(o.material);
+   });
+   materials.forEach(m=>m.dispose());
+  },
  };
 };

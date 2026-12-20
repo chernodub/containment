@@ -12704,7 +12704,7 @@
   },
   "route-awakening-bay": {
     "file": "route-awakening-bay.webp",
-    "bytes": 35232,
+    "bytes": 41448,
     "shot": {
       "width": 1120,
       "height": 476,
@@ -16755,7 +16755,7 @@
   },
   "route-medicine": {
     "file": "route-medicine.webp",
-    "bytes": 19372,
+    "bytes": 22864,
     "shot": {
       "width": 1120,
       "height": 476,
@@ -16781,8 +16781,8 @@
       "webpQuality": 0.79,
       "room": "awakening-bay",
       "origin": [
-        11.875,
-        17.5
+        31.5625,
+        5.3125
       ],
       "transparent": false,
       "cine": {

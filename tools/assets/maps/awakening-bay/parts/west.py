@@ -172,6 +172,12 @@ def cabinet(kit):
         inside(kit, length, n)
         for side in (1, -1):
             doors(kit, side, length / 2 - 0.02, n)
+    # Ventilated crown over the bus bars. Rubbed edges catch light above the soot.
+    block(kit, .19, 1.68, .99, 1.065, "dark", (.535, mid))
+    with kit.collect() as louvers:
+        for i in range(9):
+            block(kit, .16, .093, 1.05, 1.105, "steel", (.535, mid + (i - 4) * .18))
+    surface.tint(louvers, 0x2E3539, lambda p: np.clip(1 - abs(p[:, 1] - mid - BLOWN) * 2, 0, 1), .91)
     return sheet
 
 
@@ -272,7 +278,55 @@ def tool_roll(kit):
 
 def build(kit):
     pumps(kit)
+    service_manifold(kit)
     cabinet(kit)
     crank_hooks(kit)
     cable(kit)
     tool_roll(kit)
+
+
+def service_manifold(kit):
+    """Isolate the pressure main at the deck union. The bonnet carries a rising spindle."""
+    x, y = WARM_X, MIDDLE
+    kit.lathe([(0, .26), (.15, .26), (.18, .38), (.18, .50), (.115, .62),
+               (.16, .64), (.16, .72), (.09, .76), (.09, .84), (0, .84)],
+              12, r=0, finish="steel", at=(x, y, 0))
+    ferrule(kit, (x, y, .94), "z", .048, "dark", .26)
+    # Dished handwheel with a polished grip and a deep socket at its centre.
+    with kit.placed(at=(x, y, 1.08)):
+        with kit.collect() as wheel:
+            kit.lathe([(.18, -.05), (.215, -.05), (.235, -.02), (.235, .03),
+                       (.21, .06), (.18, .04)], 20, r=0, finish="primer")
+            for angle in (0, 120, 240):
+                with kit.placed(turn=angle):
+                    kit.sweep(rect(.075, .055, 0), [(0, 0, -.07), (.205, 0, 0)],
+                              up=(0, 0, 1), chamfer=0, finish="primer")
+        surface.tint(wheel, 0xEB8841, everywhere, .95)
+        surface.tint(wheel, 0xDACAB1, lambda p: (p[:, 2] - 1.11) * 32, .68)
+        ferrule(kit, (0, 0, -.04), "z", .098, "steel", .16)
+        ferrule(kit, (0, 0, .045), "z", .056, "dark", .055)
+
+    # Drip trough beneath the header. Bridge the sump with removable grating
+    # either side of the pipe penetrations, leaving the loose guard on bare deck.
+    block(kit, .69, 2.59, -.025, .04, "dark", (1.625, y + .24))
+    for edge in (1.32, 1.93):
+        for start, stop in ((-1.055, -.27), (.27, 1.535)):
+            block(kit, .08, stop - start, .022, .115, "primer", (edge, y + (start + stop) * .5))
+    for offset in (-.96, -.8, -.64, -.48, -.32, .32, .48, .64, .8, .96, 1.12, 1.28, 1.44):
+        block(kit, .60, .076, .056, .098, "steel", (1.625, y + offset))
+
+    # Insulated jackets terminate at exposed bronze unions over each barrel.
+    for sign in (-1, 1):
+        branch = y + sign * 1.06
+        with kit.collect() as unions:
+            ferrule(kit, (1.32, branch, 1.20), "x", .143, "steel", .32)
+        surface.tint(unions, COPPER, lambda p: .8 + .35 * surface.noise(p, 8, 2), .91)
+        for end in (1.15, 1.49):
+            ferrule(kit, (end, branch, 1.20), "x", .165, "dark", .066)
+
+        # Power enters each terminal box from the wall through flexible conduit.
+        motor = y + sign * 1.93
+        ferrule(kit, (.38, motor, 1.11), "x", .139, "steel", .18)
+        tube(kit, [(.41, motor, 1.11), (.86 + sign * .19, motor, 1.11),
+                   (.86 + sign * .19, motor, .82)], .052, "rubber", .14)
+        ferrule(kit, (.86 + sign * .19, motor, .91), "z", .076, "steel", .103)
