@@ -1308,7 +1308,10 @@ export class DepthRenderer {
   // no reliable beat break, so let them recover on timing alone.
   const canGrow=!fastDisplay||!!this.infiniteDeck||
    (game.incoming.length===0&&game.enemies.activeCount<=OVERLAP_ALIVE[swarmAct(game.node.depth)]);
-  if(frameMs!==undefined&&this.post.adaptive.update(frameMs,fastDisplay,canGrow)){
+  const resizeScene=frameMs!==undefined
+   ?this.post.adaptive.update(frameMs,fastDisplay,canGrow)
+   :fastDisplay&&game.status==='reward'&&game.expedition.run.phase==='starting-boon'&&this.post.adaptive.prepareFastDisplay();
+  if(resizeScene){
    this.sizeTargets(window.innerWidth,window.innerHeight);
   }
   if(this.infiniteDeck&&game.infiniteTiles&&this.infiniteDeck.sync(game.infiniteTiles)){

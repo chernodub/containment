@@ -37,7 +37,7 @@ export class MixEngine {
   private readonly musicFocus: GainNode;
   private readonly nodes: AudioNode[] = [];
   private readonly reverbInput: GainNode;
-  private reverbs: { convolver: ConvolverNode; gain: GainNode }[] = [];
+  private reverbs: { convolver: ConvolverNode; gain: GainNode; seconds?: number; damping?: number }[] = [];
   private reverbIndex = 0;
   private duckUntil = 0;
   private duckDepth = 1;
@@ -252,15 +252,30 @@ export class MixEngine {
     this.musicFilter.frequency.setTargetAtTime(slowed ? 1100 : danger > .7 ? 3600 : 20000, this.context.currentTime, .12);
     this.musicFocus.gain.setTargetAtTime(overdrive ? .66 : 1, this.context.currentTime, .12);
   }
-  /** Dual reverbs let a room's old reflections decay through the crossfade. */
-  setReverb(seconds: number, damping: number): void {
-    const next = 1 - this.reverbIndex, bank = this.reverbs[next], now = this.context.currentTime;
+  /** Assigning the impulse builds the browser's convolution kernel synchronously.
+   * During the opening draft the second bank is silent and has no tail to cut. */
+  prepareReverb(seconds: number, damping: number): void {
+    if (!this.reverbs[this.reverbIndex].convolver.buffer) this.loadImpulse(1 - this.reverbIndex, seconds, damping);
+  }
+  private loadImpulse(index: number, seconds: number, damping: number): void {
+    const bank = this.reverbs[index];
+    if (bank.seconds === seconds && bank.damping === damping) return;
     const rate = this.context.sampleRate;
     const pcm = impulseSamples(rate, seconds, damping), buffer = this.context.createBuffer(2, pcm[0].length, rate);
     buffer.getChannelData(0).set(pcm[0]); buffer.getChannelData(1).set(pcm[1]);
     bank.convolver.buffer = buffer;
+    bank.seconds = seconds;
+    bank.damping = damping;
+  }
+  /** Dual reverbs let a room's old reflections decay through the crossfade. */
+  setReverb(seconds: number, damping: number): void {
+    const current = this.reverbs[this.reverbIndex];
+    if (current.seconds === seconds && current.damping === damping) return;
+    const next = 1 - this.reverbIndex, bank = this.reverbs[next];
+    this.loadImpulse(next, seconds, damping);
+    const now = this.context.currentTime;
     bank.gain.gain.setTargetAtTime(.5, now, .24);
-    this.reverbs[this.reverbIndex].gain.gain.setTargetAtTime(0, now, .24);
+    current.gain.gain.setTargetAtTime(0, now, .24);
     this.reverbIndex = next;
   }
   destroy(): void {
