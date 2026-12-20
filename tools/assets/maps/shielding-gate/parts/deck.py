@@ -1,5 +1,7 @@
 """The freight approach continues under the tyres without a separate apron."""
 
+from math import cos, sin
+
 import numpy as np
 from kit import surface
 from kit.shapes import Face, Shape, outline, rect
@@ -67,6 +69,43 @@ def apertures(k):
         yield rect(w,h,.115,x/32,-y/32)
 
 
+def race(k):
+    """Fitted covers over the same concentric race seen beyond the pressure lock."""
+    def skin(points, top, finish):
+        k.plate(loop(points),top+.045,at=(0,0,-.045),finish=finish,wear=.16)
+
+    def course(r1,r2,start,end,top,finish,count=4):
+        steps=[start+(end-start)*i/count for i in range(count+1)]
+        skin([(850+r*sin(t),-240+r*cos(t))
+              for r,arc in ((r1,steps),(r2,reversed(steps))) for t in arc],top,finish)
+
+    # One restrained band. Individual ceramic lids sit in a common carrier.
+    course(458,504,-.65,.65,.005,'race',52)
+    course(461,464,-.65,.65,.011,'iron',52)
+    course(498,501,-.65,.65,.011,'iron',52)
+    for i in range(-6,7):
+        t=i*.10
+        course(467,495,t-.048,t+.048,.011,'tile')
+        course(472,490,t-.044,t+.044,.017,'seat')
+    # The west return lands at the cooling grate. Its opposite end goes
+    # into the angled wall, underneath a fitted cover of the same width.
+    skin([(559,117),(562,106),(576,125),(548,162),(523,142),(559,142)],.016,'slate')
+    skin([(1127,125),(1155,161),(1176,134),(1145,103)],.016,'slate')
+    for s in (-1,1):
+        course(456,506,s*.653-.008,s*.653+.008,.021,'iron')
+
+    # The matching field intake at the east jamb feeds two sunken lines.
+    skin([(947,32),(971,32),(990,52),(990,75),(967,75),(947,55)],.005,'race')
+    for u in (0,10):
+        skin([(952+u,32),(956+u,32),(956+u,49-u),(973+u,66-u),(990,66-u),
+              (990,70-u),(971+u,70-u),(952+u,51-u)],.011,'iron')
+    for x,y in ((534,116),(1016,64)):
+        k.plate(rect(1.89,1.77,.165),.059,at=(x/32,-y/32,-.047),
+                holes=[rect(1.53,1.35,.105)],finish='race')
+        for s in (-1,1):
+            k.plate(rect(.123,1.3,0),.066,at=(x/32+s*.853,-y/32,-.046),finish='iron')
+
+
 def build(k):
     # A closed slab. Its hidden sides and bottom need no wear cuts.
     xy=loop(RIM).pts
@@ -86,6 +125,7 @@ def build(k):
         surface.tint(deck,0x172638,lambda p:surface.noise(p,.86,37),.12)
         surface.tint(deck,0xadada1,lambda p:surface.noise(p,2.3,14),.08)
         surface.tint(deck,0x101925,contact)
+    race(k)
     # Bonded wheel strips continue from the pressure seal and terminate under
     # the truck. Rubber darkens a pair of grooves at the emergency stop.
     with k.placed(at=(490/32,-656/32,0),turn=36.86989765):

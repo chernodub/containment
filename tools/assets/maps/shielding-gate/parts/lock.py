@@ -1,7 +1,7 @@
 """Reactor pressure lock and the near sector of the cooling ring. MIT."""
 from math import cos, sin
 
-from kit.shapes import outline
+from kit.shapes import outline, rect
 
 
 def build(k):
@@ -19,6 +19,14 @@ def build(k):
 
     # The blade passes through y 17..28 with a recessed runner beneath it.
     block(850, 21, 112, 22, -.16, -.057, 'slate')
+    # Flush sill, with two take-up shoes under the closed leaves. Its outer
+    # corners register with the receivers and remain below the live boots.
+    sill=[(-71,29),(-71,51),(-51,71),(51,71),(71,51),(71,29)]
+    k.plate([(x/32,-y/32) for x,y in sill],.08,r=.084,
+            at=(850/32,0,-.074),finish='race')
+    block(850,42,110,21,-.055,.012,'iron',2)
+    block(850,42,107,12,-.037,.018,'slate',1)
+    block(850,59,101,8,-.037,.014,'seat',2)
 
     # Concentric service track set into the floor beyond the straight rails.
     def sector(inner, outer, top, finish):
@@ -43,7 +51,14 @@ def build(k):
         side(30, 22, 58, 5, -.035, 2.4, 'dark', 0, leaf)
         side(1.42, 22 + sign * 1.22, 3.16, 2.16, -.02, 2.38, 'steel', 0, leaf)
         side(30, 24.7, 53, 2, .08, 2.33, 'iron', 0, leaf)
-        side(29, 25.8, 43, 1.5, .31, 2.13, 'porcelain', 0, leaf)
+        side(29, 25.8, 43, 1.5, .25, 2.19, 'shell', 0, leaf)
+        # A pressed face with clipped corners inside the perimeter gasket.
+        with k.placed(at=((850+sign*29)/32,-27.03/32,1.22),turn=(90,0,0)):
+            k.plate(rect(1.235,1.8,.196),.068,at=(0,0,-.068),
+                    finish='porcelain',group=leaf)
+        for z in (.38,1.82):
+            side(13,26.8,12,1.8,z,z+.23,'dark',0,leaf)
+            side(12,27.5,9,.78,z+.047,z+.181,'steel',0,leaf)
         side(6, 26, 3, 2.4, .035, 2.37, 'steel', 0, leaf)
         side(31, 19.3, 50, 2, .14, 2.29, 'slate', 0, leaf)
 
@@ -62,14 +77,31 @@ def build(k):
 
         # The fixed clamps sit outside the swept width of the moving lip.
         side(89, 32, 54, 2.4, .13, 2.22, 'shell', 1)
-        side(89, 33, 47, 2, .28, 2.106, 'edge', 1)
-        side(89, 34, 39, 2, .37, 1.994, 'porcelain', 1)
+        side(91, 33, 44, 2, .28, 2.106, 'violet', 1)
+        side(93, 34, 32, 2, .37, 1.994, 'ceramic', 1)
         side(62, 33, 7, 4, .08, 2.48, 'iron', 1)
-        side(62, 35, 3, 2, .45, 2.095, 'field')
+        # Deep sockets, articulated compression dogs and two fixed luminaires.
+        # The diffuser faces south, behind the return on either side.
+        side(65,35,14,5,.24,2.38,'lens',2)
+        side(65,37,8,2.6,.48,2.15,'uv',1)
+        side(65,38,5,1.8,.57,2.06,'lamp')
+        for u in (59,71):
+            side(u,36,3,7,.35,2.29,'steel',1)
+        for z in (.29,2.08):
+            side(65,36,15,9,z,z+.154,'iron',1)
+        side(93,35,13,5,.48,1.91,'dark',2)
+        side(93,37,8,5,.57,1.81,'steel',1)
+        for z in (.52,1.55):
+            side(93,37,22,9,z,z+.246,'shell',2)
+            side(93,40,15,6,z+.047,z+.194,'iron',2)
+        side(64,35,17,10,-.14,.21,'iron',3)
+        side(64,36,12,9,.16,.28,'steel',2)
+        side(41,42,9,13,-.04,.021,'steel',1)
         for z in (.15, 2.16):
             side(92, 33, 52, 4, z, z+.12, 'steel')
-        side(36, 26.25, 12, 1.8, .71, 1.71, 'shell', .8, leaf)
-        side(36, 26.95, 8, 1.6, .82, 1.59, 'steel', .8, leaf)
+        side(36, 26.5, 12, 1.8, .71, 1.71, 'shell', .8, leaf)
+        side(36, 26.95, 7, 1.6, .82, 1.59, 'steel', .8, leaf)
+        side(36, 27.42, 4, .83, .91, 1.49, 'dark', 0, leaf)
 
         # Shield spine and return manifold, cradled by the outboard saddles.
         side(81, -74, 16, 166, -.27, 1.51, 'hull', 3)

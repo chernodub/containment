@@ -28,13 +28,14 @@ export const shieldingGate:MapBuilder=plan=>{
    actors:.98,outside:0x0d1523,
    washes:[
     {x:720/U,z:556/U,width:6.5,depth:2.1,soft:2.58,color:0xae94ff,strength:1.83},
-    {x:850/U,z:38/U,width:4.2,depth:3.1,soft:4.2,color:0xeceaff,strength:.74},
+    {x:850/U,z:45/U,width:4.1,depth:1.75,soft:3.35,color:0xd9ceff,strength:2.35},
    ],
   },
   lamps:[
    {x:599/U,y:1.88,z:606/U,color:0xb89aff,power:21,distance:2.98},
    {x:840/U,y:1.88,z:603/U,color:0xb89aff,power:21,distance:2.98},
-   {x:913/U,y:3.02,z:31/U,color:0xe5deff,power:17,distance:4.76},
+   {x:785/U,y:1.42,z:44/U,color:0xddd2ff,power:23,distance:3.35},
+   {x:915/U,y:1.42,z:44/U,color:0xddd2ff,power:23,distance:3.35},
   ],
   sealedGates:{x:850/U,z:30/U,yaw:0,halfWidth:56/U,depthScale:.25,timer:[922/U,.017,66/U]},
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){

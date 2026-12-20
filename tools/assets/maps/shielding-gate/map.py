@@ -41,6 +41,10 @@ FINISHES = {
     'wax': ('paint', 0x8c9842, 0xd5d980),
     'apron': ('paint', 0x536069, 0x8b9b9f),
     'porcelain': ('paint', 0xc3cdd5, 0xf0f6ff),
+    'race': ('paint', 0x4c576e, 0x8491a8),
+    'tile': ('paint', 0x8992aa, 0xbfc6dc),
+    'seat': ('paint', 0x67748a, 0xa2abc1),
+    'lamp': ('glow', 0xf8f2ff),
 }
 
 PARTS = ['deck', 'slide', 'loader', 'lock', 'cover', 'hull', 'growth']
