@@ -1797,9 +1797,9 @@ export class DepthGame {
   }else if(firstLunge){
    // A delayed interception can follow crossfire on the opposite landing.
    // Keep its scheduled hatch when the player has already left the entry lane.
-   const {escape,approaches}=shaftLunge(this.player);
+   const {escape,approaches,contact}=shaftLunge(this.player,radius);
    if(canTraverseExpedition(this.geometry,this.player,escape,this.player.radius)){
-    const near=approaches.find(p=>canTraverseExpedition(this.geometry,p,this.player,radius));
+    const near=approaches.find(p=>canTraverseExpedition(this.geometry,p,contact,radius));
     if(near)({x,y}=near);
    }
   }else if(e.beat!==undefined){
