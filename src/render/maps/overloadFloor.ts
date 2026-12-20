@@ -55,7 +55,7 @@ export const overloadFloor:MapBuilder=plan=>{
  }
  // Placeholders for the retracted leaves, seated in the two drops.
  block(root,armour,[
-  [812/U,-3.3,550/U,2.38,2.98,1.78],
+  [797/U,-3.3,509/U,2.38,2.98,1.78],
   [534/U,-4.1,262/U,4.52,3.8,2.42],
  ]);
  block(root,rubber,plan.hatches.map(h=>[h.x/U,-.18,h.y/U,2,.19,1.45]),'ingress');
