@@ -25,11 +25,16 @@ def bearing(k, height):
         pad(2.85, .42, .16, -12.85, height-.5, 'steel', y)
         pad(4.91, 2.91, .21, height-.24, height+.075, 'violet', y)
         pad(4.88, 2.96, .089, height+.025, height+.12, 'steel', y, .012)
+    for x in (3.36, 4.37):
+        pad(x, .24, .81, height-.13, height+.327, 'blued', edge=.025)
+        pad(x, .13, .78, height+.24, height+.356, 'ceramic', edge=.014)
     for y, finish in ((-.18, 'copper'), (.18, 'brass')):
-        k.pipe([(3.14,y,height-.04), (3.4,y,height+.145),
-                (4.11,y,height+.145), (4.55,y,height-.29)],
-               radius=.092, ends=(None, None), bend=.15, finish=finish)
-    pad(3.78, .135, .74, height-.08, height+.26, 'linen', edge=.019)
+        k.pipe([(3.415,y,height+.177), (4.32,y,height+.177)],
+               radius=.092, ends=('swage','swage'), detail='steel', finish=finish)
+    pad(3.84, .135, 1.14, height+.206, height+.305, 'linen', edge=.019)
+    for y in (-.48, .48):
+        pad(3.84, .21, .22, height+.048, height+.33, 'iron', y, .017)
+        k.plate(circle(.068, n=6), .082, at=(3.84, y, height+.295), finish='brass', edge=.009)
     for y in (-.765, .765):
         k.pipe([(2.95,y,height-.72), (2.95,y*1.52,height-.72),
                 (2.95,y*1.52,height-3.54), (3.62,y*.6,height-4.9),

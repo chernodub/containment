@@ -3,9 +3,9 @@ from importlib import import_module
 
 FINISHES = {
     **import_module('containment-annulus.map').FINISHES,
-    'uv': ('glow', 0xffb474),
-    'plasma': ('glow', 0xff9842),
-    'beam': ('glow', 0xff7c32),
+    'uv': ('glow', 0xffefd9),
+    'plasma': ('glow', 0xffead9),
+    'beam': ('glow', 0xffe6cd),
     'lamp': ('glow', 0xffefb5),
     'hot': ('glow', 0xffebd0),
     'copper': ('metal', 0xc46b40, 0xffc48a),
@@ -19,4 +19,4 @@ FINISHES = {
     'graphite': ('soft', 0x242439, 0x434259),
 }
 
-PARTS = ['reactor']
+PARTS = ['deck', 'reactor', 'leaves', 'hull', 'well', 'bus']
