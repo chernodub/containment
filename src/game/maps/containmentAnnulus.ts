@@ -25,7 +25,7 @@ export const CONTAINMENT_ANNULUS=defineMap({
   [679,389,42,86],  // shield shoe, flush against the chord
  ],
  solids:[],
- spawn:{x:576,y:584},
+ spawn:{x:430,y:544},
  exit:{x:976,y:432,side:'east'},
  arena:{x:876,y:432},
  hatches:[
@@ -36,7 +36,7 @@ export const CONTAINMENT_ANNULUS=defineMap({
  ],
  places:[
   {name:'Passenger repeater',x:158,y:386,width:150,height:104},
-  {name:'Far rim',x:490,y:152,width:172,height:128},
+  {name:'Far rim',x:626,y:282,width:120,height:80},
  ],
  counterattacks:[
   {grammar:'pincer',label:'Break the rush circling the ring',packs:[

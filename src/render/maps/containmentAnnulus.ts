@@ -19,7 +19,7 @@ export const containmentAnnulus:MapBuilder=plan=>{
  root.add(trim);
  block(trim,steel,[[233/U,.74,329/U,1.56,.06,2.7]],'reader-inset');
  block(trim,clay(0x50cad1,1.1),[218,233,248].map(x=>[x/U,.77,359/U,.3,.07,.17]),'deck-lamps');
- block(trim,violet,[500,652].map(x=>[x/U,-.2,765/U,.85,1.55,.65]),'entry-returns');
+ block(trim,violet,[[365,741],[495,763]].map(([x,y])=>[x/U,-.2,y/U,.85,1.75,.65]),'entry-returns');
  block(trim,violet,[[1040/U,.02,Z,.04,1.04,3.5]],'east-lock');
  block(trim,steel,plan.hatches.map(h=>[h.x/U,-.05,h.y/U,1.6,.062,1.18]),'grates');
  trim.traverse(o=>{o.userData.ragdollCollision=false;});
