@@ -124,10 +124,6 @@ def build_bellhop_cart(kit, w, d, rail_h=1.06):
     # Rubber perimeter bumper skirt (Z = 0.17..0.27) & inset steel flatbed (Z = 0.27..0.31, socketed 1.5 cm).
     kit.plate(rect(w, d, 0.09), 0.10, edge=0.02, finish="rubber", at=(0, 0, 0.17), wear=0.4)
     kit.plate(rect(deck_w, deck_d, 0.06), 0.055, edge=0.012, finish="steel", at=(0, 0, 0.255), wear=0.75)
-    # Recessed longitudinal anti-slip deck ribs (socketed 1 cm into steel deck).
-    for ry in np.linspace(-deck_d * 0.34, deck_d * 0.34, 4):
-        kit.plate(rect(deck_w - 0.22, 0.05, 0.015), 0.022, edge=0.005, finish="dark", at=(0, float(ry), 0.298), wear=0.3)
-
     # Under-frame steel chassis beams & 4 swivel caster wheels touching Z = 0.
     beam_x, beam_y = deck_w * 0.38, deck_d * 0.34
     for sy in (-1, 1):
@@ -135,13 +131,9 @@ def build_bellhop_cart(kit, w, d, rail_h=1.06):
     for sx in (-1, 1):
         for sy in (-1, 1):
             cx, cy = sx * beam_x, sy * beam_y
-            # Swivel top plate & fork housing socketed into chassis.
-            kit.casting(rect(0.18, 0.18, 0.03), 0.055, draft=3, fillet=0.01, finish="steel", at=(cx, cy, 0.13), wear=0.6)
-            for fy in (-0.042, 0.042):
-                kit.plate(rect(0.11, 0.022, 0.01), 0.10, edge=0.004, finish="steel", at=(cx, cy + fy, 0.055), wear=0.6)
-            # Rubber caster wheel (radius 0.078 m, axle at Z = 0.078) + steel hub.
-            kit.drum(0.078, 0.054, flange=0, n=14, finish="rubber", at=(cx, cy, 0.078), turn=(90, 0, 0), wear=0.3)
-            kit.drum(0.038, 0.068, flange=0, n=10, finish="steel", at=(cx, cy, 0.078), turn=(90, 0, 0), wear=0.6)
+            # The forged forks tuck under the bumper. The hubs are hidden at play height.
+            kit.plate(rect(.13,.12,0), .13, edge=0, finish="dark", at=(cx,cy,.06))
+            kit.drum(.078,.08,flange=0,n=8,finish="rubber",at=(cx,cy,.078),turn=(90,0,0))
 
     # Tubular brass bellhop end-arches (at X = ±(deck_w/2 - 0.10)) + mid push-bars & top ridge rail.
     end_x = deck_w * 0.5 - 0.10
@@ -151,7 +143,7 @@ def build_bellhop_cart(kit, w, d, rail_h=1.06):
         for sy in (-1, 1):
             kit.lathe(
                 [(0, 0), (0.055, 0), (0.055, 0.03), (0.042, 0.055), (0, 0.055)],
-                sides=12, r=0, finish="brass", at=(ex, sy * post_y, 0.295), wear=0.8,
+                sides=7, r=0, finish="brass", at=(ex, sy * post_y, 0.295), wear=0.8,
             )
         arch_path = [
             (ex, -post_y, 0.28),
@@ -161,7 +153,7 @@ def build_bellhop_cart(kit, w, d, rail_h=1.06):
             (ex, post_y, rail_h - 0.16),
             (ex, post_y, 0.28),
         ]
-        kit.sweep(round_bar(0.026, n=10), arch_path, bend=0.14, finish="brass", wear=0.85)
+        kit.sweep(round_bar(0.034, n=7), arch_path, bend=0.14, finish="brass", wear=0.85)
         # Horizontal brass push/retainer crossbar at waist height.
         kit.sweep(round_bar(0.020, n=8), [(ex, -post_y - 0.005, 0.66), (ex, post_y + 0.005, 0.66)], finish="brass", wear=0.8)
     # Longitudinal north-side brass keeper rail & top tie bar with cast finials.
@@ -171,25 +163,21 @@ def build_bellhop_cart(kit, w, d, rail_h=1.06):
 
 def build_colony_trunk(kit, length, depth, height, body_finish="trunk", lid_finish="cream_case", straps=2):
     """Hard-sided colony steamer trunk on local Z = 0 with raised lid cap, leather straps & brass clasps."""
-    body_h = height * 0.76
-    lid_h = height * 0.30
-    kit.plate(rect(length, depth, 0.045), body_h, edge=0.018, finish=body_finish, at=(0, 0, 0.0), wear=0.75)
-    # Overhanging cream/light lid shell (socketed 2 cm into lower trunk body) so cover reads clearly even on Low.
-    kit.plate(rect(length + 0.024, depth + 0.024, 0.05), lid_h, edge=0.022, finish=lid_finish, at=(0, 0, body_h - 0.02), wear=0.7)
-    # Brass corner bumpers & front draw-latches (south face -Y faces camera!).
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            kit.plate(
-                rect(0.085, 0.085, 0.015), 0.075, edge=0.008, finish="brass",
-                at=(sx * (length * 0.5 - 0.028), sy * (depth * 0.5 - 0.028), body_h + lid_h - 0.082), wear=0.9,
-            )
-    if straps >= 1:
-        xs = [-length * 0.27, length * 0.27] if straps >= 2 else [0.0]
-        for sx in xs:
-            kit.plate(rect(0.068, depth + 0.042, 0.012), height + 0.014, edge=0.006, finish="rubber", at=(sx, 0, -0.004), wear=0.5)
-            # Brass buckle & front latch plate on the visible south face (-Y) and top face (+Z).
-            kit.plate(rect(0.092, 0.036, 0.008), 0.095, edge=0.006, finish="brass", at=(sx, -depth * 0.5 - 0.012, body_h - 0.055), wear=0.9)
-            kit.plate(rect(0.088, 0.11, 0.008), 0.024, edge=0.005, finish="brass", at=(sx, -depth * 0.22, height - 0.006), wear=0.85)
+    seam = height * 0.69
+    kit.plate(rect(length, depth, 0.07), seam + 0.016, edge=0.024, finish=body_finish, wear=0.88)
+    kit.plate(rect(length + 0.024, depth + 0.024, 0.08), height - seam,
+              edge=0.032, finish=lid_finish, at=(0, 0, seam), wear=0.82)
+    # Broad rubbed caps on the exposed leading corners.
+    for side in (-1, 1):
+        kit.plate(rect(0.134, 0.114, 0.036), 0.108, edge=0.015, finish="brass",
+                  at=(side * (length / 2 - 0.046), -depth / 2 + 0.036, height - 0.098), wear=0.96)
+    offsets = (-0.28, 0.28) if straps >= 2 else ((0,) if straps else ())
+    for offset in offsets:
+        x = offset * length
+        kit.plate(rect(0.086, depth + 0.052, 0.016), height + 0.016, edge=0.009,
+                  finish="rubber", at=(x, 0, -0.004), wear=0.6)
+        kit.plate(rect(0.116, 0.046, 0.009), 0.126, edge=0.008, finish="brass",
+                  at=(x, -depth / 2 - 0.025, seam - 0.06), wear=0.92)
 
 
 def build_suitcase(kit, length, depth, height, finish="cream_case", trim="wood"):
@@ -210,31 +198,21 @@ def build_suitcase(kit, length, depth, height, finish="cream_case", trim="wood")
 
 
 def build_duffel(kit, length, radius, finish="blanket"):
-    """Soft stuffed canvas sea-bag / duffel lying along local X on Z = 0 with girth straps & D-rings."""
-    n = 12
-    z0 = radius * 0.68
-    half = length * 0.5
+    """Compressed travel roll with flared ends and two cinched webbing bands."""
+    half = length / 2
 
-    def ring_3d(x_pos, ry, rz):
-        pts = []
-        for i in range(n):
-            a = 2 * math.pi * i / n
-            y = ry * math.cos(a)
-            z = rz * math.sin(a)
-            if z < 0:
-                z *= 0.68
-            pts.append((x_pos, y, z + z0))
-        return pts
+    def ring(x, scale):
+        return [(x, radius * scale * math.cos(a),
+                 radius * (0.72 + scale * max(-0.74, math.sin(a))))
+                for a in (i * math.pi / 6 for i in range(12))]
 
-    sections = [
-        ring_3d(-half, radius * 0.48, radius * 0.44),
-        ring_3d(-half * 0.72, radius * 0.94, radius * 0.88),
-        ring_3d(0.0, radius * 1.02, radius * 0.96),
-        ring_3d(half * 0.72, radius * 0.92, radius * 0.86),
-        ring_3d(half, radius * 0.46, radius * 0.42),
-    ]
-    kit.loft(sections, closed_ends=True, smooth=2, chamfer=0.02, finish=finish, wear=0.5)
-    # Twin girth webbing straps & brass D-rings around the duffel.
-    for sx in (-half * 0.38, half * 0.38):
-        kit.plate(rect(0.055, radius * 2.02, 0.04), radius * 1.66, edge=0.012, finish="rubber", at=(sx, 0, 0.01), wear=0.4)
-        kit.plate(rect(0.072, 0.08, 0.01), 0.024, edge=0.005, finish="brass", at=(sx, -radius * 0.35, radius * 1.64), wear=0.85)
+    profile = [(-1, 0.76), (-0.91, 1), (-0.56, 0.88), (0, 1.04),
+               (0.56, 0.88), (0.91, 1), (1, 0.76)]
+    kit.loft([ring(x * half, scale) for x, scale in profile],
+             closed_ends=True, smooth=1, chamfer=0, finish=finish, wear=0.48)
+    for side in (-1, 1):
+        x = side * half * 0.56
+        kit.loft([ring(x - 0.04, 0.99), ring(x + 0.04, 0.99)],
+                 closed_ends=True, smooth=0, chamfer=0, finish="rubber", wear=0.55)
+        kit.plate(rect(0.096, 0.084, 0.012), 0.036, edge=0.006, finish="brass",
+                  at=(x, -0.026, radius * 1.71 - 0.024), wear=0.92)

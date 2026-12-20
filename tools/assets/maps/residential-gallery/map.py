@@ -3,6 +3,14 @@ warm cabin lamps spill through walls the brood cut open from within."""
 
 # name: (material, base color, worn edge color)
 FINISHES = {
+    "ochre": ("soft", 0xC68A38, 0xE2B870),
+    "lagoon": ("soft", 0x236971, 0x68979A),
+    "madder": ("soft", 0xA04437, 0xCE7352),
+    "indigo": ("soft", 0x282E55, 0x565679),
+    "wool": ("soft", 0xD5C39F, 0xE5D7BF),
+    "jade": ("paint", 0x286C68, 0x85A595),
+    "oxhide": ("paint", 0x743933, 0xA66346),
+    "pilot": ("glow", 0x245060, 0x245060),
     "slate": ("paint", 0x6A7883, 0x9AA8B2),       # cool brushed public street deck plating
     "curb": ("paint", 0x4C5964, 0x82919B),        # darker street kerbs, plinths and structural trim
     "bulkhead": ("paint", 0x8A959E, 0xB8C2C8),    # public corridor walls and arrival blast leaves

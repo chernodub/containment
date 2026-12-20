@@ -530,7 +530,7 @@ def _domestic_pipes(kit, x0, x1):
         for pz, pr in ((3.24, 0.044), (3.38, 0.034)):
             kit.lathe(
                 [(pr - 0.004, -0.026), (pr + 0.016, -0.026), (pr + 0.016, 0.026), (pr - 0.004, 0.026)],
-                sides=10, r=0, finish="brass", at=(px, -0.095, pz), turn=(0, 90, 0), wear=0.85,
+                sides=6, r=0, finish="brass", at=(px, -0.095, pz), turn=(0, 90, 0), wear=0.85,
             )
 
 
@@ -569,6 +569,89 @@ def _cabin_wall_span(kit, x0, x1, chair_spans=(), batten_xs=(), foot=0.0):
         cabin_batten(kit, bx)
 
 
+def _robe_rail(kit):
+    """Hooks over the footlocker. One thick, folded watch coat hangs from its loop."""
+    slab(kit, box_xy(-.86,.86,-.10,.04), 2.36, 2.55, "wood")
+    for x in (-.58,0,.58):
+        path_bar(kit, box(.052,.055), [(x,-.06,2.44),(x,-.19,2.40),(x,-.23,2.51)], "brass")
+    cloth = []
+    for u in np.linspace(-1,1,16):
+        fold = math.sin(10*u)
+        cloth.append([(u*w, -.16 + .053*fold*(1-.28*level), z+.023*math.cos(11*u))
+                      for level,(w,z) in enumerate(((.45,1.08),(.39,1.42),(.40,2.10),(.45,2.25),(.10,2.42)))])
+    kit.add(bent_sheet(cloth,.064),finish="lagoon",detail="wood")
+    for side in (-1,1):
+        kit.sweep(rect(.195,.145,.024), [(side*.25,-.145,2.29),(side*.46,-.156,2.14),
+                  (side*.53,-.214,1.49)], bend=.11, chamfer=.018, finish="lagoon")
+        path_bar(kit,box(.153,.17),[(side*.53,-.21,1.48),(side*.54,-.22,1.59)],"wool",up=(1,0,0))
+    kit.sweep(round_bar(.055,n=7),[(-.21,-.19,2.36),(0,-.253,2.11),(.22,-.19,2.36)],
+              bend=.08, finish="ochre")
+
+
+def _vanity(kit):
+    """Steward's round shaving glass, comb shelf and two small stoneware jars."""
+    for radius, y, depth, finish in ((.70,-.012,.12,"wood"), (.63,-.074,.12,"brass"), (.555,-.112,.082,"steel")):
+        mirror = kit.drum(radius,depth,n=24,flange=0,finish=finish,at=(0,y,2.09),turn=(90,0,0),wear=.7)
+        if finish == "steel":
+            surface.tint(mirror,0x457786,lambda p: np.clip((2.75-p[:,2])*.72,0,1))
+    slab(kit, box_xy(-.83,.83,-.205,.035), 1.18, 1.27, "wood")
+    for x, h, finish in ((-.45,.26,"ivory"), (-.17,.18,"jade")):
+        kit.lathe([(0,0),(.10,0),(.119,.095),(.092,h),(0,h)],sides=9,r=0,finish=finish,at=(x,-.1,1.255))
+        kit.drum(.097,.05,n=9,flange=0,finish="brass",at=(x,-.1,1.26+h))
+    kit.plate(rect(.40,.115,.033),.05,edge=.01,finish="trunk",at=(.41,-.112,1.257),turn=-5)
+
+
+def _night_bay(kit, x, width, finish):
+    """An upholstered acoustic panel in a recessed timber frame with a reading light."""
+    kit.plate(rect(width,.13,0),1.82,edge=0,finish="wood",at=(x,-.04,1.10))
+    kit.plate(rect(width-.16,.142,.024),1.64,edge=.026,finish=finish,at=(x,-.068,1.18))
+    kit.plate(rect(width-.09,.25,.015),.109,edge=0,finish="brass",at=(x,-.121,2.79))
+    kit.plate(rect(width-.24,.08,0),.067,edge=0,finish="tungsten",group="cabin-lamp",at=(x,-.18,2.738))
+
+
+def _side_services(kit):
+    """Look down into the hot-water return beside the bunks, behind the inner pressure skin."""
+    for east, wall, y0, y1 in ((True,44.78,-12.75,-3.68), (False,18.98,-17.98,-3.68)):
+        side = 1 if east else -1
+        with kit.collect() as made:
+            # The elbows penetrate a common hull plate below the pipe rack.
+            for end in (y0, y1):
+                kit.plate(rect(1.99,.92,.07),.51,edge=.016,finish="curb",
+                          at=(wall+side*.83,end,2.93))
+                kit.plate(rect(1.78,.74,.05),.09,edge=.009,finish="steel",
+                          at=(wall+side*.86,end,3.396))
+            for i,(dx,rad,finish) in enumerate(((.41,.138,"steel"),(.89,.203,"jade"),(1.34,.115,"brass"))):
+                x = wall+side*dx
+                z = 3.64+rad
+                for end in (y0, y1):
+                    kit.drum(rad+.04,.154,n=10,flange=.031,flange_width=.04,
+                             finish="dark",at=(x,end,3.535))
+                kit.sweep(round_bar(rad,n=8),[(x,y0,3.35),(x,y0,z),(x,y1,z),(x,y1,3.35)],
+                          bend=.28,chamfer=0,finish=finish,wear=.64)
+                for yy in np.arange(y0+.71+i*.13,y1-.62,2.4):
+                    kit.drum(rad+.05,.16,n=8,flange=0,finish="curb",at=(x,yy,z),turn=(90,0,0),wear=.65)
+            for yy in np.arange(y0+.19,y1-.12,2.40):
+                x = wall+side*.88
+                kit.plate(rect(1.67,.17,0),.39,edge=0,finish="curb",at=(x,yy,3.42))
+                kit.plate(rect(1.86,.10,0),.11,edge=0,finish="steel",at=(x,yy,3.77))
+            # Expansion vessels in cradles with one bolted end under the inspection hatch.
+            for yy in ((-11.43,-8.99,-6.61) if east else (-8.99,)):
+                x = wall+side*2.15
+                kit.plate(rect(1.02,1.90,.024),.20,edge=0,finish="dark",at=(x,yy,3.42))
+                kit.lathe([(0,-.85),(.24,-.80),(.41,-.57),(.41,.57),(.24,.80),(0,.85)],
+                          sides=8,r=0,finish="bulkhead",at=(x,yy,3.88),turn=(90,0,0))
+                for dy in (-.40,.40):
+                    kit.drum(.44,.12,n=8,flange=0,finish="dark",at=(x,yy+dy,3.88),turn=(90,0,0))
+                kit.sweep(round_bar(.057,n=7),[(x,yy+.73,3.88),(x,yy+.91,3.83),
+                          (wall+side*1.34,yy+.91,3.78)],bend=.11,chamfer=0,finish="brass")
+        shade = [.09,.26,.45] if east else [.58,.74,.85]
+        darken(made, lambda p, origin=wall, stop=shade: np.interp(abs(p[:,0]-origin), [0,1.5,2.9],stop))
+        # Deep blue inspection light in the inter-deck void.
+        for yy in ((-8.01,-5.56) if east else (-8.01,)):
+            kit.plate(rect(.86,.22,.02),.34,edge=.01,finish="dark",at=(wall+side*2.17,yy,3.41))
+            kit.plate(rect(.57,.118,.02),.09,edge=.012,finish="pilot",at=(wall+side*2.17,yy,3.71))
+
+
 def cabin_tall_walls(kit):
     """Tall 3.60 m domestic watch-crew cabin walls (`BOUNDARY[2..7]` north of Y = -10.375)."""
     # 1. Cabin 1 west wall: (19.375, -10.375) -> (19.375, -3.75), L = 6.625 m.
@@ -583,6 +666,8 @@ def cabin_tall_walls(kit):
         )
         _domestic_pipes(kit, 0.10, L - 0.10)
 
+        _night_bay(kit, 3.25, 1.93, "blanket")
+
     # 2. NW cabin chamfer: BOUNDARY[3] (19.375, -3.75) -> BOUNDARY[4] (21.25, -1.875), L = 2.652 m.
     # Behind SOLID_CABIN1_BERTH -> omit protruding chair rail so nothing clips the bunk!
     a, b = BOUNDARY[3], BOUNDARY[4]
@@ -590,6 +675,9 @@ def cabin_tall_walls(kit):
     with on_wall(kit, a, b):
         _cabin_wall_span(kit, 0.0, L, chair_spans=(), batten_xs=(0.14, L - 0.14))
         _domestic_pipes(kit, 0.12, L - 0.12)
+
+        with kit.placed(at=(L*.5,0,0)):
+            _robe_rail(kit)
 
     # 3. North cabin wall: BOUNDARY[4] (21.25, -1.875) -> BOUNDARY[5] (42.50, -1.875), L = 21.25 m.
     # Local x = X - 21.25.
@@ -633,6 +721,15 @@ def cabin_tall_walls(kit):
             batten_xs=(18.70,),
         )
 
+        for x, w, fabric in ((5.0,.62,"blanket"),(15.91,.46,"madder"),(18.46,.57,"wood")):
+            _night_bay(kit, x, w, fabric)
+        # Custom storage over the emergency openings, framed by the pipes.
+        for x in (3.625,17.375):
+            kit.plate(rect(1.50,.14,.026),.68,edge=.022,finish="wood",at=(x,-.05,2.08))
+            for side in (-1,1):
+                kit.plate(rect(.68,.104,.026),.565,edge=.021,finish="jade",at=(x+.36*side,-.13,2.139))
+                path_bar(kit, box(.10,.045), [(x+side*.09,-.19,2.3),(x+side*.09,-.19,2.51)],"brass",up=(0,1,0))
+
         # Continuous overhead domestic hot/chilled water pipes across the full north cabin wall.
         _domestic_pipes(kit, 0.14, L - 0.14)
 
@@ -642,6 +739,9 @@ def cabin_tall_walls(kit):
     with on_wall(kit, a, b):
         _cabin_wall_span(kit, 0.0, L, chair_spans=(), batten_xs=(0.14, L - 0.14))
         _domestic_pipes(kit, 0.12, L - 0.12)
+
+        with kit.placed(at=(L*.5,0,0)):
+            _vanity(kit)
 
     # 5. Cabin 3 east wall: BOUNDARY[6] (44.375, -3.75) -> (44.375, -10.375), L = 6.625 m.
     a, b = BOUNDARY[6], (CABIN_EAST_X, CABIN_FRONT_N)
@@ -653,6 +753,8 @@ def cabin_tall_walls(kit):
             batten_xs=(2.25, 4.45),
         )
         _domestic_pipes(kit, 0.10, L - 0.10)
+        _night_bay(kit, 1.14, 1.8, "wood")
+        _night_bay(kit, 3.37, 1.8, "blanket")
 
 
 # ------------------------------------------------------------------ C. Waist-High Cutaway Perimeter Walls (1.04 m)
@@ -1318,3 +1420,4 @@ def build(kit):
     low_cutaway_walls(kit)
     hatches(kit)
     exterior_hull(kit)
+    _side_services(kit)

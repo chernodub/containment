@@ -81,62 +81,24 @@ def build(kit):
 
 # ------------------------------------------------------------------ 1. Street Bend Luggage Cart
 
-def _instrument_case(kit, length=0.54, depth=0.38, height=0.18):
-    """Latched wood-and-brass keepsake / instrument case on local Z = 0 with corner clasps & handle."""
-    body_h = height * 0.72
-    lid_h = height * 0.34
-    kit.plate(rect(length, depth, 0.024), body_h, edge=0.010, finish="wood", at=(0, 0, 0.0), wear=0.75)
-    kit.plate(
-        rect(length + 0.014, depth + 0.014, 0.026), lid_h, edge=0.012,
-        finish="wood", at=(0, 0, body_h - 0.012), wear=0.8,
-    )
-    # Recessed brass lid trim inlay & 4 brass corner clasps on both base and lid rim.
-    kit.plate(
-        rect(length - 0.08, depth - 0.08, 0.016), 0.018, edge=0.004,
-        finish="brass", at=(0, 0, height - 0.016), wear=0.88,
-    )
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            cx = sx * (length * 0.5 - 0.020)
-            cy = sy * (depth * 0.5 - 0.020)
-            kit.plate(rect(0.056, 0.056, 0.008), 0.054, edge=0.005, finish="brass", at=(cx, cy, 0.004), wear=0.9)
-            kit.plate(
-                rect(0.058, 0.058, 0.008), 0.056, edge=0.005, finish="brass",
-                at=(cx, cy, height - 0.058), wear=0.92,
-            )
-    # Twin front brass draw-latches and curved brass carry handle on the south face (-Y).
-    for sx in (-length * 0.28, length * 0.28):
-        kit.plate(
-            rect(0.058, 0.028, 0.005), 0.068, edge=0.004, finish="brass",
-            at=(sx, -depth * 0.5 - 0.008, body_h - 0.036), wear=0.92,
-        )
-    kit.sweep(
-        round_bar(0.011, n=8),
-        [(-0.075, -depth * 0.5 + 0.012, height * 0.46), (-0.075, -depth * 0.5 - 0.038, height * 0.46),
-         (0.075, -depth * 0.5 - 0.038, height * 0.46), (0.075, -depth * 0.5 + 0.012, height * 0.46)],
-        bend=0.02, finish="brass", wear=0.9,
-    )
-
-
-def _colony_trunk_strapped(kit, length, depth, height, body_finish="trunk", lid_finish="cream_case"):
-    """Colony steamer trunk with clean proud rubber straps & brass latches (>= 1.2 cm above lid)."""
-    build_colony_trunk(kit, length, depth, height, body_finish=body_finish, lid_finish=lid_finish, straps=0)
-    body_h = height * 0.76
-    lid_top = body_h - 0.02 + height * 0.30
-    strap_h = lid_top + 0.016
-    for sx in (-length * 0.27, length * 0.27):
-        kit.plate(
-            rect(0.068, depth + 0.042, 0.012), strap_h, edge=0.006,
-            finish="rubber", at=(sx, 0, -0.004), wear=0.5,
-        )
-        kit.plate(
-            rect(0.092, 0.036, 0.008), 0.095, edge=0.006,
-            finish="brass", at=(sx, -depth * 0.5 - 0.012, body_h - 0.055), wear=0.9,
-        )
-        kit.plate(
-            rect(0.088, 0.11, 0.008), 0.024, edge=0.005,
-            finish="brass", at=(sx, -depth * 0.22, lid_top + 0.002), wear=0.85,
-        )
+def _instrument_case(kit, length=1.13, depth=0.43, height=0.19):
+    """Fitted violin case with a broad lower bout, pinched waist and long scroll pocket."""
+    stations = [(-0.5, 0.19), (-0.44, 0.43), (-0.32, 0.5), (-0.22, 0.47),
+                (-0.12, 0.29), (-0.04, 0.4), (0.055, 0.38), (0.15, 0.17),
+                (0.46, 0.13), (0.5, 0.08)]
+    rim = [(x * length, -y * depth) for x, y in stations]
+    rim += [(x * length, y * depth) for x, y in reversed(stations)]
+    kit.plate(rim, height - 0.03, r=0.032, edge=0.018, finish="wood", wear=0.94)
+    # Wood binding follows the entire silhouette against the dark leather lid.
+    kit.plate([(x * 0.965, y * 0.85) for x, y in rim], 0.048, r=0.028, edge=0.012,
+              at=(0, 0, height - 0.048), finish="rubber", wear=0.65)
+    kit.sweep(round_bar(0.018, n=8),
+              [(-0.19, -0.15, 0.09), (-0.19, -0.232, 0.09),
+               (0.04, -0.232, 0.09), (0.04, -0.13, 0.09)],
+              bend=0.035, finish="brass", wear=0.9)
+    for x, y in ((-0.32, -0.208), (0.27, -0.061)):
+        kit.plate(rect(0.074, 0.046, 0.01), 0.102, edge=0.008,
+                  at=(x, y, 0.066), finish="brass", wear=0.94)
 
 
 def street_bend_cart(kit):
@@ -145,106 +107,48 @@ def street_bend_cart(kit):
     with kit.placed(at=(25.3125, -19.28, 0.0), turn=-3):
         build_bellhop_cart(kit, 3.12, 1.54, rail_h=1.07)
 
-        # Heavy colony wardrobe trunk (`1.28 x 1.06 x 0.62 m`, 2 straps) on the west side.
-        with kit.placed(at=(-0.62, -0.02, 0.30), turn=1):
-            _colony_trunk_strapped(kit, 1.28, 1.06, 0.62, body_finish="trunk", lid_finish="cream_case")
-            # Forged brass side lift bail on the exposed west end (`X = -0.64`).
-            kit.sweep(
-                round_bar(0.014, n=8),
-                [(-0.625, -0.14, 0.32), (-0.675, -0.14, 0.32), (-0.675, 0.14, 0.32), (-0.625, 0.14, 0.32)],
-                bend=0.024, finish="brass", wear=0.9,
-            )
+        with kit.placed(at=(-0.68, -0.025, 0.30), turn=1):
+            build_colony_trunk(kit, 1.26, 1.09, 0.62, "madder", "ochre", straps=2)
+        with kit.placed(at=(-0.68, -0.31, 0.926), turn=-4):
+            _instrument_case(kit)
+        with kit.placed(at=(-0.68, 0.245, 0.922), turn=3):
+            build_duffel(kit, 1.02, 0.165, finish="wool")
 
-        # Family cabin chest (`1.12 x 0.98 x 0.54 m`, 2 straps) on the east side.
-        with kit.placed(at=(0.66, -0.09, 0.30), turn=-2):
-            _colony_trunk_strapped(kit, 1.12, 0.98, 0.54, body_finish="wood", lid_finish="cream_case")
+        with kit.placed(at=(0.63, -0.05, 0.30), turn=-2):
+            build_colony_trunk(kit, 1.15, 1.01, 0.54, "trunk", "lagoon", straps=1)
+        with kit.placed(at=(0.63, -0.31, 0.838), turn=3):
+            build_suitcase(kit, 0.86, 0.44, 0.29, finish="cream_case", trim="wood")
 
-        # Stacked bright cream personal valise (`0.72 x 0.52 x 0.22 m`) on the east chest,
-        # positioned strictly south of the Y = 0 top brass ridge rail.
-        with kit.placed(at=(0.66, -0.34, 0.852), turn=2):
-            build_suitcase(kit, 0.72, 0.52, 0.22, finish="cream_case", trim="wood")
-            kit.plate(
-                rect(0.056, 0.546, 0.010), 0.232, edge=0.005, finish="rubber",
-                at=(0.0, 0.0, -0.004), wear=0.45,
-            )
-            # Wood-and-brass latched instrument/keepsake case (`0.54 x 0.38 x 0.18 m`) strapped atop valise.
-            with kit.placed(at=(-0.01, -0.01, 0.214), turn=-6):
-                _instrument_case(kit, 0.54, 0.38, 0.18)
-                kit.plate(
-                    rect(0.052, 0.406, 0.008), 0.194, edge=0.004, finish="rubber",
-                    at=(0.0, 0.0, -0.004), wear=0.45,
-                )
-                kit.plate(
-                    rect(0.078, 0.088, 0.008), 0.022, edge=0.004, finish="brass",
-                    at=(0.0, -0.04, 0.178), wear=0.92,
-                )
-
-        # Rolled canvas bedroll/duffel tucked cleanly south of the top brass ridge rail atop west trunk.
-        with kit.placed(at=(-0.62, -0.32, 0.935), turn=-4):
-            build_duffel(kit, 0.96, 0.155, finish="blanket")
-
-
-# ------------------------------------------------------------------ 2. East Gallery Steward Luggage Cart
 
 def _bedding_bundle(kit):
-    """Strapped steward stack of folded `blanket` & `linen` habitation bedding parcels on local Z = 0."""
-    # Three neatly folded, chamfered bedding parcels with organic slight yaw variation.
-    kit.plate(rect(0.78, 0.42, 0.046), 0.110, edge=0.024, finish="blanket", at=(0.0, 0.0, 0.0), wear=0.35)
-    kit.plate(rect(0.74, 0.40, 0.046), 0.110, edge=0.024, finish="linen", at=(0.0, 0.0, 0.098), turn=2, wear=0.25)
-    kit.plate(rect(0.70, 0.38, 0.044), 0.100, edge=0.022, finish="linen", at=(0.0, -0.004, 0.196), turn=-2, wear=0.25)
-
-    # Twin rubber cargo webbing straps & machined brass tension buckles clamping the bundle tight.
-    for sx in (-0.21, 0.21):
-        kit.plate(
-            rect(0.054, 0.442, 0.012), 0.308, edge=0.005, finish="rubber",
-            at=(sx, 0.0, -0.004), wear=0.45,
-        )
-        kit.plate(
-            rect(0.078, 0.088, 0.008), 0.024, edge=0.004, finish="brass",
-            at=(sx, -0.05, 0.292), wear=0.92,
-        )
-        kit.plate(
-            rect(0.074, 0.028, 0.006), 0.074, edge=0.004, finish="brass",
-            at=(sx, -0.218, 0.132), wear=0.9,
-        )
+    """Thick folded quilts drawn together under a single broad tie."""
+    for width, depth, z, angle, cloth in (
+        (0.92, 0.46, 0, 0, "lagoon"),
+        (0.88, 0.45, 0.096, 2, "wool"),
+        (0.84, 0.44, 0.192, -3, "madder"),
+    ):
+        kit.plate(rect(width, depth, 0.092), 0.114, edge=0.044, finish=cloth,
+                  at=(0, 0, z), turn=angle, wear=0.38)
+    kit.plate(rect(0.116, 0.49, 0.027), 0.326, edge=0.016,
+              at=(-0.09, 0, -0.008), finish="cream_case", wear=0.58)
 
 
 def east_steward_cart(kit):
-    """`COVER_EAST_CART` (`37.50..40.50, -21.125..-19.375`): East gallery steward transfer cart."""
+    """COVER_EAST_CART carries folded cabin linen and a small overnight case."""
     _ = COVER_EAST_CART
     with kit.placed(at=(39.00, -20.25, 0.0), turn=2):
         build_bellhop_cart(kit, 2.82, 1.50, rail_h=1.05)
-
-        # Large `cream_case`/`trunk` cabin trunk (`1.10 x 1.00 x 0.54 m`) on the east half.
-        with kit.placed(at=(0.56, -0.07, 0.30), turn=-2):
-            _colony_trunk_strapped(kit, 1.10, 1.00, 0.54, body_finish="cream_case", lid_finish="trunk")
-
-        # Paired `trunk`/`cream_case` cabin trunk (`0.96 x 0.94 x 0.50 m`) on the west half.
-        with kit.placed(at=(-0.58, -0.06, 0.30), turn=3):
-            _colony_trunk_strapped(kit, 0.96, 0.94, 0.50, body_finish="trunk", lid_finish="cream_case")
-
-        # Neatly bundled stack of folded `linen` & `blanket` cabin bedding parcels on east trunk,
-        # clearing the Y = 0 brass ridge rail.
-        with kit.placed(at=(0.56, -0.34, 0.854), turn=-2):
+        with kit.placed(at=(0.58, -0.04, 0.30), turn=-2):
+            build_colony_trunk(kit, 1.10, 1.04, 0.54, "jade", "jade", straps=1)
+        with kit.placed(at=(0.58, -0.32, 0.838), turn=-2):
             _bedding_bundle(kit)
+        with kit.placed(at=(0.58, 0.24, 0.836), turn=2):
+            build_duffel(kit, 0.94, 0.15, finish="wool")
 
-        # Rolled `linen` steward sheet bolster tucked on the north half of the east trunk.
-        with kit.placed(at=(0.56, 0.25, 0.854), turn=2):
-            kit.drum(0.082, 0.78, flange=0, n=14, finish="linen", at=(0.0, 0.0, 0.072), turn=(0, 90, 0), wear=0.25)
-            for sx in (-0.23, 0.23):
-                kit.drum(0.089, 0.044, flange=0, n=14, finish="rubber", at=(sx, 0.0, 0.072), turn=(0, 90, 0), wear=0.4)
-
-        # Terracotta `child_case` personal travel case strapped atop the bright cream west trunk lid.
-        with kit.placed(at=(-0.58, -0.29, 0.812), turn=6):
-            build_suitcase(kit, 0.60, 0.42, 0.21, finish="child_case", trim="cream_case")
-            kit.plate(
-                rect(0.052, 0.448, 0.008), 0.226, edge=0.005, finish="rubber",
-                at=(0.0, 0.0, -0.006), wear=0.45,
-            )
-            kit.plate(
-                rect(0.074, 0.082, 0.008), 0.022, edge=0.004, finish="brass",
-                at=(0.0, -0.05, 0.210), wear=0.9,
-            )
+        with kit.placed(at=(-0.59, -0.06, 0.30), turn=3):
+            build_colony_trunk(kit, 1.02, 0.94, 0.50, "wood", "ochre")
+        with kit.placed(at=(-0.59, -0.29, 0.804), turn=5):
+            build_suitcase(kit, 0.69, 0.40, 0.23, finish="madder", trim="cream_case")
 
 
 # ------------------------------------------------------------------ 3. South-West Porter Staging Rack
@@ -393,7 +297,7 @@ def porter_staging_rack(kit):
         # Lower shelf load (`Z = 0.20..0.72`, comfortably below upper shelf beams at `Z = 0.835`):
         # South bay: stowed spare `trunk`/`cream_case` colony steamer trunk (`turn=88`).
         with kit.placed(at=(-0.02, -0.52, 0.20), turn=88):
-            _colony_trunk_strapped(kit, 0.86, 0.96, 0.46, body_finish="trunk", lid_finish="cream_case")
+            build_colony_trunk(kit, 0.86, 0.96, 0.46, body_finish="trunk", lid_finish="cream_case")
 
         # North bay: stacked spare `cream_case` & `trunk` suitcases (`turn=93` / `86`).
         with kit.placed(at=(0.01, 0.52, 0.20), turn=93):
@@ -441,6 +345,24 @@ def east_airlock_door(kit):
         _shade([p for p in frame_pieces if p.finish == "curb"], FRAME_SHADE)
 
         _threshold_sill(kit, half)
+        # Chamfered brass reveal, with a continuous lamp down each jamb.
+        # The eyebrow and both returns share the door's live status circuit.
+        for side in (-1, 1):
+            x = side * (half + .145)
+            kit.plate(rect(.31, .29, .065), 2.67, edge=.035,
+                      finish="jade", at=(x,-.19,.18), wear=.7)
+            kit.plate(rect(.17, .15, .035), 2.45, edge=.025,
+                      finish="brass", at=(x,-.31,.28), wear=.85)
+            kit.plate(rect(.095, .09, .022), 2.26, edge=.015,
+                      finish="door_status", group="door-lamp", at=(x,-.37,.39))
+            for z in (.24, 2.55):
+                kit.plate(rect(.34, .41, .05), .17, edge=.024, finish="dark", at=(x,-.21,z))
+            # The next compartment's light returns over the threshold cheeks.
+            kit.plate(rect(.66, 1.23, .10), .039, edge=.008, finish="brass",
+                      at=(side*1.83,-.625,-.024), wear=.84)
+            for i in range(3):
+                kit.plate(rect(.074, .97, .024), .045, edge=.006, finish="rubber",
+                          at=(side*1.83+(i-1)*.15,-.67,-.022))
 
         for side, group in ((-1, "door-left"), (1, "door-right")):
             kit.pivot(group, (side * half / 2.0, LEAF, 0.0))
@@ -471,10 +393,10 @@ def _pressure_frame(kit, half, height):
         surface.grime(s, from_floor=0.24, under=0.3, amount=0.45)
 
     # Compact pneumatic manual release handle on the south jamb (`local +X = half + 0.10`, visible from camera).
-    rx = half + 0.10
-    kit.plate(rect(0.16, 0.42, 0.04), 0.05, finish="dark", at=(rx, -0.16, 1.16), turn=FLAT, wear=0.5)
-    kit.lathe([(0, 0), (0.048, 0), (0.048, 0.068), (0, 0.068)], sides=10, finish="brass", at=(rx, -0.205, 1.05), turn=FLAT, wear=0.88)
-    kit.sweep(round_bar(0.024, n=8), [(rx, -0.25, 1.04), (rx, -0.28, 1.15), (rx, -0.28, 1.36)], 0.045, finish="rubber", wear=0.3)
+    rx = half + 0.11
+    kit.plate(rect(0.16, 0.42, 0.04), 0.05, finish="dark", at=(rx, -0.38, 1.16), turn=FLAT, wear=0.5)
+    kit.lathe([(0, 0), (0.048, 0), (0.048, 0.068), (0, 0.068)], sides=10, finish="brass", at=(rx, -0.412, 1.05), turn=FLAT, wear=0.88)
+    kit.sweep(round_bar(0.024, n=8), [(rx, -0.45, 1.04), (rx, -0.51, 1.15), (rx, -0.51, 1.36)], 0.045, finish="rubber", wear=0.3)
 
 
 def _brow_section(grow=0.0):
@@ -499,9 +421,9 @@ def _lintel_and_lamps(kit, half):
     # Central `door-lamp` status strip angled 45 deg west-and-up on the sloped brow face
     # so `slidingDoor` turns it clearly locked-red -> unlocked-green from the 54 deg camera.
     with kit.placed(at=(0.0, -0.255, 3.145), turn=(45, 0, 0)):
-        half_len = 0.54
+        half_len = 0.70
         kit.plate(slot(2 * half_len + 0.18, 0.088), 0.040, finish="dark", at=(0, 0, -0.014), wear=0.3)
-        lens_sec = outline([(-0.050, 0.0), (0.050, 0.0), (0.050, 0.028), (0.026, 0.052), (-0.026, 0.052), (-0.050, 0.028)], 0)
+        lens_sec = outline([(-0.09, 0.0), (0.09, 0.0), (0.09, 0.038), (0.05, 0.085), (-0.05, 0.085), (-0.09, 0.038)], 0)
         kit.pivot("door-lamp", (0.0, 0.0, 0.0))
         kit.sweep(
             lens_sec, [(-half_len, 0, 0.014), (half_len, 0, 0.014)],

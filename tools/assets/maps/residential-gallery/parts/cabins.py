@@ -1,30 +1,12 @@
-"""North watch-crew cabins (Cabins 1, 2 and 3) for Residential gallery:
-1. Cutaway street-front cabin wall (`Y = -11.25..-10.375, Z <= 1.04 m`) with one corridor
-   doorway per cabin:
-   - Cabin 1 jammed-open sliding pocket door (`X = 19.375..24.375`) with recessed walkable
-     track sill (`<= 11 mm`), west strike post, and canted pocket leaf tucked inside the west
-     pocket of `SOLID_WALL_W`.
-   - `SOLID_WALL_W` (`X = 24.375..30.00`): Cabin 1 cutaway composite wall, Cabin 2's intact
-     latched corridor door (`X = 28.36..29.52`) with exterior pull bar / locked tab and
-     interior deadbolt / brass lever bar, and the brood-cut west breach jaw (`X = 29.56..30.02`).
-   - Cabin 2 wedged watch-desk chair and braced floor prop bar (`X ≈ 28.94, Y = -10.38..-9.56`)
-     tilted backward underneath the interior door handle.
-   - Cabin 2 brood-cut street exit breach sill (`X = 30.00..35.00, Z <= 11 mm`) with sheared
-     U-channel floor track and low jamb-side resin suture collars.
-   - `SOLID_WALL_E` (`X = 35.00..39.375`): matching brood-cut east breach jaw (`X = 34.98..36.00`),
-     Cabin 3 cutaway composite wall, and east pocket holding Cabin 3's jammed-open steward
-     sliding door leaf, paired with the `X = 39.375..44.375` recessed floor track and east strike.
-2. Two brood-cut interior bedroom partition walls (`SOLID_PART12_N/S`, `SOLID_PART23_N/S`):
-   full-height composite north piers (`Z <= 2.66 m`), cutaway south piers (`Z <= 1.04 m`),
-   peeled outer skins, exposed honeycomb insulation, severed steel C-studs and conduits,
-   sculpted dark-oxblood resin suture ribs, and continuous walkable `< 12 mm` severed floor
-   wall-track sills across each `5.25 m` breach.
-3. Built-in cabin furnishings (`SOLID_CABIN1_BERTH`, `SOLID_CABIN2_DESK`, `SOLID_CABIN3_BERTH`):
-   - Cabin 1 hull-chamfered crew berth, angled footlocker, overhead kit locker, and reading sconce.
-   - Cabin 2 watch desk with empty chair knee-well, blank watch folio, brass instruments,
-     hooded banker lamp, overhead bookshelves, unmade bunk, open hollow half-packed canvas
-     sea-bag with visible folded garments, folded shirt on the mattress, and crew locker.
-   - Cabin 3 steward berth, bedside nightstand with warm brass lamp, and overhead cabin locker.
+"""Three watch cabins at the north side of the gallery.
+
+The two outer sliding doors have jammed inside their pockets. The middle door is
+still braced shut, but the brood has cut through its wall and both partitions.
+Leave the middle of each crossing clear between the torn ends of the tracks.
+
+The west berth has a tucked quilt and coat rail. The middle cabin has the desk,
+books and half-packed sea bag with a shirt hanging over the berth. The steward's
+rumpled bunk faces a shaving mirror in the glow of the night light.
 """
 
 import math
@@ -38,7 +20,7 @@ _PARTS = str(Path(__file__).resolve().parent)
 if _PARTS not in sys.path:
     sys.path.insert(0, _PARTS)
 
-from kit import surface  # noqa: E402
+from kit import shapes, surface  # noqa: E402
 from kit.shapes import channel, circle, outline, rect, round_bar, slot  # noqa: E402
 from shared import (  # noqa: E402
     CABIN_EAST_X,
@@ -66,7 +48,6 @@ FLAT = (90, 0, 0)  # stands a 2D XY shape upright facing south (-Y)
 WALL_BODY_H = 0.96
 WALL_CAP_H = 1.02
 DOOR_JAMB_H = 1.04
-TRACK_H = 0.011  # walkable floor track height cap (strictly < 12 mm)
 
 
 def build(kit):
@@ -102,6 +83,14 @@ def _street_front_wall(kit):
     # Partition 1/2 junction pier cap (`27.25..28.22`).
     _composite_street_span(kit, x0=27.25, x1=28.24, y_s=y_s, y_n=y_n, stud_xs=(27.68,), handrail=False)
 
+    # Brass key cups with amber night lamps on the inside of the pocket mouths.
+    for x in (24.96,38.84):
+        kit.plate(rect(.71,.14,.026), .65, edge=.021, finish="wood", at=(x,y_s-.052,.21))
+        kit.plate(rect(.48,.108,.023), .32, edge=.02, finish="brass", at=(x,y_s-.131,.36))
+        kit.plate(rect(.37,.105,.019), .15, edge=.01, finish="dark", at=(x,y_s-.149,.47))
+        kit.plate(rect(.57,.154,.02), .121, edge=.02, finish="tungsten", group="cabin-lamp", at=(x,y_s-.116,.721))
+        kit.plate(rect(.77,.248,.021), .077, edge=.018, finish="brass", at=(x,y_s-.107,.81))
+
     # Street-side vertical curb pilasters on SOLID_WALL_W west span & junction.
     for px in (24.46, 25.84, 27.34, 28.08):
         kit.plate(
@@ -117,7 +106,8 @@ def _street_front_wall(kit):
     _street_breach_jaw(kit, cut_x=29.96, facing=1, y_s=y_s, y_n=y_n, seed_name="wall_w_jaw")
 
     # --- Cabin 2 brood-cut street exit breach sill (`X = 30.00..35.00`) ---
-    _street_breach_sill(kit, x0=30.00, x1=35.00, y_s=y_s, y_n=y_n, seed_name="street_sill")
+    _threshold_cut(kit, (30, y_mid), -90, .89)
+    _threshold_cut(kit, (35, y_mid), 90, 1.05)
 
     # --- SOLID_WALL_E (`X = 35.00..39.375`) ---
     # Torn west breach jaw (`X = 34.98..36.04`, socketing into Partition 2/3).
@@ -151,10 +141,10 @@ def _sliding_door_track(kit, x0, x1, y_mid):
         rect(span, 0.42, 0.008), 0.017, edge=0.002, finish="dark",
         at=(cx, y_mid, -0.012), cut=0.9, wear=0.4,
     )
-    # Twin bevelled steel outer guide rails (`Z = -0.008..+0.011 m`).
+    # Twin bevelled brass outer guide rails (`Z = -0.008..+0.011 m`).
     for dy in (-0.155, 0.155):
         kit.plate(
-            rect(span - 0.02, 0.068, 0.006), 0.019, edge=0.004, finish="steel",
+            rect(span - 0.02, 0.068, 0.006), 0.019, edge=0.004, finish="brass",
             at=(cx, y_mid + dy, -0.008), cut=0.9, wear=0.82,
         )
     # Central steel guide spline ridge (`Z = -0.006..+0.009 m`).
@@ -350,21 +340,12 @@ def _composite_street_span(kit, x0, x1, y_s, y_n, stud_xs=(), handrail=True):
         )
     surface.grime(wall_skins, from_floor=0.38, under=0.25, amount=0.42)
 
-    # Exposed honeycomb thermal insulation core with recessed top cell pockets.
-    recesses = []
-    cell_step = 0.42
-    n_cells = max(1, int(span / cell_step))
-    if span > 0.34:
-        cw = (span - 0.14) / n_cells
-        for i in range(n_cells):
-            rx = -0.5 * span + 0.07 + (i + 0.5) * cw
-            if cw - 0.07 > 0.08:
-                recesses.append((rect(cw - 0.07, core_d - 0.16, 0.015, x=rx, y=0), 0.036, 0.016))
-    core = kit.plate(
-        rect(span - 0.01, core_d, 0.008), 0.968, recesses=recesses,
-        edge=0.008, finish="insulation", at=(cx, core_cy, -0.01), wear=0.35,
-    )
-    surface.grime(core, from_floor=0.25, under=0.3, amount=0.3)
+    # Sheared cross-section. The flanges hold the two services below the cut plane.
+    kit.plate(rect(span-.01,core_d,.008), .812, edge=.008, finish="insulation",
+              at=(cx,core_cy,-.01))
+    for dy, finish in ((-.121,"jade"), (.113,"ochre")):
+        kit.sweep(round_bar(.084, n=8), [(x0,core_cy+dy,.87),(x1,core_cy+dy,.87)],
+                  chamfer=0, finish=finish, wear=.35)
 
     # Dark steel outer cutaway caps framing the insulation core (`Z = 0.94..1.02 m`).
     with kit.collect() as caps:
@@ -384,6 +365,9 @@ def _composite_street_span(kit, x0, x1, y_s, y_n, stud_xs=(), handrail=True):
         )
 
     if handrail and span >= 0.70:
+        # Walnut entry panels nested into the low reveal below the grab rails.
+        kit.plate(rect(span-.23,.07,.012), .51, edge=.028, finish="wood", at=(cx,y_s-.022,.20))
+        kit.plate(rect(span-.38,.05,.01), .35, edge=.015, finish="jade", at=(cx,y_s-.059,.28))
         _street_handrail(kit, x0 + 0.16, x1 - 0.16, y_s)
 
 
@@ -645,7 +629,7 @@ def _street_breach_jaw(kit, cut_x, facing, y_s, y_n, seed_name):
         for dy in (-0.18, 0.0, 0.18):
             proj = 0.022 + rng.uniform(0.0, 0.020)
             kit.plate(
-                rect(0.07 + proj, 0.14, 0.008), 0.16, edge=0.006, finish="insulation",
+                rect(0.07 + proj, 0.14, 0), 0.16, edge=0, finish="insulation",
                 at=(cut_x + facing * (proj * 0.5 - 0.02), y_mid + dy, row_z), wear=0.35,
             )
 
@@ -687,6 +671,13 @@ def _street_breach_jaw(kit, cut_x, facing, y_s, y_n, seed_name):
             chamfer=0, finish="steel", wear=0.85,
         )
 
+    # The outer lips curl over the exposed core at the forced entrance.
+    for i, setback in enumerate((.04,.23)):
+        x = cut_x - facing*setback
+        kit.sweep(round_bar(.061-i*.013, n=7), [(x,y_s+.02,.67),(x,y_s+.045,.94),
+                  (x-facing*.075,y_mid-.21,1.008),(x,y_mid+.18,.99),(x,y_n-.06,.936),(x,y_n-.03,.58)],
+                  bend=.095, chamfer=0, finish="resin")
+
     # Neat sculpted dark-oxblood resin suture ribs wrapping the cut face (`|x - cut_x| <= 0.09`).
     _resin_sutures_x(kit, cut_x, facing, y_s, y_n, z_top=0.97, rng=rng)
 
@@ -717,117 +708,64 @@ def _resin_sutures_x(kit, cut_x, facing, y_s, y_n, z_top, rng):
             (cut_x + arch * 0.82, y_n - 0.24, float(np.clip(rz + skew * 0.35 + 0.01, 0.06, z_top - 0.04))),
             (cut_x - facing * 0.02, y_n - 0.06, float(np.clip(rz + skew, 0.05, z_top - 0.04))),
         ]
-        kit.weld(rib_pts, size=rng.uniform(0.024, 0.034), bend=0.05, finish="resin", wear=0.5)
+        kit.weld(rib_pts, size=rng.uniform(0.042, 0.060), bend=0.05, finish="resin", wear=0.5)
 
 
-def _street_breach_sill(kit, x0, x1, y_s, y_n, seed_name):
-    """Walkable severed composite wall-track sill (`X = 30.00..35.00, Z <= 0.011 m`) with
-    sheared U-channel floor track, flush stud base-stubs, and low jamb-side resin collars."""
-    rng = kit.random(seed_name)
-    cx = 0.5 * (x0 + x1)
-    span = x1 - x0
-    y_mid = 0.5 * (y_s + y_n)
+def _threshold_cut(kit, center, turn, reach):
+    """The cut turns down onto the deck. Only the torn ends of the wall shoe remain."""
+    with kit.placed(at=(*center, 0), turn=turn):
+        # Tapered bedding compound under a pair of freshly sheared channels.
+        kit.plate([(-.42,-.08), (.42,-.08), (.42,reach), (.22,reach-.26),
+                   (.035,reach-.32), (-.18,reach-.19), (-.41,reach+.18)],
+                  .023, edge=.002, finish="dark", at=(0,0,-.015))
+        for sign in (-1, 1):
+            t = reach - .10 * sign
+            x = sign*.34
+            kit.plate([(x-.065,-.09), (x+.065,-.09), (x+.065,t-.1), (x-.065,t+.055)],
+                      .026, edge=.002, finish="steel", at=(0,0,-.012), wear=.9)
+            # The fillet tapers away into the unbroken wood across the pass.
+            # A half-buried strand curls down the peeled lip, flush across the gap.
+            points = [(x,-.12,.24), (x,.023,.09), (x,.18,.018), (x-.04*sign,t*.6,.009),
+                      (x-.09*sign,t,.003),(x-.18*sign,t+.29,-.008)]
+            kit.add(shapes._tube(points,[.094,.088,.074,.059,.038,.015],7),finish="resin",wear=.43)
+        for x, depth in ((-.105,.4),(.095,.28)):
+            kit.plate(rect(.119, depth, .025), .027, edge=.003, finish="brass", at=(x,.12,-.013))
+        # Two insulating jackets lie inside the bonded edge and end in copper cores.
+        for x, finish in ((-.14, "jade"), (.12, "ochre")):
+            path = [(x,-.15,.42), (x,.018,.28), (x*.8,.12,.08), (x*.92,.29,.02)]
+            kit.sweep(round_bar(.055, n=8), path, bend=.065, finish=finish, chamfer=0)
+            kit.sweep(round_bar(.028, n=7), [path[-2],(x*.95,.36,.011)], finish="brass", chamfer=0)
 
-    # Recessed dark U-channel floor web (`Z = -0.012..+0.005 m`).
-    kit.plate(
-        rect(span + 0.06, 0.72, 0.008), 0.017, edge=0.002, finish="dark",
-        at=(cx, y_mid, -0.012), cut=0.9, wear=0.45,
-    )
-    # Twin sheared steel outer wall-track flanges (`Z = -0.010..+0.011 m`, strictly <= 11 mm!).
-    for dy in (-0.315, 0.315):
-        kit.plate(
-            rect(span + 0.04, 0.095, 0.006), 0.021, edge=0.003, finish="steel",
-            at=(cx, y_mid + dy, -0.010), cut=0.9, wear=0.82,
-        )
-    # Flush cut stud base-stubs spaced along the track interior (`Z = 0.002..0.011 m`).
-    for sx in np.linspace(x0 + 0.65, x1 - 0.65, 5):
-        kit.plate(
-            rect(0.085, 0.18, 0.005), 0.014, edge=0.002, finish="steel",
-            at=(float(sx), y_mid, -0.003), wear=0.85,
-        )
-
-    # Low sculpted tapering resin suture collars strictly within 0.52 m of X = 30.00 and X = 35.00.
-    for edge_x, facing in ((x0, 1.0), (x1, -1.0)):
-        # Transverse base collar bead welding the cut wall bottom into the floor track.
-        kit.weld(
-            [(edge_x - facing * 0.02, y_s + 0.08, 0.045),
-             (edge_x + facing * 0.075, y_mid - 0.14, 0.032),
-             (edge_x + facing * 0.095, y_mid + 0.10, 0.028),
-             (edge_x - facing * 0.02, y_n - 0.08, 0.044)],
-            size=0.034, bend=0.05, finish="resin", wear=0.45,
-        )
-        # Organic curved tapering flank collars hugging the severed track flanges.
-        for side_y in (-1.0, 1.0):
-            reach = rng.uniform(0.36, 0.48)
-            root_pts = [
-                (edge_x - facing * 0.03, y_mid + side_y * 0.35, 0.068),
-                (edge_x + facing * (reach * 0.35), y_mid + side_y * 0.32, 0.028),
-                (edge_x + facing * (reach * 0.72), y_mid + side_y * 0.25, 0.012),
-                (edge_x + facing * reach, y_mid + side_y * 0.21, 0.007),
-            ]
-            kit.weld(root_pts, size=0.030, bend=0.05, finish="resin", wear=0.45)
-
-
-# ------------------------------------------------------------------ 2. Brood-Cut Interior Partitions
 
 def _partition_wall(kit, north_rect, south_rect, seed_name):
-    """Continuous composite bedroom partition wall cut open and sutured:
-    - North pier (`Y = -3.625..-1.875, Z = -0.02..2.66 m`, socketed 4 cm into north wall)
-    - South cutaway pier (`Y = -10.375..-8.875, Z <= 1.02 m`, socketed 5 cm into street wall)
-    - Walkable severed floor wall-track sill (`Y = -8.875..-3.625, Z <= 0.011 m`)"""
-    x0, x1, n_ys, n_yn = north_rect  # (27.25, 28.125, -3.625, -1.875) or (36.00, 36.875, ...)
-    _, _, s_ys, s_yn = south_rect    # (..., -10.375, -8.875)
-    cx = 0.5 * (x0 + x1)
-    w = x1 - x0                      # 0.875 m
+    x0, x1, n_ys, n_yn = north_rect
+    _, _, s_ys, s_yn = south_rect
+    cx = .5 * (x0 + x1)
     rng = kit.random(seed_name)
+    _partition_north_pier(kit, x0, x1, n_ys, n_yn + .04, rng)
+    _partition_south_pier(kit, x0, x1, s_ys - .05, s_yn, rng)
+    for edge, turn in ((n_ys, 180), (s_yn, 0)):
+        _threshold_cut(kit, (cx, edge), turn, rng.uniform(.72, 1.06))
 
-    # --- North full-height composite pier (`Y = -3.625..-1.835, Z = -0.02..2.66 m`) ---
-    _partition_north_pier(kit, x0, x1, n_ys, n_yn + 0.04, rng)
 
-    # --- South cutaway composite pier (`Y = -10.425..-8.875, Z <= 1.02 m`) ---
-    _partition_south_pier(kit, x0, x1, s_ys - 0.05, s_yn, rng)
+def _open_services(kit, length, height):
+    """Section through two jacketed supply pipes in the open head of a wall."""
+    z = height - .112
+    for side, jacket in ((-1, "jade"), (1, "ochre")):
+        x = side * .131
+        # The stepped ferrule and concentric insulated return show the actual cut.
+        for y0, y1, radius, finish in ((-length,-.20,.092,jacket),(-.28,-.175,.105,"steel"),
+                                      (-.20,-.06,.075,"rubber"),(-.09,.025,.048,"brass")):
+            kit.sweep(round_bar(radius, n=10), [(x,y0,z), (x,y1,z)], chamfer=0, finish=finish, wear=.55)
+    for y in (-length*.7, -.38):
+        kit.plate(rect(.62,.085,.014), .25, edge=.012, finish="dark", at=(0,y,z-.16), wear=.65)
+    # Thick bowed stitches envelop the exposed tips and grip both skins.
+    for i, inset in enumerate((.05,.29)):
+        kit.sweep(round_bar(.052-i*.009, n=7),
+                  [(-.405,-inset-.15,z-.14),(-.36,-inset-.1,z+.056),
+                   (-.12,-inset,z+.128),(.24,-inset-.02,z+.104),(.40,-inset-.09,z+.026),
+                   (.415,-inset-.16,z-.16)], bend=.078, chamfer=0, finish="resin", wear=.35)
 
-    # --- Walkable severed floor wall-track sill (`Y = -8.875..-3.625, Z <= 0.011 m`) ---
-    breach_len = n_ys - s_yn         # 5.25 m
-    breach_cy = 0.5 * (n_ys + s_yn)  # -6.25 m
-    # Dark bottom U-channel floor track web (`X` width `0.84 m`, `Z = -0.012..+0.005 m`).
-    kit.plate(
-        rect(0.84, breach_len + 0.06, 0.008), 0.017, edge=0.002, finish="dark",
-        at=(cx, breach_cy, -0.012), cut=0.95, wear=0.45,
-    )
-    # Twin sheared steel outer track flanges along west and east margins (`Z = -0.010..+0.011 m`).
-    for dx in (-0.365, 0.365):
-        kit.plate(
-            rect(0.095, breach_len + 0.04, 0.006), 0.021, edge=0.003, finish="steel",
-            at=(cx + dx, breach_cy, -0.010), cut=0.95, wear=0.82,
-        )
-    # Sheared stud base-plates spaced along the channel floor (`Z = -0.003..+0.011 m`).
-    for sy in np.linspace(s_yn + 0.72, n_ys - 0.72, 5):
-        kit.plate(
-            rect(0.18, 0.09, 0.005), 0.014, edge=0.002, finish="steel",
-            at=(cx, float(sy), -0.003), wear=0.85,
-        )
-
-    # Low sculpted tapering resin suture collars strictly within 0.52 m of each jamb (`-3.625` and `-8.875`).
-    for edge_y, facing in ((n_ys, -1.0), (s_yn, 1.0)):
-        # Transverse base collar bead welding the cut partition foot cleanly to the floor track.
-        kit.weld(
-            [(x0 + 0.08, edge_y - facing * 0.02, 0.048),
-             (cx - 0.14, edge_y + facing * 0.085, 0.034),
-             (cx + 0.12, edge_y + facing * 0.095, 0.030),
-             (x1 - 0.08, edge_y - facing * 0.02, 0.046)],
-            size=0.036, bend=0.05, finish="resin", wear=0.45,
-        )
-        # Organic curved tapering flank collars hugging the severed track flanges.
-        for side_x in (-1.0, 1.0):
-            reach = rng.uniform(0.36, 0.49)
-            pts = [
-                (cx + side_x * 0.36, edge_y - facing * 0.03, 0.072),
-                (cx + side_x * 0.33, edge_y + facing * (reach * 0.35), 0.028),
-                (cx + side_x * 0.26, edge_y + facing * (reach * 0.72), 0.012),
-                (cx + side_x * 0.22, edge_y + facing * reach, 0.007),
-            ]
-            kit.weld(pts, size=0.030, bend=0.05, finish="resin", wear=0.45)
 
 
 def _partition_north_pier(kit, x0, x1, y_cut, y_wall, rng):
@@ -862,20 +800,15 @@ def _partition_north_pier(kit, x0, x1, y_cut, y_wall, rng):
                 rect(skin_t, depth, 0.010), 1.60, edge=0.008, finish="ivory",
                 at=(sx, cy, 0.98), cut=0.7, wear=0.50,
             )
-        # Top structural header beam (`curb` cornice + `dark` cap, `Z = 2.56..2.66 m`).
-        kit.plate(
-            rect((x1 - x0) + 0.04, depth + 0.02, 0.012), 0.075, edge=0.008, finish="curb",
-            at=(cx, cy, 2.56), wear=0.65,
-        )
-        kit.plate(
-            rect((x1 - x0) + 0.01, depth + 0.01, 0.008), 0.045, edge=0.006, finish="dark",
-            at=(cx, cy, 2.615), wear=0.5,
-        )
+        for sx in (w_cx, e_cx):
+            kit.plate(rect(.144, depth, .012), .10, edge=.01, finish="dark", at=(sx,cy,2.55))
+    with kit.placed(at=(cx,y_cut,0),turn=180):
+        _open_services(kit, depth, 2.64)
     surface.grime(pier_skins, from_floor=0.45, under=0.25, amount=0.42)
 
     # Recessed thermal insulation core spanning the interior of the north pier.
     kit.plate(
-        rect(core_w, depth - 0.04, 0.008), 2.57, edge=0.008, finish="insulation",
+        rect(core_w, depth - 0.04, 0.008), 2.45, edge=0.008, finish="insulation",
         at=(cx, cy + 0.02, 0.0), wear=0.35,
     )
 
@@ -910,15 +843,10 @@ def _partition_south_pier(kit, x0, x1, y_wall, y_cut, rng):
             )
     surface.grime(pier_skins, from_floor=0.38, under=0.25, amount=0.42)
 
-    # Recessed honeycomb insulation core with top cell pockets visible from 54°.
-    recesses = [
-        (rect(core_w - 0.14, 0.42, 0.014, x=0, y=ry), 0.036, 0.016)
-        for ry in (-0.36, 0.24)
-    ]
-    kit.plate(
-        rect(core_w, depth - 0.03, 0.008), 0.968, recesses=recesses,
-        edge=0.008, finish="insulation", at=(cx, cy - 0.015, -0.01), wear=0.35,
-    )
+    kit.plate(rect(core_w, depth - .03, .008), .81, edge=.008, finish="insulation",
+              at=(cx,cy-.015,-.01))
+    with kit.placed(at=(cx,y_cut,0)):
+        _open_services(kit, depth, 1.0)
 
     # Dark outer cutaway top caps (`Z = 0.94..1.02 m`) + transverse steel C-stud rib.
     with kit.collect() as caps:
@@ -928,12 +856,6 @@ def _partition_south_pier(kit, x0, x1, y_wall, y_cut, rng):
                 finish="dark", at=(sx, cy, 0.94), wear=0.62,
             )
     darken(caps, lambda p: 0.35 * np.clip((p[:, 2] - 0.86) / 0.16, 0, 1))
-    kit.sweep(
-        channel(0.11, 0.065, 0.018),
-        [(x0 + 0.08, cy, 0.945), (x1 - 0.08, cy, 0.945)],
-        up=(0, 0, 1), chamfer=0, finish="steel", wear=0.82,
-    )
-
     # Matching north cut face (`Y = y_cut = -8.875`, sutures strictly `Y <= -8.76`).
     _partition_cut_face(kit, x0, x1, y_cut, facing=1.0, z_top=0.97, chair_z=0.64, rng=rng)
 
@@ -944,14 +866,14 @@ def _partition_cut_face(kit, x0, x1, y_cut, facing, z_top, chair_z, rng):
     cx = 0.5 * (x0 + x1)
 
     # Layered recessed insulation core blocks so light catches horizontal/vertical honeycomb pockets.
-    n_rows = max(3, int(round(z_top / 0.30)))
+    n_rows = max(2, int(round(z_top / 0.43)))
     row_h = (z_top - 0.10) / n_rows
     for i in range(n_rows):
         rz = 0.06 + i * row_h
         for dx in (-0.21, 0.0, 0.21):
             proj = 0.014 + rng.uniform(0.0, 0.022)
             kit.plate(
-                rect(0.17, 0.08 + proj, 0.008), row_h - 0.03, edge=0.006, finish="insulation",
+                rect(0.17, 0.08 + proj, 0), row_h - 0.03, edge=0, finish="insulation",
                 at=(cx + dx, y_cut + facing * (proj * 0.5 - 0.025), rz), wear=0.35,
             )
 
@@ -987,6 +909,15 @@ def _partition_cut_face(kit, x0, x1, y_cut, facing, z_top, chair_z, rng):
             bend=0.10, up=(0, facing, 0), chamfer=0, finish="steel", wear=0.88,
         )
 
+    # Split thermal jackets down either side of the torn bulkhead.
+    for side, fin in ((-1, "jade"), (1, "ochre")):
+        dx = side*.153
+        for start, end, radius, coat in ((.05,.29,.069,fin), (.27,.34,.075,"steel"),
+                                         (.30,.57,.046,"dark"), (.49,.94,.068,fin)):
+            kit.sweep(round_bar(radius, n=8),
+                      [(cx+dx,y_cut+facing*.034,z_top*start),
+                       (cx+dx,y_cut+facing*.034,z_top*end)], chamfer=0, finish=coat)
+
     # Sheared conduit pipes emerging from the partition cavity.
     conduit_zs = (0.40, 1.36, 2.18) if z_top > 1.5 else (0.34, 0.76)
     for cz in conduit_zs:
@@ -1007,14 +938,14 @@ def _partition_cut_face(kit, x0, x1, y_cut, facing, z_top, chair_z, rng):
              float(z))
             for i, z in enumerate(np.linspace(0.02, z_top - 0.02, n_pts))
         ]
-        kit.weld(pts, size=0.036, bend=0.04, finish="resin", wear=0.45)
+        kit.weld(pts, size=0.062, bend=0.04, finish="resin", wear=0.45)
 
-    n_ribs = 6 if z_top > 1.5 else 3
+    n_ribs = 4 if z_top > 1.5 else 2
     for i, rz in enumerate(np.linspace(0.22, z_top - 0.18, n_ribs)):
         skew = (0.14 if i % 2 == 0 else -0.13) + rng.uniform(-0.03, 0.03)
         if z_top <= 1.5:
             skew *= 0.6
-        arch = facing * (0.050 + rng.uniform(0.008, 0.024))
+        arch = facing * rng.uniform(.107, .125)
         rib_pts = [
             (x0 + 0.05, y_cut - facing * 0.02, float(np.clip(rz - skew, 0.06, z_top - 0.05))),
             (x0 + 0.24, y_cut + arch * 0.80, float(np.clip(rz - skew * 0.35 + 0.03, 0.08, z_top - 0.05))),
@@ -1022,7 +953,7 @@ def _partition_cut_face(kit, x0, x1, y_cut, facing, z_top, chair_z, rng):
             (x1 - 0.24, y_cut + arch * 0.80, float(np.clip(rz + skew * 0.35 + 0.01, 0.08, z_top - 0.05))),
             (x1 - 0.05, y_cut - facing * 0.02, float(np.clip(rz + skew, 0.06, z_top - 0.05))),
         ]
-        kit.weld(rib_pts, size=rng.uniform(0.025, 0.036), bend=0.05, finish="resin", wear=0.5)
+        kit.weld(rib_pts, size=rng.uniform(0.050, 0.070), bend=0.05, finish="resin", wear=0.5)
     # Two secondary counter-diagonal tendon stitches on full-height north piers to break regularity.
     if z_top > 1.5:
         for rz, sgn in ((0.76, 1.0), (1.84, -1.0)):
@@ -1068,20 +999,10 @@ def _cabin1_furnishings(kit):
         rect(1.69, 1.37, 0.065), 0.18, edge=0.034, finish="linen",
         at=(22.025, -2.705, 0.465), wear=0.22,
     )
-    # Plump linen pillow at east headboard.
-    kit.plate(
-        rect(0.42, 0.66, 0.085), 0.135, edge=0.042, finish="linen",
-        at=(22.62, -2.68, 0.615), turn=-4, wear=0.2,
-    )
-    # Neat folded slate-blue blanket coverlet across west/center of the mattress.
-    kit.plate(
-        rect(0.96, 1.39, 0.055), 0.072, edge=0.024, finish="blanket",
-        at=(21.68, -2.71, 0.595), wear=0.3,
-    )
-    kit.plate(
-        rect(0.32, 1.41, 0.040), 0.058, edge=0.020, finish="blanket",
-        at=(22.08, -2.71, 0.635), wear=0.32,
-    )
+    _bedspread(kit, 21.75, 1.11, "lagoon", quilt=True)
+    _puff(kit, (22.21, -2.72, .68), 1.32, .21, .134, "blanket", 89)
+    _puff(kit, (22.60, -2.57, 0.625), 0.88, 0.46, 0.22, "wool", 86)
+    _puff(kit, (22.48, -3.08, 0.635), 0.49, 0.36, 0.235, "ochre", -14)
 
     # Low trunk/cream_case footlocker tucked neatly along the NW chamfer at (20.42, -3.10), turned 45 deg
     # so it parallels the hull wall and stays strictly X - Y >= 23.20 and X <= 20.82!
@@ -1134,7 +1055,7 @@ def _cabin2_furnishings(kit):
     - West half (`X = 28.80..31.88`): Watch desk with clearly empty chair knee-well, blank watch folio,
       brass instruments, articulated hooded banker lamp (`cabin-lamp`), and two overhead bookshelves.
     - East half (`X = 31.96..35.20`): Unmade watch-crew bunk with genuinely hollow open-mouthed
-      half-packed canvas sea-bag, folded garments inside + folded shirt beside it, and crew locker."""
+      half-packed canvas sea-bag, folded garments and trailing shirt, and crew locker."""
     # --- West half: Built-in watch desk (`X = 28.80..31.88, Y = -3.42..-1.90, Z = 0..0.78 m`) ---
     with kit.collect() as desk_wood:
         # Twin side drawer pedestals framing the clearly empty central knee-well (`X = 29.66..31.02`).
@@ -1157,8 +1078,15 @@ def _cabin2_furnishings(kit):
         kit.plate(rect(3.10, 0.036, 0.008), 0.032, edge=0.006, finish="brass", at=(30.34, -3.42, 0.742), wear=0.88)
     surface.grime(desk_wood, from_floor=0.28, under=0.25, amount=0.38)
 
-    # Desktop props: open blank linen watch folio + brass parallel ruler + chart dividers + log case.
-    with kit.placed(at=(30.28, -2.86, 0.778), turn=-4):
+    # Leather writing pad with a recessed blue field and an enamel pen pot.
+    kit.plate(rect(1.72, 0.93, 0.065), 0.036, edge=0.01, finish="trunk", at=(30.30, -2.84, 0.765))
+    kit.plate(rect(1.61, 0.83, 0.05), 0.03, edge=0.008, finish="blanket", at=(30.30, -2.84, 0.785))
+    with kit.placed(at=(29.22, -2.92, 0.768)):
+        kit.lathe([(0, 0), (0.105, 0), (0.125, 0.21), (0.10, 0.21),
+                   (0.08, 0.04), (0, 0.04)], sides=12, r=0.005, finish="child_case")
+        for dx, height, fin in ((-0.12, 0.36, "brass"), (0.03, 0.31, "dark"), (0.11, 0.40, "wood")):
+            bar(kit, round_bar(0.018, n=6), (0, 0, 0.025), (dx, 0.035, height), fin)
+    with kit.placed(at=(30.28, -2.86, 0.805), turn=-4):
         # Leather-bound dark/wood open folio cover (`0.68 x 0.44 m`).
         kit.plate(rect(0.68, 0.44, 0.012), 0.016, edge=0.004, finish="wood", at=(0, 0, 0.0), wear=0.7)
         kit.plate(rect(0.044, 0.445, 0.006), 0.022, edge=0.004, finish="brass", at=(0, 0, 0.002), wear=0.85)
@@ -1166,13 +1094,13 @@ def _cabin2_furnishings(kit):
         kit.plate(rect(0.30, 0.40, 0.005), 0.018, edge=0.003, finish="linen", at=(-0.165, 0, 0.012), wear=0.1)
         kit.plate(rect(0.30, 0.40, 0.005), 0.022, edge=0.003, finish="linen", at=(0.165, 0, 0.012), wear=0.1)
     # Machined brass parallel ruler angled across the east side of the folio.
-    with kit.placed(at=(30.78, -2.98, 0.782), turn=26):
+    with kit.placed(at=(30.86, -2.98, 0.805), turn=26):
         kit.plate(rect(0.36, 0.042, 0.004), 0.014, edge=0.003, finish="brass", at=(0, -0.048, 0), wear=0.92)
         kit.plate(rect(0.36, 0.042, 0.004), 0.014, edge=0.003, finish="brass", at=(0, 0.048, 0), wear=0.92)
         for lx in (-0.11, 0.11):
             bar(kit, box(0.014, 0.008), (lx - 0.02, -0.048, 0.016), (lx + 0.02, 0.048, 0.016), "brass")
     # Small brass chart dividers / compass resting west of the folio.
-    with kit.placed(at=(29.74, -2.74, 0.782), turn=-32):
+    with kit.placed(at=(29.74, -2.74, 0.805), turn=-32):
         kit.drum(0.022, 0.018, flange=0, n=10, finish="brass", at=(0, 0.08, 0.009), wear=0.9)
         bar(kit, box(0.014, 0.010), (0, 0.08, 0.009), (-0.055, -0.09, 0.008), "brass")
         bar(kit, box(0.014, 0.010), (0, 0.08, 0.009), (0.055, -0.09, 0.008), "brass")
@@ -1205,25 +1133,28 @@ def _cabin2_furnishings(kit):
         rect(3.08, 1.40, 0.070), 0.18, edge=0.036, finish="linen",
         at=(33.56, -2.69, 0.465), wear=0.22,
     )
-    # Askew linen pillow tossed near the east headboard.
-    kit.plate(
-        rect(0.56, 0.44, 0.085), 0.14, edge=0.044, finish="linen",
-        at=(34.64, -2.38, 0.62), turn=19, wear=0.2,
-    )
-    # Thrown-back rumpled blanket quilt bunched diagonally across the east/south corner of the bunk.
-    _thrown_back_quilt(kit, x0=33.86, y0=-3.06, z_bed=0.625)
+    _puff(kit, (34.68, -2.42, 0.62), 0.75, 0.54, 0.23, "lagoon", 13)
+    _puff(kit, (34.19, -2.39, 0.63), 0.44, 0.39, 0.20, "wool", -18)
+    # Kicked down to the near edge in folds under the sleeve.
+    _puff(kit, (34.27,-3.05,.622), 1.42,.59,.22,"madder", -5, ripple=.065)
+    _puff(kit, (34.20,-3.02,.68), 1.22,.42,.26,"ochre", 12, ripple=.10)
+    _puff(kit, (34.58,-3.2,.72), .87,.27,.25,"madder", -7, ripple=-.068)
 
-    # --- Open, genuinely hollow half-packed personal canvas sea-bag (`X ≈ 33.15, Y ≈ -2.70, Z ≈ 0.63..1.04 m`) ---
-    _open_canvas_seabag(kit, at=(33.16, -2.70, 0.630))
-
-    # Folded linen shirt resting on the mattress right beside the open sea-bag (frozen mid-pack).
-    with kit.placed(at=(32.46, -2.88, 0.635), turn=-12):
-        # Main folded linen shirt torso + collar yoke + tucked sleeve fold.
-        kit.plate(rect(0.38, 0.30, 0.042), 0.056, edge=0.018, finish="linen", at=(0, 0, 0.0), wear=0.2)
-        kit.plate(rect(0.24, 0.11, 0.024), 0.030, edge=0.010, finish="linen", at=(0, 0.095, 0.044), wear=0.2)
-        kit.plate(rect(0.11, 0.24, 0.022), 0.024, edge=0.008, finish="linen", at=(0.145, -0.02, 0.042), turn=5, wear=0.2)
-        # Small folded slate-blue neckerchief/cloth resting atop the shirt corner.
-        kit.plate(rect(0.18, 0.14, 0.024), 0.028, edge=0.010, finish="blanket", at=(-0.08, -0.05, 0.050), turn=16, wear=0.3)
+    # One sleeve caught across the bag lip, shirt hanging off the mattress.
+    with kit.placed(matrix=Matrix.Translation((33.10, -2.73, 0.62)) @ Matrix.Diagonal([1.32, 1.24, 1.16, 1])):
+        _open_canvas_seabag(kit, at=(0, 0, 0))
+    from walls import bent_sheet
+    shirt = []
+    for u in np.linspace(-1,1,11):
+        crease = .032*math.cos(7*u)
+        shirt.append([(32.35+.25*u, y, z+crease) for y,z in
+                      ((-3.49,.33+.072*u),(-3.48,.61),(-3.4,.694),(-3.04,.709),(-2.87,.708),(-2.54,.693))])
+    kit.add(bent_sheet(shirt,.048),finish="lagoon",detail="linen")
+    kit.sweep(rect(.31,.081,.028),
+              [(33.12,-2.81,1.01),(32.91,-2.83,1.12),(32.76,-2.86,1.04),
+               (32.66,-2.92,.74),(32.39,-3.04,.725)],
+              bend=.085, chamfer=.012, finish="lagoon")
+    kit.plate(rect(.45,.059,.012),.09,edge=.01,finish="wool",at=(32.35,-3.49,.382),turn=(0,-8,0))
 
     # Overhead wood crew locker (`X = 32.10..35.10, Y = -2.42..-1.89, Z = 1.62..2.26 m`).
     _overhead_locker(kit, x0=32.10, x1=35.10, y_s=-2.42, y_n=-1.90, z0=1.62, z1=2.26, doors=3)
@@ -1278,37 +1209,85 @@ def _cabin2_banker_lamp(kit, x, y, z):
             )
 
 
-def _thrown_back_quilt(kit, x0, y0, z_bed):
-    """Organic folded and rumpled thrown-back quilt resting on the east half of Cabin 2's bunk."""
-    def quilt_fold(length, width, height, ripple, at, turn):
-        n = 14
-        xs = np.linspace(-length * 0.5, length * 0.5, 5)
-        sections = []
-        for k, lx in enumerate(xs):
-            taper = 0.72 if k in (0, 4) else (0.96 if k in (1, 3) else 1.04)
-            wave = ripple * math.sin(k * 1.4)
-            ry = width * 0.5 * taper
-            rz = height * 0.5 * (0.85 if k in (0, 4) else 1.0)
-            ring = []
-            for i in range(n):
-                a = 2 * math.pi * i / n
-                y = ry * math.cos(a) + wave
-                z = rz * math.sin(a)
-                if z < 0:
-                    z *= 0.45
-                ring.append((float(lx), y, z + rz * 0.48))
-            sections.append(ring)
-        kit.loft(sections, closed_ends=True, smooth=2, chamfer=0.018, finish="blanket", at=at, turn=turn, wear=0.3)
+def _bedspread(kit, cx, width, finish, quilt=False):
+    """A continuous shell follows the mattress, rounds the piping and hangs over the fascia."""
+    from walls import bent_sheet
 
-    # Diagonal layered quilt folds pushed back toward the east foot of the mattress.
-    quilt_fold(1.18, 0.62, 0.11, 0.045, at=(x0 + 0.58, y0 + 0.06, z_bed), turn=-14)
-    quilt_fold(0.98, 0.46, 0.125, -0.04, at=(x0 + 0.46, y0 - 0.14, z_bed + 0.045), turn=11)
-    quilt_fold(0.84, 0.34, 0.105, 0.03, at=(x0 + 0.68, y0 - 0.24, z_bed + 0.070), turn=-22)
-    # Soft corner drape spilling slightly over the south bunk frame rail.
-    kit.plate(
-        rect(0.56, 0.085, 0.032), 0.22, edge=0.022, finish="blanket",
-        at=(x0 + 0.58, -3.46, 0.44), turn=-5, wear=0.3,
-    )
+    rows = []
+    for u in np.linspace(-1, 1, 19 if quilt else 14):
+        x = cx + width*u*.5
+        row = []
+        # Starting at the bottom of the overhang makes +X cross the run towards the head.
+        drop = .17 + .026*math.cos(7*u) if quilt else .32 + .115*math.sin(4*u-.5)
+        wave = .018*math.sin(12*u) if quilt else .038*math.cos(9*u)
+        for t, angle in ((0,0),(.72,0),(1,.35),(1,1.05)):
+            row.append((x, -3.48 + wave + .096*(1-math.cos(angle)), .625 - drop*(1-t)+.115*math.sin(angle)))
+        for v in np.linspace(0, 1, 18 if quilt else 12):
+            y = -3.34 + 1.27*v
+            if quilt:
+                # Deep buttoned diamonds between the two bound edges.
+                tuft = math.cos(3*math.pi*u)*math.cos(7*math.pi*v)
+                height = .738 - .066*max(0,tuft) + .019*math.sin(math.pi*v)
+                offset = wave*.5
+            else:
+                crease = math.sin(9*u+3*v) + .44*math.sin(17*u-6*v)
+                height = .778 + .058*crease + .045*math.cos(5*v-3*u)
+                offset = .07*math.sin(7*u+v) + u*.038
+            row.append((x + (.02 if quilt else .052)*math.sin(v*7), y + offset, height))
+        rows.append(row)
+    fabric = kit.add(bent_sheet(rows, .081), finish=finish, detail="wool")
+    # Sewn-in border follows the cloth across the fascia.
+    def binding(c):
+        width_from_edge = np.abs(c.p[:,0]-cx) / width
+        trim = surface._step(.378,.44,width_from_edge)
+        c.color = surface._mix(c.color, surface.linear(0xD6B775), .72*trim)
+        c.color *= (1-.32*surface._step(.735,.69,c.p[:,2]))[:,None]
+    fabric.effects.append(binding)
+
+
+def _folded_throw(kit):
+    """Two layers of indigo wool, with the striped end turned back across the rumpled cover."""
+    from walls import bent_sheet
+
+    def fold(u, v, top):
+        x = 41.56 + .346*u + .14*(v-.5) + .043*math.sin(5*v)
+        y = -3.25 + 1.07*v - .06*u + .025*math.cos(5*u)
+        z = .931 + .042*math.sin(7*u+v) + .024*math.cos(3*u-6*v)
+        if top:
+            z += .064 + .052*math.sin(v*math.pi)
+        return x, y, z
+
+    # Follow the skew of the turned edge so the bands stay woven into the fold.
+    def stripes(c):
+        u = (c.p[:, 0]-41.59)/.346
+        t = c.p[:, 1]+3.25+.06*u-.025*np.cos(5*u)
+        band = np.maximum(surface._step(.088, .036, abs(t-.58)), surface._step(.049, .012, abs(t-.76)))
+        c.color = surface._mix(c.color, surface.linear(0xE0B672), .82*band)
+
+    for top, run in ((False, np.linspace(0, 1, 10)), (True, (.43, .49, .55, .61, .65, .71, .75, .83, .91, .99))):
+        grid = [[fold(u, v, top) for v in run] for u in np.linspace(-1, 1, 13)]
+        piece = kit.add(bent_sheet(grid, .075 if top else .112), finish="indigo", detail="wool")
+        if top:
+            piece.effects.append(stripes)
+
+
+def _puff(kit, at, length, width, height, finish, turn, ripple=0):
+    """Compressed underside, pinched ends and uneven loft along a stuffed textile."""
+    sections = []
+    for i in range(9):
+        u = i / 8
+        crown = math.sin(math.pi * u)
+        fullness = .52 + .46*crown + .12*math.sin(14*u)
+        offset = ripple * math.sin(8 * u + 0.4)
+        radius = width * (0.41 + 0.09 * crown)
+        ring = []
+        for j in range(10):
+            a = math.tau * j / 10
+            y = radius * math.cos(a) + offset
+            z = height * (0.26 + (fullness * 0.74 if j < 5 else 0.26) * math.sin(a))
+            ring.append((length * (u - 0.5), y, z))
+        sections.append(ring)
+    kit.loft(sections, smooth=1, chamfer=0.014, finish=finish, at=at, turn=turn, wear=0.24)
 
 
 def _cabin2_bookshelves(kit, x0, x1, y_wall):
@@ -1352,10 +1331,16 @@ def _cabin2_bookshelves(kit, x0, x1, y_wall):
     kit.plate(rect(0.48, 0.34, 0.018), 0.24, edge=0.010, finish="wood", at=(31.38, cy, 1.60), wear=0.7)
     kit.plate(rect(0.065, 0.026, 0.004), 0.05, edge=0.004, finish="brass", at=(31.38, cy - 0.175, 1.72), wear=0.9)
 
-    # Upper shelf (`Z = 2.10`) props: colony equipment cases.
-    kit.plate(rect(0.68, 0.35, 0.022), 0.25, edge=0.012, finish="trunk", at=(29.40, cy, 2.10), wear=0.65)
-    kit.plate(rect(0.60, 0.34, 0.022), 0.22, edge=0.012, finish="cream_case", at=(30.28, cy, 2.10), wear=0.6)
-    kit.plate(rect(0.64, 0.34, 0.022), 0.24, edge=0.012, finish="trunk", at=(31.22, cy, 2.10), wear=0.65)
+    # Travel journals stacked beside a bulbous enamel flask and its matching cup.
+    for i, fin in enumerate(("lagoon", "madder", "ochre")):
+        kit.plate(rect(0.52 - i * 0.045, 0.31, 0.018), 0.092, edge=0.012,
+                  finish=fin, at=(29.31, cy, 2.09 + i * 0.08), turn=(3, -6, 8)[i])
+    kit.lathe([(0, 0), (0.125, 0), (0.16, 0.13), (0.14, 0.26), (0.07, 0.32),
+               (0.07, 0.39), (0, 0.39)], sides=12, r=0.008, finish="child_case", at=(30.09, cy, 2.09))
+    kit.drum(0.084, 0.07, flange=0, n=12, finish="brass", at=(30.09, cy, 2.48))
+    kit.lathe([(0, 0), (0.08, 0), (0.105, 0.16), (0.085, 0.16), (0.065, 0.03),
+               (0, 0.03)], sides=12, r=0.004, finish="ivory", at=(30.45, cy, 2.09))
+    kit.plate(rect(0.64, 0.34, 0.022), 0.24, edge=0.012, finish="trunk", at=(31.22, cy, 2.09), wear=0.65)
 
 
 def _open_canvas_seabag(kit, at):
@@ -1461,19 +1446,15 @@ def _cabin3_furnishings(kit):
             kit.plate(rect(0.14, 0.036, 0.006), 0.044, edge=0.005, finish="brass", at=(dx, -3.492, 0.30), wear=0.9)
     surface.grime(berth3_wood, from_floor=0.28, under=0.25, amount=0.38)
 
-    # Crisp linen mattress, east headboard pillow, and neatly folded blanket throw.
+    # Soft folded throw draped over the drawer fronts.
     kit.plate(
         rect(1.36, 1.38, 0.065), 0.18, edge=0.034, finish="linen",
         at=(41.70, -2.69, 0.465), wear=0.22,
     )
-    kit.plate(
-        rect(0.40, 0.64, 0.080), 0.135, edge=0.042, finish="linen",
-        at=(42.15, -2.68, 0.615), turn=3, wear=0.2,
-    )
-    kit.plate(
-        rect(0.80, 1.40, 0.055), 0.072, edge=0.024, finish="blanket",
-        at=(41.44, -2.69, 0.595), wear=0.3,
-    )
+    _puff(kit, (42.12, -2.63, 0.62), 0.93, 0.42, 0.235, "wool", 86)
+    _puff(kit, (41.98, -3.08, 0.64), 0.43, 0.38, 0.21, "blanket", 16)
+    _bedspread(kit, 41.47, .926, "ochre")
+    _folded_throw(kit)
 
     # Built-in wood bedside nightstand (`X = 40.40..40.96, Y = -2.66..-1.90, Z = 0..0.64 m`).
     with kit.collect() as stand_wood:
@@ -1487,7 +1468,7 @@ def _cabin3_furnishings(kit):
     surface.grime(stand_wood, from_floor=0.26, under=0.25, amount=0.38)
 
     # Warm brass bedside lamp (`X = 40.68, Y = -2.28, Z = 0.64..1.08 m`) with glowing tungsten diffuser.
-    _cabin3_bedside_lamp(kit, x=40.68, y=-2.28, z=0.638)
+    _cabin3_bedside_lamp(kit, x=40.68, y=-2.38, z=0.626)
 
     # Overhead wood cabin locker (`X = 40.44..42.44, Y = -2.40..-1.89, Z = 1.62..2.24 m`).
     _overhead_locker(kit, x0=40.44, x1=42.44, y_s=-2.40, y_n=-1.90, z0=1.62, z1=2.24, doors=2)
@@ -1495,7 +1476,7 @@ def _cabin3_furnishings(kit):
 
 def _cabin3_bedside_lamp(kit, x, y, z):
     """Turned brass bedside table lamp (`Z_local = 0..0.44 m`) with glowing `tungsten` diffuser in `cabin-lamp`."""
-    with kit.placed(at=(x, y, z)):
+    with kit.placed(matrix=Matrix.Translation((x, y, z)) @ Matrix.Diagonal([1.85, 1.85, 1.38, 1])):
         # Turned brass stepped base & fluted column stem.
         stem = [
             (0.0, 0.0), (0.095, 0.0), (0.095, 0.024), (0.074, 0.044),
@@ -1515,7 +1496,7 @@ def _cabin3_bedside_lamp(kit, x, y, z):
             (0.0, 0.375), (0.112, 0.355), (0.120, 0.362), (0.082, 0.415),
             (0.032, 0.422), (0.018, 0.442), (0.0, 0.442),
         ]
-        kit.lathe(cap, sides=18, r=0.003, finish="dark", wear=0.5)
+        kit.lathe(cap, sides=18, r=0.003, finish="child_case", wear=0.5)
         # Brass upper finial & lower shade gallery ring.
         ring_lo = [(0.084, 0.228), (0.100, 0.228), (0.100, 0.248), (0.084, 0.248)]
         kit.lathe(ring_lo, sides=18, r=0, finish="brass", wear=0.92)

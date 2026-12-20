@@ -1,16 +1,11 @@
 """Walkable habitation deck for Residential gallery.
 
-Separates two clear architectural zones in a single watertight constrained Delaunay net
-(`delaunay_2d_cdt`, `BASE_Z = -0.07 m`, 0 non-manifold edges, 0 inverted faces):
+One constrained Delaunay net follows the cut edges of the waiting-bay carpets,
+drain slots and thresholds on the terrazzo, and the planks and bound rugs inside
+the cabins. Face groups select the map's three fine surface finishes. Vertex
+colours carry the larger patterns of wear, wheel marks and warm spill.
 
-1. Public Boarding Street & Arrival Concourse (`slate` staggered 1.80 x 3.60 m promenade
-   deck plates, machined `steel` expansion thresholds with +4 mm bevelled comb ribs,
-   two recessed slotted `steel` utility drains, and organic bellhop-cart wheel tracks).
-2. Three North Watch-Crew Cabins (`parquet` wood-cork longitudinal planks with warm
-   tungsten lamp pools and three flush-embedded `blanket` woven textile runners separated
-   from the public street by machined `steel` doorway threshold plates along Y = -11.25..-10.375).
-
-World space: X east, Y north, Z up, deck at Z = 0.
+World space is X east, Y north, Z up, deck at Z = 0.
 """
 
 import math
@@ -84,12 +79,25 @@ CABIN_BAYS_X = (
     (36.875, CABIN_EAST_X + TUCK),
 )
 
-# Three flush-embedded woven textile cabin runners (blanket finish).
+# Independently bound rugs, with the longer edge of the steward's runner along the bed.
 RUNNERS = (
-    (20.55, 26.35, -7.65, -4.95),  # Cabin 1
-    (28.95, 35.15, -7.65, -4.95),  # Cabin 2
-    (37.75, 43.25, -7.65, -4.95),  # Cabin 3
+    (20.36, 26.38, -7.76, -4.46),
+    (29.36, 34.74, -7.40, -4.22),
+    (39.14, 42.64, -9.05, -4.18),
 )
+
+# Fitted moquette in the waiting bays, trimmed back at the caster turns and drains.
+# A hard apron runs through the queue and around the two wall returns.
+BAYS = [
+    [(4.42,-31.85), (10.68,-31.85), (10.68,-28.06), (9.13,-26.51), (4.42,-26.51)],
+    [(15.54,-31.85), (22.36,-31.85), (22.36,-25.13), (20.13,-25.13), (15.54,-29.65)],
+    [(4.42,-25.51), (9.53,-25.51), (11.24,-23.8), (11.24,-22.41), (4.42,-22.41)],
+    [(19.98,-15.58), (19.98,-11.63), (22.50,-11.63), (22.50,-15.58), (21.74,-16.34), (20.74,-16.34)],
+    [(23.63,-14.53), (23.63,-11.63), (29.72,-11.63), (29.72,-13.75), (27.77,-15.70), (24.80,-15.70)],
+    [(35.28,-13.75), (35.28,-11.63), (43.79,-11.63), (43.79,-14.53), (42.62,-15.70), (37.23,-15.70)],
+    [(24.01,-20.71), (27.55,-18.95), (32.90,-18.95), (34.72,-20.77), (34.72,-24.2), (24.01,-24.2)],
+    [(35.45,-20.77), (37.27,-18.95), (41.52,-18.95), (43.41,-20.84), (43.41,-23.41), (42.62,-24.2), (35.45,-24.2)],
+]
 
 # Warm tungsten cabin lamp floor pool centres (Cabins 1, 2, 3).
 CABIN_LAMP_POOLS = (
@@ -102,16 +110,13 @@ CABIN_LAMP_POOLS = (
 SLATE, STEEL, PARQUET, BLANKET = 0, 1, 2, 3
 
 # Palette (linear RGB)
-SLATE_BASE = linear(0x6D7B87)          # calm mid-slate 0x677580..0x73828E
-SLATE_WORN = linear(0x8896A2)
+SLATE_BASE = linear(0x83837B)          # calm mid-slate 0x677580..0x73828E
+SLATE_WORN = linear(0xB0ACA0)
 STEEL_BASE = linear(0x7D878E)
 STEEL_BRIGHT = linear(0xD2DADF)
-PARQUET_WARM = linear(0x8B6C52)        # honey wood-cork
-PARQUET_DEEP = linear(0x785C45)        # walnut wood-cork
+PARQUET_WARM = linear(0x99734D)        # honey wood-cork
+PARQUET_DEEP = linear(0x664334)        # walnut wood-cork
 TUNGSTEN_POOL = linear(0xC99E6E)       # warm lamp spill tint on cabin planks
-RUNNER_FIELD = linear(0x4E6A75)        # woven slate-teal cabin runner field
-RUNNER_BORDER = linear(0x364D57)       # darker woven selvedge border
-RUNNER_WORN = linear(0x64818C)         # lightened walking centre
 BLACK = np.array([0.004, 0.005, 0.007])
 
 
@@ -350,6 +355,9 @@ CART_ROUTES = [
     curve([(13.1, -33.2), (12.8, -30.0), (11.5, -26.8), (8.8, -24.0)], 0.55),
     # South entrance throat running north to the sealed arrival gate threshold.
     curve([(13.1, -33.2), (13.3, -29.4), (13.0, -24.8), (12.4, -20.4)], 0.55),
+    # The loaded trolleys turn off the hard surface, compressing the nap in the bays.
+    curve([(30.8,-17.35), (28.2,-17.5), (26.8,-19.05), (24.6,-19.28)], .37),
+    curve([(33.9,-17.16), (35.6,-17.5), (37.3,-19.76), (39.65,-20.25)], .34),
     # Main street bend carrying luggage carts east toward the working airlock exit.
     curve([(13.2, -31.2), (16.4, -28.2), (20.5, -24.5), (26.5, -17.5), (33.0, -17.1), (38.5, -17.2), (45.2, -17.2)], 0.55),
 ]
@@ -389,8 +397,8 @@ def is_drain(p):
 
 def is_runner(p):
     hit = np.zeros(len(p), bool)
-    for box in RUNNERS:
-        hit |= in_box(p, *box)
+    for loop in CARPETS:
+        hit |= shapes._inside(loop, p)
     return hit
 
 
@@ -523,48 +531,29 @@ def lay_street_plating(net, outer, exclusions):
 def lay_cabin_floors(net, outer):
     """Warm wood-cork cabin parquet planks (0.58 m pitch) + three flush-embedded woven blanket runners."""
     runner_polys = [box_poly(*r) for r in RUNNERS]
-    # Border grooves around each woven cabin runner so blanket meets parquet with zero z-fighting.
-    for x0, x1, y0, y1 in RUNNERS:
-        net.groove((x0, y0), (x1, y0), width=0.020, depth=0.006, step=0.75)
-        net.groove((x0, y1), (x1, y1), width=0.020, depth=0.006, step=0.75)
-        net.groove((x0, y0), (x0, y1), width=0.020, depth=0.006, step=0.75)
-        net.groove((x1, y0), (x1, y1), width=0.020, depth=0.006, step=0.75)
-        # Flush inner selvedge border line (0.22 m inset, flat at Z = 0) so woven border gradient holds crisply.
-        b = 0.22
-        inner = [(x0 + b, y0 + b), (x1 - b, y0 + b), (x1 - b, y1 - b), (x0 + b, y1 - b)]
-        net.line(sum([net.run(p, q, step=0.75)[:-1] for p, q in zip(inner, inner[1:] + inner[:1])], []), closed=True, keep=False)
-
     # Subtle partition wall track seams framing the two cut cabin partitions (X = 27.25..28.125 and 36.00..36.875).
     for x in (27.25, 28.125, 36.00, 36.875):
         for a, b in clip_segment((x, CABIN_FRONT_N), (x, CABIN_NORTH_Y + TUCK), outer, runner_polys):
             net.groove(a, b, width=0.018, depth=0.006, step=0.95)
 
-    # Longitudinal parquet plank seams every 0.58 m across the cabin depth (Y = -10.375..-1.875).
-    plank_ys = []
-    y = CABIN_FRONT_N + PLANK_PITCH
-    while y < CABIN_NORTH_Y - 0.16:
-        # Avoid horizontal plank grooves crowding runner north/south borders.
-        if all(abs(y - ry) > 0.14 for _, _, ry0, ry1 in RUNNERS for ry in (ry0, ry1)):
-            plank_ys.append(y)
-            for a, b in clip_segment((CABIN_WEST_X - TUCK, y), (CABIN_EAST_X + TUCK, y), outer, runner_polys):
-                net.groove(a, b, width=0.018, depth=0.006, step=0.95)
-        y += PLANK_PITCH
+    # Use these same courses to shade planks. The rugs interrupt the saw cuts.
+    for y in COURSES[1:-1]:
+        for a, b in clip_segment((CABIN_WEST_X - TUCK, y), (CABIN_EAST_X + TUCK, y), outer, runner_polys):
+            net.groove(a, b, width=.018, depth=.006, step=.95)
 
-    # Staggered transverse plank butt joints every ~2.60 m along each plank course.
-    course_ys = [CABIN_FRONT_N] + plank_ys + [CABIN_NORTH_Y + TUCK]
-    for row_idx, (ya, yb) in enumerate(zip(course_ys, course_ys[1:])):
+    for row_idx, (ya, yb) in enumerate(zip(COURSES, COURSES[1:])):
         if yb - ya < 0.20:
             continue
-        x_start = CABIN_WEST_X + 0.90 + (row_idx % 3) * 0.85
-        x = x_start
-        while x < CABIN_EAST_X - 0.40:
-            # Skip butt joints landing inside or hugging partition tracks or runner borders.
-            near_part = any(abs(x - px) < 0.28 for px in (27.25, 28.125, 36.00, 36.875))
-            near_run = any(abs(x - rx) < 0.24 for rx0, rx1, _, _ in RUNNERS for rx in (rx0, rx1))
-            if not (near_part or near_run):
-                for a, b in clip_segment((x, ya), (x, yb), outer, runner_polys, min_len=0.14):
-                    net.groove(a, b, width=0.016, depth=0.005, step=0.60)
-            x += 2.65
+        for x in BUTTS[row_idx]:
+            for a, b in clip_segment((x, ya), (x, yb), outer, runner_polys, min_len=.05):
+                net.groove(a, b, width=.016, depth=.005, step=.60)
+
+
+COURSES = [CABIN_FRONT_N] + [y for y in np.arange(CABIN_FRONT_N + PLANK_PITCH, CABIN_NORTH_Y - .16, PLANK_PITCH)
+                            if all(abs(y - ry) > .06 for _, _, y0, y1 in RUNNERS for ry in (y0, y1))] + [CABIN_NORTH_Y + TUCK]
+BUTTS = [[x for x in np.arange(CABIN_WEST_X + .90 + (i % 3) * .85, CABIN_EAST_X - .40, 2.65)
+          if all(abs(x - px) > .11 for bay in CABIN_BAYS_X for px in bay)]
+         for i in range(len(COURSES) - 1)]
 
 
 def lay_cart_tracks(net, outer, exclusions):
@@ -635,14 +624,14 @@ def traffic_wear(p):
 
 
 def slate_color(p, mid, wheels, feet):
-    """Cool staggered 1.80 x 3.60 m promenade slate plates with ±3.5% plate variation and subtle wear."""
+    """Cool staggered 1.80 x 3.60 m promenade slate plates with ±8.5% plate variation and subtle wear."""
     xy_m = mid[:, :2]
     col = np.searchsorted(STREET_COLS, xy_m[:, 0])
     row = np.floor((CABIN_FRONT_S - 1.40 - (PLATE_L * 0.5) * (col % 2) - xy_m[:, 1]) / PLATE_L)
     plate_hash = (np.sin(col * 12.9898 + row * 78.233) * 43758.5453) % 1.0
 
-    # ±3.5% per-plate tonal shift (0x677580..0x73828E) + gentle low-frequency variation.
-    tone = 1.0 + 0.070 * (plate_hash - 0.5) + 0.040 * (noise(p, 0.42, 5) - 0.5)
+    # ±8.5% per-plate tonal shift (0x677580..0x73828E) + gentle low-frequency variation.
+    tone = 1.0 + 0.17 * (plate_hash - 0.5) + 0.18 * (noise(p, 0.42, 5) - 0.5)
     # Soft boot-traffic brightening along main promenade walkways.
     tone = tone + 0.075 * feet
 
@@ -661,8 +650,21 @@ def slate_color(p, mid, wheels, feet):
     # Bellhop-cart rubber wheel tracks leave subtle warm-charcoal scuff + faint edge polish.
     scuff = np.array([0.075, 0.088, 0.102])
     color = color + (SLATE_WORN - color) * (0.14 * feet)[:, None]
-    color = color + (scuff - color) * (0.28 * wheels)[:, None]
-    return color
+    color = color + (scuff - color) * (0.58 * wheels)[:, None]
+    # Warm pools escaping the reading bays and the wall cut between them.
+    return spill(p, color)
+
+
+def spill(p, color):
+    x, y = p[:, 0], p[:, 1]
+    light = np.zeros(len(x))
+    for cx, cy, width, reach in ((21.8,-10.65,1.67,2.77), (32.3,-10.45,2.12,3.54), (41.6,-10.65,1.71,2.88),
+                                 (40.72,-2.62,1.48,2.0), (43.95,-17.3,1.46,2.05)):
+        light += np.exp(-(((x-cx)/width)**2 + ((y-cy)/reach)**2))
+    for cx in (24.96,38.84):
+        halo = np.exp(-(((x-cx)/1.20)**2 + ((y+11.36)/1.80)**2))
+        color += halo[:,None] * [.32,.131,.031]
+    return color * (1 + light[:, None] * [1.67,.62,.06])
 
 
 def steel_color(p, mid, wheels, feet):
@@ -675,14 +677,17 @@ def steel_color(p, mid, wheels, feet):
     color = STEEL_BASE * tone[:, None]
     rib_lift = np.clip(p[:, 2] / 0.004, 0.0, 1.0) * on_joint
     bright = np.clip(0.58 * rib_lift + 0.34 * feet * (on_joint | on_sill) + 0.28 * wheels * on_joint, 0.0, 1.0)
-    return color + (STEEL_BRIGHT - color) * bright[:, None]
+    color += (STEEL_BRIGHT - color) * bright[:, None]
+    return np.where((on_joint | on_sill)[:, None], color * [1.71, .98, .42], color)
 
 
 def parquet_color(p, mid, feet):
     """Warm honey/walnut wood-cork cabin parquet with plank-to-plank variation and tungsten pools."""
     xy_m = mid[:, :2]
-    row = np.floor((xy_m[:, 1] - CABIN_FRONT_N) / PLANK_PITCH)
-    col = np.floor((xy_m[:, 0] - CABIN_WEST_X - (row % 3) * 0.85) / 2.65)
+    row = np.searchsorted(COURSES[1:-1], xy_m[:, 1])
+    col = np.zeros_like(row)
+    for i, joints in enumerate(BUTTS):
+        col[row == i] = np.searchsorted(joints, xy_m[row == i, 0])
     plank_hash = (np.sin(col * 37.17 + row * 91.13 + 3.0) * 28411.31) % 1.0
 
     base = PARQUET_DEEP + (PARQUET_WARM - PARQUET_DEEP) * plank_hash[:, None]
@@ -695,24 +700,55 @@ def parquet_color(p, mid, feet):
     for lx, ly in CABIN_LAMP_POOLS:
         r = np.hypot((p[:, 0] - lx) * 0.88, (p[:, 1] - ly) * 0.85)
         pool = np.maximum(pool, np.exp(-((r / 2.35) ** 2)))
-    return color + (TUNGSTEN_POOL - color) * (0.34 * pool)[:, None]
+    return spill(p, color + (TUNGSTEN_POOL - color) * (0.21 * pool)[:, None])
 
 
-def blanket_color(p, mid, feet):
-    """Flush woven textile cabin runners with darker selvedge borders and subtle weave texture."""
-    xy = p[:, :2]
-    # Distance inside nearest runner edge.
-    edge_d = np.full(len(p), 10.0)
-    for x0, x1, y0, y1 in RUNNERS:
-        inside = in_box(mid[:, :2], x0, x1, y0, y1)
-        d = np.minimum(np.minimum(xy[:, 0] - x0, x1 - xy[:, 0]), np.minimum(xy[:, 1] - y0, y1 - xy[:, 1]))
-        edge_d = np.where(inside, np.maximum(d, 0.0), edge_d)
+CARPETS = [box_poly(*r) for r in RUNNERS] + [np.array(bay) for bay in BAYS]
 
-    border = surface._step(0.26, 0.18, edge_d)
-    weave = 1.0 + 0.060 * (noise(np.column_stack([p[:, 0] * 3.2, p[:, 1] * 3.2, p[:, 2]]), 1.0, 29) - 0.5)
-    color = RUNNER_FIELD + (RUNNER_BORDER - RUNNER_FIELD) * border[:, None]
-    color = color * weave[:, None]
-    return color + (RUNNER_WORN - color) * (0.20 * feet * (1.0 - border))[:, None]
+
+def lay_textiles(net):
+    # The binding, piping and guard border are part of the same top skin.
+    for loop in CARPETS:
+        for inset, height in ((0, 0), (.042, .014), (.105, .011), (.155, .011), (.295, .011), (.335, .011)):
+            ring = offset(loop, -inset)
+            net.line(sum([net.run(a, b, step=.78)[:-1] for a, b in zip(ring, np.roll(ring, -1, 0))], []),
+                     closed=True, z=height, keep=inset == 0)
+
+
+def blanket_color(p, mid, feet, wheels):
+    # Ground, selvedge, accent yarn and warp. The watch brought their own rugs.
+    dyes = (
+        (0x416B70, 0x233E4A, 0xC19B66, 0x883F32),
+        (0x8D4840, 0x4E3032, 0xE2B779, 0x2F5555),
+        (0x6A626D, 0x423D52, 0xD6B678, 0x2F5963),
+        (0x456369, 0x233C48, 0xBE9663, 0x5D7876),
+    )
+    col = np.zeros_like(p)
+    for i, loop in enumerate(CARPETS):
+        inside = shapes._inside(loop, mid[:, :2])
+        if not inside.any():
+            continue
+        ground, binding, braid, weft = map(linear, dyes[min(i, 3)])
+        if i in (6, 7, 8):
+            ground, weft = linear(0x576677), linear(0x73483A)
+        d = shapes._gap(loop, mid[inside, :2])
+        color = np.tile(ground, (len(d), 1))
+        color[d < .335] = braid * .63
+        color[d < .295] = weft
+        color[d < .155] = braid
+        color[d < .105] = binding
+        color[d < .042] = binding * .58
+        col[inside] = color
+    nap = .75 + .38 * noise(p, .84, 29) + .38 * feet
+    # Matted, faded pile under the loaded wheels and out from the cabin doors.
+    x, y = p[:, 0], p[:, 1]
+    pressure = np.zeros(len(x))
+    for cx, cy, dx, dy in ((7.85,-23.92,2.92,1.22), (25.3,-19.3,2.38,1.36), (39,-20.24,2.1,1.36),
+                           (21.75,-11.28,1.44,2.76), (41.6,-11.38,1.93,2.97)):
+        pressure = np.maximum(pressure, np.exp(-(((x-cx)/dx)**2 + ((y-cy)/dy)**2)))
+    patch = pressure * (.26 + 1.23 * noise(p, 1.74, 26))
+    col = surface._mix(col, linear(0xBCA77E), .49 * patch)
+    return spill(p, col * (nap - .39 * wheels)[:, None])
 
 
 # ------------------------------------------------------------------ build entry point
@@ -757,7 +793,8 @@ def build(kit):
     lay_expansion_joints(net)
     lay_cabin_kerb_strip(net)
     lay_drains(net)
-    lay_street_plating(net, floor_loop, street_exclusions)
+    lay_textiles(net)
+    lay_street_plating(net, floor_loop, street_exclusions + CARPETS[3:])
     lay_cabin_floors(net, floor_loop)
 
     fine_pts, wide_pts = loose_points()
@@ -780,6 +817,10 @@ def build(kit):
     for i, h in known.items():
         z[i] = h
     z[np.abs(z) < 1e-5] = 0.0
+    pile = is_runner(flat)
+    z[pile] = np.maximum(.011, z[pile])
+    for loop in CARPETS:
+        z[shapes._gap(loop, flat) < .001] = 0
     verts = np.column_stack([flat, z])
 
     # 4. Classify triangles by finish and extrude each edge-connected component into a watertight solid.
@@ -799,7 +840,8 @@ def build(kit):
         if not len(mine):
             continue
         for comp in _edge_components(mine):
-            solid = kit.add(relief_solid(verts, comp, base=BASE_Z), finish=finish, wear=0)
+            group = ("terrazzo", "static", "parquet", "moquette")[which]
+            solid = kit.add(relief_solid(verts, comp, base=BASE_Z), finish=finish, group=group, wear=0)
 
             def paint(c, which=which):
                 m = np.repeat(c.p.reshape(-1, 3, 3).mean(1), 3, 0)
@@ -813,7 +855,7 @@ def build(kit):
                 elif which == PARQUET:
                     col = parquet_color(c.p, m, feet)
                 else:
-                    col = blanket_color(c.p, m, feet)
+                    col = blanket_color(c.p, m, feet, wheels)
 
                 # Darken grooves & drain slots on upper skin; keep hidden sides & underside dark.
                 low = np.clip(-c.p[:, 2] / 0.009, 0.0, 1.0)

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type {MapBuilder,MapLight} from './contract';
-import {lightCeiling,type Opening} from './light';
+import {litByMap,lightCeiling,type Opening} from './light';
 import {loadMapModel,shine} from './model';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
@@ -22,9 +22,9 @@ const LIGHT:MapLight={
  outside:0x04070c,
  washes:[
   // Arrival Bulkhead apron and coupled three-cart boarding queue readability on High and Low.
-  {x:11.4,z:21.8,width:9.2,depth:5.4,soft:3.8,color:0xf4ead8,strength:.48},
+  {x:11.4,z:21.8,width:9.2,depth:5.4,soft:3.8,color:0xffdeac,strength:.30},
   // Warm domestic tungsten glow inside Cabins 1-3 spilling into the crooked street.
-  {x:31.6,z:6.4,width:19.5,depth:6.0,soft:4.2,color:0xffc078,strength:.44},
+  {x:32,z:5.5,width:21,depth:7.8,soft:4.7,color:0xffb36e,strength:.47},
  ],
 };
 
@@ -113,11 +113,91 @@ function warmDustMotes(pools:readonly MotePool[],color=0xffcf88,strength=.42){
  };
 }
 
+// Floor pieces share the static kit's materials on import. Give only the named
+// surfaces their own finish. All yarn and wear stay fixed to the ship in metres.
+const floorGrain={
+ terrazzo:`
+  float chips=threadNoise(deck*27.);
+  float rub=threadNoise(deck*vec2(4.,33.));
+  diffuseColor.rgb*=.82+.19*chips+.13*rub+.12*smoothstep(.72,.93,chips);
+ `,
+ parquet:`
+  float burl=threadNoise(deck*vec2(.65,3.8));
+  float grain=threadNoise(vec2(deck.x*1.6,deck.y*25.+burl*3.));
+  diffuseColor.rgb*=.68+.21*burl+.37*grain+.11*threadNoise(deck*16.);
+ `,
+ moquette:`
+  // Herringbone pile in the public bays, three different kilims under the bunks.
+  vec2 loom=deck;
+  if(deck.y<10.4){
+   bool west=deck.x<27., east=deck.x>36.;
+   vec2 local=west?deck-vec2(23.37,6.11):east?deck.yx-vec2(6.615,40.89):deck-vec2(32.05,5.81);
+   vec2 pitch=west?vec2(1.70,2.13):east?vec2(1.31,1.31):vec2(2.24,2.24);
+   vec2 tile=abs(fract(local/pitch+.5)-.5)*2.;
+   float rhombus=tile.x+tile.y;
+   float ring=1.-smoothstep(.052,.09,abs(rhombus-.69));
+   float bud=1.-smoothstep(.13,.22,rhombus);
+   float hem=abs(local.y);
+   float band=1.-smoothstep(.027,.061,abs(hem-1.10-.094*tile.x));
+   vec2 edge=(west?vec2(3.01,1.65):east?vec2(2.435,1.75):vec2(2.69,1.59))-abs(local);
+   float inside=smoothstep(.34,.38,min(edge.x,edge.y));
+   float brocade=west?ring+.8*bud:east?ring*.57+bud:band+ring*.45+bud;
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.58,.36,.15),inside*brocade*.42);
+   diffuseColor.rgb*=1.-inside*.18*(1.-smoothstep(.34,.40,rhombus));
+   loom=local;
+  }else{
+   float twill=abs(fract(deck.x*1.4)-.5);
+   loom.y+=twill*.38;
+   diffuseColor.rgb*=.94+.10*cos(loom.y*38.);
+  }
+  float nap=threadNoise(loom*vec2(24.,31.));
+  float rib=cos(loom.y*110.)*clamp(1.-fwidth(loom.y)*33.,0.,1.);
+  diffuseColor.rgb*=.70+.44*nap+.18*threadNoise(loom*3.2)+.18*rib;
+ `,
+};
+
+function finishDeck(model:T.Group){
+ for(const [name,grain] of Object.entries(floorGrain)){
+  const mesh=model.getObjectByName(name);
+  if(!(mesh instanceof T.Mesh))continue;
+  const material=litByMap(new T.MeshStandardMaterial({
+   name,vertexColors:true,roughness:name==='terrazzo'?.43:name==='parquet'?.64:.92,
+   metalness:name==='terrazzo'?.22:0,
+  }));
+  material.userData.mapFinish=true;
+  const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+  material.onBeforeCompile=(shader,renderer)=>{
+   compile.call(material,shader,renderer);
+   shader.vertexShader='varying vec2 deck;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+    #include <project_vertex>
+    deck=(modelMatrix*vec4(transformed,1.)).xz;
+   `);
+   shader.fragmentShader=`
+    varying vec2 deck;
+    float yarn(vec2 p){
+     vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
+     q+=dot(q,q.yzx+33.33);
+     return fract((q.x+q.y)*q.z);
+    }
+    float threadNoise(vec2 p){
+     vec2 i=floor(p),f=fract(p);
+     f=f*f*(3.-2.*f);
+     return mix(mix(yarn(i),yarn(i+vec2(1,0)),f.x),
+                mix(yarn(i+vec2(0,1)),yarn(i+1.),f.x),f.y);
+    }
+   `+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n'+grain);
+  };
+  material.customProgramCacheKey=()=>key+':residential-'+name;
+  mesh.material=material;
+ }
+}
+
 export const residentialGallery:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
  let exit:ReturnType<typeof slidingDoor>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
+  finishDeck(model);
   root.add(model);
   shine(model,'arrival-lamp',4.5);
   shine(model,'sealed-lamp',2.4);
@@ -151,13 +231,13 @@ export const residentialGallery:MapBuilder=plan=>{
   light:LIGHT,
   lamps:[
    // 1. Arrival Bulkhead boarding floodlights over closed leaves & luggage queue (kept on Low).
-   {x:12.4,y:4.6,z:20.9,color:0xffe8c4,power:580,distance:8.8},
+   {x:12.4,y:4.6,z:20.9,color:0xffdb9e,power:350,distance:7.3},
    // 2. Cabin 2 warm tungsten banker lamp over watch desk, open sea-bag & street breach (kept on Low).
-   {x:31.6,y:4.4,z:5.2,color:0xffad58,power:520,distance:8.4},
-   // 3. Cabin 1 warm berth reading sconce spilling gold through west doorway & partition breach.
-   {x:22.0,y:4.3,z:5.6,color:0xffb464,power:390,distance:7.4},
+   {x:31.6,y:4.4,z:5.2,color:0xffad58,power:330,distance:7.0},
+   // 3. The steward’s night light bounces off the angled shaving mirror.
+   {x:41.15,y:3.1,z:3.46,color:0xffb464,power:182,distance:4.9},
    // 4. Twin hooded warm threshold work-lamps over the working East Airlock Exit Door.
-   {x:43.2,y:4.4,z:16.8,color:0xffc682,power:430,distance:7.8},
+   {x:43.2,y:4.4,z:16.8,color:0xffc682,power:320,distance:6.9},
   ],
   update({time,dt,exitOpen,snapExit,reducedMotion,incoming}){
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
