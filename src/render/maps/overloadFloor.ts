@@ -1,53 +1,27 @@
 import * as T from 'three';
 import type {MapBuilder} from './contract';
 import {block,clay,greybox} from './greybox';
+import {loadMapModel} from './model';
 import {hatchGlow} from './hatches';
 
 const U=32;
 const x=626/U,z=598/U;
-
-/** Scale study of the Annulus spindle with the shielding off. All the hot parts stay below shots. */
-function bareSpindle(root:T.Group){
- const dark=clay(0x28213d),enamel=clay(0xece7ff),brass=clay(0xdaa567);
- const live=clay(0xff9a4f,2),steel=clay(0xb9c4c4);
- function disc(material:T.Material,cx:number,bottom:number,top:number,r:number,sides=32){
-  const mesh=new T.Mesh(new T.CylinderGeometry(r,r,top-bottom,sides),material);
-  mesh.position.set(cx,(bottom+top)/2,z);
-  mesh.castShadow=mesh.receiveShadow=true;
-  root.add(mesh);
-  return mesh;
- }
- disc(dark,x,-13.96,-4.78,1.14);
- disc(steel,x,-5.22,-4.12,.87);
- disc(live,x,-4.22,-.20,.478);
- for(const side of [-1,1]){
-  const h=side<0?-.932:-2.265;
-  disc(dark,x+side*.45,h-.26,h+.05,1.12);
-  disc(enamel,x+side*.45,h+.005,h+.217,1.14);
-  block(root,brass,[[x+side*1.34,h-.235,z,.69,.53,.50]]);
-  disc(steel,x+side*1.32,h+.265,h+.44,.114,8);
-  block(root,steel,[-1,1].map(s=>[x+side*1.9,h-.207,z+s*.295,1.27,.34,.216]));
-  block(root,dark,[
-   [x+side*2.51,-13.97,z,.58,14.17+h,1.28],
-   [x+side*3.65,h-.66,z,2.38,.8,.91],
-  ]);
- }
- disc(dark,x,-.32,-.113,.52);
- disc(live,x,-.148,-.06,.38);
- for(const a of [30,150,270]){
-  const arm=block(root,steel,[[.33,-.18,0,.37,.145,.125]]);
-  arm.position.set(x,0,z);
-  arm.rotation.y=T.MathUtils.degToRad(a);
- }
- disc(brass,x,-.13,-.024,.18,6);
-}
 
 /** Walkable plate and machinery envelopes for layout review. */
 export const overloadFloor:MapBuilder=plan=>{
  const root=greybox(plan);
  const armour=clay(0x9a8dae),rubber=clay(0x242737),brass=clay(0xb68b60);
  block(root,rubber,[[plan.width/64,-14.4,plan.height/64,plan.width/U,.60,plan.height/U]],'receiving-deck');
- bareSpindle(root);
+ const bands:T.MeshBasicMaterial[]=[];
+ const ready=loadMapModel(plan.id).then(model=>{
+  root.add(model);
+  model.traverse(o=>{
+   if(!(o instanceof T.Mesh)||o.material.name!=='glow')return;
+   o.userData.ragdollCollision=false;
+   const band=/^flux-(\d)$/.exec(o.name);
+   if(band)bands[Number(band[1])]=o.material;
+  });
+ });
  for(const r of plan.cover){
   const cx=(r.x+r.width/2)/U,cz=(r.y+r.height/2)/U;
   // The runner stays low under a crawler's feet. Put the bulk of the motor further south.
@@ -74,7 +48,7 @@ export const overloadFloor:MapBuilder=plan=>{
  block(root,brass,[[plan.exit.x/U,-.12,plan.exit.y/U,2,.14,1.3]],'relay');
  block(root,rubber,[-1,1].map(s=>[(472+s*29)/U,-.16,1001/U,58/U,2.56,.5]),'closed-entry');
  return {
-  root,state:'ready',ready:Promise.resolve(),
+  root,state:'ready',ready,encounterProgress:true,heatOrigin:{x,z},
   light:{
    ambient:{sky:0xe9efff,ground:0x9588a6,intensity:.84},
    key:{color:0xfff0d7,intensity:1.75,from:[-8,16,9]},
@@ -87,7 +61,9 @@ export const overloadFloor:MapBuilder=plan=>{
    {x,y:-1.38,z:z+.34,color:0xff9852,power:25,distance:3.6},
    {x,y:-2.72,z:z+.38,color:0xffbb60,power:21,distance:3.3},
   ],
-  update({time,dt,incoming,reducedMotion}){
+  update({time,dt,incoming,reducedMotion,encounterProgress=0,cleared}){
+   const heat=cleared?1:encounterProgress*.26;
+   for(const material of bands)material.color.setRGB(2.6+heat*2,1.15+heat*4,.38+heat*8);
    glow.update(time,dt,incoming,reducedMotion);
    return false;
   },
