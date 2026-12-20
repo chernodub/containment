@@ -84,6 +84,19 @@ bool inkDepthStep(vec4 samples, float centerZ) {
  return any(greaterThan(abs(z-centerZ),vec4(.0199)));
 }
 
+// majorCrease needs at least 2.5 mm of separation from the center plane.
+// For a neighbor with homogeneous position H, the signed distance times
+// H.w is dot(n, H.xyz - p*H.w). The center cancels, leaving only the
+// one-pixel offsets and depth differences. Test all four without dividing
+// and leave 0.25 mm for rounding in the full reconstruction.
+bool possibleCrease(vec4 taps,float depth,vec3 p,vec3 n) {
+ vec2 axis=2.*inkPixel*vec2(projectionInverse[0].x,projectionInverse[1].y)*n.xy;
+ float slope=2.*(n.z*projectionInverse[2].z-dot(p,n)*projectionInverse[2].w);
+ vec4 w=projectionInverse[2].w*(2.*taps-1.)+projectionInverse[3].w;
+ vec4 gap=(taps-depth)*slope+vec4(axis,-axis);
+ return any(greaterThan(abs(gap),.00225*w));
+}
+
 float boldStep(vec2 q,float d,vec3 p,vec3 n,vec4 neighbor) {
  uint kind=uint(neighbor.w*255.+.5)&7u;
  if(kind==7u||(kind!=0u&&neighbor.z==0.))return 0.;
@@ -94,7 +107,7 @@ float boldStep(vec2 q,float d,vec3 p,vec3 n,vec4 neighbor) {
 // For an undistorted texel and 1.1 px stroke, the nearest samples are
 // exactly the adjacent texels. Reconstruct the authored subpixel positions
 // for the edge and the one-pixel positions for the worn bevel separately.
-void boldArchitecture(vec2 uv,vec3 p,vec4 center,out float edge,out float crease) {
+void boldArchitecture(vec2 uv,vec3 p,vec4 center,float depth,out float edge,out float crease) {
  vec4 a=vec4(textureLodOffset(tDepth,uv,0.,ivec2(1,0)).x,textureLodOffset(tDepth,uv,0.,ivec2(0,1)).x,
              textureLodOffset(tDepth,uv,0.,ivec2(-1,0)).x,textureLodOffset(tDepth,uv,0.,ivec2(0,-1)).x);
  vec4 b=vec4(textureLodOffset(tDepth,uv,0.,ivec2(1,1)).x,textureLodOffset(tDepth,uv,0.,ivec2(-1,1)).x,
@@ -102,13 +115,15 @@ void boldArchitecture(vec2 uv,vec3 p,vec4 center,out float edge,out float crease
  vec3 n=inkNormal(center.xy);
  edge=crease=0.;
  bool useAxis=inkDepthStep(a,p.z);
- ${[[1,0],[0,1],[-1,0],[0,-1]].map(([i,j],k)=>`{
-   vec4 hit=textureLodOffset(tGeometry,uv,0.,ivec2(${i},${j}));
-   vec2 axis=vec2(${i}.,${j}.)*inkPixel;
-   if(useAxis)edge=max(edge,boldStep(uv+axis*inkStyle.y,a[${k}],p,n,hit));
-   if(hit.xy!=center.xy && abs(hit.z*255.-center.z)<.5 && abs(hit.w*255.-2.)<.5)
-     majorCrease(uv+axis,a[${k}],p,n,hit.xy,1.,crease);
- }`).join('\n')}
+ if(possibleCrease(a,depth,p,n)||useAxis){
+   ${[[1,0],[0,1],[-1,0],[0,-1]].map(([i,j],k)=>`{
+     vec4 hit=textureLodOffset(tGeometry,uv,0.,ivec2(${i},${j}));
+     vec2 axis=vec2(${i}.,${j}.)*inkPixel;
+     if(useAxis)edge=max(edge,boldStep(uv+axis*inkStyle.y,a[${k}],p,n,hit));
+     if(hit.xy!=center.xy && abs(hit.z*255.-center.z)<.5 && abs(hit.w*255.-2.)<.5)
+       majorCrease(uv+axis,a[${k}],p,n,hit.xy,1.,crease);
+   }`).join('\n')}
+ }
  if(inkDepthStep(b,p.z)){
    vec2 diag=inkPixel*(inkStyle.y*.7071067812);
    ${[[1,1],[-1,1],[-1,-1],[1,-1]].map(([i,j],k)=>`
@@ -187,7 +202,7 @@ float inkCoverage(vec2 uv, float depth, vec4 center) {
    vec2 margin=min(uv,1.-uv);
    if(inkStyle.y==1.1 && all(greaterThan(margin,inkPixel*2.15)) &&
       all(lessThan(abs(fract(uv/inkPixel)-.5),vec2(.125))))
-     boldArchitecture(uv,p,center,edge,crease);
+     boldArchitecture(uv,p,center,depth,edge,crease);
    else architectureInk(uv,p,center,2.,1.,edge,crease);
   }
   else architectureInk(uv,p,center,inkMode,inkStrength,edge,crease);
