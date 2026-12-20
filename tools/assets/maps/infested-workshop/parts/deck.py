@@ -61,6 +61,16 @@ def contacts(v):
     return shade
 
 
+def sweep_marks(v):
+    # Saw filings and polishing concentrate beside the knife and the two
+    # places where the watch leaned in over the work, leaving the aisles quiet.
+    x, y = 32*v[:,0], -32*v[:,1]
+    near = np.minimum.reduce([np.hypot((x-a)/w, (y-b)/d)
+                              for a,b,w,d in ((539,381,74,52), (651,385,68,54),
+                                              (410,638,48,105), (927,550,60,46))])
+    return np.maximum(0, 1-near) * (.46 + surface.noise(v, 3.7, 37))
+
+
 def grate(k, x, y, angle):
     with k.placed(at=(x/32,-y/32,0), turn=angle):
         # A heavier heel at the wall and transverse vanes facing the room.
@@ -102,9 +112,11 @@ def build(k):
         face = k.plate(loop(points).inset(.012), .135, at=(0,0,-.135),
                        holes=[cuts[opening]] if opening else [],
                        finish='deck', edge=.013, wear=.48)
-        surface.subdivide(face, .46, above=-.001)
+        surface.subdivide(face, .40, above=-.001)
         surface.tint(face, rng.choice((0x647981,0x697e83,0x657980,0x60757e)),
                      lambda v: np.ones(len(v)), .60)
         surface.tint(face, 0x96aead, lambda v: surface.noise(v,.71,17), .12)
         surface.tint(face, 0xb6c5c6, lambda v: -v[:,2]/.013, .25)
-        surface.tint(face, 0x27253e, contacts)
+        surface.tint(face, 0x302a45, lambda v: surface.noise(v, .34, 783), .22)
+        surface.tint(face, 0xb7ad8a, sweep_marks, .43)
+        surface.tint(face, 0x222038, contacts)

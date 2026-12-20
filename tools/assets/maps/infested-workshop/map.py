@@ -31,7 +31,8 @@ FINISHES = {
     'rind': ('paint', 0x593051, 0xb36982),
     'skin': ('paint', 0x9b506d, 0xe39c97),
     'vein': ('paint', 0x9dba66, 0xe1e192),
+    'glaze': ('glow', 0xefffff),
     'sap': ('glow', 0xa6c656),
 }
 
-PARTS = ['mill']
+PARTS = ['deck', 'lift', 'mill', 'benches', 'hull', 'tram']

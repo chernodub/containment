@@ -109,11 +109,13 @@ def tracer(k):
 
     # The independent lamp clears the tops of the rear pivot caps by 196 mm.
     # Three sutures bind the stretched sleeve to the diffuser.
-    k.pipe([(-2.87, 2.49, .6), (-2.87, 2.49, 2.8), (-2.87, 1.68, 2.8),
-            (-1.46, 1.68, 2.8)], .088, bend=.18, n=10, ends=(None, None), finish='iron')
-    k.plate(rect(1.46, .41, .084), .28, at=(-1.27, 1.68, 2.66), finish='deep')
-    k.plate(rect(1.29, .237, .065), .157, at=(-1.27, 1.476, 2.692), finish='warm')
-    for x in (-1.50, -1.09, -.98):
+    k.pipe([(-2.87, 2.49, .6), (-2.87, 2.49, 2.8),
+            (-.48, 2.49, 2.8), (-.48, 1.68, 2.8)], .088, bend=.18, n=10, ends=(None, None), finish='iron')
+    k.plate(rect(1.46, .41, .084), .28, at=(-.48, 1.68, 2.66), finish='deep')
+    k.plate(rect(1.29, .237, .065), .157, at=(-.48, 1.476, 2.692), finish='warm')
+    k.add(_tube([(-.84,1.73,2.911),(-.49,1.72,2.95),(-.15,1.62,2.931),
+                 (-.10,1.4,2.85),(-.15,1.4,2.69)], [.027,.068,.084,.067,.039], 9), finish='rind')
+    for x in (-.71, -.30, -.19):
         k.add(_tube([(x, 1.84, 2.88), (x-.055, 1.66, 2.946), (x-.07, 1.40, 2.91),
                      (x+.019, 1.358, 2.76), (x+.119, 1.46, 2.675)], [.065,.049,.043,.036,.059], 8),
               finish='skin')

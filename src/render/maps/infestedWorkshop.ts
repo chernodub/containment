@@ -1,71 +1,59 @@
 import * as T from 'three';
 import type {MapBuilder} from './contract';
-import {loadMapModel} from './model';
-import {block,clay,greybox} from './greybox';
-import {hatchGlow} from './hatches';
 import {slidingDoor} from './door';
+import {hatchGlow} from './hatches';
+import {loadMapModel} from './model';
 
 const U=32;
 
-/** Working volumes for the two faces of the mill and the opposing bench returns. */
 export const infestedWorkshop:MapBuilder=plan=>{
- const root=greybox(plan,['walls']);
- const iron=clay(0x314654),frame=clay(0x447774),lip=clay(0xb9c6c3);
- const shape=(material:T.Material,x:number,z:number,w:number,d:number,h:number,bottom=0,name='')=>
-  block(root,material,[[x/U,bottom,z/U,w/U,h,d/U]],name);
- const wall=clay(0x667984);
- const run=(x:number,z:number,xx:number,zz:number)=>{
-  const length=Math.hypot(xx-x,zz-z);
-  const piece=shape(wall,0,-5,length+1,10,xx>x?2.45:.52);
-  piece.rotation.y=-Math.atan2(zz-z,xx-x);
-  piece.position.set((x+xx)/64,0,(z+zz)/64);
- };
- plan.boundary.forEach(({x,y},i)=>{
-  const b=plan.boundary[(i+1)%plan.boundary.length];
-  if(y===70&&b.y===70){
-   run(x,y,362,y);run(478,y,b.x,b.y);
-  }else if(x===1280&&b.x===1280){
-   run(x,y,x,522);run(x,622,x,b.y);
-  }else run(x,y,b.x,b.y);
+ const root=new T.Group();
+ root.name='map-'+plan.id;
+ const sap:T.MeshBasicMaterial[]=[];
+ let door:ReturnType<typeof slidingDoor>|undefined;
+ const ready=loadMapModel(plan.id).then(model=>{
+  root.add(model);
+  model.getObjectByName('lining')?.traverse(o=>{o.userData.ragdollCollision=false;});
+  // Each window belongs to a different part of the continuous feed.
+  // Leave the work lamp and lift on the model's shared glow material.
+  for(let i=0;i<3;i++)model.getObjectByName('sap-'+i)?.traverse(o=>{
+   if(o instanceof T.Mesh){
+    const material=(o.material as T.MeshBasicMaterial).clone();
+    o.material=material;
+    sap.push(material);
+   }
+  });
+  door=slidingDoor(model,52/U,'z');
  });
- // Car centre and south-facing grille translated from the stop above.
- shape(iron,420,5.5,129,139,.19,-.18);
- shape(lip,420,70,130,11,.05,-.028);
- for(const x of [362,478])shape(frame,x,16,16,115,2.4);
- shape(frame,420,-56,124,12,2.48);
- shape(lip,420,70,130,10,.21,2.31);
- for(const [x,z] of [[400,-14],[440,26]])shape(iron,x,z,5,5,4.4);
- // Maximum silhouettes. The low aprons keep the north lip of each cell playable.
- plan.cover.forEach(({x,y,width,height},i)=>{
-  if(i===0)return;
-  const c=x+width/2;
-  shape(iron,c,y+height/2,width,height,.22);
-  shape(wall,c,y+height/2+11,width-8,height-22,.56,.20);
- });
- const ready=loadMapModel(plan.id).then(model=>{root.add(model);});
- shape(iron,1298,572,48,100,.18,-.17);
- for(const dir of [-1,1])shape(frame,1282,572+dir*25,8,50,2.55,0,dir<0?'door-left':'door-right');
- const door=slidingDoor(root,52/U,'z');
- for(const {x,y} of plan.hatches)shape(iron,x,y,54,46,.04,-.03);
  const glow=hatchGlow(plan.hatches);
  glow.mesh.userData.ragdollCollision=false;
  root.add(glow.mesh);
  return {
   root,state:'ready',ready,
   light:{
-   ambient:{sky:0xdaefff,ground:0x90969c,intensity:1.04},
-   key:{color:0xfff0d7,intensity:1.84,from:[-8,16,6]},
-   fill:{color:0x99d5df,intensity:.86,from:[10,9,7]},
-   rim:{color:0x98cce0,intensity:.75,from:[0,8,-11]},
-   actors:.98,outside:0x0d1822,
+   ambient:{sky:0xd9e6f4,ground:0x947699,intensity:.89},
+   key:{color:0xfff0e2,intensity:1.63,from:[-8,16,6]},
+   fill:{color:0x8dd3c6,intensity:.81,from:[10,9,7]},
+   rim:{color:0xc689b0,intensity:.86,from:[0,8,-11]},
+   actors:.98,outside:0x0d1523,
+   washes:[
+    {x:644/U,z:328/U,width:2.4,depth:1.8,soft:3,color:0xdeff9b,strength:.86},
+    {x:1325/U,z:629/U,width:2.8,depth:4,soft:3.3,color:0xa5eef0,strength:.90},
+   ],
   },
   lamps:[
-   {x:552/U,y:2.40,z:296/U,color:0xffe6bc,power:11,distance:3.82},
-   {x:1260/U,y:2.35,z:572/U,color:0xa5dcc7,power:22,distance:3.7},
+   {x:582/U,y:2.68,z:298/U,color:0xffe6bc,power:17,distance:4.20},
+   {x:420/U,y:2.40,z:85/U,color:0xb6f3ff,power:18,distance:3.81},
+   {x:1431/U,y:.48,z:629/U,color:0xa5dcc7,power:3,distance:.76},
+   {x:1480/U,y:2.48,z:572/U,color:0xb9ecff,power:24,distance:3.85},
   ],
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
    glow.update(time,dt,incoming,reducedMotion);
-   return door.update(dt,exitOpen,snapExit);
+   for(let i=0;i<sap.length;i++){
+    const swell=reducedMotion ? .5 : .5+.5*Math.sin(time*2.7-i*1.41);
+    sap[i].color.setScalar(.91+.98*swell*swell);
+   }
+   return door?.update(dt,exitOpen,snapExit)??false;
   },
   dispose(){
    glow.dispose();
