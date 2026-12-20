@@ -2,7 +2,6 @@ import {legacyRoomEnvironment} from '../game/roguelike/storyRooms';
 import * as T from 'three';
 import {MIN_COPLANAR_SEPARATION_M} from './world/surfaceDepthLayers';
 import {MAT,box,ball,rod,ring,shell,geometry} from './meshParts';
-import {manualControlBlockout,manualControlArchitecture} from './ManualControlBlockout';
 import {cabinetFace,pressureCylinderDetail,serviceCartridge} from './world/EquipmentDetail';
 import {industrialBoxGeometry,industrialCylinderGeometry,industrialCrate,industrialCabinet} from './world/IndustrialFormKit';
 import {addBroodCell,addWallRoots} from './world/OrganicGrowth';
@@ -19,7 +18,6 @@ export const fieldMaterial=new T.MeshStandardMaterial({color:0x84719f,emissive:0
 
 /** All models are authored in a local cell, then fitted inside the authoritative collision rectangle. */
 export function environmentObstacle(environment:ShipEnvironment,footprint:Footprint,index=0,templateId='',seed=1729):T.Group{
- if(environment==='reactor'&&templateId==='manual-control-chamber')return manualControlBlockout(footprint,index);
  const root=new T.Group();root.name=`${environment}-obstacle-${index}`;
  const long=Math.max(footprint.width,footprint.height),short=Math.min(footprint.width,footprint.height);
  const columns=environment==='reactor'?1:Math.min(4,Math.max(1,Math.floor(short/2)));
@@ -188,7 +186,6 @@ export function appendEnvironment(parent:T.Group,model:T.Group){
 
 /** Flush deck inlays and outboard rear architecture never occupy a walkable tile. */
 export function environmentArchitecture(parent:T.Group,env:ShipEnvironment,w:number,h:number,templateId='',seed=1729){
- if(env==='reactor'&&templateId==='manual-control-chamber'){manualControlArchitecture(parent,w);return;}
  const accent=env==='habitation'?MAT.bone:env==='infested'?MAT.acid:env==='containment'?fieldMaterial:['security','engineering','maintenance'].includes(env)?MAT.amber:MAT.cyan;
  const inlay=(x:number,z:number,width:number,depth:number,mat:T.Material)=>{const m=box(parent,x,-.007,z,width,.018,depth,mat,0);m.castShadow=false;return m;};
  // Deck language stays readable even when the nearest prop is off camera.

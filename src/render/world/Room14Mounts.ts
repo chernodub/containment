@@ -6,7 +6,7 @@ import type {OriginalKitInstance} from './OriginalShipKitAssets';
 
 // Legacy incident origins use a rigid offset in native ship units.
 const shifts:Record<string,readonly [number,number]>={
-  'manual-control-chamber':[0,89.6], 'overload-floor':[88,-96],
+  'overload-floor':[88,-96],
 };
 
 export function incidentTransform(room:string):T.Matrix4 {

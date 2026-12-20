@@ -28,7 +28,6 @@ const profiles:Record<ShipEnvironment,Profile> = {
   reactor:{pitch:7.4,height:1.38,spine:.27,width:.44,idea:'segmented heat deck / massive thermal buttresses'},
 };
 const narratives:Record<string,string> = {
-  'manual-control-chamber':'last-manual-key-cover-and-disconnected-service-tools',
   'overload-floor':'burnt-terminal-sequence-and-spent-service-cable',
   'reactor-vault':'crushed-machine-remnants-in-queen-foundation',
 };
@@ -232,8 +231,7 @@ export function addConstructionLanguage(
       box(m.dark,cx,roof+.06,cz,size*2,.12,size*1.6,.12);
       box(m.steel,cx-size*.35,roof+.18,cz,size*.72,.15,size*.84,-.14);
       box(m.paint,cx+size*.45,roof+.11,cz+size*.30,size*.74,.07,size*.56,.42);
-      if(id==='manual-control-chamber')box(m.dark,cx-size*.31,roof+.28,cz,size*.24,.04,size*.38,-.14);
-      else for(let cable=0;cable<3;cable++)box(m.dark,cx-size*.4+cable*size*.37,roof+.19,cz+size*.45,size*.10,.045,size*.49,.30);
+      for(let cable=0;cable<3;cable++)box(m.dark,cx-size*.4+cable*size*.37,roof+.19,cz+size*.45,size*.10,.045,size*.49,.30);
     }else{
       box(m.dark,cx,roof+.08,cz,size*1.8,.16,size*1.25,.17);
       box(m.paint,cx-size*.34,roof+.18,cz-size*.25,size*.70,.075,size*.52,-.24);

@@ -1,12 +1,10 @@
 import {applySurfacePolygonOffset, markKitFallback} from './surfaceDepthLayers';
-import {ROOM40_IDS} from './Room40Doors';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {RoomTemplate,Point} from '../../game/roguelike/types';
 import {SHIP_ARCHITECTURE_LAYOUTS,SHIP_ARCHITECTURE_PLANS} from '../../game/roguelike/shipArchitectureLayouts';
 import {environmentObstacle,shipEnvironment} from '../ShipEnvironments';
 import {act4Architecture} from '../Act4Architecture';
-import {manualControlArchitecture} from '../ManualControlBlockout';
 import {shipDeckGeometry} from './ShipDeckGeometry';
 
 /** One template-driven deck/bulkhead family, batched at the room boundary.
@@ -17,7 +15,6 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
   if(t.arenaSeed===undefined&&(!Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,id)||BESPOKE_SHIP_ROOMS.has(id)))return null;
   const root=new T.Group();root.name='l8-ship-architecture';
   const environment=shipEnvironment(id)!;
-  const authoredFixtures=id==='manual-control-chamber';
   const material=(name:string,color:number,metalness=.2)=>{
     const m=new T.MeshStandardMaterial({color,metalness,roughness:.83});
     m.name=name;m.userData.actorMaterial=true;return m;
@@ -44,16 +41,11 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
     const height=dx>0?1.65:dx<0?.48:.85;
     box(midX+nx*.15,height/2,midZ+nz*.15,length,height,.30,steel,angle);
     box(midX+nx*.15,height+.025,midZ+nz*.15,length,.05,.32,trim,angle);
-    if (ROOM40_IDS.has(id)) {
-      box(midX+nx*.34,-.67,midZ+nz*.34,length,1.34,.68,dark,angle);
-      box(midX+nx*.29,.07,midZ+nz*.29,length,.14,.58,trim,angle);
-      box(midX+nx*.70,-1.42,midZ+nz*.70,length,.22,1.40,steel,angle);
-    }
     const count=Math.max(1,Math.ceil(length/3.8));
     for(let j=0;j<count;j++){
       const f=(j+.5)/count,x=(a.x+(b.x-a.x)*f)/32,z=(a.y+(b.y-a.y)*f)/32;
       box(x+nx*.24,height/2,z+nz*.24,.16,height,.24,dark,angle);
-      if(dx<=0||authoredFixtures)continue;
+      if(dx<=0)continue;
       box(x+nx*.02,height-.16,z+nz*.02,Math.min(1.1,length/count*.4),.08,.08,practical,angle);
       root.userData.lightFixtures.push({x:x+nx*.02,y:height-.16,z:z+nz*.02,color:practical.emissive.getHex(),nativeColor:true,poolStyle:1,poolAngle:angle,poolWidth:.35,poolDepth:5,gain:.55});
     }
@@ -74,23 +66,9 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
       box((a.x+b.x)/64,.89,(a.y+b.y)/64,length,.04,.04,trim,-Math.atan2(dz,dx));
     }
   }
-  const fixture=(x:number,z:number,angle:number,width:number,depth:number,color:number,gain=1,y=1.30)=>{
-   box(x,y-.045,z,1.65,.16,.20,dark,angle);box(x,y,z,1.45,.07,.08,gain<.2?dark:practical,angle);
-   // A failed diffuser remains dark instead of inventing a round task-light pool.
-   root.userData.lightFixtures.push({x,y,z,color,nativeColor:true,poolStyle:1,poolAngle:angle,poolWidth:width,poolDepth:depth,gain});
-  };
-  if(id==='manual-control-chamber'){
-   fixture(640/32,.12,0,.40,8,0xe0b58a,.92);
-   fixture((t.width-4)/32,520/32,-Math.PI/2,.30,5,0xd3b08a,.36,.84);
-   fixture(164/32,840/32,Math.PI/2,.30,4,0xb5ccca,.24,.84);
-  }
   for(const [m,parts]of batches){const merged=mergeGeometries(parts,false)!;parts.forEach(p=>p.dispose());const mesh=new T.Mesh(merged,m);mesh.castShadow=mesh.receiveShadow=true;root.add(mesh);}
   for(const material of [deck,steel,cutaway,dark,trim,practical])if(!batches.has(material))material.dispose();
   const act4=act4Architecture(id,t,undefined,SHIP_ARCHITECTURE_PLANS[id as keyof typeof SHIP_ARCHITECTURE_PLANS]);if(act4)root.add(act4);
-  if(id==='manual-control-chamber'){
-   const northY=Math.min(...hull.map(p=>p.y)),north=hull.filter(p=>p.y===northY),left=Math.min(...north.map(p=>p.x)),right=Math.max(...north.map(p=>p.x));
-   const shell=new T.Group();shell.name='manual-control-template-observation';shell.position.set(left/32,0,northY/32);manualControlArchitecture(shell,(right-left)/32);root.add(shell);
-  }
   const equipment=markKitFallback(new T.Group());equipment.name='l8-equipment';root.add(equipment);
   for(const [i,r]of t.obstacles.entries()){
     if(t.arenaSeed!==undefined){

@@ -1336,10 +1336,7 @@ export class DepthRenderer {
   const deathDt=!menu&&intermission?Math.min(delta,.05):dt;
   const bounds=game.geometry.bounds,enemies=game.enemies.snapshot.enemies;
   this.floorChoiceMarkers.updateReserve(game.geometry.breaches,UNIT,realDt);
-  const grilleGame=game as typeof game & {recoveryGrille?:import('./markers/RecoveryGrille').GrillePose};
-  const sampleGrille=!Reflect.has(game,'recoveryGrille')&&game.node.templateId==='manual-control-chamber'
-    ?{x:614,y:390,angle:0,state:'waiting',changedAt:0}:undefined;
-  this.floorChoiceMarkers.recovery.update(menu?undefined:grilleGame.recoveryGrille??game.encounterHatch??sampleGrille,game.elapsed);
+  this.floorChoiceMarkers.recovery.update(menu?undefined:game.recoveryGrille??game.encounterHatch,game.elapsed,this.room.map?.lowRecoveryGuard);
   this.room.map?.updateShutter?.(menu?undefined:game.relayShutterFrame);
   this.floorChoiceMarkers.update(menu?[]:game.floorControls,game.geometry.breaches,UNIT,menu?undefined:game.siege,menu?undefined:game.relayShelter);
   const holdGrace=menu?undefined:(game as DepthGame & {storyHoldGrace?:StoryHoldGrace}).storyHoldGrace;
@@ -1628,7 +1625,7 @@ export class DepthRenderer {
   // CAM12: camera-projected presentation consumers use the final matrix.
   if(menu)clearInteriorCutaways();
   else updateOriginalInteriorCutaways(this.world.getObjectByName('e9-original-ship-kit'),this.camera,p,this.player.height,enemies,this.actors,this.roomCutawayTargets,deathDt,!!this.motionQuery?.matches,this.corpses);
-  updateWorldDressing(this.world,this.time,!!this.motionQuery?.matches,this.camera,p,this.player.height,enemies,this.actors,this.hudFraming.viewport,this.roomCutawayTargets,dt);
+  updateWorldDressing(this.world,this.time,!!this.motionQuery?.matches);
   this.effects.beginPriorityActors(this.camera);
   this.healthBars.update(this.healthEntries,this.camera,this.viewportHeight,menu);
   // CAM12 final-pose framing end.

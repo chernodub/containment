@@ -40,14 +40,6 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
   // Warm cabin lamps at interrupted packing, opposite cabin and common nook.
   // Skylight on the garden, promenade water counter and dining court.
   // Boarding scar, wedged pod and pressure lock.
-  'manual-control-chamber': profile({
-    landmark:{at:[475,585],color:0xffebd3,radius:3.1,body:.24,spill:.008,height:2.24,keyGain:1.12},
-    // Authorization desk, southern cost/status desk and hardwired cabinet.
-    fixturesAt:[[640,380],[640,920],[860,280]],
-    floor:{lit:.54,unlit:.28,edge:.15},perimeter:{inner:3.8,outer:9.5,value:.42,lane:.8},
-    wall:{value:.66,saturation:.72},floorSaturation:.64,tint:0xecdac6,
-    fixtures:.22,practicals:.52,ambient:.50,marineGlow:1,exit:.9,
-  }),
   'overload-floor': profile({
     landmark:{at:[700,510],color:0xff9a52,radius:7.6,body:.94,spill:.11,height:4.15,keyGain:1.28},
     // Reaction-feed diffuser, core's east rim, exhaust-housing diffuser.

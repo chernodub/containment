@@ -13,8 +13,6 @@ type Scheme = {
   runs:string[]; dial?:[number,number,number];
 };
 const plans:Partial<Record<StoryTemplateId,Scheme>>={
-  'manual-control-chamber':{legend:'MANUAL',at:[330,465],ink:'#e7b181',lamp:'#ffb36b',
-    runs:['M70 512H495L607 624H779L891 512H1240','M640 623V855'],dial:[640,462,232]},
   'overload-floor':{legend:'CORE',at:[382,457],ink:'#f9a04f',lamp:'#ff842e',
     runs:['M108 568H327L543 784H850L1048 586V409L899 260H390L299 351V540L327 568','M1048 568H1191'],dial:[700,510,266]},
 };

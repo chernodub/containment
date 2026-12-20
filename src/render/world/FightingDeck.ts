@@ -30,7 +30,6 @@ export function paintDeckWetMask(c:CanvasRenderingContext2D,arena:Point){
 
 // A single stain can be baked into the deck's wear texture.
 const ruptureTrails: Readonly<Record<string, string>> = {
-  'manual-control-chamber': 'M473 547 L511 531 L535 494 L554 478 L572 435 L592 392 L607 398 L587 442 L563 485 L542 504 L520 540 L480 556 Z',
 };
 
 export function paintFightingDeck(c:CanvasRenderingContext2D,room:RoomTemplate,_arena:Point){

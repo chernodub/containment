@@ -53,6 +53,8 @@ export type MapScene=Readonly<{
  light:MapLight;
  lamps:readonly MapLamp[];
  sealedGates?:MapSealedGates;
+ /** Use the shallow rising shutter where a full grille would mask the fight. */
+ lowRecoveryGuard?:boolean;
  state:string;
  /** Resolves when every model and texture is in the scene. */
  ready:Promise<void>;
