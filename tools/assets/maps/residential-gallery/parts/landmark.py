@@ -90,7 +90,7 @@ def _portal_piers(kit):
                 (-2.54, -0.42), (-3.16, -0.42), (-3.24, -0.30),
             ]
             pier = kit.plate(
-                outline(pier_plan, 0.025), 1.70, edge=0.018, finish="bulkhead",
+                outline(pier_plan, 0.025), 1.70, edge=0.018, finish="oxhide",
                 at=(0, 0, -0.02), cut=0.55, wear=0.72,
             )
             surface.grime(pier, from_floor=0.48, under=0.35, amount=0.50)
@@ -213,7 +213,7 @@ def _blast_leaves(kit):
             leaf = kit.plate(
                 leaf_outline, skin, holes=[slit_hole],
                 recesses=[(coffer_recess, 0.044, 0.026)],
-                edge=0.014, finish="bulkhead", at=(0, back_y, 0), turn=FLAT,
+                edge=0.014, finish="oxhide", at=(0, back_y, 0), turn=FLAT,
                 cut=0.55, wear=0.68,
             )
             surface.grime(leaf, from_floor=0.40, under=0.25, amount=0.42)
@@ -281,9 +281,18 @@ def _dogging_mechanism(kit):
         normal=(0, -1, 0), size=0.034, kind="hex", finish="steel", wear=0.7,
     )
 
+    # Counter-sliding dogs fill the full width of both leaves. A second pair
+    # of diagonal forged links locks the spindle into the keeper shoes.
+    for sign in (-1, 1):
+        for z, outer in ((.63, .28), (.87, 1.18)):
+            bar(kit, box(.13, .065), (sign*.04, -.24, z), (sign*2.28, -.24, outer), "brass", wear=.85)
+            kit.plate(rect(.26, .21, .03), .17, edge=.018, finish="dark",
+                      at=(sign*2.22, -.115, outer), turn=FLAT)
+            kit.drum(.073, .08, flange=0, n=8, finish="brass",
+                     at=(sign*2.22, -.29, outer), turn=FLAT, wear=.8)
     bar_y = -0.205
     for bz in (0.54, 0.96):
-        bar_sec = outline([(-0.025, -0.028), (0.025, -0.028), (0.025, 0.028), (-0.025, 0.028)], 0.008)
+        bar_sec = outline([(-0.034, -0.047), (0.034, -0.047), (0.034, 0.047), (-0.034, 0.047)], 0.008)
         kit.sweep(bar_sec, [(-2.06, bar_y, bz), (2.06, bar_y, bz)], chamfer=0.012, finish="steel", wear=0.88)
 
         for sx in (-1, 1):
@@ -295,7 +304,7 @@ def _dogging_mechanism(kit):
         for kx in (-1.56, 0.0, 1.56):
             _brass_keeper_bracket(kit, kx, bz, bar_y)
 
-    with kit.placed(at=(0.0, -0.31, 0.75), turn=FLAT):
+    with kit.placed(at=(0.0, -0.332, 0.75), turn=FLAT):
         hub_profile = [
             (0.0, -0.13), (0.054, -0.13), (0.054, -0.055),
             (0.070, -0.045), (0.070, 0.028), (0.048, 0.042),
@@ -303,7 +312,7 @@ def _dogging_mechanism(kit):
         ]
         kit.lathe(hub_profile, sides=16, r=0.006, finish="steel", wear=0.85)
 
-        r_maj, r_min = 0.24, 0.026
+        r_maj, r_min = 0.36, 0.045
         rim_profile = [
             (r_maj + r_min * math.cos(a), r_min * math.sin(a))
             for a in np.linspace(0, 2 * math.pi, 10, endpoint=False)
@@ -314,13 +323,13 @@ def _dogging_mechanism(kit):
             ang = math.radians(i * 60 + 30)
             ca, sa = math.cos(ang), math.sin(ang)
             kit.sweep(
-                round_bar(0.016, n=8),
-                [(0.046 * ca, 0.046 * sa, 0.010), (0.238 * ca, 0.238 * sa, 0.0)],
+                round_bar(0.026, n=8),
+                [(0.046 * ca, 0.046 * sa, 0.010), (0.36 * ca, 0.36 * sa, 0.0)],
                 chamfer=0, finish="steel", wear=0.85,
             )
             kit.drum(
                 0.022, 0.034, flange=0, n=8, finish="brass",
-                at=(0.202 * ca, 0.202 * sa, 0.002),
+                at=(0.305 * ca, 0.305 * sa, 0.002),
                 turn=(0, 90, i * 60 + 30), wear=0.9,
             )
 
@@ -355,17 +364,17 @@ def _embarkation_gangway(kit):
     with kit.collect() as shell:
         kit.plate(
             box_xy(-half_w, half_w, near_y, far_y), 0.07, edge=0,
-            finish="hull", at=(0, 0, -0.05), cut=0.7, wear=0,
+            finish="hull", at=(0, 0, -0.05), cut=1.5, wear=0,
         )
         for side in (-1, 1):
             wx = side * half_w
             kit.plate(
                 box_xy(min(wx, wx + side * 0.12), max(wx, wx + side * 0.12), near_y, far_y),
-                roof_top - 0.02, edge=0, finish="hull", at=(0, 0, -0.05), cut=0.7, wear=0,
+                roof_top - 0.02, edge=0, finish="hull", at=(0, 0, -0.05), cut=1.5, wear=0,
             )
         kit.plate(
             box_xy(-half_w - 0.12, half_w + 0.12, near_y, far_y), 0.10, edge=0,
-            finish="hull", at=(0, 0, roof_top - 0.10), cut=0.8, wear=0,
+            finish="hull", at=(0, 0, roof_top - 0.10), cut=1.5, wear=0,
         )
         kit.plate(
             box_xy(-half_w - 0.12, half_w + 0.12, far_y - 0.10, far_y + 0.04),
@@ -375,7 +384,7 @@ def _embarkation_gangway(kit):
     with kit.collect() as spine_ribs:
         for ry in np.linspace(near_y + 0.32, far_y - 0.35, 6):
             kit.plate(
-                rect(half_w * 1.82, 0.10, 0.01), 0.042, edge=0.006,
+                rect(half_w * 1.82, 0.10, 0), 0.042, edge=0,
                 finish="steel", at=(0, float(ry), 0.014), wear=0.5,
             )
 
@@ -388,28 +397,28 @@ def _embarkation_gangway(kit):
             (half_w - 0.08, 0, 1.26),
             (half_w - 0.08, 0, -0.02),
         ]
-        rib_sec = outline([(-0.085, -0.11), (0.085, -0.11), (0.065, 0.11), (-0.065, 0.11)], 0.012)
+        rib_sec = outline([(-0.085, -0.11), (0.085, -0.11), (0.065, 0.11), (-0.065, 0.11)], 0)
         for ay in (0.48, 1.18, 1.92, 2.70):
             kit.sweep(
                 rib_sec, [(x, ay, z) for x, _, z in arch_path],
-                bend=0.22, up=(0, -1, 0), chamfer=0, finish="steel", wear=0.75,
+                bend=0, up=(0, -1, 0), chamfer=0, finish="steel", wear=0.75,
             )
 
         for side in (-1, 1):
-            for hx in (side * 2.18, side * 1.16):
+            for hx in (side * 2.18,):
                 kit.sweep(
-                    round_bar(0.026, n=8),
+                    round_bar(0.026, n=6),
                     [(hx, near_y + 0.18, 1.14), (hx, far_y - 0.25, 1.14)],
                     chamfer=0, finish="steel", wear=0.75,
                 )
                 kit.sweep(
-                    round_bar(0.020, n=8),
+                    round_bar(0.020, n=6),
                     [(hx, near_y + 0.18, 0.78), (hx, far_y - 0.25, 0.78)],
                     chamfer=0, finish="steel", wear=0.6,
                 )
                 for py in (0.48, 1.18, 1.92, 2.70):
                     kit.sweep(
-                        round_bar(0.022, n=8),
+                        round_bar(0.022, n=6),
                         [(hx, py, -0.02), (hx, py, 1.15)],
                         chamfer=0, finish="curb", wear=0.5,
                     )
@@ -433,7 +442,7 @@ def _lintel_and_lamps(kit):
     ]
     brow = kit.sweep(
         outline(brow_yz, 0.016), [(-3.26, 0, 0), (3.26, 0, 0)],
-        chamfer=0, finish="bulkhead", cut=0.65, wear=0.75,
+        chamfer=0, finish="wood", cut=0.65, wear=0.75,
     )
     surface.grime(brow, from_floor=0, under=0.45, amount=0.38)
 
@@ -470,7 +479,7 @@ def _lintel_and_lamps(kit):
                 at=(sx, -0.015, 0.0), turn=FLAT, wear=0.82,
             )
 
-    for lx in (-1.76, 0.0, 1.76):
+    for lx in (-1.76, 1.76):
         _floodlight_cowl(kit, lx, -0.50, 1.69)
 
 
@@ -562,19 +571,16 @@ def west_queued_cart_and_stanchion(kit):
     with kit.placed(at=(7.22, -20.02, 0.0)):
         build_bellhop_cart(kit, 2.48, 1.32, rail_h=1.05)
 
-        # Large `trunk`/`cream_case` steamer trunk on west half of cart (`Z = 0.30` socketed 1 cm into steel deck).
-        with kit.placed(at=(-0.42, -0.02, 0.30), turn=2):
-            build_colony_trunk(kit, 1.14, 0.86, 0.52, body_finish="trunk", lid_finish="cream_case", straps=2)
+        with kit.placed(at=(-0.44, -0.03, 0.30), turn=2):
+            build_colony_trunk(kit, 1.10, 0.82, 0.52, "trunk", "ochre", straps=1)
+        with kit.placed(at=(-0.44, -0.245, 0.816), turn=-5):
+            build_duffel(kit, 0.94, 0.145, finish="madder")
 
-        # Two stacked family suitcases (`cream_case` bottom, `wood` top) on east half.
-        with kit.placed(at=(0.58, -0.04, 0.30), turn=-4):
-            build_suitcase(kit, 0.78, 0.62, 0.25, finish="cream_case", trim="wood")
-        with kit.placed(at=(0.56, -0.06, 0.54), turn=5):
-            build_suitcase(kit, 0.66, 0.52, 0.22, finish="wood", trim="cream_case")
-
-        # Stuffed `blanket` canvas duffel resting atop the steamer trunk, cleanly south of the Y=0 ridge rail.
-        with kit.placed(at=(-0.42, -0.23, 0.805), turn=-6):
-            build_duffel(kit, 0.88, 0.145, finish="blanket")
+        # Mismatched nesting cases, smaller one standing on its long edge.
+        with kit.placed(at=(0.56, -0.04, 0.30), turn=-4):
+            build_suitcase(kit, 0.82, 0.72, 0.25, finish="lagoon", trim="cream_case")
+        with kit.placed(at=(0.54, 0.09, 0.54), turn=5):
+            build_suitcase(kit, 0.68, 0.30, 0.42, finish="cream_case", trim="wood")
 
     # West brass boarding queue stanchion + queue belt to arrival wall receiver clip.
     _boarding_stanchion(kit, post_xy=(8.86, -20.36), wall_xy=(9.12, -19.34))
@@ -588,26 +594,15 @@ def second_rank_queue_cart(kit):
     with kit.placed(at=(8.95, -23.968, 0.0), turn=2):
         build_bellhop_cart(kit, 2.46, 1.48, rail_h=1.06)
 
-        with kit.placed(at=(-0.54, -0.02, 0.30), turn=1):
-            build_colony_trunk(kit, 1.08, 1.02, 0.56, body_finish="trunk", lid_finish="cream_case", straps=2)
+        with kit.placed(at=(-0.51, -0.035, 0.30), turn=1):
+            build_colony_trunk(kit, 0.99, 0.99, 0.56, "wood", "madder")
+        with kit.placed(at=(-0.51, -0.29, 0.854), turn=-7):
+            build_suitcase(kit, 0.62, 0.38, 0.20, finish="ochre", trim="wood")
 
-        with kit.placed(at=(0.56, -0.03, 0.30), turn=-2):
-            build_colony_trunk(kit, 0.92, 0.96, 0.52, body_finish="wood", lid_finish="cream_case", straps=1)
-
-        with kit.placed(at=(0.54, -0.26, 0.81), turn=4):
-            build_duffel(kit, 0.88, 0.19, finish="blanket")
-
-        # The child's small terracotta travel suitcase perched securely on the lead trunk.
-        with kit.placed(at=(-0.54, -0.28, 0.85), turn=-8):
-            build_suitcase(kit, 0.56, 0.40, 0.20, finish="child_case", trim="cream_case")
-            kit.plate(
-                rect(0.052, 0.435, 0.008), 0.218, edge=0.005, finish="rubber",
-                at=(0.0, 0.0, -0.006), wear=0.45,
-            )
-            kit.plate(
-                rect(0.072, 0.078, 0.008), 0.022, edge=0.004, finish="brass",
-                at=(0.0, -0.06, 0.202), wear=0.9,
-            )
+        with kit.placed(at=(0.53, -0.03, 0.30), turn=-2):
+            build_colony_trunk(kit, 0.90, 0.96, 0.52, "jade", "cream_case", straps=1)
+        with kit.placed(at=(0.53, -0.27, 0.816), turn=4):
+            build_duffel(kit, 0.86, 0.18, finish="lagoon")
 
     # Forged dark-steel & brass tow coupling bar linking Cart #2 and Cart #3 (`X = 7.36..7.78`).
     bar(kit, box(0.065, 0.045), (7.36, -23.98, 0.215), (7.78, -23.97, 0.215), "dark")
@@ -618,16 +613,15 @@ def second_rank_queue_cart(kit):
     with kit.placed(at=(6.48, -23.985, 0.0), turn=-3):
         build_bellhop_cart(kit, 1.84, 1.38, rail_h=0.96)
 
-        with kit.placed(at=(-0.34, -0.02, 0.30), turn=-2):
-            build_colony_trunk(kit, 0.82, 0.90, 0.48, body_finish="trunk", lid_finish="cream_case", straps=1)
+        with kit.placed(at=(-0.33, -0.03, 0.30), turn=-2):
+            build_colony_trunk(kit, 0.72, 0.86, 0.48, "wood", "lagoon", straps=1)
+        with kit.placed(at=(-0.32, 0.205, 0.774), turn=3):
+            build_duffel(kit, 0.69, 0.145, finish="wool")
 
-        with kit.placed(at=(0.42, -0.04, 0.30), turn=4):
-            build_suitcase(kit, 0.66, 0.56, 0.24, finish="cream_case", trim="wood")
-        with kit.placed(at=(0.40, -0.05, 0.53), turn=-5):
-            build_suitcase(kit, 0.56, 0.46, 0.20, finish="wood", trim="cream_case")
-
-        with kit.placed(at=(-0.32, -0.24, 0.765), turn=5):
-            build_duffel(kit, 0.76, 0.15, finish="blanket")
+        with kit.placed(at=(0.39, -0.04, 0.30), turn=2):
+            build_suitcase(kit, 0.62, 0.70, 0.34, finish="madder", trim="cream_case")
+        with kit.placed(at=(0.38, -0.12, 0.632), turn=-9):
+            kit.plate(rect(0.51, 0.43, 0.13), 0.19, edge=0.064, finish="wool", wear=0.35)
 
 
 def east_manifest_zone(kit):
