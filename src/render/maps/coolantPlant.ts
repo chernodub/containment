@@ -22,7 +22,10 @@ export const coolantPlant:MapBuilder=plan=>{
   face.name='water';face.userData.ragdollCollision=false;root.add(face);
  }
  block(root,iron,plan.hatches.map(p=>[p.x/U,-.06,p.y/U,1.95,.08,1.55]),'hatches');
- block(root,iron,plan.cover.map((p,i)=>[(p.x+p.width/2)/U,-.12,(p.y+p.height/2)/U,p.width/U,i ? .91 : .39,p.height/U]),'footings');
+ block(root,iron,plan.cover.map((p,i)=>[(p.x+p.width/2)/U,-.12,(p.y+p.height/2)/U,p.width/U,i ? .22 : .39,p.height/U]),'footings');
+ // Step the strainer up towards the outfall, clear of feet on the north walk.
+ block(root,iron,[[476/U,.065,427/U,162/U,.33,48/U],
+  [476/U,.36,436/U,158/U,.58,28/U]],'strainer');
 
  // X is the shaft axis. The motor and volute rise out of the same low bed.
  function drum(x:number,y:number,z:number,r:number,w:number,material:T.Material){
