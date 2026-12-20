@@ -1,7 +1,6 @@
 import {applySurfacePolygonOffset, markKitFallback} from './surfaceDepthLayers';
 import {ROOM40_IDS} from './Room40Doors';
 import * as T from 'three';
-import {buildL8ShipSeamGrowth} from './L8ShipSeamGrowth';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {RoomTemplate,Point} from '../../game/roguelike/types';
 import {SHIP_ARCHITECTURE_LAYOUTS,SHIP_ARCHITECTURE_PLANS} from '../../game/roguelike/shipArchitectureLayouts';
@@ -115,7 +114,6 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
      model.userData.cutawaySourceHeight=sourceHeight;model.userData.cutawayHeight=.91;equipment.add(model);
     }
   }
-  const growth=buildL8ShipSeamGrowth(id,t);if(growth)root.add(growth);
   root.userData.templateArchitecture=true;
   return root;
 }
