@@ -47,7 +47,8 @@ const rooms={
     fov:32,jamb:false,lamp:false,wall:24,reflection:.22,fill:.71,keyHeight:-1.38,rimHeight:-1.2,
     accents:[{at:[0,-1.38,.34],color:0xb095ff,intensity:6,distance:3.6},
       {at:[0,-2.72,.38],color:0xb69aff,intensity:4,distance:3.3}]},
-  'manual-control-chamber':{at:[449,648],eye:[2.2,2.75,5.45],aim:[0,1.1,-.1],key:0xb9d7e5,jamb:false,lamp:false},
+  'manual-control-chamber':{at:[363,362],eye:[1.15,5.6,3.8],aim:[0,1.02,.08],key:0xffe6bc,
+    fov:30,jamb:false,lamp:false,wall:23,reflection:.19,fill:.68,keyHeight:1.04,rimHeight:1.27},
   'overload-floor':{emission:.78,exposure:.98,bloom:{threshold:.77,strength:.39,radius:5},reflection:.22,at:[700,508],eye:[-6.7,4.0,9.3],aim:[.1,1.55,0],lamp:false,jamb:false,key:0xffac69,haze:0x303338},
 };
 
