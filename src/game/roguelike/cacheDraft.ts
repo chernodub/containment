@@ -1,7 +1,7 @@
 import { isRecall, type Launch, type StarterGroup } from './launch';
 import { LEGEND_IDS, LEGENDS, isLegend } from './legends';
 import { WEAPON_CARDS, isWeaponCard, weaponCacheAt } from './weaponCards';
-import { WEAPON_CARD_EDITION, isPayableStationCard, issuingEdition, isStationId, isStationLinkId, stationsInEdition, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, stationCard, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey, type StationEdition, type DealerEdition, type StationCardId, type StationId, type StationLinkId, type FollowUpStage, type FollowUpLedger } from './stations';
+import { RARE_GRAVITY_EDITION, WEAPON_CARD_EDITION, isPayableStationCard, issuingEdition, isStationId, isStationLinkId, stationsInEdition, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, stationCard, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey, type StationEdition, type DealerEdition, type StationCardId, type StationId, type StationLinkId, type FollowUpStage, type FollowUpLedger } from './stations';
 /**
  * Division Protocol draft engine: what a Cache, Logistics drop or Overclock Module offers.
  *
@@ -60,6 +60,8 @@ export type RewardCatalog = 'current' | 'historical';
 
 export type CacheContext = Readonly<{
   seed: number;
+  /** Original draw seed, shared by every reroll of this Cache. */
+  cacheSeed?: number;
   depth: number;
   /** Equipped at the saved room boundary, stable through rerolls and Continue. */
   weapon?: import('../combat/types').WeaponId;
@@ -99,6 +101,8 @@ export const DRAFT_TUNING = Object.freeze({
   augment: 4.5, transformativeAugment: 6, support: 4, crosslink: 8, singular: 7,
   /** Chance that an eligible capstone leads a Division Cache, and the first depth it can appear at. Guardian Caches always show one. */
   crosslinkChance: 0.42, crosslinkMinDepth: CROSSLINK_MIN_DEPTH, singularChance: 0.3, singularMinDepth: 8,
+  /** Chance for Gravity to join the pool before weapon and Division preferences apply. */
+  gravityPoolChance: 0.01,
   maxCoresPerCache: 2, overclockMinDepth: 4,
   /** From this depth a finished kit is offered augments for the buttons it has, so it can still learn a new one. */
   refitMinDepth: 10,
@@ -805,8 +809,12 @@ function dealFeaturedCard(build: BuildState, context: CacheContext, offers: Draf
   if (!slot && offers.length>=3) return;
   const keepSignal = offers.length>=3 && slot && fromSignal(slot.card) && stock<=DRAFT_TUNING.signalMinCards;
   const candidates = weaponSlot ? WEAPON_CARDS : LEGEND_CARDS;
-  const pool = candidates.filter(card => (!keepSignal || card.rig === context.source) &&
-    available(build, card.id) && keepsTools(build, boonOffer(card.id)));
+  // Roll once per Cache, independently of the featured pick. Holding the shotgun or
+  // exhausting the other cards on rerolls must never force Gravity into the pool.
+  const allowGravity = !weaponSlot || edition < RARE_GRAVITY_EDITION ||
+    rng(mix(context.cacheSeed ?? context.seed, 0x67726176))() < DRAFT_TUNING.gravityPoolChance;
+  const pool = candidates.filter(card => (allowGravity || card.id !== 'weapon-gravity') &&
+    (!keepSignal || card.rig === context.source) && available(build, card.id) && keepsTools(build, boonOffer(card.id)));
   if (!pool.length) return;
   const fresh = pool.filter(card => !context.exclude?.includes(card.id));
   const options = fresh.length ? fresh : pool;

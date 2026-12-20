@@ -150,17 +150,18 @@ function rollRewardSpreads(expedition:Expedition,legacyLateSpread=false,catalog:
   const source=starting?null:expeditionRewardSource(expedition,catalog);
   if(!starting&&!source)return Object.freeze([]);
   const spreads:(readonly DraftOffer[])[]=[],excluded:string[]=[];
+  // The opening draw has its own stream. Hashing a seed with its own decimal node prefix
+  // would, for example, give every single-digit seed the same opening hand.
+  const cacheSeed=run.starterGroup==='random'?run.seed:(offerSeed(expedition)^(run.bonusDraft?0x2b795e37:0))>>>0;
   for(let roll=0;roll<=(run.draftRoll??0);roll++){
-    // The opening draw has its own stream. Hashing a seed with its own decimal node prefix
-    // would, for example, give every single-digit seed the same opening hand.
-    const seed=run.starterGroup==='random'?run.seed:((offerSeed(expedition)^(run.bonusDraft?0x2b795e37:0))+Math.imul(roll,0x9e3779b9))>>>0;
+    const seed=(cacheSeed+Math.imul(roll,0x9e3779b9))>>>0;
     // Replay each roll at its own rules milestone, including the cards excluded by rerolls.
     const supportForms=roll>=(run.supportDraftFromRoll??Infinity);
     const offers=starting
       ? run.starterGroup
         ? draftStartingCache(seed,build,run.starterGroup,run.launch,run.liaison,run.openingCore)
         : legacyStartingCache(seed,build,excluded,run.liaison,run.openingCore)
-      : draftCache(build,{seed,depth:node.depth,weapon:expedition.resources.weapon,source:source!,stationEdition:run.signal?.stationEdition&&run.signal.stationEdition!==1&&progressionFor(node).guardian?undefined:run.signal?.stationEdition,stationKey:run.signal?.stationKey,recipePin:run.signal?.recipePin,part:run.signal?.depth===node.depth&&run.signal.source===source?run.signal.part:undefined,luck:run.luck??0,dealerEdition:dealEdition(run),exclude:excluded,elite:node.reward==='rare-upgrade',reward:expeditionActiveReward(expedition)??undefined,legacyLateSpread,supportForms,handlingLateSpread:roll>=(run.handlingDraftFromRoll??Infinity),moduleLateSpread:roll>=(run.moduleDraftFromRoll??Infinity),catalog,broodCatalog:expedition.wager?.catalog,...(run.bonusDraft?{bonus:true}:{})});
+      : draftCache(build,{seed,cacheSeed,depth:node.depth,weapon:expedition.resources.weapon,source:source!,stationEdition:run.signal?.stationEdition&&run.signal.stationEdition!==1&&progressionFor(node).guardian?undefined:run.signal?.stationEdition,stationKey:run.signal?.stationKey,recipePin:run.signal?.recipePin,part:run.signal?.depth===node.depth&&run.signal.source===source?run.signal.part:undefined,luck:run.luck??0,dealerEdition:dealEdition(run),exclude:excluded,elite:node.reward==='rare-upgrade',reward:expeditionActiveReward(expedition)??undefined,legacyLateSpread,supportForms,handlingLateSpread:roll>=(run.handlingDraftFromRoll??Infinity),moduleLateSpread:roll>=(run.moduleDraftFromRoll??Infinity),catalog,broodCatalog:expedition.wager?.catalog,...(run.bonusDraft?{bonus:true}:{})});
     const plainModule=roll<(run.moduleDraftFromRoll??Infinity);
     spreads.push(Object.freeze(offers.map(offer=>{
       const issued:DraftOffer={...offer,...(supportForms?{supportForms:true as const}:{})};
