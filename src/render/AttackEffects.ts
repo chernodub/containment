@@ -334,6 +334,19 @@ export class AttackEffects {
  }
  /** Event-local vectors may be reused; copy the position if a callback retains it. */
  setFeedback(feedback:AttackFeedback){this.feedback=feedback;}
+ /** Exercise impact particles and deck marks before play. Keep the sample
+  * out of the light and distortion pools and return every particle. */
+ prepareContact(deck:DepthGame['geometry'],impacts:readonly GameEffect[]){
+  const feedback=this.feedback;
+  this.feedback={};
+  try{
+   this.ichor.setDeck(deck,new T.Frustum());
+   for(const hit of impacts)this.event(hit,'none','crawler');
+  }finally{
+   this.feedback=feedback;
+   this.clear();
+  }
+ }
  /** r39v: the build's weapon look. Presentation only; it never decides a hit. */
  private look:BuildLook=EMPTY_LOOK;private lookBursts=0;private lookTrail=0;
  setBuildLook(look:BuildLook){this.look=look;}
