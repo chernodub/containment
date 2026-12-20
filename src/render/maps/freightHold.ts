@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type {MapBuilder,MapLight} from './contract';
+import {finishFreightDeck} from './freightDeck';
 import {slidingDoor} from './door';
 import {cameraSwivel,loadMapModel,shine} from './model';
 import {hatchGlow} from './hatches';
@@ -7,14 +8,14 @@ import {lightCeiling} from './light';
 
 const U=32;
 const LIGHT:MapLight={
- ambient:{sky:0x9caec6,ground:0x385373,intensity:1.04},
- key:{color:0xffc47a,intensity:2.38,from:[-10,15,-8]},
- fill:{color:0x98b8d7,intensity:.78,from:[11,10,8]},
- rim:{color:0xb9e8ef,intensity:.49,from:[2,8,-11]},
+ ambient:{sky:0xadbddb,ground:0x583947,intensity:.98},
+ key:{color:0xffce96,intensity:2.05,from:[-10,15,-8]},
+ fill:{color:0xffd5a5,intensity:.71,from:[11,10,8]},
+ rim:{color:0x9ec8fc,intensity:.65,from:[2,8,-11]},
  actors:.92,outside:0x090f19,
  washes:[
-  {x:524/U,z:461/U,width:4.08,depth:5.25,soft:2.4,color:0xb6e5ff,strength:1.04},
-  {x:882/U,z:882/U,width:3.4,depth:4.15,soft:3.8,color:0xffb665,strength:1.37},
+  {x:524/U,z:461/U,width:3.1,depth:3.7,soft:3.1,color:0xaedfff,strength:.76},
+  {x:872/U,z:822/U,width:2.1,depth:2.4,soft:4.4,color:0xff9a32,strength:1.62},
  ],
 };
 
@@ -25,21 +26,25 @@ export const freightHold:MapBuilder=plan=>{
  let swivel:ReturnType<typeof cameraSwivel>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
+  finishFreightDeck(model);
+  // The shelves beyond the coaming never touch a body on the deck.
+  model.getObjectByName('stowage')?.traverse(o=>{o.userData.ragdollCollision=false;});
   shine(model,'eye',2.4);
   swivel=cameraSwivel(model);
   exit=slidingDoor(model,1.65,'z');
  });
  const glow=hatchGlow(plan.hatches);
+ glow.mesh.userData.ragdollCollision=false;
  root.add(glow.mesh);
  // The gantry stops short of the west pressure lock.
  root.add(lightCeiling(LIGHT,plan.width/U,plan.height/U,[[4.06,2.84,36.57,27.18,4.13]]));
  return {
   root,state:'ready',ready,light:LIGHT,
   lamps:[
-   {x:891/U,y:3.98,z:704/U,color:0xd9efff,power:21,distance:4.5},
-   {x:275/U,y:3.56,z:99/U,color:0xffe7be,power:31,distance:5.48},
-   {x:45/U,y:2.85,z:431/U,color:0xc2e3ff,power:26,distance:4.5},
-   {x:906/U,y:1.46,z:319/U,color:0xffac52,power:18,distance:4.7},
+   {x:897/U,y:3.91,z:712/U,color:0xffb24f,power:104,distance:6.16},
+   {x:275/U,y:3.53,z:99/U,color:0xffcd86,power:84,distance:5.48},
+   {x:44/U,y:2.56,z:415/U,color:0xff9160,power:79,distance:4.06},
+   {x:916/U,y:1.46,z:303/U,color:0xffa43d,power:46,distance:2.32},
   ],
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
    // The rack is at the western end of the hold. Sweep east from the

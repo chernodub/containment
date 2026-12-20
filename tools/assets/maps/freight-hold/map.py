@@ -1,6 +1,17 @@
 """Town kits and survey gear, unpacked in a different order than intended."""
 
 FINISHES = {
+    'grow': ('glow', 0xA7F6B2),
+    'sprout': ('paint', 0xC0DA65, 0xEFFAA0),
+    'leaf': ('paint', 0x309057, 0xABDC89),
+    'blue': ('paint', 0x265E8B, 0x94BCCD),
+    'wood': ('paint', 0xB07643, 0xEAC491),
+    'canvas': ('soft', 0xAD9264, 0xD9C197),
+    'copper': ('metal', 0xD27B43, 0xFFC789),
+    'patina': ('paint', 0x715D4E, 0xC29565),
+    'mill': ('paint', 0x505D64, 0xB7BAB0),
+    'dock': ('paint', 0x503B60, 0x85688F),
+    'garnet': ('glow', 0xDE4031),
     'deck': ('paint', 0x687683, 0xA1ADB0),
     'slate': ('paint', 0x42596B, 0x8CA3B1),
     'hull': ('paint', 0x203144, 0x536D81),
@@ -29,4 +40,4 @@ FINISHES = {
     'ember': ('glow', 0x661A14),
     'signal': ('glow', 0xE13219),
 }
-PARTS = ['lift', 'containers', 'town', 'exit', 'deck', 'hull']
+PARTS = ['lift', 'containers', 'town', 'exit', 'deck', 'hull', 'bays']
