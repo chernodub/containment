@@ -14,18 +14,23 @@ export const swarmJunction:MapBuilder=plan=>{
  const spans:Box[]=[];
  for(const [i,p] of plan.boundary.entries()){
   const q=plan.boundary[(i+1)%plan.boundary.length];
-  if(i===4||i===5||p.y===42&&q.y===42||i===plan.boundary.length-1)continue;
+  if(i===4||i===5||(p.y===42&&q.y===42)||i===plan.boundary.length-1)continue;
   const dx=q.x-p.x,dz=q.y-p.y;
   const wall=block(root,lining,[[0,-.52,-.22,Math.hypot(dx,dz)/U+.15,dx>0?3.15:1.04,.44]]);
   wall.position.set((p.x+q.x)/64,0,(p.y+q.y)/64);
   wall.rotation.y=-Math.atan2(dz,dx);
  }
- for(const c of plan.cover)spans.push([(c.x+c.width/2)/U,0,(c.y+c.height/2)/U,c.width/U,.66,c.height/U]);
+ // Keep the full blocking footprint, with a low north toe for the crawler's legs.
+ for(const c of plan.cover){
+  const x=(c.x+c.width/2)/U,z=(c.y+c.height/2)/U;
+  spans.push([x,0,z,c.width/U,.16,c.height/U],
+   [x,.12,z+.39,c.width/U-.04,.54,c.height/U-.82]);
+ }
  block(root,rib,spans,'anchors');
  block(root,edge,plan.hatches.map(h=>[h.x/U,-.09,h.y/U,2,.10,1.52]),'hatch-rims');
  block(root,iron,plan.hatches.map(h=>[h.x/U,-.04,h.y/U,1.72,.058,1.27]),'hatch-mouths');
- block(root,edge,[[0,-.5,447/U,.99,.5,100/U],[900/U,-.58,-.2,4.4,.58,3.04]],'thresholds');
- block(root,lining,[[.25,0,380/U,.5,1.1,1.1],[.25,0,514/U,.5,1.1,1.2],
+ block(root,edge,[[0,-.5,447/U,1.04,.512,100/U],[900/U,-.58,-.2,4.4,.592,3.08]],'thresholds');
+ block(root,lining,[[.25,0,364/U,.5,1.1,2.1],[.25,0,560/U,.5,1.1,4],
   [842/U,0,34/U,.75,2.7,.6],[958/U,0,34/U,.75,2.7,.6]]);
  for(const [n,x] of [['left',872],['right',928]] as const)
   block(root,edge,[[x/U,0,33/U,1.75,2.41,.2]],'door-'+n);
@@ -37,11 +42,11 @@ export const swarmJunction:MapBuilder=plan=>{
  block(track,iron,[[2.95,-1.34,0,11.44,.44,2.86]],'rail bed');
  block(track,edge,[-.69,.69].map(z=>[2.95,-.92,z,11.3,.26,.14]),'guide rails');
  block(track,lining,[[-2.62,-.86,0,.24,.98,2.88],[2.95,-.9,-1.73,11.45,1.92,.5]],'stop');
- block(track,dark,[[3.56,-.63,0,6.8,.66,1.93],[3.58,.46,0,7.13,1.04,2.08]],'running gear and glass');
- block(track,shell,[[3.55,-.03,0,7.1,.56,2.18],[3.55,1.43,0,7.1,.43,2.18],
+ block(track,dark,[[3.41,-.68,0,6.5,.66,1.93],[3.40,.46,0,6.76,1.04,2.08]],'running gear and glass');
+ block(track,shell,[[3.40,-.03,0,6.8,.56,2.18],[3.40,1.43,0,6.8,.43,2.18],
   [.54,.5,0,.18,.98,2.17],[2.12,.5,0,.18,.98,2.17],[3.61,.5,0,.18,.98,2.17],
   [0,.5,0,.055,.98,.14]],'car envelope');
- for(const [x,h] of [[4.5,2.25],[5.87,2.47],[6.79,2.47]]){
+ for(const [x,h] of [[4.5,2.25],[5.65,2.41],[6.44,2.56]]){
   block(track,rib,[[x,-.74,1.17,.43,h+.74,.27],[x,-.74,-1.17,.43,h+.74,.27],
    [x,h-.28,0,.43,.3,2.49]],'clamp');
  }
