@@ -1,6 +1,7 @@
 import { DISCHARGE, grenadeHeight } from './vfx/Ordnance';
 import {evolutions} from '../game/roguelike/evolutions';
 import { BroodRemains } from './damage/BroodRemains';
+import {AXIAL, LIMB_L, LIMB_R, liftPart, setMissingParts} from './damage/BroodAnatomy';
 import { CombatMotion } from './CombatMotion';
 import { submitInstances } from './InstanceUploads';
 import { FlightDeckMarker } from './markers/FlightDeckMarker';
@@ -47,7 +48,7 @@ import {AREA_ATTACK_DELAY_MS} from '../game/enemies/QueenBossSystem';
 import { registerGeometry, GEOMETRY_CLASSES } from './post/GeometryBuffer';
 import { expandCorpseBounds } from './OriginalCreatureAnatomy';
 import {DeathRagdolls,type DeathHit} from './DeathRagdolls';
-import {prepareBodyShapes} from './physics/bodyShapes';
+import {prepareBodyShapes, skinCloud} from './physics/bodyShapes';
 import {prepareKitAssets} from './world/RoomKitAssets';
 import {freezeStaticRoom,skipHiddenTransforms} from './StaticRoomTransforms';
 import {PreparedRoom, expeditionRooms, roomKey} from './PreparedRoom';
@@ -76,7 +77,7 @@ import {clearInteriorCutaways,updateOriginalInteriorCutaways} from './world/Orig
 import {PlayerBeacon} from './vfx/PlayerBeacon';
 import {SceneLighting,ContactShadows} from './SceneLighting';
 import {authoredRoom} from './AuthoredRooms';
-import {ActorPool,CRAWLER_RESERVE} from './ActorPool';
+import {ActorPool,CORPSE_CAP,CORPSE_FADE_RESERVE,CRAWLER_RESERVE} from './ActorPool';
 import {PickupInstances} from './PickupInstances';
 import {batch} from './meshParts';
 import {CombatFrameQueue,RENDER_BUDGET,type GraphicsTier} from './FrameBudget';
@@ -454,6 +455,25 @@ export class DepthRenderer {
    model.root.position.set(x,0,z);
    model.animate(0,1,0);
    model.root.updateMatrixWorld(true);
+   // The first wave can shed a part on the same tick as the first joint
+   // solve. Precompute each crawler cut for both the live and corpse LOD.
+   // Only the isolated world sees these initial poses and loose hulls.
+   const skin=model.damage?.skin;
+   if(skin){
+    for(const low of [true,false]){
+     setActorLOD(model.root,low);
+     for(const part of [LIMB_L,LIMB_R,AXIAL]){
+      const piece=liftPart(skin,part);
+      if(!piece)continue;
+      const mesh=new T.Mesh(piece.geometry,skin.material);
+      mesh.position.copy(piece.center);
+      if(!physics.scatter(mesh,new T.Vector3(1,1,0),new T.Vector3()))piece.geometry.dispose();
+      setMissingParts(skin,part);
+      skinCloud(skin);
+      setMissingParts(skin,0);
+     }
+    }
+   }
    if(physics.add(1,model,'crawler',{x:1,z:0},'none',{hit:{x,z,angle:0,weapon:'rifle'}})){
     for(let i=0;i<12;i++)physics.update(1/120,x,z);
    }
@@ -1006,8 +1026,8 @@ export class DepthRenderer {
   this.actorPool.release(c.model);
  }
  private trimCorpses(hardOnly=false){
-  const cap=this.tier==='low'?6:10;
-  while(this.corpses.length>cap+6){
+  const cap=CORPSE_CAP[this.tier];
+  while(this.corpses.length>cap+CORPSE_FADE_RESERVE){
    this.releaseCorpse(this.corpses.splice(this.corpseEvictionCandidate(true),1)[0]);
   }
   if(hardOnly||this.corpses.length<=cap)return;
