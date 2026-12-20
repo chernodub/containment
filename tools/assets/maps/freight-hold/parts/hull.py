@@ -1,7 +1,7 @@
 """Freight hold shell. Local X follows the rim and positive Y points outboard."""
 
 from math import atan2, degrees, hypot, tan
-from kit.shapes import rect
+from kit.shapes import box_tube, rect, round_bar
 
 
 RIM = [(32, 364), (128, 364), (128, 160), (176, 112), (176, 40),
@@ -11,8 +11,12 @@ RIM = [(32, 364), (128, 364), (128, 160), (176, 112), (176, 40),
 
 
 def _block(k, finish, x, y, bottom, top, w, d, edge=.025):
-    k.plate(rect(w, d, 0), top-bottom, at=(x, y, bottom),
-            finish=finish, edge=edge)
+    if edge > .06:
+        k.plate(rect(w,d,0),top-bottom,at=(x,y,bottom),finish=finish,edge=edge)
+    else:
+        z = (top+bottom)/2
+        k.sweep(box_tube(d,top-bottom,0),[(x-w/2,y,z),(x+w/2,y,z)],
+                finish=finish,chamfer=0)
 
 
 def build(k):
@@ -66,6 +70,7 @@ def build(k):
                     _flood(k)
             if i in (0, 16):
                 _buffers(k, length, i==0)
+                _motor(k, length, i==0)
 
 
 def _flood(k):
@@ -127,6 +132,9 @@ def _gantry(k, i, length):
         sockets = (1.28, length-1.28)
 
     for x in sockets:
+        for t in (-1,1):
+            _block(k,'copper',x+t*.126,.032,1.11,3.283,.09,.116)
+        _block(k,'steel',x,.043,2.036,2.174,.471,.182)
         _block(k, 'slate', x, .44, .31, 4.4, .85, .72, .07)
         _block(k, 'pad', x, .13, 1.26, 2.96, .54, .2, .045)
         _block(k, 'iron', x, .19, .45, 1.12, 1.14, .35, .065)
@@ -134,3 +142,27 @@ def _gantry(k, i, length):
         _block(k, 'dark', x, .29, 3.22, 3.94, 1.72, .5, .065)
         for side in (-1, 1):
             _block(k, 'sodium', x+side*.37, .08, 3.43, 3.71, .6, .13)
+
+
+def _motor(k, length, north):
+    # Drives, return pipes and a maintenance jack on top of the lock cheeks.
+    a = .26 if north else length-.26
+    s = 1 if north else -1
+    def bar(mat,x,y,z,w,d,h):
+        k.sweep(box_tube(d,h,0),[(a+s*(x-w/2),y,z),(a+s*(x+w/2),y,z)],
+                chamfer=0,finish=mat)
+    for x in (0,2.39):
+        bar('blue',x,1.634,.394,.509,2.322,.194)
+        for y in (1.36,2.21):
+            bar('iron',x,y,.498,.562,.319,.117)
+            k.drum(.102,.102,n=6,at=(a+s*x,y,.568),finish='brass')
+    for y in (.644,.896):
+        k.sweep(round_bar(.081,n=7),[(a,y,.409),(a+s*.33,y,.656),
+                (a+s*2.13,y,.656),(a+s*2.4,y,.396)],chamfer=0,finish='copper')
+    for x in (.536,1.906):
+        bar('iron',x,.761,.645,.128,.541,.204)
+    bar('dark',1.214,.274,.406,1.91,.413,.264)
+    bar('blue',1.217,.287,.556,1.987,.335,.164)
+    bar('sodium',1.214,.097,.509,1.432,.142,.118)
+    for t in (-1,1):
+        bar('brass',1.214+t*.87,.289,.626,.176,.354,.194)
