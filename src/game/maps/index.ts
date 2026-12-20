@@ -12,6 +12,7 @@ import {CREW_CHECKPOINT} from './crewCheckpoint';
 import {DIAGNOSTIC_GALLERY} from './diagnosticGallery';
 import {FREIGHT_HOLD} from './freightHold';
 import {INFESTED_WORKSHOP} from './infestedWorkshop';
+import {MANUAL_CONTROL_CHAMBER} from './manualControlChamber';
 import {PASSENGER_VAULT} from './passengerVault';
 import {RELAY_RACKS} from './relayRacks';
 import {RESIDENTIAL_GALLERY} from './residentialGallery';
@@ -41,6 +42,7 @@ const MAPS=Object.freeze({
  'infested-workshop':INFESTED_WORKSHOP,
  'shielding-gate':SHIELDING_GATE,
  'swarm-junction':SWARM_JUNCTION,
+ 'manual-control-chamber':MANUAL_CONTROL_CHAMBER,
 } satisfies Partial<Record<StoryTemplateId,MapPlan>>);
 
 export const mapPlan=(id:TemplateId):MapPlan|undefined=>(MAPS as Partial<Record<TemplateId,MapPlan>>)[id];
