@@ -8,11 +8,11 @@ def block(k, finish, x, y, bottom, top, length, width, radius=0):
 
 
 def build(k):
-    with k.placed(at=(289/32, -382/32, 0), turn=18.43494882):
+    with k.placed(at=(296/32, -380/32, 0), turn=18.43494882):
         block(k, 'night', 2.025, .20, -1.42, -1.22, 10.95, 3.72)
         block(k, 'hull', 2.025, -1.58, -1.30, -.045, 10.91, .16)
-        block(k, 'deep', 2.025, 1.975, -1.32, .09, 10.89, .17)
-        block(k, 'slate', 2.025, 1.945, .05, .15, 10.93, .21, .035)
+        block(k, 'deep', 2.54, 1.975, -1.32, .09, 9.86, .17)
+        block(k, 'slate', 2.54, 1.945, .05, .15, 9.9, .21, .035)
         for x in (-3.35, 7.41):
             block(k, 'hull', x, .19, -1.31, -.06, .16, 3.52)
         running_way(k)
@@ -40,8 +40,8 @@ def running_way(k):
 
 
 def arrester(k):
-    block(k, 'deep', -3.08, 0, -.36, .12, .35, 2.54, .065)
-    block(k, 'iron', -3.09, 0, .08, .163, .32, 1.93, .04)
+    block(k, 'deep', -2.94, 0, -.46, .12, .24, 2.39, .04)
+    block(k, 'iron', -2.94, 0, .08, .163, .21, 1.93, .04)
     with k.prototype('tram-ram'):
         block(k, 'iron', -3.06, 0, -1.26, -.28, .39, .40, .055)
         block(k, 'hull', -3.04, 0, -1.28, -1.06, .54, .64, .05)
@@ -58,8 +58,8 @@ def arrester(k):
                     turn=(0, 90, 0), finish=finish)
     for sign in (-1, 1):
         k.instance('tram-ram', at=(0, sign*.82, 0))
-        block(k, 'dark', -3.08, sign*1.14, -.295, .183, .41, .30, .055)
-        block(k, 'amber', -3.08, sign*1.14, .15, .217, .34, .215, .045)
+        block(k, 'dark', -2.90, sign*1.099, -.295, .183, .26, .24, .055)
+        block(k, 'amber', -2.90, sign*1.099, .15, .217, .21, .215, .045)
 
 
 def return_bus(k):

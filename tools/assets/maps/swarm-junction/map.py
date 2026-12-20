@@ -31,7 +31,12 @@ FINISHES = {
     'skin': ('paint', 0xa1516b, 0xdf948c),
     'bone': ('paint', 0xd59e85, 0xffddaa),
     'wax': ('paint', 0x8c9842, 0xd5d980),
+    'violet': ('paint', 0x746592, 0xafa1cf),
+    'ceramic': ('paint', 0xb5acd4, 0xe7dfff),
+    'uv': ('glow', 0xb9a6ff),
+    'ash': ('paint', 0x192735, 0x3e5361),
+    'muscle': ('paint', 0x54314e, 0xa47481),
     'sap': ('glow', 0xabc668),
 }
 
-PARTS = ['track', 'car', 'tissue']
+PARTS = ['deck', 'track', 'car', 'tissue', 'shielding', 'hull']

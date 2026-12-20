@@ -4,7 +4,7 @@ from kit.shapes import rect, round_bar
 
 
 def build(k):
-    with k.placed(at=(289/32, -382/32, 0), turn=18.43494882):
+    with k.placed(at=(296/32, -380/32, 0), turn=18.43494882):
         running_gear(k)
         cab(k)
         saloon(k)
@@ -48,9 +48,9 @@ def cab(k):
     shell(.096, 1.105, 1.078, .391, .085, 'ochre', .09)
     shell(.139, 1.073, 1.058, .451, .369, 'ivory', .115)
     shell(.123, 1.09, 1.071, .752, .095, 'satin', .086)
-    shell(.235, 1.043, 1.047, .811, .944, 'night', .14)
+    shell(.326, 1.004, 1.047, .811, .944, 'night', .14)
     shell(.12, 1.099, 1.081, 1.636, .214, 'ivory', .135)
-    shell(.188, 1.008, 1.049, 1.804, .104, 'satin', .11)
+    shell(.188, 1.008, 1.049, 1.804, .104, 'sea', .11)
     # Swept panes lean back under the peak. Narrow central division.
     for s in (-1, 1):
         def pane(z, dx, inset):
@@ -61,13 +61,13 @@ def cab(k):
         k.loft([pane(.834, 0, .032), pane(.915, .002, 0),
                 pane(1.54, .063, 0), pane(1.677, .084, .027)],
                smooth=2, chamfer=.008, finish='lens')
-        with k.placed(at=(.239, s*.622, .571), turn=(0, -59, -s*22)):
-            k.drum(.216, .155, n=24, finish='deep')
+        with k.placed(at=(.201, s*.657, .581), turn=(0, -59, -s*22)):
+            k.drum(.227, .168, n=24, finish='deep')
             k.lathe([(.148, .048), (.198, .048), (.198, .118),
                      (.175, .144), (.148, .135)], sides=24, finish='satin')
             k.drum(.158, .045, at=(0, 0, .078), n=24, finish='dark')
-            k.drum(.104, .04, at=(0, 0, .072), n=20, finish='night')
-    k.plate(rect(.19, .086, .028), .887, at=(.235, 0, .796),
+            k.drum(.112, .042, at=(0, 0, .09), n=20, finish='night')
+    k.plate(rect(.234, .121, .028), .887, at=(.22, 0, .796),
             turn=(0, 5, 0), finish='satin')
     for z in (.12, .207, .294):
         k.plate(rect(.088, .61, .032), .049, at=(.118, 0, z), finish='deep')
@@ -87,7 +87,7 @@ def saloon(k):
                         holes=[rect(.907, .733, .132)], finish='satin')
                 k.plate(rect(.949, .78, .141), .042, finish='lens')
         # Stripped rear bays with the original rubbing rail still in place.
-        for cx in (4.54, 5.57, 6.608):
+        for cx in (4.54, 5.57):
             k.plate(rect(.143, .127, .024), 1.91, at=(cx, s*1.015, -.07), finish='steel')
         k.plate(rect(2.26, .152), .255, at=(5.565, s*1.012, -.092), finish='deep')
         k.plate(rect(2.23, .106, .036), .112, at=(5.575, s*1.10, .324), finish='sea')
@@ -110,6 +110,12 @@ def crown(k):
                 bend=.111, up=(0, 1, 0), finish='alloy')
         for x in (2.4, 4.08):
             k.plate(rect(.194, .145, .034), .099, at=(x, y, 1.909), finish='deep')
+    # A recessed access hatch and two working lugs between the rails.
+    k.plate(rect(1.38, .93, .105), .092, at=(3.24, 0, 1.93), finish='deep')
+    k.plate(rect(1.28, .834, .092), .072, at=(3.24, 0, 1.982), finish='satin')
+    for y in (-.22,.22):
+        k.plate(rect(.184,.097,.022), .064, at=(2.65,y,2.016), finish='iron')
+    k.plate(rect(.13,.25,.034), .056, at=(3.73,0,2.024), finish='slate')
     # Shoulder intake tucked below the crown line.
     k.plate(rect(1.25, .284, .056), .123, at=(3.295, .916, 1.855), finish='deep')
     for i in range(8):
@@ -125,7 +131,7 @@ def vestibule(k):
             k.plate(rect(.073, .514), .71, at=(0, 0, .84), finish='night')
     k.plate(rect(1.12, .174, .022), .092, at=(1.65, -1.064, -.067), finish='ochre')
     k.plate(rect(1.234, .22, .028), .111, at=(1.65, -.325, 1.727), finish='brass')
-    k.plate(rect(.869, .064, .02), .061, at=(1.65, -.449, 1.739), finish='warm')
+    k.plate(rect(.89, .091, .022), .073, at=(1.65, -.449, 1.739), finish='warm')
     k.plate(rect(.094, .063, .018), .41, at=(1.65, -.385, 1.402), finish='ochre')
     k.sweep(round_bar(.035, n=10), [(1.65, -.4, 1.474), (1.89, -.54, 1.135),
                                     (1.41, -.54, 1.135)], closed=True, bend=.089,
