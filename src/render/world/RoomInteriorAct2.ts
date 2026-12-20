@@ -6,10 +6,6 @@ import type {InteriorDeckPaint} from './InteriorDeckPaint';
 
 /** Direction for retained machinery; this module does not activate any room. */
 export const ACT2_INTERIOR_PROFILES: Record<string, InteriorProfile> = {
-  'infested-workshop': {
-    kind: 'workshop', deck: 0x4f4a42, zone: 0x6b6856, trim: 0xabc3b0, key: 0xb6ca78,
-    landmark: 'Lathe and wall gantry workbays consumed along their service seams',
-  },
   'shielding-gate': {
     kind: 'shielding', deck: 0x46545c, zone: 0x65767a, trim: 0xdfddc3, key: 0xb9a3e1,
     landmark: 'Offset shield banks framing the inspection scanner floor',
@@ -56,19 +52,7 @@ export function buildAct2InteriorInlay(
     }
   };
 
-  if (id === 'infested-workshop') {
-    // A three-jaw workholding chuck and its long lathe axis survive the growth.
-    line([[-220, 0], [-104, 0]], 5, recess);
-    line([[104, 0], [220, 0]], 5, recess);
-    for (let jaw = 0; jaw < 3; jaw++) {
-      const angle = jaw * Math.PI * 2 / 3;
-      arc(0, 0, 97, angle + .15, angle + 1.75, 4, faint);
-      const rotate = (x: number, y: number) => at(x * Math.cos(angle) - y * Math.sin(angle), x * Math.sin(angle) + y * Math.cos(angle));
-      chart.polygon([[40, -17], [88, -17], [98, -9], [98, 9], [88, 17], [40, 17]].map(([x, y]) => rotate(x, y)), recess);
-      chart.strip(rotate(49, 0), rotate(86, 0), 3, ink);
-    }
-    arc(0, 0, 37, 0, Math.PI * 2, 3, faint);
-  } else if (id === 'shielding-gate') {
+  if (id === 'shielding-gate') {
     // An open calibration bed, with unequal scales rather than a threat radius.
     for (const side of [-1, 1]) {
       line([[-184, side * 44], [-184, side * 104], [-94, side * 104]], 5, recess);

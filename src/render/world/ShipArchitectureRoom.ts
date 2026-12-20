@@ -1,12 +1,10 @@
 import {applySurfacePolygonOffset, markKitFallback} from './surfaceDepthLayers';
 import {ROOM40_IDS} from './Room40Doors';
 import * as T from 'three';
-import {buildL8ShipSeamGrowth} from './L8ShipSeamGrowth';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {RoomTemplate,Point} from '../../game/roguelike/types';
 import {SHIP_ARCHITECTURE_LAYOUTS,SHIP_ARCHITECTURE_PLANS} from '../../game/roguelike/shipArchitectureLayouts';
 import {environmentObstacle,shipEnvironment} from '../ShipEnvironments';
-import {act3ShipPresentation,ACT3_PRESENTATION_ROOMS} from './Act3ShipPresentation';
 import {act4Architecture} from '../Act4Architecture';
 import {manualControlArchitecture} from '../ManualControlBlockout';
 import {shipDeckGeometry} from './ShipDeckGeometry';
@@ -19,7 +17,7 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
   if(t.arenaSeed===undefined&&(!Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,id)||BESPOKE_SHIP_ROOMS.has(id)))return null;
   const root=new T.Group();root.name='l8-ship-architecture';
   const environment=shipEnvironment(id)!;
-  const act4Room=['swarm-junction','shielding-gate','manual-control-chamber'].includes(id),authoredFixtures=ACT3_PRESENTATION_ROOMS.has(id)||act4Room;
+  const authoredFixtures=['swarm-junction','shielding-gate','manual-control-chamber'].includes(id);
   const material=(name:string,color:number,metalness=.2)=>{
     const m=new T.MeshStandardMaterial({color,metalness,roughness:.83});
     m.name=name;m.userData.actorMaterial=true;return m;
@@ -96,30 +94,26 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
   }
   for(const [m,parts]of batches){const merged=mergeGeometries(parts,false)!;parts.forEach(p=>p.dispose());const mesh=new T.Mesh(merged,m);mesh.castShadow=mesh.receiveShadow=true;root.add(mesh);}
   for(const material of [deck,steel,cutaway,dark,trim,practical])if(!batches.has(material))material.dispose();
-  const act3=act3ShipPresentation(id,t);if(act3){root.userData.lightFixtures.push(...act3.userData.lightFixtures??[]);delete act3.userData.lightFixtures;root.add(act3);}
   const act4=act4Architecture(id,t,undefined,SHIP_ARCHITECTURE_PLANS[id as keyof typeof SHIP_ARCHITECTURE_PLANS]);if(act4)root.add(act4);
   if(id==='manual-control-chamber'){
    const northY=Math.min(...hull.map(p=>p.y)),north=hull.filter(p=>p.y===northY),left=Math.min(...north.map(p=>p.x)),right=Math.max(...north.map(p=>p.x));
    const shell=new T.Group();shell.name='manual-control-template-observation';shell.position.set(left/32,0,northY/32);manualControlArchitecture(shell,(right-left)/32);root.add(shell);
   }
-  if(!act3?.userData.replacesGenericObstacles){
-    const equipment=markKitFallback(new T.Group());equipment.name='l8-equipment';root.add(equipment);
-    for(const [i,r]of t.obstacles.entries()){
-      if(t.arenaSeed!==undefined){
-       const h=.90;
-       const g=new T.BoxGeometry(r.width/32,h,r.height/32).translate((r.x+r.width/2)/32,h/2,(r.y+r.height/2)/32);
-       const mesh=new T.Mesh(g,dark.clone());mesh.material.userData.actorMaterial=true;mesh.name='cutaway-equipment-plinth';mesh.castShadow=mesh.receiveShadow=true;equipment.add(mesh);
-      }else {
-       const model=environmentObstacle(environment,{x:r.x/32,y:r.y/32,width:r.width/32,height:r.height/32},i,id);
-       model.updateMatrixWorld(true);const sourceHeight=new T.Box3().setFromObject(model).max.y;
-       // Live hull machinery uses the same low cutaway datum as partitions.
-       // Keep the shared source owner, footprint, palette and legacy builder.
-       if(sourceHeight>.91)model.scale.y*=.91/sourceHeight;
-       model.userData.cutawaySourceHeight=sourceHeight;model.userData.cutawayHeight=.91;equipment.add(model);
-      }
+  const equipment=markKitFallback(new T.Group());equipment.name='l8-equipment';root.add(equipment);
+  for(const [i,r]of t.obstacles.entries()){
+    if(t.arenaSeed!==undefined){
+     const h=.90;
+     const g=new T.BoxGeometry(r.width/32,h,r.height/32).translate((r.x+r.width/2)/32,h/2,(r.y+r.height/2)/32);
+     const mesh=new T.Mesh(g,dark.clone());mesh.material.userData.actorMaterial=true;mesh.name='cutaway-equipment-plinth';mesh.castShadow=mesh.receiveShadow=true;equipment.add(mesh);
+    }else {
+     const model=environmentObstacle(environment,{x:r.x/32,y:r.y/32,width:r.width/32,height:r.height/32},i,id);
+     model.updateMatrixWorld(true);const sourceHeight=new T.Box3().setFromObject(model).max.y;
+     // Live hull machinery uses the same low cutaway datum as partitions.
+     // Keep the shared source owner, footprint, palette and legacy builder.
+     if(sourceHeight>.91)model.scale.y*=.91/sourceHeight;
+     model.userData.cutawaySourceHeight=sourceHeight;model.userData.cutawayHeight=.91;equipment.add(model);
     }
   }
-  const growth=buildL8ShipSeamGrowth(id,t);if(growth)root.add(growth);
   root.userData.templateArchitecture=true;
   return root;
 }

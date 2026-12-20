@@ -18,10 +18,6 @@ const attack=(grammar:AuthoredBeat['grammar'],label:string,...packs:BreachPack[]
  * The first push establishes a lane. The next cuts across the player's escape
  * route, with time to turn before the last pack reaches the same crossing. */
 export const COUNTERATTACKS:Readonly<Partial<Record<TemplateId,readonly AuthoredBeat[]>>>={
-  'infested-workshop':[
-    attack('swarm','Sweep the workshop perimeter',
-      pack(450,SW,9),pack(2300,NW,9),pack(4200,NE,8),pack(6300,SE,8),pack(7750,SW,8)),
-  ],
   'shielding-gate':[
     attack('crossfire','Close on the firing lanes behind the shield wall',
       pack(450,NW,8,'spitter'),pack(2250,SE,9),pack(4300,NE,8,'spitter'),pack(6400,SW,8),pack(8400,SE,9,'stalker')),

@@ -10,6 +10,7 @@ import {COOLANT_PLANT} from './coolantPlant';
 import {CREW_CHECKPOINT} from './crewCheckpoint';
 import {DIAGNOSTIC_GALLERY} from './diagnosticGallery';
 import {FREIGHT_HOLD} from './freightHold';
+import {INFESTED_WORKSHOP} from './infestedWorkshop';
 import {PASSENGER_VAULT} from './passengerVault';
 import {RELAY_RACKS} from './relayRacks';
 import {RESIDENTIAL_GALLERY} from './residentialGallery';
@@ -33,6 +34,7 @@ const MAPS=Object.freeze({
  'safety-interlock-station':SAFETY_INTERLOCK_STATION,
  'coolant-plant':COOLANT_PLANT,
  'service-shaft-landing':SERVICE_SHAFT_LANDING,
+ 'infested-workshop':INFESTED_WORKSHOP,
 } satisfies Partial<Record<StoryTemplateId,MapPlan>>);
 
 export const mapPlan=(id:TemplateId):MapPlan|undefined=>(MAPS as Partial<Record<TemplateId,MapPlan>>)[id];

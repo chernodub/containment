@@ -94,8 +94,6 @@ function baggage(c:Pen){
 export function paintDeckAftermath(c:Pen,id:string){
   c.save();c.setLineDash([]);
   switch(id){
-    case 'infested-workshop':
-      tendrils(c,568,337,.2);tendrils(c,889,582,1.45);tendrils(c,643,807,3.4);break;
     case 'swarm-junction':
       tendrils(c,338,333,.1);tendrils(c,814,322,.54);
       tendrils(c,846,866,2.7);tendrils(c,327,869,3.44);tendrils(c,386,552,-1.7);
