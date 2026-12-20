@@ -40,14 +40,6 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
   // Warm cabin lamps at interrupted packing, opposite cabin and common nook.
   // Skylight on the garden, promenade water counter and dining court.
   // Boarding scar, wedged pod and pressure lock.
-  'infested-workshop': profile({
-    landmark:{at:[581,302],color:0xba86d5,radius:7,body:.44,spill:.025,height:1.2,keyGain:.7},
-    // Consumed milling machine, rear brood nest, engulfed repair bench.
-    fixturesAt:[[507,328],[861,100],[250,900]],
-    floor:{lit:.92,unlit:.38,edge:.18},perimeter:{inner:3.8,outer:10,value:.52,lane:.8},
-    wall:{value:.74,saturation:.78},floorSaturation:.66,tint:0xdfd0ef,
-    fixtures:.24,practicals:.62,ambient:.56,marineGlow:1,exit:.9,
-  }),
   'swarm-junction': profile({
     landmark:{at:[343,538],color:0xe977d4,radius:4.8,body:.20,spill:.012,keyGain:.88,height:2.7},
     // Hive heart and the occupied northern/southern ventilation mouths.

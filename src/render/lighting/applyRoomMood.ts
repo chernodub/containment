@@ -20,7 +20,7 @@ const deckTint: Readonly<Record<ShipEnvironment, number>> = {
 const deckBounce: Readonly<Record<ShipEnvironment,number>>={cryogenics:.006,habitation:.006,security:.001,cargo:.004,communications:.016,engineering:.004,maintenance:.006,infested:.010,containment:.002,reactor:.012};
 const readableSteel = new T.Color(0x657481);
 const reactorSteel = new T.Color(0x626b73);
-const roomDeckGain:Readonly<Record<string,number>>={'infested-workshop':2.65,'swarm-junction':2.4,'shielding-gate':.93};
+const roomDeckGain:Readonly<Record<string,number>>={'swarm-junction':2.4,'shielding-gate':.93};
 const deckNames = new Set(['painted-steel-deck','annulus-deck','annulus-circulation','environment-floor']);
 // A readable deck toe must not become an ambient wash across dark rack faces.
 const hardwareBounce:Partial<Record<ShipEnvironment,number>> = {infested:.001,communications:.006,security:.0002,containment:.0005,reactor:.007};

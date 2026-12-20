@@ -12,7 +12,7 @@ export type KitFloorProof={idea:string;coverage:number;triangles:number;features
 export const KIT_FLOOR_VALUE_GAIN:Readonly<Record<string,number>>={
  'shielding-gate':.38,'overload-floor':.78,
  'manual-control-chamber':.64,
- 'infested-workshop':.85,'swarm-junction':.80,
+ 'swarm-junction':.80,
  'containment-annulus':.962,
 };
 const FLOOR_IDEAS:Record<ShipEnvironment,string>={
@@ -46,7 +46,7 @@ export function buildKitFloorSurface(t:RoomTemplate,environment:ShipEnvironment,
  const hull=kitHull(t),w=t.width/32,h=t.height/32,palette=COLORS[id==='reactor-vault'?'infested':environment];
  let seed=0;for(const c of id)seed=(Math.imul(seed,31)+c.charCodeAt(0))>>>0;
  const authored=Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,id);
- const structuralGrowth=authored&&(id==='infested-workshop'||id==='swarm-junction');
+ const structuralGrowth=authored&&id==='swarm-junction';
  const phase=(seed%97)/17,organic=environment==='infested'||id==='reactor-vault';
  const valid=(x:number,z:number)=>kitInside(x*32,z*32,hull)&&!t.voids?.some(p=>kitInside(x*32,z*32,p))&&!t.obstacles.some(r=>x*32>r.x&&x*32<r.x+r.width&&z*32>r.y&&z*32<r.y+r.height);
  const nearest=(x:number,z:number)=>reservations.reduce((best,r)=>{

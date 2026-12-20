@@ -23,7 +23,6 @@ export type ShipInteriorFurnishing = Readonly<{
 /** Original room kit, after the three-room standard's native art review. */
 export const FURNISHED_STORY_ROOMS: ReadonlySet<string> = new Set([
     'swarm-junction',
-    'infested-workshop',
     'shielding-gate', 'containment-annulus', 'manual-control-chamber', 'overload-floor',
 ]);
 type Asset = Readonly<{
@@ -54,7 +53,6 @@ type Candidate = {
 const clinical = (name: string, width: number, depth: number, centerZ = 0, centerX = 0): Asset => Object.freeze({ pack: 'clinical', name, width, depth, centerX, centerZ });
 const security = (name: string, width: number, depth: number, centerZ = 0): Asset => Object.freeze({ pack: 'security', name, width, depth, centerX: 0, centerZ });
 const industrial = (name: string, width: number, depth: number): Asset => Object.freeze({ pack: 'industrial', name, width, depth, centerX: 0, centerZ: 0 });
-const TESTBENCH = clinical('clinical-testbench', 2.8, 1.2);
 const COMMS = clinical('comms-rack-low', 1.8, .8795, .00975);
 const CONSOLE = security('security-console', 2.8, 1.2);
 const PLENUM = industrial('swarm-plenum-low', 4.8, 1.4);
@@ -63,7 +61,6 @@ const SHIELD = industrial('shielding-servicebay', 3.5, 1.2);
 const REACTOR = industrial('reactor-servicebay', 3.5, 1.2);
 /** Functional equipment vocabulary for each story room. */
 const ROOM_ASSETS: Readonly<Record<string, readonly Asset[]>> = Object.freeze({
-    'infested-workshop': Object.freeze([MANIFOLD, PLENUM, TESTBENCH]),
     'swarm-junction': Object.freeze([PLENUM, MANIFOLD]),
     'shielding-gate': Object.freeze([SHIELD, CONSOLE, COMMS]),
     'containment-annulus': Object.freeze([SHIELD, COMMS, CONSOLE]),

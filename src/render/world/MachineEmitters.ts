@@ -7,7 +7,6 @@ import {IncidentPieces} from './Inc13StoryIncidents';
 import {environmentClock} from '../lighting/HotFixtureSurface';
 
 export const incidentPracticalColors:Record<string,number>={
- 'infested-workshop':0xe6bd85,
  'swarm-junction':0xa7cba4,'shielding-gate':0xe4b56c,'containment-annulus':0xe6b277,
  'manual-control-chamber':0xa1d5ae,'overload-floor':0xb6d5e1,
 };

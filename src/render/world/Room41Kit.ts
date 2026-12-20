@@ -1,18 +1,15 @@
 import {room41ContainmentAnnulus, room41ContainmentAnnulusTraffic, room41ContainmentAnnulusMark} from './Room41ContainmentAnnulus';
-import {room41InfestedWorkshop, room41InfestedWorkshopTraffic, room41InfestedWorkshopMark} from './Room41InfestedWorkshop';
 import {room41OverloadFloor, room41OverloadFloorTraffic, room41OverloadFloorMark} from './Room41OverloadFloor';
 import type {RoomTemplate} from '../../game/roguelike/types';
 import type {OriginalKitInstance} from './OriginalShipKitAssets';
 
 const kits: Readonly<Partial<Record<string, () => OriginalKitInstance[]>>> = {
   'containment-annulus': room41ContainmentAnnulus,
-  'infested-workshop': room41InfestedWorkshop,
   'overload-floor': room41OverloadFloor,
 };
 
 // Re-skin only the furnishing boxes represented by a new native-footprint asset.
 const replacedFurnishings: Readonly<Partial<Record<string, readonly (readonly [number, number])[]>>> = {
-  'infested-workshop': [[22.75, 340], [11.55, 500], [416, 179.55]],
   'containment-annulus': [[19.55, 392], [19.55, 520], [14.11, 616]],
   'overload-floor': [[54.11, 424], [59.55, 520], [51.55, 648]],
 };
@@ -25,27 +22,15 @@ export function room41ReplacesFurnishing(room: RoomTemplate, x: number, z: numbe
 export function addRoom41Kit(room: RoomTemplate, instances: OriginalKitInstance[]): void {
   const kit = kits[room.id];
   if (!kit) return;
-  for (let i = instances.length - 1; i >= 0; i--) {
-    const instance = instances[i];
-    const asset = instance.asset;
-    const isLatheShell = room.id === 'infested-workshop'
-      && asset === 'brood-consumed-shell'
-      && Math.abs(instance.matrix.elements[12] * 32 - 650) < 20;
-    if (room.id === 'infested-workshop' && (asset === 'swallowed-workbay' || asset === 'engulfed-milling-machine' || asset === 'engulfed-repair-bench' || isLatheShell)) {
-      instances.splice(i, 1);
-    }
-  }
   instances.push(...kit());
 }
 
 export const room41Traffic: Readonly<Partial<Record<string, readonly (readonly [number, number, number, number])[]>>> = {
-  'infested-workshop': room41InfestedWorkshopTraffic,
   'containment-annulus': room41ContainmentAnnulusTraffic,
   'overload-floor': room41OverloadFloorTraffic,
 };
 
 export const room41Marks: Readonly<Partial<Record<string, readonly [number, number, string, boolean]>>> = {
-  'infested-workshop': room41InfestedWorkshopMark,
   'containment-annulus': room41ContainmentAnnulusMark,
   'overload-floor': room41OverloadFloorMark,
 };

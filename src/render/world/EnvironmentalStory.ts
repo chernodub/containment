@@ -16,7 +16,7 @@ export function addEnvironmentalStory(world:T.Group,template:RoomTemplate,enviro
   const root=new T.Group();root.name='environmental-story';root.userData.seed=seed;
   const origins:Origin[]=[];
   const ownedRoots:T.BufferGeometry[]=[];
-  if(environment==='infested' && !['swarm-junction','infested-workshop'].includes(templateId)){
+  if(environment==='infested' && templateId !== 'swarm-junction'){
     const inside=(x:number,z:number,polygon:readonly {x:number;y:number}[])=>{let hit=false;for(let i=0,j=polygon.length-1;i<polygon.length;j=i++){
       const a=polygon[i],b=polygon[j];if((a.y>z*32)!==(b.y>z*32)&&x*32<(b.x-a.x)*(z*32-a.y)/(b.y-a.y)+a.x)hit=!hit;
     }return hit;};

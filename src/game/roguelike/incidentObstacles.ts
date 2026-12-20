@@ -5,7 +5,6 @@ import {rectangles} from './shipArchitecturePlan';
 import type {Rect} from './types';
 
 export const INCIDENT_OBSTACLES: Readonly<Record<string, readonly Rect[]>> = Object.freeze({
-  'infested-workshop': rectangles([[496,266,96,81],[605,281,79,43]]),
   // A second swallowed duct staggers the southern loop, clear of the
   // Matron's arrival and both eastern hatch approaches.
   'swarm-junction': rectangles([[252,530,160,63],[705,594,130,69]]),
