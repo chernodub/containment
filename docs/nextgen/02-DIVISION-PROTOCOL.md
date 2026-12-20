@@ -55,6 +55,10 @@ The first weapon card can appear after sector 2, then at 5, 9, 13 and 17. Finish
 holding the weapon you want to evolve. The dealer favours an eligible form for it. A reroll
 looks for a fresh card first. A reserved reward can still take priority.
 
+**Gravity Shotgun** is very rare. From dealer edition 17, each eligible weapon Cache has
+a 1% chance to include Gravity in its pool. Holding the shotgun only helps after that roll.
+Rerolls and Continue keep the same pool. Earlier runs keep their original odds.
+
 Pick **Circuit Rifle**, for example, to string a beam between consecutive targets. The other
 three rifle branches leave the deck for the run. You can still take a shotgun card later.
 The card counts towards its Division and keeps its form if another Division overtakes it.

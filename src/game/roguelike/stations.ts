@@ -231,7 +231,9 @@ export const STATIONS = {
 // Edition 15 reserves a flex slot for a legendary. Keep earlier spreads reproducible.
 // Edition 16 trades automatic weapon upgrades for individual Cache cards.
 export const WEAPON_CARD_EDITION = 16;
-const DEALER_EDITIONS = [10, 11, 12, 13, 14, 15, WEAPON_CARD_EDITION] as const;
+// Edition 17 makes the Gravity shotgun a rare find. Older runs replay their original offers.
+export const RARE_GRAVITY_EDITION = 17;
+const DEALER_EDITIONS = [10, 11, 12, 13, 14, 15, WEAPON_CARD_EDITION, RARE_GRAVITY_EDITION] as const;
 export type DealerEdition = typeof DEALER_EDITIONS[number];
 export const isDealerEdition = (value: unknown): value is DealerEdition => DEALER_EDITIONS.some(edition => value === edition);
 export type StationEdition = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | DealerEdition;
@@ -240,7 +242,7 @@ export const isStationEdition = (value: unknown): value is StationEdition =>
 const EDITION_STATIONS = {
   1: ['gunnery'], 2: ['gunnery'], 3: ['gunnery', 'flight-deck'],
   4: ['gunnery', 'fieldworks'], 5: STATION_IDS, 6: ['gunnery'], 7: ['gunnery','flight-deck'], 8: ['gunnery','flight-deck'],
-  9: ['gunnery','flight-deck'], 10: ['gunnery','flight-deck'], 11: ['gunnery','flight-deck'], 12: STATION_IDS, 13: STATION_IDS, 14: STATION_IDS, 15: STATION_IDS, 16: STATION_IDS,
+  9: ['gunnery','flight-deck'], 10: ['gunnery','flight-deck'], 11: ['gunnery','flight-deck'], 12: STATION_IDS, 13: STATION_IDS, 14: STATION_IDS, 15: STATION_IDS, 16: STATION_IDS, 17: STATION_IDS,
 } as const satisfies Record<StationEdition, readonly StationId[]>;
 export const stationsInEdition = (edition: StationEdition): readonly StationId[] => EDITION_STATIONS[edition];
 export const stationSource = (id: StationId) => ({ short: STATIONS[id].name, color: STATIONS[id].color });
@@ -313,7 +315,7 @@ export function iceStitchOutcome(chilled: number, recipients = chilled): string 
 
 export type StationCardId = StationToolId | StationLinkId;
 export const STATION_CATALOG_EDITION: StationEdition = STATIONS['flight-deck'].live
-  ? STATIONS.fieldworks.live ? WEAPON_CARD_EDITION : 11
+  ? STATIONS.fieldworks.live ? RARE_GRAVITY_EDITION : 11
   : STATIONS.fieldworks.live ? 4 : 6;
 /** The newest edition a run can hold without a `dealerEdition` stamp: every run created since edition 12 carries one. */
 export const LAST_UNSTAMPED_EDITION = 11;

@@ -7,7 +7,7 @@ import {getInfinite, isInfiniteGame} from '../gameAdapter';
 import { createBuild } from '../../game/roguelike/builds';
 import {stationMove} from '../stations/gunnery';
 import type {BuildState,RunState} from '../../game/roguelike/types';
-import { isPayableStationCard, issuingEdition, isStationId, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, RETURN_ROUND_MOVES, stationForLink, stationLinks, linkPartner, stationSource, stationCard, type StationLinkId, type StationEdition, type FollowUpStage } from '../../game/roguelike/stations';
+import { RARE_GRAVITY_EDITION, isPayableStationCard, issuingEdition, isStationId, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, RETURN_ROUND_MOVES, stationForLink, stationLinks, linkPartner, stationSource, stationCard, type StationLinkId, type StationEdition, type FollowUpStage } from '../../game/roguelike/stations';
 import { ownsCore, stationSignalText, stationStock, stationLinkChecklist } from '../../game/roguelike/divisions';
 import {formatDamage} from '../../game/formatDamage';
 import {HANDLING, type ModuleDecision, type HandlingId, type HandlingForm} from '../../game/roguelike/handlingVariants';
@@ -1039,7 +1039,8 @@ function pauseWeapons(game: DepthGame): string {
   const branches=(id:WeaponId)=>Object.entries(FORMS[id]).map(([owner,[name,rule]])=>{
     const active=kit.weapons[id]?.name===name;
     const division=owner as CoreDivisionId;
-    const state=build.autoEvolutions?' '+kit.counts[division]:active?' · Fitted':kit.weapons[id]?' · Locked':ownsCore(build,division)?' · Eligible':' · Needs Core';
+    const eligible=name==='Gravity'&&expeditionDealerEdition(game.expedition)>=RARE_GRAVITY_EDITION?' · Eligible · Very rare':' · Eligible';
+    const state=build.autoEvolutions?' '+kit.counts[division]:active?' · Fitted':kit.weapons[id]?' · Locked':ownsCore(build,division)?eligible:' · Needs Core';
     return `<p><b style="color:${DIVISIONS[division].color}">${active?'✓ ':''}${name} · ${DIVISIONS[division].short}${state}</b> ${rule}</p>`;
   }).join('');
   const infinite = getInfinite(game);
