@@ -244,6 +244,11 @@ export class AudioSystem implements GameAudioDirector {
     // Ability loops require fresh authoritative events; stale paused zones are never resurrected.
     if (this.previousCombat?.reloading) this.playReload(this.previousCombat.reloadRemainingMs, true);
   }
+  prepareOpening(environment: AudioEnvironment): void {
+    if (!this.mixer || this.destroyed || !this.volumes.master || !this.volumes.effects) return;
+    const profile = ENVIRONMENT_PROFILES[environment];
+    this.mixer.prepareReverb(profile.reverbSeconds, profile.damping);
+  }
   setEnvironment(environment: AudioEnvironment | null): void {
     if (environment !== null && environment === this.environment) return;
     this.stopLoops(); this.stopAmbience(.8); this.stopHeartbeat(); this.cancelReload(); this.frozenIds.clear();

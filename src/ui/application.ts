@@ -180,6 +180,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
             game.setRepeatRecipe(pinned&&goal?.repeat?recipePin:undefined);
             if(goal?.core||pinned)try{storage?.removeItem(RECIPE_PREFERENCE_KEY);}catch{}
             screens.beginFieldRun();
+            if (game.status === 'reward' && game.storyRoom) audio.prepareOpening(game.storyRoom.environment);
         }
         feel.reset(); beats?.reset();
         syncScreen(true);
