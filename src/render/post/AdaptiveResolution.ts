@@ -59,25 +59,26 @@ export class AdaptiveResolution {
     this.holdSeconds = .35;
   }
 
+  /** Size the opening backdrop for the first 120 Hz frame without counting
+   * menu intervals as combat samples. Keep the output canvas native. */
+  prepareFastDisplay(): boolean {
+    if (!this.active || !this.initial) return false;
+    this.initial = false;
+    const start = 1.2 * this.hdScale;
+    if (this.currentScale <= start) return false;
+    this.currentScale = start;
+    this.settleAfterResize();
+    return true;
+  }
+
   update(frameMs: number, fast: boolean, canGrow: boolean): boolean {
     if (!this.active || !Number.isFinite(frameMs) || frameMs <= 0) return false;
     if (fast !== this.fast) {
       this.fast = fast;
       this.clearHistory();
     }
-    // At 120 Hz a cold start at 4K can queue several late frames before
-    // the first timing window fills. Start near HD on dense fast displays
-    // and let clean windows earn detail. Keep the output canvas native.
-    // Room changes clear timing history but keep the learned resolution.
-    if (fast && this.initial) {
-      this.initial = false;
-      const start = 1.2 * this.hdScale;
-      if (this.currentScale > start) {
-        this.currentScale = start;
-        this.settleAfterResize();
-        return true;
-      }
-    }
+    // Resumes and direct starts may have no opening draft.
+    if (fast && this.prepareFastDisplay()) return true;
     const elapsed = Math.min(frameMs / 1000, .05);
     if (this.holdSeconds > 0) {
       this.holdSeconds -= elapsed;
