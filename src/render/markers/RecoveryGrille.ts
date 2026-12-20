@@ -8,8 +8,12 @@ export class RecoveryGrille {
   readonly bars:Mesh;
   readonly frame:Mesh;
   readonly notch:Mesh;
+  private readonly originalBars:Mesh['geometry'];
+  private readonly originalFrame:Mesh['geometry'];
+  private readonly guardBars:Mesh['geometry'];
+  private readonly guardFrame:Mesh['geometry'];
   constructor(){
-    const batch=(parts:number[][])=>{
+    const merge=(parts:number[][])=>{
       const geometry=parts.map(([x,y,z,w,h,d,tint])=>{
         const box=new BoxGeometry(w,h,d).translate(x,y,z),color=new Color(tint);
         const rgb=new Float32Array(box.attributes.position.count*3);
@@ -17,8 +21,9 @@ export class RecoveryGrille {
         box.setAttribute('color',new Float32BufferAttribute(rgb,3));return box;
       });
       const merged=mergeGeometries(geometry)!;geometry.forEach(g=>g.dispose());
-      return new Mesh(merged,this.material);
+      return merged;
     };
+    const batch=(parts:number[][])=>new Mesh(merge(parts),this.material);
     // The two open bays frame the waiting heads. The shutter drops between
     // the fixed jambs, in front of the lit aisle lining and the creatures.
     this.bars=batch([[0,1.07,0,.15,.16,3.28,0xaab3aa],
@@ -35,9 +40,32 @@ export class RecoveryGrille {
       [0,.055,-.52,.95,.11,.19,0xb89657],
       [0,.055,.52,.95,.11,.19,0xb89657],
       [-.43,.045,0,.08,.09,.86,0x647477]]);
+    this.originalBars=this.bars.geometry;
+    this.originalFrame=this.frame.geometry;
+    this.guardFrame=merge([
+      [0,.036,0,.18,.072,3.38,0x303b40],
+      [0,.071,0,.14,.026,3.32,0x788589],
+      ...[-1.69,1.69].flatMap(z=>[
+        [0,.14,z,.23,.28,.18,0x39464c],
+        [0,.291,z,.20,.058,.15,0xc18a39],
+        [.112,.167,z,.032,.105,.115,0xe3ae53]]),
+      ...[-1.2,-.4,.4,1.2].map(z=>[0,.052,z,.206,.104,.074,0x526167])]);
+    // Scale from deck level so the slat roots stay inside the sill throughout travel.
+    this.guardBars=merge(Array.from({length:16},(_,i)=>{
+      const z=(i-7.5)*.2;
+      return [[0,.158,z,.094,.244,.092,0x536269],
+        [0,.287,z,.106,.042,.104,0xaab5b4]];
+    }).flat());
     this.frame.add(this.bars,this.notch);this.frame.visible=false;
   }
-  update(pose:GrillePose|undefined,time:number){
+  update(pose:GrillePose|undefined,time:number,lowGuard=false){
+    const guard=lowGuard&&!!pose&&pose.state!=='entered';
+    if(guard!==(this.bars.geometry===this.guardBars)){
+      this.frame.geometry=guard?this.guardFrame:this.originalFrame;
+      this.bars.geometry=guard?this.guardBars:this.originalBars;
+      this.bars.scale.y=1;
+      this.bars.position.y=0;
+    }
     this.frame.visible=!!pose&&pose.state!=='entered';if(!pose)return;
     this.frame.scale.z=Math.max(1,(pose.escorts??2)/2);
     this.frame.position.set(pose.x/32,0,pose.y/32);this.frame.rotation.y=-pose.angle;
@@ -50,7 +78,14 @@ export class RecoveryGrille {
       this.notch.scale.z=1/this.frame.scale.z;
       this.notch.position.y=pose.laneOccupied?.025:0;
     }
-    this.bars.position.y=pose.state==='closed'?.64*Math.max(0,1-100*(time-pose.changedAt)**2):.64;
+    const open=pose.state==='closed'?Math.max(0,1-100*(time-pose.changedAt)**2):1;
+    this.bars.position.y=guard?0:.64*open;
+    if(guard)this.bars.scale.y=1-.8*open;
   }
-  dispose(){this.frame.removeFromParent();this.bars.geometry.dispose();this.notch.geometry.dispose();this.frame.geometry.dispose();this.material.dispose();}
+  dispose(){
+    this.frame.removeFromParent();
+    this.originalBars.dispose();this.originalFrame.dispose();
+    this.guardBars.dispose();this.guardFrame.dispose();
+    this.notch.geometry.dispose();this.material.dispose();
+  }
 }
