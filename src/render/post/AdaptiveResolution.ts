@@ -123,17 +123,18 @@ export class AdaptiveResolution {
         next = Math.min(next, mean > interval * 1.75 ? target : Math.max(target, aligned));
       }
       this.currentScale = Math.max(floor, next);
+    } else if (fast && overloaded && this.count === this.samples.length &&
+        this.currentScale <= floor && this.canvasScale > this.hdScale) {
+      // Changing the browser drawing buffer under load can block for several
+      // refreshes. The filtered upscale can present sub-HD scenes directly.
+      // Only shrink the canvas if a full window at the scene floor is still slow.
+      this.canvasScale = this.hdScale;
     } else if (canGrow && this.cleanSeconds >= 6 && this.currentScale < RENDER_BUDGET.adaptiveMaxScale) {
       this.currentScale = Math.min(RENDER_BUDGET.adaptiveMaxScale, this.currentScale + recoveryStep);
     } else return false;
-    // Resizing a busy browser canvas can block for several refreshes. At
-    // high refresh, change only the offscreen targets while HD still fits.
-    // Below HD, reduce the cost of output FXAA once. Regrow the canvas
-    // with headroom only when the recovering scene no longer fits inside.
+    // At high refresh, regrow with headroom only when the scene no longer fits.
     if (!fast || this.currentScale > this.canvasScale) {
       this.canvasScale = Math.min(1, this.currentScale / this.minimumScale);
-    } else if (this.currentScale < this.hdScale) {
-      this.canvasScale = this.hdScale;
     }
     this.settleAfterResize();
     return true;

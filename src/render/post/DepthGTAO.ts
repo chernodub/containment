@@ -55,6 +55,7 @@ const depthLookup = /* glsl */ `
   }
 `;
 
+const horizonRings = 4;
 const horizonFragment = reconstructView(GTAOShader.fragmentShader)
   .replace(normalFetch, geometryNormal)
   // Keep the center and closest pair of probes on each line at full
@@ -68,6 +69,12 @@ const horizonFragment = reconstructView(GTAOShader.fragmentShader)
     if (ring == 0) return vec3(sampleUv, getDepth(sampleUv));
     sampleUv = aoPixelCenter(sampleUv);
     float sampleSceneDepth = aoDepth(sampleUv);`)
+  // Give the compiler a constant ring for each pair. It can fold the
+  // radius power and choose the depth source without a per-tap branch.
+  // Keep Three's original loop body, including the horizon update order.
+  .replace(/for \(int j = 0; j < STEPS; \+\+j\) \{([\s\S]*?)\}\s*(?=vec2 sinHorizons)/,
+    (_, pair: string) => Array.from({length: horizonRings}, (_, ring) =>
+      `{ const int j = ${ring};${pair} }\n`).join(''))
   // With 12 samples Three traces three bidirectional lines 60 degrees apart.
   // Start with the one nearest horizontal so adjacent pixels read nearby
   // depth texels despite the noise rotation. Sum in the original order.
@@ -120,7 +127,7 @@ export class DepthGTAO {
       name: 'Containment depth GTAO', vertexShader: screenVertex,
       fragmentShader: horizonFragment,
       defines: {
-        ...GTAOShader.defines, NORMAL_VECTOR_TYPE: geometry ? 1 : 0, SAMPLES: 12,
+        ...GTAOShader.defines, NORMAL_VECTOR_TYPE: geometry ? 1 : 0, SAMPLES: 3 * horizonRings,
         FRAGMENT_OUTPUT: 'vec4(ao, packNormalToRGB(viewNormal))',
       },
       uniforms: UniformsUtils.clone(GTAOShader.uniforms),
