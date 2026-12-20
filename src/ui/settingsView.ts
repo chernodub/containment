@@ -87,7 +87,7 @@ export function renderSettings({state, sound, reducedMotion}: {state: UiPreferen
       <div class="settings-field"><label for="${idFor('effects')}">Sound effects</label><div class="settings-range">${slider('effects', 'Sound effects', state.effects)}</div></div>
     </div>
     <details class="settings-advanced"><summary>Advanced graphics &amp; HUD</summary><div class="settings-advanced-body">
-      ${group('Display',controls([...displayOptions,...extra]))}
+      ${group('Display',controls([...displayOptions,...extra]) + pill('ivoryKeys', 'Ivory menu keys', state.ivoryKeys === true, 'Use light keycaps on the main menu.'))}
       ${group('Visual effects',controls(effectOptions))}
       ${group('Combat',combat)}
       <div class="settings-advanced-footer"><p class="settings-motion-note" data-reduced-motion${reducedMotion ? '' : ' hidden'}>Reduced motion active · shake and flashes off.</p><a class="settings-credits" href="${import.meta.env.BASE_URL}audio-credits.html" target="_blank" rel="noopener">Audio credits <span aria-hidden="true">↗</span></a></div>

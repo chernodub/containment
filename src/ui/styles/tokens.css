@@ -1,6 +1,4 @@
-/* Precision Deep-Space Telemetry — design tokens.
-   Authoritative values; see UI_DESIGN_SPEC.md. Fonts are self-hosted OFL Barlow only:
-   never reference fonts.googleapis.com / fonts.gstatic.com (capture fails on them). */
+/* Flight deck materials. All fonts are local and distributed under the OFL. */
 @font-face {
   font-family: 'Barlow';
   src: url('/fonts/Barlow-Regular.ttf') format('truetype');
@@ -34,15 +32,43 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: 'IBM Plex Mono';
+  src: url('/fonts/IBMPlexMono-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Kalam;
+  src: url('/fonts/Kalam-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
-  --signal: #ff884b;
-  --signal-light: #ffb585;
-  --paper: #fff7e9;
+  --fd-paper: #efe8d1;
+  --fd-ink: #202725;
+  --fd-mint: #98ffcc;
+  --fd-mono: 'IBM Plex Mono', monospace;
+  --fd-label: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --fd-hand: Kalam, cursive;
+  --fd-grain: url('/assets/ui/flight-deck/grain.png');
+  --fd-wear: url('/assets/ui/flight-deck/wear.png');
+  --fd-metal: linear-gradient(114deg, #343e41, #202729 44%, #2a3235 77%, #192023);
+  --fd-key: linear-gradient(173deg, #46555a, #303c41 56%, #354349);
+  --fd-amber: radial-gradient(ellipse at 50% 32%, #ffdc80, #ffb341 54%, #ff821a 86%, #ea510a);
+  --fd-glass: radial-gradient(ellipse at 42% 55%, #14342d, #0d221e 63%, #091813);
+  --fd-bezel: inset 0 1px 1px #eff4dc61, inset 0 -2px 3px #0102018a, 0 3px 0 #14191a, 0 4px 0 #06090a, 0 5px 5px #0007;
+  --fd-inset: inset 0 2px 5px #000b, 0 1px 1px #b3bfc056, 0 -1px 1px #050708;
+  --fd-press: inset 0 1px 2px #fff4bb, inset 0 0 5px #ffcd73, 0 3px #9d400e, 0 4px #180e07, 0 2px 15px #ff851540;
+  --signal: #ffad45;
+  --signal-light: #ffcc7b;
+  --paper: #fff1d4;
   --coal: #101419;
   --menu-rule: #b6c8d333;
   --menu-edge: #b6c8d34d;
-  --menu-surface: linear-gradient(130deg, #202c34, #141e25);
-  --menu-selected: linear-gradient(130deg, #392b24, #211d1b);
+  --menu-surface: var(--fd-key);
+  --menu-selected: linear-gradient(160deg, #503a24, #2a201a);
   --menu-width: min(1280px, 100%);
   --menu-gap: clamp(14px, 1.45vw, 26px);
   color-scheme: dark;
@@ -66,26 +92,26 @@
   --scrim: #03080ccc;
 
   /* Hairlines */
-  --hairline: rgba(159, 232, 255, 0.14);
-  --hairline-strong: rgba(159, 232, 255, 0.28);
-  --hairline-focus: rgba(159, 232, 255, 0.55);
+  --hairline: rgba(189, 209, 195, 0.14);
+  --hairline-strong: rgba(189, 209, 195, 0.28);
+  --hairline-focus: rgba(189, 209, 195, 0.55);
   --line: var(--hairline);
   --line-strong: var(--hairline-strong);
 
   /* Ink */
-  --text: #e9edf0;
-  --cream: #e9edf0;
-  --text-strong: #fffaf1;
-  --muted: #b0c1c9;
-  --subtle: #899da8;
+  --text: #eeeede;
+  --cream: #eeeede;
+  --text-strong: #fff7e6;
+  --muted: #c0c9c4;
+  --subtle: #a6b0ad;
   --ink: #05131b;
 
-  /* Accent: luminous ice cyan, used with restraint */
-  --accent: #8ce2ff;
-  --accent-bright: #a8ecff;
-  --accent-deep: #7fd4f0;
-  --accent-wash: rgba(140, 226, 255, 0.08);
-  --accent-glow: rgba(140, 226, 255, 0.22);
+  /* Accent: phosphor green, used with restraint */
+  --accent: #98efc8;
+  --accent-bright: #bcffdb;
+  --accent-deep: #7dd9ae;
+  --accent-wash: rgba(147, 246, 198, 0.08);
+  --accent-glow: rgba(147, 246, 198, 0.22);
   --cyan: #9fe8ff;
 
   /* Semantic. Reward gold, kinetic amber and pyro orange have separate meanings. */
@@ -133,8 +159,8 @@
   --tracking-tight: -0.015em;
 
   /* Geometry */
-  --radius-panel: 3px;
-  --radius: 2px;
+  --radius-panel: 10px;
+  --radius: 5px;
   --radius-sm: 3px;
   --radius-pill: 999px;
   --corner: 6px;

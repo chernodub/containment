@@ -6,7 +6,7 @@
   border: 0;
   background: none;
   color: #f0fbff;
-  font: 600 30px/1 var(--font-body);
+  font: 600 30px/1 var(--fd-label);
   font-variant-numeric: tabular-nums;
   letter-spacing: -.02em;
   white-space: nowrap;
@@ -16,7 +16,7 @@
   pointer-events: none;
   will-change: transform, opacity;
 }
-#combat-text .combat-float[data-kind=status] { display:flex;align-items:center;justify-content:center;width:26px;height:26px;padding:3px;background:var(--surface-base);border:1px solid color-mix(in srgb, currentColor 70%, transparent);border-radius:var(--radius-sm);font:600 var(--text-xs)/1.2 var(--font-body);letter-spacing:.01em;-webkit-text-stroke:0;text-shadow:none;box-shadow:0 2px 8px rgba(0,0,0,.5); }
+#combat-text .combat-float[data-kind=status] { display:flex;align-items:center;justify-content:center;width:26px;height:26px;padding:3px;background:#101b1a;border:1px solid color-mix(in srgb, currentColor 70%, transparent);border-radius:4px;font:600 var(--text-xs)/1.2 var(--font-body);letter-spacing:.01em;-webkit-text-stroke:0;text-shadow:none;box-shadow:0 2px 8px rgba(0,0,0,.5); }
 #combat-text .combat-float[data-kind=status] .ui-icon {width:16px;height:16px;padding:1px;}
 #combat-text .combat-float[data-kind=status]>span:last-child {position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
 /* Accounting source is a typographic mark. Hue always follows the element. */
@@ -31,17 +31,17 @@
 #combat-text .combat-float[data-damage-token=arc] { --combat-ink: var(--arc, #b79cff); }
 #combat-text .combat-float[data-damage-token=healing] { --combat-ink: var(--healing, #8ce6c3); }
 #combat-text .combat-float[data-kind=status] {color:var(--combat-ink,#f0fbff);}
-#combat-text .combat-float[data-kind=damage] {color:#f0eee5;text-decoration:none;}
+#combat-text .combat-float[data-kind=damage] {color:var(--fd-paper);text-decoration:none;}
 .banked-wound-marker {
   position: absolute;
   left: 0;
   top: 0;
   padding: 2px 7px;
-  background: var(--surface-base);
+  background: var(--fd-glass);
   border: 1px solid color-mix(in srgb, var(--gold) 50%, transparent);
   border-radius: var(--radius-sm);
   color: #ffe2a1;
-  font: 600 18px/1.1 var(--font-body);
+  font: 700 17px/1.1 var(--fd-mono);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;

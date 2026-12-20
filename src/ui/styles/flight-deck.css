@@ -1,0 +1,479 @@
+/* The main console lifts out into a portable instrument case. Paint the
+   fasteners into the backplate so scrolling and focus rings stay clear. */
+#overlay .title-screen .configuration-drawer {
+  width: min(1020px, 94vw);
+}
+#overlay .title-screen .drawer-heading h2 {
+  font: 700 clamp(32px, 4.7vh, 52px)/1 var(--fd-label);
+  margin: 0 auto 0 0;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  color: var(--fd-paper);
+}
+#overlay .drawer-heading {
+  border-color: #06090a99;
+  box-shadow: 0 1px #ffffff18;
+}
+#overlay .drawer-heading button kbd {
+  color: var(--fd-paper);
+}
+#overlay.modal-overlay > .panel:is(.difficulty-panel, #infinite-setup, .recovery-panel),
+#overlay .title-screen :is(.configuration-drawer, .controls-drawer),
+.system-layer .system-panel {
+  --bolt: radial-gradient(circle, #414a4d 0 23%, #788382 26%, #111618 32% 38%, #ffffff50 42%, transparent 47%);
+  --inlay: 20px;
+  padding: clamp(24px, min(2.4vw, 3.9vh), 40px);
+  border: 1px solid #060809;
+  border-radius: 12px;
+  background:
+    var(--bolt) 3px 3px / var(--inlay) var(--inlay) no-repeat,
+    var(--bolt) right 3px top 3px / var(--inlay) var(--inlay) no-repeat,
+    var(--bolt) left 3px bottom 3px / var(--inlay) var(--inlay) no-repeat,
+    var(--bolt) right 3px bottom 3px / var(--inlay) var(--inlay) no-repeat,
+    linear-gradient(114deg, #343e41a6, #202729a6 44%, #2a3235a6 77%, #192023a6),
+    var(--fd-grain),
+    var(--fd-metal);
+  background-blend-mode: normal, normal, normal, normal, normal, soft-light, normal;
+  box-shadow:
+    inset 0 2px 2px #eff4dc50,
+    inset 0 -3px 5px #010201a3,
+    inset 1px 0 2px #f6f3dd34,
+    0 3px #111718,
+    0 6px #050708,
+    0 20px 52px #000b;
+}
+#overlay .title-drawer:not(.credits-drawer) .drawer-heading::before,
+#overlay .panel.difficulty-panel > .eyebrow::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  transform: none;
+  flex: none;
+  background: #ffba52;
+  box-shadow:
+    inset 0 1px 2px #fff3a7,
+    0 0 0 2px #16120d,
+    0 0 12px #ff8c1ccc;
+}
+
+#overlay .title-screen .drawer-heading button,
+#overlay .difficulty-panel #difficulty-back,
+#infinite-setup #infinite-back {
+  background: var(--fd-key);
+  box-shadow: var(--fd-bezel);
+  color: var(--fd-paper);
+  font: 600 17px/1 var(--fd-label);
+  text-transform: uppercase;
+  border: 1px solid #111;
+}
+#overlay .title-screen .drawer-heading button:hover,
+#overlay .difficulty-panel #difficulty-back:hover,
+#infinite-setup #infinite-back:hover {
+  filter: brightness(1.18);
+}
+
+/* Perforated print stock for the two records. */
+#overlay .fd-console .deck-record,
+#overlay .title-screen .credits-drawer {
+  --paper: #262b2c;
+  --text-strong: #202725;
+  --muted: #443f36;
+  --hairline: #514a394d;
+  background:
+    linear-gradient(#f5efdaa6, #ede6caa6), var(--fd-grain),
+    linear-gradient(103deg, #c7bc9b, #e0dbbf 3%, #f4eed1 29%, #ede8d3 45%, #e8e1c4 76%, #d1c6a9);
+  mask-image:
+    radial-gradient(circle, transparent 0.23em, #000 0.27em),
+    radial-gradient(circle, transparent 0.23em, #000 0.27em), linear-gradient(#000, #000);
+  mask-position:
+    left top,
+    right top,
+    center;
+  mask-size:
+    1.8em 1.28em,
+    1.8em 1.28em,
+    calc(100% - 3.56em) 100%;
+  mask-repeat: repeat-y, repeat-y, no-repeat;
+  color: var(--fd-ink);
+  border: none;
+  border-radius: 0;
+  color-scheme: light;
+}
+#overlay .title-screen .credits-drawer {
+  width: min(590px, 90vw);
+  padding: 2em 3.05em;
+  font-size: clamp(16px, 1.25vw, 20px);
+}
+#overlay .credits-drawer .drawer-heading {
+  border-bottom: 1px dashed #6a594ba3;
+}
+#overlay .title-screen .credits-drawer .drawer-heading h2 {
+  color: #98391d;
+}
+#overlay .credits-drawer .credits-links a {
+  background: transparent;
+  border: 1px solid #514a3977;
+  color: #82321e;
+  font-weight: 600;
+  box-shadow: none;
+}
+#overlay .credits-drawer .credits-links a:hover {
+  background: #943719;
+  color: #fff4d8;
+}
+#overlay .credits-drawer :is(a, button):focus-visible {
+  outline-color: #a23a1c;
+}
+
+/* A recessed key bed holds all three difficulty keys. */
+#overlay .difficulty-panel .difficulty-cards,
+#overlay .difficulty-panel .liaison-cards,
+#overlay #infinite-setup .infinite-rigs {
+  padding: 6px 6px 10px;
+  gap: 7px;
+  background: #080b0c;
+  box-shadow:
+    var(--fd-inset),
+    0 0 0 2px #06090a;
+  border-radius: 10px;
+}
+#overlay .panel.difficulty-panel :is(.difficulty-cards, .liaison-cards) button,
+#overlay #infinite-setup .infinite-rig {
+  border: 0;
+  border-radius: 7px;
+  background: var(--fd-grain), var(--fd-key);
+  background-blend-mode: soft-light;
+  color: var(--fd-paper);
+  box-shadow: var(--fd-bezel);
+}
+#overlay .panel.difficulty-panel :is(.difficulty-cards, .liaison-cards) button[aria-pressed='true'],
+#overlay #infinite-setup .infinite-rig[aria-pressed='true'] {
+  --paper: #301a09;
+  color: #301a09;
+  background: var(--fd-grain), var(--fd-amber);
+  background-blend-mode: soft-light;
+  box-shadow: var(--fd-press);
+  text-shadow: 0 1px #fff5;
+}
+#overlay .panel.difficulty-panel :is(.difficulty-cards, .liaison-cards) button:not([aria-disabled]):hover,
+#overlay #infinite-setup .infinite-rig:hover {
+  filter: brightness(1.13);
+}
+#overlay .panel.difficulty-panel :is(.difficulty-cards, .liaison-cards) button:not([aria-disabled]):active,
+#overlay #infinite-setup .infinite-rig:active {
+  transform: translateY(2px);
+  filter: brightness(0.94);
+}
+#overlay .panel.difficulty-panel :is(.difficulty-cards, .liaison-cards) button:focus-visible,
+#overlay #infinite-setup .infinite-rig:focus-visible {
+  outline: 2px solid #fff9db;
+  outline-offset: 2px;
+  z-index: 1;
+}
+#overlay .difficulty-panel .difficulty-cards button::after {
+  border: 2px solid #141819;
+  background: #192325;
+  box-shadow:
+    0 1px #ffffff52,
+    inset 0 2px 4px #0009;
+}
+#overlay .difficulty-panel .difficulty-cards button[aria-pressed='true']::after {
+  border-color: #55301c;
+  background: radial-gradient(circle, #fffbe0, #ffef9c 50%, #ffb028);
+  box-shadow: 0 0 9px #fff5ccab;
+}
+#overlay .difficulty-panel .difficulty-cards :is(b, span, .mission-badge),
+#overlay .difficulty-panel .liaison-cards button[aria-pressed='true'] :is(span, .icon) {
+  color: inherit;
+}
+#overlay .difficulty-panel .difficulty-cards span {
+  font-weight: 500;
+  max-width: 34ch;
+}
+#overlay .difficulty-panel .mission-liaisons h3 {
+  font: 700 clamp(18px, 2.4vh, 24px)/1 var(--fd-label);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+#overlay .difficulty-panel .mission-liaisons p {
+  color: var(--fd-mint);
+  font-weight: 500;
+}
+#overlay .difficulty-panel .liaison-cards button[aria-disabled='true'] {
+  opacity: 1;
+  background: linear-gradient(140deg, #293133, #1c2224);
+  box-shadow: inset 0 0 6px #06090ab3;
+}
+#overlay .difficulty-panel .liaison-cards button[aria-disabled='true'] b {
+  color: #bac2bf;
+}
+#overlay .difficulty-panel .difficulty-actions {
+  gap: 18px;
+}
+#overlay .difficulty-panel .checkpoint-hint {
+  margin-left: auto;
+  color: var(--fd-paper);
+  font-size: clamp(13px, 1.05vw, 17px);
+}
+#overlay .difficulty-panel > .eyebrow {
+  color: var(--signal-light);
+  font-family: var(--fd-mono);
+  font-weight: 700;
+}
+@media (max-height: 820px) {
+  #overlay.modal-overlay > .panel.difficulty-panel:has(.mission-liaisons) {
+    padding: 20px 26px;
+  }
+  #overlay .difficulty-panel:has(.mission-liaisons) .liaison-cards button {
+    min-height: 72px;
+  }
+  #overlay .difficulty-panel:has(.mission-liaisons) h2 {
+    font-size: clamp(30px, 5vh, 42px);
+    margin-bottom: 10px;
+  }
+  #overlay .difficulty-panel:has(.mission-liaisons) .difficulty-actions {
+    margin-top: 8px;
+    padding-top: 10px;
+  }
+}
+
+/* Optically quiet panels hold the three sound channels and the map. */
+#overlay .title-screen .system-settings .settings-primary-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 16px;
+}
+#overlay .configuration-drawer .settings-field {
+  grid-column: span 2;
+  padding: 14px 15px 16px;
+  gap: 12px;
+  background: #11191be6;
+  box-shadow: var(--fd-inset);
+  border-radius: 6px;
+}
+#overlay .configuration-drawer .settings-field:nth-child(-n + 2) {
+  grid-column: span 3;
+}
+#overlay .system-settings .settings-field > label,
+#overlay .settings-group legend,
+#overlay .controls-reference .eyebrow {
+  color: var(--fd-paper);
+  font: 700 clamp(12px, 0.95vw, 16px)/1.15 var(--fd-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+#overlay .system-settings .settings-range output {
+  color: var(--fd-mint);
+  font: 700 clamp(13px, 1vw, 17px)/1 var(--fd-mono);
+  text-shadow: 0 0 7px #64ffbe4a;
+}
+#overlay .configuration-drawer .settings-field .settings-range output {
+  background: var(--fd-glass);
+  box-shadow: var(--fd-inset);
+  border-radius: 4px;
+  flex-basis: 4.15em;
+  padding: 0.63em 0.42em;
+  text-align: center;
+}
+#overlay .system-settings select {
+  color: var(--fd-paper);
+  background-color: #354043;
+  box-shadow: var(--fd-bezel);
+  border-color: #080d0e;
+}
+#overlay .system-settings :is(.settings-fullscreen, .settings-mute) {
+  background: var(--fd-key);
+  box-shadow: var(--fd-bezel);
+  border-color: #080d0e;
+  color: var(--fd-paper);
+}
+#overlay .system-settings :is(.settings-fullscreen, .settings-mute)[aria-pressed='true'] {
+  background: var(--fd-amber);
+  box-shadow: var(--fd-press);
+  color: var(--fd-ink);
+  border-color: #361a0b;
+}
+#overlay .system-settings .settings-fullscreen[aria-pressed='true'] svg {
+  color: inherit;
+}
+#overlay .system-settings input[type='range']::-webkit-slider-thumb {
+  border-radius: 3px;
+  height: 20px;
+  width: 12px;
+  margin-top: -8px;
+  background: linear-gradient(90deg, #d9d4c3 42%, #79331b 45% 57%, #d1cebd 60%);
+  border: 1px solid #131516;
+  box-shadow:
+    inset 0 1px 1px white,
+    0 2px #625e51,
+    0 3px 4px #000b;
+}
+#overlay .system-settings input[type='range']::-moz-range-thumb {
+  border-radius: 3px;
+  height: 18px;
+  width: 10px;
+  background: #ddd9c3;
+  border: 1px solid #131516;
+  box-shadow: var(--fd-bezel);
+}
+#overlay .system-settings .settings-advanced > summary {
+  font: 600 17px/1 var(--fd-label);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+#overlay .controls-reference .keyboard-drawing {
+  background: #080c0e;
+  padding: 8px 8px 12px;
+  border-radius: 8px;
+  box-shadow: var(--fd-inset);
+}
+#overlay .controls-reference .drawn-key:not(.key-ghost) {
+  background: var(--fd-key);
+  box-shadow: var(--fd-bezel);
+  border: 0;
+  border-radius: 5px;
+}
+#overlay .controls-reference .drawn-key:is(.key-w, .key-a, .key-s, .key-d) {
+  background: var(--fd-amber);
+  box-shadow: var(--fd-press);
+}
+#overlay .controls-reference .drawn-key:not(.key-ghost) :where(kbd, .icon) {
+  color: var(--fd-paper);
+}
+#overlay .controls-reference .keyboard-drawing .drawn-key:is(.key-w, .key-a, .key-s, .key-d) kbd {
+  color: #371907;
+}
+#overlay .controls-reference .mouse-diagram {
+  border-radius: 8px;
+  background: var(--fd-glass);
+  box-shadow: var(--fd-inset);
+}
+#overlay .controls-reference .mouse-diagram b span {
+  color: var(--fd-mint);
+}
+
+/* Infinite uses the same keys with recessed windows for the four portraits. */
+#overlay.modal-overlay > .panel#infinite-setup {
+  padding: clamp(20px, 3vh, 32px);
+}
+#overlay #infinite-title {
+  display: flex;
+  align-items: center;
+  color: var(--fd-paper);
+  font: 700 clamp(36px, 5vh, 60px)/1 var(--fd-label);
+  text-transform: uppercase;
+}
+#overlay #infinite-title svg {
+  color: var(--signal);
+  margin-right: 0.27em;
+}
+#overlay #infinite-setup .infinite-header p {
+  color: #d8d9d1;
+}
+#infinite-setup .infinite-record,
+#infinite-setup #infinite-map,
+#infinite-setup #infinite-seed {
+  background: repeating-linear-gradient(#0000 0 2px, #0002 2px 3px), var(--fd-glass);
+  color: var(--fd-mint);
+  box-shadow: var(--fd-inset);
+  border: 0;
+  border-radius: 6px;
+  padding: 6px 16px;
+}
+#infinite-setup .infinite-record {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 14px;
+  align-items: center;
+}
+#infinite-setup .infinite-record b,
+#infinite-setup #infinite-map :is(svg, strong),
+#infinite-setup #infinite-seed {
+  color: var(--fd-mint);
+  text-shadow: 0 0 6px #64ffbe4a;
+  font-family: var(--fd-mono);
+  font-weight: 700;
+}
+#infinite-setup .infinite-record b {
+  font-size: clamp(21px, 1.9vw, 32px);
+}
+#infinite-setup .infinite-record small,
+#infinite-setup #infinite-map small {
+  color: #a8e7c4;
+}
+#infinite-setup #infinite-map {
+  flex: 1;
+  padding-block: 4px;
+  margin-right: 8px;
+}
+#infinite-setup #infinite-map svg {
+  height: 48px;
+}
+#infinite-setup #infinite-map path {
+  fill: #174638;
+}
+#infinite-setup #infinite-map rect {
+  fill: #83c9ac;
+}
+#infinite-setup .infinite-portrait {
+  margin: 5px;
+  width: calc(100% - 10px);
+  border-radius: 5px;
+  box-shadow: var(--fd-inset);
+  background: radial-gradient(ellipse at 50% 70%, color-mix(in srgb, var(--element) 32%, #0c1822), #0b1115 83%);
+}
+#infinite-setup .infinite-portrait::after {
+  inset: 0;
+  box-shadow: inset 0 1px 6px #020508;
+  background:
+    linear-gradient(144deg, #fffcdf19, transparent 58%, #ffffff09 58.2%, transparent 80%),
+    linear-gradient(transparent 70%, #08141259);
+}
+#infinite-setup .infinite-rig > strong {
+  font: 700 clamp(22px, 1.9vw, 32px)/1 var(--fd-label);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: inherit;
+  margin-top: 6px;
+}
+#infinite-setup .infinite-rig > strong + span {
+  color: inherit;
+  font-weight: 500;
+}
+#infinite-setup .infinite-rig[aria-pressed='true'] .infinite-powers {
+  color: inherit;
+  border-color: #32190559;
+}
+#overlay #infinite-setup .infinite-rig[aria-pressed='true'] .infinite-powers svg {
+  color: inherit;
+}
+#infinite-setup .infinite-controls,
+#infinite-setup .infinite-actions > span {
+  color: #d3d9d2;
+}
+#infinite-setup .infinite-instructions {
+  margin: 14px 0;
+}
+#infinite-setup .infinite-seed-row {
+  border: none;
+  padding-block: 2px;
+}
+#infinite-setup .infinite-actions {
+  margin-top: 14px;
+}
+@media (max-width: 1030px) {
+  #overlay .configuration-drawer .settings-field {
+    padding: 10px;
+    grid-column: span 3;
+  }
+  #overlay .configuration-drawer .settings-field:nth-child(3) {
+    grid-column: span 6;
+  }
+  #overlay #infinite-setup .infinite-seed-row {
+    flex-wrap: wrap;
+  }
+  #overlay #infinite-setup #infinite-map {
+    min-width: 215px;
+  }
+}

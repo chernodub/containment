@@ -1848,6 +1848,7 @@ SCENARIOS.push(
   {id:'difficulty-new-player',state:'menu',required:['#difficulty-begin'],setup:()=>document.querySelector('#start').click()},
   {id:'title-record',state:'menu',required:['.title-field-record','#start'],setupArgument:sampleFieldRecord,setup:record=>{
     window.__containmentDebug.seedFieldRecord(record);
+    document.querySelector('.title-field-record summary')?.click();
   }},
   {id:'cache-new-pip',state:'reward',phase:'reward',required:['.choice-card .cf-badge[data-badge="new"]'],setupArgument:sampleFieldRecord,setup:async record=>{
     const d=window.__containmentDebug;

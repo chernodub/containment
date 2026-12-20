@@ -8,7 +8,6 @@
 #overlay .field-record b { color: var(--text-strong); }
 #overlay .field-record ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 12px; list-style: none; padding: 0; margin: 4px 0 0; }
 #overlay .field-record-more > summary { cursor: pointer; }
-#overlay .title-field-record { margin: 8px 0 0; font-size: var(--text-sm); color: #c4dbe4; }
 #overlay .choice-card .field-record-pip { position: absolute; z-index: 1; inset: 12px 12px auto auto; padding: 2px 7px; border: 1px solid #9ed5e5; border-radius: 4px; background: #0c202a; color: #def7ff; font-size: 12px; font-weight: 700; line-height: 1; }
 #overlay .debrief-panel[data-outcome='complete']:has(.field-record) .completion-ending { min-height: 49vh; }
 

@@ -1,5 +1,5 @@
 /* North-up deck diagram: a compact instrument well, quiet structure, clear contacts,
-   no sweeping animation. Well colour, hairline and occlusion fade come from hud.css. */
+   no sweeping animation. Its bezel and occlusion fade come from hud.css. */
 #hud #radar-hud {
   position: fixed;
   right: var(--hud-inset);
@@ -14,11 +14,11 @@
 
 #radar-hud .radar-label { display: flex; align-items: center; gap: 6px; }
 #radar-hud .radar-label > .icon { display: none; }
-#radar-hud .radar-label > span { margin-left: -3px; color: var(--muted); }
+#hud #radar-hud .radar-label > span { margin-left: -3px; color: var(--fd-mint); text-shadow: var(--hud-glow); }
 #radar-hud .radar-label::after {
   content: 'N ↑';
   margin-left: auto;
-  color: var(--muted);
+  color: var(--fd-paper);
   letter-spacing: 0.04em;
 }
 #radar-map {
@@ -29,25 +29,28 @@
   overflow: hidden;
   /* Static 12 px survey grid: a reference lattice, never a sweep. */
   background:
-    linear-gradient(rgba(140, 226, 255, 0.05) 1px, transparent 1px) 0 0 / 12px 12px,
-    linear-gradient(90deg, rgba(140, 226, 255, 0.05) 1px, transparent 1px) 0 0 / 12px 12px;
+    linear-gradient(#93f7b910 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(90deg, #93f7b910 1px, transparent 1px) 0 0 / 12px 12px,
+    var(--hud-display);
+  box-shadow: var(--fd-inset);
   border: 0;
   border-radius: var(--radius-sm);
   shape-rendering: geometricPrecision;
 }
-#radar-map .radar-floor { fill: #0d1c25; stroke: #4c6a7a; stroke-width: 0.6; stroke-linejoin: miter; }
-#radar-map .radar-wall { fill: #263a47; stroke: #33495a; stroke-width: 0.35; }
-#radar-map .radar-camera { fill: rgba(140, 226, 255, 0.035); stroke: rgba(140, 226, 255, 0.42); stroke-width: 0.6; stroke-dasharray: 2.2 1.2; stroke-linejoin: miter; }
+#radar-map .radar-floor { fill: #0f211e; stroke: #4e8d77; stroke-width: 0.6; stroke-linejoin: miter; }
+#radar-map .radar-wall { fill: #30554a; stroke: #457967; stroke-width: 0.35; }
+#radar-map .radar-camera { fill: rgba(147, 247, 185, 0.035); stroke: rgba(147, 247, 185, 0.42); stroke-width: 0.6; stroke-dasharray: 2.2 1.2; stroke-linejoin: miter; }
 #radar-map .radar-breach { fill: none; stroke: #b07c6a; stroke-width: 0.75; stroke-linecap: square; opacity: 0.65; }
 #radar-map .radar-enemy { fill: var(--danger); stroke: rgba(8, 4, 6, 0.75); stroke-width: 0.4; paint-order: stroke; }
 #radar-map .radar-enemy[data-kind='elite'] { fill: var(--surface-base); stroke: var(--danger); stroke-width: 1; }
 #radar-map .radar-enemy[data-kind='champion'] { fill: var(--danger); stroke: #ffb2a3; stroke-width: 0.8; stroke-dasharray: 1.2 1; }
 #radar-map .radar-exit { fill: var(--surface-base); stroke: var(--muted); stroke-width: 0.85; stroke-linejoin: miter; stroke-linecap: square; }
 #radar-map .radar-objective { fill: var(--surface-base); stroke: var(--gold); stroke-width: 0.9; stroke-linejoin: miter; stroke-linecap: square; }
-#radar-map .radar-player { fill: var(--accent-bright); stroke: var(--surface-base); stroke-width: 1; stroke-linejoin: miter; paint-order: stroke; filter: drop-shadow(0 0 1.2px rgba(140, 226, 255, 0.55)); }
+#radar-map .radar-player { fill: var(--fd-mint); stroke: var(--surface-base); stroke-width: 1; stroke-linejoin: miter; paint-order: stroke; filter: drop-shadow(0 0 1.2px rgba(147, 247, 185, 0.55)); }
 
 /* Contacts beneath the diagram take precedence over the map; marine clearance
    remains owned by positionHudPanels, which includes the radar rectangle. */
+#hud #radar-hud[data-obscures-threat=true] #radar-map { background: none; box-shadow: none; }
 #hud #radar-hud[data-obscures-threat=true] :is(.radar-floor, .radar-wall, .radar-camera, .radar-breach) { opacity: 0.3; }
 
 @media (max-height: 800px) { #hud #radar-hud { top: 268px; width: 156px; padding: 8px 9px 9px; } }

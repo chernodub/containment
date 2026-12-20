@@ -7,9 +7,11 @@ export function renderShell(): string {
     return `<canvas tabindex="-1" id="world" aria-label="Containment 3D game world"></canvas><div id="shade"></div><div id="hurt-flash"></div>
 <div id="hud" hidden>
  <div class="hud-top"><div id="suit-vitals" class="vitals" aria-label="Suit vitals">
+  <div class="vital-screen">
   <div class="vital-caption"><span>SUIT INTEGRITY</span><span id="vital-state" role="status">NOMINAL</span></div>
   <div class="vital-line">${icon('health')}<b id="health" data-hud-critical>100</b><div class="meter segmented"><i id="hp-lag" class="damage-lag"></i><i id="hp-bar"></i></div></div>
   <div class="armor-line">${icon('armor')}<span>ARMOR</span><div class="meter armor segmented"><i id="armor-lag" class="damage-lag"></i><i id="armor-bar"></i></div><b id="armor" data-hud-critical>50</b></div>
+  </div>
   <div id="desktop-stock"><span>${key('E')}${icon('medkit')}<b id="medkit-count" data-hud-critical>2</b><span>Medkit</span></span><span>${key('G')}${icon('grenade')}<b id="grenade-count" data-hud-critical>3</b><span>Grenade</span></span></div>
  </div></div>
  <div id="boss-hud" hidden><div class="boss-heading"><span>${icon('boss')}The Queen</span><span id="boss-phase"></span></div><div class="meter boss-meter"><i id="boss-bar"></i></div><div class="boss-phase-track"><span data-boss-phase="armored">I · ARMORED</span><span data-boss-phase="exposed">II · EXPOSED</span><span data-boss-phase="nests">III · NESTS</span></div></div>

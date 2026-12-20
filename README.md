@@ -98,6 +98,8 @@ Choose **one** support option for new Expeditions and switch it freely. **Contin
 
 Use a keyboard and mouse. The keys below follow physical US keyboard positions.
 
+On the title screen, use the arrow keys to browse destinations and press Enter to select one. The green display shows your checkpoint when Continue is lit. Click the audio dial to mute, drag it or scroll to adjust the volume, or focus it and press + or −. For light keycaps, turn on **Ivory menu keys** under **Settings → Advanced graphics & HUD → Display**.
+
 | Action | Input |
 | --- | --- |
 | Move | <kbd>WASD</kbd> or arrow keys |

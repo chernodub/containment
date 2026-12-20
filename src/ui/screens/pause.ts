@@ -88,10 +88,14 @@ export const pauseAssists = (run: InfiniteSnapshot) => `<div class="pause-assist
 
 function storyMission(game: DepthGame): string {
   const {name} = ROOM_TEMPLATES[game.node.templateId];
+  const depth = game.node.depth + 1;
+  const sectors = runLength(game.expedition.run.version);
   return `<section class="pause-hero">
       ${roomBackdrop(game.node.templateId)}${marinePortrait(getAbilities(game)?.rig ?? 'breacher', 'pause-marine')}
       <div class="pause-hero-copy">
-        <span class="eyebrow">Sector ${serial(game.node.depth + 1)} / ${runLength(game.expedition.run.version)}</span>
+        <span class="eyebrow">Sector ${serial(depth)} / ${sectors}
+          <i class="pause-route" aria-hidden="true" style="--sectors:${sectors};--through:${100 * depth / sectors}%"></i>
+        </span>
         <h3>${name}</h3>
         <p class="pause-objective">${escapeHtml(game.storyRoom?.objective ?? '')}</p>
         <p>${escapeHtml(game.storyRoom ? conciseStoryStatus(game.storyStatus) : '')}</p>

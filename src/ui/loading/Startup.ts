@@ -1,5 +1,4 @@
-import {descent} from '../icons/insignia';
-import {titleKeyArt} from '../screens/title/keyArt';
+import {insignia,titleKeyArt} from '../screens/title/keyArt';
 import {el} from '../shell';
 
 // Generated from the shipping UI folders, including the responsive image sizes.
@@ -7,7 +6,7 @@ declare const __UI_ART__: string[];
 const plates: HTMLImageElement[] = [];
 
 export async function prepareInterface(progress: (fraction: number) => void) {
-  const fonts = ['400 16px Barlow', '600 16px Barlow', '600 32px "Barlow Condensed"', '700 32px "Barlow Condensed"'];
+  const fonts = ['400 16px Barlow', '600 16px Barlow', '600 32px "Barlow Condensed"', '700 32px "Barlow Condensed"', '700 18px "IBM Plex Mono"', '700 20px Kalam'];
   await Promise.all(fonts.map(font => document.fonts.load(font)));
   await document.fonts.ready;
   let next = 0, finished = 0;
@@ -26,9 +25,9 @@ export async function prepareInterface(progress: (fraction: number) => void) {
 export function showStartup() {
   el('overlay').innerHTML = `<main class="asset-loading-art">${titleKeyArt(true)}
     <section class="asset-loading" aria-labelledby="loading-title">
-      <div class="loading-brand">${descent} Containment <span>/</span> Depth</div>
+      <div class="loading-brand">${insignia}</div>
       <h1 id="loading-title">Loading game</h1>
-      <p>Please wait while we load the full game. This can take a minute. Once you start, there’s no loading between rooms.</p>
+      <p>Preparing the ship and your equipment. This can take a minute.</p>
       <div class="loading-readout"><span role="status" id="asset-stage">Starting up</span><strong id="asset-percent">0%</strong></div>
       <div role="progressbar" aria-label="Loading game" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="asset-track"><i id="asset-progress"></i></div>
       <small id="asset-detail">The main menu will open automatically.</small>

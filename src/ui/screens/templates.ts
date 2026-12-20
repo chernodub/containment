@@ -563,8 +563,9 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     const label=id==='suggested'?'Suggested':id==='recovery'?'Recovery':id==='utility'?'Utility':SLOT_NAMES[id];
     return `<button type="button" id="starter-${id}" data-starter="${id}" aria-pressed="${active}" tabindex="${active?0:-1}">${label}</button>`;
   }).join('')}</div>`:'';
-  const context=run.bonusDraft?'Bonus pick':`${location}${offers.length?' &nbsp; / &nbsp; Choose one':''}${support}`;
-  return `<section class="panel choice-panel draft-panel cf-cache screen-enter" data-draft-id="${run.seed}-${game.node.id}-${run.draftRoll??0}-${Number(!!run.bonusDraft)}" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}"><div class="screen-heading"><div><span class="eyebrow">${context}</span><h2>${sourceName}</h2></div>${creditBalance(credits)}</div>
+  const context=run.bonusDraft?'Bonus pick':`${location}${support}`;
+  const note=offers.length&&!run.bonusDraft?'<span class="cache-tape">Choose one</span>':'';
+  return `<section class="panel choice-panel draft-panel cf-cache sector-console screen-enter" data-draft-id="${run.seed}-${game.node.id}-${run.draftRoll??0}-${Number(!!run.bonusDraft)}" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}"><div class="screen-heading"><div><span class="eyebrow">${context}</span><div class="cache-title"><h2>${sourceName}</h2>${note}</div></div>${creditBalance(credits)}</div>
     ${groups}
     <div class="choice-grid">${offers.map(card).join('')}</div>
     <div class="cache-sheet" data-cache-sheet>${sheet}</div>
@@ -771,7 +772,7 @@ export function shopScreen(game: DepthGame): string {
   const included=[freeHealth && `+${freeHealth} HP`, freeArmor && `+${freeArmor} armor`,
     freeRounds && `+${freeRounds} rounds`, freeGrenades && `+${freeGrenades} ${plural(freeGrenades,'grenade')}`].filter(Boolean).join(' · ');
   const allocation=included ? `<p class="supply-included"><b>Included</b> ${included}</p>` : '';
-  return `<section class="panel requisition-panel screen-enter" data-reward-step="cards" data-reward-source="${game.node.reward}" aria-labelledby="requisition-title">
+  return `<section class="panel requisition-panel sector-console screen-enter" data-reward-step="cards" data-reward-source="${game.node.reward}" aria-labelledby="requisition-title">
     <header class="requisition-header">
       <div>${tag(infinite?`LEVEL ${infinite.level}`:`SECTOR ${serial(game.node.depth+1)} / ${total(game)}`)}<h2 id="requisition-title">Supply station</h2>${contractPayout(game)}</div>
       <div class="station-inventory">${allocation}${inventoryStrip(game)}</div>
@@ -804,7 +805,7 @@ export function deckMap(game: DepthGame, selected = game.node.next[0]): string {
     const point=positions.get(node.id)!;
     const state=node.id===game.node.id?'current':run.completedNodeIds.includes(node.id)?'visited':game.node.next.includes(node.id)?'available':'locked';
     const name=ROOM_TEMPLATES[node.templateId].name, label=`Sector ${node.depth+1}: ${name}. ${state}. ${playerFacingText(ROOM_REWARD_LABELS[node.reward])}`;
-    const contents=`${icon(state==='visited'?'check':node.kind)}<b>${serial(node.depth+1)}</b>`;
+    const contents=`${icon(state==='visited'?'check':node.kind)}<b>${state==='available'?game.node.next.indexOf(node.id)+1:serial(node.depth+1)}</b>`;
     return state==='available'?`<button id="inspect-route-${game.node.next.indexOf(node.id)}" class="deck-node available ${node.id===selected?'selected':''}" data-map-state="${state}" data-node-id="${node.id}" data-inspect-route="${node.id}" aria-pressed="${node.id===selected}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}" style="left:${point.x/7.2}%;top:${point.y/height*100}%">${contents}</button>`:`<div class="deck-node ${state}" data-map-state="${state}" data-node-id="${node.id}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" style="left:${point.x/7.2}%;top:${point.y/height*100}%">${contents}</div>`;
   }).join('')}</div><div class="map-descent-label">WAKE DECK <span>↓ DESCENT</span> REACTOR</div></div>`;
 }
@@ -821,8 +822,11 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
   const next=destinations[0];
   const nextName=escapeHtml(ROOM_TEMPLATES[next.templateId].name);
   if (!offers.length && destinations.length===1 && !getShipCondition(game,next.depth)) {
-    return `<section class="panel screen-enter"><h2>${nextName}</h2><p>${escapeHtml(getRoomOpening(game,next.depth,false)??'')}</p>${guardian}<button class="primary" data-route="${next.id}">Continue ${arrow()}</button></section>`;
+    return `<section class="panel route-transit sector-console screen-enter">${tag(`SECTOR ${serial(next.depth+1)} / ${total(game)}`)}<h2>${nextName}</h2><p>${escapeHtml(getRoomOpening(game,next.depth,false)??'')}</p>${guardian}<button class="primary" data-route="${next.id}">Continue ${arrow()}</button></section>`;
   }
+  // Older saves can offer several routes to the same named room, each with
+  // a different reward. Keep their real graph alongside the numbered actions.
+  const branching = run.version < 3 && !offers.length && destinations.length > 1;
   const workshop=run.version===3&&game.node.depth===fieldWorkshopDepth;
   const inventory = game.combat.getRunResources();
   const depth = game.node.depth;
@@ -846,7 +850,7 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
     })
     : destinations.map(destination=>({destination, title:ROOM_TEMPLATES[destination.templateId].name,
       detour:undefined, risk:undefined, reward:undefined,vignette:undefined,augment:undefined,disabled:false,cost:undefined}));
-  return `<section class="panel route-briefing screen-enter" aria-labelledby="route-title">
+  return `<section class="panel route-briefing sector-console screen-enter" aria-labelledby="route-title">
     ${tag(`SECTOR ${serial(next.depth+1)} / ${total(game)}`)}
     <header class="route-heading"><h2 id="route-title">${workshop?'Field infirmary':offers.length?nextName:'Select next sector'}</h2>
       <div id="route-resources">${inventoryStrip(game)}</div></header>
@@ -855,6 +859,7 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
     </div>
     ${run.runStructure&&next.depth===3?`<p>45 CR now · 35 CR after Breached Loading Bay · 35 HP and 25 armor after Coolant Plant</p>`:''}
     ${contract?`<aside><strong>Optional contract · ${escapeHtml(contract.name)}</strong><p>${escapeHtml(contract.objective)} Each sector pays ${escapeHtml(contract.reward.toLowerCase())}.</p><button id="accept-contract" class="secondary">Accept contract</button></aside>`:''}
+    ${branching?`<div class="branch-console">${deckMap(game,selected)}`:''}
     <div class="route-briefing-grid">
       ${options.map(({destination,detour,title,risk,reward:deal,vignette,augment,disabled,cost},index)=>{
         const condition=getShipCondition(game,destination.depth,detour==='salvage');
@@ -886,9 +891,10 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
         const subtitle = (firstJunction ? risk : variant ?? (cost ? 'Alternate approach' : risk)) ?? ROOM_KIND_LABELS[destination.kind];
         const terms = condition && !firstJunction ? `<small class="route-benefit">+ ${escapeHtml(condition.upside)}</small><small class="route-risk">− ${escapeHtml(condition.downside)}</small>` : '';
         const label = workshop ? (direct?'Medical bay':augment?'Augment upgrade':'Workshop') : undefined;
-        return `<div class="route-choice"><button id="route-option-${index}" class="route-option" data-route="${destination.id}" aria-describedby="route-resources" ${disabled?'aria-disabled="true"':''} ${augment?`data-augment="${augment}"`:''} ${detour?`data-detour="${detour}"`:`data-inspected="${destination.id===selected}"`}>
+        return `<div class="route-choice${branching?' route-destination':''}"><button id="route-option-${index}" class="route-option" data-route="${destination.id}" aria-describedby="route-resources" ${disabled?'aria-disabled="true"':''} ${augment?`data-augment="${augment}"`:''} ${detour?`data-detour="${detour}"`:`data-inspected="${destination.id===selected}"`}>
           <span class="route-option-visual">${routeVignette(destination.templateId,routeArt,threat)}<kbd aria-hidden="true">${index+1}</kbd></span>
           <span class="route-option-copy">
+            ${branching?`<span class="route-kind">${escapeHtml(playerFacingText(ROOM_REWARD_LABELS[destination.reward]))}</span>`:''}
             ${label?`<span class="route-kind">${icon(augment?boonIcon(MUTATION_CATALOG[augment]):direct?'health':'upgrade')}${label}<b>${cost?`${cost} CR`:'Free'}</b></span>`:''}
             <span class="route-title-row"><strong class="route-option-title">${escapeHtml(workshop && direct?(inventory.health>=100?'Direct passage':'Field repair'):title)}</strong>${cost&&!workshop?`<span class="route-option-price">${cost} CR</span>`:''}</span>
             ${disabled?`<span class="route-option-terms" data-route-term="risk">${blocked}</span>`:''}
@@ -896,13 +902,14 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
             ${workshop?`<span class="route-effect">${escapeHtml(augment?AUGMENT_UPGRADE_RULES[augment]??'':direct?(inventory.health>=100?'Health full · No repair needed':'Keep all your credits.'):'Upgrade an installed augment.')}</span>`:''}
           </span>
           <span class="route-approach">
-            <span class="route-option-subtitle"><b>Next fight</b> ${escapeHtml(subtitle)}</span>
+            <span class="route-option-subtitle"><b>${branching?'Next stop':'Next fight'}</b> ${escapeHtml(subtitle)}</span>
             ${terms}
             ${consequence&&!firstJunction?`<small>Later · ${escapeHtml(consequence)}</small>`:''}
           </span>
         </button></div>`;
       }).join('')}
     </div>
+    ${branching?'</div>':''}
   </section>`;
 }
 
@@ -1077,7 +1084,7 @@ export function pauseScreen(game: DepthGame, active: PauseTab, settings: string,
 
 /** Destruction is only ever dispatched from the visible, explicit consent button. */
 export function destroyScreen(): string {
-  return `<section class="panel result-panel destroy-panel screen-enter">${icon('warning','destroy-emblem')}${tag('MANUAL CONTROL / OVERLOAD NOT ARMED')}<h2>Destroy the Ship?</h2><p class="panel-intro">The passengers are alive. Overload will kill them and you. New Earth has received the warning.</p><div class="destroy-divider"></div><button id="destroy-ship" class="primary">Destroy ship</button><button id="menu" class="secondary destroy-alternative">Not yet · return to title</button></section>`;
+  return `<section class="panel result-panel destroy-panel sector-console screen-enter">${icon('warning','destroy-emblem')}${tag('MANUAL CONTROL / OVERLOAD NOT ARMED')}<h2>Destroy the Ship?</h2><p class="panel-intro">The passengers are alive. Overload will kill them and you. New Earth has received the warning.</p><div class="destroy-divider"></div><button id="destroy-ship" class="primary">Destroy ship</button><button id="menu" class="secondary destroy-alternative">Not yet · return to title</button></section>`;
 }
 
 function resultsRunRecord(game: DepthGame) {

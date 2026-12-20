@@ -1,18 +1,7 @@
 @import './rig-portraits.css';
-/* Precision Deep-Space Telemetry — debrief, failure analysis and completion.
-   Owner: Worker 3. Failure analysis leads; telemetry stays one native disclosure away
-   and, when opened, the record compacts so the whole debrief fits 1080p and 720p
-   without an internal scroller (§1.2). Loss tone is a 1px danger hairline and a faint
-   danger-surface tint, never a slab (§7.7). */
-
-/* ---------- Panel ---------- */
+/* The debrief shares its physical housing with the pause console. Opening
+   the report leaves the retry controls in place and scrolls the log below. */
 #overlay .debrief-panel { width: min(1180px, 100%); }
-#overlay .debrief-panel[data-outcome=dead] {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--danger-surface) 45%, transparent) 0%, transparent 30%),
-    linear-gradient(180deg, #0c1822fa 0%, var(--panel) 100%);
-}
-
 /* ---------- Heading: title left, operator right ---------- */
 #overlay .debrief-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
 #overlay .debrief-heading .eyebrow { color: var(--danger); }
@@ -68,7 +57,8 @@
   height: clamp(200px, 26vh, 300px);
   border: 1px solid var(--hairline);
   border-radius: var(--radius);
-  background: radial-gradient(circle at 50% 50%, rgba(24, 54, 68, 0.35), rgba(5, 11, 16, 0.6) 70%);
+  background: var(--run-crt);
+  box-shadow: var(--fd-inset);
 }
 #overlay .last-exchange figcaption { margin-top: 6px; color: var(--text); font-size: var(--text-sm); }
 #overlay .exchange-key { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 4px; font-size: var(--text-sm); }
@@ -79,8 +69,8 @@
 #overlay .depleted-arrival { min-width: 0; }
 #overlay .depleted-arrival > p { margin: 8px 0 0; color: #ffca9f; font-size: var(--text-sm); }
 .exchange-grid { fill: none; pointer-events: none; }
-.exchange-ring { fill: none; stroke: rgba(159, 232, 255, 0.1); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.exchange-axis { stroke: rgba(159, 232, 255, 0.08); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+.exchange-ring { fill: none; stroke: #8af6bd42; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.exchange-axis { stroke: #8af6bd33; stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
 .exchange-cover { fill: #26363f; stroke: #80949f; stroke-width: 4; }
 .exchange-attack { color: #e9bd75; }
 .exchange-attack[data-fatal=true] { color: #ff826b; }
@@ -91,7 +81,7 @@
 .exchange-enemy-mark { fill: none; stroke-width: 2; }
 .exchange-marine { fill: #dee9df; }
 .exchange-marine.exchange-ghost { fill: none; stroke: #9eb4ba; stroke-width: 1.6; }
-.exchange-visor { fill: none; stroke: #56c8db; stroke-width: 3; stroke-linecap: round; }
+.exchange-visor { fill: none; stroke: var(--fd-mint); stroke-width: 3; stroke-linecap: round; }
 .exchange-ghost .exchange-visor { opacity: 0.55; stroke-width: 2; }
 .exchange-range { fill: none; stroke: #d99d86; stroke-width: 1.5; stroke-dasharray: 3 4; opacity: 0.85; }
 .exchange-reach { fill: #ffbea8; paint-order: stroke; stroke: #0c1a20; stroke-width: 4; font: 600 13px var(--font-body); }

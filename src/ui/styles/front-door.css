@@ -1,31 +1,25 @@
 /* =====================================================================
-   Title drawers: obsidian glass, flex-free vertical centring (no translate)
+   Shared drawer layouts. Surface finishes live in flight-deck.css.
    ===================================================================== */
 #overlay .title-screen .title-drawer {
   position: absolute;
   z-index: 3;
   top: 0;
   bottom: 0;
-  right: 3vw;
-  left: auto;
-  width: min(990px, 64vw);
+  inset-inline: 0;
+  width: min(1112px, 94vw);
   height: fit-content;
   max-height: calc(100% - 48px);
-  margin-block: auto;
+  margin: auto;
   padding: 22px 26px 20px;
   overflow: auto;
   overscroll-behavior: contain;
   color: var(--text);
-  background: var(--surface-base);
-  border: 1px solid var(--hairline-strong);
-  border-radius: var(--radius-panel);
   box-shadow: var(--shadow-panel);
   transform: none;
   animation: ui-fade-in var(--motion-slow) var(--ease-out) both;
   scroll-padding: 8px;
 }
-#overlay .title-screen .credits-drawer { width: min(600px, 52vw); }
-#overlay .title-screen .controls-drawer { width: min(940px, 62vw); }
 
 #overlay .title-drawer .drawer-heading {
   position: static;
@@ -749,7 +743,6 @@
   #overlay .rig-panel .rig-card p { display: none; }
   #overlay .rig-panel .ability-blueprint { display: none; }
   #overlay .rig-panel .rig-kit-strip { display: none; }
-  #overlay .title-screen .premise { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
