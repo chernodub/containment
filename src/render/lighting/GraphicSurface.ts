@@ -110,13 +110,25 @@ const safeNormalBegin = ShaderChunk.normal_fragment_begin
   .replace('normalize( cross( fdx, fdy ) )', 'graphicSafeNormalize( cross( fdx, fdy ), vec3( 0.0, 0.0, 1.0 ) )')
   .replace('normalize( vNormal )', 'graphicSafeNormalize( vNormal, vec3( 0.0, 0.0, 1.0 ) )');
 
-// All five PCF taps use the same per-pixel rotation. Leave the kernel radii
-// and golden angles constant so only that rotation needs sin/cos at runtime.
-const rotatedShadowKernel = ShaderChunk.shadowmap_pars_fragment.replace(
-  /float theta = float\( sampleIndex \) \* goldenAngle \+ phi;\s*return vec2\( cos\( theta \), sin\( theta \) \) \* r;/,
-  `float theta = float(sampleIndex) * goldenAngle;
-   vec2 axis = vec2(cos(phi), sin(phi));
-   return mat2(axis, vec2(-axis.y, axis.x)) * (vec2(cos(theta), sin(theta)) * r);`,
+// Fix the 2D PCF footprint in shadow space so moving the camera cannot
+// rotate a receiver's samples. A center tap and three opposing pairs have
+// zero offset on average. Match the disk's mean squared radius (R²/2)
+// with six taps at R * sqrt(7/12). All seven use hardware bilinear PCF.
+const stableShadowKernel = ShaderChunk.shadowmap_pars_fragment.replace(
+  /float phi = interleavedGradientNoise\( gl_FragCoord\.xy \) \* PI2;\s*shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample[\s\S]*?\) \* 0\.2;/,
+  /* glsl */ `
+    float reach = radius * sqrt(7.0 / 12.0);
+    vec2 a = vec2(reach, 0.);
+    vec2 b = vec2(.5, .8660254) * reach;
+    vec2 c = vec2(-b.x, b.y);
+    shadow = (texture(shadowMap, shadowCoord.xyz)
+      + texture(shadowMap, vec3(shadowCoord.xy + a, shadowCoord.z))
+      + texture(shadowMap, vec3(shadowCoord.xy - a, shadowCoord.z))
+      + texture(shadowMap, vec3(shadowCoord.xy + b, shadowCoord.z))
+      + texture(shadowMap, vec3(shadowCoord.xy - b, shadowCoord.z))
+      + texture(shadowMap, vec3(shadowCoord.xy + c, shadowCoord.z))
+      + texture(shadowMap, vec3(shadowCoord.xy - c, shadowCoord.z))) / 7.;
+  `,
 );
 
 // Both roughness samples in Three's PMREM atlas use the same cube face
@@ -408,7 +420,7 @@ function litSurface(source: string, finish: keyof typeof lightResponses): string
   return pointRangeShader + 'vec2 graphicViewDFG;\n' + view + source
       .replace('#include <cube_uv_reflection_fragment>', roomReflections)
       .replace('#include <envmap_physical_pars_fragment>', roomEnvironment)
-      .replace('#include <shadowmap_pars_fragment>', rotatedShadowKernel)
+      .replace('#include <shadowmap_pars_fragment>', stableShadowKernel)
       .replace('#include <lights_pars_begin>', localAttenuation)
       .replace('#include <lights_physical_pars_fragment>', lightResponses[finish])
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
