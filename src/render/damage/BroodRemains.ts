@@ -2,13 +2,17 @@ import * as T from 'three';
 import type { ContactShadows } from '../SceneLighting';
 import { registerGeometry } from '../post/GeometryBuffer';
 import { optimizeLocalLights } from '../lighting/LocalLightShading';
-import { ARMOR, BACK, LEFT, LIMB_L, liftPart } from './BroodAnatomy';
+import { ARMOR, BACK, LEFT, LIMB_L, intactGeometry, liftPart, prepareCuts } from './BroodAnatomy';
+import { skinCloud } from '../physics/bodyShapes';
 import type { ReleasePart } from './BroodDamage';
 import type { DeathRagdolls } from '../DeathRagdolls';
 import type { ContextResources } from '../ContextResources';
 
+type PreparedCut = {part: number; body: T.BufferGeometry; pieces: T.Mesh[]};
+
 export class BroodRemains {
   private materials = new Map<T.Texture | null, T.MeshStandardMaterial>();
+  private reserves = new Map<T.BufferGeometry, PreparedCut[]>();
   private group = new T.Group();
   motion = 1;
 
@@ -59,10 +63,46 @@ export class BroodRemains {
     warm.add(sample);
   }
 
+  /** Draw the actual buffers in the existing preparation pass. Only the
+   * temporary bodies borrow skeletons. Detached parts never retain a rig. */
+  prepareWave(warm: T.Group, skin: T.SkinnedMesh, copies: number) {
+    const source = intactGeometry(skin.geometry);
+    let cuts = this.reserves.get(source);
+    if (!cuts) {
+      const material = this.finish(skin);
+      cuts = prepareCuts(source, copies).map(({part, body, pieces}) => ({
+        part, body, pieces: pieces.map(geometry => new T.Mesh(geometry, material)),
+      }));
+      this.reserves.set(source, cuts);
+    }
+    for (const cut of cuts) {
+      const body = new T.SkinnedMesh(cut.body, skin.material);
+      body.bind(skin.skeleton, skin.bindMatrix);
+      body.frustumCulled = false;
+      skinCloud(body);
+      warm.add(body);
+      for (const piece of cut.pieces) {
+        // A quality switch or context recovery may find it still in flight.
+        if (piece.parent) continue;
+        piece.frustumCulled = false;
+        warm.add(piece);
+      }
+    }
+  }
+
   release: ReleasePart = (skin,origin,part,angle,force,socket) => {
-    const piece = liftPart(skin, part, socket);
+    // A wave can exceed the reserve. Never overwrite another live pose.
+    const cut = this.reserves.get(intactGeometry(skin.geometry))?.find(c => c.part === part);
+    const spare = cut?.pieces.find(mesh => !mesh.parent);
+    const piece = liftPart(skin, part, socket, spare?.geometry);
     if (!piece) return false;
-    const mesh = new T.Mesh(piece.geometry, this.finish(skin));
+    const mesh = spare ?? new T.Mesh(piece.geometry, this.finish(skin));
+    if (spare) {
+      mesh.material = this.finish(skin);
+      mesh.frustumCulled = true;
+      mesh.scale.setScalar(1);
+      mesh.quaternion.identity();
+    }
     mesh.name = part & ARMOR ? 'shed-carapace' : 'severed-limb';
     mesh.position.copy(piece.center);
     // Keep forward momentum, but throw outward from the posed socket so
@@ -76,7 +116,7 @@ export class BroodRemains {
     const velocity = new T.Vector3(x*forward - z*lateral, .32 + 3.2*power, z*forward + x*lateral);
     const spin = new T.Vector3(8*z + 4*side, 5*side, -8*x).multiplyScalar(power);
     if (!this.physics().scatter(mesh, velocity, spin)) {
-      piece.geometry.dispose();
+      if (!spare) piece.geometry.dispose();
       return false;
     }
     registerGeometry(mesh);
@@ -95,6 +135,9 @@ export class BroodRemains {
 
   dispose() {
     this.group.removeFromParent();
+    // The scene's ContextResources tracks every prepared geometry, even
+    // while it is off-scene. It invalidates those bindings on shutdown.
+    this.reserves.clear();
     this.materials.forEach(material => material.dispose());
     this.materials.clear();
   }

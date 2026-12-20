@@ -84,7 +84,9 @@ export class LooseParts {
     const [piece] = this.pieces.splice(i, 1);
     this.settle(piece);
     piece.mesh.removeFromParent();
-    piece.mesh.geometry.dispose();
+    // The renderer retains prepared buffers for the next wave. Overflow
+    // pieces still own their one-off buffers until this exact retirement.
+    if (!piece.mesh.geometry.userData.sharedAsset) piece.mesh.geometry.dispose();
   }
 
   trim(low: boolean) {
