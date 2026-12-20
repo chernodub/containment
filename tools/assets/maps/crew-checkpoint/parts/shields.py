@@ -1,4 +1,5 @@
 """Four independent folding mantlets. Local +Y is the watch's side."""
+from kit import surface
 from kit.shapes import box_tube, rect, round_bar
 
 
@@ -16,7 +17,14 @@ def stand(kit):
     for sign in (-1, 1):
         x = sign*.295
         for y in (-.135, 1.214):
-            kit.plate(rect(.17, .205, .04), .055, at=(x, y, 0), finish="rubber")
+            # Load spreaders with a locking toe, stamped down at the
+            # front, ending just inside the original cover footprint.
+            kit.plate(rect(.245, .272, .044), .086, edge=.012, at=(x, y, -.022), finish="rubber")
+            kit.plate(rect(.186, .214, .03), .067, edge=.011, at=(x, y, .039), finish="steel")
+            kit.plate(rect(.148, .076, .012), .066, edge=0, at=(x, y-.048, .09), finish="ochre")
+        kit.plate(rect(.136, .416, .024), .073, edge=.012,
+                  at=(x,.264,.092), finish="gunmetal")
+        kit.sweep(box_tube(.116,.13), [(x,.45,.116),(x,.272,.531)], finish="pearl")
         kit.sweep(box_tube(.116, .077), [(x, -.21, .075), (x, 1.302, .075)], finish="slate")
         kit.sweep(box_tube(.085, .09), [(x, 0, .065), (x, .352, .945)], finish="dark")
         kit.sweep(box_tube(.065, .07), [(x, 1.204, .085), (x, .272, .705)], finish="gunmetal")
@@ -33,7 +41,13 @@ def screen(kit, port, wear):
     aperture = [rect(.475, .302, .05, y=.702)] if port else []
     kit.plate(rim, .098, holes=aperture, r=0, finish="gunmetal")
     face = [(x*.953, .5+(h-.5)*.95) for x, h in rim]
-    kit.plate(face, .087, holes=[rect(.502, .326, .048, y=.702)] if port else [], at=(0, 0, .074), edge=.024, r=0, finish="armour")
+    enamel = kit.plate(face, .087, holes=[rect(.502, .326, .048, y=.702)] if port else [], at=(0, 0, .074), edge=.024, r=0, finish="armour")
+    surface.grime(enamel, from_floor=.58, under=0, amount=.72)
+    # Thick top gripping rail and deployment catches stand out against
+    # the scuffed front. The opening and the aiming notch stay clear.
+    for sign in (-1,1):
+        kit.plate(rect(.181,.068,.018),.146,edge=.01,at=(sign*.277,.979,.061),finish="slate")
+        kit.plate(rect(.079,.111,.016),.096,edge=.01,at=(sign*.289,.949,.132),finish="ochre")
     if port:
         kit.plate(rect(.548, .369, .057, y=.702), .239,
                   holes=[rect(.415, .241, .045, y=.702)], at=(0, 0, -.044), finish="dark")

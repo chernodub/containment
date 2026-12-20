@@ -42,6 +42,52 @@ def build(kit):
         for i in range(-8, 9):
             kit.instance("checkpoint-roller", at=(i*.263, -.238, .72))
 
+        # Return shaft and cantilevered sorting shelf, carried by the two trestles.
+        block(0, .34, .41, 3.78, .15, .16, "dark")
+        for side in (-1, 1):
+            x = side*1.83
+            brace((x, .54, .08), (x, .34, .51), .12, "ochre")
+            block(x, .39, .53, .16, .64, .1, "steel")
+            block(side*2.29, -.238, .56, .17, .72, .24, "dark", .04)
+            pin((side*2.29, -.57, .78), (side*2.29, .09, .78), .082, "brass")
+            for y in (-.635, .16):
+                block(side*2.24, y, .76, .24, .18, .14, "ochre", .04)
+                block(side*1.41, y, .82, 1.36, .088, .09, "slate")
+                block(side*1.33, y, .89, .78, .065, .04, "steel")
+
+            # Open bins with dark liners and rolled handholds.
+            with kit.placed(at=(side*1.41, .47, .6)):
+                block(0, 0, 0, 1.13, .52, .09, "slate", .05)
+                block(0, 0, .07, 1.02, .44, .05, "rubber")
+                for t in (-1, 1):
+                    block(0, t*.23, .05, 1.09, .065, .21, "pearl")
+                    block(t*.53, 0, .05, .075, .45, .19, "slate")
+                    block(t*.53, 0, .22, .1, .24, .065, "steel")
+                if side < 0:
+                    for u in (-.32, -.08, .16):
+                        block(u, 0, .1, .19, .34, .115, "canvas", .03)
+                        block(u, 0, .2, .08, .36, .04, "dark")
+
+        # Stop mushroom and scanner on the operator side of the line.
+        block(0, .45, .54, 1.16, .54, .26, "gunmetal", .075)
+        block(-.12, .45, .78, .76, .43, .09, "rubber", .04)
+        block(-.2, .45, .85, .49, .31, .05, "slate")
+        for y, length in ((.39, .18), (.51, .32)):
+            block(-.38+length/2, y, .88, length, .05, .04, "halogen")
+        pin((.38, .45, .76), (.38, .45, .86), .15, "brass")
+        pin((.38, .45, .84), (.38, .45, .96), .106, "red")
+
+        # Seized sidearm in a foam cradle, slide caught under a custody band.
+        with kit.placed(at=(-.37, -.194, .817)):
+            block(0, 0, 0, 1.32, .51, .075, "ochre", .07)
+            block(0, 0, .06, 1.23, .45, .05, "armour", .055)
+            block(-.04, .072, .09, .78, .165, .115, "gunmetal", .035)
+            pin((.3, .072, .15), (.52, .072, .15), .068, "dark")
+            with kit.placed(at=(-.33, -.056, .09), turn=-22):
+                block(0, 0, 0, .185, .36, .096, "rubber", .035)
+            block(.12, 0, .095, .094, .48, .135, "red")
+            block(.12, -.125, .21, .135, .12, .045, "brass")
+
     for x, y, angle in ((248, 616, 16), (312, 572, 10)):
         with kit.placed(at=(x/32, -y/32, 0), turn=angle):
             block(0, .47, 0, 1.29, .51, .45, "hull", .08)
@@ -52,6 +98,24 @@ def build(kit):
                 brace((u, .6, .055), (u, .12, .65), .083, "steel")
                 block(s*.39, .47, .39, .1, .55, .18, "dark")
                 pin((u, -.21, .055), (u, -.21, .18), .062, "brass")
+                # Locking cups on the existing skids.
+                pin((u, -.21, .065), (u, -.21, .137), .096, "steel")
+                block(u, .52, .07, .175, .24, .14, "ochre", .025)
+
+            # A padded rest behind each plate, with a radio dock on the outside.
+            side = -1 if x == 248 else 1
+            block(0, .51, .52, 1.39, .57, .115, "dark", .065)
+            for t in (-1, 1):
+                kit.plate(rect(.425, .5, .065), .16, at=(t*.226-side*.19, .51, .615),
+                          finish="canvas", edge=.035, r=0)
+            u = side*.49
+            block(u, .51, .6, .375, .52, .24, "ochre", .055)
+            block(u, .51, .82, .31, .44, .074, "rubber", .04)
+            block(u, .58, .875, .225, .16, .04, "halogen" if side < 0 else "amber")
+            for t in (-1, 1):
+                pin((u+t*.067, .395, .87), (u+t*.067, .395, .943), .045, "steel")
+            kit.sweep(round_bar(.029, n=7), [(u, .54, .73), (side*.797, .54, .73),
+                      (side*.797, .33, .29), (side*.6, .33, .26)], bend=.09, finish="rubber")
             with kit.placed(at=(0, -.09, .065), turn=(69, 0, 0)):
                 block(0, .45, -.06, 1.74, .91, .126, "gunmetal", .12)
                 block(0, .45, .045, 1.67, .84, .075, "pearl", .12)
@@ -59,6 +123,20 @@ def build(kit):
                 for s in (-1, 1):
                     block(s*.61, .32, .09, .13, .54, .09, "slate", .04)
                     pin((s*.61, .46, .15), (s*.61, .46, .215), .047, "steel")
+
+                # Through-mounted power pack and recessed carrying grip.
+                u = side*.23
+                block(u, .315, .094, .55, .395, .126, "slate", .065)
+                block(u, .32, .20, .45, .29, .062, "rubber", .04)
+                block(u, .38, .245, .32, .08, .045, "amber")
+                block(u, .245, .24, .24, .065, .05, "steel")
+                for t in (-1, 1):
+                    block(t*.195, .7, .14, .085, .15, .105, "dark")
+                pin((-.215, .7, .224), (.215, .7, .224), .046, "steel")
+
+    # Power lead from the right shield pack to the tripod collar.
+    kit.sweep(round_bar(.032, n=8), [(9.993, -17.956, .43), (10.02, -18.23, .25),
+              (9.82, -18.43, .16), (9.56, -18.34, .68)], bend=.105, finish="rubber")
 
     # Aim the local +Z lens normal from the pivot to the deck at (312, 644).
     dx, south = (312-306)/32, (644-587)/32
@@ -71,6 +149,10 @@ def build(kit):
                 pin((0, -.20, .26), (0, 0, .42), .019, "steel")
         pin((0, 0, .37), (0, 0, 1.16), .041, "steel")
         pin((0, 0, .63), (0, 0, .81), .08, "dark")
+        pin((0, 0, .75), (0, 0, .925), .102, "ochre")
+        pin((0, 0, .9), (0, 0, .97), .084, "steel")
+        kit.sweep(round_bar(.025, n=7), [(0, 0, .82), (-.22, 0, .87),
+                  (-.32, 0, 1.03), (-.3, 0, 1.24)], bend=.07, finish="rubber")
         block(0, 0, 1.09, .68, .11, .09, "ochre")
         for s in (-1, 1):
             block(s*.305, 0, 1.12, .07, .11, .3, "ochre")
