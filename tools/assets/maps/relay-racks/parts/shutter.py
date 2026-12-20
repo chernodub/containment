@@ -36,3 +36,14 @@ def build(k):
     for sign in (-1,1):
         foot('beam',0,sign*1.945,.08,.08,.232,.687,'field')
         foot('ember',0,sign*1.898,.15,.058,.17,.24,'spent')
+
+        # Sliding trunnions carry the ends of the projector. When the beam
+        # collapses, the folded piston is still seated in its bronze slide.
+        foot('iron',0,sign*2.035,.43,.28,.21,.38)
+        foot('pad',0,sign*2.035,.28,.21,.35,.401)
+        foot('steel',0,sign*2.035,.16,.13,.36,.656,'field')
+        foot('brass',0,sign*2.018,.28,.22,.585,.693,'field')
+        foot('steel',0,sign*2.035,.18,.16,.368,.437,'spent')
+        for y in (-1.24,0,1.24):
+            foot('iron',sign*.229,y,.091,.335,.06,.147)
+            foot('brass',sign*.226,y,.083,.167,.13,.17)
