@@ -5,7 +5,6 @@ import {shipInteriorFurnishings} from '../../game/roguelike/shipInteriorFurnishi
 // worn edge and the small hardware repeated along the adjacent service bay.
 type Surface=readonly [bearing:number,width:number,tread:string,trail:string,contents:string];
 const surfaces:Record<string,Surface>={
- 'service-shaft-landing':[.72,99,'M0 -27v54 M8 -27v54 M19 -22l15 -8 15 8 M34 -30v58','M235 204Q157 121 92 93T4 12','M-10 0q7 -5 17 1l-7 2Z'],
  'infested-workshop':[0,122,'M0 -19h42v38H0Z M7 -10h28v7H7Z M7 4h28v7H7Z M48 -19v38','M-212 102Q-110 114 -53 67T26 -9','M-7 0q2 -8 10 -6l-3 3 -4 2 9 4 -4 3Z'],
  'swarm-junction':[-.37,98,'M0 -15q15 -23 30 -1l-7 -2 -4 6 -6 -5 -7 6Z M35 9q13 -18 26 0l-8 -3 -4 5Z','M-148 -121Q-118 -69 -54 6T22 114','M-8 1q5 -13 16 -3l-3 4 -5 -3 -2 3Z'],
  'shielding-gate':[0,105,'M0 -23h64 M0 23h64 M9 -18h22l-5 18H15Z','M-209 99Q-122 79 -77 54T57 -38','M-5 -2h11v5H-5Z'],

@@ -41,7 +41,7 @@ import {buildRoomInteriors} from './world/RoomInteriors';
 import {PresentationHold} from './motion/PresentationHold'; // M10 bounded presentation clock
 import {Tumble} from './motion/Tumble';
 import {actorImpact,actorDeathCue,enemyMotionAim} from './motion/MotionEvents'; // M9 presentation-only routing
-import {act3ShipPresentation,ACT3_PRESENTATION_ROOMS} from './world/Act3ShipPresentation';
+import {ACT3_PRESENTATION_ROOMS} from './world/Act3ShipPresentation';
 import {shipArchitectureRoom} from './world/ShipArchitectureRoom';
 import {attachRoomKits,KIT_STANDARD_ROOMS} from './world/RoomKitDressing';
 import {AREA_ATTACK_DELAY_MS} from '../game/enemies/QueenBossSystem';
@@ -86,7 +86,6 @@ import {EnvironmentMaterials} from './EnvironmentMaterials';
 import {setFloorLeaks} from './lighting/FloorVariation';
 import {addEnvironmentalStory,setEnvironmentalStoryOptions} from './world/EnvironmentalStory';
 import {shipEnvironment,environmentObstacle,environmentArchitecture,appendEnvironment,type ShipEnvironment} from './ShipEnvironments';
-import {serviceShaftLanding} from './ServiceShaftLanding';
 import * as T from 'three';
 import {EnemyHealthBars,type HealthBarEntry} from './EnemyHealthBars';
 import {AttackEffects} from './AttackEffects';
@@ -383,19 +382,7 @@ export class DepthRenderer {
  kick(angle:number,amount:number){this.cameraRig.kick(angle,amount);}
  punch(amount:number,ms:number){this.cameraRig.punch(amount,ms);}
  private buildRoomArchitecture(node:RunNode,t:RoomTemplate):T.Group|null{
-  const root=shipArchitectureRoom(node.templateId,t)??(node.templateId==='service-shaft-landing'?serviceShaftLanding(t):authoredRoom(node.templateId,t));
-  if(root&&node.templateId==='service-shaft-landing'){
-   root.traverse(object=>{if(object.userData.lightFixtures)object.userData.lightFixtures=object.userData.lightFixtures.map((fixture:Record<string,number>)=>({...fixture,poolStyle:fixture.poolStyle??1,poolAngle:fixture.poolAngle??Math.atan2(t.width/64-fixture.x,t.height/64-fixture.z),poolWidth:fixture.poolWidth??.35,poolDepth:fixture.poolDepth??5}));});
-   const presentation=act3ShipPresentation(node.templateId,t);if(presentation)root.add(presentation);
-  }
-  return root;
- }
- /** Flatten the bespoke shaft without discarding its authored source origins. */
- private appendShaftArchitecture(root:T.Group){
-  root.updateWorldMatrix(true,true);this.world.updateWorldMatrix(true,false);
-  const inverse=new T.Matrix4().copy(this.world.matrixWorld).invert(),position=new T.Vector3(),fixtures=this.world.userData.lightFixtures??=[];
-  root.traverse(object=>{for(const fixture of object.userData.lightFixtures??[]){position.set(fixture.x,fixture.y,fixture.z).applyMatrix4(object.matrixWorld).applyMatrix4(inverse);fixtures.push({...fixture,x:position.x,y:position.y,z:position.z});}});
-  appendEnvironment(this.world,root);this.bakeWorld();
+  return shipArchitectureRoom(node.templateId,t)??authoredRoom(node.templateId,t);
  }
  /** Build each finite presentation once. The last two passes warm the shared
   * combat materials under both the reactor and ordinary lighting layouts. */
@@ -776,7 +763,7 @@ export class DepthRenderer {
    return;
   }
   const bespoke=node.arena?null:this.buildRoomArchitecture(node,t);
-  if(bespoke){if(node.templateId==='service-shaft-landing'){this.appendShaftArchitecture(bespoke);}else this.world.add(bespoke);
+  if(bespoke){this.world.add(bespoke);
   }else if(!node.arena){
   const floor=box(this.world,w/2,-.18,h/2,w,.32,h,this.floorMaterial,0);floor.receiveShadow=true;this.surfaces.uv(floor,3.2);
   box(this.world,w/2,-.57,h/2,w+.6,.5,h+.6,MAT.black);

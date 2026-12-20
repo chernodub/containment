@@ -2,7 +2,6 @@ import type {Point,RoomTemplate} from '../../game/roguelike/types';
 
 type Profile = readonly [mark:string, pitch:number, span:number, yaw:number];
 const profiles: Record<string,Profile> = {
-  'service-shaft-landing':['LIFT 14',256,218,Math.PI/2],
   'infested-workshop':['LATHE 15',288,214,.15],
   'swarm-junction':['DUCT 16',272,209,-.08],
   'shielding-gate':['GATE 17',288,182,.08],
@@ -45,8 +44,6 @@ function bay(c:Brush,id:string,w:number) {
       for(const y of [6,20,33])line(c,[w*.55,y,w*.67,y-4,w*.72,y+10,w*.85,y-8,w,y+3],5,inset);
       for(const side of [-1,1])line(c,[w*.76,20,w*.78,20+side*17,w*.86,20+side*30,w*.93,20+side*38],3,'#7f8375');
       break;
-    case 'service-shaft-landing':
-      grate(c,0,0,w,51,0);for(const x of [32,w*.66])band(c,x,-4,9,60,paint);break;
     case 'infested-workshop':
       band(c,0,0,w,46,bed);
       for(const y of [9,30]){band(c,0,y,w,6,joint);line(c,[17,y,49,y-7,62,y-15],3,lip);}break;

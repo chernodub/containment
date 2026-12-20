@@ -5,9 +5,9 @@ import type {Point,RoomTemplate} from '../../game/roguelike/types';
 import {clearPolygonTopology} from '../../game/world/polygonGeometry';
 import {environmentObstacle} from '../ShipEnvironments';
 
-export const ACT3_PRESENTATION_ROOMS:ReadonlySet<string>=new Set(['service-shaft-landing','infested-workshop']);
+export const ACT3_PRESENTATION_ROOMS:ReadonlySet<string>=new Set(['infested-workshop']);
 export type Act3Fixture=Readonly<{x:number;y:number;z:number;color:number;nativeColor:true;poolStyle:1;poolAngle:number;poolWidth:number;poolDepth:number;gain:number}>;
-/** Called once alongside the template hull builder (or the bespoke shaft).
+/** Called once alongside the template hull builder.
  * Replaces generic obstacle dispatch in the workshop. Existing
  * workshop mechanics and their owned materials remain whole.
  * Fixture coordinates are render metres; construction coordinates below are
@@ -50,11 +50,7 @@ export function act3ShipPresentation(id:string,t:RoomTemplate):T.Group|null {
   box(x,y*32-1.5,z,52,5,7,dark,angle);box(x,y*32+.2,z,46,2.6,2.5,gain<.2?dark:lamp,angle);
   fixtures.push({x:x/32,y,z:z/32,color,nativeColor:true,poolStyle:1,poolAngle:angle,poolWidth:width,poolDepth:depth,gain});
  };
- if(id==='service-shaft-landing'){
-  // Source machinery, texture grain and the local task light remain in the
-  // bespoke builder. These two sources reveal actual docking recesses only.
-  fixture(1060,6,0,.35,5.4,0xa8c9d0,.56);fixture(1060,874,Math.PI,.3,5.2,0xc4a376,.28,.78);
- }else if(id==='infested-workshop'){
+ if(id==='infested-workshop'){
   const equipment=new T.Group();equipment.name='act3-source-equipment';obstaclesGroup.add(equipment);
   for(const [i,r]of t.obstacles.entries()){
    if(i===1||i===4)continue; // P11 low repair bench and wall-backed milling machine own these solids.
@@ -81,6 +77,6 @@ export function act3ShipPresentation(id:string,t:RoomTemplate):T.Group|null {
  }
  // Unused room-private finishes still have one disposal owner.
  for(const m of [edge,dark,lamp,resin])if(!batches.has(m)&&!obstacleBatches.has(m))m.dispose();
- root.userData.replacesGenericObstacles=id!=='service-shaft-landing';
+ root.userData.replacesGenericObstacles=true;
  return root;
 }

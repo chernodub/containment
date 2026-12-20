@@ -158,7 +158,7 @@ export class ShipConditionVisuals {
     if(open&&this.unlockedAt<0){this.unlockedAt=t;lights?.flash({x:sx,z:sz,color:0xffdfa6,duration:.45,distance:4,intensity:5});}
     const travel=open?(game.status==='playing'||game.status==='paused'?Math.min(1,(t-this.unlockedAt)*3):1):0;
     this.shutter(sx,sz,gates?.yaw??((zone.angle??0)+Math.PI/2),gates?.halfWidth??r,
-     travel,seconds,low,game.node.templateId==='service-shaft-landing'&&!exit,gates);
+     travel,seconds,low,gates);
    }
   }
   if(id==='coolant'){
@@ -198,16 +198,10 @@ export class ShipConditionVisuals {
   for(const s of [-.48,.48])this.fittings.part(x+s*Math.cos(a),.024,z-s*Math.sin(a),.18,.034,.36,BRASS,a);
   this.counter(x,.018,z,seconds,.54);
  }
- private shutter(x:number,z:number,a:number,r:number,open:number,seconds:number,low:boolean,recessed=false,gates?:MapSealedGates){
+ private shutter(x:number,z:number,a:number,r:number,open:number,seconds:number,low:boolean,gates?:MapSealedGates){
   const depth=gates?.depthScale??1;
   const part=(s:number,y:number,d:number,w:number,h:number,l:number,color:number,roll=0,lit=false)=>
    this.fittings.part(x+s*Math.cos(a)+d*depth*Math.sin(a),y,z-s*Math.sin(a)+d*depth*Math.cos(a),w,h,l*depth,color,a,roll,lit);
-  if(recessed){
-   // Recess the ingress shutter into the deck. The timed blocker remains native.
-   part(0,.015,0,r*2,.012,.42,INK);
-   for(const side of [-1,1])part(side*r*.48,.018,0,r*.88,.008,.25,BRASS);
-   return;
-  }
   const release=Math.min(1,open*3);
   const leafOpen=Math.max(0,(open-1/3)*1.5);
   // A telescoping bolt retracts into the left keeper before the panels separate.

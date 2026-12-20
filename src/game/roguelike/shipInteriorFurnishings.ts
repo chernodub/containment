@@ -23,7 +23,7 @@ export type ShipInteriorFurnishing = Readonly<{
 /** Original room kit, after the three-room standard's native art review. */
 export const FURNISHED_STORY_ROOMS: ReadonlySet<string> = new Set([
     'swarm-junction',
-    'service-shaft-landing', 'infested-workshop',
+    'infested-workshop',
     'shielding-gate', 'containment-annulus', 'manual-control-chamber', 'overload-floor',
 ]);
 type Asset = Readonly<{
@@ -63,7 +63,6 @@ const SHIELD = industrial('shielding-servicebay', 3.5, 1.2);
 const REACTOR = industrial('reactor-servicebay', 3.5, 1.2);
 /** Functional equipment vocabulary for each story room. */
 const ROOM_ASSETS: Readonly<Record<string, readonly Asset[]>> = Object.freeze({
-    'service-shaft-landing': Object.freeze([MANIFOLD, CONSOLE, COMMS]),
     'infested-workshop': Object.freeze([MANIFOLD, PLENUM, TESTBENCH]),
     'swarm-junction': Object.freeze([PLENUM, MANIFOLD]),
     'shielding-gate': Object.freeze([SHIELD, CONSOLE, COMMS]),

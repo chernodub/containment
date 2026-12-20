@@ -12,8 +12,8 @@
   "archiveFileListSHA256": "a91c50a303f64ec59e6a46d2f22131c313fb4c0fb2ce82e54179fb770cbcdeb8",
   "output": {
     "file": "kit.glb",
-    "bytes": 960656,
-    "sha256": "5d22c38307cb32495a19fc4df5ac07b1725c81d3ff7a561e3cd344816d4492f7"
+    "bytes": 931156,
+    "sha256": "17ed9a3a7ea97e6cb98dedf43ddd420e4d214fe1271a0290263bbaf29727b1df"
   },
   "models": [
     {
@@ -650,41 +650,6 @@
         2.779226779937744
       ],
       "outputTriangles": 894
-    },
-    {
-      "name": "Prop_Shelves_ThinShort",
-      "sourceFile": "tools/assets-src/quaternius-scifi-essentials/inspected/glTF/Prop_Shelves_ThinShort.gltf",
-      "sourceSHA256": "e90fd40a9e04afd53616615cd24c2da844301edccf5e8cb92f726bbca19b29ee",
-      "sourceBytes": 2429,
-      "dependencies": [
-        {
-          "file": "tools/assets-src/quaternius-scifi-essentials/inspected/glTF/T_Trim_01_Normal.png",
-          "bytes": 585626,
-          "sha256": "1aec7ad47a642fc68216b5a3119341b7dca038c1fc9493df8a15ad4aa27ddbcf"
-        },
-        {
-          "file": "tools/assets-src/quaternius-scifi-essentials/inspected/glTF/T_Trim_01_BaseColor_Red.png",
-          "bytes": 965873,
-          "sha256": "15fc0e344ed35483bc771aaa95c1c2a0b0ec2349a893cf24af18b8742f0842ac"
-        },
-        {
-          "file": "tools/assets-src/quaternius-scifi-essentials/inspected/glTF/T_Trim_01_ORM.png",
-          "bytes": 3338790,
-          "sha256": "6ab7ad231df22867652048ebfd602684a9072d45c483ca57df0fcd4cb2cb4feb"
-        },
-        {
-          "file": "tools/assets-src/quaternius-scifi-essentials/inspected/glTF/Prop_Shelves_ThinShort.bin",
-          "bytes": 76048,
-          "sha256": "269874ce280233e5dc418fe252633fd123649ca9f7fc5c740eea41ab8adb3aa3"
-        }
-      ],
-      "triangles": 2232,
-      "size": [
-        1.3723626136779785,
-        1.2103599905967712,
-        0.540682315826416
-      ],
-      "outputTriangles": 648
     },
     {
       "name": "Prop_Shelves_ThinTall",

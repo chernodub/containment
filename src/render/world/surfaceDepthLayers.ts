@@ -5,9 +5,7 @@ export const MIN_COPLANAR_SEPARATION_M = 0.004;
 
 /** One height for every zone of a deck. Keep the walking skin clear of the
  * structural hatches below it and the flush hardware mounted above it. */
-export function interiorDeckHeight(id: string): number {
-  // The secondary cladding and grates on this deck reach 10 mm.
-  if (id === 'service-shaft-landing') return .010 + MIN_COPLANAR_SEPARATION_M;
+export function interiorDeckHeight(_id: string): number {
   return 2 * MIN_COPLANAR_SEPARATION_M;
 }
 

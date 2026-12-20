@@ -20,8 +20,8 @@ const deckTint: Readonly<Record<ShipEnvironment, number>> = {
 const deckBounce: Readonly<Record<ShipEnvironment,number>>={cryogenics:.006,habitation:.006,security:.001,cargo:.004,communications:.016,engineering:.004,maintenance:.006,infested:.010,containment:.002,reactor:.012};
 const readableSteel = new T.Color(0x657481);
 const reactorSteel = new T.Color(0x626b73);
-const roomDeckGain:Readonly<Record<string,number>>={'infested-workshop':2.65,'swarm-junction':2.4,'shielding-gate':.93,'service-shaft-landing':1.12};
-const deckNames = new Set(['painted-steel-deck','annulus-deck','annulus-circulation','environment-floor','shaft-deck','shaft-floor-panel']);
+const roomDeckGain:Readonly<Record<string,number>>={'infested-workshop':2.65,'swarm-junction':2.4,'shielding-gate':.93};
+const deckNames = new Set(['painted-steel-deck','annulus-deck','annulus-circulation','environment-floor']);
 // A readable deck toe must not become an ambient wash across dark rack faces.
 const hardwareBounce:Partial<Record<ShipEnvironment,number>> = {infested:.001,communications:.006,security:.0002,containment:.0005,reactor:.007};
 
@@ -46,7 +46,7 @@ export function applyRoomMood(world: T.Object3D, environment: ShipEnvironment = 
       }
       const floor=deckNames.has(material.name)||material.userData.floorDressing===true;
       if(floor)material.userData.architectureApertureOnly=Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,templateId??'');
-      // Re-preparation must start at authored albedo, including shaft/circulation surfaces
+      // Re-preparation must start at authored albedo, including circulation surfaces
       // which do not take the ordinary readable-steel normalization below.
       if(deckNames.has(material.name))material.color.copy(original.color);
       if(material.userData.floorDressing===true&&!deckNames.has(material.name))registerFlatFloorLighting(material,environment,practicalShapes);

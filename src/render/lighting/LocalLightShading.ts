@@ -132,7 +132,7 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
  directLight.visible=directLight.color!=vec3(0.0);
  }
 `;
-  const nearField={value:floor||material.name==='shaft-deck'?3.24:9};
+  const nearField={value:floor?3.24:9};
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer);
     shader.uniforms??={};

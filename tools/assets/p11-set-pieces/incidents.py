@@ -5,27 +5,6 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 import p11lib as L
 OUT=L.ROOT/'public/assets/p11/incidents'
 
-def failed_repair():
- L.asset('abandoned-winch-repair',1500)
- # A cut rope, not a decorative complete coil: ends splay beside a clamp.
- L.sweep('Cut hauling cable',[(-1.1,-.7,.12),(-.8,-.7,.18),(-.45,-.6,.21),(-.2,-.45,.17)],.075,'p11-rubber',7)
- for i in range(5):
-  L.sweep('Splayed exposed strand',[(-.22,-.45,.17),(-.04+i*.04,-.36+i*.025,.19+i*.018),(.15+i*.025,-.23+i*.035,.12)],.012,'p11-steel',4)
- L.box('Temporary rope clamp',(-.72,-.7,.19),(.22,.3,.12),'e9-body',.015)
- for y in (-.8,-.6):L.bolt((-.72,y,.27),.04,'Z')
- L.slab('Tool roll backing',[(.08,-.95),(.95,-.9),(1.03,-.28),(.12,-.33)],.03,.045,'p11-tint',0,tint='#655b4c')
- for i in range(3):
-  x=.24+i*.22
-  L.box('Socket wrench handle',(x,-.61,.075),(.055,.42,.035),'p11-steel',.01,rotation=(0,0,.15*i))
-  L.cylinder('Socket wrench head',(x,-.38,.075),.055,.06,'e9-dark','Z',8,0)
-  L.cylinder('Socket wrench well',(x,-.38,.108),.027,.005,'p11-steel','Z',8,0)
- L.box('Unlatched diagnostic meter',(.4,.02,.13),(.56,.35,.18),'e9-body',.025)
- L.box('Unlit meter display',(.4,.01,.225),(.36,.19,.012),'e9-dark',.005)
- L.sweep('Meter test lead',[(.13,.02,.15),(-.05,.08,.07),(-.35,-.05,.045),(-.45,-.34,.1)],.018,'p11-rubber',5)
- # Lid rests open, with its hinge retained and disconnected fuse exposed.
- L.box('Open meter cover',(.4,.24,.31),(.56,.035,.34),'e9-dark',.015,rotation=(.35,0,0))
- L.cylinder('Withdrawn ceramic fuse',(.85,.06,.1),.05,.28,'e9-trim','X',8,.005)
-
 def failed_shield():
  L.asset('failed-shield-leaves',1500)
  # Heavy folded leaves are forced apart at a failed seal, not another doorway.
@@ -163,10 +142,10 @@ def failed_patch():
  for i in range(5):L.box('Card edge contact',(.46+i*.045,-.52,.26),(.02,.045,.008),'p11-tint-metal',0,tint='brass')
  L.box('Fibre extraction tool',(.84,-.35,.25),(.045,.32,.045),'p11-steel',.005)
 
-L.reset_scene();failed_repair();failed_shield();pressure_chamber();consuming_mantle();brood_bastion();failed_patch()
+L.reset_scene();failed_shield();pressure_chamber();consuming_mantle();brood_bastion();failed_patch()
 names=[a.name for a in L.ASSETS]
 L.export('incidents',OUT,'incidents.glb','Interrupted repairs and physical consequences on P11 machinery.','blender -b --factory-startup -P tools/assets/p11-set-pieces/incidents.py')
 if '--render' in L.args():
  from cpu_preview import stage
  L._stage=stage
- for name in (names[3:5] if '--growth' in L.args() else ([names[2]] if '--pressure' in L.args() else ([names[-1]] if '--last' in L.args() else names))):L.render(L.ROOT/'artifacts/nextgen/p11-final/beauty'/(name+'-hero.png'),[name],'hero',scale=1.18)
+ for name in (names[2:4] if '--growth' in L.args() else ([names[1]] if '--pressure' in L.args() else ([names[-1]] if '--last' in L.args() else names))):L.render(L.ROOT/'artifacts/nextgen/p11-final/beauty'/(name+'-hero.png'),[name],'hero',scale=1.18)

@@ -13,7 +13,6 @@ type FloorPainter={
 export type FloorAftermathProof={idea:string;site:number[];admitted:number};
 
 const IDEAS:Record<string,string>={
- 'service-shaft-landing':'Heavy repair tracks stop at the lost lower-deck connection beside a snapped cable coil',
  'infested-workshop':'Human repair covers and coolant streaks disappear into branching living tissue',
  'swarm-junction':'Dragged transit contents and scattered shell fragments vanish beneath the brood mat',
  'shielding-gate':'A damaged calibration sweep and broken probe strips interrupt the field test floor',
@@ -32,7 +31,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
   // Other architecture owns its own finish. A single functional annotation
   // belongs to an actual named threshold, never one patch per obstacle.
   const functionByRoom:Record<string,{gate:number;kind:string;color:number;paired?:boolean}>={
-   'service-shaft-landing':{gate:0,kind:'lost-deck-access-stop',color:0x8a8060,paired:true},
    'infested-workshop':{gate:0,kind:'engulfed-service-joint',color:0x52604d},
    'swarm-junction':{gate:1,kind:'distorted-transit-sill',color:0x575951},
    'shielding-gate':{gate:0,kind:'field-calibration-baseline',color:0x737f87,paired:true},
@@ -85,7 +83,6 @@ export function addKitFloorAftermath(t:RoomTemplate,id:string,reservations:reado
   for(let i=0;i<27;i++){const a=-1+i*.075,b=a+.045;line([Math.cos(a)*radius,Math.sin(a)*radius],[Math.cos(b)*radius,Math.sin(b)*radius],.11,color,kind);}
  };
  switch(id){
-  case 'service-shaft-landing':for(const v of [-.58,.58])line([-.7,v],[5.6,v+.4],.23,0x344b49,'repair-drag-trail');cable('snapped-lower-deck-cable');scatter('shaft-service-fragments',0x64756a,12);break;
   case 'infested-workshop':mark(1,-.7,1.3,2.1,.4,0x4a5557,'engulfed-human-service-cover');shape([[-.5,-.8],[1.6,-1.2],[3.4,-.2],[2.6,1],[.2,.6]],0x3a4a47,'consumed-coolant-streak');scatter('consumed-repair-fragments',0x657365,14);break;
   case 'swarm-junction':fan('dragged-transit-remnants',0x47434b,5);scatter('brood-shell-fragments',0x716a66,27);line([0,-.8],[5.5,.9],.2,0x333d3d,'consumed-freight-drag');break;
   case 'shielding-gate':arc('broken-calibration-sweep',0x4a5361,3.8);for(let i=0;i<7;i++)mark(.3+random()*3,(random()-.5)*2,.14,.65+random()*.6,random()*2,0x7f8992,'broken-field-probe');scatter('field-inspection-glass',0x869396,17);break;

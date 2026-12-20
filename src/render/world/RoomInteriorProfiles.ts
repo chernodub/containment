@@ -19,7 +19,6 @@ export const INTERIOR_WALL_FINISHES: Record<string, readonly [
     number
 ]> = {
     'swarm-junction': [0x4b4651, 0xa59a82],
-    'service-shaft-landing': [0x87a6ad, 0xb8cbd0],
     'infested-workshop': [0x789b8e, 0xabc3b0],
     'shielding-gate': [0xc7c4a8, 0xdfddc3],
     'containment-annulus': [0x493b50, 0xb6a9c6],

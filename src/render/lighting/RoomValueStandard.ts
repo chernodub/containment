@@ -40,14 +40,6 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
   // Warm cabin lamps at interrupted packing, opposite cabin and common nook.
   // Skylight on the garden, promenade water counter and dining court.
   // Boarding scar, wedged pod and pressure lock.
-  'service-shaft-landing': profile({
-    landmark:{at:[346,425],color:0x53e0bc,radius:8,body:.48,spill:.02,keyGain:1,height:4.1},
-    // Bridge work lamps, upper and lower docking diffusers.
-    fixturesAt:[[990,492],[1060,6],[1060,874]],
-    floor:{lit:.58,unlit:.30,edge:.15},perimeter:{inner:3.8,outer:10,value:.44,lane:.85},
-    wall:{value:.68,saturation:.72},floorSaturation:.64,tint:0xcce6dc,
-    fixtures:.24,practicals:.60,ambient:.54,marineGlow:1,exit:.95,
-  }),
   'infested-workshop': profile({
     landmark:{at:[581,302],color:0xba86d5,radius:7,body:.44,spill:.025,height:1.2,keyGain:.7},
     // Consumed milling machine, rear brood nest, engulfed repair bench.

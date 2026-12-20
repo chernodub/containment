@@ -28,7 +28,6 @@ const profiles:Record<ShipEnvironment,Profile> = {
   reactor:{pitch:7.4,height:1.38,spine:.27,width:.44,idea:'segmented heat deck / massive thermal buttresses'},
 };
 const narratives:Record<string,string> = {
-  'service-shaft-landing':'disconnected-local-power-bridge',
   'infested-workshop':'tool-manifold-engulfed-by-living-machine',
   'swarm-junction':'nursery-consumes-transit',
   'shielding-gate':'abandoned-shield-calibration-jig',
@@ -228,8 +227,7 @@ export function addConstructionLanguage(
       box(m.dark,cx,roof+.045,cz,size*2,.09,size*1.4,-.10);
       for(const side of [-1,1]){box(m.steel,cx+side*size*.50,roof+.18,cz,size*.34,.24,size*.75,-.10);box(m.dark,cx+side*size*.50,roof+.315,cz,size*.20,.035,size*.46,-.10);}
       box(m.paint,cx+size*.64,roof+.08,cz+size*.50,size*.80,.06,size*.60,.31);
-      if(id==='service-shaft-landing')box(m.steel,cx,roof+.19,cz-size*.25,size*.72,.08,size*.12,.26);
-      else box(m.signal,cx,roof+.11,cz+size*.26,size*.22,.02,size*.21);
+      box(m.signal,cx,roof+.11,cz+size*.26,size*.22,.02,size*.21);
     }else if(environment==='containment'){
       box(m.dark,cx,roof+.04,cz,size*2,.08,size*1.6);
       for(const side of [-1,1])box(m.steel,cx+side*size*.72,roof+.16,cz,size*.12,.24,size*1.35);

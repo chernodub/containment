@@ -179,7 +179,7 @@ export function addBakedRoomPracticals(root:Group,room:RoomTemplate,world:Group)
   }
   for(const {x,y,z,length,yaw=0,color,reach,gain} of installedKitPracticals(room.id,placements)){
     // These low-profile lenses reuse the kit's support and the shared
-    // practical draw. The lower deck wash can also reach the shaft well.
+    // practical draw.
     pieces.box(x,y+.6,z,length,1.6,3,color,yaw);
     lamps.push({x,y,z,color,reach,gain});
   }

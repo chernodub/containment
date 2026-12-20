@@ -101,7 +101,7 @@ export function addDeckMarkings(world: T.Object3D, template: RoomTemplate, envir
   const wallQuad=(a:T.Vector3,b:T.Vector3,c:T.Vector3,d:T.Vector3,color:T.Color)=>{
     for(const p of [a,c,b,a,d,c]){wallPositions.push(p.x,p.y,p.z);wallColors.push(color.r,color.g,color.b);}
   };
-  if(templateId!=='service-shaft-landing')for(let j=0;j<boundary.length;j++){
+  for(let j=0;j<boundary.length;j++){
     const a=boundary[j],b=boundary[(j+1)%boundary.length],dx=(b.x-a.x)/UNIT,dz=(b.y-a.y)/UNIT,length=Math.hypot(dx,dz);
     if(length<1)continue;
     const tx=dx/length,tz=dz/length,mx=(a.x+b.x)/2/UNIT,mz=(a.y+b.y)/2/UNIT;

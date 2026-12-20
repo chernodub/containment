@@ -4,9 +4,9 @@ import {IncidentPieces} from './Inc13StoryIncidents';
 import {arenaKeySource,fixtureMount} from '../lighting/ArenaKey';
 import {applyInteriorCutaway,registerInteriorPartCutaways} from './OriginalInteriorCutaways';
 
-type Mount='surgery'|'berth'|'pendant'|'skylight'|'channel'|'searchlight'|'jib'|'rack'|'scope'|'signal'|'hoist'|'welder'|'vent'|'shield'|'iris'|'desk'|'port';
+type Mount='surgery'|'berth'|'pendant'|'skylight'|'channel'|'searchlight'|'jib'|'rack'|'scope'|'signal'|'welder'|'vent'|'shield'|'iris'|'desk'|'port';
 const mounts:Record<string,Mount>={
- 'service-shaft-landing':'hoist','infested-workshop':'welder','swarm-junction':'vent',
+ 'infested-workshop':'welder','swarm-junction':'vent',
  'shielding-gate':'shield','containment-annulus':'iris','manual-control-chamber':'desk','overload-floor':'port',
 };
 
@@ -37,7 +37,7 @@ export function addArenaFixture(root:Group,room:RoomTemplate,arena:Point,radius:
  const side=['surgery','pendant','rack','scope','welder','shield','desk'].includes(mount)?-1:1;
  const x=side*Math.min(radius*.32,42);
  const trussed=mount==='jib'||mount==='shield';
- const hung=mount==='pendant'||mount==='hoist'||mount==='welder'||mount==='berth';
+ const hung=mount==='pendant'||mount==='welder'||mount==='berth';
  const [wx,wz]=wallSocket(room,sourceX,z,trussed?side:side*.25,trussed?-.30:-1);
  p.box(wx,38,wz,20,17,14,iron);
  if(trussed){
@@ -80,18 +80,14 @@ export function addArenaFixture(root:Group,room:RoomTemplate,arena:Point,radius:
    }
    break;
   }
-  case 'pendant':case 'welder':case 'hoist':{
+  case 'pendant':case 'welder':{
    p.rod([0,65,-13],[0,61,0],3,iron);
    if(mount==='pendant'){
     hood(0,0,23,0x776454);cone(0,65,0,5,8,7,copper);
-   }else if(mount==='welder'){
+   }else{
     for(const dx of [-23,15]){
      p.rod([0,63,-12],[dx,61,2],3,copper);hood(dx,2,13,0x696242);
     }
-   }else{
-    p.box(0,68,-9,28,12,24,steel);p.rod([0,66,-10],[0,39,0],2,0x8d8675);
-    cone(0,36,0,7,12,13,iron);lens(0,31,3,9,amber);
-    for(const dx of [-12,12])p.rod([dx,36,-3],[dx*.7,24,6],2,copper);
    }
    break;
   }
