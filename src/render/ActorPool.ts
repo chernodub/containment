@@ -6,9 +6,11 @@ import {setActorLOD} from './ActorLOD';
 import {skipHiddenTransforms} from './StaticRoomTransforms';
 import {alien,disposeModel,type ActorModel} from './models';
 type Baseline={rootScale:T.Vector3;bodyPosition:T.Vector3;bodyQuaternion:T.Quaternion;bodyScale:T.Vector3};
-// A whole wave can arrive as ordinary crawlers. Keep the prepared rigs
-// through room changes, including when a corpse returns after the wave.
-export const CRAWLER_RESERVE = Math.max(...SWARM_CONCURRENT_CAP);
+// Falling and fading bodies keep their rigs while the director fills the
+// live slots again. Prepare enough for both, including a Low to High switch.
+export const CORPSE_CAP = {high:10,low:6} as const;
+export const CORPSE_FADE_RESERVE = 6;
+export const CRAWLER_RESERVE = Math.max(...SWARM_CONCURRENT_CAP) + CORPSE_CAP.high + CORPSE_FADE_RESERVE;
 /** Retain prepared rigs/materials after death instead of rebuilding and releasing GPU programs. */
 export class ActorPool {
  private free=new Map<string,ActorModel[]>();

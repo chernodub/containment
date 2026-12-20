@@ -15,6 +15,7 @@ export class AdaptiveResolution {
   private cleanSeconds = 0;
   private holdSeconds = 0;
   private fast = false;
+  private initial = true;
   private hdScale = 1;
 
   minimumScale: number = RENDER_BUDGET.adaptiveMinScale;
@@ -42,6 +43,7 @@ export class AdaptiveResolution {
 
   reset(): void {
     this.currentScale = this.canvasScale = 1;
+    this.initial = true;
     this.clearHistory();
     this.holdSeconds = 0;
   }
@@ -55,6 +57,18 @@ export class AdaptiveResolution {
     if (fast !== this.fast) {
       this.fast = fast;
       this.clearHistory();
+    }
+    // At 120 Hz a cold start at 4K can queue several late frames before
+    // the first timing window fills. Start near HD on dense fast displays
+    // and let clean windows earn detail. Keep the output canvas native.
+    // Room changes clear timing history but keep the learned resolution.
+    if (fast && this.initial) {
+      this.initial = false;
+      const start = 1.2 * this.hdScale;
+      if (this.currentScale > start) {
+        this.currentScale = start;
+        return true;
+      }
     }
     const elapsed = Math.min(frameMs / 1000, .05);
     if (this.holdSeconds > 0) {

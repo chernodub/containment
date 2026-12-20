@@ -43,7 +43,8 @@ function anatomy(family: string, joint: string, region: number, height: number):
   return 0;
 }
 
-type Layout = {parts: Uint8Array; cuts: Map<number, T.BufferGeometry>};
+type Island = {vertices: Uint32Array; indices: Uint16Array | Uint32Array; uv: Float32Array};
+type Layout = {parts: Uint8Array; cuts: Map<number, T.BufferGeometry>; islands?: Map<number, Island>};
 const layouts = new WeakMap<T.BufferGeometry, Layout>();
 const sources = new WeakMap<T.BufferGeometry, T.BufferGeometry>();
 const masks = new WeakMap<T.Mesh, number>();
@@ -122,17 +123,15 @@ export function setMissingParts(mesh: T.SkinnedMesh, mask: number) {
   mesh.geometry = cutGeometry(mesh, intactGeometry(mesh.geometry));
 }
 
-/** Bake only the loose island, in its actual pose at contact. Neither a
- * pooled actor nor its bone texture is retained by the rigid piece. */
-export function liftPart(mesh: T.SkinnedMesh, part: number, socket?: T.Vector4) {
-  const source = intactGeometry(mesh.geometry), layout = layouts.get(source);
-  if (!layout) return;
-  const indices: number[] = [], positions: number[] = [], coords: number[] = [];
-  const torn: number[] = [];
+/** The detached island has the same triangle order and UV seams for
+ * every pose of this skin. Frost and each LOD own separate layouts. */
+function islandOf(source: T.BufferGeometry, layout: Layout, part: number) {
+  const islands = layout.islands ??= new Map<number, Island>();
+  const cached = islands.get(part);
+  if (cached) return cached;
+  const indices: number[] = [], vertices: number[] = [], coords: number[] = [];
   const remap = new Map<number, number>();
-  const uv = source.getAttribute('uv'), p = new T.Vector3();
-  const bind = source.getAttribute('position');
-  const shoulder = socket && mesh.name.startsWith('k11-brute-');
+  const uv = source.getAttribute('uv');
   for (let i = 0; i < layout.parts.length; i++) {
     if (layout.parts[i] !== part) continue;
     for (let j = 3*i; j < 3*i+3; j++) {
@@ -141,36 +140,55 @@ export function liftPart(mesh: T.SkinnedMesh, part: number, socket?: T.Vector4) 
       if (index === undefined) {
         index = remap.size;
         remap.set(v, index);
-        if (socket) {
-          p.fromBufferAttribute(bind, v);
-          const x = (p.x-socket.x)/socket.w, y = (p.y-socket.y)/socket.w, z = (p.z-socket.z)/socket.w;
-          torn.push(x, y, z);
-          if (shoulder) {
-            // Fold the embedded shoulder cap back toward the elbow. Break
-            // up its round end in bind space, keeping UV seam twins joined.
-            const tissue = 1 - T.MathUtils.smoothstep(Math.hypot(x,y,z), .7, 1.22);
-            const ridge = .09*Math.sin(x*13+z*9) + .05*Math.sin(z*17-x*6);
-            p.y += Math.sign(socket.y)*tissue*(.82*Math.max(0, 2.12-Math.abs(p.y)) + ridge);
-            p.z -= tissue*(.32 + ridge);
-          }
-          mesh.applyBoneTransform(v, p);
-        } else {
-          torn.push(2, 2, 2);
-          mesh.getVertexPosition(v, p);
-        }
-        p.applyMatrix4(mesh.matrixWorld);
-        positions.push(p.x, p.y, p.z);
+        vertices.push(v);
         coords.push(uv.getX(v), uv.getY(v));
       }
       indices.push(index);
     }
   }
+  const Index = vertices.length > 65535 ? Uint32Array : Uint16Array;
+  const island = {vertices: new Uint32Array(vertices), indices: new Index(indices), uv: new Float32Array(coords)};
+  islands.set(part, island);
+  return island;
+}
+
+/** Bake only the loose island, in its actual pose at contact. Neither a
+ * pooled actor nor its bone texture is retained by the rigid piece. */
+export function liftPart(mesh: T.SkinnedMesh, part: number, socket?: T.Vector4) {
+  const source = intactGeometry(mesh.geometry), layout = layouts.get(source);
+  if (!layout) return;
+  const {vertices, indices, uv} = islandOf(source, layout, part);
   if (!indices.length) return;
+  const positions = new Float32Array(vertices.length * 3);
+  const torn = new Float32Array(positions.length);
+  const bind = source.getAttribute('position'), p = new T.Vector3();
+  const shoulder = socket && mesh.name.startsWith('k11-brute-');
+  if (!socket) torn.fill(2);
+  for (let i = 0; i < vertices.length; i++) {
+    const v = vertices[i];
+    if (socket) {
+      p.fromBufferAttribute(bind, v);
+      const x = (p.x-socket.x)/socket.w, y = (p.y-socket.y)/socket.w, z = (p.z-socket.z)/socket.w;
+      torn[3*i] = x; torn[3*i+1] = y; torn[3*i+2] = z;
+      if (shoulder) {
+        // Fold the embedded shoulder cap back toward the elbow. Break
+        // up its round end in bind space, keeping UV seam twins joined.
+        const tissue = 1 - T.MathUtils.smoothstep(Math.hypot(x,y,z), .7, 1.22);
+        const ridge = .09*Math.sin(x*13+z*9) + .05*Math.sin(z*17-x*6);
+        p.y += Math.sign(socket.y)*tissue*(.82*Math.max(0, 2.12-Math.abs(p.y)) + ridge);
+        p.z -= tissue*(.32 + ridge);
+      }
+      mesh.applyBoneTransform(v, p);
+    } else mesh.getVertexPosition(v, p);
+    p.applyMatrix4(mesh.matrixWorld).toArray(positions, 3*i);
+  }
+  // Share only immutable CPU arrays. Give every piece its own GPU
+  // attributes so settling or disposing a sibling cannot retire its buffers.
   const geometry = new T.BufferGeometry();
-  geometry.setIndex(indices);
-  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('uv', new T.Float32BufferAttribute(coords, 2));
-  geometry.setAttribute('torn', new T.Float32BufferAttribute(torn, 3));
+  geometry.setIndex(new T.BufferAttribute(indices, 1));
+  geometry.setAttribute('position', new T.BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new T.BufferAttribute(uv, 2));
+  geometry.setAttribute('torn', new T.BufferAttribute(torn, 3));
   geometry.computeVertexNormals();
   geometry.computeBoundingBox();
   const center = geometry.boundingBox!.getCenter(new T.Vector3());
