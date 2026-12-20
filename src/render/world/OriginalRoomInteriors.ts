@@ -1,12 +1,9 @@
 import {isKitFallback} from './surfaceDepthLayers';
-import {addRoom41Kit, room41ReplacesFurnishing} from './Room41Kit';
 import {alignIncidentInstance} from './Room14Mounts';
-import {BESPOKE_SHIP_ROOMS} from './ShipArchitectureRoom';
 import {addRoom14Fittings} from './Room14Fittings';
 import {addBakedRoomPracticals} from '../lighting/BakedRoomPracticals';
 import {registerInteriorPartCutaways} from './OriginalInteriorCutaways';
 import {p11ServicePlacements} from './P11ServicePlacements';
-import {p11InfestedPlacements} from './P11InfestedPlacements';
 import * as T from 'three';
 import type { RoomTemplate } from '../../game/roguelike/types';
 import { shipInteriorFurnishings } from '../../game/roguelike/shipInteriorFurnishings';
@@ -21,7 +18,6 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
     const instances: OriginalKitInstance[] = [], id = t.id;
     const matrix = (x: number, y: number, z: number, angle: number, sx = 1, sy = 1, sz = 1) => new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), angle), new T.Vector3(sx, sy, sz));
     for (const furnishing of shipInteriorFurnishings(t)) {
-        if (room41ReplacesFurnishing(t, furnishing.x, furnishing.z)) continue;
         const asset = furnishing.asset;
         instances.push({ pack: furnishing.pack, asset, matrix: matrix(furnishing.x / 32, 0, furnishing.z / 32, furnishing.angle, ...furnishing.scale), purpose: furnishing.space + ' / ' + asset });
     }
@@ -34,15 +30,14 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
             instances.push({ pack: 'structure', asset: near ? 'wall-bulkhead-low' : 'wall-bulkhead', matrix: matrix(x + Math.cos(angle) * along, 0, z - Math.sin(angle) * along, angle, length / count / 4, 1, depth / .75), purpose, cutaway: false });
         }
     };
-    for (let i = 0; !BESPOKE_SHIP_ROOMS.has(id) && i < hull.length; i++) {
+    for (let i = 0; i < hull.length; i++) {
         const p = hull[i], q = hull[(i + 1) % hull.length], dx = (q.x - p.x) / 32, dz = (q.y - p.y) / 32, length = Math.hypot(dx, dz);
         if (length < .25)
             continue;
         const nx = dz / length, nz = -dx / length, angle = -Math.atan2(dz, dx), x = (p.x + q.x) / 64, z = (p.y + q.y) / 64;
         addWall(x + nx * .375, z + nz * .375, length, .75, angle, dx < 0, 'Hull / manufactured cap, baseboard and source strip');
     }
-    instances.push(...p11InfestedPlacements(id), ...p11ServicePlacements(t));
-    addRoom41Kit(t, instances);
+    instances.push(...p11ServicePlacements(t));
     for(const piece of instances)alignIncidentInstance(id,piece);
     return instances;
 }
@@ -88,7 +83,7 @@ export function attachOriginalRoomInteriors(maps:DeckMaps, world: T.Group, t: Ro
             const dressingStarted=performance.now();
             if (!stream) {
             addRoom14Fittings(root, t);
-            addBakedRoomPracticals(root,t,world);
+            addBakedRoomPracticals(root,t);
             const practicals=root.getObjectByName('inc13-baked-room-practicals');
             if(practicals instanceof T.Mesh)registerInteriorPartCutaways(root,practicals);
             addCeilingServices(root, t);
@@ -112,7 +107,7 @@ export function attachOriginalRoomInteriors(maps:DeckMaps, world: T.Group, t: Ro
                 if (object instanceof T.Mesh && !Array.isArray(object.material)
                     && !object.material.userData.liveReactor
                     && ['ship-bulkhead', 'ship-bulkhead-ribs', 'ship-bulkhead-recess', 'ship-warm-practical', 'ship-cold-practical'].includes(object.material.name)) hide(object);
-                if (!BESPOKE_SHIP_ROOMS.has(t.id) && object.name === 'outboard-bulkhead-seams') hide(object);
+                if (object.name === 'outboard-bulkhead-seams') hide(object);
                 if (hiddenFallbacks.has(object.name) || isKitFallback(object)) hide(object);
             });
             record?.('kitDressing',performance.now()-dressingStarted);

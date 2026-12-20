@@ -30,7 +30,7 @@ export function applyRoomMood(world: T.Object3D, environment: ShipEnvironment = 
   const deckGain = valueProfile ? .83 : 1;
   const mood = getEnvironmentMood(environment), seen = new Set<T.MeshStandardMaterial>();
   const legacyBounce=['cold-aisle','cryo-gallery','turbine-hall','power-conduits'].includes(templateId??'')?.006:0;
-  const tint = new T.Color(deckTint[environment]),reactorDeck=templateId==='overload-floor'?new T.Color(0x46505a):reactorSteel;
+  const tint = new T.Color(deckTint[environment]);
   let hotCore:{x:number;z:number;radius:number}|undefined;world.traverse(object=>{if(object.userData.hotCore)hotCore=object.userData.hotCore;});
   world.traverse(object => {
     if (!(object instanceof T.Mesh)) return;
@@ -55,7 +55,7 @@ export function applyRoomMood(world: T.Object3D, environment: ShipEnvironment = 
         material.metalness = environment === 'maintenance' ? Math.max(.38, original.metalness) : Math.max(.18, original.metalness);
         if (material.name === 'painted-steel-deck') {
           // Original near-black paint multiplied by colored light hid traversable floor below sRGB 30.
-          material.color.copy(original.color).lerp(environment==='reactor'?reactorDeck:readableSteel, .85).multiply(tint);
+          material.color.copy(original.color).lerp(environment==='reactor'?reactorSteel:readableSteel, .85).multiply(tint);
         } else {
           material.color.copy(material.userData.roomBaseColor ?? original.color).lerp(new T.Color(environment==='reactor'?0x747e88:0x8896a1),.8).multiply(tint);
         }
@@ -91,7 +91,7 @@ export function applyRoomMood(world: T.Object3D, environment: ShipEnvironment = 
         material.emissiveIntensity=written;
         fixtureScales.set(material,{base,written});
       }
-      optimizeLocalLights(material,environment==='reactor'?(templateId==='overload-floor'?.22:1):.14,environment==='cargo'||environment==='communications'?.18:.08,Math.max(templateId==='reactor-vault'?.013:surfaceBounce,legacyBounce));
+      optimizeLocalLights(material,environment==='reactor'?1:.14,environment==='cargo'||environment==='communications'?.18:.08,Math.max(templateId==='reactor-vault'?.013:surfaceBounce,legacyBounce));
     }
   });
 }

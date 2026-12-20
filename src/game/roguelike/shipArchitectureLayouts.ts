@@ -1,11 +1,8 @@
-import {SHIP_ACT4_PLANS} from './shipArchitectureAct4';
 import {MAP_SHIP_PLANS} from '../maps';
 import type {StoryTemplateId} from './storyRooms';
 import type {ShipPlan,ShipRoomTopology} from './shipArchitecturePlan';
 
-/** Each room has one complete plan. The act and connected-space tables are disjoint. */
 export const SHIP_ARCHITECTURE_PLANS=Object.freeze({
- ...SHIP_ACT4_PLANS,
  ...MAP_SHIP_PLANS,
 } satisfies Record<StoryTemplateId,ShipPlan>);
 

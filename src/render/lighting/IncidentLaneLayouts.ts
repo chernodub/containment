@@ -1,4 +1,3 @@
 export type IncidentLaneLayout = readonly [sourceX:number, sourceZ:number, endX:number, endZ:number];
 export const incidentLanes:Readonly<Record<string,IncidentLaneLayout>> = {
-  'overload-floor':[589,508,365,574],
 };

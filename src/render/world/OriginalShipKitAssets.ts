@@ -1,8 +1,7 @@
 import {placeLooseInstance} from './Room14Mounts';
-import {extractStaticLODs,tagStaticLOD,mergeStaticLOD} from '../StaticGeometryLOD';
+import {tagStaticLOD,mergeStaticLOD} from '../StaticGeometryLOD';
 import * as T from 'three';
 import type {RoomTemplate} from '../../game/roguelike/types';
-import {clearPolygonTopology} from '../../game/world/polygonGeometry';
 import {environmentClock} from '../lighting/HotFixtureSurface';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {RoomModelCache, fetchRoomModel, type ModelPhase, type RoomModelSpec} from '../RoomModelCache';
@@ -12,16 +11,14 @@ import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 import {applyInteriorCutaway,registerOriginalInteriorCutaways,type InteriorCutaway} from './OriginalInteriorCutaways';
 import {applyFlushFinish,type SurfacePolygonOffsetTier} from './surfaceDepthLayers';
 
-export type OriginalKitPack = 'p11-room41-overload-floor' | 'p11-room41-transmission-chamber' | 'p11-room41-crew-checkpoint' | 'p11-room41-breached-loading-bay' | 'clinical' | 'security' | 'industrial' | 'structure' | 'p11-infested' | 'p11-reactor' | 'p11-control' | 'p11-clinical-security' | 'p11-cargo' | 'p11-service' | 'p11-maintenance' | 'p11-brood';
+export type OriginalKitPack = 'p11-room41-transmission-chamber' | 'p11-room41-crew-checkpoint' | 'p11-room41-breached-loading-bay' | 'clinical' | 'security' | 'industrial' | 'structure' | 'p11-infested' | 'p11-reactor' | 'p11-control' | 'p11-clinical-security' | 'p11-cargo' | 'p11-service' | 'p11-maintenance';
 
 const base = import.meta.env.BASE_URL + 'assets/e9-ship-kit/';
 const URLs: Record<OriginalKitPack, string> = {
   'p11-room41-crew-checkpoint': import.meta.env.BASE_URL + 'assets/rooms41/crew-checkpoint.glb',
   'p11-room41-breached-loading-bay': import.meta.env.BASE_URL + 'assets/rooms41/breached-loading-bay.glb',
-  'p11-room41-overload-floor': import.meta.env.BASE_URL + 'assets/rooms41/overload-floor.glb',
   'p11-room41-transmission-chamber': import.meta.env.BASE_URL + 'assets/rooms41/transmission-chamber.glb',
   // GROW13 Brood growth kit (tools/assets/k11-creatures/growth).
-  'p11-brood': import.meta.env.BASE_URL + 'assets/brood-growth/brood-growth.glb',
   'p11-infested': import.meta.env.BASE_URL + 'assets/p11/infested/infested.glb',
   'p11-reactor': import.meta.env.BASE_URL + 'assets/p11/reactor/reactor.glb',
   'p11-control': import.meta.env.BASE_URL + 'assets/p11/control/control.glb',
@@ -65,14 +62,14 @@ async function decodeCompressedRoomKit(spec: RoomModelSpec, renderer: T.WebGLRen
 
 function originalPackCache(pack: OriginalKitPack, renderer?:T.WebGLRenderer) {
   const paletteKit = /^p11-room41-/.test(pack);
-  const formats = (pack === 'p11-brood' || paletteKit) && renderer ? compressedFormats.filter(name => renderer.extensions.has(name)).join(',') : '';
+  const formats = paletteKit && renderer ? compressedFormats.filter(name => renderer.extensions.has(name)).join(',') : '';
   const compressed = Boolean(formats);
-  const url = compressed && !paletteKit ? import.meta.env.BASE_URL + 'assets/brood-growth/brood-growth-ktx.glb' : URLs[pack];
+  const url = URLs[pack];
   if (!url) throw Error('Unknown original ship kit pack: ' + pack);
   if(pack.startsWith('p11-')) {
     const cacheKey = url + '/' + formats;
     let cache=p11Packs.get(cacheKey);
-    if(!cache){cache=new RoomModelCache([{url,maxBytes:pack==='p11-brood'?4_000_000:2_000_000,label:'Original '+pack+' set pieces'}], compressed ? (spec, phase) => decodeCompressedRoomKit(spec, renderer!, phase) : undefined);p11Packs.set(cacheKey,cache);}
+    if(!cache){cache=new RoomModelCache([{url,maxBytes:2_000_000,label:'Original '+pack+' set pieces'}], compressed ? (spec, phase) => decodeCompressedRoomKit(spec, renderer!, phase) : undefined);p11Packs.set(cacheKey,cache);}
     return {cache,url};
   }
   return {cache:pack==='structure'?structurePack:functionPacks,url};
@@ -82,7 +79,6 @@ function originalPackCache(pack: OriginalKitPack, renderer?:T.WebGLRenderer) {
 export async function acquireOriginalShipKit(pack:OriginalKitPack, signal?:AbortSignal, renderer?:T.WebGLRenderer, record?:ModelPhase):Promise<T.Group> {
   const {cache,url}=originalPackCache(pack,renderer);
   const root=await cache.acquire(url,signal,record);
-  if(pack==='p11-brood')extractStaticLODs(root);
   return root;
 }
 
@@ -209,7 +205,7 @@ export function buildOriginalShipKit(
   let totalTriangles = 0;
   const ranges:QualityRange[]=[];
   try {
-    const heroBounds=instances.filter(i=>i.pack.startsWith('p11-') && i.pack!=='p11-service' && i.pack!=='p11-brood').map(i=>{
+    const heroBounds=instances.filter(i=>i.pack.startsWith('p11-') && i.pack!=='p11-service').map(i=>{
       const asset=sources.get(i.pack)?.getObjectByName(i.asset);
       return asset ? new T.Box3().setFromObject(asset).applyMatrix4(i.matrix) : null;
     }).filter((b):b is T.Box3=>b!==null);
@@ -231,7 +227,6 @@ export function buildOriginalShipKit(
       if (!source || !asset) throw Error(`Original ${instance.pack} ship kit asset missing: ${instance.asset}`);
       if (!instance.matrix.elements.every(Number.isFinite) || Math.abs(instance.matrix.determinant()) < 1e-12)
         throw Error('Invalid original ship kit instance transform: ' + instance.asset);
-      const floorCreep = instance.pack === 'p11-brood' && /^brood-creep-[abc]$/.test(instance.asset);
       if(template&&(instance.purpose.startsWith('DRESS13 /')||instance.pack==='p11-service')){
         const footprint=new T.Box3().setFromObject(asset).applyMatrix4(instance.matrix);
         if(!placeLooseInstance(template,instance,footprint))continue;
@@ -263,24 +258,7 @@ export function buildOriginalShipKit(
           for (const name of Object.keys(geometry.attributes)) if (name !== 'position' && name !== 'normal' && !(name === 'uv' && (sourceMaterial.normalMap || atlasKit))) geometry.deleteAttribute(name);
           geometry.setAttribute('color', new T.BufferAttribute(rgb, 4));
           geometry.applyMatrix4(combined);
-          if (floorCreep && template) {
-            // Only owned output triangles are trimmed. Source buffers and native
-            // floor/collision geometry remain untouched; no query mesh is created.
-            const p = geometry.getAttribute('position'), kept: number[] = [];
-            for (let i = 0; i < p.count; i += 3) {
-              const a = {x:p.getX(i)*32,y:p.getZ(i)*32}, b = {x:p.getX(i+1)*32,y:p.getZ(i+1)*32}, c = {x:p.getX(i+2)*32,y:p.getZ(i+2)*32};
-              const center = {x:(a.x+b.x+c.x)/3,y:(a.y+b.y+c.y)/3};
-              if (clearPolygonTopology(template,a,b) && clearPolygonTopology(template,b,c) && clearPolygonTopology(template,c,a) && clearPolygonTopology(template,center,center)) kept.push(i,i+1,i+2);
-            }
-            if (!kept.length) {geometry.dispose();ownedGeometry.delete(geometry);return;}
-            for (const [name, attribute] of Object.entries(geometry.attributes) as [string, T.BufferAttribute | T.InterleavedBufferAttribute][]) {
-              const values = new Float32Array(kept.length * attribute.itemSize);
-              for (let i = 0; i < kept.length; i++) for (let c = 0; c < attribute.itemSize; c++) values[i*attribute.itemSize+c] = c === 0 ? attribute.getX(kept[i]) : c === 1 ? attribute.getY(kept[i]) : c === 2 ? attribute.getZ(kept[i]) : attribute.getW(kept[i]);
-              geometry.setAttribute(name,new T.BufferAttribute(values,attribute.itemSize));
-            }
-          }
-          // PERF13: only baked non-floor geometry receives alternate indices; topology trimming stays exact.
-          if(!floorCreep)tagStaticLOD(original,geometry);
+          tagStaticLOD(original,geometry);
           geometry.computeBoundingBox(); bounds.union(geometry.boundingBox!);
           const count = geometry.getAttribute('position').count / 3;
           totalTriangles += count; instanceTriangles += count;
@@ -336,7 +314,6 @@ export function buildOriginalShipKit(
       // The instance matrix replaces the named asset group's placement. Child
       // transforms remain relative to that native bottom-centred group.
       visit(asset, new T.Matrix4());
-      if (floorCreep && template && bounds.isEmpty()) continue;
       if (meshCount === 0 || bounds.isEmpty()) throw Error('Original ship kit asset has no geometry: ' + instance.asset);
       placements.push({pack: instance.pack, asset: instance.asset, purpose: instance.purpose,
         matrix: instance.matrix.toArray(), bounds: [bounds.min.toArray(), bounds.max.toArray()], triangles: instanceTriangles});

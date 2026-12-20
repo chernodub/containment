@@ -94,6 +94,8 @@ const GUNNERY_GRAZE=6;
 /** Seconds of play between two repeat notices of one card; a card's first payment of a room is never held back. */
 const CARD_NOTICE_GAP=4;
 
+const SIEGE_DURATION_MS=12000;
+
 export class DepthGame {
  private presentation=new PresentationBudget(e=>this.emit(e));
  abilities:AbilitySystem;private runStats=new RunStats();private aimPoint:{x:number;y:number}|null=null;private runSequence=1729;private feedbackBatch=false;private feedback=new Map<string,GameEffect>();
@@ -742,7 +744,7 @@ export class DepthGame {
   this.writeContract({progress:0,earned:contract.earned+Number(earned),lastPayout:earned},tokens);
  }
  private rememberExpedition(){try{this.storage?.setItem(CONTRACT_PROFILE_KEY,'1');}catch{}}
- private siegeBeat=-1;private siegeRemainingMs=12000;private siegePoint={x:0,y:0};
+ private siegeBeat=-1;private siegeRemainingMs=SIEGE_DURATION_MS;private siegePoint={x:0,y:0};
  private prepareSiegePoint(){this.navigation.prepare(this.geometry.playerSpawn,1);const exit=this.geometry.exitPoint;for(let ring=0;ring<=320;ring+=16){for(let i=0;i<(ring?24:1);i++){const angle=i*Math.PI/12,p={x:exit.x+Math.cos(angle)*ring,y:exit.y+Math.sin(angle)*ring};if(canOccupyExpedition(this.geometry,p,this.player.radius)&&this.navigation.reachable(p)){this.siegePoint=p;return;}}}this.siegePoint={...this.geometry.playerSpawn};}
  private gateHold:{id:string;ms:number;x:number;y:number}|undefined;
  private gateGraceUntil=0;
@@ -757,7 +759,7 @@ export class DepthGame {
  get storyHoldGrace(){
   const hold=this.gateHold;
   const remainingMs=Math.max(0,(this.gateGraceUntil-this.elapsed)*1000);
-  if(this.difficulty==='story'&&hold&&remainingMs>0)return {...hold,remainingMs,durationMs:2500,...(hold.id==='siege'?{radius:220,chargeDurationMs:12000,teaching:this.elapsed<this.holdTeachingGraceUntil}:{})};
+  if(this.difficulty==='story'&&hold&&remainingMs>0)return {...hold,remainingMs,durationMs:2500,...(hold.id==='siege'?{radius:220,chargeDurationMs:SIEGE_DURATION_MS,teaching:this.elapsed<this.holdTeachingGraceUntil}:{})};
  }
  private gateStaged=false;
  private gatePads:{x:number;y:number}[]=[];
@@ -885,13 +887,21 @@ export class DepthGame {
   return this.node.templateId==='overload-floor'&&this.siegeBeat>=0&&this.siegeRemainingMs<=4000&&this.relayBanks.length>0
    &&this.director.snapshot.grammar==='siege';
  }
+ /** Presentation may still need the earned hold while combat is paused or over. */
+ get encounterProgress():number|undefined{
+  if(this.status==='menu'||this.survival)return undefined;
+  const {beat,beatCount,grammar}=this.director.snapshot;
+  if(beat===undefined||!beatCount)return undefined;
+  const held=grammar==='siege'&&this.siegeBeat===beat?Math.max(0,Math.min(1,1-this.siegeRemainingMs/SIEGE_DURATION_MS)):0;
+  return Math.min(beatCount,beat+held);
+ }
  get siege(){
   const encounter=this.director?.snapshot;
   if(this.status!=='playing'||encounter?.grammar!=='siege'||(encounter.lullRemainingMs??0)>0)return null;
   const crossing=this.crossingRequired;
   const target=crossing?(this.relayBank??this.relayBanks.reduce((best,point)=>
    Math.hypot(point.x-this.player.x,point.y-this.player.y)<Math.hypot(best.x-this.player.x,best.y-this.player.y)?point:best)):this.siegePoint;
-  return {beat:encounter.beat??0,x:target.x,y:target.y,radius:crossing?68:220,durationMs:12000,
+  return {beat:encounter.beat??0,x:target.x,y:target.y,radius:crossing?68:220,durationMs:SIEGE_DURATION_MS,
    selectedBank:crossing&&this.relayBank?(this.relayBank.x===this.relayBanks[0].x&&this.relayBank.y===this.relayBanks[0].y?'near':'far'):undefined,
    nearLaneWindup:this.relayVolley!==undefined,
    nearMeleePressure:crossing&&!this.relayBank&&this.enemies.snapshot.enemies.some(enemy=>{
@@ -902,7 +912,7 @@ export class DepthGame {
     return Math.hypot(enemy.x-intercept.x,enemy.y-intercept.y)<230&&canTraverseExpedition(this.geometry,enemy,intercept,enemy.radius);
    }),
    nearBank:crossing&&!this.relayBank?this.relayBanks[0]:undefined,
-   remainingMs:this.siegeBeat===encounter.beat?this.siegeRemainingMs:12000,crossing,choosing:crossing&&!this.relayBank,farBank:crossing&&!this.relayBank?this.relayBanks[1]:undefined};
+   remainingMs:this.siegeBeat===encounter.beat?this.siegeRemainingMs:SIEGE_DURATION_MS,crossing,choosing:crossing&&!this.relayBank,farBank:crossing&&!this.relayBank?this.relayBanks[1]:undefined};
  }
  private tickFloorObjectives(ms:number){
   if(!this.gateStaged&&this.node.templateId==='safety-interlock-station'&&this.encounter.pincer?.state==='staging'){
@@ -954,14 +964,14 @@ export class DepthGame {
    const firstSwarmHold=this.difficulty==='standard'&&this.node.templateId==='swarm-junction'&&
     siege.beat===0&&orderRoom(this.expedition.run.roomOrder,this.node.depth).second===false;
    this.siegeBeat=siege.beat;
-   this.siegeRemainingMs=firstSwarmHold?8000:12000;
+   this.siegeRemainingMs=firstSwarmHold?8000:SIEGE_DURATION_MS;
    this.relayBank=undefined;this.coverPreview=undefined;
   }
   if(this.node.templateId==='overload-floor'&&!this.coverPreview&&!siege.crossing&&
    Math.hypot(this.player.x-this.siegePoint.x,this.player.y-this.siegePoint.y)<=320)this.previewRelayCover();
   if(this.storyFirstHold&&this.siegeRemainingMs>0){
    if(this.heldSiegeBeat!==siege.beat){this.gatePreviousStrikes.clear();this.gateGraceUntil=0;this.heldSiegeBeat=siege.beat;}
-   this.gateHold={id:'siege',x:siege.x,y:siege.y,ms:12000-this.siegeRemainingMs};
+   this.gateHold={id:'siege',x:siege.x,y:siege.y,ms:SIEGE_DURATION_MS-this.siegeRemainingMs};
    const strikes=this.enemies.snapshot.enemies.filter(enemy=>(enemy.type==='brute'||enemy.type==='carrier')&&
     (enemy.meleePhase==='windup'||enemy.meleePhase==='strike')&&
     meleeStrikeContains(enemy.meleeShape,enemy.meleeOriginX,enemy.meleeOriginY,enemy.meleeAngle,siege.x,siege.y,siege.radius));
@@ -1087,7 +1097,7 @@ export class DepthGame {
  this.counterattackKills=0;
  this.fodderKills=0;
  this.siphonArmor=0;
- this.blockedCombatRemovals=0;this.guardianReserve=undefined;this.guardianGroundUntil=0;this.guardianIngressClosure=undefined;this.escortInterceptUntil=0;this.spitterCrossing=undefined;this.consoleRelease=0;this.recoveryGrilleState=undefined;this.consoleExchange=undefined;this.broodStarted.clear();this.protectedStatuses.clear();this.protectedDamage.clear();this.exchangeHistory.clear();this.finalExchange=undefined;this.featuredVolleyUsed=false;this.earlyPressureAt=undefined;this.earlyPressureFollow=undefined;this.earlyHatchReversed=undefined;this.residentialLane=undefined;this.broodSupply=undefined;this.broodChoiceUsed=false;this.broodMarksShownAt=undefined;this.coverPreview=undefined;this.rackShutter=undefined;this.shaftApproach=undefined;this.shaftIngress=undefined;this.relayHeavyRecovered=this.relayHeavyRecovering=false;this.plateRifleHits=0;this.relayCrossfire=false;this.relayVolleyId=undefined;this.hiddenEnemiesMs=0;this.roomStartCredits=this.combat.snapshot.credits;this.usedContractMedkit=false;this.dodgeDrill=null;this.rigDrill=null;this.departures.clear();this.coverLesson=undefined;this.lastAbilityReady={};this.abilitySampleAt=-Infinity;this.deathReadySlot=undefined;this.platedLessonTarget=undefined;this.promptedWeapons=0;this.weaponLesson=undefined;this.stagedCover.clear();this.breakAnnounced=false;this.lastPriorityPoint=undefined;this.broodPodsDestroyed=0;this.broodCollapse=undefined;this.siegeBeat=-1;this.siegeRemainingMs=12000;this.relayBank=undefined;this.roomDamageLedger.clear();this.presentation.flush();this.presentation.reset();this.abilityPulseDamage=0;this.storySkipped=false;this.aimPoint=null;this.debtMs=0;this.debtSpent=false;this.mutations.reset();this.support.reset();this.stations.reset();this.markStrikes=[];this.abilities.resetRoom();this.combat.setOverclock(false);this.node=this.findNode();this.runStats.enterRoom(this.expedition.run.currentNodeId,preserveCredit);this.geometry=this.survival?.world.geometry??createExpeditionGeometry(this.node);
+ this.blockedCombatRemovals=0;this.guardianReserve=undefined;this.guardianGroundUntil=0;this.guardianIngressClosure=undefined;this.escortInterceptUntil=0;this.spitterCrossing=undefined;this.consoleRelease=0;this.recoveryGrilleState=undefined;this.consoleExchange=undefined;this.broodStarted.clear();this.protectedStatuses.clear();this.protectedDamage.clear();this.exchangeHistory.clear();this.finalExchange=undefined;this.featuredVolleyUsed=false;this.earlyPressureAt=undefined;this.earlyPressureFollow=undefined;this.earlyHatchReversed=undefined;this.residentialLane=undefined;this.broodSupply=undefined;this.broodChoiceUsed=false;this.broodMarksShownAt=undefined;this.coverPreview=undefined;this.rackShutter=undefined;this.shaftApproach=undefined;this.shaftIngress=undefined;this.relayHeavyRecovered=this.relayHeavyRecovering=false;this.plateRifleHits=0;this.relayCrossfire=false;this.relayVolleyId=undefined;this.hiddenEnemiesMs=0;this.roomStartCredits=this.combat.snapshot.credits;this.usedContractMedkit=false;this.dodgeDrill=null;this.rigDrill=null;this.departures.clear();this.coverLesson=undefined;this.lastAbilityReady={};this.abilitySampleAt=-Infinity;this.deathReadySlot=undefined;this.platedLessonTarget=undefined;this.promptedWeapons=0;this.weaponLesson=undefined;this.stagedCover.clear();this.breakAnnounced=false;this.lastPriorityPoint=undefined;this.broodPodsDestroyed=0;this.broodCollapse=undefined;this.siegeBeat=-1;this.siegeRemainingMs=SIEGE_DURATION_MS;this.relayBank=undefined;this.roomDamageLedger.clear();this.presentation.flush();this.presentation.reset();this.abilityPulseDamage=0;this.storySkipped=false;this.aimPoint=null;this.debtMs=0;this.debtSpent=false;this.mutations.reset();this.support.reset();this.stations.reset();this.markStrikes=[];this.abilities.resetRoom();this.combat.setOverclock(false);this.node=this.findNode();this.runStats.enterRoom(this.expedition.run.currentNodeId,preserveCredit);this.geometry=this.survival?.world.geometry??createExpeditionGeometry(this.node);
  this.navigation=new FacilityNavigation(this.geometry);
  if(!this.survival)this.prepareSiegePoint();
  else this.navigation.prepare(this.geometry.playerSpawn,1);

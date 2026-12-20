@@ -32,6 +32,8 @@ export type MapFrame=Readonly<{
  time:number;dt:number;exitOpen:boolean;reducedMotion:boolean;
  /** The run has completed this node. A temporary opening during combat does not count. */
  cleared:boolean;
+ /** Zero-based beat plus earned siege fraction. Reaching the beat count does not imply clear. */
+ encounterProgress?:number;
  /** Settle the exit immediately on entry, at sector clear or with reduced motion. */
  snapExit:boolean;
  /** Where creatures are about to climb in, in game units. */
@@ -52,6 +54,10 @@ export type MapScene=Readonly<{
  root:T.Group;
  light:MapLight;
  lamps:readonly MapLamp[];
+ /** Request beat progress on live frames. */
+ encounterProgress?:boolean;
+ /** Distortion source in world metres, independent of lamp placement. */
+ heatOrigin?:Readonly<{x:number;z:number}>;
  sealedGates?:MapSealedGates;
  /** Use the shallow rising shutter where a full grille would mask the fight. */
  lowRecoveryGuard?:boolean;

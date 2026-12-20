@@ -10,14 +10,10 @@ export function paintLaneContacts(c:CanvasRenderingContext2D,room:RoomTemplate,r
     const w=(hi[0]-lo[0])*32,d=(hi[2]-lo[2])*32,height=(hi[1]-lo[1])*32;
     if(lo[1]>.9||hi[1]<.10||w*d<145||Math.max(w,d)<21)return;
     const x=(hi[0]+lo[0])*16,z=(hi[2]+lo[2])*16;
-    // The interior directional key is above the northwest quarter. The
-    // reactor key is local, so its shadows fan out from the core.
-    const reactor=room.id==='overload-floor';
-    const dx=reactor?x-(room.id==='overload-floor'?700:449):4,dz=reactor?z-(room.id==='overload-floor'?508:572):3;
-    const reach=Math.min(42,height*(reactor?.43:.20)),len=Math.hypot(dx,dz)||1;
+    const reach=Math.min(42,height*.20);
     c.save();c.translate(x,z);
     c.fillStyle='rgba(7,12,16,.28)';c.beginPath();
-    c.ellipse(dx*reach/len,dz*reach/len,w*.49+3,d*.49+3,0,0,Math.PI*2);c.fill();
+    c.ellipse(reach*.8,reach*.6,w*.49+3,d*.49+3,0,0,Math.PI*2);c.fill();
     c.scale(w*.52+8,d*.52+8);
     const contact=c.createRadialGradient(0,0,.36,0,0,1);
     contact.addColorStop(0,'rgba(5,9,13,.63)');contact.addColorStop(.76,'rgba(6,10,15,.36)');

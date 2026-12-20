@@ -13,8 +13,6 @@ type Scheme = {
   runs:string[]; dial?:[number,number,number];
 };
 const plans:Partial<Record<StoryTemplateId,Scheme>>={
-  'overload-floor':{legend:'CORE',at:[382,457],ink:'#f9a04f',lamp:'#ff842e',
-    runs:['M108 568H327L543 784H850L1048 586V409L899 260H390L299 351V540L327 568','M1048 568H1191'],dial:[700,510,266]},
 };
 
 type Pen=CanvasRenderingContext2D;
@@ -223,14 +221,6 @@ export function paintDeckIdentity(c:Pen,t:RoomTemplate){
   }
   castLight(c,t.spawn.x-50,t.spawn.y,148,91,lamp,.37);
   castLight(c,t.exit.x+24,t.exit.y,135,90,lamp,.32);
-  if(dial&&t.id==='overload-floor'){
-    const [x,y]=dial;
-    const radius=173;
-    for(let i=0;i<8;i++){
-      const a=i*Math.PI/4;
-      castLight(c,x+Math.cos(a)*radius,y+Math.sin(a)*radius,109,66,lamp,.34,a);
-    }
-  }
   station(c,scheme,ROOM_STORY_ROUTE.findIndex(room=>room.templateId===t.id));
   c.restore();
 }

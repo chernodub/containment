@@ -7,7 +7,6 @@ import {IncidentPieces} from './Inc13StoryIncidents';
 import {environmentClock} from '../lighting/HotFixtureSurface';
 
 export const incidentPracticalColors:Record<string,number>={
- 'overload-floor':0xb6d5e1,
 };
 type Strip=readonly [number,number,number,number,number,number];
 // x, z, elevation, length, width and yaw on the existing machine. Incident

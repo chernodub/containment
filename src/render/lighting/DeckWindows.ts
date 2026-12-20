@@ -8,7 +8,6 @@ function bank(x:number, z:number, angle:number, panes:number, pitch:number, glaz
   return {x, z, angle, panes, pitch, glazing, light, spill};
 }
 const windows: Partial<Record<StoryTemplateId, ReturnType<typeof bank>>> = {
-  'overload-floor':           bank(563, 414, -1.02, 4,  61, 'fan',      0xff6419, 0xff6d22),
 };
 
 export function deckWindow(id: string): ReturnType<typeof bank> | undefined {

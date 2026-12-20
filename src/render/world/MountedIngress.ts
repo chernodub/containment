@@ -4,7 +4,6 @@ import type {ShipPlan} from '../../game/roguelike/shipArchitecturePlan';
 import {SHIP_ARCHITECTURE_PLANS} from '../../game/roguelike/shipArchitectureLayouts';
 
 const U=32;
-export const ACT4_MOUNTED_INGRESS=new Set(['overload-floor']);
 type Frame=Readonly<{center:Point;tangent:Point;normal:Point;face:readonly [Point,Point];width:number}>;
 export type IngressPart={name:string;material:string;start:number;end:number;center:number[];size:number[];angle:number};
 export type MountedIngress=Frame & {index:number;name:string;kind:'vent'|'door'|'tear';at:Point;parts:IngressPart[]};
@@ -53,10 +52,8 @@ function mount(t:RoomTemplate,at:Point,breach:Point,desired:number):Frame|undefi
  }
  return candidates.sort((a,b)=>a.score-b.score)[0]?.frame;
 }
-/** Adds only to the caller's populated steel/graphite/signal batches. Act4
- * already owns its five room fittings. Legacy rooms remain byte-for-byte. */
 export function addMountedIngress(id:string,t:RoomTemplate,w:Writer,m:Materials,plan?:ShipPlan):MountedIngress[]{
- if(ACT4_MOUNTED_INGRESS.has(id)||!Object.hasOwn(SHIP_ARCHITECTURE_PLANS,id))return [];
+ if(!Object.hasOwn(SHIP_ARCHITECTURE_PLANS,id))return [];
  plan??=SHIP_ARCHITECTURE_PLANS[id as keyof typeof SHIP_ARCHITECTURE_PLANS];if(!plan)return [];
  const fittings:MountedIngress[]=[];
  for(const [index,feature]of plan.breachFeatures.entries()){

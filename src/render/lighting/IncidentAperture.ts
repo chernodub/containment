@@ -2,7 +2,6 @@
 type Shape='strip'|'broken ring'|'split fan'|'under-glow'|'spill';
 type Aperture=readonly [Shape,number,number];
 export const incidentApertures:Record<string,Aperture>={
- 'overload-floor':['spill',85,41],
 };
 export function incidentTransmission(profile:Aperture,along:number,across:number){
  const [shape,length,width]=profile;

@@ -19,9 +19,6 @@ type KitPractical = Readonly<{
 const cyan = 0x85afa7;
 const amber = 0xb49c75;
 const kitPracticals: Readonly<Partial<Record<string, readonly KitPractical[]>>> = {
-  'overload-floor': [
-    {asset:'reactor-crown',x:738,y:97,z:576,length:16,yaw:Math.PI/3,color:amber,reach:4.4,gain:.37},
-  ],
 };
 
 export function installedKitPracticals(roomId:string, placements:readonly KitPlacement[]):readonly KitPractical[] {

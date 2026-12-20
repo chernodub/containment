@@ -6,10 +6,6 @@ import type {InteriorDeckPaint} from './InteriorDeckPaint';
 
 /** Direction for retained machinery; this module does not activate any room. */
 export const ACT2_INTERIOR_PROFILES: Record<string, InteriorProfile> = {
-  'overload-floor': {
-    kind: 'overload', deck: 0x23384c, zone: 0x3b5367, trim: 0xd1bea0, key: 0xf1d29e,
-    landmark: 'Hot reactor core with reaction feed and exhaust galleries',
-  },
 };
 
 /** Quiet, flush, room-specific engineering diagrams. The receiving deck

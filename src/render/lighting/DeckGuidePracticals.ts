@@ -1,4 +1,3 @@
-import type {DoorPracticalMount} from './DoorPracticalMounts';
 import type {Point, RoomTemplate} from '../../game/roguelike/types';
 import {canOccupyExpedition,createRoomTemplateGeometry} from '../../game/world/expeditionGeometry';
 
@@ -13,7 +12,7 @@ const hullPoints=(room:RoomTemplate):readonly Point[]=>room.boundary??[
   {x:0,y:0},{x:room.width,y:0},{x:room.width,y:room.height},{x:0,y:room.height},
 ];
 
-export function deckGuidePracticals(room:RoomTemplate, alreadyLit:readonly Mark[], doors:readonly DoorPracticalMount[]): readonly (Candidate & {reach:number})[]{
+export function deckGuidePracticals(room:RoomTemplate, alreadyLit:readonly Mark[]): readonly (Candidate & {reach:number})[]{
   const geometry=createRoomTemplateGeometry(room,room.id);
   const fits=(x:number,z:number,radius=12)=>canOccupyExpedition(geometry,{x,y:z},radius);
   const candidates:Candidate[]=[];
@@ -42,16 +41,6 @@ export function deckGuidePracticals(room:RoomTemplate, alreadyLit:readonly Mark[
   }
 
   const selected:(Candidate & {reach:number})[]=[];
-  for(const door of doors){
-    for(const side of [-1,1]){
-      const z=(door.z+side*(door.width*.5+.42))*32;
-      const x=(door.x+door.inward*2.5)*32;
-      if(fits(x-14,z,8)&&fits(x+14,z,8)){
-        selected.push({x,z,yaw:0,wall:false,reach:3.5});
-      }
-    }
-  }
-
   let uncovered:Mark[]=[];
   for(let z=deckStep/2;z<room.height;z+=deckStep)for(let x=deckStep/2;x<room.width;x+=deckStep){
     const point={x,z};
