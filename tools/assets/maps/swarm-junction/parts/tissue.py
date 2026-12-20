@@ -7,7 +7,7 @@ from kit import surface
 from kit.shapes import loft, rect
 
 
-def tendon(k, nodes, finish='rind', flat=1, group='static', sides=12):
+def tendon(k, nodes, finish='rind', flat=1, group='static', sides=12, depth=1):
     """Sweep a fluted section along the line of tension. Each station sets its own girth."""
     path = np.array(nodes, float)
     along = np.gradient(path[:, :3], axis=0)
@@ -22,7 +22,9 @@ def tendon(k, nodes, finish='rind', flat=1, group='static', sides=12):
         for i in range(sides):
             a = tau*i/sides
             r = radius * (1 + .072*cos(3*a) - .035*sin(5*a))
-            ring.append((x,y,z) + r*(cos(a)*normal + flat*sin(a)*cross))
+            v = r*(cos(a)*normal + flat*sin(a)*cross)
+            v[2] *= depth
+            ring.append((x,y,z) + v)
         sections.append(ring)
     p = k.add(loft(sections, smooth=2, chamfer=.008 if sides >= 12 else 0), finish=finish, group=group)
     if finish != 'sap':
@@ -71,39 +73,102 @@ def carriage(k):
         tendon(k, path, 'sap', group='throat', sides=8)
 
 
-def anchor(k, x, y, w, d, group):
-    # The upper lip is a shallow flange. Keep the high load-bearing spine
-    # behind it so a crawler pressed against the north face stays in view.
-    with k.placed(at=(x/32,-y/32,0)):
-        k.plate(rect(w,d,.14),.211,at=(0,0,-.1),finish='dark')
-        k.plate(rect(w-.08,d-.08,.16),.103,at=(0,0,.057),finish='iron')
-        k.plate(rect(w-.26,d-.26,.18),.081,at=(0,0,.068),finish='heart')
-        # Inverted box-section, its bright folded edge around a solid cheek.
-        with k.placed(at=(0,-.394,.11)):
-            h = d-.807
-            k.plate(rect(w-.03,h,.17),.243,finish='heart',edge=.065)
-            k.plate(rect(w-.08,h-.06,.24),.108,at=(0,0,.202),finish='bone',edge=.038)
-            k.plate(rect(w-.24,h-.21,.22),.126,at=(0,0,.227),finish='heart',edge=.045)
-            a,b = w*.5-.19, h*.5-.15
-            # Branch around a single long seam, like the fork in the roof.
-            # The solid folded lip is still visible between the root ends.
-            for u,side in ((-.78,1),(-.49,-1),(-.27,1),(.12,-1),(.48,1),(.68,-1)):
-                r = min(.27,b*.33)
-                tendon(k,[(a*u-.24,side*(b+.07),.054,.097),
-                          (a*u-.21,side*(b+.065),.226,r*.77),
-                          (a*u,side*.73*b,.318,r),
-                          (a*u+.27,side*.42*b,.326,r*.78),
-                          (a*u+.51,.05*b,.28,.117)],'rind' if side>0 else 'skin',.79,sides=10)
-            tendon(k,[(-a,-.54*b,.20,.12),(-.74*a,-.46*b,.285,.23),
-                      (-.28*a,.22*b,.31,.246),(.37*a,.28*b,.326,.219),
-                      (.77*a,.37*b,.28,.197),(a,.7*b,.22,.14)],'skin',.93)
-            tendon(k,[(-a,-.44*b,.226,.065),(-.72*a,-.44*b,.403,.094),
-                      (-.3*a,.16*b,.45,.106),(.16*a,.25*b,.439,.118),
-                      (.58*a,.34*b,.409,.101),(.84*a,.5*b,.31,.067)],'bone',.65)
-            tendon(k,[(-.86*a,-.62*b,.375,.025),(-.51*a,-.275*b,.486,.047),
-                      (-.24*a,.014*b,.517,.049),(.14*a,.11*b,.518,.055),
-                      (.51*a,.23*b,.49,.033),(.73*a,.45*b,.373,.018)],
-                   'sap',group=group,sides=8)
+def tensioner(k):
+    # The buried end of a haulage jack. Its two fixed clevises, bolts and
+    # chromed rods are still in line, even as the sliding head tears away.
+    with k.placed(at=(410/32,-694/32,0)):
+        k.plate(rect(4.875,2.375,.138),.16,at=(0,0,-.093),finish='dark')
+        k.plate(rect(4.78,2.26,.11),.095,at=(0,0,.026),finish='hull')
+        for x in (-1.94,.37,1.98):
+            k.plate(rect(.36,2.29,.058),.107,at=(x,0,.044),finish='iron')
+            for y in (-.99,.99):
+                k.drum(.115,.062,n=6,at=(x,y,.129),finish='dark')
+        k.plate(rect(.64,1.49,.082),.341,at=(-1.984,-.38,.096),finish='deep')
+        k.plate(rect(.46,1.22,.052),.201,at=(-2.094,-.38,.31),finish='sea')
+        for y in (.023,-.823):
+            k.plate(rect(.875,.443,.082),.402,at=(-1.704,y,.072),finish='iron')
+            k.plate(rect(.714,.421,.079),.173,at=(-1.666,y,.424),finish='steel')
+            k.drum(.14,.08,at=(-1.79,y,.587),finish='dark')
+            k.drum(.092,.083,at=(-1.79,y,.627),finish='brass',n=6)
+            for x,length,r,f in ((-1.42,.354,.199,'dark'),(-1.11,1.57,.108,'alloy'),
+                                 (-.59,.231,.167,'brass'),(-.398,1.77,.22,'deep')):
+                k.drum(r,length,at=(x+length/2,y,.341),turn=(0,90,0),finish=f,n=12)
+        k.plate(rect(.64,1.49,.17),.399,at=(.89,-.39,.068),finish='oxide')
+        tendon(k,[(2.03,-.74,-.08,.256),(1.72,-.55,.19,.676),
+                  (1.34,-.39,.301,.763),(.66,-.42,.318,.633),
+                  (.09,-.33,.333,.462),(-.49,-.41,.2,.227),
+                  (-1.52,-.404,.141,.081)],'heart',depth=.43)
+        tendon(k,[(2.19,-.66,.033,.116),(1.7,-.83,.263,.335),
+                  (.96,-.68,.388,.396),(.26,-.46,.431,.265),
+                  (-.11,-.36,.414,.173),(-.89,-.42,.18,.048)],'skin',depth=.58)
+        tendon(k,[(2.25,.25,.012,.09),(1.81,.065,.185,.234),
+                  (1.26,.073,.359,.297),(.762,-.06,.382,.347),
+                  (.43,-.33,.395,.246),(.31,-.85,.354,.21),
+                  (.14,-1.029,.071,.091)],'rind',depth=.68)
+        tendon(k,[(-.74,-.406,.156,.036),(-.127,-.285,.451,.052),
+                  (.278,-.38,.543,.089),(.86,-.614,.578,.085),
+                  (1.453,-.79,.511,.13),(1.99,-.75,.228,.045)],'bone',depth=.72)
+        tendon(k,[(.06,-.401,.478,.02),(.34,-.489,.591,.031),
+                  (.85,-.68,.62,.053),(1.47,-.84,.584,.049),
+                  (1.74,-.82,.423,.022)],'sap',group='return-vein',sides=8)
+
+
+def rent(k):
+    # A split structural plate is being levered up from *below*. Its
+    # continuous toe is thin enough to see the attack on the far edge.
+    with k.placed(at=(908/32,-400/32,0)):
+        k.plate(rect(3.5,3.5,.086),.186,at=(0,0,-.121),finish='dark')
+        k.plate([(-1.734,-1.69),(-1.727,1.72),(1.693,1.72),(1.695,.701),
+                 (.533,.556),(-.28,-.48),(-.669,-1.713)],.115,
+                at=(0,0,.029),finish='slate')
+        # The fractured ribs are visible between the two claws, but never
+        # project over the deck edge. Their bites face the open drop.
+        k.plate([(-1.72,-1.64),(-1.72,.92),(.137,.92),(.39,.73),(.142,.33),
+                 (.38,-.049),(.067,-.346),(.24,-.685),(-.34,-.974),(-.54,-1.64)],
+                .229,at=(0,0,.108),finish='hull',edge=.033)
+        k.plate([(-1.694,-1.58),(-1.69,.874),(-.064,.874),(.131,.701),(-.144,.53),
+                 (.07,.01),(-.343,-.12),(-.338,-.64),(-.614,-.981),(-.67,-1.494)],
+                .16,at=(0,0,.293),finish='jacket',edge=.047)
+        for y,w in ((.59,1.21),(-1.21,.744)):
+            k.plate(rect(w,.142,.014),.125,at=(-1.67+w/2,y,.382),finish='iron')
+        # Rounded shoulders span the damaged deck. The downward extensions
+        # hug the wall inside the pit and use the non-colliding liner group.
+        tendon(k,[(-1.54,.168,.143,.119),(-1.18,-.286,.302,.356),
+                  (-.42,-.732,.313,.577),(.283,-.966,.292,.72),
+                  (.97,-.41,.266,.772),(1.339,.17,.247,.502),
+                  (1.47,.656,.049,.248)],'heart',depth=.464)
+        tendon(k,[(1.663,-.54,-.093,.24),(1.44,-.46,.218,.44),
+                  (.936,-.135,.338,.524),(.299,.289,.394,.43),
+                  (-.392,.38,.413,.303),(-1.132,.144,.433,.209),
+                  (-1.458,-.182,.379,.078)],'skin',depth=.528)
+        tendon(k,[(.806,-1.659,-.084,.294),(.767,-1.347,.243,.449),
+                  (.414,-1.05,.364,.416),(-.194,-.776,.37,.449),
+                  (-.774,-.82,.412,.322),(-1.075,-1.029,.461,.145),
+                  (-1.43,-1.397,.419,.068)],'rind',depth=.629)
+        # One smaller finger hooks around the remaining steel corner.
+        tendon(k,[(.894,-1.3,.16,.28),(.018,-1.351,.252,.323),
+                  (-.423,-1.443,.331,.27),(-.804,-1.411,.437,.14),
+                  (-1.195,-1.063,.45,.083)],'skin',depth=.598)
+        tendon(k,[(1.22,-.26,.413,.169),(.793,-.084,.538,.13),
+                  (.339,.431,.548,.157),(-.35,.521,.501,.124),
+                  (-.708,.362,.456,.067)],'bone',depth=.739)
+        for path,finish in (
+            ([(.487,-1.63,-3.84,.182),(.92,-1.695,-2.61,.378),
+              (1.047,-1.697,-1.33,.482),(.802,-1.689,-.493,.481),
+              (.726,-1.572,.089,.415),(.652,-1.351,.291,.312)],'skin'),
+            ([(1.646,-.982,-3.74,.216),(1.66,-.462,-2.31,.453),
+              (1.682,-.39,-1.12,.497),(1.693,-.49,-.256,.476),
+              (1.491,-.411,.192,.368),(1.24,-.312,.319,.25)],'rind'),
+        ):
+            tendon(k,path,finish,group='lining')
+        # The hottest seam curves around the broken edge, visible well
+        # below deck level, then narrows into the dark of the shaft.
+        tendon(k,[(-1.146,-.94,.48,.026),(-.709,-.88,.586,.054),
+                  (-.23,-.83,.656,.078),(.382,-1.107,.606,.088),
+                  (.699,-1.406,.542,.076),(.856,-1.823,.334,.084),
+                  (.882,-2.025,-.103,.091),(.863,-2.159,-.614,.082),
+                  (1.018,-2.147,-1.34,.062),(.983,-2.054,-2.38,.028)],
+               'sap',group='outer-vein',sides=9)
 
 
 def fan(k, length, height, count, group):
@@ -134,8 +199,8 @@ def build(k):
         tendon(k,[(6.7,.1,1.56,.18),(7.12,1.58,1.51,.41),
                   (6.62,2.68,1.93,.36),(6.08,3.7,1.77,.27),
                   (5.79,4.97,.28,.17)],'rind')
-    anchor(k,410,694,156/32,76/32,'return-vein')
-    anchor(k,908,400,112/32,112/32,'outer-vein')
+    tensioner(k)
+    rent(k)
     # The chambers narrow towards the tram, leaving the hatches and
     # central lane unoccupied. The far side of the hold is left bare.
     for x,y,turn,span,h,n,group in (

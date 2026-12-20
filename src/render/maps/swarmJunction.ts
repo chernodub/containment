@@ -20,6 +20,8 @@ export const swarmJunction:MapBuilder=plan=>{
    const veins:T.MeshBasicMaterial[]=[];
    model.getObjectByName(name)?.traverse(o=>{
     if(o instanceof T.Mesh&&o.material.name==='glow'){
+     // The east seam continues down the pit liner. Only the solid root carries weight.
+     o.userData.ragdollCollision=false;
      o.material=o.material.clone();
      veins.push(o.material);
     }
