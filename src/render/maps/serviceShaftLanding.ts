@@ -11,11 +11,11 @@ const box=(x:number,y:number,z:number,w:number,h:number,d:number):Box=>[x/U,y,z/
 export const serviceShaftLanding:MapBuilder=plan=>{
  const root=greybox(plan,['solid-0']);
  const pale=clay(0xb7c5c9),steel=clay(0x677985),dark=clay(0x344452),rope=clay(0xd0c3a2);
- block(root,steel,[box(236,0,466,104,.72,144)],'west-cover');
+ block(root,steel,[box(236,0,466,104,.16,144),box(236,.12,477,101,.6,120)],'west-cover');
 
  // Open top for the play camera. The car sill is almost flush with the bridge.
- block(root,dark,[box(898,-.12,455,132,.15,146),box(898,0,388,130,2.38,12),
-  box(838,0,450,12,2.4,128),box(958,0,450,12,2.4,128)],'car');
+ block(root,dark,[box(898,-.12,455,131,.15,146),box(898,0,388,130,2.38,12),
+  box(839,0,450,12,2.4,128),box(957,0,450,12,2.4,128)],'car');
  block(root,pale,[box(842,0,506,20,2.48,15),box(954,0,506,20,2.48,15),
   box(898,2.32,518,132,.2,12),box(898,.026,520,128,.045,5)],'track');
  const leaves=[-1,1].map(side=>{
@@ -30,26 +30,31 @@ export const serviceShaftLanding:MapBuilder=plan=>{
   const mesh=new T.Mesh(new T.CylinderGeometry(r,r,length/U,24).rotateX(Math.PI/2),material);
   mesh.position.set(x/U,y,z/U);mesh.castShadow=mesh.receiveShadow=true;root.add(mesh);
  }
- block(root,steel,[box(1006,0,444,84,.32,168),box(1006,.28,371,60,1.35,20),
-  box(1006,.28,509,60,1.35,20),box(898,2.31,439,129,.32,46)],'supports');
- wheel(898,3.14,439,.12,54,dark);
- block(root,steel,[box(898,2.50,417,12,.62,6),box(898,2.50,461,12,.62,6)]);
+ block(root,steel,[box(1006,0,444,84,.32,167),box(1006,.28,371,60,1.35,20),
+  box(998,.28,509,42,1.35,20)],'supports');
+ // The rear uprights belong to the well. Only the hitch below the wheels rides the car.
+ block(root,steel,[box(840,-13,373,11,16.28,12),box(956,-13,373,11,16.28,12),
+  box(898,2.88,373,130,.46,13),box(879,3.17,429,13,.47,111),
+  box(898,3.35,430,45,.33,7),box(898,3.35,480,45,.33,7)],'headframe');
+ block(root,dark,[box(840,-1.7,294,12,.56,156),box(956,-1.7,294,12,.56,156)],'ties');
+ block(root,steel,[box(898,2.22,455,126,.23,13),box(898,2.38,455,11,.17,34)],'hitch');
+ wheel(915.6,3.62,455,.12,60,dark);
  wheel(1006,1.45,444,1.01,112,dark);
  for(const z of [389,499])wheel(1006,1.45,z,1.15,7,pale);
- for(const z of [428,450]){
-  wheel(898,3.14,z,.48,10,steel);
+ for(const z of [444,466]){
+  wheel(915.6,3.62,z,.61,10,pale);
   // Common upper tangent between the two pitch circles.
-  const span=block(root,rope,[box(0,-.07,0,120,.14,4.5)]);
-  span.position.set(960.3/U,3.07,z/U);
-  span.rotation.z=-.325;
-  block(root,rope,[box(880.4,2.45,z,4.5,.72,4.5)]);
-  wheel(898,3.14,z,.55,4,rope);
+  const span=block(root,rope,[box(0,-.07,0,113,.14,4.5)]);
+  span.position.set(973.45/U,3.248,z/U);
+  span.rotation.z=-.506;
+  block(root,rope,[box(898,2.51,z,4.5,1.13,4.5)]);
+  wheel(915.6,3.62,z,.63,4,rope);
+  wheel(1006,1.45,z,1.145,4,rope);
  }
- block(root,dark,[box(1041,.3,492,9,1.32,10),box(1041,1.55,492,14,.11,12)],'saddle');
- block(root,pale,[box(1039,.30,515,18,.43,17)],'detached-housing');
+ block(root,dark,[box(1042,.24,510,8,1.32,10),box(1040,1.53,510,13,.13,12)],'saddle');
+ block(root,pale,[box(1029,.27,517,18,.48,18)],'detached-housing');
 
- block(root,clay(0x53626b),[box(840,-13,374,9,15.4,11),box(956,-13,374,9,15.4,11),
-  box(658,-13,857,8,12.95,10),box(763,-13,857,8,12.95,10)],'guides');
+ block(root,clay(0x53626b),[box(658,-13,857,8,12.95,10),box(763,-13,857,8,12.95,10)],'guides');
  block(root,pale,[box(664,-.29,525,336,.28,6),box(686,-.29,731,572,.28,6)],'bridge-lips');
  const glow=hatchGlow(plan.hatches);
  glow.mesh.userData.ragdollCollision=false;
