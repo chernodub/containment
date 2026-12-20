@@ -44,7 +44,7 @@ for (const [pose, remaining, view] of [['sealed', 2400, portrait], ['sealed-game
   ['opening', 250, portrait], ['open', 1, [3,4.2,3.8]], ['open-game', 1, game], ['open-rear', 1, rear], ['open-top', 1, top]]) {
   add('pod-' + pose, view, {kind: 'pod', hatchRemainingMs: remaining}, {subjectHeight: .8});
 }
-const deck = {room:'coolant-plant', roomLighting:true, origin:[430/32,480/32], subjectHeight:.70};
+const deck = {room:'coolant-plant', roomLighting:true, origin:[995/32,591/32], subjectHeight:.70};
 for (const family of ['stalker','carrier']) {
   add(family+'-room',game,{kind:'enemy',family,aim:1.17,pose:'attack',frame:.45},deck);
 }

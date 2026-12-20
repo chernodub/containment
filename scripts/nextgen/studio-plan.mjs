@@ -236,7 +236,7 @@ const roomStages={
   'transmission-chamber':{at:[665,366],span:6,focus:[.16,-2.62,.08],cameraDirection:[-.12,.84,.53]},
   'diagnostic-gallery':{at:[287,370],span:8.6,focus:[0,1.66,0],cameraDirection:[.04,.83,.76]},
   'safety-interlock-station':{at:[826,654],span:4.7,focus:[0,1.56,0],cameraDirection:[-.18,.92,1]},
-  'coolant-plant':{at:[485,425],span:4.9,focus:[0,.65,-.30],subject:{x:.15,z:.30}},
+  'coolant-plant':{at:[1021,498],span:5.7,focus:[0,1.3,-.24],cameraDirection:[.18,.92,1]},
   'service-shaft-landing':{at:[255,440],span:4.4,focus:[1.85,.50,0],cameraDirection:[.15,.76,.88]},
   'infested-workshop':{at:[585,445],span:4.8,focus:[0,.68,-.60]},
   'swarm-junction':{at:[455,445],span:5.0,focus:[-.35,.68,-.45]},
@@ -262,6 +262,7 @@ const orderThreats={
   'freight-hold':[],
   'diagnostic-gallery':[],
   'safety-interlock-station':[],
+  'coolant-plant':[],
   'infested-workshop':rush,
   'breached-loading-bay':[],
   'swarm-junction':[strike('brute',1.12,.18,2.03,.32),strike('spitter',-1.85,-.45,.92,.58)],
@@ -280,7 +281,7 @@ for(const {id,arena} of L8_CAPTURE_ROOMS){
 const lane={view:'gameplay',span:4.7};
 const roomLane=(room,x,z)=>({...lane,room,origin:[x/32,z/32]});
 // Both first-junction paths descend to the Coolant Plant.
-const coolantDeck={room:"coolant-plant",origin:[430/32,480/32],frameSubject:true,subjectHeight:.66};
+const coolantDeck={room:"coolant-plant",origin:[995/32,591/32],frameSubject:true,subjectHeight:.66};
 add('route-plate-breaker',[
   {kind:'enemy',family:'brute',champion:'warden',pose:'attack',frame:.4,shadow:1.85,aim:2.25,x:.35,z:-.08},
   {kind:'ordnance',weapon:'plasma',from:[-4.2,1.55,1.85],x:-.22,y:1.50,z:.58},
