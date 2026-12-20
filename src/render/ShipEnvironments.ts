@@ -3,7 +3,6 @@ import * as T from 'three';
 import {MIN_COPLANAR_SEPARATION_M} from './world/surfaceDepthLayers';
 import {MAT,box,ball,rod,ring,shell,geometry} from './meshParts';
 import {manualControlBlockout,manualControlArchitecture} from './ManualControlBlockout';
-import {shieldingGateBlockout} from './ShieldingGateBlockout';
 import {cabinetFace,pressureCylinderDetail,serviceCartridge} from './world/EquipmentDetail';
 import {industrialBoxGeometry,industrialCylinderGeometry,industrialCrate,industrialCabinet} from './world/IndustrialFormKit';
 import {addBroodCell,addWallRoots} from './world/OrganicGrowth';
@@ -21,7 +20,6 @@ export const fieldMaterial=new T.MeshStandardMaterial({color:0x84719f,emissive:0
 /** All models are authored in a local cell, then fitted inside the authoritative collision rectangle. */
 export function environmentObstacle(environment:ShipEnvironment,footprint:Footprint,index=0,templateId='',seed=1729):T.Group{
  if(environment==='reactor'&&templateId==='manual-control-chamber')return manualControlBlockout(footprint,index);
- if(environment==='containment'&&templateId==='shielding-gate')return shieldingGateBlockout(footprint,index);
  const root=new T.Group();root.name=`${environment}-obstacle-${index}`;
  const long=Math.max(footprint.width,footprint.height),short=Math.min(footprint.width,footprint.height);
  const columns=environment==='reactor'?1:Math.min(4,Math.max(1,Math.floor(short/2)));

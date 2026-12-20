@@ -28,7 +28,6 @@ const profiles:Record<ShipEnvironment,Profile> = {
   reactor:{pitch:7.4,height:1.38,spine:.27,width:.44,idea:'segmented heat deck / massive thermal buttresses'},
 };
 const narratives:Record<string,string> = {
-  'shielding-gate':'abandoned-shield-calibration-jig',
   'containment-annulus':'unarmed-mechanical-authorization-seals',
   'manual-control-chamber':'last-manual-key-cover-and-disconnected-service-tools',
   'overload-floor':'burnt-terminal-sequence-and-spent-service-cable',
@@ -230,7 +229,6 @@ export function addConstructionLanguage(
       box(m.dark,cx,roof+.04,cz,size*2,.08,size*1.6);
       for(const side of [-1,1])box(m.steel,cx+side*size*.72,roof+.16,cz,size*.12,.24,size*1.35);
       for(let lock=0;lock<3;lock++)box(m.paint,cx-size*.48+lock*size*.48,roof+.13,cz,size*.31,.18,size*.7);
-      if(id==='shielding-gate')box(m.signal,cx,roof+.24,cz-size*.24,size*.12,.02,size*.13);
     }else if(environment==='reactor'){
       box(m.dark,cx,roof+.06,cz,size*2,.12,size*1.6,.12);
       box(m.steel,cx-size*.35,roof+.18,cz,size*.72,.15,size*.84,-.14);

@@ -17,7 +17,6 @@ export const INTERIOR_WALL_FINISHES: Record<string, readonly [
     number,
     number
 ]> = {
-    'shielding-gate': [0xc7c4a8, 0xdfddc3],
     'containment-annulus': [0x493b50, 0xb6a9c6],
     'manual-control-chamber': [0x263f53, 0xa2b6bd],
     'overload-floor': [0xa88d70, 0xd1bea0],

@@ -1,14 +1,8 @@
-import {defineShipRoom,point as p,polygon as poly,rectangles,partition,spaceBox as space,opening as gate,breachFeature as feature,type ShipPlan} from './shipArchitecturePlan';
+import {defineShipRoom,point as p,polygon as poly,rectangles,spaceBox as space,opening as gate,breachFeature as feature,type ShipPlan} from './shipArchitecturePlan';
 
-/** Act4: paired shielding locks, a live-passenger
+/** Act4: a live-passenger
  * annulus, the authorization booth, and the final core floor. Hull machinery
  * encloses service spaces; both directions around sealed mechanisms stay open. */
-const shielding=defineShipRoom({width:1408,height:960,
- boundary:poly([[0,280],[200,280],[200,80],[560,80],[560,0],[848,0],[848,80],[1208,80],[1208,280],[1408,280],[1408,680],[1208,680],[1208,880],[848,880],[848,960],[560,960],[560,880],[200,880],[200,680],[0,680]]),
- // Source assemblies0/1/2 retain shield / power cabinet / shield ownership.
- obstacles:rectangles([[360,80,200,260],[560,0,288,160],[908,620,140,260]]),voids:[partition(200,80,160,260),partition(1048,620,160,260)],
- spawn:p(100,480),exit:p(1308,480),breaches:poly([[704,200],[980,120],[300,840],[704,920]]),
-});
 const annulus=defineShipRoom({width:1440,height:1040,
  boundary:poly([[0,320],[160,320],[160,0],[1280,0],[1280,320],[1440,320],[1440,720],[1280,720],[1280,1040],[160,1040],[160,720],[0,720]]),
  // Original octagonal sealed core translated(+200,+80), never rescaled. The
@@ -32,11 +26,7 @@ const overload=defineShipRoom({width:1280,height:1040,
  obstacles:rectangles([[360,0,560,200],[400,900,480,140]]),
  spawn:p(200,520),exit:p(1140,520),breaches:poly([[240,300],[1040,300],[240,800],[1040,800]]),
 });
-export const SHIP_ACT4_PLANS:Readonly<Record<'shielding-gate'|'containment-annulus'|'manual-control-chamber'|'overload-floor',ShipPlan>> & Readonly<Record<string,ShipPlan>>=Object.freeze({
- 'shielding-gate':{topology:shielding,arena:p(704,480),bays:[{space:'Entry lock',from:p(0,280),to:p(0,680)},{space:'Exit lock',from:p(1408,280),to:p(1408,680)}],
-  spaces:[space('Entry lock',0,340,500,280,100,480),space('Scanner floor',500,340,548,280,704,480),space('Exit lock',1048,280,360,400,1308,480),space('Inspection gallery',500,160,708,180,824,240),space('Sterilization bypass',200,620,708,260,580,740)],
-  openings:[gate('Entry lock','Scanner floor',500,340,500,480),gate('Entry lock','Scanner floor',500,480,500,620),gate('Scanner floor','Exit lock',1048,340,1048,480),gate('Scanner floor','Exit lock',1048,480,1048,620),gate('Inspection gallery','Scanner floor',560,340,880,340),gate('Inspection gallery','Exit lock',1048,280,1208,280),gate('Sterilization bypass','Scanner floor',500,620,820,620),gate('Sterilization bypass','Entry lock',200,620,500,620)],
-  breachFeatures:[feature('North power service vent',704,160),feature('Inspection cabinet rear vent',848,120),feature('Sterilization rear door',300,880),feature('Shield return rear door',704,960)]},
+export const SHIP_ACT4_PLANS:Readonly<Record<'containment-annulus'|'manual-control-chamber'|'overload-floor',ShipPlan>> & Readonly<Record<string,ShipPlan>>=Object.freeze({
  'containment-annulus':{topology:annulus,arena:p(350,520),bays:[{space:'Entry airlock',from:p(0,320),to:p(0,720)},{space:'Exit airlock',from:p(1440,320),to:p(1440,720)}],
   spaces:[space('Entry airlock',0,320,160,400,80,520),space('West encounter floor',160,320,400,400,350,520),space('North inspection ring',160,140,1120,180,800,230),space('East status ring',1040,320,240,400,1160,520),space('South service ring',160,720,1120,180,800,810),space('Exit airlock',1280,320,160,400,1360,520)],
   openings:[gate('Entry airlock','West encounter floor',160,320,160,480),gate('Entry airlock','West encounter floor',160,560,160,720),gate('West encounter floor','North inspection ring',160,320,560,320),gate('West encounter floor','South service ring',160,720,560,720),gate('North inspection ring','East status ring',1040,320,1280,320),gate('South service ring','East status ring',1040,720,1280,720),gate('East status ring','Exit airlock',1280,320,1280,480),gate('East status ring','Exit airlock',1280,560,1280,720)],

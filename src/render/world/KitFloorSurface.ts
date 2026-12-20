@@ -10,7 +10,7 @@ type Mark={x:number;z:number;kind:string};
 export type KitFloorProof={idea:string;coverage:number;triangles:number;features:Record<string,number>;views:{x:number;z:number;features:string[]}[];maxHeight:number;aftermath:FloorAftermathProof};
 /** Floor-only albedo calibration after the saved all20 density value audit. */
 export const KIT_FLOOR_VALUE_GAIN:Readonly<Record<string,number>>={
- 'shielding-gate':.38,'overload-floor':.78,
+ 'overload-floor':.78,
  'manual-control-chamber':.64,
  'containment-annulus':.962,
 };

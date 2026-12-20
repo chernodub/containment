@@ -17,7 +17,7 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
   if(t.arenaSeed===undefined&&(!Object.hasOwn(SHIP_ARCHITECTURE_LAYOUTS,id)||BESPOKE_SHIP_ROOMS.has(id)))return null;
   const root=new T.Group();root.name='l8-ship-architecture';
   const environment=shipEnvironment(id)!;
-  const authoredFixtures=['shielding-gate','manual-control-chamber'].includes(id);
+  const authoredFixtures=id==='manual-control-chamber';
   const material=(name:string,color:number,metalness=.2)=>{
     const m=new T.MeshStandardMaterial({color,metalness,roughness:.83});
     m.name=name;m.userData.actorMaterial=true;return m;
@@ -79,12 +79,7 @@ export function shipArchitectureRoom(id:string,t:RoomTemplate):T.Group|null {
    // A failed diffuser remains dark instead of inventing a round task-light pool.
    root.userData.lightFixtures.push({x,y,z,color,nativeColor:true,poolStyle:1,poolAngle:angle,poolWidth:width,poolDepth:depth,gain});
   };
-  if(id==='shielding-gate'){
-   const north=t.obstacles[0],south=t.obstacles[2];
-   fixture((north.x+north.width/2)/32,(north.y+north.height-2)/32,0,.35,7,0xbad7db,1,.84);
-   fixture((south.x+south.width/2)/32,(south.y+2)/32,Math.PI,.30,6,0xc8ad88,.38,.84);
-   fixture((t.width-4)/32,480/32,-Math.PI/2,.30,5,0xb9cecc,.46,.84);
-  }else if(id==='manual-control-chamber'){
+  if(id==='manual-control-chamber'){
    fixture(640/32,.12,0,.40,8,0xe0b58a,.92);
    fixture((t.width-4)/32,520/32,-Math.PI/2,.30,5,0xd3b08a,.36,.84);
    fixture(164/32,840/32,Math.PI/2,.30,4,0xb5ccca,.24,.84);

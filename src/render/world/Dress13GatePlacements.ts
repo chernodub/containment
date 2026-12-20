@@ -14,26 +14,6 @@ export function dress13GatePlacements(id: string): OriginalKitInstance[] {
       cutaway: asset === 'creep-wall' || !asset.startsWith('creep'), castShadow: !asset.startsWith('creep'),
     });
   };
-  if (id === 'shielding-gate') {
-    // Both colonies stand on the deck in front of the inner shield faces.
-    // The middle crossing and the west entry lane receive no floor crust.
-    add('nest-medium', 430, 383, 0, .9);
-    add('burst-duct', 310, 370, .35, .55);
-    add('consumed-shell', 490, 365, .1, .7);
-    add('pods-small', 350, 385, .4, .65);
-    add('creep-c', 420, 355, .05, .5);
-    add('creep-a', 350, 353, -.3, .45);
-    add('creep-wall', 432, 341, 0, .9, .55, Math.PI / 2);
-    pieces[pieces.length-1].surfaceGain = .85;
-    add('nest-medium', 976, 553, Math.PI, .75);
-    add('creep-c', 972, 606, Math.PI, .35);
-    add('creep-wall', 979, 619, Math.PI, .45, .25, Math.PI / 2);
-    pieces[pieces.length-1].matrix.scale(new T.Vector3(2,1,1));
-    pieces[pieces.length-1].surfaceGain = .85;
-    // Short angled membranes terminate on a nest crown and cabinet shoulder.
-    add('web-short', 425, 366, -.18, 1.05, 1.55, .55);
-    add('web-short', 950, 587, -.75, 1.05, 1.55, -.45);
-  }
   if (id === 'containment-annulus') {
     // Narrow wall-foot crust leaves at least 140 units of each ring lane clean.
     // The former broad scallops across the ring and roof-top shell are retired.

@@ -40,14 +40,6 @@ export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = O
   // Warm cabin lamps at interrupted packing, opposite cabin and common nook.
   // Skylight on the garden, promenade water counter and dining court.
   // Boarding scar, wedged pod and pressure lock.
-  'shielding-gate': profile({
-    landmark:{at:[391,511],color:0x9a9cff,radius:7,body:.45,spill:.025,height:1.9,keyGain:.86},
-    // West emitter, northern power cabinet and east emitter service face.
-    fixturesAt:[[460,300],[704,160],[978,620]],
-    floor:{lit:.52,unlit:.27,edge:.14},perimeter:{inner:3.8,outer:10,value:.40,lane:.8},
-    wall:{value:.64,saturation:.70},floorSaturation:.64,tint:0xd3d2f2,
-    fixtures:.22,practicals:.52,ambient:.50,marineGlow:1,exit:.9,
-  }),
   'containment-annulus': profile({
     landmark:{at:[770,520],color:0x83d9d5,radius:10,body:.72,spill:.055,keyGain:.82,height:3.2},
     // North and south shielding-housing diffusers; east core status face.

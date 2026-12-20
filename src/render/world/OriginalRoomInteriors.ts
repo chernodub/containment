@@ -26,7 +26,6 @@ function instancesFor(t: RoomTemplate): OriginalKitInstance[] {
     const matrix = (x: number, y: number, z: number, angle: number, sx = 1, sy = 1, sz = 1) => new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), angle), new T.Vector3(sx, sy, sz));
     for (const furnishing of shipInteriorFurnishings(t)) {
         if (room41ReplacesFurnishing(t, furnishing.x, furnishing.z)) continue;
-        if (id === 'shielding-gate' && furnishing.source === 'solid' && furnishing.x === 460 && furnishing.z === 210) continue;
         if (furnishing.source === 'solid' && id === 'manual-control-chamber' && furnishing.x === 640 && furnishing.z === 380) continue;
         if (ROOM40_IDS.has(id) && furnishing.colliders.some(rect =>
             rect.y <= t.spawn.y && rect.y + rect.height >= t.spawn.y
@@ -126,10 +125,6 @@ export function attachOriginalRoomInteriors(maps:DeckMaps, world: T.Group, t: Ro
                 if (!BESPOKE_SHIP_ROOMS.has(t.id) && object.name === 'outboard-bulkhead-seams') hide(object);
                 if (hiddenFallbacks.has(object.name) || isKitFallback(object)) hide(object);
             });
-            if (t.id === 'shielding-gate') {
-                const oldGate = world.getObjectByName('shielding-gate-west');
-                if (oldGate) hide(oldGate);
-            }
             record?.('kitDressing',performance.now()-dressingStarted);
             const profile = INTERIOR_PROFILES[t.id], finishes = INTERIOR_WALL_FINISHES[t.id];
             root.traverse(o => {

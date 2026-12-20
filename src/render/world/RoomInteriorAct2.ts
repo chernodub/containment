@@ -6,10 +6,6 @@ import type {InteriorDeckPaint} from './InteriorDeckPaint';
 
 /** Direction for retained machinery; this module does not activate any room. */
 export const ACT2_INTERIOR_PROFILES: Record<string, InteriorProfile> = {
-  'shielding-gate': {
-    kind: 'shielding', deck: 0x46545c, zone: 0x65767a, trim: 0xdfddc3, key: 0xb9a3e1,
-    landmark: 'Offset shield banks framing the inspection scanner floor',
-  },
   'containment-annulus': {
     kind: 'annulus', deck: 0xa6bcc3, zone: 0x809eaa, trim: 0xb6a9c6, key: 0xc1a7e2,
     landmark: 'Intact containment core surrounded by its inspection ring',
@@ -23,10 +19,6 @@ export const ACT2_INTERIOR_PROFILES: Record<string, InteriorProfile> = {
     landmark: 'Hot reactor core with reaction feed and exhaust galleries',
   },
 };
-
-const rect = (x: number, y: number, width: number, height: number): Point[] => [
-  {x, y}, {x: x + width, y}, {x: x + width, y: y + height}, {x, y: y + height},
-];
 
 /** Quiet, flush, room-specific engineering diagrams. The receiving deck
  * clips the complete diagram at voids and machine bases. */
@@ -42,8 +34,6 @@ export function buildAct2InteriorInlay(
   const line = (points: readonly (readonly [number, number])[], width: number, color = ink) => {
     for (let i = 1; i < points.length; i++) chart.strip(at(...points[i - 1]), at(...points[i]), width, color);
   };
-  const plate = (x: number, y: number, width: number, height: number, color = recess) =>
-    chart.polygon(rect(a.x + x, a.y + y, width, height), color);
   const arc = (x: number, y: number, radius: number, start: number, end: number, width: number, color = ink) => {
     const steps = Math.max(3, Math.ceil(Math.abs(end - start) * radius / 23));
     for (let i = 0; i < steps; i++) {
@@ -52,19 +42,7 @@ export function buildAct2InteriorInlay(
     }
   };
 
-  if (id === 'shielding-gate') {
-    // An open calibration bed, with unequal scales rather than a threat radius.
-    for (const side of [-1, 1]) {
-      line([[-184, side * 44], [-184, side * 104], [-94, side * 104]], 5, recess);
-      line([[184, side * 44], [184, side * 104], [94, side * 104]], 5, recess);
-      for (const x of [-132, -66, 0, 66, 132]) line([[x, side * 92], [x, side * (x === 0 ? 71 : 81)]], 3, faint);
-    }
-    plate(-52, -37, 104, 74, base.clone().multiplyScalar(.94));
-    line([[-41, -26], [-41, 26]], 3, ink);
-    line([[41, -26], [41, 26]], 3, ink);
-    line([[-14, -26], [14, -26]], 3, faint);
-    line([[-14, 26], [14, 26]], 3, faint);
-  } else if (id === 'containment-annulus') {
+  if (id === 'containment-annulus') {
     // Four broad status sectors reference the intact ring without drawing a
     // bright combat radius. The centre is left quiet below the marine.
     for (let sector = 0; sector < 4; sector++) {
