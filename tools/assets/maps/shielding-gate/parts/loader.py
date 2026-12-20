@@ -122,6 +122,9 @@ def lift(k):
 
         y = 20*s
         casting(k, 'ochre', 1, y, 1.22, 8, 14, .481, 1.5, .028)
-        casting(k, 'steel', 5, y, 1.015, 6, 10, .571, 1, .024)
+        casting(k, 'steel', 5, y, 1.015, 6, 9.2, .571, 1, .024)
         # Keep the entire pad footprint on the level land before the nose bevel.
         casting(k, 'alloy', 34.5, y, 1.00, 65, 10, .19, 1.4, .022)
+        casting(k, 'iron', 9, y, 1.153, 4, 9.6, .057, 1)
+        casting(k, 'steel', 48.5, y, 1.162, 4, 9.7, .042, .8)
+        k.drum(.067, .515, at=p(2, y, 1.53), turn=(90, 0, 0), n=10, finish='brass')

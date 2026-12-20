@@ -43,4 +43,4 @@ FINISHES = {
     'porcelain': ('paint', 0xc3cdd5, 0xf0f6ff),
 }
 
-PARTS = ['deck', 'slide', 'loader', 'lock', 'cover']
+PARTS = ['deck', 'slide', 'loader', 'lock', 'cover', 'hull', 'growth']

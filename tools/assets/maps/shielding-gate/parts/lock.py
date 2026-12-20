@@ -60,6 +60,17 @@ def build(k):
             side(x, 14, 13, 24, 2.47, 2.72, 'iron', 3)
             side(x, 17, 9, 21, 2.66, 2.77, 'steel', 3)
 
+        # The fixed clamps sit outside the swept width of the moving lip.
+        side(89, 32, 54, 2.4, .13, 2.22, 'shell', 1)
+        side(89, 33, 47, 2, .28, 2.106, 'edge', 1)
+        side(89, 34, 39, 2, .37, 1.994, 'porcelain', 1)
+        side(62, 33, 7, 4, .08, 2.48, 'iron', 1)
+        side(62, 35, 3, 2, .45, 2.095, 'field')
+        for z in (.15, 2.16):
+            side(92, 33, 52, 4, z, z+.12, 'steel')
+        side(36, 26.25, 12, 1.8, .71, 1.71, 'shell', .8, leaf)
+        side(36, 26.95, 8, 1.6, .82, 1.59, 'steel', .8, leaf)
+
         # Shield spine and return manifold, cradled by the outboard saddles.
         side(81, -74, 16, 166, -.27, 1.51, 'hull', 3)
         side(80, -74, 13, 162, 1.42, 1.62, 'iron', 2)
