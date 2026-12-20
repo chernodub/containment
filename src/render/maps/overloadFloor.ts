@@ -22,7 +22,7 @@ function bareSpindle(root:T.Group){
  disc(live,x,-4.22,-.20,.478);
  for(const side of [-1,1]){
   const h=side<0?-.932:-2.265;
-  disc(dark,x+side*.45,h-.26,h+.05,1.14);
+  disc(dark,x+side*.45,h-.26,h+.05,1.12);
   disc(enamel,x+side*.45,h+.005,h+.217,1.14);
   block(root,brass,[[x+side*1.34,h-.235,z,.69,.53,.50]]);
   disc(steel,x+side*1.32,h+.265,h+.44,.114,8);
@@ -71,7 +71,7 @@ export const overloadFloor:MapBuilder=plan=>{
   const cx=(p.x+p.width/2)/U,cz=(p.y+p.height/2)/U;
   block(root,brass,[-1,1].map(s=>[cx+s*1.36,-.16,cz,.28,.175,2.2]));
  }
- block(root,brass,[[plan.exit.x/U,-.12,plan.exit.y/U,2,.133,1.3]],'relay');
+ block(root,brass,[[plan.exit.x/U,-.12,plan.exit.y/U,2,.14,1.3]],'relay');
  block(root,rubber,[-1,1].map(s=>[(472+s*29)/U,-.16,1001/U,58/U,2.56,.5]),'closed-entry');
  return {
   root,state:'ready',ready:Promise.resolve(),
