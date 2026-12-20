@@ -78,6 +78,34 @@ patch from above that costs almost nothing and looks the same on Low. At most tw
 deck and models, not characters. Paint the top edges of cover lighter than the deck as well, so
 its outline survives without light.
 
+## Checking the packed room
+
+Walk from the entrance to the far side of the landmark, turn and come back. A
+single still can hide a hole in the hull, an unsupported load or a blocked shot.
+
+- **Keep the ship closed.** In the [Transmission chamber](transmission-chamber/parts/aperture.py)
+  the dish sits outside a sloped pane. Follow the sill, jambs and header around
+  the glass from both ends of the room. A little of the dish disappears behind
+  the frame at a steep angle. A gap that shows stars beside the frame is a leak.
+- **Check what carries a body.** A pit in the [plan](../../../src/game/maps/contract.ts)
+  stops the marine and lets shots cross. [DeathRagdolls](../../../src/render/DeathRagdolls.ts)
+  uses the packed room's static triangles. In [Swarm junction](swarm-junction/parts/deck.py)
+  continuous walls meet a lower deck. Follow a fall until the body settles.
+  A second blast can push it under the opposite bank if the walls end too soon.
+  Keep glow and trim that should carry no weight out of those collisions with
+  `userData.ragdollCollision = false` on the relevant meshes.
+- **Check a sealed window from both sides.** The ragdoll pass skips meshes whose
+  materials are all hidden or transparent below half opacity. In the
+  [Diagnostic gallery](../../../src/render/maps/diagnosticGallery.ts) the steel
+  sill borrows the closed pane's geometry in sill coordinates. A body can hit
+  the glass without an extra visible pane.
+- **Watch the exit through a clear and a revisit.** Intermission freezes the map
+  clock. Pass `exitOpen` and `snapExit` to the [door](../../../src/render/maps/door.ts)
+  so the leaves match the lamp even on a cached entry. Report moving shadow
+  casters from `update`. Use [`cleared`](../../../src/render/maps/contract.ts)
+  for story changes that should wait for completion. An escort can open the
+  door while the fight is still running.
+
 ## Replacing an old room
 
 The old rooms are dressed by about thirty tables that list every room. A rebuilt map uses
