@@ -1,45 +1,66 @@
 import * as T from 'three';
 import type {MapBuilder} from './contract';
-import {block,clay,greybox} from './greybox';
 import {loadMapModel} from './model';
+import {litByMap} from './light';
 import {hatchGlow} from './hatches';
+import {slidingDoor} from './door';
+import {applySurfacePolygonOffset} from '../world/surfaceDepthLayers';
 
 const U=32,X=576/U,Z=432/U;
 const spineZ=400/U;
 
+function passengerDisplay(){
+ const canvas=document.createElement('canvas');
+ canvas.width=512;
+ canvas.height=384;
+ const ctx=canvas.getContext('2d')!;
+ ctx.fillStyle='#061423';
+ ctx.fillRect(0,0,512,384);
+ ctx.textAlign='center';
+ ctx.fillStyle='#eef9fe';
+ ctx.font='700 82px "Barlow Condensed", sans-serif';
+ ctx.fillText('PASSENGERS',256,78,492);
+ ctx.letterSpacing='8px';
+ ctx.fillText('ALIVE',260,161);
+ ctx.letterSpacing='0px';
+ ctx.fillStyle='#76f6ff';
+ ctx.font='700 236px "Barlow Condensed", sans-serif';
+ ctx.fillText('100%',256,353,494);
+ const map=new T.CanvasTexture(canvas);
+ map.colorSpace=T.SRGBColorSpace;
+ const material=new T.MeshBasicMaterial({name:'passenger-display',map});
+ applySurfacePolygonOffset(material,'recessedDisplay');
+ const face=new T.Mesh(new T.PlaneGeometry(53/U,39/U),material);
+ face.name='passenger-display';
+ face.userData.ragdollCollision=false;
+ face.rotation.x=-Math.PI/2;
+ face.position.set(233/U,.815,330/U);
+ return face;
+}
+
 export const containmentAnnulus:MapBuilder=plan=>{
- const root=greybox(plan);
- const ceramic=clay(0xd3cfea),shield=clay(0x69728d),steel=clay(0x38435b);
- const violet=clay(0xb69aff,.6);
- plan.cover.forEach((r,i)=>{
-  // The foot reaches the collider. Rake the back away from the boots of
-  // someone skirting the north edge, where the camera sees the least.
-  const section=new T.Shape([
-   new T.Vector2(0,-.04),new T.Vector2(0,.08),new T.Vector2(26/U,.78),
-   new T.Vector2(r.height/U,.78),new T.Vector2(r.height/U,-.04),
-  ]);
-  const geometry=new T.ExtrudeGeometry(section,{depth:r.width/U,bevelEnabled:false})
-   .rotateY(-Math.PI/2).translate((r.x+r.width)/U,0,r.y/U);
-  const mesh=new T.Mesh(geometry,i===0?ceramic:shield);
-  mesh.name=i===0?'reader':'shield-shoe';
-  mesh.castShadow=mesh.receiveShadow=true;
-  root.add(mesh);
- });
-
- const trim=new T.Group();
- root.add(trim);
- block(trim,steel,[[233/U,.74,342/U,1.56,.06,2.15]],'reader-inset');
- block(trim,clay(0x50cad1,1.1),[218,233,248].map(x=>[x/U,.77,359/U,.3,.07,.17]),'deck-lamps');
- block(trim,violet,[[365,741],[495,763]].map(([x,y])=>[x/U,-.2,y/U,.85,1.75,.65]),'entry-returns');
- block(trim,violet,[[1040/U,.02,Z,.04,1.04,3.5]],'east-lock');
- block(trim,steel,plan.hatches.map(h=>[h.x/U,-.05,h.y/U,1.6,.062,1.18]),'grates');
- trim.traverse(o=>{o.userData.ragdollCollision=false;});
-
+ const root=new T.Group();
+ root.name='map-'+plan.id;
+ const face=passengerDisplay();
+ root.add(face);
  const flux:T.MeshBasicMaterial[]=[];
+ let door:ReturnType<typeof slidingDoor>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
+  door=slidingDoor(model,58/U,'z');
+  for(const name of ['trim','exterior']){
+   model.getObjectByName(name)?.traverse(o=>{o.userData.ragdollCollision=false;});
+  }
   model.traverse(o=>{
-   if(!(o instanceof T.Mesh)||o.material.name!=='glow')return;
+   if(!(o instanceof T.Mesh))return;
+   if(o.name==='walkway'){
+    // The paint on the continuous, non-slip inspection deck is more diffuse than the ceramic.
+    o.material=litByMap(new T.MeshStandardMaterial({
+     name:'inspection-deck',vertexColors:true,roughness:.72,metalness:.1,
+    }));
+    o.material.userData.mapFinish=true;
+   }
+   if(o.material.name!=='glow')return;
    o.userData.ragdollCollision=false;
    const band=/^flux-(\d)$/.exec(o.name);
    if(band){
@@ -60,21 +81,29 @@ export const containmentAnnulus:MapBuilder=plan=>{
    fill:{color:0xacc5eb,intensity:.69,from:[10,8,6]},
    rim:{color:0xc2b1ff,intensity:1.07,from:[0,8,-11]},
    actors:.98,outside:0x0d1523,
+   washes:[
+    {x:X,z:Z,width:3.55,depth:3.2,soft:3.85,color:0x906aff,strength:.54},
+    {x:430/U,z:742/U,width:4.15,depth:1.75,soft:3.35,color:0xd9ceff,strength:1.76},
+   ],
   },
   lamps:[
-   {x:X,y:-.74,z:spineZ,color:0xc5acff,power:19,distance:4.2},
-   {x:X,y:-2.48,z:spineZ,color:0xb69aff,power:16,distance:4},
+   {x:X,y:-1.38,z:spineZ+.34,color:0x8556ff,power:24,distance:3.6},
+   {x:X,y:-2.72,z:spineZ+.38,color:0x9561ff,power:21,distance:3.3},
+   {x:1034/U,y:1.42,z:367/U,color:0xddd2ff,power:23,distance:3.35},
+   {x:1034/U,y:1.42,z:497/U,color:0xddd2ff,power:23,distance:3.35},
   ],
-  update({time,dt,incoming,reducedMotion}){
+  sealedGates:{x:1041/U,z:Z,yaw:Math.PI/2,halfWidth:56/U,depthScale:.25,timer:[996/U,.047,361/U]},
+  update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
    glow.update(time,dt,incoming,reducedMotion);
    for(let i=0;i<flux.length;i++){
     const wave=reducedMotion?0:Math.sin(time*1.05-i*1.38);
-    flux[i].color.setScalar(1.7+.47*wave);
+    flux[i].color.setScalar(2.3+1.06*wave);
    }
-   return false;
+   return door?.update(dt,exitOpen,snapExit)??false;
   },
   dispose(){
    glow.dispose();
+   face.material.map?.dispose();
    const materials=new Set<T.Material>();
    root.traverse(o=>{
     if(o instanceof T.InstancedMesh)o.dispose();

@@ -21,7 +21,7 @@ FINISHES = {
     'ice': ('glow', 0xb9e8ef),
     'alloy': ('metal', 0xf5fbff, 0xffffff),
     'violet': ('paint', 0x746592, 0xafa1cf),
-    'ceramic': ('paint', 0xb5acd4, 0xe7dfff),
+    'ceramic': ('paint', 0x968bb7, 0xe7dfff),
     'uv': ('glow', 0xb9a6ff),
     'ash': ('paint', 0x192735, 0x3e5361),
     'edge': ('paint', 0x9997b4, 0xd1d2ee),
@@ -30,14 +30,15 @@ FINISHES = {
     'apron': ('paint', 0x536069, 0x8b9b9f),
     'porcelain': ('paint', 0xc3cdd5, 0xf0f6ff),
     'race': ('paint', 0x4c576e, 0x8491a8),
-    'tile': ('paint', 0x8992aa, 0xbfc6dc),
+    'tile': ('paint', 0xa2abc1, 0xbfc6dc),
     'seat': ('paint', 0x67748a, 0xa2abc1),
     'lamp': ('glow', 0xf8f2ff),
     'alive': ('glow', 0x50cad1),
     'indigo': ('paint', 0x2d2750, 0x695e95),
     'conductor': ('paint', 0xe4b773, 0xffebc3),
     'enamel': ('paint', 0xeeeafc, 0xffffff),
+    'beam': ('glow', 0x6844ff),
     'plasma': ('glow', 0x9676ff),
 }
 
-PARTS = ['core']
+PARTS = ['core', 'gallery', 'reader', 'lock', 'deck']

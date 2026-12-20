@@ -20,7 +20,7 @@ def spindle(k):
     # Continuous light behind a small number of longitudinal ceramic mullions.
     for i, (z1, z2) in enumerate([(-4.22, -2.37), (-2.32, -1.02), (-.94, -.20)]):
         k.lathe([(.4, z1), (.478, z1), (.478, z2), (.4, z2)],
-                sides=32, finish='field', group=f'flux-{i}')
+                sides=32, finish='uv', group=f'flux-{i}')
     for angle in range(0, 360, 60):
         with k.placed(turn=angle):
             k.plate(rect(.13, .082, .012), 4.12, at=(.46, 0, -4.31), finish='violet')
@@ -43,10 +43,10 @@ def conductor(k, side, height):
 
     with k.placed(at=(0, 0, height)):
         rim(1.09, .43, -.24, .19, 'indigo')
-        rim(1.13, .46, -.26, -.12, 'steel')
+        rim(1.14, .46, -.26, -.096, 'pad')
         rim(1.14, .44, .005, .217, 'enamel')
         with k.placed(at=(shift, 0, 0)):
-            segment(k, 1.068, 1.111, 200, 340, -.15, .035, 'plasma',
+            segment(k, 1.068, 1.139, 193, 347, -.112, .035, 'beam',
                     'flux-2' if side < 0 else 'flux-1')
             # The inset follows the eccentric outside edge until the bore.
             a = 180 if side < 0 else 0
@@ -91,8 +91,17 @@ def shielding(k):
             k.plate(rect(.68, .69, .08), 6.72, at=(3.1, 0, -7.08), finish='dark')
             k.plate(rect(.53, .46, .06), .32, at=(3.07, 0, -.57), finish='edge')
             k.plate(rect(.35, .29, .035), .18, at=(3.07, 0, -.364), finish='steel')
-    # Service step and inspection recess in the dropped southern shield.
-    segment(k, 2.58, 3.48, 234, 306, -5.4, -3.26, 'iron')
+    # Under the dropped southern shield two shoes meet at a recessed
+    # inspection hatch. Keep the socket in view under the two forks.
+    segment(k, 2.08, 3.33, 232, 308, -5.4, -1.04, 'dark')
+    segment(k, 2.12, 2.98, 256, 284, -1.26, -.86, 'iron')
+    segment(k, 2.23, 2.88, 258, 282, -.97, -.79, 'ash')
+    segment(k, 2.32, 2.56, 263, 277, -.84, -.73, 'brass')
+    for a,b in ((231,257), (283,309)):
+        segment(k, 2.10, 3.39, a, b, -1.46, -.58, 'shell')
+        segment(k, 2.16, 3.13, a+1, b-1, -.65, -.49, 'steel')
+        segment(k, 2.25, 2.83, a+2, b-2, -.56, -.41, 'edge')
+        segment(k, 2.32, 2.426, a+4, b-4, -.49, -.37, 'beam', 'flux-0')
     for sign in (-1, 1):
         with k.placed(turn=270+sign*29):
             k.plate(rect(.9, .51, .08), 2.61, at=(3.08, 0, -3.56), finish='shell')

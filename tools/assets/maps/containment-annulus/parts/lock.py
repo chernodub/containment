@@ -83,8 +83,8 @@ def build(k):
     box(1052, 367, 10, 9, 2.76, 2.87, 'ice', 2, 'door-lamp')
 
     # Inclined manual release on the inboard side of the upper receiver.
-    box(1033, 340, 19, 21, -.23, 1.09, 'dark', 3)
-    with k.placed(at=(1033/32, -340/32, 1.24), turn=(28, 0, -90)):
+    box(1033, 323, 19, 21, -.23, 1.09, 'dark', 3)
+    with k.placed(at=(1033/32, -323/32, 1.24), turn=(28, 0, -90)):
         k.plate(rect(.57, .72, .07), .41, at=(0, -.095, -.428), finish='ceramic')
         def part(shape, depth, at, finish):
             k.plate(shape, depth, at=at, finish=finish, group='trim')
