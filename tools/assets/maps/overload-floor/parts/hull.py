@@ -146,10 +146,10 @@ def build(k):
                 block(side, -25, 12, 39, -.32, top-.06, 'violet', 3, 'reflect')
                 block(side, -17, 8, 23, .24, top+.015, 'ivory', 2, 'reflect')
             # Copper shoe disappears into the floor bus below the diffuser.
-            block(0, -9, 33, 17, -.22, z+.26, 'indigo', 3)
+            block(0, -10, 33, 17, -.22, z+.26, 'indigo', 3)
             block(0, -4, 20, 7, -.12, z+.11, 'copper', 1)
-            block(0, -2, 5, 3, .04, z-.12, 'hot', 0, 'seam')
-            block(0, -5, 29, 9, z-.19, z+.18, 'warm', 2, 'reflect')
+            block(0, -1.25, 5, 3, .04, z-.15, 'hot', 0, 'seam')
+            block(0, -4, 29, 9, z-.19, z+.18, 'warm', 2, 'reflect')
             block(0, 0, 23, 2, z-.085, z+.085, 'lamp', .8)
             block(0, -13, 15, 22, z+.13, 2.56, 'blued', 2)
             block(centre, -15, width-11, 6, 2.39, 2.53, 'copper', 1)
