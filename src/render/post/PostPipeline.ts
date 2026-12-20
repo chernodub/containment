@@ -560,9 +560,12 @@ export class PostPipeline {
     // discard background, so they retain their white clear.
     const autoClear=this.renderer.autoClear;
     this.renderer.autoClear=material===r.gtao.material||material===r.gtao.denoiseMaterial;
-    // Preserve discard/load intent for tile renderers without clearing replaced color.
+    // A grade draw replaces one slice. Discarding the attachment can invalidate
+    // the whole 3D texture on ANGLE, losing every previously baked slice.
     const gl=this.renderer.getContext() as WebGL2RenderingContext;
-    if(!this.renderer.autoClear&&gl.invalidateFramebuffer)gl.invalidateFramebuffer(gl.FRAMEBUFFER,target?this.discardTargetColor:this.discardScreenColor);
+    if (!this.renderer.autoClear && !(target instanceof WebGL3DRenderTarget) && gl.invalidateFramebuffer) {
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER, target ? this.discardTargetColor : this.discardScreenColor);
+    }
     try{this.renderer.render(r.screenScene, r.screenCamera);}finally{this.renderer.autoClear=autoClear;}
   }
 
