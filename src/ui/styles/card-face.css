@@ -361,49 +361,32 @@
   #overlay .cf-cache .cf-evolution { display:none; }
 }
 
-/* The first pick can be browsed by slot. Keep the same card and inspection controls. */
-#overlay .starter-groups {
-  display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 clamp(6px, 1.4vh, 18px);
-}
-#overlay .starter-groups button {
-  flex: 1 0 auto; padding: 6px clamp(6px, .75vw, 14px); min-height: 34px;
-  background: #152028; border: 1px solid #46525a; color: #c9d6df;
-  font: 700 clamp(14px, 1.13vw, 18px)/1.2 var(--font-body);
-}
-#overlay .starter-groups button:hover { color: var(--paper); border-color: var(--signal); }
-#overlay .starter-groups button[aria-pressed=true] { background: var(--signal); border-color: var(--signal); color: #101417; }
-#overlay .starter-groups button:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
-#overlay .starter-guide { display: flex; align-items: center; gap: 6px; color: #b7c4c9; }
-#overlay .starter-guide kbd { min-width: 24px; text-align: center; color: var(--paper); }
-#overlay .cf-cache:has([data-inspect=true]) :is(.starter-guide,.starter-groups),
 #overlay .cf-cache #reroll[hidden] { display: none; }
-#overlay .starter-groups + .choice-grid:has(:nth-child(4 of .choice-card)) {
+
+/* An older checkpoint may reopen a group with four cards. */
+#overlay .cf-cache .choice-grid:has(:nth-child(4 of .choice-card)) {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
-#overlay .draft-panel.cf-cache .starter-groups + .choice-grid .choice-card {
+#overlay .draft-panel.cf-cache .choice-grid:has(:nth-child(4 of .choice-card)) .choice-card {
   --gutter: clamp(8px, 1vw, 18px);
 }
-#overlay .draft-panel.cf-cache .starter-groups + .choice-grid .cf-name h3 { font-size: clamp(20px, 2vw, 34px); }
+#overlay .draft-panel.cf-cache .choice-grid:has(:nth-child(4 of .choice-card)) .cf-name h3 { font-size: clamp(20px, 2vw, 34px); }
 @media (max-width: 1080px) {
-  #overlay .starter-groups + .choice-grid .cf-meta { gap: 5px; letter-spacing: .05em; }
-  #overlay .starter-groups + .choice-grid .cf-top { gap: 5px; }
-  #overlay .starter-groups + .choice-grid .cf-pips { display: none; }
+  #overlay .cf-cache .choice-grid:has(:nth-child(4 of .choice-card)) .cf-meta { gap: 5px; letter-spacing: .05em; }
+  #overlay .cf-cache .choice-grid:has(:nth-child(4 of .choice-card)) .cf-top { gap: 5px; }
+  #overlay .cf-cache .choice-grid:has(:nth-child(4 of .choice-card)) .cf-pips { display: none; }
 }
 @media (max-width: 880px) {
-  #overlay .starter-groups + .choice-grid:has(:nth-child(4 of .choice-card)) { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  #overlay .draft-panel.cf-cache .starter-groups + .choice-grid .cf-art .reward-art { height: min(14vh, 120px); }
+  #overlay .cf-cache .choice-grid:has(:nth-child(4 of .choice-card)) { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  #overlay .draft-panel.cf-cache .choice-grid:has(:nth-child(4 of .choice-card)) .cf-art .reward-art { height: min(14vh, 120px); }
 }
 @media (max-width: 880px) and (max-height: 740px) {
-  #overlay .draft-panel.cf-cache:has(.starter-groups) { padding: 10px 14px; }
-  #overlay .draft-panel.cf-cache:has(.starter-groups) > .screen-heading { margin-bottom: 6px; padding-bottom: 4px; }
-  #overlay .draft-panel.cf-cache .starter-groups + .choice-grid { gap: 8px; padding-top: 2px; }
-  #overlay .draft-panel.cf-cache .starter-groups + .choice-grid .choice-card { padding-bottom: 6px; }
-  #overlay .draft-panel.cf-cache .starter-groups + .choice-grid .cf-art .reward-art { height: clamp(32px, 30vh - 130px, 92px); }
-  #overlay .starter-groups + .choice-grid .cf-top { padding-block: 4px; }
-  #overlay .starter-groups + .choice-grid :is(.cf-meta, .cf-name, .cf-line) { padding-top: 3px; }
-  #overlay .starter-groups + .choice-grid .cf-line { min-height: 0; font-size: 13px; line-height: 1.2; }
-}
-@media (max-height: 560px) {
-  #overlay .starter-groups button { min-height: 26px; padding-block: 3px; }
-  #overlay .starter-guide { font-size: 13px; }
+  #overlay .draft-panel.cf-cache:has(.choice-card:nth-child(4)) { padding: 10px 14px; }
+  #overlay .draft-panel.cf-cache:has(.choice-card:nth-child(4)) > .screen-heading { margin-bottom: 6px; padding-bottom: 4px; }
+  #overlay .draft-panel.cf-cache .choice-grid:has(:nth-child(4 of .choice-card)) { gap: 8px; padding-top: 2px; }
+  #overlay .draft-panel.cf-cache .choice-grid:has(:nth-child(4 of .choice-card)) .choice-card { padding-bottom: 6px; }
+  #overlay .draft-panel.cf-cache .choice-grid:has(:nth-child(4 of .choice-card)) .cf-art .reward-art { height: clamp(32px, 30vh - 130px, 92px); }
+  #overlay .cf-cache .choice-grid:has(:nth-child(4 of .choice-card)) .cf-top { padding-block: 4px; }
+  #overlay .cf-cache .choice-grid:has(:nth-child(4 of .choice-card)) :is(.cf-meta, .cf-name, .cf-line) { padding-top: 3px; }
+  #overlay .cf-cache .choice-grid:has(:nth-child(4 of .choice-card)) .cf-line { min-height: 0; font-size: 13px; line-height: 1.2; }
 }

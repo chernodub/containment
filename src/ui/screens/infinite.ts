@@ -1,4 +1,4 @@
-import {ABILITY_CATALOG, RIG_CATALOG, RIG_IDS} from '../../game/abilities/catalog';
+import {RIG_CATALOG, RIG_IDS} from '../../game/abilities/catalog';
 import type {RigId} from '../../game/abilities/contract';
 import {MANUAL_CONTROLS, type InfiniteAssists, type InfiniteSnapshot} from '../../game/infinite/types';
 import {DIVISIONS} from '../../game/roguelike/divisions';
@@ -45,10 +45,11 @@ export function bindAssists(root: HTMLElement, change: (value: InfiniteAssists) 
 
 function rigCard(rig: RigId, index: number, selected: RigId): string {
   const {abilities: {tactical}, element} = RIG_CATALOG[rig];
+  const division = DIVISIONS[rig];
   return `<button type="button" class="infinite-rig" id="infinite-rig-${rig}" data-infinite-rig="${rig}" data-element="${element}" aria-pressed="${rig === selected}">
     <span class="infinite-portrait">${marinePortrait(rig)}<kbd>${index + 1}</kbd>${icon('check','infinite-selected')}</span>
-    <strong>${DIVISIONS[rig].short}</strong><span>${escapeHtml(ABILITY_CATALOG[tactical].summary)}</span>
-    <span class="infinite-powers"><span>${icon(tactical)}${ABILITY_CATALOG[tactical].name}</span></span>
+    <strong>${division.short}</strong><span>Resonance · ${escapeHtml(division.resonance)}</span>
+    <span class="infinite-powers"><span>${icon(tactical)}${escapeHtml(division.status)}</span></span>
   </button>`;
 }
 
@@ -81,7 +82,7 @@ export class InfiniteSetup {
     return `<form id="infinite-setup" class="panel infinite-panel screen-enter" aria-labelledby="infinite-title">
       <header class="infinite-header">
         <div><h2 id="infinite-title">${infiniteMark} Infinite</h2>
-          <p>Choose a Division liaison. Your Starting Cache will always offer that Division’s Tactical.</p>
+          <p>Choose a liaison to find more of that Division’s Caches until Resonance. Your three starting perks are random.</p>
         </div>
         <div class="infinite-record"><small>Best time</small><b>${best}</b></div>
       </header>

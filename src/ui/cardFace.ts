@@ -35,7 +35,6 @@ export const CARD_ICONS = {
   bonus: svg('<rect x="3" y="8" width="13" height="13" rx="2"/><path d="M19 2v7M15.5 5.5h7"/>'),
   warn: svg('<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>'),
   fresh: svg('<path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/>'),
-  liaison: svg('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
   details: svg('<circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7.2v.4"/>'),
   reroll: svg('<path d="M3 12a9 9 0 0 1 15.4-6.4L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.4 6.4L3 16"/><path d="M3 21v-5h5"/>'),
   skip: svg('<path d="M5 4l10 8-10 8z"/><path d="M19 5v14"/>'),

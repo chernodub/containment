@@ -63,11 +63,11 @@ Drop napalm with <kbd>F</kbd>. Wait for the front row to catch fire, then hit <k
 
 ## Two ways aboard
 
-**Expedition** takes you through 20 rooms across 10 environments. Start with a rifle, Thruster Evade and one perk from the Starting Cache. Take a suggestion or browse weapons, abilities, recovery and utility for free. Use the arrow keys to browse and a number key to pick. Draft the rest as you go. Mix abilities from different Divisions to unlock Cross-links like Thermal Shock. Three boons from one Division activate its Resonance bonus. Open **Pause → Loadout** to pin a station recipe.
+**Expedition** takes you through 20 rooms across 10 environments. Start with a rifle and Thruster Evade. The Starting Cache deals three random perks. Click one or press **1**, **2** or **3** to take it. Draft the rest as you go. Mix abilities from different Divisions to unlock Cross-links like Thermal Shock. Three boons from one Division activate its Resonance bonus. Open **Pause → Loadout** to pin a station recipe.
 
 Your suit shows your two strongest Divisions on the helmet and shoulders. The leading Division supplies the backpack. Its lights brighten as Overdrive charges. Three cards from one Division paint the gauntlet on its side, and five paint the knee. Logistics adds ivory cuffs.
 
-**Infinite** gives you one life and a ship that keeps growing. Pick a liaison to guarantee their Tactical appears in the first Cache. Replay a seed with a new build, or race a friend on the **Daily seed**, shared worldwide until midnight UTC.
+**Infinite** gives you one life and a ship that keeps growing. Choose one of three random starting perks. Your liaison makes its Division’s later Caches more likely until Resonance activates. Replay a seed with a new build, or race a friend on the **Daily seed**, shared worldwide until midnight UTC.
 
 > **Try to beat two minutes on seed `1729`.** Kills pay XP immediately. Grab the cyan shards to get paid twice. At 35 seconds the first elite arrives. Kill it to sweep up every loose shard, collect 40 credits and recover up to 15 HP.
 

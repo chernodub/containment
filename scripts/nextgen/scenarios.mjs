@@ -1844,7 +1844,7 @@ SCENARIOS.push(
     document.querySelector('#start').click();
     document.querySelector('[data-liaison="cryo"]').click();
   }},
-  {id:'cache-starting-liaison',state:'reward',phase:'starting-boon',required:['.choice-card[data-division="cryo"] [data-hint="liaison"]'],setup:async()=>window.__containmentDebug.startRun(undefined,{liaison:'cryo'})},
+  {id:'cache-starting-liaison',state:'reward',phase:'starting-boon',required:['[data-reward-source="starting"] .choice-card[data-mutation]'],setup:async()=>window.__containmentDebug.startRun(undefined,{liaison:'cryo'})},
   {id:'difficulty-new-player',state:'menu',required:['#difficulty-begin'],setup:()=>document.querySelector('#start').click()},
   {id:'title-record',state:'menu',required:['.title-field-record','#start'],setupArgument:sampleFieldRecord,setup:record=>{
     window.__containmentDebug.seedFieldRecord(record);
@@ -3158,10 +3158,11 @@ const r35rEnding = async ({outcome,kind,at='.debrief-recipe'}) => {
   for(let box=target.closest('details');box;box=box.parentElement?.closest('details'))box.open=true;
   target.scrollIntoView({block:'center'});
 };
-const r35rStart = async ({repeat}) => {
+// Seed 12 naturally offers Cryo Nova, 15 offers Frost Trail and 28 lacks Cryo Nova.
+const repeatStart = async ({seed,core,recipe}) => {
   const d=window.__containmentDebug,g=d.game;
-  g.newRun(1729,repeat==='core'?{openingCore:'cryo-nova'}:{recipePin:'cold-crossing'});
-  if(repeat==='core')g.setRepeatCore('cryo-nova');
+  g.newRun(seed,recipe?{recipePin:recipe}:{});
+  if(core)g.setRepeatCore(core);else g.setRepeatRecipe(recipe);
   d.refresh();
 };
 const r35rDormant = async () => {
@@ -3180,8 +3181,8 @@ SCENARIOS.push(
     {id:`r35r-pad-ending-${outcome}`,state:outcome,allowPanelScroll:true,viewport:{width:1920,height:1080},setup:r35rEnding,setupArgument:{outcome,kind:'pad'},required:['.debrief-recipe [data-recipe-next]','[data-station-debrief="return-pad"]']},
     {id:`r35r-core-ending-${outcome}`,state:outcome,allowPanelScroll:true,viewport:{width:1920,height:1080},setup:r35rEnding,setupArgument:{outcome,kind:'core'},required:['[data-recipe-pin="core:cryo-nova"]']},
   ]),
-  {id:'r35r-start-repeat-core',state:'reward',viewport:{width:1920,height:1080},setup:r35rStart,setupArgument:{repeat:'core'},required:['[data-repeat-question]']},
-  {id:'r35r-start-repeat-cold',state:'reward',viewport:{width:1920,height:1080},setup:r35rStart,setupArgument:{repeat:'cold'},required:['[data-repeat-question]']},
+  {id:'r35r-start-repeat-core',state:'reward',viewport:{width:1920,height:1080},setup:repeatStart,nativeKeys:[['i',80]],setupArgument:{seed:12,core:'cryo-nova'},required:['[data-repeat-question]']},
+  {id:'r35r-start-repeat-cold',state:'reward',viewport:{width:1920,height:1080},setup:repeatStart,nativeKeys:[['i',80]],setupArgument:{seed:15,recipe:'cold-crossing'},required:['[data-repeat-question]']},
   {id:'r35r-dormant-cache',state:'reward',viewport:{width:1920,height:1080},setup:r35rDormant,required:['.dormant-card']},
 );
 SCENARIOS.push(...['dead','complete'].map(outcome=>(
@@ -3273,12 +3274,6 @@ SCENARIOS.push(...['dead','complete'].flatMap(outcome=>[[1920,1080],[1280,720]].
 
 // The next expedition: the Starting Cache, then the first Cache that can answer.
 // Each setup runs in the page on its own, so it carries its own wait helper.
-const r36eStart = async ({seed,core,recipe}) => {
-  const d=window.__containmentDebug,g=d.game;
-  g.newRun(seed,recipe?{recipePin:recipe}:{});
-  if(core)g.setRepeatCore(core);else g.setRepeatRecipe(recipe);
-  d.refresh();
-};
 const r36eRecipeCache = async ({recipe,fit,draft}) => {
   const d=window.__containmentDebug,g=d.game;
   const until=async test=>{for(let i=0;i<900&&!test();i++)await new Promise(requestAnimationFrame);if(!test())throw Error('Expected Repeat screen did not appear');};
@@ -3324,9 +3319,9 @@ const r36ePiercing = async ({fit,openFit}) => {
   await until(()=>document.querySelector('[data-repeat-fit]'));
 };
 SCENARIOS.push(...[
-  ['start-core-offered',r36eStart,{seed:1,core:'cryo-nova'},['.choice-card[data-mutation="ability:cryo-nova"][data-repeat-card="goal"]','[data-repeat-goal] [data-repeat-question]']],
-  ['start-core-absent',r36eStart,{seed:28,core:'cryo-nova'},['[data-repeat-goal]:has-text("Not in this Starting Cache")']],
-  ['start-cold',r36eStart,{seed:1,recipe:'cold-crossing'},['.choice-card[data-mutation="ability:cryo-nova"][data-repeat-card="step"]','[data-repeat-goal] [data-repeat-question]']],
+  ['start-core-offered',repeatStart,{seed:12,core:'cryo-nova'},['.choice-card[data-mutation="ability:cryo-nova"][data-repeat-card="goal"]','[data-repeat-goal] [data-repeat-question]']],
+  ['start-core-absent',repeatStart,{seed:28,core:'cryo-nova'},['[data-repeat-goal]:has-text("Not in this Starting Cache")']],
+  ['start-cold',repeatStart,{seed:15,recipe:'cold-crossing'},['.choice-card[data-mutation="ability:frost-trail"][data-repeat-card="step"]','[data-repeat-goal] [data-repeat-question]']],
   ['later-cold-pad',r36eRecipeCache,{recipe:'cold-crossing',draft:{source:'flight-deck',depth:9,offerKey:'return-pad',kit:{dash:'evade',tactical:'cryo-nova'}}},['.choice-card[data-mutation="return-pad"][data-repeat-card="step"]']],
   ['later-cold-link',r36eRecipeCache,{recipe:'cold-crossing',draft:{source:'flight-deck',depth:9,offerKey:'cold-crossing',stationCards:['return-pad'],kit:{dash:'evade',tactical:'cryo-nova'}}},['.choice-card[data-mutation="cold-crossing"][data-repeat-card="goal"]']],
   ['original-variant-cache',r36ePiercing,{fit:'a'},['.choice-card[data-mutation="piercing-rounds"] [data-repeat-mark]:has-text("fit Carry Through")']],
@@ -3334,7 +3329,7 @@ SCENARIOS.push(...[
   ['cross-bore-fit',r36ePiercing,{fit:'b',openFit:true},['[data-handling="b"] [data-repeat-fit]']],
   ['later-return-link',r36eRecipeCache,{recipe:'return-round',draft:{source:'gunnery',depth:9,offerKey:'return-round',stationCards:['spotter-sight'],boons:['piercing-rounds'],handling:{'piercing-rounds':'b'},kit:{dash:'evade',tactical:'cryo-nova'}}},['.choice-card[data-mutation="return-round"][data-repeat-card="goal"]']],
 ].flatMap(([name,setup,setupArgument,required])=>[[1920,1080],[1280,720]].map(([width,height])=>(
-  {id:`r36e-${name}-${height}`,state:'reward',viewport:{width,height},setup,setupArgument,required}))));
+  {id:`r36e-${name}-${height}`,state:'reward',viewport:{width,height},setup,setupArgument,required,nativeKeys:setup===repeatStart?[['i',80]]:undefined}))));
 
 // r36s: the named supplier as an informed trade, late tools without a recipe promise, the pin explanation
 // and the reroll banner that matches its footer.
@@ -3569,7 +3564,7 @@ SCENARIOS.push(...r40gScenes(SCENARIOS));
 for (const [view, state, seed, rig] of [
   ['deck', 'playing', 1729, 'arc'], ['freight', 'playing', 5, 'breacher'],
   ['supply', 'playing', 5, 'breacher'], ['hunt', 'playing', 1729, 'arc'],
-  ['starting', 'reward', 1729, 'arc'], ['manual', 'playing', 1729, 'arc'], ['crossing', 'playing', 8, 'cryo'],
+  ['starting', 'reward', 1729, 'arc'], ['manual', 'playing', 8, 'arc'], ['crossing', 'playing', 8, 'cryo'],
   ['shop', 'reward', 1729, 'arc'], ['surge', 'playing', 1729, 'arc'], ['evolution', 'playing', 1729, 'arc'], ['loadout', 'paused', 1729, 'arc'],
   ['draft', 'reward', 1729, 'arc'], ['pause', 'paused', 8, 'cryo'],
   ['results', 'dead', 7, 'pyro'], ['setup', 'menu', 1729, 'arc'],
@@ -3746,7 +3741,7 @@ for (const kind of ['fire','ice','ice-wall','arc','arc-infinite-low','fire-reduc
       const d=window.__containmentDebug, g=d.game;
       const wall=kind==='ice-wall', infinite=kind==='arc-infinite-low', angle=wall?-Math.PI/2:0;
       if(infinite){
-        g.startInfinite('arc',1729,{autoFire:false,autoCast:false});
+        g.startInfinite('arc',8,{autoFire:false,autoCast:false});
         g.chooseOffer('ability:overload');
         d.renderer.setQuality('low');
         await d.prepare();
