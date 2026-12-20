@@ -6,6 +6,7 @@ from kit.shapes import rect, round_bar, box_tube
 def build(kit):
     with kit.placed(at=(452/32, -407/32, 0)):
         _bearing(kit)
+        _ratchet(kit)
         _stores(kit)
         _transfer(kit)
         _drive(kit)
@@ -47,17 +48,26 @@ def _bearing(k):
 
 def _stores(k):
     b = _pads(k)
-    # Ceramic backs and paired black pads, getting lower around the blind side.
+    # The longer magazine end and the stepped stock notch are cut into
+    # the felt itself. Open clamps show which weapons have been taken.
+    socket = [(-.29,-.079),(-.12,-.079),(-.066,-.153),(.108,-.153),
+              (.108,-.095),(.364,-.095),(.364,.116),(-.044,.116),
+              (-.105,.056),(-.29,.056)]
     for i,angle in enumerate([8,35,62,89,116,143,170]):
         with k.placed(turn=angle):
-            h = (.98,.87,.743,.696,.748,.93,1.08)[i]
-            b('gunmetal',1.17,0,.552,1.05,.49,h-.55,.065)
-            b('armour',1.46,0,h-.19,.64,.59,.22,.077)
-            b('pad',1.38,0,h+.008,.54,.32,.073,.047)
+            h = (1.01,1.08,1.22,1.29,1.21,1.14,1.085)[i]
+            b('gunmetal',1.17,0,.552,1.05,.417,h-.55,.037)
+            b('steel',1.61,0,.586,.182,.55,h-.353,.035)
+            b('armour',1.418,0,h-.178,.901,.584,.27,.078)
+            b('rubber',1.42,0,h+.062,.84,.482,.065,.037)
+            k.plate(rect(.828,.469,.071),.11,holes=[socket],
+                    at=(1.42,0,h+.105),finish='felt',edge=.014,wear=.94)
             for s in (-1,1):
-                b('enamel',1.04,s*.185,h-.17,.38,.148,.29,.041)
-                b('rubber',1.055,s*.129,h+.039,.27,.12,.128,.03)
-            b('steel',1.71,0,h-.06,.1,.4,.16)
+                b('enamel',.956,s*.146,h-.157,.328,.119,.351,.023)
+                b('rubber',.948,s*.119,h+.116,.246,.086,.128,.018)
+            b('brass',1.803,0,h-.169,.121,.318,.158,.019)
+            b('steel',1.874,0,h-.137,.102,.41,.097)
+            b('dark',1.605,0,.624,.24,.538,.117,.023)
     # Curved stationary outer race with an open quadrant towards receiving.
     k.lathe([(1.64,.26),(1.86,.26),(1.86,.6),(1.78,.68),(1.69,.68),
              (1.69,.48),(1.64,.48)],sides=25,arc=187,turn=1,finish='slate')
@@ -78,13 +88,19 @@ def _transfer(k):
             b('steel',s*.407,-.559,.612,.119,.143,.249,.032)
         b('armour',0,.495,.61,.819,.24,.31,.05)
         b('rubber',0,.386,.76,.55,.18,.19)
-    for i in range(10):
+    for i in range(11):
         with k.placed(turn=189+i*8):
-            b('shoe' if i==4 else 'steel',.785,0,.602,.29,.073,.137 if i!=4 else .246)
+            if i==4:
+                # The root is captive, the polished crown has kinked across the pawl.
+                b('russet',.75,0,.609,.254,.099,.156)
+                b('shoe',.847,-.04,.716,.254,.115,.187,turn=-38)
+                b('enamel',.905,-.094,.849,.126,.132,.096,turn=-38)
+            else:
+                b('steel',.797,0,.602,.311,.076,.155)
     # Torn latch. The captive foot is still pinned and the tongue folds back under a tooth.
     k.sweep(box_tube(.13,.064),[(-.785,-1.59,.48),(-.82,-1.43,1.05),
             (-.66,-1.21,1.31),(-.69,-1.01,1.27),(-.975,-.87,.93),
-            (-.725,-.61,.704),(-.568,-.485,.654)], bend=.052, finish='ochre')
+            (-.725,-.61,.704),(-.568,-.485,.654)], bend=0, finish='ochre')
     k.drum(.132,.237,n=10,at=(-.785,-1.58,.587),turn=(90,0,0),finish='steel')
     k.drum(.076,.093,n=6,at=(-.785,-1.717,.587),turn=(90,0,0),finish='dark')
 
@@ -158,3 +174,34 @@ def _drive(k):
             b('gunmetal',0,-.117,z-.126,.827,.584,.222,.08)
             b('pearl',0,-.085,z+.048,.723,.391,.094,.069)
             k.plate(rect(.638,.135,.031),.115,at=(0,-.385,z-.117), finish='warm', group='rack-lenses')
+
+
+def _ratchet(k):
+    b = _pads(k)
+    # The body of the slew ring bears on the fixed foot. Teeth are exposed
+    # only along the transfer quadrant, inside the outer oil guard.
+    k.lathe([(1.552,.217),(1.857,.217),(1.857,.348),(1.764,.385),
+             (1.69,.374),(1.69,.333),(1.552,.333)],sides=24,arc=124,
+            turn=208,r=.011,finish='steel')
+    k.lathe([(1.735,.214),(1.937,.214),(1.937,.311),(1.827,.311),(1.827,.256),
+             (1.735,.256)],sides=18,arc=80,turn=230,r=.009,finish='gunmetal')
+    for n in range(19):
+        with k.placed(turn=215+5.9*n):
+            b('brass' if n%6==0 else 'slate',1.711,0,.323,.226,.103,.155,.012)
+    for n in range(8):
+        with k.placed(turn=22.5+45*n):
+            b('gunmetal',.543,0,.793,.15,.167,.552,.026)
+            b('brass',.54,0,1.168,.171,.144,.111,.018)
+    # Split brake around the crown and two opposed bearing blocks.
+    for a in (13,193):
+        k.lathe([(.423,1.451),(.625,1.451),(.625,1.578),(.57,1.626),
+                 (.492,1.626),(.492,1.54),(.423,1.54)],
+                sides=16,arc=152,turn=a,r=.009,finish='ochre')
+    for x in (-1.212,1.212):
+        b('dark',x,-1.388,.173,.404,.348,.299,.042)
+        b('steel',x,-1.399,.404,.26,.249,.096,.03)
+        k.drum(.093,.093,n=6,at=(x,-1.398,.523),finish='brass')
+    # Armoured capillary follows the outer race to the brake cylinder.
+    k.sweep(round_bar(.049,n=8),[(1.952,-.817,.563),(2.087,-.817,.563),
+            (2.095,.216,.426),(1.837,.871,.426),(1.497,.997,.386)],
+            bend=.124,finish='brass')

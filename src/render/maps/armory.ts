@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type {MapBuilder,MapLight} from './contract';
+import {finishArmoryDeck} from './armoryDeck';
 import {lightCeiling} from './light';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
@@ -8,14 +9,14 @@ import {coldVapour} from './vapour';
 
 const U=32;
 const LIGHT:MapLight={
- ambient:{sky:0x93abc3,ground:0x374658,intensity:1.16},
- key:{color:0xe4f2ff,intensity:2.08,from:[-6,20,-5]},
+ ambient:{sky:0x97b2cb,ground:0x484148,intensity:1.05},
+ key:{color:0xfbf4e7,intensity:2.3,from:[-10,19,-9]},
  fill:{color:0x7d9bb8,intensity:.75,from:[11,10,8]},
  rim:{color:0x93d1ed,intensity:.38,from:[2,8,-11]},
  actors:.92,outside:0x070d15,
  washes:[
-  {x:445/U,z:428/U,width:2.55,depth:1.24,soft:2.23,color:0xffcf93,strength:1.45},
-  {x:766/U,z:33/U,width:2.95,depth:1.85,soft:2.65,color:0xffe6c6,strength:1.17},
+  {x:445/U,z:428/U,width:2.55,depth:1.24,soft:2.23,color:0xffce8f,strength:1.69},
+  {x:766/U,z:33/U,width:2.95,depth:1.85,soft:2.65,color:0xffc28a,strength:1.58},
  ],
 };
 
@@ -25,6 +26,7 @@ export const armory:MapBuilder=plan=>{
  let exit:ReturnType<typeof slidingDoor>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
+  finishArmoryDeck(model);
   shine(model,'rack-lenses',2.6);
   exit=slidingDoor(model,1.55);
  });
@@ -35,15 +37,15 @@ export const armory:MapBuilder=plan=>{
  // Let the steel trays support fallen bodies all the way to the rails.
  glow.mesh.userData.ragdollCollision=false;
  root.add(leak.mesh,glow.mesh);
- root.add(lightCeiling(LIGHT,plan.width/U,plan.height/U,[[3.74,3.21,34.59,19.5,3.36]]));
+ root.add(lightCeiling(LIGHT,plan.width/U,plan.height/U,[[1.91,1.81,37.68,22.17,5.2]]));
  return {
   root,state:'ready',ready,light:LIGHT,
   lamps:[
-   // Low keeps both warm work lamps, over the fork and the last carrier.
-   {x:412/U,y:1.53,z:409/U,color:0xffad59,power:39,distance:2.44},
-   {x:481/U,y:1.85,z:442/U,color:0xffbd76,power:42,distance:2.94},
-   {x:766/U,y:2.18,z:17/U,color:0xffaf52,power:48,distance:3.46},
-   {x:177/U,y:2.37,z:299/U,color:0xd9f4ff,power:48,distance:3.78},
+   // Low keeps the release and the press. The carousel and gate have washes.
+   {x:187/U,y:2.55,z:339/U,color:0xc2ecff,power:124,distance:4.03},
+   {x:898/U,y:2.15,z:381/U,color:0xffa140,power:92,distance:3.42},
+   {x:90/U,y:2.7,z:435/U,color:0xffaa54,power:112,distance:4.29},
+   {x:445/U,y:2.27,z:439/U,color:0xffae5d,power:83,distance:3.58},
   ],
   update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
