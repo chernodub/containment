@@ -109,7 +109,7 @@ def build(k):
 
     # Short inset grips beside the spray lips, with clear plate between them.
     for x,y,length in [(855,546,4.14),(847,732,5.25),(570,579,6.6),(330,601,5.3),
-                 (765,418,6.2),(1001,245,4.93),(845,911,4.59)]:
+                       (765,418,6.2),(1001,245,4.93),(845,911,4.59)]:
         turn = 90 if x in (570,330,765) else 0
         with k.placed(at=(x/32,-y/32,0), turn=turn):
             k.plate(rect(length,.237,.059), .074, at=(0,0,-.065), finish='grip')

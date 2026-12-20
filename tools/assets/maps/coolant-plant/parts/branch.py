@@ -88,6 +88,7 @@ def feed(k):
         k.drum(.15, .043, finish='night', at=(0, 0, .448))
         k.fasteners(ring_points(6, .212, .578), size=.045, finish='steel')
 
+
 def fracture(k, x, direction):
     """Distort the two walls of one hollow section together, peeling back the crown."""
     rim = lathe([(.261, -.81), (.322, -.81), (.324, -.30), (.324, -.15),
@@ -161,4 +162,3 @@ def build(kit):
     feed(kit)
     header(kit)
     witness(kit)
-
