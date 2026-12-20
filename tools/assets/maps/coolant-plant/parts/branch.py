@@ -25,7 +25,7 @@ def skid(k):
         k.plate(rect(1.23, .153, .031), .085, finish='live', at=(0, -1.955, .314))
         k.plate(rect(1.35, .101, .025), .065, finish='jacket', at=(0, -1.849, .352))
     k.hose([xyz(1110, 481, 1), xyz(1110, 469, .94), xyz(1093, 464, .41),
-            xyz(1087, 437, .38), xyz(1087, 415, .36), xyz(1087, 415, .16)],
+            xyz(1087, 440, .38), xyz(1087, 426, .33), xyz(1087, 416, .16)],
            radius=.069, sag=.016, finish='rubber', detail='steel')
 
 
@@ -81,7 +81,7 @@ def feed(k):
     for y in (475, 508):
         control(k, y)
     # The short drain opposite the stolen inlet has been left disconnected.
-    with k.placed(at=xyz(949, 421, .17)):
+    with k.placed(at=xyz(1017, 466, .17)):
         k.drum(.224, .46, finish='dark', at=(0, 0, .22))
         k.lathe([(.137, .42), (.24, .42), (.278, .52), (.278, .59), (.137, .59)],
                 finish='brass', sides=16)
@@ -136,8 +136,29 @@ def header(k):
         k.drum(.365, .16, at=xyz(stand, 444, 2.64), turn=(0, 90, 0), finish='jacket')
 
 
+def witness(k):
+    # The ship's last intact eye, independent of the two pipe saddles.
+    pivot = xyz(1059, 461, 1.62)
+    k.pivot('eye', pivot)
+    with k.placed(at=pivot):
+        k.plate(rect(.63, .93, .12), .17, at=(0, .18, -1.42), finish='iron')
+        k.plate(rect(.26, .36, .05), .96, at=(0, .27, -1.32), finish='sea')
+        k.plate(rect(.38, .68, .067), .18, at=(0, .14, -.56), finish='dark')
+        k.drum(.132, .19, n=16, at=(0, 0, -.401), finish='brass', group='eye')
+        k.drum(.093, .25, n=16, at=(0, 0, -.242), finish='steel', group='eye')
+        with k.placed(turn=(29, 0, -31)):
+            k.plate(rect(.58, .69, .063), .46, at=(0, .036, -.23), finish='cold', group='eye')
+            k.plate(rect(.62, .21, .075), .51, at=(0, .28, -.255), finish='deep', group='eye')
+            for mat, y, rad, length in [
+                ('rubber', -.286, .221, .224), ('night', -.405, .187, .116),
+                ('amber', -.473, .142, .093), ('pad', -.538, .063, .113),
+            ]:
+                k.drum(rad, length, n=20, at=(0,y,0), turn=(90,0,0), finish=mat, group='eye')
+
+
 def build(kit):
     skid(kit)
     feed(kit)
     header(kit)
+    witness(kit)
 

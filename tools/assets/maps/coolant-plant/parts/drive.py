@@ -43,8 +43,8 @@ def build(kit):
     cylinder('ivory', 998, 1002, .787)
     for angle in range(0, 360, 60):
         a = radians(angle)
-        kit.add(lathe([(0, 0), (.077, 0), (.077, .105), (0, .105)], sides=6),
-                'dark', at=(1001 / 32, -508 / 32 + .681 * sin(a), 1.09 + .681 * cos(a)),
+        kit.add(lathe([(0, 0), (.092, 0), (.092, .136), (0, .136)], sides=6),
+                'dark', at=(1001 / 32, -508 / 32 + .737 * sin(a), 1.09 + .737 * cos(a)),
                 turn=(0, 90, 0), wear=.72)
 
     # North discharge. The pipe starts inside the shell and exits through this ferrule.
