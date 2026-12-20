@@ -13,6 +13,7 @@ import {passengerVault} from './passengerVault';
 import {relayRacks} from './relayRacks';
 import {residentialGallery} from './residentialGallery';
 import {safetyInterlockStation} from './safetyInterlockStation';
+import {serviceShaftLanding} from './serviceShaftLanding';
 import {transmissionChamber} from './transmissionChamber';
 
 const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
@@ -29,6 +30,7 @@ const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
  'diagnostic-gallery':diagnosticGallery,
  'safety-interlock-station':safetyInterlockStation,
  'coolant-plant':coolantPlant,
+ 'service-shaft-landing':serviceShaftLanding,
 };
 
 export function buildMapScene(id:TemplateId):MapScene|undefined{
