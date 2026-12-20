@@ -2,7 +2,7 @@
 
 import numpy as np
 from kit import surface
-from kit.shapes import outline, rect, round_bar
+from kit.shapes import Face, Shape, outline, rect, round_bar
 
 
 RIM = [
@@ -85,17 +85,29 @@ def hatch(k, x, y, angle):
     return rect(w,h,.11,x/32,-y/32)
 
 
+def shaft_section(k, loops, bottom, top, finish):
+    # One vertical quad per edge. A plate's wear chamfer would split the
+    # contact faces even at zero bevel width.
+    vertices, faces, base, cap = [], [], [], []
+    for loop in loops:
+        start, n = len(vertices), len(loop.pts)
+        vertices.extend((x, y, z) for z in (bottom, top) for x, y in loop.pts)
+        ring = list(range(start, start+n))
+        base.append(ring[::-1])
+        cap.append([i+n for i in ring])
+        for i, j in zip(ring, ring[1:]+ring[:1]):
+            faces.append(Face([[i,j,j+n,i+n]]))
+    k.add(Shape(vertices, faces+[Face(base), Face(cap)]), group='shaft', finish=finish)
+
+
 def shaft(k, pit):
-    # Recessed strata behind the cut, with a snapped cable pair in the north face.
-    for depth, height, recess, finish in ((-.23,.207,.016,'iron'),
-                                         (-.41,.22,.034,'slate'),
-                                         (-.61,.26,.067,'dark'),
-                                         (-1.08,.54,.035,'iron'),
-                                         (-1.36,.32,.09,'rubber'),
-                                         (-5.85,4.54,.15,'pad')):
-        k.plate(pit.inset(-.32-recess), height, holes=[pit.inset(-recess)],
-                at=(0,0,depth), group='lining', finish=finish, edge=.018)
-    k.plate(pit.inset(-.24), .21, at=(0,0,-5.95), group='lining', finish='night')
+    # Socket the shaft into the bed under the finish plates. Its nine faces
+    # follow the exact cut without a ledge. The lower deck keys into the wall.
+    k.plate(loop(RIM), .698, holes=[pit.inset(-.32)], at=(0,0,-.72), finish='pad', edge=.004)
+    # At 16 m even a body resting on the lower deck is behind the near wall.
+    landing = -16
+    shaft_section(k, [pit.inset(-.36), pit.hole()], landing-.48, -.032, 'pad')
+    shaft_section(k, [pit.inset(-.24)], landing-.32, landing, 'night')
     # The skin sheared back from the darker pressure liner. Three cut
     # joists remain just inside the rent, well beneath the playable plane.
     for x in (31.7,32.28,32.85):
@@ -113,7 +125,6 @@ def shaft(k, pit):
 
 def build(k):
     pit = loop(PIT)
-    k.plate(loop(RIM), .698, holes=[pit], at=(0,0,-.72), finish='pad', edge=.004)
     shaft(k, pit)
     cuts = {i: hatch(k,*pose) for i,pose in enumerate(HATCHES)}
     cuts['pit'] = loop(TEAR).inset(-.022)
