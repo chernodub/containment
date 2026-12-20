@@ -78,11 +78,23 @@ def build(k):
                     bar(0,s*31,31,9,.135,'ceramic',3,'reflect')
                     bar(0,s*31,22,4,.147,'brass',1)
 
-    # Narrow tie bars clamp the glazing along the supported partitions.
-    for a,b,y in ((1043,1145,176),(1068,1159,274),(216,330,143),
-                  (978,1043,106),(933,994,535),(401,463,724),(474,577,154)):
-        k.plate(rect((b-a)/32,.131,0),.074,at=((a+b)/64,-y/32,-.05),
+    # Clamp to both steel perimeter rails where a long pane needs support.
+    # The upper brace crosses between two porcelain skirts, clear of their studs.
+    def brace(a,b,y):
+        k.plate(rect((b-a+4)/32,.131,0),.074,at=((a+b)/64,-y/32,-.05),
                 finish='iron',group='trim',edge=.009)
+        for x in (a,b):
+            k.plate(rect(.34,.32,.044),.086,at=(x/32,-y/32,-.05),
+                    finish='dark',group='trim',edge=.012)
+            k.plate(circle(.092,n=6),.072,at=(x/32,-y/32,-.022),
+                    finish='steel',group='trim',edge=.009)
+
+    for a,b,y in ((980,1152.48,184),(1008,1158,290),(217,394,139),
+                  (980,1041,106),(934,993,535),(402,462,724)):
+        brace(a,b,y)
+    with k.placed(at=(574/32,-127/32,0),turn=90):
+        brace(-27,27,0)
+
     # Broad hold. One return tucks under the lip of the east shield pocket.
     duct([(1012,60),(1012,230),(1040,270),(1040,360)])
     duct([(1040,354),(1040,435),(964,511),(964,648)])
