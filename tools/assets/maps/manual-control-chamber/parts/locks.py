@@ -27,7 +27,7 @@ def build(kit):
             for run in (45, 106, 167):
                 part(run, 0, 60, 113, -.095, -.002, 'slate', 1)
             part(5, 0, 10, 114, -.23, .008, 'iron')
-            part(2.6, 0, 2.5, 113, -.05, .021, 'ceramic')
+            part(1.95, 0, 3.9, 113, -.05, .022, 'steel')
         part(length - 7, 0, 14, 162, -.41, 2.12, 'hull')
         part(length - 14, 0, 5, 115, -.12, 1.99, 'pad', 1)
         for sign in (-1, 1):
@@ -44,8 +44,8 @@ def build(kit):
                 bank(run, 64, 56, 14, .04, crown + .095, 'ceramic', 2)
                 for end in (-22, 22):
                     bank(run + end, 68, 5, 23, -.08, crown + .16, 'steel', 1)
-            bank(112, 50, 188, 5, -.075, -.003, 'iron', 1)
-            bank(198, 50, 19, 9, -.11, .016, 'dark', 2)
+            bank(112, 50, 188, 5, -.075, .010 if west else -.003, 'iron', 1)
+            bank(198, 50, 19, 9, -.11, .022 if west else .016, 'dark', 2)
 
             if west:
                 bank(13.5, 84, 23, 56, -.38, top + .04, 'slate')
