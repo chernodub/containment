@@ -53,7 +53,7 @@ def _block(kit, x0, x1, y0, y1, z0, z1, finish, wear=0.35, edge=0.014, r=0.016, 
 def _cylinder(kit, r, z0, z1, finish, at=(0, 0, 0), turn=0, sides=14, bevel=0.008, wear=0.35, **more):
     """Closed solid cylinder around local Z from z0 to z1 (sharp below 1.2 cm per pixel-scale guide)."""
     b = min(bevel, 0.25 * r, 0.25 * abs(z1 - z0)) if (r >= 0.16 and bevel >= 0.010) else 0.0
-    s = sides if r >= 0.16 else min(sides, 10)
+    s = sides if r >= 0.16 else min(sides, 8)
     return kit.lathe([(0, z0), (r, z0), (r, z1), (0, z1)], sides=s, r=b,
                      finish=finish, at=at, turn=turn, wear=wear, **more)
 
@@ -92,7 +92,7 @@ def _gauge(kit, at, turn, r=0.068):
         ], sides=10, r=0, finish="steel", wear=0.4)
         kit.lathe([(0, 0.006), (r * 0.74, 0.006), (r * 0.74, 0.024), (0, 0.024)],
                   sides=10, r=0, finish="tape", wear=0)
-        kit.sweep(rect(0.014, 0.008, 0), [(-r * 0.16, -r * 0.24, 0.028), (r * 0.42, r * 0.34, 0.028)],
+        kit.sweep(rect(0.018, 0.030, 0), [(-r * 0.16, -r * 0.24, 0.028), (r * 0.42, r * 0.34, 0.028)],
                   chamfer=0, finish="rubber", wear=0)
 
 
@@ -247,7 +247,7 @@ def cover_cart(kit):
             a = 0.85 * math.pi + 2.0 * math.pi * 1.30 * t
             rad = 0.215 - 0.088 * t
             hose_pts.append((dx - 0.02 + rad * math.cos(a), -0.50 + rad * 0.78 * math.sin(a), 0.938 + 0.014 * t))
-        hose_curve = shapes._catmull(np.array(hose_pts, float), 2)
+        hose_curve = np.array(hose_pts, float)
         kit.add(shapes._tube(hose_curve, [0.020] * len(hose_curve), 6), finish="hose", wear=0)
         # Tangential transfer line dropping from the Dewar manifold smoothly into the outer-west coil rim
         coil_start = hose_pts[0]
@@ -290,24 +290,26 @@ def cover_cart(kit):
             kit.plate(rect(0.052, 0.020, 0.006), 0.016, edge=0.002, finish="life",
                       at=(0.21, -0.096, -0.078), turn=(90, 0, 0), wear=0)
 
-        # 7b. Folded soft cloth medical roll pouch (center-north of east worktop)
-        with kit.placed(at=(0.24, 0.24, 0.952), turn=-12):
-            kit.plate(rect(0.46, 0.34, 0.045), 0.058, edge=0.018, finish="cloth", wear=0)
-            kit.plate(rect(0.42, 0.28, 0.035), 0.036, edge=0.014, finish="cloth", at=(0.01, -0.01, 0.048), turn=2, wear=0)
-            # Dark retaining strap across the cloth roll + protruding stainless steel probe tips
-            kit.plate(rect(0.068, 0.36, 0.008), 0.096, edge=0.008, finish="dark", at=(-0.02, 0, 0.004), wear=0.2)
-            for tx in (-0.12, 0.10):
-                _cylinder(kit, 0.015, -0.14, 0.04, "steel", at=(tx, -0.16, 0.038), turn=(90, 0, 6), sides=8, bevel=0.003)
+        # Folded dressing pack. A tucked edge and two raised folds flank the cinch.
+        with kit.placed(at=(0.22, 0.30, 0.946), turn=-9):
+            fold = [(-0.25, 0), (0.25, 0), (0.28, 0.09), (0.22, 0.16),
+                    (0.10, 0.14), (0.04, 0.095), (-0.07, 0.095),
+                    (-0.16, 0.17), (-0.26, 0.14), (-0.28, 0.06)]
+            kit.sweep(outline(fold, 0), [(0, 0.21, 0), (0, -0.21, 0)],
+                      chamfer=0.018, finish="cloth", wear=0)
+            _block(kit, -0.24, 0.23, -0.245, -0.16, 0.03, 0.075, "tape")
+            _block(kit, -0.065, 0.035, -0.26, 0.23, 0, 0.125, "dark")
 
-        # 7c. Stainless steel medical instrument tray & sample ampoules (south-east worktop)
-        with kit.placed(at=(1.14, -0.36, 0.952), turn=7):
-            kit.plate(rect(0.50, 0.34, 0.05), 0.042, edge=0.008,
-                      recesses=[(rect(0.42, 0.26, 0.035), 0.026, 0.012)],
+        # Raised stainless pan with a fitted liner, two capped doses and a gauze pad.
+        with kit.placed(at=(1.11, -0.37, 0.945), turn=7):
+            kit.plate(rect(0.71, 0.47, 0.04), 0.09, edge=0,
+                      recesses=[(rect(0.63, 0.39, 0.025), 0.055, 0)],
                       finish="steel", wear=0.4)
-            # Two cryo-check ampoules resting neatly inside the tray
-            for ay in (-0.05, 0.05):
-                _cylinder(kit, 0.024, -0.11, 0.09, "ice", at=(0.02, ay, 0.038), turn=(0, 90, 8), sides=10, bevel=0.004)
-                _cylinder(kit, 0.027, 0.08, 0.13, "life", at=(0.02, ay, 0.038), turn=(0, 90, 8), sides=10, bevel=0.003)
+            _block(kit, -0.30, 0.30, -0.18, 0.18, 0.02, 0.055, "petrol")
+            _block(kit, -0.28, -0.11, -0.145, 0.14, 0.04, 0.12, "tape")
+            for ay in (-0.078, 0.078):
+                _cylinder(kit, 0.052, -0.07, 0.19, "ice", at=(0, ay, 0.095), turn=(0, 90, 0))
+                _cylinder(kit, 0.058, 0.17, 0.26, "life", at=(0, ay, 0.095), turn=(0, 90, 0))
 
         # 7d. SIGNATURE STORY PROP: Half-used spool of white medical cloth tape + torn strip!
         # Rests on a dark rubber workbench mat so the bright white tape spool pops with huge contrast.
@@ -317,11 +319,11 @@ def cover_cart(kit):
         # Hollow white tape roll standing upright on the mat (Z = 0.970 .. 1.095 m)
         kit.lathe([
             (0.054, 0.970), (0.115, 0.970), (0.115, 1.095), (0.054, 1.095),
-        ], sides=18, r=0.006, finish="tape", at=(tx - 0.02, ty + 0.04, 0), wear=0)
+        ], sides=14, r=0, finish="tape", at=(tx - 0.02, ty + 0.04, 0), wear=0)
         # Inner cardboard core ring peeking cleanly inside the tape spool
         kit.lathe([
             (0.046, 0.970), (0.056, 0.970), (0.056, 1.098), (0.046, 1.098),
-        ], sides=16, r=0.002, finish="console", at=(tx - 0.02, ty + 0.04, 0), wear=0)
+        ], sides=12, r=0, finish="console", at=(tx - 0.02, ty + 0.04, 0), wear=0)
         # Unrolled torn strip of white tape trailing forward across the dark mat and curling over the south lip!
         with kit.placed(at=(tx + 0.08, ty + 0.02, 0), turn=14):
             tape_path = [
@@ -410,28 +412,28 @@ def cover_console(kit):
     # Center-west upper deck sloped hood (X = 25.44 .. 26.26), zero text/digits!
     bay_ys = (cy - 1.02, cy, cy + 1.02)
     for idx, by in enumerate(bay_ys):
-        with kit.placed(at=(25.86, by, 1.115), turn=(0, 26, 0)):
-            # Dark recessed display hood bezel
-            kit.plate(rect(0.58, 0.84, 0.028), 0.085, edge=0.014, finish="dark", at=(0, 0, -0.045), wear=0.3)
-            # Glowing calm cyan screen panel
-            kit.plate(rect(0.48, 0.72, 0.018), 0.022, edge=0.004, finish="screen", at=(0, 0, 0.026), wear=0)
-            # Crisp dark status grid bars inset cleanly inside the cyan screen bezel (no overhanging ends!)
-            for gx in (-0.11, 0.06):
-                kit.plate(rect(0.020, 0.66, 0), 0.010, edge=0, finish="dark", at=(gx, 0, 0.042), wear=0)
-            for gy in (-0.18, 0.0, 0.18):
-                kit.plate(rect(0.42, 0.020, 0), 0.010, edge=0, finish="dark", at=(0, gy, 0.042), wear=0)
-            # Tiny cyan life-status indicator pip at bottom-east corner of each bezel
-            kit.plate(rect(0.042, 0.068, 0.008), 0.020, edge=0.003, finish="life", at=(0.24, -0.34, 0.028), wear=0)
+        # Wedge carries the full display above the flat ceramic desktop.
+        hood = [(25.49, 1.04), (26.19, 1.04), (26.19, 1.095), (25.49, 1.435)]
+        kit.sweep(outline(hood, 0), [(0, by + 0.45, 0), (0, by - 0.45, 0)],
+                  chamfer=0, finish="petrol", wear=0.3)
+        with kit.placed(at=(25.84, by, 1.265), turn=(0, 26, 0)):
+            _block(kit, -0.36, 0.36, -0.42, 0.42, -0.05, 0.05, "dark")
+            # Four reservoir levels per bank, viewed across the operator's desk.
+            levels = ((0.43, 0.36, 0.47, 0.40), (0.29, 0.41, 0.32, 0.45), (0.46, 0.48, 0.39, 0.44))
+            for row, length in enumerate(levels[idx]):
+                y = row * 0.18 - 0.27
+                _block(kit, -0.28, length - 0.28, y - 0.06, y + 0.06, 0.03, 0.07, "screen", wear=0)
+            _block(kit, 0.24, 0.30, -0.33, -0.20, 0.03, 0.08, "life", wear=0)
 
     # 4. East-sloped operator control wells: recessed dark keypads, slider tracks & 3 steel cryo-loop valves
     for by in bay_ys:
-        with kit.placed(at=(26.74, by, 0.965), turn=(0, 7, 0)):
+        with kit.placed(at=(26.74, by, 0.977), turn=(0, 2, 0)):
             # Recessed dark control tray
-            kit.plate(rect(0.56, 0.82, 0.024), 0.032, edge=0.008, finish="dark", at=(0, 0, -0.014), wear=0.25)
+            kit.plate(rect(0.56, 0.82, 0.024), 0.048, edge=0, finish="dark", at=(0, 0, -0.030), wear=0.25)
             # Tactile keypad blocks (no text)
             for kx in (-0.12, 0.06):
                 for ky in (-0.22, -0.06, 0.10):
-                    kit.plate(rect(0.12, 0.11, 0), 0.024, edge=0, finish="enamel", at=(kx, ky, 0.010), wear=0.35)
+                    kit.plate(rect(0.12, 0.11, 0), 0.024, edge=0, finish="enamel", at=(kx, ky, 0.006), wear=0.35)
             # Physical steel rotary cryo-loop control valve on north edge of each control bay
             _handwheel(kit, (0.04, 0.28, 0.068), (0, 0, 0), r=0.088, finish="steel")
 
@@ -581,24 +583,23 @@ def cover_clamp(kit):
         kit.plate(rect(0.18, 0.16, 0.04), 0.048, holes=[(0, 0.02, 0.038)], edge=0.006,
                   finish="steel", at=(lx, by_mid, 0.95), turn=(90, 0, 0), wear=0.5)
 
-    # 3. Four large wide-open bare-steel C-clamp jaw assemblies laid out in exact mechanical sequence
-    # Drawn in (Y, Z) and swept along X with tall open C-jaws clearly visible above the beam at 54 deg!
-    c_jaw_yz = [
-        (-0.22, 0.00), (0.24, 0.00), (0.34, 0.10), (0.34, 0.26),
-        (0.22, 0.29), (0.18, 0.16), (-0.06, 0.14), (-0.10, 0.30),
-        (0.10, 0.38), (0.20, 0.34), (0.24, 0.45), (0.00, 0.50),
-        (-0.20, 0.40), (-0.26, 0.20),
-    ]
-    clamp_xs = (15.98, 16.74, 17.50, 18.26)
-    for clx in clamp_xs:
-        with kit.placed(at=(clx, by_mid + 0.40, 0.58)):
-            # Machined steel clamp body (0.19 m wide along X)
-            kit.sweep(outline(c_jaw_yz, 0.016), [(-0.095, 0, 0), (0.095, 0, 0)],
-                      chamfer=0.012, finish="steel", wear=0.55)
-            # Heavy dark pivot pin boss & collar piercing the clamp heel
-            _cylinder(kit, 0.042, -0.12, 0.12, "dark", at=(0, -0.14, 0.20), turn=(0, 90, 0), sides=10, bevel=0.005)
-            # Petrol clamp saddle yoke connecting back to the main cross-beam
-            _block(kit, -0.12, 0.12, -0.34, -0.18, 0.06, 0.40, "petrol", wear=0.45, edge=0.010, r=0.012)
+    # Four matching keeper hooks on the removed beam. The opposing feet
+    # still point toward one another as they did in the cassette.
+    heel = [(-.12, -.18), (.11, -.18), (.11, .13), (.26, .23),
+            (.26, .41), (.10, .41), (-.12, .23)]
+    for i, x in enumerate((15.93, 16.69, 17.57, 18.33)):
+        with kit.placed(at=(x, by_mid + .41, 0)):
+            side = 1 if i < 2 else -1
+            _block(kit, -.14, .14, -.34, .12, .57, .96, "petrol")
+            kit.plate(outline([(side * u, v) for u, v in heel], 0), .164, edge=.025,
+                      at=(0, 0, .92), finish="console", wear=.7)
+            _cylinder(kit, .116, 1.058, 1.124, "brass", at=(0, -.07, 0), sides=8)
+            _cylinder(kit, .057, 1.109, 1.137, "dark", at=(0, -.07, 0), sides=6)
+            _block(kit, side*.17 - .118, side*.17 + .118, .32, .46, .891, 1.10, "brass")
+    # Two key sockets match the spacing of the runners on the emptied bay.
+    for x in (16.40, 17.86):
+        kit.lathe([(.068, .95), (.128, .95), (.128, 1.025), (.068, 1.025)],
+                  10, r=0, finish="steel", at=(x, by_mid, 0))
 
     # 4. Neat ceramic/enamel parts tray on the east end holding two orderly rows of removed fasteners!
     # Seated on an elevated enamel service stand (Z = 0.56 .. 0.88 m) so it sits cleanly at waist height!
@@ -610,22 +611,13 @@ def cover_clamp(kit):
               finish="ceramic", at=(tcx, tcy, 0.855), wear=0.25)
     # Two orderly parallel rows of removed steel hex bolts, locking pins, and collars (zero chaos!)
     tray_floor_z = 0.888
-    # Row 1 (west column): 6 hex bolts standing neatly in line
-    for k in range(6):
-        by_b = ty0 + 0.18 + k * 0.21
+    # One pin and one collar per keeper.
+    for k in range(4):
+        by_b = ty0 + 0.22 + k * 0.33
         _cylinder(kit, 0.022, tray_floor_z - 0.005, tray_floor_z + 0.055, "steel", at=(tcx - 0.16, by_b, 0), sides=6, bevel=0.003)
-        _cylinder(kit, 0.036, tray_floor_z + 0.040, tray_floor_z + 0.076, "steel", at=(tcx - 0.16, by_b, 0), sides=6, bevel=0.004)
-    # Row 2 (east column): 6 locking pins & retaining collars aligned beside the bolts
-    for k in range(6):
-        by_p = ty0 + 0.18 + k * 0.21
-        if k < 3:
-            # Horizontal locking pin resting neatly on the tray
-            _cylinder(kit, 0.020, -0.075, 0.075, "steel", at=(tcx + 0.14, by_p, tray_floor_z + 0.022), turn=(0, 90, 0), sides=8, bevel=0.003)
-            _cylinder(kit, 0.032, 0.055, 0.088, "dark", at=(tcx + 0.14, by_p, tray_floor_z + 0.022), turn=(0, 90, 0), sides=8, bevel=0.003)
-        else:
-            # Flat machined locking collar ring
-            kit.lathe([(0.022, tray_floor_z), (0.052, tray_floor_z), (0.052, tray_floor_z + 0.036), (0.022, tray_floor_z + 0.036)],
-                      sides=12, r=0.004, finish="steel", at=(tcx + 0.14, by_p, 0), wear=0.4)
+        _cylinder(kit, 0.072, tray_floor_z + 0.040, tray_floor_z + 0.096, "brass", at=(tcx - 0.16, by_b, 0), sides=6, bevel=0.004)
+        kit.lathe([(.044, -.013), (.098, -.013), (.098, .062), (.044, .062)],
+                  10, r=0, finish="dark", at=(tcx + .14, by_b, tray_floor_z))
 
     # 5. Subtle brood clue: ONE small dried oxblood resin claw-grip smudge on the west lifting lug!
     _resin_smudge(
@@ -705,17 +697,35 @@ def solid_pump(kit):
             # Spoked isolation handwheel facing east into the West Nave
             _handwheel(kit, (hx + 0.12, ty, 1.14), (0, 90, 0), r=0.135, finish="steel")
 
-        # Horizontal east cryogenic header pipe & twin deck plunge stubs
-        kit.sweep(round_bar(0.098, n=10),
-                  [(hx, ys + 0.28, 0.56), (hx, yn - 0.28, 0.56)],
-                  chamfer=0, finish="primer", wear=0.3)
-        for dy in (cy - 0.58, cy + 0.58):
-            kit.sweep(round_bar(0.090, n=10), [(hx, dy, 0.56), (hx, dy, DECK_SOCKET)],
-                      chamfer=0, finish="primer", wear=0.3)
-            _cylinder(kit, 0.145, 0.21, 0.30, "steel", at=(hx, dy, 0), sides=12, bevel=0.006)
-        # Center steel relief flange cluster on the overhead bridge
-        _cylinder(kit, 0.145, -0.045, 0.045, "steel", at=(vx, cy, 1.88), turn=(90, 0, 0), sides=12, bevel=0.006)
-        _cylinder(kit, 0.055, 1.88, 2.08, "steel", at=(vx, cy, 0), sides=10, bevel=0.005)
+        # Return the entire collector through the skid instead of blind pipe ends.
+        kit.sweep(round_bar(0.098, n=8),
+                  [(hx, ys + 0.28, DECK_SOCKET), (hx, ys + 0.28, 0.56),
+                   (hx, yn - 0.28, 0.56), (hx, yn - 0.28, DECK_SOCKET)],
+                  0.18, chamfer=0, finish="primer", wear=0.3)
+        for dy in (ys + 0.28, yn - 0.28):
+            _cylinder(kit, 0.145, 0.21, 0.32, "steel", at=(hx, dy, 0))
+
+    # Uninsulated bypass from the bridge to the return, with a top-access valve.
+    kit.sweep(round_bar(0.078, n=8),
+              [(vx, cy, 1.88), (hx, cy, 1.88), (hx, cy, 0.56)],
+              0.16, chamfer=0, finish="steel", wear=0.5)
+    _cylinder(kit, 0.155, 1.76, 1.98, "petrol", at=(vx, cy, 0))
+    _handwheel(kit, (vx, cy, 2.035), 0, r=0.235, finish="brass")
+    for ty in (cy - 0.38, cy + 0.38):
+        _cylinder(kit, 0.14, -0.06, 0.06, "dark", at=(vx, ty, 1.88), turn=(90, 0, 0))
+    _cylinder(kit, 0.13, 1.24, 1.54, "petrol", at=(hx, cy, 0))
+    _gauge(kit, (hx, cy - 0.12, 1.43), (45, 0, 0), r=0.125)
+
+    # The hood throws a cold pool onto the handwheel and removable drain basket.
+    mast = x0 + .20
+    kit.sweep(round_bar(.055, n=8),
+              [(mast, cy, .18), (mast, cy, 2.63), (mast, cy + .53, 2.63),
+               (vx + .29, cy + .53, 2.63)], .12, chamfer=0, finish="dark")
+    _cylinder(kit, .132, .20, .43, "steel", at=(mast, cy, 0))
+    with kit.placed(at=(vx + .42, cy + .53, 2.63), turn=(0, -22, 0)):
+        _block(kit, -.21, .22, -.39, .39, -.09, .11, "petrol", edge=.035, r=.055)
+        _block(kit, -.14, .23, -.34, .34, -.15, -.06, "steel")
+        _block(kit, -.11, .26, -.28, .28, -.17, -.09, "screen")
 
     # Heavy cryogenic frost across overhead manifold, flanges & upper vessel domes (amount=0.78)
     surface.frost(
@@ -918,7 +928,7 @@ def solid_cradle(kit):
         kit.lathe([
             (0, -0.50), (0.30, -0.50), (0.30, -0.45), (0.17, -0.45),
             (0.17, 0.45), (0.30, 0.45), (0.30, 0.50), (0, 0.50),
-        ], sides=18, r=0.006, finish="steel", at=(0, 0, 0.60), turn=(90, 0, 0), wear=0.45)
+        ], sides=14, r=0, finish="steel", at=(0, 0, 0.60), turn=(90, 0, 0), wear=0.45)
         # Central dark axle & hand crank on the south end of the reel
         _cylinder(kit, 0.042, -0.68, 0.64, "dark", at=(0, 0, 0.60), turn=(90, 0, 0), sides=10, bevel=0.004)
         kit.sweep(round_bar(0.018, n=6), [(0, -0.66, 0.60), (0.14, -0.66, 0.72), (0.14, -0.76, 0.72)],

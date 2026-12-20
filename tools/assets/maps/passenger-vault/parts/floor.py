@@ -6,9 +6,7 @@ bounded by the room walls (`TUCK = 0.05 m` outward) and punched by the two octag
 (`PIT_TUCK = 0.08 m` inward, tucking cleanly under `chasm.py`'s 0.30 m ceramic kerbs without reaching
 the shaft wall at 0.10 m). Every seam, expansion joint, comb rib, drain slot, and traffic guide line
 is embedded in the shared net so material neighbours meet with zero cracks. Each material sub-mesh
-(`glacier`, `slate`, `steel`) is then closed into watertight outward-facing solids (`base = -0.068 m`,
-below the kerb underside at -0.05 m and above `bridge_truss` at <= -0.08 m) with 0 non-manifold edges
-and 0 inverted faces.
+(`glacier`, `slate`, `steel`) is then closed into watertight outward-facing solids beneath the inspection pans.
 
 World space: X east, Y north, Z up, deck at Z = 0.
 """
@@ -25,6 +23,7 @@ _PARTS = str(Path(__file__).resolve().parent)
 if _PARTS not in sys.path:
     sys.path.insert(0, _PARTS)
 
+from service import rebates  # noqa: E402
 from kit import shapes, surface  # noqa: E402
 from kit.shapes import MAIN, Face, Shape  # noqa: E402
 from kit.surface import linear, noise  # noqa: E402
@@ -38,7 +37,6 @@ from shared import (  # noqa: E402
     EXIT_DOOR,
     NORTH_CHASM_N,
     NORTH_PIT,
-    RACK_BAYS,
     SOLID_PUMP,
     SOUTH_CHASM_S,
     SOUTH_PIT,
@@ -49,7 +47,7 @@ from shared import (  # noqa: E402
 
 TUCK = 0.05            # outward tuck under room walls
 PIT_TUCK = 0.08        # inward tuck under chasm.py's 0.30 m ceramic kerb (stops 2 cm short of 0.10 m shaft)
-BASE_Z = -0.068        # underside of closed deck solid: below kerb (-0.05), above bridge_truss (<= -0.08)
+BASE_Z = -.296         # below the folded pans of the inspection bays
 
 DOOR_W = 2.95
 DOOR_X0 = EXIT_DOOR[0] - DOOR_W / 2     # 16.025
@@ -63,8 +61,8 @@ CB_Y0, CB_Y1 = BRIDGE_S - 0.04, BRIDGE_N + 0.04       # -25.9775 .. -19.335 (Cen
 NC_Y0, NC_Y1 = -9.14, -2.55                           # -9.14 .. -2.55 (North Crossing, south of airlock recess)
 
 # Spanning bridge decks between expansion joints: transverse slate girder flanges on the 1.44 m bay grid.
-BAY_SEAMS = [bay_x(i - 0.5) for i in range(RACK_BAYS + 1)]   # 10 lines: 11.02 .. 23.98
-FLANGE_HALF = 0.09                                           # 0.18 m wide slate girder flange strips
+BAY_SEAMS = [bay_x(i - 0.5) for i in (1, 4, 7)]  # three load frames between bearings
+FLANGE_HALF = 0.052                                           # narrow flange visible between plates
 CB_DECK_Y0, CB_DECK_Y1 = BRIDGE_S - 0.025, BRIDGE_N + 0.025  # tucks 2.5 cm under south & north bridge kerbs
 NC_DECK_Y0, NC_DECK_Y1 = NORTH_CHASM_N - 0.025, NC_Y1        # tucks 2.5 cm under north chasm kerb, flush with NC_Y1
 CB_LONG_SEAMS = (-23.75, -21.56)                             # longitudinal deck plate seams on Central Bridge
@@ -83,9 +81,9 @@ W_DRAIN_X, W_DRAIN_Y0, W_DRAIN_Y1 = 2.85, -23.20, -18.20
 GLACIER, SLATE, STEEL = 0, 1, 2
 
 # Calm moonlit glacier-silver palette (0x7A8B92..0x85969E) so dark enemies pop cleanly.
-PLATE_HULL = linear(0x7E9098)
-PLATE_BRIDGE = linear(0x83969F)
-FLANGE_SLATE = linear(0x5B6C75)
+PLATE_HULL = linear(0x71858F)
+PLATE_BRIDGE = linear(0x7D909A)
+FLANGE_SLATE = linear(0x465964)
 STEEL_BASE = linear(0x76828A)
 STEEL_BRIGHT = linear(0xDCE4E8)
 ICE = linear(0xCEE4EE)
@@ -327,8 +325,10 @@ def relief_solid(top_verts, tris, base=BASE_Z):
 # Doctor's cryo service cart rubber-wheel trolley tracks (gauge = 0.34 m half-width).
 GAUGE = 0.34
 TROLLEY_ROUTES = [
+    curve([(27.5, -40.1), (27.8, -35.5), (28.8, -28), (28.6, -22.4), (29.3, -16.3), (29.3, -13.3)], .58),
     # From doctor's cart northeast toward South Landing center (facing taped Bay 4 pod).
-    curve([(8.6, -35.8), (11.2, -34.9), (14.0, -33.6), (16.8, -32.2)], 0.55),
+    curve([(8.6, -35.8), (11.2, -35.78), (14.3, -34.55), (16.65, -32.2)], .33),
+    curve([(27.5, -40.1), (27.8, -35.5), (28.8, -28), (28.6, -22.4), (29.3, -16.3), (29.3, -13.3)], .58),
     # From doctor's cart north up the West Nave toward the cryo manifold bay.
     curve([(8.0, -35.4), (6.5, -32.2), (5.8, -28.0), (5.9, -23.4), (5.3, -20.5)], 0.55),
 ]
@@ -417,11 +417,11 @@ def lay_bridges(net):
         # North & south span borders along kerbs / airlock recess boundary.
         for yb in (y0, y1):
             net.groove((x_west, yb), (x_east, yb), width=0.024, depth=0.009, step=1.20)
-        # 10 transverse slate structural girder flange strips aligned to chasm rack bay grid.
+        # Three transverse slate structural girder flange strips aligned to chasm rack bay grid.
         for bx in BAY_SEAMS:
             xl, xr = bx - FLANGE_HALF, bx + FLANGE_HALF
-            net.groove((xl, y0), (xl, y1), width=0.022, depth=0.009, step=1.10)
-            net.groove((xr, y0), (xr, y1), width=0.022, depth=0.009, step=1.10)
+            net.groove((xl, y0), (xl, y1), width=0.043, depth=0.011, step=1.55)
+            net.groove((xr, y0), (xr, y1), width=0.043, depth=0.011, step=1.55)
         # Longitudinal deck plate seams inside each bay between flanges (stopping cleanly at flange edges).
         bay_intervals = [(x_west, BAY_SEAMS[0] - FLANGE_HALF)]
         for a, b in zip(BAY_SEAMS[:-1], BAY_SEAMS[1:]):
@@ -429,7 +429,7 @@ def lay_bridges(net):
         bay_intervals.append((BAY_SEAMS[-1] + FLANGE_HALF, x_east))
         for yl in long_seams:
             for xa, xb in bay_intervals:
-                net.groove((xa, yl), (xb, yl), width=0.024, depth=0.009, step=1.10)
+                net.groove((xa, yl), (xb, yl), width=0.054, depth=0.013, step=1.50)
 
 
 def lay_channel(net, a, b, across, n, step=1.10):
@@ -466,7 +466,7 @@ def lay_hull_plating(net, outer, exclusions):
     """1.75 m x 3.50 m staggered longitudinal glacier hull plates outside the bridges and drains."""
     for x in COLUMNS:
         for a, b in clip_segment((x, -42.5), (x, -0.4), outer, exclusions):
-            net.groove(a, b, width=0.026, depth=0.010, step=1.25)
+            net.groove(a, b, width=0.045, depth=0.013, step=1.70)
 
     edges = [0.0] + COLUMNS + [35.2]
     for i, (w, e) in enumerate(zip(edges, edges[1:])):
@@ -478,7 +478,7 @@ def lay_hull_plating(net, outer, exclusions):
                 continue
             for a, b in clip_segment((w, y), (e, y), outer, exclusions):
                 if b[0] - a[0] > 0.20:
-                    net.groove(a, b, width=0.026, depth=0.010, step=1.25)
+                    net.groove(a, b, width=0.045, depth=0.013, step=1.70)
             y -= 2.0 * FRAME
 
 
@@ -532,7 +532,7 @@ def loose_points():
 
     frost = np.concatenate([f_pump, f_sw, f_nw, f_cart])
 
-    wide = grid(0.5, 34.6, -42.1, -0.6, 0.78)
+    wide = grid(0.5, 34.6, -42.1, -0.6, 1.04)
     # Remove wide points that overlap the fine frost clouds.
     near_frost = ((np.hypot((wide[:, 0] - 2.25) * 0.85, (wide[:, 1] + 20.7) * 0.95) < 4.0)
                   | (np.hypot(wide[:, 0] - 9.7, wide[:, 1] + 28.3) < 2.7)
@@ -600,20 +600,34 @@ def glacier_color(p, mid, frost, wheels, boots):
     xy_m = mid[:, :2]
     on_bridge = is_bridge_span(xy_m)
 
-    # Per-plate value variation (±3.5%): bay-indexed on bridges, hull-column indexed elsewhere.
+    # Per-plate value variation: bay-indexed on bridges, hull-column indexed elsewhere.
     col_h = np.searchsorted(COLUMNS, xy_m[:, 0])
     row_h = np.floor((xy_m[:, 1] + 2.25 + FRAME * (col_h % 2)) / (2.0 * FRAME))
     plate_h = (np.sin(col_h * 12.9898 + row_h * 78.233) * 43758.5453) % 1.0
 
     col_b = np.searchsorted(BAY_SEAMS, xy_m[:, 0])
-    row_b = np.floor(xy_m[:, 1] / 2.2)
+    row_b = np.searchsorted((*CB_LONG_SEAMS, *NC_LONG_SEAMS), xy_m[:, 1])
     plate_b = (np.sin(col_b * 37.17 + row_b * 91.13 + 7.0) * 28411.31) % 1.0
 
     plate = np.where(on_bridge, plate_b, plate_h)
-    tone = 1.0 + 0.070 * (plate - 0.5) + 0.045 * (noise(p, 0.45, 5) - 0.5)
+    tone = .96 + .32 * (plate - .5) + .16 * (noise(p, 0.45, 5) - 0.5)
 
     # Polished trolley rubber-wheel tracks & subtle boot-polished walkways.
-    tone = tone + 0.14 * wheels + 0.085 * boots
+    tone += .46 * wheels + .22 * boots
+    x, y = p[:, 0], p[:, 1]
+    # Light from the well falls off towards the darker hull. The cart,
+    # telemetry stand and pipe plinths leave a cold contact band.
+    shade = np.clip((np.abs(x - 17.5) - 11.2) / 5.2, 0, 1)
+    tone *= 1 - .34 * shade
+    for cx, cy, w, h in ((8.63, -36, 1.69, .88), (1.44, -20.68, .84, 1.95),
+                         (26.28, -13.18, .98, 1.82), (27.5, -40.37, 2, .88),
+                         (17.5, -8.13, 2, .94), (33.56, -13.5, .82, 2.13)):
+        gap = np.hypot(np.maximum(abs(x-cx)-w, 0), np.maximum(abs(y-cy)-h, 0))
+        tone *= .44 + .56 * surface._step(0, .86, gap)
+    # Stained rebate under the lip. The wheels buff the middle of the span.
+    edge = np.minimum(abs(y + 22.66), abs(y + 5.80))
+    tone *= np.where(on_bridge, 1 - .38 * surface._step(1.38, 3.15, edge), 1)
+    tone *= 1 - .32 * surface._step(36, 41.5, -y)
 
     # Subtle damp condensate darkening right beside both drains.
     ragged = 0.45 + 1.05 * noise(p, 1.1, 17)
@@ -622,7 +636,7 @@ def glacier_color(p, mid, frost, wheels, boots):
     w_along = np.clip((p[:, 1] - W_DRAIN_Y0 + 0.5) / 1.0, 0.0, 1.0) * np.clip((W_DRAIN_Y1 + 0.5 - p[:, 1]) / 1.0, 0.0, 1.0)
     wet_w = np.clip(1.0 - np.abs(p[:, 0] - W_DRAIN_X) / 0.85, 0.0, 1.0) * w_along
     wet = np.maximum(wet_s, wet_w)
-    tone = tone * (1.0 - 0.18 * np.clip(wet * ragged, 0.0, 1.0))
+    tone = tone * (1.0 - 0.64 * np.clip(wet * ragged, 0.0, 1.0))
 
     base = np.where(on_bridge[:, None], PLATE_BRIDGE, PLATE_HULL)
     color = base * tone[:, None]
@@ -702,6 +716,13 @@ def build(kit):
     lay_drains(net)
     lay_hull_plating(net, floor_loop, exclusions)
 
+    # Cut the trays directly into the continuous skin. Split at both lips
+    # so the crossing remains solid beneath the moving gear and the grates.
+    trays = list(rebates())
+    for tray in trays:
+        net.line(tray, closed=True)
+        net.line(offset(tray, -.045), closed=True)
+
     frost_pts, wide_pts = loose_points()
     track_pts = lay_tracks(net, floor_loop, track_exclusions)
     if len(track_pts):
@@ -726,6 +747,9 @@ def build(kit):
         z = np.minimum(z, -depth * np.clip(1.0 - d / half, 0.0, 1.0))
     for i, h in known.items():
         z[i] = h
+    for tray in trays:
+        inset = np.minimum(flat - tray.min(0), tray.max(0) - flat).min(1)
+        z = np.minimum(z, -.249 * np.clip(inset / .045, 0, 1))
     z[np.abs(z) < 1e-5] = 0.0
     verts = np.column_stack([flat, z])
 
@@ -740,7 +764,8 @@ def build(kit):
         if not len(mine):
             continue
         for comp in _edge_components(mine):
-            solid = kit.add(relief_solid(verts, comp, base=BASE_Z), finish=finish, wear=0)
+            solid = kit.add(relief_solid(verts, comp, base=BASE_Z), finish=finish, wear=0,
+                            group="vault-plating" if which == GLACIER else "static")
 
             def paint(c, which=which):
                 m = np.repeat(c.p.reshape(-1, 3, 3).mean(1), 3, 0)
@@ -757,7 +782,7 @@ def build(kit):
 
                 # Darken grooves & drain slots on the upper deck skin; keep hidden sides & underside dark.
                 low = np.clip(-c.p[:, 2] / 0.010, 0.0, 1.0)
-                col = col * (1.0 - 0.45 * low)[:, None]
+                col = col * (1.0 - .75 * low)[:, None]
                 col = np.where((c.p[:, 2] < -0.024)[:, None], BLACK,
                                np.where((c.p[:, 2] < -0.014)[:, None], col * 0.32, col))
                 c.color = np.where(top_face[:, None], col, BLACK)
