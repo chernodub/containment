@@ -16,7 +16,10 @@ export class BroodRemains {
   private group = new T.Group();
   motion = 1;
 
-  constructor(scene: T.Scene, private physics: () => DeathRagdolls, private resources: ContextResources) {
+  readonly release: ReleasePart;
+
+  constructor(scene: T.Scene, physics: () => DeathRagdolls, private resources: ContextResources) {
+    this.release = this.releaseInto(physics);
     this.group.name = 'brood-remains';
     scene.add(this.group);
   }
@@ -90,7 +93,15 @@ export class BroodRemains {
     }
   }
 
-  release: ReleasePart = (skin,origin,part,angle,force,socket) => {
+  /** Preparation borrows the same buffers and pose calculation. Its solver
+   * owns every piece until reset, without touching the live room's physics. */
+  releaseInto(physics: () => DeathRagdolls): ReleasePart {
+    return (skin, origin, part, angle, force, socket) =>
+      this.detach(physics(), skin, origin, part, angle, force, socket);
+  }
+
+  private detach(physics: DeathRagdolls, skin: T.SkinnedMesh, origin: T.Vector3, part: number,
+    angle: number, force: number, socket?: T.Vector4) {
     // A wave can exceed the reserve. Never overwrite another live pose.
     const cut = this.reserves.get(intactGeometry(skin.geometry))?.find(c => c.part === part);
     const spare = cut?.pieces.find(mesh => !mesh.parent);
@@ -115,7 +126,7 @@ export class BroodRemains {
     const lateral = side * (1.1 + 2.35 * power);
     const velocity = new T.Vector3(x*forward - z*lateral, .32 + 3.2*power, z*forward + x*lateral);
     const spin = new T.Vector3(8*z + 4*side, 5*side, -8*x).multiplyScalar(power);
-    if (!this.physics().scatter(mesh, velocity, spin)) {
+    if (!physics.scatter(mesh, velocity, spin)) {
       if (!spare) piece.geometry.dispose();
       return false;
     }
@@ -123,7 +134,7 @@ export class BroodRemains {
     this.resources.track(mesh);
     this.group.add(mesh);
     return true;
-  };
+  }
 
   contacts(shadows: ContactShadows) {
     for (const piece of this.group.children) {

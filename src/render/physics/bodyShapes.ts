@@ -158,9 +158,16 @@ export function fitPart(points: readonly number[], origin: T.Vector3, hull: bool
   for (let i = 0; i < points.length; i += 3) {
     const x = points[i] - origin.x, y = points[i + 1] - origin.y, z = points[i + 2] - origin.z, length = x * x + y * y + z * z;
     if (length > reach) {reach = length; tip.set(x, y, z);}
-    for (let d = 0, r = 0; d < LANES; d++, r += 3) {
+    // The direction grid is symmetric in reverse order. Fit both ends
+    // with one projection, preserving traversal and Float32 tie breaking.
+    for (let d = 0, r = 0; d < LANES / 2; d++, r += 3) {
       const along = RAYS[r] * x + RAYS[r + 1] * y + RAYS[r + 2] * z;
       if (along > extremes[d]) {extremes[d] = along; out[r] = x; out[r + 1] = y; out[r + 2] = z;}
+      const opposite = LANES - 1 - d;
+      if (-along > extremes[opposite]) {
+        const k = opposite * 3;
+        extremes[opposite] = -along; out[k] = x; out[k + 1] = y; out[k + 2] = z;
+      }
     }
   }
   const axis = tip.clone().normalize();

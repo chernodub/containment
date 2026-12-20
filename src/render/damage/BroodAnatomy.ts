@@ -228,6 +228,7 @@ export function liftPart(mesh: T.SkinnedMesh, part: number, socket?: T.Vector4, 
     weights.normalized && weights.array instanceof Uint16Array ? weights.array : undefined;
   const palette: T.Matrix4[] = [], point = new T.Vector4(), posed = new T.Vector4();
   const {bones, boneInverses} = mesh.skeleton;
+  const bounds = (geometry.boundingBox ?? new T.Box3()).makeEmpty();
   if (!socket) torn.fill(2);
   for (let i = 0; i < vertices.length; i++) {
     const v = vertices[i];
@@ -260,9 +261,10 @@ export function liftPart(mesh: T.SkinnedMesh, part: number, socket?: T.Vector4, 
       mesh.applyBoneTransform(v, p);
     } else mesh.getVertexPosition(v, p);
     p.applyMatrix4(mesh.matrixWorld).toArray(positions, 3*i);
+    // Measure the actual Float32 positions, including any seam duplicates.
+    bounds.expandByPoint(p.fromArray(positions, 3*i));
   }
   accumulateNormals(positions, indices, normals);
-  const bounds = (geometry.boundingBox ?? new T.Box3()).setFromArray(positions);
   const center = bounds.getCenter(new T.Vector3());
   // A translation leaves the normals unchanged. Normalize just once.
   for (let i = 0; i < positions.length; i += 3) {
@@ -271,7 +273,12 @@ export function liftPart(mesh: T.SkinnedMesh, part: number, socket?: T.Vector4, 
     positions[i+2] -= center.z;
     p.fromArray(normals, i).normalize().toArray(normals, i);
   }
-  geometry.boundingBox = bounds.setFromArray(positions);
+  // Subtraction and Float32 rounding are monotone. The same vertices
+  // still supply the extrema, so translate just the two corners.
+  for (const end of [bounds.min, bounds.max]) {
+    end.set(Math.fround(end.x-center.x), Math.fround(end.y-center.y), Math.fround(end.z-center.z));
+  }
+  geometry.boundingBox = bounds;
   if (spare) {
     geometry.boundingSphere = null;
     geometry.attributes.position.needsUpdate = true;
