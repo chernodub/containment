@@ -243,7 +243,7 @@ const roomStages={
   'shielding-gate':{at:[489,650],span:4.9,focus:[0,1.34,.04],cameraDirection:[.315,.33,1]},
   'containment-annulus':{at:[576,400],span:5.4,focus:[0,-1.37,.35],cameraDirection:[-.44,1.44,1]},
   'manual-control-chamber':{at:[363,362],span:3.8,focus:[0,1,.08],subject:{x:1.05,z:.90},cameraDirection:[.2,1.3,1]},
-  'overload-floor':{at:[660,710],span:4.7,focus:[0,.75,-.45],subject:{x:-.30,z:.18},cameraDirection:[.16,.76,.88]},
+  'overload-floor':{at:[626,598],span:5.8,focus:[0,-1.62,0],subject:{x:0,z:0},cameraDirection:[-.16,.83,.76]},
 };
 const opener=(family,champion)=>({kind:'enemy',family,champion,aim:2.3});
 add('route-legacy-queen',[opener('queen')],{frameSubject:true,transparent:true,format:'webp'});

@@ -40,7 +40,6 @@ import {buildRoomInteriors} from './world/RoomInteriors';
 import {PresentationHold} from './motion/PresentationHold'; // M10 bounded presentation clock
 import {Tumble} from './motion/Tumble';
 import {actorImpact,actorDeathCue,enemyMotionAim} from './motion/MotionEvents'; // M9 presentation-only routing
-import {shipArchitectureRoom} from './world/ShipArchitectureRoom';
 import {attachRoomKits,KIT_STANDARD_ROOMS} from './world/RoomKitDressing';
 import {AREA_ATTACK_DELAY_MS} from '../game/enemies/QueenBossSystem';
 import { registerGeometry, GEOMETRY_CLASSES } from './post/GeometryBuffer';
@@ -74,7 +73,6 @@ import {addWorldDressing,updateWorldDressing} from './world/WorldDressing';
 import {clearInteriorCutaways,updateOriginalInteriorCutaways} from './world/OriginalInteriorCutaways';
 import {PlayerBeacon} from './vfx/PlayerBeacon';
 import {SceneLighting,ContactShadows} from './SceneLighting';
-import {authoredRoom} from './AuthoredRooms';
 import {ActorPool,CORPSE_CAP,CORPSE_FADE_RESERVE,WAVE_RESERVES} from './ActorPool';
 import {PickupInstances} from './PickupInstances';
 import {batch} from './meshParts';
@@ -379,9 +377,6 @@ export class DepthRenderer {
  addTrauma(amount:number){this.cameraRig.addTrauma(amount);}
  kick(angle:number,amount:number){this.cameraRig.kick(angle,amount);}
  punch(amount:number,ms:number){this.cameraRig.punch(amount,ms);}
- private buildRoomArchitecture(node:RunNode,t:RoomTemplate):T.Group|null{
-  return shipArchitectureRoom(node.templateId,t)??authoredRoom(node.templateId,t);
- }
  /** Build each finite presentation once. The last two passes warm the shared
   * combat materials under both the reactor and ordinary lighting layouts. */
  async prepareExpedition(first:RunNode,report:(percent:number,label:string,note:string)=>void){
@@ -768,9 +763,7 @@ export class DepthRenderer {
    this.world.add(map.root);
    return;
   }
-  const bespoke=node.arena?null:this.buildRoomArchitecture(node,t);
-  if(bespoke){this.world.add(bespoke);
-  }else if(!node.arena){
+  if(!node.arena){
   const floor=box(this.world,w/2,-.18,h/2,w,.32,h,this.floorMaterial,0);floor.receiveShadow=true;this.surfaces.uv(floor,3.2);
   box(this.world,w/2,-.57,h/2,w+.6,.5,h+.6,MAT.black);
   // Low foreground parapets and tall rear bulkheads keep combat readable.
@@ -828,7 +821,7 @@ export class DepthRenderer {
   const interiors=node.arena?null:buildRoomInteriors(node.templateId,t,this.world);if(interiors)this.world.add(interiors);
   this.world.userData.lightingBoundary=t.boundary?.map(p=>({x:p.x/UNIT,y:p.y/UNIT}));
   if(!node.arena){
-   if(!bespoke||this.roomEnvironment==='containment')addRoomPracticals(this.world,w,h,this.roomEnvironment,this.roomEnvironment==='reactor'?undefined:this.world.userData.lightingBoundary);
+   addRoomPracticals(this.world,w,h,this.roomEnvironment,this.roomEnvironment==='reactor'?undefined:this.world.userData.lightingBoundary);
    addInteriorPracticals(this.world,t,this.roomEnvironment);
   }
   const batchStarted=performance.now();this.world.userData.staticBatching=batchStaticRoom(this.world);timing.phases.staticBatching=performance.now()-batchStarted;
@@ -1579,10 +1572,11 @@ export class DepthRenderer {
   // Intermissions freeze the map clock. A cached room can still have its last exit pose.
   const snapExit=this.firstMapFrame||intermission||reducedMotion;
   const casterMoved=this.room.map?.update({time:this.time,dt,exitOpen,reducedMotion,incoming:game.incoming,snapExit,
+   encounterProgress:this.room.map.encounterProgress&&!menu?game.encounterProgress:undefined,
    cleared:!menu&&game.expedition.run.completedNodeIds.length>game.node.depth});
   this.firstMapFrame=false;
   if(this.atmosphere?.root)this.atmosphere.root.visible=!menu&&!this.room.map&&this.tier==='high'&&this.options.atmosphere;
-  this.heatClock+=dt;if(this.heatClock>1.5&&this.tier==='high'&&this.options.atmosphere&&this.options.distortion&&!this.motionQuery?.matches){this.heatClock=0;if(this.roomEnvironment==='engineering'||this.roomEnvironment==='reactor'||this.roomEnvironment==='cryogenics'){const fixture=this.lighting.fixtures[0],core=game.node.templateId==='overload-floor'?this.lighting.staging:null;this.post.distortion.heat(core?.coreX??fixture.position.x,core?.coreZ??fixture.position.z,core?2.4:3,core?.0024:this.roomEnvironment==='cryogenics'?-.0006:.0012,2.5);}}
+  this.heatClock+=dt;if(this.heatClock>1.5&&this.tier==='high'&&this.options.atmosphere&&this.options.distortion&&!this.motionQuery?.matches){this.heatClock=0;if(this.roomEnvironment==='engineering'||this.roomEnvironment==='reactor'||this.roomEnvironment==='cryogenics'){const fixture=this.lighting.fixtures[0],core=this.room.map?.heatOrigin;this.post.distortion.heat(core?.x??fixture.position.x,core?.z??fixture.position.z,core?2.4:3,core?.0024:this.roomEnvironment==='cryogenics'?-.0006:.0012,2.5);}}
   // Age the shared pool before refreshing every continuously attached source.
   if(this.tier==='high'&&this.options.dynamicLights)for(let index=0;index<enemies.length;index++){
    const e=enemies[index],status=this.actors.get(e.id)?.root.userData.visualStatus;
@@ -1736,6 +1730,9 @@ export class DepthRenderer {
 
  private captureRoomReflections(){
   if(!this.reflection||this.reflection.texture)return;
+  // A reused map may still have the previous run's hot materials.
+  const map=this.room.map;
+  if(map?.encounterProgress)map.update({time:0,dt:0,exitOpen:false,reducedMotion:true,incoming:[],snapExit:true,cleared:false});
   const excluded=this.scene.children.filter(object=>object!==this.world&&object!==this.lighting.root&&object!==this.arena?.root);
   excluded.push(this.lighting.lamp.root,this.lighting.pool.root,this.lighting.blast);
   const storyParticles=this.world.getObjectByName('source-anchored-story-particles');if(storyParticles)excluded.push(storyParticles);

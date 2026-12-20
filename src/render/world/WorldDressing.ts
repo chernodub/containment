@@ -1,5 +1,3 @@
-import {captureDoorPracticalMounts} from '../lighting/DoorPracticalMounts';
-import {addRoom41Doors} from './Room41Doors';
 import * as T from 'three';
 import {addMountedIngress} from './MountedIngress';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -15,7 +13,6 @@ import {deckFootprintSupported,deckSolidRectangles} from './DeckMarkings';
 
 const UNIT=32;
 const ROOM_IDEAS:Readonly<Record<string,string>>={
- 'overload-floor':'terminal-alarm-sequence',
  'reactor-vault':'queen-nest-foundation',
 };
 const MOOD_ACCENT:Record<ShipEnvironment,number>={cryogenics:0x9fe8ff,habitation:0xe5ad70,security:0xff7354,cargo:0xddad61,communications:0x71dac4,engineering:0xffc260,maintenance:0x7fcdb9,infested:0x9dff5a,containment:0xb79cff,reactor:0xffad61};
@@ -203,8 +200,6 @@ export function addWorldDressing(world:T.Group,template:RoomTemplate,environment
     }
     root.userData.breachCount=index+1;
   }
-  const doorBox = captureDoorPracticalMounts(world, template.width / (2 * UNIT), box, steel);
-  addRoom41Doors(template, doorBox, steel, dark, paint, signal, world.getObjectByName('exit-guidance'));
 
   const ingressBuckets=new Set(buckets.keys());
   root.userData.mountedIngress=addMountedIngress(templateId,template,{box,vertexCount:m=>(buckets.get(m)??[]).reduce((n,g)=>n+g.attributes.position.count,0)},{steel,dark,signal});

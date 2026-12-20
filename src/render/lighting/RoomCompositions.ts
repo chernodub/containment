@@ -4,7 +4,6 @@ export type RoomComposition=Readonly<{
 }>;
 const composition=(idea:string,keyOffset:readonly [number,number,number],keyGain=1,fillGain=1,practicalGain=1):RoomComposition=>Object.freeze({idea,keyOffset,keyGain,fillGain,practicalGain});
 export const ROOM_COMPOSITIONS:Readonly<Record<string,RoomComposition>>=Object.freeze({
-  'overload-floor':composition('White-hot energy keys the deck outward from the failed reactor well',[0,3.2,0],1.25,.85,.85),
   'reactor-vault':composition('The Queen owns the brightest key and a cold counter-rim',[0,9,7],1,1,1),
   receiving:composition('Amber arrival lanes between the surviving cargo',[-15,8,12],2.2,1.8,3.2),
   'forklift-loop':composition('Warm service pools around the dark freight block',[-15,8,12],2.6,2,4),

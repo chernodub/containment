@@ -7,7 +7,6 @@ interface Stamp {
   inset?: string;
 }
 const stamps:Record<string,Stamp>={
-  'overload-floor':{pitch:[178,137],grooves:'M0 34h43l18 18h57l18 -18h42 M0 42h40l18 18h63l18 -18h39 M63 78h53 M63 84h53'},
 };
 
 export function paintRoomFunction(c:CanvasRenderingContext2D,room:RoomTemplate,arena:Point){

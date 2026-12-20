@@ -49,7 +49,7 @@ const rooms={
       {at:[0,-2.72,.38],color:0xb69aff,intensity:4,distance:3.3}]},
   'manual-control-chamber':{at:[363,362],eye:[1.15,5.6,3.8],aim:[0,1.02,.08],key:0xffe6bc,
     fov:30,jamb:false,lamp:false,wall:23,reflection:.19,fill:.68,keyHeight:1.04,rimHeight:1.27},
-  'overload-floor':{emission:.78,exposure:.98,bloom:{threshold:.77,strength:.39,radius:5},reflection:.22,at:[700,508],eye:[-6.7,4.0,9.3],aim:[.1,1.55,0],lamp:false,jamb:false,key:0xffac69,haze:0x303338},
+  'overload-floor':{emission:.78,exposure:.98,bloom:{threshold:.77,strength:.39,radius:5},reflection:.22,at:[626,598],eye:[-1.6,6.1,6.9],aim:[0,-1.62,0],lamp:false,jamb:false,key:0xffac69,haze:0x303338},
 };
 
 function setRoom(plan,cine,id,spec){
@@ -104,7 +104,7 @@ const offers={
     subjects:[{...supply('health',.02,0,-.25,1.06),finish:{statusColor:0x6bbd92}}]},
   capacitor:{room:'relay-racks',at:[711,518],eye:[-1.38,1.75,2.45],aim:[-.12,1.24,0],key:0x9fe5ff,
     subjects:[{...supply('overdrive',.04,0,.29,1.14),finish:{statusColor:0x39c2d6,cellSocket:true}}]},
-  'meltdown-capacitor':{room:'overload-floor',at:[545,570],eye:[1.15,1.68,2.45],aim:[.06,1.26,0],key:0xff8549,
+  'meltdown-capacitor':{room:'overload-floor',at:[577,814],eye:[1.15,1.68,2.45],aim:[.06,1.26,0],key:0xff8549,
     subjects:[{...supply('overdrive',-.06,0,-.55,1.14),finish:{statusColor:0xff691e,cellSocket:true}}]},
   upgrade:{fill:.43,keyHeight:1.2,room:'infested-workshop',at:[609,444],eye:[2.08,2.85,3.97],
     aim:[0,.935,.04],fov:35,key:0xffdbac,lamp:false,jamb:false,rimHeight:1.43,wall:16,

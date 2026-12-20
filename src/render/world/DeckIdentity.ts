@@ -1,22 +1,8 @@
-import {paintDeckAftermath} from './DeckAftermath';
-import {ROOM_STORY_ROUTE, type StoryTemplateId} from '../../game/roguelike/storyRooms';
-import type {RoomTemplate} from '../../game/roguelike/types';
-import {clipFightingDeck} from './FightingDeck';
-import {deckSolidRectangles} from './DeckMarkings';
 import type {InfiniteTile} from '../../game/infinite/arena';
 import {infiniteDeck} from './InfiniteDeck';
 
 // Room-space artwork for the existing wear atlas. Neutral grey leaves the
 // steel intact, darker inks absorb light and lighter pigments pick up fill.
-type Scheme = {
-  legend:string; at:[number,number]; ink:string; lamp:string;
-  runs:string[]; dial?:[number,number,number];
-};
-const plans:Partial<Record<StoryTemplateId,Scheme>>={
-  'overload-floor':{legend:'CORE',at:[382,457],ink:'#f9a04f',lamp:'#ff842e',
-    runs:['M108 568H327L543 784H850L1048 586V409L899 260H390L299 351V540L327 568','M1048 568H1191'],dial:[700,510,266]},
-};
-
 type Pen=CanvasRenderingContext2D;
 
 function stroke(c:Pen,path:Path2D,color:string,width:number,alpha:number,dash:number[]=[]){
@@ -50,7 +36,7 @@ function skylight(c:Pen,[x,y,angle,count]:[number,number,number,number],color:st
   c.restore();
 }
 
-function indexRing(c:Pen,[x,y,r]:NonNullable<Scheme['dial']>,ink:string){
+function indexRing(c:Pen,[x,y,r]:[number,number,number],ink:string){
   c.save();c.translate(x,y);
   const arc=(radius:number,start:number,end:number)=>{
     const p=new Path2D();p.arc(0,0,radius,start,end);return p;
@@ -66,7 +52,7 @@ function indexRing(c:Pen,[x,y,r]:NonNullable<Scheme['dial']>,ink:string){
   c.restore();
 }
 
-function station(c:Pen,{at:[x,y],legend,ink}:Scheme,index:number){
+function station(c:Pen,{at:[x,y],legend,ink}:{at:[number,number];legend:string;ink:string},index:number){
   c.save();c.translate(x,y);c.textAlign='center';c.textBaseline='middle';
   // Keep the stencilled identifier legible across line changes and scuffs.
   c.save();c.scale(1.95,1);
@@ -83,16 +69,6 @@ function station(c:Pen,{at:[x,y],legend,ink}:Scheme,index:number){
 
 /** Small service marks at the new turns. They share the baked wear layer
  * and use the local deck ink so they stay distinct from live warnings. */
-function serviceMarks(c:Pen,id:string,ink:string,lamp:string){
-  c.save();
-  c.fillStyle=ink;
-  c.font='600 17px "Barlow Condensed",sans-serif';
-  c.textAlign='left';c.textBaseline='middle';
-  switch(id){
-  }
-  c.restore();
-}
-
 export type InfiniteWear = { steel:HTMLImageElement; decals:HTMLImageElement };
 
 /** Paint the existing steel deck's wear channel in tile coordinates. Every run
@@ -156,7 +132,7 @@ export function paintInfiniteTile(c:Pen, tile:InfiniteTile, wear?:InfiniteWear){
   skylight(c,[west ? x-246 : x+44,y-185,west ? .46 : -.46,2+seed%3],ink);
   if(dial)indexRing(c,[x,y,141],ink);
   const legend=start?'INFINITE':t.name.split(' ').pop()!.toUpperCase();
-  station(c,{at:[x,start?y+71:y],legend,ink,lamp:ink,runs:[]},seed%99);
+  station(c,{at:[x,start?y+71:y],legend,ink},seed%99);
   // Faded skirt shadows and interrupted apron paint follow the actual bays.
   for(const [i,r] of t.obstacles.entries()){
     const cx=r.x+r.width/2,cy=r.y+r.height/2;
@@ -189,48 +165,5 @@ export function paintInfiniteTile(c:Pen, tile:InfiniteTile, wear?:InfiniteWear){
     stroke(c,grille,'#121d23',4,.94);
     castLight(c,p.x,p.y,44,40,ink,.19);
   }
-  c.restore();
-}
-
-export function paintDeckIdentity(c:Pen,t:RoomTemplate){
-  const scheme=plans[t.id as StoryTemplateId];if(!scheme)return;
-  const {ink,lamp,runs,dial}=scheme;
-  c.save();clipFightingDeck(c,t);c.globalCompositeOperation='source-over';c.lineJoin='round';
-  if(dial)indexRing(c,dial,ink);
-  for(const run of runs){
-    const path=new Path2D(run);
-    stroke(c,path,'#31434c',29,.32);
-    stroke(c,path,ink,18,.48);
-    stroke(c,path,'#394754',10,.75);
-    stroke(c,path,ink,3,.68,[32,8,4,8]);
-  }
-  // Baked contact occlusion and reflected colour hug actual solid edges.
-  const shapes=[...t.voids??[]].map(poly=>{
-    const p=new Path2D();for(const v of poly)p.lineTo(v.x,v.y);p.closePath();return p;
-  });
-  for(const r of deckSolidRectangles(t)){
-    const p=new Path2D();p.rect(r.x,r.y,r.width,r.height);shapes.push(p);
-  }
-  for(const p of shapes){
-    stroke(c,p,'#1b2430',41,.12);stroke(c,p,'#0d1b27',20,.22);stroke(c,p,'#091625',9,.46);
-  }
-  serviceMarks(c,t.id,ink,lamp);
-  paintDeckAftermath(c,t.id);
-  for(const p of t.breaches){
-    castLight(c,p.x,p.y,72,49,lamp,.24);
-    const lip=new Path2D();lip.rect(p.x-27,p.y-22,54,44);
-    stroke(c,lip,ink,3,.63,[17,8]);
-  }
-  castLight(c,t.spawn.x-50,t.spawn.y,148,91,lamp,.37);
-  castLight(c,t.exit.x+24,t.exit.y,135,90,lamp,.32);
-  if(dial&&t.id==='overload-floor'){
-    const [x,y]=dial;
-    const radius=173;
-    for(let i=0;i<8;i++){
-      const a=i*Math.PI/4;
-      castLight(c,x+Math.cos(a)*radius,y+Math.sin(a)*radius,109,66,lamp,.34,a);
-    }
-  }
-  station(c,scheme,ROOM_STORY_ROUTE.findIndex(room=>room.templateId===t.id));
   c.restore();
 }

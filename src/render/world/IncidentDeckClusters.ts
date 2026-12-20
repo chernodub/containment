@@ -3,7 +3,6 @@ import {laneWorklight} from '../lighting/LaneWorklight';
 // Silhouettes of pieces shed by the fixture. Each pair shares the shape
 // language of one machine, and is painted into the existing clipped skin.
 const debris:Record<string,readonly [string,string]>={
- 'overload-floor':['M-37 -6l20 -5 18 8 34 -3v9L0 7l-18 -9 -19 5Z','M-30 -3l14 -4 17 9 29 -3'],
 };
 
 export function paintIncidentClusters(c:CanvasRenderingContext2D,id:string){

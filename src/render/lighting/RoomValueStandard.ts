@@ -33,24 +33,7 @@ export type RoomValueProfile = Readonly<{
   exit: number;
 }>;
 
-const profile = (p: RoomValueProfile) => Object.freeze(p);
-
 export const ROOM_VALUE_PROFILES: Readonly<Record<string, RoomValueProfile>> = Object.freeze({
-  // Occupied pod windows, medical observation face and south life-support chain.
-  // Warm cabin lamps at interrupted packing, opposite cabin and common nook.
-  // Skylight on the garden, promenade water counter and dining court.
-  // Boarding scar, wedged pod and pressure lock.
-  'overload-floor': profile({
-    landmark:{at:[700,510],color:0xff9a52,radius:7.6,body:.94,spill:.11,height:4.15,keyGain:1.28},
-    // Reaction-feed diffuser, core's east rim, exhaust-housing diffuser.
-    fixturesAt:[[640,200],[890,480],[640,900]],
-    floor:{lit:.56,unlit:.29,edge:.15},perimeter:{inner:3.8,outer:10,value:.44,lane:.85},
-    wall:{value:.66,saturation:.74},floorSaturation:.66,tint:0xf3ccaa,
-    fixtures:.22,practicals:.54,ambient:.50,marineGlow:1,exit:.95,
-  }),
-  // Palest room: cold inspection pools on the portal; cage recesses remain moody yet legible.
-  // Wet teal plant: warm copper loops stay as tint, the floor stops being a green wash.
-  // Already dark: cooling-aisle pools on the lanes, rack backs moody, panels crisp.
 });
 
 export function roomValueProfile(templateId?: string): RoomValueProfile | undefined {

@@ -12,6 +12,7 @@ import {diagnosticGallery} from './diagnosticGallery';
 import {freightHold} from './freightHold';
 import {infestedWorkshop} from './infestedWorkshop';
 import {manualControlChamber} from './manualControlChamber';
+import {overloadFloor} from './overloadFloor';
 import {passengerVault} from './passengerVault';
 import {relayRacks} from './relayRacks';
 import {residentialGallery} from './residentialGallery';
@@ -40,6 +41,7 @@ const SCENES:Readonly<Partial<Record<TemplateId,MapBuilder>>>={
  'infested-workshop':infestedWorkshop,
  'shielding-gate':shieldingGate,
  'manual-control-chamber':manualControlChamber,
+ 'overload-floor':overloadFloor,
  'swarm-junction':swarmJunction,
 };
 

@@ -10,8 +10,5 @@ export function brokenLaneEnd(p:IncidentPieces,id:string,origin:number){
    p.rod([origin+x,h,z],[origin+u,k,v],r,color);
  const rim=(x:number,z:number,r:number,h:number,color:number)=>p.rod([origin+x,.5,z],[origin+x,h,z],r,color);
  switch(id){
- case 'overload-floor':
-  for(const z of [31,47]){tube(-48,z,4,-6,z+6,8,4,copper);tube(6,z+11,7,37,z+5,3,4,copper);}
-  for(const x of [-36,-23,25])box(x,41,6,29,7,iron,.14);break;
  }
 }

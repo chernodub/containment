@@ -21,9 +21,7 @@ export type ShipInteriorFurnishing = Readonly<{
     source: 'wall' | 'solid';
 }>;
 /** Original room kit, after the three-room standard's native art review. */
-export const FURNISHED_STORY_ROOMS: ReadonlySet<string> = new Set([
-    'overload-floor',
-]);
+export const FURNISHED_STORY_ROOMS: ReadonlySet<string> = new Set<string>();
 type Asset = Readonly<{
     pack: ShipInteriorFurnishing['pack'];
     name: string;
@@ -58,7 +56,6 @@ const MANIFOLD = industrial('pipe-manifold', 3.2, .7);
 const REACTOR = industrial('reactor-servicebay', 3.5, 1.2);
 /** Functional equipment vocabulary for each story room. */
 const ROOM_ASSETS: Readonly<Record<string, readonly Asset[]>> = Object.freeze({
-    'overload-floor': Object.freeze([REACTOR, MANIFOLD, COMMS]),
 });
 const UNIT = 32, MAX_PROTRUSION = 48, FRONT_CLEARANCE = 140, FIGHT_RADIUS = 144;
 const SCALE = Object.freeze([1, 1, 1] as const);

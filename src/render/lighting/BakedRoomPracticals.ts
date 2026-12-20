@@ -2,7 +2,6 @@ import {Color, DataTexture, Group, LinearFilter, Mesh, MeshBasicMaterial, RGBAFo
 import {deckWindow} from './DeckWindows';
 import {SHIP_ARCHITECTURE_PLANS} from '../../game/roguelike/shipArchitectureLayouts';
 import type {ShipPlan} from '../../game/roguelike/shipArchitecturePlan';
-import {doorPracticalMounts} from './DoorPracticalMounts';
 import type {RoomTemplate} from '../../game/roguelike/types';
 import {IncidentPieces} from '../world/Inc13StoryIncidents';
 import {arenaKeySource} from './ArenaKey';
@@ -99,29 +98,17 @@ function bakePracticalWash(room:RoomTemplate,lamps:Practical[]):PracticalBake{
   return {map,bounds:new Vector4(32/room.width,32/room.height,.5/size,1-.5/size)};
 }
 
-export function addBakedRoomPracticals(root:Group,room:RoomTemplate,world:Group):void{
+export function addBakedRoomPracticals(root:Group,room:RoomTemplate):void{
   const plan=SHIP_ARCHITECTURE_PLANS[room.id as keyof typeof SHIP_ARCHITECTURE_PLANS] as ShipPlan|undefined;
   if(!plan)return;
   const pieces=new IncidentPieces(),lamps:Practical[]=[];
-  const doors=doorPracticalMounts(world);
-  for(const door of doors){
-    const {x,y,z,width,inward}=door;
-    const color=inward>0?0x52d6d3:0xffae51;
-    // The narrow diffusers stay on the inboard shoulder of the cap,
-    // clear of the centre's existing ready-state indicator.
-    for(const offset of [-.23,.23]){
-      pieces.box(x*32,y*32+.34,(z+offset*width)*32,
-        width*.25*32,.75,2.3,color,Math.PI/2);
-    }
-    lamps.push({x:(x+inward*.78)*32,y:(y-.23)*32,z:z*32,color,reach:3.8,gain:.84});
-  }
   const placements=(root.userData.placements??[]) as readonly KitPlacement[];
   const key=arenaKeySource(room.id);
   if(key){
-    const occupied=[...lamps.filter(source=>source.reach>=2.4),{x:key.x*32,z:key.z*32}];
+    const occupied=[{x:key.x*32,z:key.z*32}];
     const washColor=new Color(0x5b7c9f).lerp(new Color(key.color),.10).getHex();
     const gain=.83;
-    for(const guide of deckGuidePracticals(room,occupied,doors)){
+    for(const guide of deckGuidePracticals(room,occupied)){
       const {x,z,yaw,wall,reach}=guide;
       const y=wall?20:14;
       // Mount physical sconce housings ONLY along walls/doors/obstacles; never scatter

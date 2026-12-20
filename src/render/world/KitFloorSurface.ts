@@ -10,7 +10,6 @@ type Mark={x:number;z:number;kind:string};
 export type KitFloorProof={idea:string;coverage:number;triangles:number;features:Record<string,number>;views:{x:number;z:number;features:string[]}[];maxHeight:number;aftermath:FloorAftermathProof};
 /** Floor-only albedo calibration after the saved all20 density value audit. */
 export const KIT_FLOOR_VALUE_GAIN:Readonly<Record<string,number>>={
- 'overload-floor':.78,
 };
 const FLOOR_IDEAS:Record<ShipEnvironment,string>={
  cryogenics:'Quiet release aisle, broad frost creep at berth seals and interrupted evacuation tracks',

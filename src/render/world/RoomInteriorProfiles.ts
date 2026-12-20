@@ -17,5 +17,4 @@ export const INTERIOR_WALL_FINISHES: Record<string, readonly [
     number,
     number
 ]> = {
-    'overload-floor': [0xa88d70, 0xd1bea0],
 };

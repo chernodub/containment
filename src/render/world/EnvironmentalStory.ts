@@ -72,11 +72,6 @@ export function addEnvironmentalStory(world:T.Group,template:RoomTemplate,enviro
       root.userData.overheadMachines=index+1;
     }
   }
-  if(environment==='reactor'&&templateId==='overload-floor'&&template.voids?.length){
-    const hole=template.voids[0],x=hole.reduce((sum,p)=>sum+p.x,0)/hole.length/32,z=hole.reduce((sum,p)=>sum+p.y,0)/hole.length/32;
-    // Vent from the broken rim, not beneath the opaque crown's centre.
-    for(let i=0;i<3;i++)origins.push({x:x+Math.cos(i*2.1)*3.1,y:2.8,z:z+Math.sin(i*2.1)*3.1,kind:3});
-  }
   if(environment==='maintenance'){
     const leaks=world.getObjectByName('g2-world-dressing')?.userData.leakOrigins as Array<{x:number;y:number;z:number}>|undefined;
     for(const leak of leaks??[])origins.push({...leak,kind:2});
