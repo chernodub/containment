@@ -429,6 +429,10 @@ export class DepthRenderer {
   this.checkGraphicsGeneration(generation);
   this.prepareDeathPhysics(first);
  }
+ /** Only during startup, while the effect pools are still empty. */
+ prepareContactEffects(deck:DepthGame['geometry'], impacts:readonly GameEffect[]){
+  this.effects.prepareContact(deck,impacts);
+ }
  // Loading a room builds static colliders but never exercises articulated
  // bodies. Run the first joint solves off-scene so the first kill doesn't
  // compile them during combat or touch a prepared room's contact history.

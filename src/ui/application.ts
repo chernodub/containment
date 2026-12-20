@@ -41,6 +41,23 @@ export function debugRunSeed(search: string): number | undefined {
     const seed = Number(raw);
     return Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff ? seed : undefined;
 }
+// The first hit otherwise compiles projectile, damage and kill handling on
+// the same frame as the first ragdoll. Use the ready-to-fire preset so the
+// throwaway game needs no draft, input controller, storage or audio.
+function prepareFirstContact(renderer: DepthRenderer): void {
+    const impacts: GameEffect[] = [];
+    const practice = new DepthGame(event => {
+        if (event.type === 'hit' || event.type === 'corpse') impacts.push(event);
+    });
+    practice.newRun(1729, {version: 2, rig: 'arc'});
+    const {x, y} = practice.player;
+    practice.enemies.spawn('crawler', x + 62, y);
+    const shot = {x: 0, y: 0, angle: 0, fire: true, autoAim: false};
+    // Cover the weapon draw and one close-range blast, bounded even if it misses.
+    for (let i = 0; i < 4 && !practice.kills; i++) practice.update(50, shot);
+    renderer.prepareContactEffects(practice.geometry, impacts);
+}
+
 /** Initialize assets, game, input and graphics recovery. */
 export async function bootstrap(startup: ReturnType<typeof showStartup>) {
     const fail = (title: string, message: string) => {
@@ -144,6 +161,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
     };
     try {
         await renderer.prepareExpedition(game.node, startup.report);
+        prepareFirstContact(renderer);
         startup.report(100, 'Ready', 'Opening the main menu…');
         await new Promise(requestAnimationFrame);
     }
