@@ -6,6 +6,7 @@ FINISHES = {
     "ochre": ("soft", 0xC68A38, 0xE2B870),
     "lagoon": ("soft", 0x236971, 0x68979A),
     "madder": ("soft", 0xA04437, 0xCE7352),
+    "indigo": ("soft", 0x282E55, 0x565679),
     "wool": ("soft", 0xD5C39F, 0xE5D7BF),
     "jade": ("paint", 0x286C68, 0x85A595),
     "oxhide": ("paint", 0x743933, 0xA66346),

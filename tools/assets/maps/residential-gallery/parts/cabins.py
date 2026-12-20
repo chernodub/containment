@@ -1245,6 +1245,32 @@ def _bedspread(kit, cx, width, finish, quilt=False):
     fabric.effects.append(binding)
 
 
+def _folded_throw(kit):
+    """Two layers of indigo wool, with the striped end turned back across the rumpled cover."""
+    from walls import bent_sheet
+
+    def fold(u, v, top):
+        x = 41.56 + .346*u + .14*(v-.5) + .043*math.sin(5*v)
+        y = -3.25 + 1.07*v - .06*u + .025*math.cos(5*u)
+        z = .931 + .042*math.sin(7*u+v) + .024*math.cos(3*u-6*v)
+        if top:
+            z += .064 + .052*math.sin(v*math.pi)
+        return x, y, z
+
+    # Follow the skew of the turned edge so the bands stay woven into the fold.
+    def stripes(c):
+        u = (c.p[:, 0]-41.59)/.346
+        t = c.p[:, 1]+3.25+.06*u-.025*np.cos(5*u)
+        band = np.maximum(surface._step(.088, .036, abs(t-.58)), surface._step(.049, .012, abs(t-.76)))
+        c.color = surface._mix(c.color, surface.linear(0xE0B672), .82*band)
+
+    for top, run in ((False, np.linspace(0, 1, 10)), (True, (.43, .49, .55, .61, .65, .71, .75, .83, .91, .99))):
+        grid = [[fold(u, v, top) for v in run] for u in np.linspace(-1, 1, 13)]
+        piece = kit.add(bent_sheet(grid, .075 if top else .112), finish="indigo", detail="wool")
+        if top:
+            piece.effects.append(stripes)
+
+
 def _puff(kit, at, length, width, height, finish, turn, ripple=0):
     """Compressed underside, pinched ends and uneven loft along a stuffed textile."""
     sections = []
@@ -1428,7 +1454,7 @@ def _cabin3_furnishings(kit):
     _puff(kit, (42.12, -2.63, 0.62), 0.93, 0.42, 0.235, "wool", 86)
     _puff(kit, (41.98, -3.08, 0.64), 0.43, 0.38, 0.21, "blanket", 16)
     _bedspread(kit, 41.47, .926, "ochre")
-    _puff(kit, (41.62,-2.61,.71), 1.30, .51, .28, "madder", 77, ripple=-.081)
+    _folded_throw(kit)
 
     # Built-in wood bedside nightstand (`X = 40.40..40.96, Y = -2.66..-1.90, Z = 0..0.64 m`).
     with kit.collect() as stand_wood:

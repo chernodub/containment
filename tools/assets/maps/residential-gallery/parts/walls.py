@@ -614,9 +614,18 @@ def _side_services(kit):
     for east, wall, y0, y1 in ((True,44.78,-12.75,-3.68), (False,18.98,-17.98,-3.68)):
         side = 1 if east else -1
         with kit.collect() as made:
+            # The elbows penetrate a common hull plate below the pipe rack.
+            for end in (y0, y1):
+                kit.plate(rect(1.99,.92,.07),.51,edge=.016,finish="curb",
+                          at=(wall+side*.83,end,2.93))
+                kit.plate(rect(1.78,.74,.05),.09,edge=.009,finish="steel",
+                          at=(wall+side*.86,end,3.396))
             for i,(dx,rad,finish) in enumerate(((.41,.138,"steel"),(.89,.203,"jade"),(1.34,.115,"brass"))):
                 x = wall+side*dx
                 z = 3.64+rad
+                for end in (y0, y1):
+                    kit.drum(rad+.04,.154,n=10,flange=.031,flange_width=.04,
+                             finish="dark",at=(x,end,3.535))
                 kit.sweep(round_bar(rad,n=8),[(x,y0,3.35),(x,y0,z),(x,y1,z),(x,y1,3.35)],
                           bend=.28,chamfer=0,finish=finish,wear=.64)
                 for yy in np.arange(y0+.71+i*.13,y1-.62,2.4):
