@@ -37,7 +37,7 @@ export type GraphicsOptions = Readonly<{
   inkOutlines: InkOutlines;
   /** Broad surface value bands and reduced photographic material detail. */
   stylizedShading: boolean;
-  /** Adjust scene and output resolution to follow the display during combat. */
+  /** Adjust scene resolution between 75% and 100% in combat, keeping the canvas at full size. */
   adaptiveResolution: boolean;
   /** Internal resolution multiplier, 0.5–1. */
   resolutionScale: number;
