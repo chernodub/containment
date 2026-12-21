@@ -23,4 +23,4 @@ FINISHES = {
 }
 
 PARTS = ['antenna', 'deck', 'hull', 'locks', 'receiver', 'aperture', 'machinery',
-         'service', 'returns', 'recess']
+         'service', 'returns', 'recess', 'watch', 'conduits']

@@ -94,3 +94,36 @@ def build(k):
     trunk([(1201,873),(1201,966),(1154,966)], -1.04, .36)
     trunk([(1261,877),(1261,1086)], -.68, .51, 'service_jacket')
     trunk([(1156,1017),(1206,1017),(1206,1085)], -.63, .31)
+
+    # Outboard descent beside the thrust bearing and the compressor
+    # return. The hose crosses under a pair of clamshell couplings.
+    def pad(x,y,w,d,z,finish,bottom):
+        casting([(x-w,y-d),(x+w,y-d),(x+w,y+d),(x-w,y+d)],z,finish,bottom)
+    for y in (143,213):
+        pad(1204,y,31,9,-.643,'service_cast',-2.59)
+        trunk([(1204,y-8),(1204,y+8)],-.83,.535,'service_web')
+        trunk([(1204,y-5),(1204,y+5)],-.83,.58,'iron')
+    trunk([(1176,120),(1176,206),(1145,237),(1145,345)],-1.19,.13,'brass')
+    pad(1184,299,46,16,-.21,'service_cast',-2.6)
+    pad(1184,296,39,9,-.13,'service_web',-.29)
+    for j in range(6):
+        pad(1157+11*j,296,3,8,-.052,'service_tube',-.18)
+    pad(1239,352,39,20,.022,'service_web',-.23)
+    for y in (344,360):
+        trunk([(1207,y),(1270,y)],-.016,.115,'service_tube')
+    for x in (1212,1247,1265):
+        pad(x,352,3,15,.171,'service_cast',-.071)
+
+    # The long aft return steps down towards the lift. The two cartridges
+    # are drawn out on split rails, with a clamped flexible tail below.
+    for y in (927,1028):
+        pad(1261,y,31,11,-.5,'service_cast',-2.56)
+        trunk([(1261,y-9),(1261,y+9)],-.68,.566,'service_web')
+        trunk([(1261,y-5),(1261,y+5)],-.68,.607,'service_tube')
+    for x in (1198,1247):
+        pad(x,826,18,30,-.017,'service_web',-.29)
+        for side in (-1,1):
+            pad(x+14*side,826,2.1,26,.095,'service_tube',-.064)
+        pad(x,826,10,25,.07,'service_jacket',-.097)
+        for j in range(5):
+            pad(x,812+j*7,8,1.8,.128,'service_cast',.026)

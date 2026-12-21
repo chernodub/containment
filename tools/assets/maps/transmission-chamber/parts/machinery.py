@@ -9,6 +9,11 @@ def build(k):
         k.plate(rect(w, d, 0), top-bottom, at=(x, y, bottom), edge=edge,
                 finish=finish, wear=.37)
 
+    k.finishes.update({
+        'drive_ochre': ('paint', 0xD69834, 0xFFE18F),
+        'drive_oil': ('soft', 0x161C21, 0x483B30),
+    })
+
     # Local X goes north from the window jamb. A toothed rack continues
     # through the thrust block into the service duct under the angled cheek.
     with k.placed(at=(25, -332/32, 0), turn=90):
@@ -54,6 +59,80 @@ def build(k):
         bar('slate', 3.857, 1.67, .5, .39, 1.07, 1.04)
         k.lathe([(0, 0), (.099, 0), (.099, .63), (0, .63)], sides=12, r=0,
                 at=(3.24, 1.29, .641), turn=(0,90,0), finish='iron')
+        # Cast bed with a deep oil tray and two outboard webs. The lower
+        # lip follows the diagonal jamb and stops short of the glass.
+        k.plate([(.56,.64),(1.98,.64),(1.98,2.18),(1.52,2.18),(.56,1.26)],
+                .105, at=(0,0,.645), edge=.024, r=0, finish='drive_oil')
+        k.plate([(.66,1.22),(1.6,2.08),(3.68,2.08),(3.68,2.36),
+                 (1.45,2.36),(.66,1.57)], .45, at=(0,0,.47), r=0,
+                edge=.042, finish='slate', wear=.53)
+        bar('drive_ochre', 2.71, 2.23, .876, 1.77, .21, .986)
+        for x in (1.72, 3.64):
+            bar('iron', x, 2.21, -.91, .21, .49, 1.02)
+            bar('cold', x, 2.21, .98, .145, .32, 1.065)
+        # Paired sprung bumpers and insulated limit switches. Each plunger
+        # faces the moving carriage, with its lead buried in the bed.
+        for x, direction in ((.47,1), (5.16,-1)):
+            bar('dark', x, .82, .62, .67, .78, .93)
+            bar('drive_ochre', x, .58, 1.25, .48, .94, 1.36)
+            for y in (.25,.91):
+                k.lathe([(0,0),(.083,0),(.083,.1),(0,.1)], sides=6, r=0,
+                        at=(x,y,1.324), finish='iron')
+            for offset, length, radius, finish in (
+                    (.26,.27,.15,'rubber'),(.48,.27,.089,'steel'),
+                    (.69,.12,.134,'brass')):
+                k.lathe([(0,0),(radius,0),(radius,length),(0,length)],
+                        at=(x+direction*offset,.85,.958), turn=(0,90*direction,0),
+                        sides=10, r=0, finish=finish)
+            sx = x+direction*.52
+            bar('slate', sx, 1.169, .665, .42, .3, .979)
+            bar('brass', sx, 1.169, .94, .31, .224, 1.035)
+            k.plate(rect(.216,.134,0), .052, at=(sx,1.169,1.01),
+                    edge=.012, finish='live', group='reply')
+
+        # Bolted pinion cap with a keyed center and a grease port.
+        for j in range(6):
+            a = j*pi/3
+            k.lathe([(0,0),(.051,0),(.051,.081),(0,.081)], sides=6, r=0,
+                    at=(2.8+.452*cos(a),1.25+.452*sin(a),1.077), finish='steel')
+        bar('iron', 2.8, 1.25, 1.226, .317, .085, 1.298, .012)
+        k.lathe([(0,0),(.124,0),(.124,.17),(.069,.17),(.069,.24),(0,.24)],
+                at=(3.81,1.42,.997), sides=8, r=0, finish='brass')
+
+        # Motor feet straddle the cooler. A half jacket leaves the fins
+        # open on the shaft side. The power tails drop into the junction.
+        for x in (4.11,4.89):
+            bar('iron', x, 1.751, .51, .204, 1.12, .91)
+        with k.placed(at=(4.32,1.71,.86), turn=(0,90,0)):
+            k.lathe([(.32,0),(.478,0),(.478,.632),(.32,.632),
+                     (.32,.565),(.433,.565),(.433,.067),(.32,.067)],
+                    sides=12, arc=132, turn=114, r=0, finish='drive_ochre')
+        bar('dark', 5.377, 1.684, .59, .39, .846, 1.103)
+        bar('slate', 5.388, 1.681, 1.061, .336, .761, 1.173)
+        for y in (1.51,1.862):
+            k.pipe([(5.36,y,1.13),(5.36,y,1.37),(5.86,y,1.37),
+                    (5.86,y,.32)], .061, bend=.113, n=8,
+                   ends=(None,None), finish='brass' if y < 1.6 else 'rubber')
+        bar('iron', 5.802, 1.68, -.76, .406, .795, .762)
+
+        # Three descending treads to the compressor access hatch. A hooded
+        # work light on the side stringer washes the polished nosings.
+        for j in range(3):
+            y = 2.522 + j*.375
+            z = .57 - j*.17
+            bar('dark', 4.65, y, -.53-j*.02, 1.59, .395, z)
+            bar('tread', 4.65, y, z-.04, 1.41, .322, z+.042)
+            bar('steel', 4.65, y+.135, z-.021, 1.45, .083, z+.069, .012)
+        bar('slate', 4.65, 3.551, -.48, 1.6, .477, .157)
+        for x in (3.844,5.46):
+            bar('hull', x, 2.931, -.65, .192, 1.463, .642)
+            bar('iron', x, 2.943, .61, .137, 1.392, .704)
+        bar('slate', 5.465, 2.961, .56, .336, 1.026, .972)
+        bar('rubber', 5.372, 2.961, .93, .297, .923, 1.036)
+        bar('sodium', 5.316, 2.961, .995, .159, .76, 1.092)
+        for y in (2.574,3.348):
+            bar('iron', 5.373, y, 1.008, .323, .098, 1.131)
+
         # Both ends socket into metal. The chase under the drive brings the
         # armoured leads through the outboard cheek of the window jamb.
         bar('slate', 1.61, 1.24, -1.04, .63, .85, -.58)

@@ -27,6 +27,13 @@ def reflector(kit):
         kit.lathe(section, sides=7, arc=29, turn=30*i + .5, r=0,
                   finish='dish_mist' if i % 2 == 0 else 'dish_ivory')
 
+    # Concentric splice between inner and outer reflector petals. Each
+    # edge of the joint follows the local paraboloid, with a bright lip.
+    kit.lathe([(1.71,.211),(1.765,.225),(1.765,.256),(1.71,.243)],
+              sides=72,r=0,finish='edge_fork')
+    kit.lathe([(2.518,.452),(2.57,.48),(2.57,.544),(2.518,.539)],
+              sides=84,r=0,finish='dish_ivory')
+
     # Continuous rolled channel behind the seams. Its outer lip stops below the face.
     kit.lathe([(2.39, .31), (2.53, .31), (2.56, .34), (2.56, .38),
                (2.52, .395), (2.51, .45), (2.42, .405), (2.42, .35),
@@ -56,12 +63,23 @@ def feed(kit):
         shaft(kit, UP*z, UP*(z+.043), .226, 'steel', 24)
     shaft(kit, UP*3.52, UP*3.575, .151, 'slate', 20)
 
+    kit.lathe([(.291,3.012),(.378,3.012),(.378,3.094),(.262,3.094)],
+              sides=20,r=0,finish='guide_horn')
+    shaft(kit, UP*3.546, UP*3.623, .145, 'guide_horn', 12)
+    kit.lathe([(0,3.606),(.087,3.606),(.087,3.645),(0,3.645)],
+              sides=12,r=0,finish='live',group='reply')
+
     for angle in (15, 135, 255):
         radial = Vector((cos(radians(angle)), sin(radians(angle)), 0))
         tangent = UP.cross(radial)
         foot = radial*2.39 + UP*.46
         head = radial*.175 + UP*3.265
         shaft(kit, foot-UP*.075, foot+UP*.093, .128, 'iron', 12, .095)
+
+        shaft(kit, foot+UP*.044, foot+UP*.102, .139, 'guide_horn', 10)
+        knee_base = foot.lerp(head,.83)
+        shaft(kit, knee_base, knee_base.lerp(head,.48),
+              .081, 'guide_horn', 8, .069)
 
         # A shallow triangular web in the radial plane leaves the sky between legs open.
         knee = foot.lerp(head, .32) + radial*.19 + UP*.17
@@ -115,6 +133,7 @@ def pedestal(kit):
 
 def build(kit):
     kit.finishes.update({
+        'guide_horn': ('paint', 0xDEA252, 0xFAD69C),
         'edge_fork': ('paint', 0x748E9B, 0xC2DADC),
         'dish_ivory': ('paint', 0xE2E8E7, 0xF5F6F1),
         'dish_mist': ('paint', 0xB5D2DF, 0xE1ECEF),
