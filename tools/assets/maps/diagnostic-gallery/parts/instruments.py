@@ -22,35 +22,97 @@ def pump(k):
     # Common drive with a detachable ribbed lid and a recessed telltale.
     cover('pad', -1.54, -.06, 1.52, 1.62, .13, .29, .13)
     cover('enamel', -1.54, -.06, 1.39, 1.49, .24, .69, .16)
-    cover('hull', -1.56, -.03, 1.16, 1.22, .65, .724, .12)
-    cover('enamel', -1.56, -.03, 1.08, 1.14, .70, .759, .10)
-    for i in range(5):
-        cover('bus', -1.94+i*.145, -.03, .072, .89, .73, .793, .03)
-    cover('pad', -1.17, -.28, .155, .43, .73, .781)
-    cover('sleeper', -1.17, -.365, .078, .18, .757, .798, .03)
+    # The casing doubles as a service shelf. The open lid rests against
+    # the rear cooling fins, with the foam insert facing the mechanic.
+    def block(mat, x, y, w, d, bottom, top):
+        k.plate(rect(w, d, 0), top-bottom, at=(x, y, bottom), finish=mat, edge=0)
 
-    # Each piston rod enters the gearbox through a separate packing gland.
-    # The discharge turns back along the barrel and drops into the skid.
-    for y, z, r, end, side, metal in (
-        (-.44, .475, .27, 1.71, -.91, 'cold'),
-        (.32, .414, .195, 1.26, .79, 'iron'),
+    for i in range(6):
+        block('bus', -2.04+i*.2, .54, .09, .25, .65, .77)
+    cover('ochre', -1.54, -.37, 1.24, .69, .67, .78, .07)
+    block('rubber', -1.54, -.37, 1.15, .60, .76, .806)
+    for y in (-.51, -.23):
+        block('night', -1.54, y, 1.04, .21, .79, .823)
+    for x in (-1.98, -1.10):
+        axial('iron', x, -.025, .782, .052, .21)
+        block('steel', x, -.72, .12, .07, .706, .79)
+    with k.placed(at=(-1.54, -.015, .775), turn=(22, 0, 0)):
+        cover('ochre', 0, .30, 1.24, .60, -.065, .018, .06)
+        block('hull', 0, .30, 1.12, .49, 0, .041)
+        for x in (-.36, .36):
+            block('tread', x, .30, .11, .45, .03, .075)
+
+    # Matching ceramic probes. The lower slot is empty while its probe
+    # is screwed into the brass test tee on the forward cylinder.
+    def probe(x, y, z):
+        axial('steel', x+.296, y, z, .045, .36)
+        axial('shell', x-.13, y, z, .093, .59)
+        axial('ochre', x+.115, y, z, .103, .14)
+        axial('dark', x-.40, y, z, .098, .13)
+        axial('bus', x-.26, y, z, .10, .065)
+
+    probe(-1.54, -.23, .886)
+
+    # One top-reading dial per circuit. The unequal needle angles show
+    # the pressure drop across the sample loop.
+    def gauge(x, y, base, angle):
+        k.drum(.115, .18, n=8, at=(x, y, base), finish='brass')
+        k.drum(.29, .14, n=16, at=(x, y, base+.127), finish='dark')
+        k.drum(.248, .041, n=16, at=(x, y, base+.197), finish='shell')
+        with k.placed(at=(x, y, base+.21), turn=(0, 0, angle)):
+            block('pad', 0, .069, .044, .26, 0, .031)
+        k.drum(.052, .05, n=8, at=(x, y, base+.23), finish='iron')
+
+    for y, z, r, end, metal in (
+        (-.44, .475, .27, 1.21, 'cold'),
+        (14/32, .455, .21, .69, 'iron'),
     ):
-        for x in (.02, end-.31):
-            cover('rubber', x, y, .32, 2*r+.13, .135, .245)
-            cover('slate', x, y, .23, 2*r+.05, .212, z-.04)
+        for x in (.02, end-.25):
+            block('rubber', x, y, .32, 2*r+.13, .135, .245)
+            block('slate', x, y, .23, 2*r+.05, .212, z-.04)
         axial('steel', -.52, y, z, .106, .79)
         axial('dark', -.765, y, z, .177, .26)
         axial('iron', -.31, y, z, .16, .22)
         axial(metal, (end-.25)/2, y, z, r, end+.25, .038)
-        for x in (.02, end-.31):
+        for x in (.02, end-.25):
             axial('dark', x, y, z, r+.023, .10)
         axial('slate', end+.035, y, z, r*.82, .15)
-        axial('steel', end+.126, y, z, .128, .125)
-        x = end+.49
-        k.pipe([(end+.13, y, z), (x, y, z), (x, side, z),
-                (.54, side, z), (.54, side, -.03)],
-               .076, bend=.15, ends=(None, None), n=10, finish='iron' if y < 0 else 'steel')
-        k.drum(.133, .15, n=12, at=(.54, side, .205), finish='dark')
+        axial('brass', end+.126, y, z, .128, .125)
+    gauge(.08, .4375, .665, 49)
+    k.drum(.134, .27, n=8, at=(-.31, -.44, .582), finish='iron')
+    gauge(-.31, -.44, .656, -36)
+    k.drum(.14, .29, n=8, at=(1.03, -.44, .791), finish='brass')
+    axial('iron', .921, -.44, .874, .103, .17)
+    probe(.49, -.44, .874)
+
+    # Replaceable sample pot in the smaller return. The bail bridges
+    # the removable cap, clear of the two side unions.
+    x, y = 1.195, 14/32
+    for mat, radius, height, z in (
+        ('rubber', .35, .10, .194), ('enamel', .31, .56, .49),
+        ('steel', .33, .075, .302), ('dark', .345, .087, .759),
+        ('brass', .30, .079, .823), ('hull', .229, .052, .872),
+    ):
+        k.drum(radius, height, n=16, at=(x, y, z), finish=mat)
+    for dx in (-.15, .15):
+        block('steel', x+dx, y, .065, .094, .88, .983)
+    block('steel', x, y, .36, .094, .958, 1.013)
+    axial('steel', .878, y, .455, .092, .19)
+    axial('iron', 1.517, y, .455, .134, .174)
+
+    # Both elbows terminate below the plate on the ship's pipe centres.
+    drop = (539-479)/32
+    for start, row, port, z, mat in (
+        (1.55, y, (714-700)/32, .455, 'steel'),
+        (1.34, -.44, (714-710)/32, .475, 'iron'),
+    ):
+        points = [(start, row, z), (drop, row, z)]
+        if row != port:
+            points.append((drop, port, z))
+        k.pipe([*points, (drop, port, -.06)], .089, bend=.14,
+               ends=(None, None), n=10, finish=mat)
+        k.drum(.148, .135, n=8, at=(drop, port, .192), finish='dark')
+        k.drum(.117, .067, n=10, at=(drop, port, .269), finish='brass')
 
 
 def observer(k):
