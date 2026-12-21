@@ -11,7 +11,7 @@ import { BodyFoley, type BodyLayer } from './bodyFoley';
 import { MixEngine, type MixVoice, type VoiceOptions } from './MixEngine';
 import { SYNTH_SAMPLE_RATE, cueSeed, synthesize, type AudioBus, type CueRecipe } from './synthesis';
 import { ABILITY_RECIPES, abilityLoopRecipe, abilityRecipe } from './abilityCues';
-import { BODY_CUES, SIGNATURE_CUES, COMBAT_RECIPES, HIT_ACCENTS, enemyRecipe, impactRecipe, weaponRecipe, type ImpactCueId, type WeaponCueId } from './combatCues';
+import { BODY_CUES, SIGNATURE_CUES, COMBAT_RECIPES, ELITE_CUES, HIT_ACCENTS, enemyRecipe, impactRecipe, weaponRecipe, type ImpactCueId, type WeaponCueId } from './combatCues';
 import { ENVIRONMENT_PROFILES, ENVIRONMENT_RECIPES, HEARTBEAT_RECIPE } from './environmentCues';
 import { ALERTS, type AlertCue } from './alertCues';
 import { UI_RECIPES, uiRecipe } from './uiCues';
@@ -351,6 +351,15 @@ export class AudioSystem implements GameAudioDirector {
     else if (effect.type === 'enemy-warning' || effect.type === 'enemy-attack') {
       const family = effect.family ?? (effect.id === -1 ? this.bossPhase === 1 ? 'queen' : `queen-phase-${this.bossPhase}` : 'crawler');
       if (effect.type === 'enemy-warning' && effect.id === undefined) return;
+      // Charge keeps the brute warning below and the native chargeMs edge in syncAudioDirector.
+      const {elitePower, elitePhase} = effect;
+      if (elitePower && elitePower !== 'charge' && elitePhase) {
+        const recipe = elitePhase === 'break'
+          ? elitePower === 'link' && ELITE_CUES.link.break
+          : ELITE_CUES[elitePower][elitePhase];
+        if (recipe) this.cue(recipe, {pan, distance, rate: Math.sqrt(this.hostileTimeScale)});
+        return;
+      }
       this.enemy(family, effect.type === 'enemy-warning' ? 'warning' : 'attack', effect.elite, pan, distance, effect.durationMs, cueSeed(`${family}:${effect.id ?? 0}:${effect.x}:${effect.y}`));
     }
     else if (effect.type === 'hurt') this.playImpact('hurt');

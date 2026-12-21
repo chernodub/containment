@@ -44,6 +44,7 @@ export type HudEffect = Readonly<{
     ability?: AbilityEvent;
     family?: string;
     elite?: boolean;
+    elitePower?: GameEffect['elitePower'];
     angle?: number;
     durationMs?: number;
 }>;

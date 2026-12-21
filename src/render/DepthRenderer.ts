@@ -938,7 +938,7 @@ export class DepthRenderer {
    return;
   }
   if(effect.type==='recovery-stagger'&&effect.id!==undefined)this.actors.get(effect.id)?.recoveryStagger?.();
-  if(effect.type==='enemy-attack'){if(effect.id===-1)this.queen?.attack?.();else this.actors.get(effect.id!)?.attack?.();}
+  if(effect.type==='enemy-attack'&&(!effect.elitePower||effect.elitePower==='charge')){if(effect.id===-1)this.queen?.attack?.();else this.actors.get(effect.id!)?.attack?.();}
   let motionDeathCue:'none'|'frost'|'burn'|'arc'|'acid'='none';
   let corpseEffectOwned=false;
   if(effect.type==='corpse'){
@@ -1500,6 +1500,7 @@ export class DepthRenderer {
    }
   }
   for(const [id,pips] of this.hitPips)if(pips.until<=this.time)this.hitPips.delete(id);
+  if(menu)this.effects.elite.clear();else this.effects.elite.sync(enemies);
   let healthCount=0;
   for(let index=0;index<enemies.length&&healthCount<128;index++){
    const e=enemies[index];
@@ -1507,13 +1508,15 @@ export class DepthRenderer {
    const bar=this.healthEntries[healthCount++],position=this.motion.enemy(e),actor=this.actors.get(e.id);
    bar.x=position.x/UNIT;bar.z=position.y/UNIT;bar.height=(actor?.height??1)+Math.max(0,actor?.body.position.y??0)*(this.tumbles.has(e.id)?1:0);
    bar.health=e.health;bar.maxHealth=e.maxHealth;bar.elite=e.elite||!!e.champion;
+   bar.power=e.elitePower;
+   bar.protected=this.effects.elite.protectedIds.has(e.id);
    bar.armor=e.armor;bar.maxArmor=e.maxArmor;
    const impact=this.hitPips.get(e.id);
    bar.hits=impact?.count;
    bar.loss=impact?.loss&&impact.at!==undefined?impact.loss*(1-T.MathUtils.smoothstep(this.time-impact.at,.06,.265)):0;
    bar.status=actor?.root.userData.visualStatus;
   }
-  for(const n of game.boss.snapshot.nests){if(healthCount===128)break;const bar=this.healthEntries[healthCount++];bar.x=n.x/UNIT;bar.z=n.y/UNIT;bar.height=1.35;bar.health=n.health;bar.maxHealth=n.maxHealth;bar.elite=false;bar.loss=bar.armor=bar.maxArmor=0;bar.hits=undefined;bar.status=undefined;}for(let i=healthCount;i<128;i++)this.healthEntries[i].health=0;
+  for(const n of game.boss.snapshot.nests){if(healthCount===128)break;const bar=this.healthEntries[healthCount++];bar.x=n.x/UNIT;bar.z=n.y/UNIT;bar.height=1.35;bar.health=n.health;bar.maxHealth=n.maxHealth;bar.elite=false;bar.power=undefined;bar.protected=false;bar.loss=bar.armor=bar.maxArmor=0;bar.hits=undefined;bar.status=undefined;}for(let i=healthCount;i<128;i++)this.healthEntries[i].health=0;
   this.menuActors.visible=menu;
   if(menu){this.menuMarine.root.position.set(TITLE_STAGE.marine.x,0,TITLE_STAGE.marine.z);this.menuAlien.root.position.set(TITLE_STAGE.creature.x,0,TITLE_STAGE.creature.z);this.menuMarine.animate(this.time,0,TITLE_STAGE.marine.angle);this.menuThreatClock=this.motionQuery?.matches?0:this.menuThreatClock+dt;if(this.menuThreatClock>5.5){this.menuAlien.attack?.();this.menuThreatClock=0;}this.menuAlien.animate(this.time,.12,TITLE_STAGE.creature.angle);}else this.menuThreatClock=0;
   if(this.lastMenu!==menu)this.shadowsDirty=true;
@@ -1546,7 +1549,7 @@ export class DepthRenderer {
    for(const n of q.nests)this.contacts.add(n.x/UNIT,n.y/UNIT,.7);
    for(let index=0;index<enemies.length;index++){
     const e=enemies[index];
-    const attacking=e.windupMs>0||(e.broodRemainingMs??0)>0||e.meleePhase==='windup'||e.meleePhase==='strike'||e.chargeMs>0;
+    const attacking=e.elitePower?.phase==='warning'||e.elitePower?.phase==='active'||e.windupMs>0||(e.broodRemainingMs??0)>0||e.meleePhase==='windup'||e.meleePhase==='strike'||e.chargeMs>0;
     const contact=blackout&&e.health>0&&(attacking||Math.hypot(e.x-p.x,e.y-p.y)<=6*UNIT);
     const shooter=e.type==='spitter'&&!e.pod&&e.windupMs>0&&e.pendingAttack==='spit';
     const contactScale=contact&&!shooter?1.25:1;

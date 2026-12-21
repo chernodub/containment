@@ -21,6 +21,55 @@ const glass = (frequency: number, delay: number): SynthLayer =>
   ({wave: 'pluck', frequency, delay, duration: .14, gain: .43, decay: 2.8});
 const spark = (from: number, to: number, delay: number, duration: number) =>
   tone(.72, from, to, duration, {fm: 1.65, modRate: 2.7, delay, am: .5, pulse: 52});
+
+// Each onset is a single prewarmed voice. Only offensive windups duck the mix.
+function eliteCue(id: string, duration: number, layers: SynthLayer[], danger = false): CueRecipe {
+  return {id: 'elite:' + id, family: 'enemy', bus: danger ? 'danger' : 'enemies',
+    priority: danger ? 81 : 65, interval: .25, rms: danger ? .105 : .085, duration, layers};
+}
+export const ELITE_CUES = {
+  // A continuous pressure whistle narrows to a sharp, wet discharge.
+  lance: {
+    warning: eliteCue('lance:warning', .48, [
+      noise(.6, 2900, .35, {attack: .025, decay: 2}),
+      tone(.85, 480, 1670, .48, {attack: .06, decay: .65, fm: .38}),
+      tone(.38, 240, 835, .46, {attack: .09, decay: .8, am: .55, pulse: 22}),
+    ], true),
+    active: eliteCue('lance:active', .19, [
+      noise(1, 5200, .15, {attack: .002}), tone(.8, 1680, 170, .14, {fm: .85}),
+      tone(.65, 290, 85, .16, {delay: .03, fm: 2.4}),
+    ]),
+  },
+  // Two hollow knocks, then a single low, expanding pulse on release.
+  ring: {
+    warning: eliteCue('ring:warning', .5, [
+      metal(.8, 330, .28, {endFrequency: 210, decay: 2}),
+      metal(1, 440, .29, {endFrequency: 280, delay: .21, decay: 2}),
+      tone(.6, 125, 210, .49, {attack: .03, decay: 1, am: .7, pulse: 5}),
+    ], true),
+    active: eliteCue('ring:active', .32, [
+      tone(1, 205, 48, .32, {decay: 3}), metal(.45, 490, .21, {endFrequency: 150}),
+      noise(.75, 1700, .28, {attack: .035, decay: 3}),
+    ]),
+  },
+  // The two strands settle a fifth apart. A dry crack and falling twang cut them loose.
+  link: {
+    warning: eliteCue('link:warning', .27, [
+      tone(.7, 196, 392, .27, {attack: .05, decay: .9}),
+      tone(.5, 294, 588, .22, {delay: .05, attack: .04, decay: .9}),
+    ]),
+    active: eliteCue('link:active', .31, [
+      glass(784, 0), glass(1176, .055),
+      tone(.6, 392, 392, .31, {am: .4, pulse: 9, decay: 2}),
+    ]),
+    break: eliteCue('link:break', .23, [
+      noise(1.3, 6800, .04, {attack: .001}), glass(1176, .008),
+      tone(.95, 784, 98, .21, {delay: .012, fm: .8, decay: 2.8}),
+      tone(.85, 185, 55, .13, {delay: .02}),
+    ]),
+  },
+};
+
 export const SIGNATURE_CUES = {
   Rime: signature('rime', .26, tone(.55, 720, 1420, .18), glass(2400, .05), glass(3030, .094)),
   Sleet: signature('sleet', .145, metal(.5, 1020, .083), glass(1520, .015), noise(.18, 6600, .052)),
@@ -259,6 +308,7 @@ for (const [family, profile] of Object.entries(vocals)) {
 /** Complete original combat inventory; local licensed samples are layered by the director. */
 export const COMBAT_RECIPES: readonly CueRecipe[] = Object.freeze([
   ...Object.values(weapons), ...Object.values(impacts), ...Object.values(HIT_ACCENTS), ...Object.values(BODY_CUES), ...enemyRecipes.values(),
+  ...Object.values(ELITE_CUES).flatMap(power => Object.values(power)),
 ]);
 
 /** Weapon signature independent of the recorded round-robin layer. */

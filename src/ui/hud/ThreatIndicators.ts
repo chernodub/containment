@@ -175,7 +175,7 @@ export class ThreatIndicators {
             this.attacks.push({ id: 0, x: 0, y: 0, angle: 0, life: 0, ranged: false });
     }
     effect(e: HudEffect, player: Point): void {
-        if (e.type === 'enemy-attack') {
+        if (e.type === 'enemy-attack' && !e.elitePower) {
             let index = this.attacks.findIndex(a => a.life > 0 && a.id === e.id);
             if (index < 0)
                 index = this.attacks.findIndex(a => a.life <= 0);
@@ -319,11 +319,15 @@ export class ThreatIndicators {
         for (const enemy of enemies) {
             if (enemy.health <= 0 || enemy.alpha < .2)
                 continue;
-            const flight = !bullets && this.inFlight(enemy, player), attacking = enemy.windupMs > 0 || enemy.chargeMs > 0 || enemy.meleePhase === 'windup' || enemy.meleePhase === 'strike' || !!enemy.pendingAttack || flight;
+            const power = enemy.elitePower;
+            const casting = power && power.id !== 'link' && (power.phase === 'warning' || power.phase === 'active');
+            const lance = power?.id === 'lance' && power.phase === 'warning' ? power : undefined;
+            const flight = !bullets && this.inFlight(enemy, player), attacking = casting || enemy.windupMs > 0 || enemy.chargeMs > 0 || enemy.meleePhase === 'windup' || enemy.meleePhase === 'strike' || !!enemy.pendingAttack || flight;
             const kind: ThreatKind = enemy.champion ? 'champion' : enemy.elite ? 'elite' : enemy.type === 'spitter' ? 'ranged' : 'standard';
             const winding = enemy.type === 'spitter' && enemy.pendingAttack === 'spit' && enemy.windupMs > 0;
             this.consider(enemy.id, kind, enemy.x, enemy.y, Math.hypot(enemy.x - player.x, enemy.y - player.y), attacking, flight, enemy.radius, (player.x - enemy.x) * enemy.velocityX + (player.y - enemy.y) * enemy.velocityY > 0,
-                winding ? clamp(1 - enemy.windupMs / 500) : -1, enemy.lockX, enemy.lockY, cleanup && !attacking ? 'cleanup' : '', winding ? clipLane : undefined);
+                lance ? clamp(1 - lance.remainingMs / lance.durationMs) : winding ? clamp(1 - enemy.windupMs / 500) : -1,
+                lance?.endX ?? enemy.lockX, lance?.endY ?? enemy.lockY, cleanup && !attacking ? 'cleanup' : '', winding ? clipLane : undefined);
         }
         let releaseShown=false;
         const windingShot=enemies.some(enemy=>enemy.pendingAttack==='spit'&&enemy.windupMs>0);

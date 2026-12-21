@@ -1,10 +1,12 @@
 import {ENEMY_ATTACK_SHAPES} from './attackShapes';
+import type {ElitePowerSnapshot} from './elitePowers';
 import type { EnemyEvent } from './EnemySystem';
 import type { MeleeStrikeShape } from './meleeAttacks';
 import type { EnemyId } from './types';
 import type { IncomingDamageOrigin } from '../abilities/RunStats';
 
 export type AttackFootprint = Readonly<{
+  power?: ElitePowerSnapshot;
   owner: number;
   family: EnemyId;
   x: number;
@@ -56,6 +58,12 @@ export class ExchangeHistory {
         const range = impact.shape.range+(start ? Math.hypot(impact.x-start.x,impact.y-start.y) : 0);
         this.add({owner:event.enemyId,family:event.enemyType,x:start?.x??impact.x,y:start?.y??impact.y,
           angle:impact.angle,shape:{...impact.shape,range},at,committed:true});
+      } else if (event.type==='elite-power'&&event.power.phase==='active'&&event.power.id!=='link'){
+        const power=event.power,{x,y}=power,dx=(power.endX??x)-x,dy=(power.endY??y)-y;
+        this.add({owner:event.enemyId,family:event.enemyType,x,y,power,angle:Math.atan2(dy,dx),
+          shape:power.id==='ring'?{kind:'circle',range:power.outerRadius!}
+            :{kind:'line',range:Math.hypot(dx,dy),width:power.width!,halfAngle:0},
+          at,committed:true});
       } else if (event.type === 'hazard-attack') {
         const dx = event.targetX - event.sourceX, dy = event.targetY - event.sourceY;
         this.add({owner:event.enemyId, family:event.enemyType, x:event.sourceX, y:event.sourceY,
@@ -77,7 +85,7 @@ export class ExchangeHistory {
     const recent = this.attacks.filter(attack => attack.committed && at - attack.at <= 2);
     let recordedFatal = [...recent].reverse().find(attack => attack.owner === fatalOwner);
     let fatal = recordedFatal;
-    if (source.source === 'enemy-projectile' && origin) {
+    if (source.source === 'enemy-projectile' && origin && !(fatal?.power && fatal.at===at)) {
       const dx = marine.x-origin.x, dy = marine.y-origin.y;
       const shot = [...recent].reverse().find(attack => attack.owner === fatalOwner
         && attack.shape.kind === 'line' && attack.x === origin.x && attack.y === origin.y);
