@@ -658,6 +658,8 @@ export class DepthGame {
  private supportPhase(id:number){
   const e=this.enemies.getSnapshot(id);
   if(e?.pendingAttack==='charge')return 'charge' as const;
+  if(e?.elitePower?.phase==='recovery')return 'recovery' as const;
+  if(e?.elitePower?.phase==='warning')return 'windup' as const;
   if(e?.meleePhase==='recovery'||e?.meleePhase==='windup')return e.meleePhase;
  }
  private supportPaid(card:import('./game/roguelike/handlingVariants').SupportFormId,at:{x:number;y:number},outcome:string){
@@ -2688,7 +2690,7 @@ export class DepthGame {
   switch(weaponId){
    case 'rifle':return enemy?.armor?Math.min(enemy.armor,damage*.42):damage;
    case 'pistol': {
-    const recovering=enemy?.meleePhase==='recovery'||(enemy?.stunRemainingMs??0)>0;
+    const recovering=this.punishableEnemy(enemy);
     const finishing=allowFinisher&&recovering&&enemy&&enemy.armor===0&&enemy.health<=damage*2;
     return damage*(finishing?2:precision?1.85:1);
    }
@@ -2957,7 +2959,7 @@ export class DepthGame {
   const enemy=this.enemies.getSnapshot(target.id);
   if(!enemy||enemy.armor)return 0;
   const recovering=(enemy.stunRemainingMs??0)>contactMs||
-   (enemy.meleePhase==='recovery'&&enemy.meleeRemainingMs>contactMs);
+   enemy.exposedMs>contactMs;
   const scale=this.activeHazard==='misfire'?DRAFT_TUNING.hazard.weaponDamage:1;
   return this.weaponImpactDamage({weaponId,precision},target.id,damage,recovering)*scale;
  }
