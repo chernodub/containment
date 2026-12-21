@@ -31,12 +31,13 @@ def joint(k, x):
 
 
 def girders(k):
-    # Rolled flanges and diagonal webs on the pit side; the inboard edge
-    # embeds in the bridge. All below-deck faces belong to the well liner.
+    # Seat the rolled flanges and diagonal webs on the exposed face of
+    # the upper shaft sleeve. The sleeve owns the continuous contact wall.
     for y, side, start, end in [(528,-1,496,823), (728,1,405,969)]:
+        face = y + side * (.16 * 32)
         def bar(finish, x, depth, width, height, z, offset):
             k.plate(rect(width/32, depth/32, 0), height, finish=finish, group='lining',
-                    at=p(x,y+side*offset,z), edge=.01)
+                    at=p(x,face+side*offset,z), edge=.01)
         for z, finish in [(-.54,'slate'),(-1.77,'well')]:
             bar(finish, (start+end)/2, 10, end-start, .17, z, 2)
         bays = 4 if side < 0 else 7
@@ -48,7 +49,7 @@ def girders(k):
             if i == bays:
                 continue
             lo,hi = (-1.68,-.46) if i%2 else (-.46,-1.68)
-            k.sweep(box_tube(.13, .16), [p(x,y+side*3,lo), p(x+pitch,y+side*3,hi)],
+            k.sweep(box_tube(.13, .16), [p(x,face+side*3,lo), p(x+pitch,face+side*3,hi)],
                     finish='slate', group='lining')
 
 
