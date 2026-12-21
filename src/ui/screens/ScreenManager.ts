@@ -386,6 +386,31 @@ export function createScreens(context: ScreenContext) {
     listen('infinite-retry', () => context.deployInfinite(run.rig, run.seed, run.assists));
   }
 
+  function bindShopPreview(root: HTMLElement) {
+    const preview=root.querySelector<HTMLElement>('.station-preview');
+    if(!preview)return;
+    const departure=root.querySelector<HTMLElement>('.station-default')!;
+    // Keep a single preview when a keyboard selection and the pointer disagree.
+    let inspected:HTMLButtonElement|null=null;
+    const show=(button:HTMLButtonElement|null)=>{
+      inspected?.removeAttribute('data-inspecting');
+      inspected=button;
+      button?.setAttribute('data-inspecting','');
+      departure.hidden=!!button;
+      preview.hidden=!button;
+      if(!button)return;
+      preview.querySelector('b')!.textContent=button.dataset.balance?'After purchase':'Free';
+      preview.querySelector('span')!.textContent=button.dataset.preview!;
+      preview.querySelector('strong')!.textContent=button.dataset.balance??'';
+    };
+    for(const button of root.querySelectorAll<HTMLButtonElement>('[data-purchase][data-preview]:enabled')){
+      button.addEventListener('focus',()=>{if(button.matches(':focus-visible'))show(button);});
+      button.addEventListener('blur',()=>{if(button===inspected)show(null);});
+      button.addEventListener('mouseenter',()=>show(button));
+      button.addEventListener('mouseleave',()=>{if(button===inspected)show(root.querySelector('[data-purchase]:focus-visible'));});
+    }
+  }
+
   function bindActions(root: HTMLElement): void {
     bindInfinite(root);
     bindRecipePins(root);
@@ -482,6 +507,7 @@ export function createScreens(context: ScreenContext) {
     listen('salvage',()=>{if(game.salvageValue>0)openReward();});
     root.querySelectorAll<HTMLButtonElement>('[data-mutation]').forEach(button=>button.addEventListener('click',()=>openReward(button.dataset.mutation)));
     listen('accept-contract',()=>{if(game.acceptContract()){syncScreen(true);el('overlay').querySelector<HTMLElement>('[data-route]')?.focus();}});
+    bindShopPreview(root);
     root.querySelectorAll<HTMLButtonElement>('[data-purchase]').forEach(button=>button.addEventListener('click',()=>{
       const service=button.dataset.purchase as import('../../game/roguelike/economy').ServiceId;
       const purchased=game.purchaseService(service,button.dataset.augment);
@@ -685,9 +711,12 @@ export function createScreens(context: ScreenContext) {
     else if(!infinite&&status==='dead'&&status!==previousStatus&&!graphicsBlocked) ((canUpgrade(headquarters.store.data)?el('headquarters'):null)??root.querySelector<HTMLElement>('#start.primary')??root.querySelector<HTMLElement>('#retry-rig'))?.focus({preventScroll:true});
     else if (stock && nextStock && (active===stock || focusId?.startsWith('purchase-'))) {
       const items = [...nextStock.querySelectorAll<HTMLButtonElement>('[data-purchase]')];
-      const index = Math.max(0,items.findIndex(item => item === focusReplacement));
+      // A purchased upgrade leaves the list. Continue from its old slot instead
+      // of jumping back to the first consumable when its ID disappears.
+      const index = Math.max(0,focusReplacement ? items.findIndex(item=>item===focusReplacement)
+        : [...stock.querySelectorAll('[data-purchase]')].findIndex(item=>item===active));
       const replacement = active===stock ? nextStock : items.slice(index).find(item=>!item.disabled)
-        ?? items.slice(0,index).reverse().find(item=>!item.disabled) ?? root.querySelector<HTMLElement>('#claim:enabled') ?? nextStock;
+        ?? root.querySelector<HTMLElement>('#claim:enabled') ?? items.slice(0,index).reverse().find(item=>!item.disabled) ?? nextStock;
       replacement.focus({preventScroll:true});
       replacement.scrollIntoView({block:'nearest'});
     }

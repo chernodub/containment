@@ -173,3 +173,71 @@
   #overlay .route-illustration, #overlay .route-option-visual svg { height: clamp(100px, 19vh, 150px) !important; }
   #overlay .route-option-copy { gap: 4px; padding: 10px 14px 12px; }
 }
+
+/* The sector lamps share the console's readout. The raised amber lamp is
+   the destination, the flat mint lamps are already cleared. */
+#overlay .route-progress {
+  display: flex;
+  gap: 3px;
+  width: min(29vw, 370px);
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: var(--socket);
+  box-shadow: var(--fd-inset);
+}
+#overlay .route-progress i { flex: 1; height: 6px; border-radius: 1px; background: #394749; }
+#overlay .route-progress .cleared { background: #7fd8b2; }
+#overlay .route-progress .next { background: var(--fd-amber); transform: scaleY(1.6); box-shadow: 0 0 7px #ffae3799; }
+
+#overlay .route-payouts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+  margin: 0 0 clamp(12px,1.6vh,20px);
+  padding: 10px 16px;
+  border-radius: 5px;
+  list-style: none;
+  background: var(--instrument);
+  box-shadow: var(--fd-inset);
+  color: #d7e7d9;
+  font-size: clamp(14px,1.1vw,17px);
+}
+#overlay .route-payouts li { display: flex; align-items: center; gap: .65em; }
+#overlay .route-payouts li + li { flex: auto; }
+#overlay .route-payouts li + li::before {
+  content: '';
+  flex: auto;
+  min-width: 20px;
+  height: 9px;
+  background: #91b9a3;
+  clip-path: polygon(0 42%, calc(100% - 7px) 42%, calc(100% - 7px) 0, 100% 50%, calc(100% - 7px) 100%, calc(100% - 7px) 58%, 0 58%);
+}
+#overlay .route-payouts b, #overlay .route-later b {
+  font: 700 .88em/1.2 var(--fd-mono);
+  text-transform: uppercase;
+}
+#overlay .route-payouts strong { color: var(--fd-mint); font: 700 1em var(--fd-mono); }
+#overlay .route-later { margin-top: 3px; padding-top: 5px; border-top: 1px solid #52372145; width: 100%; }
+#overlay .route-later b { color: #723621; margin-right: 6px; }
+
+/* Align illustration, offer and printed briefing across each row. */
+@supports (grid-template-rows: subgrid) {
+  #overlay .route-briefing > .route-briefing-grid > .route-choice,
+  #overlay .route-briefing > .route-briefing-grid .route-option {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+  #overlay .route-briefing > .route-briefing-grid :is(.route-approach,.route-option-copy) {
+    align-content: start;
+    margin-top: 0;
+  }
+}
+#overlay .route-briefing > .route-briefing-grid .route-option-subtitle { display: block; overflow: visible; }
+@media (max-width: 1100px) {
+  #overlay .route-payouts { justify-content: space-between; gap: 6px; }
+  #overlay .route-payouts li + li { flex: initial; }
+  #overlay .route-payouts li + li::before { display: none; }
+}

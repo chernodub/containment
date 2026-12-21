@@ -23,8 +23,8 @@ import type {WeaponId} from '../../game/combat/types';
 import type {MutationId} from "../../game/roguelike/types";
 import {GUARDIAN_ROUTES,GUARDIAN_ROUTE_DEPTH,GUARDIAN_SUPPLY_DEPTH,GUARDIAN_SUPPLIES} from "../../game/roguelike/economy";
 import {AUGMENT_UPGRADE_RULES,TRANSFORMATIVE_AUGMENT_PAIRS,type AugmentId} from '../../game/abilities/augmentCatalog';
-import {getShopProjection} from '../shopProjection';
-import {EARLY_LOCKER,SERVICE_IDS,SERVICE_CATALOG,serviceCost,serviceStock,availableAugmentUpgrades,fieldWorkshopDepth,fieldInfirmaryHealth,detourOffers} from '../../game/roguelike/economy';
+import {getShopProjection, shopChanges, type ShopService} from '../shopProjection';
+import {type ServiceId,EARLY_LOCKER,SERVICE_IDS,SERVICE_CATALOG,serviceCost,serviceStock,availableAugmentUpgrades,fieldWorkshopDepth,fieldInfirmaryHealth,detourOffers} from '../../game/roguelike/economy';
 import {escapeHtml,controlsScreen} from './initialTemplates';
 export {escapeHtml,controlsScreen,titleScreen,systemScreen} from './initialTemplates';
 export type {ContinueSummary} from './initialTemplates';
@@ -44,7 +44,7 @@ import {icon} from '../icons';
 import {boonIcon} from '../boonPresentation';
 import {augmentUpgradeOutcome, boonDescription, boonSummary, capstoneChecklist, capstoneShortfall, offeredHandling, handlingStatRows, rewardCardModel, LATE_TOOL_NOTE} from '../boonBenefits';
 import {inspectionImage} from '../rewardArt';
-import {CARD_ICONS, faceLine, rarityFx} from '../cardFace';
+import {cacheEmblem, cachePlates, CARD_ICONS, faceLine, rarityFx} from '../cardFace';
 import {cardFaceLine, chooseFaceLine, formFaceLine} from '../faceLines';
 import {formGlyph} from '../formGlyphs';
 import {lessonChips, outcomeIcons} from '../lessonChips';
@@ -395,6 +395,15 @@ function keyIcon(key:string):string{
 const faceBadge=(kind:string,iconName:keyof typeof CARD_ICONS,label:string,extra='')=>`<span class="cf-badge ${extra}" data-badge="${kind}" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${CARD_ICONS[iconName]}</span>`;
 const keyChip=(keyCap:string)=>keyCap?`<span class="cf-key" aria-label="Key ${escapeHtml(keyCap)}">${escapeHtml(keyCap==='SHIFT'?'Shift':keyCap)}</span>`:'';
 
+/** Show the next reaction threshold consistently in offers, loadout and recap. */
+const reactionTarget = (count: number) => count < 3 ? 3 : 5;
+function reactionProgress(id: CoreDivisionId, count: number, previous?: number) {
+  const target = reactionTarget(count);
+  const name = REACTIONS[id][0] + (target === 5 ? ' +' : '');
+  const from = previous === undefined ? '' : `${previous} → `;
+  return `${name} · ${count >= target ? 'Max' : `${from}${count}/${target}`}`;
+}
+
 export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord?: FieldRecord, payout=''): string {
   const offers=game.rewardOffers, {build,run}=game.expedition, credits=game.combat.snapshot.credits;
   const starting=run.phase==='starting-boon', guardian=game.node.reward==='rare-upgrade', source=game.rewardSource;
@@ -420,12 +429,24 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     return link?{link,trade:partTrade(build,offer,link,game.node.depth,dealer)}:undefined;
   };
   const modelOf=(offer: DraftOffer)=>rewardCardModel(build,offer,game.node.depth,starting?null:source,run.signal?.stationEdition,caches);
+  // Use the actual post-pick build, including any Core fitted by a Berth 13 Recall.
+  const before=evolutions(build);
+  const projections=offers.map(offer=>{
+    const projected=run.launch?buildAfterPick(game.expedition,offer.key):applyOffer(build,offer);
+    const after=evolutions(projected);
+    const id=offer.division;
+    if(id==='logistics')return {projected,after};
+    const was=before.counts[id], count=after.counts[id];
+    if(count<=was||count===3||count>=5)return {projected,after};
+    return {projected,after,progress:reactionProgress(id,count,was)};
+  });
+  // When every pick advances the same reaction, say it once and leave the diagrams clear.
+  const common=projections[0]?.progress;
+  const sharedGain=common&&projections.every(p=>p.progress===common)?common:'';
   const card=(offer: DraftOffer,index: number)=>{
     const m=modelOf(offer);
     const legendary=isLegend(offer.key);
-    // A Berth 13 Recall fits its Core together with the starting pick.
-    const projected=run.launch?buildAfterPick(game.expedition,offer.key):applyOffer(build,offer);
-    const before=evolutions(build), after=evolutions(projected);
+    const {projected,after,progress}=projections[index];
     const moves:string[]=[], rules:string[]=[];
     let next='';
     if(isWeaponCard(offer.key)){
@@ -471,8 +492,13 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
       rules.unshift(`${name} · ${rule}. Your two strongest Divisions combine on a dash.`);
     }
     if(before.fusion&&!after.fusion)rules.push(`${FUSIONS[before.fusion][0]} ends.`);
-    const caption=unlocks.join(' + ')||(moves.length>4?'↗ '+moves.length+' weapon changes':moves.length?'↗ '+moves.join(' '):next);
-    const preview=caption?`<span class="cf-evolution" aria-hidden="true">${caption}</span>`:'';
+    if(progress)rules.push(progress);
+    const station=offer.station&&stationCard(offer.station);
+    const issuer=station?(station.kind==='station-link'?stationForLink(station.definition):station.definition.source):offer.division;
+    const partner=station?.kind==='station-link'?station.definition.sources.find(id=>id!==issuer):offer.partner;
+    const caption=unlocks.join(' + ')||(moves.length>4?'↗ '+moves.length+' weapon changes':moves.length?'↗ '+moves.join(' '):next)
+      || (m.swap?`Replaces ${escapeHtml(m.swap.name)}`:!sharedGain&&progress);
+    const preview=caption?`<span class="cf-evolution"${unlocks.length?' data-unlock':''} aria-hidden="true">${caption}</span>`:'';
     const extra=rules.map(rule=>`<span class="evolution-rule">${escapeHtml(rule)}</span>`).join('');
     const statRow=(row: typeof m.rows[number])=>`<span class="division-stat" data-scaled="${!!(row.gain||row.previous)}"><span>${escapeHtml(row.label)}</span><strong>${row.previous?`${escapeHtml(row.previous)} → `:''}${escapeHtml(row.value)}</strong>${row.gain?`<small>${escapeHtml(row.gain)}</small>`:''}</span>`;
     const claimedId=fieldCardId(offer), fresh=!!(fieldRecord?.runs&&claimedId&&!fieldRecord.taken.includes(claimedId));
@@ -530,7 +556,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     const meta=`<span class="cf-meta"><span class="cf-class">${m.className}</span>${capstone||m.fixed?'':`<span class="cf-pips" aria-hidden="true">${Array.from({length:4},(_,i)=>`<i data-filled="${i<=offer.tier}"></i>`).join('')}</span><span class="division-rarity cf-rarity" data-tier="${offer.tier}">${RARITIES[offer.tier].name}</span>`}</span>`;
     return `<button class="choice-card" data-mutation="${offer.key}"${repeated?` data-repeat-card="${repeated.kind}"`:''} data-class="${offer.class}" data-division="${offer.division}" data-tier="${offer.tier}" data-face-tier="${tier}" data-frame="${frame}" data-slot="${offer.slot}" aria-describedby="benefit-${index}" style="--division:${m.division.color};--partner:${m.partner?.color??m.division.color};--rarity:${m.rarity.color};--deal:${index*60+offer.tier*10}ms">
       ${rarityFx(capstone?2:tier)}
-      <span class="cf-top"><kbd>${index+1}</kbd><span class="division-band">${m.division.short}${m.partner?` × ${m.partner.short}`:''}</span>${keyChip(m.keyCap)}</span>
+      <span class="cf-top"><kbd>${index+1}</kbd><span class="cf-issuer">${cacheEmblem(issuer)}<span class="division-band">${m.division.short}</span>${m.partner&&partner?`<span class="cf-pair">×</span>${cacheEmblem(partner)}<span class="division-band">${m.partner.short}</span>`:''}</span>${keyChip(m.keyCap)}</span>
       <span class="cf-art"><span class="reward-art division-art" aria-hidden="true">${diagram||stamp}</span>${preview}<span class="cf-badges">${badges}</span></span>
       ${meta}
       <span class="cf-name">${stamp}<h3>${escapeHtml(m.name)}</h3></span>
@@ -554,13 +580,21 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     run.launch?run.launch==='advance'&&!credits?'Advance spent':launchName(run.launch):''].filter(Boolean);
   const support=gear.length?` &nbsp; / &nbsp; Berth 13 · ${gear.join(' · ')}`:'';
   const context=run.bonusDraft?'Bonus pick':`${location}${support}${payout?' &nbsp; / &nbsp; '+payout:''}`;
-  const note=offers.length&&!run.bonusDraft?'<span class="cache-tape">Choose one</span>':'';
-  return `<section class="panel choice-panel draft-panel cf-cache sector-console screen-enter" data-draft-id="${run.seed}-${game.node.id}-${run.draftRoll??0}-${Number(!!run.bonusDraft)}" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}"><div class="screen-heading"><div><span class="eyebrow">${context}</span><div class="cache-title"><h2>${sourceName}</h2>${note}</div></div>${creditBalance(credits)}</div>
+  const issuer=starting||!source?'starting':source;
+  const color=issuer==='starting'?'var(--paper)':rewardSource(issuer).color;
+  const note=offers.length&&!run.bonusDraft?'<span class="cf-prompt">Choose one</span>':'';
+  return `<section class="panel choice-panel draft-panel cf-cache sector-console screen-enter" data-draft-id="${run.seed}-${game.node.id}-${run.draftRoll??0}-${Number(!!run.bonusDraft)}" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}">
+    <div class="screen-heading" style="--issuer:${color}">
+      ${studioImage(`route-${cachePlates[issuer]}`,'cf-plate')}
+      <div class="cf-heading">${cacheEmblem(issuer)}<div><span class="eyebrow">${context}${note}</span><h2>${sourceName}</h2></div></div>
+      ${creditBalance(credits)}
+    </div>
     <div class="choice-grid">${offers.map(card).join('')}</div>
     <div class="cache-sheet" data-cache-sheet>${sheet}</div>
     ${!offers.length?`<div class="reward-footer"><div><h3>Cache empty</h3><p>Every upgrade from this source is installed. Salvage value: 60 CR</p></div><button id="claim" class="primary">Take salvage</button></div>`:`
     <div class="reward-footer cf-footer"><button id="cache-details" class="cf-btn" data-cache-details type="button" aria-label="Details" title="Details">${CARD_ICONS.details}<span data-details-label>Details</span><kbd>I</kbd></button>
       ${offers.length>1?`<span class="compare-cards"><button type="button" class="cf-btn" data-compare="-1" aria-label="Previous card">${CARD_ICONS.back}</button><span aria-live="polite" data-card-index></span><button type="button" class="cf-btn" data-compare="1" aria-label="Next card">${CARD_ICONS.arrow}</button></span>`:''}
+      ${sharedGain?`<span class="cf-progress">Any pick <b>${sharedGain}</b></span>`:'<span class="cf-peek">Hold <kbd>Alt</kbd> to preview</span>'}
       <span class="cf-spacer"></span><button type="button" class="primary" data-take-reviewed hidden></button>${salvage?`<button id="salvage" class="cf-btn" data-salvage type="button" aria-label="Skip: take no card, gain ${salvage} credits" title="Skip: take no card, +${salvage} CR">${CARD_ICONS.skip}Skip <b>+${salvage} CR</b><kbd>X</kbd></button>`:''}<button id="reroll" class="cf-btn" type="button" ${run.starterGroup?'hidden':''} ${noReroll?'disabled':''} aria-label="${exhausted?'No rerolls left':`Reroll, ${cost} credits`}" title="${exhausted?'No rerolls left':`Reroll · ${cost} CR`}">${CARD_ICONS.reroll}Reroll ${exhausted?'':`<b>${cost} CR</b>`}<kbd>R</kbd></button></div>`}</section>`;
 }
 
@@ -642,141 +676,136 @@ function inventoryStrip(game:DepthGame) {
 
 export function shopScreen(game: DepthGame, payout=''): string {
   const infinite=getInfinite(game);
-  const run=game.expedition.run, resources=game.combat.snapshot;
-  const upgrades=availableAugmentUpgrades(game.expedition.build);
-  const projection = getShopProjection(game);
-  const projected = (id: string) => projection.resources.find(row => row.id === id)!;
-  // Match the rounded values in the inventory strip, including fractional damage.
-  const gain = (id: string, service: 'heal'|'armor'|'ammo') => {
-    const row = projected(id);
-    return Math.ceil(row.after[service]) - Math.ceil(row.free);
-  };
-  const ammo = ['rifle','shotgun','plasma','rocket'].map(id => gain(id,'ammo'));
-  const outcomes = {
-    heal: SERVICE_CATALOG.heal.description,
-    armor: SERVICE_CATALOG.armor.description,
-    ammo: `${ammo[0]} rifle · ${ammo[1]} shells · ${ammo[2]} plasma · ${ammo[3]} rockets.`,
-    medkit: 'Add one medkit.',
-    grenade: 'Add up to two grenades.',
-    reroll: 'Bank one free boon reroll.',
-    upgrade: 'Improve an installed augment.',
-    revive: SERVICE_CATALOG.revive.description,
-    'final-fitting':SERVICE_CATALOG['final-fitting'].description,
-    'rig-return':SERVICE_CATALOG['rig-return'].description,
-    'route-ammo':SERVICE_CATALOG['route-ammo'].description,
-  };
-  const plural = (count: number, one: string, many = `${one}s`) => count === 1 ? one : many;
-  const grenades = Math.min(2,6-projected('grenades').free);
-  const gains: Record<(typeof SERVICE_IDS)[number], string> = {
-    heal: `+${gain('health','heal')} HP`, armor: `+${gain('armor','armor')} armor`, ammo: `+${ammo.reduce((sum,n)=>sum+n,0)} rounds`,
-    medkit: '+1 medkit', grenade: `+${grenades} ${plural(grenades,'grenade')}`, reroll: '+1 reroll', upgrade: '+1 upgrade',
-    revive: '+1 revive', 'route-ammo': '', 'rig-return': '', 'final-fitting':'',
-  };
+  const {run,build}=game.expedition;
+  const {depth}=game.node;
+  const projection=getShopProjection(game);
+  const {credits,claimed}=projection;
   const pair=game.returningRigAugments;
-  const kit=kitOf(game.expedition.build);
-  // A service purchase appends its augment to the saved mutation list.
-  const chosen=run.service?.nodeId===run.currentNodeId&&run.service.purchases.includes('rig-return')
-    ? [...game.expedition.build.mutations].reverse().find((id):id is AugmentId=>Object.values(TRANSFORMATIVE_AUGMENT_PAIRS).some(pair=>pair.some(augment=>augment===id)))
-    : undefined;
-  const services=(upgradesOnly:boolean)=>SERVICE_IDS.filter(id=>id!=='route-ammo'&&id!=='rig-return'&&id!=='final-fitting'
-    &&(id==='upgrade')===upgradesOnly&&(!infinite||id!=='ammo'&&id!=='revive')
-    &&(id!=='revive'||game.node.depth===18&&run.version===3))
-    .flatMap<{id:(typeof SERVICE_IDS)[number];upgrade?:typeof upgrades[number]}>(id=>id==='upgrade'&&upgrades.length?upgrades.map(upgrade=>({id,upgrade})): [{id,upgrade:undefined}]);
-  const cards=(items:ReturnType<typeof services>)=>items.map(({id,upgrade})=>{
-    const cost=serviceCost(id,game.node.depth), stock=serviceStock(run,id), enabled=game.canPurchaseService(id,upgrade);
-    const name=id==='upgrade'&&upgrade?`Upgrade ${MUTATION_CATALOG[upgrade].name}`:SERVICE_CATALOG[id].name;
-    // Explain capacity before price. The free allocation may already fill the last gap.
-    let status='';
-    if(!stock) status='Sold out';
-    else if (!enabled) {
-      if (id==='heal' && gain('health','heal')===0) status='Health full';
-      else if (id==='armor' && gain('armor','armor')===0) status='Armor full';
-      else if (id==='ammo' && !ammo.some(amount=>amount>0)) status='Ammo full';
-      else if ((id==='medkit' && resources.medkits>=6) || (id==='grenade' && grenades===0)) status='Full';
-      else if (id==='upgrade'&&!upgrade) status='No augment';
-      else if (id==='reroll'&&run.version===1) status='Unavailable';
-      else if ((id==='reroll'&&(run.rerollTokens??0)>=3)||resources.credits>=cost) status='Full';
-    }
-    const shortfall = !enabled && !status ? Math.max(0, cost - resources.credits) : 0;
-    const outcome=upgrade?AUGMENT_UPGRADE_RULES[upgrade]??outcomes[id]:outcomes[id];
-    const benefit=upgrade
-      ? `${escapeHtml(outcome)} <span class="upgrade-change">${escapeHtml(augmentUpgradeOutcome(game.expedition.build,upgrade))}</span>`
-      : escapeHtml(gains[id]);
-    const reason = shortfall ? ` · ${shortfall} CR short` : '';
-    return `<button id="purchase-${upgrade??id}" class="requisition-item" data-purchase="${id}" ${upgrade?`data-augment="${upgrade}"`: ''} title="${escapeHtml(outcome)}${reason}" ${enabled?'':'disabled'}>
-      ${upgrade?`<span class="service-illustration service-stamp">${icon(boonIcon(MUTATION_CATALOG[upgrade]))}</span>`:serviceArt(id)}
-      <strong class="requisition-name">${escapeHtml(name)}</strong>
-      ${status?`<span class="requisition-status">${status}${upgrade?` · ${benefit}`:''}</span>`:`<span class="requisition-gain">${benefit}</span>`}
-      <span class="requisition-price" data-short="${shortfall>0}">${cost} <small>CR</small>${reason?`<span class="sr-only">${reason}</span>`:''}</span>
-    </button>`;
-  }).join('');
+  const kit=kitOf(build);
+  const upgrades=availableAugmentUpgrades(build);
   const fitting=game.finalFitting;
+  const route=!infinite&&depth===GUARDIAN_SUPPLY_DEPTH?run.guardianRoute:undefined;
+  const supply=route?GUARDIAN_SUPPLIES[route]:undefined;
+  // A service purchase appends its augment to the saved mutation list.
+  const chosen=claimed&&run.service?.purchases.includes('rig-return')
+    ? [...build.mutations].reverse().find((id):id is AugmentId=>Object.values(TRANSFORMATIVE_AUGMENT_PAIRS).some(pair=>pair.some(augment=>augment===id)))
+    : undefined;
+
+  const supplies=(id?:ShopService)=>{
+    const rows=shopChanges(projection,id);
+    const amount=(value:number)=>Number(value.toFixed(2));
+    const preview=rows.map(({label,before,after})=>amount(before)===amount(after)
+      ?`${label} → ${amount(after)}`:`${label} ${amount(before)} → ${amount(after)}`).join(' · ');
+    const rounds=rows.filter(row=>['rifle','shotgun','plasma','rocket'].includes(row.id)).reduce((sum,row)=>sum+row.gain,0);
+    const gain=(key:string)=>rows.find(row=>row.id===key)?.gain??0;
+    const repair=(value:number,label:string)=>value&&(amount(value)?`+${amount(value)} ${label}`:`Top off ${label}`);
+    const grenades=gain('grenades');
+    const benefit=[repair(gain('health'),'HP'),repair(gain('armor'),'armor'),
+      rounds&&`+${rounds} ${rounds===1?'round':'rounds'}`, grenades&&`+${grenades} ${grenades===1?'grenade':'grenades'}`,
+      gain('medkits')&&'+1 medkit'].filter(Boolean).join(' · ');
+    return {benefit,preview};
+  };
+  const {benefit:included,preview:freePreview}=supplies();
+  const freeArt=game.node.reward==='supplies'?'ammo':shopChanges(projection).some(row=>row.id==='health')?'heal':'armor';
+  const tokens=run.rerollTokens??0;
+  const full:Partial<Record<ServiceId,string>>={
+    heal:'Health full', armor:'Armor full', ammo:'Reserves full',
+    medkit:'Medkits full', grenade:'Grenades full', 'route-ammo':'Reserve full',
+  };
+  const stockButton=(id:ServiceId, name:string, benefit:string, preview:string, augment?:MutationDefinition['id'])=>{
+    const cost=serviceCost(id,depth);
+    const enabled=id==='heal'||id==='armor'||id==='ammo'?projection.available[id]:game.canPurchaseService(id,augment);
+    let status='';
+    // A cap or a missing prerequisite still matters when the player has zero credits.
+    if(!enabled){
+      if(id==='final-fitting'&&fitting?.installed)status='Installed';
+      else if(!serviceStock(run,id))status='Sold out';
+      else if(id==='upgrade'&&!augment)status='No eligible augment';
+      else if(id==='reroll'&&run.version===1)status='Unavailable';
+      else if(id==='reroll'&&tokens>=3)status='Rerolls full';
+      else if(id==='revive'&&run.finaleRevive)status='Revive ready';
+      else if(!benefit)status=full[id]??'Unavailable';
+      else if(credits>=cost)status='Unavailable';
+    }
+    const short=!enabled&&!status&&credits<cost;
+    const reason=status||(short?`${cost-credits} CR short`:'');
+    const art=augment?`<span class="service-illustration service-stamp">${icon(boonIcon(MUTATION_CATALOG[augment]))}</span>`:serviceArt(id);
+    return `<button id="purchase-${id==='upgrade'&&augment?augment:id}" class="requisition-item" data-purchase="${id}" ${augment?`data-augment="${augment}"`:''}
+      ${enabled?`data-preview="${escapeHtml(preview)}" data-balance="${credits} → ${credits-cost} CR"`:'disabled'}>
+      ${art}
+      <span class="stock-description">
+        <strong class="requisition-name">${escapeHtml(name)}</strong>
+        ${benefit&&(!status||augment)?`<span class="requisition-gain">${benefit}</span>`:''}
+        ${reason?`<span class="requisition-status" data-short="${short}">${reason}</span>`:''}
+      </span>
+      <span class="requisition-price">${cost} <small>CR</small></span>
+    </button>`;
+  };
+
+  const offerRevive=!infinite&&depth===18&&run.version===3;
+  const consumables=SERVICE_IDS.map(id=>{
+    if(id==='reroll')return stockButton(id,SERVICE_CATALOG[id].name,'+1 reroll',`Rerolls ${tokens} → ${tokens+1}`);
+    if(id==='revive')return offerRevive?stockButton(id,SERVICE_CATALOG[id].name,'Revive with 45 HP','Finale revives 0 → 1'):'';
+    if(id==='upgrade'||id==='route-ammo'||id==='rig-return'||id==='final-fitting'||(infinite&&id==='ammo'))return '';
+    const {benefit,preview}=supplies(id);
+    return stockButton(id,SERVICE_CATALOG[id].name,benefit,preview);
+  }).join('');
+  const upgradeCards=upgrades.length?upgrades.map(id=>{
+    const change=augmentUpgradeOutcome(build,id);
+    const rule=AUGMENT_UPGRADE_RULES[id]??SERVICE_CATALOG.upgrade.description;
+    const benefit=`${escapeHtml(rule)} <b class="upgrade-change">${escapeHtml(change)}</b>`;
+    return stockButton('upgrade',`Upgrade ${MUTATION_CATALOG[id].name}`,benefit,change||rule,id);
+  }).join(''):stockButton('upgrade',SERVICE_CATALOG.upgrade.name,'','');
   const fittingCard=fitting?(()=>{
-    const {id,installed}=fitting, augment=MUTATION_CATALOG[id];
+    const {id}=fitting;
     const own=boonMeta(id).slot;
     const slot=(['tactical','power','dash','overdrive'] as const).find(slot=>kit[slot]&&boonMeta(id).needs?.includes(abilityKey(kit[slot]!)))??(own!=='passive'&&own!=='weapon'&&kit[own]?own:undefined);
-    return `<button id="purchase-final-fitting" class="requisition-item" data-purchase="final-fitting" data-augment="${id}" ${game.canPurchaseService('final-fitting',id)?'':'disabled'}>
-      ${serviceArt('final-fitting')}
-      <strong class="requisition-name">Final fitting · ${escapeHtml(augment.name)}</strong>
-      <span class="requisition-gain">${slot?`<kbd>${SLOT_KEYS[slot]}</kbd> · `:''}${escapeHtml(boonSummary(id,game.expedition.build))}</span>
-      <span class="requisition-price" data-short="${!installed&&resources.credits<serviceCost('final-fitting',game.node.depth)}">${installed?'Installed':`${serviceCost('final-fitting',game.node.depth)} <small>CR</small>`}</span>
-    </button>`;
+    const benefit=`${slot?`<kbd>${SLOT_KEYS[slot]}</kbd> · `:''}${escapeHtml(boonSummary(id,build))}`;
+    return stockButton('final-fitting',`Final fitting · ${MUTATION_CATALOG[id].name}`,benefit,`Install ${MUTATION_CATALOG[id].name}`,id);
   })():'';
-  const stockGroup=(name:string, upgradesOnly:boolean)=>{
-    const items=services(upgradesOnly);
-    return `<section class="${upgradesOnly?'requisition-upgrades':''}" aria-label="${name}"><h3>${name}</h3><div class="requisition-grid">${upgradesOnly?fittingCard:''}${cards(items)}</div></section>`;
-  };
-  const twinGlacier=game.expedition.build.mutations.includes('twin-glacier');
-  const pairOption=(id:AugmentId)=>`<button id="purchase-${id}" class="supply-doctrine-option" data-purchase="rig-return" data-augment="${id}" ${game.canPurchaseService('rig-return',id)?'':'disabled'}>
-    <strong>${escapeHtml(MUTATION_CATALOG[id].name)}</strong>
-    <span>${escapeHtml(boonSummary(id,game.expedition.build))}</span>
-    <span class="supply-comparison">${supplyTransformation(id,'before',twinGlacier)}${supplyTransformation(id,'after',twinGlacier)}</span>
-  </button>`;
-  const pairRow=pair.length?`<section class="supply-doctrine" style="--supply-options:${pair.length}" aria-label="Free · choose one">
-    <h3>Choose one free augment</h3>
-    ${pair.map(pairOption).join('')}
-  </section>`:'';
-  const route=!infinite&&game.node.depth===GUARDIAN_SUPPLY_DEPTH?run.guardianRoute:undefined;
-  const supply=route?GUARDIAN_SUPPLIES[route]:undefined;
-  const supplyCost=serviceCost('route-ammo',game.node.depth);
-  const supplyStock=serviceStock(run,'route-ammo');
-  const supplyEnabled=game.canPurchaseService('route-ammo');
-  const reserve=supply&&projected(supply.weapon);
-  const supplyStatus=!supplyStock?'Sold out':!supplyEnabled&&reserve&&reserve.free>=reserve.maximum?'Full':'';
+  const routeAmmo=supplies('route-ammo');
   const routeSupply=route&&supply?`<section class="route-supply">
     <div class="route-supply-heading">${guardianPortrait(route==='brood'?'matron':'warden')}
       <div><strong>Coolant Plant · ${GUARDIAN_ROUTES[route].fight}</strong><p>${supply.guidance}</p></div>
     </div>
-    <button id="purchase-route-ammo" data-purchase="route-ammo" class="secondary" ${supplyEnabled?'':'disabled'}>
-      ${serviceArt("route-ammo")} ${supply.name} <span class="requisition-gain">${supplyStatus||`+${supply.rounds}`}</span><span class="requisition-price" data-short="${!supplyStatus&&resources.credits<supplyCost}">${supplyCost} <small>CR</small></span>
-    </button>
+    ${stockButton('route-ammo',supply.name,routeAmmo.benefit,routeAmmo.preview)}
   </section>`:'';
-  const freeGain=(id:string)=> {
-    const row=projected(id);
-    return Math.ceil(row.free)-Math.ceil(row.current);
-  };
-  const freeHealth=freeGain('health'), freeArmor=freeGain('armor');
-  const freeRounds=['rifle','shotgun','plasma','rocket'].reduce((sum,id)=>sum+freeGain(id),0);
-  const freeGrenades=freeGain('grenades');
-  const included=[freeHealth && `+${freeHealth} HP`, freeArmor && `+${freeArmor} armor`,
-    freeRounds && `+${freeRounds} rounds`, freeGrenades && `+${freeGrenades} ${plural(freeGrenades,'grenade')}`].filter(Boolean).join(' · ');
-  const allocation=included ? `<p class="supply-included"><b>Included</b> ${included}</p>` : '';
+
+  const twinGlacier=build.mutations.includes('twin-glacier');
+  const pairOption=(id:AugmentId)=>`<button id="purchase-${id}" class="supply-doctrine-option" data-purchase="rig-return" data-augment="${id}"
+    data-preview="Install ${escapeHtml(MUTATION_CATALOG[id].name)}" ${game.canPurchaseService('rig-return',id)?'':'disabled'}>
+    <strong>${icon(boonIcon(MUTATION_CATALOG[id]))}${escapeHtml(MUTATION_CATALOG[id].name)}</strong>
+    <span class="augment-benefit">${escapeHtml(boonSummary(id,build))}</span>
+    <span class="supply-comparison">${supplyTransformation(id,'before',twinGlacier)}${arrow()}${supplyTransformation(id,'after',twinGlacier)}</span>
+  </button>`;
+  const pairRow=pair.length?`<section class="supply-doctrine" style="--supply-options:${pair.length}" aria-labelledby="augment-prompt">
+    <h3 id="augment-prompt"><b>Required</b> Choose one free augment</h3>
+    ${pair.map(pairOption).join('')}
+  </section>`:'';
+  const receipt=chosen?`${escapeHtml(MUTATION_CATALOG[chosen].name)} installed ${augmentTarget(MUTATION_CATALOG[chosen],kit)}`:
+    claimed?'Supplies collected':freePreview||'Supplies already full';
   return `<section class="panel requisition-panel sector-console screen-enter" data-reward-step="cards" data-reward-source="${game.node.reward}" aria-labelledby="requisition-title">
     <header class="requisition-header">
-      <div>${tag(infinite?`LEVEL ${infinite.level}`:`SECTOR ${serial(game.node.depth+1)} / ${total(game)}${payout?' · '+payout:''}`)}<h2 id="requisition-title">Supply station</h2>${contractPayout(game)}</div>
-      <div class="station-inventory">${allocation}${inventoryStrip(game)}</div>
+      <div>${tag(infinite?`LEVEL ${infinite.level}`:`SECTOR ${serial(depth+1)} / ${total(game)}${payout?' · '+payout:''}`)}<h2 id="requisition-title">Supply station</h2>${contractPayout(game)}</div>
+      <div class="supply-included">${serviceArt(freeArt)}<div><b>Free supplies</b><strong>${claimed?'Collected':included||'Already full'}</strong></div></div>
+      ${inventoryStrip(game)}
     </header>
     <div class="requisition-stock" tabindex="0" role="region" aria-label="Available stock">
       ${pairRow}
-      <div class="service-shop requisition-groups" data-pair-pending="${pair.length>0||!!chosen}">
-        ${stockGroup('Consumables',false)}
-        ${stockGroup('Paid upgrades',true)}
+      <section class="service-shop requisition-groups" data-unified="${offerRevive||!!infinite}" aria-labelledby="shop-optional">
+        <h3 id="shop-optional">Optional purchases</h3>
+        <div class="requisition-grid">${consumables}</div>
+        <div class="requisition-upgrades">${fittingCard}${upgradeCards}</div>
         ${routeSupply}
-      </div>
+      </section>
     </div>
     <footer class="requisition-footer">
+      <div class="station-receipt" role="status">
+        <span class="station-default"><b>${pair.length?'Included':included?'On departure':'Ready'}</b> ${receipt}</span>
+        <span class="station-preview" hidden><b></b> <span></span> <strong></strong></span>
+      </div>
       <button id="claim" class="${pairRow?'secondary':'primary'}" ${pairRow?'disabled':''}>
-        ${pairRow?'Choose one to continue':chosen?`Leave with ${escapeHtml(MUTATION_CATALOG[chosen].name)} ${augmentTarget(MUTATION_CATALOG[chosen],kit)}`:allocation?'Collect and leave':'Leave station'} ${pairRow?'':arrow()}
+        ${pairRow?`${icon('lock')} Choose an augment to leave`:`${included?'Collect and leave':'Leave station'} ${arrow()}`}
       </button>
     </footer>
   </section>`;
@@ -797,6 +826,21 @@ export function deckMap(game: DepthGame, selected = game.node.next[0]): string {
     const contents=`${icon(state==='visited'?'check':node.kind)}<b>${state==='available'?game.node.next.indexOf(node.id)+1:serial(node.depth+1)}</b>`;
     return state==='available'?`<button id="inspect-route-${game.node.next.indexOf(node.id)}" class="deck-node available ${node.id===selected?'selected':''}" data-map-state="${state}" data-node-id="${node.id}" data-inspect-route="${node.id}" aria-pressed="${node.id===selected}" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}" style="left:${point.x/7.2}%;top:${point.y/height*100}%">${contents}</button>`:`<div class="deck-node ${state}" data-map-state="${state}" data-node-id="${node.id}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" style="left:${point.x/7.2}%;top:${point.y/height*100}%">${contents}</div>`;
   }).join('')}</div><div class="map-descent-label">WAKE DECK <span>↓ DESCENT</span> REACTOR</div></div>`;
+}
+
+/** Only linear expeditions use the sector lamps. Branched saves have a navigable map. */
+function sectorProgress(depth: number, count: number) {
+  const lamps = Array.from({length:count}, (_, index) =>
+    `<i class="${index < depth ? 'cleared' : index === depth ? 'next' : ''}"></i>`).join('');
+  return `<span class="route-progress" aria-hidden="true">${lamps}</span>`;
+}
+
+function guardianPayouts() {
+  return `<ol class="route-payouts" aria-label="Rewards on either route">
+    <li><b>Both routes · Now</b><strong>+${EARLY_LOCKER.salvageCredits} CR</strong></li>
+    <li><b>Clear ${serial(GUARDIAN_SUPPLY_DEPTH+1)}</b> Breached Loading Bay <strong>+35 CR</strong></li>
+    <li><b>Clear ${serial(GUARDIAN_ROUTE_DEPTH+1)}</b> Coolant Plant <strong>+35 HP · +25 armor</strong></li>
+  </ol>`;
 }
 
 export function routeScreen(game: DepthGame, selected = game.node.next[0]): string {
@@ -840,13 +884,13 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
     : destinations.map(destination=>({destination, title:ROOM_TEMPLATES[destination.templateId].name,
       detour:undefined, risk:undefined, reward:undefined,vignette:undefined,augment:undefined,disabled:false,cost:undefined}));
   return `<section class="panel route-briefing sector-console screen-enter" aria-labelledby="route-title">
-    ${tag(`SECTOR ${serial(next.depth+1)} / ${total(game)}`)}
+    ${tag(`SECTOR ${serial(next.depth+1)} / ${total(game)}${run.version===3?sectorProgress(next.depth,total(game)):''}`)}
     <header class="route-heading"><h2 id="route-title">${workshop?'Field infirmary':offers.length?nextName:'Select next sector'}</h2>
       <div id="route-resources">${inventoryStrip(game)}</div></header>
     <div class="route-context">${workshop?`<span>Next hold · Safety Interlock</span>`:''}${guardian}
       ${run.contract?`<span>${escapeHtml(contractFor(run.seed).name)} · ${run.contract.earned}/3 payouts</span>`:''}
     </div>
-    ${run.runStructure&&next.depth===3?`<p>45 CR now · 35 CR after Breached Loading Bay · 35 HP and 25 armor after Coolant Plant</p>`:''}
+    ${firstJunction?guardianPayouts():''}
     ${contract?`<aside><strong>Optional contract · ${escapeHtml(contract.name)}</strong><p>${escapeHtml(contract.objective)} Each sector pays ${escapeHtml(contract.reward.toLowerCase())}.</p><button id="accept-contract" class="secondary">Accept contract</button></aside>`:''}
     ${branching?`<div class="branch-console">${deckMap(game,selected)}`:''}
     <div class="route-briefing-grid">
@@ -877,8 +921,8 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
         else if (direct) changes.push(workshop?'Keep all your credits':'Keep your supplies');
         const balance = inventory.credits - (cost ?? 0);
         const blocked = workshop && salvage && !augment ? 'Requires an eligible augment' : `Need ${-balance} CR`;
-        const subtitle = (firstJunction ? risk : variant ?? (cost ? 'Alternate approach' : risk)) ?? ROOM_KIND_LABELS[destination.kind];
-        const terms = condition && !firstJunction ? `<small class="route-benefit">+ ${escapeHtml(condition.upside)}</small><small class="route-risk">− ${escapeHtml(condition.downside)}</small>` : '';
+        const subtitle = variant ?? (cost ? 'Alternate approach' : risk) ?? ROOM_KIND_LABELS[destination.kind];
+        const terms = condition ? `<small class="route-benefit">+ ${escapeHtml(condition.upside)}</small><small class="route-risk">− ${escapeHtml(condition.downside)}</small>` : '';
         const label = workshop ? (direct?'Medical bay':augment?'Augment upgrade':'Workshop') : undefined;
         return `<div class="route-choice${branching?' route-destination':''}"><button id="route-option-${index}" class="route-option" data-route="${destination.id}" aria-describedby="route-resources" ${disabled?'aria-disabled="true"':''} ${augment?`data-augment="${augment}"`:''} ${detour?`data-detour="${detour}"`:`data-inspected="${destination.id===selected}"`}>
           <span class="route-option-visual">${routeVignette(destination.templateId,routeArt,threat)}<kbd aria-hidden="true">${index+1}</kbd></span>
@@ -893,6 +937,7 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
           <span class="route-approach">
             <span class="route-option-subtitle"><b>${branching?'Next stop':'Next fight'}</b> ${escapeHtml(subtitle)}</span>
             ${terms}
+            ${firstJunction&&risk?`<small class="route-later"><b>Sector ${GUARDIAN_ROUTE_DEPTH+1}</b> ${escapeHtml(risk)}</small>`:''}
             ${consequence&&!firstJunction?`<small>Later · ${escapeHtml(consequence)}</small>`:''}
           </span>
         </button></div>`;
@@ -921,6 +966,65 @@ const CAPSTONE_FACTS={
   firestorm:['fire pillar called','fire pillars called'],'storm-network':['shock chain','shock chains'],
 } as const;
 
+/** Snapshot readouts are for inspection only. Choosing a weapon here never swaps it. */
+function pauseAmmo(magazine: number, reserve: number, unlimited: boolean) {
+  const endless = unlimited || reserve === -1;
+  return `<span class="suit-ammo"><b>${magazine}</b> loaded <b>${endless ? '<span aria-hidden="true">∞</span><span class="sr-only">Unlimited</span>' : reserve}</b> reserve</span>`;
+}
+
+function pauseEquipment(game: DepthGame, credit: (key:string)=>string) {
+  const build = game.expedition.build, kit = kitOf(build), core = ownedWeaponCore(build);
+  const {weapon, ammo, health, armor} = getWeaponInventory(game);
+  const rig = getAbilities(game)?.rig;
+  const form = evolutions(build).weapons[weapon];
+  const rank = (key: string) => {
+    const {tier, level} = rankOf(build, key);
+    return `<small>${rarityPill(tier)} ${levelPips(level)}</small>`;
+  };
+  const abilities = ABILITY_SLOTS.map(slot => {
+    const id = kit[slot], ability = id && ABILITY_CATALOG[id];
+    const division = id && abilityDivision(id);
+    const art = ability ? inspectionImage(undefined, ability.id) || abilityVignette(ability) : '';
+    return `<article class="suit-ability" style="--division:${division ? DIVISIONS[division].color : 'var(--muted)'}">
+      <div class="suit-study" aria-hidden="true">${art}</div>
+      <div><header><kbd>${SLOT_KEYS[slot]}</kbd> ${SLOT_NAMES[slot]}</header>
+        <strong>${ability?.name ?? 'Empty'}</strong>
+        <span>${division ? DIVISIONS[division].short : id ? 'Built-in' : 'Find a Core'}${id ? credit(abilityKey(id)) : ''}</span>
+        ${division && id ? rank(abilityKey(id)) : ''}
+      </div>
+    </article>`;
+  }).join('');
+  return `<div class="suit-equipment">
+    <section class="suit-scan" aria-label="Suit status" style="--division:${rig ? DIVISIONS[rig].color : 'var(--muted)'}">
+      ${marinePortrait(rig ?? 'breacher')}
+      <strong>${rig ? DIVISIONS[rig].short : 'Salvage'} suit</strong>
+      <div><span data-low="${health <= 25}">${icon('health')} HP <b>${Math.ceil(health)}</b></span><span>${icon('armor')} Armor <b>${Math.ceil(armor)}</b></span></div>
+    </section>
+    <div class="suit-abilities">${abilities}</div>
+    <section class="suit-weapon" style="--division:${core ? DIVISIONS[boonMeta(core).division].color : 'var(--muted)'}">
+      ${studioImage('weapon-'+weapon)}
+      <header><kbd>LMB</kbd> ${form ? form.name + ' · Fitted' : 'Equipped'}</header>
+      <strong>${WEAPONS[weapon].label}</strong>
+      <div>${core ? MUTATION_CATALOG[core].name + credit('boon:'+core) + rank(core) : 'Standard rounds'}</div>
+      ${pauseAmmo(ammo[weapon].magazine, ammo[weapon].reserve, !!getInfinite(game))}
+    </section>
+  </div>`;
+}
+
+function pauseDivision(id: keyof typeof DIVISIONS, count: number, owned: string) {
+  const d = DIVISIONS[id], online = count >= RESONANCE_THRESHOLD;
+  const steps = id === 'logistics' ? RESONANCE_THRESHOLD : reactionTarget(count);
+  const progress = Array.from({length:steps}, (_, index) => `<i data-earned="${index < count}"></i>`).join('');
+  const reaction = id === 'logistics' ? '' : `<details><summary>${reactionProgress(id,count)}</summary>
+    <p>${count < 3 ? 'At 3 · ' : ''}${REACTIONS[id][1]}. ${count < 5 ? 'At 5 · ' : ''}${REACTIONS[id][2]}.</p></details>`;
+  return `<section style="--division:${d.color}" data-online="${online}">
+    <header><h3>${d.short}</h3><span>Resonance ${online ? 'online' : count+'/'+RESONANCE_THRESHOLD}</span></header>
+    <div class="suit-progress" aria-hidden="true">${progress}</div>
+    <p>${online ? '' : 'At '+RESONANCE_THRESHOLD+' · '}${escapeHtml(d.resonance)}</p>
+    ${reaction}<ul>${owned}</ul>
+  </section>`;
+}
+
 /** Equipped slots and owned ranks use the actual kit, including mixed Divisions. */
 export function buildIcons(game: DepthGame, recap = false): string {
   const build=game.expedition.build, kit=kitOf(build), weapon=ownedWeaponCore(build);
@@ -935,10 +1039,10 @@ export function buildIcons(game: DepthGame, recap = false): string {
     const rank=rankOf(build,key), d=division?DIVISIONS[division]:undefined;
     return `<article class="build-socket" data-empty="${!name}" style="--division:${d?.color??'#a6b8c5'}"><header><kbd>${SLOT_KEYS[slot]}</kbd> ${SLOT_NAMES[slot]}</header><div class="build-socket-art" aria-hidden="true">${art||icon('loadout')}</div><strong>${escapeHtml(name||(slot==='weapon'?'Standard rounds':'Empty'))}</strong>${name?`<small>${d?.short??'Built-in'}${credit(slot==='weapon'?`boon:${key}`:key)}</small>${d?`<div>${rarityPill(rank.tier)} ${levelPips(rank.level)}</div>`:''}`:''}</article>`;
   };
-  const slots=[tile('weapon',weapon?MUTATION_CATALOG[weapon].name:'',weapon,weapon?icon(boonIcon(MUTATION_CATALOG[weapon])):'',weapon?boonMeta(weapon).division:undefined),...ABILITY_SLOTS.map(slot=>{
+  const slots=recap ? [tile('weapon',weapon?MUTATION_CATALOG[weapon].name:'',weapon,weapon?icon(boonIcon(MUTATION_CATALOG[weapon])):'',weapon?boonMeta(weapon).division:undefined),...ABILITY_SLOTS.map(slot=>{
     const id=kit[slot], ability=id?ABILITY_CATALOG[id]:undefined;
     return id&&ability?tile(slot,ability.name,abilityKey(id),abilityVignette(ability)||icon(id),abilityDivision(id)):tile(slot);
-  })].join('');
+  })].join('') : pauseEquipment(game, credit);
   const capstoneIds=[...CROSSLINK_IDS,...SINGULAR_IDS];
   const capstoneFact=(id:MutationId)=>{
     // What the capstone actually did this run, from the simulation's own trigger counters.
@@ -1011,13 +1115,17 @@ export function buildIcons(game: DepthGame, recap = false): string {
       const m=MUTATION_CATALOG[boon], rank=rankOf(build,boon);
       return `<li title="${escapeHtml(fittedCardName(build,boon)+' · '+boonDescription(boon,build))}">${icon(boonIcon(m))}<span>${escapeHtml(fittedCardName(build,boon))}</span><small>${isLegend(boon)?'Legendary':isWeaponCard(boon)?'Weapon':rarityPill(rank.tier)+' '+levelPips(rank.level)}${credit(`boon:${boon}`)}</small></li>`;
     });
-    return `<section style="--division:${d.color}"><h3>${d.short}</h3><b>${online?'Resonance online':`Resonance ${count}/${RESONANCE_THRESHOLD}`}</b>${online?`<p>${escapeHtml(d.resonance)}</p>`:''}${id==='logistics'?'':`<p><b>${REACTIONS[id][0]} · ${count>=5?'Max':count+'/5'}</b> — ${count<3?'At 3 · ':''}${REACTIONS[id][1]}. ${count<5?'At 5 · ':''}${REACTIONS[id][2]}.</p>`}<ul>${owned.join('')}</ul></section>`;
+    if(!recap)return pauseDivision(id,count,owned.join(''));
+    return `<section style="--division:${d.color}"><h3>${d.short}</h3><b>${online?'Resonance online':`Resonance ${count}/${RESONANCE_THRESHOLD}`}</b>${online?`<p>${escapeHtml(d.resonance)}</p>`:''}${id==='logistics'?'':`<p><b>${reactionProgress(id,count)}</b> — ${count<3?'At 3 · ':''}${REACTIONS[id][1]}. ${count<5?'At 5 · ':''}${REACTIONS[id][2]}.</p>`}<ul>${owned.join('')}</ul></section>`;
   }).join('');
   const station=Object.values(STATIONS).map(({tool,name,color})=>{
     const card=stationCard(tool);
     return stationCards.includes(tool)&&card?.kind==='station-tool'
       ? `<section class="build-capstones loadout-station" style="--division:${color}"><h3>${icon('loadout')} ${name}</h3><p><b>${card.definition.name}</b> · ${isPayableStationCard(tool)?card.definition.action:'Cannot fire in this version.'}</p></section>`:'';
   }).join('');
+  if (recap) return `<div class="division-loadout"><div class="build-sockets">${slots}</div>${capstones}${summary}<div class="build-divisions">${columns}</div>${station}</div>`;
+  const fusion = combo ? `<div class="suit-fusion"><span>${current.leaders.map(id => `<b style="color:${DIVISIONS[id].color}">${DIVISIONS[id].short}</b>`).join(' × ')}</span>
+      <strong>Dash fusion · ${combo[0]}</strong> ${combo[1]}.</div>` : '';
   const ownedLinks=stationRecipes.filter(recipe=>recipe.owned).map(recipe=>recipe.link.name);
   const pinned=stationRecipes.find(recipe=>recipe.id===game.expedition.run.recipePin);
   const preview=pinned??nearest[0];
@@ -1030,33 +1138,48 @@ export function buildIcons(game: DepthGame, recap = false): string {
   }
   const mapSummary=previewName&&previewState?`${pinned?'Pinned · ':''}${previewName} · ${previewState}`:'Explore Cross-links and Singulars';
   const silent=dormantCards(build);
-  const heldLinks=(!recap&&ownedLinks.length?`<p class="loadout-station-links"><b>Station links</b> · ${ownedLinks.map(escapeHtml).join(' · ')}</p>`:'')+
-    (!recap&&silent.length?`<p class="loadout-station-links"><b>Cannot fire in this version</b> · ${silent.map(escapeHtml).join(' · ')}</p>`:'');
-  return `<div class="division-loadout"><div class="build-sockets">${slots}</div>${recap?'':outfitRecap(game.expedition.run.outfit)}${recap?capstones:recipePursuit(game,build,game.node.depth)}${summary}<div class="build-divisions">${columns}</div>${station}${heldLinks}${!recap&&capstones?`<details class="loadout-recipes"><summary>${escapeHtml(mapSummary)} <small>· Recipe map</small></summary>${capstones}</details>` : ''}</div>`;
+  const heldLinks=(ownedLinks.length?`<p class="loadout-station-links"><b>Station links</b> · ${ownedLinks.map(escapeHtml).join(' · ')}</p>`:'')+
+    (silent.length?`<p class="loadout-station-links"><b>Cannot fire in this version</b> · ${silent.map(escapeHtml).join(' · ')}</p>`:'');
+  return `<div class="division-loadout">
+    ${slots}${fusion}<div class="build-divisions">${columns}</div>
+    ${outfitRecap(game.expedition.run.outfit)}${station}${heldLinks}
+    ${recipePursuit(game,build,game.node.depth)}
+    ${capstones ? `<details class="loadout-recipes"><summary>Recipe map · ${escapeHtml(mapSummary)}</summary>${capstones}</details>` : ''}
+  </div>`;
 }
 
 function pauseWeapons(game: DepthGame): string {
   const {weapon, ammo, behavior} = getWeaponInventory(game);
-  const build=game.combat.build, kit=evolutions(build);
-  const guidance=build.autoEvolutions?'Match two perks in one Division. Highest count wins. Ties favour the first listed.':
-    'Pick a weapon card from a Cache to evolve this weapon for the run. Only one form fits.';
-  const branches=(id:WeaponId)=>Object.entries(FORMS[id]).map(([owner,[name,rule]])=>{
-    const active=kit.weapons[id]?.name===name;
-    const division=owner as CoreDivisionId;
-    const eligible=name==='Gravity'&&expeditionDealerEdition(game.expedition)>=RARE_GRAVITY_EDITION?' · Eligible · Very rare':' · Eligible';
-    const state=build.autoEvolutions?' '+kit.counts[division]:active?' · Fitted':kit.weapons[id]?' · Locked':ownsCore(build,division)?eligible:' · Needs Core';
-    return `<p><b style="color:${DIVISIONS[division].color}">${active?'✓ ':''}${name} · ${DIVISIONS[division].short}${state}</b> ${rule}</p>`;
+  const build = game.combat.build, kit = evolutions(build), infinite = !!getInfinite(game);
+  const guidance = build.autoEvolutions ? 'Match two perks in one Division. Highest count wins. Ties favour the first listed.' :
+    'Take a weapon card from a Cache. One form per weapon for the run.';
+  const branches = (id: WeaponId) => Object.entries(FORMS[id]).map(([owner, [name, rule]]) => {
+    const active = kit.weapons[id]?.name === name;
+    const division = owner as CoreDivisionId;
+    const eligible = name === 'Gravity' && expeditionDealerEdition(game.expedition) >= RARE_GRAVITY_EDITION ? 'Eligible · Very rare' : 'Eligible';
+    const state = build.autoEvolutions ? (active ? 'Fitted · ' : '') + kit.counts[division] :
+      active ? 'Fitted' : kit.weapons[id] ? 'Locked' : ownsCore(build, division) ? eligible : 'Needs Core';
+    return `<li style="--division:${DIVISIONS[division].color}" data-fitted="${active}">
+      <header><b>${name}</b> ${DIVISIONS[division].short}<span>${state}</span></header>
+      ${rule}</li>`;
   }).join('');
-  const infinite = getInfinite(game);
   const ids = Object.keys(WEAPON_JOBS) as WeaponId[];
   return `<section class="pause-weapons">
-    <div class="pause-weapon-picker" aria-label="Inspect weapons">${ids.map((id, index) =>
-      `<button type="button" id="inspect-weapon-${id}" data-weapon="${id}" aria-controls="pause-weapon-${id}" aria-pressed="${id === weapon}"><kbd>${index + 1}</kbd> ${WEAPONS[id].label}</button>`
+    <div class="pause-weapon-picker" role="group" aria-label="Inspect weapons">${ids.map((id, index) =>
+      `<button type="button" id="inspect-weapon-${id}" data-weapon="${id}" aria-controls="pause-weapon-${id}" aria-pressed="${id === weapon}">
+        ${studioImage('weapon-'+id)}<span><kbd>${index + 1}</kbd> ${id === weapon ? 'Equipped' : kit.weapons[id]?.name ?? 'Base'}<strong>${WEAPONS[id].label}</strong></span>
+      </button>`
     ).join('')}</div>
     ${ids.map(id => `<article class="pause-weapon-detail" id="pause-weapon-${id}" ${id === weapon ? '' : 'hidden'}>
-      ${studioImage(`weapon-${id}`, 'pause-weapon-art')}
-      <div><h3>${WEAPONS[id].label}</h3><p>${WEAPON_JOBS[id]} · ${behavior[id]}</p>${game.expedition.run.outfit?.weapon===id?`<p><b>${SPECIALIZATIONS[id].name} · Equipped</b> ${SPECIALIZATIONS[id].description}</p>`:''}<p>${guidance}</p>${branches(id)}
-      <p class="weapon-ammo" aria-label="${ammo[id].magazine} loaded, ${infinite || ammo[id].reserve === -1 ? 'unlimited' : ammo[id].reserve} reserve"><strong>${ammo[id].magazine}</strong><span>/ ${infinite || ammo[id].reserve === -1 ? '∞' : ammo[id].reserve}</span></p></div>
+      <section class="suit-armament">
+        <header>${WEAPON_JOBS[id]}${id === weapon ? '<span>Equipped</span>' : ''}</header>
+        <h3>${WEAPONS[id].label}</h3>
+        <div>${studioImage('weapon-'+id, 'pause-weapon-art')}</div>
+        ${pauseAmmo(ammo[id].magazine, ammo[id].reserve, infinite)}
+        <p>${behavior[id]}</p>
+        ${game.expedition.run.outfit?.weapon === id ? `<p><b>${SPECIALIZATIONS[id].name} · Equipped</b> ${SPECIALIZATIONS[id].description}</p>` : ''}
+      </section>
+      <section class="suit-forms"><h4>Weapon evolutions</h4><p>${guidance}</p><ul>${branches(id)}</ul></section>
     </article>`).join('')}
   </section>`;
 }
@@ -1142,6 +1265,36 @@ function fieldRecordRecap(game:DepthGame, record:FieldRecord, change?:ReturnType
   return `<section class="field-record" aria-label="Field record">${withGoal?nextGoal(game,record,change?.newLiaisons[0]):''}<div class="field-record-head"><b>Field record</b><span>${fieldRecordTotals(record)}</span></div>${lines.length?`<ul>${lines.slice(0,4).map(line=>`<li>${escapeHtml(line)}</li>`).join('')}</ul>`:''}${lines.length>4?`<details class="field-record-more"><summary>${lines.length-4} more</summary><ul>${lines.slice(4).map(line=>`<li>${escapeHtml(line)}</li>`).join('')}</ul></details>`:''}</section>`;
 }
 
+function defeatLoadout(game: DepthGame, credit: ReturnType<typeof getDamageCredit>, damage: number) {
+  const build = game.expedition.build, kit = kitOf(build);
+  const {weapon} = getWeaponInventory(game);
+  const item = (slot: keyof typeof SLOT_NAMES, glyph: string, name: string, color = 'var(--paper)') =>
+    `<div><dt>${SLOT_NAMES[slot]}</dt><dd style="--division:${color}">${icon(glyph)}${escapeHtml(name)}</dd></div>`;
+  const abilities = ABILITY_SLOTS.map(slot => {
+    const id = kit[slot];
+    if (!id) return '';
+    const division = abilityDivision(id);
+    const level = rankOf(build, abilityKey(id)).level;
+    const name = ABILITY_CATALOG[id].name + (level > 1 ? ` · Lv ${level}` : '');
+    return item(slot, id, name, division && DIVISIONS[division].color);
+  }).join('');
+  const boons = build.mutations.length;
+  // Old checkpoints can lack attribution for part of the run. Never promote a
+  // partial tally, an anonymous fallback bucket or a tie to a single winner.
+  const [first, second] = credit;
+  const attributed = credit.reduce((sum, row) => sum + row.amount, 0);
+  const top = first && damage > 0 && Math.abs(attributed - damage) < .01
+    && first.amount > (second?.amount ?? 0) && (first.key === 'weapon' || first.key.includes(':'));
+  const tally = top
+    ? `<span class="defeat-label">Top damage · ${escapeHtml(formatDamage(first.amount))}</span><strong>${escapeHtml(first.name)}</strong><b>${Math.round(first.share * 100)}%</b>`
+    : `<span class="defeat-label">Damage dealt</span><b>${escapeHtml(formatDamage(damage))}</b>`;
+  return `<section class="defeat-build" aria-label="Final build">
+    <h3 class="defeat-label">Final build${boons ? ` · ${boons} ${boons === 1 ? 'boon' : 'boons'}` : ''}</h3>
+    <dl>${item('weapon', weapon, WEAPONS[weapon].label)}${abilities}</dl>
+    <div class="defeat-credit">${tally}</div>
+  </section>`;
+}
+
 export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldChange?:ReturnType<typeof recordRunEnd>, stationOfferState:'unknown'|'unseen'|'shown'='unknown', shownStationLinks:ReadonlySet<StationLinkId>=new Set(), headquarters=''): string {
   const stationCards=game.expedition.build.stationCards??[];
   const stationLines=runLinks(game).map(link=>{
@@ -1166,9 +1319,7 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   const time=`${Math.floor(elapsedSeconds/60)}:${String(elapsedSeconds%60).padStart(2,'0')}`;
   const uses=ABILITY_SLOTS.reduce((sum,slot)=>sum+stats.abilityUses[slot],0);
   const damage=Object.values(stats.damageDealt).reduce((sum,value)=>sum+value,0);
-  const credit=getDamageCredit(game,'run').slice(0,8), leader=credit[0];
-  // The closed summary names the three biggest contributors, so the credit is read without opening anything.
-  const creditLine=leader?` · top damage: ${credit.slice(0,3).filter(row=>row.share>=.05||row===leader).map(row=>`${escapeHtml(row.name)} ${Math.round(row.share*100)}%`).join(' · ')}`:'';
+  const runCredit=getDamageCredit(game,'run'), credit=runCredit.slice(0,8), leader=credit[0];
   const suit=getSuitCredit(game,'run').slice(0,3);
   // A new card whose first payoff came as the run ended is named here, since the fight never showed it.
   const closingLessons=getClosingLessons(game);
@@ -1186,13 +1337,25 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   const aside=debriefRecipe(game,shownStationLinks);
   const actions=`<div class="result-actions"><button id="start" class="primary">${profile} ${arrow()}</button>${shortcut}<button id="menu" class="quiet">Return to title</button>${complete?'':aside?.face??''}</div>`;
   const goalFirst=!complete&&fieldRecord&&!game.expedition.run.recipePin?`<div class="field-record field-record-goal">${nextGoal(game,fieldRecord,fieldChange?.newLiaisons[0])}</div>`:'';
-  // The ending shows a headline, the first payments as icons, the actions and one Repeat button. The rest is one disclosure.
-  const folded=`${aside?.fold??''}${goalFirst}${complete?'':incomingDamageReport(game,stats,'')}${fieldRecord?fieldRecordRecap(game,fieldRecord,fieldChange,complete):''}${resultsRunRecord(game)}${padDebrief}${stationDebrief}`;
-  return `<section class="panel result-panel debrief-panel cf-ending screen-enter" data-outcome="${complete?'complete':'dead'}">${complete?completionEnding(game):`<header class="debrief-heading">${roomBackdrop(game.node.templateId)}${marinePortrait(getAbilities(game)?.rig??'breacher','debrief-marine')}<div>
-    ${tag(`Sector ${serial(game.node.depth+1)} / ${escapeHtml(ROOM_TEMPLATES[game.node.templateId].name)}`)}<h2>Expedition Lost</h2>
-    <dl class="last-stand"><div><dt>Sectors cleared</dt><dd>${game.expedition.run.completedNodeIds.length}</dd></div>
-    <div><dt>Eliminations</dt><dd>${format(stats.kills.total)}</dd></div><div><dt>Combat time</dt><dd>${time}</dd></div></dl>
-    </div></header>`}${closingLine}${headquarters}${actions}${complete?aside?.face??'':''}<details class="result-details"><summary aria-keyshortcuts="I">${CARD_ICONS.more}<span class="damage-credit-summary">Details</span><kbd>I</kbd></summary>${folded}${creditList}${buildRecap(game)}<div class="result-stats hero-stats">${cell('rooms',`${game.expedition.run.completedNodeIds.length}<small>/${total(game)}</small>`,'SECTORS CLEARED')}${cell('kills',format(stats.kills.total),'HOSTILES ELIMINATED')}${cell('time',time,'COMBAT TIME')}${cell('damage',format(damage),'DAMAGE DEALT')}</div><div class="debrief-telemetry"><section class="damage-summary"><div class="telemetry-heading">${tag('DAMAGE COMPOSITION')}<span>${format(damage)} TOTAL</span></div><div class="damage-source-bar" role="img" aria-label="${Object.entries(stats.damageDealt).map(([source,value])=>`${source} ${format(value)}`).join(', ')}">${Object.entries(stats.damageDealt).filter(([,value])=>value>0).map(([source,value])=>`<i data-damage-source="${source}" style="flex:${value/damage};min-width:3%"></i>`).join('')}</div><div class="damage-source-legend">${Object.entries(stats.damageDealt).map(([source,value])=>cell(source,format(value),source.toUpperCase())).join('')}</div></section><details class="combat-ledger"><summary>Combat and economy details</summary><div class="secondary-stat-groups"><section><h3>Combat</h3><div class="result-secondary">${cell('accuracy',stats.shotsFired?`${Math.round(stats.shotsHit/stats.shotsFired*100)}%`:'—','ACCURACY')}${cell('shots',format(stats.shotsFired),'SHOTS FIRED',`${format(stats.shotsHit)} confirmed hits`)}${cell('taken',format(stats.damageTaken),'DAMAGE TAKEN',stats.selfBlastDamage?`${format(stats.selfBlastDamage)} from your own blast`:'')}${cell('multi-kill',format(stats.highestMultiKill),'BEST MULTI-KILL')}</div></section><section><h3>Abilities &amp; economy</h3><div class="result-secondary">${cell('uses',format(uses),'ABILITY USES',ABILITY_SLOTS.map(slot=>`${ABILITY_KEYS[slot]} ${stats.abilityUses[slot]}`).join(' · '))}${cell('overdrives',format(stats.overdrivesUsed),'OVERDRIVES')}${cell('credits',format(stats.creditsEarned),'CREDITS EARNED')}${cell('boons',String(game.expedition.build.mutations.length),'BOONS')}</div></section></div></details></div></details></section>`;
+  const report = complete ? undefined : incomingDamageReport(game, stats);
+  const folded=`${report?.details??''}${aside?.fold??''}${goalFirst}${fieldRecord?fieldRecordRecap(game,fieldRecord,fieldChange,complete):''}${resultsRunRecord(game)}${padDebrief}${stationDebrief}`;
+  const heading = report ? `<div class="defeat-summary">
+    <header class="defeat-scene">
+      ${roomBackdrop(game.node.templateId)}${marinePortrait(getAbilities(game)?.rig??'breacher','defeat-marine')}
+      <div class="defeat-location">
+        <span class="defeat-label">Sector ${serial(game.node.depth+1)} / ${escapeHtml(ROOM_TEMPLATES[game.node.templateId].name)}</span>
+        <h2>Expedition Lost</h2>
+      </div>
+      <dl class="defeat-stats">
+        <div><dt>Sectors cleared</dt><dd>${game.expedition.run.completedNodeIds.length}</dd></div>
+        <div><dt>Eliminations</dt><dd>${format(stats.kills.total)}</dd></div>
+        <div><dt>Combat time</dt><dd>${time}</dd></div>
+      </dl>
+      ${report.summary}
+    </header>
+    ${defeatLoadout(game, runCredit, damage)}
+  </div>` : completionEnding(game);
+  return `<section class="panel result-panel debrief-panel cf-ending screen-enter" data-outcome="${complete?'complete':'dead'}">${heading}${closingLine}${headquarters}${actions}${complete?aside?.face??'':''}<details class="result-details"><summary aria-keyshortcuts="I">${CARD_ICONS.more}<span class="damage-credit-summary">Details</span><kbd>I</kbd></summary>${folded}${creditList}${buildRecap(game)}<div class="result-stats hero-stats">${cell('rooms',`${game.expedition.run.completedNodeIds.length}<small>/${total(game)}</small>`,'SECTORS CLEARED')}${cell('kills',format(stats.kills.total),'HOSTILES ELIMINATED')}${cell('time',time,'COMBAT TIME')}${cell('damage',format(damage),'DAMAGE DEALT')}</div><div class="debrief-telemetry"><section class="damage-summary"><div class="telemetry-heading">${tag('DAMAGE COMPOSITION')}<span>${format(damage)} TOTAL</span></div><div class="damage-source-bar" role="img" aria-label="${Object.entries(stats.damageDealt).map(([source,value])=>`${source} ${format(value)}`).join(', ')}">${Object.entries(stats.damageDealt).filter(([,value])=>value>0).map(([source,value])=>`<i data-damage-source="${source}" style="flex:${value/damage};min-width:3%"></i>`).join('')}</div><div class="damage-source-legend">${Object.entries(stats.damageDealt).map(([source,value])=>cell(source,format(value),source.toUpperCase())).join('')}</div></section><details class="combat-ledger"><summary>Combat and economy details</summary><div class="secondary-stat-groups"><section><h3>Combat</h3><div class="result-secondary">${cell('accuracy',stats.shotsFired?`${Math.round(stats.shotsHit/stats.shotsFired*100)}%`:'—','ACCURACY')}${cell('shots',format(stats.shotsFired),'SHOTS FIRED',`${format(stats.shotsHit)} confirmed hits`)}${cell('taken',format(stats.damageTaken),'DAMAGE TAKEN',stats.selfBlastDamage?`${format(stats.selfBlastDamage)} from your own blast`:'')}${cell('multi-kill',format(stats.highestMultiKill),'BEST MULTI-KILL')}</div></section><section><h3>Abilities &amp; economy</h3><div class="result-secondary">${cell('uses',format(uses),'ABILITY USES',ABILITY_SLOTS.map(slot=>`${ABILITY_KEYS[slot]} ${stats.abilityUses[slot]}`).join(' · '))}${cell('overdrives',format(stats.overdrivesUsed),'OVERDRIVES')}${cell('credits',format(stats.creditsEarned),'CREDITS EARNED')}${cell('boons',String(game.expedition.build.mutations.length),'BOONS')}</div></section></div></details></div></details></section>`;
 }
 
 /** Recovery templates keep system messaging consistent when the bootstrap needs them. */

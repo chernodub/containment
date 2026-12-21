@@ -58,3 +58,29 @@ export function rarityFx(tier: number): string {
   const gold = tier === 3 ? '<i class="cf-sweep"></i>' + ['a','b','c','d'].map(at => `<i class="cf-spark" data-at="${at}"></i>`).join('') : '';
   return `<span class="cf-fx" aria-hidden="true"><i class="cf-ring"></i>${sheen}${gold}</span>`;
 }
+
+/** Issuing departments use the same stencil on the console and on each card.
+ * Keep these solid at card size, separate from the ability glyph and rarity rim. */
+type CacheIssuer = import('../game/roguelike/divisions').RewardSourceId | 'starting';
+const cacheStencils: Record<CacheIssuer, string> = {
+  starting: 'M16 3 26 8 16 13 6 8ZM6 11l9 5v13l-9-5zm20 0-9 5v13l9-5zM0 10l4 2v4l-3-2zm32 0-4 2v4l3-2zM1 17l3 2v3l-2-1zm30 0-3 2v3l2-1z',
+  breacher: 'M16 1l5 8v12H11V9zM11 24h10v4H11zM0 8l8 4v5l-6-3zm32 0-8 4v5l6-3zM3 18l5 2v5l-3-2zm26 0-5 2v5l3-2z',
+  cryo: 'M16 0l5 5-5 6-5-6zM16 32l5-5-5-6-5 6zM2 8l7-2 2 8-8-1zm28 0-7-2-2 8 8-1zM2 24l7 2 2-8-8 1zm28 0-7 2-2-8 8 1zM16 11l4 5-4 5-4-5z',
+  pyro: 'M14 0c1 10-10 12-10 21 0 5 4 9 10 10-6-6 2-10 2-16 7 6 6 12 3 16 7-2 10-7 9-13l-3-9-3 6C22 8 19 3 14 0Z',
+  arc: 'M19 0 8 18h7l-2 14 12-20h-8zM11 3 7 10v12l-5-4v-8zM21 29l4-7V10l5 4v8z',
+  logistics: 'M16 1 30 8 16 15 2 8zm-9 13 9 5 9-5 5 3-14 7-14-7zm0 8 9 5 9-5 5 3-14 7-14-7z',
+  overclock: 'M16 1 29 11v6L16 8 3 17v-6zm0 11 13 10v6l-13-9-13 9v-6z',
+  gunnery: 'M14 1h4v10h-4zm0 20h4v10h-4zM1 14h10v4H1zm20 0h10v4H21zM4 12a13 13 0 0 1 8-8v4l-4 4zm24 0a13 13 0 0 0-8-8v4l4 4zM4 20a13 13 0 0 0 8 8v-4l-4-4zm24 0a13 13 0 0 1-8 8v-4l4-4z',
+  'flight-deck': 'M16 1 30 26 16 19 2 26zM8 28l8-5 8 5-8 3z',
+  fieldworks: 'M2 29V11l14-9 14 9v18H19V18h-6v11zm4-16v11h3V13h14v11h3V13L16 7z',
+};
+
+export function cacheEmblem(id: CacheIssuer): string {
+  return `<svg class="cf-emblem" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="${cacheStencils[id]}"/></svg>`;
+}
+
+export const cachePlates: Record<CacheIssuer, string> = {
+  starting: 'awakening-bay', breacher: 'armory', cryo: 'coolant-plant',
+  pyro: 'meltdown-capacitor', arc: 'relay-racks', logistics: 'freight-hold',
+  overclock: 'capacitor', gunnery: 'locker', 'flight-deck': 'transmission-chamber', fieldworks: 'manual-control-chamber',
+};

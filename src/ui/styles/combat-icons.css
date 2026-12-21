@@ -33,7 +33,7 @@
 #hud #work-strip > .work-readout > .capstone-burst.pip[hidden] { display: none; }
 #hud #work-strip > .work-readout > .capstone-burst.pip { transform: scale(.82); }
 #hud #work-strip > .work-readout > .capstone-burst.pip b.glyph { left: calc(50% - 14px); top: calc(50% - 14px); }
-#hud #work-strip > .work-chip > .capstone-burst.pip { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: scale(.6); }
+#hud #work-strip > .work-chip > .capstone-burst.pip { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: scale(.72); }
 
 /* An event banner drawn as a pictogram: key cap, shape, count. */
 #hud #room-objective[data-iconic] { display: flex; align-items: center; gap: 8px; }

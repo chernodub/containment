@@ -572,6 +572,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         text('story-status', storyStatus);
         const encounter = game.encounter, encounterRemaining = game.encounterRemaining;
         fighting = playing && (game.enemies.activeCount > 0 || game.boss.snapshot.active);
+        setHudAttribute(nodes.hud, 'data-fighting', String(fighting));
         const cue = playing && !infinite ? encounterCues.update(encounter.beat ?? -1, encounter.canceledReinforcements ?? 0) : '';
         const drill = getAwakeningDrill(game);
         const lesson = !!drill || game.augmentDrillActive || game.coverLessonActive && !game.siege;

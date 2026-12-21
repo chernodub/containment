@@ -14,7 +14,7 @@
 
 #radar-hud .radar-label { display: flex; align-items: center; gap: 6px; }
 #radar-hud .radar-label > .icon { display: none; }
-#hud #radar-hud .radar-label > span { margin-left: -3px; color: var(--fd-mint); text-shadow: var(--hud-glow); }
+#hud #radar-hud .radar-label > span { margin-left: -3px; color: var(--muted); }
 #radar-hud .radar-label::after {
   content: 'N ↑';
   margin-left: auto;
@@ -32,13 +32,13 @@
     linear-gradient(#93f7b910 1px, transparent 1px) 0 0 / 12px 12px,
     linear-gradient(90deg, #93f7b910 1px, transparent 1px) 0 0 / 12px 12px,
     var(--hud-display);
-  box-shadow: var(--fd-inset);
+  box-shadow: inset 0 0 0 1px var(--hud-edge);
   border: 0;
   border-radius: var(--radius-sm);
   shape-rendering: geometricPrecision;
 }
-#radar-map .radar-floor { fill: #0f211e; stroke: #4e8d77; stroke-width: 0.6; stroke-linejoin: miter; }
-#radar-map .radar-wall { fill: #30554a; stroke: #457967; stroke-width: 0.35; }
+#radar-map .radar-floor { fill: #101f2a; stroke: #537686; stroke-width: 0.6; stroke-linejoin: miter; }
+#radar-map .radar-wall { fill: #304a59; stroke: #426278; stroke-width: 0.35; }
 #radar-map .radar-camera { fill: rgba(147, 247, 185, 0.035); stroke: rgba(147, 247, 185, 0.42); stroke-width: 0.6; stroke-dasharray: 2.2 1.2; stroke-linejoin: miter; }
 #radar-map .radar-breach { fill: none; stroke: #b07c6a; stroke-width: 0.75; stroke-linecap: square; opacity: 0.65; }
 #radar-map .radar-enemy { fill: var(--danger); stroke: rgba(8, 4, 6, 0.75); stroke-width: 0.4; paint-order: stroke; }
