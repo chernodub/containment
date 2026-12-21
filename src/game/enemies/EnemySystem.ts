@@ -57,7 +57,7 @@ export type EnemyPlayerState = {
 export type EnemySpawnOptions=Readonly<{empowered?:boolean;closeIngress?:boolean;interceptOpening?:boolean;lessonDamageScale?:number;baitAim?:{x:number;y:number};recoveryFloorMs?:number;broodSupply?:boolean;broodDestination?:'relay'|'supply';openingVolley?:{x:number;y:number}|'lead-marine'|'lead-marine-wide';healthScale?:number;role?:EnemyRole;priority?:boolean;controlResistant?:boolean;beat?:number;lesson?:'crawler'|'brute'|'stalker';pod?:boolean;hatchMs?:number;podOrigin?:Readonly<{x:number;y:number}>;fodder?:boolean}>;
 
 export type EnemySystemOptions = Readonly<{readySeed?:number;spitWindupMs?:number;slick?:(point:{x:number;y:number})=>boolean;openingWindup?:number;lateDifficulty?:boolean;difficulty?:()=>{rest:number;windups:number;lateRest?:number;lateWindups?:number;lateStagger?:number;lateMovement?:number};
-  powerBlocked?:()=>boolean;
+  powerBlocked?:(casterId:number)=>boolean;
   roomDepth?: () => number;
   drillsActive?: () => boolean;
   isCoverAdjacent?: (point: { x: number; y: number }, radius?: number) => boolean;
@@ -550,7 +550,7 @@ export class EnemySystem {
       dropChance: definition.dropChance * (fodder ? FODDER_DROP_SCALE : 1),
       fodder: fodder ? true : undefined,
       contactCooldownRemainingMs: 0,
-      rangedCooldownRemainingMs: options.empowered&&type==='spitter'?900:0,
+      rangedCooldownRemainingMs: 0,
       decisionIntervalMs: NEAR_DECISION_INTERVAL_MS,
       decisionCooldownRemainingMs: 0,
       decisionVersion: 0,
@@ -561,6 +561,9 @@ export class EnemySystem {
       reservedChildren,
     };
 
+    // Give Lance first refusal after ingress, even under late-room rest scaling.
+    if(state.elitePower?.id==='lance')
+      state.rangedCooldownRemainingMs=(state.elitePower.remainingMs+150)/(this.#rest*this.#ordinaryIdleScale);
     if(options.lesson==='crawler'){state.speed*=.55;state.baseSpeed=state.speed;}
     if(options.pod){state.health=state.maxHealth=30*this.#roomHealthMultiplier;state.speed=0;state.alpha=1;}
     this.#enemies.set(state.id, state);
@@ -1900,7 +1903,7 @@ export class EnemySystem {
       if(!power.remainingMs)enemy.elitePower=readyPower(power.id,enemy,5800);
       return;
     }
-    if(this.#powerBlocked?.()||this.#combatants.some(other=>other.champion)||this.#launched?.(enemy.id)||
+    if(this.#powerBlocked?.(enemy.id)||this.#combatants.some(other=>other.champion)||this.#launched?.(enemy.id)||
        enemy.speed===0||enemy.stunRemainingMs>0){
       this.#finishPower(enemy,events);
       return;
@@ -1934,7 +1937,7 @@ export class EnemySystem {
   #tryPower(enemy:EnemyState,player:EnemyPlayerState,events:EnemyEvent[]):boolean {
     const ready=enemy.elitePower!;
     if(ready.remainingMs||this.#powerOwner||this.#readyTimeMs<this.#nextPowerAt||
-      this.#powerBlocked?.()||this.#combatants.some(other=>other.champion)||this.#launched?.(enemy.id)||
+      this.#powerBlocked?.(enemy.id)||this.#combatants.some(other=>other.champion)||this.#launched?.(enemy.id)||
       enemy.arrivalSwing||enemy.openingVolley||enemy.chargeMs||enemy.pendingAttack||
       this.#blackboard.chargeWindupCount||this.#blackboard.rangedWindupCount)return false;
     const distance=enemy.attackDistance,id=ready.id;
