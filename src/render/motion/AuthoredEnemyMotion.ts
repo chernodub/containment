@@ -215,7 +215,12 @@ export class AuthoredEnemyMotion {
         this.age += dt;
         // Accumulate distance at the current speed. Multiplying the entire
         // room clock by a new speed jumps the feet to a different stance.
-        if (moving > .3) this.runSeconds += dt * runSpeed;
+        if (moving > .3) {
+            this.runSeconds += dt * runSpeed;
+            // The emergence ends in a planted stance. Once pursuit begins,
+            // never resume that stance when the actor brakes or takes a hit.
+            this.age = Math.max(this.age, this.player.duration('m10-spawn'));
+        }
         this.hitAge += dt;
         this.staggerAge += dt;
         this.rifleContactAge += dt;
@@ -277,7 +282,7 @@ export class AuthoredEnemyMotion {
         } else if (this.exposedIce) {
             sampled = this.player.sample('m10-death-frost', this.contactPose(this.elementAge,true), dt, .075, this.feedback);
         } else {
-            sampled = this.sampleApproach(time,dt,moving,speed,shocked,burning);
+            sampled = this.sampleApproach(time,dt,moving,shocked,burning);
         }
         if (sampled && !committed && elementClip) this.player.overlay(elementClip, this.contactPose(this.elementAge,false), this.feedback * .60);
         else if (sampled && !committed && reacting) {
@@ -290,8 +295,11 @@ export class AuthoredEnemyMotion {
         this.layered = sampled && !!elementClip;
         return sampled;
     }
-    private sampleApproach(time:number,dt:number,moving:number,speed:number,shocked:boolean,burning:boolean):boolean {
+    private sampleApproach(time:number,dt:number,moving:number,shocked:boolean,burning:boolean):boolean {
         const spitDuration = this.player.duration('m10-spit-release');
+        // The muzzle needs its release beat, but the rest of the planted
+        // follow-through must yield when a Spitter starts repositioning.
+        if (moving > .3 && this.spitReleaseAge >= .10 && this.spitReleaseAge < spitDuration) this.spitReleaseAge = 10;
         if (this.spitReleaseAge < spitDuration)
             return this.player.sample('m10-spit-release', this.spitReleaseAge / spitDuration, dt, .02);
         if (this.attackAge < .16)
@@ -305,15 +313,21 @@ export class AuthoredEnemyMotion {
             return this.player.sample('m10-feint',this.feintProgress,dt,.025,this.feedback);
         if (this.paceSide && !shocked && !burning) {
             const pace = this.paceSide > 0 ? 'm10-pace-right' : 'm10-pace-left';
-            return this.player.sample(pace,this.planted ? .25 : (this.age / this.player.duration(pace)) % 1,dt,.045);
+            return this.player.sample(pace,this.planted && moving <= .3 ? .25 : (this.age / this.player.duration(pace)) % 1,dt,.045);
         }
-        const name = this.rankTake(shocked && this.feedback > 0 ? 'm10-shocked' : burning && this.feedback > 0 ? 'm10-burning' : moving <= .3 && this.waiting && this.player.has('m10-waiting') ? this.waitingClip : moving > .3 ? 'm10-run' : 'm10-idle');
-        const duration = this.player.duration(name);
-        const seconds = name === this.rankTake('m10-run') ? this.runSeconds : name === this.waitingClip ? this.age : time * (moving > .3 ? speed : 1);
-        const offset = name === this.rankTake('m10-run') || name === this.waitingClip ? this.waitOffset : 0;
-        const cycle = (seconds / duration + offset) % 1;
-        if (name === this.rankTake('m10-run')) this.stridePhase = cycle;
-        return this.player.sample(name, cycle, dt, .08, name === 'm10-shocked' || name === 'm10-burning' ? this.feedback : 1);
+        // Burning and shock have full-body stationary takes. Their surface
+        // effects and impact layers stay active over a moving gait.
+        if (moving > .3) {
+            const run = this.rankTake('m10-run');
+            this.stridePhase = (this.runSeconds / this.player.duration(run) + this.waitOffset) % 1;
+            return this.player.sample(run, this.stridePhase, dt, .08);
+        }
+        const status = this.feedback > 0 && (shocked || burning);
+        const waiting = this.waiting && this.player.has('m10-waiting');
+        const idle = waiting ? this.waitingClip : 'm10-idle';
+        const name = this.rankTake(status ? (shocked ? 'm10-shocked' : 'm10-burning') : idle);
+        const cycle = name === this.waitingClip ? this.age / this.player.duration(name) + this.waitOffset : time / this.player.duration(name);
+        return this.player.sample(name, cycle % 1, dt, .08, status ? this.feedback : 1);
     }
     private clearReaction(): void {
         if (this.layered) {
