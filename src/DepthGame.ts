@@ -73,6 +73,7 @@ import {storyOpening} from './game/waves/authoredEncounters';
 import type {WeaponId} from './game/combat/types';
 type RearHit={kind:'plasma'|'carry'|'rounds'|'modifier';scale:number;native:number};
 export type GameEffect={
+ elitePower?:import('./game/enemies/elitePowers').ElitePowerId;elitePhase?:'warning'|'active'|'break';
  secondPulse?:number;
  signature?:import('./game/roguelike/EvolutionRuntime').Signature;
  form?:import('./game/roguelike/evolutions').Form;
