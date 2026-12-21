@@ -308,8 +308,9 @@ export class BoonVisuals {
         this.slots[this.count] = b;
       } else if (b.linked) links++;
     }
-    this.evolution.update(game,dt,this.time,low,calm);
+    // Reserve room for persistent sites before bursts spend the shared batch.
     game?.forEachBoonSite(this.site);
+    this.evolution.update(game,dt,this.time,low,calm);
     for (let i = 0; i < this.count; i++) {
       const b = this.slots[i];
       if (!b.linked) continue;
