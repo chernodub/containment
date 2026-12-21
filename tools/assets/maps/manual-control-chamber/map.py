@@ -1,12 +1,20 @@
 """The last manual interlock. Green cast housings carried forward from the safety station."""
 FINISHES = {
+    'quartz': ('glass', 0x567F96, 0xD4EFEF),
+    'mica': ('paint', 0xD6DBD1, 0xFAF8D8),
+    'patina': ('paint', 0x437C73, 0xAED5B8),
+    'boot': ('soft', 0x223337, 0x67726D),
+    'lino': ('soft', 0x34494E, 0x657876),
+    'tin': ('paint', 0x869DAB, 0xCDDEE0),
+    'ash': ('paint', 0x333F51, 0x687A88),
+    'porcelain': ('paint', 0xB4ACD1, 0xE2DDF3),
     'deck': ('paint', 0x586673, 0x87969F),
     'apron': ('paint', 0x485763, 0x748591),
     'slate': ('paint', 0x40505D, 0x8396A1),
     'hull': ('paint', 0x233440, 0x52646A),
     'cold': ('paint', 0x7394A0, 0xACCAD1),
     'ivory': ('paint', 0xDDD3BA, 0xFFF9E6),
-    'enamel': ('paint', 0x23685F, 0x85AF96),
+    'enamel': ('paint', 0x337F70, 0x85AF96),
     'jade': ('paint', 0x183F39, 0x64987E),
     'ochre': ('paint', 0xDB8929, 0xFFD577),
     'steel': ('metal', 0xB9C4C4, 0xF0F6EA),
@@ -27,6 +35,6 @@ FINISHES = {
     'white': ('glow', 0xF8F2FF),
     'indigo': ('paint', 0x2D2750, 0x695E95),
     'conductor': ('paint', 0xE4B773, 0xFFEBC3),
-    'grip': ('paint', 0xD35213, 0xF39638),
+    'grip': ('paint', 0xDD5511, 0xF39638),
 }
 PARTS = ['interlock', 'chair', 'isolator', 'hull', 'locks', 'deck']
