@@ -29,6 +29,7 @@ FINISHES = {
     'cell-bed': ('paint', 0x254751, 0x345D60),
     'cell-seat': ('paint', 0x395864, 0x527779),
     'glass': ('glass', 0xB3E3F0),
+    'reflection': ('glass', 0x467077),
     'glint': ('glass', 0xD5F9FF),
 }
 

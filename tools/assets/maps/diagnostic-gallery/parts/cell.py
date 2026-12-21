@@ -1,6 +1,76 @@
 """Pressure cell. All dimensions below are metres about the cover centre."""
 
-from kit.shapes import circle, rect
+from kit import surface
+from kit.shapes import circle, rect, slot
+
+
+def rig(k):
+    def stock(x, y, w, d, z, t, finish, r=0):
+        k.plate(rect(w, d, r), t, at=(x, y, z), finish=finish, edge=.007 if r else 0)
+
+    # Parallel ways in the spill pan. The stationary rack drives a leadscrew
+    # into the traveller. Its two bronze gibs straddle the lower way.
+    for y in (-.64, .64):
+        stock(0, y, 9.91, .34, .032, .046, 'pad', .08)
+        stock(0, y, 9.72, .184, .061, .082, 'iron')
+        stock(0, y, 9.55, .094, .118, .047, 'steel')
+        for x in (-4.65, 4.65):
+            stock(x, y, .26, .396, .059, .19, 'slate', .04)
+            stock(x, y, .12, .23, .22, .062, 'brass')
+    for s in (-1, 1):
+        stock(s*4.82, 0, .35, 1.94, .031, .142, 'enamel', .08)
+        stock(s*4.87, 0, .15, .81, .131, .124, 'cold', .036)
+        stock(s*4.51, 0, .49, .49, .042, .27, 'iron', .08)
+        k.drum(.171, .26, n=12, at=(s*4.30, 0, .208), turn=(0,90,0), finish='brass')
+    k.drum(.069, 8.44, n=10, at=(0, 0, .183), turn=(0,90,0), finish='steel')
+    for x in (-3.82, 3.78):
+        k.drum(.109, .50, .026, .063, 10, at=(x, 0, .183), turn=(0,90,0), finish='dark')
+
+    # A half-closed testing jaw, pale sample still held on the irregular
+    # backing plate. Keep even the lock handle well below the sightline.
+    with k.placed(at=(1.68, 0, 0)):
+        for y in (-.64, .64):
+            stock(0, y, 1.75, .43, .092, .139, 'dark', .07)
+            for x in (-.64, .64):
+                stock(x, y, .28, .46, .107, .18, 'brass', .042)
+        k.plate([(-.83,-.47),(-.58,-.74),(.49,-.74),(.84,-.36),(.84,.41),
+                 (.58,.72),(-.7,.72),(-.83,.56)], .133, at=(0,0,.201), finish='pearl')
+        stock(0, 0, 1.36, .86, .299, .074, 'enamel', .12)
+        k.plate(slot(1.05,.32), .083, at=(-.084,0,.332), finish='pad')
+        k.plate(slot(.86,.213), .052, at=(-.131,0,.394), finish='bus')
+        k.plate(slot(.716,.144), .056, at=(-.14,0,.429), finish='sleeper')
+        for x in (-.537, .256):
+            stock(x, 0, .141, 1.08, .315, .212, 'iron', .044)
+            stock(x, 0, .085, .68, .503, .056, 'cold')
+        k.drum(.171, .188, n=12, at=(.562,0,.428), finish='brass')
+        k.plate(rect(.123,.512,.045), .118, at=(.569,-.159,.482), turn=-24, finish='hull')
+
+    # Capture gutter recessed between the return and the near guide.
+    stock(-1.4, -.946, 5.56, .241, .019, .064, 'iron', .068)
+    for i in range(3):
+        k.plate(slot(1.647,.069), .053, at=(-3.16+i*1.76,-.946,.046), finish='night')
+    for x in (-3.93,-2.36,-.59,.908):
+        stock(x, -.946, .09, .241, .048, .073, 'steel')
+    for x in (-3.68,-1.23,3.54):
+        stock(x, .947, 1.46, .216, .043, .137, 'hull', .032)
+        stock(x, .905, 1.27, .074, .161, .041, 'halogen')
+    for x, y in ((-1.125,-.836),(-.812,-.953)):
+        k.drum(.073,.37,n=10,at=(x,y,-.023),finish='iron')
+    # The sample return leaves at the east coupling under the deck.
+    for y in (-5/32, 5/32):
+        k.pipe([(4.8,y,.126),(5.16,y,.126),(5.16,y,-.248)], .063,
+               bend=.108, n=8, ends=(None,None), finish='steel')
+        k.drum(.119, .108, n=10, at=(5.16,y,.094), finish='brass')
+
+
+def reflection(k, x, y, z, height, width, lean, across=False):
+    # Narrow tilted glints in individual panels. Give each a feathered tip
+    # and keep the open centre clear for telegraphs.
+    with k.placed(at=(x,y,z), turn=(90 if not across else 0,0,0)):
+        strip = k.plate([(0,0),(width,.08),(lean+width*.65,height),
+                         (lean,height-.04)], .009, edge=0, r=0,
+                        finish='reflection', group='glints')
+        surface.tint(strip, 0xD5F9FF, lambda v: abs(v[:,2]-z)/height, .78)
 
 
 def build(kit):
@@ -21,8 +91,15 @@ def build(kit):
         ring(.036, .081, .055, .132, 'rubber')
         kit.plate(rect(w - .24, d - .24, .12), .064,
                   at=(0, 0, -.028), finish='cell-seat')
-        kit.plate(rect(w - .40, d - .40, .15), .044,
+        bed = kit.plate(rect(w - .40, d - .40, .15), .044,
                   at=(0, 0, .012), finish='cell-bed')
+
+        surface.subdivide(bed, .23, above=.055)
+        surface.tint(bed, 0x62B6AD, lambda p: (p[:,1]+14.11)*.63, .73)
+        rig(kit)
+        for x, width in ((-4.18,.18),(-.87,.08),(2.62,.24),(2.98,.045)):
+            reflection(kit, x, -.93, 2.084, 1.92, width, .86, True)
+            reflection(kit, x, -1.174, .29, 1.71, width*.61, .294)
 
         # One closed tint volume. The reflected edge wraps over its top.
         kit.plate(rect(w - .15, d - .15), 1.984, edge=.002,
@@ -40,12 +117,12 @@ def build(kit):
                 kit.plate(circle(.048, n=6), .054, edge=.006,
                           at=(x + side * .012, y + end * .012, .312), finish='steel')
 
-                # One capped calibration socket inboard of each shoe.
-                port = (side * (w / 2 - .52), end * .54)
-                kit.plate(circle(.10, n=16), .052, holes=[(0, 0, .063)],
-                          at=(*port, .030), finish='iron', edge=.005)
-                kit.plate(circle(.076, n=16), .034,
-                          at=(*port, .034), finish='pad', edge=.004)
+                # Clamped vertical seals with a clear panel between them.
+                kit.plate(rect(.103,.109,.02), 1.779, at=(side*(w/2-.078),end*1.161,.284),
+                          finish='iron', edge=.008)
+                for z in (.30,1.92):
+                    kit.plate(rect(.19,.178,.034), .183,
+                              at=(side*(w/2-.099),end*1.151,z), finish='cold', edge=.013)
 
             for post in (-w / 2 + .088, -w / 6, w / 6, w / 2 - .088):
                 corner = abs(post) > w / 3

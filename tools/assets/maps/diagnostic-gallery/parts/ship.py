@@ -1,7 +1,7 @@
 """Hardwired scale model of the intact colony ship. The cut face pitches up to the watch."""
 from math import degrees
 from kit import surface
-from kit.shapes import rect, slot
+from kit.shapes import outline, rect
 
 
 def base(k):
@@ -25,6 +25,12 @@ def base(k):
     slab('steel', -3.78, .81, .16, .26, 1.22, 1.55)
     # Set the right upright into the backing, behind the swivel's swept hood.
     slab('slate', 3.78, 1.14, .26, .30, .81, 2.18, .07)
+    # A hooded inspection tube cantilevers from the rear uprights.
+    slab('dark', .803, .99, 3.76, .38, 2.73, .20, .06)
+    slab('halogen', .803, .792, 3.31, .10, 2.755, .102, .02)
+    for sign in (-1, 1):
+        slab('iron', .803+sign*1.726, .97, .21, .53, 2.66, .29, .035)
+        slab('slate', sign*3.59, .50, .24, 1.21, .87, .36, .035)
     # Bearing housings on the ship's long axis. Both shafts enter an end cap.
     for sign in (-1, 1):
         x = sign*3.59
@@ -45,14 +51,15 @@ def base(k):
 def hull(k):
     # X is the keel. Preserve the stepped fore and aft volumes and the paired
     # five-banded nacelles of the colony ship in rw12-rewards/ending.py.
-    def axial(profile, finish, y=0, z=0, sides=32):
-        k.lathe(profile, sides=sides, r=.014, turn=(0, 90, 0), at=(0, y, z), finish=finish)
+    def axial(profile, finish, y=0, z=0, sides=20):
+        k.lathe(profile, sides=sides, r=0, turn=(0, 90, 0), at=(0, y, z), finish=finish)
 
     def collar(a, b, radius, finish):
         axial([(0, a), (radius, a), (radius, b), (0, b)], finish)
 
     axial([(0, -3.09), (.54, -3.09), (.76, -2.78), (.76, -1.85),
-           (.88, -1.57), (.88, 2.17), (.80, 2.55), (.49, 3.03),
+           (.88, -1.57), (0, -1.57)], 'shell')
+    axial([(0, 2.12), (.88, 2.12), (.80, 2.55), (.49, 3.03),
            (.28, 3.19), (0, 3.19)], 'shell')
     collar(-3.17, -2.96, .64, 'iron')
     collar(-2.78, -2.55, .773, 'enamel')
@@ -78,41 +85,64 @@ def hull(k):
             x = -3.15 + i*.355
             axial([(0, x), (.241, x), (.241, x+.071), (0, x+.071)],
                   'enamel' if i == 4 else 'iron', y, .21, 16)
-        # One raised pale plate breaks the curve at each shoulder.
-        for x, w in ((-.95, 1.04), (.32, 1.34), (1.55, .94)):
-            k.plate(rect(w, .34, .055), .15, at=(x, s*.64, .48),
-                    turn=(-s*44, 0, 0), finish='pearl')
+    # Extrude a horseshoe section along the keel. The cut lips expose the
+    # thickness of both skins and the heavier frames between pairs of berths.
+    def section(x, length, radius, inside, finish):
+        half = [(.59, .66), (.34, .92), (0, 1), (-.38, .92),
+                (-.71, .71), (-.92, .38)]
+        arc = half + [(-1, 0)] + [(z, -y) for z, y in reversed(half)]
+        loop = [(-z*radius, y*radius) for z, y in arc]
+        loop += [(-z*inside, y*inside) for z, y in reversed(arc)]
+        k.plate(outline(loop, 0), length, at=(x, 0, 0), turn=(0, 90, 0),
+                edge=0, finish=finish)
+
+    section(-1.61, 3.76, .88, .78, 'shell')
+    for x in (-1.53, -.47, .61, 1.69):
+        section(x, .09, .915, .70, 'iron')
+    for sign in (-1, 1):
+        k.plate(rect(3.71, .105, 0), .12, at=(.24, sign*.56, .435),
+                finish='cold', edge=0)
 
 
 def decks(k):
-    # The shell is solid behind a recessed three-storey insert. All the
-    # capsule lamps stay on, even while the test circuit is under fire.
-    def plate(col, x, y, z, w, d, h, r):
-        k.plate(rect(w, d, r), h, at=(x, y, z), edge=.008, finish=col)
-    plate('iron', .245, .044, .628, 4.11, 1.215, .301, .13)
-    plate('pad', .245, .044, .889, 4.028, 1.141, .064, .104)
-    for level in (-1, 0, 1):
-        y = .044 + level*.352
-        plate('enamel', -.035, y, .926, 3.37, .32, .049, .064)
-        plate('sleeper', -.035, y, .964, 3.28, .27, .036, .065)
-        # Domed ivory pods with a dark viewport at the broad head, a
-        # transverse restraint at the waist and a flat white heel lamp.
+    def plate(col, x, y, z, w, d, h):
+        k.plate(rect(w, d, 0), h, at=(x, y, z), edge=0, finish=col)
+
+    plate('night', .25, 0, -.49, 3.72, 1.23, .59)
+    for y in (-.54, -.18, .18, .54):
+        plate('slate', .24, y, .06, 3.71, .046, .37)
+        plate('steel', .24, y, .41, 3.71, .038, .05)
+    for x in (-1.51, -.43, .65, 1.73):
+        plate('iron', x, 0, .08, .045, 1.12, .32)
+
+    for y in (-.36, 0, .36):
+        plate('enamel', .11, y, .085, 3.29, .30, .11)
+        plate('sleeper', .11, y, .18, 3.26, .29, .080)
         for i in range(6):
-            x = -1.383 + i*.54
-            k.lathe([(0, -.252), (.066, -.228), (.117, -.175), (.131, -.091),
-                     (.119, .052), (.106, .164), (.07, .222), (0, .246)],
-                    sides=12, r=0, at=(x, y, .976), turn=(0, 90, 0), finish='shell')
-            k.plate(slot(.183, .073), .065, at=(x-.104, y, 1.058), edge=.008, finish='pad')
-            k.plate(slot(.121, .045), .032, at=(x-.104, y, 1.108), edge=.005, finish='enamel')
-            k.drum(.134, .052, n=14, at=(x+.036, y, .976), turn=(0, 90, 0), finish='hull')
-            plate('slate', x+.163, y, 1.033, .097, .155, .060, .025)
-            plate('lamp', x+.161, y, 1.077, .056, .116, .040, .012)
-        k.pipe([(2.073, y, 1.028), (1.54, y, 1.028)], .052, n=10,
+            x = -1.24 + i*.54
+            # White pressure case, inset face port, warm head and a tapered
+            # sleeping bag under the cross strap. Keep the heel beacon clear.
+            k.lathe([(0, -.246), (.122, -.184), (.137, -.08),
+                     (.11, .174), (.066, .235), (0, .235)],
+                    sides=10, r=0, at=(x, y, .303), turn=(0, 90, 0), finish='shell')
+            plate('pad', x-.049, y, .371, .314, .185, .074)
+            k.drum(.061, .041, n=8, at=(x-.131, y, .442), finish='brass')
+            k.lathe([(0, -.087), (.077, -.057), (.047, .098), (0, .116)],
+                    sides=8, r=0, at=(x+.02, y, .43), turn=(0, 90, 0), finish='bus')
+            plate('hull', x+.061, y, .388, .041, .202, .116)
+            plate('iron', x+.166, y, .332, .128, .219, .091)
+            k.plate(rect(.084,.183,.022), .063, at=(x+.166, y, .404),
+                    finish='live', group='berths', edge=.007)
+
+        plate('dark', 1.91, y, .08, .37, .246, .42)
+        k.pipe([(1.96, y, .61), (1.84, y, .61), (1.71, y, .39),
+                (1.71, y, .205)], .046, n=8,
                ends=(None, None), finish='line')
-        k.drum(.077, .115, n=10, at=(1.68, y, 1.028), turn=(0, 90, 0), finish='brass')
-        k.drum(.083, .122, n=10, at=(2.075, y, 1.028), finish='ochre')
-    k.pipe([(2.075, -.60, 1.028), (2.075, .429, 1.028)], .063,
-           n=12, ends=(None, None), finish='line')
+        # Nickel unions at the throats contrast with the continuous amber riser.
+        k.drum(.082, .082, n=8, at=(1.794, y, .542), turn=(0,30,0), finish='steel')
+        k.drum(.077, .103, n=8, at=(1.96, y, .577), finish='brass')
+    k.pipe([(2.075, -.60, 1.028), (1.96, -.50, .61), (1.96, .38, .61)],
+           .059, n=8, ends=(None, None), finish='line')
 
 
 def build(kit):
