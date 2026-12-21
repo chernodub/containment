@@ -124,6 +124,15 @@ export class PlayerBeacon {
     try{renderer.render(this.maskScene,camera);}finally{renderer.setRenderTarget(previous);}
   }
 
+  /** Only borrow post attachments for this HUD draw. A later warmup can
+   * otherwise upload the retired scene depth again after a tier change. */
+  releaseSceneTextures(){
+    const u=this.material.uniforms;
+    u.sceneDepth.value=null;
+    u.sceneGeometry.value=null;
+    u.classified.value=false;
+  }
+
   private readonly locatorMap=locatorTexture();
   private readonly locatorMaterial=new T.MeshBasicMaterial({map:this.locatorMap,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,side:T.DoubleSide,forceSinglePass:true});
   private readonly ring = new T.Mesh(new T.RingGeometry(.50,.66,48),this.locatorMaterial);

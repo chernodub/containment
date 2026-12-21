@@ -104,6 +104,14 @@ import {bodyClass} from './physics/bodyTypes';
 import {canOccupyExpedition,expeditionTemplate} from '../game/world/expeditionGeometry';
 import type {DepthGame,GameEffect} from '../DepthGame';
 import type {RunNode,RoomTemplate} from '../game/roguelike/types';
+// Three floors logical size × ratio. Give it the logical extent of the
+// rounded device pixels so the compositor needn't stretch a whole frame
+// by one pixel at fractional zoom. Guard against division rounding down.
+function logicalExtent(pixels:number,ratio:number){
+ const extent=pixels/ratio;
+ return extent*ratio<pixels ? extent+extent*Number.EPSILON : extent;
+}
+
 const UNIT=32;
 const PREPARATION_CANCELLED=Symbol('graphics-generation-replaced');
 export type RoomPreparationTiming={room:string;started:number;total:number;phases:Record<string,number>;compilePasses:number;textureUploads:number;programsBefore:number;programsAfter:number;materialProfiles:number};
@@ -183,7 +191,7 @@ export class DepthRenderer {
  }
  private focus=new T.Vector3(18,0,14);private raycaster=new T.Raycaster();private ground=new T.Plane(new T.Vector3(0,1,0),0);
  private mapShadowPending=false;
- private post:PostPipeline;private tier:GraphicsTier='high';private shadowTime=0;private shadowsDirty=true;private basePixelRatio=1;
+ private post:PostPipeline;private tier:GraphicsTier='high';private shadowTime=0;private shadowsDirty=true;
  private options:GraphicsOptions=GRAPHICS_PRESETS.high;
  private marineEnvelope=new DrawnMarineEnvelope();private roomCombatFraming=new RoomCombatFraming();private cameraRig=new CameraRig();private viewHeight=13;private viewWidth=13;private desiredFocus=new T.Vector3();private screenPoint=new T.Vector3();private screenTarget=new T.Vector3();private bulletColor=new T.Color();private playerVelocity={x:0,y:0};private attachedLight={x:0,y:1,z:0,color:0xffffff,intensity:1,distance:3,duration:.1,priority:1};
  hudCoachedTargetId:number|null=null;
@@ -337,9 +345,17 @@ export class DepthRenderer {
   const w=window.innerWidth,h=window.innerHeight,post=this.tier==='high';
   const maxPixels=post?8_500_000:4_000_000;
   const areaCap=Math.sqrt(maxPixels/Math.max(1,w*h));
-  this.basePixelRatio=Math.min(Math.max(1,devicePixelRatio||1),post?2:1.5,Math.max(1,areaCap));
-  this.post.adaptive.setPixels(w*h*this.basePixelRatio**2);
-  this.sizeTargets(w,h);
+  const basePixelRatio=Math.min(Math.max(1,devicePixelRatio||1),post?2:1.5,Math.max(1,areaCap));
+  const ratio=basePixelRatio*this.options.resolutionScale;
+  const width=Math.round(w*ratio),height=Math.round(h*ratio);
+  const logicalWidth=logicalExtent(width,ratio),logicalHeight=logicalExtent(height,ratio);
+  // Preparation also calls resize. Avoid clearing the canvas on a same-size
+  // request and use its integer dimensions for the post targets.
+  if(this.renderer.getPixelRatio()!==ratio||this.canvas.width!==width||this.canvas.height!==height){
+   this.renderer.setDrawingBufferSize(logicalWidth,logicalHeight,ratio);
+  }else this.renderer.setViewport(0,0,logicalWidth,logicalHeight);
+  this.effects?.setPriorityViewport(this.canvas.width,this.canvas.height);
+  this.post.setSize(this.canvas.width,this.canvas.height);
   const viewport=this.viewportSize??={width:0,height:0};viewport.width=this.canvas.clientWidth??Math.round(this.canvasRect.width);viewport.height=this.canvas.clientHeight??Math.round(this.canvasRect.height);this.hudFraming?.resize(viewport.width,viewport.height);
   const view=h>w?18:COMBAT_VIEW_HEIGHT;this.viewHeight=view;this.viewWidth=view*w/h;
   if(this.camera instanceof T.OrthographicCamera){
@@ -351,17 +367,6 @@ export class DepthRenderer {
    this.camera.near=2;
   }
   this.camera.far=160;this.camera.updateProjectionMatrix();
- }
- private sizeTargets(w:number,h:number){
-  const ratio=this.basePixelRatio*this.options.resolutionScale*this.post.adaptive.outputScale;
-  // Do not resize a same-size canvas during preparation or a change to
-  // internal resolution alone. CSS coordinates and picking stay unchanged.
-  if(this.renderer.getPixelRatio()!==ratio||
-    this.canvas.width!==Math.floor(w*ratio)||this.canvas.height!==Math.floor(h*ratio)){
-   this.renderer.setDrawingBufferSize(w,h,ratio);
-  }else this.renderer.setViewport(0,0,w,h);
-  this.effects?.setPriorityViewport(this.canvas.width,this.canvas.height);
-  this.post.setSize(w,h,this.basePixelRatio);
  }
  /** Switch projection for matched-framing art review; perspective is the shipping default. */
  setCameraProjection(projection:'orthographic'|'perspective'){
@@ -1308,12 +1313,7 @@ export class DepthRenderer {
   // no reliable beat break, so let them recover on timing alone.
   const canGrow=!fastDisplay||!!this.infiniteDeck||
    (game.incoming.length===0&&game.enemies.activeCount<=OVERLAP_ALIVE[swarmAct(game.node.depth)]);
-  const resizeScene=frameMs!==undefined
-   ?this.post.adaptive.update(frameMs,fastDisplay,canGrow)
-   :fastDisplay&&game.status==='reward'&&game.expedition.run.phase==='starting-boon'&&this.post.adaptive.prepareFastDisplay();
-  if(resizeScene){
-   this.sizeTargets(window.innerWidth,window.innerHeight);
-  }
+  if(frameMs!==undefined)this.post.updateResolution(frameMs,fastDisplay,canGrow);
   if(this.infiniteDeck&&game.infiniteTiles&&this.infiniteDeck.sync(game.infiniteTiles)){
    const {x,y,width,height}=game.geometry.bounds;
    this.lighting.moveDeck((x+width/2)/UNIT,(y+height/2)/UNIT,this.infiniteDeck.lamps);
@@ -1725,7 +1725,10 @@ export class DepthRenderer {
    this.renderer.autoClear=false;this.renderer.render(this.hudScene,this.camera);
    this.frameQueue.submitted(frameMs);
   }
-  finally{this.renderer.autoClear=autoClear;this.camera.layers.mask=cameraLayerMask;}
+  finally{
+   this.playerBeacon.releaseSceneTextures();
+   this.renderer.autoClear=autoClear;this.camera.layers.mask=cameraLayerMask;
+  }
  }
 
  private captureRoomReflections(){

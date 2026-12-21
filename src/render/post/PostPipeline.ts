@@ -145,31 +145,11 @@ const highAntialiasFragment = pairedSearch
 #include <colorspace_fragment>
     ${finalDither}`);
 
-// For large upscales, search edges once per source pixel. Reduce the
-// subpixel shift because the following bilinear sample also blends the
-// contour. Dither only after the final output color conversion.
-const scaledAntialiasFragment = highAntialiasFragment.replace(finalDither, '')
-  .replace('float finalBlend = max( pixelBlend, edgeBlend );',
-    'float finalBlend = .33 * max( pixelBlend, edgeBlend );');
-const upscaleFragment = /* glsl */ `
-  uniform sampler2D tDiffuse;
-  uniform vec2 resolution;
-  varying vec2 vUv;
-  void main() {
-    // Bias bilinear weights towards the nearest sample to retain thin ink.
-    vec2 f = fract(vUv / resolution - .5);
-    vec2 uv = vUv + (smoothstep(0., 1., f) - f) * .35 * resolution;
-    gl_FragColor = texture2D(tDiffuse, uv);
-    #include <colorspace_fragment>
-    ${finalDither}
-  }`;
-
 type PostResources = {
   scene: WebGLRenderTarget;
   releaseActorDepth?: () => void;
   present: WebGLRenderTarget;
   antialias: ShaderMaterial;
-  upscale?: { filtered: WebGLRenderTarget; filter: ShaderMaterial; output: ShaderMaterial; active: boolean };
   ao: WebGLRenderTarget;
   aoDenoised: WebGLRenderTarget;
   gtao: DepthGTAO;
@@ -254,7 +234,6 @@ export class PostPipeline {
   private resources?: PostResources;
   private width = 1;
   private height = 1;
-  private pixelRatio = 1;
   private time = 0;
   private disposed = false;
   private agx = true;
@@ -297,18 +276,16 @@ export class PostPipeline {
   setOptions(options: GraphicsOptions, tier: GraphicsTier): void {
     if (this.disposed) return;
     const previousScale=this.adaptive.scale;
-    let resized = this.options.resolutionScale !== options.resolutionScale;
     if(this.tier!==tier)this.releaseResources();
     this.options = { ...options };
     this.tier = tier;
     this.adaptive.setEnabled(tier==='high'&&options.adaptiveResolution&&options.resolutionScale===1);
-    resized ||= previousScale!==this.adaptive.scale;
     this.gpuTimer?.setEnabled(this.diagnosticFrames > 0 && this.adaptive.enabled);
     setGraphicShadingEnabled(options.stylizedShading);
     setSurfacePaintDetail(tier==='high');
     this.distortion.setEnabled(tier === 'high' && options.distortion);
     if (tier === 'low' && options.inkOutlines === 'off') this.releaseResources();
-    else if (resized && this.resources) this.resizeResources();
+    else if (previousScale !== this.adaptive.scale && this.resources) this.resizeResources();
   }
 
   /** Swaps projection without rebuilding targets, including depth reconstruction. */
@@ -337,12 +314,19 @@ export class PostPipeline {
     this.menuPresentation=menu;
   }
 
-  /** CSS size plus DPR; resolutionScale is applied exactly once to post targets. */
+  /** Match the actual output pixels, including manual scale and fractional DPR rounding. */
   setSize(width: number, height: number, pixelRatio = 1): void {
-    this.width = Number.isFinite(width) ? Math.max(1, width) : 1;
-    this.height = Number.isFinite(height) ? Math.max(1, height) : 1;
-    this.pixelRatio = Number.isFinite(pixelRatio) ? Math.max(0.25, pixelRatio) : 1;
+    const ratio = Number.isFinite(pixelRatio) ? Math.max(.25, pixelRatio) : 1;
+    const w = Number.isFinite(width) ? Math.max(1, Math.floor(width * ratio)) : 1;
+    const h = Number.isFinite(height) ? Math.max(1, Math.floor(height * ratio)) : 1;
+    if (w !== this.width || h !== this.height) this.adaptive.reset();
+    this.width = w;
+    this.height = h;
     if (this.resources) this.resizeResources();
+  }
+
+  updateResolution(frameMs: number, fastDisplay: boolean, canGrow: boolean): void {
+    if (this.adaptive.update(frameMs, fastDisplay, canGrow)) this.resizeResources();
   }
 
   /** Run dependent offscreen work once scene depth is ready, before the final screen pass. */
@@ -383,10 +367,6 @@ export class PostPipeline {
       const { grade } = resources;
       if (grade && grade.baked !== grade.key) offscreen.push(grade.slice);
       const screen = [resources.antialias];
-      if (resources.upscale) {
-        offscreen.push(resources.upscale.filter);
-        screen.push(resources.upscale.output);
-      }
       const grading = this.diagnosticFinalAA ? offscreen : screen;
       grading.push(resources.composite);
       if (resources.combatComposite) grading.push(resources.combatComposite);
@@ -539,10 +519,7 @@ export class PostPipeline {
         }
       }
       this.draw(selected, gradedTarget);
-      if (this.diagnosticFinalAA) {
-        if (r.upscale && (warm || r.upscale.active)) this.draw(r.upscale.filter, r.upscale.filtered);
-        this.draw(r.upscale?.active && !warm ? r.upscale.output : r.antialias, output);
-      }
+      if (this.diagnosticFinalAA) this.draw(r.antialias, output);
     } finally {
       renderer.toneMapping = originalMapping;
       renderer.toneMappingExposure = originalExposure;
@@ -575,16 +552,6 @@ export class PostPipeline {
     const present=this.target(1,1);present.texture.type=UnsignedByteType;present.texture.colorSpace=SRGBColorSpace;present.texture.name='Containment graded ink';
     const antialias=this.material(this.tier==='low'?lowAntialiasFragment:highAntialiasFragment,UniformsUtils.clone(FXAAShader.uniforms));
     antialias.name=this.tier==='low'?'Containment final compact AA':'Containment final FXAA';antialias.uniforms.tDiffuse.value=present.texture;
-    let upscale: PostResources['upscale'];
-    if (this.tier === 'high') {
-      const filtered = present.clone();
-      filtered.texture.name = 'Containment filtered ink';
-      const filter = this.material(scaledAntialiasFragment, antialias.uniforms);
-      const output = this.material(upscaleFragment, {
-        tDiffuse: { value: filtered.texture }, resolution: antialias.uniforms.resolution,
-      });
-      upscale = { filtered, filter, output, active: false };
-    }
     const ao = this.target(1, 1);
     // F11: only red is consumed after denoise; retain identical half-float precision.
     const aoDenoised = this.target(1, 1);aoDenoised.texture.format=RedFormat;
@@ -643,7 +610,7 @@ export class PostPipeline {
     screenScene.add(triangle);
     this.resources = {
       releaseActorDepth: this.tier === 'high' ? prepareActorDepth(scene, this.renderer) : undefined,
-      scene, present, antialias, upscale, ao, aoDenoised, gtao, bloomA, bloomB, distortion, occlusion, extract, blur, distort, composite, combatComposite, grade,
+      scene, present, antialias, ao, aoDenoised, gtao, bloomA, bloomB, distortion, occlusion, extract, blur, distort, composite, combatComposite, grade,
       geometry, triangle, screenScene, screenCamera: new OrthographicCamera(-1, 1, 1, -1, 0, 1),
     };
     this.applyMood(composite);
@@ -678,17 +645,11 @@ export class PostPipeline {
   private resizeResources(): void {
     const r = this.resources;
     if (!r) return;
-    const scale = this.options.resolutionScale * this.adaptive.scale;
-    const width = Math.max(1, Math.round(this.width * this.pixelRatio * scale));
-    const height = Math.max(1, Math.round(this.height * this.pixelRatio * scale));
+    const scale = this.adaptive.scale;
+    const width = Math.max(1, Math.round(this.width * scale));
+    const height = Math.max(1, Math.round(this.height * scale));
     r.scene.setSize(width, height);
     r.present.setSize(width,height);r.antialias.uniforms.resolution.value.set(1/width,1/height);
-    if (r.upscale) {
-      // Beyond roughly half the output pixel count the extra pass costs
-      // more than it saves. Keep just a warm pixel outside this range.
-      r.upscale.active = this.adaptive.enabled && scale <= .68 * this.adaptive.outputScale;
-      r.upscale.filtered.setSize(r.upscale.active ? width : 1, r.upscale.active ? height : 1);
-    }
     r.ao.setSize(this.tier==='low'?1:Math.max(1, Math.ceil(width / 4)),this.tier==='low'?1:Math.max(1, Math.ceil(height / 4)));
     r.aoDenoised.setSize(r.ao.width, r.ao.height);
     r.gtao.setSize(r.ao.width, r.ao.height);
@@ -732,9 +693,6 @@ export class PostPipeline {
     r.grade?.target.dispose();
     r.grade?.slice.dispose();
     r.grade?.composite.dispose();
-    r.upscale?.filtered.dispose();
-    r.upscale?.filter.dispose();
-    r.upscale?.output.dispose();
     for (const material of [r.occlusion, r.extract, r.blur, r.distort, r.composite, r.antialias]) material.dispose();
     r.geometry.dispose();
     r.screenScene.clear();
