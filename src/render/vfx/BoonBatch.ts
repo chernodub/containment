@@ -1,4 +1,5 @@
 import { fuelSpillShader } from './FuelSpill';
+import { filamentShader } from './ElectricChannel';
 import { gravityWellShader } from './GravityWellShader';
 import { fractureTexture } from './BoonFracture';
 import * as T from 'three';
@@ -32,8 +33,10 @@ attribute vec4 centerCut, axisFade, crossPhase, hueMode;
 varying vec2 p;
 varying vec4 ink;
 varying vec2 shape;
+varying float halfSpan;
 void main(){
  p=position.xy;
+ halfSpan=0.;
  ink=vec4(hueMode.rgb,axisFade.w);
  shape=vec2(centerCut.w,crossPhase.w);
  vec4 v=modelViewMatrix*vec4(centerCut.xyz,1.);
@@ -46,6 +49,12 @@ void main(){
    vec2 normal=vec2(-tangent.y,tangent.x)/max(.001,length(tangent.xy));
    v.xyz+=p.x*tangent;
    v.xy+=normal*crossPhase.x*p.y;
+   if(centerCut.w<-.5){
+     // Round the joins in the same quad, including on Low without glow cards.
+     halfSpan=length(tangent.xy)/max(.0001,crossPhase.x);
+     v.xy+=vec2(normal.y,-normal.x)*crossPhase.x*p.x;
+     p.x*=halfSpan+1.;
+   }
  }
  gl_Position=projectionMatrix*v;
 }`;
@@ -54,6 +63,7 @@ const fragmentShader = `
 varying vec2 p;
 varying vec4 ink;
 varying vec2 shape;
+varying float halfSpan;
 uniform float flashScale;
 uniform sampler2D fractures;
 float edge(float x,float at,float softness){
@@ -61,6 +71,7 @@ float edge(float x,float at,float softness){
 }
 ${gravityWellShader}
 ${fuelSpillShader}
+${filamentShader}
 void main(){
  float kind=shape.x, phase=shape.y;
  float a=ink.a, d=length(p);
@@ -70,12 +81,15 @@ void main(){
  if(kind<-.5){
    // A secondary kink along each span returns to the centre at both
    // joints. The white channel, blue sheath and violet air share the quad.
-   float y=abs(p.y-phase*(1.-abs(p.x)));
-   float core=edge(y,.105,.085);
+   float tip=max(0.,abs(p.x)-halfSpan);
+   float kink=max(0.,1.-abs(p.x)/max(.001,halfSpan));
+   float offset=p.y-phase*kink;
+   float y=length(vec2(offset,tip));
+   float core=filamentCoverage(offset,.108)*edge(tip,.105,.095);
    float sheath=max(0.,1.-y*2.7);
    float glow=max(0.,1.-y);
    c=vec3(2.9,3.8,4.)*core+vec3(.17,.61,2.1)*sheath+c*1.65;
-   a*=glow*glow;
+   a*=max(glow*glow,core)*edge(abs(p.y),.93,.07);
  }else if(kind<.5){
    float glow=max(0.,1.-d);
    a*=glow*glow*glow*flashScale;

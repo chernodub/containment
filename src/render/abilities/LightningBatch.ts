@@ -1,3 +1,4 @@
+import { filamentShader } from '../vfx/ElectricChannel';
 import { submitInstances, uploadPrefix } from '../InstanceUploads';
 import * as T from 'three';
 
@@ -11,7 +12,6 @@ export type EnergyRibbon = {
   seed?: number;
   clipToHud?: boolean;
 };
-const UP = new T.Vector3(0, 1, 0);
 
 /** Fixed ability-only pool for cores, halos and branching strikes. */
 export class AbilityLightningBatch {
@@ -19,10 +19,6 @@ export class AbilityLightningBatch {
   readonly hudViewport = new T.Vector4(-1,-1,1,1);
   private readonly branch = new T.Vector3();
   readonly mesh: T.InstancedMesh;
-  private readonly midpoint = new T.Vector3();
-  private readonly orientation = new T.Quaternion();
-  private readonly scale = new T.Vector3(1, 1, 1);
-  private readonly matrix = new T.Matrix4();
   private readonly start = new T.Vector3();
   private readonly endpoint = new T.Vector3();
   private readonly direction = new T.Vector3();
@@ -32,20 +28,60 @@ export class AbilityLightningBatch {
   private readonly alpha: T.InstancedBufferAttribute;
 
   constructor(scene: T.Object3D, readonly capacity = 256) {
-    const geometry = new T.CylinderGeometry(1, 1, 1, 5, 1, true);
+    const geometry = new T.PlaneGeometry(2, 2);
     this.alpha = new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage);
     geometry.setAttribute('ribbonAlpha', this.alpha);
     const material = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending,
       uniforms: {hudViewport: {value: this.hudViewport}},
-      vertexShader: `attribute float ribbonAlpha;varying float alpha;varying vec3 color;varying vec2 local;varying vec4 hudClip;
-void main(){alpha=ribbonAlpha;color=instanceColor;local=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0);hudClip=gl_Position;}`,
-      fragmentShader: `uniform vec4 hudViewport;varying float alpha;varying vec3 color;varying vec2 local;varying vec4 hudClip;
+      vertexShader: `
+attribute float ribbonAlpha;
+varying float alpha;
+varying vec3 color, local;
+varying vec4 hudClip;
+varying float electric, bend;
+void main(){
+ alpha=ribbonAlpha;
+ color=instanceColor;
+ // One camera-facing strip per segment. Keep depth along the actual
+ // axis and extend the ends in screen space to close sharp bends.
+ vec4 center=modelViewMatrix*instanceMatrix[3];
+ vec3 axis=mat3(modelViewMatrix)*instanceMatrix[1].xyz;
+ float span=length(axis.xy);
+ vec2 along=span>.00001?axis.xy/span:vec2(0.,1.);
+ float width=instanceMatrix[0].x;
+ electric=instanceMatrix[0].y;
+ bend=instanceMatrix[0].z;
+ vec2 extent=vec2(4.,span/max(.00001,width)+4.);
+ local=vec3(position.xy*extent,extent.y-4.);
+ center.xy+=width*(local.x*vec2(along.y,-along.x)+local.y*along);
+ center.z+=position.y*axis.z;
+ gl_Position=projectionMatrix*center;
+ hudClip=gl_Position;
+}`,
+      fragmentShader: `
+uniform vec4 hudViewport;
+varying float alpha;
+varying vec3 color, local;
+varying vec4 hudClip;
+varying float electric, bend;
+${filamentShader}
 void main(){
  if(alpha<0.){
    vec2 ndc=hudClip.xy/hudClip.w;
    if(any(lessThan(ndc,hudViewport.xy))||any(greaterThan(ndc,hudViewport.zw)))discard;
  }
- float cap=.74+.26*sin(local.y*3.14159);gl_FragColor=vec4(color,abs(alpha)*cap);
+ float cap=max(0.,abs(local.y)-local.z);
+ // Secondary kinks meet at the joint. Keep the corona centred on
+ // the broad path and leave short contact sparks nearly straight.
+ float arc=bend*max(0.,1.-abs(local.y)/max(.001,local.z))*min(1.,local.z*.18);
+ float offset=local.x-arc;
+ float radius=length(vec2(offset,cap));
+ float core=filamentCoverage(offset,.74)*(1.-smoothstep(.0,1.05,cap));
+ float sheath=max(0.,1.-radius*.51);
+ float glow=max(0.,1.-length(vec2(local.x,cap))*.25);
+ vec3 hot=mix(color*3.,vec3(2.4,3.8,5.),electric);
+ vec3 light=hot*core+color*(.68*sheath*sheath+(.32+.36*electric)*glow*glow);
+ gl_FragColor=vec4(light,abs(alpha));
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }` });
@@ -88,46 +124,31 @@ void main(){
         this.endpoint.y += spread * (.24 + .21 * Math.cos(seed + i * 5.3 - phase * .64));
       }
       const width = ribbon.lightning ? Math.max(.008, Math.min(.06, ribbon.width ?? .035)) * (1 - t * .45) : ribbon.width ?? .045;
-      this.align(this.start, this.endpoint);
-      this.segment(width * 3, ribbon.color ?? 0xb79cff, opacity * (ribbon.lightning ? .24 : .14), 1.2);
-      this.segment(width, ribbon.lightning ? 0xafe4ff : ribbon.color ?? 0xb79cff, opacity, ribbon.lightning ? 3.6 : 3);
+      this.segment(this.start, this.endpoint, width, ribbon.color ?? 0xb79cff, opacity, !!ribbon.lightning, ribbon.lightning ? Math.sin(seed + i * 4.1) * 1.65 : 0);
       if (ribbon.lightning && distance > 1 && !this.low && i % 3 === 0 && i < segments) {
         this.branch.copy(this.endpoint).addScaledVector(this.direction, .68 / segments)
           .addScaledVector(this.side, Math.sin(seed + i * 7.1) * amplitude * 1.25);
         this.branch.y += .12 + Math.sin(i + phase) * .12;
-        this.align(this.endpoint, this.branch);
-        this.segment(width * .45, 0xd9cbff, (ribbon.opacity ?? 1) * .65, 2);
+        this.segment(this.endpoint, this.branch, width * .54, 0xb79cff, opacity * .65, true);
       }
       this.start.copy(this.endpoint);
     }
   }
-  // The halo and core share an axis, length and midpoint.
-  private align(a: T.Vector3, b: T.Vector3): void {
-    this.midpoint.subVectors(b, a);
-    this.scale.y = this.midpoint.length();
-    this.orientation.setFromUnitVectors(UP, this.midpoint.divideScalar(this.scale.y || 1));
-    this.midpoint.copy(a).add(b).multiplyScalar(.5);
-    this.matrix.compose(this.midpoint, this.orientation, this.scale);
-  }
-  private segment(width: number, color: T.ColorRepresentation, opacity: number, hdr: number): void {
-    if (this.mesh.count >= this.capacity) return;
-    // Scale only the radial columns. The halo and core use the exact same
-    // rotation, axial scale and translation, with no second quaternion expansion.
+  private segment(a: T.Vector3, b: T.Vector3, width: number, color: T.ColorRepresentation, opacity: number, electric: boolean, bend = 0): void {
+    if (this.mesh.count >= this.capacity || width <= 0) return;
+    // Pack width/type, half-axis and midpoint into the existing instance
+    // columns. The homogeneous row retains Three's identity defaults.
     const index = this.mesh.count, offset = 16 * index;
-    const target = this.mesh.instanceMatrix.array, m = this.matrix.elements;
-    target[offset] = m[0] * width;
-    target[offset+1] = m[1] * width;
-    target[offset+2] = m[2] * width;
-    target[offset+4] = m[4];
-    target[offset+5] = m[5];
-    target[offset+6] = m[6];
-    target[offset+8] = m[8] * width;
-    target[offset+9] = m[9] * width;
-    target[offset+10] = m[10] * width;
-    target[offset+12] = m[12];
-    target[offset+13] = m[13];
-    target[offset+14] = m[14];
-    // InstancedMesh initializes the untouched homogeneous row to [0,0,0,1].
+    const target = this.mesh.instanceMatrix.array;
+    target[offset] = width;
+    target[offset+1] = electric ? 1 : 0;
+    target[offset+2] = bend;
+    target[offset+4] = (b.x-a.x)*.5;
+    target[offset+5] = (b.y-a.y)*.5;
+    target[offset+6] = (b.z-a.z)*.5;
+    target[offset+12] = (a.x+b.x)*.5;
+    target[offset+13] = (a.y+b.y)*.5;
+    target[offset+14] = (a.z+b.z)*.5;
     let linear: T.Color;
     if (typeof color === 'number') {
       const cached = this.palette.get(color);
@@ -137,7 +158,7 @@ void main(){
         if (this.palette.size < 64) this.palette.set(color, linear.clone());
       }
     } else linear = this.color.set(color);
-    this.mesh.instanceColor!.setXYZ(index, linear.r * hdr, linear.g * hdr, linear.b * hdr);
+    this.mesh.setColorAt(index, linear);
     this.alpha.setX(this.mesh.count++, opacity);
   }
   end(): void {

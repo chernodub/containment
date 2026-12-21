@@ -7,6 +7,7 @@ import { MarineTimeEcho } from './MarineTimeEcho';
 import { NativeMarineEchoes } from './NativeMarineEchoes';
 
 const VIOLET = ELEMENT_COLORS.arc;
+const ARC_LIGHT = 0x6543ff;
 const WHITE = 0xf2ecff;
 const STEEL = 0x34414d;
 const TAU = Math.PI * 2;
@@ -216,6 +217,7 @@ class ArcPresentation implements AbilityPresentation {
       if (b.age >= .27) { b.live = false; continue; }
       this.bolt(b.x, b.z, b.tx, b.tz, (1 - b.age / .27) * .85);
     }
+    let litHops = 0;
     for (const d of this.discharges) {
       if (!d.live) continue;
       d.age += dt;
@@ -251,7 +253,7 @@ class ArcPresentation implements AbilityPresentation {
           const node = k.fx.spawn(FxMode.Shock, d.x, d.z, .3);
           node.range = .55; node.h0 = .045; node.color = VIOLET; node.intensity = .56;
         }
-        k.flash(d.x, d.z, VIOLET, 5, 2.4, 3, .08);
+        k.flash(d.x, d.z, ARC_LIGHT, 10, 3.2, 3, .16);
         k.burst(d.x, .7, d.z, 'arc', 9, 1.8, .45);
       }
       const fade = 1 - (d.age - d.delay) / d.life;
@@ -259,6 +261,12 @@ class ArcPresentation implements AbilityPresentation {
       const firstContact = d.overload && d.delay === 0;
       const elapsed = d.age - d.delay;
       const duration = d.overload ? .17 : .068;
+      // A short-lived pool light follows the charge along the confirmed hop.
+      if (litHops < 2 && elapsed < .23 && Math.hypot(d.x - d.sx, d.z - d.sz) > 1) {
+        const t = k.reducedMotion ? .5 : .25 + .53 * MathUtils.smoothstep(elapsed, 0, .18);
+        const power = (firstContact ? 18 : 12) * (1 - MathUtils.smoothstep(elapsed, .05, .23));
+        k.lightAt(10000 + litHops++, d.sx + (d.x - d.sx) * t, d.sz + (d.z - d.sz) * t, ARC_LIGHT, power, 4, 3, .94);
+      }
       const contact = elapsed < duration;
       if (contact) {
         const energy = k.flashIntensity * (1 - MathUtils.smoothstep(elapsed, .018, duration));
@@ -288,16 +296,16 @@ class ArcPresentation implements AbilityPresentation {
             const bx = x + (-dx * .12 - side * dz * .32 * spread) / length * radius;
             const bz = z + (-dz * .12 + side * dx * .32 * spread) / length * radius;
             if (d.terminal) {
-              k.boltCard(bx, crest, bz, bx - dx / length * radius * .68,
-                crest + radius * .24, bz - dz / length * radius * .68, .12, d.seed + side + 2, power, WHITE);
+              const reach = radius * (side < 0 ? .52 : .78) / length;
+              k.ribbon(bx, crest, bz, bx - (dx + side * dz * .4) * reach,
+                crest + radius * .24, bz - (dz - side * dx * .4) * reach, VIOLET, .02, power * .8, true);
             }
-            k.ribbon(bx, crest, bz, x, y + .08, z, VIOLET, .14, power, false);
-            k.boltCard(bx, crest, bz, x, y + .08, z, .092, d.seed + side, power, WHITE);
+            k.ribbon(bx, crest, bz, x, y + .08, z, VIOLET, .029, power, true);
           }
           k.sprite('spark', x, y + .12, z, .16, .22, WHITE, power, d.seed, 'light');
         } else if (joint?.parent) {
           const base = joint.parent.matrixWorld.elements, tip = joint.matrixWorld.elements;
-          k.ribbon(base[12], base[13], base[14], tip[12], tip[13], tip[14], 0xb8caff, .115, .9 * fade, false);
+          k.ribbon(base[12], base[13], base[14], tip[12], tip[13], tip[14], 0xb8caff, .022, .9 * fade, true);
         }
       }
       if (d.age - d.delay > .28) continue;
@@ -323,6 +331,7 @@ class ArcPresentation implements AbilityPresentation {
       if (pylon.kind === 'pylon' && pylon.health > 0 && pylon.remainingMs > 0) this.pylon(pylon, dt);
     }
     for (const state of this.pylons) if (!state.seen) state.id = -1;
+    let litLinks = 0;
     for (const link of frame.snapshot?.links ?? NO_LINKS) {
       const x = link.x / UNIT, z = link.y / UNIT, tx = link.targetX / UNIT, tz = link.targetY / UNIT;
       // Two drifting bends keep the energized cable visibly alive without widening
@@ -330,6 +339,7 @@ class ArcPresentation implements AbilityPresentation {
       const dx = tx - x, dz = tz - z, length = Math.max(.001, Math.hypot(dx, dz));
       const sway = k.reducedMotion ? .05 : Math.sin(k.time * 13 + link.x) * .12;
       const mx = (x + tx) * .5 - dz / length * sway, mz = (z + tz) * .5 + dx / length * sway;
+      if (litLinks < 2) k.lightAt(10100 + litLinks++, mx, mz, ARC_LIGHT, 5, 3.5);
       k.ribbon(x, 1.5, z, mx, 1.25, mz, VIOLET, .024, .34, true);
       k.ribbon(mx, 1.25, mz, tx, .85, tz, VIOLET, .024, .34, true);
       k.ribbon(x, 1.5, z, mx, 1.25, mz, WHITE, .009, .55, false);
@@ -432,7 +442,7 @@ class ArcPresentation implements AbilityPresentation {
       k.boltCard(x, 1.55 * rise, z, x + Math.cos(a) * radius * .7, 1.08 * rise,
         z + Math.sin(a) * radius * .7, .085, p.id + i, glow * fade * .65);
     }
-    k.lightAt(p.id, x, z, VIOLET, 2.8 * glow * fade, 4.8);
+    k.lightAt(p.id, x, z, ARC_LIGHT, 5 * glow * fade, 4.8);
   }
 
   private visibleSocket(socket: Object3D, root?: Object3D): boolean {
@@ -561,24 +571,15 @@ class ArcPresentation implements AbilityPresentation {
         if (!k.low) this.motionContour(e.x / UNIT - dz * radius * .45, .7,
           e.y / UNIT + dx * radius * .45, dx, dz, length * .75, fade * .10);
       }
-      let friendly = 0, hostile = 0;
+      // Player tracers are extended by AttackEffects at the interpolated
+      // head. Keep only the separated hostile time smear here.
+      let hostile = 0;
       for (const bullet of g.bullets) {
+        if (bullet.kind !== 'hazard') continue;
+        if (hostile++ >= (k.low ? 8 : 20)) break;
         const a = bullet.request.angle, dx = Math.cos(a), dz = Math.sin(a);
-        if (bullet.kind === 'hazard') {
-          if (hostile++ >= (k.low ? 8 : 20)) continue;
-          // The hostile projectile and its danger color remain owned by AttackEffects.
-          // A separated, faint time smear follows behind it and yields through the
-          // same danger mask; no overlay ever sits on the actual projectile head.
-          const px = bullet.x / UNIT, pz = bullet.y / UNIT;
-          this.motionContour(px - dx * .28, .5, pz - dz * .28, dx, dz, .82, fade * .12);
-          continue;
-        }
-        if (bullet.kind !== 'player' || friendly++ >= (k.low ? 24 : 80)) continue;
-        const length = k.low ? 2.6 : 3.4;
-        k.ribbon(bullet.x / UNIT, bullet.visualMuzzle?.y ?? .9, bullet.y / UNIT,
-          bullet.x / UNIT - dx * length, bullet.visualMuzzle?.y ?? .9,
-          bullet.y / UNIT - dz * length, WHITE,
-          k.low ? .018 : .028, fade * .65, false);
+        const px = bullet.x / UNIT, pz = bullet.y / UNIT;
+        this.motionContour(px - dx * .28, .5, pz - dz * .28, dx, dz, .82, fade * .12);
       }
       if (emit && Math.hypot(g.player.vx, g.player.vy) > 25) {
         const vx = g.player.vx / UNIT, vz = g.player.vy / UNIT;
