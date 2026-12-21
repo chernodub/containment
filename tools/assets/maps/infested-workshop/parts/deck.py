@@ -1,9 +1,11 @@
 """Planed steel slabs over a continuous dark bed, open only at the swarf drop."""
 
-from math import cos, sin
+from importlib import import_module
 import numpy as np
 from kit import surface
 from kit.shapes import outline, rect
+
+raceways = import_module('infested-workshop.parts.raceways')
 
 
 RIM = [(32,292),(106,218),(284,218),(284,70),(918,70),(992,144),
@@ -81,26 +83,12 @@ def grate(k, x, y, angle):
                     finish='slate', edge=.011, wear=.52)
 
 
-def chute(k, pit):
-    # The bed forms the throat. Recede slightly behind it for the deep liner.
-    k.plate(pit.inset(-.19), 4.12, holes=[pit.inset(-.025)],
-            at=(0,0,-4.78), group='lining', finish='pad', edge=.014)
-    k.plate(pit.inset(-.12), .22, at=(0,0,-4.84), group='lining', finish='night')
-    # Loose blue-black spiral cuttings caught against the far cheek.
-    rng = k.random('swarf curls')
-    for i in range(8):
-        x, y = 12.93+.306*i, -rng.uniform(21.22,21.94)
-        radius = rng.uniform(.10,.19)
-        path = [(x+radius*cos(t), y+radius*sin(t), -4.69+.043*t)
-                for t in np.linspace(0, rng.uniform(7,12), 21)]
-        k.sweep(rect(.024,.068,0), path, finish='dark' if i%3 else 'iron',
-                group='lining', chamfer=0)
-
-
 def build(k):
     pit = loop(DROP)
-    k.plate(loop(RIM), .682, holes=[pit], at=(0,0,-.70), finish='pad', edge=.008)
-    chute(k, pit)
+    sockets = [(i, raceways.cutout(*args)) for i, *args in raceways.WINDOWS]
+    k.plate(loop(RIM), .682, holes=[pit], at=(0,0,-.70), finish='pad', edge=.008,
+            recesses=[(slot.inset(-.036), .44, .012) for _, slot in sockets])
+    raceways.build(k)
     cuts = {'drop': pit.inset(-.012)}
     for name, (x,y,angle) in HATCHES.items():
         w, h = (1.44,1.30) if angle%180 == 0 else (1.30,1.44)
@@ -108,10 +96,11 @@ def build(k):
         grate(k,x,y,angle)
 
     rng = k.random('workshop plate stock')
-    for points, opening in SLABS:
+    for i, (points, opening) in enumerate(SLABS):
+        windows = [slot for index, slot in sockets if i == index]
         face = k.plate(loop(points).inset(.012), .135, at=(0,0,-.135),
-                       holes=[cuts[opening]] if opening else [],
-                       finish='deck', edge=.013, wear=.48)
+                       holes=windows + ([cuts[opening]] if opening else []),
+                       finish='deck', edge=.013, wear=.76, group='stock')
         surface.subdivide(face, .40, above=-.001)
         surface.tint(face, rng.choice((0x647981,0x697e83,0x657980,0x60757e)),
                      lambda v: np.ones(len(v)), .60)
