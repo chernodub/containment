@@ -799,6 +799,21 @@ export function deckMap(game: DepthGame, selected = game.node.next[0]): string {
   }).join('')}</div><div class="map-descent-label">WAKE DECK <span>↓ DESCENT</span> REACTOR</div></div>`;
 }
 
+/** Only linear expeditions use the sector lamps. Branched saves have a navigable map. */
+function sectorProgress(depth: number, count: number) {
+  const lamps = Array.from({length:count}, (_, index) =>
+    `<i class="${index < depth ? 'cleared' : index === depth ? 'next' : ''}"></i>`).join('');
+  return `<span class="route-progress" aria-hidden="true">${lamps}</span>`;
+}
+
+function guardianPayouts() {
+  return `<ol class="route-payouts" aria-label="Rewards on either route">
+    <li><b>Both routes · Now</b><strong>+${EARLY_LOCKER.salvageCredits} CR</strong></li>
+    <li><b>Clear ${serial(GUARDIAN_SUPPLY_DEPTH+1)}</b> Breached Loading Bay <strong>+35 CR</strong></li>
+    <li><b>Clear ${serial(GUARDIAN_ROUTE_DEPTH+1)}</b> Coolant Plant <strong>+35 HP · +25 armor</strong></li>
+  </ol>`;
+}
+
 export function routeScreen(game: DepthGame, selected = game.node.next[0]): string {
   const run=game.expedition.run;
   const graph=generateRun(run.seed,run.version,run.roomOrder);
@@ -840,13 +855,13 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
     : destinations.map(destination=>({destination, title:ROOM_TEMPLATES[destination.templateId].name,
       detour:undefined, risk:undefined, reward:undefined,vignette:undefined,augment:undefined,disabled:false,cost:undefined}));
   return `<section class="panel route-briefing sector-console screen-enter" aria-labelledby="route-title">
-    ${tag(`SECTOR ${serial(next.depth+1)} / ${total(game)}`)}
+    ${tag(`SECTOR ${serial(next.depth+1)} / ${total(game)}${run.version===3?sectorProgress(next.depth,total(game)):''}`)}
     <header class="route-heading"><h2 id="route-title">${workshop?'Field infirmary':offers.length?nextName:'Select next sector'}</h2>
       <div id="route-resources">${inventoryStrip(game)}</div></header>
     <div class="route-context">${workshop?`<span>Next hold · Safety Interlock</span>`:''}${guardian}
       ${run.contract?`<span>${escapeHtml(contractFor(run.seed).name)} · ${run.contract.earned}/3 payouts</span>`:''}
     </div>
-    ${run.runStructure&&next.depth===3?`<p>45 CR now · 35 CR after Breached Loading Bay · 35 HP and 25 armor after Coolant Plant</p>`:''}
+    ${firstJunction?guardianPayouts():''}
     ${contract?`<aside><strong>Optional contract · ${escapeHtml(contract.name)}</strong><p>${escapeHtml(contract.objective)} Each sector pays ${escapeHtml(contract.reward.toLowerCase())}.</p><button id="accept-contract" class="secondary">Accept contract</button></aside>`:''}
     ${branching?`<div class="branch-console">${deckMap(game,selected)}`:''}
     <div class="route-briefing-grid">
@@ -877,8 +892,8 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
         else if (direct) changes.push(workshop?'Keep all your credits':'Keep your supplies');
         const balance = inventory.credits - (cost ?? 0);
         const blocked = workshop && salvage && !augment ? 'Requires an eligible augment' : `Need ${-balance} CR`;
-        const subtitle = (firstJunction ? risk : variant ?? (cost ? 'Alternate approach' : risk)) ?? ROOM_KIND_LABELS[destination.kind];
-        const terms = condition && !firstJunction ? `<small class="route-benefit">+ ${escapeHtml(condition.upside)}</small><small class="route-risk">− ${escapeHtml(condition.downside)}</small>` : '';
+        const subtitle = variant ?? (cost ? 'Alternate approach' : risk) ?? ROOM_KIND_LABELS[destination.kind];
+        const terms = condition ? `<small class="route-benefit">+ ${escapeHtml(condition.upside)}</small><small class="route-risk">− ${escapeHtml(condition.downside)}</small>` : '';
         const label = workshop ? (direct?'Medical bay':augment?'Augment upgrade':'Workshop') : undefined;
         return `<div class="route-choice${branching?' route-destination':''}"><button id="route-option-${index}" class="route-option" data-route="${destination.id}" aria-describedby="route-resources" ${disabled?'aria-disabled="true"':''} ${augment?`data-augment="${augment}"`:''} ${detour?`data-detour="${detour}"`:`data-inspected="${destination.id===selected}"`}>
           <span class="route-option-visual">${routeVignette(destination.templateId,routeArt,threat)}<kbd aria-hidden="true">${index+1}</kbd></span>
@@ -893,6 +908,7 @@ export function routeScreen(game: DepthGame, selected = game.node.next[0]): stri
           <span class="route-approach">
             <span class="route-option-subtitle"><b>${branching?'Next stop':'Next fight'}</b> ${escapeHtml(subtitle)}</span>
             ${terms}
+            ${firstJunction&&risk?`<small class="route-later"><b>Sector ${GUARDIAN_ROUTE_DEPTH+1}</b> ${escapeHtml(risk)}</small>`:''}
             ${consequence&&!firstJunction?`<small>Later · ${escapeHtml(consequence)}</small>`:''}
           </span>
         </button></div>`;
