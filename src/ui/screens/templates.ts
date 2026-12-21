@@ -44,7 +44,7 @@ import {icon} from '../icons';
 import {boonIcon} from '../boonPresentation';
 import {augmentUpgradeOutcome, boonDescription, boonSummary, capstoneChecklist, capstoneShortfall, offeredHandling, handlingStatRows, rewardCardModel, LATE_TOOL_NOTE} from '../boonBenefits';
 import {inspectionImage} from '../rewardArt';
-import {CARD_ICONS, faceLine, rarityFx} from '../cardFace';
+import {cacheEmblem, cachePlates, CARD_ICONS, faceLine, rarityFx} from '../cardFace';
 import {cardFaceLine, chooseFaceLine, formFaceLine} from '../faceLines';
 import {formGlyph} from '../formGlyphs';
 import {lessonChips, outcomeIcons} from '../lessonChips';
@@ -420,12 +420,26 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     return link?{link,trade:partTrade(build,offer,link,game.node.depth,dealer)}:undefined;
   };
   const modelOf=(offer: DraftOffer)=>rewardCardModel(build,offer,game.node.depth,starting?null:source,run.signal?.stationEdition,caches);
+  // Use the actual post-pick build, including any Core fitted by a Berth 13 Recall.
+  const before=evolutions(build);
+  const projections=offers.map(offer=>{
+    const projected=run.launch?buildAfterPick(game.expedition,offer.key):applyOffer(build,offer);
+    const after=evolutions(projected);
+    const id=offer.division;
+    if(id==='logistics')return {projected,after};
+    const was=before.counts[id], count=after.counts[id];
+    if(count<=was||count===3||count>=5)return {projected,after};
+    const target=count<3?3:5;
+    const reaction=REACTIONS[id][0]+(target===5?' +':'');
+    return {projected,after,progress:`${reaction} · ${was} → ${count} / ${target}`};
+  });
+  // When every pick advances the same reaction, say it once and leave the diagrams clear.
+  const common=projections[0]?.progress;
+  const sharedGain=common&&projections.every(p=>p.progress===common)?common:'';
   const card=(offer: DraftOffer,index: number)=>{
     const m=modelOf(offer);
     const legendary=isLegend(offer.key);
-    // A Berth 13 Recall fits its Core together with the starting pick.
-    const projected=run.launch?buildAfterPick(game.expedition,offer.key):applyOffer(build,offer);
-    const before=evolutions(build), after=evolutions(projected);
+    const {projected,after,progress}=projections[index];
     const moves:string[]=[], rules:string[]=[];
     let next='';
     if(isWeaponCard(offer.key)){
@@ -471,8 +485,13 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
       rules.unshift(`${name} · ${rule}. Your two strongest Divisions combine on a dash.`);
     }
     if(before.fusion&&!after.fusion)rules.push(`${FUSIONS[before.fusion][0]} ends.`);
-    const caption=unlocks.join(' + ')||(moves.length>4?'↗ '+moves.length+' weapon changes':moves.length?'↗ '+moves.join(' '):next);
-    const preview=caption?`<span class="cf-evolution" aria-hidden="true">${caption}</span>`:'';
+    if(progress)rules.push(progress);
+    const station=offer.station&&stationCard(offer.station);
+    const issuer=station?(station.kind==='station-link'?stationForLink(station.definition):station.definition.source):offer.division;
+    const partner=station?.kind==='station-link'?station.definition.sources.find(id=>id!==issuer):offer.partner;
+    const caption=unlocks.join(' + ')||(moves.length>4?'↗ '+moves.length+' weapon changes':moves.length?'↗ '+moves.join(' '):next)
+      || (m.swap?`Replaces ${escapeHtml(m.swap.name)}`:!sharedGain&&progress);
+    const preview=caption?`<span class="cf-evolution"${unlocks.length?' data-unlock':''} aria-hidden="true">${caption}</span>`:'';
     const extra=rules.map(rule=>`<span class="evolution-rule">${escapeHtml(rule)}</span>`).join('');
     const statRow=(row: typeof m.rows[number])=>`<span class="division-stat" data-scaled="${!!(row.gain||row.previous)}"><span>${escapeHtml(row.label)}</span><strong>${row.previous?`${escapeHtml(row.previous)} → `:''}${escapeHtml(row.value)}</strong>${row.gain?`<small>${escapeHtml(row.gain)}</small>`:''}</span>`;
     const claimedId=fieldCardId(offer), fresh=!!(fieldRecord?.runs&&claimedId&&!fieldRecord.taken.includes(claimedId));
@@ -530,7 +549,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     const meta=`<span class="cf-meta"><span class="cf-class">${m.className}</span>${capstone||m.fixed?'':`<span class="cf-pips" aria-hidden="true">${Array.from({length:4},(_,i)=>`<i data-filled="${i<=offer.tier}"></i>`).join('')}</span><span class="division-rarity cf-rarity" data-tier="${offer.tier}">${RARITIES[offer.tier].name}</span>`}</span>`;
     return `<button class="choice-card" data-mutation="${offer.key}"${repeated?` data-repeat-card="${repeated.kind}"`:''} data-class="${offer.class}" data-division="${offer.division}" data-tier="${offer.tier}" data-face-tier="${tier}" data-frame="${frame}" data-slot="${offer.slot}" aria-describedby="benefit-${index}" style="--division:${m.division.color};--partner:${m.partner?.color??m.division.color};--rarity:${m.rarity.color};--deal:${index*60+offer.tier*10}ms">
       ${rarityFx(capstone?2:tier)}
-      <span class="cf-top"><kbd>${index+1}</kbd><span class="division-band">${m.division.short}${m.partner?` × ${m.partner.short}`:''}</span>${keyChip(m.keyCap)}</span>
+      <span class="cf-top"><kbd>${index+1}</kbd><span class="cf-issuer">${cacheEmblem(issuer)}<span class="division-band">${m.division.short}</span>${m.partner&&partner?`<span class="cf-pair">×</span>${cacheEmblem(partner)}<span class="division-band">${m.partner.short}</span>`:''}</span>${keyChip(m.keyCap)}</span>
       <span class="cf-art"><span class="reward-art division-art" aria-hidden="true">${diagram||stamp}</span>${preview}<span class="cf-badges">${badges}</span></span>
       ${meta}
       <span class="cf-name">${stamp}<h3>${escapeHtml(m.name)}</h3></span>
@@ -554,13 +573,21 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     run.launch?run.launch==='advance'&&!credits?'Advance spent':launchName(run.launch):''].filter(Boolean);
   const support=gear.length?` &nbsp; / &nbsp; Berth 13 · ${gear.join(' · ')}`:'';
   const context=run.bonusDraft?'Bonus pick':`${location}${support}${payout?' &nbsp; / &nbsp; '+payout:''}`;
-  const note=offers.length&&!run.bonusDraft?'<span class="cache-tape">Choose one</span>':'';
-  return `<section class="panel choice-panel draft-panel cf-cache sector-console screen-enter" data-draft-id="${run.seed}-${game.node.id}-${run.draftRoll??0}-${Number(!!run.bonusDraft)}" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}"><div class="screen-heading"><div><span class="eyebrow">${context}</span><div class="cache-title"><h2>${sourceName}</h2>${note}</div></div>${creditBalance(credits)}</div>
+  const issuer=starting||!source?'starting':source;
+  const color=issuer==='starting'?'var(--paper)':rewardSource(issuer).color;
+  const note=offers.length&&!run.bonusDraft?'<span class="cf-prompt">Choose one</span>':'';
+  return `<section class="panel choice-panel draft-panel cf-cache sector-console screen-enter" data-draft-id="${run.seed}-${game.node.id}-${run.draftRoll??0}-${Number(!!run.bonusDraft)}" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}">
+    <div class="screen-heading" style="--issuer:${color}">
+      ${studioImage(`route-${cachePlates[issuer]}`,'cf-plate')}
+      <div class="cf-heading">${cacheEmblem(issuer)}<div><span class="eyebrow">${context}${note}</span><h2>${sourceName}</h2></div></div>
+      ${creditBalance(credits)}
+    </div>
     <div class="choice-grid">${offers.map(card).join('')}</div>
     <div class="cache-sheet" data-cache-sheet>${sheet}</div>
     ${!offers.length?`<div class="reward-footer"><div><h3>Cache empty</h3><p>Every upgrade from this source is installed. Salvage value: 60 CR</p></div><button id="claim" class="primary">Take salvage</button></div>`:`
     <div class="reward-footer cf-footer"><button id="cache-details" class="cf-btn" data-cache-details type="button" aria-label="Details" title="Details">${CARD_ICONS.details}<span data-details-label>Details</span><kbd>I</kbd></button>
       ${offers.length>1?`<span class="compare-cards"><button type="button" class="cf-btn" data-compare="-1" aria-label="Previous card">${CARD_ICONS.back}</button><span aria-live="polite" data-card-index></span><button type="button" class="cf-btn" data-compare="1" aria-label="Next card">${CARD_ICONS.arrow}</button></span>`:''}
+      ${sharedGain?`<span class="cf-progress">Any pick <b>${sharedGain}</b></span>`:'<span class="cf-peek">Hold <kbd>Alt</kbd> to preview</span>'}
       <span class="cf-spacer"></span><button type="button" class="primary" data-take-reviewed hidden></button>${salvage?`<button id="salvage" class="cf-btn" data-salvage type="button" aria-label="Skip: take no card, gain ${salvage} credits" title="Skip: take no card, +${salvage} CR">${CARD_ICONS.skip}Skip <b>+${salvage} CR</b><kbd>X</kbd></button>`:''}<button id="reroll" class="cf-btn" type="button" ${run.starterGroup?'hidden':''} ${noReroll?'disabled':''} aria-label="${exhausted?'No rerolls left':`Reroll, ${cost} credits`}" title="${exhausted?'No rerolls left':`Reroll · ${cost} CR`}">${CARD_ICONS.reroll}Reroll ${exhausted?'':`<b>${cost} CR</b>`}<kbd>R</kbd></button></div>`}</section>`;
 }
 
