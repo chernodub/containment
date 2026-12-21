@@ -67,6 +67,11 @@ def build(k):
     }
     k.plate(loop(RIM), .44, holes=holes+recess['brake']+recess['balance'],
             at=(0,0,-.50), finish='hull', edge=.017)
+    # Clear load-bearing inserts sit in the bars, below the tread crowns.
+    # Each extends into the rim so even a contact between bars is supported.
+    for window in recess['brake'] + recess['balance']:
+        k.plate(window.inset(-.025), .037, at=(0,0,-.056), edge=.004,
+                finish='laminate', group='guards')
     for color, points, *access in PANELS:
         face = k.plate(loop(points).inset(.014), .132, holes=recess[access[0]] if access else [],
                        finish='deck', group='stock', at=(0,0,-.132), edge=.019, wear=.37)

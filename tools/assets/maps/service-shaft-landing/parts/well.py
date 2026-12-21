@@ -1,4 +1,4 @@
-"""Open-ended shaft liners, balance gear and recessed inspection stops."""
+"""Deep shaft liners, balance gear and recessed inspection stops."""
 
 from kit.shapes import box_tube, outline, rect
 
@@ -22,17 +22,19 @@ def liner(k, plan):
     # Cut the entire opening in one piece per pour, including re-entrant
     # corners. Recess each lower pour slightly behind the joint above it.
     opening = outline([(x / 32, -y / 32) for x, y in plan], 0)
-    xs, ys = zip(*plan)
-    x, y = (min(xs) + max(xs)) / 64, -(min(ys) + max(ys)) / 64
-    for finish, base, top, setback in (
-        ('well', -3.85, -.36, 0),
-        ('night', -9.25, -3.79, .04),
-        ('abyss', -19, -9.19, .08),
+    # These are the structural walls. Their inner faces sit just inside
+    # the iron rim so a body sliding down cannot drift under the far bank.
+    # The guide rails, ladder and lights remain non-supporting trim.
+    for finish, base, top, reveal in (
+        ('well', -3.85, -.25, .16),
+        ('night', -9.25, -3.79, .14),
+        ('abyss', -29, -9.19, .12),
     ):
-        shell = rect((max(xs)-min(xs))/32 + 1 - setback,
-                     (max(ys)-min(ys))/32 + 1 - setback, 0, x, y)
-        k.plate(shell, top-base, holes=[opening.inset(-setback)],
-                at=(0, 0, base), finish=finish, group="lining", wear=.04)
+        k.plate(opening.inset(reveal-.48), top-base, holes=[opening.inset(reveal)],
+                at=(0, 0, base), finish=finish, group='shaft', edge=0)
+    # Below both inspection stops and behind the near wall at play height.
+    k.plate(opening.inset(-.24), .72, at=(0,0,-28.62),
+            finish='abyss', group='shaft', edge=0)
 
 
 def guides(k, x, y, spacing):

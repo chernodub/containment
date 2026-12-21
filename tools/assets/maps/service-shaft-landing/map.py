@@ -31,6 +31,7 @@ FINISHES = {
     'rope': ('paint', 0xc59b62, 0xffdc95),
     'well': ('soft', 0x111f2a, 0x283641),
     'depth': ('soft', 0x060e18, 0x12212a),
+    'laminate': ('glass', 0x465f69),
 }
 
 PARTS = ['deck', 'span', 'well', 'hull', 'gallery', 'brake', 'hoist', 'car', 'eye']
