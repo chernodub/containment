@@ -2,16 +2,6 @@
 /* The debrief shares its physical housing with the pause console. Opening
    the report leaves the retry controls in place and scrolls the log below. */
 #overlay .debrief-panel { width: min(1180px, 100%); }
-/* ---------- Heading: title left, operator right ---------- */
-#overlay .debrief-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
-#overlay .debrief-heading .eyebrow { color: var(--danger); }
-#overlay .debrief-heading h2 { margin: 6px 0 0; }
-#overlay .debrief-heading .panel-intro { margin-bottom: 0; font-size: var(--text-md); }
-#overlay .debrief-rig { display: flex; align-items: center; gap: 12px; flex-shrink: 0; color: var(--element, var(--accent)); }
-#overlay .debrief-rig .marine-portrait { width: 72px; height: 72px; }
-#overlay .debrief-rig > span { color: var(--element, var(--accent)); font-size: var(--heading-md); font-weight: 600; line-height: 1.1; }
-#overlay .debrief-rig small { display: block; margin-top: 4px; color: var(--muted); font-size: var(--text-2xs); font-weight: 600; letter-spacing: var(--tracking-eyebrow); }
-
 /* ---------- Failure analysis card ---------- */
 #overlay .incoming-report {
   display: grid;
@@ -26,7 +16,7 @@
     linear-gradient(105deg, color-mix(in srgb, var(--danger-surface) 85%, transparent) 0%, transparent 35%),
     var(--surface-card);
 }
-#overlay .fatal-details { display: grid; justify-items: start; align-content: space-between; gap: 16px; min-width: 0; }
+#overlay .fatal-details { display: grid; justify-items: start; align-content: center; gap: 16px; min-width: 0; }
 #overlay .fatal-details > .eyebrow, #overlay .fatal-source .eyebrow { color: var(--danger); }
 #overlay .fatal-details h3 { margin: 6px 0 6px; font-size: clamp(22px, 1.4vw + 6px, 28px); line-height: 1.15; }
 #overlay .fatal-details p { margin: 0; color: var(--muted); font-size: var(--text-md); }
@@ -46,8 +36,6 @@
 #overlay .result-actions :is(.primary, .secondary, .quiet) { min-height: 44px; white-space: nowrap; }
 #overlay .result-actions .primary { min-width: 0; margin: 0; }
 #overlay .result-actions .quiet { padding-inline: 12px; }
-#overlay .fatal-details .result-actions { width: 100%; margin: 0; padding-top: 16px; }
-#overlay .fatal-details .result-actions .primary { flex-basis: auto; }
 
 /* Last exchange: tactical replay radar (rings, axes, safe ring) on a dark plate. */
 #overlay .last-exchange { display: block; min-width: 0; margin: 0; }
@@ -258,36 +246,24 @@
 #overlay .debrief-panel[data-outcome='complete']:has(.result-details[open]) .ending-exact { max-width: none; margin: 0 0 4px; font-size: 20px; line-height: 1.35; letter-spacing: -0.01em; }
 #overlay .debrief-panel[data-outcome='complete']:has(.result-details[open]) :is(.ending-rule, .completion-ending > .eyebrow, .ending-transmission) { display: none; }
 #overlay .debrief-panel:has(.result-details[open]) .result-details > summary { min-height: 36px; padding: 8px 2px; }
-#overlay .debrief-panel:has(.result-details[open]) .debrief-heading h2 { font-size: 28px; }
-#overlay .debrief-panel:has(.result-details[open]) .debrief-rig .marine-portrait { width: 56px; height: 56px; }
 #overlay .debrief-panel[data-outcome=dead]:has(.result-details[open]) .incoming-report { margin: 12px 0 10px; padding: 14px 18px; }
 #overlay .debrief-panel[data-outcome=dead]:has(.result-details[open]) .last-exchange svg { height: clamp(140px, 17vh, 190px); }
 
 /* ---------- Compact tier (1280×720) ---------- */
 @media (max-height: 800px) {
-  #overlay .debrief-rig .marine-portrait { width: 56px; height: 56px; }
-  #overlay .debrief-heading h2 { margin-top: 4px; }
   #overlay .incoming-report { margin: 12px 0 10px; padding: 14px 16px; gap: 20px; }
   #overlay .last-exchange svg { height: clamp(170px, 26vh, 200px); }
   #overlay .depleted-arrival .last-exchange svg { height: clamp(138px, 22vh, 170px); }
   #overlay .fatal-details { gap: 12px; }
-  #overlay .fatal-details .result-actions { padding-top: 12px; }
   #overlay .incoming-breakdown { padding: 8px 14px 10px; margin-bottom: 10px; }
   #overlay .incoming-breakdown ol { margin-top: 6px; }
   #overlay .completion-ending { min-height: 56vh; padding: 20px 12px; }
 
-  /* Dead debrief with telemetry open: failure analysis becomes one summary row. */
-  #overlay .debrief-panel[data-outcome=dead]:has(.result-details[open]) .incoming-report { grid-template-columns: 1fr; margin: 8px 0; padding: 10px 14px; }
-  #overlay .debrief-panel[data-outcome=dead]:has(.result-details[open]) :is(.last-exchange, .depleted-arrival, .exchange-facts) { display: none; }
-  #overlay .debrief-panel[data-outcome=dead]:has(.result-details[open]) .fatal-details { grid-template-columns: minmax(0, 1fr) auto; align-items: center; justify-items: stretch; gap: 16px; }
+  #overlay .debrief-panel[data-outcome=dead]:has(.result-details[open]) .incoming-report { margin: 8px 0; padding: 10px 14px; }
   #overlay .debrief-panel[data-outcome=dead]:has(.result-details[open]) .fatal-details h3 { margin: 2px 0; font-size: 20px; }
   #overlay .debrief-panel[data-outcome=dead]:has(.result-details[open]) .fatal-details p { font-size: var(--text-sm); }
   #overlay .debrief-panel[data-outcome=dead]:has(.result-details[open]) .fatal-escape { margin-top: 2px !important; }
-  #overlay .debrief-panel[data-outcome=dead]:has(.result-details[open]) .fatal-details .result-actions { width: auto; padding: 0; border: 0; flex-wrap: nowrap; }
-  #overlay .debrief-panel[data-outcome=dead]:has(.result-details[open]) .fatal-details .result-actions :is(.primary, .secondary, .quiet) { min-height: 38px; padding-block: 6px; }
   #overlay .debrief-panel[data-outcome=dead]:has(.result-details[open]) .incoming-breakdown { margin-bottom: 4px; padding: 6px 14px 8px; }
-  #overlay .debrief-panel:has(.result-details[open]) .debrief-rig .marine-portrait { width: 44px; height: 44px; }
-  #overlay .debrief-panel:has(.result-details[open]) .debrief-heading h2 { font-size: 26px; margin-top: 2px; }
   #overlay .debrief-panel:has(.result-details[open]) .run-record { margin-bottom: 6px; }
   #overlay .debrief-panel:has(.result-details[open]) .hero-stats { margin: 0 0 12px; padding: 10px 0; }
   #overlay .panel.debrief-panel:has(.result-details[open]) .hero-stats [data-stat] > b { font-size: 26px; }
@@ -307,4 +283,162 @@
   #overlay .debrief-body { gap: 24px; }
   #overlay .debrief-build { padding-left: 20px; }
   #overlay .hero-stats > div:not(:first-child) { padding-left: 16px; }
+}
+
+/* Defeat pairs the scene of the last hit with the equipment still fitted.
+   The report below owns the replay, full ledger and upgrade history. */
+#overlay .panel.result-panel.debrief-panel.cf-ending[data-outcome=dead] {
+  --inset: clamp(16px, 2vw, 36px);
+  width: min(1380px, 100%);
+  padding: clamp(14px, 2vh, 26px) clamp(16px, 1.65vw, 30px);
+  gap: clamp(12px, 1.8vh, 20px);
+  background: linear-gradient(118deg, #253541ed, #121b22f2 54%, #1c272ff2), var(--fd-grain), var(--surface-card);
+  border: 1px solid var(--menu-edge);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--highlight-inset), var(--shadow-panel);
+  font-variant-numeric: tabular-nums;
+
+  & .defeat-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1.9fr) minmax(310px, 1fr);
+    gap: 1px;
+    background: var(--menu-edge);
+    border: 1px solid var(--void);
+    border-radius: var(--radius);
+    box-shadow: var(--fd-inset);
+    overflow: hidden;
+  }
+  & .defeat-label {
+    display: block;
+    margin: 0;
+    font: 600 clamp(12px, 1vw, 16px)/1.2 var(--font-body);
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: .12em;
+  }
+  & .defeat-scene {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(16px, 3.2vh, 36px);
+    padding: var(--inset) var(--inset) 0;
+    background: var(--surface-base);
+  }
+  & .defeat-scene .room-backdrop {
+    z-index: -2;
+    mask-image: linear-gradient(100deg, #0000, #0002 42%, #000a 80%);
+  }
+  & .defeat-marine {
+    position: absolute;
+    z-index: -1;
+    top: 2%;
+    right: -3%;
+    width: 48%;
+    height: 90%;
+    filter: drop-shadow(0 6px 12px #000b);
+  }
+  & .defeat-marine img { transform: scaleX(-1); }
+  & .defeat-location { max-width: 64%; }
+  & .defeat-location .defeat-label { color: var(--signal-light); }
+  & .defeat-location h2 {
+    margin: 8px 0 0;
+    font: 700 clamp(38px, 4.7vw, 76px)/.98 var(--font-display);
+    text-transform: uppercase;
+    color: var(--paper);
+  }
+  & .defeat-stats {
+    display: flex;
+    flex-wrap: wrap;
+    margin: 0 0 auto;
+    gap: 8px clamp(14px, 2.2vw, 40px);
+    text-shadow: 0 1px 5px var(--void);
+  }
+  & .defeat-stats dt { color: var(--muted); font-size: clamp(14px, 1.1vw, 18px); }
+  & .defeat-stats dd {
+    margin: 0;
+    color: var(--text-strong);
+    font: 600 clamp(24px, 2.3vw, 34px)/1.1 var(--font-body);
+  }
+  & .defeat-hit {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-inline: calc(-1 * var(--inset));
+    padding: clamp(12px, 2vh, 22px) var(--inset);
+    background: linear-gradient(100deg, var(--danger-surface), #0a1119f7 65%, #0a1119de);
+    border-top: 1px solid color-mix(in srgb, var(--danger) 38%, transparent);
+    box-shadow: inset 4px 0 var(--danger);
+  }
+  & .fatal-portrait { width: clamp(76px, 7vw, 112px); height: clamp(72px, 10vh, 108px); object-fit: cover; }
+  & .defeat-hit .defeat-label { color: color-mix(in srgb, var(--danger) 62%, var(--paper)); }
+  & .defeat-hit h3 { margin: 4px 0; font: 700 clamp(24px, 2vw, 34px)/1.08 var(--font-display); }
+  & .defeat-hit p { margin: 0; color: var(--muted); font-size: clamp(15px, 1.2vw, 19px); line-height: 1.25; }
+
+  & .defeat-build {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(10px, 1.65vh, 20px);
+    padding: clamp(16px, 2.6vh, 30px) var(--inset);
+    background: linear-gradient(125deg, var(--surface-card), var(--surface-base));
+  }
+  & .defeat-build h3 { display: flex; align-items: center; gap: 12px; color: var(--paper); }
+  & .defeat-build h3::after {
+    content: '';
+    flex: 1;
+    height: 6px;
+    background: repeating-linear-gradient(-55deg, var(--menu-edge) 0 2px, transparent 2px 6px);
+  }
+  & .defeat-build dl { display: grid; align-content: start; flex: 1; margin: 0; }
+  & .defeat-build dl div {
+    display: grid;
+    grid-template-columns: 32% 1fr;
+    align-items: center;
+    min-height: clamp(36px, 5.3vh, 54px);
+    border-bottom: 1px solid var(--hairline);
+  }
+  & .defeat-build dt { color: var(--subtle); font-size: clamp(14px, 1.1vw, 18px); }
+  & .defeat-build dd {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font: 600 clamp(16px, 1.25vw, 21px)/1.15 var(--font-body);
+  }
+  & .defeat-build svg { flex: none; width: 1.42em; height: 1.42em; color: var(--division); }
+  & .defeat-credit { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; }
+  & .defeat-credit strong { font: 600 clamp(18px, 1.5vw, 24px)/1.1 var(--font-body); }
+  & .defeat-credit strong + b { grid-area: 1 / 2 / span 2; color: var(--accent); }
+  & .defeat-credit b { color: var(--paper); font: 700 clamp(28px, 2.5vw, 42px)/1 var(--font-display); }
+
+  & .hq-return span { color: var(--accent); }
+  & .result-actions { margin-top: 4px; }
+  & .result-actions .primary { color: var(--coal); background: var(--signal); box-shadow: var(--highlight-inset), 0 3px #9d400e; }
+  & .result-actions .primary:hover { background: var(--signal-light); }
+  & :is(button, summary):focus-visible { outline: 2px solid var(--paper); }
+  & .result-details > summary:hover { color: var(--signal-light); }
+  & .result-details > summary { color: var(--paper); }
+
+  &:has(.result-details[open]) {
+    display: flex;
+    flex-direction: column;
+    & .defeat-summary { display: block; }
+    & .defeat-scene { padding-block: 12px; }
+    & .defeat-location h2 { font-size: 30px; margin-top: 4px; }
+    & :is(.defeat-stats, .defeat-hit, .defeat-build, .defeat-marine) { display: none; }
+  }
+  @media (max-width: 1020px) {
+    & .defeat-location h2 { font-size: 3.9vw; }
+    & .defeat-stats { gap: 12px; }
+    & .defeat-marine { right: -6%; width: 44%; }
+  }
+  @media (max-width: 840px) {
+    & .defeat-summary { grid-template-columns: minmax(0, 1fr); }
+    & .defeat-location h2 { font-size: 38px; }
+    & .defeat-build dl { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 18px; }
+    & .incoming-report { grid-template-columns: 1fr; }
+    & .hq-return { flex-wrap: wrap; }
+    & .result-actions button { white-space: normal; }
+  }
 }

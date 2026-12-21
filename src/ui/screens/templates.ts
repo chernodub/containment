@@ -1158,6 +1158,36 @@ function fieldRecordRecap(game:DepthGame, record:FieldRecord, change?:ReturnType
   return `<section class="field-record" aria-label="Field record">${withGoal?nextGoal(game,record,change?.newLiaisons[0]):''}<div class="field-record-head"><b>Field record</b><span>${fieldRecordTotals(record)}</span></div>${lines.length?`<ul>${lines.slice(0,4).map(line=>`<li>${escapeHtml(line)}</li>`).join('')}</ul>`:''}${lines.length>4?`<details class="field-record-more"><summary>${lines.length-4} more</summary><ul>${lines.slice(4).map(line=>`<li>${escapeHtml(line)}</li>`).join('')}</ul></details>`:''}</section>`;
 }
 
+function defeatLoadout(game: DepthGame, credit: ReturnType<typeof getDamageCredit>, damage: number) {
+  const build = game.expedition.build, kit = kitOf(build);
+  const {weapon} = getWeaponInventory(game);
+  const item = (slot: keyof typeof SLOT_NAMES, glyph: string, name: string, color = 'var(--paper)') =>
+    `<div><dt>${SLOT_NAMES[slot]}</dt><dd style="--division:${color}">${icon(glyph)}${escapeHtml(name)}</dd></div>`;
+  const abilities = ABILITY_SLOTS.map(slot => {
+    const id = kit[slot];
+    if (!id) return '';
+    const division = abilityDivision(id);
+    const level = rankOf(build, abilityKey(id)).level;
+    const name = ABILITY_CATALOG[id].name + (level > 1 ? ` · Lv ${level}` : '');
+    return item(slot, id, name, division && DIVISIONS[division].color);
+  }).join('');
+  const boons = build.mutations.length;
+  // Old checkpoints can lack attribution for part of the run. Never promote a
+  // partial tally, an anonymous fallback bucket or a tie to a single winner.
+  const [first, second] = credit;
+  const attributed = credit.reduce((sum, row) => sum + row.amount, 0);
+  const top = first && damage > 0 && Math.abs(attributed - damage) < .01
+    && first.amount > (second?.amount ?? 0) && (first.key === 'weapon' || first.key.includes(':'));
+  const tally = top
+    ? `<span class="defeat-label">Top damage · ${escapeHtml(formatDamage(first.amount))}</span><strong>${escapeHtml(first.name)}</strong><b>${Math.round(first.share * 100)}%</b>`
+    : `<span class="defeat-label">Damage dealt</span><b>${escapeHtml(formatDamage(damage))}</b>`;
+  return `<section class="defeat-build" aria-label="Final build">
+    <h3 class="defeat-label">Final build${boons ? ` · ${boons} ${boons === 1 ? 'boon' : 'boons'}` : ''}</h3>
+    <dl>${item('weapon', weapon, WEAPONS[weapon].label)}${abilities}</dl>
+    <div class="defeat-credit">${tally}</div>
+  </section>`;
+}
+
 export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldChange?:ReturnType<typeof recordRunEnd>, stationOfferState:'unknown'|'unseen'|'shown'='unknown', shownStationLinks:ReadonlySet<StationLinkId>=new Set(), headquarters=''): string {
   const stationCards=game.expedition.build.stationCards??[];
   const stationLines=runLinks(game).map(link=>{
@@ -1182,9 +1212,7 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   const time=`${Math.floor(elapsedSeconds/60)}:${String(elapsedSeconds%60).padStart(2,'0')}`;
   const uses=ABILITY_SLOTS.reduce((sum,slot)=>sum+stats.abilityUses[slot],0);
   const damage=Object.values(stats.damageDealt).reduce((sum,value)=>sum+value,0);
-  const credit=getDamageCredit(game,'run').slice(0,8), leader=credit[0];
-  // The closed summary names the three biggest contributors, so the credit is read without opening anything.
-  const creditLine=leader?` · top damage: ${credit.slice(0,3).filter(row=>row.share>=.05||row===leader).map(row=>`${escapeHtml(row.name)} ${Math.round(row.share*100)}%`).join(' · ')}`:'';
+  const runCredit=getDamageCredit(game,'run'), credit=runCredit.slice(0,8), leader=credit[0];
   const suit=getSuitCredit(game,'run').slice(0,3);
   // A new card whose first payoff came as the run ended is named here, since the fight never showed it.
   const closingLessons=getClosingLessons(game);
@@ -1202,13 +1230,25 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   const aside=debriefRecipe(game,shownStationLinks);
   const actions=`<div class="result-actions"><button id="start" class="primary">${profile} ${arrow()}</button>${shortcut}<button id="menu" class="quiet">Return to title</button>${complete?'':aside?.face??''}</div>`;
   const goalFirst=!complete&&fieldRecord&&!game.expedition.run.recipePin?`<div class="field-record field-record-goal">${nextGoal(game,fieldRecord,fieldChange?.newLiaisons[0])}</div>`:'';
-  // The ending shows a headline, the first payments as icons, the actions and one Repeat button. The rest is one disclosure.
-  const folded=`${aside?.fold??''}${goalFirst}${complete?'':incomingDamageReport(game,stats,'')}${fieldRecord?fieldRecordRecap(game,fieldRecord,fieldChange,complete):''}${resultsRunRecord(game)}${padDebrief}${stationDebrief}`;
-  return `<section class="panel result-panel debrief-panel cf-ending screen-enter" data-outcome="${complete?'complete':'dead'}">${complete?completionEnding(game):`<header class="debrief-heading">${roomBackdrop(game.node.templateId)}${marinePortrait(getAbilities(game)?.rig??'breacher','debrief-marine')}<div>
-    ${tag(`Sector ${serial(game.node.depth+1)} / ${escapeHtml(ROOM_TEMPLATES[game.node.templateId].name)}`)}<h2>Expedition Lost</h2>
-    <dl class="last-stand"><div><dt>Sectors cleared</dt><dd>${game.expedition.run.completedNodeIds.length}</dd></div>
-    <div><dt>Eliminations</dt><dd>${format(stats.kills.total)}</dd></div><div><dt>Combat time</dt><dd>${time}</dd></div></dl>
-    </div></header>`}${closingLine}${headquarters}${actions}${complete?aside?.face??'':''}<details class="result-details"><summary aria-keyshortcuts="I">${CARD_ICONS.more}<span class="damage-credit-summary">Details</span><kbd>I</kbd></summary>${folded}${creditList}${buildRecap(game)}<div class="result-stats hero-stats">${cell('rooms',`${game.expedition.run.completedNodeIds.length}<small>/${total(game)}</small>`,'SECTORS CLEARED')}${cell('kills',format(stats.kills.total),'HOSTILES ELIMINATED')}${cell('time',time,'COMBAT TIME')}${cell('damage',format(damage),'DAMAGE DEALT')}</div><div class="debrief-telemetry"><section class="damage-summary"><div class="telemetry-heading">${tag('DAMAGE COMPOSITION')}<span>${format(damage)} TOTAL</span></div><div class="damage-source-bar" role="img" aria-label="${Object.entries(stats.damageDealt).map(([source,value])=>`${source} ${format(value)}`).join(', ')}">${Object.entries(stats.damageDealt).filter(([,value])=>value>0).map(([source,value])=>`<i data-damage-source="${source}" style="flex:${value/damage};min-width:3%"></i>`).join('')}</div><div class="damage-source-legend">${Object.entries(stats.damageDealt).map(([source,value])=>cell(source,format(value),source.toUpperCase())).join('')}</div></section><details class="combat-ledger"><summary>Combat and economy details</summary><div class="secondary-stat-groups"><section><h3>Combat</h3><div class="result-secondary">${cell('accuracy',stats.shotsFired?`${Math.round(stats.shotsHit/stats.shotsFired*100)}%`:'—','ACCURACY')}${cell('shots',format(stats.shotsFired),'SHOTS FIRED',`${format(stats.shotsHit)} confirmed hits`)}${cell('taken',format(stats.damageTaken),'DAMAGE TAKEN',stats.selfBlastDamage?`${format(stats.selfBlastDamage)} from your own blast`:'')}${cell('multi-kill',format(stats.highestMultiKill),'BEST MULTI-KILL')}</div></section><section><h3>Abilities &amp; economy</h3><div class="result-secondary">${cell('uses',format(uses),'ABILITY USES',ABILITY_SLOTS.map(slot=>`${ABILITY_KEYS[slot]} ${stats.abilityUses[slot]}`).join(' · '))}${cell('overdrives',format(stats.overdrivesUsed),'OVERDRIVES')}${cell('credits',format(stats.creditsEarned),'CREDITS EARNED')}${cell('boons',String(game.expedition.build.mutations.length),'BOONS')}</div></section></div></details></div></details></section>`;
+  const report = complete ? undefined : incomingDamageReport(game, stats);
+  const folded=`${report?.details??''}${aside?.fold??''}${goalFirst}${fieldRecord?fieldRecordRecap(game,fieldRecord,fieldChange,complete):''}${resultsRunRecord(game)}${padDebrief}${stationDebrief}`;
+  const heading = report ? `<div class="defeat-summary">
+    <header class="defeat-scene">
+      ${roomBackdrop(game.node.templateId)}${marinePortrait(getAbilities(game)?.rig??'breacher','defeat-marine')}
+      <div class="defeat-location">
+        <span class="defeat-label">Sector ${serial(game.node.depth+1)} / ${escapeHtml(ROOM_TEMPLATES[game.node.templateId].name)}</span>
+        <h2>Expedition Lost</h2>
+      </div>
+      <dl class="defeat-stats">
+        <div><dt>Sectors cleared</dt><dd>${game.expedition.run.completedNodeIds.length}</dd></div>
+        <div><dt>Eliminations</dt><dd>${format(stats.kills.total)}</dd></div>
+        <div><dt>Combat time</dt><dd>${time}</dd></div>
+      </dl>
+      ${report.summary}
+    </header>
+    ${defeatLoadout(game, runCredit, damage)}
+  </div>` : completionEnding(game);
+  return `<section class="panel result-panel debrief-panel cf-ending screen-enter" data-outcome="${complete?'complete':'dead'}">${heading}${closingLine}${headquarters}${actions}${complete?aside?.face??'':''}<details class="result-details"><summary aria-keyshortcuts="I">${CARD_ICONS.more}<span class="damage-credit-summary">Details</span><kbd>I</kbd></summary>${folded}${creditList}${buildRecap(game)}<div class="result-stats hero-stats">${cell('rooms',`${game.expedition.run.completedNodeIds.length}<small>/${total(game)}</small>`,'SECTORS CLEARED')}${cell('kills',format(stats.kills.total),'HOSTILES ELIMINATED')}${cell('time',time,'COMBAT TIME')}${cell('damage',format(damage),'DAMAGE DEALT')}</div><div class="debrief-telemetry"><section class="damage-summary"><div class="telemetry-heading">${tag('DAMAGE COMPOSITION')}<span>${format(damage)} TOTAL</span></div><div class="damage-source-bar" role="img" aria-label="${Object.entries(stats.damageDealt).map(([source,value])=>`${source} ${format(value)}`).join(', ')}">${Object.entries(stats.damageDealt).filter(([,value])=>value>0).map(([source,value])=>`<i data-damage-source="${source}" style="flex:${value/damage};min-width:3%"></i>`).join('')}</div><div class="damage-source-legend">${Object.entries(stats.damageDealt).map(([source,value])=>cell(source,format(value),source.toUpperCase())).join('')}</div></section><details class="combat-ledger"><summary>Combat and economy details</summary><div class="secondary-stat-groups"><section><h3>Combat</h3><div class="result-secondary">${cell('accuracy',stats.shotsFired?`${Math.round(stats.shotsHit/stats.shotsFired*100)}%`:'—','ACCURACY')}${cell('shots',format(stats.shotsFired),'SHOTS FIRED',`${format(stats.shotsHit)} confirmed hits`)}${cell('taken',format(stats.damageTaken),'DAMAGE TAKEN',stats.selfBlastDamage?`${format(stats.selfBlastDamage)} from your own blast`:'')}${cell('multi-kill',format(stats.highestMultiKill),'BEST MULTI-KILL')}</div></section><section><h3>Abilities &amp; economy</h3><div class="result-secondary">${cell('uses',format(uses),'ABILITY USES',ABILITY_SLOTS.map(slot=>`${ABILITY_KEYS[slot]} ${stats.abilityUses[slot]}`).join(' · '))}${cell('overdrives',format(stats.overdrivesUsed),'OVERDRIVES')}${cell('credits',format(stats.creditsEarned),'CREDITS EARNED')}${cell('boons',String(game.expedition.build.mutations.length),'BOONS')}</div></section></div></details></div></details></section>`;
 }
 
 /** Recovery templates keep system messaging consistent when the bootstrap needs them. */

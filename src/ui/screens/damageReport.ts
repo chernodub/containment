@@ -17,12 +17,35 @@ import {ROOM_TEMPLATES} from '../../game/roguelike/roomTemplates';
 import {SACRIFICE_ENDING} from '../../game/roguelike/storyRooms';
 import {escapeHtml} from './initialTemplates';
 import {endingTransmission} from './endingTransmission';
+import {studioImage} from '../studioArt';
+import {ABILITY_CATALOG} from '../../game/abilities/catalog';
+import {kitOf} from '../../game/roguelike/divisions';
 
-/** Fatal source and the three largest room damage sources lead the debrief. */
-export function incomingDamageReport(game: DepthGame, stats: RunStatsSnapshot, actions: string): string {
-  const last = stats.lastDamage;
+/** The last receipt identifies the hit. The room ledger can explain a different, bigger loss. */
+function fatalSummary(game: DepthGame, last: IncomingDamageReceipt | undefined, leading?: [string, number]) {
+  const family = last?.enemyFamily;
+  const portrait = family && last.source !== 'unknown' && last.source !== 'scripted' && last.source !== 'self-blast'
+    ? studioImage(family === 'queen' ? 'route-legacy-queen' : `route-threat-${family}`, 'fatal-portrait', 1120, 476) : '';
+  const slot = game.deathReadyAbility;
+  const ready = slot && kitOf(game.expedition.build)[slot];
+  const insight = leading && last && leading[1] > last.amount
+    ? `Most damage taken · ${leading[0]} (${formatDamage(leading[1])} this sector)`
+    : ready ? `${ABILITY_CATALOG[ready].name} was ready in the last second.` : '';
+  return `<section class="defeat-hit" aria-label="Fatal hit">${portrait}<div>
+    <span class="defeat-label">Fatal hit${last ? ` · ${escapeHtml(formatDamage(last.amount))} damage` : ''}</span>
+    <h3>${last ? escapeHtml(incomingDamageLabel(last)) : 'No hit recorded'}</h3>
+    ${insight ? `<p>${escapeHtml(insight)}</p>` : ''}
+  </div></section>`;
+}
+
+export function incomingDamageReport(game: DepthGame, stats: RunStatsSnapshot) {
+  // A legacy save can carry a hit from an earlier room.
+  const last = stats.lastDamage?.room === game.node.id ? stats.lastDamage : undefined;
   if (!last) {
-    return `<section class="incoming-report" aria-label="Failure analysis"><div class="fatal-details"><span class="eyebrow">FAILURE ANALYSIS</span><h3>Damage source unavailable</h3><p>This run has no recorded incoming-damage history.</p>${actions}</div>${lastExchangeDiagram(game)}</section>`;
+    return {
+      summary: fatalSummary(game, undefined),
+      details: '<section class="incoming-report" aria-label="Failure analysis"><div class="fatal-details"><h3>Damage source unavailable</h3><p>No final hit was recorded in this sector.</p></div></section>',
+    };
   }
   const trace=getDepletedArrival(game);
   const graph=generateRun(game.expedition.run.seed,game.expedition.run.version,game.expedition.run.roomOrder);
@@ -37,12 +60,11 @@ export function incomingDamageReport(game: DepthGame, stats: RunStatsSnapshot, a
     ? `<p>Entered at ${Math.round(trace.entrySuit)} suit · ${escapeHtml(ROOM_TEMPLATES[earlier.templateId].name)} cost ${escapeHtml(formatDamage(trace.total))}, mostly ${escapeHtml(incomingDamageLabel(trace.leadingHit))}.</p>` : '';
   const decision = repair && repairRoom
     ? `<p><strong>${escapeHtml(repairOffer!)}</strong> · ${escapeHtml(ROOM_TEMPLATES[repairRoom.templateId].name)}<br>${repairChoice} (${repair.choice === 'took' ? `+${Math.round(repair.hp)} HP` : `${Math.round(repair.hp)} HP forgone`})</p>` : '';
-  const exchange = lastExchangeDiagram(game);
+  const exchange = lastExchangeDiagram(game, last);
   const diagram = arrival || decision ? `<div class="depleted-arrival">${exchange}${arrival}${decision}</div>` : exchange;
   const ready=game.deathReadyAbility;
   const escape=ready?`<p class="fatal-escape">${ready[0].toUpperCase()+ready.slice(1)} was ready</p>`:'';
-  const node = graph.nodes.find(candidate => candidate.id === last.room);
-  const room = node ? ROOM_TEMPLATES[node.templateId].name : 'Unknown room';
+  const room = ROOM_TEMPLATES[game.node.templateId].name;
   const sources = new Map<string, number>();
   const {sources: receipts, total} = getRoomDamage(game);
   for (const receipt of receipts) {
@@ -58,7 +80,10 @@ export function incomingDamageReport(game: DepthGame, stats: RunStatsSnapshot, a
   const summary = roomDominates
     ? `${format(leading[1])} dmg · final ${escapeHtml(fatalLabel)} (${format(last.amount)})`
     : `${format(last.amount)} dmg on fatal hit`;
-  return `<section class="incoming-report" aria-label="Failure analysis"><div class="fatal-details"><div class="fatal-source"><span class="eyebrow">${roomDominates ? 'LARGEST ROOM LOSS' : 'FATAL HIT'}</span><h3>${escapeHtml(headline)}</h3><p>${escapeHtml(room)} · ${summary}</p>${escape}</div>${actions}</div>${diagram}</section><section class="incoming-breakdown" aria-label="Cumulative room loss"><div class="telemetry-heading"><span class="eyebrow">CUMULATIVE ROOM LOSS BY SOURCE</span></div>${grouped.length ? `<ol>${grouped.map(([label, amount]) => `<li><span>${escapeHtml(label)}</span><i aria-hidden="true" style="--incoming-share:${total ? amount / total * 100 : 0}%"></i><strong>${format(amount)}</strong></li>`).join('')}</ol>` : '<p>No room damage totals recorded.</p>'}</section>`;
+  return {
+    summary: fatalSummary(game, last, leading),
+    details: `<section class="incoming-report" aria-label="Failure analysis"><div class="fatal-details"><div class="fatal-source"><span class="eyebrow">${roomDominates ? 'LARGEST ROOM LOSS' : 'FATAL HIT'}</span><h3>${escapeHtml(headline)}</h3><p>${escapeHtml(room)} · ${summary}</p>${escape}</div></div>${diagram}</section><section class="incoming-breakdown" aria-label="Cumulative room loss"><div class="telemetry-heading"><span class="eyebrow">CUMULATIVE ROOM LOSS BY SOURCE</span></div>${grouped.length ? `<ol>${grouped.map(([label, amount]) => `<li><span>${escapeHtml(label)}</span><i aria-hidden="true" style="--incoming-share:${total ? amount / total * 100 : 0}%"></i><strong>${format(amount)}</strong></li>`).join('')}</ol>` : '<p>No room damage totals recorded.</p>'}</section>`,
+  };
 }
 
 /** Preserve the authored ending verbatim and give it a full-screen moment. */
@@ -88,13 +113,12 @@ function attackGuide(receipt: RunStatsSnapshot['lastDamage']): LastExchange {
 }
 
 /** Plot local collision geometry and the footprints retained by the death receipt. */
-export function lastExchangeDiagram(game: DepthGame): string {
-  const receipt = game.stats.lastDamage;
-  if (!receipt || receipt.source === 'scripted' || receipt.source === 'unknown') {
-    return `<div class="exchange-facts"><h3>Recorded damage</h3><p>${receipt ? `${escapeHtml(incomingDamageLabel(receipt))} · ${escapeHtml(formatDamage(receipt.amount))} dmg` : 'No damage receipt available.'}</p><p>Attack position unavailable.</p></div>`;
+function lastExchangeDiagram(game: DepthGame, receipt: IncomingDamageReceipt): string {
+  if (receipt.source === 'scripted' || receipt.source === 'unknown') {
+    return `<div class="exchange-facts"><h3>Recorded damage</h3><p>${escapeHtml(incomingDamageLabel(receipt))} · ${escapeHtml(formatDamage(receipt.amount))} dmg</p><p>Attack position unavailable.</p></div>`;
   }
   const recorded = !!game.deathExchange?.fatal;
-  const exchange = recorded ? game.deathExchange! : attackGuide(game.stats.lastDamage);
+  const exchange = recorded ? game.deathExchange! : attackGuide(receipt);
   const {marine, earlier, fatal, attacks, blockers} = exchange;
   const shapes = fatal ? [...attacks, fatal] : attacks;
   const xy = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
@@ -199,7 +223,7 @@ export function lastExchangeDiagram(game: DepthGame): string {
     }).join('');
   };
   const advice = !fatal ? 'Move to clear ground on the danger cue.' : step ? 'Take the marked step before impact.' : 'Reposition before the lanes close.';
-  const family = game.stats.lastDamage?.source === 'self-blast' ? 'Your blast' : fatal ? ENEMIES[fatal.family].label : 'Unrecorded attack';
+  const family = receipt.source === 'self-blast' ? 'Your blast' : fatal ? ENEMIES[fatal.family].label : 'Unrecorded attack';
   const reachLabel = fatal ? `${recorded&&receipt.source==='enemy-projectile'?'Shot travelled':'Reach'} ${(fatal.shape.range/32).toFixed(1)} m` : '';
   return `<figure class="last-exchange" aria-label="Last exchange">
     <div class="exchange-key"><b>${family} · ${recorded?'fatal attack':'attack guide'}</b></div>
