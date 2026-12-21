@@ -24,10 +24,6 @@ def skid(k):
         k.plate(rect(1.42, .236, .055), .205, finish='dark', at=(0, -1.89, .17))
         k.plate(rect(1.23, .153, .031), .085, finish='live', at=(0, -1.955, .314))
         k.plate(rect(1.35, .101, .025), .065, finish='jacket', at=(0, -1.849, .352))
-    k.hose([xyz(1110, 481, 1), xyz(1110, 469, .94), xyz(1093, 464, .41),
-            xyz(1087, 440, .38), xyz(1087, 426, .33), xyz(1087, 416, .16)],
-           radius=.069, sag=.016, finish='rubber', detail='steel')
-
 
 def control(k, y):
     """The bright stop bar runs across the pipe. Both spindle keys are pinned to it."""
@@ -94,6 +90,10 @@ def fracture(k, x, direction):
     rim = lathe([(.261, -.81), (.322, -.81), (.324, -.30), (.324, -.15),
                  (.325, -.012), (.308, .01), (.261, 0), (.261, -.14),
                  (.261, -.31)], sides=32, r=0)
+    # A split liner follows the torn wall, stopping short of the raw lip.
+    liner = lathe([(.224, -.57), (.277, -.57), (.277, -.077),
+                   (.242, -.077), (.224, -.105)], sides=32, r=0)
+    turn = (0, 90, 0) if direction == 1 else (180, 90, 0)
     for v in rim.verts:
         u, front, depth = v
         # The top flap folds up and toward the pump on only the west half.
@@ -106,7 +106,13 @@ def fracture(k, x, direction):
             v[2] += top * f * (.20 - .18*f)
         else:
             v[1] += .11 * f * min(0, front/.32)
-    k.add(rim, 'hot', at=xyz(x, 444, 2.64), turn=(0, 90, 0) if direction == 1 else (180, 90, 0))
+    for v in liner.verts:
+        u, front, depth = v
+        v[2] += max(0, 1 + depth/.30) * (.06*sin(27*front + 9*u) + .05*sin(15*u - 5*front))
+    torn = k.add(rim, 'hot', at=xyz(x, 444, 2.64), turn=turn)
+    surface.tint(torn, 0x692C1B, lambda v: surface.noise(v, 6, 12), .72)
+    surface.tint(torn, 0xF5C27C, lambda v: 1-abs(v[:,0]-x/32)/.14, .92)
+    k.add(liner, 'dark', at=xyz(x, 444, 2.64), turn=turn)
     k.drum(.286, .075, at=xyz(x-direction*18, 444, 2.64), turn=(0, 90, 0), finish='night')
 
 
@@ -114,27 +120,54 @@ def header(k):
     # The raised bypass comes off the downstream end of the isolation loop.
     for sign, x, end, outer in [(1, 949, 1029, 1008), (-1, 1118, 1047, 1068)]:
         zz = 1.32 if sign == 1 else .16
-        k.pipe([xyz(x, 437 if sign == 1 else 444, zz), xyz(x, 444, 2.64),
-                xyz(outer, 444, 2.64)], radius=.318, bend=.52, n=24,
-               ends=('swage', None), finish='hot', detail='iron')
+        elbow = k.pipe([xyz(x, 437 if sign == 1 else 444, zz), xyz(x, 444, 2.64),
+                        xyz(outer, 444, 2.64)], radius=.318, bend=.52, n=24,
+                       ends=('swage', None), finish='hot', detail='iron')
+        surface.tint(elbow, 0x683523, lambda v: surface.noise(v, 3.86, 2)**2, .92)
+        surface.tint(elbow, 0xE2A565, lambda v: surface.noise(v, 7.83, 8)**3, .56)
         if sign == -1:
             k.drum(.453, .216, at=xyz(x, 444, .297), finish='dark')
             k.fasteners(ring_points(8, .392, .39), at=xyz(x, 444, 0), size=.056, finish='steel')
         else:
             k.drum(.225, .185, at=xyz(x, 437, 1.30), finish='copper')
-        # A matched pair of joint rings brackets the break.
+        # Lagging cut back to expose the joints. The wool projects past the jacket.
         with k.placed(at=xyz(outer-sign*2, 444, 2.64), turn=(0, 90*sign, 0)):
-            k.drum(.383, .29, finish='oxide')
-            for dz in (-.086, .086):
-                k.drum(.424, .109, at=(0, 0, dz), finish='iron')
-            k.fasteners(ring_points(8, .373, .13), size=.062, finish='steel')
-            k.drum(.383, .051, at=(0, 0, -.19), finish='brass')
+            def sleeve(mat, profile, sides=16):
+                k.add(lathe(profile, sides=sides, r=0), mat, wear=.68)
+
+            sleeve('ivory', [(.29,-.71), (.386,-.71), (.386,-.315), (.35,-.26), (.29,-.26)])
+            sleeve('deep', [(.35,-.72), (.414,-.72), (.414,-.409), (.35,-.409)])
+            sleeve('steel', [(.36,-.619),(.428,-.619),(.428,-.566),(.36,-.566)])
+            if sign == 1:
+                k.drum(.383, .29, finish='oxide')
+                for dz in (-.086, .086):
+                    k.drum(.424, .109, at=(0, 0, dz), finish='iron')
+                k.fasteners(ring_points(8, .373, .13), size=.062, finish='steel')
+                k.drum(.383, .051, at=(0, 0, -.19), finish='brass')
+            else:
+                sleeve('rubber', [(.29,-.29), (.366,-.29), (.366,.26), (.29,.26)])
+                sleeve('brass', [(.32,-.21), (.405,-.21), (.478,-.14),
+                                 (.478,.108), (.404,.17), (.32,.17)], 8)
+                sleeve('steel', [(.31,.23), (.383,.23), (.383,.30), (.31,.30)])
         fracture(k, end, sign)
         # Web saddles, behind the line so neither obscures the fracture.
         stand = 981 if sign == 1 else 1091
         k.plate(rect(.57, .81, .068), .183, at=xyz(stand, 444, .194), finish='dark')
         k.plate(rect(.22, .43, .033), 2.08, at=xyz(stand, 444, .32), finish='slate')
         k.drum(.365, .16, at=xyz(stand, 444, 2.64), turn=(0, 90, 0), finish='jacket')
+
+
+def keeper(k):
+    # A removable spanner in a reachable sprung keeper between the motor feet.
+    with k.placed(at=xyz(1101, 528, .215)):
+        k.add(plate(rect(.91, .476, .049), .158,
+                    recesses=[(rect(.825, .392, .036), .115, .012)]), 'iron')
+        k.add(plate(rect(.798, .367, .03), .037), 'night', at=(0, 0, .027))
+        jaw = [(-.46,-.064), (.15,-.064), (.235,-.178), (.378,-.178),
+               (.46,-.099), (.285,-.099), (.23,0), (.285,.099), (.46,.099),
+               (.378,.178), (.235,.178), (.15,.064), (-.46,.064)]
+        k.add(plate([(.82*x, .90*y) for x,y in jaw], .072, r=0), 'steel', at=(0, 0, .055))
+        k.add(plate(rect(.107,.44,.015), .058), 'ochre', at=(-.214,0,.117))
 
 
 def witness(k):
@@ -161,4 +194,5 @@ def build(kit):
     skid(kit)
     feed(kit)
     header(kit)
+    keeper(kit)
     witness(kit)

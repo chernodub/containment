@@ -41,7 +41,7 @@ def _bay(kit, start, length, left, right, north, flank, jamb):
                 group=group, wear=.28 if group == 'static' else .04)
 
     def block(finish, x, y, w, depth, bottom, top, group='static'):
-        kit.add(plate(rect(w, depth, .021), top - bottom), finish,
+        kit.add(plate(rect(w, depth, 0), top - bottom), finish,
                 at=(x, y, bottom), group=group, wear=.32 if group == 'static' else .07)
 
     height = 3 if north and not jamb else .68 if flank or jamb else .38
@@ -80,6 +80,16 @@ def _bay(kit, start, length, left, right, north, flank, jamb):
         for j in range(count):
             x = .21 + (j + .5) * pitch
             w = pitch - .15
+            # Pulled jacket cartridges expose the ribbed cooler and its header.
+            if (start, j) in {((570, 24), 1), ((218, 108), 0), ((1212, 124), 0)}:
+                block('pad', x, .19, w, .19, .41, 1.99)
+                for k in range(7):
+                    block('iron', x + (k-3)*w*.11, .112, .11, .14, .61, 1.72)
+                for z in (.48, 1.66):
+                    block('sea', x, .15, w-.12, .26, z, z+.22)
+                for side in (-1, 1):
+                    block('brass', x+side*w*.43, .106, .14, .19, .55, 1.81)
+                continue
             ports = [rect(w * .64, .25, .085, y=z) for z in (-.24, .24)]
             kit.add(plate(rect(w, 1.42, .16), .24, holes=ports, edge=.027),
                     'deep', at=(x, .31, 1.19), turn=(90, 0, 0), wear=.45)
@@ -93,8 +103,17 @@ def _bay(kit, start, length, left, right, north, flank, jamb):
     else:
         a, b = limits(.48)
         if b - a > 2:
-            block('iron', (a + b) / 2, .34, b - a - .7, .14,
-                  height - .06, height)
+            # Break the long coping at paired lifting dogs and their sockets.
+            spans = 3 if b-a > 7 else 2 if b-a > 4 else 1
+            step = (b-a-.58) / spans
+            for j in range(spans):
+                x = a+.29+(j+.5)*step
+                block('dark', x, .34, step-.26, .21, height-.08, height+.01)
+                block('iron', x, .34, step-.45, .092, height-.04, height+.035)
+                if j:
+                    x -= step/2
+                    block('hull', x, .36, .34, .64, height-.12, height+.09)
+                    block('jacket', x, .35, .19, .48, height+.05, height+.14)
 
     band('night', .68, 5.22, -3.91, -3.52)
     band('pad', 4.84, 5.17, -3.65, -.51)
@@ -111,6 +130,51 @@ def _bay(kit, start, length, left, right, north, flank, jamb):
         band('hull', 1.44, 4.91, -1.6, -.92)
         return
 
+    if start == (1010, 1104):
+        # Basket in the inboard return. The lid lifts under a hinged crossbar.
+        x = 8.33
+        def basket(finish, profile):
+            kit.add(lathe(profile, sides=20, r=0), finish, at=(x, 1.59, 0),
+                    group='outboard', wear=.38)
+
+        block('pad', x, 1.59, 1.42, 1.32, -3.64, -1.35, 'outboard')
+        basket('sea', [(0,-1.62), (.68,-1.62), (.86,-1.33), (.86,-.24),
+                       (.98,-.19), (.98,-.06), (0,-.06)])
+        basket('rubber', [(0,-.09), (.91,-.09), (.91,.025), (0,.025)])
+        basket('jacket', [(0,0), (.88,0), (.88,.095), (.72,.19), (0,.19)])
+        basket('deep', [(0,.15), (.64,.15), (.64,.23), (0,.23)])
+        for dx in (-.87, .87):
+            block('iron', x+dx, 1.59, .24, .38, -.31, .37, 'outboard')
+        block('brass', x, 1.59, 1.86, .18, .24, .39, 'outboard')
+        basket('dark', [(0,.17), (.22,.17), (.22,.44), (0,.44)])
+        block('ivory', x, 1.59, .12, .75, .41, .51, 'outboard')
+        # A lamp hood just inside the coping sheds light on the wet footplate.
+        block('dark', x+.50, .26, 1.66, .64, .19, .49, 'outboard')
+        block('live', x+.50, .045, 1.31, .155, .434, .526, 'outboard')
+        block('slate', x+.50, .31, 1.50, .33, .452, .533, 'outboard')
+        for side in (-1, 1):
+            block('brass', x+.50+side*.69, .31, .072, .47, .44, .565, 'outboard')
+        for dx in (-1.24, 1.24):
+            block('slate', x+dx, 1.11, .31, 1.16, -1.29, -.36, 'outboard')
+            block('iron', x+dx, .57, .41, .28, -.44, .42, 'outboard')
+
+    if start in ((1328, 647), (80, 466)):
+        # Service bypass on the accessible side of the west door and east
+        # pressure frame. Offset goose-neck and two flanged compression seats.
+        x = 2.45
+        for sign in (-1, 1):
+            at = x + sign * .85
+            for z,rad,finish in [(-.93,.246,'slate'),(-.65,.18,'brass')]:
+                kit.add(lathe([(0,0),(rad,0),(rad,.32),(0,.32)],sides=10,r=0),
+                        finish, at=(at,1.48,z), group='outboard')
+        kit.pipe([(x-.85,1.48,-.48),(x-.85,1.48,-.03),(x+.85,1.48,-.03),
+                  (x+.85,1.48,-.48)], .123, bend=.24, n=10, ends=(None,None),
+                 finish='jacket',group='outboard')
+        block('deep', x,1.48,.57,.53,-.94,.18,'outboard')
+        block('iron', x,1.48,.44,.47,.12,.24,'outboard')
+        block('pad', x,1.48,.27,.39,.19,.276,'outboard')
+        block('brass', x,1.48,.136,.312,.24,.31,'outboard')
+
     # Stagger the barrel centres down the cut. Solid bearing stools bridge
     # from the bottom pan to the necks, including on sharply skewed returns.
     for y, z, radius, finish in [(1.48, -1.03, .41, 'deep'),
@@ -123,12 +187,18 @@ def _bay(kit, start, length, left, right, north, flank, jamb):
             continue
 
         def shaft(material, profile):
-            kit.add(lathe(profile, sides=14, r=0), material, group='outboard',
+            kit.add(lathe(profile, sides=10, r=0), material, group='outboard',
                     at=(0, y, z), turn=(0, 90, 0), wear=.09)
 
         r = radius
         shaft(finish, [(0, lo), (.68*r, lo), (.68*r, lo+.36), (r, lo+.52),
                        (r, hi-.52), (.68*r, hi-.36), (.68*r, hi), (0, hi)])
+        if start == (1010, 1104) and y == 1.48:
+            # Heavy take-off unions seat either side of the backwash basket.
+            for x in (7.12,9.54):
+                shaft('iron', [(0,x-.146),(.49,x-.146),(.53,x-.116),
+                               (.53,x+.116),(.49,x+.146),(0,x+.146)])
+                shaft('brass', [(0,x-.04),(.544,x-.04),(.544,x+.04),(0,x+.04)])
         for x in (lo + .18, hi - .18):
             block('pad', x, y, .31, 1.75*r, -3.61, z+.04, 'outboard')
             shaft('dark', [(0, x-.12), (r, x-.12), (r+.06, x-.07),
