@@ -1,21 +1,11 @@
-/* Flight deck instruments. Glass lives on a separate layer so a threat can
-   clear the housing without changing the backing behind a critical value. */
-
-/* ---------- Root ---------- */
+/* Keep the edge panels translucent. Each critical readout has its own solid
+   backing so threat fade can remove the entire panel behind it. */
 #hud {
   --hud-inset: 24px;
-  --hud-backplate: #232b2e;
-  --hud-well: #102b24;
-  --hud-lines: repeating-linear-gradient(#a0ffcd07 0 1px, transparent 1px 3px);
-  --hud-display:
-    linear-gradient(117deg, #ddfffa08 15%, transparent 15.5%),
-    var(--hud-lines),
-    radial-gradient(ellipse at center, var(--hud-well) 45%, transparent 98%),
-    var(--fd-glass);
-  --hud-glow: 0 0 7px #65ffae80;
-  --hud-switch: inset 0 1px 1px #fffbd65e, 0 2px #151b1c, 0 3px 1px #06090a;
-  --hairline-strong: #96a39d88;
-  --hairline: #d3ebda32;
+  --hud-well: #0c151f;
+  --hud-display: linear-gradient(110deg, #162533ed, #09131de0);
+  --hud-switch: inset 0 1px #e4f3ff18, 0 1px 2px #0006;
+  --hud-edge: #b7d8f140;
   --well-pad-y: 12px;
   --well-pad-x: 14px;
   /* Action bar cell geometry */
@@ -43,7 +33,7 @@
 body[data-state=playing] #world { cursor: none; }
 body:not([data-state=playing]) #hud button { pointer-events: none; }
 
-/* HUD keycaps: compact version of the shared keycap recipe. */
+/* HUD bindings stay opaque when the surrounding dock fades. */
 #hud kbd,
 #hud kbd[data-hud-critical] {
   display: inline-flex;
@@ -52,19 +42,18 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   height: 18px;
   min-width: 18px;
   padding: 0 5px;
-  border: 1px solid #131817;
-  border-radius: 4px;
-  background-color: var(--fd-paper);
-  background-image: linear-gradient(#fff9e6, #d7d0bc);
-  box-shadow: inset 0 1px #fff, 0 1px #8f8878, 0 2px 1px #040706;
-  color: var(--fd-ink);
-  font: 700 var(--text-2xs)/1 var(--fd-mono);
+  border: 1px solid #b7d8f17a;
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  box-shadow: var(--hud-switch);
+  color: var(--paper);
+  font: 700 13px/1 var(--font-display);
   letter-spacing: 0.04em;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-/* Shared 11px HUD eyebrow. */
+/* Shared instrument labels. */
 #hud .vital-caption,
 #hud .armor-line > span,
 #hud #depth-label,
@@ -73,7 +62,7 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 #hud .radar-label,
 #hud #weapon-name,
 #hud .overdrive-top > span {
-  font: 700 var(--text-2xs)/1.4 var(--fd-mono);
+  font: 700 12px/1.28 var(--font-display);
   letter-spacing: .06em;
   text-transform: uppercase;
   color: var(--muted);
@@ -85,37 +74,18 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 #hud #action-bar,
 #hud #boss-hud,
 #hud #radar-hud {
-  background-color: var(--hud-backplate);
-  background-image: var(--fd-grain), var(--fd-metal);
-  background-size: 140px, auto;
-  background-blend-mode: soft-light, normal;
-  border: 1px solid #060b0c;
-  border-radius: 8px;
-  box-shadow: var(--fd-bezel), 0 8px 18px #0005;
+  background: var(--hud-display);
+  border: 1px solid var(--hud-edge);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 3px 9px #0005;
   text-shadow: none;
   transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
 }
 
-#hud .vital-screen, #hud .room-label { position: relative; }
-#hud .vital-screen::before,
-#hud .room-label::before,
-#hud #infinite-clock::before,
-#hud .weapon-hud::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: -5px -7px;
-  border: 1px solid #050b09;
-  border-radius: 5px;
-  background: var(--hud-display);
-  box-shadow: var(--fd-inset);
-  pointer-events: none;
-}
-#hud :is(#room-name, #health, #magazine, #infinite-time, #armor, #reserve, #infinite-kills) { background-image: var(--hud-lines); }
-#hud :is(#room-name, #health, #magazine, #infinite-time) {
-  color: var(--fd-mint);
-  text-shadow: var(--hud-glow);
-}
+/* Slim edge rails identify the two upper instruments. */
+#hud .vitals { border-left: 2px solid var(--recovery); }
+#hud #status-hud { border-right: 2px solid var(--hairline-focus); }
+#hud :is(#room-name, #health, #magazine, #infinite-time) { color: var(--paper); }
 
 /* ---------- Vitals ---------- */
 #hud .vitals {
@@ -127,8 +97,8 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   padding: var(--well-pad-y) var(--well-pad-x);
 }
 #hud .vitals[data-anchor=bottom] { top: auto; bottom: var(--vitals-bottom); }
-#hud .vital-caption { display: flex; justify-content: space-between; gap: 5px; margin-bottom: 6px; color: #b4d7c8; }
-#hud #vital-state { display: flex; align-items: center; gap: 5px; color: var(--fd-mint); }
+#hud .vital-caption { display: flex; justify-content: space-between; gap: 5px; margin-bottom: 6px; color: var(--muted); }
+#hud #vital-state { display: flex; align-items: center; gap: 5px; color: var(--recovery); }
 #hud #vital-state::before {
   content: '';
   width: 5px;
@@ -138,18 +108,18 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   box-shadow: 0 0 5px currentColor;
 }
 #hud .vital-line { display: flex; align-items: center; gap: 8px; }
-#hud .vital-line > .icon { width: 18px; height: 18px; color: var(--fd-mint); }
+#hud .vital-line > .icon { width: 20px; height: 20px; color: var(--recovery); }
 #hud #health {
-  min-width: 42px;
-  font: 700 29px/1.05 var(--fd-mono);
-  letter-spacing: -.05em;
+  min-width: 57px;
+  text-align: center;
+  font: 700 36px/31px var(--font-display);
   font-variant-numeric: tabular-nums;
 }
 #hud .meter {
   position: relative;
   flex: 1;
   height: 8px;
-  background: #9af4c923;
+  background: #b7d8f12b;
   border-radius: 2px;
   overflow: hidden;
 }
@@ -163,18 +133,24 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   border-radius: 0;
   transition: width 140ms ease-out;
 }
-#hud .meter .damage-lag { background: var(--warning); transition: none; }
+#hud .vital-line .meter { height: 10px; }
+/* Distinguish recent loss from remaining integrity even on the first frame
+   of a critical hit, when the trailing bar is still at its previous width. */
+#hud .meter .damage-lag {
+  background: repeating-linear-gradient(120deg, #ffb45477 0 2px, transparent 2px 4px);
+  transition: none;
+}
 #hud .meter.segmented {
   border-radius: 0;
   mask-image: repeating-linear-gradient(90deg, #000 0, #000 calc(10% - 2px), transparent calc(10% - 2px), transparent 10%);
 }
-#hud #hp-bar { background: linear-gradient(#7de1ad, var(--fd-mint), #87e9bc); }
+#hud #hp-bar { background: var(--recovery); }
 #hud .armor-line { display: flex; align-items: center; gap: 7px; margin-top: 8px; }
 #hud .armor-line > .icon { width: 14px; height: 14px; color: #91dcff; }
 #hud .armor-line > span { letter-spacing: .04em; color: #b7d9de; }
 #hud .meter.armor { height: 5px; }
 #hud #armor-bar { background: #91dcff; }
-#hud #armor { min-width: 22px; color: #a4e2ff; font: 700 13px/1.2 var(--fd-mono); text-align: right; }
+#hud #armor { min-width: 22px; color: #a4e2ff; font: 600 14px/1.1 var(--font-body); text-align: right; }
 #hud #desktop-stock {
   display: flex;
   gap: 6px;
@@ -187,7 +163,7 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 #hud #desktop-stock > span + span { padding-left: 8px; border-left: 1px solid var(--hairline); }
 #hud #desktop-stock > span > kbd { margin-right: 2px; }
 #hud #desktop-stock .icon { width: 15px; height: 15px; color: var(--paper); }
-#hud #desktop-stock b { font: 700 14px/1.2 var(--fd-mono); color: var(--fd-mint); box-shadow: var(--fd-inset); background-color: #121b1a; }
+#hud #desktop-stock b { font: 600 15px/1.1 var(--font-body); color: var(--paper); }
 #hud #desktop-stock > span > span { font: 700 13px/1 var(--fd-label); text-transform: uppercase; letter-spacing: .025em; }
 #hud[data-medkit-available=true] #desktop-stock > span:first-child { color: var(--recovery); }
 #hud[data-medkit-available=true]:not(.time-debt) #desktop-stock > span:first-child > span { display: none; }
@@ -240,7 +216,7 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 }
 #hud #status-hud .room-heading { display: flex; align-items: flex-start; gap: 10px; }
 #hud #status-hud .room-label { flex: 1; min-width: 0; margin: 0; text-align: left; }
-#hud #depth-label { display: block; color: #8edebe; letter-spacing: .05em; }
+#hud #depth-label { display: block; letter-spacing: .05em; }
 #hud #infinite-clock { position: relative; }
 #hud #infinite-hud { padding-top: 6px; }
 #hud #infinite-clock #infinite-time { font: 700 26px/1.2 var(--fd-mono); letter-spacing: -.045em; }
@@ -267,9 +243,8 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   height: 32px;
   min-height: 32px;
   padding: 6px;
-  background: var(--fd-grain) 0 0 / 140px, var(--fd-key);
-  background-blend-mode: soft-light, normal;
-  border: 1px solid #101515;
+  background: var(--surface-raised);
+  border: 1px solid var(--hud-edge);
   border-radius: 5px;
   color: var(--fd-paper);
   box-shadow: var(--hud-switch);
@@ -277,7 +252,7 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 #hud #pause.icon-button .icon { width: 16px; height: 16px; }
 #hud #pause:hover, #hud #skip-story:hover { background: var(--fd-amber); color: #351c08; filter: none; }
 #hud #pause:active, #hud #skip-story:active { transform: translateY(2px); box-shadow: var(--fd-inset); }
-#hud button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#hud button:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
 #hud #run-stock {
   display: flex;
   justify-content: space-between;
@@ -290,9 +265,11 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   line-height: 1.4;
   color: var(--muted);
 }
-#hud #credits, #hud #encounter-count { box-shadow: var(--fd-inset); background-color: #121b1a; padding-inline: 5px; }
-#hud #credits { margin-left: -3px; color: #ffd08a; font: 700 13px/1.4 var(--fd-mono); }
+#hud #credits { margin-left: -3px; color: var(--signal-light); font: 600 13px/1.4 var(--font-body); }
 #hud #encounter-count { font-weight: 600; color: var(--fd-paper); }
+/* Reduce secondary ink in combat without fading the values themselves. */
+#hud[data-fighting=true] :is(#room-name, #credits, #encounter-count) { color: var(--muted); }
+#hud[data-fighting=true] :is(#depth-label, .vital-caption > span:first-child, .division-resonance) { color: var(--subtle); }
 #hud #encounter-count:empty { display: none; }
 #hud .encounter-progress { display: none; }
 #hud #status-hud #story-hud {
@@ -319,9 +296,8 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   gap: 5px;
   min-height: 28px;
   padding: 4px 8px;
-  background: var(--fd-grain) 0 0 / 140px, var(--fd-key);
-  background-blend-mode: soft-light, normal;
-  border: 1px solid #101515;
+  background: var(--surface-raised);
+  border: 1px solid var(--hud-edge);
   border-radius: 4px;
   box-shadow: var(--hud-switch);
   color: var(--fd-paper);
@@ -366,6 +342,12 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 
 /* ---------- Build strip ---------- */
 #hud #build-strip { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; font-size: var(--text-2xs); line-height: 1.4; color: var(--muted); }
+#hud #build-strip .division-boon-chip {
+  border-color: transparent;
+  background: var(--hud-well);
+  box-shadow: inset 0 -2px var(--division);
+}
+#hud #build-strip .division-boon-chip .icon { width: 18px; height: 18px; }
 #hud #build-strip:empty { display: none; }
 #hud #status-hud[data-build-reveal=true] #build-strip { display: flex; }
 #hud .boon-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--muted); white-space: normal; }
@@ -421,22 +403,6 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   padding: var(--dock-pad-y) var(--dock-pad-x);
 }
 
-/* Two slotted fasteners sit in the dock's outside margins. */
-#hud #action-bar:not([data-obscures-threat=true]):not(:has([data-dock-yield]))::before,
-#hud #action-bar:not([data-obscures-threat=true]):not(:has([data-dock-yield]))::after {
-  content: '';
-  position: absolute;
-  top: calc(50% - 3px);
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: linear-gradient(45deg, transparent 37%, #11181a 40% 56%, #f9f3d366 60%, transparent 65%),
-    linear-gradient(145deg, #9b9d91, #404b4a 80%);
-  box-shadow: 0 0 0 1px #0f1414, 0 2px 1px #070d0e;
-}
-#hud #action-bar::before { left: 3px; }
-#hud #action-bar::after { right: 3px; transform: rotate(92deg); }
-
 /* Weapon bank: name row, ammunition row, five-slot picker. */
 #hud .weapon-bank {
   position: relative;
@@ -447,26 +413,24 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   gap: 5px;
 }
 #hud .weapon-hud { position: relative; display: flex; flex-direction: column; width: 100%; padding-inline: 5px; background: none; }
-#hud .weapon-hud::before { inset: -3px -1px -1px; }
 #hud .weapon-info { display: flex; align-items: center; gap: 6px; height: 16px; min-width: 0; }
 #hud .reload-key kbd { height: 16px; min-width: 16px; }
-#hud #current-weapon-icon { display: flex; color: var(--fd-mint); }
+#hud #current-weapon-icon { display: flex; color: var(--paper); }
 #hud #current-weapon-icon > .icon { width: 17px; height: 17px; }
-#hud #weapon-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fd-mint); letter-spacing: .08em; }
+#hud #weapon-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--paper); letter-spacing: .08em; }
 #hud .reload-key { display: flex; margin-left: auto; }
 #hud .ammo-line { position: relative; display: flex; align-items: baseline; gap: 6px; height: 28px; min-width: 0; }
 #hud #magazine {
   margin-left: -3px;
-  font: 700 26px/1 var(--fd-mono);
-  letter-spacing: -.05em;
+  font: 700 32px/28px var(--font-display);
   font-variant-numeric: tabular-nums;
 }
-#hud #reserve { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #b7daca; font: 700 13px/1 var(--fd-mono); }
+#hud #reserve { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 600 14px/1 var(--font-body); }
 #hud #reload-label {
   margin-left: auto;
   flex-shrink: 0;
   color: var(--warning);
-  font: 700 var(--text-2xs)/1.4 var(--fd-mono);
+  font: 700 12px/1.28 var(--font-display);
   letter-spacing: .015em;
   white-space: nowrap;
 }
@@ -488,26 +452,25 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   height: 20px;
   min-height: 20px;
   padding: 0 3px 0 1px;
-  background: var(--fd-grain) 0 0 / 140px, var(--fd-key);
-  background-blend-mode: soft-light, normal;
-  border: 1px solid #060b0c;
+  background: var(--surface-raised);
+  border: 1px solid var(--hud-edge);
   border-radius: 4px;
   color: var(--fd-paper);
   box-shadow: var(--hud-switch);
   transition: border-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
 }
-#hud #weapon-picker small { padding-inline: 2px; font: 700 var(--text-2xs)/1.1 var(--fd-mono); background-color: #39464b; color: var(--fd-paper); }
+#hud #weapon-picker small { padding-inline: 2px; font: 700 13px/1.1 var(--font-display); background-color: var(--surface-raised); color: var(--fd-paper); }
 #hud #weapon-picker .icon { width: min(22px, calc(var(--slot-w) - 16px)); height: 20px; }
 #hud #weapon-picker button > span {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
 #hud #weapon-picker button:hover { border-color: var(--fd-paper); filter: none; }
 #hud #weapon-picker button.selected {
-  color: #361c09;
-  background: var(--fd-grain) 0 0 / 140px, var(--fd-amber);
-  box-shadow: var(--fd-press);
+  color: var(--coal);
+  background: var(--signal);
+  border-color: var(--signal-light);
 }
-#hud #weapon-picker button.selected small { color: inherit; background-color: #ffb549; }
+#hud #weapon-picker button.selected small { color: inherit; background-color: var(--signal); }
 #hud #weapon-picker button:active { transform: translateY(2px); box-shadow: var(--fd-inset); }
 
 /* Ability bar: equal-height cells — a 44px face above an 18px key row. */
@@ -524,8 +487,7 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 #hud .ability-title {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
-#hud .ability-value { font: 700 var(--text-xs)/1.2 var(--fd-mono); white-space: nowrap; }
-#hud [data-ability] .ability-value { background-color: #141c1b; }
+#hud .ability-value { font: 700 15px/1.1 var(--font-display); white-space: nowrap; }
 
 /* Dash: glyph | pips over value; SHIFT on the key row. */
 #hud .dash-slot {
@@ -549,7 +511,7 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   height: 5px;
   border-radius: 1px;
   background: var(--ability-color);
-  box-shadow: 0 0 0 2px #0f1414, 0 3px #495357;
+  box-shadow: 0 0 0 1px var(--hud-well);
 }
 #hud .dash-pips i[data-empty=true] {
   background: linear-gradient(90deg, color-mix(in srgb, var(--ability-color) 70%, transparent) var(--pip-charge, 0%), rgba(159, 232, 255, 0.14) var(--pip-charge, 0%));
@@ -585,8 +547,8 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   width: var(--cell-face);
   height: var(--cell-face);
   border-radius: 50%;
-  background: radial-gradient(ellipse at 42% 0, #e6fff324, transparent 70%), #131919;
-  box-shadow: 0 0 0 2px #0d1111, 0 2px 1px 2px #516060, inset 0 1px 1px #b3bfae5c, inset 0 -3px 4px #000b;
+  background: var(--hud-well);
+  box-shadow: inset 0 0 0 1px var(--hud-edge);
 }
 #hud .cooldown-dial > svg {
   position: absolute;
@@ -640,7 +602,7 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   color: var(--muted);
 }
 #hud .overdrive-slot > .overdrive-top { display: contents; }
-#hud .overdrive-top > kbd { grid-area: 4 / 1; justify-self: start; align-self: center; }
+#hud .overdrive-top > kbd { grid-area: 4 / 1; place-self: center; }
 #hud .overdrive-top > span { grid-area: 1 / 2; align-self: end; letter-spacing: 0.08em; }
 #hud .overdrive-top > .ability-value { grid-area: 2 / 2; align-self: start; justify-self: start; margin-left: -3px; font-size: var(--text-sm); }
 #hud .overdrive-body { position: relative; grid-area: 1 / 1 / 3 / 2; display: grid; place-items: center; }
@@ -662,18 +624,18 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   grid-area: 4 / 2;
   align-self: center;
   height: 7px;
-  background: #101514;
-  box-shadow: var(--fd-inset);
+  background: #b7d8f12b;
   mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 1px), transparent calc(10% - 1px) 10%);
   overflow: hidden;
 }
-#hud .overdrive-meter i { display: block; width: 0; height: 100%; background: var(--accent); border-radius: inherit; }
+#hud .overdrive-meter i { display: block; width: 0; height: 100%; background: var(--ability-color); border-radius: inherit; }
 
 /* Ability states: a ready rig emits its element; cooling glyphs recede. */
 #hud [data-ability][data-state=ready] .ability-icon { color: var(--ability-color); opacity: 1; filter: none; }
 #hud [data-ability][data-state=ready] .dial-progress { stroke: var(--ability-color); }
 #hud .ability-slot[data-state=ready] .cooldown-dial {
-  background-color: color-mix(in srgb, var(--ability-color) 11%, #101514);
+  background: color-mix(in srgb, var(--ability-color) 12%, var(--hud-well));
+  box-shadow: none;
 }
 #hud .dash-slot[data-state=ready] .ability-value { color: var(--ability-color); }
 #hud [data-ability][data-state=cooling] .ability-icon { color: var(--muted); opacity: 0.55; filter: saturate(0); }
@@ -686,16 +648,26 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 #hud [data-ability][data-state=denied] .ability-value { color: var(--danger); }
 #hud [data-ability][data-state=denied] .dial-progress { stroke: var(--danger); }
 #hud [data-ability][data-flash=true] { animation: hud-ability-ready 220ms ease-out; }
+/* Reserve the filled action colour for a usable charge. The Division glyph
+   and duration ring keep their own ink when the charge is spent. */
 #hud .overdrive-slot[data-state=ready] {
-  color: var(--text);
-  border-left-color: transparent;
-  border-radius: var(--radius);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ability-color) 50%, transparent), inset 0 0 14px color-mix(in srgb, var(--ability-color) 10%, transparent);
+  border-left-color: var(--signal);
+  background: linear-gradient(90deg, #ffad4526, transparent);
 }
-#hud .overdrive-slot[data-state=ready] .overdrive-top > span { color: var(--ability-color); }
-#hud .overdrive-slot[data-state=ready] .overdrive-top > .ability-value { color: var(--ability-color); }
-#hud .overdrive-slot[data-state=ready] .overdrive-top > kbd { border-color: var(--ability-color); box-shadow: 0 0 6px var(--ability-color); }
-#hud .overdrive-slot[data-state=ready] .overdrive-meter i { background: var(--ability-color); }
+#hud .overdrive-slot[data-state=ready] .overdrive-top > span { color: var(--paper); }
+#hud .overdrive-slot[data-state=ready] .overdrive-top > :is(kbd, .ability-value) {
+  background: var(--signal);
+  color: var(--coal);
+  border-color: var(--signal-light);
+}
+#hud .overdrive-slot[data-state=ready] .overdrive-top > .ability-value {
+  margin-left: 0;
+  justify-self: stretch;
+  text-align: center;
+  font: 700 16px/1.12 var(--font-display);
+  letter-spacing: .06em;
+}
+#hud .overdrive-slot[data-state=ready] .overdrive-meter i { background: var(--signal); }
 #hud .overdrive-slot[data-state=active] { border-left-color: color-mix(in srgb, var(--ability-color) 60%, transparent); }
 #hud [data-ability]:focus-visible { outline: 2px solid var(--paper); outline-offset: 4px; border-radius: var(--radius-sm); }
 @keyframes hud-ability-denied { 0%, 100% { filter: none; } 40% { filter: brightness(1.6) saturate(1.4); } }
@@ -785,8 +757,6 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   border-color: rgba(159, 255, 221, 0.08);
   box-shadow: none;
 }
-#hud [data-obscures-threat=true] :is(.vital-screen, .room-label, #infinite-clock, .weapon-hud)::before,
-#hud .weapon-bank[data-dock-yield] .weapon-hud::before { display: none; }
 #hud [data-obscures-threat=true] :is(
   .vital-caption, .vital-line > .icon, .meter, .armor-line > .icon, .armor-line > span,
   #desktop-stock .icon, #depth-label, #room-condition, #room-hazard, #pause,
@@ -801,10 +771,10 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 #hud [data-obscures-threat=true] #ability-bar,
 #hud [data-obscures-threat=true] .overdrive-slot { border-left-color: transparent; }
 #hud [data-obscures-threat=true] #weapon-picker button { background: transparent; border-color: transparent; box-shadow: none; }
-#hud [data-obscures-threat=true] #weapon-picker button.selected { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+#hud [data-obscures-threat=true] #weapon-picker button.selected { border-color: color-mix(in srgb, var(--signal) 45%, transparent); }
 #hud [data-obscures-threat=true] .ability-slot[data-state] .cooldown-dial,
 #hud [data-obscures-threat=true] .overdrive-slot[data-state=empty] .overdrive-body { background: transparent; box-shadow: none; }
-#hud [data-obscures-threat=true] .overdrive-slot { box-shadow: none; }
+#hud [data-obscures-threat=true] .overdrive-slot { background: none; }
 #hud [data-obscures-threat=true] .ability-icon { background-color: var(--hud-well); border-radius: var(--radius-sm); }
 #hud [data-obscures-threat=true] [data-ability][data-state=ready] .ability-icon {
   background-color: var(--hud-well);
@@ -952,12 +922,12 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
     --slot-w: 32px;
   }
   #hud .vitals { width: 240px; }
-  #hud #health { font-size: 28px; }
+  #hud #health { font-size: 34px; line-height: 29px; }
   #hud .armor-line { margin-top: 6px; }
   #hud #desktop-stock { margin-top: 8px; padding-top: 7px; }
   #hud #status-hud { width: 250px; padding: 9px 10px 9px 12px; }
   #hud #room-name { font-size: 20px; }
-  #hud #magazine { font-size: 25px; }
+  #hud #magazine { font-size: 30px; line-height: 26px; }
   #hud .ammo-line { height: 26px; }
   #hud #weapon-picker button { gap: 1px; padding-inline: 2px; }
   #hud #weapon-picker small { padding-inline: 1px; }
@@ -995,7 +965,7 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 }
 @media (max-height: 650px) {
   #hud { --cell-face: 36px; --cell-caption: 17px; }
-  #hud #health { font-size: 26px; }
+  #hud #health { font-size: 30px; line-height: 27px; }
   #hud .vital-caption { margin-bottom: 4px; }
   #hud #boss-hud { top: 145px; left: 12px; transform: none; width: 200px; padding: 8px 10px; }
   #hud #status-hud #story-hud { margin-top: 6px; padding-top: 6px; }
@@ -1017,12 +987,12 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   #hud .vital-caption { letter-spacing: 0; font-size: 10px; }
   #hud #desktop-stock { flex-wrap: wrap; gap: 4px 10px; }
   #hud #desktop-stock > span + span { padding-left: 0; border-left: 0; }
-  #hud #health { font-size: 24px; }
+  #hud #health { font-size: 26px; line-height: 25px; }
   #hud #status-hud { width: 236px; padding: 7px 10px; }
   #hud #room-name { font-size: 16px; }
   #hud .weapon-info { height: 15px; }
   #hud .ammo-line { height: 22px; }
-  #hud #magazine { font-size: 24px; }
+  #hud #magazine { font-size: 24px; line-height: 22px; }
   #hud #weapon-picker button { height: 18px; min-height: 18px; }
   #hud #boss-hud { width: 190px; }
 }
@@ -1065,7 +1035,6 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 #hud .overdrive-slot[data-state=empty] .overdrive-body { grid-column: 1 / -1; }
 #hud [data-ability] .ability-icon { color: var(--ability-color); }
 #hud .ability-slot[data-state=cooling] .dial-progress { stroke: var(--ability-color); }
-#hud .overdrive-meter i { background: var(--ability-color); }
 .division-boon-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px; color: var(--division); border: 1px solid currentColor; border-radius: 3px; }
 .division-boon-chip .icon { width: 14px; height: 14px; }
 .division-boon-chip i { color: var(--rarity); font-style: normal; }
@@ -1078,8 +1047,7 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   position: relative; flex: 0 1 19px; min-width: 0; text-align: center;
   font: 700 10px/17px var(--fd-mono); color: var(--division-a);
   border-radius: 3px;
-  box-shadow: var(--fd-inset);
-  background: color-mix(in srgb, var(--division-b) calc(9% + var(--pulse, 0) * 55%), #111916);
+  background: color-mix(in srgb, var(--division-b) calc(7% + var(--pulse, 0) * 42%), var(--hud-well));
   border-bottom: 1px solid var(--division-b); pointer-events: auto;
 }
 #hud :is(#capstone-strip > span:is(:hover, :focus-visible), #work-strip > .work-chip:hover)::after {
@@ -1087,7 +1055,7 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   top: 100%; right: 0; padding: 3px 6px; white-space: nowrap; color: var(--fd-paper); background: #101716;
 }
 #hud #work-strip { min-width: 0; }
-#hud #work-strip > .work-chip { flex: 0 0 19px; }
+#hud #work-strip > .work-chip { flex: 0 0 23px; min-height: 22px; }
 #hud #work-strip > .work-readout {
   display: flex; align-items: center; gap: 2px; flex: 1 1 0; min-width: 0; margin-left: 4px; overflow: hidden;
   white-space: nowrap; color: var(--text); font: 700 14px/18px var(--fd-label);
@@ -1119,7 +1087,6 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 /* An invisible charge value would still reserve a second column beside the empty slot. */
 #hud [data-state=empty] :is(.ability-value,.ability-icon) { display: none; }
 #hud .overdrive-slot[data-state=empty] { width: var(--cell-face); padding: 0; grid-template-columns: 1fr; border-left: none; }
-#hud .overdrive-slot[data-state=empty] kbd { justify-self: center; }
 #hud .overdrive-slot[data-state=empty] .overdrive-body::before,
 #hud .ability-slot[data-state=empty] .cooldown-dial::before {
   content: ''; width: 18px; height: 18px; background: #a9bac4a6;
@@ -1133,22 +1100,31 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   #hud #weapon-picker button { height: 26px; }
   #hud #weapon-picker .icon { width: calc(var(--slot-w) - 19px); height: 22px; }
   #hud #weapon-picker small, #hud #weapon-name, #hud #action-bar kbd { font-size: 12px; }
-  #hud .cooldown-dial > .ability-value { font-size: 15px; }
+  #hud .cooldown-dial > .ability-value { font-size: 18px; }
   #hud .ability-slot { min-width: 75px; }
   #hud .ability-slot:not([data-mastery=true]) .ability-short { display: inline; font: 700 14px/1 var(--fd-label); text-transform: uppercase; letter-spacing: .03em; }
-  #hud .dash-slot > kbd::after { content: 'Dash'; position: absolute; left: 56px; color: var(--text); font: 700 14px/1 var(--fd-label); text-transform: uppercase; letter-spacing: .03em; }
   #hud .dash-slot .dash-pips i { width: 16px; height: 7px; }
 }
 
 /* Keep projected elements in screen pixels. Only the dock reflows. */
 @media (min-width: 960px) {
-  #hud .ability-charges, #hud .overdrive-top > span, #hud .dash-slot .ability-value { font-size: 12px; }
+  #hud .dash-slot > kbd { position: relative; }
+  #hud .dash-slot > kbd::after {
+    content: 'Dash';
+    position: absolute;
+    left: calc(100% + 6px);
+    color: var(--text);
+    font: 700 14px/1 var(--font-display);
+    text-transform: uppercase;
+    letter-spacing: .03em;
+  }
+  #hud .ability-charges, #hud .overdrive-top > span { font-size: 12px; }
   #hud[data-hud-text=large] { --ability-message-size: 15px; }
   #hud[data-hud-text=large] .ability-slot { min-width: 86px; }
   #hud[data-hud-text=large] .dash-slot { width: 116px; }
   #hud[data-hud-text=large] .overdrive-slot { width: 156px; }
   #hud[data-hud-text=large] .ability-slot:not([data-mastery=true]) .ability-short { display: inline; font: 700 15px/1 var(--fd-label); text-transform: uppercase; letter-spacing: .03em; }
-  #hud[data-hud-text=large] .dash-slot > kbd::after { left: 65px; font-size: 15px; }
+  #hud[data-hud-text=large] .dash-slot > kbd::after { font-size: 15px; }
   #hud[data-hud-text=large] .cooldown-dial > .ability-value { max-width: 86px; }
 }
 #hud[data-hud-text=large] #action-bar :is(kbd,.ability-charges,.overdrive-top > span,#weapon-name,#weapon-picker small) { font-size: 14px; }
