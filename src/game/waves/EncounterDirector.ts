@@ -543,6 +543,11 @@ export class EncounterDirector {
         .filter(request=>request.reinforcement&&request.role==='flanker')));
     });
   }
+  get guardianBeat(){
+    const beat=this.plan.beats?.[this.beatIndex];
+    if(beat)for(let i=beat.start;i<beat.end;i++)if(this.plan.schedule[i].guardian)return true;
+    return false;
+  }
   private readonly delayedLocks=new Set<number>();
   private get act(){return swarmAct(this.plan.wave-1);}
   meleeLockDelays=0;
@@ -561,6 +566,11 @@ export class EncounterDirector {
       if(other.champion){
         charging ||= other.pendingAttack==='charge'||other.chargeMs>0;
         continue;
+      }
+      const power=other.elitePower;
+      if(power&&(power.phase==='warning'||power.phase==='active')){
+        if(power.id==='lance')ranged++;
+        if(power.id==='ring'||power.id==='link')melee++;
       }
       if(other.pendingAttack==='spit')ranged++;
       if(other.meleePhase!=='approach'||other.pendingAttack==='charge'||other.chargeMs>0)

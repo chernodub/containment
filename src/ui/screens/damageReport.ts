@@ -2,6 +2,7 @@ import {incomingDamageLabel} from './incomingDamageLabel';
 export {incomingDamageLabel} from './incomingDamageLabel';
 import {formatDamage} from '../../game/formatDamage';
 import {exchangeEnemy, exchangeMarine} from './exchangeGlyphs';
+import {pulseContains} from '../../game/enemies/elitePowers';
 import {ENEMY_ATTACK_SHAPES} from '../../game/enemies/attackShapes';
 import {WEAPONS} from '../../game/combat/catalog';
 import {AREA_ATTACK_RADIUS} from '../../game/enemies/QueenBossSystem';
@@ -122,7 +123,7 @@ function lastExchangeDiagram(game: DepthGame, receipt: IncomingDamageReceipt): s
   const {marine, earlier, fatal, attacks, blockers} = exchange;
   const shapes = fatal ? [...attacks, fatal] : attacks;
   const xy = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`;
-  const contains = (attack: AttackFootprint, x: number, y: number) => attack.shape.kind === 'circle'
+  const contains = (attack: AttackFootprint, x: number, y: number) => attack.power ? pulseContains(attack.power,{x,y}) : attack.shape.kind === 'circle'
     ? Math.hypot(x-attack.x,y-attack.y) <= attack.shape.range+marine.radius
     : meleeStrikeContains(attack.shape, attack.x, attack.y, attack.angle, x, y, marine.radius);
   // Search outward from the impact. Keep steps traversable from the earlier pose
@@ -165,8 +166,12 @@ function lastExchangeDiagram(game: DepthGame, receipt: IncomingDamageReceipt): s
   const mapAttack = (attack: AttackFootprint) => {
     const {shape, x, y, angle} = attack;
     const point = (direction: number) => xy(x + Math.cos(direction) * shape.range, y + Math.sin(direction) * shape.range);
+    if(attack.power?.id==='ring'){
+      const inner=attack.power.innerRadius!,outer=shape.range;
+      return `<g class="exchange-attack" data-fatal="${attack===fatal}"><circle cx="${x}" cy="${y}" r="${(inner+outer)/2}" style="fill:none" stroke-width="${outer-inner}"/></g>`;
+    }
     const body = shape.kind === 'circle' ? `<circle cx="${x}" cy="${y}" r="${shape.range}"/>`
-      : shape.kind === 'line' ? `<path d="M${xy(x,y)} L${point(angle)}" stroke-width="${shape.width}" stroke-linecap="round"/>`
+      : shape.kind === 'line' ? `<path d="M${xy(x,y)} L${point(angle)}" stroke-width="${shape.width}" stroke-linecap="${attack.power?'butt':'round'}"/>`
       : `<path d="M${xy(x,y)} L${point(angle-shape.halfAngle)} A${shape.range} ${shape.range} 0 0 1 ${point(angle+shape.halfAngle)} Z"/>`;
     // A crisp perimeter keeps the footprint legible over the translucent wash.
     const edge = shape.kind === 'circle' ? `<circle class="exchange-attack-edge" style="fill:none;opacity:0.9" stroke-width="1.4" vector-effect="non-scaling-stroke" cx="${x}" cy="${y}" r="${shape.range}"/>`
@@ -223,7 +228,8 @@ function lastExchangeDiagram(game: DepthGame, receipt: IncomingDamageReceipt): s
     }).join('');
   };
   const advice = !fatal ? 'Move to clear ground on the danger cue.' : step ? 'Take the marked step before impact.' : 'Reposition before the lanes close.';
-  const family = receipt.source === 'self-blast' ? 'Your blast' : fatal ? ENEMIES[fatal.family].label : 'Unrecorded attack';
+  const family = fatal?.power?.id==='ring'?'Stalker Shock Ring':fatal?.power?.id==='lance'?'Spitter Lance'
+    : receipt.source === 'self-blast' ? 'Your blast' : fatal ? ENEMIES[fatal.family].label : 'Unrecorded attack';
   const reachLabel = fatal ? `${recorded&&receipt.source==='enemy-projectile'?'Shot travelled':'Reach'} ${(fatal.shape.range/32).toFixed(1)} m` : '';
   return `<figure class="last-exchange" aria-label="Last exchange">
     <div class="exchange-key"><b>${family} · ${recorded?'fatal attack':'attack guide'}</b></div>

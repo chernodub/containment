@@ -152,6 +152,37 @@ function integrationKitingSetup(tier){
 }
 
 export const SCENARIOS=[
+ ...['lance','ring','charge','link'].map(power=>({
+  id:'elite-'+power,room:'freight-hold',state:'playing',diagnosticOnly:true,burst:true,setupArgument:power,
+  setup:async power=>{
+   const d=window.__containmentDebug;
+   await d.gotoRoom('freight-hold',{rig:'arc',runStructure:true});
+   const g=d.game,{x=0,y=0,width,height}=g.geometry.bounds;
+   // Find a clear aisle and let the actual attack picker acquire its own lock.
+   const lanes=[];
+   for(let cy=y+96;cy<y+height-96;cy+=32)for(let cx=x+120;cx<x+width-180;cx+=32){
+    const from={x:cx,y:cy};
+    if(![-64,0,64].every(dy=>d.canStand(cx,cy+dy,24)))continue;
+    if(![60,120,180,240].every(dx=>d.canStand(cx+dx,cy,32)&&d.clearShot(cx+dx,cy,from)))continue;
+    if(!d.canStand(cx+115,cy-80,32))continue;
+    lanes.push({...from,score:Math.hypot(cx+100-x-width/2,cy-y-height/2)});
+   }
+   const lane=lanes.sort((a,b)=>a.score-b.score)[0];
+   Object.assign(g.player,{x:lane.x,y:lane.y,angle:0,vx:0,vy:0});
+   d.setInput({x:0,y:0,fire:false,angle:0,autoAim:false});
+   g.enemies.reset();
+   const [family,role,range]=({lance:['spitter','ranged',235],ring:['stalker','flanker',208],
+    charge:['brute','anchor',210],link:['carrier','brood',214]})[power];
+   const caster=g.enemies.spawn(family,lane.x+range,lane.y,true,{role,empowered:true}).enemy;
+   if(power==='link')g.enemies.spawn('brute',lane.x+115,lane.y-80,false,{role:'anchor'});
+   for(let ms=0;ms<2200;ms+=50){
+    d.step(50);
+    const p=g.enemies.getSnapshot(caster.id)?.elitePower;
+    if(power==='link'?p?.phase==='active':p?.phase==='warning'&&p.remainingMs<=550)break;
+   }
+   d.refresh();
+  },
+ })),
  ...CAPSTONE_SCENARIOS,
  {id:'shop-final-fitting',diagnosticOnly:true,state:'reward',phase:'reward',
   required:['[data-purchase="final-fitting"][data-augment="fault-line"]:enabled'],
