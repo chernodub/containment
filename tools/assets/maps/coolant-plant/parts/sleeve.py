@@ -2,7 +2,7 @@
 from math import cos, sin, pi
 
 import numpy as np
-from kit import shapes
+from kit import shapes, surface
 
 
 def build(kit):
@@ -10,7 +10,7 @@ def build(kit):
         return np.array((x / 32, -y / 32, z))
 
     def add(shape, finish, **placement):
-        kit.add(shape, finish, group='sleeve', **placement)
+        return kit.add(shape, finish, group='sleeve', **placement)
 
     def turned(origin, axis, profile, finish):
         add(shapes.lathe(profile, sides=24), finish,
@@ -31,11 +31,23 @@ def build(kit):
                                                (.316, .04, .135), (.248, .10, .20))]
             add(shapes._tube(stitch, [.023] * 4, 8), 'suture')
 
-    def cinch(y, z):
-        for offset in (-.28, 0, .28):
-            origin = point(887, y, z) + (0, -offset, 0)
-            turned(origin, south, [(0, -.076), (.245, -.076), (.306, -.046),
-                                   (.32, 0), (.306, .046), (.245, .076), (0, .076)], 'ochre')
+    def braid(points, radii, finish='resin'):
+        add(shapes._tube([point(*p) for p in points], radii, 8), finish)
+
+    def wrap():
+        # The living inlet hugs the upstream side of the tagged valve. Two
+        # tendons split at the union and twist round the still-hot copper tee.
+        for shift in (-4, 3):
+            loop = [(point(937+shift+2.8*a,458,1.09)
+                     + (0,.258*cos(a),.265*sin(a))) for a in np.linspace(-.8, 4.8, 15)]
+            # Both free ends bite below the pipe skin.
+            for end in (loop[0],loop[-1]):
+                end[1:] = point(0,458,1.09)[1:]*.48 + end[1:]*.52
+            add(shapes._tube(loop, [.043+.045*sin(i*pi/14) for i in range(15)], 8), 'skin')
+        braid([(927,460,1.21),(934,463,1.30),(942,464,1.26),(946,465,1.19),
+               (951,464,1.11),(954,460,1.05),(952,456,.99)], [.04,.082,.107,.095,.073,.06,.03])
+        braid([(928,456,1.19),(935,456,1.37),(939,455,1.38),(945,455,1.28),
+               (949,457,1.20)], [.06,.08,.063,.051,.035], 'suture')
 
     def jacket(path):
         # Each station carries the outward direction of the continuous raised seam.
@@ -44,19 +56,30 @@ def build(kit):
             spine.append(p)
             ridge.append(p + np.array(normal) * (radius - .026))
             radii.append(radius)
-        add(shapes._tube(spine, radii, 20), 'graft')
-        add(shapes._tube(ridge, [.074] * len(path), 12), 'suture')
-
-    def seam(point_on_axis, tangent, count):
-        # Paired edges of living tissue hooked over the pale seam.
-        across = np.cross(tangent, (0, 0, 1))
-        for i in range(count):
-            center = point_on_axis + np.array(tangent)*(.146*i)
-            lip = [center + across*dx + np.array(tangent)*lean + (0, 0, z)
-                   for dx, lean, z in [(-.185, -.04, .096), (-.148, -.046, .194),
-                                       (-.061, -.023, .26), (0, 0, .292),
-                                       (.077, .035, .262), (.171, .038, .166), (.18, .04, .094)]]
-            add(shapes._tube(lip, [.021,.038,.032,.025,.032,.037,.021], 8), 'skin')
+        body = add(shapes._tube(spine, radii, 16), 'graft')
+        surface.tint(body, 0x9B5867, lambda v: surface.noise(v, 3.5, 6), .78)
+        add(shapes._tube(ridge, [.059] * len(path), 8), 'suture')
+        # Oblique ribs grow over the outside of each bend. The paired tips
+        # sink back into the muscle on either side of the raised median seam.
+        stations = np.r_[0, np.cumsum(np.linalg.norm(np.diff(spine, axis=0), axis=1))]
+        for i, t in enumerate(np.arange(.20, stations[-1]-.12, .198)):
+            j = np.searchsorted(stations, t)
+            if spine[j][2] < -1.32:
+                continue
+            along = (t-stations[j-1]) / (stations[j]-stations[j-1])
+            mid = spine[j-1]*(1-along)+spine[j]*along
+            axis = spine[j]-spine[j-1]
+            axis /= np.linalg.norm(axis)
+            side = np.cross(axis, ridge[j]-spine[j])
+            side /= np.linalg.norm(side)
+            out = np.cross(side, axis)
+            r = radii[j-1]*(1-along)+radii[j]*along
+            for sign in (-1, 1):
+                rib = [mid+(r+dr)*(out*cos(a)+side*sign*sin(a)) + axis*(lean+.023*sin(3*i+a))
+                       for a,dr,lean in [(2.4,-.067,-.09),(1.83,-.008,-.064),
+                                         (1.22,.002,-.033),(.71,.015,0),(.29,.012,.054),(.15,-.052,.08)]]
+                add(shapes._tube(rib,[.028,.051,.064,.071,.047,.03],6),
+                    'resin' if i%5 == 1 else 'skin')
 
     up = (0, 0, 1)
     cuff(point(934, 458, 1.09), west, length=6 / 32)
@@ -76,10 +99,10 @@ def build(kit):
                      (0, -cos(a), sin(a)), .23))
     feed.append((point(887, 538, -.82), up, .217))
     jacket(feed)
-    cinch(489, 1.09)
-    seam(point(925, 458, 1.09), west, 4)
-    seam(point(887, 503, 1.09), south, 2)
+    wrap()
 
+    # The upper run vanishes into a gland fixed to the north side of the walk.
+    turned(point(887,538,-.82), (0,1,0), [(0,0),(.39,0),(.39,.16),(.32,.23),(0,.23)], 'iron')
     wall = point(887, 740, -.76)
     turned(wall, south, [(0, 0), (.385, 0), (.385, .145), (.32, .19), (0, .19)], 'iron')
     cuff(wall + (0, -.155, 0), south)
@@ -90,11 +113,26 @@ def build(kit):
                      (0, -sin(a), cos(a)), .23))
     tail.append((point(887, 796, -1.48), south, .21))
     jacket(tail)
-    cinch(766, -.76)
-    seam(point(887, 779, -.76), south, 2)
 
     socket = point(887, 796, -1.30)
     turned(socket, down, [(0, 0), (.28, 0), (.32, .08), (.32, .30),
                            (.29, .39), (.29, 1.20), (0, 1.20)], 'dark')
     turned(socket, down, [(0, .12), (.405, .12), (.405, .235),
                            (.365, .27), (0, .27)], 'brass')
+
+    # Lugs on the submerged draw-off take the pull of the stretched sheath.
+    # A seized steel flange lies below the living grip, not over the fibres.
+    turned(socket, down, [(.27,.20),(.49,.20),(.53,.24),(.53,.33),(.27,.33)], 'iron')
+    for i in range(8):
+        a = i*pi/4
+        radial = np.array((cos(a),sin(a),0))
+        lug = socket + radial*.44
+        add(shapes.lathe([(0,-.246),(.066,-.246),(.066,-.132),(0,-.132)], sides=6,r=0),
+            'brass', at=lug)
+        if i in (1,2,3):
+            continue
+        strand = [point(887,y,z) + radial*radius for y,z,radius in
+                  [(786,-.88,.117),(791,-.91,.197),(796,-1.13,.245),
+                   (796,-1.36,.327),(796,-1.44,.418),(796,-1.51,.463)]]
+        add(shapes._tube(strand, [.065,.062,.047,.057,.068,.035], 8),
+            'resin' if i%2 else 'suture')

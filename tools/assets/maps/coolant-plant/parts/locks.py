@@ -8,7 +8,7 @@ def build(kit):
         return x / 32, -y / 32, z
 
     def slab(finish, x0, x1, y0, y1, base, top, radius=0, group='static'):
-        shape = plate(rect((x1-x0)/32, (y1-y0)/32, radius or None), top-base)
+        shape = plate(rect((x1-x0)/32, (y1-y0)/32, radius), top-base)
         kit.add(shape, finish, at=point((x0+x1)/2, (y0+y1)/2, base),
                 wear=.46, group=group)
 
@@ -31,16 +31,30 @@ def build(kit):
         slab('hull', -136, 10, north+.6, south-.6, -.56, .42)
         for x, z, r in [(-111, .49, .31), (-86, .48, .19)]:
             line('dark', [(x, north, z), (x, south, z)], r)
+        for y in (north+2, south-2):
+            slab('hull', -125, -76, y-2, y+2, .28, .88)
         slab('rubber', -68, -24, north+3, south-3, .33, .71, .12)
         slab('slate', -65, -27, north+6, south-6, .65, .81, .10)
 
-        # A continuous hollow pocket. The leaf envelope is x=12..22.5.
+        # A continuous hollow pocket. The leaf envelope is x=12..22.82.
         slab('dark', 4, 11, north, south, -.47, 2.05)
         slab('hull', 23, 24, north, south, -.52, 2.09)
         slab('slate', 5, 23.8, north+.5, south-.5, 2.01, 2.11, .055)
         slab('deep', 7, 22, north+5, south-10, 2.08, 2.25, .09)
         for y in (north+8, south-14):
             slab('iron', 6, 23, y-1.6, y+1.6, 2.19, 2.30, .035)
+
+        # Service side of the jamb. The guide and its shoes stay west of x=12.
+        slab('deep', -19, 8, north+8, south-14, .36, 1.65, .09)
+        slab('pad', -16, 5, north+11, south-17, 1.58, 1.73)
+        for x in (-12, 0):
+            slab('steel', x-1.6, x+1.6, north+12, south-18, 1.68, 1.8)
+        for y in (north+14, south-21):
+            slab('sea', -18, 9, y-3, y+3, 1.51, 1.86)
+            slab('brass', -15, -8, y-2, y+2, 1.82, 1.91)
+        slab('iron', 2, 7, north+4, south-4, .11, 1.92)
+        slab('dark', 7, 22, north+19, north+29, 2.18, 2.32)
+        slab('jacket', 9, 20, north+21, north+27, 2.28, 2.37)
 
     for sign, group in [(-1, 'door-left'), (1, 'door-right')]:
         def leaf(finish, x0, x1, start, stop, base, top, corner=.035):
@@ -60,6 +74,19 @@ def build(kit):
         leaf('pad', 15, 21, 24, 40, 1.84, 1.93, .065)
         leaf('steel', 16, 20, 26, 38, 1.89, 1.97)
 
+        # Recessed drive teeth in the wet-side return, clear of the moving seam.
+        leaf('pad', 19, 22.25, 16, 45, .55, 1.28)
+        for offset in (19, 27, 35, 43):
+            leaf('iron', 21, 22.82, offset-2, offset+2, .61, 1.18, .018)
+        leaf('brass', 20, 22.76, 20, 41, 1.25, 1.39)
+        leaf('dark', 15, 21.72, 14, 50, 1.77, 1.902)
+
+    # Dry ridges in the shaft passage beyond the pocket.
+    for x in (-117,-97,-77,-57,-37,-17):
+        slab('iron',x-1.6,x+1.6,537,643,-.15,.007)
+    for y in (542,638):
+        slab('slate',-133,5,y-3,y+3,-.13,.027)
+
     # Separate the signal and work light along the fixed pocket roof.
     slab('iron', 3, 23.6, 496, 515, 2.07, 2.39, .07)
     slab('pad', 7, 23.3, 498, 513, 2.33, 2.45, .07)
@@ -76,9 +103,17 @@ def build(kit):
             slab('dark', x-3, x+3, 522, 532, z, z+.17, .04)
             slab('brass', x-2, x+2, 531, 533, z+.03, z+.14)
     slab('dark', -18, -2, 524, 530, .14, 1.11, .075)
-    kit.add(sheave(.31, .18, n=24), 'iron', at=point(-10, 528, 2.02),
+    kit.add(sheave(.31, .18, n=16), 'iron', at=point(-10, 528, 2.02),
             turn=(90, 0, 0), wear=.6)
     slab('steel', -12, -8, 523, 533, 1.96, 2.08, .03)
+
+    # The lift transmission is bolted into the long blank north shoulder.
+    slab('deep', 28, 76, 447, 466, .21, .774)
+    slab('dark', 30, 74, 448, 465, .706, .821)
+    for x in (34,70):
+        slab('steel', x-3, x+3, 448, 465, .765, .887)
+    line('iron', [(40,454,.774),(40,454,1.11),(64,454,1.11),(64,454,.774)],.077)
+    slab('brass',45,58,450,460,.969,1.226,.06)
 
     # The sealed lock rises away from the player. Extrude the broken-back
     # section southward to keep the near lip below the marine's shoulders.
@@ -108,7 +143,26 @@ def build(kit):
         slab('dark', 1354, 1384, y-4, y+4, .31, .83, .11)
     slab('deep', 1352, 1386, 554, 590, .34, .91, .16)
     slab('slate', 1356, 1382, 558, 586, .85, .98, .11)
-    for x, z, r in [(1410, -.53, .24), (1435, -.78, .31)]:
-        line('dark', [(1385, 510, z), (x, 510, z), (x, 634, z), (1385, 634, z)], r)
-        for y in (542, 602):
-            slab('hull', x-12, x+12, y-4, y+4, -1.6, z+.07, .06)
+    # Dry interlock passage behind the ram, ending at a recessed door.
+    slab('hull', 1389, 1482, 508, 636, -1.53, -.48)
+    slab('grip', 1390, 1479, 529, 615, -.57, -.37)
+    for x in (1404,1418,1432,1446,1460):
+        slab('dark', x-2.6, x+2.6, 535, 609, -.51, -.321, .026)
+        slab('iron', x-1.2, x+1.2, 547, 597, -.39, -.288, .02)
+    for y in (535, 609):
+        slab('iron', 1388, 1481, y-2, y+2, -.44, -.29)
+    for y in (518, 626):
+        slab('dark', 1387, 1484, y-10, y+10, -.62, .22)
+        slab('slate', 1391, 1479, y-8, y+8, .16, .29)
+        for x in (1398, 1458):
+            slab('iron', x-4, x+4, y-9, y+9, .09, .39)
+        slab('hull', 1461, 1491, y-11, y+11, -.56, 1.44, .09)
+        slab('jacket', 1464, 1488, y-8, y+8, 1.38, 1.53)
+        slab('pad', 1467, 1485, y-6, y+6, 1.49, 1.57)
+    slab('rubber', 1473, 1492, 525, 619, -.51, 1.19)
+    for y in (550, 594):
+        slab('slate', 1469, 1480, y-21, y+21, -.45, 1.24)
+        slab('deep', 1466, 1476, y-17, y+17, -.22, 1.29)
+        slab('iron', 1464, 1478, y-3, y+3, -.34, 1.35)
+    slab('dark', 1463, 1490, 524, 620, 1.15, 1.41)
+    slab('steel', 1467, 1472, 531, 613, 1.36, 1.46)

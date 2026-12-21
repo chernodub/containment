@@ -1,11 +1,12 @@
 """West outfall basket strainer and flush service gratings."""
 
+from kit import surface
 from kit.shapes import fasteners, plate, rect, round_bar, sweep
 
 
 def build(kit):
     def slab(finish, x, y, width, depth, low, high, radius=.03, holes=()):
-        kit.add(plate(rect(width, depth, radius), high - low, holes=holes), finish,
+        return kit.add(plate(rect(width, depth, radius), high - low, holes=holes), finish,
                 at=(x / 32, -y / 32, low), wear=.48)
 
     # Keep both north shoulders empty above their sightline limits.
@@ -36,7 +37,17 @@ def build(kit):
 
     # Recess the lens below the projecting iron brow.
     slab('deep', 476, 449, 1.46, 5.5 / 32, .51, .77)
-    slab('live', 476, 451, 1.19, 2 / 32, .59, .69, .012)
+    slab('live', 476, 451, 1.19, 2 / 32, .57, .715, .012)
+    # A pair of polished skids ends at the folded bail. Grit remains where
+    # the removable screens shed it into the return slots.
+    for x in (427,525):
+        shoe=slab('iron', x, 401, .49, .85, .061, .164, .059)
+        surface.subdivide(shoe,.118)
+        surface.tint(shoe,0x71442C,lambda v: surface.noise(v,4.7,28),.92)
+        slab('steel', x, 403, .176, .83, .129, .204)
+        slab('brass', x, 411, .41, .134, .354, .472)
+    for x,y in [(410,432),(416,438),(512,437),(536,431)]:
+        slab('brass',x,y,.17,.082,.806,.866,.02)
 
     for x, y, facing in ((438, 138, 1), (1212, 250, 1),
                          (582, 888, -1), (1132, 848, -1)):

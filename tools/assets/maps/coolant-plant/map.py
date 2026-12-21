@@ -26,10 +26,10 @@ FINISHES = {
     'ice': ('glow', 0xb9e8ef),
     'warm': ('glow', 0xffd096),
     'amber': ('glow', 0xff982a),
-    'skin': ('soft', 0x784057, 0xd27970),
+    'skin': ('paint', 0x9d5260, 0xd27970),
     'resin': ('paint', 0xae6861, 0xe9aa80),
     'suture': ('soft', 0xf2c288, 0xffe6bc),
     'graft': ('soft', 0x412235, 0x78445a),
 }
 
-PARTS = ['deck', 'hull', 'drive', 'branch', 'sleeve', 'service', 'locks']
+PARTS = ['deck', 'hull', 'drive', 'branch', 'sleeve', 'service', 'basins', 'locks']

@@ -2,11 +2,76 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import type {MapPlan} from '../../game/maps/contract';
 import type {MapBuilder} from './contract';
+import {litByMap} from './light';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
 import {cameraSwivel,loadMapModel,shine} from './model';
 
 const U=32;
+
+/** Only the removable plates receive this finish. The blue-green stain in the
+ * baked colour marks the low points that retain a thin film between the treads. */
+function treadPlate(){
+ const material=litByMap(new T.MeshStandardMaterial({
+  name:'pump-deck',vertexColors:true,roughness:.71,metalness:.18,
+ }));
+ material.userData.mapFinish=true;
+ const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+ material.customProgramCacheKey=()=>key+':coolant-tread';
+ material.onBeforeCompile=(shader,renderer)=>{
+  compile.call(material,shader,renderer);
+  shader.vertexShader='varying vec2 vPlate;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+   #include <project_vertex>
+   vPlate=(modelMatrix*vec4(transformed,1.)).xz;
+  `);
+  shader.fragmentShader=`
+   varying vec2 vPlate;
+   float scaleGrain(vec2 p){
+    vec3 v=fract(p.xyx*vec3(.1031,.1030,.0973));
+    v+=dot(v,v.yzx+33.33);
+    return fract((v.x+v.y)*v.z);
+   }
+   float scalePatch(vec2 p){
+    vec2 i=floor(p),f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(scaleGrain(i),scaleGrain(i+vec2(1,0)),f.x),
+               mix(scaleGrain(i+vec2(0,1)),scaleGrain(i+1.),f.x),f.y);
+   }
+  `+shader.fragmentShader.replace('#include <color_fragment>',`
+   #include <color_fragment>
+   float brush=scalePatch(vPlate*vec2(6.,26.));
+   float scale=scalePatch(vPlate*3.8);
+   float runoff=diffuseColor.g-diffuseColor.r+.047*(scale-.5)+.026*(brush-.5);
+   float film=smoothstep(.082,.098,runoff);
+   float salt=1.-smoothstep(.0,.009,abs(runoff-.076));
+   // Alternating pressed diamonds, buffed nearly smooth along the walked crown.
+   vec2 cell=vPlate*4.8;
+   vec2 uv=fract(cell)-.5;
+   float hand=mod(dot(floor(cell),vec2(1.)),2.)*2.-1.;
+   vec2 lug=vec2(uv.x-hand*uv.y,uv.x+hand*uv.y);
+   float aa=clamp(length(fwidth(cell)),.045,.22);
+   float rib=abs(lug.x)+.26*abs(lug.y);
+   float crown=1.-smoothstep(.14-aa,.14+aa,rib);
+   float relief=(.27+.54*scale)*(1.-smoothstep(.17,.28,diffuseColor.r));
+   diffuseColor.rgb*=.78+.23*brush+.19*scale+.32*relief*crown;
+   diffuseColor.rgb+=vec3(.041,.032,.016)*salt;
+   diffuseColor.rgb*=1.-.41*film;
+   vec2 spill=(vPlate-vec2(1040.,539.)/32.)*vec2(1.14,.55);
+   float green=1.-smoothstep(.35,2.52,length(spill)+.25*scale);
+   vec2 rim=(vPlate-vec2(727.,1097.)/32.)*vec2(.91,.42);
+   green+=1.-smoothstep(.1,1.8,length(rim)+.36*scale);
+   diffuseColor.rgb+=vec3(.035,.225,.124)*film*green*(.3+.7*brush);
+  `).replace('#include <roughnessmap_fragment>',`
+   #include <roughnessmap_fragment>
+   roughnessFactor=mix(.74,.37,film)+.06*(brush-.5);
+  `).replace('#include <normal_fragment_maps>',`
+   #include <normal_fragment_maps>
+   float slope=relief*clamp(lug.x/aa,-1.,1.)*(1.-smoothstep(.09,.22+aa,rib));
+   normal=normalize(normal+.24*slope*(viewMatrix[0].xyz-hand*viewMatrix[2].xyz));
+  `);
+ };
+ return material;
+}
 
 /** The service lamps break up in the wake. One opaque surface, no reflection pass. */
 function water(plan:MapPlan){
@@ -16,7 +81,7 @@ function water(plan:MapPlan){
  });
  const phase={value:0};
  const material=new T.MeshBasicMaterial();
- material.customProgramCacheKey=()=>'coolant-wake';
+ material.customProgramCacheKey=()=>'coolant-wake-collar';
  material.onBeforeCompile=shader=>{
   shader.uniforms.uWake=phase;
   shader.vertexShader='varying vec3 vWell;\n'+shader.vertexShader.replace(
@@ -40,11 +105,29 @@ function water(plan:MapPlan){
     float copper=1.-smoothstep(.08,.75,abs(p.x-3.66+.23*crosswake+.11*crest));
     tint+=vec3(.24,.083,.026)*copper*(.11+line)*smoothstep(.3,2.8,p.y);
    }
+   // The tail draws water down through the submerged throat. Keep the
+   // centre pinned to the socket, even when motion is disabled.
+   if(vWell.y < -1.5 && vWell.y > -2.){
+    vec2 q=vWell.xz-vec2(887.,796.)/32.;
+    float d=length(q);
+    float eddy=sin(17.*d+uWake*2.+1.8*crosswake+1.4*swell);
+    float foam=smoothstep(.31,1.22,crest+.38*crosswake)*smoothstep(.17,.95,eddy);
+    float pull=1.-smoothstep(.34,1.52,d);
+    float shade=1.-smoothstep(.12,.69,length(vec2(q.x-.15,.42*q.y+.10)));
+    tint*=1.-.56*shade-.22*pull;
+    tint+=vec3(.21,.56,.45)*pull*foam;
+    tint+=vec3(.027,.092,.068)*pull*(.5+.5*eddy)*smoothstep(-.4,.7,wake);
+   }else if(vWell.y < -2.){
+    float churn=1.-smoothstep(.1,1.46,length(vec2(abs(p.x)-1.56,p.y-.51)));
+    tint+=vec3(.09,.29,.26)*churn*(.11+smoothstep(.47,1.48,crest+.31*swell));
+   }
    diffuseColor.rgb=tint;`);
  };
  const mesh=new T.Mesh(mergeGeometries(parts),material);
  parts.forEach(p=>p.dispose());
  mesh.name='water';
+ // The opaque water hides the actor ink of bodies that have sunk below it.
+ mesh.userData.containmentInkBlock=true;
  mesh.userData.ragdollCollision=false;
  return {mesh,phase};
 }
@@ -60,6 +143,15 @@ export const coolantPlant:MapBuilder=plan=>{
  let coupling:T.Object3D|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
+  const plates=model.getObjectByName('tread');
+  if(plates instanceof T.Mesh)plates.material=treadPlate();
+  model.getObjectByName('sleeve')?.traverse(o=>{
+   if(o instanceof T.Mesh&&o.material.name==='paint'){
+    const resin=litByMap(new T.MeshStandardMaterial({name:'wet-resin',vertexColors:true,roughness:.31,metalness:.04}));
+    resin.userData.mapFinish=true;
+    o.material=resin;
+   }
+  });
   door=slidingDoor(model,62/U,'z');
   swivel=cameraSwivel(model);
   shine(model,'eye',2.2);

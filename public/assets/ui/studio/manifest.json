@@ -14591,7 +14591,7 @@
   },
   "route-coolant-plant": {
     "file": "route-coolant-plant.webp",
-    "bytes": 33420,
+    "bytes": 42600,
     "shot": {
       "width": 1120,
       "height": 476,
@@ -15855,7 +15855,7 @@
   },
   "route-plate-breaker": {
     "file": "route-plate-breaker.webp",
-    "bytes": 27538,
+    "bytes": 30602,
     "shot": {
       "width": 1120,
       "height": 476,
@@ -16040,7 +16040,7 @@
   },
   "route-brood": {
     "file": "route-brood.webp",
-    "bytes": 29232,
+    "bytes": 33552,
     "shot": {
       "width": 1120,
       "height": 476,
