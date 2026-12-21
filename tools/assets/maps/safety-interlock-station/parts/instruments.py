@@ -23,6 +23,10 @@ def readings(k):
                 for start,end,color in [(24,64,'sodium'),(67,113,'slate'),(116,156,'live')]:
                     k.plate(arc(0,-.245,.603,start,end,9)+arc(0,-.245,.453,end,start,9), .033,
                             at=(0,0,.131), finish=color, r=0, edge=.004)
+                for tick in range(-60,61,15):
+                    with k.placed(at=(0,-.245,.125), turn=tick):
+                        shoe(k, 'iron', 0, .51, .024, .158 if tick%30==0 else .094,
+                             .01, .05, .004)
                 with k.placed(at=(0,-.245,.133), turn=side*48):
                     shoe(k, 'porcelain', 0, .261, .076, .663, -.01, .068, .02)
                     k.drum(.114, .128, n=16, at=(0,0,.032), finish='steel')
