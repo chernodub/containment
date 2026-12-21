@@ -1,3 +1,4 @@
+import { fuelSpillShader } from '../vfx/FuelSpill';
 import { electricChannelShader } from '../vfx/ElectricChannel';
 import * as T from 'three';
 import type { Rect } from '../../game/roguelike/types';
@@ -111,7 +112,7 @@ const BURN_FIELD_LIMIT = 32; // Maximum retained FlagshipFx slots.
 const fragment = `
 uniform vec4 coldAxes[${COLD_FIELD_LIMIT}];
 uniform float coldRadii[${COLD_FIELD_LIMIT}];
-uniform vec3 burnDiscs[${BURN_FIELD_LIMIT}];
+uniform vec4 burnDiscs[${BURN_FIELD_LIMIT}];
 uniform int burnCount;uniform int burnOwner;
 uniform int coldCount;uniform int coldOwner;
 uniform float fxMode;uniform float fxAge;uniform float fxLife;uniform float fxTime;uniform float fxSeed;
@@ -137,13 +138,18 @@ vec3 fxHeat(float t){
  c=mix(c,vec3(3.,1.35,.12),smoothstep(.45,.72,t));
  return mix(c,vec3(5.,4.2,2.8),smoothstep(.8,1.,t));
 }
-// The deepest disc owns each point. Coincident boundaries have one stable owner.
+${fuelSpillShader}
+// Resolve the union before shading. Shared deck noise keeps overlapping spills seamless.
 float burnDistance(vec2 p){
  float nearest=1e6;int owner=-1;
  for(int i=0;i<${BURN_FIELD_LIMIT};i++){
   if(i>=burnCount)break;
-  float distanceToDisc=length(p-burnDiscs[i].xy)-burnDiscs[i].z;
-  if(distanceToDisc<nearest){nearest=distanceToDisc;owner=i;}
+  vec4 pool=burnDiscs[i];
+  vec2 local=(p-pool.xy)/pool.z;
+  float radius=length(local);
+  if(radius>=1.)continue;
+  float edge=max(fuelSpill(local,pool.w),radius-.96)*pool.z;
+  if(edge<nearest){nearest=edge;owner=i;}
  }
  if(owner!=burnOwner)discard;
  return nearest;
@@ -198,26 +204,26 @@ void frostBed(vec2 p,float r,float front,float age,bool storm,out vec3 base,out 
   emit=vec3(.12,.64,.84)*lip+emit*.35+band*crust*(vec3(.09,.24,.31)+vec3(.36,.48,.55)*glint);
  }
 }
-void burnSurface(float distanceToEdge,vec2 p,out vec3 base,out vec3 emit,out float alpha){
- // All pools sample the same deck coordinates, including at ownership seams.
- float ripple=fxNoise(p*2.3);
- float broad=fxNoise(p*.84);
- float grain=fxNoise(p*7.8);
- float d=distanceToEdge+.32+.64*(broad-.5)+.14*(ripple-.5)+.105*(grain-.5);
- // Hot fissures open through the black crust in short, uneven stretches.
- float pockets=smoothstep(.32,.66,fxNoise(p*3.9+5.3)+.34*(grain-.5));
- float hot=smoothstep(.28,.72,broad+.24*(ripple-.5));
- float lip=(1.-smoothstep(.006,.025+.075*grain,abs(d)))*pockets*hot;
- float cinders=(1.-smoothstep(.03,.17,abs(d+.12*grain)))*smoothstep(.60,.83,grain)*hot;
- float coal=1.-smoothstep(-.12,.02,d);
- // Isolated sections of an undulating coal seam, with broad stretches of dark char.
- float vein=abs(fxNoise(p*.78+13.7)+.14*ripple-.53);
- float fissure=(1.-smoothstep(.008,.032,vein))*smoothstep(.28,.64,fxNoise(p*.57-8.2))
-              *smoothstep(.25,.65,-d);
- base=mix(vec3(.018,.009,.007),vec3(.075,.050,.044),smoothstep(.48,.66,broad)*ripple);
- alpha=(.22+.48*broad)*coal+.24*lip+.17*cinders+.14*fissure;
- emit=mix(vec3(.48,.105,.003),vec3(1.7,.56,.028),grain)*lip+vec3(1.55,.67,.07)*cinders+vec3(1.35,.39,.018)*fissure;
-
+void burnSurface(float edge,vec2 p,out vec3 base,out vec3 emit,out float alpha){
+ // Warp the grain across the deck so the coals never line up with a grid.
+ // Only the heat moves. The char stays planted across overlapping fields.
+ vec2 q=mat2(.8,.6,-.6,.8)*p;
+ float broad=fxNoise(q*.89);
+ float ripple=fxNoise(p*2.7+vec2(.73,-.84)*broad);
+ float grit=fxNoise(q*8.6+1.48*ripple);
+ float depth=-edge+.93*(broad-.5)+.46*(ripple-.5)+.19*(grit-.5);
+ float bed=smoothstep(-.09,.09,depth);
+ float flow=fxNoise(p*1.83+vec2(.23,-.38)*fxTime+1.6*ripple);
+ float heat=smoothstep(.32,.76,.43*ripple+.38*flow+.19*grit);
+ float lace=abs(broad+.34*ripple+.14*grit-.72);
+ float vein=1.-smoothstep(.007,.048,lace);
+ float seam=1.-smoothstep(.016,.16,abs(depth-.08));
+ float sparks=smoothstep(.68,.87,grit)*smoothstep(-.24,.15,depth);
+ float ember=bed*(.08*heat+.52*vein)*(.17+.86*flow)+seam*heat+sparks*.49;
+ base=mix(vec3(.012,.006,.005),vec3(.078,.021,.008),ripple);
+ alpha=bed*(.64+.18*heat)+seam*.14+sparks*.28;
+ emit=vec3(.12,.008,.001)*heat*bed+vec3(1.58,.18,.004)*ember
+     +vec3(1.9,.94,.10)*smoothstep(.52,.96,ember);
 }
 void main(){
  float m=fxMode;vec3 emit=vec3(0.);float alpha=0.;vec3 base=vec3(0.);
@@ -468,39 +474,23 @@ void main(){
   base=vec3(.008,.011,.014);
   emit=fxColor*mark*exp(-age*7.)*.55*fxIntensity;
  }else if(m<8.5){
-  float boundary=burnDistance(fxWorld.xz);
-  float edge=boundary;
-  vec2 local=(fxWorld.xz-fxOrigin.xz)/fxRange;
-  float radius=length(local), bend=.50*radius+.16*sin(8.*radius);
-  float angle=atan(local.y,local.x);
-  bool napalm=fxArc>6.;
-  // Sections of the native lip remain exposed between scallops of burnt fuel.
-  if(napalm)edge+=fxRange*.14*smoothstep(.0,.85,sin(angle*5.+.65)+.45*sin(angle*13.));
+  float edge=burnDistance(fxWorld.xz);
   burnSurface(edge,fxWorld.xz,base,emit,alpha);
-  float heading=angle-fxAngle-bend;
-  float river=1.-smoothstep(.004,.047,min(1.-cos(heading-.95),1.-cos(heading+1.85)));
-  float grain=fxNoise(fxWorld.xz*3.);
-  if(napalm)emit+=vec3(.58,.15,.008)*river*(.12+.65*grain)*smoothstep(.05,.21,radius)*(1.-smoothstep(.72,.92,radius));
-  emit*=mix(vec3(1.),vec3(.23,.095,.06),smoothstep(.08,.30,age));
-  alpha*=fxParam;emit*=fxParam*fxIntensity;
-  if(napalm){
-   float lip=(1.-smoothstep(.035,.17,abs(boundary+.10)))*step(boundary,0.);
-   alpha=max(alpha,lip*.87);
-   emit+=vec3(1.2,.34,.025)*lip*(.52+.48*grain)*fxIntensity;
-  }
+  // A soft fringe contains stray coals inside the placement radius.
+  float inside=fxRange-length(fxWorld.xz-fxOrigin.xz);
+  float cover=smoothstep(0.,.16,inside);
+  alpha*=cover*fxParam;
+  emit*=cover*fxIntensity*(1.35-.57*smoothstep(.09,.48,age));
  }else if(m>10.5&&m<11.5){
-  // A continuous coal bed and one broad hot lip leave the deck readable.
-  float r=fxLocal.y,R=fxRange;
-  float strip=length(vec2(fxLocal.x*fxInner,max(max(-r,r-R),0.)))/max(.001,fxInner);
-  float radial=strip;
-  vec2 q=(fxWorld.xz-fxOrigin.xz)*.65;
-  float curl=fxNoise(q+fxSeed);
-  float edge=1.-smoothstep(.91,.995,radial);
-  float lip=1.-smoothstep(.018,.082,abs(radial-(.86+.06*curl)));
-  float heat=lip*smoothstep(.30,.68,curl)*mix(1.,.24,smoothstep(.08,.30,age));
-  base=vec3(.016,.013,.009);
-  alpha=(.39*edge+.27*lip)*fxParam;
-  emit=vec3(1.26,.32,.036)*heat*fxParam*fxIntensity;
+  // The same cinders pulled into the dash wake, cooling from the sides.
+  float along=fxLocal.y;
+  float end=max(max(-along,along-fxRange),0.);
+  float side=fxLocal.x*fxInner;
+  float edge=length(vec2(side,end))-fxInner;
+  float cover=smoothstep(.0,.13,-edge);
+  burnSurface(edge+.09,vec2(along*.82,side*1.48)+fxOrigin.xz,base,emit,alpha);
+  alpha*=cover*fxParam;
+  emit*=cover*fxIntensity;
  }else if(m<9.5){
   float s=fxLocal.x,r=fxLocal.y;
   float front=clamp(age/.09,0.,1.);
@@ -692,7 +682,7 @@ export class FlagshipFx {
   private readonly fuelGeometry = new T.PlaneGeometry(1, 1, 40, 1);
   private readonly coldAxes = Array.from({ length: COLD_FIELD_LIMIT }, () => new T.Vector4());
   private readonly coldRadii = new Float32Array(COLD_FIELD_LIMIT);
-  private readonly burnDiscs = Array.from({length: BURN_FIELD_LIMIT}, () => new T.Vector3());
+  private readonly burnDiscs = Array.from({length: BURN_FIELD_LIMIT}, () => new T.Vector4());
   private readonly burnSlots: FxSlot[] = [];
   private readonly pyroMaterials: Array<{ fuel: T.ShaderMaterial; meltdown: T.ShaderMaterial }> = [];
   private readonly coldSlots: FxSlot[] = [];
@@ -794,7 +784,7 @@ export class FlagshipFx {
     for (const slot of this.slots) {
       if (!slot.live) continue;
       if (slot.mode === FxMode.Fuel) {
-        this.burnDiscs[this.burnSlots.length].set(slot.x, slot.z, slot.range);
+        this.burnDiscs[this.burnSlots.length].set(slot.x, slot.z, slot.range, slot.angle);
         this.burnSlots.push(slot);
       }
       if (fields.length >= COLD_FIELD_LIMIT) continue;

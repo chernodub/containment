@@ -1,3 +1,4 @@
+import { fuelSpillShader } from './FuelSpill';
 import { gravityWellShader } from './GravityWellShader';
 import { fractureTexture } from './BoonFracture';
 import * as T from 'three';
@@ -59,6 +60,7 @@ float edge(float x,float at,float softness){
  return 1.-smoothstep(at-softness,at+softness,x);
 }
 ${gravityWellShader}
+${fuelSpillShader}
 void main(){
  float kind=shape.x, phase=shape.y;
  float a=ink.a, d=length(p);
@@ -137,8 +139,14 @@ void main(){
      c+=vec3(.32,.44,.49)*vein;
    }else{
      float heat=smoothstep(.22,.91,.32*plate.g+.24*grain.g+.23*plate.b+.48*vein+.3*splinter);
-     a*=max(body*(.51+.45*heat),rim*.52);
-     c=mix(vec3(.053,.014,.006),c*1.84,heat);
+     // Negative phases belong to the short jets, which keep their narrow wake.
+     if(phase>=0.){
+       float edgeDist=fuelSpill(vec2(p.x,-p.y),phase)+.42*(plate.g-.5)+.19*(grain.g-.5);
+       body=edge(edgeDist,0.,.07)*edge(d,.94,.06);
+       heat=max(heat,edge(abs(edgeDist+.055),.046,.043)*grain.b);
+     }
+     a*=body*(.51+.45*heat);
+     c=mix(vec3(.053,.014,.006),c*1.84,heat)+vec3(.69,.49,.11)*vein*heat;
    }
    cover=.76;
  }else if(kind<8.5){
