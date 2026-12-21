@@ -136,6 +136,10 @@ export const TEXTURED_FIRE_GLSL = `
  }else if(phase>=${POOL_FLAME_PHASE}.){
   // Fuel flames split and rejoin as hot gas rises past the rooted core.
   float h=fireUv.y, seed=phase-${POOL_FLAME_PHASE}.;
+  #ifdef HAS_ABILITY_PRIORITY_MASK
+  // Leave faint roots in the coals. The taller flames clear the warning.
+  prioritySample*=mix(.68,1.,smoothstep(.08,.50,h));
+  #endif
   float clock=abilityTime*(1.9+.38*sin(seed));
   float curl=abilityNoise(vec2(h*3.-clock,seed))-.5;
   float x=p.x-h*(.72*curl+.16*sin(h*9.-clock*4.+seed));

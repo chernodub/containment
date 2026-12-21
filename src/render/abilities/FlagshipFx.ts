@@ -113,6 +113,7 @@ const fragment = `
 uniform vec4 coldAxes[${COLD_FIELD_LIMIT}];
 uniform float coldRadii[${COLD_FIELD_LIMIT}];
 uniform vec4 burnDiscs[${BURN_FIELD_LIMIT}];
+uniform vec3 burnProfiles[${BURN_FIELD_LIMIT}];
 uniform int burnCount;uniform int burnOwner;
 uniform int coldCount;uniform int coldOwner;
 uniform float fxMode;uniform float fxAge;uniform float fxLife;uniform float fxTime;uniform float fxSeed;
@@ -140,15 +141,30 @@ vec3 fxHeat(float t){
 }
 ${fuelSpillShader}
 // Resolve the union before shading. Shared deck noise keeps overlapping spills seamless.
-float burnDistance(vec2 p){
+float burnDistance(vec2 p,out float cover){
+ // Most casts have one patch. Use its interpolated radius and skip the
+ // search, including the per-fragment square root and dynamic indexing.
+ if(burnCount==1){
+  vec3 profile=burnProfiles[0];
+  cover=fxParam*smoothstep(0.,.16,fxRange-fxLocal.y);
+  float edge=max(fuelProfile((p-fxOrigin.xz)/fxRange,profile.xy,profile.z)*fxRange,fxLocal.y-.96*fxRange);
+  return mix(.8,edge,fxParam);
+ }
  float nearest=1e6;int owner=-1;
+ cover=0.;
  for(int i=0;i<${BURN_FIELD_LIMIT};i++){
   if(i>=burnCount)break;
   vec4 pool=burnDiscs[i];
   vec2 local=(p-pool.xy)/pool.z;
-  float radius=length(local);
-  if(radius>=1.)continue;
-  float edge=max(fuelSpill(local,pool.w),radius-.96)*pool.z;
+  float r2=dot(local,local);
+  if(r2>=1.)continue;
+  vec3 profile=burnProfiles[i];
+  float radius=sqrt(r2);
+  float edge=max(fuelProfile(local,profile.xy,profile.z),radius-.96)*pool.z;
+  // A dying spill yields its contour and light to any live fuel underneath.
+  // Keep the soft fringe and fade independent of which mesh draws the union.
+  cover=max(cover,pool.w*smoothstep(0.,.16,(1.-radius)*pool.z));
+  edge=mix(.8,edge,pool.w);
   if(edge<nearest){nearest=edge;owner=i;}
  }
  if(owner!=burnOwner)discard;
@@ -212,6 +228,7 @@ void burnSurface(float edge,vec2 p,out vec3 base,out vec3 emit,out float alpha){
  float ripple=fxNoise(p*2.7+vec2(.73,-.84)*broad);
  float grit=fxNoise(q*8.6+1.48*ripple);
  float depth=-edge+.93*(broad-.5)+.46*(ripple-.5)+.19*(grit-.5);
+ if(depth<=-.24)discard;
  float bed=smoothstep(-.09,.09,depth);
  float flow=fxNoise(p*1.83+vec2(.23,-.38)*fxTime+1.6*ripple);
  float heat=smoothstep(.32,.76,.43*ripple+.38*flow+.19*grit);
@@ -474,12 +491,10 @@ void main(){
   base=vec3(.008,.011,.014);
   emit=fxColor*mark*exp(-age*7.)*.55*fxIntensity;
  }else if(m<8.5){
-  float edge=burnDistance(fxWorld.xz);
+  float cover;
+  float edge=burnDistance(fxWorld.xz,cover);
   burnSurface(edge,fxWorld.xz,base,emit,alpha);
-  // A soft fringe contains stray coals inside the placement radius.
-  float inside=fxRange-length(fxWorld.xz-fxOrigin.xz);
-  float cover=smoothstep(0.,.16,inside);
-  alpha*=cover*fxParam;
+  alpha*=cover;
   emit*=cover*fxIntensity*(1.35-.57*smoothstep(.09,.48,age));
  }else if(m>10.5&&m<11.5){
   // The same cinders pulled into the dash wake, cooling from the sides.
@@ -623,7 +638,13 @@ void main(){
  // Preserve a faint sheet under actual danger, never the luminous edge.
  if((m>3.5 && m<4.5 && fxParam>.5)||(m>13.5 && m<14.5 && fxArc<2.5))prioritySample*=.86;
  bool groundSheet=(m>.5&&m<1.5)||(m>3.5&&m<9.)||(m>10.5&&m<13.5)||(m>13.5&&m<14.5);
- if(groundSheet){
+ if((m>7.5&&m<8.5)||(m>10.5&&m<11.5)){
+  // Keep the char and dim coals under warnings. Consume the mask here so
+  // the shared alpha hook cannot erase the bed a second time.
+  alpha*=1.-.55*prioritySample;
+  emit*=1.-.80*prioritySample;
+  prioritySample=0.;
+ }else if(groundSheet){
   float warning=prioritySample;
   float coverage=step(.004,alpha+dot(emit,vec3(.333)));
   alpha=mix(alpha,(m>13.5 && fxArc<1.5 ? 0. : .18)*coverage,warning);
@@ -670,7 +691,7 @@ void main(){
 
 const MODE_ORDER: Record<number, number> = { 0: 2, 1: -3, 2: 4, 3: 3, 4: 2, 5: -3, 6: -3, 7: -3, 8: 1, 14: 1, 15: 2 };
 
-/** Fixed pool; spawn() recycles the oldest slot when full, never allocates. */
+/** Fixed pool. Recycle a transient before evicting a retained field. */
 export class FlagshipFx {
   readonly root = new T.Group();
   readonly slots: FxSlot[] = [];
@@ -683,6 +704,7 @@ export class FlagshipFx {
   private readonly coldAxes = Array.from({ length: COLD_FIELD_LIMIT }, () => new T.Vector4());
   private readonly coldRadii = new Float32Array(COLD_FIELD_LIMIT);
   private readonly burnDiscs = Array.from({length: BURN_FIELD_LIMIT}, () => new T.Vector4());
+  private readonly burnProfiles = Array.from({length: BURN_FIELD_LIMIT}, () => new T.Vector3());
   private readonly burnSlots: FxSlot[] = [];
   private readonly pyroMaterials: Array<{ fuel: T.ShaderMaterial; meltdown: T.ShaderMaterial }> = [];
   private readonly coldSlots: FxSlot[] = [];
@@ -699,7 +721,8 @@ export class FlagshipFx {
       const material = new T.ShaderMaterial({
         uniforms: {
           deckBlockers: { value: Array.from({length:12},()=>new T.Vector4()) }, deckBlockerCount: {value:0},
-          burnDiscs: { value: this.burnDiscs }, burnCount: { value: 0 }, burnOwner: { value: -1 },
+          burnDiscs: { value: this.burnDiscs }, burnProfiles: { value: this.burnProfiles },
+          burnCount: { value: 0 }, burnOwner: { value: -1 },
           coldAxes: { value: this.coldAxes }, coldRadii: { value: this.coldRadii }, coldCount: { value: 0 }, coldOwner: { value: -1 },
           fxMode: { value: 0 }, fxAge: { value: 0 }, fxLife: { value: 1 }, fxTime: { value: 0 }, fxSeed: { value: 0 },
           fxOrigin: { value: new T.Vector3() }, fxMuzzle: { value: new T.Vector3() }, fxAngle: { value: 0 }, fxArc: { value: 1 },
@@ -755,7 +778,13 @@ export class FlagshipFx {
   spawn(mode: FxMode, x: number, z: number, life: number): FxSlot {
     let slot: FxSlot | undefined;
     for (const candidate of this.slots) if (!candidate.live) { slot = candidate; break; }
-    if (!slot) slot = this.slots[this.cursor++ % this.slots.length];
+    if (!slot) {
+      for (let i = 0; i < this.slots.length; i++) {
+        const candidate = this.slots[this.cursor++ % this.slots.length];
+        if (candidate.life < 1000) { slot = candidate; break; }
+      }
+      slot ??= this.slots[this.cursor++ % this.slots.length];
+    }
     slot.live = true; slot.mode = mode; slot.age = 0; slot.life = Math.max(.05, life);
     slot.x = x; slot.y = 0; slot.z = z; slot.mx = x; slot.my = 0; slot.mz = z;
     slot.angle = 0; slot.arc = Math.PI * 2; slot.range = 1; slot.inner = 0; slot.h0 = slot.h1 = .03;
@@ -784,7 +813,10 @@ export class FlagshipFx {
     for (const slot of this.slots) {
       if (!slot.live) continue;
       if (slot.mode === FxMode.Fuel) {
-        this.burnDiscs[this.burnSlots.length].set(slot.x, slot.z, slot.range, slot.angle);
+        // Resolve the spill orientation once per patch, outside the per-pixel overlap loop.
+        const i = this.burnSlots.length;
+        this.burnDiscs[i].set(slot.x, slot.z, slot.range, slot.param);
+        this.burnProfiles[i].set(Math.cos(slot.angle), Math.sin(slot.angle), Math.sin(slot.angle * 3.7));
         this.burnSlots.push(slot);
       }
       if (fields.length >= COLD_FIELD_LIMIT) continue;
@@ -826,7 +858,8 @@ export class FlagshipFx {
       // Three uploads arrays at material switches. Leave unused bindings alone.
       const fuel = slot.mode === FxMode.Fuel;
       u.deckBlockers.needsUpdate = usesDeckBlockers && u.deckBlockerCount.value > 0;
-      u.burnDiscs.needsUpdate = fuel;
+      u.burnDiscs.needsUpdate = fuel && this.burnSlots.length > 1;
+      u.burnProfiles.needsUpdate = fuel;
       u.coldAxes.needsUpdate = u.coldRadii.needsUpdate = owner >= 0 && fields.length > 1;
       u.burnOwner.value = fuel ? this.burnSlots.indexOf(slot) : -1;
       u.burnCount.value = fuel ? this.burnSlots.length : 0;
@@ -837,7 +870,7 @@ export class FlagshipFx {
       u.fxAngle.value = slot.angle; u.fxArc.value = slot.arc; u.fxRange.value = slot.range; u.fxInner.value = slot.inner;
       (u.fxHeight.value as T.Vector2).set(slot.h0, slot.h1); u.fxParam.value = slot.param;
       (u.fxColor.value as T.Color).copy(this.color.setHex(slot.color));
-      u.fxIntensity.value = slot.intensity * (.4 + .6 * this.flashIntensity); u.fxLow.value = this.low ? 1 : 0;
+      u.fxIntensity.value = (fuel ? 1 : slot.intensity) * (.4 + .6 * this.flashIntensity); u.fxLow.value = this.low ? 1 : 0;
       slot.mesh.renderOrder = MODE_ORDER[slot.mode] ?? 2;
       const { fuel: fuelMaterial, meltdown: meltdownMaterial } = this.pyroMaterials[index];
       slot.mesh.geometry = fuel ? this.fuelGeometry : this.geometry;

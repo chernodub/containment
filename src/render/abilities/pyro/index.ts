@@ -14,6 +14,7 @@ const HOT = 0xffbf51;
 const FAN = ABILITY_CATALOG.flashfire.shape;
 const FAN_RANGE = FAN.kind === 'cone' ? FAN.range / UNIT : 0;
 const FAN_ARC = FAN.kind === 'cone' ? FAN.arcRadians : 0;
+const FUEL_FADE_MS = 600;
 const TRANSIENT_CAPACITY = 24;
 type Footprint = { live: boolean; x: number; z: number; angle: number; age: number };
 type Transient = {
@@ -490,21 +491,19 @@ class PyroPresentation implements AbilityPresentation {
   private firePool(zone: AbilityZoneSnapshot, emit: boolean, shimmer: boolean, frame: AbilityFrame): void {
     const kit = this.kit, x = zone.x / UNIT, z = zone.y / UNIT, radius = zone.radius / UNIT;
     const elapsed = (zone.durationMs - zone.remainingMs) / 1000;
-    const fade = Math.min(1, zone.remainingMs / 600);
+    const fade = Math.min(1, zone.remainingMs / FUEL_FADE_MS);
     const meltdown = zone.ability === 'meltdown';
     const enemies = frame.game?.enemies.snapshot.enemies;
     const zones = frame.snapshot?.zones;
     const radiusSquared = zone.radius ** 2;
     let hasContact = false;
-    if (enemies) for (const enemy of enemies) {
+    if (meltdown && enemies) for (const enemy of enemies) {
       if (enemy.health <= 0 || (enemy.x - zone.x) ** 2 + (enemy.y - zone.y) ** 2 > radiusSquared) continue;
       hasContact = true;
       break;
     }
-    // Keep the fuel running between victims while reserving its hottest value
-    // for the skin-bound ember after ignition.
-    const crowdYield = zone.ability === 'napalm-charge' ? .68 : .84;
-    const desiredGain = 1 - (hasContact ? crowdYield : .66) * Math.min(1, Math.max(0, (elapsed - .08) / .22));
+    // Fixed pools settle once. Only the suit aura yields to contact effects.
+    const desiredGain = 1 - (hasContact ? .84 : .66) * Math.min(1, Math.max(0, (elapsed - .08) / .22));
     const pockets = meltdown ? 0 : kit.low ? 10 : 16;
     const heading = authoredVariation(zone.id + x, z) * Math.PI * 2;
     const clock = kit.reducedMotion ? 0 : kit.time;
@@ -543,17 +542,18 @@ class PyroPresentation implements AbilityPresentation {
         if (!kit.supportsEffect(geometry, px, pz, .16)) continue;
         supported |= 1 << i;
       }
-      if (zones && this.sharedFuel(zones, zone.id, px, pz)) continue;
+      const strength = opacity * (zones ? this.uncoveredFuel(zones, zone.id, px, pz) : 1);
+      if (strength <= 0) continue;
       const pulse = .85 + .15 * Math.sin(clock * (4 + scatter * 3) + seed);
       const height = (layer === 0 ? .85 + .90 * scatter : .34 + .66 * scatter) * pulse * (.6 + .4 * fade);
       const width = .13 + height * .22;
       const lean = .16 * Math.sin(clock * 2.3 + seed) + .09 * c;
       kit.draw('flame', px, .06 + height * .5, pz, width, height * .5, 1, HOT,
-        opacity, 0, lean, POOL_FLAME_PHASE + seed % 32);
+        strength, 0, lean, POOL_FLAME_PHASE + seed % 32);
       if (layer === 0) {
-        kit.sprite('glow', px, .06, pz, width * 2.6, width * 2, FIRE, opacity * .45, seed, 'ground-light');
+        kit.sprite('glow', px, .06, pz, width * 2.6, width * 2, FIRE, strength * .45, seed, 'ground-light');
         if (!kit.low) kit.flowFlame(px, .08, pz, px + .32 * c, .18 + height * .48,
-          pz + .32 * s, width * .83, seed, opacity * .85, true);
+          pz + .32 * s, width * .83, seed, strength * .85, true);
         if (emit && cluster === Math.floor(kit.time * 11) % 6)
           kit.mote('spark', px, height * .59, pz, .48 * c, 1.65 + scatter, .48 * s, .049, .86, HOT);
       }
@@ -563,8 +563,9 @@ class PyroPresentation implements AbilityPresentation {
       settled.supported = supported;
     }
     if (!meltdown) kit.sprite('glow', x, .052, z, radius * 1.18, radius * 1.18, FIRE, .27 * fade, zone.id, 'ground-light');
+    // A fixed spill lights its own deck, even when the nearest victim changes.
     let nearest = radius * radius, lx = x, lz = z;
-    if (enemies) for (const enemy of enemies) {
+    if (meltdown && enemies) for (const enemy of enemies) {
       const ex = enemy.x / UNIT, ez = enemy.y / UNIT;
       const dist = (ex-x)**2 + (ez-z)**2;
       if (enemy.health <= 0 || dist > radius*radius || enemy.meleePhase !== 'approach' || enemy.windupMs > 0 || enemy.chargeMs > 0) continue;
@@ -607,13 +608,17 @@ class PyroPresentation implements AbilityPresentation {
     if (emit && !kit.low) kit.mote('spark', x, .2, z, .08, 1.4, .04, .035, .9, CORE);
   }
 
-  private sharedFuel(zones: readonly AbilityZoneSnapshot[], id: number, x: number, z: number): boolean {
+  private uncoveredFuel(zones: readonly AbilityZoneSnapshot[], id: number, x: number, z: number): number {
+    // Crossfade overlapping tongues as the older patch burns out.
+    let uncovered = 1;
     for (const other of zones) {
       if (other.id >= id || other.ability === 'meltdown' || other.element !== 'pyro' || other.shape !== 'circle') continue;
       const dx = x - other.x / UNIT, dz = z - other.y / UNIT, radius = other.radius / UNIT;
-      if (dx * dx + dz * dz < radius * radius) return true;
+      if (dx * dx + dz * dz >= radius * radius) continue;
+      if (other.remainingMs >= FUEL_FADE_MS) return 0;
+      uncovered = Math.min(uncovered, 1 - other.remainingMs / FUEL_FADE_MS);
     }
-    return false;
+    return uncovered;
   }
 
   private meltdown(zone: AbilityZoneSnapshot, x: number, z: number, fade: number, frame: AbilityFrame, emit: boolean): void {

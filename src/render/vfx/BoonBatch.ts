@@ -155,6 +155,10 @@ void main(){
      float heat=smoothstep(.22,.91,.32*plate.g+.24*grain.g+.23*plate.b+.48*vein+.3*splinter);
      // Negative phases belong to the short jets, which keep their narrow wake.
      if(phase>=0.){
+       #ifdef HAS_ABILITY_PRIORITY_MASK
+       // Keep a subdued cinder bed beneath hostile warnings.
+       prioritySample*=.64;
+       #endif
        float edgeDist=fuelSpill(vec2(p.x,-p.y),phase)+.42*(plate.g-.5)+.19*(grain.g-.5);
        body=edge(edgeDist,0.,.07)*edge(d,.94,.06);
        heat=max(heat,edge(abs(edgeDist+.055),.046,.043)*grain.b);
