@@ -12,7 +12,7 @@ def throat(k):
     pit = deck.loop(deck.DROP)
     # The original cosmetic liner let a thrown body drift below the opposite
     # bank and recover on deck. Close the five sides right down to the sump.
-    # Only the cutter details below are exempt from physical support.
+    # Only the recessed trim and swarf are exempt from physical support.
     k.plate(pit.inset(-.29), 8.67, holes=[pit.inset(-.009)],
             at=(0,0,-9.21), finish='night', edge=0)
     k.plate(pit.inset(-.21), .18, at=(0,0,-9.14), finish='night', edge=0)
@@ -24,40 +24,37 @@ def throat(k):
                 at=(0, 0, bottom), edge=.012, finish=color, group='lining')
 
 
-
 def breakers(k):
+    # The shear feeds a full-width cutter. The shorter return shaft stops
+    # at the chamfer. Leave a real fall between the two opposing banks.
+    # All teeth, shafts and cheeks join the physical metal mesh.
     def slab(x, y, z, w, d, h, color, turn=0):
-        k.plate(rect(w, d, 0), h, at=(x, y, z), turn=turn, edge=0,
-                finish=color, group='lining')
+        k.plate(rect(w, d, 0), h, at=(x, y, z), turn=turn, edge=0, finish=color)
 
-    # Opposed sloping feed shoes and the comb that strips the back roll.
-    slab(1.4, -.28, -.66, 2.74, .88, .085, 'iron', (43, 0, 0))
-    slab(1.4, -3.27, -1.29, 2.72, .62, .09, 'night', (-42, 0, 0))
+    slab(1.4, -.117, -.55, 2.74, .49, .085, 'iron', (59, 0, 0))
+    slab(.97, -3.32, -.88, 1.94, .46, .09, 'dark', (-53, 0, 0))
     for i in range(7):
-        slab(.54+.278*i, -.34, -.66, .072, .81, .159, 'cold', (43, 0, 0))
-    for i in range(5):
-        slab(.49+.336*i, -3.23, -1.29, .094, .59, .153, 'dark', (-42, 0, 0))
+        slab(.54+.278*i, -.151, -.53, .072, .53, .118, 'cold', (59, 0, 0))
 
-    for x, sign in ((.17, 1), (2.64, -1)):
-        slab(x,-2.62,-2.11,.304,1.58,1.43,'pad')
-        slab(x, -1.37, -2.24, .38, 2.49, 1.82, 'deep')
-        slab(x, -1.37, -.52, .45, 2.54, .12, 'iron', (0, 32*sign, 0))
+    for x, sign in ((.09, 1), (2.72, -1)):
+        slab(x, -1.32, -2.41, .244, 2.46, 1.85, 'deep')
+        slab(x, -1.32, -.59, .25, 2.46, .14, 'iron', (0, 53*sign, 0))
         for y in (-.58, -1.37, -2.16):
-            slab(x, y, -.51, .29, .145, .22, 'slate')
-            k.drum(.067, .09, n=6, at=(x, y, -.285), finish='steel', group='lining')
+            slab(x, y, -.51, .16, .145, .17, 'slate')
+            k.drum(.049, .08, n=6, at=(x, y, -.32), finish='steel')
 
     # Clock each successive toothed disc to carry chips along the shaft.
-    for row, y in enumerate((-.87, -1.68)):
-        level = -.88-row*.33
+    for row, (y, level, width, count) in enumerate((
+        (-.48, -.979, 2.81, 9), (-2.967, -.771, 2.075, 6),
+    )):
         def shaft(x, radius, length, color):
-            k.drum(radius, length, n=16, turn=(0, 90, 0), at=(x, y, level),
-                   finish=color, group='lining')
+            k.drum(radius, length, n=16, turn=(0, 90, 0), at=(x, y, level), finish=color)
 
-        shaft(1.4, .313, 2.49, 'dark')
-        for x in (.36, 2.45):
-            shaft(x, .41, .232, 'slate')
-            shaft(x + (.106 if x < 1 else -.106), .367, .065, 'brass')
-        for j in range(8):
+        shaft(width/2, .30, width, 'dark')
+        for x in (.238, width-.238):
+            shaft(x, .389, .236, 'slate')
+            shaft(x + (.106 if x < 1 else -.106), .35, .065, 'brass')
+        for j in range(count):
             teeth = []
             for tooth in range(8):
                 for offset, radius in ((0, .344), (.42, .474), (.66, .474), (.71, .344)):
@@ -66,14 +63,14 @@ def breakers(k):
             if row:
                 teeth.reverse()
             k.plate(teeth, .124, r=0, edge=0, turn=(0, 90, 0),
-                    at=(.49+.228*j+.114*row, y, level),
-                    finish=('iron' if row else 'steel') if j % 3 else 'alloy', group='lining')
+                    at=(.407+.235*j, y, level),
+                    finish=('iron' if row else 'steel') if j % 3 else 'alloy')
 
     for x, y, z, radius, pitch, color in [
-        (.57, -.94, -.53, .128, .023, 'alloy'),
-        (1.34, -1.19, -.525, .16, -.021, 'steel'),
-        (1.67, -1.77, -.848, .116, .029, 'brass'),
-        (1.23, -2.01, -.874, .09, -.019, 'alloy'),
+        (.57, -.59, -.59, .128, .023, 'alloy'),
+        (1.34, -.73, -.66, .16, -.021, 'steel'),
+        (1.67, -2.875, -.44, .116, .029, 'brass'),
+        (1.23, -2.783, -.44, .09, -.019, 'alloy'),
     ]:
         path = [(x+pitch*t, y+radius*cos(t), z+.009*t+radius*sin(t))
                 for t in (i*.57 for i in range(24))]
