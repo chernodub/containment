@@ -9,7 +9,7 @@ const marks = {
   headquarters:
     '<path fill-rule="evenodd" d="M30 2 52 15V37L30 48 8 37V15ZM30 9 14 18V33L20 36V21L30 15 40 21V36L46 33V18ZM26 40 30 42 34 40V24L30 21 26 24Z"/>',
 };
-const note = `<span class="tape" aria-hidden="true">Repair ready<svg class="curl" viewBox="0 0 37 32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5Q24 1 26 29M17 19 26 29 33 17"/></svg></span>`;
+const note = `<span class="tape" aria-hidden="true">Upgrade ready<svg class="curl" viewBox="0 0 37 32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5Q24 1 26 29M17 19 26 29 33 17"/></svg></span>`;
 
 export function modeKey(
   id: keyof typeof marks,

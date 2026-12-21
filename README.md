@@ -63,7 +63,7 @@ Drop napalm with <kbd>F</kbd>. Wait for the front row to catch fire, then hit <k
 
 ## Two ways aboard
 
-**Expedition** takes you through 20 rooms across 10 environments. Start with a rifle and Thruster Evade. The Starting Cache deals three random perks. Click one or press **1**, **2** or **3** to take it. Draft the rest as you go. Mix abilities from different Divisions to unlock Cross-links like Thermal Shock. Three boons from one Division activate its Resonance bonus. Open **Pause → Loadout** to pin a station recipe.
+**Expedition** takes you through 20 rooms across 10 environments. Your first run starts with a rifle and Thruster Evade. Standard and Veteran pilots get 35 armor and one medkit. Story starts with 50 armor and two medkits. The Starting Cache deals three random perks. Click one or press **1**, **2** or **3** to take it. Draft the rest as you go. Mix abilities from different Divisions to unlock Cross-links like Thermal Shock. Three boons from one Division activate its Resonance bonus. Open **Pause → Loadout** to pin a station recipe.
 
 Your suit shows your two strongest Divisions on the helmet and shoulders. The leading Division supplies the backpack. Its lights brighten as Overdrive charges. Three cards from one Division paint the gauntlet on its side, and five paint the knee. Logistics adds ivory cuffs.
 
@@ -73,13 +73,15 @@ Your suit shows your two strongest Divisions on the helmet and shoulders. The le
 
 ## Between runs · Berth 13
 
-Open **Headquarters** from the title or debrief to rebuild a shipboard service bay on New Earth. Even a first-room defeat brings back the two parts you need for one repair. Pick the Foundry for 25 armor, the Relay for 75 credits or the Nursery for an extra medkit. Spend six more parts on a bay to recall a Dash, Overdrive or Power Core you’ve already drafted. It fills its slot alongside your starting pick for 35 less starting armor.
+**Clear two sectors on your first expedition and you can afford Twin Feed.** Even if you die in the third, you bring home its plans and three parts. Open **Headquarters** on the debrief, spend those parts, and the next run opens with a shotgun that fires its second shot twice as fast. Or spend the same three parts on an extra medkit for every future expedition.
 
-Choose **one** support option for new Expeditions and switch it freely. **Continue** keeps your saved loadout. Infinite earns parts and scans while keeping its own starting conditions. Inspect the three monitors to display specimens, pin blueprints for another run and read transcripts from the passenger manifest.
+- **Armory** lets you equip one permanent weapon specialization. Fifth Rail and Deadeye are available immediately. Clear sectors 2, 4 and 6 to recover plans for Twin Feed, Redline and Fast Fuse. All five base guns remain available in combat, and you can still draft weapon evolutions.
+- **Suit perks** stack. Field Weld repairs armor after a clear, Trauma Case adds medkits at launch, Grenade Press replenishes grenades and Second Pulse brings you back from one lethal hit per run. Buy higher ranks to strengthen each perk.
+- **Service bays** supply one extra benefit. Restore the Foundry for 25 armor, Relay for 75 credits or Nursery for a medkit. Upgrade a bay to recall a discovered Dash, Overdrive or Power Core at a cost of 35 starting armor. Select the monitors to inspect scans, pin blueprints and read passenger recordings.
 
-- Each defeat or victory earns one part, plus one on your first return or a run with a new scan, blueprint or personal distance record.
-- Every four sectors cleared or three Infinite levels gained earn another part, up to five. Victory adds two. Repairs cost 24 parts in all. After that, the archive keeps growing.
-- Your existing Field Record gives you a head start. Headquarters and checkpoints save separately in this browser.
+Each defeat or victory pays one part, plus one on your first return or a run with a new scan, blueprint or distance record. Every two sectors cleared add one part. Victory adds two more. Infinite earns parts every three levels gained, up to five extra, and keeps its own starting conditions. Parts stop accruing when you can afford every remaining upgrade.
+
+Headquarters and checkpoints save separately in this browser. **Continue** keeps the weapon specialization, suit ranks and support that you took on that run. **Quick start** uses your latest equipment.
 
 <details>
 <summary><strong>Field notes</strong> · Waves, supplies and saves</summary>
@@ -87,7 +89,7 @@ Choose **one** support option for new Expeditions and switch it freely. **Contin
 - Expedition waves can overlap. The counter tracks the whole room, so watch the hatches while you finish off a group. In Awakening Bay, circle the recovery trolley to split the pack.
 - When several boons hit the same enemy within a second, the strongest hit counts in full. The others deal 60% damage on Standard and 30% on Veteran. Story keeps every hit at full strength.
 - On Standard, boon and status damage and kills earn half the usual Overdrive charge. On Veteran they earn a quarter. Direct hits with weapons and active abilities still earn full charge.
-- From room 5, every five swarm crawlers you kill restore 2 armor on Standard and Veteran, up to 16 per room. On Veteran that drops to 1 armor per five kills and 6 per room from room 11. Watch for elites that resist freezes and launches in the final six rooms.
+- On Standard and Veteran, every five swarm crawlers restore 3 armor, up to 6 per room. From room 5, they restore 2 armor per five kills, up to 16 per room. On Veteran that drops to 1 armor per five kills and 6 per room from room 11. Watch for elites that resist freezes and launches in the final six rooms.
 - Infinite changes attack patterns every 45 seconds. Follow the gold arrow to a timed supply drop for a grenade and a shard sweep. Reserves are unlimited. You still have to reload.
 - Each Infinite level earns a draft or service stop. Extra XP carries over. After the last stop, the late rewards repeat and you keep your build.
 - Expedition checkpoints include pending rewards when browser storage is available. **Continue** restores the last checkpoint. Death clears it. Leaving Infinite ends that run and keeps your Expedition checkpoint safe. Your best survival time is stored on this device.

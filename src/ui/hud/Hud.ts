@@ -907,6 +907,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         threats.effect(event, game.player);
         encounterCues.effect(event, game.encounter.beat ?? -1);
         onboarding.effect(event);
+        if(event.secondPulse)toasts.show(`Second pulse · Back with ${event.secondPulse} HP`, 'health', 'reward', 'second-pulse', '', '');
         if(event.selfBlast)toasts.show(`Your own blast · ${Math.round(event.selfBlast.radius-event.selfBlast.distance)} inside radius`, 'warning', 'warning', 'self-blast', '', '');
         if (event.rocketUnarmed) showDenial('Inside arming distance');
         if (event.lethal && (event.type === 'hit' || event.type === 'acid' || event.contact)) {

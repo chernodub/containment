@@ -26,9 +26,11 @@ export const EXPEDITION_BOONS = Object.freeze({
 
 /** One pick per reward leaves the biggest gap in the opening kit. Veteran
  * sheds that protection over several rooms, through the first interlock. */
-export function onePickRelief(depth:number, infinite:boolean, mode:DifficultyId):number {
+export function onePickRelief(depth:number, infinite:boolean, mode:DifficultyId, issued=false):number {
  if(infinite)return .88;
  if(depth<1)return 1;
+ // Keep the first lesson intact. Rooms 2–4 test the suit before the first clinic.
+ if(issued&&mode!=='story'&&depth<=3)return .94;
  if(mode==='veteran'&&depth>=4){
   if(depth<=8)return .88;
   return .9 + .1*latePressureProgress(depth,mode,true);

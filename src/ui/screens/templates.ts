@@ -1,3 +1,5 @@
+import {SPECIALIZATIONS} from '../../game/combat/specializations';
+import {outfitRecap} from '../headquarters/workshop';
 import {isWeaponCard, WEAPON_BOONS} from '../../game/roguelike/weaponCards';
 import {isLegend} from '../../game/roguelike/legends';
 import {ARSENAL,evolutions,FORMS,FUSIONS,REACTIONS} from '../../game/roguelike/evolutions';
@@ -393,7 +395,7 @@ function keyIcon(key:string):string{
 const faceBadge=(kind:string,iconName:keyof typeof CARD_ICONS,label:string,extra='')=>`<span class="cf-badge ${extra}" data-badge="${kind}" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${CARD_ICONS[iconName]}</span>`;
 const keyChip=(keyCap:string)=>keyCap?`<span class="cf-key" aria-label="Key ${escapeHtml(keyCap)}">${escapeHtml(keyCap==='SHIFT'?'Shift':keyCap)}</span>`:'';
 
-export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord?: FieldRecord): string {
+export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord?: FieldRecord, payout=''): string {
   const offers=game.rewardOffers, {build,run}=game.expedition, credits=game.combat.snapshot.credits;
   const starting=run.phase==='starting-boon', guardian=game.node.reward==='rare-upgrade', source=game.rewardSource;
   const division=source&&source!=='overclock'&&!isStationId(source)?DIVISIONS[source]:null;
@@ -548,8 +550,10 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
   const infinite=getInfinite(game);
   const sector=`Sector ${serial(game.node.depth+1)}`;
   const location=infinite?(starting?'Infinite':`Infinite · Level ${infinite.level}`):sector;
-  const support=run.launch?` &nbsp; / &nbsp; Berth 13 · ${run.launch==='advance'&&!credits?'Advance spent':launchName(run.launch)}`:'';
-  const context=run.bonusDraft?'Bonus pick':`${location}${support}`;
+  const gear=[starting&&run.outfit?.weapon?SPECIALIZATIONS[run.outfit.weapon].name:'',
+    run.launch?run.launch==='advance'&&!credits?'Advance spent':launchName(run.launch):''].filter(Boolean);
+  const support=gear.length?` &nbsp; / &nbsp; Berth 13 · ${gear.join(' · ')}`:'';
+  const context=run.bonusDraft?'Bonus pick':`${location}${support}${payout?' &nbsp; / &nbsp; '+payout:''}`;
   const note=offers.length&&!run.bonusDraft?'<span class="cache-tape">Choose one</span>':'';
   return `<section class="panel choice-panel draft-panel cf-cache sector-console screen-enter" data-draft-id="${run.seed}-${game.node.id}-${run.draftRoll??0}-${Number(!!run.bonusDraft)}" data-reward-step="cards" data-reward-source="${starting?'starting':source??'division'}"><div class="screen-heading"><div><span class="eyebrow">${context}</span><div class="cache-title"><h2>${sourceName}</h2>${note}</div></div>${creditBalance(credits)}</div>
     <div class="choice-grid">${offers.map(card).join('')}</div>
@@ -636,7 +640,7 @@ function inventoryStrip(game:DepthGame) {
   </div>`;
 }
 
-export function shopScreen(game: DepthGame): string {
+export function shopScreen(game: DepthGame, payout=''): string {
   const infinite=getInfinite(game);
   const run=game.expedition.run, resources=game.combat.snapshot;
   const upgrades=availableAugmentUpgrades(game.expedition.build);
@@ -759,7 +763,7 @@ export function shopScreen(game: DepthGame): string {
   const allocation=included ? `<p class="supply-included"><b>Included</b> ${included}</p>` : '';
   return `<section class="panel requisition-panel sector-console screen-enter" data-reward-step="cards" data-reward-source="${game.node.reward}" aria-labelledby="requisition-title">
     <header class="requisition-header">
-      <div>${tag(infinite?`LEVEL ${infinite.level}`:`SECTOR ${serial(game.node.depth+1)} / ${total(game)}`)}<h2 id="requisition-title">Supply station</h2>${contractPayout(game)}</div>
+      <div>${tag(infinite?`LEVEL ${infinite.level}`:`SECTOR ${serial(game.node.depth+1)} / ${total(game)}${payout?' · '+payout:''}`)}<h2 id="requisition-title">Supply station</h2>${contractPayout(game)}</div>
       <div class="station-inventory">${allocation}${inventoryStrip(game)}</div>
     </header>
     <div class="requisition-stock" tabindex="0" role="region" aria-label="Available stock">
@@ -1028,7 +1032,7 @@ export function buildIcons(game: DepthGame, recap = false): string {
   const silent=dormantCards(build);
   const heldLinks=(!recap&&ownedLinks.length?`<p class="loadout-station-links"><b>Station links</b> · ${ownedLinks.map(escapeHtml).join(' · ')}</p>`:'')+
     (!recap&&silent.length?`<p class="loadout-station-links"><b>Cannot fire in this version</b> · ${silent.map(escapeHtml).join(' · ')}</p>`:'');
-  return `<div class="division-loadout"><div class="build-sockets">${slots}</div>${recap?capstones:recipePursuit(game,build,game.node.depth)}${summary}<div class="build-divisions">${columns}</div>${station}${heldLinks}${!recap&&capstones?`<details class="loadout-recipes"><summary>${escapeHtml(mapSummary)} <small>· Recipe map</small></summary>${capstones}</details>` : ''}</div>`;
+  return `<div class="division-loadout"><div class="build-sockets">${slots}</div>${recap?'':outfitRecap(game.expedition.run.outfit)}${recap?capstones:recipePursuit(game,build,game.node.depth)}${summary}<div class="build-divisions">${columns}</div>${station}${heldLinks}${!recap&&capstones?`<details class="loadout-recipes"><summary>${escapeHtml(mapSummary)} <small>· Recipe map</small></summary>${capstones}</details>` : ''}</div>`;
 }
 
 function pauseWeapons(game: DepthGame): string {
@@ -1051,7 +1055,7 @@ function pauseWeapons(game: DepthGame): string {
     ).join('')}</div>
     ${ids.map(id => `<article class="pause-weapon-detail" id="pause-weapon-${id}" ${id === weapon ? '' : 'hidden'}>
       ${studioImage(`weapon-${id}`, 'pause-weapon-art')}
-      <div><h3>${WEAPONS[id].label}</h3><p>${WEAPON_JOBS[id]} · ${behavior[id]}</p><p>${guidance}</p>${branches(id)}
+      <div><h3>${WEAPONS[id].label}</h3><p>${WEAPON_JOBS[id]} · ${behavior[id]}</p>${game.expedition.run.outfit?.weapon===id?`<p><b>${SPECIALIZATIONS[id].name} · Equipped</b> ${SPECIALIZATIONS[id].description}</p>`:''}<p>${guidance}</p>${branches(id)}
       <p class="weapon-ammo" aria-label="${ammo[id].magazine} loaded, ${infinite || ammo[id].reserve === -1 ? 'unlimited' : ammo[id].reserve} reserve"><strong>${ammo[id].magazine}</strong><span>/ ${infinite || ammo[id].reserve === -1 ? '∞' : ammo[id].reserve}</span></p></div>
     </article>`).join('')}
   </section>`;

@@ -1,6 +1,7 @@
 import {EXPEDITION_BOONS} from '../../game/difficulty';
-import {HeadquartersStore, HQ_KEY, equipped, launchName, restored} from '../headquarters/progress';
+import {HeadquartersStore, HQ_KEY, equipped, launchName, canUpgrade} from '../headquarters/progress';
 import {HeadquartersScreen, headquartersStatus} from '../headquarters/screen';
+import {outfitLabel} from '../headquarters/workshop';
 import {blueprint} from '../headquarters/archives';
 import {marinePortrait} from './rigPortraits';
 import {missionBadge} from '../icons/insignia';
@@ -78,6 +79,12 @@ export function createScreens(context: ScreenContext) {
   const saveField=()=>{headquarters.fieldUnsaved=!saveFieldRecord(storage,fieldRecord);};
   const fieldSeed=()=>{const {version,seed}=game.expedition.run;return `${version}:${seed}`;};
   const fieldRunId=()=>fieldRecord.active?.seed===fieldSeed()?fieldRecord.active.id:fieldSeed();
+  const returnTrip=()=>{
+    const infinite=isInfiniteGame(game);
+    const id=infinite?'arena:'+makeId():fieldRunId();
+    const newTech=!infinite&&fieldRecord.pending?.run===id?fieldRecord.pending.ids.filter(blueprint).length:0;
+    return {...getHeadquartersReturn(game),id,newTech,firstExpedition:!infinite&&!fieldRecord.runs};
+  };
   const claimFieldCard=(id:string|undefined)=>{
     if(isInfiniteGame(game))return;
     refreshField();
@@ -114,7 +121,7 @@ export function createScreens(context: ScreenContext) {
   };
   const difficultySummary = (mode: typeof modes[number]) => {
     if (mode === 'story') return 'Gentler attacks and more healing. Boons stack at full damage.';
-    const pressure = mode === 'veteran' ? 'Faster enemies and less armor.' : 'Balanced combat and recovery.';
+    const pressure = mode === 'veteran' ? 'Faster enemies and less armor.' : 'Limited supplies. Improve your kit between runs.';
     const percent = Math.round(EXPEDITION_BOONS[mode].overlapDamage * 100);
     return `${pressure} Extra hits from overlapping boons deal ${percent}% damage.`;
   };
@@ -127,9 +134,9 @@ export function createScreens(context: ScreenContext) {
       </button>`).join('')}
     </div>
     ${liaisonCards()}
-    ${restored(headquarters.store.data)?`<button class="hq-profile" id="headquarters">
-      ${icon('ship')}<b>Headquarters</b> ${launchName(launch())}<span>Change ${icon('arrow')}</span>
-    </button>`:''}
+    <button class="hq-profile" id="headquarters">
+      ${icon('ship')}<b>Headquarters</b> ${outfitLabel(headquarters.store.data)} · ${launchName(launch())}<span>${canUpgrade(headquarters.store.data)?'Upgrade ready':'Change'} ${icon('arrow')}</span>
+    </button>
     <div class="difficulty-actions">
       <button id="difficulty-back" class="quiet"><kbd>Esc</kbd> Back</button>
       ${game.canContinue?'<span class="checkpoint-hint">Starting a new expedition replaces your checkpoint.</span>':''}
@@ -391,7 +398,7 @@ export function createScreens(context: ScreenContext) {
       headquarters.show();
       playUiCue(audio,'tab');
       syncScreen(true);
-      root.querySelector<HTMLElement>('[data-terminal][aria-pressed=true]')?.focus();
+      root.querySelector<HTMLElement>('[data-section][aria-pressed=true]')?.focus();
     });
     const closeHeadquarters=()=>{
       headquarters.open=false;
@@ -417,7 +424,7 @@ export function createScreens(context: ScreenContext) {
       if(aside&&next&&!focus.startsWith('hq-prev')&&!focus.startsWith('hq-next')&&next.querySelector('#'+focus))next.scrollTop=aside.scrollTop;
       el(focus)?.focus({preventScroll:true});
       el(focus)?.scrollIntoView({block:'nearest'});
-      if(repair&&!motion.matches)root.querySelector('[data-terminal][aria-pressed=true]')?.parentElement?.animate(
+      if(repair&&!motion.matches)root.querySelector('.hq-aside')?.animate(
         [{filter:'brightness(1.7)'},{filter:'brightness(1)'}],{duration:680,easing:'ease-out'});
     });
     listen('start',()=>{
@@ -538,11 +545,8 @@ export function createScreens(context: ScreenContext) {
       // Settle once per actual play session, including retries of one arena seed.
       recordedSession=game.sessionCards;
       refreshField();
-      const id=infinite?'arena:'+makeId():fieldRunId();
-      const discovered=!infinite&&fieldRecord.pending?.run===id?fieldRecord.pending.ids.filter(blueprint).length:0;
-      headquarters.receipt=fieldRecord.lastRun===id?undefined:headquarters.store.finish({
-        ...getHeadquartersReturn(game),id,newTech:discovered,firstExpedition:!infinite&&!fieldRecord.runs,
-      });
+      const trip=returnTrip(), {id}=trip;
+      headquarters.receipt=fieldRecord.lastRun===id?undefined:headquarters.store.finish(trip);
       if(!infinite&&headquarters.receipt){
         fieldChange=recordRunEnd(fieldRecord,{id,won:status==='complete',sector:game.node.depth+1,owned:game.expedition.build.mutations,triggers:game.combat.protocolTriggers});
         fieldRecord=fieldChange.record;
@@ -635,7 +639,12 @@ export function createScreens(context: ScreenContext) {
     else if(difficultyOpen) html=difficultyCards();
     else if(isMenu) html=titleScreen(game,settingsOpen?settings():'',settingsOpen,creditsOpen,controlsOpen,continuation,fieldRecord,headquartersStatus(headquarters.store.data));
     else if(status==='paused') html=secondary.pauseScreen(game,pauseTab,pauseTab==='settings'?settings():'',context.graphicsLost());
-    else if(status==='reward') html=(game.rewardOffers.length||game.node.reward==='upgrade'||game.node.reward==='rare-upgrade')?secondary.draftScreen(game,installedBonus?.node===game.node.id?installedBonus.offer:undefined,infinite?undefined:fieldRecord):secondary.shopScreen(game);
+    else if(status==='reward') {
+      const payout=!infinite&&run.outfit&&run.phase==='reward'?headquarters.returnPreview(returnTrip()):'';
+      html=(game.rewardOffers.length||game.node.reward==='upgrade'||game.node.reward==='rare-upgrade')
+        ?secondary.draftScreen(game,installedBonus?.node===game.node.id?installedBonus.offer:undefined,infinite?undefined:fieldRecord,payout)
+        :secondary.shopScreen(game,payout);
+    }
     else if(status==='route') html=game.node.templateId==='manual-control-chamber'?secondary.destroyScreen():secondary.routeScreen(game,selectedRoute);
     else html=secondary.resultsScreen(game,fieldRecord,fieldChange,stationOfferState,shownStationLinks,headquarters.debrief());
     if (!infinite && status === 'paused' && pauseTab === 'settings' && !graphicsBlocked) {
@@ -673,7 +682,7 @@ export function createScreens(context: ScreenContext) {
       : deal && focusedCard ? root.querySelector<HTMLElement>(`[data-draft-id="${CSS.escape(deal)}"] [data-mutation="${CSS.escape(focusedCard.dataset.mutation!)}"]`) : null;
     if(graphicsBlocked && !context.graphicsLost() && !context.recovering()) el('graphics-continue')?.focus();
     else if(!graphicsBlocked&&pendingHandling) showHandling(root);
-    else if(!infinite&&status==='dead'&&status!==previousStatus&&!graphicsBlocked) (root.querySelector<HTMLElement>('#start.primary')??root.querySelector<HTMLElement>('#retry-rig'))?.focus({preventScroll:true});
+    else if(!infinite&&status==='dead'&&status!==previousStatus&&!graphicsBlocked) ((canUpgrade(headquarters.store.data)?el('headquarters'):null)??root.querySelector<HTMLElement>('#start.primary')??root.querySelector<HTMLElement>('#retry-rig'))?.focus({preventScroll:true});
     else if (stock && nextStock && (active===stock || focusId?.startsWith('purchase-'))) {
       const items = [...nextStock.querySelectorAll<HTMLButtonElement>('[data-purchase]')];
       const index = Math.max(0,items.findIndex(item => item === focusReplacement));
@@ -727,6 +736,13 @@ export function createScreens(context: ScreenContext) {
     }
     if(headquarters.open) {
       if(event.key==='Escape'){event.preventDefault();el('hq-back')?.click();}
+      else if(target?.matches('[data-section],[data-gun],[data-perk]')&&event.key.startsWith('Arrow')){
+        event.preventDefault();
+        const selector=target.matches('[data-section]')?'[data-section]':target.matches('[data-gun]')?'[data-gun]':'[data-perk]';
+        const buttons=[...root.querySelectorAll<HTMLButtonElement>(selector)];
+        const delta=event.key==='ArrowRight'||event.key==='ArrowDown'?1:-1;
+        buttons[(buttons.indexOf(target as HTMLButtonElement)+delta+buttons.length)%buttons.length]?.click();
+      }
       else if(target?.matches('[data-terminal]')&&event.key.startsWith('Arrow')){
         event.preventDefault();
         const buttons=[...root.querySelectorAll<HTMLButtonElement>('[data-terminal]')];
@@ -910,9 +926,11 @@ export function createScreens(context: ScreenContext) {
   return {
     syncScreen,
     get launch(){return launch();},
+    get outfit(){const {weapon,ranks}=headquarters.store.data;return {weapon,ranks};},
     beginFieldRun() {
       const seed=fieldSeed(), id=`${seed}:${makeId()}`;
       refreshField();
+      headquarters.receipt=undefined;
       fieldRecord={...fieldRecord,active:{seed,id}};
       delete fieldRecord.pending;
       fieldChange=undefined;

@@ -12,9 +12,17 @@ Code: `src/game/roguelike/divisions.ts` (rules and data), `cacheDraft.ts` (what 
 
 ## The marine starts with almost nothing
 
-No rig selection. A run starts with the rifle and one built-in dash, **Thruster Evade** (`evade`,
-belongs to no Division). Everything else is drafted, slot by slot. Kits are mixed: Seismic Slam
-on Q, Tesla Pylon on F and Whiteout on V is a legal build.
+A fresh expedition opens with the rifle and **Thruster Evade** (`evade`, no Division).
+Berth 13 can issue one specialized weapon, all purchased suit ranks and one supply or recalled Core.
+The weapon perk works alongside that gun’s drafted evolution. It grants no Division count or Cache credit.
+The recalled Core occupies its slot before the opening draw. Draft the rest slot by slot.
+Seismic Slam on Q, Tesla Pylon on F and Whiteout on V is a legal build.
+
+The first four sectors on Standard and Veteran limit armor regained from swarm kills to six per room.
+The opening lesson keeps its original damage. Sectors 2–4 apply a 0.94 multiplier to incoming enemy
+damage before the first clinic. The intended first return is around two clears, when Twin Feed becomes
+available. Nothing forces a loss. Story keeps its original supplies and damage curve. Infinite uses a
+separate start. Existing checkpoints without an outfit retain their original rules.
 
 ## Divisions
 

@@ -1,10 +1,15 @@
+import {SPECIALIZATIONS} from '../../game/combat/specializations';
+import type {WeaponId} from '../../game/combat/types';
+import {PERKS,type Perk} from '../../game/roguelike/outfit';
+import {partMark,amount,weaponRack,perkRack,outfitLabel} from './workshop';
 import {ABILITY_CATALOG,RIG_CATALOG} from '../../game/abilities/catalog';
 import {CORE_DIVISION_IDS,DIVISIONS} from '../../game/roguelike/divisions';
 import {ARMOR_TRADE,isLaunch} from '../../game/roguelike/launch';
 import type {FieldRecord} from '../fieldRecord';
 import {icon} from '../icons';
 import {escapeHtml} from '../screens/initialTemplates';
-import {ARCHIVES,BAYS,COSTS,HeadquartersStore,equipped,facilities,issuingBay,launchName,parts,restored,
+import {ARMORY,CLEAR_TARGET,canUpgrade,readyWeapon,readyPerk,readyBay,maxUpgrades,upgrades,
+  ARCHIVES,BAYS,COSTS,settle,type ReturnTrip,HeadquartersStore,equipped,facilities,issuingBay,launchName,parts,restored,
   type Archive,type Bay,type Headquarters,type Receipt} from './progress';
 import {archives,archiveGoal,collections,newTapes,type Exhibit} from './archives';
 import '../styles/headquarters.css';
@@ -14,23 +19,25 @@ const stories={
   relay:['The long-range dish is gone. One local circuit still reaches the supply office.','A map of New Earth resolves through the noise. Supply has accepted your call sign.','The inner rings hold steady. The relay can copy an Overdrive pattern into the suit.'],
   garden:['The irrigation pipes are dry. A seed envelope is wedged behind the pump.','The first leaves open under the lamps. Medicinal cuttings go into the field kits.','The first pears are ripe. The canopy feeds enough power back to print a Power Core.'],
 };
-const partMark='<svg viewBox="0 0 32 32" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="M8 3H24L31 16 24 29H8L1 16ZM11 9 7 16 11 23H21L25 16 21 9ZM13 12H19L21 16 19 20H13L11 16Z"/></svg>';
-const amount=(n:number)=>`${n} part${n===1?'':'s'}`;
-const ready=(h:Headquarters)=>BAYS.find(id=>COSTS[h.levels[id]]<=parts(h));
+type Section='armory'|'perks'|'bays';
+const sections=[['armory','Armory','rifle'],['perks','Suit perks','armor'],['bays','Service bays','ship']] as const;
+const blueprints=(r:Receipt)=>ARMORY.filter(id=>CLEAR_TARGET[id]>0&&CLEAR_TARGET[id]>r.previousDepth&&CLEAR_TARGET[id]<=r.depth);
 const isBay=(id:string):id is Bay=>BAYS.some(b=>b===id);
-const recordLabel=(h:Headquarters)=>restored(h)===6?'Fully restored':`${amount(parts(h))}${ready(h)?' · Repair ready':''}`;
+const recordLabel=(h:Headquarters)=>upgrades(h)===maxUpgrades?'Fully restored':amount(parts(h));
 const returnLine=(r:Receipt)=>{
   const tapes=newTapes(r.previousDepth,r.depth);
+  const found=blueprints(r);
+  if(found.length)return [r.parts?'+'+amount(r.parts):'',...found.map(id=>SPECIALIZATIONS[id].name+' plans')].filter(Boolean).join(' · ');
   return [r.parts?'+'+amount(r.parts):'',r.specimens?`${r.specimens} new scan${r.specimens>1?'s':''}`:'',
     r.tech?`${r.tech} blueprint${r.tech>1?'s':''}`:'',tapes?`${tapes} recording${tapes>1?'s':''}`:''].filter(Boolean).join(' · ');
 };
 
 export function headquartersStatus(h:Headquarters) {
-  const balance=parts(h), repairs=restored(h);
+  const balance=parts(h), count=upgrades(h);
   return {
-    progress: Math.round(20 * repairs / 6),
-    repair: !!ready(h),
-    status: repairs === 6 ? 'Fully restored' : balance ? amount(balance) : 'Headquarters',
+    progress: Math.round(20 * count / maxUpgrades),
+    repair: canUpgrade(h),
+    status: count === maxUpgrades ? 'Fully restored' : balance ? amount(balance) : 'Headquarters',
   };
 }
 
@@ -58,7 +65,7 @@ function bayPanel(h:Headquarters,id:Bay,record:FieldRecord) {
         title="${escapeHtml(hint)}" aria-description="${escapeHtml(hint)}" style="--division:${source.color}">
         ${icon(known?key:'lock')}<span>${core.name}<small>${issue===key?'Equipped':known?source.short:source.short+' Caches'}</small></span></button>`;
     }).join('')}</div>`:level===1?spend:''}</div>
-    ${cost&&balance<cost?`<p class="hq-help">Need ${amount(cost-balance)} more. Earn 1 per return, 1 for a discovery and 1 every four sectors or three Infinite levels. Victory adds 2.</p>`:''}`;
+    ${cost&&balance<cost?`<p class="hq-help">Need ${amount(cost-balance)} more. Earn 1 per return, 1 for a discovery and 1 every two sectors or three Infinite levels. Victory adds 2.</p>`:''}`;
 }
 
 function archivePanel(h:Headquarters,id:Archive,items:Exhibit[],item?:Exhibit) {
@@ -84,6 +91,9 @@ export class HeadquartersScreen {
     return this.store.warning||(this.fieldUnsaved?'Field Record unavailable. New blueprints last only in this tab.':'');
   }
   receipt?:Receipt;
+  private section:Section='armory';
+  private gun:WeaponId='rifle';
+  private perk:Perk='weld';
   private selected:Bay|Archive='forge';
   private inspecting?:string;
   private entries:Exhibit[]=[];
@@ -93,14 +103,27 @@ export class HeadquartersScreen {
   show() {
     this.open=true;
     const h=this.store.data;
-    this.selected=ready(h)??BAYS.find(id=>h.levels[id]<2)??issuingBay(h.issue)??'forge';
+    const newGun=this.receipt&&blueprints(this.receipt).reverse().find(id=>!h.unlocked.includes(id));
+    const weapon=readyWeapon(h), perk=readyPerk(h), bay=readyBay(h);
+    this.section=newGun||weapon?'armory':perk?'perks':bay?'bays':'armory';
+    this.gun=newGun??weapon??h.weapon??'rifle';
+    this.perk=perk??'weld';
+    this.selected=bay??BAYS.find(id=>h.levels[id]<2)??issuingBay(h.issue)??'forge';
     this.inspecting=undefined;
     this.message='';
+  }
+  // Project the same award the debrief would pay. Nothing is banked until
+  // the expedition ends, so revisiting a saved Cache cannot farm parts.
+  returnPreview(trip:ReturnTrip) {
+    const receipt=settle(this.store.data,trip)?.receipt;
+    if(!receipt)return '';
+    const plans=blueprints(receipt).find(id=>CLEAR_TARGET[id]===trip.clears);
+    return [receipt.parts?'+'+amount(receipt.parts)+' on return':'',plans?SPECIALIZATIONS[plans].name+' plans':''].filter(Boolean).join(' · ');
   }
   debrief() {
     const h=this.store.data,summary=this.receipt&&returnLine(this.receipt);
     return `<button class="hq-return" id="headquarters">${partMark}<b>Headquarters</b><span>${summary||recordLabel(h)}</span>
-      <strong>${ready(h)?'Repair ready':'Visit Berth 13'} ${icon('arrow')}</strong></button>
+      <strong>${canUpgrade(h)?'Upgrade ready':'Visit Berth 13'} ${icon('arrow')}</strong></button>
       ${this.warning?`<p class="save-note" role="status">${this.warning}</p>`:''}`;
   }
   render(record:FieldRecord,canContinue:boolean,planning:boolean,checkpointWarning:string) {
@@ -116,35 +139,64 @@ export class HeadquartersScreen {
         ${item?.image??icon(archives[id].mark)}<span>${archives[id].name} · ${exhibits[id].length}</span>
         <b>${item?escapeHtml(item.name):'No signal'}</b></button>`;
     };
-    return `<main class="hq">
-      <header><div><span class="hq-kicker">New Earth &nbsp; / &nbsp; Headquarters</span><h2>Berth 13</h2></div>
-        <p>Rebuild the ship’s service bay from field records. Choose one support option for new expeditions.</p>
-        <div class="hq-balance">${partMark}<div><b>${amount(parts(h))}</b><small>${restored(h)} / 6 repairs</small></div></div></header>
-      <div class="hq-middle">
-        <div class="hq-stage">
-          <div class="hq-room" aria-label="Berth 13 bays and archive monitors">${BAYS.map((id,index)=>{
+    const rack=this.section==='armory'?weaponRack(h,this.gun):this.section==='perks'?perkRack(h,this.perk):null;
+    const ready={armory:readyWeapon(h),perks:readyPerk(h),bays:readyBay(h)};
+    const next=ARMORY.find(id=>CLEAR_TARGET[id]>h.deepest);
+    const goal=next?`Clear sector ${CLEAR_TARGET[next]} to recover the ${SPECIALIZATIONS[next].name} plans.`:'All weapon plans recovered.';
+    const help=this.section==='bays'?'Choose one support option. Select a monitor to browse the archives.':
+      this.section==='perks'?'Earn parts on defeat or victory. Perks apply to new expeditions only.':
+      h.recent.length?`Best clear · ${h.deepest} / 20 &nbsp; · &nbsp; ${goal}`:'Your first return earns at least two parts. '+goal;
+    const room=`<div class="hq-room" aria-label="Berth 13 bays and archive monitors">${BAYS.map((id,index)=>{
             const level=h.levels[id],cost=COSTS[level];
             return `<div class="hq-bay" style="background-image:url('${import.meta.env.BASE_URL}assets/ui/berth13/deck-${level}.webp');background-position:${50*index}% center">
               <button id="hq-${id}" data-terminal="${id}" aria-pressed="${id===this.selected}" aria-label="${facilities[id].name}, ${level} of 2 repairs">
               <span>${facilities[id].name}<i data-on="${level>0}"></i><i data-on="${level>1}"></i></span>
               ${cost<=parts(h)?`<small>${partMark} ${cost}</small>`:''}</button>
               ${monitor(ARCHIVES[index])}</div>`;
-          }).join('')}</div>
-          <div class="hq-feedback" role="status">${this.warning||escapeHtml(checkpointWarning)||this.message||
-            (this.receipt&&returnLine(this.receipt)?'Last return &nbsp; / &nbsp; '+returnLine(this.receipt):
-            h.recent.length?'Select a monitor to inspect or change its display.':h.earned?'Your Field Record supplied the first parts.':'Finish a run in either mode to fund your first repair.')}</div>
+          }).join('')}</div>`;
+    return `<main class="hq">
+      <header><div><span class="hq-kicker">Headquarters</span><h2>Berth 13</h2></div>
+        <nav class="hq-nav" aria-label="Headquarters stations">${sections.map(([key,name,mark])=>
+          `<button id="hq-${key}" data-section="${key}" aria-pressed="${this.section===key}">${icon(mark)}${name}
+            ${ready[key]?'<i aria-label="Upgrade ready"></i>':''}</button>`).join('')}</nav>
+        <div class="hq-balance">${partMark}<div><b>${amount(parts(h))}</b><small>${upgrades(h)} / ${maxUpgrades} upgrades</small></div></div></header>
+      <div class="hq-middle">
+        <div class="hq-stage">
+          ${rack?.stage??room}
+          <div class="hq-feedback" role="status">${this.warning||escapeHtml(checkpointWarning)||this.message||help}</div>
         </div>
-        <section class="hq-aside" aria-live="polite">${bay?bayPanel(h,bay,record):archivePanel(h,key,this.entries,this.entry)}</section>
+        <section class="hq-aside" aria-live="polite">${rack?.panel??(bay?bayPanel(h,bay,record):archivePanel(h,key,this.entries,this.entry))}</section>
       </div>
       <footer><button class="quiet" id="hq-back"><kbd>Esc</kbd> Back</button>
-        <div><small>Next expedition</small><b>${launchName(issue)}</b></div>
-        ${issue?'<button class="quiet" id="hq-clear">Unequip</button>':''}
+        <div><small>Next expedition</small><b>${outfitLabel(h)} · ${launchName(issue)}</b></div>
+        ${issue&&this.section==='bays'?'<button class="quiet" id="hq-clear">Remove support</button>':''}
         ${canContinue&&!planning?'<button id="continue" class="secondary" title="Resume with the original loadout">Continue saved run</button>':''}
         <button id="hq-play" class="primary">${planning?'Return to launch':'New expedition'} ${icon('arrow')}</button></footer>
     </main>`;
   }
   bind(root:HTMLElement,record:FieldRecord,update:(focus:string,repair?:boolean)=>void) {
     const show=(focus:string)=>{this.message='';update(focus);};
+    for(const button of root.querySelectorAll<HTMLButtonElement>('[data-section],[data-gun],[data-perk]'))button.onclick=()=>{
+      if(button.dataset.section)this.section=button.dataset.section as Section;
+      if(button.dataset.gun)this.gun=button.dataset.gun as WeaponId;
+      if(button.dataset.perk)this.perk=button.dataset.perk as Perk;
+      show(button.id);
+    };
+    const specialize=root.querySelector<HTMLButtonElement>('#hq-specialize');
+    if(specialize)specialize.onclick=()=>{
+      const buy=specialize.dataset.buy==='true', focus='hq-gun-'+this.gun;
+      if(!this.store.specialize(this.gun,buy))return show(focus);
+      const equipped=this.store.data.weapon;
+      this.message=equipped?`${SPECIALIZATIONS[equipped].name} ${buy?'unlocked and ':''}equipped for new expeditions.`:'Stock rifle equipped. Your specializations stay unlocked.';
+      update(focus,buy);
+    };
+    const train=root.querySelector<HTMLButtonElement>('#hq-train');
+    if(train)train.onclick=()=>{
+      const focus='hq-perk-'+this.perk;
+      if(!this.store.train(this.perk,Number(train.dataset.rank)))return show(focus);
+      this.message=`${PERKS[this.perk].name} · Rank ${this.store.data.ranks[this.perk]} installed for new expeditions.`;
+      update(focus,true);
+    };
     for(const button of root.querySelectorAll<HTMLButtonElement>('[data-terminal]'))button.onclick=()=>{
       this.selected=button.dataset.terminal as Bay|Archive;
       this.inspecting=undefined;

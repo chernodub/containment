@@ -191,7 +191,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
             if (!game.continueRun()) {screens.continueFailed();syncHud();return;}
         } else {
             const seed=debugRunSeed(location.search)??crypto.getRandomValues(new Uint32Array(1))[0];
-            const options={liaison,recipePin,launch:screens.launch};
+            const options={liaison,recipePin,launch:screens.launch,outfit:screens.outfit};
             if(retry){
                 if(!game.retryLoadout(seed,options))return;
             }else game.newRun(seed,options);
@@ -235,8 +235,9 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         syncAudio();
         hud();
         const combat = game.combat.snapshot;
-        reticle.spreadRadians = WEAPONS[combat.weaponId].spreadRadians;
-        reticle.bloomRadians = combat.bloomRadians;
+        const pinpoint = game.combat.pinpointReady;
+        reticle.spreadRadians = pinpoint ? 0 : WEAPONS[combat.weaponId].spreadRadians;
+        reticle.bloomRadians = pinpoint ? 0 : combat.bloomRadians;
         reticle.reloadProgress = combat.reloading ? 1 - combat.reloadRemainingMs / Math.max(1, combat.reloadDurationMs) : 0;
         reticle.reloading = combat.reloading;
         reticle.playing = game.status === 'playing' && !graphicsLost && !roomRecovering && !renderer.roomLoading;

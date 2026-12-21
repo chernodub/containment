@@ -41,7 +41,7 @@ export function titleScreen(game: DepthGame, settings: string, settingsOpen: boo
             ${game.canContinue ? modeKey('continue','Continue',position,escapeHtml(continuation?.location??'Last checkpoint'),progress) : ''}
             ${modeKey('start',game.canContinue?'New expedition':'Start expedition','Expedition','Set difficulty')}
             ${modeKey('infinite','Infinite','Infinite','Endless survival',20)}
-            ${modeKey('headquarters','Headquarters',headquarters.status,headquarters.repair?'Repair ready':'Berth 13',headquarters.progress,headquarters.repair)}
+            ${modeKey('headquarters','Headquarters',headquarters.status,headquarters.repair?'Upgrade ready':'Berth 13',headquarters.progress,headquarters.repair)}
           </nav>
           <nav class="utility" aria-label="Other options">
             <button id="settings" aria-expanded="${settingsOpen}"><span>Settings</span></button>
