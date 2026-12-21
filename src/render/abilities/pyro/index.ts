@@ -166,11 +166,12 @@ class PyroPresentation implements AbilityPresentation {
         for (const p of this.effects) if (p.live && p.kind === 'lob' && Math.hypot(p.tx - tx, p.tz - tz) < .02) p.live = false;
         kit.burst(tx, .25, tz, 'pyro', 36, 3.5, .65);
         // Landing splashes are ballistic liquid, never a ring of repeated fire stamps.
-        kit.scar('fuel-rim', tx, tz, radius, SOOT, 10);
+        const heading = authoredVariation(tx, tz) * Math.PI * 2;
+        kit.scar('fuel-rim', tx, tz, radius, SOOT, 10, heading, radius * .78);
         kit.flash(tx, tz, CORE, 22, Math.max(6, radius * 1.8), 5, .3);
         kit.distort(tx, tz, radius * 1.1, .004, .65, true);
         kit.camera(.26);
-        const p = this.acquire('ignition', tx, tz, .65); p.radius = radius; p.range = 1;
+        const p = this.acquire('ignition', tx, tz, .65); p.radius = radius; p.range = 1; p.angle = heading;
       }
       return;
     }
@@ -423,7 +424,8 @@ class PyroPresentation implements AbilityPresentation {
     if (p.range > 0) {
       // A canister throws heavy fuel lobes: outward travel, then gravity returns them to the pool.
       for (let i = 0; i < (kit.low ? 4 : 9); i++) {
-        const a = i * 2.399963, r = p.radius * t * (.55 + i % 3 * .12);
+        const scatter = authoredVariation(p.angle, i);
+        const a = p.angle + i * 2.399963 + scatter * .6, r = p.radius * t * (.42 + scatter * .46);
         const h = .08 + Math.sin(t * Math.PI) * (.6 + i % 4 * .18);
         kit.fuelDroplet(p.x + Math.cos(a) * r, h, p.z + Math.sin(a) * r,
           .09 + i % 3 * .025 + fade * .045, .14 + i % 4 * .035 + fade * .1,
@@ -432,7 +434,7 @@ class PyroPresentation implements AbilityPresentation {
           .14, .38 * fade, a, 1.5, i, fade * .6);
       }
       for (let i = 0; i < 3; i++) {
-        const angle = i * 2.4 + .35, reach = p.radius * (.23 + .21 * t);
+        const angle = p.angle + i * 2.4, reach = p.radius * (.16 + .26 * t);
         const x = p.x + Math.cos(angle) * reach, z = p.z + Math.sin(angle) * reach;
         const height = (1.6 + i * .35) * (.8 + Math.sin(t * Math.PI) * .65);
         kit.draw('flame', x, height * .55, z, (.65 + .2 * i) * fade, height * .5, 1,
@@ -503,7 +505,8 @@ class PyroPresentation implements AbilityPresentation {
     // for the skin-bound ember after ignition.
     const crowdYield = zone.ability === 'napalm-charge' ? .68 : .84;
     const desiredGain = 1 - (hasContact ? crowdYield : .66) * Math.min(1, Math.max(0, (elapsed - .08) / .22));
-    const pockets = meltdown ? 0 : kit.low ? 6 : 12;
+    const pockets = meltdown ? 0 : kit.low ? 10 : 16;
+    const heading = authoredVariation(zone.id + x, z) * Math.PI * 2;
     const clock = kit.reducedMotion ? 0 : kit.time;
     let pool = this.burnYield.find(entry => entry.zone === zone.id);
     if (!pool) {
@@ -516,52 +519,44 @@ class PyroPresentation implements AbilityPresentation {
       pool.gain += Math.min(step, Math.max(-step, desiredGain - pool.gain));
     }
     const flameGain = pool?.gain ?? desiredGain;
-    const napalm = zone.ability === 'napalm-charge';
+    const opacity = fade * (.58 + .42 * flameGain);
     const spread = Math.min(1, .15 + elapsed * 3.2);
     const geometry = frame.game?.geometry;
-    // Once a fixed pool spreads, its roots stay put. Cache support for the entire
-    // sway envelope so flames grazing a wall don't blink on and off as they lean.
-    const settled = napalm && spread === 1 && geometry && !geometry.streaming ? pool : undefined;
+    // Once a fixed pool spreads its roots stay put, even as the tips lean.
+    const settled = !meltdown && spread === 1 && geometry && !geometry.streaming ? pool : undefined;
     const reuse = settled?.settledPockets === pockets;
     let supported = reuse ? settled.supported : 0;
     for (let i = 0; i < pockets; i++) {
       if (reuse && !(supported & (1 << i))) continue;
-      const seed = zone.id * .71 + i * 2.39996;
-      const interior = i % 3 !== 1;
-      const nearSuit = meltdown;
+      // Feed uneven clusters along the two runs. First give each cluster a
+      // tall flame, then fill the gaps with shorter, independently moving tips.
+      const cluster = i % 6, layer = Math.floor(i / 6);
+      const seed = heading * 7 + i * 2.39996;
       const scatter = authoredVariation(seed);
-      let reach = nearSuit ? 1.18 + .36 * scatter : radius * (interior ? .12 + .56 * scatter : .70 + .25 * scatter);
-      let angle = meltdown ? i * Math.PI / 3 : seed + .68 * Math.sin(seed * 3.2);
-      if (napalm) {
-        // Two fuel runs feed low licking flames inside the perimeter.
-        const cluster = Math.floor(i / 3);
-        const run = (Math.floor(cluster / 2) + .42 + .34 * scatter) / Math.ceil(pockets / 6);
-        reach = radius * run * spread;
-        angle = zone.id * .71 + (cluster % 2 ? .95 : -1.85) + .50 * run
-          + .16 * Math.sin(8 * run) + (i % 3 - 1) * .16;
-        if (i % 2 === 0) {
-          angle = zone.id * .71 + i * Math.PI * 2 / pockets;
-          reach = radius * .90 * spread;
-        }
-      }
+      const run = authoredVariation(heading, cluster);
+      const angle = heading + (cluster % 4) * Math.PI / 2 + (run - .5) * .68;
+      const reach = radius * spread * (cluster < 4 ? .49 + .29 * run : .12 + .22 * run);
+      const cross = layer === 0 ? 0 : (layer === 1 ? 1 : -1) * (.17 + scatter * .34);
       const c = Math.cos(angle), s = Math.sin(angle);
-      const rootX = x + c * reach, rootZ = z + s * reach;
-      if (napalm && !reuse) {
-        if (!kit.supportsEffect(geometry, rootX, rootZ, .14)) continue;
+      const px = x + c * reach - s * cross, pz = z + s * reach + c * cross;
+      if (!reuse) {
+        if (!kit.supportsEffect(geometry, px, pz, .16)) continue;
         supported |= 1 << i;
       }
-      const px = rootX + .08 * Math.sin(clock * 2.1 + seed);
-      const pz = rootZ + .06 * Math.cos(clock * 2.4 + seed);
-      // Earlier pools own the shared fuel so overlapping patches do not stack their flames.
       if (zones && this.sharedFuel(zones, zone.id, px, pz)) continue;
-      // Clip fire to the actor stencil and actual attack warnings in the shader.
-      const height = ((napalm ? .18 + 1.45 * scatter * scatter : .40 + .66 * scatter) + .17 * Math.sin(clock * 5 + seed)) * (nearSuit ? .78 : 1);
-      const width = .22 + .13 * scatter;
-      const lean = napalm ? Math.min(.26 + scatter * .69, Math.max(0, radius - reach - .14)) : .26 + scatter * .69;
-      kit.flowFlame(px, .07, pz, px + c * lean, .10 + height * (i % 5 ? .30 : .72),
-        pz + s * lean, width, seed, fade * flameGain);
-      if (emit && i % (kit.low ? 8 : 6) === Math.floor(kit.time * 11) % (kit.low ? 8 : 6))
-        kit.mote('spark', px, height * .75, pz, .12, 1.35 + scatter, .08, .045, .7, HOT);
+      const pulse = .85 + .15 * Math.sin(clock * (4 + scatter * 3) + seed);
+      const height = (layer === 0 ? .85 + .90 * scatter : .34 + .66 * scatter) * pulse * (.6 + .4 * fade);
+      const width = .13 + height * .22;
+      const lean = .16 * Math.sin(clock * 2.3 + seed) + .09 * c;
+      kit.draw('flame', px, .06 + height * .5, pz, width, height * .5, 1, HOT,
+        opacity, 0, lean, POOL_FLAME_PHASE + seed % 32);
+      if (layer === 0) {
+        kit.sprite('glow', px, .06, pz, width * 2.6, width * 2, FIRE, opacity * .45, seed, 'ground-light');
+        if (!kit.low) kit.flowFlame(px, .08, pz, px + .32 * c, .18 + height * .48,
+          pz + .32 * s, width * .83, seed, opacity * .85, true);
+        if (emit && cluster === Math.floor(kit.time * 11) % 6)
+          kit.mote('spark', px, height * .59, pz, .48 * c, 1.65 + scatter, .48 * s, .049, .86, HOT);
+      }
     }
     if (settled && !reuse) {
       settled.settledPockets = pockets;
@@ -598,8 +593,8 @@ class PyroPresentation implements AbilityPresentation {
       }
       return;
     }
-    // One charred footprint; the upright atlas flames above carry its height.
-    this.surface(zone.id, 0, x, z, radius, zone.id * .71, zone.ability === 'napalm-charge' ? Math.PI * 2 : 0, .035, .035, fade, true);
+    // One charred footprint under the rising flames.
+    this.surface(zone.id, 0, x, z, radius, heading, 0, .035, .035, fade, true);
     // A single loose smoke column rises from the hottest interior fuel pocket.
     for (let i = 0; i < (kit.low ? 1 : 2); i++) {
       const rise = kit.reducedMotion ? .5 : (kit.time * .3 + i * .23) % 1;
@@ -614,7 +609,7 @@ class PyroPresentation implements AbilityPresentation {
 
   private sharedFuel(zones: readonly AbilityZoneSnapshot[], id: number, x: number, z: number): boolean {
     for (const other of zones) {
-      if (other.id >= id || other.element !== 'pyro' || other.shape !== 'circle') continue;
+      if (other.id >= id || other.ability === 'meltdown' || other.element !== 'pyro' || other.shape !== 'circle') continue;
       const dx = x - other.x / UNIT, dz = z - other.y / UNIT, radius = other.radius / UNIT;
       if (dx * dx + dz * dz < radius * radius) return true;
     }

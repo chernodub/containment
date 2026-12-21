@@ -133,7 +133,21 @@ export const TEXTURED_FIRE_GLSL = `
   vec4 fire=effectGraphicTile(floor(phase)-200.,fireUv);
   coverage=graphicCoverage(fire.a);
   c=graphicCombustion(fire);
- }else if(phase>=100. && phase<${POOL_FLAME_PHASE}.){
+ }else if(phase>=${POOL_FLAME_PHASE}.){
+  // Fuel flames split and rejoin as hot gas rises past the rooted core.
+  float h=fireUv.y, seed=phase-${POOL_FLAME_PHASE}.;
+  float clock=abilityTime*(1.9+.38*sin(seed));
+  float curl=abilityNoise(vec2(h*3.-clock,seed))-.5;
+  float x=p.x-h*(.72*curl+.16*sin(h*9.-clock*4.+seed));
+  float eddy=abilityNoise(vec2(x*2.7+seed,h*4.-clock*1.6));
+  float tongue=abs(x)+h*(.74+.24*h)+(.53-eddy)*(.24+.63*h);
+  float aa=clamp(fwidth(tongue),.028,.13);
+  coverage=(1.-smoothstep(.85-aa,.85+aa,tongue))*smoothstep(.0,.13,h)
+      *(1.-smoothstep(.86,1.,h))*(1.-smoothstep(.78,1.,abs(p.x)));
+  float core=(1.-smoothstep(.12,.67,tongue))*(1.-smoothstep(.26,.65,h));
+  c=mix(vec3(.83,.045,.002),vec3(2.8,.57,.012),1.-smoothstep(.48,.84,tongue));
+  c=mix(c,vec3(4.5,2.95,.65),core*flash);
+ }else if(phase>=100.){
   // Use the authored fire silhouette for flows aligned along a limb or a jet.
   vec4 fire=effectGraphicSequence(0.,64.,19.,phase-100.,fireUv);
   coverage=graphicCoverage(fire.a);
@@ -142,7 +156,7 @@ export const TEXTURED_FIRE_GLSL = `
   c=mix(vec3(.58,.15,.004),vec3(2.4,.88,.045),heat);
   c=mix(c,vec3(2.2,1.65,.31),core*heat);
  }else{
-  // The same three unequal tongues serve jets, fuel edges and suit exhaust.
+  // Three unequal tongues serve jets and suit exhaust.
   // Source alpha no longer decides the silhouette: broad photo-core islands
   // cannot turn the pressure body into floating yellow leaves.
   float t=fireUv.y;float seed=mod(phase,32.);
@@ -170,7 +184,6 @@ export const TEXTURED_FIRE_GLSL = `
   c=mix(vec3(.28,.041,.002),vec3(1.52,.32,.009),body*(.73+.27*roll));
   c=mix(c,vec3(2.68,1.36,.15),heat);
   c+=vec3(.56,1.18,1.44)*spine*flash;
-  if(phase>=${POOL_FLAME_PHASE}.)c=mix(vec3(.078,.021,.005),c,.32+.43*heat);
  }
  a*=coverage;
  // Every path hides all four card edges, including the source end of a jet.

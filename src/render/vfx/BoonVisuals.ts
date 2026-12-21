@@ -390,8 +390,9 @@ export class BoonVisuals {
       q.deck(cold ? Cut.Rime : Cut.Cinder, x, z, r, cold ? ice : fire, cold ? fade : fade * 0.79, Math.abs(seed));
       const count = this.low ? 4 : 9;
       for (let i = 0; i < count; i++) {
-        const a = seed + i * 2.4,
-          s = r * (0.23 + 0.6 * noise(seed, i)),
+        const run = i % 4;
+        const a = cold ? seed + i * 2.4 : Math.abs(seed) + run * Math.PI / 2 + (noise(seed, i) - .5) * .68,
+          s = r * (cold ? 0.23 + 0.6 * noise(seed, i) : .13 + .57 * noise(seed, run + 9) + .08 * Math.sin(i)),
           u = x + Math.cos(a) * s,
           v = z + Math.sin(a) * s;
         const pulse = 0.5 + 0.5 * Math.sin(phase + i * 3.6);
@@ -408,8 +409,8 @@ export class BoonVisuals {
             Math.sin(a) * 0.94,
           );
         } else {
-          const h = (0.21 + 0.21 * pulse) * Math.min(1, r);
-          q.card(Cut.Tongue, u, h * 0.85, v, h * 0.56, h, fire, 0.86 * fade, 0.14 * Math.cos(a), phase * 1.6 + i);
+          const h = (.17 + .29 * noise(seed, i + 4) + .15 * pulse) * Math.min(1, r);
+          q.card(Cut.Tongue, u, h * .88, v, h * .56, h, fire, .86 * fade, .19 * Math.cos(a), phase * 1.6 + i);
           if (!this.low) {
             const t = fraction(phase * 0.27 + i * 0.42);
             q.card(Cut.Pearl, u + 0.16 * Math.sin(phase + i), 0.32 + 0.9 * t, v, 0.034, 0.057, gold, (1 - t) * fade);
