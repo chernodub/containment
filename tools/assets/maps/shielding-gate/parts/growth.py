@@ -4,7 +4,10 @@ from math import cos, sin, tau
 
 import numpy as np
 from kit import surface
-from kit.shapes import rect, round_bar
+from kit.shapes import circle, rect, round_bar
+
+
+CONTACTS = (-.11, .11)
 
 
 def cord(k, color, *stations):
@@ -89,7 +92,7 @@ def build(k):
     with k.placed(at=(1106/32,-685/32,.887),turn=(0,114,-21)):
         for r,z,h,f in ((.282,0,.32,'deep'),(.309,.124,.088,'iron'),(.235,.19,.124,'ivory')):
             k.drum(r,h,at=(0,0,z),n=12,finish=f)
-        for dx in (-.11,.11):
+        for dx in CONTACTS:
             k.drum(.049,.198,n=8,at=(dx,0,.312),finish='brass')
 
 
@@ -117,12 +120,17 @@ def shore(k):
             box(k,'slate',.916,-.455,.925+i*.209,.694,.116,.099)
         for x in (.31,1.51):
             box(k,'iron',x,-.207,.24,.122,.441,2.13)
-        # Hollow ceramic gland with a dark core, its supply still live.
-        for r,y,d,f in ((.473,-.324,.216,'iron'),(.404,-.432,.146,'ceramic'),
-                        (.332,-.521,.115,'lens'),(.255,-.56,.085,'night')):
-            k.drum(r,d,n=16,at=(-.366,y,1.344),turn=(90,0,0),finish=f)
-        for dx in (-.116,.116):
-            k.drum(.055,.105,n=9,at=(-.366+dx,-.582,1.344),turn=(90,0,0),finish='brass')
+        # Both collars clear the blind bores. From the ferrule face to the
+        # seat is 178 mm, leaving 19 mm beyond the exposed 159 mm pins.
+        with k.placed(at=(-.366,0,1.344),turn=(90,0,0)):
+            k.drum(.473,.216,n=16,at=(0,0,.324),finish='iron')
+            for r,back,front,f in ((.404,.359,.505,'ceramic'),(.332,.464,.579,'lens')):
+                k.lathe([(.22,back),(r,back),(r,front),(.22,front)],sides=16,finish=f)
+            k.plate(circle(.255,n=16),.186,at=(0,0,.418),finish='night',edge=.008,
+                    recesses=[(circle(.058,x=dx,n=16),.166,0) for dx in CONTACTS])
+            for dx in CONTACTS:
+                k.lathe([(.056,.585),(.089,.585),(.089,.616),(.067,.616),(.056,.605)],
+                        sides=16,at=(dx,0,0),r=.003,finish='brass')
         for z in (.808,1.848):
             k.sweep(round_bar(.063,n=8),[(.306,-.179,z),(.124,-.415,z),
                     (-.79,-.415,z),(-.98,-.272,z)],bend=.092,up=(0,1,0),finish='uv')
