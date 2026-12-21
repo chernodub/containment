@@ -2,6 +2,8 @@
 
 FINISHES = {
     'deck': ('paint', 0x647075, 0x94a2a3),
+    'burnish': ('metal', 0x82755e, 0xe6d7ac),
+    'abyss': ('soft', 0x010509, 0x06111a),
     'grip': ('soft', 0x303d43, 0x53646a),
     'slate': ('paint', 0x40525c, 0x788e95),
     'hull': ('paint', 0x233640, 0x51636a),
@@ -31,4 +33,4 @@ FINISHES = {
     'depth': ('soft', 0x060e18, 0x12212a),
 }
 
-PARTS = ['deck', 'well', 'hull', 'gallery', 'brake', 'hoist', 'car', 'eye']
+PARTS = ['deck', 'span', 'well', 'hull', 'gallery', 'brake', 'hoist', 'car', 'eye']

@@ -20,9 +20,39 @@ def build(k):
     slab('ivory', 898, 518, 130, 11, -.09, .022, .04)
     slab('dark', 898, 515, 129.5, 10, -.018, .035)
     for y in (512, 515, 518):
-        slab('iron', 898, y, 129, 1.5, .012, .047, .013)
+        # The gate shoes burnish the middle of each runner.
+        slab('iron', 898, y, 129, 1.5, .012, .037, .013)
+        slab('steel', 898, y, 94, 1.25, .02, .047, .01)
         slab('dark', 898, y, 129, 2.4, 2.285, 2.39, .012)
 
+    # A replacement drive on a captive skid against the west wall. The
+    # coupling faces the gates. Leave the eastern half and apron for boarding.
+    slab('pad', 871, 432, 43, 62, -.02, .085, .07)
+    slab('iron', 871, 432, 41, 60, .06, .16, .055)
+    with k.placed(at=point(871, 431, .76), turn=(90, 0, 0)):
+        k.drum(.49, 1.34, n=20, finish='hot')
+        k.drum(.515, .24, n=20, at=(0, 0, -.62), finish='oxide')
+        k.drum(.535, .14, n=20, at=(0, 0, .66), finish='steel')
+        k.drum(.40, .12, n=16, at=(0, 0, .76), finish='deep')
+        k.drum(.28, .15, n=16, at=(0, 0, .85), finish='brass')
+        k.drum(.162, .13, n=8, at=(0, 0, .92), finish='pad')
+    for y in (419, 443):
+        slab('deep', 871, y, 39, 9, .13, .39)
+        # Webbing wraps up both cheeks from the saddle to the crown.
+        with k.placed(at=point(871, y, .76), turn=(90, 0, 0)):
+            k.lathe([(.46, -.075), (.535, -.075), (.535, .075), (.46, .075)],
+                    sides=20, arc=180, r=0, finish='ivory')
+        for x in (855, 887):
+            slab('ivory', x, y, 2.25, 4.1, .32, .78, .012)
+            slab('dark', x, y, 4, 6, .35, .50)
+        slab('iron', 871, y, 9, 6, 1.23, 1.33)
+        slab('pad', 871, y, 5, 3, 1.31, 1.355)
+
+    # The lift has pitched a wheel over each lip often enough to leave
+    # a bright pair of notches where the turning tracks meet the runners.
+    for x in (877,919):
+        slab('steel', x, 521.68, 10, 2.85, -.006, .037, .025)
+        slab('iron', x+2.6, 522, 1.25, 2.8, .017, .047, .01)
     slab('hull', 898, 389, 120, 9, -.07, 2.29)
     slab('deep', 898, 394, 110, 4, -.04, .24)
     for x in range(858, 939, 16):
@@ -75,7 +105,7 @@ def build(k):
                        (-2/32, 2.52), (-5/32, 2.40)], .018)
     k.plate(section, 130/32, at=point(833, 518, 0), turn=(90, 0, 90), finish='ivory')
     slab('dark', 898, 522, 84, 3, 2.375, 2.435)
-    slab('ice', 898, 523, 78, 1.8, 2.39, 2.448)
+    slab('warm', 898, 523, 78, 1.8, 2.39, 2.448)
 
     # Flanged crosshead and diagonal equaliser. Each fall seats 60 mm
     # into its own ferrule, with a dark shoulder around the brass rope.

@@ -26,8 +26,8 @@ def liner(k, plan):
     x, y = (min(xs) + max(xs)) / 64, -(min(ys) + max(ys)) / 64
     for finish, base, top, setback in (
         ('well', -3.85, -.36, 0),
-        ('depth', -9.25, -3.79, .04),
-        ('night', -19, -9.19, .08),
+        ('night', -9.25, -3.79, .04),
+        ('abyss', -19, -9.19, .08),
     ):
         shell = rect((max(xs)-min(xs))/32 + 1 - setback,
                      (max(ys)-min(ys))/32 + 1 - setback, 0, x, y)
@@ -68,7 +68,7 @@ def stop(k, x, y, z):
     # Low recessed service slits pick out the lower storeys from the span.
     block(k, 'dark', x, y+10, 32, 9, z+1.57, z+1.86)
     block(k, 'brass', x, y+14, 25, 4, z+1.58, z+1.72)
-    block(k, 'warm', x, y+16, 20, 2, z+1.59, z+1.69)
+    block(k, 'warm', x, y+16, 13 if z<-10 else 20, 2, z+1.59, z+1.69)
     for dx in (-41, 41):
         k.sweep(box_tube(.13, .16), [p(x+dx, y-4, z-1.11),
                                      p(x+dx, y+24, z-.1)], finish='depth', group='lining')
@@ -76,6 +76,7 @@ def stop(k, x, y, z):
 
 def build(k):
     service_channels(k)
+    storeys(k)
     liner(k, MAIN)
     liner(k, SOUTH)
     for y, x, width in ((220, 658, 282), (728, 683, 530)):
@@ -143,3 +144,41 @@ def service_channels(k):
                     (982,-53,56,169),(338,1142,57,147)]:
         block(k,'depth',x,y,w,d,-1.31,-.42)
         block(k,'well',x,y,w-6,d-6,-.54,-.27)
+
+
+def storeys(k):
+    # Sills project only into the north wall recesses. The guide shoes,
+    # hoist and sliding lift cabin retain their entire swept clearance.
+    for x,y,z in ((746,220,-6.25),(746,220,-12.1),(518,728,-4.65)):
+        if z < -10:
+            stop(k,x,y,z)
+        for side in (-1,1):
+            block(k,'hull' if z>-8 else 'depth',x+side*39,y+8,7,10,z-.08,z+1.79)
+            block(k,'well',x+side*17,y+5,32,5,z,z+1.54)
+            block(k,'slate' if z>-8 else 'well',x+side*2,y+7,2,4,z-.04,z+1.52)
+            block(k,'iron' if z>-8 else 'hull',x+side*21,y+21,36,3,z-.083,z+.019)
+        for dx in (-29,29):
+            block(k,'dark',x+dx,y+9,9,7,z+1.05,z+1.39)
+            block(k,'amber',x+dx,y+12,5,4,z+1.14,z+1.30)
+        block(k,'dark',x,y+26,101,4,z-.23,z+.02)
+        block(k,'hull' if z>-8 else 'well',x,y+15,63,12,z-.05,z+.031)
+    # A maintenance ladder and the pair of armoured power feeders. Their
+    # last clips catch light long after the uprights have gone into shadow.
+    for x,y,bottom in ((622,736,-7.2),(468,248,-15.8),(811,220,-16.3)):
+        # The west ladder sits on the bevel and faces into the main well.
+        with k.placed(at=p(x,y,0),turn=45 if x==468 else 0):
+            for dx in (-.26,.26):
+                k.plate(rect(.092,.15,0),-bottom-.56,at=(dx,-.16,bottom),
+                        finish='well',group='lining')
+            for i in range(round((-bottom-1)/.49)):
+                z = -.89-i*.49
+                finish = 'slate' if z>-3.1 else 'hull' if z>-7.1 else 'depth'
+                k.plate(rect(.61,.11,0),.058,at=(0,-.214,z),finish=finish,group='lining')
+            for z in (-.8,-3.6,-6.25):
+                k.plate(rect(.77,.63,0),.17,at=(0,.058,z),finish='dark',group='lining')
+    for x in (777,795):
+        for hi,lo,finish in ((-.36,-3.3,'iron'),(-3.24,-7.85,'hull'),(-7.8,-17.4,'depth')):
+            k.drum(.078,hi-lo,n=8,at=p(x,740,(hi+lo)/2),finish=finish,group='lining')
+    for z in (-.8,-3.3,-7.82,-12.2):
+        block(k,'hull' if z>-8 else 'well',786,734,32,18,z-.18,z+.08)
+        block(k,'dark',786,742,31,6,z-.105,z)

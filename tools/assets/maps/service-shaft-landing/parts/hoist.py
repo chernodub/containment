@@ -2,6 +2,8 @@
 
 from math import asin, atan2, cos, hypot, pi, sin, tau
 
+import numpy as np
+from kit import surface
 from kit.shapes import box_tube, i_beam, outline, rect, round_bar
 
 
@@ -23,6 +25,40 @@ def bearing(k, y):
         k.drum(.30, .51, n=20, at=(0, 1.45, 0), finish='sea')
         k.drum(.22, .58, n=20, at=(0, 1.45, 0), finish='iron')
         k.drum(.13, .64, n=8, at=(0, 1.45, 0), finish='brass')
+        # A pocket of black grease just under the nut and a brass oiler
+        # on top of the split shell. The journal is wiped only at the rim.
+        k.lathe([(.119,.268),(.205,.268),(.205,.306),(.119,.306)],
+                sides=16,r=0,at=(0,1.45,0),finish='rubber')
+        k.drum(.067,.10,n=8,at=(0,1.779,0),turn=(90,0,0),finish='copper')
+        k.drum(.084,.065,n=8,at=(0,1.824,0),turn=(90,0,0),finish='brass')
+        for side in (-1,1):
+            k.drum(.047,.214,n=6,at=(side*.295,1.49,0),turn=(90,0,0),finish='steel')
+
+
+def drum_brake(k):
+    # A machined track between the two banks of rope. The stationary shoe
+    # follows the upper east quadrant and pins into the outboard pedestal.
+    with k.placed(at=p(1006, 453, 1.45), turn=(90, 0, 0)):
+        k.lathe([(.99, -.19), (1.082, -.19), (1.082, .19), (.99, .19)],
+                sides=40, r=0, finish='steel')
+        k.lathe([(1.066, -.15), (1.165, -.15), (1.165, .15), (1.066, .15)],
+                arc=64, sides=10, r=0, finish='pad')
+        k.lathe([(1.14, -.18), (1.255, -.18), (1.255, .18), (1.14, .18)],
+                arc=60, sides=10, r=0, finish='oxide')
+    block(k, 'deep', 1043, 453, 9, 15, .27, 1.61)
+    block(k, 'hot', 1043, 453, 10, 13, 1.42, 1.79)
+    k.drum(.115, .50, n=12, at=p(1043, 453, 1.61), turn=(90, 0, 0), finish='brass')
+
+
+def keepers(k):
+    # Two pressure rollers keep the returning wraps seated. The pins run
+    # between cheeks sunk into the east edge of the drive bed.
+    for y in (426, 485):
+        for dy in (-10, 10):
+            block(k, 'sea', 1045, y+dy, 6, 4, .27, 1.59)
+        with k.placed(at=p(1045, y, 1.45), turn=(90, 0, 0)):
+            k.drum(.083, .80, n=10, finish='brass')
+            k.drum(.114, .48, n=12, finish='steel')
 
 
 def engine(k):
@@ -30,7 +66,12 @@ def engine(k):
     bed = [(964,360), (1048,360), (1048,528), (993,528), (993,520), (964,520)]
     foot = outline([(x/32, -y/32) for x,y in bed], r=.045)
     for finish, inset, base, top in [('pad',0,-.12,.10), ('hull',.5,.06,.27), ('iron',.75,.24,.31)]:
-        k.plate(foot.inset(inset/32), top-base, at=(0,0,base), finish=finish)
+        bed_plate = k.plate(foot.inset(inset/32), top-base, at=(0,0,base), finish=finish)
+    # The mounting foot has sheltered a patch of the old finish from oil.
+    surface.subdivide(bed_plate, .102, above=.30)
+    surface.tint(bed_plate, 0x202c2b, lambda v: .75+.25*surface.noise(v, 7, 36))
+    surface.tint(bed_plate, 0xd4cab0, lambda v: np.clip(13.5-np.maximum(
+        abs(32*v[:,0]-979), abs(32*v[:,1]+511)*1.32), 0, 1))
     for x in (970, 1040):
         for y in (369, 401, 489):
             k.drum(.083, .08, n=6, at=p(x, y, .329), finish='steel')
@@ -48,6 +89,8 @@ def engine(k):
            radius=.088, bend=.14, n=10, ends=(None, None), finish='rubber')
     k.drum(.16, .29, at=p(1027, 377, 1.18), turn=(0, 90, 0), finish='brass', n=12)
 
+    drum_brake(k)
+    keepers(k)
     bearing(k, 395)
     bearing(k, 511)
     with k.placed(at=p(1006, 453, 1.45), turn=(90, 0, 0)):
@@ -102,16 +145,22 @@ def fall(k, x, y, hand):
     dx, dz = (1006 - x)/32, 3.56 - 1.45
     a = atan2(dz, dx) - asin((drum-head)/hypot(dx, dz))
     with k.placed(at=p(x, y, 3.56), turn=(90, 0, 0)):
-        k.sheave(.613, .276, groove=.124, n=32, finish='ochre')
+        k.sheave(.613, .276, groove=.124, n=32, finish='dark')
+        # Leave the oily V exposed between the painted cheeks. A bronze
+        # bush and projecting hex lock retain each wheel on its stub axle.
+        for side in (-1, 1):
+            k.lathe([(.405, -.026), (.616, -.026), (.616, .026), (.405, .026)],
+                    sides=32, r=0, at=(0, 0, side*.133), finish='ochre')
         k.drum(.223, .225, n=20, finish='iron')
-        k.drum(.144, .368, n=16, finish='steel')
-    # Three turns with a dark channel between them. The tail buries in a
+        k.drum(.17, .39, n=16, finish='brass')
+        k.drum(.137, .46, n=6, finish='steel')
+    # Four turns with a dark channel between them. The tail buries in a
     # socket on the barrel rather than trailing free beside the flange.
     path = []
-    for i in range(108, -1, -1):
+    for i in range(144, -1, -1):
         angle = a + tau*i/36
-        r = drum - .17*max(0, i-105)/3
-        path.append(p(1006+32*r*sin(angle), y+hand*i*6.05/36, 1.45+r*cos(angle)))
+        r = drum - .17*max(0, i-141)/3
+        path.append(p(1006+32*r*sin(angle), y+hand*i*5.25/36, 1.45+r*cos(angle)))
     for i in range(17):
         angle = a - (a+pi/2)*i/16
         path.append(p(x+32*head*sin(angle), y, 3.56+head*cos(angle)))
