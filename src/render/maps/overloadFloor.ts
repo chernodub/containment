@@ -7,23 +7,95 @@ import {hatchGlow} from './hatches';
 const U=32;
 const x=626/U,z=598/U;
 
-// Ground-in scratches along the rolling direction of the stock. World coordinates
-// keep the grain stationary under the marine and continuous across cut triangles.
-function rolledSteel(mill:number){
+// The same front crosses the shaft, the two drives and finally the last
+// four seconds of the hold. Distance follows the run beyond each drive.
+// No clock or accumulated state, including on paused and cached frames.
+const thermal=`
+ uniform vec2 loadState;
+ varying vec2 plan;
+ float spread(vec2 offset,vec2 size){
+  return 1.-smoothstep(.0,1.,length(offset/size));
+ }
+ vec3 radiance(vec2 p){
+  float drive=length(p-vec2(626.,598.))/355.;
+  float north=clamp((660.-p.x)/300.,0.,1.);
+  float east=clamp((p.y-360.)/282.,0.,1.);
+  float arrival=1.38+.66*drive;
+  arrival=mix(arrival,2.03+.54*north,(1.-smoothstep(288.,370.,p.y))*(1.-smoothstep(706.,791.,p.x)));
+  arrival=mix(arrival,2.13+.44*east+.16*clamp((310.-p.y)/220.,0.,1.),smoothstep(842.,942.,p.x));
+  float warm=smoothstep(arrival-.44,arrival+.15,loadState.x);
+  float hot=smoothstep(arrival,arrival+.52,loadState.x);
+  return mix(vec3(1.11,.247,.030)*warm+vec3(.82,.59,.274)*hot,
+             vec3(2.42,2.52,2.66),loadState.y);
+ }
+`;
+type Load={value:T.Vector2};
+
+function lightSurface(m:T.MeshStandardMaterial|T.MeshBasicMaterial,load:Load,name:string,finish:string){
+ const compile=m.onBeforeCompile,key=m.customProgramCacheKey();
+ m.customProgramCacheKey=()=>key+':overload-'+name;
+ m.onBeforeCompile=(shader,renderer)=>{
+  compile.call(m,shader,renderer);
+  shader.uniforms.loadState=load;
+  shader.vertexShader='varying vec2 plan;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+   #include <project_vertex>
+   plan=(modelMatrix*vec4(transformed,1.)).xz*32.;
+  `);
+  shader.fragmentShader=thermal+shader.fragmentShader.replace('#include <color_fragment>',
+   '#include <color_fragment>\n'+finish);
+ };
+}
+
+// The cut edges return the light of the cabinet. A broad reflection from
+// the overhead rail bridges both pipes. The feet stay on the original pane.
+const laminate=`
+ float span=dot(plan,vec2(.831,-.556));
+ float rail=abs(mod(span+53.,143.)-71.);
+ float sheen=.084*(1.-smoothstep(2.,33.,rail))+.036*(1.-smoothstep(.5,4.,abs(rail-22.)));
+ float hood=spread(plan-vec2(1012.,222.),vec2(162.,138.))+spread(plan-vec2(364.,96.),vec2(161.,93.));
+ totalEmissiveRadiance+=vec3(.022,.048,.077)+vec3(.63,.86,1.)*(sheen+.043*hood);
+ totalEmissiveRadiance+=radiance(plan)*(.039+.56*sheen);
+`;
+
+// Fine directional grain alternates with the radius of the brushing tool.
+// Only the short arcs under the swing of a released guard are burnished.
+function rolledSteel(mill:number,load:Load){
  const material=litByMap(new T.MeshStandardMaterial({
-  name:'roller-deck',vertexColors:true,roughness:.66+mill*.09,metalness:.16,
+  name:'roller-deck',vertexColors:true,roughness:.59+mill*.09,metalness:.18,
  }));
  material.userData.mapFinish=true;
- const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
+ lightSurface(material,load,'rolled',`
+   vec2 along=mat2(mill.x,-mill.y,mill.y,mill.x)*plan;
+   float tooth=fleck(floor(plan*.93))-.5;
+   vec2 radial=plan-vec2(626.,598.);
+   float radius=length(radial);
+   float graze=spread(radial,vec2(322.,319.));
+   float brush=grain(vec2(radius*1.1,along.x*.07));
+   float roll=grain(along*vec2(.125,.89));
+   float flecks=grain(plan*.13);
+   float scuff=rub(plan-vec2(402.,635.),37.,vec2(-37.,-5.))
+              +rub(plan-vec2(835.,508.),47.,vec2(47.,3.))
+              +rub(plan-vec2(1152.,184.),51.,vec2(32.,40.))
+              +rub(plan-vec2(217.,139.),35.,vec2(-35.,1.));
+   float burnish=clamp(scuff*(.36+.84*flecks+.3*tooth),0.,1.);
+   float grainValue=mix(roll,brush,graze);
+   diffuseColor.rgb*=.71+.28*grainValue+.27*flecks+.14*tooth;
+   diffuseColor.rgb+=vec3(.108,.081,.048)*burnish;
+   vec2 nearBank=plan-vec2(964.,642.);
+   vec2 farBank=plan-vec2(360.,178.);
+   float well=1.-smoothstep(123.,244.,radius+12.*flecks);
+   float hotEdge=spread(nearBank,vec2(113.,126.))+spread(farBank,vec2(128.,104.))
+       +.55*spread(plan-vec2(1040.,360.),vec2(144.,124.));
+   float contact=spread(plan-vec2(1115.,644.),vec2(145.,85.))
+       +spread(plan-vec2(669.,257.),vec2(100.,114.));
+   totalEmissiveRadiance+=vec3(.09,.034,.012)*well;
+   totalEmissiveRadiance+=radiance(plan)*(.18*well+.15*hotEdge+.09*contact)*(.69+.46*grainValue);
+ `);
+ const compile=material.onBeforeCompile;
  material.onBeforeCompile=(shader,renderer)=>{
   compile.call(material,shader,renderer);
   shader.uniforms.mill={value:new T.Vector2(Math.cos(mill*1.14),Math.sin(mill*1.14))};
-  shader.vertexShader='varying vec2 rolled;\n'+shader.vertexShader.replace('#include <project_vertex>',`
-   #include <project_vertex>
-   rolled=(modelMatrix*vec4(transformed,1.)).xz;
-  `);
   shader.fragmentShader=`
-   varying vec2 rolled;
    uniform vec2 mill;
    float fleck(vec2 p){
     vec3 u=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -36,15 +108,17 @@ function rolledSteel(mill:number){
     return mix(mix(fleck(i),fleck(i+vec2(1,0)),f.x),
                mix(fleck(i+vec2(0,1)),fleck(i+1.),f.x),f.y);
    }
-  `+shader.fragmentShader.replace('#include <color_fragment>',`
-   #include <color_fragment>
-   vec2 along=mat2(mill.x,-mill.y,mill.y,mill.x)*rolled;
-   float scuff=grain(along*vec2(8.,34.));
-   float scuffMask=grain(rolled*3.1);
-   diffuseColor.rgb*=.75+.14*scuff+.22*scuffMask+.24*grain(rolled*15.)+.27*smoothstep(.78,.93,scuff)*scuffMask;
+   float rub(vec2 q,float radius,vec2 stop){
+    float r=length(q)-radius;
+    float score=min(abs(r),min(abs(r+3.1),abs(r-5.2)));
+    return (1.-smoothstep(8.,32.,distance(q,stop)))*
+      (.36*(1.-smoothstep(0.,13.,abs(r)))+.8*(1.-smoothstep(.12,1.,score)));
+   }
+  `+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+   #include <roughnessmap_fragment>
+   roughnessFactor+=.09*tooth-.28*burnish-.12*graze;
   `);
  };
- material.customProgramCacheKey=()=>key+':overload-rolled';
  return material;
 }
 
@@ -52,26 +126,24 @@ export const overloadFloor:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
  const flux:T.MeshBasicMaterial[]=[];
- let seam:T.MeshBasicMaterial|undefined;
+ const load={value:new T.Vector2()};
  const reflect=litByMap(new T.MeshStandardMaterial({
   name:'reflected-heat',vertexColors:true,roughness:.63,metalness:.12,
  }));
  reflect.userData.mapFinish=true;
+ lightSurface(reflect,load,'porcelain',`
+  vec3 heat=radiance(plan);
+  totalEmissiveRadiance+=heat*(.24+.52*diffuseColor.r);
+  diffuseColor.rgb*=vec3(1.,1.-.12*heat.r,1.-.21*heat.r);
+ `);
  function expose(progress:number,cleared:boolean){
   // The siege begins on beat two. Even a fully earned hold can leave enemies alive.
+  load.value.set(progress,cleared?1:0);
   const hot=T.MathUtils.clamp(progress/3,0,1);
-  const hold=T.MathUtils.clamp(progress-2,0,1);
   for(const band of flux){
    if(cleared)band.color.setRGB(6,7,8);
-   else band.color.setRGB(3+2*hot,.69+1.98*hot,.11+1.13*hot*hot);
+   else band.color.setRGB(3+2.6*hot,.69+2.2*hot,.11+1.18*hot*hot);
   }
-  if(seam){
-   if(cleared)seam.color.setRGB(4.5,4.7,5.4);
-   else seam.color.setRGB(.28+3.26*hold,.057+1.24*hold,.02+.36*hold*hold);
-  }
-  const bounce=cleared?1.72:.095*hot+.72*hold;
-  reflect.color.setRGB(1+.69*bounce,1-.16*hold,1-.43*hold);
-  reflect.emissive.setRGB(bounce,bounce*(cleared?.66:.24),bounce*(cleared?.36:.044));
  }
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
@@ -80,18 +152,25 @@ export const overloadFloor:MapBuilder=plan=>{
   }
   model.traverse(o=>{
    if(!(o instanceof T.Mesh))return;
-   if(o.name.startsWith('walkway-'))o.material=rolledSteel(Number(o.name.slice(-1)));
+   if(o.name.startsWith('walkway-'))o.material=rolledSteel(Number(o.name.slice(-1)),load);
    if(o.name==='load-glass'){
     // Laminated inspection covers take the weight of the marine and fallen bodies.
     o.material.side=T.FrontSide;
-    o.material.opacity=.5;
-    o.material.color.setScalar(.32);
-    o.material.roughness=.49;
+    o.material.opacity=.52;
+    o.material.color.setScalar(.43);
+    o.material.roughness=.16;
+    lightSurface(o.material,load,'laminate',laminate);
    }
    if(o.name==='reflect'||o.parent?.name==='reflect')o.material=reflect;
    if(o.material.name!=='glow')return;
    o.userData.ragdollCollision=false;
-   if(o.name==='seam')seam=o.material=o.material.clone();
+   if(o.name==='seam'){
+    o.material=o.material.clone();
+    o.material.color.setScalar(1);
+    lightSurface(o.material,load,'heater',`
+     diffuseColor.rgb*=vec3(.65,.142,.037)+2.9*radiance(plan);
+    `);
+   }
    if(o.name.startsWith('flux-'))flux.push(o.material=o.material.clone());
   });
   expose(0,false);

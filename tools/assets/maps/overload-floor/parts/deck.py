@@ -1,7 +1,12 @@
 """Fitted fan plates. Each long joint lands on a frame of the pressure hull."""
+from importlib import import_module
 import numpy as np
 from kit import surface
 from kit.shapes import circle, outline, rect
+
+blank = import_module('overload-floor.parts.stock').blank
+magazines = import_module('overload-floor.parts.magazines')
+service = import_module('overload-floor.parts.service')
 
 HULL = [(36,372),(58,246),(126,134),(248,66),(376,40),(502,41),(572,46),
         (730,48),(902,42),(1050,76),(1174,160),(1250,251),(1274,353),
@@ -61,32 +66,40 @@ def build(k):
     pits = [path(BORE),path(SLOT)]
     # Even at an intake, the lower layer catches bodies within 24 mm of the deck.
     trays = [path(b) for b in BAYS]
-    k.plate(hull, .43, holes=pits, at=(0,0,-.65), edge=0, finish='grip')
-    k.plate(hull, .219, holes=pits+trays, at=(0,0,-.243), edge=0, finish='grip')
-    for loop in trays:
-        k.plate(loop.inset(-.053),.229,holes=[loop.inset(.105)],
-                at=(0,0,-.217),edge=.012,finish='iron',wear=.72)
-        k.plate(loop.inset(.072),.056,at=(0,0,-.059),edge=0,finish='window',group='load-glass')
-    k.plate(hull.inset(.12), 13.46, holes=[p.inset(-.019) for p in pits],
-            at=(0,0,-14.03), finish='ash', edge=0)
-    k.plate(hull.inset(.17), .60, at=(0,0,-14.4), finish='graphite', edge=0)
+    stores = list(magazines.sockets())
+    pockets = [service.opening(x,y,w,d) for _,x,y,w,d in service.POCKETS]
+    k.add(blank(hull,.11,pits),at=(0,0,-.65),finish='night')
+    windows = trays+[track for _,track in stores]
+    k.add(blank(hull,.536,pits+windows+pockets),at=(0,0,-.56),finish='grip')
+    for loop in windows:
+        k.plate(loop.inset(-.053),.572,holes=[loop.inset(.105)],
+                at=(0,0,-.56),edge=.012,finish='iron',wear=.72)
+        k.add(blank(loop.inset(.071),.080,[loop.inset(.174)]),at=(0,0,-.078),
+              finish='satin',group='trim')
+        k.add(blank(loop.inset(.158),.124,[loop.inset(.236)]),at=(0,0,-.145),
+              finish='liner',group='trim')
+        k.add(blank(loop.inset(.072),.056),at=(0,0,-.059),finish='window',group='load-glass')
+    k.add(blank(hull.inset(.12),13.46,[p.inset(-.019) for p in pits]),
+          at=(0,0,-14.03),finish='ash')
+    k.add(blank(hull.inset(.17),.60),at=(0,0,-14.4),finish='graphite')
     for opening in pits:
         for outer,inner,z,finish in ((.42,0,.012,'dark'),(.21,.024,.024,'iron'),
                                       (.39,.32,.025,'brass')):
-            k.plate(opening.inset(-outer),z+.083,holes=[opening.inset(-inner)],
-                    at=(0,0,-.083),finish=finish,edge=0,group='trim')
+            k.add(blank(opening.inset(-outer),z+.083,[opening.inset(-inner)]),
+                  at=(0,0,-.083),finish=finish,group='trim')
     cuts = [rect(1.59,1.22,.10).moved(x/32,-y/32,t) for x,y,t in GRATES]
     # The return is an independent bridge, bolted into both circular races.
     p, q = BORE, SLOT
     corner = (729,263)
+    west_joint = [(222,783),(334,806),(383,756),(383,650)]
     fans = [
         (HULL[0:3]+q[1::-1], [cuts[0]], 0x586776),
-        (HULL[2:8]+[corner]+q[5:0:-1], [trays[0]], 0x646e81),
+        (HULL[2:8]+[corner]+q[5:0:-1], [trays[0]], 0x636e88),
         ([corner,p[4],q[5]], [], 0x556279),
-        (HULL[7:17]+p[10:3:-1]+[corner], [cuts[1],cuts[3],trays[1]], 0x586b7c),
+        (HULL[7:17]+p[10:3:-1]+[corner], [cuts[1],cuts[3],trays[1]], 0x536e7b),
         (HULL[16:19]+p[12:9:-1], [], 0x526576),
-        (HULL[18:25]+[p[0],p[15]]+p[14:11:-1], [cuts[2],trays[2]], 0x616d80),
-        (HULL[24:]+p[1::-1], [], 0x516273),
+        (HULL[18:25]+west_joint+[p[0],p[15]]+p[14:11:-1], [cuts[2],trays[2]], 0x69697f),
+        (HULL[24:]+p[1::-1]+west_joint[::-1], [], 0x485c71),
         ([HULL[25],HULL[0],q[0],q[11],q[10],p[1]], [], 0x606f7e),
         (q[10:4:-1]+p[4:0:-1], [], 0x70798b),
     ]
@@ -103,24 +116,10 @@ def build(k):
                 seats[panel].append((circle(.152,u,v,n=10),.075,.012))
                 k.plate(circle(.131,n=10),.065,at=(u,v,-.093),finish='dark',edge=0)
                 k.plate(circle(.083,n=6),.061,at=(u,v,-.072),finish='iron',edge=.009)
-    # A new nickel insert beds into the long scorched land beside the large relay.
-    for panel,x,y,w,d in ((3,1176,380,86,125),(5,553,868,132,64),(1,280,185,57,38)):
-        seat = rect(w/32,d/32,.20,x/32,-y/32)
-        seats[panel].append((seat,.089,.028))
-        k.plate(seat.inset(.048),.074,at=(0,0,-.091),edge=.012,finish='iron',wear=.3)
-        k.plate(seat.inset(.14),.054,at=(0,0,-.06),edge=.009,finish='seat',wear=.3)
-        # Flush folding pulls. The two end rings seat over the lifting studs.
-        if w>60:
-            for t in (-1,1):
-                u=(x+t*(w/2-17))/32
-                k.plate(rect(.32,.68,.06),.068,at=(u,-y/32,-.062),finish='dark',edge=.009)
-                k.plate(rect(.12,.54,.04),.058,at=(u,-y/32,-.041),finish='steel',edge=.013)
-        for side in (-1,1):
-            u=(x+side*(w/2-9))/32
-            for t in (-1,1):
-                v=-(y+t*(d/2-9))/32
-                k.plate(circle(.113,n=8),.065,at=(u,v,-.058),finish='dark',edge=0)
-                k.plate(circle(.072,n=6),.052,at=(u,v,-.034),finish='steel',edge=.009)
+    for index,track in stores:
+        fans[index][1].append(track)
+    for (index,*_),pocket in zip(service.POCKETS,pockets):
+        fans[index][1].append(pocket)
     for i,(loop,holes,tone) in enumerate(fans):
         sheet = k.plate(path(loop).inset(.024),.114,holes=holes,recesses=seats[i],
                         finish='deck',at=(0,0,-.114),edge=.012,wear=.64,group=f'walkway-{i%3}')
@@ -129,30 +128,46 @@ def build(k):
         surface.tint(sheet,0x353344,lambda p: surface.noise(p,1.6,57),.48)
         surface.tint(sheet,0xadb4b5,lambda p: surface.noise(p,.52,17),.22)
         for rim in (BORE, SLOT):
-            surface.tint(sheet,0x947965,lambda p,rim=rim: np.clip(1-distance(p,rim)/73,0,1),.68)
+            surface.tint(sheet,0x886546,lambda p,rim=rim: np.clip(1-distance(p,rim)/91,0,1),.83)
+            surface.tint(sheet,0x503b68,lambda p,rim=rim:
+                         np.clip(1-abs(distance(p,rim)-37)/24,0,1),.61)
             surface.tint(sheet,0x382e39,lambda p,rim=rim: np.clip(1-distance(p,rim)/32,0,1),.85)
         for bay in BAYS:
             surface.tint(sheet,0x9d613e,lambda p,bay=bay: np.clip(1-distance(p,bay)/38,0,1)**2,.53)
             surface.tint(sheet,0x271624,lambda p,bay=bay: np.clip(1-distance(p,bay)/17,0,1),.76)
+        for index,track in stores:
+            if index==i:
+                rim = [(px*32,-py*32) for px,py in track.pts]
+                surface.tint(sheet,0x332333,lambda p,rim=rim: np.clip(1-distance(p,rim)/28,0,1),.76)
         surface.tint(sheet,0x0d1523,contact)
-    # Narrow score marks fan out past the two old stops. The field repair
-    # interrupts the longest cut where the large feeder hood opened sideways.
-    for x,y,direction,tracks in ((1158,253,1,(-21,32)),(217,133,-1,(1,25)),
-                                 (853,514,1,(-8,14)),(391,629,-1,(-10,11))):
-        for v in tracks:
-            for i,(reach,w,finish) in enumerate(((57,2.4,'blued'),(72,1.1,'iron'),(44,1.7,'umber'))):
-                u = x+direction*3
-                r = u+direction*reach
-                a = y+v+i*3
-                k.plate(path([(u,a-w),(r,a+.4),(r-6*direction,a+.8),(u,a+w)]),
-                        .068+i*.011,at=(0,0,-.056),edge=0,finish=finish,group='trim')
     for x,y,turn in GRATES:
         with k.placed(at=(x/32,-y/32,0),turn=turn):
             k.plate(rect(1.73,1.36,.14),.125,holes=[rect(1.35,.96,.08)],
                     at=(0,0,-.112),finish='iron',edge=.018)
             for i in range(-3,4):
-                k.plate(rect(1.42,.09,.01),.078,at=(0,i*.135,-.084),
-                        finish='dark',edge=.009)
+                k.plate(rect(1.42,.09,0),.078,at=(0,i*.135,-.084),
+                        finish='grate' if i in (-3,3) else 'dark',edge=0)
             for side in (-1,1):
                 k.plate(rect(.106,.55,.02),.088,at=(side*.753,0,-.055),
                         finish='brass',group='trim')
+
+                # The grate slides into welded guides. The retaining ears
+                # at the mouth are in reach from the deck side.
+                for end in (-1,1):
+                    u=side*.675
+                    k.plate(rect(.36,.245,.018),.18,at=(u,end*.53,-.147),
+                            finish='blued',group='trim',edge=.012)
+                    k.plate(rect(.205,.198,0),.121,at=(u,end*.53,-.073),
+                            finish='steel' if end>0 else 'grate',group='trim',edge=0)
+                    k.plate(circle(.058,n=6),.082,at=(u,end*.53,-.023),
+                            finish='dark',group='trim',edge=0)
+                k.plate(rect(.225,1.03,0),.128,at=(side*.819,0,-.112),
+                        finish='hull',group='trim',edge=0)
+            for u in (-.35,.35):
+                k.plate(rect(.075,1.01,0),.176,at=(u,0,-.211),
+                        finish='oxide',edge=0)
+            k.plate(rect(1.12,.148,0),.139,at=(0,.635,-.117),
+                    finish='iron',group='trim',edge=0)
+            for u in (-.352,.352):
+                k.plate(rect(.236,.183,0),.105,at=(u,.64,-.064),
+                        finish='copper',group='trim',edge=0)
