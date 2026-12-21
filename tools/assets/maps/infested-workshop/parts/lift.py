@@ -12,6 +12,8 @@ class _ParkedCar:
     def __init__(self, kit):
         self.kit = kit
         self.drum = kit.drum
+        self.placed = kit.placed
+        self.lathe = kit.lathe
         self.sweep = kit.sweep
         self.travel = {'static': 0}
 

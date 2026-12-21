@@ -43,16 +43,21 @@ def shear(k):
     k.plate(rect(.189, 1.13), .177, at=(1.401, .97, .832), edge=.045, finish='alloy')
 
 
-def pinion(k, x):
+def pinion(k, x, casting):
     teeth = []
     for i in range(10):
         for step, radius in ((0, .374), (.09, .47), (.47, .47), (.56, .374)):
             a = (i+step)*pi/5
             teeth.append((radius*cos(a), radius*sin(a)))
     with k.placed(at=(x, -1.65, .638)):
-        k.plate(teeth, .148, holes=[(0, 0, .119)], edge=.013, finish='steel')
+        # The second set of teeth is still growing, with two roots exposed.
+        if casting:
+            teeth = teeth[:-8] + [(.167,-.18),(.269,-.084)]
+        k.plate(teeth, .148, holes=[(0, 0, .119)], edge=.013,
+                finish='wax' if casting else 'steel')
         k.plate(circle(.232, n=16), .093, holes=[(0, 0, .14)],
-                at=(0, 0, .125), finish='iron')
+                at=(0, 0, .125), finish='resin' if casting else 'iron')
+        k.drum(.106,.298,n=10,at=(0,0,.138),finish='brass')
 
 
 def sorting(k):
@@ -71,17 +76,22 @@ def sorting(k):
     for x, y, w, h in trays:
         k.plate(rect(w-.093, h-.093, .122), .088, at=(x, y, .576), finish='pad')
 
-    for x in (.81, 1.87):
-        pinion(k, x)
+    pinion(k, .81, False)
+    pinion(k, 1.87, True)
     for y in (-1.35, -1.95):
         k.plate([(-.94, -.24), (.89, -.24), (1, -.13), (1, .13), (.89, .24),
                  (-.94, .24), (-.94, .102), (-.415, .102), (-.415, -.102), (-.94, -.102)],
-                .117, holes=[(.697, 0, .11)], at=(4.22, y, .64), finish='brass', edge=.018)
+                .117, holes=[(.697, 0, .11)], at=(4.22, y, .64), finish='brass' if y < -1.5 else 'resin', edge=.018)
 
     for x, length in ((.77, 2.69), (1.34, 2.37), (1.91, 2.91)):
         k.drum(.143, length, at=(x, -5.91+length/2, .769), turn=(90, 0, 0),
                n=12, finish='steel')
         k.drum(.193, .248, at=(x, -5.716, .78), turn=(90, 0, 0), n=12, finish='iron')
+
+    # Matching bands of turned steel where each mandrel was gauged.
+    for x, y in ((.77,-4.05),(1.34,-4.29),(1.91,-3.86)):
+        for dy in (0,.18):
+            k.drum(.163, .109, at=(x,y+dy,.769), turn=(90,0,0),n=12,finish='alloy')
 
     # One strand dives into the liner between rods and bites over each shaft.
     path = [(.32, -4.49, .62)]

@@ -20,6 +20,12 @@ FINISHES = {
     'pad': ('soft', 0x0b141a, 0x1e292d),
     'night': ('soft', 0x040a10, 0x0a141a),
     'tape': ('soft', 0xfffced, 0xffffff),
+    'hot': ('paint', 0xc06433, 0xffaa64),
+    'amber': ('paint', 0xcb7735, 0xffd383),
+    'horn': ('paint', 0xf0af5e, 0xffea9f),
+    'marrow': ('paint', 0xa94445, 0xf98554),
+    'film': ('glass', 0x7796a1),
+    'honey': ('glow', 0xffb354),
     'ice': ('glow', 0xb9e8ef),
     'warm': ('glow', 0xffd998),
     'rope': ('paint', 0xc59b62, 0xffdc95),
@@ -35,4 +41,4 @@ FINISHES = {
     'sap': ('glow', 0xa6c656),
 }
 
-PARTS = ['deck', 'lift', 'mill', 'benches', 'hull', 'tram']
+PARTS = ['deck', 'lift', 'mill', 'benches', 'hull', 'tram', 'tooling', 'extractor', 'workholding', 'finishing']
