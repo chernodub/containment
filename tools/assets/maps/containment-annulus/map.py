@@ -39,6 +39,13 @@ FINISHES = {
     'enamel': ('paint', 0xeeeafc, 0xffffff),
     'beam': ('glow', 0x6844ff),
     'plasma': ('glow', 0x9676ff),
+    # Annulus covers only. Overload uses the original finishes above.
+    'satin': ('paint', 0xc5d5da, 0xf6ffff),
+    'liner': ('paint', 0x405e6c, 0x80b1b8),
+    'quartz': ('glass', 0x456685, 0xe9f9ff),
+    'lilac': ('paint', 0xb5acd4, 0xe7dfff),
+    'return': ('glow', 0x37ced1),
+    'intake': ('glow', 0x9463ff),
 }
 
-PARTS = ['core', 'gallery', 'reader', 'lock', 'deck']
+PARTS = ['core', 'shield', 'gallery', 'reader', 'lock', 'deck']
