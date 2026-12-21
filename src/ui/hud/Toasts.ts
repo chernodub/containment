@@ -24,6 +24,8 @@ export class HudToasts {
             this.pool.push({ node, label, glyph, life: 0, key: '', text: '' });
         }
     }
+    /** Optional coaching must never evict a live announcement. */
+    get hasRoom(): boolean { return this.pool.some(t => !t.life); }
     /** `shown` is what the player reads: the sentence itself (default), or a short mark such as a count, or empty for an icon alone.
      *  An icon-led toast is also brief, and the sentence stays its accessible name. */
     show(text: string, glyph = 'check', kind = 'info', key = text, elementColor = '', shown: string | true = true): () => boolean {

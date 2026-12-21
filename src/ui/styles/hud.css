@@ -722,6 +722,14 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 #hud .hud-toast[data-kind=reward] { --toast-accent: var(--gold); }
 #hud .hud-toast[data-kind=warning] { --toast-accent: var(--danger); }
 #hud .hud-toast[data-kind=combat] { --toast-accent: var(--warning); color: #ffe6c2; }
+#hud .hud-toast[data-kind=elite] { --toast-accent: var(--warning); width: fit-content; white-space: pre-line; font-size: var(--text-sm); }
+#hud .hud-toast[data-kind=elite] > span:last-child::first-line {
+  color: var(--toast-accent);
+  font: 700 16px/1.2 var(--fd-label);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+#hud[data-hud-text=large] .hud-toast[data-kind=elite] { font-size: 16px; }
 /* Icon-led toast: the glyph (and a count) on a small plate; the sentence is its accessible name. */
 #hud .hud-toast[data-icon] { width: fit-content; min-width: 38px; justify-content: center; gap: 6px; padding: 7px 10px; font: 800 15px/1 var(--font-body); }
 #hud .hud-toast[data-icon] .icon { width: 22px; height: 22px; }

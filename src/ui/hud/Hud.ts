@@ -6,7 +6,8 @@ import {getInfinite, autoCasting, isInfiniteGame, survivalTime, fittedCardName} 
 import {emptySlotCues} from './emptySlotCues';
 import {conditionChip} from '../conditionChip';
 import {WEAPON_JOBS} from '../../game/combat/catalog';
-import {debtSeconds, evolutions, getWeaponSituation} from '../gameAdapter';
+import {debtSeconds, evolutions, getElitePowerHint, getWeaponSituation} from '../gameAdapter';
+import type {ElitePowerId} from '../../game/enemies/elitePowers';
 import type {WeaponId} from '../../game/combat/types';
 import {captureWeaponPointer} from './weaponInput';
 import {MasteryHints} from './MasteryHints';
@@ -46,6 +47,14 @@ import {forgetUnreadCards, provideUnreadCards} from './unreadCards';
 import type { HudEffect } from './effects';
 import { ContextualOnboarding } from '../onboarding';
 import { AbilityHints } from './AbilityHints';
+
+const eliteHints: Record<ElitePowerId, string> = {
+    lance: 'Lance\nSidestep or take cover',
+    ring: 'Shock Ring\nStep in or out',
+    link: 'Guard Link\nHit the carrier',
+    charge: 'Charge\nSidestep',
+};
+
 export type HudPreferences = Readonly<{
     combatText?: boolean;
     combatTextDensity?: 'full' | 'reduced';
@@ -212,6 +221,10 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
     const dashActiveRing = dashActiveDial.firstElementChild as SVGCircleElement;
     let health = 100, armor = 50, maxArmor = 50, hpGhost = 100, armorGhost = 50, hpDelay = 0, armorDelay = 0;
     const shownLessonAnchors = new Set<string>();
+    // One introduction per power for this session, even across rooms and retries.
+    const seenElitePowers = new Set<ElitePowerId>();
+    const eliteHintCount = Object.keys(eliteHints).length;
+    let eliteHintVisible: (() => boolean) | undefined;
     let lessonAnchorKey = '', lessonAnchorUntil = 0;
     let suggestionUntil = 0;
     let plateHit: {id: number; until: number} | undefined;
@@ -786,6 +799,15 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             objectiveNode.style.top = `${Math.max(32, Math.min(innerHeight - getHudInsets().bottom - 12, aboveBody ?? projected.y - (prompt === 'shutter' ? 85 : 20)))}px`;
         }
         const pref = preferences();
+        if (pref.hints === false) {
+            if (eliteHintVisible?.()) toasts.dismiss('elite-power');
+        } else if (playing && !infinite && !lesson && seenElitePowers.size < eliteHintCount && !eliteHintVisible?.()) {
+            const power = getElitePowerHint(game, seenElitePowers);
+            if (power && toasts.hasRoom) {
+                eliteHintVisible = toasts.show(eliteHints[power], 'elite', 'elite', 'elite-power');
+                seenElitePowers.add(power);
+            }
+        }
         if (game.status === 'menu' || game.expedition.run.phase === 'starting-boon') explained.clear();
         if (playing && pref.hints !== false && armedBuild) {
             const form = evolutions(armedBuild).weapons[s.weaponId];

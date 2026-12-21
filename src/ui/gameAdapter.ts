@@ -35,6 +35,7 @@ import {GRAPHICS_PRESETS, resolveGraphicsOptions, type GraphicsOptions} from '..
 import type {DamageCardKey, RunStatsSnapshot} from '../game/abilities/RunStats';
 import type {GraphicsTier} from '../render/FrameBudget';
 import {ENEMY_ATTACK_SHAPES} from '../game/enemies/attackShapes';
+import type {ElitePowerId} from '../game/enemies/elitePowers';
 import {canTraverseExpedition} from '../game/world/expeditionGeometry';
 import {hasClearExpeditionShot} from '../game/world/expeditionGeometry';
 import {aimPointer} from '../aimPointer';
@@ -723,6 +724,18 @@ export function getRouteThreat(game: DepthGame, destination: RunNode, salvage: b
 
 export function getShipCondition(game: DepthGame, depth?: number, salvage?: boolean) {
   return depth === undefined ? game.condition : game.conditionFor(depth, salvage);
+}
+
+/** Teach only a live tell, with an incoming strike ahead of a supporting link. */
+export function getElitePowerHint(game: DepthGame, seen: ReadonlySet<ElitePowerId>): ElitePowerId | undefined {
+  let link: ElitePowerId | undefined;
+  for (const enemy of game.enemies.snapshot.enemies) {
+    const power = enemy.elitePower;
+    if (!power || enemy.health <= 0 || (power.phase !== 'warning' && power.phase !== 'active') || seen.has(power.id)) continue;
+    if (power.id !== 'link') return power.id;
+    link = power.id;
+  }
+  return link;
 }
 
 /** Situational offers use live targets and the native rocket arming distance. */
