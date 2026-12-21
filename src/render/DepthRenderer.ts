@@ -104,6 +104,14 @@ import {bodyClass} from './physics/bodyTypes';
 import {canOccupyExpedition,expeditionTemplate} from '../game/world/expeditionGeometry';
 import type {DepthGame,GameEffect} from '../DepthGame';
 import type {RunNode,RoomTemplate} from '../game/roguelike/types';
+// Three floors logical size × ratio. Give it the logical extent of the
+// rounded device pixels so the compositor needn't stretch a whole frame
+// by one pixel at fractional zoom. Guard against division rounding down.
+function logicalExtent(pixels:number,ratio:number){
+ const extent=pixels/ratio;
+ return extent*ratio<pixels ? extent+extent*Number.EPSILON : extent;
+}
+
 const UNIT=32;
 const PREPARATION_CANCELLED=Symbol('graphics-generation-replaced');
 export type RoomPreparationTiming={room:string;started:number;total:number;phases:Record<string,number>;compilePasses:number;textureUploads:number;programsBefore:number;programsAfter:number;materialProfiles:number};
@@ -339,12 +347,13 @@ export class DepthRenderer {
   const areaCap=Math.sqrt(maxPixels/Math.max(1,w*h));
   const basePixelRatio=Math.min(Math.max(1,devicePixelRatio||1),post?2:1.5,Math.max(1,areaCap));
   const ratio=basePixelRatio*this.options.resolutionScale;
+  const width=Math.round(w*ratio),height=Math.round(h*ratio);
+  const logicalWidth=logicalExtent(width,ratio),logicalHeight=logicalExtent(height,ratio);
   // Preparation also calls resize. Avoid clearing the canvas on a same-size
   // request and use its integer dimensions for the post targets.
-  if(this.renderer.getPixelRatio()!==ratio||
-    this.canvas.width!==Math.floor(w*ratio)||this.canvas.height!==Math.floor(h*ratio)){
-   this.renderer.setDrawingBufferSize(w,h,ratio);
-  }else this.renderer.setViewport(0,0,w,h);
+  if(this.renderer.getPixelRatio()!==ratio||this.canvas.width!==width||this.canvas.height!==height){
+   this.renderer.setDrawingBufferSize(logicalWidth,logicalHeight,ratio);
+  }else this.renderer.setViewport(0,0,logicalWidth,logicalHeight);
   this.effects?.setPriorityViewport(this.canvas.width,this.canvas.height);
   this.post.setSize(this.canvas.width,this.canvas.height);
   const viewport=this.viewportSize??={width:0,height:0};viewport.width=this.canvas.clientWidth??Math.round(this.canvasRect.width);viewport.height=this.canvas.clientHeight??Math.round(this.canvasRect.height);this.hudFraming?.resize(viewport.width,viewport.height);
