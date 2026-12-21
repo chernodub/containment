@@ -1,10 +1,17 @@
-/* Pause shell, shared by Story and Infinite. Settings, controls, weapons and
-   loadout keep their own content rules; the frame and Mission tab live here. */
+/* Pause terminal, shared by Story and Infinite. */
 #overlay.modal-overlay:has(.pause-panel) {
   --pause-inset: clamp(20px, 15dvh - 100px, 68px);
   padding-block: var(--pause-inset);
 }
-#overlay .panel.pause-panel {
+#overlay.modal-overlay > .panel.pause-panel {
+  --terminal: linear-gradient(125deg, #1d2c39, #101922 78%);
+  --terminal-line: #b7d7f12b;
+  --terminal-muted: #b4c6d3;
+  --terminal-heading: 700 clamp(19px, 1.55vw, 27px)/1.07 var(--font-display);
+  --terminal-gap: clamp(7px, 1.1vh, 14px);
+  --fd-key: linear-gradient(#364653, #25323e);
+  --run-skin: linear-gradient(120deg, #293947eb, #151e28ee 60%, #1d2834ed), var(--fd-grain), var(--surface-card);
+  font-variant-numeric: tabular-nums;
   display: flex;
   flex-direction: column;
   width: min(clamp(1180px, 74vw, 1480px), 100%);
@@ -39,7 +46,7 @@
   content: '';
   width: .56em;
   height: .64em;
-  background: linear-gradient(90deg, #ffb342 0 37%, transparent 37% 63%, #ffb342 63%);
+  background: linear-gradient(90deg, var(--signal) 0 37%, transparent 37% 63%, var(--signal) 63%);
   filter: drop-shadow(0 1px 5px #ff8c184a);
 }
 #overlay .pause-panel .pause-heading-meta {
@@ -66,7 +73,12 @@
   background: color-mix(in srgb, var(--signal) 14%, #1a252d);
   border-color: color-mix(in srgb, var(--signal) 60%, transparent);
 }
-#overlay .pause-panel .pause-location {
+#overlay .pause-panel .pause-heading-meta .pause-location {
+  color: var(--paper);
+  border: none;
+  box-shadow: none;
+  background: none;
+  text-shadow: none;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -76,7 +88,7 @@
   letter-spacing: .03em;
   font-variant-numeric: tabular-nums;
 }
-#overlay .pause-panel .pause-location > span { padding-left: 10px; border-left: 1px solid #90ffcb70; }
+#overlay .pause-panel .pause-location > span { padding-left: 10px; border-left: 1px solid var(--hairline-strong); color: var(--terminal-muted); }
 #overlay .pause-panel .pause-location .infinite-mark { width: 26px; }
 #overlay .pause-panel .pause-nav {
   display: flex;
@@ -90,7 +102,7 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   padding: 4px 4px 8px;
   gap: 6px;
-  background: #0a0e0e;
+  background: var(--surface-sunken);
   border-radius: 9px;
   box-shadow: var(--fd-inset);
   border: 0;
@@ -141,9 +153,9 @@
   align-items: center;
   gap: clamp(16px, 2vw, 40px);
   min-height: var(--hero);
-  border: 2px solid #070c0d;
+  border: 1px solid var(--terminal-line);
   box-shadow: var(--fd-inset);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius);
   background: linear-gradient(110deg, #22303b, #131c23);
 }
 #overlay .pause-panel .pause-hero > .room-backdrop { object-position: 50% 62%; }
@@ -154,9 +166,9 @@
   z-index: -1;
   background:
     radial-gradient(ellipse 24% 70% at 12% 76%, color-mix(in srgb, var(--element, var(--signal)) 26%, transparent), transparent),
-    linear-gradient(90deg, #1018198c, #0d1414f7 26%, #0d1414df 51%, #0d141432 86%, #0d141411);
+    linear-gradient(90deg, #1124348c, #0a141ff7 26%, #0a141fe3 51%, #0a141f32 86%, #0a141f11);
 }
-#overlay .pause-panel .pause-marine { position: absolute; left: 0; bottom: 0; width: calc(var(--hero) * 1.12); height: calc(var(--hero) * 1.12); translate: 0 9%; }
+#overlay .pause-panel .pause-marine { position: absolute; left: 0; bottom: 0; width: calc(var(--hero) * 1.12); height: calc(var(--hero) * 1.12); translate: 0 14%; }
 #overlay .pause-panel .pause-marine img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(6px 8px 12px #04090dcc); mask-image: linear-gradient(90deg, #000 90%, transparent); }
 #overlay .pause-panel .pause-hero-copy { grid-column: 2; max-width: 660px; padding: 16px 16px 16px 0; }
 #overlay .pause-panel .pause-hero .eyebrow { display: flex; align-items: center; gap: .8em; color: var(--fd-mint); font: 700 clamp(13px, .98vw, 17px)/1.3 var(--fd-mono); letter-spacing: .05em; text-transform: uppercase; }
@@ -188,10 +200,10 @@
   display: flex;
   flex-direction: column;
   padding: clamp(12px, 1.8vh, 22px) clamp(14px, 1.2vw, 22px);
-  background: linear-gradient(140deg, #212d2d, #101617);
+  background: var(--terminal);
   border: 1px solid #090e0e;
   box-shadow: var(--fd-inset);
-  border-radius: var(--radius-panel);
+  border-radius: var(--radius);
 }
 #overlay .pause-panel .pause-card header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 #overlay .pause-panel .pause-card h3 { margin: 0; color: var(--paper); font: 700 clamp(20px, 1.6vw, 28px)/1.1 var(--font-display); }
@@ -230,7 +242,19 @@
 #overlay .pause-panel .pause-stock .icon { width: 18px; height: 18px; color: #b9c7cf; }
 
 /* Story keeps the suit in a single strip above its records. */
-#overlay .pause-panel > #pause-tabpanel > .pause-suit { flex-direction: row; align-items: center; gap: clamp(24px, 4vw, 72px); margin-top: 12px; }
+#overlay #pause-tabpanel .pause-suit {
+  background: var(--terminal);
+  border: 1px solid var(--terminal-line);
+  text-shadow: none;
+  box-shadow: none;
+}
+#overlay #pause-tabpanel .pause-suit :is(.pause-health > span, .pause-stock dt, .pause-stock .icon) { color: var(--terminal-muted); }
+#overlay #pause-tabpanel .pause-suit :is(.pause-health b, .pause-stock dd) { color: var(--paper); }
+#overlay #pause-tabpanel .pause-suit .pause-health[data-low=true] :is(b,.icon) { color: #ff916b; }
+#pause-tabpanel .pause-health small { color: var(--terminal-muted); font: 600 .65em var(--font-body); }
+#pause-tabpanel [data-tone='armor'] i { background: var(--cyan); }
+#overlay #pause-tabpanel .room-record-archive details { background: var(--terminal); border: 1px solid var(--terminal-line); box-shadow: none; }
+#overlay .pause-panel > #pause-tabpanel > .pause-suit { flex-direction: row; align-items: center; gap: clamp(16px, 2.8vw, 48px); margin-top: 12px; }
 #overlay .pause-panel > #pause-tabpanel > .pause-suit .pause-health { flex: 1; }
 #overlay .pause-panel > #pause-tabpanel > .pause-suit .pause-stock { gap: clamp(20px, 2.4vw, 44px); margin: 0; }
 
@@ -275,11 +299,13 @@
 }
 /* Short windows keep the readouts and drop the standing advice first. */
 @media (max-height: 690px) {
+  #overlay.modal-overlay:has(.pause-panel) { --pause-inset: 10px; }
+  #overlay #pause-tabpanel .division-loadout { --terminal-gap: 6px; }
+  #overlay #pause-tabpanel .build-divisions li { margin-top: 2px; }
   #overlay .pause-panel .pause-hero { --hero: 168px; }
   #overlay .pause-panel .pause-cards .pause-card > p { display: none; }
 }
 @media (max-height: 580px) {
-  #overlay.modal-overlay:has(.pause-panel) { --pause-inset: 10px; }
   #overlay .pause-panel .pause-hero { --hero: 136px; }
   #overlay .pause-panel .pause-hero-copy { padding-block: 6px; }
   #overlay .pause-panel .pause-survival b { font-size: 52px; }
@@ -295,5 +321,262 @@
   #overlay .pause-panel .pause-stock dd { gap: 3px; }
 }
 @media (max-width: 960px) {
+  #overlay .pause-panel > #pause-tabpanel > .pause-suit { flex-wrap: wrap; }
+  #overlay .pause-panel > #pause-tabpanel > .pause-suit .pause-stock { width: 100%; }
   #overlay .pause-panel .pause-cards .pause-stock .icon { display: none; }
+}
+
+/* The character, installed abilities and held gun share one inspection row. */
+#overlay .pause-panel #pause-tabpanel .division-loadout {
+  gap: var(--terminal-gap);
+  font-size: clamp(14px, 1.02vw, 17px);
+}
+#pause-tabpanel .suit-equipment {
+  display: grid;
+  grid-template-columns: 20% minmax(0, 1fr) 23%;
+  gap: var(--terminal-gap);
+  min-height: clamp(196px, 29vh, 325px);
+}
+#pause-tabpanel :is(.suit-ability, .suit-scan, .suit-weapon) {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--terminal-line);
+  border-radius: var(--radius);
+  background: var(--terminal);
+}
+#pause-tabpanel .suit-equipment strong {
+  display: block;
+  color: var(--paper);
+  font: var(--terminal-heading);
+  text-transform: uppercase;
+  margin: 4px 0 2px;
+}
+#pause-tabpanel .suit-equipment header {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-weight: 600;
+  color: var(--terminal-muted);
+}
+#pause-tabpanel .suit-equipment small { font-size: clamp(12px, .95vw, 15px); color: var(--muted); }
+#pause-tabpanel .suit-scan {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  text-align: center;
+  isolation: isolate;
+  padding: 8px;
+  background:
+    linear-gradient(#acdcff12 1px, transparent 1px) center / 26px 26px,
+    linear-gradient(90deg, #acdcff12 1px, transparent 1px) center / 26px 26px,
+    radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--division) 30%, #152535), #09121c 75%);
+}
+#pause-tabpanel .suit-scan .marine-portrait {
+  position: absolute;
+  inset: 3% 0 auto;
+  width: 100%;
+  height: 96%;
+  z-index: -1;
+  mask-image: linear-gradient(#000 58%, transparent 85%);
+}
+#pause-tabpanel .suit-scan img { object-position: center top; }
+#pause-tabpanel .suit-scan div, #pause-tabpanel .suit-scan span {
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: 5px;
+  color: var(--terminal-muted);
+}
+#pause-tabpanel .suit-scan b { color: var(--paper); font-size: 1.1em; }
+#pause-tabpanel .suit-scan [data-low=true] b { color: var(--danger); }
+#pause-tabpanel .suit-scan .icon { width: 1em; height: 1em; }
+#pause-tabpanel .suit-abilities { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--terminal-gap); }
+#pause-tabpanel .suit-ability {
+  display: grid;
+  grid-template-columns: 43% 1fr;
+  align-items: center;
+  color: var(--division);
+  border-left: 3px solid var(--division);
+}
+#pause-tabpanel .suit-study {
+  position: relative;
+  align-self: stretch;
+  background: var(--surface-base);
+}
+#pause-tabpanel .suit-study :is(img, svg) { position: absolute; width: 100%; height: 100%; object-fit: cover; margin: 0; }
+#pause-tabpanel .suit-study img { mask-image: linear-gradient(90deg, #000 65%, transparent); }
+#pause-tabpanel .suit-study:empty {
+  background: linear-gradient(to top right, transparent 49.5%, var(--hairline) 50%, transparent 50.5%),
+    linear-gradient(to bottom right, transparent 49.5%, var(--hairline) 50%, transparent 50.5%);
+}
+#pause-tabpanel .suit-ability > div:last-child { padding: 5px 6px; }
+#pause-tabpanel .suit-ability small { display: block; }
+#pause-tabpanel .suit-weapon {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  background: #0c151e;
+  padding: 10px 14px;
+  isolation: isolate;
+}
+#pause-tabpanel .suit-weapon header { margin-bottom: auto; color: var(--paper); text-shadow: 0 1px 5px black; }
+#pause-tabpanel .suit-weapon > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 70%;
+  object-fit: cover;
+  mask-image: linear-gradient(#0009, #000 30% 63%, transparent);
+  z-index: -1;
+}
+#pause-tabpanel .suit-weapon > div { color: var(--division); }
+#pause-tabpanel .suit-weapon small { margin-left: .5em; }
+#pause-tabpanel .suit-ammo { display: flex; align-items: baseline; gap: .4em; color: var(--terminal-muted); margin-top: 5px; }
+#pause-tabpanel .suit-ammo b { font: var(--terminal-heading); color: var(--paper); }
+#pause-tabpanel .suit-ammo b + b { margin-left: .6em; }
+
+/* The third pick grants Resonance. Combat Divisions can keep growing to five. */
+#overlay #pause-tabpanel .build-divisions > section {
+  padding: clamp(8px, 1.1vh, 14px) 12px;
+  background: var(--terminal);
+  border: 1px solid var(--terminal-line);
+  box-shadow: none;
+}
+#pause-tabpanel .build-divisions header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px; }
+#pause-tabpanel .build-divisions header span { color: var(--terminal-muted); font-weight: 600; font-size: .92em; }
+#pause-tabpanel .build-divisions [data-online=true] header span { color: var(--healing); }
+#pause-tabpanel .suit-progress { display: flex; gap: 4px; margin-block: 4px 7px; }
+#pause-tabpanel .suit-progress i { flex: 1; height: 5px; background: #96b1c338; }
+#pause-tabpanel .suit-progress i:nth-child(4) { margin-left: 5px; }
+#pause-tabpanel .suit-progress [data-earned=true] { background: var(--division); }
+#pause-tabpanel .build-divisions summary { cursor: pointer; color: var(--paper); font-weight: 600; padding-block: 1px; }
+#pause-tabpanel .build-divisions li small { font-size: .94em; color: var(--terminal-muted); }
+#overlay #pause-tabpanel .division-loadout > .recipe-pursuit {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  margin: 0;
+  gap: 3px 14px;
+  background: #0c1620;
+  border-left-color: var(--signal);
+}
+#pause-tabpanel .recipe-pursuit > details:not([open]) { margin-left: auto; }
+#pause-tabpanel .recipe-pursuit summary, #pause-tabpanel .loadout-recipes > summary { color: var(--signal-light); font-weight: 600; }
+#pause-tabpanel .build-divisions summary:hover, #pause-tabpanel .recipe-pursuit summary:hover { color: var(--signal-light); }
+#pause-tabpanel .suit-fusion {
+  display: flex;
+  gap: 5px 16px;
+  flex-wrap: wrap;
+  align-items: center;
+  background: var(--surface-base);
+  padding: 8px 12px;
+  color: var(--terminal-muted);
+  border-radius: var(--radius);
+}
+#pause-tabpanel .suit-fusion strong { color: var(--paper); }
+#pause-tabpanel .suit-fusion span { order: 1; margin-left: auto; }
+
+/* Weapon inspection keeps the carried weapon marked while browsing the rack. */
+#pause-tabpanel .pause-weapons {
+  display: grid;
+  grid-template-columns: 21% minmax(0, 1fr);
+  gap: var(--terminal-gap);
+  min-height: 100%;
+  font-size: clamp(14px, 1.08vw, 18px);
+}
+#overlay #pause-tabpanel .pause-weapon-picker {
+  grid-template-columns: 1fr;
+  grid-template-rows: repeat(5, 1fr);
+  gap: var(--terminal-gap);
+  background: none;
+  padding: 4px;
+  box-shadow: none;
+}
+#overlay #pause-tabpanel .pause-weapon-picker button {
+  position: relative;
+  padding: 0 6px 0 0;
+  display: grid;
+  grid-template-columns: 39% 1fr;
+  color: var(--terminal-muted);
+  font: 600 clamp(13px, .92vw, 16px)/1.15 var(--font-body);
+  text-transform: none;
+  background: var(--terminal);
+  border: 1px solid var(--terminal-line);
+  box-shadow: none;
+}
+#pause-tabpanel .pause-weapon-picker img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px 0 0 4px; }
+#pause-tabpanel .pause-weapon-picker strong { display: block; margin-top: 5px; color: var(--paper); font: 700 clamp(18px, 1.36vw, 23px)/1.07 var(--font-display); text-transform: uppercase; }
+#overlay #pause-tabpanel .pause-weapon-picker button[aria-pressed=true] { color: var(--coal); background: var(--signal); }
+#pause-tabpanel .pause-weapon-picker button[aria-pressed=true] strong { color: inherit; }
+#overlay #pause-tabpanel .pause-weapon-picker button:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+#overlay #pause-tabpanel .pause-weapons .pause-weapon-detail:not([hidden]) {
+  grid-template-columns: 48% minmax(0, 1fr);
+  align-items: stretch;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  border: 1px solid var(--terminal-line);
+  background: var(--terminal);
+  box-shadow: none;
+  border-radius: var(--radius);
+}
+#pause-tabpanel .suit-armament, #pause-tabpanel .suit-forms {
+  --gutter: clamp(14px, 1.45vw, 28px);
+  padding: clamp(14px, 2.2vh, 30px) var(--gutter);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 1.1vh, 12px);
+}
+#pause-tabpanel .suit-armament { background: var(--surface-base); border-right: 1px solid var(--terminal-line); }
+#pause-tabpanel .pause-weapon-detail header { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 8px; color: var(--terminal-muted); font-weight: 600; }
+#pause-tabpanel .pause-weapon-detail header span { margin-left: auto; font-size: .92em; }
+#pause-tabpanel .suit-armament header span, #pause-tabpanel .suit-forms [data-fitted=true] header span { color: var(--healing); }
+#pause-tabpanel .suit-armament > div { position: relative; flex: 1; min-height: 130px; margin-inline: calc(-1 * var(--gutter)); }
+#overlay #pause-tabpanel .pause-weapons .pause-weapon-art {
+  position: absolute;
+  width: 100%;
+  height: auto;
+  max-height: 100%;
+  top: 50%;
+  translate: 0 -50%;
+  object-fit: contain;
+  border-radius: 0;
+  mask-image: linear-gradient(transparent, #000 13% 86%, transparent);
+}
+#pause-tabpanel .suit-armament .suit-ammo { border-bottom: 1px solid var(--terminal-line); padding-bottom: .6em; }
+#pause-tabpanel .suit-armament .suit-ammo b { font-size: 2em; }
+#overlay #pause-tabpanel .pause-weapon-detail :is(p, h3, h4) { margin: 0; }
+#overlay #pause-tabpanel .pause-weapon-detail p { font: inherit; color: var(--muted); line-height: 1.36; }
+#pause-tabpanel .suit-forms h4 { font: var(--terminal-heading); text-transform: uppercase; color: var(--paper); }
+#pause-tabpanel .suit-forms ul { margin: 0; padding: 0; list-style: none; display: grid; gap: clamp(6px, 1vh, 14px); }
+#pause-tabpanel .suit-forms li {
+  border-left: 3px solid var(--division);
+  padding: clamp(5px, .95vh, 12px) 12px;
+  background: #070e1666;
+  line-height: 1.32;
+}
+#pause-tabpanel .suit-forms li[data-fitted=true] { background: color-mix(in srgb, var(--division) 12%, #0c151e); }
+#pause-tabpanel .suit-forms header { margin-bottom: 4px; }
+#pause-tabpanel .suit-forms header b { color: var(--division); font: var(--terminal-heading); text-transform: uppercase; }
+
+@media (max-height: 790px) {
+  #pause-tabpanel .suit-equipment { min-height: 190px; }
+  #pause-tabpanel .suit-equipment strong { font-size: 18px; margin-block: 2px; }
+  #pause-tabpanel .suit-ability > div:last-child { padding-block: 3px; }
+  #pause-tabpanel .suit-armament, #pause-tabpanel .suit-forms { --gutter: 15px; padding-block: 12px; }
+  #pause-tabpanel .suit-forms li { padding-block: 5px; }
+  #pause-tabpanel .suit-forms header { margin-bottom: 2px; }
+}
+@media (max-width: 1150px) {
+  #pause-tabpanel .suit-ability { grid-template-columns: minmax(0, 1fr) minmax(122px, 57%); }
+  #pause-tabpanel .suit-weapon { padding-inline: 8px; }
+  #pause-tabpanel .suit-scan .icon, #pause-tabpanel .pause-weapon-picker img { display: none; }
+  #overlay #pause-tabpanel .pause-weapon-picker button { grid-template-columns: 1fr; padding-inline: 8px; }
+  #overlay #pause-tabpanel .pause-weapons .pause-weapon-detail:not([hidden]) { grid-template-columns: 42% minmax(0, 1fr); }
+}
+@media (max-width: 960px) {
+  #pause-tabpanel .suit-equipment { grid-template-columns: 1fr 1fr; }
+  #pause-tabpanel .suit-abilities { grid-row: 2; grid-column: span 2; }
+  #pause-tabpanel :is(.suit-scan, .suit-weapon) { min-height: 180px; }
+  #overlay #pause-tabpanel .pause-weapons .pause-weapon-detail:not([hidden]) { grid-template-columns: 1fr; }
 }

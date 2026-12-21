@@ -964,6 +964,65 @@ const CAPSTONE_FACTS={
   firestorm:['fire pillar called','fire pillars called'],'storm-network':['shock chain','shock chains'],
 } as const;
 
+/** Snapshot readouts are for inspection only. Choosing a weapon here never swaps it. */
+function pauseAmmo(magazine: number, reserve: number, unlimited: boolean) {
+  const endless = unlimited || reserve === -1;
+  return `<span class="suit-ammo"><b>${magazine}</b> loaded <b>${endless ? '<span aria-hidden="true">∞</span><span class="sr-only">Unlimited</span>' : reserve}</b> reserve</span>`;
+}
+
+function pauseEquipment(game: DepthGame, credit: (key:string)=>string) {
+  const build = game.expedition.build, kit = kitOf(build), core = ownedWeaponCore(build);
+  const {weapon, ammo, health, armor} = getWeaponInventory(game);
+  const rig = getAbilities(game)?.rig;
+  const form = evolutions(build).weapons[weapon];
+  const rank = (key: string) => {
+    const {tier, level} = rankOf(build, key);
+    return `<small>${rarityPill(tier)} ${levelPips(level)}</small>`;
+  };
+  const abilities = ABILITY_SLOTS.map(slot => {
+    const id = kit[slot], ability = id && ABILITY_CATALOG[id];
+    const division = id && abilityDivision(id);
+    const art = ability ? inspectionImage(undefined, ability.id) || abilityVignette(ability) : '';
+    return `<article class="suit-ability" style="--division:${division ? DIVISIONS[division].color : 'var(--muted)'}">
+      <div class="suit-study" aria-hidden="true">${art}</div>
+      <div><header><kbd>${SLOT_KEYS[slot]}</kbd> ${SLOT_NAMES[slot]}</header>
+        <strong>${ability?.name ?? 'Empty'}</strong>
+        <span>${division ? DIVISIONS[division].short : id ? 'Built-in' : 'Find a Core'}${id ? credit(abilityKey(id)) : ''}</span>
+        ${division && id ? rank(abilityKey(id)) : ''}
+      </div>
+    </article>`;
+  }).join('');
+  return `<div class="suit-equipment">
+    <section class="suit-scan" aria-label="Suit status" style="--division:${rig ? DIVISIONS[rig].color : 'var(--muted)'}">
+      ${marinePortrait(rig ?? 'breacher')}
+      <strong>${rig ? DIVISIONS[rig].short : 'Salvage'} suit</strong>
+      <div><span data-low="${health <= 25}">${icon('health')} HP <b>${Math.ceil(health)}</b></span><span>${icon('armor')} Armor <b>${Math.ceil(armor)}</b></span></div>
+    </section>
+    <div class="suit-abilities">${abilities}</div>
+    <section class="suit-weapon" style="--division:${core ? DIVISIONS[boonMeta(core).division].color : 'var(--muted)'}">
+      ${studioImage('weapon-'+weapon)}
+      <header><kbd>LMB</kbd> ${form ? form.name + ' · Fitted' : 'Equipped'}</header>
+      <strong>${WEAPONS[weapon].label}</strong>
+      <div>${core ? MUTATION_CATALOG[core].name + credit('boon:'+core) + rank(core) : 'Standard rounds'}</div>
+      ${pauseAmmo(ammo[weapon].magazine, ammo[weapon].reserve, !!getInfinite(game))}
+    </section>
+  </div>`;
+}
+
+function pauseDivision(id: keyof typeof DIVISIONS, count: number, owned: string) {
+  const d = DIVISIONS[id], online = count >= RESONANCE_THRESHOLD;
+  const steps = id === 'logistics' ? RESONANCE_THRESHOLD : 5;
+  const progress = Array.from({length:steps}, (_, index) => `<i data-earned="${index < count}"></i>`).join('');
+  const reaction = id === 'logistics' ? '' : `<details><summary>${REACTIONS[id][0]} · ${count >= steps ? 'Max' : count + '/' + steps}</summary>
+    <p>${count < 3 ? 'At 3 · ' : ''}${REACTIONS[id][1]}. ${count < 5 ? 'At 5 · ' : ''}${REACTIONS[id][2]}.</p></details>`;
+  return `<section style="--division:${d.color}" data-online="${online}">
+    <header><h3>${d.short}</h3><span>Resonance ${online ? 'online' : count+'/'+RESONANCE_THRESHOLD}</span></header>
+    <div class="suit-progress" aria-hidden="true">${progress}</div>
+    <p>${online ? '' : 'At '+RESONANCE_THRESHOLD+' · '}${escapeHtml(d.resonance)}</p>
+    ${reaction}<ul>${owned}</ul>
+  </section>`;
+}
+
 /** Equipped slots and owned ranks use the actual kit, including mixed Divisions. */
 export function buildIcons(game: DepthGame, recap = false): string {
   const build=game.expedition.build, kit=kitOf(build), weapon=ownedWeaponCore(build);
@@ -978,10 +1037,10 @@ export function buildIcons(game: DepthGame, recap = false): string {
     const rank=rankOf(build,key), d=division?DIVISIONS[division]:undefined;
     return `<article class="build-socket" data-empty="${!name}" style="--division:${d?.color??'#a6b8c5'}"><header><kbd>${SLOT_KEYS[slot]}</kbd> ${SLOT_NAMES[slot]}</header><div class="build-socket-art" aria-hidden="true">${art||icon('loadout')}</div><strong>${escapeHtml(name||(slot==='weapon'?'Standard rounds':'Empty'))}</strong>${name?`<small>${d?.short??'Built-in'}${credit(slot==='weapon'?`boon:${key}`:key)}</small>${d?`<div>${rarityPill(rank.tier)} ${levelPips(rank.level)}</div>`:''}`:''}</article>`;
   };
-  const slots=[tile('weapon',weapon?MUTATION_CATALOG[weapon].name:'',weapon,weapon?icon(boonIcon(MUTATION_CATALOG[weapon])):'',weapon?boonMeta(weapon).division:undefined),...ABILITY_SLOTS.map(slot=>{
+  const slots=recap ? [tile('weapon',weapon?MUTATION_CATALOG[weapon].name:'',weapon,weapon?icon(boonIcon(MUTATION_CATALOG[weapon])):'',weapon?boonMeta(weapon).division:undefined),...ABILITY_SLOTS.map(slot=>{
     const id=kit[slot], ability=id?ABILITY_CATALOG[id]:undefined;
     return id&&ability?tile(slot,ability.name,abilityKey(id),abilityVignette(ability)||icon(id),abilityDivision(id)):tile(slot);
-  })].join('');
+  })].join('') : pauseEquipment(game, credit);
   const capstoneIds=[...CROSSLINK_IDS,...SINGULAR_IDS];
   const capstoneFact=(id:MutationId)=>{
     // What the capstone actually did this run, from the simulation's own trigger counters.
@@ -1054,6 +1113,7 @@ export function buildIcons(game: DepthGame, recap = false): string {
       const m=MUTATION_CATALOG[boon], rank=rankOf(build,boon);
       return `<li title="${escapeHtml(fittedCardName(build,boon)+' · '+boonDescription(boon,build))}">${icon(boonIcon(m))}<span>${escapeHtml(fittedCardName(build,boon))}</span><small>${isLegend(boon)?'Legendary':isWeaponCard(boon)?'Weapon':rarityPill(rank.tier)+' '+levelPips(rank.level)}${credit(`boon:${boon}`)}</small></li>`;
     });
+    if(!recap)return pauseDivision(id,count,owned.join(''));
     return `<section style="--division:${d.color}"><h3>${d.short}</h3><b>${online?'Resonance online':`Resonance ${count}/${RESONANCE_THRESHOLD}`}</b>${online?`<p>${escapeHtml(d.resonance)}</p>`:''}${id==='logistics'?'':`<p><b>${REACTIONS[id][0]} · ${count>=5?'Max':count+'/5'}</b> — ${count<3?'At 3 · ':''}${REACTIONS[id][1]}. ${count<5?'At 5 · ':''}${REACTIONS[id][2]}.</p>`}<ul>${owned.join('')}</ul></section>`;
   }).join('');
   const station=Object.values(STATIONS).map(({tool,name,color})=>{
@@ -1061,6 +1121,9 @@ export function buildIcons(game: DepthGame, recap = false): string {
     return stationCards.includes(tool)&&card?.kind==='station-tool'
       ? `<section class="build-capstones loadout-station" style="--division:${color}"><h3>${icon('loadout')} ${name}</h3><p><b>${card.definition.name}</b> · ${isPayableStationCard(tool)?card.definition.action:'Cannot fire in this version.'}</p></section>`:'';
   }).join('');
+  if (recap) return `<div class="division-loadout"><div class="build-sockets">${slots}</div>${capstones}${summary}<div class="build-divisions">${columns}</div>${station}</div>`;
+  const fusion = combo ? `<div class="suit-fusion"><span>${current.leaders.map(id => `<b style="color:${DIVISIONS[id].color}">${DIVISIONS[id].short}</b>`).join(' × ')}</span>
+      <strong>Dash fusion · ${combo[0]}</strong> ${combo[1]}.</div>` : '';
   const ownedLinks=stationRecipes.filter(recipe=>recipe.owned).map(recipe=>recipe.link.name);
   const pinned=stationRecipes.find(recipe=>recipe.id===game.expedition.run.recipePin);
   const preview=pinned??nearest[0];
@@ -1073,33 +1136,48 @@ export function buildIcons(game: DepthGame, recap = false): string {
   }
   const mapSummary=previewName&&previewState?`${pinned?'Pinned · ':''}${previewName} · ${previewState}`:'Explore Cross-links and Singulars';
   const silent=dormantCards(build);
-  const heldLinks=(!recap&&ownedLinks.length?`<p class="loadout-station-links"><b>Station links</b> · ${ownedLinks.map(escapeHtml).join(' · ')}</p>`:'')+
-    (!recap&&silent.length?`<p class="loadout-station-links"><b>Cannot fire in this version</b> · ${silent.map(escapeHtml).join(' · ')}</p>`:'');
-  return `<div class="division-loadout"><div class="build-sockets">${slots}</div>${recap?'':outfitRecap(game.expedition.run.outfit)}${recap?capstones:recipePursuit(game,build,game.node.depth)}${summary}<div class="build-divisions">${columns}</div>${station}${heldLinks}${!recap&&capstones?`<details class="loadout-recipes"><summary>${escapeHtml(mapSummary)} <small>· Recipe map</small></summary>${capstones}</details>` : ''}</div>`;
+  const heldLinks=(ownedLinks.length?`<p class="loadout-station-links"><b>Station links</b> · ${ownedLinks.map(escapeHtml).join(' · ')}</p>`:'')+
+    (silent.length?`<p class="loadout-station-links"><b>Cannot fire in this version</b> · ${silent.map(escapeHtml).join(' · ')}</p>`:'');
+  return `<div class="division-loadout">
+    ${slots}${fusion}<div class="build-divisions">${columns}</div>
+    ${outfitRecap(game.expedition.run.outfit)}${station}${heldLinks}
+    ${recipePursuit(game,build,game.node.depth)}
+    ${capstones ? `<details class="loadout-recipes"><summary>Recipe map · ${escapeHtml(mapSummary)}</summary>${capstones}</details>` : ''}
+  </div>`;
 }
 
 function pauseWeapons(game: DepthGame): string {
   const {weapon, ammo, behavior} = getWeaponInventory(game);
-  const build=game.combat.build, kit=evolutions(build);
-  const guidance=build.autoEvolutions?'Match two perks in one Division. Highest count wins. Ties favour the first listed.':
-    'Pick a weapon card from a Cache to evolve this weapon for the run. Only one form fits.';
-  const branches=(id:WeaponId)=>Object.entries(FORMS[id]).map(([owner,[name,rule]])=>{
-    const active=kit.weapons[id]?.name===name;
-    const division=owner as CoreDivisionId;
-    const eligible=name==='Gravity'&&expeditionDealerEdition(game.expedition)>=RARE_GRAVITY_EDITION?' · Eligible · Very rare':' · Eligible';
-    const state=build.autoEvolutions?' '+kit.counts[division]:active?' · Fitted':kit.weapons[id]?' · Locked':ownsCore(build,division)?eligible:' · Needs Core';
-    return `<p><b style="color:${DIVISIONS[division].color}">${active?'✓ ':''}${name} · ${DIVISIONS[division].short}${state}</b> ${rule}</p>`;
+  const build = game.combat.build, kit = evolutions(build), infinite = !!getInfinite(game);
+  const guidance = build.autoEvolutions ? 'Match two perks in one Division. Highest count wins. Ties favour the first listed.' :
+    'Take a weapon card from a Cache. One form per weapon for the run.';
+  const branches = (id: WeaponId) => Object.entries(FORMS[id]).map(([owner, [name, rule]]) => {
+    const active = kit.weapons[id]?.name === name;
+    const division = owner as CoreDivisionId;
+    const eligible = name === 'Gravity' && expeditionDealerEdition(game.expedition) >= RARE_GRAVITY_EDITION ? 'Eligible · Very rare' : 'Eligible';
+    const state = build.autoEvolutions ? (active ? 'Fitted · ' : '') + kit.counts[division] :
+      active ? 'Fitted' : kit.weapons[id] ? 'Locked' : ownsCore(build, division) ? eligible : 'Needs Core';
+    return `<li style="--division:${DIVISIONS[division].color}" data-fitted="${active}">
+      <header><b>${name}</b> ${DIVISIONS[division].short}<span>${state}</span></header>
+      ${rule}</li>`;
   }).join('');
-  const infinite = getInfinite(game);
   const ids = Object.keys(WEAPON_JOBS) as WeaponId[];
   return `<section class="pause-weapons">
-    <div class="pause-weapon-picker" aria-label="Inspect weapons">${ids.map((id, index) =>
-      `<button type="button" id="inspect-weapon-${id}" data-weapon="${id}" aria-controls="pause-weapon-${id}" aria-pressed="${id === weapon}"><kbd>${index + 1}</kbd> ${WEAPONS[id].label}</button>`
+    <div class="pause-weapon-picker" role="group" aria-label="Inspect weapons">${ids.map((id, index) =>
+      `<button type="button" id="inspect-weapon-${id}" data-weapon="${id}" aria-controls="pause-weapon-${id}" aria-pressed="${id === weapon}">
+        ${studioImage('weapon-'+id)}<span><kbd>${index + 1}</kbd> ${id === weapon ? 'Equipped' : kit.weapons[id]?.name ?? 'Base'}<strong>${WEAPONS[id].label}</strong></span>
+      </button>`
     ).join('')}</div>
     ${ids.map(id => `<article class="pause-weapon-detail" id="pause-weapon-${id}" ${id === weapon ? '' : 'hidden'}>
-      ${studioImage(`weapon-${id}`, 'pause-weapon-art')}
-      <div><h3>${WEAPONS[id].label}</h3><p>${WEAPON_JOBS[id]} · ${behavior[id]}</p>${game.expedition.run.outfit?.weapon===id?`<p><b>${SPECIALIZATIONS[id].name} · Equipped</b> ${SPECIALIZATIONS[id].description}</p>`:''}<p>${guidance}</p>${branches(id)}
-      <p class="weapon-ammo" aria-label="${ammo[id].magazine} loaded, ${infinite || ammo[id].reserve === -1 ? 'unlimited' : ammo[id].reserve} reserve"><strong>${ammo[id].magazine}</strong><span>/ ${infinite || ammo[id].reserve === -1 ? '∞' : ammo[id].reserve}</span></p></div>
+      <section class="suit-armament">
+        <header>${WEAPON_JOBS[id]}${id === weapon ? '<span>Equipped</span>' : ''}</header>
+        <h3>${WEAPONS[id].label}</h3>
+        <div>${studioImage('weapon-'+id, 'pause-weapon-art')}</div>
+        ${pauseAmmo(ammo[id].magazine, ammo[id].reserve, infinite)}
+        <p>${behavior[id]}</p>
+        ${game.expedition.run.outfit?.weapon === id ? `<p><b>${SPECIALIZATIONS[id].name} · Equipped</b> ${SPECIALIZATIONS[id].description}</p>` : ''}
+      </section>
+      <section class="suit-forms"><h4>Weapon evolutions</h4><p>${guidance}</p><ul>${branches(id)}</ul></section>
     </article>`).join('')}
   </section>`;
 }

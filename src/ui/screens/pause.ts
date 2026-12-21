@@ -6,7 +6,7 @@ import type {InfiniteSnapshot} from '../../game/infinite/types';
 import type {TemplateId} from '../../game/roguelike/types';
 import {DIVISIONS} from '../../game/roguelike/divisions';
 import {RIG_CATALOG} from '../../game/abilities/catalog';
-import {getAbilities, getInfinite, getInfiniteBest, survivalTime} from '../gameAdapter';
+import {getAbilities, getInfinite, getInfiniteBest, getRunStats, survivalTime} from '../gameAdapter';
 import {isFullscreenActive, isFullscreenSupported} from '../fullscreen';
 import {icon} from '../icons';
 import {pauseRoomRecords} from '../storyPresentation';
@@ -35,15 +35,19 @@ const percent = (value: number) => `${(100 * Math.max(0, Math.min(1, value))).to
 const meter = (value: number, tone: string) => `<span class="meter pause-meter" data-tone="${tone}" aria-hidden="true"><i style="width:${percent(value)}"></i></span>`;
 
 function suitState(game: DepthGame): string {
+  const infinite = getInfinite(game);
   const {health, armor, maxArmor, grenades, medkits, credits} = game.combat.snapshot;
   const boons = game.expedition.build.mutations.length;
   const stock: (readonly [string, string, string | number])[] = [
-    ['armor', 'Armor', maxArmor ? `${Math.ceil(armor)}<small>/${maxArmor}</small>` : 0],
     ['medkit', medkits === 1 ? 'Medkit' : 'Medkits', medkits], ['grenade', grenades === 1 ? 'Grenade' : 'Grenades', grenades], ['credits', 'Credits', credits],
   ];
+  const plating = `${Math.ceil(armor)}<small>/${maxArmor}</small>`;
+  if (infinite) stock.unshift(['armor', 'Armor', plating]);
+  else stock.push(['loadout', boons === 1 ? 'Boon' : 'Boons', boons]);
   return `<div class="pause-health" data-low="${health <= 25}"><span>${icon('health')}Health</span><b>${Math.ceil(health)}</b>${meter(health / 100, 'health')}</div>
+    ${infinite ? '' : `<div class="pause-health"><span>${icon('armor')}Armor</span><b>${plating}</b>${meter(maxArmor ? armor / maxArmor : 0, 'armor')}</div>`}
     <dl class="pause-stock">${stock.map(([mark, label, value]) => `<div><dt>${label}</dt><dd>${icon(mark)}${value}</dd></div>`).join('')}
-      ${getInfinite(game) ? '' : `<div><dt>${boons === 1 ? 'Boon' : 'Boons'}</dt><dd>${icon('loadout')}${boons}</dd></div>`}</dl>`;
+    </dl>`;
 }
 
 function threat(run: InfiniteSnapshot): string {
@@ -90,8 +94,9 @@ function storyMission(game: DepthGame): string {
   const {name} = ROOM_TEMPLATES[game.node.templateId];
   const depth = game.node.depth + 1;
   const sectors = runLength(game.expedition.run.version);
-  return `<section class="pause-hero">
-      ${roomBackdrop(game.node.templateId)}${marinePortrait(getAbilities(game)?.rig ?? 'breacher', 'pause-marine')}
+  const rig = getAbilities(game)?.rig ?? 'breacher';
+  return `<section class="pause-hero" data-element="${RIG_CATALOG[rig].element}">
+      ${roomBackdrop(game.node.templateId)}${marinePortrait(rig, 'pause-marine')}
       <div class="pause-hero-copy">
         <span class="eyebrow">Sector ${serial(depth)} / ${sectors}
           <i class="pause-route" aria-hidden="true" style="--sectors:${sectors};--through:${100 * depth / sectors}%"></i>
@@ -110,11 +115,19 @@ export const pauseMission = (game: DepthGame) => {
   return run ? infiniteMission(game, run) : storyMission(game);
 };
 
+function expeditionHeader(game: DepthGame, active: PauseTab): string {
+  if (active !== 'resume') return `Sector ${serial(game.node.depth + 1)} / ${runLength(game.expedition.run.version)} <span>${ROOM_TEMPLATES[game.node.templateId].name}</span>`;
+  // The Mission panel already shows this room. Use the header for the whole run.
+  const stats = getRunStats(game);
+  const elapsed = Object.values(stats.roomTimeMs).reduce((sum, ms) => sum + ms, 0);
+  return `Expedition · ${game.difficulty} <span>${stats.kills.total} ${stats.kills.total === 1 ? 'kill' : 'kills'}</span><span>${survivalTime(elapsed / 1000)} combat</span>`;
+}
+
 /** One frame for every tab, so Resume and the exit keep their place. */
 export function pauseFrame(game: DepthGame, active: PauseTab, panel: string, graphicsLost: boolean): string {
   const run = getInfinite(game);
   const location = run ? `${infiniteMark} Infinite <span>Wave ${run.wave} · ${survivalTime(game.elapsed)}</span>`
-    : `Sector ${serial(game.node.depth + 1)} / ${runLength(game.expedition.run.version)} <span>${ROOM_TEMPLATES[game.node.templateId].name}</span>`;
+    : expeditionHeader(game, active);
   const note = run ? 'Leaving ends this run. Your expedition checkpoint stays safe.'
     : game.checkpointWarning || (game.checkpointNote.startsWith('Checkpoint saved') ? 'Checkpoint saved · leaving resumes last room boundary' : 'No checkpoint yet · clear this room to save');
   const fullscreenActive = isFullscreenActive();
