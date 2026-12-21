@@ -1,6 +1,6 @@
 """One continuous pit and armoured return channels let the watch follow the ring."""
 
-from math import cos, sin
+from importlib import import_module
 
 import numpy as np
 from kit import surface
@@ -35,54 +35,30 @@ def contact(p):
     return dim
 
 
-def race(k):
-    # The lids and carrier from 17 now turn through almost a full circle.
-    # An unbroken line of low steel edges the well under the east shoe.
-    def sector(a, b, r1, r2, z, finish):
-        angles = np.radians(np.linspace(a,b,max(4,round((b-a)/4)+1)))
-        rim = [(r*cos(t)/32, r*sin(t)/32) for r,run in ((r1,angles),(r2,angles[::-1])) for t in run]
-        k.plate(outline(rim,0), z+.05, at=(0,0,-.05), finish=finish, edge=.005,
-                wear=.24, group='trim')
-
+def shoulders(k):
+    # Outer covers bridge the return ducts in groups. The gaps leave
+    # room for the four hatch mouths and the three glazed junctions.
     with k.placed(at=(18,-13.5,0)):
-        sector(22,338,113,128,.012,'iron')
-        sector(23,337,116,122,.023,'edge')
-        sector(19,341,132,163,.011,'race')
-        for i in range(22):
-            a=19.5+i*14.6
-            sector(a,a+13.6,135,160,.022,'tile')
-            sector(a+.75,a+12.85,140,155,.033,'seat')
-        for a,b in ((17,19),(341,343)):
-            sector(a,b,132,163,.028,'steel')
-        # Inspection slots above the fixed diagonal piers.
-        for a in range(45,360,90):
-            sector(a-4.9,a+4.9,113.5,126,.042,'shell')
-            sector(a-3,a+3,117,123,.054,'violet')
-    # The shared supply follows the axis of the lock. The inner return
-    # stops short of the ring at the bearing plate.
-    for sign in (-1,1):
-        for d,w,z,finish in ((0,16,.011,'race'),(0,10,.023,'iron'),(2,3,.035,'cold')):
-            y=432+sign*(65+d)
-            k.plate(path([(738,y-w/2),(1046,y-w/2),(1046,y+w/2),(738,y+w/2)]),
-                    z+.05,at=(0,0,-.05),finish=finish,edge=.005,group='trim')
-        k.plate(rect(1.09,.708,.08),.105,at=(733/32,-(432+sign*65)/32,-.065),
-                finish='shell',group='trim')
-        k.plate(rect(.99,.664,.068),.109,at=(1032/32,-(432+sign*65)/32,-.069),
-                finish='shell',group='trim')
-        for x in (729,747,1025):
-            k.plate(rect(.36,.6,.04),.108,at=(x/32,-(432+sign*65)/32,-.06),
-                    finish='steel',group='trim')
-    # Port and starboard runs splay out from the two cheeks of the entry.
-    for x,y,end,last in ((365,740,434,535),(495,762,568,601)):
-        points = [(x,y),(x,635),(end,last)]
-        for w,z,name in ((17,.011,'race'),(12,.022,'iron'),(6,.033,'ceramic')):
-            rim = [(u-w/2,v) for u,v in points]+[(u+w/2,v) for u,v in points[::-1]]
-            k.plate(path(rim),z+.06,at=(0,0,-.06),edge=.005,finish=name,group='trim')
-
-        k.plate(rect(.86,.61,.09),.136,at=(end/32,-last/32,-.075),
-                turn=-36 if x==365 else -62,finish='shell',group='trim')
-        k.plate(rect(.71,.21,.045),.129,at=(end/32,-last/32,-.046),
-                turn=-36 if x==365 else -62,finish='steel',group='trim')
+        for start,count in ((23,5),(96,4),(168,4),(272,5)):
+            for i in range(count):
+                a = start+i*12
+                def band(r,R,l,h,z,finish):
+                    k.plate(shield.sector(r,R,a+l,a+h),.095+z,at=(0,0,-.095),
+                            edge=.009,finish=finish,group='trim')
+                band(246,285,0,12,.006,'ash')
+                band(248,282,.32,11.68,.013,'tile' if i%3 else 'porcelain')
+                band(253,279,.87,11.13,.02,'seat' if i%3 else 'liner')
+                if i%3==1:
+                    band(249,255,1.4,10.6,.027,'steel')
+                    band(271,280,2.4,9.6,.027,'shell')
+                    band(273,278,3.8,8.2,.034,'cold')
+                if i%3==0:
+                    with k.placed(turn=a+6):
+                        for t in (-.502,.502):
+                            k.plate(rect(.197,.47,.042),.1,at=(8.493,t,-.073),
+                                    finish='shell',group='trim')
+                            k.plate(rect(.086,.311,.02),.104,at=(8.493,t,-.068),
+                                    finish='steel',group='trim')
 
 
 def grates(k):
@@ -98,36 +74,52 @@ def grates(k):
                         finish='steel',group='trim')
 
 
+shield = import_module('containment-annulus.parts.shield')
+inspection = import_module('containment-annulus.parts.inspection')
+
+
 def build(k):
     edge, opening = path(HULL), path(RIM)
-    # Continuous sheet under the grilles, then an unbroken deep shaft
-    # which intersects both the deck bed and the reactor raft.
-    k.plate(edge, .626, holes=[opening], at=(0,0,-.65), edge=0, finish='grip')
+    grilles = [rect(1.61,1.29,.125).moved(x/32,-y/32,t) for x,y,t in GRATES]
+    ports = list(shield.openings())
+    west = list(inspection.passenger(k))
+    east = list(inspection.transfer(k))
+    south = list(inspection.arrival(k))
+    # The only holes through the bed outside the shaft are filled with
+    # shouldered panes. Keep the thick backing under the hatch grilles.
+    k.plate(edge, .626, holes=[opening,*ports,*west,*south,*east],
+            at=(0,0,-.65), edge=0, finish='grip')
     k.plate(circle(4.09,18,-13.5,48), 13.46, holes=[opening.inset(-.019)],
             at=(0,0,-14.03), finish='ash', edge=0)
-    cuts = [rect(1.61,1.29,.125).moved(x/32,-y/32,t) for x,y,t in GRATES]
-    # Fitted sectors over the continuous bed. Each joint runs from a hull
-    # station to a vertex on the rim, clear of the four recessed grilles.
-    sectors = [(29,13,None,0x596c78),(2,16,0,0x667880),(5,19,None,0x6a8291),
-               (7,21,None,0x6c8291),(9,23,1,0x667986),(12,26,None,0x61707c),
-               (14,28,None,0x728798),(15,0,3,0x626e7e),(18,3,None,0x596d76),
-               (21,6,None,0x526372),(23,9,2,0x50626c),(27,11,None,0x576a75)]
+    # Expansion joints between stations clear the sight glasses.
+    sectors = [(28,12,[*west,ports[2],grilles[0]],0x607781),
+               (5,19,[ports[0],ports[1],grilles[1]],0x718699),
+               (12,27,[*east,ports[5],grilles[3]],0x65768b),
+               (18,3,[*south,ports[3],ports[4],grilles[2]],0x596c78)]
     def span(loop, start, end):
         return (loop+loop)[start:(end if end>start else end+len(loop))+1]
-    def band(p):
-        return np.clip(1-abs(np.hypot(p[:,0]*32-576,-p[:,1]*32-432)-194)/103,0,1)
-    for (a,b,grate,tone),(c,d,_,_) in zip(sectors,sectors[1:]+sectors[:1]):
+    for (a,b,cuts,tone),(c,d,_,_) in zip(sectors,sectors[1:]+sectors[:1]):
         shape = path(span(HULL,a,c)+span(RIM,b,d)[::-1])
-        deck = k.plate(shape.inset(.01),.114,holes=[] if grate is None else [cuts[grate]],
-                       finish='deck',at=(0,0,-.114),edge=.009,wear=.37,group='walkway')
-        surface.subdivide(deck,.525,above=-.001)
+        deck = k.plate(shape.inset(.009),.114,holes=cuts,
+                       finish='deck',at=(0,0,-.114),edge=.008,wear=.27,group='walkway')
+        surface.subdivide(deck,.632,above=-.001)
         surface.tint(deck,tone,lambda p: np.ones(len(p)),.91)
-        surface.tint(deck,0x7787a7,band,.51)
         surface.tint(deck,0x839294,lambda p: surface.noise(p,.86,37),.14)
-        surface.tint(deck,0x3e495a,lambda p: surface.noise(p,2.4,11),.18)
         surface.tint(deck,0x101925,contact)
+    # Return box at the gap between the two north banks. The cap
+    # lifts in two pieces, so the hatch ahead remains unobstructed.
+    k.plate(inspection.section(54,130,8),.132,at=(579/32,-116/32,-.126),
+            finish='shell',group='trim')
+    for s in (-1,1):
+        with k.placed(at=((579+12*s)/32,-117/32,0)):
+            k.plate(inspection.section(23,123,6),.129,at=(0,0,-.116),finish='tile',group='trim')
+            k.plate(inspection.section(18,92,4),.111,at=(0,.34,-.091),finish='liner',group='trim')
+            for y in (-.43,1.13):
+                k.plate(rect(.49,.156,.021),.097,at=(0,y,-.069),finish='steel',group='trim')
+            k.plate(rect(.387,.497,.053),.083,at=(0,-1.288,-.063),finish='shell',group='trim')
+            k.plate(rect(.213,.361,.013),.086,at=(0,-1.288,-.059),finish='brass',group='trim')
+    shoulders(k)
     grates(k)
-    race(k)
     bulkhead(k,edge)
 
 
@@ -160,12 +152,44 @@ def bulkhead(k,edge):
         bay(i,a,b,.006,.93,-.74,top-.084,'dark',.012)
         bay(i,a+.012,b-.012,.048,.87,-.25,top,'slate')
         bay(i,a+.042,b-.042,.245,.74,top-.088,top+.064,'apron',.019,'trim')
+        # Sliding retainer at each service throat, with a ceramic lip
+        # framing the dark opening on the inside of the hull.
+        if i in (4,9,17,25):
+            bay(i,.105,.953,.111,.861,top-.21,top+.12,'shell',.04)
+            bay(i,.15,.916,.15,.79,top+.05,top+.16,'lilac',.022)
+            bay(i,.231,.835,.31,.64,top+.124,top+.185,'lens',.018,'trim')
+            for t in (.15,.79):
+                bay(i,t,t+.096,.05,.916,top-.34,top+.213,'steel',.021)
+            if top>.7:
+                bay(i,.108,.947,-.035,.151,.02,top-.13,'liner')
+                bay(i,.165,.885,-.061,.12,.071,top-.225,'night',.018)
+                for t in (.137,.864):
+                    bay(i,t,t+.047,-.089,.21,-.14,top+.027,'steel',.015)
+                bay(i,.251,.807,-.086,.16,.147,.222,'iron',.014)
+        elif i in (0,1,2,5,7,8,10,11,12,28,29):
+            # A paired return is sunk into the cap. The coupling
+            # shoe ends at different faces of the north and west banks.
+            bay(i,.091,.923,.096,.842,top-.09,top+.119,'shell',.036)
+            bay(i,.12,.89,.147,.79,top+.073,top+.157,'ceramic',.023)
+            bay(i,.183,.82,.238,.705,top+.128,top+.192,'lens',.018,'trim')
+            bay(i,.223,.778,.283,.412,top+.15,top+.218,'cold',.014,'trim')
+            bay(i,.207,.788,.49,.617,top+.151,top+.207,
+                'ice' if i in (1,7,10,29) else 'iron',.013,'trim')
+            t=.231 if i in (1,5,8,11,29) else .652
+            bay(i,t,t+.139,.077,.862,top-.113,top+.24,'iron',.032)
+            bay(i,t+.023,t+.116,.159,.765,top+.18,top+.279,'satin',.022)
+            if top>.7:
+                for u in (.103,.754):
+                    bay(i,u,u+.143,-.06,.144,-.26,top-.082,'liner',.031)
+                    bay(i,u+.024,u+.119,-.087,.08,.134,top-.21,'tile',.024)
+                    bay(i,u+.014,u+.129,-.113,.104,.18,.292,'steel',.019)
         if top>.7:
             bay(i,.024,.976,.013,.21,.14,top-.143,'hull',.033)
             bay(i,.075,.925,.002,.14,top-.31,top-.23,'iron',.016,'trim')
             bay(i,.008,.075,-.022,.855,-.33,top+.115,'steel',.022)
-            if i in (0,2,4,6,7,9,11,29):
-                bay(i,.29,.71,-.009,.12,top-.51,top-.414,'field',.009,'trim')
+            if i in (0,2,6,7,8,10,11,29):
+                bay(i,.273,.727,-.04,.104,top-.61,top-.334,'lens',.019,'trim')
+                bay(i,.311,.689,-.058,.073,top-.535,top-.41,'field',.009,'trim')
         # Secondary ribs down inside the open service trench.
         if i<2 or i>10:
             bay(i,.09,.91,.78,3.8,-2.6,-1.62,'ash',.065,'exterior')

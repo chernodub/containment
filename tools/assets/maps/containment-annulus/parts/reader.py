@@ -62,3 +62,41 @@ def build(k):
     pad(684, 438, 9, 25, .735, 1.035, 'dark', .07, .027)
     pad(684, 438, 6, 19, .98, 1.061, 'night', .045)
     pad(685, 438, 2, 12, 1.02, 1.079, 'uv', .022)
+
+    # Laminated cover seated between two steel runners. The hooks fold
+    # onto the porcelain shoulders, outside the canvas and berth lamps.
+    k.plate(rect(55.8/32,64.7/32,.049), .036, at=(233/32,-341/32,.886),
+            edge=.007,finish='quartz',group='instrument')
+    for s in (-1,1):
+        rail = 233+29.7*s
+        pad(rail,341,4.2,66,.744,.965,'dark')
+        pad(rail,340,2.4,61,.926,1.005,'steel',.024)
+        for y in (313,331,349):
+            # Three sealed patch plugs each side, aligned to the pipes.
+            pad(rail,y,4.6,8.5,.877,1.032,'liner')
+            pad(rail,y,3.8,5.1,.954,1.067,'brass')
+            pad(rail,y,2.4,2.8,1.036,1.084,'ice',.017)
+        for y in (307,371):
+            pad(233+26*s,y,11,8,.778,1.026,'violet',.072)
+            pad(233+26*s,y,8,4.4,.986,1.072,'satin',.045)
+        pad(233+s*22,378,13,6,.71,.907,'shell')
+        pad(233+s*22,378,9,3,.845,.943,'steel')
+    pad(233,378,27,6,.686,.82,'liner')
+    pad(233,378,21,3,.789,.851,'ivory')
+    # Both low ramps have a service cover on the rake, rather than a
+    # tall back that can hide an actor immediately behind the machine.
+    for x,n,w in ((233,276,51),(700,389,35)):
+        with k.placed(at=(x/32,-(n+14)/32,.44), turn=(-40.75,0,0)):
+            k.plate(rect(w/32,.63,.091),.126,at=(0,0,-.074),finish='shell',group='trim')
+            k.plate(rect((w-6)/32,.48,.074),.107,at=(0,0,-.028),finish='liner',group='trim')
+            for s in (-1,1):
+                k.plate(rect(.17,.554,.044),.081,at=(s*(w-13)/64,0,.026),
+                        finish='steel',group='trim')
+    # The armoured throat feeds the horizontal relay through a saddle.
+    pad(717,438,7,28,.74,.96,'dark')
+    for y in (428,438,448):
+        pad(717,y,6,6,.864,1.015,'steel')
+        pad(717,y,4,3,.962,1.039,'uv',.02)
+    pad(700,466,35,12,.679,.845,'violet')
+    pad(700,466,26,8,.8,.882,'dark')
+    pad(700,466,18,4,.83,.914,'brass')
