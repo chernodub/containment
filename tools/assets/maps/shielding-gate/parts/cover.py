@@ -54,12 +54,57 @@ def shield(k):
     # A continuous backing carries three replaceable, forward-raked leaves.
     with k.placed(at=(0, -.36, .48), turn=(43, 0, 0)):
         k.plate(rect(5.12, 1.44, .09), .105, edge=.024, finish='hull')
-        for x, width in ((-1.79, 1.43), (0, 2.10), (1.79, 1.43)):
-            k.plate(rect(width, 1.38, .074), .115, at=(x, 0, .065),
-                    edge=.028, finish='watch-blue')
-        k.plate(rect(5.15, .14, .045), .23, at=(0, .635, -.025),
-                edge=.021, finish='slate')
-        k.sweep(round_bar(.039, n=12),
-                [(-.36, .51, .05), (-.36, .51, -.21),
-                 (.36, .51, -.21), (.36, .51, .05)],
-                bend=.095, up=(0, 1, 0), finish='rubber')
+        # The watch left the central motor guard off. Keep the two end
+        # castings and the carrying rail on the original inclined chassis.
+        def case(x, y, z, w, h, depth, finish, cut=.045):
+            k.plate(rect(w, h, cut), depth, at=(x, y, z), finish=finish)
+
+        def hub(x, y, z, radius, length, finish, sides=16):
+            k.drum(radius, length, at=(x, y, z), n=sides, finish=finish)
+
+        case(0, 0, .08, 4.94, 1.28, .065, 'pad')
+        for side in (-1, 1):
+            case(side*1.89, 0, .085, 1.29, 1.35, .162, 'watch-blue', .105)
+            case(side*2.445, 0, .224, .104, 1.16, .066, 'jacket', .02)
+            case(side*1.26, 0, .12, .14, 1.32, .182, 'cold')
+        case(0, .615, .024, 5.15, .16, .23, 'slate')
+        case(0, -.62, .08, 5.07, .145, .134, 'watch-blue')
+        case(.04, -.548, .173, 2.45, .083, .094, 'iron', 0)
+
+        # Finned motor, exposed shaft, resilient coupling and gland.
+        def spindle(x, radius, length, finish):
+            k.drum(radius, length, at=(x, .04, .237), turn=(0, 90, 0),
+                   n=12, finish=finish)
+
+        spindle(0, .092, 2.62, 'steel')
+        spindle(.63, .269, .98, 'deep')
+        for i in range(7):
+            spindle(.27+i*.115, .318, .047, 'jacket')
+        for x in (.141, 1.101):
+            spindle(x, .299, .13, 'watch-blue')
+        spindle(-.22, .152, .33, 'rubber')
+        for x in (-.37, -.08):
+            spindle(x, .186, .074, 'brass')
+        spindle(-.87, .225, .81, 'iron')
+        for x in (-1.12, -.61):
+            spindle(x, .263, .114, 'sea')
+        for y, finish in ((-.36, 'brass'), (.434, 'steel')):
+            k.sweep(round_bar(.055, n=8),
+                    [(-1.39, y, .21), (-1.12, y, .287), (-.76, y, .287),
+                     (-.76, .04, .287)], bend=.092, up=(0, 0, 1), finish=finish)
+
+        # Bolted volute with a recessed inspection cap and square drive.
+        for radius, z, depth, finish in ((.502,.258,.108,'ash'), (.448,.32,.11,'sea'),
+                                         (.326,.38,.081,'iron'), (.254,.424,.044,'pad'),
+                                         (.193,.45,.047,'brass')):
+            hub(-1.845, 0, z, radius, depth, finish)
+        hub(-1.845, 0, .485, .112, .062, 'steel', 6)
+        for x, y in ((0,.39),(.338,.195),(.338,-.195),(0,-.39),(-.338,-.195),(-.338,.195)):
+            hub(x-1.845, y, .384, .044, .049, 'steel', 6)
+
+        case(1.84, .07, .232, .83, .96, .093, 'ash')
+        for i in range(4):
+            case(1.84, -.318+i*.127, .308, .686, .064, .084, 'iron', 0)
+        case(1.84, .322, .31, .68, .234, .063, 'rubber')
+        case(1.754, .322, .361, .39, .082, .031, 'ice', 0)
+        case(2.073, .322, .361, .105, .121, .048, 'ochre', 0)

@@ -20,6 +20,7 @@ def build(k):
         battery(k)
         cockpit(k)
         lift(k)
+        service_details(k)
 
 
 def running_gear(k):
@@ -128,3 +129,97 @@ def lift(k):
         casting(k, 'iron', 9, y, 1.153, 4, 9.6, .057, 1)
         casting(k, 'steel', 48.5, y, 1.162, 4, 9.7, .042, .8)
         k.drum(.067, .515, at=p(2, y, 1.53), turn=(90, 0, 0), n=10, finish='brass')
+
+
+def service_details(k):
+    # Swivel inspection lamp on the near mast, aimed back down the step.
+    casting(k, 'dark', -16, -24, 1.91, 6, 8, .14, 1)
+    k.drum(.064, .33, at=p(-19, -24, 1.98), turn=(90, 0, 0), n=8, finish='brass')
+    with k.placed(at=p(-20, -24, 1.98), turn=(0, -125, 0)):
+        for radius, h, z, color in ((.133, .18, 0, 'hull'), (.15, .06, .096, 'steel'),
+                                    (.122, .036, .122, 'warm')):
+            k.drum(radius, h, at=(0, 0, z), n=12, finish=color)
+
+    # Ribbed vinyl and pale saddle stitches along the bolsters.
+    for x in (-68, -63, -58):
+        casting(k, 'grip', x, 0, 1.006, 4.7, 19, .052, 1.8, .016)
+    for s in (-1, 1):
+        for x in (-71, -67, -63, -59):
+            k.sweep(round_bar(.009, n=5), [p(x, s*11, 1.11), p(x+2.6, s*11, 1.11)],
+                    finish='brass')
+    # Loose belt folded over one bolster, tongue still lying on the cushion.
+    with k.placed(at=p(-65, -12, 0), turn=-19):
+        k.sweep(rect(.108, .026, .006),
+                [p(0, -4, .85), p(0, -4, 1.09), p(0, -2, 1.14),
+                 p(0, 2, 1.14), p(0, 5, 1.075), p(0, 10, 1.075)],
+                up=(0, -1, 0), bend=.038, finish='oxide')
+        casting(k, 'steel', 0, 10, 1.058, 5, 4, .045, .6, .006)
+        casting(k, 'pad', 0, 10.6, 1.095, 2.8, 1, .016, .3, .003)
+    casting(k, 'pad', -66, 15, .89, 5, 3, .25, 1)
+    casting(k, 'oxide', -66, 15, 1.12, 4, 2, .045, .6, .008)
+
+    k.sweep(round_bar(.035, n=8), [p(-40, -17, .85), p(-40, -22, .9),
+            p(-40, -22, 1.28), p(-36, -22, 1.4), p(-32, -22, 1.4),
+            p(-32, -17, 1.27), p(-32, -16, .94)], bend=.065, finish='steel')
+    k.drum(.048, .22, at=p(-40, -22, 1.08), n=8, finish='rubber')
+    with k.placed(at=p(-45, 10, .665), turn=(0, -27, 0)):
+        casting(k, 'iron', 0, 0, -.11, 5, 4, .13, 1)
+        casting(k, 'steel', 0, 0, 0, 7, 6, .049, 1, .009)
+        for x in (-2, 0, 2):
+            casting(k, 'rubber', x, 0, .04, 1.3, 5, .033, .4, .005)
+
+    # Replacement hatch dog bridges a torn corner of the battery lid.
+    with k.placed(at=p(-87, -16, 1.48), turn=32):
+        casting(k, 'deep', 0, 0, -.046, 7, 20, .09, 1)
+        casting(k, 'sea', 0, 0, .025, 5, 16, .064, 1)
+        for y in (-6, 6):
+            k.drum(.051, .041, at=p(0, y, .093), n=6, finish='steel')
+        k.drum(.056, .28, at=p(0, -2, .085), turn=(0, 90, 0), n=8, finish='iron')
+
+    for s in (-1, 1):
+        # Slack return loops from the lift manifold to the moving crosshead.
+        y = 16*s
+        k.sweep(round_bar(.039, n=7), [p(-15, y, 1.14), p(-15, y, 1.61),
+                p(-13, y, 1.84), p(-8, y, 1.93), p(-3, y, 1.84),
+                p(-2, y, 1.58)], up=(0, 1, 0), bend=.105, finish='rubber')
+        for x, z in ((-15, 1.23), (-2, 1.66)):
+            k.drum(.069, .14, at=p(x, y, z), n=6, finish='brass')
+            k.drum(.052, .085, at=p(x, y, z+.092), n=8, finish='steel')
+        # Gouged heel and bright exposed tooth on the outside of each tine.
+        for x, length, color, z in ((13, 17, 'iron', 1.06), (14, 10, 'alloy', 1.093)):
+            k.plate([(0, 0), (length/32, .034), (.21, .061), (.13, .048), (0, .078)],
+                    .029, at=p(x, (25.35 if color == "iron" else 25.58)*s, z), turn=(90*s, 0, 0), r=0, edge=0, finish=color)
+
+    # Scalloped paint loss running in from the two most exposed edges.
+    for x, y, z, length in ((-108, 16, 1.488, 5), (-96, 20, 1.488, 5),
+                            (-14, -17, 2.24, 7), (-14, 5, 2.24, 4)):
+        k.plate([(0, 0), (.064, .038), (.037, .059), (.099, length/55),
+                 (.044, length/48), (.058, length/40), (0, length/32)],
+                .023, at=p(x, y, z-.016), r=0, edge=0, finish='iron')
+
+    # The second work head turns inboard from the mast, over the belt.
+    # Its broad hood keeps the near edge of the operator's seat in light.
+    casting(k,'dark',-18,20,1.795,8,8,.254,1.3)
+    k.drum(.055,.514,at=p(-15,20,1.91),turn=(0,90,0),n=10,finish='steel')
+    with k.placed(at=p(-22,19,1.94),turn=(0,-65,0)):
+        casting(k,'iron',0,0,-.071,10,14,.177,2)
+        casting(k,'rubber',0,0,.052,9,12,.104,1)
+        casting(k,'warm',0,0,.128,6.6,10,.052,1)
+    for side in (-1,1):
+        # Oil rubbed out of the forks leaves two long, unequal witness marks.
+        for offset,from_x,to_x in ((-2.7,21,49),(1.6,30,46)):
+            y=side*20+offset
+            k.plate([p(x,y+v,0)[:2] for x,v in
+                     ((from_x,0),(to_x,-.69),(to_x,.92),(from_x+6,.68))],
+                    .046,r=0,edge=.002,at=(0,0,1.156),finish='iron')
+
+    # A pair of ear defenders dropped on the battery lid, pads turned in.
+    with k.placed(at=p(-96,4,1.488),turn=22):
+        band=[(-.153,.016,.047),(-.176,.176,.045),(-.094,.265,.042),
+              (.056,.278,.043),(.163,.221,.044),(.188,.029,.047)]
+        k.sweep(rect(.048,.069,.008),band,up=(0,0,1),bend=.076,finish='pad')
+        for s in (-1,1):
+            with k.placed(at=(s*.132,-.023,0),turn=s*13):
+                k.plate(rect(.135,.233,.061),.152,at=(0,0,-.011),edge=.035,finish='rubber')
+                k.plate(rect(.112,.196,.05),.13,at=(s*.052,0,.043),edge=.031,finish='oxide')
+                k.drum(.04,.067,n=9,at=(s*.067,0,.166),finish='iron')

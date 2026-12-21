@@ -45,6 +45,15 @@ FINISHES = {
     'tile': ('paint', 0x8992aa, 0xbfc6dc),
     'seat': ('paint', 0x67748a, 0xa2abc1),
     'lamp': ('glow', 0xf8f2ff),
+    'resin': ('paint', 0xd68342, 0xffce81),
+    'cast': ('paint', 0xf3cb8b, 0xffefd0),
+    'sap': ('glow', 0xc9e467),
+    'window': ('glass', 0x68bbd0),
+    'enamel': ('paint', 0xcacbc1, 0xfff9e3),
+    'coolant': ('glow', 0x67d9de),
+    'shellac': ('paint', 0x405e6c, 0x80b1b8),
+    'insert': ('paint', 0x53645f, 0x9ea28c),
+    'scuff': ('paint', 0x856247, 0xd49b63),
 }
 
 PARTS = ['deck', 'slide', 'loader', 'lock', 'cover', 'hull', 'growth']

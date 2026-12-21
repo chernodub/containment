@@ -62,6 +62,15 @@ def build(k):
         side(6, 26, 3, 2.4, .035, 2.37, 'steel', 0, leaf)
         side(31, 19.3, 50, 2, .14, 2.29, 'slate', 0, leaf)
 
+        # Wiper blades run with the door, inside the existing handle depth.
+        side(4.34,26.26,1.92,2.88,.046,2.354,'rubber',0,leaf)
+        side(49,26.55,2.6,1.64,.286,2.158,'steel',0,leaf)
+        for z in (.164,2.221):
+            side(30,25.9,42,1.56,z,z+.073,'rubber',0,leaf)
+        # Recessed pull and the two ends of its polished grip.
+        for z in (.87,1.476):
+            side(36,27.23,5.1,1.21,z,z+.07,'iron',0,leaf)
+
         # Empty pocket from y17 to 28, extending to offset 119.
         side(89.5, 22, 67, 19, -.32, -.07, 'dark')
         side(89, 13, 66, 8, -.19, 2.51, 'iron')
@@ -74,6 +83,15 @@ def build(k):
             side(x, 7, 14, 17, -.25, .29, 'steel', 2)
             side(x, 14, 13, 24, 2.47, 2.72, 'iron', 3)
             side(x, 17, 9, 21, 2.66, 2.77, 'steel', 3)
+
+        # Top inspection slot over the pressure pack. A hard liner backs
+        # the soft throat on each side of the uninterrupted y17..28 slot.
+        side(89,20,36,13,2.62,2.716,'iron',3)
+        side(89,20,32,10,2.69,2.739,'pad',3)
+        side(89,19,26,4,2.72,2.759,'steel',1)
+        side(57.5,29.7,3,3.2,.03,2.424,'rubber')
+        side(57.6,32,3.1,2.3,.04,2.435,'steel')
+        side(57.4,15,2.8,3.72,.02,2.426,'dark')
 
         # The fixed clamps sit outside the swept width of the moving lip.
         side(89, 32, 54, 2.4, .13, 2.22, 'shell', 1)
@@ -102,6 +120,23 @@ def build(k):
         side(36, 26.5, 12, 1.8, .71, 1.71, 'shell', .8, leaf)
         side(36, 26.95, 7, 1.6, .82, 1.59, 'steel', .8, leaf)
         side(36, 27.42, 4, .83, .91, 1.49, 'dark', 0, leaf)
+
+        # Purge take-off wraps the outer edge of the dog, with a removable
+        # filter bowl between the two ferrules. Both ends enter the jacket.
+        def port(u,y,z):
+            return ((850+sign*u)/32,-y/32,z)
+        k.pipe([port(103,32,2.02),port(103,38,2.02),port(113,38,2.02),
+                port(113,38,.39),port(113,31,.39)],radius=.061,bend=.122,
+               ends=(None,None),n=8,finish='cold')
+        for z in (.63,1.42):
+            side(113,35,10,9,z,z+.136,'iron',2)
+            k.drum(.134,.112,n=10,at=port(113,38,z+.066),finish='steel')
+        k.drum(.105,.74,n=10,at=port(113,38,1.097),finish='slate')
+        k.drum(.113,.39,n=10,at=port(113,38,1.176),finish='porcelain')
+        # The ram pivots sit in the broad gap between compression dogs.
+        for r,y,d,f in ((.257,40,.143,'iron'),(.197,42,.104,'pad'),
+                        (.146,44,.075,'steel')):
+            k.drum(r,d,n=12,at=port(93,y,1.155),turn=(90,0,0),finish=f)
 
         # Shield spine and return manifold, cradled by the outboard saddles.
         side(81, -74, 16, 166, -.27, 1.51, 'hull', 3)

@@ -24,6 +24,41 @@ def bar(k, f, x, y, z, w, d, h, r=0, group='static'):
         k.plate(rect(w,d,r if r>.09 else 0),h,at=(x,y,z),finish=f,wear=.64)
 
 
+def field_bay(k, width, lamp):
+    # The ceramic cheeks stand proud of a continuous recessed back pan.
+    span = 1.24 if lamp else 1.61
+    bar(k,'lens',0,-.091,.52,span,.081,1.49)
+    for sign in (-1,1):
+        bar(k,'ceramic',sign*(width+span)/4,-.115,.51,
+            (width-span)/2,.208,1.59)
+        bar(k,'steel',sign*(span/2-.038),-.158,.548,.091,.171,1.508)
+    bar(k,'violet',0,-.148,.51,span,.161,.209)
+    bar(k,'iron',0,-.177,1.89,span,.206,.193)
+    if lamp:
+        # Tilt the reflector down into the corner below the hood.
+        bar(k,'shell',0,-.19,1.06,.76,.207,.89)
+        with k.placed(at=(0,-.293,1.47),turn=24):
+            bar(k,'porcelain',0,0,-.316,.666,.186,.642)
+            bar(k,'pad',0,-.086,-.254,.562,.1,.521)
+            bar(k,'field',0,-.137,-.193,.459,.067,.4)
+        bar(k,'steel',0,-.339,1.827,.846,.411,.109)
+        bar(k,'slate',0,-.158,.693,.28,.118,.446)
+    else:
+        # Differential head with a ceramic dial, pointer and a narrow
+        # inspection glass on the downstream side.
+        for x in (-.39,.015):
+            bar(k,'cold',x,-.185,.678,.114,.133,.613)
+            bar(k,'steel',x,-.197,.803,.184,.161,.113)
+        for r,y,d,f in ((.426,-.18,.175,'iron'),(.363,-.26,.092,'rubber'),
+                        (.302,-.304,.046,'ivory')):
+            k.drum(r,d,n=16,at=(-.19,y,1.387),turn=(90,0,0),finish=f)
+        with k.placed(at=(-.19,-.335,1.387),turn=(0,35,0)):
+            bar(k,'lens',0,0,.077,.055,.041,.33)
+        bar(k,'edge',.452,-.161,.841,.294,.159,.93)
+        bar(k,'lens',.452,-.235,.923,.196,.084,.775)
+        bar(k,'uv',.452,-.277,.974,.088,.044,.433)
+
+
 def edge(k, a, b, i, height, clean, gallery=True):
     """The skin faces in. All depth and wall returns extend outwards."""
     x,y = a
@@ -42,6 +77,10 @@ def edge(k, a, b, i, height, clean, gallery=True):
             step=(w-.21)/count
             for j in range(count):
                 u=(j+.5-count/2)*step
+                if (i,j) in ((0,0),(1,0),(1,3),(2,0)):
+                    with k.placed(at=(u,0,0)):
+                        field_bay(k,step-.08,i in (0,2))
+                    continue
                 bar(k,'ceramic' if clean else 'hull',u,-.065,.51,step-.08,
                     .103,z-.954,.048)
                 bar(k,'violet' if clean else 'dark',u,-.119,.61,step-.145,
@@ -51,6 +90,16 @@ def edge(k, a, b, i, height, clean, gallery=True):
             bar(k,'hull',-w*.5,.356,-1.96,.437,.91,z+1.93,.069)
             bar(k,'slate',-w*.5,.07,-.154,.248,.42,z+.251,.048)
             bar(k,'iron',-w*.5,.235,z+.038,.287,.713,.118,.043)
+        if i in (0,1,2,5,26) and gallery:
+            # Outboard expansion line, on saddles over the deep trunk.
+            # Terminate both ends in the end castings at each wall turn.
+            k.sweep(round_bar(.157,n=8),[(-w/2+.18,1.47,-.51),
+                    (w/2-.18,1.47,-.51)],finish='slate',group='lining')
+            for x in (-w/2+.29,w/2-.29):
+                bar(k,'hull',x,1.29,-1.47,.385,1.456,1.241,group='lining')
+                bar(k,'iron',x,1.46,-.31,.27,.711,.157,group='lining')
+            bar(k,'dark',0,1.34,-.99,.526,1.22,.687,group='lining')
+            bar(k,'jacket',0,1.47,-.37,.338,.619,.133,group='lining')
         if gallery:
             # Beyond the low lip a return pipe dives under the next sleeve.
             bar(k,'ash',0,1.96,-2.74,w+.34,2.77,1.07-.035*(i%3),group='lining')
@@ -79,6 +128,14 @@ def freight(k):
             bar(k,'iron',s*.912,.29,.605,1.537,.148,.156)
             bar(k,'hull',s*.932,4.06,-.55,1.838,.56,1.54)
             bar(k,'slate',s*.916,3.95,.919,1.732,.556,.172,.07)
+            # Buffer piston returns into the freight rail behind its stop.
+            k.drum(.173,1.89,n=10,at=(s*2.15,2.614,.747),
+                   turn=(90,0,0),finish='steel')
+            k.drum(.246,.93,n=10,at=(s*2.15,3.347,.76),
+                   turn=(90,0,0),finish='dark')
+            bar(k,'ochre',s*2.15,3.764,.64,.676,.353,.474)
+            bar(k,'pad',s*2.15,.88,.912,.395,.464,.092)
+            bar(k,'warm',s*2.15,.88,.971,.26,.282,.065)
             for x in (.46,.94,1.42):
                 bar(k,'grip',s*x,2.32,-.35,.27,2.83,.13,.064)
         bar(k,'steel',0,.33,.31,.095,.664,.391)
@@ -177,3 +234,65 @@ def build(k):
             bar(k,'slate',.57,v,.398,3.18,.35,.146,.11,'lining')
     freight(k)
     arrival(k)
+    purge(k)
+
+
+def purge(k):
+    # The ring ends against the angled liner. Twin vertical siphons tie
+    # into the cylinder heads, then turn the corner to the intake plenum.
+    with k.placed(at=(1142/32,-98/32,0),turn=-45):
+        bar(k,'shell',.32,-.13,.14,4.52,.23,2.13)
+        bar(k,'lens',.64,-.24,.27,3.39,.17,1.87)
+        for z in (.40,1.97):
+            bar(k,'iron',.28,-.346,z,4.37,.174,.14)
+        for x in (-.52,.22,.96):
+            for z,h,r,f in ((.42,1.49,.282,'iron'),(.58,1.13,.29,'cold'),
+                            (.75,.79,.312,'porcelain'),(1.835,.32,.107,'steel')):
+                k.drum(r,h,at=(x,-.32,z+h/2),n=14,finish=f)
+            for z in (.632,1.67):
+                k.drum(.321,.115,at=(x,-.32,z),n=14,finish='shell')
+            bar(k,'shellac',x,-.612,.842,.127,.069,.616)
+            bar(k,'ice',x,-.642,.91,.048,.039,.398)
+        for x in (1.42,2.03):
+            bar(k,'iron',x,-.352,.04,.48,.56,.45)
+            bar(k,'satin',x,-.379,.35,.404,.521,.182)
+            k.pipe([(x,-.416,.22),(x,-.416,1.65),(x,-.21,1.94),(x,.117,1.94)],
+                   radius=.128,bend=.16,n=10,ends=(None,None),finish='cold')
+            for z in (.618,1.36):
+                k.drum(.168,.158,n=12,at=(x,-.416,z),finish='steel')
+        for z in (.547,1.812):
+            k.sweep(round_bar(.069,n=8),[(-2.884,-.312,z),(-1.765,-.312,z),
+                    (-1.573,-.468,z),(-.52,-.468,z)],bend=.094,finish='cold')
+        bar(k,'iron',-1.42,-.299,.668,.79,.38,1.02)
+        bar(k,'shellac',-1.42,-.51,.746,.65,.14,.86)
+        for x in (-1.59,-1.25):
+            bar(k,'ivory',x,-.597,.846,.193,.087,.658)
+    with k.placed(at=(1024/32,-32/32,0)):
+        # Empty service window, a dark pane held by a pair of white jambs.
+        bar(k,'shell',0,-.116,.41,2.925,.224,1.69)
+        bar(k,'lens',0,-.198,.61,2.597,.173,1.342)
+        bar(k,'shellac',-.39,-.276,.817,1.42,.093,.891)
+        bar(k,'ash',-.39,-.32,.916,1.24,.092,.693)
+        for x in (-1.219,.44,1.22):
+            bar(k,'satin',x,-.277,.525,.136,.207,1.493)
+        bar(k,'steel',-.386,-.313,.69,1.726,.27,.15)
+        bar(k,'porcelain',-.386,-.34,1.719,1.729,.326,.208)
+        bar(k,'ice',-.385,-.452,1.648,1.465,.104,.115)
+        for z in (.548,1.805):
+            k.sweep(round_bar(.07,n=8),[(1.87,-.135,z),(1.386,-.336,z),
+                    (.869,-.336,z),(.869,-.349,z+.23)],bend=.1,finish='cold')
+        k.drum(.139,1.26,n=10,at=(.869,-.351,1.06),finish='steel')
+        for z in (.34,.837,1.582):
+            k.drum(.18,.212,at=(.869,-.351,z),n=12,finish='ceramic')
+        bar(k,'iron',.869,-.19,.015,.51,.575,.406)
+    # Cooling bank behind the west grille. No pipe crosses its open area.
+    with k.placed(at=(537/32,-86/32,0)):
+        for x in (-.85,.86):
+            bar(k,'shell',x,-.165,.046,.428,.431,1.81)
+            k.drum(.129,1.654,at=(x,-.396,.972),n=12,finish='cold')
+            for z in (.281,1.405):
+                k.drum(.174,.157,at=(x,-.396,z),n=10,finish='steel')
+        for z in (.55,.771,.992,1.213):
+            k.drum(.069,1.764,at=(0,-.32,z),turn=(0,90,0),n=10,finish='iron')
+        bar(k,'satin',0,-.173,1.65,2.157,.531,.31)
+        bar(k,'shell',0,-.42,1.686,1.41,.138,.14)

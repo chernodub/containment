@@ -18,7 +18,20 @@ def build(k):
     # The two crowns run uninterrupted to the receiver. Rail head at +19 mm.
     for y in (561,585):
         box(577, y, 554, 10, -.11, .008, 'pad')
-        box(577, y, 552, 5, -.06, .019, 'steel')
+        box(577, y, 552, 5, -.06, .013, 'iron')
+        box(444, y, 285, 4.65, -.05, .019, 'steel')
+        # Short polished lengths either side of the wheel scar. The edges
+        # stay dark through the gap so that the highlights break with travel.
+        for x,w in ((625,34),(684,21),(798,38),(834,12)):
+            box(x, y, w, 2.45, -.048, .019, 'steel')
+        for x in (610,664,718,772,826):
+            box(x,y+6,10,5,-.05,.014,'dark',1)
+            box(x,y+6,6,2.4,-.044,.021,'iron')
+    for s in (-1,1):
+        for x in (612,829):
+            box(x,573+s*24,16,6,-.07,.008,'shell')
+            for n in (-4,0,4):
+                box(x+n,573+s*24,2.2,4,-.037,.018,'uv')
     with k.prototype('feedthrough'):
         field(k,box,0,0)
     drive(k, box)
@@ -55,18 +68,31 @@ def leaf(k, box):
         box(x, 573, 32, 13, 2.493, 2.59, 'edge', 3)
         box(x, 592, 38, 4, .92, 2.23, 'shell', 2)
         box(x, 594, 34, 3, 1.01, 2.14, 'violet', 1)
+        relay(k,box,x,596,1.49)
         for y in (556,591):
             box(x-26, y, 7, 9, .665, 2.52, 'iron', 1)
         box(x-26, 573, 7, 42, 2.426, 2.566, 'steel', 1)
         box(x-26, 595, 6, 4, .72, 1.04, 'steel')
     for i in range(5):
         k.instance('shield-cheek',at=pt(336+53*i,0,0))
+    # Flexible twin collectors feed the sliding leaf. A boot covers the
+    # driving end and the second insulator lies just inboard of the dog.
+    for y,finish in ((573,'dark'),(580,'brass')):
+        k.drum(.066,6.21,n=10,at=pt(424,y,2.647),turn=(0,90,0),finish=finish)
+    for x in (328,401,475,515):
+        box(x,576,10,19,2.503,2.76,'iron',1)
+        box(x,576,6,16,2.727,2.797,'ceramic',1)
+    box(350,576,36,22,2.546,2.814,'shell',3)
+    box(350,576,29,16,2.752,2.855,'violet',2)
+    for x in (342,351,360):
+        box(x,576,3,12,2.746,2.887,'dark')
     # The leading seal meets the face of the receiver after a 240-unit throw.
     box(584, 573, 23, 45, .622, 2.53, 'hull', 3)
     box(596, 573, 8, 41, .32, 2.48, 'rubber', 1)
     box(583, 573, 15, 41, 2.454, 2.602, 'satin', 3)
     box(584, 595, 14, 6, .77, 2.39, 'iron', 1)
     k.instance('feedthrough',at=pt(585,598,0))
+    indicator(k,box,583,573,2.602)
     # At rest the dog passes below the crosshead. Its east face now bears on it.
     box(524.4, 589, 20, 17, 2.258, 2.885, 'ochre', 1)
     box(522, 597, 11, 4, 2.375, 2.79, 'brass', 1)
@@ -84,12 +110,24 @@ def yoke(k):
             casting(57,y,.258,.25,1.18,.096,'alloy')
             casting(57,y,.245,.224,1.25,.182,'ochre')
             casting(60,y,.159,.178,1.361,.479,'iron')
+            # Bright flats on either side of the loaded shoe, ending at
+            # the footprint. A split in the orange facing exposes the jaw.
+            casting(50,y,.086,.164,1.19,.058,'dark')
+            casting(51,y,.054,.148,1.205,.069,'alloy')
+            casting(52,y,.086,.211,1.273,.105,'steel')
+            casting(53,y,.043,.168,1.337,.103,'alloy')
+            for offset in (-4,4):
+                casting(55,y+offset,.024,.021,1.392,.067,'dark')
             k.drum(.104,.557,at=(60/32,y/32,1.473),turn=(90,0,0),n=14,finish='steel')
             k.drum(.065,.604,at=(60/32,y/32,1.473),turn=(90,0,0),n=8,finish='brass')
         casting(64,0,.25,.944,1.731,.34,'shell')
         casting(64,0,.19,.903,2.025,.113,'steel')
         for y in (-20,20):
             casting(62,y,.232,.153,2.097,.098,'ochre')
+        # The clamp teeth pushed a flake off the top of the picking beam.
+        for y in (-10,7):
+            casting(61,y,.038,.119,2.091,.058,'dark')
+            casting(62,y,.028,.084,2.111,.05,'alloy')
     # A tapered gusset runs from the leaf to the outer end of the beam.
     k.plate([(518/32,-588/32),(563/32,-588/32),(563/32,-631/32),
              (551/32,-641/32),(527/32,-608/32)], .34, r=.08,
@@ -131,8 +169,13 @@ def drive(k, box):
     box(542,589,20,21,2.91,3.34,'satin',1)
     box(545,598,13,10,3.184,3.521,'steel',1)
     box(534.8,598.5,5,6,2.93,3.135,'alloy')
-    for y in (560,583):
-        k.drum(.1,.088,at=pt(540,y,3.55),n=8,finish='steel')
+    # Dragged keeper and the exposed silver under the displaced dog.
+    box(540,575,8,36,3.519,3.565,'dark',1)
+    for y in (558,581):
+        box(540,y+3,4,12,3.55,3.582,'alloy',1)
+        k.drum(.134,.054,at=pt(540,y,3.578),n=10,finish='brass')
+    for y in (558,581):
+        k.drum(.1,.088,at=pt(540,y,3.616),n=8,finish='steel')
 
 
 def field(k, box, x, y):
@@ -157,6 +200,13 @@ def receiver(k, box):
     box(847,573,14,44,.273,2.56,'rubber',1)
     box(856,574,17,45,2.54,2.727,'satin',3)
     k.instance('feedthrough',at=pt(853,595,0))
+    indicator(k,box,856,574,2.727)
+    # The rear bus terminates at the nut guard, clear of the seal.
+    for y in (517,531):
+        k.drum(.082,4.91,n=10,at=pt(940,y,1.065),turn=(0,90,0),finish='cold')
+        for x in (866,931,1014):
+            box(x,y,9,11,.88,1.185,'slate',1)
+            box(x,y,5,12,1.117,1.24,'steel',1)
     # Receiver cheek sits behind the compressible black landing face.
     for z in (.54,2.24):
         box(842,573,3,33,z,z+.104,'iron',.5)
@@ -167,6 +217,39 @@ def receiver(k, box):
         box(x,572,35,51,.484,h+.09,'ceramic',5)
         box(x,571,27,50,.472,h+.134,'violet',4)
         box(x,573,18,34,h+.073,h+.18,'shell',3)
+        if i<3:
+            relay(k,box,x,599,h-.64)
+        # Compound curves follow the stepped height of the cooling shoes.
+        for y,finish in ((570,'cold'),(580,'iron')):
+            k.sweep(round_bar(.073,n=9),[pt(x-26,y,h+.451),pt(x-15,y,h+.436),
+                    pt(x-9,y,h+.281),pt(x+25,y,h+.281)],bend=.081,
+                    up=(0,1,0),finish=finish)
+        box(x+3,575,8,19,h+.123,h+.384,'steel',1)
+        if i==0 or i==3:
+            box(x-11,574,17,26,h+.092,h+.54,'shell',3)
+            box(x-11,574,12,21,h+.489,h+.581,'edge',2)
         for end in (-1,1):
             box(x+end*19,571,6,60,.413,h+.192,'iron',1)
             box(x+end*19,572,7,48,h+.163,h+.266,'steel',1)
+
+
+def relay(k, box, x, y, z):
+    # The contact bridge sits beside four ceramic louvres. Each masks
+    # a short section of the violet winding in the back of the pocket.
+    box(x,y,30,3,z-.43,z+.45,'ash',2)
+    box(x-5,y+1,15,3,z-.32,z+.33,'lens',1)
+    for dz in (-.216,0,.216):
+        box(x-5,y+2.55,11,2.2,z+dz-.076,z+dz+.052,'uv')
+        box(x-5,y+3.1,14,2.5,z+dz+.046,z+dz+.123,'iron')
+    for h in (-.235,.235):
+        box(x+8,y+2,8,5,z+h-.101,z+h+.101,'ceramic',1)
+    box(x+8,y+4,4,4,z-.265,z+.265,'brass',1)
+    box(x+8,y+5,6,5,z-.089,z+.089,'shell',1)
+
+
+def indicator(k,box,x,y,z):
+    box(x,y,12,33,z-.065,z+.042,'iron',2)
+    box(x,y,9,29,z-.026,z+.075,'lens',2)
+    for v in (-8,8):
+        k.drum(.098,.07,n=12,at=pt(x,y+v,z+.071),finish='uv')
+    box(x,y,10,5,z+.02,z+.147,'steel',1)
