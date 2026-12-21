@@ -1,6 +1,9 @@
 """Twin slave rams, their opposed brake shoes and the oil governor below deck."""
 
-from math import cos, sin, tau
+from math import cos, sin, tau, sqrt
+
+import numpy as np
+from kit import surface
 
 from kit.shapes import rect
 
@@ -110,17 +113,63 @@ def sump(k):
     for y in (529, 699):
         slab(k, 'depth', 236, y, 80, 5, -1.06, -.06, 0)
     governor(k)
-    # Two lift-out panels. Long slots keep the wheel and lamp legible.
-    for y in (578, 658):
-        slots = [rect(.164, 1.09, .024, i * .218, j * .58)
-                 for i in range(-4, 5) for j in (-1, 1)]
-        k.plate(rect(76 / 32, 79.5 / 32), .09, holes=slots, edge=.007,
-                at=p(236, y, -.08), finish='iron')
-    slab(k, 'dark', 236, 618, 76, 4, -.16, -.018)
+    # A captive wheel guard between two banks of transverse oil drains.
+    holes = [(0, 7/32, .78)]
+    for y in (547, 559, 571, 654, 667, 680, 691):
+        holes.append(rect(1.91, .128, .05, 0, (618-y)/32))
+    k.plate(rect(76/32, 159.5/32), .09, holes=holes, edge=0,
+            at=p(236, 618, -.08), finish='slate')
+    with k.placed(at=p(236, 611, 0)):
+        k.lathe([(.74, -.14), (.88, -.14), (.88, -.002), (.74, -.002)],
+                sides=32, finish='iron')
+        # Load-bearing chords seat on the annulus and two transverse stays.
+        for i in range(-5, 6):
+            d = i*.136
+            k.plate(rect(.036, 2*sqrt(.79**2-d*d), 0), .079,
+                    at=(d, 0, -.092), finish='iron', edge=.004)
+        for side in (-1, 1):
+            k.plate(rect(1.48, .063, 0), .068, at=(0, side*.29, -.117), finish='dark')
+            for dx in (-29, 29):
+                pin(k, 'brass', dx, side*20, .006, .073, .045, 6)
     slab(k, 'dark', 236, 538, 76, 2, -.15, -.035, 0)
     # Close around both risers in the strip beneath the cylinder tails.
     k.plate(rect(76 / 32, .25), .10, holes=[(-25/32, 0, .09), (25/32, 0, .09)],
             at=p(236, 534, -.10), finish='dark')
+
+
+def interrupted_service(k):
+    # Cross sections of a doubled rag, bunched over the gland. The hanging
+    # edge follows the last fold instead of cutting straight across the bed.
+    rows = []
+    for x, lift in ((193,-.44), (196,-.36), (201,-.16), (205,-.031),
+                    (208,.025), (211,.008), (215,.067), (218,-.044),
+                    (221,-.13), (225,-.27), (228,-.21), (230,-.29)):
+        skew = (x - 211)*.22
+        lip = 521 + skew*.58 + lift*8
+        # The centre lies over the top of the gland; only the edges fall
+        # down either side of the ram. Keep the oil outlet uncovered.
+        profile = [(481+skew, .72+lift), (488+skew, .79+lift),
+                   (502, .744+lift), (510, .80+lift), (lip-2, .752+lift),
+                   (lip, .681+lift), (lip-.7, .64+lift), (lip-3, .698+lift),
+                   (510, .729+lift), (502, .676+lift), (488+skew, .72+lift),
+                   (481+skew, .66+lift)]
+        rows.append([p(x, y, z) for y, z in profile])
+    cloth = k.loft(rows, smooth=3, closed_ends=False, finish='ochre')
+    surface.tint(cloth, 0x772d1d, lambda v: np.clip((.76-v[:,2])*1.9,0,.79))
+    surface.tint(cloth, 0xffcf82, lambda v: np.clip(1-abs(-32*v[:,1]-510)/3,0,1), .65)
+    surface.tint(cloth, 0x341e11, lambda v: np.maximum(
+        0, 1-np.hypot((32*v[:,0]-204)/12, (32*v[:,1]+492)/16))**1.5, .92)
+
+    # A combination wrench left diagonally across the polished slide.
+    with k.placed(at=p(237, 472, .495), turn=(0, 0, -13)):
+        k.plate(rect(.145, 1.13, .045), .082, at=(0, 0, -.041), finish='steel')
+        k.plate(rect(.078, .77, .032), .041, at=(0, 0, .023), finish='iron')
+        k.lathe([(.093, -.05), (.173, -.05), (.173, .05), (.093, .05)],
+                sides=12, at=(0, -.68, 0), finish='steel')
+        jaw = [(-.08, .46), (.08, .46), (.21, .59), (.21, .77),
+               (.12, .84), (.12, .64), (0, .59), (-.12, .64),
+               (-.12, .84), (-.21, .77), (-.21, .59)]
+        k.plate(jaw, .10, at=(0, 0, -.05), finish='steel')
 
 
 def build(k):
@@ -133,4 +182,5 @@ def build(k):
         ram(k, side)
         for y in (407, 452, 517):
             pin(k, 'steel', 236 + side * 45, y, .12, .09, .075, 6)
+    interrupted_service(k)
     sump(k)
