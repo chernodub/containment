@@ -1,5 +1,5 @@
 """Cutaway strongroom. Plan dimensions in game units, elevations in metres."""
-from kit.shapes import rect
+from kit.shapes import circle, rect
 
 
 def slab(k, finish, left, north, right, south, foot, crown, radius=1.5, wear=.65):
@@ -22,18 +22,11 @@ def walls(k):
     # Interior lining and continuous rubbed hand edge below the cap.
     slab(k, 'slate', 510,296,898,301.8, .39,.84, 1)
     slab(k, 'steel', 508,296,900,301.5, .81,.88, 1)
-    slab(k, 'enamel', 511,261,901,299, .98,1.15, 3, .92)
-    slab(k, 'steel', 523,295,884,298, 1.09,1.17, 1)
-    for x in (549,829):
-        slab(k, 'rubber', x,286,x+35,293, 1.11,1.18, 2)
-        slab(k, 'live', x+3,288,x+32,291, 1.14,1.20, 1)
-    # Broad exterior spine and a narrow inner rail on the long return.
+    # Keep the witness mount above its steel trunk. Openings either side
+    # expose the boltwork and the archive carrier.
+    slab(k, 'enamel', 694,261,741,299, .98,1.15, 3, .92)
+    slab(k, 'steel', 697,295,738,298, 1.09,1.17, 1)
     slab(k, 'jade', 903,262,965,298, .99,1.13, 4)
-    slab(k, 'jade', 905,329,965,567, .97,1.14, 4)
-    slab(k, 'enamel', 905,337,919,557, 1.09,1.17, 2)
-    slab(k, 'steel', 907,344,910,550, 1.13,1.19, 1)
-    slab(k, 'hull', 946,359,960,495, 1.10,1.16, 3)
-    slab(k, 'iron', 950,367,956,487, 1.12,1.195, 2)
     # Recessed tie straps across the low rear ledges.
     for x,y,w in [(532,238,126), (760,238,180), (909,307,51), (506,514,43)]:
         slab(k, 'slate', x,y,x+w,y+14, .30,.35, 2)
@@ -74,20 +67,81 @@ def leaves(k):
         slab(k, 'pad', 757.5,y+2,762.5,y+10, 1.05,1.11, 1)
 
 
-def saddles(k):
-    # Each strip independently keys into the deck. Narrow exposed deck
-    # joints separate the flanges, dark race beds and burnished running faces.
-    for start,stop,finish,z in [
-        (1,6,'iron',.014), (7,13,'slate',.012),
-        (14,19,'dark',.013), (20,24,'steel',.020),
-        (25,35,'iron',.015), (36,40,'steel',.020),
-        (41,46,'dark',.013), (47,59,'slate',.012),
-    ]:
-        slab(k, finish, 444+start,309.5,444+stop,510.5, -.045,z, .55,.98)
-        slab(k, finish, 555.5,625+start,756.5,625+stop, -.045,z, .55,.98)
+def saddle(k, pressure):
+    # Local +X runs with the door leaf. Both entrances have an actual
+    # cut in the floor. Edge castings reach down to the continuous hull.
+    def bar(mat, x, y, w, d, z, top, r=.014):
+        k.plate(rect(w,d,r), top-z, finish=mat, at=(x,y,z), edge=.011, wear=.91)
+
+    bar('rubber', 0, 0, 6.32, 1.923, -.458, -.128)
+    bar('iron', 0, 0, 6.28, .276, -.194, -.003)
+    for s in (-1,1):
+        # The narrow shadow between the guide and the brass seal is
+        # kept clear of the polished slides all the way into the socket.
+        bar('dark', 0, s*.367, 6.29, .455, -.195, -.065)
+        bar('steel', 0, s*.25, 6.304, .14, -.14, .018)
+        bar('brass', 0, s*.416, 6.301, .047, -.086, -.009)
+        for start,end in ((-3.13,-1.796),(-1.789,1.601),(1.608,3.13)):
+            bar('slate', (start+end)/2, s*.737, end-start, .454, -.213, .004, .031)
+        for x in (-2.85,-1.997,-1.55,1.394,1.805,2.85):
+            k.plate(circle(.066,n=6), .072, at=(x,s*.774,-.054), finish='iron')
+        for x in (-2.712,2.712):
+            bar('jade', x, s*.54, .633, .181, -.108, .012)
+            bar('copper', x, s*.485, .263, .114, -.082, .021)
+        # Teeth of the return rack disappear under a central wear shoe.
+        for side in (-1,1):
+            for i in range(7):
+                bar('iron', side*(1.569+i*.138), s*.354, .073, .125, -.092, -.014, 0)
+    if pressure:
+        # The gauge line crosses in its own protected race to the press.
+        bar('pad', 0, 0, 6.282, .174, -.114, .006)
+        k.drum(.049, 6.41, n=10, at=(0,0,-.032), turn=(0,90,0), finish='copper')
+        for x in (-2.923,-1.847,1.658,2.923):
+            bar('brass', x, 0, .138, .233, -.054, .021)
+
+
+def heel(k):
+    # Brass lip around each deep slot and removable tongue carriers.
+    for y in (647,663):
+        slab(k, 'pad', 547,y-7,555,y+7, .17,1.078, 1)
+        slab(k, 'copper', 549,y-5,555.7,y+5, .225,.994, 1)
+        slab(k, 'dark', 550,y-3,556,y+3, .285,.947, .6)
+        for x in (480,530):
+            slab(k, 'jade', x-5,y-7,x+5,y+7, 1.115,1.247, 1)
+            k.drum(.083,.106,n=6,finish='brass',at=(x/32,-y/32,1.262))
+    # The same copper capillary can be followed from the lower gauge down
+    # the end casting, through the saddle and back up the record jamb.
+    k.pipe([(524/32,-633/32,1.373),(524/32,-638/32,1.373),
+            (550/32,-638/32,1.373),(550/32,-655/32,1.373),
+            (554/32,-655/32,1.373),(554/32,-655/32,-.035),
+            (558/32,-655/32,-.035)], .053, n=10, bend=.07,
+           ends=(None,None), finish='copper')
+    k.pipe([(754/32,-655/32,-.036),(758/32,-655/32,-.036),
+            (758/32,-655/32,1.197),(758/32,-674/32,1.197),
+            (763/32,-674/32,1.197),(763/32,-674/32,.755),
+            (767/32,-674/32,.755)], .054, n=10, bend=.079,
+           ends=(None,None), finish='copper')
+    for x,y,z in [(535,638,1.373),(550,652,1.373),(758,670,1.197)]:
+        slab(k, 'iron', x-3,y-3,x+3,y+3, .937,z+.036, 1)
+        k.drum(.086,.09,n=8,finish='brass',at=(x/32,-y/32,z+.029))
+    # The telescoping stop is serviced from the south face.
+    slab(k, 'hull', 451,675,519,696, 1.07,1.171, 3)
+    slab(k, 'rubber', 456,678,514,692, 1.13,1.198, 2)
+    for x,r,length,mat in [(484,.074,1.77,'steel'),(470,.141,.784,'enamel'),
+                            (480,.158,.15,'brass'),(510,.158,.215,'iron')]:
+        k.drum(r,length,n=14,finish=mat,turn=(0,90,0),at=(x/32,-685/32,1.228))
+    for x in (455,514):
+        slab(k, 'iron', x-4,676,x+4,696, 1.102,1.33, 2)
+    for x in (464,541):
+        slab(k, 'dark', x-8,696,x+8,701, .16,1.04, 1)
+        slab(k, 'enamel', x-5,698,x+5,702, .21,1.083, 1)
 
 
 def build(kit):
     walls(kit)
     leaves(kit)
-    saddles(kit)
+    heel(kit)
+    with kit.placed(at=(656/32,-655/32,0)):
+        saddle(kit, True)
+    with kit.placed(at=(474/32,-410/32,0), turn=90):
+        saddle(kit, False)

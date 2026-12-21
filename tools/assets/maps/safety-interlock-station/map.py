@@ -1,5 +1,10 @@
 """Interlocks. Oiled green enamel against a worn brown magnesium deck."""
 FINISHES = {
+    'cord': ('soft', 0x746A54, 0xB49D72),
+    'file': ('paint', 0x3B655C, 0x9EAE88),
+    'kraft': ('soft', 0xAE8755, 0xD5B57F),
+    'vellum': ('soft', 0xC8AB74, 0xF5D79C),
+    'ribbon': ('soft', 0x882F25, 0xAD5035),
     'deck': ('paint', 0x7B7064, 0xB7A58B),
     'tread': ('soft', 0x534D48, 0x8A7B69),
     'slate': ('paint', 0x454947, 0x979688),
@@ -28,4 +33,4 @@ FINISHES = {
     'sodium': ('glow', 0xFFAB3B),
     'sleeper': ('glow', 0x50CAD1),
 }
-PARTS = ['hull', 'locks', 'shelter', 'reader', 'instruments']
+PARTS = ['hull', 'locks', 'shelter', 'reader', 'instruments', 'bolts', 'archive', 'accumulator', 'repairs']

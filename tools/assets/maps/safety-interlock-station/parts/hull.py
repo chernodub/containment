@@ -1,8 +1,8 @@
-"""Pressure shell, roll magazine and east clutch. Local +Y is outboard."""
-from math import atan2, degrees, hypot, sin, cos, tau
+"""Pressure shell, roll magazine and service deck. Local +Y is outboard."""
+from math import atan2, degrees, hypot
 import numpy as np
 from kit import surface
-from kit.shapes import rect
+from kit.shapes import circle, rect
 
 RIM = [
     (24, 270), (122, 172), (122, 72), (370, 72), (418, 24),
@@ -54,54 +54,29 @@ def magazine(k):
     block(k, 'lamp', .66, -.237, 2.434, .147, 1.573, 1.708)
 
 
-def clutch(k):
-    block(k, 'jade', 0, 1.51, 9.38, 2.98, 1.91, 2.24, .33)
-    block(k, 'pad', 0, 1.53, 8.99, 2.64, 2.19, 2.31, .38)
-    # Equal pitch drums, two tangent runs and a sprung pressure shoe.
-    for y in (.49, 2.55):
-        block(k, 'rubber', 0, y, 5.94, .14, 2.57, 2.94)
-        block(k, 'iron', 0, y, 5.84, .065, 2.91, 2.966, .02)
-    for x in (-2.96, 2.96):
-        roll(k, 'iron', x, 1.52, 2.47, 1.16, .43, n=40)
-        roll(k, 'rubber', x, 1.52, 2.76, 1.10, .41, n=48)
-        roll(k, 'steel', x, 1.52, 2.95, .99, .14, n=48)
-        roll(k, 'jade', x, 1.52, 3.02, .87, .12, n=40)
-        roll(k, 'dark', x, 1.52, 3.1, .49, .19)
-        roll(k, 'brass', x, 1.52, 3.19, .32, .14, n=8)
-        for i in range(6):
-            a = tau*i/6
-            roll(k, 'iron', x+.684*cos(a), 1.52+.684*sin(a), 3.1, .105, .11, n=6)
-    block(k, 'hull', 0, 1.49, 3.25, 1.46, 2.24, 2.61, .19)
-    roll(k, 'enamel', 0, 1.52, 2.75, .61, 2.71, (0, 90, 0))
-    for x in (-1.25, -.88, .88, 1.25):
-        roll(k, 'iron', x, 1.52, 2.75, .66, .15, (0, 90, 0))
-    block(k, 'slate', -.21, .29, 1.65, .43, 2.19, 3.01)
-    block(k, 'ochre', -.21, .45, 1.49, .42, 2.98, 3.11)
-
-
 # The west apron has broad leaves wide enough to lift out a whole actuator.
 # East of the strongroom the deck breaks on the line of the clutch bed.
 PANELS = [
     (0x68675B, [(24,270),(122,172),(122,72),(370,72),(370,214),(316,268),(164,268),(164,344),(24,344)]),
     (0x746B5E, [(370,72),(418,24),(600,24),(600,234),(444,234),(444,268),(316,268),(370,214)]),
     (0x867660, [(600,24),(866,24),(948,106),(948,234),(600,234)]),
-    (0x666054, [(948,106),(1096,106),(1256,266),(1256,294),(1040,294),(980,234),(948,234)]),
-    (0x706A5C, [(164,268),(444,268),(444,510),(330,510),(288,468),(164,468)]),
-    (0x827E71, [(24,344),(164,344),(164,468),(24,468)]),
-    (0x696B60, [(24,468),(288,468),(330,510),(330,680),(92,680),(24,612)]),
+    (0x666054, [(948,106),(1096,106),(1256,266),(1256,272),(1040,272),(980,234),(948,234)]),
+    (0x706B63, [(164,268),(444,268),(444,510),(330,510),(288,468),(164,468)]),
+    (0x59716D, [(24,344),(164,344),(164,468),(24,468)]),
+    (0x5C615F, [(24,468),(288,468),(330,510),(330,680),(92,680),(24,612)]),
     (0x807467, [(330,510),(504,510),(504,702),(352,702),(330,680)]),
-    (0x767061, [(444,234),(980,234),(1040,294),(1040,534),(968,534),(968,625),(902,625),
-                (902,302),(504,302),(504,510),(444,510)]),
-    (0x847B69, [(504,302),(718,302),(718,540),(633,625),(504,625)]),
-    (0x796E5B, [(718,302),(902,302),(902,625),(633,625),(718,540)]),
-    (0x72695C, [(1040,294),(1256,294),(1256,534),(1040,534)]),
-    (0x665D52, [(968,534),(1256,534),(1256,578),(1168,666),(1168,766),(1024,766),(968,710)]),
+    (0x767061, [(444,234),(980,234),(1040,272),(968,272),(968,568),(968,625),(902,625),
+                (902,302),(504,302),(504,310),(444,310)]),
+    (0x54776A, [(504,302),(718,302),(718,540),(633,625),(504,625)]),
+    (0x48685E, [(718,302),(902,302),(902,625),(633,625),(718,540)]),
+    (0x72695C, [(968,272),(1040,272),(1256,272),(1256,568),(968,568)]),
+    (0x665D52, [(968,568),(1256,568),(1256,578),(1168,666),(1168,766),(1024,766),(968,710)]),
     (0x615A53, [(92,680),(330,680),(352,702),(352,848),(92,848)]),
     (0x71675B, [(92,848),(352,848),(386,882),(386,1028),(194,1028),(92,926)]),
     (0x7C705E, [(352,702),(504,702),(504,625),(556,625),(556,902),(386,902),(386,882),(352,848)]),
-    (0x8B7B66, [(556,625),(756,625),(756,782),(556,782)]),
-    (0x796E5E, [(556,782),(756,782),(784,810),(784,938),(524,938),(524,902),(556,902)]),
-    (0x746755, [(756,625),(968,625),(968,710),(1024,766),(1024,900),(784,900),(784,810),(756,782)]),
+    (0x806E59, [(556,685),(756,685),(756,782),(556,782)]),
+    (0x766659, [(556,782),(756,782),(784,810),(784,938),(524,938),(524,902),(556,902)]),
+    (0x635F56, [(756,625),(968,625),(968,710),(1024,766),(1024,900),(784,900),(784,810),(756,782)]),
     (0x625E56, [(1024,766),(1168,766),(1168,798),(1066,900),(1024,900)]),
 ]
 
@@ -111,42 +86,159 @@ def contacts(v):
     distances = []
     for a,b,w,d in [(706,268,262,34),(935,436,33,134),(500,606,56,96),(862,629,106,59)]:
         distances.append(np.hypot(np.maximum(abs(x-a)-w, 0), np.maximum(abs(y-b)-d, 0)))
+    for _,a,b,w,d,_ in WELLS:
+        gap = np.hypot(np.maximum(abs(x-a)-w/2, 0), np.maximum(abs(y-b)-d/2, 0))
+        distances.append(gap+19)
     for (a,b), (c,d) in zip(RIM, RIM[1:]+RIM[:1]):
         t = np.clip(((x-a)*(c-a)+(y-b)*(d-b))/((c-a)**2+(d-b)**2), 0, 1)
         distances.append(np.hypot(x-a-t*(c-a), y-b-t*(d-b)))
-    return np.maximum(0, 1-np.minimum.reduce(distances)/46)**1.76
+    return np.maximum(0, 1-np.minimum.reduce(distances)/38)**1.76
+
+
+# The actuator wells are cut through specific lift-out castings. A continuous
+# lower shell closes the room below the pipes, including under the gratings.
+WELLS = [
+    (4, 317, 309, 213, 59, 'lock'),
+    (7, 389, 568, 89, 84, 'drain'),
+    (11, 1112, 307, 266, 44, 'feed'),
+    (11, 1112, 527, 266, 51, 'return'),
+    (18, 916, 851, 164, 52, 'drain'),
+]
 
 
 def wear(v):
+    # The long walk runs from the gallery via the press to the exit.
+    # A shorter, oblique path cuts to the archive and back.
     x, y = 32*v[:, 0], -32*v[:, 1]
-    west = ((y-409)/66)**2 + ((x-462)/92)**2
-    south = ((x-656)/69)**2 + ((y-657)/108)**2
-    rub = np.exp(-np.minimum(west, south))
-    return rub*(.34+.66*surface.noise(v, 1.68, 3))
+    near = []
+    for path, width in (
+        ([(641,950),(660,783),(803,736),(870,739)], 54),
+        ([(663,793),(660,548),(525,412),(266,415),(18,410)], 61),
+        ([(644,503),(711,421),(809,355),(858,350)], 43),
+        ([(282,412),(307,691),(464,784),(676,783)], 61),
+        ([(812,744),(1029,701),(1123,437),(1091,241),(768,152)], 41),
+    ):
+        for (a,b), (c,d) in zip(path, path[1:]):
+            t = np.clip(((x-a)*(c-a)+(y-b)*(d-b))/((c-a)**2+(d-b)**2), 0, 1)
+            near.append(((x-a-t*(c-a))**2+(y-b-t*(d-b))**2)/width**2)
+    return np.exp(-np.minimum.reduce(near))*(.70+.30*surface.noise(v, 1.64, 3))
+
+
+def standing(v):
+    x, y = 32*v[:, 0], -32*v[:, 1]
+    patch = np.minimum.reduce([((x-a)/w)**2+((y-b)/d)**2 for a,b,w,d in
+                               [(805,735,58,27),(851,346,56,30),(587,563,24,46),(380,393,40,33)]])
+    return np.exp(-patch)*(.27+.73*surface.noise(v, 3.32, 7))
+
+
+def well(k, width, depth, role):
+    # Flush steel bridge bars span the cut. Pressure and return stay
+    # below the worn tread, separate from the oil drain's sloping basket.
+    w, d = width/32, depth/32
+    block(k, 'slate', 0, 0, w+.04, d+.04, -.46, -.371, 0)
+    k.plate(rect(w+.244,d+.244,.164), .104, holes=[rect(w-.09,d-.09,.116)],
+            finish='iron', at=(0,0,-.093), edge=.015, wear=.97)
+    for s in (-1, 1):
+        block(k, 'rubber', 0, s*(d/2-.078), w-.106, .119, -.4, -.037, 0)
+        block(k, 'steel', 0, s*(d/2-.084), w-.27, .066, -.105, -.017, 0)
+    axis = (0,90,0)
+    drain = role == 'drain'
+    if drain:
+        # A removable strainer. The short sump at the heel has a hand
+        # wheel in a separate pocket, clear of the deep crossing bars.
+        hand = w < 3
+        wheel_x = -.365 if hand else w*.247
+        z = -.143
+        roll(k, 'iron', wheel_x, 0, -.32, .784 if hand else .551, .192)
+        roll(k, 'pad', wheel_x, 0, -.232, .66 if hand else .48, .105)
+        radius = .597 if hand else .417
+        k.plate(circle(radius,n=24), .095, holes=[circle(radius-.097,n=24)],
+                at=(wheel_x,0,z-.04), finish='ochre' if hand else 'brass')
+        for i in range(3):
+            with k.placed(at=(wheel_x,0,z), turn=24+i*120):
+                block(k, 'copper', radius*.5, 0, radius, .098, -.052, .044, 0)
+        roll(k, 'brass', wheel_x, 0, -.162, .153, .282, n=8)
+        roll(k, 'steel', wheel_x, 0, -.052, .075, .096, n=6)
+        for side in (-1,1):
+            roll(k, 'iron', 0, side*(d/2-.29), -.26, .136, w+.15, axis, 12)
+    else:
+        for i,side in enumerate((-1,1)):
+            y = side*.274 if role == 'lock' else side*.206
+            roll(k, 'copper' if not i else 'steel', 0, y, -.219, .115, w+.18, axis, 12)
+            for x in (-w*.38, w*.34):
+                roll(k, 'brass' if not i else 'jade', x, y, -.219, .159, .224, axis, 10)
+        if role == 'lock':
+            roll(k, 'jade', -.33, 0, -.21, .177, 2.71, axis, 20)
+            for x in (-1.68, -.94, .39, .972):
+                roll(k, 'brass', x, 0, -.21, .194, .113, axis, 14)
+            roll(k, 'steel', 2, 0, -.21, .095, 2.76, axis, 12)
+    # A close cross-web carries heels between the main bearers. Over the
+    # wheel a removable grille lets the red rim show through; the other
+    # crossings have full, load-spreading tread plates in the traffic line.
+    rungs = round(d/.146)
+    for i in range(rungs):
+        y = d*((i+.5)/rungs-.5)
+        block(k, 'slate', 0, y, w+.035, .044 if drain else .06, -.06, -.011, 0)
+    count = round(w/.338)
+    for i in range(count):
+        u = (i+.5)/count-.5
+        if drain and abs(u*w-wheel_x) < radius+.085:
+            continue
+        if not drain and abs(u) < .16:
+            continue
+        block(k, 'slate' if i%4 else 'iron', u*w, 0, .135, d-.065, -.109, .006, 0)
+    if not drain:
+        for sign in (-1,1):
+            block(k, 'slate', sign*w*.144, 0, .166, d+.059, -.063, .019, .025)
+        block(k, 'slate', 0, 0, w*.296, d-.136, -.125, .001, .064, wear=.81)
+        for side in (-1,1):
+            block(k, 'dark', side*w*.098, 0, .109, .49, -.059, .012, .045)
+            block(k, 'steel', side*w*.098, 0, .056, .276, -.026, .021, .02)
+    for s in (-1,1):
+        for t in (-1,1):
+            roll(k, 'dark', s*(w/2-.108), t*(d/2+.033), -.026, .067, .093, n=6)
 
 
 def deck(k):
-    # Continuous backing even under the hinges and the spaces between slats.
-    k.plate([(x/32, -y/32) for x,y in RIM], .37, at=(0,0,-.405), finish='dark', r=0, edge=.01)
-    for color, outline in PANELS:
-        face = k.plate([(x/32, -y/32) for x,y in outline], .15, at=(0,0,-.15),
-                       finish='deck', r=0, edge=.024, wear=.28)
-        surface.subdivide(face, .54, above=-.001)
-        surface.tint(face, color, lambda v: np.ones(len(v)), .94)
-        surface.tint(face, 0x38383B, lambda v: surface.noise(v, .97, 13), .21)
-        surface.tint(face, 0xCDB795, wear, .34)
-        surface.tint(face, 0x141521, contacts, .85)
+    k.plate([(x/32, -y/32) for x,y in RIM], .37, at=(0,0,-.768), finish='dark', r=0, edge=.01)
+    for index,(color, outline) in enumerate(PANELS):
+        wells = [well[1:] for well in WELLS if well[0] == index]
+        cuts = [rect(w/32,d/32,.118,x/32,-y/32) for x,y,w,d,_ in wells]
+        face = k.plate([(x/32, -y/32) for x,y in outline], .435, at=(0,0,-.435),
+                       holes=cuts, finish='deck', r=0, edge=.026, wear=.66, group='archive-deck')
+        surface.subdivide(face, .433, above=-.001)
+        surface.tint(face, color, lambda v: np.ones(len(v)), .97)
+        surface.tint(face, 0x29272C, lambda v: surface.noise(v, .94, 13), .165)
+        inside = index in (9,10)
+        surface.tint(face, 0xAC9D78 if inside else 0xC5AC8B, wear, .4 if inside else .317)
+        surface.tint(face, 0xDAC593, standing, .44)
+        surface.tint(face, 0x10151C, contacts, .91)
         surface.tint(face, 0x262428, lambda v: -v[:, 2]/.022, .77)
+        for x,y,w,d,role in wells:
+            with k.placed(at=(x/32,-y/32,0)):
+                well(k,w,d,role)
 
     # Recessed guide shoes carry the load over the pale gallery threshold.
     for sign in (-1, 1):
         block(k, 'iron', (654+sign*64)/32, -914/32, .21, 1.53, -.06, .016, .025, wear=.95)
         block(k, 'enamel', (654+sign*71)/32, -916/32, .12, 1.42, -.055, .019, .025)
-        block(k, 'iron', 1.61, -(410+sign*58)/32, 1.77, .135, -.07, .018)
 
         # Scars from the magazine carriage stop just short of the west door jamb.
-        block(k, 'tread', (734+sign*53)/32, -118/32, .14, 5.86, -.07, .016, .018)
+        x = (734+sign*53)/32
+        block(k, 'tread', x, -118/32, .14, 5.86, -.07, .016, .018)
+        block(k, 'iron', x, -212/32, .49, .59, -.09, .009, .064)
+        block(k, 'brass', x, -217/32, .36, .116, -.06, .021, .02)
         block(k, 'iron', (734+sign*58)/32, -66/32, .075, 2.43, -.064, .018, .014)
+
+    # The outer accumulator's two rigid drops are carried through the
+    # wall below the deck, then turn up into the two valve seats.
+    for y in (307,527):
+        k.pipe([(1257/32,-y/32,-.22),(1243/32,-y/32,-.22),
+                (1236/32,-(y+6.6)/32,-.219)], .094, bend=.12,
+               ends=(None,None), n=10, finish='copper')
+        k.pipe([(985/32,-(y+6.6)/32,-.219),(978/32,-y/32,-.22),
+                (959/32,-y/32,-.22),(959/32,-y/32,.47 if y == 307 else 1.21)],
+               .09, bend=.12, ends=(None,None), n=10, finish='copper')
 
     for x,y,yaw in [(232,100,0),(734,52,0),(1228,400,-90),(326,1000,180)]:
         with k.placed(at=(x/32,-y/32,0), turn=yaw):
@@ -218,10 +310,7 @@ def build(kit):
                 if i == 4:
                     with kit.placed(at=(9.21, 0, 0)):
                         magazine(kit)
-                elif i == 8:
-                    with kit.placed(at=(length/2, 0, 0)):
-                        clutch(kit)
-                elif length > 4:
+                elif i != 8 and length > 4:
                     block(kit, 'hull', length*.49, .72, length-.95, .78, h-.09, h+.13, .13)
                     block(kit, 'jade', length*.49, .72, length-1.21, .59, h+.08, h+.19, .11)
             else:

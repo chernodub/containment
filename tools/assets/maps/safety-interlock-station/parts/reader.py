@@ -26,7 +26,7 @@ def chassis(k):
     # Slope the rear apron down into the low cut with no pocket to catch a body.
     box(k, 'rubber', 1.5625, .78125, 6.625, 3.6875, -.11, .26, .135)
     box(k, 'slate', 1.5625, .78125, 6.59, 3.65, .21, .38, .11, wear=.72)
-    k.add(_extrude_x([(-.98, .33), (2.59, .33), (.99, 1.12), (-.98, 1.12)], 4.24),
+    k.add(_extrude_x([(-.708, .33), (2.59, .33), (.99, 1.12), (-.708, 1.12)], 4.24),
           finish='jade', at=(.49, 0, 0))
     box(k, 'dark', .49, -.02, 4.29, 1.98, 1.05, 1.185, .083, wear=.78)
     box(k, 'enamel', .47, -.02, 4.18, 1.90, 1.14, 1.247, .08, wear=.9)
@@ -35,20 +35,67 @@ def chassis(k):
     k.add(_extrude_x([(.935, .326), (2.582, .326), (1.504, 1.593), (.935, 1.593)], 3.998),
           finish='jade', at=(.484, 0, 0))
     box(k, 'iron', .484, 1.236, 3.921, .455, 1.512, 1.632, .044, wear=.81)
-    # Worn inspection rim and drawer sunk into the front face.
-    with k.placed(at=(0, -.945, .77), turn=(90, 0, 0)):
-        box(k, 'rubber', -.01, 0, 2.67, .53, 0, .068)
-        box(k, 'enamel', -.01, 0, 2.55, .42, .04, .084)
-        box(k, 'dark', -.10, 0, .68, .14, .061, .115)
-        box(k, 'brass', -.10, .032, .56, .059, .095, .164, wear=.88)
-        for x in (-1.145, 1.12):
-            k.drum(.065, .07, n=6, at=(x, 0, .092), finish='steel')
-        box(k, 'iron', 1.943, 0, .86, .51, .01, .071)
-        for i in range(5):
-            box(k, 'pad', 1.66+.14*i, 0, .071, .33, .054, .09)
     box(k, 'iron', -.02, -.026, 2.13, 1.256, 1.2, 1.36, .061)
     box(k, 'rubber', -.04, 0, 2.05, 1.162, 1.32, 1.524)
     box(k, 'dark', -.04, 0, 2.012, 1.096, 1.496, BED+.01)
+
+
+def winder(k):
+    # The casting is set back at knee height. The web feed and the ink
+    # cassette share a ratchet; the bronze wheels mesh behind the ribbon.
+    with k.placed(at=(0, -.686, .746), turn=(90, 0, 0)):
+        box(k, 'rubber', .456, 0, 4.029, .704, -.075, .085, .092)
+        box(k, 'night', .435, 0, 3.891, .623, .054, .112, .076)
+        for x in (-1.502, 2.45):
+            box(k, 'enamel', x, .026, .18, .77, -.103, .328)
+            for y in (-.22,.241):
+                k.drum(.055, .077, n=6, finish='brass', at=(x, y, .328))
+        for x in (-.993,.223):
+            k.drum(.249, .18, at=(x,0,.171), finish='ink', n=18)
+            k.plate(circle(.226,n=16), .093, holes=[circle(.144,n=16)],
+                    at=(x,0,.218), finish='copper')
+            k.drum(.107, .185, at=(x,0,.273), finish='steel', n=8)
+        # One continuous dark carmine ribbon; the lower return is in shade.
+        for y in (-.231,.231):
+            box(k, 'ribbon' if y > 0 else 'ink', -.39, y, 1.275, .052, .114, .271, .009)
+        for i in range(5):
+            box(k, 'brass', -.69+.154*i, -.05, .061, .191, .061, .236, .008)
+        for x, y, r, count in ((.762, -.034, .238, 14), (1.216,.066,.181,11), (1.688,0,.253,15)):
+            teeth = []
+            for j in range(count*4):
+                a = tau*j/(count*4)
+                radius = r+(.038 if j%4 in (1,2) else 0)
+                teeth.append((x+radius*cos(a), y+radius*sin(a)))
+            k.plate(teeth, .119, at=(0,0,.097), r=0, edge=.007, finish='brass')
+            k.drum(r*.695, .074, n=14, at=(x,y,.231), finish='dark')
+            k.drum(.081, .148, n=6, at=(x,y,.253), finish='steel')
+        box(k, 'jade', 2.156, .006, .311, .586, -.052, .238)
+        box(k, 'brass', 2.158, .07, .164, .401, .211, .294)
+        k.drum(.122, .138, n=10, at=(2.169,-.104,.294), finish='oxblood')
+        # Braced lip and lock wire from the inspection seal.
+        box(k, 'iron', .446, -.335, 3.945, .094, -.052, .345)
+        k.pipe([(2.17,-.116,.342),(2.018,-.22,.33),(1.975,-.322,.29)],
+               .019, bend=.065, ends=(None,None), n=6, finish='brass')
+    # The upper run reaches the striking shoe behind the two impressions.
+    shaft(k, 'copper', 1.788, -.811, 1.986, .103, .332, 10)
+    box(k, 'dark', 1.785, -.917, .258, .169, 1.213, 2.057)
+    shaft(k, 'brass', 1.788, -.992, 1.986, .165, .132, 10)
+    shaft(k, 'iron', 1.788, -1.051, 1.986, .086, .11, 6)
+    box(k, 'ribbon', .755, .273, .158, 1.139, 1.655, 1.717)
+    shaft(k, 'iron', .765, -.302, 1.696, .08, .206, 12)
+    box(k, 'copper', .759, -.582, .091, .518, 1.65, 1.727, .012)
+    shaft(k, 'brass', .766, -.827, 1.68, .122, .18, 12)
+    box(k, 'oxblood', .769, -.842, .177, .133, 1.169, 1.681)
+    # Interleaved edges of paper stock between the dark cheeks.
+    for y in (-.466, .46):
+        shaft(k, 'paper', 1.79, y, 1.99, .649, .076, 36)
+    for r in (.473, .532):
+        k.plate(circle(r, n=32), .037, holes=[circle(r-.019,n=32)],
+                at=(1.79,-.726,1.99), turn=(90,0,0), edge=.004, finish='brass')
+    with k.placed(at=(1.79,-.716,1.99), turn=(90,0,0)):
+        for i in range(10):
+            with k.placed(turn=i*36+8):
+                box(k, 'brass', .566, 0, .068, .034, -.042, .056, .005)
 
 
 def spindle(k):
@@ -176,6 +223,7 @@ def build(kit):
     with kit.placed(at=(812/32, -654/32, 0)):
         chassis(kit)
         spindle(kit)
+        winder(kit)
         record(kit)
         tabs(kit)
         die_and_lamp(kit)
