@@ -346,14 +346,21 @@ const paintVertex = /* glsl */ `
 `;
 const directCall = 'if ( directLight.visible ) { RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }';
 // Only point shadow samplers require constant indexing. The first four
-// slots are fixtures. Only the pool after them can use diffuse-only lighting.
+// slots are fixtures. Combat sources use a smooth, cheaper response.
 const pointLoop = /#pragma unroll_loop_start\s*for \( int i = 0; i < NUM_POINT_LIGHTS; i \+\+ \) \{[\s\S]*?#pragma unroll_loop_end/;
 const minorPointResponse = (index: string) => /* glsl */ `
  if ( directLight.visible ) {
   if (${index} >= 4 && graphicEnabled > .5) {
    float graphicMinorDot = saturate(dot(geometryNormal, directLight.direction));
-   float graphicMinorDiffuse = mix(graphicMinorDot, graphicDiffuseRamp(graphicMinorDot), graphicResponse.x);
-   reflectedLight.directDiffuse += DIRECT_DIFFUSE(graphicMinorDiffuse * directLight.color * graphicDiffuseTint(graphicMinorDot));
+   // Moving sources need continuous falloff. The key-light ramp cuts
+   // hard concentric rings into a flash as it crosses the deck.
+   vec3 incident = graphicMinorDot * directLight.color;
+   reflectedLight.directDiffuse += DIRECT_DIFFUSE(incident);
+   if (graphicSurfaceKind.y > .5) {
+     vec3 halfway = normalize(directLight.direction + geometryViewDir);
+     float lobe = pow4(saturate(dot(geometryNormal, halfway)));
+     reflectedLight.directSpecular += incident * material.specularColor * (.68 * pow4(lobe));
+   }
   } else {
    RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   }

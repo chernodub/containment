@@ -87,6 +87,7 @@ class Burst {
   rank = 0;
   linked = false;
   impact = false;
+  lit = false;
   protocol?: GameEffect['protocol'];
   primary = ice;
   secondary = ice;
@@ -103,6 +104,7 @@ export class BoonVisuals {
   readonly evolution:EvolutionArt;
   private readonly sparks = Array.from({ length: 6 }, () => ({ a: new T.Vector3(), b: new T.Vector3(), age: 1, seed: 0 }));
   private nextSpark = 0;
+  private arcFlashes = 0;
   private readonly slots = Array.from({ length: 48 }, () => new Burst());
   private count = 0;
   private time = 0;
@@ -111,7 +113,7 @@ export class BoonVisuals {
   private calm = false;
   private frustum?: T.Frustum;
   private readonly bounds = new T.Sphere();
-  constructor(scene: T.Scene, empty: T.Texture) {
+  constructor(scene: T.Scene, empty: T.Texture, private readonly arcFlash: (x: number, z: number) => void) {
     this.batch = new BoonBatch(scene, empty);
     this.evolution=new EvolutionArt(this.batch);
   }
@@ -167,6 +169,7 @@ export class BoonVisuals {
     for (let i = 0; i < hits.length; i++) {
       const b = this.reserve(Priority.Link);
       if (!b) break;
+      b.lit = false;
       b.impact = b.linked = true;
       b.rank = Priority.Link;
       b.kind = kind;
@@ -250,6 +253,7 @@ export class BoonVisuals {
     b.z = z;
     b.age = 0;
     b.impact = false;
+    b.lit = false;
     b.linked = linked;
     b.radius = (e.radius ?? 0) / UNIT;
     b.u = (e.targetX ?? e.x) / UNIT;
@@ -295,6 +299,7 @@ export class BoonVisuals {
     this.time += dt * (calm ? 0.22 : 1);
     this.batch.begin(low, flash * (calm ? 0.55 : 1));
     let links = 0;
+    this.arcFlashes = 0;
     for (let i = this.count - 1; i >= 0; i--) {
       const b = this.slots[i];
       b.age += dt;
@@ -309,7 +314,8 @@ export class BoonVisuals {
       const b = this.slots[i];
       if (!b.linked) continue;
       links--;
-      if (b.age >= 0) this.link(b, this.batch.remaining - links);
+      if (b.age < 0) continue;
+      this.link(b, this.batch.remaining - links);
     }
     game?.forEachElementalFlight(this.flight);
     for (let rank = Priority.Protocol; rank >= Priority.Utility && !this.batch.full; rank--) {
@@ -456,15 +462,22 @@ export class BoonVisuals {
       fade = 1 - t * t,
       q = this.batch;
     // At saturation leave at least one unbroken segment per remaining link.
-    // A fully branched bolt uses up to 13 segments, 12 joints, 8 forks and a tip.
-    const needed = kind === 'arc' ? (this.low ? 8 : 34) + (b.impact ? 2 : 0)
+    // A fully branched bolt uses up to 13 segments, 12 joints, 8 fork segments and a tip.
+    // Low keeps a single fork and a soft glow at its junction.
+    const needed = kind === 'arc' ? (this.low ? 11 : 34) + (b.impact ? 2 : 0)
       : b.impact ? (this.low ? 7 : kind === 'burn' ? 21 : 16)
       : kind === 'frost' ? (this.low ? 7 : 15) : 3;
     if (budget < needed) {
-      q.line(x, 0.82, z, u, 0.82, v, 0.09, b.primary, fade);
+      if (kind === 'arc') q.line(x, .82, z, u, .82, v, .16, arc, fade, .44 * Math.sin(seed), Cut.Discharge);
+      else q.line(x, 0.82, z, u, 0.82, v, 0.09, b.primary, fade);
       return;
     }
     if (kind === 'arc') {
+      // Each visible hop owns its ignition, including delayed chains.
+      if (!b.lit) {
+        b.lit = true;
+        if (!this.low && this.arcFlashes++ < 2) this.arcFlash((x + u) * .5, (z + v) * .5);
+      }
       this.lightning(x, z, u, v, seed, t, fade, false, .86, .86, false, b.impact);
       if (b.impact) {
         q.card(Cut.Glow, u, 1, v, 1.34, 1.34, arc, fade);
@@ -574,7 +587,8 @@ export class BoonVisuals {
       if (!small && !this.low && i < n && i % 2 === 1) {
         q.card(Cut.Glow, b, y, d, radius * 2.2, radius * 2.2, arc, brightness * (.52 + leader * .32));
       }
-      if (!small && !this.low && !radial && i % 3 === 2 && i < n) {
+      if (!small && !radial && i < n && (this.low ? i === Math.floor(n * .5) : i % 3 === 2)) {
+        if (this.low) q.card(Cut.Glow, b, y, d, 1.15, 1.15, arc, brightness * .7);
         const f = (jitter > 0 ? 1 : -1) * (.66 + .52 * Math.abs(jitter)) * amp / len;
         const ex = b - dz * f + dx * .047, ez = d + dx * f + dz * .047;
         q.line(b, y, d, ex, y + .12, ez, .079, arc, brightness * .72, jitter * .58, Cut.Discharge);

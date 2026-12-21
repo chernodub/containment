@@ -310,7 +310,9 @@ export class AttackEffects {
   scene.remove(this.fireMesh);scene.add(this.fireMesh);
   this.ichor=new Ichor(scene,this.emptyPriorityTexture);
   this.maskedGround.push(this.ichor.batch.mesh.material);
-  this.boons=new BoonVisuals(scene,this.emptyPriorityTexture);
+  this.boons=new BoonVisuals(scene,this.emptyPriorityTexture,(x,z)=>{
+   this.flash(this.boonOrigin.set(x,.9,z),0x6543ff,12,3.8,.29,2);
+  });
   this.maskedGround.push(this.boons.batch.material);
   this.hostileMesh=pool(scene,new T.PlaneGeometry(2,2),320,7);this.hostileMesh.name='hostile-projectiles';this.hostileMesh.renderOrder=40;(this.hostileMesh.material as T.Material).depthTest=false;
   this.hostileWarningMesh=pool(scene,new T.PlaneGeometry(2,2),2+64,6);this.hostileWarningMesh.name='hostile-warning-union';this.hostileWarningMesh.renderOrder=30;(this.hostileWarningMesh.material as T.Material).depthTest=true;(this.hostileWarningMesh.material as T.Material).forceSinglePass=true;
@@ -641,7 +643,7 @@ export class AttackEffects {
   const look=!plate&&this.lookPalette();
   if(look)this.lookImpact(p,angle,!!big,e.form);
   if(e.exposedHit)this.pulse(p,0xffd28a,.29,1);
-  this.flash(p,tint,big?2.15:1.15,big?2.35:1.65,.095,1);
+  this.flash(p,tint,big?7:4,big?3:2.4,.14,1);
   this.particle(this.glow,EFFECT_LIMITS.glow,p,tint,.64*size,e.plateBroken?.16:.105);
   const contact=this.particle(this.glow,EFFECT_LIMITS.glow,p,tint,(plate?.97:.66)*size,e.plateBroken?.16:.092);
   contact.variant=Cut.Glint;contact.direction=angle+(plate?.67:.19);contact.spin=0;
@@ -847,7 +849,7 @@ export class AttackEffects {
    this.blast(p,r,color,ordnance,fiery,icy,warningOverlap);
   }else{
    if(!acid){
-    this.flash(p,impactColor,.7,1.8,.08,1);
+    this.flash(p,impactColor,3,2.2,.12,1);
     if(e.targetId===undefined){
      const rotation=Math.random()*6.28,impact=p.clone(),outward=forward.clone().negate();
      this.wallQueue.push(()=>{
@@ -1045,12 +1047,16 @@ export class AttackEffects {
   const free=this.particleFree.get(list)!;
   let index=0,write=0;
   for(const s of list){
+   // Jets start at the socket resolved for this draw. Use their age
+   // before advancing so even a long frame presents the ignition.
    const before=s.age;
    s.age+=dt;
-   if(s.age>=s.life){free.push(s);continue;}
+   const jet=s.variant===Cut.Jet||s.variant===Cut.Coil;
+   const age=jet?before:s.age;
+   if(age>=s.life){free.push(s);continue;}
    list[write++]=s;
-   if(s.age<0)continue;
-   const t=s.age/s.life;
+   if(age<0)continue;
+   const t=age/s.life;
    const delta=before<0?s.age:dt;
    if(!s.ground){
     const drag=mode==='smoke'&&!s.liquid?1.65:mode==='glow'?2.15:0;
@@ -1089,6 +1095,12 @@ export class AttackEffects {
     this.dummy.quaternion.copy(camera.quaternion);this.dummy.rotateZ(Math.atan2(this.forward.y,this.forward.x));
    }else this.dummy.rotateZ(s.rotation);
    const size=s.size*(mode==='smoke'?1+t*(s.growth??2.5):mode==='glow'?1-t*(s.variant===Cut.Catch?.82:.4):mode==='fire'?.76+.49*(1-(1-t)**3):1);
+   // Retract the tip toward the socket as the plume cools.
+   if(jet&&s.direction!==undefined){
+    const retract=(s.size-size)*.44;
+    this.dummy.position.x-=Math.cos(s.direction)*retract;
+    this.dummy.position.z-=Math.sin(s.direction)*retract;
+   }
    frame.setX(index,s.variant??(mode==='fire'?t*24:Math.floor(t*64)));
    this.dummy.scale.set(size,mode==='debris'?size*.5:size*(s.aspect??1),size*s.stretch);this.dummy.updateMatrix();mesh.setMatrixAt(index,this.dummy.matrix);mesh.setColorAt(index,s.color);alpha.setX(index,priority*(mode==='decal'?.75*(1-t*t):mode==='debris'?Math.min(1,(1-t)*4):mode==='fire'?Math.min(1,(1-t)*4):(1-t)*(mode==='smoke'?Math.min(1,t*10):1)));index++;
   }
@@ -1150,13 +1162,14 @@ export class AttackEffects {
   mesh.geometry.getAttribute('effectAlpha').setX(index,opacity);
   return index+1;
  }
- update(dt:number,camera:T.Camera,bullets:readonly Bullet[],marineX=Infinity,marineZ=Infinity,marineRadius=0,targets?:readonly EnemySnapshot[],actorPosition?:(id:number)=>T.Vector3|undefined,strikePosition?:(id:number)=>T.Vector3|undefined,viewport:CombatViewport=FULL_COMBAT_VIEWPORT,game?:DepthGame,motion?:CombatMotion){
+ update(dt:number,camera:T.Camera,bullets:readonly Bullet[],marineX=Infinity,marineZ=Infinity,marineRadius=0,targets?:readonly EnemySnapshot[],actorPosition?:(id:number)=>T.Vector3|undefined,strikePosition?:(id:number)=>T.Vector3|undefined,viewport:CombatViewport=FULL_COMBAT_VIEWPORT,game?:DepthGame,motion?:CombatMotion,overclockMs=0){
   if(dt<=0||this.disposed)return;
   const allowProbe=this.wallQueue.length<2;
   for(let i=0;i<2&&this.wallQueue.length;i++)this.wallQueue.shift()!();
   this.ichor.update(dt,camera,this.wallProbe,this.world,allowProbe);
   this.boonBursts=0;this.lookBursts=this.lookTrail=0;const lookPal=this.lookPalette();this.trailClock+=dt;const trail=this.trailClock>.04;if(trail)this.trailClock%=.04;
   let beam=0,hostile=0;const beamLimit=this.options.tier==='low'?120:EFFECT_LIMITS.beams;
+  const overclock=Math.min(1,overclockMs/450)*(this.options.flashIntensity??1);
   this.facing.setFromMatrixColumn(camera.matrixWorld,2);
   for(const b of bullets){
    if(b.kind==='player'&&(2-b.life)*b.request.speed<(b.visualMuzzle?.distance??0))continue;
@@ -1175,12 +1188,24 @@ export class AttackEffects {
     const profile=DISCHARGE[id],own=b.kind==='player'?lookPal:null;
     const velocity=b.request.speed/32;
     const exposure=hazard?.046:grenade?.042:own?Math.max(profile.exposure,own.tail/60):profile.exposure;
-    const reach=velocity*exposure*(this.options.reducedMotion?.6:1);
+    // A second, simulation-tick ribbon used to lead the interpolated
+    // projectile and extend behind the shooter on its first frame.
+    const boost=b.kind==='player'?overclock:0;
+    const base=velocity*exposure;
+    const reach=(base+boost*Math.max(0,(this.options.tier==='low'?2.6:3.4)-base))*(this.options.reducedMotion?.6:1);
     // Keep the tail forward of the muzzle even on the first interpolated tick.
     const axis=this.forward.set(Math.cos(b.request.angle),0,Math.sin(b.request.angle));
     const muzzle=b.visualMuzzle;
     const travel=muzzle?(p.x-muzzle.x)*axis.x+(p.z-muzzle.z)*axis.z:Infinity;
     let length=Math.min(reach,travel);
+    if(muzzle&&travel>0&&travel<2*reach){
+     // The bore sits to one side of the simulation ray. Start the tail
+     // at the actual socket and ease onto the ray as it clears the gun.
+     const blend=1-T.MathUtils.smoothstep(travel,reach,2*reach);
+     const lateral=((p.z-muzzle.z)*axis.x-(p.x-muzzle.x)*axis.z)*blend;
+     axis.set(axis.x*length-axis.z*lateral,0,axis.z*length+axis.x*lateral);
+     length=axis.length();
+    }
     if(grenade){
      const dtTrail=Math.min(exposure*(this.options.reducedMotion?.6:1),Math.max(0,1.1-b.life));
      axis.multiplyScalar(velocity*dtTrail);
@@ -1191,8 +1216,10 @@ export class AttackEffects {
      const width=hazard?.045:grenade?.05:Math.max(profile.width,own?.beam??0);
      const hue=hazard?0x8ab83e:grenade?0xffbe64:own?.tracer??WEAPON_APPEARANCE[id].color;
      const opacity=hazard?.56:grenade?.68:id==='shotgun'?.72:.94;
-     beam=this.streak(beam,p,axis.normalize(),length,width,this.beamColor.setHex(hue),
-       opacity*(.46+.54*(this.options.flashIntensity??1)),id==='plasma'&&!hazard?2:1);
+     this.beamColor.setHex(hue);
+     if(boost)this.beamColor.lerp(WHITE,boost*.55);
+     beam=this.streak(beam,p,axis.normalize(),length,width,this.beamColor,
+       opacity*(.46+.54*(this.options.flashIntensity??1)),hazard||grenade?3:id==='plasma'?2:1);
     }
    }
    // Only the rifle's deck skip needs history. All trails use exposure distance.

@@ -89,7 +89,7 @@ import {AttackEffects} from './AttackEffects';
 import {AbilityVisuals} from './abilities/AbilityVisuals';
 import {acidPoolGeometry, AcidPoolMaterial} from './acidPool';
 import {AfflictionBatches} from './afflictions';
-import {WEAPON_APPEARANCE,createProjectileGeometry} from './weapons';
+import {createProjectileGeometry} from './weapons';
 import {BuildLooks,LOOK_PALETTES} from './abilities/BuildLook';
 import {BuildSignature} from './vfx/BuildSignature';
 import {BodyImpacts} from './vfx/BodyImpacts';
@@ -223,7 +223,8 @@ export class DepthRenderer {
  private readonly unitSphere=new T.Sphere(new T.Vector3(),1);
  get pointerBounds(){return this.canvasRect??this.canvas.getBoundingClientRect();}
  private canvasRect?:DOMRect;private projectedPlayer?:{left:number;top:number;right:number;bottom:number};
- private visiblePoint=new T.Vector3();private activePoolIds=new Set<number>();private activeActorIds=new Set<number>();private activeNestIds=new Set<number>();private healthEntries:HealthBarEntry[]=Array.from({length:128},()=>({x:0,z:0,height:0,health:0,maxHealth:1,elite:false,armor:0,maxArmor:0}));private projectileLightIds=new WeakMap<object,number>();private nextProjectileLight=-1000;
+ private visiblePoint=new T.Vector3();private activePoolIds=new Set<number>();private activeActorIds=new Set<number>();private activeNestIds=new Set<number>();private healthEntries:HealthBarEntry[]=Array.from({length:128},()=>({x:0,z:0,height:0,health:0,maxHealth:1,elite:false,armor:0,maxArmor:0}));
+ private readonly roundLight={x:0,y:1,z:0,color:0xffffff,intensity:0,distance:3,duration:.075,priority:2};
  private motionChanged=()=>this.applyQuality();
  private motionQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
  private crowdRim=0;
@@ -255,7 +256,7 @@ export class DepthRenderer {
   for(const material of Object.values(MAT))optimizeLocalLights(material);
   this.surfaces=new EnvironmentMaterials(this.renderer.capabilities.getMaxAnisotropy());this.floorMaterial=this.surfaces.floor;this.materialWarmup=new MaterialWarmup(this.surfaces);this.scene.add(this.materialWarmup.root);this.materialWarmup.register(this.title.root);this.materialWarmup.register(this.conditionVisuals.root);this.pincerPresentation.registerWarmup(root=>this.materialWarmup.register(root));this.conditionVisuals.update(null,false,false);
   this.scene.add(this.world,this.player.root,this.pickupInstances.root);this.materialWarmup.register(this.pickupInstances.root);
-  this.muzzle=new T.PointLight(0xffc679,0,3,2);this.scene.add(this.muzzle);
+  this.muzzle=new T.PointLight(0xffc679,0,4.2,2);this.scene.add(this.muzzle);
   this.effects=new AttackEffects(this.scene,new T.TextureLoader(this.effectManager),this.world);this.effects.setPriorityScene(this.hudScene);
   this.effects.ichor.bindBoots(this.player.root);
   this.bodyImpacts=new BodyImpacts(this.effects,this.cameraRig,(id,out)=>{
@@ -270,7 +271,11 @@ export class DepthRenderer {
   this.effects.setFeedback({flash:event=>this.lighting.pool.flash({x:event.position.x,y:event.position.y,z:event.position.z,color:event.color,intensity:event.intensity,distance:event.radius,duration:event.duration,priority:event.priority},true),shockwave:event=>this.post.distortion.shockwave(event.position.x,event.position.z,event.radius,event.strength*.012,event.duration)});
 
 
-  this.bulletMesh=new T.InstancedMesh(createProjectileGeometry(),new T.MeshBasicMaterial({color:0xffffff,vertexColors:true}),320);this.bulletMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);this.bulletMesh.setColorAt(0,this.bulletColor);this.bulletMesh.frustumCulled=false;this.scene.add(this.bulletMesh);this.buildSignature=new BuildSignature(this.scene);
+  this.bulletMesh=new T.InstancedMesh(createProjectileGeometry(),new T.MeshBasicMaterial({color:0xffffff,vertexColors:true}),320);
+  // Opaque rounds write depth. Exclude their pixels from the deck ink
+  // pass so the depth step doesn't draw black rims around every pellet.
+  this.bulletMesh.userData.containmentInkBlock=true;
+  this.bulletMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);this.bulletMesh.setColorAt(0,this.bulletColor);this.bulletMesh.frustumCulled=false;this.scene.add(this.bulletMesh);this.buildSignature=new BuildSignature(this.scene);
   this.post=new PostPipeline(this.renderer,this.scene,this.camera);this.post.setOptions(this.options,this.tier);
   // V2: public pooled feedback services, constructed before shader preparation.
   this.interimAbilities.setHostilePrioritySource(this.effects);
@@ -715,7 +720,7 @@ export class DepthRenderer {
   this.effects.setWorld(this.world,this.room.walls);
   this.bodyImpacts.clear();this.ragdolls.onContact=this.bodyImpacts.contact;
   for(const m of this.actors.values()){this.pincerPresentation.releaseActor(m);this.actorPool.release(m);}this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;
-  this.nextImpactKick=0;this.tumbles.clear();this.clearChargeTracks();this.marineDeathStarted=false;this.presentationHold?.reset();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.pickupInstances?.clear();this.effects.clear();this.supportSetup.clearReturns();this.interimAbilities.clear();this.afflictions.clear();this.pendingShots=[];this.projectileLightIds=new WeakMap();this.nextProjectileLight=-1000;this.muzzleLife=0;this.recoil=0;this.buildSignature?.reset();this.buildLooks.reset();
+  this.nextImpactKick=0;this.tumbles.clear();this.clearChargeTracks();this.marineDeathStarted=false;this.presentationHold?.reset();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.pickupInstances?.clear();this.effects.clear();this.supportSetup.clearReturns();this.interimAbilities.clear();this.afflictions.clear();this.pendingShots=[];this.muzzleLife=0;this.recoil=0;this.buildSignature?.reset();this.buildLooks.reset();
   // The marine survives room changes, but pending casts and death poses do not.
   this.player.resetMotion();
   const t=expeditionTemplate(node),w=t.width/UNIT,h=t.height/UNIT;this.roomWidth=w;this.roomHeight=h;
@@ -1629,14 +1634,15 @@ export class DepthRenderer {
   for(const shot of this.pendingShots){
    const id=shot.weapon??'pistol',profile=DISCHARGE[id];
    this.effects.shot(socket,shot.angle??p.angle,id,shot.form);
-   this.muzzleDuration=this.muzzleLife=profile.life*1.24;
+   this.muzzleDuration=this.muzzleLife=profile.life*1.55;
    this.muzzlePeak=profile.light;
-   this.muzzle.color.setHex(weaponLook?.tracer??WEAPON_APPEARANCE[id].color);
-   this.muzzle.position.copy(socket);
+   this.muzzle.color.setHex(weaponLook?.tracer??profile.tint);
+   const angle=shot.angle??p.angle;
+   this.muzzle.position.set(socket.x+.22*Math.cos(angle),socket.y,socket.z+.22*Math.sin(angle));
   }
   this.pendingShots.length=0;
   for(const b of game.bullets)if(b.kind==='player'&&!b.visualMuzzle){const distance=Math.max(0,(socket.x-p.x/UNIT)*Math.cos(b.request.angle)+(socket.z-p.y/UNIT)*Math.sin(b.request.angle))*UNIT;b.visualMuzzle={x:socket.x,y:socket.y,z:socket.z,distance};}
-  this.muzzle.intensity=this.muzzleLife>0?this.muzzlePeak*(this.muzzleLife/this.muzzleDuration)**2*this.options.flashIntensity*(this.motionQuery?.matches?.5:1):0;
+  this.muzzle.intensity=this.muzzleLife>0?this.muzzlePeak*T.MathUtils.smoothstep(this.muzzleLife,0,this.muzzleDuration)*this.options.flashIntensity*(this.motionQuery?.matches?.5:1):0;
   this.interimAbilities.kit?.ribbons.hudViewport.set(hud.viewport.left,hud.viewport.bottom,hud.viewport.right,hud.viewport.top);
   this.interimAbilities.updatePriority(this.camera);
   if(this.graphicsAblation==='prioritySampling')this.interimAbilities.root.traverse(object=>{
@@ -1645,7 +1651,9 @@ export class DepthRenderer {
    if(sampling)sampling.value=false;
   });
   this.effects.setGroundPriorityTexture(this.interimAbilities.priorityMask?.texture,this.graphicsAblation!=='prioritySampling');
-  this.effects.update(deathDt,this.camera,game.bullets,p.x/UNIT,p.y/UNIT,p.radius/UNIT,enemies,this.actorPosition,this.strikePosition,hud.viewport,menu?undefined:game,this.motion);
+  const overclockMs=!menu&&abilities?.slots?.overdrive?.id==='overclock'&&abilities.hostileTimeScale<1
+   ? abilities.overdrive.activeRemainingMs : 0;
+  this.effects.update(deathDt,this.camera,game.bullets,p.x/UNIT,p.y/UNIT,p.radius/UNIT,enemies,this.actorPosition,this.strikePosition,hud.viewport,menu?undefined:game,this.motion,overclockMs);
   // The previous owner keeps tracking its own socket while its claw glow fades out.
   const strikeOwner=this.effects.strikeOwner,fadingStrike=this.fadingStrikeOwner;
   this.actors.forEach((actor,id)=>{
@@ -1657,7 +1665,35 @@ export class DepthRenderer {
    this.effects.showFloorDecals(false);
    this.interimAbilities.kit?.hideFloorResidues();
   }
-  let index=0;for(const b of game.bullets){if(b.kind==='hazard')continue;if(index>=320)break;if(b.kind==='player'&&(2-b.life)*b.request.speed<(b.visualMuzzle?.distance??0))continue;const id=b.request.weaponId,grenade=b.kind==='grenade',own=b.kind==='player'&&!grenade?weaponLook:null;const position=this.motion.projectile(b);this.dummy.position.set(position.x/UNIT,grenade?grenadeHeight(b.life):b.visualMuzzle?.y??.95,position.y/UNIT);this.dummy.rotation.set(0,Math.PI/2-b.request.angle,0);if(grenade){this.dummy.rotateX((1-b.life/1.1)*7.0);this.dummy.scale.set(.058,.058,.095);}else if(id==='rocket'){this.dummy.scale.set(.038,.038,.24);}else if(id==='plasma'){this.dummy.scale.set(.036,.036,.17);}else if(id==='shotgun'){this.dummy.scale.set(.015,.015,.095);}else if(id==='rifle'){this.dummy.scale.set(.016,.016,.15);}else{this.dummy.scale.set(.018,.018,.115);}if(own){this.dummy.scale.x*=own.head;this.dummy.scale.y*=own.head;}this.dummy.updateMatrix();this.bulletMesh.setMatrixAt(index,this.dummy.matrix);if(this.tier==='high'&&this.options.dynamicLights&&(id==='plasma'||id==='rocket')){let lightId=this.projectileLightIds.get(b);if(lightId===undefined){lightId=this.nextProjectileLight--;this.projectileLightIds.set(b,lightId);}const light=this.attachedLight;light.x=this.dummy.position.x;light.y=this.dummy.position.y;light.z=this.dummy.position.z;light.color=own?own.tracer:id==='plasma'?0x9fe8ff:0xffb454;light.intensity=1.7;light.priority=1;this.lighting.pool.attach(lightId,light);light.y=1;}this.bulletMesh.setColorAt(index,own?this.bulletColor.setHex(own.tracer).lerp(this.lookHot.setHex(own.core),.45):this.bulletColor.setHex(grenade?0xd98a3c:id==='plasma'?0x86f0ff:id==='rocket'?0xffba6b:id==='shotgun'?0xffc882:id==='rifle'?0xffdc9e:0xffe5b8));index++;}
+  const lightRounds=this.tier==='high'&&this.options.dynamicLights&&this.options.flashIntensity>0;
+  let index=0,litRounds=0,pellets=0,pelletX=0,pelletZ=0,pelletY=0;
+  for(const b of game.bullets){
+   if(b.kind==='hazard')continue;
+   if(index>=320)break;
+   if(b.kind==='player'&&(2-b.life)*b.request.speed<(b.visualMuzzle?.distance??0))continue;
+   const id=b.request.weaponId,grenade=b.kind==='grenade',own=b.kind==='player'?weaponLook:null;
+   const position=this.motion.projectile(b);
+   this.dummy.position.set(position.x/UNIT,grenade?grenadeHeight(b.life):b.visualMuzzle?.y??.95,position.y/UNIT);
+   this.dummy.rotation.set(0,Math.PI/2-b.request.angle,0);
+   if(grenade){this.dummy.rotateX((1-b.life/1.1)*7.0);this.dummy.scale.set(.058,.058,.095);}
+   else if(id==='rocket'){this.dummy.scale.set(.038,.038,.24);}
+   else if(id==='plasma'){this.dummy.scale.set(.036,.036,.17);}
+   else if(id==='shotgun'){this.dummy.scale.set(.015,.015,.095);}
+   else if(id==='rifle'){this.dummy.scale.set(.016,.016,.15);}
+   else{this.dummy.scale.set(.018,.018,.115);}
+   if(own){this.dummy.scale.x*=own.head;this.dummy.scale.y*=own.head;}
+   this.dummy.updateMatrix();
+   this.bulletMesh.setMatrixAt(index,this.dummy.matrix);
+   // Reserve at most two pool slots. A pellet fan shares a single moving source.
+   if(lightRounds&&b.kind==='player'&&litRounds<2){
+    const {x,y,z}=this.dummy.position;
+    if(id==='shotgun'){pellets++;pelletX+=x;pelletY+=y;pelletZ+=z;}
+    else this.lightRound(litRounds++,x,y,z,id,own?.tracer);
+   }
+   this.bulletMesh.setColorAt(index,own?this.bulletColor.setHex(own.tracer).lerp(this.lookHot.setHex(own.core),.45):this.bulletColor.setHex(grenade?0xd98a3c:id==='plasma'?0x86f0ff:id==='rocket'?0xffba6b:id==='shotgun'?0xffc882:id==='rifle'?0xffdc9e:0xffe5b8));
+   index++;
+  }
+  if(pellets&&litRounds<2)this.lightRound(litRounds,pelletX/pellets,pelletY/pellets,pelletZ/pellets,'shotgun',weaponLook?.tracer);
   submitInstances(this.bulletMesh,index);
   this.buildSignature?.update(look,p.x/UNIT,p.y/UNIT,dt,!menu&&!game.combat.snapshot.dead,this.tier==='low',!!this.motionQuery?.matches);
 
@@ -1772,6 +1808,11 @@ export class DepthRenderer {
  }
 
  private readonly roomCutawayTargets=new RoomCutawayTargets();
+ private lightRound(slot:number,x:number,y:number,z:number,id:keyof typeof DISCHARGE,tint?:number){
+  const light=this.roundLight,profile=DISCHARGE[id];
+  light.x=x;light.y=y;light.z=z;light.color=tint??profile.tint;light.intensity=profile.travel;
+  this.lighting.pool.attach(-1000-slot,light);
+ }
  private syncPools(pools:readonly {id:number;x:number;y:number;radius:number;life:number}[],hull?:RoomTemplate['boundary']){
   const poolIds=this.activePoolIds;poolIds.clear();
   for(const p of pools){

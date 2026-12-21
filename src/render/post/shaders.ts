@@ -62,12 +62,20 @@ export const bloomExtractFragment = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D tInput;
 ${finiteHdrGLSL}
+vec3 emissive(vec3 sampleColor) {
+  vec3 color = finiteHdr(sampleColor);
+  float peak = max(color.r, max(color.g, color.b));
+  return color * smoothstep(1.05, 2.0, peak);
+}
 void main() {
-  vec3 color = finiteHdr(texture2D(tInput, vUv).rgb);
-  float brightness = max(color.r, max(color.g, color.b));
-  // HDR-only bloom: a white diffuse surface never becomes a light source.
-  float hot = smoothstep(1.25, 2.25, brightness);
-  gl_FragColor = vec4(color * hot, 1.0);
+  // At quarter resolution a single bilinear tap skips three quarters of
+  // the source pixels. Threshold each 2x2 footprint before averaging so
+  // narrow moving sparks don't blink as they cross the sampling grid.
+  vec3 light = emissive(textureLodOffset(tInput, vUv, 0., ivec2(-1,-1)).rgb)
+             + emissive(textureLodOffset(tInput, vUv, 0., ivec2( 1,-1)).rgb)
+             + emissive(textureLodOffset(tInput, vUv, 0., ivec2(-1, 1)).rgb)
+             + emissive(textureLodOffset(tInput, vUv, 0., ivec2( 1, 1)).rgb);
+  gl_FragColor = vec4(light * .25, 1.0);
 }`;
 
 export const bloomBlurFragment = /* glsl */ `

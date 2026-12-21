@@ -2,13 +2,13 @@ import type { WeaponId } from '../../game/combat/types';
 
 /** Lengths in metres. Exposure controls a distance behind the round, independent of display refresh. */
 export const DISCHARGE: Record<WeaponId, {
-  length: number; breadth: number; life: number; light: number; exposure: number; width: number;
+  length: number; breadth: number; life: number; light: number; tint: number; travel: number; exposure: number; width: number;
 }> = {
-  pistol:  { length: .62, breadth: .46, life: .070, light: 4.4, exposure: .032, width: .046 },
-  rifle:   { length: .86, breadth: .33, life: .062, light: 4.8, exposure: .038, width: .038 },
-  shotgun: { length: .98, breadth: .74, life: .095, light: 8.5, exposure: .025, width: .028 },
-  plasma:  { length: .72, breadth: .58, life: .100, light: 5.2, exposure: .065, width: .088 },
-  rocket:  { length: .84, breadth: .61, life: .115, light: 7.2, exposure: .055, width: .073 },
+  pistol:  { length: .73, breadth: .62, life: .070, light: 13, tint: 0xff933b, travel: 5, exposure: .032, width: .072 },
+  rifle:   { length: .99, breadth: .51, life: .062, light: 16, tint: 0xff8a30, travel: 6, exposure: .038, width: .068 },
+  shotgun: { length: 1.14, breadth: .8, life: .095, light: 23, tint: 0xff7623, travel: 9, exposure: .025, width: .047 },
+  plasma:  { length: .72, breadth: .58, life: .100, light: 14, tint: 0x40d8ff, travel: 8, exposure: .065, width: .088 },
+  rocket:  { length: .84, breadth: .61, life: .115, light: 19, tint: 0xff8024, travel: 9, exposure: .055, width: .073 },
 };
 
 /** Renderer-only parabola from release height to the deck over the native fuse. */
@@ -41,16 +41,18 @@ export const DISCHARGE_FRAGMENT = `
   alpha*=max(filament,.62*shell+.29*(1.-smoothstep(.16,.85,wake)));
   color=color*1.55+vec3(1.4)*filament;
  }else if(vFrame < -1.5){
-  // A hot throat and two uneven tongues cut out of the same pressure plume.
-  float axis=p.y+.07*sin(8.*u)*u;
-  float throat=.08+.46*sin(3.14159*pow(u,.66))*(1.-u);
-  float spine=abs(axis)/max(.03,throat);
-  float fork=abs(abs(axis)-.86*u+.06*sin(u*15.));
-  float tongues=(1.-smoothstep(.016,.14,fork))*(1.-smoothstep(.19,.62+.09*p.y,u));
-  float heat=(1.-smoothstep(.04,.54,spine))*(1.-smoothstep(.34,.89,u));
-  float body=max(tongues,1.-smoothstep(.54,1.22,spine));
-  alpha*=smoothstep(.0,.055,u)*(1.-smoothstep(.76,1.,u))*(body+.18*max(0.,1.-d));
-  color=color*(1.55-.65*u)+vec3(2.1,1.94,1.6)*heat;
+  // A compact white throat opens into a split, tinted plume. Thin
+  // side jets die before the tip, leaving a clear line of fire.
+  float axis=p.y+.058*sin(10.*u)*u;
+  float throat=.095+.52*sin(3.14159*pow(u,.66))*(1.-u);
+  float spine=abs(axis)/throat;
+  float fork=abs(abs(axis)-1.48*u+.052*sin(u*15.));
+  float tongues=(1.-smoothstep(.015,.16,fork))*(1.-smoothstep(.18,.58+.09*p.y,u));
+  float heat=(1.-smoothstep(.05,.69,spine))*(1.-smoothstep(.36,.86,u));
+  float body=max(tongues,1.-smoothstep(.48,1.14,spine));
+  float air=max(0.,1.-length(vec2((u-.32)*1.48,p.y)));
+  alpha*=smoothstep(.0,.045,u)*(1.-smoothstep(.78,1.,u))*(body+.54*air*air);
+  color=color*color*(2.85-1.6*u)+vec3(3.6,3.2,2.52)*heat;
  }else{
   float taper=max(0.,min((p.x+1.)*1.6,(1.-p.x)*.68));
   float blade=1.-smoothstep(.24*taper,.24*taper+.18,abs(p.y));
@@ -64,14 +66,21 @@ export const DISCHARGE_FRAGMENT = `
 export const STREAK_FRAGMENT = `
  float t=vUv.y;
  float across=abs(p.x);
- float width=mix(.055,.28,t);
+ bool roundTrail=vFrame>.5 && vFrame<2.5;
+ float width=roundTrail?mix(.048,.265,t):mix(.055,.28,t);
  float aa=clamp(fwidth(p.x)*.54,.035,.78);
- float core=(1.-smoothstep(width-aa,width+aa,across))*min(1.,width/aa);
+ float core=(1.-smoothstep(width-aa,width+aa,across))*min(1.,1.4*width/aa);
  float fringe=max(0.,1.-across);
  float cap=smoothstep(.0,.56,t)*(1.-smoothstep(.92,1.,t));
- float ion=vFrame>1.5 ? .68+.32*cos(t*22.) : 1.;
- alpha*=cap*(core+.24*fringe*fringe*ion);
- color=color*(.85+.65*t)+vec3(.88)*core*t;
+ if(roundTrail){
+  float ion=vFrame>1.5 ? .68+.32*cos(t*22.) : 1.;
+  float head=1.-smoothstep(.0,.95,length(vec2(p.x,(t-.9)*9.)));
+  color=color*(.92+1.36*t)+vec3(1.7)*core*t;
+  alpha*=cap*(core+.46*fringe*fringe*ion)+.32*head;
+ }else{
+  alpha*=cap*(core+.24*fringe*fringe);
+  color=color*(.85+.65*t)+vec3(.88)*core*t;
+ }
 `;
 
 /** Broken internal reflections trail an unbroken leading edge. No fragment exceeds the pulse radius. */
