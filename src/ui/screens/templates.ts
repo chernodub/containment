@@ -23,8 +23,8 @@ import type {WeaponId} from '../../game/combat/types';
 import type {MutationId} from "../../game/roguelike/types";
 import {GUARDIAN_ROUTES,GUARDIAN_ROUTE_DEPTH,GUARDIAN_SUPPLY_DEPTH,GUARDIAN_SUPPLIES} from "../../game/roguelike/economy";
 import {AUGMENT_UPGRADE_RULES,TRANSFORMATIVE_AUGMENT_PAIRS,type AugmentId} from '../../game/abilities/augmentCatalog';
-import {getShopProjection} from '../shopProjection';
-import {EARLY_LOCKER,SERVICE_IDS,SERVICE_CATALOG,serviceCost,serviceStock,availableAugmentUpgrades,fieldWorkshopDepth,fieldInfirmaryHealth,detourOffers} from '../../game/roguelike/economy';
+import {getShopProjection, shopChanges, type ShopService} from '../shopProjection';
+import {type ServiceId,EARLY_LOCKER,SERVICE_IDS,SERVICE_CATALOG,serviceCost,serviceStock,availableAugmentUpgrades,fieldWorkshopDepth,fieldInfirmaryHealth,detourOffers} from '../../game/roguelike/economy';
 import {escapeHtml,controlsScreen} from './initialTemplates';
 export {escapeHtml,controlsScreen,titleScreen,systemScreen} from './initialTemplates';
 export type {ContinueSummary} from './initialTemplates';
@@ -669,141 +669,136 @@ function inventoryStrip(game:DepthGame) {
 
 export function shopScreen(game: DepthGame, payout=''): string {
   const infinite=getInfinite(game);
-  const run=game.expedition.run, resources=game.combat.snapshot;
-  const upgrades=availableAugmentUpgrades(game.expedition.build);
-  const projection = getShopProjection(game);
-  const projected = (id: string) => projection.resources.find(row => row.id === id)!;
-  // Match the rounded values in the inventory strip, including fractional damage.
-  const gain = (id: string, service: 'heal'|'armor'|'ammo') => {
-    const row = projected(id);
-    return Math.ceil(row.after[service]) - Math.ceil(row.free);
-  };
-  const ammo = ['rifle','shotgun','plasma','rocket'].map(id => gain(id,'ammo'));
-  const outcomes = {
-    heal: SERVICE_CATALOG.heal.description,
-    armor: SERVICE_CATALOG.armor.description,
-    ammo: `${ammo[0]} rifle · ${ammo[1]} shells · ${ammo[2]} plasma · ${ammo[3]} rockets.`,
-    medkit: 'Add one medkit.',
-    grenade: 'Add up to two grenades.',
-    reroll: 'Bank one free boon reroll.',
-    upgrade: 'Improve an installed augment.',
-    revive: SERVICE_CATALOG.revive.description,
-    'final-fitting':SERVICE_CATALOG['final-fitting'].description,
-    'rig-return':SERVICE_CATALOG['rig-return'].description,
-    'route-ammo':SERVICE_CATALOG['route-ammo'].description,
-  };
-  const plural = (count: number, one: string, many = `${one}s`) => count === 1 ? one : many;
-  const grenades = Math.min(2,6-projected('grenades').free);
-  const gains: Record<(typeof SERVICE_IDS)[number], string> = {
-    heal: `+${gain('health','heal')} HP`, armor: `+${gain('armor','armor')} armor`, ammo: `+${ammo.reduce((sum,n)=>sum+n,0)} rounds`,
-    medkit: '+1 medkit', grenade: `+${grenades} ${plural(grenades,'grenade')}`, reroll: '+1 reroll', upgrade: '+1 upgrade',
-    revive: '+1 revive', 'route-ammo': '', 'rig-return': '', 'final-fitting':'',
-  };
+  const {run,build}=game.expedition;
+  const {depth}=game.node;
+  const projection=getShopProjection(game);
+  const {credits,claimed}=projection;
   const pair=game.returningRigAugments;
-  const kit=kitOf(game.expedition.build);
-  // A service purchase appends its augment to the saved mutation list.
-  const chosen=run.service?.nodeId===run.currentNodeId&&run.service.purchases.includes('rig-return')
-    ? [...game.expedition.build.mutations].reverse().find((id):id is AugmentId=>Object.values(TRANSFORMATIVE_AUGMENT_PAIRS).some(pair=>pair.some(augment=>augment===id)))
-    : undefined;
-  const services=(upgradesOnly:boolean)=>SERVICE_IDS.filter(id=>id!=='route-ammo'&&id!=='rig-return'&&id!=='final-fitting'
-    &&(id==='upgrade')===upgradesOnly&&(!infinite||id!=='ammo'&&id!=='revive')
-    &&(id!=='revive'||game.node.depth===18&&run.version===3))
-    .flatMap<{id:(typeof SERVICE_IDS)[number];upgrade?:typeof upgrades[number]}>(id=>id==='upgrade'&&upgrades.length?upgrades.map(upgrade=>({id,upgrade})): [{id,upgrade:undefined}]);
-  const cards=(items:ReturnType<typeof services>)=>items.map(({id,upgrade})=>{
-    const cost=serviceCost(id,game.node.depth), stock=serviceStock(run,id), enabled=game.canPurchaseService(id,upgrade);
-    const name=id==='upgrade'&&upgrade?`Upgrade ${MUTATION_CATALOG[upgrade].name}`:SERVICE_CATALOG[id].name;
-    // Explain capacity before price. The free allocation may already fill the last gap.
-    let status='';
-    if(!stock) status='Sold out';
-    else if (!enabled) {
-      if (id==='heal' && gain('health','heal')===0) status='Health full';
-      else if (id==='armor' && gain('armor','armor')===0) status='Armor full';
-      else if (id==='ammo' && !ammo.some(amount=>amount>0)) status='Ammo full';
-      else if ((id==='medkit' && resources.medkits>=6) || (id==='grenade' && grenades===0)) status='Full';
-      else if (id==='upgrade'&&!upgrade) status='No augment';
-      else if (id==='reroll'&&run.version===1) status='Unavailable';
-      else if ((id==='reroll'&&(run.rerollTokens??0)>=3)||resources.credits>=cost) status='Full';
-    }
-    const shortfall = !enabled && !status ? Math.max(0, cost - resources.credits) : 0;
-    const outcome=upgrade?AUGMENT_UPGRADE_RULES[upgrade]??outcomes[id]:outcomes[id];
-    const benefit=upgrade
-      ? `${escapeHtml(outcome)} <span class="upgrade-change">${escapeHtml(augmentUpgradeOutcome(game.expedition.build,upgrade))}</span>`
-      : escapeHtml(gains[id]);
-    const reason = shortfall ? ` · ${shortfall} CR short` : '';
-    return `<button id="purchase-${upgrade??id}" class="requisition-item" data-purchase="${id}" ${upgrade?`data-augment="${upgrade}"`: ''} title="${escapeHtml(outcome)}${reason}" ${enabled?'':'disabled'}>
-      ${upgrade?`<span class="service-illustration service-stamp">${icon(boonIcon(MUTATION_CATALOG[upgrade]))}</span>`:serviceArt(id)}
-      <strong class="requisition-name">${escapeHtml(name)}</strong>
-      ${status?`<span class="requisition-status">${status}${upgrade?` · ${benefit}`:''}</span>`:`<span class="requisition-gain">${benefit}</span>`}
-      <span class="requisition-price" data-short="${shortfall>0}">${cost} <small>CR</small>${reason?`<span class="sr-only">${reason}</span>`:''}</span>
-    </button>`;
-  }).join('');
+  const kit=kitOf(build);
+  const upgrades=availableAugmentUpgrades(build);
   const fitting=game.finalFitting;
+  const route=!infinite&&depth===GUARDIAN_SUPPLY_DEPTH?run.guardianRoute:undefined;
+  const supply=route?GUARDIAN_SUPPLIES[route]:undefined;
+  // A service purchase appends its augment to the saved mutation list.
+  const chosen=claimed&&run.service?.purchases.includes('rig-return')
+    ? [...build.mutations].reverse().find((id):id is AugmentId=>Object.values(TRANSFORMATIVE_AUGMENT_PAIRS).some(pair=>pair.some(augment=>augment===id)))
+    : undefined;
+
+  const supplies=(id?:ShopService)=>{
+    const rows=shopChanges(projection,id);
+    const amount=(value:number)=>Number(value.toFixed(2));
+    const preview=rows.map(({label,before,after})=>amount(before)===amount(after)
+      ?`${label} → ${amount(after)}`:`${label} ${amount(before)} → ${amount(after)}`).join(' · ');
+    const rounds=rows.filter(row=>['rifle','shotgun','plasma','rocket'].includes(row.id)).reduce((sum,row)=>sum+row.gain,0);
+    const gain=(key:string)=>rows.find(row=>row.id===key)?.gain??0;
+    const repair=(value:number,label:string)=>value&&(amount(value)?`+${amount(value)} ${label}`:`Top off ${label}`);
+    const grenades=gain('grenades');
+    const benefit=[repair(gain('health'),'HP'),repair(gain('armor'),'armor'),
+      rounds&&`+${rounds} ${rounds===1?'round':'rounds'}`, grenades&&`+${grenades} ${grenades===1?'grenade':'grenades'}`,
+      gain('medkits')&&'+1 medkit'].filter(Boolean).join(' · ');
+    return {benefit,preview};
+  };
+  const {benefit:included,preview:freePreview}=supplies();
+  const freeArt=game.node.reward==='supplies'?'ammo':shopChanges(projection).some(row=>row.id==='health')?'heal':'armor';
+  const tokens=run.rerollTokens??0;
+  const full:Partial<Record<ServiceId,string>>={
+    heal:'Health full', armor:'Armor full', ammo:'Reserves full',
+    medkit:'Medkits full', grenade:'Grenades full', 'route-ammo':'Reserve full',
+  };
+  const stockButton=(id:ServiceId, name:string, benefit:string, preview:string, augment?:MutationDefinition['id'])=>{
+    const cost=serviceCost(id,depth);
+    const enabled=id==='heal'||id==='armor'||id==='ammo'?projection.available[id]:game.canPurchaseService(id,augment);
+    let status='';
+    // A cap or a missing prerequisite still matters when the player has zero credits.
+    if(!enabled){
+      if(id==='final-fitting'&&fitting?.installed)status='Installed';
+      else if(!serviceStock(run,id))status='Sold out';
+      else if(id==='upgrade'&&!augment)status='No eligible augment';
+      else if(id==='reroll'&&run.version===1)status='Unavailable';
+      else if(id==='reroll'&&tokens>=3)status='Rerolls full';
+      else if(id==='revive'&&run.finaleRevive)status='Revive ready';
+      else if(!benefit)status=full[id]??'Unavailable';
+      else if(credits>=cost)status='Unavailable';
+    }
+    const short=!enabled&&!status&&credits<cost;
+    const reason=status||(short?`${cost-credits} CR short`:'');
+    const art=augment?`<span class="service-illustration service-stamp">${icon(boonIcon(MUTATION_CATALOG[augment]))}</span>`:serviceArt(id);
+    return `<button id="purchase-${id==='upgrade'&&augment?augment:id}" class="requisition-item" data-purchase="${id}" ${augment?`data-augment="${augment}"`:''}
+      ${enabled?`data-preview="${escapeHtml(preview)}" data-balance="${credits} → ${credits-cost} CR"`:'disabled'}>
+      ${art}
+      <span class="stock-description">
+        <strong class="requisition-name">${escapeHtml(name)}</strong>
+        ${benefit&&(!status||augment)?`<span class="requisition-gain">${benefit}</span>`:''}
+        ${reason?`<span class="requisition-status" data-short="${short}">${reason}</span>`:''}
+      </span>
+      <span class="requisition-price">${cost} <small>CR</small></span>
+    </button>`;
+  };
+
+  const offerRevive=!infinite&&depth===18&&run.version===3;
+  const consumables=SERVICE_IDS.map(id=>{
+    if(id==='reroll')return stockButton(id,SERVICE_CATALOG[id].name,'+1 reroll',`Rerolls ${tokens} → ${tokens+1}`);
+    if(id==='revive')return offerRevive?stockButton(id,SERVICE_CATALOG[id].name,'Revive with 45 HP','Finale revives 0 → 1'):'';
+    if(id==='upgrade'||id==='route-ammo'||id==='rig-return'||id==='final-fitting'||(infinite&&id==='ammo'))return '';
+    const {benefit,preview}=supplies(id);
+    return stockButton(id,SERVICE_CATALOG[id].name,benefit,preview);
+  }).join('');
+  const upgradeCards=upgrades.length?upgrades.map(id=>{
+    const change=augmentUpgradeOutcome(build,id);
+    const rule=AUGMENT_UPGRADE_RULES[id]??SERVICE_CATALOG.upgrade.description;
+    const benefit=`${escapeHtml(rule)} <b class="upgrade-change">${escapeHtml(change)}</b>`;
+    return stockButton('upgrade',`Upgrade ${MUTATION_CATALOG[id].name}`,benefit,change||rule,id);
+  }).join(''):stockButton('upgrade',SERVICE_CATALOG.upgrade.name,'','');
   const fittingCard=fitting?(()=>{
-    const {id,installed}=fitting, augment=MUTATION_CATALOG[id];
+    const {id}=fitting;
     const own=boonMeta(id).slot;
     const slot=(['tactical','power','dash','overdrive'] as const).find(slot=>kit[slot]&&boonMeta(id).needs?.includes(abilityKey(kit[slot]!)))??(own!=='passive'&&own!=='weapon'&&kit[own]?own:undefined);
-    return `<button id="purchase-final-fitting" class="requisition-item" data-purchase="final-fitting" data-augment="${id}" ${game.canPurchaseService('final-fitting',id)?'':'disabled'}>
-      ${serviceArt('final-fitting')}
-      <strong class="requisition-name">Final fitting · ${escapeHtml(augment.name)}</strong>
-      <span class="requisition-gain">${slot?`<kbd>${SLOT_KEYS[slot]}</kbd> · `:''}${escapeHtml(boonSummary(id,game.expedition.build))}</span>
-      <span class="requisition-price" data-short="${!installed&&resources.credits<serviceCost('final-fitting',game.node.depth)}">${installed?'Installed':`${serviceCost('final-fitting',game.node.depth)} <small>CR</small>`}</span>
-    </button>`;
+    const benefit=`${slot?`<kbd>${SLOT_KEYS[slot]}</kbd> · `:''}${escapeHtml(boonSummary(id,build))}`;
+    return stockButton('final-fitting',`Final fitting · ${MUTATION_CATALOG[id].name}`,benefit,`Install ${MUTATION_CATALOG[id].name}`,id);
   })():'';
-  const stockGroup=(name:string, upgradesOnly:boolean)=>{
-    const items=services(upgradesOnly);
-    return `<section class="${upgradesOnly?'requisition-upgrades':''}" aria-label="${name}"><h3>${name}</h3><div class="requisition-grid">${upgradesOnly?fittingCard:''}${cards(items)}</div></section>`;
-  };
-  const twinGlacier=game.expedition.build.mutations.includes('twin-glacier');
-  const pairOption=(id:AugmentId)=>`<button id="purchase-${id}" class="supply-doctrine-option" data-purchase="rig-return" data-augment="${id}" ${game.canPurchaseService('rig-return',id)?'':'disabled'}>
-    <strong>${escapeHtml(MUTATION_CATALOG[id].name)}</strong>
-    <span>${escapeHtml(boonSummary(id,game.expedition.build))}</span>
-    <span class="supply-comparison">${supplyTransformation(id,'before',twinGlacier)}${supplyTransformation(id,'after',twinGlacier)}</span>
-  </button>`;
-  const pairRow=pair.length?`<section class="supply-doctrine" style="--supply-options:${pair.length}" aria-label="Free · choose one">
-    <h3>Choose one free augment</h3>
-    ${pair.map(pairOption).join('')}
-  </section>`:'';
-  const route=!infinite&&game.node.depth===GUARDIAN_SUPPLY_DEPTH?run.guardianRoute:undefined;
-  const supply=route?GUARDIAN_SUPPLIES[route]:undefined;
-  const supplyCost=serviceCost('route-ammo',game.node.depth);
-  const supplyStock=serviceStock(run,'route-ammo');
-  const supplyEnabled=game.canPurchaseService('route-ammo');
-  const reserve=supply&&projected(supply.weapon);
-  const supplyStatus=!supplyStock?'Sold out':!supplyEnabled&&reserve&&reserve.free>=reserve.maximum?'Full':'';
+  const routeAmmo=supplies('route-ammo');
   const routeSupply=route&&supply?`<section class="route-supply">
     <div class="route-supply-heading">${guardianPortrait(route==='brood'?'matron':'warden')}
       <div><strong>Coolant Plant · ${GUARDIAN_ROUTES[route].fight}</strong><p>${supply.guidance}</p></div>
     </div>
-    <button id="purchase-route-ammo" data-purchase="route-ammo" class="secondary" ${supplyEnabled?'':'disabled'}>
-      ${serviceArt("route-ammo")} ${supply.name} <span class="requisition-gain">${supplyStatus||`+${supply.rounds}`}</span><span class="requisition-price" data-short="${!supplyStatus&&resources.credits<supplyCost}">${supplyCost} <small>CR</small></span>
-    </button>
+    ${stockButton('route-ammo',supply.name,routeAmmo.benefit,routeAmmo.preview)}
   </section>`:'';
-  const freeGain=(id:string)=> {
-    const row=projected(id);
-    return Math.ceil(row.free)-Math.ceil(row.current);
-  };
-  const freeHealth=freeGain('health'), freeArmor=freeGain('armor');
-  const freeRounds=['rifle','shotgun','plasma','rocket'].reduce((sum,id)=>sum+freeGain(id),0);
-  const freeGrenades=freeGain('grenades');
-  const included=[freeHealth && `+${freeHealth} HP`, freeArmor && `+${freeArmor} armor`,
-    freeRounds && `+${freeRounds} rounds`, freeGrenades && `+${freeGrenades} ${plural(freeGrenades,'grenade')}`].filter(Boolean).join(' · ');
-  const allocation=included ? `<p class="supply-included"><b>Included</b> ${included}</p>` : '';
+
+  const twinGlacier=build.mutations.includes('twin-glacier');
+  const pairOption=(id:AugmentId)=>`<button id="purchase-${id}" class="supply-doctrine-option" data-purchase="rig-return" data-augment="${id}"
+    data-preview="Install ${escapeHtml(MUTATION_CATALOG[id].name)}" ${game.canPurchaseService('rig-return',id)?'':'disabled'}>
+    <strong>${icon(boonIcon(MUTATION_CATALOG[id]))}${escapeHtml(MUTATION_CATALOG[id].name)}</strong>
+    <span class="augment-benefit">${escapeHtml(boonSummary(id,build))}</span>
+    <span class="supply-comparison">${supplyTransformation(id,'before',twinGlacier)}${arrow()}${supplyTransformation(id,'after',twinGlacier)}</span>
+  </button>`;
+  const pairRow=pair.length?`<section class="supply-doctrine" style="--supply-options:${pair.length}" aria-labelledby="augment-prompt">
+    <h3 id="augment-prompt"><b>Required</b> Choose one free augment</h3>
+    ${pair.map(pairOption).join('')}
+  </section>`:'';
+  const receipt=chosen?`${escapeHtml(MUTATION_CATALOG[chosen].name)} installed ${augmentTarget(MUTATION_CATALOG[chosen],kit)}`:
+    claimed?'Supplies collected':freePreview||'Supplies already full';
   return `<section class="panel requisition-panel sector-console screen-enter" data-reward-step="cards" data-reward-source="${game.node.reward}" aria-labelledby="requisition-title">
     <header class="requisition-header">
-      <div>${tag(infinite?`LEVEL ${infinite.level}`:`SECTOR ${serial(game.node.depth+1)} / ${total(game)}${payout?' · '+payout:''}`)}<h2 id="requisition-title">Supply station</h2>${contractPayout(game)}</div>
-      <div class="station-inventory">${allocation}${inventoryStrip(game)}</div>
+      <div>${tag(infinite?`LEVEL ${infinite.level}`:`SECTOR ${serial(depth+1)} / ${total(game)}${payout?' · '+payout:''}`)}<h2 id="requisition-title">Supply station</h2>${contractPayout(game)}</div>
+      <div class="supply-included">${serviceArt(freeArt)}<div><b>Free supplies</b><strong>${claimed?'Collected':included||'Already full'}</strong></div></div>
+      ${inventoryStrip(game)}
     </header>
     <div class="requisition-stock" tabindex="0" role="region" aria-label="Available stock">
       ${pairRow}
-      <div class="service-shop requisition-groups" data-pair-pending="${pair.length>0||!!chosen}">
-        ${stockGroup('Consumables',false)}
-        ${stockGroup('Paid upgrades',true)}
+      <section class="service-shop requisition-groups" data-unified="${offerRevive||!!infinite}" aria-labelledby="shop-optional">
+        <h3 id="shop-optional">Optional purchases</h3>
+        <div class="requisition-grid">${consumables}</div>
+        <div class="requisition-upgrades">${fittingCard}${upgradeCards}</div>
         ${routeSupply}
-      </div>
+      </section>
     </div>
     <footer class="requisition-footer">
+      <div class="station-receipt" role="status">
+        <span class="station-default"><b>${pair.length?'Included':included?'On departure':'Ready'}</b> ${receipt}</span>
+        <span class="station-preview" hidden><b></b> <span></span> <strong></strong></span>
+      </div>
       <button id="claim" class="${pairRow?'secondary':'primary'}" ${pairRow?'disabled':''}>
-        ${pairRow?'Choose one to continue':chosen?`Leave with ${escapeHtml(MUTATION_CATALOG[chosen].name)} ${augmentTarget(MUTATION_CATALOG[chosen],kit)}`:allocation?'Collect and leave':'Leave station'} ${pairRow?'':arrow()}
+        ${pairRow?`${icon('lock')} Choose an augment to leave`:`${included?'Collect and leave':'Leave station'} ${arrow()}`}
       </button>
     </footer>
   </section>`;

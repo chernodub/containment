@@ -1,12 +1,12 @@
 import type {DepthGame} from '../DepthGame';
 import {CombatSystem} from '../game/combat/CombatSystem';
-import {serviceRepairAmounts} from '../game/roguelike/economy';
+import {GUARDIAN_SUPPLIES, serviceRepairAmounts} from '../game/roguelike/economy';
 import {progressionFor} from '../game/roguelike/progression';
 import type {RunResources} from '../game/roguelike/types';
 
-export type ShopService = 'heal' | 'armor' | 'ammo';
+export type ShopService = 'heal' | 'armor' | 'ammo' | 'medkit' | 'grenade' | 'route-ammo';
 export type ShopResource = Readonly<{id: string; label: string; current: number; maximum: number; free: number; after: Readonly<Record<ShopService, number>>}>;
-export type ShopProjection = Readonly<{credits: number; resources: readonly ShopResource[]; available: Readonly<Record<ShopService, boolean>>}>;
+export type ShopProjection = Readonly<{credits: number; resources: readonly ShopResource[]; claimed: boolean; available: Readonly<Record<'heal'|'armor'|'ammo', boolean>>}>;
 
 /** Detached public combat actions mirror recovery boons without changing the run.
  * The UI never applies this preview; claimResources remains the sole authority.
@@ -19,8 +19,9 @@ export function getShopProjection(game: DepthGame): ShopProjection {
   preview.setBuild(game.expedition.build);
   preview.restoreRunResources(source);
   const caps = preview.mutationResources();
-  const {service} = game.expedition.run;
-  if (!(service?.nodeId === game.node.id && service.allocationClaimed)) {
+  const {service, guardianRoute} = game.expedition.run;
+  const claimed = service?.nodeId === game.node.id && service.allocationClaimed;
+  if (!claimed) {
     if (game.node.reward === 'healing') {
       preview.restoreHealth(35 + act * 5);
       preview.restoreArmor(15 + act * 5);
@@ -32,18 +33,43 @@ export function getShopProjection(game: DepthGame): ShopProjection {
   }
   const repair = serviceRepairAmounts(game.difficulty);
   const free = preview.getRunResources();
-  const paid = {} as Record<ShopService, RunResources>;
-  for (const id of ['heal','armor','ammo'] as const) {
+  // Each preview starts after the same allocation, just like purchaseService.
+  const apply = (action: () => void) => {
     preview.restoreRunResources(free);
-    if (id === 'heal') preview.restoreHealth(repair.heal);
-    else if (id === 'armor') preview.restoreArmor(repair.armor);
-    else preview.refillShopAmmo();
-    paid[id] = preview.getRunResources();
-  }
-  const row = (id: string, label: string, maximum: number, read: (r: RunResources)=>number): ShopResource => ({id,label,maximum,current:read(source),free:read(free),after:{heal:read(paid.heal),armor:read(paid.armor),ammo:read(paid.ammo)}});
-  const resources = [row('health','Health',caps.maxHealth,r=>r.health),row('armor','Armor',caps.maxArmor,r=>r.armor),
-    ...(['rifle','shotgun','plasma','rocket'] as const).map(id=>row(id,id[0].toUpperCase()+id.slice(1)+' reserve',preview.mutationResources(id).maxReserve,r=>r.ammo[id].reserve)),
-    row('grenades','Grenades',6,r=>r.grenades)];
-  const available = {heal:game.canPurchaseService('heal'),armor:game.canPurchaseService('armor'),ammo:game.canPurchaseService('ammo')};
-  return {credits:source.credits,resources,available};
+    action();
+    return preview.getRunResources();
+  };
+  const heal = apply(() => preview.restoreHealth(repair.heal));
+  const armor = apply(() => preview.restoreArmor(repair.armor));
+  const ammo = apply(() => preview.refillShopAmmo());
+  const grenade = apply(() => preview.addGrenades(2));
+  const routeAmmo = apply(() => {
+    if (!guardianRoute) return;
+    const supply = GUARDIAN_SUPPLIES[guardianRoute];
+    preview.grantRouteAmmo(supply.weapon, supply.rounds);
+  });
+  const medkit = {...free, medkits:Math.min(6, free.medkits + 1)};
+  const row = (id: string, label: string, maximum: number, read: (r: RunResources)=>number): ShopResource => ({
+    id, label, maximum, current:read(source), free:read(free),
+    after:{heal:read(heal), armor:read(armor), ammo:read(ammo), grenade:read(grenade), medkit:read(medkit), 'route-ammo':read(routeAmmo)},
+  });
+  const resources = [
+    row('health','Health',caps.maxHealth,r=>r.health),
+    row('armor','Armor',caps.maxArmor,r=>r.armor),
+    row('medkits','Medkits',6,r=>r.medkits),
+    row('grenades','Grenades',6,r=>r.grenades),
+    ...(['rifle','shotgun','plasma','rocket'] as const).map(id=>row(id,id[0].toUpperCase()+id.slice(1),preview.mutationResources(id).maxReserve,r=>r.ammo[id].reserve)),
+  ];
+  const available = {heal:game.canPurchaseService('heal'), armor:game.canPurchaseService('armor'), ammo:game.canPurchaseService('ammo')};
+  return {credits:source.credits, resources, claimed, available};
+}
+
+/** Compare paid stock against the included supplies, so the same gain never appears twice. */
+export function shopChanges(projection: ShopProjection, service?: ShopService) {
+  return projection.resources.flatMap(row => {
+    // Damage can leave a fraction of a point missing even when the HUD rounds up.
+    const before = service ? row.free : row.current;
+    const after = service ? row.after[service] : row.free;
+    return before === after ? [] : [{id:row.id, label:row.label, before, after, gain:after-before}];
+  });
 }

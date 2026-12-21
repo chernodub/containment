@@ -1,17 +1,13 @@
 import type {ServiceId} from '../../game/roguelike/economy';
-import {studioImage} from '../studioArt';
 import '../styles/requisition.css';
 
-type StudioService = Exclude<ServiceId, 'route-ammo' | 'rig-return' | 'final-fitting'>;
+// The transparent game props sit on the same measuring grid at both stock sizes.
+const props = {
+  heal:'health', armor:'armor', ammo:'ammo', medkit:'medkit', grenade:'grenade',
+  reroll:'reroll', revive:'resuscitator', upgrade:'upgrade', 'route-ammo':'ammo',
+  'rig-return':'upgrade', 'final-fitting':'upgrade',
+} satisfies Record<ServiceId,string>;
 
-/** Route ammunition shares the ammo crate render; a rig return reads as an upgrade bench. */
-function studioSubject(service: ServiceId): StudioService {
-  if (service === 'route-ammo') return 'ammo';
-  if (service === 'rig-return' || service === 'final-fitting') return 'upgrade';
-  return service;
-}
-
-/** Cel-shaded studio renders (public/assets/ui/studio/service-*.webp) replace the flat vector kits. */
 export function serviceArt(service: ServiceId): string {
-  return studioImage(`service-${studioSubject(service)}`, 'service-illustration', 560, 238);
+  return `<img class="service-illustration" src="${import.meta.env.BASE_URL}assets/ui/props14/${props[service]}.png" alt="">`;
 }

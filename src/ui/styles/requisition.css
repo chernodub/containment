@@ -1,28 +1,3 @@
-/* The stock region owns scrolling and keeps the departure action visible. */
-#overlay .panel.requisition-panel { width: var(--menu-width); }
-#overlay .station-inventory { display: grid; justify-items: end; gap: 8px; }
-#overlay .station-inventory .supply-included {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
-  line-height: 1.4;
-  font-size: clamp(13px, 1vw, 17px);
-}
-#overlay .supply-included b { color: var(--recovery); margin-right: 10px; }
-
-/* ---------- Header: title left, resource badges right ---------- */
-#overlay .requisition-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: 12px 24px;
-  margin-bottom: 16px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--hairline);
-}
-#overlay .requisition-header h2 { margin: 6px 0 0; }
-#overlay .requisition-header .panel-intro { margin: 4px 0 0; font-size: var(--text-sm); }
 /* Current inventory, shared by routes and supply stops. */
 #overlay .requisition-resources {
   display: flex;
@@ -41,243 +16,267 @@
 #overlay .resource-badge[data-resource='grenade'] svg { color: #ffb994; }
 #overlay .requisition-resources .credit-balance { padding-left: clamp(12px,1.35vw,24px); border-left: 1px solid var(--menu-edge); }
 
-/* ---------- Groups: consumables 3-up, paid upgrades in a wider column ---------- */
-#overlay .service-shop.requisition-groups {
-  display: grid;
-  grid-template-columns: minmax(0, 2.1fr) minmax(290px, 1.15fr);
-  gap: 12px 16px;
-  padding: 0;
-  border: 0;
+/* Supply terminal. The room log, free allocation and receipt stay on the
+   chassis while the operator scrolls through the available stock. */
+#overlay.modal-overlay:has(> .requisition-panel) {
+  background: linear-gradient(110deg, #040d15bf, #05101973 48%, #060e15a6),
+    url('/assets/ui/studio/route-diagnostic-gallery.webp') center / cover;
 }
-#overlay .requisition-groups h3, #overlay .supply-doctrine h3 {
-  margin: 0 0 8px;
-  color: var(--muted);
-  font-size: var(--text-2xs);
-  font-weight: 600;
-  letter-spacing: var(--tracking-eyebrow);
-  text-transform: uppercase;
-}
-#overlay .requisition-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-#overlay .requisition-upgrades { padding-left: 16px; border-left: 1px solid var(--hairline); }
-#overlay .requisition-upgrades .requisition-grid { grid-template-columns: minmax(0, 1fr); }
-
-/* ---------- Item: art · name / gain · price ---------- */
-#overlay .requisition-item {
-  --service-color: var(--recovery);
-  position: relative;
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) auto;
-  grid-template-areas: 'art name name' 'art gain price';
-  align-items: center;
-  gap: 6px 12px;
-  min-width: 0;
-  min-height: 0;
-  padding: 8px 12px 8px 8px;
-  color: var(--text);
-  text-align: left;
-  background: var(--surface-card);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-panel);
-  box-shadow: var(--highlight-inset);
-  transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out), box-shadow var(--motion) var(--ease-out);
-}
-#overlay .requisition-item[data-purchase='heal'] { --service-color: var(--recovery); }
-#overlay .requisition-item[data-purchase='medkit'] { --service-color: var(--recovery); }
-#overlay .requisition-item[data-purchase='armor'] { --service-color: var(--cryo); }
-#overlay .requisition-item[data-purchase='ammo'] { --service-color: var(--kinetic); }
-#overlay .requisition-item[data-purchase='grenade'] { --service-color: #ffb994; }
-#overlay .requisition-item[data-purchase='reroll'] { --service-color: var(--arc); }
-#overlay .requisition-item[data-purchase='upgrade'] { --service-color: var(--arc); }
-#overlay .requisition-item:enabled:hover {
-  background: var(--surface-raised);
-  border-color: color-mix(in srgb, var(--service-color) 55%, transparent);
-  box-shadow: var(--highlight-inset), 0 0 0 1px color-mix(in srgb, var(--service-color) 15%, transparent);
-}
-
-/* Studio prop art well */
-#overlay .service-illustration {
-  display: block;
-  width: 76px;
-  height: 54px;
-  color: var(--service-color);
-}
-#overlay .requisition-item > .service-illustration { grid-area: art; }
-#overlay svg.service-illustration, #overlay img.service-illustration {
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-sm);
-  background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--service-color, var(--accent)) 12%, var(--surface-sunken)), var(--surface-sunken) 75%);
-}
-#overlay img.service-illustration { object-fit: cover; }
-
-#overlay .requisition-name { grid-area: name; align-self: end; min-width: 0; color: var(--text-strong); font-size: var(--text-md); font-weight: 600; line-height: 1.2; }
-#overlay .requisition-item :is(.requisition-gain,.requisition-status) { grid-area: gain; min-width: 0; }
-#overlay :is(.requisition-gain,.requisition-status) {
-  color: var(--service-color, var(--cryo));
-  font-size: clamp(13px,1vw,16px);
-  font-weight: 600;
+#overlay.modal-overlay > .panel.sector-console.requisition-panel {
+  --columns: 3;
+  --slot: clamp(8px, .75vw, 14px);
+  --light: #d3e2ed;
+  --ruling: linear-gradient(90deg, #87abc418 1px, transparent 1px) 0 0 / 22px 22px,
+    linear-gradient(#87abc418 1px, transparent 1px) 0 0 / 22px 22px;
+  --hatch: repeating-linear-gradient(118deg, currentColor 0 5px, transparent 5px 10px);
+  width: min(1510px,100%);
+  padding: clamp(16px,2.1vh,28px) clamp(20px,2vw,34px);
+  background: linear-gradient(125deg,#203442cf,#0f1c27ec 42%,#0b151ffa), var(--fd-grain), var(--surface-card);
+  background-blend-mode: normal, soft-light, normal;
+  border: 1px solid #536474;
+  border-radius: 8px;
+  box-shadow: inset 0 2px #cdd8dd38, inset 0 -4px 0 #02080d70, 0 0 0 4px #071017, 0 18px 48px #020508cc;
   font-variant-numeric: tabular-nums;
-  line-height: 1.3;
 }
-#overlay .requisition-status, #overlay .requisition-upgrades .requisition-gain { color: var(--muted); }
-#overlay .requisition-upgrades .requisition-gain { font-weight: 400; text-wrap: pretty; }
-#overlay .requisition-upgrades .upgrade-change { display: inline-block; color: var(--text); }
-#overlay .requisition-upgrades .requisition-item { grid-template-areas: 'art name price' 'art gain gain'; }
-#overlay .requisition-upgrades .requisition-price { align-self: end; }
-#overlay .requisition-price {
-  grid-area: price;
-  align-self: start;
-  color: var(--neutral-accent);
-  font-size: var(--text-lg);
-  font-weight: 600;
-  line-height: 1.2;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+#overlay .panel.requisition-panel.sector-console {
+  & .requisition-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--slot);
+    padding: clamp(9px,1.4vh,18px) clamp(12px,1.3vw,24px);
+    margin-bottom: clamp(12px,1.7vh,24px);
+    border-radius: 4px;
+    background: linear-gradient(90deg, #08131d 4%,#0a1420 23%,#0c1a2636 33%,#0a1420 45%),
+      url('/assets/ui/studio/route-freight-hold.webp') 29% 12% / 20% auto no-repeat, #0b1621;
+    box-shadow: var(--fd-inset);
+    border-left: 4px solid var(--signal);
+  }
+  & .requisition-header > div:first-child { flex: 1; }
+  & .requisition-header h2 { font-size: clamp(32px,3.3vw,58px); margin: 0; }
+  & .requisition-header .eyebrow {
+    color: var(--signal-light); margin: 0 0 5px;
+    font: 600 clamp(12px,1vw,16px)/1 var(--font-body);
+  }
+  & .requisition-header .eyebrow::before {
+    border-radius: 0; box-shadow: none; width: 30px; background: var(--hatch);
+  }
+  & .panel-intro { margin: 3px 0 0; font-size: var(--text-sm); }
+  & .supply-included {
+    max-width: 33%;
+    display: flex; align-items: center; gap: 10px;
+    padding-right: clamp(14px,1.6vw,28px);
+    border-right: 1px solid var(--menu-edge);
+    color: var(--recovery);
+  }
+  & .supply-included b, & .station-receipt b {
+    display: block; text-transform: uppercase; letter-spacing: .1em;
+    font: 600 clamp(12px,.9vw,16px)/1.2 var(--font-body);
+  }
+  & .supply-included strong { display: block; font: 700 clamp(21px,1.55vw,30px)/1.2 var(--font-display); color: var(--paper); }
+  & .supply-included img { width: clamp(50px,4.2vw,80px); height: clamp(50px,4.2vw,80px); object-fit: contain; }
+  & .requisition-resources { background: none; box-shadow: none; padding: 0; gap: clamp(10px,1vw,20px); }
+  & .requisition-resources :is(.resource-badge,.credit-balance,.credit-balance b) {
+    font: 600 clamp(20px,1.55vw,30px)/1 var(--font-display); color: var(--paper); text-shadow: none;
+  }
+  & .requisition-resources .credit-balance { color: var(--gold); padding-left: 12px; }
+  & .credit-balance b { font-weight: 700; font-size: 1.22em; }
+  & .requisition-stock { scroll-padding: 5px; }
+  & .requisition-stock h3 {
+    grid-column: 1 / -1; display: flex; align-items: center; gap: 12px;
+    font: 700 clamp(20px,1.6vw,30px)/1.1 var(--font-display);
+    color: var(--paper); margin: 0; letter-spacing: .02em;
+  }
+  & .requisition-stock h3::after { content: ''; height: 1px; flex: 1; background: var(--menu-edge); }
+  & .supply-doctrine {
+    display: grid; grid-template-columns: repeat(var(--supply-options),minmax(0,1fr));
+    gap: var(--slot); margin-bottom: clamp(14px,2vh,28px);
+  }
+  & .supply-doctrine h3 { font-size: clamp(24px,2vw,36px); }
+  & .supply-doctrine h3 b {
+    color: var(--ink); background: var(--signal);
+    font: 700 clamp(15px,1.1vw,20px)/1 var(--font-display); letter-spacing: .08em; text-transform: uppercase;
+    padding: .3em .65em; clip-path: polygon(0 0,100% 0,100% 72%,94% 100%,0 100%);
+  }
+  & .supply-doctrine h3::after { background: linear-gradient(90deg,#ffad4599,transparent); }
+  & .supply-doctrine-option {
+    display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto 1fr auto;
+    gap: clamp(5px,.8vh,10px); text-align: left; min-width: 0;
+    padding: clamp(10px,1vw,18px);
+    border: 1px solid #876d4e; border-top: 3px solid var(--signal);
+    background: linear-gradient(145deg,#334759,#1b2b39 65%,#142535);
+    box-shadow: inset 0 1px 0 #eff5ff33, 0 3px 0 var(--void); border-radius: 4px;
+  }
+  & .supply-doctrine-option strong {
+    display: flex; align-items: center; gap: .36em;
+    font: 700 clamp(25px,2vw,38px)/1.08 var(--font-display);
+  }
+  & .supply-doctrine-option strong svg { width: 1.05em; height: 1.05em; color: var(--signal-light); }
+  & .supply-doctrine-option > span.augment-benefit {
+    min-height: 0; font: 400 clamp(14px,1.03vw,19px)/1.25 var(--font-body); color: var(--light);
+  }
+  & .supply-comparison {
+    position: relative; display: grid; grid-template-columns: repeat(2,minmax(0,1fr));
+    padding: 0; overflow: hidden; background: var(--ruling), var(--surface-sunken);
+    border: 1px solid var(--menu-rule); border-radius: 3px;
+  }
+  & .supply-transformation { text-align: center; padding: 5px 0 1px; color: var(--light); }
+  & .supply-transformation:last-child {
+    color: var(--recovery); border-left: 1px solid #8ce6c349;
+    background: linear-gradient(120deg,#1d675c3b,#2c987637);
+  }
+  & .supply-transformation small { font: 600 clamp(12px,.92vw,16px)/1.2 var(--font-body); }
+  & .supply-transformation:first-child small::before { content: 'Before · '; }
+  & .supply-transformation .ability-vignette {
+    display: block; color: inherit; margin: 0; width: 100%; height: clamp(64px,5.8vw,106px);
+  }
+  & .supply-comparison .screen-arrow {
+    position: absolute; z-index: 1; top: 56%; left: 50%; transform: translate(-50%,-50%);
+    width: 24px; height: 24px; padding: 3px; border-radius: 50%;
+    color: var(--ink); background: var(--recovery); box-shadow: 0 0 0 3px #081519;
+  }
+  & .supply-doctrine-option:enabled[data-inspecting] {
+    background: var(--signal); box-shadow: var(--fd-press); border-color: var(--signal-light);
+    & :is(strong,strong svg,span.augment-benefit) { color: var(--ink); }
+    & .supply-comparison { background-color: var(--void); }
+  }
+  & .requisition-groups, & .requisition-grid, & .requisition-upgrades {
+    display: grid; gap: var(--slot); min-width: 0;
+  }
+  & .requisition-groups { grid-template-columns: minmax(0,1fr); }
+  & .requisition-grid { grid-template-columns: repeat(var(--columns),minmax(0,1fr)); }
+  & .requisition-upgrades { grid-template-columns: repeat(auto-fit,minmax(min(100%,400px),1fr)); }
+  & .requisition-groups[data-unified=true] {
+    grid-template-columns: repeat(var(--columns),minmax(0,1fr));
+    & .requisition-grid, & .requisition-upgrades { display: contents; }
+  }
+  & .requisition-item {
+    --art-size: clamp(72px,9vh,112px);
+    display: grid; align-items: center; grid-template-columns: var(--art-size) minmax(0,1fr) auto;
+    min-width: 0; gap: var(--slot); text-align: left;
+    padding: 6px clamp(10px,1vw,18px) 6px 6px;
+    background: linear-gradient(115deg,#273e50,#1a2c39);
+    border: 1px solid #4d6271; border-radius: 4px; box-shadow: inset 0 1px #e6f5ff14, 0 2px #060e16;
+  }
+  & .requisition-item .service-illustration {
+    display: block; width: var(--art-size); height: var(--art-size); object-fit: contain;
+    padding: 4%; border-radius: 3px; background: var(--ruling), radial-gradient(#284455,#0a1722);
+  }
+  & .requisition-item .service-stamp { display: grid; place-items: center; color: var(--arc); }
+  & .stock-description { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 10px; }
+  & .requisition-item .requisition-name { width: 100%; font: 600 clamp(19px,1.5vw,28px)/1.1 var(--font-display); }
+  & .requisition-item .requisition-price {
+    font: 700 clamp(19px,1.4vw,27px)/1 var(--font-display); color: var(--gold);
+    white-space: nowrap; padding: 6px 8px; background: #06121dc2; border-radius: 3px;
+  }
+  & .requisition-item .requisition-price small { font-size: .73em; }
+  & .requisition-item .requisition-gain, & .requisition-status {
+    color: var(--recovery); font: 600 clamp(14px,1vw,18px)/1.23 var(--font-body);
+  }
+  & .requisition-upgrades .requisition-gain { color: var(--light); font-weight: 400; }
+  & .upgrade-change { color: var(--recovery); display: inline-block; }
+  & .requisition-item:disabled {
+    filter: none; background: #101d28; border-color: #394959;
+    & .service-illustration { opacity: .8; filter: saturate(.65); }
+    & .requisition-price, & .requisition-name, & .requisition-gain { color: var(--light); opacity: 1; }
+    & .requisition-status { color: var(--muted); }
+    & .requisition-status[data-short=true] { color: #ffba97; }
+  }
+  & .requisition-item:enabled[data-inspecting] {
+    background: linear-gradient(120deg,#384856,#332b25); border-color: var(--signal);
+    box-shadow: inset 3px 0 var(--signal);
+    & .requisition-price { color: var(--ink); background: var(--signal); }
+  }
+  & button:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+  & .route-supply {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 0 0 0 12px; background: #12222e; border-radius: 4px; border: 1px solid var(--menu-rule);
+  }
+  & .route-supply-heading { display: flex; align-items: center; gap: 10px; }
+  & .route-supply-heading strong { color: var(--paper); font-size: clamp(15px,1.05vw,19px); }
+  & .route-supply-heading p { color: var(--muted); font-size: clamp(14px,1vw,18px); margin: 0; line-height: 1.2; }
+  & .route-supply button { width: 33%; flex-shrink: 0; }
+  & .requisition-footer {
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    padding-top: clamp(10px,1.5vh,20px); margin-top: clamp(12px,1.6vh,22px);
+    border-top: 1px solid var(--menu-edge);
+  }
+  & .station-receipt { color: var(--paper); font: 600 clamp(16px,1.12vw,22px)/1.3 var(--font-body); }
+  & .station-receipt :is(.station-default,.station-preview) { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; }
+  & .station-receipt b { color: var(--recovery); }
+  & .station-receipt strong { color: var(--gold); white-space: nowrap; }
+  & .station-default .augment-target { display: inline-flex; align-items: center; gap: 5px; }
+  & .station-default .augment-target > span { display: none; }
+  & .requisition-footer #claim {
+    min-height: clamp(44px,5vh,56px); font: 700 clamp(18px,1.36vw,26px)/1 var(--font-display);
+    text-transform: uppercase; letter-spacing: .04em;
+  }
+  & .requisition-footer #claim:disabled { filter: none; border: 1px solid var(--menu-edge); background: #101a23; }
+  & #claim:disabled svg { color: var(--signal); }
+  & #claim svg { width: 22px; height: 22px; }
 }
-#overlay .requisition-price small { margin-left: 1px; color: var(--gold); font-size: var(--text-2xs); font-weight: 600; letter-spacing: 0.08em; }
 
-/* Disabled: solid hairline, muted art and copy. */
-#overlay .requisition-item:disabled { opacity: 1; filter: none; color: var(--muted); background: var(--surface-base); border: 1px solid var(--hairline); box-shadow: none; cursor: default; }
-#overlay .requisition-item:disabled .service-illustration { opacity: 0.55; filter: grayscale(0.7); }
-#overlay .requisition-item:disabled .requisition-name { color: var(--text); }
-#overlay .requisition-item:disabled :is(.requisition-price, .requisition-gain) { opacity: 0.6; }
-
-/* ---------- Free rig-return pair: "Free · choose one" ---------- */
-#overlay .supply-doctrine {
-  display: grid;
-  grid-template-columns: repeat(var(--supply-options, 1), minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 16px;
-  padding: 12px;
-  border: 1px solid color-mix(in srgb, var(--recovery) 30%, transparent);
-  border-radius: var(--radius-panel);
-  background: color-mix(in srgb, var(--recovery) 4%, var(--surface-base));
+/* When all three bays are occupied, keep the special ammunition beside the
+   bench and the main stock in two rows. */
+@media (min-width: 1151px) {
+  #overlay .panel.requisition-panel.sector-console .requisition-groups:has(.route-supply):not(:has(.requisition-upgrades button + button)) {
+    grid-template-columns: minmax(0,1fr) minmax(0,2fr);
+    & .requisition-grid { grid-column: 1 / -1; }
+    & .route-supply button { width: 43%; }
+  }
 }
-#overlay .supply-doctrine h3 { grid-column: 1 / -1; margin: 0 0 2px; color: var(--recovery); }
-#overlay .supply-doctrine-option {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  align-content: center;
-  gap: 4px 10px;
-  padding: 10px 12px;
-  color: var(--text);
-  text-align: left;
-  background: var(--surface-card);
-  border: 1px solid var(--hairline);
-  border-top-color: color-mix(in srgb, var(--recovery) 60%, transparent);
-  border-radius: var(--radius);
-  transition: background-color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
-}
-#overlay .supply-doctrine-option:enabled:hover { background: var(--surface-raised); border-color: color-mix(in srgb, var(--recovery) 55%, transparent); }
-#overlay .supply-doctrine-option strong { color: var(--text-strong); font-size: var(--text-lg); font-weight: 600; line-height: 1.2; }
-#overlay .supply-doctrine-option > span:not(.supply-transformation) { color: var(--muted); font-size: var(--text-sm); line-height: 1.35; }
-#overlay .supply-doctrine-option .supply-comparison {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  text-align: center;
-}
-#overlay .supply-transformation small { display: block; color: var(--muted); font-size: var(--text-xs); }
-#overlay .supply-comparison .supply-transformation:last-child small::before { content: '→'; margin-right: 5px; color: var(--recovery); font-weight: 600; }
-#overlay .supply-transformation .ability-vignette { display: block; width: 100%; height: 43px; margin: 2px 0 0; color: var(--recovery); }
-
-/* ---------- Guardian route supply (Coolant Plant) ---------- */
-#overlay .route-supply {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-panel);
-  background: var(--surface-card);
-}
-#overlay .route-supply-heading { display: flex; align-items: center; gap: 12px; min-width: 0; }
-#overlay .route-supply-heading strong { color: var(--text-strong); font-size: var(--text-md); font-weight: 600; }
-#overlay .route-supply p { margin: 2px 0 0; color: var(--muted); font-size: var(--text-sm); }
-#overlay .route-supply-guardian { width: 88px; height: 48px; object-fit: contain; border-radius: var(--radius-sm); background: var(--surface-sunken); }
-#overlay .route-supply button { flex-shrink: 0; gap: 10px; }
-#overlay .route-supply .service-illustration { display: inline-block; width: 28px; height: 28px; border: 0; background: none; }
-#overlay .route-supply :is(.requisition-gain, .requisition-status, .requisition-price) { align-self: center; }
-
-/* ---------- Footer ---------- */
-#overlay .requisition-footer {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 12px 24px;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid var(--hairline);
-}
-#overlay .requisition-footer .primary, #overlay .requisition-footer .secondary { min-height: 48px; }
-#overlay .requisition-footer #claim .augment-target { display: inline-flex; margin: 0 4px; color: inherit; }
-#overlay .requisition-footer #claim .augment-target > span { display: none; }
-#overlay .requisition-footer #claim .augment-target kbd { color: var(--text); }
-
-#overlay .requisition-item .transformation-preview { color: var(--service-color); }
-#overlay .requisition-item .transformation-preview .ability-vignette { display: block; width: 100%; height: 62px; }
-
-/* ---------- Narrow desktop / compact height ---------- */
-@media (max-width: 1150px) {
-  #overlay .service-shop.requisition-groups { grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr); }
-  #overlay .service-shop.requisition-groups:has([data-purchase=revive]) { grid-template-columns: minmax(0, 1.3fr) minmax(260px, 1fr); }
-  #overlay .requisition-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #overlay .requisition-upgrades .requisition-grid { grid-template-columns: minmax(0, 1fr); }
+#overlay .panel.requisition-panel.sector-console:has(.supply-doctrine, [data-purchase=revive], .requisition-upgrades button + button) {
+  & .requisition-item { --art-size: clamp(44px,6.1vh,70px); }
+  & .requisition-item .requisition-name { font-size: clamp(18px,1.3vw,24px); }
 }
 @media (max-height: 800px) {
-  #overlay .requisition-header { margin-bottom: 12px; padding-bottom: 10px; }
-  #overlay .requisition-item { padding: 6px 10px 6px 6px; gap: 4px 10px; }
-  #overlay .supply-doctrine { padding: 8px 10px; margin-bottom: 10px; }
-  #overlay .supply-doctrine-option { padding: 6px 10px; }
-  #overlay .route-supply { padding: 6px 10px; }
-  #overlay .route-supply-guardian { height: 36px; width: 64px; }
-  #overlay .route-supply-heading p { margin: 0; }
-  #overlay .route-supply button { min-height: 38px; padding-block: 4px; }
-  #overlay .requisition-footer { margin-top: 12px; padding-top: 12px; }
-  #overlay .requisition-footer .primary, #overlay .requisition-footer .secondary { min-height: 44px; }
-}
-
-/* Use larger illustrations only when the whole selection fits together. */
-@media (min-height: 670px) and (min-width: 1151px) {
-  #overlay .requisition-panel .requisition-groups[data-pair-pending=false]:not(:has([data-purchase=revive], .requisition-upgrades button:nth-child(2))) {
-    & .requisition-item {
-      grid-template-areas: 'art art' 'name price' 'gain gain';
-      grid-template-columns: minmax(0,1fr) auto;
-      gap: 5px 8px; padding: 0 14px 14px; overflow: hidden;
-    }
-    & .requisition-price { align-self: center; }
-    & .requisition-item > .service-illustration {
-      display: block; width: calc(100% + 28px); height: clamp(78px,12vh,154px);
-      margin: 0 -14px 6px; border: 0; border-radius: 0; object-fit: cover;
-    }
-    & .requisition-upgrades .service-illustration { height: clamp(86px,16vh,200px); }
+  #overlay .panel.requisition-panel.sector-console {
+    --slot: 8px;
+    & .requisition-footer { padding-top: 9px; margin-top: 11px; }
+    & .requisition-header { margin-bottom: 10px; padding-block: 8px; }
+    & .supply-doctrine { margin-bottom: 12px; }
+    & .supply-doctrine-option { padding: 8px 10px; gap: 5px; }
+    & .supply-transformation .ability-vignette { height: 65px; }
+    & .requisition-item { --art-size: 64px; }
+    & .requisition-item .requisition-price { font-size: 18px; }
+    & .requisition-item .requisition-name { font-size: 18px; }
   }
 }
-@media (max-width: 1150px), (max-height: 700px) {
-  #overlay .requisition-panel .requisition-item { column-gap: 8px; grid-template-columns: 48px minmax(0,1fr) auto; }
-  #overlay .requisition-panel .requisition-item > .service-illustration { width: 48px; height: 48px; }
-}
-@media (max-height: 700px) {
-  #overlay .requisition-panel .requisition-groups:has([data-purchase=revive]) {
-    & .requisition-grid { gap: 8px; }
-    & .requisition-item { padding-block: 4px; row-gap: 3px; }
-    & .service-illustration { height: 42px; }
+@media (max-width: 1150px) {
+  #overlay.modal-overlay > .panel.sector-console.requisition-panel {
+    & .requisition-header { flex-wrap: wrap; }
+    & .requisition-header h2 { font-size: 32px; }
+    & .requisition-resources { gap: 9px; }
+    & .requisition-resources :is(.resource-badge,.credit-balance,.credit-balance b) { font-size: 18px; }
+    & .supply-included { max-width: none; }
+    & .supply-included img { display: none; }
+    & .requisition-item { --art-size: 46px; gap: 6px; padding-right: 8px; }
+    & .requisition-item .requisition-price { font-size: 17px; padding-inline: 5px; }
+    & .requisition-item .requisition-name { font-size: 17px; }
+    & .supply-doctrine-option strong { font-size: 22px; }
+    & .supply-transformation:first-child small::before { content: ''; }
+    & .supply-comparison .screen-arrow { width: 18px; height: 18px; padding: 1px; }
   }
 }
-/* At this width a third row would hide the route offer below the fold. */
-@media (min-width: 961px) and (max-width: 1150px) {
-  #overlay .requisition-panel [data-pair-pending=true] > :first-child .requisition-grid {
-    grid-template-columns: repeat(3, minmax(0,1fr));
-    & .requisition-item { grid-template-columns: 34px minmax(0,1fr) auto; gap: 4px 6px; padding: 8px 6px; }
-    & .service-illustration { width: 34px; height: 34px; }
+@media (max-width: 920px) {
+  #overlay.modal-overlay > .panel.sector-console.requisition-panel {
+    --columns: 2;
+    & .supply-doctrine { grid-template-columns: minmax(0,1fr); }
+    & .supply-doctrine-option { grid-template-columns: 1fr 1.3fr; }
+    & .supply-comparison { grid-area: 1 / 2 / 4 / 3; }
+    & .requisition-header { background: var(--surface-sunken); }
+    & .requisition-header > div:first-child { flex-basis: 210px; }
+    & .route-supply button { min-width: 210px; }
+    & .requisition-footer #claim { padding-inline: 12px; max-width: 46%; font-size: 16px; }
+    & .station-receipt { font-size: 14px; }
   }
 }
-@media (max-width: 960px) {
-  #overlay .requisition-panel .requisition-item:not([data-purchase=rig-return]) { grid-template-areas: 'name price' 'gain gain'; grid-template-columns: minmax(0,1fr) auto; }
-  #overlay .requisition-panel .requisition-item > .service-illustration { display: none; }
-  #overlay .requisition-panel .service-shop.requisition-groups { grid-template-columns: minmax(0, 1.3fr) minmax(220px,1fr); gap: 10px; }
+@media (max-width: 700px) {
+  #overlay.modal-overlay > .panel.sector-console.requisition-panel {
+    --columns: 1;
+    & .supply-doctrine-option { grid-template-columns: minmax(0,1fr); }
+    & .supply-comparison { grid-area: auto; }
+    & .route-supply { display: grid; padding: 8px; }
+    & .route-supply button { width: 100%; }
+  }
 }
