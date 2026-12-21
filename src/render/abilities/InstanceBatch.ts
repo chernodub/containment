@@ -161,8 +161,9 @@ ${kind === 'decal' ? `
   c=mix(vec3(.032,.013,.038),vec3(.56,.21,.82),vein*(.48+.50*n));
  }
  else if(variant==16.){
-  float edge=.89+.075*sin(5.*a0+.65)+.035*sin(13.*a0)+.02*(n-.5);
-  a*=(1.-smoothstep(edge-.035,edge,d))*(.14+.68*smoothstep(edge-.22,edge-.07,d))*(.35+.65*n);
+  // The cooled residue breaks up into soot and isolated streaks.
+  float soot=abilityNoise(p*3.1)+.42*n+.15*cracks;
+  a*=(1.-smoothstep(.59,.99,d))*smoothstep(.13,.74,soot-.34*d)*.66;
  }
  else if(variant==15.){
   float along=uvLocal.x;
