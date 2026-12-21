@@ -395,6 +395,15 @@ function keyIcon(key:string):string{
 const faceBadge=(kind:string,iconName:keyof typeof CARD_ICONS,label:string,extra='')=>`<span class="cf-badge ${extra}" data-badge="${kind}" role="img" aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">${CARD_ICONS[iconName]}</span>`;
 const keyChip=(keyCap:string)=>keyCap?`<span class="cf-key" aria-label="Key ${escapeHtml(keyCap)}">${escapeHtml(keyCap==='SHIFT'?'Shift':keyCap)}</span>`:'';
 
+/** Show the next reaction threshold consistently in offers, loadout and recap. */
+const reactionTarget = (count: number) => count < 3 ? 3 : 5;
+function reactionProgress(id: CoreDivisionId, count: number, previous?: number) {
+  const target = reactionTarget(count);
+  const name = REACTIONS[id][0] + (target === 5 ? ' +' : '');
+  const from = previous === undefined ? '' : `${previous} → `;
+  return `${name} · ${count >= target ? 'Max' : `${from}${count}/${target}`}`;
+}
+
 export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord?: FieldRecord, payout=''): string {
   const offers=game.rewardOffers, {build,run}=game.expedition, credits=game.combat.snapshot.credits;
   const starting=run.phase==='starting-boon', guardian=game.node.reward==='rare-upgrade', source=game.rewardSource;
@@ -429,9 +438,7 @@ export function draftScreen(game: DepthGame, installed?: DraftOffer, fieldRecord
     if(id==='logistics')return {projected,after};
     const was=before.counts[id], count=after.counts[id];
     if(count<=was||count===3||count>=5)return {projected,after};
-    const target=count<3?3:5;
-    const reaction=REACTIONS[id][0]+(target===5?' +':'');
-    return {projected,after,progress:`${reaction} · ${was} → ${count} / ${target}`};
+    return {projected,after,progress:reactionProgress(id,count,was)};
   });
   // When every pick advances the same reaction, say it once and leave the diagrams clear.
   const common=projections[0]?.progress;
@@ -1006,9 +1013,9 @@ function pauseEquipment(game: DepthGame, credit: (key:string)=>string) {
 
 function pauseDivision(id: keyof typeof DIVISIONS, count: number, owned: string) {
   const d = DIVISIONS[id], online = count >= RESONANCE_THRESHOLD;
-  const steps = id === 'logistics' ? RESONANCE_THRESHOLD : 5;
+  const steps = id === 'logistics' ? RESONANCE_THRESHOLD : reactionTarget(count);
   const progress = Array.from({length:steps}, (_, index) => `<i data-earned="${index < count}"></i>`).join('');
-  const reaction = id === 'logistics' ? '' : `<details><summary>${REACTIONS[id][0]} · ${count >= steps ? 'Max' : count + '/' + steps}</summary>
+  const reaction = id === 'logistics' ? '' : `<details><summary>${reactionProgress(id,count)}</summary>
     <p>${count < 3 ? 'At 3 · ' : ''}${REACTIONS[id][1]}. ${count < 5 ? 'At 5 · ' : ''}${REACTIONS[id][2]}.</p></details>`;
   return `<section style="--division:${d.color}" data-online="${online}">
     <header><h3>${d.short}</h3><span>Resonance ${online ? 'online' : count+'/'+RESONANCE_THRESHOLD}</span></header>
@@ -1109,7 +1116,7 @@ export function buildIcons(game: DepthGame, recap = false): string {
       return `<li title="${escapeHtml(fittedCardName(build,boon)+' · '+boonDescription(boon,build))}">${icon(boonIcon(m))}<span>${escapeHtml(fittedCardName(build,boon))}</span><small>${isLegend(boon)?'Legendary':isWeaponCard(boon)?'Weapon':rarityPill(rank.tier)+' '+levelPips(rank.level)}${credit(`boon:${boon}`)}</small></li>`;
     });
     if(!recap)return pauseDivision(id,count,owned.join(''));
-    return `<section style="--division:${d.color}"><h3>${d.short}</h3><b>${online?'Resonance online':`Resonance ${count}/${RESONANCE_THRESHOLD}`}</b>${online?`<p>${escapeHtml(d.resonance)}</p>`:''}${id==='logistics'?'':`<p><b>${REACTIONS[id][0]} · ${count>=5?'Max':count+'/5'}</b> — ${count<3?'At 3 · ':''}${REACTIONS[id][1]}. ${count<5?'At 5 · ':''}${REACTIONS[id][2]}.</p>`}<ul>${owned.join('')}</ul></section>`;
+    return `<section style="--division:${d.color}"><h3>${d.short}</h3><b>${online?'Resonance online':`Resonance ${count}/${RESONANCE_THRESHOLD}`}</b>${online?`<p>${escapeHtml(d.resonance)}</p>`:''}${id==='logistics'?'':`<p><b>${reactionProgress(id,count)}</b> — ${count<3?'At 3 · ':''}${REACTIONS[id][1]}. ${count<5?'At 5 · ':''}${REACTIONS[id][2]}.</p>`}<ul>${owned.join('')}</ul></section>`;
   }).join('');
   const station=Object.values(STATIONS).map(({tool,name,color})=>{
     const card=stationCard(tool);
