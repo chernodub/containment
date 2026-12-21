@@ -1,6 +1,7 @@
 import { submitInstances, uploadPrefix } from './InstanceUploads';
 import { Cut, grenadeHeight, DISCHARGE, DISCHARGE_FRAGMENT, PRESSURE_FRAGMENT, STREAK_FRAGMENT } from './vfx/Ordnance';
 import type { CombatMotion } from './CombatMotion';
+import { EliteTelegraphs, ELITE_INK } from './vfx/EliteTelegraphs';
 import {Ichor} from './vfx/Ichor';
 import {BoonVisuals} from './vfx/BoonVisuals';
 import {FULL_COMBAT_VIEWPORT,type CombatViewport} from './camera/HudCombatFraming';
@@ -24,6 +25,7 @@ import type {GraphicsOptions} from './graphicsOptions';
 import type {GraphicsTier} from './FrameBudget';
 import type {DeathCue} from './DeathRagdolls';
 const WHITE=new T.Color(0xffffff);
+const NATIVE_WARNING_CAPACITY=2+64;
 const meleeWarningWeight=(family:string,elite=false)=>family==='crawler'?(elite?.17:.12):family==='stalker'?.56:family==='brute'||family==='carrier'?.48:elite?.34:.24;
 export type AttackEffectOptions=Partial<GraphicsOptions>&{reducedMotion?:boolean;tier?:GraphicsTier};
 export type AttackFeedback={
@@ -45,6 +47,7 @@ void main(){vShape=effectShape;
  vFrame=effectFrame;vUv=uv;vColor=instanceColor;vAlpha=effectAlpha;warningWorld=(modelMatrix*instanceMatrix*vec4(position,1.0)).xz;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0);}`;
 const fragment=`uniform sampler2D map;uniform float inset;uniform float grid;uniform float textured;uniform float flashScale;varying float vFrame;uniform float style;varying vec4 vShape;varying vec2 vUv;varying vec3 vColor;varying float vAlpha;
 ${GRAPHIC_COMBUSTION_GLSL}
+${ELITE_INK}
 uniform vec4 warningOrigin[57];uniform vec4 warningSize[57];uniform vec4 warningTime[57];
 uniform vec2 warningMarine;uniform int warningCount;uniform int primaryWarning;uniform float warningFillScale;varying vec2 warningWorld;
 void main(){vec2 p=vUv*2.0-1.0;float d=length(p);float alpha=vAlpha;vec3 color=vColor;
@@ -67,6 +70,10 @@ if(style>6.5){
   color+=vec3(.39,.61,.12)*film*max(0.,-p.y)+vec3(.69,.78,.44)*glint;
   alpha*=smoothstep(0.0,.18,tailT)*(1.0-smoothstep(.86,1.0,dist));
  }
+}
+else if(style>5.5 && vFrame>3.5){
+ vec4 elite=eliteInk(p,vFrame,vShape,flashScale);
+ color=elite.rgb; alpha=elite.a;
 }
 else if(style>5.5 && vFrame>2.5){
  // Exposed recovery: four thin corner brackets, so it cannot be mistaken for the elite's full gold ring.
@@ -214,6 +221,8 @@ function pool(scene:T.Scene,geometry:T.BufferGeometry,count:number,style:number,
 }
 /** Bounded GPU instance pools: no lights or draw call per pellet / particle. */
 export class AttackEffects {
+ readonly elite=new EliteTelegraphs();
+ private nativeCount=0;
  private readonly nativeWarnings=Array.from({length:32},()=>({active:false,brooding:false,secondPod:{shape:'circle',x:0,z:0} as Telegraph,id:0,family:'',melee:false,later:false,striking:false,heavy:false,weight:1,durationMs:1,remainingMs:0,shape:{shape:'line',x:0,z:0,length:-1,width:0,angle:0} as Telegraph}));
  private readonly shooters = new Map<number, {x:number;y:number;z:number;angle:number;progress:number;fade:number}>();
  private readonly activeShooters = new Set<number>();
@@ -229,6 +238,7 @@ export class AttackEffects {
  }
  /** Presentation-only overlap for the suit locator; no attack acceptance uses this. */
  warningNear(x:number,z:number,padding=.8):boolean{
+  if(this.elite.near(x,z,padding))return true;
   for(const warning of this.nativeWarnings){
    if(!warning.active)continue;
    if(warning.brooding && Math.hypot(x-warning.secondPod.x,z-warning.secondPod.z)<=(warning.secondPod.radius??0)+padding)return true;
@@ -251,7 +261,7 @@ export class AttackEffects {
  }
  private readonly priorityShape={shape:'circle' as const,x:0,z:0,radius:0};
  /** Read-only live hostile warning footprints for friendly-effect priority. No copies or rendering changes. */
- forEachHostilePriority(visit:(shape:Readonly<Telegraph>)=>void):void{for(const warning of this.nativeWarnings)if(warning.active&&warning.shape.length!==-1){visit(warning.shape);if(warning.brooding)visit(warning.secondPod);}for(const p of this.pulses){if(!p.stable||p.age>=p.life)continue;const s=this.priorityShape;s.x=p.p.x;s.z=p.p.z;s.radius=p.radius;visit(s);}if(this.bossWarning){const s=this.priorityShape,w=this.bossWarning;s.x=w.x;s.z=w.z;s.radius=w.radius;visit(s);}}
+ forEachHostilePriority(visit:(shape:Readonly<Telegraph>)=>void):void{this.elite.visit(visit);for(const warning of this.nativeWarnings)if(warning.active&&warning.shape.length!==-1){visit(warning.shape);if(warning.brooding)visit(warning.secondPod);}for(const p of this.pulses){if(!p.stable||p.age>=p.life)continue;const s=this.priorityShape;s.x=p.p.x;s.z=p.p.z;s.radius=p.radius;visit(s);}if(this.bossWarning){const s=this.priorityShape,w=this.bossWarning;s.x=w.x;s.z=w.z;s.radius=w.radius;visit(s);}}
  forEachShooterPriority(visit:(x:number,y:number,z:number,angle:number,id:number)=>void):void {
   for (const [id,cue] of this.shooters) visit(cue.x,cue.y,cue.z,cue.angle,id);
  }
@@ -315,7 +325,7 @@ export class AttackEffects {
   });
   this.maskedGround.push(this.boons.batch.material);
   this.hostileMesh=pool(scene,new T.PlaneGeometry(2,2),320,7);this.hostileMesh.name='hostile-projectiles';this.hostileMesh.renderOrder=40;(this.hostileMesh.material as T.Material).depthTest=false;
-  this.hostileWarningMesh=pool(scene,new T.PlaneGeometry(2,2),2+64,6);this.hostileWarningMesh.name='hostile-warning-union';this.hostileWarningMesh.renderOrder=30;(this.hostileWarningMesh.material as T.Material).depthTest=true;(this.hostileWarningMesh.material as T.Material).forceSinglePass=true;
+  this.hostileWarningMesh=pool(scene,new T.PlaneGeometry(2,2),NATIVE_WARNING_CAPACITY+16,6);this.hostileWarningMesh.name='hostile-warning-union';this.hostileWarningMesh.renderOrder=30;(this.hostileWarningMesh.material as T.Material).depthTest=true;(this.hostileWarningMesh.material as T.Material).forceSinglePass=true;
   Object.assign((this.hostileWarningMesh.material as T.ShaderMaterial).uniforms,{warningMarine:{value:new T.Vector2()},warningOrigin:{value:this.originBuffer},warningSize:{value:this.sizeBuffer},warningTime:{value:this.timeBuffer},warningCount:this.unionCount,primaryWarning:this.primaryWarning,warningFillScale:this.unionFillScale});
   this.emptyPriorityTexture.needsUpdate=true;
   for (const mesh of [this.decalMesh,this.pulseMesh,this.slashMesh,this.beamMesh,this.fireMesh,this.smokeMesh,this.glowMesh]) {
@@ -691,6 +701,10 @@ export class AttackEffects {
  event(e:GameEffect,deathCue:DeathCue='none',targetFamily?:string,frozenBody?:T.Vector3,
   actor?:{root:T.Object3D;height:number},lift=0){
   if(this.disposed)return;
+  if((e.type==='enemy-warning'||e.type==='enemy-attack')&&e.elitePower&&e.elitePower!=='charge'){
+   if(e.elitePower==='link'&&e.elitePhase==='break')this.elite.snap(e);
+   return;
+  }
   if(e.elementalImpact){
    this.boons.event(e);
    if(e.elementalImpact.burstOwner)return;
@@ -1163,7 +1177,14 @@ export class AttackEffects {
   return index+1;
  }
  update(dt:number,camera:T.Camera,bullets:readonly Bullet[],marineX=Infinity,marineZ=Infinity,marineRadius=0,targets?:readonly EnemySnapshot[],actorPosition?:(id:number)=>T.Vector3|undefined,strikePosition?:(id:number)=>T.Vector3|undefined,viewport:CombatViewport=FULL_COMBAT_VIEWPORT,game?:DepthGame,motion?:CombatMotion,overclockMs=0){
-  if(dt<=0||this.disposed)return;
+  if(this.disposed)return;
+  // A paused refresh or hit stop can still bring a new snapshot. Replace
+  // only the elite tail, preserving all native clocks and severed ends.
+  if(dt<=0){
+   if(this.elite.visible || this.hostileWarningMesh.count>this.nativeCount)
+    this.finish(this.hostileWarningMesh,this.elite.draw(this.hostileWarningMesh,this.nativeCount,0));
+   return;
+  }
   const allowProbe=this.wallQueue.length<2;
   for(let i=0;i<2&&this.wallQueue.length;i++)this.wallQueue.shift()!();
   this.ichor.update(dt,camera,this.wallProbe,this.world,allowProbe);
@@ -1271,13 +1292,16 @@ export class AttackEffects {
   (this.hostileWarningMesh.material as T.ShaderMaterial).uniforms.warningMarine.value.set(marineX,marineZ);
   this.unionFillScale.value=Math.min(1,.028/Math.max(.028,this.warningCoverage));
   if(this.unionCount.value){this.dummy.position.set((this.warningMinX+this.warningMaxX)*.5,.04,(this.warningMinZ+this.warningMaxZ)*.5);this.dummy.rotation.set(-Math.PI/2,0,0);this.dummy.scale.set((this.warningMaxX-this.warningMinX)*.5,(this.warningMaxZ-this.warningMinZ)*.5,1);this.dummy.updateMatrix();this.hostileWarningMesh.setMatrixAt(0,this.dummy.matrix);this.hostileWarningMesh.setColorAt(0,WHITE);}
-  let write=0;for(const p of this.pulses)if(p.age<p.life)this.pulses[write++]=p;this.pulses.length=write;this.finish(this.pulseMesh,ring);this.finish(this.slashMesh,slash);this.finish(this.hostileWarningMesh,this.drawRecovery(this.drawFirstLimb(this.drawShooterCues(this.unionCount.value?1:0,dt,camera,viewport),targets,strikePosition),targets,actorPosition));
+  let write=0;for(const p of this.pulses)if(p.age<p.life)this.pulses[write++]=p;this.pulses.length=write;this.finish(this.pulseMesh,ring);this.finish(this.slashMesh,slash);
+  const cues=this.drawShooterCues(this.unionCount.value?1:0,dt,camera,viewport);
+  this.nativeCount=this.drawRecovery(this.drawFirstLimb(cues,targets,strikePosition),targets,actorPosition);
+  this.finish(this.hostileWarningMesh,this.elite.draw(this.hostileWarningMesh,this.nativeCount,dt));
 
  }
  private drawRecovery(count:number, targets:readonly EnemySnapshot[]|undefined,actorPosition?:(id:number)=>T.Vector3|undefined):number {
   const mesh=this.hostileWarningMesh;
   for(const enemy of targets??[]){
-   if(!enemy.exposedMs||enemy.health<=0||count>=mesh.instanceMatrix.count)continue;
+   if(!enemy.exposedMs||enemy.health<=0||count>=NATIVE_WARNING_CAPACITY)continue;
    const radius=enemy.radius/32;
    const position=actorPosition?.(enemy.id);
    this.dummy.position.set(position?.x??enemy.x/32,.065,position?.z??enemy.y/32);
@@ -1318,7 +1342,7 @@ export class AttackEffects {
     cue.fade=Math.max(0,cue.fade-dt);
     if (cue.fade===0) {this.shooters.delete(id);continue;}
    }
-   if (count>=mesh.instanceMatrix.count-1) continue;
+   if (count>=NATIVE_WARNING_CAPACITY-1) continue;
    const offset=.64;
    this.dummy.position.set(cue.x+Math.cos(cue.angle)*offset,cue.y,cue.z+Math.sin(cue.angle)*offset);
    const projected=this.shooterRayEnd.copy(this.dummy.position).project(camera);
@@ -1342,9 +1366,9 @@ export class AttackEffects {
   }
   return count;
  }
- clear(){this.lastStrikeOwner=-1;this.wallQueue.length=0;this.shooters.clear();this.activeShooters.clear();this.skippedRifles.fill(undefined);this.skipCursor=0;for(const warning of this.nativeWarnings)warning.active=false;this.unionCount.value=0;this.bossWarning=null;this.boons.clear();this.ichor.clear();this.trailClock=0;this.boonBursts=0;this.pulses.length=0;for(const [list,free]of this.particleFree){for(const item of list)free.push(item);list.length=0;}this.previous=new WeakMap();for(const m of this.meshes())m.count=0;}
+ clear(){this.nativeCount=0;this.elite.clear();this.lastStrikeOwner=-1;this.wallQueue.length=0;this.shooters.clear();this.activeShooters.clear();this.skippedRifles.fill(undefined);this.skipCursor=0;for(const warning of this.nativeWarnings)warning.active=false;this.unionCount.value=0;this.bossWarning=null;this.boons.clear();this.ichor.clear();this.trailClock=0;this.boonBursts=0;this.pulses.length=0;for(const [list,free]of this.particleFree){for(const item of list)free.push(item);list.length=0;}this.previous=new WeakMap();for(const m of this.meshes())m.count=0;}
  get hasMotion(){
-  return !!(this.wallQueue.length||this.shooters.size||this.pulses.length||this.fire.length||
+  return !!(this.elite.hasMotion||this.wallQueue.length||this.shooters.size||this.pulses.length||this.fire.length||
    this.glow.length||this.smoke.length||this.debris.length||this.decals.length||this.ichor.hasMotion||this.boons.hasMotion);
  }
  get counts(){return{fire:this.fire.length,glow:this.glow.length,smoke:this.smoke.length,debris:this.debris.length,pulses:this.pulses.length,decals:this.decals.length};}

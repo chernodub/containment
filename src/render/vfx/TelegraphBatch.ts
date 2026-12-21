@@ -7,6 +7,10 @@ export type Telegraph = {
   x: number;
   z: number;
   radius?: number;
+  /** Optional contour details for the hostile priority mask. */
+  innerRadius?: number;
+  flatEnds?: boolean;
+  elevation?: number;
   length?: number;
   width?: number;
   angle?: number;

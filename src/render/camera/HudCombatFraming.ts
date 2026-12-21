@@ -1,3 +1,4 @@
+import type { ElitePowerSnapshot } from '../../game/enemies/elitePowers';
 import {writeCombatViewport} from '../../game/observation/combatVisibility';
 import type { HostilePrioritySource } from '../abilities/PriorityMask';
 import {type DrawnMarineEnvelope} from './DrawnMarineEnvelope';
@@ -12,9 +13,9 @@ export type CombatViewport = Readonly<{
 export const ZERO_HUD_INSETS:HudInsets=Object.freeze({top:0,right:0,bottom:0,left:0});
 export const FULL_COMBAT_VIEWPORT:CombatViewport=Object.freeze({left:-1,right:1,top:1,bottom:-1,centerX:0,centerY:0,halfX:1,halfY:1});
 
-type Contact=Readonly<{id?:number;x:number;y:number;radius:number;health?:number;priority?:boolean;windupMs?:number;chargeMs?:number;pendingAttack?:unknown;meleePhase?:string}>;
+type Contact=Readonly<{elitePower?:ElitePowerSnapshot;id?:number;x:number;y:number;radius:number;health?:number;priority?:boolean;windupMs?:number;chargeMs?:number;pendingAttack?:unknown;meleePhase?:string}>;
 function isCommittedThreat(enemy:Contact):boolean {
-  return !!enemy.pendingAttack||(enemy.windupMs??0)>0||(enemy.chargeMs??0)>0||enemy.meleePhase==='windup'||enemy.meleePhase==='strike';
+  return enemy.elitePower?.phase==='warning'||enemy.elitePower?.phase==='active'||!!enemy.pendingAttack||(enemy.windupMs??0)>0||(enemy.chargeMs??0)>0||enemy.meleePhase==='windup'||enemy.meleePhase==='strike';
 }
 type Camera=T.OrthographicCamera|T.PerspectiveCamera;
 const CAPACITY=12;

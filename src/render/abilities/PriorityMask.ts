@@ -54,7 +54,7 @@ export class AbilityPriorityMask {
   readonly texture = new T.DataTexture(this.pixels, this.width, this.height, T.RedFormat);
   private readonly raster = new Uint8Array(this.pixels.length);
   private readonly edgeDistanceSquared = new Float64Array(this.width);
-  private readonly polygon = new Float32Array(68);
+  private readonly polygon = new Float32Array(128);
   // Each edge can cross a scanline at most once.
   private readonly crossings = new Float64Array(this.polygon.length / 2);
   private hasDanger = false;
@@ -162,14 +162,18 @@ export class AbilityPriorityMask {
     const heading = s.angle ?? 0;
     const span = sector ? s.arc ?? Math.PI : 2 * Math.PI;
     const length = lane ? s.length ?? 0 : 0;
-    const count = sector ? 34 : 32;
+    const flat = lane && s.flatEnds;
+    const annulus = s.shape === 'shockwave' && s.innerRadius;
+    const count = flat ? 4 : annulus ? 64 : sector ? 34 : 32;
+    const elevation = s.elevation ?? .04;
     let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity;
     for (let i = 0; i < count; i++) {
-      const angle = lane ? heading - Math.PI / 2 + (i % 16) * Math.PI / 15 + (i >= 16 ? Math.PI : 0)
-        : heading - span / 2 + (sector ? (i - 1) * span / 32 : i * span / count);
-      const reach = sector && i === 0 ? 0 : radius;
-      const end = lane && i < 16 ? length : 0;
-      this.point.set(s.x + Math.cos(heading) * end + Math.cos(angle) * reach, .04,
+      const angle = flat ? heading + (i === 0 || i === 3 ? -1 : 1) * Math.PI / 2
+        : lane ? heading - Math.PI / 2 + (i % 16) * Math.PI / 15 + (i >= 16 ? Math.PI : 0)
+        : heading - span / 2 + (sector ? (i - 1) * span / 32 : i * span / 32);
+      const reach = sector && i === 0 ? 0 : annulus && i >= 32 ? annulus : radius;
+      const end = lane && i < (flat ? 2 : 16) ? length : 0;
+      this.point.set(s.x + Math.cos(heading) * end + Math.cos(angle) * reach, elevation,
         s.z + Math.sin(heading) * end + Math.sin(angle) * reach).project(camera);
       const x = this.polygon[i * 2] = (this.point.x * .5 + .5) * this.width;
       left = Math.min(left, x);
@@ -179,9 +183,9 @@ export class AbilityPriorityMask {
       top = Math.max(top, y);
     }
     // A half-strength shoulder around the exact warning contour limits nearby bloom.
-    this.point.set(s.x, .04, s.z).project(camera);
+    this.point.set(s.x, elevation, s.z).project(camera);
     const originX = this.point.x;
-    this.point.set(s.x + 1, .04, s.z).project(camera);
+    this.point.set(s.x + 1, elevation, s.z).project(camera);
     const shoulder = Math.abs(this.point.x - originX) * this.width * .5;
     const extent = DISTANCE_RANGE + shoulder;
     const x0 = Math.max(0, Math.floor(left - extent));
@@ -194,7 +198,10 @@ export class AbilityPriorityMask {
       const row = y + .5;
       let crossingCount = 0;
       this.edgeDistanceSquared.fill(extent ** 2, x0, x1);
-      for (let i = 0, j = count - 1; i < count; j = i++) {
+      // Two closed loops share the even-odd fill. Never erase another
+      // warning crossing the safe core, or join the loops with a seam.
+      for (let i = 0, j = annulus ? 31 : count - 1; i < count; j = i++) {
+        if (i === 32 && annulus) j = 63;
         const ax = this.polygon[j * 2], ay = this.polygon[j * 2 + 1];
         const bx = this.polygon[i * 2], by = this.polygon[i * 2 + 1];
         const dx = bx - ax, dy = by - ay;
