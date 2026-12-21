@@ -79,7 +79,7 @@ type Part={
 };
 type PoseNode={node:T.Object3D;part:Part|undefined};
 type Support={leg?:Part;part:Part;at:T.Vector3;force:number;until:number;damping:number};
-type Carriage={flying:boolean;seen:boolean;seconds:number;vx:number;vz:number;x:number;z:number;nx:number;nz:number;moved:boolean;idle:number};
+type Carriage={flying:boolean;seen:boolean;seconds:number;vx:number;vz:number;x:number;z:number;fromX:number;fromZ:number;nx:number;nz:number;moved:boolean;idle:number};
 type RagdollRecord={
  id:number;family:string;model:ActorModel;cue:DeathCue;plan:BodyPlan;kind:BodyClass;kg:number;
  parts:Part[];core?:Part;hierarchy:PoseNode[];joints:ImpulseJoint[];supports:Support[];carriage?:Carriage;poses:BonePose[];
@@ -616,15 +616,21 @@ export class DeathRagdolls {
   const yaw=((Math.imul(r.id|0,0x9e3779b1)>>>0)/4294967296-.5)*tumble*.8;
   const ox=dz*tumble,oz=-dx*tumble,cx=core.at.x+core.shape.center.x,cy=core.at.y+core.shape.center.y,cz=core.at.z+core.shape.center.z;
   const lag=Math.min(3.4,speed*.075)*calm;
+  // Preserve the local flinch already in progress on the first launch.
+  // Redirects start a new arc, so never stack two whole-body tumbles.
+  const carry=r.pending && r.whole && !this.reduced ? .65 : 0;
   for(const part of r.parts){
    const c=part.shape.center,rx=part.at.x+c.x-cx,ry=part.at.y+c.y-cy,rz=part.at.z+c.z-cz,trail=r.whole?TRAIL[part.role]*lag:0;
-   part.wx=ox;part.wy=yaw;part.wz=oz;
-   part.vx=yaw*rz-oz*ry-dx*trail;part.vy=rise+oz*rx-ox*rz-trail*.3;part.vz=ox*ry-yaw*rx-dz*trail;
+   part.wx=ox+carry*part.wx;part.wy=yaw+carry*part.wy;part.wz=oz+carry*part.wz;
+   part.vx=yaw*rz-oz*ry-dx*trail+carry*part.vx;
+   part.vy=rise+oz*rx-ox*rz-trail*.3;
+   part.vz=ox*ry-yaw*rx-dz*trail+carry*part.vz;
    this.writeLinear(part);this.writeAngular(part);
   }
   r.lean.set(dx,dz);r.peak=core.at.y;r.bounced=false;
-  const old=r.carriage;
-  r.carriage={flying:true,seen:true,seconds:flight.seconds,vx:flight.vx,vz:flight.vz,x:old?.x??r.anchor.x,z:old?.z??r.anchor.z,nx:old?.nx??r.anchor.x,nz:old?.nz??r.anchor.z,moved:old?.moved??false,idle:0};
+  const ride=this.carriage(r);
+  ride.flying=ride.seen=true;ride.idle=0;
+  ride.seconds=flight.seconds;ride.vx=flight.vx;ride.vz=flight.vz;
   this.measureEnergy(r);
  }
  /** Report the native launch while it lasts. Call every frame it is live. */
@@ -634,7 +640,7 @@ export class DeathRagdolls {
   const ride=r.carriage,held=r.pending;
   if(held){
    if(flight.seconds>=held.seconds-1e-4)return;
-   r.pending=undefined;this.takeOff(r,flight);return;
+   this.takeOff(r,flight);r.pending=undefined;return;
   }
   if(ride?.flying){
    // A follow-up shot restarts the arc. Ordinary frames only age it.
@@ -794,7 +800,7 @@ export class DeathRagdolls {
   host.vx=vx/mass;host.vy=vy/mass;host.vz=vz/mass;
   this.writeLinear(host);this.measureEnergy(r);
  }
- update(dt:number,marineX?:number,marineZ?:number){
+ update(dt:number,marineX?:number,marineZ?:number,progress=1){
   this.elapsedMs=this.physicsMs=0;if(!this.world||dt<=0)return;
   const delta=Math.min(dt,.05);
   this.spell-=delta;
@@ -811,7 +817,7 @@ export class DeathRagdolls {
   const start=performance.now();
   this.emitted=0;
   if(active){
-   for(const r of this.records.values())if(r.carriage&&!r.settled)this.ride(r,delta);
+   for(const r of this.records.values())if(r.carriage&&!r.settled)this.ride(r,delta,progress);
    const budget=PHYSICS_BUDGET_MS[this.tier];
    this.accumulator+=delta;
    // A crowd runs on one 60 Hz solve: nobody can tell, and it costs half.
@@ -838,7 +844,7 @@ export class DeathRagdolls {
    this.accumulator=Math.max(0,this.accumulator)%(crowd?2*STEP:STEP);
   }
   for(const r of this.records.values()){
-   r.age+=delta;r.model.setDeathAge?.(r.age);if(r.sunk>0)r.sunk=r.sunk>.002?r.sunk*Math.exp(-delta*14):0;if(r.falling){this.fall(r,delta);continue;}if(r.settled)continue;this.apply(r);this.footing(r);
+   r.age+=delta;r.model.setDeathAge?.(r.age);if(r.sunk>0)r.sunk=r.sunk>.002?r.sunk*Math.exp(-delta*14):0;if(r.falling){this.fall(r,delta);continue;}if(r.settled)continue;this.apply(r,delta);this.footing(r);
    if(r.anchor.y<r.rootPosition.y-.85&&this.recoverSubDeck(r))continue;
    const loose=r.age-r.woken;
    const distant=marineX!==undefined&&marineZ!==undefined&&loose>=1.5&&
@@ -916,13 +922,22 @@ export class DeathRagdolls {
  }
  /** Move every part by the native step. Positions shift, velocities do not:
   * the solver keeps working in the frame of the moving body. */
- private ride(r:RagdollRecord,dt:number){
+ private ride(r:RagdollRecord,dt:number,progress:number){
   const ride=r.carriage!;
-  if(ride.flying&&!ride.seen)this.touchDown(r,ride);
-  ride.seen=false;
   if(ride.flying){
-   const dx=ride.nx-ride.x,dz=ride.nz-ride.z;ride.x=ride.nx;ride.z=ride.nz;
-   if(dx||dz)this.shift(r,dx,dz);
+   // The simulation syncs once per tick, while the solver can run twice.
+   // Finish the final segment before handing the body over to deck friction.
+   const t=ride.seen?progress:1;
+   const x=T.MathUtils.lerp(ride.fromX,ride.nx,t),z=T.MathUtils.lerp(ride.fromZ,ride.nz,t);
+   const dx=x-ride.x,dz=z-ride.z;
+   if(dx||dz){
+    this.shift(r,dx,dz);
+    // drive() compares the anchor and carriage before apply() refreshes it.
+    r.anchor.x+=dx;r.anchor.z+=dz;
+   }
+   ride.x=x;ride.z=z;ride.moved=false;
+   if(!ride.seen)this.touchDown(r,ride);
+   ride.seen=false;
    return;
   }
   if(!ride.moved){if(++ride.idle>2)r.carriage=undefined;return;}
@@ -1295,7 +1310,7 @@ export class DeathRagdolls {
   const y=r.settled?r.support.y:r.lowestY;
   return y!==undefined&&y>=-.09&&y<=.065;
  }
- private apply(r:RagdollRecord){
+ private apply(r:RagdollRecord,dt=0){
   // Joints hold exactly in the picture: each part hangs from its parent's
   // displayed anchor, so solver error never stretches or opens a limb.
   let lowest=Infinity;
@@ -1331,7 +1346,7 @@ export class DeathRagdolls {
   }
   const first=r.parts[0].at;
   // Ease the rig origin onto the body. A spinning corpse has no other centre.
-  r.anchorOffset.multiplyScalar(.94);
+  r.anchorOffset.multiplyScalar(.94 ** (60*dt));
   r.anchor.set(first.x+r.anchorOffset.x,first.y,first.z+r.anchorOffset.y);
  }
  /** Depth of the lowest skin point under solid deck. Zero over a pit. */
@@ -1420,6 +1435,10 @@ export class DeathRagdolls {
  has(id:number){return this.records.has(id)||this.authored.has(id);}
  isActive(id:number){return this.authored.has(id)||this.records.get(id)?.settled===false;}
  position(id:number){return this.records.get(id)?.anchor??this.authored.get(id)?.anchor;}
+ private carriage(r:RagdollRecord):Carriage{
+  const {x,z}=r.anchor;
+  return r.carriage??={flying:false,seen:false,seconds:0,vx:0,vz:0,x,z,fromX:x,fromZ:z,nx:x,nz:z,moved:false,idle:0};
+ }
  /** Accept the native corpse position. In the air it drives the body; on the
   * deck it only tethers it. Nothing is teleported or stopped dead. */
  sync(id:number,x:number,z:number){
@@ -1436,7 +1455,8 @@ export class DeathRagdolls {
    if(r.core){r.core.at.x+=dx*pull;r.core.at.z+=dz*pull;}
    this.drop(r);return;
   }
-  const ride=r.carriage??={flying:false,seen:false,seconds:0,vx:0,vz:0,x:r.anchor.x,z:r.anchor.z,nx:x,nz:z,moved:false,idle:0};
+  const ride=this.carriage(r);
+  ride.fromX=ride.nx;ride.fromZ=ride.nz;
   ride.nx=x;ride.nz=z;ride.moved=true;
  }
  private restore(poses:BonePose[]){

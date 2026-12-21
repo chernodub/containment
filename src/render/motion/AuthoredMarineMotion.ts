@@ -121,7 +121,9 @@ export class AuthoredMarineMotion {
         }
         this.weapon = weapon;
         const fired = recoil > this.recoil + .08;
-        if (fired) this.fireAge = 0;
+        // Show the start of the kick with the discharge. Sampling the rest
+        // key first can skip the entire rifle peak on a long display frame.
+        if (fired) this.fireAge = Math.min(dt * .5, FIRE_ARC[weapon]?.[0] ?? 0);
         // A live action needs its own prop even when it interrupts a draw.
         if (fired || reload > 0) this.switchAge = 10;
         this.recoil = recoil;

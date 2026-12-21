@@ -43,6 +43,9 @@ export class CombatMotion {
     this.previousWeight = 1 - Math.max(0, fraction);
   }
 
+  /** Fraction of the latest native step displayed by the moving actors. */
+  get progress(): number { return 1 - this.previousWeight; }
+
   player(current: DepthGame['player']): DepthGame['player'] {
     if (!this.previousWeight) return current;
     const player = Object.assign(this.marine, current);
