@@ -10,6 +10,9 @@ def build(k):
         saloon(k)
         crown(k)
         vestibule(k)
+        lost_property(k)
+        driver(k)
+        stripped_bay(k)
 
 
 def running_gear(k):
@@ -99,7 +102,7 @@ def crown(k):
     section = [(-1.095, 1.773), (1.095, 1.773), (1.095, 1.822),
                (.988, 1.906), (.746, 1.956), (.38, 1.99), (-.38, 1.99),
                (-.746, 1.956), (-.988, 1.906), (-1.095, 1.822)]
-    for x, length, profile in ((.524, .569, section), (2.208, 4.512, section),
+    for x, length, profile in ((.524, .569, section), (2.208, 2.372, section),
                                (1.069, 1.163, [(-.242, 1.797), (1.076, 1.797),
                                                (1.076, 1.843), (.97, 1.921),
                                                (.74, 1.968), (.36, 1.978), (-.242, 1.978)])):
@@ -132,7 +135,101 @@ def vestibule(k):
     k.plate(rect(1.12, .174, .022), .092, at=(1.65, -1.064, -.067), finish='ochre')
     k.plate(rect(1.234, .22, .028), .111, at=(1.65, -.325, 1.727), finish='brass')
     k.plate(rect(.89, .091, .022), .073, at=(1.65, -.449, 1.739), finish='warm')
-    k.plate(rect(.094, .063, .018), .41, at=(1.65, -.385, 1.402), finish='ochre')
     k.sweep(round_bar(.035, n=10), [(1.65, -.4, 1.474), (1.89, -.54, 1.135),
                                     (1.41, -.54, 1.135)], closed=True, bend=.089,
             up=(0, 1, 0), finish='satin')
+
+
+def lost_property(k):
+    # The worn mat ends inside the threshold. Two bare seat sockets remain.
+    k.plate(rect(1.11, 1.73, .055), .042, at=(1.65, -.073, .013), finish='grip')
+    for x in (1.29, 1.98):
+        k.plate(rect(.184, .24, .035), .063, at=(x, .21, .033), finish='iron')
+        k.drum(.061, .031, n=8, at=(x, .21, .098), finish='night')
+    for x, length, angle in ((1.38, .68, 9), (1.49, .43, 12), (1.77, .59, -6)):
+        k.plate([(-.025, 0), (.026, .09), (.014, length*.73), (-.009, length)],
+                .019, at=(x, -.9, .044), turn=angle, edge=0, finish='deck')
+    for y in (-1.11, -1.055, -1.0):
+        k.plate(rect(.88, .024), .019, at=(1.65, y, .011), edge=0, finish='brass')
+
+    # The driver folded the jump seat sideways to leave the passage free.
+    k.plate(rect(.235,.555,.043),.376,at=(1.143,-.346,.002),finish='deep')
+    k.plate(rect(.508,.623,.081),.121,at=(1.302,-.339,.338),finish='ochre')
+    k.plate(rect(.43,.54,.066),.084,at=(1.303,-.338,.412),finish='grip')
+    k.plate(rect(.085,.62,.034),.537,at=(1.135,-.369,.408),turn=(0,-6,0),finish='sea')
+    k.sweep(round_bar(.036,n=8),[(1.25,-.637,.29),(1.493,-.664,.296),
+            (1.493,-.661,.63),(1.106,-.658,.84)],bend=.054,finish='steel')
+    k.plate(rect(.179,.373,.027),.092,at=(1.241,-.056,.501),finish='brass')
+    # The strap hangs by a square clevis underneath the roof opening.
+    k.plate(rect(.24,.205,.046),.16,at=(1.65,-.421,1.687),finish='deep')
+    k.drum(.067,.162,n=10,at=(1.65,-.453,1.658),turn=(0,90,0),finish='steel')
+    k.plate(rect(.096,.071,.015),.395,at=(1.65,-.441,1.328),finish='ochre')
+    k.plate(rect(.434,.231,.03),.041,at=(1.59,-.803,.029),finish='brass')
+    for x in (1.44,1.505,1.57):
+        k.plate(rect(.03,.193,0),.032,at=(x,-.797,.052),turn=8,finish='cork')
+    # Shoulder bag wedged under the folded leaves, strap trailing onto the mat.
+    with k.placed(at=(1.973, -.861, .046), turn=-19):
+        k.sweep(rect(.047, .024), [(.19, .04, .135), (.26, .26, .018),
+                (.038, .39, .018), (-.31, .29, .018), (-.18, .045, .12)],
+                bend=.074, finish='oxide')
+        k.plate(rect(.433, .329, .074), .156, at=(0, 0, -.024), finish='oxide')
+        k.plate(rect(.459, .313, .07), .127, at=(0, 0, .052), finish='ochre')
+        k.plate(rect(.414, .238, .062), .055, at=(0, .034, .155),
+                turn=(6, 0, 0), finish='amber')
+        for x in (-.127, .127):
+            k.plate(rect(.048, .248), .042, at=(x, -.045, .181), turn=(6, 0, 0), finish='oxide')
+            k.plate(rect(.073, .054), .037, at=(x, -.088, .202), finish='brass')
+
+
+def driver(k):
+    # Wiper parked across the near pane and a folding mirror on the jamb.
+    k.drum(.071, .12, at=(.147, -.21, .878), turn=(0, 90, 0), n=10, finish='iron')
+    k.sweep(round_bar(.019, n=6), [(.108, -.21, .878), (.132, -.335, 1.217),
+                                  (.182, -.581, 1.337)], up=(0, 1, 0), finish='steel')
+    k.plate(rect(.058, .047), .509, at=(.158, -.571, 1.083), turn=(2, 6, 0), finish='rubber')
+    k.sweep(round_bar(.028, n=8), [(.91, -1, 1.61), (.91, -1.293, 1.61),
+                                  (.62, -1.293, 1.432)], bend=.065, finish='iron')
+    with k.placed(at=(.62, -1.293, 1.301), turn=(0, -13, -24)):
+        k.plate(rect(.107, .218, .046), .334, at=(0, 0, -.166), finish='deep')
+        k.plate(rect(.044, .171, .018), .272, at=(-.047, 0, -.134), finish='cold')
+    # A strip of the cold workshop guide caught in the curved glass.
+    k.sweep(round_bar(.021,n=6),[(.201,-.16,1.144),(.216,-.404,1.18),
+            (.27,-.59,1.232),(.373,-.793,1.308),(.582,-1.017,1.371),
+            (.73,-1.082,1.39)],finish='cold')
+    k.plate(rect(.147,.106,.019),.72,at=(.897,-1.007,.859),finish='lens')
+    # Cab ventilator with a missing cover, tied into the lower duct.
+    k.plate(rect(.58, .893, .076), .107, at=(.795, .069, 1.953), finish='sea')
+    k.plate(rect(.446, .753, .049), .06, at=(.795, .069, 2.018), finish='night')
+    for y in (-.21, -.107, -.004, .099, .202, .305):
+        k.plate(rect(.419, .052), .075, at=(.795, y, 2.055), turn=(22, 0, 0), finish='iron')
+    # Sliding lights, lower drip rail and recessed equipment locker.
+    for x in (2.825, 3.91):
+        k.plate(rect(.927, .064), .045, at=(x, -1.073, 1.397), finish='steel')
+        k.plate(rect(.064, .052), .228, at=(x-.184, -1.074, 1.405), finish='iron')
+    k.plate(rect(2.134, .092), .064, at=(3.443, -1.093, .749), finish='deep')
+    k.plate(rect(.976, .079), .338, at=(2.968, -1.094, .019), finish='deep')
+    k.plate(rect(.883, .048), .263, at=(2.968, -1.135, .056), finish='sea')
+    k.plate(rect(.171, .053), .063, at=(3.209, -1.161, .209), finish='iron')
+
+
+def stripped_bay(k):
+    # Crown skin torn away between the last two hoops. Keep the exposed
+    # conduits below the roots except where one is dragged over the edge.
+    k.plate([(4.53, -.94), (5.21, -.81), (4.78, -.55), (5.084, -.47),
+             (4.68, -.315), (4.946, .128), (4.816, .173), (5.29, .772),
+             (4.53, .92)], .102, at=(0, 0, 1.871), edge=.007, finish='ivory')
+    for x in (4.54, 5.57):
+        k.sweep(rect(.107, .102), [(x, -1.01, 1.58), (x, -1.01, 1.795),
+                (x, -.57, 1.873), (x, .64, 1.873), (x, 1.01, 1.78),
+                (x, 1.01, 1.58)], up=(1, 0, 0), bend=.083, finish='iron')
+    for y, finish in ((-.58, 'brass'), (-.399, 'rubber'), (.39, 'sea')):
+        k.sweep(round_bar(.061, n=8), [(4.42, y, 1.809), (4.89, y, 1.743),
+                (5.34, y+.14, 1.563), (5.85, y+.27, 1.788), (6.34, .15, 1.52)],
+                bend=.133, finish=finish)
+    k.sweep(rect(.124, .074), [(4.42, -1.036, 1.811), (4.84, -1.147, 1.835),
+            (5.38, -1.199, 2.162), (5.99, -.873, 2.241)], bend=.065, finish='satin')
+    k.sweep(rect(.137, .102), [(4.21, -1.08, .387), (4.86, -1.234, .436),
+            (5.48, -1.317, .825), (5.89, -1.18, .974)], bend=.092, finish='ochre')
+    k.sweep(rect(.159, .122), [(4.93, -.95, -.363), (4.93, -1.176, -.321),
+            (5.47, -1.243, -.194), (6.04, -1.149, -.342), (6.04, -.958, -.363)],
+            bend=.083, finish='iron')

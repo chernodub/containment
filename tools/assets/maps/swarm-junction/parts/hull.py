@@ -3,7 +3,7 @@
 from math import atan2, degrees, hypot
 from pathlib import Path
 from runpy import run_path
-from kit.shapes import rect, round_bar
+from kit.shapes import outline, rect, round_bar
 from kit import surface
 
 DECK = run_path(str(Path(__file__).with_name('deck.py')))
@@ -15,6 +15,53 @@ def bar(k, finish, x, y, z, w, d, h, r=.02):
     # Retain curved outlines on the larger end covers and the lamp.
     radius = r if (r >= .1 or finish == 'ice') else 0
     return k.plate(rect(w,d,radius), h, at=(x,y,z), finish=finish, wear=.54)
+
+
+def pressure_bay(k, span, index):
+    # Station-side raceway. Roll the skin back under the cornice and leave
+    # a continuous open chase for the pair of pressure lines below it.
+    def folded(x, width, section, finish):
+        k.plate(outline(section, r=0), width, at=(x-width/2, 0, 0),
+                turn=(90, 0, 90), finish=finish)
+
+    half = span/2
+    folded(0, span, [(.03,.91),(-.10,.91),(-.17,1.04),(-.21,1.28),
+                     (-.21,1.77),(-.17,1.94),(-.07,2.09),(.03,2.09)], 'deep')
+    folded(0, span-.12, [(-.12,1.09),(-.20,1.09),(-.25,1.25),
+                         (-.25,1.69),(-.22,1.80),(-.12,1.80)], 'slate')
+    bar(k,'iron',0,-.17,1.88,span-.08,.103,.08)
+    for z, radius, finish in ((.57,.087,'iron'),(.79,.055,'brass')):
+        k.sweep(round_bar(radius,n=8), [(-half,-.118,z),(half,-.118,z)],
+                finish=finish, chamfer=0)
+
+    # Deep fork at each end carries the rolled cover and clamps both lines.
+    for sign in (-1,1):
+        x = sign*(half-.095)
+        folded(x,.19,[(.07,.15),(-.35,.15),(-.35,.37),(-.26,.55),
+                      (-.26,.96),(-.32,1.20),(-.32,1.88),(-.17,2.25),
+                      (.07,2.25)], 'hull')
+        bar(k,'jacket',x,-.27,.49,.135,.086,.41)
+        bar(k,'iron',x,-.30,1.64,.15,.13,.22)
+
+    # Missing switch cover on the torn bays. One hinge still holds, with
+    # the loose feed bowed down between the gland and the tilted housing.
+    torn = index in (1,8,12)
+    x = (.17 if index%2 else -.17)*(span-1)
+    bar(k,'ash',x,-.245,1.13,.82,.127,.64)
+    if torn:
+        bar(k,'rubber',x,-.307,1.22,.65,.065,.47)
+        for offset in (-.21,0,.21):
+            bar(k,'steel',x+offset,-.35,1.46,.092,.09,.16)
+        with k.placed(at=(x+.12,-.466,1.25), turn=(-33,0,-12)):
+            bar(k,'sea',0,0,-.25,.71,.097,.53)
+            bar(k,'jacket',0,-.05,-.21,.55,.045,.12)
+        k.sweep(round_bar(.035,n=6), [(x-.21,-.37,1.50),(x-.29,-.44,1.24),
+                (x-.26,-.50,.95),(x-.12,-.52,.86),(x+.09,-.45,1.12)],
+                finish='oxide', chamfer=0)
+    else:
+        bar(k,'sea',x,-.318,1.17,.73,.101,.55)
+        bar(k,'steel',x,-.37,1.51,.51,.046,.09)
+        bar(k,'dark',x,-.37,1.26,.29,.076,.14)
 
 
 def flank(k, a, b, i):
@@ -50,6 +97,9 @@ def flank(k, a, b, i):
             surface.grime(face, from_floor=.73, amount=.44)
             bar(k,'slate',delta,-.004,top-.41,run-.26,.105,.17)
             bar(k,'iron',delta,-.018,.36,run-.31,.074,.09)
+            if i != 0:
+                with k.placed(at=(delta,0,0)):
+                    pressure_bay(k, run-.36, i)
         if i not in (9,11):
             with k.placed(at=(delta-run*.5+.132,.19,0)):
                 bar(k,'ash',0,.49,-2.22,.41,1.14,top+1.95,.07)

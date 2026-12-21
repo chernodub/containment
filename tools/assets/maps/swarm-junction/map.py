@@ -36,7 +36,14 @@ FINISHES = {
     'uv': ('glow', 0xb9a6ff),
     'ash': ('paint', 0x192735, 0x3e5361),
     'muscle': ('paint', 0x54314e, 0xa47481),
-    'sap': ('glow', 0xabc668),
+    'resin': ('paint', 0xd68342, 0xffce81),
+    'cast': ('paint', 0xf3cb8b, 0xffefd0),
+    'berry': ('paint', 0x632341, 0xc8595a),
+    'grout': ('paint', 0x415259, 0x708084),
+    'teal': ('paint', 0x447472, 0x95b2a1),
+    'cork': ('paint', 0x968974, 0xbfb799),
+    'pith': ('paint', 0xa94445, 0xf08262),
+    'sap': ('glow', 0xc9e467),
 }
 
-PARTS = ['deck', 'track', 'car', 'tissue', 'shielding', 'hull']
+PARTS = ['deck', 'apron', 'track', 'car', 'tissue', 'anchors', 'drop', 'shielding', 'hull']

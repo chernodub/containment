@@ -15,11 +15,20 @@ RIM = [
 PIT = [(964,344),(1024,344),(1070,390),(1070,460),(1016,519),
        (942,542),(886,510),(886,456),(964,456)]
 # Only the finish plate is torn back. The structural bed retains the exact cut.
-TEAR = [(964,344),(980,344),(987,337),(992,342),(1009,341),(1024,344),
-        (1040,360),(1048,361),(1050,370),(1070,390),(1070,427),
-        (1076,434),(1071,439),(1070,460),(1016,519),(971,533),
-        (963,540),(957,538),(942,542),(886,510),(886,490),(879,484),
-        (886,475),(886,456),(964,456)]
+TEAR = [(964,344),(979,344),(985,334),(1002,340),(1009,336),(1024,344),
+        (1040,360),(1049,364),(1053,373),(1070,390),(1070,427),
+        (1076,434),(1071,444),(1070,460),(1016,519),(971,533),
+        (959,540),(942,542),(886,510),(886,490),(879,484),(886,475),
+        (886,456),(964,456)]
+# The seat rail ripped through the finish and unzipped it against the
+# grain of the stock. Leave the structural plate intact under both cuts.
+PULLS = [
+    [(857,350),(827,340),(804,344),(781,340),(769,346),(770,356),
+     (759,361),(762,379),(781,383),(778,391),(811,402),
+     (809,408),(852,413)],
+    [(876,473),(845,468),(841,482),(831,489),(840,512),(839,524),
+     (859,537),(867,545),(883,539),(872,519),(878,503)],
+]
 HATCHES = [(568,337,180),(1224,316,90),(122,765,-90),(1090,710,0)]
 
 # Two broad fans of stock meet along the dogleg below the tram. Consecutive
@@ -126,12 +135,23 @@ def shaft(k, pit):
 def build(k):
     pit = loop(PIT)
     shaft(k, pit)
+    # Sheared steel curb. The outside edge underlaps the torn finish
+    # while the inside stays against the exact drop, without a shelf.
+    k.plate(pit.inset(-.39), .17, holes=[pit.inset(-.008)],
+            at=(0,0,-.181), finish='iron', group='lining', edge=.006)
     cuts = {i: hatch(k,*pose) for i,pose in enumerate(HATCHES)}
     cuts['pit'] = loop(TEAR).inset(-.022)
+    for path in PULLS:
+        # Keep bare metal under the torn skin visibly distinct from the drop.
+        k.plate(loop(path).inset(-.045),.068,at=(0,0,-.082),edge=.005,
+                group='lining',finish='iron')
     for points, opening, tone in SLABS:
+        holes=[] if opening is None else [cuts[opening]]
+        if opening == 'pit':
+            holes.extend(loop(path) for path in PULLS)
         face = k.plate(loop(points).inset(.014), .14, at=(0,0,-.14),
-                       holes=[] if opening is None else [cuts[opening]],
-                       finish='deck', edge=.014, wear=.42)
+                       holes=holes,
+                       finish='deck', group='aggregate', edge=.012, wear=.42)
         surface.subdivide(face, .52, above=-.001)
         surface.tint(face, tone, lambda v: np.ones(len(v)), .68)
         surface.tint(face, 0xabc0bf, lambda v: surface.noise(v,.81,26), .12)
