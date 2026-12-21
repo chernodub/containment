@@ -1,3 +1,4 @@
+import {outfitResources,type Outfit} from './outfit';
 import {isRecall,launchResources,type Launch} from './launch';
 import { WEAPON_CARD_EDITION, isDealerEdition, type DealerEdition, isStationId, stationLinks, followUpKey, parseFollowUpKey, stationForLink, STATIONS, STATION_CATALOG_EDITION, LAST_UNSTAMPED_EDITION, type FollowUpStage, type StationEdition, type StationLinkId } from './stations';
 import {isHandlingForm,isHandlingId,withHandling,parseHandlingVariants,type ModuleDecision} from './handlingVariants';
@@ -17,7 +18,7 @@ import type {BuildState,HazardKind,MutationId,RunCheckpoint,RunNode,RunResources
 export type Expedition = Readonly<{run:RunState;build:BuildState;resources:RunResources;abilities?:RunCheckpoint['abilities'];stats?:RunCheckpoint['stats'];heldSpread?:HeldSpread; wager?:Readonly<{depth:number;catalog:RewardCatalog}>}>;
 export type ExpeditionRuntimeState = Pick<Expedition,'abilities'|'stats'>;
 type SnapshotRuntime = ExpeditionRuntimeState & Pick<Expedition,'heldSpread'|'wager'>;
-export type ExpeditionStartOptions = {launch?:Launch;shipConditions?:boolean;difficulty?:import('../difficulty').DifficultyId;rigSelect?:boolean;version?:1|2|3;rig?:RigId;startingBoon?:MutationId;startingForm?:import('./handlingVariants').HandlingForm;recipePin?:import('./stations').StationLinkId;liaison?:CoreDivisionId};
+export type ExpeditionStartOptions = {outfit?:Outfit;launch?:Launch;shipConditions?:boolean;difficulty?:import('../difficulty').DifficultyId;rigSelect?:boolean;version?:1|2|3;rig?:RigId;startingBoon?:MutationId;startingForm?:import('./handlingVariants').HandlingForm;recipePin?:import('./stations').StationLinkId;liaison?:CoreDivisionId};
 const resourcesCopy=(resources:RunResources):RunResources=>Object.freeze({...resources,ammo:Object.freeze(Object.fromEntries(Object.entries(resources.ammo).map(([key,ammo])=>[key,Object.freeze({...ammo})])) as RunResources['ammo'])});
 // The receipt belongs to the pending Cache, not to the underlying route state.
 export function withoutRerollSpend<T>(run:T):T {
@@ -62,6 +63,8 @@ export function createExpedition(seed:number,resources:RunResources,options:Expe
   if(options.recipePin&&version===3&&!stationLinks(STATION_CATALOG_EDITION).some(link=>link.id===options.recipePin))throw new Error('Unknown station recipe');
   const drafting=version===3&&!rig&&!options.rigSelect&&!options.startingBoon;
   const launch=drafting?options.launch:undefined;
+  const outfit=drafting&&options.outfit?{ranks:options.outfit.ranks,weapon:options.outfit.weapon,storyStart:options.difficulty==='story'}:undefined;
+  if(outfit)resources=outfitResources(resources,outfit);
   if(launch)resources=launchResources(resources,launch);
   const run:RunState=version===3?{
     ...createRun(seed),
@@ -69,6 +72,7 @@ export function createExpedition(seed:number,resources:RunResources,options:Expe
     ...(options.recipePin?{recipePin:options.recipePin}:{}),
     ...(drafting?{starterGroup:'random' as const}:{}),
     ...(launch?{launch}:{}),
+    ...(outfit?{outfit}:{}),
     ...(drafting&&options.liaison?{liaison:options.liaison}:{}),
     phase:options.rigSelect?'rig-select':options.startingBoon?'combat':'starting-boon',
     ...(!options.rigSelect&&!options.startingBoon?{supportDraftFromRoll:0,moduleDraftFromRoll:0 as const,handlingDraftFromRoll:0 as const}:{}),
@@ -424,7 +428,7 @@ export function expeditionSaveFields(expedition:Expedition,counts?:ProtocolCheck
 
 export function expeditionCheckpoint(expedition:Expedition,savedAt:number,runtime:ExpeditionRuntimeState={}):RunCheckpoint {
   assertExpedition(expedition);
-  const checkpoint:RunCheckpoint={version:1,savedAt,...expeditionSaveFields(expedition),...runtime};
+  const checkpoint:RunCheckpoint={version:1,savedAt,...(expedition.run.outfit?.storyStart?{difficulty:'story'}:{}),...expeditionSaveFields(expedition),...runtime};
   const serialized=serializeCheckpoint(checkpoint);if(!serialized)throw new Error('Expedition is not at a save boundary');
   return parseCheckpoint(serialized)!;
 }

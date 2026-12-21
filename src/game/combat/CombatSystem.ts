@@ -3,6 +3,7 @@ import { STATION_LINKS, isStationCardId } from '../roguelike/stations';
 import {handlingOf, handlingNumber} from '../roguelike/handlingVariants';
 import { boonStat } from '../roguelike/boonStats';
 import { WEAPONS } from './catalog';
+import { specializedRound } from './specializations';
 import type { WeaponId } from './types';
 import { createBuild, BuildEventResolver, deriveBuildStats, isValidBuildState, type BuildEvent, type BuildResolution, type ResourceSnapshot } from '../roguelike/builds';
 import { potency } from '../roguelike/divisions';
@@ -247,6 +248,11 @@ export class ProjectileHitTracker {
 export type ProtocolNote = 'frozen' | 'shattered' | 'resisted';
 export class CombatSystem {
   #weaponId: WeaponId = INITIAL_WEAPON;
+  #specialization?: WeaponId;
+  get specialization() { return this.#specialization; }
+  setSpecialization(id: WeaponId | undefined) {
+    this.#specialization = id;
+  }
   #ammo = createAmmoState();
   #reloading = false;
   #unlimitedReserves = false;
@@ -637,24 +643,35 @@ export class CombatSystem {
     if (changed) this.#emit();
   }
 
-  /** Unprimed direct damage, without consuming the next shot or its bonuses. */
+  get #nextRound() {
+    const active = this.#weaponId === this.#specialization ? this.#specialization : undefined;
+    const ammo = this.#ammo[this.#weaponId];
+    return specializedRound(active, ammo.shotSequence, this.pistolPrecisionReady, ammo.heat / PLASMA_HEAT_LIMIT);
+  }
+
+  get pinpointReady() {
+    return this.#specialization==='rifle' && this.#nextRound.pinpoint;
+  }
+
+  /** Includes the selected weapon's next round, before reload or dash bonuses. */
   get baseProjectileDamage() {
-    return WEAPONS[this.#weaponId].damage * this.#modifiers.damageMultiplier * deriveBuildStats(this.#build, this.#weaponId).projectileDamageMultiplier;
+    return WEAPONS[this.#weaponId].damage * this.#modifiers.damageMultiplier * deriveBuildStats(this.#build, this.#weaponId).projectileDamageMultiplier * this.#nextRound.damage;
   }
 
   /** Geometry of the next discharge, without spending ammo or advancing its spread sequence. */
   shotPaths(aimAngle: number) {
     const weapon = WEAPONS[this.#weaponId], ammo = this.#ammo[this.#weaponId];
+    const round = this.#nextRound;
     const form=evolutions(this.#build).weapons[this.#weaponId]?.name;
     const charged = form==='Driver' ? ammo.shotSequence%4===3 : form==='Fuse' && ammo.shotSequence%3===2;
     const focus = form==='Gravity'?.62:form==='Hail'||form==='Fork'?1.32:form==='Circuit'||charged?.52:1;
-    const spreadRadians = (weapon.spreadRadians + ammo.bloomRadians) * this.#modifiers.spreadMultiplier * focus;
+    const spreadRadians = round.pinpoint ? 0 : (weapon.spreadRadians + ammo.bloomRadians) * this.#modifiers.spreadMultiplier * focus;
     // Independent per-weapon low-discrepancy sequence: no global RNG or boon-event coupling.
     const sample = ((ammo.shotSequence + 1) * 0.618033988749895) % 1 * 2 - 1;
     // One rear body at most. Pellets and explosives never inherit a piercing modifier.
     const single = weapon.pellets === 1 && !weapon.splashRadius;
     const rounds = single && deriveBuildStats(this.#build, this.#weaponId).penetrationBonus > 0;
-    const penetration = single && (rounds || this.#modifiers.penetrationBonus > 0) ? 2 : weapon.penetration;
+    const penetration = single && (round.pierce || rounds || this.#modifiers.penetrationBonus > 0) ? 2 : weapon.penetration;
     return Array.from({ length: weapon.pellets }, (_, index) => {
       const gap = weapon.pellets > 1 ? spreadRadians / (weapon.pellets - 1) : 0;
       const fanOffset = -spreadRadians / 2 + gap * index;
@@ -665,7 +682,7 @@ export class CombatSystem {
         : fanOffset + (inner ? Math.sign(fanOffset) * sample * gap * 0.1 : 0);
       return {
         form, charged,
-        speed: weapon.projectileSpeed * (form==='Prism'||charged?1.35:form==='Daybreak'?.86:1),
+        speed: weapon.projectileSpeed * (form==='Prism'||charged?1.35:form==='Daybreak'?.86:1) * round.speed,
         radius: weapon.projectileRadius, angle: aimAngle + spreadOffset,
         penetration: form==='Hail'||form==='Driver'&&charged ? 2 : penetration,
         ...(rounds ? {pierceBonus: boonStat(this.#build, 'piercing-rounds', 'bonus') / 100} : {}),
@@ -690,9 +707,10 @@ export class CombatSystem {
     const usesAmmo = !this.#overclock || this.#weaponId === 'rocket';
 
     const weapon = WEAPONS[this.#weaponId];
-    const precision = this.#weaponId === 'pistol' && !this.#pistolReadyMs;
-    if (this.#weaponId === 'pistol') this.#pistolReadyMs = 650;
+    const precision = this.pistolPrecisionReady;
+    const round = this.#nextRound;
     const paths = this.shotPaths(aimAngle);
+    if (this.#weaponId === 'pistol') this.#pistolReadyMs = 650;
     const stats = deriveBuildStats(this.#build, this.#weaponId);
     const mutationShotId = this.nextMutationEventId('shot');
     const rushForm = handlingOf(this.#build,'bull-rush');
@@ -709,7 +727,7 @@ export class CombatSystem {
       ammo.magazine -= 1;
       if (this.#weaponId === 'plasma') ammo.heat = Math.min(PLASMA_HEAT_LIMIT, ammo.heat + 1);
     }
-    ammo.cooldownRemainingMs = 1_000 / weapon.roundsPerSecond * stats.shotIntervalMultiplier / (this.#overclock?1.5:1);
+    ammo.cooldownRemainingMs = 1_000 / weapon.roundsPerSecond * stats.shotIntervalMultiplier * round.interval / (this.#overclock?1.5:1);
     ammo.bloomRadians = Math.min(weapon.maxBloomRadians, ammo.bloomRadians + weapon.bloomPerShotRadians);
     ammo.shotSequence = (ammo.shotSequence + 1) >>> 0;
 
@@ -717,7 +735,7 @@ export class CombatSystem {
       return Object.freeze({
         weaponId: this.#weaponId,
         mutationShotId,precision,...(primed?{primed:true}:{}),...(bullRush?{bullRush:true,...(rushForm?{bullRushBonus:rushBonus}:{})}:{}),
-        damage: weapon.damage * this.#modifiers.damageMultiplier * stats.projectileDamageMultiplier * shotBonus,
+        damage: weapon.damage * this.#modifiers.damageMultiplier * stats.projectileDamageMultiplier * round.damage * shotBonus,
         ...path,
         knockback: weapon.knockback,
       });
@@ -842,6 +860,15 @@ export class CombatSystem {
     return result;
   }
 
+  /** Stand up in the current fight without resetting weapon, supply or encounter clocks. */
+  revive(health: number): boolean {
+    if (!this.#dead || !Number.isSafeInteger(health) || health < 1 || health > INITIAL_HEALTH) return false;
+    this.#health = health;
+    this.#dead = false;
+    this.#emit();
+    return true;
+  }
+
   consumeMedkit(): boolean {
     if (
       this.#dead ||
@@ -955,6 +982,7 @@ export class CombatSystem {
 
   reset(): void {
     this.restoreProtocolTriggers();
+    this.#specialization = undefined;
     this.#overclock=false;
     this.#supplyClock=0;this.#supplyTicks={rifle:0,shotgun:0,plasma:0};
     this.#weaponId = INITIAL_WEAPON;

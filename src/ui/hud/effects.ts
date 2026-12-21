@@ -7,6 +7,7 @@ export type HudEffect = Readonly<{
     protocolNote?: GameEffect['protocolNote'];
     reserveCut?: GameEffect['reserveCut'];
     shutterBroken?: true;
+    secondPulse?: number;
     selfBlast?: {distance:number;radius:number};
   type: string;
     encounterCue?: 'flank' | 'crossfire' | 'priority' | 'escort-broken' | 'pincer-broken';

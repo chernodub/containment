@@ -210,7 +210,7 @@ export const SCENARIOS=[
  ...I4_SCENARIOS,...V2_SCENARIOS,...V3_SCENARIOS,
  ...ABILITY_SCENARIOS,...KIT13_ABILITY_SCENARIOS,DESKTOP_ABILITY_SCENARIO,INTEGRATION_SETTINGS_SCENARIO,
  {id:'title',state:'menu',required:['.title-screen','#start'],setup:async()=>{const d=window.__containmentDebug;await d.startRun();d.game.menu();d.refresh();}},
- ...['headquarters','headquarters-restored','headquarters-archive'].map(id=>({
+ ...['headquarters','headquarters-armory','headquarters-perks','headquarters-restored','headquarters-archive'].map(id=>({
   id,state:'menu',setupArgument:id,setup:async scene=>{
     const d=window.__containmentDebug;
     d.game.menu();d.refresh();
@@ -220,7 +220,18 @@ export const SCENARIOS=[
         issue:'frost-trail',kills:{crawler:173,spitter:35,brute:19,stalker:21,carrier:6,warden:3,matron:1},deepest:20,infiniteBest:6,
         displays:{specimens:'matron',voices:'log-8'},recent:['3:1729']}));
     }
+    if(scene==='headquarters-perks'||scene==='headquarters-armory'){
+      const key='containment.headquarters.v1', save=JSON.parse(localStorage.getItem(key));
+      localStorage.setItem(key,JSON.stringify({...save,version:2,earned:42,deepest:4,unlocked:['rifle','shotgun'],
+        weapon:'shotgun',ranks:{weld:1,trauma:1,press:0,pulse:0}}));
+    }
     document.querySelector('#headquarters').click();
+    if(scene==='headquarters-archive'||scene==='headquarters-restored')document.querySelector('#hq-bays').click();
+    if(scene==='headquarters-armory')document.querySelector('#hq-gun-shotgun').click();
+    if(scene==='headquarters-perks'){
+      document.querySelector('#hq-perks').click();
+      document.querySelector('#hq-perk-pulse').click();
+    }
     if(scene==='headquarters-restored')document.querySelector('#hq-forge').click();
     if(scene==='headquarters-archive')document.querySelector('#hq-voices').click();
     const assets=[...document.querySelectorAll('.hq img')].map(img=>img.src);

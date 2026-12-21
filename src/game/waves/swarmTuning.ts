@@ -52,12 +52,14 @@ export const COUNTERATTACK_KILLS_PER_CREDIT=10;
 /** After the first supply stop, growing swarms must not outheal whole
  * encounters. Count only armor actually restored against the room limit. */
 export const FODDER_SIPHON_KILLS=5;
+const ISSUED_SIPHON = Object.freeze({armor:3, limit:6});
 const OPENING_SIPHON = Object.freeze({armor:3, limit:Infinity});
 const STANDARD_SIPHON = Object.freeze({armor:2, limit:16});
 const VETERAN_SIPHON = Object.freeze({armor:1, limit:6});
 
-export function fodderSiphon(depth:number, mode:DifficultyId) {
+export function fodderSiphon(depth:number, mode:DifficultyId, issued=false) {
  const act=swarmAct(depth);
+ if(act===0&&issued&&mode!=='story')return ISSUED_SIPHON;
  if(act===0||mode==='story')return OPENING_SIPHON;
  return mode==='veteran'&&act>=2?VETERAN_SIPHON:STANDARD_SIPHON;
 }

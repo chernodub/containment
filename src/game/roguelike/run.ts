@@ -1,3 +1,4 @@
+import {validOutfit} from './outfit';
 import {isLaunch,starterGroups,type Launch} from './launch';
 import { STATIONS, isStationId, isDealerEdition, isStationEdition, stationsInEdition, STATION_LINKS, stationCard, isStationCardId, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey } from './stations';
 import {isHandlingId,isModuleDecision,isHandlingForm} from './handlingVariants';
@@ -132,6 +133,7 @@ function generateStoryRun(seed:number,order?:RoomOrder):RunGraph {
 export function freezeRunState(state: RunState): RunState {
   return Object.freeze({
     ...state,
+    ...(state.outfit?{outfit:Object.freeze({...state.outfit,ranks:Object.freeze({...state.outfit.ranks})})}:{}),
     completedNodeIds: Object.freeze([...state.completedNodeIds]),
     ...(state.liaison ? {liaison:state.liaison} : {}),
     ...(state.swapped ? {swapped:Object.freeze([...state.swapped])} : {}),
@@ -188,8 +190,10 @@ function validRunState(value: unknown, ignoreSignalDepth: boolean): value is Run
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
   const keys = Object.keys(record);
-  if (!STATE_KEYS.every(key => Object.hasOwn(record,key)) || keys.some(key=>!STATE_KEYS.includes(key)&&!['runStructure','roomOrder','guardianRoute','weaponLessons','contract','junctions','draftRoll','bonusDraft','bonusDraftReason','bonusDraftCost','wagerRule','hazardPayout','installPrototypeSeen','startingForm','pendingChoice','pendingChoiceForm','pendingModuleDecision','supportDraftFromRoll','moduleDraftFromRoll','handlingDraftFromRoll','service','detour','rerollTokens','finaleRevive','signal','luck','swapped','liaison','stationClaims','recipePin','dealerEdition','followUps','openingCore','launch','starterGroup'].includes(key)))return false;
+  if (!STATE_KEYS.every(key => Object.hasOwn(record,key)) || keys.some(key=>!STATE_KEYS.includes(key)&&!['runStructure','roomOrder','guardianRoute','weaponLessons','contract','junctions','draftRoll','bonusDraft','bonusDraftReason','bonusDraftCost','wagerRule','hazardPayout','installPrototypeSeen','startingForm','pendingChoice','pendingChoiceForm','pendingModuleDecision','supportDraftFromRoll','moduleDraftFromRoll','handlingDraftFromRoll','service','detour','rerollTokens','finaleRevive','signal','luck','swapped','liaison','stationClaims','recipePin','dealerEdition','followUps','openingCore','launch','starterGroup','outfit'].includes(key)))return false;
   if(Object.hasOwn(record,'liaison')&&(record.version!==3||!CORE_DIVISION_IDS.some(id=>id===record.liaison)))return false;
+  if(Object.hasOwn(record,'outfit')&&(record.version!==3||record.phase==='rig-select'||
+    record.phase==='starting-boon'&&record.starterGroup!=='random'||!validOutfit(record.outfit,record.phase==='starting-boon')))return false;
   if(Object.hasOwn(record,'launch')&&(record.version!==3||record.phase!=='starting-boon'||!isLaunch(record.launch)))return false;
   // Ungrouped saves replay the original three-card deal, including any paid rerolls.
   if(Object.hasOwn(record,'starterGroup')&&(record.version!==3||record.phase!=='starting-boon'||record.draftRoll!==0||

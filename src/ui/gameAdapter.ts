@@ -750,22 +750,26 @@ export function getWeaponInventory(game: DepthGame) {
   const card = 'piercing-rounds';
   const form = getCardHandling(build, card);
   let rounds = 'Stops on the first enemy.';
+  let pistol = game.combat.specialization==='pistol'?'Ordinary rounds stop on the first enemy.':rounds;
   let plasma = `Armour stops the bolt. Otherwise, it hits one more enemy at ${PLASMA_RETAINED_DAMAGE * 100}% power.`;
   if (form === 'a') {
     const stats = projectHandlingStats(card, form, game.combat.potency(card));
     const bonus = stats.find(row => row.key === 'bonus')!.value;
     rounds = `Kill the first enemy to hit one behind it at ${Math.round(100 * (1 + bonus))}% power.`;
+    pistol = rounds;
     plasma = `Unarmoured hits carry ${PLASMA_RETAINED_DAMAGE * 100}% power. ${rounds}`;
   } else if (form === 'b') {
     const drill = ' Strafe between hits on the same enemy for extra damage.';
     rounds += drill;
+    pistol += drill;
     plasma += drill;
   } else if (build.mutations.includes(card)) {
     rounds = `Pierces once. The second enemy takes ${Math.round(boonStat(build, card, 'bonus'))}% extra damage.`;
+    pistol = rounds;
     plasma = 'Strips armour. ' + rounds;
   }
   const behavior = {
-    pistol: 'Pause between shots for extra damage. ' + rounds,
+    pistol: 'Pause between shots for extra damage. ' + pistol,
     rifle: 'Fire in bursts for accuracy. ' + rounds,
     shotgun: 'Each pellet stops on contact. Get close to land more pellets.',
     plasma,
