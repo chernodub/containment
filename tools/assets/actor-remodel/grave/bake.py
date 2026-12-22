@@ -43,6 +43,9 @@ palette = {
     "bronze": ((43, 19, 21), (188, 107, 51), 85),
     "jade": ((7, 26, 30), (72, 154, 144), 76),
     "ink": ((13, 10, 23), (79, 74, 108), 82),
+    "sinew": ((31, 10, 23), (161, 67, 63), 95),
+    "knuckle": ((91, 48, 37), (255, 232, 188), 103),
+    "maul": ((14, 20, 33), (86, 108, 126), 87),
     "hide": ((19, 13, 22), (102, 47, 45), 107),
     "vault": ((43, 19, 25), (233, 217, 174), 87),
     "slate": ((15, 18, 29), (68, 91, 100), 75),
@@ -119,7 +122,7 @@ def surface(data, out):
         return np.isin(index, [list(palette).index(k) for k in keys])
 
     shell = tissue("slate", "crest", "bronze", "jade", "ink")
-    skin = tissue("gum", "hide", "throat")
+    skin = tissue("gum", "hide", "throat", "sinew")
     bone = tissue("bone")
     vault = tissue("vault")
     # Wind-scoured bone with a branching dark seam and oblique old gouges.
@@ -161,6 +164,15 @@ def surface(data, out):
     low = np.array([c[0] for c in pal])[index]
     high = np.array([c[1] for c in pal])[index]
     color = low + (high - low) * clamp(tone + age)[:, None]
+    # Long fascia lines turn around the exposed deltoids. Use bind
+    # coordinates so they run continuously across the UV cuts.
+    grain = np.sin(28 * (x + 0.64 * z + 0.38 * np.abs(y)) + 4 * coarse + 0.9 * pock)
+    color += (tissue("sinew") * (grain + 0.6 * fibre))[:, None] * [15, 8, 6]
+    # The striking face wears through to pale dentine at an irregular bevel.
+    bevel = tissue("maul") * clamp((t + 0.085 * pock + 0.042 * grit + 0.065 * rim - 0.70) * 13)
+    color += bevel[:, None] * [156, 107, 57]
+    fracture = clamp((vein - 0.33) * 1.5) * (tissue("knuckle") | tissue("maul"))
+    color *= 1 - 0.24 * fracture[:, None]
     color += (shell * edge)[:, None] * [105, 64, 31]
     color += ((shell | skin) * clamp(0.65 - z * 0.12) * clamp(0.58 - ao))[:, None] * [47, 4, 0]
     color *= (0.33 + 0.67 * ao[:, None]) * (1 + 0.17 * grit[:, None])

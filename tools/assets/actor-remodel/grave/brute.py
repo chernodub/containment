@@ -1,8 +1,7 @@
-"""Graveback and its heavy castes."""
+"""Bonecrusher, Siegebreaker and the Graveback Warden in a common bind pose."""
 
 from anatomy import (
     V,
-    bulb,
     ease,
     front,
     hook,
@@ -47,27 +46,161 @@ mass(
     2950,
 )
 
-# Descending dorsal mantle. Stagger the outer rows between spine segments.
-for i, (x, z, w) in enumerate(
-    [
-        (1.11, 5.08, 0.88),
-        (0.42, 5.14, 1),
-        (-0.31, 5.02, 0.92),
-        (-1, 4.68, 0.78),
-        (-1.59, 4.24, 0.68),
-        (-2.04, 3.81, 0.59),
-        (-2.36, 3.38, 0.49),
-    ]
+# One vertebral line remains visible as the shoulder shields grow together.
+for i, (x, z) in enumerate(
+    [(1, 5.52), (0.28, 5.50), (-0.46, 5.32), (-1.18, 5.07), (-1.88, 4.65), (-2.47, 4.08)]
 ):
     bone = "chest" if i < 4 else "tail"
-    scale(
-        bone,
-        (x, 0, z - 0.16),
-        (x - 1.21 + 0.068 * i, 0, z + 0.05 - 0.115 * i),
-        w,
-        0.35 - 0.022 * i,
-        curl=0.38 - 0.036 * i,
-        kind="crest",
+    scale(bone, (x + 0.42, 0, z - 0.47), (x - 0.52, 0, z - 0.05), 0.32, 0.21, up, 0.16, "bone")
+    if rank == "base":
+        continue
+    for s in (-1, 1):
+        outward = (up + 0.65 * side * s).normalized()
+        if rank == "boss":
+            # Broad swept leaves follow the arch. Their stems disappear into
+            # the preceding row, leaving a notch between the two banks.
+            rise = (1.37, 1.95, 1.96, 1.63, 1.04, 0.53)[i]
+            scale(
+                bone,
+                (x + 0.58, 0.38 * s, z - 0.66),
+                (x - 1.24, 1.17 * s, z + rise),
+                1.29 - 0.073 * i,
+                0.53,
+                outward,
+                0.49,
+                "crest",
+            )
+            scale(
+                bone,
+                (x + 0.39, 0.87 * s, z - 1.09),
+                (x - 1.32, (2.37 - 0.12 * i) * s, z + rise * 0.46),
+                1.12 - 0.064 * i,
+                0.42,
+                (up + side * s).normalized(),
+                0.39,
+            )
+        else:
+            width = (0.94 if s < 0 else 0.71) - 0.055 * i
+            scale(
+                bone,
+                (x + 0.45, 0.34 * s, z - 0.47),
+                (x - 0.97, (1.38 - 0.09 * i) * s, z + 0.22),
+                width,
+                0.32,
+                outward,
+                0.31,
+            )
+
+
+def knuckles(s, hand, limb):
+    # Four short metacarpals curl under a stepped row of dentine anvils.
+    # Bury the roots in the palm and hold their soles at the old claw plane.
+    for j in range(4):
+        offset = j - 1.5
+        cy = s * (2.91 + 0.56 * offset)
+        x = 3.04 - 0.113 * offset**2
+        h = 1.81 - 0.11 * offset**2
+        loft(
+            hand,
+            limb,
+            "hide",
+            [
+                (1.48, cy - s * 0.13 * offset, 1.23, 0.21, 0.19),
+                (2.01, cy, 1.31, 0.37, 0.44),
+                (x - 0.54, cy, 1.31, 0.35, h - 1.25),
+                (x - 0.31, cy, 1.17, 0.29, 0.45),
+                (x - 0.27, cy, 0.92, 0.21, 0.24),
+            ],
+            12,
+            up,
+            0.78,
+            axial=front,
+        )
+        loft(
+            hand,
+            limb,
+            "knuckle",
+            [
+                (x - 0.58, cy, 1.21, 0.18, 0.27),
+                (x - 0.34, cy, 1.15, 0.29, 0.48),
+                (x - 0.08, cy, 1.14, 0.283, 0.49 - 0.016 * abs(offset)),
+                (x + 0.082, cy + 0.018 * s, 1.13, 0.248, 0.42),
+                (x + 0.13, cy + 0.046 * s, 1.16 + 0.045 * offset, 0.15, 0.235),
+            ],
+            12,
+            up,
+            0.48,
+            0.06,
+            front,
+        )
+        seam(
+            hand,
+            [
+                (1.26, cy - 0.24 * s * offset, 1.79),
+                (1.9, cy, h - 0.07),
+                (x - 0.54, cy, h),
+                (x - 0.26, cy, 1.48),
+            ],
+            0.092,
+            "bone",
+            limb,
+        )
+
+
+def hammer(upper, fore, hand, limb):
+    # The right wrist drives the entire striking face. Shingled elbow
+    # plates slide over the wrist so its seam can close during the coil.
+    for j in range(3):
+        scale(
+            upper,
+            (1.56 - 0.54 * j, -1.32, 4.09 - 0.28 * j),
+            (-0.41 - 0.59 * j, -3.64 + 0.14 * j, 5.29 - 0.53 * j),
+            1.39 - 0.09 * j,
+            0.58,
+            (up - 0.63 * side).normalized(),
+            0.43,
+            "crest" if j == 0 else "slate",
+        )
+    seam(
+        upper,
+        [(1.38, -1.53, 4.5), (1.23, -2.02, 4.91), (0.77, -2.58, 5.1), (0.42, -3.09, 5.14)],
+        0.17,
+        "bronze",
+    )
+    for j in range(2):
+        scale(
+            fore,
+            (1.91 - 0.73 * j, -2.94, 1.67 + 0.57 * j),
+            (-0.43 - 0.68 * j, -3.76, 3.38 + 0.47 * j),
+            1.47 - 0.09 * j,
+            0.75,
+            (up + front - 0.3 * side).normalized(),
+            0.36,
+            "slate",
+        )
+    # The outer guard overlaps the joint, leaving a deep crease behind
+    # the cutting edge even when viewed down the length of the arm.
+    scale(hand, (2.99, -3.09, 1.95), (0.78, -3.48, 3.15), 1.31, 0.44, up, 0.33, "slate")
+    scale(hand, (2.75, -3.85, 1.41), (0.69, -4.18, 2.33), 0.82, 0.4, -side, 0.32, "crest")
+    # Broad flint wedge. The narrow, pale bevel is part of the same sweep.
+    loft(
+        hand,
+        limb,
+        "maul",
+        [
+            (0.67, -2.98, 2.15, 0.74, 0.52),
+            (1.26, -3.04, 2.04, 1.19, 0.93),
+            (1.83, -3.11, 1.86, 1.37, 1.09),
+            (2.37, -3.14, 1.67, 1.36, 1.00),
+            (2.87, -3.13, 1.48, 1.17, 0.82),
+            (3.15, -3.09, 1.32, 1.02, 0.66),
+            (3.39, -3.08, 1.16, 0.86, 0.40),
+        ],
+        16,
+        up,
+        0.39,
+        0.24,
+        front,
     )
 
 
@@ -77,16 +210,6 @@ def limbs(s, suffix):
         name + suffix for name in ("shoulder", "forearm", "claw", "leg.back", "foot.back")
     ]
     limb = 3 if s > 0 else 4
-    for i, (x, z) in enumerate([(0.53, 4.94), (-0.17, 4.84), (-0.86, 4.57), (-1.45, 4.18), (-1.97, 3.71)]):
-        scale(
-            "chest" if i < 3 else "tail",
-            (x, s * 0.64, z - 0.15),
-            (x - 1.28, s * (1.46 - 0.092 * i), z - 0.22 - 0.1 * i),
-            0.72 - 0.036 * i,
-            0.29,
-            (up + 0.8 * y).normalized(),
-            0.3,
-        )
     # Shoulder, triceps, brachioradialis, metacarpal pad.
     sh, el, wr = V((0.45, 1.59 * s, 4)), V((-0.04, 2.71 * s, 2.83)), V((1.65, 2.91 * s, 1.24))
     elbow = ((el - sh).normalized() + (wr - el).normalized()).normalized()
@@ -116,93 +239,108 @@ def limbs(s, suffix):
         2920,
         0.057,
     )
-    # Fan the mantle away from the head, keeping a deep notch at the neck.
-    for j in range(3):
-        tip = [(2.86, 5.22), (2.62, 5.02), (2.23, 4.51)][j]
-        scale(
-            upper,
-            (1.51 - j * 0.57, 1.13 * s, 4.21 - j * 0.03),
-            (-0.28 - j * 0.72, tip[0] * s, tip[1]),
-            1.06 - 0.11 * j,
-            0.47,
-            (up + 0.32 * y).normalized(),
-            0.54 - 0.055 * j,
-            "crest" if j == 0 else "slate",
-        )
-        scale(
-            upper,
-            (1.48 - j * 0.54, 1.84 * s, 3.82 - j * 0.17),
-            (-0.13 - j * 0.69, (3.46 - 0.16 * j) * s, 4.37 - 0.27 * j),
-            0.82 - 0.05 * j,
-            0.374,
-            (up * 0.66 + y).normalized(),
-            0.45,
-        )
-    # Smaller ossicles embedded in the anterior deltoid.
-    for j in range(2):
-        scale(
-            upper,
-            (1.05, 1.57 * s, 3.44 - j * 0.25),
-            (1.05 - j * 0.35, (2.78 + 0.22 * j) * s, 4.32 - 0.46 * j),
-            0.43,
-            0.21,
-            (front + 0.22 * y).normalized(),
-            0.15,
-        )
-    for j in range(3):
-        scale(
-            "chest",
-            (1.09, 0.11 * s, 2.46 + 0.28 * j),
-            (0.04, (1.66 + 0.082 * j) * s, 3.09 + 0.28 * j),
-            0.32,
-            0.19,
-            (front + y - up * 0.44).normalized(),
-            0.19,
-        )
-    scale(upper, (0.83, 2.48 * s, 3.62), (-1.04, 3.1 * s, 3.32), 0.58, 0.29, y, 0.34)
-    for j in range(3):
-        scale(
-            fore,
-            (2.24 - 0.65 * j, 2.9 * s, 1.38 + 0.51 * j),
-            (1.14 - 0.78 * j, 3.03 * s, 2.74 + 0.44 * j),
-            0.87 + 0.04 * j,
-            0.42,
-            (up + front + 0.22 * y).normalized(),
-            0.26,
-            "crest" if j == 1 else "slate",
-        )
-        scale(
-            fore,
-            (2.11 - 0.61 * j, 3.33 * s, 1.14 + 0.4 * j),
-            (0.6 - 0.64 * j, 3.7 * s, 1.95 + 0.42 * j),
-            0.48,
-            0.22,
-            (0.25 * up + y).normalized(),
-            0.22,
-        )
-    # Load-bearing knuckle pads. Claws turn in at the last phalanx.
+    # Taut bundles cross the flexor and fan into the four digits. Each
+    # follows the same blended skin as the underlying forearm.
+    start = len(verts)
     for j in (-1, 0, 1):
-        cy = s * (2.91 + 0.51 * j)
-        x = 2.92 - abs(j) * 0.16
-        loft(
-            hand,
-            limb,
-            "hide",
+        seam(
+            fore,
             [
-                (1.73, cy, 1.17, 0.18, 0.18),
-                (2.14, cy, 1.15, 0.31, 0.34),
-                (x - 0.34, cy, 1.08, 0.32, 0.4),
-                (x - 0.11, cy, 0.91, 0.29, 0.26),
-                (x - 0.09, cy, 0.75, 0.19, 0.075),
+                (-0.39, (2.78 + j * 0.32) * s, 3.24),
+                (0.25, (2.94 + j * 0.38) * s, 3.04),
+                (1.04, (2.91 + j * 0.44) * s, 2.35),
+                (1.65, (2.91 + j * 0.42) * s, 1.74),
+                (2.18, (2.91 + j * 0.41) * s, 1.36),
             ],
-            10,
-            up,
-            0.83,
-            axial=front,
+            0.22 if j == 0 else 0.18,
+            "sinew",
+            limb,
         )
-        scale(hand, (1.72, cy, 1.28), (x - 0.24, cy, 1.35), 0.29, 0.17, up, 0.09)
-        hook(hand, limb, (x - 0.32, cy, 1.13), (x + 0.25, cy, 0.99), (x + 0.23, cy, 0.65), 0.23, "claw")
-    hook(hand, limb, (1.82, 2.37 * s, 1.21), (2.08, 1.68 * s, 1.27), (2.55, 1.89 * s, 0.84), 0.29, "claw")
+    for j in (-1, 1):
+        seam(
+            upper,
+            [
+                (1.02, 1.42 * s, 4.01),
+                (1.29, (1.93 + 0.25 * j) * s, 3.86),
+                (1.06, (2.31 + 0.34 * j) * s, 3.39),
+                (0.53, (2.74 + 0.28 * j) * s, 2.93),
+                (0.24, 2.83 * s, 2.6),
+            ],
+            0.31,
+            "sinew",
+            limb,
+        )
+    for i in range(start, len(verts)):
+        weights[i] = arm(verts[i])
+
+    if rank == "base":
+        normal = (up + y * 0.57).normalized()
+        loft(
+            upper,
+            limb,
+            "knuckle",
+            [
+                (1.36, 1.54 * s, 4.05, 0.23, 0.21),
+                (1.20, 1.93 * s, 4.55, 0.57, 0.37),
+                (0.72, 2.34 * s, 4.85, 0.89, 0.46),
+                (0.23, 2.81 * s, 4.87, 1.05, 0.35),
+                (-0.13, 3.29 * s, 4.66, 0.72, 0.24),
+                (-0.41, 3.58 * s, 4.21, 0.09, 0.05),
+            ],
+            14,
+            normal,
+            0.81,
+            0.32,
+            (y - front).normalized(),
+        )
+        hook(upper, limb, (0.19, 2.31 * s, 4.68), (0.56, 2.87 * s, 5.26), (0.68, 3.44 * s, 4.03), 0.41)
+        knuckles(s, hand, limb)
+    elif rank == "elite" and s < 0:
+        hammer(upper, fore, hand, limb)
+    else:
+        if rank == "boss":
+            for j in range(3):
+                scale(
+                    upper,
+                    (1.44 - 0.51 * j, 1.04 * s, 4.51 - 0.27 * j),
+                    (-0.59 - 0.63 * j, (3.21 - 0.19 * j) * s, 5.81 - 0.48 * j),
+                    1.21 - 0.1 * j,
+                    0.44,
+                    (up + 0.44 * y).normalized(),
+                    0.41,
+                )
+        scale(
+            fore,
+            (1.93, 3.08 * s, 1.61),
+            (-0.26, 3.45 * s, 3.22),
+            0.58,
+            0.27,
+            (up + front + y).normalized(),
+            0.21,
+        )
+        # Load-bearing knuckle pads. Claws turn in at the last phalanx.
+        for j in (-1, 0, 1):
+            cy = s * (2.91 + 0.51 * j)
+            x = 2.92 - abs(j) * 0.16
+            loft(
+                hand,
+                limb,
+                "hide",
+                [
+                    (1.73, cy, 1.17, 0.18, 0.18),
+                    (2.14, cy, 1.15, 0.31, 0.34),
+                    (x - 0.34, cy, 1.08, 0.32, 0.4),
+                    (x - 0.11, cy, 0.91, 0.29, 0.26),
+                    (x - 0.09, cy, 0.75, 0.19, 0.075),
+                ],
+                10,
+                up,
+                0.83,
+                axial=front,
+            )
+            scale(hand, (1.72, cy, 1.28), (x - 0.24, cy, 1.35), 0.29, 0.17, up, 0.09)
+            hook(hand, limb, (x - 0.32, cy, 1.13), (x + 0.25, cy, 0.99), (x + 0.23, cy, 0.65), 0.23, "claw")
+        hook(hand, limb, (1.82, 2.37 * s, 1.21), (2.08, 1.68 * s, 1.27), (2.55, 1.89 * s, 0.84), 0.29, "claw")
 
     # Hind legs and hooked hind toes.
     def haunch(p):
@@ -223,17 +361,18 @@ def limbs(s, suffix):
         5,
         1570,
     )
-    for i in range(2):
-        scale(
-            leg,
-            (-0.85 - i * 0.58, 1.49 * s, 2.45 + 0.32 * i),
-            (-1.82 - i * 0.81, 2.46 * s, 2.66 + 0.23 * i),
-            0.67,
-            0.31,
-            (y + up).normalized(),
-            0.24,
-        )
-    scale(foot, (-1.39, 2.19 * s, 1.91), (-2.93, 2.43 * s, 0.85), 0.48, 0.24, (y + up).normalized(), 0.25)
+    if rank != "base":
+        for i in range(2):
+            scale(
+                leg,
+                (-0.85 - i * 0.58, 1.49 * s, 2.45 + 0.32 * i),
+                (-1.82 - i * 0.81, 2.46 * s, 2.66 + 0.23 * i),
+                0.67,
+                0.31,
+                (y + up).normalized(),
+                0.24,
+            )
+        scale(foot, (-1.39, 2.19 * s, 1.91), (-2.93, 2.43 * s, 0.85), 0.48, 0.24, (y + up).normalized(), 0.25)
     for j in (-1, 0, 1):
         cy = s * (2.16 + 0.38 * j)
         x = -1.32 - 0.12 * abs(j)
@@ -269,125 +408,9 @@ def warden():
             if lower + wrist:
                 skin["foot.front" + suffix] = lower + wrist
                 verts[i].z -= 0.44 * wrist
-    bulb("head", (2.322, 0, 4.252), (1.282, 1.314, 1.037), "slate", 2, 22)
-    bulb("jaw", (3.152, 0, 3.376), (0.949, 1.103, 0.474), "hide", 2, 22)
-    bulb("jaw", (3.734, 0, 3.575), (0.398, 0.877, 0.396), "throat", 7, 20)
-    loft(
-        "head",
-        6,
-        "bronze",
-        [
-            (1.511, 0, 4.994, 0.934, 0.44),
-            (2.12, 0, 5.183, 1.158, 0.512),
-            (2.921, 0, 5.056, 1.12, 0.422),
-            (3.477, 0, 4.716, 0.89, 0.356),
-            (3.987, 0, 4.35, 0.483, 0.24),
-            (4.128, 0, 4.09, 0.221, 0.141),
-        ],
-        20,
-        up,
-        0.84,
-        0.21,
-        front,
-    )
-    hook("head", 6, (3.113, 0, 4.933), (4.173, 0, 5.351), (4.462, 0, 6.347), 0.473, "ivory", 16)
-    # The fault between the two heavy ramming lobes opens into the furnace.
-    for s in (-1, 1):
-        y = s * side
-        loft(
-            "head",
-            2,
-            "shell",
-            [
-                (1.088, 0.68 * s, 4.463, 0.497, 0.412),
-                (1.816, 0.653 * s, 4.623, 0.779, 0.761),
-                (2.585, 0.739 * s, 4.536, 0.725, 0.871),
-                (3.247, 0.622 * s, 4.355, 0.622, 0.717),
-                (3.848, 0.463 * s, 4.153, 0.384, 0.511),
-                (4.034, 0.368 * s, 4.084, 0.188, 0.31),
-            ],
-            22,
-            up,
-            0.72,
-            0.125,
-            front,
-        )
-        seam(
-            "head",
-            [
-                (2.248, 0.053 * s, 5.103),
-                (2.945, 0.08 * s, 5.019),
-                (3.663, 0.154 * s, 4.64),
-                (3.961, 0.187 * s, 4.194),
-                (3.918, 0.214 * s, 3.872),
-            ],
-            0.137,
-            "furnace",
-            7,
-        )
-        hook("head", 2, (3.736, 0.721 * s, 4.189), (4.303, 0.762 * s, 3.966), (4.083, 0.663 * s, 3.424), 0.189)
-        seam(
-            "jaw",
-            [(4.034, 0.114 * s, 3.423), (4.108, 0.178 * s, 3.556), (4.018, 0.411 * s, 3.723)],
-            0.107,
-            "furnace",
-            7,
-        )
-        hook(
-            "head",
-            6,
-            (2.842, 1.044 * s, 4.363),
-            (2.36, 2.218 * s, 4.506),
-            (1.13, 2.418 * s, 5.461),
-            0.474,
-            "ivory",
-            16,
-        )
-        hook(
-            "jaw",
-            2,
-            (3.084, 0.781 * s, 3.182),
-            (4.352, 1.524 * s, 3.103),
-            (4.36, 1.187 * s, 4.522),
-            0.352,
-            "ivory",
-            14,
-        )
-        for j in range(3):
-            scale(
-                "head",
-                (3.14 - j * 0.23, 0.973 * s, 4.13 - j * 0.19),
-                (1.61 - j * 0.29, 1.66 * s, 4.631 - j * 0.293),
-                0.486,
-                0.271,
-                y,
-                0.206,
-                "bronze",
-            )
-            hook(
-                "jaw",
-                2,
-                (3.943, (0.116 + 0.214 * j) * s, 3.38),
-                (4.237, (0.122 + 0.215 * j) * s, 3.52),
-                (4.219, (0.154 + 0.22 * j) * s, 3.781 - 0.046 * j),
-                0.123,
-            )
-            hook(
-                "chest",
-                6,
-                (1.02 - j * 0.574, 0.877 * s, 4.986),
-                (0.476 - j * 0.816, 1.17 * s, 5.911 - j * 0.059),
-                (-0.22 - j * 0.829, 1.526 * s, 6.53 - j * 0.277),
-                0.441,
-                "bronze" if j == 1 else "claw",
-                12,
-            )
-    for i, (tag, t, r) in enumerate(paint):
-        if tag == "crest":
-            paint[i] = ("bronze", t, r)
 
 
-def graveback():
+def skull():
     # Mouth cavity recedes behind the tooth line. The continuous cranial vault
     # has no sockets. Its sides pinch into the lower edge above the maxilla.
     loft(
@@ -554,44 +577,47 @@ def graveback():
             )
 
 
+# The Warden grows a longer, reinforced version of the same blind brow.
+head_start = len(verts)
+skull()
 if rank == "boss":
+    for i in range(head_start, len(verts)):
+        p = verts[i]
+        p.x += 0.74 * ease((p.x - 1.24) / 2.12)
+        p.y *= 1.17
+        if paint[i][0] == "vault":
+            p.z += 0.27 * ease((p.z - 4.34) / 0.53)
+    # One uninterrupted fissure, ending at the lip where the existing
+    # charge effect samples the most forward furnace vertex.
+    seam(
+        "head",
+        [
+            (2.13, 0, 5.43),
+            (2.68, 0, 5.54),
+            (3.36, 0, 5.39),
+            (3.78, 0, 5.14),
+            (4.03, 0, 4.83),
+            (4.22, 0, 4.41),
+            (4.21, 0, 4.26),
+        ],
+        0.135,
+        "furnace",
+        7,
+    )
+    for s in (-1, 1):
+        hook(
+            "head",
+            6,
+            (2.69, 0.76 * s, 4.86),
+            (1.74, 1.99 * s, 5.83),
+            (0.47, 2.24 * s, 6.42),
+            0.53,
+            "bone",
+            14,
+        )
+    seam("jaw", [(3.54, -0.64, 3.38), (3.92, 0, 3.38), (3.54, 0.64, 3.38)], 0.1, "furnace", 7)
     warden()
-else:
-    graveback()
-    if rank == "elite":
-        # The elite drags a heavier right fist and carries a split crest.
-        for i, (tag, t, r) in enumerate(paint):
-            if tag == "crest":
-                paint[i] = ("bronze", t, r)
-        for s in (-1, 1):
-            hook(
-                "head",
-                6,
-                (2.61, 0.693 * s, 4.789),
-                (1.746, 1.453 * s, 5.286),
-                (1.012, 1.344 * s, 6.233),
-                0.327,
-                "claw",
-                14,
-            )
-            hook(
-                "chest",
-                6,
-                (0.462, 0.52 * s, 4.831),
-                (-0.154, 0.683 * s, 6.219),
-                (-1.06, 0.481 * s, 6.836),
-                0.49,
-                "ivory",
-                14,
-            )
-        for i in range(3):
-            scale(
-                "forearm.r",
-                (1.96 - 0.471 * i, -3.26, 1.381 + 0.394 * i),
-                (0.66 - 0.532 * i, -3.995, 2.164 + 0.4 * i),
-                0.637,
-                0.398,
-                -side,
-                0.427,
-                "bronze",
-            )
+
+for i, (tag, t, rim) in enumerate(paint):
+    if tag == "hide":
+        paint[i] = ("sinew", t, rim)

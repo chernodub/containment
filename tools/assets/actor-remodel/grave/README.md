@@ -4,7 +4,7 @@ The approved Brute began with two visual studies. The low weight through the fro
 
 | Sculpt | Reference | What must read from above |
 | --- | --- | --- |
-| `brute.py` | Gorilla and pangolin | Planted knuckles, arched mantle, hooked tusks. The Warden has a projecting ram. |
+| `brute.py` | Gorilla and pangolin | Ivory knuckles on both sides, a one-sided hammer or a vaulted mantle. All share the hooked tusks. |
 | `crawler.py` | [Tiger beetle](https://insectenvironment.com/f/tiger-beetles-the-deadliest-insect-sprinters) | Low abdomen and open scissors at the leading edge |
 | `stalker.py` | [Orchid mantis](https://lovelyinsects.myshopify.com/products/hymenopus-coronatus-orchideenmantide) | High folded forelimbs with long serrated edges |
 | `spitter.py` | [Frilled lizard](https://kids.nationalgeographic.com/wacky-weekend/article/aussie-animals) | Pleated fan around a recessed acid throat |
@@ -12,6 +12,16 @@ The approved Brute began with two visual studies. The low weight through the fro
 | `matron.py` | [Horseshoe crab](https://www.skullsunlimited.com/products/real-horseshoe-crab-molt) | Broad mantle, radial feet and veined abdomen |
 | `pod.py` | [Barnacles](https://oregonmarinereserves.com/2018/01/16/barnacles/) | Five lips that part at birth |
 | `queen.py` | The Brute family stance | Low crown and a luminous exposed thorax. Legacy saves only. |
+
+## Brute evolution
+
+At 480×270 the body outline should tell the player which attack to watch. These are art names for the existing ranks. The in-game names, collision shapes and attack clocks stay the same.
+
+- **Bonecrusher** (base) carries two rows of pale knuckles under exposed muscle. The gap under the chest should stay open as the right fist lifts and the left braces.
+- **Siegebreaker** (elite) grows one dark hammer on the right, with a pale striking face. Keep the bevel on the claw joint and the overlapping guards on the forearm so the blow follows the existing strike.
+- **Graveback** (Warden) has an arched double row of shields, an extended brow and a single luminous seam on the ram. Keep the leading vertex of the furnace mask on the upper lip for the charge spill.
+
+Rebuild all three together with `node tools/assets/actor-remodel/molt/build.mjs --only=brute`. Use `brute-base brute-elite warden` in the studio study below.
 
 ## Shape before detail
 

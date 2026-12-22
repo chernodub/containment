@@ -7,7 +7,7 @@ The retained Unvanquished skeletons, sockets and clips keep their Creative Commo
 | Shipped file | Original artwork (MIT) | Rebuild source |
 |---|---|---|
 | `marine.glb` | Bathys salvage marine, neutral and four Division kits, baked textures | `tools/assets/k12-hero/bathys.py`, `marine.py`, `rebuild.sh` and `tools/assets/v5-pbr-kit/` |
-| `brute.glb` | Graveback Brute, elite and Warden | `tools/assets/actor-remodel/grave/brute.py` |
+| `brute.glb` | Bonecrusher Brute, Siegebreaker elite and Graveback Warden | `tools/assets/actor-remodel/grave/brute.py` |
 | `dretch.glb`, `marauder.glb` | Crawler and Spitter base and elite forms | `tools/assets/actor-remodel/grave/` (crawler.py, spitter.py) |
 | `basilisk.glb`, `dragoon.glb` | Stalker and Carrier base and elite forms | `tools/assets/actor-remodel/grave/` (stalker.py, carrier.py) |
 | `matron.glb` | Brood Matron | `tools/assets/actor-remodel/grave/matron.py` |
