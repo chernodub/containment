@@ -63,6 +63,7 @@ const stations = {
   pyro:['industrial','Prop_Barrel1',1.18],
 };
 function lightStage(id,shot){
+  const heavyLesson=id==='lesson-brute'||id==='lesson-warden';
   const lesson=id.startsWith('lesson-'),cutout=id.startsWith('route-workshop-');
   const {set,lights}=shot.cine;
   const camera={...shot.cine.camera};
@@ -140,13 +141,13 @@ function lightStage(id,shot){
       shafts:[{at:mark(-2.2,5,-wall+.85),width:1.25,height:5,color:0xb8dae2,opacity:.08,tilt:-12}],
     },
     lights:{room:'hide',
-      key:{kind:cutout?'directional':'spot',color:0xffe8d1,intensity:cutout?3.7:2.7,from:mark(-4.2,4.7,cutout?3.4:1.7),to:mark(.2,.6,-.3),
+      key:{kind:cutout?'directional':'spot',color:0xffe8d1,intensity:cutout?3.7:heavyLesson?4.1:2.7,from:mark(-4.2,4.7,cutout?3.4:1.7),to:mark(.2,.6,-.3),
         angle:43,penumbra:.9,decay:0,shadow:true},
       rim:[{color:accent,intensity:3.75,from:mark(3.2,3.9,-4),to:mark(0,.9,.2),angle:37,penumbra:.92,decay:0}],
-      fill:cutout?{sky:0xd8e7ed,ground:0xbcc9ca,intensity:1.04}:{sky:0xb8d5df,ground:0x8c8580,intensity:.6},
+      fill:cutout?{sky:0xd8e7ed,ground:0xbcc9ca,intensity:1.04}:{sky:0xb8d5df,ground:0x8c8580,intensity:heavyLesson?1.15:.6},
       accents:practicals,
     },
-    grade:cutout?undefined:{contrast:1.015,saturation:1.06,brightness:1,vignette:.19,
+    grade:cutout?undefined:{contrast:1.015,saturation:1.06,brightness:heavyLesson?1.13:1,vignette:.19,
       bloom:{threshold:.86,strength:.22,radius:5}},
   };
 }
@@ -501,7 +502,7 @@ export default function apply(plan,cine) {
     glow(0xca74fa,[-1.40,-.44],4,.89),
   ]);
 
-  lesson('warden',camera([-1.32,6.3,6.14],[.10,.97,.12],36,1),[
+  lesson('warden',camera([-1.32,6.3,6.14],[.10,1.42,.12],40,1),[
     enemy('brute','ram-load',[-2.15,-.38],{champion:'warden',aim:0,frame:.72,scale:.86}),
     marine('breacher','ram',[1.16,1.61],{aim:1.59,frame:.42,scale:1.0}),
     crate([2.88,-.42],.44),

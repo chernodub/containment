@@ -82,14 +82,14 @@ function setRoom(plan,cine,id,spec){
 const enemy=(family,champion,pose,aim,frame,x=0,z=0)=>({kind:'enemy',family,champion,pose,aim,frame,x,z});
 const supply=(id,x=0,z=0,aim=.2,scale=1)=>({kind:'supply',id,x,z,aim,scale,finish:{}});
 const contracts={
-  'plate-breaker':{room:'coolant-plant',at:[995,591],lamp:false,jamb:false,eye:[-3.98,2.65,7.72],aim:[-.2,1.51,-.1],key:0xeacdb2,fov:33,
+  'plate-breaker':{room:'coolant-plant',at:[995,591],lamp:false,jamb:false,eye:[-3.98,2.65,7.72],aim:[-.2,2.08,-.1],key:0xeacdb2,fov:37,
     subjects:[enemy('brute','warden','windup',2.4,.48,.22,0),
       {kind:'ordnance',weapon:'plasma',from:[-3.65,.85,1.65],x:-.35,y:1.83,z:.71,shadow:0}]},
   brood:{room:'coolant-plant',at:[995,591],lamp:false,jamb:false,eye:[-2.7,1.65,5.75],aim:[-.2,.94,-.1],key:0xeacdb2,fov:33,
     subjects:[enemy('carrier','matron','attack',2.52,.68,-.65,-.55),
       {kind:'pod',x:.96,z:.68,scale:.82},{kind:'pod',x:1.75,z:.14,scale:.96,hatchRemainingMs:350},
       {kind:'ordnance',weapon:'rocket',from:[2.85,1.3,1.75],x:1.45,y:.76,z:.81,shadow:0}]},
-  'warden-cache':{room:'swarm-junction',at:[413,534],lamp:false,jamb:false,eye:[3.65,3.39,7.89],aim:[.12,1.35,0],fov:33,key:0xffcb92,
+  'warden-cache':{room:'swarm-junction',at:[413,534],lamp:false,jamb:false,eye:[3.65,3.39,7.89],aim:[.12,1.96,0],fov:38,key:0xffcb92,
     subjects:[enemy('brute','warden','windup',.94,.52,-.72,-.25),supply('cache-closed',1.28,.6,-.48)]},
 };
 

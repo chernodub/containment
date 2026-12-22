@@ -1309,7 +1309,7 @@
   },
   "reward-reinforced-bulwark": {
     "file": "reward-reinforced-bulwark.webp",
-    "bytes": 32490,
+    "bytes": 28092,
     "shot": {
       "width": 640,
       "height": 360,
@@ -5361,7 +5361,7 @@
   },
   "reward-live-wire": {
     "file": "reward-live-wire.webp",
-    "bytes": 34010,
+    "bytes": 26980,
     "shot": {
       "width": 640,
       "height": 360,
@@ -7670,7 +7670,7 @@
   },
   "reward-executioner": {
     "file": "reward-executioner.webp",
-    "bytes": 31588,
+    "bytes": 23194,
     "shot": {
       "width": 640,
       "height": 360,
@@ -10798,7 +10798,7 @@
   },
   "lesson-brute": {
     "file": "lesson-brute.webp",
-    "bytes": 28430,
+    "bytes": 27228,
     "shot": {
       "width": 640,
       "height": 360,
@@ -10868,7 +10868,7 @@
           "key": {
             "kind": "spot",
             "color": 16771281,
-            "intensity": 2.7,
+            "intensity": 4.1,
             "from": [
               -4.035654358175406,
               4.7,
@@ -10906,7 +10906,7 @@
           "fill": {
             "sky": 12113375,
             "ground": 9209216,
-            "intensity": 0.6
+            "intensity": 1.15
           },
           "accents": [
             {
@@ -10983,7 +10983,7 @@
         "grade": {
           "contrast": 1.015,
           "saturation": 1.06,
-          "brightness": 1,
+          "brightness": 1.13,
           "vignette": 0.19,
           "bloom": {
             "threshold": 0.86,
@@ -11214,7 +11214,7 @@
   },
   "lesson-warden": {
     "file": "lesson-warden.webp",
-    "bytes": 33658,
+    "bytes": 32936,
     "shot": {
       "width": 640,
       "height": 360,
@@ -11293,7 +11293,7 @@
         "postBloom": false,
         "environment": 0.38,
         "camera": {
-          "fov": 36,
+          "fov": 40,
           "eye": [
             -1.32,
             6.3,
@@ -11301,7 +11301,7 @@
           ],
           "target": [
             0.1,
-            0.97,
+            1.42,
             0.12
           ],
           "roll": 1
@@ -11311,7 +11311,7 @@
           "key": {
             "kind": "spot",
             "color": 16771281,
-            "intensity": 2.7,
+            "intensity": 4.1,
             "from": [
               -4.37810312558277,
               4.7,
@@ -11349,7 +11349,7 @@
           "fill": {
             "sky": 12113375,
             "ground": 9209216,
-            "intensity": 0.6
+            "intensity": 1.15
           },
           "accents": [
             {
@@ -11426,7 +11426,7 @@
         "grade": {
           "contrast": 1.015,
           "saturation": 1.06,
-          "brightness": 1,
+          "brightness": 1.13,
           "vignette": 0.19,
           "bloom": {
             "threshold": 0.86,
@@ -12194,7 +12194,7 @@
   },
   "route-threat-brute": {
     "file": "route-threat-brute.webp",
-    "bytes": 20118,
+    "bytes": 20826,
     "shot": {
       "width": 1120,
       "height": 476,
@@ -12448,7 +12448,7 @@
   },
   "route-threat-warden": {
     "file": "route-threat-warden.webp",
-    "bytes": 22042,
+    "bytes": 17618,
     "shot": {
       "width": 1120,
       "height": 476,
@@ -15855,7 +15855,7 @@
   },
   "route-plate-breaker": {
     "file": "route-plate-breaker.webp",
-    "bytes": 30602,
+    "bytes": 28598,
     "shot": {
       "width": 1120,
       "height": 476,
@@ -15911,7 +15911,7 @@
         "postBloom": true,
         "environment": 0.33,
         "camera": {
-          "fov": 33,
+          "fov": 37,
           "eye": [
             -3.98,
             2.65,
@@ -15919,7 +15919,7 @@
           ],
           "target": [
             -0.2,
-            1.51,
+            2.08,
             -0.1
           ]
         },
@@ -16915,7 +16915,7 @@
   },
   "route-warden-cache": {
     "file": "route-warden-cache.webp",
-    "bytes": 29804,
+    "bytes": 27962,
     "shot": {
       "width": 1120,
       "height": 476,
@@ -16960,7 +16960,7 @@
         "postBloom": true,
         "environment": 0.33,
         "camera": {
-          "fov": 33,
+          "fov": 38,
           "eye": [
             3.65,
             3.39,
@@ -16968,7 +16968,7 @@
           ],
           "target": [
             0.12,
-            1.35,
+            1.96,
             0
           ]
         },
@@ -17089,7 +17089,7 @@
   },
   "route-protected-passage": {
     "file": "route-protected-passage.webp",
-    "bytes": 20704,
+    "bytes": 17270,
     "shot": {
       "width": 1120,
       "height": 476,
@@ -18940,7 +18940,7 @@
   },
   "route-workshop-live-wire": {
     "file": "route-workshop-live-wire.webp",
-    "bytes": 59176,
+    "bytes": 57304,
     "shot": {
       "width": 1120,
       "height": 476,
@@ -21686,7 +21686,7 @@
   },
   "reward-railbreaker": {
     "file": "reward-railbreaker.webp",
-    "bytes": 40468,
+    "bytes": 35884,
     "shot": {
       "width": 640,
       "height": 360,
