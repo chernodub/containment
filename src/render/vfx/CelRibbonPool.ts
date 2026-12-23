@@ -53,8 +53,8 @@ void main(){
   vec3 rawDir = aEnd.xyz - aStart.xyz;
   float segLen = max(0.001, length(rawDir));
   vec3 tangent = rawDir / segLen;
-  // Tiny overlap at both endpoints eliminates miter gaps on jagged lightning & curved whips!
-  float pad = min(0.08, max(aStart.w, aEnd.w) * 0.28);
+  // Tight overlap avoids corner gaps without letting dark side-ink cross-cut elbow joints.
+  float pad = min(0.032, max(aStart.w, aEnd.w) * 0.14);
   vec3 center = mix(aStart.xyz - tangent * pad, aEnd.xyz + tangent * pad, t);
   float w = mix(aStart.w, aEnd.w, t);
   vec3 toCam = normalize(cameraPosition - center);
@@ -80,18 +80,19 @@ void main(){
   if (alpha < 0.004) discard;
 
   float hdr = min(uLow > 0.5 ? 1.25 : 3.2, vColorCore.a) * (0.72 + 0.28 * uFlashScale);
-  // 3-band graphic cel ribbon (bold saturated paintovers!):
-  //   [0.64 .. 1.00] bold dark ink outer contour
-  //   [0.24 .. 0.64] vivid saturated division sheath
+  // 3-band graphic cel ribbon:
+  //   [0.72 .. 1.00] crisp dark ink outer contour (thinned at interior segment ends to prevent cross-seams!)
+  //   [0.24 .. 0.72] vivid saturated division sheath
   //   [0.00 .. 0.24] blazing HDR white-hot spine
-  float isInk  = smoothstep(0.64 - aa, 0.64 + aa, across);
-  float isCore = 1.0 - smoothstep(0.26 - aa, 0.26 + aa, across);
+  float jointFade = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
+  float isInk  = smoothstep(0.72 - aa, 0.72 + aa, across) * mix(0.32, 1.0, jointFade);
+  float isCore = 1.0 - smoothstep(0.24 - aa, 0.24 + aa, across);
 
-  // AgX chroma-preserving midtone curve: keeps violet deep royal-electric, amber rich solar-molten,
-  // and cyan jewel-vivid on BOTH High and Low tiers while core punches crisply into HDR bloom!
-  vec3 satMid = pow(max(vColorMid.rgb, vec3(0.0001)), vec3(1.45)) * (1.28 + 0.14 * min(1.5, hdr));
-  vec3 col = satMid;
-  col = mix(col, vColorCore.rgb * (1.08 + 0.24 * hdr), isCore);
+  // Linear-space saturation boost (preserves true marigold amber & royal electric violet hues!)
+  vec3 mid = vColorMid.rgb * (0.86 + 0.16 * min(1.5, hdr));
+  float luma = dot(mid, vec3(0.2126, 0.7152, 0.0722));
+  vec3 col = max(vec3(0.0), mix(vec3(luma), mid, 1.35));
+  col = mix(col, vColorCore.rgb * (1.08 + 0.26 * hdr), isCore);
   col = mix(col, vColorInk.rgb, isInk);
 
   gl_FragColor = vec4(col, alpha);
@@ -246,7 +247,7 @@ export class CelRibbonPool {
     const forks = this.low ? 0 : (spec.forks ?? 0);
 
     let lx = spec.ax, ly = spec.ay, lz = spec.az;
-    let lw = baseW;
+    let lw = baseW * 0.85;
     for (let i = 1; i <= segs; i++) {
       const t = i / segs;
       let nx = spec.ax + dx * t;
@@ -259,7 +260,8 @@ export class CelRibbonPool {
         ny += j2;
         nz += pz * j1;
       }
-      const nw = baseW * (1 - 0.62 * t);
+      // Razor-sharp power taper down to needle tips (eliminates blunt rectangle ends!)
+      const nw = Math.max(0.015, baseW * Math.pow(1 - t, 1.35));
       this.segment({
         ax: lx, ay: ly, az: lz,
         bx: nx, by: ny, bz: nz,

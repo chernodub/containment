@@ -119,8 +119,8 @@ export class BreacherPresentation implements AbilityPresentation {
       const shock = this.kit.fx.spawn(FxMode.Shock, x, z, .48);
       shock.intensity = isAfterquake ? .72 : .62; shock.param = 2; shock.range = radius; shock.color = AMBER; shock.h0 = .065;
       this.kit.distort(x, z, radius, isAfterquake ? .009 : .008, .45);
-      this.kit.flash(x, z, CORE, isAfterquake ? 28 : 24, radius * 2.1, 5, .18);
-      this.kit.flash(x, z, AMBER, isAfterquake ? 24 : 20, radius * 1.9, 4, .28);
+      this.kit.flash(x, z, CORE, isAfterquake ? 12 : 10, radius * 2.0, 5, .14);
+      this.kit.flash(x, z, AMBER, isAfterquake ? 16 : 14, radius * 1.85, 4, .24);
       this.kit.camera(isAfterquake ? .62 : .54);
       this.kit.anticipate(34, .045);
 
@@ -512,8 +512,8 @@ export class BreacherPresentation implements AbilityPresentation {
           x: p.x + c * (p.size * (.41 + .10 * (i % 2))), y: .16 + bend * .86, z: p.z + s * (p.size * (.41 + .10 * (i % 2))),
           scale: [sc * 1.18, .72 + bend * .88, Math.max(1.08, (outer - inner) * 1.24)],
           rotX: -bend * .92, rotY: yawFor(a) + (i % 2 ? .22 : -.18), rotZ: (i % 2 ? 1 : -1) * bend * .36,
-          color: 0x2c3038, rimColor: 0xffc341, roughness: .34, metallic: .86, subsurface: 0,
-          emissiveCore: 1.75 * buckle, fresnel: 2.35, rimStrength: .95, hdr: 2.25,
+          color: 0x686e78, rimColor: 0xffc341, roughness: .48, metallic: .52, subsurface: 0,
+          emissiveCore: 1.15 * buckle, fresnel: 2.35, rimStrength: .92, hdr: 2.15,
         });
       }
       k.ribbon(p.x + c * inner - s * .08, .062, p.z + s * inner + c * .08,

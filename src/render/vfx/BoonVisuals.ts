@@ -2000,8 +2000,8 @@ export class BoonVisuals {
     if (big && kind !== 'poison') {
       const front = reach * (0.32 + 0.68 * ease(Math.min(1, t * 1.72)));
       if (cold) {
-        q.deck(Cut.Rime, x, z, front * (esc.step === 0 ? 0.78 : esc.step === 2 ? 0.96 : 1.05), ice, (esc.step === 0 ? 0.68 : 0.85) * Cadence.aftermath(t), -1 - seed, (esc.step >= 3 ? 1.45 : 1.15) * esc.hdr);
-        if (esc.step >= 3) q.deck(Cut.Glyph, x, z, front * 1.02, frost, 0.82 * fade, t * 0.9, 1.35 * esc.hdr);
+        q.deck(Cut.Rime, x, z, front * (esc.step === 0 ? 0.78 : esc.step === 2 ? 0.96 : 1.05), ice, (esc.step === 0 ? 0.28 : 0.36) * Cadence.aftermath(t), -1 - seed, (esc.step >= 3 ? 1.35 : 1.08) * esc.hdr);
+        if (esc.step >= 3) q.deck(Cut.Glyph, x, z, front * 1.02, frost, 0.72 * fade, t * 0.9, 1.3 * esc.hdr);
       } else if (hot) {
         q.deck(Cut.Corona, x, z, front * (esc.step === 0 ? 0.78 : 1.04), fire, (esc.step === 0 ? 0.76 : 0.94) * fade, t * 2.2, (esc.step >= 3 ? 1.55 : 1.18) * esc.hdr);
         if (esc.step >= 3) q.deck(Cut.Glyph, x, z, front * 0.98, gold, 0.8 * fade, t * 1.1, 1.4 * esc.hdr);
@@ -2010,7 +2010,7 @@ export class BoonVisuals {
       } else {
         q.deck(Cut.Shock, x, z, front, c, Math.max(0, 1 - t * 1.6), seed, 1.4 * esc.hdr);
       }
-      if (!this.low && kind !== 'impact') q.deck(Cut.Glow, x, z, reach, c, 0.25 * fade);
+      if (!this.low && kind !== 'impact' && !cold) q.deck(Cut.Glow, x, z, reach, c, 0.25 * fade);
     }
 
     if (cold) {

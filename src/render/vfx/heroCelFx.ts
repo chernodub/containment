@@ -69,9 +69,9 @@ export function spawnPyroHeroBurst(
   const r = Math.max(1.8, radius) * scale;
   const hdr = (v: number) => (low ? Math.min(1.25, v) : v);
   const PYRO_INK = 0x28170e;
-  const PYRO_AMBER = 0xd96b00;
-  const PYRO_GOLD = 0xf59e0b;
-  const PYRO_CORE = 0xfff3b8;
+  const PYRO_AMBER = 0xf57c00;
+  const PYRO_GOLD = 0xffb703;
+  const PYRO_CORE = 0xfff6cc;
 
   // 1. Dark espresso radial scorch cracks radiating across the deck
   if (major) {
@@ -82,52 +82,52 @@ export function spawnPyroHeroBurst(
       rot: seed * 0.7,
       life: 1.45,
       orient: 'deck',
-      color: 0xd96b00, coreColor: 0xffd447, palette: CelInkPalette.Pyro,
-      hdr: hdr(1.65), startProgress: 0.34,
+      color: 0xf57c00, coreColor: 0xffd447, palette: CelInkPalette.Pyro,
+      hdr: hdr(1.72), startProgress: 0.34,
     });
-    // Wide golden solar floor flash & warm brute bounce light (preserves dark brute armor contrast!)
-    sink.flash?.(x, 1.42, z - 0.35, 0xffa818, 48, Math.max(10, r * 4.0), 0.38, 3);
-    sink.bounce?.(x, z - 0.3, Math.max(5.5, r * 2.1), 0xff9e14, 0.85, 0.36);
+    // Wide warm golden solar floor flash & bounce light
+    sink.flash?.(x, 1.42, z - 0.35, 0xffa61a, 54, Math.max(11, r * 4.2), 0.38, 3);
+    sink.bounce?.(x, z - 0.3, Math.max(6.2, r * 2.3), 0xffa61a, 0.95, 0.36);
     sink.shock?.(x, z, r * 1.35, 0.72, 0.36, true);
   }
 
-  // 2. Hero FireBurst flipbooks (asymmetric hooked tongues behind & around struck actors)
+  // 2. Unified roaring FireBurst flame bed hugging the deck beneath the Brutes
   sink.spawnFlipbook({
     strip: CelStrip.FireBurst,
-    x, y: major ? 1.15 : 0.82, z: z - (major ? 0.55 : 0.15),
-    scale: major ? r * 0.96 : r * 0.58, endScale: major ? r * 1.18 : r * 0.74,
-    rot: (hash(seed, 1) - 0.5) * 0.45,
+    x, y: major ? 0.56 : 0.48, z: z - (major ? 0.32 : 0.12),
+    scale: major ? r * 1.15 : r * 0.62, endScale: major ? r * 1.34 : r * 0.78,
+    rot: (hash(seed, 1) - 0.5) * 0.32,
     life: major ? 0.58 : 0.42,
-    orient: 'upright', tilt: 0.58,
+    orient: 'upright', tilt: 0.72,
     color: PYRO_AMBER, coreColor: PYRO_CORE, palette: CelInkPalette.Pyro,
-    hdr: hdr(2.6), startProgress: major ? 0.22 : 0.18,
+    hdr: hdr(2.45), startProgress: major ? 0.18 : 0.18,
   });
 
   if (!low && major) {
-    // Secondary offset flank FireBurst cards widening the silhouette to match target-pyro!
+    // Low overlapping deck-plane flame bed unifying the sweeping S-curve tongues
+    sink.spawnFlipbook({
+      strip: CelStrip.FireBurst,
+      x, y: 0.12, z: z - 0.25,
+      scale: r * 1.08, endScale: r * 1.24,
+      rot: seed * 0.45 + 0.55,
+      life: 0.56,
+      orient: 'deck',
+      color: PYRO_GOLD, coreColor: PYRO_CORE, palette: CelInkPalette.Pyro,
+      hdr: hdr(2.3), startProgress: 0.22,
+    });
+    // Twin overlapping flank FireBurst beds widening the base into a single roaring sheet
     for (const side of [-1, 1] as const) {
       sink.spawnFlipbook({
         strip: CelStrip.FireBurst,
-        x: x + side * r * 0.78, y: 0.86, z: z - 0.18,
-        scale: r * 0.68, endScale: r * 0.84,
-        rot: side * 0.85 + seed * 0.2,
+        x: x + side * r * 0.66, y: 0.48, z: z - 0.16,
+        scale: r * 0.86, endScale: r * 1.02,
+        rot: side * 0.62 + seed * 0.15,
         life: 0.54,
-        orient: 'upright', tilt: 0.68,
-        color: side < 0 ? 0xe67e00 : PYRO_GOLD, coreColor: PYRO_CORE, palette: CelInkPalette.Pyro,
-        hdr: hdr(2.5), startProgress: 0.26,
+        orient: 'upright', tilt: 0.76,
+        color: side < 0 ? PYRO_AMBER : PYRO_GOLD, coreColor: PYRO_CORE, palette: CelInkPalette.Pyro,
+        hdr: hdr(2.4), startProgress: 0.22,
       });
     }
-    // High-contrast 1-frame ImpactFlash starburst right at muzzle/contact core
-    sink.spawnFlipbook({
-      strip: CelStrip.ImpactFlash,
-      x, y: 0.95, z: z + 0.18,
-      scale: r * 0.76, endScale: r * 0.92,
-      rot: seed,
-      life: 0.22,
-      orient: 'billboard',
-      color: PYRO_GOLD, coreColor: PYRO_CORE, palette: CelInkPalette.Pyro,
-      hdr: hdr(2.85), startProgress: 0.06,
-    });
   }
 
   // 3. Sweeping S-curved calligraphic solar flame whips (exact target-pyro.png silhouette!)
@@ -166,26 +166,37 @@ export function spawnPyroHeroBurst(
     sink.ribbons.curveSmear(pts, widths, w.col, PYRO_CORE, PYRO_INK, whipLife, hdr(2.55), 0.98);
   }
 
-  // 4. Scalloped espresso soot puffs tucked around outer flame curl tips (never blocking top frame!)
+  // 4. Sweeping golden-orange flame-tip sparks & fast licking embers (ZERO wingtip smoke puffs!)
   if (!low && major) {
-    const sootPts: readonly [number, number, number][] = [
-      [x - 3.95, 0.75, z - 1.45],
-      [x + 4.05, 0.72, z - 1.35],
+    const tipZones: readonly [number, number, number][] = [
+      [x - 3.6, 0.72, z - 1.7],
+      [x + 3.7, 0.72, z - 1.6],
+      [x + 0.5, 1.75, z - 3.2],
     ];
-    for (let i = 0; i < sootPts.length; i++) {
-      const sp = sootPts[i];
-      sink.spawnFlipbook({
-        strip: CelStrip.SmokeBillow,
-        x: sp[0], y: sp[1], z: sp[2],
-        vy: 0.45,
-        scale: 0.72 + hash(seed, i + 11) * 0.22,
-        endScale: 1.15,
-        rot: hash(seed, i + 23) * TAU,
-        life: 0.64,
-        orient: 'billboard',
-        color: 0x3b2416, coreColor: 0x6b4528, palette: CelInkPalette.Pyro,
-        alpha: 0.78, hdr: hdr(0.85), startProgress: 0.28,
-      });
+    for (let i = 0; i < tipZones.length; i++) {
+      const tz = tipZones[i];
+      for (let j = 0; j < 6; j++) {
+        const a = (i === 0 ? Math.PI : i === 1 ? 0 : -Math.PI * 0.5) + (hash(seed + i * 19, j) - 0.5) * 1.1;
+        const spd = 3.8 + hash(seed + i * 29, j) * 5.6;
+        sink.spawnParticle({
+          shape: j % 2 === 0 ? CelParticleShape.Ember : CelParticleShape.Spark,
+          x: tz[0] + (hash(seed, i * 11 + j) - 0.5) * 0.65,
+          y: tz[1] + (hash(seed + 5, j) - 0.5) * 0.35,
+          z: tz[2] + (hash(seed + 9, j) - 0.5) * 0.65,
+          vx: Math.cos(a) * spd,
+          vy: 1.8 + hash(seed + 13, j) * 2.8,
+          vz: Math.sin(a) * spd,
+          life: 0.48 + hash(seed + 17, j) * 0.18,
+          size: 0.15 + hash(seed + 23, j) * 0.07,
+          color: j % 3 === 0 ? PYRO_CORE : j % 2 === 0 ? PYRO_GOLD : PYRO_AMBER,
+          inkColor: PYRO_INK,
+          gravity: -4.5,
+          drag: 1.6,
+          bounce: 0.35,
+          stretch: 0.34,
+          hdr: hdr(2.65),
+        });
+      }
     }
   }
 
@@ -259,13 +270,13 @@ export function spawnCryoHeroBurst(
   // 2. Hero faceted 3D crystal spires: 2 towering central spears + fanning shorter outer blades!
   if (sink.spawnMesh) {
     if (major) {
-      // Two towering hero spears framing the central brute's head (exact target-cryo.png!)
+      // Two towering hero spears framing the central brute's head (tips stay cleanly inside viewport!)
       for (const side of [-1, 1] as const) {
         sink.spawnMesh({
           kind: 'vfx_crystal_obelisk',
-          x: x + side * 0.72 * scale, y: 0.0, z: z - 0.95 * scale,
-          scale: [0.88 * scale, (2.65 + (side > 0 ? 0.38 : 0)) * scale, 0.88 * scale],
-          endScale: 1.12,
+          x: x + side * 0.76 * scale, y: 0.0, z: z - 0.85 * scale,
+          scale: [0.86 * scale, (2.25 + (side > 0 ? 0.26 : 0)) * scale, 0.86 * scale],
+          endScale: 1.10,
           rotX: -0.18,
           rotY: side * 0.42 + seed * 0.1,
           rotZ: -side * 0.26,
@@ -276,14 +287,14 @@ export function spawnCryoHeroBurst(
         });
       }
     }
-    // Fanning shorter crystal clusters flanking outward
+    // Fanning shorter crystal clusters flanking outward (wider spread framing outer Brutes!)
     const blades = low ? 2 : major ? 6 : 2;
     for (let i = 0; i < blades; i++) {
       const fan = major
-        ? -Math.PI * 0.5 + ((i / (blades - 1)) - 0.5) * 2.45
+        ? -Math.PI * 0.5 + ((i / (blades - 1)) - 0.5) * 2.55
         : seed + i * Math.PI;
-      const dist = (major ? 1.45 + (i % 2) * 0.95 : 0.42) * scale;
-      const h = (major ? 1.15 + (1 - Math.abs(i - (blades - 1) * 0.5) / blades) * 0.95 : 0.92) * scale;
+      const dist = (major ? 1.82 + (i % 2) * 1.18 : 0.46) * scale;
+      const h = (major ? 1.12 + (1 - Math.abs(i - (blades - 1) * 0.5) / blades) * 0.88 : 0.90) * scale;
       sink.spawnMesh({
         kind: i % 2 === 0 ? 'vfx_crystal_cluster' : 'vfx_crystal_obelisk',
         x: x + Math.cos(fan) * dist,
@@ -336,19 +347,19 @@ export function spawnCryoHeroBurst(
     hdr: hdr(2.5), startProgress: 0.20,
   });
 
-  // 4. Sweeping razor-sharp white-cyan curved shatter smear arcs around the rim!
+  // 4. Forward-fanning ~170° directional V-arc shatter smears (clear of the marine's shoulders!)
   const arcLife = major ? 0.46 : 0.32;
-  const arcCount = low ? 2 : major ? 4 : 2;
+  const arcCount = low ? 2 : major ? 3 : 2;
   for (let i = 0; i < arcCount; i++) {
-    const a0 = seed * 0.4 + i * (TAU / arcCount) - 0.4;
-    const span = 1.05 + hash(seed + 29, i) * 0.45;
+    const a0 = -Math.PI * 0.96 + i * 0.96 + (hash(seed + 29, i) - 0.5) * 0.14;
+    const span = 0.72 + hash(seed + 31, i) * 0.24;
     sink.ribbons.arcSmear(
-      x, 0.32 + (i % 2) * 0.35, z - 0.2,
-      r * (0.98 + (i % 2) * 0.26),
+      x, 0.30 + (i % 2) * 0.32, z - 0.25,
+      r * (1.02 + (i % 2) * 0.22),
       a0, a0 + span,
-      (major ? 0.24 : 0.14) * scale,
+      (major ? 0.22 : 0.14) * scale,
       CRYO_CYAN, CRYO_WHITE, CRYO_INK,
-      arcLife, hdr(2.6), 10,
+      arcLife, hdr(2.55), 10,
     );
   }
 
@@ -405,16 +416,16 @@ export function spawnArcHeroBurst(
   const r = Math.max(1.8, radius) * scale;
   const hdr = (v: number) => (low ? Math.min(1.25, v) : v);
   const ARC_INK = 0x160534;
-  const ARC_VIOLET = 0x5b21b6;
-  const ARC_DEEP = 0x3b0764;
-  const ARC_LIGHT = 0xd8b4fe;
-  const ARC_CYAN = 0x00d9ff;
+  const ARC_VIOLET = 0x6d28d9;
+  const ARC_DEEP = 0x9333ea;
+  const ARC_LIGHT = 0xc084fc;
+  const ARC_CYAN = 0x22eeff;
   const ARC_WHITE = 0xffffff;
 
-  // 1. Dynamic violet-cyan bounce light hitting deck, chairs, AND nearby metal walls!
+  // 1. Vivid violet-cyan bounce light hitting deck, chairs, AND nearby right-side metal rail/walls!
   if (major) {
-    sink.flash?.(x, 1.48, z, 0x7c3aed, 52, Math.max(12, r * 3.6), 0.34, 3);
-    sink.bounce?.(x, z, Math.max(6.5, r * 2.1), 0x7c3aed, 0.92, 0.32);
+    sink.flash?.(x, 1.48, z, 0x8b5cf6, 62, Math.max(13, r * 4.0), 0.34, 3);
+    sink.bounce?.(x, z, Math.max(7.2, r * 2.35), 0x8b5cf6, 1.0, 0.34);
     sink.shock?.(x, z, r * 1.15, 0.65, 0.28, false);
   }
 
@@ -422,76 +433,74 @@ export function spawnArcHeroBurst(
   sink.spawnFlipbook({
     strip: CelStrip.ElectricVortex,
     x, y: 0.14, z,
-    scale: r * 0.88, endScale: r * 1.08,
+    scale: r * 0.90, endScale: r * 1.08,
     rot: seed,
     life: major ? 0.52 : 0.34,
     orient: 'deck',
     color: ARC_VIOLET, coreColor: ARC_LIGHT, palette: CelInkPalette.Arc,
-    hdr: hdr(2.25), startProgress: 0.22,
+    hdr: hdr(2.05), startProgress: 0.22,
   });
 
-  // 3. Blinding cyan-white ElectricCrack + ImpactFlash core burst
+  // 3. Blinding incandescent cyan-white plasma core flash directly behind each orb (target-arc.png!)
+  sink.spawnFlipbook({
+    strip: CelStrip.ImpactFlash,
+    x, y: 0.88, z,
+    scale: major ? r * 0.68 : r * 0.44, endScale: major ? r * 0.82 : r * 0.54,
+    rot: seed * 0.8,
+    life: major ? 0.36 : 0.22,
+    orient: 'billboard',
+    color: ARC_CYAN, coreColor: ARC_WHITE, palette: CelInkPalette.Arc,
+    hdr: hdr(3.2), startProgress: 0.03,
+  });
   sink.spawnFlipbook({
     strip: CelStrip.ElectricCrack,
-    x, y: 0.88, z,
-    scale: major ? r * 0.72 : r * 0.48, endScale: major ? r * 0.88 : r * 0.60,
+    x, y: 0.90, z,
+    scale: major ? r * 0.64 : r * 0.46, endScale: major ? r * 0.78 : r * 0.58,
     rot: seed * 1.7,
     life: major ? 0.44 : 0.30,
     orient: 'billboard',
     color: ARC_CYAN, coreColor: ARC_WHITE, palette: CelInkPalette.Arc,
-    hdr: hdr(3.0), startProgress: 0.12,
+    hdr: hdr(3.1), startProgress: 0.08,
   });
-  if (!low && major) {
-    sink.spawnFlipbook({
-      strip: CelStrip.ImpactFlash,
-      x, y: 0.90, z,
-      scale: r * 0.52, endScale: r * 0.64,
-      rot: seed * 0.8,
-      life: 0.22,
-      orient: 'billboard',
-      color: ARC_CYAN, coreColor: ARC_WHITE, palette: CelInkPalette.Arc,
-      hdr: hdr(3.1), startProgress: 0.04,
-    });
-  }
 
   // 4. Broken swirling deep-violet crescent orbit ribbons with crisp dark negative-space gaps!
-  const orbits = low ? 3 : major ? 6 : 3;
+  const orbits = low ? 3 : major ? 5 : 3;
   const orbitLife = major ? 0.46 : 0.30;
   for (let i = 0; i < orbits; i++) {
     const a0 = seed * 0.6 + i * (TAU / orbits) + hash(seed, i) * 0.35;
-    const span = 0.78 + hash(seed + 13, i) * 0.52;
+    const span = 0.76 + hash(seed + 13, i) * 0.48;
     const rr = r * (0.48 + (i % 3) * 0.22);
     sink.ribbons.arcSmear(
-      x, 0.24 + (i % 3) * 0.22, z,
+      x, 0.22 + (i % 3) * 0.18, z,
       rr, a0, a0 + span,
-      (major ? 0.44 : 0.28) * scale,
+      (major ? 0.42 : 0.26) * scale,
       i % 2 === 0 ? ARC_VIOLET : ARC_DEEP,
       ARC_LIGHT,
       ARC_INK,
       orbitLife,
-      hdr(2.35),
+      hdr(1.95),
       9,
     );
   }
 
-  // 5. Blazing multi-forked jagged white-cyan comic lightning bolts piercing past the vortex!
-  const boltCount = low ? 4 : major ? 7 : 4;
+  // 5. Crisp asymmetric jagged white-cyan comic lightning bolts (5 bolts, razor-tapered tips, open negative space!)
+  const boltCount = low ? 3 : major ? 5 : 3;
   const boltLife = major ? 0.40 : 0.28;
   for (let i = 0; i < boltCount; i++) {
-    const a = seed * 0.35 + (i * TAU) / boltCount + (hash(seed + 7, i) - 0.5) * 0.32;
-    const reach = r * (0.96 + hash(seed + 17, i) * 0.48);
+    const a = seed * 0.35 + (i * TAU) / boltCount + (hash(seed + 7, i) - 0.5) * 0.52;
+    const reach = r * (1.02 + hash(seed + 17, i) * 0.44);
     sink.ribbons.lightningBolt({
-      ax: x + Math.cos(a) * 0.12,
+      ax: x + Math.cos(a) * 0.10,
       ay: 0.88,
-      az: z + Math.sin(a) * 0.12,
+      az: z + Math.sin(a) * 0.10,
       bx: x + Math.cos(a) * reach,
-      by: 0.35 + hash(seed + 23, i) * 0.65,
+      by: 0.35 + hash(seed + 23, i) * 0.62,
       bz: z + Math.sin(a) * reach,
       segments: low ? 4 : 6,
-      jitter: Math.min(0.68, reach * 0.17),
-      width: (major ? 0.42 : 0.26) * scale,
-      forks: major && !low && i % 2 === 0 ? 2 : 0,
-      color: i % 3 === 0 ? ARC_VIOLET : ARC_CYAN,
+      jitter: Math.min(0.62, reach * 0.16),
+      width: (major ? 0.34 : 0.24) * scale,
+      forks: major && !low && (i === 0 || i === 3) ? 1 : 0,
+      color: i === 2 ? ARC_VIOLET : ARC_CYAN,
       coreColor: ARC_WHITE,
       inkColor: ARC_INK,
       hdr: hdr(3.15),
@@ -578,33 +587,33 @@ export function spawnOrdnanceHeroBurst(
   const ORD_GOLD = 0xffc341;
   const ORD_WHITE = 0xfff7e9;
 
-  // 1. Heavy warm tungsten bounce light + double-lip screen refraction shockwave!
+  // 1. Moderate warm tungsten bounce light (keeps Marine crisp gold/gunmetal!) + double-lip shockwave!
   if (major) {
-    sink.flash?.(x, 1.45, z, 0xffd072, 46, Math.max(12, r * 2.8), 0.34, 3);
-    sink.bounce?.(x, z, Math.max(7.2, r * 1.9), 0xffd27a, 0.85, 0.34);
-    sink.shock?.(x, z, r * 1.32, 0.92, 0.42, false);
+    sink.flash?.(x, 1.45, z, 0xffd072, 24, Math.max(11, r * 2.5), 0.28, 3);
+    sink.bounce?.(x, z, Math.max(6.8, r * 1.8), 0xffd27a, 0.55, 0.30);
+    sink.shock?.(x, z, r * 1.32, 0.90, 0.42, false);
   }
 
-  // 2. Incandescent cream-white floor flash under center split by BOLD black radial crater fissures!
+  // 2. Incandescent cream-white floor flash split by BOLD black radial crater fissures (>= 4mm layer gap!)
   sink.spawnFlipbook({
     strip: CelStrip.ImpactFlash,
     x, y: 0.046, z,
-    scale: r * 0.62, endScale: r * 0.78,
+    scale: r * 0.58, endScale: r * 0.72,
     rot: seed * 0.5,
     life: major ? 0.42 : 0.28,
     orient: 'deck',
-    color: 0xffdf94, coreColor: 0xfffdf5, palette: CelInkPalette.Ordnance,
-    hdr: hdr(2.85), startProgress: 0.05,
+    color: 0xffe4a0, coreColor: 0xfffef8, palette: CelInkPalette.Ordnance,
+    hdr: hdr(2.6), startProgress: 0.05,
   });
   sink.spawnFlipbook({
     strip: CelStrip.CrackDecal,
-    x, y: 0.054, z,
+    x, y: 0.058, z,
     scale: r * 1.02, endScale: r * 1.12,
     rot: seed,
     life: major ? 1.8 : 1.0,
     orient: 'deck',
     color: ORD_GOLD, coreColor: ORD_WHITE, palette: CelInkPalette.Ordnance,
-    hdr: hdr(2.4), startProgress: 0.34,
+    hdr: hdr(2.35), startProgress: 0.34,
   });
 
   // 3. Broken concentric white-with-black-ink pressure shockwave smear rings!
@@ -632,42 +641,80 @@ export function spawnOrdnanceHeroBurst(
     }
   }
 
-  // 4. Blazing tungsten-gold directional lightning-wedge speed spikes piercing outward!
-  const wedgeCount = low ? 3 : major ? 6 : 3;
-  for (let i = 0; i < wedgeCount; i++) {
-    const a = seed * 0.3 + (i * TAU) / wedgeCount + (hash(seed + 29, i) - 0.5) * 0.28;
-    const r0 = r * 0.24;
-    const r1 = r * (1.06 + hash(seed + 31, i) * 0.24);
+  // 4. Three asymmetric slim tungsten-gold wedges slashing diagonally past the slabs (no pinwheel!)
+  const wedgeAngles = low ? [0.6, 3.6] : major ? [-0.82, 0.96, 2.72] : [0.55, 3.5];
+  for (let i = 0; i < wedgeAngles.length; i++) {
+    const a = seed * 0.18 + wedgeAngles[i];
+    const r0 = r * 0.52;
+    const r1 = r * (1.12 + hash(seed + 31, i) * 0.18);
     sink.ribbons.speedWedge(
-      x + Math.cos(a) * r0, 0.26, z + Math.sin(a) * r0,
-      x + Math.cos(a) * r1, 0.32, z + Math.sin(a) * r1,
-      (major ? 0.52 : 0.28) * scale,
+      x + Math.cos(a) * r0, 0.28, z + Math.sin(a) * r0,
+      x + Math.cos(a) * r1, 0.34, z + Math.sin(a) * r1,
+      (major ? 0.26 : 0.18) * scale,
       ORD_GOLD, ORD_WHITE, ORD_INK,
-      major ? 0.42 : 0.28, hdr(2.75),
+      major ? 0.42 : 0.28, hdr(2.65),
     );
   }
 
-  // 5. Multi-lobed cel-inked warm-tan dust cloud banks around the outer shock perimeter!
-  const dustCount = low ? 3 : major ? 7 : 3;
-  for (let i = 0; i < dustCount; i++) {
-    const a = seed * 0.5 + (i * TAU) / dustCount + hash(seed + 41, i) * 0.25;
-    const dr = r * (0.94 + hash(seed + 43, i) * 0.26);
-    sink.spawnFlipbook({
-      strip: CelStrip.SmokeBillow,
-      x: x + Math.cos(a) * dr,
-      y: 0.48 + hash(seed + 47, i) * 0.32,
-      z: z + Math.sin(a) * dr,
-      vx: Math.cos(a) * 1.05,
-      vy: 0.42,
-      vz: Math.sin(a) * 1.05,
-      scale: (major ? 1.08 : 0.62) + hash(seed + 53, i) * 0.42,
-      endScale: major ? 1.68 : 0.98,
-      rot: hash(seed + 59, i) * TAU,
-      life: major ? 0.78 : 0.48,
-      orient: 'billboard',
-      color: 0xa6947c, coreColor: 0xd4c3ab, palette: CelInkPalette.Neutral,
-      alpha: 0.94, hdr: hdr(0.84), startProgress: 0.16 + hash(seed + 61, i) * 0.16,
-    });
+  // 5. Three asymmetric overlapping multi-scale billowing dust banks (target-ordnance.png!)
+  if (low) {
+    for (let i = 0; i < 3; i++) {
+      const a = seed * 0.4 + [-2.25, 0.72, 2.65][i];
+      const dr = r * 0.96;
+      sink.spawnFlipbook({
+        strip: CelStrip.SmokeBillow,
+        x: x + Math.cos(a) * dr, y: 0.46, z: z + Math.sin(a) * dr,
+        vx: Math.cos(a) * 0.9, vy: 0.38, vz: Math.sin(a) * 0.9,
+        scale: 1.05, endScale: 1.48, rot: hash(seed + 59, i) * TAU,
+        life: 0.68, orient: 'billboard',
+        color: 0xa6947c, coreColor: 0xd4c3ab, palette: CelInkPalette.Neutral,
+        alpha: 0.94, hdr: hdr(0.84), startProgress: 0.22,
+      });
+    }
+  } else {
+    const banks: readonly { ang: number; puffs: readonly { da: number; dr: number; s: number; end: number; prog: number }[] }[] = [
+      // Top-left sweeping dust bank
+      { ang: -2.28, puffs: [
+        { da: -0.14, dr: 0.96, s: 1.72, end: 2.25, prog: 0.14 },
+        { da: 0.12, dr: 1.04, s: 1.24, end: 1.75, prog: 0.26 },
+        { da: -0.28, dr: 1.06, s: 0.92, end: 1.38, prog: 0.36 },
+      ]},
+      // Bottom-right billowing dust bank
+      { ang: 0.74, puffs: [
+        { da: 0.0, dr: 0.98, s: 1.68, end: 2.18, prog: 0.18 },
+        { da: 0.22, dr: 1.05, s: 1.18, end: 1.66, prog: 0.30 },
+        { da: -0.18, dr: 0.92, s: 0.88, end: 1.32, prog: 0.40 },
+      ]},
+      // Mid-left trailing dust cluster
+      { ang: 2.86, puffs: [
+        { da: -0.06, dr: 0.94, s: 1.28, end: 1.76, prog: 0.20 },
+        { da: 0.18, dr: 1.02, s: 0.86, end: 1.30, prog: 0.34 },
+      ]},
+    ];
+    for (let bi = 0; bi < banks.length; bi++) {
+      const bank = banks[bi];
+      for (let pi = 0; pi < bank.puffs.length; pi++) {
+        const pf = bank.puffs[pi];
+        const a = bank.ang + pf.da;
+        const dr = r * pf.dr;
+        sink.spawnFlipbook({
+          strip: CelStrip.SmokeBillow,
+          x: x + Math.cos(a) * dr,
+          y: 0.42 + pi * 0.14,
+          z: z + Math.sin(a) * dr,
+          vx: Math.cos(a) * 0.95,
+          vy: 0.36,
+          vz: Math.sin(a) * 0.95,
+          scale: pf.s * (major ? 1 : 0.62),
+          endScale: pf.end * (major ? 1 : 0.62),
+          rot: hash(seed + bi * 19, pi) * TAU,
+          life: major ? 0.80 : 0.48,
+          orient: 'billboard',
+          color: 0xa6947c, coreColor: 0xd4c3ab, palette: CelInkPalette.Neutral,
+          alpha: 0.95, hdr: hdr(0.84), startProgress: pf.prog,
+        });
+      }
+    }
   }
 
   // 6. Angular flying gunmetal/rock debris chips (bounce + deck clatter!)

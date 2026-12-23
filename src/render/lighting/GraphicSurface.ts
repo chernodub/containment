@@ -662,8 +662,8 @@ const float graphicMarine = ${marine}.0;
         if (graphicSurfaceKind.x > 0.5) {
           float actorBounceRim = pow(1.0 - saturate(dot(normal, graphicView)), 2.2);
           vec3 bounceHit = min(graphicCombatBounce, vec3(0.95));
-          reflectedLight.directDiffuse += diffuseColor.rgb * bounceHit * 0.14;
-          totalEmissiveRadiance += bounceHit * (0.02 + 0.30 * actorBounceRim) * graphicEnabled;
+          reflectedLight.directDiffuse += diffuseColor.rgb * bounceHit * 0.24;
+          totalEmissiveRadiance += bounceHit * (0.03 + 0.42 * actorBounceRim) * graphicEnabled;
         }
         // A narrow highlight on upper-facing bevels, without normal-map noise.
         #ifdef FLAT_SHADED
