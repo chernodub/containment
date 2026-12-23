@@ -7,6 +7,7 @@ import type { GraphicsOptions } from '../graphicsOptions';
 import type { GraphicsTier } from '../FrameBudget';
 import type { LightPool } from '../lighting/LightPool';
 import type { DistortionField } from '../post/DistortionField';
+import type { BoonMeshSpawn } from '../vfx/BoonMeshPool';
 import type { AbilityEvent, AbilityElement } from '../../game/abilities/contract';
 import { ELEMENT_COLORS, UNIT } from './types';
 import { EffectAtlas, EFFECT_TILES, FIRE_FAN_PHASE } from './EffectAtlas';
@@ -82,6 +83,9 @@ export interface AbilityServices {
     };
     /** Existing HDR composite; no extra fullscreen pass or dynamic material. */
     presentation?: { setFlameGrade?(x: number, z: number, radius: number): void; setAbilityPresentation(exposure: number, warm: number, cool: number): void };
+    /** Shared prewarmed 3D faceted VFX mesh pool (+0 shader programs, 0 combat compiles). */
+    spawnBoonMesh?: (spec: BoonMeshSpawn) => boolean;
+    pushImmediateBoonMesh?: (spec: Omit<BoonMeshSpawn, 'life' | 'vx' | 'vy' | 'vz' | 'gravity'> & { dissolve?: number }) => boolean;
 }
 /** Frame epochs avoid clearing/repopulating a Set backing table in combat. */
 class StatusOwnership {
@@ -204,6 +208,14 @@ export class ElementKit {
         for (const batch of this.instanceBatches) batch.setView(camera);
     }
     bind(services: AbilityServices): void { this.services = services; }
+    /** Forward timed 3D mesh spawn to the shared prewarmed BoonMeshPool. */
+    spawnBoonMesh(spec: BoonMeshSpawn): boolean {
+        return this.services?.spawnBoonMesh?.(spec) ?? false;
+    }
+    /** Forward immediate per-frame 3D mesh submission to the shared prewarmed BoonMeshPool. */
+    pushImmediateBoonMesh(spec: Omit<BoonMeshSpawn, 'life' | 'vx' | 'vy' | 'vz' | 'gravity'> & { dissolve?: number }): boolean {
+        return this.services?.pushImmediateBoonMesh?.(spec) ?? false;
+    }
     setOptions(options: GraphicsOptions, tier: GraphicsTier, reducedMotion: boolean): void {
         if (tier === 'low' && !this.low) {
             for (let i = 160; i < this.particles.length; i++)

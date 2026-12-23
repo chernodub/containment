@@ -483,7 +483,7 @@ export class MutationRuntime {
         this.#addChill(target,Math.min(3,this.#stacks(target.id)+bonusStacks),this.v('cryogenic','duration')+(familyBonuses(this.#combat.build).cryo?600:0),'cryogenic');
       }
     }
-    if(focusBreak)this.#triggerShatter(target,{chainId:shotId,depth:1},`${eventId}:focus`);
+    if(focusBreak)this.#triggerShatter(target,{chainId:shotId,depth:1},`${eventId}:focus`,undefined,Math.atan2(direction.y,direction.x));
     const reaction=this.#elements.hit(shotId,weapon,target,direction,before,projectileContact,weaponHit,incoming,direct,lethalDirection);
     const player=this.#host.player?.()??{x:target.x,y:target.y};
     if(bullRush)this.#bullRush(eventId,receipt,target,direction);
@@ -525,7 +525,7 @@ export class MutationRuntime {
   dashSegment(from:Point,to:Point):void{this.#elements.dashSegment(from,to);}
   prepareDeckVise(point:{x:number;y:number}){return this.#elements.prepareDeckVise(point);}
   deckVise(point:{x:number;y:number},ids?:ReadonlySet<number>){return this.#elements.deckVise(point,ids);}
-  onDash(start:Readonly<{x:number;y:number}>):void{this.#elements.onDash(start);}
+  onDash(start:Readonly<{x:number;y:number}>,end?:Readonly<{x:number;y:number}>):void{this.#elements.onDash(start,end);}
   dashEnded(point:Readonly<{x:number;y:number}>,start:Readonly<{x:number;y:number}>,contact:ReadonlySet<number>):void{this.#combat.landBullRush(point,start);this.#elements.dashEnded(point,start,contact);this.evolution.dash(point,start);}
   manualReload(point:Readonly<{x:number;y:number}>,angle:number,rounds:number,capacity:number):void{this.#elements.manualReload(point,angle,rounds,capacity);}
   dashThrough(target:MutationTarget,direction:Readonly<{x:number;y:number}>,recovering=false):boolean{
@@ -554,7 +554,7 @@ export class MutationRuntime {
     // through a chilled one Shattershot shatters first and Icebreaker freezes whoever is left standing.
     if(entry.frozen)this.#elements.icebreak(live,entry,cause,id,direction);
     // Ice is ice whoever made it: a freeze that carries no chill stacks (Icebreaker's own) still shatters.
-    if((entry.chilled||entry.frozen)&&this.#combat.hasMutation('shattershot')&&this.form('shattershot')!=='a')this.#triggerShatter(live,cause,id);
+    if((entry.chilled||entry.frozen)&&this.#combat.hasMutation('shattershot')&&this.form('shattershot')!=='a')this.#triggerShatter(live,cause,id,undefined,direction.x||direction.y?Math.atan2(direction.y,direction.x):undefined);
     if(!entry.frozen)this.#elements.icebreak(live,entry,cause,id,direction);
     // Combustion answers to the fire the dash met: an earlier dash effect that killed the enemy took its burn with it, not the blast.
     const fell=!this.#host.targets().some(t=>t.id===live.id&&t.health>0);
@@ -646,7 +646,7 @@ export class MutationRuntime {
     return newlyBurning;
   }
 
-  #triggerShatter(target:MutationTarget,cause:BuildCause,id:string,impact?:ImpactContact):void{
+  #triggerShatter(target:MutationTarget,cause:BuildCause,id:string,impact?:ImpactContact,angle?:number):void{
     const form=this.form('shattershot');
     if(form&&(target.arrivalProtected||cause.depth>BUILD_LIMITS.maxDepth))return;
     if(form==='b'){
@@ -658,7 +658,7 @@ export class MutationRuntime {
       this.#elements.shatter(target);
       this.#removeChill(target.id);this.#elements.clearFreeze(target.id,cause.chainId);this.#refreshSlow(target);
     }
-    this.#host.boonEffect?.('shatter',target.x,target.y,undefined,undefined,stat('radius'),undefined,undefined,'shattershot',2);
+    this.#host.boonEffect?.('shatter',target.x,target.y,undefined,undefined,stat('radius'),undefined,angle,'shattershot',2,form?{form}:undefined);
     const cmd:BuildCommand={type:'damage',targetId:String(target.id),amount:stat('direct'),source:'secondary',visual:'shatter',id,cause,creditBoon:'shattershot'};
     this.#damage(target,cmd.amount,cmd);
     // Bugfix: exclude primary target from area sweep.
@@ -834,7 +834,7 @@ export class MutationRuntime {
   statuses(id:number){const alive=this.#host.targets().some(t=>t.id===id&&t.health>0),chillStacks=alive?this.#stacks(id):0;return{chilled:chillStacks>0,chillStacks,controlResisted:alive&&this.#elements.controlResisted(id),burning:alive&&(this.#burns.get(id)?.expiresAt??0)>this.#time,poisoned:alive&&this.#elements.poisoned(id),frozen:alive&&this.#elements.frozen(id),shocked:alive&&this.#elements.shocked(id)};}
   hurt(beforeArmor:number,afterArmor:number,player:{x:number;y:number}){this.#elements.hurt(beforeArmor,afterArmor,player);}
   #stacks(id:number){const c=this.#chill.get(id);return c&&c.expiresAt>this.#time?c.stacks:0;}
-  #addChill(t:MutationTarget,stacks:number,duration:number,cryo?:CryoChillProducer){if(!this.#host.targets().some(x=>x.id===t.id&&x.health>0))return;this.#chill.set(t.id,{stacks:Math.max(stacks,this.#stacks(t.id)),expiresAt:Math.max(this.#time+duration,this.#chill.get(t.id)?.expiresAt??0),cryo:cryo?{producer:cryo,until:this.#time+duration}:this.#chill.get(t.id)?.cryo});this.#host.boonEffect?.('frost',t.x,t.y);if(cryo)this.#host.stationEvent?.({kind:'status',actor:t.id,status:'chill',producer:cryo,amount:stacks});}
+  #addChill(t:MutationTarget,stacks:number,duration:number,cryo?:CryoChillProducer){if(!this.#host.targets().some(x=>x.id===t.id&&x.health>0))return;const nextStacks=Math.max(stacks,this.#stacks(t.id));this.#chill.set(t.id,{stacks:nextStacks,expiresAt:Math.max(this.#time+duration,this.#chill.get(t.id)?.expiresAt??0),cryo:cryo?{producer:cryo,until:this.#time+duration}:this.#chill.get(t.id)?.cryo});this.#host.boonEffect?.('frost',t.x,t.y,undefined,undefined,undefined,undefined,undefined,'cryogenic',1,{stacks:nextStacks});if(cryo)this.#host.stationEvent?.({kind:'status',actor:t.id,status:'chill',producer:cryo,amount:stacks});}
   #refreshSlow(t:MutationTarget,cryo?:boolean){
     if(cryo===undefined){this.#prepareMovement();cryo=familyBonuses(this.#combat.build).cryo;}
     const stacks=this.#stacks(t.id);
@@ -977,7 +977,7 @@ export class MutationRuntime {
       const before = this.#stacks(targetId);
       if (command.stacks > 0) this.#chill.set(targetId, { stacks: command.stacks, expiresAt: this.#time + command.durationMs, cryo:{producer:'cryogenic',until:this.#time + command.durationMs} });
       this.#host.setSlow(targetId, 1 - command.slowFraction);this.#slow.set(targetId,1-command.slowFraction);
-      if(command.stacks>0){if(command.stacks>before&&this.#combat.hasMutation('cryogenic'))this.#host.cardWorked?.('cryogenic',live.x,live.y,'Chilled 1 enemy');this.#host.stationEvent?.({kind:'status',actor:targetId,status:'chill',producer:'cryogenic',amount:command.stacks});this.#host.boonEffect?.('frost',live.x,live.y);this.#elements.chilled(live,command.cause,command.id);}
+      if(command.stacks>0){if(command.stacks>before&&this.#combat.hasMutation('cryogenic'))this.#host.cardWorked?.('cryogenic',live.x,live.y,'Chilled 1 enemy');this.#host.stationEvent?.({kind:'status',actor:targetId,status:'chill',producer:'cryogenic',amount:command.stacks});this.#host.boonEffect?.('frost',live.x,live.y,undefined,undefined,undefined,undefined,undefined,'cryogenic',1,{stacks:this.#stacks(targetId)});this.#elements.chilled(live,command.cause,command.id);}
     } else if (command.type === 'impulse') {
       const target = live ?? this.#positions.get(targetId);
       if (!target) return;

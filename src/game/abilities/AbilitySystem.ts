@@ -728,7 +728,13 @@ export class AbilitySystem {
           if (moved.length) this.host.cardWorked?.('spreading-nova', moved[0], `pulled ${moved.length} in`);
         }
         if (this.blitzPending && this.blitzHit) { this.blitzTimer = this.boon('blitz-reset', 'duration'); this.blitzPending = this.blitzHit = false; }
-        this.event(cast.id, 'impact', cast, { radius, targetIds: ids }); return;
+        const hasVortex = this.host.has('spreading-nova');
+        const vortexRadius = hasVortex ? Math.max(this.boon('spreading-nova', 'pullRadius'), radius) : undefined;
+        this.event(cast.id, 'impact', cast, {
+          radius,
+          targetIds: ids,
+          ...(hasVortex ? { augment: 'spreading-nova' as const, vortexRadius } : {}),
+        }); return;
       }
       case 'flashfire': {
         const potency = this.potency(cast.id), detonation = abilityStat(cast.id, 'detonation'), shove = abilityStat(cast.id, 'shove');
@@ -1259,15 +1265,21 @@ export class AbilitySystem {
       this.shardDepth++;
       try {
         const source = this.active('whiteout') ? 'whiteout' : this.kit?.tactical === 'cryo-nova' ? 'cryo-nova' : this.kit?.overdrive === 'whiteout' ? 'whiteout' : 'cryo-nova';
-        const radius = this.boon('shard-harvest', 'radius'), ids: number[] = [], settled: MutationTarget[] = [];
+        const radius = this.boon('shard-harvest', 'radius'), ids: number[] = [], settled: MutationTarget[] = [], victimPoints: { x: number; y: number }[] = [];
         for (const victim of this.nearby(target, radius).filter(t => t.id !== target.id).slice(0, this.upgraded('shard-harvest') ? 5 : this.boon('shard-harvest', 'targets'))) {
+          victimPoints.push({ x: victim.x, y: victim.y });
           this.hit(source, 1, victim, this.boon('shard-harvest', 'direct'), 'chill', this.boon('shard-harvest', 'stacks'), false,
             'boon:shard-harvest', hit => settled.push(hit));
           ids.push(victim.id);
         }
         if (settled.length) this.host.cardWorked?.('shard-harvest', settled[0],
           `Shard hit ${settled.length} neighbour${settled.length === 1 ? '' : 's'}`);
-        this.event('cryo-nova', 'burst', target, {radius, targetIds: ids, transformation: ids.length ? 'shard-harvest' : undefined});
+        this.event('cryo-nova', 'burst', target, {
+          radius,
+          targetIds: ids,
+          transformation: ids.length ? 'shard-harvest' : undefined,
+          ...(victimPoints.length ? { targets: victimPoints } : {}),
+        });
       } finally { this.shardDepth--; }
     }
     if (this.killDepth >= 3) return;

@@ -60,7 +60,8 @@ export const SIGNATURE_META: Readonly<Record<string, { readonly id: string; read
   halo: { id: 'weapon-halo', tier: 2 },
   debt: { id: 'time-debt', tier: 4 },
   paid: { id: 'time-debt', tier: 4 },
-  steam: { id: 'steam-engine', tier: 3 },
+  vault: { id: 'frost-vault', tier: 3 },
+  steam: { id: 'cryo-pyro', tier: 3 },
 });
 
 /** Pure, deterministic helper reading owned rank/handling/potency/resonance from BuildState. */

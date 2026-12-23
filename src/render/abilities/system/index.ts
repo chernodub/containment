@@ -343,19 +343,27 @@ class SystemPresentation implements AbilityPresentation {
   }
 
   private frozenShell(x: number, z: number, radius: number, height: number, seed: number, flash: number): void {
-    // One low foot shell complements actor-owned frost without encasing anatomy.
-    this.kit.iceShell(x, z, radius * .84, height, .19 + flash * .09);
+    // One crisp diamond-cyan foot bevel complements actor-owned frost without encasing anatomy.
+    this.kit.iceShell(x, z, radius * .88, height, .24 + flash * .14);
+    if (!this.kit.low && flash > 0.2) {
+      this.kit.sprite('frost', x, .048, z, radius * 1.12, radius * 1.04, 0xf4fbff, .35 * flash, seed, 'ground');
+    }
   }
 
-  /** Chill stacks thicken the foot fringe; actor materials retain upper-body identity. */
+  /** Chill stacks 1 -> 2 -> 3 visibly thicken the rim-lit crystal foot ring; actor materials retain upper-body identity. */
   private chilling(x: number, z: number, radius: number, height: number, seed: number, progress: number): void {
-    const k = this.kit, count = k.low ? 2 : 4;
+    const k = this.kit;
+    const stacks = progress >= 0.9 ? 3 : progress >= 0.55 ? 2 : 1;
+    const count = k.low ? Math.min(2, stacks + 1) : stacks === 1 ? 2 : stacks === 2 ? 4 : 6;
+    if (stacks >= 2 && !k.low) {
+      k.outline(x, z, radius * (1.02 + stacks * 0.06), stacks >= 3 ? 0xf4fbff : 0x7ef2ff, 0.22 + progress * 0.22, progress);
+    }
     for (let i = 0; i < count; i++) {
-      const a = seed * .73 + i * 2.39996323, r = radius * (.72 + i % 2 * .11);
-      const h = height * (.035 + progress * (.025 + i * .015));
+      const a = seed * .73 + i * 2.39996323, r = radius * (.72 + (i % 2) * .11);
+      const h = height * (.045 + progress * (.035 + (i % 3) * .022));
       k.draw('shard', x + Math.cos(a) * r, h, z + Math.sin(a) * r,
-        radius * (.13 + progress * .09), h * (.4 + progress * .3), radius * .13,
-        i % 2 ? WHITE : ELEMENT_COLORS.cryo, .3 + progress * .35, a, .2 + progress * .15);
+        radius * (.12 + progress * .09), h * (.46 + progress * .34), radius * .12,
+        i % 2 ? 0xf4fbff : 0x7ef2ff, .36 + progress * .42, a, .22 + progress * .18);
     }
   }
 
