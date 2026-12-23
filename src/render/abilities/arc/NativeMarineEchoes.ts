@@ -14,9 +14,12 @@ type EchoSlot = {
   x: number;
   z: number;
   opacity: number;
+  style: number;
 };
 
-/** Exact native skin poses with borrowed geometry and one private skeleton. */
+/** Exact native skin poses with borrowed geometry and private skeletons per slot.
+ * Slots 0 & 1: Overclock Time Echo trail (Panel 05, electric violet Fresnel).
+ * Slot 2: Mirror Self hologram (cyan-violet scanline hologram). */
 export class NativeMarineEchoes {
   readonly material?: T.ShaderMaterial;
   readonly slots: readonly EchoSlot[];
@@ -33,7 +36,7 @@ export class NativeMarineEchoes {
     try { first = instantiateAsset('marine'); } catch { this.slots = []; return; }
     const material = this.material = new T.ShaderMaterial({
       name: 'overclock-native-time-image',
-      uniforms: { echoAlpha: { value: 0 }, echoTime: { value: 0 } },
+      uniforms: { echoAlpha: { value: 0 }, echoTime: { value: 0 }, echoStyle: { value: 0 } },
       transparent: true, premultipliedAlpha: true, depthWrite: false,
       blending: T.NormalBlending, side: T.FrontSide,
       vertexShader: `
@@ -51,23 +54,38 @@ void main(){
  gl_Position=projectionMatrix*modelViewMatrix*vec4(transformed,1.);
 }`,
       fragmentShader: `
-uniform float echoAlpha;uniform float echoTime;
+uniform float echoAlpha;uniform float echoTime;uniform float echoStyle;
 varying vec3 echoNormal;varying float echoHeight;
 void main(){
  float face=abs(normalize(echoNormal).z);
- float band=face<.28?.32:(face<.70?.46:.60);
- float rim=1.-smoothstep(.12,.45,face);
- vec3 color=vec3(.48,.40,.68)*band+vec3(.18,.13,.30)*rim;
- gl_FragColor=vec4(color,echoAlpha*(.58+rim*.42));
+ float rim=pow(1.-clamp(face,0.,1.),2.2);
+ vec3 color;
+ float a;
+ if(echoStyle<.5){
+  // Overclock Time Echo (Panel 05): rich electric-violet silhouette + cyan-violet Fresnel rim
+  float band=face<.28?.72:(face<.68?.52:.38);
+  vec3 body=vec3(.28,.16,.58)*band;
+  vec3 edge=mix(vec3(.58,.45,1.),vec3(.32,.88,1.),rim);
+  color=body+edge*rim*1.45;
+  a=echoAlpha*(.68+rim*.52);
+ }else{
+  // Mirror Self Hologram: cyan-violet Fresnel + deterministic spatial scanlines (zero time noise!)
+  float scan=.78+.22*sin(echoHeight*42.);
+  vec3 body=vec3(.22,.62,.88)*(.45+.35*face);
+  vec3 edge=mix(vec3(.68,.48,1.),vec3(.88,.96,1.),rim);
+  color=(body+edge*rim*1.6)*scan;
+  a=echoAlpha*(.55+rim*.55)*scan;
+ }
+ gl_FragColor=vec4(color,clamp(a,0.,1.));
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
  gl_FragColor.rgb*=gl_FragColor.a;
 }`,
     });
-    material.customProgramCacheKey = () => 'v8-overclock-native-skin-v1';
+    material.customProgramCacheKey = () => 'v8-overclock-native-skin-v2';
     const slots: EchoSlot[] = [];
-    for (let i = 0; i < 1; i++) {
-      const asset = first;
+    for (let i = 0; i < 3; i++) {
+      const asset = i === 0 ? first : instantiateAsset('marine');
       const meshes: T.SkinnedMesh[] = [];
       asset.root.traverse(node => { if (node instanceof T.SkinnedMesh) meshes.push(node); });
       const skeletons = [...new Set(meshes.map(mesh => mesh.skeleton))];
@@ -85,7 +103,7 @@ void main(){
         // allocated pose textures there so GPU upload/recovery precedes combat.
         (material as unknown as Record<string, unknown>)[`overclockPose${i}_${skeletonIndex}`] = skeleton.boneTexture;
       }
-      const slot: EchoSlot = { meshes: [], skeletons, valid: false, x: 0, z: 0, opacity: 0 };
+      const slot: EchoSlot = { meshes: [], skeletons, valid: false, x: 0, z: 0, opacity: 0, style: i === 2 ? 1 : 0 };
       for (const mesh of meshes) {
         mesh.material = material;
         mesh.name = `ability-overclock-native-${i}-${slot.meshes.length}`;
@@ -96,6 +114,7 @@ void main(){
         mesh.visible = false;
         mesh.onBeforeRender = () => {
           material.uniforms.echoAlpha.value = slot.opacity;
+          material.uniforms.echoStyle.value = slot.style;
           material.uniformsNeedUpdate = true;
         };
         slot.meshes.push({ mesh, base: new T.Matrix4() });
@@ -140,12 +159,13 @@ void main(){
     return true;
   }
 
-  draw(index: number, x: number, z: number, opacity: number, time: number, low: boolean): boolean {
+  draw(index: number, x: number, z: number, opacity: number, time: number, low: boolean, style = index === 2 ? 1 : 0): boolean {
     const slot = this.slots[index];
     if (!slot?.valid || this.disposed) return false;
-    // Low retains one full native silhouette rather than degrading its anatomy.
+    // Low retains one full Time Echo silhouette (slot 0) and skips slot 1 & hologram slot 2.
     if (low && index !== 0) return true;
     slot.opacity = opacity;
+    slot.style = style;
     this.material!.uniforms.echoTime.value = time;
     this.translation.makeTranslation(x - slot.x, 0, z - slot.z);
     for (const record of slot.meshes) {

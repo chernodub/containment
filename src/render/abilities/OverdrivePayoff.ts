@@ -149,6 +149,21 @@ export class OverdrivePayoff {
       k.camera(.45);
       k.anticipate(28, .05);
       k.distort(px, pz, 6, -.008, .35);
+      k.spawnBoonMesh({
+        kind: 'ring', x: px, y: 0.75, z: pz, scale: 0.6, endScale: 5.2,
+        spinY: 3.6, life: 0.35, color: 0x4ee6ff, rimColor: 0x9472ff, hdr: 3.4, cover: 0.36, curve: 'snap',
+      });
+      if (!k.low) {
+        for (let i = 0; i < 8; i++) {
+          const a = i * 2.39996 + 0.25, v = (i % 4) / 4;
+          k.spawnBoonMesh({
+            kind: 'shard', x: px + Math.cos(a) * 1.1, y: 0.65 + v * 0.6, z: pz + Math.sin(a) * 1.1,
+            vx: Math.cos(a) * (1.8 + v * 1.4), vy: 0.4 + v * 0.5, vz: Math.sin(a) * (1.8 + v * 1.4),
+            gravity: -1.6, scale: [0.14, 0.34, 0.14], endScale: 0.22, spinX: 2.2, spinY: 1.8,
+            life: 0.48, color: i % 2 ? 0x80eaff : 0xb480ff, rimColor: 0xf2ecff, hdr: 3.1, cover: 0.78, curve: 'burst',
+          });
+        }
+      }
       this.arcClock = 0;
     }
   }
@@ -221,6 +236,10 @@ export class OverdrivePayoff {
 
       k.distort(x, z, 5, .006, .25);
       k.camera(.22);
+      k.spawnBoonMesh({
+        kind: 'ring', x, y: 0.85, z, scale: 5.0, endScale: 0.4,
+        spinY: -4.2, life: 0.24, color: 0x9472ff, rimColor: 0xf2ecff, hdr: 3.2, cover: 0.38, curve: 'implode',
+      });
       for (let i = 0; i < (k.low ? 3 : 7); i++) {
         const a = i * 2.39996;
         k.beam(x + Math.cos(a) * 3.2, .3, z + Math.sin(a) * 3.2, x, 1.1, z, i % 2 ? VIOLET : WHITE, .03, .14, true);

@@ -18,7 +18,8 @@ const DAMAGE_EFFECT_TAGS: Readonly<Record<string,MutationId>>={cross:'crossfire'
 
 export type BoonEffect='frost'|'arc'|'burn'|'impact'|'leech'|'shield'|'overload'|'poison'|'charge'|'blast'|'combustion'|'shatter'|'field';
 export type BoonEffectSink = (kind:BoonEffect,x:number,y:number,targetX?:number,targetY?:number,radius?:number,durationMs?:number,angle?:number,metaId?:string,tier?:0|1|2|3|4,meta?:Partial<BoonVisualMeta>,victims?:readonly {readonly x:number;readonly y:number}[])=>void;
-export type BoonSiteVisitor = (kind:'ice'|'cinder'|'mine'|'orb'|'fuse'|'fuse-short'|'fuse-dash'|'charge-demo', x:number, y:number, radius:number, remainingMs:number, armingMs:number)=>void;
+export type BoonSiteMeta = Readonly<{ form?: 'a' | 'b'; angle?: number; auxRadius?: number }>;
+export type BoonSiteVisitor = (kind:'ice'|'cinder'|'mine'|'orb'|'fuse'|'fuse-short'|'fuse-dash'|'charge-demo'|'primer', x:number, y:number, radius:number, remainingMs:number, armingMs:number, meta?:BoonSiteMeta)=>void;
 type LogisticsFollowup='frost-pocket'|'flash-vent'|'return-stroke'|'deck-vise';
 type Point={x:number;y:number};
 type Host={
@@ -40,7 +41,7 @@ type Host={
 };
 type Orb={x:number;y:number;until:number;nextZap:number;cause:BuildCause;id:string};
 type Fuse=Point & {at:number;cause:BuildCause;id:string;dash:number};
-type Mine={x:number;y:number;armAt:number;until:number;cause:BuildCause;id:string};
+type Mine={x:number;y:number;armAt:number;until:number;cause:BuildCause;id:string;angle:number};
 type Charge={point:Point;anchor:Point;inward:Point;at:number;canReplant:boolean};
 const CONCUSSION_LAUNCH_SPEED=220; // Shared by Aftershock and Demolition Protocol.
 const protocol=(id:ProtocolBoonId|'thermal-shock',key:string)=>statValue(id,key,1);
@@ -106,7 +107,7 @@ export class ElementalRuntime{
     if(!this.strike(victim,protocol(boon,shock?'direct':'area'),cause,hit,'boon',
      shock?undefined:()=>this.h.ignite(victim,cause,hit,false,false,false,boon==='flashover'?protocol(boon,'tick'):undefined,boon==='flashover'?protocol(boon,'burn'):undefined)))continue;
     affected=true;
-    if(shock){paid?.add(victim.id);this.h.effect('arc',point.x,point.y,victim.x,victim.y,undefined,undefined,undefined,boon,3);this.shock(victim,protocol(boon,'shock'),cause,hit,'crosslink');}
+    if(shock){paid?.add(victim.id);this.h.effect('arc',point.x,point.y,victim.x,victim.y,undefined,undefined,undefined,boon,3,{stacks:paid?.size??1});this.shock(victim,protocol(boon,'shock'),cause,hit,'crosslink');}
    }
    if(affected&&boon==='flashover')this.h.effect('combustion',point.x,point.y,undefined,undefined,protocol(boon,'radius'),undefined,undefined,boon,3);
    return affected;
@@ -148,11 +149,14 @@ export class ElementalRuntime{
    // An ordinary enemy that is already flying faster keeps its launch: only one too heavy to launch is staggered.
    this.h.effect('impact',t.x,t.y);return launched||!(t.immovable||t.resistant||t.guardian)||'resisted';
   },`${body}:${t.id}`,Math.atan2(direction.y,direction.x));
-  if(this.has(cable)&&!this.carriedCharge&&this.shocked(t.id)&&(this.cooldowns.get(`${cable}:${t.id}`)??0)<=this.time)
+  if(this.has(cable)&&!this.carriedCharge&&this.shocked(t.id)&&(this.cooldowns.get(`${cable}:${t.id}`)??0)<=this.time){
    this.carriedCharge={cause,id,enemy:t.id};
+   const pl=this.h.player();
+   this.h.effect('charge',t.x,t.y,pl.x,pl.y,undefined,280,Math.atan2(pl.y-t.y,pl.x-t.x),cable,2);
+  }
  }
  dashEnded(point:Point,start:Point,contact:ReadonlySet<number>){
-  if(this.form('aftershock')==='b'&&Math.hypot(point.x-start.x,point.y-start.y)>=this.n('aftershock','travel'))this.plantHandlingMine(point);
+  if(this.form('aftershock')==='b'&&Math.hypot(point.x-start.x,point.y-start.y)>=this.n('aftershock','travel'))this.plantHandlingMine(point,Math.atan2(point.y-start.y,point.x-start.x));
   if(this.form('glacial-wake')==='b'&&Math.hypot(point.x-start.x,point.y-start.y)>=this.n('glacial-wake','travel'))this.addFrostField(point,Math.atan2(point.y-start.y,point.x-start.x));
   const seeds=this.returnSeeds;
   this.returnSeeds=[];
@@ -287,11 +291,11 @@ export class ElementalRuntime{
   if(!charge)return;
   const boon='jumper-cable',{cause,id,enemy}=charge;
   this.resonantProc(boon,point,cause,()=>{
-   let affected=false;
+   let affected=false,stacks=0;
    for(const v of this.nearby(point,protocol(boon,'radius'),protocol(boon,'targets'))){
     const hit=`${id}:${boon}:${v.id}`;
     if(!this.strike(v,protocol(boon,'direct'),cause,hit))continue;
-    this.h.effect('arc',point.x,point.y,v.x,v.y);
+    this.h.effect('arc',point.x,point.y,v.x,v.y,undefined,undefined,undefined,boon,3,{stacks:++stacks});
     this.shock(v,protocol(boon,'shock'),cause,hit,'crosslink');affected=true;
    }
    return affected;
@@ -402,8 +406,9 @@ export class ElementalRuntime{
   if(!force&&this.time<this.orbSpawnReadyAt)return;
   this.orbSpawnReadyAt=this.time+1400;
   if(this.orbs.length>=this.v('ball-lightning','count'))this.orbs.shift();
+  const form=this.form('ball-lightning');
   const orb:Orb={x:p.x,y:p.y,until:this.time+this.v('ball-lightning','duration'),nextZap:this.time+this.v('ball-lightning','interval'),cause,id};
-  this.orbs.push(orb);this.h.effect('charge',orb.x,orb.y,undefined,undefined,this.v('ball-lightning','zapRadius'),this.v('ball-lightning','duration'));
+  this.orbs.push(orb);this.h.effect('charge',orb.x,orb.y,undefined,undefined,this.v('ball-lightning','zapRadius'),this.v('ball-lightning','duration'),undefined,'ball-lightning',1,form?{form}:undefined);
  }
  private detonateOrb(orb:Orb){
   const card='ball-lightning',form=this.form(card);
@@ -412,7 +417,7 @@ export class ElementalRuntime{
   const dmg=form?this.scaled(card,'burst'):this.v(card,'area');
   const cap=form?this.n(card,'targets'):this.v(card,'targets');
   const pushPower=form?this.n(card,'push'):160;
-  this.h.effect('arc',orb.x,orb.y,undefined,undefined,r);
+  this.h.effect('arc',orb.x,orb.y,undefined,undefined,r,undefined,undefined,card,2,form?{form}:undefined);
   const victims=this.nearby(orb,r,cap);
   for(const t of victims){
    const paid=this.strike(t,dmg,orb.cause,`${orb.id}:detonate:${t.id}`,'boon',undefined,'Orb burst');
@@ -423,7 +428,7 @@ export class ElementalRuntime{
    const hitIds=new Set(victims.map(v=>v.id));
    const chain=this.nearby(orb,r+180,1,undefined,orb,v=>!hitIds.has(v.id))[0];
    if(chain){
-    this.h.effect('arc',orb.x,orb.y,chain.x,chain.y);
+    this.h.effect('arc',orb.x,orb.y,chain.x,chain.y,undefined,undefined,undefined,card,2,{form:'a',stacks:1});
     this.strike(chain,dmg,orb.cause,`${orb.id}:chain:${chain.id}`,'boon',undefined,'Orb chain');
     this.shock(chain,shockMs,orb.cause,`${orb.id}:chain:${chain.id}`,'primary',true);
    }
@@ -486,14 +491,14 @@ export class ElementalRuntime{
    const hit=`${id}:storm:${hop}:${next.id}`;
    if(!this.strike(next,protocol(boon,'direct'),cause,hit))break;
    this.ready(`storm:${next.id}`,protocol(boon,'cooldown'));triggered=true;
-   this.h.effect('arc',origin.x,origin.y,next.x,next.y,undefined,undefined,undefined,boon,4);
+   this.h.effect('arc',origin.x,origin.y,next.x,next.y,undefined,undefined,undefined,boon,4,{stacks:hop});
    this.shock(next,duration,cause,hit,'jump');origin=next;
   }
   if(!triggered&&(this.cooldowns.get(`storm-solo:${t.id}`)??0)<=this.time){
    const hit=`${id}:storm:${t.id}`;
    if(this.strike(t,protocol(boon,'solo'),cause,hit)){
     this.ready(`storm-solo:${t.id}`,protocol(boon,'cooldown'));triggered=true;
-    this.h.effect('arc',t.x,t.y,undefined,undefined,60,undefined,undefined,boon,4);
+    this.h.effect('arc',t.x,t.y,undefined,undefined,60,undefined,undefined,boon,4,{stacks:0});
    }
   }
   if(triggered)this.h.combat.recordProtocolTrigger(boon,t);
@@ -614,11 +619,11 @@ export class ElementalRuntime{
   if(kind==='wall'&&this.has(ground)){
    const victims=this.nearby(point,protocol(ground,'radius'),protocol(ground,'targets'),undefined,t);
    if(victims.length&&this.ready(ground,protocol(ground,'cooldown'))){
-    let triggered=false;
+    let triggered=false,stacks=0;
     for(const victim of victims){
      const hit=`${id}:ground:${victim.id}`;
      if(!this.strike(victim,protocol(ground,'direct'),cause,hit))continue;
-     arcPaid?.add(victim.id);triggered=true;this.h.effect('arc',point.x,point.y,victim.x,victim.y,undefined,undefined,undefined,ground,3);this.shock(victim,protocol(ground,'shock'),cause,hit,'crosslink');
+     arcPaid?.add(victim.id);triggered=true;this.h.effect('arc',point.x,point.y,victim.x,victim.y,undefined,undefined,undefined,ground,3,{stacks:++stacks});this.shock(victim,protocol(ground,'shock'),cause,hit,'crosslink');
     }
     if(triggered)this.h.combat.recordProtocolTrigger(ground,point);
    }
@@ -703,7 +708,7 @@ export class ElementalRuntime{
    combusted=this.tryCombustion(t,shot,cause,false,'shot');
   }
   const previous=this.lastWeapon.get(t.id);this.lastWeapon.set(t.id,weapon);
-  if(!this.form('crossfire')&&this.has('crossfire')&&previous&&previous!==weapon&&this.ready(`cross:${t.id}`,this.v('crossfire','cooldown'))){this.strike(t,this.v('crossfire','direct'),cause,`${id}:cross`);this.stagger(t,this.v('crossfire','duration'));this.h.effect('impact',t.x,t.y);}
+  if(!this.form('crossfire')&&this.has('crossfire')&&previous&&previous!==weapon&&this.ready(`cross:${t.id}`,this.v('crossfire','cooldown'))){this.strike(t,this.v('crossfire','direct'),cause,`${id}:cross`);this.stagger(t,this.v('crossfire','duration'));this.h.effect('arc',t.x,t.y,undefined,undefined,undefined,undefined,undefined,'crossfire',2);}
   if(projectileContact&&!t.arrivalProtected&&this.form('ricochet-rounds')==='b')this.handlingBounce(shot,t,t.id,incoming,weapon);
   if(this.has('ricochet-rounds')&&!this.form('ricochet-rounds')&&this.ready('ricochet',this.v('ricochet-rounds','cooldown'))){const other=this.nearby(t,this.v('ricochet-rounds','radius'),this.v('ricochet-rounds','targets'),t.id)[0];if(other){this.strike(other,this.v('ricochet-rounds','direct'),cause,`${id}:ricochet`);this.h.effect('impact',t.x,t.y,other.x,other.y);}}
   if(!thermal)this.reachedChill(t,before.chill);
@@ -723,12 +728,12 @@ export class ElementalRuntime{
     const anchor=this.h.targets().find(x=>x.id===this.rod!.id&&x.health>0);
     if(anchor&&this.h.visible(t,anchor)){
      if(this.ready('rod',this.v('arc-filament','cooldown'))){
-      this.h.effect('arc',t.x,t.y,anchor.x,anchor.y);
+      this.h.effect('arc',t.x,t.y,anchor.x,anchor.y,undefined,undefined,undefined,'arc-filament',2);
       this.strike(t,this.v('arc-filament','direct'),cause,`${id}:rod-src`);
       this.strike(anchor,this.v('arc-filament','bolt'),cause,`${id}:rod-anchor`);this.shock(anchor,this.v('arc-filament','shock'),cause,`${id}:rod-anchor`,'primary',true);
       const lineTargets=this.h.targets().filter(other=>other.health>0&&other.id!==t.id&&other.id!==anchor.id&&segmentDistance(other,t,anchor)<=this.v('arc-filament','width')+other.radius&&this.h.visible(t,other))
        .sort((a,b)=>Math.hypot(a.x-t.x,a.y-t.y)-Math.hypot(b.x-t.x,b.y-t.y)||a.id-b.id).slice(0,this.v('arc-filament','targets'));
-      for(const victim of lineTargets){this.strike(victim,this.v('arc-filament','bolt'),cause,`${id}:rod-line:${victim.id}`);this.shock(victim,this.v('arc-filament','shock'),cause,`${id}:rod-line:${victim.id}`,'primary',true);}
+      for(let li=0;li<lineTargets.length;li++){const victim=lineTargets[li];this.strike(victim,this.v('arc-filament','bolt'),cause,`${id}:rod-line:${victim.id}`);this.shock(victim,this.v('arc-filament','shock'),cause,`${id}:rod-line:${victim.id}`,'primary',true);this.h.effect('arc',victim.x,victim.y,undefined,undefined,undefined,undefined,undefined,'arc-filament',1,{stacks:li+1});}
       if(this.has('ball-lightning')&&++this.rodBolts%this.v('ball-lightning','bolts')===0){
        const relay=this.form('ball-lightning')==='b';
        this.spawnOrb(relay?t:{x:(t.x+anchor.x)*.5,y:(t.y+anchor.y)*.5},cause,`${id}:orb:${this.rodBolts}`,true);
@@ -737,11 +742,11 @@ export class ElementalRuntime{
      }
     }else{
      this.rod={id:t.id,until:this.time+this.v('arc-filament','duration'),hits:1,lastPos:{...playerPos},moved:0};
-     this.h.effect('charge',t.x,t.y,undefined,undefined,28,800);
+     this.h.effect('charge',t.x,t.y,undefined,undefined,28,800,undefined,'arc-filament',1);
     }
    }else{
     if(!this.rod){
-     this.h.effect('charge',t.x,t.y,undefined,undefined,28,800);
+     this.h.effect('charge',t.x,t.y,undefined,undefined,28,800,undefined,'arc-filament',1);
      this.rod={id:t.id,until:this.time+this.v('arc-filament','duration'),hits:1,lastPos:{...playerPos},moved:0};
     } else {
      this.rod.until=this.time+this.v('arc-filament','duration');
@@ -752,7 +757,7 @@ export class ElementalRuntime{
      const alone=!this.h.targets().some(x=>x.health>0&&x.id!==t.id&&this.h.visible(t,x));
      if(alone&&this.rod.hits>=4&&this.rod.moved>=60&&this.ready('rod-ground',1200)){
       this.rod.hits=0;this.rod.moved=0;
-      this.h.effect('arc',playerPos.x,playerPos.y,t.x,t.y);
+      this.h.effect('arc',playerPos.x,playerPos.y,t.x,t.y,undefined,undefined,undefined,'arc-filament',2);
       this.strike(t,this.v('arc-filament','discharge'),cause,`${id}:rod-anchor`);
       this.shock(t,this.v('arc-filament','shock'),cause,`${id}:rod-anchor`,'primary',true);
       if(this.has('ball-lightning')&&++this.rodBolts%this.v('ball-lightning','bolts')===0){
@@ -834,14 +839,14 @@ export class ElementalRuntime{
    this.shock(t,shockMs,cause,`${id}:cross`,'primary',true);
    if(form==='a'){
     this.h.stripArmor?.(t.id,this.n(card,'strip'));
-    this.h.effect('arc',t.x,t.y);
+    this.h.effect('arc',t.x,t.y,undefined,undefined,undefined,undefined,undefined,card,2,{form:'a'});
    }else{
     const first=this.h.targets().find(live=>live.id===previous.id&&live.health>0);
     if(first){
      this.strike(first,this.scaled(card,'arc'),cause,`${id}:cross-arc`);
      this.shock(first,shockMs,cause,`${id}:cross-arc`,'primary',true);
-     this.h.effect('arc',t.x,t.y,first.x,first.y);
-    }else this.h.effect('arc',previous.x,previous.y,t.x,t.y);
+     this.h.effect('arc',t.x,t.y,first.x,first.y,undefined,undefined,undefined,card,2,{form:'b'});
+    }else this.h.effect('arc',previous.x,previous.y,t.x,t.y,undefined,undefined,undefined,card,2,{form:'b'});
    }
   }
  }
@@ -879,14 +884,14 @@ export class ElementalRuntime{
    this.fuseSpent=true;this.fuses.splice(this.fuses.indexOf(first),1);this.detonateFuse(first);
   }
  }
- private plantHandlingMine(p:Point){
-  const card='aftershock',arm=this.n(card,'arm'),live=this.n(card,'live'),trigger=this.n(card,'trigger');
+ private plantHandlingMine(p:Point,angle=0){
+  const card='aftershock',form=this.form(card),arm=this.n(card,'arm'),live=this.n(card,'live'),trigger=this.n(card,'trigger');
   if(!this.ready('mine-placement',this.n(card,'placementGap')))return;
   if(this.mines.length>=this.n(card,'cap'))this.mines.shift();
   const id=this.h.combat.nextMutationEventId('mine');
-  this.mines.push({...p,armAt:this.time+arm,until:this.time+arm+live,cause:{chainId:id,depth:1},id});
-  this.h.effect('field',p.x,p.y,undefined,undefined,trigger,live);
-  this.h.effect('charge',p.x,p.y,undefined,undefined,trigger,arm);
+  this.mines.push({...p,armAt:this.time+arm,until:this.time+arm+live,cause:{chainId:id,depth:1},id,angle});
+  this.h.effect('field',p.x,p.y,undefined,undefined,trigger,live,angle,card,1,form?{form}:undefined);
+  this.h.effect('charge',p.x,p.y,undefined,undefined,trigger,arm,angle,card,1,form?{form}:undefined);
  }
  private detonateFuse(fuse:Fuse){
   const card='volatile-remains',form=this.form(card);
@@ -909,13 +914,13 @@ export class ElementalRuntime{
    .map(t=>({id:t.id,x:t.x,y:t.y})):[];
   const dashAngle=end?Math.atan2(end.y-start.y,end.x-start.x):undefined;
   if(this.has('glacial-wake')&&this.form('glacial-wake')!=='b')this.addFrostField(start,dashAngle);
-  if(this.form('aftershock')==='a')this.plantHandlingMine(start);
+  if(this.form('aftershock')==='a')this.plantHandlingMine(start,dashAngle??0);
   if(this.has('aftershock')&&!this.form('aftershock')){
    if(this.mines.length>=this.v('aftershock','count'))this.mines.shift();
    const id=this.h.combat.nextMutationEventId('mine');
-   this.mines.push({x:start.x,y:start.y,armAt:this.time+this.v('aftershock','arm'),until:this.time+this.v('aftershock','arm')+this.v('aftershock','duration'),cause:{chainId:id,depth:1},id});
-   this.h.effect('field',start.x,start.y,undefined,undefined,this.v('aftershock','trigger'),this.v('aftershock','duration'));
-   this.h.effect('charge',start.x,start.y,undefined,undefined,this.v('aftershock','trigger'),this.v('aftershock','arm'));
+   this.mines.push({x:start.x,y:start.y,armAt:this.time+this.v('aftershock','arm'),until:this.time+this.v('aftershock','arm')+this.v('aftershock','duration'),cause:{chainId:id,depth:1},id,angle:dashAngle??0});
+   this.h.effect('field',start.x,start.y,undefined,undefined,this.v('aftershock','trigger'),this.v('aftershock','duration'),dashAngle??0,'aftershock',1);
+   this.h.effect('charge',start.x,start.y,undefined,undefined,this.v('aftershock','trigger'),this.v('aftershock','arm'),dashAngle??0,'aftershock',1);
   }
  }
  private handlingFragments(t:MutationTarget,ux:number,uy:number,cause:BuildCause,id:string,burning=false){
@@ -1072,14 +1077,14 @@ export class ElementalRuntime{
     this.mines.splice(i,1);
     if(form){
      const r=this.n(card,'radius'),dmg=this.scaled(card,'damage'),push=this.n(card,'launch'),shockMs=this.n(card,'shock');
-     this.h.effect('arc',mine.x,mine.y,undefined,undefined,r);
+     this.h.effect('arc',mine.x,mine.y,undefined,undefined,r,undefined,mine.angle,card,2,{form});
      for(const t of this.nearby(mine,r,this.n(card,'targets'))){
       const paid=this.strike(t,dmg,mine.cause,`${mine.id}:${t.id}`,'boon');
       this.shock(t,shockMs,mine.cause,`${mine.id}:${t.id}`,'primary',true);
       if(paid&&push>0){const dx=t.x-mine.x,dy=t.y-mine.y,d=Math.hypot(dx,dy)||1;this.h.push(t,dx/d*push,dy/d*push,mine.cause,`${mine.id}:push:${t.id}`);}
      }
     }
-    else this.blast(mine,this.v('aftershock','area'),this.v('aftershock','radius'),this.v('aftershock','targets'),mine.cause,mine.id,'arc',undefined,CONCUSSION_LAUNCH_SPEED);
+    else this.blast(mine,this.v('aftershock','area'),this.v('aftershock','radius'),this.v('aftershock','targets'),mine.cause,mine.id,'arc',undefined,CONCUSSION_LAUNCH_SPEED,false,undefined,'aftershock',2);
    }
   }
   const player=this.h.player(),dashing=this.h.dashing?.()??false;
@@ -1092,7 +1097,7 @@ export class ElementalRuntime{
    if(orb.nextZap<=this.time){
     orb.nextZap+=this.v('ball-lightning','interval');
     const victim=this.nearby(orb,this.v('ball-lightning','zapRadius'),1)[0];
-    if(victim){this.strike(victim,this.v('ball-lightning','direct'),orb.cause,`${orb.id}:zap`,'boon',undefined,relay?false:undefined);this.shock(victim,this.v('ball-lightning','shock'),orb.cause,`${orb.id}:zap`,'primary',true);this.h.effect('arc',orb.x,orb.y,victim.x,victim.y,undefined,undefined,undefined,'ball-lightning',2);}
+    if(victim){this.strike(victim,this.v('ball-lightning','direct'),orb.cause,`${orb.id}:zap`,'boon',undefined,relay?false:undefined);this.shock(victim,this.v('ball-lightning','shock'),orb.cause,`${orb.id}:zap`,'primary',true);this.h.effect('arc',orb.x,orb.y,victim.x,victim.y,undefined,undefined,undefined,'ball-lightning',1,relay?{form:relay}:undefined);}
    }
   }
   this.fields=this.fields.filter(f=>f.until>this.time);
@@ -1125,11 +1130,22 @@ export class ElementalRuntime{
     visit('cinder',pool.x,pool.y,pool.radius??defaultR,pool.until-this.time,0);
   }
   if(this.mines.length){
-   const trigger=this.form('aftershock')?this.n('aftershock','trigger'):this.v('aftershock','trigger');
+   const form=this.form('aftershock');
+   const trigger=form?this.n('aftershock','trigger'):this.v('aftershock','trigger');
    for(const mine of this.mines)if(mine.until>this.time)
-    visit('mine',mine.x,mine.y,trigger,mine.until-this.time,Math.max(0,mine.armAt-this.time));
+    visit('mine',mine.x,mine.y,trigger,mine.until-this.time,Math.max(0,mine.armAt-this.time),{form,angle:mine.angle});
   }
-  for(const orb of this.orbs)if(orb.until>this.time)visit('orb',orb.x,orb.y,0,orb.until-this.time,0);
+  if(this.orbs.length){
+   const orbForm=this.form('ball-lightning');
+   const orbRange=orbForm==='a'?this.n('ball-lightning','shotRange'):orbForm==='b'?this.n('ball-lightning','dashRange'):85;
+   for(const orb of this.orbs)if(orb.until>this.time)visit('orb',orb.x,orb.y,orbRange,orb.until-this.time,0,orbForm?{form:orbForm}:undefined);
+  }
+  if(this.crossfirePrimer&&this.crossfirePrimer.until>this.time){
+   const cfForm=this.form('crossfire');
+   const live=this.h.targets().find(t=>t.id===this.crossfirePrimer!.id&&t.health>0);
+   const px=live?live.x:this.crossfirePrimer.x,py=live?live.y:this.crossfirePrimer.y;
+   visit('primer',px,py,cfForm==='b'?this.n('crossfire','range'):24,this.crossfirePrimer.until-this.time,this.n('crossfire','window'),cfForm?{form:cfForm}:undefined);
+  }
   if(this.fuses.length){
    const fuseForm=this.form('volatile-remains');
    const fuseKind=fuseForm==='b'?'fuse-dash':'fuse-short';

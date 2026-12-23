@@ -32,7 +32,8 @@ export type Signature =
   | 'debt'
   | 'paid'
   | 'vault'
-  | 'steam';
+  | 'steam'
+  | 'circuit-anchor';
 export type SignatureSink = (
   kind: Signature,
   at: Point,
@@ -93,7 +94,10 @@ export class EvolutionRuntime {
   get reflection() {
     return this.double && this.now < this.double.until ? this.double : undefined;
   }
-  private sentry?: Point & { until: number; next: number };
+  private sentry?: Point & { until: number; next: number; aimAngle: number; lastFiredAt: number };
+  get thunderheadCharge(): number {
+    return this.has('thunderhead') ? (this.thunderPrimed ? 1 : Math.min(1, this.travel / 260)) : 0;
+  }
   private sentryMark?: { id: number; until: number };
   private lastShotTarget?: number;
   private dashCount = 0;
@@ -219,7 +223,7 @@ export class EvolutionRuntime {
     while (t && hit.size < count) {
       hit.add(t.id);
       const isSeed = hit.size === 1;
-      if (p !== t) this.h.fx(ice ? 'icicle' : 'pulse', p, 0, 290, t, ice ? { id: 'arc-cryo', tier: 3 } : source === 'arc-pyro' ? { id: 'arc-pyro', tier: 3 } : undefined);
+      if (p !== t) this.h.fx(ice ? 'icicle' : 'pulse', p, 0, 290, t, ice ? { id: 'arc-cryo', tier: 3 } : source === 'arc-pyro' ? { id: 'arc-pyro', tier: 3 } : { id: 'thunderhead', tier: 3, stacks: Math.max(0, hit.size - 1) });
       if (source === 'arc-pyro') {
         this.h.status(t, 'burn', 1);
         this.h.fx('fuse', t, 34, 260, undefined, { id: 'arc-pyro', tier: 3 });
@@ -308,7 +312,7 @@ export class EvolutionRuntime {
     if (this.thunderPrimed && this.has('thunderhead') && this.ready('hunt', 180)) {
       this.thunderPrimed = false;
       this.travel = 0;
-      this.h.fx('thunder', t, 54, 440);
+      this.h.fx('thunder', t, 54, 440, undefined, { id: 'thunderhead', tier: 3 });
       this.chain(t, t, 3, 'thunderhead');
     }
     if (this.nodes.length) this.conduct(t);
@@ -357,7 +361,7 @@ export class EvolutionRuntime {
         const anchor = prev && (this.h.targets().find(v => v.id === prev.id) ?? prev);
         if (!anchor || anchor.id === t.id || distance(anchor, t) > 340 || !this.h.visible(anchor, t)) break;
         if (rifle && !this.ready('circuit', 350)) break;
-        this.h.fx('pulse', anchor, 0, 325, t);
+        this.h.fx('pulse', anchor, 0, 325, t, { id: rifle ? 'weapon-circuit' : 'weapon-fork', tier: 2 });
         const a = angle(anchor, t),
           dx = Math.cos(a),
           dy = Math.sin(a),
@@ -418,7 +422,7 @@ export class EvolutionRuntime {
         break;
       case 'Halo':
         if (++this.haloHits % 3 === 0)
-          for (let i = 0; i < 2; i++) this.later(250 * i, () => this.blast(this.h.player(), 145, effect, 'halo', 'shock', card));
+          for (let i = 0; i < 2; i++) this.later(250 * i, () => this.blast(this.h.player(), 145, effect, 'halo', 'shock', card, 0, undefined, { id: 'weapon-halo', tier: 2, stacks: i + 1 }));
         break;
     }
   }
@@ -478,7 +482,7 @@ export class EvolutionRuntime {
       }
       case 'arc-breacher': {
         const aimTarget = this.near(p, 360, 1)[0];
-        this.line(p, aimTarget ? angle(p, aimTarget) : a, 360, 44, 56, 'rail', undefined, undefined, 'fusion:arc-breacher');
+        this.line(p, aimTarget ? angle(p, aimTarget) : a, 360, 44, 56, 'rail', undefined, undefined, 'fusion:arc-breacher', { id: 'arc-breacher', tier: 3 });
         break;
       }
       case 'breacher-cryo':
@@ -556,8 +560,10 @@ export class EvolutionRuntime {
     if (!this.nodes.some(n => n.id === t.id) || !this.ready('conduct', 650)) return;
     const members = this.nodes.map(n => n.id);
     const relays = this.near(t, 360, 5, v => v.id !== t.id && members.includes(v.id));
+    const hiveLevel = this.kit.counts.arc >= 5 ? 5 : 3;
+    const hiveTier: 3 | 4 = hiveLevel >= 5 ? 4 : 3;
     for (const v of relays) {
-      this.h.fx('pulse', t, 0, 280, v);
+      this.h.fx('pulse', t, 0, 280, v, { id: 'hive-mind', level: hiveLevel, tier: hiveTier });
       this.h.strike(v, 14, undefined, 'reaction:hive-mind');
     }
     if (this.kit.counts.arc >= 5) {
@@ -565,7 +571,7 @@ export class EvolutionRuntime {
         const [fresh] = this.near(relay, 215, 1, v => !members.includes(v.id));
         if (!fresh) continue;
         this.wire([fresh]);
-        this.h.fx('pulse', relay, 0, 320, fresh);
+        this.h.fx('pulse', relay, 0, 320, fresh, { id: 'hive-mind-recruit', level: 5, tier: 4 });
         this.h.strike(fresh, 14, undefined, 'reaction:hive-mind');
         break;
       }
@@ -615,7 +621,7 @@ export class EvolutionRuntime {
   }
   swap() {
     if (this.has('ghost-gun') && this.ready('ghost-deploy', 3200)) {
-      this.sentry = { ...copy(this.h.player()), until: this.now + 3500, next: this.now + 200 };
+      this.sentry = { ...copy(this.h.player()), until: this.now + 3500, next: this.now + 200, aimAngle: 0, lastFiredAt: -1000 };
     }
   }
   empty(direction: number, early = false) {
@@ -639,7 +645,7 @@ export class EvolutionRuntime {
           .map(side => offset(player, a + side * 1.82, 58))
           .find(v => this.h.visible(player, v) && this.h.visible(v, p)) ?? player;
       this.double = { ...copy(site), until: this.now + 720, angle: angle(site, p) };
-      this.h.fx('echo', site, 28, 720);
+      this.h.fx('echo', site, 28, 720, undefined, { id: 'mirror-self', tier: 3 });
     }
     const origin = this.h.visible(this.double, p) ? this.double : copy(player);
     this.later(500, () => {
@@ -647,7 +653,7 @@ export class EvolutionRuntime {
       if (!v) return;
       const triangulated = distance(this.h.player(), castPos) >= 75 || this.dashCount > castDashes;
       const echoDmg = Math.min(140, damage * (triangulated ? 0.75 : 0.5));
-      this.h.fx('pulse', origin, 0, 280, v);
+      this.h.fx('pulse', origin, 0, 280, v, { id: 'mirror-self', tier: 3, stacks: triangulated ? 1 : 0 });
       this.h.status(v, 'shock', 160);
       this.h.strike(v, echoDmg, 'mirror-self');
     });
@@ -755,7 +761,9 @@ export class EvolutionRuntime {
         const preferred = this.lastShotTarget !== undefined ? this.near(s, 360, 1, t => t.id === this.lastShotTarget)[0] : undefined;
         const v = preferred ?? this.near(s, 360, 1)[0];
         if (v) {
-          this.h.fx('pulse', s, 0, 230, v);
+          s.aimAngle = angle(s, v);
+          s.lastFiredAt = this.now;
+          this.h.fx('pulse', s, 0, 230, v, { id: 'ghost-gun', tier: 3 });
           this.h.status(v, 'shock', 200);
           this.sentryMark = { id: v.id, until: this.now + 1500 };
           this.h.strike(v, 20, 'ghost-gun');
@@ -812,20 +820,51 @@ export class EvolutionRuntime {
         const w = this.weight(player, i);
         if (this.h.visible(player, w)) draw('orbit', player, 22, this.weights.until - this.now, w);
       }
-    if (this.sentry) draw('turret', this.sentry, 28, this.sentry.until - this.now);
+    if (this.sentry) {
+      const aimEnd = offset(this.sentry, this.sentry.aimAngle, 48);
+      const firing = this.now - this.sentry.lastFiredAt < 180 ? 1 : 0;
+      draw('turret', this.sentry, 28, this.sentry.until - this.now, aimEnd, { id: 'ghost-gun', tier: 3, stacks: firing });
+    }
+    if (this.last && this.linkUntil > this.now) {
+      const liveAnchor = this.h.targets().find(t => t.id === this.last!.id && t.health > 0);
+      if (liveAnchor) draw('circuit-anchor', liveAnchor, 24, this.linkUntil - this.now, undefined, { id: 'weapon-circuit', tier: 2 });
+    }
     if (this.bird)
       draw('phoenix', this.bird, 56, this.bird.until - this.now, offset(this.bird, this.bird.direction, -45), { id: 'phoenix', tier: 3, stacks: this.bird.returning ? 1 : 0 });
     if (this.shards > 0)
       draw('vault', player, this.shards, 1000, undefined, { id: 'frost-vault', stacks: this.shards, tier: 3 });
     if (!this.nodes.length) return;
     const live = this.h.targets();
-    let prev: Target | undefined;
+    const arcLevel = this.kit.counts.arc >= 5 ? 5 : 3;
+    const arcTier: 3 | 4 = arcLevel >= 5 ? 4 : 3;
+    const webMeta: BoonVisualMeta = { id: 'hive-mind', level: arcLevel, tier: arcTier };
+    const wired: { v: Target; left: number }[] = [];
     for (const node of this.nodes) {
-      const v = live.find(t => t.id === node.id);
-      if (!v) continue;
-      const wired = prev && distance(prev, v) <= 360 && this.h.visible(prev, v);
-      draw('wire', v, 18, node.until - this.now, wired ? prev : undefined);
-      prev = v;
+      const v = live.find(t => t.id === node.id && t.health > 0);
+      if (v) wired.push({ v, left: node.until - this.now });
+    }
+    if (!wired.length) return;
+    // Closed geometric neural web (Panel 03): perimeter polygon + up to 2 cross-diagonals, strictly capped <= 8 edges.
+    let edges = 0;
+    const n = wired.length;
+    for (let i = 0; i < n; i++) {
+      const curr = wired[i];
+      const next = n >= 2 ? wired[(i + 1) % n] : undefined;
+      const showEdge = !!next && (n > 2 || i === 0) && edges < 8 && distance(curr.v, next.v) <= 360 && this.h.visible(curr.v, next.v);
+      if (showEdge) edges++;
+      draw('wire', curr.v, 18, curr.left, showEdge ? next!.v : undefined, webMeta);
+    }
+    // Add hub/cross-diagonal struts for 4..6 node webs (matches Panel 03 closed quadrilateral + X diagonals).
+    if (n >= 4) {
+      const pairs: [number, number][] = n === 4 ? [[0, 2], [1, 3]] : n === 5 ? [[0, 2], [1, 4]] : [[0, 3], [1, 4]];
+      for (const [ia, ib] of pairs) {
+        if (edges >= 8) break;
+        const a = wired[ia], b = wired[ib];
+        if (distance(a.v, b.v) <= 360 && this.h.visible(a.v, b.v)) {
+          edges++;
+          draw('wire', a.v, 18, Math.min(a.left, b.left), b.v, { ...webMeta, stacks: 1 });
+        }
+      }
     }
   }
 }

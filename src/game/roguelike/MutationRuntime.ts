@@ -201,6 +201,7 @@ export class MutationRuntime {
       this.#refreshSlow(t);
     }
   }
+  get thunderheadCharge(){return this.evolution.thunderheadCharge;}
   get handlingCharges(){return {orbs:this.#elements.liveOrbs,fuses:this.form('volatile-remains')==='b'?this.#elements.liveDashFuses:[],rodId:this.#elements.liveRod};}
   private form(id:import('./handlingVariants').AmplifierId){return handlingOf(this.#combat.build,id);}
   private n(id:import('./handlingVariants').AmplifierId,key:string){return handlingNumber(this.#combat.build,id,key)!;}
