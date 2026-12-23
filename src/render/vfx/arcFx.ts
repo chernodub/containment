@@ -8,6 +8,7 @@ import { BoonBatch, Cut } from './BoonBatch';
 import { BOON_PALETTE } from './BoonPalette';
 import { Cadence, type EscalationProfile } from './BoonEscalation';
 import type { BoonMeshPool, BoonMeshCurve } from './BoonMeshPool';
+import { ShellMode } from './VolumetricVfxShaders';
 
 const TAU = Math.PI * 2;
 const clamp01 = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t);
@@ -35,6 +36,10 @@ const ARC_CYAN_HEX = 0x4ee6ff;
 const ARC_CYAN_BRIGHT_HEX = 0x80eaff;
 const ARC_VIOLET_HEX = 0x8a5cff;
 const ARC_VIOLET_BRIGHT_HEX = 0xb480ff;
+const ARC_SHELL_VIOLET_HEX = 0x6c30ff; // Deep saturated electric violet for VolumetricShellShader
+const ARC_SHELL_CYAN_HEX = 0x1cb8ff; // Deep saturated plasma cyan for VolumetricShellShader
+const ARC_INSULATOR_BASE_HEX = 0x222c3c; // Machined ceramic-steel housing
+const ARC_CORE_DARK_HEX = 0x2a2288; // Luminous deep sapphire-violet plasma orb crust (zero black soccer-ball contrast)
 const ARC_LIGHT_HEX = BOON_PALETTE.arc.light;
 const ORD_TUNGSTEN_HEX = 0xf5be54;
 const ORD_CORE_HEX = 0xfff2d6;
@@ -136,7 +141,6 @@ export interface ArcStrokeInput {
 
 // Per-item cooldown/edge guards (zero allocations)
 let lastThunderSpark = -1;
-let lastRodSeed = 0;
 
 // ============================================================================
 // Core Analytical Arc Geometry Helpers (Panels 01–06 Grammar)
@@ -280,7 +284,7 @@ export function spawnArcShards(
     const spd = spread * (0.48 + 0.72 * k);
     const useAlt = opts.altColor !== undefined && i % 2 === 1;
     pool.spawn({
-      kind: 'shard',
+      kind: 'vfx_ice_shard',
       x: x + Math.cos(a) * 0.18,
       y: y + k * 0.18,
       z: z + Math.sin(a) * 0.18,
@@ -288,16 +292,23 @@ export function spawnArcShards(
       vy: vyMin + (vyMax - vyMin) * noise(seed + 4.3, i),
       vz: Math.sin(a) * spd,
       gravity,
-      scale: [scale * 0.72, scale * (1.25 + k * 0.65), scale * 0.72],
-      endScale: 0.2,
+      scale: [scale * 0.78, scale * (1.35 + k * 0.7), scale * 0.78],
+      endScale: 0.22,
       spinX: 6.5 + k * 4.5,
       spinY: 4.5 + k * 3.5,
-      rotZ: a,
+      rotX: 0,
+      rotY: -a,
+      rotZ: -Math.PI * 0.5,
       life: life * (0.78 + 0.36 * k),
-      color: useAlt ? opts.altColor! : color,
+      color: useAlt ? 0x4b24b8 : 0x1b4fb0,
       rimColor: useAlt ? (opts.altRim ?? rimColor) : rimColor,
-      hdr,
-      cover,
+      roughness: 0.16,
+      metallic: 0.35,
+      subsurface: 0.82,
+      emissiveCore: 1.45,
+      fresnel: 2.2,
+      rimStrength: 1.05,
+      hdr: Math.min(2.45, hdr),
       curve,
     });
   }
@@ -322,10 +333,10 @@ export function drawRodAnchor(
   q.deck(Cut.Glow, x, z, 0.86, ARC_DEEP, 0.55, 0, 0.85);
   q.deck(Cut.Glyph, x, z, 0.62, ARC_VIOLET, 0.78 * pulse, ctx.calm ? 0 : phase * 0.18, 1.45);
 
-  // Overhead voltage crown node
+  // Overhead voltage crown node (sculpted ceramic-steel insulator + steady orbiting torus, zero frame-rate blink)
   const topY = Math.max(1.35, height + 0.34);
-  q.card(Cut.Starburst, x, topY, z, 0.44 * pulse, 0.44 * pulse, ARC_CORE, 0.92, ctx.calm ? 0 : phase * 0.4, 0.2, 2.2);
-  q.card(Cut.Glow, x, topY, z, 0.78, 0.78, ARC_CYAN, 0.55 * pulse, 0, 0, 1.5);
+  q.card(Cut.Glow, x, topY, z, 0.26 * pulse, 0.26 * pulse, ARC_CORE, 0.88, 0, 0, 1.95);
+  q.card(Cut.Glow, x, topY, z, 0.62, 0.62, ARC_CYAN, 0.48 * pulse, 0, 0, 1.4);
 
   // 2 crackling vertical grounding needles hugging shoulders
   const n = ctx.low ? 1 : 2;
@@ -335,20 +346,39 @@ export function drawRodAnchor(
     const sz = z + Math.sin(a) * 0.34;
     q.line(sx, 0.22, sz, x + Math.cos(a) * 0.14, topY, z + Math.sin(a) * 0.14, 0.058, ARC_CYAN, 0.78 * pulse, 0.3 * (i ? 1 : -1), Cut.Discharge, 1.65);
   }
-  lastRodSeed++;
-  if (!ctx.low && !ctx.calm && lastRodSeed % 24 === 0 && ctx.meshPool) {
+  if (!ctx.low && ctx.meshPool) {
     ctx.meshPool.pushImmediate({
-      kind: 'ring',
+      kind: 'vfx_arc_insulator',
       x,
-      y: topY - 0.12,
+      y: topY - 0.28,
       z,
-      scale: 0.36,
-      rotX: 0.35,
-      rotY: phase,
-      color: ARC_CYAN_HEX,
-      rimColor: ARC_CORE_HEX,
-      hdr: 2.5,
-      cover: 0.32,
+      scale: [0.28, 0.62, 0.28],
+      rotY: ctx.calm ? 0 : phase * 0.6,
+      color: ARC_INSULATOR_BASE_HEX,
+      rimColor: ARC_CYAN_BRIGHT_HEX,
+      roughness: 0.28,
+      metallic: 0.72,
+      subsurface: 0.22,
+      emissiveCore: 2.3,
+      fresnel: 2.1,
+      rimStrength: 1.2,
+      scrollSpeed: 0.6,
+      hdr: 2.35,
+    });
+    ctx.meshPool.pushImmediate({
+      kind: 'vfx_shock_torus',
+      x,
+      y: topY - 0.1,
+      z,
+      scale: [0.46, 0.32, 0.46],
+      rotX: 0.3,
+      rotY: ctx.calm ? 0 : phase,
+      color: ARC_SHELL_CYAN_HEX,
+      rimColor: ARC_VIOLET_BRIGHT_HEX,
+      mode: ShellMode.Arc,
+      fresnel: 1.9,
+      cover: 0.56,
+      hdr: 2.1,
     });
   }
 }
@@ -401,39 +431,68 @@ export function drawArcSite(
       }
     }
 
-    // 3D Hollow Plasma Sphere + Tilted Orbital Ring
+    // Sculpted sapphire-violet plasma core + whisper-thin Fresnel containment rim + tilted shock torus
     if (ctx.meshPool) {
       ctx.meshPool.pushImmediate({
-        kind: 'orb',
+        kind: 'vfx_molten_core',
         x,
         y: h,
         z,
-        scale: sphereScale,
+        scale: sphereScale * 0.92,
         rotX: ctx.calm ? 0.2 : phase * 0.4,
         rotY: ctx.calm ? 0.4 : phase * 0.72,
-        color: dashRelay ? ARC_VIOLET_BRIGHT_HEX : ARC_CYAN_HEX,
+        color: dashRelay ? ARC_CORE_DARK_HEX : 0x165aa8,
         rimColor: dashRelay ? ARC_CYAN_BRIGHT_HEX : ARC_CORE_HEX,
-        hdr: dashRelay ? 3.0 : 2.8,
-        cover: 0.2,
-        fresnel: 2.7,
+        roughness: 0.14,
+        metallic: 0.12,
+        subsurface: 0.92,
+        emissiveCore: 1.45,
+        fresnel: 2.2,
+        rimStrength: 1.15,
+        scrollSpeed: 0.65,
+        hdr: 2.35,
       });
       ctx.meshPool.pushImmediate({
-        kind: 'ring',
+        kind: 'vfx_blast_dome',
+        x,
+        y: h - sphereScale * 0.52,
+        z,
+        scale: [sphereScale * 1.42, sphereScale * 1.42, sphereScale * 1.42],
+        rotY: ctx.calm ? 0 : -phase * 0.45,
+        color: dashRelay ? ARC_SHELL_VIOLET_HEX : ARC_SHELL_CYAN_HEX,
+        rimColor: dashRelay ? ARC_CYAN_BRIGHT_HEX : ARC_VIOLET_BRIGHT_HEX,
+        mode: ShellMode.Arc,
+        scrollU: 0.45,
+        scrollV: 2.4,
+        noiseScale: 2.0,
+        dispAmp: 0.03,
+        hdr: 2.1,
+        cover: 0.26,
+        fresnel: 3.1,
+      });
+      ctx.meshPool.pushImmediate({
+        kind: 'vfx_shock_torus',
         x,
         y: h,
         z,
-        scale: ringScale,
+        scale: [ringScale, 0.85, ringScale],
         rotX,
         rotY,
         rotZ,
-        color: ARC_VIOLET_BRIGHT_HEX,
-        rimColor: ARC_CORE_HEX,
-        hdr: 3.1,
-        cover: 0.36,
+        color: dashRelay ? ARC_SHELL_VIOLET_HEX : ARC_SHELL_CYAN_HEX,
+        rimColor: dashRelay ? ARC_CYAN_BRIGHT_HEX : ARC_VIOLET_BRIGHT_HEX,
+        mode: ShellMode.Arc,
+        scrollU: 0.55,
+        scrollV: 2.4,
+        noiseScale: 2.0,
+        dispAmp: 0.03,
+        hdr: 2.15,
+        cover: 0.58,
+        fresnel: 1.9,
       });
     }
 
-    // 2 bright ion-white orbital bead nodes riding the tilted ring perimeter (Panel 02 exact signature!)
+    // 2 bright ion-white orbital bead nodes riding the tilted ring perimeter
     const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
     const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
     const cosZ = Math.cos(rotZ), sinZ = Math.sin(rotZ);
@@ -449,21 +508,21 @@ export function drawArcSite(
       const bx = x + x1 * cosZ - y2 * sinZ;
       const by = h + x1 * sinZ + y2 * cosZ;
       const bz = z + z2;
-      q.card(Cut.Starburst, bx, by, bz, 0.26, 0.26, ARC_CORE, 0.96 * fade, a, 0.15, 2.5);
+      q.card(Cut.Glow, bx, by, bz, 0.2, 0.2, ARC_CORE, 0.94 * fade, 0, 0, 2.1);
     }
 
     // Internal crackling plasma filaments inside the hollow sphere
     const internalArcs = ctx.low ? 2 : 3;
     for (let i = 0; i < internalArcs; i++) {
       const a = i * 2.094 + (ctx.calm ? 0 : ctx.time * 3.8);
-      const rIn = sphereScale * 0.78;
+      const rIn = sphereScale * 0.85;
       q.line(
         x + Math.cos(a) * rIn, h + Math.sin(a * 1.7) * 0.16, z + Math.sin(a) * rIn,
         x - Math.cos(a + 0.6) * rIn, h - Math.sin(a * 1.3) * 0.18, z - Math.sin(a + 0.6) * rIn,
         0.068, ARC_CYAN_BRIGHT, 0.92 * fade, 0.35 * Math.sin(a + phase), Cut.Discharge, 2.1,
       );
     }
-    q.card(Cut.Starburst, x, h, z, 0.34, 0.34, ARC_CORE, 0.9 * fade, phase * 0.3, 0.15, 2.3);
+    q.card(Cut.Glow, x, h, z, 0.24, 0.24, ARC_CORE, 0.88 * fade, 0, 0, 2.0);
     return;
   }
 
@@ -490,16 +549,22 @@ export function drawArcSite(
       if (ctx.meshPool) {
         for (const [px, pz] of [[p1x, p1z], [p2x, p2z]] as const) {
           ctx.meshPool.pushImmediate({
-            kind: 'beacon',
+            kind: 'vfx_arc_insulator',
             x: px,
             y: 0.04,
             z: pz,
-            scale: [0.22, postH, 0.22],
+            scale: [0.36, postH * 1.18, 0.36],
             rotY: angle,
-            color: active ? ARC_VIOLET_BRIGHT_HEX : ARC_CYAN_HEX,
-            rimColor: active ? ARC_CORE_HEX : ARC_CYAN_BRIGHT_HEX,
-            hdr: active ? 2.8 : 1.9,
-            cover: 0.8,
+            color: ARC_INSULATOR_BASE_HEX,
+            rimColor: active ? ARC_VIOLET_BRIGHT_HEX : ARC_CYAN_BRIGHT_HEX,
+            roughness: 0.32,
+            metallic: 0.74,
+            subsurface: 0.12,
+            emissiveCore: active ? 2.0 : 1.3,
+            fresnel: 2.1,
+            rimStrength: 1.1,
+            scrollSpeed: 0.55,
+            hdr: active ? 2.3 : 1.9,
           });
         }
       }
@@ -508,57 +573,65 @@ export function drawArcSite(
       if (active) {
         q.line(p1x, wireY, p1z, p2x, wireY, p2z, 0.068, ARC_CORE, 0.95 * fade, 0, Cut.Beam, 2.3);
         q.line(p1x, wireY, p1z, p2x, wireY, p2z, 0.135, ARC_VIOLET_BRIGHT, 0.82 * fade, ctx.calm ? 0.1 : Math.sin(phase * 5) * 0.24, Cut.Discharge, 1.9);
-        q.card(Cut.Starburst, p1x, wireY, p1z, 0.24, 0.24, ARC_CYAN_BRIGHT, 0.92 * fade, phase, 0.1, 2.0);
-        q.card(Cut.Starburst, p2x, wireY, p2z, 0.24, 0.24, ARC_CYAN_BRIGHT, 0.92 * fade, -phase, 0.1, 2.0);
+        q.card(Cut.Glow, p1x, wireY, p1z, 0.2, 0.2, ARC_CYAN_BRIGHT, 0.88 * fade, 0, 0, 1.9);
+        q.card(Cut.Glow, p2x, wireY, p2z, 0.2, 0.2, ARC_CYAN_BRIGHT, 0.88 * fade, 0, 0, 1.9);
       } else {
         q.line(p1x, wireY, p1z, p2x, wireY, p2z, 0.042, ARC_CYAN, (0.3 + 0.5 * armProg) * fade, 0, Cut.Strand, 1.4);
       }
       return;
     }
 
-    // Form A (Bait Mine) & Legacy: Floating 3D Holo-Capacitor Beacon + Lure Ring
+    // Form A (Bait Mine) & Legacy: Sculpted stepped-prism Arc Insulator + orbiting shock torus
     const hoverY = 0.08 + 0.44 * armProg + (active && !ctx.calm ? 0.05 * Math.sin(phase * 1.4) : 0);
     q.deck(Cut.Glow, x, z, r * 0.72, ARC_DEEP, 0.46 * fade, 0, 0.7);
     q.deck(active ? Cut.Coil : Cut.Reticle, x, z, r, active ? ARC_VIOLET : ARC_CYAN, (active ? 0.78 : 0.58) * fade, active ? (ctx.calm ? 0 : phase * 0.16) : armProg, active ? 1.55 : 1.3);
     q.deck(Cut.Glyph, x, z, 0.52, active ? ARC_CYAN_BRIGHT : ARC_VIOLET, 0.88 * fade, ctx.calm ? 0 : phase * 0.28, 1.6);
     if (ctx.meshPool) {
       ctx.meshPool.pushImmediate({
-        kind: 'beacon',
+        kind: 'vfx_arc_insulator',
         x,
-        y: hoverY - 0.12,
+        y: Math.max(0.02, hoverY - 0.16),
         z,
-        scale: [0.34, active ? 0.44 : 0.28, 0.34],
+        scale: [0.5, active ? 0.64 : 0.42, 0.5],
         rotY: ctx.calm ? 0 : phase * 0.85,
-        color: active ? ARC_VIOLET_BRIGHT_HEX : ARC_CYAN_HEX,
-        rimColor: ARC_CORE_HEX,
-        hdr: active ? 2.8 : 1.9,
-        cover: 0.72,
+        color: ARC_INSULATOR_BASE_HEX,
+        rimColor: active ? ARC_CYAN_BRIGHT_HEX : ARC_VIOLET_BRIGHT_HEX,
+        roughness: 0.32,
+        metallic: 0.74,
+        subsurface: 0.12,
+        emissiveCore: active ? 2.05 : 1.35,
+        fresnel: 2.1,
+        rimStrength: 1.12,
+        scrollSpeed: 0.6,
+        hdr: active ? 2.35 : 1.9,
       });
       if (active) {
         ctx.meshPool.pushImmediate({
-          kind: 'ring',
+          kind: 'vfx_shock_torus',
           x,
-          y: hoverY + 0.06,
+          y: hoverY + 0.12,
           z,
-          scale: 0.62 + (ctx.calm ? 0 : 0.06 * Math.sin(phase * 2.2)),
+          scale: [0.64 + (ctx.calm ? 0 : 0.06 * Math.sin(phase * 2.2)), 0.85, 0.64 + (ctx.calm ? 0 : 0.06 * Math.sin(phase * 2.2))],
           rotX: 0.22,
           rotY: ctx.calm ? 0 : -phase * 1.4,
-          color: ARC_CYAN_HEX,
+          color: ARC_SHELL_CYAN_HEX,
           rimColor: ARC_VIOLET_BRIGHT_HEX,
-          hdr: 2.6,
-          cover: 0.32,
+          mode: ShellMode.Arc,
+          fresnel: 1.9,
+          cover: 0.56,
+          hdr: 2.1,
         });
       }
     }
-    if (active) q.card(Cut.Starburst, x, hoverY + 0.2, z, 0.3, 0.3, ARC_CORE, 0.9 * fade, phase * 0.5, 0.15, 2.2);
+    if (active) q.card(Cut.Glow, x, hoverY + 0.28, z, 0.22, 0.22, ARC_CORE, 0.88 * fade, 0, 0, 1.95);
     return;
   }
 
-  // kind === 'primer' (Crossfire active weapon-swap window marker — Fixes B3)
+  // kind === 'primer' (Crossfire active weapon-swap window marker)
   const isSplit = form === 'b';
   const col = isSplit ? ARC_VIOLET_BRIGHT : ARC_CYAN_BRIGHT;
   q.deck(Cut.Reticle, x, z, 0.66, col, 0.82 * fade, ctx.calm ? 0 : phase * 0.4, 1.65);
-  q.card(Cut.Starburst, x, 1.42, z, 0.28, 0.28, isSplit ? ARC_VIOLET_BRIGHT : ARC_CYAN_BRIGHT, 0.92 * fade, ctx.calm ? 0.78 : phase * 0.35, 0.18, 2.1);
+  q.card(Cut.Glow, x, 1.42, z, 0.22, 0.22, isSplit ? ARC_VIOLET_BRIGHT : ARC_CYAN_BRIGHT, 0.9 * fade, 0, 0, 1.95);
 }
 
 // ============================================================================
@@ -586,13 +659,13 @@ export function drawArcBurst(
     if (kind === 'charge') {
       // Rod anchor plant pulse
       q.deck(Cut.Glyph, x, z, 0.72, ARC_VIOLET, 0.8 * fade, t * 1.4, 1.5);
-      q.card(Cut.Starburst, x, 1.15, z, 0.46, 0.46, ARC_CYAN_BRIGHT, fade, seed, t, 2.0 * esc.hdr);
+      q.card(Cut.Glow, x, 1.15, z, 0.28, 0.28, ARC_CYAN_BRIGHT, fade * 0.88, 0, 0, Math.min(1.9, 1.65 * esc.hdr));
       return true;
     }
     if (!linked) {
-      // Pierced line-target contact receipt (Fixes B10)
-      const sz = (0.48 + 0.12 * Math.min(3, stacks)) * esc.scale;
-      q.card(Cut.Starburst, x, 0.92, z, sz, sz, ARC_CYAN_BRIGHT, fade, seed + t * 2, t, 2.1 * esc.hdr);
+      // Pierced line-target contact receipt
+      const sz = (0.28 + 0.08 * Math.min(3, stacks)) * esc.scale;
+      q.card(Cut.Glow, x, 0.92, z, sz, sz, ARC_CYAN_BRIGHT, fade * 0.88, 0, 0, Math.min(2.0, 1.75 * esc.hdr));
       q.deck(Cut.Glyph, x, z, 0.56, ARC_VIOLET, 0.65 * fade, t, 1.4);
       return true;
     }
@@ -611,15 +684,31 @@ export function drawArcBurst(
       withCoreBeam: step >= 1,
       amp: Math.min(0.46, Math.hypot(u - x, v - z) * 0.16),
     });
-    // Contact starburst nodes on both endpoints (Panel 01 & Synergy T1/T2)
-    q.card(Cut.Starburst, x, 0.9, z, (0.42 + step * 0.1) * esc.scale, (0.42 + step * 0.1) * esc.scale, ARC_CORE, fade, seed, t, hdr * 1.15);
-    q.card(Cut.Starburst, u, 0.92, v, (0.52 + step * 0.14) * esc.scale, (0.52 + step * 0.14) * esc.scale, ARC_CYAN_BRIGHT, fade, -seed, t, hdr * 1.2);
+    // Crisp contact glow nodes on both endpoints
+    q.card(Cut.Glow, x, 0.9, z, (0.26 + step * 0.06) * esc.scale, (0.26 + step * 0.06) * esc.scale, ARC_CORE, fade * 0.88, 0, 0, Math.min(2.0, hdr));
+    q.card(Cut.Glow, u, 0.92, v, (0.32 + step * 0.08) * esc.scale, (0.32 + step * 0.08) * esc.scale, ARC_CYAN_BRIGHT, fade * 0.9, 0, 0, Math.min(2.05, hdr * 1.05));
     q.deck(Cut.Glow, (x + u) * 0.5, (z + v) * 0.5, Math.max(0.85, Math.hypot(u - x, v - z) * 0.42), ARC_DEEP, 0.35 * fade, 0, 0.8);
 
-    if (step >= 1) {
-      // T2+ curved violet-cyan orbital flare wrapping anchor A (matches Synergy Panel T2!)
+    if (step >= 1 && ctx.spawn3D && ctx.meshPool) {
+      // T2+ pitched 3D violet-cyan orbital slash wrapping anchor A
       const boltAng = Math.atan2(v - z, u - x);
-      q.deckRotated(Cut.Crescent, u, v, 0.96 * esc.scale, 0.96 * esc.scale, boltAng + Math.PI, ARC_VIOLET_BRIGHT, 0.85 * fade, t * 0.5, hdr * 0.95);
+      ctx.meshPool.spawn({
+        kind: 'vfx_slash_crescent',
+        x: u,
+        y: 0.72,
+        z: v,
+        scale: [0.92 * esc.scale, 0.85, 0.92 * esc.scale],
+        endScale: 1.25,
+        rotY: Math.PI * 0.5 - (boltAng + Math.PI),
+        life: 0.28,
+        color: ARC_SHELL_VIOLET_HEX,
+        rimColor: ARC_CYAN_BRIGHT_HEX,
+        mode: ShellMode.Arc,
+        fresnel: 1.85,
+        cover: 0.56,
+        hdr: 2.1,
+        curve: 'snap',
+      });
     }
     if (step >= 3) {
       // T3 grounded surge glyph at anchor A
@@ -638,8 +727,8 @@ export function drawArcBurst(
   // --- Group D: ball-lightning (Orb spawn, Periodic Zap, Form A vs B Detonation) ---
   if (id === 'ball-lightning') {
     if (kind === 'charge') {
-      q.deck(Cut.Corona, x, z, 0.95, form === 'b' ? ARC_VIOLET_BRIGHT : ARC_CYAN, 0.78 * fade, t * 2, 1.6);
-      q.card(Cut.Starburst, x, 0.88, z, 0.55, 0.55, ARC_CORE, fade, seed, t, 2.0);
+      q.deck(Cut.Corona, x, z, 0.95, form === 'b' ? ARC_VIOLET_BRIGHT : ARC_CYAN, 0.62 * fade, t * 2, 1.4);
+      q.card(Cut.Glow, x, 0.88, z, 0.3, 0.3, ARC_CORE, fade * 0.88, 0, 0, 1.9);
       return true;
     }
     if (linked) {
@@ -653,16 +742,16 @@ export function drawArcBurst(
         hdr: hdrBase * (isChain ? 1.15 : 0.96),
         withCoreBeam: isChain,
       });
-      q.card(Cut.Starburst, x, 0.88, z, 0.38, 0.38, ARC_CORE, fade, seed, t, hdrBase * 1.1);
-      q.card(Cut.Starburst, u, 0.85, v, isChain ? 0.6 : 0.36, isChain ? 0.6 : 0.36, ARC_CYAN_BRIGHT, fade, -seed, t, hdrBase * 1.1);
+      q.card(Cut.Glow, x, 0.88, z, 0.24, 0.24, ARC_CORE, fade * 0.88, 0, 0, Math.min(2.0, hdrBase));
+      q.card(Cut.Glow, u, 0.85, v, isChain ? 0.36 : 0.22, isChain ? 0.36 : 0.22, ARC_CYAN_BRIGHT, fade * 0.88, 0, 0, Math.min(2.0, hdrBase));
       return true;
     }
-    // Detonation burst: Form A (Shot Relay precision pop) vs Form B (Dash Relay dome eruption!)
+    // Detonation burst: Form A (Shot Relay precision pop) vs Form B (Dash Relay vortex eruption!)
     const isDash = form === 'b';
     const r = radius > 0.4 ? radius : (isDash ? 5.15 : 3.75);
-    q.deck(Cut.Glow, x, z, r * 0.92, ARC_DEEP, 0.56 * fade, 0, 0.72);
-    q.deck(Cut.Corona, x, z, r * (0.28 + 0.72 * easeOut(t)), isDash ? ARC_VIOLET_BRIGHT : ARC_CYAN, 0.58 * fade, t * 1.6, hdrBase * (isDash ? 1.15 : 0.98));
-    q.card(Cut.Starburst, x, 0.92, z, (isDash ? 1.65 : 1.25) * (0.5 + 0.6 * peak), (isDash ? 1.65 : 1.25) * (0.5 + 0.6 * peak), ARC_CORE, fade, seed, t, hdrBase * 1.3);
+    q.deck(Cut.Glow, x, z, r * 0.92, ARC_DEEP, 0.58 * fade, 0, 0.72);
+    q.deck(Cut.Corona, x, z, r * (0.28 + 0.72 * easeOut(t)), isDash ? ARC_VIOLET_BRIGHT : ARC_CYAN, 0.24 * fade, t * 1.6, Math.min(1.35, hdrBase));
+    q.card(Cut.Glow, x, 0.92, z, (isDash ? 0.82 : 0.6) * (0.5 + 0.5 * peak), (isDash ? 0.82 : 0.6) * (0.5 + 0.5 * peak), ARC_CORE, fade * 0.88, 0, 0, Math.min(2.15, hdrBase * 1.2));
 
     const bolts = ctx.low ? (isDash ? 5 : 4) : (isDash ? 10 : 6);
     for (let i = 0; i < bolts; i++) {
@@ -682,19 +771,23 @@ export function drawArcBurst(
       ctx.feedback.shock(x, z, r, (isDash ? 0.72 : 0.45) * esc.light, isDash ? 0.3 : 0.24);
       if (ctx.meshPool) {
         ctx.meshPool.spawn({
-          kind: 'ring', x, y: 0.78, z, scale: 0.55, endScale: r * 0.95,
-          spinY: isDash ? 4.2 : 2.6, rotX: isDash ? 0.32 : 0, life: isDash ? 0.38 : 0.3,
-          color: isDash ? ARC_VIOLET_BRIGHT_HEX : ARC_CYAN_HEX, rimColor: ARC_CORE_HEX, hdr: 3.3, cover: 0.34, curve: 'snap',
+          kind: 'vfx_shock_torus', x, y: 0.24, z, scale: [0.55, 0.2, 0.55], endScale: r * 0.9,
+          spinY: isDash ? 4.2 : 2.6, rotX: isDash ? 0.12 : 0, life: isDash ? 0.38 : 0.3,
+          color: isDash ? ARC_SHELL_VIOLET_HEX : ARC_SHELL_CYAN_HEX, rimColor: isDash ? ARC_CYAN_BRIGHT_HEX : ARC_VIOLET_BRIGHT_HEX,
+          mode: ShellMode.Arc, fresnel: 1.9, hdr: 2.2, cover: 0.58, curve: 'snap',
         });
         if (isDash) {
           ctx.meshPool.spawn({
-            kind: 'ring', x, y: 0.92, z, scale: 0.45, endScale: r * 0.86,
-            spinY: -3.6, rotZ: 0.62, life: 0.42,
-            color: ARC_CYAN_HEX, rimColor: ARC_VIOLET_BRIGHT_HEX, hdr: 3.1, cover: 0.3, curve: 'burst',
+            kind: 'vfx_shock_torus', x, y: 0.42, z, scale: [0.45, 0.18, 0.45], endScale: r * 0.82,
+            spinY: -3.6, rotZ: 0.16, life: 0.42,
+            color: ARC_SHELL_CYAN_HEX, rimColor: ARC_VIOLET_BRIGHT_HEX,
+            mode: ShellMode.Arc, fresnel: 1.9, hdr: 2.15, cover: 0.54, curve: 'burst',
           });
           ctx.meshPool.spawn({
-            kind: 'orb', x, y: 0.88, z, scale: 0.52, endScale: 2.35,
-            life: 0.26, color: ARC_VIOLET_BRIGHT_HEX, rimColor: ARC_CORE_HEX, hdr: 3.2, cover: 0.16, fresnel: 2.5, curve: 'snap',
+            kind: 'vfx_vortex_funnel', x, y: 0.08, z, scale: [0.62, 0.95, 0.62], endScale: 2.1,
+            spinY: 5.5, life: 0.38,
+            color: ARC_SHELL_VIOLET_HEX, rimColor: ARC_CYAN_BRIGHT_HEX,
+            mode: ShellMode.Arc, fresnel: 1.75, hdr: 2.15, cover: 0.54, curve: 'burst',
           });
           if (!ctx.low) spawnArcShards(ctx.meshPool, x, 0.72, z, 8, seed, { spread: 5.5, scale: 0.18, life: 0.42, altColor: ARC_VIOLET_BRIGHT_HEX });
         }
@@ -714,8 +807,8 @@ export function drawArcBurst(
     }
     const r = radius > 0.4 ? radius : (isGate ? 3.38 : 3.22);
     q.deck(Cut.Glow, x, z, r * 0.9, ARC_DEEP, 0.62 * fade, 0, 0.75);
-    q.deck(Cut.Corona, x, z, r * easeOut(t), isGate ? ARC_CYAN_BRIGHT : ARC_VIOLET_BRIGHT, 0.9 * fade, t * 1.4, hdrBase * 1.1);
-    q.card(Cut.Starburst, x, 0.78, z, 1.25 * (0.5 + 0.5 * peak), 1.25 * (0.5 + 0.5 * peak), ARC_CORE, fade, angle, t, hdrBase * 1.25);
+    q.deck(Cut.Corona, x, z, r * easeOut(t), isGate ? ARC_CYAN_BRIGHT : ARC_VIOLET_BRIGHT, 0.58 * fade, t * 1.4, Math.min(1.4, hdrBase));
+    q.card(Cut.Glow, x, 0.78, z, 0.62 * (0.5 + 0.5 * peak), 0.62 * (0.5 + 0.5 * peak), ARC_CORE, fade * 0.88, 0, 0, Math.min(2.05, hdrBase * 1.15));
 
     if (isGate) {
       // Directional arc-curtain shear burst perpendicular to gate posts (crisp lightning, zero solid pastel disc!)
@@ -746,22 +839,26 @@ export function drawArcBurst(
       if (ctx.meshPool) {
         if (isGate) {
           ctx.meshPool.spawn({
-            kind: 'ring', x, y: 0.58, z, scale: 0.5, endScale: r,
-            spinY: 3.2, life: 0.32, color: ARC_CYAN_HEX, rimColor: ARC_VIOLET_BRIGHT_HEX, hdr: 3.2, cover: 0.34, curve: 'snap',
+            kind: 'vfx_shock_torus', x, y: 0.28, z, scale: [0.5, 0.22, 0.5], endScale: r,
+            spinY: 3.2, life: 0.32, color: ARC_SHELL_CYAN_HEX, rimColor: ARC_VIOLET_BRIGHT_HEX,
+            mode: ShellMode.Arc, fresnel: 1.9, hdr: 2.15, cover: 0.58, curve: 'snap',
           });
           if (!ctx.low) {
             for (const s of [-1, 1] as const) {
+              const wa = angle + (s < 0 ? Math.PI : 0);
               ctx.meshPool.spawn({
-                kind: 'cone', x: x - Math.sin(angle) * s * 1.15, y: 0.52, z: z + Math.cos(angle) * s * 1.15,
-                scale: [0.36, 1.35, 0.36], endScale: 0.2, rotX: Math.PI * 0.5, rotY: -angle + (s < 0 ? Math.PI : 0),
-                life: 0.28, color: ARC_CYAN_HEX, rimColor: ARC_CORE_HEX, hdr: 3.0, cover: 0.65, curve: 'snap',
+                kind: 'vfx_shock_wedge', x: x - Math.sin(angle) * s * 1.15, y: 0.52, z: z + Math.cos(angle) * s * 1.15,
+                scale: [0.75, 0.88, 0.65], endScale: 0.35, rotY: Math.PI * 0.5 - wa,
+                life: 0.28, color: ARC_SHELL_CYAN_HEX, rimColor: ARC_VIOLET_BRIGHT_HEX,
+                mode: ShellMode.Arc, fresnel: 1.85, hdr: 2.1, cover: 0.58, curve: 'snap',
               });
             }
           }
         } else {
           ctx.meshPool.spawn({
-            kind: 'orb', x, y: 0.58, z, scale: 0.42, endScale: r * 0.78,
-            life: 0.28, color: ARC_VIOLET_HEX, rimColor: ARC_CORE_HEX, hdr: 3.1, cover: 0.16, fresnel: 2.5, curve: 'snap',
+            kind: 'vfx_shock_torus', x, y: 0.24, z, scale: [0.42, 0.22, 0.42], endScale: r * 0.82,
+            spinY: 3.4, life: 0.28, color: ARC_SHELL_VIOLET_HEX, rimColor: ARC_CYAN_BRIGHT_HEX,
+            mode: ShellMode.Arc, hdr: 2.15, cover: 0.56, fresnel: 1.9, curve: 'snap',
           });
         }
       }
@@ -785,19 +882,20 @@ export function drawArcBurst(
       q.line(mx, my, mz, u, 0.9, v, 0.14, ARC_VIOLET_BRIGHT, fade, 0, Cut.Beam, hdrBase * 1.2);
       drawJaggedBolt(ctx, mx, my, mz, u, 0.9, v, { width: 0.19, segments: 5, forks: 1, seed: seed + 5.1, fade, hdr: hdrBase * 1.15, color: ARC_VIOLET_BRIGHT });
 
-      q.card(Cut.Starburst, mx, my, mz, 0.72, 0.72, ARC_CORE, fade, seed, t, hdrBase * 1.3);
+      q.card(Cut.Glow, mx, my, mz, 0.38, 0.38, ARC_CORE, fade * 0.9, 0, 0, Math.min(2.1, hdrBase * 1.15));
       q.deck(Cut.Glyph, x, z, 0.74, ARC_CYAN_BRIGHT, 0.85 * fade, t, 1.55);
       q.deck(Cut.Glyph, u, v, 0.74, ARC_VIOLET_BRIGHT, 0.85 * fade, -t, 1.55);
-      q.card(Cut.Starburst, x, 0.9, z, 0.58, 0.58, ARC_CYAN_BRIGHT, fade, seed, t, hdrBase * 1.1);
-      q.card(Cut.Starburst, u, 0.9, v, 0.58, 0.58, ARC_VIOLET_BRIGHT, fade, -seed, t, hdrBase * 1.1);
+      q.card(Cut.Glow, x, 0.9, z, 0.32, 0.32, ARC_CYAN_BRIGHT, fade * 0.88, 0, 0, Math.min(2.0, hdrBase));
+      q.card(Cut.Glow, u, 0.9, v, 0.32, 0.32, ARC_VIOLET_BRIGHT, fade * 0.88, 0, 0, Math.min(2.0, hdrBase));
 
       if (ctx.spawn3D) {
         ctx.feedback.flash(mx, my, mz, ARC_LIGHT_HEX, 15 * esc.light, 4.6, 0.22, 2);
         ctx.feedback.shock(mx, mz, 2.2, 0.42 * esc.light, 0.2);
         if (ctx.meshPool) {
           ctx.meshPool.spawn({
-            kind: 'beacon', x: mx, y: my - 0.18, z: mz, scale: 0.3, endScale: 0.08,
-            spinY: 4.5, life: 0.28, color: ARC_CORE_HEX, rimColor: ARC_CYAN_BRIGHT_HEX, hdr: 3.3, cover: 0.72, curve: 'snap',
+            kind: 'vfx_arc_insulator', x: mx, y: my - 0.24, z: mz, scale: [0.4, 0.48, 0.4], endScale: 0.35,
+            spinY: 4.5, life: 0.28, color: ARC_INSULATOR_BASE_HEX, rimColor: ARC_CYAN_BRIGHT_HEX,
+            roughness: 0.32, metallic: 0.74, subsurface: 0.12, emissiveCore: 2.0, fresnel: 2.1, rimStrength: 1.1, hdr: 2.3, curve: 'snap',
           });
         }
       }
@@ -811,15 +909,16 @@ export function drawArcBurst(
       const echoFade = clamp01(1 - (age - 0.045) / Math.max(0.08, life - 0.045));
       q.line(x + 0.18, 3.4, z - 0.12, x + 0.18, 0.12, z - 0.12, 0.16, ARC_CYAN_BRIGHT, echoFade, 0, Cut.Beam, hdrBase * 1.15);
     }
-    q.card(Cut.Starburst, x, 1.05, z, 1.05 * (0.6 + 0.4 * peak), 1.05 * (0.6 + 0.4 * peak), ARC_CORE, fade, seed, t, hdrBase * 1.25);
+    q.card(Cut.Glow, x, 1.05, z, 0.52 * (0.6 + 0.4 * peak), 0.52 * (0.6 + 0.4 * peak), ARC_CORE, fade * 0.88, 0, 0, Math.min(2.05, hdrBase * 1.15));
     q.deck(Cut.Glyph, x, z, 0.96, ARC_VIOLET_BRIGHT, 0.86 * fade, t * 1.2, 1.6);
     if (ctx.spawn3D) {
       ctx.feedback.flash(x, 1.1, z, ARC_CYAN_BRIGHT_HEX, 13 * esc.light, 4.2, 0.2, 2);
       if (ctx.meshPool) {
         for (const h of [0.55, 1.15]) {
           ctx.meshPool.spawn({
-            kind: 'ring', x, y: h, z, scale: 0.3, endScale: 1.38, spinY: h > 1 ? -4 : 4,
-            life: 0.28, color: h > 1 ? ARC_CYAN_HEX : ARC_VIOLET_BRIGHT_HEX, rimColor: ARC_CORE_HEX, hdr: 3.1, cover: 0.36, curve: 'snap',
+            kind: 'vfx_shock_torus', x, y: h, z, scale: [0.3, 0.85, 0.3], endScale: 1.38, spinY: h > 1 ? -4 : 4,
+            life: 0.28, color: h > 1 ? ARC_SHELL_CYAN_HEX : ARC_SHELL_VIOLET_HEX, rimColor: ARC_CORE_HEX,
+            mode: ShellMode.Arc, fresnel: 1.9, hdr: 2.15, cover: 0.58, curve: 'snap',
           });
         }
       }
@@ -849,32 +948,35 @@ export function drawArcBurst(
         withCoreBeam: true,
       });
       q.deck(Cut.Glow, (x + u) * 0.5, (z + v) * 0.5, Math.max(1.1, Math.hypot(u - x, v - z) * 0.48), ARC_DEEP, 0.48 * hFade, 0, 0.7);
-      q.card(Cut.Starburst, x, 1.12, z, 0.88, 0.88, ARC_CORE, hFade, seed, ht, hdr * 1.2);
-      q.card(Cut.Starburst, u, 1.12, v, 1.12, 1.12, ARC_CYAN_BRIGHT, hFade, -seed, ht, hdr * 1.25);
-      q.deck(Cut.Corona, u, v, 1.3 * (0.4 + 0.6 * easeOut(ht)), ARC_VIOLET_BRIGHT, 0.52 * hFade, ht * 1.5, hdr * 0.85);
+      q.card(Cut.Glow, x, 1.12, z, 0.46, 0.46, ARC_CORE, hFade * 0.88, 0, 0, Math.min(2.1, hdr));
+      q.card(Cut.Glow, u, 1.12, v, 0.58, 0.58, ARC_CYAN_BRIGHT, hFade * 0.9, 0, 0, Math.min(2.15, hdr * 1.05));
+      q.deck(Cut.Corona, u, v, 1.3 * (0.4 + 0.6 * easeOut(ht)), ARC_VIOLET_BRIGHT, 0.38 * hFade, ht * 1.5, Math.min(1.4, hdr * 0.75));
       if (ctx.spawn3D) {
         const lightHex = stacks % 2 === 0 ? ARC_CYAN_BRIGHT_HEX : ARC_LIGHT_HEX;
         ctx.feedback.flash(u, 1.25, v, lightHex, 22 * esc.light, 6.2, 0.24, 4);
         if (ctx.meshPool) {
           ctx.meshPool.spawn({
-            kind: 'orb', x: u, y: 1.38, z: v, scale: 0.34, endScale: 0.08, life: 0.46,
-            color: ARC_CORE_HEX, rimColor: ARC_CYAN_BRIGHT_HEX, hdr: 3.5, cover: 0.3, fresnel: 2.2, curve: 'burst',
+            kind: 'vfx_molten_core', x: u, y: 1.32, z: v, scale: 0.34, endScale: 0.14, life: 0.44,
+            color: ARC_CORE_DARK_HEX, rimColor: ARC_CYAN_BRIGHT_HEX,
+            roughness: 0.14, metallic: 0.12, subsurface: 0.92, emissiveCore: 1.5, fresnel: 2.2, rimStrength: 1.15, hdr: 2.35, curve: 'burst',
           });
           ctx.meshPool.spawn({
-            kind: 'ring', x: u, y: 1.08, z: v, scale: 0.25, endScale: 1.48, spinY: 4.0, life: 0.42,
-            color: ARC_VIOLET_BRIGHT_HEX, rimColor: ARC_CORE_HEX, hdr: 3.3, cover: 0.36, curve: 'snap',
+            kind: 'vfx_shock_torus', x: u, y: 0.4, z: v, scale: [0.28, 0.32, 0.28], endScale: 1.48, spinY: 4.0, life: 0.42,
+            color: ARC_SHELL_VIOLET_HEX, rimColor: ARC_CYAN_BRIGHT_HEX,
+            mode: ShellMode.Arc, fresnel: 1.9, hdr: 2.2, cover: 0.58, curve: 'snap',
           });
         }
       }
     } else {
       // Solo discharge crown
-      q.deck(Cut.Corona, x, z, 1.85 * easeOut(ht), ARC_CYAN_BRIGHT, 0.88 * hFade, ht * 2, hdr);
-      q.card(Cut.Starburst, x, 1.15, z, 1.25, 1.25, ARC_CORE, hFade, seed, ht, hdr * 1.2);
+      q.deck(Cut.Corona, x, z, 1.85 * easeOut(ht), ARC_CYAN_BRIGHT, 0.56 * hFade, ht * 2, Math.min(1.4, hdr));
+      q.card(Cut.Glow, x, 1.15, z, 0.62, 0.62, ARC_CORE, hFade * 0.9, 0, 0, Math.min(2.1, hdr));
       if (ctx.spawn3D && ctx.meshPool) {
         ctx.feedback.flash(x, 1.2, z, ARC_CYAN_BRIGHT_HEX, 20 * esc.light, 5.5, 0.24, 4);
         ctx.meshPool.spawn({
-          kind: 'ring', x, y: 1.0, z, scale: 0.35, endScale: 1.85, spinY: 3.5, life: 0.44,
-          color: ARC_CYAN_HEX, rimColor: ARC_VIOLET_BRIGHT_HEX, hdr: 3.4, cover: 0.34, curve: 'snap',
+          kind: 'vfx_shock_torus', x, y: 0.38, z, scale: [0.35, 0.3, 0.35], endScale: 1.85, spinY: 3.5, life: 0.44,
+          color: ARC_SHELL_CYAN_HEX, rimColor: ARC_VIOLET_BRIGHT_HEX,
+          mode: ShellMode.Arc, fresnel: 1.9, hdr: 2.2, cover: 0.58, curve: 'snap',
         });
       }
     }
@@ -888,7 +990,7 @@ export function drawArcBurst(
       width: 0.22, forks: 2, seed, fade, hdr: hdrBase * 1.1, color: ARC_VIOLET_BRIGHT, sheath: ORD_TUNGSTEN, withCoreBeam: true, verticalBias: 0.12,
     });
     q.deckRotated(Cut.Chevron, (x + u) * 0.5, (z + v) * 0.5, 0.65, 0.65, Math.atan2(v - z, u - x), ORD_TUNGSTEN, 0.82 * fade, t, hdrBase);
-    q.card(Cut.Starburst, u, 0.86, v, 0.72, 0.72, ORD_CORE, fade, seed, t, hdrBase * 1.15);
+    q.card(Cut.Glow, u, 0.86, v, 0.38, 0.38, ORD_CORE, fade * 0.88, 0, 0, Math.min(2.0, hdrBase));
     if (ctx.spawn3D && !ctx.low) spawnArcShards(ctx.meshPool, u, 0.55, v, 4, seed, { color: ORD_TUNGSTEN_HEX, rimColor: ORD_CORE_HEX, altColor: ARC_VIOLET_BRIGHT_HEX, scale: 0.15 });
     return true;
   }
@@ -898,7 +1000,7 @@ export function drawArcBurst(
     drawJaggedBolt(ctx, x, 0.82, z, u, 0.82, v, {
       width: 0.22, forks: 2, seed, fade, hdr: hdrBase * 1.15, color: ARC_VIOLET_BRIGHT, sheath: ORD_TUNGSTEN,
     });
-    q.card(Cut.Starburst, u, 0.82, v, 0.68, 0.68, ARC_CORE, fade, seed, t, hdrBase * 1.2);
+    q.card(Cut.Glow, u, 0.82, v, 0.36, 0.36, ARC_CORE, fade * 0.88, 0, 0, Math.min(2.0, hdrBase * 1.05));
     return true;
   }
 
@@ -918,14 +1020,14 @@ export function drawArcBurst(
       drawJaggedBolt(ctx, x, 0.95, z, u, 0.85, v, {
         width: 0.17, forks: 1, seed, fade, hdr: hdrBase * 1.1, color: ARC_VIOLET_BRIGHT, sheath: LOG_EMERALD,
       });
-      q.card(Cut.Starburst, u, 0.85, v, 0.68, 0.68, LOG_CORE, fade, seed, t, hdrBase * 1.15);
+      q.card(Cut.Glow, u, 0.85, v, 0.36, 0.36, LOG_CORE, fade * 0.88, 0, 0, Math.min(2.0, hdrBase));
       return true;
     }
   }
 
   if (id === 'return-stroke' && !linked) {
     // Struck enemy contact node
-    q.card(Cut.Starburst, x, 0.92, z, 0.88, 0.88, LOG_CORE, fade, seed, t, hdrBase * 1.25);
+    q.card(Cut.Glow, x, 0.92, z, 0.44, 0.44, LOG_CORE, fade * 0.9, 0, 0, Math.min(2.05, hdrBase * 1.1));
     q.deck(Cut.Glyph, x, z, 0.78, LOG_EMERALD, 0.82 * fade, t, 1.5);
     if (ctx.spawn3D && !ctx.low) spawnArcShards(ctx.meshPool, x, 0.7, z, 3, seed, { color: LOG_EMERALD_HEX, rimColor: ARC_CORE_HEX, altColor: ARC_CYAN_HEX });
     return true;
@@ -937,15 +1039,15 @@ export function drawArcBurst(
       drawJaggedBolt(ctx, x, 0.86, z, u, 0.86, v, {
         width: 0.24, forks: ctx.low ? 1 : 2, seed, fade, hdr: hdrBase * 1.15, withCoreBeam: true,
       });
-      q.card(Cut.Starburst, u, 0.94, v, 0.92, 0.92, ARC_CYAN_BRIGHT, fade, seed + t * 2, t, hdrBase * 1.25);
+      q.card(Cut.Glow, u, 0.94, v, 0.46, 0.46, ARC_CYAN_BRIGHT, fade * 0.9, 0, 0, Math.min(2.05, hdrBase * 1.1));
       q.deck(Cut.Glyph, u, v, 0.76, ARC_VIOLET_BRIGHT, 0.72 * fade, t, 1.45);
       if (ctx.spawn3D) {
         ctx.feedback.flash(u, 0.95, v, ARC_LIGHT_HEX, 14 * esc.light, 4.2, 0.2, 2);
         if (!ctx.low) spawnArcShards(ctx.meshPool, u, 0.65, v, 3, seed, { scale: 0.14 });
       }
     } else {
-      q.card(Cut.Starburst, x, 0.88, z, 1.38 * (0.5 + 0.5 * peak), 1.38 * (0.5 + 0.5 * peak), ARC_CORE, fade, angle, t, hdrBase * 1.3);
-      q.deck(Cut.Corona, x, z, 1.65 * easeOut(t), ARC_VIOLET_BRIGHT, 0.88 * fade, t * 1.8, hdrBase);
+      q.card(Cut.Glow, x, 0.88, z, 0.66 * (0.5 + 0.5 * peak), 0.66 * (0.5 + 0.5 * peak), ARC_CORE, fade * 0.88, 0, 0, Math.min(2.1, hdrBase * 1.15));
+      q.deck(Cut.Corona, x, z, 1.65 * easeOut(t), ARC_VIOLET_BRIGHT, 0.56 * fade, t * 1.8, Math.min(1.4, hdrBase));
       const n = ctx.low ? 3 : 6;
       for (let i = 0; i < n; i++) {
         const a = seed + (i * TAU) / n;
@@ -963,10 +1065,10 @@ export function drawArcBurst(
       drawJaggedBolt(ctx, x, 0.9, z, u, 0.9, v, {
         width: 0.16, segments: ctx.low ? 3 : 5, forks: ctx.low ? 0 : 1, seed, fade, hdr: hdrBase * 1.1, withCoreBeam: true,
       });
-      q.card(Cut.Starburst, u, 0.92, v, 0.68, 0.68, ARC_CYAN_BRIGHT, fade, seed + t * 2, t, hdrBase * 1.2);
+      q.card(Cut.Glow, u, 0.92, v, 0.36, 0.36, ARC_CYAN_BRIGHT, fade * 0.88, 0, 0, Math.min(2.0, hdrBase * 1.05));
       if (ctx.spawn3D) ctx.feedback.flash(u, 0.92, v, ARC_LIGHT_HEX, 11 * esc.light, 3.6, 0.16, 2);
     } else {
-      q.card(Cut.Starburst, x, 0.92, z, 0.72, 0.72, ARC_CORE, fade, seed, t, hdrBase * 1.2);
+      q.card(Cut.Glow, x, 0.92, z, 0.38, 0.38, ARC_CORE, fade * 0.88, 0, 0, Math.min(2.0, hdrBase * 1.05));
     }
     return true;
   }
@@ -1002,12 +1104,14 @@ export function drawArcProtocol(
       ctx.feedback.shock(x, z, 4.5, 0.85 * esc.light, 0.34);
       if (ctx.meshPool) {
         ctx.meshPool.spawn({
-          kind: 'beacon', x, y: 1.55, z, scale: 0.34, endScale: 0.1, spinY: 4.0, life: 0.55,
-          color: ARC_CYAN_BRIGHT_HEX, rimColor: ARC_CORE_HEX, hdr: 3.5, cover: 0.62, curve: 'snap',
+          kind: 'vfx_arc_insulator', x, y: 1.05, z, scale: [0.46, 0.62, 0.46], endScale: 0.32, spinY: 4.0, life: 0.55,
+          color: ARC_INSULATOR_BASE_HEX, rimColor: ARC_CYAN_BRIGHT_HEX,
+          roughness: 0.32, metallic: 0.74, subsurface: 0.12, emissiveCore: 2.05, fresnel: 2.1, rimStrength: 1.15, hdr: 2.35, curve: 'snap',
         });
         ctx.meshPool.spawn({
-          kind: 'ring', x, y: 0.88, z, scale: 0.5, endScale: 2.35, spinY: -3.2, life: 0.48,
-          color: ARC_VIOLET_BRIGHT_HEX, rimColor: ARC_CYAN_BRIGHT_HEX, hdr: 3.3, cover: 0.36, curve: 'snap',
+          kind: 'vfx_shock_torus', x, y: 0.88, z, scale: [0.5, 0.9, 0.5], endScale: 2.35, spinY: -3.2, life: 0.48,
+          color: ARC_SHELL_VIOLET_HEX, rimColor: ARC_CYAN_BRIGHT_HEX,
+          mode: ShellMode.Arc, fresnel: 1.9, hdr: 2.2, cover: 0.58, curve: 'snap',
         });
       }
     }
@@ -1023,8 +1127,10 @@ export function drawArcProtocol(
       ctx.feedback.shock(x, z, 3.5, 0.62 * esc.light, 0.26);
       if (ctx.meshPool) {
         ctx.meshPool.spawn({
-          kind: 'cone', x, y: 0.04, z, scale: [0.42, 0.95, 0.42], endScale: 0.25, life: 0.36,
-          color: ORD_TUNGSTEN_HEX, rimColor: ARC_VIOLET_BRIGHT_HEX, hdr: 3.0, cover: 0.78, curve: 'snap',
+          kind: 'vfx_shock_wedge', x, y: 0.55, z, scale: [0.95, 0.78, 0.88], endScale: 1.45,
+          rotY: Math.PI * 0.5 - angle, life: 0.36,
+          color: ORD_TUNGSTEN_HEX, rimColor: ARC_VIOLET_BRIGHT_HEX,
+          mode: ShellMode.Arc, fresnel: 1.85, hdr: 2.1, cover: 0.58, curve: 'snap',
         });
       }
     }
@@ -1035,7 +1141,7 @@ export function drawArcProtocol(
     // Imploding arc cage + tungsten-gold armor spark shower!
     const cageR = 2.6 * (1 - 0.72 * easeOut(t));
     q.deck(Cut.Glyph, x, z, Math.max(0.6, cageR), ARC_VIOLET_BRIGHT, 0.88 * fade, t * 2.2, hdr);
-    q.card(Cut.Starburst, x, 0.9, z, 1.75 * (1 - t * 0.5), 1.75 * (1 - t * 0.5), ARC_CORE, fade, seed, t, hdr * 1.25);
+    q.card(Cut.Glow, x, 0.9, z, 0.82 * (1 - t * 0.5), 0.82 * (1 - t * 0.5), ARC_CORE, fade * 0.88, 0, 0, Math.min(2.1, hdr * 1.15));
     const bars = ctx.low ? 3 : 6;
     for (let i = 0; i < bars; i++) {
       const a1 = seed + (i * TAU) / bars;
@@ -1049,8 +1155,9 @@ export function drawArcProtocol(
       ctx.feedback.shock(x, z, 2.9, -0.65 * esc.light, 0.22);
       if (ctx.meshPool) {
         ctx.meshPool.spawn({
-          kind: 'ring', x, y: 0.88, z, scale: 2.75, endScale: 0.52, spinY: 5.0, life: 0.24,
-          color: ARC_VIOLET_BRIGHT_HEX, rimColor: ARC_CORE_HEX, hdr: 3.3, cover: 0.4, curve: 'implode',
+          kind: 'vfx_shock_torus', x, y: 0.88, z, scale: [2.75, 0.9, 2.75], endScale: 0.52, spinY: 5.0, life: 0.24,
+          color: ARC_SHELL_VIOLET_HEX, rimColor: ARC_CYAN_BRIGHT_HEX,
+          mode: ShellMode.Arc, fresnel: 1.9, hdr: 2.2, cover: 0.6, curve: 'implode',
         });
         if (!ctx.low) spawnArcShards(ctx.meshPool, x, 0.8, z, 8, seed, { spread: 5.8, gravity: -14, color: ORD_TUNGSTEN_HEX, rimColor: ORD_CORE_HEX, scale: 0.16, life: 0.42 });
       }
@@ -1061,13 +1168,14 @@ export function drawArcProtocol(
   if (id === 'jumper-cable') {
     // Hexagonal emerald-mint suit-surge seal + recharge ring halo
     q.deck(Cut.Glyph, x, z, 1.42 * esc.scale, LOG_EMERALD, 0.92 * fade, t * 0.9, hdr);
-    q.card(Cut.Starburst, x, 0.95, z, 0.85, 0.85, LOG_CORE, fade, seed, t, hdr);
+    q.card(Cut.Glow, x, 0.95, z, 0.44, 0.44, LOG_CORE, fade * 0.88, 0, 0, Math.min(2.0, hdr));
     if (ctx.spawn3D) {
       ctx.feedback.flash(x, 1.0, z, LOG_MINT_LIGHT, 16 * esc.light, 5.0, 0.22, 3);
       if (ctx.meshPool) {
         ctx.meshPool.spawn({
-          kind: 'ring', x, y: 0.92, z, scale: 0.5, endScale: 1.48, spinY: 3.4, life: 0.3,
-          color: LOG_EMERALD_HEX, rimColor: ARC_VIOLET_BRIGHT_HEX, hdr: 3.1, cover: 0.36, curve: 'snap',
+          kind: 'vfx_shock_torus', x, y: 0.92, z, scale: [0.5, 0.85, 0.5], endScale: 1.48, spinY: 3.4, life: 0.3,
+          color: LOG_EMERALD_HEX, rimColor: ARC_VIOLET_BRIGHT_HEX,
+          mode: ShellMode.Arc, fresnel: 1.9, hdr: 2.1, cover: 0.56, curve: 'snap',
         });
       }
     }
@@ -1093,9 +1201,10 @@ export function drawArcProtocol(
       ctx.feedback.shock(x, z, 3.0, 0.55 * esc.light, 0.24);
       if (ctx.meshPool) {
         ctx.meshPool.spawn({
-          kind: 'ring', x: x + dx * 0.65, y: 0.88, z: z + dz * 0.65, scale: 0.45, endScale: 1.45,
-          rotY: -angle + Math.PI * 0.5, rotZ: Math.PI * 0.5, life: 0.32,
-          color: LOG_EMERALD_HEX, rimColor: ARC_CORE_HEX, hdr: 3.2, cover: 0.38, curve: 'snap',
+          kind: 'vfx_shock_torus', x: x + dx * 0.65, y: 0.88, z: z + dz * 0.65, scale: [0.45, 1.0, 0.45], endScale: 1.45,
+          rotX: 0, rotY: -angle, rotZ: -Math.PI * 0.5, life: 0.32,
+          color: LOG_EMERALD_HEX, rimColor: ARC_CYAN_BRIGHT_HEX,
+          mode: ShellMode.Arc, fresnel: 1.9, hdr: 2.15, cover: 0.58, curve: 'snap',
         });
       }
     }
@@ -1116,7 +1225,7 @@ export function drawArcFlight(
 ): void {
   const q = ctx.batch;
   const dx = Math.cos(angle), dz = Math.sin(angle);
-  q.card(Cut.Starburst, x, y, z, 0.78, 0.78, ARC_CORE, 0.94, ctx.time * 5, 0.15, 2.2);
+  q.card(Cut.Glow, x, y, z, 0.38, 0.38, ARC_CORE, 0.9, 0, 0, 2.0);
   q.card(Cut.Glow, x, y, z, 1.12, 1.12, ARC_VIOLET_BRIGHT, 0.62, 0, 0, 1.5);
   const count = ctx.low || ctx.calm ? 3 : 5;
   for (let i = 0; i < count; i++) {
@@ -1155,7 +1264,7 @@ export function drawArcMuzzle(
     return true;
   }
   if (form === 'Fork') {
-    q.deckRotated(Cut.Crescent, x + Math.cos(angle) * 0.3, z + Math.sin(angle) * 0.3, 1.15 + t * 0.4, 1.25 + t * 0.4, angle, ARC_VIOLET_BRIGHT, fade * 0.9, t * 0.4, 2.0);
+    q.card(Cut.Glow, x + Math.cos(angle) * 0.25, y, z + Math.sin(angle) * 0.25, 0.36 + t * 0.2, 0.36 + t * 0.2, ARC_VIOLET_BRIGHT, fade * 0.85, 0, 0, 1.9);
     for (let i = -1; i <= 1; i++) {
       const a = angle + i * 0.46;
       q.line(x, y, z, x + Math.cos(a) * (0.9 + t * 0.5), y, z + Math.sin(a) * (0.9 + t * 0.5), 0.11, i === 0 ? ARC_CORE : ARC_VIOLET_BRIGHT, fade, 0.35 * i, Cut.Discharge, 2.1);
@@ -1163,8 +1272,8 @@ export function drawArcMuzzle(
     return true;
   }
   // Halo
-  q.card(Cut.Corona, x, y, z, 0.52 + t * 0.62, 0.52 + t * 0.62, ARC_CYAN_BRIGHT, fade, t * 2, 0.2, 2.1);
-  q.card(Cut.Starburst, x, y, z, 0.38, 0.38, ARC_CORE, fade, angle, t, 2.3);
+  q.card(Cut.Corona, x, y, z, 0.52 + t * 0.62, 0.52 + t * 0.62, ARC_CYAN_BRIGHT, fade * 0.7, t * 2, 0.2, 1.45);
+  q.card(Cut.Glow, x, y, z, 0.26, 0.26, ARC_CORE, fade * 0.9, 0, 0, 2.05);
   return true;
 }
 
@@ -1195,11 +1304,12 @@ export function drawArcLiveSignature(
     // Avoid duplicating head node halos on cross-diagonal edges (marked stacks: 1)
     if ((meta?.stacks ?? 0) === 0) {
       q.deck(Cut.Glyph, x, z, 0.58, ARC_VIOLET, 0.68 * fade, ctx.calm ? 0 : phase * 0.16, 1.45);
-      q.card(Cut.Starburst, x, 1.24, z, isTier5 ? 0.52 : 0.44, isTier5 ? 0.52 : 0.44, ARC_CORE, fade, ctx.calm ? 0 : phase * 0.25, 0.15, isTier5 ? 2.4 : 2.0);
+      q.card(Cut.Glow, x, 1.24, z, isTier5 ? 0.32 : 0.24, isTier5 ? 0.32 : 0.24, ARC_CORE, fade * 0.88, 0, 0, isTier5 ? 2.15 : 1.9);
       if (isTier5 && ctx.meshPool && !ctx.low) {
         ctx.meshPool.pushImmediate({
-          kind: 'orb', x, y: 1.34, z, scale: 0.14,
-          color: ARC_CYAN_BRIGHT_HEX, rimColor: ARC_CORE_HEX, hdr: 3.2, cover: 0.35, fresnel: 2.2,
+          kind: 'vfx_molten_core', x, y: 1.34, z, scale: 0.18,
+          color: ARC_CORE_DARK_HEX, rimColor: ARC_CYAN_BRIGHT_HEX,
+          roughness: 0.14, metallic: 0.12, subsurface: 0.92, emissiveCore: 1.55, fresnel: 2.2, rimStrength: 1.15, hdr: 2.35,
         });
       }
     }
@@ -1222,20 +1332,22 @@ export function drawArcLiveSignature(
     q.deck(Cut.Glow, x, z, 0.88, ARC_DEEP, 0.52 * fade, 0, 0.7);
     if (ctx.meshPool) {
       ctx.meshPool.pushImmediate({
-        kind: 'beacon', x, y: hoverY - 0.18, z,
-        scale: [0.34, 0.44, 0.56], rotY: -aim,
-        color: firing ? ARC_CORE_HEX : ARC_CYAN_HEX, rimColor: ARC_VIOLET_BRIGHT_HEX,
-        hdr: firing ? 3.2 : 2.7, cover: 0.44,
+        kind: 'vfx_arc_insulator', x, y: hoverY - 0.22, z,
+        scale: [0.46, 0.62, 0.46], rotY: -aim,
+        color: ARC_INSULATOR_BASE_HEX, rimColor: firing ? ARC_CORE_HEX : ARC_CYAN_BRIGHT_HEX,
+        roughness: 0.3, metallic: 0.74, subsurface: 0.12, emissiveCore: firing ? 2.25 : 1.9,
+        fresnel: 2.1, rimStrength: 1.12, scrollSpeed: 0.6, hdr: firing ? 2.4 : 2.2,
       });
       ctx.meshPool.pushImmediate({
-        kind: 'ring', x, y: hoverY, z, scale: 0.58,
+        kind: 'vfx_shock_torus', x, y: hoverY + 0.04, z, scale: [0.6, 0.85, 0.6],
         rotX: 0.45, rotY: ctx.calm ? 0 : ctx.time * 4.2,
-        color: ARC_VIOLET_BRIGHT_HEX, rimColor: ARC_CORE_HEX, hdr: 2.9, cover: 0.34,
+        color: ARC_SHELL_VIOLET_HEX, rimColor: ARC_CYAN_BRIGHT_HEX,
+        mode: ShellMode.Arc, fresnel: 1.9, hdr: 2.15, cover: 0.58,
       });
     }
     if (firing) {
       const mx = x + Math.cos(aim) * 0.46, mz = z + Math.sin(aim) * 0.46;
-      q.card(Cut.Starburst, mx, hoverY, mz, 0.48, 0.48, ARC_CORE, fade, aim, 0.1, 2.4);
+      q.card(Cut.Glow, mx, hoverY, mz, 0.26, 0.26, ARC_CORE, fade * 0.9, 0, 0, 2.1);
     }
     return true;
   }
@@ -1262,13 +1374,23 @@ export function drawArcEvolutionStroke(
     if (kind === 'pulse') {
       // Chained thunderhead jump
       drawJaggedBolt(ctx, x, 0.92, z, u, 0.92, v, { width: 0.22, forks: 2, seed: x + v, fade, hdr, withCoreBeam: true });
-      q.card(Cut.Starburst, u, 0.95, v, 0.72, 0.72, ARC_CYAN_BRIGHT, fade, x, t, hdr * 1.15);
+      q.card(Cut.Glow, u, 0.95, v, 0.38, 0.38, ARC_CYAN_BRIGHT, fade * 0.9, 0, 0, Math.min(2.05, hdr));
       return true;
     }
     const cloudR = Math.max(1.85, r * 1.2);
-    // Dark ultraviolet storm cloud vortex overhead (y = 3.6m, cleanly inside camera framing!) rim-lit from below
-    q.card(Cut.Plume, x, 3.6, z, cloudR * 1.25, cloudR * 0.88, ARC_DEEP, 0.88 * fade, 0, ctx.calm ? 0 : ctx.time * 1.8, 0.85);
-    q.card(Cut.Corona, x, 3.35, z, cloudR * 0.95, cloudR * 0.8, ARC_VIOLET_BRIGHT, 0.68 * fade, ctx.calm ? 0 : ctx.time * 2.5, 0.3, hdr);
+    // Volumetric overhead storm vortex + dark ultraviolet glow (zero flat 2D Cut.Plume!)
+    q.card(Cut.Glow, x, 3.5, z, cloudR * 1.35, cloudR * 0.85, ARC_DEEP, 0.72 * fade, 0, 0, 0.85);
+    q.card(Cut.Corona, x, 3.35, z, cloudR * 0.88, cloudR * 0.7, ARC_VIOLET_BRIGHT, 0.46 * fade, ctx.calm ? 0 : ctx.time * 2.5, 0.3, Math.min(1.4, hdr));
+    if (ctx.meshPool) {
+      ctx.meshPool.pushImmediate({
+        kind: 'vfx_vortex_funnel',
+        x, y: 4.15, z,
+        scale: [cloudR * 0.62, 1.35, cloudR * 0.62],
+        rotX: Math.PI, rotY: ctx.calm ? 0 : ctx.time * 2.8,
+        color: 0x3b188f, rimColor: ARC_CYAN_BRIGHT_HEX,
+        mode: ShellMode.Arc, fresnel: 1.75, cover: 0.52, hdr: 2.0,
+      });
+    }
     if (!ctx.low) q.line(x - cloudR * 0.65, 3.45, z, x + cloudR * 0.65, 3.55, z, 0.14, ARC_CYAN_BRIGHT, 0.88 * fade, 0.35, Cut.Discharge, hdr * 1.1);
 
     // Instant snap ground reticle (first 65ms, zero hit delay)
@@ -1281,15 +1403,16 @@ export function drawArcEvolutionStroke(
       width: 0.3, segments: ctx.low ? 5 : 8, amp: 0.55, forks: ctx.low ? 1 : 2, seed: x * 2.1 + z, fade, hdr: hdr * 1.2, withCoreBeam: false,
     });
     q.deck(Cut.Glow, x, z, r * 1.1, ARC_DEEP, 0.68 * fade, 0, 0.72);
-    q.card(Cut.Starburst, x, 0.65, z, 1.85 * (0.55 + 0.45 * fade), 1.85 * (0.55 + 0.45 * fade), ARC_CORE, fade, 0, t, hdr * 1.35);
+    q.card(Cut.Glow, x, 0.65, z, 0.88 * (0.55 + 0.45 * fade), 0.88 * (0.55 + 0.45 * fade), ARC_CORE, fade * 0.9, 0, 0, Math.min(2.15, hdr * 1.2));
 
     if (ctx.spawn3D) {
       ctx.feedback.flash(x, 1.8, z, ARC_CORE_HEX, 24, 7.0, 0.18, 3);
       ctx.feedback.shock(x, z, 3.2, 0.78, 0.28);
       if (ctx.meshPool) {
         ctx.meshPool.spawn({
-          kind: 'ring', x, y: 0.35, z, scale: 0.35, endScale: Math.max(2.1, r * 1.25),
-          spinY: 4.0, life: 0.34, color: ARC_CYAN_HEX, rimColor: ARC_CORE_HEX, hdr: 3.4, cover: 0.38, curve: 'snap',
+          kind: 'vfx_shock_torus', x, y: 0.32, z, scale: [0.35, 0.9, 0.35], endScale: Math.max(2.1, r * 1.25),
+          spinY: 4.0, life: 0.34, color: ARC_SHELL_CYAN_HEX, rimColor: ARC_VIOLET_BRIGHT_HEX,
+          mode: ShellMode.Arc, fresnel: 1.9, hdr: 2.2, cover: 0.58, curve: 'snap',
         });
         if (!ctx.low) spawnArcShards(ctx.meshPool, x, 0.3, z, 6, x + z, { vyMin: 3.2, vyMax: 6.2, scale: 0.16 });
       }
@@ -1305,8 +1428,9 @@ export function drawArcEvolutionStroke(
       if (age < 0.5) q.deck(Cut.Reticle, x, z, 0.92 - 0.52 * ant, ARC_CYAN_BRIGHT, 0.86, ant, 1.7);
       if (ctx.spawn3D && ctx.meshPool) {
         ctx.meshPool.spawn({
-          kind: 'ring', x, y: 0.12, z, scale: 0.68, endScale: 0.78, spinY: 2.2, life: life,
-          color: ARC_CYAN_HEX, rimColor: ARC_VIOLET_BRIGHT_HEX, hdr: 2.6, cover: 0.34, curve: 'hold',
+          kind: 'vfx_shock_torus', x, y: 0.12, z, scale: [0.68, 0.8, 0.68], endScale: 0.78, spinY: 2.2, life: life,
+          color: ARC_SHELL_CYAN_HEX, rimColor: ARC_VIOLET_BRIGHT_HEX,
+          mode: ShellMode.Arc, fresnel: 1.9, hdr: 2.05, cover: 0.56, curve: 'hold',
         });
       }
       return true;
@@ -1315,7 +1439,7 @@ export function drawArcEvolutionStroke(
     const tri = (meta?.stacks ?? 0) > 0;
     q.line(x, 1.0, z, u, 0.9, v, tri ? 0.18 : 0.12, ARC_CYAN_BRIGHT, fade, 0, Cut.Beam, hdr * (tri ? 1.25 : 1.05));
     drawJaggedBolt(ctx, x, 1.0, z, u, 0.9, v, { width: tri ? 0.22 : 0.17, forks: tri ? 2 : 1, seed: x + u, fade, hdr });
-    q.card(Cut.Starburst, u, 0.92, v, tri ? 0.95 : 0.68, tri ? 0.95 : 0.68, ARC_CORE, fade, 0, t, hdr * 1.2);
+    q.card(Cut.Glow, u, 0.92, v, tri ? 0.48 : 0.36, tri ? 0.48 : 0.36, ARC_CORE, fade * 0.9, 0, 0, Math.min(2.05, hdr));
     if (ctx.spawn3D) ctx.feedback.flash(u, 0.95, v, ARC_CYAN_BRIGHT_HEX, tri ? 17 : 14, 4.8, 0.2, 3);
     return true;
   }
@@ -1324,7 +1448,7 @@ export function drawArcEvolutionStroke(
   if (id === 'ghost-gun' && kind === 'pulse') {
     q.line(x, 0.92, z, u, 0.86, v, 0.12, ARC_CYAN_BRIGHT, fade, 0, Cut.Beam, hdr * 1.15);
     q.line(x, 0.92, z, u, 0.86, v, 0.08, ARC_VIOLET_BRIGHT, fade * 0.85, Math.sin(ctx.time * 12) * 0.22, Cut.Discharge, hdr);
-    q.card(Cut.Starburst, u, 0.86, v, 0.56, 0.56, ARC_CORE, fade, 0, t, hdr * 1.15);
+    q.card(Cut.Glow, u, 0.86, v, 0.3, 0.3, ARC_CORE, fade * 0.88, 0, 0, Math.min(2.0, hdr));
     if (ctx.spawn3D) ctx.feedback.flash(x, 0.95, z, ARC_CYAN_BRIGHT_HEX, 10, 3.2, 0.12, 2);
     return true;
   }
@@ -1336,7 +1460,7 @@ export function drawArcEvolutionStroke(
     drawJaggedBolt(ctx, x, 0.82, z, u, 0.82, v, { width: 0.12, amp: 0.1, segments: 6, forks: 0, seed: x + v, fade, hdr: hdr * 0.95, color: ARC_VIOLET_BRIGHT });
     q.deck(Cut.Glyph, x, z, 0.68, ARC_CYAN_BRIGHT, 0.82 * fade, t, 1.5);
     q.deck(Cut.Glyph, u, v, 0.68, ARC_CYAN_BRIGHT, 0.82 * fade, -t, 1.5);
-    q.card(Cut.Starburst, u, 0.86, v, 0.64, 0.64, ARC_CORE, fade, 0, t, hdr * 1.15);
+    q.card(Cut.Glow, u, 0.86, v, 0.34, 0.34, ARC_CORE, fade * 0.88, 0, 0, Math.min(2.0, hdr));
     if (ctx.spawn3D) ctx.feedback.flash(u, 0.9, v, ARC_CYAN_BRIGHT_HEX, 12, 4.0, 0.16, 2);
     return true;
   }
@@ -1344,7 +1468,7 @@ export function drawArcEvolutionStroke(
   // --- Weapon Evolution: Fork (Chaotic wide branching spread arc) ---
   if (id === 'weapon-fork' && kind === 'pulse') {
     drawJaggedBolt(ctx, x, 0.82, z, u, 0.82, v, { width: 0.22, amp: 0.52, forks: ctx.low ? 1 : 4, seed: x * 2 + u, fade, hdr: hdr * 1.1, color: ARC_VIOLET_BRIGHT, withCoreBeam: false });
-    q.card(Cut.Starburst, u, 0.85, v, 0.72, 0.72, ARC_VIOLET_BRIGHT, fade, x, t, hdr * 1.15);
+    q.card(Cut.Glow, u, 0.85, v, 0.38, 0.38, ARC_VIOLET_BRIGHT, fade * 0.88, 0, 0, Math.min(2.0, hdr));
     if (ctx.spawn3D) {
       ctx.feedback.flash(u, 0.9, v, ARC_LIGHT_HEX, 13, 4.0, 0.18, 2);
       if (!ctx.low) spawnArcShards(ctx.meshPool, u, 0.7, v, 4, x + v, { scale: 0.14 });
@@ -1374,9 +1498,10 @@ export function drawArcEvolutionStroke(
     if (ctx.spawn3D) {
       if (ctx.meshPool) {
         ctx.meshPool.spawn({
-          kind: 'ring', x, y: 0.78, z, scale: 0.45, endScale: Math.max(2.6, r),
-          spinY: 4.5 * (beat % 2 ? 1 : -1), rotX: 0.18 * (beat - 1.5), life: 0.36,
-          color: beat % 2 ? ARC_CYAN_HEX : ARC_VIOLET_BRIGHT_HEX, rimColor: ARC_CORE_HEX, hdr: 3.1 + beat * 0.2, cover: 0.34, curve: 'burst',
+          kind: 'vfx_shock_torus', x, y: 0.28, z, scale: [0.45, 0.22, 0.45], endScale: Math.max(2.6, r),
+          spinY: 4.5 * (beat % 2 ? 1 : -1), rotX: 0.14 * (beat - 1.5), life: 0.36,
+          color: beat % 2 ? ARC_SHELL_CYAN_HEX : ARC_SHELL_VIOLET_HEX, rimColor: beat % 2 ? ARC_VIOLET_BRIGHT_HEX : ARC_CYAN_BRIGHT_HEX,
+          mode: ShellMode.Arc, fresnel: 1.9, hdr: 2.15 + beat * 0.08, cover: 0.58, curve: 'burst',
         });
       }
       if (beat >= 2) {
@@ -1392,13 +1517,14 @@ export function drawArcEvolutionStroke(
     const isTier5 = (meta?.level ?? 3) >= 5;
     q.line(x, 1.0, z, u, 1.0, v, isTier5 ? 0.16 : 0.11, isTier5 ? ARC_CYAN_BRIGHT : ARC_VIOLET_BRIGHT, fade, 0, Cut.Beam, hdr * (isTier5 ? 1.3 : 1.05));
     drawJaggedBolt(ctx, x, 1.0, z, u, 1.0, v, { width: isTier5 ? 0.2 : 0.14, forks: 1, seed: x + v, fade, hdr });
-    q.card(Cut.Starburst, u, 1.15, v, isTier5 ? 0.9 : 0.65, isTier5 ? 0.9 : 0.65, ARC_CORE, fade, 0, t, hdr * 1.2);
+    q.card(Cut.Glow, u, 1.15, v, isTier5 ? 0.44 : 0.34, isTier5 ? 0.44 : 0.34, ARC_CORE, fade * 0.9, 0, 0, Math.min(2.1, hdr));
     if (ctx.spawn3D) {
       ctx.feedback.flash(u, 1.0, v, ARC_LIGHT_HEX, isTier5 ? 16 : 13, 4.2, 0.18, 2);
       if (isTier5 && ctx.meshPool) {
         ctx.meshPool.spawn({
-          kind: 'ring', x: u, y: 1.2, z: v, scale: 0.22, endScale: 0.98, spinY: 4.0, life: 0.3,
-          color: ARC_CYAN_HEX, rimColor: ARC_CORE_HEX, hdr: 3.3, cover: 0.36, curve: 'snap',
+          kind: 'vfx_shock_torus', x: u, y: 1.2, z: v, scale: [0.24, 0.85, 0.24], endScale: 0.98, spinY: 4.0, life: 0.3,
+          color: ARC_SHELL_CYAN_HEX, rimColor: ARC_VIOLET_BRIGHT_HEX,
+          mode: ShellMode.Arc, fresnel: 1.9, hdr: 2.15, cover: 0.58, curve: 'snap',
         });
       }
     }
@@ -1411,16 +1537,17 @@ export function drawArcEvolutionStroke(
     q.line(x, 1.08, z, u, 1.08, v, 0.22, ARC_CORE, fade, 0, Cut.Beam, hdr * 1.35);
     q.line(x, 1.08, z, u, 1.08, v, 0.28, ARC_CYAN_BRIGHT, fade * 0.85, 0.22, Cut.Discharge, hdr * 1.2);
     q.deck(Cut.Glyph, u, v, 1.15, ARC_CYAN_BRIGHT, 0.92 * fade, t * 2, hdr);
-    q.card(Cut.Starburst, u, 1.15, v, 1.1, 1.1, ARC_CORE, fade, a, t, hdr * 1.3);
+    q.card(Cut.Glow, u, 1.15, v, 0.52, 0.52, ARC_CORE, fade * 0.9, 0, 0, Math.min(2.1, hdr * 1.1));
     if (ctx.spawn3D) {
       ctx.feedback.flash(u, 1.1, v, ARC_CYAN_BRIGHT_HEX, 18, 5.0, 0.22, 3);
       ctx.feedback.shock(u, v, 2.2, 0.5, 0.22);
       if (ctx.meshPool) {
         ctx.meshPool.spawn({
-          kind: 'cone', x: x + (u - x) * 0.6, y: 1.08, z: z + (v - z) * 0.6,
+          kind: 'vfx_ice_shard', x: x + (u - x) * 0.6, y: 1.08, z: z + (v - z) * 0.6,
           vx: Math.cos(a) * 6.5, vz: Math.sin(a) * 6.5,
-          scale: [0.22, 0.58, 0.22], endScale: 0.3, rotX: Math.PI * 0.5, rotY: -a,
-          life: 0.26, color: ARC_CYAN_HEX, rimColor: ARC_CORE_HEX, hdr: 3.4, cover: 0.72, curve: 'snap',
+          scale: [0.24, 0.68, 0.24], endScale: 0.35, rotX: 0, rotY: -a, rotZ: -Math.PI * 0.5,
+          life: 0.26, color: 0x1b4fb0, rimColor: ARC_CYAN_BRIGHT_HEX,
+          roughness: 0.14, metallic: 0.35, subsurface: 0.85, emissiveCore: 1.65, hdr: 2.35, curve: 'snap',
         });
       }
     }
@@ -1453,14 +1580,14 @@ export function drawArcEvolutionStroke(
           const frac = (i + 0.5) / ringCount;
           const even = i % 2 === 0;
           ctx.meshPool.spawn({
-            kind: 'ring',
+            kind: 'vfx_shock_torus',
             x: x + dx * frac, y: 0.72, z: z + dz * frac,
-            scale: 0.42, endScale: 0.92,
-            rotY: -a + Math.PI * 0.5, rotZ: Math.PI * 0.5,
+            scale: [0.42, 1.0, 0.42], endScale: 0.96,
+            rotX: 0, rotY: -a, rotZ: -Math.PI * 0.5,
             life: 0.32 + i * 0.03,
-            color: even ? ORD_TUNGSTEN_HEX : ARC_VIOLET_BRIGHT_HEX,
-            rimColor: ARC_CORE_HEX,
-            hdr: 3.3, cover: 0.4, curve: 'snap',
+            color: even ? ORD_TUNGSTEN_HEX : ARC_SHELL_VIOLET_HEX,
+            rimColor: even ? ARC_CORE_HEX : ARC_CYAN_BRIGHT_HEX,
+            mode: ShellMode.Arc, fresnel: 1.9, hdr: 2.2, cover: 0.6, curve: 'snap',
           });
         }
         if (!ctx.low) spawnArcShards(ctx.meshPool, x + dx * 0.15, 0.68, z + dz * 0.15, 6, a, { angleCenter: a, halfArc: 0.55, spread: 7.5, color: ORD_TUNGSTEN_HEX, altColor: ARC_VIOLET_BRIGHT_HEX, gravity: -12 });
@@ -1484,16 +1611,16 @@ export function drawThunderheadChargeCue(
   lastThunderSpark = ctx.time;
   const side = Math.sin(ctx.time * 17) >= 0 ? 1 : -1;
   ctx.batch.card(
-    Cut.Starburst,
+    Cut.Glow,
     x + side * 0.34,
     1.58 + Math.sin(ctx.time * 11) * 0.08,
     z,
-    0.22 + (charge - 0.65) * 0.35,
-    0.22 + (charge - 0.65) * 0.35,
+    0.16 + (charge - 0.65) * 0.2,
+    0.16 + (charge - 0.65) * 0.2,
     charge >= 1 ? ARC_CORE : ARC_CYAN_BRIGHT,
-    0.88,
-    ctx.time * 4,
-    0.15,
-    2.1,
+    0.85,
+    0,
+    0,
+    1.9,
   );
 }

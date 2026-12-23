@@ -7,6 +7,7 @@ import { BoonBatch, Cut } from './BoonBatch';
 import { BOON_PALETTE } from './BoonPalette';
 import type { EscalationProfile } from './BoonEscalation';
 import type { BoonMeshPool } from './BoonMeshPool';
+import { ShellMode } from './VolumetricVfxShaders';
 
 const TAU = Math.PI * 2;
 const clamp01 = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t);
@@ -34,8 +35,9 @@ export const ORD_CORE_HEX = 0xfff7db;
 export const ORD_AMBER_HEX = 0xffb454;
 export const ORD_GOLD_HEX = 0xf5be54;
 export const ORD_STEEL_HEX = 0x8da6bf;
+const ORD_SHELL_STEEL_HEX = 0x46627f; // Grounded steel-blue shell midtone (zero milky AgX washout)
 export const ORD_BRONZE_HEX = 0xa46b2d;
-export const ORD_IRON_HEX = 0x302a25;
+export const ORD_IRON_HEX = 0x262b31; // Rich dark gunmetal iron
 export const ORD_HORIZON_HEX = 0x050508;
 export const ORD_LIGHT_HEX = BOON_PALETTE.breacher.light;
 const LOG_MINT_HEX = BOON_PALETTE.logistics.primary;
@@ -139,9 +141,9 @@ function spawnMetalShards(
     const j = noise(seed + 7.1, i);
     const a = axis + f * spread * 2 + (j - 0.5) * 0.28;
     const spd = minSpd + (maxSpd - minSpd) * noise(seed + 13.3, i);
-    const sc = scaleBase * (0.68 + noise(seed + 19.7, i) * 0.85);
+    const sc = scaleBase * (0.85 + noise(seed + 19.7, i) * 0.95);
     pool.spawn({
-      kind: 'shard',
+      kind: 'vfx_slag_chunk',
       x: x + Math.cos(a) * 0.14,
       y,
       z: z + Math.sin(a) * 0.14,
@@ -149,8 +151,8 @@ function spawnMetalShards(
       vy: vyMin + (vyMax - vyMin) * noise(seed + 23.9, i),
       vz: Math.sin(a) * spd,
       gravity: -15,
-      scale: [sc * 0.88, sc * 0.34, sc * 1.48],
-      endScale: 0.72,
+      scale: [sc * 0.95, sc * 0.68, sc * 1.18],
+      endScale: 0.78,
       rotX: noise(seed + 3, i) * TAU,
       rotY: yawForHeading(a),
       rotZ: noise(seed + 5, i) * TAU,
@@ -158,11 +160,16 @@ function spawnMetalShards(
       spinY: (noise(seed + 31, i) - 0.5) * 10,
       spinZ: (noise(seed + 37, i) - 0.5) * 14,
       life: life * (0.78 + j * 0.4),
-      color: i % 4 === 0 ? ORD_STEEL_HEX : ORD_IRON_HEX,
+      color: i % 4 === 0 ? 0x3a434e : ORD_IRON_HEX,
       rimColor: rimHex,
-      cover: 0.9,
-      fresnel: 2.3,
-      hdr: 2.4,
+      roughness: 0.42,
+      metallic: 0.82,
+      subsurface: 0,
+      emissiveCore: 1.15,
+      fresnel: 2.5,
+      rimStrength: 0.84,
+      scrollSpeed: 0.18,
+      hdr: 2.15,
       curve: 'burst',
     });
   }
@@ -268,17 +275,17 @@ export function drawBullRushCue(
   q.deck(Cut.Reticle, x, z, 0.95, form === 'b' ? ORD_STEEL : ORD_AMBER, alpha * 0.34, 1 - k, 1.2);
   // Subtle muzzle glint near the marine's weapon barrel
   q.card(
-    Cut.Starburst,
+    Cut.Glow,
     x + dx * 0.78,
     0.92,
     z + dz * 0.78,
-    inBurst ? 0.42 : 0.3,
-    inBurst ? 0.42 : 0.3,
+    inBurst ? 0.32 : 0.22,
+    inBurst ? 0.32 : 0.22,
     ORD_CORE,
-    alpha * 0.85,
-    ctx.calm ? 0 : ctx.time * 2.5,
-    0.1,
-    hdr * 1.1,
+    alpha * 0.78,
+    0,
+    0,
+    Math.min(1.85, hdr * 0.95),
   );
 }
 
@@ -344,49 +351,44 @@ export function drawDemolitionSite(
   );
   // Blazing tungsten fuse core
   const coreSize = (0.34 + 0.58 * eIn) * pulse;
-  q.card(Cut.Glow, x + nx * 0.18, 0.72, z + nz * 0.18, coreSize * 1.4, coreSize * 1.4, ORD_AMBER, 0.72, 0, 0, hdr * 0.9);
-  q.card(
-    Cut.Starburst,
-    x + nx * 0.2,
-    0.74,
-    z + nz * 0.2,
-    coreSize,
-    coreSize,
-    ORD_CORE,
-    0.96,
-    ctx.calm ? 0 : progress * 2.2,
-    0.1,
-    hdr * 1.25,
-  );
+  q.card(Cut.Glow, x + nx * 0.18, 0.72, z + nz * 0.18, coreSize * 1.25, coreSize * 1.25, ORD_AMBER, 0.65, 0, 0, Math.min(1.8, hdr * 0.82));
+  q.card(Cut.Glow, x + nx * 0.2, 0.74, z + nz * 0.2, coreSize * 0.52, coreSize * 0.52, ORD_CORE, 0.9, 0, 0, Math.min(2.1, hdr));
 
-  // 3D immediate-mode breach charge orb + contracting compression collar
+  // 3D immediate-mode sculpted gunmetal breach charge core + contracting upright shock torus
   if (ctx.meshPool) {
     ctx.meshPool.pushImmediate({
-      kind: 'orb',
+      kind: 'vfx_molten_core',
       x: x + nx * 0.18,
       y: 0.72,
       z: z + nz * 0.18,
-      scale: 0.34 * (1 - 0.24 * eIn),
+      scale: 0.38 * (1 - 0.22 * eIn),
       rotY: yawForHeading(inwardAngle),
       color: ORD_IRON_HEX,
-      rimColor: ORD_CORE_HEX,
-      cover: 0.88,
-      fresnel: 2.8,
-      hdr: 2.5 + 1.3 * eIn,
+      rimColor: ORD_AMBER_HEX,
+      roughness: 0.36,
+      metallic: 0.78,
+      subsurface: 0,
+      emissiveCore: 1.55 + 0.5 * eIn,
+      fresnel: 2.5,
+      rimStrength: 0.9,
+      scrollSpeed: 0.45,
+      hdr: 2.1 + 0.5 * eIn,
     });
     ctx.meshPool.pushImmediate({
-      kind: 'ring',
+      kind: 'vfx_shock_torus',
       x: x + nx * 0.22,
       y: 0.72,
       z: z + nz * 0.22,
-      scale: Math.max(0.28, 1.22 * (1 - 0.74 * eIn)),
-      rotX: Math.PI * 0.5,
-      rotY: yawForHeading(inwardAngle),
-      color: ORD_AMBER_HEX,
-      rimColor: ORD_CORE_HEX,
-      cover: 0.22,
-      fresnel: 2.6,
-      hdr: 2.4 + 1.1 * eIn,
+      scale: [Math.max(0.28, 1.18 * (1 - 0.72 * eIn)), 0.95, Math.max(0.28, 1.18 * (1 - 0.72 * eIn))],
+      rotX: 0,
+      rotY: -inwardAngle,
+      rotZ: -Math.PI * 0.5,
+      color: ORD_BRONZE_HEX,
+      rimColor: ORD_AMBER_HEX,
+      mode: ShellMode.Ordnance,
+      cover: 0.58,
+      fresnel: 1.9,
+      hdr: 1.9 + 0.35 * eIn,
     });
   }
 }
@@ -423,20 +425,6 @@ export function drawStampedeFlight(
     0.2,
     hdr,
   );
-  if (t5) {
-    q.deckRotated(
-      Cut.Crescent,
-      x + dx * 0.16,
-      z + dz * 0.16,
-      1.25,
-      1.42,
-      angle,
-      ORD_STEEL,
-      0.72,
-      0.3,
-      hdr * 0.82,
-    );
-  }
   const slipCount = ctx.low ? 2 : t5 ? 4 : 2;
   for (let i = 0; i < slipCount; i++) {
     const side = i % 2 === 0 ? -1 : 1;
@@ -458,19 +446,24 @@ export function drawStampedeFlight(
       hdr * 0.88,
     );
   }
-  if (t5 && ctx.meshPool) {
+  if (ctx.meshPool) {
     ctx.meshPool.pushImmediate({
-      kind: 'cone',
-      x: x + dx * 0.38,
+      kind: 'vfx_shock_wedge',
+      x: x + dx * 0.28,
       y: 0.62,
-      z: z + dz * 0.38,
-      scale: [0.68, 0.58, 1.15],
+      z: z + dz * 0.28,
+      scale: t5 ? [0.82, 0.66, 1.15] : [0.58, 0.48, 0.82],
       rotY: yawForHeading(angle),
-      color: ORD_AMBER_HEX,
-      rimColor: ORD_CORE_HEX,
-      cover: 0.26,
-      fresnel: 2.4,
-      hdr: 3.1,
+      color: ORD_SHELL_STEEL_HEX,
+      rimColor: ORD_AMBER_HEX,
+      mode: ShellMode.Ordnance,
+      scrollU: 0.18,
+      scrollV: 3.0,
+      noiseScale: 1.8,
+      dispAmp: 0.03,
+      cover: t5 ? 0.64 : 0.52,
+      fresnel: 1.85,
+      hdr: t5 ? 2.1 : 1.9,
     });
   }
 }
@@ -536,27 +529,32 @@ export function drawOrdnanceBurst(
       if (esc.step >= 3) {
         q.deckRotated(Cut.Glyph, x + dx * 0.14, z + dz * 0.14, 0.9, 0.9, angle, ORD_BRONZE, fade * 0.78, 0.2, hdr);
       }
-      q.card(Cut.Starburst, x + dx * 0.1, 0.85, z + dz * 0.1, 1.15 * esc.scale * (1 - t * 0.45), 1.15 * esc.scale * (1 - t * 0.45), ORD_CORE, fade, 0.2, t, hdr * 1.65);
+      q.card(Cut.Glow, x + dx * 0.1, 0.85, z + dz * 0.1, 0.52 * esc.scale * (1 - t * 0.45), 0.52 * esc.scale * (1 - t * 0.45), ORD_CORE, fade * 0.88, 0, 0, Math.min(2.0, hdr * 1.15));
       drawSparkFan(q, x + dx * 0.12, 0.82, z + dz * 0.12, angle, 1.12, ctx.low ? 3 : 6, 0.9, 2.2, spread, fade, hdr * 1.3, seed);
       if (ctx.spawn3D) {
         ctx.feedback.flash(x, 0.85, z, ORD_LIGHT_HEX, 14 * esc.light, 4.2, 0.16, 2);
         ctx.feedback.shock(x + dx * 0.35, z + dz * 0.35, 2.2 * esc.scale, 0.5, 0.26);
         if (pool) {
           pool.spawn({
-            kind: 'cone',
-            x: x + dx * 0.15,
+            kind: 'vfx_shock_wedge',
+            x: x + dx * 0.12,
             y: 0.72,
-            z: z + dz * 0.15,
-            vx: dx * 2.2,
-            vz: dz * 2.2,
-            scale: [0.85, 0.55, 0.65],
-            endScale: 1.9,
+            z: z + dz * 0.12,
+            vx: dx * 2.4,
+            vz: dz * 2.4,
+            scale: [1.0, 0.62, 0.78],
+            endScale: 1.85,
             rotY: yawForHeading(angle),
             life: 0.22,
-            color: ORD_STEEL_HEX,
-            rimColor: ORD_CORE_HEX,
-            cover: 0.10,
-            fresnel: 3.1,
+            color: ORD_SHELL_STEEL_HEX,
+            rimColor: ORD_AMBER_HEX,
+            mode: ShellMode.Ordnance,
+            scrollU: 0.18,
+            scrollV: 2.8,
+            noiseScale: 1.8,
+            dispAmp: 0.035,
+            cover: 0.62,
+            fresnel: 1.85,
             hdr: 1.95,
             curve: 'snap',
           });
@@ -600,7 +598,7 @@ export function drawOrdnanceBurst(
             hdr * (ro === 0 ? 1.55 : 1.1),
           );
         }
-        q.card(Cut.Starburst, x, 0.78, z, 0.88 * (1 - t * 0.35), 0.88 * (1 - t * 0.35), ORD_CORE, fade, 0, t, hdr * 1.5);
+        q.card(Cut.Glow, x, 0.78, z, 0.44 * (1 - t * 0.35), 0.44 * (1 - t * 0.35), ORD_CORE, fade * 0.86, 0, 0, Math.min(2.0, hdr * 1.1));
         if (ctx.spawn3D) {
           ctx.feedback.flash(x, 0.85, z, ORD_LIGHT_HEX, 11 * esc.light, 3.6, 0.16, 2);
           if (stacks >= 2) ctx.feedback.shock(x, z, 1.85, 0.38, 0.22);
@@ -609,42 +607,45 @@ export function drawOrdnanceBurst(
             for (let i = 0; i < rings; i++) {
               const dist = 0.45 + i * 0.62;
               pool.spawn({
-                kind: 'ring',
+                kind: 'vfx_shock_torus',
                 x: x + dx * dist,
                 y: 0.72,
                 z: z + dz * dist,
                 vx: dx * 2.4,
                 vz: dz * 2.4,
-                scale: 0.42 + i * 0.04,
+                scale: [0.4 + i * 0.04, 1.0, 0.4 + i * 0.04],
                 endScale: 1.38 + i * 0.12,
-                rotX: Math.PI * 0.5,
-                rotY: yawForHeading(angle),
+                rotX: 0,
+                rotY: -angle,
+                rotZ: -Math.PI * 0.5,
                 life: 0.24 + i * 0.04,
-                color: i === 0 ? ORD_AMBER_HEX : ORD_STEEL_HEX,
-                rimColor: ORD_CORE_HEX,
-                cover: 0.12,
-                fresnel: 3.0,
-                hdr: 2.0,
+                color: i === 0 ? ORD_BRONZE_HEX : ORD_SHELL_STEEL_HEX,
+                rimColor: ORD_AMBER_HEX,
+                mode: ShellMode.Ordnance,
+                cover: 0.58,
+                fresnel: 1.9,
+                hdr: 1.95,
                 curve: 'burst',
               });
             }
             if (!ctx.low) {
               pool.spawn({
-                kind: 'cone',
+                kind: 'vfx_shock_wedge',
                 x: x + dx * 0.2,
                 y: 0.72,
                 z: z + dz * 0.2,
                 vx: dx * 5.2,
                 vz: dz * 5.2,
-                scale: [0.38, 0.38, 1.12],
-                endScale: 1.25,
+                scale: [0.56, 0.46, 1.1],
+                endScale: 1.3,
                 rotY: yawForHeading(angle),
                 life: 0.2,
-                color: ORD_BRONZE_HEX,
+                color: ORD_SHELL_STEEL_HEX,
                 rimColor: ORD_AMBER_HEX,
-                cover: 0.1,
-                fresnel: 3.1,
-                hdr: 1.9,
+                mode: ShellMode.Ordnance,
+                cover: 0.6,
+                fresnel: 1.85,
+                hdr: 1.95,
                 curve: 'snap',
               });
             }
@@ -654,19 +655,7 @@ export function drawOrdnanceBurst(
       }
 
       if (form === 'b') {
-        // Form B: Side Kick — wide asymmetric lateral tungsten shear-crescent
-        q.deckRotated(
-          Cut.Crescent,
-          x + dx * (0.28 + 0.5 * spread),
-          z + dz * (0.28 + 0.5 * spread),
-          1.56 * esc.scale,
-          1.62 * esc.scale,
-          angle,
-          ORD_AMBER,
-          fade * 0.94,
-          t,
-          hdr * 1.4,
-        );
+        // Form B: Side Kick — wide asymmetric 3D lateral tungsten shear-crescent & slag shrapnel
         q.deckRotated(
           Cut.Chevron,
           x + dx * (0.35 + 0.72 * spread),
@@ -677,46 +666,48 @@ export function drawOrdnanceBurst(
           ORD_CORE,
           fade * 0.92,
           t,
-          hdr * 1.5,
+          hdr * 1.4,
         );
-        // Straight faceted metallic wedges fanning sideways (Panel 02)
-        const splinters = ctx.low ? 3 : 5;
-        for (let i = 0; i < splinters; i++) {
-          const a = angle + (i / Math.max(1, splinters - 1) - 0.5) * 1.15;
-          const dist = 0.45 + 1.35 * spread * (0.75 + 0.25 * (i % 2));
-          q.card(
-            Cut.Splinter,
-            x + Math.cos(a) * dist,
-            0.66 + (i % 2) * 0.14,
-            z + Math.sin(a) * dist,
-            0.13,
-            0.34,
-            i % 2 === 0 ? ORD_CORE : ORD_AMBER,
-            fade,
-            a - Math.PI * 0.5,
-            0.1,
-            hdr * 1.35,
-          );
-        }
+        drawSparkFan(q, x, 0.68, z, angle, 0.72, ctx.low ? 3 : 5, 0.55, 1.65, spread, fade, hdr * 1.25, seed);
         if (ctx.spawn3D) {
           ctx.feedback.flash(x, 0.85, z, ORD_LIGHT_HEX, 11 * esc.light, 3.8, 0.16, 2);
           ctx.feedback.shock(x + dx * 0.4, z + dz * 0.4, 2.0, 0.42, 0.24);
           if (pool && !ctx.low) {
             pool.spawn({
-              kind: 'cone',
+              kind: 'vfx_slash_crescent',
+              x: x + dx * 0.22,
+              y: 0.58,
+              z: z + dz * 0.22,
+              vx: dx * 3.4,
+              vz: dz * 3.4,
+              scale: [1.05 * esc.scale, 0.85, 1.05 * esc.scale],
+              endScale: 1.45,
+              rotY: yawForHeading(angle) - Math.PI * 0.5,
+              life: 0.24,
+              color: ORD_SHELL_STEEL_HEX,
+              rimColor: ORD_AMBER_HEX,
+              mode: ShellMode.Ordnance,
+              cover: 0.6,
+              fresnel: 1.8,
+              hdr: 1.95,
+              curve: 'snap',
+            });
+            pool.spawn({
+              kind: 'vfx_shock_wedge',
               x: x + dx * 0.2,
               y: 0.65,
               z: z + dz * 0.2,
               vx: dx * 3.8,
               vz: dz * 3.8,
-              scale: [0.95, 0.35, 0.72],
-              endScale: 1.55,
+              scale: [0.95, 0.45, 0.76],
+              endScale: 1.5,
               rotY: yawForHeading(angle),
               life: 0.22,
               color: ORD_BRONZE_HEX,
               rimColor: ORD_AMBER_HEX,
-              cover: 0.1,
-              fresnel: 3.1,
+              mode: ShellMode.Ordnance,
+              cover: 0.6,
+              fresnel: 1.85,
               hdr: 1.95,
               curve: 'snap',
             });
@@ -731,19 +722,22 @@ export function drawOrdnanceBurst(
       drawSparkFan(q, x, 0.72, z, angle, 0.55, ctx.low ? 2 : 4, 0.7, 1.5, spread, fade, hdr * 1.2, seed);
       if (ctx.spawn3D && pool) {
         pool.spawn({
-          kind: 'ring',
+          kind: 'vfx_shock_torus',
           x: x + dx * 0.35,
           y: 0.7,
           z: z + dz * 0.35,
-          scale: 0.38,
+          scale: [0.38, 1.0, 0.38],
           endScale: 1.28,
-          rotX: Math.PI * 0.5,
-          rotY: yawForHeading(angle),
+          rotX: 0,
+          rotY: -angle,
+          rotZ: -Math.PI * 0.5,
           life: 0.22,
-          color: ORD_AMBER_HEX,
-          rimColor: ORD_CORE_HEX,
-          cover: 0.22,
-          hdr: 2.5,
+          color: ORD_SHELL_STEEL_HEX,
+          rimColor: ORD_AMBER_HEX,
+          mode: ShellMode.Ordnance,
+          cover: 0.58,
+          fresnel: 1.9,
+          hdr: 1.95,
           curve: 'burst',
         });
       }
@@ -789,7 +783,7 @@ export function drawOrdnanceBurst(
           );
         }
         q.deckRotated(Cut.Fault, x + dx * 0.14, z + dz * 0.14, reach * 0.32, reach * 0.92, angle, ORD_BRONZE, fade * 0.65, 0.3, hdr);
-        q.card(Cut.Starburst, x + dx * 0.12, 0.82, z + dz * 0.12, 1.2 * (1 - t * 0.3), 1.2 * (1 - t * 0.3), ORD_CORE, fade, 0, t, hdr * 1.6);
+        q.card(Cut.Glow, x + dx * 0.12, 0.82, z + dz * 0.12, 0.54 * (1 - t * 0.3), 0.54 * (1 - t * 0.3), ORD_CORE, fade * 0.86, 0, 0, Math.min(2.0, hdr * 1.15));
         if (ctx.spawn3D) {
           ctx.feedback.flash(x, 0.75, z, ORD_LIGHT_HEX, 14 * esc.light, 4.8, 0.22, 2);
           ctx.feedback.shock(x + dx * 0.4, z + dz * 0.4, 3.4 * esc.scale, 0.55, 0.3);
@@ -797,21 +791,22 @@ export function drawOrdnanceBurst(
             for (let side = -1; side <= 1; side += 2) {
               const tangAngle = angle + side * Math.PI * 0.5;
               pool.spawn({
-                kind: 'cone',
+                kind: 'vfx_shock_wedge',
                 x: x + tx * side * 0.5 + dx * 0.35,
                 y: 0.52,
                 z: z + tz * side * 0.5 + dz * 0.35,
                 vx: tx * side * 12,
                 vz: tz * side * 12,
-                scale: [0.65, 0.45, 0.95],
-                endScale: 1.5,
+                scale: [0.78, 0.52, 0.95],
+                endScale: 1.48,
                 rotY: yawForHeading(tangAngle),
                 life: 0.3,
                 color: ORD_BRONZE_HEX,
                 rimColor: ORD_AMBER_HEX,
-                cover: 0.1,
-                fresnel: 3.1,
-                hdr: 1.9,
+                mode: ShellMode.Ordnance,
+                cover: 0.6,
+                fresnel: 1.85,
+                hdr: 1.95,
                 curve: 'snap',
               });
             }
@@ -823,54 +818,55 @@ export function drawOrdnanceBurst(
       }
 
       if (form === 'b') {
-        // Form B: Return Wave — parabolic ±46° rebound cone along wall normal back into room
+        // Form B: Return Wave — parabolic ±46° rebound 3D shock-wedge along wall normal back into room
         const dist = 0.4 + (reach - 0.4) * spread;
-        q.deckRotated(Cut.Crescent, x + dx * dist * 0.68, z + dz * dist * 0.68, reach * 0.52 * spread, reach * 0.78 * spread, angle, ORD_STEEL, fade * 0.85, t, hdr * 1.25);
-        q.deckRotated(Cut.Chevron, x + dx * dist * 0.86, z + dz * dist * 0.86, reach * 0.42 * spread, reach * 0.66 * spread, angle, ORD_CORE, fade * 0.95, t, hdr * 1.5);
-        q.deckRotated(Cut.Chevron, x + dx * dist * 0.56, z + dz * dist * 0.56, reach * 0.36 * spread, reach * 0.54 * spread, angle, ORD_AMBER, fade * 0.86, t, hdr * 1.3);
-        q.card(Cut.Starburst, x + dx * 0.14, 0.82, z + dz * 0.14, 1.35 * (1 - t * 0.35), 1.35 * (1 - t * 0.35), ORD_CORE, fade, 0.2, t, hdr * 1.65);
+        q.deckRotated(Cut.Chevron, x + dx * dist * 0.86, z + dz * dist * 0.86, reach * 0.42 * spread, reach * 0.66 * spread, angle, ORD_CORE, fade * 0.92, t, hdr * 1.4);
+        q.deckRotated(Cut.Chevron, x + dx * dist * 0.56, z + dz * dist * 0.56, reach * 0.36 * spread, reach * 0.54 * spread, angle, ORD_AMBER, fade * 0.82, t, hdr * 1.25);
+        q.card(Cut.Glow, x + dx * 0.14, 0.82, z + dz * 0.14, 0.62 * (1 - t * 0.35), 0.62 * (1 - t * 0.35), ORD_CORE, fade * 0.86, 0, 0, Math.min(2.05, hdr * 1.2));
         drawSparkFan(q, x + dx * 0.15, 0.65, z + dz * 0.15, angle, 0.8, ctx.low ? 4 : 8, 1.2, reach * 0.92, spread, fade, hdr * 1.35, seed);
         if (ctx.spawn3D) {
           ctx.feedback.flash(x, 0.85, z, ORD_CORE_HEX, 16 * esc.light, 5.2, 0.22, 2);
           ctx.feedback.shock(x + dx * 1.4, z + dz * 1.4, 4.2 * esc.scale, 0.62, 0.34);
           if (pool) {
             pool.spawn({
-              kind: 'ring',
-              x: x + dx * 0.45,
-              y: 0.48,
-              z: z + dz * 0.45,
+              kind: 'vfx_shock_wedge',
+              x: x + dx * 0.38,
+              y: 0.54,
+              z: z + dz * 0.38,
               vx: dx * 3.8,
               vz: dz * 3.8,
-              scale: 0.58,
-              endScale: 3.6,
-              rotX: Math.PI * 0.5,
+              scale: [1.35, 0.78, 1.15],
+              endScale: 2.35,
               rotY: yawForHeading(angle),
               life: 0.34,
-              color: ORD_STEEL_HEX,
-              rimColor: ORD_CORE_HEX,
-              cover: 0.18,
-              fresnel: 2.5,
-              hdr: 2.9,
+              color: ORD_SHELL_STEEL_HEX,
+              rimColor: ORD_AMBER_HEX,
+              mode: ShellMode.Ordnance,
+              cover: 0.6,
+              fresnel: 1.85,
+              hdr: 2.0,
               curve: 'burst',
             });
             if (!ctx.low) {
               pool.spawn({
-                kind: 'ring',
+                kind: 'vfx_shock_torus',
                 x: x + dx * 0.22,
                 y: 0.52,
                 z: z + dz * 0.22,
                 vx: dx * 2.5,
                 vz: dz * 2.5,
-                scale: 0.42,
-                endScale: 2.9,
-                rotX: Math.PI * 0.5,
-                rotY: yawForHeading(angle),
+                scale: [0.44, 1.0, 0.44],
+                endScale: 2.8,
+                rotX: 0,
+                rotY: -angle,
+                rotZ: -Math.PI * 0.5,
                 life: 0.38,
-                color: ORD_AMBER_HEX,
-                rimColor: ORD_CORE_HEX,
-                cover: 0.2,
-                fresnel: 2.5,
-                hdr: 2.7,
+                color: ORD_BRONZE_HEX,
+                rimColor: ORD_AMBER_HEX,
+                mode: ShellMode.Ordnance,
+                cover: 0.56,
+                fresnel: 1.9,
+                hdr: 1.95,
                 curve: 'burst',
               });
             }
@@ -888,17 +884,19 @@ export function drawOrdnanceBurst(
         ctx.feedback.shock(x, z, reach, 0.52, 0.28);
         if (pool) {
           pool.spawn({
-            kind: 'ring',
+            kind: 'vfx_shock_torus',
             x,
-            y: 0.25,
+            y: 0.22,
             z,
-            scale: 0.45,
+            scale: [0.45, 0.9, 0.45],
             endScale: reach,
             life: 0.32,
-            color: ORD_AMBER_HEX,
-            rimColor: ORD_CORE_HEX,
-            cover: 0.2,
-            hdr: 2.6,
+            color: ORD_SHELL_STEEL_HEX,
+            rimColor: ORD_AMBER_HEX,
+            mode: ShellMode.Ordnance,
+            cover: 0.58,
+            fresnel: 1.9,
+            hdr: 1.95,
             curve: 'burst',
           });
         }
@@ -914,11 +912,30 @@ export function drawOrdnanceBurst(
       } else {
         q.deckRotated(Cut.Chevron, x + dx * 0.28, z + dz * 0.28, 1.36 * esc.scale, 1.36 * esc.scale, angle, ORD_AMBER, fade * 0.94, t, hdr * 1.4);
       }
-      q.card(Cut.Starburst, x, 0.82, z, 1.05 * (1 - t * 0.32), 1.05 * (1 - t * 0.32), ORD_CORE, fade, 0, t, hdr * 1.55);
+      q.card(Cut.Glow, x, 0.82, z, 0.5 * (1 - t * 0.32), 0.5 * (1 - t * 0.32), ORD_CORE, fade * 0.85, 0, 0, Math.min(2.0, hdr * 1.1));
       drawSparkFan(q, x, 0.78, z, angle, parting ? 0.95 : 0.62, ctx.low ? 3 : 5, 0.9, 1.9, spread, fade, hdr * 1.3, seed);
       if (ctx.spawn3D) {
         ctx.feedback.flash(x, 0.85, z, ORD_LIGHT_HEX, (parting ? 13 : 12) * esc.light, parting ? 4.0 : 3.8, 0.17, 2);
         ctx.feedback.shock(x, z, parting ? 2.2 : 2.0, parting ? 0.45 : 0.4, 0.23);
+        if (pool && !ctx.low) {
+          pool.spawn({
+            kind: 'vfx_shock_wedge',
+            x: x + dx * 0.2,
+            y: 0.72,
+            z: z + dz * 0.2,
+            scale: [0.78, 0.52, 0.82],
+            endScale: 1.55,
+            rotY: yawForHeading(parting ? angle + Math.PI : angle),
+            life: 0.22,
+            color: ORD_SHELL_STEEL_HEX,
+            rimColor: ORD_AMBER_HEX,
+            mode: ShellMode.Ordnance,
+            cover: 0.58,
+            fresnel: 1.85,
+            hdr: 1.95,
+            curve: 'snap',
+          });
+        }
         spawnMetalShards(ctx, x, 0.7, z, angle, parting ? 0.95 : 0.65, parting ? 6 : 4, 3.2, 6.4, seed, 0.4);
       }
       return true;
@@ -932,7 +949,7 @@ export function drawOrdnanceBurst(
 
       if (wallBank) {
         // Form A: Wall Bank — blazing tungsten diamond bank-node + thick empowered lance
-        q.card(Cut.Starburst, x, 0.84, z, 0.96 * esc.scale * (1 - t * 0.35), 0.96 * esc.scale * (1 - t * 0.35), ORD_CORE, fade, Math.PI * 0.25, t, hdr * 1.75);
+        q.card(Cut.Glow, x, 0.84, z, 0.44 * esc.scale * (1 - t * 0.35), 0.44 * esc.scale * (1 - t * 0.35), ORD_CORE, fade * 0.9, 0, 0, Math.min(2.0, hdr * 1.2));
         q.deckRotated(Cut.Chevron, x + dx * 0.24, z + dz * 0.24, 0.82, 0.92, angle, ORD_AMBER, fade * 0.92, t, hdr * 1.35);
         q.deckRotated(Cut.Glyph, x, z, 0.56, 0.56, angle + Math.PI * 0.25, ORD_STEEL, fade * 0.88, 0.1, hdr * 1.25);
         if (b.linked && len > 0.05) {
@@ -940,8 +957,8 @@ export function drawOrdnanceBurst(
           q.line(x, 0.84, z, u, 0.84, v, 0.058, ORD_CORE, fade, 0, Cut.Strand, hdr * 1.7);
           const bx = x + (u - x) * travel,
             bz = z + (v - z) * travel;
-          q.card(Cut.Starburst, bx, 0.84, bz, 0.65, 0.65, ORD_CORE, fade, 0, t, hdr * 1.6);
-          q.card(Cut.Starburst, u, 0.84, v, 0.72 * (1 - t * 0.3), 0.72 * (1 - t * 0.3), ORD_CORE, fade, 0.3, t, hdr * 1.5);
+          q.card(Cut.Glow, bx, 0.84, bz, 0.32, 0.32, ORD_CORE, fade * 0.9, 0, 0, Math.min(2.0, hdr * 1.15));
+          q.card(Cut.Glow, u, 0.84, v, 0.38 * (1 - t * 0.3), 0.38 * (1 - t * 0.3), ORD_CORE, fade * 0.88, 0, 0, Math.min(1.95, hdr * 1.1));
           drawSparkFan(q, u, 0.82, v, segAngle, 0.75, ctx.low ? 2 : 4, 0.5, 1.2, spread, fade, hdr * 1.25, seed);
         }
         if (ctx.spawn3D) {
@@ -949,19 +966,22 @@ export function drawOrdnanceBurst(
           if (b.linked && !ctx.low) ctx.feedback.flash(u, 0.85, v, ORD_LIGHT_HEX, 10 * esc.light, 3.2, 0.14, 2);
           if (pool) {
             pool.spawn({
-              kind: 'ring',
+              kind: 'vfx_shock_torus',
               x: x + dx * 0.1,
               y: 0.82,
               z: z + dz * 0.1,
-              scale: 0.28,
+              scale: [0.28, 1.0, 0.28],
               endScale: 1.15,
-              rotX: Math.PI * 0.5,
-              rotY: yawForHeading(angle),
+              rotX: 0,
+              rotY: -angle,
+              rotZ: -Math.PI * 0.5,
               life: 0.18,
-              color: ORD_CORE_HEX,
+              color: ORD_SHELL_STEEL_HEX,
               rimColor: ORD_AMBER_HEX,
-              cover: 0.2,
-              hdr: 2.9,
+              mode: ShellMode.Ordnance,
+              cover: 0.58,
+              fresnel: 1.9,
+              hdr: 2.05,
               curve: 'snap',
             });
           }
@@ -971,14 +991,13 @@ export function drawOrdnanceBurst(
       }
 
       // Form B: Edge Bounce — snappy target-to-target kinetic snap glint
-      q.deckRotated(Cut.Crescent, x, z, 0.68, 0.72, segAngle, ORD_STEEL, fade * 0.88, t, hdr * 1.2);
       if (b.linked && len > 0.05) {
         q.line(x, 0.82, z, u, 0.82, v, 0.11, ORD_AMBER, fade * 0.88, 0, Cut.Strand, hdr * 1.35);
         q.line(x, 0.82, z, u, 0.82, v, 0.048, ORD_CORE, fade, 0, Cut.Strand, hdr * 1.65);
         const bx = x + (u - x) * Math.min(1, spread * 2.1);
         const bz = z + (v - z) * Math.min(1, spread * 2.1);
         q.deckRotated(Cut.Chevron, bx, bz, 0.56, 0.52, segAngle, ORD_CORE, fade, t, hdr * 1.5);
-        q.card(Cut.Starburst, u, 0.82, v, 0.66 * (1 - t * 0.3), 0.66 * (1 - t * 0.3), ORD_CORE, fade, 0, t, hdr * 1.55);
+        q.card(Cut.Glow, u, 0.82, v, 0.36 * (1 - t * 0.3), 0.36 * (1 - t * 0.3), ORD_CORE, fade * 0.88, 0, 0, Math.min(1.95, hdr * 1.1));
       }
       if (ctx.spawn3D) {
         ctx.feedback.flash(b.linked ? u : x, 0.85, b.linked ? v : z, ORD_LIGHT_HEX, 10 * esc.light, 3.2, 0.14, 2);
@@ -992,7 +1011,7 @@ export function drawOrdnanceBurst(
       if (b.linked) {
         q.line(u, 0.74, v, x, 0.72, z, 0.085, ORD_STEEL, fade * 0.9, 0, Cut.Strand, hdr * 1.25);
         q.line(u, 0.74, v, x, 0.72, z, 0.036, ORD_AMBER, fade * 0.85, t * 4, Cut.Beam, hdr * 1.35);
-        q.card(Cut.Starburst, u, 0.74, v, 0.34, 0.34, ORD_STEEL, fade * 0.85, seed, t, hdr * 1.2);
+        q.card(Cut.Glow, u, 0.74, v, 0.24, 0.24, ORD_STEEL, fade * 0.78, 0, 0, Math.min(1.6, hdr));
         return true;
       }
       // Refund confirmation cue ('charge' kind)
@@ -1062,18 +1081,22 @@ export function drawOrdnanceBurst(
           }
           if (pool) {
             pool.spawn({
-              kind: 'orb',
+              kind: 'vfx_molten_core',
               x,
               y: 0.72,
               z,
-              scale: 0.66,
-              endScale: 0.28,
+              scale: 0.62,
+              endScale: 0.26,
               life: 0.22,
               color: ORD_HORIZON_HEX,
               rimColor: ORD_AMBER_HEX,
-              cover: 0.96,
-              fresnel: 3.4,
-              hdr: 3.0,
+              roughness: 0.32,
+              metallic: 0.82,
+              subsurface: 0,
+              emissiveCore: 1.35,
+              fresnel: 2.8,
+              rimStrength: 0.95,
+              hdr: 2.15,
               curve: 'implode',
             });
             if (form === 'b') {
@@ -1081,7 +1104,7 @@ export function drawOrdnanceBurst(
               for (let i = 0; i < funnels; i++) {
                 const dist = 2.4 + i * 2.6;
                 pool.spawn({
-                  kind: 'cone',
+                  kind: 'vfx_shock_wedge',
                   x: x - dx * dist,
                   y: 0.68,
                   z: z - dz * dist,
@@ -1091,29 +1114,31 @@ export function drawOrdnanceBurst(
                   endScale: 0.45,
                   rotY: yawForHeading(angle),
                   life: 0.22,
-                  color: ORD_STEEL_HEX,
+                  color: ORD_SHELL_STEEL_HEX,
                   rimColor: ORD_AMBER_HEX,
-                  cover: 0.1,
-                  fresnel: 3.1,
-                  hdr: 1.85,
+                  mode: ShellMode.Ordnance,
+                  cover: 0.56,
+                  fresnel: 1.85,
+                  hdr: 1.9,
                   curve: 'implode',
                 });
               }
             } else {
               pool.spawn({
-                kind: 'ring',
+                kind: 'vfx_shock_torus',
                 x,
-                y: 0.45,
+                y: 0.38,
                 z,
-                scale: 4.8,
+                scale: [3.6, 0.55, 3.6],
                 endScale: 0.35,
                 spinY: 4.2,
                 life: 0.22,
                 color: ORD_BRONZE_HEX,
                 rimColor: ORD_AMBER_HEX,
-                cover: 0.11,
-                fresnel: 3.2,
-                hdr: 1.95,
+                mode: ShellMode.Ordnance,
+                cover: 0.26,
+                fresnel: 1.95,
+                hdr: 1.85,
                 curve: 'implode',
               });
             }
@@ -1123,7 +1148,7 @@ export function drawOrdnanceBurst(
                 const a = form === 'b' ? angle + Math.PI + (i / (n - 1) - 0.5) * 0.6 : i * (TAU / n) + seed;
                 const d = form === 'b' ? 3.2 + (i % 3) * 2.2 : 4.2 + (i % 3) * 1.1;
                 pool.spawn({
-                  kind: 'shard',
+                  kind: 'vfx_slag_chunk',
                   x: x + Math.cos(a) * d,
                   y: 0.38 + (i % 3) * 0.28,
                   z: z + Math.sin(a) * d,
@@ -1131,15 +1156,18 @@ export function drawOrdnanceBurst(
                   vz: -Math.sin(a) * d * 4.1,
                   vy: 0.4,
                   gravity: 0,
-                  scale: [0.22, 0.14, 0.34],
+                  scale: [0.28, 0.22, 0.36],
                   endScale: 0.35,
                   spinX: 9,
                   spinY: 7,
                   life: 0.22,
                   color: ORD_IRON_HEX,
                   rimColor: ORD_AMBER_HEX,
-                  cover: 0.88,
-                  hdr: 2.5,
+                  roughness: 0.42,
+                  metallic: 0.82,
+                  subsurface: 0,
+                  emissiveCore: 1.15,
+                  hdr: 2.1,
                   curve: 'implode',
                 });
               }
@@ -1153,26 +1181,44 @@ export function drawOrdnanceBurst(
       const rt = clamp01((age - life * split) / Math.max(0.08, life * (1 - split)));
       const rFade = 1 - rt * rt;
       const rEase = ctx.calm ? 0.85 : easeOut(rt);
-      q.deck(Cut.Shock, x, z, blastR * rEase, ORD_STEEL, rFade * 0.9, rt, hdr * 1.3);
-      q.deck(Cut.Shock, x, z, blastR * 0.86 * rEase, ORD_AMBER, rFade * 0.92, rt, hdr * 1.45);
-      q.card(Cut.Starburst, x, 0.86, z, 2.4 * (1 - rt * 0.65), 2.4 * (1 - rt * 0.65), ORD_CORE, rFade * (1 - rt * 0.4), 0.1, rt, hdr * 1.9);
+      q.deck(Cut.Shock, x, z, blastR * rEase, ORD_STEEL, rFade * 0.82, rt, hdr * 1.15);
+      q.deck(Cut.Shock, x, z, blastR * 0.86 * rEase, ORD_AMBER, rFade * 0.88, rt, hdr * 1.25);
+      q.card(Cut.Glow, x, 0.86, z, 0.88 * (1 - rt * 0.65), 0.88 * (1 - rt * 0.65), ORD_CORE, rFade * 0.86, 0, 0, Math.min(2.15, hdr * 1.2));
       if (rt < 0.22 && ctx.spawn3D) {
         ctx.feedback.flash(x, 0.85, z, ORD_CORE_HEX, 22 * esc.light, 6.5, 0.24, 3);
         ctx.feedback.shock(x, z, blastR, 0.68, 0.3);
         if (pool) {
           pool.spawn({
-            kind: 'ring',
+            kind: 'vfx_shock_torus',
             x,
-            y: 0.35,
+            y: 0.32,
             z,
-            scale: 0.45,
+            scale: [0.45, 0.95, 0.45],
             endScale: blastR,
             life: 0.28,
-            color: ORD_CORE_HEX,
+            color: ORD_SHELL_STEEL_HEX,
             rimColor: ORD_AMBER_HEX,
-            cover: 0.2,
-            hdr: 3.1,
+            mode: ShellMode.Ordnance,
+            cover: 0.6,
+            fresnel: 1.9,
+            hdr: 2.05,
             curve: 'burst',
+          });
+          pool.spawn({
+            kind: 'vfx_blast_dome',
+            x,
+            y: 0.08,
+            z,
+            scale: [0.65, 0.48, 0.65],
+            endScale: blastR * 0.82,
+            life: 0.24,
+            color: ORD_SHELL_STEEL_HEX,
+            rimColor: ORD_AMBER_HEX,
+            mode: ShellMode.Ordnance,
+            cover: 0.42,
+            fresnel: 2.65,
+            hdr: 1.95,
+            curve: 'snap',
           });
         }
       }
@@ -1220,10 +1266,10 @@ export function drawOrdnanceBurst(
         }
       }
 
-      // Blinding wall-plane tungsten detonation flash + Panel 06 radial ballistic spark needles
-      const flashSize = 2.75 * (1 - t * 0.55) * (0.65 + 0.35 * peak);
-      q.card(Cut.Starburst, x + dx * 0.22, 0.95, z + dz * 0.22, flashSize, flashSize, ORD_CORE, fade, 0.2, t, hdr * 1.95);
-      q.card(Cut.Glow, x + dx * 0.35, 0.9, z + dz * 0.35, flashSize * 1.35, flashSize * 1.15, ORD_AMBER, fade * 0.65, 0, 0, hdr * 1.3);
+      // Wall-plane tungsten detonation glint + ballistic spark needles (zero giant white 2D starburst)
+      const flashSize = 1.05 * (1 - t * 0.55) * (0.65 + 0.35 * peak);
+      q.card(Cut.Glow, x + dx * 0.22, 0.95, z + dz * 0.22, flashSize, flashSize, ORD_CORE, fade * 0.88, 0, 0, Math.min(2.15, hdr * 1.25));
+      q.card(Cut.Glow, x + dx * 0.35, 0.9, z + dz * 0.35, flashSize * 2.1, flashSize * 1.8, ORD_AMBER, fade * 0.48, 0, 0, Math.min(1.65, hdr * 0.9));
       drawSparkFan(
         q,
         x + dx * 0.16,
@@ -1246,59 +1292,63 @@ export function drawOrdnanceBurst(
         ctx.feedback.shock(x + dx * 0.85, z + dz * 0.85, 4.6, 0.95, 0.42);
         if (pool) {
           pool.spawn({
-            kind: 'ring',
+            kind: 'vfx_shock_torus',
             x: x + dx * 0.4,
-            y: 0.25,
+            y: 0.18,
             z: z + dz * 0.4,
             vx: dx * 2.4,
             vz: dz * 2.4,
-            scale: 0.5,
+            scale: [0.5, 0.22, 0.5],
             endScale: 3.85,
             life: 0.42,
-            color: ORD_STEEL_HEX,
+            color: ORD_SHELL_STEEL_HEX,
             rimColor: ORD_AMBER_HEX,
-            cover: 0.11,
-            fresnel: 3.2,
+            mode: ShellMode.Ordnance,
+            cover: 0.6,
+            fresnel: 1.9,
             hdr: 2.0,
             curve: 'burst',
           });
           if (!ctx.low) {
             pool.spawn({
-              kind: 'ring',
+              kind: 'vfx_shock_torus',
               x: x + dx * 0.32,
               y: 0.95,
               z: z + dz * 0.32,
               vx: dx * 3.1,
               vz: dz * 3.1,
-              scale: 0.42,
-              endScale: 3.2,
-              rotX: Math.PI * 0.5,
-              rotY: yawForHeading(angle),
+              scale: [0.42, 1.05, 0.42],
+              endScale: 3.1,
+              rotX: 0,
+              rotY: -angle,
+              rotZ: -Math.PI * 0.5,
               life: 0.38,
               color: ORD_BRONZE_HEX,
               rimColor: ORD_AMBER_HEX,
-              cover: 0.1,
-              fresnel: 3.2,
+              mode: ShellMode.Ordnance,
+              cover: 0.56,
+              fresnel: 1.9,
               hdr: 1.95,
               curve: 'burst',
             });
           }
           pool.spawn({
-            kind: 'cone',
+            kind: 'vfx_shock_wedge',
             x: x + dx * 0.18,
             y: 0.78,
             z: z + dz * 0.18,
             vx: dx * 3.2,
             vz: dz * 3.2,
-            scale: [1.35, 0.95, 1.15],
-            endScale: 2.1,
+            scale: [1.45, 0.98, 1.2],
+            endScale: 2.05,
             rotY: yawForHeading(angle),
             life: 0.32,
             color: ORD_BRONZE_HEX,
             rimColor: ORD_AMBER_HEX,
-            cover: 0.08,
-            fresnel: 3.4,
-            hdr: 1.85,
+            mode: ShellMode.Ordnance,
+            cover: 0.62,
+            fresnel: 1.85,
+            hdr: 1.95,
             curve: 'burst',
           });
         }
@@ -1351,27 +1401,28 @@ export function drawOrdnanceBurst(
           q.card(Cut.Plate, px, h, pz, 0.22, 0.28, i === 1 ? LOG_CORE : ORD_CORE, fade, angle, 0, hdr * 1.3);
         }
       }
-      q.card(Cut.Starburst, x + dx * 0.65, 0.85, z + dz * 0.65, 0.96 * (1 - t * 0.35), 0.96 * (1 - t * 0.35), LOG_CORE, fade, 0, t, hdr * 1.5);
+      q.card(Cut.Glow, x + dx * 0.65, 0.85, z + dz * 0.65, 0.48 * (1 - t * 0.35), 0.48 * (1 - t * 0.35), LOG_CORE, fade * 0.86, 0, 0, Math.min(1.95, hdr * 1.1));
       if (ctx.spawn3D) {
         ctx.feedback.flash(x, 0.85, z, ORD_LIGHT_HEX, 16 * esc.light, 4.6, 0.2, 3);
         ctx.feedback.shock(x + dx * 0.4, z + dz * 0.4, 2.6 * esc.scale, 0.62, 0.26);
         if (pool) {
           pool.spawn({
-            kind: 'cone',
-            x: x + dx * 0.35,
+            kind: 'vfx_shock_wedge',
+            x: x + dx * 0.32,
             y: 0.72,
-            z: z + dz * 0.35,
+            z: z + dz * 0.32,
             vx: dx * 4.5,
             vz: dz * 4.5,
-            scale: [0.82, 0.68, 0.95],
-            endScale: 1.75,
+            scale: [0.95, 0.72, 1.0],
+            endScale: 1.7,
             rotY: yawForHeading(angle),
             life: 0.24,
-            color: ORD_AMBER_HEX,
+            color: ORD_SHELL_STEEL_HEX,
             rimColor: LOG_MINT_HEX,
-            cover: 0.24,
-            fresnel: 2.5,
-            hdr: 3.0,
+            mode: ShellMode.Ordnance,
+            cover: 0.62,
+            fresnel: 1.85,
+            hdr: 2.0,
             curve: 'snap',
           });
         }
@@ -1410,11 +1461,11 @@ export function drawOrdnanceBurst(
           hdr * 1.5,
         );
       }
-      // At clamp-lock: blazing center crunch flash + lateral pressure vent streaks
+      // At clamp-lock: crisp center crunch glint + lateral pressure vent streaks
       if (snap >= 0.72) {
         const lt = clamp01((t - 0.22) / 0.78);
         const lFade = (1 - lt * lt);
-        q.card(Cut.Starburst, x, 0.78, z, 1.35 * (1 - lt * 0.45), 1.35 * (1 - lt * 0.45), ORD_CORE, lFade, 0.2, lt, hdr * 1.65);
+        q.card(Cut.Glow, x, 0.78, z, 0.64 * (1 - lt * 0.45), 0.64 * (1 - lt * 0.45), ORD_CORE, lFade * 0.88, 0, 0, Math.min(2.05, hdr * 1.15));
         drawSparkFan(q, x, 0.65, z, angle + Math.PI * 0.5, 0.28, ctx.low ? 2 : 3, 1.0, 2.2, easeOut(lt), lFade, hdr * 1.3, seed, LOG_MINT, ORD_CORE);
         drawSparkFan(q, x, 0.65, z, angle - Math.PI * 0.5, 0.28, ctx.low ? 2 : 3, 1.0, 2.2, easeOut(lt), lFade, hdr * 1.3, seed + 3, LOG_MINT, ORD_CORE);
       }
@@ -1427,36 +1478,39 @@ export function drawOrdnanceBurst(
             const inward = side > 0 ? angle + Math.PI : angle;
             const travelDist = 2.05;
             pool.spawn({
-              kind: 'cone',
+              kind: 'vfx_shield_baffle',
               x: x + dx * side * 2.4,
-              y: 0.58,
+              y: 0.14,
               z: z + dz * side * 2.4,
               vx: -dx * side * (travelDist / 0.14),
               vz: -dz * side * (travelDist / 0.14),
-              scale: [0.95, 0.52, 0.72],
+              scale: [1.1, 0.96, 0.78],
               endScale: 0.92,
               rotY: yawForHeading(inward),
               life: 0.42,
               color: ORD_IRON_HEX,
               rimColor: LOG_MINT_HEX,
-              cover: 0.84,
-              fresnel: 2.6,
-              hdr: 2.9,
+              mode: ShellMode.Ordnance,
+              cover: 0.72,
+              fresnel: 1.85,
+              hdr: 2.0,
               curve: 'hold',
             });
           }
           pool.spawn({
-            kind: 'ring',
+            kind: 'vfx_shock_torus',
             x,
-            y: 0.35,
+            y: 0.32,
             z,
-            scale: 0.42,
+            scale: [0.42, 0.9, 0.42],
             endScale: 2.25,
             life: 0.26,
-            color: LOG_MINT_HEX,
-            rimColor: ORD_AMBER_HEX,
-            cover: 0.22,
-            hdr: 2.8,
+            color: ORD_SHELL_STEEL_HEX,
+            rimColor: LOG_MINT_HEX,
+            mode: ShellMode.Ordnance,
+            cover: 0.58,
+            fresnel: 1.9,
+            hdr: 1.95,
             curve: 'snap',
           });
         }
@@ -1489,23 +1543,26 @@ export function drawOrdnanceMuzzle(
   const dx = Math.cos(a),
     dz = Math.sin(a);
   if (form === 'Driver') {
-    q.deckRotated(Cut.Chevron, x + dx * 0.42, z + dz * 0.42, 0.72, 0.58, a, ORD_AMBER, fade * 0.9, t, 2.2);
-    q.card(Cut.Starburst, x + dx * 0.16, y, z + dz * 0.16, 0.55 * (1 - t * 0.3), 0.55 * (1 - t * 0.3), ORD_CORE, fade, 0, t, 2.4);
+    q.deckRotated(Cut.Chevron, x + dx * 0.42, z + dz * 0.42, 0.72, 0.58, a, ORD_AMBER, fade * 0.9, t, 2.0);
+    q.card(Cut.Glow, x + dx * 0.16, y, z + dz * 0.16, 0.3 * (1 - t * 0.3), 0.3 * (1 - t * 0.3), ORD_CORE, fade * 0.9, 0, 0, 1.95);
     if (meshPool && t < 0.18 && !low) {
       meshPool.spawn({
-        kind: 'ring',
+        kind: 'vfx_shock_torus',
         x: x + dx * 0.32,
         y,
         z: z + dz * 0.32,
-        scale: 0.24,
+        scale: [0.24, 1.0, 0.24],
         endScale: 0.68,
-        rotX: Math.PI * 0.5,
-        rotY: yawForHeading(a),
+        rotX: 0,
+        rotY: -a,
+        rotZ: -Math.PI * 0.5,
         life: 0.11,
-        color: ORD_STEEL_HEX,
-        rimColor: ORD_CORE_HEX,
-        cover: 0.22,
-        hdr: 2.8,
+        color: ORD_SHELL_STEEL_HEX,
+        rimColor: ORD_AMBER_HEX,
+        mode: ShellMode.Ordnance,
+        cover: 0.58,
+        fresnel: 1.9,
+        hdr: 2.0,
         curve: 'snap',
       });
     }
@@ -1519,41 +1576,46 @@ export function drawOrdnanceMuzzle(
     }
     if (meshPool && t < 0.18 && !low) {
       meshPool.spawn({
-        kind: 'cone',
+        kind: 'vfx_shock_wedge',
         x: x + dx * 0.28,
         y,
         z: z + dz * 0.28,
-        scale: 0.75,
+        scale: 0.72,
         endScale: 0.28,
         rotY: yawForHeading(a),
         life: 0.13,
-        color: ORD_STEEL_HEX,
-        rimColor: ORD_CORE_HEX,
-        cover: 0.2,
-        hdr: 2.6,
+        color: ORD_SHELL_STEEL_HEX,
+        rimColor: ORD_AMBER_HEX,
+        mode: ShellMode.Ordnance,
+        cover: 0.58,
+        fresnel: 1.85,
+        hdr: 1.95,
         curve: 'implode',
       });
     }
     return true;
   }
   // Quake rocket muzzle
-  q.deckRotated(Cut.Chevron, x + dx * 0.35, z + dz * 0.35, 0.85, 0.82, a, ORD_AMBER, fade * 0.92, t, 2.0);
-  q.card(Cut.Starburst, x + dx * 0.14, y, z + dz * 0.14, 0.48, 0.48, ORD_CORE, fade, 0, t, 2.2);
+  q.deckRotated(Cut.Chevron, x + dx * 0.35, z + dz * 0.35, 0.85, 0.82, a, ORD_AMBER, fade * 0.92, t, 1.9);
+  q.card(Cut.Glow, x + dx * 0.14, y, z + dz * 0.14, 0.28, 0.28, ORD_CORE, fade * 0.88, 0, 0, 1.9);
   if (meshPool && t < 0.18 && !low) {
     meshPool.spawn({
-      kind: 'ring',
+      kind: 'vfx_shock_torus',
       x: x + dx * 0.25,
       y,
       z: z + dz * 0.25,
-      scale: 0.26,
+      scale: [0.26, 1.0, 0.26],
       endScale: 0.82,
-      rotX: Math.PI * 0.5,
-      rotY: yawForHeading(a),
+      rotX: 0,
+      rotY: -a,
+      rotZ: -Math.PI * 0.5,
       life: 0.13,
       color: ORD_BRONZE_HEX,
       rimColor: ORD_AMBER_HEX,
-      cover: 0.22,
-      hdr: 2.5,
+      mode: ShellMode.Ordnance,
+      cover: 0.58,
+      fresnel: 1.9,
+      hdr: 1.95,
       curve: 'snap',
     });
   }
@@ -1587,38 +1649,44 @@ export function drawOrdnanceLiveSignature(
     const f = i / 4;
     q.card(Cut.Plate, x + (u - x) * f, 0.58 + 0.1 * f, z + (v - z) * f, 0.14, 0.14, i === 2 ? ORD_CORE : ORD_STEEL, fade, orbitAngle, 0, 1.8);
   }
-  // Trailing steel-amber motion arc & grounded shadow/glow disc
-  q.deckRotated(Cut.Crescent, u - Math.cos(tangent) * 0.26, v - Math.sin(tangent) * 0.26, 0.72, 0.72, tangent, ORD_STEEL, fade * 0.52, 0.2, 1.4);
+  // Trailing soft wake & grounded shadow/glow disc (no flat 2D Crescent moon!)
+  q.deck(Cut.Glow, u - Math.cos(tangent) * 0.24, v - Math.sin(tangent) * 0.24, 0.62, ORD_STEEL, fade * 0.38, 0, 1.15);
   q.deck(Cut.Glow, u, v, 0.72, ORD_AMBER, fade * 0.34, 0, 1.3);
 
   if (ctx.meshPool) {
     ctx.meshPool.pushImmediate({
-      kind: 'orb',
+      kind: 'vfx_molten_core',
       x: u,
       y: 0.68,
       z: v,
-      scale: 0.48,
+      scale: 0.52,
       rotX: ctx.calm ? 0.3 : t * 5.2,
       rotY: orbitAngle,
       color: ORD_IRON_HEX,
       rimColor: ORD_AMBER_HEX,
-      cover: 0.9,
-      fresnel: 2.6,
-      hdr: 2.4,
+      roughness: 0.34,
+      metallic: 0.84,
+      subsurface: 0,
+      emissiveCore: 1.35,
+      fresnel: 2.5,
+      rimStrength: 0.9,
+      scrollSpeed: 0.25,
+      hdr: 2.2,
     });
     ctx.meshPool.pushImmediate({
-      kind: 'ring',
+      kind: 'vfx_shock_torus',
       x: u,
       y: 0.68,
       z: v,
-      scale: [0.64, 0.22, 0.64],
+      scale: [0.68, 0.55, 0.68],
       rotX: 0.42,
       rotZ: ctx.calm ? 0.2 : -t * 4.4,
-      color: ORD_AMBER_HEX,
-      rimColor: ORD_CORE_HEX,
-      cover: 0.24,
-      fresnel: 2.5,
-      hdr: 3.1,
+      color: ORD_SHELL_STEEL_HEX,
+      rimColor: ORD_AMBER_HEX,
+      mode: ShellMode.Ordnance,
+      cover: 0.56,
+      fresnel: 1.9,
+      hdr: 2.0,
     });
   } else {
     q.card(Cut.Plate, u, 0.68, v, 0.48, 0.48, ORD_AMBER, fade, t * 4);
@@ -1696,32 +1764,38 @@ export function drawOrdnanceStroke(ctx: OrdnanceDrawContext, s: OrdnanceStrokeIn
         );
       }
       if (pool) {
+        // Wide razor-sleek concave lensing collar framing GravityWellShader cleanly (zero thick ring occlusion!)
         pool.pushImmediate({
-          kind: 'ring',
+          kind: 'vfx_shock_torus',
           x,
-          y: reach * 0.21,
+          y: reach * 0.14,
           z,
-          scale: black ? [1.55, 0.18, 1.55] : [1.05, 0.16, 1.05],
-          rotX: 0.35,
-          rotZ: 0.24 + spin * 0.4,
-          color: black ? ORD_BRONZE_HEX : ORD_STEEL_HEX,
+          scale: black ? [2.15, 0.28, 2.15] : [1.35, 0.24, 1.35],
+          rotX: 0.28,
+          rotZ: 0.18 + spin * 0.35,
+          color: black ? ORD_SHELL_STEEL_HEX : ORD_BRONZE_HEX,
           rimColor: ORD_AMBER_HEX,
-          cover: 0.12,
-          fresnel: 3.2,
-          hdr: black ? 2.1 : 1.9,
+          mode: ShellMode.Ordnance,
+          cover: 0.36,
+          fresnel: 1.95,
+          hdr: black ? 1.9 : 1.85,
         });
         if (!black) {
           pool.pushImmediate({
-            kind: 'orb',
+            kind: 'vfx_molten_core',
             x,
             y: reach * 0.18,
             z,
-            scale: 0.38,
+            scale: 0.36,
             color: ORD_HORIZON_HEX,
             rimColor: ORD_STEEL_HEX,
-            cover: 0.94,
-            fresnel: 3.1,
-            hdr: 2.5,
+            roughness: 0.28,
+            metallic: 0.86,
+            subsurface: 0,
+            emissiveCore: 0.85,
+            fresnel: 2.8,
+            rimStrength: 0.8,
+            hdr: 1.95,
           });
         }
       }
@@ -1735,7 +1809,7 @@ export function drawOrdnanceStroke(ctx: OrdnanceDrawContext, s: OrdnanceStrokeIn
               const a = i * (TAU / 10);
               const d = reach * 0.88;
               pool.spawn({
-                kind: 'shard',
+                kind: 'vfx_slag_chunk',
                 x: x + Math.cos(a) * d,
                 y: 0.42 + (i % 3) * 0.24,
                 z: z + Math.sin(a) * d,
@@ -1743,15 +1817,18 @@ export function drawOrdnanceStroke(ctx: OrdnanceDrawContext, s: OrdnanceStrokeIn
                 vz: -Math.sin(a) * d * 1.15 + Math.cos(a) * 1.8,
                 vy: 0.1,
                 gravity: 0,
-                scale: [0.22, 0.12, 0.32],
+                scale: [0.26, 0.2, 0.34],
                 endScale: 0.3,
                 spinX: 6,
                 spinY: 6,
                 life: 0.72,
                 color: ORD_IRON_HEX,
                 rimColor: ORD_BRONZE_HEX,
-                cover: 0.88,
-                hdr: 2.4,
+                roughness: 0.44,
+                metallic: 0.82,
+                subsurface: 0,
+                emissiveCore: 0.9,
+                hdr: 1.95,
                 curve: 'implode',
               });
             }
@@ -1763,57 +1840,63 @@ export function drawOrdnanceStroke(ctx: OrdnanceDrawContext, s: OrdnanceStrokeIn
 
     // Collapse detonation!
     const flash = (ctx.calm ? 0.4 : 1) * Math.max(0, 1 - age / 0.18) ** 2;
-    q.deck(Cut.Shock, x, z, reach * (0.18 + 0.9 * spread), ORD_STEEL, fade * 0.92, t * 2 * turn, hdr * 1.15);
-    q.deck(Cut.Shock, x, z, reach * (0.14 + 0.8 * spread), ORD_AMBER, fade * 0.95, t * 2.5 * turn, hdr * 1.3);
-    q.card(Cut.Starburst, x, reach * 0.18, z, reach * (black ? 0.68 : 0.56), reach * (black ? 0.68 : 0.56), ORD_CORE, flash, 0, t, hdr * 1.6);
-    q.card(Cut.Glow, x, reach * 0.18, z, reach * 1.05, reach * 0.11, ORD_CORE, flash, 0.24, 0, hdr * 1.5);
+    q.deck(Cut.Shock, x, z, reach * (0.18 + 0.9 * spread), ORD_STEEL, fade * 0.85, t * 2 * turn, hdr * 1.1);
+    q.deck(Cut.Shock, x, z, reach * (0.14 + 0.8 * spread), ORD_AMBER, fade * 0.88, t * 2.5 * turn, hdr * 1.2);
+    q.card(Cut.Glow, x, reach * 0.18, z, reach * (black ? 0.28 : 0.24), reach * (black ? 0.28 : 0.24), ORD_CORE, flash * 0.9, 0, 0, Math.min(2.15, hdr * 1.25));
+    q.card(Cut.Glow, x, reach * 0.18, z, reach * 0.95, reach * 0.09, ORD_CORE, flash, 0.24, 0, hdr * 1.35);
     drawSparkFan(q, x, 0.58, z, 0, Math.PI, ctx.low ? 6 : black ? 16 : 10, 0.8, reach * 1.05, spread, fade, hdr * 1.15, x + z);
     if (ctx.spawn3D) {
       ctx.feedback.flash(x, 1.0, z, black ? ORD_CORE_HEX : ORD_LIGHT_HEX, black ? 26 : 16, black ? 7.2 : 5.2, black ? 0.28 : 0.2, black ? 3 : 2);
       ctx.feedback.shock(x, z, black ? 5.6 : reach, black ? 0.92 : 0.58, black ? 0.38 : 0.28);
       if (pool) {
         pool.spawn({
-          kind: 'ring',
+          kind: 'vfx_shock_torus',
           x,
-          y: 0.38,
+          y: 0.18,
           z,
-          scale: 0.5,
+          scale: [0.5, 0.2, 0.5],
           endScale: reach,
           life: black ? 0.38 : 0.26,
-          color: black ? ORD_STEEL_HEX : ORD_AMBER_HEX,
-          rimColor: ORD_CORE_HEX,
-          cover: 0.2,
-          hdr: black ? 3.4 : 2.9,
+          color: black ? ORD_SHELL_STEEL_HEX : ORD_BRONZE_HEX,
+          rimColor: ORD_AMBER_HEX,
+          mode: ShellMode.Ordnance,
+          cover: 0.56,
+          fresnel: 1.9,
+          hdr: black ? 2.15 : 2.0,
           curve: 'burst',
         });
         if (black && !ctx.low) {
           pool.spawn({
-            kind: 'ring',
+            kind: 'vfx_shock_torus',
             x,
-            y: 0.62,
+            y: 0.36,
             z,
-            scale: 0.38,
+            scale: [0.38, 0.2, 0.38],
             endScale: reach * 0.88,
             life: 0.42,
-            color: ORD_AMBER_HEX,
-            rimColor: ORD_CORE_HEX,
-            cover: 0.2,
-            hdr: 3.2,
+            color: ORD_BRONZE_HEX,
+            rimColor: ORD_AMBER_HEX,
+            mode: ShellMode.Ordnance,
+            cover: 0.52,
+            fresnel: 1.9,
+            hdr: 2.05,
             curve: 'burst',
           });
           pool.spawn({
-            kind: 'orb',
+            kind: 'vfx_blast_dome',
             x,
-            y: 0.72,
+            y: 0.12,
             z,
-            scale: 0.9,
-            endScale: 0.08,
-            life: 0.14,
-            color: ORD_CORE_HEX,
+            scale: [0.75, 0.6, 0.75],
+            endScale: reach * 0.75,
+            life: 0.28,
+            color: ORD_SHELL_STEEL_HEX,
             rimColor: ORD_AMBER_HEX,
-            cover: 0.5,
-            hdr: 3.6,
-            curve: 'implode',
+            mode: ShellMode.Ordnance,
+            cover: 0.42,
+            fresnel: 2.65,
+            hdr: 2.05,
+            curve: 'snap',
           });
         }
       }
@@ -1831,24 +1914,26 @@ export function drawOrdnanceStroke(ctx: OrdnanceDrawContext, s: OrdnanceStrokeIn
     q.deck(Cut.Glyph, x, z, reach * 0.76, ORD_BRONZE, fade * 0.72, step * 0.6, hdr);
     q.deck(Cut.Shock, x, z, reach * spread, ORD_STEEL, fade * 0.88, t, hdr * 1.1);
     q.deck(Cut.Shock, x, z, reach * 0.8 * Math.min(1, spread * 1.18), ORD_CORE, fade * 0.92, t, hdr * 1.3);
-    q.card(Cut.Starburst, x, 0.62, z, 1.15 * gain * (1 - t * 0.35), 1.15 * gain * (1 - t * 0.35), ORD_CORE, fade, step * 0.4, t, hdr * 1.35);
+    q.card(Cut.Glow, x, 0.62, z, 0.56 * gain * (1 - t * 0.35), 0.56 * gain * (1 - t * 0.35), ORD_CORE, fade * 0.86, 0, 0, Math.min(2.0, hdr * 1.1));
     drawSparkFan(q, x, 0.32, z, step, Math.PI, ctx.low ? 4 : 8, 0.6, reach * 0.9, spread, fade, hdr * 1.15, x + z + step);
     if (ctx.spawn3D) {
       ctx.feedback.flash(x, 0.75, z, ORD_LIGHT_HEX, 14 * gain, 4.6, 0.18, 2);
       ctx.feedback.shock(x, z, 2.5 * gain, 0.54 * gain, 0.28);
       if (pool) {
         pool.spawn({
-          kind: 'ring',
+          kind: 'vfx_shock_torus',
           x,
-          y: 0.22,
+          y: 0.2,
           z,
-          scale: 0.45,
+          scale: [0.45, 0.9, 0.45],
           endScale: reach,
           life: 0.3,
-          color: ORD_STEEL_HEX,
+          color: ORD_SHELL_STEEL_HEX,
           rimColor: ORD_AMBER_HEX,
-          cover: 0.22,
-          hdr: 2.8,
+          mode: ShellMode.Ordnance,
+          cover: 0.58,
+          fresnel: 1.9,
+          hdr: 1.95,
           curve: 'burst',
         });
       }
@@ -1859,7 +1944,7 @@ export function drawOrdnanceStroke(ctx: OrdnanceDrawContext, s: OrdnanceStrokeIn
 
   // --- Drive: Wrecking Ball smash / Weapon Driver Mach lance / Stampede T3 & T5 ---
   if (id === 'wrecking-ball') {
-    q.card(Cut.Starburst, u, 0.78, v, 1.18 * (1 - t * 0.35), 1.18 * (1 - t * 0.35), ORD_CORE, fade, 0.2, t, hdr * 1.45);
+    q.card(Cut.Glow, u, 0.78, v, 0.54 * (1 - t * 0.35), 0.54 * (1 - t * 0.35), ORD_CORE, fade * 0.88, 0, 0, Math.min(2.05, hdr * 1.15));
     q.deckRotated(Cut.Chevron, u + dx * 0.35, v + dz * 0.35, 1.45, 1.38, angle, ORD_AMBER, fade * 0.94, t, hdr * 1.25);
     drawSparkFan(q, u, 0.72, v, angle, 0.88, ctx.low ? 3 : 6, 0.7, 1.9, spread, fade, hdr * 1.2, u + v);
     if (ctx.spawn3D) {
@@ -1867,21 +1952,22 @@ export function drawOrdnanceStroke(ctx: OrdnanceDrawContext, s: OrdnanceStrokeIn
       ctx.feedback.shock(u, v, 2.4, 0.58, 0.24);
       if (pool && !ctx.low) {
         pool.spawn({
-          kind: 'cone',
+          kind: 'vfx_shock_wedge',
           x: u,
           y: 0.68,
           z: v,
           vx: dx * 3.8,
           vz: dz * 3.8,
-          scale: [0.75, 0.65, 1.05],
-          endScale: 1.9,
+          scale: [0.9, 0.72, 1.05],
+          endScale: 1.85,
           rotY: yawForHeading(angle),
           life: 0.22,
-          color: ORD_AMBER_HEX,
-          rimColor: ORD_CORE_HEX,
-          cover: 0.24,
-          fresnel: 2.5,
-          hdr: 3.1,
+          color: ORD_SHELL_STEEL_HEX,
+          rimColor: ORD_AMBER_HEX,
+          mode: ShellMode.Ordnance,
+          cover: 0.62,
+          fresnel: 1.85,
+          hdr: 2.05,
           curve: 'snap',
         });
       }
@@ -1892,60 +1978,66 @@ export function drawOrdnanceStroke(ctx: OrdnanceDrawContext, s: OrdnanceStrokeIn
 
   if (id === 'stampede') {
     const t5 = (meta?.level ?? 3) >= 5;
-    q.deck(Cut.Shock, u, v, (t5 ? 2.65 : 1.85) * spread, ORD_STEEL, fade * 0.9, t, hdr * 1.15);
+    q.deck(Cut.Shock, u, v, (t5 ? 2.65 : 1.85) * spread, ORD_STEEL, fade * 0.82, t, hdr * 1.1);
     if (t5) {
-      q.deck(Cut.Shock, u, v, 2.15 * Math.min(1, spread * 1.22), ORD_AMBER, fade * 0.95, t, hdr * 1.35);
+      q.deck(Cut.Shock, u, v, 2.15 * Math.min(1, spread * 1.22), ORD_AMBER, fade * 0.88, t, hdr * 1.25);
     }
-    q.deckRotated(Cut.Chevron, u + dx * 0.32, v + dz * 0.32, t5 ? 1.85 : 1.35, t5 ? 1.65 : 1.22, angle, ORD_CORE, fade * 0.94, t, hdr * 1.3);
-    q.card(Cut.Starburst, u, 0.84, v, (t5 ? 1.55 : 1.1) * (1 - t * 0.35), (t5 ? 1.55 : 1.1) * (1 - t * 0.35), ORD_CORE, fade, 0.1, t, hdr * 1.5);
+    q.deckRotated(Cut.Chevron, u + dx * 0.32, v + dz * 0.32, t5 ? 1.85 : 1.35, t5 ? 1.65 : 1.22, angle, ORD_CORE, fade * 0.9, t, hdr * 1.25);
+    q.card(Cut.Glow, u, 0.84, v, (t5 ? 0.68 : 0.48) * (1 - t * 0.35), (t5 ? 0.68 : 0.48) * (1 - t * 0.35), ORD_CORE, fade * 0.88, 0, 0, Math.min(2.1, hdr * 1.15));
     if (ctx.spawn3D) {
       ctx.feedback.flash(u, 0.88, v, t5 ? ORD_CORE_HEX : ORD_LIGHT_HEX, t5 ? 24 : 14, t5 ? 6.0 : 4.2, t5 ? 0.24 : 0.18, t5 ? 4 : 3);
       ctx.feedback.shock(u, v, t5 ? 3.4 : 2.2, t5 ? 0.82 : 0.52, t5 ? 0.32 : 0.24);
       if (pool) {
         pool.spawn({
-          kind: 'ring',
+          kind: 'vfx_shock_torus',
           x: u,
-          y: 0.45,
+          y: 0.4,
           z: v,
-          scale: t5 ? 0.4 : 0.35,
+          scale: t5 ? [0.44, 0.95, 0.44] : [0.36, 0.85, 0.36],
           endScale: t5 ? 2.65 : 1.75,
           life: t5 ? 0.3 : 0.24,
-          color: t5 ? ORD_CORE_HEX : ORD_STEEL_HEX,
+          color: ORD_SHELL_STEEL_HEX,
           rimColor: ORD_AMBER_HEX,
-          cover: 0.2,
-          hdr: t5 ? 3.3 : 2.8,
+          mode: ShellMode.Ordnance,
+          cover: 0.6,
+          fresnel: 1.9,
+          hdr: t5 ? 2.1 : 1.95,
           curve: 'burst',
         });
         if (t5 && !ctx.low) {
           pool.spawn({
-            kind: 'ring',
+            kind: 'vfx_shock_torus',
             x: u,
             y: 0.65,
             z: v,
-            scale: 0.32,
+            scale: [0.36, 0.9, 0.36],
             endScale: 2.1,
             life: 0.34,
-            color: ORD_AMBER_HEX,
-            rimColor: ORD_CORE_HEX,
-            cover: 0.22,
-            hdr: 3.1,
+            color: ORD_BRONZE_HEX,
+            rimColor: ORD_AMBER_HEX,
+            mode: ShellMode.Ordnance,
+            cover: 0.56,
+            fresnel: 1.9,
+            hdr: 2.0,
             curve: 'burst',
           });
           pool.spawn({
-            kind: 'cone',
+            kind: 'vfx_shock_wedge',
             x: u,
             y: 0.72,
             z: v,
             vx: dx * 4.2,
             vz: dz * 4.2,
-            scale: [0.85, 0.68, 1.15],
-            endScale: 1.95,
+            scale: [1.0, 0.72, 1.15],
+            endScale: 1.9,
             rotY: yawForHeading(angle),
             life: 0.24,
-            color: ORD_AMBER_HEX,
-            rimColor: ORD_CORE_HEX,
-            cover: 0.24,
-            hdr: 3.2,
+            color: ORD_SHELL_STEEL_HEX,
+            rimColor: ORD_AMBER_HEX,
+            mode: ShellMode.Ordnance,
+            cover: 0.62,
+            fresnel: 1.85,
+            hdr: 2.05,
             curve: 'snap',
           });
         }
@@ -1955,15 +2047,15 @@ export function drawOrdnanceStroke(ctx: OrdnanceDrawContext, s: OrdnanceStrokeIn
     return true;
   }
 
-  // Weapon Driver piercing supersonic lance + 3 Mach-cone rings
+  // Weapon Driver piercing supersonic lance + 3 upright Mach-collar shock tori
   q.line(x, 0.72, z, u, 0.72, v, 0.14, ORD_CORE, fade, 0, Cut.Beam, hdr * 1.45);
   for (const side of [-1, 1] as const) {
     const off = side * 0.28;
     q.line(x + sx * off, 0.7, z + sz * off, u + sx * off * 0.7, 0.7, v + sz * off * 0.7, 0.056, ORD_STEEL, fade * 0.85, 0, Cut.Strand, hdr * 1.05);
   }
-  q.card(Cut.Starburst, x, 0.74, z, 0.95 * (1 - t * 0.35), 0.95 * (1 - t * 0.35), ORD_CORE, fade, 0, t, hdr * 1.45);
+  q.card(Cut.Glow, x, 0.74, z, 0.48 * (1 - t * 0.35), 0.48 * (1 - t * 0.35), ORD_CORE, fade * 0.88, 0, 0, Math.min(2.0, hdr * 1.15));
   q.deckRotated(Cut.Chevron, x + dx * 0.3, z + dz * 0.3, 1.25, 1.15, angle, ORD_AMBER, fade * 0.92, t, hdr * 1.2);
-  q.card(Cut.Starburst, u, 0.74, v, 0.85 * (1 - t * 0.3), 0.85 * (1 - t * 0.3), ORD_CORE, fade, 0.3, t, hdr * 1.35);
+  q.card(Cut.Glow, u, 0.74, v, 0.42 * (1 - t * 0.3), 0.42 * (1 - t * 0.3), ORD_CORE, fade * 0.86, 0, 0, Math.min(1.95, hdr * 1.1));
   if (ctx.spawn3D) {
     ctx.feedback.flash(x, 0.85, z, ORD_LIGHT_HEX, 12, 3.8, 0.15, 2);
     ctx.feedback.shock(x, z, 2.0, 0.42, 0.22);
@@ -1973,37 +2065,41 @@ export function drawOrdnanceStroke(ctx: OrdnanceDrawContext, s: OrdnanceStrokeIn
       for (let i = 0; i < rings; i++) {
         const f = fracs[i];
         pool.spawn({
-          kind: 'ring',
+          kind: 'vfx_shock_torus',
           x: x + (u - x) * f,
           y: 0.72,
           z: z + (v - z) * f,
-          scale: 0.26,
+          scale: [0.28, 1.0, 0.28],
           endScale: 1.35,
-          rotX: Math.PI * 0.5,
-          rotY: yawForHeading(angle),
+          rotX: 0,
+          rotY: -angle,
+          rotZ: -Math.PI * 0.5,
           life: 0.24 + i * 0.03,
-          color: ORD_STEEL_HEX,
-          rimColor: ORD_CORE_HEX,
-          cover: 0.2,
-          fresnel: 2.5,
-          hdr: 3.0,
+          color: ORD_SHELL_STEEL_HEX,
+          rimColor: ORD_AMBER_HEX,
+          mode: ShellMode.Ordnance,
+          cover: 0.58,
+          fresnel: 1.9,
+          hdr: 2.05,
           curve: 'burst',
         });
       }
       if (!ctx.low) {
         pool.spawn({
-          kind: 'cone',
+          kind: 'vfx_shock_wedge',
           x: x + dx * 0.2,
           y: 0.72,
           z: z + dz * 0.2,
-          scale: [0.42, 0.42, 0.95],
+          scale: [0.62, 0.48, 0.95],
           endScale: 1.3,
           rotY: yawForHeading(angle),
           life: 0.18,
-          color: ORD_AMBER_HEX,
-          rimColor: ORD_CORE_HEX,
-          cover: 0.22,
-          hdr: 2.9,
+          color: ORD_SHELL_STEEL_HEX,
+          rimColor: ORD_AMBER_HEX,
+          mode: ShellMode.Ordnance,
+          cover: 0.6,
+          fresnel: 1.85,
+          hdr: 2.0,
           curve: 'snap',
         });
       }

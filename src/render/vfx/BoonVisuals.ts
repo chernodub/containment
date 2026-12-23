@@ -914,7 +914,7 @@ export class BoonVisuals {
       return;
     }
     q.deck(Cut.Reticle, x, z, 0.58, ordnance, 0.92, Math.max(0, 1 - ms / 900), 1.6);
-    q.card(Cut.Starburst, x, 0.34, z, 0.32, 0.32, gold, 0.88, phase * 0.5, 0.2, 2.0);
+    q.card(Cut.Glow, x, 0.34, z, 0.24, 0.24, gold, 0.85, 0, 0, 1.8);
   };
 
   private link(b: Burst, budget: number) {
@@ -1036,7 +1036,7 @@ export class BoonVisuals {
         q.line(x, 0.86, z, u, 0.86, v, 0.24 * esc.scale, arcRim, fade * 0.72, this.time * 4 + seed, Cut.Beam, 1.7 * esc.hdr);
       }
       if (b.impact) {
-        q.card(Cut.Starburst, u, 0.98, v, 0.85 * esc.scale, 0.85 * esc.scale, arc, fade, seed + t * 2, t, 2.0 * esc.hdr);
+        q.card(Cut.Glow, u, 0.98, v, 0.42 * esc.scale, 0.42 * esc.scale, arc, fade * 0.88, 0, 0, Math.min(2.0, 1.7 * esc.hdr));
       }
     } else if (b.impact) {
       const cold = kind === 'frost',
@@ -1517,7 +1517,7 @@ export class BoonVisuals {
           Cut.Beam,
           1.9 * esc.hdr,
         );
-        if (i % 3 === 0) q.card(Cut.Starburst, x + r * Math.cos(a), h, z + r * Math.sin(a), 0.22, 0.22, bolt, fade, a, t, 2.0 * esc.hdr);
+        if (i % 3 === 0) q.card(Cut.Glow, x + r * Math.cos(a), h, z + r * Math.sin(a), 0.18, 0.18, bolt, fade * 0.82, 0, 0, Math.min(1.9, 1.6 * esc.hdr));
       }
       return;
     }
@@ -1871,18 +1871,20 @@ export class BoonVisuals {
         }
       } else if (kind === 'impact' && big) {
         this.meshPool.spawn({
-          kind: 'cone',
+          kind: 'vfx_shock_wedge',
           x,
           y: 0.62,
           z,
-          scale: [0.65 * esc.scale, 0.65 * esc.scale, 0.9 * esc.scale],
+          scale: [0.85 * esc.scale, 0.68 * esc.scale, 0.95 * esc.scale],
           endScale: 1.55,
           rotY: Math.PI / 2 - b.angle,
           life: 0.26 * esc.linger,
-          color: BOON_PALETTE.breacher.primary,
+          color: 0x46627f,
           rimColor: BOON_PALETTE.breacher.rim,
-          hdr: 2.4 * esc.hdr,
-          cover: 0.42,
+          mode: ShellMode.Ordnance,
+          fresnel: 1.85,
+          cover: 0.6,
+          hdr: 2.0 * esc.hdr,
           curve: 'snap',
         });
       }
@@ -1916,7 +1918,7 @@ export class BoonVisuals {
           s = reach * (0.58 + 0.42 * variation);
         this.lightning(x, z, x + Math.cos(a) * s, z + Math.sin(a) * s, seed + i, t, fade, true, 0.86, 0.86, false, false, esc.hdr);
       }
-      q.card(Cut.Starburst, x, 0.86, z, 0.56 * esc.scale * fade, 0.56 * esc.scale * fade, bolt, fade, seed, t, 2.2 * esc.hdr);
+      q.card(Cut.Glow, x, 0.86, z, 0.36 * esc.scale * fade, 0.36 * esc.scale * fade, bolt, fade * 0.88, 0, 0, Math.min(2.05, 1.8 * esc.hdr));
       return;
     }
 
