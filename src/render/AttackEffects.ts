@@ -450,7 +450,18 @@ export class AttackEffects {
     actor?: { root: T.Object3D; height: number }, lift = 0): void {
     if (this.disposed) return;
     if ((e.type === 'enemy-warning' || e.type === 'enemy-attack') && e.elitePower && e.elitePower !== 'charge') {
-      if (e.elitePower === 'link' && e.elitePhase === 'break') this.elite.snap(e);
+      if (e.elitePower === 'link' && e.elitePhase === 'break') {
+        this.elite.snap(e);
+        this.vfx.stamps.spawn({
+          kind: StampKind.ElectricBurst, palette: 'hostileStrike',
+          x: e.x / 32, y: 0.72, z: e.y / 32, scale0: 0.55, scale1: 1.25, life: 0.16, hdr: 1.3,
+        });
+      } else if (e.elitePhase === 'active') {
+        this.vfx.stamps.spawn({
+          kind: StampKind.ShockRing, palette: 'hostileStrike',
+          x: e.x / 32, y: DECK_Y_BURST, z: e.y / 32, scale0: 0.55, scale1: 1.45, life: 0.20, orient: StampOrient.Deck,
+        });
+      }
       return;
     }
     if (e.elementalImpact) {
@@ -482,8 +493,14 @@ export class AttackEffects {
       this.vfx.ribbons.tracer(e.x / 32, .55, e.y / 32, (e.targetX ?? e.x) / 32, .55, (e.targetY ?? e.y) / 32, 'logistics', 0.14, 0.28, 1.25);
       return;
     }
-    if (e.type === 'recovery-stagger') {
-      this.vfx.stamps.spawn({ kind: StampKind.ShockRing, palette: 'breacher', x: p.x, y: DECK_Y_BURST, z: p.z, scale0: 0.4, scale1: 1.1, life: 0.28, orient: StampOrient.Deck });
+    if (e.type === 'recovery-stagger' || e.type === 'arrival-wound') {
+      this.vfx.stamps.spawn({
+        kind: e.type === 'arrival-wound' ? StampKind.ImpactStar : StampKind.ShockRing,
+        palette: e.type === 'arrival-wound' ? 'hostileStrike' : 'breacher',
+        x: p.x, y: e.type === 'arrival-wound' ? 0.65 : DECK_Y_BURST, z: p.z,
+        scale0: 0.4, scale1: e.type === 'arrival-wound' ? 1.2 : 1.1,
+        life: 0.26, orient: e.type === 'arrival-wound' ? StampOrient.Billboard : StampOrient.Deck,
+      });
       return;
     }
     if (e.type === 'wall-slam' && e.wall) {
@@ -576,6 +593,10 @@ export class AttackEffects {
       const r = (e.radius ?? 100) / 32;
       const icy = e.elements?.includes('ice') ?? false;
       const toxic = e.elements?.includes('poison') ?? false;
+      if (e.spec === 'fast-fuse' && explosion) {
+        this.boons.recordSpecBurst('fast-fuse', p.x, 0.52, p.z, angle, Math.max(1.2, r * 0.92), true, e.heatFraction ?? 0.75);
+        return;
+      }
       if (e.meta?.id === 'implosion-grenade' || e.meta?.id === 'demolition-protocol') return;
       const pal: VfxPaletteId = acid || toxic ? 'hostileAcid' : icy ? 'cryo' : 'pyro';
       const allowDist = !acid && !this.warningNear(p.x, p.z, r) && this.options.distortion !== false && !this.options.reducedMotion;
@@ -889,6 +910,10 @@ export class AttackEffects {
       }
     }
     this.finish(this.hostileMesh, hostile);
+    const low = this.options.tier === 'low';
+    const calm = !!this.options.reducedMotion;
+    const flash = (this.options.flashIntensity ?? 1) * (calm ? .55 : 1);
+    this.boons.update(dt, game, this.warningFrustum, low, calm, flash);
     this.vfx.update(dt, camera);
 
     this.primaryWarning.value = -1; this.unionCount.value = 0; this.warningCoverage = 0;
@@ -1019,7 +1044,7 @@ export class AttackEffects {
 
   get hasMotion(): boolean {
     const c = this.vfx.counts;
-    return !!(this.elite.hasMotion || this.wallQueue.length || this.shooters.size || this.stableWarnings.length || this.ichor.hasMotion || c.stamps || c.ribbons || c.particles || c.meshes);
+    return !!(this.elite.hasMotion || this.boons.hasMotion || this.wallQueue.length || this.shooters.size || this.stableWarnings.length || this.ichor.hasMotion || c.stamps || c.ribbons || c.particles || c.meshes);
   }
 
   get counts() {

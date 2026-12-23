@@ -20,7 +20,9 @@ export function registerV7Scenarios(scenarios) {
           Object.assign(g.player,{x:px,y:py,angle:-.4,vx:0,vy:0});
           d.setInput({fire:false,x:0,y:0,angle:-.4,autoAim:false});d.step(3800);g.enemies.reset();
           await r.interimAbilities.prepare();d.refresh();d.fillOverdrive();
-          const gl=r.renderer.getContext();gl.createProgram=function(){throw Error('V7 state combat shader compile');};
+          const gl=r.renderer.getContext(),createProgram=gl.createProgram;
+          d.finishExplosionCapture=()=>{gl.createProgram=createProgram;};
+          gl.createProgram=function(){throw Error('V7 state combat shader compile');};
           if(!g.useAbility('overdrive'))throw Error('Native V7 ultimate denied '+ability);
           const cast=g.abilities.snapshot.slots.overdrive.castRemainingMs;
           // Rail captures the violent impact; sustained states have already settled.
