@@ -626,7 +626,10 @@ export class BoonBatch {
     this.deckCount = this.airCount = this.geometry.instanceCount = 0;
     this.mesh.visible = false;
   }
+  private disposed = false;
   dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
     this.mesh.removeFromParent();
     this.geometry.dispose();
     this.material.dispose();

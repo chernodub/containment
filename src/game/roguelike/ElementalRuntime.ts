@@ -1009,7 +1009,6 @@ export class ElementalRuntime{
    if(extended||chilled)first??=t;
   }
   const i=counts.findIndex(n=>n>0);
-  if(first)this.h.effect('shatter',first.x,first.y);
   return {payment:first?{at:first,outcome:`${labels[i]} ${counts[i]}`,control}:undefined,chain,pushedTargets};
  }
  hurt(armorBefore:number,armorAfter:number,player:Point){
@@ -1055,7 +1054,7 @@ export class ElementalRuntime{
   for(const pool of [...this.cinderPools].reverse()){
    if(pool.next<=this.time&&this.cinderPools.includes(pool)){
     pool.next+=this.v('incendiary','poolInterval');
-    this.h.effect('burn',pool.x,pool.y); const damage=this.v('incendiary','poolTick'),radius=pool.radius??this.v('incendiary','poolRadius');
+    this.h.effect('burn',pool.x,pool.y,undefined,undefined,undefined,undefined,undefined,pool.firestorm?'firestorm':'incendiary',pool.firestorm?3:1); const damage=this.v('incendiary','poolTick'),radius=pool.radius??this.v('incendiary','poolRadius');
     for(const t of active)if(t.health>0&&Math.hypot(t.x-pool.x,t.y-pool.y)<=radius+t.radius&&this.h.visible(pool.anchor,t)){this.h.ignite(t,pool.cause,`${pool.id}:${t.id}`,true,pool.firestorm);this.tick(t,damage,pool.cause);}
    }
   }

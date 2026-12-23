@@ -4,7 +4,7 @@ import type { AbilitiesSnapshot, AbilityEvent, AbilityElement } from '../../game
 import type { ElementKit } from './ElementKit';
 export const UNIT = 32;
 export const ELEMENT_COLORS: Readonly<Record<AbilityElement, number>> = Object.freeze({
-    kinetic: 0xffd063, cryo: 0x7fd6ff, pyro: 0xff7a2e, arc: 0xb79cff,
+    kinetic: 0xffd063, cryo: 0x7fd6ff, pyro: 0xffb833, arc: 0xb79cff,
 });
 /** Contact joints on the five enemy skeleton families, shared by electrical and frost attachments. */
 export function isContactJoint(node: T.Object3D): boolean {

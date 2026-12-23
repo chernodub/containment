@@ -2727,7 +2727,6 @@ export class DepthGame {
      });
     }else if(id===PILOT_LIGHT.id){
      this.presentation.push({type:'boon',boon:'burn',x:origin.x,y:origin.y,targetX:endpoint.x,targetY:endpoint.y,shotId:shot,victims:receipt.points,meta:{id:'pilot-light',tier:2,stacks:receipt.recipients.length}});
-     this.fireLink(origin,endpoint,shot);
     }else if(id===RETURN_ROUND.id){
      const returnAccent=outcome==='Rebounded into mark'?receipt.points?.[0]:undefined;
      this.presentation.push({type:'boon',boon:'impact',quietTracer:true,x:origin.x,y:origin.y,
@@ -2739,16 +2738,6 @@ export class DepthGame {
     this.combat.recordProtocolTrigger(id,noticeAt,undefined,Math.atan2(endpoint.y-origin.y,endpoint.x-origin.x),outcome);
    },
   });
- }
- /**
-  * Pilot Light's connection reads as fire, not as a Grid arc: a warm straight link and
-  * flame bursts along it to the newly lit enemy. At most one payment per link cooldown,
-  * so these skip the status-burst budget that would otherwise drop them beside the ignition.
-  */
- private fireLink(from:{x:number;y:number},to:{x:number;y:number},shotId:string){
-  this.emit({type:'boon',boon:'impact',x:from.x,y:from.y,targetX:to.x,targetY:to.y,shotId});
-  const length=Math.hypot(to.x-from.x,to.y-from.y),steps=Math.max(1,Math.min(5,Math.round(length/34)));
-  for(let i=1;i<=steps;i++)this.emit({type:'boon',boon:'burn',x:from.x+(to.x-from.x)*i/steps,y:from.y+(to.y-from.y)*i/steps,shotId});
  }
  private projectileDamage(b:Bullet){
   const power=b.bulwarkBoosted?1+boonStat(this.combat.build,'reinforced-bulwark','bonus')/100:1;
@@ -2811,7 +2800,7 @@ export class DepthGame {
     if(form==='a'){this.enemies.stagger(t.id,n('stagger'));}
     else {const launch=n('launch');if(launch>0)this.mutations.launchAbility(after,-dx/d*launch,-dy/d*launch,undefined,'implosion-grenade');}
     if(d>b.request.splashRadius+t.radius&&distance(after)<b.request.splashRadius+t.radius&&hasClearExpeditionShot(this.geometry,b,after)){included++;entrant??=after;}
-    if(moved===1)this.presentation.push({type:'boon',boon:'impact',x:b.x,y:b.y,targetX:after.x,targetY:after.y});
+    if(moved===1)this.presentation.push({type:'boon',boon:'impact',x:b.x,y:b.y,targetX:after.x,targetY:after.y,meta:buildBoonMeta(this.combat.build,'implosion-grenade',{form,tier:2})});
    }
   }
   const at=entrant??anchor;
@@ -3256,7 +3245,7 @@ export class DepthGame {
         const boltDmg=abilityStat('overclock','bolt',this.combat.potency(abilityKey('overclock')));
         this.applyRigStatus(target,'shock',200,undefined,undefined,'arc','overclock');
         const br=this.damage(target.id,boltDmg,undefined,'ability',true,undefined,undefined,'ability:overclock');
-        this.presentation.push({type:'boon',boon:'arc',x:this.player.x,y:this.player.y,targetX:target.x,targetY:target.y});
+        this.presentation.push({type:'boon',boon:'arc',x:this.player.x,y:this.player.y,targetX:target.x,targetY:target.y,meta:buildBoonMeta(this.combat.build,'overclock',{tier:2})});
         if(br.died)this.mutations.kill(target,'secondary');
        }
       }

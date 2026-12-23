@@ -727,7 +727,12 @@ export function drawLogisticsBurst(
   }
 
   if (id === 'cold-storage') {
-    // Edition 18 LIVE: Fieldworks × Cryo — cryogenic vault release radial freeze burst!
+    // Edition 18 LIVE: Fieldworks × Cryo — compact single-target freeze seal vs full radial vault release
+    if (!linked && radius < 2.0) {
+      q.deck(Cut.Glyph, x, z, 0.92 * esc.scale, LOG_MINT, fade * 0.86, t * 0.8, 1.65 * hdr);
+      q.card(Cut.Starburst, x, 0.86, z, 0.7 * esc.scale, 0.7 * esc.scale, CRYO_CORE, Math.max(0, 1 - t * 2.2), seed, t, 2.0 * hdr);
+      return true;
+    }
     const r = Math.max(3.0, radius || 3.75) * esc.scale;
     q.deck(Cut.Rime, x, z, r * grow, CRYO_CYAN, fade * 0.9, -seed, 2.1 * hdr);
     q.deck(Cut.Glyph, x, z, r * 0.88, LOG_MINT, fade * 0.88, t * 0.9, 2.2 * hdr);

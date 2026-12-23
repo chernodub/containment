@@ -126,7 +126,7 @@ export class EvolutionRuntime {
   fireWhirlFlareAt(at: Point) {
     const whirl = this.hunters.find(h => !h.sun && distance(h, at) <= 120);
     if (!whirl || !this.ready('whirl-flare', 800)) return;
-    this.blast(whirl, 120, 34, 'fire', 'burn', undefined, 0, 'reaction:fire-whirl');
+    this.blast(whirl, 120, 34, 'fire', 'burn', undefined, 0, 'reaction:fire-whirl', { id: 'fire-whirl', tier: 3 });
   }
   checkHunterSegment(from: Point, to: Point, dash = false) {
     if (!this.hunters.length) return;
@@ -141,11 +141,11 @@ export class EvolutionRuntime {
       if (h.sun && distToSeg(h) <= 75) {
         if (this.ready('sun-flare', 600)) {
           h.until = this.now + 4000;
-          this.blast(h, 150, 65, 'fire', 'burn', 'second-sun');
+          this.blast(h, 150, 65, 'fire', 'burn', 'second-sun', 0, undefined, { id: 'second-sun', tier: 4 });
         }
       } else if (!h.sun && dash && distToSeg(h) <= 92) {
         if (this.ready('whirl-flare', 800)) {
-          this.blast(h, 120, 34, 'fire', 'burn', undefined, 0, 'reaction:fire-whirl');
+          this.blast(h, 120, 34, 'fire', 'burn', undefined, 0, 'reaction:fire-whirl', { id: 'fire-whirl', tier: 3 });
         }
       }
     }
@@ -721,7 +721,7 @@ export class EvolutionRuntime {
     }
     if (b.returning && distance(b, p) < 5) {
       this.bird = undefined;
-      this.blast(p, 95, 65, 'fire', 'burn', 'phoenix');
+      this.blast(p, 95, 65, 'fire', 'burn', 'phoenix', 0, undefined, { id: 'phoenix', tier: 4 });
     }
   }
   update(ms: number) {

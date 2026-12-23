@@ -28,7 +28,7 @@ export const CREATURE_DECK_TINTS: Readonly<Partial<Record<string, DeckPigment>>>
   stalker: {warm:[1.062, 1.197, .560], cool:[.610, 1.472, .229], coolFlesh:.09677},
   carrier: {warm:[1, 1, 1], cool:[.919, 1.047, 1.083]},
 };
-export const RIG_ACCENTS = Object.freeze({breacher:0xffd063,cryo:0x7fd6ff,pyro:0xff7a2e,arc:0xb79cff});
+export const RIG_ACCENTS = Object.freeze({breacher:0xffd063,cryo:0x7fd6ff,pyro:0xffb833,arc:0xb79cff});
 
 export const NEUTRAL_RIG_ACCENT = 0xaebbc4;
 export const rigAccent = (rig: string | null) => RIG_ACCENTS[rig as keyof typeof RIG_ACCENTS] ?? NEUTRAL_RIG_ACCENT;

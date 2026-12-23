@@ -197,7 +197,7 @@ export class MutationRuntime {
     for(const t of this.#host.targets()){
       if(t.health<=0||t.arrivalProtected||Math.hypot(t.x-center.x,t.y-center.y)>radius)continue;
       this.#elements.freeze(t,durationMs);
-      this.#host.boonEffect?.('frost',t.x,t.y);
+      this.#host.boonEffect?.('frost',t.x,t.y,undefined,undefined,undefined,undefined,undefined,'time-debt',3);
       this.#refreshSlow(t);
     }
   }
@@ -236,7 +236,7 @@ export class MutationRuntime {
   freezeForStation(target:MutationTarget,ms:number):boolean {
     if(target.resistant||target.immovable||target.arrivalProtected||this.#elements.frozen(target.id))return false;
     this.#elements.freeze(target,ms);
-    this.#host.boonEffect?.('frost',target.x,target.y);
+    this.#host.boonEffect?.('frost',target.x,target.y,undefined,undefined,undefined,undefined,undefined,'cold-storage',2);
     return this.#elements.frozen(target.id);
   }
 
@@ -546,7 +546,7 @@ export class MutationRuntime {
           const splashCmd:BuildCommand={type:'damage',targetId:String(splashTarget.id),amount:this.v('incendiary','splash'),source:'secondary',id:`${eventId}:ember`,cause:command.cause,creditBoon:'incendiary'};
           this.#damage(splashTarget,splashCmd.amount,splashCmd,'boon',undefined,'boon:incendiary','Ember splash');
           this.#ignite(splashTarget,splashCmd,undefined,undefined,false,false,true);
-          this.#host.boonEffect?.('burn',target.x,target.y,splashTarget.x,splashTarget.y);
+          this.#host.boonEffect?.('burn',target.x,target.y,splashTarget.x,splashTarget.y,undefined,undefined,undefined,'incendiary',1);
         }
       }
       if(this.#ignite(target,command,undefined,undefined,false,false,true))this.#host.cardWorked?.('incendiary',target.x,target.y,'Ignited 1 enemy');
@@ -1278,7 +1278,6 @@ export class MutationRuntime {
     }
     for(const [chain,{count,at}] of movedSupport){
       this.#pendingSupportPush.delete(chain);
-      this.#host.boonEffect?.('shatter',at.x,at.y);
       this.#host.cardWorked?.('shock-absorber',at.x,at.y,`Pushed ${count}`);
     }
     for(const [chain,ids] of this.#pendingSupportPush)
