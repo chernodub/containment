@@ -165,6 +165,7 @@ export class DepthRenderer {
  private materialWarmup:MaterialWarmup;private surfaces:EnvironmentMaterials;private floorMaterial:T.MeshStandardMaterial;
  private practicalPools=new PracticalPools(this.scene);private arena=new ArenaStaging(this.scene);private backdrop=new ShipBackdrop(this.scene);private atmosphere=new Atmosphere(this.scene);private heatClock=0;private lighting=new SceneLighting(true);private contacts=new ContactShadows();private muzzle:T.PointLight;private muzzlePeak=0;private muzzleDuration=1;private muzzleLife=0;
  private readonly recoveryPosition = new T.Vector3();
+ private readonly pyroGradeBounds = { x: 0, z: 0, radius: 0 };
  private bodyImpacts:BodyImpacts;
  /** Solved and native body landings, for the application's audio director. */
  set onBodyImpact(listener:((impact:BodyImpactCue)=>void)|undefined){this.bodyImpacts.onImpact=listener;}
@@ -1776,6 +1777,10 @@ export class DepthRenderer {
    this.playerBeacon.update(this.player.root,p.angle,hidden,this.effects.warningNear(p.x/UNIT,p.y/UNIT),dt,blackout,reveal);
    // The mask needs this frame's pose and depth. Draw it before presentation
    // so the full-resolution canvas stays bound through the HUD draw.
+   // Restore solar gold-amber chroma lost in AgX on active Pyro 3D shells (leaves Arc/Cryo on COMBAT_GRADE fast path).
+   if (this.effects.boons.meshPool.readPyroBounds(this.pyroGradeBounds)) {
+    this.post.expandFlameGrade(this.pyroGradeBounds.x, this.pyroGradeBounds.z, this.pyroGradeBounds.radius);
+   }
    this.post.render(dt, hidden || !reveal ? undefined : () => {
     this.playerBeacon.renderMask(this.renderer, this.camera, p, this.player.height,
      this.post.sceneDepthTexture, this.post.sceneGeometryTexture, rigAccent(rig));

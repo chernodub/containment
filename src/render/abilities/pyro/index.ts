@@ -7,6 +7,7 @@ import { authoredVariation, impactBeat } from '../GraphicLanguage';
 import { POOL_FLAME_PHASE } from '../EffectAtlas';
 import { FxMode, type FxSlot } from '../FlagshipFx';
 import { BOON_PALETTE } from '../../vfx/BoonPalette';
+import { ShellMode } from '../../vfx/VolumetricVfxShaders';
 
 const FIRE = BOON_PALETTE.pyro.primary; // #ffb833 solar gold
 const CORE = BOON_PALETTE.pyro.core;    // #fff5d4 molten white-gold
@@ -120,19 +121,21 @@ class PyroPresentation implements AbilityPresentation {
           const cx = Math.cos(p.angle), sz = Math.sin(p.angle);
           for (let side = -1; side <= 1; side += 2) {
             kit.spawnBoonMesh({
-              kind: 'cone',
-              x: x - cx * 0.35 - sz * side * 0.22,
+              kind: 'vfx_flame_funnel',
+              x: x - cx * 0.32 - sz * side * 0.22,
               y: 0.72,
-              z: z - sz * 0.35 + cx * side * 0.22,
-              scale: [0.35, 0.9, 0.35],
+              z: z - sz * 0.32 + cx * side * 0.22,
+              scale: [0.36, 0.95, 0.36],
               endScale: 1.25,
               rotZ: -Math.PI / 2,
               rotY: -(p.angle + Math.PI),
-              life: 0.16,
-              color: FIRE,
+              life: 0.22,
+              color: 0xe66800,
               rimColor: CORE,
-              hdr: 2.8,
-              cover: 0.25,
+              mode: ShellMode.Pyro,
+              fresnel: 1.4,
+              cover: 0.72,
+              hdr: 2.35,
               curve: 'snap',
             });
           }
@@ -160,27 +163,40 @@ class PyroPresentation implements AbilityPresentation {
         return;
       }
       if (event.phase === 'burst') {
-        const ball = kit.fx.spawn(FxMode.Fire, x, z, .42);
-        ball.range = (event.radius ?? 42) / UNIT;
-        ball.arc = Math.PI * 2;
-        ball.h0 = .35; ball.h1 = 1.1; ball.param = .2; ball.intensity = .95;
+        const ballR = Math.max(0.95, (event.radius ?? 42) / UNIT);
         kit.burst(x, .6, z, 'pyro', 12, 2.2, .45);
         kit.flash(x, z, CORE, 9, 3.4, 3, .18);
-        // Mini-Combustion solar pop: 4 hooked radial flame blades + 3-4 dark charred slag shards
-        for (let i = 0; i < 4; i++) {
-          const a = i * Math.PI * 0.5 + 0.4;
-          kit.directedFlame(x, .42, z, .22, .65, a, 1.35, i * 2.1, .92);
-        }
+        kit.spawnBoonMesh({
+          kind: 'vfx_flame_funnel', x, y: 0.04, z,
+          scale: [ballR * 0.42, ballR * 1.05, ballR * 0.42], endScale: 1.18, spinY: 5.5,
+          life: 0.4, color: 0xff9e1b, rimColor: CORE,
+          mode: ShellMode.Pyro, fresnel: 1.4, cover: 0.78, noiseScale: 2.1, dispAmp: 0.1, hdr: 2.35, curve: 'burst',
+        });
+        kit.spawnBoonMesh({
+          kind: 'vfx_shock_torus', x, y: 0.16, z,
+          scale: ballR * 0.52, endScale: 1.9,
+          life: 0.36, color: 0xff9e1b, rimColor: CORE,
+          mode: ShellMode.Pyro, fresnel: 2.0, cover: 0.6, hdr: 2.3, curve: 'burst',
+        });
         if (!kit.low) {
           for (let i = 0; i < 4; i++) {
-            const a = i * 1.57 + 0.7;
+            const a = i * Math.PI * 0.5 + 0.4;
             kit.spawnBoonMesh({
-              kind: 'shard', x, y: 0.45, z,
-              vx: Math.cos(a) * (2.5 + (i % 2) * 1.4),
+              kind: 'vfx_flame_lick',
+              x: x + Math.cos(a) * 0.22, y: 0.08, z: z + Math.sin(a) * 0.22,
+              vx: Math.cos(a) * 1.8, vy: 0.5, vz: Math.sin(a) * 1.8,
+              scale: [0.58, 0.78, 0.58], endScale: 1.28,
+              rotX: 0.58, rotY: Math.PI * 0.5 - a,
+              life: 0.34, color: 0xe66800, rimColor: CORE,
+              mode: ShellMode.Pyro, fresnel: 1.35, cover: 0.74, hdr: 2.3, curve: 'burst',
+            });
+            kit.spawnBoonMesh({
+              kind: 'vfx_slag_chunk', x, y: 0.42, z,
+              vx: Math.cos(a + 0.3) * (2.6 + (i % 2) * 1.4),
               vy: 2.8 + (i % 2) * 1.2,
-              vz: Math.sin(a) * (2.5 + (i % 2) * 1.4),
-              gravity: -14, scale: 0.18, endScale: 0.28, spinX: 6, spinY: 4,
-              life: 0.48, color: 0x372717, rimColor: FIRE, hdr: 2.6, cover: 0.86, curve: 'burst',
+              vz: Math.sin(a + 0.3) * (2.6 + (i % 2) * 1.4),
+              gravity: -14, scale: 0.24, endScale: 0.32, spinX: 6, spinY: 4,
+              life: 0.5, color: 0x26211e, rimColor: FIRE, roughness: 0.44, metallic: 0.8, emissiveCore: 1.45, hdr: 2.25, curve: 'burst',
             });
           }
         }
@@ -200,11 +216,11 @@ class PyroPresentation implements AbilityPresentation {
           for (let i = 0; i < 6; i++) {
             const a = fanAngle + (i / 5 - 0.5) * 1.05;
             kit.spawnBoonMesh({
-              kind: 'shard',
+              kind: 'vfx_slag_chunk',
               x: x + Math.cos(a) * fanRange * 0.78, y: 0.2, z: z + Math.sin(a) * fanRange * 0.78,
               vx: Math.cos(a) * (2.2 + (i % 3) * 0.9), vy: 2.2 + (i % 2) * 1.2, vz: Math.sin(a) * (2.2 + (i % 3) * 0.9),
-              gravity: -12, scale: 0.16, endScale: 0.28, spinX: 5, spinY: 3.5,
-              life: 0.52, color: 0x372717, rimColor: FIRE, hdr: 2.6, cover: 0.85, curve: 'burst',
+              gravity: -12, scale: 0.22, endScale: 0.32, spinX: 5, spinY: 3.5,
+              life: 0.54, color: 0x26211e, rimColor: FIRE, roughness: 0.44, metallic: 0.8, emissiveCore: 1.45, hdr: 2.25, curve: 'burst',
             });
           }
         }
@@ -260,15 +276,27 @@ class PyroPresentation implements AbilityPresentation {
         kit.flash(tx, tz, CORE, isTriplet ? 18 : 24, Math.max(6, radius * 1.8), isTriplet ? 4 : 5, .28);
         kit.distort(tx, tz, radius * 1.1, .004, .65, true);
         kit.camera(isTriplet ? .18 : .26);
+        kit.spawnBoonMesh({
+          kind: 'vfx_shock_torus', x: tx, y: 0.16, z: tz,
+          scale: radius * 0.5, endScale: 1.95,
+          life: 0.42, color: 0xff9e1b, rimColor: CORE,
+          mode: ShellMode.Pyro, fresnel: 2.0, cover: 0.6, hdr: 2.3, curve: 'burst',
+        });
+        kit.spawnBoonMesh({
+          kind: 'vfx_flame_funnel', x: tx, y: 0.04, z: tz,
+          scale: [radius * 0.36, radius * 0.72, radius * 0.36], endScale: 1.18, spinY: 5.2,
+          life: 0.46, color: 0xe66800, rimColor: CORE,
+          mode: ShellMode.Pyro, fresnel: 1.45, cover: 0.72, hdr: 2.35, curve: 'burst',
+        });
         if (!kit.low) {
-          const shardCount = isTriplet ? 3 : 6;
+          const shardCount = isTriplet ? 4 : 7;
           for (let i = 0; i < shardCount; i++) {
             const a = heading + i * (Math.PI * 2 / shardCount);
             kit.spawnBoonMesh({
-              kind: 'shard', x: tx, y: 0.25, z: tz,
+              kind: 'vfx_slag_chunk', x: tx, y: 0.25, z: tz,
               vx: Math.cos(a) * (2.8 + (i % 2) * 1.4), vy: 3.1 + (i % 3) * 0.9, vz: Math.sin(a) * (2.8 + (i % 2) * 1.4),
-              gravity: -14, scale: 0.2, endScale: 0.3, spinX: 6, spinY: 4,
-              life: 0.54, color: 0x1b1410, rimColor: FIRE, hdr: 2.6, cover: 0.9, curve: 'burst',
+              gravity: -14, scale: 0.26, endScale: 0.34, spinX: 6, spinY: 4,
+              life: 0.56, color: 0x221b16, rimColor: FIRE, roughness: 0.46, metallic: 0.78, emissiveCore: 1.45, hdr: 2.25, curve: 'burst',
             });
           }
         }
@@ -323,17 +351,29 @@ class PyroPresentation implements AbilityPresentation {
             col.param = 1; col.range = 1.6; col.h0 = .05; col.h1 = 4.5; col.color = CORE; col.intensity = 1.6;
             kit.camera(.55);
             kit.spawnBoonMesh({
-              kind: 'ring', x, y: 0.42, z, scale: 0.8, endScale: radius / 0.8,
-              life: 0.42, color: FIRE, rimColor: CORE, hdr: 3.6, cover: 0.2, curve: 'burst',
+              kind: 'vfx_molten_core', x, y: 0.75, z, scale: 0.65, endScale: 0.4,
+              spinX: 3.2, spinY: 4.5, life: 0.52,
+              color: 0x221610, rimColor: CORE, roughness: 0.44, metallic: 0.2, emissiveCore: 2.0, hdr: 2.55, curve: 'snap',
+            });
+            kit.spawnBoonMesh({
+              kind: 'vfx_flame_funnel', x, y: 0.04, z,
+              scale: [radius * 0.38, radius * 0.95, radius * 0.38], endScale: 1.2, spinY: 6.2,
+              life: 0.52, color: 0xff9e1b, rimColor: CORE,
+              mode: ShellMode.Pyro, fresnel: 1.4, cover: 0.78, noiseScale: 2.1, dispAmp: 0.1, hdr: 2.35, curve: 'burst',
+            });
+            kit.spawnBoonMesh({
+              kind: 'vfx_shock_torus', x, y: 0.38, z, scale: 0.8, endScale: radius / 0.8,
+              life: 0.44, color: 0xe66800, rimColor: CORE,
+              mode: ShellMode.Pyro, fresnel: 2.2, cover: 0.56, hdr: 2.35, curve: 'burst',
             });
             if (!kit.low) {
-              for (let i = 0; i < 16; i++) {
+              for (let i = 0; i < 14; i++) {
                 const a = i * 2.39996 + 0.2, v = (i % 4) / 4;
                 kit.spawnBoonMesh({
-                  kind: 'shard', x, y: 0.55, z,
+                  kind: 'vfx_slag_chunk', x, y: 0.55, z,
                   vx: Math.cos(a) * (4.2 + v * 5.2), vy: 3.6 + v * 4.2, vz: Math.sin(a) * (4.2 + v * 5.2),
-                  gravity: -15, scale: 0.24, endScale: 0.3, spinX: 6.5, spinY: 4.2,
-                  life: 0.72, color: 0x372717, rimColor: FIRE, hdr: 2.7, cover: 0.88, curve: 'burst',
+                  gravity: -15, scale: 0.32, endScale: 0.34, spinX: 6.5, spinY: 4.2,
+                  life: 0.72, color: 0x26211e, rimColor: FIRE, roughness: 0.44, metallic: 0.8, emissiveCore: 1.5, hdr: 2.25, curve: 'burst',
                 });
               }
             }
@@ -537,7 +577,10 @@ class PyroPresentation implements AbilityPresentation {
     }
     kit.draw('spark', px, py, pz, 0.22, 0.26, 1, CORE, Math.max(0, 1 - t * 0.9));
     if (!kit.low && !kit.reducedMotion && t < 0.65) {
-      kit.pushImmediateBoonMesh({ kind: 'orb', x: px, y: py, z: pz, scale: 0.12, color: FIRE, rimColor: CORE, hdr: 3.4, cover: 0.45 });
+      kit.pushImmediateBoonMesh({
+        kind: 'vfx_molten_core', x: px, y: py, z: pz, scale: 0.16,
+        color: 0x221610, rimColor: CORE, roughness: 0.42, metallic: 0.2, emissiveCore: 2.0, hdr: 2.35,
+      });
     }
     // Landing ignition ring + sparks
     if (t >= 0.42) {
@@ -756,23 +799,24 @@ class PyroPresentation implements AbilityPresentation {
         kit.lightAt(zone.id, x, z, FIRE, 10 + 14 * ct, 7.5, 4, .48);
         const spin = kit.reducedMotion ? 0 : kit.time * (2 + 12 * ct * ct);
         kit.pushImmediateBoonMesh({
-          kind: 'orb', x, y: 1.65, z,
-          scale: 0.36 + 0.28 * ct * ct,
+          kind: 'vfx_molten_core', x, y: 1.65, z,
+          scale: 0.48 + 0.32 * ct * ct,
           rotX: spin * 0.55, rotY: spin,
-          color: 0xe67e00, rimColor: 0xffe082, hdr: 1.55 + 0.45 * ct, cover: 0.62, fresnel: 1.6,
+          color: 0x221610, rimColor: 0xffa81f, roughness: 0.44, metallic: 0.22, subsurface: 0.18, emissiveCore: 2.0,
+          hdr: 2.25 + 0.35 * ct, fresnel: 2.1,
         });
         const ringSpin = kit.reducedMotion ? 0 : kit.time * (4 + 10 * ct);
-        const ringScale = 0.65 + 0.35 * Math.sin(ct * Math.PI);
+        const ringScale = 0.7 + 0.35 * Math.sin(ct * Math.PI);
         kit.pushImmediateBoonMesh({
-          kind: 'ring', x, y: 1.65, z,
+          kind: 'vfx_shock_torus', x, y: 1.65, z,
           scale: ringScale, rotX: 0.66, rotY: ringSpin,
-          color: 0xc95a00, rimColor: 0xffe082, hdr: 1.5, cover: 0.2,
+          color: 0xd96000, rimColor: 0xffe082, mode: ShellMode.Pyro, fresnel: 2.2, hdr: 2.3, cover: 0.56,
         });
         if (!kit.low) {
           kit.pushImmediateBoonMesh({
-            kind: 'ring', x, y: 1.65, z,
-            scale: ringScale * 1.12, rotX: -0.66, rotY: -ringSpin * 1.15,
-            color: 0xe67e00, rimColor: 0xffe082, hdr: 1.45, cover: 0.18,
+            kind: 'vfx_shock_torus', x, y: 1.65, z,
+            scale: ringScale * 1.15, rotX: -0.66, rotY: -ringSpin * 1.15,
+            color: 0xe67e00, rimColor: 0xffe082, mode: ShellMode.Pyro, fresnel: 2.2, hdr: 2.25, cover: 0.52,
           });
           if (ct > 0.75 && emit) {
             for (let i = 0; i < 4; i++) {

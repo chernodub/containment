@@ -13,6 +13,7 @@ import { UNIT } from '../abilities/types';
 import { BoonBatch, Cut } from './BoonBatch';
 import { BOON_PALETTE, VITALITY_ROSE } from './BoonPalette';
 import { BoonMeshPool, type BoonMeshSpawn } from './BoonMeshPool';
+import { ShellMode } from './VolumetricVfxShaders';
 import { Cadence, createEscalationProfile, resolveEscalation } from './BoonEscalation';
 import {
   drawCryoBurst,
@@ -787,39 +788,63 @@ export class BoonVisuals {
       t = age / life,
       fade = 1 - t * t,
       cold = kind === 'frost';
-    q.card(Cut.Starburst, x, 0.88, z, 1.25 * esc.scale, 1.25 * esc.scale, primary, Math.max(0, 1 - t * 2.6), angle, t, 1.8 * esc.hdr);
+    q.card(Cut.Glow, x, 0.78, z, 0.52 * esc.scale, 0.52 * esc.scale, primary, Math.max(0, 1 - t * 2.6) * 0.72, 0, 0, 1.45 * esc.hdr);
     if (cold) {
-      q.deckRotated(Cut.Crescent, x, z, 2.2 * esc.scale, 2.2 * esc.scale, angle, ice, Math.max(0, 0.85 - t * 1.2), t * 0.5, 1.32 * Math.min(1.25, esc.hdr));
-      q.deck(Cut.Rime, x, z, 1.8 * ease(t) * esc.scale, ice, 0.82 * fade, -1 - seed, 1.2 * Math.min(1.25, esc.hdr));
+      q.deck(Cut.Rime, x, z, 1.8 * ease(t) * esc.scale, ice, 0.72 * fade, -1 - seed, 1.15 * Math.min(1.25, esc.hdr));
       if (!b.meshSpawned) {
         b.meshSpawned = true;
         spawnCryoBreakup3D(this.meshPool, x, z, angle, seed, this.low, this.calm, this.cryoFeedback);
+        this.meshPool.spawn({
+          kind: 'vfx_crystal_cluster', x, y: 0.02, z,
+          scale: [0.68 * esc.scale, 1.05 * esc.scale, 0.68 * esc.scale], endScale: 1.08,
+          rotY: seed, life: 0.56 * esc.linger,
+          color: 0x165e9c, rimColor: 0x7ef2ff, roughness: 0.14, metallic: 0.05, subsurface: 0.92, emissiveCore: 0.88,
+          fresnel: 2.4, rimStrength: 0.95, hdr: 2.3, curve: 'hold',
+        });
+        this.meshPool.spawn({
+          kind: 'vfx_shock_torus', x, y: 0.12, z,
+          scale: 0.72 * esc.scale, endScale: 1.85,
+          life: 0.42 * esc.linger, color: 0x1b7ed6, rimColor: 0x7ef2ff,
+          mode: ShellMode.Cryo, fresnel: 2.1, cover: 0.54, hdr: 2.2, curve: 'burst',
+        });
       }
     } else if (kind === 'burn') {
-      q.deck(Cut.Cinder, x, z, 1.85 * esc.scale, fire, 0.72 * fade, Math.abs(seed), 1.45 * esc.hdr);
-      q.deck(Cut.Corona, x, z, 2.1 * ease(t) * esc.scale, fire, 0.88 * fade, t * 2, 2.1 * esc.hdr);
+      q.deck(Cut.Cinder, x, z, 1.85 * esc.scale, fire, 0.68 * fade, Math.abs(seed), 1.32 * esc.hdr);
+      q.deck(Cut.Corona, x, z, 2.0 * ease(t) * esc.scale, fire, 0.74 * fade, t * 2, 1.35 * esc.hdr);
       if (!b.meshSpawned) {
         b.meshSpawned = true;
         this.emitFlash(x, 0.9, z, BOON_PALETTE.pyro.primary, 14 * esc.light, 5.2, 0.22, 2);
         this.emitShock(x, z, 2.4, 0.52 * esc.light, 0.38, true);
+        this.meshPool.spawn({
+          kind: 'vfx_flame_funnel', x, y: 0.04, z,
+          scale: [0.68 * esc.scale, 1.55 * esc.scale, 0.68 * esc.scale], endScale: 1.18, spinY: 5.5,
+          life: 0.44, color: 0xff9e1b, rimColor: 0xffd452,
+          mode: ShellMode.Pyro, fresnel: 1.4, cover: 0.76, noiseScale: 2.1, dispAmp: 0.1, hdr: 2.35, curve: 'burst',
+        });
+        this.meshPool.spawn({
+          kind: 'vfx_shock_torus', x, y: 0.16, z,
+          scale: 0.65 * esc.scale, endScale: 1.95,
+          life: 0.4, color: 0xff9e1b, rimColor: 0xffd452,
+          mode: ShellMode.Pyro, fresnel: 2.0, cover: 0.58, hdr: 2.3, curve: 'burst',
+        });
         if (!this.low) {
           for (let i = 0; i < 5; i++) {
             const a = i * 2.39996 + seed;
             this.meshPool.spawn({
-              kind: 'shard',
+              kind: 'vfx_slag_chunk',
               x, y: 0.45, z,
               vx: Math.cos(a) * (2.6 + noise(seed, i) * 2.4),
               vy: 2.6 + noise(seed + 3, i) * 2.6,
               vz: Math.sin(a) * (2.6 + noise(seed, i) * 2.4),
               gravity: -14,
-              scale: 0.2,
-              endScale: 0.28,
+              scale: 0.26,
+              endScale: 0.34,
               spinX: 6, spinY: 4,
-              life: 0.52,
-              color: 0x372717,
+              life: 0.54,
+              color: 0x26211e,
               rimColor: BOON_PALETTE.pyro.primary,
-              hdr: 2.5,
-              cover: 0.86,
+              roughness: 0.44, metallic: 0.8, emissiveCore: 1.45,
+              hdr: 2.25,
               curve: 'burst',
             });
           }
@@ -839,7 +864,7 @@ export class BoonVisuals {
         return;
       }
     }
-    const count = this.low ? 7 : Math.round(14 * esc.density);
+    const count = this.low ? 5 : Math.round(10 * esc.density);
     for (let i = 0; i < count && !q.full; i++) {
       const k = noise(seed, i),
         a = angle + (cold ? 2.7 * ((i + k) / count - 0.5) : i * 2.4);
@@ -849,24 +874,10 @@ export class BoonVisuals {
       const u = x + dx * r,
         v = z + dz * r;
       const h = 0.68 + (this.calm ? 0.3 : 1) * t * (2.1 + k * 3 - 4.1 * t);
-      if (cold)
-        q.card(
-          Cut.Splinter,
-          u,
-          Math.max(0.09, h),
-          v,
-          0.08 + k * 0.08,
-          0.27 + k * 0.31,
-          ice,
-          fade,
-          seed + i * 2.4 + (this.calm ? 0 : t * 4),
-          0,
-          1.4 * esc.hdr,
-        );
-      else if (kind === 'burn') {
-        if (i % 2)
-          q.card(Cut.Tongue, u, 0.58 + t, v, 0.22 + k * 0.21, 0.4 + k * 0.48, fire, fade, -dx * 0.54, seed + i + t * 7, 1.6 * esc.hdr);
-        else q.line(u, 0.7 + t, v, u + dx * 0.28, 1 + t * 1.6, v + dz * 0.28, 0.072, gold, fade, 1, Cut.Strand, 1.6 * esc.hdr);
+      if (cold) {
+        q.line(u - dx * 0.24, Math.max(0.09, h - 0.06), v - dz * 0.24, u, Math.max(0.09, h), v, 0.055, ice, fade, 1, Cut.Strand, 1.35 * esc.hdr);
+      } else if (kind === 'burn') {
+        q.line(u, 0.55 + t * 0.5, v, u + dx * 0.28, 0.95 + t * 1.2, v + dz * 0.28, 0.072, i % 2 ? fire : gold, fade, 1, Cut.Strand, 1.45 * esc.hdr);
       } else q.line(u - dx * 0.38, 0.77, v - dz * 0.38, u, Math.max(0.18, h), v, 0.084, arc, fade, 1, Cut.Strand, 1.8 * esc.hdr);
     }
   }
@@ -1033,8 +1044,8 @@ export class BoonVisuals {
       const front = this.calm ? 1 : ease(Math.min(1, t * 2.6));
       const endX = x + dx * front,
         endZ = z + dz * front;
-      q.line(x, 0.92, z, endX, 0.88, endZ, (cold ? 0.18 : 0.23) * esc.scale, b.primary, fade * 0.88, this.time * 3, Cut.Beam, 1.5 * esc.hdr);
-      q.card(Cut.Starburst, endX, 0.9, endZ, 0.7 * esc.scale, 0.7 * esc.scale, b.primary, fade, seed, t, 1.7 * esc.hdr);
+      q.line(x, 0.92, z, endX, 0.88, endZ, (cold ? 0.18 : 0.23) * esc.scale, b.primary, fade * 0.88, this.time * 3, Cut.Beam, 1.45 * esc.hdr);
+      q.card(Cut.Glow, endX, 0.85, endZ, 0.36 * esc.scale, 0.36 * esc.scale, b.primary, fade * 0.72, 0, 0, 1.42 * esc.hdr);
       for (let i = 0; i < n; i++) {
         const f = (i + 0.5) / n,
           k = noise(seed, i);
@@ -1042,26 +1053,13 @@ export class BoonVisuals {
         const px = x + dx * f * front - dz * side,
           pz = z + dz * f * front + dx * side;
         const h = 0.84 + (cold ? t * (k * 2 - t * 2) : t * 0.64 + 0.14 * Math.sin(i * 2.1));
-        if (cold)
-          q.card(
-            Cut.Splinter,
-            px,
-            h,
-            pz,
-            0.06 + k * 0.06,
-            0.17 + k * 0.26,
-            i % 2 ? ice : frost,
-            fade,
-            Math.atan2(-dx, -dz) + (k - 0.5) * (this.calm ? 0.6 : 1 + t * 6),
-            0,
-            1.4 * esc.hdr,
-          );
-        else {
+        if (cold) {
+          q.line(px - dx * 0.18, h, pz - dz * 0.18, px, h + 0.04, pz, 0.052, i % 2 ? ice : frost, fade * 0.85, 1, Cut.Strand, 1.35 * esc.hdr);
+        } else {
           const tilt = Math.max(-1, Math.min(1, -dx / len + (k - 0.5) * 1.4));
-          q.card(Cut.Tongue, px, h, pz, 0.16 + k * 0.2, 0.24 + k * 0.47, fire, 0.86 * fade, tilt, seed + i + t * 9, 1.55 * esc.hdr);
-          if (!this.low && i % 2) q.line(px, h + 0.14, pz, px - tilt * 0.16, h + 0.27 + k * 0.26, pz, 0.052, gold, fade, 0, Cut.Strand, 1.7 * esc.hdr);
+          q.line(px, h, pz, px - tilt * 0.24, h + 0.34 + k * 0.24, pz, 0.068, i % 2 ? gold : fire, fade * 0.85, 1, Cut.Strand, 1.48 * esc.hdr);
         }
-        if (!this.low && i % 3 === 0) q.card(Cut.Pearl, px, h + 0.42, pz, 0.045, 0.088, cold ? frost : gold, fade, 0, 0, 1.6);
+        if (!this.low && i % 3 === 0) q.card(Cut.Pearl, px, h + 0.32, pz, 0.045, 0.08, cold ? frost : gold, fade, 0, 0, 1.5);
       }
     } else {
       const cold = kind === 'frost',
@@ -1084,23 +1082,11 @@ export class BoonVisuals {
         1.7 * esc.hdr,
       );
       if (cold) {
-        const n = Math.min(this.low ? 4 : 12, Math.ceil(len * 2));
+        const n = Math.min(this.low ? 3 : 6, Math.ceil(len));
         for (let i = 0; i < n; i++) {
           const k = (i + 0.5) / n,
             w = ((i % 2 ? 1 : -1) * (0.055 + t * 0.36)) / len;
-          q.card(
-            Cut.Splinter,
-            x + dx * k - dz * w,
-            0.82 + 0.14 * Math.sin(i),
-            z + dz * k + dx * w,
-            0.047,
-            0.17,
-            ice,
-            fade,
-            i * 2.4 + seed,
-            0,
-            1.4 * esc.hdr,
-          );
+          q.line(x + dx * k - dz * w, 0.82, z + dz * k + dx * w, x + dx * Math.min(1, k + 0.08) - dz * w, 0.84, z + dz * Math.min(1, k + 0.08) + dx * w, 0.048, ice, fade * 0.82, 1, Cut.Strand, 1.35 * esc.hdr);
         }
       }
     }
@@ -1274,19 +1260,16 @@ export class BoonVisuals {
       const beat = calm ? 1 : 0.88 + 0.16 * Math.sin(b.age * 21 + i * 2.1);
       const flare = calm ? 1 : 1 + 0.5 * Math.max(0, 1 - Math.abs(front - k) * 5);
       const h = (0.52 + 0.46 * noise(seed + 7, i)) * beat * flare * on * (0.4 + 0.6 * fade);
-      q.card(
-        i % 5 === 0 ? Cut.Plume : Cut.Tongue,
-        px,
-        h * 0.82,
-        pz,
-        h * 0.56,
-        h,
-        i % 4 ? fire : gold,
-        fade,
-        -ux * 0.42,
-        seed + i * 1.3 + (calm ? 0 : b.age * 9),
-        1.5 * esc.hdr,
-      );
+      if (!b.meshSpawned && i % 4 === 0 && this.meshPool) {
+        this.meshPool.spawn({
+          kind: this.low ? 'vfx_flame_funnel' : 'vfx_flame_lick',
+          x: px, y: 0.04, z: pz,
+          scale: [h * 0.55, h * 0.95, h * 0.55], endScale: 1.2,
+          rotX: this.low ? 0 : 0.35, rotY: Math.PI * 0.5 - b.angle,
+          life: 0.42, color: 0xe66800, rimColor: 0xffcf50,
+          mode: ShellMode.Pyro, fresnel: 1.4, cover: 0.72, hdr: 2.3, curve: 'burst',
+        });
+      }
       if (!this.low && i % 2 === 0) {
         const rise = fraction(j + b.age * (calm ? 0.2 : 1.5));
         q.card(Cut.Pearl, px + 0.12 * Math.sin(i + b.age * 5), 0.4 + 1.5 * rise, pz, 0.045, 0.075, gold, (1 - rise) * fade * on, 0, 0, 1.8);
@@ -1460,21 +1443,10 @@ export class BoonVisuals {
             this.lightning(ax, az, u, v, b.seed + i, t, fade, false, 0.44, h, true, false, esc.hdr);
             q.card(Cut.Pearl, u, h, v, 0.095, 0.095, bolt, fade, 0, 0, 1.7);
           } else {
-            q.line(ax, 0.44, az, u, h, v, punch ? 0.15 : 0.088, i === 1 ? secondary : primary, fade, 1, Cut.Beam, 1.6 * esc.hdr);
-            const cut = punch ? Cut.Chevron : primary === ice ? Cut.Splinter : Cut.Tongue;
-            q.card(
-              cut,
-              u,
-              h,
-              v,
-              primary === fire ? 0.28 : punch ? 0.38 : 0.115,
-              punch ? 0.32 : 0.49 - 0.22 * k,
-              primary,
-              fade,
-              -dx * 0.98 + side * dz * 0.73,
-              b.seed + i + t * 5,
-              1.65 * esc.hdr,
-            );
+            q.line(ax, 0.44, az, u, h, v, punch ? 0.15 : 0.088, i === 1 ? secondary : primary, fade, 1, Cut.Beam, 1.55 * esc.hdr);
+            if (punch) {
+              q.card(Cut.Chevron, u, h, v, 0.38, 0.32, primary, fade, -dx * 0.98 + side * dz * 0.73, 0, 1.5 * esc.hdr);
+            }
           }
         }
       }
@@ -1499,45 +1471,27 @@ export class BoonVisuals {
       return;
     }
     if (b.protocol === 'flash-vent') {
-      const n = this.low ? 5 : 10;
-      for (let i = 0; i < n; i++) {
-        const s = (i + 1) / n,
-          dist = ventLength * s,
-          heat = fade * ease(Math.min(1, (t * 5) / s));
-        q.card(
-          i % 3 === 0 ? Cut.Plume : Cut.Tongue,
-          x + dx * dist,
-          0.47,
-          z + dz * dist,
-          0.32,
-          0.74 - 0.27 * s,
-          fire,
-          heat,
-          -dx * 0.89,
-          b.seed + i + t * 6,
-          1.6 * esc.hdr,
-        );
+      if (!b.meshSpawned && this.meshPool) {
+        this.meshPool.spawn({
+          kind: 'vfx_shock_wedge', x, y: 0.52, z,
+          scale: [0.9, 0.8, Math.min(2.4, ventLength * 0.55)], endScale: 1.24,
+          rotY: Math.PI * 0.5 - b.angle, life: 0.32,
+          color: 0xe66800, rimColor: 0xffcf50, mode: ShellMode.Pyro, fresnel: 1.8, cover: 0.62, hdr: 2.3, curve: 'snap',
+        });
       }
       return;
     }
     if (b.protocol === 'firestorm') {
-      const rise = (this.calm ? 1.06 : 1.74) * ease(Math.min(1, t * 4)) * (1 - 0.65 * t);
-      q.deck(Cut.Corona, x, z, 2.2 * esc.scale, fire, fade * 0.88, t * 2.5, 2.1 * esc.hdr);
-      q.deck(Cut.Glyph, x, z, 1.85 * esc.scale, gold, fade * 0.55, t, 1.5 * esc.hdr);
-      for (let i = -1; i <= 1; i++)
-        q.card(
-          Cut.Tongue,
-          x + i * 0.38,
-          rise,
-          z,
-          0.55 * esc.scale,
-          rise * (i ? 0.84 : 1.38),
-          i ? fire : gold,
-          fade,
-          -i * 0.25,
-          b.seed + i * 2 + t * 9,
-          2.0 * esc.hdr,
-        );
+      q.deck(Cut.Corona, x, z, 2.0 * esc.scale, fire, fade * 0.74, t * 2.5, 1.32 * esc.hdr);
+      q.deck(Cut.Glyph, x, z, 1.75 * esc.scale, gold, fade * 0.52, t, 1.25 * esc.hdr);
+      if (!b.meshSpawned && this.meshPool) {
+        this.meshPool.spawn({
+          kind: 'vfx_vortex_funnel', x, y: 0.04, z,
+          scale: [1.35 * esc.scale, 2.45 * esc.scale, 1.35 * esc.scale], endScale: 1.2, spinY: 8,
+          life: 0.55, color: 0xe66800, rimColor: 0xffcf50,
+          mode: ShellMode.Pyro, fresnel: 1.5, cover: 0.72, hdr: 2.3, curve: 'burst',
+        });
+      }
       return;
     }
     if (b.protocol === 'storm-network') {
@@ -1583,20 +1537,7 @@ export class BoonVisuals {
       const u = x + cdx * s,
         v = z + cdz * s,
         h = 0.16 + Math.sin(Math.PI * t) * (singular ? 1.2 : 0.68);
-      q.line(u - 0.32 * cdx + 0.21 * k * cdz, h * 0.52, v - 0.32 * cdz - 0.21 * k * cdx, u, h, v, 0.11, c, 1 - t, 0, Cut.Strand, 1.6 * esc.hdr);
-      q.card(
-        c === ice ? Cut.Splinter : c === fire ? Cut.Tongue : Cut.Crescent,
-        u,
-        h,
-        v,
-        singular ? 0.28 : 0.18,
-        singular ? 0.42 : 0.26,
-        c,
-        1 - t * t,
-        -cdx * 0.8,
-        t,
-        1.75 * esc.hdr,
-      );
+      q.line(u - 0.32 * cdx + 0.21 * k * cdz, h * 0.52, v - 0.32 * cdz - 0.21 * k * cdx, u, h, v, 0.11, c, 1 - t, 0, Cut.Strand, 1.55 * esc.hdr);
     }
   }
 
@@ -1755,30 +1696,30 @@ export class BoonVisuals {
 
       if (kind === 'shatter') {
         this.meshPool.spawn({
-          kind: 'vfx_blast_dome',
-          x, y: 0.02, z,
-          scale: [Math.max(0.55, reach * 0.52), Math.max(0.45, reach * 0.42), Math.max(0.55, reach * 0.52)],
-          endScale: 1.38,
+          kind: 'vfx_shock_torus',
+          x, y: 0.14, z,
+          scale: Math.max(0.55, reach * 0.48),
+          endScale: 1.82,
           life: 0.42 * esc.linger,
           color: 0x1b7ed6,
           rimColor: BOON_PALETTE.cryo.primary,
-          mode: 3,
-          scrollU: 0.25, scrollV: 1.9, noiseScale: 1.8, dispAmp: 0.04,
-          fresnel: 1.95, cover: 0.68,
-          hdr: (esc.step >= 3 ? 2.15 : 1.95) * esc.hdr,
+          mode: ShellMode.Cryo,
+          scrollU: 0.3, scrollV: 2.2, noiseScale: 1.9, dispAmp: 0.04,
+          fresnel: 2.1, cover: 0.56,
+          hdr: (esc.step >= 3 ? 2.25 : 2.1) * esc.hdr,
           curve: 'burst',
         });
-        const spireCount = this.low ? (esc.step >= 2 ? 2 : 0) : esc.step === 0 ? 0 : esc.step === 1 ? 2 : esc.step === 2 ? 4 : 7;
+        const spireCount = this.low ? (esc.step >= 2 ? 2 : 1) : esc.step === 0 ? 1 : esc.step === 1 ? 3 : esc.step === 2 ? 5 : 7;
         for (let i = 0; i < spireCount; i++) {
           const a = b.angle + (i * tau) / spireCount + (noise(seed, i) - 0.5) * 0.35;
           const dist = (esc.step >= 3 ? 0.38 : 0.24) + noise(seed + 3, i) * reach * (esc.step >= 3 ? 0.38 : 0.26);
-          const spireH = (esc.step >= 3 ? 1.25 : esc.step === 2 ? 0.92 : 0.65) + noise(seed + 7, i) * 0.55;
+          const spireH = (esc.step >= 3 ? 1.42 : esc.step === 2 ? 1.08 : 0.82) + noise(seed + 7, i) * 0.55;
           this.meshPool.spawn({
             kind: i % 2 === 0 ? 'vfx_crystal_cluster' : 'vfx_crystal_obelisk',
             x: x + Math.cos(a) * dist,
             y: 0.0,
             z: z + Math.sin(a) * dist,
-            scale: [0.32 + esc.step * 0.11, spireH * esc.scale, 0.32 + esc.step * 0.11],
+            scale: [0.42 + esc.step * 0.12, spireH * esc.scale, 0.42 + esc.step * 0.12],
             endScale: esc.step >= 3 ? 1.24 : 1.12,
             rotX: Math.sin(a) * 0.28,
             rotZ: -Math.cos(a) * 0.28,
@@ -1786,18 +1727,18 @@ export class BoonVisuals {
             life: 0.58 * esc.linger,
             color: 0x165e9c,
             rimColor: BOON_PALETTE.cryo.primary,
-            roughness: 0.14, metallic: 0.05, subsurface: 0.92, emissiveCore: 0.75,
+            roughness: 0.14, metallic: 0.05, subsurface: 0.92, emissiveCore: 0.85,
             fresnel: 2.4, rimStrength: 0.95,
-            hdr: (esc.step >= 3 ? 2.6 : 2.2) * esc.hdr,
+            hdr: (esc.step >= 3 ? 2.5 : 2.2) * esc.hdr,
             curve: 'snap',
           });
         }
-        const shardCount = this.low ? 0 : esc.step === 0 ? 3 : esc.step === 1 ? 4 : esc.step === 2 ? 6 : 11;
+        const shardCount = this.low ? 0 : esc.step === 0 ? 4 : esc.step === 1 ? 6 : esc.step === 2 ? 8 : 12;
         for (let i = 0; i < shardCount; i++) {
           const a = i * 2.39996 + seed;
-          const spd = 2.6 + noise(seed + 11, i) * (esc.step >= 3 ? 5.2 : 3.6);
+          const spd = 3.2 + noise(seed + 11, i) * (esc.step >= 3 ? 5.6 : 4.0);
           this.meshPool.spawn({
-            kind: 'shard',
+            kind: 'vfx_ice_shard',
             x,
             y: 0.55,
             z,
@@ -1805,50 +1746,67 @@ export class BoonVisuals {
             vy: 2.3 + noise(seed + 13, i) * (esc.step >= 3 ? 4.4 : 2.8),
             vz: Math.sin(a) * spd * esc.scale,
             gravity: -13.5,
-            scale: (esc.step === 0 ? 0.2 : 0.24 + esc.step * 0.05 + noise(seed + 17, i) * 0.16) * esc.scale,
-            endScale: 0.3,
+            scale: (esc.step === 0 ? 0.34 : 0.4 + esc.step * 0.06 + noise(seed + 17, i) * 0.18) * esc.scale,
+            endScale: 0.34,
             rotX: a,
             rotY: i * 1.1,
             spinX: 6.5,
             spinY: 4.2,
             spinZ: 3.1,
-            life: 0.52 * esc.linger,
-            color: i % 3 === 0 ? BOON_PALETTE.cryo.core : BOON_PALETTE.cryo.primary,
-            rimColor: BOON_PALETTE.cryo.rim,
-            hdr: 2.4 * esc.hdr,
-            cover: 0.88,
+            life: 0.54 * esc.linger,
+            color: 0x2278bd,
+            rimColor: BOON_PALETTE.cryo.primary,
+            roughness: 0.12, metallic: 0.05, subsurface: 0.92, emissiveCore: 0.72,
+            hdr: 2.3 * esc.hdr,
             curve: 'burst',
           });
         }
       } else if (kind === 'combustion') {
         this.meshPool.spawn({
-          kind: 'vfx_blast_dome',
-          x, y: 0.02, z,
-          scale: [Math.max(0.55, reach * 0.52), Math.max(0.45, reach * 0.42), Math.max(0.55, reach * 0.52)],
-          endScale: 1.42,
-          life: 0.44 * esc.linger,
-          color: 0xd95800,
-          rimColor: 0xffb833,
-          mode: 0,
-          scrollU: 0.3, scrollV: 2.2, noiseScale: 1.7, dispAmp: 0.06,
-          fresnel: 1.6, cover: 0.78,
-          hdr: (esc.step >= 3 ? 2.2 : 1.95) * esc.hdr,
+          kind: 'vfx_shock_torus',
+          x, y: 0.16, z,
+          scale: Math.max(0.55, reach * 0.46),
+          endScale: 1.88,
+          life: 0.42 * esc.linger,
+          color: 0xff9e1b,
+          rimColor: 0xffd452,
+          mode: ShellMode.Pyro,
+          scrollU: 0.4, scrollV: 2.5, noiseScale: 2.0, dispAmp: 0.06,
+          fresnel: 2.0, cover: 0.6,
+          hdr: (esc.step >= 3 ? 2.3 : 2.15) * esc.hdr,
           curve: 'burst',
         });
         this.meshPool.spawn({
           kind: 'vfx_flame_funnel',
           x, y: 0.02, z,
-          scale: [0.65 * esc.scale, (0.95 + esc.step * 0.25) * esc.scale, 0.65 * esc.scale],
+          scale: [0.72 * esc.scale, (1.25 + esc.step * 0.28) * esc.scale, 0.72 * esc.scale],
           endScale: 1.18,
+          spinY: 5.2,
           life: 0.52 * esc.linger,
-          color: 0xe66800,
-          rimColor: 0xffb833,
-          mode: 0,
-          scrollU: 0.35, scrollV: 2.1, noiseScale: 1.6, dispAmp: 0.08,
-          fresnel: 1.5, cover: 0.84,
-          hdr: 2.1 * esc.hdr,
+          color: 0xff9e1b,
+          rimColor: 0xffd452,
+          mode: ShellMode.Pyro,
+          scrollU: 0.45, scrollV: 2.6, noiseScale: 2.1, dispAmp: 0.1,
+          fresnel: 1.4, cover: 0.78,
+          hdr: 2.3 * esc.hdr,
           curve: 'burst',
         });
+        if (!this.low) {
+          for (let k = 0; k < 4; k++) {
+            const ka = seed + k * (tau / 4);
+            this.meshPool.spawn({
+              kind: 'vfx_flame_lick',
+              x: x + Math.cos(ka) * 0.34, y: 0.06, z: z + Math.sin(ka) * 0.34,
+              vx: Math.cos(ka) * 1.8, vy: 0.5, vz: Math.sin(ka) * 1.8,
+              scale: [0.66 * esc.scale, 0.96 * esc.scale, 0.66 * esc.scale],
+              endScale: 1.24, rotX: 0.52, rotY: Math.PI * 0.5 - ka,
+              life: 0.44 * esc.linger,
+              color: 0xff9e1b, rimColor: 0xffd452,
+              mode: ShellMode.Pyro, scrollU: 0.3, scrollV: 2.8, noiseScale: 2.0, dispAmp: 0.09,
+              fresnel: 1.35, cover: 0.78, hdr: 2.3 * esc.hdr, curve: 'burst',
+            });
+          }
+        }
         if (esc.step >= 2) {
           this.meshPool.spawn({
             kind: 'ring',
@@ -1978,7 +1936,33 @@ export class BoonVisuals {
       if (!this.low && kind !== 'impact') q.deck(Cut.Glow, x, z, reach, c, 0.25 * fade);
     }
 
-    const count = big ? (this.low ? 9 : Math.min(28, Math.round(18 * esc.density))) : this.low ? 4 : 7;
+    if (cold) {
+      if (!b.meshSpawned && this.meshPool) {
+        this.meshPool.spawn({
+          kind: 'vfx_crystal_cluster', x, y: 0.02, z,
+          scale: [0.65 * esc.scale, 0.9 * esc.scale, 0.65 * esc.scale], endScale: 1.06,
+          life: 0.45, color: 0x165e9c, rimColor: 0x7ef2ff, roughness: 0.14, subsurface: 0.92, hdr: 2.2, curve: 'hold',
+        });
+        b.meshSpawned = true;
+      }
+    } else if (hot) {
+      if (!b.meshSpawned && this.meshPool) {
+        this.meshPool.spawn({
+          kind: 'vfx_shock_torus', x, y: 0.14, z,
+          scale: Math.max(0.52, reach * 0.44), endScale: 1.85,
+          life: 0.38, color: 0xff9e1b, rimColor: 0xffd452,
+          mode: ShellMode.Pyro, fresnel: 2.0, cover: 0.6, hdr: 2.3, curve: 'burst',
+        });
+        this.meshPool.spawn({
+          kind: 'vfx_flame_funnel', x, y: 0.04, z,
+          scale: [reach * 0.36, reach * 0.68, reach * 0.36], endScale: 1.18, spinY: 5,
+          life: 0.42, color: 0xff9e1b, rimColor: 0xffd452,
+          mode: ShellMode.Pyro, fresnel: 1.4, cover: 0.78, noiseScale: 2.1, dispAmp: 0.1, hdr: 2.3, curve: 'burst',
+        });
+        b.meshSpawned = true;
+      }
+    }
+    const count = big ? (this.low ? 6 : Math.min(18, Math.round(12 * esc.density))) : this.low ? 3 : 6;
     for (let i = 0; i < count && !q.full; i++) {
       const k = noise(seed, i),
         j = noise(seed + 19, i),
@@ -1996,37 +1980,9 @@ export class BoonVisuals {
         v = z + dz * s;
       const y = Math.max(0.08, h + travel * (life * (1.9 + 3 * j) - life * life * 4.8));
       if (cold) {
-        const length = (big ? 0.18 : 0.12) + k * (big ? 0.34 : 0.17);
-        q.card(
-          Cut.Splinter,
-          u,
-          y,
-          v,
-          length * (0.22 + 0.21 * j),
-          length * (1 - life * 0.45),
-          i % 3 ? ice : frost,
-          alpha,
-          -dx * 1.52 + life * travel * (j - 0.5) * 5,
-          0,
-          1.5 * esc.hdr,
-        );
-        if (big && i % 3 === 0)
-          q.line(u - dx * 0.43, y - 0.04, v - dz * 0.43, u, y, v, 0.052, frost, alpha * 0.65, 1, Cut.Strand, 1.6 * esc.hdr);
+        q.line(u - dx * 0.36, Math.max(0.08, y - 0.05), v - dz * 0.36, u, y, v, 0.055, i % 3 ? ice : frost, alpha * 0.85, 1, Cut.Strand, 1.45 * esc.hdr);
       } else if (hot && i % 2 === 0) {
-        const size = (0.32 + 0.44 * j) * (big ? 1.23 : 0.68) * (0.45 + 0.65 * Math.sin(life * Math.PI));
-        q.card(
-          i % 4 === 0 ? Cut.Plume : Cut.Tongue,
-          x + dx * s * 0.56,
-          h * 0.45 + size + life * travel * 0.62,
-          z + dz * s * 0.56,
-          size * 0.58,
-          size,
-          i % 4 === 0 ? emberRim : fire,
-          alpha,
-          -dx * 0.47,
-          seed + i + life * travel * 6,
-          (i % 4 === 0 ? 1.25 : 1.75) * esc.hdr,
-        );
+        q.line(u - dx * 0.32, y, v - dz * 0.32, u, y + 0.24, v, 0.072, i % 4 === 0 ? gold : fire, alpha * 0.85, 1, Cut.Strand, 1.45 * esc.hdr);
       } else if (kind === 'poison') {
         const size = 0.06 + j * 0.15;
         q.card(Cut.Pearl, u, y, v, size, size, c, alpha);
@@ -2036,8 +1992,6 @@ export class BoonVisuals {
         const hue = kind === 'arc' ? bolt : ordnanceCore;
         q.line(u - dx * length, y - (0.46 - life) * length, v - dz * length, u, y, v, 0.05 + j * 0.051, hue, alpha, 1, Cut.Strand, 1.6 * esc.hdr);
         if (i % 3 === 0) q.card(Cut.Glow, u, y, v, 0.14, 0.14, hue, alpha, 0, 0, 1.5);
-        if (!this.low && big && i % 2 === 0)
-          q.card(Cut.Splinter, u, y + 0.085, v, 0.036, 0.087, hue, alpha, seed + i + t * 4, 0, 1.5 * esc.hdr);
       }
     }
   }

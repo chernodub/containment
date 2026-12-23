@@ -248,6 +248,51 @@ export class BoonMeshPool {
   private disposed = false;
   private templatesBound = false;
   private prepareWork: Promise<void> | null = null;
+  private pyroMinX = 0;
+  private pyroMaxX = 0;
+  private pyroMinZ = 0;
+  private pyroMaxZ = 0;
+  private pyroActive = false;
+  private immPyroMinX = 0;
+  private immPyroMaxX = 0;
+  private immPyroMinZ = 0;
+  private immPyroMaxZ = 0;
+  private immPyroActive = false;
+
+  /** Bounding circle of active Pyro volumetric shells rendered this frame (zero allocations). */
+  readPyroBounds(out: { x: number; z: number; radius: number }): boolean {
+    if (!this.pyroActive) return false;
+    out.x = (this.pyroMinX + this.pyroMaxX) * 0.5;
+    out.z = (this.pyroMinZ + this.pyroMaxZ) * 0.5;
+    out.radius = Math.max(0.5, Math.hypot(this.pyroMaxX - this.pyroMinX, this.pyroMaxZ - this.pyroMinZ) * 0.5 + 0.65);
+    return true;
+  }
+
+  private includePyro(x: number, z: number, r: number, immediate: boolean): void {
+    if (immediate) {
+      if (!this.immPyroActive) {
+        this.immPyroActive = true;
+        this.immPyroMinX = x - r; this.immPyroMaxX = x + r;
+        this.immPyroMinZ = z - r; this.immPyroMaxZ = z + r;
+      } else {
+        if (x - r < this.immPyroMinX) this.immPyroMinX = x - r;
+        if (x + r > this.immPyroMaxX) this.immPyroMaxX = x + r;
+        if (z - r < this.immPyroMinZ) this.immPyroMinZ = z - r;
+        if (z + r > this.immPyroMaxZ) this.immPyroMaxZ = z + r;
+      }
+      return;
+    }
+    if (!this.pyroActive) {
+      this.pyroActive = true;
+      this.pyroMinX = x - r; this.pyroMaxX = x + r;
+      this.pyroMinZ = z - r; this.pyroMaxZ = z + r;
+    } else {
+      if (x - r < this.pyroMinX) this.pyroMinX = x - r;
+      if (x + r > this.pyroMaxX) this.pyroMaxX = x + r;
+      if (z - r < this.pyroMinZ) this.pyroMinZ = z - r;
+      if (z + r > this.pyroMaxZ) this.pyroMaxZ = z + r;
+    }
+  }
 
   constructor(scene: T.Scene, emptyPriorityTexture: T.Texture, maskTexture: T.Texture) {
     this.root.name = 'boon-meshes-3d';
@@ -599,6 +644,9 @@ export class BoonMeshPool {
     b.colRim.setXYZW(idx, this.scratchRim.r, this.scratchRim.g, this.scratchRim.b, dissolve);
     b.attr2.setXYZW(idx, resolved.p0, resolved.p1, resolved.p2, resolved.p3);
     b.attr3.setXYZW(idx, resolved.q0, resolved.q1, resolved.q2, resolved.q3);
+    if (b.isShell && resolved.q3 < 0.5) {
+      this.includePyro(spec.x, spec.z, Math.max(sx, sz) * 1.15, true);
+    }
     b.immediateCount++;
     return true;
   }
@@ -607,6 +655,12 @@ export class BoonMeshPool {
     if (this.disposed) return;
     this.shellMaterial.uniforms.uTime.value = time;
     this.solidMaterial.uniforms.uTime.value = time;
+    this.pyroActive = this.immPyroActive;
+    if (this.immPyroActive) {
+      this.pyroMinX = this.immPyroMinX; this.pyroMaxX = this.immPyroMaxX;
+      this.pyroMinZ = this.immPyroMinZ; this.pyroMaxZ = this.immPyroMaxZ;
+    }
+    this.immPyroActive = false;
 
     for (let k = 0; k < VFX_MESH_NAMES.length; k++) {
       const b = this.buckets[VFX_MESH_NAMES[k]];
@@ -649,6 +703,9 @@ export class BoonMeshPool {
         b.colRim.setXYZW(write, s.rr, s.rg, s.rb, dissolve);
         b.attr2.setXYZW(write, s.p0, s.p1, s.p2, s.p3);
         b.attr3.setXYZW(write, s.q0, s.q1, s.q2, s.q3);
+        if (b.isShell && s.q3 < 0.5) {
+          this.includePyro(s.x, s.z, Math.max(s.sx, s.sz) * mul * 1.15, false);
+        }
         write++;
       }
 

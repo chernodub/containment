@@ -245,6 +245,25 @@ export class PostPipeline {
   setFlameGrade(x: number, z: number, radius: number): void {
     this.flameGrade.set(x, z, radius);
   }
+  /** Union a Pyro world-space circle into the active post-tonemap chroma-restore region. */
+  expandFlameGrade(x: number, z: number, radius: number): void {
+    if (radius <= 0) return;
+    if (this.flameGrade.z <= 0) {
+      this.flameGrade.set(x, z, radius);
+      return;
+    }
+    const dx = x - this.flameGrade.x;
+    const dz = z - this.flameGrade.y;
+    const dist = Math.hypot(dx, dz);
+    if (dist + radius <= this.flameGrade.z) return;
+    if (dist + this.flameGrade.z <= radius) {
+      this.flameGrade.set(x, z, radius);
+      return;
+    }
+    const nr = (dist + this.flameGrade.z + radius) * 0.5;
+    const shift = (nr - this.flameGrade.z) / Math.max(dist, 1e-4);
+    this.flameGrade.set(this.flameGrade.x + dx * shift, this.flameGrade.y + dz * shift, nr);
+  }
   private readonly abilityPresentation = new Vector3();
   private readonly softDepth: SoftParticleDepth;
   private softParticleBinding?: {enabled:()=>boolean;receive:(depth:DepthTexture|null)=>void;release:()=>void};

@@ -782,18 +782,16 @@ export class AttackEffects {
    if((blast||fiery)&&!this.warningNear(p.x,p.z,r)&&this.options.distortion!==false&&!this.options.reducedMotion){
     this.feedback.shockwave?.({position:p,radius:r,strength:.38*(this.options.flashIntensity??1),duration:.31});
    }
-   if(fiery){
-    const size=Math.min(4.2,r*1.25);
-    p.y=size*.38;
-    this.particle(this.fire,EFFECT_LIMITS.fire,p,0xffffff,size,.54,this.forward.set(0,.64,0));
-    const flame=this.fire[this.fire.length-1];flame.spin=flame.rotation=0;
+   if(fiery||cold){
+    // Pyro combustion & Cryo shatter now own full 3D volumetric VFX (no legacy giant flat 2D fire billboards or muddy smoke puddles).
+    return;
    }
    if(heavy||kind==='poison'){
     const n=this.options.tier==='low'?2:kind==='poison'?7:4;
     for(let i=0;i<n;i++){
      const a=i*2.4,s=r*(.51+i*.056);
-     this.particle(this.smoke,EFFECT_LIMITS.smoke,p,cold?0x99d5f1:kind==='poison'?0x72a156:0x736457,
-      Math.min(1.35,r*.45),cold?.38:.66,this.forward.set(Math.cos(a)*s,.42,Math.sin(a)*s));
+     this.particle(this.smoke,EFFECT_LIMITS.smoke,p,kind==='poison'?0x72a156:0x736457,
+      Math.min(1.35,r*.45),.66,this.forward.set(Math.cos(a)*s,.42,Math.sin(a)*s));
     }
    }
    return;

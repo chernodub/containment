@@ -46,14 +46,15 @@ void fuelOilSurface(float edge,vec2 p,float t,float n1,float n2,out vec3 base,ou
  float outerRim=(1.-smoothstep(.022,.095+.07*tongueBand,rimDist))*pool;
  float crest=(1.-smoothstep(.008,.036,abs(warp+.016-.028*curl*tongueBand)))*smoothstep(-.2,.5,curl)*body;
  float meniscus=(1.-smoothstep(.01,.045,abs(warp-.005)))*(.45+.55*droplet+tongueBand*.4);
- // Keep the dark oil interior clearly open so enemies & warnings pop.
- float interiorEmber=smoothstep(.68,.92,n1*n2+.18*sin(t*1.7+n1*7.))*.18*body;
- // Strict solar gold-amber ramp calibrated for AgX (#ffe082 crest -> #e67e00 body -> #7a3806 edge).
- vec3 ochre=vec3(.48,.22,.02);
- vec3 solar=vec3(1.55,.76,.05);
- vec3 whiteGold=vec3(2.35,1.72,.48);
- emit=ochre*(outerRim*.55+meniscus*.75+interiorEmber*.42);
- emit+=solar*(outerRim*.82*tongueBand+droplet*.22*smoothstep(.01,.09,warp));
- emit+=whiteGold*crest*.92;
- alpha=clamp(body*(.74+.10*sheen)+droplet*.76+outerRim*.3+crest*.28,0.,.94);
+ // Keep the dark charred oil interior clearly open with thin molten hairline cracks (never flat yellow paint!).
+ float crackDist=abs(fract(n1*3.1+n2*1.7)-.5);
+ float hairline=(1.-smoothstep(.015,.065,crackDist))*smoothstep(.35,.75,n2)*body;
+ // Strict vivid solar-amber ramp calibrated for AgX (deep amber -> incandescent gold hairline).
+ vec3 ochre=vec3(.55,.16,.004);
+ vec3 solar=vec3(1.28,.44,.01);
+ vec3 whiteGold=vec3(1.95,1.08,.12);
+ emit=ochre*(outerRim*.55+meniscus*.65+hairline*.85);
+ emit+=solar*(outerRim*.72*tongueBand+hairline*1.15);
+ emit+=whiteGold*crest*.55;
+ alpha=clamp(body*(.78+.08*sheen)+droplet*.74+outerRim*.28+crest*.2,0.,.92);
 }`;

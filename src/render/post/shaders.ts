@@ -203,7 +203,7 @@ vec3 applyGrade(vec3 color, float actorClass, vec3 sharpColor, vec2 uv, float ce
     vec3 world=(cameraWorld*vec4(viewPosition(uv,centerDepth),1.)).xyz;
     float local=1.-smoothstep(flameGrade.z*.85,flameGrade.z,distance(world.xz,flameGrade.xy));
     float green=sharpColor.g/max(.001,sharpColor.r);
-    float fire=local*smoothstep(.035,.09,green)*(1.-smoothstep(.84,.98,green))
+    float fire=local*smoothstep(.14,.24,green)*(1.-smoothstep(.84,.98,green))
       *(1.-smoothstep(.06,.19,sharpColor.b/sharpColor.r));
     color*=mix(vec3(1.),vec3(1.42,.92,.09),fire);
   }

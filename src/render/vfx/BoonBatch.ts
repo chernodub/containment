@@ -177,13 +177,14 @@ void main(){
        fuelOilSurface(edgeDist,vec2(p.x,-p.y)*1.35,phase*1.7,plate.g,grain.g,oilBase,oilEmit,oilAlpha);
        float diskMask=edge(d,.95,.05);
        a*=oilAlpha*diskMask;
-       c=oilBase+oilEmit*(.55+.55*heat)+vec3(.92,.68,.18)*vein*heat*.42;
-       cover=.84;
+       // Dark charred deck oil + razor molten hairline veins (no flat yellow paint splats!).
+       c=oilBase+oilEmit*(.45+.35*vein)+vec3(1.1,.42,.04)*vein*heat*.65;
+       cover=.86;
      }else{
-       a*=body*(.51+.45*heat);
-       // Deep ochre-charred bed -> solar amber embers, avoiding hostile crimson.
-       c=mix(vec3(.045,.030,.016),c*1.88,heat)+vec3(1.1,.78,.20)*vein*heat;
-       cover=.76;
+       a*=body*(.58+.38*heat);
+       // Deep charred soot bed -> thin glowing solar-amber ember veins (never flat yellow blob).
+       c=mix(vec3(.028,.018,.010),vec3(.78,.24,.012),heat*.52)+vec3(1.45,.62,.05)*vein*heat;
+       cover=.80;
      }
    }
    if(kind<6.5)cover=.76;
