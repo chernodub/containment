@@ -7,7 +7,8 @@ import * as T from 'three';
  * it reads settlement events and never decides anything.
  */
 export type SettlementFamily = 'ice-stitch' | 'pilot-light' | 'switchyard' | 'bank-warrant' | 'return-round' |
-  'return-pad' | 'cold-crossing' | 'firebreak' | 'survey-post' | 'kiln-door';
+  'return-pad' | 'cold-crossing' | 'firebreak' | 'survey-post' | 'kiln-door' |
+  'rebound' | 'loop-current' | 'pile-driver' | 'cold-storage' | 'ground-wire';
 
 type Point = {x:number;y:number};
 type Paid = Readonly<{
@@ -22,6 +23,7 @@ export type SettlementAnchor = Readonly<Point & {height:number;radius:number}>;
 const COLOUR:Record<SettlementFamily,number> = {
   'ice-stitch':0x7fd6ff, 'pilot-light':0xff7a2e, switchyard:0xb79cff, 'bank-warrant':0xffb454,
   'return-round':0xe8fbff, 'return-pad':0xb5ada4, 'cold-crossing':0x7fd6ff, firebreak:0xff7a2e, 'kiln-door':0xff7a2e, 'survey-post':0x9eafa5,
+  rebound:0xffb454, 'loop-current':0xb79cff, 'pile-driver':0xffb454, 'cold-storage':0x7fd6ff, 'ground-wire':0xb79cff,
 };
 const SLOTS = 14, LIFE = 1.05, FADE = .3;
 
@@ -58,6 +60,12 @@ const SHAPES:Record<SettlementFamily,{strokes:Stroke[];width:number}> = {
   // Firebreak and Kiln Door: the jet on the deck already shows which way the fire went, so each body it lit wears one flame.
   firebreak: {width:.19, strokes:FLAME},
   'kiln-door': {width:.19, strokes:FLAME},
+  rebound: {width:.22, strokes:[[[-.75,.82],[.05,0],[-.75,-.82]], [[.2,.82],[1,0],[.2,-.82]]]},
+  'loop-current': {width:.17, strokes:around(4, [[.34,0],[.82,.27],[.78,-.17],[1.42,.05]], Math.PI/4)},
+  'pile-driver': {width:.19, strokes:around(4, [[1.05,.5],[1.05,1.05],[.5,1.05]])},
+  'cold-storage': {width:.15, strokes:[ring(.72, Math.PI/2, Math.PI*5/2, 6),
+    ...around(6, [[.72,0],[1.34,0]], Math.PI/2)]},
+  'ground-wire': {width:.17, strokes:around(4, [[.34,0],[.82,.27],[.78,-.17],[1.42,.05]], Math.PI/4)},
 };
 
 /** Thick polylines as quads; each segment overruns by half its width so corners stay closed. */
@@ -151,7 +159,7 @@ export class SettlementMarks {
     // The direction a directed family travels, as seen on screen.
     this.heading.set(slot.heading.x, 0, slot.heading.y).applyQuaternion(this.turn.copy(camera.quaternion).invert());
     const along = Math.atan2(this.heading.y, this.heading.x);
-    if (family === 'cold-crossing') {
+    if (family === 'cold-crossing' || family === 'cold-storage') {
       // Snaps shut and then holds dead still: the body is frozen.
       scale = 2.1 - 1.1*out(age/.16);
     } else if (family === 'return-pad') {
@@ -167,14 +175,14 @@ export class SettlementMarks {
       scale = .7 + .45*out(age/.5);
       y = -.35 + 1.05*out(age/LIFE);
       x = Math.sin(age*Math.PI*5)*.09;
-    } else if (family === 'switchyard') {
+    } else if (family === 'switchyard' || family === 'loop-current' || family === 'ground-wire') {
       // Two outward kicks.
       scale = .85 + .5*Math.abs(Math.sin(Math.min(age, .5)*Math.PI*4));
-    } else if (family === 'bank-warrant') {
+    } else if (family === 'bank-warrant' || family === 'rebound') {
       spin = along;
       const travel = 1.2*out(age/.45);
       x = Math.cos(along)*travel; y = Math.sin(along)*travel;
-    } else if (family === 'survey-post') {
+    } else if (family === 'survey-post' || family === 'pile-driver') {
       scale = 1.8 - .9*out(age/.2);
     } else if (family === 'firebreak' || family === 'kiln-door') {
       // Catches as the jet passes, then rides above the body while it burns.

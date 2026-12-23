@@ -559,12 +559,12 @@ export type RarityDefinition = Readonly<{ tier: RarityTier; id: 'standard' | 'en
 /** Rarity is rolled per offer and multiplies the boon's scalable numbers. Gold stays reserved for the top tier. */
 export const RARITIES: readonly RarityDefinition[] = Object.freeze([
   { tier: 0, id: 'standard', name: 'Standard', multiplier: 1, color: '#9aa6b2' },
-  { tier: 1, id: 'enhanced', name: 'Enhanced', multiplier: 1.3, color: '#e8fbff' },
-  { tier: 2, id: 'prototype', name: 'Prototype', multiplier: 1.6, color: '#e08bff' },
-  { tier: 3, id: 'experimental', name: 'Experimental', multiplier: 2, color: '#ffd27a' },
+  { tier: 1, id: 'enhanced', name: 'Enhanced', multiplier: 1.25, color: '#e8fbff' },
+  { tier: 2, id: 'prototype', name: 'Prototype', multiplier: 1.5, color: '#e08bff' },
+  { tier: 3, id: 'experimental', name: 'Experimental', multiplier: 1.85, color: '#ffd27a' },
 ] as const);
-/** Overclock levels add to the rarity multiplier with shrinking gains: +35%, +25%, +20%. */
-export const LEVEL_BONUS: readonly number[] = Object.freeze([0, 0.35, 0.6, 0.8]);
+/** Overclock levels add to the rarity multiplier with shrinking gains: +30%, +25%, +20%. */
+export const LEVEL_BONUS: readonly number[] = Object.freeze([0, 0.3, 0.55, 0.75]);
 export const MAX_LEVEL = LEVEL_BONUS.length;
 
 const STANDARD_RANK: BoonRank = Object.freeze({ tier: 0, level: 1 });

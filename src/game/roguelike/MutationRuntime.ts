@@ -94,6 +94,7 @@ export class MutationRuntime {
   #fireSlowUntil = new Map<number, number>();
   #phaseSlowUntil = new Map<number, number>();
   #tarSlowUntil = new Map<number, number>();
+  #clingingNapalmUntil = new Map<number, number>();
   #breachExposedUntil = new Map<number, number>();
   #brittleLatticeSpent = new Set<number>();
   #rifleChillReady = new Map<number, number>();
@@ -181,6 +182,23 @@ export class MutationRuntime {
   tarSlow(target:MutationTarget,durationMs=1200):void{
     this.#tarSlowUntil.set(target.id,this.#time+durationMs);
     this.#refreshSlow(target);
+  }
+  checkThermalShock(target:MutationTarget):boolean{
+    const id=this.#combat.nextMutationEventId('flashfire-ts');
+    return this.#elements.checkThermalShock(target,{chainId:id,depth:1},id);
+  }
+  burnDetonated(target:MutationTarget):void{
+    const id=this.#combat.nextMutationEventId('burn-det');
+    this.#elements.advanceFirestorm(target,2,{chainId:id,depth:1},id);
+    this.evolution.fireWhirlFlareAt(target);
+  }
+  timeDebtFreeze(center:Point,radius:number,durationMs:number):void{
+    for(const t of this.#host.targets()){
+      if(t.health<=0||t.arrivalProtected||Math.hypot(t.x-center.x,t.y-center.y)>radius)continue;
+      this.#elements.freeze(t,durationMs);
+      this.#host.boonEffect?.('frost',t.x,t.y);
+      this.#refreshSlow(t);
+    }
   }
   get handlingCharges(){return {orbs:this.#elements.liveOrbs,fuses:this.form('volatile-remains')==='b'?this.#elements.liveDashFuses:[],rodId:this.#elements.liveRod};}
   private form(id:import('./handlingVariants').AmplifierId){return handlingOf(this.#combat.build,id);}
@@ -403,6 +421,9 @@ export class MutationRuntime {
       this.#host.stationEvent({kind:'launch',actor:target.id,at:target,direction:{x:x/speed,y:y/speed},speed,
         producer,redirected:!!old,action:upgraded?.commandId??commandId});
     }
+    if (!dead && ((this.#burns.get(target.id)?.expiresAt??0)>this.#time) && (this.onFireZone(target) || (this.#tarSlowUntil.get(target.id)??0)>this.#time)) {
+      this.#clingingNapalmUntil.set(target.id, this.#time + 1500);
+    }
     if(!upgraded)this.#elements.launched(target,{x,y},cause,commandId);
     return true;
   }
@@ -521,8 +542,8 @@ export class MutationRuntime {
 
   crossfirePrimary(shot:string,target:MutationTarget,weapon:BuildWeapon,swap:number):void{this.#elements.crossfirePrimary(shot,target,weapon,swap);}
   wallBounce(shotId:string,point:Readonly<{x:number;y:number}>){return this.#elements.wallBounce(shotId,point);}
-  checkShotSegment(from:Point,to:Point,clipped=false):void{this.#elements.checkShotSegment(from,to,clipped);}
-  dashSegment(from:Point,to:Point):void{this.#elements.dashSegment(from,to);}
+  checkShotSegment(from:Point,to:Point,clipped=false):void{this.#elements.checkShotSegment(from,to,clipped);this.evolution.checkHunterSegment(from,to,false);}
+  dashSegment(from:Point,to:Point):void{this.#elements.dashSegment(from,to);this.evolution.checkHunterSegment(from,to,true);}
   prepareDeckVise(point:{x:number;y:number}){return this.#elements.prepareDeckVise(point);}
   deckVise(point:{x:number;y:number},ids?:ReadonlySet<number>){return this.#elements.deckVise(point,ids);}
   onDash(start:Readonly<{x:number;y:number}>,end?:Readonly<{x:number;y:number}>):void{this.#elements.onDash(start,end);}
@@ -545,7 +566,7 @@ export class MutationRuntime {
     }
     // The ice is read once, on entry: Shattershot and Icebreaker both answer to it, and neither can clear it from under the other.
     const entry={chilled:this.#stacks(live.id)>0,frozen:this.#elements.frozen(live.id),burning:(this.#burns.get(live.id)?.expiresAt??0)>this.#time};
-    this.#elements.dashedThrough(live,direction,recovering||this.#elements.shocked(live.id),cause,id,speed=>{
+    this.#elements.dashedThrough(live,direction,recovering||this.#elements.shocked(live.id)||this.#elements.staggered(live.id),cause,id,speed=>{
       const length=Math.hypot(direction.x,direction.y);
       bodyChecked=true;
       return this.#startLaunch(live.guardian?{...live,immovable:true}:live,direction.x/length*speed,direction.y/length*speed,cause,`${id}:body-launch`,900);
@@ -705,7 +726,7 @@ export class MutationRuntime {
       const nearby=this.#host.targets().filter(t=>t.id!==target.id&&t.health>0&&Math.hypot(t.x-target.x,t.y-target.y)<=this.v('scavenger','radius')&&this.#host.canAffect?.(target,t)!==false).sort((a,b)=>Math.hypot(a.x-target.x,a.y-target.y)-Math.hypot(b.x-target.x,b.y-target.y)||a.id-b.id).slice(0,this.v('scavenger','targets'));
       for(const t of nearby)this.#ignite(t,{type:'damage',targetId:String(t.id),amount:4,source:'secondary',id:`${killCause.chainId}:kindling:${target.id}:${t.id}`,cause:{chainId:killCause.chainId,depth:killCause.depth+1}},this.v('scavenger','tick'),this.v('scavenger','duration'),false,false,true);
     }
-    this.evolution.kill(target,source==='direct');
+    this.evolution.kill(target,source==='direct',wallSlamKill||!!launch);
     this.#elements.kill(target,source,killCause);
     this.#removeChill(target.id);this.#burns.delete(target.id);this.#thermalUntil.delete(target.id);this.#fireSlowUntil.delete(target.id);this.#phaseSlowUntil.delete(target.id);this.#supportSlowUntil.delete(target.id);
     const id = eventId ?? this.#combat.nextMutationEventId('kill');
@@ -731,7 +752,8 @@ export class MutationRuntime {
         const applications=burn.applications.filter(entry=>entry.expiresAt+1e-7>=burn.nextTick);
         const strongest=applications.reduce((best,entry)=>entry.tickDamage>best.tickDamage?entry:best);
         const tickId=this.#combat.nextMutationEventId('burn-tick'),cause={chainId:tickId,depth:strongest.command.cause.depth};
-        try{if(this.#damage(target,strongest.tickDamage,{...strongest.command,id:tickId,cause},'status',undefined,strongest.command.pilotLight?'boon:pilot-light':strongest.command.creditBoon==='scavenger'?'boon:scavenger':undefined,strongest.command.pilotLight?false:undefined)&&applications.some(entry=>!entry.firestorm&&!entry.command.pilotLight))this.#elements.burnTick(target,cause,tickId);}finally{this.secondaryBudget.delete(tickId);}
+        const tickDmg=(this.#clingingNapalmUntil.get(id)??0)>this.#time?strongest.tickDamage*1.5:strongest.tickDamage;
+        try{if(this.#damage(target,tickDmg,{...strongest.command,id:tickId,cause},'status',undefined,strongest.command.pilotLight?'boon:pilot-light':strongest.command.creditBoon==='scavenger'?'boon:scavenger':undefined,strongest.command.pilotLight?false:undefined)&&applications.some(entry=>!entry.firestorm&&!entry.command.pilotLight))this.#elements.burnTick(target,cause,tickId);}finally{this.secondaryBudget.delete(tickId);}
         if(++burn.ticks%this.#kindlingInterval===0&&this.#kindling&&!strongest.command.pilotLight&&strongest.command.cause.depth<BUILD_LIMITS.maxDepth){
           const form=handlingOf(this.#combat.build,'scavenger');
           if(form==='a'&&this.#host.targets().some(t=>t.id===id&&t.health>0&&!t.arrivalProtected))
@@ -808,7 +830,7 @@ export class MutationRuntime {
     this.#shotWeapons.clear();this.#activeShot=undefined;
     this.#commands.length = 0;
     this.#focusBreak=undefined;this.#focusShots.clear();this.#focusReadyAt=0;
-    this.evolution.reset();this.#elements.reset();this.#slow.clear();this.secondaryBudget.clear();this.#time = 0;this.#dashContact=undefined;this.resetRecoveryLimits();this.#surgeUntil=0;this.#surgeCooldownUntil=0;this.#wallSlamKills.clear();this.#burns.clear();this.#consumedBurns.clear();this.#thermalUntil.clear();this.#fireSlowUntil.clear();this.#phaseSlowUntil.clear();this.#tarSlowUntil.clear();this.#breachExposedUntil.clear();this.#brittleLatticeSpent.clear();this.#rifleChillReady.clear();this.#breacherShoveReady.clear();this.#bodyBreakReady.clear();this.#emberSplashReady=0;this.#shotgunPellets.clear();
+    this.evolution.reset();this.#elements.reset();this.#slow.clear();this.secondaryBudget.clear();this.#time = 0;this.#dashContact=undefined;this.resetRecoveryLimits();this.#surgeUntil=0;this.#surgeCooldownUntil=0;this.#wallSlamKills.clear();this.#burns.clear();this.#consumedBurns.clear();this.#thermalUntil.clear();this.#fireSlowUntil.clear();this.#phaseSlowUntil.clear();this.#tarSlowUntil.clear();this.#clingingNapalmUntil.clear();this.#breachExposedUntil.clear();this.#brittleLatticeSpent.clear();this.#rifleChillReady.clear();this.#breacherShoveReady.clear();this.#bodyBreakReady.clear();this.#emberSplashReady=0;this.#shotgunPellets.clear();
     this.#combat.resetMutationEncounter();
   }
 

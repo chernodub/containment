@@ -52,7 +52,7 @@ export const SPOTTER_SIGHT = {
   name: 'Spotter Sight',
   action: 'Switch guns, then land a direct hit to mark one surviving enemy. A second direct hit deals bonus damage once and staggers a susceptible mark.',
   stats: [
-    { key: 'mark', label: 'mark lifetime', value: 3000, unit: 'ms' },
+    { key: 'mark', label: 'mark lifetime', value: 3500, unit: 'ms' },
     { key: 'stagger', label: 'stagger', value: 400, unit: 'ms' },
     { key: 'damage', label: 'damage', value: 90, unit: 'dmg' },
     { key: 'cooldown', label: 'damage cooldown', value: 2000, unit: 'ms' },
@@ -86,11 +86,11 @@ const cooldown = stat('cooldown', 'cooldown', 2500, 'ms');
 const sight = { kind: 'tool', id: SPOTTER_SIGHT.id } as const;
 
 export const BANK_WARRANT = {
-  id: 'bank-warrant', name: 'Bank Warrant', sources: [GUNNERY.id, 'breacher'], minDepth: 6,
+  id: 'bank-warrant', name: 'Bank Warrant', sources: [GUNNERY.id, 'breacher'], minDepth: 4,
   requiresAll: [sight, { kind: 'form', id: 'ricochet-rounds', form: 'a' }],
   action: 'Ricochet Wall Bank into the sight mark to throw it sideways along the wall or stagger it.',
-  stats: [stat('range', 'neighbor search range', 180, 'units'), stat('speed', 'throw speed', 360, 'units/s'),
-    stat('stagger', 'stagger if too heavy', 650, 'ms'), stat('damage', 'damage', 110, 'dmg'), cooldown],
+  stats: [stat('range', 'neighbor search range', 180, 'units'), stat('speed', 'throw speed', 500, 'units/s'),
+    stat('stagger', 'stagger if too heavy', 650, 'ms'), stat('damage', 'damage', 135, 'dmg'), cooldown],
   outcome: 'banked-target',
 } as const satisfies StationLinkDefinition;
 
@@ -99,9 +99,9 @@ export const PILOT_LIGHT = {
   requiresAll: [sight, { kind: 'producer', division: 'pyro', status: 'burn' }],
   action: 'Shoot an unlit enemy near a burning sight mark to ignite and scorch it and enemies between them.',
   stats: [stat('range', 'reach', 170, 'units'), stat('width', 'lane width', 52, 'units'),
-    stat('damage', 'damage per lane target', 110, 'dmg'), stat('targets', 'lane target cap', 2, 'count'),
+    stat('damage', 'damage per lane target', 100, 'dmg'), stat('targets', 'lane target cap', 2, 'count'),
     stat('burn', 'burn duration', 2500, 'ms'), stat('tick', 'burn interval', 250, 'ms'),
-    stat('tickDamage', 'damage per burn tick', 10, 'dmg'), cooldown],
+    stat('tickDamage', 'damage per burn tick', 8, 'dmg'), cooldown],
   outcome: 'lit-next-target',
 } as const satisfies StationLinkDefinition;
 
@@ -109,7 +109,7 @@ export const SWITCHYARD = {
   id: 'switchyard', name: 'Switchyard', sources: [GUNNERY.id, 'arc'], minDepth: 5,
   requiresAll: [sight, { kind: 'producer', division: 'arc', status: 'shock' }],
   action: 'Shoot a shocked sight mark from a distance to arc into one enemy on each side of the shot.',
-  stats: [stat('distance', 'minimum firing distance', 110, 'units'), stat('range', 'branch reach', 145, 'units'),
+  stats: [stat('distance', 'minimum firing distance', 110, 'units'), stat('range', 'branch reach', 170, 'units'),
     stat('damage', 'damage per target', 130, 'dmg'), stat('shock', 'shock duration', 450, 'ms'),
     stat('targets', 'target cap', 2, 'count'), cooldown],
   outcome: 'branched',
@@ -128,7 +128,7 @@ export const RETURN_ROUND = {
   id: 'return-round', name: 'Return Round', sources: [GUNNERY.id, 'logistics'], minDepth: 5,
   requiresAll: [sight, { kind: 'card', id: 'piercing-rounds' }],
   action: `${RETURN_ROUND_GUNS}: ${RETURN_ROUND_MOVES.original}. ${RETURN_ROUND_PATH}`,
-  stats: [stat('length', 'lane length', 200, 'units'), stat('width', 'lane width', 42, 'units'),
+  stats: [stat('length', 'lane length', 200, 'units'), stat('width', 'lane width', 56, 'units'),
     stat('damage', 'damage per target', 120, 'dmg'), stat('stagger', 'stagger duration', 450, 'ms'),
     cooldown],
   outcome: 'returned',
@@ -149,13 +149,13 @@ const angle = (key: string, value: number) => stat(key, key, value, 'deg');
 
 export const RETURN_PAD: StationToolDefinition = {
   id: 'return-pad', source: 'flight-deck', name: 'Return Pad',
-  action: 'Finish a dash to leave a pad at departure. Step back onto it to damage and stagger nearby visible pursuers.',
-  stats: [u('dash distance',60),u('pad radius',32),ms('lifetime',3000),u('reach',80),n('targets',2),ms('stagger',450),dmg('damage',60)],
+  action: 'Finish a dash to leave a pad at departure. Step back onto it to damage and stagger nearby visible pursuers (including resistant foes) and gain +35% speed for 1 s.',
+  stats: [u('dash distance',60),u('pad radius',46),ms('lifetime',4000),u('reach',115),n('targets',3),ms('stagger',450),dmg('damage',85)],
 };
 export const SURVEY_POST: StationToolDefinition = {
   id: 'survey-post', source: 'fieldworks', name: 'Survey Post',
-  action: 'Place a Power to set a post at the first placement point. It damages and staggers the first foe that approaches and shoves it away from you.',
-  stats: [ms('lifetime',10000),u('reach',55),ms('stagger',450),stat('shove','shove speed',340,'units/s'),dmg('damage',90)],
+  action: 'Place a Power to set a post at the first placement point. It fires up to 2 times (1.5 s apart), damaging, staggering (350 ms on resistant foes) and shoving nearby foes away.',
+  stats: [ms('lifetime',10000),u('reach',85),ms('stagger',450),stat('shove','shove speed',440,'units/s'),dmg('damage',95)],
 };
 const link = (
   id: StationLinkId, name: string, sources: StationLinkDefinition['sources'], minDepth: number,
@@ -165,17 +165,17 @@ const link = (
   stats:id==='cold-crossing'||stats.some(entry=>entry.key==='cooldown')?stats:[...stats,cooldown], outcome});
 export const FLIGHT_DECK_LINKS = [
   link('rebound','Rebound',['flight-deck','breacher'],4,[pad,producer('breacher','launch')],
-    'Launch a foe across the pad to redirect it toward your landing and hit other foes in its path.',
-    [speed(380),dmg('damage',30),n('other targets',2),u('length',150),u('width',60),angle('minimum turn',30)],'rebounded'),
+    'Launch a foe across the pad to redirect it toward your landing (460 u/s) and hit up to 3 foes in its 180×72 lane for 75 damage.',
+    [speed(460),dmg('damage',75),n('other targets',3),u('length',180),u('width',72),angle('minimum turn',30)],'rebounded'),
   link('cold-crossing','Cold Crossing',['flight-deck','cryo'],4,[pad,producer('cryo','chill')],
-    'Step back onto the pad to freeze pursuers chilled by Cryogenics along your dash. Resistant foes stagger.',
-    [n('targets',2),u('width',80),u('length',260),ms('freeze',2200),ms('stagger',450)],'froze-lane'),
+    'Step back onto the pad to freeze up to 3 pursuers chilled by Cryogenics along your dash for 65 frostbite damage. Resistant foes stagger.',
+    [n('targets',3),u('width',80),u('length',260),ms('freeze',2200),ms('stagger',450),dmg('damage',65)],'froze-lane'),
   link('firebreak','Firebreak',['flight-deck','pyro'],5,[pad,producer('pyro','burn')],
     'Dash away from burning enemies. When one crosses your pad, or you step back onto it with one close, flame jets fire across your dash line.',
     [u('trap radius',56),u('foe reach',200),ms('arm delay',300),u('jet length',240),u('jet width',160),n('targets per jet',4),dmg('damage',60),dmg('first foe damage',100),ms('burn',1500),dmg('tick damage',4),ms('tick interval',250),ms('cooldown',4000)],'caught-crosswise'),
-  link('loop-current','Loop Current',['flight-deck','arc'],7,[pad,{kind:'form',id:'ball-lightning',form:'b'}],
-    'Burst an orb with Dash Relay on the pad-making dash, then step onto the pad to replay the bolt.',
-    [u('length',300),u('width',70),dmg('damage',34),ms('shock',550),n('targets',3)],'replayed-bolt'),
+  link('loop-current','Loop Current',['flight-deck','arc'],5,[pad,producer('arc','shock')],
+    'Shock an enemy during or after your dash, then step back onto the pad to fire a 320×80 bolt for 90 damage and 0.6 s shock.',
+    [u('length',320),u('width',80),dmg('damage',90),ms('shock',600),n('targets',4)],'replayed-bolt'),
   link('rescue-line','Rescue Line',['flight-deck','logistics'],5,[pad,{kind:'card',id:'phase-drain'}],
     'Step back onto the pad to pull in foes slowed by Phase Drain during or after the dash.',
     [n('targets',3),u('reach',180),speed(250),ms('pull',250),u('arrival radius',40),ms('arrival stagger',500),ms('resistant stagger',350)],'reeled-in'),
@@ -185,17 +185,17 @@ export const FLIGHT_DECK_LINKS = [
 ] as const;
 export const FIELDWORKS_LINKS = [
   link('pile-driver','Pile Driver',['fieldworks','breacher'],4,[post,power,producer('breacher','launch')],
-    'Launch a foe into the post to stop it and scatter nearby foes away from the core.',
-    [u('core radius',40),dmg('damage',36),u('blast radius',100),n('other targets',3),speed(240)],'stopped-launch'),
+    'Launch a foe into the post core (55 u) to stop it and blast up to 4 foes within 135 u for 95 damage and 380 launch.',
+    [u('core radius',55),dmg('damage',95),u('blast radius',135),n('other targets',4),speed(380)],'stopped-launch'),
   link('cold-storage','Cold Storage',['fieldworks','cryo'],5,[post,power,producer('cryo','freeze')],
-    'Freeze a foe near the post to charge it. The next different unfrozen arrival takes the stored freeze.',
-    [u('charge radius',100),u('trigger radius',85),dmg('damage',26),ms('freeze',1000),ms('stagger',450)],'froze-arrival'),
+    'Freeze a foe within 130 u of the post to charge it. The next unfrozen foe within 110 u triggers a 120 u blast for 85 damage and 1.6 s freeze.',
+    [u('charge radius',130),u('trigger radius',110),u('blast radius',120),dmg('damage',85),ms('freeze',1600),ms('stagger',450)],'froze-arrival'),
   link('kiln-door','Kiln Door',['fieldworks','pyro'],4,[post,power,producer('pyro','burn')],
     'Kill a burning enemy near your Survey Post. A flame jet runs from the post through the body into the foes behind.',
     [u('trigger radius',260),u('jet length',300),u('jet width',140),n('targets',5),n('jets per post',4),dmg('damage',64),ms('burn',1500),dmg('tick damage',4),ms('tick interval',250),ms('cooldown',300)],'vented-through'),
   link('ground-wire','Ground Wire',['fieldworks','arc'],5,[post,power,producer('arc','shock')],
-    'Shock two different foes near the same post to close a damaging wire between them.',
-    [u('trigger radius',135),u('length',270),u('width',60),dmg('endpoint damage',18),dmg('lane damage',24),n('other targets',2),ms('shock',550)],'closed-wire'),
+    'Shock two different foes within 165 u of the same post to snap a 300×72 wire between them (80 endpoints / 95 lane + 0.6 s shock).',
+    [u('trigger radius',165),u('length',300),u('width',72),dmg('endpoint damage',80),dmg('lane damage',95),n('other targets',2),ms('shock',600)],'closed-wire'),
   link('lockjaw','Lockjaw',['fieldworks','logistics'],6,[post,power,{kind:'card',id:'gravity-anchor'}],
     'Pull foes into the core with the same placement’s Gravity Anchor to arrest and stagger them.',
     [u('core radius',50),n('targets',2),dmg('damage',30),ms('stagger',800)],'caught-at-post'),
@@ -233,7 +233,9 @@ export const STATIONS = {
 export const WEAPON_CARD_EDITION = 16;
 // Edition 17 makes the Gravity shotgun a rare find. Older runs replay their original offers.
 export const RARE_GRAVITY_EDITION = 17;
-const DEALER_EDITIONS = [10, 11, 12, 13, 14, 15, WEAPON_CARD_EDITION, RARE_GRAVITY_EDITION] as const;
+// Edition 18 overhauls draft pacing, rarity odds, Gravity odds and activates 5 more station links.
+export const REBALANCE_EDITION = 18;
+const DEALER_EDITIONS = [10, 11, 12, 13, 14, 15, WEAPON_CARD_EDITION, RARE_GRAVITY_EDITION, REBALANCE_EDITION] as const;
 export type DealerEdition = typeof DEALER_EDITIONS[number];
 export const isDealerEdition = (value: unknown): value is DealerEdition => DEALER_EDITIONS.some(edition => value === edition);
 export type StationEdition = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | DealerEdition;
@@ -242,7 +244,7 @@ export const isStationEdition = (value: unknown): value is StationEdition =>
 const EDITION_STATIONS = {
   1: ['gunnery'], 2: ['gunnery'], 3: ['gunnery', 'flight-deck'],
   4: ['gunnery', 'fieldworks'], 5: STATION_IDS, 6: ['gunnery'], 7: ['gunnery','flight-deck'], 8: ['gunnery','flight-deck'],
-  9: ['gunnery','flight-deck'], 10: ['gunnery','flight-deck'], 11: ['gunnery','flight-deck'], 12: STATION_IDS, 13: STATION_IDS, 14: STATION_IDS, 15: STATION_IDS, 16: STATION_IDS, 17: STATION_IDS,
+  9: ['gunnery','flight-deck'], 10: ['gunnery','flight-deck'], 11: ['gunnery','flight-deck'], 12: STATION_IDS, 13: STATION_IDS, 14: STATION_IDS, 15: STATION_IDS, 16: STATION_IDS, 17: STATION_IDS, 18: STATION_IDS,
 } as const satisfies Record<StationEdition, readonly StationId[]>;
 export const stationsInEdition = (edition: StationEdition): readonly StationId[] => EDITION_STATIONS[edition];
 export const stationSource = (id: StationId) => ({ short: STATIONS[id].name, color: STATIONS[id].color });
@@ -252,10 +254,12 @@ export const stationForLink = (link: StationLinkDefinition): StationId => {
   if (!isStationId(source)) throw new Error('Station link has no issuing station');
   return source;
 };
-/** From edition 12 a Cache issues only the station links that have a runtime: every Gunnery link and these three. */
+/** From edition 12 a Cache issues only the station links that have a runtime: every Gunnery link and these three. Edition 18 adds five more. */
 const EDITION_12_PAIRS: readonly StationLinkId[] = ['cold-crossing', 'firebreak', 'kiln-door'];
+const EDITION_18_PAIRS: readonly StationLinkId[] = [...EDITION_12_PAIRS, 'rebound', 'loop-current', 'pile-driver', 'cold-storage', 'ground-wire'];
 export function stationLinks(edition: StationEdition): readonly StationLinkDefinition[] {
   if (edition === 1) return [ICE_STITCH];
+  if (edition >= REBALANCE_EDITION) return STATION_LINKS.filter(link => GUNNERY_LINKS.some(gunnery => gunnery.id === link.id) || EDITION_18_PAIRS.includes(link.id));
   if (edition >= 12) return STATION_LINKS.filter(link => GUNNERY_LINKS.some(gunnery => gunnery.id === link.id) || EDITION_12_PAIRS.includes(link.id));
   const stations = stationsInEdition(edition);
   return STATION_LINKS.filter(link => {
@@ -315,7 +319,7 @@ export function iceStitchOutcome(chilled: number, recipients = chilled): string 
 
 export type StationCardId = StationToolId | StationLinkId;
 export const STATION_CATALOG_EDITION: StationEdition = STATIONS['flight-deck'].live
-  ? STATIONS.fieldworks.live ? RARE_GRAVITY_EDITION : 11
+  ? STATIONS.fieldworks.live ? REBALANCE_EDITION : 11
   : STATIONS.fieldworks.live ? 4 : 6;
 /** The newest edition a run can hold without a `dealerEdition` stamp: every run created since edition 12 carries one. */
 export const LAST_UNSTAMPED_EDITION = 11;

@@ -6,6 +6,8 @@ export function tactic({s,perceived,escape,lessonTarget,actions,desired,movement
   const {flightDeckSite:site,returnPadTuning:tool,flightDeckDashDistance:dashDistance}=s;
   if(!tool||escape||lessonTarget||s.abilities.dashing||s.combat.health<=35)return ordinary;
   const hasCold=s.build.stationCards.includes('cold-crossing');
+  const hasRebound=s.build.stationCards.includes('rebound');
+  const hasLoop=s.build.stationCards.includes('loop-current');
   const contacts=perceived.enemies.filter(e=>e.visible&&e.clear&&!e.arrivalProtected&&e.vulnerable!==false);
   const nearest=contacts.slice().sort((a,b)=>distance(a,s.player)-distance(b,s.player)||a.id-b.id)[0];
   const safe=at=>!s.hazards.some(h=>distance(at,h)<h.radius+tool['pad radius']);
@@ -27,8 +29,14 @@ export function tactic({s,perceived,escape,lessonTarget,actions,desired,movement
     if(lit.some(e=>distance(e,site.at)<=200))return stepBack()??ordinary;
   }
   if(site&&!site.spent){
-    const ready=hasCold?!!site.cue:contacts.some(e=>distance(e,site.at)<=tool.reach);
+    const loopReady=hasLoop&&contacts.some(e=>e.shocked);
+    const ready=hasCold?!!site.cue:loopReady||contacts.some(e=>distance(e,site.at)<=tool.reach);
     return ready&&stepBack()||ordinary;
+  }
+  // Rebound: when pad is live and an enemy stands behind it relative to us, aim at that enemy to launch it across the pad.
+  if(hasRebound&&site){
+    const cross=contacts.find(e=>distance(e,site.at)<=160&&((site.at.x-s.player.x)*(e.x-s.player.x)+(site.at.y-s.player.y)*(e.y-s.player.y))>0);
+    if(cross)return {...ordinary,stationTarget:cross,keepMarkedWeapon:true};
   }
   if(lit[0]&&distance(lit[0],s.player)<=150&&s.abilities.slots?.dash?.ready&&!actions.length&&dashDistance&&s.clearDashLanding&&safe(s.player)){
     const away=c=>(c.dx*(lit[0].x-s.player.x)+c.dy*(lit[0].y-s.player.y))/Math.hypot(c.dx,c.dy);

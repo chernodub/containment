@@ -72,15 +72,20 @@ const GUNNERY_OUTCOMES = {
   'pilot-light': ['Lit next target','Scorched 1 in line','Scorched 2 in line'],
   switchyard: ['Branched to 1','Branched to 2'],
   'return-round': ['Rebounded into mark','Rebounded into rear target'],
-  'return-pad': ['Staggered 1 on return','Staggered 2 on return'],
-  'cold-crossing': ['Froze 1 in lane','Froze 2 in lane','Staggered 1 in lane','Staggered 2 in lane','Froze 1, staggered 1 in lane'],
+  'return-pad': ['Staggered 1 on return','Staggered 2 on return','Staggered 3 on return'],
+  'cold-crossing': ['Froze 1 in lane','Froze 2 in lane','Froze 3 in lane','Staggered 1 in lane','Staggered 2 in lane','Staggered 3 in lane','Froze 1, staggered 1 in lane','Froze 2, staggered 1 in lane','Froze 1, staggered 2 in lane'],
   firebreak: ['Caught 1 crosswise','Caught 2 crosswise','Caught 3 crosswise','Caught 4+ crosswise'],
   'kiln-door': ['Vented through 1','Vented through 2','Vented through 3','Vented through 4+'],
-} satisfies Record<GunneryLinkId|'cold-crossing'|'return-pad'|'firebreak'|'kiln-door', readonly string[]>;
+  rebound: ['Rebounded 1','Rebounded 2','Rebounded 3'],
+  'loop-current': ['Replayed bolt through 1','Replayed bolt through 2','Replayed bolt through 3','Replayed bolt through 4'],
+  'pile-driver': ['Stopped launch, hit 1','Stopped launch, hit 2','Stopped launch, hit 3','Stopped launch, hit 4'],
+  'cold-storage': ['Froze arrival','Staggered arrival'],
+  'ground-wire': ['Closed wire on 2','Closed wire on 3','Closed wire on 4'],
+} satisfies Record<GunneryLinkId|'cold-crossing'|'return-pad'|'firebreak'|'kiln-door'|'rebound'|'loop-current'|'pile-driver'|'cold-storage'|'ground-wire', readonly string[]>;
 
 export type LastProtocolOutcomes = Partial<Record<keyof typeof GUNNERY_OUTCOMES, number>>;
 function isGunneryOutcomeLink(id: string): id is keyof typeof GUNNERY_OUTCOMES { return Object.hasOwn(GUNNERY_OUTCOMES,id); }
-const GUNNERY_OUTCOME_OFFSETS = {'ice-stitch':1024,'bank-warrant':2048,'pilot-light':3072,switchyard:4096,'return-round':0,'cold-crossing':5120,'return-pad':6144,firebreak:7168,'kiln-door':9216} as const;
+const GUNNERY_OUTCOME_OFFSETS = {'ice-stitch':1024,'bank-warrant':2048,'pilot-light':3072,switchyard:4096,'return-round':0,'cold-crossing':5120,'return-pad':6144,firebreak:7168,'kiln-door':9216,rebound:10240,'loop-current':11264,'pile-driver':12288,'cold-storage':13312,'ground-wire':14336} as const;
 const RETURN_FORMS = ['original','a','b'] as const;
 type ReturnForm = typeof RETURN_FORMS[number];
 const RETURN_FORM_STRIDE = 256;

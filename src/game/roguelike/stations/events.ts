@@ -58,6 +58,8 @@ export interface StationHost {
   launch(target: MutationTarget, velocity: Point): boolean;
   /** An ordinary burn set by a station link. True when the body was not already burning. */
   ignite(target: MutationTarget, tickDamage: number, duration: number, id: string): boolean;
+  /** Apply shock from a station link. */
+  shock?(target: MutationTarget, duration: number, id: string): boolean;
   /** The Survey Post staggered this body. */
   postPaid(at: Point, recipient: number): void;
   effect(kind: BoonEffect, from: Point, to?: Point, radius?: number, durationMs?: number): void;
