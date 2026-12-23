@@ -7,6 +7,15 @@ import { BOON_PALETTE, VITALITY_ROSE } from './BoonPalette';
 import { Cadence, type EscalationProfile } from './BoonEscalation';
 import type { BoonMeshPool, BoonMeshCurve } from './BoonMeshPool';
 import { ShellMode } from './VolumetricVfxShaders';
+import type { HeroCelSink } from './heroCelFx';
+import {
+  spawnArcCelBolt,
+  spawnCryoCelBurst,
+  spawnCryoCelCone,
+  spawnCryoCelNova,
+  spawnCryoCelRail,
+  spawnPyroCelSteamBurst,
+} from './divisionCelFx';
 
 const CRYO_SAPPHIRE_HEX = 0x165e9c;
 const CRYO_SHARD_HEX = 0x2278bd;
@@ -623,6 +632,7 @@ export function drawCryoBurst(
   calm: boolean,
   spawn3D: boolean,
   fb: CryoFeedbackSink,
+  cel?: HeroCelSink,
 ): boolean {
   const id = b.meta?.id;
   if (!id || !isCryoBurstId(id)) return false;
@@ -665,6 +675,7 @@ export function drawCryoBurst(
       batch.deck(Cut.Rime, x, z, 1.45 * esc.scale, CRYO_COL, 0.58 * fade, seed, 1.25 * esc.hdr);
     }
     if (spawn3D) {
+      if (cel) spawnCryoCelBurst(cel, x, z, 1.5 * esc.scale, seed, esc.step, true, 0.85);
       spawnCrystalCrown(pool, x, z, 0.56, low ? 2 : esc.step >= 3 ? 5 : 4, (0.62 + esc.step * 0.1) * esc.scale, {
         centerSpire: true,
         width: 0.18,
@@ -714,6 +725,7 @@ export function drawCryoBurst(
       }
       batch.deckRotated(Cut.Rime, x + Math.cos(angle) * r * 0.38, z + Math.sin(angle) * r * 0.38, r * 0.85, r * 0.52, -angle, CRYO_COL, 0.74 * Cadence.aftermath(t), seed, 1.05 * hScale);
       if (spawn3D) {
+        if (cel) spawnCryoCelCone(cel, x, z, angle, r, 0.55, seed);
         const lances = low ? 2 : 5;
         for (let i = 0; i < lances; i++) {
           const a = angle + (i / (lances - 1) - 0.5) * 0.84;
@@ -747,6 +759,7 @@ export function drawCryoBurst(
       batch.line(x + Math.cos(a) * d0, 0.82, z + Math.sin(a) * d0, x + Math.cos(a) * d1, 0.62, z + Math.sin(a) * d1, 0.085, i % 2 ? CRYO_RIM : CRYO_COL, fade, 1, Cut.Strand, 1.35 * hScale);
     }
     if (spawn3D) {
+      if (cel) spawnCryoCelBurst(cel, x, z, r, seed, esc.step === 0 ? 1 : esc.step, true, 0.96);
       spawnCrystalCrown(pool, x, z, 0.45, low ? 2 : 4, 0.85 * esc.scale, { centerSpire: true, width: 0.24, life: 0.56 * esc.linger, hdr: 2.25, seed, calm });
       spawnCryoDome(pool, x, 0.02, z, r * 0.68, r * 0.46, 0.44 * esc.linger, 2.2, seed);
       if (esc.step >= 1) {
@@ -781,6 +794,7 @@ export function drawCryoBurst(
       }
       batch.card(Cut.Glow, tx, 0.82, tz, 0.42 * esc.scale, 0.42 * esc.scale, CRYO_COL, fade * 0.72, 0, 0, 1.38 * hScale);
       if (spawn3D) {
+        if (cel) spawnCryoCelCone(cel, x, z, dir, 3.6 * esc.scale, 0.58, seed);
         spawnCryoSlash(pool, x, 0.58, z, 1.45 * esc.scale, Math.PI * 0.5 - dir, 0.34, 2.2);
         const spread = low ? [-0.36, 0.36] : [-0.46, 0, 0.46];
         for (const off of spread) {
@@ -802,6 +816,7 @@ export function drawCryoBurst(
     }
     batch.card(Cut.Glow, tx, 0.86, tz, 0.48 * esc.scale, 0.48 * esc.scale, CRYO_COL, fade * 0.72, 0, 0, 1.45 * hScale);
     if (spawn3D) {
+      if (cel) spawnCryoCelRail(cel, x, z, tx, tz, seed, 0.42 * esc.scale);
       spawnIceSpear(pool, x, 0.88, z, dir, { width: 0.26, length: 1.9 * esc.scale, speed: 22, life: 0.34, endScale: 1.05, hdr: 2.35, fresnel: 2.6 });
       pool.spawn({
         kind: 'vfx_shock_wedge', x, y: 0.78, z, vx: Math.cos(dir) * 14, vz: Math.sin(dir) * 14,
@@ -830,6 +845,7 @@ export function drawCryoBurst(
       batch.deckRotated(Cut.Chevron, x + Math.cos(sweepA) * r * 0.25, z + Math.sin(sweepA) * r * 0.25, r * 0.82, r * 0.86, -sweepA, CRYO_RIM, fade * 0.84, t, 1.2 * hScale);
     }
     if (spawn3D) {
+      if (cel) spawnCryoCelBurst(cel, x, z, r * 0.72, seed, 1, true, 0.78);
       if (!forward) spawnCryoSlash(pool, x, 0.28, z, r * 0.56, Math.PI * 0.5 - sweepA, 0.36, 2.2);
       const teeth = low ? 2 : forward ? 4 : 3;
       for (let i = 0; i < teeth; i++) {
@@ -875,6 +891,7 @@ export function drawCryoBurst(
     }
 
     if (spawn3D) {
+      if (cel) spawnCryoCelNova(cel, x, z, r, seed, false, true);
       spawnCrystalCrown(pool, x, z, 0.72, low ? 2 : 5, 1.55 * Math.min(1.12, esc.scale), {
         centerSpire: true,
         width: 0.3,
@@ -917,6 +934,7 @@ export function drawCryoBurst(
     batch.deck(Cut.Glacier, x, z, grow * 0.84, CRYO_RIM, 0.45 * fade, seed, 1.15);
     batch.card(Cut.Glow, x, 0.78, z, 0.68 * esc.scale, 0.68 * esc.scale, CRYO_CORE, Math.max(0, 1 - t * 2.5) * 0.7, 0, 0, 1.48);
     if (spawn3D) {
+      if (cel) spawnPyroCelSteamBurst(cel, x, z, r, seed, 1.0);
       spawnCryoSlash(pool, x, 0.28, z, r * 0.52, seed, 0.42, 2.25, { color: 0xe66800, rimColor: 0xffcf50, spinY: 2.5 });
       spawnCryoSlash(pool, x, 0.28, z, r * 0.52, seed + Math.PI, 0.42, 2.25, { color: CRYO_DOME_HEX, rimColor: CRYO_CYAN_HEX, spinY: -2.5 });
       spawnCryoDome(pool, x, 0.04, z, r * 0.62, r * 0.44, 0.42, 2.2, seed);
@@ -943,6 +961,7 @@ export function drawCryoBurst(
       batch.deck(Cut.Corona, x, z, r * k2, PYRO_COL, (1 - (t - 0.12) / 0.88) * 0.78, t * 2.2, 1.32);
     }
     if (spawn3D) {
+      if (cel) spawnPyroCelSteamBurst(cel, x, z, r, seed, 1.05);
       spawnCryoDome(pool, x, 0.04, z, r * 0.68, r * 0.46, 0.44, 2.3, seed, { color: 0xd96000, rimColor: 0xffcb45, mode: ShellMode.Pyro });
       pool.spawn({ kind: 'vfx_shock_torus', x, y: 0.35, z, scale: 0.48, endScale: r * 0.85 / 0.48, life: 0.42, color: BOON_PALETTE.pyro.primary, rimColor: BOON_PALETTE.cryo.core, mode: ShellMode.Pyro, fresnel: 2.2, cover: 0.54, hdr: 2.25, curve: 'burst' });
       if (!low) spawnShardSpray(pool, x, 0.6, z, 6, seed, TAU, 3.5, 6.2, { scale: 0.16, rimColor: BOON_PALETTE.pyro.primary, hdr: 2.2, seed });
@@ -961,7 +980,10 @@ export function drawCryoBurst(
       if (spawn3D && !low) {
         spawnShardSpray(pool, u, 0.82, v, 3, seed, TAU, 3.0, 5.2, { scale: 0.14, rimColor: BOON_PALETTE.arc.primary, hdr: 2.25, seed });
       }
-      if (spawn3D) fb.flash((x + u) * 0.5, 0.9, (z + v) * 0.5, BOON_PALETTE.arc.light, 16, 5.2, 0.22, 3);
+      if (spawn3D) {
+        if (cel) spawnArcCelBolt(cel, x, 0.86, z, u, 0.86, v, seed, 0.28, 0.34, 1, false);
+        fb.flash((x + u) * 0.5, 0.9, (z + v) * 0.5, BOON_PALETTE.arc.light, 16, 5.2, 0.22, 3);
+      }
       return true;
     }
     batch.deck(Cut.Glyph, x, z, 1.45, CRYO_COL, 0.86 * fade, t * 0.8, 1.32);
@@ -1388,6 +1410,7 @@ export function drawCryoStroke(
   low: boolean,
   calm: boolean,
   spawn3D: boolean,
+  cel?: HeroCelSink,
 ): boolean {
   const id = s.meta?.id;
   if (!id || !isCryoSigId(id)) return false;
@@ -1401,6 +1424,7 @@ export function drawCryoStroke(
     batch.card(Cut.Glow, u, 0.74, v, 0.52, 0.52, CRYO_CORE, Math.max(0, 1 - t * 2.1) * 0.78, 0, 0, 1.75);
     batch.deck(Cut.Rime, u, v, 1.0, CRYO_COL, 0.7 * fade, x + z, 1.25);
     if (spawn3D) {
+      if (cel) spawnCryoCelRail(cel, x, z, u, v, dir, 0.28);
       spawnIceSpear(pool, x, 0.74, z, dir, { width: 0.16, length: 0.92, speed: 16, life: 0.24, hdr: 2.3 });
       if (!low) spawnShardSpray(pool, u, 0.72, v, 4, dir, TAU, 3.5, 6.2, { scale: 0.14, life: 0.36, hdr: 2.2 });
       if (!low) {
@@ -1421,6 +1445,7 @@ export function drawCryoStroke(
       batch.card(Cut.Pearl, x + Math.cos(a) * (0.9 + t * 0.7), 0.55 + t * 1.35, z + Math.sin(a) * (0.9 + t * 0.7), 0.09, 0.09, i % 2 ? ROSE_COL : MINT_CORE, fade, 0, 0, 1.45);
     }
     if (spawn3D) {
+      if (cel) spawnCryoCelBurst(cel, x, z, 2.2, x + z, 2, true, 0.9);
       spawnCryoDome(pool, x, 0.04, z, 2.2, 1.35, 0.44, 2.25, 0.5);
       pool?.spawn({ kind: 'vfx_shock_torus', x, y: 0.65, z, scale: 0.8, endScale: 2.6, life: 0.42, color: CRYO_DOME_HEX, rimColor: BOON_PALETTE.logistics.primary, mode: ShellMode.Cryo, fresnel: 2.2, cover: 0.56, hdr: 2.3, curve: 'burst' });
       spawnShardSpray(pool, x, 0.9, z, low ? 2 : 6, 0, TAU, 5.5, 9.5, { kind: 'crystal', scale: 0.24, gravity: -12, rimColor: BOON_PALETTE.logistics.primary, life: 0.5, hdr: 2.25 });
@@ -1509,6 +1534,7 @@ export function drawCryoStroke(
         batch.line(x + Math.cos(a) * d * 0.2, 0.35, z + Math.sin(a) * d * 0.2, x + Math.cos(a) * r, 0.25, z + Math.sin(a) * r, 0.11, CRYO_COL, fade, 0, Cut.Beam, 1.4);
       }
       if (spawn3D) {
+        if (cel) spawnCryoCelNova(cel, x, z, Math.min(4.2, r), x + z, false, true);
         spawnCryoDome(pool, x, 0.04, z, Math.min(4.2, r * 0.72), Math.min(2.6, r * 0.44), 0.54, 2.3, x + z);
         pool?.spawn({ kind: 'vfx_shock_torus', x, y: 0.45, z, scale: 0.8, endScale: Math.min(5.2, r), life: 0.48, color: CRYO_DOME_HEX, rimColor: CRYO_CYAN_HEX, mode: ShellMode.Cryo, fresnel: 2.2, cover: 0.58, hdr: 2.3, curve: 'burst' });
         spawnCrystalCrown(pool, x, z, r * 0.5, low ? 3 : 6, 1.15, { centerSpire: true, width: 0.24, life: 0.62, hdr: 2.3, calm });
@@ -1587,6 +1613,7 @@ export function drawCryoStroke(
     batch.deck(Cut.Fault, x, z, rNow * 0.94, BREACHER_COL, 0.72 * fade, x, 1.35);
     batch.card(Cut.Glow, x, 0.86, z, 0.76, 0.76, CRYO_CORE, Math.max(0, 1 - t * 2.2) * 0.74, 0, 0, 1.6);
     if (spawn3D) {
+      if (cel) spawnCryoCelBurst(cel, x, z, rNow * 0.9, x + z, 2, true, 0.9);
       spawnCryoDome(pool, x, 0.04, z, rNow * 0.68, rNow * 0.44, 0.44, 2.25, x + z);
       pool?.spawn({ kind: 'vfx_shock_wedge', x, y: 0.45, z, scale: [1.4, 1.2, 1.8], endScale: 1.4, life: 0.34, color: BOON_PALETTE.breacher.primary, rimColor: CRYO_CYAN_HEX, mode: ShellMode.Ordnance, fresnel: 2.1, cover: 0.56, hdr: 2.25, curve: 'snap' });
       spawnShardSpray(pool, x, 0.72, z, low ? 3 : 8, 0, TAU, 6, 10, { kind: 'crystal', scale: 0.24, gravity: -14, life: 0.52, hdr: 2.25 });
@@ -1621,6 +1648,7 @@ export function drawCryoStroke(
       batch.deckRotated(Cut.Chevron, x + Math.cos(a) * d, z + Math.sin(a) * d, 1.28, 0.88, -a, i % 2 ? PYRO_COL : CRYO_COL, fade * 0.88, t, 1.35);
     }
     if (spawn3D) {
+      if (cel) spawnPyroCelSteamBurst(cel, x, z, rNow * 0.95, x + z, 1.08);
       spawnCryoDome(pool, x, 0.04, z, rNow * 0.68, rNow * 0.44, 0.44, 2.25, x, { color: 0xd96000, rimColor: 0xffcb45, mode: ShellMode.Pyro });
       pool?.spawn({ kind: 'vfx_flame_funnel', x, y: 0.04, z, scale: [rNow * 0.36, 2.15, rNow * 0.36], endScale: 1.2, spinY: 5.5, life: 0.46, color: 0xe66800, rimColor: 0xffcf50, mode: ShellMode.Pyro, fresnel: 1.45, cover: 0.68, hdr: 2.3, curve: 'burst' });
       pool?.spawn({ kind: 'vfx_shock_torus', x, y: 0.45, z, scale: 0.6, endScale: rNow * 0.88 / 0.6, life: 0.38, color: CRYO_DOME_HEX, rimColor: BOON_PALETTE.pyro.primary, mode: ShellMode.Cryo, fresnel: 2.2, cover: 0.56, hdr: 2.25, curve: 'burst' });

@@ -8,6 +8,13 @@ import { BOON_PALETTE } from './BoonPalette';
 import type { EscalationProfile } from './BoonEscalation';
 import type { BoonMeshPool } from './BoonMeshPool';
 import { ShellMode } from './VolumetricVfxShaders';
+import type { HeroCelSink } from './heroCelFx';
+import {
+  spawnOrdnanceCelBurst,
+  spawnOrdnanceCelCone,
+  spawnOrdnanceCelCrush,
+  spawnOrdnanceCelRail,
+} from './divisionCelFx';
 
 const TAU = Math.PI * 2;
 const clamp01 = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t);
@@ -76,6 +83,7 @@ export interface OrdnanceFeedbackSink {
 export interface OrdnanceDrawContext {
   batch: BoonBatch;
   meshPool?: BoonMeshPool;
+  cel?: HeroCelSink;
   feedback: OrdnanceFeedbackSink;
   time: number;
   low: boolean;
@@ -532,6 +540,7 @@ export function drawOrdnanceBurst(
       q.card(Cut.Glow, x + dx * 0.1, 0.85, z + dz * 0.1, 0.52 * esc.scale * (1 - t * 0.45), 0.52 * esc.scale * (1 - t * 0.45), ORD_CORE, fade * 0.88, 0, 0, Math.min(2.0, hdr * 1.15));
       drawSparkFan(q, x + dx * 0.12, 0.82, z + dz * 0.12, angle, 1.12, ctx.low ? 3 : 6, 0.9, 2.2, spread, fade, hdr * 1.3, seed);
       if (ctx.spawn3D) {
+        if (ctx.cel) spawnOrdnanceCelCone(ctx.cel, x, z, angle, 2.2 * esc.scale, 0.72, seed);
         ctx.feedback.flash(x, 0.85, z, ORD_LIGHT_HEX, 14 * esc.light, 4.2, 0.16, 2);
         ctx.feedback.shock(x + dx * 0.35, z + dz * 0.35, 2.2 * esc.scale, 0.5, 0.26);
         if (pool) {
@@ -785,6 +794,10 @@ export function drawOrdnanceBurst(
         q.deckRotated(Cut.Fault, x + dx * 0.14, z + dz * 0.14, reach * 0.32, reach * 0.92, angle, ORD_BRONZE, fade * 0.65, 0.3, hdr);
         q.card(Cut.Glow, x + dx * 0.12, 0.82, z + dz * 0.12, 0.54 * (1 - t * 0.3), 0.54 * (1 - t * 0.3), ORD_CORE, fade * 0.86, 0, 0, Math.min(2.0, hdr * 1.15));
         if (ctx.spawn3D) {
+          if (ctx.cel) {
+            spawnOrdnanceCelCone(ctx.cel, x, z, angle + Math.PI * 0.5, reach * 0.72, 0.42, seed);
+            spawnOrdnanceCelCone(ctx.cel, x, z, angle - Math.PI * 0.5, reach * 0.72, 0.42, seed + 3);
+          }
           ctx.feedback.flash(x, 0.75, z, ORD_LIGHT_HEX, 14 * esc.light, 4.8, 0.22, 2);
           ctx.feedback.shock(x + dx * 0.4, z + dz * 0.4, 3.4 * esc.scale, 0.55, 0.3);
           if (pool) {
@@ -825,6 +838,7 @@ export function drawOrdnanceBurst(
         q.card(Cut.Glow, x + dx * 0.14, 0.82, z + dz * 0.14, 0.62 * (1 - t * 0.35), 0.62 * (1 - t * 0.35), ORD_CORE, fade * 0.86, 0, 0, Math.min(2.05, hdr * 1.2));
         drawSparkFan(q, x + dx * 0.15, 0.65, z + dz * 0.15, angle, 0.8, ctx.low ? 4 : 8, 1.2, reach * 0.92, spread, fade, hdr * 1.35, seed);
         if (ctx.spawn3D) {
+          if (ctx.cel) spawnOrdnanceCelCone(ctx.cel, x, z, angle, reach * 0.9, 0.82, seed);
           ctx.feedback.flash(x, 0.85, z, ORD_CORE_HEX, 16 * esc.light, 5.2, 0.22, 2);
           ctx.feedback.shock(x + dx * 1.4, z + dz * 1.4, 4.2 * esc.scale, 0.62, 0.34);
           if (pool) {
@@ -915,6 +929,7 @@ export function drawOrdnanceBurst(
       q.card(Cut.Glow, x, 0.82, z, 0.5 * (1 - t * 0.32), 0.5 * (1 - t * 0.32), ORD_CORE, fade * 0.85, 0, 0, Math.min(2.0, hdr * 1.1));
       drawSparkFan(q, x, 0.78, z, angle, parting ? 0.95 : 0.62, ctx.low ? 3 : 5, 0.9, 1.9, spread, fade, hdr * 1.3, seed);
       if (ctx.spawn3D) {
+        if (ctx.cel) spawnOrdnanceCelCone(ctx.cel, x, z, angle, parting ? 2.4 : 2.6, parting ? 0.9 : 0.65, seed);
         ctx.feedback.flash(x, 0.85, z, ORD_LIGHT_HEX, (parting ? 13 : 12) * esc.light, parting ? 4.0 : 3.8, 0.17, 2);
         ctx.feedback.shock(x, z, parting ? 2.2 : 2.0, parting ? 0.45 : 0.4, 0.23);
         if (pool && !ctx.low) {
@@ -962,6 +977,7 @@ export function drawOrdnanceBurst(
           drawSparkFan(q, u, 0.82, v, segAngle, 0.75, ctx.low ? 2 : 4, 0.5, 1.2, spread, fade, hdr * 1.25, seed);
         }
         if (ctx.spawn3D) {
+          if (ctx.cel && b.linked) spawnOrdnanceCelRail(ctx.cel, x, z, u, v, seed, 0.24);
           ctx.feedback.flash(x, 0.85, z, ORD_CORE_HEX, 12 * esc.light, 3.6, 0.14, 2);
           if (b.linked && !ctx.low) ctx.feedback.flash(u, 0.85, v, ORD_LIGHT_HEX, 10 * esc.light, 3.2, 0.14, 2);
           if (pool) {
@@ -1287,6 +1303,10 @@ export function drawOrdnanceBurst(
       );
 
       if (ctx.spawn3D) {
+        if (ctx.cel) {
+          spawnOrdnanceCelBurst(ctx.cel, x + dx * 0.85, z + dz * 0.85, 3.2, seed, 3, 1.08);
+          spawnOrdnanceCelCone(ctx.cel, x, z, angle, 3.6, 1.05, seed + 5);
+        }
         ctx.feedback.flash(x, 1.0, z, ORD_CORE_HEX, 28, 7.5, 0.09, 4);
         ctx.feedback.flash(x + dx * 1.2, 0.9, z + dz * 1.2, ORD_LIGHT_HEX, 22, 6.8, 0.32, 4);
         ctx.feedback.shock(x + dx * 0.85, z + dz * 0.85, 4.6, 0.95, 0.42);
@@ -1403,6 +1423,7 @@ export function drawOrdnanceBurst(
       }
       q.card(Cut.Glow, x + dx * 0.65, 0.85, z + dz * 0.65, 0.48 * (1 - t * 0.35), 0.48 * (1 - t * 0.35), LOG_CORE, fade * 0.86, 0, 0, Math.min(1.95, hdr * 1.1));
       if (ctx.spawn3D) {
+        if (ctx.cel) spawnOrdnanceCelCone(ctx.cel, x, z, angle, 2.8, 0.72, seed);
         ctx.feedback.flash(x, 0.85, z, ORD_LIGHT_HEX, 16 * esc.light, 4.6, 0.2, 3);
         ctx.feedback.shock(x + dx * 0.4, z + dz * 0.4, 2.6 * esc.scale, 0.62, 0.26);
         if (pool) {
@@ -1471,6 +1492,7 @@ export function drawOrdnanceBurst(
       }
 
       if (ctx.spawn3D) {
+        if (ctx.cel) spawnOrdnanceCelCrush(ctx.cel, x, z, angle, 2.8 * esc.scale, seed);
         ctx.feedback.flash(x, 0.8, z, LOG_LIGHT_HEX, 16 * esc.light, 4.8, 0.22, 3);
         ctx.feedback.shock(x, z, 3.0 * esc.scale, -0.58, 0.28);
         if (pool) {
@@ -1948,6 +1970,7 @@ export function drawOrdnanceStroke(ctx: OrdnanceDrawContext, s: OrdnanceStrokeIn
     q.deckRotated(Cut.Chevron, u + dx * 0.35, v + dz * 0.35, 1.45, 1.38, angle, ORD_AMBER, fade * 0.94, t, hdr * 1.25);
     drawSparkFan(q, u, 0.72, v, angle, 0.88, ctx.low ? 3 : 6, 0.7, 1.9, spread, fade, hdr * 1.2, u + v);
     if (ctx.spawn3D) {
+      if (ctx.cel) spawnOrdnanceCelBurst(ctx.cel, u, v, 2.2, u + v, 2, 0.92);
       ctx.feedback.flash(u, 0.85, v, ORD_CORE_HEX, 16, 4.4, 0.16, 3);
       ctx.feedback.shock(u, v, 2.4, 0.58, 0.24);
       if (pool && !ctx.low) {
@@ -1985,6 +2008,7 @@ export function drawOrdnanceStroke(ctx: OrdnanceDrawContext, s: OrdnanceStrokeIn
     q.deckRotated(Cut.Chevron, u + dx * 0.32, v + dz * 0.32, t5 ? 1.85 : 1.35, t5 ? 1.65 : 1.22, angle, ORD_CORE, fade * 0.9, t, hdr * 1.25);
     q.card(Cut.Glow, u, 0.84, v, (t5 ? 0.68 : 0.48) * (1 - t * 0.35), (t5 ? 0.68 : 0.48) * (1 - t * 0.35), ORD_CORE, fade * 0.88, 0, 0, Math.min(2.1, hdr * 1.15));
     if (ctx.spawn3D) {
+      if (ctx.cel) spawnOrdnanceCelBurst(ctx.cel, u, v, t5 ? 2.8 : 2.1, u * 2 + v, t5 ? 3 : 2, t5 ? 1.05 : 0.88);
       ctx.feedback.flash(u, 0.88, v, t5 ? ORD_CORE_HEX : ORD_LIGHT_HEX, t5 ? 24 : 14, t5 ? 6.0 : 4.2, t5 ? 0.24 : 0.18, t5 ? 4 : 3);
       ctx.feedback.shock(u, v, t5 ? 3.4 : 2.2, t5 ? 0.82 : 0.52, t5 ? 0.32 : 0.24);
       if (pool) {

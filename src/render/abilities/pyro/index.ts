@@ -8,6 +8,12 @@ import { POOL_FLAME_PHASE } from '../EffectAtlas';
 import { FxMode, type FxSlot } from '../FlagshipFx';
 import { BOON_PALETTE } from '../../vfx/BoonPalette';
 import { ShellMode } from '../../vfx/VolumetricVfxShaders';
+import {
+  spawnPyroCelBurst,
+  spawnPyroCelPillar,
+  spawnPyroCelSweep,
+  spawnPyroCelWhipArc,
+} from '../../vfx/divisionCelFx';
 
 const FIRE = BOON_PALETTE.pyro.primary; // #ffb833 solar gold
 const CORE = BOON_PALETTE.pyro.core;    // #fff5d4 molten white-gold
@@ -144,6 +150,10 @@ class PyroPresentation implements AbilityPresentation {
         const tx = (event.targetX ?? x * UNIT) / UNIT, tz = (event.targetY ?? y) / UNIT;
         kit.burst(tx, .15, tz, 'pyro', 16, 1.4, .4);
         kit.distort(tx, tz, 1.8, .0038, .45, true);
+        if (kit.celSink) {
+          spawnPyroCelWhipArc(kit.celSink, x, z, tx, tz, x + z, 0.52, 0.55, 0.42);
+          spawnPyroCelBurst(kit.celSink, tx, tz, 1.5, tx + tz, 1, true, 0.85);
+        }
         const length = Math.hypot(tx - x, tz - z);
         kit.scar('soot', (x + tx) * .5, (z + tz) * .5, Math.max(.7, length * .5),
           SOOT, 4.5, Math.atan2(tz - z, tx - x), .68);
@@ -156,6 +166,7 @@ class PyroPresentation implements AbilityPresentation {
         const tx = (event.targetX ?? x * UNIT) / UNIT, tz = (event.targetY ?? y) / UNIT;
         const r = this.acquire('relay', x, z, .34);
         r.tx = tx; r.tz = tz; r.radius = Math.max(.45, (event.radius ?? 24) / UNIT);
+        if (kit.celSink) spawnPyroCelWhipArc(kit.celSink, x, z, tx, tz, x * 2 + z, 0.36, 1.25, 0.38);
         if (!kit.low && kit.time - this.lastRelayFlash > 0.12) {
           this.lastRelayFlash = kit.time;
           kit.flash(tx, tz, FIRE, 10, 3.8, 2, .16);
@@ -166,12 +177,16 @@ class PyroPresentation implements AbilityPresentation {
         const ballR = Math.max(0.95, (event.radius ?? 42) / UNIT);
         kit.burst(x, .6, z, 'pyro', 12, 2.2, .45);
         kit.flash(x, z, CORE, 9, 3.4, 3, .18);
-        kit.spawnBoonMesh({
-          kind: 'vfx_flame_funnel', x, y: 0.04, z,
-          scale: [ballR * 0.42, ballR * 1.05, ballR * 0.42], endScale: 1.18, spinY: 5.5,
-          life: 0.4, color: 0xff9e1b, rimColor: CORE,
-          mode: ShellMode.Pyro, fresnel: 1.4, cover: 0.78, noiseScale: 2.1, dispAmp: 0.1, hdr: 2.35, curve: 'burst',
-        });
+        if (kit.celSink) {
+          spawnPyroCelBurst(kit.celSink, x, z, Math.max(1.4, ballR * 0.95), x + z, 2, true, 0.9);
+        } else {
+          kit.spawnBoonMesh({
+            kind: 'vfx_flame_funnel', x, y: 0.04, z,
+            scale: [ballR * 0.42, ballR * 1.05, ballR * 0.42], endScale: 1.18, spinY: 5.5,
+            life: 0.4, color: 0xff9e1b, rimColor: CORE,
+            mode: ShellMode.Pyro, fresnel: 1.4, cover: 0.78, noiseScale: 2.1, dispAmp: 0.1, hdr: 2.35, curve: 'burst',
+          });
+        }
         kit.spawnBoonMesh({
           kind: 'vfx_shock_torus', x, y: 0.16, z,
           scale: ballR * 0.52, endScale: 1.9,
@@ -210,6 +225,7 @@ class PyroPresentation implements AbilityPresentation {
         const scorch = kit.fx.spawn(FxMode.Scorch, x, z, 2.2);
         scorch.angle = fanAngle; scorch.arc = 1.25; scorch.range = fanRange; scorch.inner = .06; scorch.h0 = scorch.h1 = .038;
         scorch.param = 1.0; // Triggers Panel 04 ribbed charred fan + golden veins + hooked leading crest
+        if (kit.celSink) spawnPyroCelSweep(kit.celSink, x, z, fanAngle, fanRange, 0.62, x + z);
         kit.flash(x + Math.cos(fanAngle) * fanRange * .72, z + Math.sin(fanAngle) * fanRange * .72, FIRE, 11, 5.5, 3, .26);
         kit.distort(x + Math.cos(fanAngle) * fanRange * .5, z + Math.sin(fanAngle) * fanRange * .5, fanRange * .5, .0045, .65, true);
         if (!kit.low) {
@@ -241,6 +257,7 @@ class PyroPresentation implements AbilityPresentation {
         const scorch = kit.fx.spawn(FxMode.Scorch, x, z, 2.4);
         scorch.angle = p.angle; scorch.arc = p.arc; scorch.range = p.range; scorch.inner = .06; scorch.h0 = scorch.h1 = .034;
         scorch.param = 0.0;
+        if (kit.celSink) spawnPyroCelSweep(kit.celSink, x, z, p.angle, p.range, p.arc * 0.5, x + z + 3);
         kit.flash(x + c * 1.2, z + s * 1.2, CORE, 22, 8.5, 4, .2);
         kit.flash(x + c * p.range * .6, z + s * p.range * .6, FIRE, 14, p.range, 3, .34);
         kit.distort(x + c * p.range * .5, z + s * p.range * .5, p.range * .55, .0055, .7, true);
@@ -276,18 +293,22 @@ class PyroPresentation implements AbilityPresentation {
         kit.flash(tx, tz, CORE, isTriplet ? 18 : 24, Math.max(6, radius * 1.8), isTriplet ? 4 : 5, .28);
         kit.distort(tx, tz, radius * 1.1, .004, .65, true);
         kit.camera(isTriplet ? .18 : .26);
-        kit.spawnBoonMesh({
-          kind: 'vfx_shock_torus', x: tx, y: 0.16, z: tz,
-          scale: radius * 0.5, endScale: 1.95,
-          life: 0.42, color: 0xff9e1b, rimColor: CORE,
-          mode: ShellMode.Pyro, fresnel: 2.0, cover: 0.6, hdr: 2.3, curve: 'burst',
-        });
-        kit.spawnBoonMesh({
-          kind: 'vfx_flame_funnel', x: tx, y: 0.04, z: tz,
-          scale: [radius * 0.36, radius * 0.72, radius * 0.36], endScale: 1.18, spinY: 5.2,
-          life: 0.46, color: 0xe66800, rimColor: CORE,
-          mode: ShellMode.Pyro, fresnel: 1.45, cover: 0.72, hdr: 2.35, curve: 'burst',
-        });
+        if (kit.celSink) {
+          spawnPyroCelBurst(kit.celSink, tx, tz, Math.max(1.8, radius * 0.85), tx + tz, isTriplet ? 2 : 3, true, isTriplet ? 0.88 : 1.0);
+        } else {
+          kit.spawnBoonMesh({
+            kind: 'vfx_shock_torus', x: tx, y: 0.16, z: tz,
+            scale: radius * 0.5, endScale: 1.95,
+            life: 0.42, color: 0xff9e1b, rimColor: CORE,
+            mode: ShellMode.Pyro, fresnel: 2.0, cover: 0.6, hdr: 2.3, curve: 'burst',
+          });
+          kit.spawnBoonMesh({
+            kind: 'vfx_flame_funnel', x: tx, y: 0.04, z: tz,
+            scale: [radius * 0.36, radius * 0.72, radius * 0.36], endScale: 1.18, spinY: 5.2,
+            life: 0.46, color: 0xe66800, rimColor: CORE,
+            mode: ShellMode.Pyro, fresnel: 1.45, cover: 0.72, hdr: 2.35, curve: 'burst',
+          });
+        }
         if (!kit.low) {
           const shardCount = isTriplet ? 4 : 7;
           for (let i = 0; i < shardCount; i++) {
@@ -350,6 +371,7 @@ class PyroPresentation implements AbilityPresentation {
             const col = kit.fx.spawn(FxMode.Pillar, x, z, .48);
             col.param = 1; col.range = 1.6; col.h0 = .05; col.h1 = 4.5; col.color = CORE; col.intensity = 1.6;
             kit.camera(.55);
+            if (kit.celSink) spawnPyroCelPillar(kit.celSink, x, z, Math.max(2.6, radius * 0.85), 4.4, x + z, 3);
             kit.spawnBoonMesh({
               kind: 'vfx_molten_core', x, y: 0.75, z, scale: 0.65, endScale: 0.4,
               spinX: 3.2, spinY: 4.5, life: 0.52,

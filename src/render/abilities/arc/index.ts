@@ -4,6 +4,12 @@ import type { ElementKit } from '../ElementKit';
 import { ELEMENT_COLORS, UNIT, isContactJoint, type AbilityFrame, type AbilityPresentation } from '../types';
 import { FxMode, type FxSlot } from '../FlagshipFx';
 import { ShellMode } from '../../vfx/VolumetricVfxShaders';
+import {
+  spawnArcCelBolt,
+  spawnArcCelBurst,
+  spawnArcCelFence,
+  spawnArcCelStrike,
+} from '../../vfx/divisionCelFx';
 import { MarineTimeEcho } from './MarineTimeEcho';
 import { NativeMarineEchoes } from './NativeMarineEchoes';
 
@@ -104,6 +110,10 @@ class ArcPresentation implements AbilityPresentation {
         k.flash(tx, tz, WHITE, 13, 4.8, 4, .11);
         k.distort(tx, tz, 1.6, .003, .24);
         k.burst(tx, .2, tz, 'arc', 24, 3, .55);
+        if (k.celSink) {
+          spawnArcCelBolt(k.celSink, this.dashX, 0.85, this.dashZ, tx, 0.85, tz, tx + tz, 0.34, 0.32, 1, false);
+          spawnArcCelBurst(k.celSink, tx, tz, 1.85, tx * 2 + tz, 2, 0.88);
+        }
         const dashAng = event.angle ?? 0;
         k.spawnBoonMesh({
           kind: 'vfx_shock_torus', x: tx, y: .9, z: tz, scale: 1.3, endScale: .35,
@@ -159,6 +169,7 @@ class ArcPresentation implements AbilityPresentation {
         k.scar('star', tx, tz, 1.2, 0x271947, 8);
         k.flash(tx, tz, WHITE, 15, 5.5, 4, .12);
         k.camera(.25);
+        if (k.celSink) spawnArcCelStrike(k.celSink, tx, tz, 2.2, tx + tz, 0.96);
         k.spawnBoonMesh({
           kind: 'vfx_shock_torus', x: tx, y: .12, z: tz, scale: .4, endScale: 1.65,
           spinY: 3.0, life: .34, color: 0x1cb8ff, rimColor: VIOLET,
@@ -172,7 +183,12 @@ class ArcPresentation implements AbilityPresentation {
         }
       } else if (event.phase === 'link') {
         // width identifies the persistent marine link; its authoritative snapshot draws that cable.
-        if (event.width === undefined) this.strike(event, px, pz, 0, true);
+        if (event.width === undefined) {
+          this.strike(event, px, pz, 0, true);
+          if (k.celSink && Number.isFinite(event.targetX) && Number.isFinite(event.targetY)) {
+            spawnArcCelFence(k.celSink, px, pz, event.targetX! / UNIT, event.targetY! / UNIT, px + pz, 0.24);
+          }
+        }
         else if (event.targetIds?.length) k.burst(px, .4, pz, 'arc', 5, 1.1, .3);
       } else if (event.phase === 'end' || event.phase === 'burst') {
         k.burst(px, .85, pz, 'arc', 18, 1.7, .65);
@@ -189,6 +205,7 @@ class ArcPresentation implements AbilityPresentation {
       if (event.phase === 'impact') {
         // VFX15: the chromatic snap and fracture field live in OverdrivePayoff.
         k.burst(px, .65, pz, 'arc', 24, 3.2, .6);
+        if (k.celSink) spawnArcCelBurst(k.celSink, px, pz, 2.8, px + pz, 3, 1.0);
       } else if (event.phase === 'end') {
         // A short reverse collapse ends the temporal state in one hard beat.
         k.burst(px, .2, pz, 'arc', 12, 1.5, .4);

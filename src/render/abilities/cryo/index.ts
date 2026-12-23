@@ -5,6 +5,11 @@ import { FxMode, type FxSlot } from '../FlagshipFx';
 import type { EnemySnapshot } from '../../../game/enemies/EnemySystem';
 import { authoredVariation } from '../GraphicLanguage';
 import { ShellMode } from '../../vfx/VolumetricVfxShaders';
+import {
+  spawnCryoCelBurst,
+  spawnCryoCelNova,
+  spawnCryoCelRail,
+} from '../../vfx/divisionCelFx';
 
 const ICE = ELEMENT_COLORS.cryo;
 const CORE = 0xf4fbff;
@@ -51,6 +56,10 @@ class CryoPresentation implements AbilityPresentation {
         const tx = (event.targetX ?? x) / UNIT, tz = (event.targetY ?? y) / UNIT;
         this.wave(tx, tz, .85, .45, false);
         k.burst(tx, .12, tz, 'cryo', 12, 1.7, .65);
+        if (k.celSink) {
+          spawnCryoCelRail(k.celSink, px, pz, tx, tz, px + pz, 0.30);
+          spawnCryoCelBurst(k.celSink, tx, tz, 1.5, tx + tz, 1, true, 0.85);
+        }
         const dir = event.angle ?? 0;
         k.spawnBoonMesh({ kind: 'vfx_crystal_cluster', x: tx, y: 0.02, z: tz, scale: [0.32, 0.56, 0.32], endScale: 1.06, rotY: dir, life: 0.44, color: 0x165e9c, rimColor: 0x7ef2ff, roughness: 0.14, subsurface: 0.92, emissiveCore: 0.85, hdr: 2.2, curve: 'hold' });
         for (let i = 0; i < (k.low ? 0 : 6); i++) {
@@ -68,6 +77,7 @@ class CryoPresentation implements AbilityPresentation {
       k.draw('spark', px, .8, pz, 0.8, 0.8, 1, CORE, 0.85);
       k.flash(px, pz, CORE, 13, 4.5, 3, .18);
       k.distort(px, pz, 2.2, -.0035, .25);
+      if (k.celSink) spawnCryoCelBurst(k.celSink, px, pz, 1.6, px + pz, 2, true, 0.82);
       for (let i = 0; i < targets.length; i++) {
         const tx = targets[i].x / UNIT, tz = targets[i].y / UNIT;
         const dx = tx - px, dz = tz - pz, dist = Math.hypot(dx, dz) || 1;
@@ -105,6 +115,7 @@ class CryoPresentation implements AbilityPresentation {
       shock.param = 1; shock.range = radius; shock.h0 = .07; shock.color = ICE; shock.intensity = .38;
       const frost = k.fx.spawn(FxMode.Frost, px, pz, 6.5);
       frost.range = radius; frost.h0 = .036; frost.color = ICE;
+      if (k.celSink) spawnCryoCelNova(k.celSink, px, pz, Math.max(2.0, radius * 0.78), px + pz, isVortex, false);
       k.spawnBoonMesh({
         kind: 'vfx_shock_torus', x: px, y: 0.18, z: pz,
         scale: 0.68, endScale: Math.max(1.2, radius * 0.85 / 0.68),
@@ -211,10 +222,12 @@ class CryoPresentation implements AbilityPresentation {
         k.distort(px, pz, radius, -.0055, .55);
         k.flash(px, pz, CORE, 20, radius + 2, 4, .18);
         k.camera(.3);
+        if (k.celSink) spawnCryoCelBurst(k.celSink, px, pz, Math.max(2.2, radius * 0.8), px + pz, 3, true, 0.96);
       }
     } else if (event.ability === 'whiteout') {
       if (event.phase === 'burst') {
         k.burst(px, .35, pz, 'cryo', 8, 1.4, .45);
+        if (k.celSink) spawnCryoCelNova(k.celSink, px, pz, 4.2, px + pz, false, true);
       }
     }
   }

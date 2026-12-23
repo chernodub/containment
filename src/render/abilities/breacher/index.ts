@@ -5,6 +5,11 @@ import { UNIT, ELEMENT_COLORS, type AbilityFrame, type AbilityPresentation } fro
 import { FxMode, type FxSlot } from '../FlagshipFx';
 import { ShellMode } from '../../vfx/VolumetricVfxShaders';
 import { spawnOrdnanceHeroBurst } from '../../vfx/heroCelFx';
+import {
+  spawnOrdnanceCelCone,
+  spawnOrdnanceCelFissure,
+  spawnOrdnanceCelRail,
+} from '../../vfx/divisionCelFx';
 
 // Canonical Ordnance Division palette (Lookdev Panels 01, 04, 05, 06 — ZERO Cryo cyan!)
 const AMBER = ELEMENT_COLORS.kinetic; // 0xffb454 / tungsten amber
@@ -82,6 +87,7 @@ export class BreacherPresentation implements AbilityPresentation {
       this.kit.flash(x, z, CORE, 16, 4.5, 4, .09);
       this.kit.distort(x, z, 2.2, .006, .32);
       this.kit.camera(.32, angle);
+      if (this.kit.celSink) spawnOrdnanceCelCone(this.kit.celSink, x, z, angle, 2.4, 0.72, x + z);
       this.spawnShards(x, .55, z, angle, 1.15, this.kit.low ? 0 : 6, 3.2, 6.8, .38);
       return;
     }
@@ -106,6 +112,7 @@ export class BreacherPresentation implements AbilityPresentation {
       // B1 FIX: fault-line 0.5s pulse emits 3 localized fissure thumps — NEVER 3 full-slam shakes/hit-stops!
       if (event.transformation === 'fault-line') {
         this.kit.flash(x, z, AMBER, 8, 3.2, 2, .14);
+        if (this.kit.celSink) spawnOrdnanceCelFissure(this.kit.celSink, x, z, angle, 6.2, x + z);
         this.kit.camera(.08);
         for (let i = 0; i < (this.kit.low ? 2 : 5); i++) {
           const a = angle + (i - 2) * .65;
@@ -178,6 +185,7 @@ export class BreacherPresentation implements AbilityPresentation {
       kit.flash(x + Math.cos(angle) * length * .5, z + Math.sin(angle) * length * .5, AMBER, 13, Math.min(7, length * .35), 5, .12);
       kit.camera(.92, angle);
       kit.anticipate(40, .06);
+      if (kit.celSink) spawnOrdnanceCelRail(kit.celSink, x, z, endX, endZ, x + z, 0.44);
 
       // 6 (High) / 3 (Low) upright supersonic 3D Mach torus collars spaced evenly down the rail path
       const machCount = kit.low ? 3 : 6;
@@ -253,6 +261,7 @@ export class BreacherPresentation implements AbilityPresentation {
         this.spawnShards(px, .65, pz, angle, 1.1, this.kit.low ? 0 : 8, 3.8, 7.6, .42);
         this.kit.distort(px, pz, shockR, .007, .32);
         this.kit.flash(px, pz, CORE, 20, 5.2, 4, .14);
+        if (this.kit.celSink) spawnOrdnanceCelCone(this.kit.celSink, px, pz, angle, Math.max(2.6, shockR), 0.85, px + pz);
         this.kit.camera(.35, angle);
       } else if (event.transformation === 'siege-plow') {
         this.spawnShards(px, .55, pz, angle, .85, this.kit.low ? 0 : 6, 3.4, 6.8, .38);

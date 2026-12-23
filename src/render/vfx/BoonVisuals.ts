@@ -25,6 +25,15 @@ import {
   spawnPyroHeroBurst,
   type HeroCelSink,
 } from './heroCelFx';
+import {
+  spawnArcCelBurst,
+  spawnCryoCelBurst,
+  spawnLogisticsCelBurst,
+  spawnOrdnanceCelCrush,
+  spawnPyroCelBurst,
+  spawnPyroCelPillar,
+  CEL_LOG,
+} from './divisionCelFx';
 import { ShellMode } from './VolumetricVfxShaders';
 import { Cadence, createEscalationProfile, resolveEscalation } from './BoonEscalation';
 import {
@@ -245,6 +254,7 @@ export class BoonVisuals {
   private readonly pyroCtx: PyroDrawContext = {
     batch: undefined as unknown as BoonBatch,
     meshPool: undefined,
+    cel: undefined,
     feedback: {
       flash: (x, y, z, color, intensity, radius, duration, priority) =>
         this.emitFlash(x, y, z, color, intensity, radius, duration, priority),
@@ -288,6 +298,7 @@ export class BoonVisuals {
   private readonly ordCtx: OrdnanceDrawContext = {
     batch: undefined as unknown as BoonBatch,
     meshPool: undefined,
+    cel: undefined,
     feedback: {
       flash: (x, y, z, color, intensity, radius, duration, priority) =>
         this.emitFlash(x, y, z, color, intensity, radius, duration, priority),
@@ -302,6 +313,7 @@ export class BoonVisuals {
   private readonly logCtx: LogisticsDrawContext = {
     batch: undefined as unknown as BoonBatch,
     meshPool: undefined,
+    cel: undefined,
     feedback: {
       flash: (x, y, z, color, intensity, radius, duration, priority) =>
         this.emitFlash(x, y, z, color, intensity, radius, duration, priority),
@@ -342,6 +354,9 @@ export class BoonVisuals {
     this.heroCel.spawnParticle = spec => this.celParticles.spawn(spec);
     this.heroCel.ribbons = this.celRibbons;
     this.arcCtx.cel = this.heroCel;
+    this.pyroCtx.cel = this.heroCel;
+    this.ordCtx.cel = this.heroCel;
+    this.logCtx.cel = this.heroCel;
     this.pyroCtx.batch = this.batch;
     this.pyroCtx.meshPool = this.meshPool;
     this.arcCtx.batch = this.batch;
@@ -350,7 +365,7 @@ export class BoonVisuals {
     this.ordCtx.meshPool = this.meshPool;
     this.logCtx.batch = this.batch;
     this.logCtx.meshPool = this.meshPool;
-    this.evolution = new EvolutionArt(this.batch, this.meshPool, this.feedback);
+    this.evolution = new EvolutionArt(this.batch, this.meshPool, this.feedback, this.heroCel);
   }
 
   prepare(): Promise<void> {
@@ -782,7 +797,7 @@ export class BoonVisuals {
       if (s.age >= s.life) { s.active = false; continue; }
       emitSpecializationImpact(
         this.batch, this.meshPool, s.x, s.y, s.z, s.angle, s.spec, s.radius, s.isExplosion,
-        low, calm, this.logCtx.feedback, s.age / s.life, !s.spawned, s.heat,
+        low, calm, this.logCtx.feedback, s.age / s.life, !s.spawned, s.heat, this.heroCel,
       );
       s.spawned = true;
     }
@@ -880,6 +895,7 @@ export class BoonVisuals {
       q.deck(Cut.Corona, x, z, 2.0 * ease(t) * esc.scale, fire, 0.74 * fade, t * 2, 1.35 * esc.hdr);
       if (!b.meshSpawned) {
         b.meshSpawned = true;
+        spawnPyroCelBurst(this.heroCel, x, z, Math.max(1.4, b.radius || 1.8), seed, esc.step, true, 0.82);
         this.emitFlash(x, 0.9, z, BOON_PALETTE.pyro.primary, 14 * esc.light, 5.2, 0.22, 2);
         this.emitShock(x, z, 2.4, 0.52 * esc.light, 0.38, true);
         this.meshPool.spawn({
@@ -1038,6 +1054,7 @@ export class BoonVisuals {
         this.calm,
         spawn3D,
         this.cryoFeedback,
+        this.heroCel,
       );
       if (handled) {
         b.meshSpawned = true;
@@ -1418,6 +1435,7 @@ export class BoonVisuals {
         this.calm,
         spawn3D,
         this.cryoFeedback,
+        this.heroCel,
       );
       if (handled) {
         b.meshSpawned = true;
@@ -1527,6 +1545,10 @@ export class BoonVisuals {
       return;
     }
     if (b.protocol === 'deck-vise') {
+      if (!b.meshSpawned && this.heroCel) {
+        spawnOrdnanceCelCrush(this.heroCel, x, z, b.angle, Math.max(2.0, b.radius || 2.8), b.seed);
+        b.meshSpawned = true;
+      }
       for (let i = 0; i < 6; i++) {
         const side = i % 2 ? 1 : -1,
           offset = (Math.floor(i / 2) - 1) * 0.34;
@@ -1550,6 +1572,10 @@ export class BoonVisuals {
       return;
     }
     if (b.protocol === 'firestorm') {
+      if (!b.meshSpawned && this.heroCel) {
+        spawnPyroCelPillar(this.heroCel, x, z, 2.6 * esc.scale, 3.8 * esc.scale, b.seed, 3);
+        b.meshSpawned = true;
+      }
       q.deck(Cut.Corona, x, z, 2.0 * esc.scale, fire, fade * 0.74, t * 2.5, 1.32 * esc.hdr);
       q.deck(Cut.Glyph, x, z, 1.75 * esc.scale, gold, fade * 0.52, t, 1.25 * esc.hdr);
       if (!b.meshSpawned && this.meshPool) {
@@ -1563,6 +1589,10 @@ export class BoonVisuals {
       return;
     }
     if (b.protocol === 'storm-network') {
+      if (!b.meshSpawned && this.heroCel) {
+        spawnArcCelBurst(this.heroCel, x, z, 2.6 * esc.scale, b.seed, 3, esc.scale);
+        b.meshSpawned = true;
+      }
       const n = this.low ? 10 : 18,
         r = 1.48 * esc.scale * (0.7 + 0.3 * ease(t));
       q.deck(Cut.Glyph, x, z, r * 1.1, arc, fade * 0.65, t, 1.6 * esc.hdr);
@@ -1631,6 +1661,14 @@ export class BoonVisuals {
         }
       }
       if (kind === 'shield' && r) q.deck(Cut.Glyph, x, z, r * esc.scale, c, fade, t * 0.8, 1.45 * esc.hdr);
+      if (!b.meshSpawned && this.heroCel) {
+        spawnLogisticsCelBurst(this.heroCel, x, z, Math.max(1.2, r || 1.6), seed, {
+          step: esc.step,
+          vitality: kind === 'leech',
+          accentHex: kind === 'overload' ? CEL_LOG.brass : undefined,
+        });
+        b.meshSpawned = true;
+      }
       this.restore(b);
       return;
     }
@@ -1704,6 +1742,7 @@ export class BoonVisuals {
         this.calm,
         spawn3D,
         this.cryoFeedback,
+        this.heroCel,
       );
       if (handled) {
         b.meshSpawned = true;
@@ -1764,6 +1803,9 @@ export class BoonVisuals {
 
       if (kind === 'shatter') {
         spawnCryoHeroBurst(this.heroCel, x, z, Math.max(2.2, reach), seed, esc.scale, true);
+        if (esc.step >= 2) {
+          spawnCryoCelBurst(this.heroCel, x, z, Math.max(2.2, reach * 1.08), seed + 19, esc.step, false, 0.78 + esc.step * 0.14);
+        }
         this.meshPool.spawn({
           kind: 'vfx_shock_torus',
           x, y: 0.14, z,
@@ -1832,6 +1874,9 @@ export class BoonVisuals {
         }
       } else if (kind === 'combustion') {
         spawnPyroHeroBurst(this.heroCel, x, z, Math.max(2.4, reach), seed, esc.scale, true);
+        if (esc.step >= 2) {
+          spawnPyroCelBurst(this.heroCel, x, z, Math.max(2.4, reach * 1.08), seed + 17, esc.step, false, 0.82 + esc.step * 0.14);
+        }
         this.meshPool.spawn({
           kind: 'vfx_shock_torus',
           x, y: 0.16, z,
@@ -1972,16 +2017,16 @@ export class BoonVisuals {
         x,
         h + 0.16,
         z,
-        0.55 * esc.scale * (0.75 + 0.35 * snap),
-        0.55 * esc.scale * (0.75 + 0.35 * snap),
+        0.38 * esc.scale * (0.75 + 0.35 * snap),
+        0.38 * esc.scale * (0.75 + 0.35 * snap),
         cold ? frost : hot ? gold : c,
-        Math.max(0, 0.82 - t * 2.6),
+        Math.max(0, 0.48 - t * 2.2),
         seed + t * 0.8,
         t,
-        (cold ? 1.25 : hot ? 1.35 : 1.2) * esc.hdr,
+        (cold ? 1.18 : hot ? 1.25 : 1.15) * esc.hdr,
       );
     } else {
-      q.card(Cut.Glow, x, h, z, 0.78 * esc.scale, 0.78 * esc.scale, c, 0.85 * Math.max(0, 1 - t * 3), 0, 0, 1.35 * esc.hdr);
+      q.card(Cut.Glow, x, h, z, 0.56 * esc.scale, 0.56 * esc.scale, c, 0.58 * Math.max(0, 1 - t * 3), 0, 0, 1.25 * esc.hdr);
     }
 
     if (kind === 'arc' && r) {
@@ -2010,7 +2055,7 @@ export class BoonVisuals {
       } else {
         q.deck(Cut.Shock, x, z, front, c, Math.max(0, 1 - t * 1.6), seed, 1.4 * esc.hdr);
       }
-      if (!this.low && kind !== 'impact' && !cold) q.deck(Cut.Glow, x, z, reach, c, 0.25 * fade);
+      if (!this.low && kind !== 'impact' && !cold && !hot) q.deck(Cut.Glow, x, z, reach * 0.85, c, 0.16 * fade);
     }
 
     if (cold) {

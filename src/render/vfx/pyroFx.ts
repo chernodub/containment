@@ -7,6 +7,14 @@ import { BOON_PALETTE } from './BoonPalette';
 import { Cadence, type EscalationProfile } from './BoonEscalation';
 import type { BoonMeshCurve, BoonMeshPool } from './BoonMeshPool';
 import { ShellMode } from './VolumetricVfxShaders';
+import type { HeroCelSink } from './heroCelFx';
+import {
+  spawnArcCelBolt,
+  spawnPyroCelBurst,
+  spawnPyroCelPillar,
+  spawnPyroCelSweep,
+  spawnPyroCelWhipArc,
+} from './divisionCelFx';
 import { UNIT } from '../abilities/types';
 import { FRAGMENTATION_MIN_DOT, statValue } from '../../game/roguelike/boonStats';
 
@@ -100,6 +108,7 @@ export interface PyroFeedbackSink {
 export interface PyroDrawContext {
   batch: BoonBatch;
   meshPool?: BoonMeshPool;
+  cel?: HeroCelSink;
   feedback: PyroFeedbackSink;
   time: number;
   low: boolean;
@@ -494,6 +503,7 @@ export function drawPyroBurst(ctx: PyroDrawContext, b: PyroBurstInput, esc: Esca
     q.card(Cut.Glow, x, 0.65, z, colR * 0.32, colR * 0.32, SOLAR_CORE, Math.max(0, 1 - t * 2.4) * 0.65, 0, 0, 1.45);
     // 3D sculpted swirling vortex + rising twisted flame funnel + hollow crackling dome + molten core + slag chunks
     if (ctx.spawn3D) {
+      if (ctx.cel) spawnPyroCelPillar(ctx.cel, x, z, colR, 3.8 * esc.scale, seed, 3);
       ctx.feedback.flash(x, 1.4, z, SOLAR_CORE_HEX, 24 * esc.light, 9.5, 0.36, 4);
       ctx.feedback.shock(x, z, colR * 1.15, 0.78, 0.52, true);
       if (pool) {
@@ -656,6 +666,7 @@ export function drawPyroBurst(ctx: PyroDrawContext, b: PyroBurstInput, esc: Esca
       }
     }
     if (ctx.spawn3D) {
+      if (ctx.cel) spawnPyroCelBurst(ctx.cel, x, z, blastR, seed, esc.step, true, isB ? 1.05 : 0.92);
       ctx.feedback.flash(x, 0.9, z, isB ? SOLAR_CORE_HEX : 0xffb440, (isB ? 13 : 14) * esc.light, blastR * 2.0, 0.24, 2);
       ctx.feedback.shock(x, z, blastR * 1.15, isB ? 0.48 : 0.55, 0.4, true);
       if (pool) {
@@ -684,6 +695,7 @@ export function drawPyroBurst(ctx: PyroDrawContext, b: PyroBurstInput, esc: Esca
     q.deck(Cut.Corona, x, z, blastR * 0.88 * easeOut(clamp01(t * 1.5)), SOLAR_BODY, fade * 0.74, t * 2.2, 1.22);
     q.card(Cut.Glow, x, 0.62, z, blastR * 0.26, blastR * 0.26, SOLAR_CORE, Math.max(0, 1 - t * 2.2) * 0.72, 0, 0, 1.48);
     if (ctx.spawn3D) {
+      if (ctx.cel) spawnPyroCelBurst(ctx.cel, x, z, blastR, seed, isB ? 3 : (esc.step === 0 ? 1 : esc.step), true, isB ? 1.08 : 0.88);
       ctx.feedback.flash(x, 0.95, z, isB ? SOLAR_CORE_HEX : SOLAR_BODY_HEX, (isB ? 18 : 12) * esc.light, blastR * 1.9, isB ? 0.28 : 0.2, isB ? 3 : 2);
       ctx.feedback.shock(x, z, blastR, isB ? 0.58 : 0.42, isB ? 0.42 : 0.32, true);
       if (pool) {
@@ -824,6 +836,10 @@ export function drawPyroProtocol(ctx: PyroDrawContext, b: PyroBurstInput, esc: E
     q.deck(Cut.Corona, x, z, r * 0.7 * easeOut(t), SOLAR_BODY, fade * 0.74, -t * 2.1, 1.32);
     q.card(Cut.Glow, x, 0.78, z, r * 0.28, r * 0.28, SOLAR_CORE, Math.max(0, 1 - t * 2.2) * 0.72, 0, 0, 1.48);
     if (ctx.spawn3D) {
+      if (ctx.cel) {
+        spawnPyroCelBurst(ctx.cel, x, z, r, seed, 2, true, 0.92);
+        spawnArcCelBolt(ctx.cel, x - 1.2, 0.82, z - 0.6, x + 1.2, 0.82, z + 0.6, seed + 5, 0.30, 0.34, 1, true);
+      }
       ctx.feedback.flash(x, 0.9, z, SOLAR_BODY_HEX, 16 * esc.light, 6.2, 0.24, 3);
       ctx.feedback.shock(x, z, r, 0.62, 0.4, true);
       if (pool) {
@@ -873,6 +889,10 @@ export function drawPyroProtocol(ctx: PyroDrawContext, b: PyroBurstInput, esc: E
     q.deck(Cut.Corona, x, z, r * 0.74 * easeOut(t), SOLAR_BODY, fade * 0.74, -t * 1.9, 1.45 * esc.hdr);
     q.card(Cut.Glow, x, 0.78, z, r * 0.28, r * 0.28, SOLAR_CORE, Math.max(0, 1 - t * 2.0) * 0.72, 0, 0, 1.55 * esc.hdr);
     if (ctx.spawn3D) {
+      if (ctx.cel) {
+        spawnPyroCelBurst(ctx.cel, x, z, r, seed, 2, true, 0.88);
+        spawnArcCelBolt(ctx.cel, x, 0.86, z - r * 0.6, x, 0.86, z + r * 0.6, seed + 9, 0.26, 0.30, 1, false);
+      }
       ctx.feedback.flash(x, 0.9, z, SOLAR_BODY_HEX, 15 * esc.light, 5.5, 0.22, 3);
       ctx.feedback.shock(x, z, r, 0.5, 0.3, false);
       if (pool) {
@@ -913,6 +933,7 @@ export function drawPyroProtocol(ctx: PyroDrawContext, b: PyroBurstInput, esc: E
     q.card(Cut.Glow, x, 0.75, z, r * 0.32, r * 0.32, ORD_CORE, Math.max(0, 1 - t * 2.2) * 0.7, 0, 0, 1.5 * esc.hdr);
     q.deckRotated(Cut.Chevron, x + dx * r * 0.35, z + dz * r * 0.35, r * 0.68, r * 0.62, -angle, ORD_TUNGSTEN, fade * 0.86, t, 1.45 * esc.hdr);
     if (ctx.spawn3D) {
+      if (ctx.cel) spawnPyroCelPillar(ctx.cel, x, z, Math.max(1.8, r), 3.4, seed, 3);
       ctx.feedback.flash(x, 1.0, z, SOLAR_BODY_HEX, 20 * esc.light, 7.5, 0.28, 3);
       ctx.feedback.shock(x, z, r * 1.1, 0.78, 0.42, false);
       ctx.feedback.shock(x, z, r, 0.55, 0.45, true);
@@ -965,6 +986,10 @@ export function drawPyroProtocol(ctx: PyroDrawContext, b: PyroBurstInput, esc: E
     q.line(x, 0.42, z, x + dx * len * sweep, 0.42, z + dz * len * sweep, 0.34, ORD_TUNGSTEN, fade * 0.85, t * 4, Cut.Beam, 1.6 * esc.hdr);
     q.line(x, 0.48, z, x + dx * len * sweep, 0.48, z + dz * len * sweep, 0.16, SOLAR_CORE, fade * 0.9, t * 5, Cut.Beam, 1.85 * esc.hdr);
     if (ctx.spawn3D) {
+      if (ctx.cel) {
+        spawnPyroCelWhipArc(ctx.cel, x, z, x + dx * len, z + dz * len, seed, 0.44, 0.85, 0.42);
+        spawnPyroCelBurst(ctx.cel, x + dx * len * 0.55, z + dz * len * 0.55, 1.8, seed + 3, 2, true, 0.86);
+      }
       ctx.feedback.flash(x, 0.9, z, 0xf5c469, 14 * esc.light, 5.5, 0.22, 3);
       ctx.feedback.shock(x, z, 3.0, 0.5, 0.4, true);
       if (pool) {
@@ -1012,6 +1037,7 @@ export function drawPyroProtocol(ctx: PyroDrawContext, b: PyroBurstInput, esc: E
       }
     }
     if (ctx.spawn3D) {
+      if (ctx.cel) spawnPyroCelBurst(ctx.cel, x, z, r, seed, 2, true, 0.96);
       ctx.feedback.flash(x, 0.9, z, SOLAR_BODY_HEX, 16 * esc.light, 6.2, 0.24, 3);
       ctx.feedback.shock(x, z, r, 0.65, 0.44, true);
       if (pool) {
@@ -1062,6 +1088,7 @@ export function drawPyroProtocol(ctx: PyroDrawContext, b: PyroBurstInput, esc: E
       q.line(x + sx, 0.55, z + sz, x + sx + dx * len * sweep, 0.55, z + sz + dz * len * sweep, 0.16, side > 0 ? SOLAR_BODY : LOG_EMERALD, fade * 0.82, t * 6, Cut.Beam, 1.55 * esc.hdr);
     }
     if (ctx.spawn3D) {
+      if (ctx.cel) spawnPyroCelSweep(ctx.cel, x, z, angle, Math.max(2.4, len), 0.55, seed);
       ctx.feedback.flash(x, 0.9, z, SOLAR_BODY_HEX, 15 * esc.light, 6.0, 0.22, 3);
       ctx.feedback.shock(x + dx * len * 0.45, z + dz * len * 0.45, len * 0.5, 0.68, 0.48, true);
       if (pool) {
@@ -1681,6 +1708,7 @@ export function drawPyroEvolutionStroke(ctx: PyroDrawContext, s: PyroStrokeInput
       q.deck(Cut.Corona, x, z, rad * easeOut(t), SOLAR_BODY, fade * 0.72, t * 2.2, 1.25);
       q.card(Cut.Glow, x, 0.65, z, rad * 0.26, rad * 0.26, SOLAR_CORE, Math.max(0, 1 - t * 2.2) * 0.68, 0, 0, 1.45);
       if (ctx.spawn3D) {
+        if (ctx.cel) spawnPyroCelBurst(ctx.cel, x, z, Math.max(1.5, rad), x + z, 1, true, 0.82);
         if (pool) {
           spawnPyroBlastDome(pool, x, 0.04, z, rad * 0.68, rad * 0.44, 0.34, 2.2, x * 1.3 + z);
           spawnPyroFlameBurst(pool, x, 0.08, z, rad * 0.85, 5, x * 2.3 + z, 0.36, 2.25, low, calm);
@@ -1717,6 +1745,7 @@ export function drawPyroEvolutionStroke(ctx: PyroDrawContext, s: PyroStrokeInput
       q.deck(Cut.Corona, x, z, rad * easeOut(t), SOLAR_BODY, fade * 0.74, t * 2, 1.3);
       q.card(Cut.Glow, x, 0.62, z, rad * 0.26, rad * 0.26, SOLAR_CORE, Math.max(0, 1 - t * 2.2) * 0.68, 0, 0, 1.48);
       if (ctx.spawn3D) {
+        if (ctx.cel) spawnPyroCelBurst(ctx.cel, x, z, Math.max(1.6, rad), x + z, 2, true, 0.88);
         ctx.feedback.flash(x, 0.8, z, SOLAR_BODY_HEX, 12, 4.8, 0.2, 2);
         ctx.feedback.shock(x, z, rad, 0.42, 0.3, true);
         if (pool) {
@@ -1761,6 +1790,7 @@ export function drawPyroEvolutionStroke(ctx: PyroDrawContext, s: PyroStrokeInput
       q.deck(Cut.Cinder, x, z, rad * 0.78, SOLAR_BODY, fade * 0.72, Math.abs(x + z), 1.22);
       q.card(Cut.Glow, x, 0.68, z, rad * 0.3, rad * 0.3, SOLAR_CORE, Math.max(0, 1 - t * 2.1) * 0.7, 0, 0, 1.48);
       if (ctx.spawn3D) {
+        if (ctx.cel) spawnPyroCelPillar(ctx.cel, x, z, Math.max(2.0, rad), 3.4, x + z, 2);
         ctx.feedback.flash(x, 1.0, z, 0xffb440, 14, 6.2, 0.28, 3);
         ctx.feedback.shock(x, z, rad * 1.1, 0.58, 0.48, true);
         if (pool) {
@@ -1839,6 +1869,7 @@ export function drawPyroEvolutionStroke(ctx: PyroDrawContext, s: PyroStrokeInput
       q.deck(Cut.Cinder, x, z, rad * 0.86, SOLAR_BODY, fade * 0.78, Math.abs(x * 1.3 + z), 1.22);
       q.card(Cut.Glow, x, 0.72, z, rad * 0.3, rad * 0.3, SOLAR_CORE, Math.max(0, 1 - t * 2.2) * 0.7, 0, 0, 1.48 * boost);
       if (ctx.spawn3D) {
+        if (ctx.cel) spawnPyroCelPillar(ctx.cel, x, z, Math.max(2.2, rad), 4.2, x + z, 3);
         ctx.feedback.flash(x, 1.2, z, SOLAR_CORE_HEX, 16 * boost, 7.2, 0.24, 3);
         ctx.feedback.shock(x, z, rad * 1.1, 0.72, 0.38, false);
         ctx.feedback.shock(x, z, rad, 0.65, 0.5, true);
@@ -1909,6 +1940,10 @@ export function drawPyroEvolutionStroke(ctx: PyroDrawContext, s: PyroStrokeInput
       q.deck(Cut.Corona, x, z, rad * easeOut(t), SOLAR_BODY, fade * 0.74, t * 2.1, 1.38);
       q.deck(Cut.Corona, x, z, rad * 1.1 * easeOut(t), ARC_VIOLET, fade * 0.65, -t * 2.4, 1.35);
       if (ctx.spawn3D) {
+        if (ctx.cel) {
+          spawnPyroCelBurst(ctx.cel, x, z, Math.max(1.8, rad), x + z, 2, true, 0.92);
+          spawnArcCelBolt(ctx.cel, x - rad * 0.6, 0.85, z, x + rad * 0.6, 0.85, z, x * 2 + z, 0.30, 0.32, 1, true);
+        }
         ctx.feedback.flash(x, 0.9, z, SOLAR_BODY_HEX, 18, 6.5, 0.24, 3);
         ctx.feedback.shock(x, z, rad, 0.65, 0.36, true);
         if (pool) {
@@ -1996,6 +2031,7 @@ export function drawPyroEvolutionStroke(ctx: PyroDrawContext, s: PyroStrokeInput
       q.deck(Cut.Fault, x, z, rad * 1.02 * easeOut(t), ORD_TUNGSTEN, fade * 0.82, 1.4, 1.38);
       q.card(Cut.Glow, x, 0.72, z, rad * 0.32, rad * 0.32, ORD_CORE, Math.max(0, 1 - t * 2.1) * 0.72, 0, 0, 1.5);
       if (ctx.spawn3D) {
+        if (ctx.cel) spawnPyroCelPillar(ctx.cel, x, z, Math.max(2.2, rad), 3.6, x + z, 3);
         ctx.feedback.flash(x, 1.0, z, SOLAR_CORE_HEX, 22, 8.5, 0.3, 3);
         ctx.feedback.shock(x, z, rad * 1.1, 0.82, 0.44, false);
         ctx.feedback.shock(x, z, rad, 0.65, 0.48, true);
@@ -2045,6 +2081,7 @@ export function drawPyroEvolutionStroke(ctx: PyroDrawContext, s: PyroStrokeInput
     q.deck(Cut.Vortex, x, z, rad * 0.88 * easeOut(clamp01(t * 1.6)), SOLAR_BODY, fade * 0.72, t * 4.2, 1.32);
     q.card(Cut.Glow, x, 0.55, z, rad * 0.24, rad * 0.24, SOLAR_CORE, Math.max(0, 1 - t * 2.2) * 0.68, 0, 0, 1.48);
     if (ctx.spawn3D) {
+      if (ctx.cel) spawnPyroCelPillar(ctx.cel, x, z, Math.max(1.8, rad), 3.2, x + z, 2);
       ctx.feedback.flash(x, 0.9, z, SOLAR_BODY_HEX, 15, rad * 1.9, 0.22, 3);
       ctx.feedback.shock(x, z, rad, 0.56, 0.34, true);
       if (pool) {
@@ -2100,6 +2137,7 @@ export function drawPyroEvolutionStroke(ctx: PyroDrawContext, s: PyroStrokeInput
     q.deck(Cut.Corona, x, z, Math.min(3.2, rad) * easeOut(clamp01(t * 1.5)), SOLAR_BODY, fade * 0.74, t * 2.2, 1.32);
     q.card(Cut.Glow, x, 0.95, z, Math.min(0.95, rad * 0.3), Math.min(0.95, rad * 0.3), SOLAR_CORE, Math.max(0, 1 - t * 2.0) * 0.72, 0, 0, 1.5);
     if (ctx.spawn3D) {
+      if (ctx.cel) spawnPyroCelPillar(ctx.cel, x, z, Math.min(3.4, rad), 4.0, x + z, 3);
       ctx.feedback.flash(x, 1.2, z, SOLAR_CORE_HEX, 22, 7.6, 0.28, 4);
       ctx.feedback.shock(x, z, Math.min(3.8, rad), 0.72, 0.42, true);
       if (pool) {
@@ -2136,6 +2174,10 @@ export function drawPyroEvolutionStroke(ctx: PyroDrawContext, s: PyroStrokeInput
     q.deck(Cut.Corona, x, z, Math.min(2.8, rad) * spread, SOLAR_BODY, fade * 0.72, t * 2.4, 1.32);
     q.card(Cut.Glow, x, 0.88, z, rad * 0.28, rad * 0.28, SOLAR_CORE, Math.max(0, 1 - t * 2.0) * 0.72, 0, 0, 1.5);
     if (ctx.spawn3D) {
+      if (ctx.cel) {
+        spawnPyroCelSweep(ctx.cel, x, z, 0, Math.min(3.2, rad), 1.35, x + z);
+        spawnPyroCelBurst(ctx.cel, x, z, Math.min(2.8, rad), x + z + 7, 3, true, 1.04);
+      }
       ctx.feedback.flash(x, 1.1, z, SOLAR_CORE_HEX, 20, 6.8, 0.26, 4);
       ctx.feedback.shock(x, z, Math.min(3.2, rad), 0.68, 0.4, true);
       if (pool) {

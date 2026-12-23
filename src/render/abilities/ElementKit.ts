@@ -11,6 +11,7 @@ import type { BoonMeshSpawn } from '../vfx/BoonMeshPool';
 import type { CelFlipbookSpawn } from '../vfx/CelFlipbookPool';
 import type { CelParticleSpawn } from '../vfx/CelParticlePool';
 import type { CelRibbonPool } from '../vfx/CelRibbonPool';
+import type { HeroCelSink } from '../vfx/heroCelFx';
 import type { AbilityEvent, AbilityElement } from '../../game/abilities/contract';
 import { ELEMENT_COLORS, UNIT } from './types';
 import { EffectAtlas, EFFECT_TILES, FIRE_FAN_PHASE } from './EffectAtlas';
@@ -117,6 +118,21 @@ export class ElementKit {
     readonly fx = new FlagshipFx(this.root);
     /** Claimed only for targets drawn this frame; legacy status batches cover overflow. */
     readonly atlas = new EffectAtlas();
+    /** Ready-to-use HeroCelSink wrapping the shared DAC cel pools (undefined if unavailable). */
+    get celSink(): HeroCelSink | undefined {
+        const svc = this.abilityServices;
+        if (!svc?.spawnCelFlipbook || !svc.spawnCelParticle || !svc.celRibbons) return undefined;
+        return {
+            low: this.low,
+            calm: this.reducedMotion,
+            spawnMesh: spec => this.spawnBoonMesh(spec),
+            spawnFlipbook: svc.spawnCelFlipbook,
+            spawnParticle: svc.spawnCelParticle,
+            ribbons: svc.celRibbons,
+            bounce: svc.emitCastBounce,
+            shock: (sx, sz, sr, str, dur, heat) => this.distort(sx, sz, sr, str * 0.012, dur, heat),
+        };
+    }
     /** Owner readiness hook for the first room; never creates another texture. */
     prepare(): Promise<void> { return this.atlas.prepare(); }
     readonly statusOwners = new StatusOwnership();
