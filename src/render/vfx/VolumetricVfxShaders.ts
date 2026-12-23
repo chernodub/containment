@@ -141,22 +141,22 @@ void main(){
   vec3 rimCol = vColRim.rgb;
   float hdrGain = min(uLow > 0.5 ? 1.25 : 2.35, max(0.7, vColBase.w)) * (0.72 + 0.28 * uFlashScale);
 
-  vec3 cInk = mode < 0.5 ? vec3(0.016, 0.006, 0.002)     // Pyro charred espresso
-            : mode < 1.5 ? vec3(0.010, 0.003, 0.032)     // Arc deep indigo
-            : mode < 2.5 ? vec3(0.007, 0.009, 0.014)     // Ordnance gunmetal
-            : mode < 3.5 ? vec3(0.003, 0.012, 0.032)     // Cryo deep sapphire
+  vec3 cInk = mode < 0.5 ? vec3(0.020, 0.008, 0.003)     // Pyro charred espresso #28170E
+            : mode < 1.5 ? vec3(0.014, 0.005, 0.056)     // Arc deep indigo #1e0a3c
+            : mode < 2.5 ? vec3(0.009, 0.010, 0.014)     // Ordnance gunmetal #18191E
+            : mode < 3.5 ? vec3(0.002, 0.012, 0.048)     // Cryo deep navy #061D40
                          : vec3(0.002, 0.016, 0.012);    // Logistics deep pine
 
-  vec3 cDeep = mode < 0.5 ? vec3(0.58, 0.12, 0.002)
-             : mode < 1.5 ? vec3(0.24, 0.04, 0.72)
-             : mode < 2.5 ? vec3(0.11, 0.14, 0.19)
-             : mode < 3.5 ? vec3(0.015, 0.22, 0.58)
+  vec3 cDeep = mode < 0.5 ? vec3(0.68, 0.16, 0.003)
+             : mode < 1.5 ? vec3(0.09, 0.02, 0.36)
+             : mode < 2.5 ? vec3(0.11, 0.12, 0.15)
+             : mode < 3.5 ? vec3(0.004, 0.11, 0.52)
                           : vec3(0.01, 0.34, 0.24);
 
-  vec3 cMid = mode < 0.5 ? vec3(1.22, 0.54, 0.008)
-            : mode < 1.5 ? vec3(0.56, 0.16, 1.35)
-            : mode < 2.5 ? vec3(0.95, 0.62, 0.16)
-            : mode < 3.5 ? vec3(0.06, 0.78, 1.25)
+  vec3 cMid = mode < 0.5 ? vec3(1.38, 0.62, 0.008)
+            : mode < 1.5 ? vec3(0.42, 0.12, 1.32)
+            : mode < 2.5 ? vec3(1.12, 0.68, 0.10)
+            : mode < 3.5 ? vec3(0.02, 0.72, 1.38)
                          : vec3(0.04, 0.92, 0.68);
 
   vec3 cHot = mode < 0.5 ? vec3(1.65, 1.18, 0.20) * (0.82 + 0.18 * uFlashScale)
@@ -303,23 +303,23 @@ void main(){
     pulse = 0.82 + 0.42 * flow;
   }
   // Sharp fracture-edge glow for Ordnance metal slabs (vMask.g bevel edges glow hot tungsten-gold!)
-  float fractureRim = metal * smoothstep(0.55, 0.72, vMask.g) * coreStrength * 0.75;
+  float fractureRim = metal * smoothstep(0.60, 0.76, vMask.g) * coreStrength * 0.82;
   vec3 emissiveTint = mix(accent, vec3(1.95, 0.72, 0.03), isVolcanic * 0.78);
-  vec3 emissive = emissiveTint * ((veinMask * coreStrength * pulse * 0.58 + fractureRim) * hdr);
+  vec3 emissive = emissiveTint * ((veinMask * coreStrength * pulse * 0.62 + fractureRim) * hdr);
   // Darken obsidian volcanic rock crust so molten solar cracks blaze with heavy contrast.
   diffuse *= mix(1.0, 0.16, isVolcanic);
   specCol *= mix(1.0, 0.36, isVolcanic);
 
   // 5. Controlled cel-rim + hot dissolve seam + crisp dark-ink outer Fresnel silhouette!
-  float rimStep = smoothstep(0.45, 0.60, pow(fresnel, 1.45));
-  vec3 rim = accent * (rimStep * vSeedStyle.y * (0.45 + 0.55 * backRim) * hdr * 0.68);
+  float rimStep = smoothstep(0.42, 0.58, pow(fresnel, 1.40));
+  vec3 rim = accent * (rimStep * vSeedStyle.y * (0.45 + 0.55 * backRim) * hdr * 0.78);
   vec3 melt = mix(accent, vec3(1.0, 0.96, 0.88), 0.7) * (meltBand * hdr * 1.35);
 
-  vec3 col = (diffuse + specCol) * ao + sssCol * (0.45 + 0.55 * ao) + emissive + rim + melt;
+  vec3 col = (diffuse + specCol) * ao + sssCol * (0.48 + 0.52 * ao) + emissive + rim + melt;
   // Crisp outer Fresnel dark-ink outline unifying 3D VFX solids with Containment's inked actors!
-  vec3 solidInkCol = mix(vec3(0.008, 0.010, 0.014), accent * 0.08, 0.35);
-  float solidInk = smoothstep(0.30, 0.15, ndv);
-  col = mix(col, solidInkCol, solidInk * 0.92 * (1.0 - smoothstep(0.85, 1.35, fractureRim)));
+  vec3 solidInkCol = mix(vec3(0.005, 0.006, 0.010), accent * 0.06, 0.32);
+  float solidInk = smoothstep(0.36, 0.18, ndv);
+  col = mix(col, solidInkCol, solidInk * 0.96 * (1.0 - smoothstep(0.95, 1.45, fractureRim)));
 
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>

@@ -216,6 +216,8 @@ export class ElementKit {
         for (const batch of this.instanceBatches) batch.setView(camera);
     }
     bind(services: AbilityServices): void { this.services = services; }
+    /** Read-only access to DAC Option A cel-graphic pools (flipbooks, particles, ribbons, bounce). */
+    get abilityServices(): AbilityServices | undefined { return this.services; }
     /** Forward timed 3D mesh spawn to the shared prewarmed BoonMeshPool. */
     spawnBoonMesh(spec: BoonMeshSpawn): boolean {
         return this.services?.spawnBoonMesh?.(spec) ?? false;

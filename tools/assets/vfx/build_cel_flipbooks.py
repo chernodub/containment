@@ -269,63 +269,65 @@ def render_fire_burst(f: int) -> np.ndarray:
         hole_wob = 0.06 * np.sin(5.0 * GA + 0.9 + t * 1.8)
         cut_sd = np.minimum(cut_sd, GR - (hole_r + hole_wob))
 
-    # 6 bold asymmetric sweeping hooked sickle flame tongues (target-pyro.png!)
-    n_tongues = 6
-    hero_reach = [0.96, 0.78, 0.92, 0.68, 0.88, 0.74]
-    hero_thick = [0.195, 0.155, 0.185, 0.145, 0.175, 0.150]
-    for i in range(n_tongues):
-        ang = i * (2 * math.pi / n_tongues) + 0.28 * math.sin(i * 2.7 + 0.5) - 0.35
-        curl_dir = 1.0 if i % 2 == 0 else -1.0
-        reach = hero_reach[i] * (0.34 + 0.74 * grow) * (1.0 - 0.12 * shrink)
-        r0 = 0.04 + 0.30 * shrink
-        r1 = r0 + (reach - r0) * 0.40
-        r2 = r0 + (reach - r0) * 0.78
-        c1 = curl_dir * (0.26 + 0.24 * t)
-        c2 = curl_dir * (0.64 + 0.32 * t)
-        tip_ang = ang + c2 + curl_dir * 0.22
+    # 5 wildly asymmetric sweeping hooked sickle flame tongues (target-pyro.png: 2 wide low sweeps + 1 high hook!)
+    tongue_specs = [
+        (math.pi * 0.50, 0.98, 0.225, 1.0, 0.72),   # towering central hook
+        (math.pi * 0.08, 0.96, 0.205, -1.0, 0.64),  # wide right low sweep
+        (math.pi * 0.92, 0.94, 0.205, 1.0, 0.66),   # wide left low sweep
+        (math.pi * 0.28, 0.74, 0.155, 1.0, 0.52),   # upper-right lick
+        (math.pi * 0.72, 0.76, 0.160, -1.0, 0.55),  # upper-left lick
+    ]
+    for i, (ang, h_reach, h_thick, curl_dir, c_amt) in enumerate(tongue_specs):
+        reach = h_reach * (0.38 + 0.70 * grow) * (1.0 - 0.12 * shrink)
+        r0 = 0.02 + 0.26 * shrink
+        r1 = r0 + (reach - r0) * 0.38
+        r2 = r0 + (reach - r0) * 0.76
+        c1 = curl_dir * (0.28 + 0.22 * t)
+        c2 = curl_dir * (c_amt + 0.28 * t)
+        tip_ang = ang + c2 + curl_dir * 0.24
         p0 = _rot(r0, 0.0, ang)
-        p1 = _rot(r1, 0.07 * curl_dir, ang + c1 * 0.42)
-        p2 = _rot(r2, 0.09 * curl_dir, ang + c1)
+        p1 = _rot(r1, 0.08 * curl_dir, ang + c1 * 0.42)
+        p2 = _rot(r2, 0.11 * curl_dir, ang + c1)
         p3 = _rot(reach * 0.96, 0.0, tip_ang)
         pts = _bezier_points(p0, p1, p2, p3, 14)
 
-        thick = hero_thick[i] * (1.0 - 0.65 * shrink)
+        thick = h_thick * (1.0 - 0.62 * shrink)
         widths = []
         for s_i in range(len(pts)):
             u = s_i / (len(pts) - 1)
-            # Sweeping calligraphic belly tapering to a razor-sharp sickle hook
-            w = thick * (math.sin(u * math.pi * 0.86 + 0.14) ** 0.70) * (1.0 - 0.82 * (u ** 1.45))
-            widths.append(max(0.007, w))
+            w = thick * (math.sin(u * math.pi * 0.84 + 0.16) ** 0.66) * (1.0 - 0.84 * (u ** 1.4))
+            widths.append(max(0.008, w))
         d, tt = _polyline_sdf_t(pts, widths)
         body_sd = np.minimum(body_sd, d)
-        mid_sd = np.minimum(mid_sd, d + 0.022 * (1.0 - 0.35 * tt))
-        core_sd = np.minimum(core_sd, d + 0.052 + 0.016 * tt)
+        mid_sd = np.minimum(mid_sd, d + 0.026 * (1.0 - 0.32 * tt))
+        core_sd = np.minimum(core_sd, d + 0.062 + 0.018 * tt)
 
-        # Clean teardrop negative-space cutout inside major tongues (matches target-pyro.png!)
-        if 0.16 < t < 0.84 and i in (0, 2, 4):
+        # Bold deck-colored teardrop negative-space cutout through each side curl & main hook!
+        if 0.10 < t < 0.86 and i in (0, 1, 2):
             cp = pts[4]
-            cp2 = pts[8]
+            cp2 = pts[9]
             c_pts = [cp, ((cp[0] + cp2[0]) * 0.5, (cp[1] + cp2[1]) * 0.5), cp2]
-            cw = [thick * 0.24 * (0.35 + 0.65 * t), thick * 0.32 * (0.35 + 0.65 * t), thick * 0.10]
+            scale_c = 0.46 + 0.54 * min(1.0, t * 1.8)
+            cw = [thick * 0.30 * scale_c, thick * 0.39 * scale_c, thick * 0.10]
             cd, _ = _polyline_sdf_t(c_pts, cw)
             cut_sd = np.minimum(cut_sd, cd)
 
     # Detached licking ember streaks on mid/late frames
-    if t > 0.20:
-        for i in range(8):
-            ang = i * (2 * math.pi / 8) + 0.45 + t * 0.22
-            rr = 0.40 + (0.50 + 0.09 * _hash(i + 50)) * t
-            sr = max(0.010, (0.044 - 0.024 * _hash(i + 9)) * (1.0 - (t - 0.20) / 0.85))
+    if t > 0.18:
+        for i in range(10):
+            ang = i * (2 * math.pi / 10) + 0.45 + t * 0.22
+            rr = 0.38 + (0.52 + 0.09 * _hash(i + 50)) * t
+            sr = max(0.010, (0.042 - 0.020 * _hash(i + 9)) * (1.0 - (t - 0.18) / 0.88))
             px, py = _rot(rr, 0.0, ang)
-            tx, ty = _rot(rr - sr * 2.8, 0.0, ang - 0.10)
-            d, _ = _polyline_sdf_t([(tx, ty), (px, py)], [0.006, sr])
+            tx, ty = _rot(rr - sr * 3.4, 0.0, ang - 0.12)
+            d, _ = _polyline_sdf_t([(tx, ty), (px, py)], [0.005, sr])
             body_sd = np.minimum(body_sd, d)
-            core_sd = np.minimum(core_sd, d + sr * 0.32)
+            core_sd = np.minimum(core_sd, d + sr * 0.28)
 
     final_sd = np.maximum(body_sd, -cut_sd)
-    ink_w = 0.022 + 0.007 * (1.0 - t)
+    ink_w = 0.030 + 0.008 * (1.0 - t)
     mid_mask = (mid_sd < 0.0).astype(np.float32)
-    core_mask = ((core_sd < 0.0) & (final_sd < -ink_w * 0.7)).astype(np.float32)
+    core_mask = ((core_sd < 0.0) & (final_sd < -ink_w * 0.72)).astype(np.float32)
     shadow = ((mid_sd >= 0.0) & (final_sd < -ink_w)).astype(np.float32)
     return _pack_cel(final_sd, ink_w, mid_mask, core_mask, shadow_band=shadow)
 
@@ -343,49 +345,52 @@ def render_smoke_billow(f: int) -> np.ndarray:
     light_sd = np.full((S, S), 9.0, dtype=np.float32)
     crease_ink = np.zeros((S, S), dtype=np.float32)
 
+    # Asymmetric billowing dust bank (solid chunky lobes splitting apart late — NO donut O-ring!)
     lobes = [
-        (0.0, 0.02, 0.36, 0.0),
-        (-0.28, -0.10, 0.28, 0.12),
-        (0.30, -0.06, 0.30, 0.18),
-        (-0.16, -0.28, 0.24, 0.25),
-        (0.18, -0.26, 0.25, 0.20),
-        (-0.24, 0.20, 0.22, 0.30),
-        (0.24, 0.22, 0.23, 0.28),
-        (0.0, -0.34, 0.20, 0.16),
+        (0.02, 0.04, 0.42, 0.08),
+        (-0.34, -0.06, 0.31, 0.24),
+        (0.36, -0.10, 0.33, 0.28),
+        (-0.18, -0.32, 0.26, 0.36),
+        (0.22, -0.28, 0.28, 0.32),
+        (-0.30, 0.22, 0.24, 0.40),
+        (0.28, 0.24, 0.26, 0.38),
+        (-0.48, 0.08, 0.18, 0.44),
+        (0.49, 0.05, 0.19, 0.42),
     ]
     for idx, (lx, ly, lr, drift) in enumerate(lobes):
-        ang = math.atan2(ly, lx) + 0.12 * math.sin(idx * 2.1 + t * 2.0)
-        cx = lx * puff_scale * 1.15 + math.cos(ang) * drift * t * 0.5
-        cy = ly * puff_scale * 1.08 + math.sin(ang) * drift * t * 0.45 - 0.06 * t
-        r = lr * (0.65 + 0.58 * expand) * (1.0 - 0.45 * dissolve)
+        ang = math.atan2(ly, lx) + 0.16 * math.sin(idx * 2.1 + t * 1.8)
+        cx = lx * puff_scale * 1.18 + math.cos(ang) * drift * t * 0.65
+        cy = ly * puff_scale * 1.06 + math.sin(ang) * drift * t * 0.48 - 0.08 * t
+        r = lr * (0.62 + 0.56 * expand) * (1.0 - 0.52 * dissolve)
+        if r < 0.04:
+            continue
         d = np.sqrt((GX - cx) ** 2 + (GY - cy) ** 2) - r
         body_sd = np.minimum(body_sd, d)
 
-        # Sunlit upper-left crescent lobe shifted toward light dir (-0.35, -0.42)
-        dl = np.sqrt((GX - (cx - r * 0.26)) ** 2 + (GY - (cy - r * 0.28)) ** 2) - r * 0.86
+        # Sunlit upper-left crescent lobe shifted sharply for crisp 2-tone comic cloud cel shading
+        dl = np.sqrt((GX - (cx - r * 0.28)) ** 2 + (GY - (cy - r * 0.30)) ** 2) - r * 0.84
         light_sd = np.minimum(light_sd, dl)
 
-        # Bold internal comic curl crease inside overlapping lobes
-        if idx in (1, 2, 3, 4) and t < 0.85:
-            ring_d = np.abs(d + r * 0.22)
+        # Bold internal comic curl crease inside overlapping dust billows
+        if idx in (0, 1, 2, 3, 4) and t < 0.88:
+            ring_d = np.abs(d + r * 0.24)
             arc_ang = np.arctan2(GY - cy, GX - cx)
-            arc_mask = _smoothstep(0.2, 0.6, np.sin(arc_ang + idx * 1.4 - 0.8))
-            crease = (1.0 - _smoothstep(0.0, 0.018, ring_d)) * arc_mask
+            arc_mask = _smoothstep(0.18, 0.58, np.sin(arc_ang + idx * 1.5 - 0.7))
+            crease = (1.0 - _smoothstep(0.0, 0.022, ring_d)) * arc_mask
             crease_ink = np.maximum(crease_ink, crease)
 
-    # Punch one bold asymmetric hollow opening on tail frames (frames 7..15)
+    # Only pinch off small scalloped negative gaps on late fade (never a big donut hole!)
     cut_sd = np.full((S, S), 9.0, dtype=np.float32)
-    if t > 0.38:
-        ht = (t - 0.38) / 0.62
-        wob = 0.05 * np.sin(3.0 * GA + 0.7) + 0.03 * np.cos(5.0 * GA - 1.2)
-        hole_main = np.sqrt((GX - 0.06 * ht) ** 2 + (GY + 0.04 * ht) ** 2) - (0.08 + 0.56 * ht + wob * ht)
-        cut_sd = np.minimum(cut_sd, hole_main)
+    if t > 0.66:
+        ht = (t - 0.66) / 0.34
+        for ci, (hx, hy, hr) in enumerate([(0.05, 0.06, 0.22), (-0.22, -0.02, 0.14), (0.24, 0.02, 0.15)]):
+            cut_sd = np.minimum(cut_sd, np.sqrt((GX - hx) ** 2 + (GY - hy) ** 2) - (0.04 + hr * ht))
 
     final_sd = np.maximum(body_sd, -cut_sd)
-    ink_w = 0.026 + 0.006 * (1.0 - t)
-    mid_mask = (light_sd < 0.04).astype(np.float32)
-    core_mask = (light_sd < -0.10 * (1.0 - 0.45 * t)).astype(np.float32)
-    shadow = (light_sd >= 0.04).astype(np.float32)
+    ink_w = 0.030 + 0.006 * (1.0 - t)
+    mid_mask = (light_sd < 0.03).astype(np.float32)
+    core_mask = (light_sd < -0.14 * (1.0 - 0.45 * t)).astype(np.float32)
+    shadow = (light_sd >= 0.03).astype(np.float32)
     return _pack_cel(final_sd, ink_w, mid_mask, core_mask, extra_ink=crease_ink, shadow_band=shadow)
 
 
@@ -609,42 +614,42 @@ def render_crack_decal(f: int) -> np.ndarray:
     if core_fade > 0.05:
         core_sd = np.minimum(core_sd, pit_sd + 0.038 + 0.04 * (1.0 - core_fade))
 
-    # 8 primary jagged radial fissures + secondary forks
-    n_rays = 8
+    # 10 primary jagged radial fissures + heavy branching forks (target-ordnance.png / target-pyro.png!)
+    n_rays = 10
     for i in range(n_rays):
-        base_a = i * (2 * math.pi / n_rays) + 0.22 * (_hash(i * 11 + 3) - 0.5)
-        max_len = (0.76 + 0.20 * _hash(i * 17 + 9)) * grow
+        base_a = i * (2 * math.pi / n_rays) + 0.28 * (_hash(i * 11 + 3) - 0.5)
+        max_len = (0.74 + 0.24 * _hash(i * 17 + 9)) * grow
         steps = 6
         pts = [(0.0, 0.0)]
-        widths = [0.068 * fade_w]
+        widths = [0.092 * fade_w]
         cur_a = base_a
         for s_i in range(1, steps + 1):
             u = s_i / steps
             rr = max_len * u
-            cur_a += 0.19 * (_hash(i * 31 + s_i * 7) - 0.5)
+            cur_a += 0.24 * (_hash(i * 31 + s_i * 7) - 0.5)
             pts.append((math.cos(cur_a) * rr, math.sin(cur_a) * rr))
-            widths.append(max(0.006, 0.062 * ((1.0 - u) ** 0.92) * fade_w))
+            widths.append(max(0.006, 0.078 * ((1.0 - u) ** 1.05) * fade_w))
         d, tt = _polyline_sdf_t(pts, widths)
         body_sd = np.minimum(body_sd, d)
         if core_fade > 0.05:
-            cw = [w * 0.45 * core_fade for w in widths]
+            cw = [w * 0.48 * core_fade for w in widths]
             cd, _ = _polyline_sdf_t(pts, cw)
             core_sd = np.minimum(core_sd, cd)
 
         # Secondary branching fork off step 2 or 3
-        if grow > 0.35:
+        if grow > 0.30:
             fp_idx = 2 if i % 2 == 0 else 3
             fx0, fy0 = pts[fp_idx]
             f_dir = 1.0 if i % 2 == 0 else -1.0
-            fa1 = base_a + f_dir * 0.58
-            fa2 = fa1 + f_dir * 0.25
-            fl = 0.22 + 0.14 * _hash(i * 23 + 5)
+            fa1 = base_a + f_dir * 0.62
+            fa2 = fa1 + f_dir * 0.28
+            fl = 0.26 + 0.16 * _hash(i * 23 + 5)
             fpts = [
                 (fx0, fy0),
                 (fx0 + math.cos(fa1) * fl * 0.55 * grow, fy0 + math.sin(fa1) * fl * 0.55 * grow),
                 (fx0 + math.cos(fa2) * fl * grow, fy0 + math.sin(fa2) * fl * grow),
             ]
-            fw = [0.032 * fade_w, 0.020 * fade_w, 0.006 * fade_w]
+            fw = [0.040 * fade_w, 0.024 * fade_w, 0.006 * fade_w]
             fd, _ = _polyline_sdf_t(fpts, fw)
             body_sd = np.minimum(body_sd, fd)
 
@@ -736,10 +741,10 @@ def render_electric_crack(f: int) -> np.ndarray:
         body_sd = np.minimum(body_sd, sd)
         core_sd = np.minimum(core_sd, sd + 0.006)
 
-    ink_w = 0.020
+    ink_w = 0.026
     mid_mask = (body_sd < -ink_w * 0.72).astype(np.float32)
     core_mask = (core_sd < 0.0).astype(np.float32)
-    shadow = ((body_sd < -ink_w) & (core_sd > 0.024)).astype(np.float32)
+    shadow = ((body_sd < -ink_w) & (core_sd > 0.020)).astype(np.float32)
     return _pack_cel(body_sd, ink_w, mid_mask, core_mask, shadow_band=shadow)
 
 

@@ -7,6 +7,7 @@ export const enum CelParticleShape {
   Chip = 2,
   SpeedLine = 3,
   InkPuff = 4,
+  StarGlint = 5,
 }
 
 export interface CelParticleSpawn {
@@ -61,18 +62,26 @@ void main(){
   vec3 camRight = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
   vec3 camUp = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
 
-  // Project velocity into view XY for crisp screen-aligned streaking sparks & speed lines
+  // Project velocity into view XY for crisp screen-aligned streaking sparks, embers & speed lines
   vec2 vView = (viewMatrix * vec4(aVelStretch.xyz, 0.0)).xy;
   float speed = length(vView);
-  bool streaked = (shape < 0.5 || (shape > 2.5 && shape < 3.5)) && speed > 0.05;
+  bool streaked = (shape < 1.5 || (shape > 2.5 && shape < 3.5)) && speed > 0.05;
 
   vec2 dir;
   float lenX = size;
   float lenY = size;
   if (streaked) {
     dir = vView / speed;
-    lenX = size * (1.0 + min(speed, 22.0) * aVelStretch.w);
-    lenY = size * (shape > 2.5 ? 0.34 : 0.42);
+    float isSpeed = shape > 2.5 ? 1.0 : 0.0;
+    float isEmber = (shape > 0.5 && shape < 1.5) ? 1.0 : 0.0;
+    lenX = size * (1.2 + min(speed, 22.0) * aVelStretch.w * mix(1.0, 1.35, isSpeed));
+    lenY = size * mix(mix(0.32, 0.42, isEmber), 0.28, isSpeed);
+  } else if (shape > 4.5) {
+    // 5: StarGlint — crisp upright 4-point diamond star sparkle!
+    float a = aStyle.z * 0.15;
+    dir = vec2(cos(a), sin(a));
+    lenX = size * 1.45;
+    lenY = size * 1.45;
   } else {
     float a = aStyle.z;
     dir = vec2(cos(a), sin(a));
@@ -104,36 +113,50 @@ void main(){
   float inkBand = 0.22;
 
   if (shape < 0.5) {
-    // 0: Spark — razor diamond needle
-    sd = abs(p.x) + abs(p.y) - 0.92;
-    isCore = 1.0 - smoothstep(0.32, 0.48, abs(p.x) + abs(p.y));
-    inkBand = 0.24;
-  } else if (shape < 1.5) {
-    // 1: Ember — curling teardrop coal
-    float tx = p.x * 0.95;
-    float w = 0.72 * (1.0 - clamp((tx + 0.85) * 0.58, 0.0, 1.0));
-    sd = length(vec2(tx * 0.85, p.y / max(0.22, 0.55 + w * 0.55))) - 0.88;
-    isCore = 1.0 - smoothstep(0.22, 0.36, length(p - vec2(-0.22, 0.0)));
+    // 0: Spark — razor-sharp velocity-stretched needle streak (ZERO round dots!)
+    float nx = abs(p.x);
+    float taper = max(0.06, 1.0 - nx * 0.92);
+    sd = max(nx - 0.96, abs(p.y) / taper - 0.88);
+    isCore = 1.0 - smoothstep(0.35, 0.56, abs(p.y) / taper + nx * 0.25);
     inkBand = 0.26;
+  } else if (shape < 1.5) {
+    // 1: Ember — sharp tapered flame fleck / teardrop spark needle
+    float tx = (p.x + 0.12) * 0.96;
+    float w = max(0.08, 0.92 * (1.0 - clamp((p.x + 0.55) * 0.65, 0.0, 1.0)));
+    sd = max(abs(tx) - 0.92, abs(p.y) / w - 0.78);
+    isCore = 1.0 - smoothstep(0.24, 0.44, length(vec2((p.x + 0.35) * 0.85, p.y * 1.45)));
+    inkBand = 0.28;
   } else if (shape < 2.5) {
-    // 2: Chip — faceted asymmetric diamond shard with hard 2-plane cel split
-    sd = abs(p.x * 0.82) + abs(p.y * 1.15) - 0.86;
-    isCore = step(0.0, p.y - p.x * 0.25) * (1.0 - smoothstep(-0.35, -0.15, sd) * 0.0);
-    isShadow = step(p.y - p.x * 0.25, 0.0);
-    inkBand = 0.24;
+    // 2: Chip — sharp angular faceted rock/ice shard with hard 2-plane cel split
+    float qx = p.x * 0.92 + p.y * 0.18;
+    float qy = p.y * 1.18 - p.x * 0.12;
+    sd = max(abs(qx) + abs(qy) - 0.88, max(qx - 0.62, -qx - 0.72));
+    isCore = step(0.0, p.y - p.x * 0.28);
+    isShadow = step(p.y - p.x * 0.28, 0.0);
+    inkBand = 0.26;
   } else if (shape < 3.5) {
-    // 3: SpeedLine — ultra-sharp comic radial action streak
-    sd = abs(p.x) * 0.92 + abs(p.y) * 1.08 - 0.95;
-    isCore = 1.0 - smoothstep(0.28, 0.45, abs(p.y) + abs(p.x) * 0.35);
+    // 3: SpeedLine — ultra-sharp tapered comic radial action wedge
+    float wedgeW = max(0.04, 1.0 - (p.x * 0.5 + 0.5) * 0.92);
+    sd = max(abs(p.x) - 0.97, abs(p.y) / wedgeW - 0.82);
+    isCore = 1.0 - smoothstep(0.28, 0.48, abs(p.y) / wedgeW);
+    inkBand = 0.22;
+  } else if (shape < 4.5) {
+    // 4: InkPuff — scalloped 3-lobe cel smoke puff (never a plain dot!)
+    float a = atan(p.y, p.x);
+    float scallop = 0.78 + 0.16 * cos(a * 3.0) + 0.06 * sin(a * 5.0);
+    float r = length(p);
+    float outer = r - scallop;
+    float hole = r - mix(0.0, 0.52, smoothstep(0.55, 0.98, t));
+    sd = max(outer, -hole);
+    isShadow = step(0.14, p.x * 0.55 - p.y * 0.72);
+    isCore = (1.0 - isShadow) * step(length(p - vec2(-0.22, 0.24)), 0.36);
     inkBand = 0.22;
   } else {
-    // 4: InkPuff — crisp 2-band cel smoke circle popping into hollow inked ring
-    float r = length(p);
-    float outer = r - 0.88;
-    float hole = r - mix(0.0, 0.68, smoothstep(0.38, 0.95, t));
-    sd = max(outer, -hole);
-    isShadow = step(0.18, p.x * 0.55 - p.y * 0.72);
-    isCore = (1.0 - isShadow) * step(length(p - vec2(-0.24, 0.28)), 0.42);
+    // 5: StarGlint — razor-sharp 4-point diamond anime sparkle (target-cryo.png!)
+    float ax = pow(max(0.0001, abs(p.x)), 0.58);
+    float ay = pow(max(0.0001, abs(p.y)), 0.58);
+    sd = ax + ay - 0.92;
+    isCore = 1.0 - smoothstep(0.32, 0.52, ax + ay);
     inkBand = 0.20;
   }
 
@@ -144,9 +167,11 @@ void main(){
   float isInk = smoothstep(-inkBand - aa, -inkBand + aa, sd);
   vec3 deep = vColorMid.rgb * 0.42;
   vec3 col = mix(vColorMid.rgb * (0.9 + 0.35 * hdr), deep, isShadow * 0.85);
-  vec3 coreCol = shape > 3.5 ? mix(vColorMid.rgb, vec3(0.95, 0.93, 0.88), 0.45) : mix(vColorMid.rgb, vec3(1.0, 0.98, 0.90), 0.78) * hdr;
-  col = mix(col, coreCol, isCore * (shape > 1.5 && shape < 2.5 ? 0.55 : 0.92));
-  col = mix(col, vColorInk, isInk * (shape > 2.5 && shape < 3.5 ? 0.75 : 0.94));
+  vec3 coreCol = shape > 3.5 && shape < 4.5
+    ? mix(vColorMid.rgb, vec3(0.95, 0.93, 0.88), 0.48)
+    : mix(vColorMid.rgb, vec3(1.0, 0.99, 0.95), 0.84) * hdr;
+  col = mix(col, coreCol, isCore * (shape > 1.5 && shape < 2.5 ? 0.68 : 0.95));
+  col = mix(col, vColorInk, isInk * (shape > 2.5 && shape < 3.5 ? 0.72 : 0.96));
 
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>

@@ -4,6 +4,7 @@ import type { ElementKit } from '../ElementKit';
 import { UNIT, ELEMENT_COLORS, type AbilityFrame, type AbilityPresentation } from '../types';
 import { FxMode, type FxSlot } from '../FlagshipFx';
 import { ShellMode } from '../../vfx/VolumetricVfxShaders';
+import { spawnOrdnanceHeroBurst } from '../../vfx/heroCelFx';
 
 // Canonical Ordnance Division palette (Lookdev Panels 01, 04, 05, 06 — ZERO Cryo cyan!)
 const AMBER = ELEMENT_COLORS.kinetic; // 0xffb454 / tungsten amber
@@ -118,10 +119,27 @@ export class BreacherPresentation implements AbilityPresentation {
       const shock = this.kit.fx.spawn(FxMode.Shock, x, z, .48);
       shock.intensity = isAfterquake ? .72 : .62; shock.param = 2; shock.range = radius; shock.color = AMBER; shock.h0 = .065;
       this.kit.distort(x, z, radius, isAfterquake ? .009 : .008, .45);
-      this.kit.flash(x, z, CORE, isAfterquake ? 30 : 28, radius + 1.2, 5, .045);
-      this.kit.flash(x, z, AMBER, 14, radius, 4, .2);
+      this.kit.flash(x, z, CORE, isAfterquake ? 28 : 24, radius * 2.1, 5, .18);
+      this.kit.flash(x, z, AMBER, isAfterquake ? 24 : 20, radius * 1.9, 4, .28);
       this.kit.camera(isAfterquake ? .62 : .54);
       this.kit.anticipate(34, .045);
+
+      const svc = this.kit.abilityServices;
+      if (svc?.spawnCelFlipbook && svc.spawnCelParticle && svc.celRibbons) {
+        spawnOrdnanceHeroBurst(
+          {
+            low: this.kit.low,
+            calm: this.kit.reducedMotion,
+            spawnMesh: spec => this.kit.spawnBoonMesh(spec),
+            spawnFlipbook: svc.spawnCelFlipbook,
+            spawnParticle: svc.spawnCelParticle,
+            ribbons: svc.celRibbons,
+            bounce: svc.emitCastBounce,
+            shock: (sx, sz, sr, str, dur) => this.kit.distort(sx, sz, sr, str * 0.012, dur),
+          },
+          x, z, radius, angle + (isAfterquake ? 1.1 : 0), isAfterquake ? 1.08 : 1.0, true,
+        );
+      }
 
       // Sculpted concave 3D compression torus (+ harmonic ring on Afterquake) — sleek low profile!
       this.kit.spawnBoonMesh({
@@ -477,31 +495,29 @@ export class BreacherPresentation implements AbilityPresentation {
     const radius = p.size * (k.reducedMotion ? 1 : 1 - (1 - u) ** 2);
     const frontFade = Math.max(0, 1 - p.age / .42);
     if (p.age < .065) k.sprite('impact', p.x, .24, p.z, .8, .58, CORE, (1 - p.age / .065) * .75, 0, 'light');
-    // Six hinged deck sectors lift from a common impact and settle quickly.
-    // Dark bent seams and their cool cut edges remain beneath the debris.
-    const buckle = Math.max(0, 1 - p.age / .46), sectors = k.low ? 3 : 6;
-    // Sculpted gunmetal deck slabs upheave around the impact center on High tier
+    // Seven massive heavy beveled gunmetal 3D deck slabs erupt radially around the marine (target-ordnance.png!)
+    const buckle = Math.max(0, 1 - p.age / .48), sectors = k.low ? 3 : 7;
     const slabPush = !k.low && buckle > 0;
     for (let i = 0; i < sectors && buckle > 0; i++) {
-      const a = p.angle + i * TAU / sectors, c = Math.cos(a), s = Math.sin(a);
-      const inner = p.size * .09, outer = p.size * (.24 + .34 * (Math.sin(i * 3.76 + .2) ** 2));
-      const arrival = Math.min(1, Math.max(0, (p.age - .02 * i) / .31));
-      const bend = k.reducedMotion ? .04 : .34 * 4 * arrival * (1 - arrival);
+      const a = p.angle + i * TAU / sectors + Math.sin(i * 2.7) * .12, c = Math.cos(a), s = Math.sin(a);
+      const inner = p.size * .14, outer = p.size * (.44 + .24 * (Math.sin(i * 3.76 + .2) ** 2));
+      const arrival = Math.min(1, Math.max(0, (p.age - .012 * i) / .38));
+      const bend = k.reducedMotion ? .08 : .42 * (1 - arrival * .45) * Math.min(1, arrival * 4.5);
       k.ribbon(p.x + c * inner, .052, p.z + s * inner,
-        p.x + c * outer, .052, p.z + s * outer, 0x101b22, .06, buckle * .85, false);
+        p.x + c * outer, .052, p.z + s * outer, 0x18191e, .09, buckle * .92, false);
       if (slabPush) {
-        const sc = p.size * (.14 + .09 * (Math.sin(i * 2.1) ** 2));
+        const sc = p.size * (.16 + .06 * (Math.sin(i * 2.1) ** 2));
         k.pushImmediateBoonMesh({
           kind: 'vfx_slag_chunk',
-          x: p.x + c * outer * .62, y: .06 + bend * .65, z: p.z + s * outer * .62,
-          scale: [sc * 1.15, .42 + bend * .85, Math.max(.45, (outer - inner) * .72)],
-          rotX: -bend * .75, rotY: yawFor(a), rotZ: (i % 2 ? 1 : -1) * bend * .35,
-          color: IRON, rimColor: AMBER, roughness: .42, metallic: .82, subsurface: 0,
-          emissiveCore: 1.25 * buckle, fresnel: 2.5, rimStrength: .82, hdr: 2.0,
+          x: p.x + c * (p.size * (.41 + .10 * (i % 2))), y: .16 + bend * .86, z: p.z + s * (p.size * (.41 + .10 * (i % 2))),
+          scale: [sc * 1.18, .72 + bend * .88, Math.max(1.08, (outer - inner) * 1.24)],
+          rotX: -bend * .92, rotY: yawFor(a) + (i % 2 ? .22 : -.18), rotZ: (i % 2 ? 1 : -1) * bend * .36,
+          color: 0x2c3038, rimColor: 0xffc341, roughness: .34, metallic: .86, subsurface: 0,
+          emissiveCore: 1.75 * buckle, fresnel: 2.35, rimStrength: .95, hdr: 2.25,
         });
       }
-      k.ribbon(p.x + c * inner - s * .07, .061, p.z + s * inner + c * .07,
-        p.x + c * outer - s * .07, .061, p.z + s * outer + c * .07, 0x91a5ad, .012, buckle * .5, false);
+      k.ribbon(p.x + c * inner - s * .08, .062, p.z + s * inner + c * .08,
+        p.x + c * outer - s * .08, .062, p.z + s * outer + c * .08, 0xffc341, .022, buckle * .75, false);
     }
     const count = k.low ? 5 : 11;
     for (let i = 0; i < count; i++) {

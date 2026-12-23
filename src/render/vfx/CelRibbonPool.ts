@@ -28,8 +28,8 @@ export interface CelLightningSpec {
   seed?: number;
 }
 
-const HIGH_CAP = 512;
-const LOW_CAP = 160;
+const HIGH_CAP = 1024;
+const LOW_CAP = 256;
 
 const celRibbonVertex = /* glsl */ `
 attribute vec4 aStart;      // xyz = world A, w = widthA
@@ -50,9 +50,13 @@ void main(){
   vColorInk = aColorInk;
 
   float t = uv.x;
-  vec3 center = mix(aStart.xyz, aEnd.xyz, t);
+  vec3 rawDir = aEnd.xyz - aStart.xyz;
+  float segLen = max(0.001, length(rawDir));
+  vec3 tangent = rawDir / segLen;
+  // Tiny overlap at both endpoints eliminates miter gaps on jagged lightning & curved whips!
+  float pad = min(0.08, max(aStart.w, aEnd.w) * 0.28);
+  vec3 center = mix(aStart.xyz - tangent * pad, aEnd.xyz + tangent * pad, t);
   float w = mix(aStart.w, aEnd.w, t);
-  vec3 tangent = normalize(aEnd.xyz - aStart.xyz + vec3(0.0001, 0.0, 0.0));
   vec3 toCam = normalize(cameraPosition - center);
   vec3 side = normalize(cross(tangent, toCam) + vec3(0.0, 0.0001, 0.0));
 
@@ -76,15 +80,18 @@ void main(){
   if (alpha < 0.004) discard;
 
   float hdr = min(uLow > 0.5 ? 1.25 : 3.2, vColorCore.a) * (0.72 + 0.28 * uFlashScale);
-  // 3-band graphic cel ribbon:
+  // 3-band graphic cel ribbon (bold saturated paintovers!):
   //   [0.64 .. 1.00] bold dark ink outer contour
-  //   [0.28 .. 0.64] vivid saturated division sheath
-  //   [0.00 .. 0.28] blazing HDR white-hot spine
-  float isInk  = smoothstep(0.68 - aa, 0.68 + aa, across);
+  //   [0.24 .. 0.64] vivid saturated division sheath
+  //   [0.00 .. 0.24] blazing HDR white-hot spine
+  float isInk  = smoothstep(0.64 - aa, 0.64 + aa, across);
   float isCore = 1.0 - smoothstep(0.26 - aa, 0.26 + aa, across);
 
-  vec3 col = vColorMid.rgb * (0.88 + 0.22 * hdr);
-  col = mix(col, vColorCore.rgb * (1.12 + 0.18 * hdr), isCore);
+  // AgX chroma-preserving midtone curve: keeps violet deep royal-electric, amber rich solar-molten,
+  // and cyan jewel-vivid on BOTH High and Low tiers while core punches crisply into HDR bloom!
+  vec3 satMid = pow(max(vColorMid.rgb, vec3(0.0001)), vec3(1.45)) * (1.28 + 0.14 * min(1.5, hdr));
+  vec3 col = satMid;
+  col = mix(col, vColorCore.rgb * (1.08 + 0.24 * hdr), isCore);
   col = mix(col, vColorInk.rgb, isInk);
 
   gl_FragColor = vec4(col, alpha);
@@ -223,8 +230,8 @@ export class CelRibbonPool {
     return true;
   }
 
-  /** Emit a jagged ink-bordered comic lightning bolt stepped at 20Hz. */
-  lightningBolt(spec: CelLightningSpec): void {
+  /** Emit a jagged ink-bordered comic lightning bolt stepped at 20Hz, with optional side forks. */
+  lightningBolt(spec: CelLightningSpec & { forks?: number }): void {
     const segs = Math.max(2, Math.min(14, this.low ? 5 : (spec.segments ?? 7)));
     const dx = spec.bx - spec.ax;
     const dy = spec.by - spec.ay;
@@ -236,6 +243,7 @@ export class CelRibbonPool {
     const jitter = (spec.jitter ?? Math.min(0.45, len * 0.14)) * (this.calm ? 0.35 : 1);
     const stepSeed = (spec.seed ?? 1) + Math.floor(this.time * 20.0) * 13.37;
     const baseW = spec.width ?? 0.24;
+    const forks = this.low ? 0 : (spec.forks ?? 0);
 
     let lx = spec.ax, ly = spec.ay, lz = spec.az;
     let lw = baseW;
@@ -251,19 +259,77 @@ export class CelRibbonPool {
         ny += j2;
         nz += pz * j1;
       }
-      const nw = baseW * (1 - 0.55 * t);
+      const nw = baseW * (1 - 0.62 * t);
       this.segment({
         ax: lx, ay: ly, az: lz,
         bx: nx, by: ny, bz: nz,
         widthA: lw, widthB: nw,
         color: spec.color,
-        coreColor: spec.coreColor ?? 0xf4fcff,
-        inkColor: spec.inkColor ?? 0x100828,
-        hdr: spec.hdr ?? 2.6,
+        coreColor: spec.coreColor ?? 0xffffff,
+        inkColor: spec.inkColor ?? 0x1e0a3c,
+        hdr: spec.hdr ?? 2.8,
         life: spec.life,
       });
+      if (forks > 0 && i === Math.floor(segs * 0.45)) {
+        const baseA = Math.atan2(dz, dx);
+        for (let f = 0; f < forks; f++) {
+          const fa = baseA + (f % 2 === 0 ? 1 : -1) * (0.55 + hash1(stepSeed + f * 31.1) * 0.45);
+          const fl = len * (0.34 + hash1(stepSeed + f * 17.7) * 0.22);
+          this.lightningBolt({
+            ax: nx, ay: ny, az: nz,
+            bx: nx + Math.cos(fa) * fl, by: ny * 0.85, bz: nz + Math.sin(fa) * fl,
+            segments: 3, jitter: jitter * 0.55, width: nw * 0.78,
+            color: spec.color, coreColor: spec.coreColor, inkColor: spec.inkColor,
+            hdr: (spec.hdr ?? 2.6) * 0.92, life: spec.life * 0.92, seed: (spec.seed ?? 1) + 41 + f * 19,
+          });
+        }
+      }
       lx = nx; ly = ny; lz = nz; lw = nw;
     }
+  }
+
+  /** Emit a sweeping calligraphic Bezier/polyline ribbon with arbitrary taper (flame whips, crescent orbits!). */
+  curveSmear(
+    points: readonly (readonly [number, number, number])[],
+    widths: readonly number[],
+    color: number,
+    coreColor: number,
+    inkColor: number,
+    life: number,
+    hdr = 2.3,
+    alpha = 1,
+  ): void {
+    const n = points.length;
+    if (n < 2) return;
+    for (let i = 1; i < n; i++) {
+      const a = points[i - 1];
+      const b = points[i];
+      this.segment({
+        ax: a[0], ay: a[1], az: a[2],
+        bx: b[0], by: b[1], bz: b[2],
+        widthA: widths[i - 1] ?? 0.1,
+        widthB: widths[i] ?? 0.02,
+        color, coreColor, inkColor, hdr, alpha, life,
+      });
+    }
+  }
+
+  /** Emit a tapered directional wedge / speed-spike piercing radially outward (target-ordnance.png!). */
+  speedWedge(
+    ax: number, ay: number, az: number,
+    bx: number, by: number, bz: number,
+    baseWidth: number,
+    color: number,
+    coreColor: number,
+    inkColor: number,
+    life: number,
+    hdr = 2.4,
+  ): void {
+    const mx = ax + (bx - ax) * 0.28;
+    const my = ay + (by - ay) * 0.28;
+    const mz = az + (bz - az) * 0.28;
+    this.segment({ ax, ay, az, bx: mx, by: my, bz: mz, widthA: 0.04, widthB: baseWidth, color, coreColor, inkColor, hdr, life });
+    this.segment({ ax: mx, ay: my, az: mz, bx, by, bz, widthA: baseWidth, widthB: 0.015, color, coreColor, inkColor, hdr, life });
   }
 
   /** Emit a sweeping curved tapered ink-bordered graphic arc smear. */

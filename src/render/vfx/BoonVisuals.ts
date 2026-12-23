@@ -17,6 +17,14 @@ import { CelFlipbookPool, type CelFlipbookSpawn } from './CelFlipbookPool';
 import { CelParticlePool, type CelParticleSpawn } from './CelParticlePool';
 import { CelRibbonPool } from './CelRibbonPool';
 import { loadCelVfxAtlas } from './CelVfxAssets';
+import {
+  spawnArcHeroBurst,
+  spawnArcHeroLink,
+  spawnCryoHeroBurst,
+  spawnOrdnanceHeroBurst,
+  spawnPyroHeroBurst,
+  type HeroCelSink,
+} from './heroCelFx';
 import { ShellMode } from './VolumetricVfxShaders';
 import { Cadence, createEscalationProfile, resolveEscalation } from './BoonEscalation';
 import {
@@ -251,6 +259,7 @@ export class BoonVisuals {
   private readonly arcCtx: ArcDrawContext = {
     batch: undefined as unknown as BoonBatch,
     meshPool: undefined,
+    cel: undefined,
     feedback: {
       flash: (x, y, z, color, intensity, radius, duration, priority) =>
         this.emitFlash(x, y, z, color, intensity, radius, duration, priority),
@@ -261,6 +270,20 @@ export class BoonVisuals {
     low: false,
     calm: false,
     spawn3D: false,
+  };
+  private readonly heroCel: HeroCelSink = {
+    low: false,
+    calm: false,
+    spawnMesh: undefined,
+    spawnFlipbook: () => false,
+    spawnParticle: () => false,
+    ribbons: undefined as unknown as CelRibbonPool,
+    flash: (x, y, z, color, intensity, radius, duration, priority) =>
+      this.emitFlash(x, y, z, color, intensity, radius, duration, priority),
+    bounce: (x, z, radius, colorHex, strength, duration) =>
+      this.feedback.bounce?.(x, z, radius, colorHex, strength, duration),
+    shock: (x, z, radius, strength, duration, heat = false) =>
+      this.emitShock(x, z, radius, strength, duration, heat),
   };
   private readonly ordCtx: OrdnanceDrawContext = {
     batch: undefined as unknown as BoonBatch,
@@ -314,6 +337,11 @@ export class BoonVisuals {
     this.celFlipbooks = new CelFlipbookPool(scene, empty);
     this.celParticles = new CelParticlePool(scene, empty);
     this.celRibbons = new CelRibbonPool(scene, empty);
+    this.heroCel.spawnMesh = spec => this.meshPool.spawn(spec);
+    this.heroCel.spawnFlipbook = spec => this.celFlipbooks.spawn(spec);
+    this.heroCel.spawnParticle = spec => this.celParticles.spawn(spec);
+    this.heroCel.ribbons = this.celRibbons;
+    this.arcCtx.cel = this.heroCel;
     this.pyroCtx.batch = this.batch;
     this.pyroCtx.meshPool = this.meshPool;
     this.arcCtx.batch = this.batch;
@@ -655,6 +683,8 @@ export class BoonVisuals {
   ) {
     this.low = low;
     this.calm = calm;
+    this.heroCel.low = low;
+    this.heroCel.calm = calm;
     this.frustum = frustum;
     const effectiveFlash = flash * (calm ? 0.55 : 1);
     this.meshPool.setOptions(low, calm, flash);
@@ -1065,7 +1095,8 @@ export class BoonVisuals {
     if (kind === 'arc') {
       if (!b.lit) {
         b.lit = true;
-        this.emitFlash((x + u) * 0.5, 0.9, (z + v) * 0.5, BOON_PALETTE.arc.light, 12 * esc.light, 3.8, 0.26, this.tierFromMeta(b.meta, 2));
+        this.emitFlash((x + u) * 0.5, 1.35, (z + v) * 0.5, BOON_PALETTE.arc.light, 42 * esc.light, 7.5, 0.28, this.tierFromMeta(b.meta, 2));
+        spawnArcHeroLink(this.heroCel, x, z, u, v, seed, b.impact ? 0.36 : 0.28, 0.36);
       }
       this.lightning(x, z, u, v, seed, t, fade, false, 0.86, 0.86, false, b.impact, esc.hdr);
       if (esc.step >= 2 && !this.low) {
@@ -1732,6 +1763,7 @@ export class BoonVisuals {
       }
 
       if (kind === 'shatter') {
+        spawnCryoHeroBurst(this.heroCel, x, z, Math.max(2.2, reach), seed, esc.scale, true);
         this.meshPool.spawn({
           kind: 'vfx_shock_torus',
           x, y: 0.14, z,
@@ -1799,6 +1831,7 @@ export class BoonVisuals {
           });
         }
       } else if (kind === 'combustion') {
+        spawnPyroHeroBurst(this.heroCel, x, z, Math.max(2.4, reach), seed, esc.scale, true);
         this.meshPool.spawn({
           kind: 'vfx_shock_torus',
           x, y: 0.16, z,
@@ -1906,7 +1939,12 @@ export class BoonVisuals {
             });
           }
         }
+      } else if (kind === 'blast' && big) {
+        spawnOrdnanceHeroBurst(this.heroCel, x, z, Math.max(2.6, reach), seed, esc.scale, true);
+      } else if (kind === 'arc' && r) {
+        spawnArcHeroBurst(this.heroCel, x, z, Math.max(2.2, reach), seed, esc.scale, true);
       } else if (kind === 'impact' && big) {
+        spawnOrdnanceHeroBurst(this.heroCel, x, z, Math.max(2.6, reach * 0.85), seed, esc.scale, true);
         this.meshPool.spawn({
           kind: 'vfx_shock_wedge',
           x,
@@ -1977,6 +2015,7 @@ export class BoonVisuals {
 
     if (cold) {
       if (!b.meshSpawned && this.meshPool) {
+        spawnCryoHeroBurst(this.heroCel, x, z, Math.max(1.8, reach), seed, esc.scale, false);
         this.meshPool.spawn({
           kind: 'vfx_crystal_cluster', x, y: 0.02, z,
           scale: [0.65 * esc.scale, 0.9 * esc.scale, 0.65 * esc.scale], endScale: 1.06,
@@ -1986,6 +2025,7 @@ export class BoonVisuals {
       }
     } else if (hot) {
       if (!b.meshSpawned && this.meshPool) {
+        spawnPyroHeroBurst(this.heroCel, x, z, Math.max(1.8, reach), seed, esc.scale, false);
         this.meshPool.spawn({
           kind: 'vfx_shock_torus', x, y: 0.14, z,
           scale: Math.max(0.52, reach * 0.44), endScale: 1.85,
