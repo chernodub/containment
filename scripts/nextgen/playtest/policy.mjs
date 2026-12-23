@@ -4,6 +4,11 @@ import { tactic as fieldworksTactic } from './station-fieldworks.mjs';
 /** Deterministic decision helpers; these never call game actions. */
 export {BOT_POLICY_VERSION} from './bot-navigation-version.mjs';
 import {handlingAim, handlingDash, handlingKeys, handlingMove, handlingWeapon} from './handlingTactics.mjs';
+import {tacticsAim, tacticsDash, tacticsEscape, tacticsKeys, tacticsMove, tacticsWeapon, wallProbe} from './tactics/index.mjs';
+const LEGEND_KEYS = new Set(['black-hole','wrecking-ball','frost-vault','time-debt','second-sun','red-giant','phoenix','mirror-self','thunderhead','ghost-gun']);
+const LIVE_STATION_LINKS = ['ice-stitch','bank-warrant','pilot-light','switchyard','return-round','cold-crossing','firebreak','kiln-door'];
+const isLegendOffer = offer => !!offer && (offer.isLegend || LEGEND_KEYS.has(offer.key));
+const isWeaponCardOffer = offer => !!offer && (offer.isWeaponCard || (typeof offer.key === 'string' && offer.key.startsWith('weapon-')));
 export const COVERED_RELAY_HEALTH_FRACTION = .74;
 export const RIGS = ['breacher', 'cryo', 'pyro', 'arc'];
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -172,6 +177,14 @@ export function createDraftPolicy(policy, seed, preferredDivision) {
   return {
     recipe(build) {
       if(policy==='random')return undefined;
+      if(policy==='playstyle'){
+        const unowned=LIVE_STATION_LINKS.filter(id=>!build.stationCards?.includes(id));
+        if(!unowned.length)return undefined;
+        const byDiv={breacher:['bank-warrant','return-round'],cryo:['ice-stitch','cold-crossing'],pyro:['pilot-light','firebreak','kiln-door'],arc:['switchyard','return-round']}[preferredDivision]??LIVE_STATION_LINKS;
+        const pool=byDiv.filter(id=>unowned.includes(id));
+        const pickFrom=pool.length?pool:unowned;
+        return pickFrom[Math.abs(seed)%pickFrom.length];
+      }
       const goal=policy==='flight-deck'?'cold-crossing':policy==='ice-stitch'||preferredDivision==='cryo'?'ice-stitch':
         ({breacher:'bank-warrant',pyro:'pilot-light',arc:'switchyard'})[preferredDivision]??'return-round';
       return build.stationCards?.includes(goal)?undefined:goal;
@@ -181,10 +194,21 @@ export function createDraftPolicy(policy, seed, preferredDivision) {
       if (policy === 'random') return randomPick(offers);
       // A promised part that swaps an ability out is weighed against a fresh Core, not taken blindly.
       const followed = offer => step && offer.key === step.card && pursues(policy, step.link);
-      const score = offer => policy==='flight-deck'&&['return-pad','cold-crossing'].includes(offer.key) ? 20 : followed(offer) ? (step.stage === 'part' && offer.replaces ? 7.5 : step.stage === 'link' ? 13 : 11) : (policy==='ice-stitch'||policy==='flight-deck')&&!build?.cryoChill&&
-        (offer.key==='cryogenic'||['cryo-nova','glacier','whiteout','frost-trail'].includes(offer.ability)) ? 11 : offer.station && offer.class==='crosslink' ? 12 : offer.station ? 9.5 : offer.class === 'core'
-        ? offer.replaces ? (offer.division === preferredDivision ? 1 : -1) : offer.division === preferredDivision ? 8 : 7
-        : ({singular:10,crosslink:9,augment:6,overclock:5,amplifier:4,support:4}[offer.class] ?? 2);
+      const score = offer => {
+        if(policy==='flight-deck'&&['return-pad','cold-crossing'].includes(offer.key))return 20;
+        if(followed(offer))return step.stage === 'part' && offer.replaces ? 7.5 : step.stage === 'link' ? 13 : 11;
+        if((policy==='ice-stitch'||policy==='flight-deck')&&!build?.cryoChill&&
+          (offer.key==='cryogenic'||['cryo-nova','glacier','whiteout','frost-trail'].includes(offer.ability)))return 11;
+        if(offer.station && offer.class==='crosslink')return 12;
+        if(offer.station)return 9.5;
+        if(policy==='playstyle'){
+          if(isLegendOffer(offer))return offer.division===preferredDivision?8.8:6.8;
+          if(isWeaponCardOffer(offer))return offer.division===preferredDivision?8.6:6.2;
+        }
+        if(offer.class === 'core')
+          return offer.replaces ? (offer.division === preferredDivision ? 1 : -1) : offer.division === preferredDivision ? 8 : 7;
+        return ({singular:10,crosslink:9,augment:6,overclock:5,amplifier:4,support:4}[offer.class] ?? 2);
+      };
       return offers.filter(offer => score(offer) >= 0)
         .sort((a,b) => score(b)-score(a) || b.tier-a.tier)[0] ?? offers[0];
     },
@@ -418,7 +442,12 @@ export function chooseActions(s) {
   const earlyFight = s.node?.depth < 4 && s.enemies.filter(enemy => enemy.visible && distance(enemy, s.player) < 350).length >= 3;
   if (slots?.overdrive?.ready && (earlyFight || s.enemies.length >= 6 || emergency && s.enemies.length >= 2 || s.enemies.some(e => e.champion || e.id < 0))) keys.push('v');
   if (s.combat.magazine < s.combat.magazineCapacity * .25 && !s.combat.reloading && near > 300) keys.push('r');
-  if (s.combat.grenades > 0 && s.enemies.filter(e => distance(e, s.player) < 400).length >= (emergency?2:4)) keys.push('g');
+  if (s.combat.grenades > 0 && s.enemies.filter(e => distance(e, s.player) < 400).length >= (emergency?2:4)) {
+    const clearPack = s.enemies.filter(e => e.visible && e.clear);
+    const nearestClear = Math.min(Infinity, ...clearPack.map(e => distance(e, s.player)));
+    const safeGrenade = nearestClear >= 180 || clearPack.some(e => distance(e, s.player) >= 180 && clearPack.every(o => distance(o, s.player) >= 140));
+    if (safeGrenade) keys.push('g');
+  }
   return keys.filter(key => {
     const slot = {q:'tactical', f:'power', v:'overdrive'}[key];
     return key === 'f' && walls.length > 0 || !slot || !s.abilityAims || !(slot in s.abilityAims) || !!s.abilityAims[slot];
@@ -482,6 +511,7 @@ export function createHumanPolicy(seed, profile = 'competent', readExchange = fa
   const consumableNotices = new Map();
   const plasmaAttempts = new Set();
   const handlingMemory = new Map();
+  const tacticsMemory = {};
   let plasmaOpeningUntil = 0;
   let consumableState=(seed^0xba113)>>>0;
   const consumableRandom=()=>{consumableState=(Math.imul(consumableState,1664525)+1013904223)>>>0;return consumableState/0x100000000;};
@@ -494,7 +524,7 @@ export function createHumanPolicy(seed, profile = 'competent', readExchange = fa
     decide(s) {
       const now = s.elapsed * 1000, key = s.nodeId ?? s.node?.id;
       if (key !== roomKey) {
-        roomKey = key; handlingMemory.clear(); warnings.clear(); hazardWarnings.clear(); consumableNotices.clear(); history.length = 0; lastMove = -Infinity;
+        roomKey = key; handlingMemory.clear(); for(const k of Object.keys(tacticsMemory))delete tacticsMemory[k]; warnings.clear(); hazardWarnings.clear(); consumableNotices.clear(); history.length = 0; lastMove = -Infinity;
         plasmaAttempts.clear(); plasmaOpeningUntil = 0;exclusiveTried=false;exclusivePowerUntil=0;
         nextMove = nextInput = nextHabit = now; movement = {dx:0,dy:0};
       }
@@ -527,7 +557,7 @@ export function createHumanPolicy(seed, profile = 'competent', readExchange = fa
       // positions enter spacing, aiming and tactical counts; no cooldown is read.
       // A policy instance owns one run; neither copied build snapshots nor card levels reset memory.
       for(const [id,entry] of handlingMemory)if(entry.form!==s.build?.handlingVariants?.[id])handlingMemory.delete(id);
-      const perceived = {...s,handlingMemory,enemies:tracked.filter(old=>visible.some(e=>e.id===old.id)).map(old=>{
+      const perceived = {...s,handlingMemory,tacticsMemory,enemies:tracked.filter(old=>visible.some(e=>e.id===old.id)).map(old=>{
         const current = visible.find(e=>e.id===old.id), warning = warnings.get(old.id);
         const noticed = warning && !warning.missed && now >= warning.readyAt;
         // A whiffed swing is on screen for its whole recovery: the delayed observation keeps it for the offensive dash.
@@ -542,7 +572,7 @@ export function createHumanPolicy(seed, profile = 'competent', readExchange = fa
         nextHabit = now + 600 + random() * 600;
       }
       perceived.human = {spacing,exactSpacing:false};
-      const escape = meleeEscapePlan(perceived);
+      const escape = s.timeDebtMs > 0 ? null : (tacticsEscape(perceived) ?? meleeEscapePlan(perceived));
       if(profile==='novice'&&s.difficulty==='story'&&s.siege?.remainingMs>0&&s.storyHoldGrace?.id==='siege'){
         if(escape)return {target:null,movement:escape.candidate,
           actions:escape.needsDash?['Shift']:[],weapon:s.combat.weapon,stepMs:HUMAN_OBSERVATION_MS};
@@ -578,9 +608,9 @@ export function createHumanPolicy(seed, profile = 'competent', readExchange = fa
       // Collision feedback is immediate; a committed direction never walks through
       // a wall. Reconsider at the next movement deadline instead of auto-steering.
       if (!s.candidates.some(c=>c.legal&&c.dx===movement.dx&&c.dy===movement.dy)) movement = {dx:0,dy:0};
-      if (!escape&&!s.combatRecovery) movement = handlingMove(perceived,movement) ?? movement;
+      if (!escape&&!s.combatRecovery) movement = handlingMove(perceived,movement) ?? tacticsMove(perceived,movement) ?? movement;
       const keys = chooseActions(perceived);
-      if (!escape) handlingKeys(perceived,keys);
+      if (!escape) { handlingKeys(perceived,keys); tacticsKeys(perceived,keys); }
       let exclusiveButton, letPowerLand=false;
       if(profile==='competent'&&!exclusiveTried&&s.node?.templateId==='transmission-chamber'&&visible.length){
         const equipped=s.build?.mutations.find(id=>['siege-plow','fault-line','shard-harvest','ice-road','ember-relay','meltdown-core','pilgrim-pylon','live-wire'].includes(id));
@@ -599,7 +629,7 @@ export function createHumanPolicy(seed, profile = 'competent', readExchange = fa
       movement=conditionMovement;
       if(s.shutterBait&&target?.id===s.shutterBait.wardenId&&target.health>target.maxHealth*.35&&!escape)target=undefined;
       if(s.gate&&distance(s.player,s.gate)<=s.gate.radius&&!escape)movement={dx:0,dy:0};
-      if(!escape){const handled=handlingAim(perceived,target);if(handled!==undefined)target=handled;}
+      if(!escape){const handled=handlingAim(perceived,target)??tacticsAim(perceived,target);if(handled!==undefined)target=handled;}
       if(profile==='novice') {
         const eligible=new Set(keys.filter(key=>['e','g','v'].includes(key)));
         for(const key of consumableNotices.keys())if(!eligible.has(key))consumableNotices.delete(key);
@@ -617,7 +647,7 @@ export function createHumanPolicy(seed, profile = 'competent', readExchange = fa
           movement.dx*(s.player.x-nearest.x)+movement.dy*(s.player.y-nearest.y)>0&&!keys.includes('Shift')) {
         keys.splice(keys[0]==='e'?1:0,0,'Shift');
       }
-      const crosslinkTarget = !keys.includes('Shift')&&!s.drill&&now>=nextInput?logisticsDash(perceived)??(escape?undefined:handlingDash(perceived)):undefined;
+      const crosslinkTarget = !keys.includes('Shift')&&!s.drill&&now>=nextInput?logisticsDash(perceived)??(escape?undefined:handlingDash(perceived)??tacticsDash(perceived)):undefined;
       if(crosslinkTarget)keys.splice(keys[0]==='e'?1:0,0,'Shift');
       const timelyKeys = keys.filter(key=>key!=='Shift'||active.every(e=>!insideMeleeWarning(e,s.player)||warningTime(e,s)>=120));
       const ammo = s.resources?.ammo;
@@ -656,7 +686,20 @@ export function createHumanPolicy(seed, profile = 'competent', readExchange = fa
         const range = target?distance(target, s.player):Infinity;
         const ready = id => ammo[id].magazine > 0 && !s.reloadingWeapons?.includes(id);
         if (hasAmmo('rocket')) rocketTarget = contacts.find(enemy => {
-          if (!enemy.clear || enemy.vulnerable === false || distance(enemy,s.player) <= 225) return false;
+          if (!enemy.clear || enemy.vulnerable === false) return false;
+          const d = distance(enemy, s.player);
+          if (d <= 225) return false;
+          // Self-blast safety: ensure no closer enemy or solid wall intercepts within splash radius.
+          const a = Math.atan2(enemy.y - s.player.y, enemy.x - s.player.x);
+          const dx = Math.cos(a), dy = Math.sin(a);
+          const blockedClose = contacts.some(other => {
+            if (other.id === enemy.id || !other.visible) return false;
+            const x = other.x - s.player.x, y = other.y - s.player.y;
+            const along = x * dx + y * dy, across = Math.abs(x * dy - y * dx);
+            return along > 0 && along < 210 && across < (other.radius ?? 14) + 16;
+          });
+          if (blockedClose) return false;
+          if (wallProbe(perceived, s.player, a, 195).dist < 195) return false;
           if (enemy.pod || enemy.broodRemainingMs > 0) return true;
           return contacts.some(other =>
             other.id !== enemy.id && other.clear && other.vulnerable !== false && distance(other, enemy) < 110);
@@ -669,7 +712,7 @@ export function createHumanPolicy(seed, profile = 'competent', readExchange = fa
         else if (target && range < 125 && tracked.find(enemy => enemy.id === target.id)?.meleePhase === 'recovery' &&
           ready('shotgun')) desired = 'shotgun';
       }
-      if(!lessonTarget&&!escape)desired=handlingWeapon(perceived,desired,target)??desired;
+      if(!lessonTarget&&!escape)desired=handlingWeapon(perceived,desired,target)??tacticsWeapon(perceived,desired,target)??desired;
       if(lessonTarget&&platedTarget)desired='plasma';
       const stationContext = {s, perceived, escape, lessonTarget, actions, now, weaponHold, nextInput, current, ammo, desired, movement};
       const stations = [

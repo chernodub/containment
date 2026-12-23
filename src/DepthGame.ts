@@ -103,6 +103,7 @@ export class DepthGame {
  private presentation=new PresentationBudget(e=>this.emit(e));
  abilities:AbilitySystem;private runStats=new RunStats();private aimPoint:{x:number;y:number}|null=null;private runSequence=1729;private feedbackBatch=false;private feedback=new Map<string,GameEffect>();
  get stats(){return this.runStats.snapshot;}
+ get diagTelemetry(){return{supportPayments:Object.fromEntries(this.runStats.supportPayments),supportControlMs:Object.fromEntries(this.runStats.supportControlMs),supportSpeed:Object.fromEntries(this.runStats.supportSpeed),boonProcCounts:Object.fromEntries(this.runStats.boonProcCounts),evolutionDamage:Object.fromEntries(this.runStats.evolutionDamage)};}
  /** Where creatures are about to climb in. */
  get incoming():readonly Readonly<{x:number;y:number}>[]{return this.pending;}
  private readonly stations=new StationRuntime();
@@ -688,6 +689,7 @@ export class DepthGame {
  isLaunched(id:number){return this.mutations.isLaunched(id);}
  forEachElementalFlight(visit:FlightVisitor){this.mutations.forEachElementalFlight(visit);}
  private makeMutations(){return new MutationRuntime(this.combat,{
+  onDiagProc:(key,damage)=>this.runStats.recordDiagProc(key,damage),
   impactEligible:t=>!this.isShutterProtected(t.id),
   elementalImpact:(at,elementalImpact)=>this.presentation.push({type:'elemental-impact',x:at.x,y:at.y,elementalImpact}),
   bodyHit:(target,angle,impulse)=>this.presentation.push({type:'hit',bodyImpact:true,targetId:target.id,

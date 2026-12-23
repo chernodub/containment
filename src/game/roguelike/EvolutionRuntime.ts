@@ -39,7 +39,7 @@ type Host = {
   player: () => Point;
   targets: () => readonly Target[];
   visible: (a: Point, b: Point) => boolean;
-  strike: (t: Target, amount: number, card?: DamageCard) => void;
+  strike: (t: Target, amount: number, card?: DamageCard, diagKey?: string) => void;
   launch: (t: Target, x: number, y: number, corpse: boolean) => void;
   status: (t: Target, status: Status, amount: number) => void;
   breakIce: (t: Target) => void;
@@ -138,17 +138,18 @@ export class EvolutionRuntime {
   private push(t: Target, a: number, speed: number, corpse = false) {
     this.h.launch(t, Math.cos(a) * speed, Math.sin(a) * speed, corpse);
   }
-  private blast(p: Point, r: number, amount: number, kind: Signature, status?: Status, card?: DamageCard, shove = 0) {
+  private blast(p: Point, r: number, amount: number, kind: Signature, status?: Status, card?: DamageCard, shove = 0, diagKey?: string) {
     this.h.fx(kind, p, r, 440);
     for (const t of this.near(p, r, 6)) {
       if (shove) this.push(t, angle(p, t), shove);
       if (status) this.h.status(t, status, status === 'shock' ? 180 : 1);
-      this.h.strike(t, amount, card);
+      this.h.strike(t, amount, card, diagKey);
     }
   }
   private chain(p: Point, first: Target, count: number, source: 'thunderhead' | 'arc-cryo' | 'arc-pyro') {
     const ice = source === 'arc-cryo',
-      card = source === 'thunderhead' ? source : undefined;
+      card = source === 'thunderhead' ? source : undefined,
+      diagKey = source === 'thunderhead' ? undefined : `fusion:${source}`;
     const hit = new Set<number>();
     let t: Target | undefined = first;
     while (t && hit.size < count) {
@@ -159,7 +160,7 @@ export class EvolutionRuntime {
         this.h.fx('fuse', t, 34, 260);
       }
       this.h.status(t, ice ? 'freeze' : 'shock', ice ? 700 : 200);
-      this.h.strike(t, card ? 24 : 13, card);
+      this.h.strike(t, card ? 24 : 13, card, diagKey);
       p = t;
       t = this.near(p, 160, 1, v => !hit.has(v.id))[0];
     }
@@ -189,6 +190,7 @@ export class EvolutionRuntime {
     kind: 'icicle' | 'rail' | 'drive',
     exclude?: number,
     card?: WeaponCardId,
+    diagKey?: string,
   ) {
     let d = reach;
     if (!this.h.visible(p, offset(p, a, d))) {
@@ -213,7 +215,7 @@ export class EvolutionRuntime {
         if (kind === 'rail') this.h.status(t, 'shock', 240);
         this.push(t, a, 520);
       }
-      this.h.strike(t, damage, card);
+      this.h.strike(t, damage, card, diagKey);
     }
   }
   directHit(t: Target) {
@@ -354,12 +356,12 @@ export class EvolutionRuntime {
         const ice = pair === 'arc-cryo',
           [seed] = this.near(p, 175, 1);
         if (!seed) return;
-        if (!ice) this.blast(seed, 96, 10, 'fire', 'burn');
+        if (!ice) this.blast(seed, 96, 10, 'fire', 'burn', undefined, 0, 'fusion:arc-pyro');
         this.chain(p, seed, 4, pair);
         break;
       }
       case 'arc-breacher':
-        this.line(p, a, 325, 24, 28, 'rail');
+        this.line(p, a, 325, 24, 28, 'rail', undefined, undefined, 'fusion:arc-breacher');
         break;
       case 'breacher-cryo':
         this.h.fx('wave', p, 130, 300);
@@ -367,18 +369,18 @@ export class EvolutionRuntime {
           this.h.status(t, 'freeze', 850);
           this.push(t, a, 740);
           this.h.fx('drive', t, 0, 250, offset(t, a, 70));
-          this.h.strike(t, 20);
+          this.h.strike(t, 20, undefined, 'fusion:breacher-cryo');
         }
         break;
       case 'breacher-pyro':
         this.h.fx('well', from, 150, 480);
         for (const t of this.near(from, 150, 5)) this.push(t, angle(t, from), Math.min(690, distance(t, from) * 4));
-        this.later(480, () => this.blast(from, 120, 28, 'fire', 'burn'));
+        this.later(480, () => this.blast(from, 120, 28, 'fire', 'burn', undefined, 0, 'fusion:breacher-pyro'));
         break;
       case 'cryo-pyro':
         this.h.fx('wave', p, 148, 355);
         for (const t of this.near(p, 148, 6)) this.h.status(t, 'chill', 2);
-        this.later(355, () => this.blast(p, 148, 24, 'steam', 'burn'));
+        this.later(355, () => this.blast(p, 148, 24, 'steam', 'burn', undefined, 0, 'fusion:cryo-pyro'));
         break;
     }
   }
@@ -393,14 +395,14 @@ export class EvolutionRuntime {
         for (const t of this.near(p, (r * i) / 6, 6 - hit.size, t => !hit.has(t.id))) {
           hit.add(t.id);
           this.h.status(t, 'freeze', 950);
-          this.h.strike(t, 15);
+          this.h.strike(t, 15, undefined, 'reaction:ice-age');
         }
       });
     if (cryo >= 5)
       this.later(720, () => {
         this.h.fx('fracture', p, r, 480);
         for (const t of this.near(p, r, 6)) {
-          this.h.strike(t, 28);
+          this.h.strike(t, 28, undefined, 'reaction:ice-age');
           this.h.breakIce(t);
         }
       });
@@ -433,7 +435,7 @@ export class EvolutionRuntime {
     const relays = this.near(t, 360, 5, v => v.id !== t.id && members.includes(v.id));
     for (const v of relays) {
       this.h.fx('pulse', t, 0, 280, v);
-      this.h.strike(v, 12);
+      this.h.strike(v, 12, undefined, 'reaction:hive-mind');
     }
     if (this.kit.counts.arc >= 5) {
       for (const relay of relays) {
@@ -441,7 +443,7 @@ export class EvolutionRuntime {
         if (!fresh) continue;
         this.wire([fresh]);
         this.h.fx('pulse', relay, 0, 320, fresh);
-        this.h.strike(fresh, 12);
+        this.h.strike(fresh, 12, undefined, 'reaction:hive-mind');
         break;
       }
     }
@@ -466,7 +468,7 @@ export class EvolutionRuntime {
     if (!corpse || speed < 140 || level < 3) return;
     this.h.fx('drive', offset(t, a, -78), 0, 265, t);
     if (level >= 5) this.push(t, a, Math.min(speed, 640));
-    this.h.strike(t, Math.min(36, speed * 0.07));
+    this.h.strike(t, Math.min(36, speed * 0.07), undefined, 'reaction:stampede');
     return level >= 5;
   }
   reload() {
@@ -636,7 +638,7 @@ export class EvolutionRuntime {
       h.next += 400;
       for (const v of this.near(h, h.sun ? 66 : 82, 4)) {
         this.h.status(v, 'burn', 1);
-        this.h.strike(v, h.sun ? 10 : 8, h.sun ? 'second-sun' : undefined);
+        this.h.strike(v, h.sun ? 10 : 8, h.sun ? 'second-sun' : undefined, h.sun ? undefined : 'reaction:fire-whirl');
       }
     }
     if (this.nodes.length) {

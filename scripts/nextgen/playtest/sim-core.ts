@@ -1,4 +1,11 @@
 import { ABILITY_CATALOG } from '../../../src/game/abilities/catalog';
+import {createBehaviorCollector} from './behavior-metrics.mjs';
+import {evolutions} from '../../../src/game/roguelike/evolutions';
+import {isLegend} from '../../../src/game/roguelike/legends';
+import {isWeaponCard} from '../../../src/game/roguelike/weaponCards';
+import type {AbilityKit} from '../../../src/game/roguelike/types';
+import type {HandlingVariants} from '../../../src/game/roguelike/handlingVariants';
+import type {StationCardId} from '../../../src/game/roguelike/stations';
 import {RETURN_PAD} from '../../../src/game/roguelike/stations';
 import { observeWallBank } from './station-aim';
 import { isStationCardId, stationCard, STATIONS, STATION_LINK_TUNING, STATION_CATALOG_EDITION } from '../../../src/game/roguelike/stations';
@@ -30,7 +37,7 @@ import { CameraRig } from '../../../src/render/camera/CameraRig';
 import {COMBAT_VIEW_HEIGHT, aimLeadOffset, bossFocusOffset} from '../../../src/render/camera/CombatFraming';
 import { airspace, canOccupyExpedition, canTraverseExpedition, hasClearExpeditionShot } from '../../../src/game/world/expeditionGeometry';
 import { describeDraftBuild,modulePickOutcome } from './draft-build';
-import {rankOf, WEAPON_CORES} from '../../../src/game/roguelike/divisions';
+import {rankOf, WEAPON_CORES, dominantDivision, kitOf} from '../../../src/game/roguelike/divisions';
 import type { RewardSourceId } from '../../../src/game/roguelike/divisions';
 import { addMutation, isValidBuildState } from '../../../src/game/roguelike/builds';
 import { handlingOf, isHandlingId, isSupportFormId, isHandlingForm, withHandling } from '../../../src/game/roguelike/handlingVariants';
@@ -158,7 +165,17 @@ export type SimOptions = {
     hazard?: 'never' | 'healthy' | 'always';
     rig: RigId | 'mixed';
     liaison?:'none'|'match';
-    policy?: 'focused' | 'random' | 'ice-stitch' | 'flight-deck';
+    policy?: 'focused' | 'random' | 'ice-stitch' | 'flight-deck' | 'playstyle';
+    fixedBuild?: {
+        id: string;
+        kit: AbilityKit;
+        mutations: readonly MutationId[];
+        handlingVariants?: HandlingVariants;
+        stationCards?: readonly StationCardId[];
+        ranks?: BuildState['ranks'];
+        lockDrafts?: boolean;
+        rooms?: number;
+    };
     seed: number;
     difficulty?: "story" | "standard" | "veteran";
     profile?: string;
@@ -310,10 +327,41 @@ export function runSimulation(options: SimOptions) {
         target.kills += Number(lethal);
     };
     // `--preset` is a comparison baseline: the preferred Division's full four-ability kit from room one, as before Division Protocol.
-    game.newRun(options.seed, { difficulty: options.difficulty, liaison:options.liaison==='match'&&options.rig!=='mixed'?options.rig:undefined, shipConditions:!options.conditionsOff, ...(options.preset && options.rig !== 'mixed' ? { rig: options.rig } : {}) });
+    game.newRun(options.seed, { difficulty: options.difficulty, liaison:options.liaison==='match'&&options.rig!=='mixed'?options.rig:undefined, shipConditions:!options.conditionsOff, ...(options.preset && !options.fixedBuild && options.rig !== 'mixed' ? { rig: options.rig } : {}) });
 
     if (options.legacy)
         game.newRun(options.seed, { version: 2, rig: options.rig === 'mixed' ? undefined : options.rig, difficulty: options.difficulty });
+    if (options.fixedBuild) {
+        const fb = options.fixedBuild;
+        const frozenKit = Object.freeze({ ...fb.kit });
+        const frozenMutations = Object.freeze([...fb.mutations]);
+        const frozenHandling = fb.handlingVariants ? Object.freeze({ ...fb.handlingVariants }) : undefined;
+        const frozenStations = fb.stationCards?.length ? Object.freeze([...fb.stationCards]) : undefined;
+        const frozenRanks = fb.ranks ? Object.freeze(Object.fromEntries(Object.entries(fb.ranks).map(([k, v]) => [k, Object.freeze({ ...v })]))) : undefined;
+        const build: BuildState = Object.freeze({
+            mutations: frozenMutations,
+            kit: frozenKit,
+            ...(frozenHandling ? { handlingVariants: frozenHandling } : {}),
+            ...(frozenStations ? { stationCards: frozenStations } : {}),
+            ...(frozenRanks ? { ranks: frozenRanks } : {}),
+        });
+        if (!isValidBuildState(build)) throw Error(`Invalid fixedBuild preset: ${fb.id}`);
+        const run = game.expedition.run;
+        let stationClaims = run.stationClaims;
+        if (frozenStations?.length) {
+            const claims: Record<string, number> = {};
+            let nextClaim = 0;
+            for (const sid of frozenStations) {
+                claims[sid] = nextClaim++;
+            }
+            stationClaims = claims;
+        }
+        const { supportDraftFromRoll: _s, handlingDraftFromRoll: _h, moduleDraftFromRoll: _m, starterGroup: _g, openingCore: _o, launch: _l, ...cleanRun } = game.expedition.run as any;
+        game.expedition = Object.freeze({ ...game.expedition, build, run: { ...cleanRun, phase: 'combat' as const, draftRoll: 0, ...(stationClaims ? { stationClaims } : {}) } });
+        game.combat.setBuild(build);
+        game.abilities.setKit(kitOf(build), 0, dominantDivision(build) ?? null);
+        (game as any).enterRoom(true);
+    }
     const discharge = game.combat.fire.bind(game.combat);
     game.combat.fire = angle => {
         const live = firingLinks.size && game.combat.canDischarge ? game.gunneryView?.cues : undefined;
@@ -387,15 +435,17 @@ export function runSimulation(options: SimOptions) {
     }
     const preferredDivision = options.rig === 'mixed' ? null : options.rig;
     const policy = options.policy ?? 'focused', draft = createDraftPolicy(policy, options.seed, preferredDivision);
+    const behavior = createBehaviorCollector();
+    const startingMode = options.fixedBuild ? 'matrix-preset' as const : (options.legacy || options.preset && options.rig !== 'mixed' ? 'preset' as const : 'draft' as const);
     const report = { mode: 'sim-human-v1', difficulty: options.difficulty ?? 'standard', policyVersion: BOT_POLICY_VERSION, navigationVersion: BOT_NAVIGATION_VERSION, rig: options.rig, seed: options.seed, profile:human.profile, humanParameters:human.config, assisted: !!options.assisted, legacy: !!options.legacy,
-        policy, preferredDivision, liaison:game.expedition.run.liaison??null, startingMode:options.legacy||options.preset&&options.rig!=='mixed'?'preset' as const:'draft' as const, drafts: [] as (ReturnType<typeof draftReceipt>&{form:HandlingForm|null;pickedExistingMove:boolean;offeredSupportHandling:boolean;offeredExistingMove:boolean;offeredHandling:boolean;amplifierHold:boolean;offeredModuleDecision:boolean;moduleDecision:ModuleDecision|null;moduleAmplifier:HandlingId|null;moduleSubjectClass:'support'|'amplifier'|null;moduleOutcome:ReturnType<typeof modulePickOutcome>|null})[], modulePicks:{level:0,keep:0,switch:0,adopt:0,exchange:0}, handlingPicks: [] as {card:HandlingId;form:HandlingForm;depth:number}[], kitFullDepth: null as number | null, finalBuild: null as ReturnType<typeof describeDraftBuild> | null,
+        policy, preferredDivision, liaison:game.expedition.run.liaison??null, startingMode, presetId: options.fixedBuild?.id ?? null, drafts: [] as (ReturnType<typeof draftReceipt>&{form:HandlingForm|null;pickedExistingMove:boolean;offeredSupportHandling:boolean;offeredExistingMove:boolean;offeredHandling:boolean;amplifierHold:boolean;offeredModuleDecision:boolean;moduleDecision:ModuleDecision|null;moduleAmplifier:HandlingId|null;moduleSubjectClass:'support'|'amplifier'|null;moduleOutcome:ReturnType<typeof modulePickOutcome>|null})[], modulePicks:{level:0,keep:0,switch:0,adopt:0,exchange:0}, handlingPicks: [] as {card:HandlingId;form:HandlingForm;depth:number}[], kitFullDepth: null as number | null, finalBuild: null as ReturnType<typeof describeDraftBuild> | null,
         finalFitting: null as string|null, fittingOffered: null as string|null,
         servicePurchases: [] as {depth:number;id:string;augment?:string}[],
         granted: [] as {depth:number;id:string}[],
         fittingUnaffordable: [] as string[],
         combatPolicy: 'Shared seeded human policy; 100ms observations, rate-limited inputs, 60Hz GameFeel, real DepthGame actions; analytic camera observer.',
         limitations: ['No GPU, audio or DOM. Uses shared camera follow/framing/ability-event hooks, exact actor metrics and held-screen ray/torso selection; resource preparation and RAF synchronization are omitted. Matched browser validation remains required before using campaign outcomes as native-policy predictions.'],
-        weaponUsage, weaponHits, rooms: [] as any[], outcome: 'running', finalReason: null as string | null, deathRoom: null as number | null, stats: null as any, damageByCard: {} as NonNullable<typeof game.stats.damageByCard>, suitByCard: {} as NonNullable<typeof game.stats.suitByCard>, final: null as any, wallSeconds: 0, trace: options.trace ? [] as any[] : undefined };
+        weaponUsage, weaponHits, rooms: [] as any[], outcome: 'running', finalReason: null as string | null, deathRoom: null as number | null, stats: null as any, damageByCard: {} as NonNullable<typeof game.stats.damageByCard>, suitByCard: {} as NonNullable<typeof game.stats.suitByCard>, diagTelemetry: null as any, behavior: null as any, final: null as any, wallSeconds: 0, trace: options.trace ? [] as any[] : undefined };
     let room: any, input: GameInput = { x: 0, y: 0, fire: false, angle: null, autoAim: false }, decisions = 0, hardest = -1;
     let stopEnemyObserver: (()=>void)|undefined;
     const observeRoomAttacks = () => {
@@ -472,7 +522,24 @@ export function runSimulation(options: SimOptions) {
         const supportSite = game.supportSalvage;
         const seen=(p:{x:number;y:number})=>camera.visible(p.x,p.y);
         const bankAim=observeWallBank(game,enemies);
-        return { bankAim:bankAim?{...bankAim,screen:camera.project(bankAim.x,bankAim.y)}:undefined,flightDeckSite:game.flightDeckSite,surveyPostSite:game.surveyPostSite,returnPadTuning:Object.fromEntries(RETURN_PAD.stats.map(({key,value})=>[key,value])),flightDeckDashDistance:(()=>{const id=game.abilities.snapshot.slots?.dash?.id,shape=id&&ABILITY_CATALOG[id].shape;return shape&&shape.kind==='dash'?shape.distance:undefined;})(),spotterMarkId:game.spotterMarkId,gunneryCues:game.gunneryView?.cues,iceStitchSetupCandidates:game.iceStitchSetupCandidates,stationLinkTuning:STATION_LINK_TUNING, iceStitchTuning:Object.fromEntries(ICE_STITCH.stats.map(s=>[s.key,s.value])), storyHoldGrace:game.storyHoldGrace, combatRecovery, pursuitRecovery, recoveryGrille:grille&&(camera.visible(grille.x,grille.y)||!!grille.returnPosition&&camera.visible(grille.returnPosition.x,grille.returnPosition.y))?{...grille,waypoint:options.readExchange&&returnPoint&&(grille.returnPosition||grille.returnRange!==undefined||grille.returnArcCosine!==undefined||grille.returnAisleSide)?(botWaypoint(game,returnPoint)??returnPoint):undefined}:undefined, drawnExchange, supportSites: supportSite && supportSite.remainingMs > 0 && seen(supportSite.at) ? [supportSite] : [], supportBreachEntry: game.supportBreachEntry, supportReturnMark: game.supportReturnMark, supportRiposteMarks: game.supportRiposteMarks, focusBreakMark: game.focusBreakMark, handlingTuning:game.handlingTuning, handlingCharges:{rodId:charges.rodId,orbs:charges.orbs.filter(seen),fuses:charges.fuses.filter(seen)}, build:game.expedition.build, elapsed:game.elapsed, drill:game.awakeningDrill, difficulty:game.difficulty, nodeId:game.node.id, node:game.node, resources:game.combat.getRunResources(), reloadingWeapons: Object.keys(game.combat.getRunResources().ammo).filter(id => game.combat.isWeaponReloading(id as import('../../../src/game/combat/types').WeaponId)), rig: game.abilities.snapshot.rig, plateLessonTarget:game.weaponLessonPrompt?.target?.id, gate,shutterBait,siege, player: { ...game.player, screen:camera.project(game.player.x,game.player.y) }, weaponRange:weaponCatalog[game.combat.snapshot.weaponId].projectileSpeed*2, combat: { ...game.combat.snapshot, weapon: game.combat.snapshot.weaponId }, enemies, candidates,
+        const evolutionVisuals: Array<{kind:string;x:number;y:number;radius:number;remainingMs:number;endX?:number;endY?:number}> = [];
+        game.forEachSignature((kind, at, radius, remainingMs, end) => {
+            evolutionVisuals.push({kind, x: at.x, y: at.y, radius, remainingMs, ...(end ? {endX: end.x, endY: end.y} : {})});
+        });
+        const evolKit = evolutions(game.expedition.build);
+        const wallProbe = (origin:{x:number;y:number}, angle:number, maxDist=160) => {
+            const endAt = (d:number) => ({x: origin.x + Math.cos(angle)*d, y: origin.y + Math.sin(angle)*d});
+            if (hasClearExpeditionShot(game.geometry, origin, endAt(maxDist))) return {dist: maxDist, hit: false, point: endAt(maxDist)};
+            let lo = 0, hi = maxDist;
+            for (let i = 0; i < 8; i++) {
+                const mid = (lo + hi) * 0.5;
+                if (hasClearExpeditionShot(game.geometry, origin, endAt(mid))) lo = mid;
+                else hi = mid;
+            }
+            const dist = Math.max(0, lo - 4);
+            return {dist, hit: true, point: endAt(dist)};
+        };
+        return { timeDebtMs: game.timeDebtMs, pistolPrecisionReady: game.combat.pistolPrecisionReady, evolutionVisuals, evolutionFusion: evolKit.fusion, evolutionCounts: evolKit.counts, stats: game.stats, wallProbe, bankAim:bankAim?{...bankAim,screen:camera.project(bankAim.x,bankAim.y)}:undefined,flightDeckSite:game.flightDeckSite,surveyPostSite:game.surveyPostSite,returnPadTuning:Object.fromEntries(RETURN_PAD.stats.map(({key,value})=>[key,value])),flightDeckDashDistance:(()=>{const id=game.abilities.snapshot.slots?.dash?.id,shape=id&&ABILITY_CATALOG[id].shape;return shape&&shape.kind==='dash'?shape.distance:undefined;})(),spotterMarkId:game.spotterMarkId,gunneryCues:game.gunneryView?.cues,iceStitchSetupCandidates:game.iceStitchSetupCandidates,stationLinkTuning:STATION_LINK_TUNING, iceStitchTuning:Object.fromEntries(ICE_STITCH.stats.map(s=>[s.key,s.value])), storyHoldGrace:game.storyHoldGrace, combatRecovery, pursuitRecovery, recoveryGrille:grille&&(camera.visible(grille.x,grille.y)||!!grille.returnPosition&&camera.visible(grille.returnPosition.x,grille.returnPosition.y))?{...grille,waypoint:options.readExchange&&returnPoint&&(grille.returnPosition||grille.returnRange!==undefined||grille.returnArcCosine!==undefined||grille.returnAisleSide)?(botWaypoint(game,returnPoint)??returnPoint):undefined}:undefined, drawnExchange, supportSites: supportSite && supportSite.remainingMs > 0 && seen(supportSite.at) ? [supportSite] : [], supportBreachEntry: game.supportBreachEntry, supportReturnMark: game.supportReturnMark, supportRiposteMarks: game.supportRiposteMarks, focusBreakMark: game.focusBreakMark, handlingTuning:game.handlingTuning, handlingCharges:{rodId:charges.rodId,orbs:charges.orbs.filter(seen),fuses:charges.fuses.filter(seen)}, build:game.expedition.build, elapsed:game.elapsed, drill:game.awakeningDrill, difficulty:game.difficulty, nodeId:game.node.id, node:game.node, resources:game.combat.getRunResources(), reloadingWeapons: Object.keys(game.combat.getRunResources().ammo).filter(id => game.combat.isWeaponReloading(id as import('../../../src/game/combat/types').WeaponId)), rig: game.abilities.snapshot.rig, plateLessonTarget:game.weaponLessonPrompt?.target?.id, gate,shutterBait,siege, player: { ...game.player, screen:camera.project(game.player.x,game.player.y) }, weaponRange:weaponCatalog[game.combat.snapshot.weaponId].projectileSpeed*2, combat: { ...game.combat.snapshot, weapon: game.combat.snapshot.weaponId }, enemies, candidates,
             clearDashLanding: (point:{x:number;y:number}) => canTraverseExpedition(game.geometry,game.player,point,game.player.radius)&&!game.abilities.blocksMovement(game.player,point,game.player.radius),
             clearWalk: (from:{x:number;y:number},to:{x:number;y:number}) => canTraverseExpedition(game.geometry,from,to,game.player.radius)&&!game.abilities.blocksMovement(from,to,game.player.radius),
             clearSight: (from:{x:number;y:number},to:{x:number;y:number}) => hasClearExpeditionShot(game.geometry,from,to),
@@ -535,14 +602,20 @@ export function runSimulation(options: SimOptions) {
         if (!room)
             return;
         const stats = game.stats;
+        const diagNow = game.diagTelemetry;
+        behavior.finishRoom(stats, diagNow);
+        const startDiag = room.startDiag ?? {boonProcCounts: {}, evolutionDamage: {}};
         Object.assign(room, { result, heldFlightDeck:game.expedition.build.stationCards?.filter(id=>id==='return-pad'||id==='cold-crossing')??[], meleeLockDelays:game.encounter.meleeLockDelays, cleanupSeconds: Object.values<number>(room.cleanupByBeat ?? {}).reduce((sum, value) => sum + value, 0), topDamageSources:game.roomDamage, seconds: game.elapsed - room.startedElapsed, damageTaken: stats.damageTaken - room.startStats.damageTaken,
             hitsTaken: pressure.get(game.node.id)?.hitsTaken ?? 0, firstHitElapsed:pressure.get(game.node.id)?.firstHitElapsed??null, timeToDeathFromFullHealth:result==='dead'&&lastFullHealthElapsed!==null?game.elapsed-lastFullHealthElapsed:null, timeToDeathFromFirstHit:result==='dead'&&pressure.get(game.node.id)?.firstHitElapsed!=null?game.elapsed-pressure.get(game.node.id)!.firstHitElapsed!:null, hitTimes:pressure.get(game.node.id)?.hitTimes??[], pressure: pressure.get(game.node.id)?.byFamily ?? {},
             protocolTriggers: Object.fromEntries(Object.entries(game.combat.protocolTriggers).map(([id,count])=>[id,count-(room.startProtocols[id]??0)])),
             damageByCard: stats.roomDamageByCard ?? {},
             suitByCard: stats.roomSuitByCard ?? {},
+            boonProcCounts: Object.fromEntries(Object.entries(diagNow.boonProcCounts).map(([k, v]) => [k, v - (startDiag.boonProcCounts[k] ?? 0)]).filter(([, v]) => v > 0)),
+            evolutionDamage: Object.fromEntries(Object.entries(diagNow.evolutionDamage).map(([k, v]) => [k, v - (startDiag.evolutionDamage[k] ?? 0)]).filter(([, v]) => v > 0)),
             damageDealt: Object.fromEntries(Object.entries(stats.damageDealt).map(([key, value]) => [key, value - room.startStats.damageDealt[key]])),
             abilityUses: Object.fromEntries(Object.entries(stats.abilityUses).map(([key, value]) => [key, value - room.startStats.abilityUses[key]])),
             overdrives: stats.overdrivesUsed - room.startStats.overdrivesUsed, endCredits: game.combat.snapshot.credits, endHealth: game.combat.snapshot.health, endArmor: game.combat.snapshot.armor });
+        delete room.startDiag;
         for(const [link, row] of Object.entries(room.gunneryOpenings ?? {}) as [string,ReturnType<typeof openingStats>][]) {
             const byId = new Map<string,NonNullable<GameEffect['stationReceipt']>>(
                 (room.iceStitchReceipts ?? []).filter((receipt:NonNullable<GameEffect['stationReceipt']>) => receipt.link===link)
@@ -627,10 +700,23 @@ export function runSimulation(options: SimOptions) {
                 }
                 const offers = game.rewardOffers, build = game.expedition.build, depth = game.node.depth;
                 const run = game.expedition.run;
-                const pursuesDeck=policy==='flight-deck'&&!build.stationCards?.includes('cold-crossing');
+                if (options.fixedBuild && options.fixedBuild.lockDrafts !== false) {
+                    const serviceAugment = (id: string) => id==='final-fitting'?game.finalFitting?.id:id==='rig-return'?game.returningRigAugments.filter(augment=>game.canPurchaseService('rig-return',augment)).at(-1):id==='upgrade'?augmentUpgrades?.(build).at(-1):undefined;
+                    const shopStop = ['healing','supplies'].includes(game.node.reward);
+                    const purchase = shopStop ? chooseServicePurchase(SERVICE_IDS.filter(id=>id!=='final-fitting'&&id!=='rig-return'&&id!=='upgrade'&&game.canPurchaseService(id,serviceAugment(id))),game.combat.snapshot,build,run) : null;
+                    if (purchase && game.purchaseService(purchase, serviceAugment(purchase))) {
+                        report.servicePurchases.push({depth, id: purchase});
+                        continue;
+                    }
+                    if (!game.claimResources(null)) {
+                        throw Error(`fixedBuild lockDrafts could not advance reward (${game.node.reward}, phase=${run.phase}) for ${options.fixedBuild.id}`);
+                    }
+                    continue;
+                }
                 // The next Cache is dealt after the pick and stays hidden, so no policy chooses a card to steer it.
                 const step=game.cacheStep;
-                const offer = draft.card(offers,policy==='ice-stitch'||pursuesDeck?describeDraftBuild(build):undefined,step??undefined);
+                const taggedOffers = offers.map(o => ({...o, isLegend: isLegend(o.key), isWeaponCard: isWeaponCard(o.key)}));
+                const offer = draft.card(taggedOffers, describeDraftBuild(build), step??undefined);
                 const serviceAugment = (id: string) => id==='final-fitting'?game.finalFitting?.id:id==='rig-return'?game.returningRigAugments.filter(augment=>game.canPurchaseService('rig-return',augment)).at(-1):id==='upgrade'?augmentUpgrades?.(build).at(-1):undefined;
                 const purchase = !offer && chooseServicePurchase(SERVICE_IDS.filter(id=>game.canPurchaseService(id,serviceAugment(id))),game.combat.snapshot,build,game.expedition.run);
                 const fitting=game.finalFitting;
@@ -698,13 +784,17 @@ export function runSimulation(options: SimOptions) {
         }
         if (!room) {
             observeRoomAttacks();
-            if (report.rooms.filter(r => ['clear', 'complete'].includes(r.result)).length >= (options.rooms ?? 20)) {
+            const roomLimit = options.rooms ?? options.fixedBuild?.rooms ?? 20;
+            if (report.rooms.filter(r => ['clear', 'complete'].includes(r.result)).length >= roomLimit) {
                 report.outcome = 'room-limit';
                 break;
             }
             progressSignature = ''; lastProgressElapsed = game.elapsed;
-            room = { hazardKind:game.activeHazard,hazardReward:game.activeHazardReward,id: game.node.templateId, nodeId: game.node.id, depth: game.node.depth, nodeKind:game.node.kind, openingGrammar:game.encounter.grammar, holdout:!options.legacy&&[9,19].includes(game.node.depth), guardian:game.encounterGuardian, variant:game.openingName?.(), condition:game.condition?.name, result: 'playing', grilleClosures:0, grilleEscortsCancelled:0, startedElapsed: game.elapsed, startStats: game.stats, startProtocols:{...game.combat.protocolTriggers},
-                startCredits: game.combat.snapshot.credits, startHealth: game.combat.snapshot.health, startArmor: game.combat.snapshot.armor, boons: [...game.expedition.build.mutations,...(game.expedition.build.stationCards??[])] };
+            const startDiag = game.diagTelemetry;
+            const roomBoons = [...game.expedition.build.mutations,...(game.expedition.build.stationCards??[])];
+            room = { hazardKind:game.activeHazard,hazardReward:game.activeHazardReward,id: game.node.templateId, nodeId: game.node.id, depth: game.node.depth, nodeKind:game.node.kind, openingGrammar:game.encounter.grammar, holdout:!options.legacy&&[9,19].includes(game.node.depth), guardian:game.encounterGuardian, variant:game.openingName?.(), condition:game.condition?.name, result: 'playing', grilleClosures:0, grilleEscortsCancelled:0, startedElapsed: game.elapsed, startStats: game.stats, startDiag, startProtocols:{...game.combat.protocolTriggers},
+                startCredits: game.combat.snapshot.credits, startHealth: game.combat.snapshot.health, startArmor: game.combat.snapshot.armor, boons: roomBoons };
+            behavior.startRoom(roomBoons, game.stats, startDiag);
             report.rooms.push(room);
         }
         const statsBefore = game.stats, playerBefore = { ...game.player };
@@ -777,6 +867,19 @@ export function runSimulation(options: SimOptions) {
             movesRejectedByFriendlyWall:s.candidates.filter(candidate=>candidate.blockedByFriendlyWall).map(({dx,dy})=>({dx,dy})),
             enemies: s.enemies.map(e => ({ id: e.id, type: e.type, x: e.x, y: e.y, health: e.health, clear: e.clear, visible: e.visible, meleePhase: e.meleePhase, meleeAngle:e.meleeAngle, meleeShape:e.meleeShape, meleeRemainingMs:e.meleeRemainingMs, pendingAttack: e.pendingAttack, chargeMs: e.chargeMs })), screen: { ...screen } });
         advance(decision.stepMs);
+        behavior.sampleTick({
+            player: game.player,
+            target,
+            firing: !!target && !target.holdFire,
+            weapon: game.combat.snapshot.weaponId,
+            reloading: s.combat.reloading,
+            magazine: s.combat.magazine,
+            magazineCapacity: s.combat.magazineCapacity,
+            keys: actions,
+            enemies: s.enemies,
+            stepMs: decision.stepMs,
+            abilityUses: game.stats.abilityUses,
+        });
         tapOpening = false;
         firingLinks.clear();
         const progressStats = game.stats;
@@ -808,6 +911,8 @@ export function runSimulation(options: SimOptions) {
     report.stats = game.stats;
     report.damageByCard = game.stats.damageByCard ?? {};
     report.suitByCard = game.stats.suitByCard ?? {};
+    report.diagTelemetry = game.diagTelemetry;
+    report.behavior = behavior.finalize(game.stats, report.diagTelemetry, evolutions(game.expedition.build).fusion ?? null, game.combat.protocolTriggers);
     const finalState = snapshot();
     report.final = {...finalState, node: {...game.node}, status: game.status, phase: game.expedition.run.phase,
         elapsed: game.elapsed, objective: game.encounterObjective, encounter: game.encounter, remaining: game.encounterRemaining, stats: game.stats, resources: game.combat.getRunResources(),

@@ -43,6 +43,7 @@ export type MutationHost = Readonly<{
   /** One presentation contact for an accepted wall collision, before its damage commands. */
   wallContact?: (from:MutationTarget,to:Point)=>WallContact;
   wallSlam?: (from:MutationTarget,to:Point,impulse:number,contact:WallContact)=>void;
+  onDiagProc?: (key:string,damage:number)=>void;
 }>;
 type Point={x:number;y:number};
 type WallContact=Point&{normal:Point};
@@ -107,9 +108,9 @@ export class MutationRuntime {
       },
       chilled:id=>this.#stacks(id)>0||this.#elements.frozen(id),
       burning:id=>(this.#burns.get(id)?.expiresAt??0)>this.#time,
-      strike:(t,amount,card)=>{
+      strike:(t,amount,card,diagKey)=>{
         const id=combat.nextMutationEventId('evolution');
-        try{this.#damage(t,amount,{type:'damage',targetId:String(t.id),amount,source:'secondary',cause:{chainId:id,depth:1},id,creditBoon:card});}
+        try{this.#damage(t,amount,{type:'damage',targetId:String(t.id),amount,source:'secondary',cause:{chainId:id,depth:1},id,creditBoon:card},'boon',undefined,undefined,undefined,diagKey);}
         finally{this.secondaryBudget.delete(id);}
       },
       launch:(t,x,y,corpse)=>{
@@ -871,7 +872,7 @@ export class MutationRuntime {
     }
   }
 
-  #damage(target: MutationTarget, amount: number, command: BuildCommand, source:'status'|'boon'|'weapon'='boon',beforeDamage?:()=>void, card?:DamageCardKey, outcome?:string|false): boolean {
+  #damage(target: MutationTarget, amount: number, command: BuildCommand, source:'status'|'boon'|'weapon'='boon',beforeDamage?:()=>void, card?:DamageCardKey, outcome?:string|false, diagKey?:string): boolean {
     const used=this.secondaryBudget.get(command.cause.chainId)??0;
     if((source!=='status'&&this.secondaryBudget.size>=4096&&!this.secondaryBudget.has(command.cause.chainId))||command.cause.depth>BUILD_LIMITS.maxDepth||used>=BUILD_LIMITS.maxEventsPerChain||!this.#host.targets().some(t=>t.id===target.id&&t.health>0))return false;
     this.secondaryBudget.set(command.cause.chainId,used+1);this.#remember(target);
@@ -881,6 +882,10 @@ export class MutationRuntime {
       beforeDamage?.();
       result = this.#host.damage(target.id, amount,source,card ?? (source==='status'?'status:burn':command.creditBoon?`boon:${command.creditBoon}`:undefined),outcome);
     }finally{this.#strikeChain=outer;}
+    if (result.applied && result.damage > 0) {
+      if (diagKey) this.#host.onDiagProc?.(diagKey, result.damage);
+      else if ('visual' in command && command.visual === 'wall-slam') this.#host.onDiagProc?.('wall-slam', result.damage);
+    }
     if (result.applied && result.died) {
       if ('visual' in command && command.visual === 'wall-slam') this.#wallSlamKills.add(target.id);
       this.kill(target, 'secondary', command.cause, `${command.id}:kill:${target.id}`);

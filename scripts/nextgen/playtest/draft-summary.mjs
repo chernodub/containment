@@ -1,4 +1,4 @@
-export const draftPolicyName = run => ['focused','random'].includes(run.policy) ? run.policy : 'historical';
+export const draftPolicyName = run => ['focused','random','playstyle'].includes(run.policy) ? run.policy : 'historical';
 export const preferredDivisionOf = run => Object.hasOwn(run,'preferredDivision') ? run.preferredDivision : run.rig === 'mixed' ? null : run.rig ?? null;
 export const startingModeOf = run => run.startingMode ?? (run.legacy ? 'preset' : 'draft');
 export const draftGroup = run => `${draftPolicyName(run)}:${preferredDivisionOf(run) ?? 'mixed'}:${startingModeOf(run)}`;
