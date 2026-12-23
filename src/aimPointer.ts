@@ -3,7 +3,10 @@ import type {DepthRenderer} from './render/DepthRenderer';
 import {enemyShotRadius} from './game/combat/enemyContact';
 import {hasClearExpeditionShot} from './game/world/expeditionGeometry';
 
-type AimTarget = {id:number; x:number; y:number; radius:number};
+type AimTarget = {
+  id:number; x:number; y:number; radius:number;
+  fodder?:boolean; pod?:boolean; champion?:'warden'|'matron';
+};
 
 /** Mouse input and placement preview share the same target order and shot radii.
  * Reuse the immutable enemy snapshot instead of requesting another copy per target.
@@ -25,7 +28,13 @@ class AimPicker {
       target.id = enemy.id;
       target.x = enemy.x;
       target.y = enemy.y;
-      target.radius = enemyShotRadius(enemy.type, enemy.elite, enemy.radius, enemy.champion);
+      target.fodder = !!enemy.fodder;
+      target.pod = !!enemy.pod;
+      target.champion = enemy.champion;
+      target.radius = enemyShotRadius(enemy.type, enemy.elite, enemy.radius, enemy.champion, {
+        pod: enemy.pod,
+        fodder: enemy.fodder,
+      });
       this.live[count++] = target;
     }
     const boss = game.boss.snapshot;

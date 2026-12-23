@@ -1,8 +1,8 @@
 import { impulseSamples, type AudioBus } from './synthesis';
 
-export const AUDIO_BUSES: readonly AudioBus[] = ['music', 'ambience', 'weapons', 'abilities', 'enemies', 'impacts', 'ui', 'danger'];
+export const AUDIO_BUSES: readonly AudioBus[] = ['music', 'ambience', 'weapons', 'abilities', 'enemies', 'impacts', 'confirm', 'ui', 'danger'];
 const DANGER_DUCK_DB: Partial<Record<AudioBus, number>> = {
-  music: -3, ambience: -5, abilities: -3, impacts: -4, weapons: -1.5, enemies: -3,
+  music: -3, ambience: -5, abilities: -3, impacts: -1.5, confirm: 0, weapons: -1.5, enemies: -3,
 };
 export const VOICE_LIMIT = 48;
 export const ACTIVE_VOICE_LIMIT = 40;
@@ -20,6 +20,12 @@ export type VoiceOptions = {
   fadeIn?: number; group?: string;
   /** Cutoff in Hz. Takes the crack off a soft or distant mass. */
   lowpass?: number;
+  /** Trim attack ramp to 0.8 ms so impact/confirm transients snap cleanly (auto on confirm/impacts). */
+  fastAttack?: boolean;
+  /** Steal the oldest voice in the same group when the group cap is reached instead of dropping. */
+  stealOldest?: boolean;
+  /** Floor on distance attenuation so mid-range player hits stay crisp (defaults to 0.55 on confirm). */
+  minDistanceGain?: number;
 };
 
 /** One graph for legacy samples and original PCM. All sources count toward the cap. */
@@ -53,8 +59,8 @@ export class MixEngine {
     this.musicFocus = context.createGain();
     this.musicFilter = context.createBiquadFilter(); this.musicFilter.type = 'lowpass'; this.musicFilter.frequency.value = 20000;
     const compressor = context.createDynamicsCompressor();
-    compressor.threshold.value = -9; compressor.knee.value = 8; compressor.ratio.value = 5;
-    compressor.attack.value = .003; compressor.release.value = .18;
+    compressor.threshold.value = -6; compressor.knee.value = 8; compressor.ratio.value = 3.5;
+    compressor.attack.value = .006; compressor.release.value = .12;
     const limiter = context.createWaveShaper(), curve = new Float32Array(4097);
     for (let i = 0; i < curve.length; i++) curve[i] = .96 * Math.tanh((i / (curve.length - 1) * 2 - 1) / .96);
     limiter.curve = curve; limiter.oversample = '2x';
@@ -78,7 +84,7 @@ export class MixEngine {
       if (bus === 'music') output.connect(this.music);
       else if (bus === 'ambience') output.connect(this.duckAmbience).connect(this.effects);
       else output.connect(this.effects);
-      if (bus !== 'music' && bus !== 'ui' && bus !== 'ambience' && bus !== 'danger') output.connect(this.reverbInput);
+      if (bus !== 'music' && bus !== 'ui' && bus !== 'ambience' && bus !== 'danger' && bus !== 'confirm') output.connect(this.reverbInput);
       this.nodes.push(node);
     }
     this.nodes.push(this.master, this.effects, this.music, this.duckMusic, this.duckAmbience, this.musicFocus, this.musicFilter, compressor, limiter, this.reverbInput);
@@ -111,30 +117,43 @@ export class MixEngine {
     const now = this.context.currentTime;
     // Offline scheduling has no ended callbacks until rendering: reap completed scheduled voices.
     for (const voice of this.voices) if (voice.end <= now) this.release(voice);
-    let groupCount = 0, dangerCount = 0, active = 0, loops = 0, victim: MixVoice | null = null;
+    let groupCount = 0, dangerCount = 0, active = 0, loops = 0, victim: MixVoice | null = null, oldestInGroup: MixVoice | null = null;
     const priority = options.priority ?? 40;
+    const groupCap = options.bus === 'confirm' || (options.group !== undefined && (options.group.includes('confirm') || options.group.includes('kill'))) ? 5 : 3;
     for (const voice of this.voices) {
       if (voice.loop && !voice.retiring) loops++;
       if (voice.retiring) continue;
       active++;
-      if (options.group && voice.group === options.group) groupCount++;
+      if (options.group && voice.group === options.group) {
+        groupCount++;
+        if (!voice.loop && (!oldestInGroup || voice.start < oldestInGroup.start)) oldestInGroup = voice;
+      }
       if (voice.bus === 'danger') dangerCount++;
       if (!voice.loop && voice.priority < priority && (!victim || voice.priority < victim.priority)) victim = voice;
     }
-    if (groupCount >= 3 || (options.bus === 'danger' && dangerCount >= 8) || (options.loop && loops >= LOOP_LIMIT) || this.voices.size >= VOICE_LIMIT || (active >= ACTIVE_VOICE_LIMIT && !victim)) { this.rejected++; return null; }
-    if (active >= ACTIVE_VOICE_LIMIT && victim) this.stop(victim);
+    const groupFull = groupCount >= groupCap;
+    if ((groupFull && !(options.stealOldest && oldestInGroup)) || (options.bus === 'danger' && dangerCount >= 8) || (options.loop && loops >= LOOP_LIMIT) || this.voices.size >= VOICE_LIMIT || (active >= ACTIVE_VOICE_LIMIT && !victim && !(groupFull && options.stealOldest && oldestInGroup))) { this.rejected++; return null; }
+    if (groupFull && options.stealOldest && oldestInGroup) this.stop(oldestInGroup, .006);
+    else if (active >= ACTIVE_VOICE_LIMIT && victim) this.stop(victim);
     const source = this.takeSource(), gain = this.context.createGain();
     const start = now + Math.max(0, options.delay ?? 0), rate = Math.max(.25, Math.min(3, options.rate ?? 1));
     const offset = Math.max(0, Math.min(buffer.duration - .001, options.offset ?? 0));
     const duration = Math.max(.001, Math.min(options.duration ?? buffer.duration - offset, buffer.duration - offset));
-    const level = clamp(options.level ?? 1, 2) / (1 + Math.max(0, options.distance ?? 0) / 420);
+    const distance = Math.max(0, options.distance ?? 0);
+    const distanceFloor = options.minDistanceGain ?? (options.bus === 'confirm' ? .55 : 0);
+    const attenuation = Math.max(distanceFloor, 1 / (1 + distance / 420));
+    const level = clamp(options.level ?? 1, 2) * attenuation;
     source.buffer = buffer; source.loop = options.loop ?? false; source.playbackRate.value = rate;
     if (options.loopStart !== undefined) source.loopStart = options.loopStart;
     if (options.loopEnd !== undefined) source.loopEnd = options.loopEnd;
-    gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(level, start + (source.loop ? Math.max(.004, options.fadeIn ?? .004) : Math.min(.004, duration / rate / 3)));
+    const attackCap = options.fastAttack || options.bus === 'confirm' || options.bus === 'impacts' ? .0008 : .004;
+    const attackSec = source.loop ? Math.max(.004, options.fadeIn ?? .004) : Math.min(attackCap, duration / rate / 3);
+    gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(level, start + attackSec);
     if (!source.loop) {
-      gain.gain.setValueAtTime(level, start + Math.max(.004, duration / rate - .018));
-      gain.gain.linearRampToValueAtTime(0, start + duration / rate);
+      const played = duration / rate;
+      const releaseSec = options.fastAttack || options.bus === 'confirm' ? Math.min(.018, played * .45) : .018;
+      gain.gain.setValueAtTime(level, start + Math.max(attackSec, played - releaseSec));
+      gain.gain.linearRampToValueAtTime(0, start + played);
     }
     source.connect(gain);
     const nodes: AudioNode[] = [gain];
@@ -144,12 +163,11 @@ export class MixEngine {
       soft.type = 'lowpass'; soft.frequency.value = options.lowpass; soft.Q.value = .6;
       output.connect(soft); nodes.push(soft); output = soft;
     }
-    // Keep close transients intact. Darken far-off voices before both the dry and room sends.
-    const distance = options.distance ?? 0;
-    if (distance > 160 && options.bus !== 'danger') {
+    // Keep close and mid-range transients intact. Never darken danger cues or dry hit-confirms.
+    if (distance > 320 && options.bus !== 'danger' && options.bus !== 'confirm') {
       const air = this.context.createBiquadFilter();
       air.type = 'highshelf'; air.frequency.value = 1850;
-      air.gain.value = -Math.min(8, (distance - 160) / 90);
+      air.gain.value = -Math.min(8, (distance - 320) / 110);
       output.connect(air); nodes.push(air); output = air;
     }
     if (options.pan || buffer.numberOfChannels === 1) {
@@ -168,8 +186,10 @@ export class MixEngine {
     if (start + .25 <= this.dangerUntil) return;
     this.dangerUntil = start + .25;
     for (const [bus, gain] of this.bed) {
+      const db = DANGER_DUCK_DB[bus] ?? 0;
+      if (db === 0) continue;
       const param = gain.gain;
-      const level = 10 ** ((DANGER_DUCK_DB[bus] ?? 0) / 20);
+      const level = 10 ** (db / 20);
       param.cancelAndHoldAtTime(start);
       param.linearRampToValueAtTime(level, start + .015);
       param.setValueAtTime(level, this.dangerUntil);
@@ -213,7 +233,8 @@ export class MixEngine {
     voice.end = Math.max(now, voice.start) + Math.max(0, voice.contentDuration - voice.consumed) / voice.rate;
     voice.source.playbackRate.setValueAtTime(voice.rate, now);
     voice.gain.gain.cancelAndHoldAtTime(now);
-    const attackEnd = Math.max(now, voice.start) + Math.min(.004, Math.max(.001, voice.end - Math.max(now, voice.start)) / 3);
+    const attackCap = voice.bus === 'confirm' || voice.bus === 'impacts' ? .0008 : .004;
+    const attackEnd = Math.max(now, voice.start) + Math.min(attackCap, Math.max(.001, voice.end - Math.max(now, voice.start)) / 3);
     if (now < voice.start) voice.gain.gain.setValueAtTime(0, voice.start);
     voice.gain.gain.linearRampToValueAtTime(voice.level, attackEnd);
     voice.gain.gain.setValueAtTime(voice.level, Math.max(attackEnd, voice.end - .018));

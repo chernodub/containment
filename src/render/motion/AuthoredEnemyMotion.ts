@@ -6,20 +6,19 @@ import { AuthoredMotionPlayer, DEATHS, DIRECTIONS, directionIndex } from './Auth
 const HEAVY_HITS = DIRECTIONS.map(side => `m10-hit-heavy-${side}`);
 const stepBanks = new WeakMap<readonly T.AnimationClip[], readonly T.AnimationClip[]>();
 const stanceBone = /^(?:leg|foot|coxa|tibia|ik[._]?(?:leg|foot)|origin$|root$)/i;
-// Regular Brutes stand on their fists.
-const fistBone = /^(?:shoulder|forearm|claw|ik[._]?claw)[._]?[lr]$/i;
 const STEP = '-step';
 
 /** A hit has two owners that never share a bone above the stance. HitSprings
- * moves the torso chain, head, arms and sacs. What remains of a heavy clip is
- * its catch step: the legs, and only the ancestors that carry them.
+ * moves the torso chain, head, arms (including brute shoulders/fists) and sacs.
+ * What remains of a heavy clip is its catch step: the legs, and only the
+ * ancestors that carry them.
  */
-export function broodStepBank(clips: readonly T.AnimationClip[], rig: T.Object3D, knuckles = false): readonly T.AnimationClip[] {
+export function broodStepBank(clips: readonly T.AnimationClip[], rig: T.Object3D, _knuckles = false): readonly T.AnimationClip[] {
     const cached = stepBanks.get(clips);
     if (cached) return cached;
     const stance = new Set<string>();
     rig.traverse(node => {
-        if (!(node instanceof T.Bone) || !(stanceBone.test(node.name) || knuckles && fistBone.test(node.name))) return;
+        if (!(node instanceof T.Bone) || !stanceBone.test(node.name)) return;
         for (let ancestor: T.Object3D | null = node; ancestor && ancestor !== rig; ancestor = ancestor.parent)
             stance.add(ancestor.name);
     });

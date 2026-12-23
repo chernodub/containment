@@ -926,7 +926,22 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             && 'weapon' in event && event.weapon === 'rifle') {
             plateHit = {id: event.targetId, until: game.elapsed + 3};
         }
-        combatText.effect({...event, damageElement: getCombatDamageElement(game, event)});
+        if (event.contact !== 'wall') {
+            const hit = event as HudEffect & {exposedHit?: boolean; critKind?: string; weapon?: string};
+            combatText.effect({
+                ...event,
+                contact: hit.contact,
+                precision: hit.precision,
+                exposedHit: hit.exposedHit,
+                plateBroken: hit.plateBroken,
+                critKind: hit.critKind,
+                lethal: hit.lethal,
+                element: hit.element,
+                targetId: hit.targetId,
+                ...(hit.weapon !== undefined ? {weapon: hit.weapon} : {}),
+                damageElement: getCombatDamageElement(game, event),
+            });
+        }
         threats.effect(event, game.player);
         encounterCues.effect(event, game.encounter.beat ?? -1);
         onboarding.effect(event);

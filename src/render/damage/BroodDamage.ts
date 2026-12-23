@@ -159,7 +159,11 @@ export class BroodDamage {
     const cycle = .5 + .5 * Math.cos(Math.PI * 2 * phase) * this.side;
     const catchStep = Math.sin(Math.PI * Math.min(1, this.stumble / .34)) ** 2;
     const load = this.strength * (.24 + .76 * cycle ** 2 + .64 * catchStep);
-    body.scale.y *= 1 - .16 * load;
+    const sy = 1 - .08 * load;
+    const sXZ = 1 / Math.sqrt(Math.max(.5, sy));
+    body.scale.x *= sXZ;
+    body.scale.y *= sy;
+    body.scale.z *= sXZ;
     body.rotation.z += this.side * .105 * load;
     body.rotation.x += .095 * load;
     const leg = this.legs.find(l => l.side === this.side);

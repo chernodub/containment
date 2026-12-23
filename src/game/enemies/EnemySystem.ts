@@ -19,7 +19,11 @@ import {FODDER_HEALTH_SCALE,FODDER_MAX_HEALTH_SCALE,FODDER_DAMAGE_SCALE,FODDER_C
 
 const ELITE_MULTIPLIER = 2;
 const BRUTE_ARMOR_RATIO = 0.5;
+const CHAMPION_KNOCKBACK_RESISTANCE = 0.15;
 const BRUTE_KNOCKBACK_RESISTANCE = 0.2;
+const ELITE_KNOCKBACK_RESISTANCE = 0.6;
+const KNOCKBACK_DECAY = 14;
+const KNOCKBACK_STOP_SPEED = 1;
 const CARRIER_CHILD_CAP = 3;
 const DEFAULT_PLAYER_RADIUS = 16;
 const NEAR_DECISION_INTERVAL_MS = 50;
@@ -257,6 +261,9 @@ type EnemyState = {elitePower?:ElitePower;withdrawing?:true;withdrawalCancelled?
   firingSearch?: {decision:number;playerX:number;playerY:number};
   baseSpeed:number;champion?:'warden'|'matron';
   windupMs:number;pendingAttack:'spit'|'charge'|null;lockX:number;lockY:number;specialCooldownMs:number;chargeMs:number;
+  knockbackVx: number;
+  knockbackVy: number;
+  knockbackCancelAttack: boolean;
   meleeConnected?:boolean; recoveryPunished?:boolean;
   meleePhase:MeleePhase;meleeProgress:number;meleeAngle:number;meleeFacingLocked:boolean;
   meleeShape:MeleeStrikeShape;meleeOriginX:number;meleeOriginY:number;meleeRemainingMs:number;meleeDurationMs:number;
@@ -286,6 +293,13 @@ const normalized = (x: number, y: number): Vector => {
   const magnitude = Math.hypot(x, y);
   if (!Number.isFinite(magnitude) || magnitude === 0) return { x: 0, y: 0 };
   return { x: x / magnitude, y: y / magnitude };
+};
+
+const knockbackResistance = (enemy: Pick<EnemyState, 'champion' | 'type' | 'elite'>): number => {
+  if (enemy.champion) return CHAMPION_KNOCKBACK_RESISTANCE;
+  if (enemy.type === 'brute') return BRUTE_KNOCKBACK_RESISTANCE;
+  if (enemy.elite) return ELITE_KNOCKBACK_RESISTANCE;
+  return 1;
 };
 
 const isStandardEnemyId = (value: unknown): value is StandardEnemyId =>
@@ -474,7 +488,7 @@ export class EnemySystem {
     if(!enemy||enemy.pod||enemy.arrivalSwing)return {blocked:false};
     if(!Number.isFinite(dx)||!Number.isFinite(dy))return {blocked:true};
     this.#cachedSnapshot=null;
-    const resist=enemy.champion?BRUTE_KNOCKBACK_RESISTANCE:1;
+    const resist = knockbackResistance(enemy);
     dx*=resist;dy*=resist;
     if(cancelAttack&&(dx!==0||dy!==0)){
       this.#cancelMelee(enemy);
@@ -535,6 +549,9 @@ export class EnemySystem {
       y: clampedY,
       velocityX: 0,
       velocityY: 0,
+      knockbackVx: 0,
+      knockbackVy: 0,
+      knockbackCancelAttack: false,
       targetX: clampedX,
       targetY: clampedY,
       health: maxHealth,
@@ -745,6 +762,9 @@ export class EnemySystem {
 
     this.#rebuildSpatialHash();
     for (const enemy of combatants) {
+      if (!enemy.pod && (enemy.knockbackVx !== 0 || enemy.knockbackVy !== 0) && !this.#launched?.(enemy.id)) {
+        this.#advanceKnockback(enemy, movementDelta);
+      }
       if(enemy.speed===0||enemy.stunRemainingMs>0||enemy.pod||enemy.broodRemainingMs>0)continue;
       if(enemy.elitePower&&enemy.elitePower.phase!=='ready'&&!enemy.chargeMs)continue;
       enemy.stepStartX=enemy.x;enemy.stepStartY=enemy.y;
@@ -890,6 +910,8 @@ export class EnemySystem {
     enemy.x = enemy.targetX = enemy.stepStartX = point.x;
     enemy.y = enemy.targetY = enemy.stepStartY = point.y;
     enemy.velocityX = enemy.velocityY = enemy.decisionCooldownRemainingMs = 0;
+    enemy.knockbackVx = enemy.knockbackVy = 0;
+    enemy.knockbackCancelAttack = false;
     enemy.windupMs = enemy.chargeMs = enemy.broodRemainingMs = enemy.repositionRemainingMs = 0;
     enemy.pendingAttack = null;
     enemy.attackSlot = enemy.readyBehaviour = undefined;
@@ -927,6 +949,8 @@ export class EnemySystem {
     enemy.recoveryFloorMs=undefined;
     this.#cancelMelee(enemy);
     enemy.velocityX=enemy.velocityY=enemy.stunRemainingMs=0;
+    enemy.knockbackVx=enemy.knockbackVy=0;
+    enemy.knockbackCancelAttack=false;
     enemy.windupMs=enemy.chargeMs=enemy.broodRemainingMs=0;
     enemy.pendingAttack=null;
     enemy.attackSlot=enemy.readyBehaviour=undefined;
@@ -1023,6 +1047,8 @@ export class EnemySystem {
     for (const enemy of this.#enemies.values()) {
       if (!Number.isFinite(enemy.velocityX)) enemy.velocityX = 0;
       if (!Number.isFinite(enemy.velocityY)) enemy.velocityY = 0;
+      if (!Number.isFinite(enemy.knockbackVx)) enemy.knockbackVx = 0;
+      if (!Number.isFinite(enemy.knockbackVy)) enemy.knockbackVy = 0;
       if (Number.isFinite(enemy.x) && Number.isFinite(enemy.y)) continue;
       const fallbackX = Number.isFinite(enemy.stepStartX) ? enemy.stepStartX! : WORLD_WIDTH / 2;
       const fallbackY = Number.isFinite(enemy.stepStartY) ? enemy.stepStartY! : WORLD_HEIGHT / 2;
@@ -2167,6 +2193,51 @@ export class EnemySystem {
     enemy.decisionCooldownRemainingMs=0;
   }
 
+  #advanceKnockback(enemy: EnemyState, deltaMs: number): void {
+    if (deltaMs <= 0) return;
+    const dt = deltaMs / 1_000;
+    const decay = Math.exp(-KNOCKBACK_DECAY * dt);
+    const displacementScale = (1 - decay) / KNOCKBACK_DECAY;
+    const totalX = enemy.knockbackVx * displacementScale;
+    const totalY = enemy.knockbackVy * displacementScale;
+    enemy.knockbackVx *= decay;
+    enemy.knockbackVy *= decay;
+    const totalDistance = Math.hypot(totalX, totalY);
+    if (totalDistance > 0) {
+      const steps = Math.max(1, Math.ceil(totalDistance / 8));
+      const stepX = totalX / steps;
+      const stepY = totalY / steps;
+      for (let i = 0; i < steps; i++) {
+        const targetX = this.#coordinate(enemy.x + stepX, WORLD_WIDTH);
+        const targetY = this.#coordinate(enemy.y + stepY, WORLD_HEIGHT);
+        if (targetX !== enemy.x && targetY !== enemy.y && this.#movementAllowed(enemy, targetX, targetY)) {
+          enemy.x = targetX;
+          enemy.y = targetY;
+          continue;
+        }
+        const slideX = targetX !== enemy.x && this.#movementAllowed(enemy, targetX, enemy.y);
+        const slideY = targetY !== enemy.y && this.#movementAllowed(enemy, enemy.x, targetY);
+        if (slideX) {
+          enemy.x = targetX;
+          enemy.knockbackVy = 0;
+        } else if (slideY) {
+          enemy.y = targetY;
+          enemy.knockbackVx = 0;
+        } else {
+          enemy.knockbackVx = 0;
+          enemy.knockbackVy = 0;
+          break;
+        }
+      }
+      if (enemy.knockbackCancelAttack) this.#cancelDisplacedWindup(enemy);
+    }
+    if (Math.hypot(enemy.knockbackVx, enemy.knockbackVy) < KNOCKBACK_STOP_SPEED) {
+      enemy.knockbackVx = 0;
+      enemy.knockbackVy = 0;
+      enemy.knockbackCancelAttack = false;
+    }
+  }
+
   #applyKnockback(
     enemy: EnemyState,
     knockback: Readonly<{ x: number; y: number }>|undefined,
@@ -2181,42 +2252,30 @@ export class EnemySystem {
     }
     const magnitude = Math.hypot(knockback.x, knockback.y);
     if (magnitude === 0) return Object.freeze({ x: 0, y: 0 });
-    if(cancelAttack)this.#cancelMelee(enemy);
-    if(enemy.broodRemainingMs>0){enemy.broodRemainingMs=0;enemy.specialCooldownMs=4000;}
+    if (cancelAttack) {
+      this.#cancelMelee(enemy);
+      if (enemy.windupOriginX === undefined) enemy.windupOriginX = enemy.x;
+      if (enemy.windupOriginY === undefined) enemy.windupOriginY = enemy.y;
+    }
+    if (enemy.broodRemainingMs > 0) { enemy.broodRemainingMs = 0; enemy.specialCooldownMs = 4000; }
     const clampedMagnitude = Math.min(magnitude, MAX_KNOCKBACK);
-    const resistance = enemy.type === 'brute' ? BRUTE_KNOCKBACK_RESISTANCE : 1;
+    const resistance = knockbackResistance(enemy);
     const appliedX = (knockback.x / magnitude) * clampedMagnitude * resistance;
     const appliedY = (knockback.y / magnitude) * clampedMagnitude * resistance;
-    const previousX = enemy.x;
-    const previousY = enemy.y;
-    const steps = Math.max(1, Math.ceil(Math.hypot(appliedX, appliedY) / 8));
-    const stepX = appliedX / steps;
-    const stepY = appliedY / steps;
-    for (let i = 0; i < steps; i++) {
-      const targetX = this.#coordinate(enemy.x + stepX, WORLD_WIDTH);
-      const targetY = this.#coordinate(enemy.y + stepY, WORLD_HEIGHT);
-      const candidates = [
-        { x: targetX, y: targetY },
-        { x: targetX, y: enemy.y },
-        { x: enemy.x, y: targetY },
-      ];
-      let moved = false;
-      for (const candidate of candidates) {
-        if (
-          (candidate.x === enemy.x && candidate.y === enemy.y) ||
-          !this.#movementAllowed(enemy, candidate.x, candidate.y)
-        ) {
-          continue;
-        }
-        enemy.x = candidate.x;
-        enemy.y = candidate.y;
-        moved = true;
-        break;
-      }
-      if (!moved) break;
+    // Convert total desired displacement into exponentially damped velocity so ∫v dt = appliedKnockback.
+    let nextVx = enemy.knockbackVx + appliedX * KNOCKBACK_DECAY;
+    let nextVy = enemy.knockbackVy + appliedY * KNOCKBACK_DECAY;
+    const maxSpeed = MAX_KNOCKBACK * KNOCKBACK_DECAY;
+    const nextSpeed = Math.hypot(nextVx, nextVy);
+    if (nextSpeed > maxSpeed) {
+      const scale = maxSpeed / nextSpeed;
+      nextVx *= scale;
+      nextVy *= scale;
     }
-    if(cancelAttack)this.#cancelDisplacedWindup(enemy);
-    return Object.freeze({ x: enemy.x - previousX, y: enemy.y - previousY });
+    enemy.knockbackVx = nextVx;
+    enemy.knockbackVy = nextVy;
+    enemy.knockbackCancelAttack = enemy.knockbackCancelAttack || cancelAttack;
+    return Object.freeze({ x: appliedX, y: appliedY });
   }
 
   #damageResult(

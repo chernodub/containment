@@ -1,6 +1,6 @@
 /** Pure, seeded PCM authoring. No AudioContext, wall clock or random global state. */
 export type CueFamily = 'weapon' | 'impact' | 'ability' | 'loop' | 'enemy' | 'ui' | 'stinger' | 'ambience';
-export type AudioBus = 'music' | 'ambience' | 'weapons' | 'abilities' | 'enemies' | 'danger' | 'impacts' | 'ui';
+export type AudioBus = 'music' | 'ambience' | 'weapons' | 'abilities' | 'enemies' | 'danger' | 'impacts' | 'confirm' | 'ui';
 export type SynthLayer = Readonly<{
   wave: 'sine' | 'metal' | 'noise' | 'pluck';
   gain: number;
@@ -12,6 +12,10 @@ export type SynthLayer = Readonly<{
   decay?: number;
   cutoff?: number;
   highpass?: boolean;
+  /** 2-pole resonant bandpass Q around cutoff Hz for focused transient clicks/ticks. */
+  bandpassQ?: number;
+  /** Soft-clip saturation drive (tanh) for punchy sub-bass harmonics on small speakers. */
+  drive?: number;
   fm?: number;
   modRate?: number;
   am?: number;
@@ -24,6 +28,12 @@ export type CueRecipe = Readonly<{
   duration: number;
   layers: readonly SynthLayer[];
   seed?: number;
+  /** Optional PCM sample rate (defaults to SYNTH_SAMPLE_RATE = 24_000; 44_100 for crisp short transients). */
+  sampleRate?: number;
+  /** Use sub-millisecond 0.25 ms micro-taper instead of the 3 ms global head taper. */
+  fastTransient?: boolean;
+  /** Optional recipe-level tanh saturation drive before normalization. */
+  drive?: number;
   /** Defaults to the family target; quieter mechanical details can override. */
   rms?: number;
   peak?: number;
@@ -64,6 +74,20 @@ export function synthesize(recipe: CueRecipe, sampleRate = SYNTH_SAMPLE_RATE, va
     const frequencyStep = Math.pow(end / frequency, 1 / (duration * sampleRate));
     const envelopeStep = Math.exp(-(layer.decay ?? (recipe.loop ? 0 : 4)) / (duration * sampleRate));
     const alpha = 1 - Math.exp(-2 * Math.PI * Math.min(layer.cutoff ?? 7000, sampleRate * .45) / sampleRate);
+    // Optional 2-pole RBJ constant-0dB-peak resonant bandpass around cutoff Hz.
+    const useBp = layer.bandpassQ !== undefined && layer.bandpassQ > 0;
+    let b0 = 0, b2 = 0, a1 = 0, a2 = 0, bz1 = 0, bz2 = 0;
+    if (useBp) {
+      const fc = Math.min(layer.cutoff ?? 3200, sampleRate * .45);
+      const w0 = 2 * Math.PI * fc / sampleRate;
+      const bpAlpha = Math.sin(w0) / (2 * Math.max(.25, layer.bandpassQ!));
+      const a0 = 1 + bpAlpha;
+      b0 = bpAlpha / a0; b2 = -bpAlpha / a0;
+      a1 = -2 * Math.cos(w0) / a0; a2 = (1 - bpAlpha) / a0;
+    }
+    const layerDrive = layer.drive && layer.drive > 0 ? layer.drive : 0;
+    const layerDriveNorm = layerDrive ? 1 / Math.tanh(layerDrive) : 1;
+    const releaseSec = recipe.fastTransient ? .008 : .025;
     const line = layer.wave === 'pluck' ? new Float32Array(Math.max(3, Math.round(sampleRate / frequency))) : null;
     if (line) for (let j = 0; j < line.length; j++) line[j] = random();
     for (let i = 0; i < count; i++) {
@@ -80,25 +104,41 @@ export function synthesize(recipe: CueRecipe, sampleRate = SYNTH_SAMPLE_RATE, va
         value = Math.sin(phase + fm);
         if (layer.wave === 'metal') value = .56 * value + .28 * Math.sin(phase * 1.483 + fm) + .16 * Math.sin(phase * 2.731);
       }
-      low += alpha * (value - low);
-      value = layer.highpass ? value - low : low;
+      if (useBp) {
+        const y = b0 * value + bz1;
+        bz1 = -a1 * y + bz2;
+        bz2 = b2 * value - a2 * y;
+        value = y;
+      } else {
+        low += alpha * (value - low);
+        value = layer.highpass ? value - low : low;
+      }
+      if (layerDrive) value = Math.tanh(value * layerDrive) * layerDriveNorm;
       // A bed's entry fade belongs on the source gain, not inside repeating PCM.
       // Keep authored short attacks for drips, clock ticks and heartbeats.
       const persistent = recipe.loop && delay === 0 && duration >= recipe.duration * .9;
-      const attack = Math.min(1, t / (persistent ? .003 : layer.attack ?? .004));
-      const release = Math.min(1, (duration - t) / (persistent ? .003 : .025));
+      const defaultAttack = recipe.fastTransient ? .0004 : .004;
+      const attack = Math.min(1, t / (persistent ? .003 : layer.attack ?? defaultAttack));
+      const release = Math.min(1, (duration - t) / (persistent ? .003 : releaseSec));
       const amplitude = layer.am ? 1 - layer.am * (.5 + .5 * Math.cos(2 * Math.PI * (layer.pulse ?? 7) * t)) : 1;
       samples[start + i] += value * layer.gain * attack * release * envelope * amplitude;
       envelope *= envelopeStep;
     }
   }
+  const masterDrive = recipe.drive && recipe.drive > 0 ? recipe.drive : 0;
+  if (masterDrive) {
+    const norm = 1 / Math.tanh(masterDrive);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.tanh(samples[i] * masterDrive) * norm;
+  }
   // Remove DC, taper both edges, then level-match without flattening transients.
   let mean = 0;
   for (let i = 0; i < samples.length; i++) mean += samples[i];
   mean /= samples.length;
+  const headTaper = recipe.fastTransient ? .00025 : .003;
+  const tailTaper = recipe.loop ? .003 : recipe.fastTransient ? .004 : .012;
   let energy = 0, peak = 0;
   for (let i = 0; i < samples.length; i++) {
-    const taper = Math.min(1, i / (sampleRate * .003), (samples.length - 1 - i) / (sampleRate * (recipe.loop ? .003 : .012)));
+    const taper = Math.min(1, i / (sampleRate * headTaper), (samples.length - 1 - i) / (sampleRate * tailTaper));
     samples[i] = (samples[i] - mean) * taper;
     energy += samples[i] * samples[i]; peak = Math.max(peak, Math.abs(samples[i]));
   }

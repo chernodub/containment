@@ -33,7 +33,7 @@ export const ALERTS = {
   pod: alert('pod', [960, 660], 'danger'),
   hatch: alert('hatch', [290, 490, 760], 'enemies'),
   critical: alert('critical', [820, 550, 820], 'danger'),
-  armor: signature('armor', 'danger', .105, [
+  armor: signature('armor', 'confirm', .105, [
     { wave: 'noise', cutoff: 5100, highpass: true, gain: 1, duration: .045, attack: .002, decay: 7 },
     { wave: 'pluck', frequency: 2770, endFrequency: 2310, gain: .85, duration: .10, attack: .002, decay: 6 },
   ]),

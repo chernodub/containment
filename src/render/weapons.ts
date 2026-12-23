@@ -58,14 +58,14 @@ export function weaponModel(id:WeaponId):GunModel{
  foreEnd?.attach(support);
  return{root,slide,muzzle,support,ejection,id,setForeEnd(metres){if(foreEnd)foreEnd.position.z=foreEndZ+metres/WEAPON_FIT[id].scale;}};
 }
-/** Tapered ballistic/ordnance dart along +Z with dark rear jacket and bright nose vertex colors. */
+/** Tapered ballistic needle dart along +Z with dark rear jacket and bright nose vertex colors. */
 export function createProjectileGeometry():T.BufferGeometry{
  const segments=8;
  const rings:readonly (readonly [number,number,number,number,number])[]=[
-  [-1.0,.50,.24,.22,.20],
-  [-.65,.92,.36,.33,.30],
-  [.05,1.0,.62,.58,.54],
-  [.48,.78,.94,.92,.90],
+  [-1.0,.18,.26,.22,.18],
+  [-.55,.68,.46,.40,.34],
+  [.12,1.0,.82,.76,.68],
+  [.58,.62,.98,.96,.92],
  ];
  const positions:number[]=[],colors:number[]=[],indices:number[]=[];
  for(const [z,radius,r,g,b] of rings){
@@ -77,7 +77,145 @@ export function createProjectileGeometry():T.BufferGeometry{
  }
  const tailIndex=rings.length*segments,noseIndex=tailIndex+1;
  positions.push(0,0,-1.0,0,0,1.0);
- colors.push(.22,.20,.18,1,1,1);
+ colors.push(.18,.16,.14,1,1,1);
+ for(let r=0;r<rings.length-1;r++){
+  const base=r*segments,nextBase=(r+1)*segments;
+  for(let s=0;s<segments;s++){
+   const n=(s+1)%segments;
+   indices.push(base+s,base+n,nextBase+s,base+n,nextBase+n,nextBase+s);
+  }
+ }
+ const lastBase=(rings.length-1)*segments;
+ for(let s=0;s<segments;s++){
+  const n=(s+1)%segments;
+  indices.push(tailIndex,n,s,lastBase+s,lastBase+n,noseIndex);
+ }
+ const geometry=new T.BufferGeometry();
+ geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ geometry.setIndex(indices);
+ geometry.computeVertexNormals();
+ return geometry;
+}
+
+/** Finned warhead geometry along +Z for rockets (distinct silhouette from bullets and grenades). */
+export function createRocketProjectileGeometry():T.BufferGeometry{
+ const segments=8;
+ const rings:readonly (readonly [number,number,number,number,number])[]=[
+  [-1.0,.42,.20,.18,.16],
+  [-.68,.72,.30,.28,.26],
+  [-.55,.88,.54,.44,.22],
+  [.28,.88,.76,.74,.70],
+  [.52,.64,.96,.52,.18],
+ ];
+ const positions:number[]=[],colors:number[]=[],indices:number[]=[];
+ for(const [z,radius,r,g,b] of rings){
+  for(let s=0;s<segments;s++){
+   const angle=(s/segments)*Math.PI*2;
+   positions.push(Math.cos(angle)*radius,Math.sin(angle)*radius,z);
+   colors.push(r,g,b);
+  }
+ }
+ const tailIndex=rings.length*segments,noseIndex=tailIndex+1;
+ positions.push(0,0,-1.0,0,0,1.0);
+ colors.push(1.0,.62,.20,.98,.92,.82);
+ for(let r=0;r<rings.length-1;r++){
+  const base=r*segments,nextBase=(r+1)*segments;
+  for(let s=0;s<segments;s++){
+   const n=(s+1)%segments;
+   indices.push(base+s,base+n,nextBase+s,base+n,nextBase+n,nextBase+s);
+  }
+ }
+ const lastBase=(rings.length-1)*segments;
+ for(let s=0;s<segments;s++){
+  const n=(s+1)%segments;
+  indices.push(tailIndex,n,s,lastBase+s,lastBase+n,noseIndex);
+ }
+ // 4 cruciform tail fins for unmistakable rocket silhouette
+ for(let f=0;f<4;f++){
+  const a=(f/4)*Math.PI*2+Math.PI/4;
+  const cx=Math.cos(a),cy=Math.sin(a),tx=-cy*.08,ty=cx*.08;
+  const base=positions.length/3;
+  positions.push(
+   cx*.55+tx,cy*.55+ty,-0.45,
+   cx*1.62+tx,cy*1.62+ty,-0.96,
+   cx*.48+tx,cy*.48+ty,-1.0,
+   cx*.55-tx,cy*.55-ty,-0.45,
+   cx*1.62-tx,cy*1.62-ty,-0.96,
+   cx*.48-tx,cy*.48-ty,-1.0,
+  );
+  for(let k=0;k<6;k++)colors.push(.26,.28,.32);
+  indices.push(base,base+1,base+2,base+3,base+5,base+4,base,base+3,base+4,base,base+4,base+1);
+ }
+ const geometry=new T.BufferGeometry();
+ geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ geometry.setIndex(indices);
+ geometry.computeVertexNormals();
+ return geometry;
+}
+
+/** Ribbed ovoid canister geometry along +Z for thrown grenades. */
+export function createGrenadeProjectileGeometry():T.BufferGeometry{
+ const segments=10;
+ const rings:readonly (readonly [number,number,number,number,number])[]=[
+  [-.72,.48,.22,.24,.22],
+  [-.42,.86,.34,.36,.32],
+  [-.08,.96,.92,.56,.16],
+  [.14,.96,.92,.56,.16],
+  [.44,.84,.36,.38,.34],
+  [.74,.44,.52,.54,.50],
+ ];
+ const positions:number[]=[],colors:number[]=[],indices:number[]=[];
+ for(const [z,radius,r,g,b] of rings){
+  for(let s=0;s<segments;s++){
+   const angle=(s/segments)*Math.PI*2;
+   positions.push(Math.cos(angle)*radius,Math.sin(angle)*radius,z);
+   colors.push(r,g,b);
+  }
+ }
+ const tailIndex=rings.length*segments,noseIndex=tailIndex+1;
+ positions.push(0,0,-.82,0,0,.92);
+ colors.push(.18,.20,.18,.82,.84,.78);
+ for(let r=0;r<rings.length-1;r++){
+  const base=r*segments,nextBase=(r+1)*segments;
+  for(let s=0;s<segments;s++){
+   const n=(s+1)%segments;
+   indices.push(base+s,base+n,nextBase+s,base+n,nextBase+n,nextBase+s);
+  }
+ }
+ const lastBase=(rings.length-1)*segments;
+ for(let s=0;s<segments;s++){
+  const n=(s+1)%segments;
+  indices.push(tailIndex,n,s,lastBase+s,lastBase+n,noseIndex);
+ }
+ const geometry=new T.BufferGeometry();
+ geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ geometry.setIndex(indices);
+ geometry.computeVertexNormals();
+ return geometry;
+}
+
+/** Elongated faceted plasma bolt core along +Z (electric teal-mint vertex gradient). */
+export function createPlasmaBoltGeometry():T.BufferGeometry{
+ const segments=6;
+ const rings:readonly (readonly [number,number,number,number,number])[]=[
+  [-.85,.28,.08,.78,.72],
+  [-.25,.88,.18,1.0,.88],
+  [.32,.76,.76,1.0,.98],
+ ];
+ const positions:number[]=[],colors:number[]=[],indices:number[]=[];
+ for(const [z,radius,r,g,b] of rings){
+  for(let s=0;s<segments;s++){
+   const angle=(s/segments)*Math.PI*2;
+   positions.push(Math.cos(angle)*radius,Math.sin(angle)*radius,z);
+   colors.push(r,g,b);
+  }
+ }
+ const tailIndex=rings.length*segments,noseIndex=tailIndex+1;
+ positions.push(0,0,-1.0,0,0,1.0);
+ colors.push(.05,.62,.58,1,1,1);
  for(let r=0;r<rings.length-1;r++){
   const base=r*segments,nextBase=(r+1)*segments;
   for(let s=0;s<segments;s++){

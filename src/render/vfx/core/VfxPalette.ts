@@ -88,16 +88,16 @@ function definePalette(
  * Hostile Acid (#9dff5a) and Hostile Strike (#ff5a36) are strictly reserved for threats.
  */
 export const VFX_PALETTE: Readonly<Record<VfxPaletteId, VfxPaletteEntry>> = Object.freeze({
-  pyro:          definePalette('pyro',          0x26130b, 0xc44a06, 0xffb21e, 0xfff5cc, 0xd8620c, 0xffb21e, 1.85, 4.4, 1.12, 1.24),
-  cryo:          definePalette('cryo',          0x061a3b, 0x0c54d4, 0x3ce6ff, 0xf2fcff, 0x1e96ff, 0x3ce6ff, 1.75, 4.2, 1.10, 1.22),
+  pyro:          definePalette('pyro',          0x261006, 0xb83404, 0xff941a, 0xfff2bf, 0xff5e14, 0xff941a, 1.85, 4.4, 1.12, 1.24),
+  cryo:          definePalette('cryo',          0x061a3b, 0x0c54d4, 0x3cc8ff, 0xf2fcff, 0x1e96ff, 0x3cc8ff, 1.75, 4.2, 1.10, 1.22),
   arc:           definePalette('arc',           0x190938, 0x4b17b8, 0xa86bff, 0xf2fbff, 0x3ae8ff, 0xa86bff, 1.95, 4.8, 1.14, 1.24),
   breacher:      definePalette('breacher',      0x16181e, 0x54687d, 0xf5b841, 0xfff2d4, 0x8da6bf, 0xf5b841, 1.65, 4.0, 1.08, 1.20),
   logistics:     definePalette('logistics',     0x07231d, 0x148f75, 0x38f5c2, 0xe6fff8, 0x1dc79e, 0x38f5c2, 1.60, 3.8, 1.06, 1.20),
   vitality:      definePalette('vitality',      0x2b0816, 0xb81e4b, 0xff658a, 0xffe8ef, 0xff8fab, 0xff658a, 1.65, 3.8, 1.08, 1.20),
   hostileAcid:   definePalette('hostileAcid',   0x0b1906, 0x3b7010, 0x9dff5a, 0xefffbe, 0x62b820, 0x9dff5a, 1.55, 3.4, 1.05, 1.18),
   hostileStrike: definePalette('hostileStrike', 0x1e0604, 0xa61b08, 0xff5a36, 0xffe0c4, 0xd93818, 0xff5a36, 1.70, 3.9, 1.10, 1.22),
-  ballistic:     definePalette('ballistic',     0x18161a, 0x7a5022, 0xffcf78, 0xfff8e6, 0xd4963a, 0xffcf78, 1.85, 4.8, 1.14, 1.24),
-  plasma:        definePalette('plasma',        0x071e2b, 0x0d75a8, 0x5ceeff, 0xf0fcff, 0x22a8e8, 0x5ceeff, 1.90, 4.6, 1.14, 1.24),
+  ballistic:     definePalette('ballistic',     0x1a1714, 0x7d5828, 0xffd88a, 0xfffbf0, 0xd8a34e, 0xffd88a, 1.85, 4.9, 1.14, 1.24),
+  plasma:        definePalette('plasma',        0x051d1a, 0x067d70, 0x18ffdd, 0xe8fffb, 0x00d9b8, 0x18ffdd, 1.92, 4.7, 1.14, 1.24),
   smoke:         definePalette('smoke',         0x111318, 0x2a2f3a, 0x565e6d, 0x9aa4b2, 0x3c4352, 0x565e6d, 1.00, 1.15, 0.95, 1.10),
 });
 

@@ -6,17 +6,18 @@ export class PresentationHold {
   request(seconds: number, strength: number, reduced: boolean): void {
     if (reduced || strength <= 0 || this.cooldown > 0) return;
     this.remaining = Math.min(.045, Math.max(0, seconds)) * Math.min(1, strength);
-    this.cooldown = .65;
+    this.cooldown = .45;
   }
 
   advance(delta: number, strength: number, reduced: boolean): number {
-    const dt = Math.max(0, delta);
+    const dt = Math.max(0, Math.min(.05, delta));
     this.cooldown = Math.max(0, this.cooldown - dt);
     if (strength <= 0 || reduced) { this.remaining = 0; return dt; }
+    if (this.remaining <= 0) return dt;
     const held = Math.min(dt, this.remaining);
     this.remaining -= held;
-    // Snapshot roots keep moving, so the shared pose clock must move too.
-    return dt;
+    // Subtle presentation time-dilation (never 0.0) for rare big punctuation beats.
+    return held * .25 + (dt - held);
   }
 
   reset(): void { this.remaining = this.cooldown = 0; }

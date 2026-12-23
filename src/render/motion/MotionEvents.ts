@@ -112,11 +112,20 @@ export function actorImpact(model: ActorModel | undefined, effect: GameEffect, x
     : effect.type === 'hurt' ? Math.min(1, Math.max(.24, carried / 950))
     : Math.min(1, (effect.damage ?? 24) / 42);
   const strength = decisive || effect.lethal ? Math.max(rifle ? .52 : .86, base) : effect.pierced==='plasma' ? base*.65 : base;
-  if(effect.weapon && !effect.lethal && (effect.damage??0)>0)
-    model.weaponImpact?.(direction,strength,effect.contact==='armor'||effect.weapon==='plasma');
   const heavy = (!rifle && (!!decisive || !!effect.lethal)) || effect.weapon==='rocket' ||
     (effect.pellets??0)>=3 || (!effect.weapon && (effect.damage??0)>=36) || (effect.impulse??0)>200 ||
     (effect.type === 'hurt' && (carried >= 480 || effect.incomingSource === 'enemy-charge' || effect.incomingSource === 'boss-attack'));
+  if (effect.type !== 'hurt' && (effect.damage ?? 0) > 0) {
+    model.root.userData.motionHitDirection = direction;
+    const isCrit = !!(effect.precision || effect.exposedHit);
+    const isArmor = effect.contact === 'armor' || !!effect.plateBroken || effect.weapon === 'plasma';
+    const isHeavyFlash = !!(heavy || effect.lethal || isCrit || effect.plateBroken || (effect.pellets ?? 0) >= 3 || effect.weapon === 'rocket');
+    const flashTone: 'flesh' | 'armor' | 'crit' = effect.plateBroken ? 'armor' : isCrit ? 'crit' : isArmor ? 'armor' : 'flesh';
+    const flashDuration = isHeavyFlash ? .135 : .095;
+    if (effect.weapon || effect.plateBroken || isCrit || effect.lethal || (effect.damage ?? 0) >= 18 || effect.type === 'explosion' || effect.type === 'ability') {
+      model.weaponImpact?.(direction, strength, isArmor, flashTone, flashDuration);
+    }
+  }
   // The attacker feels its own contact. The actor loop reads this once.
   if (effect.type === 'hurt' && (effect.incomingSource === 'enemy-contact' || effect.incomingSource === 'enemy-charge'))
     model.root.userData.struckBy = effect;

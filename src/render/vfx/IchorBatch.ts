@@ -144,7 +144,9 @@ export class IchorBatch {
     const geometry=new T.PlaneGeometry();
     geometry.setAttribute('trace',this.trace);
     const material=new T.ShaderMaterial({vertexShader,fragmentShader,transparent:true,depthWrite:false});
-    bindPriorityMask(material,empty);
+    // enemyContact = true keeps airborne ichor streams visible across enemy silhouettes
+    // while still respecting marine silhouette and hostile warning priority.
+    bindPriorityMask(material,empty,true);
     applyInteriorCutaway(material);
     this.mesh=new T.InstancedMesh(geometry,material,MARKS+DROPS);
     this.mesh.name='alien-ichor';

@@ -1,5 +1,5 @@
 import type {SuitLook} from '../abilities/BuildLook';
-import {patchAuthoredActorFinish,WEAPON_HIT_LIGHT} from './AuthoredActorFinish';
+import {ACTOR_FLASH_LIGHT,patchAuthoredActorFinish,WEAPON_HIT_LIGHT} from './AuthoredActorFinish';
 import * as T from 'three';
 import {patchActorRegions} from '../ActorRegions';
 import {actorArenaKey} from '../lighting/ArenaKey';
@@ -52,7 +52,7 @@ float hideFinish(vec3 position, bool limb, bool sac) {
 export function actorSurface(materials: readonly T.MeshStandardMaterial[], friendly = false, elite = false, hideFrequency = 18) {
   const contact={value:new T.Vector4()};
   const weaponHit={value:new T.Vector4(0,0,0,0)};
-  let impactAge=1, impactPower=0;
+  let impactAge=1, impactPower=0, impactDuration=.095, reducedImpact=false;
   const strikeLight={value:new T.Vector4()};
   const coldState={value:0};
   const woundSite = new T.Vector4(), broodWounds = new T.Vector4(0,0,0,0);
@@ -282,7 +282,7 @@ if(actorDeathStyle>1.5&&actorDeathStyle<2.5)diffuseColor.rgb*=.54;
 if(actorDeathStyle>3.5)diffuseColor.rgb=diffuseColor.rgb*vec3(.80,.72,1.12)+vec3(.018,.008,.035);
 if(actorDeathStyle>2.5&&actorDeathStyle<3.5)diffuseColor.rgb=diffuseColor.rgb*vec3(.62,.78,.50)+vec3(.006,.014,.003);
 ${friendly ? '' : 'diffuseColor.rgb*=mix(.55,1.0,actorCamouflage);'}
-${friendly?'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.9,.98,1.0),actorFlash*actorFlashIntensity*.35);':'float actorHit=step(.25,actorFlash)*actorFlashIntensity;diffuseColor.rgb*=1.0-.48*actorHit;'}`)
+${friendly?'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.9,.98,1.0),actorFlash*actorFlashIntensity*.35);':''}`)
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
 ${friendly ? '// SHADE15: room light keeps only a slight colour cast on the marine (no per-panel light cuts; soft bands live in GraphicSurface).\nfloat marineChroma=smoothstep(.15,.35,max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b))-min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b)));reflectedLight.directDiffuse*=mix(1.0,.72,marineChroma);float marineAlbedoLuma=max(.01,dot(diffuseColor.rgb,vec3(.2126,.7152,.0722)));reflectedLight.directDiffuse=mix(diffuseColor.rgb*dot(reflectedLight.directDiffuse,vec3(.2126,.7152,.0722))/marineAlbedoLuma,reflectedLight.directDiffuse,.025);reflectedLight.indirectDiffuse=mix(diffuseColor.rgb*dot(reflectedLight.indirectDiffuse,vec3(.2126,.7152,.0722))/marineAlbedoLuma,reflectedLight.indirectDiffuse,.025);reflectedLight.directSpecular=vec3(dot(reflectedLight.directSpecular,vec3(.2126,.7152,.0722)))*.35;reflectedLight.indirectSpecular=vec3(dot(reflectedLight.indirectSpecular,vec3(.2126,.7152,.0722)))*.35;' : ''}`)
         .replace('#include <opaque_fragment>', `${friendly?'':`// SHADER25: the body keeps its two light bands; only a flat value ceiling applies.
@@ -489,7 +489,13 @@ if(actorContact.z>0. && contactSkin){
   outgoingLight*=mix(vec3(1.),.68+.24*accent,actorContact.y);
  }
 }
-if(contactSkin){${WEAPON_HIT_LIGHT}}
+${ACTOR_FLASH_LIGHT}
+${WEAPON_HIT_LIGHT}
+#ifdef BRUTE_PLANES
+if(actorFlash>0.){
+ outgoingLight=mix(outgoingLight,vec3(.012,.014,.016),heavyInk()*.62*smoothstep(.22,.92,actorFlash)*actorFlashIntensity);
+}
+#endif
 #if defined(BROOD_PLANES) || defined(STRIKE_SOCKET_LIGHT)
 if(actorStrikeLight.w>0.){
  vec3 tip=(viewMatrix*vec4(actorStrikeLight.xyz,1.)).xyz;
@@ -540,7 +546,7 @@ if(wardenMaw || bruteBody || (bruteFace && actorWarden>.5)){
 float ashEdge=actorDissolve>0.0?1.0-smoothstep(${friendly?'actorDissolve,actorDissolve+.045,ash':'0.0,.03,ash'}):0.0;
 vec3 deathColor=actorDeathStyle>3.5?vec3(.22,.12,.39):actorDeathStyle>.5&&actorDeathStyle<1.5?vec3(.14,.34,.43):actorDeathStyle>2.5?vec3(.08,.14,.025):vec3(.22,.035,.006);
 float deathContact=actorDeathStyle>.5?deathFracture*.16*actorRim*(1.0-actorDissolve):0.0;
-totalEmissiveRadiance+=${friendly?'actorRimColor':'mix(actorRimColor,vec3(.55,.78,1.0),.85)'}*${friendly?'actorRim':'keyRim'}*(actorRimStrength+actorReveal*.28${friendly?'':'+.12+.06*limb'})${friendly?'':'*(1.0-.6*creatureBone)'}*actorStageLight*mix(.35,1.0,actorCamouflage)+mix(vec3(1.8,.48,.08),deathColor*5.0,step(.5,actorDeathStyle))*ashEdge*actorFlashIntensity${friendly?'':'*.35'}+deathColor*deathContact;${friendly?'':'\ntotalEmissiveRadiance+=vec3(.16,.19,.23)*smoothstep(.67,.93,actorRim)*actorHit;'}`);
+totalEmissiveRadiance+=${friendly?'actorRimColor':'mix(actorRimColor,vec3(.55,.78,1.0),.85)'}*${friendly?'actorRim':'keyRim'}*(actorRimStrength+actorReveal*.28${friendly?'':'+.12+.06*limb'})${friendly?'':'*(1.0-.6*creatureBone)'}*actorStageLight*mix(.35,1.0,actorCamouflage)+mix(vec3(1.8,.48,.08),deathColor*5.0,step(.5,actorDeathStyle))*ashEdge*actorFlashIntensity${friendly?'':'*.35'}+deathColor*deathContact;`);
     };
     material.customProgramCacheKey = () => `${previousKey}:${friendly ? 'actor-surface-marine28-arena:marine' : 'actor-surface-heavy47-arena:alien'}`;
     material.needsUpdate = true;
@@ -549,18 +555,23 @@ totalEmissiveRadiance+=${friendly?'actorRimColor':'mix(actorRimColor,vec3(.55,.7
   }
   return {
     woundSite, broodWounds,
-    weaponImpact(angle:number,power:number,cool:boolean){
+    weaponImpact(angle:number,power:number,cool:boolean,tone?:'flesh'|'armor'|'crit',duration?:number){
       impactAge=0;
-      impactPower=power;
-      weaponHit.value.set(-Math.cos(angle),-Math.sin(angle),0,cool?1:0);
+      impactPower=Math.max(0,power);
+      impactDuration=duration??(tone==='crit'?.135:.095);
+      const mode=tone==='crit'?2:(tone==='armor'||cool)?1:0;
+      weaponHit.value.set(-Math.cos(angle),-Math.sin(angle),impactPower*(reducedImpact?.32:1),mode);
     },
     advanceImpact(dt:number,reduced:boolean){
+      reducedImpact=reduced;
       // Sample the peak on the first presented frame, even after a slow frame.
-      if(impactAge>=.12){weaponHit.value.z=0;return;}
-      weaponHit.value.z=impactPower*(reduced?.35:1)*(1-T.MathUtils.smoothstep(impactAge,.012,.12));
+      if(impactAge>=impactDuration){weaponHit.value.z=0;return;}
+      const hold=Math.min(.028,impactDuration*.28);
+      weaponHit.value.z=impactPower*(reduced?.32:1)*(1-T.MathUtils.smoothstep(impactAge,hold,impactDuration));
       impactAge+=dt;
     },
-    clearImpact(){impactAge=1;weaponHit.value.z=0;},
+    setReduced(reduced:boolean){reducedImpact=reduced;},
+    clearImpact(){impactAge=1;impactPower=0;weaponHit.value.z=0;},
     /** Ease the claw-tip glow so a strike-owner hand-off cross-fades instead of blinking. */
     strike(point:T.Vector3|undefined,strength:number,dt?:number){
       const target=point?strength:0,light=strikeLight.value;
@@ -601,11 +612,11 @@ totalEmissiveRadiance+=${friendly?'actorRimColor':'mix(actorRimColor,vec3(.55,.7
     expose(value:number) { plateOpening.value=T.MathUtils.clamp(value,0,1); },
     identity(color:number,champion=false,strength?:number) { rimColor.value.setHex(color);eliteBody.value=champion||elite?1:0;rimStrength.value=strength??(champion?.28:elite?.24:.19); },
     reveal(value: number) { reveal.value = value; },
-    hit(value: number) { flash.value = T.MathUtils.clamp(value, 0, 1); },
+    hit(value: number) { flash.value = T.MathUtils.clamp(value, 0, 1.5); },
     dissolve(value: number) { dissolve.value = T.MathUtils.clamp(value, 0, 1); },
     setFlashIntensity(value: number) { flashIntensity.value = T.MathUtils.clamp(value, 0, 1); },
     death(style: 'none'|'frost'|'burn'|'acid'|'arc') { deathStyle.value = style==='frost'?1:style==='burn'?2:style==='acid'?3:style==='arc'?4:0; },
     camouflage(value: number) { camouflage.value = T.MathUtils.clamp(value, .15, 1); },
-    reset() { impactAge=1;weaponHit.value.z=0;strikeLight.value.w=0;coldState.value=0;broodPrime.value=0;contact.value.set(0,0,0,0);shedShoulder.value=0;castShade.value=0;attackLoad.value=0;reveal.value=0;stageLight.value=1;plateOpening.value=0;flash.value = dissolve.value = 0; camouflage.value = 1; deathStyle.value = 0; },
+    reset() { impactAge=1;impactPower=0;impactDuration=.095;weaponHit.value.z=0;strikeLight.value.w=0;coldState.value=0;broodPrime.value=0;contact.value.set(0,0,0,0);shedShoulder.value=0;castShade.value=0;attackLoad.value=0;reveal.value=0;stageLight.value=1;plateOpening.value=0;flash.value = dissolve.value = 0; camouflage.value = 1; deathStyle.value = 0; },
   };
 }

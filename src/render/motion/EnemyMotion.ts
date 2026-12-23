@@ -79,6 +79,7 @@ export class EnemyMotion {
   private restored = true;
   private readonly restY: number;
   private seed = 0;
+  get heldDt(): number { return this.step; }
   get inMeleePose(): boolean {
     return this.nativePhase !== undefined && this.nativePhase !== 'approach';
   }
@@ -200,9 +201,13 @@ export class EnemyMotion {
     this.impactAge = 0;
     this.hitAngle = direction;
     this.heavy = heavy;
-    if (!this.authored && heavy && this.cooldown <= 0 && !this.reduced && this.strength > 0) {
-      this.hold = HEAVY_HOLD_SECONDS * Math.min(1, .75 + this.profile.weight * .08) * this.strength * Math.min(1, strength);
-      this.cooldown = .18;
+    // Per-target micro-hitstop (0.024–0.040 s) on heavy/crit/plate-break/lethal hits;
+    // 0 s on ordinary automatic rifle rounds. Synchronized with frame-1 white-hot hit flash.
+    if (heavy && this.cooldown <= 0 && !this.reduced && this.strength > 0) {
+      const massScale = Math.min(1, .65 + this.profile.weight * .15);
+      const rawHold = .024 + .016 * Math.min(1, strength) * massScale;
+      this.hold = T.MathUtils.clamp(rawHold, .024, .040) * Math.min(1, this.strength);
+      this.cooldown = .14;
     }
   }
 

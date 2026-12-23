@@ -8,7 +8,8 @@ const worker = self as unknown as {
 worker.onmessage = event => {
   const { key, recipe, variant } = event.data;
   try {
-    const samples = synthesize(recipe, SYNTH_SAMPLE_RATE, variant);
-    worker.postMessage({ key, samples: samples.buffer }, [samples.buffer]);
+    const sampleRate = recipe.sampleRate ?? SYNTH_SAMPLE_RATE;
+    const samples = synthesize(recipe, sampleRate, variant);
+    worker.postMessage({ key, samples: samples.buffer, sampleRate }, [samples.buffer]);
   } catch { worker.postMessage({ key, error: true }, []); }
 };

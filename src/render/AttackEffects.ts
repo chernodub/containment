@@ -20,7 +20,7 @@ import { WallSurfaceProbe } from './wallSurface';
 import type { GraphicsOptions } from './graphicsOptions';
 import type { GraphicsTier } from './FrameBudget';
 import type { DeathCue } from './DeathRagdolls';
-import { VfxEngine } from './vfx/core/VfxEngine';
+import { VfxEngine, type VfxFeedback, type WeaponImpactTier } from './vfx/core/VfxEngine';
 import { StampKind, StampOrient } from './vfx/core/VfxStampPool';
 import { ParticleKind } from './vfx/core/VfxParticlePool';
 import { DECK_Y_BURST, hash1 } from './vfx/core/VfxMotion';
@@ -265,6 +265,25 @@ export class AttackEffects {
 
   private options: AttackEffectOptions = { flashIntensity: 1, reducedMotion: false, tier: 'high', dynamicLights: true, distortion: true };
   private feedback: AttackFeedback = {};
+  private readonly gatedVfxFeedback: VfxFeedback = {
+    flash: event => {
+      if (this.options.dynamicLights === false || !(this.options.flashIntensity ?? 1)) return;
+      this.feedback.flash?.(event);
+    },
+    shockwave: event => {
+      if (this.options.distortion === false || this.options.reducedMotion) return;
+      this.feedback.shockwave?.(event);
+    },
+    heat: event => {
+      if (this.options.distortion === false || this.options.reducedMotion) return;
+      this.feedback.heat?.(event);
+    },
+    implode: event => {
+      if (this.options.distortion === false || this.options.reducedMotion) return;
+      this.feedback.implode?.(event);
+    },
+    bounce: event => this.feedback.bounce?.(event),
+  };
   private look: BuildLook = EMPTY_LOOK;
   private wallProbe = new WallSurfaceProbe();
   private readonly wallQueue: (() => void)[] = [];
@@ -303,7 +322,7 @@ export class AttackEffects {
     this.hostileMesh = createWarningPool(scene, new T.PlaneGeometry(2, 2), 320, 7);
     this.hostileMesh.name = 'hostile-projectiles';
     this.hostileMesh.renderOrder = 40;
-    (this.hostileMesh.material as T.Material).depthTest = false;
+    (this.hostileMesh.material as T.Material).depthTest = true;
 
     this.hostileWarningMesh = createWarningPool(scene, new T.PlaneGeometry(2, 2), NATIVE_WARNING_CAPACITY + 16, 6);
     this.hostileWarningMesh.name = 'hostile-warning-union';
@@ -402,7 +421,7 @@ export class AttackEffects {
 
   setFeedback(feedback: AttackFeedback): void {
     this.feedback = feedback;
-    this.vfx.setFeedback(feedback);
+    this.vfx.setFeedback(this.gatedVfxFeedback);
   }
 
   prepareContact(deck: DepthGame['geometry'], impacts: readonly GameEffect[]): void {
@@ -414,7 +433,7 @@ export class AttackEffects {
       for (const hit of impacts) this.event(hit, 'none', 'crawler');
     } finally {
       this.feedback = feedback;
-      this.vfx.setFeedback(feedback);
+      this.vfx.setFeedback(this.gatedVfxFeedback);
       this.clear();
     }
   }
@@ -435,15 +454,15 @@ export class AttackEffects {
     });
   }
 
-  shot(p: T.Vector3, angle: number, id: WeaponId, form?: GameEffect['form'], spec?: GameEffect['spec'], _heatFraction?: number): void {
+  shot(p: T.Vector3, angle: number, id: WeaponId, form?: GameEffect['form'], spec?: GameEffect['spec'], _heatFraction?: number, ejectPos?: T.Vector3): void {
     if (this.disposed) return;
     if (form) this.boons.evolution.muzzle(p.x, p.y, p.z, angle, form);
     if (spec) emitSpecializationMuzzle(this.vfx, p.x, p.y, p.z, angle, spec);
     const pal = weaponPalette(id, this.look);
-    const power = id === 'shotgun' ? 1.38 : id === 'rocket' ? 1.48 : id === 'rifle' ? 1.05 : id === 'pistol' ? 0.85 : 1.05;
+    const power = id === 'shotgun' ? 1.32 : id === 'rocket' ? 1.38 : id === 'rifle' ? 1.04 : id === 'pistol' ? 0.86 : 1.02;
     const profile = DISCHARGE[id];
     const kind = (id === 'pistol' || id === 'rifle' || id === 'shotgun' || id === 'plasma' || id === 'rocket') ? id : undefined;
-    this.vfx.emitMuzzle(p.x, p.y, p.z, angle, pal, power, id !== 'plasma' && id !== 'rocket', profile.light * 0.72, kind);
+    this.vfx.emitMuzzle(p.x, p.y, p.z, angle, pal, power, id !== 'plasma' && id !== 'rocket', profile.light * 0.72, kind, ejectPos);
   }
 
   event(e: GameEffect, deathCue: DeathCue = 'none', targetFamily?: string, frozenBody?: T.Vector3,
@@ -484,9 +503,9 @@ export class AttackEffects {
 
     const p = this.lookV.set(e.x / 32, (e.type === 'explosion' || e.radius !== undefined) ? .12 : .82, e.y / 32);
     if (e.bodyImpact) {
-      p.y = T.MathUtils.clamp((actor?.height ?? 1) * .62, .35, 1.35);
-      this.ichor.spray(p, e.angle ?? 0, .92, false);
-      this.vfx.emitImpact(p.x, p.y, p.z, e.angle ?? 0, 'breacher', false, false);
+      p.y = T.MathUtils.clamp((actor?.height ?? 1) * .62, .35, 2.2);
+      this.ichor.spray(p, e.angle ?? 0, .86, false, false);
+      this.vfx.emitImpact(p.x, p.y, p.z, e.angle ?? 0, 'breacher', 'medium', false);
       return;
     }
     if (e.planReaction) {
@@ -516,26 +535,68 @@ export class AttackEffects {
     const angle = e.angle ?? 0;
     if (e.contact) {
       const blocked = e.contact !== 'damage';
-      const heavy = e.weapon === 'shotgun' || e.weapon === 'rocket' || !!e.lethal || !!e.plateBroken;
-      if (actor) {
-        const inset = e.contact === 'armor' ? .42 : .69;
-        p.x += (actor.root.position.x - p.x) * inset;
-        p.z += (actor.root.position.z - p.z) * inset;
-        p.y = lift + T.MathUtils.clamp(actor.height * .56, .22, 1.45);
+      const isWallRicochet = e.contact === 'wall' || (e.contact === 'blocked' && e.targetId === undefined && !e.rocketUnarmed);
+      const fx = Math.cos(angle), fz = Math.sin(angle);
+      const normal = e.hitNormal ?? e.wall;
+      const nx = normal?.x ?? -fx, nz = normal?.y ?? -fz;
+      const impactTier: WeaponImpactTier =
+        e.weapon === 'rocket' ? 'blast'
+        : (e.weapon === 'shotgun' || e.lethal || e.plateBroken) ? 'heavy'
+        : e.weapon === 'pistol' ? 'light'
+        : 'medium';
+
+      if (actor && !isWallRicochet) {
+        // Minimal inset so flashes sit on the outer skin of Brutes/Carriers/Wardens — never buried inside!
+        const inset = blocked ? .04 : .10;
+        const skinBias = blocked ? .10 : .12;
+        p.x += (actor.root.position.x - p.x) * inset + nx * skinBias;
+        p.z += (actor.root.position.z - p.z) * inset + nz * skinBias;
+        const scatter = (hash1(this.seed++) - 0.5) * Math.min(0.28, actor.height * 0.22);
+        p.y = lift + T.MathUtils.clamp(actor.height * .56 + scatter, .24, 2.9);
+      } else if (!isWallRicochet) {
+        p.x += nx * (blocked ? .09 : .10);
+        p.z += nz * (blocked ? .09 : .10);
       }
-      if (e.spec && e.spec !== 'fast-fuse') this.boons.recordSpecBurst(e.spec, p.x, p.y, p.z, angle, 0, false, e.heatFraction ?? 0.75);
+
+      const pal: VfxPaletteId = e.plateBroken ? 'ballistic' : weaponPalette(e.weapon, this.look);
+      if (isWallRicochet) {
+        this.vfx.emitWallRicochet(p.x, p.y, p.z, nx, nz, pal);
+        return;
+      }
+
+      const specOwnsImpact = e.spec === 'redline' || e.spec === 'fifth-rail' || e.spec === 'twin-feed';
       if (blocked) {
-        this.vfx.emitArmorDeflect(p.x, p.y, p.z, angle);
+        this.vfx.emitArmorDeflect(p.x, p.y, p.z, angle, nx, nz);
       } else {
-        const pal: VfxPaletteId = e.plateBroken ? 'ballistic' : e.weapon === 'plasma' ? 'plasma' : weaponPalette(e.weapon, this.look);
-        this.vfx.emitImpact(p.x, p.y, p.z, angle, pal, heavy, e.weapon === 'shotgun' || e.weapon === 'rocket');
+        if (e.spec && e.spec !== 'fast-fuse') {
+          this.boons.recordSpecBurst(e.spec, p.x, p.y, p.z, angle, 0, impactTier === 'heavy' || impactTier === 'blast', e.heatFraction ?? 0.75);
+        }
+        if (!specOwnsImpact) {
+          this.vfx.emitImpact(p.x, p.y, p.z, angle, pal, impactTier, false, {
+            weapon: e.weapon,
+            pellets: e.pellets,
+            pierce: !!e.pierced,
+            lethal: !!e.lethal,
+            normalX: nx,
+            normalZ: nz,
+          });
+        }
         if (e.exposedHit || e.precision || e.plateBroken) {
-          this.vfx.emitCritAccent(p.x, p.y, p.z, angle, 'ballistic');
+          this.vfx.emitCritAccent(p.x, p.y, p.z, angle, pal, !!e.plateBroken);
         }
       }
+
       if (!blocked && targetFamily) {
-        const round = e.weapon === 'rocket' ? 1.28 : e.weapon === 'shotgun' ? .72 + .095 * Math.min(6, e.pellets ?? 1) : e.weapon === 'rifle' ? .65 : e.weapon === 'plasma' ? .92 : .8;
-        this.ichor.spray(p, angle, Math.min(1.5, round + (e.lethal ? .33 : 0)), false);
+        const heavySplash = !!(e.lethal || (e.weapon === 'shotgun' && (e.pellets ?? 1) >= 3));
+        const round = e.weapon === 'rocket' ? 1.24 : e.weapon === 'shotgun' ? .68 + .09 * Math.min(6, e.pellets ?? 1) : e.weapon === 'rifle' ? .64 : e.weapon === 'plasma' ? .82 : e.weapon === 'pistol' ? .52 : .72;
+        // Entry back-spatter mist facing shooter
+        this.ichor.spray(p, Math.atan2(nz, nx), Math.min(1.1, round * 0.62), true, false);
+        // Directional exit spray along shot vector (bigger pool on heavy/lethal/shotgun)
+        if (impactTier === 'heavy' || impactTier === 'blast' || e.pierced || e.lethal) {
+          const exitDist = actor ? Math.min(0.65, actor.height * 0.28) : 0.28;
+          this.contactPoint.set(p.x + fx * exitDist, p.y, p.z + fz * exitDist);
+          this.ichor.spray(this.contactPoint, angle, Math.min(1.45, round + (e.lethal ? .30 : 0)), false, heavySplash);
+        }
       }
       return;
     }
@@ -606,38 +667,63 @@ export class AttackEffects {
         distortion: allowDist,
       });
     } else if (!acid) {
-      this.vfx.emitImpact(p.x, p.y, p.z, angle, weaponPalette(e.weapon, this.look), false, false);
+      this.vfx.emitImpact(p.x, p.y, p.z, angle, weaponPalette(e.weapon, this.look), 'medium', false);
     }
   }
 
   private acidSplash(x: number, y: number, z: number, angle: number, r: number): void {
+    // Compact translucent core flash so venom clears the marine's silhouette cleanly.
     this.vfx.stamps.spawn({
       kind: StampKind.AcidSplash,
       palette: 'hostileAcid',
-      x, y: DECK_Y_BURST, z,
-      scale0: 0.45 * r, scale1: 1.25 * r,
-      life: 0.36, orient: StampOrient.Deck,
+      x, y: Math.max(DECK_Y_BURST, y * 0.35), z,
+      scale0: 0.14 * r, scale1: 0.34 * r,
+      rotation: angle + (hash1(this.seed++) - 0.5) * 0.6,
+      life: 0.12, orient: StampOrient.Deck,
+      erodeStart: 0.18, inkWidth: 0.018, hdr: 0.92,
     });
-    const count = this.options.tier === 'low' ? 3 : 7;
+    // Sharp directional venom/acid droplet spray (10–14 velocity-stretched darts on High).
+    const count = this.options.tier === 'low' ? 5 : 10 + Math.floor(hash1(this.seed++) * 5);
     for (let i = 0; i < count; i++) {
-      const a = angle + (i / count) * Math.PI * 2;
-      const s = 1.6 + hash1(this.seed++) * 1.8 * r;
+      const s1 = hash1(this.seed++), s2 = hash1(this.seed++);
+      const fan = i < count - 2 ? (s1 - 0.5) * 1.15 : (s1 - 0.5) * 2.4;
+      const a = angle + fan;
+      const spd = (2.8 + s2 * 3.8) * Math.max(0.75, Math.min(1.4, r));
       this.vfx.particles.spawn({
         kind: ParticleKind.AcidDrop,
         palette: 'hostileAcid',
-        x, y: Math.max(0.2, y), z,
-        vx: Math.cos(a) * s, vy: 1.9 + hash1(this.seed++) * 1.4, vz: Math.sin(a) * s,
-        size: 0.1 + hash1(this.seed++) * 0.05, life: 0.42, gravity: 11.0,
+        x: x + Math.cos(a) * 0.08 * r,
+        y: Math.max(0.18, y),
+        z: z + Math.sin(a) * 0.08 * r,
+        vx: Math.cos(a) * spd,
+        vy: 1.4 + s2 * 2.2,
+        vz: Math.sin(a) * spd,
+        size: 0.048 + s1 * 0.036,
+        life: 0.24 + s2 * 0.16,
+        gravity: 11.5,
+        drag: 2.2,
+        bounce: 0.30,
+        stretch: 2.1 + s1 * 1.2,
+        hdr: 0.96,
       });
     }
   }
 
   private death(e: GameEffect, p: T.Vector3, cue: DeathCue, frozenBody?: T.Vector3): void {
     if (cue === 'none') cue = e.elements?.includes('ice') ? 'frost' : e.elements?.includes('fire') ? 'burn' : e.elements?.includes('poison') ? 'acid' : 'none';
-    const dx = p.x, dy = e.family === 'brute' ? .55 : .42, dz = p.z;
+    const family: string = e.guardian ?? e.family ?? 'crawler';
+    const heavyBody = family === 'brute' || family === 'carrier' || family === 'warden' || family === 'matron';
+    const dx = p.x, dy = heavyBody ? .72 : .46, dz = p.z;
     const x = frozenBody ? frozenBody.x : dx, y = frozenBody ? frozenBody.y : dy, z = frozenBody ? frozenBody.z : dz;
-    if (cue === 'acid') { this.acidSplash(x, y, z, e.angle ?? 0, 1.15); return; }
-    if (cue === 'none') return;
+    const angle = e.angle ?? 0;
+    if (cue === 'acid') { this.acidSplash(x, y, z, angle, 1.15); return; }
+    if (cue === 'none') {
+      const mass = family === 'crawler' ? 0.85 : heavyBody ? 1.32 : 1.05;
+      this.vfx.emitKillBurst(x, y, z, angle, family, weaponPalette(e.weapon, this.look));
+      this.contactPoint.set(x, y, z);
+      this.ichor.spray(this.contactPoint, angle, mass, false, true);
+      return;
+    }
     const pal: VfxPaletteId = cue === 'frost' ? 'cryo' : cue === 'burn' ? 'pyro' : 'arc';
     const kind = cue === 'frost' ? ParticleKind.Shard : cue === 'burn' ? ParticleKind.Ember : ParticleKind.Spark;
     const count = this.options.tier === 'low' ? 4 : 8;
@@ -893,20 +979,29 @@ export class AttackEffects {
         (this.hostileMesh.geometry.getAttribute('effectShape') as T.InstancedBufferAttribute).setXYZW(hostile, this.options.reducedMotion ? 0 : b.life, b.request.angle, 0, 0);
         (this.hostileMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(hostile, 0);
         (this.hostileMesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(hostile++, 1);
-        this.dummy.position.set(p.x, .035, p.z); this.dummy.rotation.set(-Math.PI / 2, 0, -b.request.angle);
+        this.dummy.position.set(p.x, .051, p.z); this.dummy.rotation.set(-Math.PI / 2, 0, -b.request.angle);
         this.dummy.scale.set(.16, .08, 1); this.dummy.updateMatrix();
         this.hostileMesh.setMatrixAt(hostile, this.dummy.matrix); this.hostileMesh.setColorAt(hostile, WHITE);
         (this.hostileMesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(hostile, -1);
         (this.hostileMesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(hostile++, 1);
       } else if (b.kind === 'player' || grenade) {
-        // Crisp ink-rimmed zipping VfxRibbonPool dart behind live projectiles
+        // Razor-tapered VfxRibbonPool needle clamped strictly to muzzle distance (never pokes through marine!)
         const profile = DISCHARGE[id];
         const vel = b.request.speed / 32;
-        const reach = Math.min(2.6, Math.max(0.55, vel * profile.exposure * (1 + overclock * 0.45)));
-        const ax = Math.cos(b.request.angle), az = Math.sin(b.request.angle);
-        const pal = grenade ? 'pyro' : weaponPalette(id, this.look);
-        const tracerW = id === 'pistol' ? 0.055 : id === 'shotgun' ? 0.072 : id === 'plasma' ? 0.11 : id === 'rocket' ? 0.16 : Math.max(0.068, profile.width * 1.45);
-        this.vfx.emitTracer(p.x - ax * reach, p.y, p.z - az * reach, p.x, p.y, p.z, pal, tracerW, id === 'plasma' ? 0.075 : 0.055);
+        const rawReach = Math.min(2.1, Math.max(0.42, vel * profile.exposure * (1 + overclock * 0.35)));
+        const distFromMuzzle = b.visualMuzzle
+          ? Math.hypot(p.x - b.visualMuzzle.x, p.z - b.visualMuzzle.z)
+          : rawReach;
+        const reach = Math.min(rawReach, distFromMuzzle);
+        if (reach > 0.08) {
+          const ax = Math.cos(b.request.angle), az = Math.sin(b.request.angle);
+          const pal = grenade ? 'pyro' : weaponPalette(id, this.look);
+          const tracerW = grenade ? 0.052 : profile.width;
+          // Grenade tracer follows parabolic vertical velocity slope
+          const tailY = grenade ? grenadeHeight(b.life + 0.045) : p.y;
+          const tracerLife = id === 'plasma' ? 0.032 : grenade ? 0.030 : 0.024;
+          this.vfx.emitTracer(p.x - ax * reach, tailY, p.z - az * reach, p.x, p.y, p.z, pal, tracerW, tracerLife);
+        }
       }
     }
     this.finish(this.hostileMesh, hostile);
@@ -1049,6 +1144,11 @@ export class AttackEffects {
 
   get counts() {
     return this.vfx.counts;
+  }
+
+  /** Hostile projectile & warning instanced meshes for prepareScene warmup registration. */
+  get hostileWarmupMeshes(): T.InstancedMesh[] {
+    return [this.hostileMesh, this.hostileWarningMesh];
   }
 
   dispose(): void {

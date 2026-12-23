@@ -37,6 +37,7 @@ const HIGH_CAP = 1280;
 const LOW_CAP = 320;
 
 const VERTEX_SHADER = /* glsl */ `
+attribute vec2 aWidths;
 attribute vec4 aSpan;
 attribute vec4 aStyle;
 attribute vec3 aInk;
@@ -57,7 +58,10 @@ void main(){
   vInk = aInk;
   vMid = aMid;
   vCore = aCore;
-  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+  // True per-vertex geometric width taper along segment [w0 -> w1].
+  float w = mix(aWidths.x, aWidths.y, uv.y);
+  vec3 pos = vec3(position.x * w, position.y, position.z);
+  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(pos, 1.0);
 }
 `;
 
@@ -163,6 +167,7 @@ export class VfxRibbonPool {
   private readonly midRgb = new Float32Array(HIGH_CAP * 3);
   private readonly coreRgb = new Float32Array(HIGH_CAP * 3);
 
+  private readonly attrWidths: T.InstancedBufferAttribute;
   private readonly attrSpan: T.InstancedBufferAttribute;
   private readonly attrStyle: T.InstancedBufferAttribute;
   private readonly attrInk: T.InstancedBufferAttribute;
@@ -183,11 +188,13 @@ export class VfxRibbonPool {
   constructor(parent: T.Object3D, emptyPriorityTexture: T.Texture) {
     this.cap = HIGH_CAP;
     const geometry = new T.PlaneGeometry(1, 1);
+    this.attrWidths = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 2), 2).setUsage(T.DynamicDrawUsage);
     this.attrSpan = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 4), 4).setUsage(T.DynamicDrawUsage);
     this.attrStyle = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 4), 4).setUsage(T.DynamicDrawUsage);
     this.attrInk = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 3), 3).setUsage(T.DynamicDrawUsage);
     this.attrMid = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 3), 3).setUsage(T.DynamicDrawUsage);
     this.attrCore = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 3), 3).setUsage(T.DynamicDrawUsage);
+    geometry.setAttribute('aWidths', this.attrWidths);
     geometry.setAttribute('aSpan', this.attrSpan);
     geometry.setAttribute('aStyle', this.attrStyle);
     geometry.setAttribute('aInk', this.attrInk);
@@ -209,7 +216,7 @@ export class VfxRibbonPool {
       forceSinglePass: true,
       blending: T.NormalBlending,
     });
-    this.material.customProgramCacheKey = () => 'vfx-gkip-ribbon-v2';
+    this.material.customProgramCacheKey = () => 'vfx-gkip-ribbon-v3';
     bindPriorityMask(this.material, emptyPriorityTexture, true, 0.9);
 
     this.mesh = new T.InstancedMesh(geometry, this.material, HIGH_CAP);
@@ -377,26 +384,50 @@ export class VfxRibbonPool {
     });
   }
 
-  /** Crisp ink-rimmed zipping projectile tracer dart. */
+  /** Razor-tapered zipping projectile tracer needle (hairline ink, hot core). */
   tracer(
     x0: number, y0: number, z0: number,
     x1: number, y1: number, z1: number,
     palette: VfxPaletteId,
-    width = 0.085,
-    life = 0.095,
-    hdr = 1.35,
+    width = 0.046,
+    life = 0.028,
+    hdr = 1.48,
   ): boolean {
     return this.segment({
       palette,
       x0, y0, z0, x1, y1, z1,
-      w0: width * 0.35, w1: width,
+      w0: width * 0.14, w1: width,
       u0: 0, u1: 1,
       life,
-      headDurationFrac: 0.12,
-      tailStartFrac: 0.06,
+      headDurationFrac: 0.10,
+      tailStartFrac: 0.04,
       capStart: true,
       capEnd: true,
-      inkWidth: 0.22,
+      inkWidth: 0.06,
+      hdr,
+    });
+  }
+
+  /** Incandescent tapered ricochet spark needle bouncing off armor or walls. */
+  ricochet(
+    x0: number, y0: number, z0: number,
+    x1: number, y1: number, z1: number,
+    palette: VfxPaletteId = 'ballistic',
+    width = 0.052,
+    life = 0.105,
+    hdr = 1.72,
+  ): boolean {
+    return this.segment({
+      palette,
+      x0, y0, z0, x1, y1, z1,
+      w0: width, w1: width * 0.06,
+      u0: 0, u1: 1,
+      life,
+      headDurationFrac: 0.18,
+      tailStartFrac: 0.08,
+      capStart: true,
+      capEnd: true,
+      inkWidth: 0.03,
       hdr,
     });
   }
@@ -584,13 +615,12 @@ export class VfxRibbonPool {
       this.acrossVec.normalize();
       this.normalVec.crossVectors(this.acrossVec, this.dirVec).normalize();
 
-      const w = (this.w0[i] + this.w1[i]) * 0.5;
-      this.acrossVec.multiplyScalar(w);
       this.dirVec.multiplyScalar(len);
       this.midVec.addVectors(this.startVec, this.endVec).multiplyScalar(0.5);
       this.mat.makeBasis(this.acrossVec, this.dirVec, this.normalVec).setPosition(this.midVec);
       this.mesh.setMatrixAt(out, this.mat);
 
+      this.attrWidths.setXY(out, this.w0[i], this.w1[i]);
       this.attrSpan.setXYZW(out, this.u0[i], this.u1[i], tailT, headT);
       this.attrStyle.setXYZW(out, this.capStart[i], this.capEnd[i], this.inkWidth[i], this.hdr[i]);
       const i3 = i * 3;
@@ -603,6 +633,7 @@ export class VfxRibbonPool {
 
     submitInstances(this.mesh, out);
     if (out > 0) {
+      uploadPrefix(this.attrWidths, out);
       uploadPrefix(this.attrSpan, out);
       uploadPrefix(this.attrStyle, out);
       uploadPrefix(this.attrInk, out);
@@ -616,6 +647,7 @@ export class VfxRibbonPool {
     if (prevCount === 0) {
       this.mat.makeScale(0.001, 0.001, 0.001).setPosition(0, -40, 0);
       this.mesh.setMatrixAt(0, this.mat);
+      this.attrWidths.setXY(0, 0.05, 0.05);
       this.attrSpan.setXYZW(0, 0, 1, 0, 1);
       this.attrStyle.setXYZW(0, 1, 1, 0.2, 1);
       this.attrInk.setXYZ(0, 0, 0, 0);
@@ -623,6 +655,7 @@ export class VfxRibbonPool {
       this.attrCore.setXYZ(0, 1, 1, 1);
       this.mesh.count = 1;
       this.mesh.instanceMatrix.needsUpdate = true;
+      this.attrWidths.needsUpdate = true;
       this.attrSpan.needsUpdate = true;
       this.attrStyle.needsUpdate = true;
       this.attrInk.needsUpdate = true;

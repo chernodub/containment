@@ -132,7 +132,10 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
             cameraEffect(renderer, e, motion.matches ? 0 : settings.effectiveGraphicsOptions.screenShake);
             beats?.effect(e);
         }
-        if (e.contact && (e.weapon || e.source === 'weapon')) {
+        if (e.type === 'shot') {
+            confirmation.shot(e.weapon);
+        }
+        if (e.contact && e.contact !== 'wall' && (e.weapon || e.source !== 'status' && (e.source || e.targetId !== undefined) || e.lethal || e.plateBroken)) {
             confirmation.confirm(e.contact, !!e.lethal, e);
         }
         if (e.type === 'hurt') {
@@ -231,9 +234,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
     const reticle = {spreadRadians: 0, bloomRadians: 0, reloadProgress: 0, reloading: false, playing: false};
     let benchmarkListener:((sample:PerformanceSample)=>void)|undefined;
     const benchmarkSample:PerformanceSample={frame:0,updateStart:0,update:0,render:0,hud:0,audio:0};
-    function syncHud(): void {
-        syncAudio();
-        hud();
+    function syncReticle(): void {
         const combat = game.combat.snapshot;
         const pinpoint = game.combat.pinpointReady;
         reticle.spreadRadians = pinpoint ? 0 : WEAPONS[combat.weaponId].spreadRadians;
@@ -242,6 +243,11 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         reticle.reloading = combat.reloading;
         reticle.playing = game.status === 'playing' && !graphicsLost && !roomRecovering && !renderer.roomLoading;
         confirmation.snapshot(reticle);
+    }
+    function syncHud(): void {
+        syncAudio();
+        hud();
+        syncReticle();
     }
     const deployInfinite = (rig: RigId, seed: number, assists: InfiniteAssists) => {
         if (graphicsLost || screens.graphicsBlocked) return;
@@ -305,7 +311,9 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         beats?.tick(dt);
         beats?.position(renderer.playerScreenBounds(game.player.radius));
         hud.tick?.(dt);
-        confirmation.update(dt, game.status === 'playing' && !graphicsLost && !renderer.roomLoading && !roomRecovering);
+        const playing = game.status === 'playing' && !graphicsLost && !renderer.roomLoading && !roomRecovering;
+        if (playing) syncReticle();
+        confirmation.update(dt, playing);
     };
     let heldRevision = -1;
     let heldBuild: typeof game.expedition.build | undefined;

@@ -52,7 +52,7 @@ export const CREATURE_ALERT_SFX_CLIPS: readonly SfxClipSpec[] = Object.freeze([
 
   // Tier 4
   alert('pickup', 'ui', 'ui', .5, .30, .48, .13, 'Compact dark steel magnetic supply latch snapping shut with a warm low-mid electronic wooden knock, subtle tactile UI'),
-  alert('armor-break', 'danger', 'mechanical', .5, .28, .72, .18, 'Combat armour plate breaking, hard metallic crack with splintering ceramic fragments, dry and urgent'),
+  alert('armor-break', 'confirm', 'mechanical', .5, .28, .72, .18, 'Combat armour plate breaking, hard metallic crack with splintering ceramic fragments, dry and urgent'),
   alert('critical', 'danger', 'ui', .6, .45, .64, .16, 'Low warm submarine bulkhead two-pulse brass buzzer, muted mid-range caution thump-thump around 380 Hz, urgent but soft on ears, no siren'),
   alert('flank', 'enemies', 'ui', .5, .32, .56, .14, 'Two muted dark submarine radar sonar thumps around 420 Hz on a tactile metal console, warm low-mid directional tap, no whistle'),
   alert('ambush', 'ui', 'ui', .55, .35, .58, .15, 'Quick double muted low-mid tactical console thump and heavy relay clack around 350 Hz, tense dry hardware transient, no alarm screech'),
@@ -122,7 +122,7 @@ export const ALERT_SFX_MAP: Readonly<Record<AlertCue, AlertSfx>> = Object.freeze
   pod: route('alert-hazard-hatch', 1.04, .72, 'danger'),
   hatch: route('alert-hazard-hatch', .96, .78, 'enemies'),
   critical: route('alert-critical', 1, .78, 'danger'),
-  armor: route('alert-armor-break', 1, .82, 'danger'),
+  armor: { ...route('alert-armor-break', 1, .84, 'confirm'), priority: 78 },
   ambush: route('alert-ambush', 1, .72, 'ui'),
   dark: route('alert-hazard-arc', .76, .62, 'ui'),
   coolant: route('alert-hazard-coolant', 1, .74, 'ui'),

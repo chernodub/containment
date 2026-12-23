@@ -114,6 +114,162 @@ export const HIT_ACCENTS = {
     layers:[noise(.42,3700,.038),tone(.67,790,525,.068,{fm:.75}),tone(.6,1260,1040,.1,{delay:.033,fm:.38})]},
 } as const satisfies Record<string,CueRecipe>;
 
+const crisp = { sampleRate: 44_100, fastTransient: true } as const;
+
+/** 44.1 kHz dry tactical hit-confirm cues. Routed to the isolated dry `confirm` bus. */
+export const HIT_CONFIRM_CUES = {
+  tick: {
+    id: 'confirm:tick', family: 'impact', bus: 'confirm', duration: .026, priority: 72, interval: .018,
+    rms: .095, peak: .56, ...crisp,
+    layers: [
+      noise(1.0, 3200, .010, { attack: .0002, decay: 7.5, bandpassQ: 3.4 }),
+      tone(.62, 1850, 1020, .022, { attack: .0002, decay: 6.5 }),
+    ],
+  },
+  precision: {
+    id: 'confirm:precision', family: 'impact', bus: 'confirm', duration: .092, priority: 78, interval: .04,
+    rms: .092, peak: .52, ...crisp,
+    layers: [
+      noise(.72, 4200, .012, { attack: .0002, decay: 8, bandpassQ: 3.0 }),
+      tone(.68, 1760, 1760, .082, { attack: .0006, decay: 5.2 }),
+      tone(.52, 2640, 2640, .072, { delay: .003, attack: .0006, decay: 5.8 }),
+    ],
+  },
+  exposed: {
+    id: 'confirm:exposed', family: 'impact', bus: 'confirm', duration: .088, priority: 75, interval: .045,
+    rms: .088, peak: .48, ...crisp,
+    layers: [
+      noise(.62, 3000, .012, { attack: .0002, decay: 7.5, bandpassQ: 2.6 }),
+      tone(.68, 1320, 1320, .078, { attack: .0008, decay: 5.0 }),
+      tone(.46, 1980, 1980, .068, { delay: .004, attack: .0008, decay: 5.6 }),
+    ],
+  },
+  armorBreak: {
+    id: 'confirm:armor-break', family: 'impact', bus: 'confirm', duration: .135, priority: 82, interval: .065,
+    rms: .115, peak: .62, ...crisp,
+    layers: [
+      noise(1.0, 4800, .026, { attack: .0002, decay: 6.0, bandpassQ: 2.4 }),
+      noise(.78, 2600, .042, { delay: .011, attack: .0003, decay: 5.5, bandpassQ: 2.2 }),
+      metal(.58, 2180, .095, { endFrequency: 1620, delay: .006, attack: .0004, decay: 6.0 }),
+      tone(.82, 210, 62, .105, { attack: .0006, decay: 4.5, drive: 1.6 }),
+    ],
+  },
+  killConfirm: {
+    id: 'confirm:kill', family: 'impact', bus: 'confirm', duration: .122, priority: 88, interval: .045,
+    rms: .118, peak: .64, ...crisp,
+    layers: [
+      // Beat 1 (0 ms): hard tactile snap + saturated punch.
+      noise(.95, 4200, .020, { attack: .0002, decay: 7.0, bandpassQ: 2.6 }),
+      tone(.95, 195, 55, .088, { attack: .0004, decay: 4.8, drive: 2.0 }),
+      // Beat 2 (+22 ms): tight dark-scifi fifth tail, no arcade bell.
+      tone(.48, 987, 1480, .095, { delay: .022, attack: .0012, decay: 5.5 }),
+      tone(.28, 1480, 1480, .082, { delay: .026, attack: .0015, decay: 6.2 }),
+    ],
+  },
+} as const satisfies Record<string, CueRecipe>;
+
+/** 44.1 kHz material body layers paired with enemy mass pitch scaling. */
+export const MATERIAL_IMPACT_CUES = {
+  chitin: {
+    id: 'mat:chitin', family: 'impact', bus: 'impacts', duration: .048, priority: 52, interval: .028,
+    rms: .095, peak: .52, ...crisp,
+    layers: [
+      noise(.95, 4700, .015, { attack: .0002, decay: 7.5, bandpassQ: 2.2 }),
+      noise(.62, 4000, .018, { delay: .012, attack: .0003, decay: 7.0, bandpassQ: 2.6 }),
+      tone(.55, 1420, 680, .032, { attack: .0003, fm: .7, decay: 6.5 }),
+    ],
+  },
+  flesh: {
+    id: 'mat:flesh', family: 'impact', bus: 'impacts', duration: .062, priority: 52, interval: .028,
+    rms: .10, peak: .54, ...crisp,
+    layers: [
+      tone(.92, 240, 92, .056, { attack: .0004, decay: 5.0, drive: 1.5 }),
+      tone(.45, 1350, 420, .022, { attack: .0003, fm: .45, decay: 7.0 }),
+      noise(.58, 2200, .032, { attack: .0004, decay: 6.0, bandpassQ: 1.1 }),
+    ],
+  },
+  armor: {
+    id: 'mat:armor', family: 'impact', bus: 'impacts', duration: .068, priority: 54, interval: .028,
+    rms: .098, peak: .54, ...crisp,
+    layers: [
+      metal(.72, 2200, .062, { attack: .0003, decay: 6.2 }),
+      tone(.52, 3600, 3420, .054, { attack: .0003, decay: 6.8 }),
+      noise(.65, 4500, .014, { attack: .0002, decay: 8.0, bandpassQ: 2.4 }),
+    ],
+  },
+  plasmaArmor: {
+    id: 'mat:plasma-armor', family: 'impact', bus: 'impacts', duration: .074, priority: 55, interval: .028,
+    rms: .098, peak: .54, ...crisp,
+    layers: [
+      noise(.72, 3800, .052, { attack: .0003, decay: 5.2, bandpassQ: 1.8, am: .55, pulse: 68 }),
+      tone(.85, 320, 88, .066, { attack: .0004, fm: 1.3, modRate: 1.9, decay: 4.8, drive: 1.6 }),
+    ],
+  },
+} as const satisfies Record<string, CueRecipe>;
+
+/** 44.1 kHz caliber-weighted saturated sub-punch transients. */
+export const SUB_PUNCH_CUES = {
+  pistol: {
+    id: 'sub:pistol', family: 'impact', bus: 'impacts', duration: .068, priority: 50, interval: .03,
+    rms: .115, peak: .58, drive: 1.5, ...crisp,
+    layers: [
+      tone(1.0, 175, 68, .066, { attack: .0004, decay: 4.8 }),
+      noise(.32, 1600, .016, { attack: .0002, decay: 8.0, bandpassQ: 1.6 }),
+    ],
+  },
+  rifle: {
+    id: 'sub:rifle', family: 'impact', bus: 'impacts', duration: .058, priority: 50, interval: .025,
+    rms: .11, peak: .56, drive: 1.7, ...crisp,
+    layers: [
+      tone(1.0, 205, 85, .056, { attack: .0003, decay: 5.4 }),
+      noise(.36, 2100, .014, { attack: .0002, decay: 8.5, bandpassQ: 1.8 }),
+    ],
+  },
+  shotgun: {
+    id: 'sub:shotgun', family: 'impact', bus: 'impacts', duration: .128, priority: 58, interval: .045,
+    rms: .145, peak: .68, drive: 2.1, ...crisp,
+    layers: [
+      tone(1.0, 128, 38, .125, { attack: .0005, decay: 4.0 }),
+      noise(.42, 950, .040, { attack: .0003, decay: 5.8 }),
+    ],
+  },
+  plasma: {
+    id: 'sub:plasma', family: 'impact', bus: 'impacts', duration: .105, priority: 54, interval: .035,
+    rms: .125, peak: .60, drive: 1.8, ...crisp,
+    layers: [
+      tone(1.0, 158, 52, .102, { attack: .0004, fm: .85, modRate: 1.7, decay: 4.2 }),
+      noise(.28, 2800, .024, { attack: .0003, decay: 6.5, bandpassQ: 1.8 }),
+    ],
+  },
+  rocket: {
+    id: 'sub:rocket', family: 'impact', bus: 'impacts', duration: .140, priority: 64, interval: .055,
+    rms: .16, peak: .72, drive: 2.3, ...crisp,
+    layers: [
+      tone(1.0, 110, 30, .138, { attack: .0006, decay: 3.6 }),
+      noise(.52, 780, .068, { attack: .0004, decay: 4.6 }),
+    ],
+  },
+} as const satisfies Record<WeaponCueId, CueRecipe>;
+
+/** Crisp metallic ricochet/tink for bullets hitting walls (replaces bulkhead body-slam). */
+export const BULLET_WALL_CUE: CueRecipe = {
+  id: 'impact:bullet-wall', family: 'impact', bus: 'impacts', duration: .064, priority: 26, interval: .04,
+  rms: .058, peak: .34, ...crisp,
+  layers: [
+    noise(.85, 3800, .016, { attack: .0002, decay: 7.5, bandpassQ: 2.8 }),
+    metal(.68, 4200, .052, { endFrequency: 2100, delay: .002, attack: .0003, decay: 7.0 }),
+    noise(.42, 2800, .022, { delay: .014, attack: .0003, decay: 6.5, bandpassQ: 3.0 }),
+  ],
+};
+
+/** Recipes that receive 3 pre-warmed round-robin variants inside prepareBank(). */
+export const HIT_PREWARM_RECIPES: readonly CueRecipe[] = Object.freeze([
+  ...Object.values(HIT_CONFIRM_CUES),
+  ...Object.values(MATERIAL_IMPACT_CUES),
+  ...Object.values(SUB_PUNCH_CUES),
+  BULLET_WALL_CUE,
+]);
+
 /** Body layers under the recorded thud: shell, deck mass, ringing plate and a limb. */
 export const BODY_CUES = {
   chitin: {id:'body:chitin',family:'impact',bus:'impacts',duration:.07,priority:30,rms:.07,peak:.40,
@@ -307,7 +463,8 @@ for (const [family, profile] of Object.entries(vocals)) {
 
 /** Complete original combat inventory; local licensed samples are layered by the director. */
 export const COMBAT_RECIPES: readonly CueRecipe[] = Object.freeze([
-  ...Object.values(weapons), ...Object.values(impacts), ...Object.values(HIT_ACCENTS), ...Object.values(BODY_CUES), ...enemyRecipes.values(),
+  ...Object.values(weapons), ...Object.values(impacts), ...Object.values(HIT_ACCENTS), ...Object.values(BODY_CUES),
+  ...HIT_PREWARM_RECIPES, ...enemyRecipes.values(),
   ...Object.values(ELITE_CUES).flatMap(power => Object.values(power)),
 ]);
 

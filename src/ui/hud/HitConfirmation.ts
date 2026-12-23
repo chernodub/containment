@@ -23,31 +23,102 @@ export type ReticleSnapshot = Readonly<{
     playing?: boolean;
     kill?: boolean;
 }>;
+type ConfirmMeta = GameEffect & Readonly<{
+    precision?: boolean;
+    critical?: boolean;
+    critKind?: string;
+}>;
+type ImpactKind = 'hit' | 'armor' | 'break' | 'crit' | 'kill' | 'pierce' | 'blocked';
+
 const finite = (value: number | undefined): number => typeof value === 'number' && Number.isFinite(value) ? value : 0;
 const svgNamespace = 'http://www.w3.org/2000/svg';
-// Keep the centre clear. Distinct outlines survive both colour loss and reduced motion.
-const shapes = {
-    hit: 'M3 6L6 3L13 13ZM37 6L34 3L27 13ZM3 34L6 37L13 27ZM37 34L34 37L27 27Z',
+// Crisp per-weapon outward kick in CSS pixels on the cardinal notches & spread ring.
+const WEAPON_RETICLE_KICK: Readonly<Record<string, number>> = {
+    pistol: 4,
+    rifle: 2.5,
+    shotgun: 10,
+    plasma: 5,
+    rocket: 12,
+};
+// Distinct silhouettes survive colour loss and reduced motion. Center stays clear.
+const shapes: Record<ImpactKind, string> = {
+    // Crisp 4-tick diagonal X
+    hit: 'M4.5 7L7 4.5L14 14ZM35.5 7L33 4.5L26 14ZM4.5 33L7 35.5L14 26ZM35.5 33L33 35.5L26 26Z',
+    // Squared cyan brackets
     armor: 'M2 12V3H11L9 6H5V10ZM38 12V3H29L31 6H35V10ZM2 28V37H11L9 34H5V30ZM38 28V37H29L31 34H35V30Z',
-    break: 'M0 10V1H9L5 5ZM40 10V1H31L35 5ZM0 30V39H9L5 35ZM40 30V39H31L35 35ZM6 9L9 6L14 14ZM34 9L31 6L26 14ZM6 31L9 34L14 26ZM34 31L31 34L26 26Z',
+    // Shattered double cyan-white brackets
+    break: 'M-1 10V0H9L4.5 4.5ZM41 10V0H31L35.5 4.5ZM-1 30V40H9L4.5 35.5ZM41 30V40H31L35.5 35.5ZM6.5 9L9 6.5L14.5 14.5ZM33.5 9L31 6.5L25.5 14.5ZM6.5 31L9 33.5L14.5 25.5ZM33.5 31L31 33.5L25.5 25.5Z',
+    // Golden double-chevron X for precision / exposed / crit
+    crit: 'M1 5L5 1L14.5 14.5ZM39 5L35 1L25.5 14.5ZM1 35L5 39L14.5 25.5ZM39 35L35 39L25.5 25.5ZM6.5 1.5L9.5 4.5L13 10.5L10 13.5ZM33.5 1.5L30.5 4.5L27 10.5L30 13.5ZM6.5 38.5L9.5 35.5L13 29.5L10 26.5ZM33.5 38.5L30.5 35.5L27 29.5L30 26.5Z',
+    // Bold double-X kill confirmation
+    kill: 'M0 4.5L4.5 0L15 15ZM40 4.5L35.5 0L25 15ZM0 35.5L4.5 40L15 25ZM40 35.5L35.5 40L25 25ZM9 3L11.5 5.5L16.5 12L14 14.5ZM31 3L28.5 5.5L23.5 12L26 14.5ZM9 37L11.5 34.5L16.5 28L14 25.5ZM31 37L28.5 34.5L23.5 28L26 25.5Z',
+    // Mint-cyan chevron wings
     pierce: 'M-4 12L3 20L-4 28L0 20ZM2 12L9 20L2 28L6 20ZM44 12L37 20L44 28L40 20ZM38 12L31 20L38 28L34 20Z',
+    // Diagonal block bar
     blocked: 'M5 32L32 5L35 8L8 35Z',
 };
+const IMPACT_DURATION: Record<ImpactKind, number> = {
+    hit: 0.11,
+    armor: 0.125,
+    break: 0.2,
+    crit: 0.165,
+    kill: 0.22,
+    pierce: 0.145,
+    blocked: 0.11,
+};
+const IMPACT_SNAP: Record<ImpactKind, number> = {
+    hit: 1.24,
+    armor: 1.22,
+    break: 1.48,
+    crit: 1.4,
+    kill: 1.54,
+    pierce: 1.32,
+    blocked: 1.14,
+};
+const IMPACT_RANK: Record<ImpactKind, number> = {
+    blocked: 0,
+    hit: 1,
+    armor: 1,
+    pierce: 2,
+    crit: 3,
+    break: 4,
+    kill: 5,
+};
+const cardinalNotches: ReadonlyArray<readonly [string, string]> = [
+    ['n', 'M20 6.5V11'],
+    ['s', 'M20 29V33.5'],
+    ['w', 'M6.5 20H11'],
+    ['e', 'M29 20H33.5'],
+];
 
-/** A precise pointer core with independent spread, reload and transient contact layers. */
+/** A precise pointer core with 60Hz critically-damped spread/reload and unmistakable hitmarkers. */
 export class HitConfirmation {
     private life = 0;
+    private duration = 0.11;
     private age = 0;
     private priority = 0;
+    private impact: ImpactKind = 'hit';
     private blades: SVGPathElement[] = [];
-    private spreadSize = -1;
+    private targetSpread = 40;
+    private currentSpread = 40;
+    private writtenSpread = '';
+    private targetReload = 0;
+    private currentReload = 0;
+    private writtenReload = '';
+    private notchKick = 0;
+    private writtenNotchKick = '';
     private setHidden(value:boolean):void {if(this.marker.hidden!==value)this.marker.hidden=value;}
     private contactOpacity = '';
     private setContactOpacity(value:string):void {if(this.contactOpacity!==value){this.contactOpacity=value;this.marker.style.setProperty?.('--contact-opacity',value);}}
     private active = false;
+    private hasPointer = false;
+    private pointerX = 0;
+    private pointerY = 0;
     private reticle = false;
     private playing = true;
     private ring: SVGCircleElement | null = null;
+    private killDotLife = 0;
+    private writtenKillFlash = '';
 
     constructor(private marker: Marker) {
         if (!marker.appendChild) return;
@@ -62,23 +133,32 @@ export class HitConfirmation {
         // A closed aim silhouette remains a stable screen-space anchor. The
         // outer continuous ring conveys weapon spread without cutting its edge.
         const core = svg('reticle-core');
-        // Four CAD cardinal notches cross the ring. Both keylines paint first so
-        // the dark notch keyline never cuts the lit ring.
-        const notch = (className: string): SVGPathElement => {
+        const makeNotch = (d: string, className: string): SVGPathElement => {
             const path = document.createElementNS(svgNamespace, 'path');
-            path.setAttribute('d', 'M20 6.5V11M20 29V33.5M6.5 20H11M29 20H33.5');
+            path.setAttribute('d', d);
             path.setAttribute('class', className);
             path.setAttribute('vector-effect', 'non-scaling-stroke');
             return path;
         };
-        core.append(notch('reticle-outline reticle-notch-outline'));
+        const arms: SVGGElement[] = [];
+        // Paint all outline keylines first so dark notch borders never cut the lit ring.
+        for (const [dir, d] of cardinalNotches) {
+            const outlineGroup = document.createElementNS(svgNamespace, 'g');
+            outlineGroup.setAttribute('class', `reticle-arm reticle-arm-${dir}`);
+            outlineGroup.append(makeNotch(d, 'reticle-outline reticle-notch-outline'));
+            core.append(outlineGroup);
+            const litGroup = document.createElementNS(svgNamespace, 'g');
+            litGroup.setAttribute('class', `reticle-arm reticle-arm-${dir}`);
+            litGroup.append(makeNotch(d, 'reticle-notch'));
+            arms.push(litGroup);
+        }
         for (const layer of ['reticle-outline', 'reticle-arc']) {
             const ring = document.createElementNS(svgNamespace, 'circle');
             for (const [key, value] of Object.entries({cx: '20', cy: '20', r: '11', class: layer})) ring.setAttribute(key, value);
             ring.setAttribute('vector-effect', 'non-scaling-stroke');
             core.append(ring);
         }
-        core.append(notch('reticle-notch'));
+        for (const arm of arms) core.append(arm);
         const spread = svg('reticle-spread');
         for (const layer of ['reticle-outline', 'reticle-spread-ring']) {
             const ring = document.createElementNS(svgNamespace, 'circle');
@@ -108,9 +188,17 @@ export class HitConfirmation {
         }
     }
 
+    private ensureActive(): void {
+        if (this.active || !this.playing || !this.hasPointer) return;
+        this.point(this.pointerX, this.pointerY);
+    }
+
     point(x: number, y: number): void {
         if (!Number.isFinite(x) || !Number.isFinite(y)) return;
         this.active = true;
+        this.hasPointer = true;
+        this.pointerX = x;
+        this.pointerY = y;
         const left=`${x}px`,top=`${y}px`;
         if (this.marker.style.left !== left) this.marker.style.left = left;
         if (this.marker.style.top !== top) this.marker.style.top = top;
@@ -119,15 +207,40 @@ export class HitConfirmation {
             if (this.marker.style.opacity !== '1') this.marker.style.opacity = '1';
         }
     }
-    confirm(contact: 'damage' | 'armor' | 'blocked', kill = false, hit?: GameEffect): void {
-        if (!this.active || !this.playing) return;
-        const shape = hit?.pierced ? 'pierce' : hit?.plateBroken ? 'break' : contact === 'damage' ? 'hit' : contact;
-        const rank = kill ? 4 : hit?.plateBroken ? 3 : hit?.pierced ? 2 : contact === 'blocked' ? 0 : 1;
-        // Simultaneous splash and pellet hits must not erase a kill or a break.
-        if (this.life > 0 && this.age < .065 && rank < this.priority && !hit?.pierced) return;
+
+    /** Crisp outward recoil kick on the 4 cardinal notches & spread ring; center dot stays rock-steady. */
+    shot(weaponId?: string): void {
+        if (!this.playing || !this.hasPointer) return;
+        this.ensureActive();
+        const kick = (weaponId ? WEAPON_RETICLE_KICK[weaponId] : undefined) ?? 4;
+        this.notchKick = Math.min(14, Math.max(this.notchKick + kick * 0.35, kick));
+        this.applyReticleGeometry();
+    }
+
+    confirm(contact: 'damage' | 'armor' | 'blocked' | 'wall', kill = false, hit?: ConfirmMeta): void {
+        if (!this.playing || contact === 'wall' || !this.hasPointer) return;
+        this.ensureActive();
+        const isCrit = !!(hit?.precision || hit?.exposedHit || hit?.critKind || hit?.critical);
+        const shape: ImpactKind = kill
+            ? 'kill'
+            : hit?.plateBroken
+                ? 'break'
+                : isCrit
+                    ? 'crit'
+                    : hit?.pierced
+                        ? 'pierce'
+                        : contact === 'damage'
+                            ? 'hit'
+                            : contact;
+        const rank = IMPACT_RANK[shape];
+        // Simultaneous splash and pellet hits must not erase a kill, break or crit.
+        if (this.life > 0 && this.age < 0.08 && rank < this.priority && !hit?.pierced) return;
         this.priority = rank;
+        this.impact = shape;
         this.age = 0;
-        this.life = kill ? .20 : rank > 1 ? .17 : .115;
+        this.duration = IMPACT_DURATION[shape];
+        this.life = this.duration;
+        if (kill) this.killDotLife = 0.14;
         if (this.marker.dataset.impact !== shape) {
             this.marker.dataset.impact = shape;
             for (const blade of this.blades) blade.setAttribute('d', shapes[shape]);
@@ -137,47 +250,134 @@ export class HitConfirmation {
         this.setHidden(false);
         if (this.marker.style.opacity !== (this.reticle ? '1' : '0.65')) this.marker.style.opacity = this.reticle ? '1' : '0.65';
         this.setContactOpacity('1');
+        this.marker.style.setProperty?.('--contact-scale', IMPACT_SNAP[shape].toFixed(3));
+        if (kill) {
+            this.writtenKillFlash = '1';
+            this.marker.style.setProperty?.('--kill-flash', '1');
+        }
     }
-    /** Spread and reload are read from the weapon; this component never predicts a shot. */
+
+    /** Spread and reload targets are read from the weapon; 60Hz interpolation runs in advance(). */
     snapshot(state: ReticleSnapshot): void {
         this.reticle = true;
         this.playing = state.playing !== false;
+        if (this.playing) this.ensureActive();
         const cone = Math.max(0, finite(state.spreadRadians ?? state.spread) + finite(state.bloomRadians));
-        const size = Math.round(Math.max(40, Math.min(72, 40 + cone * 80)));
-        if(this.spreadSize!==size){this.spreadSize=size;this.marker.style.setProperty?.('--spread-size', `${size}px`);}
+        this.targetSpread = Math.max(40, Math.min(72, 40 + cone * 80));
         if (this.marker.style.width !== '40px') this.marker.style.width = '40px';
         if (this.marker.style.height !== '40px') this.marker.style.height = '40px';
         const reload = Math.max(0, Math.min(1, finite(state.reloadProgress ?? state.reload)));
-        const reloading=String(state.reloading ?? reload > 0);if(this.marker.dataset.reloading!==reloading)this.marker.dataset.reloading=reloading;
-        if (this.ring) {const offset=String(100*(1-reload));if(this.ring.style.strokeDashoffset!==offset)this.ring.style.strokeDashoffset=offset;}
+        this.targetReload = reload;
+        const reloading = String(state.reloading ?? reload > 0);
+        if (this.marker.dataset.reloading !== reloading) this.marker.dataset.reloading = reloading;
+        if (reload === 0 || Math.abs(reload - this.currentReload) > 0.45) {
+            this.currentReload = reload;
+            this.writeReload(reload);
+        }
         if (state.kill) this.confirm('damage', true);
-        this.setHidden(!this.active || !this.playing);
+        this.applyReticleGeometry();
+        this.setHidden(!this.hasPointer || !this.active || !this.playing);
     }
+
+    private writeReload(value: number): void {
+        if (!this.ring) return;
+        const offset = (100 * (1 - value)).toFixed(2);
+        if (this.writtenReload !== offset) {
+            this.writtenReload = offset;
+            this.ring.style.strokeDashoffset = offset;
+        }
+    }
+
+    private applyReticleGeometry(): void {
+        const spread = (this.currentSpread + this.notchKick * 1.65).toFixed(1);
+        const spreadVal = `${spread}px`;
+        if (this.writtenSpread !== spreadVal) {
+            this.writtenSpread = spreadVal;
+            this.marker.style.setProperty?.('--spread-size', spreadVal);
+        }
+        const kickVal = `${this.notchKick.toFixed(2)}px`;
+        if (this.writtenNotchKick !== kickVal) {
+            this.writtenNotchKick = kickVal;
+            this.marker.style.setProperty?.('--notch-kick', kickVal);
+        }
+    }
+
+    /** 60Hz critically-damped spread, bloom, notch recoil and reload interpolation. */
+    advance(dt: number): void {
+        const step = Math.min(0.05, Math.max(0, finite(dt)));
+        if (step <= 0) return;
+        const alpha = 1 - Math.exp(-26 * step);
+        this.currentSpread += (this.targetSpread - this.currentSpread) * alpha;
+        if (Math.abs(this.targetSpread - this.currentSpread) < 0.05) this.currentSpread = this.targetSpread;
+        const reloadAlpha = 1 - Math.exp(-28 * step);
+        this.currentReload += (this.targetReload - this.currentReload) * reloadAlpha;
+        if (Math.abs(this.targetReload - this.currentReload) < 0.002) this.currentReload = this.targetReload;
+        this.notchKick *= Math.exp(-19 * step);
+        if (this.notchKick < 0.04) this.notchKick = 0;
+        this.applyReticleGeometry();
+        this.writeReload(this.currentReload);
+        if (this.killDotLife > 0) {
+            this.killDotLife = Math.max(0, this.killDotLife - step);
+            const flash = (this.killDotLife / 0.14).toFixed(3);
+            if (this.writtenKillFlash !== flash) {
+                this.writtenKillFlash = flash;
+                this.marker.style.setProperty?.('--kill-flash', flash);
+            }
+        } else if (this.writtenKillFlash !== '0') {
+            this.writtenKillFlash = '0';
+            this.marker.style.setProperty?.('--kill-flash', '0');
+        }
+    }
+
     update(dt: number, playing: boolean): void {
         this.playing = playing;
         const step = Math.max(0, finite(dt));
-        this.life = playing ? Math.max(0, this.life - step) : 0;
-        if (this.life > 0 && this.age < .075) {
-            this.age += step;
-            const snap = 1 - Math.min(1, this.age / .075);
-            this.marker.style.setProperty?.('--contact-scale', (1 + snap*snap*.42).toFixed(3));
+        if (playing) {
+            this.ensureActive();
+            this.advance(step);
         }
-        const fade = Math.min(1, this.life / .075);
-        this.setHidden(this.reticle ? !this.active || !playing : this.life === 0);
-        const opacity=this.reticle && this.active && playing ? '1' : String(.65 * fade);
+        this.life = playing ? Math.max(0, this.life - step) : 0;
+        if (this.life > 0) {
+            this.age += step;
+            const snapWindow = Math.min(0.095, this.duration * 0.52);
+            const t = Math.min(1, this.age / snapWindow);
+            const easeOut = (1 - t) * (1 - t);
+            const peak = IMPACT_SNAP[this.impact];
+            const scale = 1 + (peak - 1) * easeOut;
+            this.marker.style.setProperty?.('--contact-scale', scale.toFixed(3));
+        }
+        const fadeWindow = Math.min(0.09, this.duration * 0.45);
+        const fade = fadeWindow > 0 ? Math.min(1, this.life / fadeWindow) : 0;
+        const show = this.hasPointer && this.active && playing && (this.reticle || this.life > 0);
+        this.setHidden(!show);
+        const opacity = !show ? '0' : this.reticle ? '1' : String(.65 * fade);
         if (this.marker.style.opacity !== opacity) this.marker.style.opacity = opacity;
-        this.setContactOpacity(String(fade));
-        if (!this.life&&this.marker.dataset.kill!=='false') this.marker.dataset.kill = 'false';
+        this.setContactOpacity(fade.toFixed(3));
+        if (!this.life) {
+            this.priority = 0;
+            if (this.marker.dataset.kill !== 'false') this.marker.dataset.kill = 'false';
+        }
     }
+
     clear(): void {
         this.life = 0;
+        this.age = 0;
+        this.priority = 0;
+        this.killDotLife = 0;
+        this.notchKick = 0;
+        this.targetSpread = this.currentSpread = 40;
+        this.targetReload = this.currentReload = 0;
         this.active = false;
         this.setHidden(true);
         if (this.marker.style.opacity !== '0') this.marker.style.opacity = '0';
         this.marker.dataset.contact = '';
         this.marker.dataset.kill = 'false';
         this.marker.dataset.reloading = 'false';
+        this.marker.dataset.impact = '';
         this.setContactOpacity('0');
-        if (this.ring) this.ring.style.strokeDashoffset = '100';
+        this.writtenKillFlash = '0';
+        this.marker.style.setProperty?.('--kill-flash', '0');
+        this.applyReticleGeometry();
+        this.writeReload(0);
     }
 }

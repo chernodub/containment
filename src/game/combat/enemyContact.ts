@@ -1,9 +1,23 @@
+import {BOSS_BODIES,guardianVisualRadius} from '../enemies/bossDefinitions';
 import {enemyBodyRadius} from '../enemies/catalog';
 import type {EnemyId} from '../enemies/types';
+import {FODDER_VISUAL_SCALE} from '../waves/swarmTuning';
 /** Authored rig span, shared with rendering. Feet/navigation remain unchanged. */
-export const ENEMY_SPAN:Readonly<Record<EnemyId,number>>={crawler:1.75,stalker:2.35,spitter:2.35,carrier:3.05,brute:3.1,queen:6.5};
-export function enemyShotRadius(kind:EnemyId,elite=false,bodyRadius=kind==='queen'?92:enemyBodyRadius(kind,elite),champion?:'warden'|'matron'){
- const torso=champion==='warden'?64:champion==='matron'?46:ENEMY_SPAN[kind]*32*.35*(elite?1.12:1);
+export const ENEMY_SPAN:Readonly<Record<EnemyId,number>>={crawler:1.75,stalker:1.98,spitter:2.08,carrier:2.68,brute:3.1,queen:6.5};
+export type EnemyShotRadiusOptions={pod?:boolean;fodder?:boolean};
+/** Visual silhouette radius used for splash, surface contacts and ability ranges. */
+export function enemyVisualRadius(kind:EnemyId,elite=false,bodyRadius=kind==='queen'?92:enemyBodyRadius(kind,elite),champion?:'warden'|'matron',options?:EnemyShotRadiusOptions){
+ if(options?.pod)return bodyRadius;
+ if(champion)return guardianVisualRadius(champion,bodyRadius);
+ if(options?.fodder)return bodyRadius*FODDER_VISUAL_SCALE;
+ return bodyRadius;
+}
+export function enemyShotRadius(kind:EnemyId,elite=false,bodyRadius=kind==='queen'?92:enemyBodyRadius(kind,elite),champion?:'warden'|'matron',options?:EnemyShotRadiusOptions){
+ if(options?.pod)return bodyRadius;
+ if(champion==='warden')return 48;
+ if(champion==='matron')return BOSS_BODIES.matron.radius;
+ const torso=ENEMY_SPAN[kind]*32*.35*(elite?1.12:1);
+ if(options?.fodder)return Math.max(bodyRadius*FODDER_VISUAL_SCALE,torso*FODDER_VISUAL_SCALE);
  return Math.max(bodyRadius,torso);
 }
 type Point={x:number;y:number};

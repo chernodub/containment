@@ -49,7 +49,7 @@ const WELDED_BUDGET={high:3,low:2} as const;
 const BODY_BUDGET={high:50,low:24} as const;
 /** A heavy body still on its haunches. Frozen now, it would sit there for good. */
 const upright=(r:RagdollRecord)=>r.clock<1.3&&(r.kg>80&&r.rise>.4||r.kg>150&&r.landed<0);
-const CROWD={high:30,low:12} as const,ADMISSIONS=2;
+const CROWD={high:30,low:12} as const,ADMISSIONS={high:4,low:2} as const;
 /** Resting angular damping of a limp limb. */
 const LIMP=1.8;
 const MAX_CONTACTS=8,CONTACT_GAP=.14;
@@ -58,11 +58,15 @@ const TRAIL:Record<PartRole,number>={core:0,spine:.25,sac:.7,head:.8,upper:.65,l
 /** Read only by presentation; supplied from the last living status snapshot. */
 export type DeathCue='none'|'frost'|'burn'|'arc'|'acid';
 /** Authored seconds shown before physics takes over a pose that is still moving. */
-const LEAD:Record<DeathCue,number>={none:0,arc:0,frost:.24,burn:.26,acid:.24};
+const LEAD:Record<DeathCue,number>={none:0,arc:0,frost:.24,burn:.14,acid:.12};
 const ELEMENT_LEAD=.415;
 
 /** Where and how hard the killing shot landed, from the accepted receipt. */
-export type DeathHit=Readonly<{x:number;z:number;angle:number;weapon?:string;pellets?:number}>;
+export type DeathHit=Readonly<{
+ x:number;z:number;angle:number;weapon?:string;pellets?:number;
+ sourceX?:number;sourceZ?:number;impulse?:number;upward?:number;
+ precision?:boolean;plateBroken?:boolean;exposedHit?:boolean;crit?:boolean;
+}>;
 /** What is left of a native launch. Velocity in metres per second. */
 export type DeathFlight=Readonly<{seconds:number;vx:number;vz:number}>;
 
@@ -122,6 +126,9 @@ export class DeathRagdolls {
  private readonly point=new T.Vector3();
  private readonly axis=new T.Vector3();
  private readonly spinQ=new T.Quaternion();
+ private admissionCap?:number;
+ setAdmissions(count?:number){this.admissionCap=count===undefined?undefined:Math.max(1,Math.floor(count));}
+ private get maxAdmissions(){return this.admissionCap??ADMISSIONS[this.tier];}
  setQuality(tier:'high'|'low'){
   this.tier=tier;this.pieces?.trim(tier==='low');
   this.makeRoom(0,0);
@@ -267,7 +274,7 @@ export class DeathRagdolls {
     if(duration>0){
      const bones=this.simulatedBones(model,family,cue),sunk=model.root.userData.deathLift??0,rootPosition=model.root.position.clone();
      model.root.userData.deathLift=0;model.root.position.y-=sunk;
-     this.authored.set(id,{id,model,family,velocity,cue,hit,age:0,duration,lead:Math.min(lead,duration),sunk,poses,rootPosition,anchor:rootPosition.clone(),
+     this.authored.set(id,{id,model,family,velocity,cue,hit,flight,age:0,duration,lead:Math.min(lead,duration),sunk,poses,rootPosition,anchor:rootPosition.clone(),
       tracks:bones.map(({bone})=>({bone,at:new T.Vector3(),turn:new T.Quaternion(),velocity:new T.Vector3(),spin:new T.Vector3()}))});
      return true;
     }
@@ -278,7 +285,7 @@ export class DeathRagdolls {
   model.freeze?.();
   // Building a body is the costly part. A mass kill spreads it over frames and
   // the rest wait in the pose they were shot in.
-  if(this.admitted>=ADMISSIONS||this.waiting||this.crowd){
+  if(this.admitted>=this.maxAdmissions||this.waiting||this.crowd){
    const sunk=model.root.userData.deathLift??0,rootPosition=model.root.position.clone();
    model.root.userData.deathLift=0;model.root.position.y-=sunk;
    this.authored.set(id,{id,model,family,velocity,cue,hit,flight,hold:true,age:0,duration:1,lead:0,sunk,poses,tracks:[],rootPosition,anchor:rootPosition.clone()});
@@ -287,7 +294,7 @@ export class DeathRagdolls {
   }
   return this.begin(id,model,family,velocity,cue,hit,flight,poses);
  }
- private admitted=0;private waiting=0;private crowd=false;private places=ADMISSIONS;
+ private admitted=0;private waiting=0;private crowd=false;private places:number=ADMISSIONS.high;
  private begin(id:number,model:ActorModel,family:string,velocity:{x:number;z:number},cue:DeathCue,hit:DeathHit|undefined,flight:DeathFlight|undefined,poses:BonePose[]):boolean{
   const record=this.blank(id,model,family,cue,poses,model.root.position.clone());
   if(!this.embody(record,true,true))return false;
@@ -296,7 +303,7 @@ export class DeathRagdolls {
   // The launch may be held for a few frames by the impact pause. The body takes
   // the blow standing and leaves the deck with the native motion.
   this.seedLean(record,velocity);
-  this.brace(record);
+  this.brace(record,hit);
   if(flight)record.pending=flight;
   else if(!hit){this.push(record,velocity);if(record.whole&&record.kg<=45)this.tumbleLight(record,record.lean.x,record.lean.y,0,55);}
   if(hit)this.strike(record,hit);
@@ -475,7 +482,7 @@ export class DeathRagdolls {
  }
  /** Grounded kill. Every leg still carries its share for a moment; the near
   * ones go first, so the body folds over them instead of dropping flat. */
- private brace(r:RagdollRecord){
+ private brace(r:RagdollRecord,hit?:DeathHit){
   if(!r.whole||r.parts.length<3)return;
   const {plan,kind}=r,tone=kind.tone+(r.cue==='arc'?.16:0),legs:Part[]=[];
   r.parts.forEach(part=>{
@@ -506,10 +513,12 @@ export class DeathRagdolls {
     arm.release=until-.05*i;for(const part of r.parts)if(part.parent===arm)part.release=arm.release;
    });
   }
+  const snappyKill=!!hit&&(hit.weapon==='rocket'||(hit.weapon==='shotgun'&&(hit.pellets??1)>=3)||hit.crit||hit.precision||hit.exposedHit||hit.plateBroken);
+  const hingeStiff=snappyKill?220:520,ballStiff=snappyKill?180:420;
   for(const part of r.parts)if(part.joint){
    part.held=true;
-   if(part.hinged)holdHinge(part.joint as RevoluteImpulseJoint,0,520,34);
-   else holdBall(part.joint!,420,30);
+   if(part.hinged)holdHinge(part.joint as RevoluteImpulseJoint,0,hingeStiff,snappyKill?20:34);
+   else holdBall(part.joint!,ballStiff,snappyKill?18:30);
   }
  }
  /** Ensure every death has a non-zero roll/lean direction, even status kills. */
@@ -525,18 +534,19 @@ export class DeathRagdolls {
  }
  /** Grounded lethal hit on a light crawler: curl legs and roll onto flank/back
   * with forward skid carry, without any launch arc. */
- private tumbleLight(r:RagdollRecord,dx:number,dz:number,side:number,impulse:number){
+ private tumbleLight(r:RagdollRecord,dx:number,dz:number,side:number,impulse:number,finisher=false){
   r.supports.length=0;
   for(const part of r.parts)if(part.held)this.relax(r,part);
   if(this.reduced)return;
   const hash=((Math.imul(r.id|0,0x9e3779b1)>>>0)/4294967296);
-  const rollSign=Math.abs(side)>.02?Math.sign(side):hash<.5?-1:1;
-  const roll=(15+hash*4)*rollSign,pitch=7.5+(1-hash)*2.5,yaw=(hash-.5)*8;
-  const skid=Math.min(2.6,impulse/r.kg*1.25);
+  const rollSign=Math.abs(side)>.01?Math.sign(side):hash<.5?-1:1;
+  const sideBias=Math.min(1,Math.abs(side)/.18);
+  const roll=(15+hash*4+sideBias*6)*rollSign,pitch=7.5+(1-hash)*2.5+sideBias*2.5,yaw=(hash-.5)*8+sideBias*3*rollSign;
+  const skid=Math.min(finisher?4.2:2.6,impulse/r.kg*(finisher?1.55:1.25));
   for(const part of r.parts){
    const limb=part.role==='upper'||part.role==='lower';
    part.vx+=dx*skid*(limb?.7:1);part.vz+=dz*skid*(limb?.7:1);
-   part.vy+=limb?.45:1.15;
+   part.vy+=limb?.45:1.25;
    if(!limb){
     part.wx+=dx*roll+dz*pitch;part.wy+=yaw;part.wz+=dz*roll-dx*pitch;
     this.writeAngular(part);
@@ -556,7 +566,9 @@ export class DeathRagdolls {
  /** Put the shot into the part it struck. Whatever that part cannot carry goes
   * to the mass behind it, and the joints drag the rest along. */
  private strike(r:RagdollRecord,hit:DeathHit){
-  const dx=Math.cos(hit.angle),dz=Math.sin(hit.angle),core=r.core!;
+  const angle=Number.isFinite(hit.angle)?hit.angle
+   :hit.sourceX!==undefined&&hit.sourceZ!==undefined?Math.atan2(hit.z-hit.sourceZ,hit.x-hit.sourceX):0;
+  const dx=Math.cos(angle),dz=Math.sin(angle),core=r.core!;
   const height=r.rootPosition.y+Math.min(1.05,r.model.height*.58);
   let struck=core,best=Infinity;
   for(const part of r.parts){
@@ -565,18 +577,23 @@ export class DeathRagdolls {
    const miss=Math.max(0,Math.hypot(side,y*.7)-reach)+Math.max(0,along)*.18;
    if(miss<best){best=miss;struck=part;}
   }
-  const base=WEAPON_IMPULSE[hit.weapon as keyof typeof WEAPON_IMPULSE]??70;
-  const impulse=Math.min(r.kg*4.2,base*(hit.weapon==='shotgun'?Math.max(1,hit.pellets??1):1))*(this.reduced?.35:1);
+  const base=hit.impulse!==undefined&&Number.isFinite(hit.impulse)&&hit.impulse>0
+   ?hit.impulse:(WEAPON_IMPULSE[hit.weapon as keyof typeof WEAPON_IMPULSE]??70);
+  const multiplier=hit.plateBroken?1.65:(hit.precision||hit.exposedHit||hit.crit)?1.3:1.0;
+  const finisher=hit.weapon==='rocket'||(hit.weapon==='shotgun'&&(hit.pellets??1)>=3);
+  const impulse=Math.min(r.kg*5.8,base*(hit.weapon==='shotgun'?Math.max(1,hit.pellets??1):1)*multiplier)*(this.reduced?.35:1);
   // A pending launch already carries the body; here only the struck part gives.
-  const own=Math.min(impulse,struck.mass*(r.pending?3:6)),rest=r.pending?0:impulse-own,c=struck.shape.center;
+  const own=Math.min(impulse,struck.mass*(r.pending?3.5:6.5)),rest=r.pending?0:impulse-own,c=struck.shape.center;
   const at=this.point.set(struck.at.x+c.x-dx*struck.shape.radius,struck.at.y+c.y+struck.shape.radius*.35,struck.at.z+c.z-dz*struck.shape.radius);
   // Aim the blow through the point of contact, not the middle of the limb.
   const side=T.MathUtils.clamp((hit.x-at.x)*-dz+(hit.z-at.z)*dx,-struck.shape.radius*1.4,struck.shape.radius*1.4);
   at.x-=dz*side;at.z+=dx*side;
-  struck.body.applyImpulseAtPoint({x:dx*own,y:own*.06,z:dz*own},at,true);
+  const liftBase=hit.upward??(hit.weapon==='rocket'?.32:finisher?.28:.22);
+  const liftFactor=T.MathUtils.clamp(liftBase/Math.sqrt(Math.max(20,r.kg)/70),.08,.38)*(this.reduced?.3:1);
+  struck.body.applyImpulseAtPoint({x:dx*own,y:own*liftFactor,z:dz*own},at,true);
   if(rest>0){
    const to=struck===core?struck:core,cc=to.shape.center;
-   to.body.applyImpulseAtPoint({x:dx*rest,y:0,z:dz*rest},{x:to.at.x+cc.x,y:to.at.y+cc.y+to.shape.radius*.3,z:to.at.z+cc.z},true);
+   to.body.applyImpulseAtPoint({x:dx*rest,y:rest*liftFactor*.5,z:dz*rest},{x:to.at.x+cc.x,y:to.at.y+cc.y+to.shape.radius*.3,z:to.at.z+cc.z},true);
   }
   for(const part of r.parts)this.readVelocity(part);
   r.lean.set(dx,dz);
@@ -586,7 +603,7 @@ export class DeathRagdolls {
    r.lean.set(fx/size*.62-fz/size*side*.78,fz/size*.62+fx/size*side*.78);
   }
   if(!r.pending&&r.kg<=45&&r.whole){
-   this.tumbleLight(r,dx,dz,side,impulse);
+   this.tumbleLight(r,dx,dz,side,impulse,finisher);
    return;
   }
   if(r.supports.length){
@@ -623,7 +640,7 @@ export class DeathRagdolls {
    const c=part.shape.center,rx=part.at.x+c.x-cx,ry=part.at.y+c.y-cy,rz=part.at.z+c.z-cz,trail=r.whole?TRAIL[part.role]*lag:0;
    part.wx=ox+carry*part.wx;part.wy=yaw+carry*part.wy;part.wz=oz+carry*part.wz;
    part.vx=yaw*rz-oz*ry-dx*trail+carry*part.vx;
-   part.vy=rise+oz*rx-ox*rz-trail*.3;
+   part.vy=rise+oz*rx-ox*rz-trail*.3+carry*Math.max(0,part.vy);
    part.vz=ox*ry-yaw*rx-dz*trail+carry*part.vz;
    this.writeLinear(part);this.writeAngular(part);
   }
@@ -636,10 +653,10 @@ export class DeathRagdolls {
  /** Report the native launch while it lasts. Call every frame it is live. */
  launch(id:number,flight:DeathFlight){
   const r=this.records.get(id);
-  if(!r){const waiting=this.authored.get(id);if(waiting?.hold)waiting.flight=flight;return;}
+  if(!r){const waiting=this.authored.get(id);if(waiting)waiting.flight=flight;return;}
   const ride=r.carriage,held=r.pending;
   if(held){
-   if(flight.seconds>=held.seconds-1e-4)return;
+   if(flight.seconds>held.seconds+1e-4)return;
    this.takeOff(r,flight);r.pending=undefined;return;
   }
   if(ride?.flying){
@@ -806,7 +823,7 @@ export class DeathRagdolls {
   this.spell-=delta;
   this.crowd=this.load().parts>CROWD[this.tier];
   // Under load, build bodies on the frames that do not solve.
-  this.places=!this.crowd?ADMISSIONS:this.accumulator+delta+1e-9>=2*STEP?0:1;
+  this.places=!this.crowd?this.maxAdmissions:this.accumulator+delta+1e-9>=2*STEP?0:1;
   for(const death of this.authored.values())this.lead(death,delta);
   this.admitted=0;
   let active=!!this.pieces?.active,falling=false;for(const r of this.records.values()){active ||= !r.settled;falling ||= r.falling;}
@@ -894,14 +911,14 @@ export class DeathRagdolls {
    }
    track.at.copy(point);track.turn.copy(spinQ);
   }
-  if(death.age<death.lead||this.admitted>=ADMISSIONS)return;
+  if(death.age<death.lead||this.admitted>=this.maxAdmissions)return;
   this.admitted++;
   this.authored.delete(death.id);
   const poses=this.capturePoses(model);
   const r=this.blank(death.id,model,death.family,death.cue,poses,model.root.position.clone());
   if(!this.embody(r,true)){this.settleWithoutPhysics(death.id,death);return;}
   r.age=death.age;r.poses=death.poses;r.rootPosition.copy(death.rootPosition);
-  r.rootPosition.y=death.rootPosition.y;this.starts++;
+  r.rootPosition.y=death.rootPosition.y;r.pending=death.flight;this.starts++;
   this.records.set(death.id,r);
   for(const part of r.parts){
    const track=death.tracks.find(t=>t.bone===part.bone);if(!track)continue;
@@ -914,10 +931,14 @@ export class DeathRagdolls {
   this.seedLean(r,death.velocity);
   if(r.whole){
    if(death.hit)this.strike(r,death.hit);
-   else if(r.kg<=45)this.tumbleLight(r,r.lean.x,r.lean.y,0,55);
-   if(r.kg>150)this.collapse(r);
+   else if(r.kg<=45&&!death.flight)this.tumbleLight(r,r.lean.x,r.lean.y,0,55);
+   if(death.flight){this.takeOff(r,death.flight);r.pending=undefined;}
+   else if(r.kg>150)this.collapse(r);
   }
-  else this.shatter(r);
+  else {
+   this.shatter(r);
+   if(death.flight){this.takeOff(r,death.flight);r.pending=undefined;}
+  }
   this.measureEnergy(r);
  }
  /** Move every part by the native step. Positions shift, velocities do not:
