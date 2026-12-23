@@ -125,6 +125,10 @@ export type DeployableSnapshot = Readonly<{
   durationMs: number;
   health: number;
   maxHealth: number;
+  /** Presentation-only Ordnance barrier flags. */
+  reinforced?: boolean;
+  plow?: boolean;
+  plowUpgraded?: boolean;
 }>;
 
 /** A lingering area effect that can be drawn: frost strip, fire line, napalm pool, blizzard, burning aura. */
@@ -210,7 +214,7 @@ export type AbilityEventPhase =
   | 'overdrive-ready';
 
 export type AbilityEvent = Readonly<{
-  transformation?:'siege-plow'|'shard-harvest'|'ember-relay'|'pilgrim-pylon'|'meltdown-core'|'scorched-fan'|'napalm-triplet';
+  transformation?:'siege-plow'|'shard-harvest'|'ember-relay'|'pilgrim-pylon'|'meltdown-core'|'scorched-fan'|'napalm-triplet'|'afterquake'|'fault-line'|'reinforced-bulwark';
   augment?: 'spreading-nova' | 'twin-glacier' | 'ice-road';
   vortexRadius?: number;
   /** Presentation-only coordinates for bounded targetIds (preserving victims killed by this burst). */

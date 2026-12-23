@@ -1649,6 +1649,23 @@ export class DepthRenderer {
   for(const shot of this.pendingShots){
    const id=shot.weapon??'pistol',profile=DISCHARGE[id];
    this.effects.shot(socket,shot.angle??p.angle,id,shot.form);
+   if(shot.bullRush){
+    const sa=shot.angle??p.angle,sdx=Math.cos(sa),sdz=Math.sin(sa),parting=shot.bullRushForm==='b';
+    this.effects.boons.meshPool.spawn({
+     kind:'cone',x:socket.x+sdx*.25,y:Math.max(.55,socket.y),z:socket.z+sdz*.25,
+     vx:sdx*3.5,vz:sdz*3.5,scale:parting?[.68,.42,.85]:[.45,.45,1.05],endScale:1.45,
+     rotY:Math.PI*.5-sa,life:parting?.18:.16,color:0xffb454,rimColor:0xfff7db,cover:.24,hdr:3.1,curve:'snap',
+    });
+    if(parting){
+     this.effects.boons.batch.deckRotated(15,p.x/UNIT-sdx*.55,p.y/UNIT-sdz*.55,1.25,1.45,sa+Math.PI,new T.Color(0x8da6bf),.82,.2,1.6);
+    }else if(this.options.bloom){
+     this.effects.boons.meshPool.spawn({
+      kind:'ring',x:socket.x+sdx*.38,y:Math.max(.55,socket.y),z:socket.z+sdz*.38,
+      scale:.22,endScale:.72,rotX:Math.PI*.5,rotY:Math.PI*.5-sa,
+      life:.14,color:0x8da6bf,rimColor:0xfff7db,cover:.2,hdr:2.9,curve:'snap',
+     });
+    }
+   }
    this.muzzleDuration=this.muzzleLife=profile.life*1.55;
    this.muzzlePeak=profile.light;
    this.muzzle.color.setHex(weaponLook?.tracer??profile.tint);

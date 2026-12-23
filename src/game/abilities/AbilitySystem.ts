@@ -707,7 +707,7 @@ export class AbilitySystem {
         ids = this.radial(cast, SLAM_RADIUS, abilityStat(cast.id, 'hit'), undefined, 700);
         if(this.host.has('fault-line')) {const end=this.laneEnd(cast,cast.angle,this.boon('fault-line', 'length'));this.addZone(cast.id,cast,0,this.boon('fault-line', 'duration')*(this.upgraded('fault-line')?1.5:1),this.boon('fault-line', 'tick'),false,end,this.boon('fault-line', 'width'),'fissure');}
 
-        if (this.host.has('afterquake' as MutationId) && this.afterquakes.length < 4) { this.afterquakes.push({ ...cast, delay: this.boon('afterquake', 'delay') }); this.event(cast.id, 'cast', cast, { durationMs: this.boon('afterquake', 'delay') }); }
+        if (this.host.has('afterquake' as MutationId) && this.afterquakes.length < 4) { const aqR = this.boon('afterquake', 'radius'); this.afterquakes.push({ ...cast, delay: this.boon('afterquake', 'delay') }); this.event(cast.id, 'cast', cast, { durationMs: this.boon('afterquake', 'delay'), radius: aqR, transformation: 'afterquake' }); }
         break;
       case 'cryo-nova': {
         const radius = cast.radius ?? 210, potency = this.potency(cast.id), damage = abilityStat(cast.id, 'hit');
@@ -940,7 +940,7 @@ export class AbilitySystem {
           this.event(id, 'burst', t, { radius: 32, targetIds: [t.id] });
           if (bulwarkCrush && this.host.has('reinforced-bulwark')) {
             const shockIds = this.radial({ id: 'bulwark', x: t.x, y: t.y, angle: dash.angle, target: t, remaining: 0 }, 110, this.boon('reinforced-bulwark', 'area'), undefined, 240, id, true, 'boon:reinforced-bulwark');
-            this.event('bulwark', 'burst', t, { radius: 110, targetIds: shockIds });
+            this.event('bulwark', 'burst', t, { radius: 110, targetIds: shockIds, angle: dash.angle, transformation: 'reinforced-bulwark' });
           }
         }
       }
@@ -1031,7 +1031,7 @@ export class AbilitySystem {
           if (zone.purpose === 'ice-road') this.host.cardWorked?.('ice-road', newlyChilled[0], outcome);
           else this.host.coreWorked?.(zone.ability, newlyChilled[0], outcome);
         }
-        if(zone.purpose==='fissure'){for(const f of [.125,.5,.875])this.event('seismic-slam','burst',{x:zone.x+(zone.x2-zone.x)*f,y:zone.y+(zone.y2-zone.y)*f},{radius:35,targetIds:[]});}
+        if(zone.purpose==='fissure'){const fAngle=Math.atan2(zone.y2-zone.y,zone.x2-zone.x);for(const f of [.125,.5,.875])this.event('seismic-slam','burst',{x:zone.x+(zone.x2-zone.x)*f,y:zone.y+(zone.y2-zone.y)*f},{radius:35,targetIds:[],angle:fAngle,transformation:'fault-line'});}
         if(zone.element==='pyro'&&this.host.has('ember-relay')&&(zone.pulses*250)%this.boon('ember-relay', 'interval')===0)this.relayEmbers(ids, zone.source);
         this.event(zone.ability, 'tick', zone, { entityId: zone.id, radius: zone.radius, targetIds: ids, targetX: zone.x2, targetY: zone.y2, width: zone.width, ...(zone.shape === 'strip' ? { length: Math.hypot(zone.x2-zone.x,zone.y2-zone.y) } : zone.ability === 'flashfire' ? { length: undefined, arcRadians: undefined } : {}) });
       }
@@ -1096,7 +1096,7 @@ export class AbilitySystem {
         if (hitBarrier && d.kind === 'barrier' && !d.shockCooldown && this.host.has('reinforced-bulwark')) {
           d.shockCooldown = 600;
           const shockIds = this.radial({ id: 'bulwark', x: d.x, y: d.y, angle: d.angle, target: d, remaining: 0 }, 110, this.boon('reinforced-bulwark', 'area'), undefined, 220, 'bulwark', true, 'boon:reinforced-bulwark');
-          this.event('bulwark', 'burst', d, { entityId: d.id, radius: 110, targetIds: shockIds });
+          this.event('bulwark', 'burst', d, { entityId: d.id, radius: 110, targetIds: shockIds, angle: d.angle, transformation: 'reinforced-bulwark' });
         }
       }
       if(d.kind==='barrier'&&this.host.has('siege-plow')&&d.tick<=TIMER_EPSILON){d.tick+=this.boon('siege-plow', 'interval');const plowDmg=this.boon('siege-plow','damage');for(const t of this.nearby(d,d.length/2+50))if(this.touches(d,t,t,t.radius+20)){this.host.damage(t,plowDmg,'bulwark','boon:siege-plow');if(this.host.launch(t,Math.cos(d.angle)*420,Math.sin(d.angle)*420,undefined,'siege-plow'))this.host.cardWorked?.('siege-plow',t,'Launched 1 enemy');this.event('bulwark','impact',d,{entityId:d.id,targetIds:[t.id],angle:d.angle,transformation:'siege-plow'});}}
@@ -1361,7 +1361,7 @@ export class AbilitySystem {
       state.active = countdown(state.active, ms);
       if (wasActive && !state.active && this.kit?.[slot] === 'overclock') this.event('overclock', 'end', this.host.player());
     }
-    for (let i = this.afterquakes.length - 1; i >= 0; i--) { const cast = this.afterquakes[i]; cast.delay = countdown(cast.delay, ms); if (cast.delay <= 0) { this.afterquakes.splice(i, 1); const r = this.boon('afterquake', 'radius'); const ids = this.radial(cast, r, this.boon('afterquake', 'area'), undefined, 420, cast.id, true, 'boon:afterquake'); this.event(cast.id, 'impact', cast, { radius: r, targetIds: ids }); } }
+    for (let i = this.afterquakes.length - 1; i >= 0; i--) { const cast = this.afterquakes[i]; cast.delay = countdown(cast.delay, ms); if (cast.delay <= 0) { this.afterquakes.splice(i, 1); const r = this.boon('afterquake', 'radius'); const ids = this.radial(cast, r, this.boon('afterquake', 'area'), undefined, 420, cast.id, true, 'boon:afterquake'); this.event(cast.id, 'impact', cast, { radius: r, targetIds: ids, transformation: 'afterquake' }); } }
     for (let i = this.delayedPulses.length - 1; i >= 0; i--) {
       const pulse = this.delayedPulses[i]; pulse.delay = countdown(pulse.delay, ms);
       if (pulse.delay <= 0) {
@@ -1415,7 +1415,7 @@ export class AbilitySystem {
       return [slot, Object.freeze({ slot, id: d.id, division: d.neutral ? null : d.rig, ready: enabled && !this.casts.length && !this.dash && (charges > 0 || slot === 'power' && shatterReady) && (slot !== 'overdrive' || (!state.active && !roomLimited)) && (slot !== 'power' || powerReady), charges, maxCharges: this.maxCharges(slot), cooldownRemainingMs: state.cooldowns.length ? Math.min(...state.cooldowns) : 0, cooldownMs: d.cooldownMs, castRemainingMs: state.cast, activeRemainingMs: state.active, activeMs: Math.max(d.id==='meltdown'&&this.host.has('meltdown-core')?this.boon('meltdown-core', 'duration'):d.id==='overload'&&this.host.has('live-wire')?(this.boon('live-wire', 'duration')*(this.upgraded('live-wire')?1.5:1)):d.id==='overclock'||d.id==='frost-trail'?abilityStat(d.id,'duration',this.potency(d.id)):d.durationMs, ...this.deployables.filter(e => ABILITY_CATALOG[e.ability].slot === slot).map(e => e.durationMs), ...this.zones.filter(e => this.zoneSlot(e) === slot).map(e => e.durationMs)) })];
     })) as AbilitiesSnapshot['slots'] : null;
     return this.cached = Object.freeze({ rig: this.rig, slots: slots && Object.freeze(slots), overdrive: Object.freeze({ charge: this.charge, ready: !!this.kit?.overdrive && this.charge >= 1 && !roomLimited, active: this.states.overdrive.active > 0, activeRemainingMs: this.states.overdrive.active, ...(roomLimited ? {roomLimited: true} : {}) }), invulnerable: this.invulnerable, dashing: this.dashing, hostileTimeScale: this.hostileTimeScale,
-      deployables: Object.freeze(this.deployables.map(d => { const { tick, assault, shockCooldown, linkCooldowns, twin, moved, ...entity } = d; return Object.freeze(entity); })),
+      deployables: Object.freeze(this.deployables.map(d => { const { tick, assault, shockCooldown, linkCooldowns, twin, moved, ...entity } = d; const extra = d.kind === 'barrier' ? { ...(this.host.has('reinforced-bulwark') ? { reinforced: true } : {}), ...(this.host.has('siege-plow') ? { plow: true, ...(this.upgraded('siege-plow') ? { plowUpgraded: true } : {}) } : {}) } : undefined; return Object.freeze(extra ? { ...entity, ...extra } : entity); })),
       zones: Object.freeze(this.zones.map(z => { const { tick, pulses, damage, source, ...zone } = z; return Object.freeze(zone); })),
       links: Object.freeze([
         ...this.deployables.filter(d => this.linkActive(d, p)).map(d => Object.freeze({ id: d.id, ability: 'tesla-pylon' as const, element: 'arc' as const, x: d.x, y: d.y, targetX: p.x, targetY: p.y, width: 28 })),

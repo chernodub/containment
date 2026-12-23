@@ -34,7 +34,7 @@ export type MutationHost = Readonly<{
   restored?:(card:import('./types').MutationId,amount:number)=>void;
   /** Presentation only: a card with no damage of its own just did its job at this point. */
   cardWorked?:(card:'shock-absorber'|'gravity-anchor'|'scavenger'|'glacial-wake'|'cryogenic'|'incendiary'|'breacher',x:number,y:number,outcome?:string)=>void;
-  effect?: (x: number, y: number, radius: number) => void;
+  effect?: (x: number, y: number, radius: number, metaId?: string) => void;
   elementalImpact?: (at:Point,impact:ElementalImpact)=>void;
   impactEligible?: (target:MutationTarget)=>boolean;
   bodyHit?:(target:MutationTarget,angle:number,impulse:number)=>void;
@@ -342,6 +342,18 @@ export class MutationRuntime {
         visit(element==='chill'?'ice':element,at,f.angle,f.age,f.duration,f.speed);
     }
   }
+  /** Presentation-only read-only visitor for Stampede hurtling bodies (Tier 3 / Tier 5). */
+  forEachKineticFlight(visit:(at:Point,angle:number,age:number,duration:number,speed:number,tier:3|5)=>void){
+    const count=this.evolution.breacherCount;
+    if(count<3)return;
+    const tier:3|5=count>=5?5:3;
+    for(const [id,launch] of this.#launches){
+      const f=launch.flight;
+      if(!f||!launch.ghost||f.speed<140)continue;
+      const at=launch.ghost??this.#positions.get(id);
+      if(at)visit(at,f.angle,f.age,f.duration,f.speed,tier);
+    }
+  }
 
   /** Only accepted weapon damage builds momentum. Pellets share a shot receipt
    * across ticks so a fan can deliver one shove and a subsequent killing blow. */
@@ -448,7 +460,7 @@ export class MutationRuntime {
     const speed=this.form('bull-rush')?this.n('bull-rush','launch'):250;
     const launched=this.#startLaunch(live??target,direction.x/length*speed,direction.y/length*speed,
       {chainId:receipt.shotId,depth:1},`${eventId}:launch`,this.form('bull-rush')?this.n('bull-rush','launchMs'):900,!live,true);
-    if(launched||live&&(live.immovable||live.resistant)&&!this.#launches.has(target.id))this.#host.boonEffect?.('impact',target.x,target.y);
+    if(launched||live&&(live.immovable||live.resistant)&&!this.#launches.has(target.id))this.#host.boonEffect?.('impact',target.x,target.y,undefined,undefined,undefined,undefined,Math.atan2(direction.y,direction.y===0&&direction.x===0?1:direction.x),'bull-rush',2,{form:this.form('bull-rush')});
   }
 
   /** Call after base projectile damage, preserving the target even when the hit was lethal. */
@@ -521,6 +533,7 @@ export class MutationRuntime {
      const live=this.#host.targets().find(t=>t.id===target.id&&t.health>0);
      if(live&&this.#startLaunch(live,direction.x/len*this.v('breacher','shove'),direction.y/len*this.v('breacher','shove'),{chainId:shotId,depth:1},`${eventId}:launch`,900,false,false,undefined,'breacher')){
       this.#breacherShoveReady.set(target.id,this.#time+350);
+      this.#host.boonEffect?.('impact',live.x,live.y,undefined,undefined,undefined,undefined,Math.atan2(direction.y,direction.x),'breacher',1);
       this.#host.cardWorked?.('breacher',live.x,live.y,'Launched 1 enemy');
      }
     }
@@ -543,7 +556,7 @@ export class MutationRuntime {
   }
 
   crossfirePrimary(shot:string,target:MutationTarget,weapon:BuildWeapon,swap:number):void{this.#elements.crossfirePrimary(shot,target,weapon,swap);}
-  wallBounce(shotId:string,point:Readonly<{x:number;y:number}>){return this.#elements.wallBounce(shotId,point);}
+  wallBounce(shotId:string,point:Readonly<{x:number;y:number}>,normal?:Point){return this.#elements.wallBounce(shotId,point,normal);}
   checkShotSegment(from:Point,to:Point,clipped=false):void{this.#elements.checkShotSegment(from,to,clipped);this.evolution.checkHunterSegment(from,to,false);}
   dashSegment(from:Point,to:Point):void{this.#elements.dashSegment(from,to);this.evolution.checkHunterSegment(from,to,true);}
   prepareDeckVise(point:{x:number;y:number}){return this.#elements.prepareDeckVise(point);}
@@ -887,7 +900,6 @@ export class MutationRuntime {
     const next={chainId:cause.chainId,depth:cause.depth+1};
     const amount=Math.min(this.n(card,'damageCap'),speed*this.n(card,'damagePerSpeed'))*this.#combat.potency(card);
     if(!this.#damage(hit,amount,{type:'damage',targetId:String(hit.id),amount,source:'secondary',cause:next,id,creditBoon:card}))return;
-    this.#host.boonEffect?.('impact',hit.x,hit.y);
     let dx=direction.x,dy=direction.y;
     if(form==='b'){
       const side=this.#ordnanceTargets(hit,t=>{
@@ -910,8 +922,10 @@ export class MutationRuntime {
       }
     }
     const length=Math.hypot(dx,dy),force=Math.min(speed,this.n(card,'speedCap'))*this.n(card,'transfer');
+    const outNx=length?dx/length:1,outNy=length?dy/length:0;
+    this.#host.boonEffect?.('impact',hit.x,hit.y,hit.x+outNx*96,hit.y+outNy*96,undefined,undefined,Math.atan2(outNy,outNx),card,2,{form,stacks:cause.depth});
     const live=this.#host.targets().find(t=>t.id===hit.id&&t.health>0);
-    if(length)this.#startLaunch(live??hit,dx/length*force,dy/length*force,next,`${id}:transfer`,900,!live);
+    if(length)this.#startLaunch(live??hit,outNx*force,outNy*force,next,`${id}:transfer`,900,!live);
   }
 
   #ordnanceTargets(origin:MutationTarget,eligible:(t:MutationTarget)=>boolean){
@@ -934,9 +948,9 @@ export class MutationRuntime {
       const d=Math.hypot(dx,dy);
       return d<=length&&forward>=d*Math.cos(this.n(card,'halfAngle')*Math.PI/180);
     }).slice(0,this.n(card,'targets'));
-    let paid=false;
+    let paidCount=0;
     for(const t of targets)if(this.#damage(t,amount,{type:'damage',targetId:String(t.id),amount,source:'secondary',visual:'wall-slam',cause:next,id:`${id}:wave:${t.id}`,creditBoon:card})){
-      if(!paid){paid=true;this.#host.boonEffect?.('impact',t.x,t.y,undefined,undefined,length,undefined,Math.atan2(normal.y,normal.x));}
+      paidCount++;
       if(push>0){
         if(form==='a'){
           const tx=-normal.y,ty=normal.x;
@@ -947,6 +961,7 @@ export class MutationRuntime {
         }
       }
     }
+    if(paidCount>0)this.#host.boonEffect?.('blast',origin.x,origin.y,undefined,undefined,length,undefined,Math.atan2(normal.y,normal.x),card,2,{form,stacks:paidCount});
   }
 
   #remember(target: MutationTarget): void {

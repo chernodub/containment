@@ -33,7 +33,7 @@ type Host={
  ignite:(target:MutationTarget,cause:BuildCause,id:string,react?:boolean,firestorm?:boolean,resonantSpread?:boolean,tick?:number,duration?:number)=>void;
  damage:(target:MutationTarget,amount:number,cause:BuildCause,id:string,source?:'status'|'boon',beforeDamage?:()=>void,card?:DamageCardKey,outcome?:string|false)=>boolean;
  push:(target:MutationTarget,dx:number,dy:number,cause:BuildCause,id:string)=>boolean|void;
- explosion?:(x:number,y:number,radius:number)=>void;
+ explosion?:(x:number,y:number,radius:number,metaId?:string)=>void;
  visible:(a:Point,b:Point)=>boolean;
  spentImpact:(chain:string,id:number)=>ImpactElement|undefined;
  effect:BoonEffectSink;
@@ -147,7 +147,7 @@ export class ElementalRuntime{
    let launched=false;
    if(!this.strike(t,protocol(body,'direct'),cause,`${id}:${body}`,'boon',()=>{launched=launch(protocol(body,'launch'));}))return false;
    // An ordinary enemy that is already flying faster keeps its launch: only one too heavy to launch is staggered.
-   this.h.effect('impact',t.x,t.y);return launched||!(t.immovable||t.resistant||t.guardian)||'resisted';
+   this.h.effect('impact',t.x,t.y,undefined,undefined,undefined,undefined,Math.atan2(direction.y,direction.x),body,3);return launched||!(t.immovable||t.resistant||t.guardian)||'resisted';
   },`${body}:${t.id}`,Math.atan2(direction.y,direction.x));
   if(this.has(cable)&&!this.carriedCharge&&this.shocked(t.id)&&(this.cooldowns.get(`${cable}:${t.id}`)??0)<=this.time){
    this.carriedCharge={cause,id,enemy:t.id};
@@ -788,7 +788,7 @@ export class ElementalRuntime{
    this.h.effect('frost',t.x,t.y,other.x,other.y,undefined,undefined,ang,card,2,{form});
   }
  }
- private handlingBounce(shot:string,point:Point,exclude?:number,direction?:Point,_weapon?:BuildWeapon){
+ private handlingBounce(shot:string,point:Point,exclude?:number,direction?:Point,_weapon?:BuildWeapon,normal?:Point){
   const card='ricochet-rounds',form=this.form(card),key=`handling-bounce:${shot}`;
   if(this.once.has(key)||(this.cooldowns.get('ricochet')??0)>this.time)return;
   const victim=this.nearby(point,this.n(card,'range'),1,exclude,point,t=>{
@@ -803,7 +803,7 @@ export class ElementalRuntime{
   const cause={chainId:shot,depth:1};
   if(victim&&this.strike(victim,this.n(card,'damage')*this.h.combat.potency(card),cause,`${shot}:wallbounce`)){
    this.first('handling-bounce',shot);this.ready('ricochet',this.n(card,'cooldown'));
-   this.h.effect('impact',point.x,point.y,victim.x,victim.y);
+   this.h.effect('impact',point.x,point.y,victim.x,victim.y,undefined,undefined,form==='a'&&normal?Math.atan2(normal.y,normal.x):Math.atan2(victim.y-point.y,victim.x-point.x),card,2,form?{form}:undefined);
    if(form==='a'){
     const push=this.n(card,'push');
     if(push>0){const dx=victim.x-point.x,dy=victim.y-point.y,d=Math.hypot(dx,dy)||1;this.h.push(victim,dx/d*push,dy/d*push,cause,`${shot}:wallbounce-push`);}
@@ -815,12 +815,12 @@ export class ElementalRuntime{
    return victim;
   }
  }
- wallBounce(shotId:string,point:Point){
+ wallBounce(shotId:string,point:Point,normal?:Point){
   const form=this.form('ricochet-rounds');
-  if(form)return form==='a' ? this.handlingBounce(shotId,point) : undefined;
+  if(form)return form==='a' ? this.handlingBounce(shotId,point,undefined,undefined,undefined,normal) : undefined;
   if(!this.has('ricochet-rounds')||!this.first('wallbounce',shotId))return;
   const other=this.nearby(point,this.v('ricochet-rounds','radius'),this.v('ricochet-rounds','targets'))[0];
-  if(other){this.strike(other,this.v('ricochet-rounds','direct'),{chainId:shotId,depth:1},`${shotId}:wallbounce`);this.h.effect('impact',point.x,point.y,other.x,other.y);}
+  if(other){this.strike(other,this.v('ricochet-rounds','direct'),{chainId:shotId,depth:1},`${shotId}:wallbounce`);this.h.effect('impact',point.x,point.y,other.x,other.y,undefined,undefined,normal?Math.atan2(normal.y,normal.x):Math.atan2(other.y-point.y,other.x-point.x),'ricochet-rounds',2);}
  }
  crossfirePrimary(shot:string,t:MutationTarget,weapon:BuildWeapon,swap:number){
   const cause={chainId:shot,depth:1},id=`${shot}:element:${t.id}`;
@@ -1037,7 +1037,9 @@ export class ElementalRuntime{
    const charge=this.charges.shift()!,boon='demolition-protocol',radius=protocol(boon,'radius'),launch=protocol(boon,'launch');
    const id=this.h.combat.nextMutationEventId(boon),cause={chainId:id,depth:0};
    this.demolitionChains.set(id,charge.canReplant);
-   this.h.explosion?.(charge.point.x,charge.point.y,radius);
+   const inwardAngle=Math.atan2(charge.inward.y,charge.inward.x);
+   this.h.effect('blast',charge.point.x,charge.point.y,charge.point.x+charge.inward.x*radius,charge.point.y+charge.inward.y*radius,radius,720,inwardAngle,boon,4);
+   this.h.explosion?.(charge.point.x,charge.point.y,radius,'demolition-protocol');
    for(const victim of this.nearby(charge.point,radius,BUILD_LIMITS.maxAreaTargets,undefined,charge.anchor)){
     if(!this.strike(victim,protocol(boon,'area'),cause,`${id}:${victim.id}`))continue;
     const dx=victim.x-charge.point.x,dy=victim.y-charge.point.y,len=Math.hypot(dx,dy)||1;
@@ -1153,7 +1155,7 @@ export class ElementalRuntime{
    const fuseArm=this.n('volatile-remains',fuseForm==='b'?'life':'delay');
    for(const fuse of this.fuses)if(fuse.at>this.time)visit(fuseKind,fuse.x,fuse.y,fuseRadius,fuse.at-this.time,fuseArm);
   }
-  for(const charge of this.charges)if(charge.at>this.time)visit('charge-demo',charge.point.x,charge.point.y,protocol('demolition-protocol','radius'),charge.at-this.time,500);
+  for(const charge of this.charges)if(charge.at>this.time)visit('charge-demo',charge.point.x,charge.point.y,protocol('demolition-protocol','radius'),charge.at-this.time,500,{angle:Math.atan2(charge.inward.y,charge.inward.x)});
  }
  get liveOrbs(){return this.orbs.filter(orb=>orb.until>this.time).map(({x,y})=>({x,y}));}
  get liveDashFuses(){return this.fuses.filter(fuse=>fuse.at>this.time).map(({x,y})=>({x,y}));}

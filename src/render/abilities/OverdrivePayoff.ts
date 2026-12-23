@@ -174,7 +174,27 @@ export class OverdrivePayoff {
     column.range = .22; column.h0 = .05; column.h1 = 3.6; column.color = AMBER; column.intensity = .9;
     k.flash(x, z, AMBER, 10, 5, 4, Math.max(.2, charge));
     k.camera(.18);
-    // Charge converges on the rig: sparks fly inward from a 2.5 m shell.
+    // Charge converges on the rig: sparks fly inward from a 2.5 m shell + 2x 3D magnetic breech-charger rings.
+    const ringLife = Math.max(.2, charge);
+    for (let i = 0; i < (k.low ? 1 : 2); i++) {
+      k.spawnBoonMesh({
+        kind: 'ring',
+        x,
+        y: .85,
+        z,
+        scale: 1.4 + i * .35,
+        endScale: .25,
+        rotX: Math.PI * .5,
+        rotY: Math.PI * .5 - i * .3,
+        spinY: i ? -4.5 : 4.5,
+        life: ringLife,
+        color: AMBER,
+        rimColor: WHITE,
+        cover: .22,
+        hdr: 2.8,
+        curve: 'implode',
+      });
+    }
     for (let i = 0, n = k.low ? 6 : 20; i < n; i++) {
       const a = i * 2.39996, d = 2.2 + (i % 4) * .2, life = Math.max(.15, charge * .9);
       k.mote('spark', x + Math.cos(a) * d, .4 + (i % 3) * .4, z + Math.sin(a) * d,

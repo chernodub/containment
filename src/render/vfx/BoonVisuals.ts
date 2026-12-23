@@ -41,6 +41,14 @@ import {
   isArcProtocolId,
   type ArcDrawContext,
 } from './arcFx';
+import {
+  drawBullRushCue,
+  drawDemolitionSite,
+  drawOrdnanceBurst,
+  drawStampedeFlight,
+  isOrdnanceBurstId,
+  type OrdnanceDrawContext,
+} from './ordnanceFx';
 import { gunFlightLift } from '../motion/Tumble';
 
 export interface BoonFeedback {
@@ -239,6 +247,20 @@ export class BoonVisuals {
     calm: false,
     spawn3D: false,
   };
+  private readonly ordCtx: OrdnanceDrawContext = {
+    batch: undefined as unknown as BoonBatch,
+    meshPool: undefined,
+    feedback: {
+      flash: (x, y, z, color, intensity, radius, duration, priority) =>
+        this.emitFlash(x, y, z, color, intensity, radius, duration, priority),
+      shock: (x, z, radius, strength, duration, heat = false) =>
+        this.emitShock(x, z, radius, strength, duration, heat),
+    },
+    time: 0,
+    low: false,
+    calm: false,
+    spawn3D: false,
+  };
   private readonly scratchColor = new T.Color();
   private readonly showcaseCuts: ShowcaseCutEntry[] = [];
   private showcaseLife = 0;
@@ -257,6 +279,8 @@ export class BoonVisuals {
     this.pyroCtx.meshPool = this.meshPool;
     this.arcCtx.batch = this.batch;
     this.arcCtx.meshPool = this.meshPool;
+    this.ordCtx.batch = this.batch;
+    this.ordCtx.meshPool = this.meshPool;
     this.evolution = new EvolutionArt(this.batch, this.meshPool, this.feedback);
   }
 
@@ -449,7 +473,8 @@ export class BoonVisuals {
         e.protocol === 'icebreaker' ||
         e.protocol === 'frost-pocket' ||
         e.protocol === 'cold-circuit' ||
-        e.protocol === 'firestorm')
+        e.protocol === 'firestorm' ||
+        e.protocol === 'demolition-protocol')
     ) {
       return false;
     }
@@ -580,6 +605,10 @@ export class BoonVisuals {
     this.arcCtx.low = low;
     this.arcCtx.calm = calm;
     this.arcCtx.spawn3D = false;
+    this.ordCtx.time = this.time;
+    this.ordCtx.low = low;
+    this.ordCtx.calm = calm;
+    this.ordCtx.spawn3D = false;
     this.batch.begin(low, effectiveFlash);
     let links = 0;
     this.frameFlashes = 0;
@@ -610,6 +639,10 @@ export class BoonVisuals {
     if (thunderCharge >= 0.65 && game) {
       drawThunderheadChargeCue(this.arcCtx, game.player.x / UNIT, game.player.y / UNIT, thunderCharge);
     }
+    const rush = game?.bullRushState;
+    if (rush && game) {
+      drawBullRushCue(this.ordCtx, game.player.x / UNIT, game.player.y / UNIT, rush.remainingMs, rush.durationMs, rush.angle, rush.form, rush.inBurst);
+    }
     this.evolution.update(game, dt, this.time, low, calm);
     for (let i = 0; i < this.count; i++) {
       const b = this.slots[i];
@@ -619,6 +652,7 @@ export class BoonVisuals {
       this.link(b, this.batch.remaining - links);
     }
     game?.forEachElementalFlight(this.flight);
+    game?.forEachKineticFlight(this.kineticFlight);
     for (let rank = Priority.Protocol; rank >= Priority.Utility && !this.batch.full; rank--) {
       for (let i = this.count - 1; i >= 0 && !this.batch.full; i--) {
         const b = this.slots[i];
@@ -791,6 +825,12 @@ export class BoonVisuals {
     }
   }
 
+  private readonly kineticFlight = (at: { x: number; y: number }, angle: number, age: number, duration: number, speed: number, tier: 3 | 5) => {
+    const x = at.x / UNIT,
+      z = at.y / UNIT;
+    if (!this.visible(x, z, 1.8)) return;
+    drawStampedeFlight(this.ordCtx, x, z, angle, age, duration, speed, tier);
+  };
   private readonly site: BoonSiteVisitor = (kind, px, py, radius, ms, arming, meta) => {
     const x = px / UNIT,
       z = py / UNIT,
@@ -810,6 +850,10 @@ export class BoonVisuals {
     }
     if (kind === 'mine' || kind === 'orb' || kind === 'primer') {
       drawArcSite(this.arcCtx, kind, x, z, r, ms, arming, meta);
+      return;
+    }
+    if (kind === 'charge-demo') {
+      drawDemolitionSite(this.ordCtx, x, z, r, ms, arming, meta?.angle ?? 0);
       return;
     }
     q.deck(Cut.Reticle, x, z, 0.58, ordnance, 0.92, Math.max(0, 1 - ms / 900), 1.6);
@@ -880,6 +924,18 @@ export class BoonVisuals {
         {
           x, z, u, v, radius: b.radius, angle: b.angle, seed, t, age: b.age, life: b.life,
           linked: true, impact: false, kind, meta: b.meta, protocol: b.protocol,
+        },
+        esc,
+      )) {
+        b.meshSpawned = true;
+        return;
+      }
+      this.ordCtx.spawn3D = spawn3D;
+      if (drawOrdnanceBurst(
+        this.ordCtx,
+        {
+          x, z, u, v, radius: b.radius, angle: b.angle, seed, t, age: b.age, life: b.life,
+          linked: true, kind, meta: b.meta, protocol: b.protocol,
         },
         esc,
       )) {
@@ -1201,6 +1257,20 @@ export class BoonVisuals {
         return;
       }
     }
+    if (isOrdnanceBurstId(b.protocol) || isOrdnanceBurstId(b.meta?.id)) {
+      this.ordCtx.spawn3D = !b.meshSpawned;
+      if (drawOrdnanceBurst(
+        this.ordCtx,
+        {
+          x, z, u: b.u, v: b.v, radius: b.radius, angle: b.angle, seed: b.seed, t, age: b.age, life: b.life,
+          linked: b.linked, kind: b.kind, meta: b.meta ?? { id: b.protocol, tier: singular ? 4 : 3 }, protocol: b.protocol,
+        },
+        esc,
+      )) {
+        b.meshSpawned = true;
+        return;
+      }
+    }
     if (isPyroProtocolId(b.protocol) || isPyroProtocolId(b.meta?.id)) {
       this.pyroCtx.spawn3D = !b.meshSpawned;
       if (drawPyroProtocol(
@@ -1487,6 +1557,15 @@ export class BoonVisuals {
           b.meshSpawned = true;
           return;
         }
+        this.ordCtx.spawn3D = !b.meshSpawned;
+        if (drawOrdnanceBurst(
+          this.ordCtx,
+          { x, z, u: b.u, v: b.v, radius: r, angle: b.angle, seed, t, age: b.age, life: b.life, linked: b.linked, kind, meta: b.meta },
+          esc,
+        )) {
+          b.meshSpawned = true;
+          return;
+        }
       }
       const h = 0.7 + 0.38 * ease(t);
       q.deck(Cut.Reticle, x, z, Math.max(0.85, r * 0.92), c, fade, t, 1.6 * esc.hdr);
@@ -1535,6 +1614,18 @@ export class BoonVisuals {
       this.arcCtx.spawn3D = spawn3D;
       if (drawArcBurst(
         this.arcCtx,
+        {
+          x, z, u: b.u, v: b.v, radius: r, angle: b.angle, seed, t, age: b.age, life: b.life,
+          linked: false, kind, meta: b.meta, protocol: b.protocol,
+        },
+        esc,
+      )) {
+        b.meshSpawned = true;
+        return;
+      }
+      this.ordCtx.spawn3D = spawn3D;
+      if (drawOrdnanceBurst(
+        this.ordCtx,
         {
           x, z, u: b.u, v: b.v, radius: r, angle: b.angle, seed, t, age: b.age, life: b.life,
           linked: false, kind, meta: b.meta, protocol: b.protocol,
