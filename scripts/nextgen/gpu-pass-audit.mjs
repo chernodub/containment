@@ -201,6 +201,8 @@ export function installGpuPassAudit(configuration = {}) {
     else if (material === resources?.gtao?.denoiseMaterial) name = 'aoDenoise';
     else if (material === resources?.extract) name = 'bloomExtract';
     else if (material === resources?.blur) name = target === resources.bloomB ? 'bloomBlurHorizontal' : 'bloomBlurVertical';
+    else if (material === resources?.downsample) name = 'bloomDownsample';
+    else if (material === resources?.upsample) name = 'bloomUpsample';
     else if (material === resources?.distort) name = 'distortion';
     else if (material === resources?.composite || material === resources?.combatComposite || material === resources?.grade?.composite) name = 'composite';
     else if (material === resources?.antialias) name = 'finalAA';
@@ -210,7 +212,10 @@ export function installGpuPassAudit(configuration = {}) {
   function memoryInventory() {
     const textures=new Set(),targets=new Set(targetInventory);
     if(r.post?.softDepth?.target)targets.add(r.post.softDepth.target);
-    for(const value of Object.values(r.post?.resources??{}))if(value?.isWebGLRenderTarget)targets.add(value);
+    for(const value of Object.values(r.post?.resources??{})){
+      if(value?.isWebGLRenderTarget)targets.add(value);
+      else if(Array.isArray(value))for(const item of value)if(item?.isWebGLRenderTarget)targets.add(item);
+    }
     const visitTexture=value=>{if(value?.isTexture)textures.add(value);};
     for(const scene of [r.scene,r.hudScene])scene?.traverse(object=>{
       visitTexture(object.skeleton?.boneTexture);

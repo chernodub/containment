@@ -201,17 +201,20 @@ export function applyFloorVariation(material: T.MeshStandardMaterial, environmen
           diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.09,.94,.89),heat*.15);
         }`);
       shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        float roomFloorPolish=smoothstep(0.28,0.82,roomFloorMacro)*(1.0-roomFloorStain*0.25);
-        roughnessFactor=clamp(roughnessFactor-roomFloorPolish*0.12-roomFloorScuff*0.025+roomFloorStain*0.06-roomFloorWet*0.27-(deckScrape-.12)*.06+(deckSilt-.58)*.06+deckGrain*.008,mix(0.64,0.28,roomFloorWet),1.0);`);
+        float roomFloorPolish=smoothstep(0.24,0.78,roomFloorMacro)*(1.0-roomFloorStain*0.28);
+        roughnessFactor=clamp(roughnessFactor-roomFloorPolish*0.18-roomFloorScuff*0.04+roomFloorStain*0.10-roomFloorWet*0.34-(deckScrape-.12)*.14-max(deckWear,0.0)*.08+(deckSilt-.58)*.10+deckGrain*.008,mix(0.36,0.14,roomFloorWet),1.0);`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        float deckMetalEdge=max(deckWear,0.0)*0.22+max(deckScrape,0.0)*0.18;
+        metalnessFactor=clamp(metalnessFactor+deckMetalEdge,0.0,0.78);`);
     };
-    material.customProgramCacheKey = () => `${previousKey}:room-floor-macro-v12-equipment-context:${genericDeck ? 'plates' : 'authored'}`;
+    material.customProgramCacheKey = () => `${previousKey}:room-floor-macro-v13-pbr-specular:${genericDeck ? 'plates' : 'authored'}`;
     material.needsUpdate = true;
   }
   if(practicalShapes)uniforms.practicals.value=practicalShapes;
   uniforms.apertureOnly.value=material.userData.architectureApertureOnly?1:0;
   uniforms.pattern.value.fromArray(patterns[environment]);
   uniforms.albedoGain.value = ({cryogenics:4.8,habitation:6.4,security:6.8,cargo:4.8,communications:4.8,engineering:7.2,maintenance:9,infested:7.4,containment:8,reactor:3.2} as const)[environment];
-  uniforms.wetness.value = environment === 'maintenance' ? 1 : environment === 'infested' ? .28 : environment === 'cryogenics' ? .18 : 0;
+  uniforms.wetness.value = ({maintenance:1,cryogenics:.48,infested:.45,reactor:.38,engineering:.35,containment:.32,security:.28,cargo:.24,communications:.22,habitation:.14} as const)[environment];
   uniforms.grime.value = environment === 'reactor' ? .3 : environment === 'cargo' || environment === 'engineering' ? .32 : environment === 'infested' ? .32 : environment === 'containment' ? .1 : .2;
 }
 

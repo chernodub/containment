@@ -19,7 +19,7 @@ import { DistortionField, distortionFragment } from './DistortionField';
 import { DepthGTAO } from './DepthGTAO';
 import { SoftParticleDepth } from './SoftParticleDepth';
 import {
-  bloomBlurFragment, bloomExtractFragment, compositeFragment, GRADE_SIZE, gradeSliceFragment, occlusionFragment, screenVertex,
+  bloomDownsampleFragment, bloomExtractFragment, bloomUpsampleFragment, compositeFragment, GRADE_SIZE, gradeSliceFragment, occlusionFragment, screenVertex,
 } from './shaders';
 import { DEFAULT_POST_MOOD, type PostMood } from './types';
 
@@ -153,12 +153,13 @@ type PostResources = {
   ao: WebGLRenderTarget;
   aoDenoised: WebGLRenderTarget;
   gtao: DepthGTAO;
-  bloomA: WebGLRenderTarget;
-  bloomB: WebGLRenderTarget;
+  bloomDown: WebGLRenderTarget[];
+  bloomUp: WebGLRenderTarget[];
   distortion: WebGLRenderTarget;
   occlusion: ShaderMaterial;
   extract: ShaderMaterial;
-  blur: ShaderMaterial;
+  downsample: ShaderMaterial;
+  upsample: ShaderMaterial;
   distort: ShaderMaterial;
   composite: ShaderMaterial;
   combatComposite?: ShaderMaterial;
@@ -239,6 +240,11 @@ export class PostPipeline {
   private agx = true;
   private occlusionAlgorithm: AmbientOcclusionAlgorithm = 'gtao';
   private readonly savedClearColor = new Color();
+  private readonly keyLightWorldDir = new Vector3(-0.5, 0.7, 0.5).normalize();
+  private readonly keyLightViewDir = new Vector3();
+  private readonly upViewDir = new Vector3();
+  private readonly upProbeA = new Vector3();
+  private readonly upProbeB = new Vector3();
   private focusDistance = 26;
   private menuPresentation = false;
   private readonly flameGrade = new Vector3();
@@ -313,6 +319,15 @@ export class PostPipeline {
     this.resources?.gtao.setCamera(camera);
   }
 
+  /** Sets the normalized world-space direction pointing toward the active key light for contact shadows. */
+  setKeyLightDirection(x: number, y: number, z: number): void {
+    const lenSq = x * x + y * y + z * z;
+    if (Number.isFinite(lenSq) && lenSq > 1e-8) {
+      const invLen = 1 / Math.sqrt(lenSq);
+      this.keyLightWorldDir.set(x * invLen, y * invLen, z * invLen);
+    }
+  }
+
   /** GTAO is the default; contact is retained for matching-scene cost comparisons. */
   setAmbientOcclusionAlgorithm(algorithm: AmbientOcclusionAlgorithm): void {
     this.occlusionAlgorithm = algorithm;
@@ -381,7 +396,7 @@ export class PostPipeline {
       this.renderer.toneMapping = NoToneMapping;
       const offscreen = resources.combatComposite
         ? [resources.occlusion, resources.gtao.depthMaterial, resources.gtao.material, resources.gtao.denoiseMaterial, resources.extract,
-          resources.blur, resources.distort]
+          resources.downsample, resources.upsample, resources.distort]
         : [];
       const { grade } = resources;
       if (grade && grade.baked !== grade.key) offscreen.push(grade.slice);
@@ -481,8 +496,6 @@ export class PostPipeline {
         if (warm) this.draw(r.occlusion, r.ao);
         if (this.occlusionAlgorithm === 'gtao' || warm) {
           r.gtao.update(this.camera);
-          // Both passes need the same quarter-size RG16F storage at
-          // different times. Distortion overwrites every pixel when used.
           this.draw(r.gtao.depthMaterial, r.distortion);
           this.draw(r.gtao.material, r.ao);
           r.gtao.denoiseMaterial.uniforms.tDiffuse.value = r.ao.texture;
@@ -492,21 +505,22 @@ export class PostPipeline {
       }
       beforePresent?.();
       if (this.tier==='high'&&(this.options.bloom || warm)) {
-        this.draw(r.extract, r.bloomA);
-        // Iteration 1: tight luminous rim around bright VFX cores and electric arcs.
-        r.blur.uniforms.tInput.value = r.bloomA.texture;
-        r.blur.uniforms.direction.value.set(1.15 / r.bloomA.width, 0);
-        this.draw(r.blur, r.bloomB);
-        r.blur.uniforms.tInput.value = r.bloomB.texture;
-        r.blur.uniforms.direction.value.set(0, 1.15 / r.bloomB.height);
-        this.draw(r.blur, r.bloomA);
-        // Iteration 2: wider atmospheric halo reusing bloomA/bloomB (+0 targets, +0 compiles).
-        r.blur.uniforms.tInput.value = r.bloomA.texture;
-        r.blur.uniforms.direction.value.set(2.35 / r.bloomA.width, 0);
-        this.draw(r.blur, r.bloomB);
-        r.blur.uniforms.tInput.value = r.bloomB.texture;
-        r.blur.uniforms.direction.value.set(0, 2.35 / r.bloomB.height);
-        this.draw(r.blur, r.bloomA);
+        this.draw(r.extract, r.bloomDown[0]);
+        for (let i = 1; i < r.bloomDown.length; i++) {
+          const src = r.bloomDown[i - 1];
+          r.downsample.uniforms.tInput.value = src.texture;
+          r.downsample.uniforms.texelSize.value.set(1 / src.width, 1 / src.height);
+          this.draw(r.downsample, r.bloomDown[i]);
+        }
+        let low = r.bloomDown[r.bloomDown.length - 1];
+        for (let i = r.bloomUp.length - 1; i >= 0; i--) {
+          const high = r.bloomDown[i];
+          r.upsample.uniforms.tLow.value = low.texture;
+          r.upsample.uniforms.tHigh.value = high.texture;
+          r.upsample.uniforms.texelSize.value.set(1 / low.width, 1 / low.height);
+          this.draw(r.upsample, r.bloomUp[i]);
+          low = r.bloomUp[i];
+        }
       }
       const distortionEnabled=this.tier==='high'&&this.options.distortion;
       if(distortionEnabled)this.distortion.update(dt,this.camera);
@@ -518,7 +532,19 @@ export class PostPipeline {
       const u = r.composite.uniforms;
       u.tAO.value = this.occlusionAlgorithm === 'gtao' ? r.aoDenoised.texture : r.ao.texture;
       u.projectionInverse.value.copy(this.camera.projectionMatrixInverse);
+      u.projection.value.copy(this.camera.projectionMatrix);
       u.cameraWorld.value.copy(this.camera.matrixWorld);
+      this.keyLightViewDir.copy(this.keyLightWorldDir).transformDirection(this.camera.matrixWorldInverse);
+      u.keyLightViewDir.value.copy(this.keyLightViewDir);
+      this.upViewDir.set(0, 1, 0).transformDirection(this.camera.matrixWorldInverse);
+      this.upProbeA.set(0, 0, -this.focusDistance);
+      this.upProbeB.copy(this.upProbeA).add(this.upViewDir);
+      this.upProbeA.applyMatrix4(this.camera.projectionMatrix);
+      this.upProbeB.applyMatrix4(this.camera.projectionMatrix);
+      u.upScreenOffset.value.set(
+        (this.upProbeB.x - this.upProbeA.x) * 0.5,
+        (this.upProbeB.y - this.upProbeA.y) * 0.5,
+      );
       u.time.value = this.time;
       u.inkWear.value=this.tier==='high'&&this.diagnosticInkWear?1:0;
       u.inkMode.value=this.options.inkOutlines==='off'?0:this.options.inkOutlines==='silhouette'?1:2;
@@ -582,8 +608,16 @@ export class PostPipeline {
     const ao = this.target(1, 1);
     // F11: only red is consumed after denoise; retain identical half-float precision.
     const aoDenoised = this.target(1, 1);aoDenoised.texture.format=RedFormat;
-    const bloomA = this.target(1, 1);
-    const bloomB = this.target(1, 1);
+    const bloomDown = Array.from({ length: 3 }, (_, i) => {
+      const target = this.target(1, 1);
+      target.texture.name = `Containment bloom down ${i}`;
+      return target;
+    });
+    const bloomUp = Array.from({ length: 2 }, (_, i) => {
+      const target = this.target(1, 1);
+      target.texture.name = `Containment bloom up ${i}`;
+      return target;
+    });
     const distortion = this.target(1, 1);
     distortion.texture.format = RGFormat; // Only the two signed half-float offsets are sampled.
     const gtao = new DepthGTAO(scene.depthTexture!, this.camera, ao.texture, distortion.texture, scene.textures[1]);
@@ -592,8 +626,12 @@ export class PostPipeline {
       projection: { value: new Matrix4() }, invSize: { value: new Vector2() },
     });
     const extract = this.material(bloomExtractFragment, { tInput: { value: scene.texture } });
-    const blur = this.material(bloomBlurFragment, {
-      tInput: { value: bloomA.texture }, direction: { value: new Vector2() },
+    const downsample = this.material(bloomDownsampleFragment, {
+      tInput: { value: bloomDown[0].texture }, texelSize: { value: new Vector2(1, 1) },
+    });
+    const upsample = this.material(bloomUpsampleFragment, {
+      tLow: { value: bloomDown[2].texture }, tHigh: { value: bloomDown[1].texture },
+      texelSize: { value: new Vector2(1, 1) }, weight: { value: 0.78 },
     });
     const distort = this.material(distortionFragment, {
       waves: { value: this.distortion.waves }, shapes: { value: this.distortion.shapes }, time: { value: 0 },
@@ -601,8 +639,10 @@ export class PostPipeline {
     const composite = this.material(compositeFragment, {
       tGeometry:{value:scene.textures[1]},combatOutlineIds:{value:this.outlineTexture},inkPixel:{value:new Vector2()},inkMode:{value:0},inkStrength:{value:this.styleStrength==='bold'?1:this.styleStrength==='medium'?.5:0},inkStyle:{value:new Vector4().fromArray(INK_STRENGTHS[this.styleStrength])},inkWear:{value:0},
       tScene: { value: scene.texture }, tDepth: { value: scene.depthTexture },
-      tAO: { value: ao.texture }, tBloom: { value: bloomA.texture }, tDistortion: { value: distortion.texture },
-      projectionInverse: { value: new Matrix4() }, cameraWorld: { value: new Matrix4() },
+      tAO: { value: ao.texture }, tBloom: { value: bloomUp[0].texture }, tDistortion: { value: distortion.texture },
+      projectionInverse: { value: new Matrix4() }, projection: { value: new Matrix4() },
+      cameraWorld: { value: new Matrix4() }, keyLightViewDir: { value: new Vector3(0, 1, 0) },
+      upScreenOffset: { value: new Vector2(0, 0) },
       invSize: { value: new Vector2() }, time: { value: 0 },
       aoEnabled: { value: 0 }, bloomEnabled: { value: 0 }, distortionEnabled: { value: 0 },
       lensEnabled: { value: 0 }, atmosphereEnabled: { value: 0 }, useAgX: { value: 0 },
@@ -637,7 +677,7 @@ export class PostPipeline {
     screenScene.add(triangle);
     this.resources = {
       releaseActorDepth: this.tier === 'high' ? prepareActorDepth(scene, this.renderer) : undefined,
-      scene, present, antialias, ao, aoDenoised, gtao, bloomA, bloomB, distortion, occlusion, extract, blur, distort, composite, combatComposite, grade,
+      scene, present, antialias, ao, aoDenoised, gtao, bloomDown, bloomUp, distortion, occlusion, extract, downsample, upsample, distort, composite, combatComposite, grade,
       geometry, triangle, screenScene, screenCamera: new OrthographicCamera(-1, 1, 1, -1, 0, 1),
     };
     this.applyMood(composite);
@@ -677,13 +717,19 @@ export class PostPipeline {
     const height = Math.max(1, Math.round(this.height * scale));
     r.scene.setSize(width, height);
     r.present.setSize(width,height);r.antialias.uniforms.resolution.value.set(1/width,1/height);
-    r.ao.setSize(this.tier==='low'?1:Math.max(1, Math.ceil(width / 4)),this.tier==='low'?1:Math.max(1, Math.ceil(height / 4)));
-    r.aoDenoised.setSize(r.ao.width, r.ao.height);
-    r.gtao.setSize(r.ao.width, r.ao.height);
     const quarterWidth = this.tier==='low'?1:Math.max(1, Math.ceil(width / 4));
     const quarterHeight = this.tier==='low'?1:Math.max(1, Math.ceil(height / 4));
-    r.bloomA.setSize(quarterWidth, quarterHeight);
-    r.bloomB.setSize(quarterWidth, quarterHeight);
+    r.ao.setSize(quarterWidth, quarterHeight);
+    r.aoDenoised.setSize(quarterWidth, quarterHeight);
+    r.gtao.setSize(quarterWidth, quarterHeight);
+    let bw = quarterWidth;
+    let bh = quarterHeight;
+    for (let i = 0; i < r.bloomDown.length; i++) {
+      r.bloomDown[i].setSize(bw, bh);
+      if (i < r.bloomUp.length) r.bloomUp[i].setSize(bw, bh);
+      bw = this.tier==='low'?1:Math.max(1, Math.ceil(bw / 2));
+      bh = this.tier==='low'?1:Math.max(1, Math.ceil(bh / 2));
+    }
     r.distortion.setSize(quarterWidth, quarterHeight);
     r.occlusion.uniforms.invSize.value.set(1 / width, 1 / height);
     r.composite.uniforms.invSize.value.set(1 / width, 1 / height);
@@ -714,13 +760,13 @@ export class PostPipeline {
     const r = this.resources;
     if (!r) return;
     r.releaseActorDepth?.();
-    for (const target of [r.scene, r.present, r.ao, r.aoDenoised, r.bloomA, r.bloomB, r.distortion]) target.dispose();
+    for (const target of [r.scene, r.present, r.ao, r.aoDenoised, ...r.bloomDown, ...r.bloomUp, r.distortion]) target.dispose();
     r.gtao.dispose();
     r.combatComposite?.dispose();
     r.grade?.target.dispose();
     r.grade?.slice.dispose();
     r.grade?.composite.dispose();
-    for (const material of [r.occlusion, r.extract, r.blur, r.distort, r.composite, r.antialias]) material.dispose();
+    for (const material of [r.occlusion, r.extract, r.downsample, r.upsample, r.distort, r.composite, r.antialias]) material.dispose();
     r.geometry.dispose();
     r.screenScene.clear();
     this.resources = undefined;

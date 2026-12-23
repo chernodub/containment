@@ -13,16 +13,16 @@ type Profile = Readonly<{
 
 /** Sparse, local layers leave the deck, silhouettes and telegraphs readable. */
 export const ATMOSPHERE_PROFILES: Readonly<Record<ShipEnvironment, Profile>> = Object.freeze({
-  cryogenics: { motes: 44, size: .028, opacity: .13, rise: -.035, kind: 0, fog: 10, fogOpacity: .032, fogSize: 2.1, plumes: 0, plumeOpacity: 0, heat: 0 },
-  habitation: { motes: 64, size: .022, opacity: .16, rise: -.012, kind: 0, fog: 0, fogOpacity: 0, fogSize: 1, plumes: 0, plumeOpacity: 0, heat: 0 },
-  security: { motes: 24, size: .018, opacity: .12, rise: -.008, kind: 0, fog: 0, fogOpacity: 0, fogSize: 1, plumes: 0, plumeOpacity: 0, heat: 0 },
-  cargo: { motes: 88, size: .027, opacity: .18, rise: -.018, kind: 0, fog: 4, fogOpacity: .014, fogSize: 1.7, plumes: 0, plumeOpacity: 0, heat: 0 },
-  communications: { motes: 28, size: .019, opacity: .11, rise: -.006, kind: 0, fog: 2, fogOpacity: .012, fogSize: 1.3, plumes: 0, plumeOpacity: 0, heat: 0 },
-  engineering: { motes: 28, size: .021, opacity: .15, rise: .065, kind: 2, fog: 3, fogOpacity: .018, fogSize: 1.6, plumes: 6, plumeOpacity: .045, heat: .2 },
-  maintenance: { motes: 24, size: .025, opacity: .1, rise: -.04, kind: 0, fog: 8, fogOpacity: .027, fogSize: 1.7, plumes: 4, plumeOpacity: .027, heat: 0 },
-  infested: { motes: 72, size: .045, opacity: .18, rise: .028, kind: 1, fog: 6, fogOpacity: .023, fogSize: 1.8, plumes: 0, plumeOpacity: 0, heat: 0 },
-  containment: { motes: 36, size: .019, opacity: .13, rise: .008, kind: 0, fog: 4, fogOpacity: .018, fogSize: 1.5, plumes: 0, plumeOpacity: 0, heat: 0 },
-  reactor: { motes: 80, size: .027, opacity: .25, rise: .11, kind: 2, fog: 3, fogOpacity: .015, fogSize: 1.6, plumes: 6, plumeOpacity: .018, heat: .55 },
+  cryogenics: { motes: 44, size: .028, opacity: .20, rise: -.035, kind: 0, fog: 10, fogOpacity: .043, fogSize: 2.1, plumes: 0, plumeOpacity: 0, heat: 0 },
+  habitation: { motes: 64, size: .022, opacity: .24, rise: -.012, kind: 0, fog: 0, fogOpacity: 0, fogSize: 1, plumes: 0, plumeOpacity: 0, heat: 0 },
+  security: { motes: 24, size: .018, opacity: .18, rise: -.008, kind: 0, fog: 0, fogOpacity: 0, fogSize: 1, plumes: 0, plumeOpacity: 0, heat: 0 },
+  cargo: { motes: 88, size: .027, opacity: .27, rise: -.018, kind: 0, fog: 4, fogOpacity: .019, fogSize: 1.7, plumes: 0, plumeOpacity: 0, heat: 0 },
+  communications: { motes: 28, size: .019, opacity: .17, rise: -.006, kind: 0, fog: 2, fogOpacity: .016, fogSize: 1.3, plumes: 0, plumeOpacity: 0, heat: 0 },
+  engineering: { motes: 28, size: .021, opacity: .23, rise: .065, kind: 2, fog: 3, fogOpacity: .024, fogSize: 1.6, plumes: 6, plumeOpacity: .063, heat: .2 },
+  maintenance: { motes: 24, size: .025, opacity: .15, rise: -.04, kind: 0, fog: 8, fogOpacity: .036, fogSize: 1.7, plumes: 4, plumeOpacity: .038, heat: 0 },
+  infested: { motes: 72, size: .045, opacity: .27, rise: .028, kind: 1, fog: 6, fogOpacity: .031, fogSize: 1.8, plumes: 0, plumeOpacity: 0, heat: 0 },
+  containment: { motes: 36, size: .019, opacity: .20, rise: .008, kind: 0, fog: 4, fogOpacity: .024, fogSize: 1.5, plumes: 0, plumeOpacity: 0, heat: 0 },
+  reactor: { motes: 80, size: .027, opacity: .36, rise: .11, kind: 2, fog: 3, fogOpacity: .020, fogSize: 1.6, plumes: 6, plumeOpacity: .025, heat: .55 },
 });
 
 export type AtmosphereFixture = Readonly<{
@@ -136,6 +136,7 @@ const fragmentShader = /* glsl */ `
     if(layer<.5 && kind>1.5) hue=mix(vec3(.84,.24,.055),vec3(2.1,1.24,.31),vFade);
     if(layer<.5 && kind>.5 && kind<1.5) hue=mix(tint,vec3(.39,.55,.21),.36+.29*vSeed.x);
     hue+=sourceColor*scatter*(layer<.5?2.7:1.26);
+    if (layer < .5) hue *= 1.0 + pow(max(0.0, 1.0 - r), 4.0) * .55;
     gl_FragColor = vec4(hue, alpha * opacity * vFade);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -200,14 +201,41 @@ export class Atmosphere {
 
   constructor(scene?: T.Scene) {
     this.root.name = 'room-atmosphere';
-    const geometry = new T.CylinderGeometry(0, 1, 1, 12, 1, true);
+    const geometry = new T.CylinderGeometry(.16, 1.0, 1.0, 20, 1, true);
     geometry.translate(0, -.5, 0);
     geometry.setAttribute('fixtureTint', new T.InstancedBufferAttribute(new Float32Array(ATMOSPHERE_CAPS.shafts * 3), 3));
     const material = new T.ShaderMaterial({
       transparent: true, depthWrite: false, depthTest: true, side: T.DoubleSide, forceSinglePass: true, blending: T.AdditiveBlending,
-      uniforms: { strength: { value: .012 } },
-      vertexShader: 'attribute vec3 fixtureTint;varying vec2 vUv;varying vec3 vTint;void main(){vUv=uv;vTint=fixtureTint;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.0);}',
-      fragmentShader: 'uniform float strength;varying vec2 vUv;varying vec3 vTint;void main(){float a=smoothstep(0.0,.25,vUv.y)*(1.0-smoothstep(.8,1.0,vUv.y))*pow(max(0.0,vUv.y),.65);gl_FragColor=vec4(vTint,a*strength);}',
+      uniforms: { strength: { value: .11 }, time: { value: 0 } },
+      vertexShader: /* glsl */ `
+        attribute vec3 fixtureTint;
+        varying vec2 vUv;
+        varying vec3 vTint;
+        varying vec3 vViewNormal;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vTint = fixtureTint;
+          vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          vViewNormal = normalize((modelViewMatrix * instanceMatrix * vec4(normal, 0.0)).xyz);
+          vViewDir = projectionMatrix[3][3] > 0.5 ? vec3(0.0, 0.0, 1.0) : normalize(-mvPosition.xyz);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform float strength;
+        uniform float time;
+        varying vec2 vUv;
+        varying vec3 vTint;
+        varying vec3 vViewNormal;
+        varying vec3 vViewDir;
+        void main() {
+          float edge = pow(abs(dot(normalize(vViewNormal), normalize(vViewDir))), 1.75);
+          float vert = smoothstep(0.0, .32, vUv.y) * (1.0 - smoothstep(.84, 1.0, vUv.y)) * pow(max(0.0, vUv.y), .75);
+          float wisp = .80 + .20 * sin(vUv.x * 18.8495 + time * .28 + vUv.y * 5.0) * cos(vUv.y * 7.0 - time * .19);
+          gl_FragColor = vec4(vTint, edge * vert * wisp * strength);
+        }
+      `,
     });
     this.shafts = new T.InstancedMesh(geometry, material, ATMOSPHERE_CAPS.shafts);
     this.shafts.name = 'practical-light-shafts';
@@ -238,6 +266,7 @@ export class Atmosphere {
       uniforms.opacity.value = mesh === this.motes ? profile.opacity : mesh === this.fog ? profile.fogOpacity : profile.plumeOpacity;
       mesh.visible = mesh.geometry.instanceCount > 0;
     }
+    this.shafts.material.uniforms.time.value = 0;
     this.syncFixtures(fixtures);
   }
 
@@ -261,9 +290,9 @@ export class Atmosphere {
     for (const fixture of fixtures) {
       if (this.shafts.count === ATMOSPHERE_CAPS.shafts) break;
       if (fixture.visible === false || fixture.intensity === 0 || fixture.position.y < .65) continue;
-      const i = this.shafts.count++, length = Math.min(3.4, fixture.position.y - .06);
+      const i = this.shafts.count++, length = Math.min(4.2, fixture.position.y - .04);
       this.dummy.position.copy(fixture.position);
-      this.dummy.scale.set(length * .25, length, length * .25);
+      this.dummy.scale.set(length * .38, length, length * .38);
       this.dummy.updateMatrix();
       this.shafts.setMatrixAt(i, this.dummy.matrix);
       const fade=fixture.userData?.fixtureFade??1;
@@ -286,6 +315,7 @@ export class Atmosphere {
     if (!this.enabled || this.disposed || this.reducedMotion || !Number.isFinite(dt) || dt <= 0) return;
     this.time += Math.min(dt, .1);
     for (let i = 0; i < this.batches.length; i++) this.batches[i].material.uniforms.time.value = this.time;
+    this.shafts.material.uniforms.time.value = this.time;
   }
 
   /** Expose every shader for compileAsync, including currently empty room layers; restore in finally. */

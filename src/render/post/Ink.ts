@@ -224,14 +224,18 @@ export const inkComposite = /* glsl */ `
   float line=inkCoverage(uv,centerDepth,actorGeometry);
   // A worn lip can catch light even where it replaces the dark contour.
   if(line>0. || inkWearLine>0.) {
+   float pitFade=actorClass<2.5?(1.0-pitDepth*.45):1.0;
+   line*=pitFade;
+   inkWearLine*=pitFade;
    // Hot effects stay above ink; the line inherits a restrained local light tint.
    float hotYield=1.0-smoothstep(1.1,2.4,max(color.r,max(color.g,color.b)));
    line*=actorClass==3.0?1.0:mix(hotYield,1.0,inkStrength*step(2.5,actorClass));
-   vec3 neutralInk=min(color*.18,vec3(.006,.008,.011)+min(color,vec3(.5))*.04);
-   vec3 boldInk=min(color*.20,vec3(.010,.011,.012)+shadowTint*.0015+min(color,vec3(.5))*.006);
+   vec3 neutralInk=min(color*.22,vec3(.008,.011,.016)+min(color,vec3(.55))*.06);
+   vec3 boldInk=min(color*.25,vec3(.011,.014,.019)+shadowTint*.004+min(color,vec3(.55))*.018);
    vec3 contour=mix(neutralInk,boldInk,inkStrength);
+   contour=mix(contour,contour*.65,step(2.5,actorClass));
    color=mix(color,contour,line);
-   color=mix(color,color*1.38+vec3(.006,.007,.008),inkWearLine*(1.0-line)*.36);
+   color=mix(color,color*1.48+vec3(.010,.012,.014),inkWearLine*(1.0-line)*.50);
   }
  }
 `;

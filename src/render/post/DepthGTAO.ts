@@ -28,10 +28,9 @@ const geometryNormal = /* glsl */ `
   if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * sign(n.xy);
   return normalize(n);`;
 const normalFetch = 'return unpackRGBToNormal(textureLod(tNormal, uv, 0.).rgb);';
-// Store the depth at each AO pixel in the two half-float channels that
-// distortion will overwrite later. Half floats represent all integers up
-// to 2048 exactly. Keeping the fraction separately avoids quantizing a
-// distant deck to a single half-float depth.
+// Store depth at each quarter-resolution AO pixel in the shared RG16F target.
+// Half floats represent all integers up to 2048 exactly; keeping the fraction
+// separately avoids quantizing a distant deck to a single half-float depth.
 const depthFragment = /* glsl */ `
   uniform highp sampler2D tDepth;
   varying vec2 vUv;
@@ -140,7 +139,7 @@ export class DepthGTAO {
     u.tNoise.value = this.noise;
     // @types/three predates this runtime uniform in Three 0.185.
     u.cameraWorldMatrix ??= { value: new Matrix4() };
-    u.radius.value = 0.7;
+    u.radius.value = 0.80;
     u.thickness.value = 0.8;
     u.distanceFallOff.value = 1;
     this.denoiseMaterial = new ShaderMaterial({

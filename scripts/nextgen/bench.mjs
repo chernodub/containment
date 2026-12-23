@@ -22,7 +22,7 @@ function installCostAudit(r = globalThis.__containmentDebug.renderer) {
  if(r.__benchCostAudit)throw Error('Cost audit already installed');
  const renderer=r.renderer,gl=renderer.getContext(),undo=[];
  const keys=['glClearCalls','glInvalidateCalls','glBlitCalls','domStyleWrites','glDriverCalls','glUseProgramCalls','glProgramSwitches','glStateCalls','glUniformUploads','glUniform4fvUploads','opaqueListEntries','transparentListEntries','transmissiveListEntries','transparentSortMs','sceneSkinnedDraws','hudSkinnedDraws','matrixComposes','localMatrixComposes','worldMatrixRecomputes','shadowMapsRendered','shadowDraws','shadowPixels','postPasses','postPixels','attackParticlesAdvanced','abilityParticlesAdvanced','abilityParticleSlotsScanned','particlesAdvanced'];
- const postNames=['sceneColor','contactAO','gtao','aoDenoise','bloomExtract','bloomBlurHorizontal','bloomBlurVertical','distortion','composite','finalAA','other'];
+ const postNames=['sceneColor','contactAO','gtao','aoDenoise','bloomExtract','bloomBlurHorizontal','bloomBlurVertical','bloomDownsample','bloomUpsample','distortion','composite','finalAA','other'];
  for(const name of postNames)keys.push('post_'+name);
  const counters=Object.fromEntries(keys.map(key=>[key,0]));
  const postPasses=postNames.map(name=>({name,resolutions:[]}));
@@ -116,6 +116,8 @@ function installCostAudit(r = globalThis.__containmentDebug.renderer) {
   else if(material===resources?.gtao?.denoiseMaterial)name='aoDenoise';
   else if(material===resources?.extract)name='bloomExtract';
   else if(material===resources?.blur)name=target===resources.bloomB?'bloomBlurHorizontal':'bloomBlurVertical';
+  else if(material===resources?.downsample)name='bloomDownsample';
+  else if(material===resources?.upsample)name='bloomUpsample';
   else if(material===resources?.distort)name='distortion';
   else if(material===resources?.composite||material===resources?.combatComposite||material===resources?.grade?.composite)name='composite';
   else if(material===resources?.antialias)name='finalAA';
