@@ -116,29 +116,31 @@ void main(){
   float ndv = abs(dot(N, V));
   float fresnel = pow(max(0.0, 1.0 - ndv), fresnelPow);
 
-  // Crisp 3-band Returnal/Hades II flat-facet directional lighting.
+  // Deep jewel-toned 3-band Returnal/Hades II flat-facet directional lighting (sapphire / amber-ochre / ultraviolet glass).
   vec3 keyDir = normalize(vec3(-0.48, 0.72, 0.50));
   float ndl = dot(N, keyDir) * 0.5 + 0.5;
-  float facet = ndl > 0.68 ? 1.12 : (ndl > 0.38 ? 0.54 : 0.16);
+  float facet = ndl > 0.68 ? 0.96 : (ndl > 0.36 ? 0.52 : 0.12);
 
   vec3 baseCol = vColorHdr.rgb;
   vec3 rimCol = vRimDissolve.rgb;
   float hdr = max(0.5, vColorHdr.w);
 
-  // Rich saturated interior facets vs blazing HDR Fresnel rim & Voronoi cracks (avoids AgX pastel wash!).
-  float crack = 1.0 - smoothstep(0.055, 0.15, voronoi);
-  vec3 col = mix(rimCol * 0.22, baseCol * 0.94, facet);
-  float rimFactor = clamp(fresnel * 1.15, 0.0, 1.0);
-  col = mix(col, mix(baseCol, vec3(1.0), 0.32), rimFactor * 0.72);
-  col += (rimCol * 0.8 + vec3(0.28)) * crack * 0.5;
-  col += mix(baseCol, vec3(1.0), 0.78) * meltBand * 1.65;
+  // Deepened saturated shadow color -> rich jewel midtone -> razor-white HDR Fresnel rim & Voronoi cracks.
+  vec3 deepCol = baseCol * baseCol * 0.45 + rimCol * 0.14;
+  float crack = 1.0 - smoothstep(0.055, 0.14, voronoi);
+  vec3 col = mix(deepCol, baseCol * 0.96, facet);
+  float sharpRim = pow(fresnel, 1.9);
+  col = mix(col, mix(baseCol, vec3(1.0), 0.78), clamp(sharpRim * 1.35, 0.0, 1.0));
+  col += mix(rimCol, vec3(1.0), 0.52) * crack * 0.62;
+  col += mix(baseCol, vec3(1.0), 0.85) * meltBand * 1.75;
 
-  // Apply calibrated HDR bloom strictly to Fresnel edges, cracks, melt seam & additive energy.
-  float hdrMix = clamp(pow(fresnel, 0.9) * 0.9 + meltBand + crack * 0.4 + (1.0 - cover) * 0.38, 0.0, 1.0);
-  float emissiveBoost = (0.64 + 0.36 * uFlashScale) * mix(0.95, hdr * 0.88, hdrMix);
+  // Hold solid interior facets deep & saturated under AgX; fire HDR bloom strictly on rims/cracks/melt!
+  float interiorGain = cover > 0.5 ? 0.72 : 0.90;
+  float rimMask = clamp(sharpRim * 1.45 + meltBand + crack * 0.68, 0.0, 1.0);
+  float emissiveBoost = (0.68 + 0.32 * uFlashScale) * mix(interiorGain, hdr * 1.05, rimMask);
   col *= emissiveBoost;
 
-  float alpha = clamp(0.58 + cover * 0.42 + fresnel * 0.4 + meltBand * 0.5, 0.0, 1.0);
+  float alpha = clamp(0.68 + cover * 0.32 + sharpRim * 0.35 + meltBand * 0.5, 0.0, 1.0);
   alpha *= (1.0 - smoothstep(0.86, 1.0, dissolve));
   if (alpha < 0.004) discard;
 

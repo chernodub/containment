@@ -53,37 +53,37 @@ export function resolveEscalation(
   let step: 0 | 1 | 2 | 3 = 0;
   if (rarity >= 3 || level >= 4 || tier >= 4) step = 3;
   else if (rarity >= 2 || level >= 3 || tier >= 3 || res) step = 2;
-  else if (rarity >= 1 || level >= 2 || stacks >= 2 || tier === 2) step = 1;
+  else if (rarity >= 1 || level >= 2 || stacks >= 2) step = 1;
 
   if (step === 0) {
-    out.scale = 1.0;
-    out.hdr = 1.0;
-    out.density = 1.0;
-    out.light = 0.85;
-    out.linger = 1.0;
+    out.scale = 0.88;
+    out.hdr = 0.92;
+    out.density = 0.65;
+    out.light = 0.72;
+    out.linger = 0.9;
   } else if (step === 1) {
-    out.scale = 1.12;
-    out.hdr = 1.2;
-    out.density = 1.25;
-    out.light = 1.05;
-    out.linger = 1.1;
+    out.scale = 1.04;
+    out.hdr = 1.12;
+    out.density = 1.0;
+    out.light = 0.98;
+    out.linger = 1.04;
   } else if (step === 2) {
-    out.scale = 1.24;
-    out.hdr = 1.42;
-    out.density = 1.5;
+    out.scale = 1.18;
+    out.hdr = 1.38;
+    out.density = 1.45;
     out.light = 1.28;
-    out.linger = 1.22;
+    out.linger = 1.2;
   } else {
-    out.scale = 1.35;
+    out.scale = 1.42;
     out.hdr = 1.65;
-    out.density = 1.75;
-    out.light = 1.5;
+    out.density = 1.85;
+    out.light = 1.55;
     out.linger = 1.35;
   }
 
   // Slight continuous boost from potency (e.g. 1.0..2.8) clamped tightly
   const potBoost = meta.potency ? Math.min(0.08, Math.max(0, (meta.potency - 1) * 0.05)) : 0;
-  out.scale = Math.min(1.38, out.scale + potBoost * 0.4);
+  out.scale = Math.min(1.46, out.scale + potBoost * 0.4);
   if (low) {
     out.hdr = Math.min(1.15, out.hdr);
     out.density = 0.5;

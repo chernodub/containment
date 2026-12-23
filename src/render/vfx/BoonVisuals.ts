@@ -1326,42 +1326,43 @@ export class BoonVisuals {
       }
 
       if (kind === 'shatter') {
-        const spireCount = this.low ? 2 : Math.round((3 + esc.step * 2) * 1.0);
+        const spireCount = this.low ? (esc.step >= 2 ? 2 : 0) : esc.step === 0 ? 0 : esc.step === 1 ? 2 : esc.step === 2 ? 4 : 7;
         for (let i = 0; i < spireCount; i++) {
-          const a = b.angle + (i * tau) / spireCount + (noise(seed, i) - 0.5) * 0.4;
-          const dist = 0.22 + noise(seed + 3, i) * reach * 0.32;
+          const a = b.angle + (i * tau) / spireCount + (noise(seed, i) - 0.5) * 0.35;
+          const dist = (esc.step >= 3 ? 0.38 : 0.24) + noise(seed + 3, i) * reach * (esc.step >= 3 ? 0.38 : 0.26);
+          const spireH = (esc.step >= 3 ? 1.25 : esc.step === 2 ? 0.92 : 0.65) + noise(seed + 7, i) * 0.55;
           this.meshPool.spawn({
             kind: 'crystal',
             x: x + Math.cos(a) * dist,
             y: 0.0,
             z: z + Math.sin(a) * dist,
-            scale: [0.36 + esc.step * 0.09, (0.72 + noise(seed + 7, i) * 0.65) * esc.scale, 0.36 + esc.step * 0.09],
-            endScale: 1.18,
+            scale: [0.32 + esc.step * 0.11, spireH * esc.scale, 0.32 + esc.step * 0.11],
+            endScale: esc.step >= 3 ? 1.24 : 1.12,
             rotX: Math.sin(a) * 0.28,
             rotZ: -Math.cos(a) * 0.28,
             rotY: a,
             life: 0.58 * esc.linger,
             color: BOON_PALETTE.cryo.primary,
             rimColor: BOON_PALETTE.cryo.rim,
-            hdr: 2.6 * esc.hdr,
-            cover: 0.84,
+            hdr: (esc.step >= 3 ? 3.0 : 2.3) * esc.hdr,
+            cover: 0.88,
             curve: 'snap',
           });
         }
-        const shardCount = this.low ? 0 : Math.round((5 + esc.step * 3) * esc.density * 0.65);
+        const shardCount = this.low ? 0 : esc.step === 0 ? 3 : esc.step === 1 ? 4 : esc.step === 2 ? 6 : 11;
         for (let i = 0; i < shardCount; i++) {
           const a = i * 2.39996 + seed;
-          const spd = 2.8 + noise(seed + 11, i) * 4.4;
+          const spd = 2.6 + noise(seed + 11, i) * (esc.step >= 3 ? 5.2 : 3.6);
           this.meshPool.spawn({
             kind: 'shard',
             x,
             y: 0.55,
             z,
             vx: Math.cos(a) * spd * esc.scale,
-            vy: 2.5 + noise(seed + 13, i) * 3.8,
+            vy: 2.3 + noise(seed + 13, i) * (esc.step >= 3 ? 4.4 : 2.8),
             vz: Math.sin(a) * spd * esc.scale,
             gravity: -13.5,
-            scale: (0.28 + noise(seed + 17, i) * 0.24) * esc.scale,
+            scale: (esc.step === 0 ? 0.2 : 0.24 + esc.step * 0.05 + noise(seed + 17, i) * 0.16) * esc.scale,
             endScale: 0.3,
             rotX: a,
             rotY: i * 1.1,
@@ -1372,49 +1373,69 @@ export class BoonVisuals {
             color: i % 3 === 0 ? BOON_PALETTE.cryo.core : BOON_PALETTE.cryo.primary,
             rimColor: BOON_PALETTE.cryo.rim,
             hdr: 2.4 * esc.hdr,
-            cover: 0.86,
+            cover: 0.88,
             curve: 'burst',
           });
         }
       } else if (kind === 'combustion') {
-        this.meshPool.spawn({
-          kind: 'ring',
-          x,
-          y: 0.38,
-          z,
-          scale: Math.max(0.42, reach * 0.34),
-          endScale: 2.15,
-          spinY: 2.2,
-          life: 0.44 * esc.linger,
-          color: BOON_PALETTE.pyro.primary,
-          rimColor: BOON_PALETTE.pyro.rim,
-          hdr: 3.0 * esc.hdr,
-          cover: 0.42,
-          curve: 'burst',
-        });
+        if (esc.step >= 2) {
+          this.meshPool.spawn({
+            kind: 'ring',
+            x,
+            y: 0.38,
+            z,
+            scale: Math.max(0.42, reach * 0.34),
+            endScale: esc.step >= 3 ? 2.45 : 1.95,
+            spinY: 2.2,
+            life: 0.44 * esc.linger,
+            color: BOON_PALETTE.pyro.primary,
+            rimColor: BOON_PALETTE.pyro.rim,
+            hdr: (esc.step >= 3 ? 3.2 : 2.6) * esc.hdr,
+            cover: 0.46,
+            curve: 'burst',
+          });
+        }
+        if (esc.step >= 3 && !this.low) {
+          this.meshPool.spawn({
+            kind: 'ring',
+            x,
+            y: 0.62,
+            z,
+            scale: Math.max(0.32, reach * 0.26),
+            endScale: 2.05,
+            rotX: 0.35,
+            spinY: -2.8,
+            life: 0.5 * esc.linger,
+            color: BOON_PALETTE.pyro.core,
+            rimColor: BOON_PALETTE.pyro.rim,
+            hdr: 3.4 * esc.hdr,
+            cover: 0.4,
+            curve: 'burst',
+          });
+        }
         if (!this.low) {
-          const emberCount = Math.round((4 + esc.step * 2) * esc.density * 0.6);
+          const emberCount = esc.step === 0 ? 2 : esc.step === 1 ? 3 : esc.step === 2 ? 5 : 9;
           for (let i = 0; i < emberCount; i++) {
             const a = i * 2.39996 + seed;
-            const spd = 2.4 + noise(seed + 5, i) * 3.8;
+            const spd = 2.4 + noise(seed + 5, i) * (esc.step >= 3 ? 4.6 : 3.2);
             this.meshPool.spawn({
               kind: 'shard',
               x,
               y: 0.45,
               z,
               vx: Math.cos(a) * spd * esc.scale,
-              vy: 2.8 + noise(seed + 9, i) * 3.4,
+              vy: 2.6 + noise(seed + 9, i) * 3.6,
               vz: Math.sin(a) * spd * esc.scale,
               gravity: -11.0,
-              scale: (0.24 + esc.step * 0.05) * esc.scale,
+              scale: (0.2 + esc.step * 0.05) * esc.scale,
               endScale: 0.25,
               spinX: 7.0,
               spinY: 4.0,
               life: 0.48 * esc.linger,
               color: i % 2 ? BOON_PALETTE.pyro.core : BOON_PALETTE.pyro.primary,
               rimColor: BOON_PALETTE.pyro.rim,
-              hdr: 2.8 * esc.hdr,
-              cover: 0.78,
+              hdr: 2.6 * esc.hdr,
+              cover: 0.82,
               curve: 'burst',
             });
           }
@@ -1473,11 +1494,11 @@ export class BoonVisuals {
     if (big && kind !== 'poison') {
       const front = reach * (0.32 + 0.68 * ease(Math.min(1, t * 1.72)));
       if (cold) {
-        q.deck(Cut.Rime, x, z, front, ice, 0.83 * Cadence.aftermath(t), -1 - seed, 1.3 * esc.hdr);
-        if (esc.step >= 1) q.deck(Cut.Glyph, x, z, front * 0.96, frost, 0.76 * fade, t * 0.9, 1.2 * esc.hdr);
+        q.deck(Cut.Rime, x, z, front * (esc.step === 0 ? 0.78 : esc.step === 2 ? 0.96 : 1.05), ice, (esc.step === 0 ? 0.68 : 0.85) * Cadence.aftermath(t), -1 - seed, (esc.step >= 3 ? 1.45 : 1.15) * esc.hdr);
+        if (esc.step >= 3) q.deck(Cut.Glyph, x, z, front * 1.02, frost, 0.82 * fade, t * 0.9, 1.35 * esc.hdr);
       } else if (hot) {
-        q.deck(Cut.Corona, x, z, front * 1.05, fire, 0.92 * fade, t * 2.2, 1.32 * esc.hdr);
-        if (esc.step >= 2) q.deck(Cut.Glyph, x, z, front * 0.88, gold, 0.7 * fade, t * 1.1, 1.25 * esc.hdr);
+        q.deck(Cut.Corona, x, z, front * (esc.step === 0 ? 0.78 : 1.04), fire, (esc.step === 0 ? 0.76 : 0.94) * fade, t * 2.2, (esc.step >= 3 ? 1.55 : 1.18) * esc.hdr);
+        if (esc.step >= 3) q.deck(Cut.Glyph, x, z, front * 0.98, gold, 0.8 * fade, t * 1.1, 1.4 * esc.hdr);
       } else if (kind === 'impact') {
         q.deckRotated(Cut.Chevron, x, z, front * 0.92, front * 0.85, -b.angle, ordnance, fade * 0.85, t, 1.7 * esc.hdr);
       } else {

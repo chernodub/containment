@@ -211,13 +211,13 @@ export const VFX_FOUNDATION_SCENARIOS = [
         trigger: 'replay',
         replayEvents: [
           // Top row: Cryo Shattershot — Standard Lv1 vs Overclocked Lv3 vs Experimental Lv4 + Resonance
-          { type: 'boon', boon: 'shatter', x: cx - 150, y: cy - 175, radius: 74, meta: { id: 'shattershot', rarity: 0, level: 1, tier: 2 } },
-          { type: 'boon', boon: 'shatter', x: cx, y: cy - 175, radius: 74, meta: { id: 'shattershot', rarity: 2, level: 3, resonant: true, tier: 2 } },
-          { type: 'boon', boon: 'shatter', x: cx + 150, y: cy - 175, radius: 74, meta: { id: 'shattershot', rarity: 3, level: 4, resonant: true, tier: 4 } },
+          { type: 'boon', boon: 'shatter', x: cx - 178, y: cy - 185, radius: 72, meta: { id: 'shattershot', rarity: 0, level: 1, tier: 2 } },
+          { type: 'boon', boon: 'shatter', x: cx, y: cy - 185, radius: 72, meta: { id: 'shattershot', rarity: 2, level: 3, resonant: true, tier: 2 } },
+          { type: 'boon', boon: 'shatter', x: cx + 178, y: cy - 185, radius: 72, meta: { id: 'shattershot', rarity: 3, level: 4, resonant: true, tier: 4 } },
           // Bottom row: Pyro Combustion — Standard Lv1 vs Overclocked Lv3 vs Experimental Lv4 + Resonance
-          { type: 'boon', boon: 'combustion', x: cx - 150, y: cy - 55, radius: 78, meta: { id: 'combustion', rarity: 0, level: 1, tier: 2 } },
-          { type: 'boon', boon: 'combustion', x: cx, y: cy - 55, radius: 78, meta: { id: 'combustion', rarity: 2, level: 3, resonant: true, tier: 2 } },
-          { type: 'boon', boon: 'combustion', x: cx + 150, y: cy - 55, radius: 78, meta: { id: 'combustion', rarity: 3, level: 4, resonant: true, tier: 4 } },
+          { type: 'boon', boon: 'combustion', x: cx - 178, y: cy - 55, radius: 76, meta: { id: 'combustion', rarity: 0, level: 1, tier: 2 } },
+          { type: 'boon', boon: 'combustion', x: cx, y: cy - 55, radius: 76, meta: { id: 'combustion', rarity: 2, level: 3, resonant: true, tier: 2 } },
+          { type: 'boon', boon: 'combustion', x: cx + 178, y: cy - 55, radius: 76, meta: { id: 'combustion', rarity: 3, level: 4, resonant: true, tier: 4 } },
         ],
       });
       d.refresh();
