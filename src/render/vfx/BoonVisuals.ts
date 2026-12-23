@@ -6,7 +6,7 @@ import type { BoonEffect, BoonSiteVisitor } from '../../game/roguelike/Elemental
 import { FRAGMENTATION_MIN_DOT, statValue } from '../../game/roguelike/boonStats';
 import { BOON_META, type DivisionId } from '../../game/roguelike/divisions';
 import type { BoonVisualMeta } from '../../game/roguelike/boonMeta';
-import { STATION_LINK_TUNING } from '../../game/roguelike/stations';
+import { AUGMENT_BOONS } from '../../game/abilities/augmentCatalog';
 import type { MutationId } from '../../game/roguelike/types';
 import { authoredVariation as noise } from '../abilities/GraphicLanguage';
 import { UNIT } from '../abilities/types';
@@ -144,11 +144,6 @@ const tau = Math.PI * 2;
 const fragmentHalfAngle = Math.acos(FRAGMENTATION_MIN_DOT);
 const returnLength = statValue('return-stroke', 'length', 1) / UNIT;
 const ventLength = statValue('flash-vent', 'tailLength', 1) / UNIT;
-const jetWidth: Partial<Record<string, number>> = {
-  firebreak: STATION_LINK_TUNING.firebreak['jet width'] / UNIT,
-  'kiln-door': STATION_LINK_TUNING['kiln-door']['jet width'] / UNIT,
-};
-const jetLife = 0.95;
 const ease = (t: number) => 1 - (1 - t) ** 3;
 const fraction = (t: number) => t - Math.floor(t);
 
@@ -425,27 +420,6 @@ export class BoonVisuals {
     return index < 0 ? undefined : this.slots[index];
   }
 
-  private throwJet(from: { x: number; y: number }, u: number, v: number, width: number, meta?: BoonVisualMeta) {
-    const b = this.reserve(Priority.Protocol);
-    if (!b) return;
-    b.kind = 'burn';
-    b.rank = Priority.Protocol;
-    b.impact = b.linked = b.singular = b.meshSpawned = false;
-    b.protocol = undefined;
-    b.meta = meta;
-    b.age = b.radius = 0;
-    b.x = from.x / UNIT;
-    b.z = from.y / UNIT;
-    b.u = u / UNIT;
-    b.v = v / UNIT;
-    b.jet = width;
-    b.seed = noise(++this.serial, b.x + b.z) * tau;
-    b.primary = b.secondary = fire;
-    b.primaryHex = BOON_PALETTE.pyro.primary;
-    b.rimHex = BOON_PALETTE.pyro.rim;
-    b.life = jetLife;
-  }
-
   private impactPaths(e: GameEffect, { element, hits, angle, burstOwner }: ElementalImpact) {
     const kind = element === 'ice' ? 'frost' : element === 'arc' ? 'arc' : 'burn';
     const pHex = element === 'ice' ? BOON_PALETTE.cryo.primary : element === 'arc' ? BOON_PALETTE.arc.primary : BOON_PALETTE.pyro.primary;
@@ -504,43 +478,11 @@ export class BoonVisuals {
       this.evolution.event(e);
       return true;
     }
-    const receipt = e.stationReceipt,
-      width = receipt && jetWidth[receipt.link];
-    if (receipt && width) {
-      // Route Firebreak / Kiln Door through logisticsFx solar gold-amber curtains instead of legacy red-orange throwJet.
-      const b = this.reserve(Priority.Protocol);
-      if (b) {
-        b.kind = 'combustion';
-        b.rank = Priority.Protocol;
-        b.impact = b.singular = b.meshSpawned = false;
-        b.linked = true;
-        b.protocol = undefined;
-        b.meta = e.meta ?? { id: receipt.link, tier: 3 };
-        b.age = 0;
-        b.radius = width;
-        b.x = receipt.origin.x / UNIT;
-        b.z = receipt.origin.y / UNIT;
-        b.u = receipt.endpoint.x / UNIT;
-        b.v = receipt.endpoint.y / UNIT;
-        b.angle = Math.atan2(b.v - b.z, b.u - b.x);
-        b.seed = noise(++this.serial, b.x + b.z) * tau;
-        b.primary = b.secondary = fire;
-        b.primaryHex = BOON_PALETTE.pyro.primary;
-        b.rimHex = BOON_PALETTE.pyro.rim;
-        b.jet = 0;
-        b.life = jetLife;
-        return true;
-      }
-      const { origin, endpoint } = receipt;
-      this.throwJet(origin, endpoint.x, endpoint.y, width, e.meta);
-      if (receipt.link === 'firebreak')
-        this.throwJet(origin, 2 * origin.x - endpoint.x, 2 * origin.y - endpoint.y, width, e.meta);
-      return true;
-    }
     const meta = e.type === 'protocol-trigger' && e.protocol ? BOON_META[e.protocol as MutationId] : undefined;
-    const paid =
-      e.type === 'card-paid' && e.card?.startsWith('boon:') ? BOON_META[e.card.slice(5) as MutationId] : undefined;
-    const utility = paid?.class === 'support' || paid?.class === 'augment';
+    const cardId = e.type === 'card-paid' && e.card?.startsWith('boon:') ? e.card.slice(5) : undefined;
+    const paid = cardId ? BOON_META[cardId as MutationId] : undefined;
+    const handledBespoke = isLogisticsOrStationId(cardId) || (!!cardId && Object.hasOwn(AUGMENT_BOONS, cardId));
+    const utility = !handledBespoke && (paid?.class === 'support' || paid?.class === 'augment');
     if ((e.type !== 'boon' && !meta && !utility) || (e.boon === 'field' && e.meta?.id !== 'glacial-wake')) return false;
     // Suppress redundant generic protocol-trigger disc when paired hero Cryo burst owns the full silhouette.
     if (

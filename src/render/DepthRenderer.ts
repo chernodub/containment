@@ -1605,7 +1605,7 @@ export class DepthRenderer {
    if(status&&(status.burning||status.frozen||status.poisoned)){
     const light=this.attachedLight;
     light.x=e.x/UNIT;light.z=e.y/UNIT;
-    light.color=status.burning?0xff7a2e:status.poisoned?0x9dff5a:0x7fd6ff;
+    light.color=status.burning?0xffb440:status.poisoned?0x7de6cf:0x7fd6ff;
     light.intensity=status.burning?2:1.1;light.priority=1;
     this.lighting.pool.attach(e.id,light);
    }

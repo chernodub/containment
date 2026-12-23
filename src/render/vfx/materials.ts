@@ -3,7 +3,7 @@ import * as T from 'three';
 export type GroundZoneKind = 'fire' | 'frost' | 'electric';
 const vertex = `varying vec2 vUv;varying vec3 vView;varying vec3 vNormal;
 void main(){vUv=uv;vec4 p=modelViewMatrix*vec4(position,1.0);vView=-p.xyz;vNormal=normalize(normalMatrix*normal);gl_Position=projectionMatrix*p;}`;
-const colors: Record<GroundZoneKind, number> = { fire: 0xff7a2e, frost: 0x7fd6ff, electric: 0xb79cff };
+const colors: Record<GroundZoneKind, number> = { fire: 0xffb833, frost: 0x7fd6ff, electric: 0xb79cff };
 
 /** Circular ground footprint. Advance uniforms.time externally; no timers or gameplay ownership. */
 export function createGroundZoneMaterial(kind: GroundZoneKind): T.ShaderMaterial {

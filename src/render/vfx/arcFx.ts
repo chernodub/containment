@@ -52,6 +52,7 @@ const ARC_BURST_IDS = new Set([
   'jumper-cable',
   'return-stroke',
   'shock-chain',
+  'overclock',
 ]);
 
 const ARC_PROTOCOL_IDS = new Set([
@@ -953,6 +954,19 @@ export function drawArcBurst(
         });
       }
       if (ctx.spawn3D) ctx.feedback.shock(x, z, 2.2, 0.45 * esc.light, 0.22);
+    }
+    return true;
+  }
+
+  if (id === 'overclock') {
+    if (linked) {
+      drawJaggedBolt(ctx, x, 0.9, z, u, 0.9, v, {
+        width: 0.16, segments: ctx.low ? 3 : 5, forks: ctx.low ? 0 : 1, seed, fade, hdr: hdrBase * 1.1, withCoreBeam: true,
+      });
+      q.card(Cut.Starburst, u, 0.92, v, 0.68, 0.68, ARC_CYAN_BRIGHT, fade, seed + t * 2, t, hdrBase * 1.2);
+      if (ctx.spawn3D) ctx.feedback.flash(u, 0.92, v, ARC_LIGHT_HEX, 11 * esc.light, 3.6, 0.16, 2);
+    } else {
+      q.card(Cut.Starburst, x, 0.92, z, 0.72, 0.72, ARC_CORE, fade, seed, t, hdrBase * 1.2);
     }
     return true;
   }

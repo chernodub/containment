@@ -988,6 +988,13 @@ export function drawOrdnanceBurst(
     }
 
     case 'implosion-grenade': {
+      // Dark-gravity pull filament linking grenade center (x,z) to pulled victim (u,v)
+      if (b.linked) {
+        q.line(u, 0.74, v, x, 0.72, z, 0.085, ORD_STEEL, fade * 0.9, 0, Cut.Strand, hdr * 1.25);
+        q.line(u, 0.74, v, x, 0.72, z, 0.036, ORD_AMBER, fade * 0.85, t * 4, Cut.Beam, hdr * 1.35);
+        q.card(Cut.Starburst, u, 0.74, v, 0.34, 0.34, ORD_STEEL, fade * 0.85, seed, t, hdr * 1.2);
+        return true;
+      }
       // Refund confirmation cue ('charge' kind)
       if (b.kind === 'charge') {
         q.deck(Cut.Reticle, x, z, 1.15 + 0.35 * spread, ORD_AMBER, fade * 0.9, t, hdr * 1.25);

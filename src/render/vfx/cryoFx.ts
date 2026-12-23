@@ -44,6 +44,7 @@ const CRYO_BURST_IDS = new Set([
   'avalanche',
   'icebreaker',
   'frost-pocket',
+  'time-debt',
 ]);
 
 const CRYO_PROTOCOLS = new Set([
@@ -598,6 +599,24 @@ export function drawCryoBurst(
       }
       fb.flash(x, 0.85, z, BOON_PALETTE.cryo.light, 10 * esc.light, 3.8, 0.18, 2);
       fb.shock(x, z, 1.8, -0.35, 0.24, false);
+    }
+    return true;
+  }
+
+  // --- 15. time-debt freeze burst (single-target clock-glyph frost snap) ---
+  if (id === 'time-debt') {
+    batch.deck(Cut.Glyph, x, z, 0.92 * esc.scale, MINT_COL, 0.88 * fade, t * 0.8, 1.5 * esc.hdr);
+    batch.card(Cut.Starburst, x, 0.88, z, 0.72 * esc.scale, 0.72 * esc.scale, CRYO_CORE, Math.max(0, 1 - t * 2.2), seed, t, 2.0 * esc.hdr);
+    if (spawn3D && !low) {
+      spawnShardSpray(pool, x, 0.78, z, 2, seed, TAU, 2.0, 3.4, {
+        kind: 'crystal',
+        scale: 0.12,
+        color: BOON_PALETTE.cryo.primary,
+        rimColor: BOON_PALETTE.logistics.primary,
+        life: 0.36,
+        hdr: 2.2,
+        seed,
+      });
     }
     return true;
   }
