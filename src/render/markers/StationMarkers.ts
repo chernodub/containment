@@ -8,9 +8,21 @@ type Cue = Readonly<{firingTarget:number;readiness:'line-up'|'fire-now';link:str
 export type GunneryMarkView = Readonly<{id:number;now:number;resistant:boolean;spent:boolean;remainingMs:number;lifetimeMs:number;cues:readonly Cue[]}>;
 export type MarkAnchor = Readonly<Point & {height:number;radius:number}>;
 
-/** Gunnery #b8c5cc for the sight itself; each link setup uses its partner Division's colour. */
-const GUNNERY = 0xb8c5cc;
-const PARTNER: Record<string,number> = {'ice-stitch':0x7fd6ff,'pilot-light':0xff7a2e,switchyard:0xb79cff};
+/** Holographic mint #49ffce / #e8fbff for the sight; each link setup uses its partner Division's canonical Lookdev color (never hostile red-orange). */
+const GUNNERY = 0x49ffce;
+const GUNNERY_CORE = 0xe8fbff;
+const PARTNER: Record<string,number> = {
+  'ice-stitch':0x7ef2ff,
+  'pilot-light':0xffb833,
+  switchyard:0xb480ff,
+  'bank-warrant':0xf5be54,
+  'return-round':0x49ffce,
+  rebound:0xf5be54,
+  'loop-current':0xb480ff,
+  'pile-driver':0xf5be54,
+  'cold-storage':0x7ef2ff,
+  'ground-wire':0xb480ff,
+};
 const SLOTS = 5;
 /** Dim setup hints fade after SHOW. A ready shot stays visible while it can pay. */
 const SHOW = 1.8, FADE = .4, REARM = .6, HOLD = .25;
@@ -93,9 +105,12 @@ export class StationMarkers {
     this.bracket.quaternion.copy(camera.quaternion);
     if (view.resistant) this.bracket.rotateZ(Math.PI / 4);
     this.bracket.scale.setScalar(size);
+    const hasFireNow = view.cues.some(c => c.readiness === 'fire-now');
+    const bracketMat = this.bracket.material as T.MeshBasicMaterial;
+    bracketMat.color.setHex(view.spent ? 0x528a84 : hasFireNow ? GUNNERY : GUNNERY_CORE);
     // The last 0.9 s breathes on a smooth curve so expiry is readable without a frame-rate strobe.
     const ending = Math.max(0, 1 - view.remainingMs / 900);
-    (this.bracket.material as T.MeshBasicMaterial).opacity = (view.spent ? .28 : .95) * (1 - ending * (.35 + .3 * Math.cos(this.lockAge * 14)));
+    bracketMat.opacity = (view.spent ? .32 : .95) * (1 - ending * (.35 + .3 * Math.cos(this.lockAge * 14)));
     this.drawCues(view, unit, dt);
   }
 
@@ -153,6 +168,7 @@ export class StationMarkers {
       sector.position.set(ax, .072, az);
       sector.rotation.set(0, -Math.atan2(bz - az, bx - ax), 0);
       sector.scale.setScalar(length + CLEAR / unit);
+      rim.position.y = .006;
       const dim = cue.readiness === 'line-up' ? .45 : .85 + .15 * this.beat(age);
       for (const [mesh, opacity] of [[rim, .9], [wedge, .18]] as const) {
         const material = mesh.material as T.MeshBasicMaterial;
@@ -168,7 +184,7 @@ export class StationMarkers {
     fill.visible = lane;
     fill.scale.set(length, Math.max(width, .01), 1);
     edges.forEach((edge, i) => {
-      edge.position.set(0, .002, lane ? (i ? 1 : -1) * width / 2 : 0);
+      edge.position.set(0, .005, lane ? (i ? 1 : -1) * width / 2 : 0);
       edge.scale.set(length, (lane ? .06 : .085) * (cue.readiness === 'fire-now' ? 1.65 : 1), 1);
       edge.visible = lane || i === 0;
     });
@@ -179,7 +195,7 @@ export class StationMarkers {
     for (const edge of edges) (edge.material as T.MeshBasicMaterial).opacity = (.85 + .15 * beat) * alpha;
     // A line's ring sits on the enemy that would pay; a lane shows its recipients inside the strip.
     end.visible = !lane;
-    end.position.set(bx, .075, bz);
+    end.position.set(bx, .078, bz);
     (end.material as T.MeshBasicMaterial).color.setHex(color);
     (end.material as T.MeshBasicMaterial).opacity = (.85 + .15 * beat) * alpha;
     end.scale.setScalar(ready ? 1 + .2 * beat : 1);

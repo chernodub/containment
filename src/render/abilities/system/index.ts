@@ -60,9 +60,30 @@ class SystemPresentation implements AbilityPresentation {
     const k = this.kit, color = ELEMENT_COLORS[event.element];
     if (event.phase === 'denied' || event.phase === 'ready') return;
     if (event.ability === 'evade') {
-      if (event.phase === 'dash-start' && !k.reducedMotion) {
-        const a = event.angle ?? 0, px = x / UNIT, pz = y / UNIT;
-        k.beam(px - Math.cos(a) * .85, .85, pz - Math.sin(a) * .85, px, .9, pz, THRUSTER_STEEL, .065, .13, false);
+      const a = event.angle ?? 0, c = Math.cos(a), s = Math.sin(a);
+      const sx = -s, sz = c;
+      if (event.phase === 'dash-start') {
+        const px = x / UNIT, pz = y / UNIT;
+        const mint = event.reserve ? 0x49ffce : THRUSTER_STEEL;
+        const hot = event.reserve ? 0xe8fbff : 0xfff7e6;
+        // Twin tight shoulder thruster beams
+        for (const side of [-1, 1]) {
+          const ox = sx * side * .22, oz = sz * side * .22;
+          k.beam(px + ox - c * .95, .85, pz + oz - s * .95, px + ox, .9, pz + oz, mint, k.reducedMotion ? .04 : .072, .15, false);
+          k.beam(px + ox - c * .65, .86, pz + oz - s * .65, px + ox, .9, pz + oz, hot, .03, .11, false);
+        }
+        // Grounded boot-wash slip chevron line
+        k.ribbon(px - c * .85, .048, pz - s * .85, px + c * .15, .048, pz + s * .15, mint, .12, k.reducedMotion ? .28 : .42, false);
+        if (!k.low && !k.reducedMotion) {
+          k.distort(px, pz, 1.35, .004, .14, false);
+        }
+      } else if (event.phase === 'dash-end' && !k.low && !k.reducedMotion) {
+        const px = (event.targetX ?? x) / UNIT, pz = (event.targetY ?? y) / UNIT;
+        // Subtle deceleration side-vent brake puffs
+        for (const side of [-1, 1]) {
+          k.mote('smoke', px + sx * side * .26, .18, pz + sz * side * .26, sx * side * 1.1 - c * .4, .35, sz * side * 1.1 - s * .4, .14, .18, THRUSTER_STEEL);
+        }
+        k.draw('spark', px, .2, pz, .22, .22, .22, 0xfff7e6, .7);
       }
       return;
     }

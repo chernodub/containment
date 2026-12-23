@@ -3,7 +3,7 @@ import {evolutions} from '../../game/roguelike/evolutions';
 import {ABILITY_CATALOG} from '../../game/abilities/catalog';
 import {
   logisticsCardCount,boonMeta,isLiveBoon,kitOf,isNeutralAbility,ownedWeaponCore,CORE_DIVISION_IDS,DIVISIONS,
-  type CoreDivisionId,
+  type CoreDivisionId,type DivisionId,
 } from '../../game/roguelike/divisions';
 import {STATIONS,isStationId,stationCard,stationForLink,type StationId} from '../../game/roguelike/stations';
 
@@ -49,18 +49,22 @@ export type SuitLook=Readonly<{
   leftCount: number;
   rightCount: number;
   logistics: number;
+  singular: boolean;
+  reactionTier: 0|3|5;
 }>;
+export type BuildEscalationTier = 0|1|2|3;
 // Saturated pigments stay distinct under bright white deck lighting.
-const ENAMEL={breacher:0xffbc22,cryo:0x16caff,pyro:0xff641c,arc:0xad64ff};
-function suitLook(build:BuildState):SuitLook|null{
+// Solar gold-amber for Pyro (never hostile red-orange #ff5a36).
+const ENAMEL={breacher:0xffbc22,cryo:0x16caff,pyro:0xffa824,arc:0xad64ff};
+function suitLook(build:BuildState,singular=false,reactionTier:0|3|5=0):SuitLook|null{
   const {counts,leaders:[first,second=first]}=evolutions(build);
   const logistics=logisticsCardCount(build);
   if(!first)return logistics?Object.freeze({
-    pack:null, left:0x48e8ca, right:0x48e8ca, leftCount:0, rightCount:0, logistics,
+    pack:null, left:0x49ffce, right:0x49ffce, leftCount:0, rightCount:0, logistics, singular, reactionTier,
   }):null;
   return Object.freeze({
     pack:first, left:ENAMEL[first], right:ENAMEL[second],
-    leftCount:counts[first], rightCount:counts[second], logistics,
+    leftCount:counts[first], rightCount:counts[second], logistics, singular, reactionTier,
   });
 }
 export type BuildLook=Readonly<{
@@ -68,8 +72,19 @@ export type BuildLook=Readonly<{
   weapon:WeaponLook|null;
   dash:LookDivision|null;
   capstones:readonly CapstoneMote[];
+  /** Divisions at 3+ cards (including 'logistics' at 3+ support/augment cards). */
+  resonances:readonly DivisionId[];
+  /** Active Elemental Reaction tiers from evolutions(build).counts (3 or 5). */
+  reactions:Readonly<Partial<Record<CoreDivisionId,3|5>>>;
+  /** Owned Singular Capstone Divisions. */
+  singulars:readonly CoreDivisionId[];
+  /** Live visual escalation tier: 0=base, 1=early, 2=resonance/t3/link, 3=t5/singular/dual-res. */
+  escalationTier:BuildEscalationTier;
 }>;
-export const EMPTY_LOOK:BuildLook=Object.freeze({suit:null,weapon:null,dash:null,capstones:Object.freeze([])});
+export const EMPTY_LOOK:BuildLook=Object.freeze({
+  suit:null,weapon:null,dash:null,capstones:Object.freeze([]),
+  resonances:Object.freeze([]),reactions:Object.freeze({}),singulars:Object.freeze([]),escalationTier:0,
+});
 const isCore=(division:string|undefined):division is LookDivision=>!!division&&(CORE_DIVISION_IDS as readonly string[]).includes(division);
 
 /** Most capstone motes a build can show. Low graphics shows LOW_CAPSTONE_MOTES of them. */
@@ -127,9 +142,36 @@ export function deriveBuildLook(build:BuildState):BuildLook{
   const dashId=kitOf(build).dash;
   const dash=dashId&&!isNeutralAbility(dashId)&&isCore(ABILITY_CATALOG[dashId].rig)?ABILITY_CATALOG[dashId].rig as LookDivision:null;
   const orbit=[...stationMotes,...capstones];
-  const suit=suitLook(build);
-  if(!suit&&!weapon&&!dash&&!orbit.length)return EMPTY_LOOK;
-  return Object.freeze({suit,weapon,dash,capstones:Object.freeze(orbit.slice(0,MAX_CAPSTONE_MOTES))});
+  const evo=evolutions(build);
+  const resonances:DivisionId[]=[];
+  const reactions:Partial<Record<CoreDivisionId,3|5>>={};
+  let bestReaction:0|3|5=0;
+  for(const div of CORE_DIVISION_IDS){
+    const cnt=evo.counts[div]??0;
+    if(cnt>=3)resonances.push(div);
+    if(cnt>=5){reactions[div]=5;bestReaction=5;}
+    else if(cnt>=3){reactions[div]=3;if(bestReaction<3)bestReaction=3;}
+  }
+  if(logisticsCardCount(build)>=3)resonances.push('logistics');
+  const singulars:CoreDivisionId[]=[];
+  for(const c of capstones){
+    if(c.singular&&isCore(c.primary)&&!singulars.includes(c.primary))singulars.push(c.primary);
+  }
+  const hasSingular=singulars.length>0;
+  const escalationTier:BuildEscalationTier=
+    hasSingular||bestReaction===5||resonances.length>=2?3:
+    resonances.length>=1||bestReaction===3||orbit.length>0?2:
+    build.mutations.length>0||Boolean(weapon)||Boolean(dash)?1:0;
+  const suit=suitLook(build,hasSingular,bestReaction);
+  if(!suit&&!weapon&&!dash&&!orbit.length&&escalationTier===0)return EMPTY_LOOK;
+  return Object.freeze({
+    suit,weapon,dash,
+    capstones:Object.freeze(orbit.slice(0,MAX_CAPSTONE_MOTES)),
+    resonances:Object.freeze(resonances),
+    reactions:Object.freeze(reactions),
+    singulars:Object.freeze(singulars),
+    escalationTier,
+  });
 }
 
 /** Memoises on the build object: a card taken replaces the build, so the look changes that frame. */

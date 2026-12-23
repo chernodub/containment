@@ -5,17 +5,18 @@ type Anchor = Point & {height:number};
 
 /** Pooled hints. Simulation owns the windows and all combat settlement. */
 export class SupportSetupMarkers {
-  private readonly salvage = this.ring(0xe8fbff, .47, .58, 4);
+  private readonly salvage = this.ring(0x49ffce, .47, .58, 4);
   private readonly mark = this.ring(0xe8fbff, .43, .52, 4);
+  private readonly primer = this.ring(0x49ffce, .42, .50, 4);
 
-  private readonly riposte = this.ring(0xe8fbff, .43, .56, 3);
+  private readonly riposte = this.ring(0x49ffce, .43, .56, 3);
   private readonly front = this.ring(0xe8fbff, .35, .43, 6);
-  private readonly rear = this.ring(0xe8fbff, .26, .33, 6);
+  private readonly rear = this.ring(0x49ffce, .26, .33, 6);
   private readonly lane = new T.Mesh(new T.PlaneGeometry(1, .06),
-    new T.MeshBasicMaterial({color:0xe8fbff,side:T.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false}));
+    new T.MeshBasicMaterial({color:0x49ffce,side:T.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false}));
   private readonly returns = Array.from({length:8},()=>{
     const mesh=new T.Mesh(new T.PlaneGeometry(1,.045),
-      new T.MeshBasicMaterial({color:0xe8fbff,transparent:true,side:T.DoubleSide,depthWrite:false,toneMapped:false}));
+      new T.MeshBasicMaterial({color:0x49ffce,transparent:true,side:T.DoubleSide,depthWrite:false,toneMapped:false}));
     mesh.visible=false;
     const accent=this.ring(0xe8fbff,.57,.65,6);
     accent.material.transparent=true;
@@ -29,10 +30,14 @@ export class SupportSetupMarkers {
 
   constructor(scene:T.Scene) {
     this.riposte.material.transparent = true;
+    this.salvage.material.transparent = true;
+    this.salvage.material.opacity = 0.52;
+    this.primer.material.transparent = true;
+    this.primer.material.opacity = 0.85;
     this.salvage.rotation.x = -Math.PI / 2;
     this.lane.visible = false;
     this.lane.renderOrder = 19;
-    scene.add(this.salvage, this.mark, this.riposte, this.front, this.rear, this.lane, ...this.returns.flatMap(line=>[line.mesh,line.accent]));
+    scene.add(this.salvage, this.mark, this.primer, this.riposte, this.front, this.rear, this.lane, ...this.returns.flatMap(line=>[line.mesh,line.accent]));
   }
 
   private ring(color:number, inner:number, outer:number, segments:number) {
@@ -52,10 +57,11 @@ export class SupportSetupMarkers {
   }
 
   update(site:Point|undefined, target:Anchor|undefined, unit:number, camera:T.Camera,
-    riposte?:Anchor & {fireNow:boolean}, alignment?:{front:Anchor;rear:Anchor}) {
+    riposte?:Anchor & {fireNow:boolean}, alignment?:{front:Anchor;rear:Anchor}, primer?:Anchor) {
     this.salvage.visible = !!site;
     if (site) this.salvage.position.set(site.x/unit, .12, site.y/unit);
     this.place(this.mark,target,unit,camera,.36,Math.PI/4);
+    this.place(this.primer,primer,unit,camera,.42,0);
     this.place(this.riposte,riposte,unit,camera,.49,Math.PI/2);
     this.riposte.material.opacity = riposte?.fireNow ? 1 : .28;
     this.place(this.front,alignment?.front,unit,camera,.36);
@@ -117,7 +123,7 @@ export class SupportSetupMarkers {
   }
 
   dispose() {
-    for (const mesh of [this.salvage,this.mark,this.riposte,this.front,this.rear,this.lane,...this.returns.flatMap(line=>[line.mesh,line.accent])]) {
+    for (const mesh of [this.salvage,this.mark,this.primer,this.riposte,this.front,this.rear,this.lane,...this.returns.flatMap(line=>[line.mesh,line.accent])]) {
       mesh.removeFromParent();
       mesh.geometry.dispose();
       mesh.material.dispose();

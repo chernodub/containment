@@ -78,7 +78,7 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
       ${WEAPON_HIT_LIGHT}
       if (actorContact.y + actorContact.z > 0.) {
         vec3 tint = actorContact.x < 1.5 ? vec3(.27,.66,.90) : actorContact.x < 2.5 ?
-          vec3(.92,.27,.05) : actorContact.x < 3.5 ? vec3(.49,.23,.81) : vec3(.79,.50,.19);
+          vec3(1.,.68,.18) : actorContact.x < 3.5 ? vec3(.49,.23,.81) : vec3(.79,.50,.19);
         outgoingLight += tint * (.07 + rim) * max(actorContact.y, actorContact.z) * actorFlashIntensity;
       }
       if (broodRelease > 0.) {
@@ -128,11 +128,13 @@ if (suitRanks.x + suitRanks.z > 0.) {
     mask = smoothstep(.39,.60,width) * .78;
     suitLights += enamel * mask * smoothstep(10.65,11.06,p.z) * (.10 + .62 * suitRanks.w);
   } else if (region == 3. || region == 4.) {
-    // Wrap the gauntlet at Resonance. Ivory cuffs mark Logistics support.
+    // Wrap the gauntlet at Resonance. Mint-ivory cuffs mark Logistics support; 3+ lifts cuff trim cleanly.
     mask = resonance * smoothstep(7.85,8.0,p.z) * (1.-smoothstep(9.14,9.25,p.z));
     if (suitRanks.z > 0. && abs(p.z-8.06) < .20) {
-      enamel = vec3(.64,.95,.9);
+      float logRes = step(3., suitRanks.z);
+      enamel = mix(vec3(.64,.95,.9), vec3(.29,1.,.81), logRes);
       mask = 1.;
+      suitLights += logRes * vec3(.29,1.,.81) * .26;
     }
   } else if (region == 5.) {
     mask = deep * smoothstep(2.83,2.95,p.z) * (1.-smoothstep(4.18,4.32,p.z));
@@ -140,6 +142,6 @@ if (suitRanks.x + suitRanks.z > 0.) {
   // Retain seams, atlas wear and directional light on the ceramic.
   float value = dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
   diffuseColor.rgb = mix(diffuseColor.rgb, enamel * (.22 + .85 * value), mask);
-  suitLights += enamel * mask * (.085 + .07 * resonance + .06 * deep);
+  suitLights += enamel * mask * (.085 + .07 * resonance + .14 * deep);
 }
 `;
