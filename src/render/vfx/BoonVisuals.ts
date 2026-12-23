@@ -31,6 +31,16 @@ import {
   isPyroProtocolId,
   type PyroDrawContext,
 } from './pyroFx';
+import {
+  drawArcBurst,
+  drawArcFlight,
+  drawArcProtocol,
+  drawArcSite,
+  drawRodAnchor,
+  drawThunderheadChargeCue,
+  isArcProtocolId,
+  type ArcDrawContext,
+} from './arcFx';
 import { gunFlightLift } from '../motion/Tumble';
 
 export interface BoonFeedback {
@@ -215,6 +225,20 @@ export class BoonVisuals {
     calm: false,
     spawn3D: false,
   };
+  private readonly arcCtx: ArcDrawContext = {
+    batch: undefined as unknown as BoonBatch,
+    meshPool: undefined,
+    feedback: {
+      flash: (x, y, z, color, intensity, radius, duration, priority) =>
+        this.emitFlash(x, y, z, color, intensity, radius, duration, priority),
+      shock: (x, z, radius, strength, duration, heat = false) =>
+        this.emitShock(x, z, radius, strength, duration, heat),
+    },
+    time: 0,
+    low: false,
+    calm: false,
+    spawn3D: false,
+  };
   private readonly scratchColor = new T.Color();
   private readonly showcaseCuts: ShowcaseCutEntry[] = [];
   private showcaseLife = 0;
@@ -231,6 +255,8 @@ export class BoonVisuals {
     this.meshPool = new BoonMeshPool(scene, empty, initialMask);
     this.pyroCtx.batch = this.batch;
     this.pyroCtx.meshPool = this.meshPool;
+    this.arcCtx.batch = this.batch;
+    this.arcCtx.meshPool = this.meshPool;
     this.evolution = new EvolutionArt(this.batch, this.meshPool, this.feedback);
   }
 
@@ -550,6 +576,10 @@ export class BoonVisuals {
     this.pyroCtx.low = low;
     this.pyroCtx.calm = calm;
     this.pyroCtx.spawn3D = false;
+    this.arcCtx.time = this.time;
+    this.arcCtx.low = low;
+    this.arcCtx.calm = calm;
+    this.arcCtx.spawn3D = false;
     this.batch.begin(low, effectiveFlash);
     let links = 0;
     this.frameFlashes = 0;
@@ -570,6 +600,15 @@ export class BoonVisuals {
     if (focusMark && game) {
       const target = game.enemies.snapshot.enemies.find(en => en.id === focusMark.target && en.health > 0);
       if (target) drawFocusBreakMark(this.batch, target.x / UNIT, target.y / UNIT, focusMark.remainingMs, this.time, this.low);
+    }
+    const rodId = game?.handlingCharges.rodId;
+    if (rodId !== undefined && game) {
+      const rodTarget = game.enemies.snapshot.enemies.find(en => en.id === rodId && en.health > 0);
+      if (rodTarget) drawRodAnchor(this.arcCtx, rodTarget.x / UNIT, rodTarget.y / UNIT, Math.max(0.8, (rodTarget.radius ?? 22) / UNIT * 1.45));
+    }
+    const thunderCharge = game?.thunderheadCharge ?? 0;
+    if (thunderCharge >= 0.65 && game) {
+      drawThunderheadChargeCue(this.arcCtx, game.player.x / UNIT, game.player.y / UNIT, thunderCharge);
     }
     this.evolution.update(game, dt, this.time, low, calm);
     for (let i = 0; i < this.count; i++) {
@@ -645,6 +684,10 @@ export class BoonVisuals {
       drawPyroFlight(q, x, y, z, angle, length, this.low, this.calm, this.time);
       return;
     }
+    if (element === 'arc') {
+      drawArcFlight(this.arcCtx, x, y, z, angle, length);
+      return;
+    }
     q.card(Cut.Glow, x, y, z, 1.14, 1.14, hue, 0.86, 0, 0, 1.5);
     const count = this.low || this.calm ? 4 : 8;
     for (let i = 0; i < count; i++) {
@@ -702,6 +745,19 @@ export class BoonVisuals {
           }
         }
       }
+    } else if (kind === 'arc') {
+      this.arcCtx.spawn3D = !b.meshSpawned;
+      if (drawArcBurst(
+        this.arcCtx,
+        {
+          x, z, u: b.u, v: b.v, radius: b.radius, angle, seed, t, age, life,
+          linked: false, impact: true, kind, meta: b.meta ?? { id: 'shock-chain', tier: 2 },
+        },
+        esc,
+      )) {
+        b.meshSpawned = true;
+        return;
+      }
     }
     const count = this.low ? 7 : Math.round(14 * esc.density);
     for (let i = 0; i < count && !q.full; i++) {
@@ -735,7 +791,7 @@ export class BoonVisuals {
     }
   }
 
-  private readonly site: BoonSiteVisitor = (kind, px, py, radius, ms, arming) => {
+  private readonly site: BoonSiteVisitor = (kind, px, py, radius, ms, arming, meta) => {
     const x = px / UNIT,
       z = py / UNIT,
       r = radius / UNIT;
@@ -752,105 +808,12 @@ export class BoonVisuals {
       drawPyroSite(this.pyroCtx, kind, x, z, r, ms, arming);
       return;
     }
-    if (false) {
-      const cold = false;
-      q.deck(cold ? Cut.Rime : Cut.Cinder, x, z, r, cold ? ice : fire, cold ? fade : fade * 0.79, Math.abs(seed), cold ? 1.2 : 1.35);
-      const count = this.low ? 4 : 9;
-      for (let i = 0; i < count; i++) {
-        const run = i % 4;
-        const a = cold ? seed + i * 2.4 : Math.abs(seed) + (run * Math.PI) / 2 + (noise(seed, i) - 0.5) * 0.68,
-          s = r * (cold ? 0.23 + 0.6 * noise(seed, i) : 0.13 + 0.57 * noise(seed, run + 9) + 0.08 * Math.sin(i)),
-          u = x + Math.cos(a) * s,
-          v = z + Math.sin(a) * s;
-        const pulse = 0.5 + 0.5 * Math.sin(phase + i * 3.6);
-        if (cold) {
-          q.card(
-            Cut.Splinter,
-            u,
-            0.12,
-            v,
-            0.055,
-            0.12 + pulse * 0.09,
-            frost,
-            fade * (0.37 + 0.45 * pulse),
-            Math.sin(a) * 0.94,
-            0,
-            1.35,
-          );
-        } else {
-          const h = (0.17 + 0.29 * noise(seed, i + 4) + 0.15 * pulse) * Math.min(1, r);
-          q.card(Cut.Tongue, u, h * 0.88, v, h * 0.56, h, fire, 0.86 * fade, 0.19 * Math.cos(a), phase * 1.6 + i, 1.4);
-          if (!this.low) {
-            const t = fraction(phase * 0.27 + i * 0.42);
-            q.card(Cut.Pearl, u + 0.16 * Math.sin(phase + i), 0.32 + 0.9 * t, v, 0.034, 0.057, gold, (1 - t) * fade, 0, 0, 1.8);
-          }
-        }
-      }
-    } else if (kind === 'mine') {
-      const active = arming <= 0;
-      q.deck(active ? Cut.Glyph : Cut.Reticle, x, z, r, active ? arc : ordnance, (active ? 0.87 : 0.55) * fade, active ? phase * 0.1 : Math.max(0, 1 - arming / 400), active ? 1.5 : 1.2);
-      q.deck(Cut.Coil, x, z, 0.49, active ? bolt : ordnance, fade, Math.PI, 1.6);
-      this.meshPool.pushImmediate({
-        kind: 'beacon',
-        x,
-        y: 0.05,
-        z,
-        scale: [0.46, active ? 0.42 : 0.28, 0.46],
-        rotY: phase * 0.6,
-        color: active ? BOON_PALETTE.arc.primary : BOON_PALETTE.breacher.primary,
-        rimColor: active ? BOON_PALETTE.arc.rim : BOON_PALETTE.breacher.rim,
-        hdr: active ? 2.4 : 1.5,
-        cover: 0.72,
-      });
-    } else if (kind === 'orb') {
-      const h = 0.82 + 0.08 * Math.sin(phase);
-      q.deck(Cut.Corona, x, z, 1.15, arc, 0.42 * fade, phase * 0.25, 1.4);
-      q.card(Cut.Glow, x, h, z, 0.95, 0.95, arc, fade * 0.75, 0, 0, 1.6);
-      this.meshPool.pushImmediate({
-        kind: 'orb',
-        x,
-        y: h,
-        z,
-        scale: 0.52,
-        rotX: phase * 0.45,
-        rotY: phase * 0.75,
-        color: BOON_PALETTE.arc.primary,
-        rimColor: BOON_PALETTE.arc.rim,
-        hdr: 2.8,
-        cover: 0.52,
-      });
-      this.meshPool.pushImmediate({
-        kind: 'ring',
-        x,
-        y: h,
-        z,
-        scale: 0.68,
-        rotX: 0.55 + Math.sin(phase * 0.4) * 0.25,
-        rotY: phase * 1.1,
-        color: BOON_PALETTE.arc.rim,
-        rimColor: BOON_PALETTE.arc.core,
-        hdr: 3.0,
-        cover: 0.34,
-      });
-      if (!this.low) {
-        this.meshPool.pushImmediate({
-          kind: 'ring',
-          x,
-          y: h,
-          z,
-          scale: 0.78,
-          rotZ: 0.92,
-          rotY: -phase * 0.85,
-          color: BOON_PALETTE.arc.primary,
-          rimColor: BOON_PALETTE.arc.rim,
-          hdr: 2.4,
-          cover: 0.28,
-        });
-      }
-    } else {
-      q.deck(Cut.Reticle, x, z, 0.58, ordnance, 0.92, Math.max(0, 1 - ms / 900), 1.6);
-      q.card(Cut.Starburst, x, 0.34, z, 0.32, 0.32, gold, 0.88, phase * 0.5, 0.2, 2.0);
+    if (kind === 'mine' || kind === 'orb' || kind === 'primer') {
+      drawArcSite(this.arcCtx, kind, x, z, r, ms, arming, meta);
+      return;
     }
+    q.deck(Cut.Reticle, x, z, 0.58, ordnance, 0.92, Math.max(0, 1 - ms / 900), 1.6);
+    q.card(Cut.Starburst, x, 0.34, z, 0.32, 0.32, gold, 0.88, phase * 0.5, 0.2, 2.0);
   };
 
   private link(b: Burst, budget: number) {
@@ -906,6 +869,32 @@ export class BoonVisuals {
         this.pyroCtx,
         { x, z, u, v, radius: b.radius, angle: b.angle, seed, t, age: b.age, life: b.life, linked: true, meta: b.meta, protocol: b.protocol },
         budget,
+        esc,
+      )) {
+        b.meshSpawned = true;
+        return;
+      }
+      this.arcCtx.spawn3D = spawn3D;
+      if (drawArcBurst(
+        this.arcCtx,
+        {
+          x, z, u, v, radius: b.radius, angle: b.angle, seed, t, age: b.age, life: b.life,
+          linked: true, impact: false, kind, meta: b.meta, protocol: b.protocol,
+        },
+        esc,
+      )) {
+        b.meshSpawned = true;
+        return;
+      }
+    }
+    if (b.meta?.id && b.impact && kind === 'arc') {
+      this.arcCtx.spawn3D = !b.meshSpawned;
+      if (drawArcBurst(
+        this.arcCtx,
+        {
+          x, z, u, v, radius: b.radius, angle: b.angle, seed, t, age: b.age, life: b.life,
+          linked: true, impact: true, kind, meta: b.meta,
+        },
         esc,
       )) {
         b.meshSpawned = true;
@@ -1198,6 +1187,20 @@ export class BoonVisuals {
       t = b.age / b.life;
     const esc = resolveEscalation(b.meta, this.low, this.escalation);
     const tier = this.tierFromMeta(b.meta, singular ? 4 : 3);
+    if (isArcProtocolId(b.protocol) || isArcProtocolId(b.meta?.id)) {
+      this.arcCtx.spawn3D = !b.meshSpawned;
+      if (drawArcProtocol(
+        this.arcCtx,
+        {
+          x, z, u: b.u, v: b.v, radius: b.radius, angle: b.angle, seed: b.seed, t, age: b.age, life: b.life,
+          linked: b.linked, meta: b.meta ?? { id: b.protocol, tier: singular ? 4 : 3 }, protocol: b.protocol,
+        },
+        esc,
+      )) {
+        b.meshSpawned = true;
+        return;
+      }
+    }
     if (isPyroProtocolId(b.protocol) || isPyroProtocolId(b.meta?.id)) {
       this.pyroCtx.spawn3D = !b.meshSpawned;
       if (drawPyroProtocol(
@@ -1474,6 +1477,17 @@ export class BoonVisuals {
       return;
     }
     if (kind === 'charge') {
+      if (b.meta?.id) {
+        this.arcCtx.spawn3D = !b.meshSpawned;
+        if (drawArcBurst(
+          this.arcCtx,
+          { x, z, u: b.u, v: b.v, radius: r, angle: b.angle, seed, t, age: b.age, life: b.life, linked: b.linked, kind, meta: b.meta },
+          esc,
+        )) {
+          b.meshSpawned = true;
+          return;
+        }
+      }
       const h = 0.7 + 0.38 * ease(t);
       q.deck(Cut.Reticle, x, z, Math.max(0.85, r * 0.92), c, fade, t, 1.6 * esc.hdr);
       q.card(Cut.Coil, x, h, z, 0.48, 0.48, c, fade, 0, t * (this.calm ? 0 : 3), 1.6 * esc.hdr);
@@ -1512,6 +1526,18 @@ export class BoonVisuals {
         {
           x, z, u: b.u, v: b.v, radius: r, angle: b.angle, seed, t, age: b.age, life: b.life,
           linked: false, meta: b.meta, protocol: b.protocol,
+        },
+        esc,
+      )) {
+        b.meshSpawned = true;
+        return;
+      }
+      this.arcCtx.spawn3D = spawn3D;
+      if (drawArcBurst(
+        this.arcCtx,
+        {
+          x, z, u: b.u, v: b.v, radius: r, angle: b.angle, seed, t, age: b.age, life: b.life,
+          linked: false, kind, meta: b.meta, protocol: b.protocol,
         },
         esc,
       )) {

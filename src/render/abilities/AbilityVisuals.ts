@@ -106,6 +106,7 @@ export class AbilityVisuals extends AbilityGeometry {
             }
             for (const [division, presentation] of this.registry)
                 if (!this.active.has(division) && presentation.hasLiveEffects?.()) this.active.add(division);
+            if (game?.reflection) this.active.add('arc');
         }
         dt = visible && Number.isFinite(dt) ? Math.max(0, dt) : 0;
 
@@ -128,7 +129,7 @@ export class AbilityVisuals extends AbilityGeometry {
             if (this.active.has(division)) presentation.update(f);
         this.system?.update(f);
         const echo = visible && game?.reflection;
-        if (echo) this.kit.afterImage(echo.x / UNIT, echo.y / UNIT, echo.angle, 0x7ceeff, .87, .1);
+        if (echo && this.kit.low) this.kit.afterImage(echo.x / UNIT, echo.y / UNIT, echo.angle, 0x7ceeff, .87, .1);
         this.placementPreview.update(this.kit.time, this.kit.reducedMotion, visible);
         this.kit.end();
     }

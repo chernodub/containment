@@ -705,7 +705,7 @@ export class DepthGame {
  private makeMutations(){return new MutationRuntime(this.combat,{
   onDiagProc:(key,damage)=>this.runStats.recordDiagProc(key,damage),
   impactEligible:t=>!this.isShutterProtected(t.id),
-  elementalImpact:(at,elementalImpact)=>this.presentation.push({type:'elemental-impact',x:at.x,y:at.y,elementalImpact}),
+  elementalImpact:(at,elementalImpact)=>this.presentation.push({type:'elemental-impact',x:at.x,y:at.y,elementalImpact,...(elementalImpact.element==='arc'?{meta:buildBoonMeta(this.combat.build,'shock-chain',{tier:2,stacks:elementalImpact.hits.length})}:{})}),
   bodyHit:(target,angle,impulse)=>this.presentation.push({type:'hit',bodyImpact:true,targetId:target.id,
     x:target.x,y:target.y,angle,impulse,contact:'damage'}),
   landed:(t,impulse)=>this.presentation.push({type:'landing',x:t.x,y:t.y,targetId:t.id,impulse}),
@@ -1029,6 +1029,7 @@ export class DepthGame {
   if(this.debtMs>0)visit('debt',this.player,55,this.debtMs);
  }
  forEachBoonSite(visit:BoonSiteVisitor){this.mutations.forEachBoonSite(visit);}
+ get thunderheadCharge(){return this.mutations.thunderheadCharge;}
  get handlingCharges(){return this.mutations.handlingCharges;}
  get encounter(){return this.director.snapshot;}
  get encounterRemaining(){return this.director.snapshot.remaining+this.enemies.activeCount+this.enemies.reservedCount+this.pending.reduce((n,p)=>n+(p.type==='carrier'?4:1),0);}
