@@ -470,7 +470,7 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   background: var(--signal);
   border-color: var(--signal-light);
 }
-#hud #weapon-picker button.selected small { color: inherit; background-color: var(--signal); }
+#hud #weapon-picker button.selected small { color: var(--coal); background-color: var(--signal); }
 #hud #weapon-picker button:active { transform: translateY(2px); box-shadow: var(--fd-inset); }
 
 /* Ability bar: equal-height cells — a 44px face above an 18px key row. */

@@ -202,7 +202,7 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
         float lowEdge=1.-smoothstep(.2,2.6,roomHeight);
         float facing=1.-abs(dot(normal,normalize(vViewPosition)));
         #ifdef CAST_ACTOR_RIM
-        float castResponse=actorStageLight*(.18+.92*smoothstep(.14,.62,facing));
+        float castResponse=actorStageLight*(.03+.30*smoothstep(.38,.78,facing));
         #else
         float castResponse=.22+.24*facing+.20*clamp(dot(diffuseColor.rgb,vec3(.21,.72,.07)),0.,1.);
         #endif
@@ -214,7 +214,7 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
             castAccum+=roomCastColors[ci]*(cf.w*reach*reach);
           }
         }
-        totalEmissiveRadiance+=min(castAccum,vec3(2.2))*lowEdge*castResponse;
+        totalEmissiveRadiance+=min(castAccum,vec3(1.15))*lowEdge*castResponse;
       }
       // applyRoomMood never grades actors. Their roomValue is the identity
       // (1,1,0,1) with white tint, including during blackout.

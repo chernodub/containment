@@ -660,10 +660,10 @@ const float graphicMarine = ${marine}.0;
         reflectedLight.indirectDiffuse *= 1.0 - graphicEnabled * graphicStrength * graphicSurfaceKind.x;
         // Inject bounded colored bounce light & Fresnel rim from nearby combat detonations onto actors.
         if (graphicSurfaceKind.x > 0.5) {
-          float actorBounceRim = pow(1.0 - saturate(dot(normal, graphicView)), 2.0);
-          vec3 bounceHit = min(graphicCombatBounce, vec3(1.65));
-          reflectedLight.directDiffuse += diffuseColor.rgb * bounceHit * 0.42;
-          totalEmissiveRadiance += bounceHit * (0.14 + 0.48 * actorBounceRim) * graphicEnabled;
+          float actorBounceRim = pow(1.0 - saturate(dot(normal, graphicView)), 2.2);
+          vec3 bounceHit = min(graphicCombatBounce, vec3(0.95));
+          reflectedLight.directDiffuse += diffuseColor.rgb * bounceHit * 0.24;
+          totalEmissiveRadiance += bounceHit * (0.03 + 0.42 * actorBounceRim) * graphicEnabled;
         }
         // A narrow highlight on upper-facing bevels, without normal-map noise.
         #ifdef FLAT_SHADED

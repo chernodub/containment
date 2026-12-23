@@ -8,6 +8,7 @@ import { BoonBatch, Cut } from './BoonBatch';
 import { BOON_PALETTE } from './BoonPalette';
 import { Cadence, type EscalationProfile } from './BoonEscalation';
 import type { BoonMeshPool, BoonMeshCurve } from './BoonMeshPool';
+import { spawnArcHeroBurst, spawnArcHeroLink, type HeroCelSink } from './heroCelFx';
 import { ShellMode } from './VolumetricVfxShaders';
 
 const TAU = Math.PI * 2;
@@ -101,6 +102,7 @@ export interface ArcFeedbackSink {
 export interface ArcDrawContext {
   batch: BoonBatch;
   meshPool?: BoonMeshPool;
+  cel?: HeroCelSink;
   feedback: ArcFeedbackSink;
   time: number;
   low: boolean;
@@ -734,6 +736,9 @@ export function drawArcBurst(
     if (linked) {
       // Either periodic orb zap (tier 1) OR Form A chain bolt (tier 2, stacks: 1)
       const isChain = (meta?.tier ?? 1) >= 2 && stacks > 0;
+      if (ctx.spawn3D && ctx.cel) {
+        spawnArcHeroLink(ctx.cel, x, z, u, v, seed, isChain ? 0.34 : 0.24, 0.32);
+      }
       drawJaggedBolt(ctx, x, 0.88, z, u, 0.85, v, {
         width: isChain ? 0.22 : 0.14,
         forks: isChain ? 2 : 1,
@@ -767,8 +772,11 @@ export function drawArcBurst(
       });
     }
     if (ctx.spawn3D) {
-      ctx.feedback.flash(x, 1.0, z, isDash ? ARC_LIGHT_HEX : ARC_CYAN_BRIGHT_HEX, (isDash ? 20 : 14) * esc.light, r * 1.4, isDash ? 0.28 : 0.22, isDash ? 3 : 2);
-      ctx.feedback.shock(x, z, r, (isDash ? 0.72 : 0.45) * esc.light, isDash ? 0.3 : 0.24);
+      if (ctx.cel) {
+        spawnArcHeroBurst(ctx.cel, x, z, Math.max(2.6, r * 0.72), seed, isDash ? 1.18 : 0.94, true);
+      }
+      ctx.feedback.flash(x, 1.45, z, isDash ? 0x7c3aed : 0x00d8ff, (isDash ? 54 : 44) * esc.light, r * 2.1, isDash ? 0.34 : 0.28, isDash ? 3 : 2);
+      ctx.feedback.shock(x, z, r, (isDash ? 0.82 : 0.58) * esc.light, isDash ? 0.32 : 0.26);
       if (ctx.meshPool) {
         ctx.meshPool.spawn({
           kind: 'vfx_shock_torus', x, y: 0.24, z, scale: [0.55, 0.2, 0.55], endScale: r * 0.9,
@@ -834,7 +842,10 @@ export function drawArcBurst(
       }
     }
     if (ctx.spawn3D) {
-      ctx.feedback.flash(x, 0.85, z, isGate ? ARC_CYAN_BRIGHT_HEX : ARC_LIGHT_HEX, (isGate ? 16 : 14) * esc.light, r * 1.35, 0.24, 2);
+      if (ctx.cel) {
+        spawnArcHeroBurst(ctx.cel, x, z, Math.max(2.2, r * 0.76), seed, 0.92, true);
+      }
+      ctx.feedback.flash(x, 1.25, z, isGate ? ARC_CYAN_BRIGHT_HEX : 0x9333ea, (isGate ? 72 : 64) * esc.light, r * 1.9, 0.28, 2);
       ctx.feedback.shock(x, z, r, (isGate ? 0.58 : 0.5) * esc.light, 0.24);
       if (ctx.meshPool) {
         if (isGate) {

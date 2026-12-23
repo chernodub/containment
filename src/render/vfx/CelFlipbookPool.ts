@@ -103,12 +103,12 @@ varying vec4 vColorMid;
 varying vec4 vColorCore;
 
 void paletteInkDeep(float id, vec3 mid, out vec3 inkCol, out vec3 deepCol) {
-  if (id < 0.5)      { inkCol = vec3(0.014, 0.005, 0.002); deepCol = vec3(0.46, 0.12, 0.006); } // 0: Pyro espresso + burnt ochre
-  else if (id < 1.5) { inkCol = vec3(0.004, 0.012, 0.032); deepCol = vec3(0.02, 0.20, 0.54);  } // 1: Cryo deep sapphire + cobalt
-  else if (id < 2.5) { inkCol = vec3(0.010, 0.004, 0.034); deepCol = vec3(0.24, 0.05, 0.72);  } // 2: Arc deep indigo + royal violet
-  else if (id < 3.5) { inkCol = vec3(0.007, 0.009, 0.014); deepCol = vec3(0.16, 0.20, 0.25);  } // 3: Ordnance gunmetal + forged steel
+  if (id < 0.5)      { inkCol = vec3(0.020, 0.008, 0.003); deepCol = vec3(0.68, 0.16, 0.003); } // 0: Pyro #28170E espresso + rich amber #e67e00
+  else if (id < 1.5) { inkCol = vec3(0.002, 0.012, 0.048); deepCol = vec3(0.004, 0.11, 0.52); } // 1: Cryo #061D40 navy + deep sapphire #0b4fd6
+  else if (id < 2.5) { inkCol = vec3(0.014, 0.005, 0.056); deepCol = vec3(0.055, 0.016, 0.24); } // 2: Arc #1e0a3c indigo + deep violet #3b0764
+  else if (id < 3.5) { inkCol = vec3(0.009, 0.010, 0.014); deepCol = vec3(0.11, 0.12, 0.14);  } // 3: Ordnance #18191E gunmetal + steel shadow
   else if (id < 4.5) { inkCol = vec3(0.003, 0.018, 0.013); deepCol = vec3(0.02, 0.34, 0.24);  } // 4: Logistics deep pine + jade
-  else               { inkCol = vec3(0.008, 0.009, 0.011); deepCol = mid * 0.36;              } // 5: Neutral soot/dust
+  else               { inkCol = vec3(0.010, 0.010, 0.012); deepCol = mid * 0.44;              } // 5: Neutral crisp 2-tone cel dust/soot
 }
 
 void main(){
@@ -133,9 +133,10 @@ void main(){
   float isMid  = smoothstep(0.35, 0.55, tex.g);
   float isCore = smoothstep(0.40, 0.62, tex.r);
 
-  vec3 col = mix(deepCol, vColorMid.rgb * (0.85 + 0.18 * hdr), isMid);
-  col = mix(col, vColorCore.rgb * (1.05 + 0.16 * hdr), isCore);
-  col = mix(col, inkCol, isInk * (1.0 - isCore * 0.35));
+  vec3 satMid = pow(max(vColorMid.rgb, vec3(0.0001)), vec3(1.42)) * (1.24 + 0.14 * min(1.5, hdr));
+  vec3 col = mix(deepCol, satMid, isMid);
+  col = mix(col, vColorCore.rgb * (1.06 + 0.22 * hdr), isCore);
+  col = mix(col, inkCol, isInk * (1.0 - isCore * 0.88));
 
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
