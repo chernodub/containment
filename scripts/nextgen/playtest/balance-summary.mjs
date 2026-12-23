@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {draftGroup, draftPolicyName, preferredDivisionOf, startingModeOf, summarizeDrafts} from './draft-summary.mjs';
+import {behaviorSummary} from './behavior-metrics.mjs';
 import {readFile, writeFile, mkdir, readdir} from 'node:fs/promises';
 import {resolve, join, dirname, basename} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -16,7 +17,7 @@ const backend = report => {
     || report.harnessHashes || report.distributionDirectory || /^native\b/.test(report.clock ?? '')) return 'native-browser';
   return known(report.backend) ? report.backend : undefined;
 };
-const policyFiles = ['policy.mjs', 'ability-aim.ts', 'bot-navigation.ts', 'bot-navigation-version.mjs'];
+const policyFiles = ['policy.mjs', 'ability-aim.ts', 'bot-navigation.ts', 'bot-navigation-version.mjs', 'behavior-metrics.mjs', 'handlingTactics.mjs', 'station-aim.ts', 'station-fieldworks.mjs', 'station-flight-deck.mjs', 'station-gunnery.mjs', 'tactics/index.mjs', 'tactics/eliteCounterplay.mjs', 'tactics/legends.mjs', 'tactics/fusions.mjs', 'tactics/weaponCards.mjs', 'tactics/synergies.mjs', 'handling/context.mjs', 'handling/logistics.mjs', 'handling/ordnanceCryo.mjs', 'handling/thermalGrid.mjs'];
 const sourceIdentity = reports => ({
   backends: unique(reports.map(backend)), modes: unique(reports.map(r => r.mode)),
   policyVersions: unique(reports.map(r => r.policyVersion)), policyHashes: unique(reports.map(r => r.policyHash)),
@@ -112,7 +113,7 @@ export function balanceSummary(reports) {
       byAct: Array.from({length: runs[0].legacy ? 3 : 4}, (_, act) => {
         const attempts = rooms.filter(r => Math.floor(r.depth / (runs[0].legacy ? 4 : 5)) === act);
         return {act: act + 1, attempts: attempts.length, seconds: distribution(attempts.filter(cleared).map(r => r.seconds)), damageTaken: distribution(attempts.map(r => r.damageTaken))};
-      }), byDepth};
+      }), behavior: behaviorSummary(runs, reports), byDepth};
   });
   return {selectedRuns: reports.length, cohorts, groups,
     caveats: ['Simulation and native-browser cohorts stay explicitly labeled; only matching policy/source snapshots are comparable.',

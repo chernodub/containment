@@ -206,6 +206,7 @@ export class RunStats {
     this.time = Object.values(this.value.roomTimeMs).reduce((sum, n) => sum + n, 0);
     this.room = null;
     this.supportControlMs.clear();this.supportPayments.clear();this.supportSpeed.clear();
+    this.boonProcCounts.clear();this.evolutionDamage.clear();
     this.killHead = this.killCount = 0;
   }
 
@@ -280,6 +281,7 @@ export class RunStats {
     const key: SuitCardKey = `boon:${card}`;
     if (!SUIT_CARDS.has(key) || !Number.isFinite(amount) || amount <= 0) return false;
     const opened = !(this.value.roomSuitByCard[key]! > 0);
+    this.boonProcCounts.set(key, (this.boonProcCounts.get(key) ?? 0) + 1);
     for (const tally of [this.value.suitByCard, this.value.roomSuitByCard]) {
       if (!Object.hasOwn(tally, key) && Object.keys(tally).length >= CARD_LIMIT) continue;
       tally[key] = increment(tally[key] ?? 0, amount);
@@ -315,6 +317,7 @@ export class RunStats {
         if (tally === this.value.roomDamageByCard && bucket === card) { named = true; if (!(tally[bucket]! > 0)) opened = true; }
         tally[bucket] = increment(tally[bucket] ?? 0, credited);
       }
+      if (key.startsWith('boon:')) this.boonProcCounts.set(key, (this.boonProcCounts.get(key) ?? 0) + 1);
       this.cached = null;
     }
     return opened ? 'first' : named ? 'again' : false;
@@ -323,9 +326,18 @@ export class RunStats {
   /** Opt-in play diagnostics. These do not enter checkpoint snapshots or drive gameplay. */
   readonly supportPayments = new Map<string,{firstMs:number;count:number}>();
   readonly supportSpeed = new Map<string,{distance:number;ms:number}>();
+  readonly boonProcCounts = new Map<string, number>();
+  readonly evolutionDamage = new Map<string, number>();
+  recordDiagProc(key: string, damage = 0): void {
+    this.boonProcCounts.set(key, (this.boonProcCounts.get(key) ?? 0) + 1);
+    if (Number.isFinite(damage) && damage > 0) {
+      this.evolutionDamage.set(key, (this.evolutionDamage.get(key) ?? 0) + damage);
+    }
+  }
   recordSupportPayment(card: MutationId): boolean {
     if(!this.room)return false;
     const key=`${this.room}:boon:${card}`, previous=this.supportPayments.get(key);
+    this.boonProcCounts.set(`boon:${card}`, (this.boonProcCounts.get(`boon:${card}`) ?? 0) + 1);
     if(previous){previous.count++;return false;}
     this.supportPayments.set(key,{firstMs:this.roomMs(this.room),count:1});
     return true;

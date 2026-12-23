@@ -438,6 +438,21 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
   enemyBodyRadius,
   spawnClearance(type:StandardEnemyId){return ENEMIES[type].radius;},
   canStand(x:number,y:number,radius=16){return canOccupyExpedition(game.geometry,{x,y},radius);},
+  botClearWalk(from:{x:number;y:number},to:{x:number;y:number}){return canTraverseExpedition(game.geometry,from,to,game.player.radius)&&!game.abilities.blocksMovement(from,to,game.player.radius);},
+  botClearDashLanding(point:{x:number;y:number}){return canTraverseExpedition(game.geometry,game.player,point,game.player.radius)&&!game.abilities.blocksMovement(game.player,point,game.player.radius);},
+  botWallProbe(origin:{x:number;y:number},angle:number,maxDist=160){
+    const endAt=(d:number)=>({x:origin.x+Math.cos(angle)*d,y:origin.y+Math.sin(angle)*d});
+    if(hasClearExpeditionShot(game.geometry,origin,endAt(maxDist)))return {dist:maxDist,hit:false,point:endAt(maxDist)};
+    let lo=0,hi=maxDist;
+    for(let i=0;i<8;i++){const mid=(lo+hi)*.5;if(hasClearExpeditionShot(game.geometry,origin,endAt(mid)))lo=mid;else hi=mid;}
+    const dist=Math.max(0,lo-4);
+    return {dist,hit:true,point:endAt(dist)};
+  },
+  botEvolutionSignatures(){
+    const out:Array<{kind:string;x:number;y:number;radius:number;remainingMs:number;endX?:number;endY?:number}>=[];
+    game.forEachSignature((kind,at,radius,remainingMs,end)=>out.push({kind,x:at.x,y:at.y,radius,remainingMs,...(end?{endX:end.x,endY:end.y}:{})}));
+    return out;
+  },
   botWeaponRange:()=>WEAPONS[game.combat.snapshot.weaponId].projectileSpeed*2,
   botShotClear(x:number,y:number,from:{x:number;y:number}=game.player, weapon=game.combat.snapshot.weaponId){
     return canTraverseExpedition(airspace(game.geometry),from,{x,y},WEAPONS[weapon].projectileRadius);

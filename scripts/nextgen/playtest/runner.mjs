@@ -57,7 +57,7 @@ assert(!(options.realtime&&options.assisted),'Passive live observation cannot re
 assert([...RIGS,'mixed'].includes(rig), 'Preferred Division must be breacher/cryo/pyro/arc/mixed');
 const parentPolicy = resumed?.parent.policy ?? 'focused';
 const policy = options.policy ?? parentPolicy, preferredDivision = rig === 'mixed' ? null : rig;
-assert(['focused','random','flight-deck'].includes(policy), 'Invalid draft policy');
+assert(['focused','random','flight-deck','ice-stitch','playstyle'].includes(policy), 'Invalid draft policy');
 if (resumed) assert.equal(policy, parentPolicy, 'Cannot change draft policy while resuming');
 const draft = createDraftPolicy(policy, seed, preferredDivision);
 draft.restore(resumed?.state.draftPolicyState);
@@ -73,7 +73,11 @@ await mkdir(out, {recursive:true});
 await writeFile(resolve(out,'trace.ndjson'),'');
 await mkdir(resolve(out,'source'),{recursive:true});
 const harnessHashes={};
-for(const file of ['runner.mjs','policy.mjs','ability-aim.ts','lifecycle.mjs','screen-progress.mjs','diagnostics.mjs','evidence.mjs','resume.mjs','visuals.mjs','bot-navigation.ts','bot-navigation-version.mjs']){const content=await readFile(resolve('scripts/nextgen/playtest',file));harnessHashes[file]=createHash('sha256').update(content).digest('hex');await writeFile(resolve(out,'source',file),content);}
+const tacticFiles = (await readdir(resolve('scripts/nextgen/playtest'), {recursive:true}))
+  .filter(f => f === 'handlingTactics.mjs' || f === 'behavior-metrics.mjs' || f === 'station-aim.ts' ||
+    /^handling\/.*\.mjs$/.test(f) || /^tactics\/.*\.mjs$/.test(f) || /^station-.*\.mjs$/.test(f))
+  .sort();
+for(const file of ['runner.mjs','policy.mjs','ability-aim.ts','lifecycle.mjs','screen-progress.mjs','diagnostics.mjs','evidence.mjs','resume.mjs','visuals.mjs','bot-navigation.ts','bot-navigation-version.mjs',...tacticFiles]){const content=await readFile(resolve('scripts/nextgen/playtest',file));harnessHashes[file]=createHash('sha256').update(content).digest('hex');await mkdir(dirname(resolve(out,'source',file)),{recursive:true});await writeFile(resolve(out,'source',file),content);}
 const distributionAssets={};
 for(const file of (await readdir(resolve(distRoot,'assets'))).filter(file=>/\.(js|css)$/.test(file)).sort())distributionAssets[file]=createHash('sha256').update(await readFile(resolve(distRoot,'assets',file))).digest('hex');
 const distributionSourceSHA=await readFile(resolve(distRoot,'SOURCE_SHA'),'utf8').then(value=>value.trim()).catch(()=>null);
@@ -153,7 +157,7 @@ async function snapshot(stagnantSince=Infinity) {
       return {x:(v.x+1)*innerWidth/2,y:(1-v.y)*innerHeight/2,depth:v.z};
     };
     const enemies=g.enemies.snapshot.enemies.filter(e=>e.health>0).map(e=>({...e,reserveLeader:!!g.encounter.reserve&&e.priority,interceptionEscort:g.isCrossingEscort?.(e.id)??false,vulnerable:!g.isGuardianReserveEscort?.(e.id)&&!g.isShutterProtected(e.id),...g.boonStatuses(e.id),clear:d.botShotClear(e.x,e.y),plasmaClear:d.botShotClear(e.x,e.y,g.player,'plasma'),visible:r.visible(e.x,e.y),screen:project(e.x,e.y)}));
-    for(const t of g.targets().filter(t=>t.id<0&&t.health>0)) enemies.push({...t,burning:g.boonStatuses(t.id).burning,type:'queen',clear:d.botShotClear(t.x,t.y),visible:r.visible(t.x,t.y),screen:project(t.x,t.y),vulnerable:t.id!==-1||g.boss.snapshot.vulnerable});
+    for(const t of g.targets().filter(t=>t.id<0&&t.health>0)) enemies.push({...t,...g.boonStatuses(t.id),type:'queen',clear:d.botShotClear(t.x,t.y),visible:r.visible(t.x,t.y),screen:project(t.x,t.y),vulnerable:t.id!==-1||g.boss.snapshot.vulnerable});
     const charges=g.handlingCharges, seen=p=>r.visible(p.x,p.y);
     const supportSite = g.supportSalvage;
     const nearest=[...enemies].sort((a,b)=>Math.hypot(a.x-g.player.x,a.y-g.player.y)-Math.hypot(b.x-g.player.x,b.y-g.player.y))[0];
@@ -168,7 +172,7 @@ async function snapshot(stagnantSince=Infinity) {
       (!!objective?.nearMeleePressure&&(suitFraction<.9||!dashReady));
     const bank=takeCover?objective?.farBank:objective?.nearBank;
     const siege=bank?{...objective,...bank,coveredIntent:!!takeCover}:objective;
-    const gate=g.floorControls.filter(p=>p.kind==='gate').sort((a,b)=>b.threats-a.threats)[0];
+    const gate=g.floorControls.filter(p=>p.kind==='gate'&&Number.isFinite(p.threats)).sort((a,b)=>b.threats-a.threats)[0];
     const shutterBait=g.shutterBait;
     const objectiveGoal=gate??shutterBait??(siege&&siege.remainingMs>0?siege:null);
     const contact=enemies.length===1&&enemies[0].visible&&!enemies[0].clear?enemies[0]:null;
@@ -195,6 +199,7 @@ async function snapshot(stagnantSince=Infinity) {
     const bankAim=d.botWallBank?.(enemies);
     const slots=[...document.querySelectorAll('[data-ability]')].map(n=>({slot:n.dataset.ability,state:n.dataset.state,value:n.querySelector('.ability-value')?.textContent}));
     return {
+      timeDebtMs:g.timeDebtMs,pistolPrecisionReady:g.combat.pistolPrecisionReady,evolutionVisuals:d.botEvolutionSignatures?.()??[],
       variant:g.openingName?.(),condition:g.condition?.name,conditionObservation:g.conditionObservation??null,drill:g.awakeningDrill,encounterGuardian:d.encounterGuardian,rig:g.abilities.snapshot.rig,status:g.status,uiState:document.body.dataset.state,phase:g.expedition.run.phase,canContinue:g.canContinue,
       bankAim:bankAim?{...bankAim,screen:project(bankAim.x,bankAim.y)}:null,flightDeckSite:g.flightDeckSite,surveyPostSite:g.surveyPostSite,returnPadTuning:d.returnPadTuning,flightDeckDashDistance:d.flightDeckDashDistance(),spotterMarkId:g.spotterMarkId,gunneryCues:g.gunneryView?.cues,iceStitchSetupCandidates:g.iceStitchSetupCandidates,stationLinkTuning:d.stationLinkTuning,iceStitchTuning:d.iceStitchTuning,combatRecovery,pursuitRecovery,storyHoldPrompt:g.storyHoldPrompt,storyHoldGrace:g.storyHoldGrace,recoveryGrille:grille&&(r.visible(grille.x,grille.y)||!!grille.returnPosition&&r.visible(grille.returnPosition.x,grille.returnPosition.y))?{...grille,waypoint:readGrille&&(grille.returnPosition||grille.returnRange!==undefined||grille.returnArcCosine!==undefined||grille.returnAisleSide)?d.botWaypoint(returnPoint)??returnPoint:undefined}:undefined,drawnExchange:marks,manualExchange:g.manualExchange,markedClosedEntry:g.markedClosedEntry?.id,delayedPincerHatch:hatch&&{...hatch,visible:r.visible(hatch.breach.x,hatch.breach.y)},relayShelter:g.relayShelter,relayCoverPreview:g.relayCoverPreview,plateLessonTarget:g.weaponLessonPrompt?.target?.id,edgeTells:[...document.querySelectorAll('[data-ranged-shot="true"]:not([hidden])')].map(el=>Number(el.dataset.enemyId)),gate,shutterBait,siege,encounter:g.encounter,run:g.expedition.run,supportSites: supportSite && supportSite.remainingMs > 0 && seen(supportSite.at) ? [supportSite] : [], supportBreachEntry: g.supportBreachEntry, supportReturnMark: g.supportReturnMark, supportRiposteMarks: g.supportRiposteMarks, focusBreakMark: g.focusBreakMark, handlingTuning:g.handlingTuning,handlingCharges:{rodId:charges.rodId,orbs:charges.orbs.filter(seen),fuses:charges.fuses.filter(seen)},build:g.expedition.build,node:g.node,nodeId:g.node.id,geometry:g.geometry,elapsed:g.elapsed,difficulty:g.difficulty,player:{...g.player,screen:project(g.player.x,g.player.y)},
       weaponRange:d.botWeaponRange(),combat:{...g.combat.snapshot,weapon:g.combat.snapshot.weaponId},resources:g.combat.getRunResources(),reloadingWeapons:Object.keys(g.combat.getRunResources().ammo).filter(id=>g.combat.isWeaponReloading(id)),abilities:g.usableAbilities??g.abilities.snapshot,abilityAims:Object.fromEntries(Object.entries(d.botAbilityAims(enemies)).map(([slot,aim])=>[slot,aim?{...aim,screen:project(aim.x,aim.y,0)}:null])),enemies,candidates,
@@ -493,10 +498,18 @@ try {
       room.result='checkpoint-interrupted';room=null;continue;
     }
     const geometry=s.geometry;
+    const blockedByWall=(from,to,radius)=>(s.abilities?.deployables??[]).some(dep=>{
+      if(dep.kind==='pylon')return false;
+      const a=dep.angle??0,dx=Math.cos(a),dy=Math.sin(a),halfLen=(dep.length??200)*.5,halfThick=(dep.thickness??22)*.5+radius;
+      const toLocal=pt=>{const rx=pt.x-dep.x,ry=pt.y-dep.y;return {l:-rx*dy+ry*dx,t:rx*dx+ry*dy};};
+      const p0=toLocal(from),p1=toLocal(to);
+      for(let i=0;i<=4;i++){const f=i/4,l=p0.l+(p1.l-p0.l)*f,t=p0.t+(p1.t-p0.t)*f;if(Math.abs(l)<=halfLen+radius&&Math.abs(t)<=halfThick)return true;}
+      return false;
+    });
     const decision=human.decide({...s,
-      clearWalk:(from,to)=>canTraverseExpedition(geometry,from,to,s.player.radius),
+      clearWalk:(from,to)=>canTraverseExpedition(geometry,from,to,s.player.radius)&&!blockedByWall(from,to,s.player.radius),
       clearSight:(from,to)=>hasClearExpeditionShot(geometry,from,to),
-      clearDashLanding:point=>canTraverseExpedition(geometry,s.player,point,s.player.radius),
+      clearDashLanding:point=>canTraverseExpedition(geometry,s.player,point,s.player.radius)&&!blockedByWall(s.player,point,s.player.radius),
     });
     const target=options['death-probe']?null:decision.target,movement=options['death-probe']?{dx:0,dy:0}:decision.movement;
     if(target&&!target.screen)target.screen=await page.evaluate(({x,y})=>{
@@ -675,6 +688,9 @@ try {
 } finally {
   if(last&&!report.final)report.final=last;
   report.finalBuild=report.final?.draftBuild??null;
+  report.damageByCard=report.final?.stats?.damageByCard??{};
+  report.suitByCard=report.final?.stats?.suitByCard??{};
+  report.protocolTriggers=await page?.evaluate(()=>({...window.__containmentDebug?.game?.combat?.protocolTriggers})).catch(()=>({}))??{};
   if(hardestFrames.length){const sheet=stitchPngFrames(hardestFrames,640);await writeFile(resolve(out,'hardest-sprite.png'),sheet.png);report.screenshots.push('hardest-sprite.png');}
   await save();await browser?.close();await new Promise(ok=>server?server.close(ok):ok());
 }

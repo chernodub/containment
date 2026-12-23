@@ -167,7 +167,7 @@ export function aim(s,target) {
   const throwAt=grenadeAim.get(s);
   if(throwAt)return throwAt;
   const cards=s.build?.handlingVariants;
-  if(!cards||!['chain-reaction','seismic-impact','ricochet-rounds','shattershot','ice-lance'].some(id=>cards[id]))return;
+  if(!cards||!['chain-reaction','seismic-impact','ricochet-rounds','shattershot','ice-lance','bull-rush'].some(id=>cards[id]))return;
   const enemies=visible(s).filter(e=>distance(s.player,e)<610).slice(0,12);
   const bankMemory=cardMemory(s,'ricochet-rounds'), bankN=tuning(s,'ricochet-rounds');
   if(cards['ricochet-rounds']==='a'&&s.combat.weapon!=='rocket'&&!s.combat.reloading&&
@@ -192,6 +192,12 @@ export function aim(s,target) {
   if(seed){focus.at=s.elapsed;return seed;}
   const best=ranked(opts,e=>shotScore(s,s.player,e,enemies)+(e.id===target?.id?0.1:0));
   if(focused){focus.id=best?.chilled?best.id:undefined;focus.at=s.elapsed;}
+  if(cards['bull-rush']&&s.handlingCharges?.bullRushUntil>s.elapsed*1000){
+    const coneHalf=tuning(s,'bull-rush')?.halfAngle??55;
+    const rushAngle=s.handlingCharges.bullRushAngle??s.player.angle;
+    const inCone=opts.filter(e=>distance(s.player,e)<360&&cone(s.player,e,rushAngle+(cards['bull-rush']==='b'?Math.PI:0),360,coneHalf));
+    if(inCone.length)return ranked(inCone,e=>1000-distance(s.player,e));
+  }
   return best;
 }
 
@@ -202,7 +208,7 @@ export function weapon(s,desired,target){
       distance(s.player,target)<185&&s.resources?.ammo?.shotgun?.magazine>0)return 'shotgun';
 }
 export function move(s,movement){
-  if(!['ice-lance','chain-reaction','ricochet-rounds'].some(id=>formOf(s,id)))return;
+  if(!['ice-lance','chain-reaction','ricochet-rounds','seismic-impact'].some(id=>formOf(s,id)))return;
   const enemies=visible(s).filter(e=>distance(s.player,e)<360).slice(0,7);
   if(enemies.length<2||enemies.some(e=>distance(s.player,e)<105))return;
   const opts=s.candidates.filter(c=>c.legal&&safe(s,c)&&enemies.every(e=>distance(c,e)>89));

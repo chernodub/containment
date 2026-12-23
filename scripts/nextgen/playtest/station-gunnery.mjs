@@ -6,7 +6,7 @@ const coldCast = (s, id) => [['tactical','q'],['power','f'],['overdrive','v']].f
   ['cryo-nova','glacier','whiteout','frost-trail'].includes(s.abilities.slots?.[slot]?.id))?.[1];
 
 export function gunneryTactic({s, perceived, escape, lessonTarget, actions, now, weaponHold, nextInput, current, ammo, desired, movement}) {
-  const station = !escape && !lessonTarget && s.iceStitchTuning;
+  const station = !escape && !lessonTarget;
   let stationTarget, keepMarkedWeapon = true;
   if (station && s.build?.stationCards?.includes('spotter-sight') && !actions.length) {
     const armed = s.build.stationCards.includes('ice-stitch');
@@ -26,12 +26,12 @@ export function gunneryTactic({s, perceived, escape, lessonTarget, actions, now,
     else if(marked&&pilot&&!marked.burning){
       stationTarget=marked;
       for(const [slot,key] of [['tactical','q'],['power','f'],['overdrive','v']]){
-        if(s.abilityAims?.[slot]?.targets.includes(marked.id)&&['napalm-charge','meltdown'].includes(s.abilities.slots?.[slot]?.id)){actions.push(key);break;}
+        if(s.abilityAims?.[slot]?.targets.includes(marked.id)&&['napalm-charge','meltdown','flashfire','afterburn'].includes(s.abilities.slots?.[slot]?.id)){actions.push(key);break;}
       }
     }
     else if(marked&&yard&&distance(marked,s.player)>=yard.distance&&contacts.some(e=>e.id!==marked.id&&distance(e,marked)<=yard.range)){
       if(!marked.shocked)for(const [slot,key] of [['tactical','q'],['power','f'],['overdrive','v']]){
-        if(s.abilityAims?.[slot]?.targets.includes(marked.id)&&['overload','tesla-pylon'].includes(s.abilities.slots?.[slot]?.id)){actions.push(key);break;}
+        if(s.abilityAims?.[slot]?.targets.includes(marked.id)&&['overload','tesla-pylon','static-step'].includes(s.abilities.slots?.[slot]?.id)){actions.push(key);break;}
       }
     }else if((returning||marked&&!armed&&!pilot&&!yard&&!bank)&&s.build.handlingVariants?.['piercing-rounds']==='a'){
       // Tag the front with a fresh gun, then keep the line and finish it. A
@@ -68,7 +68,7 @@ export function gunneryTactic({s, perceived, escape, lessonTarget, actions, now,
         if(chill)actions.push(chill);
       }
     } else if (!s.spotterMarkId && now>=weaponHold && now>=nextInput) {
-      const rear=contacts.filter(e=>distance(e,s.player)<s.weaponRange&&e.health>station.damage*2&&(armed&&s.iceStitchSetupCandidates?.includes(e.id)||pilot||yard||returning||bank))
+      const rear=contacts.filter(e=>distance(e,s.player)<s.weaponRange&&e.health>(s.iceStitchTuning?.damage??40)*2&&(armed&&s.iceStitchSetupCandidates?.includes(e.id)||pilot||yard||returning||bank))
         .sort((a,b)=>armed ? Number(!!(b.chilled||b.frozen))-Number(!!(a.chilled||a.frozen)) ||
           Number(!!coldCast(s,b.id))-Number(!!coldCast(s,a.id)) || distance(b,s.player)-distance(a,s.player) :
           distance(b,s.player)-distance(a,s.player))[0];

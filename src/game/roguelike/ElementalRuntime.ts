@@ -13,7 +13,7 @@ import type {DamageCardKey} from '../abilities/RunStats';
 import {MUTATION_CATALOG} from './mutationCatalog';
 import type {MutationTarget} from './MutationRuntime';
 
-const DAMAGE_EFFECT_TAGS: Readonly<Record<string,MutationId>>={cross:'crossfire',ricochet:'ricochet-rounds',wallbounce:'ricochet-rounds',lance:'ice-lance','rod-src':'arc-filament','rod-anchor':'arc-filament','rod-line':'arc-filament',orb:'ball-lightning',frag:'fragmentation',thermal:'thermal-shock',brittle:'brittle-impact',meteor:'meteor-slam',ground:'ground-fault',pillar:'firestorm',mine:'aftershock'};
+const DAMAGE_EFFECT_TAGS: Readonly<Record<string,MutationId>>={cross:'crossfire',ricochet:'ricochet-rounds',wallbounce:'ricochet-rounds',lance:'ice-lance','rod-src':'arc-filament','rod-anchor':'arc-filament','rod-line':'arc-filament',orb:'ball-lightning',frag:'fragmentation',thermal:'thermal-shock',brittle:'brittle-impact',meteor:'meteor-slam',ground:'ground-fault',pillar:'firestorm',mine:'aftershock',storm:'storm-network'};
 
 export type BoonEffect='frost'|'arc'|'burn'|'impact'|'leech'|'shield'|'overload'|'poison'|'charge'|'blast'|'combustion'|'shatter'|'field';
 export type BoonEffectSink = (kind:BoonEffect,x:number,y:number,targetX?:number,targetY?:number,radius?:number,durationMs?:number,angle?:number)=>void;

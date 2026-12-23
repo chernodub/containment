@@ -34,8 +34,8 @@ const tuningFile = resolve('src/game/roguelike/i5Tuning.ts');
 const sourceCache = new Map();
 const policyDir = 'scripts/nextgen/playtest';
 const policyRef = args['policy-revision'];
-const isPolicyModule = file => file === 'handlingTactics.mjs' || file === 'station-aim.ts' ||
-    /^handling\/.*\.mjs$/.test(file) || /^station-.*\.mjs$/.test(file) || /^stations\/.*\.ts$/.test(file);
+const isPolicyModule = file => file === 'handlingTactics.mjs' || file === 'station-aim.ts' || file === 'behavior-metrics.mjs' ||
+    /^handling\/.*\.mjs$/.test(file) || /^tactics\/.*\.mjs$/.test(file) || /^station-.*\.mjs$/.test(file) || /^stations\/.*\.ts$/.test(file);
 const policyTree = new Set(policyRef
     ? execFileSync('git',['ls-tree','-r','--name-only',policyRef,'--',policyDir],{encoding:'utf8'}).trim().split('\n')
         .map(file=>file.slice(policyDir.length+1))
@@ -83,7 +83,7 @@ if (args.tuning && !sourceCache.has(tuningFile)) throw Error('--tuning requires 
 const tuningEnabled = sourceCache.has(tuningFile) ? /I5_ENCOUNTER_TUNING_ENABLED\s*=\s*true\b/.test(sourceCache.get(tuningFile)) : undefined;
 const { runSimulation, summarizeSimulations, SIM_ACTOR_RADII } = await import(pathToFileURL(resolve(source, 'sim-core.mjs')).href + '?' + Date.now());
 const seeds = String(args.seeds ?? args.seed ?? '1729,2718,31415,42,137,8675309,2026,9001,65537,123456').split(',').map(Number);
-if (args.policy && !['focused','random','ice-stitch','flight-deck'].includes(args.policy)) throw Error('Invalid draft policy');
+if (args.policy && !['focused','random','ice-stitch','flight-deck','playstyle'].includes(args.policy)) throw Error('Invalid draft policy');
 if(args.liaison!==undefined&&!['none','match'].includes(args.liaison))throw Error('Use --liaison=none|match');
 const rigs = String(args.rigs ?? args.rig ?? 'breacher,cryo,pyro,arc,mixed').split(',');
 if (!seeds.length || seeds.some(seed => !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff))

@@ -16,6 +16,7 @@ export type AimQueries = {
   vise?: (point:Point, ids:ReadonlySet<number>)=>readonly number[]|undefined;
   /** Native pointer projection/picking; returns the actual aim seen by InputController. */
   isBurning?: (id: number) => boolean;
+  isChilled?: (id: number) => boolean;
   resolveAim?: (cursor: Point) => Point | null;
 };
 const epsilon = 1e-7;
@@ -118,14 +119,21 @@ export function chooseAbilityAim(definition: AbilityDefinition, player: Point, o
     }
     let hits: AimEnemy[];
     if (shape.kind === 'chain') {
-      const initial = enemies.filter(e => distance(player, e) <= shape.range + epsilon).sort((a, b) => distance(a, point) - distance(b, point) || a.id - b.id);
-      hits = [];
-      let next: AimEnemy | undefined = initial[0];
-      const cap = shape.maxTargets + (queries.has?.('forked-overload') ? 2 : 0);
-      while (next && hits.length < cap) {
-        hits.push(next);
-        const origin: AimEnemy = next;
-        next = enemies.filter(e => !hits.includes(e) && distance(origin, e) <= shape.hopRange + epsilon && queries.visible(origin, e)).sort((a, b) => distance(origin, a) - distance(origin, b) || a.id - b.id)[0];
+      if (definition.id === 'overload' && queries.has?.('live-wire')) {
+        // Live Wire replaces the chain with a tether: target an enemy whose player→target line crosses the most foes.
+        const inRange = enemies.filter(e => distance(player, e) <= shape.range + epsilon);
+        const anchor = inRange.sort((a, b) => distance(a, point) - distance(b, point) || a.id - b.id)[0];
+        hits = anchor ? enemies.filter(e => e.id === anchor.id || (segmentDistance(e, player, anchor) <= 28 && queries.visible(player, e))) : [];
+      } else {
+        const initial = enemies.filter(e => distance(player, e) <= shape.range + epsilon).sort((a, b) => distance(a, point) - distance(b, point) || a.id - b.id);
+        hits = [];
+        let next: AimEnemy | undefined = initial[0];
+        const cap = shape.maxTargets + (queries.has?.('forked-overload') ? 2 : 0);
+        while (next && hits.length < cap) {
+          hits.push(next);
+          const origin: AimEnemy = next;
+          next = enemies.filter(e => !hits.includes(e) && distance(origin, e) <= shape.hopRange + epsilon && queries.visible(origin, e)).sort((a, b) => distance(origin, a) - distance(origin, b) || a.id - b.id)[0];
+        }
       }
     } else hits = enemies.filter(enemy => placements.some(p => {
       if (shape.kind === 'circle') return distance(p, enemy) <= (p.radius ?? (definition.id === 'napalm-charge' && queries.has?.('napalm-triplet') ? 80 : shape.radius)) && queries.visible(p, enemy);
@@ -167,7 +175,9 @@ export function chooseAbilityAim(definition: AbilityDefinition, player: Point, o
       enemies.some(target=>!hits.includes(target)&&hits.some(origin=>distance(origin,target)<=120&&queries.visible(origin,target)));
     const urgentBarrier=bulwark&&hits.some(e=>distance(player,e)<115);
     const vise=definition.slot==='power'&&!urgentBarrier&&queries.vise?.(placements[0],new Set(enemies.map(e=>e.id)));
-    const score=hits.length+burning*4+(riding?2:0)+(relay?3:0)+(vise?24:urgentBarrier&&queries.vise?48:0);
+    const gravityPull=definition.slot==='power'&&queries.has?.('gravity-anchor')
+      ?enemies.filter(e=>!hits.includes(e)&&placements.some(p=>distance(p,e)<=190&&queries.visible(p,e))).length:0;
+    const score=hits.length+burning*4+(riding?2:0)+(relay?3:0)+gravityPull*0.6+(vise?24:urgentBarrier&&queries.vise?48:0);
     if(score>bestScore){bestScore=score;best={...cursor,angle,targets:vise?[...new Set([...hits.map(e=>e.id),...vise])]:hits.map(e=>e.id),vise:!!vise};}
   }
   return best;
@@ -180,10 +190,11 @@ export function observeAbilityAims(game: DepthGame, enemies: readonly AimEnemy[]
     visible: (from, to) => hasClearExpeditionShot(game.geometry, from, to),
     traverse: (from, to, radius) => canTraverseExpedition(game.geometry, from, to, radius),
     has: id => game.expedition.build.mutations.includes(id as never),
-    showcaseRelay:game.node.templateId==='transmission-chamber'&&game.expedition.build.mutations.includes('ember-relay'),
+    showcaseRelay:game.expedition.build.mutations.includes('ember-relay'),
     resolveAim,
     vise:game.combat.hasMutation('deck-vise')?(point,ids)=>game.deckVisePreview(point,ids)?.ids:undefined,
     isBurning: id => game.boonStatuses(id).burning,
+    isChilled: id => game.boonStatuses(id).chilled,
   };
   for (const slot of ['tactical', 'power', 'overdrive'] as const) {
     const equipped = game.abilities.snapshot.slots?.[slot];
@@ -199,8 +210,23 @@ export function observeAbilityAims(game: DepthGame, enemies: readonly AimEnemy[]
       }
     }
     if (definition.targeting === 'self') {
+      if (definition.id === 'seismic-slam' && queries.has?.('fault-line')) {
+        // Fault Line projects a 320u x 70u directional fissure along player facing.
+        const live = enemies.filter(e => e.health > 0 && e.visible && e.clear);
+        let bestAim: AbilityAim | null = null, bestCount = 0;
+        for (const e of live) {
+          const a = angleTo(game.player, e), end = pointAt(game.player, a, 320);
+          const hits = live.filter(o => segmentDistance(o, game.player, end) <= 35 && queries.visible(game.player, o));
+          if (hits.length > bestCount) { bestCount = hits.length; bestAim = { ...end, angle: a, targets: hits.map(h => h.id) }; }
+        }
+        plans[slot] = bestAim;
+        continue;
+      }
       if ((definition.id === 'cryo-nova' || definition.id === 'whiteout') && definition.shape.kind === 'circle') {
-        const radius = definition.shape.radius;
+        const chilledCount = enemies.filter(e => e.health > 0 && e.visible && queries.isChilled?.(e.id)).length;
+        const radius = definition.id === 'cryo-nova' && queries.has?.('spreading-nova')
+          ? Math.max(260, definition.shape.radius + Math.min(100, chilledCount * 20))
+          : definition.shape.radius;
         const targets = enemies.filter(enemy => enemy.health > 0 && enemy.visible && distance(game.player, enemy) <= radius);
         plans[slot] = targets.length ? {...game.player, angle: 0, targets: targets.map(enemy => enemy.id)} : null;
       }
