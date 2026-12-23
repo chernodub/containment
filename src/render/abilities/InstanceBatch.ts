@@ -192,7 +192,7 @@ ${kind === 'decal' ? `
   if(drop>1.)discard;
   float body=1.-smoothstep(.15,1.,drop);
   float gloss=pow(max(0.,1.-length(p-vec2(-.19,.14))/.3),3.);
-  c=mix(vec3(.1,.022,.004),vec3(.65,.18,.035),body)+vec3(.5,.25,.06)*gloss;
+  c=mix(vec3(.025,.030,.038),vec3(.07,.085,.10),body)+vec3(.24,.30,.36)*gloss+vec3(1.45,.78,.12)*(1.-body)*body*1.6;
   a*=1.-smoothstep(.82,1.,drop);
  }
  else if(variant>9.5){
@@ -220,15 +220,15 @@ ${kind === 'decal' ? `
   float flow=.15+effectTile(161.,fract(uvLocal+vec2(abilityTime*.025,-abilityTime*.018))).a*.75;
   float glossy=pow(max(0.,1.-abs(p.y+p.x*.22+sin(p.x*5.+abilityTime*.4)*.08)*7.),5.);
   float meniscus=1.-smoothstep(.015,.045,abs(liquid-edge+.025));
-  c=mix(vec3(.075,.013,.002),vec3(.32,.055,.004),flow*.65);
-  c+=vec3(.46,.16,.025)*glossy*.48+vec3(.35,.075,.005)*meniscus*.45;
+  c=mix(vec3(.022,.028,.036),vec3(.05,.062,.076),flow*.65);
+  c+=vec3(.24,.30,.36)*glossy*.52+vec3(1.45,.78,.12)*meniscus*.55;
   a*=.72*(1.-smoothstep(edge-.045,edge,liquid))*(1.-smoothstep(.96,1.,abs(p.x)));
   if(variant<8.5){
    // Fuel gathers in unequal hot pockets with open floor between them. Keep
    // the analytic outer footprint, but avoid a uniformly tinted combat disc.
    float pocket=smoothstep(.32,.68,flow);
-   c=mix(vec3(.035,.008,.002),c*1.35,pocket);
-   c+=vec3(.58,.16,.018)*smoothstep(.64,.78,flow)*.45;
+   c=mix(vec3(.018,.022,.028),c*1.25,pocket);
+   c+=vec3(1.95,1.08,.14)*smoothstep(.64,.78,flow)*.42;
    a*=mix(.14,.88,pocket);
   }
  }

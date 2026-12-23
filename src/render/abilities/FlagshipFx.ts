@@ -132,12 +132,12 @@ vec3 fxCells(vec2 p){vec2 i=floor(p),f=fract(p);float d1=8.,d2=8.;vec2 id=i;
   vec2 o=vec2(fxHash(i+b),fxHash(i+b+17.31));vec2 r=b+o-f;float d=dot(r,r);
   if(d<d1){d2=d1;d1=d;id=i+b;}else if(d<d2)d2=d;}
  return vec3(sqrt(d1),sqrt(d2),fxHash(id+3.3));}
-// Blackbody-like ramp: smoke, coal, amber, yellow, white (HDR for bloom).
+// Solar gold-amber ramp: obsidian char, ochre, solar amber, gold, white-gold (zero hostile crimson).
 vec3 fxHeat(float t){
- vec3 c=mix(vec3(.035,.022,.018),vec3(.5,.14,.008),smoothstep(.04,.24,t));
- c=mix(c,vec3(1.8,.57,.02),smoothstep(.2,.45,t));
- c=mix(c,vec3(3.,1.35,.12),smoothstep(.45,.72,t));
- return mix(c,vec3(5.,4.2,2.8),smoothstep(.8,1.,t));
+ vec3 c=mix(vec3(.028,.020,.014),vec3(.75,.34,.04),smoothstep(.04,.24,t));
+ c=mix(c,vec3(2.2,1.15,.12),smoothstep(.2,.48,t));
+ c=mix(c,vec3(3.4,2.35,.45),smoothstep(.48,.76,t));
+ return mix(c,vec3(5.,4.5,3.1),smoothstep(.8,1.,t));
 }
 ${fuelSpillShader}
 // Resolve the union before shading. Shared deck noise keeps overlapping spills seamless.
@@ -221,26 +221,22 @@ void frostBed(vec2 p,float r,float front,float age,bool storm,out vec3 base,out 
  }
 }
 void burnSurface(float edge,vec2 p,out vec3 base,out vec3 emit,out float alpha){
- // Warp the grain across the deck so the coals never line up with a grid.
- // Only the heat moves. The char stays planted across overlapping fields.
+ // Panel 01 lookdev: dark glossy obsidian oil slick traced by hooked solar-gold flame rims.
+ // Spatial noise keeps the char planted across overlapping fields; only the curl scrolls.
  vec2 q=mat2(.8,.6,-.6,.8)*p;
  float broad=fxNoise(q*.89);
  float ripple=fxNoise(p*2.7+vec2(.73,-.84)*broad);
  float grit=fxNoise(q*8.6+1.48*ripple);
- float depth=-edge+.93*(broad-.5)+.46*(ripple-.5)+.19*(grit-.5);
- if(depth<=-.24)discard;
- float bed=smoothstep(-.09,.09,depth);
- float flow=fxNoise(p*1.83+vec2(.23,-.38)*fxTime+1.6*ripple);
- float heat=smoothstep(.32,.76,.43*ripple+.38*flow+.19*grit);
+ vec3 oilBase,oilEmit;float oilAlpha;
+ fuelOilSurface(edge*.52,p*.92,fxTime,broad,ripple,oilBase,oilEmit,oilAlpha);
+ if(oilAlpha<.02)discard;
+ float bed=smoothstep(-.09,.09,-edge);
  float lace=abs(broad+.34*ripple+.14*grit-.72);
- float vein=1.-smoothstep(.007,.048,lace);
- float seam=1.-smoothstep(.016,.16,abs(depth-.08));
- float sparks=smoothstep(.68,.87,grit)*smoothstep(-.24,.15,depth);
- float ember=bed*(.08*heat+.52*vein)*(.17+.86*flow)+seam*heat+sparks*.49;
- base=mix(vec3(.012,.006,.005),vec3(.078,.021,.008),ripple);
- alpha=bed*(.64+.18*heat)+seam*.14+sparks*.28;
- emit=vec3(.12,.008,.001)*heat*bed+vec3(1.58,.18,.004)*ember
-     +vec3(1.9,.94,.10)*smoothstep(.52,.96,ember);
+ float vein=1.-smoothstep(.007,.042,lace);
+ float ember=bed*vein*.32*(.35+.65*fxNoise(p*1.8+vec2(.23,-.38)*fxTime));
+ base=oilBase;
+ alpha=clamp(oilAlpha,0.,.92);
+ emit=oilEmit+vec3(2.1,1.05,.08)*ember+vec3(3.6,2.8,1.1)*smoothstep(.55,.95,ember)*bed;
 }
 void main(){
  float m=fxMode;vec3 emit=vec3(0.);float alpha=0.;vec3 base=vec3(0.);
@@ -281,7 +277,7 @@ void main(){
   // Inked rim: the tongue edge is opaque dark ember red, the hot interior is light.
   float rim=dens*(1.-smoothstep(.0,.35,inside));
   alpha=max(smoke*.45*(1.-smoothstep(.5,1.,k)),dens*.12+rim*.3*(1.-layer*.6));
-  base=mix(vec3(.025,.022,.021),vec3(.2,.035,.008),max(cool,dens*(1.-smoke)));
+  base=mix(vec3(.022,.020,.018),vec3(.12,.06,.012),max(cool,dens*(1.-smoke)));
   emit*=1.-smoothstep(.62,1.,k);
   if(fxArc>6.){
    float belly=(1.-smoothstep(.28+n*.16,.75+n*.17,r))*(1.-smoothstep(.045,.29,age));
@@ -303,30 +299,48 @@ void main(){
    tongue*=.35+.65*smoothstep(.34,.56,n+fine*.2);
    float hotCore=(1.-smoothstep(.08,.28,abs(s)))*(1.-smoothstep(.15,.55,r));
    alpha=tongue*.46;
-   base=vec3(.14,.025,.004);
-   emit=(vec3(1.3,.22,.008)*tongue+vec3(2.4,1.3,.16)*hotCore)*fxIntensity;
+   base=vec3(.08,.042,.012);
+   emit=(vec3(1.6,.78,.06)*tongue+vec3(3.1,2.2,.45)*hotCore)*fxIntensity;
   }
  }else if(m<1.5){
-  // Scorch fan on the deck: glowing fissures cool from orange-white to black soot.
+  // Scorch fan on the deck: Panel 04 ribbed charred fan + golden veins + hooked leading crest when fxParam >= 0.5.
   float s=fxLocal.x,r=fxLocal.y;
-  float front=1.-pow(1.-clamp(age/.15,0.,1.),3.);
+  float front=fxParam>.5?1.-pow(1.-clamp(age/.18,0.,1.),3.):1.-pow(1.-clamp(age/.15,0.,1.),3.);
   vec2 q=vec2(s*(r*1.05+.12)*fxRange*.62,r*fxRange)+fxSeed;
   float n=fxFbm(q*.9);
   float body=1.-smoothstep(.55+n*.5-.28,.55+n*.5,abs(s));
   float soot=smoothstep(.25,.6,n*body*(1.25-r*.55))*step(r,front);
-  // Glowing embers in the char: sparse specks and soft underglow, cooling to black.
   float speck=smoothstep(.74,.86,fxNoise(q*5.3+n*2.))*smoothstep(.45,.6,fxFbm(q*.6+3.1));
   float under=smoothstep(.42,.75,fxFbm(q*.7+7.7));
   float heat=exp(-age*1.0);float hot=exp(-age*4.);
-  float on=smoothstep(.1,.25,age);
-  emit=(vec3(3.2,1.2,.08)*speck*heat+vec3(.9,.3,.02)*under*heat*.6+vec3(1.4,.35,.05)*hot*under*.5)*soot*on*fxIntensity;
-  float ignition=1.-smoothstep(.08,.19,age);
+  float on=smoothstep(.04,.16,age);
+  emit=(vec3(3.4,2.4,.55)*speck*heat+vec3(1.1,.52,.05)*under*heat*.55+vec3(2.2,1.15,.12)*hot*under*.48)*soot*on*fxIntensity;
+  float ignition=1.-smoothstep(.08,.22,age);
   float edge=(1.-smoothstep(.018,.075,abs(r-front)))*(.35+.65*n);
   float muzzle=(1.-smoothstep(.045,.19,r))*(1.-smoothstep(.18,.68,abs(s)));
-  emit+=ignition*(vec3(.85,.21,.018)*edge+vec3(2.5,2.05,1.25)*muzzle+vec3(.18,.035,.003)*body*step(r,front));
+  emit+=ignition*(vec3(2.4,1.25,.10)*edge+vec3(3.6,3.0,1.65)*muzzle+vec3(.24,.12,.02)*body*step(r,front));
   alpha=soot*.62*on*(1.-smoothstep(.55,1.,k));
   alpha=max(alpha,ignition*(.16*body*step(r,front)+.44*edge+.55*muzzle));
-  base=vec3(.014,.012,.011);
+  if(fxParam>.5){
+   // Panel 04: distinct dark charred ribs radiating from apex separated by molten solar veins + hooked crest!
+   float ribsFreq=fxLow>.5?3.:4.;
+   float ribPhase=s*ribsFreq*3.14159265;
+   float ribVein=pow(max(0.,cos(ribPhase)),10.)*(1.-smoothstep(.2,.95,abs(s)));
+   float ribRidge=smoothstep(.12,.68,abs(sin(ribPhase*.5)))*(1.-smoothstep(.55,1.0,abs(s)));
+   float fanMask=smoothstep(.02,.10,r)*(1.-smoothstep(.88,1.,r))*(1.-smoothstep(.68,.98,abs(s)));
+   float veinFade=1.-smoothstep(.55,1.,k);
+   float curlWave=sin(s*14.+n*5.-t*3.2)*.035;
+   float leadArc=(1.-smoothstep(.025,.095,abs(r-(front-.06+curlWave))))*smoothstep(.0,.12,front)*fanMask;
+   float apexGlow=(1.-smoothstep(.02,.28,r))*(1.-smoothstep(.15,.55,abs(s)))*veinFade;
+   vec3 ribChar=vec3(.010,.008,.006)*ribRidge;
+   emit=mix(emit,vec3(.008,.006,.005),ribRidge*fanMask*.78);
+   emit+=(vec3(1.65,.82,.06)*ribVein*(1.1-.42*r)+vec3(2.4,1.82,.58)*apexGlow)*fanMask*veinFade*fxIntensity;
+   emit+=(vec3(1.85,.94,.08)*leadArc+vec3(2.45,1.88,.62)*pow(leadArc,2.))*veinFade*fxIntensity;
+   base=mix(vec3(.012,.010,.008),ribChar,ribRidge);
+   alpha=max(alpha,clamp(fanMask*(ribRidge*.86+ribVein*.58+leadArc*.94)*veinFade,0.,.95));
+  }else{
+   base=vec3(.014,.012,.011);
+  }
   emit*=1.-smoothstep(.55,1.,k);
  }else if(m<2.5){
   // Rail lance: white-hot spine with a brief leading flash.
@@ -546,7 +560,7 @@ void main(){
   float heat=clamp(d*(.8-v*.6)+(1.-smoothstep(0.,.18,v))*.12,0.,1.);
   emit=fxHeat(heat)*dens*.5*fxIntensity;
   float rim=dens*(1.-smoothstep(.2,.5,d));
-  alpha=dens*.1+rim*.28;base=vec3(.2,.035,.008);
+  alpha=dens*.1+rim*.28;base=vec3(.08,.042,.012);
  }else if(m>13.5){
   // VFX15 Overdrive climaxes: three distinct floor events on one disc (fxArc 1 cryo, 2 pyro, 3 arc).
   float r=fxLocal.y,R=fxRange,a=fxLocal.x*6.2831853,el=fxArc,on=fxParam;
@@ -595,11 +609,11 @@ void main(){
    float heat=smoothstep(.28,.64,.56*n+.29*slag+.15*grain);
    float ember=fissure*field*heat*(.67+.33*cos(t*3.6-r*2.+n*9.));
    float skirt=smoothstep(.38,.78,normalized)*(1.-smoothstep(.83,1.,normalized));
-   base=mix(vec3(.035,.015,.010),vec3(.11,.028,.008),cell.z);
+   base=mix(vec3(.022,.016,.012),vec3(.08,.045,.014),cell.z);
    alpha=field*(.18+.16*peak)+rim*.50*cooling+ember*.32;
-   emit=vec3(1.2,.43,.04)*rim*cooling+vec3(.32,.077,.002)*field*cooling*(.25+.35*fissure);
-   emit+=mix(vec3(1.33,.16,.008),vec3(2.3,.96,.095),heat*grain)*ember;
-   emit+=vec3(.37,.055,.003)*(skirt*max(0.,n-.42)+field*heat*(1.-smoothstep(.0,.32,seam)));
+   emit=vec3(2.2,1.15,.12)*rim*cooling+vec3(.65,.30,.04)*field*cooling*(.25+.35*fissure);
+   emit+=mix(vec3(1.9,.92,.08),vec3(3.1,2.2,.45),heat*grain)*ember;
+   emit+=vec3(.72,.34,.04)*(skirt*max(0.,n-.42)+field*heat*(1.-smoothstep(.0,.32,seam)));
    line=0.;
   }else{
    // Overclock: time fractures — straight glass cracks with a chromatic split; outward snap, then flicker.

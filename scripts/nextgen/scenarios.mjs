@@ -1,5 +1,6 @@
 import {VFX_FOUNDATION_SCENARIOS} from './vfx-foundation-scenarios.mjs';
 import {VFX_CRYO_SCENARIOS} from './vfx-cryo-scenarios.mjs';
+import {VFX_PYRO_SCENARIOS} from './vfx-pyro-scenarios.mjs';
 import {CAPSTONE_SCENARIOS} from './capstone-scenarios.mjs';
 import {COND15_SCENARIOS} from './cond15-scenarios.mjs';
 import {PLAY16_SCENARIOS} from './play16-scenarios.mjs';
@@ -3809,3 +3810,4 @@ for (const kind of ['fire','ice','ice-wall','arc','arc-infinite-low','fire-reduc
 }
 SCENARIOS.push(...VFX_FOUNDATION_SCENARIOS);
 SCENARIOS.push(...VFX_CRYO_SCENARIOS);
+SCENARIOS.push(...VFX_PYRO_SCENARIOS);

@@ -93,8 +93,8 @@ export const GRAPHIC_FLAME_FRAGMENT = `
  if(coverage<.01)discard;
  float body=1.-smoothstep(.70,.74,contour);
  float hot=(1.-smoothstep(.15,.22,distance))*(1.-smoothstep(.20,.53,t));
- c=mix(vec3(.17,.044,.002),vec3(1.05,.28,.007),body);
- c=mix(c,vec3(2.8,1.9,.34),hot*clamp(.55+ink.g,.55,1.));
+ c=mix(vec3(.62,.28,.03),vec3(1.35,.64,.05),body);
+ c=mix(c,vec3(3.4,2.85,1.35),hot*clamp(.55+ink.g,.55,1.));
  a*=coverage*(.90+.10*body)*(.35+.65*flash);
 `;
 /** Solid-only crease/edge treatment. Gases and electrical light never use this. */
@@ -130,9 +130,9 @@ vec3 graphicCombustion(vec4 source){
  // White-hot pixels have no chroma; retain their core rather than mistaking them for soot.
  float flame=max(graphicBand(max(0.,source.r-source.b),.065),graphicBand(source.r,.86));
  float heat=clamp(source.g/max(.035,source.r)*.72+source.r*.28,0.,1.);
- vec3 value=mix(vec3(.025,.036,.044),vec3(1.05,.28,.007),flame);
- value=mix(value,vec3(2.15,.65,.055),flame*graphicBand(heat,.58));
- return mix(value,vec3(2.8,1.9,.34),flame*graphicBand(heat,.89));
+ vec3 value=mix(vec3(.025,.036,.044),vec3(1.35,.64,.05),flame);
+ value=mix(value,vec3(2.45,1.35,.16),flame*graphicBand(heat,.58));
+ return mix(value,vec3(3.4,2.85,1.35),flame*graphicBand(heat,.89));
 }
 vec3 graphicSmoke(vec4 source,vec3 tint){
  float shade=.46+graphicBand(source.r,.28)*.20+graphicBand(source.r,.62)*.24;

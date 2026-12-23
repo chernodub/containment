@@ -6,11 +6,13 @@ import { UNIT, type AbilityFrame, type AbilityPresentation } from '../types';
 import { authoredVariation, impactBeat } from '../GraphicLanguage';
 import { POOL_FLAME_PHASE } from '../EffectAtlas';
 import { FxMode, type FxSlot } from '../FlagshipFx';
+import { BOON_PALETTE } from '../../vfx/BoonPalette';
 
-const FIRE = 0xffa332;
-const CORE = 0xffedb5;
-const SOOT = 0x101619;
-const HOT = 0xffbf51;
+const FIRE = BOON_PALETTE.pyro.primary; // #ffb833 solar gold
+const CORE = BOON_PALETTE.pyro.core;    // #fff5d4 molten white-gold
+const SOOT = 0x101418;
+const HOT = 0xffaf39;
+const OCHRE = BOON_PALETTE.pyro.rim;    // #c85a10 deep ochre
 const FAN = ABILITY_CATALOG.flashfire.shape;
 const FAN_RANGE = FAN.kind === 'cone' ? FAN.range / UNIT : 0;
 const FAN_ARC = FAN.kind === 'cone' ? FAN.arcRadians : 0;
@@ -20,7 +22,7 @@ type Footprint = { live: boolean; x: number; z: number; angle: number; age: numb
 type Transient = {
   live: boolean;
   lightId: number;
-  kind: 'cone' | 'lob' | 'exhaust' | 'ignition' | 'cooling';
+  kind: 'cone' | 'lob' | 'exhaust' | 'ignition' | 'cooling' | 'relay';
   age: number;
   life: number;
   x: number;
@@ -32,6 +34,9 @@ type Transient = {
   range: number;
   targetIds?: readonly number[];
   arc: number;
+  triplet?: boolean;
+  tripletIndex?: number;
+  scorchedFan?: boolean;
 };
 
 /** Four physical sources: a pressure jet, deck fuel, a liquid fire and a charged suit. */
@@ -88,11 +93,15 @@ class PyroPresentation implements AbilityPresentation {
 
   constructor(private readonly kit: ElementKit) {}
 
+  private tripletCount = 0;
+  private lastRelayFlash = -1;
+  private coreImmunityUntil = -1;
   private acquire(kind: Transient['kind'], x: number, z: number, life: number): Transient {
     const effect = this.effects[this.next++ % TRANSIENT_CAPACITY];
     effect.live = true; effect.kind = kind; effect.x = x; effect.z = z;
     effect.tx = x; effect.tz = z; effect.age = 0; effect.life = life;
     effect.angle = 0; effect.radius = 0; effect.range = 0; effect.arc = 0;
+    effect.triplet = false; effect.tripletIndex = 0; effect.scorchedFan = false;
     return effect;
   }
 
@@ -106,10 +115,32 @@ class PyroPresentation implements AbilityPresentation {
         p.angle = event.angle ?? 0;
         p.tx = (event.targetX ?? x * UNIT) / UNIT;
         p.tz = (event.targetY ?? y) / UNIT;
-        kit.flash(x, z, FIRE, 12, 5, 2, .2);
+        kit.flash(x, z, FIRE, 14, 5.5, 2, .18);
+        if (!kit.low) {
+          const cx = Math.cos(p.angle), sz = Math.sin(p.angle);
+          for (let side = -1; side <= 1; side += 2) {
+            kit.spawnBoonMesh({
+              kind: 'cone',
+              x: x - cx * 0.35 - sz * side * 0.22,
+              y: 0.72,
+              z: z - sz * 0.35 + cx * side * 0.22,
+              scale: [0.35, 0.9, 0.35],
+              endScale: 1.25,
+              rotZ: -Math.PI / 2,
+              rotY: -(p.angle + Math.PI),
+              life: 0.16,
+              color: FIRE,
+              rimColor: CORE,
+              hdr: 2.8,
+              cover: 0.25,
+              curve: 'snap',
+            });
+          }
+        }
       } else if (event.phase === 'dash-end') {
         const tx = (event.targetX ?? x * UNIT) / UNIT, tz = (event.targetY ?? y) / UNIT;
         kit.burst(tx, .15, tz, 'pyro', 16, 1.4, .4);
+        kit.distort(tx, tz, 1.8, .0038, .45, true);
         const length = Math.hypot(tx - x, tz - z);
         kit.scar('soot', (x + tx) * .5, (z + tz) * .5, Math.max(.7, length * .5),
           SOOT, 4.5, Math.atan2(tz - z, tx - x), .68);
@@ -117,13 +148,66 @@ class PyroPresentation implements AbilityPresentation {
       return;
     }
     if (event.ability === 'flashfire') {
+      // Panel 05: Ember Relay parabolic ballistic arcs MUST be handled BEFORE the circle early-return!
+      if (event.transformation === 'ember-relay' && event.phase === 'impact') {
+        const tx = (event.targetX ?? x * UNIT) / UNIT, tz = (event.targetY ?? y) / UNIT;
+        const r = this.acquire('relay', x, z, .34);
+        r.tx = tx; r.tz = tz; r.radius = Math.max(.45, (event.radius ?? 24) / UNIT);
+        if (!kit.low && kit.time - this.lastRelayFlash > 0.12) {
+          this.lastRelayFlash = kit.time;
+          kit.flash(tx, tz, FIRE, 10, 3.8, 2, .16);
+        }
+        return;
+      }
       if (event.phase === 'burst') {
         const ball = kit.fx.spawn(FxMode.Fire, x, z, .42);
         ball.range = (event.radius ?? 42) / UNIT;
         ball.arc = Math.PI * 2;
-        ball.h0 = .35; ball.h1 = 1.1; ball.param = .2; ball.intensity = .9;
+        ball.h0 = .35; ball.h1 = 1.1; ball.param = .2; ball.intensity = .95;
         kit.burst(x, .6, z, 'pyro', 12, 2.2, .45);
-        kit.flash(x, z, FIRE, 6, 3, 3, .18);
+        kit.flash(x, z, CORE, 9, 3.4, 3, .18);
+        // Mini-Combustion solar pop: 4 hooked radial flame blades + 3-4 dark charred slag shards
+        for (let i = 0; i < 4; i++) {
+          const a = i * Math.PI * 0.5 + 0.4;
+          kit.directedFlame(x, .42, z, .22, .65, a, 1.35, i * 2.1, .92);
+        }
+        if (!kit.low) {
+          for (let i = 0; i < 4; i++) {
+            const a = i * 1.57 + 0.7;
+            kit.spawnBoonMesh({
+              kind: 'shard', x, y: 0.45, z,
+              vx: Math.cos(a) * (2.5 + (i % 2) * 1.4),
+              vy: 2.8 + (i % 2) * 1.2,
+              vz: Math.sin(a) * (2.5 + (i % 2) * 1.4),
+              gravity: -14, scale: 0.18, endScale: 0.28, spinX: 6, spinY: 4,
+              life: 0.48, color: 0x372717, rimColor: FIRE, hdr: 2.6, cover: 0.86, curve: 'burst',
+            });
+          }
+        }
+        return;
+      }
+      // Panel 04: Scorched Fan emits a separate circle receipt; draw its ribbed charred fan + leading crest!
+      if (event.transformation === 'scorched-fan' && event.phase === 'impact') {
+        const fanAngle = event.angle ?? 0;
+        const tx = (event.targetX ?? x * UNIT) / UNIT, tz = (event.targetY ?? y) / UNIT;
+        const fanRange = Math.max(2.5, Math.hypot(tx - x, tz - z) + ((event.radius ?? 120) / UNIT) * 0.65);
+        const scorch = kit.fx.spawn(FxMode.Scorch, x, z, 2.2);
+        scorch.angle = fanAngle; scorch.arc = 1.25; scorch.range = fanRange; scorch.inner = .06; scorch.h0 = scorch.h1 = .038;
+        scorch.param = 1.0; // Triggers Panel 04 ribbed charred fan + golden veins + hooked leading crest
+        kit.flash(x + Math.cos(fanAngle) * fanRange * .72, z + Math.sin(fanAngle) * fanRange * .72, FIRE, 11, 5.5, 3, .26);
+        kit.distort(x + Math.cos(fanAngle) * fanRange * .5, z + Math.sin(fanAngle) * fanRange * .5, fanRange * .5, .0045, .65, true);
+        if (!kit.low) {
+          for (let i = 0; i < 6; i++) {
+            const a = fanAngle + (i / 5 - 0.5) * 1.05;
+            kit.spawnBoonMesh({
+              kind: 'shard',
+              x: x + Math.cos(a) * fanRange * 0.78, y: 0.2, z: z + Math.sin(a) * fanRange * 0.78,
+              vx: Math.cos(a) * (2.2 + (i % 3) * 0.9), vy: 2.2 + (i % 2) * 1.2, vz: Math.sin(a) * (2.2 + (i % 3) * 0.9),
+              gravity: -12, scale: 0.16, endScale: 0.28, spinX: 5, spinY: 3.5,
+              life: 0.52, color: 0x372717, rimColor: FIRE, hdr: 2.6, cover: 0.85, curve: 'burst',
+            });
+          }
+        }
         return;
       }
       // Scorched Fan emits a separate circle receipt; its snapshot supplies the pool.
@@ -140,11 +224,11 @@ class PyroPresentation implements AbilityPresentation {
         const c = Math.cos(p.angle), s = Math.sin(p.angle);
         const scorch = kit.fx.spawn(FxMode.Scorch, x, z, 2.4);
         scorch.angle = p.angle; scorch.arc = p.arc; scorch.range = p.range; scorch.inner = .06; scorch.h0 = scorch.h1 = .034;
-        kit.flash(x + c * 1.2, z + s * 1.2, HOT, 30, 9, 4, .34);
-        kit.flash(x + c * p.range * .6, z + s * p.range * .6, FIRE, 18, p.range, 3, .45);
-        kit.distort(x + c * p.range * .5, z + s * p.range * .5, p.range * .55, .0055, .8, true);
+        scorch.param = 0.0;
+        kit.flash(x + c * 1.2, z + s * 1.2, CORE, 22, 8.5, 4, .2);
+        kit.flash(x + c * p.range * .6, z + s * p.range * .6, FIRE, 14, p.range, 3, .34);
+        kit.distort(x + c * p.range * .5, z + s * p.range * .5, p.range * .55, .0055, .7, true);
         kit.camera(.24, p.angle);
-
         // Embers thrown forward through the cone (inside the arc), falling under gravity.
         for (let i = 0, n = kit.low ? 8 : 30; i < n; i++) {
           const v = authoredVariation(i * 1.37 + 2.1), a = p.angle + (authoredVariation(i * 2.71, 3) - .5) * p.arc * .8;
@@ -156,22 +240,38 @@ class PyroPresentation implements AbilityPresentation {
       return;
     }
     if (event.ability === 'napalm-charge') {
+      const isTriplet = event.transformation === 'napalm-triplet';
       if (event.phase === 'cast') {
         const p = this.acquire('lob', x, z, Math.max(.05, (event.durationMs ?? 350) / 1000));
         p.tx = (event.targetX ?? x * UNIT) / UNIT; p.tz = (event.targetY ?? y) / UNIT;
         p.radius = (event.radius ?? 120) / UNIT;
+        p.triplet = isTriplet;
+        p.tripletIndex = isTriplet ? (this.tripletCount++ % 3) : 0;
       } else if (event.phase === 'impact') {
+        this.tripletCount = 0;
         const tx = (event.targetX ?? x * UNIT) / UNIT, tz = (event.targetY ?? y) / UNIT;
         const radius = (event.radius ?? 120) / UNIT;
         // Authoritative landing immediately retires matching in-flight canisters.
         for (const p of this.effects) if (p.live && p.kind === 'lob' && Math.hypot(p.tx - tx, p.tz - tz) < .02) p.live = false;
-        kit.burst(tx, .25, tz, 'pyro', 36, 3.5, .65);
+        kit.burst(tx, .25, tz, 'pyro', isTriplet ? 22 : 36, 3.5, .65);
         // Landing splashes are ballistic liquid, never a ring of repeated fire stamps.
         const heading = authoredVariation(tx, tz) * Math.PI * 2;
         kit.scar('fuel-rim', tx, tz, radius, SOOT, 10, heading, radius * .78);
-        kit.flash(tx, tz, CORE, 22, Math.max(6, radius * 1.8), 5, .3);
+        kit.flash(tx, tz, CORE, isTriplet ? 18 : 24, Math.max(6, radius * 1.8), isTriplet ? 4 : 5, .28);
         kit.distort(tx, tz, radius * 1.1, .004, .65, true);
-        kit.camera(.26);
+        kit.camera(isTriplet ? .18 : .26);
+        if (!kit.low) {
+          const shardCount = isTriplet ? 3 : 6;
+          for (let i = 0; i < shardCount; i++) {
+            const a = heading + i * (Math.PI * 2 / shardCount);
+            kit.spawnBoonMesh({
+              kind: 'shard', x: tx, y: 0.25, z: tz,
+              vx: Math.cos(a) * (2.8 + (i % 2) * 1.4), vy: 3.1 + (i % 3) * 0.9, vz: Math.sin(a) * (2.8 + (i % 2) * 1.4),
+              gravity: -14, scale: 0.2, endScale: 0.3, spinX: 6, spinY: 4,
+              life: 0.54, color: 0x1b1410, rimColor: FIRE, hdr: 2.6, cover: 0.9, curve: 'burst',
+            });
+          }
+        }
         const p = this.acquire('ignition', tx, tz, .65); p.radius = radius; p.range = 1; p.angle = heading;
       }
       return;
@@ -213,17 +313,41 @@ class PyroPresentation implements AbilityPresentation {
         const p = this.acquire('ignition', x, z, event.phase === 'burst' ? .38 : .65); p.radius = radius; p.angle = event.angle ?? 0;
         if (event.phase === 'impact') kit.ringEjecta(x, z, radius, 'pyro');
         else kit.burst(x, .35, z, 'pyro', 12, 3, .65);
-        if (event.phase === 'burst' && (event.radius ?? 0) > 130) {
-          // The core detonation owns the traveling front. Kill bursts already
-          // have a local ignition and particles on their struck bodies.
+        if (event.phase === 'burst' && (event.transformation === 'meltdown-core' || (event.radius ?? 0) > 130)) {
+          // Meltdown Core Phase 2: blinding solar core detonation across 260 units!
+          const isCore = event.transformation === 'meltdown-core';
+          if (isCore) {
+            this.coreImmunityUntil = kit.time + 0.6;
+            kit.exposureFlash(0.65);
+            const col = kit.fx.spawn(FxMode.Pillar, x, z, .48);
+            col.param = 1; col.range = 1.6; col.h0 = .05; col.h1 = 4.5; col.color = CORE; col.intensity = 1.6;
+            kit.camera(.55);
+            kit.spawnBoonMesh({
+              kind: 'ring', x, y: 0.42, z, scale: 0.8, endScale: radius / 0.8,
+              life: 0.42, color: FIRE, rimColor: CORE, hdr: 3.6, cover: 0.2, curve: 'burst',
+            });
+            if (!kit.low) {
+              for (let i = 0; i < 16; i++) {
+                const a = i * 2.39996 + 0.2, v = (i % 4) / 4;
+                kit.spawnBoonMesh({
+                  kind: 'shard', x, y: 0.55, z,
+                  vx: Math.cos(a) * (4.2 + v * 5.2), vy: 3.6 + v * 4.2, vz: Math.sin(a) * (4.2 + v * 5.2),
+                  gravity: -15, scale: 0.24, endScale: 0.3, spinX: 6.5, spinY: 4.2,
+                  life: 0.72, color: 0x372717, rimColor: FIRE, hdr: 2.7, cover: 0.88, curve: 'burst',
+                });
+              }
+            }
+          }
           const front = kit.fx.spawn(FxMode.Climax, x, z, .62);
           front.range = radius; front.arc = 2; front.h0 = .044;
           front.param = 1; front.color = HOT;
-
+          kit.flash(x, z, CORE, isCore ? 34 : 18, isCore ? 12 : 8, 6, isCore ? .26 : .2);
+          kit.flash(x, z, FIRE, isCore ? 18 : 10, isCore ? 10 : 7, 4, .45);
+          kit.distort(x, z, radius, isCore ? .0085 : .005, isCore ? .95 : .6, true);
+        } else {
+          kit.flash(x, z, FIRE, event.phase === 'burst' ? 5 : 14, 6, event.phase === 'burst' ? 3 : 6, .25);
+          kit.distort(x, z, radius, .004, .6, true);
         }
-        // The authoritative aura boundary is shared; the suit itself is the heat source.
-        kit.flash(x, z, FIRE, event.phase === 'burst' ? 5 : 14, 6, event.phase === 'burst' ? 3 : 6, .25);
-        kit.distort(x, z, radius, .004, .6, true);
         // VFX15: the rupture (heat column, molten floor) lives in OverdrivePayoff; no ring.
         void radius;
       } else if (event.phase === 'end') {
@@ -258,6 +382,7 @@ class PyroPresentation implements AbilityPresentation {
       else if (p.kind === 'lob') this.lob(p, emit);
       else if (p.kind === 'exhaust') this.exhaust(p, frame, emit);
       else if (p.kind === 'cooling') this.cooling(p);
+      else if (p.kind === 'relay') this.relay(p);
       else this.ignition(p);
     }
     if (frame.snapshot?.slots?.overdrive?.id === 'meltdown' && frame.snapshot.overdrive.active && frame.game) {
@@ -278,6 +403,16 @@ class PyroPresentation implements AbilityPresentation {
       const fade = 1 - print.age / 1.5;
       kit.draw('decal', print.x, .035, print.z, .64, .22, 1, 0x231b16, fade * .58, 0, -print.angle, 9);
       kit.directedFlame(print.x, .04, print.z, .16, .36, print.angle + Math.PI, 1.1, print.angle + print.x, fade * .42);
+    }
+    // Post-Meltdown-Core 0.6s escape immunity golden-white halo around the marine
+    if (kit.time < this.coreImmunityUntil && frame.game) {
+      const px = frame.game.player.x / UNIT, pz = frame.game.player.y / UNIT;
+      const haloFade = Math.max(0, (this.coreImmunityUntil - kit.time) / 0.6);
+      kit.outline(px, pz, 0.85, CORE, 0.72 * haloFade, 1);
+      kit.pushImmediateBoonMesh({
+        kind: 'ring', x: px, y: 1.05, z: pz, scale: 0.78, rotX: Math.PI / 2,
+        color: CORE, rimColor: FIRE, hdr: 3.0, cover: 0.25,
+      });
     }
     if (!frame.snapshot) {
       for (const surface of this.surfaces) { if (surface.slot && surface.slot.seed === surface.seed) surface.slot.live = false; surface.id = -1; surface.slot = undefined; }
@@ -378,28 +513,63 @@ class PyroPresentation implements AbilityPresentation {
     return undefined;
   }
 
+  private relay(p: Transient): void {
+    const kit = this.kit, t = p.age / p.life;
+    const dist = Math.hypot(p.tx - p.x, p.tz - p.z);
+    const apex = Math.max(0.9, Math.min(2.4, dist * 0.42));
+    const headT = kit.reducedMotion ? 1 : Math.min(1, 1 - (1 - Math.min(1, t / 0.62)) ** 3);
+    const tailT = kit.reducedMotion ? 0 : Math.max(0, headT - 0.58);
+    const segs = kit.low ? 4 : 7;
+    let px = p.x + (p.tx - p.x) * tailT, pz = p.z + (p.tz - p.z) * tailT;
+    let py = 0.55 - 0.1 * tailT + 4 * tailT * (1 - tailT) * apex;
+    for (let i = 1; i <= segs; i++) {
+      const f = tailT + ((headT - tailT) * i) / segs;
+      const nx = p.x + (p.tx - p.x) * f, nz = p.z + (p.tz - p.z) * f;
+      const ny = 0.55 - 0.1 * f + 4 * f * (1 - f) * apex;
+      const prog = i / segs;
+      kit.ribbon(px, py, pz, nx, ny, nz, prog > 0.7 ? 0xffe082 : prog > 0.35 ? 0xe67e00 : OCHRE, 0.025 + 0.068 * prog * prog, (1 - t) * (0.65 + 0.35 * prog), false);
+      px = nx; py = ny; pz = nz;
+    }
+    // Origin launch flare + comet head bead
+    if (t < 0.36) {
+      const k = 1 - t / 0.36;
+      kit.draw('spark', p.x, 0.55, p.z, 0.28 * k + 0.08, 0.28 * k + 0.08, 1, CORE, k);
+    }
+    kit.draw('spark', px, py, pz, 0.22, 0.26, 1, CORE, Math.max(0, 1 - t * 0.9));
+    if (!kit.low && !kit.reducedMotion && t < 0.65) {
+      kit.pushImmediateBoonMesh({ kind: 'orb', x: px, y: py, z: pz, scale: 0.12, color: FIRE, rimColor: CORE, hdr: 3.4, cover: 0.45 });
+    }
+    // Landing ignition ring + sparks
+    if (t >= 0.42) {
+      const lt = (t - 0.42) / 0.58;
+      kit.ring(p.tx, p.tz, 0.95 * (0.4 + 0.6 * lt), FIRE, 0.22, false);
+      kit.draw('spark', p.tx, 0.35, p.tz, 0.34 * (1 - lt) + 0.08, 0.34 * (1 - lt) + 0.08, 1, CORE, 1 - lt);
+    }
+  }
+
   private lob(p: Transient, emit: boolean): void {
     const kit = this.kit, t = p.age / p.life;
     const x = p.x + (p.tx - p.x) * t, z = p.z + (p.tz - p.z) * t;
-    const height = .85 * (1 - t) + Math.sin(t * Math.PI) * 2.3 + .15;
+    const arcH = p.triplet ? (p.tripletIndex === 1 ? 2.55 : 2.0) : 2.3;
+    const height = .85 * (1 - t) + Math.sin(t * Math.PI) * arcH + .15;
     const spin = kit.reducedMotion ? 0 : t * Math.PI * 3;
-    kit.draw('solid', x, height, z, .24, .42, .24, 0x283d43, .98, spin, spin);
-    // Landing marker: thin element outline at the exact radius, filling with flight time.
-    kit.outline(p.tx, p.tz, p.radius, FIRE, .38, t);
-    kit.draw('solid', x, height + .09, z, .25, .07, .25, CORE, .95, spin, spin);
-    kit.draw('spark', x, height + .15, z, .12, .16, 1, CORE, .95);
+    kit.draw('solid', x, height, z, .24, .42, .24, 0x283238, .98, spin, spin);
+    // Landing marker: thin solar amber outline at the exact radius, filling with flight time.
+    kit.outline(p.tx, p.tz, p.radius, FIRE, .42, t);
+    kit.draw('solid', x, height + .09, z, .25, .07, .25, FIRE, .95, spin, spin);
+    kit.draw('spark', x, height + .15, z, .14, .18, 1, CORE, .95);
     if (emit) kit.mote('smoke', x, height, z, 0, .2, 0, .18, .5, SOOT);
     for (let i = 1; i <= (kit.low ? 2 : 5); i++) {
-      const tail = Math.max(0, t - i * .045), h = .85 * (1 - tail) + Math.sin(tail * Math.PI) * 2.3 + .15;
+      const tail = Math.max(0, t - i * .045), h = .85 * (1 - tail) + Math.sin(tail * Math.PI) * arcH + .15;
       kit.draw('flame', p.x + (p.tx - p.x) * tail, h, p.z + (p.tz - p.z) * tail, .08, .13, 1, HOT, .7 - i * .09);
     }
     if (kit.low) return;
-    // Eight narrow trajectory segments; this is a flight path, not a damage area.
+    // Eight warm solar amber-gold trajectory segments (purged legacy cyan 0x9fe8ff).
     for (let i = 0; i < 8; i++) {
       const a = i / 8, b = (i + .55) / 8;
       if (a < t) continue;
-      kit.ribbon(p.x + (p.tx - p.x) * a, .85 * (1 - a) + Math.sin(a * Math.PI) * 2.3 + .15, p.z + (p.tz - p.z) * a,
-        p.x + (p.tx - p.x) * b, .85 * (1 - b) + Math.sin(b * Math.PI) * 2.3 + .15, p.z + (p.tz - p.z) * b, 0x9fe8ff, .008, .17, false);
+      kit.ribbon(p.x + (p.tx - p.x) * a, .85 * (1 - a) + Math.sin(a * Math.PI) * arcH + .15, p.z + (p.tz - p.z) * a,
+        p.x + (p.tx - p.x) * b, .85 * (1 - b) + Math.sin(b * Math.PI) * arcH + .15, p.z + (p.tz - p.z) * b, 0xffc966, .012, .34, false);
     }
   }
 
@@ -534,7 +704,8 @@ class PyroPresentation implements AbilityPresentation {
       const scatter = authoredVariation(seed);
       const run = authoredVariation(heading, cluster);
       const angle = heading + (cluster % 4) * Math.PI / 2 + (run - .5) * .68;
-      const reach = radius * spread * (cluster < 4 ? .49 + .29 * run : .12 + .22 * run);
+      // Push perimeter flames toward 0.62..0.92 * radius so the dark glossy oil interior stays visible (Panel 01).
+      const reach = radius * spread * (cluster < 4 ? .62 + .30 * run : .52 + .24 * run);
       const cross = layer === 0 ? 0 : (layer === 1 ? 1 : -1) * (.17 + scatter * .34);
       const c = Math.cos(angle), s = Math.sin(angle);
       const px = x + c * reach - s * cross, pz = z + s * reach + c * cross;
@@ -576,6 +747,44 @@ class PyroPresentation implements AbilityPresentation {
     if (contact) { lx = contact.root.position.x; lz = contact.root.position.z; }
     kit.lightAt(zone.id,lx,lz,meltdown ? CORE : HOT,(contact ? 9 : meltdown ? 4 : 15)*fade,Math.min(8,radius*2),3,.48);
     if (zone.ability === 'meltdown') {
+      if (zone.purpose === 'core') {
+        // Meltdown Core Phase 1: 2-second critical fuse with 3D faceted solar core + counter-rotating rings!
+        const dur = Math.max(1, zone.durationMs);
+        const ct = Math.max(0, Math.min(1, 1 - zone.remainingMs / dur));
+        const coreRad = 260 / UNIT;
+        kit.outline(x, z, coreRad, FIRE, 0.32 + 0.45 * ct * ct, ct);
+        kit.lightAt(zone.id, x, z, FIRE, 10 + 14 * ct, 7.5, 4, .48);
+        const spin = kit.reducedMotion ? 0 : kit.time * (2 + 12 * ct * ct);
+        kit.pushImmediateBoonMesh({
+          kind: 'orb', x, y: 1.65, z,
+          scale: 0.36 + 0.28 * ct * ct,
+          rotX: spin * 0.55, rotY: spin,
+          color: 0xe67e00, rimColor: 0xffe082, hdr: 1.55 + 0.45 * ct, cover: 0.62, fresnel: 1.6,
+        });
+        const ringSpin = kit.reducedMotion ? 0 : kit.time * (4 + 10 * ct);
+        const ringScale = 0.65 + 0.35 * Math.sin(ct * Math.PI);
+        kit.pushImmediateBoonMesh({
+          kind: 'ring', x, y: 1.65, z,
+          scale: ringScale, rotX: 0.66, rotY: ringSpin,
+          color: 0xc95a00, rimColor: 0xffe082, hdr: 1.5, cover: 0.2,
+        });
+        if (!kit.low) {
+          kit.pushImmediateBoonMesh({
+            kind: 'ring', x, y: 1.65, z,
+            scale: ringScale * 1.12, rotX: -0.66, rotY: -ringSpin * 1.15,
+            color: 0xe67e00, rimColor: 0xffe082, hdr: 1.45, cover: 0.18,
+          });
+          if (ct > 0.75 && emit) {
+            for (let i = 0; i < 4; i++) {
+              const a = kit.time * 9 + i * 1.57;
+              const dist = 2.6 * (1 - (ct - 0.75) * 2.5);
+              kit.mote('spark', x + Math.cos(a) * dist, 1.0, z + Math.sin(a) * dist,
+                -Math.cos(a) * 6, 1.8, -Math.sin(a) * 6, 0.04, 0.22, CORE);
+            }
+          }
+        }
+        return;
+      }
       if (contact) {
         const target = contact.root.position;
         const lead = Math.min(1, (.59 - kit.heatUntil + kit.time) / .075);
@@ -638,7 +847,7 @@ class PyroPresentation implements AbilityPresentation {
       const bx = shoulder?this.vent.x-c*.14:x-c*.3-s*side*.48;
       const bz = shoulder?this.vent.z-s*.14:z-s*.3+c*side*.48;
       const base = shoulder?this.vent.y:side<0?1.3:1.25;
-      kit.draw('solid', bx, base+.06, bz, .32, .20, .35, 0xd95b16, (.9 + pulse * .1) * fade, -angle);
+      kit.draw('solid', bx, base+.06, bz, .32, .20, .35, OCHRE, (.9 + pulse * .1) * fade, -angle);
       kit.draw('spark', bx, base+.1, bz, .18, .14, 1, CORE, .96 * fade);
       const exhaust = exhaustAngle + side * .32;
       const reach = side < 0 ? .70 : .45;
@@ -653,7 +862,7 @@ class PyroPresentation implements AbilityPresentation {
     }
     // Low short flank fire and small embers surround the suit without a horn crown.
     // Its narrow shoulders leave the cyan helmet and central aiming silhouette exposed.
-    kit.draw('solid', x - c * .3, 1.12, z - s * .3, .22, .55, .36, 0xb9450e, .94 * fade, -angle);
+    kit.draw('solid', x - c * .3, 1.12, z - s * .3, .22, .55, .36, 0x965410, .94 * fade, -angle);
     // Short heated armor seams describe shoulders, chest and weapon, leaving the helmet open.
     for (let side = -1; side <= 1; side += 2) {
       kit.ribbon(x + c * .08 - s * side * .25, 1.25, z + s * .08 + c * side * .25,

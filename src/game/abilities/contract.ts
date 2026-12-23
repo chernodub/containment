@@ -210,7 +210,7 @@ export type AbilityEventPhase =
   | 'overdrive-ready';
 
 export type AbilityEvent = Readonly<{
-  transformation?:'siege-plow'|'shard-harvest'|'ember-relay'|'pilgrim-pylon';
+  transformation?:'siege-plow'|'shard-harvest'|'ember-relay'|'pilgrim-pylon'|'meltdown-core'|'scorched-fan'|'napalm-triplet';
   augment?: 'spreading-nova' | 'twin-glacier' | 'ice-road';
   vortexRadius?: number;
   /** Presentation-only coordinates for bounded targetIds (preserving victims killed by this burst). */

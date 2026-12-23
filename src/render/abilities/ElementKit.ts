@@ -455,11 +455,11 @@ export class ElementKit {
         const h = height * (.6 + life * .4);
         this.draw('flame', x + Math.sin(seed * 7.1 + cycle * 5) * width * .16,
             .04 + h * .5 + cycle * .13, z + Math.cos(seed * 3.7 + cycle * 6) * width * .12,
-            width * (.65 + life * .35), h * .5, 1, core ? 0xffedb5 : 0xff7a2e, opacity * (.3 + life * .55));
+            width * (.65 + life * .35), h * .5, 1, core ? 0xfff5d4 : 0xffb833, opacity * (.3 + life * .55));
     }
     /** Low glossy fuel surface, leaving flame placement to the owning ability. */
     liquidFire(x: number, z: number, radius: number, opacity = 1): void {
-        this.draw('decal', x, .045, z, radius, radius, 1, 0xff7a2e, opacity, 0, 0, 8);
+        this.draw('decal', x, .045, z, radius, radius, 1, 0xffb833, opacity, 0, 0, 8);
     }
     /** Overlapping atlas tongues follow rays from the native origin through the entire hit sector. */
     fireFan(x: number, z: number, radius: number, angle: number, arc: number, opacity: number,
@@ -471,13 +471,13 @@ export class ElementKit {
 
         const halfArc = arc * .5;
         this.draw('flame', x + c * radius * .5, height, z + s * radius * .5,
-            radius * Math.sin(halfArc), radius * .5, 1, 0xff872b, opacity,
+            radius * Math.sin(halfArc), radius * .5, 1, 0xffaf39, opacity,
             angle, 0, FIRE_FAN_PHASE + (peak ? 4 : 0) + halfArc);
     }
 
     /** Short authored flame card aligned to the actual three-dimensional flow. */
     flowFlame(x: number, y: number, z: number, tx: number, ty: number, tz: number, width: number, seed: number, opacity = 1, core = false): void {
-        this.flowCard('flame', x, y, z, tx, ty, tz, width, core ? 0xffedb5 : 0xff7a2e, opacity, 100 + Math.abs(seed) % 64);
+        this.flowCard('flame', x, y, z, tx, ty, tz, width, core ? 0xfff5d4 : 0xffb833, opacity, 100 + Math.abs(seed) % 64);
     }
     /** Place the ember on the camera-facing skin of its posed joint. */
     jointEmber(x: number, y: number, z: number, radius: number, height: number, seed: number, opacity = 1): void {
@@ -527,11 +527,11 @@ export class ElementKit {
     directedFlame(x: number, y: number, z: number, width: number, height: number, angle: number, lean: number, seed: number, opacity = 1, core = false): void {
         const cycle = this.reducedMotion ? .4 : (this.time * (1.6 + Math.sin(seed) * .25) + seed * .6180339) % 1;
         this.draw('flame', x, y + height * .5, z, width, height * (.38 + Math.sin(cycle * Math.PI) * .12), 1,
-            core ? 0xffedb5 : 0xff7a2e, opacity, 0, this.flameTilt(angle, lean), 64 + Math.abs(seed) % 32);
+            core ? 0xfff5d4 : 0xffb833, opacity, 0, this.flameTilt(angle, lean), 64 + Math.abs(seed) % 32);
     }
     /** Glossy ballistic fuel lobe, sharing the retained decal plane and material. */
     fuelDroplet(x: number, y: number, z: number, halfWidth: number, halfHeight: number, tilt: number, seed: number, opacity = 1): void {
-        this.draw('decal', x, y, z, halfWidth, halfHeight, 1, 0x963914, opacity, 0, tilt,
+        this.draw('decal', x, y, z, halfWidth, halfHeight, 1, 0x2a1d12, opacity, 0, tilt,
             11 + (Math.sin(seed * 7.13) * .5 + .5) * .2);
     }
     /** Irregular ground frost within the exact rounded strip, including both end caps. */

@@ -18,7 +18,7 @@ const DAMAGE_EFFECT_TAGS: Readonly<Record<string,MutationId>>={cross:'crossfire'
 
 export type BoonEffect='frost'|'arc'|'burn'|'impact'|'leech'|'shield'|'overload'|'poison'|'charge'|'blast'|'combustion'|'shatter'|'field';
 export type BoonEffectSink = (kind:BoonEffect,x:number,y:number,targetX?:number,targetY?:number,radius?:number,durationMs?:number,angle?:number,metaId?:string,tier?:0|1|2|3|4,meta?:Partial<BoonVisualMeta>,victims?:readonly {readonly x:number;readonly y:number}[])=>void;
-export type BoonSiteVisitor = (kind:'ice'|'cinder'|'mine'|'orb'|'fuse', x:number, y:number, radius:number, remainingMs:number, armingMs:number)=>void;
+export type BoonSiteVisitor = (kind:'ice'|'cinder'|'mine'|'orb'|'fuse'|'fuse-short'|'fuse-dash'|'charge-demo', x:number, y:number, radius:number, remainingMs:number, armingMs:number)=>void;
 type LogisticsFollowup='frost-pocket'|'flash-vent'|'return-stroke'|'deck-vise';
 type Point={x:number;y:number};
 type Host={
@@ -132,7 +132,7 @@ export class ElementalRuntime{
   if(this.has(fire)&&this.h.burning(t.id))this.resonantProc(fire,t,cause,()=>{
    if(!this.strike(t,protocol(fire,'direct'),cause,`${id}:${fire}`))return false;
    const radius=protocol(fire,'radius');
-   this.h.effect('combustion',t.x,t.y,undefined,undefined,radius,undefined,undefined,fire,3);
+   this.h.effect('combustion',t.x,t.y,undefined,undefined,radius,undefined,Math.atan2(direction.y,direction.x),fire,3);
    for(const v of this.nearby(t,radius,protocol(fire,'targets'),t.id)){
     const hit=`${id}:${fire}:${v.id}`;
     this.strike(v,protocol(fire,'area'),cause,hit,'boon',()=>this.h.ignite(v,cause,hit));
@@ -271,11 +271,11 @@ export class ElementalRuntime{
   const chainId=this.h.combat.nextMutationEventId(boon),cause={chainId,depth:0};
   this.resonantProc(boon,seed,cause,()=>{
    if(!this.payFollowup(boon,seed,cause,'direct'))return false;
-   this.h.effect('combustion',seed.x,seed.y,undefined,undefined,undefined,undefined,undefined,boon,3);
+   this.h.effect('combustion',seed.x,seed.y,undefined,undefined,protocol(boon,'tailLength'),undefined,angle,boon,3);
    for(const id of tail){
     const t=this.h.targets().find(t=>t.id===id);
     if(!t||!this.payFollowup(boon,t,cause,'area'))continue;
-    this.h.effect('combustion',t.x,t.y,undefined,undefined,undefined,undefined,undefined,boon,3);
+    this.h.effect('combustion',t.x,t.y,undefined,undefined,undefined,undefined,angle,boon,3);
     const survivor=this.h.targets().find(t=>t.id===id&&t.health>0);
     if(survivor)this.h.ignite(survivor,{chainId,depth:1},`${chainId}:ignite:${id}`,true,false,false,protocol(boon,'tick'),protocol(boon,'burn'));
    }
@@ -342,7 +342,7 @@ export class ElementalRuntime{
      const hit=`${id}:${trail}:burst:${i}:${victim.id}`;
      this.strike(victim,burstDmg,cause,hit,'boon',()=>this.h.ignite(victim,cause,hit,false));
     }
-    this.cinder(p,cause,`${id}:${trail}:${i}`,protocol(trail,'count'),t,false,poolR);placed=true;
+    this.cinder(p,cause,`${id}:${trail}:${i}`,protocol(trail,'count'),t,false,poolR,trail,3);placed=true;
    }
    return placed;
   });
@@ -534,14 +534,14 @@ export class ElementalRuntime{
   const id=this.h.combat.nextMutationEventId('cinder-pool'),cause={chainId:id,depth:1};
   for(let i=0;i<count;i++)this.cinder(p,cause,`${id}:${i}`);
  }
- private cinder(p:Point,cause:BuildCause,id:string,cap=this.v('incendiary','poolCount'),anchor=p,firestorm=false,radius?:number){
+ private cinder(p:Point,cause:BuildCause,id:string,cap=this.v('incendiary','poolCount'),anchor=p,firestorm=false,radius?:number,metaId='incendiary',tier:0|1|2|3|4=1){
   if(this.has('comet-trail')){
    cap=Math.min(cap,protocol('comet-trail','count'));
    while(this.cinderPools.length>=cap&&this.cinderPools.length)this.cinderPools.shift();
   }else if(this.cinderPools.length>=cap)this.cinderPools.shift();
   const r=radius??this.v('incendiary','poolRadius');
   this.cinderPools.push({firestorm,x:p.x,y:p.y,anchor:{x:anchor.x,y:anchor.y},until:this.time+this.v('incendiary','poolDuration'),next:this.time+this.v('incendiary','poolInterval'),cause,id,radius});
-  this.h.effect('burn',p.x,p.y,undefined,undefined,r,this.v('incendiary','poolDuration'));
+  this.h.effect('burn',p.x,p.y,undefined,undefined,r,this.v('incendiary','poolDuration'),undefined,metaId,tier);
  }
  onFireZone(p:Point):boolean{
   const defaultR=this.v('incendiary','poolRadius');
@@ -574,7 +574,7 @@ export class ElementalRuntime{
    const hit=`${id}:pillar:${victim.id}`;
    this.strike(victim,protocol(boon,'area'),cause,hit,'boon',()=>this.h.ignite(victim,cause,hit,false));
   }
-  this.cinder(t,cause,`${id}:pillar-pool`,protocol(boon,'count'),t,true);
+  this.cinder(t,cause,`${id}:pillar-pool`,protocol(boon,'count'),t,true,undefined,boon,4);
  }
  burnTick(t:MutationTarget,cause:BuildCause,id:string){
   this.advanceFirestorm(t,1,cause,id);
@@ -603,11 +603,12 @@ export class ElementalRuntime{
   if(burning&&this.has(meteor)){
    const radius=protocol(meteor,'radius');
    this.h.combat.recordProtocolTrigger(meteor,point);this.h.explosion?.(point.x,point.y,radius);
+   this.h.effect('combustion',point.x,point.y,undefined,undefined,radius,undefined,Math.atan2(inward.y,inward.x),meteor,3);
    for(const victim of this.nearby(point,radius,BUILD_LIMITS.maxAreaTargets,undefined,t)){
     const hit=`${id}:meteor:${victim.id}`;
     this.strike(victim,protocol(meteor,'area'),cause,hit,'boon',()=>this.h.ignite(victim,cause,hit,false));
    }
-   this.cinder(point,cause,`${id}:meteor-pool`,protocol(meteor,'count'),t);
+   this.cinder(point,cause,`${id}:meteor-pool`,protocol(meteor,'count'),t,false,undefined,meteor,3);
   }
   if(kind==='wall'&&this.has(ground)){
    const victims=this.nearby(point,protocol(ground,'radius'),protocol(ground,'targets'),undefined,t);
@@ -657,7 +658,8 @@ export class ElementalRuntime{
   this.h.clearBurn(t.id);
   if(form){
    const r=this.n(card,'radius'),dmg=this.scaled(card,'damage'),push=this.n(card,'push');
-   this.h.effect('combustion',t.x,t.y,undefined,undefined,r,undefined,undefined,'combustion',2);
+   const pl=this.h.player(),shotAngle=Math.atan2(t.y-pl.y,t.x-pl.x);
+   this.h.effect('combustion',t.x,t.y,form==='b'?pl.x:undefined,form==='b'?pl.y:undefined,r,undefined,shotAngle,card,2,{form});
    for(const v of this.nearby(t,r,this.n(card,'targets'))){
     const hit=`${shotId}:combustion:${v.id}`;
     const paid=this.strike(v,dmg,cause,hit,'boon',form==='a'?()=>this.h.ignite(v,cause,hit,false):undefined);
@@ -871,7 +873,10 @@ export class ElementalRuntime{
    const entry=this.sweptEntry(fuse,from,to,this.n('volatile-remains','trigger'));
    if(entry!==null&&entry<at){first=fuse;at=entry;}
   }
-  if(first){this.fuseSpent=true;this.fuses.splice(this.fuses.indexOf(first),1);this.detonateFuse(first);}
+  if(first){
+   this.h.effect('burn',from.x,from.y,first.x,first.y,undefined,220,undefined,'volatile-remains',2,{form:'b'});
+   this.fuseSpent=true;this.fuses.splice(this.fuses.indexOf(first),1);this.detonateFuse(first);
+  }
  }
  private plantHandlingMine(p:Point){
   const card='aftershock',arm=this.n(card,'arm'),live=this.n(card,'live'),trigger=this.n(card,'trigger');
@@ -883,9 +888,9 @@ export class ElementalRuntime{
   this.h.effect('charge',p.x,p.y,undefined,undefined,trigger,arm);
  }
  private detonateFuse(fuse:Fuse){
-  const card='volatile-remains';
+  const card='volatile-remains',form=this.form(card);
   const r=this.n(card,'radius'),dmg=this.scaled(card,'damage'),push=this.n(card,'launch');
-  this.h.effect('combustion',fuse.x,fuse.y,undefined,undefined,r);
+  this.h.effect('combustion',fuse.x,fuse.y,undefined,undefined,r,undefined,undefined,card,2,form?{form}:undefined);
   for(const t of this.nearby(fuse,r,this.n(card,'targets'))){
    const hit=`${fuse.id}:${t.id}`;
    const paid=this.strike(t,dmg,fuse.cause,hit,'boon');
@@ -913,15 +918,16 @@ export class ElementalRuntime{
   }
  }
  private handlingFragments(t:MutationTarget,ux:number,uy:number,cause:BuildCause,id:string,burning=false){
-  const card='fragmentation',side=this.form(card)==='b',ax=side?-uy:ux,ay=side?ux:uy;
+  const card='fragmentation',form=this.form(card),side=form==='b',ax=side?-uy:ux,ay=side?ux:uy;
   const minDot=Math.cos(this.n(card,'halfAngle')*Math.PI/180);
   const along=(other:Point)=>(other.x-t.x)*ax+(other.y-t.y)*ay;
   const victims=this.nearby(t,this.n(card,'reach'),this.n(card,'targets'),t.id,t,other=>{
    const dot=along(other);return (side?Math.abs(dot):dot)>=(Math.hypot(other.x-t.x,other.y-t.y)||1)*minDot;
   });
+  if(victims.length)this.h.effect('combustion',t.x,t.y,undefined,undefined,this.n(card,'reach'),undefined,Math.atan2(uy,ux),card,2,form?{form}:undefined);
   const dmg=this.scaled(card,'damage')*(burning?1.3:1);
   for(const victim of victims)if(this.strike(victim,dmg,cause,`${id}:frag:${victim.id}`)){
-   this.h.effect(burning?'burn':'impact',t.x,t.y,victim.x,victim.y);
+   this.h.effect(burning?'burn':'impact',t.x,t.y,victim.x,victim.y,undefined,undefined,Math.atan2(uy,ux),card,1,form?{form}:undefined);
    if(burning&&this.h.targets().some(live=>live.id===victim.id&&live.health>0))this.h.ignite(victim,cause,`${id}:frag-burn:${victim.id}`,true,false,false,undefined,1500);
    const shove=this.n(card,'push')*(side&&along(victim)<0?-1:1);
    this.h.push(victim,ax*shove,ay*shove,cause,`${id}:frag-push:${victim.id}`);
@@ -935,7 +941,7 @@ export class ElementalRuntime{
    const card='volatile-remains',delay=this.n(card,fuse==='a'?'delay':'life');
    if(this.fuses.length>=this.n(card,'charges'))this.fuses.shift();
    this.fuses.push({x:t.x,y:t.y,at:this.time+delay,cause:next,id:`${id}:${card}`,dash:this.fuseDash});
-   this.h.effect('charge',t.x,t.y,undefined,undefined,this.n(card,'radius'),delay);
+   this.h.effect('charge',t.x,t.y,undefined,undefined,this.n(card,'radius'),delay,undefined,card,2,{form:fuse});
   }
   if(source==='direct'&&this.has('fragmentation')&&this.first('frag',cause.chainId)){
    const form=this.form('fragmentation'), lethal=this.fragmentationDirection.get(t.id);
@@ -945,7 +951,7 @@ export class ElementalRuntime{
    else {
     const radius=this.v('fragmentation','radius');
     const cone=this.nearby(t,radius,this.v('fragmentation','targets'),t.id).filter(other=>{const dx=other.x-t.x,dy=other.y-t.y,d=Math.hypot(dx,dy)||1;return(dx*ux+dy*uy)/d>=FRAGMENTATION_MIN_DOT;});
-    if(cone.length){this.h.effect('impact',t.x,t.y,undefined,undefined,radius,undefined,Math.atan2(uy,ux));const dmg=this.v('fragmentation','area')*(wasBurning?1.3:1);for(const victim of cone){this.strike(victim,dmg,next,`${id}:frag:${victim.id}`);if(wasBurning)this.h.ignite(victim,next,`${id}:frag-burn:${victim.id}`,true,false,false,undefined,1500);this.h.push(victim,ux*140,uy*140,next,`${id}:frag-push:${victim.id}`);}}
+    if(cone.length){this.h.effect('impact',t.x,t.y,undefined,undefined,radius,undefined,Math.atan2(uy,ux),'fragmentation',2);const dmg=this.v('fragmentation','area')*(wasBurning?1.3:1);for(const victim of cone){this.strike(victim,dmg,next,`${id}:frag:${victim.id}`);if(wasBurning)this.h.ignite(victim,next,`${id}:frag-burn:${victim.id}`,true,false,false,undefined,1500);this.h.push(victim,ux*140,uy*140,next,`${id}:frag-push:${victim.id}`);}}
    }
   }
   this.fragmentationDirection.delete(t.id);
@@ -954,7 +960,7 @@ export class ElementalRuntime{
    const pool=this.cinderPools.find(p=>p.until>this.time&&Math.hypot(t.x-p.x,t.y-p.y)<=(p.radius??poolRadius)+t.radius);
    if(pool){
     const flareR=this.v('incendiary','flareRadius'),flareDmg=this.v('incendiary','flare');
-    this.h.effect('combustion',pool.x,pool.y,undefined,undefined,flareR);
+    this.h.effect('combustion',pool.x,pool.y,undefined,undefined,flareR,undefined,undefined,'incendiary',1);
     for(const victim of this.nearby(pool,flareR,6,t.id))this.strike(victim,flareDmg,next,`${id}:incendiary-flare:${victim.id}`);
    }
    this.cinder(t,next,`${id}:cinder`);
@@ -1123,8 +1129,14 @@ export class ElementalRuntime{
     visit('mine',mine.x,mine.y,trigger,mine.until-this.time,Math.max(0,mine.armAt-this.time));
   }
   for(const orb of this.orbs)if(orb.until>this.time)visit('orb',orb.x,orb.y,0,orb.until-this.time,0);
-  for(const fuse of this.fuses)if(fuse.at>this.time)visit('fuse',fuse.x,fuse.y,0,fuse.at-this.time,0);
-  for(const charge of this.charges)if(charge.at>this.time)visit('fuse',charge.point.x,charge.point.y,0,charge.at-this.time,0);
+  if(this.fuses.length){
+   const fuseForm=this.form('volatile-remains');
+   const fuseKind=fuseForm==='b'?'fuse-dash':'fuse-short';
+   const fuseRadius=this.n('volatile-remains',fuseForm==='b'?'trigger':'radius');
+   const fuseArm=this.n('volatile-remains',fuseForm==='b'?'life':'delay');
+   for(const fuse of this.fuses)if(fuse.at>this.time)visit(fuseKind,fuse.x,fuse.y,fuseRadius,fuse.at-this.time,fuseArm);
+  }
+  for(const charge of this.charges)if(charge.at>this.time)visit('charge-demo',charge.point.x,charge.point.y,protocol('demolition-protocol','radius'),charge.at-this.time,500);
  }
  get liveOrbs(){return this.orbs.filter(orb=>orb.until>this.time).map(({x,y})=>({x,y}));}
  get liveDashFuses(){return this.fuses.filter(fuse=>fuse.at>this.time).map(({x,y})=>({x,y}));}
