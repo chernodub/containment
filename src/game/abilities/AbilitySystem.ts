@@ -61,6 +61,7 @@ export interface AbilityHost {
   damage: (target: MutationTarget, amount: number, source: AbilityId, card?: DamageCardKey, settled?: (target: MutationTarget) => void) => boolean;
   statuses: (id: number) => { chilled: boolean; frozen: boolean; burning?: boolean; shocked?: boolean };
   consumeBurn: (id: number) => void;
+  onBurnDetonate?: (target: MutationTarget) => void;
   impede: (target: MutationTarget) => void;
   stagger?: (target: MutationTarget, durationMs: number) => void;
   tarSlow?: (target: MutationTarget, durationMs: number) => void;
@@ -484,6 +485,13 @@ export class AbilitySystem {
   get ignitingShots(): boolean { return this.active('meltdown'); }
   private active(id: AbilityId): boolean { return this.kit?.overdrive === id && this.states.overdrive.active > 0; }
   private get overdriveRoomLimited(): boolean { return this.overdriveUses >= (this.host.overdriveRoomLimit?.() ?? Infinity); }
+  get overdriveSpent(): boolean { return this.overdriveRoomLimited; }
+  consumeOverdriveCharge(): boolean {
+    if (this.charge < 1) return false;
+    this.charge = 0;
+    this.cached = null;
+    return true;
+  }
   private definition(slot: AbilitySlot): AbilityDefinition | undefined { const id = this.kit?.[slot]; return id ? ABILITY_CATALOG[id] : undefined; }
   private maxCharges(slot: AbilitySlot): number { const d = this.definition(slot); return d ? d.charges + (slot === 'dash' && this.host.has('reserve-thruster') ? this.boon('reserve-thruster', 'charges') : 0) : 0; }
   private event(id: AbilityId, phase: AbilityEvent['phase'], p: AbilityPoint, extra: Partial<AbilityEvent> = {}): void {
@@ -744,6 +752,7 @@ export class AbilitySystem {
           const offset = angle - cast.angle;
           if (Math.abs(Math.atan2(Math.sin(offset), Math.cos(offset))) > 1.22 / 2) continue;
           if (this.host.statuses(target.id).burning) {
+            this.host.onBurnDetonate?.(target);
             this.host.consumeBurn(target.id);
             this.host.stagger?.(target, detonateStagger);
             this.hit(cast.id, potency, target, detonation);

@@ -93,16 +93,54 @@ export class EvolutionRuntime {
     return this.double && this.now < this.double.until ? this.double : undefined;
   }
   private sentry?: Point & { until: number; next: number };
+  private sentryMark?: { id: number; until: number };
+  private lastShotTarget?: number;
+  private dashCount = 0;
+  private thunderPrimed = false;
   private weights?: { until: number; hit: Set<number>[] };
   private bird?: { x: number; y: number; direction: number; until: number; hit: Set<number>; returning: boolean };
   constructor(private h: Host) {}
   reset() {
-    this.now = this.travel = this.linkUntil = this.kills = this.shards = this.impacts = this.haloHits = 0;
+    this.now = this.travel = this.linkUntil = this.kills = this.shards = this.impacts = this.haloHits = this.dashCount = 0;
     this.timers.length = this.hunters.length = this.nodes.length = this.echoTimes.length = 0;
     this.steering.length = 0;
     this.locks.clear();
     this.primedFuses.clear();
-    this.last = this.lastStep = this.streak = this.double = this.sentry = this.weights = this.bird = undefined;
+    this.thunderPrimed = false;
+    this.last = this.lastStep = this.streak = this.double = this.sentry = this.sentryMark = this.lastShotTarget = this.weights = this.bird = undefined;
+  }
+  ghostMarked(id: number): boolean {
+    return !!this.sentryMark && this.sentryMark.id === id && this.sentryMark.until > this.now;
+  }
+  steam(at: Point, radius: number, durationMs: number) {
+    this.h.fx('steam', at, radius, durationMs);
+  }
+  fireWhirlFlareAt(at: Point) {
+    const whirl = this.hunters.find(h => !h.sun && distance(h, at) <= 120);
+    if (!whirl || !this.ready('whirl-flare', 800)) return;
+    this.blast(whirl, 120, 45, 'fire', 'burn', undefined, 0, 'reaction:fire-whirl');
+  }
+  checkHunterSegment(from: Point, to: Point, dash = false) {
+    if (!this.hunters.length) return;
+    const dx = to.x - from.x, dy = to.y - from.y, lenSq = dx * dx + dy * dy;
+    const distToSeg = (p: Point) => {
+      if (!lenSq) return distance(p, from);
+      const u = Math.max(0, Math.min(1, ((p.x - from.x) * dx + (p.y - from.y) * dy) / lenSq));
+      return Math.hypot(p.x - (from.x + dx * u), p.y - (from.y + dy * u));
+    };
+    for (const h of this.hunters) {
+      if (h.until <= this.now) continue;
+      if (h.sun && distToSeg(h) <= 75) {
+        if (this.ready('sun-flare', 600)) {
+          h.until = this.now + 4000;
+          this.blast(h, 150, 65, 'fire', 'burn', 'second-sun');
+        }
+      } else if (!h.sun && dash && distToSeg(h) <= 92) {
+        if (this.ready('whirl-flare', 800)) {
+          this.blast(h, 120, 45, 'fire', 'burn', undefined, 0, 'reaction:fire-whirl');
+        }
+      }
+    }
   }
   private get kit() {
     return evolutions(this.h.combat.build);
@@ -176,18 +214,27 @@ export class EvolutionRuntime {
     let t: Target | undefined = first;
     while (t && hit.size < count) {
       hit.add(t.id);
+      const isSeed = hit.size === 1;
       if (p !== t) this.h.fx(ice ? 'icicle' : 'pulse', p, 0, 290, t, ice ? { id: 'arc-cryo', tier: 3 } : undefined);
       if (source === 'arc-pyro') {
         this.h.status(t, 'burn', 1);
         this.h.fx('fuse', t, 34, 260);
       }
-      this.h.status(t, ice ? 'freeze' : 'shock', ice ? 700 : 200);
-      this.h.strike(t, card ? 24 : 13, card, diagKey);
+      if (ice) {
+        if (isSeed) this.h.status(t, 'freeze', 550);
+        else {
+          this.h.status(t, 'shock', 200);
+          this.h.status(t, 'chill', 1);
+        }
+      } else {
+        this.h.status(t, 'shock', source === 'thunderhead' ? 280 : 200);
+      }
+      this.h.strike(t, card ? 42 : 22, card, diagKey);
       p = t;
       t = this.near(p, 160, 1, v => !hit.has(v.id))[0];
     }
   }
-  private gravity(p: Point, black: boolean, card?: WeaponCardId) {
+  private gravity(p: Point, black: boolean, card?: WeaponCardId, boosted = false) {
     if (!black && !this.ready('gravity-well', 1200)) return;
     const r = black ? 172 : 135,
       wait = black ? 800 : 380;
@@ -201,7 +248,7 @@ export class EvolutionRuntime {
     pull();
     if (black) this.later(400, pull);
     this.later(wait, () =>
-      this.blast(p, r, black ? 48 : FORM_EFFECT.Gravity.base, 'collapse', undefined, black ? 'black-hole' : card, black ? 0 : 780),
+      this.blast(p, r, black ? (boosted ? 115 : 78) : FORM_EFFECT.Gravity.base, 'collapse', undefined, black ? 'black-hole' : card, black ? 520 : 780),
     );
   }
   private line(
@@ -251,8 +298,15 @@ export class EvolutionRuntime {
   }
   directHit(t: Target, swapped = false) {
     if (t.arrivalProtected) return;
+    this.lastShotTarget = t.id;
     if (swapped) this.detonateFuse(t, true);
     if (this.has('second-sun') && ++this.impacts % 2 === 0) this.h.status(t, 'burn', 1);
+    if (this.thunderPrimed && this.has('thunderhead') && this.ready('hunt', 180)) {
+      this.thunderPrimed = false;
+      this.travel = 0;
+      this.h.fx('thunder', t, 54, 440);
+      this.chain(t, t, 3, 'thunderhead');
+    }
     if (this.nodes.length) this.conduct(t);
   }
   impact(t: Target, shot: ProjectileRequest, volley: Volley) {
@@ -387,7 +441,14 @@ export class EvolutionRuntime {
     }
   }
   dash(point: Point, start: Point) {
-    if (distance(point, start) < 20) return;
+    const stepDist = distance(point, start);
+    if (stepDist < 20) return;
+    this.dashCount++;
+    if (this.has('thunderhead') && !this.thunderPrimed) {
+      // Dashes count 2x: update() already added stepDist via player position delta, add one more stepDist here.
+      this.travel = Math.min(260, this.travel + stepDist);
+      if (this.travel >= 260) this.thunderPrimed = true;
+    }
     const p = copy(point),
       from = copy(start),
       a = angle(start, p);
@@ -400,37 +461,37 @@ export class EvolutionRuntime {
         const ice = pair === 'arc-cryo',
           [seed] = this.near(p, 175, 1);
         if (!seed) return;
-        if (!ice) this.blast(seed, 96, 10, 'fire', 'burn', undefined, 0, 'fusion:arc-pyro');
+        if (!ice) this.blast(seed, 96, 20, 'fire', 'burn', undefined, 0, 'fusion:arc-pyro');
         this.chain(p, seed, 4, pair);
         break;
       }
       case 'arc-breacher':
-        this.line(p, a, 325, 24, 28, 'rail', undefined, undefined, 'fusion:arc-breacher');
+        this.line(p, a, 325, 24, 38, 'rail', undefined, undefined, 'fusion:arc-breacher');
         break;
       case 'breacher-cryo':
         this.h.fx('wave', p, 130, 300, undefined, { id: 'breacher-cryo', tier: 3 });
         for (const t of this.near(p, 130, 4)) {
-          this.h.status(t, 'freeze', 850);
-          this.push(t, a, 740);
+          this.h.status(t, 'freeze', 600);
+          this.push(t, a, 620);
           this.h.fx('drive', t, 0, 250, offset(t, a, 70), { id: 'breacher-cryo', tier: 3 });
-          this.h.strike(t, 20, undefined, 'fusion:breacher-cryo');
+          this.h.strike(t, 24, undefined, 'fusion:breacher-cryo');
         }
         break;
       case 'breacher-pyro':
         this.h.fx('well', from, 150, 480);
-        for (const t of this.near(from, 150, 5)) this.push(t, angle(t, from), Math.min(690, distance(t, from) * 4));
-        this.later(480, () => this.blast(from, 120, 28, 'fire', 'burn', undefined, 0, 'fusion:breacher-pyro'));
+        for (const t of this.near(from, 150, 5)) this.push(t, angle(t, from), Math.min(720, distance(t, from) * 4.5));
+        this.later(480, () => this.blast(from, 120, 46, 'fire', 'burn', undefined, 0, 'fusion:breacher-pyro'));
         break;
       case 'cryo-pyro':
         this.h.fx('wave', p, 148, 355, undefined, { id: 'cryo-pyro', level: 1, tier: 3 });
         for (const t of this.near(p, 148, 6)) this.h.status(t, 'chill', 2);
-        this.later(355, () => this.blast(p, 148, 24, 'steam', 'burn', undefined, 0, 'fusion:cryo-pyro', { id: 'cryo-pyro', level: 2, tier: 3 }));
+        this.later(355, () => this.blast(p, 148, 36, 'steam', 'burn', undefined, 0, 'fusion:cryo-pyro', { id: 'cryo-pyro', level: 2, tier: 3 }));
         break;
     }
   }
   shatter(p: Point) {
     const cryo = this.kit.counts.cryo;
-    if (cryo < 3 || !this.ready('wave', 1300)) return;
+    if (cryo < 3 || !this.ready('wave', 1800)) return;
     const r = cryo >= 5 ? 192 : 140,
       level = cryo >= 5 ? 5 : 3,
       tier: 3 | 4 = cryo >= 5 ? 4 : 3,
@@ -440,7 +501,7 @@ export class EvolutionRuntime {
       this.later(i * 80, () => {
         for (const t of this.near(p, (r * i) / 6, 6 - hit.size, t => !hit.has(t.id))) {
           hit.add(t.id);
-          this.h.status(t, 'freeze', 950);
+          this.h.status(t, 'freeze', 750);
           this.h.strike(t, 15, undefined, 'reaction:ice-age');
         }
       });
@@ -448,7 +509,7 @@ export class EvolutionRuntime {
       this.later(720, () => {
         this.h.fx('fracture', p, r, 480, undefined, { id: 'ice-age', level: 5, tier: 4 });
         for (const t of this.near(p, r, 6)) {
-          this.h.strike(t, 28, undefined, 'reaction:ice-age');
+          this.h.strike(t, 42, undefined, 'reaction:ice-age');
           this.h.breakIce(t);
         }
       });
@@ -457,10 +518,10 @@ export class EvolutionRuntime {
     const level = this.kit.counts.pyro;
     if (level < 3 || (this.locks.get('whirl') ?? 0) > this.now) return;
     const [other] = this.near(t, 200, 1, v => v.id !== t.id && this.h.burning(v.id));
-    if (!other || !this.ready('whirl', 3900)) return;
-    this.hunters.push({ ...copy(t), until: this.now + 2560, next: this.now, sun: false });
+    if (!other || !this.ready('whirl', 3400)) return;
+    this.hunters.push({ ...copy(t), until: this.now + 3200, next: this.now, sun: false });
     if (level >= 5) {
-      this.hunters.push({ ...copy(other), until: this.now + 2560, next: this.now, sun: false });
+      this.hunters.push({ ...copy(other), until: this.now + 3200, next: this.now, sun: false });
     }
   }
   shock(t: Target) {
@@ -481,7 +542,7 @@ export class EvolutionRuntime {
     const relays = this.near(t, 360, 5, v => v.id !== t.id && members.includes(v.id));
     for (const v of relays) {
       this.h.fx('pulse', t, 0, 280, v);
-      this.h.strike(v, 12, undefined, 'reaction:hive-mind');
+      this.h.strike(v, 18, undefined, 'reaction:hive-mind');
     }
     if (this.kit.counts.arc >= 5) {
       for (const relay of relays) {
@@ -489,19 +550,21 @@ export class EvolutionRuntime {
         if (!fresh) continue;
         this.wire([fresh]);
         this.h.fx('pulse', relay, 0, 320, fresh);
-        this.h.strike(fresh, 12, undefined, 'reaction:hive-mind');
+        this.h.strike(fresh, 18, undefined, 'reaction:hive-mind');
         break;
       }
     }
   }
-  kill(t: Target, direct: boolean) {
-    if (this.has('black-hole') && ++this.kills % 4 === 0) this.later(1, () => this.gravity(t, true));
-    if (this.has('frost-vault')) this.shards = Math.min(6, this.shards + 1);
+  kill(t: Target, direct: boolean, kineticKill = false) {
+    const boosted = kineticKill || distance(this.h.player(), t) < 160;
+    if (this.has('black-hole') && ++this.kills % 4 === 0) this.later(1, () => this.gravity(t, true, undefined, boosted));
+    if (this.has('frost-vault')) this.shards = Math.min(8, this.shards + 1);
     if (this.h.chilled(t.id)) this.shatter(t);
+    if (this.h.burning(t.id)) this.fireWhirlFlareAt(t);
     if (this.has('second-sun') && this.h.burning(t.id)) {
       const sun = this.hunters.find(h => h.sun);
-      if (sun) sun.until = this.now + 3000;
-      else this.hunters.push({ ...copy(t), until: this.now + 3000, next: this.now, sun: true });
+      if (sun) sun.until = this.now + 4000;
+      else this.hunters.push({ ...copy(t), until: this.now + 4000, next: this.now, sun: true });
     }
     if (direct && this.kit.counts.breacher >= 3) {
       const a = angle(this.h.player(), t);
@@ -513,8 +576,11 @@ export class EvolutionRuntime {
     const level = this.kit.counts.breacher;
     if (!corpse || speed < 140 || level < 3) return;
     this.h.fx('drive', offset(t, a, -78), 0, 265, t);
-    if (level >= 5) this.push(t, a, Math.min(speed, 640));
-    this.h.strike(t, Math.min(36, speed * 0.07), undefined, 'reaction:stampede');
+    if (level >= 5) {
+      if (t.resistant || t.immovable) this.h.status(t, 'shock', 400); // stagger fallback handled below
+      else this.push(t, a, Math.min(speed, 640));
+    }
+    this.h.strike(t, Math.min(52, speed * 0.085), undefined, 'reaction:stampede');
     return level >= 5;
   }
   reload() {
@@ -527,12 +593,14 @@ export class EvolutionRuntime {
         this.h.fx('icicle', p, 0, 250, t, { id: 'frost-vault', stacks: salvo, tier: 3 });
         if (this.h.chilled(t.id)) this.h.status(t, 'freeze', 900);
         else this.h.status(t, 'chill', 2);
-        this.h.strike(t, 24, 'frost-vault');
+        this.h.strike(t, 32, 'frost-vault');
       });
     this.shards = 0;
   }
   swap() {
-    if (this.has('ghost-gun')) this.sentry = { ...copy(this.h.player()), until: this.now + 3000, next: this.now };
+    if (this.has('ghost-gun') && this.ready('ghost-deploy', 2500)) {
+      this.sentry = { ...copy(this.h.player()), until: this.now + 4000, next: this.now + 200 };
+    }
   }
   empty(direction: number) {
     if (this.has('phoenix'))
@@ -544,7 +612,9 @@ export class EvolutionRuntime {
     if (this.echoTimes.length >= 8) return;
     this.echoTimes.push(this.now + 1000);
     const p = copy(at),
-      player = this.h.player();
+      player = this.h.player(),
+      castPos = copy(player),
+      castDashes = this.dashCount;
     if (!this.double || this.double.until <= this.now) {
       const a = angle(player, p);
       const site =
@@ -558,22 +628,27 @@ export class EvolutionRuntime {
     this.later(500, () => {
       const [v] = this.near(p, 145, 1, t => this.h.visible(origin, t));
       if (!v) return;
+      const triangulated = distance(this.h.player(), castPos) >= 75 || this.dashCount > castDashes;
+      const echoDmg = Math.min(140, damage * (triangulated ? 0.75 : 0.5));
       this.h.fx('pulse', origin, 0, 280, v);
       this.h.status(v, 'shock', 160);
-      this.h.strike(v, damage * 0.6, 'mirror-self');
+      this.h.strike(v, echoDmg, 'mirror-self');
     });
   }
-  overdrive() {
-    if (!this.has('red-giant')) return;
-    const count = this.h.combat.snapshot.health <= 50 ? 8 : 4;
+  meteorBarrage(count: number) {
     for (let i = 0; i < count; i++)
       this.later(i * 250, () => {
         const pack = this.near(this.h.player(), 500, 6);
         if (!pack.length) return;
         const p = copy(pack[i % pack.length]);
-        this.h.fx('meteor', p, 85, 330);
-        this.later(330, () => this.blast(p, 85, 42, 'fire', 'burn', 'red-giant'));
+        this.h.fx('meteor', p, 105, 330);
+        this.later(330, () => this.blast(p, 105, 62, 'fire', 'burn', 'red-giant'));
       });
+  }
+  overdrive() {
+    if (!this.has('red-giant')) return;
+    const count = this.h.combat.snapshot.health <= 65 || this.h.combat.snapshot.armor === 0 ? 8 : 4;
+    this.meteorBarrage(count);
   }
   private weight(p: Point, i: number) {
     const a = this.now * 0.006 + i * Math.PI;
@@ -604,10 +679,10 @@ export class EvolutionRuntime {
     b.x = dest.x;
     b.y = dest.y;
     b.direction = a;
-    for (const t of this.near(b, 30, 4, undefined, this.steering, b.hit)) {
+    for (const t of this.near(b, 38, 4, undefined, this.steering, b.hit)) {
       b.hit.add(t.id);
       this.h.status(t, 'burn', 1);
-      this.h.strike(t, 32, 'phoenix');
+      this.h.strike(t, b.returning ? 58 : 46, 'phoenix');
     }
     if (b.returning && distance(b, p) < 5) this.bird = undefined;
   }
@@ -620,21 +695,17 @@ export class EvolutionRuntime {
       for (const timer of due) timer.run();
     }
     const p = this.h.player();
-    if (this.has('thunderhead')) {
-      if (this.lastStep) this.travel = Math.min(350, this.travel + Math.min(distance(this.lastStep, p), ms * 2));
+    if (this.has('thunderhead') && !this.thunderPrimed) {
+      if (this.lastStep) this.travel = Math.min(260, this.travel + Math.min(distance(this.lastStep, p), ms * 2));
       if (!this.lastStep) this.lastStep = copy(p);
       else {
         this.lastStep.x = p.x;
         this.lastStep.y = p.y;
       }
-      if (this.travel >= 350 && this.ready('hunt', 180)) {
-        const t = this.near(p, 540, Infinity).at(-1);
-        if (t) {
-          this.travel = 0;
-          this.h.fx('thunder', t, 54, 440);
-          this.chain(t, t, 3, 'thunderhead');
-        }
-      }
+      if (this.travel >= 260) this.thunderPrimed = true;
+    } else if (this.has('thunderhead')) {
+      if (!this.lastStep) this.lastStep = copy(p);
+      else { this.lastStep.x = p.x; this.lastStep.y = p.y; }
     }
     if (this.bird) this.fly(ms, p);
     if (this.weights) {
@@ -647,7 +718,7 @@ export class EvolutionRuntime {
             hits.add(v.id);
             this.push(v, angle(p, v), 620);
             this.h.fx('drive', w, 0, 285, v);
-            this.h.strike(v, 32, 'wrecking-ball');
+            this.h.strike(v, 44, 'wrecking-ball');
           }
         });
     }
@@ -655,12 +726,14 @@ export class EvolutionRuntime {
       const s = this.sentry;
       if (s.until <= this.now) this.sentry = undefined;
       else if (s.next <= this.now) {
-        s.next += 500;
-        const [v] = this.near(s, 360, 1);
+        s.next += 400;
+        const preferred = this.lastShotTarget !== undefined ? this.near(s, 360, 1, t => t.id === this.lastShotTarget)[0] : undefined;
+        const v = preferred ?? this.near(s, 360, 1)[0];
         if (v) {
           this.h.fx('pulse', s, 0, 230, v);
-          this.h.status(v, 'shock', 130);
-          this.h.strike(v, 18, 'ghost-gun');
+          this.h.status(v, 'shock', 200);
+          this.sentryMark = { id: v.id, until: this.now + 1500 };
+          this.h.strike(v, 26, 'ghost-gun');
         }
       }
     }
@@ -676,16 +749,16 @@ export class EvolutionRuntime {
       if (prey) {
         const d = distance(h, prey);
         if (d > 1) {
-          const step = Math.min(1, (ms * (h.sun ? 0.24 : 0.18)) / d);
+          const step = Math.min(1, (ms * (h.sun ? 0.24 : 0.23)) / d);
           h.x += (prey.x - h.x) * step;
           h.y += (prey.y - h.y) * step;
         }
       }
       if (h.next > this.now) continue;
       h.next += 400;
-      for (const v of this.near(h, h.sun ? 66 : 82, 4)) {
+      for (const v of this.near(h, h.sun ? 75 : 82, 4)) {
         this.h.status(v, 'burn', 1);
-        this.h.strike(v, h.sun ? 10 : 8, h.sun ? 'second-sun' : undefined, h.sun ? undefined : 'reaction:fire-whirl');
+        this.h.strike(v, 16, h.sun ? 'second-sun' : undefined, h.sun ? undefined : 'reaction:fire-whirl');
       }
     }
     if (this.nodes.length) {
@@ -699,7 +772,7 @@ export class EvolutionRuntime {
   /** Persistent art samples live positions. No damage depends on rendering. */
   visit(draw: SignatureSink) {
     const player = this.h.player();
-    for (const h of this.hunters) draw(h.sun ? 'sun' : 'twister', h, h.sun ? 66 : 82, h.until - this.now);
+    for (const h of this.hunters) draw(h.sun ? 'sun' : 'twister', h, h.sun ? 75 : 82, h.until - this.now);
     if (this.weights)
       for (let i = 0; i < 2; i++) {
         const w = this.weight(player, i);
@@ -707,7 +780,7 @@ export class EvolutionRuntime {
       }
     if (this.sentry) draw('turret', this.sentry, 28, this.sentry.until - this.now);
     if (this.bird)
-      draw('phoenix', this.bird, 30, this.bird.until - this.now, offset(this.bird, this.bird.direction, -45));
+      draw('phoenix', this.bird, 38, this.bird.until - this.now, offset(this.bird, this.bird.direction, -45));
     if (this.shards > 0)
       draw('vault', player, this.shards, 1000, undefined, { id: 'frost-vault', stacks: this.shards, tier: 3 });
     if (!this.nodes.length) return;

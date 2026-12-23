@@ -1,7 +1,7 @@
 import { isRecall, type Launch, type StarterGroup } from './launch';
 import { LEGEND_IDS, LEGENDS, isLegend } from './legends';
 import { WEAPON_CARDS, isWeaponCard, weaponCacheAt } from './weaponCards';
-import { RARE_GRAVITY_EDITION, WEAPON_CARD_EDITION, isPayableStationCard, issuingEdition, isStationId, isStationLinkId, stationsInEdition, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, stationCard, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey, type StationEdition, type DealerEdition, type StationCardId, type StationId, type StationLinkId, type FollowUpStage, type FollowUpLedger } from './stations';
+import { RARE_GRAVITY_EDITION, REBALANCE_EDITION, WEAPON_CARD_EDITION, isPayableStationCard, issuingEdition, isStationId, isStationLinkId, stationsInEdition, STATION_CATALOG_EDITION, STATION_LINKS, STATIONS, stationCard, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey, type StationEdition, type DealerEdition, type StationCardId, type StationId, type StationLinkId, type FollowUpStage, type FollowUpLedger } from './stations';
 /**
  * Division Protocol draft engine: what a Cache, Logistics drop or Overclock Module offers.
  *
@@ -101,8 +101,8 @@ export const DRAFT_TUNING = Object.freeze({
   augment: 4.5, transformativeAugment: 6, support: 4, crosslink: 8, singular: 7,
   /** Chance that an eligible capstone leads a Division Cache, and the first depth it can appear at. Guardian Caches always show one. */
   crosslinkChance: 0.42, crosslinkMinDepth: CROSSLINK_MIN_DEPTH, singularChance: 0.3, singularMinDepth: 8,
-  /** Chance for Gravity to join the pool before weapon and Division preferences apply. */
-  gravityPoolChance: 0.01,
+  /** Chance for Gravity to join the pool before weapon and Division preferences apply (Edition 18+). */
+  gravityPoolChance: 0.25,
   maxCoresPerCache: 2, overclockMinDepth: 4,
   /** From this depth a finished kit is offered augments for the buttons it has, so it can still learn a new one. */
   refitMinDepth: 10,
@@ -112,10 +112,10 @@ export const DRAFT_TUNING = Object.freeze({
   lateMoveMinDepth: 13,
   /** A Division signal promises at least this many cards from that Division. */
   signalMinCards: 2,
-  /** One roll per scalable card. Prototype or better starts at 3%, plus 0.2 points per depth and 0.75 per luck. */
-  experimental: 0.005, experimentalPerDepth: 0.0002, experimentalPerLuck: 0.0005,
-  prototype: 0.025, prototypePerDepth: 0.0018, prototypePerLuck: 0.007,
-  enhanced: 0.24, enhancedPerDepth: 0.012, enhancedPerLuck: 0.02,
+  /** One roll per scalable card (Edition 18+; Editions 14–17 use LEGACY_RARITY_14). */
+  experimental: 0.015, experimentalPerDepth: 0.0004, experimentalPerLuck: 0.001,
+  prototype: 0.05, prototypePerDepth: 0.0036, prototypePerLuck: 0.014,
+  enhanced: 0.28, enhancedPerDepth: 0.024, enhancedPerLuck: 0.04,
   maxLuck: 8,
   signalDivision: 10, signalOwnedCore: 5, signalPerEmptyCore: 2, signalCapstone: 4, signalLogistics: 5, signalOverclock: 7,
   /**
@@ -137,10 +137,10 @@ export const DRAFT_TUNING = Object.freeze({
    * Singular and within `dealSingularGap` cards of the Singular's requirement weighs that much more, and `dealSingularBase` of it
    * also scales the shared slots so the stations, Logistics and Overclock keep the Caches they had.
    */
-  dealFresh: 20, dealVariety: 100000, dealVarietyTarget: 3, dealVarietyDepth: 0, dealShallow: 80, dealShallowDepth: 2, dealShallowMaxDepth: 5, dealFocus: 180, dealFocusDepth: 4, dealFocusMin: 2,
+  dealFresh: 20, dealVariety: 100000, dealVarietyTarget: 2, dealVarietyDepth: 1, dealShallow: 80, dealShallowDepth: 2, dealShallowMaxDepth: 5, dealFocus: 180, dealFocusDepth: 4, dealFocusMin: 2, dealSecondResonance: 110,
   dealSingular: 160, dealSingularBase: 0.75, dealSingularDepth: 5, dealSingularMinHeld: 4, dealSingularGap: 1,
   /** Edition 11: the shared slots as a share of the Divisions' own weight (edition 10 used the flat dealStation, dealLogistics and dealOverclock). */
-  dealStationShare: 0.33, dealLogisticsShare: 0.045, dealOverclockShare: 0.06, dealCoreFloor: 30,
+  dealStationShare: 0.33, dealLogisticsShare: 0.045, dealOverclockShare: 0.09, dealCoreFloor: 30,
   /**
    * Station edition 12: a build that already holds every part of a station link but its tool is dealt that tool sooner. Until the
    * run holds a link the station slot weighs `dealRecipe` times as much, and inside it the opening tool weighs `dealRecipeTool`.
@@ -591,12 +591,22 @@ const LEGACY_RARITY = Object.freeze({
   enhanced: 0.24, enhancedPerDepth: 0.012, enhancedPerLuck: 0.02,
 });
 
+const LEGACY_RARITY_14 = Object.freeze({
+  experimental: 0.005, experimentalPerDepth: 0.0002, experimentalPerLuck: 0.0005,
+  prototype: 0.025, prototypePerDepth: 0.0018, prototypePerLuck: 0.007,
+  enhanced: 0.24, enhancedPerDepth: 0.012, enhancedPerLuck: 0.02,
+});
+const LEGACY_GRAVITY_CHANCE = 0.01;
+const LEGACY_VARIETY_TARGET = 3;
+const LEGACY_VARIETY_DEPTH = 0;
+const LEGACY_OVERCLOCK_SHARE = 0.06;
+
 function cardTier(random: () => number, offer: OfferBase, context: CacheContext): RarityTier {
   const edition = context.dealerEdition ?? context.stationEdition ?? STATION_CATALOG_EDITION;
   const depth = context.depth + (context.elite ? 3 : 0), luck = context.luck ?? 0;
   const abilityCore = offer.kind === 'ability' && offer.class === 'core';
   if (edition >= 14) {
-    const tier = rollTier(random, depth, luck, DRAFT_TUNING);
+    const tier = rollTier(random, depth, luck, edition >= REBALANCE_EDITION ? DRAFT_TUNING : LEGACY_RARITY_14);
     // Keep filling or swapping a slot worthwhile without promoting ordinary Enhanced rolls to Prototype.
     return tier === 0 && (offer.replaces || abilityCore) ? 1 : tier;
   }
@@ -604,7 +614,7 @@ function cardTier(random: () => number, offer: OfferBase, context: CacheContext)
   const rolled = edition >= 12 ? Math.max(first, rollTier(random, depth, luck, LEGACY_RARITY)) : first;
   return Math.min(3, rolled + Number(!!offer.replaces || edition >= 12 && abilityCore)) as RarityTier;
 }
-function rollTier(random: () => number, depth: number, luck: number, tuning: typeof DRAFT_TUNING | typeof LEGACY_RARITY): RarityTier {
+function rollTier(random: () => number, depth: number, luck: number, tuning: typeof DRAFT_TUNING | typeof LEGACY_RARITY | typeof LEGACY_RARITY_14): RarityTier {
   const d = Math.max(0, Math.min(18, depth)), l = Math.max(0, Math.min(DRAFT_TUNING.maxLuck, luck));
   const experimental = tuning.experimental + d * tuning.experimentalPerDepth + l * tuning.experimentalPerLuck;
   const prototype = experimental + tuning.prototype + d * tuning.prototypePerDepth + l * tuning.prototypePerLuck;
@@ -811,8 +821,9 @@ function dealFeaturedCard(build: BuildState, context: CacheContext, offers: Draf
   const candidates = weaponSlot ? WEAPON_CARDS : LEGEND_CARDS;
   // Roll once per Cache, independently of the featured pick. Holding the shotgun or
   // exhausting the other cards on rerolls must never force Gravity into the pool.
+  const gravityChance = edition >= REBALANCE_EDITION ? DRAFT_TUNING.gravityPoolChance : LEGACY_GRAVITY_CHANCE;
   const allowGravity = !weaponSlot || edition < RARE_GRAVITY_EDITION ||
-    rng(mix(context.cacheSeed ?? context.seed, 0x67726176))() < DRAFT_TUNING.gravityPoolChance;
+    rng(mix(context.cacheSeed ?? context.seed, 0x67726176))() < gravityChance;
   const pool = candidates.filter(card => (allowGravity || card.id !== 'weapon-gravity') &&
     (!keepSignal || card.rig === context.source) && available(build, card.id) && keepsTools(build, boonOffer(card.id)));
   if (!pool.length) return;
@@ -1101,10 +1112,14 @@ export function dealSignal(seed: number, depth: number, build: BuildState, elite
   if (!isValidBuildState(build) || !uint(seed)) throw new Error('Invalid signal request');
   const tuning = DRAFT_TUNING, fresh = dealEdition >= 11 ? tuning.dealFresh : 0, random = rng(mix(seed, 0x6a1d0c35 ^ Math.imul(depth + 1, 0x9e3779b9)));
   const unmet = (division: CoreDivisionId) => !divisionCount(build, division) && !ownsCore(build, division);
-  const variety = dealEdition >= 11 && depth >= tuning.dealVarietyDepth && CORE_DIVISION_IDS.filter(division => !unmet(division)).length < tuning.dealVarietyTarget ? tuning.dealVariety : 0;
+  const varietyTarget = dealEdition >= REBALANCE_EDITION ? tuning.dealVarietyTarget : LEGACY_VARIETY_TARGET;
+  const varietyDepth = dealEdition >= REBALANCE_EDITION ? tuning.dealVarietyDepth : LEGACY_VARIETY_DEPTH;
+  const variety = dealEdition >= 11 && depth >= varietyDepth && CORE_DIVISION_IDS.filter(division => !unmet(division)).length < varietyTarget ? tuning.dealVariety : 0;
   type Entry = { id: RewardSourceId; weight: number; base?: number; capstone?: boolean; thin?: boolean };
   const all: Entry[] = [], supplier = statusSupplier(build);
-  const mostHeld = Math.max(0, ...CORE_DIVISION_IDS.map(division => divisionCount(build, division)));
+  const counts = CORE_DIVISION_IDS.map(division => divisionCount(build, division));
+  const mostHeld = Math.max(0, ...counts);
+  const secondMost = counts.filter(c => c < mostHeld).sort((a, b) => b - a)[0] ?? 0;
   for (const division of CORE_DIVISION_IDS) {
     const cores = coreCandidates(build, division), boons = boonCandidates(build, division, depth, catalog);
     if (!cores.length && !boons.length) continue;
@@ -1124,12 +1139,14 @@ export function dealSignal(seed: number, depth: number, build: BuildState, elite
     // From sector `dealFocusDepth + 1` the Division the build holds most cards from (at least `dealFocusMin`) is dealt more, so a
     // build keeps deepening one Division after the opening has met the others. The shared slots scale with it (see `coreBase`).
     const focus = dealEdition >= 11 && depth >= tuning.dealFocusDepth && mostHeld >= tuning.dealFocusMin && divisionCount(build, division) === mostHeld ? tuning.dealFocus : 0;
+    // Edition 18: help the 2nd-most-held Division reach 3 cards so 2-Division builds unlock Resonant Cross-links by Sector 8.
+    const secondResonance = dealEdition >= REBALANCE_EDITION && depth >= 4 && divisionCount(build, division) === 2 && (divisionCount(build, division) === secondMost || (mostHeld === 2 && divisionCount(build, division) === mostHeld)) ? tuning.dealSecondResonance : 0;
     // A Division one card short of a Singular it does not own yet is dealt more, so the Singular the build is building toward lands.
     const singularGap = Math.max(SINGULAR_CORES - coreCount(build, division), SINGULAR_THRESHOLD - divisionCount(build, division), 0);
     const unowned = !SINGULAR_IDS.some(id => BOON_META[id]!.division === division && build.mutations.includes(id));
     const singular = dealEdition >= 11 && unowned && depth >= tuning.dealSingularDepth && singularGap <= tuning.dealSingularGap &&
       divisionCount(build, division) >= tuning.dealSingularMinHeld ? tuning.dealSingular : 0;
-    all.push({ id: division, capstone, thin, base: base + focus + singular * tuning.dealSingularBase, weight: base + (meets ? fresh + variety : 0) + shallow + focus + singular });
+    all.push({ id: division, capstone, thin, base: base + focus + singular * tuning.dealSingularBase, weight: base + (meets ? fresh + variety : 0) + shallow + focus + secondResonance + singular });
   }
   if (sourceAvailable(build, depth, 'logistics', elite, catalog)) all.push({ id: 'logistics', weight: tuning.dealLogistics });
   if (sourceAvailable(build, depth, 'overclock', elite, catalog)) all.push({ id: 'overclock', weight: tuning.dealOverclock });
@@ -1170,7 +1187,7 @@ export function dealSignal(seed: number, depth: number, build: BuildState, elite
   const coreBase = Math.max(tuning.dealCoreFloor, pool.reduce((sum, entry) => sum + (entry.base ?? 0), 0));
   if (dealEdition >= 11) for (const entry of pool) {
     if (entry.id === 'logistics') entry.weight = coreBase * tuning.dealLogisticsShare;
-    if (entry.id === 'overclock') entry.weight = coreBase * tuning.dealOverclockShare;
+    if (entry.id === 'overclock') entry.weight = coreBase * (dealEdition >= REBALANCE_EDITION ? tuning.dealOverclockShare : LEGACY_OVERCLOCK_SHARE);
   }
   const total = pool.reduce((sum, entry) => sum + entry.weight, 0),
     stationWeight = stocked.length ? (dealEdition >= 11 ? coreBase * tuning.dealStationShare * (closing ? tuning.dealRecipe : 1) : tuning.dealStation) : 0;

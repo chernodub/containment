@@ -26,9 +26,27 @@ export function tactic({s,perceived,escape,lessonTarget,actions,desired,movement
       if(kilnTarget)return {...ordinary,stationTarget:kilnTarget,keepMarkedWeapon:true};
     }
   }
+  // Pile Driver: launch enemies standing near the post core toward it.
+  if(site&&site.remainingMs>200&&s.build?.stationCards?.includes('pile-driver')){
+    const post=site.at??site;
+    if(post?.x!==undefined){
+      const nearPost=contacts.filter(e=>distance(e,post)<=150&&((post.x-s.player.x)*(e.x-s.player.x)+(post.y-s.player.y)*(e.y-s.player.y))>0)
+        .sort((a,b)=>distance(a,post)-distance(b,post))[0];
+      if(nearPost)return {...ordinary,stationTarget:nearPost,keepMarkedWeapon:true};
+    }
+  }
+  // Cold Storage & Ground Wire: prioritize enemies near the post to charge freeze / snap wire.
+  if(site&&site.remainingMs>200&&(s.build?.stationCards?.includes('cold-storage')||s.build?.stationCards?.includes('ground-wire'))){
+    const post=site.at??site;
+    if(post?.x!==undefined){
+      const radius=s.build.stationCards.includes('ground-wire')?165:130;
+      const inRange=contacts.filter(e=>distance(e,post)<=radius).sort((a,b)=>distance(a,post)-distance(b,post))[0];
+      if(inRange)return {...ordinary,stationTarget:inRange,keepMarkedWeapon:true};
+    }
+  }
   if(!power?.ready||!aim||s.abilities.dashing)return ordinary;
-  // A post that still holds its stagger or a jet stays where it is.
-  if(site&&site.remainingMs>1200&&(!site.staggered||site.kiln&&site.jets<2))return ordinary;
+  // A post that still holds its charges or a jet stays where it is.
+  if(site&&site.remainingMs>1200&&(!site.staggered||site.chargesLeft>0||site.kiln&&site.jets<2))return ordinary;
   const aimContacts=contacts.filter(e=>aim.targets.includes(e.id));
   const behind=front=>{
     const dx=front.x-s.player.x,dy=front.y-s.player.y,d=Math.hypot(dx,dy)||1;

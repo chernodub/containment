@@ -32,7 +32,7 @@ export function move(s, movement) {
     }
   }
 
-  // Thunderhead: continuously strafe tangentially to trigger 350u travel lightning procs.
+  // Thunderhead: continuously strafe tangentially to trigger 260u travel lightning primes (dashes count 2x).
   if (hasBoon(s, 'thunderhead') && enemies.some(e => distance(e, p) < 540)) {
     const nearest = [...enemies].sort((a, b) => distance(a, p) - distance(b, p))[0];
     const base = angleTo(p, nearest);
@@ -85,8 +85,13 @@ export function aim(s, target) {
     }
   }
 
-  // Second Sun: prioritize finishing burning low-HP enemies to keep the sun hunting.
+  // Second Sun: prioritize finishing burning low-HP enemies, or shoot through an active Sun when enemies cluster near it!
   if (hasBoon(s, 'second-sun')) {
+    const sun = findVisuals(s, 'sun')[0];
+    if (sun) {
+      const nearSun = enemies.filter(e => distance(e, sun) <= 150);
+      if (nearSun.length >= 2) return nearSun.sort((a, b) => distance(a, sun) - distance(b, sun))[0];
+    }
     const burningLow = enemies.filter(e => e.burning && e.health <= 110)
       .sort((a, b) => a.health - b.health || distance(a, p) - distance(b, p))[0];
     if (burningLow) return burningLow;
@@ -183,15 +188,19 @@ export function keys(s, keys) {
     if (idx >= 0 && s.combat.magazine > 0) keys.splice(idx, 1);
   }
 
-  // Red Giant: stay below 50 HP longer (heal only <= 32 HP unless emergency) & cast OD eagerly at <= 50 HP.
+  // Red Giant: stay below 65 HP or 0 armor longer (heal only <= 32 HP unless emergency) & cast OD eagerly when vulnerable,
+  // or fire Tactical (Q) when OD is spent and charge is full for the 5-meteor barrage.
   if (hasBoon(s, 'red-giant')) {
-    if (s.combat.health > 32 && s.combat.health <= 55) {
+    const vulnerable = s.combat.health <= 65 || (s.combat.armor ?? 0) === 0;
+    if (s.combat.health > 32 && s.combat.health <= 65) {
       const eIdx = keys.indexOf('e');
       if (eIdx >= 0) keys.splice(eIdx, 1);
     }
-    if (s.combat.health <= 50 && slots?.overdrive?.ready && !keys.includes('v') &&
+    if (vulnerable && slots?.overdrive?.ready && !keys.includes('v') &&
         enemies.filter(e => distance(e, s.player) < 500).length >= 3) {
       keys.push('v');
+    } else if (!slots?.overdrive?.ready && (slots?.overdrive?.charge ?? 0) >= 1 && slots?.tactical?.ready && !keys.includes('q')) {
+      keys.push('q');
     }
   }
 

@@ -6,10 +6,10 @@ import { divisionCount } from './divisions';
 export { ARSENAL, FORMS, type Form, type Evolution } from './weaponCards';
 
 export const REACTIONS = {
-  cryo: ['Ice Age', 'Shatters and chilled kills send out a freezing wave', 'A second wave breaks the ice'],
-  pyro: ['Fire Whirl', 'Two burning enemies form a hunting vortex', 'The vortex splits into twins'],
-  arc: ['Hive Mind', 'Shock wires enemies together. Shoot one to zap the rest', 'Pulses recruit fresh enemies'],
-  breacher: ['Stampede', 'Bodies from direct kills deal extra collision damage', 'Collisions hurl the next victim farther'],
+  cryo: ['Ice Age', 'Shatters and chilled kills send out a freezing wave', 'A second wave breaks the ice for 42 damage'],
+  pyro: ['Fire Whirl', 'Two burning enemies form a hunting vortex; dash or detonate through it to flare', 'The vortex splits into twins'],
+  arc: ['Hive Mind', 'Shock wires enemies together. Shoot one to zap the rest for 18 damage', 'Pulses recruit fresh enemies'],
+  breacher: ['Stampede', 'Bodies from direct kills deal up to 52 collision damage', 'Collisions hurl victims farther and stagger resistant foes'],
 } as const;
 
 export const FUSIONS = {

@@ -170,7 +170,7 @@ export const MATRIX_PRESETS = [
   { id: 'legend-thunderhead', suite: 'legends', targetCard: 'thunderhead', rig: 'arc', kit: DIVISION_KITS.arc, mutations: ['arc-filament', 'thunderhead'] },
   { id: 'legend-ghost-gun', suite: 'legends', targetCard: 'ghost-gun', rig: 'arc', kit: DIVISION_KITS.arc, mutations: ['arc-filament', 'ghost-gun'] },
 
-  // 6. Live Edition-17 Station Links (8 presets)
+  // 6. Live Edition-18 Station Links (13 presets)
   { id: 'station-ice-stitch', suite: 'stations', targetCard: 'ice-stitch', rig: 'cryo', kit: DIVISION_KITS.cryo, mutations: ['cryogenic'], stationCards: ['spotter-sight', 'ice-stitch'] },
   { id: 'station-bank-warrant', suite: 'stations', targetCard: 'bank-warrant', rig: 'breacher', kit: EVADE_KIT, mutations: ['breacher', 'ricochet-rounds'], handlingVariants: { 'ricochet-rounds': 'a' }, stationCards: ['spotter-sight', 'bank-warrant'] },
   { id: 'station-pilot-light', suite: 'stations', targetCard: 'pilot-light', rig: 'pyro', kit: DIVISION_KITS.pyro, mutations: ['incendiary'], stationCards: ['spotter-sight', 'pilot-light'] },
@@ -179,6 +179,11 @@ export const MATRIX_PRESETS = [
   { id: 'station-cold-crossing', suite: 'stations', targetCard: 'cold-crossing', rig: 'cryo', kit: DIVISION_KITS.cryo, mutations: ['cryogenic'], stationCards: ['return-pad', 'cold-crossing'] },
   { id: 'station-firebreak', suite: 'stations', targetCard: 'firebreak', rig: 'pyro', kit: DIVISION_KITS.pyro, mutations: ['incendiary'], stationCards: ['return-pad', 'firebreak'] },
   { id: 'station-kiln-door', suite: 'stations', targetCard: 'kiln-door', rig: 'pyro', kit: DIVISION_KITS.pyro, mutations: ['incendiary'], stationCards: ['survey-post', 'kiln-door'] },
+  { id: 'station-rebound', suite: 'stations', targetCard: 'rebound', rig: 'breacher', kit: DIVISION_KITS.breacher, mutations: ['breacher'], stationCards: ['return-pad', 'rebound'] },
+  { id: 'station-loop-current', suite: 'stations', targetCard: 'loop-current', rig: 'arc', kit: DIVISION_KITS.arc, mutations: ['arc-filament'], stationCards: ['return-pad', 'loop-current'] },
+  { id: 'station-pile-driver', suite: 'stations', targetCard: 'pile-driver', rig: 'breacher', kit: DIVISION_KITS.breacher, mutations: ['breacher'], stationCards: ['survey-post', 'pile-driver'] },
+  { id: 'station-cold-storage', suite: 'stations', targetCard: 'cold-storage', rig: 'cryo', kit: DIVISION_KITS.cryo, mutations: ['cryogenic'], stationCards: ['survey-post', 'cold-storage'] },
+  { id: 'station-ground-wire', suite: 'stations', targetCard: 'ground-wire', rig: 'arc', kit: DIVISION_KITS.arc, mutations: ['arc-filament'], stationCards: ['survey-post', 'ground-wire'] },
 
   // 7. Weapon Evolution Cards (13 presets)
   { id: 'weapon-rime', suite: 'weapons', targetCard: 'weapon-rime', rig: 'cryo', kit: EVADE_KIT, mutations: ['cryogenic', 'weapon-rime'] },

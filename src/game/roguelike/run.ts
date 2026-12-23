@@ -1,6 +1,6 @@
 import {validOutfit} from './outfit';
 import {isLaunch,starterGroups,type Launch} from './launch';
-import { STATIONS, isStationId, isDealerEdition, isStationEdition, stationsInEdition, STATION_LINKS, stationCard, isStationCardId, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey } from './stations';
+import { STATIONS, REBALANCE_EDITION, isStationId, isDealerEdition, isStationEdition, stationsInEdition, STATION_LINKS, stationCard, isStationCardId, stationForLink, stationLinks, linkPartner, followUpKey, parseFollowUpKey } from './stations';
 import {isHandlingId,isModuleDecision,isHandlingForm} from './handlingVariants';
 import {possibleHazardWager} from './hazardWagers';
 import {HAZARD_KINDS,signalReward} from './types';
@@ -317,9 +317,12 @@ function validRunState(value: unknown, ignoreSignalDepth: boolean): value is Run
     const stamped=(record.signal as RunState['signal'])?.stationEdition;
     if(record.version!==3||!isDealerEdition(record.dealerEdition)||(stamped!==undefined&&stamped!==record.dealerEdition))return false;
   }
-  // Firebreak and Kiln Door can be pinned or followed from edition 12.
-  const newLinks=Number(record.dealerEdition??(record.signal as RunState['signal'])?.stationEdition)>=12;
-  if(Object.hasOwn(record,'recipePin')&&(record.version!==3||!stationLinks(newLinks?12:7).some(link=>link.id===record.recipePin)))return false;
+  // Firebreak and Kiln Door can be pinned or followed from edition 12; five more join at edition 18.
+  const editionStamp=Number(record.dealerEdition??(record.signal as RunState['signal'])?.stationEdition);
+  const newLinks=editionStamp>=12;
+  const linkEdition=editionStamp>=REBALANCE_EDITION?REBALANCE_EDITION:newLinks?12:7;
+  const followEdition=editionStamp>=REBALANCE_EDITION?REBALANCE_EDITION:newLinks?12:8;
+  if(Object.hasOwn(record,'recipePin')&&(record.version!==3||!stationLinks(linkEdition).some(link=>link.id===record.recipePin)))return false;
   if(Object.hasOwn(record,'followUps')){
     const followUps=record.followUps;
     if(record.version!==3||!followUps||typeof followUps!=='object'||Array.isArray(followUps))return false;
@@ -327,13 +330,13 @@ function validRunState(value: unknown, ignoreSignalDepth: boolean): value is Run
     // One follow-up per signal step, each for an ordinary Cache already reached or the one ahead.
     const latest=current.depth+(record.phase==='route'?1:0);
     if(!entries.length||new Set(entries.map(([,depth])=>depth)).size!==entries.length||
-      entries.some(([key,depth])=>!parseFollowUpKey(key,newLinks?12:8)||!Number.isInteger(depth)||Number(depth)<STATIONS.gunnery.minimumDepth||Number(depth)>latest||
+      entries.some(([key,depth])=>!parseFollowUpKey(key,followEdition)||!Number.isInteger(depth)||Number(depth)<STATIONS.gunnery.minimumDepth||Number(depth)>latest||
         !graph.nodes.some(node=>node.depth===depth&&node.reward==='upgrade'&&!progressionFor(node).guardian)))return false;
     // A part or a link is only ever named for a tool already held, so its tool was claimed in an earlier Cache.
     // A tool offer needs no claim: the player may have declined it.
     const claims=record.stationClaims as Record<string,unknown>|undefined;
     if(entries.some(([key,depth])=>{
-      const {link,stage}=parseFollowUpKey(key,newLinks?12:8)!;
+      const {link,stage}=parseFollowUpKey(key,followEdition)!;
       if(stage==='tool')return false;
       const claimed=claims?.[STATIONS[stationForLink(link)].tool];
       return typeof claimed!=='number'||claimed>=Number(depth);
