@@ -123,11 +123,10 @@ function installCostAudit(r = globalThis.__containmentDebug.renderer) {
   else if(material===resources?.antialias)name='finalAA';
   postPass(name,target);return original.call(this,material,target,...parameters);
  });
- // AttackEffects visits these exact lists after spawning bullet trails during update.
- wrap(r.effects,'drawParticles',original=>function(list,mesh,dt,...parameters){if(dt>0){counters.attackParticlesAdvanced+=list.length;counters.particlesAdvanced+=list.length;}return original.call(this,list,mesh,dt,...parameters);});
+ wrap(r.effects?.vfx,'update',original=>function(dt,...parameters){if(dt>0){const c=this.counts;counters.attackParticlesAdvanced+=c.particles;counters.particlesAdvanced+=c.particles+c.stamps+c.ribbons+c.meshes;}return original.call(this,dt,...parameters);});
  wrap(r.interimAbilities?.kit,'begin',original=>function(dt,...parameters){
-  counters.abilityParticleSlotsScanned+=this.particles.length;
-  if(dt>0)for(const particle of this.particles)if(particle.live){counters.abilityParticlesAdvanced++;counters.particlesAdvanced++;}
+  const c=this.vfx?.counts;
+  if(dt>0&&c){counters.abilityParticleSlotsScanned+=c.particles;counters.abilityParticlesAdvanced+=c.particles;}
   return original.call(this,dt,...parameters);
  });
  const reset=()=>{for(const key of keys)counters[key]=0;};
@@ -307,7 +306,7 @@ try{
   if (ablation === 'flameSprites' || ablation === 'floorSkins') await page.evaluate(value => {
    const r = window.__containmentDebug.renderer;
    if (value === 'flameSprites') {
-    r.interimAbilities.kit.batches.flame.mesh.layers.disable(0);
+    r.effects?.vfx?.stamps?.mesh?.layers.disable(0);
    } else {
     const skins = new Set(['frame16-deck-wear', 'e9-named-space-decks', 'e10-service-lane-decks']);
     r.world.traverse(object => { if (skins.has(object.name)) object.layers.disable(0); });
@@ -375,7 +374,7 @@ try{
     values.draws[count]=r.renderer.info.render.calls;values.triangles[count]=r.renderer.info.render.triangles;
     let lights=0;for(const l of r.lighting.pool.lights)if(l.intensity>0)lights++;
     values.lights[count]=lights;
-    let instances=0;const visit=o=>{if(!o.visible)return;if(o.isInstancedMesh)instances+=o.count;for(const c of o.children)visit(c);};visit(r.interimAbilities.root);values.instances[count]=instances;peakInstances=Math.max(peakInstances,instances);
+    let instances=0;const visit=o=>{if(!o.visible)return;if(o.isInstancedMesh)instances+=o.count;for(const c of o.children)visit(c);};visit(r.effects.vfx.root);visit(r.interimAbilities.root);values.instances[count]=instances;peakInstances=Math.max(peakInstances,instances);
     let sceneInstances=0,sceneLights=0;
     for(const mesh of allInstanceMeshes)if(shown(mesh))sceneInstances+=mesh.count;
     for(const light of allSceneLights)if(light.intensity>0&&shown(light))sceneLights++;
