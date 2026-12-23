@@ -18,6 +18,10 @@ vec3 viewPosition(vec2 uv, float depth) {
   vec2 xy = vec2(projectionInverse[0].x, projectionInverse[1].y) * (uv * 2.0 - 1.0) + projectionInverse[3].xy;
   vec2 zw = projectionInverse[2].zw * (depth * 2.0 - 1.0) + projectionInverse[3].zw;
   return vec3(xy, zw.x) / zw.y;
+}
+float viewZ(float depth) {
+  vec2 zw = projectionInverse[2].zw * (depth * 2.0 - 1.0) + projectionInverse[3].zw;
+  return zw.x / zw.y;
 }`;
 
 /** Invalid AO must leave scene lighting intact rather than contaminate HDR color. */
@@ -81,26 +85,55 @@ vec3 emissive(vec3 sampleColor) {
 }
 void main() {
   // At quarter resolution a single bilinear tap skips three quarters of
-  // the source pixels. Threshold each 2x2 footprint before averaging so
-  // narrow moving sparks don't blink as they cross the sampling grid.
-  vec3 light = emissive(textureLodOffset(tInput, vUv, 0., ivec2(-1,-1)).rgb)
-             + emissive(textureLodOffset(tInput, vUv, 0., ivec2( 1,-1)).rgb)
-             + emissive(textureLodOffset(tInput, vUv, 0., ivec2(-1, 1)).rgb)
-             + emissive(textureLodOffset(tInput, vUv, 0., ivec2( 1, 1)).rgb);
-  gl_FragColor = vec4(light * .25, 1.0);
+  // the source pixels. Threshold each 2x2 footprint and apply Karis-average
+  // firefly weighting so narrow moving sparks don't shimmer on the grid.
+  vec3 c0 = emissive(textureLodOffset(tInput, vUv, 0., ivec2(-1,-1)).rgb);
+  vec3 c1 = emissive(textureLodOffset(tInput, vUv, 0., ivec2( 1,-1)).rgb);
+  vec3 c2 = emissive(textureLodOffset(tInput, vUv, 0., ivec2(-1, 1)).rgb);
+  vec3 c3 = emissive(textureLodOffset(tInput, vUv, 0., ivec2( 1, 1)).rgb);
+  float w0 = 1.0 / (1.0 + dot(c0, vec3(0.2126, 0.7152, 0.0722)));
+  float w1 = 1.0 / (1.0 + dot(c1, vec3(0.2126, 0.7152, 0.0722)));
+  float w2 = 1.0 / (1.0 + dot(c2, vec3(0.2126, 0.7152, 0.0722)));
+  float w3 = 1.0 / (1.0 + dot(c3, vec3(0.2126, 0.7152, 0.0722)));
+  vec3 light = (c0 * w0 + c1 * w1 + c2 * w2 + c3 * w3) / max(w0 + w1 + w2 + w3, 1e-4);
+  gl_FragColor = vec4(light, 1.0);
 }`;
 
-export const bloomBlurFragment = /* glsl */ `
+/** 5-tap Dual-Kawase downsample for the 3-level HDR bloom pyramid. */
+export const bloomDownsampleFragment = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D tInput;
-uniform vec2 direction;
+uniform vec2 texelSize;
+${finiteHdrGLSL}
 void main() {
-  vec3 c = texture2D(tInput, vUv).rgb * 0.227027;
-  c += texture2D(tInput, vUv + direction * 1.384615).rgb * 0.316216;
-  c += texture2D(tInput, vUv - direction * 1.384615).rgb * 0.316216;
-  c += texture2D(tInput, vUv + direction * 3.230769).rgb * 0.070270;
-  c += texture2D(tInput, vUv - direction * 3.230769).rgb * 0.070270;
-  gl_FragColor = vec4(c, 1.0);
+  vec2 s = texelSize;
+  vec3 e  = textureLod(tInput, clamp(vUv, 0.0, 1.0), 0.0).rgb;
+  vec3 tl = textureLod(tInput, clamp(vUv + s * vec2(-1.0,  1.0), 0.0, 1.0), 0.0).rgb;
+  vec3 tr = textureLod(tInput, clamp(vUv + s * vec2( 1.0,  1.0), 0.0, 1.0), 0.0).rgb;
+  vec3 bl = textureLod(tInput, clamp(vUv + s * vec2(-1.0, -1.0), 0.0, 1.0), 0.0).rgb;
+  vec3 br = textureLod(tInput, clamp(vUv + s * vec2( 1.0, -1.0), 0.0, 1.0), 0.0).rgb;
+  vec3 outColor = e * 0.5 + (tl + tr + bl + br) * 0.125;
+  gl_FragColor = vec4(finiteHdr(max(outColor, vec3(0.0))), 1.0);
+}`;
+
+/** 5-tap tent filter upsample combining lower and higher pyramid levels without additive blending. */
+export const bloomUpsampleFragment = /* glsl */ `
+varying vec2 vUv;
+uniform sampler2D tLow;
+uniform sampler2D tHigh;
+uniform vec2 texelSize;
+uniform float weight;
+${finiteHdrGLSL}
+void main() {
+  vec2 s = texelSize * 1.35;
+  vec3 center = textureLod(tLow, clamp(vUv, 0.0, 1.0), 0.0).rgb;
+  vec3 tl = textureLod(tLow, clamp(vUv + s * vec2(-1.0,  1.0), 0.0, 1.0), 0.0).rgb;
+  vec3 tr = textureLod(tLow, clamp(vUv + s * vec2( 1.0,  1.0), 0.0, 1.0), 0.0).rgb;
+  vec3 bl = textureLod(tLow, clamp(vUv + s * vec2(-1.0, -1.0), 0.0, 1.0), 0.0).rgb;
+  vec3 br = textureLod(tLow, clamp(vUv + s * vec2( 1.0, -1.0), 0.0, 1.0), 0.0).rgb;
+  vec3 low = (center * 2.0 + tl + tr + bl + br) / 6.0;
+  vec3 high = textureLod(tHigh, clamp(vUv, 0.0, 1.0), 0.0).rgb;
+  gl_FragColor = vec4(finiteHdr(max(high + low * weight, vec3(0.0))), 1.0);
 }`;
 
 // Fold the two fixed input transforms at shader compile time. Evaluate
@@ -153,8 +186,8 @@ vec3 finishGrade(vec3 color, float luminance, bool environment) {
     float envLuma = dot(color, vec3(0.2126, 0.7152, 0.0722));
     color *= mix(0.84, 1.0, smoothstep(0.014, 0.15, envLuma));
   }
-  color += (shadowTint - 0.5) * (1.0 - smoothstep(0.0, 0.35, luminance)) * 0.018;
-  color += (highlightTint - 0.5) * smoothstep(0.45, 1.0, luminance) * 0.012;
+  color += (shadowTint - 0.5) * (1.0 - smoothstep(0.0, 0.35, luminance)) * 0.026;
+  color += (highlightTint - 0.5) * smoothstep(0.45, 1.0, luminance) * 0.018;
   return color;
 }`;
 
@@ -203,6 +236,9 @@ uniform sampler2D tAO;
 uniform sampler2D tBloom;
 uniform sampler2D tDistortion;
 uniform mat4 cameraWorld;
+uniform mat4 projection;
+uniform vec3 keyLightViewDir;
+uniform vec2 upScreenOffset;
 uniform vec2 invSize;
 uniform float time;
 uniform float aoEnabled;
@@ -258,6 +294,8 @@ void main() {
   // Start the independent ink lookup alongside the HDR and depth reads.
   vec4 actorGeometry = texture2D(tGeometry, uv);
   actorGeometry.zw *= 255.0;
+  uint packedClass=uint(actorGeometry.w+.5);
+  float actorClass=float(packedClass&7u);
   vec3 color = finiteHdr(texture2D(tScene, uv).rgb);
   vec3 sharpColor=color;
   float centerDepth=texture2D(tDepth,uv).x;
@@ -290,25 +328,131 @@ void main() {
       + finiteHdr(textureLodOffset(tScene, uv, 0., ivec2( 0,-1)).rgb)) * 0.25;
     color = max(color + clamp(color - average, -0.12, 0.12) * 0.09, 0.0);
   }
+  vec3 viewPos = vec3(0.0);
+  vec3 worldPos = vec3(0.0);
+  if (centerDepth < 0.999999 && (aoEnabled > 0.5 || atmosphereEnabled > 0.5)) {
+    viewPos = viewPosition(uv, centerDepth);
+    worldPos = (cameraWorld * vec4(viewPos, 1.0)).xyz;
+  }
   if (aoEnabled > 0.5) {
     float ao = finiteOcclusion(texture2D(tAO, uv).r);
-    color *= mix(1.0, ao, 0.8);
-  }
-  if (bloomEnabled > 0.5) color += finiteHdr(texture2D(tBloom, uv).rgb) * 0.32;
-  if (atmosphereEnabled > 0.5) {
-    if (centerDepth < 0.999999) {
-      vec3 view = viewPosition(uv, centerDepth);
-      vec3 world = (cameraWorld * vec4(view, 1.0)).xyz;
-      // Orthographic cameras sit far away: use camera-relative depth variation,
-      // not absolute distance from the eye, which would blanket the whole room.
-      float altitude = exp(-max(world.y, 0.0) / max(fogHeight, 0.1));
-      float path = min(length(view.xy) + max(fogHeight - world.y, 0.0) * 2.0, 24.0);
-      float haze = min(0.075, 1.0 - exp(-fogDensity * path * altitude * 0.55));
-      color = mix(color, fogColor * 0.36, haze);
+    color *= mix(1.0, ao, 0.92);
+    if (centerDepth < 0.999999 && max(color.r, max(color.g, color.b)) <= 1.25) {
+      vec3 endView = viewPos + keyLightViewDir * 0.95;
+      vec4 endClip = projection * vec4(endView, 1.0);
+      if (abs(endClip.w) > 1e-5) {
+        vec2 endUv = endClip.xy / endClip.w * 0.5 + 0.5;
+        float contactShadow = 0.0;
+        vec2 sampleUv;
+        float rayZ, sceneDepth, dz, hit, edgeFade;
+
+        sampleUv = mix(uv, endUv, 0.24);
+        if (sampleUv.x > 0.002 && sampleUv.x < 0.998 && sampleUv.y > 0.002 && sampleUv.y < 0.998) {
+          sceneDepth = textureLod(tDepth, sampleUv, 0.0).x;
+          if (sceneDepth < 0.999999) {
+            rayZ = mix(viewPos.z, endView.z, 0.24);
+            // Camera looks down -Z, so closer occluders have larger (less negative) Z.
+            dz = viewZ(sceneDepth) - rayZ;
+            hit = smoothstep(0.025, 0.08, dz) * (1.0 - smoothstep(0.45, 1.15, dz));
+            edgeFade = smoothstep(0.002, 0.04, min(min(sampleUv.x, 1.0 - sampleUv.x), min(sampleUv.y, 1.0 - sampleUv.y)));
+            contactShadow = max(contactShadow, hit * edgeFade);
+          }
+        }
+
+        sampleUv = mix(uv, endUv, 0.56);
+        if (sampleUv.x > 0.002 && sampleUv.x < 0.998 && sampleUv.y > 0.002 && sampleUv.y < 0.998) {
+          sceneDepth = textureLod(tDepth, sampleUv, 0.0).x;
+          if (sceneDepth < 0.999999) {
+            rayZ = mix(viewPos.z, endView.z, 0.56);
+            dz = viewZ(sceneDepth) - rayZ;
+            hit = smoothstep(0.025, 0.08, dz) * (1.0 - smoothstep(0.45, 1.15, dz));
+            edgeFade = smoothstep(0.002, 0.04, min(min(sampleUv.x, 1.0 - sampleUv.x), min(sampleUv.y, 1.0 - sampleUv.y)));
+            contactShadow = max(contactShadow, hit * edgeFade);
+          }
+        }
+
+        sampleUv = mix(uv, endUv, 0.88);
+        if (sampleUv.x > 0.002 && sampleUv.x < 0.998 && sampleUv.y > 0.002 && sampleUv.y < 0.998) {
+          sceneDepth = textureLod(tDepth, sampleUv, 0.0).x;
+          if (sceneDepth < 0.999999) {
+            rayZ = mix(viewPos.z, endView.z, 0.88);
+            dz = viewZ(sceneDepth) - rayZ;
+            hit = smoothstep(0.025, 0.08, dz) * (1.0 - smoothstep(0.45, 1.15, dz));
+            edgeFade = smoothstep(0.002, 0.04, min(min(sampleUv.x, 1.0 - sampleUv.x), min(sampleUv.y, 1.0 - sampleUv.y)));
+            contactShadow = max(contactShadow, hit * edgeFade);
+          }
+        }
+
+        color *= mix(1.0, 0.58, contactShadow * 0.90);
+      }
+    }
+    if (centerDepth < 0.999999 && actorClass < 2.5) {
+      vec3 viewNormal = inkNormal(actorGeometry.xy);
+      float worldUp = dot(mat3(cameraWorld) * viewNormal, vec3(0.0, 1.0, 0.0));
+      if (worldUp > 0.85 && abs(worldPos.y) < 0.28) {
+        vec2 wp = worldPos.xz * 0.24;
+        float ssrMask = 0.5 + 0.5 * sin(wp.x * 1.9 + wp.y * 1.3) * cos(wp.y * 2.1 - wp.x * 1.5);
+        float gloss = smoothstep(0.22, 0.82, ssrMask) * 0.65 + 0.35;
+        vec3 reflColor = vec3(0.0);
+        float reflWeight = 0.0;
+        float reflScore = 0.0;
+
+        vec2 uv1 = uv + upScreenOffset * 0.45;
+        if (uv1.x > 0.01 && uv1.x < 0.99 && uv1.y > 0.01 && uv1.y < 0.99) {
+          float hitDepth = textureLod(tDepth, uv1, 0.0).x;
+          if (hitDepth < 0.999999) {
+            float dz = viewZ(hitDepth) - viewPos.z;
+            if (dz > 0.08 && dz < 2.4) {
+              vec3 c1 = clamp(finiteHdr(textureLod(tScene, uv1, 0.0).rgb), vec3(0.0), vec3(2.2));
+              float edge1 = smoothstep(0.01, 0.08, min(min(uv1.x, 1.0 - uv1.x), min(uv1.y, 1.0 - uv1.y)));
+              reflColor = c1;
+              reflWeight = edge1;
+              reflScore = dot(c1, vec3(0.2126, 0.7152, 0.0722)) * edge1;
+            }
+          }
+        }
+
+        vec2 uv2 = uv + upScreenOffset * 1.15;
+        if (uv2.x > 0.01 && uv2.x < 0.99 && uv2.y > 0.01 && uv2.y < 0.99) {
+          float hitDepth = textureLod(tDepth, uv2, 0.0).x;
+          if (hitDepth < 0.999999) {
+            float dz = viewZ(hitDepth) - viewPos.z;
+            if (dz > 0.08 && dz < 2.4) {
+              vec3 c2 = clamp(finiteHdr(textureLod(tScene, uv2, 0.0).rgb), vec3(0.0), vec3(2.2));
+              float edge2 = smoothstep(0.01, 0.08, min(min(uv2.x, 1.0 - uv2.x), min(uv2.y, 1.0 - uv2.y))) * 0.78;
+              float score2 = dot(c2, vec3(0.2126, 0.7152, 0.0722)) * edge2;
+              if (score2 > reflScore) {
+                reflColor = c2;
+                reflWeight = edge2;
+              }
+            }
+          }
+        }
+
+        if (reflWeight > 0.001) {
+          float reflStrength = gloss * 0.22 * reflWeight;
+          color = mix(color, max(color, reflColor), reflStrength);
+        }
+      }
     }
   }
-  uint packedClass=uint(actorGeometry.w+.5);
-  float actorClass=float(packedClass&7u);
+  if (bloomEnabled > 0.5) color += finiteHdr(texture2D(tBloom, uv).rgb) * 0.28;
+  float pitDepth = 0.0;
+  if (atmosphereEnabled > 0.5) {
+    if (centerDepth < 0.999999) {
+      // Orthographic cameras sit far away: use camera-relative depth variation,
+      // not absolute distance from the eye, which would blanket the whole room.
+      float altitude = exp(-max(worldPos.y, 0.0) / max(fogHeight, 0.1));
+      float path = min(length(viewPos.xy) + max(fogHeight - worldPos.y, 0.0) * 2.0, 24.0);
+      float haze = min(0.055, 1.0 - exp(-fogDensity * path * altitude * 0.55));
+      pitDepth = smoothstep(-0.08, -3.2, worldPos.y);
+      float pitHaze = pitDepth * 0.44;
+      float baseHaze = max(haze, pitHaze);
+      float perimeter = smoothstep(11.0, 26.0, length(viewPos.xy)) * 0.12;
+      haze = clamp(baseHaze + perimeter * (1.0 - baseHaze), 0.0, 0.52);
+      color = mix(color, fogColor * mix(0.38, 0.64, pitDepth), haze);
+    }
+  }
 ${inkComposite}
   color = max((color + lift) * gain, 0.0);
   color *= 1.0 + abilityPresentation.x * 2.4;

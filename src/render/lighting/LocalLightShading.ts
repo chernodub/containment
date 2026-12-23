@@ -10,7 +10,7 @@ export function setRoomBlackout(enabled:boolean){blackout.value=enabled?1:0;}
 const keyFloor={value:0};
 export function setRoomKeyFloor(value:number){keyFloor.value=value;}
 
-export const LOCAL_LIGHT_CACHE_SUFFIX = ':local-light-rejection-v27-key-floor';
+export const LOCAL_LIGHT_CACHE_SUFFIX = ':local-light-rejection-v28-ibl-unlock';
 /** SURFACE22: x = painted detail (panels, landmark trim) on High; Low keeps top planes and dark base. */
 const surfacePaint={value:new Vector4(1,0,0,0)};
 export function setSurfacePaintDiagnostic(enabled:boolean):void{surfacePaint.value.y=enabled?0:1;}
@@ -37,7 +37,7 @@ const reflectionLighting = ShaderChunk.lights_fragment_maps
   // has zero gain, while ordinary light maps still use Three's full path.
   .replace('#ifdef USE_LIGHTMAP', '#if defined(USE_LIGHTMAP) && !defined(E10_TILED_DECK)')
   .replace('iblIrradiance += getIBLIrradiance( geometryNormal );', 'iblIrradiance += roomDiffuseEnvironmentGain * getIBLIrradiance( geometryNormal );')
-  .replace('radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) * mix(1.0,mix(1.0,.02,smoothstep(.15,.5,material.roughness)),1.0-roomDiffuseEnvironmentGain);');
+  .replace('radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) * mix(1.0,mix(1.0,mix(0.32,0.78,material.metalness),smoothstep(0.22,0.85,material.roughness)),1.0-roomDiffuseEnvironmentGain);');
 const sharedKeyOcclusion = /* glsl */ `
 // Artistic shared-key occlusion for the four fixed practical slots. This is
 // deliberately not a per-fixture visibility test or another shadow atlas.

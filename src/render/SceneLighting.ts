@@ -63,7 +63,7 @@ export class SceneLighting {
   this.coreKey.shadow.mapSize.set(2048,2048);this.coreKey.shadow.camera.near=.3;this.coreKey.shadow.camera.far=75;this.coreKey.shadow.normalBias=.025;this.coreKey.shadow.bias=-.0002;this.coreKey.shadow.radius=1.8;this.coreKey.shadow.intensity=.56;
   const shadow=this.directionalKey.shadow;shadow.mapSize.set(2048,2048);
   Object.assign(shadow.camera,{left:-24,right:24,top:24,bottom:-24,near:.5,far:70});
-  shadow.normalBias=.015;shadow.bias=-.0002;shadow.radius=1.8;shadow.intensity=.56;
+  shadow.normalBias=.010;shadow.bias=-.00015;shadow.radius=1.45;shadow.intensity=.56;
   this.root.name='scene-lighting';
   this.root.add(this.ambient,this.directionalKey,this.directionalKey.target,this.coreKey,this.coreKey.target,this.fill,this.fill.target,this.rim,this.rim.target,...this.fixtures,this.blast,this.pool.root,this.lamp.root);
   this.applyMood(0,0);
@@ -72,7 +72,7 @@ export class SceneLighting {
  setQuality(tier:GraphicsTier,dynamicLights=true,atmosphere=true,flashIntensity=1,shadows:ShadowQuality='high',halfPool=false){
   this.tier=tier;this.shadowQuality=shadows;this.dynamicLights=dynamicLights;this.flashIntensity=Math.max(0,Math.min(1,flashIntensity));
   this.pool.setIntensityScale(this.flashIntensity);
-  this.key.castShadow=this.shadowed;const size=shadows==='low'?512:tier==='low'?1024:2048,radius=shadows==='low'?2.5:1.8;for(const light of [this.directionalKey,this.coreKey]){light.shadow.radius=radius;if(light.shadow.mapSize.x!==size){light.shadow.map?.dispose();light.shadow.map=null;light.shadow.mapSize.set(size,size);light.shadow.needsUpdate=true;}}this.pool.setQuality(tier,tier==='high'&&dynamicLights,halfPool);
+  this.key.castShadow=this.shadowed;const size=shadows==='low'?512:tier==='low'?1024:2048;for(const light of [this.directionalKey,this.coreKey]){light.shadow.radius=shadows==='low'?2.5:light===this.directionalKey&&tier==='high'?1.45:1.8;if(light.shadow.mapSize.x!==size){light.shadow.map?.dispose();light.shadow.map=null;light.shadow.mapSize.set(size,size);light.shadow.needsUpdate=true;}}this.pool.setQuality(tier,tier==='high'&&dynamicLights,halfPool);
   this.updateArenaKey();
   if(this.mapLight&&!this.blackout&&!this.menuPresentation)this.applyMapLight(this.mapLight,this.width,this.height);
   this.blast.visible=dynamicLights;this.lamp.setQuality(tier==='high',atmosphere);
@@ -87,10 +87,21 @@ export class SceneLighting {
   const interior=world.getObjectByName('e9-room-interiors');
   const streaming=interior?.userData.streamingDeck;
   const mapLight:MapLight|undefined=world.userData.mapLight;
-  // A rebuilt map keeps its whole deck and outer walls inside the shadow map.
-  const size=streaming?38:mapLight?Math.hypot(width,height)/2+2:24;
+  // A rebuilt map fits its shadow frustum once from the projected room footprint and key direction.
+  let size:number;
+  if(streaming)size=38;
+  else if(mapLight){
+   const [fx,fy,fz]=mapLight.key.from;
+   const len=Math.hypot(fx,fy,fz),horiz=Math.hypot(fx,fz);
+   if(len>1e-6&&horiz>1e-6){
+    const c=Math.abs(fx)/horiz,s=Math.abs(fz)/horiz,ny=Math.abs(fy)/len;
+    size=Math.max((width*s+height*c)*.5,(width*c+height*s)*.5*ny)+1.5;
+   }else{
+    size=Math.max(width,height)*.5+1.5;
+   }
+  }else size=24;
   const shadow=this.directionalKey.shadow.camera;
-  if(shadow.right!==size){
+  if(shadow.right!==size||shadow.left!==-size||shadow.top!==size||shadow.bottom!==-size){
    Object.assign(shadow,{left:-size,right:size,top:size,bottom:-size});
    shadow.updateProjectionMatrix();
   }

@@ -166,6 +166,7 @@ export class DepthRenderer {
  private materialWarmup:MaterialWarmup;private surfaces:EnvironmentMaterials;private floorMaterial:T.MeshStandardMaterial;
  private practicalPools=new PracticalPools(this.scene);private arena=new ArenaStaging(this.scene);private backdrop=new ShipBackdrop(this.scene);private atmosphere=new Atmosphere(this.scene);private heatClock=0;private lighting=new SceneLighting(true);private contacts=new ContactShadows();private muzzle:T.PointLight;private muzzlePeak=0;private muzzleDuration=1;private muzzleLife=0;
  private readonly recoveryPosition = new T.Vector3();
+ private readonly keyLightDir = new T.Vector3();
  private readonly pyroGradeBounds = { x: 0, z: 0, radius: 0 };
  private bodyImpacts:BodyImpacts;
  /** Solved and native body landings, for the application's audio director. */
@@ -1790,6 +1791,12 @@ export class DepthRenderer {
    // Restore solar gold-amber chroma lost in AgX on active Pyro 3D shells (leaves Arc/Cryo on COMBAT_GRADE fast path).
    if (this.effects.boons.meshPool.readPyroBounds(this.pyroGradeBounds)) {
     this.post.expandFlameGrade(this.pyroGradeBounds.x, this.pyroGradeBounds.z, this.pyroGradeBounds.radius);
+   }
+   const activeKey=this.lighting.key;
+   this.keyLightDir.subVectors(activeKey.position,activeKey.target.position);
+   if(this.keyLightDir.lengthSq()>1e-6){
+    this.keyLightDir.normalize();
+    (this.post as {setKeyLightDirection?:(x:number,y:number,z:number)=>void}).setKeyLightDirection?.(this.keyLightDir.x,this.keyLightDir.y,this.keyLightDir.z);
    }
    this.post.render(dt, hidden || !reveal ? undefined : () => {
     this.playerBeacon.renderMask(this.renderer, this.camera, p, this.player.height,

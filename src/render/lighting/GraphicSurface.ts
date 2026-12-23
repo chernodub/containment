@@ -15,9 +15,9 @@ export type GraphicSurfaceTuning = Readonly<{
 export type GraphicStrength = 'subtle' | 'medium' | 'bold';
 
 export const GRAPHIC_SURFACE_STRENGTHS: Readonly<Record<GraphicStrength, GraphicSurfaceTuning>> = Object.freeze({
-  subtle: Object.freeze({ rampStrength: .62, actorMipBias: 0, actorDetail: .55, specularGain: .90, actorNormalGain: .34, floorNormalGain: .90 }),
-  medium: Object.freeze({ rampStrength: .82, actorMipBias: 0, actorDetail: .78, specularGain: .78, actorNormalGain: .32, floorNormalGain: .84 }),
-  bold: Object.freeze({ rampStrength: 1, actorMipBias: 0, actorDetail: 1, specularGain: .68, actorNormalGain: .30, floorNormalGain: .78 }),
+  subtle: Object.freeze({ rampStrength: .62, actorMipBias: 0, actorDetail: .55, specularGain: 1.0, actorNormalGain: .46, floorNormalGain: .96 }),
+  medium: Object.freeze({ rampStrength: .82, actorMipBias: 0, actorDetail: .78, specularGain: .97, actorNormalGain: .44, floorNormalGain: .94 }),
+  bold: Object.freeze({ rampStrength: 1, actorMipBias: 0, actorDetail: 1, specularGain: .94, actorNormalGain: .42, floorNormalGain: .92 }),
 });
 export const DEFAULT_GRAPHIC_SURFACE_TUNING = GRAPHIC_SURFACE_STRENGTHS.bold;
 
@@ -27,8 +27,8 @@ const shadowPlanes = new WeakMap<MeshStandardMaterial, { value: number }>();
 const enabled = { value: 1 };
 const strength = { value: 1 };
 // Shared references also work on MaterialWarmup's retained hook copies.
-const response = { value: new Vector4(1, .68, 0, 1) };
-const normalGain = { value: new Vector2(.30, .78) };
+const response = { value: new Vector4(1, .94, 0, 1) };
+const normalGain = { value: new Vector2(.42, .92) };
 
 /** Select an art direction using uniforms; subtle reproduces the first review. */
 export function setGraphicStrength(value: GraphicStrength): void {
@@ -255,8 +255,8 @@ const directResponse = physicalResponse.replace(
    if (graphicSurfaceKind.y > .5) {
      vec3 floorHalf = normalize(directLight.direction + geometryViewDir);
      float floorNH = max(dot(geometryNormal, floorHalf), 0.0);
-     float floorAlpha = max(material.roughness * material.roughness, 0.14);
-     float floorPower = min(48.0, 2.0 / (floorAlpha * floorAlpha) - 2.0);
+     float floorAlpha = max(material.roughness * material.roughness, 0.06);
+     float floorPower = min(96.0, 2.0 / (floorAlpha * floorAlpha) - 2.0);
      reflectedLight.directSpecular += irradiance * material.specularColor * (pow(floorNH, floorPower) * (floorPower + 2.0) / (8.0 * PI));
    } else if (graphicSurfaceKind.x < .5 && material.roughness > .78 &&
        max3(material.specularColor) < .07) {
@@ -335,7 +335,7 @@ const paintVertex = /* glsl */ `
     RE_IndirectDiffuse(ambient, vec3(0.), n, viewDir, vec3(0.), material, total);
     #ifdef ENVMAP_TYPE_CUBE_UV
       vec3 reflected = getIBLRadiance(viewDir, n, roughness);
-      float gain = mix(1., mix(1., .02, smoothstep(.15,.5,roughness)), 1. - roomDiffuseEnvironmentGain);
+      float gain = mix(1., mix(1., mix(.35, .82, metalness), smoothstep(.22,.85,roughness)), 1. - roomDiffuseEnvironmentGain);
       RE_IndirectSpecular(reflected * gain, roomDiffuseEnvironmentGain * getIBLIrradiance(n),
         vec3(0.), vec3(0.), n, viewDir, vec3(0.), material, total);
     #endif
@@ -596,14 +596,16 @@ const float graphicMarine = ${marine}.0;
       .replace('vec3(.002,.0023,.0023)*deckScratch', 'vec3(.002,.0023,.0023)*deckScratch*mix(1.0,.55,graphicEnabled*graphicStrength)')
       .replace('deckGrain*.008', 'deckGrain*.008*mix(1.0,.55,graphicEnabled*graphicStrength)')
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        float graphicRoughnessFloor = mix(.14, .22, graphicSurfaceKind.y);
+        float graphicRoughnessFloor = mix(.14, .16, graphicSurfaceKind.y);
         graphicRoughnessFloor = mix(graphicRoughnessFloor, .56, graphicSurfaceKind.x);
         roughnessFactor = mix(roughnessFactor, max(roughnessFactor, graphicRoughnessFloor), graphicEnabled);`)
       .replace('#include <lights_fragment_end>', `${vertexLight ? 'reflectedLight.indirectDiffuse += paintAmbient;' : '#include <lights_fragment_end>'}
-        // SHADE15: no clipped specular on characters (it read as blown highlights / pattern).
-        float graphicSpecularGain = mix(1.0, graphicResponse.y, graphicEnabled) * (1.0 - .92 * graphicSurfaceKind.x);
+        // SHADE15: restrained specular on characters so armor plates and weapons catch crisp glints without clipping.
+        float graphicSpecularGain = mix(1.0, graphicResponse.y, graphicEnabled) * (1.0 - .76 * graphicSurfaceKind.x);
+        float graphicIblWeight = mix(0.72, 1.0, max(material.metalness, 1.0 - smoothstep(0.18, 0.88, material.roughness)));
+        float graphicIblGain = mix(1.0, graphicIblWeight, graphicEnabled * (1.0 - graphicSurfaceKind.x));
         reflectedLight.directSpecular *= graphicSpecularGain;
-        reflectedLight.indirectSpecular *= graphicSpecularGain;
+        reflectedLight.indirectSpecular *= graphicSpecularGain * graphicIblGain;
         float graphicShadowBand = 1.0 - smoothstep(.018, .11,
           dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(.2126, .7152, .0722)));
         reflectedLight.indirectDiffuse *= mix(vec3(1.0), vec3(.64, .81, 1.12),
@@ -674,9 +676,16 @@ const float graphicMarine = ${marine}.0;
         // The near plane keeps visible positions away from the origin. Use
         // the same normalization as the lighting path and an integer power.
         float bevelFacing = 1.0 - saturate(dot(graphicBevelNormal, normalize(vViewPosition)));
-        float graphicBevel = pow4(bevelFacing) * bevelFacing
-          * smoothstep(.08, .50, dot(graphicBevelNormal, viewMatrix[1].xyz));
-        totalEmissiveRadiance += vec3(.16, .21, .24) * graphicBevel * graphicEnabled * graphicStrength * mix(1.0,.12,graphicSurfaceKind.x);
+        if (graphicSurfaceKind.x > .5) {
+          float graphicActorRim = pow(max(bevelFacing, 1e-5), 3.5)
+            * smoothstep(.05, .55, dot(graphicBevelNormal, viewMatrix[1].xyz))
+            * mix(.45, .85, graphicMarine);
+          totalEmissiveRadiance += graphicActorHue * vec3(.24, .28, .32) * graphicActorRim * graphicEnabled * graphicStrength;
+        } else {
+          float graphicBevel = pow4(bevelFacing) * bevelFacing
+            * smoothstep(.08, .50, dot(graphicBevelNormal, viewMatrix[1].xyz));
+          totalEmissiveRadiance += vec3(.20, .26, .30) * graphicBevel * graphicEnabled * graphicStrength;
+        }
         reflectedLight.directDiffuse = finiteHdr(reflectedLight.directDiffuse);
         reflectedLight.indirectDiffuse = finiteHdr(reflectedLight.indirectDiffuse);
         reflectedLight.directSpecular = finiteHdr(reflectedLight.directSpecular);
