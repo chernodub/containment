@@ -43,6 +43,8 @@ export type MutationHost = Readonly<{
   /** One presentation contact for an accepted wall collision, before its damage commands. */
   wallContact?: (from:MutationTarget,to:Point)=>WallContact;
   wallSlam?: (from:MutationTarget,to:Point,impulse:number,contact:WallContact)=>void;
+  stripArmor?: (id:number,amount:number)=>number;
+  onShock?: ()=>void;
   onDiagProc?: (key:string,damage:number)=>void;
 }>;
 type Point={x:number;y:number};
@@ -83,6 +85,7 @@ export class MutationRuntime {
   #time = 0;
   #breachHarvested = 0;
   #phaseDrained = 0;
+  #surgeArmored = 0;
   #surgeUntil = 0;
   #surgeCooldownUntil = 0;
   #wallSlamKills = new Set<number>();
@@ -90,6 +93,14 @@ export class MutationRuntime {
   #shotWeapons=new Map<string,BuildWeapon>();
   #fireSlowUntil = new Map<number, number>();
   #phaseSlowUntil = new Map<number, number>();
+  #tarSlowUntil = new Map<number, number>();
+  #breachExposedUntil = new Map<number, number>();
+  #brittleLatticeSpent = new Set<number>();
+  #rifleChillReady = new Map<number, number>();
+  #breacherShoveReady = new Map<number, number>();
+  #bodyBreakReady = new Map<number, number>();
+  #emberSplashReady = 0;
+  #shotgunPellets = new Map<string, number>();
   #burns=new Map<number,{expiresAt:number;nextTick:number;ticks:number;applications:{expiresAt:number;tickDamage:number;command:BuildCommand;firestorm:boolean}[]}>();
 
   constructor(combat: CombatSystem, host: MutationHost) {
@@ -133,6 +144,8 @@ export class MutationRuntime {
         return this.#stacks(t.id)>before||(this.#chill.get(t.id)?.expiresAt??0)>Math.max(this.#time,expiry);
       },
       ignite:(t,cause,id,react=true,firestorm=false,resonantSpread=false,tick?:number,duration?:number)=>{const cmd:BuildCommand={type:'damage',targetId:String(t.id),amount:4,source:'secondary',id,cause};this.#ignite(t,cmd,tick,duration,firestorm,resonantSpread);if(react)this.#elements.checkThermalShock(t,cause,id);},
+      stripArmor:host.stripArmor,
+      onShock:host.onShock,
       stationEvent:host.stationEvent,
       explosion:host.effect,
       effect:(...args)=>host.boonEffect?.(...args),
@@ -156,6 +169,19 @@ export class MutationRuntime {
     this.#kindlingDamage=this.v('scavenger','tick');this.#kindlingDuration=this.v('scavenger','duration');this.#burnInterval=this.v('incendiary','interval');
   }
   forEachBoonSite(visit:BoonSiteVisitor){this.#elements.forEachBoonSite(visit);}
+  addCinderPool(p:Point,count=1){this.#elements.addCinderPool(p,count);}
+  onFireZone(p:Point):boolean{return this.#elements.onFireZone(p);}
+  onGlacialPatch(p:Point):boolean{return this.#elements.onGlacialPatch(p);}
+  isBreachExposed(id:number):boolean{return (this.#breachExposedUntil.get(id)??0)>this.#time;}
+  consumeBrittleLattice(id:number):boolean{
+    if(!familyBonuses(this.#combat.build).cryo||!this.#elements.frozen(id)||this.#brittleLatticeSpent.has(id))return false;
+    this.#brittleLatticeSpent.add(id);
+    return true;
+  }
+  tarSlow(target:MutationTarget,durationMs=1200):void{
+    this.#tarSlowUntil.set(target.id,this.#time+durationMs);
+    this.#refreshSlow(target);
+  }
   get handlingCharges(){return {orbs:this.#elements.liveOrbs,fuses:this.form('volatile-remains')==='b'?this.#elements.liveDashFuses:[],rodId:this.#elements.liveRod};}
   private form(id:import('./handlingVariants').AmplifierId){return handlingOf(this.#combat.build,id);}
   private n(id:import('./handlingVariants').AmplifierId,key:string){return handlingNumber(this.#combat.build,id,key)!;}
@@ -403,15 +429,26 @@ export class MutationRuntime {
   }
 
   /** Call after base projectile damage, preserving the target even when the hit was lethal. */
-  hit(shotId: string, weapon: BuildWeapon, target: MutationTarget, direction: Readonly<{ x: number; y: number }>, _primed=false, bullRush=false, knockback=0, projectileContact=true, weaponHit=true, incoming=direction,direct?:{entryBurn:boolean;distance:number},lethalDirection?:Point): void {
+  hit(shotId: string, weapon: BuildWeapon, target: MutationTarget, direction: Readonly<{ x: number; y: number }>, _primed=false, bullRush=false, knockback=0, projectileContact=true, weaponHit=true, incoming=direction,direct?:{entryBurn:boolean;distance:number},lethalDirection?:Point,precision=false): void {
     const eventId=`${shotId}:hit:${target.id}`;
     const prior=this.#hits.get(eventId);
     if(prior){
+      // Shotgun pellet counting for Cryogenic 2-stack threshold (≥4 pellets).
+      if(weapon==='shotgun'&&this.#combat.hasMutation('cryogenic')){
+        const count=(this.#shotgunPellets.get(eventId)??1)+1;
+        this.#shotgunPellets.set(eventId,count);
+        if(count===4&&this.#host.targets().some(t=>t.id===target.id&&t.health>0)){
+          const before=this.#stacks(target.id);
+          this.#addChill(target,Math.min(3,before+1),this.v('cryogenic','duration')+(familyBonuses(this.#combat.build).cryo?600:0),'cryogenic');
+          this.#elements.reachedChill(target,before);
+        }
+      }
       // A later shotgun pellet cannot refresh or upgrade the shove.
       if(bullRush&&weapon!=='shotgun'&&prior.state==='hit')this.#bullRush(eventId,prior,target,direction);
       return;
     }
     if(this.#hits.size>=BUILD_LIMITS.maxEncounterEvents)return;
+    if(weapon==='shotgun')this.#shotgunPellets.set(eventId,1);
     const receipt:ShotHit={shotId,state:'rejected'};
     this.#hits.set(eventId,receipt);
     this.#shotWeapons.set(shotId,weapon);
@@ -430,12 +467,24 @@ export class MutationRuntime {
       focusBreak=(chilledStacks>=3||streakBreak)&&this.#time>=this.#focusReadyAt;
       if(focusBreak)this.#focusReadyAt=this.#time+this.n('shattershot','cooldown');
     }
+    const rifleChillBlocked = weapon==='rifle'&&this.#combat.hasMutation('cryogenic')&&(this.#rifleChillReady.get(target.id)??0)>this.#time;
+    const prevChill = this.#chill.get(target.id);
     if(!this.#dispatch({ id: eventId, cause: { chainId: shotId, depth: 0 }, type: 'hit',
       weapon, targetId: String(target.id), direction, chilledStacks, ...(focusBreak?{focusBreak:true}:{}) }))return;
     receipt.state='hit';
+    const has=(id:import('./types').MutationId)=>this.#combat.hasMutation(id);
+    if(has('cryogenic')&&!(this.form('shattershot')==='a'&&focusBreak)){
+      if(rifleChillBlocked){
+        if(prevChill)this.#chill.set(target.id,prevChill);else this.#chill.delete(target.id);
+      } else if(weapon==='rifle'){
+        this.#rifleChillReady.set(target.id,this.#time+280);
+      } else if(projectileContact&&(weapon==='plasma'||(weapon==='pistol'&&precision)||weapon==='rocket')){
+        const bonusStacks = weapon==='rocket'?2:1;
+        this.#addChill(target,Math.min(3,this.#stacks(target.id)+bonusStacks),this.v('cryogenic','duration')+(familyBonuses(this.#combat.build).cryo?600:0),'cryogenic');
+      }
+    }
     if(focusBreak)this.#triggerShatter(target,{chainId:shotId,depth:1},`${eventId}:focus`);
     const reaction=this.#elements.hit(shotId,weapon,target,direction,before,projectileContact,weaponHit,incoming,direct,lethalDirection);
-    const has=(id:import('./types').MutationId)=>this.#combat.hasMutation(id);
     const player=this.#host.player?.()??{x:target.x,y:target.y};
     if(bullRush)this.#bullRush(eventId,receipt,target,direction);
     else if(weapon==='shotgun'&&!has('breacher')&&knockback>0){
@@ -444,13 +493,26 @@ export class MutationRuntime {
      if(live)this.#startLaunch(live,direction.x*knockback*4,direction.y*knockback*4,
       {chainId:shotId,depth:1},`${eventId}:launch`,700);
     }
-    else if(has('breacher')&&weapon!=='shotgun'&&Math.hypot(player.x-target.x,player.y-target.y)<=this.v('breacher','range')&&!this.#launches.has(target.id)){
+    else if(has('breacher')&&weapon!=='shotgun'&&Math.hypot(player.x-target.x,player.y-target.y)<=this.v('breacher','range')&&!this.#launches.has(target.id)&&(this.#breacherShoveReady.get(target.id)??0)<=this.#time){
      const len=Math.hypot(direction.x,direction.y)||1;
      const live=this.#host.targets().find(t=>t.id===target.id&&t.health>0);
-     if(live&&this.#startLaunch(live,direction.x/len*this.v('breacher','shove'),direction.y/len*this.v('breacher','shove'),{chainId:shotId,depth:1},`${eventId}:launch`,900,false,false,undefined,'breacher'))this.#host.cardWorked?.('breacher',live.x,live.y,'Launched 1 enemy');
+     if(live&&this.#startLaunch(live,direction.x/len*this.v('breacher','shove'),direction.y/len*this.v('breacher','shove'),{chainId:shotId,depth:1},`${eventId}:launch`,900,false,false,undefined,'breacher')){
+      this.#breacherShoveReady.set(target.id,this.#time+450);
+      this.#host.cardWorked?.('breacher',live.x,live.y,'Launched 1 enemy');
+     }
     }
     const command:BuildCommand={type:'damage',targetId:String(target.id),amount:0,source:'secondary',id:`${eventId}:proc`,cause:{chainId:shotId,depth:1}};
     if(!reaction.skipBurn&&has('incendiary')&&this.#host.targets().some(t=>t.id===target.id&&t.health>0)){
+      if(before.burn&&this.#time>=this.#emberSplashReady){
+        const splashTarget=this.#host.targets().find(v=>v.id!==target.id&&v.health>0&&!v.arrivalProtected&&(this.#burns.get(v.id)?.expiresAt??0)<=this.#time&&Math.hypot(v.x-target.x,v.y-target.y)<=90&&this.#host.canAffect?.(target,v)!==false);
+        if(splashTarget){
+          this.#emberSplashReady=this.#time+400;
+          const splashCmd:BuildCommand={type:'damage',targetId:String(splashTarget.id),amount:this.v('incendiary','splash'),source:'secondary',id:`${eventId}:ember`,cause:command.cause,creditBoon:'incendiary'};
+          this.#damage(splashTarget,splashCmd.amount,splashCmd,'boon',undefined,'boon:incendiary','Ember splash');
+          this.#ignite(splashTarget,splashCmd,undefined,undefined,false,false,true);
+          this.#host.boonEffect?.('burn',target.x,target.y,splashTarget.x,splashTarget.y);
+        }
+      }
       if(this.#ignite(target,command,undefined,undefined,false,false,true))this.#host.cardWorked?.('incendiary',target.x,target.y,'Ignited 1 enemy');
       this.#elements.checkThermalShock(target,command.cause,command.id);
     }
@@ -499,13 +561,16 @@ export class MutationRuntime {
     if(this.#combat.hasMutation('combustion')&&(fell?entry.burning:(this.#burns.get(live.id)?.expiresAt??0)>this.#time))this.#elements.tryCombustion(live,id,cause,fell,'dash',entry.burning);
     return bodyChecked;
   }
-  supportBudget(card:'breach-harvest'|'phase-drain',cap:number){
-    return Math.max(0,cap-(card==='breach-harvest'?this.#breachHarvested:this.#phaseDrained));
+  supportBudget(card:'breach-harvest'|'phase-drain'|'adrenaline-surge',cap:number){
+    const used = card==='breach-harvest'?this.#breachHarvested:card==='phase-drain'?this.#phaseDrained:this.#surgeArmored;
+    return Math.max(0,cap-used);
   }
-  supportRestore(card:'breach-harvest'|'phase-drain',amount:number,cap:number,health=false){
+  supportRestore(card:'breach-harvest'|'phase-drain'|'adrenaline-surge',amount:number,cap:number,health=false){
     const budget=this.supportBudget(card,cap);
     const gain=health?this.#combat.restoreHealth(amount,budget):this.#combat.restoreArmor(amount,budget);
-    if(card==='breach-harvest')this.#breachHarvested+=gain;else this.#phaseDrained+=gain;
+    if(card==='breach-harvest')this.#breachHarvested+=gain;
+    else if(card==='phase-drain')this.#phaseDrained+=gain;
+    else this.#surgeArmored+=gain;
     return gain;
   }
   clearSupportSlow(){this.#supportSlowUntil.clear();this.#pendingSupportPush.clear();}
@@ -528,24 +593,36 @@ export class MutationRuntime {
   punishedRecovery(player:Readonly<{x:number;y:number}>,target:Readonly<{x:number;y:number}>):void{
     if(!this.#combat.hasMutation('adrenaline-surge')||handlingOf(this.#combat.build,'adrenaline-surge')||this.#time<this.#surgeCooldownUntil||Math.hypot(target.x-player.x,target.y-player.y)>this.v('adrenaline-surge','range'))return;
     this.#surgeCooldownUntil=this.#time+this.v('adrenaline-surge','cooldown');this.#surgeUntil=this.#time+this.v('adrenaline-surge','duration');
-    this.#host.restored?.('adrenaline-surge',this.#combat.restoreArmor(this.v('adrenaline-surge','armor')));
+    const gain=this.supportRestore('adrenaline-surge',this.v('adrenaline-surge','armor'),30);
+    if(gain)this.#host.restored?.('adrenaline-surge',gain);
     this.#host.boonEffect?.('overload',player.x,player.y,undefined,undefined,undefined,undefined,undefined,'adrenaline-surge',2);
   }
 
   #spreadKindling(source:MutationTarget,id:string,cause:BuildCause,cap:number){
-    const card='scavenger',build=this.#combat.build;
+    const card='scavenger',build=this.#combat.build,form=this.form(card);
     if(cause.depth>BUILD_LIMITS.maxDepth)return;
     const n=(key:string)=>handlingNumber(build,card,key)!;
+    const power=this.#combat.potency(card);
     const targets=this.#host.targets().filter(t=>t.id!==source.id&&t.health>0&&!t.arrivalProtected&&
       (this.#burns.get(t.id)?.expiresAt??0)<=this.#time&&Math.hypot(t.x-source.x,t.y-source.y)<=n('range')&&
       this.#host.canAffect?.(source,t)!==false)
       .sort((a,b)=>Math.hypot(a.x-source.x,a.y-source.y)-Math.hypot(b.x-source.x,b.y-source.y)||a.id-b.id).slice(0,cap);
+    if(form==='a'){
+      const flare=n('flare')*power;
+      this.#damage(source,flare,{type:'damage',targetId:String(source.id),amount:flare,source:'secondary',id:`${id}:flare`,cause,creditBoon:card},'boon',undefined,'boon:scavenger','Internal flare');
+    }
+    if(form==='b'){
+      const burst=n('burst')*power;
+      const nearby=this.#host.targets().filter(t=>t.id!==source.id&&t.health>0&&!t.arrivalProtected&&Math.hypot(t.x-source.x,t.y-source.y)<=n('range')&&this.#host.canAffect?.(source,t)!==false)
+        .sort((a,b)=>Math.hypot(a.x-source.x,a.y-source.y)-Math.hypot(b.x-source.x,b.y-source.y)||a.id-b.id).slice(0,cap);
+      for(const t of nearby)this.#damage(t,burst,{type:'damage',targetId:String(t.id),amount:burst,source:'secondary',id:`${id}:burst:${t.id}`,cause,creditBoon:card},'boon',undefined,'boon:scavenger','Ember burst');
+    }
     let announced=false;
     for(const t of targets){
       if((this.#burns.get(t.id)?.expiresAt??0)>this.#time)continue;
       const lit=this.#ignite(t,{type:'damage',targetId:String(t.id),amount:n('tick'),source:'secondary',id:`${id}:${t.id}`,cause,creditBoon:card},
-        n('tick')*this.#combat.potency(card),n('duration')*this.#combat.potency(card),false,false,true);
-      if(lit&&!announced){this.#host.cardWorked?.(card,t.x,t.y,this.form(card)==='a'?'Flame spread':this.form(card)==='b'?'Flame passed':undefined);announced=true;}
+        n('tick')*power,n('duration')*power,false,false,true);
+      if(lit&&!announced){this.#host.cardWorked?.(card,t.x,t.y,form==='a'?'Flame spread':form==='b'?'Flame passed':undefined);announced=true;}
     }
   }
 
@@ -572,6 +649,10 @@ export class MutationRuntime {
   #triggerShatter(target:MutationTarget,cause:BuildCause,id:string,impact?:ImpactContact):void{
     const form=this.form('shattershot');
     if(form&&(target.arrivalProtected||cause.depth>BUILD_LIMITS.maxDepth))return;
+    if(form==='b'){
+      if((this.#bodyBreakReady.get(target.id)??0)>this.#time)return;
+      this.#bodyBreakReady.set(target.id,this.#time+this.n('shattershot','cooldown'));
+    }
     const stat=(key:string)=>form?this.n('shattershot',key)*(key==='direct'||key==='area'?this.#combat.potency('shattershot'):1):this.v('shattershot',key);
     if(!impact||!this.#killed.has(target.id)){
       this.#elements.shatter(target);
@@ -580,7 +661,8 @@ export class MutationRuntime {
     this.#host.boonEffect?.('shatter',target.x,target.y,undefined,undefined,stat('radius'),undefined,undefined,'shattershot',2);
     const cmd:BuildCommand={type:'damage',targetId:String(target.id),amount:stat('direct'),source:'secondary',visual:'shatter',id,cause,creditBoon:'shattershot'};
     this.#damage(target,cmd.amount,cmd);
-    const radius=stat('radius'),area=stat('area');const nearby=this.#host.targets().filter(t=>t.health>0&&(!form||!t.arrivalProtected)&&Math.hypot(t.x-target.x,t.y-target.y)<=radius&&this.#host.canAffect?.(target,t)!==false)
+    // Bugfix: exclude primary target from area sweep.
+    const radius=stat('radius'),area=stat('area');const nearby=this.#host.targets().filter(t=>t.id!==target.id&&t.health>0&&(!form||!t.arrivalProtected)&&Math.hypot(t.x-target.x,t.y-target.y)<=radius&&this.#host.canAffect?.(target,t)!==false)
       .sort((a,b)=>Math.hypot(a.x-target.x,a.y-target.y)-Math.hypot(b.x-target.x,b.y-target.y)||a.id-b.id)
       .slice(0,stat('targets'));
     for(const victim of nearby)if(this.#damage(victim,area,cmd))impact?.paid.add(victim.id);
@@ -649,17 +731,19 @@ export class MutationRuntime {
         const applications=burn.applications.filter(entry=>entry.expiresAt+1e-7>=burn.nextTick);
         const strongest=applications.reduce((best,entry)=>entry.tickDamage>best.tickDamage?entry:best);
         const tickId=this.#combat.nextMutationEventId('burn-tick'),cause={chainId:tickId,depth:strongest.command.cause.depth};
-        try{if(this.#damage(target,strongest.tickDamage*(!strongest.command.pilotLight&&familyBonuses(this.#combat.build).thermal?1.2:1),{...strongest.command,id:tickId,cause},'status',undefined,strongest.command.pilotLight?'boon:pilot-light':strongest.command.creditBoon==='scavenger'?'boon:scavenger':undefined,strongest.command.pilotLight?false:undefined)&&applications.some(entry=>!entry.firestorm&&!entry.command.pilotLight))this.#elements.burnTick(target,cause,tickId);}finally{this.secondaryBudget.delete(tickId);}
+        try{if(this.#damage(target,strongest.tickDamage,{...strongest.command,id:tickId,cause},'status',undefined,strongest.command.pilotLight?'boon:pilot-light':strongest.command.creditBoon==='scavenger'?'boon:scavenger':undefined,strongest.command.pilotLight?false:undefined)&&applications.some(entry=>!entry.firestorm&&!entry.command.pilotLight))this.#elements.burnTick(target,cause,tickId);}finally{this.secondaryBudget.delete(tickId);}
         if(++burn.ticks%this.#kindlingInterval===0&&this.#kindling&&!strongest.command.pilotLight&&strongest.command.cause.depth<BUILD_LIMITS.maxDepth){
           const form=handlingOf(this.#combat.build,'scavenger');
           if(form==='a'&&this.#host.targets().some(t=>t.id===id&&t.health>0&&!t.arrivalProtected))
-            this.#spreadKindling(target,`${tickId}:contact`,{chainId:tickId,depth:strongest.command.cause.depth+1},1);
+            this.#spreadKindling(target,`${tickId}:contact`,{chainId:tickId,depth:strongest.command.cause.depth+1},handlingNumber(this.#combat.build,'scavenger','targets')??2);
           if(!form){
             const neighbor=this.#host.targets().find(t=>t.id!==id&&t.health>0&&(this.#burns.get(t.id)?.expiresAt??0)<=this.#time&&Math.hypot(t.x-target.x,t.y-target.y)<=this.#kindlingContact&&this.#host.canAffect?.(target,t)!==false);
             if(neighbor)this.#ignite(neighbor,{type:'damage',targetId:String(neighbor.id),amount:4,source:'secondary',id:`${tickId}:contact`,cause:{chainId:tickId,depth:strongest.command.cause.depth+1}},this.#kindlingDamage,this.#kindlingDuration,false,false,true);
           }
         }
-        burn.nextTick+=strongest.command.pilotLight?STATION_LINK_TUNING['pilot-light'].tick:this.#burnInterval;
+        const playerPos=this.#host.player?.();
+        const updraft=familyBonuses(this.#combat.build).thermal&&playerPos&&Math.hypot(target.x-playerPos.x,target.y-playerPos.y)<=220;
+        burn.nextTick+=strongest.command.pilotLight?STATION_LINK_TUNING['pilot-light'].tick:updraft?this.#burnInterval*0.8:this.#burnInterval;
       }
       if(this.#time>=burn.expiresAt){this.#burns.delete(id);this.#thermalUntil.delete(id);}
     }
@@ -708,6 +792,7 @@ export class MutationRuntime {
   resetRecoveryLimits(): void {
     this.#breachHarvested = 0;
     this.#phaseDrained = 0;
+    this.#surgeArmored = 0;
   }
 
   reset(): void {
@@ -723,7 +808,7 @@ export class MutationRuntime {
     this.#shotWeapons.clear();this.#activeShot=undefined;
     this.#commands.length = 0;
     this.#focusBreak=undefined;this.#focusShots.clear();this.#focusReadyAt=0;
-    this.evolution.reset();this.#elements.reset();this.#slow.clear();this.secondaryBudget.clear();this.#time = 0;this.#dashContact=undefined;this.resetRecoveryLimits();this.#surgeUntil=0;this.#surgeCooldownUntil=0;this.#wallSlamKills.clear();this.#burns.clear();this.#consumedBurns.clear();this.#thermalUntil.clear();this.#fireSlowUntil.clear();this.#phaseSlowUntil.clear();
+    this.evolution.reset();this.#elements.reset();this.#slow.clear();this.secondaryBudget.clear();this.#time = 0;this.#dashContact=undefined;this.resetRecoveryLimits();this.#surgeUntil=0;this.#surgeCooldownUntil=0;this.#wallSlamKills.clear();this.#burns.clear();this.#consumedBurns.clear();this.#thermalUntil.clear();this.#fireSlowUntil.clear();this.#phaseSlowUntil.clear();this.#tarSlowUntil.clear();this.#breachExposedUntil.clear();this.#brittleLatticeSpent.clear();this.#rifleChillReady.clear();this.#breacherShoveReady.clear();this.#bodyBreakReady.clear();this.#emberSplashReady=0;this.#shotgunPellets.clear();
     this.#combat.resetMutationEncounter();
   }
 
@@ -753,8 +838,9 @@ export class MutationRuntime {
   #refreshSlow(t:MutationTarget,cryo?:boolean){
     if(cryo===undefined){this.#prepareMovement();cryo=familyBonuses(this.#combat.build).cryo;}
     const stacks=this.#stacks(t.id);
-    const otherSlow=Math.min(stacks?1-Math.min(.79,stacks*this.#chillSlow+(cryo?.05:0)):1,
+    const otherSlow=Math.min(stacks?1-Math.min(.79,stacks*this.#chillSlow):1,
       (this.#fireSlowUntil.get(t.id)??0)>this.#time?.55:1,(this.#phaseSlowUntil.get(t.id)??0)>this.#time?this.#phaseSlow:1,
+      (this.#tarSlowUntil.get(t.id)??0)>this.#time?.65:1,
       (this.#supportSlowUntil.get(t.id)??0)>this.#time?1-(handlingNumber(this.#combat.build,'phase-drain','slow')??0):1);
     const slow=Math.min(otherSlow,this.#elements.slow(t));
     this.#elements.wakeApplied(t,otherSlow);
@@ -778,8 +864,17 @@ export class MutationRuntime {
         const cosine=(x*dx+y*dy)/(d*speed);
         return cosine<=Math.cos(this.n(card,'sideMin')*Math.PI/180)&&cosine>=Math.cos(this.n(card,'sideMax')*Math.PI/180);
       })[0];
-      if(!side)return;
-      dx=side.x-hit.x;dy=side.y-hit.y;
+      if(side){dx=side.x-hit.x;dy=side.y-hit.y;}
+      else {
+        // Fallback: kick perpendicular (90°) toward the nearer wall (≤130u).
+        const px=-dy/speed,py=dx/speed;
+        const w1=this.#host.wallContact?.(hit,{x:hit.x+px*130,y:hit.y+py*130});
+        const w2=this.#host.wallContact?.(hit,{x:hit.x-px*130,y:hit.y-py*130});
+        const d1=w1?Math.hypot(w1.x-hit.x,w1.y-hit.y):Infinity;
+        const d2=w2?Math.hypot(w2.x-hit.x,w2.y-hit.y):Infinity;
+        const sign=d1<=d2?1:-1;
+        dx=px*sign;dy=py*sign;
+      }
     }
     const length=Math.hypot(dx,dy),force=Math.min(speed,this.n(card,'speedCap'))*this.n(card,'transfer');
     const live=this.#host.targets().find(t=>t.id===hit.id&&t.health>0);
@@ -797,15 +892,27 @@ export class MutationRuntime {
     if(!form||cause.depth>=BUILD_LIMITS.maxDepth)return;
     const length=this.n(card,'length'),next={chainId:cause.chainId,depth:cause.depth+1};
     const amount=this.n(card,'damage')*this.#combat.potency(card);
+    const push=this.n(card,'push');
+    // Bugfix: exclude origin.id from sweep!
     const targets=this.#ordnanceTargets(origin,t=>{
+      if(t.id===origin.id)return false;
       const dx=t.x-origin.x,dy=t.y-origin.y,forward=dx*normal.x+dy*normal.y;
       if(form==='a')return Math.abs(dx*normal.y-dy*normal.x)<=length&&Math.abs(forward)<=this.n(card,'halfWidth');
       const d=Math.hypot(dx,dy);
       return d<=length&&forward>=d*Math.cos(this.n(card,'halfAngle')*Math.PI/180);
     }).slice(0,this.n(card,'targets'));
     let paid=false;
-    for(const t of targets)if(this.#damage(t,amount,{type:'damage',targetId:String(t.id),amount,source:'secondary',visual:'wall-slam',cause:next,id:`${id}:wave:${t.id}`,creditBoon:card})&&!paid){
-      paid=true;this.#host.boonEffect?.('impact',t.x,t.y);
+    for(const t of targets)if(this.#damage(t,amount,{type:'damage',targetId:String(t.id),amount,source:'secondary',visual:'wall-slam',cause:next,id:`${id}:wave:${t.id}`,creditBoon:card})){
+      if(!paid){paid=true;this.#host.boonEffect?.('impact',t.x,t.y,undefined,undefined,length,undefined,Math.atan2(normal.y,normal.x));}
+      if(push>0){
+        if(form==='a'){
+          const tx=-normal.y,ty=normal.x;
+          const side=((t.x-origin.x)*tx+(t.y-origin.y)*ty)>=0?1:-1;
+          this.#startLaunch(t,tx*push*side,ty*push*side,next,`${id}:wave-push:${t.id}`,600);
+        } else {
+          this.#startLaunch(t,normal.x*push,normal.y*push,next,`${id}:wave-push:${t.id}`,650);
+        }
+      }
     }
   }
 
@@ -825,12 +932,35 @@ export class MutationRuntime {
     } finally {
       this.#executing = false;
     }
+    if (event.type === 'body-collision') {
+      const targetId = Number(event.targetId);
+      if (familyBonuses(this.#combat.build).kinetic && Number.isSafeInteger(targetId)) {
+        this.#breachExposedUntil.set(targetId, this.#time + 2500);
+        this.#host.stripArmor?.(targetId, 20);
+      }
+    }
     if (event.type === 'wall-hit') {
       const targetId = Number(event.targetId);
+      if (Number.isSafeInteger(targetId)) {
+        if (this.#combat.hasMutation('breacher')) {
+          this.#host.stripArmor?.(targetId, this.v('breacher', 'strip'));
+        }
+        if (familyBonuses(this.#combat.build).kinetic) {
+          this.#breachExposedUntil.set(targetId, this.#time + 2500);
+          this.#host.stripArmor?.(targetId, 20);
+        }
+      }
       const origin=this.form('seismic-impact')&&this.#positions.get(targetId);
       if(origin&&event.normal&&event.impulse>0)this.#seismicImpact(origin,event.normal,event.cause,event.id);
       const live = Number.isSafeInteger(targetId) ? this.#host.targets().find(t => t.id === targetId && t.health > 0) : undefined;
-      if (live) { this.#elements.stagger(live, Math.max(WALL_SLAM.staggerMs, this.#combat.hasMutation('breacher') ? this.v('breacher','stagger') : 0)); this.#refreshSlow(live); }
+      if (live) {
+        if (this.#combat.hasMutation('breacher') && (live.resistant || live.immovable) && event.impulse > 0) {
+          const extra = Math.min(this.v('breacher', 'cap'), event.impulse * this.v('breacher', 'ratio') / 100) * 0.3;
+          if (extra > 0) this.#damage(live, extra, { type: 'damage', targetId: String(live.id), amount: extra, source: 'secondary', visual: 'wall-slam', cause: event.cause, id: `${event.id}:breach-res`, creditBoon: 'breacher' });
+        }
+        this.#elements.stagger(live, Math.max(WALL_SLAM.staggerMs, this.#combat.hasMutation('breacher') ? this.v('breacher','stagger') : 0));
+        this.#refreshSlow(live);
+      }
     }
     return true;
   }
@@ -1002,8 +1132,10 @@ export class MutationRuntime {
       const current = launch.ghost ?? this.#host.targets().find((target) => target.id === id && target.health > 0);
       if (!current) { if(this.#launches.get(id)===launch)this.#endLaunch(id,launch); continue; }
       const owner = launch.owner;
-      if (!launch.ghost && (current.x!==from.x||current.y!==from.y))
+      if (!launch.ghost && (current.x!==from.x||current.y!==from.y)) {
         this.#host.stationEvent?.({kind:'launch-path',actor:id,action:launch.commandId,producer:launch.producer,from,to:current,anchor:owner?.anchor});
+        this.#elements.checkLaunchedOrbSegment(from,current);
+      }
       if (owner && !owner.reported && !launch.ghost && this.#launches.get(id) === launch) {
         const { x, y } = owner.anchor;
         if (Math.hypot(current.x - x, current.y - y) < Math.hypot(from.x - x, from.y - y)) {

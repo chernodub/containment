@@ -21,10 +21,10 @@ const SUIT_CARDS: ReadonlySet<string> = new Set(['boon:phase-drain', 'boon:adren
  * Cards with no damage attribution of their own. Utility effects can support damage,
  * but the attack or proc that actually deals it keeps the credit.
  */
-const NO_DAMAGE_CARDS: ReadonlySet<string> = new Set([...SUIT_CARDS, 'boon:blitz-reset', 'boon:reserve-thruster',
+const NO_DAMAGE_CARDS: ReadonlySet<string> = new Set([...[...SUIT_CARDS].filter(id => id !== 'boon:phase-drain' && id !== 'boon:adrenaline-surge'), 'boon:blitz-reset', 'boon:reserve-thruster',
   'boon:field-medic', 'boon:frost-armor', 'boon:leech-rounds', 'boon:emergency-plating', 'boon:slide-loader', 'boon:tactical-salvage', 'boon:drive-dynamo',
   'boon:combat-medic', 'boon:siphon-shells', 'boon:salvage-engine', 'boon:cold-snap', 'boon:permafrost', 'boon:rapid-cycle',
-  'boon:gravity-anchor', 'boon:shock-absorber']);
+  'boon:gravity-anchor']);
 /**
  * Cards whose damage travels as another source. Each is a hit that exists only because the card is fitted (a landing burst,
  * a second quake, a fissure, a detonation, a fire pool, a relayed spark), dealt through the ability it rides on: the ability keeps its total, the card gets the credit.
@@ -33,7 +33,7 @@ const CARD_SOURCE: Readonly<Partial<Record<DamageCardKey, DamageSource>>> = Obje
   'boon:piercing-rounds': 'weapon',
   'boon:spreading-nova': 'ability', 'boon:forked-overload': 'ability', 'boon:pilgrim-pylon': 'ability', 'boon:live-wire': 'ability', 'boon:shard-harvest': 'ability', 'boon:impact-thruster': 'ability', 'boon:reinforced-bulwark': 'ability', 'boon:afterquake': 'ability',
   'boon:fault-line': 'ability', 'boon:ice-road': 'ability', 'boon:meltdown-core': 'ability',
-  'boon:scorched-fan': 'ability', 'boon:ember-relay': 'ability',
+  'boon:scorched-fan': 'ability', 'boon:ember-relay': 'ability', 'boon:siege-plow': 'ability',
 });
 /** The source total a card's damage is counted in. */
 export const cardSource = (key: DamageCardKey): DamageSource => CARD_SOURCE[key] ?? key.split(':')[0] as DamageSource;

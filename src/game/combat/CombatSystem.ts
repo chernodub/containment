@@ -5,7 +5,7 @@ import { boonStat } from '../roguelike/boonStats';
 import { WEAPONS } from './catalog';
 import { specializedRound } from './specializations';
 import type { WeaponId } from './types';
-import { createBuild, BuildEventResolver, deriveBuildStats, isValidBuildState, type BuildEvent, type BuildResolution, type ResourceSnapshot } from '../roguelike/builds';
+import { createBuild, BuildEventResolver, deriveBuildStats, familyBonuses, isValidBuildState, type BuildEvent, type BuildResolution, type ResourceSnapshot } from '../roguelike/builds';
 import { potency } from '../roguelike/divisions';
 import { STATION_CAPSTONE_IDS, isValidRunResources, type CapstoneId, type ProtocolTriggers } from '../roguelike/checkpoints';
 import type { BuildState, RunResources } from '../roguelike/types';
@@ -59,6 +59,8 @@ export type ProjectileRequest = Readonly<{
   primed?:boolean;
   bullRush?: boolean;
   bullRushBonus?: number;
+  bullRushFlat?: number;
+  bullRushPierce?: number;
   precision?: boolean;
   /** Legacy Piercing Rounds replaces the native rear hit. Snapshot at discharge. */
   pierceBonus?: number;
@@ -332,6 +334,8 @@ export class CombatSystem {
   #mutationState = new BuildEventResolver();
   #mutationSequence = 0;
   #bullRushRemainingMs = 0;
+  #bullRushBurstMs = 0;
+  #bullRushBurstRounds = 0;
 
   #bullRushAngle = 0;
   landBullRush(point: {x:number;y:number}, start: {x:number;y:number}): void {
@@ -341,6 +345,8 @@ export class CombatSystem {
     if (Math.hypot(dx,dy) < handlingNumber(this.#build,'bull-rush','travel')!) return;
     this.#bullRushAngle = Math.atan2(dy,dx) + (form === 'b' ? Math.PI : 0);
     this.#bullRushRemainingMs = handlingNumber(this.#build,'bull-rush','window')!;
+    this.#bullRushBurstMs = 0;
+    this.#bullRushBurstRounds = 0;
   }
 
   armBullRush(durationMs = boonStat(this.#build,'bull-rush','window')): void {
@@ -414,6 +420,8 @@ export class CombatSystem {
       ammo.heat = 0;
     }
     this.#bullRushRemainingMs = 0;
+    this.#bullRushBurstMs = 0;
+    this.#bullRushBurstRounds = 0;
     this.#bullRushAngle = 0;
     this.#swapRemainingMs = this.#pistolReadyMs = 0;
     // Keep IDs monotonic: in-flight requests from an old encounter cannot alias.
@@ -595,6 +603,8 @@ export class CombatSystem {
     this.#swapRemainingMs = Math.max(0, this.#swapRemainingMs - deltaMs);
     this.#pistolReadyMs = Math.max(0, this.#pistolReadyMs - deltaMs);
     this.#bullRushRemainingMs = Math.max(0, this.#bullRushRemainingMs - deltaMs);
+    this.#bullRushBurstMs = Math.max(0, this.#bullRushBurstMs - deltaMs);
+    if (this.#bullRushBurstMs === 0) this.#bullRushBurstRounds = 0;
     for (const weaponId of WEAPON_IDS) {
       const ammo = this.#ammo[weaponId];
       if (weaponId !== this.#weaponId && ammo.reloadRemainingMs !== undefined) {
@@ -714,29 +724,43 @@ export class CombatSystem {
     const stats = deriveBuildStats(this.#build, this.#weaponId);
     const mutationShotId = this.nextMutationEventId('shot');
     const rushForm = handlingOf(this.#build,'bull-rush');
-    const rushArmed = this.hasMutation('bull-rush') && this.#bullRushRemainingMs > 0;
-    const bullRush = rushArmed && (!rushForm || Math.cos(aimAngle-this.#bullRushAngle) >= Math.cos(handlingNumber(this.#build,'bull-rush','halfAngle')!*Math.PI/180));
-    if (rushArmed) this.#bullRushRemainingMs = 0;
-    const rushBonus = bullRush ? (rushForm ? handlingNumber(this.#build,'bull-rush','bonus')!*this.potency('bull-rush') : boonStat(this.#build,'bull-rush','bonus')/100) : 0;
+    const inBurst = !!rushForm && this.#bullRushBurstMs > 0 && this.#bullRushBurstRounds > 0;
+    const rushArmed = this.hasMutation('bull-rush') && (this.#bullRushRemainingMs > 0 || inBurst);
+    const bullRush = rushArmed && (!rushForm || inBurst || Math.cos(aimAngle-this.#bullRushAngle) >= Math.cos(handlingNumber(this.#build,'bull-rush','halfAngle')!*Math.PI/180));
+    if (inBurst) {
+      this.#bullRushBurstRounds--;
+      if (this.#bullRushBurstRounds <= 0) this.#bullRushBurstMs = 0;
+    } else if (rushArmed) {
+      this.#bullRushRemainingMs = 0;
+      if (bullRush && rushForm && this.#weaponId === 'rifle') {
+        this.#bullRushBurstMs = handlingNumber(this.#build,'bull-rush','burstMs') ?? 450;
+        this.#bullRushBurstRounds = Math.max(0, (handlingNumber(this.#build,'bull-rush','burstRounds') ?? 3) - 1);
+      }
+    }
+    const rushPotency = this.potency('bull-rush');
+    const rushBonus = bullRush ? (rushForm ? handlingNumber(this.#build,'bull-rush','bonus')!*rushPotency : boonStat(this.#build,'bull-rush','bonus')/100) : 0;
+    const rushFlat = bullRush && rushForm ? (handlingNumber(this.#build,'bull-rush','flat') ?? 0) * rushPotency : 0;
+    const rushPierce = bullRush && rushForm === 'b' ? (handlingNumber(this.#build,'bull-rush','pierce') ?? 0) : 0;
     const resolution = this.resolveMutationEvent({ id: mutationShotId, cause: { chainId: mutationShotId, depth: 0 },
       type: 'shot', weapon: this.#weaponId, magazineBefore: Math.max(1,ammo.magazine) });
     const reloadBonus = resolution.commands.reduce((factor, command) => command.type === 'shot-bonus' ? factor * command.damageMultiplier : factor, 1);
     const shotBonus = reloadBonus * (1 + rushBonus);
-    const primed = shotBonus > 1;
+    const primed = shotBonus > 1 || rushFlat > 0;
     if(usesAmmo) {
       ammo.magazine -= 1;
       if (this.#weaponId === 'plasma') ammo.heat = Math.min(PLASMA_HEAT_LIMIT, ammo.heat + 1);
     }
-    ammo.cooldownRemainingMs = 1_000 / weapon.roundsPerSecond * stats.shotIntervalMultiplier * round.interval / (this.#overclock?1.5:1);
+    ammo.cooldownRemainingMs = 1_000 / weapon.roundsPerSecond * stats.shotIntervalMultiplier * round.interval / (this.#overclock?1.35:1);
     ammo.bloomRadians = Math.min(weapon.maxBloomRadians, ammo.bloomRadians + weapon.bloomPerShotRadians);
     ammo.shotSequence = (ammo.shotSequence + 1) >>> 0;
 
     const requests = paths.map(path => {
       return Object.freeze({
         weaponId: this.#weaponId,
-        mutationShotId,precision,...(primed?{primed:true}:{}),...(bullRush?{bullRush:true,...(rushForm?{bullRushBonus:rushBonus}:{})}:{}),
-        damage: weapon.damage * this.#modifiers.damageMultiplier * stats.projectileDamageMultiplier * round.damage * shotBonus,
+        mutationShotId,precision,...(primed?{primed:true}:{}),...(bullRush?{bullRush:true,...(rushForm?{bullRushBonus:rushBonus,bullRushFlat:rushFlat,...(rushPierce?{bullRushPierce:rushPierce}:{})}:{})}:{}),
+        damage: weapon.damage * this.#modifiers.damageMultiplier * stats.projectileDamageMultiplier * round.damage * shotBonus + rushFlat,
         ...path,
+        ...(rushPierce ? { penetration: path.penetration + rushPierce } : {}),
         knockback: weapon.knockback,
       });
     });
@@ -777,11 +801,18 @@ export class CombatSystem {
     return true;
   }
 
+  trimReload(fraction: number): void {
+    if (!this.#reloading || !Number.isFinite(fraction) || fraction <= 0) return;
+    this.#reloadRemainingMs = Math.max(0, this.#reloadRemainingMs * (1 - Math.min(1, fraction)));
+    if (this.#reloadRemainingMs === 0) this.#completeReload();
+    this.#emit();
+  }
+
   /** Overclock changes shot cadence, leaving marine and grenade clocks at normal speed. */
   setOverclock(active:boolean):void {
     if(active===this.#overclock)return;
     this.#overclock=active;
-    for(const ammo of Object.values(this.#ammo))ammo.cooldownRemainingMs*=active?1/1.5:1.5;
+    for(const ammo of Object.values(this.#ammo))ammo.cooldownRemainingMs*=active?1/1.35:1.35;
     if(active){this.instantReload();this.#cancelReload();}
     this.#emit();
   }
@@ -802,7 +833,8 @@ export class CombatSystem {
       (weaponId === 'rifle' || weaponId === 'shotgun');
     this.#weaponId = weaponId;
     this.#weaponSwapRevision++;
-    this.#swapRemainingMs = baselinePair ? 0 : weaponId === 'pistol' ? 90 : 150;
+    const baseSwap = baselinePair ? 0 : weaponId === 'pistol' ? 90 : 150;
+    this.#swapRemainingMs = familyBonuses(this.#build).recovery ? baseSwap * 0.6 : baseSwap;
     const next = this.#ammo[weaponId];
     if (next.reloadRemainingMs !== undefined) {
       this.#reloading = true;

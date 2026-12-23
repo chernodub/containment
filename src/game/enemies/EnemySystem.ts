@@ -958,6 +958,15 @@ export class EnemySystem {
     enemy.openingSpitSpread=undefined;
   }
 
+  stripArmor(id:number,amount:number):number {
+    const enemy=this.#enemies.get(id);
+    if(!enemy||!Number.isFinite(amount)||amount<=0||enemy.armor<=0)return 0;
+    const stripped=Math.min(enemy.armor,amount);
+    enemy.armor-=stripped;
+    this.#cachedSnapshot=null;
+    return stripped;
+  }
+
   releaseChildReservation(id: number): void {
     const enemy = this.#enemies.get(id);
     if (!enemy?.reservedChildren) return;

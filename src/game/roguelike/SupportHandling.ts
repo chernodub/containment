@@ -17,8 +17,10 @@ type Host = {
  shotRadius:(t:Target)=>number; traverse:(a:Point,b:Point,r:number)=>boolean;
  visible:(a:Point,b:Point)=>boolean; deck:(a:Point)=>boolean;
  phase:(id:number)=>CounterPhase|undefined;
- available:(card:'breach-harvest'|'phase-drain',cap:number)=>number;
- restore:(card:'breach-harvest'|'phase-drain',amount:number,cap:number,health?:boolean)=>number;
+ available:(card:'breach-harvest'|'phase-drain'|'adrenaline-surge',cap:number)=>number;
+ restore:(card:'breach-harvest'|'phase-drain'|'adrenaline-surge',amount:number,cap:number,health?:boolean)=>number;
+ strike?:(t:Target,amount:number,card:'phase-drain'|'adrenaline-surge'|'shock-absorber',outcome:string)=>void;
+ trimReload?:(fraction:number)=>void;
  slow:(t:Target,ms:number)=>number; clearSlow:()=>void;
  pulse:(targets:readonly Target[], at:Point, direction:Point, freeze:number,chill:number,launch:number)=>void;
  speed:(distance:number,ms:number)=>void;
@@ -42,7 +44,7 @@ export class SupportHandling {
  private attacks=new Map<number,number>();
  private serial=0;
  private entry?:{from:Point;to:Point;until:number};
- private site?:{at:Point;until:number};
+ private sites:Array<{at:Point;until:number}>=[];
  private crossed:number[]=[];
  private mark?:{id:number;landed:number;until:number};
  private misses=new Map<number,number>();
@@ -69,7 +71,7 @@ export class SupportHandling {
   this.time=0;this.clearTransient();
  }
  private clearTransient(){
-  this.epoch++;this.entry=this.site=this.mark=this.bank=this.primer=undefined;
+  this.epoch++;this.entry=this.mark=this.bank=this.primer=undefined;this.sites=[];
   this.crossed=[];this.walking=[];this.misses.clear();this.attacks.clear();this.counterReady=this.surgeUntil=this.shockReady=this.drillReady=0;this.surgePaid=false;
   this.h.clearSlow();
  }
@@ -88,7 +90,7 @@ export class SupportHandling {
   }
   if(!this.enabled)return;
   this.time+=ms;this.stepMs=ms;
-  if(this.site&&this.time>this.site.until)this.site=undefined;
+  this.sites=this.sites.filter(s=>this.time<=s.until);
   if(this.mark&&this.time>this.mark.until)this.mark=undefined;
   this.checkBank();
   const cutoff=this.time-this.n(counter,'sample');
@@ -99,7 +101,7 @@ export class SupportHandling {
   const entry=this.entry;
   return entry&&{from:{...entry.from},to:{...entry.to},remainingMs:Math.max(0,entry.until-this.time)};
  }
- get salvage(){return this.site?{...this.site,at:{...this.site.at},remainingMs:Math.max(0,this.site.until-this.time)}:undefined;}
+ get salvage(){const site=this.sites[0];return site?{...site,at:{...site.at},remainingMs:Math.max(0,site.until-this.time)}:undefined;}
  get riposteMarks(){
   if(this.form(counter)!=='a'||this.time<this.counterReady)return [];
   const window=this.tuning.get(counter)?.window??0;
@@ -145,7 +147,10 @@ export class SupportHandling {
   this.crossed.push(t.id);
  }
  dashCrossed(t:Target){
-  if(this.form(drain)==='a'&&this.crossed.length===2&&this.crossed[1]===t.id)this.payDrain(t,this.crossed);
+  if(this.form(drain)==='a'&&this.crossed.length>=2&&this.crossed[this.crossed.length-1]===t.id){
+   if(this.crossed.length===2)this.payDrain(t,this.crossed);
+   else this.payDrainExtra(t,[t.id]);
+  }
  }
  dashEnd(to:Point,from:Point){
   if(this.form(harvest)==='a'&&distance(from,to)>=this.n(harvest,'travel'))this.entry={from:{...from},to:{...to},until:this.time+this.n(harvest,'window')};
@@ -169,11 +174,14 @@ export class SupportHandling {
     if(!this.surgePaid){this.surgePaid=true;this.h.paid(counter,to,'Speed burst');}
    }
   }
-  const site=this.site,span=distance(from,to);
-  if(!site||!span||kind==='idle')return;
-  const u=Math.max(0,Math.min(1,((site.at.x-from.x)*(to.x-from.x)+(site.at.y-from.y)*(to.y-from.y))/(span*span)));
-  const near={x:from.x+u*(to.x-from.x),y:from.y+u*(to.y-from.y)};
-  if(distance(near,site.at)<=this.n(harvest,'radius')&&this.h.visible(near,site.at)&&this.payHarvest(to))this.site=undefined;
+  const span=distance(from,to);
+  if(!this.sites.length||!span||kind==='idle')return;
+  for(let i=this.sites.length-1;i>=0;i--){
+   const site=this.sites[i];
+   const u=Math.max(0,Math.min(1,((site.at.x-from.x)*(to.x-from.x)+(site.at.y-from.y)*(to.y-from.y))/(span*span)));
+   const near={x:from.x+u*(to.x-from.x),y:from.y+u*(to.y-from.y)};
+   if(distance(near,site.at)<=this.n(harvest,'radius')&&this.h.visible(near,site.at)&&this.payHarvest(to))this.sites.splice(i,1);
+  }
  }
  private payHarvest(at:Point){
   const suit=this.combat.snapshot, armor=suit.armor<suit.maxArmor;
@@ -182,8 +190,16 @@ export class SupportHandling {
   if(!gain)return false;
   this.h.cue('shield',at);this.h.paid(harvest,at,`${armor?'Armor':'Health'} +${supportAmount(gain)}`,gain);return true;
  }
- private payDrain(at:Point,ids:readonly number[]){
+ private payDrainExtra(at:Point,ids:readonly number[]){
   const gain=this.h.restore(drain,this.n(drain,'armor'),this.n(drain,'cap'));
+  let slowed=0;
+  for(const t of this.h.targets())if(ids.includes(t.id)&&this.h.eligible(t)&&this.h.slow(t,this.n(drain,'duration'))>0)slowed++;
+  if(gain)this.h.cue('shield',at);
+  if(gain||slowed)this.h.paid(drain,at,gain?`Drained ${supportAmount(gain)}`:`Slowed ${slowed}`,gain);
+ }
+ private payDrain(at:Point,ids:readonly number[]){
+  const perEnemy=this.form(drain)==='a'?this.n(drain,'armor')*ids.length:this.n(drain,'armor');
+  const gain=this.h.restore(drain,perEnemy,this.n(drain,'cap'));
   let slowed=0;
   for(const t of this.h.targets())if(ids.includes(t.id)&&this.h.eligible(t)&&this.h.slow(t,this.n(drain,'duration'))>0)slowed++;
   if(gain)this.h.cue('shield',at);
@@ -218,7 +234,10 @@ export class SupportHandling {
   if(form==='b'){
    this.bank={weapon,swap:this.combat.weaponSwapRevision};
    if(!this.combat.snapshot.reloading)this.reloaded();
-  }else this.pulse(at,{x:Math.cos(angle),y:Math.sin(angle)},true);
+  }else{
+   this.pulse(at,{x:Math.cos(angle),y:Math.sin(angle)},true);
+   this.h.trimReload?.(this.n(shock,'reloadTrim'));
+  }
  }
  private pulse(at:Point,direction:Point,cone:boolean){
   const radius=this.n(shock,cone?'length':'radius'), cosine=cone?Math.cos(this.n(shock,'halfAngle')*Math.PI/180):0;
@@ -226,6 +245,10 @@ export class SupportHandling {
    const d=distance(at,t);
    return d<=radius&&this.h.eligible(t)&&this.h.visible(at,t)&&(!cone||(t.x-at.x)*direction.x+(t.y-at.y)*direction.y>=d*cosine);
   }).sort((a,b)=>distance(at,a)-distance(at,b)||a.id-b.id).slice(0,this.n(shock,'targets'));
+  if(!cone){
+   const dmg=this.n(shock,'damage');
+   if(dmg>0)for(const t of targets)this.h.strike?.(t,dmg,shock,'Shock carrier');
+  }
   this.h.pulse(targets,at,direction,this.n(shock,'freeze'),this.n(shock,'chill'),this.n(shock,'launch'));
  }
  shot(weapon:WeaponId,muzzle:Point,angle:number):SupportShot|undefined{
@@ -272,16 +295,25 @@ export class SupportHandling {
    return this.n(pierce,'damage');
   }
  }
+ riposteBonus(shot:SupportShot|undefined,t:Target){
+  if(!shot||shot.epoch!==this.epoch||this.form(counter)!=='a'||this.time<this.counterReady)return 0;
+  const fired=shot.phase?.get(t.id);
+  if(!fired||(this.attacks.get(t.id)??0)!==fired.serial)return 0;
+  const miss=this.misses.get(t.id);
+  if(miss===undefined||this.time-miss>this.n(counter,'window'))return 0;
+  return this.n(counter,'shotBonus');
+ }
  contact(shot:SupportShot|undefined,t:Target,at:Point,died:boolean,phase:CounterPhase|undefined,drilled:number){
   if(!shot||shot.epoch!==this.epoch||!this.h.eligible(t))return;
   const player=this.h.player(),entry=this.entry;
   if(died&&this.form(harvest)==='a'&&entry&&this.time<=entry.until&&distance(player,t)<=this.n(harvest,'reach')&&distance(entry.from,t)-distance(entry.to,t)>=this.n(harvest,'closer')){
    if(this.payHarvest(t))this.entry=undefined;
   }
-  if(died&&this.form(harvest)==='b'&&!this.site&&distance(shot.muzzle,at)>=this.n(harvest,'range')&&this.h.deck(t)){
+  if(died&&this.form(harvest)==='b'&&this.sites.length<2&&distance(shot.muzzle,at)>=this.n(harvest,'range')&&this.h.deck(t)){
    const suit=this.combat.snapshot;
    if(this.h.available(harvest,this.n(harvest,'cap'))>0&&(suit.armor<suit.maxArmor||this.combat.hasMissingHealth)){
-    this.site={at:{x:t.x,y:t.y},until:this.time+this.n(harvest,'life')};this.h.cue('shield',this.site.at,this.n(harvest,'life'));
+    const site={at:{x:t.x,y:t.y},until:this.time+this.n(harvest,'life')};
+    this.sites.push(site);this.h.cue('shield',site.at,this.n(harvest,'life'));
    }
   }
   const fired=shot.phase?.get(t.id), form=this.form(counter);
@@ -289,14 +321,25 @@ export class SupportHandling {
   // answers a subsequent swing. Quickstep still needs a live windup on impact.
   if(form&&fired&&(form==='a'||phase===fired.kind)&&(this.attacks.get(t.id)??0)===fired.serial&&this.time>=this.counterReady&&distance(player,t)<=this.n(counter,'range')&&(form==='b'||this.time-(this.misses.get(t.id)??-Infinity)<=this.n(counter,'window'))){
    this.misses.delete(t.id);this.counterReady=this.time+this.n(counter,'cooldown');this.surgeUntil=this.time+this.n(counter,'duration');
-   const gain=this.combat.restoreArmor(this.n(counter,'armor'));
+   const gain=this.h.restore(counter,this.n(counter,'armor'),this.n(counter,'cap'));
+   if(form==='b'&&!died){
+    const dmg=this.n(counter,'damage');
+    if(dmg>0)this.h.strike?.(t,dmg,counter,'Quickstep');
+   }
    this.surgePaid=gain>0;this.h.cue('overload',player);
    if(gain)this.h.paid(counter,player,`Armor +${supportAmount(gain)}`,gain);
   }
   if(shot.primary)return;
   shot.primary=true;
   const mark=this.mark;
-  if(mark?.id===t.id&&shot.time>=mark.landed&&this.time<=mark.until){this.mark=undefined;this.payDrain(t,[t.id]);}
+  if(mark?.id===t.id&&shot.time>=mark.landed&&this.time<=mark.until){
+   this.mark=undefined;
+   this.payDrain(t,[t.id]);
+   if(!died){
+    const siphon=this.n(drain,'damage');
+    if(siphon>0)this.h.strike?.(t,siphon,drain,'Return siphon');
+   }
+  }
   if(shot.carrier)this.pulse(at,shot.direction,false);
   if(this.form(pierce)==='b'&&eligibleGun(shot.weapon)){
    if(drilled>0){this.primer=undefined;this.drillReady=this.time+this.n(pierce,'cooldown');}

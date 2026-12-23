@@ -1,7 +1,7 @@
 import type {AugmentId} from './augmentCatalog';
 import { sweptCircle } from '../combat/enemyContact';
 import { sweptLinkContact } from './linkGeometry';
-import { ABILITY_CATALOG, ABILITY_SLOTS, RIG_CATALOG, DASH_DURATION_MS, DASH_INVULNERABLE_MS, PYRO_DASH_INVULNERABLE_MS, SLAM_RADIUS, RAILBREAKER_WIDTH } from './catalog';
+import { ABILITY_CATALOG, ABILITY_SLOTS, RIG_CATALOG, DASH_DURATION_MS, DASH_INVULNERABLE_MS, PYRO_DASH_INVULNERABLE_MS, RIG_BURN_DAMAGE, SLAM_RADIUS, RAILBREAKER_WIDTH } from './catalog';
 import type { AbilitiesSnapshot, AbilityDefinition, AbilityEvent, AbilityId, AbilitySlot, AbilityZoneSnapshot, DeployableSnapshot, RigId } from './contract';
 import { abilityKey } from '../roguelike/divisions';
 import { statValue, TWIN_RUNWAY_OFFSET } from '../roguelike/boonStats';
@@ -62,6 +62,10 @@ export interface AbilityHost {
   statuses: (id: number) => { chilled: boolean; frozen: boolean; burning?: boolean; shocked?: boolean };
   consumeBurn: (id: number) => void;
   impede: (target: MutationTarget) => void;
+  stagger?: (target: MutationTarget, durationMs: number) => void;
+  tarSlow?: (target: MutationTarget, durationMs: number) => void;
+  cinderPool?: (point: AbilityPoint, count: number) => void;
+  onFireZone?: (point: AbilityPoint, inAbilityZone: boolean) => boolean;
   status: (target: MutationTarget, kind: 'chill' | 'freeze' | 'burn' | 'shock', amount: number, burnDamage?: number, producer?: AbilityId | AugmentId) => void;
   /** True when the launch was accepted. */
   launch: (target: MutationTarget, x: number, y: number, owner?: GravityAnchorLaunch, producer?: AbilityId | MutationId) => boolean | void;
@@ -88,7 +92,7 @@ type Placement = PowerPlacement;
 type Cast = { id: AbilityId; x: number; y: number; angle: number; target: AbilityPoint; remaining: number; placements?: readonly Placement[]; radius?: number; ground?: AbilityPoint };
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 type Zone = Mutable<AbilityZoneSnapshot> & { tick: number; pulses: number; damage: number; source: AbilityId; purpose?: 'fissure' | 'ice-road' | 'core' };
-type Deployable = Mutable<DeployableSnapshot> & { tick: number; assault: number; shockCooldown?: number; linkCooldowns: Map<number, number> };
+type Deployable = Mutable<DeployableSnapshot> & { tick: number; assault: number; shockCooldown?: number; linkCooldowns: Map<number, number>; twin?: boolean; moved?: boolean };
 /** Hard caps on persistent entities and per-effect target fanout. */
 export const ABILITY_LIMITS = Object.freeze({ zones: 24, deployables: 8, targets: 64 });
 
@@ -348,12 +352,19 @@ export class AbilitySystem {
   private casts: Cast[] = [];
   private zones: Zone[] = [];
   private deployables: Deployable[] = [];
-  private tethers: Array<{id:number;targetId:number;remaining:number;tick:number}> = [];
+  private tethers: Array<{id:number;targetId:number;remaining:number;tick:number;crossed:Set<number>}> = [];
   private shardDepth = 0;
   private serial = 0;
   private killDepth = 0;
   private afterquakes: Array<Cast & { delay: number }> = [];
+  private delayedPulses: Array<{ id: AbilityId; x: number; y: number; radius: number; damage: number; chill: number; card: DamageCardKey; delay: number }> = [];
+  private rebounds: Array<{ targetId: number; damage: number; potency: number; delay: number }> = [];
+  private fenceCooldowns = new Map<number, number>();
   private blitzTimer = 0;
+  private thermalUpdraftTimer = 0;
+  private capacitorIcd = 0;
+  private blitzPending = false;
+  private blitzHit = false;
   private cached: AbilitiesSnapshot | null = null;
   private cachedEnabled = true;
   private aimPoint: AbilityPoint | null = null;
@@ -415,9 +426,10 @@ export class AbilitySystem {
 
   /** Clear casts, zones and deployables at a boundary; preserve the run's Overdrive meter. */
   resetRoom(): void {
-    this.casts.length = this.zones.length = this.deployables.length = this.afterquakes.length = 0;
-    this.tethers.length = 0; this.shardDepth = 0;
-    this.dash = null; this.immune = this.dashImmune = 0; this.blitzTimer = 0; this.aimPoint = null; this.movement.x = this.movement.y = 0;
+    this.casts.length = this.zones.length = this.deployables.length = this.afterquakes.length = this.delayedPulses.length = this.rebounds.length = 0;
+    this.tethers.length = 0; this.shardDepth = 0; this.fenceCooldowns.clear();
+    this.dash = null; this.immune = this.dashImmune = 0; this.blitzTimer = 0; this.thermalUpdraftTimer = 0; this.capacitorIcd = 0; this.blitzPending = this.blitzHit = false;
+    this.aimPoint = null; this.movement.x = this.movement.y = 0;
     this.resetOverdriveLimit();
     this.staticRecovery.clear();
     this.previousTargets.clear(); this.currentTargetIds.clear(); this.hasPreviousMarine = false; this.placementCache = null;
@@ -437,14 +449,38 @@ export class AbilitySystem {
   get moveSpeedMultiplier(): number {
     const p=this.host.player();
     const riding=this.zones.some(z=>z.purpose==='ice-road' && segmentDistance(p,z,{x:z.x2,y:z.y2})<=z.width/2 && this.host.visible(this.closestOnStrip(p,z),p));
-    return (this.active('meltdown')?1.4:1)*(riding?1+this.boon('ice-road', 'bonus')/100:1)*(this.blitzTimer>0?1+this.boon('blitz-reset', 'bonus')/100:1);
+    return (this.active('meltdown')?1.4:1)*(riding?1+this.boon('ice-road', 'bonus')/100:1)*(this.blitzTimer>0?1+this.boon('blitz-reset', 'bonus')/100:1)*(this.thermalUpdraftTimer>0?1.2:1);
   }
   private boon(id: MutationId, key: string): number { return statValue(id, key, this.host.potency?.(id) ?? 1); }
   private upgraded(id: AugmentId): boolean {return this.host.upgraded?.(id) === true;}
   private zoneSlot(zone: Zone): AbilitySlot {return zone.purpose==='ice-road'?'power':ABILITY_CATALOG[zone.ability].slot;}
 
   get overclocked(): boolean { return this.active('overclock'); }
-  get incomingDamageMultiplier(): number { return this.active('meltdown') ? .6 : 1; }
+  get incomingDamageMultiplier(): number { return this.active('meltdown') ? .7 : 1; }
+  refundDashCooldown(ms: number): void {
+    const cooldowns = this.states.dash.cooldowns;
+    if (!cooldowns.length || !Number.isFinite(ms) || ms <= 0) return;
+    const idx = cooldowns.indexOf(Math.min(...cooldowns));
+    cooldowns[idx] = countdown(cooldowns[idx], ms);
+    if (cooldowns[idx] <= 0) {
+      cooldowns.splice(idx, 1);
+      if (this.kit?.dash) this.event(this.kit.dash, 'ready', this.host.player());
+    }
+    this.cached = null;
+  }
+  trimTacticalCooldown(ms = 350, icdMs = 600): void {
+    if (this.capacitorIcd > 0 || !Number.isFinite(ms) || ms <= 0) return;
+    const cooldowns = this.states.tactical.cooldowns;
+    if (!cooldowns.length) return;
+    this.capacitorIcd = icdMs;
+    const idx = cooldowns.indexOf(Math.min(...cooldowns));
+    cooldowns[idx] = countdown(cooldowns[idx], ms);
+    if (cooldowns[idx] <= 0) {
+      cooldowns.splice(idx, 1);
+      if (this.kit?.tactical) this.event(this.kit.tactical, 'ready', this.host.player());
+    }
+    this.cached = null;
+  }
   get ignitingShots(): boolean { return this.active('meltdown'); }
   private active(id: AbilityId): boolean { return this.kit?.overdrive === id && this.states.overdrive.active > 0; }
   private get overdriveRoomLimited(): boolean { return this.overdriveUses >= (this.host.overdriveRoomLimit?.() ?? Infinity); }
@@ -492,9 +528,10 @@ export class AbilitySystem {
       for (let refunded = 0; refunded < this.boon('blitz-reset', 'charges') && dashCooldowns.length && this.kit?.dash; refunded++) {
         dashCooldowns.splice(dashCooldowns.indexOf(Math.min(...dashCooldowns)), 1);
         this.event(this.kit.dash, 'ready', p);
-        if (!refunded) this.host.cardWorked?.('blitz-reset', undefined, 'Refunded a tactical charge');
+        if (!refunded) this.host.cardWorked?.('blitz-reset', undefined, 'Refunded a dash charge');
       }
-      this.blitzTimer = this.boon('blitz-reset', 'duration');
+      this.blitzPending = true;
+      this.blitzHit = false;
     }
     this.cached = null;
     if (d.castMs) { state.cast = d.castMs; this.casts.push(cast); }
@@ -535,21 +572,31 @@ export class AbilitySystem {
   }
   private relayEmbers(occupants:readonly number[], source: AbilityId):void {
     const struck=new Set<number>();let count=0;
+    const radius=this.upgraded('ember-relay')?210:this.boon('ember-relay', 'radius');
     for(const id of occupants){const origin=this.host.targets().find(t=>t.id===id&&t.health>0);if(!origin)continue;
-      const target=this.nearby(origin,this.upgraded('ember-relay')?180:this.boon('ember-relay', 'radius')).find(t=>t.id!==id&&!struck.has(t.id)&&!this.host.statuses(t.id).burning);
-      if(!target)continue;struck.add(target.id);this.host.status(target,'burn',1,this.boon('ember-relay', 'burn'),'ember-relay');this.host.damage(target,this.boon('ember-relay', 'direct'),source,'boon:ember-relay');this.event('flashfire','impact',target,{radius:24,length:undefined,arcRadians:undefined,targetIds:[target.id],transformation:'ember-relay'});if(++count>=this.boon('ember-relay', 'targets'))break;
+      const candidates=this.nearby(origin,radius).filter(t=>t.id!==id&&!struck.has(t.id));
+      const unlit=candidates.find(t=>!this.host.statuses(t.id).burning);
+      const target=unlit??candidates[0];
+      if(!target)continue;struck.add(target.id);
+      if(unlit){this.host.status(target,'burn',1,this.boon('ember-relay', 'burn'),'ember-relay');this.host.damage(target,this.boon('ember-relay', 'direct'),source,'boon:ember-relay');}
+      else {this.host.damage(target,this.boon('ember-relay', 'bounce'),source,'boon:ember-relay');}
+      this.event('flashfire','impact',target,{radius:24,length:undefined,arcRadians:undefined,targetIds:[target.id],transformation:'ember-relay'});if(++count>=this.boon('ember-relay', 'targets'))break;
     }
   }
   private stepTethers(ms:number):void {
     if (!this.tethers.length) return;
-    const range = this.boon('live-wire', 'range'), width = this.boon('live-wire', 'width'), interval = this.boon('live-wire', 'interval');
+    const range = this.boon('live-wire', 'range'), width = this.boon('live-wire', 'width'), interval = this.boon('live-wire', 'interval'), snap = this.boon('live-wire', 'snap');
     for(let i=this.tethers.length-1;i>=0;i--){const tether=this.tethers[i],p=this.host.player(),targets=this.host.targets();
       let target=targets.find(t=>t.id===tether.targetId&&t.health>0);
       if(!target){target=targets.filter(t=>t.health>0&&Math.hypot(t.x-p.x,t.y-p.y)<=range&&this.host.visible(p,t)).sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y)||a.id-b.id)[0];if(target){tether.targetId=target.id;this.cached=null;}}
       if(!target||Math.hypot(target.x-p.x,target.y-p.y)>range||!this.host.visible(p,target)){this.tethers.splice(i,1);continue;}
       tether.remaining=countdown(tether.remaining,ms);tether.tick-=ms;
       if(tether.tick<=TIMER_EPSILON){tether.tick+=interval;const ids:number[]=[];
-        for(const victim of this.host.targets().slice(0,ABILITY_LIMITS.targets))if(victim.health>0&&segmentDistance(victim,p,target)<=width/2+victim.radius&&this.host.visible(p,victim)){this.hit('overload',1,victim,this.boon('live-wire', 'tick'),'shock',this.boon('live-wire', 'shock'),false,'boon:live-wire');ids.push(victim.id);}
+        for(const victim of this.host.targets().slice(0,ABILITY_LIMITS.targets))if(victim.health>0&&segmentDistance(victim,p,target)<=width/2+victim.radius&&this.host.visible(p,victim)){
+          const firstCross=!tether.crossed.has(victim.id);
+          if(firstCross)tether.crossed.add(victim.id);
+          this.hit('overload',1,victim,this.boon('live-wire', 'tick')+(firstCross?snap:0),'shock',this.boon('live-wire', 'shock'),false,'boon:live-wire');ids.push(victim.id);
+        }
         this.event('overload','link',p,{entityId:tether.id,targetX:target.x,targetY:target.y,width:width,durationMs:interval,targetIds:ids});
       }
       if(!tether.remaining)this.tethers.splice(i,1);
@@ -563,8 +610,9 @@ export class AbilitySystem {
   private potency(source: AbilityId): number { return this.host.potency?.(abilityKey(source)) ?? 1; }
   private hit(source: AbilityId, potency: number, t: MutationTarget, damage: number, kind?: 'chill' | 'freeze' | 'burn' | 'shock', amount = 1, finalDamage = false, card?: DamageCardKey, settled?: (target: MutationTarget) => void): void {
     // Status is applied before damage so a lethal ability still participates in frozen/burning kill reactions.
+    if (this.blitzPending && ABILITY_CATALOG[source].slot === 'tactical') this.blitzHit = true;
     if (kind) this.host.status(t, kind, amount, kind === 'burn' ? abilityStat(source, 'burn', potency) : undefined, card==='boon:shard-harvest'?'shard-harvest':source);
-    this.host.damage(t, damage * (finalDamage ? 1 : potency), source, card, settled);
+    if (damage > 0) this.host.damage(t, damage * (finalDamage ? 1 : potency), source, card, settled);
   }
   private radial(cast: Cast, radius: number, damage: number, kind?: 'chill' | 'burn', launch = 0, source = cast.id, finalDamage = false, card?: DamageCardKey): number[] {
     const potency = this.potency(source), ids: number[] = [];
@@ -613,12 +661,12 @@ export class AbilitySystem {
       (from, to, radius) => this.host.traverse(from, to, radius),
     );
   }
-  private deploy(cast: Cast, p: Placement): Deployable {
+  private deploy(cast: Cast, p: Placement, twin = false): Deployable {
     const d = ABILITY_CATALOG[cast.id], wall = d.shape.kind === 'wall' ? d.shape : null;
     if (this.deployables.length >= ABILITY_LIMITS.deployables) this.removeDeployable(this.deployables[0]);
     const duration = d.durationMs, health = abilityStat(cast.id, 'health', cast.id === 'bulwark' ? this.potency(cast.id) : 1);
     const length = wall ? (p.length ?? wall.length) : 0;
-    const entity: Deployable = { id: ++this.serial, ability: cast.id, element: d.element, kind: cast.id === 'glacier' ? 'ice-wall' : cast.id === 'bulwark' ? 'barrier' : 'pylon', x: p.x, y: p.y, angle: cast.angle, length, thickness: wall?.thickness ?? 0, radius: cast.id === 'tesla-pylon' ? (p.bodyRadius ?? 18) : 0, remainingMs: duration, durationMs: duration, health, maxHealth: health, tick: 500, assault: 250, shockCooldown: 0, linkCooldowns: new Map() };
+    const entity: Deployable = { id: ++this.serial, ability: cast.id, element: d.element, kind: cast.id === 'glacier' ? 'ice-wall' : cast.id === 'bulwark' ? 'barrier' : 'pylon', x: p.x, y: p.y, angle: cast.angle, length, thickness: wall?.thickness ?? 0, radius: cast.id === 'tesla-pylon' ? (p.bodyRadius ?? 18) : 0, remainingMs: duration, durationMs: duration, health, maxHealth: health, tick: 500, assault: 250, shockCooldown: 0, linkCooldowns: new Map(), ...(twin ? { twin: true } : {}) };
     this.deployables.push(entity); this.states[d.slot].active = Math.max(this.states[d.slot].active, duration);
     this.event(cast.id, 'tick', p, { entityId: entity.id, durationMs: duration, angle: cast.angle, ...(wall ? { length } : {}) });
     return entity;
@@ -638,7 +686,8 @@ export class AbilitySystem {
     const d = ABILITY_CATALOG[cast.id];
     let ids: number[] = [];
     if (d.slot === 'dash') {
-      const distance = (d.shape.kind==='dash'?d.shape.distance:150)*(this.host.dashDistanceScale?.(cast)??1);
+      const onIceRoad = this.zones.some(z => z.purpose === 'ice-road' && segmentDistance(cast, z, { x: z.x2, y: z.y2 }) <= z.width / 2 + 12 && this.host.visible(this.closestOnStrip(cast, z), cast));
+      const distance = (d.shape.kind==='dash'?d.shape.distance:150)*(this.host.dashDistanceScale?.(cast)??1)*(onIceRoad?1.35:1);
       const endPoint = { x: cast.x + Math.cos(cast.angle) * distance, y: cast.y + Math.sin(cast.angle) * distance };
       this.dash = { x: Math.cos(cast.angle) * distance, y: Math.sin(cast.angle) * distance, angle: cast.angle, remaining: DASH_DURATION_MS, potency: this.potency(cast.id), hit: new Set(), start: { x: cast.x, y: cast.y } };
       this.dashImmune = Math.max(this.dashImmune,cast.id==='afterburn'?PYRO_DASH_INVULNERABLE_MS:DASH_INVULNERABLE_MS);
@@ -655,10 +704,12 @@ export class AbilitySystem {
         const radius = cast.radius ?? 210, potency = this.potency(cast.id), damage = abilityStat(cast.id, 'hit');
         const pulled: number[] = [];
         if (this.host.has('spreading-nova')) {
+          const pullSpeed = this.boon('spreading-nova', 'pullSpeed');
           for (const t of this.nearby(cast, Math.max(this.boon('spreading-nova', 'pullRadius'), radius))) {
             const dx = cast.x - t.x, dy = cast.y - t.y, dist = Math.hypot(dx, dy);
-            if (dist > 28 && this.host.launch(t, dx / dist * 250, dy / dist * 250, undefined, 'spreading-nova') === true) pulled.push(t.id);
+            if (dist > 28 && this.host.launch(t, dx / dist * pullSpeed, dy / dist * pullSpeed, undefined, 'spreading-nova') === true) pulled.push(t.id);
           }
+          this.delayedPulses.push({ id: cast.id, x: cast.x, y: cast.y, radius: this.boon('spreading-nova', 'pulseRadius'), damage: this.boon('spreading-nova', 'pulse'), chill: 2, card: 'boon:spreading-nova', delay: 300 });
         }
         const base = radius > 210 ? new Set(this.nearby(cast, 210).map(t => t.id)) : undefined;
         const extra: MutationTarget[] = [];
@@ -676,21 +727,27 @@ export class AbilitySystem {
           const moved = this.host.targets().filter(t => t.health > 0 && pulled.includes(t.id));
           if (moved.length) this.host.cardWorked?.('spreading-nova', moved[0], `pulled ${moved.length} in`);
         }
+        if (this.blitzPending && this.blitzHit) { this.blitzTimer = this.boon('blitz-reset', 'duration'); this.blitzPending = this.blitzHit = false; }
         this.event(cast.id, 'impact', cast, { radius, targetIds: ids }); return;
       }
       case 'flashfire': {
         const potency = this.potency(cast.id), detonation = abilityStat(cast.id, 'detonation'), shove = abilityStat(cast.id, 'shove');
+        const detonateStagger = abilityStat(cast.id, 'stagger'), shoveStagger = abilityStat(cast.id, 'shove-stagger');
         for (const target of this.nearby(cast, 300)) {
           const angle = Math.atan2(target.y - cast.y, target.x - cast.x);
           const offset = angle - cast.angle;
           if (Math.abs(Math.atan2(Math.sin(offset), Math.cos(offset))) > 1.22 / 2) continue;
           if (this.host.statuses(target.id).burning) {
             this.host.consumeBurn(target.id);
-            this.hit(cast.id, potency, target, detonation, 'shock', 600);
+            this.host.stagger?.(target, detonateStagger);
+            this.hit(cast.id, potency, target, detonation);
+            const splash = this.nearby(target, 75).find(v => v.id !== target.id && !this.host.statuses(v.id).burning);
+            if (splash) this.host.status(splash, 'burn', 1, RIG_BURN_DAMAGE * potency, cast.id);
             this.event(cast.id, 'burst', target, { radius: 42, length: undefined, arcRadians: undefined, targetIds: [target.id] });
           } else {
-            this.host.launch(target, Math.cos(angle) * 290, Math.sin(angle) * 290, undefined, cast.id);
-            this.hit(cast.id, potency, target, shove, 'shock', 300);
+            this.host.launch(target, Math.cos(angle) * 360, Math.sin(angle) * 360, undefined, cast.id);
+            this.host.stagger?.(target, shoveStagger);
+            this.hit(cast.id, potency, target, shove);
             ids.push(target.id);
           }
         }
@@ -705,13 +762,17 @@ export class AbilitySystem {
         if(this.host.has('live-wire')) {
           const cursor=this.aimPoint??{x:cast.x+Math.cos(cast.angle)*this.boon('live-wire', 'range'),y:cast.y+Math.sin(cast.angle)*this.boon('live-wire', 'range')};
           const target=this.nearby(cast,this.boon('live-wire', 'range')).sort((a,b)=>Math.hypot(a.x-cursor.x,a.y-cursor.y)-Math.hypot(b.x-cursor.x,b.y-cursor.y)||a.id-b.id)[0];
-          if(target){if(this.tethers.length>=4)this.tethers.shift();this.tethers.push({id:++this.serial,targetId:target.id,remaining:this.boon('live-wire', 'duration')*(this.upgraded('live-wire')?1.5:1),tick:this.boon('live-wire', 'interval')});ids=[target.id];this.event('overload','link',cast,{targetX:target.x,targetY:target.y,targetIds:ids,width:this.boon('live-wire', 'width'),durationMs:this.boon('live-wire', 'interval')});}
-        } else ids = this.chain(cast, abilityStat(cast.id, 'hit'), this.host.has('forked-overload') ? this.boon('forked-overload', 'targets') : 6);
+          if(target){if(this.tethers.length>=4)this.tethers.shift();this.tethers.push({id:++this.serial,targetId:target.id,remaining:this.boon('live-wire', 'duration')*(this.upgraded('live-wire')?1.5:1),tick:this.boon('live-wire', 'interval'),crossed:new Set()});ids=[target.id];if(this.blitzPending)this.blitzHit=true;this.event('overload','link',cast,{targetX:target.x,targetY:target.y,targetIds:ids,width:this.boon('live-wire', 'width'),durationMs:this.boon('live-wire', 'interval')});}
+        } else {
+          ids = this.chain(cast, abilityStat(cast.id, 'hit'), this.host.has('forked-overload') ? this.boon('forked-overload', 'targets') : 6);
+          if (ids.length === 1) this.rebounds.push({ targetId: ids[0], damage: abilityStat(cast.id, 'hit') * abilityStat(cast.id, 'rebound') / 100, potency: this.potency(cast.id), delay: 150 });
+        }
         break;
       case 'bulwark': case 'glacier': case 'tesla-pylon': {
         const placements = cast.placements ?? this.planPlacements(cast);
         const settleVise = placements[0] && this.host.prepareDeckVise?.(placements[0]);
         this.triggerGravityAnchor(cast.id, placements[0]);
+        const twin = placements.length > 1 && (cast.id === 'glacier' || cast.id === 'tesla-pylon');
         for (const p of placements) {
           if(cast.id==='glacier'&&this.host.has('ice-road')){
             const half = this.boon('ice-road', 'length') / 2;
@@ -720,7 +781,7 @@ export class AbilitySystem {
             this.addZone('frost-trail',start,0,this.boon('ice-road', 'duration')*(this.upgraded('ice-road')?1.6:1),this.boon('ice-road', 'pulse'),false,end,this.boon('ice-road', 'width'),'ice-road',cast.id);
             continue;
           }
-          const entity = this.deploy(cast, p), targetIds: number[] = [];
+          const entity = this.deploy(cast, p, twin), targetIds: number[] = [];
           if (cast.id === 'bulwark') {
             const margin = 30, launch = 420, dx = Math.cos(cast.angle), dy = Math.sin(cast.angle);
             const damage = abilityStat(cast.id, 'eruption', this.potency(cast.id));
@@ -742,9 +803,20 @@ export class AbilitySystem {
         const placements = cast.placements ?? this.planPlacements(cast);
         const settleVise = placements[0] && this.host.prepareDeckVise?.(placements[0]);
         this.triggerGravityAnchor(cast.id, placements[0]);
+        const impactScale = placements.length > 1 ? 0.75 : 1;
+        const impactDamage = abilityStat(cast.id, 'impact') * impactScale;
+        const potency = this.potency(cast.id);
         for (const p of placements) {
-          this.addZone(cast.id, p, p.radius ?? 120, d.durationMs, abilityStat(cast.id, 'pulse'));
-          this.event(cast.id, 'impact', cast, { targetX: p.x, targetY: p.y, radius: p.radius ?? 120, durationMs: d.durationMs });
+          const r = p.radius ?? 120;
+          const burstIds: number[] = [];
+          for (const t of this.nearby(p, r)) {
+            this.host.tarSlow?.(t, 1200);
+            this.hit(cast.id, potency, t, impactDamage, 'burn', 1);
+            burstIds.push(t.id);
+          }
+          this.event(cast.id, 'burst', p, { radius: r, targetIds: burstIds });
+          this.addZone(cast.id, p, r, d.durationMs, abilityStat(cast.id, 'pulse'));
+          this.event(cast.id, 'impact', cast, { targetX: p.x, targetY: p.y, radius: r, durationMs: d.durationMs });
         }
         settleVise?.();
         // Triplet plans the first flank before the center. Only name it if placement multiplied.
@@ -763,11 +835,15 @@ export class AbilitySystem {
         this.event(cast.id, 'link', cast, { angle: cast.angle, targetX: end.x, targetY: end.y, targetIds: ids }); break;
       }
       case 'whiteout': this.addZone(cast.id, cast, abilityStat(cast.id, 'radius'), abilityStat(cast.id, 'duration'), abilityStat(cast.id, 'pulse'), true); break;
-      case 'meltdown': this.addZone(cast.id, cast, 130, this.host.has('meltdown-core')?this.boon('meltdown-core', 'duration'):8000, abilityStat(cast.id, 'pulse'), true, undefined, 0, this.host.has('meltdown-core')?'core':undefined); break;
+      case 'meltdown': this.addZone(cast.id, cast, abilityStat(cast.id, 'radius'), this.host.has('meltdown-core')?this.boon('meltdown-core', 'duration'):8000, abilityStat(cast.id, 'pulse'), true, undefined, 0, this.host.has('meltdown-core')?'core':undefined); break;
       case 'overclock':
         this.states.overdrive.active = abilityStat(cast.id, 'duration', this.potency(cast.id));
         this.host.coreWorked?.(cast.id, cast, 'Slowed time');
         break;
+    }
+    if (this.blitzPending && ABILITY_CATALOG[cast.id].slot === 'tactical') {
+      if (this.blitzHit) this.blitzTimer = this.boon('blitz-reset', 'duration');
+      this.blitzPending = this.blitzHit = false;
     }
     this.event(cast.id, 'impact', cast, { angle: cast.angle, targetX: cast.target.x, targetY: cast.target.y, targetIds: ids, durationMs: cast.id==='meltdown'&&this.host.has('meltdown-core')?this.boon('meltdown-core', 'duration'):cast.id==='overclock'?this.states.overdrive.active:d.durationMs });
   }
@@ -775,13 +851,17 @@ export class AbilitySystem {
     if (!anchor || !this.host.has('gravity-anchor')) return;
     const pullIds: number[] = [];
     const owner: GravityAnchorLaunch = { kind: 'gravity-anchor', anchor, reported: false };
-    for (const t of this.nearby(anchor, this.boon('gravity-anchor', 'radius'))) {
+    const radius = this.boon('gravity-anchor', 'radius'), stagger = this.boon('gravity-anchor', 'stagger');
+    for (const t of this.nearby(anchor, radius)) {
       const dx = anchor.x - t.x, dy = anchor.y - t.y, dist = Math.hypot(dx, dy);
-      if (dist > 24) this.host.launch(t, dx / dist * 260, dy / dist * 260, owner);
-      this.host.status(t, 'shock', this.boon('gravity-anchor', 'shock'));
+      if (dist > 24) {
+        const pull = Math.min(540, dist * 3.2);
+        this.host.launch(t, dx / dist * pull, dy / dist * pull, owner);
+      }
+      this.host.stagger?.(t, stagger);
       pullIds.push(t.id);
     }
-    if (pullIds.length) this.event(ability, 'burst', anchor, { radius: this.boon('gravity-anchor', 'radius'), targetIds: pullIds });
+    if (pullIds.length) this.event(ability, 'burst', anchor, { radius, targetIds: pullIds });
   }
   private chain(cast: Cast, damage: number, cap: number): number[] {
     const targets = this.nearby(cast, 520), aim = { x: cast.x + Math.cos(cast.angle) * 520, y: cast.y + Math.sin(cast.angle) * 520 };
@@ -791,13 +871,14 @@ export class AbilitySystem {
     const ids: number[] = []; let origin: AbilityPoint = cast, target = targets[0];
     let extra=0, firstTarget: MutationTarget | undefined;
     const pull = this.host.has('forked-overload'), potency = this.potency(cast.id), added: MutationTarget[] = [];
+    const retention = pull ? 0.9 : 0.85;
     while (target && ids.length < cap+extra) {
-      const n = damage * .85 ** ids.length;
+      const n = damage * retention ** ids.length;
       const before = this.host.statuses(target.id);
       if (!firstTarget) firstTarget = target;
       else if (pull) {
         const dx = firstTarget.x - target.x, dy = firstTarget.y - target.y, dist = Math.hypot(dx, dy);
-        if (dist > 28) this.host.launch(target, dx / dist * 250, dy / dist * 250, undefined, 'forked-overload');
+        if (dist > 28) this.host.launch(target, dx / dist * 440, dy / dist * 440, undefined, 'forked-overload');
       }
       ids.push(target.id);
       const additional = pull && ids.length > 6 + extra;
@@ -819,7 +900,7 @@ export class AbilitySystem {
     const dash = this.dash, before = { ...this.host.player() }, step = Math.min(ms, dash.remaining);
     const blocked = this.host.movePlayer(dash.x * step / DASH_DURATION_MS, dash.y * step / DASH_DURATION_MS);
     const p = this.host.player(), potency = dash.potency;
-    const ramHit = id === 'ram' ? abilityStat(id, 'hit') : 0, ramCrush = id === 'ram' ? abilityStat(id, 'crush') : 0;
+    const ramHit = id === 'ram' ? abilityStat(id, 'hit') : 0, ramCrush = id === 'ram' ? abilityStat(id, 'crush') : 0, ramWallCrush = id === 'ram' ? abilityStat(id, 'wall-crush') : 0;
     const contacts=this.host.targets().slice(0, ABILITY_LIMITS.targets);
     if(this.host.orderedDashContacts?.())contacts.sort((a,b)=>(sweptCircle(before,p,a,22+a.radius)??Infinity)-(sweptCircle(before,p,b,22+b.radius)??Infinity)||a.id-b.id);
     for (const t of contacts) {
@@ -830,13 +911,18 @@ export class AbilitySystem {
         const side = (t.x - p.x) * -Math.sin(dash.angle) + (t.y - p.y) * Math.cos(dash.angle) < 0 ? -1 : 1;
         const dx = -Math.sin(dash.angle) * side, dy = Math.cos(dash.angle) * side;
         const shove = { x: t.x + dx * 90, y: t.y + dy * 90 };
-        const crush = this.deployables.some(wall => wall.kind === 'barrier' && wall.health > 0 && this.touches(wall, t, shove, t.radius));
+        const bulwarkCrush = this.deployables.some(wall => wall.kind === 'barrier' && wall.health > 0 && this.touches(wall, t, shove, t.radius));
+        const wallPin = !bulwarkCrush && !this.host.traverse(t, shove, t.radius);
+        const crush = bulwarkCrush || wallPin;
         if (!crush && !bodyChecked) this.host.launch(t, dx * 350, dy * 350, undefined, id);
-        const contact = () => { this.hit(id, potency, t, (crush ? ramCrush : ramHit), 'shock', abilityStat(id, crush ? 'crush-stagger' : 'stagger')); };
+        const contact = () => {
+          this.host.stagger?.(t, abilityStat(id, crush ? 'crush-stagger' : 'stagger'));
+          this.hit(id, potency, t, bulwarkCrush ? ramCrush : wallPin ? ramWallCrush : ramHit);
+        };
         if (this.host.dashContact) this.host.dashContact(t, contact); else contact();
         if (crush) {
           this.event(id, 'burst', t, { radius: 32, targetIds: [t.id] });
-          if (this.host.has('reinforced-bulwark')) {
+          if (bulwarkCrush && this.host.has('reinforced-bulwark')) {
             const shockIds = this.radial({ id: 'bulwark', x: t.x, y: t.y, angle: dash.angle, target: t, remaining: 0 }, 110, this.boon('reinforced-bulwark', 'area'), undefined, 240, id, true, 'boon:reinforced-bulwark');
             this.event('bulwark', 'burst', t, { radius: 110, targetIds: shockIds });
           }
@@ -848,25 +934,28 @@ export class AbilitySystem {
     if (dash.remaining <= 0 || blocked) {
       this.dash = null;
       this.host.dashEnded?.(p,dash.start,dash.hit);
-      if (id === 'frost-trail' || id === 'afterburn') this.addZone(id, dash.start, 0, abilityStat(id, 'duration', potency), 0, false, p, id === 'frost-trail' ? abilityStat(id, 'width') : 44);
+      if (id === 'frost-trail' || id === 'afterburn') this.addZone(id, dash.start, 0, abilityStat(id, 'duration', potency), id === 'afterburn' ? abilityStat(id, 'pulse') : 0, false, p, id === 'frost-trail' ? abilityStat(id, 'width') : 44);
       if (id === 'static-step') {
         let origin: AbilityPoint = p;
         const stun = abilityStat(id, 'stun', potency);
+        const zap = abilityStat(id, 'hit');
         const struck = new Set<number>();
         for (let hop = 0; hop < 3; hop++) {
           const target = this.nearby(origin, 160).find(enemy => !struck.has(enemy.id));
           if (!target) break;
           struck.add(target.id);
           if (!this.staticRecovery.has(target.id)) {
-            this.host.status(target, 'shock', stun, undefined, 'static-step');
+            this.hit(id, potency, target, zap, 'shock', stun);
             this.staticRecovery.set(target.id, (target.immovable || target.resistant ? 350 : stun) + abilityStat(id, 'stunRecovery', 1));
+          } else {
+            this.hit(id, potency, target, zap);
           }
           this.event(id, 'link', origin, { targetX: target.x, targetY: target.y, targetIds: [target.id] });
           origin = target;
         }
       }
       if (this.host.has('impact-thruster')) {
-        const blastIds = this.radial({ id, x: p.x, y: p.y, angle: dash.angle, target: p, remaining: 0 }, this.boon('impact-thruster', 'radius'), this.boon('impact-thruster', 'area'), undefined, 320, id, true, 'boon:impact-thruster');
+        const blastIds = this.radial({ id, x: p.x, y: p.y, angle: dash.angle, target: p, remaining: 0 }, this.boon('impact-thruster', 'radius'), this.boon('impact-thruster', 'area'), undefined, 360, id, true, 'boon:impact-thruster');
         this.event(id, 'burst', p, { radius: this.boon('impact-thruster', 'radius'), targetIds: blastIds });
       }
       this.event(id, 'dash-end', dash.start, { targetX: p.x, targetY: p.y, angle: dash.angle, targetIds: [...dash.hit] });
@@ -910,7 +999,7 @@ export class AbilitySystem {
           const inside = zone.shape === 'circle' ? Math.hypot(t.x - zone.x, t.y - zone.y) <= zone.radius + t.radius : segmentDistance(t, zone, { x: zone.x2, y: zone.y2 }) <= zone.width / 2 + t.radius;
           const origin = zone.shape === 'strip' ? this.closestOnStrip(t, zone) : zone;
           if (!inside || !this.host.visible(origin, t)) continue;
-          if(zone.purpose==='fissure') {this.host.status(t,'shock',this.boon('fault-line', 'shock'));this.host.damage(t,zone.damage,zone.source,'boon:fault-line');ids.push(t.id);continue;}
+          if(zone.purpose==='fissure') {this.host.stagger?.(t,this.boon('fault-line', 'stagger'));this.host.damage(t,zone.damage,zone.source,'boon:fault-line');ids.push(t.id);continue;}
           if (zone.purpose === 'ice-road') { const chilled = this.host.statuses(t.id).chilled; this.host.status(t, 'chill', this.boon('ice-road', 'stacks'), undefined, 'ice-road'); if (chilled) this.host.damage(t, zone.damage, zone.source, 'boon:ice-road'); else if (this.host.statuses(t.id).chilled) newlyChilled.push(t); ids.push(t.id); continue; }
           const watchedChill = zone.ability === 'frost-trail' && !this.host.statuses(t.id).chilled;
           if (zone.ability === 'frost-trail' || zone.ability === 'whiteout') this.host.status(t, 'chill', zone.ability === 'frost-trail' ? abilityStat(zone.ability, 'stacks') : 1, undefined, zone.ability); else this.host.status(t, 'burn', 1, burn, zone.ability==='flashfire'?'scorched-fan':zone.source);
@@ -930,7 +1019,33 @@ export class AbilitySystem {
         if(zone.element==='pyro'&&this.host.has('ember-relay')&&(zone.pulses*250)%this.boon('ember-relay', 'interval')===0)this.relayEmbers(ids, zone.source);
         this.event(zone.ability, 'tick', zone, { entityId: zone.id, radius: zone.radius, targetIds: ids, targetX: zone.x2, targetY: zone.y2, width: zone.width, ...(zone.shape === 'strip' ? { length: Math.hypot(zone.x2-zone.x,zone.y2-zone.y) } : zone.ability === 'flashfire' ? { length: undefined, arcRadians: undefined } : {}) });
       }
-      if (zone.remainingMs <= 0) { this.zones.splice(i, 1); if(this.zoneSlot(zone)==='power')this.host.powerExpired?.(zone,zone.id); if(zone.purpose==='core'){this.immune=Math.max(this.immune,this.boon('meltdown-core', 'protection'));const ids=this.radial({id:'meltdown',x:zone.x,y:zone.y,angle:0,target:zone,remaining:0},this.boon('meltdown-core', 'radius'),this.boon('meltdown-core', 'area')*(this.upgraded('meltdown-core')?4/3:1),'burn',0,'meltdown',true,'boon:meltdown-core');this.event('meltdown','burst',zone,{radius:this.boon('meltdown-core', 'radius'),targetIds:ids});} this.event(zone.ability, 'end', zone, { entityId: zone.id }); }
+      if (zone.remainingMs <= 0) {
+        this.zones.splice(i, 1);
+        if (zone.purpose === 'fissure') {
+          const dx = zone.x2 - zone.x, dy = zone.y2 - zone.y, len = Math.hypot(dx, dy) || 1;
+          const px = -dy / len, py = dx / len;
+          for (const t of this.host.targets().slice(0, ABILITY_LIMITS.targets)) {
+            if (t.health <= 0 || segmentDistance(t, zone, { x: zone.x2, y: zone.y2 }) > zone.width / 2 + t.radius) continue;
+            const side = ((t.x - zone.x) * px + (t.y - zone.y) * py) >= 0 ? 1 : -1;
+            this.host.launch(t, px * 360 * side, py * 360 * side, undefined, 'fault-line');
+          }
+        }
+        if(this.zoneSlot(zone)==='power')this.host.powerExpired?.(zone,zone.id);
+        if(zone.purpose==='core'){
+          const coreRadius = this.boon('meltdown-core', 'radius');
+          const coreDamage = this.boon('meltdown-core', 'area') * (this.upgraded('meltdown-core') ? 500 / 380 : 1);
+          this.immune=Math.max(this.immune,this.boon('meltdown-core', 'protection'));
+          const ids=this.radial({id:'meltdown',x:zone.x,y:zone.y,angle:0,target:zone,remaining:0},coreRadius,coreDamage,'burn',480,'meltdown',true,'boon:meltdown-core');
+          if (this.host.cinderPool) {
+            for (let k = 0; k < 4; k++) {
+              const a = k * Math.PI / 2;
+              this.host.cinderPool({ x: zone.x + Math.cos(a) * 120, y: zone.y + Math.sin(a) * 120 }, 1);
+            }
+          }
+          this.event('meltdown','burst',zone,{radius:coreRadius,targetIds:ids});
+        }
+        this.event(zone.ability, 'end', zone, { entityId: zone.id });
+      }
     }
   }
   private closestOnStrip(t: AbilityPoint, zone: Zone): AbilityPoint {
@@ -968,12 +1083,17 @@ export class AbilitySystem {
           this.event('bulwark', 'burst', d, { entityId: d.id, radius: 110, targetIds: shockIds });
         }
       }
-      if(d.kind==='barrier'&&this.host.has('siege-plow')&&d.tick<=TIMER_EPSILON){d.tick+=this.boon('siege-plow', 'interval');for(const t of this.nearby(d,d.length/2+50))if(this.touches(d,t,t,t.radius+20)){if(this.host.launch(t,Math.cos(d.angle)*420,Math.sin(d.angle)*420,undefined,'siege-plow'))this.host.cardWorked?.('siege-plow',t,'Launched 1 enemy');this.event('bulwark','impact',d,{entityId:d.id,targetIds:[t.id],angle:d.angle,transformation:'siege-plow'});}}
+      if(d.kind==='barrier'&&this.host.has('siege-plow')&&d.tick<=TIMER_EPSILON){d.tick+=this.boon('siege-plow', 'interval');const plowDmg=this.boon('siege-plow','damage');for(const t of this.nearby(d,d.length/2+50))if(this.touches(d,t,t,t.radius+20)){this.host.damage(t,plowDmg,'bulwark','boon:siege-plow');if(this.host.launch(t,Math.cos(d.angle)*420,Math.sin(d.angle)*420,undefined,'siege-plow'))this.host.cardWorked?.('siege-plow',t,'Launched 1 enemy');this.event('bulwark','impact',d,{entityId:d.id,targetIds:[t.id],angle:d.angle,transformation:'siege-plow'});}}
       if (d.kind === 'pylon' && d.health > 0) {
+        const moved = d.x !== priorX || d.y !== priorY;
+        d.moved = moved;
+        const movingMult = moved && this.host.has('pilgrim-pylon') ? 1 + this.boon('pilgrim-pylon', 'movingBonus') / 100 : 1;
+        const twinMult = d.twin ? 0.75 : 1;
+        const pylonScale = movingMult * twinMult;
         const pulse = d.tick <= TIMER_EPSILON;
         if (pulse) {
           d.tick += 500;
-          const potency = this.potency(d.ability), damage = abilityStat(d.ability, 'zap');
+          const potency = this.potency(d.ability), damage = abilityStat(d.ability, 'zap') * pylonScale;
           for (const t of this.nearby(d, 220).slice(0, 1)) { this.hit(d.ability, potency, t, damage, 'shock', 120); this.event(d.ability, 'link', d, { entityId: d.id, targetX: t.x, targetY: t.y, targetIds: [t.id] }); }
         }
         for (const [id, remaining] of d.linkCooldowns) {
@@ -982,8 +1102,8 @@ export class AbilitySystem {
           else d.linkCooldowns.set(id, next);
         }
         if (this.linkActive(d, p)) {
-          const potency = this.potency(d.ability), damage = abilityStat(d.ability, 'link'), ids: number[] = [];
-          const moved = d.x !== priorX || d.y !== priorY, caught: MutationTarget[] = [];
+          const potency = this.potency(d.ability), damage = abilityStat(d.ability, 'link') * pylonScale, linkShock = abilityStat(d.ability, 'link-shock'), ids: number[] = [];
+          const caught: MutationTarget[] = [];
           const prior = moved ? {...d, x: priorX, y: priorY} : d;
           for (let i = 0; i < Math.min(targets.length, ABILITY_LIMITS.targets); i++) {
             const t = targets[i];
@@ -995,16 +1115,36 @@ export class AbilitySystem {
             const extraContact = moved && (!this.linkActive(prior, p) || !this.host.visible(prior, t) ||
               !sweptLinkContact(previous, t, prior, this.hasPreviousMarine && this.linkActive(prior, this.previousMarine) ? this.previousMarine : p, p, 14));
             d.linkCooldowns.set(t.id, 500);
-            this.hit(d.ability, potency, t, damage, 'shock', 120, false,
+            this.hit(d.ability, potency, t, damage, 'shock', linkShock, false,
               extraContact ? 'boon:pilgrim-pylon' : undefined, extraContact ? victim => caught.push(victim) : undefined);
             ids.push(t.id);
           }
           if (caught.length) this.host.cardWorked?.('pilgrim-pylon', caught[0], `Moving link caught ${caught.length} more`);
-          if (ids.length || pulse) this.event(d.ability, 'link', d, { entityId: d.id, targetX: p.x, targetY: p.y, width: 28, targetIds: ids, transformation: ids.length&&(d.x!==priorX||d.y!==priorY)?'pilgrim-pylon':undefined });
+          if (ids.length || pulse) this.event(d.ability, 'link', d, { entityId: d.id, targetX: p.x, targetY: p.y, width: 28, targetIds: ids, transformation: ids.length&&moved?'pilgrim-pylon':undefined });
         }
         if (pulse) this.event(d.ability, 'tick', d, { entityId: d.id });
       }
       if (d.health <= 0 || d.remainingMs <= 0) this.removeDeployable(d);
+    }
+    // Twin Pylon static fence between both live pylons.
+    const livePylons = this.deployables.filter(d => d.kind === 'pylon' && d.health > 0);
+    if (livePylons.length >= 2 && this.host.has('twin-pylon')) {
+      const [a, b] = livePylons;
+      if (this.host.visible(a, b)) {
+        for (const [id, rem] of this.fenceCooldowns) {
+          const next = countdown(rem, ms);
+          if (!next) this.fenceCooldowns.delete(id);
+          else this.fenceCooldowns.set(id, next);
+        }
+        const ids: number[] = [];
+        for (const t of targets.slice(0, ABILITY_LIMITS.targets)) {
+          if (t.health <= 0 || this.fenceCooldowns.has(t.id) || segmentDistance(t, a, b) > 14 + t.radius || !this.host.visible(a, t)) continue;
+          this.fenceCooldowns.set(t.id, 500);
+          this.hit('tesla-pylon', this.potency('tesla-pylon'), t, 20, 'shock', 200, false, 'boon:twin-pylon');
+          ids.push(t.id);
+        }
+        if (ids.length) this.event('tesla-pylon', 'link', a, { entityId: a.id, targetX: b.x, targetY: b.y, width: 24, targetIds: ids });
+      }
     }
   }
   private hasPylon(): boolean { for (const d of this.deployables) if (d.kind === 'pylon') return true; return false; }
@@ -1104,7 +1244,8 @@ export class AbilitySystem {
     if(slot==='power')this.host.powerExpired?.(d,d.id);
     this.states[slot].active = Math.max(0, ...this.deployables.filter(x => ABILITY_CATALOG[x.ability].slot === slot).map(x => x.remainingMs), ...this.zones.filter(x => this.zoneSlot(x) === slot).map(x => x.remainingMs));
     if (d.kind === 'ice-wall') {
-      const radius = abilityStat(d.ability, 'burst-radius'), damage = abilityStat(d.ability, deliberate ? 'manual' : 'passive'), bonus = abilityStat(d.ability, 'chilled-bonus'), potency = this.potency(d.ability), ids: number[] = [];
+      const twinScale = d.twin ? 0.75 : 1;
+      const radius = abilityStat(d.ability, 'burst-radius'), damage = abilityStat(d.ability, deliberate ? 'manual' : 'passive') * twinScale, bonus = abilityStat(d.ability, 'chilled-bonus') * twinScale, potency = this.potency(d.ability), ids: number[] = [];
       for (const t of this.nearby(d, radius)) {
         this.hit(d.ability, potency, t, damage + (this.host.statuses(t.id).chilled ? bonus : 0), 'chill', 2); ids.push(t.id);
       }
@@ -1134,7 +1275,7 @@ export class AbilitySystem {
     const meltdown = this.active('meltdown');
     if (!whiteout && !meltdown) return;
     this.killDepth++;
-    try { const id = whiteout ? 'whiteout' : 'meltdown', radius = whiteout ? abilityStat(id, 'burst-radius') : 85, ids = this.radial({ id, x: target.x, y: target.y, angle: 0, target, remaining: 0 }, radius, abilityStat(id, 'burst'), whiteout ? 'chill' : 'burn'); this.event(id, 'burst', target, { radius, targetIds: ids }); }
+    try { const id = whiteout ? 'whiteout' : 'meltdown', radius = abilityStat(id, 'burst-radius'), ids = this.radial({ id, x: target.x, y: target.y, angle: 0, target, remaining: 0 }, radius, abilityStat(id, 'burst'), whiteout ? 'chill' : 'burn'); this.event(id, 'burst', target, { radius, targetIds: ids }); }
     finally { this.killDepth--; }
     this.cached = null;
   }
@@ -1148,6 +1289,8 @@ export class AbilitySystem {
       let step = remaining;
       for (const cast of this.casts) if (cast.remaining > TIMER_EPSILON) step = Math.min(step, cast.remaining);
       for (const quake of this.afterquakes) if (quake.delay > TIMER_EPSILON) step = Math.min(step, quake.delay);
+      for (const pulse of this.delayedPulses) if (pulse.delay > TIMER_EPSILON) step = Math.min(step, pulse.delay);
+      for (const rebound of this.rebounds) if (rebound.delay > TIMER_EPSILON) step = Math.min(step, rebound.delay);
       if (this.dash) step = Math.min(step, this.dash.remaining);
       if (this.overclocked) step = Math.min(step, this.states.overdrive.active);
       for(const tether of this.tethers)step=Math.min(step,tether.tick,tether.remaining);
@@ -1163,17 +1306,24 @@ export class AbilitySystem {
       if (remaining <= ms + TIMER_EPSILON) this.staticRecovery.delete(id);
       else this.staticRecovery.set(id, remaining - ms);
     }
-    if (!this.immune && !this.dashImmune && !this.blitzTimer && !this.dash && !this.casts.length && !this.zones.length && !this.deployables.length && !this.afterquakes.length && !this.tethers.length && ABILITY_SLOTS.every(slot => !this.states[slot].cooldowns.length && !this.states[slot].active)) return;
+    const player = this.host.player();
+    const inFire = this.zones.some(z => z.element === 'pyro' && !z.attached && (z.shape === 'circle' ? Math.hypot(player.x - z.x, player.y - z.y) <= z.radius : segmentDistance(player, z, { x: z.x2, y: z.y2 }) <= z.width / 2));
+    if (this.host.onFireZone?.(player, inFire)) this.thermalUpdraftTimer = 1500;
+    this.capacitorIcd = countdown(this.capacitorIcd, ms);
+    this.thermalUpdraftTimer = countdown(this.thermalUpdraftTimer, ms);
+    if (!this.immune && !this.dashImmune && !this.blitzTimer && !this.thermalUpdraftTimer && !this.capacitorIcd && !this.dash && !this.casts.length && !this.zones.length && !this.deployables.length && !this.afterquakes.length && !this.delayedPulses.length && !this.rebounds.length && !this.tethers.length && ABILITY_SLOTS.every(slot => !this.states[slot].cooldowns.length && !this.states[slot].active)) return;
     const hostileScale = this.hostileDelta(ms) / ms;
     this.placementCache = null;
     this.cached = null;
     this.immune = countdown(this.immune, ms);
     this.dashImmune = countdown(this.dashImmune, ms);
     this.blitzTimer = countdown(this.blitzTimer, ms);
+    const dashSlow = this.host.has('reserve-thruster') ? 1 / 1.12 : 1;
     for (const slot of ABILITY_SLOTS) {
       const state = this.states[slot];
+      const rate = slot === 'dash' ? rechargeRate * dashSlow : rechargeRate;
       for (let i = state.cooldowns.length - 1; i >= 0; i--) {
-        state.cooldowns[i] = countdown(state.cooldowns[i], ms * rechargeRate);
+        state.cooldowns[i] = countdown(state.cooldowns[i], ms * rate);
         if (state.cooldowns[i] <= 0) { state.cooldowns.splice(i, 1); const id = this.kit?.[slot]; if (id) this.event(id, 'ready', this.host.player()); }
       }
       state.cast = countdown(state.cast, ms);
@@ -1189,7 +1339,26 @@ export class AbilitySystem {
       state.active = countdown(state.active, ms);
       if (wasActive && !state.active && this.kit?.[slot] === 'overclock') this.event('overclock', 'end', this.host.player());
     }
-    for (let i = this.afterquakes.length - 1; i >= 0; i--) { const cast = this.afterquakes[i]; cast.delay = countdown(cast.delay, ms); if (cast.delay <= 0) { this.afterquakes.splice(i, 1); const ids = this.radial(cast, this.boon('afterquake', 'radius'), this.boon('afterquake', 'area'), undefined, 420, cast.id, true, 'boon:afterquake'); this.event(cast.id, 'impact', cast, { targetIds: ids }); } }
+    for (let i = this.afterquakes.length - 1; i >= 0; i--) { const cast = this.afterquakes[i]; cast.delay = countdown(cast.delay, ms); if (cast.delay <= 0) { this.afterquakes.splice(i, 1); const r = this.boon('afterquake', 'radius'); const ids = this.radial(cast, r, this.boon('afterquake', 'area'), undefined, 420, cast.id, true, 'boon:afterquake'); this.event(cast.id, 'impact', cast, { radius: r, targetIds: ids }); } }
+    for (let i = this.delayedPulses.length - 1; i >= 0; i--) {
+      const pulse = this.delayedPulses[i]; pulse.delay = countdown(pulse.delay, ms);
+      if (pulse.delay <= 0) {
+        this.delayedPulses.splice(i, 1);
+        const ids = this.radial({ id: pulse.id, x: pulse.x, y: pulse.y, angle: 0, target: pulse, remaining: 0 }, pulse.radius, pulse.damage, 'chill', 0, pulse.id, true, pulse.card);
+        this.event(pulse.id, 'burst', pulse, { radius: pulse.radius, targetIds: ids });
+      }
+    }
+    for (let i = this.rebounds.length - 1; i >= 0; i--) {
+      const rebound = this.rebounds[i]; rebound.delay = countdown(rebound.delay, ms);
+      if (rebound.delay <= 0) {
+        this.rebounds.splice(i, 1);
+        const target = this.host.targets().find(t => t.id === rebound.targetId && t.health > 0);
+        if (target) {
+          this.hit('overload', rebound.potency, target, rebound.damage, 'shock', 200);
+          this.event('overload', 'burst', target, { radius: 42, targetIds: [target.id] });
+        }
+      }
+    }
     for (let i = this.casts.length - 1; i >= 0; i--) {
       const cast = this.casts[i]; cast.remaining = countdown(cast.remaining, ms);
       if (cast.remaining <= 0) { this.casts.splice(i, 1); this.resolve(cast); }
@@ -1224,8 +1393,19 @@ export class AbilitySystem {
       return [slot, Object.freeze({ slot, id: d.id, division: d.neutral ? null : d.rig, ready: enabled && !this.casts.length && !this.dash && (charges > 0 || slot === 'power' && shatterReady) && (slot !== 'overdrive' || (!state.active && !roomLimited)) && (slot !== 'power' || powerReady), charges, maxCharges: this.maxCharges(slot), cooldownRemainingMs: state.cooldowns.length ? Math.min(...state.cooldowns) : 0, cooldownMs: d.cooldownMs, castRemainingMs: state.cast, activeRemainingMs: state.active, activeMs: Math.max(d.id==='meltdown'&&this.host.has('meltdown-core')?this.boon('meltdown-core', 'duration'):d.id==='overload'&&this.host.has('live-wire')?(this.boon('live-wire', 'duration')*(this.upgraded('live-wire')?1.5:1)):d.id==='overclock'||d.id==='frost-trail'?abilityStat(d.id,'duration',this.potency(d.id)):d.durationMs, ...this.deployables.filter(e => ABILITY_CATALOG[e.ability].slot === slot).map(e => e.durationMs), ...this.zones.filter(e => this.zoneSlot(e) === slot).map(e => e.durationMs)) })];
     })) as AbilitiesSnapshot['slots'] : null;
     return this.cached = Object.freeze({ rig: this.rig, slots: slots && Object.freeze(slots), overdrive: Object.freeze({ charge: this.charge, ready: !!this.kit?.overdrive && this.charge >= 1 && !roomLimited, active: this.states.overdrive.active > 0, activeRemainingMs: this.states.overdrive.active, ...(roomLimited ? {roomLimited: true} : {}) }), invulnerable: this.invulnerable, dashing: this.dashing, hostileTimeScale: this.hostileTimeScale,
-      deployables: Object.freeze(this.deployables.map(d => { const { tick, assault, shockCooldown, linkCooldowns, ...entity } = d; return Object.freeze(entity); })),
+      deployables: Object.freeze(this.deployables.map(d => { const { tick, assault, shockCooldown, linkCooldowns, twin, moved, ...entity } = d; return Object.freeze(entity); })),
       zones: Object.freeze(this.zones.map(z => { const { tick, pulses, damage, source, purpose, ...zone } = z; return Object.freeze(zone); })),
-      links: Object.freeze([...this.deployables.filter(d => this.linkActive(d, p)).map(d => Object.freeze({ id: d.id, ability: 'tesla-pylon' as const, element: 'arc' as const, x: d.x, y: d.y, targetX: p.x, targetY: p.y, width: 28 })), ...this.tethers.flatMap(tether=>{const target=this.host.targets().find(t=>t.id===tether.targetId&&t.health>0);return target&&Math.hypot(target.x-p.x,target.y-p.y)<=this.boon('live-wire', 'range')&&this.host.visible(p,target)?[Object.freeze({id:tether.id,ability:'overload' as const,element:'arc' as const,x:p.x,y:p.y,targetX:target.x,targetY:target.y,width:this.boon('live-wire', 'width')})]:[];})]) });
+      links: Object.freeze([
+        ...this.deployables.filter(d => this.linkActive(d, p)).map(d => Object.freeze({ id: d.id, ability: 'tesla-pylon' as const, element: 'arc' as const, x: d.x, y: d.y, targetX: p.x, targetY: p.y, width: 28 })),
+        ...(() => {
+          const livePylons = this.deployables.filter(d => d.kind === 'pylon' && d.health > 0);
+          if (livePylons.length >= 2 && this.host.has('twin-pylon') && this.host.visible(livePylons[0], livePylons[1])) {
+            const [a, b] = livePylons;
+            return [Object.freeze({ id: a.id * 1000 + b.id, ability: 'tesla-pylon' as const, element: 'arc' as const, x: a.x, y: a.y, targetX: b.x, targetY: b.y, width: 24 })];
+          }
+          return [];
+        })(),
+        ...this.tethers.flatMap(tether=>{const target=this.host.targets().find(t=>t.id===tether.targetId&&t.health>0);return target&&Math.hypot(target.x-p.x,target.y-p.y)<=this.boon('live-wire', 'range')&&this.host.visible(p,target)?[Object.freeze({id:tether.id,ability:'overload' as const,element:'arc' as const,x:p.x,y:p.y,targetX:target.x,targetY:target.y,width:this.boon('live-wire', 'width')})]:[];})
+      ]) });
   }
 }
