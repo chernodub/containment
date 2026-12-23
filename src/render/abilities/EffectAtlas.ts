@@ -94,7 +94,7 @@ export const TEXTURED_FIRE_GLSL = `
   float edge=abs(p.x-bend)/width;
   coverage=(1.-smoothstep(.65,1.,edge))*smoothstep(.01,.13,t)*(1.-smoothstep(.82,1.,t));
   float coal=(1.-smoothstep(.18,.64,edge))*(1.-smoothstep(.36,.78,t));
-  c=mix(vec3(1.45,.21,.012),vec3(7.,5.,2.8),coal);
+  c=mix(vec3(.62,.28,.03),vec3(4.5,3.6,1.4),coal);
  }else if(phase>=${FIRE_FAN_PHASE}.){
   bool peak=phase>=${FIRE_FAN_PHASE + 4}.;
   float halfArc=mod(phase-${FIRE_FAN_PHASE}.,4.);
@@ -126,9 +126,9 @@ export const TEXTURED_FIRE_GLSL = `
   float spine=1.-smoothstep(.018,.28,across);
   float heat=clamp(.19+.37*spine+.52*eddy+.36*grain-.73*along,0.,1.);
   coverage*=.62+.38*smoothstep(.04,.44,heat);
-  c=mix(vec3(.43,.039,.004),vec3(1.82,.38,.018),smoothstep(.05,.61,heat));
-  c=mix(c,vec3(2.84,1.92,.56),smoothstep(.57,1.,heat));
-  c=mix(c,vec3(2.8,2.52,1.95),muzzle*(peak?1.:.58));
+  c=mix(vec3(.62,.28,.03),vec3(2.4,1.25,.08),smoothstep(.05,.61,heat));
+  c=mix(c,vec3(3.2,2.45,.82),smoothstep(.57,1.,heat));
+  c=mix(c,vec3(4.2,3.7,2.4),muzzle*(peak?1.:.58));
  }else if(phase>=200.){
   vec4 fire=effectGraphicTile(floor(phase)-200.,fireUv);
   coverage=graphicCoverage(fire.a);
@@ -149,16 +149,16 @@ export const TEXTURED_FIRE_GLSL = `
   coverage=(1.-smoothstep(.85-aa,.85+aa,tongue))*smoothstep(.0,.13,h)
       *(1.-smoothstep(.86,1.,h))*(1.-smoothstep(.78,1.,abs(p.x)));
   float core=(1.-smoothstep(.12,.67,tongue))*(1.-smoothstep(.26,.65,h));
-  c=mix(vec3(.83,.045,.002),vec3(2.8,.57,.012),1.-smoothstep(.48,.84,tongue));
-  c=mix(c,vec3(4.5,2.95,.65),core*flash);
+  c=mix(vec3(.62,.28,.03),vec3(2.4,1.25,.08),1.-smoothstep(.48,.84,tongue));
+  c=mix(c,vec3(4.5,3.6,1.4),core*flash);
  }else if(phase>=100.){
   // Use the authored fire silhouette for flows aligned along a limb or a jet.
   vec4 fire=effectGraphicSequence(0.,64.,19.,phase-100.,fireUv);
   coverage=graphicCoverage(fire.a);
   float heat=smoothstep(.19,.84,fire.r);
   float core=smoothstep(.35,.72,ink.g)*(1.-smoothstep(.28,.92,fireUv.y));
-  c=mix(vec3(.58,.15,.004),vec3(2.4,.88,.045),heat);
-  c=mix(c,vec3(2.2,1.65,.31),core*heat);
+  c=mix(vec3(.62,.28,.03),vec3(2.4,1.25,.08),heat);
+  c=mix(c,vec3(3.4,2.85,1.15),core*heat);
  }else{
   // Three unequal tongues serve jets and suit exhaust.
   // Source alpha no longer decides the silhouette: broad photo-core islands

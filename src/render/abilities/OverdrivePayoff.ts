@@ -2,11 +2,12 @@ import type { AbilityEvent, RigId } from '../../game/abilities/contract';
 import type { ElementKit } from './ElementKit';
 import { FxMode, type FxSlot } from './FlagshipFx';
 import { ELEMENT_COLORS, UNIT, type AbilityFrame } from './types';
+import { BOON_PALETTE } from '../vfx/BoonPalette';
 
 const WHITE = 0xf4fbff;
 const ICE = ELEMENT_COLORS.cryo;
-const FIRE = ELEMENT_COLORS.pyro;
-const HOT = 0xffc46a;
+const FIRE = BOON_PALETTE.pyro.primary;
+const HOT = BOON_PALETTE.pyro.core;
 const VIOLET = ELEMENT_COLORS.arc;
 const AMBER = ELEMENT_COLORS.kinetic;
 const RIG_COLOR: Readonly<Record<RigId, number>> = { breacher: AMBER, cryo: ICE, pyro: FIRE, arc: VIOLET };
@@ -83,14 +84,57 @@ export class OverdrivePayoff {
         k.mote('shard', px + Math.cos(a) * .6, .3, pz + Math.sin(a) * .6, Math.cos(a) * (3 + v * 5), 1.2 + v * 2.5, Math.sin(a) * (3 + v * 5), .07 + v * .06, .9, 0x5799b0);
       }
     } else if (event.ability === 'meltdown') {
-      const column = k.fx.spawn(FxMode.Pillar, px, pz, .14);
-      column.param = 1; column.range = .82; column.h0 = .05; column.h1 = 2.9; column.color = HOT; column.intensity = 1.3;
-      k.flash(px, pz, HOT, 28, 9, 6, .12);
-      k.flash(px, pz, FIRE, 7, 5, 5, .12);
-
-      k.grade(.8);
+      const column = k.fx.spawn(FxMode.Pillar, px, pz, .18);
+      column.param = 1; column.range = .92; column.h0 = .05; column.h1 = 3.2; column.color = HOT; column.intensity = 1.35;
+      k.flash(px, pz, HOT, 28, 9, 6, .14);
+      k.flash(px, pz, FIRE, 10, 6, 5, .25);
+      k.grade(.75);
       k.camera(.42);
       k.distort(px, pz, 3.5, .007, 1.1, true);
+      if (!k.low) {
+        // Two rising 3D beveled heat rings + 10 tumbling dark molten slag shards.
+        for (let r = 0; r < 2; r++) {
+          k.spawnBoonMesh({
+            kind: 'ring',
+            x: px,
+            y: 0.35 + r * 0.65,
+            z: pz,
+            vy: 2.8 + r * 1.4,
+            scale: 0.62,
+            endScale: 2.6 - r * 0.35,
+            spinY: r ? -3.4 : 3.4,
+            life: 0.48 + r * 0.12,
+            color: FIRE,
+            rimColor: HOT,
+            hdr: 3.2,
+            cover: 0.22,
+            curve: 'burst',
+          });
+        }
+        for (let i = 0; i < 10; i++) {
+          const a = i * 2.39996 + 0.4, v = (i % 5) / 5;
+          k.spawnBoonMesh({
+            kind: 'shard',
+            x: px + Math.cos(a) * 0.55,
+            y: 0.35 + v * 0.4,
+            z: pz + Math.sin(a) * 0.55,
+            vx: Math.cos(a) * (1.8 + v * 2.8),
+            vy: 3.5 + v * 3.0,
+            vz: Math.sin(a) * (1.8 + v * 2.8),
+            gravity: -9,
+            scale: [0.16, 0.24 + v * 0.1, 0.16],
+            endScale: 0.32,
+            spinX: 5.5,
+            spinY: 4.1,
+            life: 0.68 + v * 0.18,
+            color: 0x372717,
+            rimColor: FIRE,
+            hdr: 2.6,
+            cover: 0.85,
+            curve: 'burst',
+          });
+        }
+      }
       for (let i = 0, n = k.low ? 6 : 22; i < n; i++) {
         const a = i * 2.39996, v = (i % 5) / 5;
         k.mote('spark', px, 1.2 + v, pz, Math.cos(a) * (1 + v * 2), 4 + v * 4, Math.sin(a) * (1 + v * 2), .035, .9 + v * .4, i % 2 ? HOT : FIRE);

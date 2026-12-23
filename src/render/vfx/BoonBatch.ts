@@ -130,7 +130,7 @@ void main(){
    float lick=edge(abs(x+.12*sin(phase+h*8.)),.14,.085)*edge(h,.59,.18);
    a*=edge(body,.88,.09)*smoothstep(0.,.16,h)*edge(h,.87,.13);
    // Solar gold-amber -> deep ochre cooling, never hostile crimson-red.
-   c=mix(c*vec3(.78,.36,.07),c*1.85+vec3(.48,.28,.04),heat)+vec3(1.4,1.28,.62)*lick;
+   c=mix(c*vec3(.65,.30,.04),c*1.9+vec3(.45,.26,.04),heat)+vec3(1.6,1.45,.72)*lick;
    cover=.86;
  }else if(kind<4.5){
    float spec=edge(length(p+vec2(.24,-.29)),.16,.09);
@@ -172,15 +172,21 @@ void main(){
        // Keep a subdued cinder bed beneath hostile warnings.
        prioritySample*=.64;
        #endif
-       float edgeDist=fuelSpill(vec2(p.x,-p.y),phase)+.42*(plate.g-.5)+.19*(grain.g-.5);
-       body=edge(edgeDist,0.,.07)*edge(d,.94,.06);
-       heat=max(heat,edge(abs(edgeDist+.055),.046,.043)*grain.b);
+       float edgeDist=fuelSpill(vec2(p.x,-p.y),phase)+.22*(plate.g-.5)+.1*(grain.g-.5);
+       vec3 oilBase,oilEmit;float oilAlpha;
+       fuelOilSurface(edgeDist,vec2(p.x,-p.y)*1.35,phase*1.7,plate.g,grain.g,oilBase,oilEmit,oilAlpha);
+       float diskMask=edge(d,.95,.05);
+       a*=oilAlpha*diskMask;
+       c=oilBase+oilEmit*(.55+.55*heat)+vec3(.92,.68,.18)*vein*heat*.42;
+       cover=.84;
+     }else{
+       a*=body*(.51+.45*heat);
+       // Deep ochre-charred bed -> solar amber embers, avoiding hostile crimson.
+       c=mix(vec3(.045,.030,.016),c*1.88,heat)+vec3(1.1,.78,.20)*vein*heat;
+       cover=.76;
      }
-     a*=body*(.51+.45*heat);
-     // Deep ochre-charred bed -> solar amber embers, avoiding hostile crimson.
-     c=mix(vec3(.08,.045,.018),c*1.84,heat)+vec3(.88,.62,.14)*vein*heat;
    }
-   cover=.76;
+   if(kind<6.5)cover=.76;
  }else if(kind<8.5){
    float angle=atan(p.y,p.x);
    float gate=smoothstep(-.44,-.15,cos(angle*4.+phase));
@@ -211,7 +217,7 @@ void main(){
      float wick=edge(abs(v-.92),.016,.031)*(.48+grit);
      float tail=.35+.65*pow(.5+.5*cos(angle*2.+d*12.+phase*.6),2.);
      a*=rim*smoothstep(.09,.4,d)*(.035+(wick+tongue*.56)*tail);
-     c=mix(c*vec3(.92,.46,.08),vec3(1.9,1.18,.28),wick);
+     c=mix(c*vec3(1.,.58,.14),vec3(2.6,1.95,.55),wick);
      cover=.46;
    }else if(kind<12.5){
      float hex=cos(mod(angle+.523599,1.047198)-.523599)*d;

@@ -215,10 +215,10 @@ export class EvolutionRuntime {
     while (t && hit.size < count) {
       hit.add(t.id);
       const isSeed = hit.size === 1;
-      if (p !== t) this.h.fx(ice ? 'icicle' : 'pulse', p, 0, 290, t, ice ? { id: 'arc-cryo', tier: 3 } : undefined);
+      if (p !== t) this.h.fx(ice ? 'icicle' : 'pulse', p, 0, 290, t, ice ? { id: 'arc-cryo', tier: 3 } : source === 'arc-pyro' ? { id: 'arc-pyro', tier: 3 } : undefined);
       if (source === 'arc-pyro') {
         this.h.status(t, 'burn', 1);
-        this.h.fx('fuse', t, 34, 260);
+        this.h.fx('fuse', t, 34, 260, undefined, { id: 'arc-pyro', tier: 3 });
       }
       if (ice) {
         if (isSeed) this.h.status(t, 'freeze', 550);
@@ -293,7 +293,7 @@ export class EvolutionRuntime {
     const primed = this.primedFuses.get(target.id);
     if (!primed || primed.until <= this.now) return false;
     this.primedFuses.delete(target.id);
-    this.blast(target, early ? 105 : 80, early ? 36 : FORM_EFFECT.Fuse.base, 'fire', 'burn', primed.card);
+    this.blast(target, early ? 105 : 80, early ? 36 : FORM_EFFECT.Fuse.base, 'fire', 'burn', primed.card, 0, undefined, { id: 'weapon-fuse', tier: 2 });
     return true;
   }
   directHit(t: Target, swapped = false) {
@@ -336,10 +336,10 @@ export class EvolutionRuntime {
         }
         break;
       case 'Flare':
-        if (this.h.burning(t.id) && this.ready(`flare:${t.id}`, 350)) this.blast(t, 92, effect, 'fire', 'burn', card);
+        if (this.h.burning(t.id) && this.ready(`flare:${t.id}`, 350)) this.blast(t, 92, effect, 'fire', 'burn', card, 0, undefined, { id: 'weapon-flare', tier: 2 });
         else if (!this.h.burning(t.id)) {
           this.h.status(t, 'burn', 1);
-          this.h.fx('fuse', t, 38, 280);
+          this.h.fx('fuse', t, 38, 280, undefined, { id: 'weapon-flare', tier: 2 });
         }
         break;
       case 'Circuit':
@@ -382,12 +382,12 @@ export class EvolutionRuntime {
         if (first && shot.charged) {
           const token = ++this.fuseToken;
           this.primedFuses.set(t.id, { until: this.now + 550, card, token });
-          this.h.fx('fuse', t, 80, 550);
+          this.h.fx('fuse', t, 80, 550, undefined, { id: 'weapon-fuse', tier: 2 });
           this.later(550, () => {
             const current = this.primedFuses.get(t.id);
             if (!current || current.token !== token) return;
             this.primedFuses.delete(t.id);
-            this.blast(t, 80, effect, 'fire', 'burn', card);
+            this.blast(t, 80, effect, 'fire', 'burn', card, 0, undefined, { id: 'weapon-fuse', tier: 2 });
           });
         }
         break;
@@ -426,7 +426,7 @@ export class EvolutionRuntime {
     for (let i = 0; i < 3; i++) {
       const target = offset(p, shot.angle + (fire ? (i * 2 * Math.PI) / 3 : 0), fire ? 95 : 72 * (i + 1));
       if (!this.h.visible(p, target)) continue;
-      if (fire) this.h.fx('meteor', target, radius, 340 + i * 120);
+      if (fire) this.h.fx('meteor', target, radius, 340 + i * 120, undefined, { id: 'weapon-daybreak', tier: 2, stacks: i });
       this.later((fire ? 340 : 120) + i * 120, () =>
         this.blast(
           target,
@@ -436,6 +436,8 @@ export class EvolutionRuntime {
           fire ? 'burn' : undefined,
           card,
           fire ? 0 : 450,
+          undefined,
+          fire ? { id: 'weapon-daybreak', tier: 2, stacks: i } : undefined,
         ),
       );
     }
@@ -461,7 +463,7 @@ export class EvolutionRuntime {
         const ice = pair === 'arc-cryo',
           [seed] = this.near(p, 175, 1);
         if (!seed) return;
-        if (!ice) this.blast(seed, 96, 20, 'fire', 'burn', undefined, 0, 'fusion:arc-pyro');
+        if (!ice) this.blast(seed, 96, 20, 'fire', 'burn', undefined, 0, 'fusion:arc-pyro', { id: 'arc-pyro', tier: 3 });
         this.chain(p, seed, 4, pair);
         break;
       }
@@ -478,9 +480,9 @@ export class EvolutionRuntime {
         }
         break;
       case 'breacher-pyro':
-        this.h.fx('well', from, 150, 480);
+        this.h.fx('well', from, 150, 480, p, { id: 'breacher-pyro', tier: 3 });
         for (const t of this.near(from, 150, 5)) this.push(t, angle(t, from), Math.min(720, distance(t, from) * 4.5));
-        this.later(480, () => this.blast(from, 120, 46, 'fire', 'burn', undefined, 0, 'fusion:breacher-pyro'));
+        this.later(480, () => this.blast(from, 120, 46, 'fire', 'burn', undefined, 0, 'fusion:breacher-pyro', { id: 'breacher-pyro', tier: 3 }));
         break;
       case 'cryo-pyro':
         this.h.fx('wave', p, 148, 355, undefined, { id: 'cryo-pyro', level: 1, tier: 3 });
@@ -641,8 +643,8 @@ export class EvolutionRuntime {
         const pack = this.near(this.h.player(), 500, 6);
         if (!pack.length) return;
         const p = copy(pack[i % pack.length]);
-        this.h.fx('meteor', p, 105, 330);
-        this.later(330, () => this.blast(p, 105, 62, 'fire', 'burn', 'red-giant'));
+        this.h.fx('meteor', p, 105, 330, undefined, { id: 'red-giant', tier: 3, stacks: count });
+        this.later(330, () => this.blast(p, 105, 62, 'fire', 'burn', 'red-giant', 0, undefined, { id: 'red-giant', tier: 3, stacks: count }));
       });
   }
   overdrive() {
@@ -772,7 +774,16 @@ export class EvolutionRuntime {
   /** Persistent art samples live positions. No damage depends on rendering. */
   visit(draw: SignatureSink) {
     const player = this.h.player();
-    for (const h of this.hunters) draw(h.sun ? 'sun' : 'twister', h, h.sun ? 75 : 82, h.until - this.now);
+    const twisters = this.hunters.filter(h => !h.sun);
+    const whirlLevel = this.kit.counts.pyro >= 5 ? 5 : 3;
+    const whirlTier: 3 | 4 = whirlLevel >= 5 ? 4 : 3;
+    for (const h of this.hunters) {
+      if (h.sun) draw('sun', h, 75, h.until - this.now, undefined, { id: 'second-sun', tier: 3 });
+      else {
+        const partner = twisters.length >= 2 && h === twisters[1] ? twisters[0] : undefined;
+        draw('twister', h, 82, h.until - this.now, partner, { id: 'fire-whirl', level: whirlLevel, tier: whirlTier });
+      }
+    }
     if (this.weights)
       for (let i = 0; i < 2; i++) {
         const w = this.weight(player, i);
@@ -780,7 +791,7 @@ export class EvolutionRuntime {
       }
     if (this.sentry) draw('turret', this.sentry, 28, this.sentry.until - this.now);
     if (this.bird)
-      draw('phoenix', this.bird, 38, this.bird.until - this.now, offset(this.bird, this.bird.direction, -45));
+      draw('phoenix', this.bird, 38, this.bird.until - this.now, offset(this.bird, this.bird.direction, -45), { id: 'phoenix', tier: 3, stacks: this.bird.returning ? 1 : 0 });
     if (this.shards > 0)
       draw('vault', player, this.shards, 1000, undefined, { id: 'frost-vault', stacks: this.shards, tier: 3 });
     if (!this.nodes.length) return;

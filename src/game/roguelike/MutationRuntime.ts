@@ -631,6 +631,7 @@ export class MutationRuntime {
     if(form==='a'){
       const flare=n('flare')*power;
       this.#damage(source,flare,{type:'damage',targetId:String(source.id),amount:flare,source:'secondary',id:`${id}:flare`,cause,creditBoon:card},'boon',undefined,'boon:scavenger','Internal flare');
+      if(!targets.length)this.#host.boonEffect?.('burn',source.x,source.y,undefined,undefined,n('range'),undefined,undefined,card,2,{form});
     }
     if(form==='b'){
       const burst=n('burst')*power;
@@ -643,7 +644,10 @@ export class MutationRuntime {
       if((this.#burns.get(t.id)?.expiresAt??0)>this.#time)continue;
       const lit=this.#ignite(t,{type:'damage',targetId:String(t.id),amount:n('tick'),source:'secondary',id:`${id}:${t.id}`,cause,creditBoon:card},
         n('tick')*power,n('duration')*power,false,false,true);
-      if(lit&&!announced){this.#host.cardWorked?.(card,t.x,t.y,form==='a'?'Flame spread':form==='b'?'Flame passed':undefined);announced=true;}
+      if(lit){
+        this.#host.boonEffect?.('burn',source.x,source.y,t.x,t.y,n('range'),undefined,undefined,card,2,form?{form}:undefined);
+        if(!announced){this.#host.cardWorked?.(card,t.x,t.y,form==='a'?'Flame spread':form==='b'?'Flame passed':undefined);announced=true;}
+      }
     }
   }
 
@@ -662,7 +666,7 @@ export class MutationRuntime {
     }
     this.#burns.set(target.id,burn);
     if(thermal)this.#host.stationEvent?.({kind:'status',actor:target.id,status:'burn',producer:producer??'thermal',amount:duration});
-    if(!old)this.#host.boonEffect?.('burn',target.x,target.y);
+    if(!old)this.#host.boonEffect?.('burn',target.x,target.y,undefined,undefined,undefined,undefined,undefined,'incendiary',1);
     if(newlyBurning&&!resonantSpread)this.#elements.ignited(target,command.cause,command.id);
     return newlyBurning;
   }

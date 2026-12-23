@@ -548,6 +548,7 @@ export class AbilitySystem {
       ...(cast.radius === undefined ? {} : { radius: cast.radius }),
       ...('radius' in preview && preview.radius !== undefined ? { radius: preview.radius } : {}),
       ...('length' in preview && preview.length !== undefined ? { length: preview.length } : {}),
+      ...(d.id === 'napalm-charge' && cast.placements && cast.placements.length > 1 ? { transformation: 'napalm-triplet' as const } : {}),
     });
     if (cast.ground) this.event(cast.id, 'cast', p, { targetX: cast.ground.x, targetY: cast.ground.y, radius: 120, length: undefined, arcRadians: undefined, durationMs: d.castMs });
     if (!d.castMs) this.resolve(cast);
@@ -588,7 +589,7 @@ export class AbilitySystem {
       if(!target)continue;struck.add(target.id);
       if(unlit){this.host.status(target,'burn',1,this.boon('ember-relay', 'burn'),'ember-relay');this.host.damage(target,this.boon('ember-relay', 'direct'),source,'boon:ember-relay');}
       else {this.host.damage(target,this.boon('ember-relay', 'bounce'),source,'boon:ember-relay');}
-      this.event('flashfire','impact',target,{radius:24,length:undefined,arcRadians:undefined,targetIds:[target.id],transformation:'ember-relay'});if(++count>=this.boon('ember-relay', 'targets'))break;
+      this.event('flashfire','impact',origin,{targetX:target.x,targetY:target.y,radius:24,length:undefined,arcRadians:undefined,targetIds:[target.id],transformation:'ember-relay'});if(++count>=this.boon('ember-relay', 'targets'))break;
     }
   }
   private stepTethers(ms:number):void {
@@ -769,7 +770,7 @@ export class AbilitySystem {
         if (cast.ground) {
           const radius = this.boon('scorched-fan', 'radius'), duration = this.boon('scorched-fan', 'duration');
           this.addZone(cast.id, cast.ground, radius, duration, this.boon('scorched-fan', 'pulse'));
-          this.event(cast.id, 'impact', cast, { targetX: cast.ground.x, targetY: cast.ground.y, radius, length: undefined, arcRadians: undefined, durationMs: duration });
+          this.event(cast.id, 'impact', cast, { angle: cast.angle, targetX: cast.ground.x, targetY: cast.ground.y, radius, length: undefined, arcRadians: undefined, durationMs: duration, transformation: 'scorched-fan' });
         }
         break;
       }
@@ -829,9 +830,9 @@ export class AbilitySystem {
             this.hit(cast.id, potency, t, impactDamage, 'burn', 1);
             burstIds.push(t.id);
           }
-          this.event(cast.id, 'burst', p, { radius: r, targetIds: burstIds });
+          this.event(cast.id, 'burst', p, { radius: r, targetIds: burstIds, ...(placements.length > 1 ? { transformation: 'napalm-triplet' as const } : {}) });
           this.addZone(cast.id, p, r, d.durationMs, abilityStat(cast.id, 'pulse'));
-          this.event(cast.id, 'impact', cast, { targetX: p.x, targetY: p.y, radius: r, durationMs: d.durationMs });
+          this.event(cast.id, 'impact', cast, { targetX: p.x, targetY: p.y, radius: r, durationMs: d.durationMs, ...(placements.length > 1 ? { transformation: 'napalm-triplet' as const } : {}) });
         }
         settleVise?.();
         // Triplet plans the first flank before the center. Only name it if placement multiplied.
@@ -1057,7 +1058,7 @@ export class AbilitySystem {
               this.host.cinderPool({ x: zone.x + Math.cos(a) * 120, y: zone.y + Math.sin(a) * 120 }, 1);
             }
           }
-          this.event('meltdown','burst',zone,{radius:coreRadius,targetIds:ids});
+          this.event('meltdown','burst',zone,{radius:coreRadius,targetIds:ids,transformation:'meltdown-core'});
         }
         this.event(zone.ability, 'end', zone, { entityId: zone.id });
       }
@@ -1415,7 +1416,7 @@ export class AbilitySystem {
     })) as AbilitiesSnapshot['slots'] : null;
     return this.cached = Object.freeze({ rig: this.rig, slots: slots && Object.freeze(slots), overdrive: Object.freeze({ charge: this.charge, ready: !!this.kit?.overdrive && this.charge >= 1 && !roomLimited, active: this.states.overdrive.active > 0, activeRemainingMs: this.states.overdrive.active, ...(roomLimited ? {roomLimited: true} : {}) }), invulnerable: this.invulnerable, dashing: this.dashing, hostileTimeScale: this.hostileTimeScale,
       deployables: Object.freeze(this.deployables.map(d => { const { tick, assault, shockCooldown, linkCooldowns, twin, moved, ...entity } = d; return Object.freeze(entity); })),
-      zones: Object.freeze(this.zones.map(z => { const { tick, pulses, damage, source, purpose, ...zone } = z; return Object.freeze(zone); })),
+      zones: Object.freeze(this.zones.map(z => { const { tick, pulses, damage, source, ...zone } = z; return Object.freeze(zone); })),
       links: Object.freeze([
         ...this.deployables.filter(d => this.linkActive(d, p)).map(d => Object.freeze({ id: d.id, ability: 'tesla-pylon' as const, element: 'arc' as const, x: d.x, y: d.y, targetX: p.x, targetY: p.y, width: 28 })),
         ...(() => {

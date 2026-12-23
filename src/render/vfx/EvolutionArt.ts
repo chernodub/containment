@@ -14,6 +14,12 @@ import {
   drawCryoStroke,
   spawnTimeDebtEntry,
 } from './cryoFx';
+import {
+  drawPyroEvolvedMuzzle,
+  drawPyroEvolutionLive,
+  drawPyroEvolutionStroke,
+  type PyroDrawContext,
+} from './pyroFx';
 
 const amber = new Color(BOON_PALETTE.pyro.primary),
   white = new Color(BOON_PALETTE.pyro.core),
@@ -61,6 +67,7 @@ export class EvolutionArt {
       t = f.age / 0.14;
     f.age += dt;
     if (drawCryoMuzzle(q, this.meshPool, x, y, z, a, form, t, this.low)) return;
+    if (drawPyroEvolvedMuzzle(q, x, y, z, a, form, t)) return;
     const frost = form === 'Rime' || form === 'Sleet' || form === 'Hail' || form === 'Prism';
     const spark = form === 'Circuit' || form === 'Fork' || form === 'Halo';
     const fire = form === 'Flare' || form === 'Fuse' || form === 'Daybreak';
@@ -93,11 +100,22 @@ export class EvolutionArt {
       else this.feedback?.shockwave(x, z, radius, strength, duration);
     },
   };
+  private readonly pyroCtx: PyroDrawContext;
   constructor(
     private q: BoonBatch,
     readonly meshPool?: BoonMeshPool,
     readonly feedback?: BoonFeedback,
-  ) {}
+  ) {
+    this.pyroCtx = {
+      batch: q,
+      meshPool,
+      feedback: this.cryoFb,
+      time: 0,
+      low: false,
+      calm: false,
+      spawn3D: false,
+    };
+  }
   get active() {
     return this.flare.age < 0.14 || this.slots.some((s) => s.life > s.age);
   }
@@ -126,6 +144,10 @@ export class EvolutionArt {
     this.time = time;
     this.low = low;
     this.calm = calm;
+    this.pyroCtx.time = time;
+    this.pyroCtx.low = low;
+    this.pyroCtx.calm = calm;
+    this.pyroCtx.spawn3D = false;
     this.spare = Math.max(0, this.q.remaining - (low ? 136 : 330));
     this.debtLiveThisFrame = false;
     this.drawMuzzle(dt);
@@ -138,7 +160,7 @@ export class EvolutionArt {
       if (s.age < s.life && this.q.remaining > this.spare) this.draw(s);
     }
   }
-  private live: SignatureSink = (kind, p, radius, left, to) => {
+  private live: SignatureSink = (kind, p, radius, left, to, meta) => {
     const x = p.x / UNIT,
       z = p.y / UNIT,
       r = radius / UNIT,
@@ -148,6 +170,7 @@ export class EvolutionArt {
       t = this.time,
       fade = Math.min(1, left / 210),
       phase = t * 5;
+    if (drawPyroEvolutionLive(this.pyroCtx, kind, x, z, r, left, u, v, !!to, meta)) return;
     switch (kind) {
       case 'wire':
         if (to) q.line(x, .44, z, u, .44, v, .062, arc, .46 * fade, .32, Cut.Discharge);
@@ -288,6 +311,11 @@ export class EvolutionArt {
         !s.meshSpawned,
       )
     ) {
+      s.meshSpawned = true;
+      return;
+    }
+    this.pyroCtx.spawn3D = !s.meshSpawned;
+    if (drawPyroEvolutionStroke(this.pyroCtx, { kind, x, z, u, v, r, t, age: s.age, life: s.life, meta: s.meta })) {
       s.meshSpawned = true;
       return;
     }
