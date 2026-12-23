@@ -49,6 +49,15 @@ import {
   isOrdnanceBurstId,
   type OrdnanceDrawContext,
 } from './ordnanceFx';
+import {
+  drawLogisticsBurst,
+  emitSpecializationImpact,
+  isLogisticsOrStationId,
+  renderLiveSuitStates,
+  renderLogisticsSites,
+  type LogisticsDrawContext,
+} from './logisticsFx';
+import type { WeaponSpecId } from '../../game/combat/CombatSystem';
 import { gunFlightLift } from '../motion/Tumble';
 
 export interface BoonFeedback {
@@ -166,6 +175,7 @@ class Burst {
   impact = false;
   lit = false;
   meshSpawned = false;
+  healthRestore?: boolean;
   protocol?: GameEffect['protocol'];
   meta?: BoonVisualMeta;
   victims?: readonly { readonly x: number; readonly z: number }[];
@@ -261,7 +271,28 @@ export class BoonVisuals {
     calm: false,
     spawn3D: false,
   };
+  private readonly logCtx: LogisticsDrawContext = {
+    batch: undefined as unknown as BoonBatch,
+    meshPool: undefined,
+    feedback: {
+      flash: (x, y, z, color, intensity, radius, duration, priority) =>
+        this.emitFlash(x, y, z, color, intensity, radius, duration, priority),
+      shock: (x, z, radius, strength, duration, heat = false) =>
+        this.emitShock(x, z, radius, strength, duration, heat),
+    },
+    time: 0,
+    low: false,
+    calm: false,
+    spawn3D: false,
+  };
+  private escalationTier: 0 | 1 | 2 | 3 = 0;
+  private primaryDivision?: DivisionId;
+  private warningNearMarine = false;
   private readonly scratchColor = new T.Color();
+  private readonly specBursts = Array.from({ length: 16 }, () => ({
+    active: false, spec: 'deadeye' as WeaponSpecId, x: 0, y: 0.85, z: 0, angle: 0, radius: 0, isExplosion: false, heat: 0.75, age: 0, life: 0.26, spawned: false,
+  }));
+  private specCursor = 0;
   private readonly showcaseCuts: ShowcaseCutEntry[] = [];
   private showcaseLife = 0;
 
@@ -281,6 +312,8 @@ export class BoonVisuals {
     this.arcCtx.meshPool = this.meshPool;
     this.ordCtx.batch = this.batch;
     this.ordCtx.meshPool = this.meshPool;
+    this.logCtx.batch = this.batch;
+    this.logCtx.meshPool = this.meshPool;
     this.evolution = new EvolutionArt(this.batch, this.meshPool, this.feedback);
   }
 
@@ -293,6 +326,13 @@ export class BoonVisuals {
     this.low = low;
     this.calm = reducedMotion;
     this.meshPool.setOptions(low, reducedMotion, flashScale);
+  }
+
+  /** Build-level escalation & hostile warning state for Tier-3 whisper deck seal. */
+  setBuildState(tier: 0 | 1 | 2 | 3, primaryDiv: DivisionId | undefined, warningNear: boolean): void {
+    this.escalationTier = tier;
+    this.primaryDivision = primaryDiv;
+    this.warningNearMarine = warningNear;
   }
 
   /** Opt-in debug fixture helper to stage deterministic cut galleries without touching simulation. */
@@ -313,8 +353,24 @@ export class BoonVisuals {
       this.count > 0 ||
       this.showcaseLife > 0 ||
       !this.batch.empty ||
-      this.sparks.some(spark => spark.age < 0.16)
+      this.sparks.some(spark => spark.age < 0.16) ||
+      this.specBursts.some(s => s.active)
     );
+  }
+
+  /** Record a timed Berth 13 weapon specialization impact/explosion burst so it persists across frames. */
+  recordSpecBurst(spec: WeaponSpecId, x: number, y: number, z: number, angle: number, radius = 0, isExplosion = false, heat = 0.75): void {
+    const s = this.specBursts[this.specCursor++ % this.specBursts.length];
+    s.active = true;
+    s.spec = spec;
+    s.x = x; s.y = y; s.z = z;
+    s.angle = angle;
+    s.radius = radius;
+    s.isExplosion = isExplosion;
+    s.heat = heat;
+    s.age = 0;
+    s.life = isExplosion ? 0.36 : 0.26;
+    s.spawned = false;
   }
 
   /** Throttled dynamic point-light flash from boons (max 2/frame on High, 0 on Low). */
@@ -451,6 +507,30 @@ export class BoonVisuals {
     const receipt = e.stationReceipt,
       width = receipt && jetWidth[receipt.link];
     if (receipt && width) {
+      // Route Firebreak / Kiln Door through logisticsFx solar gold-amber curtains instead of legacy red-orange throwJet.
+      const b = this.reserve(Priority.Protocol);
+      if (b) {
+        b.kind = 'combustion';
+        b.rank = Priority.Protocol;
+        b.impact = b.singular = b.meshSpawned = false;
+        b.linked = true;
+        b.protocol = undefined;
+        b.meta = e.meta ?? { id: receipt.link, tier: 3 };
+        b.age = 0;
+        b.radius = width;
+        b.x = receipt.origin.x / UNIT;
+        b.z = receipt.origin.y / UNIT;
+        b.u = receipt.endpoint.x / UNIT;
+        b.v = receipt.endpoint.y / UNIT;
+        b.angle = Math.atan2(b.v - b.z, b.u - b.x);
+        b.seed = noise(++this.serial, b.x + b.z) * tau;
+        b.primary = b.secondary = fire;
+        b.primaryHex = BOON_PALETTE.pyro.primary;
+        b.rimHex = BOON_PALETTE.pyro.rim;
+        b.jet = 0;
+        b.life = jetLife;
+        return true;
+      }
       const { origin, endpoint } = receipt;
       this.throwJet(origin, endpoint.x, endpoint.y, width, e.meta);
       if (receipt.link === 'firebreak')
@@ -519,6 +599,7 @@ export class BoonVisuals {
     b.impact = false;
     b.lit = false;
     b.meshSpawned = false;
+    b.healthRestore = e.healthRestore;
     b.linked = linked;
     b.radius = (e.radius ?? 0) / UNIT;
     b.u = (e.targetX ?? e.x) / UNIT;
@@ -609,6 +690,10 @@ export class BoonVisuals {
     this.ordCtx.low = low;
     this.ordCtx.calm = calm;
     this.ordCtx.spawn3D = false;
+    this.logCtx.time = this.time;
+    this.logCtx.low = low;
+    this.logCtx.calm = calm;
+    this.logCtx.spawn3D = false;
     this.batch.begin(low, effectiveFlash);
     let links = 0;
     this.frameFlashes = 0;
@@ -625,6 +710,11 @@ export class BoonVisuals {
 
     // Reserve room for persistent sites before bursts spend the shared batch.
     game?.forEachBoonSite(this.site);
+    if (game) {
+      this.logCtx.spawn3D = false;
+      renderLogisticsSites(this.logCtx, game);
+      renderLiveSuitStates(this.logCtx, game, this.escalationTier, this.primaryDivision, this.warningNearMarine);
+    }
     const focusMark = game?.focusBreakMark;
     if (focusMark && game) {
       const target = game.enemies.snapshot.enemies.find(en => en.id === focusMark.target && en.health > 0);
@@ -674,6 +764,16 @@ export class BoonVisuals {
       const { a, b, seed } = spark,
         t = spark.age / 0.16;
       if (t < 1) this.lightning(a.x, a.z, b.x, b.z, seed, t, 1 - t, false, a.y, b.y, true);
+    }
+    for (const s of this.specBursts) {
+      if (!s.active) continue;
+      s.age += dt;
+      if (s.age >= s.life) { s.active = false; continue; }
+      emitSpecializationImpact(
+        this.batch, this.meshPool, s.x, s.y, s.z, s.angle, s.spec, s.radius, s.isExplosion,
+        low, calm, this.logCtx.feedback, s.age / s.life, !s.spawned, s.heat,
+      );
+      s.spawned = true;
     }
 
     // Optional debug showcase overlay (empty in normal play).
@@ -891,6 +991,17 @@ export class BoonVisuals {
     }
     if (b.meta?.id && !b.impact) {
       const spawn3D = !b.meshSpawned;
+      if (isLogisticsOrStationId(b.meta.id)) {
+        this.logCtx.spawn3D = spawn3D;
+        if (drawLogisticsBurst(
+          this.logCtx,
+          { x, z, u, v, radius: b.radius, angle: b.angle, seed, t, age: b.age, life: b.life, linked: true, healthRestore: b.healthRestore, victims: b.victims, meta: b.meta },
+          esc,
+        )) {
+          b.meshSpawned = true;
+          return;
+        }
+      }
       const handled = drawCryoBurst(
         this.batch,
         this.meshPool,
@@ -1243,6 +1354,17 @@ export class BoonVisuals {
       t = b.age / b.life;
     const esc = resolveEscalation(b.meta, this.low, this.escalation);
     const tier = this.tierFromMeta(b.meta, singular ? 4 : 3);
+    if (isLogisticsOrStationId(b.meta?.id)) {
+      this.logCtx.spawn3D = !b.meshSpawned;
+      if (drawLogisticsBurst(
+        this.logCtx,
+        { x, z, u: b.u, v: b.v, radius: b.radius, angle: b.angle, seed: b.seed, t, age: b.age, life: b.life, linked: b.linked, healthRestore: b.healthRestore, victims: b.victims, meta: b.meta },
+        esc,
+      )) {
+        b.meshSpawned = true;
+        return;
+      }
+    }
     if (isArcProtocolId(b.protocol) || isArcProtocolId(b.meta?.id)) {
       this.arcCtx.spawn3D = !b.meshSpawned;
       if (drawArcProtocol(
@@ -1542,12 +1664,34 @@ export class BoonVisuals {
       travel = this.calm ? 0.58 : 1;
 
     if (kind === 'shield' || kind === 'leech' || (kind === 'overload' && !r)) {
+      if (isLogisticsOrStationId(b.meta?.id)) {
+        this.logCtx.spawn3D = !b.meshSpawned;
+        if (drawLogisticsBurst(
+          this.logCtx,
+          { x, z, u: b.u, v: b.v, radius: r, angle: b.angle, seed, t, age: b.age, life: b.life, linked: b.linked, healthRestore: b.healthRestore, victims: b.victims, meta: b.meta },
+          esc,
+        )) {
+          b.meshSpawned = true;
+          return;
+        }
+      }
       if (kind === 'shield' && r) q.deck(Cut.Glyph, x, z, r * esc.scale, c, fade, t * 0.8, 1.45 * esc.hdr);
       this.restore(b);
       return;
     }
     if (kind === 'charge') {
       if (b.meta?.id) {
+        if (isLogisticsOrStationId(b.meta.id)) {
+          this.logCtx.spawn3D = !b.meshSpawned;
+          if (drawLogisticsBurst(
+            this.logCtx,
+            { x, z, u: b.u, v: b.v, radius: r, angle: b.angle, seed, t, age: b.age, life: b.life, linked: b.linked, healthRestore: b.healthRestore, victims: b.victims, meta: b.meta },
+            esc,
+          )) {
+            b.meshSpawned = true;
+            return;
+          }
+        }
         this.arcCtx.spawn3D = !b.meshSpawned;
         if (drawArcBurst(
           this.arcCtx,
@@ -1582,6 +1726,17 @@ export class BoonVisuals {
     const snap = Cadence.impactSnap(t);
     if (b.meta?.id) {
       const spawn3D = !b.meshSpawned;
+      if (isLogisticsOrStationId(b.meta.id)) {
+        this.logCtx.spawn3D = spawn3D;
+        if (drawLogisticsBurst(
+          this.logCtx,
+          { x, z, u: b.u, v: b.v, radius: r, angle: b.angle, seed, t, age: b.age, life: b.life, linked: b.linked, healthRestore: b.healthRestore, victims: b.victims, meta: b.meta },
+          esc,
+        )) {
+          b.meshSpawned = true;
+          return;
+        }
+      }
       const handled = drawCryoBurst(
         q,
         this.meshPool,
@@ -1900,6 +2055,7 @@ export class BoonVisuals {
 
   clear() {
     for (const spark of this.sparks) spark.age = 1;
+    for (const s of this.specBursts) s.active = false;
     this.nextSpark = 0;
     this.count = 0;
     this.serial = 0;

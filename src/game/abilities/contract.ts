@@ -215,7 +215,10 @@ export type AbilityEventPhase =
 
 export type AbilityEvent = Readonly<{
   transformation?:'siege-plow'|'shard-harvest'|'ember-relay'|'pilgrim-pylon'|'meltdown-core'|'scorched-fan'|'napalm-triplet'|'afterquake'|'fault-line'|'reinforced-bulwark';
-  augment?: 'spreading-nova' | 'twin-glacier' | 'ice-road';
+  /** Distinguishes transformative augments sharing an ability id. */
+  augment?: 'spreading-nova' | 'twin-glacier' | 'ice-road' | 'impact-thruster' | 'gravity-anchor' | 'blitz-reset';
+  /** Presentation-only: Reserve Thruster extra dash charge spent on dash-start. */
+  reserve?: true;
   vortexRadius?: number;
   /** Presentation-only coordinates for bounded targetIds (preserving victims killed by this burst). */
   targets?: readonly { readonly x: number; readonly y: number }[];

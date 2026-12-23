@@ -3,9 +3,18 @@ import { WEAPONS } from '../combat/catalog';
 import type { CombatSystem } from '../combat/CombatSystem';
 import type { WeaponId } from '../combat/types';
 import type { MutationTarget } from './MutationRuntime';
-import { handlingOf, projectHandlingStats, SUPPORT_FORM_IDS, type SupportFormId } from './handlingVariants';
+import { handlingOf, projectHandlingStats, SUPPORT_FORM_IDS, type HandlingForm, type SupportFormId } from './handlingVariants';
 
 type Point = Readonly<{x:number;y:number}>;
+export type SupportCueKind = 'restore' | 'drain' | 'riposte' | 'quickstep' | 'vent' | 'carrier' | 'pierce';
+export type SupportCueExtra = Readonly<{
+ to?: Point;
+ angle?: number;
+ radius?: number;
+ durationMs?: number;
+ health?: boolean;
+ targets?: readonly Point[];
+}>;
 type Target = MutationTarget;
 type CounterPhase = 'recovery'|'windup'|'charge';
 export type SupportShot = {
@@ -25,7 +34,7 @@ type Host = {
  pulse:(targets:readonly Target[], at:Point, direction:Point, freeze:number,chill:number,launch:number)=>void;
  speed:(distance:number,ms:number)=>void;
  paid:(card:SupportFormId,at:Point,outcome:string,restore?:number)=>void;
- cue:(kind:'shield'|'charge'|'overload',at:Point,ms?:number)=>void;
+ cue:(card:SupportFormId,form:HandlingForm|undefined,kind:SupportCueKind,at:Point,extra?:SupportCueExtra)=>void;
 };
 const harvest='breach-harvest', drain='phase-drain', counter='adrenaline-surge', shock='shock-absorber', pierce='piercing-rounds';
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -52,6 +61,7 @@ export class SupportHandling {
  private stepMs=0;
  private counterReady=0;
  private surgeUntil=0;
+ private surgeFormState:HandlingForm|undefined;
  private surgePaid=false;
  private shockReady=0;
  private bank?:{weapon:WeaponId;swap:number;until?:number};
@@ -72,7 +82,7 @@ export class SupportHandling {
  }
  private clearTransient(){
   this.epoch++;this.entry=this.mark=this.bank=this.primer=undefined;this.sites=[];
-  this.crossed=[];this.walking=[];this.misses.clear();this.attacks.clear();this.counterReady=this.surgeUntil=this.shockReady=this.drillReady=0;this.surgePaid=false;
+  this.crossed=[];this.walking=[];this.misses.clear();this.attacks.clear();this.counterReady=this.surgeUntil=this.shockReady=this.drillReady=0;this.surgePaid=false;this.surgeFormState=undefined;
   this.h.clearSlow();
  }
  update(ms:number){
@@ -140,6 +150,10 @@ export class SupportHandling {
   }
  }
  get returnMark(){return this.mark?{...this.mark,remainingMs:Math.max(0,this.mark.until-this.time)}:undefined;}
+ get surgeRemainingMs(){return Math.max(0,this.surgeUntil-this.time);}
+ get surgeForm(){return this.surgeUntil>this.time?this.surgeFormState:undefined;}
+ get shockCarrierRemainingMs(){return this.bank?.until!==undefined?Math.max(0,this.bank.until-this.time):0;}
+ get crossBorePrimer(){return this.primer&&this.time<=this.primer.until?{id:this.primer.id,remainingMs:Math.max(0,this.primer.until-this.time)}:undefined;}
  clearWalk(){this.walking=[];}
  dashStart(){this.entry=this.mark=undefined;this.crossed=[];this.clearWalk();}
  dashCross(t:Target){
@@ -180,29 +194,31 @@ export class SupportHandling {
    const site=this.sites[i];
    const u=Math.max(0,Math.min(1,((site.at.x-from.x)*(to.x-from.x)+(site.at.y-from.y)*(to.y-from.y))/(span*span)));
    const near={x:from.x+u*(to.x-from.x),y:from.y+u*(to.y-from.y)};
-   if(distance(near,site.at)<=this.n(harvest,'radius')&&this.h.visible(near,site.at)&&this.payHarvest(to))this.sites.splice(i,1);
+   if(distance(near,site.at)<=this.n(harvest,'radius')&&this.h.visible(near,site.at)&&this.payHarvest(site.at,to))this.sites.splice(i,1);
   }
  }
- private payHarvest(at:Point){
+ private payHarvest(at:Point,to:Point=this.h.player()){
   const suit=this.combat.snapshot, armor=suit.armor<suit.maxArmor;
   if(!armor&&!this.combat.hasMissingHealth)return false;
   const gain=this.h.restore(harvest,this.n(harvest,armor?'armor':'health'),this.n(harvest,'cap'),!armor);
   if(!gain)return false;
-  this.h.cue('shield',at);this.h.paid(harvest,at,`${armor?'Armor':'Health'} +${supportAmount(gain)}`,gain);return true;
+  this.h.cue(harvest,this.form(harvest),'restore',at,{to,health:!armor});this.h.paid(harvest,at,`${armor?'Armor':'Health'} +${supportAmount(gain)}`,gain);return true;
  }
  private payDrainExtra(at:Point,ids:readonly number[]){
   const gain=this.h.restore(drain,this.n(drain,'armor'),this.n(drain,'cap'));
   let slowed=0;
-  for(const t of this.h.targets())if(ids.includes(t.id)&&this.h.eligible(t)&&this.h.slow(t,this.n(drain,'duration'))>0)slowed++;
-  if(gain)this.h.cue('shield',at);
+  const drained:Point[]=[];
+  for(const t of this.h.targets())if(ids.includes(t.id)&&this.h.eligible(t)&&this.h.slow(t,this.n(drain,'duration'))>0){slowed++;drained.push({x:t.x,y:t.y});}
+  if(gain||slowed)this.h.cue(drain,this.form(drain),'drain',at,{to:this.h.player(),health:gain>0,targets:drained.length?drained:[{x:at.x,y:at.y}]});
   if(gain||slowed)this.h.paid(drain,at,gain?`Drained ${supportAmount(gain)}`:`Slowed ${slowed}`,gain);
  }
  private payDrain(at:Point,ids:readonly number[]){
   const perEnemy=this.form(drain)==='a'?this.n(drain,'armor')*ids.length:this.n(drain,'armor');
   const gain=this.h.restore(drain,perEnemy,this.n(drain,'cap'));
   let slowed=0;
-  for(const t of this.h.targets())if(ids.includes(t.id)&&this.h.eligible(t)&&this.h.slow(t,this.n(drain,'duration'))>0)slowed++;
-  if(gain)this.h.cue('shield',at);
+  const drained:Point[]=[];
+  for(const t of this.h.targets())if(ids.includes(t.id)&&this.h.eligible(t)&&this.h.slow(t,this.n(drain,'duration'))>0){slowed++;drained.push({x:t.x,y:t.y});}
+  if(gain||slowed)this.h.cue(drain,this.form(drain),'drain',at,{to:this.h.player(),health:gain>0,targets:drained.length?drained:[{x:at.x,y:at.y}]});
   if(gain||slowed)this.h.paid(drain,at,gain?`Drained ${supportAmount(gain)}`:`Slowed ${slowed}`,gain);
  }
  beginAttack(id:number){
@@ -219,7 +235,7 @@ export class SupportHandling {
  reloaded(){
   const bank=this.bank;
   if(bank&&bank.until===undefined&&bank.swap===this.combat.weaponSwapRevision&&bank.weapon===this.combat.snapshot.weaponId){
-   bank.until=this.time+this.n(shock,'window');this.h.cue('charge',this.h.player(),this.n(shock,'window'));
+   bank.until=this.time+this.n(shock,'window');
   }
  }
  private checkBank(){
@@ -249,6 +265,7 @@ export class SupportHandling {
    const dmg=this.n(shock,'damage');
    if(dmg>0)for(const t of targets)this.h.strike?.(t,dmg,shock,'Shock carrier');
   }
+  this.h.cue(shock,cone?'a':'b',cone?'vent':'carrier',at,{angle:Math.atan2(direction.y,direction.x),radius});
   this.h.pulse(targets,at,direction,this.n(shock,'freeze'),this.n(shock,'chill'),this.n(shock,'launch'));
  }
  shot(weapon:WeaponId,muzzle:Point,angle:number):SupportShot|undefined{
@@ -307,26 +324,26 @@ export class SupportHandling {
   if(!shot||shot.epoch!==this.epoch||!this.h.eligible(t))return;
   const player=this.h.player(),entry=this.entry;
   if(died&&this.form(harvest)==='a'&&entry&&this.time<=entry.until&&distance(player,t)<=this.n(harvest,'reach')&&distance(entry.from,t)-distance(entry.to,t)>=this.n(harvest,'closer')){
-   if(this.payHarvest(t))this.entry=undefined;
+   if(this.payHarvest(t,player))this.entry=undefined;
   }
   if(died&&this.form(harvest)==='b'&&this.sites.length<2&&distance(shot.muzzle,at)>=this.n(harvest,'range')&&this.h.deck(t)){
    const suit=this.combat.snapshot;
    if(this.h.available(harvest,this.n(harvest,'cap'))>0&&(suit.armor<suit.maxArmor||this.combat.hasMissingHealth)){
     const site={at:{x:t.x,y:t.y},until:this.time+this.n(harvest,'life')};
-    this.sites.push(site);this.h.cue('shield',site.at,this.n(harvest,'life'));
+    this.sites.push(site);
    }
   }
   const fired=shot.phase?.get(t.id), form=this.form(counter);
   // A reply to the native miss can land after recovery ends, but never
   // answers a subsequent swing. Quickstep still needs a live windup on impact.
   if(form&&fired&&(form==='a'||phase===fired.kind)&&(this.attacks.get(t.id)??0)===fired.serial&&this.time>=this.counterReady&&distance(player,t)<=this.n(counter,'range')&&(form==='b'||this.time-(this.misses.get(t.id)??-Infinity)<=this.n(counter,'window'))){
-   this.misses.delete(t.id);this.counterReady=this.time+this.n(counter,'cooldown');this.surgeUntil=this.time+this.n(counter,'duration');
+   this.misses.delete(t.id);this.counterReady=this.time+this.n(counter,'cooldown');this.surgeUntil=this.time+this.n(counter,'duration');this.surgeFormState=form;
    const gain=this.h.restore(counter,this.n(counter,'armor'),this.n(counter,'cap'));
    if(form==='b'&&!died){
     const dmg=this.n(counter,'damage');
     if(dmg>0)this.h.strike?.(t,dmg,counter,'Quickstep');
    }
-   this.surgePaid=gain>0;this.h.cue('overload',player);
+   this.surgePaid=gain>0;this.h.cue(counter,form,form==='b'?'quickstep':'riposte',player,{to:t,durationMs:this.n(counter,'duration')});
    if(gain)this.h.paid(counter,player,`Armor +${supportAmount(gain)}`,gain);
   }
   if(shot.primary)return;

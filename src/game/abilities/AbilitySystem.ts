@@ -85,12 +85,19 @@ export interface AbilityHost {
   powerExpired?: (point: AbilityPoint, id: number) => void;
   prepareDeckVise?: (point:AbilityPoint) => (()=>void)|undefined;
   onDash?: (start: AbilityPoint, end: AbilityPoint) => void;
+  /** Presentation-only boon world effect hook for Logistics slot augments. */
+  boonEffect?: (
+    id: 'reserve-thruster' | 'impact-thruster' | 'blitz-reset' | 'gravity-anchor',
+    x: number,
+    y: number,
+    extra?: { targetX?: number; targetY?: number; radius?: number; angle?: number; durationMs?: number; stacks?: number; tier?: 1 | 2 },
+  ) => void;
   reload: () => void;
   emit: (event: AbilityEvent, x: number, y: number) => void;
 }
 type SlotState = { cooldowns: number[]; cast: number; active: number };
 type Placement = PowerPlacement;
-type Cast = { id: AbilityId; x: number; y: number; angle: number; target: AbilityPoint; remaining: number; placements?: readonly Placement[]; radius?: number; ground?: AbilityPoint };
+type Cast = { id: AbilityId; x: number; y: number; angle: number; target: AbilityPoint; remaining: number; placements?: readonly Placement[]; radius?: number; ground?: AbilityPoint; reserve?: true };
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 type Zone = Mutable<AbilityZoneSnapshot> & { tick: number; pulses: number; damage: number; source: AbilityId; purpose?: 'fissure' | 'ice-road' | 'core' };
 type Deployable = Mutable<DeployableSnapshot> & { tick: number; assault: number; shockCooldown?: number; linkCooldowns: Map<number, number>; twin?: boolean; moved?: boolean };
@@ -529,14 +536,22 @@ export class AbilitySystem {
       if (!cast.placements.length) { this.event(d.id, 'denied', p, { denial: 'blocked' }); return false; }
     }
     // A dash taken while the base charges are all recharging is the one Reserve Thruster added.
-    if (slot === 'dash' && state.cooldowns.length >= d.charges && this.host.has('reserve-thruster')) this.host.cardWorked?.('reserve-thruster', undefined, 'Spent an extra dash charge');
+    if (slot === 'dash' && state.cooldowns.length >= d.charges && this.host.has('reserve-thruster')) {
+      cast.reserve = true;
+      this.host.cardWorked?.('reserve-thruster', undefined, 'Spent an extra dash charge');
+    }
     if (slot === 'overdrive') { this.charge = 0; this.overdriveUses++; } else state.cooldowns.push(d.cooldownMs);
     if (slot === 'tactical' && this.host.has('blitz-reset')) {
       const dashCooldowns = this.states.dash.cooldowns;
+      let refundedCount = 0;
       for (let refunded = 0; refunded < this.boon('blitz-reset', 'charges') && dashCooldowns.length && this.kit?.dash; refunded++) {
         dashCooldowns.splice(dashCooldowns.indexOf(Math.min(...dashCooldowns)), 1);
         this.event(this.kit.dash, 'ready', p);
+        refundedCount++;
         if (!refunded) this.host.cardWorked?.('blitz-reset', undefined, 'Refunded a dash charge');
+      }
+      if (refundedCount > 0) {
+        this.host.boonEffect?.('blitz-reset', p.x, p.y, { durationMs: this.boon('blitz-reset', 'duration'), stacks: refundedCount, tier: 2 });
       }
       this.blitzPending = true;
       this.blitzHit = false;
@@ -701,7 +716,16 @@ export class AbilitySystem {
       this.dash = { x: Math.cos(cast.angle) * distance, y: Math.sin(cast.angle) * distance, angle: cast.angle, remaining: DASH_DURATION_MS, potency: this.potency(cast.id), hit: new Set(), start: { x: cast.x, y: cast.y } };
       this.dashImmune = Math.max(this.dashImmune,cast.id==='afterburn'?PYRO_DASH_INVULNERABLE_MS:DASH_INVULNERABLE_MS);
       this.host.onDash?.({ x: cast.x, y: cast.y }, endPoint);
-      this.event(cast.id, 'dash-start', cast, { angle: cast.angle, targetX: endPoint.x, targetY: endPoint.y, durationMs: DASH_DURATION_MS });
+      if (cast.reserve) {
+        this.host.boonEffect?.('reserve-thruster', cast.x, cast.y, { angle: cast.angle, tier: 1 });
+      }
+      this.event(cast.id, 'dash-start', cast, {
+        angle: cast.angle,
+        targetX: endPoint.x,
+        targetY: endPoint.y,
+        durationMs: DASH_DURATION_MS,
+        ...(cast.reserve ? { reserve: true as const } : {}),
+      });
     } else switch (cast.id) {
       case 'seismic-slam':
         ids = this.radial(cast, SLAM_RADIUS, abilityStat(cast.id, 'hit'), undefined, 700);
@@ -736,7 +760,11 @@ export class AbilitySystem {
           const moved = this.host.targets().filter(t => t.health > 0 && pulled.includes(t.id));
           if (moved.length) this.host.cardWorked?.('spreading-nova', moved[0], `pulled ${moved.length} in`);
         }
-        if (this.blitzPending && this.blitzHit) { this.blitzTimer = this.boon('blitz-reset', 'duration'); this.blitzPending = this.blitzHit = false; }
+        if (this.blitzPending && this.blitzHit) {
+          this.blitzTimer = this.boon('blitz-reset', 'duration');
+          this.blitzPending = this.blitzHit = false;
+          this.host.boonEffect?.('blitz-reset', cast.x, cast.y, { durationMs: this.blitzTimer, tier: 2 });
+        }
         const hasVortex = this.host.has('spreading-nova');
         const vortexRadius = hasVortex ? Math.max(this.boon('spreading-nova', 'pullRadius'), radius) : undefined;
         this.event(cast.id, 'impact', cast, {
@@ -858,7 +886,10 @@ export class AbilitySystem {
         break;
     }
     if (this.blitzPending && ABILITY_CATALOG[cast.id].slot === 'tactical') {
-      if (this.blitzHit) this.blitzTimer = this.boon('blitz-reset', 'duration');
+      if (this.blitzHit) {
+        this.blitzTimer = this.boon('blitz-reset', 'duration');
+        this.host.boonEffect?.('blitz-reset', cast.x, cast.y, { durationMs: this.blitzTimer, tier: 2 });
+      }
       this.blitzPending = this.blitzHit = false;
     }
     this.event(cast.id, 'impact', cast, { angle: cast.angle, targetX: cast.target.x, targetY: cast.target.y, targetIds: ids, durationMs: cast.id==='meltdown'&&this.host.has('meltdown-core')?this.boon('meltdown-core', 'duration'):cast.id==='overclock'?this.states.overdrive.active:d.durationMs });
@@ -877,7 +908,18 @@ export class AbilitySystem {
       this.host.stagger?.(t, stagger);
       pullIds.push(t.id);
     }
-    if (pullIds.length) this.event(ability, 'burst', anchor, { radius, targetIds: pullIds });
+    if (pullIds.length) {
+      this.event(ability, 'burst', anchor, { radius, targetIds: pullIds, augment: 'gravity-anchor' });
+      this.host.boonEffect?.('gravity-anchor', anchor.x, anchor.y, { radius, stacks: pullIds.length, tier: 2 });
+      let tethers = 0;
+      for (const t of this.host.targets()) {
+        if (tethers >= 6) break;
+        if (pullIds.includes(t.id)) {
+          this.host.boonEffect?.('gravity-anchor', t.x, t.y, { targetX: anchor.x, targetY: anchor.y, tier: 1 });
+          tethers++;
+        }
+      }
+    }
   }
   private chain(cast: Cast, damage: number, cap: number): number[] {
     const targets = this.nearby(cast, 520), aim = { x: cast.x + Math.cos(cast.angle) * 520, y: cast.y + Math.sin(cast.angle) * 520 };
@@ -971,8 +1013,10 @@ export class AbilitySystem {
         }
       }
       if (this.host.has('impact-thruster')) {
-        const blastIds = this.radial({ id, x: p.x, y: p.y, angle: dash.angle, target: p, remaining: 0 }, this.boon('impact-thruster', 'radius'), this.boon('impact-thruster', 'area'), undefined, 360, id, true, 'boon:impact-thruster');
-        this.event(id, 'burst', p, { radius: this.boon('impact-thruster', 'radius'), targetIds: blastIds });
+        const radius = this.boon('impact-thruster', 'radius');
+        const blastIds = this.radial({ id, x: p.x, y: p.y, angle: dash.angle, target: p, remaining: 0 }, radius, this.boon('impact-thruster', 'area'), undefined, 360, id, true, 'boon:impact-thruster');
+        this.event(id, 'burst', p, { radius, targetIds: blastIds, augment: 'impact-thruster' });
+        this.host.boonEffect?.('impact-thruster', p.x, p.y, { radius, angle: dash.angle, stacks: blastIds.length, tier: 2 });
       }
       this.event(id, 'dash-end', dash.start, { targetX: p.x, targetY: p.y, angle: dash.angle, targetIds: [...dash.hit] });
     }
@@ -1397,6 +1441,9 @@ export class AbilitySystem {
     this.rememberLinkMotion();
     this.cached = null; // Discard any intermediate snapshot retained by a synchronous subscriber.
   }
+
+  /** Read-only Blitz Reset speed buff remaining (ms) for presentation slipstream ticks. */
+  get blitzRemainingMs(): number { return this.blitzTimer; }
 
   /** Stable immutable presentation snapshot until simulation state changes. */
   get snapshot(): AbilitiesSnapshot {

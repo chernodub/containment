@@ -50,9 +50,15 @@ const MODIFIER_BOUNDS = Object.freeze({
   maxArmorBonus: Object.freeze([0, 1_000] as const),
 });
 
+export type WeaponSpecId = 'deadeye' | 'fifth-rail' | 'twin-feed' | 'redline' | 'fast-fuse';
+
 export type ProjectileRequest = Readonly<{
   form?:Form;
   charged?:boolean;
+  /** Presentation-only Berth 13 specialization firing on this round. */
+  spec?: WeaponSpecId;
+  /** Presentation-only 0..1 plasma heat at discharge (for Redline escalation). */
+  heatFraction?: number;
   weaponId: WeaponId;
   /** Shared across pellets so mutations resolve once per shot/target. */
   mutationShotId?: string;
@@ -741,7 +747,16 @@ export class CombatSystem {
 
     const weapon = WEAPONS[this.#weaponId];
     const precision = this.pistolPrecisionReady;
+    const heatFraction = this.#weaponId === 'plasma' ? ammo.heat / PLASMA_HEAT_LIMIT : undefined;
     const round = this.#nextRound;
+    let spec: WeaponSpecId | undefined;
+    if (this.#weaponId === this.#specialization) {
+      if (this.#weaponId === 'pistol' && precision) spec = 'deadeye';
+      else if (this.#weaponId === 'rifle' && round.pinpoint) spec = 'fifth-rail';
+      else if (this.#weaponId === 'shotgun' && round.interval < 1) spec = 'twin-feed';
+      else if (this.#weaponId === 'plasma' && (heatFraction ?? 0) > 0.5) spec = 'redline';
+      else if (this.#weaponId === 'rocket') spec = 'fast-fuse';
+    }
     const paths = this.shotPaths(aimAngle);
     if (this.#weaponId === 'pistol') this.#pistolReadyMs = 650;
     const stats = deriveBuildStats(this.#build, this.#weaponId);
@@ -781,6 +796,8 @@ export class CombatSystem {
     const requests = paths.map(path => {
       return Object.freeze({
         weaponId: this.#weaponId,
+        ...(spec ? { spec } : {}),
+        ...(heatFraction !== undefined ? { heatFraction } : {}),
         mutationShotId,precision,...(primed?{primed:true}:{}),...(bullRush?{bullRush:true,...(rushForm?{bullRushBonus:rushBonus,bullRushFlat:perPelletFlat,...(rushPierce?{bullRushPierce:rushPierce}:{})}:{})}:{}),
         damage: weapon.damage * this.#modifiers.damageMultiplier * stats.projectileDamageMultiplier * round.damage * shotBonus + perPelletFlat,
         ...path,

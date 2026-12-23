@@ -4,6 +4,7 @@ import type { CombatMotion } from './CombatMotion';
 import { EliteTelegraphs, ELITE_INK } from './vfx/EliteTelegraphs';
 import {Ichor} from './vfx/Ichor';
 import {BoonVisuals} from './vfx/BoonVisuals';
+import {emitSpecializationMuzzle,isLogisticsOrStationId} from './vfx/logisticsFx';
 import {FULL_COMBAT_VIEWPORT,type CombatViewport} from './camera/HudCombatFraming';
 import { bindPriorityMask } from './abilities/PriorityMask';
 import {BOSS_BODIES} from '../game/enemies/bossDefinitions';
@@ -626,9 +627,15 @@ export class AttackEffects {
   }
   this.pulses.push({p:p.clone(),color:new T.Color(color),radius,life,age:0,angle,slash,stable,arrival,leak});
  }
- shot(p:T.Vector3,angle:number,id:WeaponId,form?:GameEffect['form']){
+ shot(p:T.Vector3,angle:number,id:WeaponId,form?:GameEffect['form'],spec?:GameEffect['spec'],heatFraction?:number){
   if(this.disposed)return;
   if(form)this.boons.evolution.muzzle(p.x,p.y,p.z,angle,form);
+  if(spec){
+   emitSpecializationMuzzle(this.boons.batch,this.boons.meshPool,p.x,p.y,p.z,angle,spec,heatFraction??0,this.options.tier==='low',!!this.options.reducedMotion,{
+    flash:(x,y,z,color,intensity,radius,duration,priority)=>this.flash(this.lookV.set(x,y,z),color,intensity*.28,radius,duration,priority),
+    shock:(x,z,radius,strength,duration,heat=false)=>{if(!this.warningNear(x,z,radius)&&this.options.distortion!==false&&!this.options.reducedMotion){const v=this.lookV.set(x,.1,z);if(heat)this.feedback.heat?.({position:v,radius,strength,duration});else this.feedback.shockwave?.({position:v,radius,strength,duration});}},
+   });
+  }
   const cfg=WEAPON_APPEARANCE[id],look=this.look.weapon,pal=this.lookPalette(),hue=pal?pal.tracer:cfg.color,forward=new T.Vector3(Math.cos(angle),0,Math.sin(angle)),right=new T.Vector3(-forward.z,0,forward.x);
   const profile=DISCHARGE[id],calm=this.options.reducedMotion;
   const length=profile.length*(calm?.72:1);
@@ -693,6 +700,9 @@ export class AttackEffects {
   const back=angle+Math.PI;
   const look=!plate&&this.lookPalette();
   if(look)this.lookImpact(p,angle,!!big,e.form);
+  if(e.spec&&e.spec!=='fast-fuse'){
+   this.boons.recordSpecBurst(e.spec,p.x,p.y,p.z,angle,0,false,e.heatFraction??0.75);
+  }
   if(e.exposedHit)this.pulse(p,0xffd28a,.29,1);
   this.flash(p,tint,big?7:4,big?3:2.4,.14,1);
   this.particle(this.glow,EFFECT_LIMITS.glow,p,tint,.64*size,e.plateBroken?.16:.105);
@@ -756,8 +766,8 @@ export class AttackEffects {
   if(e.type==='card-paid'||e.type==='protocol-trigger'){this.boons.event(e);return;}
   if(e.type==='boon'&&!e.planReaction){
    if(!this.boons.event(e))return;
-   // Ordnance singularity / breach dome own their full visual language — skip generic fiery smoke/flash lobes.
-   if(e.meta?.id==='implosion-grenade'||e.meta?.id==='demolition-protocol')return;
+   // Ordnance singularity / breach dome & Logistics/Station VFX own their full visual language — skip generic fiery smoke/flash lobes.
+   if(e.meta?.id==='implosion-grenade'||e.meta?.id==='demolition-protocol'||isLogisticsOrStationId(e.meta?.id))return;
    const kind=e.boon,blast=kind==='blast'||kind==='overload'&&e.radius!==undefined;
    const fiery=kind==='combustion'&&e.radius!==undefined,cold=kind==='shatter',heavy=blast||fiery||cold;
    if(!heavy&&kind!=='arc'&&kind!=='burn'&&kind!=='frost'&&kind!=='poison')return;
@@ -898,6 +908,9 @@ export class AttackEffects {
    // Suppress fiery grenade fireball lobes when Ordnance singularity/demolition owns the blast!
    const ordnanceOwned=e.meta?.id==='implosion-grenade'||e.meta?.id==='demolition-protocol';
    if(ordnanceOwned)return;
+   if(e.spec==='fast-fuse'){
+    this.boons.recordSpecBurst(e.spec,p.x,p.y,p.z,e.angle??0,r,true,1);
+   }
    const color=acid||toxic?0x8dd45a:icy&&!fiery?0xb9efff:fiery||ordnance?0xffb64e:0xcbd8dc;
    const warningOverlap=this.warningNear(p.x,p.z,r);
    if(!acid&&!warningOverlap&&this.options.distortion!==false&&!this.options.reducedMotion)
@@ -1313,6 +1326,8 @@ export class AttackEffects {
   this.drawParticles(this.smoke,this.smokeMesh,dt,camera,'smoke');
   this.drawParticles(this.debris,this.debrisMesh,dt,camera,'debris');
   this.drawParticles(this.decals,this.decalMesh,dt,camera,'decal');
+  const primaryDiv=this.look.singulars[0]??this.look.resonances[0];
+  this.boons.setBuildState(this.look.escalationTier,primaryDiv,this.warningNear(marineX,marineZ,1.5));
   this.boons.update(dt,game,this.warningFrustum,this.options.tier==='low',!!this.options.reducedMotion,this.options.flashIntensity??1);
   this.primaryWarning.value=-1;this.unionCount.value=0;this.warningCoverage=0;this.warningMinX=this.warningMinZ=Infinity;this.warningMaxX=this.warningMaxZ=-Infinity;
   let ring=0,slash=0;for(const pulse of this.pulses){pulse.age+=dt;if(pulse.age>=pulse.life)continue;if(pulse.stable){if(this.warningVisible(pulse.p.x,pulse.p.z,pulse.radius))this.queueWarning(pulse.p.x,pulse.p.z,pulse.radius,0,0,0,0,pulse.age/pulse.life,(pulse.life-pulse.age)*1000,pulse.radius>2,marineX,marineZ,marineRadius,pulse.leak?"leak":"");continue;}

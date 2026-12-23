@@ -1,4 +1,6 @@
 import * as T from 'three';
+import { linkPartner, stationCard } from '../../game/roguelike/stations';
+import { BOON_PALETTE } from '../vfx/BoonPalette';
 
 /**
  * Who was paid. When a Gunnery link or a Flight Deck tool or link settles, each body in the native
@@ -19,12 +21,33 @@ type Paid = Readonly<{
 }>;
 export type SettlementAnchor = Readonly<Point & {height:number;radius:number}>;
 
-/** Cryogenics, Thermal, Power Grid, Ordnance, Logistics, and Flight Deck or Fieldworks for a tool's own stagger. */
+/** Canonical Lookdev colors: Cryo #7ef2ff, Pyro solar gold #ffb833, Arc #b480ff, Ordnance #f5be54, Logistics/Stations mint #49ffce. */
 const COLOUR:Record<SettlementFamily,number> = {
-  'ice-stitch':0x7fd6ff, 'pilot-light':0xff7a2e, switchyard:0xb79cff, 'bank-warrant':0xffb454,
-  'return-round':0xe8fbff, 'return-pad':0xb5ada4, 'cold-crossing':0x7fd6ff, firebreak:0xff7a2e, 'kiln-door':0xff7a2e, 'survey-post':0x9eafa5,
-  rebound:0xffb454, 'loop-current':0xb79cff, 'pile-driver':0xffb454, 'cold-storage':0x7fd6ff, 'ground-wire':0xb79cff,
+  'ice-stitch':BOON_PALETTE.cryo.primary,
+  'pilot-light':BOON_PALETTE.pyro.primary,
+  switchyard:BOON_PALETTE.arc.primary,
+  'bank-warrant':BOON_PALETTE.breacher.primary,
+  'return-round':BOON_PALETTE.logistics.primary,
+  'return-pad':BOON_PALETTE.logistics.primary,
+  'cold-crossing':BOON_PALETTE.cryo.primary,
+  firebreak:BOON_PALETTE.pyro.primary,
+  'kiln-door':BOON_PALETTE.pyro.primary,
+  'survey-post':BOON_PALETTE.logistics.primary,
+  rebound:BOON_PALETTE.breacher.primary,
+  'loop-current':BOON_PALETTE.arc.primary,
+  'pile-driver':BOON_PALETTE.breacher.primary,
+  'cold-storage':BOON_PALETTE.cryo.primary,
+  'ground-wire':BOON_PALETTE.arc.primary,
 };
+const DEFAULT_STATION_SHAPE = { width: 0.17, strokes: [] as Stroke[] };
+function fallbackColorFor(family: string): number {
+  const card = stationCard(family);
+  if (card?.kind === 'station-link') {
+    const partner = linkPartner(card.definition);
+    if (partner && partner in BOON_PALETTE) return BOON_PALETTE[partner as keyof typeof BOON_PALETTE].primary;
+  }
+  return BOON_PALETTE.logistics.primary;
+}
 const SLOTS = 14, LIFE = 1.05, FADE = .3;
 
 type Stroke = readonly (readonly [number,number])[];
@@ -92,7 +115,8 @@ type Slot = {back:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>;face:T.Mesh<T.Buf
   family?:SettlementFamily;body:number;start?:number;at:Point;placed:boolean;heading:Point;height:number;radius:number;order:number};
 
 export class SettlementMarks {
-  private readonly shapes = new Map<SettlementFamily,{back:T.BufferGeometry;face:T.BufferGeometry}>();
+  private readonly shapes = new Map<string,{back:T.BufferGeometry;face:T.BufferGeometry}>();
+  private readonly fallbackShape: {back:T.BufferGeometry;face:T.BufferGeometry};
   private readonly slots:Slot[] = [];
   private readonly turn = new T.Quaternion();
   private readonly heading = new T.Vector3();
@@ -102,6 +126,11 @@ export class SettlementMarks {
   constructor(scene:T.Scene) {
     for (const [family, {strokes, width}] of Object.entries(SHAPES) as [SettlementFamily,(typeof SHAPES)[SettlementFamily]][])
       this.shapes.set(family, {back:strokeGeometry(strokes, width+.17), face:strokeGeometry(strokes, width)});
+    const diamondStrokes: Stroke[] = [ring(0.88, Math.PI / 6, Math.PI * 2 + Math.PI / 6, 6), [[-0.55, 0], [0, 0.55], [0.55, 0], [0, -0.55], [-0.55, 0]]];
+    this.fallbackShape = {
+      back: strokeGeometry(diamondStrokes, DEFAULT_STATION_SHAPE.width + 0.17),
+      face: strokeGeometry(diamondStrokes, DEFAULT_STATION_SHAPE.width),
+    };
     const first = this.shapes.get('cold-crossing')!;
     for (let i = 0; i < SLOTS; i++) {
       const back = new T.Mesh(first.back, basic(0x05080a)), face = new T.Mesh(first.face, basic(0xffffff));
@@ -117,13 +146,14 @@ export class SettlementMarks {
   paid(effect:Paid) {
     const receipt = effect.stationReceipt, deck = effect.flightDeckPayment ?? effect.postPayment;
     const family = receipt?.link ?? deck?.card;
-    if (!family || !this.shapes.has(family)) return;
+    if (!family) return;
+    const shape = this.shapes.get(family) ?? this.fallbackShape;
+    const color = COLOUR[family as SettlementFamily] ?? fallbackColorFor(family);
     const heading = receipt ? {x:receipt.endpoint.x-receipt.origin.x, y:receipt.endpoint.y-receipt.origin.y} : {x:1,y:0};
     (receipt ?? deck)!.recipients.forEach((body, index) => {
       const slot = this.slots.find(s => s.family === family && s.body === body) ?? this.slots.find(s => !s.family) ??
         this.slots.reduce((a, b) => a.order < b.order ? a : b);
       const point = receipt?.points?.[index] ?? effect.flightDeckPayment?.points?.[index];
-      const shape = this.shapes.get(family)!;
       slot.family = family; slot.body = body; slot.start = undefined; slot.order = ++this.order;
       slot.at = {x:point?.x ?? effect.x, y:point?.y ?? effect.y};
       // A receipt without positions names living bodies, so the first frame places them.
@@ -131,7 +161,7 @@ export class SettlementMarks {
       slot.heading = heading;
       slot.height = 1; slot.radius = 14;
       slot.back.geometry = shape.back; slot.face.geometry = shape.face;
-      slot.face.material.color.setHex(COLOUR[family]);
+      slot.face.material.color.setHex(color);
     });
   }
 
@@ -216,6 +246,8 @@ export class SettlementMarks {
     this.disposed = true;
     for (const slot of this.slots) for (const mesh of [slot.back, slot.face]) { mesh.removeFromParent(); mesh.material.dispose(); }
     for (const {back, face} of this.shapes.values()) { back.dispose(); face.dispose(); }
+    this.fallbackShape.back.dispose();
+    this.fallbackShape.face.dispose();
     this.shapes.clear();
   }
 }

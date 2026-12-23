@@ -1031,7 +1031,9 @@ export class DepthRenderer {
   }
   if(effect.contact==='damage'||effect.contact==='armor')actorImpact(targetModel??undefined,effect,x,z);
   if(corpseEffectOwned)return;
-  if(effect.quietTracer&&effect.targetX!==undefined&&effect.targetY!==undefined){this.supportSetup.returnTracer(effect.x,effect.y,effect.targetX,effect.targetY,UNIT,effect.returnAccent);return;}
+  if(effect.quietTracer&&effect.targetX!==undefined&&effect.targetY!==undefined){
+   this.supportSetup.returnTracer(effect.x,effect.y,effect.targetX,effect.targetY,UNIT,effect.returnAccent);
+  }
   this.effects.event(effect,motionDeathCue,targetModel?.root.name.replace('alien-',''),undefined,targetModel??undefined,
    effect.targetId===undefined?0:this.tumbles.get(effect.targetId)?.elevation);
  }
@@ -1648,7 +1650,7 @@ export class DepthRenderer {
   this.muzzleLife=Math.max(0,this.muzzleLife-dt);
   for(const shot of this.pendingShots){
    const id=shot.weapon??'pistol',profile=DISCHARGE[id];
-   this.effects.shot(socket,shot.angle??p.angle,id,shot.form);
+   this.effects.shot(socket,shot.angle??p.angle,id,shot.form,shot.spec,shot.heatFraction);
    if(shot.bullRush){
     const sa=shot.angle??p.angle,sdx=Math.cos(sa),sdz=Math.sin(sa),parting=shot.bullRushForm==='b';
     this.effects.boons.meshPool.spawn({
@@ -1713,6 +1715,11 @@ export class DepthRenderer {
    else if(id==='shotgun'){this.dummy.scale.set(.015,.015,.095);}
    else if(id==='rifle'){this.dummy.scale.set(.016,.016,.15);}
    else{this.dummy.scale.set(.018,.018,.115);}
+   const spec=b.kind==='player'?b.request.spec:undefined;
+   if(spec==='deadeye'){this.dummy.scale.z*=1.35;}
+   else if(spec==='fifth-rail'){this.dummy.scale.x*=1.35;this.dummy.scale.y*=1.35;this.dummy.scale.z*=1.8;}
+   else if(spec==='redline'){const hs=1+Math.min(.28,Math.max(0,((b.request.heatFraction??0.5)-.5)/.5)*.28);this.dummy.scale.multiplyScalar(hs);}
+   else if(spec==='fast-fuse'){this.dummy.scale.z*=1.3;}
    if(own){this.dummy.scale.x*=own.head;this.dummy.scale.y*=own.head;}
    this.dummy.updateMatrix();
    this.bulletMesh.setMatrixAt(index,this.dummy.matrix);
@@ -1722,7 +1729,13 @@ export class DepthRenderer {
     if(id==='shotgun'){pellets++;pelletX+=x;pelletY+=y;pelletZ+=z;}
     else this.lightRound(litRounds++,x,y,z,id,own?.tracer);
    }
-   this.bulletMesh.setColorAt(index,own?this.bulletColor.setHex(own.tracer).lerp(this.lookHot.setHex(own.core),.45):this.bulletColor.setHex(grenade?0xd98a3c:id==='plasma'?0x86f0ff:id==='rocket'?0xffba6b:id==='shotgun'?0xffc882:id==='rifle'?0xffdc9e:0xffe5b8));
+   if(spec==='deadeye')this.bulletColor.setHex(0xfff6dd);
+   else if(spec==='fifth-rail')this.bulletColor.setHex(0xfff8dc);
+   else if(spec==='redline')this.bulletColor.setHex(0x86f0ff).lerp(this.lookHot.setHex(0xf4fbff),Math.min(1,Math.max(0,((b.request.heatFraction??0.5)-.5)/.45)));
+   else if(spec==='fast-fuse')this.bulletColor.setHex(0xfff5d4);
+   else if(own)this.bulletColor.setHex(own.tracer).lerp(this.lookHot.setHex(own.core),.45);
+   else this.bulletColor.setHex(grenade?0xd98a3c:id==='plasma'?0x86f0ff:id==='rocket'?0xffba6b:id==='shotgun'?0xffc882:id==='rifle'?0xffdc9e:0xffe5b8);
+   this.bulletMesh.setColorAt(index,this.bulletColor);
    index++;
   }
   if(pellets&&litRounds<2)this.lightRound(litRounds,pelletX/pellets,pelletY/pellets,pelletZ/pellets,'shotgun',weaponLook?.tracer);
@@ -1782,9 +1795,11 @@ export class DepthRenderer {
    const reply=activeSupport?game.supportRiposteMarks.sort((a,b)=>a.remainingMs-b.remainingMs).map(m=>{const actor=supportActor(m.id);return actor&&{...actor,fireNow:m.fireNow};}).find(Boolean):undefined;
    const alignment=activeSupport?game.supportCarryAlignment:undefined;
    const front=alignment&&supportActor(alignment.front),rear=alignment&&supportActor(alignment.rear);
+   const primerView=activeSupport?game.supportCrossBorePrimer:undefined;
+   const primer=primerView&&primerView.remainingMs>0?supportActor(primerView.id):undefined;
    this.supportSetup.update(site&&site.remainingMs>0?site.at:undefined,
     target&&(actor?.root.visible||model?.visible)?{x:target.x,y:target.y,height:actor?.height??(markedId===-1?this.queen?.height??4.5:1.35)}:undefined,
-    UNIT,this.camera,reply,front&&rear?{front,rear}:undefined);
+    UNIT,this.camera,reply,front&&rear?{front,rear}:undefined,primer);
    this.supportSetup.updateReturns(game.status==='reward'||game.status==='route'?Math.min(delta,.05):dt,this.camera,!menu);
    this.flightDeckMarker.update(activeSupport?game.flightDeckSite:undefined,UNIT);
    this.surveyPostMarker.update(activeSupport?game.surveyPostSite:undefined,UNIT);
