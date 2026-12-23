@@ -266,17 +266,18 @@ export const VFX_FOUNDATION_SCENARIOS = [
       for (let t = 0; t < 3; t++) {
         const s = 0.72 + t * 0.34;
         const x = tierCols[t];
-        // Cryo escalation: sculpted crystal cluster + volumetric cryo blast dome + shock torus (on Lv3/Lv4)
-        boons.spawnMesh({ kind: 'vfx_crystal_cluster', x, y: 0.02, z: cryoZ, scale: [s * 0.9, s * 1.15, s * 0.9], endScale: 1.08, life: 1.2, color: 0x165e9c, rimColor: 0x7ef2ff, roughness: 0.14, metallic: 0.05, subsurface: 0.92, emissiveCore: 0.82 + t * 0.25, fresnel: 2.4, rimStrength: 0.95, hdr: 2.0 + t * 0.2, curve: 'hold' });
-        boons.spawnMesh({ kind: 'vfx_blast_dome', x, y: 0.02, z: cryoZ, scale: [s * 1.2, s * 1.0, s * 1.2], endScale: 1.28, life: 0.9, color: 0x1b7ed6, rimColor: 0x7ef2ff, mode: 3, scrollU: 0.25, scrollV: 1.9, noiseScale: 1.8, dispAmp: 0.04, fresnel: 1.95, cover: 0.56, hdr: 2.05 + t * 0.18, curve: 'burst' });
-        if (t >= 1) {
-          boons.spawnMesh({ kind: 'vfx_shock_torus', x, y: 0.18, z: cryoZ, scale: s * 1.35, endScale: 1.45, life: 0.9, color: 0x1b7ed6, rimColor: 0x7ef2ff, mode: 3, scrollU: 0.3, scrollV: 2.4, noiseScale: 1.9, dispAmp: 0.04, fresnel: 1.95, cover: 0.60, hdr: 2.1 + t * 0.15, curve: 'burst' });
+        // Cryo escalation: bold sculpted crystal clusters + razor shock torus (ZERO cloudy blue bowl!)
+        boons.spawnMesh({ kind: 'vfx_crystal_cluster', x, y: 0.02, z: cryoZ, scale: [s * 1.15, s * 1.45, s * 1.15], endScale: 1.08, life: 1.2, color: 0x165e9c, rimColor: 0x7ef2ff, roughness: 0.14, metallic: 0.05, subsurface: 0.92, emissiveCore: 0.85 + t * 0.25, fresnel: 2.4, rimStrength: 0.95, hdr: 2.1 + t * 0.2, curve: 'hold' });
+        boons.spawnMesh({ kind: 'vfx_shock_torus', x, y: 0.14, z: cryoZ, scale: s * 1.25, endScale: 1.42, life: 0.9, color: 0x1b7ed6, rimColor: 0x7ef2ff, mode: 3, scrollU: 0.3, scrollV: 2.4, noiseScale: 1.9, dispAmp: 0.04, fresnel: 2.1, cover: 0.56, hdr: 2.15 + t * 0.15, curve: 'burst' });
+        // Pyro escalation: towering vivid solar flame funnel + molten obsidian core + tilted flame licks + heat shock torus (ZERO cloudy dome!)
+        boons.spawnMesh({ kind: 'vfx_molten_core', x, y: 0.36 * s, z: pyroZ, scale: s * 0.44, endScale: 1.06, life: 1.1, color: 0x140f0c, rimColor: 0xffa81f, roughness: 0.48, metallic: 0.18, subsurface: 0.12, emissiveCore: 1.95 + t * 0.2, fresnel: 2.2, rimStrength: 0.85, scrollSpeed: 0.45, hdr: 2.35 + t * 0.15, curve: 'hold' });
+        boons.spawnMesh({ kind: 'vfx_flame_funnel', x, y: 0.02, z: pyroZ, scale: [s * 1.05, s * 1.75, s * 1.05], endScale: 1.16, spinY: 4.5, life: 1.1, color: 0xff9e1b, rimColor: 0xffd452, mode: 0, scrollU: 0.45, scrollV: 2.6, noiseScale: 2.1, dispAmp: 0.1, fresnel: 1.4, cover: 0.78, hdr: 2.3 + t * 0.15, curve: 'hold' });
+        for (let k = 0; k < 4; k++) {
+          const ka = (k * Math.PI) / 2 + t * 0.6;
+          boons.spawnMesh({ kind: 'vfx_flame_lick', x: x + Math.cos(ka) * 0.45 * s, y: 0.06, z: pyroZ + Math.sin(ka) * 0.45 * s, scale: [s * 0.72, s * 1.15, s * 0.72], endScale: 1.24, rotX: 0.52, rotY: Math.PI * 0.5 - ka, life: 1.0, color: 0xff9e1b, rimColor: 0xffd452, mode: 0, scrollU: 0.3, scrollV: 2.8, noiseScale: 2.0, dispAmp: 0.09, fresnel: 1.35, cover: 0.78, hdr: 2.3, curve: 'hold' });
         }
-        // Pyro escalation: volcanic flame funnel + molten blast dome + slag debris / vortex collar (Lv3/Lv4)
-        boons.spawnMesh({ kind: 'vfx_flame_funnel', x, y: 0.02, z: pyroZ, scale: [s * 1.15, s * 1.45, s * 1.15], endScale: 1.18, life: 1.1, color: 0xe66800, rimColor: 0xffb833, mode: 0, scrollU: 0.35, scrollV: 2.2, noiseScale: 1.6, dispAmp: 0.08, fresnel: 1.5, cover: 0.86, hdr: 2.2 + t * 0.18, curve: 'hold' });
-        boons.spawnMesh({ kind: 'vfx_blast_dome', x, y: 0.02, z: pyroZ, scale: [s * 1.18, s * 0.92, s * 1.18], endScale: 1.28, life: 0.9, color: 0xd95800, rimColor: 0xffb833, mode: 0, scrollU: 0.3, scrollV: 2.1, noiseScale: 1.7, dispAmp: 0.06, fresnel: 1.6, cover: 0.58, hdr: 2.1 + t * 0.18, curve: 'burst' });
-        if (t >= 2) {
-          boons.spawnMesh({ kind: 'vfx_shock_torus', x, y: 0.24, z: pyroZ, scale: s * 1.4, endScale: 1.52, life: 0.95, color: 0xe66800, rimColor: 0xffb833, mode: 0, scrollU: 0.4, scrollV: 2.6, noiseScale: 1.8, dispAmp: 0.05, fresnel: 1.7, cover: 0.64, hdr: 2.25, curve: 'burst' });
+        if (t >= 1) {
+          boons.spawnMesh({ kind: 'vfx_shock_torus', x, y: 0.18, z: pyroZ, scale: s * 1.3, endScale: 1.46, life: 0.95, color: 0xff9e1b, rimColor: 0xffd452, mode: 0, scrollU: 0.45, scrollV: 2.6, noiseScale: 2.0, dispAmp: 0.06, fresnel: 2.0, cover: 0.6, hdr: 2.3, curve: 'burst' });
         }
       }
       d.refresh();

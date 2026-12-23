@@ -4,6 +4,7 @@ import { ELEMENT_COLORS, UNIT, type AbilityFrame, type AbilityPresentation } fro
 import { FxMode, type FxSlot } from '../FlagshipFx';
 import type { EnemySnapshot } from '../../../game/enemies/EnemySystem';
 import { authoredVariation } from '../GraphicLanguage';
+import { ShellMode } from '../../vfx/VolumetricVfxShaders';
 
 const ICE = ELEMENT_COLORS.cryo;
 const CORE = 0xf4fbff;
@@ -41,7 +42,7 @@ class CryoPresentation implements AbilityPresentation {
         const dir = event.angle ?? 0;
         for (let i = 0; i < (k.low ? 0 : 4); i++) {
           const a = dir + Math.PI + (i - 1.5) * 0.35;
-          k.spawnBoonMesh({ kind: 'shard', x: px, y: 0.25, z: pz, vx: Math.cos(a) * 3.8, vy: 1.8, vz: Math.sin(a) * 3.8, gravity: -12, scale: 0.11, endScale: 0.25, spinX: 8, spinY: 6, life: 0.36, color: ICE, rimColor: CORE, cover: 0.82, hdr: 2.2, curve: 'burst' });
+          k.spawnBoonMesh({ kind: 'vfx_ice_shard', x: px, y: 0.25, z: pz, vx: Math.cos(a) * 3.8, vy: 1.8, vz: Math.sin(a) * 3.8, gravity: -12, scale: 0.17, endScale: 0.28, spinX: 8, spinY: 6, life: 0.38, color: 0x2278bd, rimColor: 0x7ef2ff, roughness: 0.12, subsurface: 0.9, hdr: 2.2, curve: 'burst' });
         }
         if (Number.isFinite(event.targetX) && Number.isFinite(event.targetY)) {
           k.beam(px, .075, pz, event.targetX! / UNIT, .075, event.targetY! / UNIT, CORE, .06, .18, false);
@@ -51,9 +52,10 @@ class CryoPresentation implements AbilityPresentation {
         this.wave(tx, tz, .85, .45, false);
         k.burst(tx, .12, tz, 'cryo', 12, 1.7, .65);
         const dir = event.angle ?? 0;
+        k.spawnBoonMesh({ kind: 'vfx_crystal_cluster', x: tx, y: 0.02, z: tz, scale: [0.32, 0.56, 0.32], endScale: 1.06, rotY: dir, life: 0.44, color: 0x165e9c, rimColor: 0x7ef2ff, roughness: 0.14, subsurface: 0.92, emissiveCore: 0.85, hdr: 2.2, curve: 'hold' });
         for (let i = 0; i < (k.low ? 0 : 6); i++) {
           const a = dir + Math.PI + (i - 2.5) * 0.32;
-          k.spawnBoonMesh({ kind: 'shard', x: tx, y: 0.22, z: tz, vx: Math.cos(a) * 4.4, vy: 2.1, vz: Math.sin(a) * 4.4, gravity: -12, scale: 0.12, endScale: 0.22, spinX: 9, spinY: 7, life: 0.4, color: i % 2 ? CORE : ICE, rimColor: CORE, cover: 0.82, hdr: 2.2, curve: 'burst' });
+          k.spawnBoonMesh({ kind: 'vfx_ice_shard', x: tx, y: 0.22, z: tz, vx: Math.cos(a) * 4.4, vy: 2.1, vz: Math.sin(a) * 4.4, gravity: -12, scale: 0.18, endScale: 0.24, spinX: 9, spinY: 7, life: 0.42, color: 0x2278bd, rimColor: 0x7ef2ff, roughness: 0.12, subsurface: 0.9, hdr: 2.2, curve: 'burst' });
         }
         k.flash(tx, tz, ICE, 7, 3.5, 2, .14);
         k.distort(tx, tz, 1.4, -.0025, .22);
@@ -61,9 +63,9 @@ class CryoPresentation implements AbilityPresentation {
       return;
     }
     if (event.ability === 'cryo-nova' && event.phase === 'burst' && event.transformation === 'shard-harvest') {
-      // ★ Shard Harvest: 3D spinning homing diamond ice darts curving out of shattered corpse into victims!
+      // ★ Shard Harvest: sculpted sapphire 3D homing obelisk darts curving out of shattered corpse into victims!
       const targets = event.targets ?? [];
-      k.draw('spark', px, .8, pz, 1.0, 1.0, 1, CORE, 1);
+      k.draw('spark', px, .8, pz, 0.8, 0.8, 1, CORE, 0.85);
       k.flash(px, pz, CORE, 13, 4.5, 3, .18);
       k.distort(px, pz, 2.2, -.0035, .25);
       for (let i = 0; i < targets.length; i++) {
@@ -73,20 +75,20 @@ class CryoPresentation implements AbilityPresentation {
         k.beam(px, .72, pz, tx, .72, tz, CORE, .048, .28, false);
         k.beam(px, .75, pz, tx, .75, tz, 0x38b6ff, .092, .24, false);
         k.spawnBoonMesh({
-          kind: 'crystal', x: px, y: .78, z: pz,
+          kind: 'vfx_crystal_obelisk', x: px, y: .78, z: pz,
           vx: (dx / dist) * (dist / 0.22) * 1.16, vy: 0.3, vz: (dz / dist) * (dist / 0.22) * 1.16,
-          gravity: 0, scale: [0.13, 0.48, 0.13], endScale: 0.85,
+          gravity: 0, scale: [0.18, 0.56, 0.18], endScale: 0.85,
           rotY: -dir, rotZ: -Math.PI / 2, spinX: k.reducedMotion ? 0 : 16,
-          life: 0.24, color: ICE, rimColor: CORE, hdr: 3.0, cover: 0.88, fresnel: 2.6, curve: 'hold',
+          life: 0.26, color: 0x165e9c, rimColor: 0x7ef2ff, roughness: 0.12, subsurface: 0.92, emissiveCore: 0.85, hdr: 2.3, fresnel: 2.5, curve: 'hold',
         });
         if (!k.low) {
           for (let s = 0; s < 3; s++) {
             const sa = dir + s * 2.1;
             k.spawnBoonMesh({
-              kind: 'shard', x: tx, y: .72, z: tz,
+              kind: 'vfx_ice_shard', x: tx, y: .72, z: tz,
               vx: Math.cos(sa) * 4.5, vy: 2.2, vz: Math.sin(sa) * 4.5, gravity: -12,
-              scale: 0.1, endScale: 0.2, spinX: 9, spinY: 7, life: 0.35,
-              color: s === 0 ? CORE : ICE, rimColor: CORE, hdr: 2.6, cover: 0.86, curve: 'burst',
+              scale: 0.16, endScale: 0.22, spinX: 9, spinY: 7, life: 0.38,
+              color: 0x2278bd, rimColor: 0x7ef2ff, roughness: 0.12, subsurface: 0.9, hdr: 2.2, curve: 'burst',
             });
           }
         }
@@ -103,33 +105,55 @@ class CryoPresentation implements AbilityPresentation {
       shock.param = 1; shock.range = radius; shock.h0 = .07; shock.color = ICE; shock.intensity = .38;
       const frost = k.fx.spawn(FxMode.Frost, px, pz, 6.5);
       frost.range = radius; frost.h0 = .036; frost.color = ICE;
-      k.draw('spark', px, .6, pz, 1.6, 1.6, 1, CORE, 1);
+      k.spawnBoonMesh({
+        kind: 'vfx_shock_torus', x: px, y: 0.18, z: pz,
+        scale: 0.68, endScale: Math.max(1.2, radius * 0.85 / 0.68),
+        life: 0.44, color: 0x1b7ed6, rimColor: 0x7ef2ff,
+        mode: ShellMode.Cryo, fresnel: 2.1, cover: 0.56, hdr: 2.25, curve: 'burst',
+      });
 
       if (isVortex) {
-        // Panel 04 (VORTEX NOVA): inward-spiraling 3D shards sucked cleanly into the nova eye!
-        const chips = k.low ? 3 : 9;
+        k.spawnBoonMesh({
+          kind: 'vfx_vortex_funnel', x: px, y: 0.04, z: pz,
+          scale: [Math.min(2.2, vortexR * 0.45), 2.1, Math.min(2.2, vortexR * 0.45)],
+          endScale: 0.72, spinY: 8.5, life: 0.56,
+          color: 0x1b7ed6, rimColor: 0x7ef2ff, mode: ShellMode.Cryo, fresnel: 1.75, cover: 0.58, hdr: 2.3, curve: 'implode',
+        });
+        const chips = k.low ? 0 : 9;
         for (let i = 0; i < chips; i++) {
           const a = (i * TAU) / chips;
           const cr = Math.max(1.2, Math.min(radius * 0.9, vortexR * 0.78));
           const rx = Math.cos(a), rz = Math.sin(a);
           k.spawnBoonMesh({
-            kind: 'shard', x: px + rx * cr, y: 0.45 + (i % 3) * 0.14, z: pz + rz * cr,
+            kind: 'vfx_ice_shard', x: px + rx * cr, y: 0.45 + (i % 3) * 0.14, z: pz + rz * cr,
             vx: -rx * 4.5 - rz * 3.2, vy: 0, vz: -rz * 4.5 + rx * 3.2,
-            gravity: 0, scale: 0.17, endScale: 0.45, spinX: 8, spinY: 10,
-            life: 0.36, color: i % 2 ? 0x38b6ff : PRISM, rimColor: CORE, hdr: 2.3, cover: 0.88, curve: 'implode',
+            gravity: 0, scale: 0.22, endScale: 0.45, spinX: 8, spinY: 10,
+            life: 0.36, color: 0x2278bd, rimColor: 0x7ef2ff, roughness: 0.12, subsurface: 0.92, hdr: 2.2, curve: 'implode',
           });
         }
       }
-      const prisms = k.low ? 4 : radius > 7.2 ? 14 : 10;
-      for (let i = 0; i < prisms; i++) {
-        const a = (i * TAU) / prisms + 0.2, spd = 4.5 + (i % 3) * 1.4;
+      const clusters = k.low ? 3 : 6;
+      for (let i = 0; i < clusters; i++) {
+        const a = (i * TAU) / clusters + 0.2;
+        const dist = radius * 0.72;
         k.spawnBoonMesh({
-          kind: 'crystal', x: px + Math.cos(a) * 0.4, y: 0.45, z: pz + Math.sin(a) * 0.4,
-          vx: Math.cos(a) * spd, vy: 1.6 + (i % 3) * 0.6, vz: Math.sin(a) * spd,
-          gravity: -11, scale: [0.11, 0.36, 0.11], endScale: 0.2,
-          rotX: Math.sin(a) * 0.45, rotZ: -Math.cos(a) * 0.45, rotY: a,
-          life: 0.52, color: i % 3 === 0 ? CORE : ICE, rimColor: CORE, hdr: 2.6, cover: 0.88, curve: 'burst',
+          kind: i % 2 === 0 ? 'vfx_crystal_cluster' : 'vfx_crystal_obelisk',
+          x: px + Math.cos(a) * dist, y: 0.02, z: pz + Math.sin(a) * dist,
+          scale: [0.34, 0.72 + (i % 3) * 0.18, 0.34], endScale: 1.04,
+          rotX: Math.sin(a) * 0.34, rotZ: -Math.cos(a) * 0.34, rotY: a,
+          life: 0.62, color: 0x165e9c, rimColor: 0x7ef2ff, roughness: 0.14, subsurface: 0.92, emissiveCore: 0.85, hdr: 2.25, curve: 'hold',
         });
+      }
+      if (!k.low) {
+        for (let i = 0; i < 8; i++) {
+          const a = (i * TAU) / 8 + 0.3, spd = 5.2 + (i % 3) * 1.4;
+          k.spawnBoonMesh({
+            kind: 'vfx_ice_shard', x: px + Math.cos(a) * 0.35, y: 0.48, z: pz + Math.sin(a) * 0.35,
+            vx: Math.cos(a) * spd, vy: 1.8 + (i % 3) * 0.6, vz: Math.sin(a) * spd,
+            gravity: -11, scale: 0.18, endScale: 0.25, spinX: 9, spinY: 8,
+            life: 0.52, color: 0x2278bd, rimColor: 0x7ef2ff, roughness: 0.12, subsurface: 0.9, hdr: 2.2, curve: 'burst',
+          });
+        }
       }
       k.flash(px, pz, CORE, isVortex ? 20 : 18, Math.min(12, radius + 2), 4, .16);
       k.distort(px, pz, isVortex ? vortexR : radius, isVortex ? -.007 : -.0055, .50);
@@ -138,10 +162,15 @@ class CryoPresentation implements AbilityPresentation {
       if (event.phase === 'impact') {
         const tx = (event.targetX ?? x) / UNIT, tz = (event.targetY ?? y) / UNIT;
         k.burst(tx, .1, tz, 'cryo', 18, 2.1, .65);
-        const spurs = k.low ? 2 : 6;
+        const spurs = k.low ? 2 : 5;
         for (let i = 0; i < spurs; i++) {
-          const a = (event.angle ?? 0) + (i % 2 === 0 ? 0 : Math.PI) + ((i - 2.5) * 0.2);
-          k.spawnBoonMesh({ kind: 'crystal', x: tx + Math.cos(a) * 0.6, y: 0.02, z: tz + Math.sin(a) * 0.6, scale: [0.13, 0.42, 0.13], rotX: Math.sin(a) * 0.4, rotZ: -Math.cos(a) * 0.4, rotY: a, life: 0.42, color: ICE, rimColor: CORE, hdr: 2.5, cover: 0.88, curve: 'burst' });
+          const a = (event.angle ?? 0) + (i % 2 === 0 ? 0 : Math.PI) + ((i - 2) * 0.22);
+          k.spawnBoonMesh({
+            kind: i % 2 === 0 ? 'vfx_crystal_cluster' : 'vfx_crystal_obelisk',
+            x: tx + Math.cos(a) * 0.6, y: 0.02, z: tz + Math.sin(a) * 0.6,
+            scale: [0.28, 0.62, 0.28], rotX: Math.sin(a) * 0.32, rotZ: -Math.cos(a) * 0.32, rotY: a,
+            life: 0.5, color: 0x165e9c, rimColor: 0x7ef2ff, roughness: 0.14, subsurface: 0.92, emissiveCore: 0.85, hdr: 2.25, curve: 'burst',
+          });
         }
         k.flash(tx, tz, ICE, 11, 5.5, 3, .22);
         k.distort(tx, tz, 2.2, -.003, .25);
@@ -151,15 +180,30 @@ class CryoPresentation implements AbilityPresentation {
         this.wave(px, pz, radius, .85, true);
         k.debris(px, pz, radius, 'cryo', 18);
         k.burst(px, .9, pz, 'cryo', 10, 5.5, 1.3);
-        const prisms = k.low ? 5 : 14;
+        k.spawnBoonMesh({
+          kind: 'vfx_shock_torus', x: px, y: 0.16, z: pz,
+          scale: Math.max(0.55, radius * 0.48), endScale: 1.9,
+          life: 0.46, color: 0x1b7ed6, rimColor: 0x7ef2ff, mode: ShellMode.Cryo, fresnel: 2.1, cover: 0.56, hdr: 2.25, curve: 'burst',
+        });
+        const prisms = k.low ? 3 : 8;
         for (let i = 0; i < prisms; i++) {
           const a = i * 2.39996, spd = 5 + (i % 4) * 1.3;
-          k.spawnBoonMesh({ kind: 'crystal', x: px, y: 0.65, z: pz, vx: Math.cos(a) * spd, vy: 2.5 + (i % 3) * 1.1, vz: Math.sin(a) * spd, gravity: -15, scale: [0.15, 0.52, 0.15], endScale: 0.25, spinX: 7, spinY: 9, life: 0.65, color: i % 3 === 0 ? CORE : ICE, rimColor: PRISM, hdr: 2.8, cover: 0.9, curve: 'burst' });
+          k.spawnBoonMesh({
+            kind: 'vfx_crystal_obelisk', x: px, y: 0.65, z: pz,
+            vx: Math.cos(a) * spd, vy: 2.5 + (i % 3) * 1.1, vz: Math.sin(a) * spd,
+            gravity: -15, scale: [0.22, 0.58, 0.22], endScale: 0.28, spinX: 7, spinY: 9,
+            life: 0.65, color: 0x165e9c, rimColor: 0x7ef2ff, roughness: 0.14, subsurface: 0.92, hdr: 2.25, curve: 'burst',
+          });
         }
         if (!k.low) {
-          for (let i = 0; i < 12; i++) {
+          for (let i = 0; i < 10; i++) {
             const a = i * 2.39996 + 0.5, spd = 6 + (i % 4);
-            k.spawnBoonMesh({ kind: 'shard', x: px, y: 0.6, z: pz, vx: Math.cos(a) * spd, vy: 3.2, vz: Math.sin(a) * spd, gravity: -15, scale: 0.12, endScale: 0.2, spinX: 11, spinY: 8, life: 0.6, color: i % 2 ? CORE : ICE, rimColor: CORE, hdr: 2.6, cover: 0.9, curve: 'burst' });
+            k.spawnBoonMesh({
+              kind: 'vfx_ice_shard', x: px, y: 0.6, z: pz,
+              vx: Math.cos(a) * spd, vy: 3.2, vz: Math.sin(a) * spd,
+              gravity: -15, scale: 0.18, endScale: 0.22, spinX: 11, spinY: 8,
+              life: 0.6, color: 0x2278bd, rimColor: 0x7ef2ff, roughness: 0.12, subsurface: 0.9, hdr: 2.2, curve: 'burst',
+            });
           }
         }
         const frost = k.fx.spawn(FxMode.Frost, px, pz, 7);
@@ -285,7 +329,7 @@ class CryoPresentation implements AbilityPresentation {
           }
           if (!k.low) {
             for (const w of [a, b]) {
-              k.pushImmediateBoonMesh({ kind: 'crystal', x: w.x / UNIT, y: 0.04, z: w.y / UNIT, scale: [0.09, 0.26, 0.09], rotY: -w.angle, color: ICE, rimColor: CORE, hdr: 2.2, cover: 0.86 });
+              k.pushImmediateBoonMesh({ kind: 'vfx_crystal_obelisk', x: w.x / UNIT, y: 0.02, z: w.y / UNIT, scale: [0.16, 0.36, 0.16], rotY: -w.angle, color: 0x165e9c, rimColor: 0x7ef2ff, roughness: 0.14, subsurface: 0.92, emissiveCore: 0.85, hdr: 2.2 });
             }
           }
         }
@@ -339,15 +383,15 @@ class CryoPresentation implements AbilityPresentation {
         for (let i = 0; i < perSide; i++) {
           const f = (i + 0.5) / perSide;
           k.pushImmediateBoonMesh({
-            kind: 'crystal',
+            kind: 'vfx_crystal_obelisk',
             x: x + dx * f + nx * side * half * 0.96,
-            y: 0.02,
+            y: 0.01,
             z: z + dz * f + nz * side * half * 0.96,
-            scale: [0.1, 0.24, 0.16],
-            rotX: nz * side * 0.42,
-            rotZ: -nx * side * 0.42,
+            scale: [0.16, 0.34, 0.18],
+            rotX: nz * side * 0.38,
+            rotZ: -nx * side * 0.38,
             rotY: -direction,
-            color: ICE, rimColor: CORE, cover: 0.9, hdr: skating ? 2.6 : 2.1,
+            color: 0x165e9c, rimColor: 0x7ef2ff, roughness: 0.14, subsurface: 0.92, emissiveCore: 0.85, hdr: skating ? 2.35 : 2.1,
           });
         }
       }
@@ -487,11 +531,11 @@ class CryoPresentation implements AbilityPresentation {
       const nr = front * (0.86 + 0.08 * Math.sin(i * 2.1));
       const ny = 0.55 + (k.reducedMotion ? 0 : 0.35 * Math.sin(age * 0.002 + i));
       k.pushImmediateBoonMesh({
-        kind: 'crystal',
+        kind: 'vfx_crystal_obelisk',
         x: x + Math.cos(a) * nr, y: ny, z: z + Math.sin(a) * nr,
-        scale: [0.08, 0.42, 0.08],
+        scale: [0.14, 0.48, 0.14],
         rotX: 0, rotY: -(a + Math.PI * 0.5), rotZ: -Math.PI / 2,
-        color: i % 3 === 0 ? CORE : ICE, rimColor: CORE, cover: 0.78, hdr: 2.4,
+        color: 0x165e9c, rimColor: 0x7ef2ff, roughness: 0.14, subsurface: 0.92, emissiveCore: 0.82, hdr: 2.2,
       });
     }
     for (let i = 0; i < (k.low ? 4 : 9); i++) {

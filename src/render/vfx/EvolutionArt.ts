@@ -8,6 +8,7 @@ import { BOON_PALETTE } from './BoonPalette';
 import type { BoonMeshPool } from './BoonMeshPool';
 import type { BoonFeedback } from './BoonVisuals';
 import type { BoonVisualMeta } from '../../game/roguelike/boonMeta';
+import { ShellMode } from './VolumetricVfxShaders';
 import {
   drawCryoLiveSignature,
   drawCryoMuzzle,
@@ -94,8 +95,20 @@ export class EvolutionArt {
       const u = x + len * Math.cos(b),
         v = z + len * Math.sin(b);
       q.line(x, y, z, u, y, v, spark ? 0.053 : 0.084, color, 1 - t, 1);
-      if (frost) q.card(Cut.Splinter, u, y, v, 0.062, 0.17, pale, 1 - t, b + Math.PI / 2);
-      else if (fire) q.card(Cut.Tongue, u, y + 0.1, v, 0.19, 0.3, hot, 1 - t, 0, this.time * 7);
+      if (frost && t < 0.2 && this.meshPool) {
+        this.meshPool.spawn({
+          kind: 'vfx_ice_shard', x: u, y, z: v,
+          vx: Math.cos(b) * 5, vz: Math.sin(b) * 5,
+          scale: [0.09, 0.22, 0.09], endScale: 0.35, rotY: -b, rotZ: -Math.PI / 2,
+          life: 0.2, color: 0x2278bd, rimColor: 0xb8f8ff, roughness: 0.12, subsurface: 0.9, hdr: 2.1,
+        });
+      } else if (fire && t < 0.2 && this.meshPool && !this.low) {
+        this.meshPool.spawn({
+          kind: 'vfx_flame_lick', x: u, y: y - 0.06, z: v,
+          scale: [0.36, 0.44, 0.36], endScale: 1.2, rotX: 0.65, rotY: Math.PI * 0.5 - b,
+          life: 0.2, color: 0xe66800, rimColor: 0xffcf50, mode: ShellMode.Pyro, fresnel: 1.35, cover: 0.72, hdr: 2.25,
+        });
+      }
     }
     if (!fire && !frost)
       q.card(spark ? Cut.Coil : Cut.Fault, x, y, z, 0.29 + t * 0.46, 0.29 + t * 0.46, color, 1 - t, 0, t);
@@ -233,7 +246,12 @@ export class EvolutionArt {
           q.line(x + Math.cos(b) * 1.6, 0.96, z + Math.sin(b) * 1.6, x, 0.56, z, 0.27, hot, fade, 1);
           q.line(u, 0.4, v, x + Math.cos(b), 0.8, z + Math.sin(b), 0.12, amber, fade, 1);
         }
-        q.card(Cut.Tongue, x, 0.76, z, 0.59, 1.1, hot, fade, 0, phase);
+        if (this.meshPool) {
+          this.meshPool.pushImmediate({
+            kind: 'vfx_molten_core', x, y: 0.78, z, scale: 0.3, rotY: Math.PI / 2 - a,
+            color: 0x221610, rimColor: 0xffcf50, roughness: 0.42, metallic: 0.2, emissiveCore: 1.9, hdr: 2.35,
+          });
+        }
         break;
       }
       case 'turret':
@@ -258,6 +276,19 @@ export class EvolutionArt {
           q.card(Cut.Pearl, x, 1.04, z, 0.66, 0.66, amber, fade);
           q.card(Cut.Shock, x, 1.04, z, 0.64, 0.64, white, fade, 0, phase);
         }
+        if (this.meshPool) {
+          this.meshPool.pushImmediate({
+            kind: sun ? 'vfx_molten_core' : 'vfx_vortex_funnel',
+            x, y: sun ? 0.85 : 0.06, z,
+            scale: sun ? 0.52 : [r * 0.68, 2.1, r * 0.68],
+            rotY: phase * 0.7,
+            color: sun ? 0x140f0c : 0xff9e1b, rimColor: 0xffd452,
+            ...(sun
+              ? { roughness: 0.46, metallic: 0.18, emissiveCore: 1.95, scrollSpeed: 0.45 }
+              : { mode: ShellMode.Pyro, fresnel: 1.45, cover: 0.76 }),
+            hdr: 2.35,
+          });
+        }
         // Offset rising ribbons wind around an open centre.
         const n = this.low ? 4 : 8;
         for (let i = 0; i < n; i++) {
@@ -266,18 +297,6 @@ export class EvolutionArt {
           const d = sun ? 0.83 : r * (0.28 + 0.47 * h);
           const px = x + d * Math.cos(a),
             pz = z + d * Math.sin(a);
-          q.card(
-            Cut.Tongue,
-            px,
-            sun ? 0.86 : 0.22 + h * 0.9,
-            pz,
-            0.32,
-            0.49 + 0.48 * h,
-            hot,
-            0.78 * fade,
-            Math.cos(a) * 0.69,
-            phase + i,
-          );
           q.line(
             x + Math.cos(a + 0.92) * d * 0.74,
             0.14,
@@ -436,8 +455,13 @@ export class EvolutionArt {
           }
         }
       }
-      if (frost) q.card(Cut.Splinter, u, 0.69, v, 0.17, 0.55, ice, fade, Math.atan2(z - v, x - u) + Math.PI / 2);
-      else q.deck(electric ? Cut.Coil : Cut.Fault, u, v, 0.53 + ease * 0.78, c, fade, phase);
+      if (frost && !s.meshSpawned && this.meshPool) {
+        this.meshPool.spawn({
+          kind: 'vfx_crystal_obelisk', x: u, y: 0.02, z: v,
+          scale: [0.16, 0.62, 0.16], endScale: 1.05, rotY: Math.atan2(z - v, x - u),
+          life: 0.36, color: 0x165e9c, rimColor: 0x7ef2ff, roughness: 0.14, subsurface: 0.92, hdr: 2.2,
+        });
+      } else if (!frost) q.deck(electric ? Cut.Coil : Cut.Fault, u, v, 0.53 + ease * 0.78, c, fade, phase);
       q.card(Cut.Glow, u, 0.62, v, 0.91, 0.91, c, 0.67 * fade);
       return;
     }
@@ -452,7 +476,13 @@ export class EvolutionArt {
       q.deck(bolt ? Cut.Coil : Cut.Vortex, x, z, r, c, 0.74 * (bolt ? fade : 1), phase);
       if (bolt) q.line(x + .65, h + 1.6, z + .23, x, .24, z, .26, c, fade, -.68, Cut.Discharge);
       else q.line(x + .65, h + 1.6, z + .23, x, .24 + h, z, .26, c, fade, 1);
-      q.card(bolt ? Cut.Glow : Cut.Tongue, x, bolt ? 0.44 : h, z, 0.67, 1.22, c, fade, 0, phase);
+      if (bolt) q.card(Cut.Glow, x, 0.44, z, 0.67, 1.22, c, fade, 0, phase);
+      else if (this.meshPool) {
+        this.meshPool.pushImmediate({
+          kind: 'vfx_molten_core', x, y: h, z, scale: 0.42, rotY: phase,
+          color: 0x221610, rimColor: 0xffa81f, roughness: 0.46, metallic: 0.2, emissiveCore: 1.9, hdr: 2.35,
+        });
+      }
       return;
     }
     if (kind === 'echo' || kind === 'fuse') {
@@ -461,7 +491,12 @@ export class EvolutionArt {
       q.deck(Cut.Coil, x, z, r * (1 - 0.43 * t), c, 0.89, phase);
       if (echo) {
         q.card(Cut.Glow, x, 0.98, z, 1.25, 1.6, arc, 0.62 * fade);
-      } else q.card(Cut.Tongue, x, 0.5, z, 0.36, 0.78, hot, 0.93, 0, phase);
+      } else if (this.meshPool) {
+        this.meshPool.pushImmediate({
+          kind: 'vfx_molten_core', x, y: 0.48, z, scale: 0.28, rotY: phase,
+          color: 0x221610, rimColor: 0xffcf50, roughness: 0.44, metallic: 0.2, emissiveCore: 1.95, hdr: 2.3,
+        });
+      }
       return;
     }
     const burst = kind === 'fracture';
@@ -480,6 +515,22 @@ export class EvolutionArt {
       phase,
     );
     q.deck(Cut.Shock, x, z, d * 1.2, frost ? pale : shock ? plasma : white, 0.78 * fade, phase);
+    if (!s.meshSpawned && this.meshPool && (frost || fire)) {
+      this.meshPool.spawn({
+        kind: fire ? 'vfx_flame_funnel' : 'vfx_crystal_cluster',
+        x, y: 0.04, z,
+        scale: fire ? [Math.min(1.1, r * 0.36), Math.min(1.9, r * 0.72), Math.min(1.1, r * 0.36)] : [1.0, 1.35, 1.0],
+        endScale: fire ? 1.2 : 1.06,
+        life: 0.48,
+        color: fire ? 0xff9e1b : 0x165e9c,
+        rimColor: fire ? 0xffd452 : 0x7ef2ff,
+        ...(fire
+          ? { mode: ShellMode.Pyro, fresnel: 1.4, cover: 0.78, noiseScale: 2.1, dispAmp: 0.1 }
+          : { roughness: 0.14, metallic: 0.05, subsurface: 0.92, emissiveCore: 0.85, fresnel: 2.4, rimStrength: 0.95 }),
+        hdr: 2.3,
+        curve: fire ? 'burst' : 'hold',
+      });
+    }
     const n = this.low ? 6 : 12;
     for (let i = 0; i < n; i++) {
       const a = (i * tau) / n + turn * t * (fire ? 0.67 : 0.09),
@@ -490,20 +541,7 @@ export class EvolutionArt {
         scale = 0.65 + 0.35 * Math.cos(21 * i);
       const h = (this.calm ? 0.24 : Math.sin(Math.PI * t)) * scale;
       if (burst) q.line(x + dx * d * 0.63, 0.25, z + dz * d * 0.63, px, 0.17 + h * 1.32, pz, 0.091, pale, fade, 1);
-      if (frost || fire)
-        q.card(
-          fire ? Cut.Tongue : Cut.Splinter,
-          px,
-          0.12 + h * 0.58,
-          pz,
-          0.14 + h * 0.25,
-          0.24 + h * 0.95,
-          fire ? hot : ice,
-          fade,
-          -dx * 0.57,
-          phase + i,
-        );
-      else q.line(x + dx * d * 0.62, 0.08, z + dz * d * 0.62, px, 0.12 + h * 0.4, pz, 0.15, color, fade, 1);
+      if (!frost && !fire) q.line(x + dx * d * 0.62, 0.08, z + dz * d * 0.62, px, 0.12 + h * 0.4, pz, 0.15, color, fade, 1);
     }
   }
 }

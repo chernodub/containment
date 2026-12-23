@@ -5,7 +5,8 @@ import { authoredVariation as noise } from '../abilities/GraphicLanguage';
 import { BoonBatch, Cut } from './BoonBatch';
 import { BOON_PALETTE } from './BoonPalette';
 import { Cadence, type EscalationProfile } from './BoonEscalation';
-import type { BoonMeshPool } from './BoonMeshPool';
+import type { BoonMeshCurve, BoonMeshPool } from './BoonMeshPool';
+import { ShellMode } from './VolumetricVfxShaders';
 import { UNIT } from '../abilities/types';
 import { FRAGMENTATION_MIN_DOT, statValue } from '../../game/roguelike/boonStats';
 
@@ -142,7 +143,7 @@ let lastSunPulse = -1;
 let lastWhirlPulse = -1;
 let lastPhoenixPulse = -1;
 
-// Helper: spawn tumbling dark charred slag shards with solar-gold rims (Panel 02 & 06 contrast).
+// Helper: spawn tumbling sculpted dark basalt/gunmetal slag chunks with glowing amber seams.
 function spawnSlagShards(
   pool: BoonMeshPool | undefined,
   x: number,
@@ -171,13 +172,12 @@ function spawnSlagShards(
   const spread = opts.spread ?? 4.2;
   const vyMin = opts.vyMin ?? 2.5;
   const vyMax = opts.vyMax ?? 5.4;
-  const scale = opts.scale ?? 0.2;
+  const scale = opts.scale ?? 0.24;
   const life = opts.life ?? 0.56;
   const gravity = opts.gravity ?? -14.5;
-  const color = opts.color ?? SOLAR_CHAR_HEX;
+  const color = opts.color ?? 0x2a2623;
   const rimColor = opts.rimColor ?? SOLAR_BODY_HEX;
-  const hdr = opts.hdr ?? 2.6;
-  const cover = opts.cover ?? 0.88;
+  const hdr = opts.hdr ?? 2.25;
   for (let i = 0; i < count; i++) {
     const k = noise(seed + 1.9, i);
     const j = noise(seed + 7.3, i);
@@ -189,7 +189,7 @@ function spawnSlagShards(
     const s = scale * (0.72 + 0.62 * j);
     const useAlt = opts.altColor !== undefined && i % 2 === 1;
     pool.spawn({
-      kind: 'shard',
+      kind: 'vfx_slag_chunk',
       x: x + Math.cos(a) * 0.18,
       y,
       z: z + Math.sin(a) * 0.18,
@@ -197,8 +197,8 @@ function spawnSlagShards(
       vy: vyMin + (vyMax - vyMin) * j,
       vz: Math.sin(a) * spd,
       gravity,
-      scale: [s * 0.9, s * 1.15, s * 0.75],
-      endScale: 0.28,
+      scale: [s * 0.95, s * 1.05, s * 0.85],
+      endScale: 0.32,
       rotX: a,
       rotY: i * 1.37 + seed,
       spinX: 6.2 * (i % 2 ? 1 : -1),
@@ -207,67 +207,196 @@ function spawnSlagShards(
       life: life * (0.82 + 0.34 * j),
       color: useAlt ? opts.altColor! : color,
       rimColor: useAlt ? (opts.altRim ?? rimColor) : rimColor,
+      roughness: 0.44,
+      metallic: 0.78,
+      subsurface: 0.0,
+      emissiveCore: 1.45,
+      fresnel: 2.4,
+      rimStrength: 0.9,
+      scrollSpeed: 0.18,
       hdr,
-      cover,
       curve: 'burst',
     });
   }
 }
 
-// Helper: draw Panel 02 hooked sickle flame blades radiating outward from (x, y, z).
-function drawHookedFlameBurst(
-  q: BoonBatch,
+// Helper: spawn low, razor-sharp Pyro heat shock torus (replaces cloudy polygonal vfx_blast_dome bubbles!).
+function spawnPyroBlastDome(
+  pool: BoonMeshPool | undefined,
+  x: number,
+  y: number,
+  z: number,
+  radius: number,
+  _height: number,
+  life: number,
+  hdr: number,
+  seed: number,
+  opts: { color?: number; rimColor?: number; mode?: ShellMode; cover?: number; curve?: BoonMeshCurve; endScale?: number } = {},
+): void {
+  if (!pool) return;
+  pool.spawn({
+    kind: 'vfx_shock_torus',
+    x,
+    y: Math.max(0.14, y + 0.1),
+    z,
+    scale: Math.max(0.55, radius * 0.56),
+    endScale: (opts.endScale ?? 1.26) * 1.48,
+    rotY: seed * 2.1,
+    spinY: 4.5,
+    life,
+    color: opts.color ?? 0xff9e1b,
+    rimColor: opts.rimColor ?? 0xffd452,
+    mode: opts.mode ?? ShellMode.Pyro,
+    scrollU: 0.45,
+    scrollV: 2.6,
+    noiseScale: 2.1,
+    dispAmp: 0.06,
+    fresnel: 2.0,
+    cover: opts.cover ?? 0.62,
+    hdr: Math.min(2.4, hdr),
+    curve: opts.curve ?? 'burst',
+    seed: seed % 1,
+  });
+}
+
+// Helper: spawn sculpted twisted volumetric flame funnel.
+function spawnPyroFlameFunnel(
+  pool: BoonMeshPool | undefined,
+  x: number,
+  y: number,
+  z: number,
+  radius: number,
+  height: number,
+  life: number,
+  hdr: number,
+  seed: number,
+  opts: { color?: number; rimColor?: number; spinY?: number; curve?: BoonMeshCurve; endScale?: number } = {},
+): void {
+  if (!pool) return;
+  pool.spawn({
+    kind: 'vfx_flame_funnel',
+    x,
+    y,
+    z,
+    scale: [radius, height, radius],
+    endScale: opts.endScale ?? 1.18,
+    rotY: seed * 1.7,
+    spinY: opts.spinY ?? 5.5,
+    life,
+    color: opts.color ?? SOLAR_BODY_HEX,
+    rimColor: opts.rimColor ?? SOLAR_CORE_HEX,
+    mode: ShellMode.Pyro,
+    scrollU: 0.45,
+    scrollV: 2.6,
+    noiseScale: 2.1,
+    dispAmp: 0.095,
+    fresnel: 1.45,
+    cover: 0.72,
+    hdr: Math.min(2.45, hdr),
+    curve: opts.curve ?? 'burst',
+    seed: seed % 1,
+  });
+}
+
+// Helper: spawn cracked obsidian volcanic molten core (solid 3D mass inside explosions).
+function spawnPyroMoltenCore(
+  pool: BoonMeshPool | undefined,
+  x: number,
+  y: number,
+  z: number,
+  scale: number,
+  life: number,
+  hdr: number,
+  opts: { endScale?: number; color?: number; rimColor?: number; curve?: BoonMeshCurve; vy?: number; gravity?: number } = {},
+): void {
+  if (!pool) return;
+  pool.spawn({
+    kind: 'vfx_molten_core',
+    x,
+    y,
+    z,
+    vy: opts.vy ?? 0,
+    gravity: opts.gravity ?? 0,
+    scale,
+    endScale: opts.endScale ?? 0.35,
+    spinX: 3.5,
+    spinY: 4.8,
+    life,
+    color: opts.color ?? 0x221610,
+    rimColor: opts.rimColor ?? 0xffa81f,
+    roughness: 0.46,
+    metallic: 0.2,
+    subsurface: 0.18,
+    emissiveCore: 1.9,
+    fresnel: 2.2,
+    rimStrength: 0.85,
+    scrollSpeed: 0.55,
+    hdr: Math.min(2.55, hdr),
+    curve: opts.curve ?? 'snap',
+  });
+}
+
+// Helper: spawn radially pitched 3D curved flame licks (replaces flat 2D Cut.Crescent / Cut.Tongue bursts).
+function spawnPyroFlameBurst(
+  pool: BoonMeshPool | undefined,
   x: number,
   y: number,
   z: number,
   radius: number,
   count: number,
   seed: number,
-  t: number,
-  fade: number,
+  life: number,
   hdr: number,
   low: boolean,
   calm: boolean,
+  opts: { color?: number; rimColor?: number; mode?: ShellMode; angleCenter?: number; halfArc?: number } = {},
 ): void {
-  const reach = radius * easeOut(clamp01(t * 1.45));
-  const hScale = Math.min(1.25, hdr * 0.56);
-  for (let i = 0; i < count && !q.full; i++) {
+  if (!pool) return;
+  if (low) {
+    spawnPyroFlameFunnel(pool, x, y, z, Math.max(0.45, radius * 0.46), Math.max(0.9, radius * 0.65), life * 0.85, hdr, seed, {
+      color: opts.color,
+      rimColor: opts.rimColor,
+      spinY: calm ? 0 : 4.2,
+    });
+    return;
+  }
+  const n = Math.min(8, Math.max(2, count));
+  for (let i = 0; i < n; i++) {
     const k = noise(seed + 3.1, i);
-    const a = seed + (i * TAU) / count + (k - 0.5) * 0.34;
-    const alt = i % 2 ? 1 : -1;
-    const r = reach * (0.44 + 0.42 * k);
-    const px = x + Math.cos(a) * r;
-    const pz = z + Math.sin(a) * r;
-    const sz = (0.28 + 0.16 * k) * Math.max(0.7, Math.min(1.15, radius * 0.34));
-    const curl = calm ? 0.28 : 0.18 + 0.58 * t;
-    // Tight hooked Crescent sickle blades + sparse upright tongues form Panel 02's fiery flower (no pale washout or overdraw).
-    q.deckRotated(
-      Cut.Crescent,
-      px,
-      pz,
-      sz,
-      sz * 0.8,
-      -a + alt * 0.58,
-      i % 3 === 0 ? SOLAR_CORE : SOLAR_BODY,
-      fade * (0.9 + 0.1 * (1 - t)),
-      curl,
-      (i % 3 === 0 ? 1.32 : 1.15) * hScale,
-    );
-    if (!low && i % 3 === 0) {
-      q.card(
-        Cut.Tongue,
-        px,
-        y + 0.18 + 0.3 * easeOut(t) * (0.6 + 0.4 * k),
-        pz,
-        sz * 0.38,
-        sz * 0.64,
-        SOLAR_BODY,
-        fade * 0.86,
-        Math.cos(a) * 0.42 * alt,
-        curl * 6 + i,
-        1.18 * hScale,
-      );
-    }
+    const a =
+      opts.angleCenter !== undefined && opts.halfArc !== undefined
+        ? opts.angleCenter + ((i + 0.5) / n - 0.5) * 2 * opts.halfArc + (k - 0.5) * 0.2
+        : seed + (i * TAU) / n + (k - 0.5) * 0.34;
+    const r = radius * (0.28 + 0.38 * k);
+    const s = Math.max(0.42, Math.min(1.35, radius * (0.34 + 0.16 * k)));
+    pool.spawn({
+      kind: 'vfx_flame_lick',
+      x: x + Math.cos(a) * r,
+      y: y + 0.04,
+      z: z + Math.sin(a) * r,
+      vx: calm ? 0 : Math.cos(a) * (1.8 + k * 2.2),
+      vy: calm ? 0 : 0.45 + k * 0.75,
+      vz: calm ? 0 : Math.sin(a) * (1.8 + k * 2.2),
+      scale: [s * 0.92, s * 1.18, s * 0.92],
+      endScale: 1.32,
+      rotX: 0.42 + k * 0.42,
+      rotY: Math.PI * 0.5 - a,
+      rotZ: (i % 2 ? 1 : -1) * 0.22,
+      spinX: calm ? 0 : 0.8,
+      life: life * (0.82 + 0.32 * k),
+      color: opts.color ?? (i % 3 === 0 ? SOLAR_BODY_HEX : 0xd96000),
+      rimColor: opts.rimColor ?? SOLAR_CORE_HEX,
+      mode: opts.mode ?? ShellMode.Pyro,
+      scrollU: 0.28,
+      scrollV: 2.75,
+      noiseScale: 2.0,
+      dispAmp: 0.085,
+      fresnel: 1.35,
+      cover: 0.74,
+      hdr: Math.min(2.45, hdr),
+      curve: 'burst',
+      seed: (seed * 0.17 + i * 0.31) % 1,
+    });
   }
 }
 
@@ -310,19 +439,21 @@ function drawParabolicArc(
     py = ny;
     pz = nz;
   }
-  q.card(Cut.Starburst, px, py, pz, 0.34 + 0.14 * (1 - t), 0.34 + 0.14 * (1 - t), SOLAR_CORE, fade, t * 3.1, 0.15, 1.55 * hScale);
+  q.card(Cut.Glow, px, py, pz, 0.34, 0.34, SOLAR_CORE, fade * 0.85, 0, 0, 1.45 * hScale);
   if (withBead && !low && !calm && pool) {
     pool.pushImmediate({
-      kind: 'orb',
+      kind: 'vfx_molten_core',
       x: px,
       y: py,
       z: pz,
-      scale: 0.13,
+      scale: 0.16,
       rotY: t * 9,
-      color: SOLAR_BODY_HEX,
+      color: 0x221610,
       rimColor: SOLAR_CORE_HEX,
-      hdr: 1.6,
-      cover: 0.52,
+      roughness: 0.44,
+      metallic: 0.2,
+      emissiveCore: 2.0,
+      hdr: 2.2,
     });
   }
 }
@@ -347,108 +478,85 @@ export function drawPyroBurst(ctx: PyroDrawContext, b: PyroBurstInput, esc: Esca
   const low = ctx.low;
   const calm = ctx.calm;
 
-  // ── Category E1: Singular Capstone FIRESTORM (Panel 06 lookdev) ──
+  // ── Category E1: Singular Capstone FIRESTORM (True 3D volumetric vortex + flame funnel + molten core) ──
   if (id === 'firestorm') {
     // Lightweight cinder-pool tick owned by Firestorm (never spawn a full capstone eruption on ticks).
     if (b.radius <= 0.5) {
-      q.card(Cut.Starburst, x, 0.72, z, 0.38 * esc.scale, 0.38 * esc.scale, SOLAR_CORE, Math.max(0, 1 - t * 2.5), seed, t, 2.2 * esc.hdr);
-      q.card(Cut.Tongue, x + Math.sin(seed) * 0.1, 0.52 + t * 0.26, z + Math.cos(seed) * 0.1, 0.26, 0.44, SOLAR_BODY, fade * 0.85, 0, seed + t * 5, 1.8 * esc.hdr);
+      q.card(Cut.Glow, x, 0.58, z, 0.34 * esc.scale, 0.34 * esc.scale, SOLAR_CORE, Math.max(0, 1 - t * 2.4) * 0.75, 0, 0, 1.35 * esc.hdr);
+      if (ctx.spawn3D && pool) {
+        spawnPyroFlameFunnel(pool, x, 0.04, z, 0.32 * esc.scale, 0.78 * esc.scale, 0.36, 2.1 * esc.hdr, seed);
+      }
       return true;
     }
-    const colR = Math.min(low ? 2.6 : 3.2, Math.max(2.2, r));
-    const rise = easeOut(clamp01(t * 3.6));
-    const colH = (calm ? 2.3 : low ? 2.6 : 3.6) * (0.45 + 0.55 * rise);
-    // 1. Towering vertical cyclonic solar column (1 crisp plume on Low, plume + 2 sleek side tongues on High)
-    if (low) {
-      q.card(
-        Cut.Plume,
-        x,
-        colH * 0.46,
-        z,
-        0.78 * (0.72 + 0.3 * rise),
-        colH * 0.56,
-        SOLAR_CORE,
-        fade * 0.94,
-        0,
-        seed + (calm ? 0 : t * 8),
-        1.42,
-      );
-    } else {
-      for (let i = -1; i <= 1; i++) {
-        const ox = i * 0.28 * colR * 0.32;
-        const oz = (i === 0 ? 0 : i * -0.14);
-        const h = colH * (i === 0 ? 1.0 : 0.74);
-        q.card(
-          i === 0 ? Cut.Plume : Cut.Tongue,
-          x + ox,
-          h * 0.46,
-          z + oz,
-          (i === 0 ? 0.78 : 0.52) * (0.72 + 0.3 * rise),
-          h * 0.58,
-          i === 0 ? SOLAR_CORE : SOLAR_BODY,
-          fade * (i === 0 ? 0.94 : 0.86),
-          i * -0.16,
-          seed + i * 2.1 + (calm ? 0 : t * 8),
-          i === 0 ? 1.48 : 1.28,
-        );
-      }
-    }
-    q.card(Cut.Starburst, x, 0.75, z, colR * 0.54 * (0.7 + 0.38 * snap), colR * 0.54 * (0.7 + 0.38 * snap), SOLAR_CORE, Math.max(0, 1 - t * 2.1), seed, t, 1.75);
-    // 2. Solar corona ring + hooked base flame petals (no redundant Cut.Cinder oil-bed shader overdraw on bursts!)
-    q.deck(Cut.Corona, x, z, colR * (0.38 + 0.62 * easeOut(t)), SOLAR_BODY, fade * 0.9, t * 2.2, 1.32);
-    drawHookedFlameBurst(q, x, 0.16, z, colR * 0.98, low ? 3 : 6, seed, t, fade, 1.15, low, calm);
-    // 3. 3D Twisted Vortex Cone + stacked ascending heat rings + dark charred slag chunks
+    const colR = Math.min(low ? 2.4 : 2.9, Math.max(2.0, r));
+    // Ground contact solar corona halo + subtle glow
+    q.deck(Cut.Corona, x, z, colR * (0.42 + 0.58 * easeOut(t)), SOLAR_BODY, fade * 0.72, t * 2.2, 1.25);
+    q.card(Cut.Glow, x, 0.65, z, colR * 0.32, colR * 0.32, SOLAR_CORE, Math.max(0, 1 - t * 2.4) * 0.65, 0, 0, 1.45);
+    // 3D sculpted swirling vortex + rising twisted flame funnel + hollow crackling dome + molten core + slag chunks
     if (ctx.spawn3D) {
       ctx.feedback.flash(x, 1.4, z, SOLAR_CORE_HEX, 24 * esc.light, 9.5, 0.36, 4);
       ctx.feedback.shock(x, z, colR * 1.15, 0.78, 0.52, true);
       if (pool) {
         pool.spawn({
-          kind: 'cone',
+          kind: 'vfx_vortex_funnel',
           x,
-          y: 0.25,
+          y: 0.04,
           z,
-          scale: [1.22, 2.55, 1.22],
-          endScale: 1.28,
-          rotX: Math.PI,
-          spinY: calm ? 0 : 9,
-          life: 0.56 * esc.linger,
-          color: SOLAR_AMBER_HEX,
-          rimColor: SOLAR_BODY_HEX,
-          hdr: 1.48,
-          cover: 0.16,
+          scale: [colR * 0.62, 2.55, colR * 0.62],
+          endScale: 1.22,
+          rotY: seed,
+          spinY: calm ? 0 : 8.5,
+          life: 0.62 * esc.linger,
+          color: SOLAR_BODY_HEX,
+          rimColor: SOLAR_CORE_HEX,
+          mode: ShellMode.Pyro,
+          scrollU: 0.9,
+          scrollV: 2.7,
+          noiseScale: 2.2,
+          dispAmp: 0.09,
+          fresnel: 1.5,
+          cover: 0.72,
+          hdr: 2.3,
           curve: 'burst',
+          seed: seed % 1,
         });
+        spawnPyroFlameFunnel(pool, x, 0.04, z, colR * 0.42, 2.9, 0.58 * esc.linger, 2.4, seed + 0.37, { spinY: calm ? 0 : -6.2 });
+        spawnPyroBlastDome(pool, x, 0.04, z, colR * 0.76, colR * 0.52, 0.48 * esc.linger, 2.25, seed + 0.71, { cover: 0.48 });
+        spawnPyroMoltenCore(pool, x, 0.42, z, 0.42 * esc.scale, 0.52 * esc.linger, 2.45, { endScale: 0.45 });
+        spawnPyroFlameBurst(pool, x, 0.08, z, colR * 0.9, low ? 2 : 6, seed, 0.48 * esc.linger, 2.35, low, calm);
         const ringCount = low ? 1 : 2;
         for (let i = 0; i < ringCount; i++) {
           pool.spawn({
-            kind: 'ring',
+            kind: 'vfx_shock_torus',
             x,
-            y: 0.38 + i * 0.68,
+            y: 0.28 + i * 0.62,
             z,
-            vy: calm ? 0 : 4.5 + i * 0.75,
-            scale: 0.9 + i * 0.16,
-            endScale: 1.85 + i * 0.22,
-            spinY: (i % 2 ? -1 : 1) * (calm ? 0 : 11),
+            vy: calm ? 0 : 4.2 + i * 0.75,
+            scale: 0.85 + i * 0.18,
+            endScale: 1.75 + i * 0.22,
+            spinY: (i % 2 ? -1 : 1) * (calm ? 0 : 10),
             life: (0.48 + i * 0.08) * esc.linger,
-            color: SOLAR_AMBER_HEX,
+            color: SOLAR_BODY_HEX,
             rimColor: SOLAR_CORE_HEX,
-            hdr: 1.45,
-            cover: 0.16,
+            mode: ShellMode.Pyro,
+            scrollU: 0.42,
+            scrollV: 2.6,
+            noiseScale: 2.0,
+            dispAmp: 0.06,
+            fresnel: 2.2,
+            cover: 0.56,
+            hdr: 2.3,
             curve: 'burst',
           });
         }
         if (!low) {
-          spawnSlagShards(pool, x, 0.3, z, Math.round(10 * esc.density), seed, {
+          spawnSlagShards(pool, x, 0.3, z, Math.round(9 * esc.density), seed, {
             spread: colR * 1.45,
             vyMin: 3.5,
             vyMax: 7.5,
-            scale: 0.28,
+            scale: 0.30,
             life: 0.72 * esc.linger,
             gravity: -15,
-            color: SOLAR_CHAR_HEX,
-            rimColor: SOLAR_BODY_HEX,
-            hdr: 1.35,
-            cover: 0.96,
           });
         }
       }
@@ -459,27 +567,24 @@ export function drawPyroBurst(ctx: PyroDrawContext, b: PyroBurstInput, esc: Esca
   // ── Category C1: INCENDIARY weapon core ──
   if (id === 'incendiary') {
     if (b.radius > 0.5) {
-      // Cinder flare burst
-      q.card(Cut.Starburst, x, 0.65, z, 0.95 * esc.scale, 0.95 * esc.scale, SOLAR_CORE, Math.max(0, 1 - t * 2.4), seed, t, 2.3 * esc.hdr);
-      q.deck(Cut.Corona, x, z, r * easeOut(t), SOLAR_BODY, fade * 0.72, seed + t * 1.5, 1.65 * esc.hdr);
-      if (esc.step >= 2) drawHookedFlameBurst(q, x, 0.2, z, r * 0.75, 4, seed, t, fade, esc.hdr, low, calm);
+      // Cinder flare burst: compact volumetric flame funnel + crackling dome + radial flame licks
+      q.deck(Cut.Corona, x, z, r * easeOut(t), SOLAR_BODY, fade * 0.65, seed + t * 1.5, 1.35 * esc.hdr);
+      q.card(Cut.Glow, x, 0.55, z, 0.42 * esc.scale, 0.42 * esc.scale, SOLAR_CORE, Math.max(0, 1 - t * 2.4) * 0.7, 0, 0, 1.4 * esc.hdr);
+      if (ctx.spawn3D && pool) {
+        spawnPyroBlastDome(pool, x, 0.04, z, Math.min(1.65, r * 0.72), Math.min(1.05, r * 0.48), 0.34, 2.2 * esc.hdr, seed);
+        if (esc.step >= 2) spawnPyroFlameBurst(pool, x, 0.08, z, r * 0.72, 4, seed, 0.36, 2.25 * esc.hdr, low, calm);
+      }
       return true;
     }
-    // Restrained single crisp upward-hooking ignition lick + tiny glint + 2-3 rising sparks
-    q.card(
-      Cut.Crescent,
-      x + Math.sin(seed) * 0.08,
-      0.78 + t * 0.28,
-      z + Math.cos(seed) * 0.08,
-      0.46 * esc.scale,
-      0.62 * esc.scale,
-      SOLAR_BODY,
-      fade,
-      -Math.PI / 2 + (noise(seed, 1) - 0.5) * 0.55,
-      t * 0.5,
-      2.2 * esc.hdr,
-    );
-    q.card(Cut.Starburst, x, 0.85, z, 0.3 * esc.scale, 0.3 * esc.scale, SOLAR_CORE, Math.max(0, 1 - t * 2.6), seed, t, 2.8 * esc.hdr);
+    // Single crisp 3D flame lick + micro core glint + 2 rising spark beads
+    if (ctx.spawn3D && pool) {
+      if (low) {
+        spawnPyroFlameFunnel(pool, x, 0.14, z, 0.24 * esc.scale, 0.62 * esc.scale, 0.26, 2.15 * esc.hdr, seed);
+      } else {
+        spawnPyroFlameBurst(pool, x, 0.38, z, 0.42 * esc.scale, 2, seed, 0.28, 2.25 * esc.hdr, false, calm);
+      }
+    }
+    q.card(Cut.Glow, x, 0.78, z, 0.28 * esc.scale, 0.28 * esc.scale, SOLAR_CORE, Math.max(0, 1 - t * 2.6) * 0.8, 0, 0, 1.55 * esc.hdr);
     const sparkCount = low ? 1 : 2;
     for (let i = 0; i < sparkCount; i++) {
       const k = noise(seed + 4.4, i);
@@ -495,7 +600,7 @@ export function drawPyroBurst(ctx: PyroDrawContext, b: PyroBurstInput, esc: Esca
         fade,
         0,
         0,
-        2.1 * esc.hdr,
+        1.85 * esc.hdr,
       );
     }
     return true;
@@ -503,86 +608,70 @@ export function drawPyroBurst(ctx: PyroDrawContext, b: PyroBurstInput, esc: Esca
 
   // ── Category D1: SCAVENGER / Kindling Form A (Slow Burn carrier crown) ──
   if (id === 'scavenger') {
-    q.card(Cut.Corona, x, 1.42, z, 0.62 * esc.scale, 0.62 * esc.scale, SOLAR_BODY, fade * 0.9, 0, t * 2, 2.4 * esc.hdr);
-    q.card(Cut.Starburst, x, 1.42, z, 0.34 * esc.scale, 0.34 * esc.scale, SOLAR_CORE, fade * 0.8, seed, t, 2.6 * esc.hdr);
+    q.card(Cut.Corona, x, 1.42, z, 0.58 * esc.scale, 0.58 * esc.scale, SOLAR_BODY, fade * 0.75, 0, t * 2, 1.45 * esc.hdr);
+    q.card(Cut.Glow, x, 1.42, z, 0.28 * esc.scale, 0.28 * esc.scale, SOLAR_CORE, fade * 0.72, 0, 0, 1.5 * esc.hdr);
     if (ctx.spawn3D && !low && pool) {
       pool.spawn({
-        kind: 'ring',
+        kind: 'vfx_shock_torus',
         x,
         y: 1.45,
         z,
         scale: 0.45,
-        endScale: 1.18,
+        endScale: 1.15,
         rotX: Math.PI / 2,
         spinY: calm ? 0 : 4,
-        life: 0.55,
+        life: 0.52,
         color: SOLAR_BODY_HEX,
         rimColor: SOLAR_CORE_HEX,
-        hdr: 2.8,
-        cover: 0.25,
+        mode: ShellMode.Pyro,
+        fresnel: 2.2,
+        cover: 0.56,
+        hdr: 2.2,
         curve: 'hold',
       });
     }
     return true;
   }
 
-  // ── Category D2: COMBUSTION — Form A (Contact Burn Panel 02) vs Form B (Distant Spark) ──
+  // ── Category D2: COMBUSTION — Form A (Contact Burn) vs Form B (Distant Spark) ──
   if (id === 'combustion') {
     const isB = form === 'b';
-    const blastR = Math.min(low ? 2.4 : 2.9, Math.max(2.0, r));
+    const blastR = Math.min(low ? 2.2 : 2.6, Math.max(1.85, r));
     if (isB && t < 0.28) {
-      // Distant Spark lead-in spear from incoming shot vector (u,v -> x,z) or along angle
       const hasOrigin = Math.hypot(b.u - x, b.v - z) > 0.25;
       const sx = hasOrigin ? b.u : x - Math.cos(angle) * 2.8;
       const sz = hasOrigin ? b.v : z - Math.sin(angle) * 2.8;
       const spearT = easeOut(clamp01(t / 0.22));
       const hx = sx + (x - sx) * spearT;
       const hz = sz + (z - sz) * spearT;
-      q.line(sx, 0.92, sz, hx, 0.92, hz, 0.16, SOLAR_CORE, 1 - t * 2.4, t * 4, Cut.Beam, 3.1 * esc.hdr);
-      q.card(Cut.Chevron, hx, 0.92, hz, 0.46, 0.42, SOLAR_BODY, 1 - t * 2.2, angle, t, 2.8 * esc.hdr);
+      q.line(sx, 0.92, sz, hx, 0.92, hz, 0.16, SOLAR_CORE, 1 - t * 2.4, t * 4, Cut.Beam, 2.2 * esc.hdr);
+      q.card(Cut.Chevron, hx, 0.92, hz, 0.46, 0.42, SOLAR_BODY, 1 - t * 2.2, angle, t, 1.9 * esc.hdr);
     }
-    const coreScale = blastR * (isB ? 0.42 : 0.48) * (0.72 + 0.38 * snap);
-    q.card(Cut.Starburst, x, 0.62, z, coreScale, coreScale, SOLAR_CORE, Math.max(0, 1 - t * 1.9), seed + (calm ? 0 : t * 0.5), t, 1.72);
-    q.deck(Cut.Corona, x, z, blastR * 0.9 * easeOut(clamp01(t * 1.65)), SOLAR_BODY, fade * 0.9, t * 2.1, 1.24);
-    drawHookedFlameBurst(q, x, 0.35, z, blastR * 0.94, low ? 3 : isB ? 4 : 6, seed, t, fade, 1.15, low, calm);
+    q.deck(Cut.Corona, x, z, blastR * 0.86 * easeOut(clamp01(t * 1.65)), SOLAR_BODY, fade * 0.72, t * 2.1, 1.2);
+    q.card(Cut.Glow, x, 0.58, z, blastR * 0.24 * (0.75 + 0.35 * snap), blastR * 0.24 * (0.75 + 0.35 * snap), SOLAR_CORE, Math.max(0, 1 - t * 2.3) * 0.72, 0, 0, 1.48);
     if (isB && !low) {
-      // Elevated spark fountain for Distant Spark
       for (let i = 0; i < 4; i++) {
         const a = seed + i * 1.05;
-        q.card(Cut.Pearl, x + Math.cos(a) * (0.4 + 0.8 * t), 0.7 + (1.4 + 0.6 * (i % 2)) * easeOut(t), z + Math.sin(a) * (0.4 + 0.8 * t), 0.06, 0.09, SOLAR_CORE, fade, 0, 0, 1.55);
+        q.card(Cut.Pearl, x + Math.cos(a) * (0.4 + 0.8 * t), 0.7 + (1.4 + 0.6 * (i % 2)) * easeOut(t), z + Math.sin(a) * (0.4 + 0.8 * t), 0.06, 0.09, SOLAR_CORE, fade, 0, 0, 1.5);
       }
     }
     if (ctx.spawn3D) {
       ctx.feedback.flash(x, 0.9, z, isB ? SOLAR_CORE_HEX : 0xffb440, (isB ? 13 : 14) * esc.light, blastR * 2.0, 0.24, 2);
       ctx.feedback.shock(x, z, blastR * 1.15, isB ? 0.48 : 0.55, 0.4, true);
-      if (!low && pool) {
-        if (isB) {
-          pool.spawn({
-            kind: 'orb',
-            x,
-            y: 0.9,
-            z,
-            scale: 0.24,
-            endScale: 0.54,
-            life: 0.16,
-            color: SOLAR_BODY_HEX,
-            rimColor: SOLAR_CORE_HEX,
-            hdr: 1.55,
-            cover: 0.42,
-            curve: 'snap',
+      if (pool) {
+        spawnPyroBlastDome(pool, x, 0.04, z, blastR * 0.66, blastR * 0.48, 0.40 * esc.linger, 2.25 * esc.hdr, seed, { cover: 0.48 });
+        spawnPyroFlameFunnel(pool, x, 0.04, z, blastR * 0.34, blastR * 0.68, 0.42 * esc.linger, 2.3 * esc.hdr, seed + 0.21);
+        spawnPyroFlameBurst(pool, x, 0.1, z, blastR * 0.82, isB ? 4 : 6, seed, 0.40 * esc.linger, 2.3 * esc.hdr, low, calm);
+        if (!low) {
+          spawnPyroMoltenCore(pool, x, 0.46, z, isB ? 0.36 : 0.30, 0.34 * esc.linger, 2.35, { endScale: 0.45 });
+          spawnSlagShards(pool, x, 0.32, z, Math.round((isB ? 5 : 7) * esc.density), seed, {
+            spread: blastR * 1.35,
+            vyMin: 2.5,
+            vyMax: 5.2,
+            scale: 0.26,
+            life: 0.58 * esc.linger,
           });
         }
-        spawnSlagShards(pool, x, 0.32, z, Math.round((isB ? 5 : 7) * esc.density), seed, {
-          spread: blastR * 1.35,
-          vyMin: 2.5,
-          vyMax: 5.2,
-          scale: 0.25,
-          life: 0.58 * esc.linger,
-          color: SOLAR_CHAR_HEX,
-          rimColor: SOLAR_BODY_HEX,
-          hdr: 1.35,
-          cover: 0.95,
-        });
       }
     }
     return true;
@@ -591,47 +680,47 @@ export function drawPyroBurst(ctx: PyroDrawContext, b: PyroBurstInput, esc: Esca
   // ── Category D3: VOLATILE REMAINS — Form A (Short Fuse 95u) vs Form B (Dash Fuse 165u) ──
   if (id === 'volatile-remains') {
     const isB = form === 'b';
-    const blastR = isB ? Math.min(low ? 2.9 : 3.5, Math.max(2.9, r)) : Math.min(low ? 2.1 : 2.5, Math.max(2.0, r));
-    q.card(Cut.Starburst, x, 0.72, z, blastR * (isB ? 0.46 : 0.4), blastR * (isB ? 0.46 : 0.4), SOLAR_CORE, Math.max(0, 1 - t * 2.0), seed, t, isB ? 1.72 : 1.55);
-    if (!low) {
-      q.card(Cut.Plume, x, 0.48 + easeOut(t) * (isB ? 1.05 : 0.65), z, blastR * 0.36, blastR * (isB ? 0.54 : 0.42), isB ? SOLAR_BODY : SOLAR_AMBER, fade * 0.86, 0, seed + t * 4, 1.22);
-    }
-    q.deck(Cut.Corona, x, z, blastR * 0.92 * easeOut(clamp01(t * 1.5)), SOLAR_BODY, fade * 0.88, t * 2.2, 1.24);
-    if (isB) {
-      drawHookedFlameBurst(q, x, 0.35, z, blastR * 0.94, low ? 3 : 5, seed, t, fade, 1.15, low, calm);
-    }
+    const blastR = isB ? Math.min(low ? 2.6 : 3.2, Math.max(2.6, r)) : Math.min(low ? 2.0 : 2.4, Math.max(1.9, r));
+    q.deck(Cut.Corona, x, z, blastR * 0.88 * easeOut(clamp01(t * 1.5)), SOLAR_BODY, fade * 0.74, t * 2.2, 1.22);
+    q.card(Cut.Glow, x, 0.62, z, blastR * 0.26, blastR * 0.26, SOLAR_CORE, Math.max(0, 1 - t * 2.2) * 0.72, 0, 0, 1.48);
     if (ctx.spawn3D) {
       ctx.feedback.flash(x, 0.95, z, isB ? SOLAR_CORE_HEX : SOLAR_BODY_HEX, (isB ? 18 : 12) * esc.light, blastR * 1.9, isB ? 0.28 : 0.2, isB ? 3 : 2);
       ctx.feedback.shock(x, z, blastR, isB ? 0.58 : 0.42, isB ? 0.42 : 0.32, true);
-      if (!low && pool) {
+      if (pool) {
+        spawnPyroMoltenCore(pool, x, 0.42, z, isB ? 0.44 : 0.34, isB ? 0.48 : 0.38, 2.45, { endScale: 0.35 });
+        spawnPyroFlameFunnel(pool, x, 0.04, z, blastR * 0.36, blastR * (isB ? 0.82 : 0.62), isB ? 0.50 : 0.40, 2.35, seed);
+        spawnPyroBlastDome(pool, x, 0.04, z, blastR * 0.72, blastR * 0.46, isB ? 0.44 : 0.36, 2.25, seed + 0.4, { cover: 0.48 });
         if (isB) {
-          pool.spawn({
-            kind: 'ring',
-            x,
-            y: 0.4,
-            z,
-            scale: 0.7,
-            endScale: blastR * 0.92 / 0.7,
-            spinY: 2.4,
-            life: 0.38,
-            color: SOLAR_BODY_HEX,
-            rimColor: SOLAR_CORE_HEX,
-            hdr: 1.48,
-            cover: 0.16,
-            curve: 'burst',
+          spawnPyroFlameBurst(pool, x, 0.1, z, blastR * 0.88, 6, seed, 0.44, 2.35, low, calm);
+        }
+        if (!low) {
+          if (isB) {
+            pool.spawn({
+              kind: 'vfx_shock_torus',
+              x,
+              y: 0.34,
+              z,
+              scale: 0.65,
+              endScale: blastR * 0.92 / 0.65,
+              spinY: 2.4,
+              life: 0.38,
+              color: SOLAR_BODY_HEX,
+              rimColor: SOLAR_CORE_HEX,
+              mode: ShellMode.Pyro,
+              fresnel: 2.2,
+              cover: 0.56,
+              hdr: 2.25,
+              curve: 'burst',
+            });
+          }
+          spawnSlagShards(pool, x, 0.35, z, isB ? 10 : 6, seed, {
+            spread: blastR * 1.25,
+            vyMin: 2.8,
+            vyMax: isB ? 6.4 : 4.8,
+            scale: isB ? 0.30 : 0.24,
+            life: 0.58,
           });
         }
-        spawnSlagShards(pool, x, 0.35, z, isB ? 10 : 5, seed, {
-          spread: blastR * 1.25,
-          vyMin: 2.8,
-          vyMax: isB ? 6.4 : 4.8,
-          scale: isB ? 0.26 : 0.2,
-          life: 0.58,
-          color: SOLAR_CHAR_HEX,
-          rimColor: SOLAR_BODY_HEX,
-          hdr: 1.35,
-          cover: 0.94,
-        });
       }
     }
     return true;
@@ -642,10 +731,9 @@ export function drawPyroBurst(ctx: PyroDrawContext, b: PyroBurstInput, esc: Esca
     const isB = form === 'b';
     const isA = form === 'a';
     const reach = Math.max(3.2, r * 0.78);
-    q.card(Cut.Starburst, x, 0.78, z, 0.72 * esc.scale, 0.72 * esc.scale, SOLAR_CORE, Math.max(0, 1 - t * 2.5), angle, t, 1.75);
+    q.card(Cut.Glow, x, 0.68, z, 0.45 * esc.scale, 0.45 * esc.scale, SOLAR_CORE, Math.max(0, 1 - t * 2.5) * 0.7, 0, 0, 1.48);
     const sweep = easeOut(clamp01(t * 2.2));
     if (isB) {
-      // Twin perpendicular lateral fiery flame spray wings at angle +PI/2 and angle -PI/2 (sleek, NOT blocky!)
       for (let side = -1; side <= 1; side += 2) {
         const wa = angle + side * (Math.PI / 2);
         const halfW = Math.PI / 4;
@@ -654,30 +742,27 @@ export function drawPyroBurst(ctx: PyroDrawContext, b: PyroBurstInput, esc: Esca
           const sa = wa + ((i + 0.5) / streakCount - 0.5) * 2 * halfW;
           const len = reach * (0.62 + 0.38 * noise(seed + side, i)) * sweep;
           q.line(x + Math.cos(sa) * 0.2, 0.58, z + Math.sin(sa) * 0.2, x + Math.cos(sa) * len, 0.45, z + Math.sin(sa) * len, 0.08 + (i % 2) * 0.05, i % 3 === 0 ? SOLAR_CORE : SOLAR_BODY, fade * 0.92, 1, Cut.Strand, 1.45);
-          if (!low && i % 2 === 0) {
-            q.card(Cut.Tongue, x + Math.cos(sa) * len * 0.75, 0.38, z + Math.sin(sa) * len * 0.75, 0.32, 0.62, SOLAR_AMBER, fade * 0.85, Math.cos(sa) * 0.45, seed + i + t * 7, 1.32);
-          }
         }
-        q.deckRotated(Cut.Crescent, x + Math.cos(wa) * reach * 0.42 * sweep, z + Math.sin(wa) * reach * 0.42 * sweep, reach * 0.38, reach * 0.42, -wa, SOLAR_BODY, fade * 0.78, 0.35 + t * 0.3, 1.28);
-        if (ctx.spawn3D && !low && pool) {
-          spawnSlagShards(pool, x, 0.62, z, Math.round(4 * esc.density), seed + side * 7, {
-            spread: reach * 2.1,
-            vyMin: 1.4,
-            vyMax: 3.1,
-            scale: 0.24,
-            life: 0.38,
-            gravity: -8,
-            color: SOLAR_AMBER_HEX,
-            rimColor: SOLAR_CORE_HEX,
-            hdr: 1.5,
-            cover: 0.88,
+        if (ctx.spawn3D && pool) {
+          spawnPyroFlameBurst(pool, x, 0.14, z, reach * 0.58, 3, seed + side * 5, 0.34, 2.3, low, calm, {
             angleCenter: wa,
-            halfArc: halfW,
+            halfArc: halfW * 0.85,
           });
+          if (!low) {
+            spawnSlagShards(pool, x, 0.62, z, Math.round(4 * esc.density), seed + side * 7, {
+              spread: reach * 2.1,
+              vyMin: 1.4,
+              vyMax: 3.1,
+              scale: 0.24,
+              life: 0.38,
+              gravity: -8,
+              angleCenter: wa,
+              halfArc: halfW,
+            });
+          }
         }
       }
     } else {
-      // Form A tight forward molten shrapnel cone (±32°) or Legacy (±69.5°)
       const halfArc = isA ? (32 * Math.PI) / 180 : fragmentHalfAngle;
       const dx = Math.cos(angle);
       const dz = Math.sin(angle);
@@ -686,28 +771,27 @@ export function drawPyroBurst(ctx: PyroDrawContext, b: PyroBurstInput, esc: Esca
         const sa = angle + ((i + 0.5) / streakCount - 0.5) * 2 * halfArc;
         const len = reach * (0.68 + 0.32 * noise(seed, i)) * sweep;
         q.line(x + Math.cos(sa) * 0.2, 0.58, z + Math.sin(sa) * 0.2, x + Math.cos(sa) * len, 0.45, z + Math.sin(sa) * len, 0.08 + (i % 2) * 0.05, i % 3 === 0 ? SOLAR_CORE : SOLAR_BODY, fade * 0.94, 1, Cut.Strand, 1.48);
-        if (!low && i % 2 === 0) {
-          q.card(Cut.Tongue, x + Math.cos(sa) * len * 0.72, 0.38, z + Math.sin(sa) * len * 0.72, 0.3, 0.58, SOLAR_AMBER, fade * 0.86, Math.cos(sa) * 0.42, seed + i + t * 7, 1.32);
-        }
       }
       if (isA) {
-        q.deckRotated(Cut.Cinder, x + dx * reach * 0.44, z + dz * reach * 0.44, reach * 0.42, reach * 0.24, -angle, SOLAR_BODY, fade * 0.58, Math.abs(seed), 1.15);
+        q.deckRotated(Cut.Cinder, x + dx * reach * 0.44, z + dz * reach * 0.44, reach * 0.42, reach * 0.24, -angle, SOLAR_BODY, fade * 0.54, Math.abs(seed), 1.15);
       }
-      if (ctx.spawn3D && !low && pool) {
-        spawnSlagShards(pool, x, 0.62, z, Math.round((isA ? 7 : 6) * esc.density), seed, {
-          spread: reach * 2.2,
-          vyMin: 1.5,
-          vyMax: 3.4,
-          scale: 0.24,
-          life: 0.42,
-          gravity: -8,
-          color: SOLAR_BODY_HEX,
-          rimColor: SOLAR_CORE_HEX,
-          hdr: 1.5,
-          cover: 0.86,
+      if (ctx.spawn3D && pool) {
+        spawnPyroFlameBurst(pool, x, 0.14, z, reach * 0.64, isA ? 4 : 5, seed, 0.36, 2.3, low, calm, {
           angleCenter: angle,
           halfArc,
         });
+        if (!low) {
+          spawnSlagShards(pool, x, 0.62, z, Math.round((isA ? 7 : 6) * esc.density), seed, {
+            spread: reach * 2.2,
+            vyMin: 1.5,
+            vyMax: 3.4,
+            scale: 0.25,
+            life: 0.42,
+            gravity: -8,
+            angleCenter: angle,
+            halfArc,
+          });
+        }
       }
     }
     if (ctx.spawn3D) ctx.feedback.flash(x, 0.8, z, SOLAR_BODY_HEX, 11 * esc.light, 4.5, 0.18, 2);
@@ -736,43 +820,44 @@ export function drawPyroProtocol(ctx: PyroDrawContext, b: PyroBurstInput, esc: E
 
   // J1: PLASMA ARC (Pyro × Arc)
   if (id === 'plasma-arc') {
-    q.deck(Cut.Corona, x, z, r * 1.08 * easeOut(t), ARC_VIOLET, fade * 0.86, t * 2.4, 1.42);
-    q.deck(Cut.Corona, x, z, r * 0.72 * easeOut(t), SOLAR_BODY, fade * 0.9, -t * 2.1, 1.45);
-    q.card(Cut.Starburst, x, 0.86, z, r * 0.46, r * 0.46, SOLAR_CORE, Math.max(0, 1 - t * 2.0), seed, t, 1.75);
+    q.deck(Cut.Corona, x, z, r * 1.04 * easeOut(t), ARC_VIOLET, fade * 0.7, t * 2.4, 1.32);
+    q.deck(Cut.Corona, x, z, r * 0.7 * easeOut(t), SOLAR_BODY, fade * 0.74, -t * 2.1, 1.32);
+    q.card(Cut.Glow, x, 0.78, z, r * 0.28, r * 0.28, SOLAR_CORE, Math.max(0, 1 - t * 2.2) * 0.72, 0, 0, 1.48);
     if (ctx.spawn3D) {
       ctx.feedback.flash(x, 0.9, z, SOLAR_BODY_HEX, 16 * esc.light, 6.2, 0.24, 3);
       ctx.feedback.shock(x, z, r, 0.62, 0.4, true);
-      if (!low && pool) {
-        pool.spawn({
-          kind: 'orb',
-          x,
-          y: 0.78,
-          z,
-          scale: 0.45,
-          endScale: 1.9,
-          life: 0.28,
+      if (pool) {
+        spawnPyroBlastDome(pool, x, 0.04, z, r * 0.62, r * 0.46, 0.36, 2.25, seed, {
           color: ARC_VIOLET_HEX,
           rimColor: SOLAR_BODY_HEX,
-          hdr: 1.65,
-          cover: 0.3,
-          curve: 'snap',
+          mode: ShellMode.Arc,
+          cover: 0.48,
         });
-        pool.spawn({
-          kind: 'ring',
-          x,
-          y: 0.5,
-          z,
-          scale: 0.5,
-          endScale: 2.4 / 0.5,
-          rotX: 0.38,
-          spinY: 4.5,
-          life: 0.38,
-          color: SOLAR_BODY_HEX,
-          rimColor: ARC_CYAN_HEX,
-          hdr: 1.55,
-          cover: 0.18,
-          curve: 'burst',
-        });
+        if (!low) {
+          spawnPyroMoltenCore(pool, x, 0.56, z, 0.36, 0.34, 2.4, {
+            color: 0x1d1b28,
+            rimColor: SOLAR_BODY_HEX,
+            endScale: 0.55,
+          });
+          pool.spawn({
+            kind: 'vfx_shock_torus',
+            x,
+            y: 0.46,
+            z,
+            scale: 0.5,
+            endScale: 2.2 / 0.5,
+            rotX: 0.38,
+            spinY: 4.5,
+            life: 0.38,
+            color: SOLAR_BODY_HEX,
+            rimColor: ARC_CYAN_HEX,
+            mode: ShellMode.Arc,
+            fresnel: 2.2,
+            cover: 0.56,
+            hdr: 2.3,
+            curve: 'burst',
+          });
+        }
       }
     }
     return true;
@@ -782,29 +867,39 @@ export function drawPyroProtocol(ctx: PyroDrawContext, b: PyroBurstInput, esc: E
   if (id === 'live-fuse') {
     const snap = clamp01(t / 0.22);
     if (t < 0.24) {
-      q.deck(Cut.Reticle, x, z, r * (1.0 - 0.3 * snap), snap > 0.5 ? SOLAR_BODY : ARC_VIOLET, 0.95, snap, 2.8 * esc.hdr);
+      q.deck(Cut.Reticle, x, z, r * (1.0 - 0.3 * snap), snap > 0.5 ? SOLAR_BODY : ARC_VIOLET, 0.92, snap, 1.85 * esc.hdr);
     }
-    q.deck(Cut.Corona, x, z, r * easeOut(t), ARC_CYAN, fade * 0.72, t * 2.5, 2.3 * esc.hdr);
-    q.deck(Cut.Corona, x, z, r * 0.78 * easeOut(t), SOLAR_BODY, fade * 0.88, -t * 1.9, 2.5 * esc.hdr);
-    q.card(Cut.Starburst, x, 0.85, z, r * 0.54, r * 0.54, SOLAR_CORE, fade, seed + t * 2, t, 3.1 * esc.hdr);
+    q.deck(Cut.Corona, x, z, r * easeOut(t), ARC_CYAN, fade * 0.65, t * 2.5, 1.45 * esc.hdr);
+    q.deck(Cut.Corona, x, z, r * 0.74 * easeOut(t), SOLAR_BODY, fade * 0.74, -t * 1.9, 1.45 * esc.hdr);
+    q.card(Cut.Glow, x, 0.78, z, r * 0.28, r * 0.28, SOLAR_CORE, Math.max(0, 1 - t * 2.0) * 0.72, 0, 0, 1.55 * esc.hdr);
     if (ctx.spawn3D) {
       ctx.feedback.flash(x, 0.9, z, SOLAR_BODY_HEX, 15 * esc.light, 5.5, 0.22, 3);
       ctx.feedback.shock(x, z, r, 0.5, 0.3, false);
-      if (!low && pool) {
-        pool.spawn({
-          kind: 'ring',
-          x,
-          y: 0.62,
-          z,
-          scale: 1.5,
-          endScale: 0.28,
-          life: 0.16,
+      if (pool) {
+        spawnPyroBlastDome(pool, x, 0.04, z, r * 0.6, r * 0.42, 0.32, 2.25, seed, {
           color: ARC_VIOLET_HEX,
           rimColor: SOLAR_CORE_HEX,
-          hdr: 3.2,
-          cover: 0.3,
-          curve: 'implode',
+          mode: ShellMode.Arc,
+          cover: 0.46,
         });
+        if (!low) {
+          pool.spawn({
+            kind: 'vfx_shock_torus',
+            x,
+            y: 0.56,
+            z,
+            scale: 1.45,
+            endScale: 0.28,
+            life: 0.22,
+            color: ARC_VIOLET_HEX,
+            rimColor: SOLAR_CORE_HEX,
+            mode: ShellMode.Arc,
+            fresnel: 2.2,
+            cover: 0.56,
+            hdr: 2.35,
+            curve: 'implode',
+          });
+        }
       }
     }
     return true;
@@ -812,46 +907,51 @@ export function drawPyroProtocol(ctx: PyroDrawContext, b: PyroBurstInput, esc: E
 
   // J3: METEOR SLAM (Pyro × Ordnance)
   if (id === 'meteor-slam') {
-    q.deck(Cut.Fault, x, z, r * easeOut(clamp01(t * 1.8)), ORD_TUNGSTEN, fade * 0.94, seed, 2.2 * esc.hdr);
-    q.deck(Cut.Corona, x, z, r * 0.9 * easeOut(t), SOLAR_BODY, fade * 0.9, t * 2, 2.4 * esc.hdr);
-    q.deck(Cut.Cinder, x, z, r * 0.82, SOLAR_BODY, fade * 0.74, Math.abs(seed), 1.45 * esc.hdr);
-    q.card(Cut.Starburst, x, 0.85, z, r * 0.64, r * 0.64, ORD_CORE, Math.max(0, 1 - t * 2.1), angle, t, 3.2 * esc.hdr);
-    q.deckRotated(Cut.Chevron, x + dx * r * 0.35, z + dz * r * 0.35, r * 0.68, r * 0.62, -angle, ORD_TUNGSTEN, fade * 0.9, t, 2.6 * esc.hdr);
-    drawHookedFlameBurst(q, x, 0.3, z, r * 0.95, low ? 3 : 6, seed, t, fade, esc.hdr, low, calm);
+    q.deck(Cut.Fault, x, z, r * easeOut(clamp01(t * 1.8)), ORD_TUNGSTEN, fade * 0.88, seed, 1.45 * esc.hdr);
+    q.deck(Cut.Corona, x, z, r * 0.88 * easeOut(t), SOLAR_BODY, fade * 0.72, t * 2, 1.4 * esc.hdr);
+    q.deck(Cut.Cinder, x, z, r * 0.78, SOLAR_BODY, fade * 0.68, Math.abs(seed), 1.25 * esc.hdr);
+    q.card(Cut.Glow, x, 0.75, z, r * 0.32, r * 0.32, ORD_CORE, Math.max(0, 1 - t * 2.2) * 0.7, 0, 0, 1.5 * esc.hdr);
+    q.deckRotated(Cut.Chevron, x + dx * r * 0.35, z + dz * r * 0.35, r * 0.68, r * 0.62, -angle, ORD_TUNGSTEN, fade * 0.86, t, 1.45 * esc.hdr);
     if (ctx.spawn3D) {
       ctx.feedback.flash(x, 1.0, z, SOLAR_BODY_HEX, 20 * esc.light, 7.5, 0.28, 3);
       ctx.feedback.shock(x, z, r * 1.1, 0.78, 0.42, false);
       ctx.feedback.shock(x, z, r, 0.55, 0.45, true);
-      if (!low && pool) {
-        pool.spawn({
-          kind: 'ring',
-          x,
-          y: 0.32,
-          z,
-          scale: 0.6,
-          endScale: r / 0.6,
-          spinY: 2.0,
-          life: 0.42,
-          color: ORD_TUNGSTEN_HEX,
-          rimColor: SOLAR_BODY_HEX,
-          hdr: 3.0,
-          cover: 0.3,
-          curve: 'burst',
-        });
-        spawnSlagShards(pool, x, 0.4, z, Math.round(10 * esc.density), seed, {
-          spread: r * 1.35,
-          vyMin: 3.5,
-          vyMax: 6.8,
-          scale: 0.22,
-          life: 0.62,
-          gravity: -16,
-          color: ORD_STEEL_HEX,
-          rimColor: ORD_TUNGSTEN_HEX,
-          altColor: SOLAR_CHAR_HEX,
-          altRim: SOLAR_BODY_HEX,
-          hdr: 2.6,
-          cover: 0.9,
-        });
+      if (pool) {
+        spawnPyroMoltenCore(pool, x, 0.44, z, 0.44, 0.44, 2.45, { color: 0x24201e, rimColor: ORD_TUNGSTEN_HEX, endScale: 0.45 });
+        spawnPyroBlastDome(pool, x, 0.04, z, r * 0.72, r * 0.48, 0.42, 2.25, seed, { cover: 0.48 });
+        spawnPyroFlameBurst(pool, x, 0.1, z, r * 0.88, 6, seed, 0.42, 2.3, low, calm);
+        if (!low) {
+          pool.spawn({
+            kind: 'vfx_shock_torus',
+            x,
+            y: 0.28,
+            z,
+            scale: 0.6,
+            endScale: r / 0.6,
+            spinY: 2.0,
+            life: 0.42,
+            color: ORD_TUNGSTEN_HEX,
+            rimColor: SOLAR_BODY_HEX,
+            mode: ShellMode.Ordnance,
+            fresnel: 2.1,
+            cover: 0.56,
+            hdr: 2.3,
+            curve: 'burst',
+          });
+          spawnSlagShards(pool, x, 0.4, z, Math.round(10 * esc.density), seed, {
+            spread: r * 1.35,
+            vyMin: 3.5,
+            vyMax: 6.8,
+            scale: 0.28,
+            life: 0.62,
+            gravity: -16,
+            color: 0x2e343d,
+            rimColor: ORD_TUNGSTEN_HEX,
+            altColor: 0x221b16,
+            altRim: SOLAR_BODY_HEX,
+            hdr: 2.25,
+          });
+        }
       }
     }
     return true;
@@ -861,37 +961,39 @@ export function drawPyroProtocol(ctx: PyroDrawContext, b: PyroBurstInput, esc: E
   if (id === 'comet-trail') {
     const len = 4.6 * esc.scale;
     const sweep = calm ? 1 : easeOut(clamp01(t * 2.2));
-    q.deckRotated(Cut.Chevron, x + dx * 0.6, z + dz * 0.6, 1.5, 1.25, -angle, SOLAR_CORE, fade * 0.95, t, 3.0 * esc.hdr);
-    q.line(x, 0.42, z, x + dx * len * sweep, 0.42, z + dz * len * sweep, 0.34, ORD_TUNGSTEN, fade * 0.85, t * 4, Cut.Beam, 2.3 * esc.hdr);
-    q.line(x, 0.48, z, x + dx * len * sweep, 0.48, z + dz * len * sweep, 0.16, SOLAR_CORE, fade * 0.9, t * 5, Cut.Beam, 2.8 * esc.hdr);
-    const n = low ? 2 : 4;
-    for (let i = 0; i < n; i++) {
-      const f = (i + 0.5) / n;
-      if (f > sweep) continue;
-      q.deckRotated(Cut.Crescent, x + dx * len * f, z + dz * len * f, 0.85, 0.72, -angle + (i % 2 ? 0.5 : -0.5), SOLAR_BODY, fade * 0.82, t * 0.6, 2.3 * esc.hdr);
-    }
+    q.deckRotated(Cut.Chevron, x + dx * 0.6, z + dz * 0.6, 1.5, 1.25, -angle, SOLAR_CORE, fade * 0.9, t, 1.65 * esc.hdr);
+    q.line(x, 0.42, z, x + dx * len * sweep, 0.42, z + dz * len * sweep, 0.34, ORD_TUNGSTEN, fade * 0.85, t * 4, Cut.Beam, 1.6 * esc.hdr);
+    q.line(x, 0.48, z, x + dx * len * sweep, 0.48, z + dz * len * sweep, 0.16, SOLAR_CORE, fade * 0.9, t * 5, Cut.Beam, 1.85 * esc.hdr);
     if (ctx.spawn3D) {
       ctx.feedback.flash(x, 0.9, z, 0xf5c469, 14 * esc.light, 5.5, 0.22, 3);
       ctx.feedback.shock(x, z, 3.0, 0.5, 0.4, true);
-      if (!low && pool) {
+      if (pool) {
         pool.spawn({
-          kind: 'cone',
+          kind: 'vfx_shock_wedge',
           x,
-          y: 0.68,
+          y: 0.56,
           z,
           vx: dx * 8,
           vz: dz * 8,
-          scale: [0.55, 1.4, 0.55],
-          endScale: 1.25,
-          rotZ: -Math.PI / 2,
-          rotY: -angle,
-          life: 0.34,
+          scale: [0.85, 0.95, 1.4],
+          endScale: 1.22,
+          rotY: Math.PI * 0.5 - angle,
+          life: 0.36,
           color: SOLAR_BODY_HEX,
           rimColor: SOLAR_CORE_HEX,
-          hdr: 3.1,
-          cover: 0.24,
+          mode: ShellMode.Pyro,
+          fresnel: 1.85,
+          cover: 0.62,
+          hdr: 2.35,
           curve: 'snap',
         });
+        if (!low) {
+          spawnPyroMoltenCore(pool, x + dx * 0.4, 0.62, z + dz * 0.4, 0.28, 0.34, 2.35, { endScale: 0.35 });
+          spawnPyroFlameBurst(pool, x + dx * len * 0.45, 0.12, z + dz * len * 0.45, 1.4, 3, seed, 0.34, 2.25, false, calm, {
+            angleCenter: angle + Math.PI,
+            halfArc: 0.85,
+          });
+        }
       }
     }
     return true;
@@ -899,39 +1001,41 @@ export function drawPyroProtocol(ctx: PyroDrawContext, b: PyroBurstInput, esc: E
 
   // J5: BACKDRAFT (Pyro × Logistics — split-wake suction -> eruption)
   if (id === 'backdraft') {
-    const suck = !calm && t < 0.22;
-    q.deck(Cut.Corona, x, z, r * 1.05 * easeOut(t), LOG_EMERALD, fade * 0.78, t * 2, 2.1 * esc.hdr);
-    q.deck(Cut.Corona, x, z, r * 0.76 * easeOut(t), SOLAR_BODY, fade * 0.92, -t * 2.2, 2.4 * esc.hdr);
+    q.deck(Cut.Corona, x, z, r * 1.02 * easeOut(t), LOG_EMERALD, fade * 0.66, t * 2, 1.35 * esc.hdr);
+    q.deck(Cut.Corona, x, z, r * 0.72 * easeOut(t), SOLAR_BODY, fade * 0.74, -t * 2.2, 1.4 * esc.hdr);
     for (let side = -1; side <= 1; side += 2) {
       const px = -dz * side;
       const pz = dx * side;
-      if (suck) {
-        const s = 1 - t / 0.22;
-        q.card(Cut.Plume, x + px * (0.6 + 1.1 * s) - dx * 0.5, 0.65, z + pz * (0.6 + 1.1 * s) - dz * 0.5, 0.62, 0.92, LOG_MINT, 0.78, side * 0.35, t * 6, 2.1 * esc.hdr);
-        q.deckRotated(Cut.Chevron, x + px * (0.7 + 0.9 * s), z + pz * (0.7 + 0.9 * s), 0.78, 0.62, -angle + Math.PI, LOG_EMERALD, 0.85, t, 2.2 * esc.hdr);
-      } else {
-        const blast = easeOut(clamp01((t - 0.16) / 0.84));
-        const ox = x + px * (0.85 + r * 0.55 * blast);
-        const oz = z + pz * (0.85 + r * 0.55 * blast);
-        q.deckRotated(Cut.Crescent, ox, oz, r * 0.62, r * 0.52, -angle + side * 0.95, side > 0 ? SOLAR_BODY : LOG_MINT, fade * 0.92, t * 0.5, 2.5 * esc.hdr);
-        q.card(Cut.Plume, ox, 0.62, oz, 0.62, 0.95, SOLAR_BODY, fade * 0.86, -side * 0.3, seed + t * 5, 2.2 * esc.hdr);
+      const s = 1 - Math.min(1, t / 0.24);
+      if (t < 0.24) {
+        q.deckRotated(Cut.Chevron, x + px * (0.7 + 0.9 * s), z + pz * (0.7 + 0.9 * s), 0.78, 0.62, -angle + Math.PI, LOG_EMERALD, 0.85, t, 1.45 * esc.hdr);
       }
     }
     if (ctx.spawn3D) {
       ctx.feedback.flash(x, 0.9, z, SOLAR_BODY_HEX, 16 * esc.light, 6.2, 0.24, 3);
       ctx.feedback.shock(x, z, r, 0.65, 0.44, true);
-      if (!low && pool) {
-        spawnSlagShards(pool, x, 0.4, z, 6, seed, {
-          spread: r * 1.4,
-          vyMin: 2.2,
-          vyMax: 4.5,
-          scale: 0.2,
-          life: 0.5,
-          color: SOLAR_BODY_HEX,
-          rimColor: LOG_EMERALD_HEX,
-          hdr: 2.6,
-          cover: 0.78,
-        });
+      if (pool) {
+        for (let side = -1; side <= 1; side += 2) {
+          const px = -dz * side;
+          const pz = dx * side;
+          spawnPyroFlameFunnel(pool, x + px * 0.95, 0.06, z + pz * 0.95, 0.48, 1.25, 0.38, 2.25, seed + side, {
+            color: side > 0 ? SOLAR_BODY_HEX : LOG_EMERALD_HEX,
+            rimColor: side > 0 ? SOLAR_CORE_HEX : 0xc0ffec,
+            spinY: side * 6.5,
+          });
+        }
+        if (!low) {
+          spawnSlagShards(pool, x, 0.4, z, 6, seed, {
+            spread: r * 1.4,
+            vyMin: 2.2,
+            vyMax: 4.5,
+            scale: 0.24,
+            life: 0.5,
+            color: 0x222a2a,
+            rimColor: LOG_EMERALD_HEX,
+            hdr: 2.25,
+          });
+        }
       }
     }
     return true;
@@ -941,8 +1045,8 @@ export function drawPyroProtocol(ctx: PyroDrawContext, b: PyroBurstInput, esc: E
   if (id === 'flash-vent') {
     const len = b.radius > 1.8 ? b.radius : ventLength;
     const sweep = calm ? 1 : easeOut(clamp01(t * 3.0));
-    q.deck(Cut.Glyph, x, z, 0.82, LOG_EMERALD, fade * 0.9, t * 1.5, 2.2 * esc.hdr);
-    q.card(Cut.Starburst, x, 0.62, z, 0.78, 0.78, SOLAR_CORE, Math.max(0, 1 - t * 2.2), angle, t, 3.0 * esc.hdr);
+    q.deck(Cut.Glyph, x, z, 0.82, LOG_EMERALD, fade * 0.86, t * 1.5, 1.45 * esc.hdr);
+    q.card(Cut.Glow, x, 0.58, z, 0.42, 0.42, SOLAR_CORE, Math.max(0, 1 - t * 2.2) * 0.7, 0, 0, 1.48 * esc.hdr);
     const n = low ? 3 : 5;
     for (let i = 0; i < n; i++) {
       const f = (i + 0.45) / n;
@@ -950,34 +1054,40 @@ export function drawPyroProtocol(ctx: PyroDrawContext, b: PyroBurstInput, esc: E
       const px = x + dx * len * f;
       const pz = z + dz * len * f;
       const col = i % 2 === 0 ? LOG_MINT : SOLAR_BODY;
-      q.deckRotated(Cut.Chevron, px, pz, 0.92 - 0.22 * f, 0.86 - 0.22 * f, -angle, col, fade * 0.92, t, 2.7 * esc.hdr);
-      q.card(Cut.Plume, px, 0.52, pz, 0.52, 0.78 - 0.22 * f, i % 2 === 0 ? SOLAR_BODY : SOLAR_AMBER, fade * 0.76, -dx * 0.6, seed + i + t * 7, 2.1 * esc.hdr);
+      q.deckRotated(Cut.Chevron, px, pz, 0.92 - 0.22 * f, 0.86 - 0.22 * f, -angle, col, fade * 0.88, t, 1.5 * esc.hdr);
     }
     for (let side = -1; side <= 1; side += 2) {
       const sx = -dz * side * 0.34;
       const sz = dx * side * 0.34;
-      q.line(x + sx, 0.55, z + sz, x + sx + dx * len * sweep, 0.55, z + sz + dz * len * sweep, 0.16, side > 0 ? SOLAR_BODY : LOG_EMERALD, fade * 0.82, t * 6, Cut.Beam, 2.5 * esc.hdr);
+      q.line(x + sx, 0.55, z + sz, x + sx + dx * len * sweep, 0.55, z + sz + dz * len * sweep, 0.16, side > 0 ? SOLAR_BODY : LOG_EMERALD, fade * 0.82, t * 6, Cut.Beam, 1.55 * esc.hdr);
     }
     if (ctx.spawn3D) {
       ctx.feedback.flash(x, 0.9, z, SOLAR_BODY_HEX, 15 * esc.light, 6.0, 0.22, 3);
       ctx.feedback.shock(x + dx * len * 0.45, z + dz * len * 0.45, len * 0.5, 0.68, 0.48, true);
-      if (!low && pool) {
+      if (pool) {
         pool.spawn({
-          kind: 'cone',
+          kind: 'vfx_shock_wedge',
           x,
-          y: 0.6,
+          y: 0.55,
           z,
-          scale: [0.65, 2.2, 0.65],
-          endScale: 1.25,
-          rotZ: -Math.PI / 2,
-          rotY: -angle,
-          life: 0.28,
+          scale: [0.9, 0.85, Math.min(2.4, len * 0.55)],
+          endScale: 1.24,
+          rotY: Math.PI * 0.5 - angle,
+          life: 0.30,
           color: SOLAR_BODY_HEX,
           rimColor: LOG_EMERALD_HEX,
-          hdr: 3.1,
-          cover: 0.22,
+          mode: ShellMode.Pyro,
+          fresnel: 1.8,
+          cover: 0.62,
+          hdr: 2.35,
           curve: 'snap',
         });
+        if (!low) {
+          spawnPyroFlameBurst(pool, x + dx * len * 0.4, 0.12, z + dz * len * 0.4, 1.35, 4, seed, 0.32, 2.25, false, calm, {
+            angleCenter: angle,
+            halfArc: 0.65,
+          });
+        }
       }
     }
     return true;
@@ -1039,24 +1149,26 @@ export function drawPyroLink(ctx: PyroDrawContext, b: PyroBurstInput, budget: nu
       const waveT = calm ? 0.6 : easeOut(t);
       const wx = x + (u - x) * waveT;
       const wz = z + (v - z) * waveT;
-      q.deckRotated(Cut.Chevron, wx, wz, 0.92, 0.76, -a, SOLAR_BODY, fade * 0.84, t, 2.2 * esc.hdr);
-      q.card(Cut.Plume, u, 0.35, v, 0.42, 0.55, SOLAR_AMBER, fade * 0.7, 0, seed + t * 5, 1.8 * esc.hdr);
+      q.deckRotated(Cut.Chevron, wx, wz, 0.92, 0.76, -a, SOLAR_BODY, fade * 0.84, t, 1.45 * esc.hdr);
+      if (ctx.spawn3D && ctx.meshPool) {
+        spawnPyroFlameFunnel(ctx.meshPool, u, 0.04, v, 0.34, 0.72, 0.34, 2.15 * esc.hdr, seed);
+      }
     }
     return true;
   }
 
   // D3: VOLATILE REMAINS Form B Dash Fuse snap tether
   if (id === 'volatile-remains' && form === 'b') {
-    q.line(x, 0.78, z, u, 0.42, v, 0.2, SOLAR_CORE, fade, t * 6, Cut.Beam, 3.4 * esc.hdr);
-    q.card(Cut.Starburst, x, 0.78, z, 0.42, 0.42, SOLAR_CORE, fade, seed, t, 3.0 * esc.hdr);
-    q.card(Cut.Starburst, u, 0.42, v, 0.56, 0.56, SOLAR_BODY, fade, seed + 1, t, 3.2 * esc.hdr);
+    q.line(x, 0.78, z, u, 0.42, v, 0.2, SOLAR_CORE, fade, t * 6, Cut.Beam, 1.85 * esc.hdr);
+    q.card(Cut.Glow, x, 0.78, z, 0.32, 0.32, SOLAR_CORE, fade * 0.85, 0, 0, 1.55 * esc.hdr);
+    q.card(Cut.Glow, u, 0.42, v, 0.42, 0.42, SOLAR_BODY, fade * 0.85, 0, 0, 1.65 * esc.hdr);
     return true;
   }
 
   // D4: FRAGMENTATION per-victim glowing shrapnel streak
   if (id === 'fragmentation') {
-    q.line(x, 0.68, z, u, 0.65, v, 0.14, SOLAR_BODY, fade, 1, Cut.Strand, 2.6 * esc.hdr);
-    q.card(Cut.Starburst, u, 0.68, v, 0.42, 0.42, SOLAR_CORE, fade, seed, t, 2.6 * esc.hdr);
+    q.line(x, 0.68, z, u, 0.65, v, 0.14, SOLAR_BODY, fade, 1, Cut.Strand, 1.6 * esc.hdr);
+    q.card(Cut.Glow, u, 0.68, v, 0.32, 0.32, SOLAR_CORE, fade * 0.8, 0, 0, 1.5 * esc.hdr);
     return true;
   }
 
@@ -1075,11 +1187,11 @@ export function drawPyroLink(ctx: PyroDrawContext, b: PyroBurstInput, budget: nu
       const tz = z + (v - z) * f + nz * kink;
       const gx = x + (u - x) * f + nx * wave;
       const gz = z + (v - z) * f + nz * wave;
-      q.line(ax, 0.78, az, tx, 0.78, tz, isPlasma ? 0.16 : 0.12, isPlasma ? ARC_VIOLET : ARC_CYAN, fade, -kink, Cut.Discharge, 2.9 * esc.hdr);
-      q.line(bx, 0.76, bz, gx, 0.76, gz, isPlasma ? 0.14 : 0.08, SOLAR_BODY, fade * 0.94, f * 3, Cut.Beam, 2.8 * esc.hdr);
+      q.line(ax, 0.78, az, tx, 0.78, tz, isPlasma ? 0.16 : 0.12, isPlasma ? ARC_VIOLET : ARC_CYAN, fade, -kink, Cut.Discharge, 1.75 * esc.hdr);
+      q.line(bx, 0.76, bz, gx, 0.76, gz, isPlasma ? 0.14 : 0.08, SOLAR_BODY, fade * 0.94, f * 3, Cut.Beam, 1.75 * esc.hdr);
       ax = tx; az = tz; bx = gx; bz = gz;
     }
-    q.card(Cut.Starburst, u, 0.78, v, 0.52, 0.52, SOLAR_CORE, fade, seed, t, 3.0 * esc.hdr);
+    q.card(Cut.Glow, u, 0.78, v, 0.36, 0.36, SOLAR_CORE, fade * 0.85, 0, 0, 1.6 * esc.hdr);
     return true;
   }
 
@@ -1109,20 +1221,41 @@ export function drawPyroSite(
   const fade = Math.min(1, ms / 230);
 
   if (kind === 'cinder') {
-    q.deck(Cut.Cinder, x, z, r, SOLAR_BODY, fade * 0.88, Math.abs(seed), 1.45);
-    const count = low ? 2 : 4;
-    for (let i = 0; i < count; i++) {
-      const a = Math.abs(seed) + (i * TAU) / count + (noise(seed, i) - 0.5) * 0.45;
-      // Push perimeter flames outward so the dark glossy oil bed stays clearly legible.
-      const s = r * (0.58 + 0.34 * noise(seed, i + 9));
-      const u = x + Math.cos(a) * s;
-      const v = z + Math.sin(a) * s;
-      const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(phase + i * 3.6);
-      const h = (0.18 + 0.24 * noise(seed, i + 4) + 0.14 * pulse) * Math.min(1.2, r * 0.85);
-      q.card(Cut.Tongue, u, h * 0.85, v, h * 0.54, h, SOLAR_BODY, 0.88 * fade, 0.18 * Math.cos(a), phase * 1.4 + i, 1.85);
-      if (!low && !calm) {
-        const lift = (phase * 0.27 + i * 0.42) % 1;
-        q.card(Cut.Pearl, u + 0.12 * Math.sin(phase + i), 0.28 + 0.9 * lift, v, 0.036, 0.056, SOLAR_CORE, (1 - lift) * fade, 0, 0, 2.2);
+    q.deck(Cut.Cinder, x, z, r, SOLAR_BODY, fade * 0.85, Math.abs(seed), 1.35);
+    if (pool) {
+      const count = low ? 1 : 3;
+      for (let i = 0; i < count; i++) {
+        const a = Math.abs(seed) + (i * TAU) / count + (noise(seed, i) - 0.5) * 0.45;
+        const s = r * (0.48 + 0.3 * noise(seed, i + 9));
+        const u = x + Math.cos(a) * s;
+        const v = z + Math.sin(a) * s;
+        const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin(phase + i * 3.6);
+        const h = (0.42 + 0.28 * noise(seed, i + 4) + 0.16 * pulse) * Math.min(1.25, r * 0.78);
+        pool.pushImmediate({
+          kind: low ? 'vfx_flame_funnel' : 'vfx_flame_lick',
+          x: u,
+          y: 0.02,
+          z: v,
+          scale: [h * 0.62, h, h * 0.62],
+          rotX: low ? 0 : 0.32,
+          rotY: Math.PI * 0.5 - a + Math.sin(phase + i) * 0.22,
+          color: SOLAR_BODY_HEX,
+          rimColor: SOLAR_CORE_HEX,
+          mode: ShellMode.Pyro,
+          scrollU: 0.3,
+          scrollV: 2.6,
+          noiseScale: 2.0,
+          dispAmp: 0.08,
+          fresnel: 1.4,
+          cover: 0.72,
+          hdr: 2.25,
+          dissolve: Math.max(0, 1 - fade) * 0.6,
+          seed: Math.abs((seed * 0.19 + i * 0.33) % 1),
+        });
+        if (!low && !calm) {
+          const lift = (phase * 0.27 + i * 0.42) % 1;
+          q.card(Cut.Pearl, u + 0.12 * Math.sin(phase + i), 0.28 + 0.9 * lift, v, 0.036, 0.056, SOLAR_CORE, (1 - lift) * fade, 0, 0, 1.9);
+        }
       }
     }
     return true;
@@ -1189,7 +1322,7 @@ export function drawPyroSite(
         });
       }
     } else {
-      q.card(Cut.Starburst, x, 0.38 + bob, z, 0.36, 0.36, SOLAR_BODY, 0.9, t, 0.2, 2.4);
+      q.card(Cut.Glow, x, 0.38 + bob, z, 0.28, 0.28, SOLAR_BODY, 0.82, 0, 0, 1.6);
     }
     return true;
   }
@@ -1214,27 +1347,28 @@ export function drawPyroFlight(
 ): void {
   const dx = Math.cos(angle);
   const dz = Math.sin(angle);
-  q.card(Cut.Starburst, x + dx * 0.25, y, z + dz * 0.25, 0.68, 0.68, SOLAR_CORE, 0.92, angle, 0.2, 2.9);
-  q.deckRotated(Cut.Chevron, x, z, 1.05, 0.92, -angle, SOLAR_BODY, 0.88, 0.3, 2.3);
-  const count = low || calm ? 4 : 6;
+  q.card(Cut.Glow, x + dx * 0.22, y, z + dz * 0.22, 0.42, 0.42, SOLAR_CORE, 0.86, 0, 0, 1.75);
+  q.deckRotated(Cut.Chevron, x, z, 0.95, 0.82, -angle, SOLAR_BODY, 0.84, 0.3, 1.55);
+  const count = low || calm ? 3 : 5;
   for (let i = 0; i < count; i++) {
     const k = i / count;
-    const side = (i % 2 ? 1 : -1) * (0.36 - k * 0.14);
+    const side = (i % 2 ? 1 : -1) * (0.28 - k * 0.12);
     const u = x - dx * length * k - dz * side;
     const v = z - dz * length * k + dx * side;
-    const h = y + 0.18 * Math.sin(i * 3.2 + (calm ? 0 : time * 10));
-    q.card(
-      i % 2 === 0 ? Cut.Crescent : Cut.Tongue,
-      u,
+    const h = y + 0.14 * Math.sin(i * 3.2 + (calm ? 0 : time * 10));
+    q.line(
+      u - dx * 0.38,
       h,
+      v - dz * 0.38,
+      u,
+      h + 0.04,
       v,
-      0.34,
-      0.56,
+      0.08 * (1 - k * 0.45),
       i % 3 === 0 ? SOLAR_CORE : SOLAR_BODY,
-      1 - k * 0.62,
-      angle + (i % 2 ? 0.45 : -0.45),
-      calm ? 0 : time * 12 + i,
-      2.2,
+      1 - k * 0.65,
+      calm ? 0 : time * 8 + i,
+      Cut.Beam,
+      1.6,
     );
   }
 }
@@ -1262,64 +1396,86 @@ export function drawPyroEvolutionLive(
   const t = ctx.time;
   const fade = Math.min(1, leftMs / 220);
 
-  // ── F1: SECOND SUN (3D geodesic star + counter-rotating coronal plasma rings) ──
+  // ── F1: SECOND SUN (Sculpted volcanic molten core + hollow solar corona shell + counter-rotating toruses) ──
   if (kind === 'sun') {
     const bob = calm ? 0 : 0.08 * Math.sin(t * 4.5);
     const pulse = calm ? 1 : 0.94 + 0.06 * Math.sin(t * 11);
     const sy = 1.15 + bob;
-    q.deck(Cut.Corona, x, z, Math.max(1.8, r * 0.96), SOLAR_BODY, 0.68 * fade, calm ? 0 : t * 1.4, 1.32);
-    q.deck(Cut.Glow, x, z, Math.max(2.1, r * 1.1), SOLAR_AMBER, 0.28 * fade);
+    q.deck(Cut.Corona, x, z, Math.max(1.8, r * 0.92), SOLAR_BODY, 0.58 * fade, calm ? 0 : t * 1.4, 1.28);
+    q.deck(Cut.Glow, x, z, Math.max(2.0, r * 1.05), SOLAR_AMBER, 0.22 * fade);
     if (pool) {
       pool.pushImmediate({
-        kind: 'orb',
+        kind: 'vfx_molten_core',
         x,
         y: sy,
         z,
-        scale: 0.5 * pulse * fade,
+        scale: 0.64 * pulse * fade,
         rotX: calm ? 0.2 : t * 1.1,
         rotY: calm ? 0.4 : t * 1.8,
-        color: SOLAR_CORE_HEX,
-        rimColor: SOLAR_BODY_HEX,
-        hdr: 1.75,
-        cover: 0.85,
-        fresnel: 1.5,
+        color: 0x221610,
+        rimColor: 0xffa81f,
+        roughness: 0.42,
+        metallic: 0.22,
+        subsurface: 0.22,
+        emissiveCore: 2.0,
+        fresnel: 2.1,
+        rimStrength: 0.9,
+        scrollSpeed: 0.55,
+        hdr: 2.55,
       });
       pool.pushImmediate({
-        kind: 'ring',
+        kind: 'vfx_shock_torus',
+        x,
+        y: sy - 0.12,
+        z,
+        scale: 0.85 * pulse * fade,
+        rotX: 0.32,
+        rotY: calm ? 0 : -t * 2.8,
+        color: 0xff9e1b,
+        rimColor: 0xffd452,
+        mode: ShellMode.Pyro,
+        scrollU: 0.45,
+        scrollV: 2.5,
+        noiseScale: 2.2,
+        dispAmp: 0.06,
+        fresnel: 2.0,
+        cover: 0.58,
+        hdr: 2.3,
+      });
+      pool.pushImmediate({
+        kind: 'vfx_shock_torus',
         x,
         y: sy,
         z,
-        scale: 0.92 * fade,
+        scale: 0.95 * fade,
         rotX: 0.95,
         rotY: calm ? 0.3 : t * 3.4,
         color: SOLAR_BODY_HEX,
         rimColor: SOLAR_CORE_HEX,
-        hdr: 1.52,
-        cover: 0.2,
+        mode: ShellMode.Pyro,
+        fresnel: 2.2,
+        cover: 0.56,
+        hdr: 2.25,
       });
       if (!low) {
         pool.pushImmediate({
-          kind: 'ring',
+          kind: 'vfx_shock_torus',
           x,
           y: sy,
           z,
-          scale: 1.24 * fade,
+          scale: 1.28 * fade,
           rotX: -0.78,
           rotY: calm ? -0.3 : -t * 2.5,
           color: SOLAR_AMBER_HEX,
-          rimColor: SOLAR_OCHRE_HEX,
-          hdr: 1.38,
-          cover: 0.18,
+          rimColor: SOLAR_CORE_HEX,
+          mode: ShellMode.Pyro,
+          fresnel: 2.2,
+          cover: 0.52,
+          hdr: 2.2,
         });
       }
     }
-    q.card(Cut.Starburst, x, sy, z, 0.82 * pulse * fade, 0.82 * pulse * fade, SOLAR_CORE, 0.86 * fade, t * 0.8, 0.2, 1.58);
-    if (!low) {
-      for (let i = 0; i < 4; i++) {
-        const a = (i * TAU) / 4 + (calm ? 0 : t * 2.2);
-        q.card(Cut.Crescent, x + Math.cos(a) * 0.65, sy + Math.sin(a * 2) * 0.14, z + Math.sin(a) * 0.65, 0.42, 0.38, SOLAR_AMBER, 0.72 * fade, a, 0.35, 1.28);
-      }
-    }
+    q.card(Cut.Glow, x, sy, z, 0.72 * pulse * fade, 0.72 * pulse * fade, SOLAR_CORE, 0.52 * fade, 0, 0, 1.42);
     if (!calm && Math.abs(t - lastSunPulse) > 0.18) {
       lastSunPulse = t;
       ctx.feedback.flash(x, sy, z, 0xffb440, 16 * fade, 6.5, 0.22, 3);
@@ -1328,69 +1484,74 @@ export function drawPyroEvolutionLive(
     return true;
   }
 
-  // ── H1: FIRE WHIRL (Panel 03 — Tier 3 single 3D funnel → Tier 5 twin vortices linked by flame arc!) ──
+  // ── H1: FIRE WHIRL (True twin counter-rotating 3D volumetric vortex shells + orbital rings!) ──
   if (kind === 'twister') {
     const isT5 = (meta?.level ?? 3) >= 5;
     const spinSign = hasEnd ? 1 : -1;
     const spinRate = calm ? 0.2 : isT5 ? 8.5 : 7.5;
-    const hdr = isT5 ? 1.52 : 1.38;
-    // Blinding deck contact star anchoring the funnel foot (exact Panel 03 lookdev!)
-    q.card(Cut.Starburst, x, 0.12, z, (isT5 ? 0.88 : 0.78) * fade, (isT5 ? 0.88 : 0.78) * fade, SOLAR_CORE, 0.96 * fade, t * spinSign, 0.18, 1.85);
-    q.deck(Cut.Vortex, x, z, Math.max(1.9, r * 0.94) * fade, SOLAR_BODY, 0.82 * fade, spinSign * t * 3.8, 1.32);
+    q.card(Cut.Glow, x, 0.16, z, (isT5 ? 0.65 : 0.55) * fade, (isT5 ? 0.65 : 0.55) * fade, SOLAR_CORE, 0.72 * fade, 0, 0, 1.5);
+    q.deck(Cut.Vortex, x, z, Math.max(1.8, r * 0.9) * fade, SOLAR_BODY, 0.72 * fade, spinSign * t * 3.8, 1.25);
     if (pool) {
-      // Narrow-base, wide-top inverted fluted 3D funnel core (saturated amber-gold, never white lampshade!)
+      // Primary fluted 3D vortex shell
       pool.pushImmediate({
-        kind: 'cone',
+        kind: 'vfx_vortex_funnel',
         x,
-        y: 1.45,
+        y: 0.04,
         z,
-        scale: [1.05 * fade, 2.45 * fade, 1.05 * fade],
-        rotX: Math.PI,
+        scale: [1.18 * fade, 2.35 * fade, 1.18 * fade],
         rotY: spinSign * t * spinRate,
-        color: SOLAR_AMBER_HEX,
-        rimColor: SOLAR_BODY_HEX,
-        hdr,
-        cover: 0.14,
+        color: SOLAR_BODY_HEX,
+        rimColor: SOLAR_CORE_HEX,
+        mode: ShellMode.Pyro,
+        scrollU: 0.95,
+        scrollV: 2.8,
+        noiseScale: 2.25,
+        dispAmp: 0.095,
+        fresnel: 1.5,
+        cover: 0.72,
+        hdr: isT5 ? 2.4 : 2.25,
       });
+      // Inner counter-rotating flame funnel core!
+      if (!low) {
+        pool.pushImmediate({
+          kind: 'vfx_flame_funnel',
+          x,
+          y: 0.04,
+          z,
+          scale: [0.68 * fade, 2.65 * fade, 0.68 * fade],
+          rotY: -spinSign * t * spinRate * 0.72,
+          color: 0xeb7000,
+          rimColor: SOLAR_CORE_HEX,
+          mode: ShellMode.Pyro,
+          scrollU: 0.65,
+          scrollV: 2.6,
+          noiseScale: 2.1,
+          dispAmp: 0.09,
+          fresnel: 1.4,
+          cover: 0.7,
+          hdr: 2.35,
+        });
+      }
       const ringCount = low ? 1 : 3;
       for (let i = 0; i < ringCount; i++) {
-        const y = low ? 1.85 : 0.55 + i * 0.85;
-        const sc = low ? 1.18 : 0.42 + i * 0.44;
+        const y = low ? 1.55 : 0.48 + i * 0.78;
+        const sc = low ? 1.05 : 0.45 + i * 0.38;
         pool.pushImmediate({
-          kind: 'ring',
+          kind: 'vfx_shock_torus',
           x,
           y,
           z,
           scale: sc * fade,
-          rotX: (i % 2 ? 0.16 : -0.16),
+          rotX: i % 2 ? 0.16 : -0.16,
           rotY: spinSign * t * (9 - i * 1.5),
           color: SOLAR_AMBER_HEX,
           rimColor: SOLAR_CORE_HEX,
-          hdr: hdr - 0.08,
-          cover: 0.16,
+          mode: ShellMode.Pyro,
+          fresnel: 2.2,
+          cover: 0.56,
+          hdr: 2.25,
         });
       }
-    }
-    const n = low ? 3 : 6;
-    for (let i = 0; i < n; i++) {
-      const h = (i + 0.35) / n;
-      const a = (i * TAU) / n + spinSign * (calm ? 0 : t * 4.5);
-      const rad = (0.22 + h * 1.35) * fade;
-      const px = x + Math.cos(a) * rad;
-      const pz = z + Math.sin(a) * rad;
-      q.card(
-        i % 2 === 0 ? Cut.Crescent : Cut.Tongue,
-        px,
-        0.28 + h * 2.25,
-        pz,
-        0.34 + h * 0.28,
-        0.48 + h * 0.38,
-        i % 3 === 0 ? SOLAR_CORE : SOLAR_BODY,
-        0.92 * fade,
-        a + Math.PI * 0.5,
-        calm ? 0 : t * 6 + i,
-        1.32,
-      );
     }
     // Tier 5 Twin-Vortex Linking Golden Flame Arc!
     if (hasEnd) {
@@ -1406,7 +1567,7 @@ export function drawPyroEvolutionLive(
           const bx = x + (u - x) * f + nx * wave;
           const bz = z + (v - z) * f + nz * wave;
           const by = 1.25 + Math.sin(f * Math.PI) * 0.38;
-          q.line(ax, ay, az, bx, by, bz, 0.24, i % 2 ? SOLAR_CORE : SOLAR_BODY, 0.94 * fade, t * 4, Cut.Beam, 3.2);
+          q.line(ax, ay, az, bx, by, bz, 0.24, i % 2 ? SOLAR_CORE : SOLAR_BODY, 0.94 * fade, t * 4, Cut.Beam, 1.85);
           ax = bx; ay = by; az = bz;
         }
       }
@@ -1419,61 +1580,76 @@ export function drawPyroEvolutionLive(
     return true;
   }
 
-  // ── F3: PHOENIX (Soaring 3D golden-white boomerang firebird + turnaround pivot flare) ──
+  // ── F3: PHOENIX (Soaring sculpted molten firebird + 3D swept flame-lick wings!) ──
   if (kind === 'phoenix') {
     const returning = (meta?.stacks ?? 0) >= 1;
     const a = Math.atan2(z - v, x - u);
     const flap = calm ? 0 : Math.sin(t * 15) * 0.22;
     const y = 0.95;
     if (returning && !phoenixWasReturning) {
-      q.card(Cut.Starburst, x, y, z, 1.45, 1.45, SOLAR_CORE, 0.98, a, 0.12, 3.6);
-      q.deck(Cut.Corona, x, z, 1.75, SOLAR_BODY, 0.92, t, 2.8);
+      spawnPyroBlastDome(pool, x, 0.1, z, 1.5, 1.0, 0.34, 2.4, t);
+      q.deck(Cut.Corona, x, z, 1.65, SOLAR_BODY, 0.78, t, 1.45);
       ctx.feedback.shock(x, z, 2.2, 0.55, 0.35, true);
     }
     phoenixWasReturning = returning;
     if (pool) {
       pool.pushImmediate({
-        kind: 'orb',
+        kind: 'vfx_molten_core',
         x,
         y,
         z,
-        scale: [0.24, 0.2, 0.48],
+        scale: [0.34, 0.26, 0.56],
         rotY: Math.PI / 2 - a,
-        color: SOLAR_CORE_HEX,
-        rimColor: SOLAR_BODY_HEX,
-        hdr: 1.72,
-        cover: 0.85,
+        color: 0x2a1a0e,
+        rimColor: SOLAR_CORE_HEX,
+        roughness: 0.38,
+        metallic: 0.25,
+        emissiveCore: 2.0,
+        hdr: 2.5,
       });
       if (!low) {
         for (let side = -1; side <= 1; side += 2) {
-          const wa = a + side * (0.78 + flap);
+          const wa = a + side * (0.95 + flap);
           pool.pushImmediate({
-            kind: 'shard',
-            x: x - Math.cos(wa) * 0.58,
-            y: y + flap * 0.25,
-            z: z - Math.sin(wa) * 0.58,
-            scale: [0.16, 0.08, 1.35],
-            rotY: Math.PI / 2 - wa,
-            rotZ: side * (0.18 + flap * 0.3),
-            color: SOLAR_BODY_HEX,
+            kind: 'vfx_flame_lick',
+            x: x - Math.cos(wa) * 0.32,
+            y: y + flap * 0.22,
+            z: z - Math.sin(wa) * 0.32,
+            scale: [0.75, 1.32, 0.65],
+            rotX: 0.92 + flap * 0.25,
+            rotY: Math.PI * 0.5 - wa,
+            rotZ: side * 0.35,
+            color: side > 0 ? SOLAR_BODY_HEX : 0xd96000,
             rimColor: SOLAR_CORE_HEX,
-            hdr: 1.65,
-            cover: 0.65,
-            fresnel: 1.5,
+            mode: ShellMode.Pyro,
+            fresnel: 1.35,
+            cover: 0.76,
+            hdr: 2.35,
           });
         }
+        // Trailing volumetric tail flame funnel
+        pool.pushImmediate({
+          kind: 'vfx_flame_funnel',
+          x: x - Math.cos(a) * 0.38,
+          y: y - 0.04,
+          z: z - Math.sin(a) * 0.38,
+          scale: [0.32, 1.15, 0.32],
+          rotZ: Math.PI * 0.5,
+          rotY: Math.PI - a,
+          color: SOLAR_BODY_HEX,
+          rimColor: SOLAR_CORE_HEX,
+          mode: ShellMode.Pyro,
+          fresnel: 1.4,
+          cover: 0.68,
+          hdr: 2.25,
+        });
       }
     }
-    for (let side = -1; side <= 1; side += 2) {
-      const wa = a + side * (0.88 + flap);
-      q.card(Cut.Crescent, x - Math.cos(wa) * 0.72, y + 0.05, z - Math.sin(wa) * 0.72, 0.96, 0.64, side > 0 ? SOLAR_CORE : SOLAR_BODY, fade * 0.88, wa, 0.35, 1.52);
-    }
-    q.line(u, 0.55, v, x, y - 0.1, z, 0.16, SOLAR_BODY, fade * 0.82, t * 5, Cut.Beam, 2.4);
-    q.card(Cut.Tongue, x - Math.cos(a) * 0.65, y - 0.06, z - Math.sin(a) * 0.65, 0.44, 0.88, SOLAR_AMBER, fade * 0.88, -Math.cos(a) * 0.5, t * 9, 2.3);
-    q.deck(Cut.Corona, x, z, 1.15, SOLAR_BODY, 0.44 * fade, t * 2, 1.9);
+    q.line(u, 0.55, v, x, y - 0.1, z, 0.16, SOLAR_BODY, fade * 0.82, t * 5, Cut.Beam, 1.55);
+    q.deck(Cut.Corona, x, z, 1.05, SOLAR_BODY, 0.4 * fade, t * 2, 1.35);
     if (!low && !calm) {
       const lift = (t * 2.4) % 1;
-      q.card(Cut.Pearl, u + Math.sin(t * 9) * 0.25, 0.5 + lift * 0.6, v + Math.cos(t * 7) * 0.25, 0.055, 0.09, SOLAR_CORE, (1 - lift) * fade, 0, 0, 2.4);
+      q.card(Cut.Pearl, u + Math.sin(t * 9) * 0.25, 0.5 + lift * 0.6, v + Math.cos(t * 7) * 0.25, 0.055, 0.09, SOLAR_CORE, (1 - lift) * fade, 0, 0, 1.9);
     }
     if (!calm && Math.abs(t - lastPhoenixPulse) > 0.12) {
       lastPhoenixPulse = t;
@@ -1499,178 +1675,203 @@ export function drawPyroEvolutionStroke(ctx: PyroDrawContext, s: PyroStrokeInput
   // ── G1: WEAPON FLARE (Pistol / Pyro) ──
   if (id === 'weapon-flare') {
     if (kind === 'fuse') {
-      q.deck(Cut.Corona, x, z, Math.max(1.18, rad), SOLAR_BODY, 0.88 * fade, ctx.time * 2, 1.35);
-      q.card(Cut.Starburst, x, 0.72, z, 0.54, 0.54, SOLAR_CORE, 0.92 * fade, t * 2, 0.2, 1.65);
+      q.deck(Cut.Corona, x, z, Math.max(1.12, rad), SOLAR_BODY, 0.72 * fade, ctx.time * 2, 1.25);
+      q.card(Cut.Glow, x, 0.65, z, 0.36, 0.36, SOLAR_CORE, 0.75 * fade, 0, 0, 1.45);
     } else {
-      q.card(Cut.Starburst, x, 0.78, z, rad * 0.62, rad * 0.62, SOLAR_CORE, Math.max(0, 1 - t * 2.0), t, 0.15, 1.72);
-      q.deck(Cut.Corona, x, z, rad * easeOut(t), SOLAR_BODY, fade * 0.88, t * 2.2, 1.32);
-      drawHookedFlameBurst(q, x, 0.3, z, rad, low ? 3 : 5, x * 2.3 + z, t, fade, 1.08, low, calm);
-      if (ctx.spawn3D) ctx.feedback.flash(x, 0.85, z, SOLAR_CORE_HEX, 12, 5.2, 0.18, 2);
+      q.deck(Cut.Corona, x, z, rad * easeOut(t), SOLAR_BODY, fade * 0.72, t * 2.2, 1.25);
+      q.card(Cut.Glow, x, 0.65, z, rad * 0.26, rad * 0.26, SOLAR_CORE, Math.max(0, 1 - t * 2.2) * 0.68, 0, 0, 1.45);
+      if (ctx.spawn3D) {
+        if (pool) {
+          spawnPyroBlastDome(pool, x, 0.04, z, rad * 0.68, rad * 0.44, 0.34, 2.2, x * 1.3 + z);
+          spawnPyroFlameBurst(pool, x, 0.08, z, rad * 0.85, 5, x * 2.3 + z, 0.36, 2.25, low, calm);
+        }
+        ctx.feedback.flash(x, 0.85, z, SOLAR_CORE_HEX, 12, 5.2, 0.18, 2);
+      }
     }
     return true;
   }
 
-  // ── G2: WEAPON FUSE (Rifle / Pyro — sputtering planted fuse + reticle → cascade pop) ──
+  // ── G2: WEAPON FUSE (Rifle / Pyro — sputtering planted molten fuse + reticle → cascade pop) ──
   if (id === 'weapon-fuse') {
     if (kind === 'fuse') {
-      q.deck(Cut.Reticle, x, z, rad * (1.0 - 0.15 * t), t > 0.7 ? SOLAR_CORE : SOLAR_BODY, 0.95, t, 2.6 + t);
-      const sput = calm ? 0.24 : 0.22 + 0.14 * Math.sin(t * 28);
-      q.card(Cut.Starburst, x, 0.72, z, sput * 1.9, sput * 1.9, SOLAR_CORE, 0.96, t * 9, 0.2, 3.2);
+      q.deck(Cut.Reticle, x, z, rad * (1.0 - 0.15 * t), t > 0.7 ? SOLAR_CORE : SOLAR_BODY, 0.9, t, 1.55 + t * 0.4);
       if (pool && !low) {
         pool.pushImmediate({
-          kind: 'orb',
+          kind: 'vfx_molten_core',
           x,
-          y: 0.72,
+          y: 0.56,
           z,
-          scale: 0.16 + 0.08 * t,
-          color: SOLAR_BODY_HEX,
+          scale: 0.22 + 0.1 * t,
+          rotY: t * 5,
+          color: 0x221610,
           rimColor: SOLAR_CORE_HEX,
-          hdr: 3.2,
-          cover: 0.72,
+          roughness: 0.44,
+          metallic: 0.2,
+          emissiveCore: 1.95,
+          hdr: 2.35,
         });
+      } else {
+        q.card(Cut.Glow, x, 0.62, z, 0.28, 0.28, SOLAR_CORE, 0.85, 0, 0, 1.55);
       }
     } else {
-      q.card(Cut.Starburst, x, 0.72, z, rad * 0.72, rad * 0.72, SOLAR_CORE, fade, t, 0.18, 3.1);
-      q.deck(Cut.Corona, x, z, rad * easeOut(t), SOLAR_BODY, fade * 0.9, t * 2, 2.4);
-      drawHookedFlameBurst(q, x, 0.3, z, rad, low ? 3 : 5, x + z * 1.7, t, fade, 1.1, low, calm);
+      q.deck(Cut.Corona, x, z, rad * easeOut(t), SOLAR_BODY, fade * 0.74, t * 2, 1.3);
+      q.card(Cut.Glow, x, 0.62, z, rad * 0.26, rad * 0.26, SOLAR_CORE, Math.max(0, 1 - t * 2.2) * 0.68, 0, 0, 1.48);
       if (ctx.spawn3D) {
         ctx.feedback.flash(x, 0.8, z, SOLAR_BODY_HEX, 12, 4.8, 0.2, 2);
         ctx.feedback.shock(x, z, rad, 0.42, 0.3, true);
-        if (!low && pool) {
-          spawnSlagShards(pool, x, 0.35, z, 5, x * 1.9 + z, { spread: rad * 1.25, scale: 0.18, life: 0.48 });
+        if (pool) {
+          spawnPyroBlastDome(pool, x, 0.04, z, rad * 0.68, rad * 0.46, 0.36, 2.25, x + z * 1.7);
+          spawnPyroFlameBurst(pool, x, 0.08, z, rad * 0.84, 5, x + z * 1.7, 0.38, 2.25, low, calm);
+          if (!low) {
+            spawnSlagShards(pool, x, 0.35, z, 5, x * 1.9 + z, { spread: rad * 1.25, scale: 0.24, life: 0.48 });
+          }
         }
       }
     }
     return true;
   }
 
-  // ── G3: WEAPON DAYBREAK (Rocket / Pyro — low-arc bomblets → dawn starburst + shock rings) ──
+  // ── G3: WEAPON DAYBREAK (Rocket / Pyro — falling molten bomblets → volumetric dawn blast) ──
   if (id === 'weapon-daybreak') {
     if (kind === 'meteor') {
       const apex = 2.4;
       const h = (1 - t) * (1 - t) * apex + 4 * t * (1 - t) * 0.9 + 0.25;
-      q.deck(Cut.Reticle, x, z, rad, t > 0.65 ? SOLAR_CORE : SOLAR_BODY, 0.92, t, 2.4);
+      q.deck(Cut.Reticle, x, z, rad, t > 0.65 ? SOLAR_CORE : SOLAR_BODY, 0.88, t, 1.5);
       if (pool && !low) {
         pool.pushImmediate({
-          kind: 'orb',
+          kind: 'vfx_molten_core',
           x,
           y: h,
           z,
-          scale: 0.24,
-          color: SOLAR_BODY_HEX,
+          scale: 0.34,
+          rotX: t * 8,
+          rotY: t * 6,
+          color: 0x221610,
           rimColor: SOLAR_CORE_HEX,
-          hdr: 3.2,
-          cover: 0.82,
+          roughness: 0.44,
+          metallic: 0.2,
+          emissiveCore: 2.0,
+          hdr: 2.4,
         });
       } else {
-        q.card(Cut.Starburst, x, h, z, 0.45, 0.45, SOLAR_BODY, 0.95, t * 4, 0.2, 2.8);
+        q.card(Cut.Glow, x, h, z, 0.34, 0.34, SOLAR_BODY, 0.85, 0, 0, 1.55);
       }
     } else {
-      q.card(Cut.Starburst, x, 0.88, z, rad * 0.86, rad * 0.58, SOLAR_CORE, Math.max(0, 1 - t * 1.85), 0, 0.15, 1.72);
-      q.card(Cut.Plume, x, 0.7 + easeOut(t) * 0.65, z, rad * 0.5, rad * 0.62, SOLAR_BODY, fade * 0.88, 0, t * 4, 1.38);
-      q.deck(Cut.Corona, x, z, rad * easeOut(t), SOLAR_BODY, fade * 0.88, t * 1.8, 1.32);
-      q.deck(Cut.Cinder, x, z, rad * 0.8, SOLAR_BODY, fade * 0.78, Math.abs(x + z), 1.25);
+      q.deck(Cut.Corona, x, z, rad * easeOut(t), SOLAR_BODY, fade * 0.72, t * 1.8, 1.28);
+      q.deck(Cut.Cinder, x, z, rad * 0.78, SOLAR_BODY, fade * 0.72, Math.abs(x + z), 1.22);
+      q.card(Cut.Glow, x, 0.68, z, rad * 0.3, rad * 0.3, SOLAR_CORE, Math.max(0, 1 - t * 2.1) * 0.7, 0, 0, 1.48);
       if (ctx.spawn3D) {
         ctx.feedback.flash(x, 1.0, z, 0xffb440, 14, 6.2, 0.28, 3);
         ctx.feedback.shock(x, z, rad * 1.1, 0.58, 0.48, true);
-        if (!low && pool) {
-          pool.spawn({
-            kind: 'ring',
-            x,
-            y: 0.35,
-            z,
-            scale: 0.4,
-            endScale: rad / 0.4,
-            life: 0.36,
-            color: SOLAR_AMBER_HEX,
-            rimColor: SOLAR_CORE_HEX,
-            hdr: 1.48,
-            cover: 0.18,
-            curve: 'burst',
-          });
-          spawnSlagShards(pool, x, 0.35, z, 4, x * 2.1 + z, { spread: rad * 1.2, scale: 0.2, life: 0.5, hdr: 1.35, cover: 0.92 });
+        if (pool) {
+          spawnPyroFlameFunnel(pool, x, 0.04, z, rad * 0.36, rad * 0.78, 0.44, 2.35, x * 2.1 + z);
+          spawnPyroBlastDome(pool, x, 0.04, z, rad * 0.74, rad * 0.48, 0.38, 2.25, x + z * 1.3);
+          spawnPyroMoltenCore(pool, x, 0.38, z, 0.34, 0.36, 2.35);
+          if (!low) {
+            pool.spawn({
+              kind: 'vfx_shock_torus',
+              x,
+              y: 0.32,
+              z,
+              scale: 0.45,
+              endScale: rad / 0.45,
+              life: 0.36,
+              color: SOLAR_AMBER_HEX,
+              rimColor: SOLAR_CORE_HEX,
+              mode: ShellMode.Pyro,
+              fresnel: 2.2,
+              cover: 0.56,
+              hdr: 2.25,
+              curve: 'burst',
+            });
+            spawnSlagShards(pool, x, 0.35, z, 4, x * 2.1 + z, { spread: rad * 1.2, scale: 0.24, life: 0.5 });
+          }
         }
       }
     }
     return true;
   }
 
-  // ── F2: RED GIANT (Orbital meteor barrage — Neon polish: crisp molten gold/ochre rim, zero white clipping!) ──
+  // ── F2: RED GIANT (Orbital molten meteor barrage + flame funnel craters!) ──
   if (id === 'red-giant') {
     const apoc = (s.meta?.stacks ?? 4) >= 8;
-    const boost = apoc ? 1.12 : 1.0;
+    const boost = apoc ? 1.1 : 1.0;
     if (kind === 'meteor') {
       const y = 0.4 + (1 - t * t) * 7.5;
       const mx = x + (1 - t * t) * 1.4;
-      q.deck(Cut.Reticle, x, z, rad, t > 0.7 ? SOLAR_CORE : SOLAR_BODY, 0.95, t, 1.45 * boost);
-      q.line(mx + 0.55, y + 2.8, z, mx, y, z, 0.24, SOLAR_BODY, 0.92, t * 4, Cut.Beam, 1.55 * boost);
+      q.deck(Cut.Reticle, x, z, rad, t > 0.7 ? SOLAR_CORE : SOLAR_BODY, 0.92, t, 1.45 * boost);
+      q.line(mx + 0.55, y + 2.8, z, mx, y, z, 0.24, SOLAR_BODY, 0.9, t * 4, Cut.Beam, 1.5 * boost);
       if (pool) {
         pool.pushImmediate({
-          kind: 'orb',
+          kind: 'vfx_molten_core',
           x: mx,
           y,
           z,
-          scale: 0.46,
+          scale: 0.58,
           rotX: calm ? 0 : t * 14,
           rotY: calm ? 0 : t * 11,
-          color: SOLAR_CHAR_HEX,
-          rimColor: SOLAR_BODY_HEX,
-          hdr: 1.65 * boost,
-          cover: 0.94,
-          fresnel: 1.45,
+          color: 0x221610,
+          rimColor: 0xffa81f,
+          roughness: 0.46,
+          metallic: 0.2,
+          emissiveCore: 1.95,
+          hdr: 2.4 * boost,
         });
         if (!low) {
           pool.pushImmediate({
-            kind: 'cone',
-            x: mx,
-            y: y - 0.18,
+            kind: 'vfx_flame_funnel',
+            x: mx + 0.14,
+            y: y - 0.1,
             z,
-            scale: [0.64, 0.9, 0.64],
-            rotZ: -0.18,
-            color: SOLAR_AMBER_HEX,
-            rimColor: SOLAR_BODY_HEX,
-            hdr: 1.42 * boost,
-            cover: 0.22,
+            scale: [0.58, 1.25, 0.58],
+            rotZ: -0.22,
+            color: SOLAR_BODY_HEX,
+            rimColor: SOLAR_CORE_HEX,
+            mode: ShellMode.Pyro,
+            fresnel: 1.45,
+            cover: 0.68,
+            hdr: 2.3 * boost,
           });
         }
       }
     } else {
-      // Lower central plume HDR sharply so molten-gold/ochre rim stays crisp instead of clipping white!
-      q.card(Cut.Plume, x, 1.38, z, rad * 0.52, 3.35 * easeOut(clamp01(t * 2.5)), SOLAR_BODY, fade * 0.9, 0, t * 5, 1.38 * boost);
-      q.card(Cut.Starburst, x, 0.88, z, rad * 0.68, rad * 0.68, SOLAR_CORE, Math.max(0, 1 - t * 2.0), t, 0.18, 1.68 * boost);
-      q.deck(Cut.Corona, x, z, rad * easeOut(t), SOLAR_BODY, fade * 0.9, t * 2, 1.35 * boost);
-      q.deck(Cut.Cinder, x, z, rad * 0.88, SOLAR_BODY, fade * 0.84, Math.abs(x * 1.3 + z), 1.25);
+      q.deck(Cut.Corona, x, z, rad * easeOut(t), SOLAR_BODY, fade * 0.72, t * 2, 1.3 * boost);
+      q.deck(Cut.Cinder, x, z, rad * 0.86, SOLAR_BODY, fade * 0.78, Math.abs(x * 1.3 + z), 1.22);
+      q.card(Cut.Glow, x, 0.72, z, rad * 0.3, rad * 0.3, SOLAR_CORE, Math.max(0, 1 - t * 2.2) * 0.7, 0, 0, 1.48 * boost);
       if (ctx.spawn3D) {
         ctx.feedback.flash(x, 1.2, z, SOLAR_CORE_HEX, 16 * boost, 7.2, 0.24, 3);
         ctx.feedback.shock(x, z, rad * 1.1, 0.72, 0.38, false);
         ctx.feedback.shock(x, z, rad, 0.65, 0.5, true);
-        if (!low && pool) {
-          pool.spawn({
-            kind: 'ring',
-            x,
-            y: 0.36,
-            z,
-            scale: 0.5,
-            endScale: rad / 0.5,
-            life: 0.34,
-            color: SOLAR_AMBER_HEX,
-            rimColor: SOLAR_BODY_HEX,
-            hdr: 1.48 * boost,
-            cover: 0.18,
-            curve: 'burst',
-          });
-          spawnSlagShards(pool, x, 0.35, z, 8, x + z * 2.3, {
-            spread: rad * 1.35,
-            vyMin: 3.0,
-            vyMax: 6.2,
-            scale: 0.25,
-            life: 0.62,
-            gravity: -16,
-            color: SOLAR_CHAR_HEX,
-            rimColor: SOLAR_BODY_HEX,
-            hdr: 1.35,
-            cover: 0.94,
-          });
+        if (pool) {
+          spawnPyroMoltenCore(pool, x, 0.42, z, 0.46, 0.46, 2.4 * boost, { endScale: 0.45 });
+          spawnPyroFlameFunnel(pool, x, 0.04, z, rad * 0.42, 2.35, 0.50, 2.35 * boost, x + z);
+          spawnPyroBlastDome(pool, x, 0.04, z, rad * 0.76, rad * 0.48, 0.42, 2.25 * boost, x * 1.7 + z);
+          if (!low) {
+            pool.spawn({
+              kind: 'vfx_shock_torus',
+              x,
+              y: 0.32,
+              z,
+              scale: 0.5,
+              endScale: rad / 0.5,
+              life: 0.36,
+              color: SOLAR_AMBER_HEX,
+              rimColor: SOLAR_CORE_HEX,
+              mode: ShellMode.Pyro,
+              fresnel: 2.2,
+              cover: 0.56,
+              hdr: 2.25 * boost,
+              curve: 'burst',
+            });
+            spawnSlagShards(pool, x, 0.35, z, 8, x + z * 2.3, {
+              spread: rad * 1.35,
+              vyMin: 3.0,
+              vyMax: 6.2,
+              scale: 0.30,
+              life: 0.62,
+              gravity: -16,
+            });
+          }
         }
       }
     }
@@ -1695,46 +1896,45 @@ export function drawPyroEvolutionStroke(ctx: PyroDrawContext, s: PyroStrokeInput
         const lz = z + (v - z) * f + nz * kink;
         const gx = x + (u - x) * f + nx * weave;
         const gz = z + (v - z) * f + nz * weave;
-        // Electric-violet jagged lightning spine
-        q.line(ax, 0.72, az, lx, 0.72, lz, 0.16, ARC_VIOLET, fade, -kink, Cut.Discharge, 1.65);
-        // Smooth braided solar-gold flame alternating in FRONT of & BEHIND the lightning!
-        q.line(bx, by, bz, gx, weaveY, gz, 0.21, i % 3 === 0 ? SOLAR_CORE : SOLAR_BODY, fade * 0.96, f * 3, Cut.Beam, 1.68);
-        if (!low && i % 3 === 0 && i < segs) {
-          q.card(Cut.Crescent, gx, weaveY, gz, 0.36, 0.32, SOLAR_AMBER, fade * 0.74, Math.atan2(v - z, u - x) + (Math.sin(phase) > 0 ? 0.6 : -0.6), 0.35, 1.35);
-        }
+        q.line(ax, 0.72, az, lx, 0.72, lz, 0.16, ARC_VIOLET, fade, -kink, Cut.Discharge, 1.6);
+        q.line(bx, by, bz, gx, weaveY, gz, 0.21, i % 3 === 0 ? SOLAR_CORE : SOLAR_BODY, fade * 0.96, f * 3, Cut.Beam, 1.62);
         ax = lx; az = lz; bx = gx; by = weaveY; bz = gz;
       }
-      // Crisp nodal starbursts at origin, midpoint crossing, and contact!
-      q.card(Cut.Starburst, x, 0.72, z, 0.58, 0.58, ARC_CORE, fade, t * 2, 0.18, 1.9);
-      q.card(Cut.Starburst, (x + u) * 0.5, 0.72, (z + v) * 0.5, 0.5, 0.5, SOLAR_CORE, fade, -t * 2, 0.18, 1.8);
-      q.card(Cut.Starburst, u, 0.72, v, 0.64, 0.64, SOLAR_CORE, fade, t * 3, 0.18, 1.9);
+      q.card(Cut.Glow, x, 0.72, z, 0.36, 0.36, ARC_CORE, fade * 0.8, 0, 0, 1.55);
+      q.card(Cut.Glow, u, 0.72, v, 0.42, 0.42, SOLAR_CORE, fade * 0.85, 0, 0, 1.6);
     } else if (kind === 'fuse') {
-      q.deck(Cut.Corona, x, z, Math.max(1.0, rad), ARC_VIOLET, 0.85 * fade, t * 2, 2.5);
-      q.card(Cut.Starburst, x, 0.72, z, 0.58, 0.58, SOLAR_CORE, fade, t, 0.2, 3.1);
+      q.deck(Cut.Corona, x, z, Math.max(1.0, rad), ARC_VIOLET, 0.75 * fade, t * 2, 1.45);
+      q.card(Cut.Glow, x, 0.72, z, 0.36, 0.36, SOLAR_CORE, fade * 0.8, 0, 0, 1.55);
     } else {
-      // Seed eruption: counter-sweeping gold + violet crescents + dual-hue corona + 3D ring
-      q.deck(Cut.Corona, x, z, rad * easeOut(t), SOLAR_BODY, fade * 0.92, t * 2.1, 2.5);
-      q.deck(Cut.Corona, x, z, rad * 1.12 * easeOut(t), ARC_VIOLET, fade * 0.76, -t * 2.4, 2.3);
-      q.deckRotated(Cut.Crescent, x, z, rad * 0.84, rad * 0.74, t * 2.5, SOLAR_BODY, fade * 0.84, 0.3, 1.48);
-      q.deckRotated(Cut.Crescent, x, z, rad * 0.9, rad * 0.8, -t * 2.5 + Math.PI, ARC_VIOLET, fade * 0.84, 0.3, 1.52);
+      q.deck(Cut.Corona, x, z, rad * easeOut(t), SOLAR_BODY, fade * 0.74, t * 2.1, 1.38);
+      q.deck(Cut.Corona, x, z, rad * 1.1 * easeOut(t), ARC_VIOLET, fade * 0.65, -t * 2.4, 1.35);
       if (ctx.spawn3D) {
         ctx.feedback.flash(x, 0.9, z, SOLAR_BODY_HEX, 18, 6.5, 0.24, 3);
         ctx.feedback.shock(x, z, rad, 0.65, 0.36, true);
-        if (!low && pool) {
-          pool.spawn({
-            kind: 'ring',
-            x,
-            y: 0.42,
-            z,
-            scale: 0.5,
-            endScale: rad / 0.5,
-            life: 0.36,
-            color: SOLAR_BODY_HEX,
-            rimColor: ARC_VIOLET_HEX,
-            hdr: 3.4,
-            cover: 0.22,
-            curve: 'burst',
+        if (pool) {
+          spawnPyroBlastDome(pool, x, 0.04, z, rad * 0.68, rad * 0.48, 0.36, 2.25, x + z, {
+            color: ARC_VIOLET_HEX,
+            rimColor: SOLAR_BODY_HEX,
+            mode: ShellMode.Arc,
           });
+          if (!low) {
+            pool.spawn({
+              kind: 'vfx_shock_torus',
+              x,
+              y: 0.38,
+              z,
+              scale: 0.5,
+              endScale: rad / 0.5,
+              life: 0.36,
+              color: SOLAR_BODY_HEX,
+              rimColor: ARC_VIOLET_HEX,
+              mode: ShellMode.Arc,
+              fresnel: 2.2,
+              cover: 0.56,
+              hdr: 2.3,
+              curve: 'burst',
+            });
+          }
         }
       }
     }
@@ -1745,87 +1945,95 @@ export function drawPyroEvolutionStroke(ctx: PyroDrawContext, s: PyroStrokeInput
   if (id === 'breacher-pyro') {
     if (kind === 'well') {
       const a = Math.atan2(v - z, u - x);
-      q.deck(Cut.Reticle, x, z, rad * (1.0 - 0.74 * t), t > 0.68 ? SOLAR_CORE : ORD_TUNGSTEN, 0.92, t, 1.38 + 0.35 * t);
+      q.deck(Cut.Reticle, x, z, rad * (1.0 - 0.74 * t), t > 0.68 ? SOLAR_CORE : ORD_TUNGSTEN, 0.9, t, 1.38 + 0.35 * t);
       if (t < 0.45) {
-        q.deckRotated(Cut.Chevron, x, z, 1.45, 1.18, -a, ORD_TUNGSTEN, (1 - t / 0.45) * 0.9, t, 1.48);
+        q.deckRotated(Cut.Chevron, x, z, 1.45, 1.18, -a, ORD_TUNGSTEN, (1 - t / 0.45) * 0.88, t, 1.45);
       }
       const n = low ? 4 : 10;
       for (let i = 0; i < n; i++) {
         const ang = (i * TAU) / n + (calm ? 0 : t * 2.4);
         const outer = rad * (1.0 - 0.72 * t);
         const inner = Math.max(0.25, outer - 0.95);
-        q.line(x + Math.cos(ang) * outer, 0.45, z + Math.sin(ang) * outer, x + Math.cos(ang) * inner, 0.45, z + Math.sin(ang) * inner, 0.08, i % 2 ? SOLAR_BODY : ORD_TUNGSTEN, 0.86, 1, Cut.Strand, 2.3);
+        q.line(x + Math.cos(ang) * outer, 0.45, z + Math.sin(ang) * outer, x + Math.cos(ang) * inner, 0.45, z + Math.sin(ang) * inner, 0.08, i % 2 ? SOLAR_BODY : ORD_TUNGSTEN, 0.86, 1, Cut.Strand, 1.5);
       }
       if (pool) {
         pool.pushImmediate({
-          kind: 'orb',
+          kind: 'vfx_molten_core',
           x,
           y: 0.56,
           z,
-          scale: 0.24 + 0.32 * t * t,
-          color: ORD_TUNGSTEN_HEX,
+          scale: 0.32 + 0.32 * t * t,
+          color: 0x262422,
           rimColor: SOLAR_BODY_HEX,
-          hdr: 3.2,
-          cover: 0.85,
+          roughness: 0.44,
+          metallic: 0.55,
+          emissiveCore: 1.9,
+          hdr: 2.35,
         });
         if (ctx.spawn3D && !low) {
           pool.spawn({
-            kind: 'cone',
+            kind: 'vfx_shock_wedge',
             x,
-            y: 0.62,
+            y: 0.56,
             z,
-            scale: [0.85, 2.2, 0.85],
-            endScale: 1.25,
-            rotZ: -Math.PI / 2,
-            rotY: -a + Math.PI,
-            life: 0.24,
+            scale: [0.9, 0.85, 1.65],
+            endScale: 1.24,
+            rotY: Math.PI * 0.5 - (a + Math.PI),
+            life: 0.28,
             color: SOLAR_BODY_HEX,
             rimColor: 0xfff2d6,
-            hdr: 3.4,
-            cover: 0.26,
+            mode: ShellMode.Pyro,
+            fresnel: 1.85,
+            cover: 0.62,
+            hdr: 2.35,
             curve: 'snap',
           });
           ctx.feedback.flash(x, 0.85, z, 0xf5c469, 14, 5.5, 0.18, 3);
         }
       }
     } else {
-      q.card(Cut.Starburst, x, 0.9, z, rad * 0.72, rad * 0.72, ORD_CORE, Math.max(0, 1 - t * 2.0), t, 0.18, 1.72);
-      q.card(Cut.Plume, x, 0.72 + easeOut(t) * 0.9, z, rad * 0.48, rad * 0.66, SOLAR_BODY, fade * 0.88, 0, t * 5, 1.38);
-      q.deck(Cut.Corona, x, z, rad * easeOut(t), SOLAR_BODY, fade * 0.92, t * 2, 2.4);
-      q.deck(Cut.Fault, x, z, rad * 1.04 * easeOut(t), ORD_TUNGSTEN, fade * 0.88, 1.4, 2.2);
+      q.deck(Cut.Corona, x, z, rad * easeOut(t), SOLAR_BODY, fade * 0.74, t * 2, 1.38);
+      q.deck(Cut.Fault, x, z, rad * 1.02 * easeOut(t), ORD_TUNGSTEN, fade * 0.82, 1.4, 1.38);
+      q.card(Cut.Glow, x, 0.72, z, rad * 0.32, rad * 0.32, ORD_CORE, Math.max(0, 1 - t * 2.1) * 0.72, 0, 0, 1.5);
       if (ctx.spawn3D) {
         ctx.feedback.flash(x, 1.0, z, SOLAR_CORE_HEX, 22, 8.5, 0.3, 3);
         ctx.feedback.shock(x, z, rad * 1.1, 0.82, 0.44, false);
         ctx.feedback.shock(x, z, rad, 0.65, 0.48, true);
-        if (!low && pool) {
-          pool.spawn({
-            kind: 'ring',
-            x,
-            y: 0.38,
-            z,
-            scale: 0.6,
-            endScale: rad / 0.6,
-            life: 0.38,
-            color: ORD_TUNGSTEN_HEX,
-            rimColor: SOLAR_CORE_HEX,
-            hdr: 3.4,
-            cover: 0.25,
-            curve: 'burst',
-          });
-          spawnSlagShards(pool, x, 0.38, z, 10, x * 1.7 + z, {
-            spread: rad * 1.35,
-            vyMin: 3.2,
-            vyMax: 6.4,
-            scale: 0.22,
-            life: 0.6,
-            gravity: -15,
-            color: ORD_STEEL_HEX,
-            rimColor: ORD_TUNGSTEN_HEX,
-            altColor: SOLAR_CHAR_HEX,
-            altRim: SOLAR_BODY_HEX,
-            hdr: 2.7,
-            cover: 0.9,
-          });
+        if (pool) {
+          spawnPyroFlameFunnel(pool, x, 0.04, z, rad * 0.4, 2.2, 0.46, 2.35, x * 1.3 + z);
+          spawnPyroBlastDome(pool, x, 0.04, z, rad * 0.76, rad * 0.5, 0.42, 2.3, x + z);
+          spawnPyroMoltenCore(pool, x, 0.42, z, 0.42, 0.42, 2.4);
+          if (!low) {
+            pool.spawn({
+              kind: 'vfx_shock_torus',
+              x,
+              y: 0.34,
+              z,
+              scale: 0.6,
+              endScale: rad / 0.6,
+              life: 0.38,
+              color: ORD_TUNGSTEN_HEX,
+              rimColor: SOLAR_CORE_HEX,
+              mode: ShellMode.Ordnance,
+              fresnel: 2.1,
+              cover: 0.56,
+              hdr: 2.3,
+              curve: 'burst',
+            });
+            spawnSlagShards(pool, x, 0.38, z, 10, x * 1.7 + z, {
+              spread: rad * 1.35,
+              vyMin: 3.2,
+              vyMax: 6.4,
+              scale: 0.28,
+              life: 0.6,
+              gravity: -15,
+              color: 0x2e343d,
+              rimColor: ORD_TUNGSTEN_HEX,
+              altColor: 0x221b16,
+              altRim: SOLAR_BODY_HEX,
+              hdr: 2.25,
+            });
+          }
         }
       }
     }
@@ -1834,29 +2042,54 @@ export function drawPyroEvolutionStroke(ctx: PyroDrawContext, s: PyroStrokeInput
 
   // ── H1: FIRE WHIRL flare (Tier 3 spiraling solar vortex burst) ──
   if (id === 'fire-whirl') {
-    q.deck(Cut.Vortex, x, z, rad * 0.92 * easeOut(clamp01(t * 1.6)), SOLAR_BODY, fade * 0.86, t * 4.2, 1.38);
-    q.card(Cut.Starburst, x, 0.62, z, rad * 0.46, rad * 0.46, SOLAR_CORE, Math.max(0, 1 - t * 2.0), t * 2.4, 0.16, 1.78);
-    drawHookedFlameBurst(q, x, 0.25, z, rad * 0.9, low ? 3 : 5, x * 1.7 + z, t, fade, 1.2, low, calm);
+    q.deck(Cut.Vortex, x, z, rad * 0.88 * easeOut(clamp01(t * 1.6)), SOLAR_BODY, fade * 0.72, t * 4.2, 1.32);
+    q.card(Cut.Glow, x, 0.55, z, rad * 0.24, rad * 0.24, SOLAR_CORE, Math.max(0, 1 - t * 2.2) * 0.68, 0, 0, 1.48);
     if (ctx.spawn3D) {
       ctx.feedback.flash(x, 0.9, z, SOLAR_BODY_HEX, 15, rad * 1.9, 0.22, 3);
       ctx.feedback.shock(x, z, rad, 0.56, 0.34, true);
-      if (!low && pool) {
+      if (pool) {
         pool.spawn({
-          kind: 'ring',
+          kind: 'vfx_vortex_funnel',
           x,
-          y: 0.42,
+          y: 0.04,
           z,
-          scale: 0.55,
-          endScale: Math.min(2.4, rad / 0.55),
-          vy: 2.8,
-          spinY: calm ? 0 : 9,
-          life: 0.4,
-          color: SOLAR_AMBER_HEX,
+          scale: [rad * 0.56, 2.0, rad * 0.56],
+          endScale: 1.24,
+          spinY: calm ? 0 : 8.5,
+          life: 0.44,
+          color: SOLAR_BODY_HEX,
           rimColor: SOLAR_CORE_HEX,
-          hdr: 1.5,
-          cover: 0.18,
+          mode: ShellMode.Pyro,
+          scrollU: 0.9,
+          scrollV: 2.7,
+          noiseScale: 2.2,
+          dispAmp: 0.09,
+          fresnel: 1.5,
+          cover: 0.72,
+          hdr: 2.3,
           curve: 'burst',
         });
+        if (!low) {
+          spawnPyroFlameBurst(pool, x, 0.08, z, rad * 0.85, 5, x * 1.7 + z, 0.4, 2.3, false, calm);
+          pool.spawn({
+            kind: 'vfx_shock_torus',
+            x,
+            y: 0.38,
+            z,
+            scale: 0.55,
+            endScale: Math.min(2.4, rad / 0.55),
+            vy: 2.8,
+            spinY: calm ? 0 : 9,
+            life: 0.4,
+            color: SOLAR_AMBER_HEX,
+            rimColor: SOLAR_CORE_HEX,
+            mode: ShellMode.Pyro,
+            fresnel: 2.2,
+            cover: 0.56,
+            hdr: 2.25,
+            curve: 'burst',
+          });
+        }
       }
     }
     return true;
@@ -1864,32 +2097,34 @@ export function drawPyroEvolutionStroke(ctx: PyroDrawContext, s: PyroStrokeInput
 
   // ── F1: SECOND SUN solar flare (Tier 4 radiant coronal burst) ──
   if (id === 'second-sun') {
-    q.deck(Cut.Corona, x, z, Math.min(3.4, rad) * easeOut(clamp01(t * 1.5)), SOLAR_BODY, fade * 0.92, t * 2.2, 1.38);
-    q.deckRotated(Cut.Crescent, x, z, Math.min(2.6, rad * 0.78), Math.min(2.4, rad * 0.72), t * 2.6, SOLAR_CORE, fade * 0.86, 0.3, 1.48);
-    if (!low) {
-      q.deckRotated(Cut.Crescent, x, z, Math.min(2.6, rad * 0.78), Math.min(2.4, rad * 0.72), -t * 2.6 + Math.PI, SOLAR_AMBER, fade * 0.82, 0.3, 1.32);
-    }
-    q.card(Cut.Starburst, x, 1.05, z, Math.min(2.2, rad * 0.58), Math.min(2.2, rad * 0.58), SOLAR_CORE, Math.max(0, 1 - t * 1.9), t * 1.5, 0.18, 1.82);
+    q.deck(Cut.Corona, x, z, Math.min(3.2, rad) * easeOut(clamp01(t * 1.5)), SOLAR_BODY, fade * 0.74, t * 2.2, 1.32);
+    q.card(Cut.Glow, x, 0.95, z, Math.min(0.95, rad * 0.3), Math.min(0.95, rad * 0.3), SOLAR_CORE, Math.max(0, 1 - t * 2.0) * 0.72, 0, 0, 1.5);
     if (ctx.spawn3D) {
       ctx.feedback.flash(x, 1.2, z, SOLAR_CORE_HEX, 22, 7.6, 0.28, 4);
       ctx.feedback.shock(x, z, Math.min(3.8, rad), 0.72, 0.42, true);
-      if (!low && pool) {
-        pool.spawn({
-          kind: 'ring',
-          x,
-          y: 0.85,
-          z,
-          scale: 0.65,
-          endScale: Math.min(3.2, rad / 0.65),
-          spinY: calm ? 0 : 4.2,
-          life: 0.46,
-          color: SOLAR_BODY_HEX,
-          rimColor: SOLAR_CORE_HEX,
-          hdr: 1.55,
-          cover: 0.2,
-          curve: 'burst',
-        });
-        spawnSlagShards(pool, x, 0.9, z, 6, x * 2.1 + z, { spread: rad * 1.25, vyMin: 2.2, vyMax: 4.8, scale: 0.22, life: 0.52, hdr: 1.4, cover: 0.92 });
+      if (pool) {
+        spawnPyroMoltenCore(pool, x, 0.85, z, 0.52, 0.48, 2.45, { endScale: 0.48 });
+        spawnPyroBlastDome(pool, x, 0.04, z, Math.min(2.6, rad * 0.78), 1.45, 0.44, 2.3, x * 2.1 + z);
+        if (!low) {
+          pool.spawn({
+            kind: 'vfx_shock_torus',
+            x,
+            y: 0.78,
+            z,
+            scale: 0.65,
+            endScale: Math.min(3.0, rad / 0.65),
+            spinY: calm ? 0 : 4.2,
+            life: 0.46,
+            color: SOLAR_BODY_HEX,
+            rimColor: SOLAR_CORE_HEX,
+            mode: ShellMode.Pyro,
+            fresnel: 2.2,
+            cover: 0.56,
+            hdr: 2.3,
+            curve: 'burst',
+          });
+          spawnSlagShards(pool, x, 0.9, z, 6, x * 2.1 + z, { spread: rad * 1.25, vyMin: 2.2, vyMax: 4.8, scale: 0.26, life: 0.52 });
+        }
       }
     }
     return true;
@@ -1898,31 +2133,56 @@ export function drawPyroEvolutionStroke(ctx: PyroDrawContext, s: PyroStrokeInput
   // ── F3: PHOENIX revival eruption (Tier 4 twin-wing solar rebirth flare) ──
   if (id === 'phoenix') {
     const spread = easeOut(clamp01(t * 1.8));
-    q.deck(Cut.Corona, x, z, Math.min(2.9, rad) * spread, SOLAR_BODY, fade * 0.9, t * 2.4, 1.38);
-    q.card(Cut.Starburst, x, 0.98, z, rad * 0.56, rad * 0.56, SOLAR_CORE, Math.max(0, 1 - t * 1.9), 0, 0.16, 1.85);
-    q.card(Cut.Plume, x, 0.65 + spread * 1.05, z, rad * 0.34, rad * 0.68, SOLAR_CORE, fade * 0.88, 0, t * 5, 1.45);
-    for (let side = -1; side <= 1; side += 2) {
-      q.card(Cut.Crescent, x + side * (0.45 + 0.72 * spread), 0.95 + 0.28 * spread, z, 1.05, 0.72, side > 0 ? SOLAR_CORE : SOLAR_BODY, fade * 0.92, side * 0.72, 0.32, 1.52);
-    }
+    q.deck(Cut.Corona, x, z, Math.min(2.8, rad) * spread, SOLAR_BODY, fade * 0.72, t * 2.4, 1.32);
+    q.card(Cut.Glow, x, 0.88, z, rad * 0.28, rad * 0.28, SOLAR_CORE, Math.max(0, 1 - t * 2.0) * 0.72, 0, 0, 1.5);
     if (ctx.spawn3D) {
       ctx.feedback.flash(x, 1.1, z, SOLAR_CORE_HEX, 20, 6.8, 0.26, 4);
       ctx.feedback.shock(x, z, Math.min(3.2, rad), 0.68, 0.4, true);
-      if (!low && pool) {
-        pool.spawn({
-          kind: 'ring',
-          x,
-          y: 0.45,
-          z,
-          scale: 0.55,
-          endScale: Math.min(2.8, rad / 0.55),
-          life: 0.44,
-          color: SOLAR_CORE_HEX,
-          rimColor: SOLAR_BODY_HEX,
-          hdr: 1.58,
-          cover: 0.22,
-          curve: 'burst',
-        });
-        spawnSlagShards(pool, x, 0.75, z, 6, x + z * 1.9, { spread: rad * 1.2, vyMin: 2.8, vyMax: 5.8, scale: 0.18, life: 0.5, color: SOLAR_BODY_HEX, rimColor: SOLAR_CORE_HEX, hdr: 1.5, cover: 0.85 });
+      if (pool) {
+        spawnPyroFlameFunnel(pool, x, 0.04, z, rad * 0.36, 2.3, 0.48, 2.4, x + z);
+        spawnPyroBlastDome(pool, x, 0.04, z, rad * 0.72, rad * 0.48, 0.42, 2.3, x * 1.5 + z);
+        if (!low) {
+          for (let side = -1; side <= 1; side += 2) {
+            pool.spawn({
+              kind: 'vfx_flame_lick',
+              x: x + side * 0.55,
+              y: 0.62,
+              z,
+              vx: side * 2.6,
+              vy: 1.8,
+              scale: [0.95, 1.45, 0.85],
+              endScale: 1.3,
+              rotX: 0.72,
+              rotY: side > 0 ? 0 : Math.PI,
+              rotZ: side * 0.42,
+              life: 0.48,
+              color: SOLAR_BODY_HEX,
+              rimColor: SOLAR_CORE_HEX,
+              mode: ShellMode.Pyro,
+              fresnel: 1.35,
+              cover: 0.74,
+              hdr: 2.35,
+              curve: 'burst',
+            });
+          }
+          pool.spawn({
+            kind: 'vfx_shock_torus',
+            x,
+            y: 0.42,
+            z,
+            scale: 0.55,
+            endScale: Math.min(2.8, rad / 0.55),
+            life: 0.44,
+            color: SOLAR_CORE_HEX,
+            rimColor: SOLAR_BODY_HEX,
+            mode: ShellMode.Pyro,
+            fresnel: 2.2,
+            cover: 0.56,
+            hdr: 2.3,
+            curve: 'burst',
+          });
+          spawnSlagShards(pool, x, 0.75, z, 6, x + z * 1.9, { spread: rad * 1.2, vyMin: 2.8, vyMax: 5.8, scale: 0.24, life: 0.5 });
+        }
       }
     }
     return true;
@@ -1945,19 +2205,19 @@ export function drawPyroEvolvedMuzzle(
   const dx = Math.cos(angle);
   const dz = Math.sin(angle);
   if (form === 'Flare') {
-    q.card(Cut.Starburst, x + dx * 0.22, y, z + dz * 0.22, 0.56 * (1 - t * 0.3), 0.56 * (1 - t * 0.3), SOLAR_CORE, fade, angle, 0.15, 3.4);
-    q.deckRotated(Cut.Chevron, x + dx * 0.45, z + dz * 0.45, 0.62, 0.42, -angle, SOLAR_BODY, fade * 0.85, t, 2.5);
+    q.card(Cut.Glow, x + dx * 0.22, y, z + dz * 0.22, 0.42 * (1 - t * 0.3), 0.42 * (1 - t * 0.3), SOLAR_CORE, fade * 0.85, 0, 0, 1.95);
+    q.deckRotated(Cut.Chevron, x + dx * 0.45, z + dz * 0.45, 0.62, 0.42, -angle, SOLAR_BODY, fade * 0.82, t, 1.65);
     return true;
   }
   if (form === 'Fuse') {
-    q.deckRotated(Cut.Chevron, x + dx * 0.4, z + dz * 0.4, 0.68, 0.36, -angle, SOLAR_BODY, fade * 0.92, t, 2.6);
+    q.deckRotated(Cut.Chevron, x + dx * 0.4, z + dz * 0.4, 0.68, 0.36, -angle, SOLAR_BODY, fade * 0.88, t, 1.75);
     for (let s = -1; s <= 1; s += 2) {
-      q.card(Cut.Pearl, x + dx * 0.35 - dz * s * 0.18, y + 0.08, z + dz * 0.35 + dx * s * 0.18, 0.06, 0.08, SOLAR_CORE, fade, 0, 0, 2.6);
+      q.card(Cut.Pearl, x + dx * 0.35 - dz * s * 0.18, y + 0.08, z + dz * 0.35 + dx * s * 0.18, 0.06, 0.08, SOLAR_CORE, fade, 0, 0, 1.9);
     }
     return true;
   }
   // Daybreak
-  q.deckRotated(Cut.Crescent, x + dx * 0.55, z + dz * 0.55, 0.95, 0.72, -angle, SOLAR_BODY, fade * 0.94, 0.3, 2.8);
-  q.card(Cut.Starburst, x + dx * 0.3, y, z + dz * 0.3, 0.72, 0.72, SOLAR_CORE, fade, angle, 0.18, 3.4);
+  q.deckRotated(Cut.Chevron, x + dx * 0.52, z + dz * 0.52, 0.92, 0.68, -angle, SOLAR_BODY, fade * 0.9, 0.3, 1.85);
+  q.card(Cut.Glow, x + dx * 0.3, y, z + dz * 0.3, 0.54, 0.54, SOLAR_CORE, fade * 0.85, 0, 0, 2.0);
   return true;
 }
