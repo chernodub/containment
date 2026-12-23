@@ -258,6 +258,7 @@ export class DepthRenderer {
   this.scene.add(this.world,this.player.root,this.pickupInstances.root);this.materialWarmup.register(this.pickupInstances.root);
   this.muzzle=new T.PointLight(0xffc679,0,4.2,2);this.scene.add(this.muzzle);
   this.effects=new AttackEffects(this.scene,new T.TextureLoader(this.effectManager),this.world);this.effects.setPriorityScene(this.hudScene);
+  this.materialWarmup.register(this.effects.boons.meshPool.root);
   this.effects.ichor.bindBoots(this.player.root);
   this.bodyImpacts=new BodyImpacts(this.effects,this.cameraRig,(id,out)=>{
    const corpse=this.corpses.find(c=>c.id===id),anchor=this.ragdolls.position(id);
@@ -268,7 +269,7 @@ export class DepthRenderer {
    out.airborne=!!this.liveGame?.flight(id)||this.ragdolls.has(id)&&!this.ragdolls.touchingDeck(id);
    return true;
   });
-  this.effects.setFeedback({flash:event=>this.lighting.pool.flash({x:event.position.x,y:event.position.y,z:event.position.z,color:event.color,intensity:event.intensity,distance:event.radius,duration:event.duration,priority:event.priority},true),shockwave:event=>this.post.distortion.shockwave(event.position.x,event.position.z,event.radius,event.strength*.012,event.duration)});
+  this.effects.setFeedback({flash:event=>this.lighting.pool.flash({x:event.position.x,y:event.position.y,z:event.position.z,color:event.color,intensity:event.intensity,distance:event.radius,duration:event.duration,priority:event.priority},true),shockwave:event=>this.post.distortion.shockwave(event.position.x,event.position.z,event.radius,event.strength*.012,event.duration),heat:event=>this.post.distortion.heat(event.position.x,event.position.z,event.radius,event.strength*.012,event.duration)});
 
 
   this.bulletMesh=new T.InstancedMesh(createProjectileGeometry(),new T.MeshBasicMaterial({color:0xffffff,vertexColors:true}),320);
@@ -491,7 +492,8 @@ export class DepthRenderer {
  /** Decode and upload the shared atlas at startup and restore its GPU binding on recovery. */
  private async prepareAbilityAssets(){
   const generation=this.graphicsGeneration;
-  await Promise.all([this.interimAbilities.prepare(),this.pickupInstances.prepare(this.renderer,root=>this.materialWarmup.register(root))]);this.checkGraphicsGeneration(generation);
+  await Promise.all([this.interimAbilities.prepare(),this.pickupInstances.prepare(this.renderer,root=>this.materialWarmup.register(root)),this.effects.boonMasksReady]);this.checkGraphicsGeneration(generation);
+  if(this.effects.boonMasksTexture)this.renderer.initTexture(this.effects.boonMasksTexture);
   const kit=this.interimAbilities.kit;if(!kit)return;
   const root=this.interimAbilities.root;
   if(this.abilityWarmupRoot!==root){
@@ -601,12 +603,14 @@ export class DepthRenderer {
    await this.compilePrepared(this.scene,this.camera);
    const uploadStarted=performance.now();
    const restoreRigVariants=this.player.prepareRigVariants?.();
+   const restoreBoonBatch=this.effects.boons.batch.warm();
+   const restoreBoonMeshes=this.effects.boons.meshPool.warm();
    try{
     this.renderer.shadowMap.needsUpdate=true;
     const pickups=this.pickupInstances.root;
-    this.warmInstanceBuffers(this.scene,[this.effects.ichor.batch.mesh,pickups,...pickups.children]);
+    this.warmInstanceBuffers(this.scene,[this.effects.ichor.batch.mesh,this.effects.boons.batch.mesh,...this.effects.boons.meshPool.warmupMeshes,pickups,...pickups.children]);
    }
-   finally{restoreRigVariants?.();}
+   finally{restoreBoonMeshes();restoreBoonBatch();restoreRigVariants?.();}
    if(this.preparationTiming)this.preparationTiming.phases.warmRenderWithShadows=performance.now()-uploadStarted;
    // HUD skins and bars draw to the screen after HDR compositing, so they
    // require the screen color-space/tone-mapping program, not the HDR variant.

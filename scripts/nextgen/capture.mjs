@@ -20,16 +20,16 @@ import {assertPlayingMarine} from './capture-marine-contract.mjs';
 import {configureCaptureGraphics} from './capture-graphics.mjs';
 import {inspectI10ArmoryReplay} from './i10-armory-replay.mjs';
 import {inspectV7Placement} from './v7-placement-scenarios.mjs';
-import {stitchPngFrames} from './sprites.mjs';
+import {stitchPngFrames,downsamplePng} from './sprites.mjs';
 import {compareGalleries} from './gallery.mjs';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'../..');process.chdir(root);
-const args=process.argv.slice(2),flags=new Set(['build','actor-zones','headed','keep-going','help','scaffold','failure-evidence','canvas-only']);
+const args=process.argv.slice(2),flags=new Set(['build','actor-zones','headed','keep-going','help','scaffold','failure-evidence','canvas-only','thumbs']);
 const known=new Set([...flags,'label','scenarios','rooms','burst','width','height','dpr','timestamp','seed','compare','step-ms','sprite-width','dist','dist-source-sha','graphics','style','hud-insets','kiting-retries']);
 for(const arg of args){assert(arg.startsWith('--')&&known.has(arg.slice(2).split('=')[0]),`Unknown option ${arg}`);assert(arg.includes('=')||flags.has(arg.slice(2)),`Use --name=value: ${arg}`);}
 const option=(name,fallback)=>args.find(a=>a.startsWith(`--${name}=`))?.slice(name.length+3)??fallback;
 const integer=(name,fallback,min,max)=>{const n=Number(option(name,fallback));assert(Number.isInteger(n)&&n>=min&&n<=max,`--${name} must be ${min}..${max}`);return n;};
-if(args.includes('--help')){console.log('npm run capture -- --label=baseline --scenarios=all [--rooms=id,id] [--burst=4 --step-ms=150 --sprite-width=960] [--compare=labelA,labelB] [--width=1920 --height=1080 --dpr=1] [--build] [--headed] [--canvas-only] [--keep-going] [--timestamp=ISO] [--seed=1729]\nSee scripts/nextgen/README.md');process.exit(0);}
+if(args.includes('--help')){console.log('npm run capture -- --label=baseline --scenarios=all [--rooms=id,id] [--burst=4 --step-ms=150 --sprite-width=960 --thumbs] [--compare=labelA,labelB] [--width=1920 --height=1080 --dpr=1] [--build] [--headed] [--canvas-only] [--keep-going] [--timestamp=ISO] [--seed=1729]\nSee scripts/nextgen/README.md');process.exit(0);}
 const comparison=option('compare','');
 const label=option('label',comparison?'comparison-'+comparison.replaceAll(',','-'):'baseline');assert(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(label),'Unsafe label');
 const defaultViewport={width:integer('width',1920,640,7680),height:integer('height',1080,360,4320)},dpr=Number(option('dpr',1));assert(dpr>=.5&&dpr<=4,'--dpr must be .5..4');
@@ -101,7 +101,7 @@ async function save(){
  manifest.galleryMode=linked?'file-linked':'embedded';
  await writeFile(resolve(out,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
  const spriteCards=await Promise.all(manifest.sprites.map(async s=>`<figure><img src="${linked?encodeURIComponent(s.file):'data:image/png;base64,'+(await readFile(resolve(out,s.file))).toString('base64')}" alt="${escape(s.file)}" loading="lazy"><figcaption><b>${escape(s.file)}</b><br>${s.frames} fixed-step frames · ${s.stepMs} ms spacing · read left to right, top to bottom</figcaption></figure>`));
- const cards=await Promise.all(manifest.shots.map(async s=>{const data=linked?encodeURIComponent(s.file):'data:image/png;base64,'+(await readFile(resolve(out,s.file))).toString('base64');return `<figure><a href="#${escape(s.file)}" target="_blank"><img src="${data}" alt="${escape(s.file)}" loading="lazy"></a><figcaption><b>${escape(s.file)}</b><br>${s.evidence.visibleEnemies} visible enemies · ${s.evidence.playerBullets} player projectiles · ${s.performance.drawCalls} draws · ${s.performance.triangles.toLocaleString()} triangles</figcaption></figure>`;}));
+ const cards=await Promise.all(manifest.shots.map(async s=>{const data=linked?encodeURIComponent(s.file):'data:image/png;base64,'+(await readFile(resolve(out,s.file))).toString('base64');const thumbNote=s.thumbFile?` · <a href="${encodeURIComponent(s.thumbFile)}" target="_blank">480×270</a>`:'';return `<figure><a href="#${escape(s.file)}" target="_blank"><img src="${data}" alt="${escape(s.file)}" loading="lazy"></a><figcaption><b>${escape(s.file)}</b>${thumbNote}<br>${s.evidence.visibleEnemies} visible enemies · ${s.evidence.playerBullets} player projectiles · ${s.performance.drawCalls} draws · ${s.performance.triangles.toLocaleString()} triangles</figcaption></figure>`;}));
  await writeFile(resolve(out,'index.html'),`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Containment — ${escape(label)}</title><style>body{margin:0;background:#0c1015;color:#dbe7ee;font:15px system-ui}header{padding:24px 28px}h1{margin:0 0 10px}p{max-width:1100px;line-height:1.5;color:#9eafbd}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:18px;padding:0 24px 24px}figure{margin:0;background:#17202a;border:1px solid #34404c;border-radius:6px;overflow:hidden}img{display:block;width:100%;height:auto}figcaption{padding:12px;line-height:1.6}.failure{color:#ffab9b}</style><header><h1>Containment / ${escape(label)}</h1><p>${escape(timestamp)} · ${escape(manifest.gitSHA)}<br>${escape(manifest.renderer??'No renderer')} · ${defaultViewport.width}×${defaultViewport.height} default @ ${dpr} · Per-shot graphics tier<br>${escape(manifest.note)}<br>${manifest.shots.length} shots · ${manifest.runtimeSeconds}s</p>${manifest.failures.map(f=>`<p class="failure">${escape(f.scenario)} ${escape(f.room??'')}: ${escape(f.error)}</p>`).join('')}</header><main class="grid">${spriteCards.join('')}${cards.join('')}</main><script>document.querySelectorAll('a').forEach(a=>a.onclick=e=>{e.preventDefault();const w=open('about:blank','_blank');if(w){w.document.title=a.querySelector('img').alt;w.document.body.style='margin:0;background:#080b10';const i=w.document.createElement('img');i.src=a.querySelector('img').src;i.style='max-width:100%;height:auto';w.document.body.append(i);}})</script></html>`);
 }
 /** Measure computed foreground/backing and inherited opacity, never screenshot colors. */
@@ -360,9 +360,14 @@ try{
      await page.locator('[data-key-art-scaffold]').evaluate(node=>node.style.display='none');
      evidence.scaffoldFile=scaffoldFile;
     }
+    let thumbFile;
+    if(args.includes('--thumbs')||scenario.vfxReview===true){
+     thumbFile=file.replace(/\.png$/,'.thumb.png');
+     await writeFile(resolve(out,thumbFile),downsamplePng(bytes,480,270));
+    }
     if(scenario.burst)burstFrames.push(bytes);
     const errors=manifest.errors.slice(errorStart);assert.equal(errors.length,0,JSON.stringify(errors));
-    manifest.shots.push({scenario:scenario.id,viewport,room:scenario.room??null,frame:scenario.burst?frame+1:null,file,presentationMs:scenario.advanceFrame?null:frame*frameStepMs,simulationMs:Math.round(evidence.elapsed*1000),performance:evidence.performance,errors,pixels,staging,evidence});
+    manifest.shots.push({scenario:scenario.id,viewport,room:scenario.room??null,frame:scenario.burst?frame+1:null,file,...(thumbFile?{thumbFile}:{}),presentationMs:scenario.advanceFrame?null:frame*frameStepMs,simulationMs:Math.round(evidence.elapsed*1000),performance:evidence.performance,errors,pixels,staging,evidence});
    }
    if(scenario.burst){
     const sprite=stitchPngFrames(burstFrames,spriteWidth),file=name+'-sprite.png';
