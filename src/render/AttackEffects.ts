@@ -271,6 +271,7 @@ export class AttackEffects {
  readonly boons:BoonVisuals;
  readonly boonMasksTexture?:T.Texture;
  readonly boonMasksReady:Promise<void>;
+ readonly vfxMeshesReady:Promise<void>;
  private readonly boonOrigin=new T.Vector3();
  private fire:Particle[]=[];private fireMesh:T.InstancedMesh;private textures:T.Texture[]=[];
  private glow:Particle[]=[];private smoke:Particle[]=[];private debris:Particle[]=[];private decals:Particle[]=[];private pulses:Pulse[]=[];
@@ -364,7 +365,8 @@ export class AttackEffects {
    },
   });
   this.maskedGround.push(this.boons.batch.material);
-  this.maskedGround.push(this.boons.meshPool.material);
+  this.maskedGround.push(this.boons.meshPool.solidMaterial, this.boons.meshPool.shellMaterial);
+  this.vfxMeshesReady=loader?this.boons.prepare():Promise.resolve();
   this.hostileMesh=pool(scene,new T.PlaneGeometry(2,2),320,7);this.hostileMesh.name='hostile-projectiles';this.hostileMesh.renderOrder=40;(this.hostileMesh.material as T.Material).depthTest=false;
   this.hostileWarningMesh=pool(scene,new T.PlaneGeometry(2,2),NATIVE_WARNING_CAPACITY+16,6);this.hostileWarningMesh.name='hostile-warning-union';this.hostileWarningMesh.renderOrder=30;(this.hostileWarningMesh.material as T.Material).depthTest=true;(this.hostileWarningMesh.material as T.Material).forceSinglePass=true;
   Object.assign((this.hostileWarningMesh.material as T.ShaderMaterial).uniforms,{warningMarine:{value:new T.Vector2()},warningOrigin:{value:this.originBuffer},warningSize:{value:this.sizeBuffer},warningTime:{value:this.timeBuffer},warningCount:this.unionCount,primaryWarning:this.primaryWarning,warningFillScale:this.unionFillScale});

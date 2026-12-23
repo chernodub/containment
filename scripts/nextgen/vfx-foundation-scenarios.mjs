@@ -92,7 +92,7 @@ function makeMeshesScenario(id, quality) {
     state: 'playing',
     room: 'awakening-bay',
     setupArgument: { quality, palettes: PALETTES },
-    setup: async ({ quality, palettes }) => {
+    setup: async ({ quality }) => {
       const d = window.__containmentDebug;
       const g = d.game;
       await d.stagePerkVfx({
@@ -104,41 +104,67 @@ function makeMeshesScenario(id, quality) {
       const px = g.player.x / 32;
       const pz = g.player.y / 32;
       const boons = d.renderer.effects.boons;
-      const archetypes = [
-        { kind: 'crystal', color: palettes.cryo, rim: palettes.cryoRim, scale: [0.85, 1.85, 0.85], y: 0.05, cover: 0.86, spinY: 1.4 },
-        { kind: 'shard', color: palettes.cryo, rim: palettes.cryoRim, scale: 1.25, y: 1.05, cover: 0.88, spinX: 2.2, spinY: 2.8 },
-        { kind: 'cone', color: palettes.breacher, rim: palettes.breacherRim, scale: [1.15, 1.15, 1.55], y: 0.95, cover: 0.56, rotY: 0.65, spinY: 1.2 },
-        { kind: 'ring', color: palettes.arc, rim: palettes.arcRim, scale: 1.18, y: 0.85, cover: 0.48, rotX: 0.45, spinY: 2.0 },
-        { kind: 'orb', color: palettes.pyro, rim: palettes.pyroRim, scale: 1.28, y: 1.0, cover: 0.72, spinY: 1.6, spinX: 0.7 },
-        { kind: 'beacon', color: palettes.logistics, rim: palettes.logisticsRim, scale: 1.35, y: 0.05, cover: 0.78, spinY: 1.3 },
+      const isLow = quality === 'low';
+      const hdrCap = (v) => (isLow ? Math.min(1.22, v) : v);
+
+      // All 15 Blender-sculpted 3D VFX meshes arranged in a crisp 3x5 showcase gallery:
+      // Row 0 (back): 5 Volumetric Erosion Shells (Group A)
+      // Row 1 (mid):  3 Volumetric Shells (Group A) + 2 Lit Cryo Solids (Group B)
+      // Row 2 (front):5 Lit Sculpted Solids (Group B)
+      const items = [
+        // Row 0 — Volumetric Shells (Group A)
+        { kind: 'vfx_flame_funnel', ringCol: 0xe67e00, color: 0xe66800, rim: 0xffb833, mode: 0, scale: [1.45, 1.68, 1.45], y: 0.04, scrollU: 0.35, scrollV: 2.1, noiseScale: 1.6, dispAmp: 0.08, fresnel: 1.5, cover: 0.82, hdr: 2.1, spinY: 0.9 },
+        { kind: 'vfx_flame_lick', ringCol: 0xe67e00, color: 0xe66800, rim: 0xffb833, mode: 0, scale: [2.25, 2.25, 2.25], y: 0.06, rotX: 0.14, rotY: 0.45, scrollU: 0.2, scrollV: 2.4, noiseScale: 1.7, dispAmp: 0.06, fresnel: 1.5, cover: 0.84, hdr: 2.1, spinY: 1.1 },
+        { kind: 'vfx_blast_dome', ringCol: 0x8a5cff, color: 0x7038ff, rim: 0x38e2ff, mode: 1, scale: [0.95, 1.05, 0.95], y: 0.04, scrollU: 0.45, scrollV: 2.4, noiseScale: 2.0, dispAmp: 0.05, fresnel: 1.85, cover: 0.72, hdr: 2.1, spinY: 0.8 },
+        { kind: 'vfx_shock_torus', ringCol: 0x8da6bf, color: 0x6c8eb2, rim: 0xffa838, mode: 2, scale: 0.98, y: 0.42, rotX: 0.28, scrollU: 0.25, scrollV: 2.6, noiseScale: 1.8, dispAmp: 0.04, fresnel: 1.9, cover: 0.74, hdr: 2.0, spinY: 1.6 },
+        { kind: 'vfx_shock_wedge', ringCol: 0xffb454, color: 0x6c8eb2, rim: 0xffb454, mode: 2, scale: [1.02, 1.18, 1.14], y: 0.44, rotY: 0.55, scrollU: 0.15, scrollV: 2.8, noiseScale: 1.8, dispAmp: 0.04, fresnel: 1.85, cover: 0.76, hdr: 2.05, spinY: 1.0 },
+        // Row 1 — Remaining 3 Shells + 2 Lit Cryo Solids
+        { kind: 'vfx_slash_crescent', ringCol: 0x28d6a8, color: 0x10b88c, rim: 0x52ffcf, mode: 4, scale: 0.96, y: 0.52, rotX: 0.22, scrollU: 0.6, scrollV: 1.6, noiseScale: 1.6, dispAmp: 0.025, fresnel: 1.75, cover: 0.76, hdr: 1.95, spinY: 1.3 },
+        { kind: 'vfx_vortex_funnel', ringCol: 0xe67e00, color: 0xe66800, rim: 0xffb833, mode: 0, scale: [0.92, 1.42, 0.92], y: 0.04, scrollU: 0.8, scrollV: 2.5, noiseScale: 1.9, dispAmp: 0.07, fresnel: 1.6, cover: 0.80, hdr: 2.1, spinY: 2.2 },
+        { kind: 'vfx_shield_baffle', ringCol: 0x28d6a8, color: 0x10b88c, rim: 0x52ffcf, mode: 4, scale: [1.05, 1.22, 1.05], y: 0.04, rotY: 0.3, scrollU: 0.18, scrollV: 1.4, noiseScale: 1.5, dispAmp: 0.02, fresnel: 1.8, cover: 0.72, hdr: 1.95, spinY: 0.6 },
+        { kind: 'vfx_crystal_obelisk', ringCol: 0x7ef2ff, color: 0x165e9c, rim: 0x7ef2ff, roughness: 0.14, metallic: 0.05, subsurface: 0.92, emissiveCore: 0.82, fresnel: 2.4, rimStrength: 1.0, scrollSpeed: 0.18, scale: [1.32, 1.55, 1.32], y: 0.04, hdr: 2.2, spinY: 1.1 },
+        { kind: 'vfx_crystal_cluster', ringCol: 0x7ef2ff, color: 0x165e9c, rim: 0x7ef2ff, roughness: 0.14, metallic: 0.05, subsurface: 0.92, emissiveCore: 0.82, fresnel: 2.4, rimStrength: 1.0, scrollSpeed: 0.18, scale: 1.25, y: 0.04, hdr: 2.2, spinY: 0.9 },
+        // Row 2 — Remaining 5 Lit Sculpted Solids (Group B)
+        { kind: 'vfx_ice_shard', ringCol: 0xb8f8ff, color: 0x2278bd, rim: 0xb8f8ff, roughness: 0.12, metallic: 0.05, subsurface: 0.88, emissiveCore: 0.72, fresnel: 2.2, rimStrength: 0.95, scrollSpeed: 0.1, scale: 1.15, y: 0.65, hdr: 2.1 },
+        { kind: 'vfx_slag_chunk', ringCol: 0xffb454, color: 0x3d4754, rim: 0xffa638, roughness: 0.36, metallic: 0.62, subsurface: 0.0, emissiveCore: 1.45, fresnel: 2.4, rimStrength: 0.95, scrollSpeed: 0.15, scale: 1.55, y: 0.56, rotX: 0.38, spinX: 0.5, spinY: 1.1, hdr: 2.2 },
+        { kind: 'vfx_molten_core', ringCol: 0xff9a1a, color: 0x261a14, rim: 0xff8c14, roughness: 0.42, metallic: 0.22, subsurface: 0.18, emissiveCore: 1.85, fresnel: 2.2, rimStrength: 0.78, scrollSpeed: 0.45, scale: 1.32, y: 0.68, spinX: 0.45, spinY: 1.2, hdr: 2.5 },
+        { kind: 'vfx_arc_insulator', ringCol: 0x68e8ff, color: 0x38506b, rim: 0x56ecff, roughness: 0.30, metallic: 0.64, subsurface: 0.15, emissiveCore: 2.0, fresnel: 2.1, rimStrength: 1.15, scrollSpeed: 0.6, scale: 1.32, y: 0.04, hdr: 2.4, spinY: 1.0 },
+        { kind: 'vfx_holo_beacon', ringCol: 0x49ffce, color: 0x2f4d59, rim: 0x42ffd0, roughness: 0.32, metallic: 0.68, subsurface: 0.38, emissiveCore: 1.75, fresnel: 2.1, rimStrength: 0.98, scrollSpeed: 0.3, scale: 1.22, y: 0.04, hdr: 2.25, spinY: 1.1 },
       ];
-      for (let i = 0; i < archetypes.length; i++) {
-        const a = archetypes[i];
-        const col = i % 3;
-        const row = Math.floor(i / 3);
-        const x = px + (col - 1) * 3.4;
-        const z = pz - 5.1 + row * 3.3;
-        if (a.kind === 'shard') {
-          // Showcase a dynamic fan of 5 razor-chiseled tumbling shards on High (omitted on Low).
+
+      for (let i = 0; i < items.length; i++) {
+        const a = items[i];
+        const col = i % 5;
+        const row = Math.floor(i / 5);
+        const x = px + (col - 2) * 2.45;
+        const z = pz - 6.75 + row * 2.75;
+        if (a.kind === 'vfx_ice_shard') {
+          // Fan of 5 sculpted beveled ice daggers on High (omitted on Low by cap).
           for (let s = 0; s < 5; s++) {
             const ang = (s / 5) * Math.PI * 2 + 0.3;
             boons.spawnMesh({
-              kind: 'shard',
-              x: x + Math.cos(ang) * 0.65,
-              y: 0.72 + (s % 2) * 0.42,
-              z: z + Math.sin(ang) * 0.65,
-              scale: 0.95 + (s % 3) * 0.25,
-              endScale: 0.92,
-              rotX: s * 0.8,
+              kind: 'vfx_ice_shard',
+              x: x + Math.cos(ang) * 0.48,
+              y: 0.56 + (s % 2) * 0.32,
+              z: z + Math.sin(ang) * 0.48,
+              scale: 1.0 + (s % 3) * 0.2,
+              endScale: 1.0,
+              rotX: s * 0.7 + 0.35,
               rotY: ang,
-              rotZ: 0.45,
-              spinX: 2.2 + s * 0.4,
-              spinY: 2.8,
-              life: 1.2,
-              color: s % 2 ? palettes.cryo : 0xf4fbff,
-              rimColor: palettes.cryoRim,
-              hdr: quality === 'low' ? 1.1 : 2.3,
-              cover: 0.9,
+              rotZ: 0.42,
+              spinX: 1.5 + s * 0.3,
+              spinY: 2.0,
+              life: 1.4,
+              color: a.color,
+              rimColor: a.rim,
+              roughness: a.roughness,
+              metallic: a.metallic,
+              subsurface: a.subsurface,
+              emissiveCore: a.emissiveCore,
+              fresnel: a.fresnel,
+              rimStrength: a.rimStrength,
+              scrollSpeed: a.scrollSpeed,
+              hdr: hdrCap(a.hdr),
               curve: 'hold',
             });
           }
@@ -149,36 +175,48 @@ function makeMeshesScenario(id, quality) {
             y: a.y,
             z,
             scale: a.scale,
-            endScale: 1.12,
+            endScale: 1.04,
             rotX: a.rotX ?? 0,
             rotY: a.rotY ?? 0,
             spinX: a.spinX ?? 0,
             spinY: a.spinY ?? 0,
-            life: 1.2,
+            life: 1.4,
             color: a.color,
             rimColor: a.rim,
-            hdr: quality === 'low' ? 1.1 : 2.35,
+            hdr: hdrCap(a.hdr),
             cover: a.cover,
+            fresnel: a.fresnel,
+            mode: a.mode,
+            scrollU: a.scrollU,
+            scrollV: a.scrollV,
+            noiseScale: a.noiseScale,
+            dispAmp: a.dispAmp,
+            roughness: a.roughness,
+            metallic: a.metallic,
+            subsurface: a.subsurface,
+            emissiveCore: a.emissiveCore,
+            rimStrength: a.rimStrength,
+            scrollSpeed: a.scrollSpeed,
             curve: 'hold',
           });
         }
       }
-      // Subtle grounded Glyph rings beneath each archetype for spatial grounding
+      // Subtle grounded Glyph seals beneath each archetype for crisp spatial anchoring.
       boons.stageShowcaseCuts(
-        archetypes.map((a, i) => ({
+        items.map((a, i) => ({
           cut: 17,
           layer: 'deck',
-          x: px + ((i % 3) - 1) * 3.4,
+          x: px + ((i % 5) - 2) * 2.45,
           y: 0.045,
-          z: pz - 5.1 + Math.floor(i / 3) * 3.3,
-          w: 1.15,
-          h: 1.15,
-          color: a.color,
-          alpha: 0.58,
+          z: pz - 6.75 + Math.floor(i / 5) * 2.75,
+          w: 0.92,
+          h: 0.92,
+          color: a.ringCol,
+          alpha: 0.42,
           phase: 0.8,
-          hdr: 1.35,
+          hdr: 1.15,
         })),
-        1.5,
+        1.6,
       );
       d.refresh();
     },
@@ -220,6 +258,27 @@ export const VFX_FOUNDATION_SCENARIOS = [
           { type: 'boon', boon: 'combustion', x: cx + 178, y: cy - 55, radius: 76, meta: { id: 'combustion', rarity: 3, level: 4, resonant: true, tier: 4 } },
         ],
       });
+      // Layer genuine 3D volumetric domes, shock collars, crystal clusters & flame funnels over the 3 escalation tiers!
+      const boons = d.renderer.effects.boons;
+      const tierCols = [(cx - 178) / 32, cx / 32, (cx + 178) / 32];
+      const cryoZ = (cy - 185) / 32;
+      const pyroZ = (cy - 55) / 32;
+      for (let t = 0; t < 3; t++) {
+        const s = 0.72 + t * 0.34;
+        const x = tierCols[t];
+        // Cryo escalation: sculpted crystal cluster + volumetric cryo blast dome + shock torus (on Lv3/Lv4)
+        boons.spawnMesh({ kind: 'vfx_crystal_cluster', x, y: 0.02, z: cryoZ, scale: [s * 0.9, s * 1.15, s * 0.9], endScale: 1.08, life: 1.2, color: 0x165e9c, rimColor: 0x7ef2ff, roughness: 0.14, metallic: 0.05, subsurface: 0.92, emissiveCore: 0.82 + t * 0.25, fresnel: 2.4, rimStrength: 0.95, hdr: 2.0 + t * 0.2, curve: 'hold' });
+        boons.spawnMesh({ kind: 'vfx_blast_dome', x, y: 0.02, z: cryoZ, scale: [s * 1.2, s * 1.0, s * 1.2], endScale: 1.28, life: 0.9, color: 0x1b7ed6, rimColor: 0x7ef2ff, mode: 3, scrollU: 0.25, scrollV: 1.9, noiseScale: 1.8, dispAmp: 0.04, fresnel: 1.95, cover: 0.56, hdr: 2.05 + t * 0.18, curve: 'burst' });
+        if (t >= 1) {
+          boons.spawnMesh({ kind: 'vfx_shock_torus', x, y: 0.18, z: cryoZ, scale: s * 1.35, endScale: 1.45, life: 0.9, color: 0x1b7ed6, rimColor: 0x7ef2ff, mode: 3, scrollU: 0.3, scrollV: 2.4, noiseScale: 1.9, dispAmp: 0.04, fresnel: 1.95, cover: 0.60, hdr: 2.1 + t * 0.15, curve: 'burst' });
+        }
+        // Pyro escalation: volcanic flame funnel + molten blast dome + slag debris / vortex collar (Lv3/Lv4)
+        boons.spawnMesh({ kind: 'vfx_flame_funnel', x, y: 0.02, z: pyroZ, scale: [s * 1.15, s * 1.45, s * 1.15], endScale: 1.18, life: 1.1, color: 0xe66800, rimColor: 0xffb833, mode: 0, scrollU: 0.35, scrollV: 2.2, noiseScale: 1.6, dispAmp: 0.08, fresnel: 1.5, cover: 0.86, hdr: 2.2 + t * 0.18, curve: 'hold' });
+        boons.spawnMesh({ kind: 'vfx_blast_dome', x, y: 0.02, z: pyroZ, scale: [s * 1.18, s * 0.92, s * 1.18], endScale: 1.28, life: 0.9, color: 0xd95800, rimColor: 0xffb833, mode: 0, scrollU: 0.3, scrollV: 2.1, noiseScale: 1.7, dispAmp: 0.06, fresnel: 1.6, cover: 0.58, hdr: 2.1 + t * 0.18, curve: 'burst' });
+        if (t >= 2) {
+          boons.spawnMesh({ kind: 'vfx_shock_torus', x, y: 0.24, z: pyroZ, scale: s * 1.4, endScale: 1.52, life: 0.95, color: 0xe66800, rimColor: 0xffb833, mode: 0, scrollU: 0.4, scrollV: 2.6, noiseScale: 1.8, dispAmp: 0.05, fresnel: 1.7, cover: 0.64, hdr: 2.25, curve: 'burst' });
+        }
+      }
       d.refresh();
     },
   },

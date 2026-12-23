@@ -312,6 +312,10 @@ export class BoonVisuals {
     this.evolution = new EvolutionArt(this.batch, this.meshPool, this.feedback);
   }
 
+  prepare(): Promise<void> {
+    return this.meshPool.prepare();
+  }
+
   setMaskTexture(texture: T.Texture): void {
     this.batch.setMaskTexture(texture);
     this.meshPool.setMaskTexture(texture);
@@ -1750,13 +1754,27 @@ export class BoonVisuals {
       }
 
       if (kind === 'shatter') {
+        this.meshPool.spawn({
+          kind: 'vfx_blast_dome',
+          x, y: 0.02, z,
+          scale: [Math.max(0.55, reach * 0.52), Math.max(0.45, reach * 0.42), Math.max(0.55, reach * 0.52)],
+          endScale: 1.38,
+          life: 0.42 * esc.linger,
+          color: 0x1b7ed6,
+          rimColor: BOON_PALETTE.cryo.primary,
+          mode: 3,
+          scrollU: 0.25, scrollV: 1.9, noiseScale: 1.8, dispAmp: 0.04,
+          fresnel: 1.95, cover: 0.68,
+          hdr: (esc.step >= 3 ? 2.15 : 1.95) * esc.hdr,
+          curve: 'burst',
+        });
         const spireCount = this.low ? (esc.step >= 2 ? 2 : 0) : esc.step === 0 ? 0 : esc.step === 1 ? 2 : esc.step === 2 ? 4 : 7;
         for (let i = 0; i < spireCount; i++) {
           const a = b.angle + (i * tau) / spireCount + (noise(seed, i) - 0.5) * 0.35;
           const dist = (esc.step >= 3 ? 0.38 : 0.24) + noise(seed + 3, i) * reach * (esc.step >= 3 ? 0.38 : 0.26);
           const spireH = (esc.step >= 3 ? 1.25 : esc.step === 2 ? 0.92 : 0.65) + noise(seed + 7, i) * 0.55;
           this.meshPool.spawn({
-            kind: 'crystal',
+            kind: i % 2 === 0 ? 'vfx_crystal_cluster' : 'vfx_crystal_obelisk',
             x: x + Math.cos(a) * dist,
             y: 0.0,
             z: z + Math.sin(a) * dist,
@@ -1766,10 +1784,11 @@ export class BoonVisuals {
             rotZ: -Math.cos(a) * 0.28,
             rotY: a,
             life: 0.58 * esc.linger,
-            color: BOON_PALETTE.cryo.primary,
-            rimColor: BOON_PALETTE.cryo.rim,
-            hdr: (esc.step >= 3 ? 3.0 : 2.3) * esc.hdr,
-            cover: 0.88,
+            color: 0x165e9c,
+            rimColor: BOON_PALETTE.cryo.primary,
+            roughness: 0.14, metallic: 0.05, subsurface: 0.92, emissiveCore: 0.75,
+            fresnel: 2.4, rimStrength: 0.95,
+            hdr: (esc.step >= 3 ? 2.6 : 2.2) * esc.hdr,
             curve: 'snap',
           });
         }
@@ -1802,6 +1821,34 @@ export class BoonVisuals {
           });
         }
       } else if (kind === 'combustion') {
+        this.meshPool.spawn({
+          kind: 'vfx_blast_dome',
+          x, y: 0.02, z,
+          scale: [Math.max(0.55, reach * 0.52), Math.max(0.45, reach * 0.42), Math.max(0.55, reach * 0.52)],
+          endScale: 1.42,
+          life: 0.44 * esc.linger,
+          color: 0xd95800,
+          rimColor: 0xffb833,
+          mode: 0,
+          scrollU: 0.3, scrollV: 2.2, noiseScale: 1.7, dispAmp: 0.06,
+          fresnel: 1.6, cover: 0.78,
+          hdr: (esc.step >= 3 ? 2.2 : 1.95) * esc.hdr,
+          curve: 'burst',
+        });
+        this.meshPool.spawn({
+          kind: 'vfx_flame_funnel',
+          x, y: 0.02, z,
+          scale: [0.65 * esc.scale, (0.95 + esc.step * 0.25) * esc.scale, 0.65 * esc.scale],
+          endScale: 1.18,
+          life: 0.52 * esc.linger,
+          color: 0xe66800,
+          rimColor: 0xffb833,
+          mode: 0,
+          scrollU: 0.35, scrollV: 2.1, noiseScale: 1.6, dispAmp: 0.08,
+          fresnel: 1.5, cover: 0.84,
+          hdr: 2.1 * esc.hdr,
+          curve: 'burst',
+        });
         if (esc.step >= 2) {
           this.meshPool.spawn({
             kind: 'ring',
@@ -1883,20 +1930,20 @@ export class BoonVisuals {
       }
     }
 
-    // Core flare uses crisp Starburst silhouette for impact/big procs.
+    // Tight core lens glint replaces oversized flat white starburst stickers.
     if (big) {
       q.card(
-        Cut.Starburst,
+        Cut.Glow,
         x,
         h + 0.16,
         z,
-        1.15 * esc.scale * (0.75 + 0.45 * snap),
-        1.15 * esc.scale * (0.75 + 0.45 * snap),
+        0.55 * esc.scale * (0.75 + 0.35 * snap),
+        0.55 * esc.scale * (0.75 + 0.35 * snap),
         cold ? frost : hot ? gold : c,
-        Math.max(0, 1 - t * 2.2),
+        Math.max(0, 0.82 - t * 2.6),
         seed + t * 0.8,
         t,
-        (cold ? 1.35 : hot ? 1.5 : 1.3) * esc.hdr,
+        (cold ? 1.25 : hot ? 1.35 : 1.2) * esc.hdr,
       );
     } else {
       q.card(Cut.Glow, x, h, z, 0.78 * esc.scale, 0.78 * esc.scale, c, 0.85 * Math.max(0, 1 - t * 3), 0, 0, 1.35 * esc.hdr);

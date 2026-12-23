@@ -1,15 +1,22 @@
 import * as T from 'three';
-import { bindPriorityMask } from '../abilities/PriorityMask';
 import {
-  createBeaconGeometry,
-  createConeGeometry,
-  createCrystalGeometry,
-  createOrbGeometry,
-  createRingGeometry,
-  createShardGeometry,
-} from './BoonMeshGeometries';
+  VFX_MESH_NAMES,
+  createFallbackVfxGeometries,
+  getLoadedVfxTemplates,
+  isVfxShellName,
+  loadVfxMeshKit,
+  type VfxMeshName,
+  type VfxShellName,
+  type VfxSolidName,
+} from './VolumetricVfxAssets';
+import {
+  ShellMode,
+  createLitVfxSolidMaterial,
+  createVolumetricShellMaterial,
+} from './VolumetricVfxShaders';
 
-export type BoonMeshKind = 'crystal' | 'shard' | 'cone' | 'ring' | 'orb' | 'beacon';
+export type LegacyBoonMeshKind = 'crystal' | 'shard' | 'cone' | 'ring' | 'orb' | 'beacon';
+export type BoonMeshKind = LegacyBoonMeshKind | VfxMeshName;
 export type BoonMeshCurve = 'snap' | 'burst' | 'hold' | 'implode';
 
 export interface BoonMeshSpawn {
@@ -36,120 +43,83 @@ export interface BoonMeshSpawn {
   spinZ?: number;
   /** Lifetime in seconds. */
   life: number;
-  /** Primary & rim colors (hex). */
+  /** Primary & rim/emissive colors (hex). */
   color: number;
   rimColor?: number;
-  /** HDR bloom gain (1.0-4.0 on High; auto-clamped to <=1.25 on Low). */
+  /** HDR bloom gain (1.0-3.0 on High; auto-clamped to <=1.25 on Low). */
   hdr?: number;
-  /** 0 = pure additive energy, 0.85 = crisp solid-looking crystal/metal. */
+  /** Extinction cover (0 = pure additive energy, 0.85 = dense opaque). */
   cover?: number;
   /** Fresnel edge sharpness (default 2.2). */
   fresnel?: number;
-  /** Easing curve ID for scale/alpha ('snap' | 'burst' | 'hold' | 'implode'). */
+  /** Easing curve ID for scale/dissolve ('snap' | 'burst' | 'hold' | 'implode'). */
   curve?: BoonMeshCurve;
+  // ── VolumetricShellShader extensions ──
+  mode?: ShellMode | number;
+  scrollU?: number;
+  scrollV?: number;
+  noiseScale?: number;
+  dispAmp?: number;
+  // ── LitVfxSolidShader extensions ──
+  roughness?: number;
+  metallic?: number;
+  subsurface?: number;
+  emissiveCore?: number;
+  rimStrength?: number;
+  scrollSpeed?: number;
+  /** Optional explicit erosion/dissolve override for initial spawn. */
+  seed?: number;
 }
 
-const BUCKET_CAPS: Readonly<Record<BoonMeshKind, { high: number; low: number; builder: () => T.BufferGeometry }>> = {
-  crystal: { high: 64, low: 16, builder: createCrystalGeometry },
-  shard: { high: 96, low: 0, builder: createShardGeometry },
-  cone: { high: 32, low: 8, builder: createConeGeometry },
-  ring: { high: 32, low: 8, builder: createRingGeometry },
-  orb: { high: 24, low: 8, builder: createOrbGeometry },
-  beacon: { high: 16, low: 8, builder: createBeaconGeometry },
+const LEGACY_ALIAS: Readonly<Record<LegacyBoonMeshKind, VfxMeshName>> = {
+  crystal: 'vfx_crystal_obelisk',
+  shard: 'vfx_ice_shard',
+  cone: 'vfx_shock_wedge',
+  ring: 'vfx_shock_torus',
+  orb: 'vfx_molten_core',
+  beacon: 'vfx_holo_beacon',
 };
 
-const MESH_KINDS: readonly BoonMeshKind[] = ['crystal', 'shard', 'cone', 'ring', 'orb', 'beacon'];
+function resolveMeshName(kind: BoonMeshKind): VfxMeshName {
+  return (LEGACY_ALIAS as Readonly<Record<string, VfxMeshName>>)[kind] ?? (kind as VfxMeshName);
+}
 
-const vertexShader = /* glsl */ `
-attribute vec4 aColorHdr;
-attribute vec4 aRimDissolve;
-attribute vec4 aStyle;
-varying vec3 vWorldNormal;
-varying vec3 vWorldPos;
-varying vec2 vUv;
-varying vec4 vColorHdr;
-varying vec4 vRimDissolve;
-varying vec4 vStyle;
-void main(){
-  vUv = uv;
-  vColorHdr = aColorHdr;
-  vRimDissolve = aRimDissolve;
-  vStyle = aStyle;
-  vec4 localPos = vec4(position, 1.0);
-  vec4 worldPos = modelMatrix * instanceMatrix * localPos;
-  vWorldPos = worldPos.xyz;
-  vWorldNormal = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
-  gl_Position = projectionMatrix * viewMatrix * worldPos;
-}`;
+function isLegacyKind(kind: BoonMeshKind): kind is LegacyBoonMeshKind {
+  return Object.prototype.hasOwnProperty.call(LEGACY_ALIAS, kind);
+}
 
-const fragmentShader = /* glsl */ `
-uniform sampler2D uBoonMasks;
-uniform float uTime;
-uniform float uFlashScale;
-varying vec3 vWorldNormal;
-varying vec3 vWorldPos;
-varying vec2 vUv;
-varying vec4 vColorHdr;
-varying vec4 vRimDissolve;
-varying vec4 vStyle;
-void main(){
-  float dissolve = clamp(vRimDissolve.w, 0.0, 1.0);
-  float fresnelPow = max(0.8, vStyle.x);
-  float cover = clamp(vStyle.y, 0.0, 1.0);
-  float scrollSpeed = vStyle.z;
-  float seed = vStyle.w;
+const BUCKET_CAPS: Readonly<Record<VfxMeshName, { high: number; low: number }>> = {
+  // Group A: 8 Volumetric Erosion Shells
+  vfx_flame_funnel: { high: 32, low: 8 },
+  vfx_flame_lick: { high: 64, low: 0 },
+  vfx_blast_dome: { high: 24, low: 6 },
+  vfx_shock_torus: { high: 32, low: 8 },
+  vfx_shock_wedge: { high: 32, low: 8 },
+  vfx_slash_crescent: { high: 24, low: 6 },
+  vfx_vortex_funnel: { high: 24, low: 6 },
+  vfx_shield_baffle: { high: 24, low: 8 },
+  // Group B: 7 Lit Sculpted 3D Solids
+  vfx_crystal_obelisk: { high: 64, low: 16 },
+  vfx_crystal_cluster: { high: 32, low: 8 },
+  vfx_ice_shard: { high: 96, low: 0 },
+  vfx_slag_chunk: { high: 64, low: 0 },
+  vfx_molten_core: { high: 24, low: 8 },
+  vfx_arc_insulator: { high: 32, low: 8 },
+  vfx_holo_beacon: { high: 24, low: 8 },
+};
 
-  // Deterministic object-space mask lookup (zero time-seeded full-screen noise).
-  vec2 maskUv = vUv * vec2(1.45, 1.25) + vec2(seed * 0.37, seed * 0.19 - uTime * scrollSpeed);
-  vec4 mask = texture2D(uBoonMasks, maskUv);
-  float voronoi = texture2D(uBoonMasks, vUv * 1.1 + vec2(seed * 0.23, -seed * 0.11)).r;
-
-  // Hades II crisp inked-edge dissolution with a white-hot sublimation seam.
-  float threshold = dissolve * 1.08 - 0.04;
-  float edgeMask = mask.a * 0.8 + voronoi * 0.2;
-  float cut = edgeMask - threshold;
-  if (dissolve > 0.01 && cut < 0.0) discard;
-  float meltBand = dissolve > 0.01 ? (1.0 - smoothstep(0.0, 0.14, cut)) * smoothstep(0.02, 0.22, dissolve) : 0.0;
-
-  vec3 N = normalize(gl_FrontFacing ? vWorldNormal : -vWorldNormal);
-  vec3 V = normalize(cameraPosition - vWorldPos);
-  float ndv = abs(dot(N, V));
-  float fresnel = pow(max(0.0, 1.0 - ndv), fresnelPow);
-
-  // Deep jewel-toned 3-band Returnal/Hades II flat-facet directional lighting (sapphire / amber-ochre / ultraviolet glass).
-  vec3 keyDir = normalize(vec3(-0.48, 0.72, 0.50));
-  float ndl = dot(N, keyDir) * 0.5 + 0.5;
-  float facet = ndl > 0.68 ? 0.96 : (ndl > 0.36 ? 0.52 : 0.12);
-
-  vec3 baseCol = vColorHdr.rgb;
-  vec3 rimCol = vRimDissolve.rgb;
-  float hdr = max(0.5, vColorHdr.w);
-
-  // Deepened saturated shadow color -> rich jewel midtone -> razor-white HDR Fresnel rim & Voronoi cracks.
-  vec3 deepCol = baseCol * baseCol * 0.45 + rimCol * 0.14;
-  float crack = 1.0 - smoothstep(0.055, 0.14, voronoi);
-  vec3 col = mix(deepCol, baseCol * 0.96, facet);
-  float sharpRim = pow(fresnel, 1.9);
-  col = mix(col, mix(baseCol, vec3(1.0), 0.78), clamp(sharpRim * 1.35, 0.0, 1.0));
-  col += mix(rimCol, vec3(1.0), 0.52) * crack * 0.62;
-  col += mix(baseCol, vec3(1.0), 0.85) * meltBand * 1.75;
-
-  // Hold solid interior facets deep & saturated under AgX; fire HDR bloom strictly on rims/cracks/melt!
-  float interiorGain = cover > 0.5 ? 0.72 : 0.90;
-  float rimMask = clamp(sharpRim * 1.45 + meltBand + crack * 0.68, 0.0, 1.0);
-  float emissiveBoost = (0.68 + 0.32 * uFlashScale) * mix(interiorGain, hdr * 1.05, rimMask);
-  col *= emissiveBoost;
-
-  float alpha = clamp(0.68 + cover * 0.32 + sharpRim * 0.35 + meltBand * 0.5, 0.0, 1.0);
-  alpha *= (1.0 - smoothstep(0.86, 1.0, dissolve));
-  if (alpha < 0.004) discard;
-
-  gl_FragColor = vec4(col, alpha);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-  gl_FragColor.rgb *= gl_FragColor.a;
-  gl_FragColor.a *= cover;
-}`;
+/** Infer volumetric shell mode from color hue when legacy callers omit `mode`. */
+function inferShellMode(r: number, g: number, b: number, name: VfxShellName): number {
+  if (name === 'vfx_flame_funnel' || name === 'vfx_flame_lick') return ShellMode.Pyro;
+  if (name === 'vfx_shield_baffle') return ShellMode.Logistics;
+  if (name === 'vfx_shock_wedge') return ShellMode.Ordnance;
+  // Detect hue dominance in linear sRGB.
+  if (g > r * 1.15 && g > b * 0.9 && b > r * 1.05) return ShellMode.Logistics; // emerald-teal
+  if (b > r * 1.25 && g > r * 1.05) return ShellMode.Cryo; // sapphire/cyan
+  if (b > g * 1.15 && r > g * 0.7) return ShellMode.Arc; // violet-plasma
+  if (r > g * 1.15 && r > b * 1.6) return ShellMode.Pyro; // amber-gold
+  return ShellMode.Ordnance; // steel/tungsten
+}
 
 interface PoolSlot {
   active: boolean;
@@ -179,10 +149,17 @@ interface PoolSlot {
   rg: number;
   rb: number;
   hdr: number;
-  cover: number;
-  fresnel: number;
-  scroll: number;
-  seed: number;
+  // Shared semantic packed slots:
+  // Shell: aFlow=(p0=scrollU, p1=scrollV, p2=noiseScale, p3=seed), aParams=(q0=fresnel, q1=cover, q2=dispAmp, q3=mode)
+  // Solid: aMatProps=(p0=roughness, p1=metallic, p2=subsurface, p3=emissiveCore), aSeedStyle=(q0=fresnel, q1=rimStrength, q2=scrollSpeed, q3=seed)
+  p0: number;
+  p1: number;
+  p2: number;
+  p3: number;
+  q0: number;
+  q1: number;
+  q2: number;
+  q3: number;
   curve: BoonMeshCurve;
 }
 
@@ -199,27 +176,26 @@ function makeSlot(): PoolSlot {
     age: 0, life: 1,
     r: 1, g: 1, b: 1,
     rr: 1, rg: 1, rb: 1,
-    hdr: 1,
-    cover: 0.6,
-    fresnel: 2.2,
-    scroll: 0.15,
-    seed: 0,
+    hdr: 2.0,
+    p0: 0, p1: 0, p2: 0, p3: 0,
+    q0: 2.2, q1: 0.5, q2: 0, q3: 0,
     curve: 'burst',
   };
 }
 
 interface MeshBucket {
-  kind: BoonMeshKind;
+  name: VfxMeshName;
+  isShell: boolean;
   highCap: number;
   lowCap: number;
   mesh: T.InstancedMesh;
-  colorHdr: T.InstancedBufferAttribute;
-  rimDissolve: T.InstancedBufferAttribute;
-  style: T.InstancedBufferAttribute;
+  colBase: T.InstancedBufferAttribute;
+  colRim: T.InstancedBufferAttribute;
+  attr2: T.InstancedBufferAttribute; // aFlow (shell) | aMatProps (solid)
+  attr3: T.InstancedBufferAttribute; // aParams (shell) | aSeedStyle (solid)
   slots: PoolSlot[];
   activeCount: number;
   immediateCount: number;
-  cursor: number;
 }
 
 function curveEval(curve: BoonMeshCurve, t: number): { scaleT: number; dissolve: number } {
@@ -245,13 +221,19 @@ function curveEval(curve: BoonMeshCurve, t: number): { scaleT: number; dissolve:
 }
 
 /**
- * Zero-allocation pooled 3D faceted VFX mesh system sharing a single ShaderMaterial.
- * Supports transient physics-driven spawns and per-frame immediate sustained silhouettes.
+ * Dual-shader pooled 3D VFX system hosting all 15 Blender-sculpted meshes:
+ * - 7 Group B lit sculpted solids (`LitVfxSolidShader`, renderOrder 13, depthWrite true, FrontSide)
+ * - 8 Group A volumetric erosion shells (`VolumetricShellShader`, renderOrder 14, depthWrite false, DoubleSide)
+ *
+ * Zero per-frame allocations. Preserves full backward compatibility with all 6 legacy `BoonMeshKind` aliases.
  */
 export class BoonMeshPool {
   readonly root = new T.Group();
-  readonly material: THREE.ShaderMaterial;
-  private readonly buckets: Record<BoonMeshKind, MeshBucket>;
+  readonly shellMaterial: T.ShaderMaterial;
+  readonly solidMaterial: T.ShaderMaterial;
+  /** Primary shader alias for legacy readers (points to shellMaterial). */
+  readonly material: T.ShaderMaterial;
+  private readonly buckets: Record<VfxMeshName, MeshBucket>;
   private readonly dummyPos = new T.Vector3();
   private readonly dummyQuat = new T.Quaternion();
   private readonly dummyEuler = new T.Euler();
@@ -264,73 +246,106 @@ export class BoonMeshPool {
   private flashScale = 1;
   private serial = 0;
   private disposed = false;
+  private templatesBound = false;
+  private prepareWork: Promise<void> | null = null;
 
   constructor(scene: T.Scene, emptyPriorityTexture: T.Texture, maskTexture: T.Texture) {
     this.root.name = 'boon-meshes-3d';
-    this.material = new T.ShaderMaterial({
-      vertexShader,
-      fragmentShader,
-      uniforms: {
-        uBoonMasks: { value: maskTexture },
-        uTime: { value: 0 },
-        uFlashScale: { value: 1 },
-      },
-      transparent: true,
-      depthTest: true,
-      depthWrite: false,
-      side: T.DoubleSide,
-      forceSinglePass: true,
-      blending: T.CustomBlending,
-      blendSrc: T.OneFactor,
-      blendDst: T.OneMinusSrcAlphaFactor,
-    });
-    bindPriorityMask(this.material, emptyPriorityTexture, false, 1.0);
+    this.solidMaterial = createLitVfxSolidMaterial(emptyPriorityTexture, maskTexture);
+    this.shellMaterial = createVolumetricShellMaterial(emptyPriorityTexture, maskTexture);
+    this.material = this.shellMaterial;
 
-    const record = {} as Record<BoonMeshKind, MeshBucket>;
-    for (const kind of MESH_KINDS) {
-      const def = BUCKET_CAPS[kind];
-      const geometry = def.builder();
-      const colorHdrArr = new Float32Array(def.high * 4);
-      const rimDissolveArr = new Float32Array(def.high * 4);
-      const styleArr = new Float32Array(def.high * 4);
-      const colorHdr = new T.InstancedBufferAttribute(colorHdrArr, 4).setUsage(T.DynamicDrawUsage);
-      const rimDissolve = new T.InstancedBufferAttribute(rimDissolveArr, 4).setUsage(T.DynamicDrawUsage);
-      const style = new T.InstancedBufferAttribute(styleArr, 4).setUsage(T.DynamicDrawUsage);
-      geometry.setAttribute('aColorHdr', colorHdr);
-      geometry.setAttribute('aRimDissolve', rimDissolve);
-      geometry.setAttribute('aStyle', style);
+    const initialTemplates = getLoadedVfxTemplates() ?? createFallbackVfxGeometries();
+    this.templatesBound = getLoadedVfxTemplates() !== null;
+    const record = {} as Record<VfxMeshName, MeshBucket>;
 
-      const mesh = new T.InstancedMesh(geometry, this.material, def.high);
-      mesh.name = `boon-mesh-${kind}`;
+    for (const name of VFX_MESH_NAMES) {
+      const cap = BUCKET_CAPS[name];
+      const isShell = isVfxShellName(name);
+      const geometry = initialTemplates[name].clone();
+
+      const colBase = new T.InstancedBufferAttribute(new Float32Array(cap.high * 4), 4).setUsage(T.DynamicDrawUsage);
+      const colRim = new T.InstancedBufferAttribute(new Float32Array(cap.high * 4), 4).setUsage(T.DynamicDrawUsage);
+      const attr2 = new T.InstancedBufferAttribute(new Float32Array(cap.high * 4), 4).setUsage(T.DynamicDrawUsage);
+      const attr3 = new T.InstancedBufferAttribute(new Float32Array(cap.high * 4), 4).setUsage(T.DynamicDrawUsage);
+
+      geometry.setAttribute('aColBase', colBase);
+      geometry.setAttribute('aColRim', colRim);
+      if (isShell) {
+        geometry.setAttribute('aFlow', attr2);
+        geometry.setAttribute('aParams', attr3);
+      } else {
+        geometry.setAttribute('aMatProps', attr2);
+        geometry.setAttribute('aSeedStyle', attr3);
+      }
+
+      const mesh = new T.InstancedMesh(geometry, isShell ? this.shellMaterial : this.solidMaterial, cap.high);
+      mesh.name = `boon-mesh-${name}`;
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
       mesh.frustumCulled = false;
-      mesh.renderOrder = 13;
+      mesh.renderOrder = isShell ? 14 : 13;
       mesh.count = 0;
       mesh.visible = false;
       this.root.add(mesh);
 
-      const slots = Array.from({ length: def.high }, makeSlot);
-      record[kind] = {
-        kind,
-        highCap: def.high,
-        lowCap: def.low,
+      record[name] = {
+        name,
+        isShell,
+        highCap: cap.high,
+        lowCap: cap.low,
         mesh,
-        colorHdr,
-        rimDissolve,
-        style,
-        slots,
+        colBase,
+        colRim,
+        attr2,
+        attr3,
+        slots: Array.from({ length: cap.high }, makeSlot),
         activeCount: 0,
         immediateCount: 0,
-        cursor: 0,
       };
     }
     this.buckets = record;
     scene.add(this.root);
   }
 
+  get materials(): readonly T.ShaderMaterial[] {
+    return [this.solidMaterial, this.shellMaterial];
+  }
+
+  /** Lazily load and swap in the sculpted Blender GLB templates before shader warmup. */
+  prepare(): Promise<void> {
+    if (this.disposed || this.templatesBound) return Promise.resolve();
+    if (this.prepareWork) return this.prepareWork;
+
+    this.prepareWork = loadVfxMeshKit()
+      .then(templates => {
+        if (this.disposed) return;
+        for (const name of VFX_MESH_NAMES) {
+          const b = this.buckets[name];
+          const nextGeo = templates[name].clone();
+          nextGeo.setAttribute('aColBase', b.colBase);
+          nextGeo.setAttribute('aColRim', b.colRim);
+          if (b.isShell) {
+            nextGeo.setAttribute('aFlow', b.attr2);
+            nextGeo.setAttribute('aParams', b.attr3);
+          } else {
+            nextGeo.setAttribute('aMatProps', b.attr2);
+            nextGeo.setAttribute('aSeedStyle', b.attr3);
+          }
+          const prevGeo = b.mesh.geometry;
+          b.mesh.geometry = nextGeo;
+          prevGeo.dispose();
+        }
+        this.templatesBound = true;
+      })
+      .finally(() => {
+        this.prepareWork = null;
+      });
+    return this.prepareWork;
+  }
+
   get hasMotion(): boolean {
-    for (let i = 0; i < MESH_KINDS.length; i++) {
-      const b = this.buckets[MESH_KINDS[i]];
+    for (let i = 0; i < VFX_MESH_NAMES.length; i++) {
+      const b = this.buckets[VFX_MESH_NAMES[i]];
       if (b.activeCount > 0 || b.immediateCount > 0) return true;
     }
     return false;
@@ -338,17 +353,21 @@ export class BoonMeshPool {
 
   /** Provide the live bucket meshes for renderer.warmInstanceBuffers(). */
   get warmupMeshes(): readonly T.InstancedMesh[] {
-    return MESH_KINDS.map(k => this.buckets[k].mesh);
+    return VFX_MESH_NAMES.map(k => this.buckets[k].mesh);
   }
 
   setOptions(low: boolean, reducedMotion: boolean, flashScale: number): void {
     this.low = low;
     this.calm = reducedMotion;
     this.flashScale = flashScale * (reducedMotion ? 0.55 : 1);
-    this.material.uniforms.uFlashScale.value = this.flashScale;
+    const lowFlag = low ? 1 : 0;
+    this.shellMaterial.uniforms.uFlashScale.value = this.flashScale;
+    this.shellMaterial.uniforms.uLow.value = lowFlag;
+    this.solidMaterial.uniforms.uFlashScale.value = this.flashScale;
+    this.solidMaterial.uniforms.uLow.value = lowFlag;
     if (low) {
-      for (const kind of MESH_KINDS) {
-        const b = this.buckets[kind];
+      for (const name of VFX_MESH_NAMES) {
+        const b = this.buckets[name];
         if (b.lowCap === 0) {
           for (let i = 0; i < b.activeCount; i++) b.slots[i].active = false;
           b.activeCount = 0;
@@ -361,41 +380,129 @@ export class BoonMeshPool {
   }
 
   setMaskTexture(maskTexture: T.Texture): void {
-    this.material.uniforms.uBoonMasks.value = maskTexture;
+    this.shellMaterial.uniforms.uBoonMasks.value = maskTexture;
+    this.solidMaterial.uniforms.uBoonMasks.value = maskTexture;
   }
 
-  /** Prepare zero-scale dummy instance across buckets so WebGL compiles once before combat. */
+  /** Prepare zero-scale dummy instance across all 15 buckets so WebGL compiles once before combat. */
   warm(): () => void {
     const prev: { count: number; visible: boolean }[] = [];
     this.dummyMat.makeScale(0, 0, 0);
-    for (let i = 0; i < MESH_KINDS.length; i++) {
-      const b = this.buckets[MESH_KINDS[i]];
+    for (let i = 0; i < VFX_MESH_NAMES.length; i++) {
+      const b = this.buckets[VFX_MESH_NAMES[i]];
       prev.push({ count: b.mesh.count, visible: b.mesh.visible });
       if (b.mesh.count === 0) {
         b.mesh.setMatrixAt(0, this.dummyMat);
-        b.colorHdr.setXYZW(0, 1, 1, 1, 1);
-        b.rimDissolve.setXYZW(0, 1, 1, 1, 0);
-        b.style.setXYZW(0, 2.2, 0.6, 0.1, 0);
+        b.colBase.setXYZW(0, 0.2, 0.4, 0.8, 1.5);
+        b.colRim.setXYZW(0, 0.5, 0.9, 1.0, 0);
+        if (b.isShell) {
+          b.attr2.setXYZW(0, 0.2, 2.0, 1.6, 0);
+          b.attr3.setXYZW(0, 2.2, 0.35, 0.04, 1);
+        } else {
+          b.attr2.setXYZW(0, 0.25, 0.2, 0.5, 1.0);
+          b.attr3.setXYZW(0, 2.4, 0.8, 0.2, 0);
+        }
         b.mesh.count = 1;
         b.mesh.instanceMatrix.needsUpdate = true;
-        b.colorHdr.needsUpdate = true;
-        b.rimDissolve.needsUpdate = true;
-        b.style.needsUpdate = true;
+        b.colBase.needsUpdate = true;
+        b.colRim.needsUpdate = true;
+        b.attr2.needsUpdate = true;
+        b.attr3.needsUpdate = true;
       }
       b.mesh.visible = true;
     }
     return () => {
-      for (let i = 0; i < MESH_KINDS.length; i++) {
-        const b = this.buckets[MESH_KINDS[i]];
+      for (let i = 0; i < VFX_MESH_NAMES.length; i++) {
+        const b = this.buckets[VFX_MESH_NAMES[i]];
         b.mesh.count = prev[i].count;
         b.mesh.visible = prev[i].visible;
       }
     };
   }
 
+  /**
+   * Resolve primary/rim colors + material properties, automatically upgrading legacy
+   * callers that passed flat pastel emissive colors without PBR overrides.
+   */
+  private resolveParams(
+    spec: Omit<BoonMeshSpawn, 'life' | 'vx' | 'vy' | 'vz' | 'gravity'>,
+    name: VfxMeshName,
+    isShell: boolean,
+    seed: number,
+  ): {
+    hdr: number;
+    p0: number; p1: number; p2: number; p3: number;
+    q0: number; q1: number; q2: number; q3: number;
+  } {
+    this.scratchColor.setHex(spec.color);
+    this.scratchRim.setHex(spec.rimColor ?? spec.color);
+    const hasExplicitPbr =
+      spec.roughness !== undefined ||
+      spec.metallic !== undefined ||
+      spec.emissiveCore !== undefined ||
+      spec.subsurface !== undefined ||
+      spec.mode !== undefined;
+    const legacy = isLegacyKind(spec.kind) && !hasExplicitPbr;
+    const maxHdr = this.low ? 1.25 : (isShell ? 3.0 : 2.8);
+    const hdr = Math.min(maxHdr, Math.max(0.5, spec.hdr ?? (isShell ? 2.4 : 2.2)));
+
+    if (isShell) {
+      const shellName = name as VfxShellName;
+      const mode = spec.mode ?? inferShellMode(this.scratchColor.r, this.scratchColor.g, this.scratchColor.b, shellName);
+      const scrollU = spec.scrollU ?? (shellName === 'vfx_vortex_funnel' ? 0.75 : shellName === 'vfx_slash_crescent' ? 0.6 : 0.25);
+      const scrollV = spec.scrollV ?? (shellName === 'vfx_shield_baffle' ? 1.4 : shellName === 'vfx_shock_wedge' ? 2.8 : 2.2);
+      const noiseScale = spec.noiseScale ?? (shellName === 'vfx_shield_baffle' ? 1.5 : 1.8);
+      const fresnel = spec.fresnel ?? (mode === ShellMode.Pyro ? 1.55 : 2.25);
+      const cover = spec.cover ?? (mode === ShellMode.Pyro ? 0.80 : 0.70);
+      const dispAmp = spec.dispAmp ?? (shellName === 'vfx_flame_funnel' ? 0.08 : shellName === 'vfx_flame_lick' ? 0.06 : shellName === 'vfx_shield_baffle' ? 0.02 : 0.04);
+      return { hdr, p0: scrollU, p1: scrollV, p2: noiseScale, p3: seed, q0: fresnel, q1: cover, q2: dispAmp, q3: mode };
+    }
+
+    // Group B: Lit sculpted solid
+    const solidName = name as VfxSolidName;
+    if (legacy) {
+      // Auto-upgrade legacy bright emissive color specs into deep rich jewel/obsidian/slate PBR solids.
+      if (solidName === 'vfx_molten_core') {
+        const coreCol = this.scratchColor.getHex();
+        this.scratchColor.setHex(0x1c1511); // obsidian crust
+        this.scratchRim.setHex(coreCol); // glowing magma seams
+      } else if (solidName === 'vfx_holo_beacon') {
+        const slitCol = this.scratchColor.getHex();
+        this.scratchColor.setHex(0x203038); // tactical slate housing
+        this.scratchRim.setHex(slitCol); // mint emitter slits & floating lens
+      } else if (solidName === 'vfx_arc_insulator') {
+        const ionCol = this.scratchColor.getHex();
+        this.scratchColor.setHex(0x232d3b); // ceramic steel collars
+        this.scratchRim.setHex(ionCol); // ion plasma core rod
+      } else if (solidName === 'vfx_slag_chunk') {
+        this.scratchColor.setHex(0x282d33); // gunmetal iron
+      } else if (solidName === 'vfx_crystal_obelisk' || solidName === 'vfx_crystal_cluster' || solidName === 'vfx_ice_shard') {
+        // Deepen overly bright pastel legacy crystal colors into jewel sapphire with bright cyan glow.
+        const lum = this.scratchColor.r * 0.2126 + this.scratchColor.g * 0.7152 + this.scratchColor.b * 0.0722;
+        if (lum > 0.35) {
+          this.scratchRim.copy(this.scratchColor);
+          this.scratchColor.multiplyScalar(0.32);
+        }
+      }
+    }
+
+    const isMetal = solidName === 'vfx_slag_chunk' || solidName === 'vfx_arc_insulator' || solidName === 'vfx_holo_beacon';
+    const isCrystal = solidName === 'vfx_crystal_obelisk' || solidName === 'vfx_crystal_cluster' || solidName === 'vfx_ice_shard';
+    const rough = spec.roughness ?? (isCrystal ? 0.14 : solidName === 'vfx_molten_core' ? 0.58 : solidName === 'vfx_slag_chunk' ? 0.44 : 0.36);
+    const metal = spec.metallic ?? (solidName === 'vfx_slag_chunk' ? 0.82 : isMetal ? 0.75 : solidName === 'vfx_molten_core' ? 0.15 : 0.05);
+    const sss = spec.subsurface ?? (isCrystal ? 0.90 : solidName === 'vfx_holo_beacon' ? 0.35 : solidName === 'vfx_molten_core' ? 0.15 : 0.05);
+    const core = spec.emissiveCore ?? (solidName === 'vfx_molten_core' ? 1.65 : isMetal ? 1.38 : 0.75);
+    const fresnel = spec.fresnel ?? (isCrystal ? 2.4 : 2.3);
+    const rimStrength = spec.rimStrength ?? (isCrystal ? 0.92 : 0.78);
+    const scrollSpeed = spec.scrollSpeed ?? (solidName === 'vfx_molten_core' ? 0.45 : solidName === 'vfx_arc_insulator' ? 0.6 : 0.2);
+
+    return { hdr, p0: rough, p1: metal, p2: sss, p3: core, q0: fresnel, q1: rimStrength, q2: scrollSpeed, q3: seed };
+  }
+
   spawn(spec: BoonMeshSpawn): boolean {
     if (this.disposed || spec.life <= 0) return false;
-    const b = this.buckets[spec.kind];
+    const name = resolveMeshName(spec.kind);
+    const b = this.buckets[name];
     const cap = this.low ? b.lowCap : b.highCap;
     if (cap <= 0) return false;
 
@@ -403,7 +510,6 @@ export class BoonMeshPool {
     if (b.activeCount < cap) {
       slot = b.slots[b.activeCount++];
     } else {
-      // Recycle oldest active slot deterministically.
       let oldestIdx = 0;
       let bestRatio = -1;
       for (let i = 0; i < b.activeCount; i++) {
@@ -421,8 +527,8 @@ export class BoonMeshPool {
     const sx = typeof sc === 'number' ? sc : sc[0];
     const sy = typeof sc === 'number' ? sc : sc[1];
     const sz = typeof sc === 'number' ? sc : sc[2];
-    this.scratchColor.setHex(spec.color);
-    this.scratchRim.setHex(spec.rimColor ?? spec.color);
+    const seed = spec.seed ?? ((++this.serial * 0.6180339) % 1);
+    const resolved = this.resolveParams(spec, name, b.isShell, seed);
 
     slot.active = true;
     slot.x = spec.x;
@@ -450,11 +556,15 @@ export class BoonMeshPool {
     slot.rr = this.scratchRim.r;
     slot.rg = this.scratchRim.g;
     slot.rb = this.scratchRim.b;
-    slot.hdr = this.low ? Math.min(1.25, spec.hdr ?? 1.2) : Math.min(4.0, Math.max(0.5, spec.hdr ?? 2.2));
-    slot.cover = spec.cover ?? (spec.kind === 'ring' || spec.kind === 'cone' ? 0.38 : 0.78);
-    slot.fresnel = spec.fresnel ?? 2.2;
-    slot.scroll = spec.kind === 'ring' || spec.kind === 'orb' ? 0.28 : 0.08;
-    slot.seed = (++this.serial * 0.6180339) % 1;
+    slot.hdr = resolved.hdr;
+    slot.p0 = resolved.p0;
+    slot.p1 = resolved.p1;
+    slot.p2 = resolved.p2;
+    slot.p3 = resolved.p3;
+    slot.q0 = resolved.q0;
+    slot.q1 = resolved.q1;
+    slot.q2 = resolved.q2;
+    slot.q3 = resolved.q3;
     slot.curve = spec.curve ?? 'burst';
     return true;
   }
@@ -464,7 +574,8 @@ export class BoonMeshPool {
     spec: Omit<BoonMeshSpawn, 'life' | 'vx' | 'vy' | 'vz' | 'gravity'> & { dissolve?: number },
   ): boolean {
     if (this.disposed) return false;
-    const b = this.buckets[spec.kind];
+    const name = resolveMeshName(spec.kind);
+    const b = this.buckets[name];
     const cap = this.low ? b.lowCap : b.highCap;
     const idx = b.activeCount + b.immediateCount;
     if (cap <= 0 || idx >= cap || idx >= b.highCap) return false;
@@ -473,11 +584,8 @@ export class BoonMeshPool {
     const sx = typeof sc === 'number' ? sc : sc[0];
     const sy = typeof sc === 'number' ? sc : sc[1];
     const sz = typeof sc === 'number' ? sc : sc[2];
-    this.scratchColor.setHex(spec.color);
-    this.scratchRim.setHex(spec.rimColor ?? spec.color);
-    const hdr = this.low ? Math.min(1.25, spec.hdr ?? 1.2) : Math.min(4.0, Math.max(0.5, spec.hdr ?? 2.4));
-    const cover = spec.cover ?? (spec.kind === 'ring' || spec.kind === 'cone' ? 0.36 : 0.78);
-    const fresnel = spec.fresnel ?? 2.2;
+    const seed = spec.seed ?? ((idx * 0.317) % 1);
+    const resolved = this.resolveParams(spec, name, b.isShell, seed);
     const dissolve = Math.max(0, Math.min(1, spec.dissolve ?? 0));
 
     this.dummyPos.set(spec.x, spec.y, spec.z);
@@ -487,19 +595,21 @@ export class BoonMeshPool {
     this.dummyMat.compose(this.dummyPos, this.dummyQuat, this.dummyScale);
 
     b.mesh.setMatrixAt(idx, this.dummyMat);
-    b.colorHdr.setXYZW(idx, this.scratchColor.r, this.scratchColor.g, this.scratchColor.b, hdr);
-    b.rimDissolve.setXYZW(idx, this.scratchRim.r, this.scratchRim.g, this.scratchRim.b, dissolve);
-    b.style.setXYZW(idx, fresnel, cover, 0.22, (idx * 0.317) % 1);
+    b.colBase.setXYZW(idx, this.scratchColor.r, this.scratchColor.g, this.scratchColor.b, resolved.hdr);
+    b.colRim.setXYZW(idx, this.scratchRim.r, this.scratchRim.g, this.scratchRim.b, dissolve);
+    b.attr2.setXYZW(idx, resolved.p0, resolved.p1, resolved.p2, resolved.p3);
+    b.attr3.setXYZW(idx, resolved.q0, resolved.q1, resolved.q2, resolved.q3);
     b.immediateCount++;
     return true;
   }
 
   update(dt: number, time: number): void {
     if (this.disposed) return;
-    this.material.uniforms.uTime.value = time;
+    this.shellMaterial.uniforms.uTime.value = time;
+    this.solidMaterial.uniforms.uTime.value = time;
 
-    for (let k = 0; k < MESH_KINDS.length; k++) {
-      const b = this.buckets[MESH_KINDS[k]];
+    for (let k = 0; k < VFX_MESH_NAMES.length; k++) {
+      const b = this.buckets[VFX_MESH_NAMES[k]];
       const cap = this.low ? b.lowCap : b.highCap;
       let write = 0;
       for (let i = 0; i < b.activeCount; i++) {
@@ -509,7 +619,6 @@ export class BoonMeshPool {
           s.active = false;
           continue;
         }
-        // Compact live slots without allocation.
         if (write !== i) {
           const dead = b.slots[write];
           b.slots[write] = s;
@@ -519,7 +628,7 @@ export class BoonMeshPool {
         s.vz *= 1 - Math.min(0.6, dt * 1.4);
         s.vy += s.gravity * dt;
         s.x += s.vx * dt;
-        s.y = Math.max(0.03, s.y + s.vy * dt);
+        s.y = Math.max(0.0, s.y + s.vy * dt);
         s.z += s.vz * dt;
         s.rotX += s.spinX * dt;
         s.rotY += s.spinY * dt;
@@ -536,22 +645,21 @@ export class BoonMeshPool {
         this.dummyMat.compose(this.dummyPos, this.dummyQuat, this.dummyScale);
 
         b.mesh.setMatrixAt(write, this.dummyMat);
-        b.colorHdr.setXYZW(write, s.r, s.g, s.b, s.hdr);
-        b.rimDissolve.setXYZW(write, s.rr, s.rg, s.rb, dissolve);
-        b.style.setXYZW(write, s.fresnel, s.cover, s.scroll, s.seed);
+        b.colBase.setXYZW(write, s.r, s.g, s.b, s.hdr);
+        b.colRim.setXYZW(write, s.rr, s.rg, s.rb, dissolve);
+        b.attr2.setXYZW(write, s.p0, s.p1, s.p2, s.p3);
+        b.attr3.setXYZW(write, s.q0, s.q1, s.q2, s.q3);
         write++;
       }
 
-      // Shift any immediate instances written prior to update() into compacted tail?
-      // Callers push immediates before update() only when slots didn't shrink,
-      // so keep immediateCount appended cleanly at [write .. write + immediateCount).
       const imm = b.immediateCount;
       if (imm > 0 && write !== b.activeCount) {
         const srcStart = b.activeCount;
         const matArr = b.mesh.instanceMatrix.array as Float32Array;
-        const cArr = b.colorHdr.array as Float32Array;
-        const rArr = b.rimDissolve.array as Float32Array;
-        const sArr = b.style.array as Float32Array;
+        const cArr = b.colBase.array as Float32Array;
+        const rArr = b.colRim.array as Float32Array;
+        const a2Arr = b.attr2.array as Float32Array;
+        const a3Arr = b.attr3.array as Float32Array;
         for (let m = 0; m < imm; m++) {
           const from = srcStart + m;
           const to = write + m;
@@ -559,7 +667,8 @@ export class BoonMeshPool {
           matArr.copyWithin(to * 16, from * 16, from * 16 + 16);
           cArr.copyWithin(to * 4, from * 4, from * 4 + 4);
           rArr.copyWithin(to * 4, from * 4, from * 4 + 4);
-          sArr.copyWithin(to * 4, from * 4, from * 4 + 4);
+          a2Arr.copyWithin(to * 4, from * 4, from * 4 + 4);
+          a3Arr.copyWithin(to * 4, from * 4, from * 4 + 4);
         }
       }
       b.activeCount = write;
@@ -572,24 +681,28 @@ export class BoonMeshPool {
         b.mesh.instanceMatrix.addUpdateRange(0, total * 16);
         b.mesh.instanceMatrix.needsUpdate = true;
 
-        b.colorHdr.clearUpdateRanges();
-        b.colorHdr.addUpdateRange(0, total * 4);
-        b.colorHdr.needsUpdate = true;
+        b.colBase.clearUpdateRanges();
+        b.colBase.addUpdateRange(0, total * 4);
+        b.colBase.needsUpdate = true;
 
-        b.rimDissolve.clearUpdateRanges();
-        b.rimDissolve.addUpdateRange(0, total * 4);
-        b.rimDissolve.needsUpdate = true;
+        b.colRim.clearUpdateRanges();
+        b.colRim.addUpdateRange(0, total * 4);
+        b.colRim.needsUpdate = true;
 
-        b.style.clearUpdateRanges();
-        b.style.addUpdateRange(0, total * 4);
-        b.style.needsUpdate = true;
+        b.attr2.clearUpdateRanges();
+        b.attr2.addUpdateRange(0, total * 4);
+        b.attr2.needsUpdate = true;
+
+        b.attr3.clearUpdateRanges();
+        b.attr3.addUpdateRange(0, total * 4);
+        b.attr3.needsUpdate = true;
       }
     }
   }
 
   clear(): void {
-    for (let k = 0; k < MESH_KINDS.length; k++) {
-      const b = this.buckets[MESH_KINDS[k]];
+    for (let k = 0; k < VFX_MESH_NAMES.length; k++) {
+      const b = this.buckets[VFX_MESH_NAMES[k]];
       for (let i = 0; i < b.activeCount; i++) b.slots[i].active = false;
       b.activeCount = 0;
       b.immediateCount = 0;
@@ -603,15 +716,13 @@ export class BoonMeshPool {
     if (this.disposed) return;
     this.disposed = true;
     this.clear();
-    for (const kind of MESH_KINDS) {
-      const b = this.buckets[kind];
+    for (const name of VFX_MESH_NAMES) {
+      const b = this.buckets[name];
       b.mesh.geometry.dispose();
       b.mesh.removeFromParent();
     }
-    this.material.dispose();
+    this.shellMaterial.dispose();
+    this.solidMaterial.dispose();
     this.root.removeFromParent();
   }
 }
-
-// Re-export type alias for convenience
-import type * as THREE from 'three';
