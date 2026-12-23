@@ -7,6 +7,13 @@ import { BoonBatch, Cut } from './BoonBatch';
 import { BOON_PALETTE } from './BoonPalette';
 import type { BoonMeshPool } from './BoonMeshPool';
 import type { BoonFeedback } from './BoonVisuals';
+import type { BoonVisualMeta } from '../../game/roguelike/boonMeta';
+import {
+  drawCryoLiveSignature,
+  drawCryoMuzzle,
+  drawCryoStroke,
+  spawnTimeDebtEntry,
+} from './cryoFx';
 
 const amber = new Color(BOON_PALETTE.pyro.primary),
   white = new Color(BOON_PALETTE.pyro.core),
@@ -27,6 +34,8 @@ class Stroke {
   r = 0;
   age = 0;
   life = 0;
+  meshSpawned = false;
+  meta?: BoonVisualMeta;
 }
 
 /** One bounded pool for paid hits. Moving builds submit their current
@@ -51,6 +60,7 @@ export class EvolutionArt {
       q = this.q,
       t = f.age / 0.14;
     f.age += dt;
+    if (drawCryoMuzzle(q, this.meshPool, x, y, z, a, form, t, this.low)) return;
     const frost = form === 'Rime' || form === 'Sleet' || form === 'Hail' || form === 'Prism';
     const spark = form === 'Circuit' || form === 'Fork' || form === 'Halo';
     const fire = form === 'Flare' || form === 'Fuse' || form === 'Daybreak';
@@ -73,6 +83,16 @@ export class EvolutionArt {
   private low = false;
   private calm = false;
   private spare = 0;
+  private debtWasLive = false;
+  private debtLiveThisFrame = false;
+  private readonly cryoFb = {
+    flash: (x: number, y: number, z: number, color: number, intensity: number, radius: number, duration: number, priority: number) =>
+      this.feedback?.flash(x, y, z, color, intensity, radius, duration, priority),
+    shock: (x: number, z: number, radius: number, strength: number, duration: number, heat = false) => {
+      if (heat) this.feedback?.heat(x, z, radius, strength, duration);
+      else this.feedback?.shockwave(x, z, radius, strength, duration);
+    },
+  };
   constructor(
     private q: BoonBatch,
     readonly meshPool?: BoonMeshPool,
@@ -83,6 +103,8 @@ export class EvolutionArt {
   }
   clear() {
     this.flare.age = 1;
+    this.debtWasLive = false;
+    this.debtLiveThisFrame = false;
     for (const s of this.slots) s.life = 0;
     this.cursor = 0;
   }
@@ -97,14 +119,18 @@ export class EvolutionArt {
     s.u = (e.targetX ?? e.x) / UNIT;
     s.v = (e.targetY ?? e.y) / UNIT;
     s.r = (e.radius ?? 0) / UNIT;
+    s.meshSpawned = false;
+    s.meta = e.meta;
   }
   update(game: DepthGame | undefined, dt: number, time: number, low: boolean, calm: boolean) {
     this.time = time;
     this.low = low;
     this.calm = calm;
     this.spare = Math.max(0, this.q.remaining - (low ? 136 : 330));
+    this.debtLiveThisFrame = false;
     this.drawMuzzle(dt);
     game?.forEachSignature(this.live);
+    this.debtWasLive = this.debtLiveThisFrame;
     for (let i = 0; i < this.slots.length; i++) {
       const s = this.slots[(this.cursor + this.slots.length - 1 - i) % this.slots.length];
       if (s.age >= s.life) continue;
@@ -148,19 +174,13 @@ export class EvolutionArt {
         q.card(Cut.Plate, x, 0.75, z, 0.44, 0.68, arc, fade, Math.PI / 2);
         q.card(Cut.Pearl, x, 0.74, z, 0.24, 0.24, plasma, fade);
         break;
+      case 'vault':
+        drawCryoLiveSignature(q, this.meshPool, 'vault', x, z, radius, left, t, this.low, this.calm);
+        break;
       case 'debt':
-        q.deck(Cut.Coil, x, z, r, ice, 0.87, phase);
-        for (let i = 0; i < 4; i++)
-          q.card(
-            Cut.Splinter,
-            x + (i - 1.5) * 0.28,
-            2.52,
-            z,
-            0.103,
-            0.25,
-            pale,
-            Math.min(1, Math.max(0, left / 1000 - i)),
-          );
+        this.debtLiveThisFrame = true;
+        if (!this.debtWasLive) spawnTimeDebtEntry(q, this.meshPool, this.cryoFb, x, z, this.low);
+        drawCryoLiveSignature(q, this.meshPool, 'debt', x, z, r, left, t, this.low, this.calm);
         break;
       case 'sun':
       case 'twister': {
@@ -257,6 +277,20 @@ export class EvolutionArt {
     const ease = 1 - (1 - t) ** 3,
       turn = this.calm ? 0.2 : 1,
       phase = this.time * 6;
+    if (
+      drawCryoStroke(
+        q,
+        this.meshPool,
+        this.cryoFb,
+        { kind, x, z, u, v, r, t, age: s.age, life: s.life, meta: s.meta },
+        this.low,
+        this.calm,
+        !s.meshSpawned,
+      )
+    ) {
+      s.meshSpawned = true;
+      return;
+    }
     if (kind === 'pulse' || kind === 'icicle' || kind === 'drive' || kind === 'rail') {
       const frost = kind === 'icicle',
         electric = kind === 'pulse' || kind === 'rail';

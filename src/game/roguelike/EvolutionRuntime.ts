@@ -5,6 +5,7 @@ import type { LegendId } from './legends';
 import { FORM_EFFECT } from './boonStats';
 import { CARD_BY_FORM, type WeaponCardId } from './weaponCards';
 import { evolutions } from './evolutions';
+import type { BoonVisualMeta } from './boonMeta';
 
 export type Signature =
   | 'well'
@@ -30,8 +31,16 @@ export type Signature =
   | 'halo'
   | 'debt'
   | 'paid'
+  | 'vault'
   | 'steam';
-export type SignatureSink = (kind: Signature, at: Point, radius: number, durationMs: number, end?: Point) => void;
+export type SignatureSink = (
+  kind: Signature,
+  at: Point,
+  radius: number,
+  durationMs: number,
+  end?: Point,
+  meta?: BoonVisualMeta,
+) => void;
 type Status = 'freeze' | 'burn' | 'shock' | 'chill';
 type DamageCard = LegendId | WeaponCardId;
 type Host = {
@@ -141,8 +150,18 @@ export class EvolutionRuntime {
   private push(t: Target, a: number, speed: number, corpse = false) {
     this.h.launch(t, Math.cos(a) * speed, Math.sin(a) * speed, corpse);
   }
-  private blast(p: Point, r: number, amount: number, kind: Signature, status?: Status, card?: DamageCard, shove = 0, diagKey?: string) {
-    this.h.fx(kind, p, r, 440);
+  private blast(
+    p: Point,
+    r: number,
+    amount: number,
+    kind: Signature,
+    status?: Status,
+    card?: DamageCard,
+    shove = 0,
+    diagKey?: string,
+    meta?: BoonVisualMeta,
+  ) {
+    this.h.fx(kind, p, r, 440, undefined, meta);
     for (const t of this.near(p, r, 6)) {
       if (shove) this.push(t, angle(p, t), shove);
       if (status) this.h.status(t, status, status === 'shock' ? 180 : 1);
@@ -157,7 +176,7 @@ export class EvolutionRuntime {
     let t: Target | undefined = first;
     while (t && hit.size < count) {
       hit.add(t.id);
-      if (p !== t) this.h.fx(ice ? 'icicle' : 'pulse', p, 0, 290, t);
+      if (p !== t) this.h.fx(ice ? 'icicle' : 'pulse', p, 0, 290, t, ice ? { id: 'arc-cryo', tier: 3 } : undefined);
       if (source === 'arc-pyro') {
         this.h.status(t, 'burn', 1);
         this.h.fx('fuse', t, 34, 260);
@@ -195,6 +214,7 @@ export class EvolutionRuntime {
     exclude?: number,
     card?: WeaponCardId,
     diagKey?: string,
+    meta?: BoonVisualMeta,
   ) {
     let d = reach;
     if (!this.h.visible(p, offset(p, a, d))) {
@@ -206,7 +226,7 @@ export class EvolutionRuntime {
       }
       d = lo;
     }
-    this.h.fx(kind, p, width, 310, offset(p, a, d));
+    this.h.fx(kind, p, width, 310, offset(p, a, d), meta);
     const dx = Math.cos(a),
       dy = Math.sin(a);
     for (const t of this.near(p, d, 5, v => {
@@ -252,9 +272,9 @@ export class EvolutionRuntime {
       case 'Rime':
         if (shot.precision) {
           this.h.status(t, 'freeze', 1050);
-          this.h.fx('wave', t, 50, 280);
+          this.h.fx('wave', t, 50, 280, undefined, { id: 'weapon-rime', tier: 2 });
           for (const v of this.near(t, 145, 3, v => v.id !== t.id)) {
-            this.h.fx('icicle', t, 0, 245, v);
+            this.h.fx('icicle', t, 0, 245, v, { id: 'weapon-rime', tier: 2 });
             const bonus = this.h.chilled(v.id) ? 15 : 0;
             this.h.status(v, 'chill', 2);
             this.h.strike(v, effect + bonus, card);
@@ -301,7 +321,7 @@ export class EvolutionRuntime {
         if (++this.streak.hits === 3) {
           this.streak = undefined;
           if (this.ready(`sleet-freeze:${t.id}`, 1200)) this.h.status(t, 'freeze', 600);
-          for (const side of [-1, 0, 1]) this.line(t, shot.angle + side * 0.48, 135, 9, effect, 'icicle', t.id, card);
+          for (const side of [-1, 0, 1]) this.line(t, shot.angle + side * 0.48, 135, 9, effect, 'icicle', t.id, card, undefined, { id: 'weapon-sleet', tier: 2 });
         }
         break;
       case 'Fuse':
@@ -331,10 +351,10 @@ export class EvolutionRuntime {
           if (this.ready(`hail-freeze:${t.id}`, 1800)) this.h.status(t, 'freeze', effect);
           else this.h.strike(t, 12, card);
         } else this.h.status(t, 'chill', 2);
-        this.h.fx('icicle', offset(t, shot.angle, -52), 0, 235, t);
+        this.h.fx('icicle', offset(t, shot.angle, -52), 0, 235, t, { id: 'weapon-hail', tier: 2 });
         break;
       case 'Prism':
-        if (first) for (const side of [-1, 1]) this.line(t, shot.angle + side * 0.52, 210, 13, effect, 'icicle', t.id, card);
+        if (first) for (const side of [-1, 1]) this.line(t, shot.angle + side * 0.52, 210, 13, effect, 'icicle', t.id, card, undefined, { id: 'weapon-prism', stacks: side === -1 ? 1 : 2, tier: 2 });
         break;
       case 'Halo':
         if (++this.haloHits % 3 === 0)
@@ -388,11 +408,11 @@ export class EvolutionRuntime {
         this.line(p, a, 325, 24, 28, 'rail', undefined, undefined, 'fusion:arc-breacher');
         break;
       case 'breacher-cryo':
-        this.h.fx('wave', p, 130, 300);
+        this.h.fx('wave', p, 130, 300, undefined, { id: 'breacher-cryo', tier: 3 });
         for (const t of this.near(p, 130, 4)) {
           this.h.status(t, 'freeze', 850);
           this.push(t, a, 740);
-          this.h.fx('drive', t, 0, 250, offset(t, a, 70));
+          this.h.fx('drive', t, 0, 250, offset(t, a, 70), { id: 'breacher-cryo', tier: 3 });
           this.h.strike(t, 20, undefined, 'fusion:breacher-cryo');
         }
         break;
@@ -402,9 +422,9 @@ export class EvolutionRuntime {
         this.later(480, () => this.blast(from, 120, 28, 'fire', 'burn', undefined, 0, 'fusion:breacher-pyro'));
         break;
       case 'cryo-pyro':
-        this.h.fx('wave', p, 148, 355);
+        this.h.fx('wave', p, 148, 355, undefined, { id: 'cryo-pyro', level: 1, tier: 3 });
         for (const t of this.near(p, 148, 6)) this.h.status(t, 'chill', 2);
-        this.later(355, () => this.blast(p, 148, 24, 'steam', 'burn', undefined, 0, 'fusion:cryo-pyro'));
+        this.later(355, () => this.blast(p, 148, 24, 'steam', 'burn', undefined, 0, 'fusion:cryo-pyro', { id: 'cryo-pyro', level: 2, tier: 3 }));
         break;
     }
   }
@@ -412,8 +432,10 @@ export class EvolutionRuntime {
     const cryo = this.kit.counts.cryo;
     if (cryo < 3 || !this.ready('wave', 1300)) return;
     const r = cryo >= 5 ? 192 : 140,
+      level = cryo >= 5 ? 5 : 3,
+      tier: 3 | 4 = cryo >= 5 ? 4 : 3,
       hit = new Set<number>();
-    this.h.fx('wave', p, r, 480);
+    this.h.fx('wave', p, r, 480, undefined, { id: 'ice-age', level, tier });
     for (let i = 1; i <= 6; i++)
       this.later(i * 80, () => {
         for (const t of this.near(p, (r * i) / 6, 6 - hit.size, t => !hit.has(t.id))) {
@@ -424,7 +446,7 @@ export class EvolutionRuntime {
       });
     if (cryo >= 5)
       this.later(720, () => {
-        this.h.fx('fracture', p, r, 480);
+        this.h.fx('fracture', p, r, 480, undefined, { id: 'ice-age', level: 5, tier: 4 });
         for (const t of this.near(p, r, 6)) {
           this.h.strike(t, 28, undefined, 'reaction:ice-age');
           this.h.breakIce(t);
@@ -496,12 +518,13 @@ export class EvolutionRuntime {
     return level >= 5;
   }
   reload() {
-    for (let i = 0; i < this.shards; i++)
+    const salvo = this.shards;
+    for (let i = 0; i < salvo; i++)
       this.later(1 + i * 100, () => {
         const p = this.h.player(),
           [t] = this.near(p, 450, 1);
         if (!t) return;
-        this.h.fx('icicle', p, 0, 250, t);
+        this.h.fx('icicle', p, 0, 250, t, { id: 'frost-vault', stacks: salvo, tier: 3 });
         if (this.h.chilled(t.id)) this.h.status(t, 'freeze', 900);
         else this.h.status(t, 'chill', 2);
         this.h.strike(t, 24, 'frost-vault');
@@ -685,6 +708,8 @@ export class EvolutionRuntime {
     if (this.sentry) draw('turret', this.sentry, 28, this.sentry.until - this.now);
     if (this.bird)
       draw('phoenix', this.bird, 30, this.bird.until - this.now, offset(this.bird, this.bird.direction, -45));
+    if (this.shards > 0)
+      draw('vault', player, this.shards, 1000, undefined, { id: 'frost-vault', stacks: this.shards, tier: 3 });
     if (!this.nodes.length) return;
     const live = this.h.targets();
     let prev: Target | undefined;

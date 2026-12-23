@@ -142,6 +142,8 @@ export type AbilityZoneSnapshot = Readonly<{
   width: number;
   /** True when the zone follows the marine (Whiteout, Meltdown aura). */
   attached: boolean;
+  /** Distinguishes transformative strips that share an ability id (e.g. 'ice-road' on 'frost-trail'). */
+  purpose?: 'fissure' | 'ice-road' | 'core';
   remainingMs: number;
   durationMs: number;
 }>;
@@ -209,6 +211,10 @@ export type AbilityEventPhase =
 
 export type AbilityEvent = Readonly<{
   transformation?:'siege-plow'|'shard-harvest'|'ember-relay'|'pilgrim-pylon';
+  augment?: 'spreading-nova' | 'twin-glacier' | 'ice-road';
+  vortexRadius?: number;
+  /** Presentation-only coordinates for bounded targetIds (preserving victims killed by this burst). */
+  targets?: readonly { readonly x: number; readonly y: number }[];
   /** Authoritative chain hop distance and target cap, including augments. */
   /** Applied ability damage aggregated for this bounded targetIds receipt. */
   totalDamage?: number;

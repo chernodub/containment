@@ -53,7 +53,31 @@ export class OverdrivePayoff {
 
       k.camera(.4);
       k.distort(px, pz, this.radius, -.006, .6);
-      // The air crystallises: a short upward burst of shards, no ring.
+      // The air crystallises: a short upward burst of 3D crystal spires + shards, no ring.
+      for (let i = 0, n = k.low ? 6 : 14; i < n; i++) {
+        const a = i * 2.39996 + 0.3, r = 0.8 + (i % 4) * 0.55;
+        k.spawnBoonMesh({
+          kind: 'crystal',
+          x: px + Math.cos(a) * r,
+          y: 0.05,
+          z: pz + Math.sin(a) * r,
+          vx: Math.cos(a) * 1.4,
+          vy: 2.5 + (i % 4) * 0.8,
+          vz: Math.sin(a) * 1.4,
+          gravity: -11,
+          scale: [0.14, 0.55 + (i % 3) * 0.22, 0.14],
+          endScale: 0.35,
+          rotX: Math.sin(a) * 0.4,
+          rotZ: -Math.cos(a) * 0.4,
+          rotY: a,
+          life: 0.72,
+          color: i % 3 === 0 ? WHITE : ICE,
+          rimColor: WHITE,
+          hdr: 3.0,
+          cover: 0.9,
+          curve: 'burst',
+        });
+      }
       for (let i = 0, n = k.low ? 8 : 28; i < n; i++) {
         const a = i * 2.39996, v = (i % 5) / 5;
         k.mote('shard', px + Math.cos(a) * .6, .3, pz + Math.sin(a) * .6, Math.cos(a) * (3 + v * 5), 1.2 + v * 2.5, Math.sin(a) * (3 + v * 5), .07 + v * .06, .9, 0x5799b0);
@@ -113,9 +137,33 @@ export class OverdrivePayoff {
     if (this.rig === 'cryo') {
       const shatter = k.fx.spawn(FxMode.Crack, x, z, .9);
       shatter.range = Math.min(this.radius, 5); shatter.h0 = .05; shatter.color = ICE;
+      for (let i = 0, n = k.low ? 6 : 16; i < n; i++) {
+        const a = i * 2.39996, v = (i % 5) / 5;
+        k.spawnBoonMesh({
+          kind: 'crystal',
+          x: x + Math.cos(a) * 0.9,
+          y: 0.45,
+          z: z + Math.sin(a) * 0.9,
+          vx: Math.cos(a) * (4.5 + v * 4.5),
+          vy: 2.2 + v * 2.8,
+          vz: Math.sin(a) * (4.5 + v * 4.5),
+          gravity: -13,
+          scale: [0.16, 0.58 + v * 0.35, 0.16],
+          endScale: 0.25,
+          spinX: 5.5,
+          spinY: 3.5,
+          life: 0.65,
+          color: i % 3 === 0 ? WHITE : ICE,
+          rimColor: WHITE,
+          hdr: 3.2,
+          cover: 0.9,
+          curve: 'burst',
+        });
+      }
       k.debris(x, z, 3, 'cryo', 24);
-      k.flash(x, z, ICE, 10, 7, 4, .25);
-      k.camera(.2);
+      k.flash(x, z, WHITE, 18, 8, 5, .22);
+      k.distort(x, z, Math.min(this.radius, 5.5), -.006, .45);
+      k.camera(.26);
     } else if (this.rig === 'pyro') {
       k.flash(x, z, FIRE, 8, 5, 4, .4);
       for (let i = 0, n = k.low ? 3 : 9; i < n; i++) {

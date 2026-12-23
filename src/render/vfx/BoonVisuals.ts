@@ -14,6 +14,14 @@ import { BoonBatch, Cut } from './BoonBatch';
 import { BOON_PALETTE, VITALITY_ROSE } from './BoonPalette';
 import { BoonMeshPool, type BoonMeshSpawn } from './BoonMeshPool';
 import { Cadence, createEscalationProfile, resolveEscalation } from './BoonEscalation';
+import {
+  drawCryoBurst,
+  drawCryoFlight,
+  drawCryoSite,
+  drawFocusBreakMark,
+  isCryoProtocolId,
+  spawnCryoBreakup3D,
+} from './cryoFx';
 import { gunFlightLift } from '../motion/Tumble';
 
 export interface BoonFeedback {
@@ -133,6 +141,7 @@ class Burst {
   meshSpawned = false;
   protocol?: GameEffect['protocol'];
   meta?: BoonVisualMeta;
+  victims?: readonly { readonly x: number; readonly z: number }[];
   primary = ice;
   secondary = ice;
   primaryHex = BOON_PALETTE.cryo.primary;
@@ -177,6 +186,12 @@ export class BoonVisuals {
   private frustum?: T.Frustum;
   private readonly bounds = new T.Sphere();
   private readonly escalation = createEscalationProfile();
+  private readonly cryoFeedback = {
+    flash: (x: number, y: number, z: number, color: number, intensity: number, radius: number, duration: number, priority: number) =>
+      this.emitFlash(x, y, z, color, intensity, radius, duration, priority),
+    shock: (x: number, z: number, radius: number, strength: number, duration: number, heat = false) =>
+      this.emitShock(x, z, radius, strength, duration, heat),
+  };
   private readonly scratchColor = new T.Color();
   private readonly showcaseCuts: ShowcaseCutEntry[] = [];
   private showcaseLife = 0;
@@ -371,7 +386,21 @@ export class BoonVisuals {
     const paid =
       e.type === 'card-paid' && e.card?.startsWith('boon:') ? BOON_META[e.card.slice(5) as MutationId] : undefined;
     const utility = paid?.class === 'support' || paid?.class === 'augment';
-    if ((e.type !== 'boon' && !meta && !utility) || e.boon === 'field') return false;
+    if ((e.type !== 'boon' && !meta && !utility) || (e.boon === 'field' && e.meta?.id !== 'glacial-wake')) return false;
+    // Suppress redundant generic protocol-trigger disc when paired hero Cryo burst owns the full silhouette.
+    if (
+      e.type === 'protocol-trigger' &&
+      (e.protocol === 'zero-kelvin' ||
+        e.protocol === 'thermal-shock' ||
+        e.protocol === 'flashover' ||
+        e.protocol === 'brittle-impact' ||
+        e.protocol === 'avalanche' ||
+        e.protocol === 'icebreaker' ||
+        e.protocol === 'frost-pocket' ||
+        e.protocol === 'cold-circuit')
+    ) {
+      return false;
+    }
     const kind = e.boon ?? 'impact',
       linked = e.targetX !== undefined && e.targetY !== undefined;
     const area = e.radius !== undefined || kind === 'shatter' || kind === 'combustion';
@@ -421,6 +450,7 @@ export class BoonVisuals {
     b.angle = e.angle ?? b.seed;
     b.protocol = e.protocol;
     b.meta = e.meta;
+    b.victims = e.victims?.length ? e.victims.map(v => ({ x: v.x / UNIT, z: v.y / UNIT })) : undefined;
     b.jet = 0;
     b.singular = meta?.class === 'singular' || (e.meta?.tier ?? 0) >= 4;
     b.primary = meta ? divisions[meta.division] : paid ? divisions[paid.division] : colors[kind];
@@ -506,6 +536,11 @@ export class BoonVisuals {
 
     // Reserve room for persistent sites before bursts spend the shared batch.
     game?.forEachBoonSite(this.site);
+    const focusMark = game?.focusBreakMark;
+    if (focusMark && game) {
+      const target = game.enemies.snapshot.enemies.find(en => en.id === focusMark.target && en.health > 0);
+      if (target) drawFocusBreakMark(this.batch, target.x / UNIT, target.y / UNIT, focusMark.remainingMs, this.time, this.low);
+    }
     this.evolution.update(game, dt, this.time, low, calm);
     for (let i = 0; i < this.count; i++) {
       const b = this.slots[i];
@@ -572,6 +607,10 @@ export class BoonVisuals {
     const y = 0.68 + gunFlightLift(t, speed, this.calm);
     const length = Math.min(this.calm ? 0.55 : 2.4, (speed * Math.min(age, 82)) / 32000);
     const hue = element === 'ice' ? ice : element === 'fire' ? fire : arc;
+    if (element === 'ice') {
+      drawCryoFlight(q, x, y, z, angle, length, this.low, this.calm, this.time);
+      return;
+    }
     q.card(Cut.Glow, x, y, z, 1.14, 1.14, hue, 0.86, 0, 0, 1.5);
     const count = this.low || this.calm ? 4 : 8;
     for (let i = 0; i < count; i++) {
@@ -582,8 +621,6 @@ export class BoonVisuals {
       const h = y + 0.24 * Math.sin(i * 3.8 + this.time * 8);
       if (element === 'fire')
         q.card(Cut.Tongue, u, h, v, 0.34, 0.57, fire, 1 - k * 0.66, dx * 0.8, this.time * 14 + i, 1.6);
-      else if (element === 'ice')
-        q.card(Cut.Splinter, u, h, v, 0.13, 0.32, ice, 1 - k * 0.56, i * 2.4, 0, 1.5);
       else q.line(u, h, v, u + dx * 0.48 + dz * w, y, v + dz * 0.48 - dx * w, 0.127, arc, 1 - k * 0.62, 0, Cut.Strand, 1.8);
     }
   };
@@ -596,7 +633,14 @@ export class BoonVisuals {
       fade = 1 - t * t,
       cold = kind === 'frost';
     q.card(Cut.Starburst, x, 0.88, z, 1.25 * esc.scale, 1.25 * esc.scale, primary, Math.max(0, 1 - t * 2.6), angle, t, 1.8 * esc.hdr);
-    if (cold) q.deck(Cut.Rime, x, z, 1.38 * ease(t) * esc.scale, ice, 0.76 * fade, -1 - seed, 1.25 * esc.hdr);
+    if (cold) {
+      q.deckRotated(Cut.Crescent, x, z, 2.2 * esc.scale, 2.2 * esc.scale, angle, ice, Math.max(0, 0.85 - t * 1.2), t * 0.5, 1.32 * Math.min(1.25, esc.hdr));
+      q.deck(Cut.Rime, x, z, 1.8 * ease(t) * esc.scale, ice, 0.82 * fade, -1 - seed, 1.2 * Math.min(1.25, esc.hdr));
+      if (!b.meshSpawned) {
+        b.meshSpawned = true;
+        spawnCryoBreakup3D(this.meshPool, x, z, angle, seed, this.low, this.calm, this.cryoFeedback);
+      }
+    }
     const count = this.low ? 7 : Math.round(14 * esc.density);
     for (let i = 0; i < count && !q.full; i++) {
       const k = noise(seed, i),
@@ -638,8 +682,12 @@ export class BoonVisuals {
       seed = x * 3.1 + z * 2.7,
       phase = this.time * 3 + seed;
     const fade = Math.min(1, ms / 230);
-    if (kind === 'ice' || kind === 'cinder') {
-      const cold = kind === 'ice';
+    if (kind === 'ice') {
+      drawCryoSite(q, this.meshPool, x, z, r, ms, this.time, this.low, this.calm);
+      return;
+    }
+    if (kind === 'cinder') {
+      const cold = false;
       q.deck(cold ? Cut.Rime : Cut.Cinder, x, z, r, cold ? ice : fire, cold ? fade : fade * 0.79, Math.abs(seed), cold ? 1.2 : 1.35);
       const count = this.low ? 4 : 9;
       for (let i = 0; i < count; i++) {
@@ -767,6 +815,26 @@ export class BoonVisuals {
       if (kind === 'arc') q.line(x, 0.82, z, u, 0.82, v, 0.16, arc, fade, 0.44 * Math.sin(seed), Cut.Discharge, 1.5 * esc.hdr);
       else q.line(x, 0.82, z, u, 0.82, v, 0.09, b.primary, fade, 0, Cut.Beam, 1.5 * esc.hdr);
       return;
+    }
+    if (b.meta?.id && !b.impact) {
+      const spawn3D = !b.meshSpawned;
+      const handled = drawCryoBurst(
+        this.batch,
+        this.meshPool,
+        {
+          x, z, u, v, radius: b.radius, angle: b.angle, seed, t, age: b.age, life: b.life,
+          linked: true, meta: b.meta, victims: b.victims, protocol: b.protocol,
+        },
+        esc,
+        this.low,
+        this.calm,
+        spawn3D,
+        this.cryoFeedback,
+      );
+      if (handled) {
+        b.meshSpawned = true;
+        return;
+      }
     }
     if (kind === 'arc') {
       if (!b.lit) {
@@ -1054,6 +1122,26 @@ export class BoonVisuals {
       t = b.age / b.life;
     const esc = resolveEscalation(b.meta, this.low, this.escalation);
     const tier = this.tierFromMeta(b.meta, singular ? 4 : 3);
+    if (isCryoProtocolId(b.protocol) || isCryoProtocolId(b.meta?.id)) {
+      const spawn3D = !b.meshSpawned;
+      const handled = drawCryoBurst(
+        q,
+        this.meshPool,
+        {
+          x, z, u: b.u, v: b.v, radius: b.radius, angle: b.angle, seed: b.seed, t, age: b.age, life: b.life,
+          linked: b.linked, meta: b.meta ?? { id: b.protocol, tier: singular ? 4 : 3 }, victims: b.victims, protocol: b.protocol,
+        },
+        esc,
+        this.low,
+        this.calm,
+        spawn3D,
+        this.cryoFeedback,
+      );
+      if (handled) {
+        b.meshSpawned = true;
+        return;
+      }
+    }
     const dx = Math.cos(b.angle),
       dz = Math.sin(b.angle),
       fade = 1 - t * t;
@@ -1309,6 +1397,26 @@ export class BoonVisuals {
     const reach = (r || (big ? 1.95 : 1.04)) * esc.scale;
     const h = big ? 0.51 : 0.83;
     const snap = Cadence.impactSnap(t);
+    if (b.meta?.id) {
+      const spawn3D = !b.meshSpawned;
+      const handled = drawCryoBurst(
+        q,
+        this.meshPool,
+        {
+          x, z, u: b.u, v: b.v, radius: r, angle: b.angle, seed, t, age: b.age, life: b.life,
+          linked: false, meta: b.meta, victims: b.victims, protocol: b.protocol,
+        },
+        esc,
+        this.low,
+        this.calm,
+        spawn3D,
+        this.cryoFeedback,
+      );
+      if (handled) {
+        b.meshSpawned = true;
+        return;
+      }
+    }
 
     // One-shot 3D faceted silhouettes + pooled dynamic lighting + distortion on high-craft foundation procs.
     if (!b.meshSpawned) {
