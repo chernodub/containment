@@ -17,7 +17,7 @@ export class SurveyPostMarker {
   private reach=new T.Mesh(new T.RingGeometry(.93,1,48),material(MINT));
   private timer=new T.Mesh(new T.RingGeometry(.72,1,48),material(MINT_CORE));
   private vent=new T.Mesh(new T.RingGeometry(.986,1,72),material(SOLAR));
-  private embers=Array.from({length:kiln['jets per post']},()=>new T.Mesh(new T.OctahedronGeometry(.095),material(SOLAR)));
+  private embers=Array.from({length:kiln['jets per post']},()=>new T.Mesh(new T.CylinderGeometry(.052,.052,.15,6),material(SOLAR)));
 
   // A flat arrow along +x: a unit shaft stretched to length, and a chevron at its tip.
   private kick=new T.Group();
@@ -27,9 +27,9 @@ export class SurveyPostMarker {
 
   constructor(scene:T.Scene) {
     // Strictly separated elevations (>= 0.006m) to eliminate coplanar flicker.
-    this.vent.position.y=-.004;
-    this.reach.position.y=.002;
-    this.timer.position.y=.008;
+    this.vent.position.y=-.006;
+    this.reach.position.y=0;
+    this.timer.position.y=.006;
     for(const mesh of [this.reach,this.timer,this.vent]){mesh.rotation.x=-Math.PI/2;mesh.renderOrder=19;this.root.add(mesh);}
     for(const mesh of this.embers){mesh.renderOrder=20;this.root.add(mesh);}
     for(const mesh of [this.shaft,this.head]){mesh.rotation.x=-Math.PI/2;mesh.renderOrder=21;this.kick.add(mesh);}

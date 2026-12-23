@@ -184,7 +184,7 @@ export class StationMarkers {
     fill.visible = lane;
     fill.scale.set(length, Math.max(width, .01), 1);
     edges.forEach((edge, i) => {
-      edge.position.set(0, .005, lane ? (i ? 1 : -1) * width / 2 : 0);
+      edge.position.set(0, .006, lane ? (i ? 1 : -1) * width / 2 : 0);
       edge.scale.set(length, (lane ? .06 : .085) * (cue.readiness === 'fire-now' ? 1.65 : 1), 1);
       edge.visible = lane || i === 0;
     });
@@ -195,7 +195,7 @@ export class StationMarkers {
     for (const edge of edges) (edge.material as T.MeshBasicMaterial).opacity = (.85 + .15 * beat) * alpha;
     // A line's ring sits on the enemy that would pay; a lane shows its recipients inside the strip.
     end.visible = !lane;
-    end.position.set(bx, .078, bz);
+    end.position.set(bx, .082, bz);
     (end.material as T.MeshBasicMaterial).color.setHex(color);
     (end.material as T.MeshBasicMaterial).opacity = (.85 + .15 * beat) * alpha;
     end.scale.setScalar(ready ? 1 + .2 * beat : 1);
