@@ -37,6 +37,12 @@ const clips = (options.clips ?? 'core-weapon-fire,core-dash-burst,core-combat-li
 const outDir = resolve(options.out ?? `artifacts/nextgen/vfx-motion/${label}`);
 
 const FRAME_TIMES_MS = [0, 33, 66, 100, 133, 166, 200, 250, 300, 366, 433, 500];
+const SLICE_RIG_MAP = {
+  'slice-pyro-hero': 'pyro',
+  'slice-cryo-hero': 'cryo',
+  'slice-arc-hero': 'arc',
+  'slice-ordnance-hero': 'breacher',
+};
 const WIDTH = 1920;
 const HEIGHT = 1080;
 const STRIP_W = 1600;
@@ -180,8 +186,118 @@ async function triggerClip(page, clip) {
     const g = d.game;
     const r = d.renderer;
     const vfx = r.effects.vfx;
+    const ab = r.interimAbilities;
     const px = g.player.x / 32;
     const pz = g.player.y / 32;
+    const liveEnemies = (g.enemies?.snapshot?.enemies ?? []).filter(e => e.health > 0);
+    const enemyTargets = (count) => {
+      if (liveEnemies.length >= count) {
+        return liveEnemies.slice(0, count).map(e => ({ x: e.x, y: e.y }));
+      }
+      const out = liveEnemies.map(e => ({ x: e.x, y: e.y }));
+      for (let i = out.length; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 - 0.5;
+        const dist = 2.6 + (i % 3) * 1.45;
+        out.push({ x: (px + Math.cos(a) * dist) * 32, y: (pz + Math.sin(a) * dist) * 32 });
+      }
+      return out;
+    };
+
+    if (clip === 'slice-weapons-explosions') {
+      vfx.clear();
+      // Shift south into open freight-hold deck so every weapon lane reads cleanly off the parked truck!
+      const ox = px - 1.2, oz = pz + 3.2;
+      const lanes = [
+        { dz: -2.0, id: 'pistol',  pal: 'ballistic', power: 0.85, crit: true,  smoke: false },
+        { dz: -1.0, id: 'rifle',   pal: 'ballistic', power: 1.05, crit: false, smoke: false },
+        { dz:  0.0, id: 'shotgun', pal: 'pyro',      power: 1.38, crit: false, smoke: true  },
+        { dz:  1.0, id: 'plasma',  pal: 'plasma',    power: 1.05, crit: false, smoke: false },
+        { dz:  2.0, id: 'rocket',  pal: 'pyro',      power: 1.48, crit: false, smoke: true  },
+      ];
+      for (const lane of lanes) {
+        const mx = ox + 0.6, mz = oz + lane.dz;
+        const tx = ox + 6.4, tz = oz + lane.dz;
+        vfx.emitMuzzle(mx, 1.0, mz, 0, lane.pal, lane.power, lane.id !== 'plasma' && lane.id !== 'rocket', 12, lane.id);
+        if (lane.id === 'shotgun') {
+          for (let p = -2; p <= 2; p++) {
+            vfx.emitTracer(mx + 0.35, 1.0, mz, tx, 0.92, tz + p * 0.24, lane.pal, 0.068, 0.11);
+          }
+        } else {
+          vfx.emitTracer(mx + 0.35, 1.0, mz, tx, 0.92, tz, lane.pal, lane.id === 'pistol' ? 0.055 : lane.id === 'rocket' ? 0.16 : 0.10, 0.11);
+        }
+        if (lane.id === 'rocket') {
+          vfx.emitExplosion(tx, 0.52, tz, 2.2, 0, 'pyro', { decal: true, chunks: true, distortion: true, flameLicks: 5 });
+        } else if (lane.id === 'rifle') {
+          vfx.emitArmorDeflect(tx, 0.92, tz, 0);
+        } else {
+          vfx.emitImpact(tx, 0.92, tz, 0, lane.pal, lane.id === 'shotgun', lane.smoke);
+          if (lane.crit) vfx.emitCritAccent(tx, 0.95, tz, 0, 'ballistic');
+        }
+      }
+      // Wall slam + hostile acid contrast on clean open left/right bay floor
+      vfx.emitWallSlam(ox - 2.4, 0.82, oz + 0.4, 1, 0, true);
+      vfx.emitExplosion(ox + 9.2, 0.45, oz - 0.8, 1.5, 1.8, 'hostileAcid', { decal: true, chunks: false, distortion: false });
+      return { counts: vfx.counts };
+    }
+
+    if (clip === 'slice-pyro-hero') {
+      vfx.clear();
+      const targets = enemyTargets(5);
+      // Afterburn dash trail
+      ab.event({ phase: 'dash-start', ability: 'afterburn', slot: 'dash', rig: 'pyro', element: 'pyro', angle: -0.25, targetX: (px + 2.2) * 32, targetY: (pz - 0.55) * 32 }, (px - 2.4) * 32, (pz + 0.6) * 32);
+      // Flashfire sweeping 70° Bezier flame-whip cone along aim angle
+      ab.event({ phase: 'impact', ability: 'flashfire', slot: 'tactical', rig: 'pyro', element: 'pyro', angle: 0.12, length: 185, arcRadians: 1.24, targets }, px * 32, pz * 32);
+      // Napalm Charge impact + burning pool rim
+      ab.event({ phase: 'impact', ability: 'napalm-charge', slot: 'power', rig: 'pyro', element: 'pyro', angle: 0.4, radius: 78 }, (px + 4.2) * 32, (pz + 2.2) * 32);
+      // Meltdown 3D flame_spike crown on clean open deck
+      ab.event({ phase: 'burst', ability: 'meltdown', slot: 'overdrive', rig: 'pyro', element: 'pyro', radius: 96, transformation: 'meltdown-core' }, (px - 3.2) * 32, (pz + 1.6) * 32);
+      return { counts: vfx.counts };
+    }
+
+    if (clip === 'slice-cryo-hero') {
+      vfx.clear();
+      const targets = enemyTargets(5);
+      // Frost trail dash + hexagonal strip
+      ab.event({ phase: 'dash-start', ability: 'frost-trail', slot: 'dash', rig: 'cryo', element: 'cryo', augment: 'ice-road', angle: -0.15, targetX: (px + 2.4) * 32, targetY: (pz - 0.4) * 32 }, (px - 2.4) * 32, (pz + 0.3) * 32);
+      // Cryo Nova ring of 3D faceted crystal_spires with overshoot thrust
+      ab.event({ phase: 'impact', ability: 'cryo-nova', slot: 'tactical', rig: 'cryo', element: 'cryo', radius: 105, targets }, px * 32, pz * 32);
+      // Glacier standing 3D crystal wall on clean open deck
+      ab.event({ phase: 'impact', ability: 'glacier', slot: 'power', rig: 'cryo', element: 'cryo', angle: 0.3, length: 118 }, (px + 4.8) * 32, (pz + 1.6) * 32);
+      // Secondary glacier shatter spray of tumbling 3D ice_shards
+      ab.event({ phase: 'burst', ability: 'glacier', slot: 'power', rig: 'cryo', element: 'cryo', angle: -0.6, length: 96 }, (px - 2.8) * 32, (pz + 2.4) * 32);
+      // Whiteout blizzard swirl
+      ab.event({ phase: 'tick', ability: 'whiteout', slot: 'overdrive', rig: 'cryo', element: 'cryo', radius: 120 }, (px + 1.2) * 32, (pz + 2.2) * 32);
+      return { counts: vfx.counts };
+    }
+
+    if (clip === 'slice-arc-hero') {
+      vfx.clear();
+      const targets = enemyTargets(6);
+      // Static-step dash + arrival chain
+      ab.event({ phase: 'dash-start', ability: 'static-step', slot: 'dash', rig: 'arc', element: 'arc', angle: 0, targetX: (px + 0.6) * 32, targetY: (pz + 0.2) * 32, targets: targets.slice(0, 2) }, (px - 3.2) * 32, (pz + 0.8) * 32);
+      // Overload 6-target animated stepped 24Hz chain
+      ab.event({ phase: 'impact', ability: 'overload', slot: 'tactical', rig: 'arc', element: 'arc', targets }, px * 32, pz * 32);
+      // Tesla Pylon 3D coil + live link beam on clean open deck
+      const pyX = px + 4.2, pyZ = pz + 1.2;
+      ab.event({ phase: 'cast', ability: 'tesla-pylon', slot: 'power', rig: 'arc', element: 'arc', radius: 96 }, pyX * 32, pyZ * 32);
+      ab.event({ phase: 'link', ability: 'tesla-pylon', slot: 'power', rig: 'arc', element: 'arc', targetX: px * 32, targetY: pz * 32 }, pyX * 32, pyZ * 32);
+      // Overclock time-dilation shockring
+      ab.event({ phase: 'cast', ability: 'overclock', slot: 'overdrive', rig: 'arc', element: 'arc', radius: 112 }, px * 32, pz * 32);
+      return { counts: vfx.counts };
+    }
+
+    if (clip === 'slice-ordnance-hero') {
+      vfx.clear();
+      // Ram heavy 3D shock_cone prow dash
+      ab.event({ phase: 'dash-start', ability: 'ram', slot: 'dash', rig: 'breacher', element: 'kinetic', angle: 0.08, targetX: (px + 2.8) * 32, targetY: (pz + 0.2) * 32 }, (px - 2.6) * 32, pz * 32);
+      // Seismic Slam crater + tumbling 3D rock_chunks + outer comic smoke
+      ab.event({ phase: 'burst', ability: 'seismic-slam', slot: 'tactical', rig: 'breacher', element: 'kinetic', radius: 112, angle: 0.2 }, (px - 0.8) * 32, (pz + 2.1) * 32);
+      // Bulwark 3D barricade on open east deck (clear of cargo truck!)
+      ab.event({ phase: 'impact', ability: 'bulwark', slot: 'power', rig: 'breacher', element: 'kinetic', angle: 0.2, length: 120, transformation: 'reinforced-bulwark' }, (px + 4.4) * 32, (pz + 2.8) * 32);
+      // Colossal Railbreaker room-spanning multi-layer lance
+      ab.event({ phase: 'burst', ability: 'railbreaker', slot: 'overdrive', rig: 'breacher', element: 'kinetic', angle: 0.05, length: 440, width: 48 }, (px - 1.5) * 32, (pz - 0.2) * 32);
+      return { counts: vfx.counts };
+    }
 
     if (clip === 'core-weapon-fire') {
       // Clear lingering effects, stage rifle/shotgun/plasma firing lane with crisp impacts
@@ -242,13 +358,20 @@ try {
 
     await page.goto(`http://127.0.0.1:${server.address().port}/containment/?debug=1&seed=${seed}`);
     await page.waitForFunction(() => !!window.__containmentDebug, undefined, { timeout: 60000 });
-    await page.evaluate(async ({ room, quality, seed }) => {
+    const rigId = SLICE_RIG_MAP[clip] ?? 'arc';
+    await page.evaluate(async ({ room, quality, seed, rigId }) => {
       const d = window.__containmentDebug;
-      await d.gotoRoom(room, { rig: 'arc', seed });
+      await d.gotoRoom(room, { rig: rigId, seed });
       d.invulnerable(true);
       await d.renderer.setQuality(quality);
-    }, { room, quality, seed });
+    }, { room, quality, seed, rigId });
 
+    // Wait until any async graphics-tier switch overlay (#room-loading) hides before capturing t=0ms
+    await page.waitForFunction(() => {
+      const el = document.getElementById('room-loading');
+      return !el || el.hidden;
+    }, undefined, { timeout: 15000 }).catch(() => {});
+    await page.waitForTimeout(180);
     // Let first frame settle cleanly
     await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 
@@ -337,7 +460,7 @@ try {
 
         await page.evaluate(() => new Promise(r => requestAnimationFrame(r)));
         const png = await page.screenshot({ animations: 'allow' });
-        const score = counts.stamps * 3 + counts.ribbons * 2 + counts.particles;
+        const score = counts.stamps * 3 + counts.ribbons * 2 + counts.particles + counts.meshes * 4;
         if (i >= 1 && score > peakScore) {
           peakScore = score;
           peakIdx = i;
@@ -345,7 +468,7 @@ try {
         }
         frames.push({
           png,
-          label: `t=${tMs}ms · S${counts.stamps}/R${counts.ribbons}/P${counts.particles}`,
+          label: `t=${tMs}ms · S${counts.stamps}/R${counts.ribbons}/P${counts.particles}/M${counts.meshes}`,
           counts,
         });
       }

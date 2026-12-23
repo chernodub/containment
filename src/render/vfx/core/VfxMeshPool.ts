@@ -26,7 +26,30 @@ export interface SolidMeshSpawn {
   dissolve0?: number;
   /** Start normalized age of cutout dissolve. Default 0.62. */
   dissolveStart?: number;
+  /** Elastic pop overshoot (> 1 gives crisp 0 -> peak -> 1.0 thrust!). Default 0. */
+  overshoot?: number;
+  /** Optional start delay in seconds for staggered crystal rings / fault waves. */
+  delay?: number;
+  /** Optional horizontal air drag. */
+  drag?: number;
+  /** Optional custom linear mid/core overrides (e.g. dark slate concrete slabs vs golden armor). */
+  midRgb?: readonly [number, number, number];
+  coreRgb?: readonly [number, number, number];
+  /** Per-instance emissive lift (0 = bold 2-step cel shadow, 1 = full unshaded glow + upward core boost). */
+  emissive?: number;
 }
+
+const DEFAULT_SOLID_EMISSIVE: Readonly<Partial<Record<VfxSolidKind, number>>> = {
+  flame_spike: 0.82,
+  crystal_spire: 0.62,
+  ice_wall: 0.62,
+  ice_shard: 0.62,
+  ion_orb: 0.85,
+  tesla_coil: 0.85,
+  bulwark_plate: 0.35,
+  rock_chunk: 0.0,
+  bulwark_post: 0.0,
+};
 
 const HIGH_PER_KIND = 48;
 const LOW_PER_KIND = 16;
@@ -62,6 +85,7 @@ void main(){
 const FRAGMENT_SHADER = /* glsl */ `
 uniform float uFlashScale;
 uniform float uHdrCap;
+uniform float uInkScale;
 
 varying vec3 vNormalView;
 varying vec3 vViewPos;
@@ -80,35 +104,42 @@ float cHash(vec2 p){
 void main(){
   float dissolve = clamp(vState.x, 0.0, 1.0);
   float hdr = vState.y;
+  float emissive = clamp(vState.z, 0.0, 1.0);
 
-  // Crisp height/radial cutout dissolve on decay — ZERO soft FBM alpha ghosts
+  // Crisp height/facet cutout shatter dissolve on decay — ZERO soft FBM alpha ghosts
+  float shatterPat = 0.0;
   if(dissolve > 0.001){
-    float pat = fract(vLocalPos.y * 0.55 + length(vLocalPos.xz) * 0.35 + cHash(floor(vLocalPos.xz * 6.0)) * 0.25);
-    if(pat < dissolve) discard;
+    float hNorm = clamp(vLocalPos.y, 0.0, 1.3) / 1.3;
+    shatterPat = clamp((1.0 - hNorm) * 0.56 + cHash(floor(vLocalPos.xz * 7.5 + vLocalPos.y * 5.0)) * 0.44, 0.0, 1.0);
+    if(shatterPat < dissolve) discard;
   }
 
   vec3 n = normalize(vNormalView);
   vec3 v = normalize(vViewPos);
   vec3 l = normalize(vec3(-0.42, 0.78, 0.46));
 
-  // 2-step directional cel lighting
+  // 2-step directional cel lighting flattened cleanly by per-instance emissive
   float ndl = dot(n, l);
-  float shade = ndl > 0.12 ? 1.0 : 0.54;
+  float shade = mix(ndl > 0.12 ? 1.0 : 0.54, 1.0, emissive);
 
   // Sharp specular facet highlight
   vec3 h = normalize(l + v);
   float spec = step(0.84, max(0.0, dot(n, h)));
 
-  // Bold Fresnel division-ink rim
+  // Bold Fresnel division-ink rim scaled gently lighter on Low tier without bloom
   float fresnel = 1.0 - max(0.0, dot(n, v));
-  float inkRim = smoothstep(0.58, 0.66, fresnel);
+  float rimStart = 1.0 - 0.42 * uInkScale;
+  float inkRim = smoothstep(rimStart, rimStart + 0.08 * uInkScale, fresnel);
 
   vec3 fillCol = vMid * shade;
-  fillCol = mix(fillCol, vCore, spec * 0.92);
+  // Emissive energy solids boost upward/rim gradients toward blazing vCore
+  float hGrad = clamp(vLocalPos.y / 1.15, 0.0, 1.0);
+  float emBoost = smoothstep(0.5, 0.9, emissive) * (hGrad * 0.38 + fresnel * 0.20);
+  fillCol = mix(fillCol, vCore, clamp(max(spec * 0.92, emBoost), 0.0, 1.0));
   fillCol = min(fillCol * hdr * uFlashScale, vec3(uHdrCap));
 
   // Cutout edge flash right along dissolve boundary
-  float dissolveEdge = dissolve > 0.01 ? step(fract(vLocalPos.y * 0.55 + length(vLocalPos.xz) * 0.35 + cHash(floor(vLocalPos.xz * 6.0)) * 0.25), dissolve + 0.07) : 0.0;
+  float dissolveEdge = dissolve > 0.01 ? step(shatterPat, dissolve + 0.085) : 0.0;
   fillCol = mix(fillCol, min(vCore * hdr * uFlashScale, vec3(uHdrCap)), dissolveEdge);
 
   vec3 col = mix(fillCol, vInk, inkRim);
@@ -133,6 +164,8 @@ interface SolidBucket {
   readonly vy: Float32Array;
   readonly vz: Float32Array;
   readonly gravity: Float32Array;
+  readonly drag: Float32Array;
+  readonly overshoot: Float32Array;
   readonly s0x: Float32Array; readonly s0y: Float32Array; readonly s0z: Float32Array;
   readonly s1x: Float32Array; readonly s1y: Float32Array; readonly s1z: Float32Array;
   readonly rx: Float32Array; readonly ry: Float32Array; readonly rz: Float32Array;
@@ -140,6 +173,7 @@ interface SolidBucket {
   readonly age: Float32Array;
   readonly life: Float32Array;
   readonly hdr: Float32Array;
+  readonly emissive: Float32Array;
   readonly dissolve0: Float32Array;
   readonly dissolveStart: Float32Array;
   readonly inkRgb: Float32Array;
@@ -171,6 +205,7 @@ export class VfxMeshPool {
       uniforms: {
         uFlashScale: { value: 1 },
         uHdrCap: { value: 5.5 },
+        uInkScale: { value: 1 },
       },
       vertexShader: VERTEX_SHADER,
       fragmentShader: FRAGMENT_SHADER,
@@ -179,7 +214,7 @@ export class VfxMeshPool {
       depthWrite: true,
       side: T.FrontSide,
     });
-    this.material.customProgramCacheKey = () => 'vfx-gkip-cel3d-v1';
+    this.material.customProgramCacheKey = () => 'vfx-gkip-cel3d-v3';
     bindPriorityMask(this.material, emptyPriorityTexture, true, 0.25);
 
     const templates = getLoadedSolidTemplates() ?? createFallbackSolidGeometries();
@@ -207,12 +242,14 @@ export class VfxMeshPool {
         x: new Float32Array(HIGH_PER_KIND), y: new Float32Array(HIGH_PER_KIND), z: new Float32Array(HIGH_PER_KIND),
         vx: new Float32Array(HIGH_PER_KIND), vy: new Float32Array(HIGH_PER_KIND), vz: new Float32Array(HIGH_PER_KIND),
         gravity: new Float32Array(HIGH_PER_KIND),
+        drag: new Float32Array(HIGH_PER_KIND),
+        overshoot: new Float32Array(HIGH_PER_KIND),
         s0x: new Float32Array(HIGH_PER_KIND), s0y: new Float32Array(HIGH_PER_KIND), s0z: new Float32Array(HIGH_PER_KIND),
         s1x: new Float32Array(HIGH_PER_KIND), s1y: new Float32Array(HIGH_PER_KIND), s1z: new Float32Array(HIGH_PER_KIND),
         rx: new Float32Array(HIGH_PER_KIND), ry: new Float32Array(HIGH_PER_KIND), rz: new Float32Array(HIGH_PER_KIND),
         sx: new Float32Array(HIGH_PER_KIND), sy: new Float32Array(HIGH_PER_KIND), sz: new Float32Array(HIGH_PER_KIND),
         age: new Float32Array(HIGH_PER_KIND), life: new Float32Array(HIGH_PER_KIND),
-        hdr: new Float32Array(HIGH_PER_KIND), dissolve0: new Float32Array(HIGH_PER_KIND), dissolveStart: new Float32Array(HIGH_PER_KIND),
+        hdr: new Float32Array(HIGH_PER_KIND), emissive: new Float32Array(HIGH_PER_KIND), dissolve0: new Float32Array(HIGH_PER_KIND), dissolveStart: new Float32Array(HIGH_PER_KIND),
         inkRgb: new Float32Array(HIGH_PER_KIND * 3),
         midRgb: new Float32Array(HIGH_PER_KIND * 3),
         coreRgb: new Float32Array(HIGH_PER_KIND * 3),
@@ -250,6 +287,7 @@ export class VfxMeshPool {
     this.capPerKind = low ? LOW_PER_KIND : HIGH_PER_KIND;
     this.material.uniforms.uFlashScale.value = flashScale;
     this.material.uniforms.uHdrCap.value = low ? 1.25 : 5.5;
+    this.material.uniforms.uInkScale.value = low ? 0.72 : 1.0;
     for (const b of this.buckets.values()) if (b.count > this.capPerKind) b.count = this.capPerKind;
   }
 
@@ -262,6 +300,8 @@ export class VfxMeshPool {
     b.x[i] = spec.x; b.y[i] = spec.y; b.z[i] = spec.z;
     b.vx[i] = (spec.vx ?? 0) * motion; b.vy[i] = (spec.vy ?? 0) * motion; b.vz[i] = (spec.vz ?? 0) * motion;
     b.gravity[i] = spec.gravity ?? 0;
+    b.drag[i] = spec.drag ?? 0;
+    b.overshoot[i] = spec.overshoot ?? 0;
 
     const s0 = spec.scale0;
     const s1 = spec.scale1 ?? s0;
@@ -272,17 +312,20 @@ export class VfxMeshPool {
 
     b.rx[i] = spec.rotX ?? 0; b.ry[i] = spec.rotY ?? 0; b.rz[i] = spec.rotZ ?? 0;
     b.sx[i] = (spec.spinX ?? 0) * motion; b.sy[i] = (spec.spinY ?? 0) * motion; b.sz[i] = (spec.spinZ ?? 0) * motion;
-    b.age[i] = 0; b.life[i] = Math.max(0.05, spec.life);
+    b.age[i] = -(spec.delay ?? 0); b.life[i] = Math.max(0.05, spec.life);
     b.hdr[i] = spec.hdr ?? 1;
+    b.emissive[i] = spec.emissive ?? DEFAULT_SOLID_EMISSIVE[spec.kind] ?? 0;
     b.dissolve0[i] = spec.dissolve0 ?? 0;
     b.dissolveStart[i] = spec.dissolveStart ?? 0.62;
 
     const i3 = i * 3;
     const mGain = midGain(pal, this.low);
     const cGain = coreGain(pal, this.low);
+    const mid = spec.midRgb ?? pal.mid;
+    const core = spec.coreRgb ?? pal.core;
     b.inkRgb[i3] = pal.ink[0]; b.inkRgb[i3 + 1] = pal.ink[1]; b.inkRgb[i3 + 2] = pal.ink[2];
-    b.midRgb[i3] = pal.mid[0] * mGain; b.midRgb[i3 + 1] = pal.mid[1] * mGain; b.midRgb[i3 + 2] = pal.mid[2] * mGain;
-    b.coreRgb[i3] = pal.core[0] * cGain; b.coreRgb[i3 + 1] = pal.core[1] * cGain; b.coreRgb[i3 + 2] = pal.core[2] * cGain;
+    b.midRgb[i3] = mid[0] * mGain; b.midRgb[i3 + 1] = mid[1] * mGain; b.midRgb[i3 + 2] = mid[2] * mGain;
+    b.coreRgb[i3] = core[0] * cGain; b.coreRgb[i3 + 1] = core[1] * cGain; b.coreRgb[i3 + 2] = core[2] * cGain;
     return true;
   }
 
@@ -292,12 +335,14 @@ export class VfxMeshPool {
     b.x[i] = b.x[last]; b.y[i] = b.y[last]; b.z[i] = b.z[last];
     b.vx[i] = b.vx[last]; b.vy[i] = b.vy[last]; b.vz[i] = b.vz[last];
     b.gravity[i] = b.gravity[last];
+    b.drag[i] = b.drag[last];
+    b.overshoot[i] = b.overshoot[last];
     b.s0x[i] = b.s0x[last]; b.s0y[i] = b.s0y[last]; b.s0z[i] = b.s0z[last];
     b.s1x[i] = b.s1x[last]; b.s1y[i] = b.s1y[last]; b.s1z[i] = b.s1z[last];
     b.rx[i] = b.rx[last]; b.ry[i] = b.ry[last]; b.rz[i] = b.rz[last];
     b.sx[i] = b.sx[last]; b.sy[i] = b.sy[last]; b.sz[i] = b.sz[last];
     b.age[i] = b.age[last]; b.life[i] = b.life[last];
-    b.hdr[i] = b.hdr[last]; b.dissolve0[i] = b.dissolve0[last]; b.dissolveStart[i] = b.dissolveStart[last];
+    b.hdr[i] = b.hdr[last]; b.emissive[i] = b.emissive[last]; b.dissolve0[i] = b.dissolve0[last]; b.dissolveStart[i] = b.dissolveStart[last];
     const i3 = i * 3, l3 = last * 3;
     b.inkRgb[i3] = b.inkRgb[l3]; b.inkRgb[i3 + 1] = b.inkRgb[l3 + 1]; b.inkRgb[i3 + 2] = b.inkRgb[l3 + 2];
     b.midRgb[i3] = b.midRgb[l3]; b.midRgb[i3 + 1] = b.midRgb[l3 + 1]; b.midRgb[i3 + 2] = b.midRgb[l3 + 2];
@@ -310,9 +355,20 @@ export class VfxMeshPool {
       let out = 0;
       for (let i = 0; i < b.count; ) {
         b.age[i] += dt;
-        if (b.age[i] >= b.life[i]) {
+        const age = b.age[i];
+        if (age >= b.life[i]) {
           this.swapRemove(b, i);
           continue;
+        }
+        if (age < 0) {
+          i++;
+          continue;
+        }
+        const drag = b.drag[i];
+        if (drag > 0) {
+          const damp = Math.exp(-drag * dt);
+          b.vx[i] *= damp;
+          b.vz[i] *= damp;
         }
         b.vy[i] -= b.gravity[i] * dt;
         b.x[i] += b.vx[i] * dt;
@@ -320,29 +376,42 @@ export class VfxMeshPool {
         b.z[i] += b.vz[i] * dt;
         if (b.gravity[i] > 0 && b.y[i] < 0.04) {
           b.y[i] = 0.04;
-          b.vy[i] = Math.abs(b.vy[i]) * 0.25;
+          b.vy[i] = Math.abs(b.vy[i]) * 0.28;
           b.vx[i] *= 0.65;
           b.vz[i] *= 0.65;
+          b.sx[i] *= 0.6;
+          b.sz[i] *= 0.6;
         }
         b.rx[i] += b.sx[i] * dt;
         b.ry[i] += b.sy[i] * dt;
         b.rz[i] += b.sz[i] * dt;
 
-        const t = b.age[i] / b.life[i];
+        const t = age / b.life[i];
         const ease = 1 - (1 - t) * (1 - t);
+        let pop = 1;
+        const ov = b.overshoot[i];
+        if (ov > 1) {
+          if (t < 0.14) {
+            const k = t / 0.14;
+            pop = ov * (1 - (1 - k) * (1 - k));
+          } else if (t < 0.28) {
+            const k = (t - 0.14) / 0.14;
+            pop = ov + (1 - ov) * (k * k * (3 - 2 * k));
+          }
+        }
         dummy.position.set(b.x[i], b.y[i], b.z[i]);
         dummy.rotation.set(b.rx[i], b.ry[i], b.rz[i]);
         dummy.scale.set(
-          b.s0x[i] + (b.s1x[i] - b.s0x[i]) * ease,
-          b.s0y[i] + (b.s1y[i] - b.s0y[i]) * ease,
-          b.s0z[i] + (b.s1z[i] - b.s0z[i]) * ease,
+          (b.s0x[i] + (b.s1x[i] - b.s0x[i]) * ease) * (ov > 1 ? Math.max(0.08, pop) : 1),
+          (b.s0y[i] + (b.s1y[i] - b.s0y[i]) * ease) * (ov > 1 ? Math.max(0.08, pop) : 1),
+          (b.s0z[i] + (b.s1z[i] - b.s0z[i]) * ease) * (ov > 1 ? Math.max(0.08, pop) : 1),
         );
         dummy.updateMatrix();
         b.mesh.setMatrixAt(out, dummy.matrix);
 
         const ds = b.dissolveStart[i];
         const dis = t <= ds ? b.dissolve0[i] : Math.min(1, b.dissolve0[i] + (1 - b.dissolve0[i]) * ((t - ds) / Math.max(0.01, 1 - ds)));
-        b.attrState.setXYZW(out, dis, b.hdr[i], 0, 0);
+        b.attrState.setXYZW(out, dis, b.hdr[i], b.emissive[i], 0);
         const i3 = i * 3;
         b.attrInk.setXYZ(out, b.inkRgb[i3], b.inkRgb[i3 + 1], b.inkRgb[i3 + 2]);
         b.attrMid.setXYZ(out, b.midRgb[i3], b.midRgb[i3 + 1], b.midRgb[i3 + 2]);
