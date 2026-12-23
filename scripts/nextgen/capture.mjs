@@ -382,7 +382,7 @@ try{
    if(scenario.status)assert(['burning','chilled','frozen','poisoned'].every(s=>observed.has(s)),`Missing elemental statuses: ${[...observed]}`);
    console.log(`  ${count} PNGs verified`);
   }catch(error){const failure={scenario:scenario.id,room:scenario.room,error:String(error),errors:manifest.errors.slice(errorStart)};manifest.failures.push(failure);console.error(`FAILED ${name}: ${error}`);if(scenario.priorityPair||args.includes('--failure-evidence')){const evidence=lastEvidence??await page.evaluate(inspectFrame).catch(()=>null);const camera=lastCamera??await page.evaluate(()=>{const r=window.__containmentDebug.renderer;return{world:Array.from(r.camera.matrixWorld.elements),inverseProjection:Array.from(r.camera.projectionMatrixInverse.elements),zoom:r.camera.zoom,focus:r.cameraRig.focus.toArray(),marineHeight:r.player.height,actors:Array.from(r.actors,([id,m])=>({id,height:m.height,elevation:m.root.position.y}))};}).catch(()=>null);await writeFile(resolve(out,name+'-failure.json'),JSON.stringify({failure,atAssertion:!!lastEvidence&&!!lastCamera,distSnapshot:manifest.distSnapshot,appAssets:manifest.appAssets,evidence,camera},null,2));}await page.screenshot({path:resolve(out,name+'-failure.png'),timeout:10000}).catch(()=>{});if(!keepGoing)throw error;}
-  if (scenario.setupArgument?.origin && scenario.id.startsWith('v7-'))
+  if (scenario.id.startsWith('v7-'))
    await page.evaluate(() => window.__containmentDebug.finishExplosionCapture?.());
   for(const key of scenario.nativeHold??[])await page.keyboard.up(key);
   // The final contact sheet is self-contained; avoid rewriting its large image payload per shot.

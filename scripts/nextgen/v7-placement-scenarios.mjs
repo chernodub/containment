@@ -58,7 +58,9 @@ export function registerV7PlacementScenarios(scenarios) {
           return effect(event);
         };
         document.addEventListener('keydown',event=>{if(event.isTrusted&&event.code==='KeyF'&&!event.repeat)d.v7PlacementProof.nativeFKey++;});
-        const gl=r.renderer.getContext();gl.createProgram=function(){throw Error('V7 placement combat shader compile');};
+        const gl=r.renderer.getContext(),createProgram=gl.createProgram;
+        d.finishExplosionCapture=()=>{gl.createProgram=createProgram;};
+        gl.createProgram=function(){throw Error('V7 placement combat shader compile');};
         d.refresh();
       },
     });

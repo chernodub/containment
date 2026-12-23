@@ -17,6 +17,10 @@ import type { AbilityFrame, AbilityPresentation, PresentationFactory } from './t
 import { UNIT } from './types';
 import type { VfxEngine } from '../vfx/core/VfxEngine';
 import type { VfxPaletteId } from '../vfx/core/VfxPalette';
+import { StampKind, StampOrient } from '../vfx/core/VfxStampPool';
+import { ParticleKind } from '../vfx/core/VfxParticlePool';
+import { DECK_Y_BURST } from '../vfx/core/VfxMotion';
+import { drawOrdnanceGravityGrenade } from '../vfx/ordnanceFx';
 
 function rigToPalette(rig: RigId): VfxPaletteId {
   switch (rig) {
@@ -112,7 +116,22 @@ export class AbilityVisuals {
     if (event.ability === 'evade') {
       const tx = (event.targetX ?? x + Math.cos(event.angle ?? 0) * 140) / UNIT;
       const tz = (event.targetY ?? y + Math.sin(event.angle ?? 0) * 140) / UNIT;
-      this.kit.vfx?.emitDash(x / UNIT, y / UNIT, tx, tz, rigToPalette(event.rig));
+      const wx = x / UNIT, wz = y / UNIT;
+      const vfx = this.kit.vfx;
+      vfx?.emitDash(wx, wz, tx, tz, rigToPalette(event.rig));
+      if (vfx && event.augment === 'impact-thruster') {
+        const r = Math.max(1.8, (event.radius ?? 110) / UNIT);
+        vfx.stamps.spawn({ kind: StampKind.ShockRing, palette: 'breacher', x: wx, y: DECK_Y_BURST, z: wz, scale0: 0.6, scale1: r * 1.45, life: 0.24, orient: StampOrient.Deck, hdr: 1.32 });
+      } else if (vfx && event.augment === 'gravity-anchor') {
+        drawOrdnanceGravityGrenade(vfx, wx, wz, Math.max(2.4, (event.radius ?? 160) / UNIT), this.kit.time, this.kit.services?.distortion?.implode?.bind(this.kit.services.distortion));
+      } else if (vfx && event.augment === 'blitz-reset') {
+        vfx.stamps.spawn({ kind: StampKind.ShockRing, palette: 'logistics', x: wx, y: DECK_Y_BURST, z: wz, scale0: 0.45, scale1: 2.0, life: 0.22, orient: StampOrient.Deck, hdr: 1.34 });
+        const count = this.kit.low ? 3 : 6;
+        for (let i = 0; i < count; i++) {
+          const a = (i / count) * Math.PI * 2;
+          vfx.particles.spawn({ kind: ParticleKind.SpeedLine, palette: 'logistics', x: wx, y: 0.65, z: wz, vx: Math.cos(a) * 9, vy: 0.4, vz: Math.sin(a) * 9, size: 0.1, life: 0.16, stretch: 3.4, hdr: 1.34 });
+        }
+      }
     } else {
       this.kit.contact(event, x, y);
       this.registry.get(event.rig)?.event(event, x, y);

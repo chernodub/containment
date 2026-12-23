@@ -5,55 +5,83 @@ import { ParticleKind } from './core/VfxParticlePool';
 import { DECK_Y_BURST, DECK_Y_DECAL, DECK_Y_ZONE, hash1 } from './core/VfxMotion';
 import { emitCastPulse } from '../lighting/CastPulse';
 import { VFX_PALETTE } from './core/VfxPalette';
+import type { EscalationProfile } from './BoonEscalation';
 
 let pyroSeed = 11;
 
 export function isPyroProtocolId(id?: string): boolean {
-  return !!id && (id.startsWith('pyro-') || id === 'flashfire' || id === 'burnout' || id === 'wildfire' || id === 'thermal-lance');
+  return !!id && (
+    id.startsWith('pyro-') ||
+    id === 'flashfire' ||
+    id === 'burnout' ||
+    id === 'wildfire' ||
+    id === 'thermal-lance' ||
+    id === 'incendiary' ||
+    id === 'ember-relay' ||
+    id === 'flame-front' ||
+    id === 'second-sun' ||
+    id === 'fire-whirl' ||
+    id === 'red-giant' ||
+    id === 'phoenix' ||
+    id === 'steam'
+  );
 }
 
-export function drawPyroBurst(vfx: VfxEngine, x: number, z: number, radius = 1.6, angle = 0, heavy = false): void {
+export function drawPyroBurst(
+  vfx: VfxEngine,
+  x: number,
+  z: number,
+  radius = 1.6,
+  angle = 0,
+  heavy = false,
+  esc?: EscalationProfile,
+): void {
   const s = hash1(pyroSeed++);
+  const sc = esc?.scale ?? 1;
+  const hdr = esc?.hdr ?? 1.24;
+  const r = radius * sc;
   vfx.stamps.spawn({
     kind: StampKind.ImpactStar,
     palette: 'pyro',
     x, y: 0.56, z,
-    scale0: radius * 0.52, scale1: radius * (heavy ? 1.18 : 0.92),
+    scale0: r * 0.52, scale1: r * (heavy ? 1.22 : 0.94),
     rotation: s * Math.PI, life: heavy ? 0.14 : 0.10, overshoot: 1.32,
-    erodeStart: 0.25, inkWidth: 0.08, hdr: 1.24,
+    erodeStart: 0.25, inkWidth: 0.08, hdr,
   });
-  const licks = vfx.isLow ? 1 : heavy ? 3 : 2;
+  const baseLicks = heavy ? 3 : 2;
+  const licks = vfx.isLow ? 1 : Math.min(5, Math.max(1, Math.round(baseLicks * (esc?.density ?? 1))));
   for (let i = 0; i < licks; i++) {
     const a = angle + (i / licks) * Math.PI * 2 + s * 0.8;
-    const off = heavy ? radius * 0.26 : 0;
+    const off = heavy ? r * 0.26 : 0;
     vfx.stamps.spawn({
       kind: StampKind.FlameLick,
       palette: 'pyro',
       x: x + Math.cos(a) * off, y: 0.48, z: z + Math.sin(a) * off,
       vx: Math.cos(a) * 0.8, vy: 0.9 + hash1(pyroSeed++) * 0.7, vz: Math.sin(a) * 0.8,
-      scale0: radius * 0.58, scale1: radius * 1.05,
+      scale0: r * 0.58, scale1: r * 1.05,
       rotation: (i - (licks - 1) * 0.5) * 0.35,
-      life: 0.24, overshoot: 1.25, erodeStart: 0.32, inkWidth: 0.072,
-      delay: i * 0.02, hdr: 1.18,
+      life: 0.24 * (esc?.linger ?? 1), overshoot: 1.25, erodeStart: 0.32, inkWidth: 0.072,
+      delay: i * 0.02, hdr: Math.min(1.42, hdr),
     });
   }
   vfx.stamps.spawn({
     kind: StampKind.ShockRing,
     palette: 'pyro',
     x, y: DECK_Y_BURST, z,
-    scale0: radius * 0.32, scale1: radius * 1.32,
-    life: 0.22, orient: StampOrient.Deck, erodeStart: 0.36, inkWidth: 0.068,
+    scale0: r * 0.32, scale1: r * 1.36,
+    life: 0.22 * (esc?.linger ?? 1), orient: StampOrient.Deck, erodeStart: 0.36, inkWidth: 0.068,
   });
   if (heavy) {
     vfx.stamps.spawn({
       kind: StampKind.ScorchCrack,
       palette: 'pyro',
       x, y: DECK_Y_DECAL, z,
-      scale0: radius * 0.75, scale1: radius * 1.18,
-      life: 0.62, orient: StampOrient.Deck, erodeStart: 0.52, inkWidth: 0.065,
+      scale0: r * 0.75, scale1: r * 1.22,
+      life: 0.62 * (esc?.linger ?? 1), orient: StampOrient.Deck, erodeStart: 0.52, inkWidth: 0.065,
     });
   }
-  const count = vfx.isLow ? 3 : heavy ? 9 : 5;
+  const baseCount = heavy ? 9 : 5;
+  const count = vfx.isLow ? 3 : Math.min(16, Math.max(3, Math.round(baseCount * (esc?.density ?? 1))));
   for (let i = 0; i < count; i++) {
     const a = angle + (i / count) * Math.PI * 2 + (hash1(pyroSeed++) - 0.5) * 0.4;
     const spd = 2.4 + hash1(pyroSeed++) * 2.6;
@@ -62,8 +90,11 @@ export function drawPyroBurst(vfx: VfxEngine, x: number, z: number, radius = 1.6
       palette: 'pyro',
       x, y: 0.38, z,
       vx: Math.cos(a) * spd, vy: 2.0 + hash1(pyroSeed++) * 1.6, vz: Math.sin(a) * spd,
-      size: 0.088 + hash1(pyroSeed++) * 0.035, life: 0.34, gravity: 2.4, drag: 1.6, hdr: 1.22,
+      size: 0.088 + hash1(pyroSeed++) * 0.035, life: 0.34, gravity: 2.4, drag: 1.6, hdr: Math.min(1.4, hdr),
     });
+  }
+  if (esc && esc.step >= 2 && !vfx.isLow) {
+    vfx.ribbons.arcSlash(x, 0.56, z, r * 0.78, s * Math.PI * 2, Math.PI * 0.9, 'pyro', 0.24, 0.22, 8, Math.min(1.4, hdr), RibbonOrient.DeckAligned);
   }
 }
 
@@ -73,7 +104,6 @@ export function drawPyroCone(vfx: VfxEngine, x: number, z: number, angle: number
   const half = arcRadians * 0.5;
   const fx = Math.cos(angle), fz = Math.sin(angle);
 
-  // Breech ignition star
   vfx.stamps.spawn({
     kind: StampKind.ImpactStar,
     palette: 'pyro',
@@ -82,7 +112,6 @@ export function drawPyroCone(vfx: VfxEngine, x: number, z: number, angle: number
     rotation: hash1(pyroSeed++) * Math.PI, life: 0.14, erodeStart: 0.28, inkWidth: 0.075, hdr: 1.3,
   });
 
-  // Directional ShockCrescent riding the cone wave front
   vfx.stamps.spawn({
     kind: StampKind.ShockCrescent,
     palette: 'pyro',
@@ -93,7 +122,6 @@ export function drawPyroCone(vfx: VfxEngine, x: number, z: number, angle: number
     erodeStart: 0.32, inkWidth: 0.068, hdr: 1.2,
   });
 
-  // Sweeping animated Bezier flame-whip ribbons across the true cone arc
   for (let i = 0; i < whips; i++) {
     const f = (i / (whips - 1)) * 2 - 1;
     const a0 = angle + f * half * 0.32;
@@ -120,7 +148,6 @@ export function drawPyroCone(vfx: VfxEngine, x: number, z: number, angle: number
     );
   }
 
-  // Directional FlameLick bursts scattered along the outer fan
   const licks = vfx.isLow ? 2 : 5;
   for (let i = 0; i < licks; i++) {
     const f = (i / (licks - 1)) * 2 - 1;
@@ -137,7 +164,6 @@ export function drawPyroCone(vfx: VfxEngine, x: number, z: number, angle: number
     });
   }
 
-  // Solar Ember torrent
   const embers = vfx.isLow ? 5 : 14;
   for (let i = 0; i < embers; i++) {
     const s = hash1(pyroSeed++);
@@ -163,7 +189,6 @@ export function drawPyroCrown(vfx: VfxEngine, x: number, z: number, radius = 3.2
     decal: true, chunks: false, distortion: true, flameLicks: 5,
   });
 
-  // Ring of sculpted 3D flame_spike meshes thrusting upward with elastic overshoot
   const spikes = vfx.isLow ? 4 : 8;
   for (let i = 0; i < spikes; i++) {
     const a = (i / spikes) * Math.PI * 2 + s * 0.5;
@@ -189,7 +214,6 @@ export function drawPyroCrown(vfx: VfxEngine, x: number, z: number, radius = 3.2
     });
   }
 
-  // Twin sweeping solar arcSlash whips
   vfx.ribbons.arcSlash(x, 0.62, z, radius * 0.72, s * Math.PI * 2, Math.PI * 1.35, 'pyro', 0.42, 0.30, 12, 1.28, RibbonOrient.DeckAligned);
   if (!vfx.isLow) {
     vfx.ribbons.arcSlash(x, 0.88, z, radius * 0.52, s * Math.PI * 2 + Math.PI, -Math.PI * 1.25, 'pyro', 0.32, 0.28, 10, 1.25, RibbonOrient.DeckAligned, 0.04);
@@ -212,27 +236,28 @@ export function drawPyroRelay(vfx: VfxEngine, x0: number, z0: number, x1: number
 }
 
 /** Warm solar perimeter + hollow interior + staggered rising rim FlameLicks for burning pools/auras. */
-export function drawPyroZoneRim(vfx: VfxEngine, x: number, z: number, radius: number, life = 0.28, orbiting = false, phase = 0): void {
+export function drawPyroZoneRim(vfx: VfxEngine, x: number, z: number, radius: number, life = 0.28, orbiting = false, phase = 0, form?: 'a' | 'b'): void {
+  const isB = form === 'b';
   vfx.stamps.spawn({
     kind: StampKind.TacticalZone,
     palette: 'pyro',
     x, y: DECK_Y_ZONE, z,
-    scale0: radius * 1.92, scale1: radius * 2.02,
-    rotation: phase * 0.4,
-    life, orient: StampOrient.Deck, erodeStart: 0.48, inkWidth: 0.068,
+    scale0: radius * 1.92, scale1: radius * (isB ? 2.08 : 2.02),
+    rotation: phase * (isB ? -0.65 : 0.4),
+    life, orient: StampOrient.Deck, erodeStart: 0.48, inkWidth: isB ? 0.075 : 0.068,
   });
-  const rimCount = vfx.isLow ? 2 : 3;
+  const rimCount = vfx.isLow ? 2 : isB ? 4 : 3;
   for (let i = 0; i < rimCount; i++) {
-    const a = phase + (i / rimCount) * Math.PI * 2;
+    const a = phase * (isB ? 1.4 : 1.0) + (i / rimCount) * Math.PI * 2;
     const rx = x + Math.cos(a) * radius * 0.88;
     const rz = z + Math.sin(a) * radius * 0.88;
     vfx.stamps.spawn({
       kind: StampKind.FlameLick,
       palette: 'pyro',
       x: rx, y: 0.36, z: rz,
-      vy: 0.72,
-      scale0: 0.52, scale1: 0.82,
-      life: 0.26, erodeStart: 0.35, inkWidth: 0.068, hdr: 1.12,
+      vy: isB ? 0.95 : 0.72,
+      scale0: 0.52, scale1: isB ? 0.92 : 0.82,
+      life: 0.26, erodeStart: 0.35, inkWidth: 0.068, hdr: isB ? 1.2 : 1.12,
     });
     vfx.particles.spawn({
       kind: ParticleKind.Ember,
@@ -242,10 +267,193 @@ export function drawPyroZoneRim(vfx: VfxEngine, x: number, z: number, radius: nu
       size: 0.078, life: 0.32, drag: 1.4, hdr: 1.15,
     });
   }
-  if (orbiting) {
+  if (orbiting || isB) {
     vfx.ribbons.arcSlash(x, 0.52, z, radius * 0.92, phase * 2.6, Math.PI * 0.75, 'pyro', 0.26, 0.24, 8, 1.24, RibbonOrient.DeckAligned);
     if (!vfx.isLow) {
       vfx.ribbons.arcSlash(x, 0.66, z, radius * 0.72, phase * 2.6 + Math.PI, Math.PI * 0.65, 'pyro', 0.20, 0.22, 8, 1.2, RibbonOrient.DeckAligned);
     }
   }
+}
+
+/** Firestorm Whirl (twister legend): swirling solar ribbon vortex + rising FlameLicks + orbiting Embers. */
+export function drawPyroTwister(vfx: VfxEngine, x: number, z: number, radius = 2.0, phase = 0, hdr = 1.25): void {
+  vfx.stamps.spawn({
+    kind: StampKind.TacticalZone,
+    palette: 'pyro',
+    x, y: DECK_Y_ZONE, z,
+    scale0: radius * 1.85, scale1: radius * 2.02,
+    rotation: phase * 2.2,
+    life: 0.24, orient: StampOrient.Deck, erodeStart: 0.45, inkWidth: 0.072, hdr,
+  });
+  const rings = vfx.isLow ? 2 : 3;
+  for (let i = 0; i < rings; i++) {
+    const h = 0.42 + i * 0.48;
+    const rad = radius * (0.48 + i * 0.22);
+    vfx.ribbons.arcSlash(x, h, z, rad, phase * (3.6 - i * 0.5) + i * 2.1, Math.PI * 1.05, 'pyro', 0.26 - i * 0.04, 0.22, 8, Math.min(1.4, hdr), RibbonOrient.DeckAligned);
+  }
+  const licks = vfx.isLow ? 1 : 3;
+  for (let i = 0; i < licks; i++) {
+    const a = phase * 3.1 + (i / licks) * Math.PI * 2;
+    vfx.stamps.spawn({
+      kind: StampKind.FlameLick,
+      palette: 'pyro',
+      x: x + Math.cos(a) * radius * 0.45, y: 0.58 + i * 0.16, z: z + Math.sin(a) * radius * 0.45,
+      vx: -Math.sin(a) * 2.2, vy: 1.8, vz: Math.cos(a) * 2.2,
+      scale0: 0.65, scale1: 1.12, life: 0.22, erodeStart: 0.34, hdr: 1.24,
+    });
+  }
+  const embers = vfx.isLow ? 2 : 5;
+  for (let i = 0; i < embers; i++) {
+    const a = phase * 4.2 + (i / embers) * Math.PI * 2;
+    vfx.particles.spawn({
+      kind: ParticleKind.Ember,
+      palette: 'pyro',
+      x: x + Math.cos(a) * radius * 0.65, y: 0.32 + hash1(pyroSeed++) * 0.9, z: z + Math.sin(a) * radius * 0.65,
+      vx: -Math.sin(a) * 3.2, vy: 2.6, vz: Math.cos(a) * 3.2,
+      size: 0.088, life: 0.26, hdr: 1.26,
+    });
+  }
+}
+
+/** Second Sun (sun legend): suspended blazing solar ion_orb + concentric corona halos. */
+export function drawPyroSun(vfx: VfxEngine, x: number, z: number, radius = 2.6, phase = 0, hdr = 1.38): void {
+  vfx.meshes.spawn({
+    kind: 'ion_orb',
+    palette: 'pyro',
+    x, y: 1.55 + Math.sin(phase * 3.2) * 0.12, z,
+    scale0: Math.max(0.75, radius * 0.42), scale1: Math.max(0.82, radius * 0.46),
+    spinY: 3.2, spinX: 1.1,
+    life: 0.24, dissolveStart: 0.88, hdr: Math.min(1.42, hdr), emissive: 0.92,
+  });
+  vfx.stamps.spawn({
+    kind: StampKind.ImpactStar,
+    palette: 'pyro',
+    x, y: 1.55, z,
+    scale0: radius * 0.95, scale1: radius * 1.18,
+    rotation: phase * 1.4, life: 0.20, erodeStart: 0.35, inkWidth: 0.068, hdr: Math.min(1.45, hdr),
+  });
+  vfx.stamps.spawn({
+    kind: StampKind.TacticalZone,
+    palette: 'pyro',
+    x, y: DECK_Y_ZONE, z,
+    scale0: radius * 1.85, scale1: radius * 1.98,
+    rotation: phase * 0.7, life: 0.24, orient: StampOrient.Deck, erodeStart: 0.5, inkWidth: 0.068,
+  });
+  vfx.ribbons.arcSlash(x, 1.45, z, radius * 0.62, phase * 2.4, Math.PI * 1.1, 'pyro', 0.28, 0.24, 10, Math.min(1.38, hdr), RibbonOrient.DeckAligned);
+  if (!vfx.isLow) {
+    vfx.ribbons.arcSlash(x, 1.05, z, radius * 0.84, -phase * 1.9, Math.PI * 0.85, 'pyro', 0.22, 0.22, 8, 1.24, RibbonOrient.DeckAligned);
+  }
+  emitCastPulse(x, z, radius * 2.1, VFX_PALETTE.pyro.lightHex, 0.65 * vfx.currentFlashScale, 0.22, vfx.isLow);
+}
+
+/** Red Giant Meteor (meteor legend): anticipation reticle -> blazing impact star + 3D flame_spike crown + fissures. */
+export function drawPyroMeteor(vfx: VfxEngine, x: number, z: number, radius = 2.8, durationMs = 0, hdr = 1.35): void {
+  if (durationMs > 90) {
+    const k = Math.max(0.25, Math.min(1, durationMs / 650));
+    vfx.stamps.spawn({
+      kind: StampKind.ReticleMarker,
+      palette: 'pyro',
+      x, y: DECK_Y_ZONE, z,
+      scale0: radius * 1.85, scale1: radius * 1.75,
+      rotation: (1 - k) * 0.8, life: 0.20, orient: StampOrient.Deck, erodeStart: 0.65, inkWidth: 0.072, hdr,
+    });
+    vfx.stamps.spawn({
+      kind: StampKind.ShockRing,
+      palette: 'pyro',
+      x, y: DECK_Y_BURST, z,
+      scale0: radius * (0.45 + k * 1.45), scale1: radius * Math.max(0.32, k * 1.2),
+      life: 0.18, orient: StampOrient.Deck, erodeStart: 0.5, inkWidth: 0.068, hdr: 1.25,
+    });
+    // Descending solar core streak
+    vfx.ribbons.tracer(x - 1.2, 4.8 * k + 0.6, z - 0.8, x, 2.2 * k + 0.2, z, 'pyro', 0.42, 0.14, 1.38);
+    return;
+  }
+  drawPyroCrown(vfx, x, z, radius, 5.7);
+  vfx.stamps.spawn({
+    kind: StampKind.ScorchCrack,
+    palette: 'smoke',
+    x, y: DECK_Y_DECAL, z,
+    scale0: radius * 0.9, scale1: radius * 1.72,
+    life: 0.72, orient: StampOrient.Deck, erodeStart: 0.52, inkWidth: 0.056, hdr: 0.96,
+  });
+}
+
+/** Phoenix Rebirth (phoenix legend): twin sweeping solar wings via bezierWhip + blazing ImpactStar + golden Embers. */
+export function drawPyroPhoenix(vfx: VfxEngine, x: number, z: number, radius = 3.0, phase = 0, hdr = 1.38): void {
+  const s = hash1(pyroSeed++ + phase);
+  vfx.stamps.spawn({
+    kind: StampKind.ImpactStar,
+    palette: 'pyro',
+    x, y: 0.88, z,
+    scale0: radius * 0.58, scale1: radius * 1.35, overshoot: 1.38,
+    rotation: s * Math.PI, life: 0.22, erodeStart: 0.26, inkWidth: 0.075, hdr: Math.min(1.45, hdr),
+  });
+  // Twin sweeping solar wings
+  for (const side of [-1, 1]) {
+    vfx.ribbons.bezierWhip(
+      x, 0.85, z,
+      x + side * radius * 0.68, 2.15, z - radius * 0.35,
+      x + side * radius * 1.28, 1.05, z + radius * 0.42,
+      'pyro',
+      0.56, 0.12, 0.38, 10, Math.min(1.42, hdr), RibbonOrient.CameraFacing, 0, 0.26, 0.24,
+    );
+    vfx.ribbons.bezierWhip(
+      x, 0.75, z,
+      x + side * radius * 0.52, 1.45, z + radius * 0.48,
+      x + side * radius * 1.05, 0.58, z + radius * 0.88,
+      'pyro',
+      0.38, 0.08, 0.34, 8, 1.28, RibbonOrient.CameraFacing, 0.03, 0.24, 0.22,
+    );
+  }
+  const spikes = vfx.isLow ? 2 : 5;
+  for (let i = 0; i < spikes; i++) {
+    const a = (i / spikes) * Math.PI * 2 + s;
+    vfx.stamps.spawn({
+      kind: StampKind.FlameLick,
+      palette: 'pyro',
+      x: x + Math.cos(a) * radius * 0.55, y: 0.55, z: z + Math.sin(a) * radius * 0.55,
+      vy: 1.8, scale0: 0.85, scale1: 1.45, life: 0.30, erodeStart: 0.32, hdr: 1.28,
+    });
+  }
+  const embers = vfx.isLow ? 4 : 10;
+  for (let i = 0; i < embers; i++) {
+    const a = (i / embers) * Math.PI * 2;
+    vfx.particles.spawn({
+      kind: i % 2 === 0 ? ParticleKind.StarGlint : ParticleKind.Ember,
+      palette: 'pyro',
+      x, y: 0.72, z,
+      vx: Math.cos(a) * 4.5, vy: 2.8 + hash1(pyroSeed++) * 2.2, vz: Math.sin(a) * 4.5,
+      size: i % 2 === 0 ? 0.22 : 0.11, life: 0.38, drag: 1.4, hdr: 1.35,
+    });
+  }
+  emitCastPulse(x, z, radius * 2.4, VFX_PALETTE.pyro.lightHex, 0.9 * vfx.currentFlashScale, 0.32, vfx.isLow);
+}
+
+/** Pyro + Cryo Steam Fusion: crisp comic SmokePuff + contrasting FlameLick + FrostHex edge! */
+export function drawPyroSteam(vfx: VfxEngine, x: number, z: number, radius = 2.0, phase = 0): void {
+  vfx.stamps.spawn({
+    kind: StampKind.FrostHex,
+    palette: 'cryo',
+    x, y: DECK_Y_ZONE, z,
+    scale0: radius * 1.15, scale1: radius * 1.38,
+    rotation: phase * 0.4, life: 0.26, orient: StampOrient.Deck, erodeStart: 0.48, inkWidth: 0.068,
+  });
+  const puffs = vfx.isLow ? 2 : 4;
+  for (let i = 0; i < puffs; i++) {
+    const a = phase * 0.9 + (i / puffs) * Math.PI * 2;
+    vfx.stamps.spawn({
+      kind: StampKind.SmokePuff,
+      palette: 'smoke',
+      x: x + Math.cos(a) * radius * 0.42, y: 0.56 + (i % 2) * 0.22, z: z + Math.sin(a) * radius * 0.42,
+      vx: Math.cos(a) * 0.65, vy: 1.15, vz: Math.sin(a) * 0.65,
+      scale0: radius * 0.55, scale1: radius * 0.95,
+      life: 0.28, erodeStart: 0.34, inkWidth: 0.056, hdr: 1.0,
+    });
+  }
+  vfx.stamps.spawn({
+    kind: StampKind.FlameLick,
+    palette: 'pyro',
+    x: x + Math.cos(phase * 2.2) * radius * 0.38, y: 0.52, z: z + Math.sin(phase * 2.2) * radius * 0.38,
+    vy: 1.0, scale0: 0.58, scale1: 0.92, life: 0.22, erodeStart: 0.36, hdr: 1.2,
+  });
 }

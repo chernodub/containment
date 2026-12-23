@@ -42,6 +42,8 @@ const SLICE_RIG_MAP = {
   'slice-cryo-hero': 'cryo',
   'slice-arc-hero': 'arc',
   'slice-ordnance-hero': 'breacher',
+  'slice-logistics-stations': 'breacher',
+  'slice-full-combat-reel': 'pyro',
 };
 const WIDTH = 1920;
 const HEIGHT = 1080;
@@ -286,6 +288,29 @@ async function triggerClip(page, clip) {
       return { counts: vfx.counts };
     }
 
+    if (clip === 'slice-logistics-stations') {
+      vfx.clear();
+      const boons = r.effects.boons;
+      const fx = r.effects;
+      // Logistics shield/heal + 3D tactical_beacon
+      boons.event({ type: 'boon', boon: 'leech', x: (px - 2.6) * 32, y: (pz - 0.8) * 32, targetX: px * 32, targetY: pz * 32, healthRestore: true, meta: { id: 'breach-harvest', form: 'a', tier: 2 } });
+      boons.event({ type: 'boon', boon: 'shield', x: (px - 0.8) * 32, y: (pz + 1.8) * 32, radius: 72, meta: { id: 'shock-absorber', form: 'a', tier: 2 } });
+      // Edition 18 Station Tools & Gunnery links
+      boons.event({ type: 'boon', boon: 'impact', x: px * 32, y: pz * 32, targetX: (px + 3.6) * 32, targetY: (pz - 1.4) * 32, meta: { id: 'spotter-sight', form: 'b', tier: 2 } });
+      boons.event({ type: 'boon', boon: 'frost', x: (px - 3.8) * 32, y: (pz + 1.4) * 32, targetX: (px - 1.2) * 32, targetY: (pz + 2.2) * 32, meta: { id: 'ice-stitch', tier: 2 } });
+      boons.event({ type: 'boon', boon: 'shield', x: (px + 2.6) * 32, y: (pz + 2.2) * 32, targetX: (px + 4.4) * 32, targetY: (pz + 1.6) * 32, radius: 78, meta: { id: 'survey-post', tier: 2 } });
+      // Berth 13 Specializations
+      fx.event({ type: 'hit', x: (px + 4.8) * 32, y: (pz - 0.4) * 32, angle: 0, weapon: 'pistol', contact: 'damage', damage: 45, spec: 'deadeye', targetId: 1 });
+      fx.event({ type: 'hit', x: (px + 5.2) * 32, y: (pz + 0.6) * 32, angle: 0, weapon: 'rifle', contact: 'damage', damage: 60, spec: 'fifth-rail', targetId: 2 });
+      fx.event({ type: 'hit', x: (px + 3.8) * 32, y: (pz + 0.8) * 32, angle: 0.3, weapon: 'plasma', contact: 'damage', damage: 55, spec: 'redline', heatFraction: 0.92 });
+      // Signature Legends showcase: Sun, Well, Thunder, Meteor
+      boons.evolution.signature('sun', (px - 4.4) * 32, (pz - 1.2) * 32, 72, 2000);
+      boons.evolution.signature('well', (px - 1.8) * 32, (pz + 3.4) * 32, 82, 2000);
+      boons.evolution.signature('thunder', (px + 2.2) * 32, (pz - 2.6) * 32, 76, 400);
+      boons.evolution.signature('meteor', (px + 4.6) * 32, (pz - 2.4) * 32, 78, 80);
+      return { counts: vfx.counts };
+    }
+
     if (clip === 'slice-ordnance-hero') {
       vfx.clear();
       // Ram heavy 3D shock_cone prow dash
@@ -381,39 +406,60 @@ try {
     let peakScore = -1;
     let peakPng = null;
 
-    if (clip === 'core-combat-live') {
-      // Real-time 5-second live combat reel: firing, dashing, impacts, and enemy acid contrast
+    if (clip === 'core-combat-live' || clip === 'slice-full-combat-reel') {
+      const isFull = clip === 'slice-full-combat-reel';
       await page.evaluate(() => {
         const d = window.__containmentDebug;
         d.realtime(true);
         d.setInput({ x: 0.25, y: -0.1, fire: true, autoAim: true, angle: null });
       });
-      const totalMs = 5000;
-      const sampleInterval = 360;
+      const totalMs = isFull ? 8000 : 5000;
+      const sampleInterval = isFull ? 640 : 360;
       const t0 = Date.now();
       let nextSample = 0;
       let nextBurst = 0;
       while (frames.length < 12 || Date.now() - t0 < totalMs) {
         const elapsed = Date.now() - t0;
         if (elapsed >= nextBurst) {
-          nextBurst += 900;
-          await page.evaluate(({ elapsed }) => {
+          nextBurst += isFull ? 750 : 900;
+          await page.evaluate(({ elapsed, isFull }) => {
             const d = window.__containmentDebug;
             const g = d.game;
             const vfx = d.renderer.effects.vfx;
+            const boons = d.renderer.effects.boons;
+            const ab = d.renderer.interimAbilities;
             const px = g.player.x / 32, pz = g.player.y / 32;
-            const phase = Math.floor(elapsed / 900) % 3;
-            if (phase === 0) {
-              vfx.emitDash(px - 1.2, pz, px + 1.8, pz - 0.5, 'cryo');
-            } else if (phase === 1) {
-              vfx.emitImpact(px + 3.8, 0.9, pz + 0.4, 0.2, 'pyro', true, true);
-              vfx.emitImpact(px - 2.6, 0.7, pz + 2.2, 2.5, 'hostileAcid', false, false);
+            const phase = Math.floor(elapsed / (isFull ? 750 : 900)) % (isFull ? 6 : 3);
+            if (!isFull) {
+              if (phase === 0) {
+                vfx.emitDash(px - 1.2, pz, px + 1.8, pz - 0.5, 'cryo');
+              } else if (phase === 1) {
+                vfx.emitImpact(px + 3.8, 0.9, pz + 0.4, 0.2, 'pyro', true, true);
+                vfx.emitImpact(px - 2.6, 0.7, pz + 2.2, 2.5, 'hostileAcid', false, false);
+              } else {
+                vfx.emitMuzzle(px + 0.7, 1.0, pz, -0.15, 'plasma', 1.25, false, 12);
+                vfx.emitTracer(px + 0.9, 1.0, pz, px + 5.2, 0.95, pz - 0.7, 'plasma', 0.12, 0.11);
+                vfx.emitImpact(px + 5.2, 0.95, pz - 0.7, -0.15, 'arc', true, false);
+              }
             } else {
-              vfx.emitMuzzle(px + 0.7, 1.0, pz, -0.15, 'plasma', 1.25, false, 12);
-              vfx.emitTracer(px + 0.9, 1.0, pz, px + 5.2, 0.95, pz - 0.7, 'plasma', 0.12, 0.11);
-              vfx.emitImpact(px + 5.2, 0.95, pz - 0.7, -0.15, 'arc', true, false);
+              if (phase === 0) {
+                ab.event({ phase: 'impact', ability: 'flashfire', slot: 'tactical', rig: 'pyro', element: 'pyro', angle: 0.1, length: 170, arcRadians: 1.2 }, px * 32, pz * 32);
+              } else if (phase === 1) {
+                ab.event({ phase: 'impact', ability: 'cryo-nova', slot: 'tactical', rig: 'cryo', element: 'cryo', radius: 96 }, (px + 2.2) * 32, (pz + 0.8) * 32);
+              } else if (phase === 2) {
+                boons.evolution.signature('thunder', (px + 3.2) * 32, (pz - 1.2) * 32, 76, 400);
+                vfx.emitImpact(px - 2.6, 0.7, pz + 2.0, 2.5, 'hostileAcid', false, false);
+              } else if (phase === 3) {
+                ab.event({ phase: 'burst', ability: 'seismic-slam', slot: 'tactical', rig: 'breacher', element: 'kinetic', radius: 105 }, (px - 1.2) * 32, (pz + 1.8) * 32);
+              } else if (phase === 4) {
+                boons.event({ type: 'boon', boon: 'leech', x: (px - 2.2) * 32, y: (pz - 0.8) * 32, targetX: px * 32, targetY: pz * 32, healthRestore: true, meta: { id: 'breach-harvest', form: 'a', tier: 2 } });
+                boons.evolution.signature('sun', (px + 2.8) * 32, (pz + 1.8) * 32, 68, 1200);
+              } else {
+                vfx.emitExplosion(px + 3.8, 0.55, pz - 0.4, 2.2, 0, 'pyro', { decal: true, chunks: true, distortion: true });
+                vfx.emitDash(px - 1.2, pz, px + 1.8, pz - 0.4, 'arc');
+              }
             }
-          }, { elapsed });
+          }, { elapsed, isFull });
         }
         if (frames.length < 12 && elapsed >= nextSample) {
           nextSample = (frames.length + 1) * sampleInterval;
