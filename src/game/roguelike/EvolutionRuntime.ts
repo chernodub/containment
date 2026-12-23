@@ -76,6 +76,8 @@ export class EvolutionRuntime {
   private impacts = 0;
   private haloHits = 0;
   private streak?: { id: number; hits: number; until: number };
+  private primedFuses = new Map<number, { until: number; card?: WeaponCardId; token: number }>();
+  private fuseToken = 0;
   private echoTimes: number[] = [];
   private double?: Point & { until: number; angle: number };
   get reflection() {
@@ -90,6 +92,7 @@ export class EvolutionRuntime {
     this.timers.length = this.hunters.length = this.nodes.length = this.echoTimes.length = 0;
     this.steering.length = 0;
     this.locks.clear();
+    this.primedFuses.clear();
     this.last = this.lastStep = this.streak = this.double = this.sentry = this.weights = this.bird = undefined;
   }
   private get kit() {
@@ -166,6 +169,7 @@ export class EvolutionRuntime {
     }
   }
   private gravity(p: Point, black: boolean, card?: WeaponCardId) {
+    if (!black && !this.ready('gravity-well', 1200)) return;
     const r = black ? 172 : 135,
       wait = black ? 800 : 380;
     this.h.fx('well', p, r, wait);
@@ -218,8 +222,16 @@ export class EvolutionRuntime {
       this.h.strike(t, damage, card, diagKey);
     }
   }
-  directHit(t: Target) {
+  detonateFuse(target: Target, early = true) {
+    const primed = this.primedFuses.get(target.id);
+    if (!primed || primed.until <= this.now) return false;
+    this.primedFuses.delete(target.id);
+    this.blast(target, early ? 105 : 80, early ? 36 : FORM_EFFECT.Fuse.base, 'fire', 'burn', primed.card);
+    return true;
+  }
+  directHit(t: Target, swapped = false) {
     if (t.arrivalProtected) return;
+    if (swapped) this.detonateFuse(t, true);
     if (this.has('second-sun') && ++this.impacts % 2 === 0) this.h.status(t, 'burn', 1);
     if (this.nodes.length) this.conduct(t);
   }
@@ -243,14 +255,15 @@ export class EvolutionRuntime {
           this.h.fx('wave', t, 50, 280);
           for (const v of this.near(t, 145, 3, v => v.id !== t.id)) {
             this.h.fx('icicle', t, 0, 245, v);
+            const bonus = this.h.chilled(v.id) ? 15 : 0;
             this.h.status(v, 'chill', 2);
-            this.h.strike(v, effect, card);
+            this.h.strike(v, effect + bonus, card);
           }
         }
         break;
       case 'Flare':
-        if (this.h.burning(t.id)) this.blast(t, 92, effect, 'fire', 'burn', card);
-        else {
+        if (this.h.burning(t.id) && this.ready(`flare:${t.id}`, 350)) this.blast(t, 92, effect, 'fire', 'burn', card);
+        else if (!this.h.burning(t.id)) {
           this.h.status(t, 'burn', 1);
           this.h.fx('fuse', t, 38, 280);
         }
@@ -265,6 +278,7 @@ export class EvolutionRuntime {
         }
         const anchor = prev && (this.h.targets().find(v => v.id === prev.id) ?? prev);
         if (!anchor || anchor.id === t.id || distance(anchor, t) > 340 || !this.h.visible(anchor, t)) break;
+        if (rifle && !this.ready('circuit', 350)) break;
         this.h.fx('pulse', anchor, 0, 325, t);
         const a = angle(anchor, t),
           dx = Math.cos(a),
@@ -286,14 +300,21 @@ export class EvolutionRuntime {
           this.streak = { id: t.id, hits: 0, until: this.now + 1000 };
         if (++this.streak.hits === 3) {
           this.streak = undefined;
-          this.h.status(t, 'freeze', 680);
+          if (this.ready(`sleet-freeze:${t.id}`, 1200)) this.h.status(t, 'freeze', 600);
           for (const side of [-1, 0, 1]) this.line(t, shot.angle + side * 0.48, 135, 9, effect, 'icicle', t.id, card);
         }
         break;
       case 'Fuse':
         if (first && shot.charged) {
+          const token = ++this.fuseToken;
+          this.primedFuses.set(t.id, { until: this.now + 550, card, token });
           this.h.fx('fuse', t, 80, 550);
-          this.later(550, () => this.blast(t, 80, effect, 'fire', 'burn', card));
+          this.later(550, () => {
+            const current = this.primedFuses.get(t.id);
+            if (!current || current.token !== token) return;
+            this.primedFuses.delete(t.id);
+            this.blast(t, 80, effect, 'fire', 'burn', card);
+          });
         }
         break;
       case 'Driver':
@@ -306,8 +327,10 @@ export class EvolutionRuntime {
         if (first) this.gravity(t, false, card);
         break;
       case 'Hail':
-        if (this.h.chilled(t.id)) this.h.status(t, 'freeze', effect);
-        else this.h.status(t, 'chill', 2);
+        if (this.h.chilled(t.id)) {
+          if (this.ready(`hail-freeze:${t.id}`, 1800)) this.h.status(t, 'freeze', effect);
+          else this.h.strike(t, 12, card);
+        } else this.h.status(t, 'chill', 2);
         this.h.fx('icicle', offset(t, shot.angle, -52), 0, 235, t);
         break;
       case 'Prism':
@@ -315,7 +338,7 @@ export class EvolutionRuntime {
         break;
       case 'Halo':
         if (++this.haloHits % 3 === 0)
-          for (let i = 0; i < 3; i++) this.later(260 * i, () => this.blast(this.h.player(), 95, effect, 'halo', 'shock', card));
+          for (let i = 0; i < 2; i++) this.later(250 * i, () => this.blast(this.h.player(), 145, effect, 'halo', 'shock', card));
         break;
     }
   }
@@ -325,14 +348,15 @@ export class EvolutionRuntime {
     if (shot.form !== 'Daybreak' && shot.form !== 'Quake') return;
     const card = this.h.combat.build.autoEvolutions ? undefined : CARD_BY_FORM[shot.form];
     const damage = FORM_EFFECT[shot.form].base;
+    const radius = fire ? 95 : 92;
     for (let i = 0; i < 3; i++) {
       const target = offset(p, shot.angle + (fire ? (i * 2 * Math.PI) / 3 : 0), fire ? 95 : 72 * (i + 1));
       if (!this.h.visible(p, target)) continue;
-      if (fire) this.h.fx('meteor', target, 76, 340 + i * 120);
+      if (fire) this.h.fx('meteor', target, radius, 340 + i * 120);
       this.later((fire ? 340 : 120) + i * 120, () =>
         this.blast(
           target,
-          76,
+          radius,
           damage,
           fire ? 'fire' : 'crack',
           fire ? 'burn' : undefined,

@@ -327,7 +327,7 @@ export function isStationCardId(id: unknown): id is StationCardId {
 }
 
 export const CRYOGENICS_CHILL_PRODUCERS = [
-  'cryogenic', 'cryo-nova', 'glacier', 'whiteout', 'frost-trail', 'ice-road', 'ice-lance', 'shard-harvest',
+  'cryogenic', 'cryo-nova', 'glacier', 'whiteout', 'frost-trail', 'ice-road', 'ice-lance', 'shard-harvest', 'glacial-wake',
 ] as const;
 export type CryoChillProducer = typeof CRYOGENICS_CHILL_PRODUCERS[number];
 export function isCryoChillProducer(id: unknown): id is CryoChillProducer {

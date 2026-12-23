@@ -346,18 +346,8 @@ export function runSimulation(options: SimOptions) {
             ...(frozenRanks ? { ranks: frozenRanks } : {}),
         });
         if (!isValidBuildState(build)) throw Error(`Invalid fixedBuild preset: ${fb.id}`);
-        const run = game.expedition.run;
-        let stationClaims = run.stationClaims;
-        if (frozenStations?.length) {
-            const claims: Record<string, number> = {};
-            let nextClaim = 0;
-            for (const sid of frozenStations) {
-                claims[sid] = nextClaim++;
-            }
-            stationClaims = claims;
-        }
-        const { supportDraftFromRoll: _s, handlingDraftFromRoll: _h, moduleDraftFromRoll: _m, starterGroup: _g, openingCore: _o, launch: _l, ...cleanRun } = game.expedition.run as any;
-        game.expedition = Object.freeze({ ...game.expedition, build, run: { ...cleanRun, phase: 'combat' as const, draftRoll: 0, ...(stationClaims ? { stationClaims } : {}) } });
+        const { supportDraftFromRoll: _s, handlingDraftFromRoll: _h, moduleDraftFromRoll: _m, starterGroup: _g, openingCore: _o, launch: _l, stationClaims: _sc, ...cleanRun } = game.expedition.run as any;
+        game.expedition = Object.freeze({ ...game.expedition, build, run: { ...cleanRun, phase: 'combat' as const, draftRoll: 0 } });
         game.combat.setBuild(build);
         game.abilities.setKit(kitOf(build), 0, dominantDivision(build) ?? null);
         (game as any).enterRoom(true);

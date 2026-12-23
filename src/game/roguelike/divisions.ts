@@ -72,7 +72,7 @@ export const DIVISIONS: Readonly<Record<DivisionId, DivisionDefinition>> = Objec
     status: 'Launch · Wall Slam', fantasy: 'Walls are weapons',
     speaker: 'Chief Okoro', speakerRole: 'Master-at-arms',
     weaponCore: 'breacher',
-    resonance: 'Projectile damage +12%',
+    resonance: 'Wall slams and collisions expose (+25% weapon dmg, 2.5 s) and crack 20 armour',
     lines: {
       greet: [
         'Armoury’s still standing, marine. Take what hits hardest.',
@@ -90,7 +90,7 @@ export const DIVISIONS: Readonly<Record<DivisionId, DivisionDefinition>> = Objec
     status: 'Chill · Freeze · Shatter', fantasy: 'Control, then execute',
     speaker: 'Dr. Lindqvist', speakerRole: 'Cryogenics lead',
     weaponCore: 'cryogenic',
-    resonance: 'Chill lasts +0.5 s, slows +5%',
+    resonance: 'Chill lasts +0.6 s; first direct hit on a frozen foe deals +35% dmg',
     lines: {
       greet: [
         'Temperature is dropping, marine. Use it.',
@@ -108,7 +108,7 @@ export const DIVISIONS: Readonly<Record<DivisionId, DivisionDefinition>> = Objec
     status: 'Burn · Cinder', fantasy: 'Own the ground',
     speaker: 'Engineer Reyes', speakerRole: 'Thermal systems',
     weaponCore: 'incendiary',
-    resonance: 'Burn damage +20%',
+    resonance: 'Burn ticks 25% faster within 220 u; crossing fire grants +20% speed',
     lines: {
       greet: [
         'Reactor’s venting anyway. Somebody should enjoy it!',
@@ -126,7 +126,7 @@ export const DIVISIONS: Readonly<Record<DivisionId, DivisionDefinition>> = Objec
     status: 'Shock · Lightning Rod', fantasy: 'Tempo and chains',
     speaker: 'RELAY', speakerRole: 'Grid maintenance intelligence',
     weaponCore: 'arc-filament',
-    resonance: 'Overdrive charges 15% faster',
+    resonance: 'Overdrive charges +15%; shocking trims 0.35 s off Tactical (Q)',
     lines: {
       greet: [
         'Grid online. Routing surplus to one (1) marine.',
@@ -143,7 +143,7 @@ export const DIVISIONS: Readonly<Record<DivisionId, DivisionDefinition>> = Objec
     id: 'logistics', name: 'Logistics', short: 'Logistics', element: 'support', color: '#e8fbff',
     status: 'Armour · Tempo', fantasy: 'Outlast the swarm',
     speaker: 'Quartermaster Hale', speakerRole: 'Stores and medbay',
-    resonance: '+6 armour each room, wider pickup magnet',
+    resonance: '+6 armour each room, wider magnet; swap/reload restores +1 armour (max 12), −40% swap delay',
     lines: {
       greet: [
         'Sign here. Or don’t — nobody’s left to audit me.',
@@ -234,7 +234,7 @@ export const BOON_META: Readonly<Partial<Record<MutationId, BoonMeta>>> = Object
   'scorched-fan': aug('pyro', 'tactical', 'ability:flashfire'), 'napalm-triplet': aug('pyro', 'power', 'ability:napalm-charge'),
   // Power Grid
   'arc-filament': core('arc'),
-  'ball-lightning': amp('arc', [['shock']], ['arc-filament']), aftershock: amp('arc'), crossfire: amp('arc'),
+  'ball-lightning': amp('arc', [['shock']]), aftershock: amp('arc'), crossfire: amp('arc'),
   'pilgrim-pylon': aug('arc', 'power', 'ability:tesla-pylon'), 'live-wire': aug('arc', 'tactical', 'ability:overload'),
   'forked-overload': aug('arc', 'tactical', 'ability:overload'), 'twin-pylon': aug('arc', 'power', 'ability:tesla-pylon'),
   // Logistics
@@ -390,20 +390,20 @@ type StatusRequirements = readonly (readonly CoreStatus[])[];
 const DIVISION_STATUS:Readonly<Record<CoreDivisionId,CoreStatus>>={breacher:'launch',cryo:'chill',pyro:'burn',arc:'shock'};
 
 export const STATUS_SOURCES:Readonly<Partial<Record<AbilityId | MutationId,readonly CoreStatus[]>>> = {
-  ram:['launch','shock'], 'seismic-slam':['launch'], bulwark:['launch'], railbreaker:['launch'],
+  ram:['launch'], 'seismic-slam':['launch'], bulwark:['launch'], railbreaker:['launch'],
   'frost-trail':['chill'], 'cryo-nova':['chill','freeze'], glacier:['chill'], whiteout:['chill','freeze'],
-  afterburn:['burn'], flashfire:['shock','launch'], 'napalm-charge':['burn'], meltdown:['burn'],
-  'static-step':['shock'], overload:['shock'], 'tesla-pylon':['shock'],
+  afterburn:['burn'], flashfire:['launch'], 'napalm-charge':['burn'], meltdown:['burn'],
+  'static-step':['shock'], overload:['shock'], 'tesla-pylon':['shock'], overclock:['shock'],
   breacher:['launch'], cryogenic:['chill','freeze'], incendiary:['burn'], 'arc-filament':['shock'],
   'weapon-rime':['freeze','chill'], 'weapon-sleet':['freeze','chill'], 'weapon-hail':['freeze','chill'], 'weapon-prism':['chill'],
   'weapon-flare':['burn'], 'weapon-fuse':['burn'], 'weapon-daybreak':['burn'],
   'weapon-circuit':['shock'], 'weapon-halo':['shock'], 'weapon-fork':['shock'],
   'weapon-driver':['launch'], 'weapon-gravity':['launch'], 'weapon-quake':['launch'],
-  'siege-plow':['launch'], 'scorched-fan':['burn'], 'fault-line':['shock'], 'live-wire':['shock'],
+  'siege-plow':['launch'], 'scorched-fan':['burn'], 'fault-line':['launch'], 'live-wire':['shock'],
   afterquake:['launch'], 'reinforced-bulwark':['launch'], 'spreading-nova':['launch'], 'impact-thruster':['launch'],
-  'gravity-anchor':['launch','shock'], 'forked-overload':['launch'], 'shard-harvest':['chill'], 'ice-road':['chill'], 'ember-relay':['burn'],
-  shattershot:['shatter'], 'ice-lance':['chill'], scavenger:['burn'], combustion:['launch'],
-  'ball-lightning':['launch','shock'], aftershock:['launch'], fragmentation:['launch'], 'volatile-remains':['launch'],
+  'gravity-anchor':['launch'], 'forked-overload':['launch'], 'shard-harvest':['chill'], 'ice-road':['chill'], 'ember-relay':['burn'],
+  shattershot:['shatter'], 'ice-lance':['chill'], 'glacial-wake':['chill'], scavenger:['burn'], combustion:['launch'],
+  'ball-lightning':['launch','shock'], aftershock:['launch','shock'], crossfire:['shock'], fragmentation:['launch'], 'volatile-remains':['launch','burn'],
   'bull-rush':['launch'], 'shock-absorber':['launch','chill','freeze'],
   'flashover': ['burn'],
   'cold-circuit': ['freeze'],

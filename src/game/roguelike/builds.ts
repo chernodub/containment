@@ -154,7 +154,7 @@ export function deriveBuildStats(build: BuildState, weapon: BuildWeapon) {
   const family=familyBonuses(build);
   return {
     penetrationBonus:has('piercing-rounds')&&!handlingOf(build,'piercing-rounds')&&['pistol','rifle','plasma'].includes(weapon)?boonStat(build,'piercing-rounds','targets'):0,
-    projectileDamageMultiplier: family.kinetic?1.12:1,
+    projectileDamageMultiplier: 1,
     shotIntervalMultiplier: 1,
     reloadDurationMultiplier: 1,
     incomingDamageMultiplier: 1,
@@ -283,7 +283,7 @@ function resolveCommands(build:BuildState,primedWeapons:readonly BuildWeapon[],e
         emit({ type: 'explosion', centerTargetId: event.targetId, damage: v('shattershot','area'), radius: v('shattershot','radius'), maxTargets: v('shattershot','targets'), source: 'secondary', visual: 'shatter' }, 'shattershot');
       } else if (has('cryogenic') && !(handlingOf(build,'shattershot')==='a' && event.focusBreak)) {
         const stacks = Math.min(v('cryogenic','stacks'), event.chilledStacks + 1);
-        emit({ type: 'chill', targetId: event.targetId, stacks, durationMs: v('cryogenic','duration')+(familyBonuses(build).cryo?500:0), slowFraction: stacks * v('cryogenic','slow')/100+(familyBonuses(build).cryo?.05:0) });
+        emit({ type: 'chill', targetId: event.targetId, stacks, durationMs: v('cryogenic','duration')+(familyBonuses(build).cryo?600:0), slowFraction: stacks * v('cryogenic','slow')/100 });
       }
       break;
     }

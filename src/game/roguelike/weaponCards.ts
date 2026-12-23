@@ -4,27 +4,27 @@ import type { WeaponId } from '../combat/types';
 /** Firing rules shared by cards, the HUD and Weapons. Order breaks ties on older saves. */
 export const FORMS = {
   pistol: {
-    cryo: ['Rime', 'Wait 0.65 s between shots to freeze a target and scatter ice.'],
-    pyro: ['Flare', 'Ignite on impact. Hit burning enemies to set off a fiery blast.'],
+    cryo: ['Rime', 'Wait 0.65 s between shots to freeze a target and scatter 28-damage ice shards (+15 vs chilled).'],
+    pyro: ['Flare', 'Ignite on impact. Hit burning enemies to set off a 22-damage fiery blast.'],
   },
   rifle: {
-    cryo: ['Sleet', 'Three hits on one enemy in 1 s freeze it and fan out ice.'],
-    arc: ['Circuit', 'Hit two different enemies within 1.6 s. The beam shocks up to five enemies along the line.'],
-    pyro: ['Fuse', 'Every third shot plants a bomb. After 0.55 s it ignites the group.'],
-    breacher: ['Driver', 'Every fourth round pierces and throws a shockwave through the pack ahead.'],
+    cryo: ['Sleet', 'Three hits on one enemy in 1 s freeze it (0.6 s) and fan out 15-damage ice.'],
+    arc: ['Circuit', 'Hit two different enemies within 1.6 s. The beam shocks up to five enemies for 20 damage.'],
+    pyro: ['Fuse', 'Every third shot plants a 0.55 s bomb (24 dmg); abilities or swapped shots detonate it early for 36.'],
+    breacher: ['Driver', 'Every fourth round pierces and throws a 28-damage shockwave through the pack ahead.'],
   },
   shotgun: {
-    breacher: ['Gravity', 'Pull enemies together on impact. Hurl them apart 0.38 s later.'],
-    cryo: ['Hail', 'A wide fan pierces and chills. Catch chilled targets in the next blast to freeze them.'],
-    arc: ['Fork', 'Catch multiple targets in one spread to throw lightning between them.'],
+    breacher: ['Gravity', 'Pull enemies together on impact. Hurl them apart 0.38 s later for 34 damage (1.2 s well cooldown).'],
+    cryo: ['Hail', 'A wide fan pierces, chills and chips frozen foes (+12). Catch chilled targets in the next blast to freeze them.'],
+    arc: ['Fork', 'Catch multiple targets in one spread to throw 26-damage lightning between them.'],
   },
   plasma: {
-    arc: ['Halo', 'Every third hit pulses a shock field around you.'],
+    arc: ['Halo', 'Every third hit pulses two wide shock fields (145 u, 22 dmg) around you.'],
     cryo: ['Prism', 'Punch through a target to scatter piercing ice down two diagonal lanes.'],
   },
   rocket: {
-    pyro: ['Daybreak', 'Armed blasts scatter three delayed firebombs around the crater.'],
-    breacher: ['Quake', 'Armed blasts send three aftershocks forward. Aim down a crowded lane.'],
+    pyro: ['Daybreak', 'Armed blasts scatter three delayed firebombs (95 u, 48 dmg) around the crater.'],
+    breacher: ['Quake', 'Armed blasts send three aftershocks (92 u, 48 dmg) forward. Aim down a crowded lane.'],
   },
 } as const;
 type FormName<M> = M extends Record<string, readonly [infer N extends string, string]> ? N : never;

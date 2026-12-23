@@ -17,11 +17,11 @@ export function incomingDamageLimit(mode:DifficultyId,family:string):number {
 
 /** Each target takes the strongest triggered boon at full damage per window.
  * Stacking several blasts on the same pack has diminishing returns. */
-export const BOON_WINDOW_MS = 1000;
+export const BOON_WINDOW_MS = 450;
 export const EXPEDITION_BOONS = Object.freeze({
  story: Object.freeze({overlapDamage:1, passiveCharge:1}),
- standard: Object.freeze({overlapDamage:.6, passiveCharge:.5}),
- veteran: Object.freeze({overlapDamage:.3, passiveCharge:.25}),
+ standard: Object.freeze({overlapDamage:.75, passiveCharge:.55}),
+ veteran: Object.freeze({overlapDamage:.5, passiveCharge:.35}),
 });
 
 /** One pick per reward leaves the biggest gap in the opening kit. Veteran

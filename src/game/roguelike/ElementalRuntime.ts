@@ -13,7 +13,7 @@ import type {DamageCardKey} from '../abilities/RunStats';
 import {MUTATION_CATALOG} from './mutationCatalog';
 import type {MutationTarget} from './MutationRuntime';
 
-const DAMAGE_EFFECT_TAGS: Readonly<Record<string,MutationId>>={cross:'crossfire',ricochet:'ricochet-rounds',wallbounce:'ricochet-rounds',lance:'ice-lance','rod-src':'arc-filament','rod-anchor':'arc-filament','rod-line':'arc-filament',orb:'ball-lightning',frag:'fragmentation',thermal:'thermal-shock',brittle:'brittle-impact',meteor:'meteor-slam',ground:'ground-fault',pillar:'firestorm',mine:'aftershock',storm:'storm-network'};
+const DAMAGE_EFFECT_TAGS: Readonly<Record<string,MutationId>>={cross:'crossfire','cross-arc':'crossfire',ricochet:'ricochet-rounds',wallbounce:'ricochet-rounds',lance:'ice-lance','rod-src':'arc-filament','rod-anchor':'arc-filament','rod-line':'arc-filament',orb:'ball-lightning',frag:'fragmentation',thermal:'thermal-shock',brittle:'brittle-impact',meteor:'meteor-slam',ground:'ground-fault',pillar:'firestorm',mine:'aftershock',storm:'storm-network','incendiary-flare':'incendiary','wake-ring':'glacial-wake'};
 
 export type BoonEffect='frost'|'arc'|'burn'|'impact'|'leech'|'shield'|'overload'|'poison'|'charge'|'blast'|'combustion'|'shatter'|'field';
 export type BoonEffectSink = (kind:BoonEffect,x:number,y:number,targetX?:number,targetY?:number,radius?:number,durationMs?:number,angle?:number,metaId?:string,tier?:0|1|2|3|4)=>void;
@@ -26,6 +26,8 @@ type Host={
  combat:CombatSystem;targets:()=>readonly MutationTarget[];player:()=>Point;dashing?:()=>boolean;
  stacks:(id:number)=>number;burning:(id:number)=>boolean;clearChill:(id:number,chain?:string)=>void;clearBurn:(id:number)=>void;
  chill:(target:MutationTarget,stacks:number,duration:number,cause?:BuildCause,producer?:CryoChillProducer)=>boolean|void;
+ stripArmor?:(id:number,amount:number)=>number;
+ onShock?:()=>void;
  ignite:(target:MutationTarget,cause:BuildCause,id:string,react?:boolean,firestorm?:boolean,resonantSpread?:boolean,tick?:number,duration?:number)=>void;
  damage:(target:MutationTarget,amount:number,cause:BuildCause,id:string,source?:'status'|'boon',beforeDamage?:()=>void,card?:DamageCardKey,outcome?:string|false)=>boolean;
  push:(target:MutationTarget,dx:number,dy:number,cause:BuildCause,id:string)=>boolean|void;
@@ -53,11 +55,11 @@ export class ElementalRuntime{
  private fuses:Fuse[]=[];private fuseDash=0;private fuseSpent=false;
  private lastWeapon=new Map<number,BuildWeapon>();private lastHitDir=new Map<number,Point>();
  private fragmentationDirection=new Map<number,{shot:string;direction:Point}>();
- private orbs:Orb[]=[];private mines:Mine[]=[];private fields:Array<Point&{until:number;paid?:boolean}>=[];private cinderPools:CinderPool[]=[];
+ private orbs:Orb[]=[];private mines:Mine[]=[];private fields:Array<Point&{until:number;nextPulse?:number;paid?:boolean}>=[];private cinderPools:CinderPool[]=[];
  private charges:Charge[]=[];private demolitionChains=new Map<string,boolean>();private burnTicks=0;
  get protocolTriggers(){return this.h.combat.protocolTriggers;}
  private carriedCharge?: {cause: BuildCause; id: string; enemy: number};
- private rod:{id:number;until:number}|null=null;private rodBolts=0;
+ private rod:{id:number;until:number;hits:number;lastPos:Point;moved:number}|null=null;private rodBolts=0;private gridShocksForOrb=0;private orbSpawnReadyAt=0;
  constructor(private h:Host){}
  private form(id:AmplifierId){return handlingOf(this.h.combat.build,id);}
  private n(id:AmplifierId,key:string){return handlingNumber(this.h.combat.build,id,key)!;}
@@ -338,15 +340,55 @@ export class ElementalRuntime{
   }
  }
  private addFrostField(p:Point){this.prepareMovement();
-  if(this.form('glacial-wake')){
+  const form=this.form('glacial-wake');
+  if(form){
    const duration=this.n('glacial-wake','duration')*this.h.combat.potency('glacial-wake');
    if(this.fields.length>=this.n('glacial-wake','cap'))this.fields.shift();
-   this.fields.push({...p,until:this.time+duration});
+   this.fields.push({...p,until:this.time+duration,nextPulse:this.time+this.n('glacial-wake','interval')});
    this.h.effect('field',p.x,p.y,undefined,undefined,this.fieldRadius,duration);
+   if(form==='b'){
+    const id=this.h.combat.nextMutationEventId('wake-ring'),cause={chainId:id,depth:1};
+    const ringDmg=this.scaled('glacial-wake','ring');
+    this.h.effect('frost',p.x,p.y,undefined,undefined,this.fieldRadius);
+    for(const t of this.nearby(p,this.fieldRadius,6,undefined,p,v=>this.h.stacks(v.id)>0)){
+     this.strike(t,ringDmg,cause,`${id}:${t.id}`,'boon',undefined,'Frost ring');
+    }
+   }
    return;
   }
   if(this.fields.length>=this.v('glacial-wake','count'))this.fields.shift();this.fields.push({x:p.x,y:p.y,until:this.time+this.v('glacial-wake','duration')});this.h.effect('field',p.x,p.y,undefined,undefined,this.v('glacial-wake','radius'),this.v('glacial-wake','duration'));}
- private detonateOrb(orb:Orb){const card='ball-lightning';if(this.form(card)){this.blast(orb,this.scaled(card,'burst'),this.n(card,'radius'),this.n(card,'targets'),orb.cause,`${orb.id}:detonate`,'arc',undefined,this.n(card,'push'),true,'Orb burst');return;}this.blast(orb,this.v('ball-lightning','area'),this.v('ball-lightning','radius'),this.v('ball-lightning','targets'),orb.cause,`${orb.id}:detonate`,'arc',undefined,160);}
+ private spawnOrb(p:Point,cause:BuildCause,id:string,force=false){
+  if(!this.has('ball-lightning'))return;
+  if(!force&&this.time<this.orbSpawnReadyAt)return;
+  this.orbSpawnReadyAt=this.time+1400;
+  if(this.orbs.length>=this.v('ball-lightning','count'))this.orbs.shift();
+  const orb:Orb={x:p.x,y:p.y,until:this.time+this.v('ball-lightning','duration'),nextZap:this.time+this.v('ball-lightning','interval'),cause,id};
+  this.orbs.push(orb);this.h.effect('charge',orb.x,orb.y,undefined,undefined,this.v('ball-lightning','zapRadius'),this.v('ball-lightning','duration'));
+ }
+ private detonateOrb(orb:Orb){
+  const card='ball-lightning',form=this.form(card);
+  const shockMs=form?this.n(card,'shock'):300;
+  const r=form?this.n(card,'radius'):this.v(card,'radius');
+  const dmg=form?this.scaled(card,'burst'):this.v(card,'area');
+  const cap=form?this.n(card,'targets'):this.v(card,'targets');
+  const pushPower=form?this.n(card,'push'):160;
+  this.h.effect('arc',orb.x,orb.y,undefined,undefined,r);
+  const victims=this.nearby(orb,r,cap);
+  for(const t of victims){
+   const paid=this.strike(t,dmg,orb.cause,`${orb.id}:detonate:${t.id}`,'boon',undefined,'Orb burst');
+   this.shock(t,shockMs,orb.cause,`${orb.id}:detonate:${t.id}`,'primary',true);
+   if(pushPower>0&&(!form||paid)){const dx=t.x-orb.x,dy=t.y-orb.y,d=Math.hypot(dx,dy)||1;this.h.push(t,dx/d*pushPower,dy/d*pushPower,orb.cause,`${orb.id}:push:${t.id}`);}
+  }
+  if(form==='a'){
+   const hitIds=new Set(victims.map(v=>v.id));
+   const chain=this.nearby(orb,r+180,1,undefined,orb,v=>!hitIds.has(v.id))[0];
+   if(chain){
+    this.h.effect('arc',orb.x,orb.y,chain.x,chain.y);
+    this.strike(chain,dmg,orb.cause,`${orb.id}:chain:${chain.id}`,'boon',undefined,'Orb chain');
+    this.shock(chain,shockMs,orb.cause,`${orb.id}:chain:${chain.id}`,'primary',true);
+   }
+  }
+ }
  /** A hit that consumes a freeze (Shattershot, Icebreaker, Thermal Shock) lands before the kill is reported: remember which attack spent it so that attack's kill still counts as a frozen one. */
  private thawed=new Map<number,{until:number;chain?:string}>();
  clearFreeze(id:number,chain?:string){if(this.frozen(id))this.thawed.set(id,{until:this.time+THAW_GRACE_MS,chain});this.roots.delete(id);}
@@ -374,7 +416,11 @@ export class ElementalRuntime{
    const amount=t.immovable||t.resistant?350:duration;
    this.gridShocks.set(t.id,this.time+amount);
    this.h.stationEvent?.({kind:'status',actor:t.id,status:'shock',producer:producer??'power-grid',amount});
+   if(mode==='primary'&&this.has('ball-lightning')&&++this.gridShocksForOrb%3===0){
+    this.spawnOrb(t,cause,`${id}:grid-orb:${this.gridShocksForOrb}`);
+   }
   }
+  this.h.onShock?.();
   if(mode==='crosslink')return;
   for(const boon of ['superconductor','plasma-arc'] as const){
    if(!this.has(boon)||(boon==='superconductor'?this.h.stacks(t.id)<=0:!this.h.burning(t.id)))continue;
@@ -429,6 +475,10 @@ export class ElementalRuntime{
    return Math.hypot(at.x-pool.x,at.y-pool.y)<=radius&&this.h.visible(pool.anchor,at);
   });
  }
+ addCinderPool(p:Point,count=1){
+  const id=this.h.combat.nextMutationEventId('cinder-pool'),cause={chainId:id,depth:1};
+  for(let i=0;i<count;i++)this.cinder(p,cause,`${id}:${i}`);
+ }
  private cinder(p:Point,cause:BuildCause,id:string,cap=this.v('incendiary','poolCount'),anchor=p,firestorm=false){
   if(this.has('comet-trail')){
    cap=Math.min(cap,protocol('comet-trail','count'));
@@ -436,6 +486,23 @@ export class ElementalRuntime{
   }else if(this.cinderPools.length>=cap)this.cinderPools.shift();
   this.cinderPools.push({firestorm,x:p.x,y:p.y,anchor:{x:anchor.x,y:anchor.y},until:this.time+this.v('incendiary','poolDuration'),next:this.time+this.v('incendiary','poolInterval'),cause,id});
   this.h.effect('burn',p.x,p.y,undefined,undefined,this.v('incendiary','poolRadius'),this.v('incendiary','poolDuration'));
+ }
+ onFireZone(p:Point):boolean{
+  const cinder=this.cinderPools.some(pool=>pool.until>this.time&&Math.hypot(p.x-pool.x,p.y-pool.y)<=this.v('incendiary','poolRadius'));
+  return cinder;
+ }
+ onGlacialPatch(p:Point):boolean{
+  if(this.form('glacial-wake')!=='b')return false;
+  return this.fields.some(f=>f.until>this.time&&Math.hypot(p.x-f.x,p.y-f.y)<=this.fieldRadius);
+ }
+ checkLaunchedOrbSegment(from:Point,to:Point){
+  if(!this.orbs.length)return;
+  for(let i=this.orbs.length-1;i>=0;i--){
+   if(this.sweptEntry(this.orbs[i],from,to,48)!==null){
+    const [orb]=this.orbs.splice(i,1);
+    this.detonateOrb(orb);
+   }
+  }
  }
  burnTick(t:MutationTarget,cause:BuildCause,id:string){
   const boon='firestorm';
@@ -513,7 +580,18 @@ export class ElementalRuntime{
   if(form&&(t.arrivalProtected||(form==='a'?(trigger!=='dash'||!entryBurn):trigger!=='shot')))return false;
   if(!this.has('combustion')||!fell&&!this.h.burning(t.id)||!this.ready('combustion',(form?this.n(card,'cooldown'):this.v('combustion','cooldown')))||!this.first('combustion',shotId))return false;
   this.h.clearBurn(t.id);
-  if(form){this.blast(t,this.scaled(card,'damage'),this.n(card,'radius'),this.n(card,'targets'),cause,`${shotId}:combustion`,'combustion',undefined,this.n(card,'push'),true,undefined,'combustion',2);return true;}
+  if(form){
+   const r=this.n(card,'radius'),dmg=this.scaled(card,'damage'),push=this.n(card,'push');
+   this.h.effect('combustion',t.x,t.y,undefined,undefined,r,undefined,undefined,'combustion',2);
+   for(const v of this.nearby(t,r,this.n(card,'targets'))){
+    const hit=`${shotId}:combustion:${v.id}`;
+    const paid=this.strike(v,dmg,cause,hit,'boon',form==='a'?()=>this.h.ignite(v,cause,hit,false):undefined);
+    if(push>0&&paid){const dx=v.x-t.x,dy=v.y-t.y,d=Math.hypot(dx,dy)||1;this.h.push(v,dx/d*push,dy/d*push,cause,`${hit}:push`);}
+   }
+   if(form==='b'&&(t.resistant||t.immovable)&&this.h.targets().some(live=>live.id===t.id&&live.health>0))
+    this.h.ignite(t,cause,`${shotId}:smolder`,false,false,true,undefined,750);
+   return true;
+  }
   this.blast(t,this.v('combustion','area'),this.v('combustion','radius'),this.v('combustion','targets'),cause,`${shotId}:combustion`,'combustion',undefined,150,false,undefined,'combustion',2);
   return true;
  }
@@ -546,7 +624,7 @@ export class ElementalRuntime{
   }
   const previous=this.lastWeapon.get(t.id);this.lastWeapon.set(t.id,weapon);
   if(!this.form('crossfire')&&this.has('crossfire')&&previous&&previous!==weapon&&this.ready(`cross:${t.id}`,this.v('crossfire','cooldown'))){this.strike(t,this.v('crossfire','direct'),cause,`${id}:cross`);this.stagger(t,this.v('crossfire','duration'));this.h.effect('impact',t.x,t.y);}
-  if(projectileContact&&!t.arrivalProtected&&this.form('ricochet-rounds')==='b')this.handlingBounce(shot,t,t.id,incoming);
+  if(projectileContact&&!t.arrivalProtected&&this.form('ricochet-rounds')==='b')this.handlingBounce(shot,t,t.id,incoming,weapon);
   if(this.has('ricochet-rounds')&&!this.form('ricochet-rounds')&&this.ready('ricochet',this.v('ricochet-rounds','cooldown'))){const other=this.nearby(t,this.v('ricochet-rounds','radius'),this.v('ricochet-rounds','targets'),t.id)[0];if(other){this.strike(other,this.v('ricochet-rounds','direct'),cause,`${id}:ricochet`);this.h.effect('impact',t.x,t.y,other.x,other.y);}}
   if(!thermal)this.reachedChill(t,before.chill);
   if(weaponHit&&!t.arrivalProtected&&before.chill&&this.form('ice-lance'))this.handlingLance(shot,t,incoming,cause,id);
@@ -560,6 +638,7 @@ export class ElementalRuntime{
   }
   if(this.has('arc-filament')){
    if(this.rod&&this.rod.until<=this.time)this.rod=null;
+   const playerPos=this.h.player();
    if(this.rod&&this.rod.id!==t.id){
     const anchor=this.h.targets().find(x=>x.id===this.rod!.id&&x.health>0);
     if(anchor&&this.h.visible(t,anchor)){
@@ -571,20 +650,36 @@ export class ElementalRuntime{
        .sort((a,b)=>Math.hypot(a.x-t.x,a.y-t.y)-Math.hypot(b.x-t.x,b.y-t.y)||a.id-b.id).slice(0,this.v('arc-filament','targets'));
       for(const victim of lineTargets){this.strike(victim,this.v('arc-filament','bolt'),cause,`${id}:rod-line:${victim.id}`);this.shock(victim,this.v('arc-filament','shock'),cause,`${id}:rod-line:${victim.id}`,'primary',true);}
       if(this.has('ball-lightning')&&++this.rodBolts%this.v('ball-lightning','bolts')===0){
-       if(this.orbs.length>=this.v('ball-lightning','count'))this.orbs.shift();
        const relay=this.form('ball-lightning')==='b';
-       const orb:Orb={x:relay?t.x:(t.x+anchor.x)*.5,y:relay?t.y:(t.y+anchor.y)*.5,until:this.time+this.v('ball-lightning','duration'),nextZap:this.time+this.v('ball-lightning','interval'),cause,id:`${id}:orb:${this.rodBolts}`};
-       this.orbs.push(orb);this.h.effect('charge',orb.x,orb.y,undefined,undefined,this.v('ball-lightning','zapRadius'),this.v('ball-lightning','duration'));
+       this.spawnOrb(relay?t:{x:(t.x+anchor.x)*.5,y:(t.y+anchor.y)*.5},cause,`${id}:orb:${this.rodBolts}`,true);
       }
-      this.rod={id:t.id,until:this.time+this.v('arc-filament','duration')};
+      this.rod={id:t.id,until:this.time+this.v('arc-filament','duration'),hits:1,lastPos:{...playerPos},moved:0};
      }
     }else{
-     this.rod={id:t.id,until:this.time+this.v('arc-filament','duration')};
+     this.rod={id:t.id,until:this.time+this.v('arc-filament','duration'),hits:1,lastPos:{...playerPos},moved:0};
      this.h.effect('charge',t.x,t.y,undefined,undefined,28,800);
     }
    }else{
-    if(!this.rod)this.h.effect('charge',t.x,t.y,undefined,undefined,28,800);
-    this.rod={id:t.id,until:this.time+this.v('arc-filament','duration')};
+    if(!this.rod){
+     this.h.effect('charge',t.x,t.y,undefined,undefined,28,800);
+     this.rod={id:t.id,until:this.time+this.v('arc-filament','duration'),hits:1,lastPos:{...playerPos},moved:0};
+    } else {
+     this.rod.until=this.time+this.v('arc-filament','duration');
+     this.rod.moved+=Math.hypot(playerPos.x-this.rod.lastPos.x,playerPos.y-this.rod.lastPos.y);
+     this.rod.lastPos.x=playerPos.x;this.rod.lastPos.y=playerPos.y;
+     this.rod.hits++;
+     // Ground Discharge: solo enemy LoS check (no second enemy visible from t).
+     const alone=!this.h.targets().some(x=>x.health>0&&x.id!==t.id&&this.h.visible(t,x));
+     if(alone&&this.rod.hits>=4&&this.rod.moved>=60&&this.ready('rod-ground',1200)){
+      this.rod.hits=0;this.rod.moved=0;
+      this.h.effect('arc',playerPos.x,playerPos.y,t.x,t.y);
+      this.strike(t,this.v('arc-filament','discharge'),cause,`${id}:rod-anchor`);
+      this.shock(t,this.v('arc-filament','shock'),cause,`${id}:rod-anchor`,'primary',true);
+      if(this.has('ball-lightning')&&++this.rodBolts%this.v('ball-lightning','bolts')===0){
+       this.spawnOrb(t,cause,`${id}:orb:${this.rodBolts}`,true);
+      }
+     }
+    }
    }
   }
   return {skipBurn:thermal||combusted};
@@ -600,23 +695,36 @@ export class ElementalRuntime{
     forward>=0&&forward<=reach&&Math.abs(dx*uy-dy*ux)<=this.n(card,'halfWidth'));
   });
   const power=this.h.combat.potency(card);
+  const stacks=this.n(card,'stacks')??1;
   for(const other of hits)if(this.strike(other,this.n(card,'damage')*power,cause,`${id}:lance:${other.id}`)){
-   this.h.chill(other,1,this.n(card,'chill')*power,undefined,card);
+   this.h.chill(other,Math.min(3,this.h.stacks(other.id)+stacks),this.n(card,'chill')*power,undefined,card);
    this.h.effect('frost',t.x,t.y,other.x,other.y);
   }
  }
- private handlingBounce(shot:string,point:Point,exclude?:number,direction?:Point){
-  const card='ricochet-rounds',key=`handling-bounce:${shot}`;
+ private handlingBounce(shot:string,point:Point,exclude?:number,direction?:Point,_weapon?:BuildWeapon){
+  const card='ricochet-rounds',form=this.form(card),key=`handling-bounce:${shot}`;
   if(this.once.has(key)||(this.cooldowns.get('ricochet')??0)>this.time)return;
   const victim=this.nearby(point,this.n(card,'range'),1,exclude,point,t=>{
    if(t.arrivalProtected)return false;
-   if(!direction)return true;
-   const dx=t.x-point.x,dy=t.y-point.y;
-   return dx*direction.x+dy*direction.y>=Math.hypot(dx,dy)*Math.hypot(direction.x,direction.y)*Math.cos(this.n(card,'halfAngle')*Math.PI/180);
+   if(!direction||form==='a')return true;
+   const dx=t.x-point.x,dy=t.y-point.y,d=Math.hypot(dx,dy),dirLen=Math.hypot(direction.x,direction.y);
+   if(!d||!dirLen)return false;
+   const cos=(dx*direction.x+dy*direction.y)/(d*dirLen);
+   // Edge Bounce (B): lateral 45°–105° band.
+   return cos<=Math.cos(this.n(card,'minAngle')*Math.PI/180)&&cos>=Math.cos(this.n(card,'maxAngle')*Math.PI/180);
   })[0];
-  if(victim&&this.strike(victim,this.n(card,'damage')*this.h.combat.potency(card),{chainId:shot,depth:1},`${shot}:wallbounce`)){
+  const cause={chainId:shot,depth:1};
+  if(victim&&this.strike(victim,this.n(card,'damage')*this.h.combat.potency(card),cause,`${shot}:wallbounce`)){
    this.first('handling-bounce',shot);this.ready('ricochet',this.n(card,'cooldown'));
    this.h.effect('impact',point.x,point.y,victim.x,victim.y);
+   if(form==='a'){
+    const push=this.n(card,'push');
+    if(push>0){const dx=victim.x-point.x,dy=victim.y-point.y,d=Math.hypot(dx,dy)||1;this.h.push(victim,dx/d*push,dy/d*push,cause,`${shot}:wallbounce-push`);}
+    // Inherit weapon Core status on Wall Bank!
+    if(this.has('cryogenic'))this.h.chill(victim,Math.min(3,this.h.stacks(victim.id)+1),this.v('cryogenic','duration'),cause,'cryogenic');
+    if(this.has('incendiary'))this.h.ignite(victim,cause,`${shot}:wallbounce-burn`,true,false,false);
+    if(this.has('arc-filament'))this.shock(victim,this.v('arc-filament','shock'),cause,`${shot}:wallbounce-shock`,'primary',true);
+   }
    return victim;
   }
  }
@@ -629,17 +737,30 @@ export class ElementalRuntime{
  }
  crossfirePrimary(shot:string,t:MutationTarget,weapon:BuildWeapon,swap:number){
   const cause={chainId:shot,depth:1},id=`${shot}:element:${t.id}`;
-  const card='crossfire';
+  const card='crossfire',form=this.form(card);
   if(!this.first('cross-primary',cause.chainId))return;
   const previous=this.crossfirePrimer;
   this.crossfirePrimer={id:t.id,x:t.x,y:t.y,weapon,swap,until:this.time+this.n(card,'window')};
   if(!previous||previous.until<this.time||previous.swap>=swap||previous.weapon===weapon)return;
-  const valid=this.form(card)==='a'?previous.id===t.id:
+  const valid=form==='a'?previous.id===t.id:
    previous.id!==t.id&&Math.hypot(t.x-previous.x,t.y-previous.y)<=this.n(card,'range');
   if(valid&&this.h.targets().some(live=>live.id===t.id&&live.health>0)&&(this.cooldowns.get(card)??0)<=this.time&&
    this.strike(t,this.scaled(card,'damage'),cause,`${id}:cross`)){
    this.ready(card,this.n(card,'cooldown'));
-   this.stagger(t,this.scaled(card,'stagger'));this.h.effect('impact',t.x,t.y);
+   const shockMs=this.n(card,'shock');
+   this.stagger(t,this.scaled(card,'stagger'));
+   this.shock(t,shockMs,cause,`${id}:cross`,'primary',true);
+   if(form==='a'){
+    this.h.stripArmor?.(t.id,this.n(card,'strip'));
+    this.h.effect('arc',t.x,t.y);
+   }else{
+    const first=this.h.targets().find(live=>live.id===previous.id&&live.health>0);
+    if(first){
+     this.strike(first,this.scaled(card,'arc'),cause,`${id}:cross-arc`);
+     this.shock(first,shockMs,cause,`${id}:cross-arc`,'primary',true);
+     this.h.effect('arc',t.x,t.y,first.x,first.y);
+    }else this.h.effect('arc',previous.x,previous.y,t.x,t.y);
+   }
   }
  }
  checkShotSegment(from:Point,to:Point,clipped=false){
@@ -684,7 +805,16 @@ export class ElementalRuntime{
  }
  private detonateFuse(fuse:Fuse){
   const card='volatile-remains';
-  this.blast(fuse,this.scaled(card,'damage'),this.n(card,'radius'),this.n(card,'targets'),fuse.cause,fuse.id,'blast',undefined,this.n(card,'launch'),true);
+  const r=this.n(card,'radius'),dmg=this.scaled(card,'damage'),push=this.n(card,'launch');
+  this.h.effect('combustion',fuse.x,fuse.y,undefined,undefined,r);
+  for(const t of this.nearby(fuse,r,this.n(card,'targets'))){
+   const hit=`${fuse.id}:${t.id}`;
+   const paid=this.strike(t,dmg,fuse.cause,hit,'boon');
+   if(paid){
+    if(this.h.targets().some(live=>live.id===t.id&&live.health>0))this.h.ignite(t,fuse.cause,`${hit}:burn`,true,false,false,undefined,1500);
+    if(push>0){const dx=t.x-fuse.x,dy=t.y-fuse.y,d=Math.hypot(dx,dy)||1;this.h.push(t,dx/d*push,dy/d*push,fuse.cause,`${hit}:push`);}
+   }
+  }
  }
  onDash(start:Point){
   if(this.form('volatile-remains')==='b'){this.fuseDash++;this.fuseSpent=false;}
@@ -702,21 +832,24 @@ export class ElementalRuntime{
    this.h.effect('charge',start.x,start.y,undefined,undefined,this.v('aftershock','trigger'),this.v('aftershock','arm'));
   }
  }
- private handlingFragments(t:MutationTarget,ux:number,uy:number,cause:BuildCause,id:string){
+ private handlingFragments(t:MutationTarget,ux:number,uy:number,cause:BuildCause,id:string,burning=false){
   const card='fragmentation',side=this.form(card)==='b',ax=side?-uy:ux,ay=side?ux:uy;
   const minDot=Math.cos(this.n(card,'halfAngle')*Math.PI/180);
   const along=(other:Point)=>(other.x-t.x)*ax+(other.y-t.y)*ay;
   const victims=this.nearby(t,this.n(card,'reach'),this.n(card,'targets'),t.id,t,other=>{
    const dot=along(other);return (side?Math.abs(dot):dot)>=(Math.hypot(other.x-t.x,other.y-t.y)||1)*minDot;
   });
-  for(const victim of victims)if(this.strike(victim,this.scaled(card,'damage'),cause,`${id}:frag:${victim.id}`)){
-   this.h.effect('impact',t.x,t.y,victim.x,victim.y);
+  const dmg=this.scaled(card,'damage')*(burning?1.3:1);
+  for(const victim of victims)if(this.strike(victim,dmg,cause,`${id}:frag:${victim.id}`)){
+   this.h.effect(burning?'burn':'impact',t.x,t.y,victim.x,victim.y);
+   if(burning&&this.h.targets().some(live=>live.id===victim.id&&live.health>0))this.h.ignite(victim,cause,`${id}:frag-burn:${victim.id}`,true,false,false,undefined,1500);
    const shove=this.n(card,'push')*(side&&along(victim)<0?-1:1);
    this.h.push(victim,ax*shove,ay*shove,cause,`${id}:frag-push:${victim.id}`);
   }
  }
  kill(t:MutationTarget,source:'direct'|'secondary',cause:BuildCause){
   const next={chainId:cause.chainId,depth:cause.depth+1},id=`${cause.chainId}:death:${t.id}`;
+  const wasBurning=this.h.burning(t.id);
   const fuse=this.form('volatile-remains');
   if(fuse&&next.depth<=BUILD_LIMITS.maxDepth){
    const card='volatile-remains',delay=this.n(card,fuse==='a'?'delay':'life');
@@ -728,15 +861,22 @@ export class ElementalRuntime{
    const form=this.form('fragmentation'), lethal=this.fragmentationDirection.get(t.id);
    const raw=(form?(lethal?.shot===cause.chainId?lethal.direction:undefined):this.lastHitDir.get(t.id))??{x:t.x-this.h.player().x,y:t.y-this.h.player().y};
    const len=Math.hypot(raw.x,raw.y)||1,ux=raw.x/len,uy=raw.y/len;
-   if(form)this.handlingFragments(t,ux,uy,next,id);
+   if(form)this.handlingFragments(t,ux,uy,next,id,wasBurning);
    else {
     const radius=this.v('fragmentation','radius');
     const cone=this.nearby(t,radius,this.v('fragmentation','targets'),t.id).filter(other=>{const dx=other.x-t.x,dy=other.y-t.y,d=Math.hypot(dx,dy)||1;return(dx*ux+dy*uy)/d>=FRAGMENTATION_MIN_DOT;});
-    if(cone.length){this.h.effect('impact',t.x,t.y,undefined,undefined,radius,undefined,Math.atan2(uy,ux));for(const victim of cone){this.strike(victim,this.v('fragmentation','area'),next,`${id}:frag:${victim.id}`);this.h.push(victim,ux*140,uy*140,next,`${id}:frag-push:${victim.id}`);}}
+    if(cone.length){this.h.effect('impact',t.x,t.y,undefined,undefined,radius,undefined,Math.atan2(uy,ux));const dmg=this.v('fragmentation','area')*(wasBurning?1.3:1);for(const victim of cone){this.strike(victim,dmg,next,`${id}:frag:${victim.id}`);if(wasBurning)this.h.ignite(victim,next,`${id}:frag-burn:${victim.id}`,true,false,false,undefined,1500);this.h.push(victim,ux*140,uy*140,next,`${id}:frag-push:${victim.id}`);}}
    }
   }
   this.fragmentationDirection.delete(t.id);
-  if(this.has('incendiary')&&this.h.burning(t.id)&&next.depth<=3&&this.first('cinder',cause.chainId)){
+  if(this.has('incendiary')&&wasBurning&&next.depth<=3&&this.first('cinder',cause.chainId)){
+   const poolRadius=this.v('incendiary','poolRadius');
+   const pool=this.cinderPools.find(p=>p.until>this.time&&Math.hypot(t.x-p.x,t.y-p.y)<=poolRadius+t.radius);
+   if(pool){
+    const flareR=this.v('incendiary','flareRadius'),flareDmg=this.v('incendiary','flare');
+    this.h.effect('combustion',pool.x,pool.y,undefined,undefined,flareR);
+    for(const victim of this.nearby(pool,flareR,6,t.id))this.strike(victim,flareDmg,next,`${id}:incendiary-flare:${victim.id}`);
+   }
    this.cinder(t,next,`${id}:cinder`);
   }
   if(this.has('glacial-wake')&&!this.form('glacial-wake')&&this.h.stacks(t.id)>0&&this.first('wake',cause.chainId))this.addFrostField(t);
@@ -831,8 +971,16 @@ export class ElementalRuntime{
    const trigger=form?this.n(card,'trigger'):this.v(card,'trigger');
    if(this.time>=mine.armAt&&(form?this.h.targets():active).some(t=>t.health>0&&(!form||!t.arrivalProtected)&&Math.hypot(t.x-mine.x,t.y-mine.y)<=trigger+t.radius&&this.h.visible(mine,t))){
     this.mines.splice(i,1);
-    if(form)this.blast(mine,this.scaled(card,'damage'),this.n(card,'radius'),this.n(card,'targets'),mine.cause,mine.id,'blast',undefined,this.n(card,'launch'),true);
-    else this.blast(mine,this.v('aftershock','area'),this.v('aftershock','radius'),this.v('aftershock','targets'),mine.cause,mine.id,'blast',undefined,CONCUSSION_LAUNCH_SPEED);
+    if(form){
+     const r=this.n(card,'radius'),dmg=this.scaled(card,'damage'),push=this.n(card,'launch'),shockMs=this.n(card,'shock');
+     this.h.effect('arc',mine.x,mine.y,undefined,undefined,r);
+     for(const t of this.nearby(mine,r,this.n(card,'targets'))){
+      const paid=this.strike(t,dmg,mine.cause,`${mine.id}:${t.id}`,'boon');
+      this.shock(t,shockMs,mine.cause,`${mine.id}:${t.id}`,'primary',true);
+      if(paid&&push>0){const dx=t.x-mine.x,dy=t.y-mine.y,d=Math.hypot(dx,dy)||1;this.h.push(t,dx/d*push,dy/d*push,mine.cause,`${mine.id}:push:${t.id}`);}
+     }
+    }
+    else this.blast(mine,this.v('aftershock','area'),this.v('aftershock','radius'),this.v('aftershock','targets'),mine.cause,mine.id,'arc',undefined,CONCUSSION_LAUNCH_SPEED);
    }
   }
   const player=this.h.player(),dashing=this.h.dashing?.()??false;
@@ -849,9 +997,25 @@ export class ElementalRuntime{
    }
   }
   this.fields=this.fields.filter(f=>f.until>this.time);
+  const wakeForm=this.form('glacial-wake');
+  if(wakeForm&&this.fields.length){
+   const interval=this.n('glacial-wake','interval'),frostDmg=this.scaled('glacial-wake','damage'),chillMs=this.v('cryogenic','duration');
+   for(const field of this.fields){
+    if(field.nextPulse!==undefined&&field.nextPulse<=this.time){
+     field.nextPulse+=interval;
+     const pulseId=this.h.combat.nextMutationEventId('wake'),cause={chainId:pulseId,depth:1};
+     for(const t of active){
+      if(t.health<=0||t.arrivalProtected||Math.hypot(t.x-field.x,t.y-field.y)>this.fieldRadius+t.radius||!this.h.visible(field,t))continue;
+      const alreadyChilled=this.h.stacks(t.id)>0||this.frozen(t.id);
+      this.h.chill(t,Math.min(3,this.h.stacks(t.id)+1),chillMs,undefined,'glacial-wake');
+      if(alreadyChilled){this.strike(t,frostDmg,cause,`${pulseId}:glacial-wake:${t.id}`,'boon',undefined,'Frostbite');field.paid=true;}
+     }
+    }
+   }
+  }
   for(const controls of [this.roots,this.shocks,this.staggers])for(const[id,until]of controls)if(until<=this.time||!active.some(t=>t.id===id&&t.health>0))controls.delete(id);
  }
- reset(){this.crossfirePrimer=undefined;this.fuses=[];this.fuseDash=0;this.fuseSpent=false;this.returnSeeds=[];this.carriedCharge=undefined;this.thawed.clear();this.charges=[];this.demolitionChains.clear();this.burnTicks=0;this.time=0;this.cooldowns.clear();this.once.clear();this.roots.clear();this.shocks.clear();this.gridShocks.clear();this.staggers.clear();this.lastWeapon.clear();this.lastHitDir.clear();this.fragmentationDirection.clear();this.orbs=[];this.mines=[];this.fields=[];this.cinderPools=[];this.rod=null;this.rodBolts=0;}
+ reset(){this.crossfirePrimer=undefined;this.fuses=[];this.fuseDash=0;this.fuseSpent=false;this.returnSeeds=[];this.carriedCharge=undefined;this.thawed.clear();this.charges=[];this.demolitionChains.clear();this.burnTicks=0;this.time=0;this.cooldowns.clear();this.once.clear();this.roots.clear();this.shocks.clear();this.gridShocks.clear();this.staggers.clear();this.lastWeapon.clear();this.lastHitDir.clear();this.fragmentationDirection.clear();this.orbs=[];this.mines=[];this.fields=[];this.cinderPools=[];this.rod=null;this.rodBolts=0;this.gridShocksForOrb=0;this.orbSpawnReadyAt=0;}
  /** Only scalar snapshots cross the presentation boundary. Expired and displaced sites disappear immediately. */
  forEachBoonSite(visit:BoonSiteVisitor){
   for(const field of this.fields)if(field.until>this.time)
