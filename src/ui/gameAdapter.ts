@@ -453,9 +453,26 @@ export function hasAudioDirector(audio: object): audio is GameAudioDirector {
   return DIRECTOR_METHODS.every(key => typeof candidate[key] === 'function');
 }
 
+const plateBrokenAudioIds = new WeakMap<object, Set<number>>();
+function getPlateBrokenIds(audio: object): Set<number> {
+  let set = plateBrokenAudioIds.get(audio);
+  if (!set) {
+    set = new Set<number>();
+    plateBrokenAudioIds.set(audio, set);
+  }
+  return set;
+}
+
 /** Never double-play the director and the legacy synthesis path. */
 export function forwardAudioEffect(audio: LegacyAudio, effect: GameEffect, listener: {x: number; y: number}): void {
-  if (hasAudioDirector(audio)) { audio.handleEffect(effect, listener); return; }
+  if (hasAudioDirector(audio)) {
+    // Track immediate frame-0 armor-break contacts so syncAudioDirector does not double-fire alert-armor-break.
+    if (effect.type === 'hit' && effect.plateBroken && effect.targetId !== undefined) {
+      getPlateBrokenIds(audio).add(effect.targetId);
+    }
+    audio.handleEffect(effect, listener);
+    return;
+  }
   if (effect.contact) audio.playConfirmedHit(effect.contact !== 'damage');
   if (effect.type === 'shot') {
     audio[WEAPON_AUDIO_METHODS[effect.weapon ?? 'pistol']]();
@@ -546,6 +563,7 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
   if (lifecycle.revision !== game.roomRevision || lifecycle.inRoom && !inRoom) {
     // An explicit exit invalidates entity loops even for adjacent rooms of the same environment.
     audio.setEnvironment(null);
+    plateBrokenAudioIds.get(audio)?.clear();
     lifecycle.inRoom = false;
     lifecycle.room = undefined;
     lifecycle.revision = game.roomRevision;
@@ -583,12 +601,15 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
     if (next.slick && !previous?.slick) transport.playAlert('slip');
     if (previous?.sealed && !next.sealed) transport.playAlert('release');
     if ((next.canceled ?? 0) > (previous?.canceled ?? 0)) transport.playAlert('resolved');
+    const plateBrokenIds = plateBrokenAudioIds.get(audio);
     for (const enemy of game.enemies.snapshot.enemies) {
       enemies.set(enemy.id, enemy);
       const before = previous?.enemies.get(enemy.id);
       const announced = !before && (enemy.champion || enemy.elite);
       const alive = enemy.health > 0;
-      const armor = alive && before && before.armor > 0 && enemy.armor <= 0;
+      const armorEdge = alive && before && before.armor > 0 && enemy.armor <= 0;
+      const hadPlateBreak = plateBrokenIds?.size ? plateBrokenIds.delete(enemy.id) : false;
+      const armor = armorEdge && !hadPlateBreak;
       const charge = alive && enemy.chargeMs > 0 && !before?.chargeMs;
       const exposed = alive && enemy.wallStunAngle !== undefined && before?.wallStunAngle === undefined;
       const pod = alive && enemy.podStage === 'opening' && before?.podStage !== 'opening';

@@ -11,7 +11,23 @@ import { BodyFoley, type BodyLayer } from './bodyFoley';
 import { MixEngine, type MixVoice, type VoiceOptions } from './MixEngine';
 import { SYNTH_SAMPLE_RATE, cueSeed, synthesize, type AudioBus, type CueRecipe } from './synthesis';
 import { ABILITY_RECIPES, abilityLoopRecipe, abilityRecipe } from './abilityCues';
-import { BODY_CUES, SIGNATURE_CUES, COMBAT_RECIPES, ELITE_CUES, HIT_ACCENTS, enemyRecipe, impactRecipe, weaponRecipe, type ImpactCueId, type WeaponCueId } from './combatCues';
+import {
+  BODY_CUES,
+  BULLET_WALL_CUE,
+  COMBAT_RECIPES,
+  ELITE_CUES,
+  HIT_ACCENTS,
+  HIT_CONFIRM_CUES,
+  HIT_PREWARM_RECIPES,
+  MATERIAL_IMPACT_CUES,
+  SIGNATURE_CUES,
+  SUB_PUNCH_CUES,
+  enemyRecipe,
+  impactRecipe,
+  weaponRecipe,
+  type ImpactCueId,
+  type WeaponCueId,
+} from './combatCues';
 import { ENVIRONMENT_PROFILES, ENVIRONMENT_RECIPES, HEARTBEAT_RECIPE } from './environmentCues';
 import { ALERTS, type AlertCue } from './alertCues';
 import { UI_RECIPES, uiRecipe } from './uiCues';
@@ -49,6 +65,20 @@ const WEAPON_CLIPS: Readonly<Record<WeaponCueId, string>> = {
   plasma: 'weapon-plasma-discharge',
   rocket: 'weapon-rocket-launch',
 };
+const MASS_PITCH: Readonly<Record<string, number>> = {
+  crawler: 1.16, stalker: 1.05, spitter: .98, carrier: .87, brute: .77,
+  champion: .74, warden: .70, matron: .70, queen: .70,
+};
+/** Forward-compatible contact metadata for parallel GameEffect contract extensions. */
+type ContactEffect = Omit<GameEffect, 'contact'> & {
+  readonly contact?: 'damage' | 'armor' | 'blocked' | 'wall';
+  readonly damageRatio?: number;
+  readonly absorbedByArmor?: number;
+  readonly healthDamage?: number;
+  readonly overkill?: number;
+  readonly critKind?: string;
+  readonly critMultiplier?: number;
+};
 async function audioBytes(path: string) {
   const response = await fetch(import.meta.env.BASE_URL + 'assets/audio/' + path);
   if (!response.ok) throw new Error('Audio unavailable: ' + path);
@@ -75,6 +105,14 @@ export class AudioSystem implements GameAudioDirector {
   private readonly variants = new Map<string, number>();
   private readonly swarmVoices: MixVoice[] = [];
   private readonly lastPlayed = new Map<string, number>();
+  private readonly contactCooldown = new Map<string, { at: number; rank: number }>();
+  private hitStreak = 0;
+  private lastHitAt = -Infinity;
+  private killStreak = 0;
+  private lastKillAt = -Infinity;
+  private burstAt = -Infinity;
+  private burstConfirmCount = 0;
+  private burstBodyEmitted = false;
   private readonly loops = new Map<string, Loop>();
   private readonly stems = new Map<MusicSample, MixVoice>();
   private scoreScene: AudioCombatState['scoreScene'] = 'combat';
@@ -129,6 +167,8 @@ export class AudioSystem implements GameAudioDirector {
     if (jobs.length) {
       for (const weapon of ['pistol','rifle','shotgun','plasma','rocket'] as const)
         for (let variant=1; variant<=2; variant++) jobs.push({recipe:weaponRecipe(weapon), variant});
+      for (const recipe of HIT_PREWARM_RECIPES)
+        for (let variant=1; variant<=2; variant++) jobs.push({recipe, variant});
       for (const kind of ['freeze','shatter','reactor'] as const)
         this.elementalBuffers.set(kind, this.pcmBuffer(elementalCueSamples(kind, SYNTH_SAMPLE_RATE), SYNTH_SAMPLE_RATE));
     }
@@ -323,8 +363,8 @@ export class AudioSystem implements GameAudioDirector {
     }
     if(effect.bodyImpact){this.cue(HIT_ACCENTS.carom,{pan,distance,level:.88});return;}
     if (effect.type === 'melee-miss') {
-      const now = performance.now();
-      if (now - this.lastMeleeMissAt >= 1500) {
+      const now = this.context?.currentTime ?? -Infinity;
+      if (Number.isFinite(now) && now - this.lastMeleeMissAt >= 1.5) {
         this.lastMeleeMissAt = now;
         this.alert('exposed', { pan, distance, level: .45 });
       }
@@ -341,7 +381,7 @@ export class AudioSystem implements GameAudioDirector {
       this.weapon(effect.weapon ?? 'pistol', pan, distance);
       if(effect.form)this.cue(SIGNATURE_CUES[effect.form],{pan,distance,level:.67},'evolved-shot',.082);
     }
-    else if (effect.type === 'hit' && (effect.contact || effect.weapon)) this.contact(effect, pan, distance);
+    else if (effect.type === 'hit') this.contact(effect as ContactEffect, pan, distance);
     else if (effect.type === 'corpse') {
       // The body sounds through bodyImpact when it meets the deck.
       this.enemy(effect.family ?? 'crawler', 'death', effect.elite, pan, distance, undefined, cueSeed(`fall:${effect.id}:${effect.x}`));
@@ -471,7 +511,8 @@ export class AudioSystem implements GameAudioDirector {
     const pending = [...this.pendingBuffers.values()];
     this.pendingBuffers.clear();
     for (const callbacks of pending) for (const callback of callbacks) callback();
-    this.buffers.clear(); this.sfxBuffers.clear(); this.cueBuffers.clear(); this.elementalBuffers.clear(); this.frozenIds.clear(); this.lastPlayed.clear(); this.variants.clear(); this.previousCombat = null;
+    this.buffers.clear(); this.sfxBuffers.clear(); this.cueBuffers.clear(); this.elementalBuffers.clear(); this.frozenIds.clear(); this.lastPlayed.clear(); this.contactCooldown.clear(); this.variants.clear(); this.previousCombat = null;
+    this.resetHitState();
     this.mixer?.destroy(); this.mixer = null;
     const context = this.context; this.context = null;
     context?.removeEventListener('statechange', this.stateChanged);
@@ -493,8 +534,49 @@ export class AudioSystem implements GameAudioDirector {
   private buffer(recipe: CueRecipe, variant = 0): AudioBuffer {
     const key = `${recipe.id}:${variant}`;
     let buffer = this.cueBuffers.get(key);
-    if (!buffer) { buffer = this.pcmBuffer(synthesize(recipe, SYNTH_SAMPLE_RATE, variant), SYNTH_SAMPLE_RATE); this.cueBuffers.set(key, buffer); }
+    if (!buffer) {
+      const rate = recipe.sampleRate ?? SYNTH_SAMPLE_RATE;
+      buffer = this.pcmBuffer(synthesize(recipe, rate, variant), rate);
+      this.cueBuffers.set(key, buffer);
+    }
     return buffer;
+  }
+  private nextVariant(key: string, count = 3): number {
+    const v = (this.variants.get(key) ?? 0) % count;
+    this.variants.set(key, v + 1);
+    return v;
+  }
+  private admitContact(key: string, interval: number, rank: number): boolean {
+    if (!this.audible()) return false;
+    const now = this.context!.currentTime;
+    const prev = this.contactCooldown.get(key);
+    if (prev && now - prev.at < interval && rank <= prev.rank) return false;
+    this.contactCooldown.set(key, { at: now, rank });
+    return true;
+  }
+  private resetHitState(): void {
+    this.contactCooldown.clear();
+    this.hitStreak = 0;
+    this.lastHitAt = -Infinity;
+    this.killStreak = 0;
+    this.lastKillAt = -Infinity;
+    this.burstAt = -Infinity;
+    this.burstConfirmCount = 0;
+    this.burstBodyEmitted = false;
+    this.lastMeleeMissAt = -Infinity;
+  }
+  private playCrisp(recipe: CueRecipe, options: Partial<VoiceOptions> = {}, variantKey = recipe.id): MixVoice | null {
+    if (!this.audible()) return null;
+    const buffer = this.buffer(recipe, this.nextVariant(variantKey, 3));
+    return buffer ? this.mixer!.play(buffer, {
+      bus: recipe.bus,
+      priority: recipe.priority ?? 55,
+      group: recipe.id,
+      fastAttack: true,
+      stealOldest: recipe.bus === 'confirm',
+      minDistanceGain: recipe.bus === 'confirm' ? .55 : undefined,
+      ...options,
+    }) : null;
   }
   private playSfx(
     clipId: string,
@@ -512,31 +594,182 @@ export class AudioSystem implements GameAudioDirector {
     if (fallback) {
       const buffer = this.buffer(fallback);
       if (buffer) {
-        const { rate: _rate, level, bus, priority, ...rest } = options;
-        return this.mixer!.play(buffer, { bus: fallback.bus ?? bus, priority: fallback.priority ?? priority ?? 45, group: fallback.id, level, ...rest });
+        const { level, bus, priority, ...rest } = options;
+        return this.mixer!.play(buffer, { bus: bus ?? fallback.bus, priority: priority ?? fallback.priority ?? 45, group: fallback.id, level, ...rest });
       }
     }
     return null;
   }
-  private contact(e: GameEffect, pan: number, distance: number): void {
-    const material = e.contact === 'armor' ? 'armor' : e.weapon === 'plasma' ? 'plasma-hit' : 'flesh';
-    const cue = !e.contact ? 'wall' : e.contact === 'blocked' ? 'blocked' : e.lethal ? 'kill' : material;
-    if (!e.weapon || !e.damage || e.damage <= 0) {
-      this.playImpact(cue, {pan, distance, level: e.contact ? .53 : .32});
+  private playImpactPriority(id: ImpactCueId, rank: number, options: Partial<VoiceOptions> = {}, key?: string, interval?: number): MixVoice | null {
+    const route = IMPACT_SFX_MAP[id];
+    const recipe = impactRecipe(id);
+    const gateKey = key ?? recipe.id;
+    const gap = interval ?? route.interval ?? recipe.interval ?? .055;
+    if (!this.admitContact(gateKey, gap, rank)) return null;
+    if (this.options.loadSamples !== false) {
+      const sfx = this.sfxBuffers.get(route.clipId);
+      if (sfx) return this.mixer!.play(sfx, {
+        bus: recipe.bus, priority: route.priority ?? recipe.priority ?? 45, level: route.level, rate: route.rate,
+        group: gateKey, fastAttack: true, minDistanceGain: .55, ...options,
+      });
+    }
+    const buffer = this.buffer(recipe);
+    return buffer ? this.mixer!.play(buffer, {
+      bus: recipe.bus, priority: route.priority ?? recipe.priority ?? 45, level: route.level, rate: route.rate,
+      group: recipe.id, fastAttack: true, minDistanceGain: .55, ...options,
+    }) : null;
+  }
+  private contact(e: ContactEffect, pan: number, distance: number): void {
+    // Wall bullet ricochet: crisp 64 ms metallic tink, never the bulkhead body-slam.
+    if (!e.contact || e.contact === 'wall') {
+      if (this.admitContact('impact:bullet-wall', BULLET_WALL_CUE.interval ?? .04, -1)) {
+        const pitch = .94 + this.nextVariant('wall-pitch', 4) * .045;
+        this.playCrisp(BULLET_WALL_CUE, { pan, distance, rate: pitch, level: .28, priority: 26, fastAttack: true }, 'bullet-wall');
+      }
       return;
     }
-    const heavy = (e.pellets ?? 0) >= 3 || e.weapon === 'rocket' || e.plateBroken;
-    const step = this.variants.get('contact') ?? 0;
-    const pitch = (heavy ? .86 : e.precision ? 1.08 : 1) * [1,.965,1.04,.99][step];
-    // Keep distinct rate limits for front and rear even when both land in one tick.
-    const key = e.pierced ? 'impact:rear' : e.plateBroken ? 'impact:break' : 'impact:weapon:' + cue;
-    const level = e.lethal ? .78 : heavy ? .75 : .58;
-    if (!this.playImpact(cue, {pan, distance, rate: pitch, level}, key)) return;
-    this.variants.set('contact',(step+1)%4);
-    const rupture=e.contact==='damage'&&(e.lethal||heavy||e.precision);
-    const accent = e.plateBroken ? HIT_ACCENTS.fracture : e.pierced ? HIT_ACCENTS.through : rupture ? HIT_ACCENTS.rupture : HIT_ACCENTS.strike;
-    this.cue(accent, {pan:pan*.52,distance:distance*.35,rate:pitch,
-      level:accent!==HIT_ACCENTS.strike?.88:heavy||e.lethal||e.exposedHit||e.precision?.75:.54});
+
+    const isCrit = !!(e.precision || e.critKind || (e.critMultiplier ?? 1) > 1);
+    const isExposed = !!e.exposedHit;
+    const isBreak = !!e.plateBroken;
+    const isKill = !!e.lethal;
+    const rank = isKill ? 4 : isBreak ? 3 : (isCrit || isExposed) ? 2 : e.contact === 'blocked' ? 0 : 1;
+
+    const now = this.context?.currentTime ?? 0;
+    const inBurst = now - this.burstAt <= .018;
+    if (!inBurst) {
+      this.burstAt = now;
+      this.burstConfirmCount = 0;
+      this.burstBodyEmitted = false;
+    }
+    const confirmIndex = this.burstConfirmCount++;
+    const confirmDelay = Math.min(2, confirmIndex) * .022;
+
+    // Target mass pitch scaling (chitin higher, heavy/boss lower).
+    const baseMass = e.guardian ? .70 : e.pod ? 1.08 : (e.family ? MASS_PITCH[e.family] : undefined) ?? 1;
+    const massPitch = e.elite ? baseMass * .91 : baseMass;
+
+    // Ability / boon / status hits (!e.weapon): clean scaled confirm ticks + spatial body.
+    if (!e.weapon || !e.damage || e.damage <= 0) {
+      const sampleCue: ImpactCueId = e.contact === 'blocked' ? 'blocked' : isKill ? 'kill' : e.contact === 'armor' ? 'armor' : 'flesh';
+      const sampleLevel = isKill ? .86 : e.contact === 'armor' ? .64 : e.contact === 'blocked' ? .52 : .60;
+      this.playImpactPriority(sampleCue, rank, { pan, distance, level: sampleLevel, rate: massPitch }, `impact:ability:${sampleCue}`);
+      if (e.damage && e.damage > 0 && confirmIndex < 3) {
+        this.playCrisp(HIT_CONFIRM_CUES.tick, { pan: pan * .35, distance: distance * .2, delay: confirmDelay, rate: .94 * (isKill ? 1.08 : 1), level: isKill ? .72 : .42 });
+      }
+      if (isBreak) this.playCrisp(HIT_CONFIRM_CUES.armorBreak, { pan: pan * .4, distance: distance * .25, delay: confirmDelay, level: .88 });
+      else if (isCrit) this.playCrisp(HIT_CONFIRM_CUES.precision, { pan: pan * .35, distance: distance * .2, delay: confirmDelay, level: .62 });
+      else if (isExposed) this.playCrisp(HIT_CONFIRM_CUES.exposed, { pan: pan * .35, distance: distance * .2, delay: confirmDelay, level: .58 });
+      if (isKill) this.playCrisp(HIT_CONFIRM_CUES.killConfirm, { pan: pan * .3, distance: distance * .15, delay: confirmDelay, level: .86, rate: Math.max(.82, massPitch * .98) });
+      return;
+    }
+
+    // Cadence pitch climb (+1.6% per consecutive hit within 420 ms, capped at +16%).
+    if (now - this.lastHitAt <= .42) this.hitStreak = Math.min(10, this.hitStreak + 1);
+    else this.hitStreak = 0;
+    this.lastHitAt = now;
+    const cadencePitch = 1 + this.hitStreak * .016;
+
+    // Multi-kill escalation within 260 ms.
+    let killRate = 1, killBoost = 1;
+    if (isKill) {
+      this.killStreak = now - this.lastKillAt <= .26 ? Math.min(6, this.killStreak + 1) : 1;
+      this.lastKillAt = now;
+      killRate = 1 + (this.killStreak - 1) * .055;
+      killBoost = 1 + Math.min(4, this.killStreak - 1) * .05;
+    }
+
+    const material: ImpactCueId = e.contact === 'armor' ? 'armor' : e.weapon === 'plasma' ? 'plasma-hit' : 'flesh';
+    const cue: ImpactCueId = e.contact === 'blocked' ? 'blocked' : isKill ? 'kill' : material;
+    const heavy = (e.pellets ?? 0) >= 3 || e.weapon === 'rocket' || isBreak;
+    const damageScale = Math.max(.78, Math.min(1.22, e.damageRatio !== undefined ? .82 + Math.min(1.2, e.damageRatio) * .32 : 1));
+    const pelletScale = (e.pellets ?? 0) >= 2 ? Math.min(1.3, .85 + (e.pellets! - 1) * .08) : 1;
+    const step = this.nextVariant('contact', 4);
+    const samplePitch = massPitch * (heavy ? .92 : isCrit ? 1.06 : 1) * [1, .97, 1.03, .99][step];
+
+    // Layer 1: Dry Tactile Hit-Confirm Tick (confirm bus, staggered in multi-hit bursts, never dropped by sample cap).
+    if (confirmIndex < 3 || rank >= 3) {
+      const tickLevel = isKill ? .90 : heavy ? .84 : e.contact === 'blocked' ? .46 : .76;
+      const tickRate = cadencePitch * (e.contact === 'blocked' ? .82 : isCrit ? 1.08 : 1);
+      this.playCrisp(HIT_CONFIRM_CUES.tick, {
+        pan: pan * .35, distance: distance * .2, delay: confirmDelay, rate: tickRate, level: tickLevel,
+      });
+    }
+
+    // Layer 4: Precision / Crit / Exposed Harmonic (confirm bus).
+    if (isCrit && (confirmIndex < 3 || isKill)) {
+      this.playCrisp(HIT_CONFIRM_CUES.precision, {
+        pan: pan * .35, distance: distance * .2, delay: confirmDelay, rate: 1 + Math.min(.08, this.hitStreak * .008), level: .74,
+      });
+    } else if (isExposed && confirmIndex < 3) {
+      this.playCrisp(HIT_CONFIRM_CUES.exposed, {
+        pan: pan * .35, distance: distance * .2, delay: confirmDelay, rate: 1, level: .68,
+      });
+    }
+
+    // Layer 5: Armor Break Crack (confirm bus + sub release).
+    if (isBreak && this.admitContact('confirm:armor-break', HIT_CONFIRM_CUES.armorBreak.interval ?? .065, 3)) {
+      this.playCrisp(HIT_CONFIRM_CUES.armorBreak, {
+        pan: pan * .4, distance: distance * .2, delay: confirmDelay, rate: Math.max(.85, Math.min(1.12, massPitch)), level: .96,
+      });
+    }
+
+    // Layer 6: Lethal Kill-Confirm Punch & Micro-Snap (confirm bus).
+    if (isKill && (confirmIndex < 3 || this.admitContact('confirm:kill', .022, 4))) {
+      this.playCrisp(HIT_CONFIRM_CUES.killConfirm, {
+        pan: pan * .28, distance: distance * .15, delay: confirmDelay, rate: killRate, level: Math.min(1.15, .96 * killBoost),
+      });
+    }
+
+    // Coalesce heavy spatial body/sub-punch to 1 per burst (or let higher-rank kill/break punch through).
+    const emitBody = !this.burstBodyEmitted || rank >= 3;
+    if (emitBody) {
+      this.burstBodyEmitted = true;
+      const sampleKey = e.pierced ? 'impact:rear' : isBreak ? 'impact:break' : 'impact:weapon:' + cue;
+      const rebalancedLevel = cue === 'kill' ? .92 : cue === 'plasma-hit' ? .78 : cue === 'armor' ? .76 : cue === 'blocked' ? .58 : .74;
+      this.playImpactPriority(cue, rank, {
+        pan, distance, rate: samplePitch, level: Math.min(1.08, rebalancedLevel * damageScale * (heavy ? 1.06 : 1)),
+      }, sampleKey, isKill ? .04 : .038);
+
+      // Layer 2: Material & Mass Body Impact (impacts bus).
+      const matRecipe = e.contact === 'armor'
+        ? (e.weapon === 'plasma' ? MATERIAL_IMPACT_CUES.plasmaArmor : MATERIAL_IMPACT_CUES.armor)
+        : e.contact === 'blocked'
+          ? MATERIAL_IMPACT_CUES.armor
+          : (e.family === 'crawler' || e.family === 'stalker')
+            ? MATERIAL_IMPACT_CUES.chitin
+            : MATERIAL_IMPACT_CUES.flesh;
+      if (this.admitContact('impact:material', matRecipe.interval ?? .028, rank)) {
+        this.playCrisp(matRecipe, {
+          pan: pan * .65, distance: distance * .4, rate: massPitch,
+          level: (e.contact === 'blocked' ? .48 : isKill ? .84 : .72) * damageScale,
+          minDistanceGain: .55,
+        });
+      }
+
+      // Layer 3: Caliber Weight Sub-Punch (impacts bus).
+      const subRecipe = SUB_PUNCH_CUES[e.weapon];
+      if (subRecipe && e.contact !== 'blocked' && this.admitContact('impact:sub', subRecipe.interval ?? .028, rank)) {
+        this.playCrisp(subRecipe, {
+          pan: pan * .25, distance: distance * .25,
+          rate: Math.max(.76, Math.min(1.12, (isKill ? .92 : 1) * (heavy ? .94 : 1))),
+          level: Math.min(1.08, (isKill ? .92 : .72) * pelletScale * damageScale),
+          minDistanceGain: .55,
+        });
+      }
+    }
+
+    // Elemental / piercing / fracture accents (never skipped if sample pool was full).
+    const rupture = e.contact === 'damage' && (isKill || heavy || isCrit);
+    const accent: CueRecipe = isBreak ? HIT_ACCENTS.fracture : e.pierced ? HIT_ACCENTS.through : rupture ? HIT_ACCENTS.rupture : HIT_ACCENTS.strike;
+    if (this.admitContact(accent.id, accent.interval ?? .045, rank)) {
+      const buffer = this.buffer(accent);
+      if (buffer) this.mixer!.play(buffer, {
+        bus: accent.bus, priority: accent.priority ?? 56, group: accent.id,
+        pan: pan * .52, distance: distance * .35, rate: samplePitch, fastAttack: true, minDistanceGain: .55,
+        level: accent !== HIT_ACCENTS.strike ? .86 : heavy || isKill || isExposed || isCrit ? .72 : .48,
+      });
+    }
   }
   private playImpact(id: ImpactCueId, options: Partial<VoiceOptions> = {}, key?: string, interval?: number): MixVoice | null {
     const route = IMPACT_SFX_MAP[id];
@@ -576,7 +809,7 @@ export class AudioSystem implements GameAudioDirector {
     const primaryId = baseId.endsWith('-blast') ? baseId + BLAST_SUFFIXES[variant] : baseId;
     const primary = this.sfxBuffers.get(primaryId) ?? this.sfxBuffers.get(baseId);
     if (primary) {
-      this.mixer!.play(primary, { bus: 'weapons', level: id === 'shotgun' ? level * .95 : level * .88, pan, distance, rate, priority: 65, group: primaryId });
+      this.mixer!.play(primary, { bus: 'weapons', level: id === 'shotgun' ? level * .84 : level * .78, pan, distance, rate, priority: 65, group: primaryId });
       if (id === 'shotgun') {
         const pump = this.sfxBuffers.get('weapon-shotgun-pump');
         if (pump) this.mixer!.play(pump, { bus: 'weapons', level: .68, pan, distance, rate: [.99, 1, 1.015][variant], delay: .34, priority: 58, group: 'weapon:shotgun:pump' });
@@ -593,7 +826,7 @@ export class AudioSystem implements GameAudioDirector {
       return;
     }
     const buffer = this.buffer(recipe, variant);
-    if (buffer) this.mixer!.play(buffer, { bus: 'weapons', level, pan, distance, rate, priority: 65, group: recipe.id });
+    if (buffer) this.mixer!.play(buffer, { bus: 'weapons', level: id === 'shotgun' ? level * .84 : level * .78, pan, distance, rate, priority: 65, group: recipe.id });
     if (id === 'pistol' || id === 'shotgun' || id === 'rifle') this.cue(impactRecipe('shell'), { pan, distance, delay: id === 'shotgun' ? .32 : .15, level: .3 });
   }
   private explosion(kind: 'small-explosion' | 'explosion' | 'large-explosion', pan: number, distance: number): void {
@@ -757,6 +990,7 @@ export class AudioSystem implements GameAudioDirector {
   endCombatPreparation(): void {
     this.variants.clear();
     this.lastPlayed.clear();
+    this.resetHitState();
   }
 
   /** Workers are optional; unsupported/failed workers fall back to one task per recipe. */
@@ -765,12 +999,15 @@ export class AudioSystem implements GameAudioDirector {
     if (!this.synthWorker) {
       try {
         this.synthWorker = new Worker(new URL('./synthesisWorker.ts', import.meta.url), { type: 'module' });
-        this.synthWorker.onmessage = (event: MessageEvent<{ key: string; samples?: ArrayBuffer; error?: boolean }>) => {
+        this.synthWorker.onmessage = (event: MessageEvent<{ key: string; samples?: ArrayBuffer; sampleRate?: number; error?: boolean }>) => {
           if (this.destroyed || !this.decoder) return;
-          const { key, samples, error } = event.data;
+          const { key, samples, sampleRate, error } = event.data;
           const callbacks = this.pendingBuffers.get(key); this.pendingBuffers.delete(key);
           if (error || !samples) { this.workerFailed = true; this.synthWorker?.terminate(); this.synthWorker = null; const rest=[...this.pendingBuffers.values()];this.pendingBuffers.clear();for(const group of rest)for(const callback of group)callback(); }
-          else if (!this.cueBuffers.has(key)) this.cueBuffers.set(key, this.pcmBuffer(new Float32Array(samples), SYNTH_SAMPLE_RATE));
+          else if (!this.cueBuffers.has(key)) {
+            const rate = typeof sampleRate === 'number' && Number.isFinite(sampleRate) && sampleRate > 0 ? sampleRate : SYNTH_SAMPLE_RATE;
+            this.cueBuffers.set(key, this.pcmBuffer(new Float32Array(samples), rate));
+          }
           if (callbacks) for (const callback of callbacks) callback();
         };
         this.synthWorker.onerror = () => {

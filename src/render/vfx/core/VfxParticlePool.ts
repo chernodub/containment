@@ -81,34 +81,36 @@ void main(){
   float inkW = 0.14;
 
   if(kind < 0.5){
-    // 0: Spark — razor velocity-aligned diamond dart
-    sd = abs(p.x) * 1.45 + abs(p.y) * 0.72 - 0.76;
-    coreMask = step(sd, -0.28);
+    // 0: Spark — razor velocity-aligned incandescent diamond needle (hairline ink)
+    sd = abs(p.x) * 1.65 + abs(p.y) * 0.68 - 0.78;
+    coreMask = step(sd, -0.20);
+    inkW = 0.045;
   } else if(kind < 1.5){
     // 1: Ember — buoyant hot slanted lozenge
     float l = length(vec2(p.x * 1.35, p.y));
     sd = l - 0.68;
     coreMask = step(l, 0.34);
+    inkW = 0.08;
   } else if(kind < 2.5){
     // 2: Shard — angular faceted crystal / steel splinter
     vec2 q = vec2(p.x * 1.15, p.y * 0.85);
     sd = max(abs(q.x) + abs(q.y) * 0.62 - 0.78, abs(q.y) - 0.82);
     coreMask = step(q.x + q.y * 0.5, -0.05) * step(sd, -0.08);
-    inkW = 0.16;
+    inkW = 0.14;
   } else if(kind < 3.5){
-    // 3: SpeedLine — crisp graphic kinetic lance
+    // 3: SpeedLine — crisp un-inked kinetic lance
     float taper = max(0.0, 1.0 - abs(p.y) * 1.02);
-    sd = abs(p.x) - 0.56 * taper;
+    sd = abs(p.x) - 0.50 * taper;
     sd = max(sd, abs(p.y) - 0.96);
     coreMask = step(abs(p.x), 0.24 * taper);
-    inkW = 0.16;
+    inkW = 0.05;
   } else if(kind < 4.5){
-    // 4: StarGlint — 4-point crisp glint flash
+    // 4: StarGlint — razor 4-point kinetic glint flash (hairline ink)
     float ax = abs(p.x), ay = abs(p.y);
-    float crossD = min(ax * 2.8 + ay * 0.72, ay * 2.8 + ax * 0.72) - 0.76;
+    float crossD = min(ax * 3.1 + ay * 0.68, ay * 3.1 + ax * 0.68) - 0.78;
     sd = crossD;
-    coreMask = step(length(p), 0.26);
-    inkW = 0.13;
+    coreMask = step(length(p), 0.28);
+    inkW = 0.035;
   } else if(kind < 5.5){
     // 5: SootFleck — jagged ink chip eroding cleanly
     vec2 q = abs(p);
@@ -215,7 +217,7 @@ export class VfxParticlePool {
       forceSinglePass: true,
       blending: T.NormalBlending,
     });
-    this.material.customProgramCacheKey = () => 'vfx-gkip-particle-v1';
+    this.material.customProgramCacheKey = () => 'vfx-gkip-particle-v2';
     bindPriorityMask(this.material, emptyPriorityTexture, true, 0.9);
 
     this.mesh = new T.InstancedMesh(geometry, this.material, HIGH_CAP);
@@ -338,7 +340,7 @@ export class VfxParticlePool {
           const v2 = Math.hypot(this.velView.x, this.velView.y);
           if (v2 > 0.12) {
             dummy.rotateZ(Math.atan2(this.velView.y, this.velView.x) - Math.PI * 0.5);
-            sy = sx * Math.max(1, Math.min(5.5, this.stretch[i] * (0.9 + v2 * 0.24)));
+            sy = sx * Math.max(1, Math.min(6.8, this.stretch[i] * (0.9 + v2 * 0.28)));
           } else {
             dummy.rotateZ(this.rot[i]);
             sy = sx * this.stretch[i];

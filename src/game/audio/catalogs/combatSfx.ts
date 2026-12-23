@@ -90,10 +90,10 @@ type ImpactSfxRoute = Readonly<{ clipId: string; level?: number; rate?: number; 
 
 /** Every native contact cue to its recorded clip; priority and interval follow the synth recipes. */
 export const IMPACT_SFX_MAP: Readonly<Record<ImpactCueId, ImpactSfxRoute>> = Object.freeze({
-  flesh: { clipId: 'impact-flesh', priority: 45, interval: .055 },
-  armor: { clipId: 'impact-armor', priority: 45, interval: .055 },
-  blocked: { clipId: 'impact-blocked', priority: 45, interval: .055 },
-  kill: { clipId: 'impact-kill', priority: 66, interval: .075 },
+  flesh: { clipId: 'impact-flesh', level: .74, priority: 45, interval: .055 },
+  armor: { clipId: 'impact-armor', level: .76, priority: 45, interval: .055 },
+  blocked: { clipId: 'impact-blocked', level: .58, priority: 45, interval: .055 },
+  kill: { clipId: 'impact-kill', level: .92, priority: 66, interval: .075 },
   body: { clipId: 'impact-body', priority: 43, interval: .1 },
   wall: { clipId: 'impact-wall', priority: 68, interval: .085 },
   'small-explosion': { clipId: 'explosion-small', priority: 68, interval: .08 },
@@ -102,7 +102,7 @@ export const IMPACT_SFX_MAP: Readonly<Record<ImpactCueId, ImpactSfxRoute>> = Obj
   reload: { clipId: 'reload-mag-in', priority: 52, interval: .08 },
   vent: { clipId: 'weapon-vent', priority: 60, interval: .055 },
   dry: { clipId: 'weapon-dry', priority: 54, interval: .055 },
-  'plasma-hit': { clipId: 'impact-plasma-hit', priority: 57, interval: .055 },
+  'plasma-hit': { clipId: 'impact-plasma-hit', level: .78, priority: 57, interval: .055 },
   shell: { clipId: 'weapon-brass-casing', priority: 18, interval: .09 },
   hurt: { clipId: 'impact-hurt', priority: 86, interval: .16 },
   grenade: { clipId: 'weapon-grenade', priority: 59, interval: .12 },

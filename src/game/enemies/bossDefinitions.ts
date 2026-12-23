@@ -10,6 +10,10 @@ export function guardianRadius(kind:GuardianKind|undefined,fallback:number):numb
  if(kind==='matron')return BOSS_BODIES.matron.collisionRadius;
  return kind==='warden'?BOSS_BODIES.warden.radius:fallback;
 }
+/** Rendered silhouette radius for splash, VFX and surface-contact queries. */
+export function guardianVisualRadius(kind:GuardianKind|undefined,fallback:number):number {
+ return kind?BOSS_BODIES[kind].radius:fallback;
+}
 /** Ordinary melee keeps its timings; only boss footprints follow the authored body tier. */
 export function guardianMeleeShape(kind:GuardianKind,shape:MeleeStrikeShape):MeleeStrikeShape {
   const scale=BOSS_BODIES[kind].rankScale;

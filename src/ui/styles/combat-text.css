@@ -1,18 +1,21 @@
-/* World-space damage numerals: compact condensed tabular figures with a dark keyline,
-   legible over both cryo white and ship shadow. This is in-world text, not HUD chrome. */
+/* World-space damage numerals: crisp condensed tabular figures with dark keylines,
+   legible over both cryo white and ship shadow. Hierarchy is CSS-driven + transform scale(). */
 #combat-text .combat-float {
   position: absolute;
-  padding: 0 3px;
+  left: 0;
+  top: 0;
+  padding: 0 2px;
   border: 0;
   background: none;
-  color: #f0fbff;
-  font: 600 30px/1 var(--fd-label);
+  color: #f2f8ff;
+  font: 700 21px/1 var(--fd-label);
   font-variant-numeric: tabular-nums;
-  letter-spacing: -.02em;
+  letter-spacing: -.015em;
   white-space: nowrap;
-  -webkit-text-stroke: .65px #061018;
+  transform-origin: center center;
+  -webkit-text-stroke: .8px #061018;
   paint-order: stroke fill;
-  text-shadow: -1px 0 #061018, 1px 0 #061018, 0 -1px #061018, 0 2px 1px #020609, 0 3px 4px #020609cc;
+  text-shadow: -1px 0 #061018, 1px 0 #061018, 0 -1px #061018, 0 2px 1px #020609, 0 3px 5px #020609d9;
   pointer-events: none;
   will-change: transform, opacity;
 }
@@ -23,15 +26,40 @@
 #combat-text .combat-float[data-source=ability] { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 #combat-text .combat-float[data-source=status] { font-style: italic; }
 #combat-text .combat-float[data-source=boon] { text-decoration: overline; text-decoration-thickness: 1px; }
-#combat-text .combat-float[data-damage-token=neutral] { --combat-ink: var(--damage-neutral, #f0fbff); }
+#combat-text .combat-float[data-damage-token=neutral] { --combat-ink: var(--damage-neutral, #f2f8ff); }
 #combat-text .combat-float[data-damage-token=kinetic] { --combat-ink: var(--kinetic, #ffd063); }
 #combat-text .combat-float[data-damage-token=pyro] { --combat-ink: var(--pyro, #ff7a2e); }
 #combat-text .combat-float[data-damage-token=cryo] { --combat-ink: var(--cryo, #7fd6ff); }
 #combat-text .combat-float[data-damage-token=acid] { --combat-ink: var(--acid, #9dff5a); }
 #combat-text .combat-float[data-damage-token=arc] { --combat-ink: var(--arc, #b79cff); }
 #combat-text .combat-float[data-damage-token=healing] { --combat-ink: var(--healing, #8ce6c3); }
-#combat-text .combat-float[data-kind=status] {color:var(--combat-ink,#f0fbff);}
-#combat-text .combat-float[data-kind=damage] {color:var(--fd-paper);text-decoration:none;}
+#combat-text .combat-float[data-kind=status] { color: var(--combat-ink, #f2f8ff); }
+/* Elemental damage tints the numeral itself (65% element hue / 35% paper-white). */
+#combat-text .combat-float[data-kind=damage] { color: #f2f8ff; text-decoration: none; }
+#combat-text .combat-float[data-kind=damage]:not([data-damage-token=neutral]) {
+  color: color-mix(in srgb, var(--combat-ink) 65%, #f5faff);
+}
+#combat-text .combat-float[data-kind=damage][data-aggregate=true] { font-size: 16px; }
+#combat-text .combat-float[data-kind=damage][data-armor=true] { font-size: 20px; color: #91dcff; }
+#combat-text .combat-float[data-kind=damage][data-break=true] {
+  font-size: 28px;
+  font-weight: 800;
+  color: #d4f7ff;
+  text-shadow: -1px 0 #061018, 1px 0 #061018, 0 -1px #061018, 0 2px 1px #020609, 0 0 9px rgba(145, 232, 255, .75);
+}
+#combat-text .combat-float[data-kind=damage][data-critical=true] {
+  font-size: 30px;
+  font-weight: 800;
+  color: #ffd463;
+  text-shadow: -1px 0 #061018, 1px 0 #061018, 0 -1px #061018, 0 2px 1px #020609, 0 0 8px rgba(255, 212, 99, .55);
+}
+/* Kill confirms read bold ember-gold with a crisp × glyph. */
+#combat-text .combat-float[data-kind=damage][data-lethal=true] {
+  font-size: 32px;
+  font-weight: 800;
+  color: #ffd27a;
+  text-shadow: -1px 0 #120604, 1px 0 #120604, 0 -1px #120604, 0 2px 2px #020609, 0 0 11px rgba(255, 118, 70, .82);
+}
 .banked-wound-marker {
   position: absolute;
   left: 0;
@@ -46,17 +74,10 @@
   white-space: nowrap;
   pointer-events: none;
 }
-#combat-text .combat-float[data-kind=damage]:not([data-damage-token=neutral])::after {
-  content:""; display:inline-block; vertical-align:middle;
-  width:.16em; height:.16em; margin-left:.16em; background:var(--combat-ink);
-}
-#combat-text .combat-float[data-critical=true] { font-size: 40px; }
-/* A kill keeps its element; size, weight and the × mark emphasize the outcome. */
-#combat-text .combat-float[data-lethal=true] { font-size: 42px; font-weight: 800; text-shadow: -1px 0 #061018, 1px 0 #061018, 0 -1px #061018, 0 2px 1px #020609, 0 0 7px currentColor; }
 #combat-text .combat-float[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) {
   #combat-text .combat-float { animation: none; transition: none; will-change: auto; }
 }
-/* A quiet 600 ms gap resolves the running total with a restrained ink weight. */
-#combat-text .combat-float[data-kind=damage][data-settled=true] {font-weight:800;filter:drop-shadow(0 0 2px #030a10);}
-#combat-text .combat-float[data-kind=damage][data-settled=false]>span:last-child {display:inline-block;}
+/* Settled rolling totals keep crisp ink contrast without shifting layout. */
+#combat-text .combat-float[data-kind=damage][data-settled=true] { font-weight: 800; filter: drop-shadow(0 0 2px #030a10); }
+#combat-text .combat-float[data-kind=damage][data-settled=false]>span:last-child { display: inline-block; }

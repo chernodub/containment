@@ -2,6 +2,9 @@ import * as T from 'three';
 import type { Point } from '../game/roguelike/types';
 import { clipToConvexPolygon } from '../game/world/voidParity';
 
+/** Coplanar-safe acid pool deck elevation (above DECK_Y_ZONE=0.036, below DECK_Y_BURST=0.046). */
+export const ACID_POOL_Y = 0.041;
+
 /** Generated decks have a convex hull. Clip fixed pools once at creation, in
  * deck space, and keep the original unit coordinates for the wet surface shader. */
 export function acidPoolGeometry(pool: Point & {radius: number}, hull?: readonly Point[]) {

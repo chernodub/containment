@@ -88,9 +88,11 @@ import {EnemyHealthBars,type HealthBarEntry} from './EnemyHealthBars';
 import {AttackEffects} from './AttackEffects';
 // V2 ability routing: isolated from world presentation.
 import {AbilityVisuals} from './abilities/AbilityVisuals';
-import {acidPoolGeometry, AcidPoolMaterial} from './acidPool';
+import {acidPoolGeometry, AcidPoolMaterial, ACID_POOL_Y} from './acidPool';
 import {AfflictionBatches} from './afflictions';
-import {createProjectileGeometry} from './weapons';
+import {WEAPON_MOTION, createProjectileGeometry, createRocketProjectileGeometry, createGrenadeProjectileGeometry, createPlasmaBoltGeometry} from './weapons';
+import {guardianVisualRadius} from '../game/enemies/bossDefinitions';
+import type {WeaponId} from '../game/combat/types';
 import {BuildLooks,LOOK_PALETTES} from './abilities/BuildLook';
 import {BuildSignature} from './vfx/BuildSignature';
 import {BodyImpacts} from './vfx/BodyImpacts';
@@ -218,7 +220,10 @@ export class DepthRenderer {
  private readonly pointerScale=new T.Vector3();
  private readonly pointerHit=new T.Vector3();
  private readonly pointerRay=new T.Ray();
+ private readonly pointerAimPlane=new T.Plane(new T.Vector3(0,1,0),0);
+ private readonly pointerTorso=new T.Vector3();
  private readonly unitSphere=new T.Sphere(new T.Vector3(),1);
+ private readonly ejectSocket=new T.Vector3();
  get pointerBounds(){return this.canvasRect??this.canvas.getBoundingClientRect();}
  private canvasRect?:DOMRect;private projectedPlayer?:{left:number;top:number;right:number;bottom:number};
  private visiblePoint=new T.Vector3();private activePoolIds=new Set<number>();private activeActorIds=new Set<number>();private activeNestIds=new Set<number>();private healthEntries:HealthBarEntry[]=Array.from({length:128},()=>({x:0,z:0,height:0,health:0,maxHealth:1,elite:false,armor:0,maxArmor:0}));
@@ -226,9 +231,15 @@ export class DepthRenderer {
  private motionChanged=()=>this.applyQuality();
  private motionQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
  private crowdRim=0;
- private disposed=false;private time=0;private recoil=0;private roomKey='';private roomRevision=-1;
+ private disposed=false;private time=0;private recoil=0;private recoilWeapon:WeaponId='pistol';private roomKey='';private roomRevision=-1;
  private firstMapFrame=true;
- private bulletMesh:T.InstancedMesh;private dummy=new T.Object3D();private buildLooks=new BuildLooks();private buildSignature?:BuildSignature;private lookHot=new T.Color();
+ private projectileMaterial:T.MeshBasicMaterial;
+ private bulletMesh:T.InstancedMesh;
+ private rocketMesh:T.InstancedMesh;
+ private grenadeMesh:T.InstancedMesh;
+ private plasmaMesh:T.InstancedMesh;
+ private projectileMeshes:T.InstancedMesh[];
+ private dummy=new T.Object3D();private buildLooks=new BuildLooks();private buildSignature?:BuildSignature;private lookHot=new T.Color();
  private pickupInstances=new PickupInstances();
  private colliderDebug=false;
  setColliderDebug(visible:boolean){this.colliderDebug=visible;showIncidentColliders(this.world,visible);}
@@ -258,6 +269,8 @@ export class DepthRenderer {
   this.effects=new AttackEffects(this.scene,undefined,this.world);this.effects.setPriorityScene(this.hudScene);
   this.afflictions.setVfxEngine(this.effects.vfx);
   this.materialWarmup.register(this.effects.vfx.root);
+  this.materialWarmup.register(this.effects.ichor.batch.mesh);
+  for(const hostile of this.effects.hostileWarmupMeshes)this.materialWarmup.register(hostile);
   this.effects.ichor.bindBoots(this.player.root);
   this.bodyImpacts=new BodyImpacts(this.effects,this.cameraRig,(id,out)=>{
    const corpse=this.corpses.find(c=>c.id===id),anchor=this.ragdolls.position(id);
@@ -271,11 +284,26 @@ export class DepthRenderer {
   this.effects.setFeedback({flash:event=>this.lighting.pool.flash({x:event.position.x,y:event.position.y,z:event.position.z,color:event.color,intensity:event.intensity,distance:event.radius,duration:event.duration,priority:event.priority},true),shockwave:event=>this.post.distortion.shockwave(event.position.x,event.position.z,event.radius,event.strength*.012,event.duration),heat:event=>this.post.distortion.heat(event.position.x,event.position.z,event.radius,event.strength*.012,event.duration),implode:event=>this.post.distortion.implode(event.position.x,event.position.z,event.radius,event.strength*.012,event.duration),bounce:event=>emitCastPulse(event.position.x,event.position.z,event.radius,event.color,event.strength,event.duration,this.tier==='low')});
 
 
-  this.bulletMesh=new T.InstancedMesh(createProjectileGeometry(),new T.MeshBasicMaterial({color:0xffffff,vertexColors:true}),320);
   // Opaque rounds write depth. Exclude their pixels from the deck ink
   // pass so the depth step doesn't draw black rims around every pellet.
-  this.bulletMesh.userData.containmentInkBlock=true;
-  this.bulletMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);this.bulletMesh.setColorAt(0,this.bulletColor);this.bulletMesh.frustumCulled=false;this.scene.add(this.bulletMesh);this.buildSignature=new BuildSignature(this.scene);
+  this.projectileMaterial=new T.MeshBasicMaterial({color:0xffffff,vertexColors:true});
+  const initProjectilePool=(geometry:T.BufferGeometry,capacity:number)=>{
+   const mesh=new T.InstancedMesh(geometry,this.projectileMaterial,capacity);
+   mesh.userData.containmentInkBlock=true;
+   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+   mesh.setColorAt(0,this.bulletColor);
+   mesh.frustumCulled=false;
+   mesh.count=0;
+   this.scene.add(mesh);
+   this.materialWarmup.register(mesh);
+   return mesh;
+  };
+  this.bulletMesh=initProjectilePool(createProjectileGeometry(),320);
+  this.rocketMesh=initProjectilePool(createRocketProjectileGeometry(),48);
+  this.grenadeMesh=initProjectilePool(createGrenadeProjectileGeometry(),32);
+  this.plasmaMesh=initProjectilePool(createPlasmaBoltGeometry(),160);
+  this.projectileMeshes=[this.bulletMesh,this.rocketMesh,this.grenadeMesh,this.plasmaMesh];
+  this.buildSignature=new BuildSignature(this.scene);
   this.post=new PostPipeline(this.renderer,this.scene,this.camera);this.post.setOptions(this.options,this.tier);
   // V2: public pooled feedback services, constructed before shader preparation.
   this.interimAbilities.setHostilePrioritySource(this.effects);
@@ -501,6 +529,8 @@ export class DepthRenderer {
   const generation=this.graphicsGeneration;
   await Promise.all([this.interimAbilities.prepare(),this.pickupInstances.prepare(this.renderer,root=>this.materialWarmup.register(root)),this.effects.vfxMeshesReady]);this.checkGraphicsGeneration(generation);
   this.materialWarmup.register(this.effects.vfx.root);
+  this.materialWarmup.register(this.effects.ichor.batch.mesh);
+  for(const hostile of this.effects.hostileWarmupMeshes)this.materialWarmup.register(hostile);
   const root=this.interimAbilities.root;
   if(this.abilityWarmupRoot!==root){
    this.materialWarmup?.register(root);this.contextResources?.track(root);this.abilityWarmupRoot=root;
@@ -608,12 +638,27 @@ export class DepthRenderer {
    const uploadStarted=performance.now();
    const restoreRigVariants=this.player.prepareRigVariants?.();
    const restoreVfx=this.effects.vfx.warm();
+   const ichorMesh=this.effects.ichor.batch.mesh;
+   const prevIchorCount=ichorMesh.count;
+   const seedIchor=prevIchorCount===0;
+   if(seedIchor){
+    this.dummy.position.set(0,-1000,0);
+    this.dummy.scale.setScalar(0);
+    this.dummy.updateMatrix();
+    ichorMesh.setMatrixAt(0,this.dummy.matrix);
+    ichorMesh.instanceMatrix.needsUpdate=true;
+    const traceAttr=ichorMesh.geometry.getAttribute('trace') as T.InstancedBufferAttribute|undefined;
+    if(traceAttr){traceAttr.setXYZW(0,0,0,0,0);traceAttr.needsUpdate=true;}
+    ichorMesh.count=1;
+   }
+   const sceneHostile=this.effects.hostileWarmupMeshes.filter(m=>m.parent===this.scene);
+   const hudHostile=this.effects.hostileWarmupMeshes.filter(m=>m.parent===this.hudScene);
    try{
     this.renderer.shadowMap.needsUpdate=true;
     const pickups=this.pickupInstances.root;
-    this.warmInstanceBuffers(this.scene,[this.effects.ichor.batch.mesh,...this.effects.vfx.warmupMeshes,pickups,...pickups.children]);
+    this.warmInstanceBuffers(this.scene,[ichorMesh,...this.effects.vfx.warmupMeshes,...this.projectileMeshes,...sceneHostile,pickups,...pickups.children]);
    }
-   finally{restoreVfx();restoreRigVariants?.();}
+   finally{if(seedIchor)ichorMesh.count=prevIchorCount;restoreVfx();restoreRigVariants?.();}
    if(this.preparationTiming)this.preparationTiming.phases.warmRenderWithShadows=performance.now()-uploadStarted;
    // HUD skins and bars draw to the screen after HDR compositing, so they
    // require the screen color-space/tone-mapping program, not the HDR variant.
@@ -623,7 +668,7 @@ export class DepthRenderer {
    // An empty scissor also protects a paused frame during graphics changes.
    const bars=this.healthBars.root,scissor=this.renderer.getScissor(new T.Vector4());
    this.renderer.setScissor(0,0,0,0);
-   try{this.warmInstanceBuffers(this.hudScene,[bars,...bars.children]);}
+   try{this.warmInstanceBuffers(this.hudScene,[bars,...bars.children,...hudHostile]);}
    finally{this.renderer.setScissor(scissor);}
    this.renderer.setRenderTarget(this.playerBeacon.target);await this.compilePrepared(this.playerBeacon.maskScene,this.camera);
    this.renderer.setRenderTarget(this.tier==='high'?warmTarget:null);this.renderer.toneMapping=this.tier==='high'?T.NoToneMapping:T.AgXToneMapping;
@@ -636,7 +681,7 @@ export class DepthRenderer {
    cuts.clear();
    this.siegeBoundary.root.visible=false;this.lighting.pool.setPrewarmCount(null);this.applyQuality();this.preparationTargets.delete(warmTarget);warmTarget.dispose();restoreMaterials();restoreArena();restoreBackdrop();restoreAtmosphere();this.renderer.setRenderTarget(originalTarget);this.renderer.toneMapping=mapping;this.renderer.shadowMap.enabled=shadowEnabled;this.renderer.setScissorTest(false);this.resize();for(const m of models)this.actorPool.release(m);disposeModel(warm);this.shadowsDirty=true;}
  }
- pointer(clientX:number,clientY:number,targets:readonly {id:number;x:number;y:number;radius:number}[]=[],
+ pointer(clientX:number,clientY:number,targets:readonly {id:number;x:number;y:number;radius:number;fodder?:boolean;pod?:boolean;champion?:'warden'|'matron'}[]=[],
    reachable?:(target:{x:number;y:number})=>boolean){
   const rect=this.pointerBounds;
   if(rect.width<=0||rect.height<=0||!Number.isFinite(clientX)||!Number.isFinite(clientY))return null;
@@ -646,17 +691,41 @@ export class DepthRenderer {
   this.raycaster.setFromCamera(this.pointerNdc.set(nx*2-1,1-ny*2),this.camera);
   // Only a pointer over the torso corrects the floor projection. No cone magnetism.
   let nearest=Infinity,selected:{x:number;y:number}|null=null;
+  let nearPlaneY=0,nearWeight=0;
   for(const t of targets){const model=t.id===-1?this.queen:this.actors.get(t.id);if(!model)continue;
-   const radius=t.radius/UNIT,height=model.height,center=this.pointerCenter.set(t.x/UNIT,height*.5,t.y/UNIT);
-   const scale=this.pointerScale.set(radius,Math.max(.15,height*.48),radius);
+   const simX=t.x/UNIT,simZ=t.y/UNIT;
+   const mx=model.root.position.x,mz=model.root.position.z;
+   const useVisual=t.id!==-1&&Math.hypot(mx-simX,mz-simZ)<4;
+   const cx=useVisual?mx:simX,cz=useVisual?mz:simZ;
+   const baseRadius=t.champion?Math.max(t.radius,guardianVisualRadius(t.champion,t.radius)):t.radius;
+   const radius=baseRadius/UNIT;
+   const torsoHeight=Math.min(model.height*.78,Math.max(.45,model.height-.18));
+   const centerY=torsoHeight*.54;
+   const center=this.pointerCenter.set(cx,centerY,cz);
+   const scale=this.pointerScale.set(radius,Math.max(.15,torsoHeight*.46),radius);
    const ray=this.pointerRay.copy(this.raycaster.ray);ray.origin.sub(center).divide(scale);ray.direction.divide(scale).normalize();
-   const contact=ray.intersectSphere(this.unitSphere,this.pointerHit);if(!contact)continue;
-   const distance=contact.multiply(scale).add(center).distanceToSquared(this.raycaster.ray.origin);
-   // Visibility only matters for a torso under the pointer that could win.
-   if(distance<nearest&&(!reachable||reachable(t))){nearest=distance;selected={x:t.x,y:t.y};}
+   const contact=ray.intersectSphere(this.unitSphere,this.pointerHit);
+   if(contact){
+    const distance=contact.multiply(scale).add(center).distanceToSquared(this.raycaster.ray.origin);
+    // Visibility only matters for a torso under the pointer that could win.
+    if(distance<nearest&&(!reachable||reachable(t))){nearest=distance;selected={x:t.x,y:t.y};}
+    continue;
+   }
+   // Soften oblique ground-plane cliff when grazing within a narrow halo of an enemy torso.
+   const dist=this.raycaster.ray.distanceToPoint(this.pointerTorso.set(cx,centerY,cz));
+   const margin=.65;
+   if(dist<radius+margin){
+    const w=1-T.MathUtils.smoothstep(dist,radius,radius+margin);
+    if(w>nearWeight){nearWeight=w;nearPlaneY=Math.min(.58,centerY);}
+   }
   }
   if(selected)return selected;
-  const result=this.pointerHit;return this.raycaster.ray.intersectPlane(this.ground,result)?{x:result.x*UNIT,y:result.z*UNIT}:null;
+  const result=this.pointerHit;
+  if(nearWeight>0){
+   this.pointerAimPlane.setComponents(0,1,0,-nearPlaneY*nearWeight);
+   return this.raycaster.ray.intersectPlane(this.pointerAimPlane,result)?{x:result.x*UNIT,y:result.z*UNIT}:null;
+  }
+  return this.raycaster.ray.intersectPlane(this.ground,result)?{x:result.x*UNIT,y:result.z*UNIT}:null;
  }
  visible(x:number,y:number){const p=this.visiblePoint.set(x/UNIT,.6,y/UNIT).project(this.camera),v=this.hudFraming?.viewport??FULL_COMBAT_VIEWPORT;return combatPointVisible(p,v);}
  /** Fill caller-owned CSS bounds for a live body, including its authored family/rank height. */
@@ -731,7 +800,7 @@ export class DepthRenderer {
   // The marine survives room changes, but pending casts and death poses do not.
   this.player.resetMotion();
   const t=expeditionTemplate(node),w=t.width/UNIT,h=t.height/UNIT;this.roomWidth=w;this.roomHeight=h;
-  this.arrivalWoundTimes.clear();this.arrivalReleases.clear();this.hitPips.clear();this.overdriveReactions.reset();this.corpseIds?.clear();
+  this.arrivalWoundTimes.clear();this.arrivalReleases.clear();this.hitPips.clear();this.healthBars.clearImpacts();this.overdriveReactions.reset();this.corpseIds?.clear();
   this.muzzle.intensity=0;this.contacts.begin();this.contacts.end();
   const act=Math.min(2,Math.floor(node.depth/4));this.surfaces.theme(act);if(environment)this.surfaces.shipTheme(environment);
   this.focus.set(t.spawn.x/UNIT,0,t.spawn.y/UNIT);this.cameraRig.reset(t.spawn.x/UNIT,t.spawn.y/UNIT);this.roomCombatFraming.reset();
@@ -899,20 +968,26 @@ export class DepthRenderer {
     this.resolveStriker(effect,this.strikerInfo);
     attackerKg=this.strikerInfo.kg;
    }
-   const shake=this.motionQuery?.matches?0:this.options.screenShake;
+   const reducedMotion=!!this.motionQuery?.matches;
+   const shake=reducedMotion?0:this.options.screenShake;
+   const heavyHurt=(effect.damage??0)>=28;
+   const blowAngle=hasSource?Math.atan2(effect.y-effect.sourceY!,effect.x-effect.sourceX!):((effect.angle??0)+Math.PI);
    if(shake>0){
     if(enemyBlow&&attackerKg!==undefined){
      const heft=T.MathUtils.clamp(Math.log(Math.max(35,attackerKg)/35)/Math.log(12),0,1.2);
      const boost=src==='enemy-charge'?1.25:src==='boss-attack'?1.15:1;
+     const roll=heavyHurt?(Math.sin(blowAngle)>=0?.0035:-.0035):0;
      this.cameraRig?.addTrauma(T.MathUtils.clamp((.16+.40*heft)*boost,.16,.72));
      this.cameraRig?.punch(T.MathUtils.clamp((.008+.026*heft)*boost,.008,.048),Math.round(120+120*Math.min(1,heft)*boost));
-     const blowAngle=hasSource?Math.atan2(effect.y-effect.sourceY!,effect.x-effect.sourceX!):effect.angle;
-     if(blowAngle!==undefined)this.cameraRig?.kick(blowAngle+Math.PI,(.03+.11*heft)*boost);
+     this.cameraRig?.impactImpulse(blowAngle,(.03+.11*heft)*boost,roll);
     }else{
+     const roll=heavyHurt?(Math.sin(blowAngle)>=0?.0035:-.0035):0;
      this.cameraRig?.addTrauma(src==='acid-pool'?.14:src==='self-blast'?.42:.30);
      this.cameraRig?.punch(src==='acid-pool'?.006:src==='self-blast'?.025:.015,180);
+     if(heavyHurt)this.cameraRig?.impactImpulse(blowAngle,.12,roll);
     }
    }
+   if(heavyHurt&&!reducedMotion)this.post.pulseImpact({vignette:.55,chroma:.65});
    actorImpact(this.player,effect,undefined,undefined,attackerKg);
    if(enemyBlow&&attackerKg!==undefined&&(attackerKg>=190||src==='enemy-charge'||src==='boss-attack')){
     const slamKg=Math.max(attackerKg,src==='enemy-charge'?420:attackerKg);
@@ -922,25 +997,31 @@ export class DepthRenderer {
    if(effect.selfBlast)this.effects.event(effect);
    return;
   }if(effect.type==='sync-corpse')return;
+  const reducedMotion=!!this.motionQuery?.matches;
   if(effect.type==='explosion'||(effect.type==='boon'&&(effect.boon==='blast'||(effect.boon==='overload'&&effect.radius!==undefined)))){
    const tint=effect.boon==='overload'?0xb69aff:effect.elements?.includes('fire')?0xff963a:
     effect.elements?.includes('ice')?0x87dfff:effect.elements?.includes('poison')?0xa2d675:0xffbc76;
    this.lighting.explosion(x,z,(effect.radius??48)/UNIT,tint);
    this.cameraRig?.addTrauma(.32);this.cameraRig?.punch(.035,240);
+   if(!reducedMotion){
+    const blastAngle=Math.atan2(this.player.root.position.z-z,this.player.root.position.x-x);
+    this.cameraRig?.impactImpulse(blastAngle,.14,(Math.sin(blastAngle)>=0?.0035:-.0035));
+    this.post.pulseImpact({vignette:.22,chroma:.45,bloom:.38});
+   }
    this.ragdolls.disturb(x,z,(effect.radius??48)/UNIT*1.35,620);
   }
-  if(effect.type==='wall-slam'&&(effect.impulse??0)>900)this.ragdolls.disturb(x,z,1.5,170);
-  if(effect.type==='hit'&&effect.weapon&&effect.weapon!=='rifle'&&effect.damage&&(effect.lethal||effect.plateBroken||(effect.pellets??0)>=3)
-      &&!this.motionQuery?.matches&&this.time>=this.nextImpactKick){
-   this.nextImpactKick=this.time+.16;
-   const big=effect.weapon==='shotgun'||effect.weapon==='rocket';
-   this.cameraRig.kick(effect.angle??0,big?.086:.046);
-   this.cameraRig.addTrauma(big?.19:.085);
+  if(effect.type==='wall-slam'){
+   if((effect.impulse??0)>900)this.ragdolls.disturb(x,z,1.5,170);
+   if((effect.impulse??0)>=400&&!reducedMotion){
+    const slamAngle=effect.wall?Math.atan2(effect.wall.y,effect.wall.x):(effect.angle??0);
+    this.cameraRig?.impactImpulse(slamAngle,T.MathUtils.clamp((effect.impulse??0)/3500,.06,.18));
+    this.post.pulseImpact({vignette:.18,chroma:.32});
+   }
   }
   if(effect.type==='shot'){
    this.recoil=1;
-   const kick=effect.weapon==='rifle'?.010:effect.weapon==='shotgun'?.08:effect.weapon==='rocket'?.12:.025;
-   this.cameraRig?.kick(effect.angle??0,kick);
+   if(effect.weapon)this.recoilWeapon=effect.weapon;
+   this.cameraRig?.weaponKick(effect.angle??0,effect.weapon);
    if(this.pendingShots.length<4)this.pendingShots.push(effect);
    return;
   }
@@ -974,11 +1055,26 @@ export class DepthRenderer {
     this.trimCorpses(true);
    }
   }
-  if(effect.lethal&&effect.weapon&&effect.targetId!==undefined)this.deathHits.set(effect.targetId,{x,z,angle:effect.angle??0,weapon:effect.weapon,pellets:effect.pellets});
+  if(effect.lethal&&effect.targetId!==undefined){
+   const hasSource=effect.sourceX!==undefined&&effect.sourceY!==undefined;
+   const hitAngle=hasSource?Math.atan2(effect.y-effect.sourceY!,effect.x-effect.sourceX!):(effect.angle??0);
+   this.deathHits.set(effect.targetId,{
+    x,z,angle:hitAngle,weapon:effect.weapon,pellets:effect.pellets,
+    sourceX:hasSource?effect.sourceX!/UNIT:undefined,
+    sourceZ:hasSource?effect.sourceY!/UNIT:undefined,
+    impulse:effect.impulse,
+    upward:effect.weapon==='rocket'?.34:(effect.weapon==='shotgun'&&(effect.pellets??1)>=3)?.28:undefined,
+    precision:!!effect.precision,
+    plateBroken:!!effect.plateBroken,
+    exposedHit:!!effect.exposedHit,
+    crit:!!effect.critKind,
+   });
+  }
   if(effect.type==='landing'){
    if(effect.targetId!==undefined){
     const living=this.actors.get(effect.targetId);
-    this.bodyImpacts.landing(effect.targetId,living?.root.name.replace('alien-',''),x,z,effect.impulse??0);
+    const landingFamily=effect.pod?'crawler':effect.guardian??effect.family??living?.root.name.replace('alien-','');
+    this.bodyImpacts.landing(effect.targetId,landingFamily,x,z,effect.impulse??0);
    }
    return;
   }
@@ -1012,24 +1108,69 @@ export class DepthRenderer {
     if(effect.damage)actor.hit?.(Math.min(1,.3+effect.damage/65));
    }
   }
+  let sameShell=false;
   if(effect.weapon&&effect.damage&&effect.targetId!==undefined&&!effect.lethal){
    const pips=this.noteHitPips(effect.targetId,0);
-   const sameShell=!!effect.pellets&&!!effect.shotId&&pips.shell===effect.shotId;
+   sameShell=!!effect.pellets&&!!effect.shotId&&pips.shell===effect.shotId;
    if(effect.pellets)pips.shell=effect.shotId;
-   // A negative delta belongs to the plate rail. Never draw lost armor as lost health.
-   const loss=effect.plateBroken?0:effect.contact==='armor'?-effect.damage:effect.damage;
+   // Preserve plate rail sign while never wiping loss to 0 on plateBroken.
+   const loss=effect.plateBroken?(effect.healthDamage??effect.damage):effect.contact==='armor'?-effect.damage:effect.damage;
    const previous=pips.loss??0;
    pips.loss=loss+((sameShell||pips.at===this.time)&&previous*loss>0?previous:0);pips.at=this.time;
-   // The edge of a pellet fan can arrive a step later. Keep its damage,
-   // but give the target only one flinch unless the later pellet breaks a plate.
-   if(sameShell&&!effect.plateBroken)return;
   }
-  if(effect.contact==='damage'||effect.contact==='armor')actorImpact(targetModel??undefined,effect,x,z);
+  const skipDuplicateFlinch=sameShell&&!effect.plateBroken;
+  if(!skipDuplicateFlinch&&effect.type==='hit'&&effect.damage){
+   const pellets=effect.pellets??0;
+   const rocketHit=effect.weapon==='rocket';
+   const shotgunKill=effect.weapon==='shotgun'&&pellets>=3&&!!effect.lethal;
+   const heavyKill=shotgunKill||(rocketHit&&!!effect.lethal);
+   const hasCrit=!!(effect.precision||effect.exposedHit||effect.critKind||effect.plateBroken);
+   const rollSign=((effect.targetId??Math.round((effect.angle??0)*10))&1)?1:-1;
+   if(!reducedMotion&&(effect.lethal||effect.plateBroken||pellets>=3||hasCrit)&&this.time>=this.nextImpactKick){
+    this.nextImpactKick=this.time+.065;
+    const big=effect.weapon==='shotgun'||rocketHit||!!effect.plateBroken;
+    const kickAmt=big?.082:effect.weapon==='rifle'?.036:.052;
+    this.cameraRig.impactImpulse(effect.angle??0,kickAmt);
+    this.cameraRig.addTrauma(big?.16:.075);
+   }
+   if(hasCrit&&!reducedMotion)this.cameraRig.punchIn(effect.plateBroken?.024:.018,140);
+   if((effect.plateBroken||heavyKill||rocketHit)&&!reducedMotion)this.cameraRig.addRoll(rollSign*.0035);
+   if(!reducedMotion){
+    if(effect.plateBroken)this.post.pulseImpact({vignette:.25,chroma:.55,bloom:.45});
+    else if(heavyKill)this.post.pulseImpact({vignette:.22,chroma:.48,bloom:.40});
+    else if(effect.precision||effect.exposedHit||effect.critKind)this.post.pulseImpact({bloom:.28,chroma:.25});
+   }
+   if(this.tier==='high'&&this.options.distortion&&!reducedMotion){
+    if(effect.plateBroken)this.post.distortion.shockwave(x,z,2.2,.0065,.26);
+    else if(shotgunKill)this.post.distortion.shockwave(x,z,2.0,.0055,.24);
+    else if(rocketHit)this.post.distortion.shockwave(x,z,2.8,.008,.30);
+   }
+  }
+  if(!skipDuplicateFlinch&&effect.damage&&effect.damage>0&&effect.targetId!==undefined&&(effect.targetId>=0||effect.targetId<=-100)){
+   const enemySnap=this.liveGame?.enemies.getSnapshot(effect.targetId);
+   const hpDmg=effect.healthDamage??(effect.contact==='armor'?0:effect.damage);
+   const armorDmg=effect.absorbedByArmor??(effect.contact==='armor'?effect.damage:0);
+   const curHpFrac=effect.healthFraction!==undefined
+    ?effect.healthFraction
+    :enemySnap&&enemySnap.maxHealth>0?T.MathUtils.clamp(enemySnap.health/enemySnap.maxHealth,0,1):0;
+   const dmgRatio=effect.damageRatio!==undefined
+    ?(hpDmg>0&&effect.damage>0?effect.damageRatio*(hpDmg/effect.damage):0)
+    :enemySnap&&enemySnap.maxHealth>0?hpDmg/enemySnap.maxHealth:0;
+   const prevHpFrac=T.MathUtils.clamp(curHpFrac+dmgRatio,0,1);
+   const curArmorFrac=enemySnap&&enemySnap.maxArmor>0?T.MathUtils.clamp(enemySnap.armor/enemySnap.maxArmor,0,1):0;
+   const prevArmorFrac=enemySnap&&enemySnap.maxArmor>0
+    ?T.MathUtils.clamp(curArmorFrac+armorDmg/enemySnap.maxArmor,0,1)
+    :effect.plateBroken?1:curArmorFrac;
+   const heavyBar=!!(effect.plateBroken||effect.lethal||effect.weapon==='shotgun'||effect.weapon==='rocket'||effect.precision||effect.critKind||(effect.damageRatio??0)>=.25);
+   this.healthBars.noteHit(effect.targetId,prevHpFrac,prevArmorFrac,!!effect.plateBroken,heavyBar);
+  }
+  if(!skipDuplicateFlinch&&(effect.contact==='damage'||effect.contact==='armor'))actorImpact(targetModel??undefined,effect,x,z);
   if(corpseEffectOwned)return;
   if(effect.quietTracer&&effect.targetX!==undefined&&effect.targetY!==undefined){
    this.supportSetup.returnTracer(effect.x,effect.y,effect.targetX,effect.targetY,UNIT,effect.returnAccent);
   }
-  this.effects.event(effect,motionDeathCue,targetModel?.root.name.replace('alien-',''),undefined,targetModel??undefined,
+  const targetFamily=effect.pod?'crawler':effect.guardian??effect.family??targetModel?.root.name.replace('alien-','');
+  this.effects.event(effect,motionDeathCue,targetFamily,undefined,targetModel??undefined,
    effect.targetId===undefined?0:this.tumbles.get(effect.targetId)?.elevation);
  }
  private flushCorpseEffect(c:Corpse){
@@ -1258,9 +1399,10 @@ export class DepthRenderer {
    if(event){
     // The body falls from the pose on screen, including a launch it was already riding.
     const pose=this.tumbles.get(id),hit=this.deathHits.get(id);
-    const started=this.ragdolls.add(id,model,event.family??model.root.name.replace('alien-',''),
+    const deathFamily=event.pod?'crawler':event.family??model.root.name.replace('alien-','');
+    const started=this.ragdolls.add(id,model,deathFamily,
      {x:(event.vx??0)/UNIT,z:(event.vy??0)/UNIT},model.root.userData.motionDeathCue,{hit,flight});
-    if(!started)pose?.restore(model);
+    if(!started||this.ragdolls.isActive(id))pose?.restore(model);
     this.tumbles.delete(id);
     c.startDeath=undefined;
    }else if(flight)this.ragdolls.launch(id,flight);
@@ -1416,7 +1558,7 @@ export class DepthRenderer {
   this.player.setCrowdRim?.(this.crowdRim);
   this.playerVelocity.x=p.vx;this.playerVelocity.y=p.vy;
   if(!this.ragdolls.has(-2147483648))this.player.animate(this.time,p.moving?1:0,p.angle,this.recoil,combat.reloading?Math.max(.001,1-combat.reloadRemainingMs/combat.reloadDurationMs):0,this.playerVelocity,abilities?.slots);
-  this.recoil=Math.max(0,this.recoil-dt*14);
+  this.recoil=Math.max(0,this.recoil-dt*(WEAPON_MOTION[this.recoilWeapon]?.returnRate??14));
   // M10: one articulated marine death; native killing direction, retained physics owner.
   if(combat.dead&&!this.marineDeathStarted){
    this.marineDeathStarted=true;
@@ -1515,6 +1657,7 @@ export class DepthRenderer {
    const e=enemies[index];
    if(blackout&&Math.hypot(e.x-p.x,e.y-p.y)>CONDITION_LIGHT_RADIUS)continue;
    const bar=this.healthEntries[healthCount++],position=this.motion.enemy(e),actor=this.actors.get(e.id);
+   bar.id=e.id;
    bar.x=position.x/UNIT;bar.z=position.y/UNIT;bar.height=(actor?.height??1)+Math.max(0,actor?.body.position.y??0)*(this.tumbles.has(e.id)?1:0);
    bar.health=e.health;bar.maxHealth=e.maxHealth;bar.elite=e.elite||!!e.champion;
    bar.power=e.elitePower;
@@ -1525,7 +1668,7 @@ export class DepthRenderer {
    bar.loss=impact?.loss&&impact.at!==undefined?impact.loss*(1-T.MathUtils.smoothstep(this.time-impact.at,.06,.265)):0;
    bar.status=actor?.root.userData.visualStatus;
   }
-  for(const n of game.boss.snapshot.nests){if(healthCount===128)break;const bar=this.healthEntries[healthCount++];bar.x=n.x/UNIT;bar.z=n.y/UNIT;bar.height=1.35;bar.health=n.health;bar.maxHealth=n.maxHealth;bar.elite=false;bar.power=undefined;bar.protected=false;bar.loss=bar.armor=bar.maxArmor=0;bar.hits=undefined;bar.status=undefined;}for(let i=healthCount;i<128;i++)this.healthEntries[i].health=0;
+  for(const n of game.boss.snapshot.nests){if(healthCount===128)break;const bar=this.healthEntries[healthCount++];bar.id=-100-n.id;bar.x=n.x/UNIT;bar.z=n.y/UNIT;bar.height=1.35;bar.health=n.health;bar.maxHealth=n.maxHealth;bar.elite=false;bar.power=undefined;bar.protected=false;bar.loss=bar.armor=bar.maxArmor=0;bar.hits=undefined;bar.status=undefined;}for(let i=healthCount;i<128;i++){this.healthEntries[i].id=undefined;this.healthEntries[i].health=0;}
   this.menuActors.visible=menu;
   if(menu){this.menuMarine.root.position.set(TITLE_STAGE.marine.x,0,TITLE_STAGE.marine.z);this.menuAlien.root.position.set(TITLE_STAGE.creature.x,0,TITLE_STAGE.creature.z);this.menuMarine.animate(this.time,0,TITLE_STAGE.marine.angle);this.menuThreatClock=this.motionQuery?.matches?0:this.menuThreatClock+dt;if(this.menuThreatClock>5.5){this.menuAlien.attack?.();this.menuThreatClock=0;}this.menuAlien.animate(this.time,.12,TITLE_STAGE.creature.angle);}else this.menuThreatClock=0;
   if(this.lastMenu!==menu)this.shadowsDirty=true;
@@ -1564,7 +1707,7 @@ export class DepthRenderer {
     const contactScale=contact&&!shooter?1.25:1;
     const contactInk=contact?(shooter?3:1):0;
     const position=this.motion.enemy(e);
-    if(!blackout||contact)this.contacts.add(position.x/UNIT,position.y/UNIT,e.radius/UNIT*contactScale,contactInk,contact?enemyMotionAim(e,p):0);
+    if(!blackout||contact)this.contacts.add(position.x/UNIT,position.y/UNIT,guardianVisualRadius(e.champion,e.radius)/UNIT*contactScale,contactInk,contact?enemyMotionAim(e,p):0);
    }
    for(const b of game.bullets)if(b.kind==='grenade'){
     const position=this.motion.projectile(b);
@@ -1618,10 +1761,33 @@ export class DepthRenderer {
    hud.setMarineEnvelope(this.marineEnvelope);
    this.cameraRig.getImpulseOffset(this.options.screenShake, this.impulseOffset);
    const punchScale = this.cameraRig.getPunchScale(this.options.screenShake);
+   const preCamX = this.camera.position.x, preCamZ = this.camera.position.z;
+   const preFocusX = this.cameraRig.focus.x, preFocusZ = this.cameraRig.focus.z;
    this.roomCombatFraming.apply(this.camera, this.cameraRig.focus, p.x/UNIT, p.y/UNIT, p.radius/UNIT,
     this.player.height, bounds.width/UNIT, bounds.height/UNIT, hud.viewport, this.viewportHeight, dt,
     !!this.motionQuery?.matches, game.geometry.boundary, hud, this.player.height, p.angle, this.marineEnvelope,
     this.reconcileCameraFocus, this.impulseOffset.x, this.impulseOffset.y, punchScale, this.cameraPlan.zoomFloor);
+   const impLen = this.impulseOffset.length();
+   if (impLen > 1e-4) {
+    const appliedX = (this.camera.position.x - preCamX) - (this.cameraRig.focus.x - preFocusX);
+    const appliedZ = (this.camera.position.z - preCamZ) - (this.cameraRig.focus.z - preFocusZ);
+    const rawLostX = this.impulseOffset.x - appliedX;
+    const rawLostZ = this.impulseOffset.y - appliedZ;
+    const lostLen = Math.hypot(rawLostX, rawLostZ);
+    if (lostLen > impLen && lostLen > 1e-6) {
+     const k = impLen / lostLen;
+     this.cameraRig.setClampedImpulse(rawLostX * k, rawLostZ * k);
+    } else {
+     this.cameraRig.setClampedImpulse(rawLostX, rawLostZ);
+    }
+   } else {
+    this.cameraRig.setClampedImpulse(0, 0);
+   }
+   const roll = this.motionQuery?.matches ? 0 : this.cameraRig.currentRoll * this.options.screenShake;
+   if (Math.abs(roll) > 1e-5) {
+    this.camera.rotateZ(roll);
+    this.camera.updateMatrixWorld();
+   }
    hud.refreshFit(this.camera, this.screenPoint);
    this.focus.copy(this.cameraRig.focus);
   }
@@ -1638,14 +1804,16 @@ export class DepthRenderer {
   else updateOriginalInteriorCutaways(this.world.getObjectByName('e9-original-ship-kit'),this.camera,p,this.player.height,enemies,this.actors,this.roomCutawayTargets,deathDt,!!this.motionQuery?.matches,this.corpses);
   updateWorldDressing(this.world,this.time,!!this.motionQuery?.matches);
   this.effects.beginPriorityActors(this.camera);
+  this.healthBars.advance(deathDt);
   this.healthBars.update(this.healthEntries,this.camera,this.viewportHeight,menu);
   // CAM12 final-pose framing end.
   const socket=this.player.muzzleWorld!(this.shotSocket);
+  const ejectPos=(this.player as {ejectionWorld?:(out:T.Vector3)=>T.Vector3|undefined}).ejectionWorld?.(this.ejectSocket);
   const weaponLook=look.weapon?LOOK_PALETTES[look.weapon.core]:null;this.effects.setBuildLook(look);
   this.muzzleLife=Math.max(0,this.muzzleLife-dt);
   for(const shot of this.pendingShots){
    const id=shot.weapon??'pistol',profile=DISCHARGE[id];
-   this.effects.shot(socket,shot.angle??p.angle,id,shot.form,shot.spec,shot.heatFraction);
+   this.effects.shot(socket,shot.angle??p.angle,id,shot.form,shot.spec,shot.heatFraction,ejectPos);
    if(shot.bullRush){
     const sa=shot.angle??p.angle,sdx=Math.cos(sa),sdz=Math.sin(sa);
     this.effects.vfx.emitImpact(socket.x+sdx*.38,Math.max(.55,socket.y),socket.z+sdz*.38,sa,'breacher',shot.bullRushForm==='b',false);
@@ -1682,18 +1850,22 @@ export class DepthRenderer {
    this.interimAbilities.kit?.hideFloorResidues();
   }
   const lightRounds=this.tier==='high'&&this.options.dynamicLights&&this.options.flashIntensity>0;
-  let index=0,litRounds=0,pellets=0,pelletX=0,pelletZ=0,pelletY=0;
+  let bulletCount=0,rocketCount=0,grenadeCount=0,plasmaCount=0,litRounds=0,pellets=0,pelletX=0,pelletZ=0,pelletY=0;
   for(const b of game.bullets){
    if(b.kind==='hazard')continue;
-   if(index>=320)break;
    if(b.kind==='player'&&(2-b.life)*b.request.speed<(b.visualMuzzle?.distance??0))continue;
    const id=b.request.weaponId,grenade=b.kind==='grenade',own=b.kind==='player'?weaponLook:null;
+   let poolMesh:T.InstancedMesh,slot:number;
+   if(grenade){if(grenadeCount>=32)continue;poolMesh=this.grenadeMesh;slot=grenadeCount;}
+   else if(id==='rocket'){if(rocketCount>=48)continue;poolMesh=this.rocketMesh;slot=rocketCount;}
+   else if(id==='plasma'){if(plasmaCount>=160)continue;poolMesh=this.plasmaMesh;slot=plasmaCount;}
+   else{if(bulletCount>=320)continue;poolMesh=this.bulletMesh;slot=bulletCount;}
    const position=this.motion.projectile(b);
    this.dummy.position.set(position.x/UNIT,grenade?grenadeHeight(b.life):b.visualMuzzle?.y??.95,position.y/UNIT);
    this.dummy.rotation.set(0,Math.PI/2-b.request.angle,0);
-   if(grenade){this.dummy.rotateX((1-b.life/1.1)*7.0);this.dummy.scale.set(.058,.058,.095);}
-   else if(id==='rocket'){this.dummy.scale.set(.038,.038,.24);}
-   else if(id==='plasma'){this.dummy.scale.set(.036,.036,.17);}
+   if(grenade){this.dummy.rotateX((1-b.life/1.1)*7.0);this.dummy.scale.set(.062,.062,.098);}
+   else if(id==='rocket'){this.dummy.scale.set(.052,.052,.25);}
+   else if(id==='plasma'){this.dummy.scale.set(.044,.044,.19);}
    else if(id==='shotgun'){this.dummy.scale.set(.015,.015,.095);}
    else if(id==='rifle'){this.dummy.scale.set(.016,.016,.15);}
    else{this.dummy.scale.set(.018,.018,.115);}
@@ -1704,7 +1876,7 @@ export class DepthRenderer {
    else if(spec==='fast-fuse'){this.dummy.scale.z*=1.3;}
    if(own){this.dummy.scale.x*=own.head;this.dummy.scale.y*=own.head;}
    this.dummy.updateMatrix();
-   this.bulletMesh.setMatrixAt(index,this.dummy.matrix);
+   poolMesh.setMatrixAt(slot,this.dummy.matrix);
    // Reserve at most two pool slots. A pellet fan shares a single moving source.
    if(lightRounds&&b.kind==='player'&&litRounds<2){
     const {x,y,z}=this.dummy.position;
@@ -1717,11 +1889,17 @@ export class DepthRenderer {
    else if(spec==='fast-fuse')this.bulletColor.setHex(0xfff5d4);
    else if(own)this.bulletColor.setHex(own.tracer).lerp(this.lookHot.setHex(own.core),.45);
    else this.bulletColor.setHex(grenade?0xd98a3c:id==='plasma'?0x86f0ff:id==='rocket'?0xffba6b:id==='shotgun'?0xffc882:id==='rifle'?0xffdc9e:0xffe5b8);
-   this.bulletMesh.setColorAt(index,this.bulletColor);
-   index++;
+   poolMesh.setColorAt(slot,this.bulletColor);
+   if(grenade)grenadeCount++;
+   else if(id==='rocket')rocketCount++;
+   else if(id==='plasma')plasmaCount++;
+   else bulletCount++;
   }
   if(pellets&&litRounds<2)this.lightRound(litRounds,pelletX/pellets,pelletY/pellets,pelletZ/pellets,'shotgun',weaponLook?.tracer);
-  submitInstances(this.bulletMesh,index);
+  submitInstances(this.bulletMesh,bulletCount);
+  submitInstances(this.rocketMesh,rocketCount);
+  submitInstances(this.grenadeMesh,grenadeCount);
+  submitInstances(this.plasmaMesh,plasmaCount);
   this.buildSignature?.update(look,p.x/UNIT,p.y/UNIT,dt,!menu&&!game.combat.snapshot.dead,this.tier==='low',!!this.motionQuery?.matches);
 
   const revealed=game.savedArmourReveal;
@@ -1764,6 +1942,9 @@ export class DepthRenderer {
     this.keyLightDir.normalize();
     (this.post as {setKeyLightDirection?:(x:number,y:number,z:number)=>void}).setKeyLightDirection?.(this.keyLightDir.x,this.keyLightDir.y,this.keyLightDir.z);
    }
+   this.post.setReducedMotion(reducedMotion);
+   const postKick=this.cameraRig.getPostKick(reducedMotion?0:this.options.screenShake);
+   this.post.setImpactKickFallback(postKick.x,postKick.y);
    this.post.render(dt, hidden || !reveal ? undefined : () => {
     this.playerBeacon.renderMask(this.renderer, this.camera, p, this.player.height,
      this.post.sceneDepthTexture, this.post.sceneGeometryTexture, rigAccent(rig));
@@ -1854,12 +2035,12 @@ export class DepthRenderer {
   for(const p of pools){
    poolIds.add(p.id);let mesh=this.poolMeshes.get(p.id);
    if(!mesh){mesh=new T.Mesh(acidPoolGeometry(p,hull),new AcidPoolMaterial(p.id));registerGeometry(mesh);mesh.renderOrder=29;mesh.rotation.x=-Math.PI/2;this.scene.add(mesh);this.contextResources?.track(mesh);this.poolMeshes.set(p.id,mesh);}
-   mesh.position.set(p.x/UNIT,.03,p.y/UNIT);mesh.scale.setScalar(p.radius/UNIT);
+   mesh.position.set(p.x/UNIT,ACID_POOL_Y,p.y/UNIT);mesh.scale.setScalar(p.radius/UNIT);
    if(this.tier==='high'&&this.options.dynamicLights){const light=this.attachedLight;light.x=p.x/UNIT;light.y=.18;light.z=p.y/UNIT;light.color=0x9dff5a;light.intensity=1.8;light.distance=Math.min(5,2+p.radius/UNIT);light.priority=1;this.lighting.pool.attach(2000000+p.id,light);light.y=1;light.distance=3;}
    mesh.material.opacity=Math.min(.3,p.life*.3);mesh.material.surfaceTime.value=this.motionQuery?.matches?0:this.time;
   }
   for(const[id,mesh]of this.poolMeshes)if(!poolIds.has(id)){mesh.geometry.dispose();mesh.material.dispose();mesh.removeFromParent();this.poolMeshes.delete(id);}
  }
  private clearPools(){for(const mesh of this.poolMeshes.values()){mesh.geometry.dispose();mesh.material.dispose();mesh.removeFromParent();}this.poolMeshes.clear();}
- dispose(){if(this.disposed)return;this.disposed=true;this.bodyImpacts.dispose();for(const room of this.rooms.values())room.physics.onContact=undefined;this.frameQueue.reset();this.pincerPresentation.dispose();this.conditionVisuals.dispose();this.siegeBoundary.dispose();this.supportSetup.dispose();this.stationMarkers.dispose();this.settlementMarks.dispose();this.flightDeckMarker.dispose();this.surveyPostMarker.dispose();this.floorChoiceMarkers.dispose();for(const room of this.rooms.values())room.dispose();this.rooms.clear();this.deckMaps.dispose();this.remains.dispose();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.corpseIds?.clear();for(const model of this.actors.values())this.actorPool.release(model);this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;this.clearPools();this.practicalPools?.dispose();this.arena?.dispose();this.title?.dispose();this.backdrop?.dispose();this.atmosphere.dispose();this.lighting.dispose();this.contacts.dispose();this.afflictions.dispose();this.actorPool.dispose();this.healthBars.dispose();this.pickupInstances?.dispose();this.buildSignature?.dispose();this.playerBeacon?.dispose();this.effects.dispose();this.interimAbilities.dispose();for(const model of [this.player,this.menuMarine,this.menuAlien])if(model){model.stop?.();disposeModel(model.root);}if(this.bulletMesh.geometry){this.bulletMesh.geometry.dispose();(this.bulletMesh.material as T.Material).dispose();}for(const object of this.warning.children)if(object instanceof T.Mesh){object.geometry.dispose();(object.material as T.Material).dispose();}this.canvas.removeEventListener('webglcontextlost',this.loseGraphics);this.canvas.removeEventListener('webglcontextrestored',this.restoreGraphics);this.motionQuery?.removeEventListener('change',this.motionChanged);this.reflection.dispose();this.post.dispose();this.materialWarmup?.dispose();this.contextResources?.invalidate();this.renderer.dispose();this.surfaces.dispose();}
+ dispose(){if(this.disposed)return;this.disposed=true;this.bodyImpacts.dispose();for(const room of this.rooms.values())room.physics.onContact=undefined;this.frameQueue.reset();this.pincerPresentation.dispose();this.conditionVisuals.dispose();this.siegeBoundary.dispose();this.supportSetup.dispose();this.stationMarkers.dispose();this.settlementMarks.dispose();this.flightDeckMarker.dispose();this.surveyPostMarker.dispose();this.floorChoiceMarkers.dispose();for(const room of this.rooms.values())room.dispose();this.rooms.clear();this.deckMaps.dispose();this.remains.dispose();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.corpseIds?.clear();for(const model of this.actors.values())this.actorPool.release(model);this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;this.clearPools();this.practicalPools?.dispose();this.arena?.dispose();this.title?.dispose();this.backdrop?.dispose();this.atmosphere.dispose();this.lighting.dispose();this.contacts.dispose();this.afflictions.dispose();this.actorPool.dispose();this.healthBars.dispose();this.pickupInstances?.dispose();this.buildSignature?.dispose();this.playerBeacon?.dispose();this.effects.dispose();this.interimAbilities.dispose();for(const model of [this.player,this.menuMarine,this.menuAlien])if(model){model.stop?.();disposeModel(model.root);}if(this.projectileMeshes){for(const mesh of this.projectileMeshes){mesh.geometry?.dispose();mesh.removeFromParent();}}this.projectileMaterial?.dispose();for(const object of this.warning.children)if(object instanceof T.Mesh){object.geometry.dispose();(object.material as T.Material).dispose();}this.canvas.removeEventListener('webglcontextlost',this.loseGraphics);this.canvas.removeEventListener('webglcontextrestored',this.restoreGraphics);this.motionQuery?.removeEventListener('change',this.motionChanged);this.reflection.dispose();this.post.dispose();this.materialWarmup?.dispose();this.contextResources?.invalidate();this.renderer.dispose();this.surfaces.dispose();}
 }

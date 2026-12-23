@@ -736,6 +736,15 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 #hud .hud-toast[data-icon] > span:last-child:empty { display: none; }
 
 /* ---------- Layering ---------- */
+#hurt-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, transparent 52%, rgba(255, 58, 42, 0.42) 100%);
+  will-change: opacity;
+}
 #combat-text, #threat-indicators, #damage-directions { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 #hud #combat-text { z-index: 1; }
 #hud #threat-indicators { z-index: 2; }

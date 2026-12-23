@@ -1,7 +1,22 @@
 import type {GameEffect} from '../../DepthGame';
 
-export const PRESENTATION_LIMITS = Object.freeze({windowMs: 250, receipts: 8, statusEffects: 2});
+export const PRESENTATION_LIMITS = Object.freeze({windowMs: 250, receipts: 20, statusEffects: 2});
 type Receipt = {effect: GameEffect; emitted: boolean};
+
+const CRIT_PRIORITY: Readonly<Record<NonNullable<GameEffect['critKind']>, number>> = Object.freeze({
+  finisher: 9,
+  'fifth-rail': 8,
+  precision: 7,
+  'weak-plate': 6,
+  brittle: 5,
+  redline: 4,
+  'bull-rush': 3,
+  ambush: 2,
+  exposed: 1,
+});
+
+const hasPriorityFlag = (effect: GameEffect): boolean =>
+  Boolean(effect.lethal || effect.plateBroken || effect.exposedHit || effect.critKind);
 
 /** Bounded presentation-only receipts; authoritative damage and run statistics stay upstream. */
 export class PresentationBudget {
@@ -45,14 +60,36 @@ export class PresentationBudget {
       && Number.isSafeInteger(effect.targetId) && Number.isFinite(effect.damage) && effect.damage! > 0) {
       const key = `${effect.targetId}:${effect.source}`, old = this.receipts.get(key);
       if (old) {
-        // Already presented keys cannot emit again until the next simulation window.
         if (!old.emitted) {
           old.effect.damage = (old.effect.damage ?? 0) + effect.damage!;
+          if (old.effect.absorbedByArmor !== undefined || effect.absorbedByArmor !== undefined) {
+            old.effect.absorbedByArmor = (old.effect.absorbedByArmor ?? 0) + (effect.absorbedByArmor ?? 0);
+          }
+          if (old.effect.healthDamage !== undefined || effect.healthDamage !== undefined) {
+            old.effect.healthDamage = (old.effect.healthDamage ?? 0) + (effect.healthDamage ?? 0);
+          }
+          if (effect.overkill !== undefined) {
+            old.effect.overkill = Math.max(old.effect.overkill ?? 0, effect.overkill);
+          }
           old.effect.lethal = old.effect.lethal || effect.lethal;
+          if (effect.plateBroken) old.effect.plateBroken = true;
+          if (effect.exposedHit) old.effect.exposedHit = true;
+          if (effect.critKind && (!old.effect.critKind || CRIT_PRIORITY[effect.critKind] >= CRIT_PRIORITY[old.effect.critKind])) {
+            old.effect.critKind = effect.critKind;
+            old.effect.critMultiplier = effect.critMultiplier;
+          }
           old.effect.x = effect.x; old.effect.y = effect.y;
+          if (effect.hitNormal) old.effect.hitNormal = effect.hitNormal;
+        } else if (hasPriorityFlag(effect)) {
+          // Never drop lethal, plate-break, exposed or crit signals even after a window receipt already flushed.
+          this.output(effect);
+          return;
         }
       } else if (this.receipts.size < PRESENTATION_LIMITS.receipts) {
         this.receipts.set(key, {effect: {...effect}, emitted: false});
+      } else if (hasPriorityFlag(effect)) {
+        this.output(effect);
+        return;
       }
       if (effect.lethal) this.flush();
       return;

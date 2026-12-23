@@ -3,16 +3,61 @@ import type { IUniform, MeshStandardMaterial } from 'three';
 import { actorPose, actorPoseShader, skinActorVertices, supportsActorPose } from '../ActorSkinning';
 import { registerActorDepth } from '../post/ActorDepth';
 
-/** Briefly catch the incoming light on the struck side of the posed shell.
- * The glancing edge reads even when the shot travels away from the camera. */
-export const WEAPON_HIT_LIGHT = /* glsl */ `
-if (weaponHit.z > 0.) {
-  vec3 incoming = mat3(viewMatrix) * vec3(weaponHit.x, .58, weaponHit.y);
-  float facing = smoothstep(-.16, .86, dot(normal, incoming));
-  float edge = 1. - saturate(dot(normal, normalize(vViewPosition)));
-  vec3 paint = mix(vec3(1., .50, .20), vec3(.32, .78, 1.), weaponHit.w);
-  outgoingLight += paint * (.07 + facing * (.48 + .62 * edge)) * weaponHit.z * actorFlashIntensity;
+/** Stage 1 (0–33 ms): sculpted white-hot energized carapace flash calibrated for
+ * AgX and the 1.08 bloom threshold. Luminance-modulated inner lift preserves
+ * 35–45% of normal/AO/carapace shading (never a flat chalk cutout) while a hot
+ * Fresnel rim + directional entry-edge boost kisses past bloom (1.4–2.4 linear). */
+export const ACTOR_FLASH_LIGHT = /* glsl */ `
+if (actorFlash > 0.) {
+  vec3 flashN = normalize(normal);
+  vec3 flashV = normalize(vViewPosition);
+  float rimFlash = pow(max(0.0, 1.0 - abs(dot(flashN, flashV))), 2.1);
+  float luma = clamp(dot(outgoingLight, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
+  if (weaponHit.z > 0.) {
+    vec3 ivoryCore = vec3(1., .96, .88);
+    float coreMask = smoothstep(.22, .92, actorFlash);
+    float over = clamp(actorFlash - 1., 0., .5) * 2.;
+    vec3 hitDir = normalize(mat3(viewMatrix) * vec3(weaponHit.x, .54, weaponHit.y));
+    float entryHemi = smoothstep(-.22, .85, dot(flashN, hitDir));
+    // Dark crevices stay sculpted; lit plates and entry face lift cleanly.
+    float baseFill = (0.14 + 0.42 * luma) * (0.52 + 0.48 * entryHemi);
+    float innerGain = mix(.68, .96, clamp(actorFlash, 0., 1.)) + over * .20;
+    float rimGain = (mix(1.05, 1.38, clamp(actorFlash, 0., 1.)) + over * .32) * (.68 + .48 * entryHemi);
+    float flashEnergy = min((baseFill * innerGain + rimFlash * 1.65 * rimGain) * coreMask, 2.40);
+    // Keep underlying carapace contrast legible inside the flash.
+    outgoingLight *= 1.0 + coreMask * 0.34 * actorFlashIntensity * entryHemi;
+    outgoingLight += ivoryCore * flashEnergy * actorFlashIntensity;
+  } else {
+    outgoingLight += vec3(.95, .57, .24) * clamp(actorFlash, 0., 1.) * actorFlashIntensity * (.10 + .40 * rimFlash);
+  }
 }`;
+
+/** Stage 2 (33–135 ms): directional color-tinted rim/flank decay across the
+ * posed shell, preserving dark crevices. Mode: 0 flesh (tungsten), 1 armor/plate-break
+ * (cyan-white), 2 crit/precision/exposed (gold). */
+export function weaponHitLight(hasWoundSite: boolean): string {
+  return /* glsl */ `
+if (weaponHit.z > 0.) {
+  vec3 hitN = normalize(normal);
+  vec3 hitV = normalize(vViewPosition);
+  vec3 incoming = normalize(mat3(viewMatrix) * vec3(weaponHit.x, .58, weaponHit.y));
+  float facing = smoothstep(-.18, .86, dot(hitN, incoming));
+  float edge = pow(max(0.0, 1.0 - abs(dot(hitN, hitV))), 2.1);
+  float luma = clamp(dot(outgoingLight, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
+  vec3 paint = weaponHit.w > 1.5 ? vec3(1., .80, .30)
+    : weaponHit.w > .5 ? vec3(.42, .86, 1.)
+    : vec3(1., .54, .24);
+  float stage1Mask = smoothstep(.35, .95, actorFlash);
+  float stage2Gain = mix(1., .42, stage1Mask);
+  float siteBias = ${hasWoundSite
+    ? 'woundSite.w > 0. ? mix(1., 1.38, 1. - smoothstep(0., max(.35, woundSite.w * 2.2), distance(finishPosition, woundSite.xyz))) : mix(1., 1.38, smoothstep(.35, .92, facing))'
+    : 'mix(1., 1.38, smoothstep(.35, .92, facing))'};
+  float sculpted = (0.14 + 0.42 * luma) * (0.45 + 0.55 * facing) + facing * (.36 + 1.05 * edge) + edge * 0.42;
+  outgoingLight += paint * min(sculpted * weaponHit.z * siteBias * stage2Gain, 1.80) * actorFlashIntensity;
+}`;
+}
+
+export const WEAPON_HIT_LIGHT = weaponHitLight(false);
 
 /** Keep glTF base colour, roughness, metallic response and normal maps.
  * Gameplay feedback is layered over the lit skin in the same opaque draw. */
@@ -74,8 +119,8 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
       }
       outgoingLight *= actorStageLight * actorCamouflage;
       outgoingLight += vec3(.64, .79, 1.) * actorReveal * rim * .32;
-      outgoingLight += vec3(.95, .57, .24) * actorFlash * actorFlashIntensity * (.12 + .40 * rim);
-      ${WEAPON_HIT_LIGHT}
+      ${ACTOR_FLASH_LIGHT}
+      ${weaponHitLight(!!uniforms.broodWounds)}
       if (actorContact.y + actorContact.z > 0.) {
         vec3 tint = actorContact.x < 1.5 ? vec3(.27,.66,.90) : actorContact.x < 2.5 ?
           vec3(1.,.68,.18) : actorContact.x < 3.5 ? vec3(.49,.23,.81) : vec3(.79,.50,.19);

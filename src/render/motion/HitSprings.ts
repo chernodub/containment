@@ -44,7 +44,7 @@ type Character = Readonly<{
 const ROLES: Readonly<Record<Role, Character>> = {
   core: {share: 1, hz: 4.2, damp: .40, limit: .34, lean: .30, lag: 0},
   bend: {share: .50, hz: 4.6, damp: .34, limit: .36, lean: .20, lag: .35},
-  head: {share: .34, hz: 4.2, damp: .22, limit: .62, lean: -.16, lag: .85},
+  head: {share: .34, hz: 4.2, damp: .22, limit: .72, lean: -.16, lag: .85},
   limb: {share: .34, hz: 4.4, damp: .32, limit: .50, lean: .06, lag: .60},
   sac: {share: .40, hz: 2.5, damp: .14, limit: .50, lean: 0, lag: .95},
 };
@@ -68,7 +68,7 @@ const RIGS: Record<string, Rig> = {
   },
   stalker: {
     parts: [
-      {bone: 'torso', end: 'neck_lo', role: 'core', limit: .24, lean: .20},
+      {bone: 'torso', end: 'neck_lo', role: 'core', limit: .34, lean: .20},
       {bone: 'chest', end: 'neck_hi', role: 'bend', limit: .50, damp: .30, lean: .34, share: .42},
       {bone: 'neck_lo', end: 'head', role: 'head', damp: .26, limit: .50, lean: -.10},
       {bone: 'head', end: 'mandibleR', role: 'head', damp: .18, hz: 4.8},
@@ -108,10 +108,10 @@ const RIGS: Record<string, Rig> = {
   },
   brute: {
     parts: [
-      {bone: 'chest', end: 'socket_ram', role: 'core', limit: .20, damp: .58, lean: .34},
+      {bone: 'chest', end: 'socket_ram', role: 'core', limit: .26, damp: .58, lean: .34},
       {bone: 'neck', end: 'socket_ram', role: 'head', limit: .34, damp: .40, share: .16},
-      {bone: 'shoulderl', end: 'clawl', role: 'limb', limit: .40, damp: .34, share: .022, hz: 7.2, lag: .5, catch: .25, rests: true},
-      {bone: 'shoulderr', end: 'clawr', role: 'limb', limit: .40, damp: .34, share: .022, hz: 7.2, lag: .5, catch: .25, rests: true},
+      {bone: 'shoulderl', end: 'clawl', role: 'limb', limit: .40, damp: .48, share: .18, hz: 4.2, lag: .5, catch: .25, rests: true},
+      {bone: 'shoulderr', end: 'clawr', role: 'limb', limit: .40, damp: .48, share: .18, hz: 4.2, lag: .5, catch: .25, rests: true},
     ],
     // The pelvis carries all four legs.
     legs: [['tail', 'legbackl']],
@@ -139,11 +139,9 @@ const RIGS: Record<string, Rig> = {
 };
 RIGS.warden = RIGS.brute;
 
-const GAIN = .95;
+const GAIN = 1.70;
 /** Guardian plate passes on this share of a blow unless it breaks or staggers. */
-const GUARDIAN_KG = 700, GUARDIAN_GIVE = .4;
-/** A reaction reaches the next joint along the chain one frame later. */
-const HOP = 1 / 60;
+const GUARDIAN_KG = 700, GUARDIAN_GIVE = .58;
 const ROD = .35;
 const ASLEEP_ANGLE = 3e-3, ASLEEP_SPEED = 4e-2;
 
@@ -407,6 +405,8 @@ export class HitSprings {
     const yaw = this.root.rotation.y, c = Math.cos(yaw), s = Math.sin(yaw);
     const dx = blow.dx * c - blow.dz * s, dz = blow.dx * s + blow.dz * c;
     const size = this.size, height = this.height * size;
+    // Reset wander counter on fresh bursts so new shots don't drift randomly.
+    if (this.leanAge > .35) this.rounds = 0;
     // Automatic rounds walk over the body instead of drumming on one point.
     const spread = Math.sin(++this.rounds * 2.4);
     let x = 0, z = 0;
@@ -427,12 +427,12 @@ export class HitSprings {
 
     const give = this.kg > GUARDIAN_KG ? GUARDIAN_GIVE : 1;
     const struck = this.nearest(x, y, z, size);
-    const core = this.parts[0], delay = struck ? Math.min(2, struck.hops) * HOP : 0;
-    // The core rocks over planted feet, so its lever is the height above the deck.
+    const core = this.parts[0];
+    // Core rocks immediately over planted feet so limbs whip with the shot instead of yanking backward.
     const inertia = ROD * this.kg * this.span(size);
-    core.spring.kick(y * jz / inertia, ((z + core.length * size * .30) * jx - x * jz) * 1.5 / inertia, -y * jx / inertia, delay);
+    core.spring.kick(y * jz / inertia, ((z + core.length * size * .30) * jx - x * jz) * 1.5 / inertia, -y * jx / inertia);
     const speed = jolt / this.kg;
-    this.shift.kick(dx * speed, -speed * .34, dz * speed, delay);
+    this.shift.kick(dx * speed, -speed * .34, dz * speed);
     if (struck) {
       const rx = x - struck.joint.x * size, ry = y - struck.joint.y * size, rz = z - struck.joint.z * size;
       const length = Math.min(struck.length, this.height * .42) * size, mass = ROD * struck.share * this.kg * (length * length + .04);
@@ -619,14 +619,16 @@ export class HitSprings {
 
     const speed = Math.sqrt(this.flightX ** 2 + this.flightY ** 2 + this.flightZ ** 2);
     const trail = this.flying && speed > .2 ? speed / (speed + 9) / speed : 0;
+    const lagGain = this.leanAge < .05 ? .45 : 1;
     for (const part of this.parts) {
       const spring = part.spring;
       if (part.lag) {
+        const lag = part.lag * lagGain;
         const carrier = part.carrier < 0 ? undefined : this.parts[part.carrier];
         if (carrier) {
-          spring.vx -= part.lag * carrier.dx; spring.vy -= part.lag * carrier.dy; spring.vz -= part.lag * carrier.dz;
+          spring.vx -= lag * carrier.dx; spring.vy -= lag * carrier.dy; spring.vz -= lag * carrier.dz;
         }
-        const {x, y, z} = part.arm, k = part.lag * .55 / Math.max(.02, (x * x + y * y + z * z) * 2 * this.size);
+        const {x, y, z} = part.arm, k = lag * .55 / Math.max(.02, (x * x + y * y + z * z) * 2 * this.size);
         spring.vx -= (y * az - z * ay) * k; spring.vy -= (z * ax - x * az) * k; spring.vz -= (x * ay - y * ax) * k;
       }
       spring.arrive(dt);
@@ -683,15 +685,28 @@ export class HitSprings {
   }
 
   private travel(bone: T.Object3D, gain: number) {
-    const limit = this.radius * .35, x = this.shift.x * gain, y = this.shift.y * gain, z = this.shift.z * gain;
+    // Cap pelvis displacement tightly to prevent hip-socket tearing; upper-body rotation carries the punch.
+    const limit = Math.min(this.radius * .16, .12), x = this.shift.x * gain, y = this.shift.y * gain, z = this.shift.z * gain;
     const flat = Math.hypot(x, z), scale = flat > 1e-6 ? limit * Math.tanh(flat / limit) / flat : 0;
-    const sink = this.height * this.size * .15;
+    const sink = this.height * this.size * .06;
     point.set(x * scale, sink * Math.tanh(y / sink), z * scale);
     // The asset fits height and footprint separately. Undo that in its own axes.
     const {quaternion, scale: fit} = this.asset;
     point.applyQuaternion(chain.copy(quaternion).invert());
-    point.set(point.x / fit.x, point.y / fit.y, point.z / fit.z);
-    for (const node of this.parts[0].path) if (node !== this.asset) point.applyQuaternion(chain.copy(node.quaternion).invert());
+    point.set(
+      Math.abs(fit.x) > 1e-6 ? point.x / fit.x : point.x,
+      Math.abs(fit.y) > 1e-6 ? point.y / fit.y : point.y,
+      Math.abs(fit.z) > 1e-6 ? point.z / fit.z : point.z,
+    );
+    for (const node of this.parts[0].path) {
+      if (node === this.asset) continue;
+      point.applyQuaternion(chain.copy(node.quaternion).invert());
+      point.set(
+        Math.abs(node.scale.x) > 1e-6 ? point.x / node.scale.x : point.x,
+        Math.abs(node.scale.y) > 1e-6 ? point.y / node.scale.y : point.y,
+        Math.abs(node.scale.z) > 1e-6 ? point.z / node.scale.z : point.z,
+      );
+    }
     bone.position.add(point);
   }
 

@@ -1,8 +1,8 @@
-/** Coplanar-safe deck height tiers (strictly >= MIN_COPLANAR_SEPARATION_M = 0.004). */
-export const DECK_Y_DECAL = 0.016;
-export const DECK_Y_ZONE = 0.024;
-export const DECK_Y_BURST = 0.032;
-export const DECK_Y_ARC = 0.044;
+/** Coplanar-safe deck height tiers (strictly above <0.022m kit floors, >= MIN_COPLANAR_SEPARATION_M = 0.004). */
+export const DECK_Y_DECAL = 0.026;
+export const DECK_Y_ZONE = 0.036;
+export const DECK_Y_BURST = 0.046;
+export const DECK_Y_ARC = 0.056;
 
 /** Deterministic scalar hash in [0, 1). Zero Math.random() inside VFX core. */
 export function hash1(seed: number): number {

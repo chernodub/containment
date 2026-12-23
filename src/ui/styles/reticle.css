@@ -24,9 +24,14 @@
 }
 #hit-confirmation .reticle-outline { stroke: var(--surface-sunken); stroke-width: 6px; }
 #hit-confirmation .reticle-arc { stroke: #e1ffed; stroke-width: 2.4px; }
-/* CAD cardinal notches: a hairline cross-tick with its own tight keyline. */
+/* CAD cardinal notches: hairline cross-ticks that kick outward on fire while center dot holds steady. */
 #hit-confirmation .reticle-core .reticle-notch-outline { stroke-width: 4.2px; stroke-linecap: butt; }
 #hit-confirmation .reticle-notch { stroke: #e1ffed; stroke-width: 1.5px; stroke-linecap: butt; opacity: 0.92; }
+#hit-confirmation .reticle-arm { transform-box: view-box; transform-origin: 20px 20px; will-change: transform; }
+#hit-confirmation .reticle-arm-n { transform: translateY(calc(var(--notch-kick, 0px) * -1)); }
+#hit-confirmation .reticle-arm-s { transform: translateY(var(--notch-kick, 0px)); }
+#hit-confirmation .reticle-arm-w { transform: translateX(calc(var(--notch-kick, 0px) * -1)); }
+#hit-confirmation .reticle-arm-e { transform: translateX(var(--notch-kick, 0px)); }
 #hit-confirmation .reticle-dot {
   position: absolute;
   left: 50%;
@@ -34,27 +39,35 @@
   width: 3px;
   height: 3px;
   margin: -1.5px;
-  background: #fff;
+  background: color-mix(in srgb, #ffd27a calc(var(--kill-flash, 0) * 100%), #fff);
   border-radius: 1px;
-  box-shadow: 0 0 0 1.5px var(--surface-sunken);
+  box-shadow:
+    0 0 0 1.5px var(--surface-sunken),
+    0 0 calc(var(--kill-flash, 0) * 10px) rgba(255, 72, 66, calc(var(--kill-flash, 0) * 0.95));
 }
 #hit-confirmation .reticle-reload { inset: -5px; width: calc(100% + 10px); height: calc(100% + 10px); transform: rotate(-90deg); opacity: 0; }
 #hit-confirmation[data-reloading=true] .reticle-reload { opacity: 1; }
 #hit-confirmation .reticle-reload-track { stroke: rgba(5, 11, 16, 0.87); stroke-width: 4.5px; }
 #hit-confirmation .reticle-reload-progress { stroke: var(--accent); stroke-width: 2.5px; stroke-dasharray: 100; stroke-dashoffset: 100; }
-#hit-confirmation .reticle-contact { opacity: var(--contact-opacity, 0); transform: scale(var(--contact-scale, 1)); }
-#hit-confirmation .reticle-contact .reticle-outline { stroke-width: 4px; stroke-linejoin: round; }
-#hit-confirmation .reticle-contact-ticks { fill: currentColor; stroke: currentColor; stroke-width: 1.2px; stroke-linejoin: miter; }
-#hit-confirmation[data-contact=armor] { color: var(--accent); }
+#hit-confirmation .reticle-contact { opacity: var(--contact-opacity, 0); transform: scale(var(--contact-scale, 1)); transform-origin: center; }
+#hit-confirmation .reticle-contact .reticle-outline { stroke-width: 4.2px; stroke-linejoin: round; }
+#hit-confirmation .reticle-contact-ticks { fill: currentColor; stroke: currentColor; stroke-width: 1.25px; stroke-linejoin: miter; }
+/* Distinct hitmarker grammar: normal, armor, break, crit, kill, pierce, blocked. */
+#hit-confirmation[data-impact=hit] { color: #f2fcff; }
+#hit-confirmation[data-contact=armor] { color: #91dcff; }
 #hit-confirmation[data-contact=blocked] { color: #b8c6cd; }
-#hit-confirmation[data-impact=break] { color: #a4efff; }
+#hit-confirmation[data-impact=break] { color: #c4f6ff; }
+#hit-confirmation[data-impact=break] .reticle-contact-ticks { stroke: #ffffff; stroke-width: 1.35px; }
+#hit-confirmation[data-impact=crit] { color: #ffd46b; }
+#hit-confirmation[data-impact=crit] .reticle-contact-ticks { stroke: #fff4b8; stroke-width: 1.2px; }
 #hit-confirmation[data-impact=pierce] { color: #91ffe1; }
-#hit-confirmation[data-kill=true] { color: var(--gold); }
-#hit-confirmation[data-kill=true] .reticle-contact { transform: scale(1.13) scale(var(--contact-scale, 1)); }
+#hit-confirmation[data-kill=true], #hit-confirmation[data-impact=kill] { color: #ff4842; }
+#hit-confirmation[data-kill=true] .reticle-contact-ticks, #hit-confirmation[data-impact=kill] .reticle-contact-ticks { stroke: #ffd27a; stroke-width: 1.4px; }
 #hit-confirmation[hidden], body:not([data-state=playing]) #hit-confirmation { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   #hit-confirmation, #hit-confirmation * { animation: none !important; transition: none !important; }
   #hit-confirmation .reticle-contact, #hit-confirmation[data-kill=true] .reticle-contact { transform: none; }
+  #hit-confirmation .reticle-arm { transform: none; }
 }
 
 #hit-confirmation .reticle-spread {inset:auto;left:50%;top:50%;width:var(--spread-size,40px);height:var(--spread-size,40px);transform:translate(-50%,-50%);}

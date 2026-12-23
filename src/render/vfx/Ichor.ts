@@ -4,12 +4,13 @@ import {canOccupyExpedition, canTraverseExpedition, type ExpeditionGeometry} fro
 import {wallContact} from '../../game/world/wallContact';
 import type {WallSurfaceProbe} from '../wallSurface';
 import {MIN_COPLANAR_SEPARATION_M} from '../world/surfaceDepthLayers';
+import {hash1} from './core/VfxMotion';
 import {DROPS, IchorBatch, MARKS, Print} from './IchorBatch';
 
 type Wall = NonNullable<ReturnType<WallSurfaceProbe['resolve']>>;
 const UNIT=32, GRAVITY=21;
-// Above flush deck skins, below the telegraphs. Depth testing still masks raised fittings.
-const DECK=.022+MIN_COPLANAR_SEPARATION_M;
+// Strictly above DECK_Y_DECAL (0.026) and below DECK_Y_ZONE (0.036) with >=0.005m separation.
+const DECK=0.031;
 const clamp=T.MathUtils.clamp;
 
 class Mark {
@@ -54,6 +55,7 @@ export class Ichor {
   private reduced=false;
   private active=0;
   private moving=false;
+  private seedCursor=1;
 
   constructor(scene:T.Scene,empty:T.Texture){
     this.batch=new IchorBatch(scene,empty);
@@ -127,7 +129,7 @@ export class Ichor {
   private take(kind:Print,p:T.Vector3,length:number,width:number,angle:number,opacity:number){
     const m=this.marks.length<this.capacity?this.free.pop()!:this.evict();
     m.kind=kind; m.p.copy(p); m.length=length; m.width=width; m.angle=angle;
-    m.opacity=opacity; m.age=0; m.seed=Math.random()*32; m.owner=undefined; m.visible=true;
+    m.opacity=opacity; m.age=0; m.seed=hash1(this.seedCursor++)*32; m.owner=undefined; m.visible=true;
     m.life=kind===Print.Boot?9:kind===Print.Beads?45:180;
     this.marks.push(m);
     return m;
@@ -201,17 +203,21 @@ export class Ichor {
     return false;
   }
 
-  spray(p:T.Vector3,angle:number,power:number,rebound=false){
+  spray(p:T.Vector3,angle:number,power:number,rebound=false,heavySplash=false){
     if(!this.deck||!this.visible(p,2))return;
     const inset=rebound?.56:.16;
-    this.stamp(Print.Splash,p.x+Math.cos(angle)*inset,p.z+Math.sin(angle)*inset,angle,2.24*power,1.55*power,.88);
-    const count=this.reduced?3:Math.ceil((this.low?6:11)*power);
+    // Normal hits stamp compact 0.65×0.45m splatters; heavy/lethal/shotgun blasts stamp 1.5–1.85m pools.
+    const splatLen=heavySplash?Math.min(1.85,1.48*power):Math.min(0.95,0.68*power);
+    const splatWid=heavySplash?Math.min(1.32,1.02*power):Math.min(0.66,0.46*power);
+    this.stamp(Print.Splash,p.x+Math.cos(angle)*inset,p.z+Math.sin(angle)*inset,angle,splatLen,splatWid,heavySplash?.88:.76);
+    const count=this.reduced?3:Math.ceil((this.low?5:10)*power);
     for(let i=0;i<count;i++){
-      const lead=i===0, fan=i<3?.25:1.55;
-      const heading=angle+(Math.random()-.5)*(rebound?2.54:fan);
-      const speed=(lead?12:2+Math.random()*9)*power*(rebound?.42:1);
-      this.launch(p.x,p.y,p.z,heading,speed,lead?1.8:Math.random()*3-.6,
-        power*(lead?.15:.045+Math.random()*.075),i<3?1.15:.46,lead);
+      const lead=i===0, fan=i<3?.28:1.45;
+      const r1=hash1(this.seedCursor++), r2=hash1(this.seedCursor++), r3=hash1(this.seedCursor++), r4=hash1(this.seedCursor++);
+      const heading=angle+(r1-.5)*(rebound?2.4:fan);
+      const speed=(lead?11.5:2.2+r2*8.8)*power*(rebound?.45:1);
+      this.launch(p.x,p.y,p.z,heading,speed,lead?1.9:r3*3.0-.5,
+        power*(lead?.13:.042+r4*.068),i<3?1.25:.52,lead);
     }
   }
 
@@ -266,8 +272,8 @@ export class Ichor {
     if(this.reduced||f.speed<540||f.age>f.duration*.92)return;
     t.next-=distance;
     if(t.next>0)return;
-    t.next=(this.low?1.14:.76)+Math.random()*.65;
-    this.launch(p.x,height,p.z,f.angle+(Math.random()-.5)*1.12,1.8,-1.7,.07+Math.random()*.075,.76);
+    t.next=(this.low?1.14:.76)+hash1(this.seedCursor++)*.65;
+    this.launch(p.x,height,p.z,f.angle+(hash1(this.seedCursor++)-.5)*1.12,1.8,-1.7,.07+hash1(this.seedCursor++)*.075,.76);
   }
 
   /** A body's first wet contact. Its skid starts here. */

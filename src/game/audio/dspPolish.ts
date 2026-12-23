@@ -98,11 +98,11 @@ function filterChain(preset: DspPreset, rate: number): BiquadCoeffs[] {
     case 'ballistic':
       return [highpassCoeffs(38, 0.707, rate), lowshelfCoeffs(110, 2.0, rate), peakingCoeffs(3400, -2.2, 1.1, rate), lowpassCoeffs(10500, 0.707, rate)];
     case 'mechanical':
-      return [highpassCoeffs(55, 0.707, rate), lowshelfCoeffs(180, 1.5, rate), peakingCoeffs(3400, -2.8, 1.0, rate), lowpassCoeffs(8800, 0.707, rate)];
+      return [highpassCoeffs(55, 0.707, rate), lowshelfCoeffs(180, 1.4, rate), peakingCoeffs(3600, 0.5, 1.0, rate), lowpassCoeffs(10500, 0.707, rate)];
     case 'energy':
       return [highpassCoeffs(40, 0.707, rate), lowshelfCoeffs(130, 2.2, rate), highshelfCoeffs(2800, -3.8, rate), lowpassCoeffs(7800, 0.707, rate)];
     case 'heavy-impact':
-      return [highpassCoeffs(30, 0.707, rate), lowshelfCoeffs(90, 2.4, rate), highshelfCoeffs(3200, -2.5, rate), lowpassCoeffs(8500, 0.707, rate)];
+      return [highpassCoeffs(30, 0.707, rate), lowshelfCoeffs(90, 2.2, rate), peakingCoeffs(3600, 0.8, 1.0, rate), lowpassCoeffs(10500, 0.707, rate)];
     case 'creature':
       return [highpassCoeffs(42, 0.707, rate), lowshelfCoeffs(150, 2.5, rate), peakingCoeffs(3000, -4.6, 0.85, rate), lowpassCoeffs(5800, 0.707, rate)];
     case 'ui':
@@ -200,7 +200,7 @@ export function polishAudioBuffer(context: BaseAudioContext, decoded: AudioBuffe
       if (maxVal >= leadThresh) break;
       firstActive++;
     }
-    const startIdx = Math.max(0, firstActive - Math.round(0.0015 * rate));
+    const startIdx = Math.max(0, firstActive - Math.round(0.0006 * rate));
     const maxEndIdx = spec.maxDurationSec
       ? Math.min(rawLen - 1, startIdx + Math.max(Math.round(0.04 * rate), Math.round(spec.maxDurationSec * rate)) - 1)
       : rawLen - 1;
@@ -217,7 +217,7 @@ export function polishAudioBuffer(context: BaseAudioContext, decoded: AudioBuffe
     const fadeOutMax = Math.round(0.022 * rate);
     const endIdx = Math.min(maxEndIdx + 1, lastActive + 1 + fadeOutMax);
     const cleanLen = Math.max(Math.round(0.04 * rate), endIdx - startIdx);
-    const attackSamples = Math.min(Math.round(0.0015 * rate), Math.floor(cleanLen / 4));
+    const attackSamples = Math.min(Math.round(0.0005 * rate), Math.floor(cleanLen / 4));
     const fadeSamples = Math.min(fadeOutMax, Math.floor(cleanLen / 3));
 
     outputChannels = filtered.map((ch) => {

@@ -251,6 +251,8 @@ uniform float atmosphereEnabled;
 uniform float useAgX;
 uniform vec3 abilityPresentation;
 uniform vec3 flameGrade;
+uniform vec4 uImpactPulse;
+uniform vec2 uImpactKickDir;
 uniform vec3 lift;
 uniform vec3 gain;
 uniform vec3 fogColor;
@@ -289,6 +291,7 @@ float noise(vec2 p) {
 }
 void main() {
   vec2 uv = vUv;
+  if (uImpactPulse.x > 0.00001) uv += uImpactKickDir * uImpactPulse.x;
   if (distortionEnabled > 0.5) uv += texture2D(tDistortion, vUv).rg;
   uv = clamp(uv, invSize, 1.0 - invSize);
   // Start the independent ink lookup alongside the HDR and depth reads.
@@ -436,7 +439,7 @@ void main() {
       }
     }
   }
-  if (bloomEnabled > 0.5) color += finiteHdr(texture2D(tBloom, uv).rgb) * 0.28;
+  if (bloomEnabled > 0.5) color += finiteHdr(texture2D(tBloom, uv).rgb) * (0.28 + uImpactPulse.w * 0.22);
   float pitDepth = 0.0;
   if (atmosphereEnabled > 0.5) {
     if (centerDepth < 0.999999) {
@@ -462,9 +465,20 @@ ${inkComposite}
     color*=1.0+menuPresentation*smoothstep(.45,.60,vUv.x)*.65;
   }
   color = applyGrade(color, actorClass, sharpColor, uv, centerDepth);
+  if (uImpactPulse.z > 0.00001) {
+    vec2 caDir = uv - 0.5;
+    float caRadial = length(caDir);
+    vec2 caOffset = caDir * (uImpactPulse.z * smoothstep(0.08, 0.75, caRadial) / max(caRadial, 0.0001));
+    color.r += clamp((finiteHdrChannel(texture2D(tScene, clamp(uv + caOffset, invSize, 1.0 - invSize)).r) - sharpColor.r) * 0.55, -0.18, 0.18);
+    color.b += clamp((finiteHdrChannel(texture2D(tScene, clamp(uv - caOffset, invSize, 1.0 - invSize)).b) - sharpColor.b) * 0.55, -0.18, 0.18);
+  }
   if (lensEnabled > 0.5) {
     float vignette = smoothstep(0.26, 0.80, length((vUv - 0.5) * vec2(1.0, 0.85)));
     color *= 1.0 - vignette * mix(0.07, 0.11, menuPresentation);
+  }
+  if (uImpactPulse.y > 0.00001) {
+    float impactVignette = smoothstep(0.22, 0.82, length((vUv - 0.5) * vec2(1.0, 0.88)));
+    color *= 1.0 - impactVignette * uImpactPulse.y * 0.24;
   }
   // Roll graded creature highlights into a shoulder without crushing shadows.
   if(actorClass>=4.0 && actorClass<=6.0){

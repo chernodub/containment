@@ -43,54 +43,67 @@ export function drawPyroBurst(
   vfx.stamps.spawn({
     kind: StampKind.ImpactStar,
     palette: 'pyro',
-    x, y: 0.56, z,
-    scale0: r * 0.52, scale1: r * (heavy ? 1.22 : 0.94),
-    rotation: s * Math.PI, life: heavy ? 0.14 : 0.10, overshoot: 1.32,
-    erodeStart: 0.25, inkWidth: 0.08, hdr,
+    x, y: heavy ? 0.56 : 0.42, z,
+    scale0: r * (heavy ? 0.48 : 0.32), scale1: r * (heavy ? 1.15 : 0.64),
+    rotation: s * Math.PI, life: heavy ? 0.13 : 0.085, overshoot: 1.28,
+    erodeStart: 0.24, inkWidth: 0.015, hdr,
   });
-  const baseLicks = heavy ? 3 : 2;
+  // Organic charred deck scorch so stacked weapon burns merge naturally instead of bullseyes.
+  vfx.stamps.spawn({
+    kind: StampKind.ScorchCrack,
+    palette: heavy ? 'pyro' : 'smoke',
+    x, y: DECK_Y_DECAL, z,
+    scale0: r * (heavy ? 0.72 : 0.48), scale1: r * (heavy ? 1.22 : 0.92),
+    rotation: s * Math.PI * 2,
+    life: (heavy ? 0.62 : 0.44) * (esc?.linger ?? 1),
+    orient: StampOrient.Deck, erodeStart: 0.50,
+    inkWidth: heavy ? 0.048 : 0.036,
+    hdr: heavy ? Math.min(1.15, hdr) : 0.72,
+  });
+  // Staggered, asymmetric low flame wisps (thin ink, short 0.18–0.22s life).
+  const baseLicks = heavy ? 3 : 2 + (s > 0.45 ? 1 : 0);
   const licks = vfx.isLow ? 1 : Math.min(5, Math.max(1, Math.round(baseLicks * (esc?.density ?? 1))));
   for (let i = 0; i < licks; i++) {
-    const a = angle + (i / licks) * Math.PI * 2 + s * 0.8;
-    const off = heavy ? r * 0.26 : 0;
+    const j0 = hash1(pyroSeed++), j1 = hash1(pyroSeed++), j2 = hash1(pyroSeed++);
+    const a = angle + (i / licks) * Math.PI * 2 + (j0 - 0.5) * 1.1 + s * 0.9;
+    const off = r * (0.14 + j1 * 0.24);
+    const wispScale = 0.38 + j2 * 0.34;
     vfx.stamps.spawn({
       kind: StampKind.FlameLick,
       palette: 'pyro',
-      x: x + Math.cos(a) * off, y: 0.48, z: z + Math.sin(a) * off,
-      vx: Math.cos(a) * 0.8, vy: 0.9 + hash1(pyroSeed++) * 0.7, vz: Math.sin(a) * 0.8,
-      scale0: r * 0.58, scale1: r * 1.05,
-      rotation: (i - (licks - 1) * 0.5) * 0.35,
-      life: 0.24 * (esc?.linger ?? 1), overshoot: 1.25, erodeStart: 0.32, inkWidth: 0.072,
-      delay: i * 0.02, hdr: Math.min(1.42, hdr),
+      x: x + Math.cos(a) * off, y: 0.28 + j1 * 0.12, z: z + Math.sin(a) * off,
+      vx: Math.cos(a) * (0.35 + j0 * 0.45), vy: 0.55 + j2 * 0.55, vz: Math.sin(a) * (0.35 + j0 * 0.45),
+      scale0: r * wispScale * 0.78, scale1: r * wispScale,
+      rotation: (j0 - 0.5) * 1.05,
+      life: (0.18 + j1 * 0.04) * (esc?.linger ?? 1), overshoot: 1.18, erodeStart: 0.28,
+      inkWidth: 0.030 + j2 * 0.006,
+      delay: i * 0.025 + j0 * 0.018,
+      seed: j2,
+      hdr: Math.min(1.32, hdr),
     });
   }
-  vfx.stamps.spawn({
-    kind: StampKind.ShockRing,
-    palette: 'pyro',
-    x, y: DECK_Y_BURST, z,
-    scale0: r * 0.32, scale1: r * 1.36,
-    life: 0.22 * (esc?.linger ?? 1), orient: StampOrient.Deck, erodeStart: 0.36, inkWidth: 0.068,
-  });
-  if (heavy) {
+  // Reserve expanding ShockRing strictly for heavy abilities and large explosions.
+  if (heavy && r >= 2.0) {
     vfx.stamps.spawn({
-      kind: StampKind.ScorchCrack,
+      kind: StampKind.ShockRing,
       palette: 'pyro',
-      x, y: DECK_Y_DECAL, z,
-      scale0: r * 0.75, scale1: r * 1.22,
-      life: 0.62 * (esc?.linger ?? 1), orient: StampOrient.Deck, erodeStart: 0.52, inkWidth: 0.065,
+      x, y: DECK_Y_BURST, z,
+      scale0: r * 0.34, scale1: r * 1.38,
+      life: 0.22 * (esc?.linger ?? 1), orient: StampOrient.Deck, erodeStart: 0.36, inkWidth: 0.044,
     });
   }
-  const baseCount = heavy ? 9 : 5;
+  const baseCount = heavy ? 10 : 6 + Math.floor(hash1(pyroSeed++) * 5);
   const count = vfx.isLow ? 3 : Math.min(16, Math.max(3, Math.round(baseCount * (esc?.density ?? 1))));
   for (let i = 0; i < count; i++) {
-    const a = angle + (i / count) * Math.PI * 2 + (hash1(pyroSeed++) - 0.5) * 0.4;
-    const spd = 2.4 + hash1(pyroSeed++) * 2.6;
+    const j0 = hash1(pyroSeed++), j1 = hash1(pyroSeed++);
+    const a = angle + (i / count) * Math.PI * 2 + (j0 - 0.5) * 0.75;
+    const spd = 1.6 + j1 * 2.4;
     vfx.particles.spawn({
       kind: ParticleKind.Ember,
       palette: 'pyro',
-      x, y: 0.38, z,
-      vx: Math.cos(a) * spd, vy: 2.0 + hash1(pyroSeed++) * 1.6, vz: Math.sin(a) * spd,
-      size: 0.088 + hash1(pyroSeed++) * 0.035, life: 0.34, gravity: 2.4, drag: 1.6, hdr: Math.min(1.4, hdr),
+      x: x + Math.cos(a) * r * 0.16 * j0, y: 0.20 + j1 * 0.16, z: z + Math.sin(a) * r * 0.16 * j0,
+      vx: Math.cos(a) * spd, vy: 1.0 + j0 * 1.4, vz: Math.sin(a) * spd,
+      size: 0.068 + j1 * 0.036, life: 0.28 + j0 * 0.16, gravity: 2.2, drag: 1.8, hdr: Math.min(1.36, hdr),
     });
   }
   if (esc && esc.step >= 2 && !vfx.isLow) {
