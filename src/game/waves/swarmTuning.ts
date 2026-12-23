@@ -54,8 +54,8 @@ export const COUNTERATTACK_KILLS_PER_CREDIT=10;
 export const FODDER_SIPHON_KILLS=5;
 const ISSUED_SIPHON = Object.freeze({armor:3, limit:6});
 const OPENING_SIPHON = Object.freeze({armor:3, limit:Infinity});
-const STANDARD_SIPHON = Object.freeze({armor:2, limit:16});
-const VETERAN_SIPHON = Object.freeze({armor:1, limit:6});
+const STANDARD_SIPHON = Object.freeze({armor:1, limit:12});
+const VETERAN_SIPHON = Object.freeze({armor:1, limit:8});
 
 export function fodderSiphon(depth:number, mode:DifficultyId, issued=false) {
  const act=swarmAct(depth);

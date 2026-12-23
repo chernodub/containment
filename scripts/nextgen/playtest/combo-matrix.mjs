@@ -163,8 +163,9 @@ const rows = presets.map(preset => {
   const alerts = [];
   if (stalls > 0) alerts.push(`stalls:${stalls}`);
   if (preset.targetCard && targetProcsPerMin === 0 && targetDmgPerRm === 0) {
+    const exemptCheatDeath = preset.targetCard === 'time-debt' && winCount === runs.length;
     const st = runs.reduce((acc, r) => acc + (r.behavior?.perBoonStats?.[preset.targetCard]?.totalSuitRestore ?? 0) + (r.behavior?.perBoonStats?.[preset.targetCard]?.controlMs ?? 0), 0);
-    if (st === 0) alerts.push('zero-proc');
+    if (!exemptCheatDeath && st === 0) alerts.push('zero-proc');
   }
   if (selfBlastDeaths > 0) alerts.push(`sb-death:${selfBlastDeaths}`);
 

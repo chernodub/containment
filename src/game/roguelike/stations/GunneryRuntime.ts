@@ -421,13 +421,14 @@ export class GunneryRuntime {
       origin=marked; endpoint=seed;
       const at = { x: seed.x, y: seed.y };
       const lit = host.ignite(seed,value('tickDamage'),value('burn'));
-      if (lit) damage += host.strike(seed,value('damage')).damage;
+      const seedHit = host.strike(seed,value('damage'));
+      damage += seedHit.damage;
       for (const target of lane(marked,seed,value('range'),[markedId,seed.id])) {
         strike(target);
         if (recipients.length>=value('targets')) break;
       }
-      outcome = recipients.length ? `Scorched ${recipients.length} in line` : 'Lit next target';
-      if (lit) { recipients.push(seed.id); points.push(at); }
+      outcome = recipients.length ? `Scorched ${recipients.length} in line` : lit ? 'Lit next target' : 'Scorched target';
+      if (lit || seedHit.damage > 0) { recipients.push(seed.id); points.push(at); }
     } else if (id === SWITCHYARD.id) {
       if (distance(seed,from)<value('distance')) return;
       for (const target of GunneryRuntime.branches(seed, from, candidates(seed,[seed.id])))

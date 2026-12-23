@@ -167,7 +167,7 @@ export class FlightDeckRuntime implements StationHandler {
       return;
     }
     if(event.kind==='launch-path'&&host.owns('rebound')&&!site.rebounded?.has(event.actor)){
-      if(distance(event.to,site.at)<=pad['pad radius']+18)this.handleRebound(site,event.actor,event.now,host);
+      if(distance(event.to,site.at)<=pad['pad radius']+36)this.handleRebound(site,event.actor,event.now,host);
       return;
     }
     if(event.kind!=='foot-path'||

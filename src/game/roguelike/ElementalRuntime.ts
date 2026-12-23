@@ -476,8 +476,9 @@ export class ElementalRuntime{
    }
    if(triggered)this.h.combat.recordProtocolTrigger(boon,t);
   }
+  if(this.has('live-fuse')&&this.h.burning(t.id))this.liveFuseChain(t,cause,id);
   const boon='storm-network';
-  if(mode!=='primary'||!this.has(boon))return;
+  if(mode!=='primary'||!this.has(boon)||!this.ready('storm-global',350))return;
   let origin=t,triggered=false;
   for(let hop=0;hop<protocol(boon,'jumps');hop++){
    const [next]=this.nearby(origin,protocol(boon,'radius'),1,origin.id,origin,v=>!this.shocked(v.id)&&(this.cooldowns.get(`storm:${v.id}`)??0)<=this.time);
@@ -588,7 +589,7 @@ export class ElementalRuntime{
   const chilled=spent!=='ice'&&(impact?.element==='ice'||this.h.stacks(t.id)>0);
   const burning=spent!=='fire'&&(impact?.element==='fire'||this.h.burning(t.id));
   const arcPaid=impact?.element==='arc'?impact.paid:undefined;
-  if(chilled&&this.has(brittle)){
+  if(chilled&&this.has(brittle)&&this.ready(`brittle:${t.id}`,450)){
    const radius=protocol(brittle,'radius');
    if(impact)impact.burstOwner='brittle-impact';
    // A corpse already paid its frozen kill, wave and Zero Kelvin at death.
@@ -645,7 +646,7 @@ export class ElementalRuntime{
   this.h.clearChill(t.id,cause.chainId);this.h.clearBurn(t.id);
   this.blast(t,protocol('thermal-shock','area'),protocol('thermal-shock','radius'),protocol('thermal-shock','targets'),cause,`${id}:thermal`,'shatter',undefined,protocol('thermal-shock','push'),false,undefined,'thermal-shock',3);
   const steamR=protocol('thermal-shock','steamRadius'),steamDur=protocol('thermal-shock','steamDuration');
-  if(this.steamClouds.length>=4)this.steamClouds.shift();
+  if(this.steamClouds.length>=2)this.steamClouds.shift();
   this.steamClouds.push({x:t.x,y:t.y,anchor:{x:t.x,y:t.y},until:this.time+steamDur,next:this.time+protocol('thermal-shock','steamInterval'),cause,id:`${id}:thermal-steam`,radius:steamR,tick:protocol('thermal-shock','steamTick'),interval:protocol('thermal-shock','steamInterval')});
   this.h.evolution.steam(t,steamR,steamDur);
   return true;
@@ -958,7 +959,7 @@ export class ElementalRuntime{
   if(this.has('incendiary')&&wasBurning&&next.depth<=3&&this.first('cinder',cause.chainId)){
    const poolRadius=this.v('incendiary','poolRadius');
    const pool=this.cinderPools.find(p=>p.until>this.time&&Math.hypot(t.x-p.x,t.y-p.y)<=(p.radius??poolRadius)+t.radius);
-   if(pool){
+   if(pool&&this.ready('incendiary-flare',750)){
     const flareR=this.v('incendiary','flareRadius'),flareDmg=this.v('incendiary','flare');
     this.h.effect('combustion',pool.x,pool.y,undefined,undefined,flareR,undefined,undefined,'incendiary',1);
     for(const victim of this.nearby(pool,flareR,6,t.id))this.strike(victim,flareDmg,next,`${id}:incendiary-flare:${victim.id}`);

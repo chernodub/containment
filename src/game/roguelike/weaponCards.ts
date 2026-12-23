@@ -4,27 +4,27 @@ import type { WeaponId } from '../combat/types';
 /** Firing rules shared by cards, the HUD and Weapons. Order breaks ties on older saves. */
 export const FORMS = {
   pistol: {
-    cryo: ['Rime', 'Wait 0.65 s between shots to freeze a target and scatter 28-damage ice shards (+15 vs chilled).'],
+    cryo: ['Rime', 'Wait 0.65 s between shots to freeze a target and scatter 20-damage ice shards (+8 vs chilled).'],
     pyro: ['Flare', 'Ignite on impact. Hit burning enemies to set off a 22-damage fiery blast.'],
   },
   rifle: {
-    cryo: ['Sleet', 'Three hits on one enemy in 1 s freeze it (0.6 s) and fan out 15-damage ice.'],
+    cryo: ['Sleet', 'Three hits on one enemy in 1 s freeze it (0.6 s), deal 18 shatter damage and fan out 26-damage ice.'],
     arc: ['Circuit', 'Hit two different enemies within 1.6 s. The beam shocks up to five enemies for 20 damage.'],
     pyro: ['Fuse', 'Every third shot plants a 0.55 s bomb (24 dmg); abilities or swapped shots detonate it early for 36.'],
-    breacher: ['Driver', 'Every fourth round pierces and throws a 28-damage shockwave through the pack ahead.'],
+    breacher: ['Driver', 'Every fourth round pierces and throws a 42-damage shockwave through the pack ahead.'],
   },
   shotgun: {
     breacher: ['Gravity', 'Pull enemies together on impact. Hurl them apart 0.38 s later for 34 damage (1.2 s well cooldown).'],
-    cryo: ['Hail', 'A wide fan pierces, chills and chips frozen foes (+12). Catch chilled targets in the next blast to freeze them.'],
-    arc: ['Fork', 'Catch multiple targets in one spread to throw 26-damage lightning between them.'],
+    cryo: ['Hail', 'A wide fan pierces, chills and hits chilled foes (+14, +24 vs frozen). Next chilled blast freezes them.'],
+    arc: ['Fork', 'Catch multiple targets in one spread to throw 34-damage lightning between them.'],
   },
   plasma: {
     arc: ['Halo', 'Every third hit pulses two wide shock fields (145 u, 22 dmg) around you.'],
     cryo: ['Prism', 'Punch through a target to scatter piercing ice down two diagonal lanes.'],
   },
   rocket: {
-    pyro: ['Daybreak', 'Armed blasts scatter three delayed firebombs (95 u, 48 dmg) around the crater.'],
-    breacher: ['Quake', 'Armed blasts send three aftershocks (92 u, 48 dmg) forward. Aim down a crowded lane.'],
+    pyro: ['Daybreak', 'Armed blasts scatter three delayed firebombs (120 u, 72 dmg) around the crater. +2 rockets per room and +1 every 15 s.'],
+    breacher: ['Quake', 'Armed blasts send three aftershocks (115 u, 72 dmg) forward. +2 rockets per room and +1 every 15 s.'],
   },
 } as const;
 type FormName<M> = M extends Record<string, readonly [infer N extends string, string]> ? N : never;

@@ -5,14 +5,16 @@ export type DifficultyId = 'story'|'standard'|'veteran';
 export const DIFFICULTIES = Object.freeze({
  story:Object.freeze({meleeTokens:2,rangedTokens:1,damage:.7,rest:1.05,windups:3,waves:1.25,elites:.7,pickups:.95,overdrive:1.15,lateWaves:1.9,lateElites:1,lateOverdrive:1,lateRest:.85,lateWindups:3,lateStagger:1,lateMovement:1}),
  standard:Object.freeze({meleeTokens:3,rangedTokens:2,damage:1,rest:.72,windups:4,waves:1.5,elites:1,pickups:.42,overdrive:1,lateWaves:2,lateElites:1,lateOverdrive:1,lateRest:.54,lateWindups:5,lateStagger:1,lateMovement:1,finalActArrivalSpacing:.52,finalActConcurrentBonus:3}),
- veteran:Object.freeze({meleeTokens:5,rangedTokens:3,damage:1.3,rest:.68,windups:4,waves:1.5,elites:1,pickups:.3,overdrive:1,lateWaves:2.5,lateElites:1,lateOverdrive:1,lateRest:.5,lateWindups:7,lateStagger:1,lateMovement:1.1}),
+ veteran:Object.freeze({meleeTokens:5,rangedTokens:3,damage:1.15,rest:.68,windups:4,waves:1.5,elites:1,pickups:.35,overdrive:1,lateWaves:2.2,lateElites:1,lateOverdrive:1,lateRest:.5,lateWindups:6,lateStagger:1,lateMovement:1.06}),
 });
 export function difficultyId(value:unknown):DifficultyId{return value==='story'||value==='veteran'?value:'standard';}
 
 /** Final per-contact ceilings include elite, depth and difficulty scaling. */
-export function incomingDamageLimit(mode:DifficultyId,family:string):number {
+export function incomingDamageLimit(mode:DifficultyId,family:string,depth=0):number {
  const base:Record<string,number>={crawler:12,stalker:26,spitter:12,carrier:22,brute:42};
- return Math.min(45,(base[family]??45)*(family==='spitter'?1:1.1)*(mode==='story'?.7:mode==='veteran'?1.3:1));
+ const depthScale=mode==='story'?1:1+Math.max(0,depth-3)/16*(mode==='veteran'?.14:.45);
+ const cap=mode==='story'?45:mode==='veteran'?48:54;
+ return Math.min(cap,(base[family]??45)*(family==='spitter'?1:1.1)*(mode==='story'?.7:mode==='veteran'?1.3:1)*depthScale);
 }
 
 /** Each target takes the strongest triggered boon at full damage per window.
@@ -20,23 +22,24 @@ export function incomingDamageLimit(mode:DifficultyId,family:string):number {
 export const BOON_WINDOW_MS = 450;
 export const EXPEDITION_BOONS = Object.freeze({
  story: Object.freeze({overlapDamage:1, passiveCharge:1}),
- standard: Object.freeze({overlapDamage:.75, passiveCharge:.55}),
- veteran: Object.freeze({overlapDamage:.5, passiveCharge:.35}),
+ standard: Object.freeze({overlapDamage:.58, passiveCharge:.46}),
+ veteran: Object.freeze({overlapDamage:.55, passiveCharge:.44}),
 });
 
 /** One pick per reward leaves the biggest gap in the opening kit. Veteran
  * sheds that protection over several rooms, through the first interlock. */
-export function onePickRelief(depth:number, infinite:boolean, mode:DifficultyId, issued=false):number {
+export function onePickRelief(depth:number, infinite:boolean, mode:DifficultyId, _issued=false):number {
  if(infinite)return .88;
  if(depth<1)return 1;
- // Keep the first lesson intact. Rooms 2–4 test the suit before the first clinic.
- if(issued&&mode!=='story'&&depth<=3)return .94;
- if(mode==='veteran'&&depth>=4){
-  if(depth<=8)return .88;
-  return .9 + .1*latePressureProgress(depth,mode,true);
+ if(mode==='story')return depth<=8?.76:.82;
+ if(mode==='veteran'){
+  if(depth<=3)return .78;
+  if(depth<=8)return .80+(depth-4)*.01;
+  return .85;
  }
- if(depth<=8)return .76;
- return mode==='standard'?.9:.82;
+ if(depth<=3)return .84;
+ if(depth<=8)return .88+(depth-4)*.02;
+ return 1;
 }
 
 /** Depth is zero-based. Stagger the surge after Transmission Chamber so
