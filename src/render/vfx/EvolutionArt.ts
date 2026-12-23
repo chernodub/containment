@@ -4,15 +4,18 @@ import type { DepthGame, GameEffect } from '../../DepthGame';
 import type { Signature, SignatureSink } from '../../game/roguelike/EvolutionRuntime';
 import { UNIT } from '../abilities/types';
 import { BoonBatch, Cut } from './BoonBatch';
+import { BOON_PALETTE } from './BoonPalette';
+import type { BoonMeshPool } from './BoonMeshPool';
+import type { BoonFeedback } from './BoonVisuals';
 
-const amber = new Color(0xffaf39),
-  white = new Color(0xfff1af),
-  ice = new Color(0x56caff),
-  pale = new Color(0xbafaff);
-const arc = new Color(0xb477ff),
-  hot = new Color(0xff6714),
-  plasma = new Color(0x80eaff),
-  emerald = new Color(0x5dffc1);
+const amber = new Color(BOON_PALETTE.pyro.primary),
+  white = new Color(BOON_PALETTE.pyro.core),
+  ice = new Color(BOON_PALETTE.cryo.primary),
+  pale = new Color(BOON_PALETTE.cryo.core);
+const arc = new Color(BOON_PALETTE.arc.primary),
+  hot = new Color(BOON_PALETTE.pyro.primary),
+  plasma = new Color(BOON_PALETTE.arc.rim),
+  emerald = new Color(BOON_PALETTE.logistics.primary);
 const tau = 2 * Math.PI;
 const sides = [-1, 1] as const;
 class Stroke {
@@ -70,7 +73,11 @@ export class EvolutionArt {
   private low = false;
   private calm = false;
   private spare = 0;
-  constructor(private q: BoonBatch) {}
+  constructor(
+    private q: BoonBatch,
+    readonly meshPool?: BoonMeshPool,
+    readonly feedback?: BoonFeedback,
+  ) {}
   get active() {
     return this.flare.age < 0.14 || this.slots.some((s) => s.life > s.age);
   }

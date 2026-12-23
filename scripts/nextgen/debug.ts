@@ -652,6 +652,75 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
     safeguards:{sim,ragdolls:internal.ragdolls?.snapshot?.()??null},
    };
   },
+  async stagePerkVfx(spec:{
+   room?:string;
+   rig?:RigId;
+   quality?:'high'|'low';
+   weapon?:import('../../src/game/combat/types').WeaponId;
+   boons?:readonly (MutationId|`${MutationId}:${HandlingForm}`)[];
+   ranks?:Partial<Record<MutationId,{rarity:RarityTier;level:number}>>;
+   stationCards?:readonly StationCardId[];
+   pack?:readonly {type:StandardEnemyId;dx:number;dy:number;elite?:boolean;status?:'chill'|'freeze'|'burn'|'shock'}[];
+   cameraZoom?:number;
+   trigger?:'fire'|'dash'|'tactical'|'power'|'overdrive'|'replay';
+   replayEvents?:readonly GameEffect[];
+   preStepMs?:number;
+  }={}){
+   const room=spec.room??'awakening-bay';
+   await api.gotoRoom(room,{rig:spec.rig??'breacher',seed:1729});
+   renderer.setQuality(spec.quality??'high');
+   await api.prepare();
+   api.invulnerable(true);
+   game.enemies.reset();
+   game.pools=[];
+   game.bullets=[];
+   const cx=room==='awakening-bay'?1060:game.geometry.bounds.width/2;
+   const cy=room==='awakening-bay'?760:game.geometry.bounds.height/2;
+   Object.assign(game.player,{x:cx,y:cy,angle:-Math.PI/2,vx:0,vy:0});
+   api.setInput({x:0,y:0,fire:false,angle:-Math.PI/2,autoAim:false});
+   if(spec.weapon)game.switchWeapon(spec.weapon);
+   const baseBoons:MutationId[]=[];
+   let build:BuildState=game.expedition.build;
+   for(const entry of spec.boons??[]){
+    const [id,form]=entry.split(':') as [MutationId,HandlingForm|undefined];
+    baseBoons.push(id);
+    if(!build.mutations.includes(id))build=addMutation(build,id);
+    if(form&&isHandlingId(id)&&isHandlingForm(form))build=withHandling(build,id,form);
+   }
+   if(spec.ranks){
+    const ranks:Record<string,{tier:RarityTier;level:number}>={...build.ranks};
+    for(const [k,v] of Object.entries(spec.ranks)){
+     if(v)ranks[k]={tier:v.rarity,level:v.level};
+    }
+    build={...build,ranks};
+   }
+   game.expedition=Object.freeze({...game.expedition,build});
+   game.combat.setBuild(build);
+   if(spec.stationCards?.length)grantStationCards(game,spec.stationCards);
+   api.step(spec.preStepMs??120);
+   for(const enemySpec of spec.pack??[]){
+    const id=api.spawn(enemySpec.type,cx+enemySpec.dx,cy+enemySpec.dy,!!enemySpec.elite);
+    if(id&&enemySpec.status){
+     const target=game.targets().find(t=>t.id===id);
+     if(target)(game as unknown as {mutations:{applyAbilityStatus:(t:typeof target,s:'chill'|'freeze'|'burn'|'shock',a:number)=>void}}).mutations.applyAbilityStatus(target,enemySpec.status,enemySpec.status==='chill'?2:1200);
+    }
+   }
+   if(spec.cameraZoom){
+    const cam=(renderer as unknown as {camera:T.PerspectiveCamera|T.OrthographicCamera}).camera;
+    if('zoom' in cam){cam.zoom=spec.cameraZoom;cam.updateProjectionMatrix();}
+   }
+   refresh();
+   if(spec.trigger==='fire'){api.setInput({fire:true,autoAim:true});api.step(120);api.setInput({fire:false});}
+   else if(spec.trigger==='dash'){game.useAbility('dash');api.step(80);}
+   else if(spec.trigger==='tactical'){game.useAbility('tactical');api.step(80);}
+   else if(spec.trigger==='power'){game.useAbility('power');api.step(80);}
+   else if(spec.trigger==='overdrive'){api.fillOverdrive();game.useAbility('overdrive');api.step(80);}
+   else if(spec.trigger==='replay'&&spec.replayEvents?.length){
+    const internalEffects=(renderer as unknown as {effects:{event:(e:GameEffect)=>void}}).effects;
+    for(const evt of spec.replayEvents)internalEffects.event(evt);
+    refresh();
+   }
+  },
  };
  Object.defineProperty(window,'__containmentDebug',{value:api,configurable:true});
 }

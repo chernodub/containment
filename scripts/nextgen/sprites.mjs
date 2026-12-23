@@ -63,3 +63,49 @@ export function stitchPngFrames(frames, cellWidth = 960) {
   });
   return {png: encodePng({width, height, pixels}), width, height, columns, rows, cellWidth: w, cellHeight: h, frames: frames.length};
 }
+
+/** 2D box-filter area-averaging downsampler (avoids shimmer on thin VFX strokes at 480x270). */
+export function downsamplePng(pngBytes, targetWidth = 480, targetHeight = 270) {
+  const src = decodePng(pngBytes);
+  const w = Math.max(1, Math.min(src.width, targetWidth));
+  const h = Math.max(1, Math.min(src.height, targetHeight));
+  const pixels = Buffer.alloc(w * h * 4);
+  const scaleX = src.width / w;
+  const scaleY = src.height / h;
+  for (let y = 0; y < h; y++) {
+    const sy0 = y * scaleY;
+    const sy1 = (y + 1) * scaleY;
+    const iy0 = Math.floor(sy0);
+    const iy1 = Math.min(src.height - 1, Math.ceil(sy1) - 1);
+    for (let x = 0; x < w; x++) {
+      const sx0 = x * scaleX;
+      const sx1 = (x + 1) * scaleX;
+      const ix0 = Math.floor(sx0);
+      const ix1 = Math.min(src.width - 1, Math.ceil(sx1) - 1);
+      let r = 0, g = 0, b = 0, a = 0, weightSum = 0;
+      for (let iy = iy0; iy <= iy1; iy++) {
+        const wy = Math.min(sy1, iy + 1) - Math.max(sy0, iy);
+        if (wy <= 0) continue;
+        const rowOff = iy * src.width * 4;
+        for (let ix = ix0; ix <= ix1; ix++) {
+          const wx = Math.min(sx1, ix + 1) - Math.max(sx0, ix);
+          if (wx <= 0) continue;
+          const wt = wx * wy;
+          const off = rowOff + ix * 4;
+          r += src.pixels[off] * wt;
+          g += src.pixels[off + 1] * wt;
+          b += src.pixels[off + 2] * wt;
+          a += src.pixels[off + 3] * wt;
+          weightSum += wt;
+        }
+      }
+      const dst = (y * w + x) * 4;
+      const inv = weightSum > 0 ? 1 / weightSum : 0;
+      pixels[dst] = Math.round(r * inv);
+      pixels[dst + 1] = Math.round(g * inv);
+      pixels[dst + 2] = Math.round(b * inv);
+      pixels[dst + 3] = Math.round(a * inv);
+    }
+  }
+  return encodePng({width: w, height: h, pixels});
+}

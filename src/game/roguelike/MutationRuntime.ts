@@ -528,7 +528,7 @@ export class MutationRuntime {
     if(!this.#combat.hasMutation('adrenaline-surge')||handlingOf(this.#combat.build,'adrenaline-surge')||this.#time<this.#surgeCooldownUntil||Math.hypot(target.x-player.x,target.y-player.y)>this.v('adrenaline-surge','range'))return;
     this.#surgeCooldownUntil=this.#time+this.v('adrenaline-surge','cooldown');this.#surgeUntil=this.#time+this.v('adrenaline-surge','duration');
     this.#host.restored?.('adrenaline-surge',this.#combat.restoreArmor(this.v('adrenaline-surge','armor')));
-    this.#host.boonEffect?.('overload',player.x,player.y);
+    this.#host.boonEffect?.('overload',player.x,player.y,undefined,undefined,undefined,undefined,undefined,'adrenaline-surge',2);
   }
 
   #spreadKindling(source:MutationTarget,id:string,cause:BuildCause,cap:number){
@@ -576,7 +576,7 @@ export class MutationRuntime {
       this.#elements.shatter(target);
       this.#removeChill(target.id);this.#elements.clearFreeze(target.id,cause.chainId);this.#refreshSlow(target);
     }
-    this.#host.boonEffect?.('shatter',target.x,target.y,undefined,undefined,stat('radius'));
+    this.#host.boonEffect?.('shatter',target.x,target.y,undefined,undefined,stat('radius'),undefined,undefined,'shattershot',2);
     const cmd:BuildCommand={type:'damage',targetId:String(target.id),amount:stat('direct'),source:'secondary',visual:'shatter',id,cause,creditBoon:'shattershot'};
     this.#damage(target,cmd.amount,cmd);
     const radius=stat('radius'),area=stat('area');const nearby=this.#host.targets().filter(t=>t.health>0&&(!form||!t.arrivalProtected)&&Math.hypot(t.x-target.x,t.y-target.y)<=radius&&this.#host.canAffect?.(target,t)!==false)
@@ -605,11 +605,11 @@ export class MutationRuntime {
         if (res.armor < res.maxArmor) {
           const gained = this.#combat.restoreArmor(Math.min(this.v('breach-harvest','armor'), this.v('breach-harvest','cap') - this.#breachHarvested));
           this.#breachHarvested += gained;this.#host.restored?.('breach-harvest',gained);
-          if (gained) this.#host.boonEffect?.('shield', target.x, target.y);
+          if (gained) this.#host.boonEffect?.('shield', target.x, target.y,undefined,undefined,undefined,undefined,undefined,'breach-harvest',2);
         } else {
           const gained = this.#combat.restoreHealth(Math.min(this.v('breach-harvest','health'), this.v('breach-harvest','cap') - this.#breachHarvested));
           this.#breachHarvested += gained;this.#host.restored?.('breach-harvest',gained);
-          if (gained) this.#host.boonEffect?.('leech', target.x, target.y);
+          if (gained) this.#host.boonEffect?.('leech', target.x, target.y,undefined,undefined,undefined,undefined,undefined,'breach-harvest',2);
         }
       }
     }
@@ -856,7 +856,7 @@ export class MutationRuntime {
     } else if (command.type === 'explosion') {
       const center = live ?? this.#positions.get(targetId);
       if (!center) return;
-      if(command.visual==='shatter')this.#host.boonEffect?.('shatter',center.x,center.y,undefined,undefined,command.radius);
+      if(command.visual==='shatter')this.#host.boonEffect?.('shatter',center.x,center.y,undefined,undefined,command.radius,undefined,undefined,'shattershot',2);
       else if(command.visual!=='wall-slam')this.#host.effect?.(center.x, center.y, command.radius);
       const targets = this.#host.targets().filter((target) => target.health > 0 && Math.hypot(target.x - center.x, target.y - center.y) <= command.radius && this.#host.canAffect?.(center,target)!==false)
         .sort((a, b) => Math.hypot(a.x - center.x, a.y - center.y) - Math.hypot(b.x - center.x, b.y - center.y) || a.id - b.id)

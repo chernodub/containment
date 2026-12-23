@@ -31,12 +31,12 @@ export const gravityWellShader = /* glsl */ `
    float light=farLight+nearLight;
    float filament=arc*edge(abs(farR-1.42),.095,.075)+lip*edge(abs(nearR-1.43),.08,.09);
    float beam=(light+.64*filament)*(.62+1.05*hotSide);
-   vec3 gas=mix(vec3(.97,.062,.007),vec3(1.8,.66,.11),smoothstep(.2,1.3,beam));
-   gas+=vec3(2.5,2.1,1.7)*smoothstep(1.16,2.2,beam);
+   vec3 gas=mix(vec3(.78,.34,.06),vec3(1.8,.94,.24),smoothstep(.2,1.3,beam));
+   gas+=vec3(2.5,2.2,1.6)*smoothstep(1.16,2.2,beam);
    float rim=abs(r-1.);
    float photon=edge(rim,.011,aa+.008)*(1.-.94*lip);
    float corona=exp(-6.*rim);
-   vec3 halo=mix(vec3(.32,.13,.86),vec3(1.,.28,.032),smoothstep(-.9,.65,v.y));
+   vec3 halo=mix(vec3(.32,.13,.86),vec3(1.,.58,.14),smoothstep(-.9,.65,v.y));
    vec3 color=vec3(.001,.0006,.004)*shadow+gas*beam;
    color+=halo*(.48*corona+.068*exp(-2.2*rim))*(1.-.86*shadow);
    color+=photon*mix(vec3(.92,.56,1.85),vec3(3.1,1.78,.7),hotSide);
@@ -55,7 +55,7 @@ export const gravityWellShader = /* glsl */ `
    float glow=(.42*dust+1.25*streak)*curl;
    float shade=edge(r,.53,.42);
    vec3 color=vec3(.012,.006,.034)*shade+vec3(.13,.05,.38)*dust*(.1+.36*curl);
-   color+=vec3(1.1,.38,.086)*glow;
+   color+=vec3(1.25,.76,.22)*glow;
    return vec4(color*smoothstep(.15,.43,r),.88*shade);
  }
 `;

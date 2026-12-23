@@ -16,7 +16,7 @@ import type {MutationTarget} from './MutationRuntime';
 const DAMAGE_EFFECT_TAGS: Readonly<Record<string,MutationId>>={cross:'crossfire',ricochet:'ricochet-rounds',wallbounce:'ricochet-rounds',lance:'ice-lance','rod-src':'arc-filament','rod-anchor':'arc-filament','rod-line':'arc-filament',orb:'ball-lightning',frag:'fragmentation',thermal:'thermal-shock',brittle:'brittle-impact',meteor:'meteor-slam',ground:'ground-fault',pillar:'firestorm',mine:'aftershock'};
 
 export type BoonEffect='frost'|'arc'|'burn'|'impact'|'leech'|'shield'|'overload'|'poison'|'charge'|'blast'|'combustion'|'shatter'|'field';
-export type BoonEffectSink = (kind:BoonEffect,x:number,y:number,targetX?:number,targetY?:number,radius?:number,durationMs?:number,angle?:number)=>void;
+export type BoonEffectSink = (kind:BoonEffect,x:number,y:number,targetX?:number,targetY?:number,radius?:number,durationMs?:number,angle?:number,metaId?:string,tier?:0|1|2|3|4)=>void;
 export type BoonSiteVisitor = (kind:'ice'|'cinder'|'mine'|'orb'|'fuse', x:number, y:number, radius:number, remainingMs:number, armingMs:number)=>void;
 type LogisticsFollowup='frost-pocket'|'flash-vent'|'return-stroke'|'deck-vise';
 type Point={x:number;y:number};
@@ -84,7 +84,7 @@ export class ElementalRuntime{
     if(!this.strike(victim,protocol(boon,shock?'direct':'area'),cause,hit,'boon',
      shock?undefined:()=>this.h.ignite(victim,cause,hit,false,false,boon==='live-fuse')))continue;
     affected=true;
-    if(shock){paid?.add(victim.id);this.h.effect('arc',point.x,point.y,victim.x,victim.y);this.shock(victim,protocol(boon,'shock'),cause,hit,'crosslink');}
+    if(shock){paid?.add(victim.id);this.h.effect('arc',point.x,point.y,victim.x,victim.y,undefined,undefined,undefined,boon,3);this.shock(victim,protocol(boon,'shock'),cause,hit,'crosslink');}
    }
    return affected;
   });
@@ -95,7 +95,7 @@ export class ElementalRuntime{
   if(t.arrivalProtected||!this.has(ice)||!entry.frozen&&!entry.chilled)return;
   // The two steps keep separate clocks, so a second dash charge can shatter what the first one froze.
   if(entry.frozen)this.resonantProc(ice,t,cause,()=>this.strike(t,protocol(ice,'direct'),cause,`${id}:${ice}`,'boon',()=>{
-   this.shatter(t);this.h.clearChill(t.id,cause.chainId);this.h.effect('shatter',t.x,t.y);
+   this.shatter(t);this.h.clearChill(t.id,cause.chainId);this.h.effect('shatter',t.x,t.y,undefined,undefined,undefined,undefined,undefined,ice,3);
   })&&'shattered',`${ice}:${t.id}`,Math.atan2(direction.y,direction.x));
   else this.resonantProc(ice,t,cause,()=>{
    if(!this.h.targets().some(live=>live.id===t.id&&live.health>0))return false;
@@ -109,7 +109,7 @@ export class ElementalRuntime{
   if(this.has(fire)&&this.h.burning(t.id))this.resonantProc(fire,t,cause,()=>{
    if(!this.strike(t,protocol(fire,'direct'),cause,`${id}:${fire}`))return false;
    const radius=protocol(fire,'radius');
-   this.h.effect('combustion',t.x,t.y,undefined,undefined,radius);
+   this.h.effect('combustion',t.x,t.y,undefined,undefined,radius,undefined,undefined,fire,3);
    for(const v of this.nearby(t,radius,protocol(fire,'targets'),t.id)){
     const hit=`${id}:${fire}:${v.id}`;
     this.strike(v,protocol(fire,'area'),cause,hit,'boon',()=>this.h.ignite(v,cause,hit));
@@ -217,7 +217,7 @@ export class ElementalRuntime{
      if(boon==='return-stroke')this.shock(survivor,protocol(boon,'shock'),cause,chainId,'crosslink');
      else this.stagger(survivor,protocol(boon,survivor.resistant||survivor.immovable?'heavy':'stagger'));
     }
-    this.h.effect(boon==='return-stroke'?'arc':'impact',t.x,t.y);
+    this.h.effect(boon==='return-stroke'?'arc':'impact',t.x,t.y,undefined,undefined,undefined,undefined,undefined,boon,3);
    }
    return paid;
   },boon,angle);
@@ -238,11 +238,11 @@ export class ElementalRuntime{
   const chainId=this.h.combat.nextMutationEventId(boon),cause={chainId,depth:0};
   this.resonantProc(boon,seed,cause,()=>{
    if(!this.payFollowup(boon,seed,cause,'direct'))return false;
-   this.h.effect('combustion',seed.x,seed.y);
+   this.h.effect('combustion',seed.x,seed.y,undefined,undefined,undefined,undefined,undefined,boon,3);
    for(const id of tail){
     const t=this.h.targets().find(t=>t.id===id);
     if(!t||!this.payFollowup(boon,t,cause,'area'))continue;
-    this.h.effect('combustion',t.x,t.y);
+    this.h.effect('combustion',t.x,t.y,undefined,undefined,undefined,undefined,undefined,boon,3);
     const survivor=this.h.targets().find(t=>t.id===id&&t.health>0);
     if(survivor)this.h.ignite(survivor,{chainId,depth:1},`${chainId}:ignite:${id}`,true,false,false,protocol(boon,'tick'),protocol(boon,'burn'));
    }
@@ -330,8 +330,8 @@ export class ElementalRuntime{
   return this.h.damage(t,n,cause,id,source,beforeDamage,source==='status'?'status:cinder':boon?`boon:${boon}`:undefined,outcome);
  }
  private tick(t:MutationTarget,n:number,cause:BuildCause){const id=this.h.combat.nextMutationEventId('status');this.strike(t,n,{chainId:id,depth:cause.depth},id,'status');}
- private blast(p:Point,n:number,r:number,cap:number,cause:BuildCause,id:string,kind:BoonEffect='blast',exclude?:number,pushPower=0,requirePaidPush=false,outcome?:string){
-  if(cause.depth>3)return;this.h.effect(kind,p.x,p.y,undefined,undefined,r);
+ private blast(p:Point,n:number,r:number,cap:number,cause:BuildCause,id:string,kind:BoonEffect='blast',exclude?:number,pushPower=0,requirePaidPush=false,outcome?:string,metaId?:string,tier?:0|1|2|3|4){
+  if(cause.depth>3)return;this.h.effect(kind,p.x,p.y,undefined,undefined,r,undefined,undefined,metaId,tier);
   for(const t of this.nearby(p,r,cap,exclude)){
    const paid=this.strike(t,n,cause,`${id}:${t.id}`,'boon',undefined,outcome);
    if(pushPower>0&&(!requirePaidPush||paid)){const dx=t.x-p.x,dy=t.y-p.y,d=Math.hypot(dx,dy)||1;this.h.push(t,dx/d*pushPower,dy/d*pushPower,cause,`${id}:push:${t.id}`);}
@@ -384,8 +384,8 @@ export class ElementalRuntime{
    for(const victim of victims){
     const hit=`${id}:${boon}:${victim.id}`;
     if(!this.strike(victim,protocol(boon,boon==='superconductor'?'direct':'area'),cause,hit,'boon',boon==='plasma-arc'?()=>this.h.ignite(victim,cause,hit,false):undefined))continue;
-    triggered=true;if(victim.id===t.id)this.h.effect('combustion',t.x,t.y,undefined,undefined,protocol(boon,'radius'));
-    else this.h.effect('arc',t.x,t.y,victim.x,victim.y);
+    triggered=true;if(victim.id===t.id)this.h.effect('combustion',t.x,t.y,undefined,undefined,protocol(boon,'radius'),undefined,undefined,boon,3);
+    else this.h.effect('arc',t.x,t.y,victim.x,victim.y,undefined,undefined,undefined,boon,3);
     if(boon==='superconductor')this.h.chill(victim,Math.min(3,this.h.stacks(victim.id)+protocol(boon,'chill')),this.v('cryogenic','duration'),cause);
    }
    if(triggered)this.h.combat.recordProtocolTrigger(boon,t);
@@ -399,7 +399,7 @@ export class ElementalRuntime{
    const hit=`${id}:storm:${hop}:${next.id}`;
    if(!this.strike(next,protocol(boon,'direct'),cause,hit))break;
    this.ready(`storm:${next.id}`,protocol(boon,'cooldown'));triggered=true;
-   this.h.effect('arc',origin.x,origin.y,next.x,next.y);
+   this.h.effect('arc',origin.x,origin.y,next.x,next.y,undefined,undefined,undefined,boon,4);
    this.shock(next,duration,cause,hit,'jump');origin=next;
   }
   if(triggered)this.h.combat.recordProtocolTrigger(boon,t);
@@ -414,7 +414,7 @@ export class ElementalRuntime{
   const radius=protocol(boon,'radius'),victims=this.nearby(t,radius,Infinity,t.id);
   // A wave that reaches nobody must not spend the cooldown or count as a trigger.
   if(!victims.length||!this.ready(boon,protocol(boon,'cooldown')))return;
-  this.h.combat.recordProtocolTrigger(boon,t);this.h.effect('shatter',t.x,t.y,undefined,undefined,radius);
+  this.h.combat.recordProtocolTrigger(boon,t);this.h.effect('shatter',t.x,t.y,undefined,undefined,radius,undefined,undefined,boon,4);
   for(const victim of victims)this.freeze(victim,protocol(boon,'freeze'));
   return true;
  }
@@ -458,7 +458,7 @@ export class ElementalRuntime{
    if(impact)impact.burstOwner='brittle-impact';
    // A corpse already paid its frozen kill, wave and Zero Kelvin at death.
    if(!impact?.corpse){this.h.clearChill(t.id,cause.chainId);this.shatter(t);}
-   this.h.combat.recordProtocolTrigger(brittle,point);this.h.effect('shatter',point.x,point.y,undefined,undefined,radius);
+   this.h.combat.recordProtocolTrigger(brittle,point);this.h.effect('shatter',point.x,point.y,undefined,undefined,radius,undefined,undefined,brittle,3);
    for(const victim of this.nearby(point,radius,BUILD_LIMITS.maxAreaTargets,undefined,t)){
     if(!this.strike(victim,protocol(brittle,'area'),cause,`${id}:brittle:${victim.id}`))continue;
     impact?.paid.add(victim.id);
@@ -478,7 +478,7 @@ export class ElementalRuntime{
     for(const victim of victims){
      const hit=`${id}:ground:${victim.id}`;
      if(!this.strike(victim,protocol(ground,'direct'),cause,hit))continue;
-     arcPaid?.add(victim.id);triggered=true;this.h.effect('arc',point.x,point.y,victim.x,victim.y);this.shock(victim,protocol(ground,'shock'),cause,hit,'crosslink');
+     arcPaid?.add(victim.id);triggered=true;this.h.effect('arc',point.x,point.y,victim.x,victim.y,undefined,undefined,undefined,ground,3);this.shock(victim,protocol(ground,'shock'),cause,hit,'crosslink');
     }
     if(triggered)this.h.combat.recordProtocolTrigger(ground,point);
    }
@@ -490,7 +490,7 @@ export class ElementalRuntime{
    this.h.combat.recordProtocolTrigger(demo,point);
    const delay=protocol(demo,'delay');
    this.charges.push({point:{...point},anchor:{x:t.x,y:t.y},inward,at:this.time+delay,canReplant:parent===undefined});
-   this.h.effect('charge',point.x,point.y,undefined,undefined,protocol(demo,'radius'),delay);
+   this.h.effect('charge',point.x,point.y,undefined,undefined,protocol(demo,'radius'),delay,undefined,demo,4);
   }
  }
  stagger(t:MutationTarget,duration=350){this.staggers.set(t.id,Math.max(this.staggers.get(t.id)??0,this.time+duration));}
@@ -504,7 +504,7 @@ export class ElementalRuntime{
   if(cause.depth>BUILD_LIMITS.maxDepth||!this.has('thermal-shock')||this.h.stacks(t.id)<=0||!this.h.burning(t.id)||!this.ready(`thermal:${t.id}`,protocol('thermal-shock','cooldown')))return false;
   this.h.combat.recordProtocolTrigger('thermal-shock',t);this.shatter(t);
   this.h.clearChill(t.id,cause.chainId);this.h.clearBurn(t.id);
-  this.blast(t,protocol('thermal-shock','area'),protocol('thermal-shock','radius'),protocol('thermal-shock','targets'),cause,`${id}:thermal`,'shatter',undefined,180);
+  this.blast(t,protocol('thermal-shock','area'),protocol('thermal-shock','radius'),protocol('thermal-shock','targets'),cause,`${id}:thermal`,'shatter',undefined,180,false,undefined,'thermal-shock',3);
   return true;
  }
  /** `fell`: the enemy was burning when the dash met it and an earlier effect of the same dash killed it. */
@@ -513,8 +513,8 @@ export class ElementalRuntime{
   if(form&&(t.arrivalProtected||(form==='a'?(trigger!=='dash'||!entryBurn):trigger!=='shot')))return false;
   if(!this.has('combustion')||!fell&&!this.h.burning(t.id)||!this.ready('combustion',(form?this.n(card,'cooldown'):this.v('combustion','cooldown')))||!this.first('combustion',shotId))return false;
   this.h.clearBurn(t.id);
-  if(form){this.blast(t,this.scaled(card,'damage'),this.n(card,'radius'),this.n(card,'targets'),cause,`${shotId}:combustion`,'combustion',undefined,this.n(card,'push'),true);return true;}
-  this.blast(t,this.v('combustion','area'),this.v('combustion','radius'),this.v('combustion','targets'),cause,`${shotId}:combustion`,'combustion',undefined,150);
+  if(form){this.blast(t,this.scaled(card,'damage'),this.n(card,'radius'),this.n(card,'targets'),cause,`${shotId}:combustion`,'combustion',undefined,this.n(card,'push'),true,undefined,'combustion',2);return true;}
+  this.blast(t,this.v('combustion','area'),this.v('combustion','radius'),this.v('combustion','targets'),cause,`${shotId}:combustion`,'combustion',undefined,150,false,undefined,'combustion',2);
   return true;
  }
  frozen(id:number){return (this.roots.get(id)??0)>this.time;}
@@ -789,7 +789,7 @@ export class ElementalRuntime{
     const dx=t.x-player.x,dy=t.y-player.y,d=Math.hypot(dx,dy)||1;
     this.h.push(t,dx/d*220,dy/d*220,cause,`${chain}:push:${t.id}`);
    }
-   this.h.effect('shatter',player.x,player.y,undefined,undefined,this.v('shock-absorber','radius'));
+   this.h.effect('shatter',player.x,player.y,undefined,undefined,this.v('shock-absorber','radius'),undefined,undefined,'shock-absorber',2);
    if(reached)this.h.worked?.('shock-absorber',player.x,player.y);
   }
  }
@@ -845,7 +845,7 @@ export class ElementalRuntime{
    if(orb.nextZap<=this.time){
     orb.nextZap+=this.v('ball-lightning','interval');
     const victim=this.nearby(orb,this.v('ball-lightning','zapRadius'),1)[0];
-    if(victim){this.strike(victim,this.v('ball-lightning','direct'),orb.cause,`${orb.id}:zap`,'boon',undefined,relay?false:undefined);this.shock(victim,this.v('ball-lightning','shock'),orb.cause,`${orb.id}:zap`,'primary',true);this.h.effect('arc',orb.x,orb.y,victim.x,victim.y);}
+    if(victim){this.strike(victim,this.v('ball-lightning','direct'),orb.cause,`${orb.id}:zap`,'boon',undefined,relay?false:undefined);this.shock(victim,this.v('ball-lightning','shock'),orb.cause,`${orb.id}:zap`,'primary',true);this.h.effect('arc',orb.x,orb.y,victim.x,victim.y,undefined,undefined,undefined,'ball-lightning',2);}
    }
   }
   this.fields=this.fields.filter(f=>f.until>this.time);

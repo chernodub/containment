@@ -31,6 +31,7 @@ export type AttackEffectOptions=Partial<GraphicsOptions>&{reducedMotion?:boolean
 export type AttackFeedback={
  flash?:(event:{position:T.Vector3;color:number;intensity:number;radius:number;duration:number;priority:number})=>void;
  shockwave?:(event:{position:T.Vector3;radius:number;strength:number;duration:number})=>void;
+ heat?:(event:{position:T.Vector3;radius:number;strength:number;duration:number})=>void;
 };
 type Particle={variant?:number;liquid?:boolean;wall?:T.Vector3;growth?:number;aspect?:number;direction?:number;p:T.Vector3;v:T.Vector3;color:T.Color;age:number;life:number;size:number;stretch:number;spin:number;rotation:number;gravity:number;ground:boolean;dim?:number};
 type Pulse={p:T.Vector3;color:T.Color;age:number;life:number;radius:number;angle:number;slash:boolean;stable:boolean;arrival?:boolean;leak?:boolean;dim?:number};
@@ -266,7 +267,9 @@ export class AttackEffects {
   for (const [id,cue] of this.shooters) visit(cue.x,cue.y,cue.z,cue.angle,id);
  }
  readonly ichor:Ichor;
- private readonly boons:BoonVisuals;
+ readonly boons:BoonVisuals;
+ readonly boonMasksTexture?:T.Texture;
+ readonly boonMasksReady:Promise<void>;
  private readonly boonOrigin=new T.Vector3();
  private fire:Particle[]=[];private fireMesh:T.InstancedMesh;private textures:T.Texture[]=[];
  private glow:Particle[]=[];private smoke:Particle[]=[];private debris:Particle[]=[];private decals:Particle[]=[];private pulses:Pulse[]=[];
@@ -320,10 +323,47 @@ export class AttackEffects {
   scene.remove(this.fireMesh);scene.add(this.fireMesh);
   this.ichor=new Ichor(scene,this.emptyPriorityTexture);
   this.maskedGround.push(this.ichor.batch.mesh.material);
-  this.boons=new BoonVisuals(scene,this.emptyPriorityTexture,(x,z)=>{
-   this.flash(this.boonOrigin.set(x,.9,z),0x6543ff,12,3.8,.29,2);
+  let resolveMaskReady:(()=>void)|undefined;
+  this.boonMasksReady=loader?new Promise<void>(resolve=>{resolveMaskReady=resolve;}):Promise.resolve();
+  const boonMasks=loader?.load(
+   `${import.meta.env.BASE_URL}assets/vfx/boon-masks.png`,
+   tex=>{
+    tex.wrapS=tex.wrapT=T.RepeatWrapping;
+    tex.minFilter=T.LinearMipmapLinearFilter;
+    tex.magFilter=T.LinearFilter;
+    tex.generateMipmaps=true;
+    tex.colorSpace=T.NoColorSpace;
+    tex.needsUpdate=true;
+    this.boons?.setMaskTexture(tex);
+    resolveMaskReady?.();
+   },
+   undefined,
+   ()=>resolveMaskReady?.(),
+  );
+  if(boonMasks){
+   boonMasks.wrapS=boonMasks.wrapT=T.RepeatWrapping;
+   boonMasks.minFilter=T.LinearMipmapLinearFilter;
+   boonMasks.magFilter=T.LinearFilter;
+   boonMasks.generateMipmaps=true;
+   boonMasks.colorSpace=T.NoColorSpace;
+   this.textures.push(boonMasks);
+   this.boonMasksTexture=boonMasks;
+  }
+  this.boons=new BoonVisuals(scene,this.emptyPriorityTexture,{
+   flash:(x,y,z,color,intensity,radius,duration,priority)=>{
+    this.flash(this.boonOrigin.set(x,y,z),color,intensity,radius,duration,priority);
+   },
+   shockwave:(x,z,radius,strength,duration)=>{
+    if(this.options.distortion===false||this.options.reducedMotion)return;
+    this.feedback.shockwave?.({position:this.boonOrigin.set(x,.1,z),radius,strength,duration});
+   },
+   heat:(x,z,radius,strength,duration)=>{
+    if(this.options.distortion===false||this.options.reducedMotion)return;
+    this.feedback.heat?.({position:this.boonOrigin.set(x,.1,z),radius,strength,duration});
+   },
   });
   this.maskedGround.push(this.boons.batch.material);
+  this.maskedGround.push(this.boons.meshPool.material);
   this.hostileMesh=pool(scene,new T.PlaneGeometry(2,2),320,7);this.hostileMesh.name='hostile-projectiles';this.hostileMesh.renderOrder=40;(this.hostileMesh.material as T.Material).depthTest=false;
   this.hostileWarningMesh=pool(scene,new T.PlaneGeometry(2,2),NATIVE_WARNING_CAPACITY+16,6);this.hostileWarningMesh.name='hostile-warning-union';this.hostileWarningMesh.renderOrder=30;(this.hostileWarningMesh.material as T.Material).depthTest=true;(this.hostileWarningMesh.material as T.Material).forceSinglePass=true;
   Object.assign((this.hostileWarningMesh.material as T.ShaderMaterial).uniforms,{warningMarine:{value:new T.Vector2()},warningOrigin:{value:this.originBuffer},warningSize:{value:this.sizeBuffer},warningTime:{value:this.timeBuffer},warningCount:this.unionCount,primaryWarning:this.primaryWarning,warningFillScale:this.unionFillScale});
@@ -341,6 +381,7 @@ export class AttackEffects {
  setOptions(options:AttackEffectOptions){
   this.options={...this.options,...options,flashIntensity:T.MathUtils.clamp(options.flashIntensity??this.options.flashIntensity??1,0,1)};
   this.ichor.setOptions(this.options.tier==='low',!!this.options.reducedMotion);
+  this.boons.setOptions(this.options.tier==='low',!!this.options.reducedMotion,(this.options.flashIntensity??1)*(this.options.reducedMotion?.55:1));
   for(const mesh of this.meshes())(mesh.material as T.ShaderMaterial).uniforms.flashScale.value=(this.options.flashIntensity??1)*(this.options.reducedMotion?.55:1);
   if(this.options.tier==='low')for(const [list,free]of this.particleFree){const limit=list===this.fire?EFFECT_LIMITS.fire:list===this.glow?EFFECT_LIMITS.glow:list===this.smoke?EFFECT_LIMITS.smoke:list===this.debris?EFFECT_LIMITS.debris:EFFECT_LIMITS.decals;const cap=Math.max(4,Math.floor(limit*.45));while(list.length>cap)free.push(list.pop()!);}
  }

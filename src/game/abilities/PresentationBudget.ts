@@ -57,7 +57,7 @@ export class PresentationBudget {
       if (effect.lethal) this.flush();
       return;
     }
-    if (effect.type === 'boon' && (effect.boon === 'frost' || effect.boon === 'burn' || effect.boon === 'poison')) {
+    if (effect.type === 'boon' && (effect.boon === 'frost' || effect.boon === 'burn' || effect.boon === 'poison') && (effect.meta?.tier ?? 0) < 2) {
       if (this.statusEffects >= PRESENTATION_LIMITS.statusEffects) return;
       this.statusEffects++;
     }
