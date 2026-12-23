@@ -156,14 +156,16 @@ void main(){
    vec4 grain=texture2D(fractures,mat2(2.4,-1.7,1.7,2.4)*uv);
    float vein=edge(plate.r,.061,.041);
    float splinter=edge(grain.r,.082,.062);
-   float rim=step(0.,phase)*edge(abs(d-.968),.006,.009)*smoothstep(.15,.55,plate.g);
-   float body=edge(d+.12*(grain.g-.5)+.2*(plate.g-.5),.76,.18);
+   // Soft radial noise-eroded skirt so frost & scorch melt into deck tiles (zero circular sticker edge!).
+   float skirtErode=smoothstep(0.98,0.50,d+(plate.a-0.5)*0.30+(grain.g-0.5)*0.14);
+   float body=edge(d+.16*(grain.g-.5)+.24*(plate.g-.5),.72,.24)*skirtErode;
    if(kind<6.5){
-     float frost=plate.g*.24+plate.b*.08+grain.a*.076;
+     float frost=plate.g*.24+plate.b*.08+grain.a*.09;
      float joints=vein*(.15+.62*grain.g)+splinter*plate.b*.26;
-     a*=max(body*(frost+joints),rim*.81);
-     c=mix(vec3(.026,.18,.31),c*1.27,clamp(frost*1.56+joints+rim,0.,1.));
-     c+=vec3(.32,.44,.49)*vein;
+     float softRim=step(0.,phase)*edge(abs(d-.89-.04*(plate.g-.5)),.016,.024)*smoothstep(.25,.72,plate.g)*skirtErode;
+     a*=max(body*(frost+joints),softRim*.56);
+     c=mix(vec3(.026,.18,.31),c*1.22,clamp(frost*1.52+joints+softRim,0.,1.));
+     c+=vec3(.30,.42,.48)*vein*skirtErode;
    }else{
      float heat=smoothstep(.22,.91,.32*plate.g+.24*grain.g+.23*plate.b+.48*vein+.3*splinter);
      // Negative phases belong to the short jets, which keep their narrow wake.
@@ -172,22 +174,21 @@ void main(){
        // Keep a subdued cinder bed beneath hostile warnings.
        prioritySample*=.64;
        #endif
-       float edgeDist=fuelSpill(vec2(p.x,-p.y),phase)+.22*(plate.g-.5)+.1*(grain.g-.5);
+       float edgeDist=fuelSpill(vec2(p.x,-p.y),phase)+.24*(plate.g-.5)+.12*(grain.g-.5);
        vec3 oilBase,oilEmit;float oilAlpha;
        fuelOilSurface(edgeDist,vec2(p.x,-p.y)*1.35,phase*1.7,plate.g,grain.g,oilBase,oilEmit,oilAlpha);
-       float diskMask=edge(d,.95,.05);
-       a*=oilAlpha*diskMask;
+       a*=oilAlpha*skirtErode;
        // Dark charred deck oil + razor molten hairline veins (no flat yellow paint splats!).
        c=oilBase+oilEmit*(.45+.35*vein)+vec3(1.1,.42,.04)*vein*heat*.65;
-       cover=.86;
+       cover=.84;
      }else{
-       a*=body*(.58+.38*heat);
+       a*=body*(.56+.36*heat);
        // Deep charred soot bed -> thin glowing solar-amber ember veins (never flat yellow blob).
        c=mix(vec3(.028,.018,.010),vec3(.78,.24,.012),heat*.52)+vec3(1.45,.62,.05)*vein*heat;
-       cover=.80;
+       cover=.78;
      }
    }
-   if(kind<6.5)cover=.76;
+   if(kind<6.5)cover=.68;
  }else if(kind<8.5){
    float angle=atan(p.y,p.x);
    float gate=smoothstep(-.44,-.15,cos(angle*4.+phase));
@@ -242,30 +243,26 @@ void main(){
      a*=rim;
    }
  }else if(kind<15.5){
-   // Cut.Crescent (15): Hades II razor slash / arc sweep with rich saturated body + crisp inked edge.
+   // Cut.Crescent (15): Softened volumetric arc sweep fallback (zero hard inked moon sticker!).
    if(d>1.02)discard;
    float ang=atan(p.y,p.x);
    float normA=ang/3.14159265;
    float sweep=clamp(phase,0.,1.);
    float arcU=(normA+0.88-sweep*0.25)/1.45;
-   float taper=pow(max(0.,sin(clamp(arcU,0.,1.)*3.14159265)),0.85);
-   float thickness=0.032+0.27*taper*taper;
+   float taper=pow(max(0.,sin(clamp(arcU,0.,1.)*3.14159265)),0.95);
+   float thickness=0.028+0.24*taper*taper;
    float radCenter=0.71-0.07*(1.-taper);
    float distFromArc=abs(d-radCenter);
-   float aa=max(0.012,fwidth(distFromArc)*1.1);
-   float maskErode=texture2D(boonMasks,p*1.25+vec2(sweep*0.55,-sweep*0.35)).a;
-   float streakErode=texture2D(boonMasks,vec2(arcU*2.4,(d-radCenter)*3.2)).a;
-   float body=edge(distFromArc,thickness,aa)*step(0.,arcU)*step(arcU,1.);
-   float tailFade=smoothstep(0.0,0.48,arcU)*smoothstep(0.0,0.14,1.-arcU);
-   float erodeKeep=smoothstep(0.16+sweep*0.36,0.34+sweep*0.36,maskErode*0.55+streakErode*0.45+tailFade*0.58);
-   float leadEdge=edge(abs(d-(radCenter+thickness*0.7)),0.028,aa*1.15)*smoothstep(0.28,0.92,arcU);
-   float inkLip=edge(abs(d-(radCenter-thickness*0.92)),0.036,aa*1.1)*smoothstep(0.08,0.75,arcU);
-   a*=max(max(leadEdge,inkLip*0.85),body*erodeKeep)*edge(d,0.99,0.03);
-   // Rich dark-saturated body -> bright leading edge (never pastel wash).
-   vec3 bodyCol=mix(c*0.28,c*0.92,smoothstep(0.12,0.78,tailFade));
-   bodyCol=mix(bodyCol,vec3(0.03,0.04,0.07),inkLip*0.82);
-   c=mix(bodyCol,mix(c,vec3(1.0),0.78)*1.95,leadEdge);
-   cover=mix(0.58,0.95,clamp(leadEdge+inkLip*0.8+body*0.45,0.,1.));
+   float maskErode=texture2D(boonMasks,p*1.35+vec2(sweep*0.55,-sweep*0.35)).a;
+   float streakErode=texture2D(boonMasks,vec2(arcU*2.6,(d-radCenter)*3.4)).a;
+   float body=smoothstep(thickness,thickness*0.18,distFromArc)*step(0.,arcU)*step(arcU,1.);
+   float tailFade=smoothstep(0.0,0.48,arcU)*smoothstep(0.0,0.18,1.-arcU);
+   float erodeKeep=smoothstep(0.18+sweep*0.34,0.48+sweep*0.34,maskErode*0.52+streakErode*0.48+tailFade*0.52);
+   float leadEdge=smoothstep(0.048,0.008,abs(d-(radCenter+thickness*0.65)))*smoothstep(0.24,0.92,arcU);
+   a*=max(leadEdge*0.92,body*erodeKeep)*smoothstep(0.99,0.82,d);
+   vec3 bodyCol=mix(c*0.28,c*0.95,smoothstep(0.12,0.78,tailFade));
+   c=mix(bodyCol,mix(c,vec3(1.0),0.62)*1.55,leadEdge);
+   cover=mix(0.36,0.78,clamp(leadEdge+body*0.42,0.,1.));
  }else if(kind<16.5){
    // Cut.Starburst (16): Soft exponential lens glint + razor cross-hair streaks (zero flat cardboard diamond!).
    if(d>1.02)discard;
@@ -324,26 +321,26 @@ void main(){
    c=mix(c,mix(c,vec3(1.0),0.78)*1.85,lead*bevel);
    cover=0.86;
  }else if(kind<19.5){
-   // Cut.Corona (19): Layered solar/plasma ring modulated by G (flame caustics) & B (arc filaments).
+   // Cut.Corona (19): Soft volumetric deck-contact halo with dual-frequency breakup & HDR <= 1.45.
    if(d>1.02)discard;
    float ang=atan(p.y,p.x);
    vec2 mUv=vec2(ang*0.31831+phase*0.18,d*0.85-phase*0.28);
    vec4 m=texture2D(boonMasks,mUv);
    vec4 m2=texture2D(boonMasks,mUv*vec2(1.9,1.3)+vec2(-phase*0.22,0.31));
-   float wave=(m.g-0.45)*0.16+(m2.b-0.3)*0.09;
+   float wave=(m.g-0.45)*0.18+(m2.b-0.3)*0.10;
    float ringR=d+wave;
-   float aa=max(0.012,fwidth(ringR));
-   float body=edge(abs(ringR-0.66),0.19,0.085);
-   float innerRidge=edge(abs(ringR-0.51),0.036,aa*1.4);
-   float inkLip=edge(abs(ringR-0.84),0.042,aa*1.3);
+   float breakup=smoothstep(0.18,0.72,m.a*0.6+m2.g*0.4);
+   float body=edge(abs(ringR-0.66),0.17,0.12)*breakup;
+   float innerRidge=edge(abs(ringR-0.54),0.042,0.065)*(0.45+0.55*breakup);
+   float softLip=edge(abs(ringR-0.80),0.055,0.08)*breakup;
    float filament=smoothstep(0.58,0.92,m.b)*body;
    float caustic=smoothstep(0.28,0.82,m.g)*body;
-   a*=max(max(body*(0.52+0.48*caustic),innerRidge),max(filament*0.9,inkLip*0.75))*edge(d,0.98,0.04);
-   // Rich saturated midtone ring -> dark outer ink lip -> bright hot inner crest.
-   c=mix(c*0.22,c*0.95,caustic);
-   c=mix(c,vec3(0.04,0.03,0.025),inkLip*0.76*(1.-innerRidge));
-   c=mix(c,mix(c,vec3(1.0),0.72)*1.85,clamp(innerRidge*0.95+filament*0.65,0.,1.));
-   cover=mix(0.56,0.92,clamp(innerRidge+inkLip*0.78,0.,1.));
+   float outerFade=smoothstep(0.99,0.74,d)*smoothstep(0.22,0.48,d);
+   a*=max(max(body*(0.38+0.46*caustic),innerRidge*0.72),max(filament*0.68,softLip*0.34))*outerFade;
+   c=mix(c*0.28,c*0.92,caustic);
+   c=mix(c,mix(c,vec3(1.0),0.48)*1.38,clamp(innerRidge*0.75+filament*0.52,0.,1.));
+   c=min(c,vec3(1.45));
+   cover=mix(0.32,0.62,clamp(innerRidge*0.8+body*0.45,0.,1.));
  }else if(kind<20.5){
    // Cut.Beam (20): Braided dual-helix tether/lance around a razor white-hot core.
    float along=halfSpan>0.001?p.x/halfSpan:p.x;
@@ -364,24 +361,22 @@ void main(){
    c=col;
    cover=mix(0.42,0.9,clamp(core+max(s1,s2)*0.45,0.,1.));
  }else if(kind<21.5){
-   // Cut.Plume (21): Stylized 3-band Hades II cel-shaded billow/steam/smoke cloud.
+   // Cut.Plume (21): Soft noise-eroded wisp fallback (zero cel-shaded sticker puff!).
    if(d>1.02)discard;
-   vec2 mUv=p*0.76+vec2(phase*0.14,-phase*0.22);
+   vec2 mUv=p*0.82+vec2(phase*0.14,-phase*0.22);
    vec4 m=texture2D(boonMasks,mUv);
-   float billow=(1.-d*0.96)+m.g*0.38+m.a*0.28-0.3;
-   float aa=max(0.018,fwidth(billow)*1.1);
-   float outerBand=smoothstep(0.16-aa,0.16+aa,billow);
-   float midBand=smoothstep(0.40-aa,0.40+aa,billow);
-   float hotRim=smoothstep(0.70-aa,0.70+aa,billow);
+   vec4 m2=texture2D(boonMasks,mUv*1.85+vec2(-phase*0.18,0.29));
+   float billow=(1.-d*1.02)+(m.g*0.42+m2.a*0.36-0.28);
+   float softEdge=smoothstep(0.08,0.44,billow);
+   float coreHeat=smoothstep(0.46,0.86,billow);
    float topBias=smoothstep(-0.55,0.65,p.y-p.x*0.35);
-   a*=outerBand*edge(d,0.98,0.06);
-   // Distinct 3-band Hades II cel shading: deep inked ochre/slate -> saturated mid -> crisp hot crest.
-   vec3 darkShade=c*0.20+vec3(0.025,0.028,0.038);
-   vec3 midTone=c*0.78;
-   vec3 brightBand=mix(c,vec3(1.0),0.72)*1.65;
-   c=mix(darkShade,midTone,midBand);
-   c=mix(c,brightBand,hotRim*(0.35+0.65*topBias));
-   cover=0.92;
+   a*=softEdge*smoothstep(0.98,0.48,d);
+   vec3 darkShade=c*0.22+vec3(0.02,0.022,0.03);
+   vec3 midTone=c*0.82;
+   vec3 brightBand=mix(c,vec3(1.0),0.55)*1.42;
+   c=mix(darkShade,midTone,smoothstep(0.18,0.62,billow));
+   c=mix(c,brightBand,coreHeat*(0.3+0.7*topBias));
+   cover=mix(0.32,0.68,softEdge);
  }else{
    // Cut.Reticle (22): Anticipation / countdown telegraph ring with shrinking lock brackets.
    if(d>1.04)discard;
