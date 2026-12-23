@@ -282,7 +282,7 @@ export class CombatSystem {
   #healListener:(()=>void)|null=null;
   onHealing(listener:(()=>void)|null){this.#healListener=listener;}
   hasMutation(id:import('../roguelike/types').MutationId){return this.#build.mutations.includes(id);}
-  replenishReserves(){for(const [id,amount]of Object.entries({rifle:80,shotgun:21,plasma:37})){const key=id as WeaponId;this.#ammo[key].reserve=Math.max(amount,this.#ammo[key].reserve);}this.#rocketPackRemaining=1;this.#addRockets(1);this.#supplyClock=0;this.#supplyTicks={rifle:0,shotgun:0,plasma:0};this.#emit();}
+  replenishReserves(){for(const [id,amount]of Object.entries({rifle:80,shotgun:21,plasma:37})){const key=id as WeaponId;this.#ammo[key].reserve=Math.max(amount,this.#ammo[key].reserve);}this.#rocketPackRemaining=1;this.#addRockets(this.hasMutation('weapon-daybreak')||this.hasMutation('weapon-quake')?2:1);this.#supplyClock=0;this.#supplyTicks={rifle:0,shotgun:0,plasma:0,rocket:0};this.#emit();}
   regenerateReserves(deltaMs:number){
     if(this.#dead||!Number.isFinite(deltaMs)||deltaMs<=0)return;
     this.#supplyClock+=deltaMs;
@@ -298,9 +298,17 @@ export class CombatSystem {
       this.#supplyTicks[id]%=period;
       ammo.reserve=Math.min(cap,ammo.reserve+gain);
     }
+    if(this.hasMutation('weapon-daybreak')||this.hasMutation('weapon-quake')){
+      this.#supplyTicks.rocket+=ticks;
+      if(this.#supplyTicks.rocket>=15){
+        const gain=Math.floor(this.#supplyTicks.rocket/15);
+        this.#supplyTicks.rocket%=15;
+        this.#addRockets(gain);
+      }
+    }
     this.#emit();
   }
-  #supplyTicks={rifle:0,shotgun:0,plasma:0};
+  #supplyTicks={rifle:0,shotgun:0,plasma:0,rocket:0};
   #rocketPackRemaining = 1;
 
   #addRockets(amount: number): number {
@@ -463,7 +471,7 @@ export class CombatSystem {
   restoreRunResources(value: unknown): boolean {
     if (!isValidRunResources(value) || value.health > INITIAL_HEALTH || value.armor > this.#maxArmor ||
       value.grenades > MAX_GRENADES || WEAPON_IDS.some((weapon) => value.ammo[weapon].magazine > this.#ammo[weapon].capacity)) return false;
-    this.#supplyClock=0;this.#supplyTicks={rifle:0,shotgun:0,plasma:0};
+    this.#supplyClock=0;this.#supplyTicks={rifle:0,shotgun:0,plasma:0,rocket:0};
     this.#health = value.health;
     this.#armor = value.armor;
     this.#credits = value.credits;
@@ -730,9 +738,9 @@ export class CombatSystem {
     if (inBurst) {
       this.#bullRushBurstRounds--;
       if (this.#bullRushBurstRounds <= 0) this.#bullRushBurstMs = 0;
-    } else if (rushArmed) {
+    } else if (bullRush) {
       this.#bullRushRemainingMs = 0;
-      if (bullRush && rushForm && this.#weaponId === 'rifle') {
+      if (rushForm && this.#weaponId === 'rifle') {
         this.#bullRushBurstMs = handlingNumber(this.#build,'bull-rush','burstMs') ?? 450;
         this.#bullRushBurstRounds = Math.max(0, (handlingNumber(this.#build,'bull-rush','burstRounds') ?? 3) - 1);
       }
@@ -754,11 +762,12 @@ export class CombatSystem {
     ammo.bloomRadians = Math.min(weapon.maxBloomRadians, ammo.bloomRadians + weapon.bloomPerShotRadians);
     ammo.shotSequence = (ammo.shotSequence + 1) >>> 0;
 
+    const perPelletFlat = paths.length > 1 ? rushFlat * 0.25 : rushFlat;
     const requests = paths.map(path => {
       return Object.freeze({
         weaponId: this.#weaponId,
-        mutationShotId,precision,...(primed?{primed:true}:{}),...(bullRush?{bullRush:true,...(rushForm?{bullRushBonus:rushBonus,bullRushFlat:rushFlat,...(rushPierce?{bullRushPierce:rushPierce}:{})}:{})}:{}),
-        damage: weapon.damage * this.#modifiers.damageMultiplier * stats.projectileDamageMultiplier * round.damage * shotBonus + rushFlat,
+        mutationShotId,precision,...(primed?{primed:true}:{}),...(bullRush?{bullRush:true,...(rushForm?{bullRushBonus:rushBonus,bullRushFlat:perPelletFlat,...(rushPierce?{bullRushPierce:rushPierce}:{})}:{})}:{}),
+        damage: weapon.damage * this.#modifiers.damageMultiplier * stats.projectileDamageMultiplier * round.damage * shotBonus + perPelletFlat,
         ...path,
         ...(rushPierce ? { penetration: path.penetration + rushPierce } : {}),
         knockback: weapon.knockback,
@@ -1016,7 +1025,7 @@ export class CombatSystem {
     this.restoreProtocolTriggers();
     this.#specialization = undefined;
     this.#overclock=false;
-    this.#supplyClock=0;this.#supplyTicks={rifle:0,shotgun:0,plasma:0};
+    this.#supplyClock=0;this.#supplyTicks={rifle:0,shotgun:0,plasma:0,rocket:0};
     this.#weaponId = INITIAL_WEAPON;
     this.#ammo = createAmmoState();
     this.#rocketPackRemaining = 1;

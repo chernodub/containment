@@ -119,6 +119,7 @@ export class MutationRuntime {
         this.#elements.clearFreeze(t.id);
       },
       chilled:id=>this.#stacks(id)>0||this.#elements.frozen(id),
+      frozen:id=>this.#elements.frozen(id),
       burning:id=>(this.#burns.get(id)?.expiresAt??0)>this.#time,
       strike:(t,amount,card,diagKey)=>{
         const id=combat.nextMutationEventId('evolution');
@@ -518,7 +519,7 @@ export class MutationRuntime {
      const len=Math.hypot(direction.x,direction.y)||1;
      const live=this.#host.targets().find(t=>t.id===target.id&&t.health>0);
      if(live&&this.#startLaunch(live,direction.x/len*this.v('breacher','shove'),direction.y/len*this.v('breacher','shove'),{chainId:shotId,depth:1},`${eventId}:launch`,900,false,false,undefined,'breacher')){
-      this.#breacherShoveReady.set(target.id,this.#time+450);
+      this.#breacherShoveReady.set(target.id,this.#time+350);
       this.#host.cardWorked?.('breacher',live.x,live.y,'Launched 1 enemy');
      }
     }
@@ -527,7 +528,7 @@ export class MutationRuntime {
       if(before.burn&&this.#time>=this.#emberSplashReady){
         const splashTarget=this.#host.targets().find(v=>v.id!==target.id&&v.health>0&&!v.arrivalProtected&&(this.#burns.get(v.id)?.expiresAt??0)<=this.#time&&Math.hypot(v.x-target.x,v.y-target.y)<=90&&this.#host.canAffect?.(target,v)!==false);
         if(splashTarget){
-          this.#emberSplashReady=this.#time+400;
+          this.#emberSplashReady=this.#time+600;
           const splashCmd:BuildCommand={type:'damage',targetId:String(splashTarget.id),amount:this.v('incendiary','splash'),source:'secondary',id:`${eventId}:ember`,cause:command.cause,creditBoon:'incendiary'};
           this.#damage(splashTarget,splashCmd.amount,splashCmd,'boon',undefined,'boon:incendiary','Ember splash');
           this.#ignite(splashTarget,splashCmd,undefined,undefined,false,false,true);
@@ -803,15 +804,20 @@ export class MutationRuntime {
     for (const burn of this.#burns.values())
       for (const application of burn.applications) chains.add(application.command.cause.chainId);
     this.#elements.pruneInfiniteHistory(chains, active);
+    this.evolution.pruneInfiniteHistory();
     this.#combat.retainMutationChains(chains);
     for (const [id, hit] of this.#hits) if (!chains.has(hit.shotId)) this.#hits.delete(id);
+    for (const id of this.#shotgunPellets.keys()) if (!this.#hits.has(id)) this.#shotgunPellets.delete(id);
     for (const records of [this.#shotWeapons, this.#focusShots, this.secondaryBudget, this.#impactChains])
       for (const chain of records.keys()) if (!chains.has(chain)) records.delete(chain);
     for (const [id, chain] of this.#killed)
       if (!active.has(id) && (!chain || !chains.has(chain))) this.#killed.delete(id);
     for (const records of [this.#bursts, this.#positions, this.#wallSlamKills, this.#consumedBurns, this.#thermalUntil,
-      this.#fireSlowUntil, this.#phaseSlowUntil, this.#supportSlowUntil])
+      this.#fireSlowUntil, this.#phaseSlowUntil, this.#supportSlowUntil,
+      this.#tarSlowUntil, this.#clingingNapalmUntil, this.#breachExposedUntil,
+      this.#rifleChillReady, this.#breacherShoveReady, this.#bodyBreakReady])
       for (const id of records.keys()) if (!active.has(id)) records.delete(id);
+    for (const id of this.#brittleLatticeSpent) if (!active.has(id)) this.#brittleLatticeSpent.delete(id);
   }
 
   /** A new Cache cycle renews room-limited recovery without canceling live hits. */

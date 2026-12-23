@@ -70,12 +70,12 @@ export const ICE_STITCH = {
   ],
   action: 'Shoot a chilled sight mark to send ice back toward your gun through other enemies in the lane.',
   stats: [
-    { key: 'length', label: 'lane length', value: 230, unit: 'units' },
-    { key: 'width', label: 'lane width', value: 56, unit: 'units' },
-    { key: 'damage', label: 'damage per target', value: 120, unit: 'dmg' },
+    { key: 'length', label: 'lane length', value: 300, unit: 'units' },
+    { key: 'width', label: 'lane width', value: 88, unit: 'units' },
+    { key: 'damage', label: 'damage per target', value: 165, unit: 'dmg' },
     { key: 'chill', label: 'chill stacks per target', value: 1, unit: 'count' },
     { key: 'targets', label: 'target cap', value: 3, unit: 'count' },
-    { key: 'cooldown', label: 'cooldown', value: 2500, unit: 'ms' },
+    { key: 'cooldown', label: 'cooldown', value: 1600, unit: 'ms' },
   ],
   outcome: 'iced-behind-shot',
 } as const satisfies StationLinkDefinition;
@@ -89,19 +89,19 @@ export const BANK_WARRANT = {
   id: 'bank-warrant', name: 'Bank Warrant', sources: [GUNNERY.id, 'breacher'], minDepth: 4,
   requiresAll: [sight, { kind: 'form', id: 'ricochet-rounds', form: 'a' }],
   action: 'Ricochet Wall Bank into the sight mark to throw it sideways along the wall or stagger it.',
-  stats: [stat('range', 'neighbor search range', 180, 'units'), stat('speed', 'throw speed', 500, 'units/s'),
-    stat('stagger', 'stagger if too heavy', 650, 'ms'), stat('damage', 'damage', 135, 'dmg'), cooldown],
+  stats: [stat('range', 'neighbor search range', 240, 'units'), stat('speed', 'throw speed', 620, 'units/s'),
+    stat('stagger', 'stagger if too heavy', 650, 'ms'), stat('damage', 'damage', 195, 'dmg'), stat('cooldown', 'cooldown', 1500, 'ms')],
   outcome: 'banked-target',
 } as const satisfies StationLinkDefinition;
 
 export const PILOT_LIGHT = {
   id: 'pilot-light', name: 'Pilot Light', sources: [GUNNERY.id, 'pyro'], minDepth: 4,
   requiresAll: [sight, { kind: 'producer', division: 'pyro', status: 'burn' }],
-  action: 'Shoot an unlit enemy near a burning sight mark to ignite and scorch it and enemies between them.',
-  stats: [stat('range', 'reach', 170, 'units'), stat('width', 'lane width', 52, 'units'),
-    stat('damage', 'damage per lane target', 100, 'dmg'), stat('targets', 'lane target cap', 2, 'count'),
+  action: 'Shoot a foe near a burning sight mark to ignite or refresh it and scorch enemies between them.',
+  stats: [stat('range', 'reach', 240, 'units'), stat('width', 'lane width', 72, 'units'),
+    stat('damage', 'damage per lane target', 130, 'dmg'), stat('targets', 'lane target cap', 2, 'count'),
     stat('burn', 'burn duration', 2500, 'ms'), stat('tick', 'burn interval', 250, 'ms'),
-    stat('tickDamage', 'damage per burn tick', 8, 'dmg'), cooldown],
+    stat('tickDamage', 'damage per burn tick', 8, 'dmg'), stat('cooldown', 'cooldown', 1800, 'ms')],
   outcome: 'lit-next-target',
 } as const satisfies StationLinkDefinition;
 
@@ -165,17 +165,17 @@ const link = (
   stats:id==='cold-crossing'||stats.some(entry=>entry.key==='cooldown')?stats:[...stats,cooldown], outcome});
 export const FLIGHT_DECK_LINKS = [
   link('rebound','Rebound',['flight-deck','breacher'],4,[pad,producer('breacher','launch')],
-    'Launch a foe across the pad to redirect it toward your landing (460 u/s) and hit up to 3 foes in its 180×72 lane for 75 damage.',
-    [speed(460),dmg('damage',75),n('other targets',3),u('length',180),u('width',72),angle('minimum turn',30)],'rebounded'),
+    'Launch a foe across the pad to redirect it toward your landing (460 u/s) and hit up to 3 foes in its 230×96 lane for 105 damage.',
+    [speed(460),dmg('damage',105),n('other targets',3),u('length',230),u('width',96),angle('minimum turn',30),ms('cooldown',1800)],'rebounded'),
   link('cold-crossing','Cold Crossing',['flight-deck','cryo'],4,[pad,producer('cryo','chill')],
-    'Step back onto the pad to freeze up to 3 pursuers chilled by Cryogenics along your dash for 65 frostbite damage. Resistant foes stagger.',
-    [n('targets',3),u('width',80),u('length',260),ms('freeze',2200),ms('stagger',450),dmg('damage',65)],'froze-lane'),
+    'Step back onto the pad to freeze up to 3 pursuers chilled by Cryogenics along your dash for 105 frostbite damage. Resistant foes stagger.',
+    [n('targets',3),u('width',115),u('length',300),ms('freeze',2200),ms('stagger',450),dmg('damage',105)],'froze-lane'),
   link('firebreak','Firebreak',['flight-deck','pyro'],5,[pad,producer('pyro','burn')],
     'Dash away from burning enemies. When one crosses your pad, or you step back onto it with one close, flame jets fire across your dash line.',
     [u('trap radius',56),u('foe reach',200),ms('arm delay',300),u('jet length',240),u('jet width',160),n('targets per jet',4),dmg('damage',60),dmg('first foe damage',100),ms('burn',1500),dmg('tick damage',4),ms('tick interval',250),ms('cooldown',4000)],'caught-crosswise'),
   link('loop-current','Loop Current',['flight-deck','arc'],5,[pad,producer('arc','shock')],
-    'Shock an enemy during or after your dash, then step back onto the pad to fire a 320×80 bolt for 90 damage and 0.6 s shock.',
-    [u('length',320),u('width',80),dmg('damage',90),ms('shock',600),n('targets',4)],'replayed-bolt'),
+    'Shock an enemy during or after your dash, then step back onto the pad to fire a 320×72 bolt for 78 damage and 0.6 s shock.',
+    [u('length',320),u('width',72),dmg('damage',78),ms('shock',600),n('targets',4)],'replayed-bolt'),
   link('rescue-line','Rescue Line',['flight-deck','logistics'],5,[pad,{kind:'card',id:'phase-drain'}],
     'Step back onto the pad to pull in foes slowed by Phase Drain during or after the dash.',
     [n('targets',3),u('reach',180),speed(250),ms('pull',250),u('arrival radius',40),ms('arrival stagger',500),ms('resistant stagger',350)],'reeled-in'),
@@ -185,8 +185,8 @@ export const FLIGHT_DECK_LINKS = [
 ] as const;
 export const FIELDWORKS_LINKS = [
   link('pile-driver','Pile Driver',['fieldworks','breacher'],4,[post,power,producer('breacher','launch')],
-    'Launch a foe into the post core (55 u) to stop it and blast up to 4 foes within 135 u for 95 damage and 380 launch.',
-    [u('core radius',55),dmg('damage',95),u('blast radius',135),n('other targets',4),speed(380)],'stopped-launch'),
+    'Launch a foe into the post core (88 u) to stop it and blast up to 4 foes within 175 u for 125 damage and 380 launch.',
+    [u('core radius',88),dmg('damage',125),u('blast radius',175),n('other targets',4),speed(380),ms('cooldown',1800)],'stopped-launch'),
   link('cold-storage','Cold Storage',['fieldworks','cryo'],5,[post,power,producer('cryo','freeze')],
     'Freeze a foe within 130 u of the post to charge it. The next unfrozen foe within 110 u triggers a 120 u blast for 85 damage and 1.6 s freeze.',
     [u('charge radius',130),u('trigger radius',110),u('blast radius',120),dmg('damage',85),ms('freeze',1600),ms('stagger',450)],'froze-arrival'),

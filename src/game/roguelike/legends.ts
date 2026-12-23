@@ -25,7 +25,7 @@ export const LEGENDS = {
     'cryo',
     'Frost Vault',
     'Bank kills as ice shards. Reload to fire them all.',
-    'Store up to eight kills. Completing a reload releases one seeking shard per kill, 0.1 s apart. Each deals 32 damage and chills. Two shards freeze a target.',
+    'Store up to eight kills. Completing a reload releases one seeking shard per kill, 0.1 s apart. Each deals 44 damage and chills. Two shards freeze a target.',
   ),
   'time-debt': legend(
     'time-debt',
@@ -46,14 +46,14 @@ export const LEGENDS = {
     'pyro',
     'Red Giant',
     'Low health or broken armor charges Overdrive and rains meteors.',
-    'At 65 HP or less, or with zero armor, gain 8% Overdrive charge each second. Overdrive calls down four meteors (eight when vulnerable), dealing 62 damage in 105 u. If Overdrive is spent, full charge fires a 5-meteor barrage on your next Tactical (Q).',
+    'At 65 HP or less, or with zero armor, gain 8% Overdrive charge each second. Overdrive calls down six meteors (ten when at 75 HP/15 armor or less), dealing 85 damage in 125 u. Tactical (Q) calls two meteors (three when vulnerable, 4 s cooldown), or five when spending full Overdrive charge.',
   ),
   phoenix: legend(
     'phoenix',
     'pyro',
     'Phoenix',
-    'Empty the magazine to throw out a returning firebird.',
-    'The last shot sends a wide firebird (38 u) down your aim line. It burns and deals 46 damage going out and 58 returning. Move to steer the return.',
+    'Empty or reload to throw out a returning firebird.',
+    'The last shot (or reloading at 40%+ mag, 2.8 s cooldown) sends a wide firebird (56 u) down your aim line. It burns and deals 78 damage going out, 96 returning, and erupts for 65 damage when it returns to you.',
   ),
   'mirror-self': legend(
     'mirror-self',
@@ -74,7 +74,7 @@ export const LEGENDS = {
     'arc',
     'Ghost Gun',
     'Swap weapons to leave a marking sentry behind you.',
-    'Switch weapons (2.5 s cooldown) to leave a ghost turret for 4 s. It fires every 0.4 s for 26 damage and shock, prioritizing your last-shot target and marking shocked targets for +20% weapon damage.',
+    'Switch weapons (3.2 s cooldown) to leave a ghost turret for 3.5 s. It fires every 0.45 s for 20 damage and shock, prioritizing your last-shot target and marking shocked targets for +20% weapon damage.',
   ),
 };
 export type LegendId = keyof typeof LEGENDS;

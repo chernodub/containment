@@ -25,7 +25,7 @@ const DETOURS = {
  17: {name:'Secure the capacitor',risk:'Charge an extra relay under fire',reward:'Leave with a full Overdrive charge'},
 } as const;
 export const fieldWorkshopDepth = 10;
-export const fieldInfirmaryHealth = 35;
+export const fieldInfirmaryHealth = 25;
 export function detourOffers(run:RunState,_difficulty:DifficultyId='standard'){
  const depth=run.completedNodeIds.length-1;
  if(run.roomOrder&&depth===6)return [];
@@ -45,7 +45,7 @@ export function detourOffers(run:RunState,_difficulty:DifficultyId='standard'){
  return [protectedRoute,{id:'salvage' as const,...deal}];
 }
 export type ServiceId='heal'|'armor'|'ammo'|'medkit'|'grenade'|'reroll'|'upgrade'|'revive'|'route-ammo'|'rig-return'|'final-fitting';
-const SERVICE_REPAIR = Object.freeze({heal:35,armor:30});
+const SERVICE_REPAIR = Object.freeze({heal:30,armor:25});
 export const SERVICE_CATALOG=Object.freeze({
  heal:Object.freeze({name:'Repair health',description:`Restore up to ${SERVICE_REPAIR.heal} health.`,cost:90,stock:2}),
  armor:Object.freeze({name:'Patch armor',description:`Restore up to ${SERVICE_REPAIR.armor} armor.`,cost:80,stock:2}),
@@ -63,6 +63,6 @@ export function serviceRepairAmounts(_difficulty: string){
  return SERVICE_REPAIR;
 }
 export const SERVICE_IDS=Object.freeze(Object.keys(SERVICE_CATALOG) as ServiceId[]);
-export function serviceCost(id:ServiceId,depth:number):number{if(id==='rig-return')return 0;if(id==='final-fitting')return serviceCost('upgrade',depth);if(depth===3&&id==='medkit')return 35;if(depth===3&&id==='grenade')return 20;return SERVICE_CATALOG[id].cost+Math.floor(depth/4)*10;}
+export function serviceCost(id:ServiceId,depth:number):number{if(id==='rig-return')return 0;if(id==='final-fitting')return serviceCost('upgrade',depth);if(depth===3&&id==='medkit')return 35;if(depth===3&&id==='grenade')return 20;return SERVICE_CATALOG[id].cost+Math.floor(depth/4)*20;}
 export function serviceStock(run:RunState,id:ServiceId){if(id==='rig-return'&&(run.version!==3||run.completedNodeIds.length!==8))return 0;if(id==='route-ammo'&&(!run.guardianRoute||run.completedNodeIds.length!==GUARDIAN_SUPPLY_DEPTH+1))return 0;if((id==='revive'||id==='final-fitting')&&(run.version!==3||run.completedNodeIds.length!==19))return 0;return Math.max(0,SERVICE_CATALOG[id].stock-(run.service?.nodeId===run.currentNodeId?run.service.purchases.filter(x=>x===id).length:0));}
 export function availableAugmentUpgrades(build:BuildState){return build.mutations.filter(id=>Object.hasOwn(AUGMENT_UPGRADE_RULES,id)&&!build.augmentUpgrades?.includes(id as typeof AUGMENT_IDS[number])) as (typeof AUGMENT_IDS[number])[];}
