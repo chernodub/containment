@@ -351,11 +351,18 @@ const pointLoop = /#pragma unroll_loop_start\s*for \( int i = 0; i < NUM_POINT_L
 const minorPointResponse = (index: string) => /* glsl */ `
  if ( directLight.visible ) {
   if (${index} >= 4 && graphicEnabled > .5) {
+   vec3 graphicCombatDelta = pointLight.position - geometryPosition;
+   float graphicCombatDist2 = dot(graphicCombatDelta, graphicCombatDelta);
+   // Soften near-field hotspot on combat pool lights so flashes cast broad colored bounce pools.
+   vec3 graphicCombatColor = directLight.color * (max(graphicCombatDist2, 0.01) / (graphicCombatDist2 + 0.55));
    float graphicMinorDot = saturate(dot(geometryNormal, directLight.direction));
    // Moving sources need continuous falloff. The key-light ramp cuts
    // hard concentric rings into a flash as it crosses the deck.
-   vec3 incident = graphicMinorDot * directLight.color;
+   vec3 incident = graphicMinorDot * graphicCombatColor;
    reflectedLight.directDiffuse += DIRECT_DIFFUSE(incident);
+   if (graphicSurfaceKind.x > .5) {
+     graphicCombatBounce += graphicCombatColor * (0.25 + 0.75 * graphicMinorDot);
+   }
    if (graphicSurfaceKind.y > .5) {
      vec3 halfway = normalize(directLight.direction + geometryViewDir);
      float lobe = pow4(saturate(dot(geometryNormal, halfway)));
@@ -410,13 +417,14 @@ const lightResponses = {
 function litSurface(source: string, finish: keyof typeof lightResponses): string {
   const graphic = finish === 'graphic' || finish === 'paint';
   const view = finish === 'actor' ? 'vec3 actorViewLoss, actorViewScatter;\n' : '';
-  return pointRangeShader + 'vec2 graphicViewDFG;\n' + view + source
+  return pointRangeShader + 'vec2 graphicViewDFG;\nvec3 graphicCombatBounce;\n' + view + source
       .replace('#include <cube_uv_reflection_fragment>', roomReflections)
       .replace('#include <envmap_physical_pars_fragment>', roomEnvironment)
       .replace('#include <shadowmap_pars_fragment>', stableShadowKernel)
       .replace('#include <lights_pars_begin>', localAttenuation)
       .replace('#include <lights_physical_pars_fragment>', lightResponses[finish])
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        graphicCombatBounce = vec3(0.0);
         vec3 graphicView = isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition);
         graphicViewDFG = texture2D(dfgLUT, vec2(material.roughness, saturate(dot(normal, graphicView)))).rg;
         ${finish === 'actor' ? actorView : ''}`)
@@ -650,6 +658,13 @@ const float graphicMarine = ${marine}.0;
         reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, graphicActorBands,
           graphicEnabled * graphicStrength * graphicSurfaceKind.x);
         reflectedLight.indirectDiffuse *= 1.0 - graphicEnabled * graphicStrength * graphicSurfaceKind.x;
+        // Inject bounded colored bounce light & Fresnel rim from nearby combat detonations onto actors.
+        if (graphicSurfaceKind.x > 0.5) {
+          float actorBounceRim = pow(1.0 - saturate(dot(normal, graphicView)), 2.0);
+          vec3 bounceHit = min(graphicCombatBounce, vec3(1.65));
+          reflectedLight.directDiffuse += diffuseColor.rgb * bounceHit * 0.42;
+          totalEmissiveRadiance += bounceHit * (0.14 + 0.48 * actorBounceRim) * graphicEnabled;
+        }
         // A narrow highlight on upper-facing bevels, without normal-map noise.
         #ifdef FLAT_SHADED
           vec3 graphicBevelNormal = graphicSafeNormalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)), vec3(0.0, 0.0, 1.0));

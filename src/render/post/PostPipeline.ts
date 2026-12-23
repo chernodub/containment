@@ -493,11 +493,19 @@ export class PostPipeline {
       beforePresent?.();
       if (this.tier==='high'&&(this.options.bloom || warm)) {
         this.draw(r.extract, r.bloomA);
+        // Iteration 1: tight luminous rim around bright VFX cores and electric arcs.
         r.blur.uniforms.tInput.value = r.bloomA.texture;
-        r.blur.uniforms.direction.value.set(1 / r.bloomA.width, 0);
+        r.blur.uniforms.direction.value.set(1.15 / r.bloomA.width, 0);
         this.draw(r.blur, r.bloomB);
         r.blur.uniforms.tInput.value = r.bloomB.texture;
-        r.blur.uniforms.direction.value.set(0, 1 / r.bloomB.height);
+        r.blur.uniforms.direction.value.set(0, 1.15 / r.bloomB.height);
+        this.draw(r.blur, r.bloomA);
+        // Iteration 2: wider atmospheric halo reusing bloomA/bloomB (+0 targets, +0 compiles).
+        r.blur.uniforms.tInput.value = r.bloomA.texture;
+        r.blur.uniforms.direction.value.set(2.35 / r.bloomA.width, 0);
+        this.draw(r.blur, r.bloomB);
+        r.blur.uniforms.tInput.value = r.bloomB.texture;
+        r.blur.uniforms.direction.value.set(0, 2.35 / r.bloomB.height);
         this.draw(r.blur, r.bloomA);
       }
       const distortionEnabled=this.tier==='high'&&this.options.distortion;
@@ -526,9 +534,9 @@ export class PostPipeline {
       const { composite, combatComposite, grade } = r;
       let selected = composite;
       if (combatComposite && matchesCombat(u)) {
-        // An exposure pulse is upstream of the grade. Flame and ability
-        // tints change its intermediate colors and need the live curve.
-        selected = grade && grade.baked === grade.key && this.flameGrade.z <= 0 &&
+        // Multi-element HDR chroma preservation is baked directly into the
+        // COMBAT_GRADE 3D LUT, so all 5 Divisions run on the fast LUT path.
+        selected = grade && grade.baked === grade.key &&
           this.abilityPresentation.y === 0 && this.abilityPresentation.z === 0
           ? grade.composite : combatComposite;
       }

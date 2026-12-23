@@ -2,9 +2,11 @@ import { Camera, Vector3, Vector4 } from 'three';
 
 export const DISTORTION_CAPACITY = 12;
 
+export type DistortionMode = 0 | 1 | 2;
+
 type DistortionSlot = {
   x: number; z: number; radius: number; strength: number;
-  age: number; duration: number; heat: boolean;
+  age: number; duration: number; mode: DistortionMode;
 };
 
 /** A bounded, allocation-free world-space effect pool, projected into the post buffer. */
@@ -12,20 +14,25 @@ export class DistortionField {
   readonly waves = Array.from({ length: DISTORTION_CAPACITY }, () => new Vector4());
   readonly shapes = Array.from({ length: DISTORTION_CAPACITY }, () => new Vector4());
   private readonly slots: DistortionSlot[] = Array.from({ length: DISTORTION_CAPACITY }, () => ({
-    x: 0, z: 0, radius: 1, strength: 0, age: 0, duration: 0, heat: false,
+    x: 0, z: 0, radius: 1, strength: 0, age: 0, duration: 0, mode: 0,
   }));
   private readonly center = new Vector3();
   private readonly edge = new Vector3();
   private enabled = true;
 
-  /** Starts a ground-plane blast ring. Strength is a UV offset, usually 0.004–0.012. */
-  shockwave(x: number, z: number, radius = 3, strength = 0.008, duration = 0.55): void {
-    this.spawn(x, z, radius, strength, duration, false);
+  /** Starts a ground-plane blast ring (mode 0). Strength is a UV offset, usually 0.006–0.014. */
+  shockwave(x: number, z: number, radius = 3, strength = 0.009, duration = 0.45): void {
+    this.spawn(x, z, radius, strength, duration, 0);
   }
 
-  /** Starts a localized shimmer; negative strength also supports cold refraction. */
-  heat(x: number, z: number, radius = 2, strength = 0.003, duration = 1): void {
-    this.spawn(x, z, radius, strength, duration, true);
+  /** Starts a localized rising convection shimmer (mode 1). */
+  heat(x: number, z: number, radius = 2, strength = 0.0045, duration = 0.9): void {
+    this.spawn(x, z, radius, strength, duration, 1);
+  }
+
+  /** Starts an inward electromagnetic / cryo implosion pinch (mode 2). */
+  implode(x: number, z: number, radius = 3, strength = 0.008, duration = 0.28): void {
+    this.spawn(x, z, radius, strength, duration, 2);
   }
 
   setEnabled(enabled: boolean): void {
@@ -49,14 +56,17 @@ export class DistortionField {
       slot.age += step;
       if (slot.age >= slot.duration) { wave.set(0, 0, 0, 0); continue; }
       const progress = slot.age / slot.duration;
-      const radius = slot.radius * (slot.heat ? 1 : 0.12 + progress * 0.88);
+      const radius = slot.radius * (slot.mode === 1 ? 1 : slot.mode === 2 ? 1.0 - progress * 0.65 : 0.14 + progress * 0.86);
       this.center.set(slot.x, 0.18, slot.z).project(camera);
       this.edge.set(slot.x + radius, 0.18, slot.z).project(camera).sub(this.center);
       const rx = Math.max(Math.hypot(this.edge.x, this.edge.y) * 0.5, 0.0001);
       this.edge.set(slot.x, 0.18, slot.z + radius).project(camera).sub(this.center);
       const ry = Math.max(Math.hypot(this.edge.x, this.edge.y) * 0.5, 0.0001);
       wave.set(this.center.x * 0.5 + 0.5, this.center.y * 0.5 + 0.5, rx, ry);
-      shape.set(slot.strength * Math.sin(progress * Math.PI), progress, slot.heat ? 1 : 0, this.center.z <= 1 ? 1 : 0);
+      const env = slot.mode === 1
+        ? Math.sin(progress * Math.PI)
+        : Math.pow(1 - progress, 1.45) * Math.min(1, progress / 0.06);
+      shape.set(slot.strength * env, progress, slot.mode, this.center.z <= 1 ? 1 : 0);
     }
   }
 
@@ -71,7 +81,7 @@ export class DistortionField {
 
   dispose(): void { this.clear(); }
 
-  private spawn(x: number, z: number, radius: number, strength: number, duration: number, heat: boolean): void {
+  private spawn(x: number, z: number, radius: number, strength: number, duration: number, mode: DistortionMode): void {
     if (!this.enabled || !Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius)
       || !Number.isFinite(strength) || !Number.isFinite(duration) || radius <= 0 || duration <= 0) return;
     let index = 0;
@@ -85,7 +95,7 @@ export class DistortionField {
     const slot = this.slots[index];
     slot.x = x; slot.z = z; slot.radius = Math.min(radius, 32);
     slot.strength = Math.max(-0.025, Math.min(strength, 0.025));
-    slot.age = 0; slot.duration = Math.min(duration, 30); slot.heat = heat;
+    slot.age = 0; slot.duration = Math.min(duration, 30); slot.mode = mode;
   }
 }
 
@@ -102,16 +112,20 @@ void main() {
     if (wave.z <= 0.0 || wave.w <= 0.0 || shape.w < 0.5) continue;
     vec2 delta = (vUv - wave.xy) / wave.zw;
     float distance = length(delta);
-    // shape.z is a per-wave flag, shared by every pixel in the draw.
-    if (shape.z > 0.5) {
+    // shape.z is a per-wave mode: 0 = double-lip shockwave, 1 = rising heat shimmer, 2 = implosion pinch.
+    vec2 dir = delta / max(distance, 0.01);
+    if (shape.z > 1.5) {
+      float b1 = (distance - 1.0) * 12.5;
+      offset -= dir * exp(-b1 * b1) * abs(shape.x);
+    } else if (shape.z > 0.5) {
       if (distance >= 1.0) continue;
-      vec2 heat = vec2(sin(delta.y * 13.0 + time * 6.0), cos(delta.x * 11.0 - time * 4.0));
-      float envelope = 1.0 - smoothstep(0.3, 1.0, distance);
-      offset += heat * envelope * 0.4 * shape.x;
+      vec2 heat = vec2(sin(delta.y * 15.0 + time * 9.0), cos(delta.x * 11.0 - time * 5.0));
+      float envelope = 1.0 - smoothstep(0.28, 1.0, distance);
+      offset += heat * envelope * 0.45 * shape.x;
     } else {
-      float band = (distance - 1.0) * 11.0;
-      vec2 direction = delta / max(distance, 0.01);
-      offset += direction * exp(-band * band) * shape.x;
+      float b1 = (distance - 1.0) * 12.5;
+      float b2 = (distance - 0.84) * 16.0;
+      offset += dir * (exp(-b1 * b1) - 0.38 * exp(-b2 * b2)) * shape.x;
     }
   }
   gl_FragColor = vec4(clamp(offset, -0.025, 0.025), 0.0, 1.0);
