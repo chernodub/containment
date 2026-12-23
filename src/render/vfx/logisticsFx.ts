@@ -11,6 +11,18 @@ import { BOON_PALETTE, VITALITY_ROSE } from './BoonPalette';
 import { Cadence, type EscalationProfile } from './BoonEscalation';
 import type { BoonMeshCurve, BoonMeshPool } from './BoonMeshPool';
 import { ShellMode } from './VolumetricVfxShaders';
+import type { HeroCelSink } from './heroCelFx';
+import {
+  CEL_ARC,
+  CEL_CRYO,
+  CEL_LOG,
+  CEL_ORD,
+  CEL_PYRO,
+  spawnLogisticsCelBurst,
+  spawnLogisticsCelLink,
+  spawnPyroCelBurst,
+  spawnStationCelPulse,
+} from './divisionCelFx';
 
 const TAU = Math.PI * 2;
 const clamp01 = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t);
@@ -109,6 +121,7 @@ export interface LogisticsFeedbackSink {
 export interface LogisticsDrawContext {
   batch: BoonBatch;
   meshPool?: BoonMeshPool;
+  cel?: HeroCelSink;
   feedback: LogisticsFeedbackSink;
   time: number;
   low: boolean;
@@ -152,14 +165,14 @@ function drawPlusGlyph(
  * so `sy * max(1, endScale) <= 0.24` (never forms a tall cylinder wall!).
  */
 function spawnLowTorus(
-  pool: BoonMeshPool | undefined,
-  x: number, y: number, z: number,
-  startR: number, endR: number,
-  life: number,
-  color: number, rimColor: number,
-  mode: ShellMode,
-  hdr: number,
-  opts: {
+  _pool: BoonMeshPool | undefined,
+  _x: number, _y: number, _z: number,
+  _startR: number, _endR: number,
+  _life: number,
+  _color: number, _rimColor: number,
+  _mode: ShellMode,
+  _hdr: number,
+  _opts: {
     peakSy?: number;
     cover?: number;
     fresnel?: number;
@@ -172,35 +185,8 @@ function spawnLowTorus(
     scrollV?: number;
   } = {},
 ): void {
-  if (!pool) return;
-  const sr = Math.max(0.18, startR);
-  const er = Math.max(0.12, endR);
-  const endScale = er / sr;
-  const peakMul = Math.max(1, endScale);
-  const targetPeakSy = Math.min(0.24, Math.max(0.10, opts.peakSy ?? 0.20));
-  const sy = targetPeakSy / peakMul;
-  pool.spawn({
-    kind: 'vfx_shock_torus',
-    x, y, z,
-    scale: [sr, sy, sr],
-    endScale,
-    rotX: opts.rotX ?? 0,
-    rotY: opts.rotY ?? 0,
-    rotZ: opts.rotZ ?? 0,
-    spinY: opts.spinY ?? 3.6,
-    life,
-    color,
-    rimColor,
-    mode,
-    scrollU: opts.scrollU ?? 0.32,
-    scrollV: opts.scrollV ?? 2.2,
-    noiseScale: 1.85,
-    dispAmp: 0.032,
-    fresnel: opts.fresnel ?? (mode === ShellMode.Pyro ? 1.82 : 1.48),
-    cover: opts.cover ?? (mode === ShellMode.Pyro ? 0.34 : 0.30),
-    hdr: Math.min(2.65, hdr),
-    curve: opts.curve ?? 'hold',
-  });
+  // Superseded by ink-bordered CelRibbonPool sweeping arcs & crisp hex Cut.Glyph seals (purges low-poly octagonal washers).
+  return;
 }
 
 /** Curved 3D aerodynamic bow-wave prow (`vfx_shock_wedge`, zero flat triangle cone!). */
@@ -667,6 +653,7 @@ export function drawLogisticsBurst(
       tinyGlint(q, x, 0.86, z, 0.34 * esc.scale, coreCol, fade, 2.0 * hdr);
       if (isHeal) drawPlusGlyph(q, x, 1.12, z, 0.44 * (0.8 + 0.3 * snap), ROSE_CORE, fade, 2.3 * hdr);
       if (ctx.spawn3D && pool) {
+        if (ctx.cel) spawnLogisticsCelBurst(ctx.cel, x, z, 1.4, seed, { step: esc.step, vitality: isHeal });
         spawnHoloBeacon(pool, x, 0.04, z, 0.32, 0.56, 0.32, 0.42, rimCol, 2.35 * hdr, 3.2);
         if (!low) {
           spawnShieldBaffle(pool, x, 0.14, z, dir, 0.72, 0.76, 0.72, 0.44, shellCol, rimCol, 2.35 * hdr, ShellMode.Logistics, 1.2, 0.58);
@@ -685,6 +672,10 @@ export function drawLogisticsBurst(
       tinyGlint(q, mx, 0.94, mz, 0.32 * esc.scale, coreCol, fade, 2.0 * hdr);
       if (isHeal) drawPlusGlyph(q, mx, 1.22, mz, 0.36, ROSE_CORE, fade, 2.2 * hdr);
       if (ctx.spawn3D && pool) {
+        if (ctx.cel) {
+          spawnLogisticsCelBurst(ctx.cel, mx, mz, 1.4, seed, { step: esc.step, vitality: isHeal });
+          if (linked && span > 0.1) spawnLogisticsCelLink(ctx.cel, x, z, mx, mz, seed + 3, isHeal ? 0xff658a : CEL_LOG.mint, isHeal ? 0xfff0f5 : CEL_LOG.core, isHeal ? 0x3b0a1f : CEL_LOG.ink, 0.20, 0.30);
+        }
         spawnLowTorus(pool, mx, 0.56, mz, 1.15, 0.5, 0.32, shellCol, rimCol, ShellMode.Logistics, 2.05 * hdr, { peakSy: 0.18, curve: 'snap' });
         for (const side of low ? [0] : [-1, 1]) {
           spawnShieldBaffle(pool, mx, 0.28, mz, dir + side * Math.PI * 0.5, 0.72, 0.82, 0.72, 0.38, shellCol, rimCol, 1.95 * hdr, ShellMode.Logistics, 1.06);
@@ -710,6 +701,10 @@ export function drawLogisticsBurst(
       q.deck(Cut.Glyph, x, z, 0.85 * esc.scale, LOG_MINT, fade * 0.65, t * 0.8, 1.45 * hdr);
       tinyGlint(q, x, 0.88, z, 0.34 * esc.scale, primary, fade, 2.1 * hdr);
       if (ctx.spawn3D && pool) {
+        if (ctx.cel) {
+          spawnLogisticsCelBurst(ctx.cel, x, z, 1.35, seed, { step: esc.step, vitality: gained });
+          spawnLogisticsCelLink(ctx.cel, x, z, mx, mz, seed + 5, gained ? 0xff658a : CEL_LOG.mint, gained ? 0xfff0f5 : CEL_LOG.core, gained ? 0x3b0a1f : CEL_LOG.ink, 0.20, 0.30);
+        }
         spawnLowTorus(pool, x, 0.22, z, 1.05, 0.42, 0.3, LOG_MINT_HEX, rimCol, ShellMode.Logistics, 2.1 * hdr, { peakSy: 0.18 });
         spawnSlashCrescent(pool, x, 0.72, z, 0.62, yawForHeading(dir), 0.28, -0.35, 0.26, shellCol, rimCol, ShellMode.Logistics, 2.0 * hdr, 1.18, 4.2, seed);
         spawnIceShards(ctx, x, 0.78, z, 2, 4.2, LOG_SLATE_HEX, rimCol, 0, 0.13, 0.22, dir, 0.22);
@@ -730,6 +725,7 @@ export function drawLogisticsBurst(
       }
       tinyGlint(q, mx, 0.96, mz, 0.34 * esc.scale, LOG_CORE, fade, 2.1 * hdr);
       if (ctx.spawn3D && pool) {
+        if (ctx.cel) spawnLogisticsCelBurst(ctx.cel, mx, mz, 1.45, seed, { step: esc.step, vitality: gained });
         spawnHoloBeacon(pool, mx, 0.5, mz, 0.24, 0.32, 0.24, 0.28, rimCol, 2.1 * hdr, 4.5);
         ctx.feedback.flash(mx, 0.9, mz, light, 11 * esc.light, 3.5, 0.2, 2);
       }
@@ -746,6 +742,7 @@ export function drawLogisticsBurst(
         q.card(Cut.Chevron, x + Math.cos(a) * (0.5 + 0.4 * grow), 0.85, z + Math.sin(a) * (0.5 + 0.4 * grow), 0.58, 0.44, side < 0 ? LOG_MINT : LOG_CORE, fade, -a, t, 2.2 * hdr);
       }
       if (ctx.spawn3D && pool) {
+        if (ctx.cel) spawnLogisticsCelBurst(ctx.cel, x, z, 1.6, seed, { step: esc.step, angle: dir });
         for (const side of [-1, 1]) {
           const a = dir + side * Math.PI * 0.5;
           spawnShockWedge(pool, x + Math.cos(a) * 0.35, 0.68, z + Math.sin(a) * 0.35, a, 0.44, 0.32, 0.72, 0.24, LOG_MINT_HEX, LOG_RIM_HEX, ShellMode.Logistics, 2.05 * hdr, 1.35, 0.62);
@@ -759,6 +756,7 @@ export function drawLogisticsBurst(
       q.deck(Cut.Chevron, x, z, 0.95 * esc.scale, LOG_MINT, fade * 0.65, t, 1.6 * hdr);
       tinyGlint(q, tx, 0.95, tz, 0.36 * esc.scale, LOG_CORE, fade, 2.1 * hdr);
       if (ctx.spawn3D && pool) {
+        if (ctx.cel) spawnLogisticsCelBurst(ctx.cel, tx, tz, 1.55, seed, { step: esc.step, angle: dir });
         spawnSlashCrescent(pool, tx, 0.88, tz, 0.92 * esc.scale, yawForHeading(dir), 0.32, 0.42, 0.26, LOG_MINT_HEX, LOG_RIM_HEX, ShellMode.Logistics, 2.15 * hdr, 1.28, 4.4, seed);
         spawnShockWedge(pool, tx, 0.78, tz, dir, 0.58, 0.36, 1.05, 0.22, LOG_MINT_HEX, LOG_RIM_HEX, ShellMode.Logistics, 2.1 * hdr, 1.3, 0.64);
         spawnLowTorus(pool, x, 0.45, z, 0.52, 1.95 * esc.scale, 0.26, LOG_MINT_HEX, LOG_RIM_HEX, ShellMode.Logistics, 2.0 * hdr, { peakSy: 0.18 });
@@ -777,6 +775,7 @@ export function drawLogisticsBurst(
       q.deck(Cut.Corona, x, z, r * grow, CRYO_CYAN, fade * 0.55, t * 2.0, 1.35 * hdr);
       tinyGlint(q, x, 0.88, z, 0.38 * esc.scale, LOG_CORE, fade, 2.1 * hdr);
       if (ctx.spawn3D && pool) {
+        if (ctx.cel) spawnLogisticsCelBurst(ctx.cel, x, z, r * 0.82, seed, { step: esc.step === 0 ? 1 : esc.step, accentHex: CEL_CRYO.cyan, accentInk: CEL_CRYO.ink });
         spawnLowTorus(pool, x, 0.24, z, 0.55, r * 0.98, 0.32, LOG_MINT_HEX, CRYO_CYAN_HEX, ShellMode.Logistics, 2.1 * hdr, { peakSy: 0.22 });
         const baffles = low ? 2 : 3;
         for (let i = 0; i < baffles; i++) {
@@ -798,6 +797,7 @@ export function drawLogisticsBurst(
       const mid = r * (0.3 + 0.45 * grow);
       q.deckRotated(Cut.Chevron, x + fx * mid, z + fz * mid, r * 0.54, r * 0.62, -angle, LOG_MINT, fade * 0.72, t, 1.8 * hdr);
       if (ctx.spawn3D && pool) {
+        if (ctx.cel) spawnLogisticsCelBurst(ctx.cel, x + fx * 1.4, z + fz * 1.4, 2.2, seed, { step: esc.step, angle, accentHex: CEL_CRYO.cyan, accentInk: CEL_CRYO.ink });
         spawnShieldBaffle(pool, x + fx * 0.65, 0.08, z + fz * 0.65, angle, 1.15, 1.05, 1.0, 0.36, LOG_MINT_HEX, CRYO_CYAN_HEX, 2.1 * hdr, ShellMode.Logistics, 1.32, 0.72);
         spawnShockWedge(pool, x + fx * 0.9, 0.58, z + fz * 0.9, angle, 1.05, 0.58, Math.min(2.4, r * 0.5), 0.28, LOG_MINT_HEX, CRYO_CYAN_HEX, ShellMode.Logistics, 2.05 * hdr, 1.48, 0.62);
         spawnSlashCrescent(pool, x + fx * (mid * 0.95), 0.52, z + fz * (mid * 0.95), r * 0.34, yawForHeading(angle), 0.16, 0.18, 0.28, CRYO_DEEP_HEX, CRYO_CYAN_HEX, ShellMode.Cryo, 2.0 * hdr, 1.24, 1.8, seed);
@@ -874,6 +874,7 @@ export function drawLogisticsBurst(
     q.deck(Cut.Corona, x, z, r * (0.22 + 0.78 * grow), LOG_MINT, fade * 0.55, t * 1.8, 1.32 * hdr);
     tinyGlint(q, x, 0.6, z, 0.38 * esc.scale, TUNG_CORE, fade, 2.0 * hdr);
     if (ctx.spawn3D && pool) {
+      if (ctx.cel) spawnLogisticsCelBurst(ctx.cel, x, z, r * 0.8, seed, { step: 2, accentHex: CEL_ORD.gold, accentInk: CEL_ORD.ink });
       spawnLowTorus(pool, x, 0.16, z, 0.65, r * 0.96, 0.32, LOG_MINT_HEX, TUNG_GOLD_HEX, ShellMode.Logistics, 2.05 * hdr, { peakSy: 0.22 });
       spawnVortexFunnel(pool, x, 0.08, z, r * 0.36, 1.15, 0.3, LOG_MINT_HEX, TUNG_GOLD_HEX, ShellMode.Logistics, 1.9 * hdr, 1.38, 'snap', 6.5);
       spawnSlagChunks(ctx, x, 0.24, z, low ? 0 : 6, 4.6, TUNG_GOLD_HEX, -16, 0.22, 0.38);
@@ -909,6 +910,7 @@ export function drawLogisticsBurst(
     q.deck(Cut.Reticle, x, z, r * (0.28 + 0.72 * pull), ARC_VIOLET, fade * 0.78, t, 1.9 * hdr);
     q.deck(Cut.Glyph, x, z, 1.35 * esc.scale, LOG_CORE, fade * 0.65, -t * 1.4, 1.55 * hdr);
     if (ctx.spawn3D && pool) {
+      if (ctx.cel) spawnLogisticsCelBurst(ctx.cel, x, z, r * 0.72, seed, { step: 2, accentHex: CEL_ARC.violet, accentInk: CEL_ARC.ink });
       spawnLowTorus(pool, x, 0.2, z, r * 0.85, 0.35, 0.38, LOG_MINT_HEX, ARC_CYAN_HEX, ShellMode.Arc, 2.15 * hdr, { peakSy: 0.22, curve: 'implode', spinY: -6.5 });
       spawnVortexFunnel(pool, x, 0.06, z, r * 0.42, 1.55, 0.4, ARC_BODY_HEX, LOG_RIM_HEX, ShellMode.Arc, 2.15 * hdr, 0.28, 'implode', -8.0);
       spawnArcInsulator(pool, x, 0.1, z, 0.28, 0.44, 0.28, 0.38, LOG_RIM_HEX, 2.1 * hdr, -5.0);
@@ -949,6 +951,7 @@ export function drawLogisticsBurst(
     q.deck(Cut.Glyph, px, pz, r, LOG_MINT, fade * 0.68, t * 0.9, 1.45 * hdr);
     q.deck(Cut.Corona, px, pz, r * (0.3 + 0.7 * grow), LOG_CORE, fade * 0.48, t * 1.6, 1.3 * hdr);
     if (ctx.spawn3D && pool) {
+      if (ctx.cel) spawnLogisticsCelBurst(ctx.cel, px, pz, 1.9, seed, { step: 2 });
       // Sleek low shock collar (peak sy=0.20, NEVER a tall donut wall!) + real 3D holo beacon & curved shield baffles
       spawnLowTorus(pool, px, 0.14, pz, 0.65, r * 0.98, 0.32, LOG_MINT_HEX, LOG_RIM_HEX, ShellMode.Logistics, 2.05 * hdr, { peakSy: 0.2 });
       spawnHoloBeacon(pool, px, 0.02, pz, 0.42, 0.72, 0.42, 0.42, LOG_RIM_HEX, 2.2 * hdr, 2.4);
@@ -969,6 +972,7 @@ export function drawLogisticsBurst(
     q.deck(Cut.Corona, x, z, r * (0.28 + 0.72 * grow), LOG_MINT, fade * 0.48, t * 1.6, 1.3 * hdr);
     q.card(Cut.Chevron, x + Math.cos(dir) * (0.6 + 0.9 * grow), 0.72, z + Math.sin(dir) * (0.6 + 0.9 * grow), 0.78, 0.58, LOG_CORE, fade, -dir, t, 2.2 * hdr);
     if (ctx.spawn3D && pool) {
+      if (ctx.cel) spawnLogisticsCelBurst(ctx.cel, x, z, 1.75, seed, { step: 1, angle: dir });
       spawnLowTorus(pool, x, 0.14, z, 0.55, r * 1.05, 0.3, LOG_MINT_HEX, LOG_RIM_HEX, ShellMode.Logistics, 2.05 * hdr, { peakSy: 0.2 });
       spawnHoloBeacon(pool, x, 0.02, z, 0.46, 0.95, 0.46, 0.44, LOG_RIM_HEX, 2.25 * hdr, 1.8);
       if (!low) {
@@ -997,6 +1001,10 @@ export function drawLogisticsBurst(
       q.deck(Cut.Rime, px, pz, 0.95, CRYO_CYAN, fade * 0.58, -seed - i, 1.32 * hdr);
     }
     if (ctx.spawn3D && pool) {
+      if (ctx.cel) {
+        spawnLogisticsCelLink(ctx.cel, x, z, u, v, seed, CEL_CRYO.cyan, CEL_CRYO.white, CEL_CRYO.ink, 0.24, 0.34);
+        spawnLogisticsCelBurst(ctx.cel, mx, mz, 1.5, seed + 3, { step: 1, accentHex: CEL_CRYO.cyan, accentInk: CEL_CRYO.ink });
+      }
       const waves = low ? 2 : 4;
       for (let i = 0; i < waves; i++) {
         const k = (i + 0.5) / waves;
@@ -1054,6 +1062,7 @@ export function drawLogisticsBurst(
       q.card(Cut.Chevron, x + dx * k, 0.82, z + dz * k, 0.86, 0.66, i ? LOG_MINT : TUNG_GOLD, fade, -dir, t, 2.2 * hdr);
     }
     if (ctx.spawn3D && pool) {
+      if (ctx.cel) spawnLogisticsCelBurst(ctx.cel, x, z, 1.8, seed, { step: 2, accentHex: CEL_ORD.gold, accentInk: CEL_ORD.ink, angle: dir });
       spawnShockWedge(pool, x, 0.64, z, dir, 0.98, 0.68, 1.95, 0.48, TUNG_STEEL_HEX, TUNG_GOLD_HEX, ShellMode.Ordnance, 2.55 * hdr, 1.38, 0.72);
       spawnShieldBaffle(pool, x + Math.cos(dir) * 0.35, 0.12, z + Math.sin(dir) * 0.35, dir, 0.92, 0.96, 0.92, 0.52, LOG_MINT_HEX, TUNG_GOLD_HEX, 2.45 * hdr, ShellMode.Logistics, 1.24, 0.66);
       spawnSlagChunks(ctx, x, 0.7, z, low ? 0 : 5, 5.4, TUNG_GOLD_HEX, -10, 0.24, 0.44, dir, 0.45);
@@ -1072,6 +1081,10 @@ export function drawLogisticsBurst(
     q.deck(Cut.Corona, u, v, 1.75 * esc.scale * grow, PYRO_SOLAR, fade * 0.52, t * 2, 1.32 * hdr);
     q.deck(Cut.Glyph, u, v, 1.48 * esc.scale, LOG_MINT, fade * 0.64, t, 1.55 * hdr);
     if (ctx.spawn3D && pool) {
+      if (ctx.cel) {
+        spawnLogisticsCelLink(ctx.cel, x, z, u, v, seed, CEL_PYRO.gold, CEL_PYRO.core, CEL_PYRO.ink, 0.24, 0.34);
+        spawnLogisticsCelBurst(ctx.cel, u, v, 1.8, seed + 5, { step: 2, accentHex: CEL_PYRO.amber, accentInk: CEL_PYRO.ink });
+      }
       const licks = low ? 2 : 4;
       for (let i = 0; i < licks; i++) {
         const k = (i + 0.35) / licks;
@@ -1103,6 +1116,10 @@ export function drawLogisticsBurst(
       tinyGlint(q, u, 0.88, v, 0.36 * esc.scale, ARC_CYAN, fade, 2.2 * hdr);
     }
     if (ctx.spawn3D && pool) {
+      if (ctx.cel) {
+        spawnLogisticsCelBurst(ctx.cel, x, z, 1.5, seed, { step: 2, accentHex: CEL_ARC.violet, accentInk: CEL_ARC.ink });
+        if (span > 0.08) spawnLogisticsCelLink(ctx.cel, x, z, u, v, seed + 7, CEL_ARC.cyan, CEL_ARC.white, CEL_ARC.ink, 0.22, 0.32);
+      }
       spawnHoloBeacon(pool, x, 0.02, z, 0.36, 0.72, 0.36, 0.36, ARC_CYAN_HEX, 2.25 * hdr, 3.2);
       spawnArcInsulator(pool, u, 0.02, v, 0.28, 0.52, 0.28, 0.34, LOG_RIM_HEX, 2.2 * hdr, -3.5);
       spawnLowTorus(pool, u, 0.42, v, 0.38, 1.55 * esc.scale, 0.26, ARC_BODY_HEX, LOG_RIM_HEX, ShellMode.Arc, 2.15 * hdr, { peakSy: 0.18 });
@@ -1122,6 +1139,10 @@ export function drawLogisticsBurst(
     if (!quiet) {
       tinyGlint(q, x, 0.9, z, 0.34 * esc.scale, LOG_CORE, fade, 2.1 * hdr);
       if (ctx.spawn3D && pool) {
+        if (ctx.cel) {
+          spawnLogisticsCelLink(ctx.cel, x, z, u, v, seed, CEL_LOG.mint, CEL_LOG.core, CEL_LOG.ink, 0.22, 0.30);
+          spawnLogisticsCelBurst(ctx.cel, u, v, 1.35, seed + 11, { step: 1, angle: dir + Math.PI });
+        }
         spawnSlashCrescent(pool, u, 0.82, v, 0.72 * esc.scale, yawForHeading(dir + Math.PI), 0.24, -0.28, 0.26, LOG_MINT_HEX, LOG_RIM_HEX, ShellMode.Logistics, 2.1 * hdr, 1.2, 3.8, seed);
         spawnLowTorus(pool, u, 0.52, v, 0.36, 1.48 * esc.scale, 0.24, LOG_MINT_HEX, LOG_RIM_HEX, ShellMode.Logistics, 2.05 * hdr, { peakSy: 0.16 });
         spawnIceShards(ctx, x, 0.8, z, low ? 0 : 2, 4.4, LOG_SLATE_HEX, LOG_RIM_HEX, -4, 0.13, 0.24, dir, 0.2);
@@ -1183,6 +1204,7 @@ export function drawLogisticsBurst(
       }
     }
     if (ctx.spawn3D && pool) {
+      if (ctx.cel) spawnLogisticsCelBurst(ctx.cel, x, z, 1.85, seed, { step: 2, accentHex: CEL_PYRO.amber, accentInk: CEL_PYRO.ink, angle: dir });
       spawnFlameFunnel(pool, x, 0.04, z, 0.88 * esc.scale, 1.95 * esc.scale, 0.62, 2.75 * hdr, seed + 0.4, 1.16);
       spawnSlagChunks(ctx, x, 0.62, z, low ? 0 : 6, 4.2, PYRO_CORE_HEX, -9, 0.24, 0.46);
       ctx.feedback.flash(x, 0.95, z, PYRO_LIGHT_HEX, 15 * esc.light, 5.8, 0.28, 3);
@@ -1201,6 +1223,7 @@ export function drawLogisticsBurst(
       q.card(Cut.Chevron, x + dx * k, 0.82, z + dz * k, 1.05, 0.78, i === 0 ? TUNG_CORE : TUNG_GOLD, fade, -dir, t, 2.3 * hdr);
     }
     if (ctx.spawn3D && pool) {
+      if (ctx.cel) spawnStationCelPulse(ctx.cel, x, z, 2.0, seed, 'rebound', u, v);
       spawnShockWedge(pool, x, 0.64, z, dir, 0.92, 0.58, 1.85, 0.3, TUNG_STEEL_HEX, TUNG_GOLD_HEX, ShellMode.Ordnance, 2.15 * hdr, 1.42, 0.66);
       spawnShieldBaffle(pool, x - Math.cos(dir) * 0.2, 0.08, z - Math.sin(dir) * 0.2, dir, 0.95, 0.92, 0.85, 0.34, TUNG_STEEL_HEX, LOG_RIM_HEX, 2.0 * hdr, ShellMode.Logistics, 1.18, 0.7);
       spawnLowTorus(pool, x, 0.24, z, 0.6, 2.25 * esc.scale, 0.28, LOG_MINT_HEX, TUNG_GOLD_HEX, ShellMode.Logistics, 2.0 * hdr, { peakSy: 0.2 });
@@ -1222,6 +1245,7 @@ export function drawLogisticsBurst(
       tinyGlint(q, x + dx * k, 0.86, z + dz * k, 0.32, i % 2 ? ARC_CYAN : LOG_MINT, fade, 2.1 * hdr);
     }
     if (ctx.spawn3D && pool) {
+      if (ctx.cel) spawnStationCelPulse(ctx.cel, x, z, 2.0, seed, 'loop-current', u, v);
       spawnLowTorus(pool, x, 0.36, z, 0.56, 2.15 * esc.scale, 0.3, ARC_BODY_HEX, LOG_RIM_HEX, ShellMode.Arc, 2.15 * hdr, { peakSy: 0.2 });
       spawnHoloBeacon(pool, x, 0.02, z, 0.4, 0.78, 0.4, 0.38, ARC_CYAN_HEX, 2.25 * hdr, 3.0);
       spawnArcInsulator(pool, u, 0.02, v, 0.3, 0.56, 0.3, 0.36, LOG_RIM_HEX, 2.2 * hdr, -3.2);
@@ -1247,6 +1271,7 @@ export function drawLogisticsBurst(
     }
     q.deck(Cut.Corona, u, v, 1.85 * esc.scale * grow, PYRO_SOLAR, fade * 0.48, t * 2, 1.32 * hdr);
     if (ctx.spawn3D && pool) {
+      if (ctx.cel) spawnLogisticsCelBurst(ctx.cel, x, z, 1.9, seed, { step: 2, accentHex: CEL_PYRO.gold, accentInk: CEL_PYRO.ink, angle: dir });
       spawnShockWedge(pool, x, 0.66, z, dir, 1.3, 0.72, 2.35, 0.52, PYRO_BODY_HEX, PYRO_CORE_HEX, ShellMode.Pyro, 2.55 * hdr, 1.36, 0.72);
       spawnFlameFunnel(pool, u, 0.06, v, 0.98 * esc.scale, 2.1 * esc.scale, 0.64, 2.75 * hdr, seed + 0.3, 1.18);
       spawnSlagChunks(ctx, x, 0.68, z, low ? 0 : 6, 5.2, PYRO_CORE_HEX, -9, 0.25, 0.46, dir, 0.55);
@@ -1263,6 +1288,7 @@ export function drawLogisticsBurst(
     q.deck(Cut.Corona, x, z, r * (0.24 + 0.76 * grow), TUNG_GOLD, fade * 0.52, t * 1.8, 1.32 * hdr);
     tinyGlint(q, x, 0.72, z, 0.4 * esc.scale, TUNG_CORE, fade, 2.05 * hdr);
     if (ctx.spawn3D && pool) {
+      if (ctx.cel) spawnStationCelPulse(ctx.cel, x, z, r, seed, 'pile-driver');
       spawnVortexFunnel(pool, x, 0.1, z, r * 0.42, 1.5, 0.48, TUNG_STEEL_HEX, TUNG_GOLD_HEX, ShellMode.Ordnance, 2.45 * hdr, 1.28, 'hold', 5.0);
       spawnSlagChunks(ctx, x, 0.35, z, low ? 0 : 7, 4.8, TUNG_GOLD_HEX, -16, 0.34, 0.56);
       ctx.feedback.flash(x, 0.9, z, 0xf5c469, 14 * esc.light, 5.2, 0.24, 3);
@@ -1286,6 +1312,7 @@ export function drawLogisticsBurst(
     q.deck(Cut.Glyph, x, z, r * 0.86, LOG_MINT, fade * 0.68, t * 0.9, 1.6 * hdr);
     q.deck(Cut.Corona, x, z, r * (0.3 + 0.7 * grow), CRYO_CORE, fade * 0.5, t * 2.0, 1.32 * hdr);
     if (ctx.spawn3D && pool) {
+      if (ctx.cel) spawnStationCelPulse(ctx.cel, x, z, r * 0.85, seed, 'cold-storage');
       const clusters = low ? 3 : 6;
       for (let i = 0; i < clusters; i++) {
         const a = seed + (i * TAU) / clusters;
@@ -1309,6 +1336,7 @@ export function drawLogisticsBurst(
     tinyGlint(q, x, 0.84, z, 0.34 * esc.scale, ARC_CORE, fade, 2.15 * hdr);
     tinyGlint(q, u, 0.84, v, 0.34 * esc.scale, ARC_CORE, fade, 2.15 * hdr);
     if (ctx.spawn3D && pool) {
+      if (ctx.cel) spawnStationCelPulse(ctx.cel, x, z, 1.9, seed, 'ground-wire', u, v);
       spawnArcInsulator(pool, x, 0.02, z, 0.34, 0.62, 0.34, 0.38, LOG_RIM_HEX, 2.25 * hdr, 3.0);
       spawnArcInsulator(pool, u, 0.02, v, 0.34, 0.62, 0.34, 0.38, ARC_CYAN_HEX, 2.25 * hdr, -3.0);
       spawnLowTorus(pool, x, 0.28, z, 0.44, 1.65 * esc.scale, 0.3, ARC_BODY_HEX, LOG_RIM_HEX, ShellMode.Arc, 2.1 * hdr, { peakSy: 0.18 });
@@ -1330,6 +1358,10 @@ export function drawLogisticsBurst(
   if (span > 0.08) q.line(x, 0.82, z, u, 0.82, v, 0.16 * esc.scale, SCRATCH, fade, 0, Cut.Beam, 2.1 * hdr);
   tinyGlint(q, linked ? u : x, 0.86, linked ? v : z, 0.34 * esc.scale, SCRATCH, fade, 2.0 * hdr);
   if (ctx.spawn3D && pool) {
+    if (ctx.cel) {
+      spawnLogisticsCelBurst(ctx.cel, linked ? u : x, linked ? v : z, 1.6, seed, { step: esc.step, accentHex: pHex });
+      if (span > 0.08) spawnLogisticsCelLink(ctx.cel, x, z, u, v, seed + 1, pHex, CEL_LOG.core, CEL_LOG.ink, 0.18, 0.30);
+    }
     spawnLowTorus(pool, linked ? u : x, 0.26, linked ? v : z, 0.48, 1.75 * esc.scale, 0.28, pHex, LOG_RIM_HEX, ShellMode.Logistics, 2.05 * hdr, { peakSy: 0.18 });
   }
   return true;
@@ -1674,10 +1706,23 @@ export function emitSpecializationImpact(
   t = 0,
   spawn3D = true,
   heatFraction = 0.75,
+  cel?: HeroCelSink,
 ): void {
   const fade = Math.max(0, 1 - t * t);
   const grow = calm ? 0.75 : easeOut(clamp01(t * 1.8));
   const hdr = low ? 1.2 : 2.25;
+  if (spec === 'fast-fuse' && isExplosion) {
+    if (spawn3D && cel) {
+      spawnPyroCelBurst(cel, x, z, Math.max(1.8, radius * 0.85), x + z, 2, true, 0.92);
+    }
+  } else if (spawn3D && cel && (spec === 'deadeye' || spec === 'fifth-rail' || spec === 'twin-feed' || spec === 'redline')) {
+    spawnLogisticsCelBurst(cel, x, z, spec === 'fifth-rail' ? 1.45 : 1.15, x + z, {
+      step: spec === 'fifth-rail' ? 2 : 1,
+      angle,
+      accentHex: spec === 'redline' ? CEL_CRYO.cyan : CEL_ORD.gold,
+      accentInk: spec === 'redline' ? CEL_CRYO.ink : CEL_ORD.ink,
+    });
+  }
   if (spec === 'deadeye') {
     q.card(Cut.Reticle, x, y, z, 0.85 - 0.3 * grow, 0.85 - 0.3 * grow, TUNG_CORE, fade * 0.92, 0, clamp01(0.35 + t * 0.6), hdr);
     tinyGlint(q, x, y, z, 0.36 * fade + 0.12, TUNG_GOLD, fade, hdr);
@@ -1715,8 +1760,10 @@ export function emitSpecializationImpact(
     q.deck(Cut.Cinder, x, z, r * 0.88, PYRO_OCHRE, fade * 0.68, -angle - 1.1, 1.25);
     tinyGlint(q, x, 0.78, z, 0.4, PYRO_CORE, fade, 2.1);
     if (spawn3D && !low && !calm) {
-      spawnFlameFunnel(pool, x, 0.06, z, r * 0.38, 1.75, 0.52, 2.65, angle, 1.2);
-      spawnFlameLick(pool, x, 0.14, z, angle, 0.95, 0.48, 2.55, angle + 0.4, 1.2, calm);
+      if (!cel) {
+        spawnFlameFunnel(pool, x, 0.06, z, r * 0.38, 1.75, 0.52, 2.65, angle, 1.2);
+        spawnFlameLick(pool, x, 0.14, z, angle, 0.95, 0.48, 2.55, angle + 0.4, 1.2, calm);
+      }
       feedback.flash(x, 0.85, z, 0xffdf99, 15, 4.5, 0.2, 2);
       feedback.shock(x, z, r, 0.58, 0.2);
     }

@@ -9,6 +9,17 @@ import type { BoonMeshPool } from './BoonMeshPool';
 import type { BoonFeedback } from './BoonVisuals';
 import type { BoonVisualMeta } from '../../game/roguelike/boonMeta';
 import { ShellMode } from './VolumetricVfxShaders';
+import type { HeroCelSink } from './heroCelFx';
+import {
+  spawnArcCelBolt,
+  spawnArcCelBurst,
+  spawnCryoCelBurst,
+  spawnLogisticsCelBurst,
+  spawnOrdnanceCelBurst,
+  spawnPyroCelBurst,
+  spawnPyroCelPillar,
+  spawnPyroCelSteamBurst,
+} from './divisionCelFx';
 import {
   drawCryoLiveSignature,
   drawCryoMuzzle,
@@ -134,10 +145,12 @@ export class EvolutionArt {
     private q: BoonBatch,
     readonly meshPool?: BoonMeshPool,
     readonly feedback?: BoonFeedback,
+    readonly cel?: HeroCelSink,
   ) {
     this.pyroCtx = {
       batch: q,
       meshPool,
+      cel,
       feedback: this.cryoFb,
       time: 0,
       low: false,
@@ -147,6 +160,7 @@ export class EvolutionArt {
     this.arcCtx = {
       batch: q,
       meshPool,
+      cel,
       feedback: this.cryoFb,
       time: 0,
       low: false,
@@ -156,6 +170,7 @@ export class EvolutionArt {
     this.ordCtx = {
       batch: q,
       meshPool,
+      cel,
       feedback: this.cryoFb,
       time: 0,
       low: false,
@@ -276,7 +291,7 @@ export class EvolutionArt {
           q.card(Cut.Pearl, x, 1.04, z, 0.66, 0.66, amber, fade);
           q.card(Cut.Shock, x, 1.04, z, 0.64, 0.64, white, fade, 0, phase);
         }
-        if (this.meshPool) {
+        if (this.meshPool && (sun || !this.cel)) {
           this.meshPool.pushImmediate({
             kind: sun ? 'vfx_molten_core' : 'vfx_vortex_funnel',
             x, y: sun ? 0.85 : 0.06, z,
@@ -288,6 +303,10 @@ export class EvolutionArt {
               : { mode: ShellMode.Pyro, fresnel: 1.45, cover: 0.76 }),
             hdr: 2.35,
           });
+        }
+        if (this.cel && !sun) {
+          this.cel.ribbons.arcSmear(x, 0.34, z, Math.max(0.85, r * 0.65), phase, phase + 1.55, 0.24, 0xf57c00, 0xfff6cc, 0x28170e, 0.16, 2.5, 8);
+          this.cel.ribbons.arcSmear(x, 0.58, z, Math.max(0.7, r * 0.52), -phase + 1.2, -phase + 2.65, 0.18, 0xffb703, 0xfff6cc, 0x28170e, 0.16, 2.6, 8);
         }
         // Offset rising ribbons wind around an open centre.
         const n = this.low ? 4 : 8;
@@ -372,6 +391,7 @@ export class EvolutionArt {
         this.low,
         this.calm,
         !s.meshSpawned,
+        this.cel,
       )
     ) {
       s.meshSpawned = true;
@@ -466,6 +486,11 @@ export class EvolutionArt {
       return;
     }
     if (kind === 'well' || kind === 'collapse') {
+      if (!s.meshSpawned && this.cel) {
+        if (kind === 'collapse') spawnOrdnanceCelBurst(this.cel, x, z, Math.max(2.0, r), x + z, 2, 0.95);
+        else spawnArcCelBurst(this.cel, x, z, Math.max(1.8, r * 0.72), x + z, 2, 0.85);
+        s.meshSpawned = true;
+      }
       this.gravity(s, t);
       return;
     }
@@ -473,6 +498,15 @@ export class EvolutionArt {
       const bolt = kind === 'thunder',
         c = bolt ? arc : hot,
         h = bolt ? 6 : 5 * (1 - t * t);
+      if (!s.meshSpawned && this.cel) {
+        if (bolt) {
+          spawnArcCelBolt(this.cel, x + 0.65, h + 1.6, z + 0.23, x, 0.24, z, x * 3 + z, 0.44, 0.36, 2, false);
+          spawnArcCelBurst(this.cel, x, z, Math.max(1.8, r), x + z, 2, 0.95);
+        } else {
+          spawnPyroCelPillar(this.cel, x, z, Math.max(1.8, r), 3.6, x + z, 3);
+        }
+        s.meshSpawned = true;
+      }
       q.deck(bolt ? Cut.Coil : Cut.Vortex, x, z, r, c, 0.74 * (bolt ? fade : 1), phase);
       if (bolt) q.line(x + .65, h + 1.6, z + .23, x, .24, z, .26, c, fade, -.68, Cut.Discharge);
       else q.line(x + .65, h + 1.6, z + .23, x, .24 + h, z, .26, c, fade, 1);
@@ -488,6 +522,11 @@ export class EvolutionArt {
     if (kind === 'echo' || kind === 'fuse') {
       const echo = kind === 'echo',
         c = echo ? plasma : hot;
+      if (!s.meshSpawned && this.cel) {
+        if (echo) spawnArcCelBurst(this.cel, x, z, Math.max(1.4, r), x + z, 1, 0.8);
+        else spawnPyroCelBurst(this.cel, x, z, Math.max(1.4, r), x + z, 1, true, 0.85);
+        s.meshSpawned = true;
+      }
       q.deck(Cut.Coil, x, z, r * (1 - 0.43 * t), c, 0.89, phase);
       if (echo) {
         q.card(Cut.Glow, x, 0.98, z, 1.25, 1.6, arc, 0.62 * fade);
@@ -503,6 +542,15 @@ export class EvolutionArt {
     const frost = burst || kind === 'wave' || kind === 'steam',
       fire = kind === 'fire' || kind === 'steam',
       shock = kind === 'halo';
+    if (!s.meshSpawned && this.cel) {
+      if (kind === 'steam') spawnPyroCelSteamBurst(this.cel, x, z, Math.max(1.8, r), x + z, 1.0);
+      else if (frost) spawnCryoCelBurst(this.cel, x, z, Math.max(1.6, r), x + z, 2, true, 0.92);
+      else if (fire) spawnPyroCelBurst(this.cel, x, z, Math.max(1.8, r), x + z, 2, true, 0.95);
+      else if (shock) spawnArcCelBurst(this.cel, x, z, Math.max(2.0, r), x + z, 2, 0.92);
+      else if (kind === 'paid') spawnLogisticsCelBurst(this.cel, x, z, Math.max(1.5, r), x + z, { step: 2 });
+      else spawnOrdnanceCelBurst(this.cel, x, z, Math.max(1.8, r), x + z, 2, 0.9);
+      s.meshSpawned = true;
+    }
     const color = frost ? ice : fire ? hot : shock ? arc : kind === 'paid' ? emerald : amber;
     const d = r * (burst ? 0.54 + 0.46 * ease : frost ? t : ease);
     q.deck(

@@ -9,6 +9,12 @@ import { BOON_PALETTE } from './BoonPalette';
 import { Cadence, type EscalationProfile } from './BoonEscalation';
 import type { BoonMeshPool, BoonMeshCurve } from './BoonMeshPool';
 import { spawnArcHeroBurst, spawnArcHeroLink, type HeroCelSink } from './heroCelFx';
+import {
+  spawnArcCelBolt,
+  spawnArcCelBurst,
+  spawnArcCelStrike,
+  spawnOrdnanceCelRail,
+} from './divisionCelFx';
 import { ShellMode } from './VolumetricVfxShaders';
 
 const TAU = Math.PI * 2;
@@ -900,6 +906,7 @@ export function drawArcBurst(
       q.card(Cut.Glow, u, 0.9, v, 0.32, 0.32, ARC_VIOLET_BRIGHT, fade * 0.88, 0, 0, Math.min(2.0, hdrBase));
 
       if (ctx.spawn3D) {
+        if (ctx.cel) spawnArcCelBurst(ctx.cel, mx, mz, 1.8 * esc.scale, seed, 1, 0.85);
         ctx.feedback.flash(mx, my, mz, ARC_LIGHT_HEX, 15 * esc.light, 4.6, 0.22, 2);
         ctx.feedback.shock(mx, mz, 2.2, 0.42 * esc.light, 0.2);
         if (ctx.meshPool) {
@@ -923,6 +930,9 @@ export function drawArcBurst(
     q.card(Cut.Glow, x, 1.05, z, 0.52 * (0.6 + 0.4 * peak), 0.52 * (0.6 + 0.4 * peak), ARC_CORE, fade * 0.88, 0, 0, Math.min(2.05, hdrBase * 1.15));
     q.deck(Cut.Glyph, x, z, 0.96, ARC_VIOLET_BRIGHT, 0.86 * fade, t * 1.2, 1.6);
     if (ctx.spawn3D) {
+      if (ctx.cel) {
+        spawnArcCelStrike(ctx.cel, x, z, 2.0 * esc.scale, seed, 0.9);
+      }
       ctx.feedback.flash(x, 1.1, z, ARC_CYAN_BRIGHT_HEX, 13 * esc.light, 4.2, 0.2, 2);
       if (ctx.meshPool) {
         for (const h of [0.55, 1.15]) {
@@ -963,6 +973,10 @@ export function drawArcBurst(
       q.card(Cut.Glow, u, 1.12, v, 0.58, 0.58, ARC_CYAN_BRIGHT, hFade * 0.9, 0, 0, Math.min(2.15, hdr * 1.05));
       q.deck(Cut.Corona, u, v, 1.3 * (0.4 + 0.6 * easeOut(ht)), ARC_VIOLET_BRIGHT, 0.38 * hFade, ht * 1.5, Math.min(1.4, hdr * 0.75));
       if (ctx.spawn3D) {
+        if (ctx.cel) {
+          spawnArcCelBolt(ctx.cel, x, 1.12, z, u, 1.12, v, seed + stacks * 4.7, 0.34, 0.36, 2, false);
+          spawnArcCelBurst(ctx.cel, u, v, 1.65 * esc.scale, seed + stacks * 3.1, 2, 0.85);
+        }
         const lightHex = stacks % 2 === 0 ? ARC_CYAN_BRIGHT_HEX : ARC_LIGHT_HEX;
         ctx.feedback.flash(u, 1.25, v, lightHex, 22 * esc.light, 6.2, 0.24, 4);
         if (ctx.meshPool) {
@@ -983,6 +997,7 @@ export function drawArcBurst(
       q.deck(Cut.Corona, x, z, 1.85 * easeOut(ht), ARC_CYAN_BRIGHT, 0.56 * hFade, ht * 2, Math.min(1.4, hdr));
       q.card(Cut.Glow, x, 1.15, z, 0.62, 0.62, ARC_CORE, hFade * 0.9, 0, 0, Math.min(2.1, hdr));
       if (ctx.spawn3D && ctx.meshPool) {
+        if (ctx.cel) spawnArcCelBurst(ctx.cel, x, z, 2.4 * esc.scale, seed, 3, esc.scale);
         ctx.feedback.flash(x, 1.2, z, ARC_CYAN_BRIGHT_HEX, 20 * esc.light, 5.5, 0.24, 4);
         ctx.meshPool.spawn({
           kind: 'vfx_shock_torus', x, y: 0.38, z, scale: [0.35, 0.3, 0.35], endScale: 1.85, spinY: 3.5, life: 0.44,
@@ -1417,6 +1432,7 @@ export function drawArcEvolutionStroke(
     q.card(Cut.Glow, x, 0.65, z, 0.88 * (0.55 + 0.45 * fade), 0.88 * (0.55 + 0.45 * fade), ARC_CORE, fade * 0.9, 0, 0, Math.min(2.15, hdr * 1.2));
 
     if (ctx.spawn3D) {
+      if (ctx.cel) spawnArcCelStrike(ctx.cel, x, z, Math.max(2.0, r), x + z, 1.0);
       ctx.feedback.flash(x, 1.8, z, ARC_CORE_HEX, 24, 7.0, 0.18, 3);
       ctx.feedback.shock(x, z, 3.2, 0.78, 0.28);
       if (ctx.meshPool) {
@@ -1451,7 +1467,10 @@ export function drawArcEvolutionStroke(
     q.line(x, 1.0, z, u, 0.9, v, tri ? 0.18 : 0.12, ARC_CYAN_BRIGHT, fade, 0, Cut.Beam, hdr * (tri ? 1.25 : 1.05));
     drawJaggedBolt(ctx, x, 1.0, z, u, 0.9, v, { width: tri ? 0.22 : 0.17, forks: tri ? 2 : 1, seed: x + u, fade, hdr });
     q.card(Cut.Glow, u, 0.92, v, tri ? 0.48 : 0.36, tri ? 0.48 : 0.36, ARC_CORE, fade * 0.9, 0, 0, Math.min(2.05, hdr));
-    if (ctx.spawn3D) ctx.feedback.flash(u, 0.95, v, ARC_CYAN_BRIGHT_HEX, tri ? 17 : 14, 4.8, 0.2, 3);
+    if (ctx.spawn3D) {
+      if (ctx.cel) spawnArcCelBolt(ctx.cel, x, 1.0, z, u, 0.9, v, x + u, tri ? 0.32 : 0.24, 0.32, tri ? 2 : 1, false);
+      ctx.feedback.flash(u, 0.95, v, ARC_CYAN_BRIGHT_HEX, tri ? 17 : 14, 4.8, 0.2, 3);
+    }
     return true;
   }
 
@@ -1481,6 +1500,7 @@ export function drawArcEvolutionStroke(
     drawJaggedBolt(ctx, x, 0.82, z, u, 0.82, v, { width: 0.22, amp: 0.52, forks: ctx.low ? 1 : 4, seed: x * 2 + u, fade, hdr: hdr * 1.1, color: ARC_VIOLET_BRIGHT, withCoreBeam: false });
     q.card(Cut.Glow, u, 0.85, v, 0.38, 0.38, ARC_VIOLET_BRIGHT, fade * 0.88, 0, 0, Math.min(2.0, hdr));
     if (ctx.spawn3D) {
+      if (ctx.cel) spawnArcCelBolt(ctx.cel, x, 0.82, z, u, 0.82, v, x + v, 0.32, 0.32, 2, true);
       ctx.feedback.flash(u, 0.9, v, ARC_LIGHT_HEX, 13, 4.0, 0.18, 2);
       if (!ctx.low) spawnArcShards(ctx.meshPool, u, 0.7, v, 4, x + v, { scale: 0.14 });
     }
@@ -1507,6 +1527,7 @@ export function drawArcEvolutionStroke(
       );
     }
     if (ctx.spawn3D) {
+      if (ctx.cel) spawnArcCelBurst(ctx.cel, x, z, Math.max(2.2, r * 0.72), x + z + beat, beat >= 2 ? 2 : 1, 0.92);
       if (ctx.meshPool) {
         ctx.meshPool.spawn({
           kind: 'vfx_shock_torus', x, y: 0.28, z, scale: [0.45, 0.22, 0.45], endScale: Math.max(2.6, r),
@@ -1530,6 +1551,7 @@ export function drawArcEvolutionStroke(
     drawJaggedBolt(ctx, x, 1.0, z, u, 1.0, v, { width: isTier5 ? 0.2 : 0.14, forks: 1, seed: x + v, fade, hdr });
     q.card(Cut.Glow, u, 1.15, v, isTier5 ? 0.44 : 0.34, isTier5 ? 0.44 : 0.34, ARC_CORE, fade * 0.9, 0, 0, Math.min(2.1, hdr));
     if (ctx.spawn3D) {
+      if (ctx.cel) spawnArcCelBolt(ctx.cel, x, 1.0, z, u, 1.0, v, x + v, isTier5 ? 0.30 : 0.22, 0.30, 1, !isTier5);
       ctx.feedback.flash(u, 1.0, v, ARC_LIGHT_HEX, isTier5 ? 16 : 13, 4.2, 0.18, 2);
       if (isTier5 && ctx.meshPool) {
         ctx.meshPool.spawn({
@@ -1550,6 +1572,10 @@ export function drawArcEvolutionStroke(
     q.deck(Cut.Glyph, u, v, 1.15, ARC_CYAN_BRIGHT, 0.92 * fade, t * 2, hdr);
     q.card(Cut.Glow, u, 1.15, v, 0.52, 0.52, ARC_CORE, fade * 0.9, 0, 0, Math.min(2.1, hdr * 1.1));
     if (ctx.spawn3D) {
+      if (ctx.cel) {
+        spawnArcCelBolt(ctx.cel, x, 1.08, z, u, 1.08, v, x + u, 0.36, 0.36, 2, false);
+        spawnArcCelBurst(ctx.cel, u, v, 1.6, u + v, 2, 0.85);
+      }
       ctx.feedback.flash(u, 1.1, v, ARC_CYAN_BRIGHT_HEX, 18, 5.0, 0.22, 3);
       ctx.feedback.shock(u, v, 2.2, 0.5, 0.22);
       if (ctx.meshPool) {
@@ -1583,6 +1609,10 @@ export function drawArcEvolutionStroke(
     q.deck(Cut.Fault, u, v, 1.15, ORD_TUNGSTEN, 0.85 * fade, a, hdr);
 
     if (ctx.spawn3D) {
+      if (ctx.cel) {
+        spawnArcCelBolt(ctx.cel, x, 0.74, z, u, 0.74, v, x + z, 0.38, 0.36, 2, true);
+        spawnOrdnanceCelRail(ctx.cel, x, z, u, v, x + z + 7, 0.40);
+      }
       ctx.feedback.flash(x + dx * 0.35, 0.95, z + dz * 0.35, ARC_LIGHT_HEX, 21, 6.2, 0.24, 3);
       ctx.feedback.shock(x + dx * 0.2, z + dz * 0.2, 3.8, 0.68, 0.26);
       if (ctx.meshPool) {
