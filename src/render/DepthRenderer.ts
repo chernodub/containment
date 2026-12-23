@@ -500,7 +500,8 @@ export class DepthRenderer {
  /** Decode and upload the shared atlas at startup and restore its GPU binding on recovery. */
  private async prepareAbilityAssets(){
   const generation=this.graphicsGeneration;
-  await Promise.all([this.interimAbilities.prepare(),this.pickupInstances.prepare(this.renderer,root=>this.materialWarmup.register(root)),this.effects.boonMasksReady]);this.checkGraphicsGeneration(generation);
+  await Promise.all([this.interimAbilities.prepare(),this.pickupInstances.prepare(this.renderer,root=>this.materialWarmup.register(root)),this.effects.boonMasksReady,this.effects.vfxMeshesReady]);this.checkGraphicsGeneration(generation);
+  this.materialWarmup.register(this.effects.boons.meshPool.root);
   if(this.effects.boonMasksTexture)this.renderer.initTexture(this.effects.boonMasksTexture);
   const kit=this.interimAbilities.kit;if(!kit)return;
   const root=this.interimAbilities.root;

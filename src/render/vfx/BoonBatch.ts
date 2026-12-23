@@ -266,23 +266,21 @@ void main(){
    c=mix(bodyCol,mix(c,vec3(1.0),0.78)*1.95,leadEdge);
    cover=mix(0.58,0.95,clamp(leadEdge+inkLip*0.8+body*0.45,0.,1.));
  }else if(kind<16.5){
-   // Cut.Starburst (16): Crisp 4+4 polygonal diamond impact flare with dark inked collar.
+   // Cut.Starburst (16): Soft exponential lens glint + razor cross-hair streaks (zero flat cardboard diamond!).
    if(d>1.02)discard;
-   float aa=max(0.012,fwidth(d));
    float x=abs(p.x), y=abs(p.y);
    vec2 pr=vec2(p.x*0.7071068-p.y*0.7071068,p.x*0.7071068+p.y*0.7071068);
    float rx=abs(pr.x), ry=abs(pr.y);
-   float major=max(0.,1.-pow(x,0.52)*1.02-pow(y,0.52)*1.02);
-   float majorSpike=edge(min(x*max(0.16,y*3.4+0.12),y*max(0.16,x*3.4+0.12)),0.044*(1.-d*0.84),aa*0.8)*edge(d,0.98,0.04);
-   float minorSpike=edge(min(rx*max(0.24,ry*4.0+0.18),ry*max(0.24,rx*4.0+0.18)),0.028*(1.-d*0.9),aa*0.9)*edge(d,0.68,0.05);
-   float diamondCore=edge(x+y,mix(0.25,0.14,clamp(phase,0.,1.)),aa*1.1);
-   float collar=edge(abs(d-0.34),0.046,0.026)*(1.-majorSpike*0.45);
-   float flare=clamp(major*0.95+majorSpike+minorSpike*0.82+diamondCore,0.,1.);
-   a*=max(flare,collar*0.72)*edge(d,0.99,0.02);
-   vec3 rayCol=mix(c*0.42,c*1.05,smoothstep(0.05,0.72,flare));
-   rayCol=mix(rayCol,vec3(0.03,0.04,0.07),collar*0.78*(1.-diamondCore));
-   c=mix(rayCol,mix(c,vec3(1.0),0.86)*2.1,clamp(diamondCore+majorSpike*0.35*(1.-d),0.,1.));
-   cover=mix(0.45,0.92,clamp(diamondCore+collar*0.7,0.,1.));
+   float core=exp(-d*5.2);
+   float streakH=exp(-y*58.0)*exp(-x*2.4);
+   float streakV=exp(-x*58.0)*exp(-y*2.4);
+   float diag=max(exp(-ry*72.0)*exp(-rx*3.8),exp(-rx*72.0)*exp(-ry*3.8))*0.42;
+   float glint=clamp(core*0.85+max(streakH,streakV)*0.72+diag,0.,1.);
+   float outerSoft=smoothstep(1.0,0.58,d);
+   a*=glint*outerSoft;
+   vec3 glintTint=mix(c*0.9,mix(c,vec3(1.0,0.98,0.94),0.62)*1.55,clamp(core*0.8+max(streakH,streakV)*0.55,0.,1.));
+   c=glintTint;
+   cover=mix(0.08,0.42,core);
  }else if(kind<17.5){
    // Cut.Glyph (17): Geometric hexagonal tactical seal with segmented ticks + Voronoi core.
    if(d>1.02)discard;
