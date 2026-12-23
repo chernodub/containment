@@ -3,6 +3,7 @@ import type { AbilityEvent, AbilityLinkSnapshot, DeployableSnapshot } from '../.
 import type { ElementKit } from '../ElementKit';
 import { ELEMENT_COLORS, UNIT, isContactJoint, type AbilityFrame, type AbilityPresentation } from '../types';
 import { FxMode, type FxSlot } from '../FlagshipFx';
+import { ShellMode } from '../../vfx/VolumetricVfxShaders';
 import { MarineTimeEcho } from './MarineTimeEcho';
 import { NativeMarineEchoes } from './NativeMarineEchoes';
 
@@ -80,8 +81,9 @@ class ArcPresentation implements AbilityPresentation {
         k.flash(px, pz, WHITE, 10, 4.5, 3, .1);
         k.distort(px, pz, 1.4, -.0035, .18);
         k.spawnBoonMesh({
-          kind: 'ring', x: px, y: .85, z: pz, scale: .45, endScale: 1.15,
-          spinY: 4.5, life: .22, color: CYAN_BRIGHT, rimColor: VIOLET, hdr: 3.0, cover: .36, curve: 'snap',
+          kind: 'vfx_shock_torus', x: px, y: .85, z: pz, scale: .45, endScale: 1.15,
+          spinY: 4.5, life: .22, color: 0x6c30ff, rimColor: CYAN_BRIGHT, mode: ShellMode.Arc,
+          fresnel: 1.9, cover: .58, hdr: 2.15, curve: 'snap',
         });
       } else if (event.phase === 'dash-end') {
         const tx=(event.targetX??x)/UNIT,tz=(event.targetY??y)/UNIT;
@@ -102,13 +104,16 @@ class ArcPresentation implements AbilityPresentation {
         k.flash(tx, tz, WHITE, 13, 4.8, 4, .11);
         k.distort(tx, tz, 1.6, .003, .24);
         k.burst(tx, .2, tz, 'arc', 24, 3, .55);
+        const dashAng = event.angle ?? 0;
         k.spawnBoonMesh({
-          kind: 'ring', x: tx, y: .9, z: tz, scale: 1.3, endScale: .35,
-          rotX: Math.PI * .5, rotY: -(event.angle ?? 0), life: .18, color: WHITE, rimColor: CYAN_BRIGHT, hdr: 3.2, cover: .38, curve: 'implode',
+          kind: 'vfx_shock_torus', x: tx, y: .9, z: tz, scale: 1.3, endScale: .35,
+          rotX: 0, rotY: -dashAng, rotZ: -Math.PI * .5, life: .18, color: 0x1cb8ff, rimColor: WHITE,
+          mode: ShellMode.Arc, fresnel: 1.9, cover: .58, hdr: 2.25, curve: 'implode',
         });
         k.spawnBoonMesh({
-          kind: 'ring', x: tx, y: .12, z: tz, scale: .32, endScale: 1.35,
-          spinY: -3.8, life: .28, color: VIOLET, rimColor: CYAN_BRIGHT, hdr: 2.9, cover: .32, curve: 'snap',
+          kind: 'vfx_shock_torus', x: tx, y: .12, z: tz, scale: .32, endScale: 1.35,
+          spinY: -3.8, life: .28, color: 0x6c30ff, rimColor: CYAN_BRIGHT,
+          mode: ShellMode.Arc, fresnel: 1.9, cover: .56, hdr: 2.1, curve: 'snap',
         });
       } else if (event.phase === 'link') this.strike(event, px, pz, .012);
       return;
@@ -155,8 +160,9 @@ class ArcPresentation implements AbilityPresentation {
         k.flash(tx, tz, WHITE, 15, 5.5, 4, .12);
         k.camera(.25);
         k.spawnBoonMesh({
-          kind: 'ring', x: tx, y: .12, z: tz, scale: .4, endScale: 1.65,
-          spinY: 3.0, life: .34, color: CYAN_BRIGHT, rimColor: VIOLET, hdr: 3.0, cover: .36, curve: 'snap',
+          kind: 'vfx_shock_torus', x: tx, y: .12, z: tz, scale: .4, endScale: 1.65,
+          spinY: 3.0, life: .34, color: 0x1cb8ff, rimColor: VIOLET,
+          mode: ShellMode.Arc, fresnel: 1.9, cover: .58, hdr: 2.15, curve: 'snap',
         });
         const chunks = k.low ? 4 : 12;
         for (let i = 0; i < chunks; i++) {
@@ -289,8 +295,9 @@ class ArcPresentation implements AbilityPresentation {
               if (!d.pullFirst && !this.forkedPull) {
                 this.forkedPull = true;
                 k.spawnBoonMesh({
-                  kind: 'ring', x: d.x, y: .78, z: d.z, scale: 1.8, endScale: .35,
-                  spinY: -4.6, life: .34, color: VIOLET, rimColor: CYAN_BRIGHT, hdr: 3.2, cover: .36, curve: 'implode',
+                  kind: 'vfx_shock_torus', x: d.x, y: .78, z: d.z, scale: 1.8, endScale: .35,
+                  spinY: -4.6, life: .34, color: 0x6c30ff, rimColor: CYAN_BRIGHT,
+                  mode: ShellMode.Arc, fresnel: 1.9, cover: .58, hdr: 2.2, curve: 'implode',
                 });
                 k.distort(d.x, d.z, 2.4, -.0045, .24);
               } else if (d.pullFirst) {
@@ -301,10 +308,12 @@ class ArcPresentation implements AbilityPresentation {
               for (let s = 0; s < 2; s++) {
                 const a = d.seed + s * 2.4;
                 k.spawnBoonMesh({
-                  kind: 'shard', x: d.x, y: d.ty, z: d.z,
+                  kind: 'vfx_ice_shard', x: d.x, y: d.ty, z: d.z,
                   vx: Math.cos(a) * 2.8, vy: 2.2, vz: Math.sin(a) * 2.8, gravity: -12,
-                  scale: [.12, .22, .12], endScale: .18, spinX: 6, spinY: 4, life: .22,
-                  color: CYAN_BRIGHT, rimColor: WHITE, hdr: 3.1, cover: .8, curve: 'burst',
+                  scale: [.14, .28, .14], endScale: .2, rotX: 0, rotY: -a, rotZ: -Math.PI * .5,
+                  spinX: 6, spinY: 4, life: .22,
+                  color: 0x2652a6, rimColor: CYAN_BRIGHT,
+                  roughness: .16, metallic: .35, subsurface: .82, emissiveCore: 1.35, hdr: 2.35, curve: 'burst',
                 });
               }
             }
@@ -448,9 +457,9 @@ class ArcPresentation implements AbilityPresentation {
         k.ribbon(mx2, (sy + ty) * .5, mz2, tx, ty, tz, VIOLET, .03, .58, true);
         k.ribbon(x, sy, z, tx, ty, tz, WHITE, .016, .88, true);
         k.pushImmediateBoonMesh({
-          kind: 'ring', x: tx, y: .78, z: tz, scale: .62,
+          kind: 'vfx_shock_torus', x: tx, y: .78, z: tz, scale: .62,
           rotX: .22, rotY: k.reducedMotion ? 0 : k.time * 4.2,
-          color: VIOLET, rimColor: CYAN_BRIGHT, hdr: 2.8, cover: .36,
+          color: 0x6c30ff, rimColor: CYAN_BRIGHT, mode: ShellMode.Arc, fresnel: 1.9, cover: .58, hdr: 2.1,
         });
       } else {
         k.ribbon(x, sy, z, mx, (sy + ty) * .5 + .05, mz, VIOLET, .026, .42, true);
@@ -468,8 +477,9 @@ class ArcPresentation implements AbilityPresentation {
       const mx = frame.game.player.x / UNIT, mz = frame.game.player.y / UNIT;
       k.sprite('glow', mx, 1.15, mz, .62, .62, CYAN_BRIGHT, .95, 777, 'light');
       k.pushImmediateBoonMesh({
-        kind: 'ring', x: mx, y: 1.08, z: mz, scale: .56,
-        rotY: k.reducedMotion ? 0 : k.time * 3.8, color: CYAN_BRIGHT, rimColor: WHITE, hdr: 2.7, cover: .32,
+        kind: 'vfx_shock_torus', x: mx, y: 1.08, z: mz, scale: .56,
+        rotY: k.reducedMotion ? 0 : k.time * 3.8, color: 0x1cb8ff, rimColor: WHITE,
+        mode: ShellMode.Arc, fresnel: 1.9, cover: .56, hdr: 2.15,
       });
     }
     // Mirror Self 3D holographic native marine echo (Slot 2, style = 1!)
@@ -569,15 +579,15 @@ class ArcPresentation implements AbilityPresentation {
       const tiltX = k.reducedMotion ? 0 : Math.max(-.25, Math.min(.25, vz * .06));
       const tiltZ = k.reducedMotion ? 0 : Math.max(-.25, Math.min(.25, -vx * .06));
       k.pushImmediateBoonMesh({
-        kind: 'ring', x, y: .14, z, scale: .54,
+        kind: 'vfx_shock_torus', x, y: .14, z, scale: .54,
         rotX: tiltX, rotZ: tiltZ, rotY: k.reducedMotion ? 0 : k.time * 4.5,
-        color: CYAN_BRIGHT, rimColor: VIOLET, hdr: 2.8, cover: .38,
+        color: 0x1cb8ff, rimColor: VIOLET, mode: ShellMode.Arc, fresnel: 1.9, cover: .58, hdr: 2.15,
       });
       if (pilgrimUpgraded && !k.low) {
         k.pushImmediateBoonMesh({
-          kind: 'ring', x, y: .22, z, scale: .38,
+          kind: 'vfx_shock_torus', x, y: .22, z, scale: .38,
           rotX: tiltX, rotZ: tiltZ, rotY: k.reducedMotion ? 0 : -k.time * 6.0,
-          color: WHITE, rimColor: CYAN_BRIGHT, hdr: 3.1, cover: .34,
+          color: 0x6c30ff, rimColor: CYAN_BRIGHT, mode: ShellMode.Arc, fresnel: 1.9, cover: .56, hdr: 2.2,
         });
       }
       k.sprite('glow', x, .06, z, .72, .72, CYAN_BRIGHT, .52 * fade, p.id + 50, 'ground');
@@ -606,11 +616,19 @@ class ArcPresentation implements AbilityPresentation {
           x + Math.cos(b) * coilRadius, height, z + Math.sin(b) * coilRadius, CYAN_BRIGHT, .026, glow * fade, false);
       }
     }
-    // 3D beveled emitter crown ring!
+    // Sculpted ceramic-steel stepped insulator coil housing + orbiting 3D shock torus crown!
     k.pushImmediateBoonMesh({
-      kind: 'ring', x, y: 1.52 * rise + hoverLift, z, scale: .34 + zapCharge * .06,
+      kind: 'vfx_arc_insulator', x, y: hoverLift + .04, z,
+      scale: [.62, 1.48 * rise, .62], rotY: p.angle,
+      color: 0x222c3c, rimColor: CYAN_BRIGHT,
+      roughness: .32, metallic: .74, subsurface: .12, emissiveCore: 1.95 + zapCharge * .6,
+      fresnel: 2.1, rimStrength: 1.1, scrollSpeed: .6, hdr: 2.3 + zapCharge * .4,
+    });
+    k.pushImmediateBoonMesh({
+      kind: 'vfx_shock_torus', x, y: 1.52 * rise + hoverLift, z, scale: .42 + zapCharge * .08,
       rotY: k.reducedMotion ? 0 : k.time * 2.8 + twinIndex * 1.5,
-      color: zapCharge > .3 ? WHITE : CYAN_BRIGHT, rimColor: VIOLET, hdr: 2.8 + zapCharge * .6, cover: .42,
+      color: zapCharge > .3 ? 0x1cb8ff : 0x6c30ff, rimColor: zapCharge > .3 ? WHITE : CYAN_BRIGHT,
+      mode: ShellMode.Arc, fresnel: 1.9, cover: .6, hdr: 2.15 + zapCharge * .45,
     });
     k.draw('shard', x, 1.63 * rise + hoverLift, z, .12, .14, .12, WHITE, fade * .88, p.angle);
     k.sprite('glow', x, 1.5 * rise + hoverLift, z, .34 + zapCharge * .18, .38 + zapCharge * .18, CYAN_BRIGHT, glow * fade * .72, p.id, 'light');

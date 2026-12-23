@@ -3,15 +3,16 @@ import type { AbilityEvent, AbilityZoneSnapshot, DeployableSnapshot } from '../.
 import type { ElementKit } from '../ElementKit';
 import { UNIT, ELEMENT_COLORS, type AbilityFrame, type AbilityPresentation } from '../types';
 import { FxMode, type FxSlot } from '../FlagshipFx';
+import { ShellMode } from '../../vfx/VolumetricVfxShaders';
 
 // Canonical Ordnance Division palette (Lookdev Panels 01, 04, 05, 06 — ZERO Cryo cyan!)
 const AMBER = ELEMENT_COLORS.kinetic; // 0xffb454 / tungsten amber
 const EDGE = 0xffb454; // Bulwark hex lattice & emitter slits (replaces Cryo cyan 0x9fe8ff!)
 const CORE = 0xfff7db; // Molten-white tungsten core
 const BRONZE = 0xa46b2d; // Forged bronze mid-edge
-const IRON = 0x302a25; // Dark iron / armor debris
+const IRON = 0x262b31; // Rich gunmetal iron / armor debris
 const DUST = 0x727675;
-const STEEL = 0x8da6bf; // Shock-distortion steel
+const STEEL = 0x46627f; // Grounded shock-distortion steel (zero milky AgX washout)
 const ARMOR_SLATE = 0x2d343a; // Heavy armored steel end-posts (Panel 05)
 const SLAM_RADIUS = 190; // Authoritative Seismic Slam / Afterquake radius
 const TAU = Math.PI * 2;
@@ -122,15 +123,19 @@ export class BreacherPresentation implements AbilityPresentation {
       this.kit.camera(isAfterquake ? .62 : .54);
       this.kit.anticipate(34, .045);
 
-      // Panel 01 3D expanding beveled compression ring crest (+ second harmonic on Afterquake)
+      // Sculpted concave 3D compression torus (+ harmonic ring on Afterquake) — sleek low profile!
       this.kit.spawnBoonMesh({
-        kind: 'ring', x, y: .22, z, scale: 1.05, endScale: radius * .92,
-        life: .28, color: STEEL, rimColor: AMBER, cover: .11, fresnel: 3.2, hdr: 2.0, curve: 'burst',
+        kind: 'vfx_shock_torus', x, y: .12, z, scale: [1.0, .24, 1.0], endScale: radius * .92,
+        life: .28, color: STEEL, rimColor: AMBER, mode: ShellMode.Ordnance,
+        scrollU: .22, scrollV: 2.8, noiseScale: 1.9, dispAmp: .035,
+        cover: .6, fresnel: 1.9, hdr: 1.9, curve: 'burst',
       });
       if (isAfterquake && !this.kit.low) {
         this.kit.spawnBoonMesh({
-          kind: 'ring', x, y: .38, z, scale: .8, endScale: radius * .84,
-          life: .34, color: BRONZE, rimColor: AMBER, cover: .11, fresnel: 3.2, hdr: 2.1, curve: 'burst',
+          kind: 'vfx_shock_torus', x, y: .24, z, scale: [.82, .24, .82], endScale: radius * .84,
+          life: .34, color: BRONZE, rimColor: AMBER, mode: ShellMode.Ordnance,
+          scrollU: -.25, scrollV: 2.4, noiseScale: 1.8, dispAmp: .035,
+          cover: .56, fresnel: 1.92, hdr: 1.95, curve: 'burst',
         });
       }
       this.spawnShards(x, .24, z, 0, Math.PI, this.kit.low ? 0 : (isAfterquake ? 12 : 10), radius * .85, radius * 1.25, .48, isAfterquake ? 3.2 : 2.4, isAfterquake ? 6.4 : 5.2);
@@ -156,26 +161,29 @@ export class BreacherPresentation implements AbilityPresentation {
       kit.camera(.92, angle);
       kit.anticipate(40, .06);
 
-      // 6 (High) / 3 (Low) upright supersonic 3D Mach rings spaced evenly down the rail path
+      // 6 (High) / 3 (Low) upright supersonic 3D Mach torus collars spaced evenly down the rail path
       const machCount = kit.low ? 3 : 6;
       for (let i = 0; i < machCount; i++) {
         const dist = Math.min(length - .4, (i + 1) * (kit.low ? 4.4 : 2.6));
         if (dist <= .2) continue;
         kit.spawnBoonMesh({
-          kind: 'ring',
+          kind: 'vfx_shock_torus',
           x: x + Math.cos(angle) * dist,
           y: .85,
           z: z + Math.sin(angle) * dist,
-          scale: .45,
-          endScale: 2.4,
-          rotX: Math.PI * .5,
-          rotY: yawFor(angle),
+          scale: [.42, 1.05, .42],
+          endScale: 2.2,
+          rotX: 0,
+          rotY: -angle,
+          rotZ: -Math.PI * .5,
           life: .34 + i * .014,
           color: STEEL,
-          rimColor: CORE,
-          cover: .18,
-          fresnel: 2.6,
-          hdr: 3.2,
+          rimColor: AMBER,
+          mode: ShellMode.Ordnance,
+          scrollU: .3, scrollV: 3.0, noiseScale: 1.9, dispAmp: .03,
+          cover: .56,
+          fresnel: 1.9,
+          hdr: 2.1,
           curve: 'burst',
         });
       }
@@ -213,14 +221,16 @@ export class BreacherPresentation implements AbilityPresentation {
       const px = (event.targetX ?? worldX) / UNIT, pz = (event.targetY ?? worldY) / UNIT;
       const shockR = (event.radius ?? 45) / UNIT;
       if (event.transformation === 'reinforced-bulwark') {
-        // B3 FIX: full 3.44m outward tungsten shock-chevron wave!
+        // Curved 3D tungsten shock-wedge wave (zero flat 2D triangle)
         const shock = this.kit.fx.spawn(FxMode.Shock, px, pz, .34);
         shock.range = shockR; shock.color = AMBER; shock.intensity = .85; shock.h0 = .08; shock.param = 2;
         this.kit.spawnBoonMesh({
-          kind: 'cone', x: px, y: .72, z: pz,
+          kind: 'vfx_shock_wedge', x: px, y: .72, z: pz,
           vx: Math.cos(angle) * 3.5, vz: Math.sin(angle) * 3.5,
-          scale: [1.4, .7, 1.1], endScale: 2.2, rotY: yawFor(angle),
-          life: .24, color: BRONZE, rimColor: AMBER, cover: .1, fresnel: 3.2, hdr: 2.0, curve: 'snap',
+          scale: [1.35, .72, 1.05], endScale: 2.05, rotY: yawFor(angle),
+          life: .24, color: STEEL, rimColor: AMBER, mode: ShellMode.Ordnance,
+          scrollU: .15, scrollV: 2.8, noiseScale: 1.8, dispAmp: .035,
+          cover: .6, fresnel: 1.85, hdr: 1.95, curve: 'snap',
         });
         this.spawnShards(px, .65, pz, angle, 1.1, this.kit.low ? 0 : 8, 3.8, 7.6, .42);
         this.kit.distort(px, pz, shockR, .007, .32);
@@ -246,16 +256,18 @@ export class BreacherPresentation implements AbilityPresentation {
       const f = count > 1 ? i / (count - 1) - .5 : 0;
       const a = axis + f * spread * 2 + Math.sin(i * 4.73) * .25;
       const spd = minSpd + (maxSpd - minSpd) * ((i * .382) % 1);
-      const sc = .2 + (i % 3) * .08;
+      const sc = .28 + (i % 3) * .11;
       this.kit.spawnBoonMesh({
-        kind: 'shard',
+        kind: 'vfx_slag_chunk',
         x: x + Math.cos(a) * .18, y, z: z + Math.sin(a) * .18,
         vx: Math.cos(a) * spd, vy: vyMin + (vyMax - vyMin) * ((i * .618) % 1), vz: Math.sin(a) * spd,
         gravity: -16,
-        scale: [sc * .9, sc * .34, sc * 1.45], endScale: .75,
+        scale: [sc * .95, sc * .68, sc * 1.18], endScale: .8,
         rotX: i * 1.3, rotY: yawFor(a), rotZ: i * .9,
         spinX: (i % 2 ? 1 : -1) * 9, spinY: 6, spinZ: (i % 3 ? -1 : 1) * 8,
-        life, color: i % 4 === 0 ? STEEL : IRON, rimColor: AMBER, cover: .9, fresnel: 2.3, hdr: 2.4, curve: 'burst',
+        life, color: i % 4 === 0 ? 0x3a434e : IRON, rimColor: AMBER,
+        roughness: .42, metallic: .82, subsurface: 0, emissiveCore: 1.15,
+        fresnel: 2.5, rimStrength: .82, scrollSpeed: .18, hdr: 2.15, curve: 'burst',
       });
     }
   }
@@ -370,12 +382,13 @@ export class BreacherPresentation implements AbilityPresentation {
       this.kit.ribbon(x, .065, z, x - Math.cos(a) * .32, .065, z - Math.sin(a) * .32, i % 3 ? AMBER : STEEL, .018, .28 + t * .38, false);
       if (emit && !this.kit.low && i % 2 === 0) this.kit.mote('smoke', x, .12, z, -Math.cos(a) * 6, .05, -Math.sin(a) * 6, .12, .16, DUST);
     }
-    // Four rigid 3D stabilizer fins slam downward around the crouched cast
+    // Four rigid sculpted gunmetal stabilizer slabs slam downward around the crouched cast
     for (let i = 0; i < 4; i++) {
       const a = i * Math.PI / 2, r = .45 + (1 - t) * .25;
       this.kit.pushImmediateBoonMesh({
-        kind: 'shard', x: c.x + Math.cos(a) * r, y: .55 - .45 * eIn, z: c.z + Math.sin(a) * r,
-        scale: [.18, .42, .22], rotY: yawFor(a), color: STEEL, rimColor: AMBER, cover: .86, hdr: 2.2,
+        kind: 'vfx_slag_chunk', x: c.x + Math.cos(a) * r, y: .52 - .4 * eIn, z: c.z + Math.sin(a) * r,
+        scale: [.26, .48, .3], rotY: yawFor(a), color: IRON, rimColor: AMBER,
+        roughness: .4, metallic: .84, subsurface: 0, emissiveCore: 1.15, fresnel: 2.5, rimStrength: .82, hdr: 2.0,
       });
     }
   }
@@ -411,11 +424,13 @@ export class BreacherPresentation implements AbilityPresentation {
       this.pressure.x = x + nx * .25; this.pressure.z = z + nz * .25;
       this.pressure.mx = this.pressure.x; this.pressure.mz = this.pressure.z;
     }
-    // Forward 3D kinetic shock-prow mounted ahead of marine + double tungsten V-bow
+    // Forward curved 3D kinetic shock-prow mounted ahead of marine + double tungsten V-bow
     this.kit.pushImmediateBoonMesh({
-      kind: 'cone', x: x + nx * .75, y: .82, z: z + nz * .75,
-      scale: [.65, .65, .95], rotY: yawFor(p.angle),
-      color: AMBER, rimColor: CORE, cover: .22, fresnel: 2.6, hdr: 2.6,
+      kind: 'vfx_shock_wedge', x: x + nx * .55, y: .78, z: z + nz * .55,
+      scale: [.82, .72, 1.05], rotY: yawFor(p.angle),
+      color: STEEL, rimColor: AMBER, mode: ShellMode.Ordnance,
+      scrollU: .18, scrollV: 3.0, noiseScale: 1.8, dispAmp: .03,
+      cover: .62, fresnel: 1.85, hdr: 2.05,
     });
     this.kit.sprite('impact', x + nx * .78, .85, z + nz * .78, 1.15, .95, CORE, fade * (this.kit.low ? .28 : .42), 0, 'light');
     for (let side = -1; side <= 1; side += 2) {
@@ -465,6 +480,8 @@ export class BreacherPresentation implements AbilityPresentation {
     // Six hinged deck sectors lift from a common impact and settle quickly.
     // Dark bent seams and their cool cut edges remain beneath the debris.
     const buckle = Math.max(0, 1 - p.age / .46), sectors = k.low ? 3 : 6;
+    // Sculpted gunmetal deck slabs upheave around the impact center on High tier
+    const slabPush = !k.low && buckle > 0;
     for (let i = 0; i < sectors && buckle > 0; i++) {
       const a = p.angle + i * TAU / sectors, c = Math.cos(a), s = Math.sin(a);
       const inner = p.size * .09, outer = p.size * (.24 + .34 * (Math.sin(i * 3.76 + .2) ** 2));
@@ -472,11 +489,17 @@ export class BreacherPresentation implements AbilityPresentation {
       const bend = k.reducedMotion ? .04 : .34 * 4 * arrival * (1 - arrival);
       k.ribbon(p.x + c * inner, .052, p.z + s * inner,
         p.x + c * outer, .052, p.z + s * outer, 0x101b22, .06, buckle * .85, false);
-      k.draw('shard', p.x + c * outer * .64 + bend * .24, .045, p.z + s * outer * .64 + bend * .16,
-        p.size * (.045 + .056 * (Math.sin(i * 2.1) ** 2)), .018, (outer-inner)*.45, 0x080d11, buckle*.85, Math.PI/2-a, 0, 31);
-      k.draw('shard', p.x + c * outer * .64, .048 + bend * .75, p.z + s * outer * .64,
-        p.size * (.045 + .056 * (Math.sin(i * 2.1) ** 2)), .075, (outer - inner) * .45, STEEL, buckle * .8,
-        Math.PI / 2 - a, bend, 31);
+      if (slabPush) {
+        const sc = p.size * (.14 + .09 * (Math.sin(i * 2.1) ** 2));
+        k.pushImmediateBoonMesh({
+          kind: 'vfx_slag_chunk',
+          x: p.x + c * outer * .62, y: .06 + bend * .65, z: p.z + s * outer * .62,
+          scale: [sc * 1.15, .42 + bend * .85, Math.max(.45, (outer - inner) * .72)],
+          rotX: -bend * .75, rotY: yawFor(a), rotZ: (i % 2 ? 1 : -1) * bend * .35,
+          color: IRON, rimColor: AMBER, roughness: .42, metallic: .82, subsurface: 0,
+          emissiveCore: 1.25 * buckle, fresnel: 2.5, rimStrength: .82, hdr: 2.0,
+        });
+      }
       k.ribbon(p.x + c * inner - s * .07, .061, p.z + s * inner + c * .07,
         p.x + c * outer - s * .07, .061, p.z + s * outer + c * .07, 0x91a5ad, .012, buckle * .5, false);
     }
@@ -548,9 +571,11 @@ export class BreacherPresentation implements AbilityPresentation {
     this.kit.flash(x, z, AMBER, 15, 6, 5, .2);
     this.kit.distort(x, z, 3.2, .009, .42);
     this.kit.spawnBoonMesh({
-      kind: 'cone', x: x - nx * .12, y: .82, z: z - nz * .12,
-      scale: [.85, .85, 1.0], endScale: 2.1, rotY: yawFor(p.angle + Math.PI),
-      life: .24, color: AMBER, rimColor: CORE, cover: .22, hdr: 3.0, curve: 'snap',
+      kind: 'vfx_shock_wedge', x: x - nx * .12, y: .82, z: z - nz * .12,
+      scale: [1.05, .85, 1.0], endScale: 2.0, rotY: yawFor(p.angle + Math.PI),
+      life: .24, color: STEEL, rimColor: AMBER, mode: ShellMode.Ordnance,
+      scrollU: .2, scrollV: 2.9, noiseScale: 1.8, dispAmp: .035,
+      cover: .62, fresnel: 1.85, hdr: 2.1, curve: 'snap',
     });
     this.spawnShards(x - nx * .14, .75, z - nz * .14, p.angle + Math.PI, 1.15, this.kit.low ? 0 : 10, 4.2, 8.8, .54);
     this.kit.draw('spark', x - nx * .1, .85, z - nz * .1, 1.1, 1.1, 1, CORE, 1);
@@ -593,7 +618,7 @@ export class BreacherPresentation implements AbilityPresentation {
     k.ribbon(x0, .06, z0, endX, .06, endZ, AMBER, .15 * pulse, settle * .98, false);
     k.ribbon(x0, .064, z0, endX, .064, endZ, CORE, .065 * pulse, settle, false);
 
-    // Paired upheaved 3D steel deck slabs lining both lips of the chasm
+    // Paired upheaved sculpted gunmetal deck slabs + molten-tungsten rift vents lining the chasm
     const pairs = k.low ? 3 : 7;
     for (let i = 0; i < pairs; i++) {
       const f = (i + .5) / pairs;
@@ -603,11 +628,23 @@ export class BreacherPresentation implements AbilityPresentation {
       for (let side = -1; side <= 1; side += 2) {
         const lat = side * (.44 + Math.sin(i * 3.1 + side) * .08);
         k.pushImmediateBoonMesh({
-          kind: 'shard',
-          x: px + tx * lat, y: slabH * .55, z: pz + tz * lat,
-          scale: [.46, .14, .76],
+          kind: 'vfx_slag_chunk',
+          x: px + tx * lat, y: slabH * .52, z: pz + tz * lat,
+          scale: [.62, .42, .88],
           rotX: 0, rotY: yawFor(angle) + side * .14, rotZ: -side * (.52 * settle),
-          color: 0x1c1815, rimColor: AMBER, cover: .94, fresnel: 2.6, hdr: 2.2 * pulse,
+          color: IRON, rimColor: AMBER, roughness: .46, metallic: .8, subsurface: 0,
+          emissiveCore: 1.35 * pulse, fresnel: 2.5, rimStrength: .82, hdr: 2.1 * pulse,
+        });
+      }
+      if (!k.low && i % 2 === 0) {
+        k.pushImmediateBoonMesh({
+          kind: 'vfx_flame_lick',
+          x: px, y: .06, z: pz,
+          scale: [.34, .58 * pulse * settle, .34],
+          rotX: .24 * Math.sin(i * 1.9 + k.time * 4), rotY: yawFor(angle) + (i % 4 ? .5 : -.5),
+          color: 0xe67a10, rimColor: AMBER, mode: ShellMode.Pyro,
+          scrollU: .22, scrollV: 2.7, noiseScale: 2.0, dispAmp: .06,
+          fresnel: 1.45, cover: .68, hdr: 2.05 * pulse,
         });
       }
     }
@@ -664,9 +701,11 @@ export class BreacherPresentation implements AbilityPresentation {
           thickness * .62, h * .42, EDGE, fade * .32, side, 'bulwark', Math.PI / 2 - e.angle);
         if (reinforced) {
           k.pushImmediateBoonMesh({
-            kind: 'cone', x: px + nx * .32, y: h * .5 + .1, z: pz + nz * .32,
-            scale: [.26, .55, .42], rotY: yawFor(e.angle),
-            color: EDGE, rimColor: CORE, cover: .28, hdr: 2.8,
+            kind: 'vfx_shock_wedge', x: px + nx * .24, y: h * .5 + .1, z: pz + nz * .24,
+            scale: [.34, .65, .48], rotY: yawFor(e.angle),
+            color: STEEL, rimColor: EDGE, mode: ShellMode.Ordnance,
+            scrollU: .18, scrollV: 2.2, noiseScale: 1.6, dispAmp: .025,
+            cover: .56, fresnel: 1.9, hdr: 1.95,
           });
         }
       }
@@ -682,24 +721,39 @@ export class BreacherPresentation implements AbilityPresentation {
           x + ux * along - nx * .08 * (1 - unfold), .12 + h * unfold, z + uz * along - nz * .08 * (1 - unfold),
           panel % 2 ? EDGE : CORE, reinforced ? .024 : .018, fade * (reinforced ? .68 : .52), false, k.bulwarkRibbons);
       }
-      // Lookdev Panel 05: crisp translucent tungsten-amber hexagonal energy lattice
+      // Lookdev Panel 05: crisp curved 3D tungsten-amber shield baffle energy barrier
+      k.pushImmediateBoonMesh({
+        kind: 'vfx_shield_baffle',
+        x: x - nx * (Math.max(.45, halfLength * .55)),
+        y: .08,
+        z: z - nz * (Math.max(.45, halfLength * .55)),
+        scale: [Math.max(.55, halfLength * 1.15), h * .98, Math.max(.55, halfLength * .72)],
+        rotY: yaw,
+        color: reinforced ? 0x6b88a6 : 0x4c6884,
+        rimColor: EDGE,
+        mode: ShellMode.Ordnance,
+        scrollU: .14, scrollV: 1.35, noiseScale: 1.6, dispAmp: .015,
+        fresnel: 1.8, cover: fade * flicker * (reinforced ? .62 : .5), hdr: reinforced ? 2.05 : 1.85,
+      });
       k.sprite(k.low ? 'scan' : 'hex', x - nx * thickness * .12, h * .5 + .12, z - nz * thickness * .12,
-        halfLength, h * .5, EDGE, fade * flicker * (reinforced ? .52 : .42), e.id, 'bulwark', yaw);
+        halfLength, h * .5, EDGE, fade * flicker * (reinforced ? .44 : .34), e.id, 'bulwark', yaw);
       if (!k.low) k.sprite('scan', x + nx * thickness * .10, h * .5 + .12, z + nz * thickness * .10,
-        halfLength, h * .5, BRONZE, fade * flicker * (reinforced ? .28 : .18), e.id, 'bulwark', yaw);
+        halfLength, h * .5, BRONZE, fade * flicker * (reinforced ? .24 : .16), e.id, 'bulwark', yaw);
       k.ribbon(x + ux * halfLength, h + .12, z + uz * halfLength,
         x - ux * halfLength, h + .12, z - uz * halfLength, CORE, reinforced ? .046 : .036, .88 * fade, false, k.bulwarkRibbons);
       k.ribbon(x + ux * halfLength, .12, z + uz * halfLength,
         x - ux * halfLength, .12, z - uz * halfLength, BRONZE, .024, .48 * fade, false, k.bulwarkRibbons);
 
-      // B4 FIX: Siege Plow advancing 3D armored prow wedge + flank ground-scraping sparks & skid trenches
+      // B4 FIX: Siege Plow advancing curved 3D armored prow wedge + flank ground-scraping sparks & skid trenches
       if (plow) {
         for (let side = -1; side <= 1; side += 2) {
           k.pushImmediateBoonMesh({
-            kind: 'cone',
-            x: x + ux * (side * halfLength * .45) + nx * .45, y: .55, z: z + uz * (side * halfLength * .45) + nz * .45,
-            scale: [halfLength * .52, .52, .68], rotY: yawFor(e.angle + side * .48),
-            color: 0x1c1815, rimColor: EDGE, cover: .88, fresnel: 2.8, hdr: 1.9,
+            kind: 'vfx_shock_wedge',
+            x: x + ux * (side * halfLength * .45) + nx * .28, y: .58, z: z + uz * (side * halfLength * .45) + nz * .28,
+            scale: [halfLength * .56, .62, .72], rotY: yawFor(e.angle + side * .42),
+            color: IRON, rimColor: EDGE, mode: ShellMode.Ordnance,
+            scrollU: .2, scrollV: 2.6, noiseScale: 1.8, dispAmp: .025,
+            cover: .72, fresnel: 1.8, hdr: 2.0,
           });
         }
         if (slot.moving && dt > 0) {
@@ -775,9 +829,11 @@ export class BreacherPresentation implements AbilityPresentation {
         EDGE, pulse / life * fade * .85, 0, 'bulwark', yaw);
       if (age < .04) {
         this.kit.spawnBoonMesh({
-          kind: 'cone', x: px + nx * .2, y: Math.min(.85, height * .5 + .12), z: pz + nz * .2,
-          scale: [.32, .32, .55], endScale: 1.35, rotY: yawFor(slot.angle),
-          life: .14, color: EDGE, rimColor: CORE, cover: .22, hdr: 3.0, curve: 'snap',
+          kind: 'vfx_shock_wedge', x: px + nx * .18, y: Math.min(.85, height * .5 + .12), z: pz + nz * .18,
+          scale: [.42, .42, .6], endScale: 1.4, rotY: yawFor(slot.angle),
+          life: .14, color: STEEL, rimColor: EDGE, mode: ShellMode.Ordnance,
+          scrollU: .2, scrollV: 3.0, noiseScale: 1.8, dispAmp: .03,
+          cover: .58, fresnel: 1.85, hdr: 2.0, curve: 'snap',
         });
       }
     }
