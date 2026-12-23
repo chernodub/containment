@@ -317,7 +317,7 @@ void main(){
    float echo=edge(abs(spine+0.26),0.032,aa)*0.56;
    float slip=edge(abs(absY-0.52),0.02,aa)*smoothstep(-0.82,0.1,p.x)*edge(spine,0.48,0.03);
    float mask=max(max(max(lead,leadInk*0.72),inner),max(echo,slip));
-   float span=edge(absY,0.88,0.08)*smoothstep(-0.95,-0.55,p.x)*edge(p.x,0.72,0.12);
+   float span=edge(absY,0.82,0.18)*smoothstep(-0.92,-0.48,p.x)*edge(p.x,0.72,0.12);
    float bevel=edge(spine,0.52,0.028)*smoothstep(0.18,0.52,spine);
    a*=mask*span;
    c=mix(c*0.65,c*0.96,max(inner,echo));

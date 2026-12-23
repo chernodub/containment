@@ -153,6 +153,9 @@ export class EvolutionRuntime {
   private get kit() {
     return evolutions(this.h.combat.build);
   }
+  get breacherCount() {
+    return this.kit.counts.breacher;
+  }
   private has(id: LegendId) {
     return this.h.combat.hasMutation(id);
   }
@@ -246,7 +249,9 @@ export class EvolutionRuntime {
     if (!black && !this.ready('gravity-well', 1200)) return;
     const r = black ? 172 : 135,
       wait = black ? 800 : 380;
-    this.h.fx('well', p, r, wait);
+    const wellMeta: BoonVisualMeta = { id: black ? 'black-hole' : (card ?? 'weapon-gravity'), tier: black ? 3 : 2 };
+    const collapseMeta: BoonVisualMeta = { id: black ? 'black-hole' : (card ?? 'weapon-gravity'), tier: black ? 4 : 2 };
+    this.h.fx('well', p, r, wait, undefined, wellMeta);
     const pull = () => {
       for (const t of this.near(p, r, 6)) {
         const d = distance(p, t);
@@ -256,7 +261,7 @@ export class EvolutionRuntime {
     pull();
     if (black) this.later(400, pull);
     this.later(wait, () =>
-      this.blast(p, r, black ? (boosted ? 115 : 78) : FORM_EFFECT.Gravity.base, 'collapse', undefined, black ? 'black-hole' : card, black ? 520 : 780),
+      this.blast(p, r, black ? (boosted ? 115 : 78) : FORM_EFFECT.Gravity.base, 'collapse', undefined, black ? 'black-hole' : card, black ? 520 : 780, undefined, collapseMeta),
     );
   }
   private line(
@@ -403,7 +408,7 @@ export class EvolutionRuntime {
       case 'Driver':
         if (shot.charged) {
           this.push(t, shot.angle, 680);
-          if (first) this.line(t, shot.angle, 215, 26, effect, 'drive', t.id, card);
+          if (first) this.line(t, shot.angle, 215, 26, effect, 'drive', t.id, card, undefined, { id: card ?? 'weapon-driver', tier: 2 });
         }
         break;
       case 'Gravity':
@@ -450,7 +455,7 @@ export class EvolutionRuntime {
           card,
           fire ? 0 : 450,
           undefined,
-          fire ? { id: 'weapon-daybreak', tier: 2, stacks: i } : undefined,
+          fire ? { id: 'weapon-daybreak', tier: 2, stacks: i } : { id: 'weapon-quake', tier: 2, stacks: i + 1 },
         ),
       );
     }
@@ -590,14 +595,16 @@ export class EvolutionRuntime {
     }
     if (direct && this.kit.counts.breacher >= 3) {
       const a = angle(this.h.player(), t);
+      const stampLvl = this.kit.counts.breacher >= 5 ? 5 : 3;
       this.push(t, a, 930, true);
-      this.h.fx('drive', offset(t, a, -64), 0, 280, t);
+      this.h.fx('drive', offset(t, a, -64), 0, 280, t, { id: 'stampede', level: stampLvl, tier: stampLvl >= 5 ? 4 : 3 });
     }
   }
   body(t: Target, a: number, speed: number, corpse: boolean) {
     const level = this.kit.counts.breacher;
     if (!corpse || speed < 140 || level < 3) return;
-    this.h.fx('drive', offset(t, a, -78), 0, 265, t);
+    const stampLvl = level >= 5 ? 5 : 3;
+    this.h.fx('drive', offset(t, a, -78), 0, 265, t, { id: 'stampede', level: stampLvl, tier: stampLvl >= 5 ? 4 : 3 });
     if (level >= 5) {
       if (t.resistant || t.immovable) this.h.status(t, 'shock', 400); // stagger fallback handled below
       else this.push(t, a, Math.min(speed, 640));
@@ -748,7 +755,7 @@ export class EvolutionRuntime {
           for (const v of this.near(w, 22, 3, undefined, this.steering, hits)) {
             hits.add(v.id);
             this.push(v, angle(p, v), 620);
-            this.h.fx('drive', w, 0, 285, v);
+            this.h.fx('drive', w, 0, 285, v, { id: 'wrecking-ball', tier: 3 });
             this.h.strike(v, 44, 'wrecking-ball');
           }
         });

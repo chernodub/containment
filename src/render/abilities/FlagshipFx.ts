@@ -391,31 +391,32 @@ void main(){
    emit+=vec3(.12,1.5,2.)*(1.-smoothstep(.22,.95,r))*(1.-smoothstep(.05,.18,age));
   }else{
    if(r>fxRange)discard;
-   front=fxRange*(1.-pow(1.-clamp(age/.235,0.,1.),2.));
+   // Lookdev Panel 01: translucent steel-white concentric compression ripples letting the
+   // authored ship deck show cleanly (~75%) through the center, bounded by a jagged HDR
+   // molten-white (#fff7db) -> amber-gold (#ffb454) outer energy crust.
+   front=fxRange*(1.-pow(1.-clamp(age/.235,0.,1.),3.));
    vec2 p=fxWorld.xz-fxOrigin.xz;
    float grit=fxFbm(p*1.3+fxSeed);
-   vec3 tile=fxCells(vec2(p.x*.45+p.y*.28,p.y*.87)+vec2(grit,fxNoise(p*.63))*.89);
+   vec3 tile=fxCells(vec2(p.x*.45+p.y*.28,p.y*.87)+vec2(grit,fxNoise(p*.63))*.75);
    float face=smoothstep(.012,.11,tile.y-tile.x);
    float bank=1.-smoothstep(0.,.65,abs(deckClearance(fxWorld.xz)));
-   float back=front-r-(1.-tile.z)*(.42+.72*bank);
-   float material=smoothstep(-.015,.13,back);
-   float dust=smoothstep(.33,.70,grit+tile.x*.12);
-   base=mix(vec3(.006,.010,.015),vec3(.041,.054,.060),face*tile.z);
-   base+=vec3(.013)*dust;
-   float seam=(1.-smoothstep(.01,.034,tile.y-tile.x))*smoothstep(.42,.62,grit)*material;
-   float cut=(1.-smoothstep(.018,.056,tile.y-tile.x))*material;
-   float hot=1.-smoothstep(.0,1.3,abs(back-.16));
-   emit=vec3(1.34,.53,.065)*(seam*.63+cut*hot)*(1.-smoothstep(.21,.44,age));
-   // The leading lip stays inside the radius. Slower dust peels off its
-   // lee side as it passes recessed seams and the edges of obstacles.
-   float lag=.31*(1.-grit)+bank*.16;
-   float crest=r-front+lag;
-   float rim=(1.-smoothstep(.013,.079+.065*dust,abs(crest)))*(1.-smoothstep(.12,.20,age));
-   rim*=.28+.72*smoothstep(.22,.62,grit+.18*face);
-   float trail=crest+.24+.31*grit;
-   float reflection=(1.-smoothstep(.01,.095,abs(trail)))*dust*(1.-smoothstep(.14,.28,age));
-   emit+=vec3(1.86,1.14,.42)*rim*(.35+.95*grit)+vec3(.94,.48,.12)*reflection;
-   alpha=material*(.08+.23*dust)+rim*.72;
+   float behind=front-r;
+   float material=smoothstep(-.04,.16,behind);
+   float dust=smoothstep(.35,.72,grit+tile.x*.10);
+   base=mix(vec3(.006,.009,.013),vec3(.032,.042,.050),face*tile.z);
+   float seam=(1.-smoothstep(.01,.034,tile.y-tile.x))*smoothstep(.45,.66,grit)*material;
+   emit=vec3(1.45,.82,.18)*seam*.42*(1.-smoothstep(.20,.44,age));
+   float rippleEnv=smoothstep(0.,.22,behind)*exp(-behind*.62)*material*(1.-smoothstep(.18,.42,age));
+   float rippleWave=.5+.5*sin(behind*14.-age*10.);
+   float rippleCrest=pow(rippleWave,3.2)*rippleEnv*(.55+.45*grit);
+   emit+=vec3(.66,.78,.92)*rippleCrest*1.35;
+   float jag=(grit-.5)*.22+bank*.10;
+   float crest=r-front+jag;
+   float lip=(1.-smoothstep(.012,.065+.035*dust,abs(crest)))*(1.-smoothstep(.18,.34,age));
+   float skirt=(1.-smoothstep(.02,.18,abs(crest+.10)))*(1.-smoothstep(.16,.38,age));
+   float hotLip=lip*(.55+.65*smoothstep(.28,.68,grit+.16*face));
+   emit+=vec3(2.8,2.15,1.05)*hotLip+vec3(1.5,.82,.22)*skirt*.72;
+   alpha=material*(.06+.14*rippleCrest)+hotLip*.78+skirt*.32;
   }
   float core=(1.-smoothstep(.12,.75,r))*(1.-smoothstep(.033,.051,age));
   float settle=fxParam<1.5?1.-smoothstep(.30,.62,age)

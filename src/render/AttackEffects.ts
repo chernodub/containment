@@ -756,6 +756,8 @@ export class AttackEffects {
   if(e.type==='card-paid'||e.type==='protocol-trigger'){this.boons.event(e);return;}
   if(e.type==='boon'&&!e.planReaction){
    if(!this.boons.event(e))return;
+   // Ordnance singularity / breach dome own their full visual language — skip generic fiery smoke/flash lobes.
+   if(e.meta?.id==='implosion-grenade'||e.meta?.id==='demolition-protocol')return;
    const kind=e.boon,blast=kind==='blast'||kind==='overload'&&e.radius!==undefined;
    const fiery=kind==='combustion'&&e.radius!==undefined,cold=kind==='shatter',heavy=blast||fiery||cold;
    if(!heavy&&kind!=='arc'&&kind!=='burn'&&kind!=='frost'&&kind!=='poison')return;
@@ -809,7 +811,7 @@ export class AttackEffects {
   }
 
   if(e.type==='recovery-stagger'){this.pulse(p,0xffd28a,.38,1.35);return;}
-  if(e.type==='wall-slam'&&e.wall){p.y=.8;this.wallQueue.push(()=>this.wallSlam(e,p));return;}
+  if(e.type==='wall-slam'&&e.wall){p.y=.8;if(e.meta?.id==='breacher')this.boons.event({type:'boon',boon:'impact',x:e.x,y:e.y,angle:Math.atan2(e.wall.y,e.wall.x),meta:e.meta});this.wallQueue.push(()=>this.wallSlam(e,p));return;}
   if(e.type==='corpse'){this.death(e,p,deathCue,frozenBody);return;}
   const angle=e.angle??0,forward=new T.Vector3(Math.cos(angle),0,Math.sin(angle));
   if(e.contact){
@@ -893,6 +895,9 @@ export class AttackEffects {
    const icy=e.elements?.includes('ice')??false,toxic=e.elements?.includes('poison')??false;
    // Native ordnance includes the status list even on an empty deck. Nest and pod ruptures do not.
    const ordnance=e.weapon==='rocket'||e.elements!==undefined;
+   // Suppress fiery grenade fireball lobes when Ordnance singularity/demolition owns the blast!
+   const ordnanceOwned=e.meta?.id==='implosion-grenade'||e.meta?.id==='demolition-protocol';
+   if(ordnanceOwned)return;
    const color=acid||toxic?0x8dd45a:icy&&!fiery?0xb9efff:fiery||ordnance?0xffb64e:0xcbd8dc;
    const warningOverlap=this.warningNear(p.x,p.z,r);
    if(!acid&&!warningOverlap&&this.options.distortion!==false&&!this.options.reducedMotion)

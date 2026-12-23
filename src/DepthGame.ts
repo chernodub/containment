@@ -78,6 +78,8 @@ export type GameEffect={
  meta?:BoonVisualMeta;
  /** Presentation-only bounded victim coordinates for multi-crown bursts (e.g. Zero Kelvin, Frost Pocket). */
  victims?:readonly {readonly x:number;readonly y:number}[];
+ /** Presentation-only Bull Rush state & form flags for muzzle/arc cues. */
+ bullRush?:boolean; bullRushForm?:'a'|'b';
  elitePower?:import('./game/enemies/elitePowers').ElitePowerId;elitePhase?:'warning'|'active'|'break';
  secondPulse?:number;
  signature?:import('./game/roguelike/EvolutionRuntime').Signature;
@@ -701,7 +703,9 @@ export class DepthGame {
  get supportReturnMark(){return this.support.returnMark;}
  flight(id:number){return this.mutations.flight(id);}
  isLaunched(id:number){return this.mutations.isLaunched(id);}
+ get bullRushState(){return this.combat.bullRushState;}
  forEachElementalFlight(visit:FlightVisitor){this.mutations.forEachElementalFlight(visit);}
+ forEachKineticFlight(visit:(at:{x:number;y:number},angle:number,age:number,duration:number,speed:number,tier:3|5)=>void){this.mutations.forEachKineticFlight(visit);}
  private makeMutations(){return new MutationRuntime(this.combat,{
   onDiagProc:(key,damage)=>this.runStats.recordDiagProc(key,damage),
   impactEligible:t=>!this.isShutterProtected(t.id),
@@ -712,7 +716,7 @@ export class DepthGame {
   signature:(signature,at,radius,durationMs,end,meta)=>{const info=SIGNATURE_META[signature];const id=meta?.id??info?.id;this.presentation.push({
    type:'boon',signature,x:at.x,y:at.y,radius,durationMs,targetX:end?.x,targetY:end?.y,
    meta:id?buildBoonMeta(this.combat.build,id,{...(info?{tier:info.tier}:{}),...meta}):meta,
-  });},stripArmor:(id,amount)=>id>0?this.enemies.stripArmor(id,amount):0,onShock:()=>{if(familyBonuses(this.combat.build).reactor)this.abilities.trimTacticalCooldown(350,600);},stationEvent:event=>this.stationEvent(event),restored:(card,amount)=>{const credit=this.runStats.recordRestore(card,amount);if(credit)this.cardPaid(`boon:${card}`,this.player.x,this.player.y,credit==='first',`Restored ${formatDamage(amount)} suit`);},cardWorked:(card,x,y,outcome)=>{if(this.status==='playing'){if(card==='shock-absorber'&&outcome)this.supportPaid(card,{x,y},outcome);else this.cardPaid(`boon:${card}`,x,y,false,outcome);}},player:()=>this.player,playerDashing:()=>this.abilities.dashing,targets:()=>this.targets(),damage:(id,n,source,card,outcome)=>this.damage(id,n,undefined,source??'boon',true,undefined,undefined,card,undefined,outcome),move:(id,x,y)=>this.shoveEnemy(id,x,y),moveCorpse:(t,x,y)=>{const m=this.moveCorpse(t,x,y,true);this.presentation.push({type:'sync-corpse',id:t.id,x:m.x,y:m.y});return m;},setSlow:(id,m)=>{if(id>0)this.enemies.setSlow(id,m);else if(id===-1)this.bossSlow=Math.max(.65,m);},launchCollision:(from,target,wall)=>{if(this.roomCondition?.slick(from)||this.roomCondition?.slick(target))this.damageOutsideMutation(target.id,wall?12:6,'boon');},canAffect:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),boonEffect:(boon,x,y,targetX,targetY,radius,durationMs,angle,metaId,tier,meta,victims)=>{const id=meta?.id??metaId;const overrides=tier!==undefined||meta?{...(tier!==undefined?{tier}:{}),...meta}:undefined;this.presentation.push({type:'boon',boon,x,y,targetX,targetY,radius,durationMs,angle,...(victims?.length?{victims}:{}),meta:id?buildBoonMeta(this.combat.build,id,overrides):overrides});},wallContact:(from,to)=>wallContact(this.geometry,from,to,from.radius),wallSlam:(from,to,impulse,c)=>{this.presentation.push({type:'wall-slam',x:c.x,y:c.y,wall:c.normal,targetId:from.id,vx:to.x-from.x,vy:to.y-from.y,impulse});},effect:(x,y,radius)=>this.presentation.push({type:'explosion',x,y,radius})});}
+  });},stripArmor:(id,amount)=>id>0?this.enemies.stripArmor(id,amount):0,onShock:()=>{if(familyBonuses(this.combat.build).reactor)this.abilities.trimTacticalCooldown(350,600);},stationEvent:event=>this.stationEvent(event),restored:(card,amount)=>{const credit=this.runStats.recordRestore(card,amount);if(credit)this.cardPaid(`boon:${card}`,this.player.x,this.player.y,credit==='first',`Restored ${formatDamage(amount)} suit`);},cardWorked:(card,x,y,outcome)=>{if(this.status==='playing'){if(card==='shock-absorber'&&outcome)this.supportPaid(card,{x,y},outcome);else this.cardPaid(`boon:${card}`,x,y,false,outcome);}},player:()=>this.player,playerDashing:()=>this.abilities.dashing,targets:()=>this.targets(),damage:(id,n,source,card,outcome)=>this.damage(id,n,undefined,source??'boon',true,undefined,undefined,card,undefined,outcome),move:(id,x,y)=>this.shoveEnemy(id,x,y),moveCorpse:(t,x,y)=>{const m=this.moveCorpse(t,x,y,true);this.presentation.push({type:'sync-corpse',id:t.id,x:m.x,y:m.y});return m;},setSlow:(id,m)=>{if(id>0)this.enemies.setSlow(id,m);else if(id===-1)this.bossSlow=Math.max(.65,m);},launchCollision:(from,target,wall)=>{if(this.roomCondition?.slick(from)||this.roomCondition?.slick(target))this.damageOutsideMutation(target.id,wall?12:6,'boon');},canAffect:(a,b)=>hasClearExpeditionShot(this.geometry,a,b),boonEffect:(boon,x,y,targetX,targetY,radius,durationMs,angle,metaId,tier,meta,victims)=>{const id=meta?.id??metaId;const overrides=tier!==undefined||meta?{...(tier!==undefined?{tier}:{}),...meta}:undefined;this.presentation.push({type:'boon',boon,x,y,targetX,targetY,radius,durationMs,angle,...(victims?.length?{victims}:{}),meta:id?buildBoonMeta(this.combat.build,id,overrides):overrides});},wallContact:(from,to)=>wallContact(this.geometry,from,to,from.radius),wallSlam:(from,to,impulse,c)=>{this.presentation.push({type:'wall-slam',x:c.x,y:c.y,wall:c.normal,targetId:from.id,vx:to.x-from.x,vy:to.y-from.y,impulse,meta:this.combat.hasMutation('breacher')?buildBoonMeta(this.combat.build,'breacher',{tier:2}):undefined});},effect:(x,y,radius,metaId)=>this.presentation.push({type:'explosion',x,y,radius,...(metaId?{meta:buildBoonMeta(this.combat.build,metaId,{tier:metaId==='demolition-protocol'?4:2})}:{})})});}
  private abilityPulseDamage=0;
  private readonly protectedStatuses=new Map<number,{kind:'chill'|'freeze'|'burn'|'shock';amount:number;burnDamage?:number;cryo?:CryoChillProducer;native?:'pyro'|'arc';producer?:string}[]>();
  private readonly protectedDamage=new Map<number,{amount:number;source:DamageSource;card?:DamageCardKey;unboosted?:number}[]>();
@@ -2760,6 +2764,7 @@ export class DepthGame {
   }
   const at=entrant??anchor;
   if(at){this.runStats.recordDiagProc('boon:implosion-grenade');this.cardPaid('boon:implosion-grenade',at.x,at.y,false,included?`Pulled ${included} into blast`:`Pulled ${moved}`);}
+  return moved;
  }
 
  private blast(b:Bullet,directHit?:number,crossfireContact?:(target:MutationTarget,shot:string)=>void){
@@ -2768,13 +2773,18 @@ export class DepthGame {
   }
   const implosion=b.kind==='grenade'&&this.combat.hasMutation('implosion-grenade');
   const gravityForm=implosion?handlingOf(this.combat.build,'implosion-grenade'):undefined;
-  if(gravityForm)this.pullGravityGrenade(b,gravityForm);
+  let gravityMoved=0;
+  if(gravityForm)gravityMoved=this.pullGravityGrenade(b,gravityForm);
   else if(implosion){
    for(const t of this.targets()){
     if(t.id<=0||t.immovable||t.resistant||Math.hypot(t.x-b.x,t.y-b.y)>boonStat(this.combat.build,'implosion-grenade','radius')||!hasClearExpeditionShot(this.geometry,b,t))continue;
     const dx=b.x-t.x,dy=b.y-t.y,dist=Math.hypot(dx,dy);
-    if(dist>28){const pull=Math.min(dist-24,65);this.shoveEnemy(t.id,dx/dist*pull,dy/dist*pull);}
+    if(dist>28){const pull=Math.min(dist-24,65);this.shoveEnemy(t.id,dx/dist*pull,dy/dist*pull);gravityMoved++;}
    }
+  }
+  if(implosion){
+   const gRadius=gravityForm==='a'?handlingNumber(this.combat.build,'implosion-grenade','pullRadius')!:gravityForm==='b'?handlingNumber(this.combat.build,'implosion-grenade','laneLength')!:boonStat(this.combat.build,'implosion-grenade','radius');
+   this.presentation.push({type:'boon',boon:'blast',x:b.x,y:b.y,radius:gRadius,angle:b.request.angle,durationMs:520,meta:buildBoonMeta(this.combat.build,'implosion-grenade',{form:gravityForm,tier:2,stacks:gravityMoved})});
   }
   const distanceToBlast=Math.hypot(this.player.x-b.x,this.player.y-b.y);
   if(distanceToBlast<b.request.splashRadius&&hasClearExpeditionShot(this.geometry,b,this.player)){
@@ -2786,7 +2796,7 @@ export class DepthGame {
   let rocketHits=0,grenadeKills=0;
   const incoming={x:Math.cos(b.request.angle),y:Math.sin(b.request.angle)};
   const pincer=b.kind==='player'&&targets.filter(t=>this.enemies.getSnapshot(t.id)?.role==='flanker').length>=2;
-  const elements=new Set<'ice'|'poison'|'fire'>();for(const t of targets){const s=this.mutations.statuses(t.id);if(s.chilled||s.frozen)elements.add('ice');if(s.poisoned)elements.add('poison');if(s.burning)elements.add('fire');}this.presentation.push({type:'explosion',x:b.x,y:b.y,radius:b.request.splashRadius,weapon:b.kind==='player'?b.request.weaponId:undefined,elements:[...elements]});const cause={chainId:b.request.mutationShotId??this.combat.nextMutationEventId('blast'),depth:0};for(const t of targets){const distance=Math.hypot(t.x-b.x,t.y-b.y);const enemy=b.kind==='player'?this.enemies.getSnapshot(t.id):null;
+  const elements=new Set<'ice'|'poison'|'fire'>();for(const t of targets){const s=this.mutations.statuses(t.id);if(s.chilled||s.frozen)elements.add('ice');if(s.poisoned)elements.add('poison');if(s.burning)elements.add('fire');}this.presentation.push({type:'explosion',x:b.x,y:b.y,radius:b.request.splashRadius,weapon:b.kind==='player'?b.request.weaponId:undefined,elements:[...elements],...(implosion?{meta:buildBoonMeta(this.combat.build,'implosion-grenade',{form:gravityForm,tier:2})}:{})});const cause={chainId:b.request.mutationShotId??this.combat.nextMutationEventId('blast'),depth:0};for(const t of targets){const distance=Math.hypot(t.x-b.x,t.y-b.y);const enemy=b.kind==='player'?this.enemies.getSnapshot(t.id):null;
    const edgeDistance=Math.max(0,distance-t.radius);
    const coreHit=b.kind==='player'&&(t.id===directHit||edgeDistance<=28);
    let multiplier=1;
@@ -2805,7 +2815,7 @@ export class DepthGame {
     if(b.kind==='player'&&r.damage>0)this.mutations.weaponImpact(cause.chainId,'rocket',t,outward,r,{blastScale:coreHit?1:n/blastDamage});
      if(directContact&&r.damage>0){const prevSwap=this.lastHitSwap.get(t.id);const swapped=prevSwap!==undefined&&prevSwap!==this.combat.weaponSwapRevision;this.lastHitSwap.set(t.id,this.combat.weaponSwapRevision);this.mutations.evolution.directHit(t,swapped);this.support.contact(b.hitReceipt?.support,t,b,r.died,phase,0);crossfireContact?.(t,cause.chainId);}if(r.died){this.mutations.kill(t,'direct',cause);if(b.kind==='grenade')grenadeKills++;}}}
   if(b.kind==='player')this.mutations.evolution.rocket(b,b.request);
-  if(implosion&&grenadeKills>=boonStat(this.combat.build,'implosion-grenade','kills')&&this.grenadeRefunds<boonStat(this.combat.build,'implosion-grenade','refunds')&&this.combat.addGrenades(1)){this.grenadeRefunds++;this.runStats.recordDiagProc('boon:implosion-grenade');if(gravityForm)this.cardPaid('boon:implosion-grenade',this.player.x,this.player.y,false,'Grenade refunded');this.presentation.push({type:'boon',boon:'charge',x:this.player.x,y:this.player.y});}}
+  if(implosion&&grenadeKills>=boonStat(this.combat.build,'implosion-grenade','kills')&&this.grenadeRefunds<boonStat(this.combat.build,'implosion-grenade','refunds')&&this.combat.addGrenades(1)){this.grenadeRefunds++;this.runStats.recordDiagProc('boon:implosion-grenade');if(gravityForm)this.cardPaid('boon:implosion-grenade',this.player.x,this.player.y,false,'Grenade refunded');this.presentation.push({type:'boon',boon:'charge',x:this.player.x,y:this.player.y,meta:buildBoonMeta(this.combat.build,'implosion-grenade',{form:gravityForm,tier:2})});}}
  /** Static preview and moving-target projectile sweeps share entry and cover checks. */
  private shotContactEntry(from:Point,next:Point,target:Point,
   start:Point,end:Point,origin:Point,radius:number,shotRadius:number,impact:{x:number;y:number}){
@@ -3216,7 +3226,7 @@ export class DepthGame {
     }
     this.mutations.checkShotSegment(relayFrom,end,true);
    }
-   if(!done&&wallBlocked){b.x=from.x;b.y=from.y;if(b.request.splashRadius)this.blast(b);else{if(b.kind==='player'&&this.combat.hasMutation('ricochet-rounds')){const bounceShot=b.request.mutationShotId??this.combat.nextMutationEventId('wall');const bank=handlingOf(this.combat.build,'ricochet-rounds')==='a'?wallContact(airspace(this.geometry),from,next,b.request.radius):undefined;const victim=this.mutations.wallBounce(bounceShot,bank?{x:bank.x+bank.normal.x*.01,y:bank.y+bank.normal.y*.01}:from);
+   if(!done&&wallBlocked){b.x=from.x;b.y=from.y;if(b.request.splashRadius)this.blast(b);else{if(b.kind==='player'&&this.combat.hasMutation('ricochet-rounds')){const bounceShot=b.request.mutationShotId??this.combat.nextMutationEventId('wall');const bank=handlingOf(this.combat.build,'ricochet-rounds')==='a'?wallContact(airspace(this.geometry),from,next,b.request.radius):undefined;const victim=this.mutations.wallBounce(bounceShot,bank?{x:bank.x+bank.normal.x*.01,y:bank.y+bank.normal.y*.01}:from,bank?.normal);
      if(bank&&victim&&this.stations.markId(this.elapsed*1000)===victim.id){
       const x=-bank.normal.y,y=bank.normal.x;
       const sign=x*Math.cos(b.request.angle)+y*Math.sin(b.request.angle)<0?-1:1;
@@ -3496,7 +3506,7 @@ export class DepthGame {
   this.feedbackBatch=true;try{this.abilities.update(ms,this.activeHazard==='jam'?DRAFT_TUNING.hazard.rechargeRate:1);}finally{this.flushFeedback();}this.player.vx=dt?(this.player.x-frameX)/dt:0;this.player.vy=dt?(this.player.y-frameY)/dt:0;this.player.moving=Math.hypot(this.player.vx,this.player.vy)>3;this.syncOverclock(weaponOverclock);if(this.status!=='playing')return;
   if(this.survival?.travel(this.player))this.streamDeck(this.survival);
   const reloadBefore=this.combat.snapshot;this.combat.regenerateReserves(ms);this.combat.update(ms,input.fire);if(reloadBefore.reloading&&!this.combat.snapshot.reloading&&this.combat.snapshot.magazine>reloadBefore.magazine){this.mutations.completedReload(this.player);this.support.reloaded();if(familyBonuses(this.combat.build).recovery&&this.tacticalLogisticsArmored<12){const gained=this.combat.restoreArmor(1);this.tacticalLogisticsArmored+=gained;}}if(input.fire){const shots=this.discharge(ms);if(shots.length){this.lastWeaponDischargeAt=this.elapsed;this.runStats.recordShot();const hitReceipt={hit:false,swap:this.combat.weaponSwapRevision,support:this.support.shot(shots[0].weaponId,this.player,this.player.angle)};if(this.combat.snapshot.magazine===0)this.mutations.evolution.empty(this.player.angle);
-  this.presentation.push({type:'shot',form:shots[0].form,x:this.player.x,y:this.player.y,weapon:shots[0].weaponId,angle:this.player.angle});for(const request of shots)this.bullets.push({sourceX:this.player.x,sourceY:this.player.y,x:this.player.x,y:this.player.y,life:2,kind:'player',request,hitReceipt,tracker:new ProjectileHitTracker(request.penetration)});}}this.combat.reloadIfEmpty();this.player.reloading=this.combat.isReloading;this.player.firing=!this.player.reloading&&(Boolean(input.fire)||this.elapsed-this.lastWeaponDischargeAt<=0.28);
+  this.presentation.push({type:'shot',form:shots[0].form,x:this.player.x,y:this.player.y,weapon:shots[0].weaponId,angle:this.player.angle,...(shots[0].bullRush?{bullRush:true,bullRushForm:handlingOf(this.combat.build,'bull-rush')}:{})});for(const request of shots)this.bullets.push({sourceX:this.player.x,sourceY:this.player.y,x:this.player.x,y:this.player.y,life:2,kind:'player',request,hitReceipt,tracker:new ProjectileHitTracker(request.penetration)});}}this.combat.reloadIfEmpty();this.player.reloading=this.combat.isReloading;this.player.firing=!this.player.reloading&&(Boolean(input.fire)||this.elapsed-this.lastWeaponDischargeAt<=0.28);
   const previousTargets=this.previousTargetPositions;
   this.previousTargetSample=ms>0?{revision:this.roomRevision,at:this.elapsed,ms}:undefined;
   previousTargets.clear();

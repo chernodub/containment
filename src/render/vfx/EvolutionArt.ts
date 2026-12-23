@@ -26,6 +26,12 @@ import {
   drawArcMuzzle,
   type ArcDrawContext,
 } from './arcFx';
+import {
+  drawOrdnanceLiveSignature,
+  drawOrdnanceMuzzle,
+  drawOrdnanceStroke,
+  type OrdnanceDrawContext,
+} from './ordnanceFx';
 
 const amber = new Color(BOON_PALETTE.pyro.primary),
   white = new Color(BOON_PALETTE.pyro.core),
@@ -75,6 +81,7 @@ export class EvolutionArt {
     if (drawCryoMuzzle(q, this.meshPool, x, y, z, a, form, t, this.low)) return;
     if (drawPyroEvolvedMuzzle(q, x, y, z, a, form, t)) return;
     if (drawArcMuzzle(q, x, y, z, a, form, t)) return;
+    if (drawOrdnanceMuzzle(q, this.meshPool, x, y, z, a, form, t, this.low)) return;
     const frost = form === 'Rime' || form === 'Sleet' || form === 'Hail' || form === 'Prism';
     const spark = form === 'Circuit' || form === 'Fork' || form === 'Halo';
     const fire = form === 'Flare' || form === 'Fuse' || form === 'Daybreak';
@@ -109,6 +116,7 @@ export class EvolutionArt {
   };
   private readonly pyroCtx: PyroDrawContext;
   private readonly arcCtx: ArcDrawContext;
+  private readonly ordCtx: OrdnanceDrawContext;
   constructor(
     private q: BoonBatch,
     readonly meshPool?: BoonMeshPool,
@@ -124,6 +132,15 @@ export class EvolutionArt {
       spawn3D: false,
     };
     this.arcCtx = {
+      batch: q,
+      meshPool,
+      feedback: this.cryoFb,
+      time: 0,
+      low: false,
+      calm: false,
+      spawn3D: false,
+    };
+    this.ordCtx = {
       batch: q,
       meshPool,
       feedback: this.cryoFb,
@@ -169,6 +186,10 @@ export class EvolutionArt {
     this.arcCtx.low = low;
     this.arcCtx.calm = calm;
     this.arcCtx.spawn3D = false;
+    this.ordCtx.time = time;
+    this.ordCtx.low = low;
+    this.ordCtx.calm = calm;
+    this.ordCtx.spawn3D = false;
     this.spare = Math.max(0, this.q.remaining - (low ? 136 : 330));
     this.debtLiveThisFrame = false;
     this.drawMuzzle(dt);
@@ -193,6 +214,7 @@ export class EvolutionArt {
       phase = t * 5;
     if (drawPyroEvolutionLive(this.pyroCtx, kind, x, z, r, left, u, v, !!to, meta)) return;
     if (drawArcLiveSignature(this.arcCtx, kind, x, z, r, left, u, v, !!to, meta)) return;
+    if (drawOrdnanceLiveSignature(this.ordCtx, kind, x, z, u, v, left)) return;
     switch (kind) {
       case 'wire':
         if (to) q.line(x, .44, z, u, .44, v, .062, arc, .46 * fade, .32, Cut.Discharge);
@@ -343,6 +365,11 @@ export class EvolutionArt {
     }
     this.arcCtx.spawn3D = !s.meshSpawned;
     if (drawArcEvolutionStroke(this.arcCtx, { kind, x, z, u, v, r, t, age: s.age, life: s.life, meta: s.meta })) {
+      s.meshSpawned = true;
+      return;
+    }
+    this.ordCtx.spawn3D = !s.meshSpawned;
+    if (drawOrdnanceStroke(this.ordCtx, { kind, x, z, u, v, r, t, age: s.age, life: s.life, meta: s.meta })) {
       s.meshSpawned = true;
       return;
     }

@@ -346,6 +346,21 @@ export class CombatSystem {
   #bullRushBurstRounds = 0;
 
   #bullRushAngle = 0;
+  /** Presentation-only snapshot of active Bull Rush primed/burst window. */
+  get bullRushState(): { readonly remainingMs: number; readonly durationMs: number; readonly angle: number; readonly form?: 'a' | 'b'; readonly inBurst: boolean } | null {
+    if (!this.hasMutation('bull-rush') || this.#dead) return null;
+    const form = handlingOf(this.#build, 'bull-rush');
+    const inBurst = !!form && this.#bullRushBurstMs > 0 && this.#bullRushBurstRounds > 0;
+    if (this.#bullRushRemainingMs <= 0 && !inBurst) return null;
+    const durationMs = form ? (handlingNumber(this.#build, 'bull-rush', inBurst ? 'burstMs' : 'window') ?? 1250) : boonStat(this.#build, 'bull-rush', 'window');
+    return {
+      remainingMs: inBurst ? this.#bullRushBurstMs : this.#bullRushRemainingMs,
+      durationMs,
+      angle: this.#bullRushAngle,
+      form,
+      inBurst,
+    };
+  }
   landBullRush(point: {x:number;y:number}, start: {x:number;y:number}): void {
     const form = handlingOf(this.#build,'bull-rush');
     if (!form || !this.hasMutation('bull-rush') || this.#dead) return;
