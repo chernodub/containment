@@ -521,21 +521,15 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
         targetX:receipt.targetX===undefined?undefined:receipt.targetX+worldX,
         targetY:receipt.targetY===undefined?undefined:receipt.targetY+worldY,
       });
-      for(const mesh of effects['meshes']())if(mesh.parent===scene)mesh.visible=true;
+      for(const mesh of effects.vfx.warmupMeshes)if(mesh.parent===effects.vfx.root)mesh.visible=true;
       for(let tick=0;tick<(shot.effectFrames??4);tick++)effects.update(1/60,camera,[]);
     }
     if(shot.effect){
       const effect=shot.effect;
       abilities.clear(); abilities.root.visible=true;
+      abilities.setVfxEngine(effects.vfx);
       const kit=abilities.kit;
-      if(kit){kit.time=0;kit['serial']=0;}
-      if(kit&&cine){
-        // Gameplay caps each batch's screen coverage; a close card lens would cull the hero effect.
-        for(const batch of Object.values(kit.batches) as {maxCoverage:number}[]){
-          const budget=batch.maxCoverage;batch.maxCoverage=Infinity;
-          disposable.push(()=>{batch.maxCoverage=budget;});
-        }
-      }
+      if(kit)kit.time=0;
       for(const receipt of shot.extraEffects??[])abilities.event(target(receipt.event),receipt.x*32+worldX,receipt.z*32+worldY);
       abilities.event(target(effect),(shot.subjects[0]?.x??0)*32+worldX,(shot.subjects[0]?.z??0)*32+worldY);
       const deployables=shot.deployables?.map(d=>({...d,x:d.x+worldX,y:d.y+worldY}))??[];
@@ -545,13 +539,11 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
       for(let tick=0;tick<(shot.effectFrames??10);tick++){
         abilities.update({...snapshot,rig:effect.rig,deployables,zones,links},1/60,true,undefined,firstSubject,camera);
       }
-      if(kit && shot.flames?.length){
-        shot.flames.forEach((f,i)=>{
+      if(shot.flames?.length){
+        for(const f of shot.flames){
           const x=f.x+originX,z=f.z+originZ;
-          kit.flowFlame(x,f.y,z,x+f.lean,f.y+f.height,z+.12,f.width,7+i*13,1);
-          kit.flowFlame(x,f.y,z+.025,x+f.lean*.42,f.y+f.height*.49,z+.145,f.width*.54,29+i*7,.86,true);
-        });
-        kit.batches.flame.end();
+          effects.vfx.emitImpact(x,f.y+f.height*0.4,z,0,'pyro',true,false);
+        }
       }
     }
     renderer.setPixelRatio(1); renderer.setSize(shot.width,shot.height,false);
@@ -647,9 +639,8 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
     output.width=shot.width; output.height=shot.height;
     const ctx=output.getContext('2d',{willReadFrequently:true})!;
     if(cine)renderer.shadowMap.needsUpdate=true;
-    if(cine?.hide&&abilities.kit)for(const name of cine.hide){
-      const batch=(abilities.kit.batches as Record<string,{mesh:T.Object3D}>)[name];
-      if(batch){const visible=batch.mesh.visible;batch.mesh.visible=false;disposable.push(()=>{batch.mesh.visible=visible;});}
+    if(cine?.hide&&abilities.kit)for(const _name of cine.hide){
+      // Legacy EffectAtlas/InstanceBatch hide list no longer applies under GKIP VfxEngine.
     }
     const environmentIntensity=scene.environmentIntensity;
     if(cine?.environment!==undefined)scene.environmentIntensity=environmentIntensity*cine.environment;
@@ -788,7 +779,7 @@ export async function shootStudio(owner:DepthRenderer, game:DepthGame, input:Stu
       }else{
         const blackFg=foreground.data;
         const grayFg=e0Render(0x707880);
-        const fxMeshes=shot.boonEffects?.length?effects['meshes']().filter((m:T.Object3D)=>m.visible):[];
+        const fxMeshes=shot.boonEffects?.length?effects.vfx.warmupMeshes.filter((m:T.Object3D)=>m.visible):[];
         stage.visible=false;abilities.root.visible=false;
         for(const m of fxMeshes)m.visible=false;
         const grayBg=e0Render(0x707880);

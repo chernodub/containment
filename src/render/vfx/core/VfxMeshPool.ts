@@ -1,0 +1,407 @@
+import * as T from 'three';
+import { bindPriorityMask } from '../../abilities/PriorityMask';
+import { submitInstances, uploadPrefix } from '../../InstanceUploads';
+import { coreGain, midGain, VFX_PALETTE, type VfxPaletteId } from './VfxPalette';
+import {
+  createFallbackSolidGeometries,
+  getLoadedSolidTemplates,
+  loadVfxSolidKit,
+  VFX_SOLID_KINDS,
+  type VfxSolidKind,
+} from './VfxMeshAssets';
+
+export interface SolidMeshSpawn {
+  kind: VfxSolidKind;
+  palette: VfxPaletteId;
+  x: number; y: number; z: number;
+  vx?: number; vy?: number; vz?: number;
+  gravity?: number;
+  scale0: number | readonly [number, number, number];
+  scale1?: number | readonly [number, number, number];
+  rotX?: number; rotY?: number; rotZ?: number;
+  spinX?: number; spinY?: number; spinZ?: number;
+  life: number;
+  hdr?: number;
+  /** Initial dissolve in [0, 1]. Default 0 (solid). */
+  dissolve0?: number;
+  /** Start normalized age of cutout dissolve. Default 0.62. */
+  dissolveStart?: number;
+}
+
+const HIGH_PER_KIND = 48;
+const LOW_PER_KIND = 16;
+
+const VERTEX_SHADER = /* glsl */ `
+attribute vec4 aState;
+attribute vec3 aInk;
+attribute vec3 aMid;
+attribute vec3 aCore;
+
+varying vec3 vNormalView;
+varying vec3 vViewPos;
+varying vec3 vLocalPos;
+varying vec4 vState;
+varying vec3 vInk;
+varying vec3 vMid;
+varying vec3 vCore;
+
+void main(){
+  vLocalPos = position;
+  vState = aState;
+  vInk = aInk;
+  vMid = aMid;
+  vCore = aCore;
+  vec3 worldN = mat3(instanceMatrix) * normal;
+  vNormalView = normalize(normalMatrix * worldN);
+  vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+  vViewPos = -mv.xyz;
+  gl_Position = projectionMatrix * mv;
+}
+`;
+
+const FRAGMENT_SHADER = /* glsl */ `
+uniform float uFlashScale;
+uniform float uHdrCap;
+
+varying vec3 vNormalView;
+varying vec3 vViewPos;
+varying vec3 vLocalPos;
+varying vec4 vState;
+varying vec3 vInk;
+varying vec3 vMid;
+varying vec3 vCore;
+
+float cHash(vec2 p){
+  p = fract(p * vec2(127.1, 311.7));
+  p += dot(p, p + 34.23);
+  return fract(p.x * p.y);
+}
+
+void main(){
+  float dissolve = clamp(vState.x, 0.0, 1.0);
+  float hdr = vState.y;
+
+  // Crisp height/radial cutout dissolve on decay — ZERO soft FBM alpha ghosts
+  if(dissolve > 0.001){
+    float pat = fract(vLocalPos.y * 0.55 + length(vLocalPos.xz) * 0.35 + cHash(floor(vLocalPos.xz * 6.0)) * 0.25);
+    if(pat < dissolve) discard;
+  }
+
+  vec3 n = normalize(vNormalView);
+  vec3 v = normalize(vViewPos);
+  vec3 l = normalize(vec3(-0.42, 0.78, 0.46));
+
+  // 2-step directional cel lighting
+  float ndl = dot(n, l);
+  float shade = ndl > 0.12 ? 1.0 : 0.54;
+
+  // Sharp specular facet highlight
+  vec3 h = normalize(l + v);
+  float spec = step(0.84, max(0.0, dot(n, h)));
+
+  // Bold Fresnel division-ink rim
+  float fresnel = 1.0 - max(0.0, dot(n, v));
+  float inkRim = smoothstep(0.58, 0.66, fresnel);
+
+  vec3 fillCol = vMid * shade;
+  fillCol = mix(fillCol, vCore, spec * 0.92);
+  fillCol = min(fillCol * hdr * uFlashScale, vec3(uHdrCap));
+
+  // Cutout edge flash right along dissolve boundary
+  float dissolveEdge = dissolve > 0.01 ? step(fract(vLocalPos.y * 0.55 + length(vLocalPos.xz) * 0.35 + cHash(floor(vLocalPos.xz * 6.0)) * 0.25), dissolve + 0.07) : 0.0;
+  fillCol = mix(fillCol, min(vCore * hdr * uFlashScale, vec3(uHdrCap)), dissolveEdge);
+
+  vec3 col = mix(fillCol, vInk, inkRim);
+  gl_FragColor = vec4(col, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}
+`;
+
+interface SolidBucket {
+  readonly kind: VfxSolidKind;
+  readonly mesh: T.InstancedMesh;
+  readonly attrState: T.InstancedBufferAttribute;
+  readonly attrInk: T.InstancedBufferAttribute;
+  readonly attrMid: T.InstancedBufferAttribute;
+  readonly attrCore: T.InstancedBufferAttribute;
+  count: number;
+  readonly x: Float32Array;
+  readonly y: Float32Array;
+  readonly z: Float32Array;
+  readonly vx: Float32Array;
+  readonly vy: Float32Array;
+  readonly vz: Float32Array;
+  readonly gravity: Float32Array;
+  readonly s0x: Float32Array; readonly s0y: Float32Array; readonly s0z: Float32Array;
+  readonly s1x: Float32Array; readonly s1y: Float32Array; readonly s1z: Float32Array;
+  readonly rx: Float32Array; readonly ry: Float32Array; readonly rz: Float32Array;
+  readonly sx: Float32Array; readonly sy: Float32Array; readonly sz: Float32Array;
+  readonly age: Float32Array;
+  readonly life: Float32Array;
+  readonly hdr: Float32Array;
+  readonly dissolve0: Float32Array;
+  readonly dissolveStart: Float32Array;
+  readonly inkRgb: Float32Array;
+  readonly midRgb: Float32Array;
+  readonly coreRgb: Float32Array;
+}
+
+/**
+ * Unified 3D solid mesh pool using ONE `GraphicCel3DMaterial` for all 11 solid kinds.
+ * Zero blurry volumetric FBM noise shells.
+ */
+export class VfxMeshPool {
+  readonly root = new T.Group();
+  readonly material: T.ShaderMaterial;
+  readonly warmupMeshes: T.InstancedMesh[] = [];
+  private readonly buckets = new Map<VfxSolidKind, SolidBucket>();
+  private capPerKind = HIGH_PER_KIND;
+  private low = false;
+  private reducedMotion = false;
+  private readonly dummy = new T.Object3D();
+  private readyPromise: Promise<void> | null = null;
+  private disposed = false;
+
+  constructor(parent: T.Object3D, emptyPriorityTexture: T.Texture) {
+    this.root.name = 'vfx-gkip-solids';
+    parent.add(this.root);
+
+    this.material = new T.ShaderMaterial({
+      uniforms: {
+        uFlashScale: { value: 1 },
+        uHdrCap: { value: 5.5 },
+      },
+      vertexShader: VERTEX_SHADER,
+      fragmentShader: FRAGMENT_SHADER,
+      transparent: true,
+      depthTest: true,
+      depthWrite: true,
+      side: T.FrontSide,
+    });
+    this.material.customProgramCacheKey = () => 'vfx-gkip-cel3d-v1';
+    bindPriorityMask(this.material, emptyPriorityTexture, true, 0.25);
+
+    const templates = getLoadedSolidTemplates() ?? createFallbackSolidGeometries();
+    for (const kind of VFX_SOLID_KINDS) {
+      const geo = templates[kind].clone();
+      const attrState = new T.InstancedBufferAttribute(new Float32Array(HIGH_PER_KIND * 4), 4).setUsage(T.DynamicDrawUsage);
+      const attrInk = new T.InstancedBufferAttribute(new Float32Array(HIGH_PER_KIND * 3), 3).setUsage(T.DynamicDrawUsage);
+      const attrMid = new T.InstancedBufferAttribute(new Float32Array(HIGH_PER_KIND * 3), 3).setUsage(T.DynamicDrawUsage);
+      const attrCore = new T.InstancedBufferAttribute(new Float32Array(HIGH_PER_KIND * 3), 3).setUsage(T.DynamicDrawUsage);
+      geo.setAttribute('aState', attrState);
+      geo.setAttribute('aInk', attrInk);
+      geo.setAttribute('aMid', attrMid);
+      geo.setAttribute('aCore', attrCore);
+
+      const mesh = new T.InstancedMesh(geo, this.material, HIGH_PER_KIND);
+      mesh.name = `vfx-solid-${kind}`;
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      this.root.add(mesh);
+      this.warmupMeshes.push(mesh);
+
+      this.buckets.set(kind, {
+        kind, mesh, attrState, attrInk, attrMid, attrCore, count: 0,
+        x: new Float32Array(HIGH_PER_KIND), y: new Float32Array(HIGH_PER_KIND), z: new Float32Array(HIGH_PER_KIND),
+        vx: new Float32Array(HIGH_PER_KIND), vy: new Float32Array(HIGH_PER_KIND), vz: new Float32Array(HIGH_PER_KIND),
+        gravity: new Float32Array(HIGH_PER_KIND),
+        s0x: new Float32Array(HIGH_PER_KIND), s0y: new Float32Array(HIGH_PER_KIND), s0z: new Float32Array(HIGH_PER_KIND),
+        s1x: new Float32Array(HIGH_PER_KIND), s1y: new Float32Array(HIGH_PER_KIND), s1z: new Float32Array(HIGH_PER_KIND),
+        rx: new Float32Array(HIGH_PER_KIND), ry: new Float32Array(HIGH_PER_KIND), rz: new Float32Array(HIGH_PER_KIND),
+        sx: new Float32Array(HIGH_PER_KIND), sy: new Float32Array(HIGH_PER_KIND), sz: new Float32Array(HIGH_PER_KIND),
+        age: new Float32Array(HIGH_PER_KIND), life: new Float32Array(HIGH_PER_KIND),
+        hdr: new Float32Array(HIGH_PER_KIND), dissolve0: new Float32Array(HIGH_PER_KIND), dissolveStart: new Float32Array(HIGH_PER_KIND),
+        inkRgb: new Float32Array(HIGH_PER_KIND * 3),
+        midRgb: new Float32Array(HIGH_PER_KIND * 3),
+        coreRgb: new Float32Array(HIGH_PER_KIND * 3),
+      });
+    }
+  }
+
+  get activeCount(): number {
+    let total = 0;
+    for (const b of this.buckets.values()) total += b.count;
+    return total;
+  }
+
+  prepare(): Promise<void> {
+    if (this.readyPromise) return this.readyPromise;
+    this.readyPromise = loadVfxSolidKit().then(templates => {
+      if (this.disposed) return;
+      for (const [kind, bucket] of this.buckets) {
+        const next = templates[kind].clone();
+        next.setAttribute('aState', bucket.attrState);
+        next.setAttribute('aInk', bucket.attrInk);
+        next.setAttribute('aMid', bucket.attrMid);
+        next.setAttribute('aCore', bucket.attrCore);
+        const old = bucket.mesh.geometry;
+        bucket.mesh.geometry = next;
+        old.dispose();
+      }
+    });
+    return this.readyPromise;
+  }
+
+  setOptions(low: boolean, reducedMotion: boolean, flashScale: number): void {
+    this.low = low;
+    this.reducedMotion = reducedMotion;
+    this.capPerKind = low ? LOW_PER_KIND : HIGH_PER_KIND;
+    this.material.uniforms.uFlashScale.value = flashScale;
+    this.material.uniforms.uHdrCap.value = low ? 1.25 : 5.5;
+    for (const b of this.buckets.values()) if (b.count > this.capPerKind) b.count = this.capPerKind;
+  }
+
+  spawn(spec: SolidMeshSpawn): boolean {
+    const b = this.buckets.get(spec.kind);
+    if (!b || b.count >= this.capPerKind) return false;
+    const i = b.count++;
+    const pal = VFX_PALETTE[spec.palette];
+    const motion = this.reducedMotion ? 0.35 : 1;
+    b.x[i] = spec.x; b.y[i] = spec.y; b.z[i] = spec.z;
+    b.vx[i] = (spec.vx ?? 0) * motion; b.vy[i] = (spec.vy ?? 0) * motion; b.vz[i] = (spec.vz ?? 0) * motion;
+    b.gravity[i] = spec.gravity ?? 0;
+
+    const s0 = spec.scale0;
+    const s1 = spec.scale1 ?? s0;
+    if (typeof s0 === 'number') { b.s0x[i] = b.s0y[i] = b.s0z[i] = s0; }
+    else { b.s0x[i] = s0[0]; b.s0y[i] = s0[1]; b.s0z[i] = s0[2]; }
+    if (typeof s1 === 'number') { b.s1x[i] = b.s1y[i] = b.s1z[i] = s1; }
+    else { b.s1x[i] = s1[0]; b.s1y[i] = s1[1]; b.s1z[i] = s1[2]; }
+
+    b.rx[i] = spec.rotX ?? 0; b.ry[i] = spec.rotY ?? 0; b.rz[i] = spec.rotZ ?? 0;
+    b.sx[i] = (spec.spinX ?? 0) * motion; b.sy[i] = (spec.spinY ?? 0) * motion; b.sz[i] = (spec.spinZ ?? 0) * motion;
+    b.age[i] = 0; b.life[i] = Math.max(0.05, spec.life);
+    b.hdr[i] = spec.hdr ?? 1;
+    b.dissolve0[i] = spec.dissolve0 ?? 0;
+    b.dissolveStart[i] = spec.dissolveStart ?? 0.62;
+
+    const i3 = i * 3;
+    const mGain = midGain(pal, this.low);
+    const cGain = coreGain(pal, this.low);
+    b.inkRgb[i3] = pal.ink[0]; b.inkRgb[i3 + 1] = pal.ink[1]; b.inkRgb[i3 + 2] = pal.ink[2];
+    b.midRgb[i3] = pal.mid[0] * mGain; b.midRgb[i3 + 1] = pal.mid[1] * mGain; b.midRgb[i3 + 2] = pal.mid[2] * mGain;
+    b.coreRgb[i3] = pal.core[0] * cGain; b.coreRgb[i3 + 1] = pal.core[1] * cGain; b.coreRgb[i3 + 2] = pal.core[2] * cGain;
+    return true;
+  }
+
+  private swapRemove(b: SolidBucket, i: number): void {
+    const last = --b.count;
+    if (i === last) return;
+    b.x[i] = b.x[last]; b.y[i] = b.y[last]; b.z[i] = b.z[last];
+    b.vx[i] = b.vx[last]; b.vy[i] = b.vy[last]; b.vz[i] = b.vz[last];
+    b.gravity[i] = b.gravity[last];
+    b.s0x[i] = b.s0x[last]; b.s0y[i] = b.s0y[last]; b.s0z[i] = b.s0z[last];
+    b.s1x[i] = b.s1x[last]; b.s1y[i] = b.s1y[last]; b.s1z[i] = b.s1z[last];
+    b.rx[i] = b.rx[last]; b.ry[i] = b.ry[last]; b.rz[i] = b.rz[last];
+    b.sx[i] = b.sx[last]; b.sy[i] = b.sy[last]; b.sz[i] = b.sz[last];
+    b.age[i] = b.age[last]; b.life[i] = b.life[last];
+    b.hdr[i] = b.hdr[last]; b.dissolve0[i] = b.dissolve0[last]; b.dissolveStart[i] = b.dissolveStart[last];
+    const i3 = i * 3, l3 = last * 3;
+    b.inkRgb[i3] = b.inkRgb[l3]; b.inkRgb[i3 + 1] = b.inkRgb[l3 + 1]; b.inkRgb[i3 + 2] = b.inkRgb[l3 + 2];
+    b.midRgb[i3] = b.midRgb[l3]; b.midRgb[i3 + 1] = b.midRgb[l3 + 1]; b.midRgb[i3 + 2] = b.midRgb[l3 + 2];
+    b.coreRgb[i3] = b.coreRgb[l3]; b.coreRgb[i3 + 1] = b.coreRgb[l3 + 1]; b.coreRgb[i3 + 2] = b.coreRgb[l3 + 2];
+  }
+
+  update(dt: number): void {
+    const dummy = this.dummy;
+    for (const b of this.buckets.values()) {
+      let out = 0;
+      for (let i = 0; i < b.count; ) {
+        b.age[i] += dt;
+        if (b.age[i] >= b.life[i]) {
+          this.swapRemove(b, i);
+          continue;
+        }
+        b.vy[i] -= b.gravity[i] * dt;
+        b.x[i] += b.vx[i] * dt;
+        b.y[i] += b.vy[i] * dt;
+        b.z[i] += b.vz[i] * dt;
+        if (b.gravity[i] > 0 && b.y[i] < 0.04) {
+          b.y[i] = 0.04;
+          b.vy[i] = Math.abs(b.vy[i]) * 0.25;
+          b.vx[i] *= 0.65;
+          b.vz[i] *= 0.65;
+        }
+        b.rx[i] += b.sx[i] * dt;
+        b.ry[i] += b.sy[i] * dt;
+        b.rz[i] += b.sz[i] * dt;
+
+        const t = b.age[i] / b.life[i];
+        const ease = 1 - (1 - t) * (1 - t);
+        dummy.position.set(b.x[i], b.y[i], b.z[i]);
+        dummy.rotation.set(b.rx[i], b.ry[i], b.rz[i]);
+        dummy.scale.set(
+          b.s0x[i] + (b.s1x[i] - b.s0x[i]) * ease,
+          b.s0y[i] + (b.s1y[i] - b.s0y[i]) * ease,
+          b.s0z[i] + (b.s1z[i] - b.s0z[i]) * ease,
+        );
+        dummy.updateMatrix();
+        b.mesh.setMatrixAt(out, dummy.matrix);
+
+        const ds = b.dissolveStart[i];
+        const dis = t <= ds ? b.dissolve0[i] : Math.min(1, b.dissolve0[i] + (1 - b.dissolve0[i]) * ((t - ds) / Math.max(0.01, 1 - ds)));
+        b.attrState.setXYZW(out, dis, b.hdr[i], 0, 0);
+        const i3 = i * 3;
+        b.attrInk.setXYZ(out, b.inkRgb[i3], b.inkRgb[i3 + 1], b.inkRgb[i3 + 2]);
+        b.attrMid.setXYZ(out, b.midRgb[i3], b.midRgb[i3 + 1], b.midRgb[i3 + 2]);
+        b.attrCore.setXYZ(out, b.coreRgb[i3], b.coreRgb[i3 + 1], b.coreRgb[i3 + 2]);
+        out++;
+        i++;
+      }
+      submitInstances(b.mesh, out);
+      if (out > 0) {
+        uploadPrefix(b.attrState, out);
+        uploadPrefix(b.attrInk, out);
+        uploadPrefix(b.attrMid, out);
+        uploadPrefix(b.attrCore, out);
+      }
+    }
+  }
+
+  warm(): () => void {
+    const saved: Array<{ mesh: T.InstancedMesh; count: number }> = [];
+    for (const b of this.buckets.values()) {
+      saved.push({ mesh: b.mesh, count: b.mesh.count });
+      if (b.mesh.count === 0) {
+        this.dummy.position.set(0, -40, 0);
+        this.dummy.scale.set(0.001, 0.001, 0.001);
+        this.dummy.updateMatrix();
+        b.mesh.setMatrixAt(0, this.dummy.matrix);
+        b.attrState.setXYZW(0, 0, 1, 0, 0);
+        b.attrInk.setXYZ(0, 0, 0, 0);
+        b.attrMid.setXYZ(0, 1, 1, 1);
+        b.attrCore.setXYZ(0, 1, 1, 1);
+        b.mesh.count = 1;
+        b.mesh.instanceMatrix.needsUpdate = true;
+        b.attrState.needsUpdate = true;
+        b.attrInk.needsUpdate = true;
+        b.attrMid.needsUpdate = true;
+        b.attrCore.needsUpdate = true;
+      }
+    }
+    return () => {
+      for (const s of saved) s.mesh.count = s.count;
+    };
+  }
+
+  clear(): void {
+    for (const b of this.buckets.values()) {
+      b.count = 0;
+      b.mesh.count = 0;
+    }
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const b of this.buckets.values()) {
+      b.mesh.geometry.dispose();
+      b.mesh.dispose();
+    }
+    this.buckets.clear();
+    this.material.dispose();
+    this.root.removeFromParent();
+  }
+}

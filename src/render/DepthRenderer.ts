@@ -130,12 +130,7 @@ export class DepthRenderer {
  readonly renderer:T.WebGLRenderer;readonly scene=new T.Scene();camera:T.OrthographicCamera|T.PerspectiveCamera=new T.PerspectiveCamera(28);
  private readonly pincerPresentation = new PincerPresentation();
  private get roomDepth(){return this.room.depth;}
- private readonly effectManager=new T.LoadingManager();
- private readonly effectImages=new Promise<void>((resolve,reject)=>{
-  this.effectManager.onLoad=resolve;
-  this.effectManager.onError=url=>reject(new Error('Could not load '+url));
- });
- private contextResources=new ContextResources();private afflictions=new AfflictionBatches(new T.TextureLoader(this.effectManager));private healthBars=new EnemyHealthBars();private hudScene=new T.Scene();private supportSetup=new SupportSetupMarkers(this.hudScene);private flightDeckMarker=new FlightDeckMarker(this.hudScene);private surveyPostMarker=new SurveyPostMarker(this.hudScene);private stationMarkers=new StationMarkers(this.hudScene);private settlementMarks=new SettlementMarks(this.hudScene);private actors=new Map<number,ActorModel>();private nests=new Map<number,T.Group>();private queen:ActorModel|null=null;
+ private contextResources=new ContextResources();private afflictions=new AfflictionBatches();private healthBars=new EnemyHealthBars();private hudScene=new T.Scene();private supportSetup=new SupportSetupMarkers(this.hudScene);private flightDeckMarker=new FlightDeckMarker(this.hudScene);private surveyPostMarker=new SurveyPostMarker(this.hudScene);private stationMarkers=new StationMarkers(this.hudScene);private settlementMarks=new SettlementMarks(this.hudScene);private actors=new Map<number,ActorModel>();private nests=new Map<number,T.Group>();private queen:ActorModel|null=null;
  private readonly deckMaps=new DeckMaps();
  private readonly rooms=new Map<string,PreparedRoom>();
  private room=new PreparedRoom();
@@ -260,8 +255,9 @@ export class DepthRenderer {
   this.surfaces=new EnvironmentMaterials(this.renderer.capabilities.getMaxAnisotropy());this.floorMaterial=this.surfaces.floor;this.materialWarmup=new MaterialWarmup(this.surfaces);this.scene.add(this.materialWarmup.root);this.materialWarmup.register(this.title.root);this.materialWarmup.register(this.conditionVisuals.root);this.pincerPresentation.registerWarmup(root=>this.materialWarmup.register(root));this.conditionVisuals.update(null,false,false);
   this.scene.add(this.world,this.player.root,this.pickupInstances.root);this.materialWarmup.register(this.pickupInstances.root);
   this.muzzle=new T.PointLight(0xffc679,0,4.2,2);this.scene.add(this.muzzle);
-  this.effects=new AttackEffects(this.scene,new T.TextureLoader(this.effectManager),this.world);this.effects.setPriorityScene(this.hudScene);
-  this.materialWarmup.register(this.effects.boons.meshPool.root);
+  this.effects=new AttackEffects(this.scene,undefined,this.world);this.effects.setPriorityScene(this.hudScene);
+  this.afflictions.setVfxEngine(this.effects.vfx);
+  this.materialWarmup.register(this.effects.vfx.root);
   this.effects.ichor.bindBoots(this.player.root);
   this.bodyImpacts=new BodyImpacts(this.effects,this.cameraRig,(id,out)=>{
    const corpse=this.corpses.find(c=>c.id===id),anchor=this.ragdolls.position(id);
@@ -283,17 +279,13 @@ export class DepthRenderer {
   this.post=new PostPipeline(this.renderer,this.scene,this.camera);this.post.setOptions(this.options,this.tier);
   // V2: public pooled feedback services, constructed before shader preparation.
   this.interimAbilities.setHostilePrioritySource(this.effects);
+  this.interimAbilities.setVfxEngine(this.effects.vfx);
   this.interimAbilities.bind({
    statusActor:id=>id===-1?this.queen??undefined:this.actors.get(id)??this.corpses.find(c=>c.id===id)?.model,
    lights:this.lighting.pool,
    distortion:this.post.distortion,
    camera:this.cameraRig,
    presentation:this.post,
-   spawnBoonMesh:spec=>this.effects.boons.meshPool.spawn(spec),
-   pushImmediateBoonMesh:spec=>this.effects.boons.meshPool.pushImmediate(spec),
-   spawnCelFlipbook:spec=>this.effects.boons.celFlipbooks.spawn(spec),
-   spawnCelParticle:spec=>this.effects.boons.celParticles.spawn(spec),
-   celRibbons:this.effects.boons.celRibbons,
    emitCastBounce:(x,z,radius,colorHex,strength,duration)=>emitCastPulse(x,z,radius,colorHex,strength,duration,this.tier==='low'),
   });
   // Boss telegraphs share the prepared hostile priority batch.
@@ -410,7 +402,7 @@ export class DepthRenderer {
   const paint=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
   this.assembling=true;
   try{
-   await Promise.all([this.surfaces.ready,this.effectImages,this.prepareAbilityAssets(),this.deckMaps.prepare(),prepareKitAssets()]);
+   await Promise.all([this.surfaces.ready,this.prepareAbilityAssets(),this.deckMaps.prepare(),prepareKitAssets()]);
    for(const [index,node] of nodes.entries()){
     const name=expeditionTemplate(node).name;
     report(32+51*index/nodes.length,'Preparing decks',`${index+1} / ${nodes.length}   ·   ${node.arena?'Infinite · ':''}${name}`);
@@ -507,18 +499,12 @@ export class DepthRenderer {
  /** Decode and upload the shared atlas at startup and restore its GPU binding on recovery. */
  private async prepareAbilityAssets(){
   const generation=this.graphicsGeneration;
-  await Promise.all([this.interimAbilities.prepare(),this.pickupInstances.prepare(this.renderer,root=>this.materialWarmup.register(root)),this.effects.boonMasksReady,this.effects.vfxMeshesReady]);this.checkGraphicsGeneration(generation);
-  this.materialWarmup.register(this.effects.boons.meshPool.root);
-  if(this.effects.boonMasksTexture)this.renderer.initTexture(this.effects.boonMasksTexture);
-  const celAtlas=this.effects.boons.celFlipbooks.material.uniforms.uCelAtlas.value as T.Texture|null;
-  if(celAtlas)this.renderer.initTexture(celAtlas);
-  const kit=this.interimAbilities.kit;if(!kit)return;
+  await Promise.all([this.interimAbilities.prepare(),this.pickupInstances.prepare(this.renderer,root=>this.materialWarmup.register(root)),this.effects.vfxMeshesReady]);this.checkGraphicsGeneration(generation);
+  this.materialWarmup.register(this.effects.vfx.root);
   const root=this.interimAbilities.root;
   if(this.abilityWarmupRoot!==root){
    this.materialWarmup?.register(root);this.contextResources?.track(root);this.abilityWarmupRoot=root;
-   this.post.bindSoftParticles([kit.batches.flame.mesh,kit.batches.smoke.mesh],depth=>this.interimAbilities.setSoftDepth(depth,this.camera.near,this.camera.far,this.camera instanceof T.PerspectiveCamera),()=>kit.atlas.loaded,mesh=>mesh===kit.batches.flame.mesh?kit.batches.flame.needsSoftDepth:kit.batches.smoke.needsSoftDepth);
   }
-  if(kit.atlas.loaded)this.renderer.initTexture(kit.atlas.texture);
  }
  private compileProgress?: (done:number,total:number)=>void;
  /** Generation-aware polling avoids Three's uncancellable async callbacks on a lost context. */
@@ -621,17 +607,13 @@ export class DepthRenderer {
    await this.compilePrepared(this.scene,this.camera);
    const uploadStarted=performance.now();
    const restoreRigVariants=this.player.prepareRigVariants?.();
-   const restoreBoonBatch=this.effects.boons.batch.warm();
-   const restoreBoonMeshes=this.effects.boons.meshPool.warm();
-   const restoreCelFlipbooks=this.effects.boons.celFlipbooks.warm();
-   const restoreCelParticles=this.effects.boons.celParticles.warm();
-   const restoreCelRibbons=this.effects.boons.celRibbons.warm();
+   const restoreVfx=this.effects.vfx.warm();
    try{
     this.renderer.shadowMap.needsUpdate=true;
     const pickups=this.pickupInstances.root;
-    this.warmInstanceBuffers(this.scene,[this.effects.ichor.batch.mesh,this.effects.boons.batch.mesh,...this.effects.boons.meshPool.warmupMeshes,this.effects.boons.celFlipbooks.mesh,this.effects.boons.celParticles.mesh,this.effects.boons.celRibbons.mesh,pickups,...pickups.children]);
+    this.warmInstanceBuffers(this.scene,[this.effects.ichor.batch.mesh,...this.effects.vfx.warmupMeshes,pickups,...pickups.children]);
    }
-   finally{restoreCelRibbons();restoreCelParticles();restoreCelFlipbooks();restoreBoonMeshes();restoreBoonBatch();restoreRigVariants?.();}
+   finally{restoreVfx();restoreRigVariants?.();}
    if(this.preparationTiming)this.preparationTiming.phases.warmRenderWithShadows=performance.now()-uploadStarted;
    // HUD skins and bars draw to the screen after HDR compositing, so they
    // require the screen color-space/tone-mapping program, not the HDR variant.
@@ -1665,21 +1647,8 @@ export class DepthRenderer {
    const id=shot.weapon??'pistol',profile=DISCHARGE[id];
    this.effects.shot(socket,shot.angle??p.angle,id,shot.form,shot.spec,shot.heatFraction);
    if(shot.bullRush){
-    const sa=shot.angle??p.angle,sdx=Math.cos(sa),sdz=Math.sin(sa),parting=shot.bullRushForm==='b';
-    this.effects.boons.meshPool.spawn({
-     kind:'cone',x:socket.x+sdx*.25,y:Math.max(.55,socket.y),z:socket.z+sdz*.25,
-     vx:sdx*3.5,vz:sdz*3.5,scale:parting?[.68,.42,.85]:[.45,.45,1.05],endScale:1.45,
-     rotY:Math.PI*.5-sa,life:parting?.18:.16,color:0xffb454,rimColor:0xfff7db,cover:.24,hdr:3.1,curve:'snap',
-    });
-    if(parting){
-     this.effects.boons.batch.deckRotated(15,p.x/UNIT-sdx*.55,p.y/UNIT-sdz*.55,1.25,1.45,sa+Math.PI,new T.Color(0x8da6bf),.82,.2,1.6);
-    }else if(this.options.bloom){
-     this.effects.boons.meshPool.spawn({
-      kind:'ring',x:socket.x+sdx*.38,y:Math.max(.55,socket.y),z:socket.z+sdz*.38,
-      scale:.22,endScale:.72,rotX:Math.PI*.5,rotY:Math.PI*.5-sa,
-      life:.14,color:0x8da6bf,rimColor:0xfff7db,cover:.2,hdr:2.9,curve:'snap',
-     });
-    }
+    const sa=shot.angle??p.angle,sdx=Math.cos(sa),sdz=Math.sin(sa);
+    this.effects.vfx.emitImpact(socket.x+sdx*.38,Math.max(.55,socket.y),socket.z+sdz*.38,sa,'breacher',shot.bullRushForm==='b',false);
    }
    this.muzzleDuration=this.muzzleLife=profile.life*1.55;
    this.muzzlePeak=profile.light;
@@ -1788,10 +1757,7 @@ export class DepthRenderer {
    this.playerBeacon.update(this.player.root,p.angle,hidden,this.effects.warningNear(p.x/UNIT,p.y/UNIT),dt,blackout,reveal);
    // The mask needs this frame's pose and depth. Draw it before presentation
    // so the full-resolution canvas stays bound through the HUD draw.
-   // Restore solar gold-amber chroma lost in AgX on active Pyro 3D shells (leaves Arc/Cryo on COMBAT_GRADE fast path).
-   if (this.effects.boons.meshPool.readPyroBounds(this.pyroGradeBounds)) {
-    this.post.expandFlameGrade(this.pyroGradeBounds.x, this.pyroGradeBounds.z, this.pyroGradeBounds.radius);
-   }
+   // Post grade stays on the PR #205 COMBAT_GRADE LUT fast path (preserveVfxChroma handles HDR highlights).
    const activeKey=this.lighting.key;
    this.keyLightDir.subVectors(activeKey.position,activeKey.target.position);
    if(this.keyLightDir.lengthSq()>1e-6){
