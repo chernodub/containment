@@ -5,9 +5,11 @@ import type { WeaponSpecId } from '../../game/combat/CombatSystem';
 import { EvolutionArt } from './EvolutionArt';
 import type { VfxEngine } from './core/VfxEngine';
 import type { VfxPaletteId } from './core/VfxPalette';
-import { drawPyroBurst } from './pyroFx';
+import { StampKind, StampOrient } from './core/VfxStampPool';
+import { DECK_Y_ZONE } from './core/VfxMotion';
+import { drawPyroBurst, drawPyroRelay } from './pyroFx';
 import { drawCryoBurst } from './cryoFx';
-import { drawArcBolt, drawArcBurst } from './arcFx';
+import { drawArcBolt, drawArcBurst, drawArcOrb } from './arcFx';
 import { drawOrdnanceBurst } from './ordnanceFx';
 import { drawLogisticsBurst, isLogisticsOrStationId } from './logisticsFx';
 
@@ -33,7 +35,6 @@ function boonPalette(boon?: GameEffect['boon'], element?: string): VfxPaletteId 
 /**
  * Clean-slate boon VFX router backed 100% by `VfxEngine`.
  * All legacy BoonBatch / BoonMeshPool / Cel*Pool / volumetric shaders have been purged.
- * Hero vertical slice lands in PR 2; full catalog lands in PR 3.
  */
 export class BoonVisuals {
   readonly evolution = new EvolutionArt();
@@ -87,7 +88,7 @@ export class BoonVisuals {
 
     if (e.elementalImpact) {
       const el = e.elementalImpact.element;
-      if (el === 'fire') drawPyroBurst(this.vfx, x, z, r, angle);
+      if (el === 'fire') drawPyroBurst(this.vfx, x, z, r, angle, r > 1.4);
       else if (el === 'ice') drawCryoBurst(this.vfx, x, z, r, angle);
       else drawArcBurst(this.vfx, x, z, r);
       return true;
@@ -104,15 +105,36 @@ export class BoonVisuals {
         return true;
       }
       const pal = boonPalette(e.boon);
-      if (pal === 'pyro') drawPyroBurst(this.vfx, x, z, r, angle);
-      else if (pal === 'cryo') drawCryoBurst(this.vfx, x, z, r, angle);
-      else if (pal === 'arc') {
-        drawArcBurst(this.vfx, x, z, r);
+      if (pal === 'pyro') {
         if (e.targetX !== undefined && e.targetY !== undefined) {
-          drawArcBolt(this.vfx, x, 0.72, z, e.targetX / UNIT, 0.72, e.targetY / UNIT, this.boltSeed++);
+          drawPyroRelay(this.vfx, x, z, e.targetX / UNIT, e.targetY / UNIT);
+        } else {
+          drawPyroBurst(this.vfx, x, z, r, angle, e.boon === 'combustion');
+        }
+      } else if (pal === 'cryo') {
+        drawCryoBurst(this.vfx, x, z, r, angle);
+      } else if (pal === 'arc') {
+        if (e.meta?.id?.includes('orb') || e.boon === 'charge') {
+          drawArcOrb(this.vfx, x, z, Math.max(0.75, r * 0.72));
+        } else {
+          drawArcBurst(this.vfx, x, z, r);
+        }
+        if (e.targetX !== undefined && e.targetY !== undefined) {
+          drawArcBolt(this.vfx, x, 0.76, z, e.targetX / UNIT, 0.76, e.targetY / UNIT, this.boltSeed++);
         }
       } else {
-        drawOrdnanceBurst(this.vfx, x, z, r, angle);
+        if (e.meta?.id?.includes('mine')) {
+          this.vfx.meshes.spawn({
+            kind: 'tactical_beacon', palette: 'breacher',
+            x, y: 0, z, scale0: 0.75, scale1: 0.75, life: 0.35, dissolveStart: 0.85,
+          });
+          this.vfx.stamps.spawn({
+            kind: StampKind.ReticleMarker, palette: 'breacher',
+            x, y: DECK_Y_ZONE, z, scale0: r * 1.15, scale1: r * 1.25, life: 0.32, orient: StampOrient.Deck,
+          });
+        } else {
+          drawOrdnanceBurst(this.vfx, x, z, r, angle);
+        }
       }
       void this.feedback;
       return true;

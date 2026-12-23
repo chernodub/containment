@@ -91,32 +91,32 @@ void main(){
 
   float distTail = u - tailT;
   float distHead = headT - u;
-  float edgeAlong = min(
-    distTail / max(0.02, 0.08 * segLen),
-    distHead / max(0.02, 0.08 * segLen)
-  );
-  float taper = clamp(edgeAlong, 0.0, 1.0);
   float across = abs(vUv.x * 2.0 - 1.0);
-  float widthLimit = mix(0.28, 1.0, sqrt(taper));
+  // Silky razor taper to ZERO width at true endpoints and retracting live tips (zero floating stub!)
+  float tailIsTip = max(capStart, step(0.008, tailT));
+  float headIsTip = max(capEnd, step(headT, 0.992));
+  float tailRamp = mix(1.0, smoothstep(0.0, max(0.025, 0.24 * segLen), distTail), tailIsTip);
+  float headRamp = mix(1.0, smoothstep(0.0, max(0.02, 0.14 * segLen), distHead), headIsTip);
+  float tipTaper = min(tailRamp, headRamp);
+  float widthLimit = sqrt(tipTaper);
 
-  float aa = max(0.025, fwidth(across) * 1.1);
+  float aa = max(0.022, fwidth(across) * 1.1);
   float outerD = across - widthLimit;
-  // Endpoint ink caps ONLY where segment is a true start/end OR live animated tip (no internal joint seams!)
-  float nearTailCap = step(distTail, 0.045) * max(capStart, step(0.01, tailT));
-  float nearHeadCap = step(distHead, 0.045) * max(capEnd, step(headT, 0.99));
-  float isTip = max(nearTailCap, nearHeadCap);
-  float innerLimit = max(0.0, widthLimit - inkW * (1.0 + isTip * 0.5));
+  // Proportional ink rim so needle tips pinch cleanly without leaving dark blobs
+  float isTip = max(step(distTail, 0.045) * tailIsTip, step(distHead, 0.045) * headIsTip);
+  float inkScale = widthLimit * (1.0 + isTip * 0.22);
+  float innerLimit = max(0.0, widthLimit - inkW * inkScale);
 
-  if(outerD > aa) discard;
+  if(widthLimit < 0.02 || outerD > aa) discard;
   float outerAlpha = 1.0 - smoothstep(-aa, aa, outerD);
   if(outerAlpha < 0.02) discard;
 
   float fillMask = 1.0 - smoothstep(-aa, aa, across - innerLimit);
-  float coreLimit = innerLimit * 0.44;
+  float coreLimit = innerLimit * 0.46;
   float coreMask = (1.0 - smoothstep(-aa, aa, across - coreLimit)) * (0.45 + 0.55 * along);
 
-  // Taper off at real endpoints smoothly for razor silhouette
-  float tipMask = 1.0 - step(0.0005, max(0.0, (tailT - u) * capStart + (u - headT) * capEnd));
+  // Clean razor cutout end fade right at vanishing width
+  float tipMask = smoothstep(0.02, 0.14, widthLimit);
 
   vec3 fillCol = mix(vMid, vCore, coreMask);
   fillCol = min(fillCol * hdr * uFlashScale, vec3(uHdrCap));
@@ -277,6 +277,7 @@ export class VfxRibbonPool {
       tailStartFrac?: number;
       inkWidth?: number;
       hdr?: number;
+      delay?: number;
       midRgb?: readonly [number, number, number];
       coreRgb?: readonly [number, number, number];
     },
@@ -301,6 +302,7 @@ export class VfxRibbonPool {
         capEnd: s === segs - 1,
         inkWidth: opts?.inkWidth,
         hdr: opts?.hdr,
+        delay: opts?.delay,
         midRgb: opts?.midRgb,
         coreRgb: opts?.coreRgb,
       })) added++;
@@ -320,6 +322,9 @@ export class VfxRibbonPool {
     steps = 8,
     hdr = 1,
     orient = RibbonOrient.CameraFacing,
+    delay = 0,
+    headDurationFrac = 0.24,
+    tailStartFrac = 0.16,
   ): number {
     const pts: number[] = [];
     const n = this.reducedMotion ? Math.max(4, Math.floor(steps * 0.6)) : steps;
@@ -333,9 +338,10 @@ export class VfxRibbonPool {
     }
     return this.polyline(pts, palette, widthStart, widthEnd, life, {
       orient,
-      headDurationFrac: 0.25,
-      tailStartFrac: 0.22,
+      headDurationFrac,
+      tailStartFrac,
       hdr,
+      delay,
     });
   }
 
@@ -351,18 +357,20 @@ export class VfxRibbonPool {
     steps = 10,
     hdr = 1.15,
     orient = RibbonOrient.DeckAligned,
+    delay = 0,
   ): number {
     const pts: number[] = [];
     for (let i = 0; i <= steps; i++) {
       const a = startAngle + (sweep * i) / steps;
       pts.push(cx + Math.cos(a) * radius, y, cz + Math.sin(a) * radius);
     }
-    return this.polyline(pts, palette, width * 0.55, width, life, {
+    return this.polyline(pts, palette, width * 0.45, width, life, {
       orient,
       headDurationFrac: 0.22,
       tailStartFrac: 0.18,
       inkWidth: 0.18,
       hdr,
+      delay,
     });
   }
 
@@ -390,7 +398,7 @@ export class VfxRibbonPool {
     });
   }
 
-  /** 24Hz stepped comic lightning bolt with optional crisp fork. */
+  /** 24Hz stepped comic lightning bolt with optional crisp fork and delay. */
   lightningBolt(
     x0: number, y0: number, z0: number,
     x1: number, y1: number, z1: number,
@@ -399,11 +407,13 @@ export class VfxRibbonPool {
     life = 0.14,
     seed = 1,
     forks = 1,
+    delay = 0,
+    hdr = 1.32,
   ): number {
     const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
     const len = Math.hypot(dx, dy, dz);
     if (len < 0.05) return 0;
-    const steps = Math.max(4, Math.min(10, Math.round(len * 1.4)));
+    const steps = Math.max(4, Math.min(10, Math.round(len * 1.45)));
     const tick = steppedClock(this.time, 24) * 1.37 + seed;
     // Perpendicular basis
     let px = -dz, pz = dx;
@@ -411,7 +421,7 @@ export class VfxRibbonPool {
     px /= pl; pz /= pl;
 
     const pts: number[] = [];
-    const jitterScale = Math.min(0.45, len * 0.13) * (this.reducedMotion ? 0.35 : 1);
+    const jitterScale = Math.min(0.48, len * 0.14) * (this.reducedMotion ? 0.35 : 1);
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const env = Math.sin(t * Math.PI);
@@ -419,17 +429,18 @@ export class VfxRibbonPool {
       const jy = (hash1(tick + i * 13.7 + 9) * 2 - 1) * jitterScale * 0.35 * env;
       pts.push(x0 + dx * t + px * j, y0 + dy * t + jy, z0 + dz * t + pz * j);
     }
-    let added = this.polyline(pts, palette, width, width * 0.72, life, {
-      headDurationFrac: 0.08,
-      tailStartFrac: 0.42,
+    let added = this.polyline(pts, palette, width, width * 0.68, life, {
+      headDurationFrac: 0.10,
+      tailStartFrac: 0.38,
       inkWidth: 0.24,
-      hdr: 1.3,
+      hdr,
+      delay,
     });
     if (forks > 0 && !this.low && steps >= 4) {
       const fi = Math.floor(steps * 0.42) * 3;
       const fx0 = pts[fi], fy0 = pts[fi + 1], fz0 = pts[fi + 2];
       const side = hash1(tick + 31) > 0.5 ? 1 : -1;
-      const flen = Math.min(1.8, len * 0.38);
+      const flen = Math.min(1.85, len * 0.38);
       const fx1 = fx0 + (dx / len) * flen * 0.65 + px * side * flen * 0.72;
       const fy1 = fy0 + dy * 0.1;
       const fz1 = fz0 + (dz / len) * flen * 0.65 + pz * side * flen * 0.72;
@@ -438,10 +449,69 @@ export class VfxRibbonPool {
         [fx0, fy0, fz0, (fx0 + fx1) * 0.5 + px * side * 0.18, (fy0 + fy1) * 0.5, (fz0 + fz1) * 0.5 + pz * side * 0.18, fx1, fy1, fz1],
         palette,
         width * 0.55,
-        width * 0.2,
+        width * 0.18,
         life * 0.85,
-        { headDurationFrac: 0.08, tailStartFrac: 0.35, inkWidth: 0.26, hdr: 1.15, midRgb: pal.accent },
+        { headDurationFrac: 0.10, tailStartFrac: 0.32, inkWidth: 0.26, hdr: hdr * 0.9, delay: delay + 0.01, midRgb: pal.accent },
       );
+    }
+    return added;
+  }
+
+  /** Multi-layer piercing kinetic lance (inked outer sheath + blazing HDR core + twin wake chevrons). */
+  kineticLance(
+    x0: number, y0: number, z0: number,
+    x1: number, y1: number, z1: number,
+    palette: VfxPaletteId,
+    width = 0.72,
+    life = 0.24,
+  ): number {
+    const dx = x1 - x0, dz = z1 - z0;
+    const len = Math.hypot(dx, dz) || 1;
+    const rx = -dz / len, rz = dx / len;
+    let added = 0;
+    // Outer forged-ink sheath
+    if (this.segment({
+      palette,
+      x0, y0, z0, x1, y1, z1,
+      w0: width * 0.95, w1: width * 0.55,
+      u0: 0, u1: 1, life,
+      orient: RibbonOrient.CameraFacing,
+      headDurationFrac: 0.08,
+      tailStartFrac: 0.22,
+      capStart: true, capEnd: true,
+      inkWidth: 0.22, hdr: 1.08,
+    })) added++;
+    // Blazing white-hot kinetic inner core (peaks at 5.5 HDR cap on High)
+    if (this.segment({
+      palette,
+      x0, y0: y0 + 0.02, z0, x1, y1: y1 + 0.02, z1,
+      w0: width * 0.44, w1: width * 0.22,
+      u0: 0, u1: 1, life: life * 0.82,
+      orient: RibbonOrient.CameraFacing,
+      headDurationFrac: 0.06,
+      tailStartFrac: 0.16,
+      capStart: true, capEnd: true,
+      inkWidth: 0.08, hdr: 1.45,
+      midRgb: VFX_PALETTE[palette].core,
+      coreRgb: VFX_PALETTE[palette].core,
+    })) added++;
+    // Twin rail-wake streaks flanking the lance on High
+    if (!this.low) {
+      for (const side of [-1, 1]) {
+        const off = side * width * 0.58;
+        if (this.segment({
+          palette,
+          x0: x0 + rx * off, y0: y0 - 0.05, z0: z0 + rz * off,
+          x1: x1 + rx * off * 0.3, y1: y1 - 0.05, z1: z1 + rz * off * 0.3,
+          w0: width * 0.18, w1: width * 0.06,
+          u0: 0, u1: 1, life: life * 0.72,
+          orient: RibbonOrient.DeckAligned,
+          headDurationFrac: 0.08, tailStartFrac: 0.12,
+          capStart: true, capEnd: true,
+          inkWidth: 0.18, hdr: 1.15,
+          midRgb: VFX_PALETTE[palette].accent,
+        })) added++;
+      }
     }
     return added;
   }

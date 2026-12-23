@@ -138,15 +138,14 @@ void evalStamp(float kind, vec2 p, float t, float seed, float erode, out float s
   midMask = 0.0;
 
   if(kind < 0.5){
-    // 0: ImpactStar — razor 4/6-point hit-flash star with graphic diamond core
+    // 0: ImpactStar — razor 4/6-point graphic hit-flash star (sharp needle spikes, never floral!)
     float spikes = seed > 0.5 ? 6.0 : 4.0;
-    float ca = cos(a * spikes + seed * 6.2831);
-    float star = abs(ca);
-    float pinch = pow(star, seed > 0.5 ? 2.4 : 3.2);
-    float rad = mix(0.16, 0.94, pinch) * (1.0 - erode * 0.65);
-    float secondary = pow(abs(sin(a * spikes * 0.5 + seed * 6.2831)), 5.0) * 0.56 * (1.0 - erode);
+    float ca = abs(cos(a * spikes * 0.5 + seed * 6.2831));
+    float pinch = pow(ca, seed > 0.5 ? 6.5 : 5.2);
+    float rad = mix(0.08, 0.96, pinch) * (1.0 - erode * 0.62);
+    float secondary = pow(abs(sin(a * spikes * 0.5 + seed * 6.2831)), 9.0) * 0.52 * (1.0 - erode);
     sd = r - max(rad, secondary);
-    coreMask = 1.0 - smoothstep(0.0, 0.04, r - mix(0.10, 0.44, pinch) * (1.0 - erode * 0.72));
+    coreMask = 1.0 - smoothstep(0.0, 0.03, r - mix(0.05, 0.48, pinch) * (1.0 - erode * 0.72));
     midMask = 1.0;
   } else if(kind < 1.5){
     // 1: ShockCrescent — bold directional sweeping crescent arc (+X forward)
@@ -160,14 +159,14 @@ void evalStamp(float kind, vec2 p, float t, float seed, float erode, out float s
     coreMask = step(spine, 0.0) * step(p.x, 0.88) * step(-0.15, p.x);
     midMask = 1.0;
   } else if(kind < 2.5){
-    // 2: ShockRing — crisp segmented expanding ring with hollow interior
-    float ringR = 0.72 + t * 0.14;
-    float thick = mix(0.15, 0.045, erode);
+    // 2: ShockRing — crisp slim segmented expanding ring with clean hollow interior
+    float ringR = 0.74 + t * 0.14;
+    float thick = mix(0.095, 0.028, erode);
     float seg = abs(sin(a * 4.0 + seed * 6.2831));
-    float gap = step(0.12 + erode * 0.52, seg);
-    sd = abs(r - ringR) - thick * mix(0.65, 1.15, seg);
+    float gap = step(0.16 + erode * 0.54, seg);
+    sd = abs(r - ringR) - thick * mix(0.62, 1.1, seg);
     if(gap < 0.5) sd = 0.4;
-    coreMask = 1.0 - smoothstep(0.0, 0.02, abs(r - ringR) - thick * 0.38);
+    coreMask = 1.0 - smoothstep(0.0, 0.018, abs(r - ringR) - thick * 0.36);
     midMask = 1.0;
   } else if(kind < 3.5){
     // 3: FlameLick — sculpted hooked calligraphic flame tongue (bottom=-Y, tip=+Y)
@@ -182,17 +181,19 @@ void evalStamp(float kind, vec2 p, float t, float seed, float erode, out float s
     coreMask = step(abs(p.x - hook * 0.7), bodyW * 0.46) * step(h, 0.68 * (1.0 - erode * 0.65)) * step(0.06, h);
     midMask = 1.0;
   } else if(kind < 4.5){
-    // 4: SmokePuff — stylized 3-lobe scalloped comic puff eroding cleanly from center
-    float c0 = length(p - vec2(0.0, 0.18)) - 0.52;
-    float c1 = length(p - vec2(-0.38, -0.14)) - 0.42;
-    float c2 = length(p - vec2(0.38, -0.12)) - 0.40;
-    float c3 = length(p - vec2(0.06, -0.22)) - 0.38;
+    // 4: SmokePuff — snappy light comic puff shrinking cleanly via scalloped cutout (zero dark ring!)
+    float shrink = 1.0 - erode * 0.42;
+    float c0 = length(p - vec2(0.0, 0.15 * shrink)) - 0.48 * shrink;
+    float c1 = length(p - vec2(-0.34 * shrink, -0.10 * shrink)) - 0.38 * shrink;
+    float c2 = length(p - vec2(0.34 * shrink, -0.09 * shrink)) - 0.36 * shrink;
+    float c3 = length(p - vec2(0.05 * shrink, -0.18 * shrink)) - 0.34 * shrink;
     float lobes = min(min(c0, c1), min(c2, c3));
-    float hole = length(p - vec2(0.05 * sin(seed * 6.28), 0.06)) - erode * 0.78;
-    sd = max(lobes + erode * 0.18, -hole);
+    float nibble = length(p - vec2(0.14 * sin(seed * 6.28), 0.04)) - erode * 0.56;
+    sd = max(lobes + erode * 0.28, -nibble * step(erode, 0.85));
+    if(erode > 0.88) sd = 0.5;
     // Two-tone comic puff highlight on upper-left lobe
-    coreMask = step(length(p - vec2(-0.18, 0.28)), 0.30) * (1.0 - step(hole, 0.18));
-    midMask = step(p.y + 0.08 * p.x, 0.24);
+    coreMask = step(length(p - vec2(-0.16 * shrink, 0.24 * shrink)), 0.28 * shrink);
+    midMask = step(p.y + 0.08 * p.x, 0.26);
   } else if(kind < 5.5){
     // 5: FrostHex — faceted 6-point crystal hex fracture
     float hex = sdHex(p, 0.68 - erode * 0.18);
@@ -209,17 +210,26 @@ void evalStamp(float kind, vec2 p, float t, float seed, float erode, out float s
     coreMask = step(min(innerHex, spokes + 0.045), 0.0);
     midMask = 1.0;
   } else if(kind < 6.5){
-    // 6: ScorchCrack — radial jagged scorch cracks on deck
-    float angQ = floor((a + 3.14159265) / 0.785398);
+    // 6: ScorchCrack — sharp piecewise-linear angular blast crater fissures (zero wavy tentacles!)
+    float sectors = 7.0;
+    float sectorW = 6.2831853 / sectors;
+    float angQ = floor((a + 3.14159265) / sectorW);
     float j = sHash(vec2(angQ, floor(seed * 19.0)));
-    float localA = mod(a + 3.14159265, 0.785398) - 0.3927;
-    float zig = sin(r * 16.0 + j * 12.0) * 0.10;
-    float ray = abs(localA - zig) * r - mix(0.075, 0.015, r) * (1.0 - erode * 0.65);
-    float reach = 0.58 + j * 0.36;
-    float center = r - (0.28 - erode * 0.12);
-    sd = min(center, max(ray, r - reach));
-    coreMask = step(r, 0.16 * (1.0 - erode));
-    midMask = 1.0;
+    float localA = mod(a + 3.14159265, sectorW) - sectorW * 0.5;
+    // Sharp triangular zig-zag fissure path
+    float zig = (abs(fract(r * 3.2 + j * 4.7) - 0.5) - 0.25) * 0.34;
+    float widthTap = max(0.006, (0.048 - r * 0.042)) * (1.0 - erode * 0.72);
+    float ray = abs(localA - zig) * r - widthTap;
+    // Secondary short hairline branch
+    float bRay = abs(localA + zig * 1.15 - 0.24) * r - widthTap * 0.65;
+    float reach = 0.44 + j * 0.48;
+    float crackMain = max(ray, r - reach);
+    float crackBranch = max(bRay, max(0.22 - r, r - reach * 0.68));
+    // Faceted dark blast pit center
+    float pit = sdHex(p * (1.0 + 0.18 * sin(a * 3.0 + seed * 6.28)), 0.22 * (1.0 - erode * 0.35));
+    sd = min(pit, min(crackMain, crackBranch));
+    coreMask = step(pit, -0.09) * (1.0 - erode);
+    midMask = 0.42;
   } else if(kind < 7.5){
     // 7: ElectricBurst — stepped 24Hz zig-zag starburst
     float stepT = floor(uTime * 24.0) * 0.71 + seed * 13.3;
@@ -252,18 +262,18 @@ void evalStamp(float kind, vec2 p, float t, float seed, float erode, out float s
     coreMask = min(1.0, coreMask);
     midMask = 1.0;
   } else if(kind < 9.5){
-    // 9: TacticalZone — crisp segmented deck perimeter with corner chevrons and hollow interior
-    float ringD = abs(r - 0.82) - 0.055;
+    // 9: TacticalZone — crisp slim segmented deck perimeter with corner chevrons and hollow interior
+    float ringD = abs(r - 0.84) - 0.036;
     float rotA = a + uTime * 0.35 + seed * 6.2831;
-    float dash = step(0.24, abs(sin(rotA * 3.0)));
+    float dash = step(0.28, abs(sin(rotA * 3.0)));
     float seg = dash > 0.5 ? ringD : 0.4;
     // 4 crisp corner chevrons
     vec2 ap = abs(p);
-    float chev = sdSegment(ap, vec2(0.58, 0.78), vec2(0.78, 0.78));
-    chev = min(chev, sdSegment(ap, vec2(0.78, 0.58), vec2(0.78, 0.78)));
-    chev -= 0.042;
-    sd = min(seg, chev) + erode * 0.08;
-    coreMask = step(chev, -0.008);
+    float chev = sdSegment(ap, vec2(0.60, 0.80), vec2(0.80, 0.80));
+    chev = min(chev, sdSegment(ap, vec2(0.80, 0.60), vec2(0.80, 0.80)));
+    chev -= 0.030;
+    sd = min(seg, chev) + erode * 0.06;
+    coreMask = step(chev, -0.006);
     midMask = 1.0;
   } else if(kind < 10.5){
     // 10: GravityVortex — inward-spiraling graphic accretion arcs
@@ -537,7 +547,7 @@ export class VfxStampPool {
       d.position.set(this.x[i], this.y[i], this.z[i]);
       const orient = this.orient[i];
       if (orient === StampOrient.Deck) {
-        this.euler.set(-Math.PI * 0.5, 0, -this.rot[i]);
+        this.euler.set(-Math.PI * 0.5, 0, this.rot[i]);
         d.quaternion.setFromEuler(this.euler);
       } else if (orient === StampOrient.Upright && camQuat) {
         // Yaw-only upright card tilted backward 22° for crisp top-down read

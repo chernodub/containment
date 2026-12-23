@@ -182,38 +182,50 @@ export class AfflictionBatches {
             scale1: r * 2.25,
             life: 0.18,
             orient: StampOrient.Deck,
-            erodeStart: 0.7,
-            inkWidth: 0.07,
+            erodeStart: 0.65,
+            inkWidth: 0.068,
+          });
+        }
+        vfx.particles.spawn({
+          kind: ParticleKind.StarGlint,
+          palette: 'cryo',
+          x: x + Math.cos(ang) * r,
+          y: y + h * (s.frozen ? 0.62 : 0.38),
+          z: z + Math.sin(ang) * r,
+          vx: Math.cos(ang) * 0.22,
+          vy: 0.45,
+          vz: Math.sin(ang) * 0.22,
+          size: s.frozen ? 0.13 : 0.095,
+          life: 0.22,
+          hdr: 1.25,
+        });
+      }
+      if (s.shocked) {
+        if (hash1(this.seed++) > 0.62) {
+          vfx.stamps.spawn({
+            kind: StampKind.ElectricBurst,
+            palette: 'arc',
+            x: x + Math.cos(ang) * r * 0.8,
+            y: y + h * 0.56,
+            z: z + Math.sin(ang) * r * 0.8,
+            scale0: 0.28, scale1: 0.52,
+            life: 0.11, erodeStart: 0.35, inkWidth: 0.08,
           });
         } else {
           vfx.particles.spawn({
-            kind: ParticleKind.Shard,
-            palette: 'cryo',
-            x: x + Math.cos(ang) * r,
-            y: y + h * 0.3,
-            z: z + Math.sin(ang) * r,
-            vx: Math.cos(ang) * 0.3,
-            vy: 0.55,
-            vz: Math.sin(ang) * 0.3,
-            size: 0.08,
-            life: 0.22,
+            kind: ParticleKind.Spark,
+            palette: 'arc',
+            x: x + Math.cos(ang) * r * 1.05,
+            y: y + h * 0.58,
+            z: z + Math.sin(ang) * r * 1.05,
+            vx: (hash1(this.seed++) - 0.5) * 3.8,
+            vy: (hash1(this.seed++) - 0.2) * 2.2,
+            vz: (hash1(this.seed++) - 0.5) * 3.8,
+            size: 0.072,
+            life: 0.12,
+            stretch: 2.6,
           });
         }
-      }
-      if (s.shocked) {
-        vfx.particles.spawn({
-          kind: ParticleKind.Spark,
-          palette: 'arc',
-          x: x + Math.cos(ang) * r * 1.05,
-          y: y + h * 0.58,
-          z: z + Math.sin(ang) * r * 1.05,
-          vx: (hash1(this.seed++) - 0.5) * 3.8,
-          vy: (hash1(this.seed++) - 0.2) * 2.2,
-          vz: (hash1(this.seed++) - 0.5) * 3.8,
-          size: 0.075,
-          life: 0.12,
-          stretch: 2.6,
-        });
       }
     }
   }

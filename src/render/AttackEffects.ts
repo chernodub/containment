@@ -23,7 +23,7 @@ import type { DeathCue } from './DeathRagdolls';
 import { VfxEngine } from './vfx/core/VfxEngine';
 import { StampKind, StampOrient } from './vfx/core/VfxStampPool';
 import { ParticleKind } from './vfx/core/VfxParticlePool';
-import { DECK_Y_BURST, DECK_Y_DECAL, hash1 } from './vfx/core/VfxMotion';
+import { DECK_Y_BURST, hash1 } from './vfx/core/VfxMotion';
 import type { VfxPaletteId } from './vfx/core/VfxPalette';
 
 const WHITE = new T.Color(0xffffff);
@@ -440,9 +440,10 @@ export class AttackEffects {
     if (form) this.boons.evolution.muzzle(p.x, p.y, p.z, angle, form);
     if (spec) emitSpecializationMuzzle(this.vfx, p.x, p.y, p.z, angle, spec);
     const pal = weaponPalette(id, this.look);
-    const power = id === 'shotgun' ? 1.35 : id === 'rocket' ? 1.45 : id === 'rifle' ? 1.05 : 0.92;
+    const power = id === 'shotgun' ? 1.38 : id === 'rocket' ? 1.48 : id === 'rifle' ? 1.05 : id === 'pistol' ? 0.85 : 1.05;
     const profile = DISCHARGE[id];
-    this.vfx.emitMuzzle(p.x, p.y, p.z, angle, pal, power, id !== 'plasma' && id !== 'rocket', profile.light * 0.72);
+    const kind = (id === 'pistol' || id === 'rifle' || id === 'shotgun' || id === 'plasma' || id === 'rocket') ? id : undefined;
+    this.vfx.emitMuzzle(p.x, p.y, p.z, angle, pal, power, id !== 'plasma' && id !== 'rocket', profile.light * 0.72, kind);
   }
 
   event(e: GameEffect, deathCue: DeathCue = 'none', targetFamily?: string, frozenBody?: T.Vector3,
@@ -505,9 +506,16 @@ export class AttackEffects {
         p.z += (actor.root.position.z - p.z) * inset;
         p.y = lift + T.MathUtils.clamp(actor.height * .56, .22, 1.45);
       }
-      const pal: VfxPaletteId = e.plateBroken || blocked ? 'cryo' : e.weapon === 'plasma' ? 'plasma' : weaponPalette(e.weapon, this.look);
       if (e.spec && e.spec !== 'fast-fuse') this.boons.recordSpecBurst(e.spec, p.x, p.y, p.z, angle, 0, false, e.heatFraction ?? 0.75);
-      this.vfx.emitImpact(p.x, p.y, p.z, angle, pal, heavy, false);
+      if (blocked) {
+        this.vfx.emitArmorDeflect(p.x, p.y, p.z, angle);
+      } else {
+        const pal: VfxPaletteId = e.plateBroken ? 'ballistic' : e.weapon === 'plasma' ? 'plasma' : weaponPalette(e.weapon, this.look);
+        this.vfx.emitImpact(p.x, p.y, p.z, angle, pal, heavy, e.weapon === 'shotgun' || e.weapon === 'rocket');
+        if (e.exposedHit || e.precision || e.plateBroken) {
+          this.vfx.emitCritAccent(p.x, p.y, p.z, angle, 'ballistic');
+        }
+      }
       if (!blocked && targetFamily) {
         const round = e.weapon === 'rocket' ? 1.28 : e.weapon === 'shotgun' ? .72 + .095 * Math.min(6, e.pellets ?? 1) : e.weapon === 'rifle' ? .65 : e.weapon === 'plasma' ? .92 : .8;
         this.ichor.spray(p, angle, Math.min(1.5, round + (e.lethal ? .33 : 0)), false);
@@ -570,16 +578,11 @@ export class AttackEffects {
       const toxic = e.elements?.includes('poison') ?? false;
       if (e.meta?.id === 'implosion-grenade' || e.meta?.id === 'demolition-protocol') return;
       const pal: VfxPaletteId = acid || toxic ? 'hostileAcid' : icy ? 'cryo' : 'pyro';
-      if (!acid && !this.warningNear(p.x, p.z, r) && this.options.distortion !== false && !this.options.reducedMotion) {
-        this.feedback.shockwave?.({ position: p, radius: r, strength: .48 * (this.options.flashIntensity ?? 1), duration: .34 });
-      }
-      this.vfx.emitImpact(p.x, .52, p.z, angle, pal, true, true);
-      this.vfx.stamps.spawn({
-        kind: icy ? StampKind.FrostHex : acid || toxic ? StampKind.AcidSplash : StampKind.ScorchCrack,
-        palette: pal,
-        x: p.x, y: DECK_Y_DECAL, z: p.z,
-        scale0: r * 0.72, scale1: r * 1.15,
-        life: 0.65, orient: StampOrient.Deck,
+      const allowDist = !acid && !this.warningNear(p.x, p.z, r) && this.options.distortion !== false && !this.options.reducedMotion;
+      this.vfx.emitExplosion(p.x, 0.52, p.z, Math.max(1.2, r * 0.92), angle, pal, {
+        decal: true,
+        chunks: !acid && !toxic,
+        distortion: allowDist,
       });
     } else if (!acid) {
       this.vfx.emitImpact(p.x, p.y, p.z, angle, weaponPalette(e.weapon, this.look), false, false);
@@ -639,7 +642,7 @@ export class AttackEffects {
     const p = new T.Vector3(x, y, z);
     const surface = this.world && this.wallProbe.resolve(this.world, p, n, .35, impulse > 180);
     const hit = surface ? surface.point : p;
-    this.vfx.emitImpact(hit.x, hit.y, hit.z, Math.atan2(n.z, n.x), 'breacher', impulse > 180, true);
+    this.vfx.emitWallSlam(hit.x, hit.y, hit.z, n.x, n.z, impulse > 180);
     if (impulse > 180 && surface) {
       this.ichor.wall(surface, T.MathUtils.clamp(impulse / 850, .78, 1.28));
     }
@@ -649,8 +652,8 @@ export class AttackEffects {
     if (this.disposed) return;
     this.vfx.stamps.spawn({
       kind: StampKind.SmokePuff, palette: 'smoke',
-      x, y, z, vx, vy, vz, scale0: size * 0.8, scale1: size * 1.45,
-      life: Math.min(0.45, life), erodeStart: 0.25, inkWidth: 0.08, hdr: 0.9,
+      x, y, z, vx, vy, vz, scale0: size * 0.72, scale1: size * 1.28,
+      life: Math.min(0.32, life), erodeStart: 0.34, inkWidth: 0.058, hdr: 0.94,
     });
   }
 
@@ -881,7 +884,8 @@ export class AttackEffects {
         const reach = Math.min(2.6, Math.max(0.55, vel * profile.exposure * (1 + overclock * 0.45)));
         const ax = Math.cos(b.request.angle), az = Math.sin(b.request.angle);
         const pal = grenade ? 'pyro' : weaponPalette(id, this.look);
-        this.vfx.emitTracer(p.x - ax * reach, p.y, p.z - az * reach, p.x, p.y, p.z, pal, Math.max(0.065, profile.width * 1.45), 0.055);
+        const tracerW = id === 'pistol' ? 0.055 : id === 'shotgun' ? 0.072 : id === 'plasma' ? 0.11 : id === 'rocket' ? 0.16 : Math.max(0.068, profile.width * 1.45);
+        this.vfx.emitTracer(p.x - ax * reach, p.y, p.z - az * reach, p.x, p.y, p.z, pal, tracerW, id === 'plasma' ? 0.075 : 0.055);
       }
     }
     this.finish(this.hostileMesh, hostile);
