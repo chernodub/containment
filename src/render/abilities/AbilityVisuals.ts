@@ -1,5 +1,5 @@
 import { UNIT } from './types';
-import { advanceCastPulse, castField, startCastPulse } from '../lighting/CastPulse';
+import { advanceCastPulse, clearCastPulses, startCastPulse } from '../lighting/CastPulse';
 import * as T from 'three';
 import { ABILITY_CATALOG, ABILITY_SLOTS } from '../../game/abilities/catalog';
 import { PlacementPreview, type PlacementPreviewState } from './PlacementPreview';
@@ -136,7 +136,7 @@ export class AbilityVisuals extends AbilityGeometry {
     updatePriority(camera: T.Camera): void {
         this.priorityMask.update(this.wasVisible ? this.frame.game : undefined, camera, this.prioritySource);
     }
-    override clear(): void { castField.value.w = 0; super.clear(); this.placementPreview?.clear(); this.priorityMask?.clear(); this.kit?.clear(); if (this.registry)
+    override clear(): void { clearCastPulses(); super.clear(); this.placementPreview?.clear(); this.priorityMask?.clear(); this.kit?.clear(); if (this.registry)
         for (const p of this.registry.values())
             p.clear(); this.system?.clear(); }
     override dispose(): void { if (this.dead)

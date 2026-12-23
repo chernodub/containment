@@ -99,106 +99,91 @@ void main(){
     filament = n1.b * 0.88;
   }
 
-  // 2. View-dependent volumetric Fresnel + silky silhouette feather (KILLS hard low-poly polygon rims!)
+  // 2. View-dependent cel-graphic Fresnel + sharp silhouette (zero blurry low-poly fog!)
   vec3 N = normalize(gl_FrontFacing ? vWorldNormal : -vWorldNormal);
   vec3 V = normalize(cameraPosition - vWorldPos);
   float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
   float fresnel = pow(1.0 - ndv, fresnelPow);
-  float rimFeather = smoothstep(0.02, mix(0.28, 0.22, isPyro), ndv);
-  float rawEdge = smoothstep(0.06, mix(0.38, 0.34, isPyro), vMask.b);
-  // Aggressive FBM edge erosion so open rims dissolve into ragged tongues instead of polygonal rings.
-  float boundary = rawEdge * smoothstep(0.18, mix(0.58, 0.66, isPyro), vMask.b + (field - 0.48) * mix(0.68, 0.88, isPyro));
-  float rimGlow = fresnel * rawEdge * rimFeather;
+  float rawEdge = smoothstep(0.06, mix(0.32, 0.28, isPyro), vMask.b);
+  // Aggressive FBM edge erosion carves hooked Hades II graphic tongues instead of flat rings.
+  float edgeField = vMask.b + (field - 0.48) * mix(0.72, 0.92, isPyro);
+  float edgeAa = max(0.014, fwidth(edgeField) * 1.35);
+  float boundary = rawEdge * smoothstep(mix(0.34, 0.38, isPyro) - edgeAa, mix(0.34, 0.38, isPyro) + edgeAa, edgeField);
+  float rimGlow = fresnel * rawEdge;
 
-  // Pyro funnels/licks (fresnelPow < 1.75): roaring ragged flame tongues carved with transparent FBM holes.
-  // Pyro shock rings (1.75..2.05): sleek turbulent fiery ring wisps (never thick solid donuts!).
-  // High-Fresnel domes (fresnelPow >= 2.05): completely transparent interior, thin rim-only flash (alpha <= 0.35)!
   float isEnergy = step(0.5, mode);
   float isDome = smoothstep(2.05, 2.55, fresnelPow);
   float isRing = isPyro * smoothstep(1.70, 1.92, fresnelPow) * (1.0 - isDome);
-  float pyroBodyVol = mix(0.46 + 0.54 * pow(1.0 - ndv * 0.62, 1.2), 0.18 + 0.82 * pow(1.0 - ndv, 1.65), isRing);
-  float pyroVol = mix(pyroBodyVol, pow(1.0 - ndv, 4.0) * 0.9, isDome);
-  float energyVol = mix(0.06 + 0.94 * pow(fresnel, 1.25), pow(1.0 - ndv, 4.0) * 0.85, isDome);
-  float volWeight = mix(pyroVol, energyVol, isEnergy) * mix(1.0, rimFeather, 0.85);
 
-  // 3. Sharp turbulent erosion cutouts right through flame shells (zero soft dusty tan fog!)
-  float density = field * mix(0.46 + 0.54 * vMask.g, 0.24 + 0.76 * vMask.g, isPyro)
-                + vMask.r * mix(0.22, 0.28, isPyro)
-                + rimGlow * mix(0.16, 0.24, isEnergy)
+  // 3. Hard screen-space AA negative-space cutouts right through 3D shells!
+  float density = field * mix(0.48 + 0.52 * vMask.g, 0.28 + 0.72 * vMask.g, isPyro)
+                + vMask.r * mix(0.24, 0.30, isPyro)
+                + rimGlow * mix(0.18, 0.26, isEnergy)
                 + filament * isPyro * 0.28;
-  float thresh = mix(mix(0.26, mix(0.50, 0.56, isRing), isPyro), 1.08, erosion);
-  float soft = mix(0.075, 0.085, isEnergy);
-  float maskAlpha = smoothstep(thresh, thresh + soft, density);
-  float seamBand = smoothstep(thresh, thresh + soft * 0.55, density)
-                 * (1.0 - smoothstep(thresh + soft * 0.55, thresh + soft * 1.9, density))
-                 * smoothstep(0.03, 0.16, erosion)
-                 * (1.0 - isPyro); // No milky white foam outline around Pyro fire!
+  float thresh = mix(mix(0.36, mix(0.50, 0.56, isRing), isPyro), 1.08, erosion);
+  float aa = max(0.014, fwidth(density) * 1.35);
+  float maskAlpha = smoothstep(thresh - aa, thresh + aa, density);
 
-  float alpha = maskAlpha * boundary * volWeight * (1.0 - smoothstep(0.84, 1.0, erosion));
-  // Hard cap rim-only domes at <= 0.35 so they can never form a cloudy bowl!
-  alpha = mix(alpha, min(alpha, 0.35), isDome);
+  // Rim-only domes keep transparent interiors so actors stay crisp inside!
+  float domeBand = isDome > 0.5 ? mix(1.0, smoothstep(0.34, 0.14, ndv), isDome) : 1.0;
+  float alpha = maskAlpha * boundary * domeBand * (1.0 - smoothstep(0.84, 1.0, erosion));
   if (mode > 3.5) {
     // Mode 4 (Logistics Holo): crisp spatial scanlines + hex edge cadence (smooth sin, zero strobe)
-    float scan = 0.78 + 0.22 * sin(vWorldPos.y * 44.0 - uTime * 6.5);
-    float hexVein = 1.0 - smoothstep(0.04, 0.12, n1.r);
-    alpha = clamp(alpha * scan + hexVein * rimGlow * 0.48 * rawEdge, 0.0, 1.0);
+    float scan = 0.80 + 0.20 * sin(vWorldPos.y * 44.0 - uTime * 6.5);
+    float hexVein = 1.0 - smoothstep(0.04, 0.10, n1.r);
+    alpha = clamp(alpha * scan + hexVein * rimGlow * 0.52 * rawEdge, 0.0, 1.0);
   }
   if (alpha < 0.004) discard;
 
-  // 4. Vivid AgX-calibrated blackbody solar fire calibrated for DoubleSide front+back stacking
-  // Matches FlagshipFx's actual 0.34 * fxHeat linear luminance so overlapping walls stay deep
-  // saturated fiery orange-amber -> molten gold (ZERO pastel cream/butterscotch blowout!).
-  float band = clamp((density - thresh) * mix(1.0, 1.65, isPyro) + vMask.r * mix(0.24, 0.30, isPyro) + rimGlow * 0.20 + filament * isPyro * 0.28, 0.0, 1.5);
+  // 4. Hard quantized 3-band cel color ramp + division-matched dark ink silhouette & cutout borders!
+  float band = clamp((density - thresh) * mix(1.35, 1.95, isPyro) + vMask.r * 0.28 + rimGlow * 0.22 + filament * isPyro * 0.30, 0.0, 1.5);
   vec3 baseCol = vColBase.rgb;
   vec3 rimCol = vColRim.rgb;
-  float hdrGain = min(uLow > 0.5 ? 1.25 : 2.35, max(0.6, vColBase.w)) * (0.72 + 0.28 * uFlashScale);
+  float hdrGain = min(uLow > 0.5 ? 1.25 : 2.35, max(0.7, vColBase.w)) * (0.72 + 0.28 * uFlashScale);
 
-  vec3 cDark = mode < 0.5
-    ? vec3(0.22, 0.065, 0.0) // deep warm ochre-amber edge (matches FlagshipFx fxHeat)
-    : rimCol * 0.14 + vec3(0.008, 0.014, 0.028);
-  vec3 cMid = mode < 0.5
-    ? vec3(0.68, 0.27, 0.0) // vivid solar orange-gold (stays below AgX desaturation knee!)
-    : mix(baseCol, rimCol, 0.18) * 0.96;
-  vec3 cBright = mode < 0.5
-    ? vec3(1.05, 0.52, 0.0) // exact flashfire linear luminance ratio
-    : mix(baseCol, rimCol, 0.48) * 1.55;
-  vec3 cHot = mode < 0.5
-    ? vec3(1.38, 0.84, 0.015) * (0.78 + 0.22 * uFlashScale) // radiant solar gold crest (sat >= 0.65 after AgX!)
-    : mix(mix(baseCol, rimCol, 0.55), vec3(0.95, 0.99, 1.0), 0.48) * hdrGain;
+  vec3 cInk = mode < 0.5 ? vec3(0.016, 0.006, 0.002)     // Pyro charred espresso
+            : mode < 1.5 ? vec3(0.010, 0.003, 0.032)     // Arc deep indigo
+            : mode < 2.5 ? vec3(0.007, 0.009, 0.014)     // Ordnance gunmetal
+            : mode < 3.5 ? vec3(0.003, 0.012, 0.032)     // Cryo deep sapphire
+                         : vec3(0.002, 0.016, 0.012);    // Logistics deep pine
 
-  vec3 col = mix(cDark, cMid, smoothstep(0.04, 0.36, band));
-  col = mix(col, cBright, smoothstep(0.38, 0.84, band));
-  float ridgeFil = smoothstep(mix(0.62, 0.66, isPyro), 0.96, filament);
-  float hotMask = smoothstep(mix(0.92, 1.02, isPyro), mix(1.24, 1.34, isPyro), band) * mix(0.85, 0.72, isPyro)
-                + ridgeFil * (mode > 0.5 && mode < 1.5 ? 0.92 : isPyro > 0.5 ? 0.38 : 0.48)
-                + seamBand * 0.75;
-  if (mode > 2.5 && mode < 3.5) {
-    // Cryo Voronoi crystal fracture glint
-    float frostVein = (1.0 - smoothstep(0.032, 0.105, voronoi)) * rawEdge * rimFeather;
-    hotMask += frostVein * 0.72;
-  }
-  col = mix(col, cHot, clamp(hotMask, 0.0, 1.0));
-  if (mode < 0.5) col *= mix(1.0, 0.82, uLow);
+  vec3 cDeep = mode < 0.5 ? vec3(0.58, 0.12, 0.002)
+             : mode < 1.5 ? vec3(0.24, 0.04, 0.72)
+             : mode < 2.5 ? vec3(0.11, 0.14, 0.19)
+             : mode < 3.5 ? vec3(0.015, 0.22, 0.58)
+                          : vec3(0.01, 0.34, 0.24);
 
-  float dynCover = mix(min(0.86, cover + 0.18), cover * 0.76, smoothstep(0.22, 0.88, band));
-  float outAlpha = clamp(alpha * dynCover, 0.0, 1.0);
-  // Crisp additive-leaning flame blend matching FlagshipFx; dim back faces for 3D depth & zero AgX blowout.
-  float pyroFace = gl_FrontFacing ? 1.0 : 0.42;
-  float pyroAlpha = max(clamp(alpha * mix(0.18, 0.12, isRing) * pyroFace, 0.0, 0.22), 0.005);
-  float a0 = mode < 0.5 ? pyroAlpha : outAlpha;
-  vec3 outRgb = mode < 0.5
-    ? vec3(0.03, 0.014, 0.003) * pyroAlpha + col * clamp(alpha * mix(0.62, 0.48, isRing) * pyroFace, 0.0, 1.0)
-    : col;
+  vec3 cMid = mode < 0.5 ? vec3(1.22, 0.54, 0.008)
+            : mode < 1.5 ? vec3(0.56, 0.16, 1.35)
+            : mode < 2.5 ? vec3(0.95, 0.62, 0.16)
+            : mode < 3.5 ? vec3(0.06, 0.78, 1.25)
+                         : vec3(0.04, 0.92, 0.68);
 
-  gl_FragColor = vec4(outRgb, a0);
+  vec3 cHot = mode < 0.5 ? vec3(1.65, 1.18, 0.20) * (0.82 + 0.18 * uFlashScale)
+            : mix(mix(baseCol, rimCol, 0.52), vec3(0.96, 0.99, 1.0), 0.62) * (0.95 + 0.28 * hdrGain);
+
+  float ridgeFil = smoothstep(mix(0.62, 0.68, isPyro), 0.88, filament);
+  float frostVein = (mode > 2.5 && mode < 3.5) ? (1.0 - smoothstep(0.030, 0.085, voronoi)) * rawEdge : 0.0;
+
+  float bAa = max(0.018, fwidth(band) * 1.4);
+  float stepMid = smoothstep(0.24 - bAa, 0.24 + bAa, band);
+  float stepHot = smoothstep(0.78 - bAa, 0.78 + bAa, band);
+
+  vec3 col = mix(cDeep, cMid, stepMid);
+  col = mix(col, cHot, clamp(stepHot + ridgeFil * (mode > 0.5 && mode < 1.5 ? 0.95 : 0.52) + frostVein * 0.78, 0.0, 1.0));
+  if (!gl_FrontFacing) col *= 0.68; // graphic 3D depth separation on back shells
+
+  // Crisp outer Fresnel dark-ink silhouette + dark ink seam hugging every negative-space cutout!
+  float inkRim = smoothstep(0.42, 0.22, ndv) * (1.0 - isDome * 0.40);
+  float cutoutInk = maskAlpha * (1.0 - smoothstep(thresh + 0.055, thresh + 0.090, density));
+  float inkMask = clamp(max(inkRim * 0.95, cutoutInk * 0.90), 0.0, 1.0);
+  col = mix(col, cInk, inkMask * (1.0 - stepHot * 0.40));
+  if (mode < 0.5) col *= mix(1.0, 0.86, uLow);
+
+  float outAlpha = clamp(alpha * mix(0.88, 0.68, isDome) * (0.50 + 0.50 * cover), 0.0, 0.96);
+  gl_FragColor = vec4(col, outAlpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
-  if (mode < 0.5) {
-    gl_FragColor.rgb *= gl_FragColor.a / a0;
-  } else {
-    gl_FragColor.rgb *= outAlpha;
-    gl_FragColor.a = outAlpha;
-  }
 }`;
 
 // ── Shader 2: LitVfxSolidShader ──────────────────────────────────────────────
@@ -292,39 +277,49 @@ void main(){
   float hdr = max(0.5, vColBase.w) * (0.66 + 0.34 * uFlashScale);
   float ao = clamp(vMask.b, 0.14, 1.0); // heavy grounded deck-contact AO
 
-  // Diffuse + hemisphere ambient (metals keep strong specular readability on dark gunmetal/slate)
+  // Quantized 2-step cel ramp matching Containment's GraphicSurface.ts grammar!
+  float celLit = 0.28 + 0.44 * smoothstep(0.24, 0.29, ndl) + 0.28 * smoothstep(0.66, 0.71, ndl);
+  float celSpec = smoothstep(0.45, 0.55, spec * 0.82 + bevelCatch * 0.65);
+
   vec3 skyCol = vec3(0.46, 0.58, 0.74);
   vec3 deckBounce = vec3(0.24, 0.20, 0.15);
-  vec3 diffuse = albedo * (1.0 - metal * 0.56) * (ndl * 1.28 + mix(deckBounce, skyCol, hemi) * 0.68 + backRim * 0.28);
+  vec3 diffuse = albedo * (1.0 - metal * 0.52) * (celLit * 1.25 + mix(deckBounce, skyCol, hemi) * 0.42 + backRim * 0.20);
 
-  // Specular tinted by albedo for metals, crisp cool-white for dielectrics/ice
-  vec3 F0 = mix(vec3(0.08), max(albedo * 1.45, vec3(0.18)), metal);
-  vec3 specCol = mix(F0, vec3(1.0), fresnel * 0.68) * (spec * 0.82 + bevelCatch * 0.58);
+  // Crisp cel-faceted specular glint (sapphire-white on crystals, tungsten-tinted on ordnance slabs)
+  vec3 F0 = mix(vec3(0.10), max(albedo * 1.45, vec3(0.22)), metal);
+  vec3 specCol = mix(F0, mix(vec3(1.0), accent, 0.35), fresnel * 0.65) * (celSpec * 0.78 + bevelCatch * 0.46);
 
   // 3. Internal crystalline subsurface scattering (vMask.a thickness + view-through backlight)
   float wrapLight = clamp(dot(-Lkey, V) * 0.5 + 0.5, 0.0, 1.0);
   float internalDepth = sss * vMask.a * (0.35 + 0.65 * wrapLight + 0.55 * fresnel);
-  vec3 sssCol = mix(albedo * 1.15, accent * 1.4, 0.58) * internalDepth * 0.75;
+  vec3 sssCol = mix(albedo * 1.15, accent * 1.45, 0.62) * internalDepth * 0.82;
 
-  // 4. Recessed emissive core veins / magma cracks / beacon slits (vMask.r)
+  // 4. Recessed emissive core veins / glowing tungsten fracture edges (vMask.r)
   float isVolcanic = step(sss, 0.30) * step(1.3, coreStrength) * (1.0 - step(0.5, metal));
-  float veinMask = mix(vMask.r, pow(clamp(vMask.r, 0.0, 1.0), 1.6), isVolcanic);
+  float veinMask = mix(smoothstep(0.38, 0.65, vMask.r), pow(clamp(vMask.r, 0.0, 1.0), 3.0), isVolcanic);
   float pulse = 1.0;
   if (uLow < 0.5 && vSeedStyle.z > 0.01) {
     float flow = texture2D(uBoonMasks, vUv * 1.6 + vec2(seed, -uTime * vSeedStyle.z)).g;
     pulse = 0.82 + 0.42 * flow;
   }
-  vec3 emissiveTint = mix(accent, vec3(1.85, 0.65, 0.02), isVolcanic * 0.75);
-  vec3 emissive = emissiveTint * (veinMask * coreStrength * pulse * hdr * 0.96);
-  // Darken obsidian volcanic rock crust so molten solar cracks blaze with heavy contrast (never a tan soccer ball!).
-  diffuse *= mix(1.0, 0.24, isVolcanic);
-  specCol *= mix(1.0, 0.42, isVolcanic);
+  // Sharp fracture-edge glow for Ordnance metal slabs (vMask.g bevel edges glow hot tungsten-gold!)
+  float fractureRim = metal * smoothstep(0.55, 0.72, vMask.g) * coreStrength * 0.75;
+  vec3 emissiveTint = mix(accent, vec3(1.95, 0.72, 0.03), isVolcanic * 0.78);
+  vec3 emissive = emissiveTint * ((veinMask * coreStrength * pulse * 0.58 + fractureRim) * hdr);
+  // Darken obsidian volcanic rock crust so molten solar cracks blaze with heavy contrast.
+  diffuse *= mix(1.0, 0.16, isVolcanic);
+  specCol *= mix(1.0, 0.36, isVolcanic);
 
-  // 5. Controlled Fresnel rim + hot dissolve seam (strictly localized so interiors stay deep & jewel-toned)
-  vec3 rim = accent * (pow(fresnel, 1.65) * vSeedStyle.y * (0.45 + 0.55 * backRim) * hdr * 0.62);
+  // 5. Controlled cel-rim + hot dissolve seam + crisp dark-ink outer Fresnel silhouette!
+  float rimStep = smoothstep(0.45, 0.60, pow(fresnel, 1.45));
+  vec3 rim = accent * (rimStep * vSeedStyle.y * (0.45 + 0.55 * backRim) * hdr * 0.68);
   vec3 melt = mix(accent, vec3(1.0, 0.96, 0.88), 0.7) * (meltBand * hdr * 1.35);
 
   vec3 col = (diffuse + specCol) * ao + sssCol * (0.45 + 0.55 * ao) + emissive + rim + melt;
+  // Crisp outer Fresnel dark-ink outline unifying 3D VFX solids with Containment's inked actors!
+  vec3 solidInkCol = mix(vec3(0.008, 0.010, 0.014), accent * 0.08, 0.35);
+  float solidInk = smoothstep(0.30, 0.15, ndv);
+  col = mix(col, solidInkCol, solidInk * 0.92 * (1.0 - smoothstep(0.85, 1.35, fractureRim)));
 
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -349,11 +344,9 @@ export function createVolumetricShellMaterial(
     depthWrite: false,
     side: T.DoubleSide,
     forceSinglePass: true,
-    blending: T.CustomBlending,
-    blendSrc: T.OneFactor,
-    blendDst: T.OneMinusSrcAlphaFactor,
+    blending: T.NormalBlending,
   });
-  mat.customProgramCacheKey = () => 'vfx-volumetric-shell';
+  mat.customProgramCacheKey = () => 'vfx-cel-graphic-shell';
   bindPriorityMask(mat, emptyPriorityTexture, false, 1.0);
   return mat;
 }

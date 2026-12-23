@@ -47,12 +47,17 @@ export class LightPool {
     this.prewarmCount = count === null ? null : Math.min(this.budget, this.allowedBudget(count));
     this.refreshVisibility();
   }
+  private envelope(slot: Slot): number {
+    if (slot.duration <= 0 || slot.age >= slot.duration) return 0;
+    const u = Math.max(0, Math.min(1, slot.age / slot.duration));
+    // 1-frame snap punch (first 14% ramps to 1.2x peak) -> smooth expressive falloff.
+    return u < 0.14 ? 0.85 + 0.35 * (u / 0.14) : Math.pow(1 - (u - 0.14) / 0.86, 1.7);
+  }
   /** Photosensitivity setting scales emitted energy without changing source lifetimes. */
   setIntensityScale(value: number) {
     this.intensityScale = Math.max(0, Math.min(1, value));
     for (const slot of this.slots) {
-      const fade = slot.duration > 0 ? Math.max(0, 1 - slot.age / slot.duration) : 0;
-      slot.light.intensity = slot.energy * fade * fade * this.intensityScale;
+      slot.light.intensity = Math.min(110, slot.energy * this.envelope(slot)) * this.intensityScale;
     }
   }
   /** Lowest priority/oldest light is replaced; a weak flash never steals a stronger event. */
@@ -85,8 +90,7 @@ export class LightPool {
       if (slot.duration === 0) continue;
       slot.age += delta;
       if (slot.age >= slot.duration) { this.clear(slot); continue; }
-      const fade = 1 - slot.age / slot.duration;
-      slot.light.intensity = slot.energy * fade * fade * this.intensityScale;
+      slot.light.intensity = Math.min(110, slot.energy * this.envelope(slot)) * this.intensityScale;
     }
   }
   reset() { for (const slot of this.slots) this.clear(slot); }
@@ -112,11 +116,12 @@ export class LightPool {
     return selected && selected.priority <= priority ? selected : null;
   }
   private configure(slot: Slot, request: LightRequest, intensityIsScaled = false) {
-    slot.light.position.set(request.x, request.y ?? .9, request.z);
-    slot.light.color.setHex(request.color); slot.light.distance = Math.max(.1, Math.min(12, request.distance ?? 5));
+    slot.light.position.set(request.x, request.y ?? 1.35, request.z);
+    slot.light.color.setHex(request.color); slot.light.distance = Math.max(.1, Math.min(16, request.distance ?? 6));
     const sourceEnergy=intensityIsScaled&&this.intensityScale>0?(request.intensity??10)/this.intensityScale:request.intensity??10;
-    slot.energy = Math.max(0, Math.min(32, sourceEnergy)); slot.light.intensity = slot.energy * this.intensityScale;
-    slot.duration = Math.max(.001, Math.min(10, request.duration ?? .12)); slot.age = 0;
+    const cap = this.budget <= 2 ? 40 : 95;
+    slot.energy = Math.max(0, Math.min(cap, sourceEnergy)); slot.light.intensity = Math.min(110, slot.energy * 0.85) * this.intensityScale;
+    slot.duration = Math.max(.001, Math.min(10, request.duration ?? .18)); slot.age = 0;
     slot.priority = request.priority ?? 1; slot.serial = this.serial++;
   }
   private clear(slot: Slot) { slot.light.intensity = 0; slot.duration = 0; slot.age = 0; slot.priority = -Infinity; slot.attachment = null; }

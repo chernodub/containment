@@ -33,6 +33,8 @@ export type AttackFeedback={
  flash?:(event:{position:T.Vector3;color:number;intensity:number;radius:number;duration:number;priority:number})=>void;
  shockwave?:(event:{position:T.Vector3;radius:number;strength:number;duration:number})=>void;
  heat?:(event:{position:T.Vector3;radius:number;strength:number;duration:number})=>void;
+ implode?:(event:{position:T.Vector3;radius:number;strength:number;duration:number})=>void;
+ bounce?:(event:{position:T.Vector3;radius:number;color:number;strength:number;duration:number})=>void;
 };
 type Particle={variant?:number;liquid?:boolean;wall?:T.Vector3;growth?:number;aspect?:number;direction?:number;p:T.Vector3;v:T.Vector3;color:T.Color;age:number;life:number;size:number;stretch:number;spin:number;rotation:number;gravity:number;ground:boolean;dim?:number};
 type Pulse={p:T.Vector3;color:T.Color;age:number;life:number;radius:number;angle:number;slash:boolean;stable:boolean;arrival?:boolean;leak?:boolean;dim?:number};
@@ -363,9 +365,17 @@ export class AttackEffects {
     if(this.options.distortion===false||this.options.reducedMotion)return;
     this.feedback.heat?.({position:this.boonOrigin.set(x,.1,z),radius,strength,duration});
    },
+   implode:(x,z,radius,strength,duration)=>{
+    if(this.options.distortion===false||this.options.reducedMotion)return;
+    this.feedback.implode?.({position:this.boonOrigin.set(x,.1,z),radius,strength,duration});
+   },
+   bounce:(x,z,radius,color,strength,duration)=>{
+    this.feedback.bounce?.({position:this.boonOrigin.set(x,.1,z),radius,color,strength,duration});
+   },
   });
   this.maskedGround.push(this.boons.batch.material);
   this.maskedGround.push(this.boons.meshPool.solidMaterial, this.boons.meshPool.shellMaterial);
+  this.maskedGround.push(this.boons.celFlipbooks.material, this.boons.celParticles.material, this.boons.celRibbons.material);
   this.vfxMeshesReady=loader?this.boons.prepare():Promise.resolve();
   this.hostileMesh=pool(scene,new T.PlaneGeometry(2,2),320,7);this.hostileMesh.name='hostile-projectiles';this.hostileMesh.renderOrder=40;(this.hostileMesh.material as T.Material).depthTest=false;
   this.hostileWarningMesh=pool(scene,new T.PlaneGeometry(2,2),NATIVE_WARNING_CAPACITY+16,6);this.hostileWarningMesh.name='hostile-warning-union';this.hostileWarningMesh.renderOrder=30;(this.hostileWarningMesh.material as T.Material).depthTest=true;(this.hostileWarningMesh.material as T.Material).forceSinglePass=true;

@@ -223,7 +223,124 @@ function makeMeshesScenario(id, quality) {
   };
 }
 
+function makeDacEngineScenario(id, quality) {
+  return {
+    id,
+    diagnosticOnly: true,
+    vfxReview: true,
+    burst: true,
+    state: 'playing',
+    room: 'awakening-bay',
+    setupArgument: { quality },
+    setup: async ({ quality }) => {
+      const d = window.__containmentDebug;
+      const g = d.game;
+      await d.stagePerkVfx({
+        room: 'awakening-bay',
+        rig: 'pyro',
+        quality,
+        pack: [
+          { type: 'brute', dx: -115, dy: -165 },
+          { type: 'brute', dx: 0, dy: -175 },
+          { type: 'brute', dx: 115, dy: -165 },
+        ],
+        preStepMs: 140,
+      });
+      const px = g.player.x / 32;
+      const pz = g.player.y / 32;
+      const boons = d.renderer.effects.boons;
+      const flips = boons.celFlipbooks;
+      const parts = boons.celParticles;
+      const ribbons = boons.celRibbons;
+      const isLow = quality === 'low';
+      const hdr = (v) => (isLow ? Math.min(1.25, v) : v);
+
+      // Row 0 (back): all 8 Cel Flipbook strips frozen at expressive hero mid-burst frames!
+      const stripSpecs = [
+        { strip: 0, color: 0xffb826, core: 0xfff6cc, palette: 0, orient: 'billboard', prog: 0.28, scale: 1.55, y: 1.05 }, // FireBurst
+        { strip: 1, color: 0xbab0a6, core: 0xefe9df, palette: 5, orient: 'billboard', prog: 0.34, scale: 1.50, y: 1.00 }, // SmokeBillow
+        { strip: 2, color: 0xffb826, core: 0xfff8dc, palette: 0, orient: 'billboard', prog: 0.28, scale: 1.55, y: 1.05 }, // SlashSmear
+        { strip: 3, color: 0xa868ff, core: 0xeefbff, palette: 2, orient: 'billboard', prog: 0.34, scale: 1.55, y: 1.05 }, // ElectricVortex
+        { strip: 4, color: 0x3ce8ff, core: 0xf4fcff, palette: 1, orient: 'billboard', prog: 0.28, scale: 1.55, y: 1.05 }, // FrostShatter
+        { strip: 5, color: 0xffb826, core: 0xfff5c0, palette: 3, orient: 'deck', prog: 0.26, scale: 1.48, y: 0.044 },     // CrackDecal
+        { strip: 6, color: 0x4aeaff, core: 0xf6fcff, palette: 2, orient: 'billboard', prog: 0.22, scale: 1.55, y: 1.05 }, // ElectricCrack
+        { strip: 7, color: 0xffc83e, core: 0xfff8e2, palette: 3, orient: 'billboard', prog: 0.14, scale: 1.60, y: 1.05 }, // ImpactFlash
+      ];
+      for (let i = 0; i < stripSpecs.length; i++) {
+        const s = stripSpecs[i];
+        const col = i % 4;
+        const row = Math.floor(i / 4);
+        const x = px + (col - 1.5) * 3.15;
+        const z = pz - 6.8 + row * 2.9;
+        flips.spawn({
+          strip: s.strip, x, y: s.y, z, scale: s.scale, life: 2.0,
+          orient: s.orient, color: s.color, coreColor: s.core, palette: s.palette,
+          hdr: hdr(2.4), startProgress: s.prog, freeze: true,
+        });
+      }
+
+      // Hero Dynamic Bounce Lights + Analytical CastPulse throwing colored bounce across brutes & deck!
+      const lights = d.renderer.lighting.pool;
+      if (!isLow) {
+        lights.flash({ x: px - 3.6, y: 1.4, z: pz - 5.2, color: 0xffae2e, intensity: 72, distance: 12, duration: 2.0, priority: 3 });
+        lights.flash({ x: px, y: 1.4, z: pz - 5.4, color: 0x3ce8ff, intensity: 68, distance: 12, duration: 2.0, priority: 3 });
+        lights.flash({ x: px + 3.6, y: 1.4, z: pz - 5.2, color: 0x9c56ff, intensity: 74, distance: 12, duration: 2.0, priority: 3 });
+      }
+
+      // CelRibbonPool: ink-bordered sweeping arc smear + jagged comic lightning bolts!
+      ribbons.arcSmear(px - 3.2, 0.72, pz - 1.4, 1.55, -2.1, 0.85, 0.42, 0xffb826, 0xfff8dc, 0x140905, 2.0, hdr(2.3), 12);
+      ribbons.arcSmear(px, 0.68, pz - 1.4, 1.5, -1.9, 1.0, 0.36, 0x3ee8ff, 0xf2fcff, 0x08162c, 2.0, hdr(2.3), 12);
+      ribbons.lightningBolt({
+        ax: px + 1.9, ay: 0.95, az: pz - 2.3,
+        bx: px + 4.8, by: 0.9, bz: pz - 0.6,
+        segments: 8, jitter: 0.42, width: 0.28,
+        color: 0x4ee8ff, coreColor: 0xf8fcff, inkColor: 0x100828, hdr: hdr(2.7), life: 2.0, seed: 7,
+      });
+      ribbons.lightningBolt({
+        ax: px + 1.9, ay: 0.85, az: pz - 0.7,
+        bx: px + 4.8, by: 1.05, bz: pz - 2.1,
+        segments: 7, jitter: 0.36, width: 0.24,
+        color: 0xa266ff, coreColor: 0xf8fcff, inkColor: 0x100828, hdr: hdr(2.6), life: 2.0, seed: 19,
+      });
+
+      // CelParticlePool: high-density sparks, embers, diamond chips, speed-lines, inked puffs!
+      for (let i = 0; i < (isLow ? 40 : 120); i++) {
+        const a = (i / (isLow ? 40 : 120)) * Math.PI * 2;
+        const cluster = i % 3;
+        const cx = px + (cluster - 1) * 3.4;
+        const cz = pz - 1.4;
+        const spd = 2.2 + (i % 7) * 0.9;
+        const shape = i % 5;
+        const col = cluster === 0 ? 0xffc83a : cluster === 1 ? 0x4ce8ff : 0xb072ff;
+        const ink = cluster === 0 ? 0x140905 : cluster === 1 ? 0x08162c : 0x100828;
+        parts.spawn({
+          shape,
+          x: cx + Math.cos(a) * 0.35,
+          y: 0.45 + (i % 4) * 0.28,
+          z: cz + Math.sin(a) * 0.35,
+          vx: Math.cos(a) * spd,
+          vy: 1.8 + (i % 5) * 0.65,
+          vz: Math.sin(a) * spd,
+          life: 1.8,
+          size: shape === 4 ? 0.28 : shape === 3 ? 0.20 : 0.14,
+          color: col,
+          inkColor: ink,
+          gravity: shape === 1 ? 1.8 : shape === 4 ? 0.4 : -12,
+          bounce: shape === 0 || shape === 2 ? 0.55 : 0,
+          stretch: shape === 3 ? 0.34 : 0.22,
+          spin: shape === 2 ? 6 : 0,
+          hdr: hdr(2.5),
+        });
+      }
+
+      d.refresh();
+    },
+  };
+}
+
 export const VFX_FOUNDATION_SCENARIOS = [
+  makeDacEngineScenario('vfx-dac-engine', 'high'),
+  makeDacEngineScenario('vfx-dac-engine-low', 'low'),
   makeCutsGalleryScenario('vfx1-cuts-gallery', 'high'),
   makeCutsGalleryScenario('vfx1-cuts-gallery-low', 'low'),
   makeMeshesScenario('vfx1-meshes-3d', 'high'),

@@ -65,7 +65,19 @@ ${finiteHdrGLSL}
 vec3 emissive(vec3 sampleColor) {
   vec3 color = finiteHdr(sampleColor);
   float peak = max(color.r, max(color.g, color.b));
-  return color * smoothstep(1.05, 2.0, peak);
+  float floorC = min(color.r, min(color.g, color.b));
+  // Bright warm-grey floor sits <= 0.88 linear; threshold 1.08 keeps floor bloom at 0.0.
+  const float threshold = 1.08;
+  const float knee = 0.42;
+  float soft = clamp(peak - threshold + knee, 0.0, 2.0 * knee);
+  soft = (soft * soft) / (4.0 * knee + 0.0001);
+  float contrib = max(peak - threshold, soft) / max(peak, 0.0001);
+  // Chroma-rich emissives (fire, cyan, violet, tungsten, jade) bloom stronger than white speculars.
+  float chroma = (peak - floorC) / max(peak, 0.0001);
+  float chromaGain = 1.0 + 0.45 * smoothstep(0.15, 0.55, chroma);
+  // Clamp extreme sub-pixel fireflies at 7.5 linear to prevent blinking halos.
+  float clampedPeak = min(peak, 7.5) / max(peak, 0.0001);
+  return color * clampedPeak * contrib * chromaGain;
 }
 void main() {
   // At quarter resolution a single bilinear tap skips three quarters of
@@ -109,6 +121,27 @@ uniform float saturation;
 uniform float contrast;
 uniform vec3 shadowTint;
 uniform vec3 highlightTint;
+vec3 preserveVfxChroma(vec3 hdr, vec3 mapped, bool environment) {
+  if (!environment) return mapped;
+  float peak = max(hdr.r, max(hdr.g, hdr.b));
+  float floorC = min(hdr.r, min(hdr.g, hdr.b));
+  // Grounded deck/walls stay <= 0.85 linear; HDR emitters (>= 0.82) preserve vivid jewel chroma.
+  float hdrGate = smoothstep(0.76, 1.85, peak);
+  // Let extreme white-hot plasma/lightning cores (> 5.5) still roll cleanly toward white.
+  float coreRoll = 1.0 - 0.65 * smoothstep(4.5, 12.0, peak);
+  float hdrChroma = (peak - floorC) / max(peak, 0.0001);
+  // Neutral whites / greys (hdrChroma < 0.14) stay strictly neutral white.
+  float chromaGate = smoothstep(0.14, 0.44, hdrChroma);
+  float weight = hdrGate * coreRoll * chromaGate;
+  if (weight <= 0.0001) return mapped;
+
+  // Recover pre-AgX hue purity without shifting hue (all 5 Divisions + preserves hostile hues).
+  float mappedLuma = dot(mapped, vec3(0.2126, 0.7152, 0.0722));
+  vec3 pureHue = pow(max(hdr / max(peak, 0.0001), vec3(0.0)), vec3(1.12));
+  vec3 target = pureHue * mix(mappedLuma, max(mapped.r, max(mapped.g, mapped.b)), 0.78);
+  vec3 vivid = mix(mapped, max(target, vec3(0.0)), weight * 0.85);
+  return min(vivid, vec3(1.0));
+}
 vec3 saturateGrade(vec3 color, out float luminance) {
   luminance = dot(color, vec3(0.2126, 0.7152, 0.0722));
   return mix(vec3(luminance), color, saturation);
@@ -141,9 +174,10 @@ ${volumeSpace}
 uniform float layer;
 void main() {
   vec3 grid = vec3(floor(gl_FragCoord.xy), mod(layer, gradeSize)) / (gradeSize - 1.);
-  vec3 color = gradeFloor * (exp2(grid * gradeStops) - 1.);
+  vec3 hdrColor = gradeFloor * (exp2(grid * gradeStops) - 1.);
   float luminance;
-  color = saturateGrade(AgXToneMapping(color), luminance);
+  vec3 mapped = preserveVfxChroma(hdrColor, AgXToneMapping(hdrColor), layer < gradeSize);
+  vec3 color = saturateGrade(mapped, luminance);
   color = finishGrade(color, luminance, layer < gradeSize);
   gl_FragColor = vec4(sqrt(max(color + gradeBias, 0.)), 1.);
 }`;
@@ -194,19 +228,11 @@ vec3 applyGrade(vec3 color, float actorClass, vec3 sharpColor, vec2 uv, float ce
   #ifdef COMBAT_GRADE
   return lookupGrade(color, actorClass);
   #else
-  color = useAgX > 0.5 ? AgXToneMapping(color) : ACESFilmicToneMapping(color);
+  vec3 hdrColor = color;
+  color = useAgX > 0.5 ? AgXToneMapping(hdrColor) : ACESFilmicToneMapping(hdrColor);
+  color = preserveVfxChroma(hdrColor, color, actorClass < 2.5);
   float luminance;
   color = saturateGrade(color, luminance);
-  // Restore combustion chroma lost in the filmic shoulder. Only colored flame
-  // texels in the live fan qualify; the white core and inked actors keep their grade.
-  if(flameGrade.z>0. && actorClass<2.5 && sharpColor.r>.23){
-    vec3 world=(cameraWorld*vec4(viewPosition(uv,centerDepth),1.)).xyz;
-    float local=1.-smoothstep(flameGrade.z*.85,flameGrade.z,distance(world.xz,flameGrade.xy));
-    float green=sharpColor.g/max(.001,sharpColor.r);
-    float fire=local*smoothstep(.14,.24,green)*(1.-smoothstep(.84,.98,green))
-      *(1.-smoothstep(.06,.19,sharpColor.b/sharpColor.r));
-    color*=mix(vec3(1.),vec3(1.42,.92,.09),fire);
-  }
   // Preserve hot hostile red/orange hues while cooling the time-dilated world.
   vec3 abilityGain = vec3(1.0+abilityPresentation.y*.065,1.0,1.0-abilityPresentation.y*.045);
   if (abilityPresentation.z != 0.0) {
@@ -268,7 +294,7 @@ void main() {
     float ao = finiteOcclusion(texture2D(tAO, uv).r);
     color *= mix(1.0, ao, 0.8);
   }
-  if (bloomEnabled > 0.5) color += finiteHdr(texture2D(tBloom, uv).rgb) * 0.13;
+  if (bloomEnabled > 0.5) color += finiteHdr(texture2D(tBloom, uv).rgb) * 0.32;
   if (atmosphereEnabled > 0.5) {
     if (centerDepth < 0.999999) {
       vec3 view = viewPosition(uv, centerDepth);

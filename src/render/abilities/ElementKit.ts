@@ -8,6 +8,9 @@ import type { GraphicsTier } from '../FrameBudget';
 import type { LightPool } from '../lighting/LightPool';
 import type { DistortionField } from '../post/DistortionField';
 import type { BoonMeshSpawn } from '../vfx/BoonMeshPool';
+import type { CelFlipbookSpawn } from '../vfx/CelFlipbookPool';
+import type { CelParticleSpawn } from '../vfx/CelParticlePool';
+import type { CelRibbonPool } from '../vfx/CelRibbonPool';
 import type { AbilityEvent, AbilityElement } from '../../game/abilities/contract';
 import { ELEMENT_COLORS, UNIT } from './types';
 import { EffectAtlas, EFFECT_TILES, FIRE_FAN_PHASE } from './EffectAtlas';
@@ -86,6 +89,11 @@ export interface AbilityServices {
     /** Shared prewarmed 3D faceted VFX mesh pool (+0 shader programs, 0 combat compiles). */
     spawnBoonMesh?: (spec: BoonMeshSpawn) => boolean;
     pushImmediateBoonMesh?: (spec: Omit<BoonMeshSpawn, 'life' | 'vx' | 'vy' | 'vz' | 'gravity'> & { dissolve?: number }) => boolean;
+    /** DAC Option A cel-graphic VFX pools (1-draw instanced, prewarmed, 0 combat compiles). */
+    spawnCelFlipbook?: (spec: CelFlipbookSpawn) => boolean;
+    spawnCelParticle?: (spec: CelParticleSpawn) => boolean;
+    celRibbons?: CelRibbonPool;
+    emitCastBounce?: (x: number, z: number, radius: number, colorHex: number, strength: number, duration?: number) => void;
 }
 /** Frame epochs avoid clearing/repopulating a Set backing table in combat. */
 class StatusOwnership {

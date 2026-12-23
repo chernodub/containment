@@ -13,6 +13,10 @@ import { UNIT } from '../abilities/types';
 import { BoonBatch, Cut } from './BoonBatch';
 import { BOON_PALETTE, VITALITY_ROSE } from './BoonPalette';
 import { BoonMeshPool, type BoonMeshSpawn } from './BoonMeshPool';
+import { CelFlipbookPool, type CelFlipbookSpawn } from './CelFlipbookPool';
+import { CelParticlePool, type CelParticleSpawn } from './CelParticlePool';
+import { CelRibbonPool } from './CelRibbonPool';
+import { loadCelVfxAtlas } from './CelVfxAssets';
 import { ShellMode } from './VolumetricVfxShaders';
 import { Cadence, createEscalationProfile, resolveEscalation } from './BoonEscalation';
 import {
@@ -74,6 +78,8 @@ export interface BoonFeedback {
   ): void;
   shockwave(x: number, z: number, radius: number, strength: number, duration: number): void;
   heat(x: number, z: number, radius: number, strength: number, duration: number): void;
+  implode?(x: number, z: number, radius: number, strength: number, duration: number): void;
+  bounce?(x: number, z: number, radius: number, colorHex: number, strength: number, duration: number): void;
 }
 
 const ice = new T.Color(BOON_PALETTE.cryo.primary),
@@ -205,6 +211,9 @@ export interface ShowcaseCutEntry {
 export class BoonVisuals {
   readonly batch: BoonBatch;
   readonly meshPool: BoonMeshPool;
+  readonly celFlipbooks: CelFlipbookPool;
+  readonly celParticles: CelParticlePool;
+  readonly celRibbons: CelRibbonPool;
   readonly evolution: EvolutionArt;
   private readonly sparks = Array.from({ length: 6 }, () => ({ a: new T.Vector3(), b: new T.Vector3(), age: 1, seed: 0 }));
   private nextSpark = 0;
@@ -302,6 +311,9 @@ export class BoonVisuals {
     const initialMask = maskTexture ?? (this.batch.material.uniforms.boonMasks.value as T.Texture);
     if (maskTexture) this.batch.setMaskTexture(maskTexture);
     this.meshPool = new BoonMeshPool(scene, empty, initialMask);
+    this.celFlipbooks = new CelFlipbookPool(scene, empty);
+    this.celParticles = new CelParticlePool(scene, empty);
+    this.celRibbons = new CelRibbonPool(scene, empty);
     this.pyroCtx.batch = this.batch;
     this.pyroCtx.meshPool = this.meshPool;
     this.arcCtx.batch = this.batch;
@@ -314,7 +326,12 @@ export class BoonVisuals {
   }
 
   prepare(): Promise<void> {
-    return this.meshPool.prepare();
+    return Promise.all([
+      this.meshPool.prepare(),
+      loadCelVfxAtlas().then(tex => {
+        if (tex) this.celFlipbooks.setAtlasTexture(tex);
+      }),
+    ]).then(() => undefined);
   }
 
   setMaskTexture(texture: T.Texture): void {
@@ -326,6 +343,9 @@ export class BoonVisuals {
     this.low = low;
     this.calm = reducedMotion;
     this.meshPool.setOptions(low, reducedMotion, flashScale);
+    this.celFlipbooks.setOptions(low, reducedMotion, flashScale);
+    this.celParticles.setOptions(low, reducedMotion, flashScale);
+    this.celRibbons.setOptions(low, reducedMotion, flashScale);
   }
 
   /** Build-level escalation & hostile warning state for Tier-3 whisper deck seal. */
@@ -346,10 +366,21 @@ export class BoonVisuals {
     return this.meshPool.spawn(spec);
   }
 
+  spawnCelFlipbook(spec: CelFlipbookSpawn): boolean {
+    return this.celFlipbooks.spawn(spec);
+  }
+
+  spawnCelParticle(spec: CelParticleSpawn): boolean {
+    return this.celParticles.spawn(spec);
+  }
+
   get hasMotion(): boolean {
     return (
       this.evolution.active ||
       this.meshPool.hasMotion ||
+      this.celFlipbooks.activeCount > 0 ||
+      this.celParticles.activeCount > 0 ||
+      this.celRibbons.activeCount > 0 ||
       this.count > 0 ||
       this.showcaseLife > 0 ||
       !this.batch.empty ||
@@ -373,7 +404,7 @@ export class BoonVisuals {
     s.spawned = false;
   }
 
-  /** Throttled dynamic point-light flash from boons (max 2/frame on High, 0 on Low). */
+  /** Throttled dynamic point-light flash + analytical bounce wave from boons (max 3/frame on High, 0 on Low). */
   private emitFlash(
     x: number,
     y: number,
@@ -384,9 +415,12 @@ export class BoonVisuals {
     duration: number,
     priority: number,
   ) {
-    if (this.low || this.calm || priority < 2 || this.frameFlashes >= 2) return;
+    if (this.low || this.calm || priority < 1 || this.frameFlashes >= 3) return;
     this.frameFlashes++;
     this.feedback.flash(x, y, z, color, intensity, radius, duration, priority);
+    if (priority >= 2) {
+      this.feedback.bounce?.(x, z, Math.max(2.5, radius * 1.15), color, Math.min(1.0, intensity / 64), duration);
+    }
   }
 
   /** Throttled distortion impulse from boons (max 2/frame on High, 0 on Low). */
@@ -744,6 +778,9 @@ export class BoonVisuals {
 
     this.batch.end();
     this.meshPool.update(dt, this.time);
+    this.celFlipbooks.update(dt);
+    this.celParticles.update(dt);
+    this.celRibbons.update(dt);
   }
 
   private readonly flight: FlightVisitor = (element, at, angle, age, duration, speed) => {
@@ -2010,10 +2047,16 @@ export class BoonVisuals {
     this.evolution.clear();
     this.batch.clear();
     this.meshPool.clear();
+    this.celFlipbooks.clear();
+    this.celParticles.clear();
+    this.celRibbons.clear();
   }
 
   dispose() {
     this.batch.dispose();
     this.meshPool.dispose();
+    this.celFlipbooks.dispose();
+    this.celParticles.dispose();
+    this.celRibbons.dispose();
   }
 }

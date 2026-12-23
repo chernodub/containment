@@ -14,6 +14,7 @@ import {ARENA_APERTURE} from './lighting/RoomValueStandard';
 import {rigAccent} from './ActorIdentity';
 import {FloorChoiceMarkers,type StoryHoldGrace} from './markers/FloorChoiceMarkers';
 import { PincerPresentation } from './world/PincerPresentation';
+import { emitCastPulse } from './lighting/CastPulse';
 import {setRoomBlackout,setRoomKeyFloor,setSurfacePaintDiagnostic} from './lighting/LocalLightShading';
 import {ShipConditionVisuals} from './vfx/ShipConditionVisuals';
 import {CONDITION_LIGHT_RADIUS} from '../game/roguelike/shipConditions';
@@ -270,7 +271,7 @@ export class DepthRenderer {
    out.airborne=!!this.liveGame?.flight(id)||this.ragdolls.has(id)&&!this.ragdolls.touchingDeck(id);
    return true;
   });
-  this.effects.setFeedback({flash:event=>this.lighting.pool.flash({x:event.position.x,y:event.position.y,z:event.position.z,color:event.color,intensity:event.intensity,distance:event.radius,duration:event.duration,priority:event.priority},true),shockwave:event=>this.post.distortion.shockwave(event.position.x,event.position.z,event.radius,event.strength*.012,event.duration),heat:event=>this.post.distortion.heat(event.position.x,event.position.z,event.radius,event.strength*.012,event.duration)});
+  this.effects.setFeedback({flash:event=>this.lighting.pool.flash({x:event.position.x,y:event.position.y,z:event.position.z,color:event.color,intensity:event.intensity,distance:event.radius,duration:event.duration,priority:event.priority},true),shockwave:event=>this.post.distortion.shockwave(event.position.x,event.position.z,event.radius,event.strength*.012,event.duration),heat:event=>this.post.distortion.heat(event.position.x,event.position.z,event.radius,event.strength*.012,event.duration),implode:event=>this.post.distortion.implode(event.position.x,event.position.z,event.radius,event.strength*.012,event.duration),bounce:event=>emitCastPulse(event.position.x,event.position.z,event.radius,event.color,event.strength,event.duration,this.tier==='low')});
 
 
   this.bulletMesh=new T.InstancedMesh(createProjectileGeometry(),new T.MeshBasicMaterial({color:0xffffff,vertexColors:true}),320);
@@ -289,6 +290,10 @@ export class DepthRenderer {
    presentation:this.post,
    spawnBoonMesh:spec=>this.effects.boons.meshPool.spawn(spec),
    pushImmediateBoonMesh:spec=>this.effects.boons.meshPool.pushImmediate(spec),
+   spawnCelFlipbook:spec=>this.effects.boons.celFlipbooks.spawn(spec),
+   spawnCelParticle:spec=>this.effects.boons.celParticles.spawn(spec),
+   celRibbons:this.effects.boons.celRibbons,
+   emitCastBounce:(x,z,radius,colorHex,strength,duration)=>emitCastPulse(x,z,radius,colorHex,strength,duration,this.tier==='low'),
   });
   // Boss telegraphs share the prepared hostile priority batch.
   this.scene.add(this.warning);this.warning.visible=false;
@@ -504,6 +509,8 @@ export class DepthRenderer {
   await Promise.all([this.interimAbilities.prepare(),this.pickupInstances.prepare(this.renderer,root=>this.materialWarmup.register(root)),this.effects.boonMasksReady,this.effects.vfxMeshesReady]);this.checkGraphicsGeneration(generation);
   this.materialWarmup.register(this.effects.boons.meshPool.root);
   if(this.effects.boonMasksTexture)this.renderer.initTexture(this.effects.boonMasksTexture);
+  const celAtlas=this.effects.boons.celFlipbooks.material.uniforms.uCelAtlas.value as T.Texture|null;
+  if(celAtlas)this.renderer.initTexture(celAtlas);
   const kit=this.interimAbilities.kit;if(!kit)return;
   const root=this.interimAbilities.root;
   if(this.abilityWarmupRoot!==root){
@@ -615,12 +622,15 @@ export class DepthRenderer {
    const restoreRigVariants=this.player.prepareRigVariants?.();
    const restoreBoonBatch=this.effects.boons.batch.warm();
    const restoreBoonMeshes=this.effects.boons.meshPool.warm();
+   const restoreCelFlipbooks=this.effects.boons.celFlipbooks.warm();
+   const restoreCelParticles=this.effects.boons.celParticles.warm();
+   const restoreCelRibbons=this.effects.boons.celRibbons.warm();
    try{
     this.renderer.shadowMap.needsUpdate=true;
     const pickups=this.pickupInstances.root;
-    this.warmInstanceBuffers(this.scene,[this.effects.ichor.batch.mesh,this.effects.boons.batch.mesh,...this.effects.boons.meshPool.warmupMeshes,pickups,...pickups.children]);
+    this.warmInstanceBuffers(this.scene,[this.effects.ichor.batch.mesh,this.effects.boons.batch.mesh,...this.effects.boons.meshPool.warmupMeshes,this.effects.boons.celFlipbooks.mesh,this.effects.boons.celParticles.mesh,this.effects.boons.celRibbons.mesh,pickups,...pickups.children]);
    }
-   finally{restoreBoonMeshes();restoreBoonBatch();restoreRigVariants?.();}
+   finally{restoreCelRibbons();restoreCelParticles();restoreCelFlipbooks();restoreBoonMeshes();restoreBoonBatch();restoreRigVariants?.();}
    if(this.preparationTiming)this.preparationTiming.phases.warmRenderWithShadows=performance.now()-uploadStarted;
    // HUD skins and bars draw to the screen after HDR compositing, so they
    // require the screen color-space/tone-mapping program, not the HDR variant.
