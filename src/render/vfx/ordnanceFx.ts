@@ -126,7 +126,7 @@ export function drawBulwarkWall(vfx: VfxEngine, x: number, z: number, angle: num
     });
   }
 
-  // Beveled kinetic armor plates spanning the wall (centered XZ by normalizeSolidGeometry!)
+  // Solid beveled armored energy barricade panels spanning cleanly between the flanking pylons
   const plateSpan = length / plates;
   for (let i = 0; i < plates; i++) {
     const f = (i + 0.5) / plates - 0.5;
@@ -134,11 +134,11 @@ export function drawBulwarkWall(vfx: VfxEngine, x: number, z: number, angle: num
       kind: 'bulwark_plate',
       palette: 'breacher',
       x: x + tx * f * length, y: 0, z: z + tz * f * length,
-      scale0: [plateSpan * 0.72, reinforced ? 1.35 : 1.15, 1.25],
-      scale1: [plateSpan * 0.72, reinforced ? 1.35 : 1.15, 1.25],
-      // Three.js Y-rotation aligns baffle face normal (+Z) with wall facing (cos angle, sin angle)
+      scale0: [plateSpan * 0.88, reinforced ? 1.18 : 1.0, 1.08],
+      scale1: [plateSpan * 0.88, reinforced ? 1.18 : 1.0, 1.08],
+      // Three.js Y-rotation aligns panel thickness normal (+Z) with wall facing (cos angle, sin angle)
       rotY: Math.atan2(Math.cos(angle), Math.sin(angle)),
-      life, dissolveStart: 0.92, hdr: 1.18,
+      life, dissolveStart: 0.92, hdr: 1.18, emissive: 0.35,
     });
   }
 

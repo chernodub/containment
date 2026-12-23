@@ -81,7 +81,7 @@ class PyroPresentation implements AbilityPresentation {
           x: wx, y: 0.85, z: wz,
           vx: (tx - wx) * 3.1, vy: 4.4, vz: (tz - wz) * 3.1,
           gravity: 16.5, scale0: 0.45, scale1: 0.52,
-          spinX: 9, spinZ: 7, life: 0.32, dissolveStart: 0.85, hdr: 1.25,
+          spinX: 9, spinZ: 7, life: 0.32, dissolveStart: 0.85, hdr: 1.25, emissive: 0.85,
         });
       } else if (e.phase === 'impact' || e.phase === 'burst') {
         vfx.emitExplosion(wx, 0.52, wz, Math.max(1.8, r), angle, 'pyro', {

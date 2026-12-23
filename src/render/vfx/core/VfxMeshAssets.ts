@@ -76,7 +76,39 @@ function normalizeSolidGeometry(source: T.BufferGeometry, kind: VfxSolidKind): T
   return g;
 }
 
+/** Procedural solid beveled armored barricade panel (w=1.0, h=1.25, t=0.24, flush at y=0, along local X). */
+function createBulwarkPlateGeometry(): T.BufferGeometry {
+  const bevel = 0.04;
+  const hw = 0.5 - bevel;       // 0.46 -> total width 1.0
+  const baseH = 0.0;
+  const shoulderY = 0.94;
+  const topY = 1.25 - bevel;    // 1.21 -> total height 1.25
+  const topHw = 0.36;
+  const shape = new T.Shape();
+  shape.moveTo(-hw, baseH + bevel);
+  shape.lineTo(hw, baseH + bevel);
+  shape.lineTo(hw, shoulderY);
+  shape.lineTo(topHw, topY);
+  shape.lineTo(-topHw, topY);
+  shape.lineTo(-hw, shoulderY);
+  shape.closePath();
+
+  const extrude = new T.ExtrudeGeometry(shape, {
+    depth: 0.16, // 0.16 + 2 * 0.04 = 0.24 total thickness
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel,
+    bevelSegments: 1,
+    curveSegments: 1,
+  });
+  const faceted = extrude.toNonIndexed();
+  extrude.dispose();
+  faceted.computeVertexNormals();
+  return normalizeSolidGeometry(faceted, 'bulwark_plate');
+}
+
 function createFallbackGeometry(kind: VfxSolidKind): T.BufferGeometry {
+  if (kind === 'bulwark_plate') return createBulwarkPlateGeometry();
   let g: T.BufferGeometry;
   switch (kind) {
     case 'crystal_spire':
@@ -84,7 +116,6 @@ function createFallbackGeometry(kind: VfxSolidKind): T.BufferGeometry {
       g.translate(0, 0.675, 0);
       break;
     case 'ice_wall':
-    case 'bulwark_plate':
       g = new T.BoxGeometry(1.15, 0.85, 0.18);
       g.translate(0, 0.425, 0);
       break;
@@ -150,6 +181,10 @@ export function loadVfxSolidKit(): Promise<Readonly<Record<VfxSolidKind, T.Buffe
     });
     const result = {} as Record<VfxSolidKind, T.BufferGeometry>;
     for (const kind of VFX_SOLID_KINDS) {
+      if (kind === 'bulwark_plate') {
+        result[kind] = createBulwarkPlateGeometry();
+        continue;
+      }
       const source = byName.get(GLB_NODE_MAP[kind]);
       result[kind] = source ? normalizeSolidGeometry(source, kind) : createFallbackGeometry(kind);
     }

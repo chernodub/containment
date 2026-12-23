@@ -185,6 +185,7 @@ export function drawPyroCrown(vfx: VfxEngine, x: number, z: number, radius = 3.2
       life: 0.42,
       dissolveStart: 0.48,
       hdr: 1.22,
+      emissive: 0.82,
     });
   }
 

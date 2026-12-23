@@ -64,6 +64,7 @@ void main(){
 const FRAGMENT_SHADER = /* glsl */ `
 uniform float uFlashScale;
 uniform float uHdrCap;
+uniform float uInkScale;
 
 varying vec2 vUv;
 varying vec4 vSpan;
@@ -86,7 +87,7 @@ void main(){
   // Subtle taper at live head and retracting tail (smoothly zeroed at true endpoints)
   float capStart = vStyle.x;
   float capEnd = vStyle.y;
-  float inkW = vStyle.z;
+  float inkW = vStyle.z * uInkScale;
   float hdr = vStyle.w;
 
   float distTail = u - tailT;
@@ -197,6 +198,7 @@ export class VfxRibbonPool {
       uniforms: {
         uFlashScale: { value: 1 },
         uHdrCap: { value: 5.5 },
+        uInkScale: { value: 1 },
       },
       vertexShader: VERTEX_SHADER,
       fragmentShader: FRAGMENT_SHADER,
@@ -207,7 +209,7 @@ export class VfxRibbonPool {
       forceSinglePass: true,
       blending: T.NormalBlending,
     });
-    this.material.customProgramCacheKey = () => 'vfx-gkip-ribbon-v1';
+    this.material.customProgramCacheKey = () => 'vfx-gkip-ribbon-v2';
     bindPriorityMask(this.material, emptyPriorityTexture, true, 0.9);
 
     this.mesh = new T.InstancedMesh(geometry, this.material, HIGH_CAP);
@@ -229,6 +231,7 @@ export class VfxRibbonPool {
     this.cap = low ? LOW_CAP : HIGH_CAP;
     this.material.uniforms.uFlashScale.value = flashScale;
     this.material.uniforms.uHdrCap.value = low ? 1.25 : 5.5;
+    this.material.uniforms.uInkScale.value = low ? 0.72 : 1.0;
     if (this.count > this.cap) this.count = this.cap;
   }
 
