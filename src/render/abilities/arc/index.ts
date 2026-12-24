@@ -92,7 +92,7 @@ class ArcPresentation implements AbilityPresentation {
         if (!this.kit.reducedMotion) {
           this.kit.services?.distortion?.implode?.(wx, wz, 5.5, 0.009 * this.kit.flashIntensity, 0.28);
         }
-        this.kit.services?.presentation?.setAbilityPresentation(1.04, 0, 0.45 * this.kit.flashIntensity);
+        this.kit.services?.presentation?.setAbilityPresentation(0.20 * this.kit.flashIntensity, 0, 0.45 * this.kit.flashIntensity);
         this.echoTimer = 0.4;
         this.echoActive = true;
       }

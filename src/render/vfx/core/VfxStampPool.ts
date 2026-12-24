@@ -69,8 +69,45 @@ export interface StampSpawn {
   inkRgb?: readonly [number, number, number];
 }
 
+export interface PersistentStampSpec {
+  kind: StampKind;
+  palette: VfxPaletteId;
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  orient?: StampOrient;
+  rotation?: number;
+  aspect?: number;
+  inkWidth?: number;
+  hdr?: number;
+  seed?: number;
+  normalX?: number;
+  normalY?: number;
+  normalZ?: number;
+  midRgb?: readonly [number, number, number];
+  coreRgb?: readonly [number, number, number];
+  inkRgb?: readonly [number, number, number];
+  fadeInSec?: number;
+  fadeOutSec?: number;
+}
+
 const HIGH_CAP = 768;
 const LOW_CAP = 200;
+
+function keyHash01(key: string): number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return hash1((h % 100000) * 0.0137 + 1.0);
+}
+
+function lerpAngle(current: number, target: number, alpha: number): number {
+  const diff = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+  return current + diff * alpha;
+}
 
 const VERTEX_SHADER = /* glsl */ `
 attribute vec4 aMeta;
@@ -99,6 +136,7 @@ void main(){
 
 const FRAGMENT_SHADER = /* glsl */ `
 uniform float uTime;
+uniform float uMotionTime;
 uniform float uFlashScale;
 uniform float uHdrCap;
 uniform float uInkScale;
@@ -167,7 +205,7 @@ void evalStamp(float kind, vec2 p, float t, float seed, float erode, out float s
     sd = min(hub, min(mainSpike, subSpike));
     float coreMain = max(q.y - mainW * 0.58, max(-0.02 - q.x, q.x - lenMain * 0.80));
     float coreHub = (abs(p.x) + abs(p.y)) - 0.11 * (1.0 - erode * 0.65);
-    coreMask = step(min(coreHub, coreMain), 0.0);
+    coreMask = 1.0 - smoothstep(-0.012, 0.018, min(coreHub, coreMain));
     midMask = 1.0;
   } else if(kind < 1.5){
     // 1: ShockCrescent — sleek razor directional sweeping arc (+X forward)
@@ -178,17 +216,16 @@ void evalStamp(float kind, vec2 p, float t, float seed, float erode, out float s
     float tail = abs(a) - mix(1.42, 0.52, erode);
     sd = max(max(outer, -inner), max(frontCut, tail * 0.28));
     float spine = max(outer + 0.065, -inner + 0.055);
-    coreMask = step(spine, 0.0) * step(p.x, 0.88) * step(-0.12, p.x);
+    coreMask = (1.0 - smoothstep(-0.015, 0.020, spine)) * (1.0 - smoothstep(0.84, 0.90, p.x)) * smoothstep(-0.16, -0.08, p.x);
     midMask = 1.0;
   } else if(kind < 2.5){
-    // 2: ShockRing — crisp slim segmented expanding ring with clean hollow interior
+    // 2: ShockRing — crisp slim segmented expanding ring with smooth fade-out gaps
     float ringR = 0.74 + t * 0.14;
     float thick = mix(0.095, 0.028, erode);
     float seg = abs(sin(a * 4.0 + seed * 6.2831));
-    float gap = step(0.16 + erode * 0.54, seg);
-    sd = abs(r - ringR) - thick * mix(0.62, 1.1, seg);
-    if(gap < 0.5) sd = 0.4;
-    coreMask = 1.0 - smoothstep(0.0, 0.018, abs(r - ringR) - thick * 0.36);
+    float gap = smoothstep(0.12 + erode * 0.48, 0.24 + erode * 0.52, seg);
+    sd = abs(r - ringR) - thick * mix(0.62, 1.1, seg) + (1.0 - gap) * 0.32;
+    coreMask = (1.0 - smoothstep(0.0, 0.022, abs(r - ringR) - thick * 0.36)) * gap;
     midMask = 1.0;
   } else if(kind < 3.5){
     // 3: FlameLick — asymmetric fierce sweeping S-curved calligraphic flame tongue (bottom=-0.55, sickle tip=+0.92)
@@ -221,8 +258,8 @@ void evalStamp(float kind, vec2 p, float t, float seed, float erode, out float s
     float coreMain = max(abs(fp.x - (cx + 0.012)) - coreW, max(fp.y - (0.44 - erode * 0.48), -0.58 - fp.y));
     float coreBall = length(vec2(fp.x, fp.y + 0.42)) - 0.19 * (1.0 - erode * 0.45);
     float coreSh = max(abs(fp.x - shCx) - shW * 0.42, max(fp.y - (0.18 - erode * 0.28), -0.24 - fp.y));
-    coreMask = step(min(min(coreMain, coreBall), coreSh), 0.0);
-    midMask = mix(0.84, 1.0, step(fp.y + 0.12 * fp.x, 0.26));
+    coreMask = 1.0 - smoothstep(-0.014, 0.020, min(min(coreMain, coreBall), coreSh));
+    midMask = mix(0.84, 1.0, smoothstep(0.20, 0.32, fp.y + 0.12 * fp.x));
   } else if(kind < 4.5){
     // 4: SmokePuff — soft organic multi-lobe dissipation (zero center eye-hole cutout!)
     float shrink = 1.0 - erode * 0.34;
@@ -238,8 +275,7 @@ void evalStamp(float kind, vec2 p, float t, float seed, float erode, out float s
     float lobes = min(min(min(c0, c1), min(c2, c3)), c4);
     // Outer scalloped breakup eroding lobes softly from the outside inward — NO center hole!
     float breakup = erode * (0.46 + 0.22 * sin(a * 6.0 + seed * 9.0) + 0.14 * cos(a * 11.0 - seed * 5.0));
-    sd = lobes + breakup;
-    if(erode > 0.90) sd = 0.5;
+    sd = lobes + breakup + smoothstep(0.75, 1.0, erode) * 0.5;
     coreMask = smoothstep(0.18, -0.14, length(sp - vec2(-0.12 * shrink, 0.18 * shrink))) * (1.0 - erode * 0.85);
     midMask = smoothstep(-0.32, 0.34, sp.y + 0.10 * sp.x);
   } else if(kind < 5.5){
@@ -302,20 +338,19 @@ void evalStamp(float kind, vec2 p, float t, float seed, float erode, out float s
 
     // Broken irregular inner fracture collar (no symmetric hex snowflake ring).
     float jaggedR = 0.22 + 0.055 * sin(a * 5.0 + seed * 11.7) + 0.042 * cos(a * 7.0 - seed * 8.3);
-    float ringGap = step(0.24, abs(sin(a * 2.5 + seed * 5.1)));
-    float innerCrack = ringGap > 0.5 ? abs(r - jaggedR) - 0.016 : 0.4;
+    float ringGap = smoothstep(0.18, 0.32, abs(sin(a * 2.5 + seed * 5.1)));
+    float innerCrack = (abs(r - jaggedR) - 0.016) + (1.0 - ringGap) * 0.28;
     if(innerCrack < bestSd){
       bestSd = innerCrack;
-      bestCore = step(abs(r - jaggedR), 0.007);
+      bestCore = (1.0 - smoothstep(0.004, 0.014, abs(r - jaggedR))) * ringGap;
       bestFacet = 0.92;
     }
 
     sd = bestSd;
 
     float shardBand = abs(fract(a * 3.183 + r * 1.85 + seed * 4.3) - 0.5) * 2.0;
-    if(erode > 0.04 && (r * 0.78 + shardBand * 0.36) > (1.16 - erode * 1.08)){
-      sd = 0.5;
-    }
+    float erodeMask = smoothstep(0.04, 0.16, erode) * smoothstep(1.06 - erode * 1.08, 1.24 - erode * 1.08, r * 0.78 + shardBand * 0.36);
+    sd += erodeMask * 0.45;
 
     coreMask = bestCore;
     midMask = bestFacet;
@@ -325,16 +360,14 @@ void evalStamp(float kind, vec2 p, float t, float seed, float erode, out float s
     coreMask = 0.0;
     midMask = 0.0;
   } else if(kind < 7.5){
-    // 7: ElectricBurst — stepped 24Hz zig-zag starburst
-    float stepT = floor(uTime * 24.0) * 0.71 + seed * 13.3;
-    float sector = floor((a + 3.14159265) / 0.628318);
-    float amp = mix(0.45, 0.96, sHash(vec2(sector, stepT)));
-    float tooth = abs(fract((a + 3.14159265) / 0.628318) - 0.5) * 2.0;
-    float rad = mix(0.26, amp, tooth) * (1.0 - erode * 0.55);
+    // 7: ElectricBurst — smooth continuous wave starburst (zero 24Hz strobe!)
+    float phase = uMotionTime * 3.8 + seed * 13.3;
+    float wave = 0.5 + 0.5 * (sin(a * 7.0 + phase) * cos(a * 4.0 - phase * 0.7));
+    float rad = mix(0.42, 0.92, wave) * (1.0 - erode * 0.45);
     sd = r - rad;
-    float innerHole = r - erode * 0.34;
-    if(erode > 0.35) sd = max(sd, -innerHole);
-    coreMask = step(r, rad * 0.58);
+    float innerHole = r - erode * 0.30;
+    sd = mix(sd, max(sd, -innerHole), smoothstep(0.28, 0.52, erode));
+    coreMask = 1.0 - smoothstep(rad * 0.42, rad * 0.64, r);
     midMask = 1.0;
   } else if(kind < 8.5){
     // 8: MuzzleFlare — razor-sharp directional weapon gas jet (+X forward from q.x=0, never behind barrel)
@@ -354,30 +387,30 @@ void evalStamp(float kind, vec2 p, float t, float seed, float erode, out float s
     float kick = length(vec2((q.x - 0.10) * 1.5, q.y * 1.15)) - 0.20 * (1.0 - erode * 0.55);
     sd = min(min(mainRay, kick), min(side1, side2)) + erode * 0.20;
     float coreRay = max(abs(q.y) - forwardW * 0.56, max(-q.x + 0.02, q.x - 1.18));
-    coreMask = step(min(coreRay, length(vec2((q.x - 0.08) * 1.4, q.y)) - 0.15), 0.0);
+    coreMask = 1.0 - smoothstep(-0.015, 0.022, min(coreRay, length(vec2((q.x - 0.08) * 1.4, q.y)) - 0.15));
     midMask = 1.0;
   } else if(kind < 9.5){
     // 9: TacticalZone — crisp slim segmented deck perimeter with corner chevrons and hollow interior
     float ringD = abs(r - 0.84) - 0.036;
-    float rotA = a + uTime * 0.35 + seed * 6.2831;
-    float dash = step(0.28, abs(sin(rotA * 3.0)));
-    float seg = dash > 0.5 ? ringD : 0.4;
+    float rotA = a + uMotionTime * 0.35 + seed * 6.2831;
+    float dash = smoothstep(0.22, 0.34, abs(sin(rotA * 3.0)));
+    float seg = ringD + (1.0 - dash) * 0.32;
     // 4 crisp corner chevrons
     vec2 ap = abs(p);
     float chev = sdSegment(ap, vec2(0.60, 0.80), vec2(0.80, 0.80));
     chev = min(chev, sdSegment(ap, vec2(0.80, 0.60), vec2(0.80, 0.80)));
     chev -= 0.030;
     sd = min(seg, chev) + erode * 0.06;
-    coreMask = step(chev, -0.006);
+    coreMask = 1.0 - smoothstep(-0.014, 0.008, chev);
     midMask = 1.0;
   } else if(kind < 10.5){
-    // 10: GravityVortex — inward-spiraling graphic accretion arcs
-    float spiral = sin(a * 3.0 + log(max(0.06, r)) * 6.5 + uTime * 7.5 + seed * 6.28);
+    // 10: GravityVortex — smooth inward-spiraling graphic accretion arcs
+    float spiral = sin(a * 3.0 + log(max(0.06, r)) * 6.5 + uMotionTime * 2.6 + seed * 6.28);
     float arm = abs(spiral) - 0.38;
     float band = max(arm * 0.26, max(r - 0.92, 0.16 - r));
     float ring = abs(r - 0.22) - 0.05;
     sd = min(band, ring) + erode * 0.22;
-    coreMask = step(r, 0.26) * step(0.12, r);
+    coreMask = (1.0 - smoothstep(0.22, 0.30, r)) * smoothstep(0.10, 0.16, r);
     midMask = 1.0;
   } else if(kind < 11.5){
     // 11: AcidSplash — hostile chartreuse organic splatter
@@ -475,10 +508,16 @@ void main(){
   float erode = clamp((t - erodeStart) / max(0.01, 1.0 - erodeStart), 0.0, 1.0);
   erode = erode * erode;
   float hdr = vShape.y;
-  float effHdr = min(hdr, 1.0) * mix(0.84, 1.0, uFlashScale) + max(0.0, hdr - 1.0) * (0.18 + 0.82 * uFlashScale);
+  float isPersistent = vShape.z;
+  float persistAlpha = vShape.w;
+
+  // Smooth attack + release envelope (capped attack passed in vShape.w for transient stamps).
+  float envAlpha = clamp(persistAlpha, 0.0, 1.0);
+  float hdrEnv = isPersistent > 0.5
+    ? envAlpha * 0.65
+    : envAlpha * (1.0 - smoothstep(0.32, 0.85, t));
 
   vec2 p = vUv * 2.0 - 1.0;
-  float tailCut = 1.0 - smoothstep(0.86, 1.0, t);
 
   // Dedicated razor-sharp deck fissure path for ScorchCrack (zero thick outer ink sticker border!)
   if(kind > 5.5 && kind < 6.5){
@@ -486,20 +525,22 @@ void main(){
     evalScorchCrack(p, t, seed, erode, crackSd, halfWAtP, haloAlpha);
     float aaC = max(0.004, fwidth(crackSd) * 1.05);
     float crackMask = 1.0 - smoothstep(-aaC, aaC, crackSd);
-    float alpha = max(haloAlpha, crackMask * 0.96) * tailCut;
+    float alpha = max(haloAlpha, crackMask * 0.96) * envAlpha;
     if(alpha < 0.02) discard;
 
     // Deep charred near-black charcoal ink inside fissures — never opaque grey!
     vec3 charCol = vec3(0.012, 0.011, 0.014);
     float r = length(p);
-    // Crisp narrow glowing molten seam during early life (progress < 0.45) cooling into dark charred ink
-    float cool = 1.0 - smoothstep(0.05, 0.45, t);
+    // Crisp narrow glowing molten seam during early life cooling into dark charred ink
+    float cool = 1.0 - smoothstep(0.08, 0.48, t);
     float innerReach = 1.0 - smoothstep(0.16, 0.62, r);
     float seamMask = (1.0 - smoothstep(-aaC * 0.65, aaC * 0.65, crackSd + halfWAtP * 0.50)) * cool * innerReach;
     // Use palette ember/mid when warm (pyro/breacher), else warm molten amber for neutral smoke craters
     float sat = max(vMid.r, max(vMid.g, vMid.b)) - min(vMid.r, min(vMid.g, vMid.b));
-    vec3 hotBase = sat > 0.18 ? mix(vMid, vCore, innerReach) : mix(vec3(1.55, 0.42, 0.04), vec3(2.85, 1.55, 0.45), innerReach);
-    vec3 hotCol = min(hotBase * effHdr, vec3(uHdrCap));
+    vec3 hotBase = (sat > 0.18 ? mix(vMid, vCore, innerReach) : mix(vec3(1.15, 0.42, 0.06), vec3(1.85, 1.10, 0.35), innerReach)) * hdr;
+    vec3 baseHot = min(hotBase, vec3(1.0));
+    vec3 overHot = max(hotBase - vec3(1.0), vec3(0.0)) * hdrEnv * uFlashScale;
+    vec3 hotCol = min(baseHot + overHot, vec3(uHdrCap));
 
     vec3 crackCol = mix(charCol, hotCol, seamMask);
     vec3 col = mix(charCol, crackCol, crackMask);
@@ -554,20 +595,43 @@ void main(){
 
   float fillMask = 1.0 - smoothstep(-aa, aa, sd);
   vec3 fillCol = mix(vMid * 0.72, vMid, midMask);
-  fillCol = mix(fillCol, vCore, coreMask);
-  // Apply HDR scale strictly to bright bands (Band 1/2), never to deep ink contour
-  fillCol = min(fillCol * effHdr, vec3(uHdrCap));
+  fillCol = mix(fillCol, vCore, coreMask) * hdr;
+  // B3 Zero-Flash Accessibility: base chroma stays <= 1.0 even at uFlashScale == 0.
+  // Only HDR excess above 1.0 scales with hdrEnv * uFlashScale.
+  vec3 baseCol = min(fillCol, vec3(1.0));
+  vec3 overCol = max(fillCol - vec3(1.0), vec3(0.0)) * hdrEnv * uFlashScale;
+  fillCol = min(baseCol + overCol, vec3(uHdrCap));
 
   vec3 col = mix(vInk, fillCol, fillMask);
-  // Clean graphic cutout ending: no blurry low-alpha fade ghosting
-  float alpha = outerAlpha * tailCut * alphaMul;
-  if(alpha < 0.03) discard;
+  float alpha = outerAlpha * envAlpha * alphaMul;
+  if(alpha < 0.025) discard;
 
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
 `;
+
+interface PersistentStampEntry {
+  kind: StampKind;
+  orient: StampOrient;
+  x: number; y: number; z: number;
+  tx: number; ty: number; tz: number;
+  scale: number; tScale: number;
+  aspect: number;
+  rot: number; tRot: number;
+  inkWidth: number;
+  seed: number;
+  hdr: number;
+  nx: number; ny: number; nz: number;
+  inkRgb: [number, number, number];
+  midRgb: [number, number, number];
+  coreRgb: [number, number, number];
+  alpha: number;
+  fadeInSec: number;
+  fadeOutSec: number;
+  touched: boolean;
+}
 
 export class VfxStampPool {
   readonly mesh: T.InstancedMesh;
@@ -622,7 +686,9 @@ export class VfxStampPool {
   private readonly basisMat = new T.Matrix4();
   private readonly upRef = new T.Vector3(0, 1, 0);
   private readonly sideRef = new T.Vector3(1, 0, 0);
+  private readonly persistent = new Map<string, PersistentStampEntry>();
   private time = 0;
+  private motionTime = 0;
   private seedCursor = 1;
 
   constructor(parent: T.Object3D, emptyPriorityTexture: T.Texture) {
@@ -642,8 +708,9 @@ export class VfxStampPool {
     this.material = new T.ShaderMaterial({
       uniforms: {
         uTime: { value: 0 },
+        uMotionTime: { value: 0 },
         uFlashScale: { value: 1 },
-        uHdrCap: { value: 5.5 },
+        uHdrCap: { value: 2.2 },
         uInkScale: { value: 1 },
       },
       vertexShader: VERTEX_SHADER,
@@ -655,7 +722,7 @@ export class VfxStampPool {
       forceSinglePass: true,
       blending: T.NormalBlending,
     });
-    this.material.customProgramCacheKey = () => 'vfx-gkip-stamp-v5';
+    this.material.customProgramCacheKey = () => 'vfx-gkip-stamp-v6';
     bindPriorityMask(this.material, emptyPriorityTexture, true, 0.85);
 
     this.mesh = new T.InstancedMesh(geometry, this.material, HIGH_CAP);
@@ -668,7 +735,7 @@ export class VfxStampPool {
   }
 
   get activeCount(): number {
-    return this.count;
+    return this.count + this.persistent.size;
   }
 
   setOptions(low: boolean, reducedMotion: boolean, flashScale: number): void {
@@ -677,9 +744,93 @@ export class VfxStampPool {
     this.flashScale = flashScale;
     this.cap = low ? LOW_CAP : HIGH_CAP;
     this.material.uniforms.uFlashScale.value = flashScale;
-    this.material.uniforms.uHdrCap.value = low ? 1.25 : 5.5;
+    this.material.uniforms.uHdrCap.value = low ? 1.15 : 2.2;
     this.material.uniforms.uInkScale.value = low ? 0.72 : 1.0;
     if (this.count > this.cap) this.count = this.cap;
+  }
+
+  /**
+   * Keyed persistent stamp handle: keeps a fixed deterministic seed, smoothly lerps
+   * position/scale/rotation, fades in cleanly (~0.14s), holds at erode=0 while refreshed,
+   * and fades out smoothly (~0.22s) once no longer refreshed in a frame.
+   */
+  upsertPersistent(key: string, spec: PersistentStampSpec): void {
+    const pal = VFX_PALETTE[spec.palette];
+    const mGain = midGain(pal, this.low);
+    const cGain = coreGain(pal, this.low);
+    const ink = spec.inkRgb ?? pal.ink;
+    const mid = spec.midRgb ?? pal.mid;
+    const core = spec.coreRgb ?? pal.core;
+    const snx = spec.normalX ?? 0, sny = spec.normalY ?? 0, snz = spec.normalZ ?? 1;
+    const nLen = Math.hypot(snx, sny, snz);
+    const nx = nLen > 1e-5 ? snx / nLen : 0;
+    const ny = nLen > 1e-5 ? sny / nLen : 0;
+    const nz = nLen > 1e-5 ? snz / nLen : 1;
+
+    const existing = this.persistent.get(key);
+    if (existing) {
+      existing.kind = spec.kind;
+      existing.orient = spec.orient ?? StampOrient.Deck;
+      existing.tx = spec.x; existing.ty = spec.y; existing.tz = spec.z;
+      existing.tScale = spec.scale;
+      existing.aspect = spec.aspect ?? 1;
+      existing.tRot = spec.rotation ?? existing.tRot;
+      existing.inkWidth = spec.inkWidth ?? existing.inkWidth;
+      existing.hdr = spec.hdr ?? 1;
+      existing.nx = nx; existing.ny = ny; existing.nz = nz;
+      existing.inkRgb[0] = ink[0]; existing.inkRgb[1] = ink[1]; existing.inkRgb[2] = ink[2];
+      existing.midRgb[0] = mid[0] * mGain; existing.midRgb[1] = mid[1] * mGain; existing.midRgb[2] = mid[2] * mGain;
+      existing.coreRgb[0] = core[0] * cGain; existing.coreRgb[1] = core[1] * cGain; existing.coreRgb[2] = core[2] * cGain;
+      if (spec.fadeInSec !== undefined) existing.fadeInSec = Math.max(0.05, spec.fadeInSec);
+      if (spec.fadeOutSec !== undefined) existing.fadeOutSec = Math.max(0.08, spec.fadeOutSec);
+      existing.touched = true;
+      return;
+    }
+
+    if (this.persistent.size >= Math.floor(this.cap * 0.5)) return;
+    this.persistent.set(key, {
+      kind: spec.kind,
+      orient: spec.orient ?? StampOrient.Deck,
+      x: spec.x, y: spec.y, z: spec.z,
+      tx: spec.x, ty: spec.y, tz: spec.z,
+      scale: spec.scale * 0.85, tScale: spec.scale,
+      aspect: spec.aspect ?? 1,
+      rot: spec.rotation ?? 0, tRot: spec.rotation ?? 0,
+      inkWidth: spec.inkWidth ?? 0.065,
+      seed: spec.seed ?? keyHash01(key),
+      hdr: spec.hdr ?? 1,
+      nx, ny, nz,
+      inkRgb: [ink[0], ink[1], ink[2]],
+      midRgb: [mid[0] * mGain, mid[1] * mGain, mid[2] * mGain],
+      coreRgb: [core[0] * cGain, core[1] * cGain, core[2] * cGain],
+      alpha: 0,
+      fadeInSec: Math.max(0.05, spec.fadeInSec ?? 0.14),
+      fadeOutSec: Math.max(0.08, spec.fadeOutSec ?? 0.22),
+      touched: true,
+    });
+  }
+
+  /** Advance persistent stamp fade-in/out and smooth transform lerping; call once per frame. */
+  endPersistentFrame(dt: number): void {
+    const step = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0;
+    if (step <= 0) return;
+    const lerpK = 1 - Math.exp(-step * 14);
+    for (const [key, e] of this.persistent) {
+      e.x += (e.tx - e.x) * lerpK;
+      e.y += (e.ty - e.y) * lerpK;
+      e.z += (e.tz - e.z) * lerpK;
+      e.scale += (e.tScale - e.scale) * lerpK;
+      e.rot = lerpAngle(e.rot, e.tRot, lerpK);
+      if (e.touched) {
+        e.alpha = Math.min(1, e.alpha + step / e.fadeInSec);
+        e.touched = false;
+      } else {
+        e.alpha = Math.max(0, e.alpha - step / e.fadeOutSec);
+        if (e.alpha <= 0.002) {
+          this.persistent.delete(key);
+        }
+      }
+    }
   }
 
   spawn(spec: StampSpawn): boolean {
@@ -700,10 +851,10 @@ export class VfxStampPool {
     this.rot[i] = spec.rotation ?? 0;
     this.spin[i] = (spec.spin ?? 0) * motion;
     this.age[i] = -(spec.delay ?? 0);
-    this.life[i] = Math.max(0.03, spec.life);
+    this.life[i] = Math.max(0.085, spec.life);
     this.kind[i] = spec.kind;
     this.orient[i] = spec.orient ?? StampOrient.Billboard;
-    this.overshoot[i] = spec.overshoot ?? 0;
+    this.overshoot[i] = Math.min(1.08, spec.overshoot ?? 0);
     this.erodeStart[i] = spec.erodeStart ?? 0.32;
     this.inkWidth[i] = spec.inkWidth ?? 0.085;
     this.seed[i] = spec.seed ?? hash1(this.seedCursor++);
@@ -727,107 +878,142 @@ export class VfxStampPool {
     return true;
   }
 
-  private swapRemove(i: number): void {
-    const last = --this.count;
-    if (i === last) return;
-    this.x[i] = this.x[last]; this.y[i] = this.y[last]; this.z[i] = this.z[last];
-    this.vx[i] = this.vx[last]; this.vy[i] = this.vy[last]; this.vz[i] = this.vz[last];
-    this.scale0[i] = this.scale0[last]; this.scale1[i] = this.scale1[last];
-    this.aspect[i] = this.aspect[last]; this.rot[i] = this.rot[last]; this.spin[i] = this.spin[last];
-    this.age[i] = this.age[last]; this.life[i] = this.life[last];
-    this.kind[i] = this.kind[last]; this.orient[i] = this.orient[last];
-    this.overshoot[i] = this.overshoot[last]; this.erodeStart[i] = this.erodeStart[last];
-    this.inkWidth[i] = this.inkWidth[last]; this.seed[i] = this.seed[last]; this.hdr[i] = this.hdr[last];
-    this.nx[i] = this.nx[last]; this.ny[i] = this.ny[last]; this.nz[i] = this.nz[last];
-    const i3 = i * 3, l3 = last * 3;
-    this.inkRgb[i3] = this.inkRgb[l3]; this.inkRgb[i3 + 1] = this.inkRgb[l3 + 1]; this.inkRgb[i3 + 2] = this.inkRgb[l3 + 2];
-    this.midRgb[i3] = this.midRgb[l3]; this.midRgb[i3 + 1] = this.midRgb[l3 + 1]; this.midRgb[i3 + 2] = this.midRgb[l3 + 2];
-    this.coreRgb[i3] = this.coreRgb[l3]; this.coreRgb[i3 + 1] = this.coreRgb[l3 + 1]; this.coreRgb[i3 + 2] = this.coreRgb[l3 + 2];
+  private copySlot(dst: number, src: number): void {
+    if (dst === src) return;
+    this.x[dst] = this.x[src]; this.y[dst] = this.y[src]; this.z[dst] = this.z[src];
+    this.vx[dst] = this.vx[src]; this.vy[dst] = this.vy[src]; this.vz[dst] = this.vz[src];
+    this.scale0[dst] = this.scale0[src]; this.scale1[dst] = this.scale1[src];
+    this.aspect[dst] = this.aspect[src]; this.rot[dst] = this.rot[src]; this.spin[dst] = this.spin[src];
+    this.age[dst] = this.age[src]; this.life[dst] = this.life[src];
+    this.kind[dst] = this.kind[src]; this.orient[dst] = this.orient[src];
+    this.overshoot[dst] = this.overshoot[src]; this.erodeStart[dst] = this.erodeStart[src];
+    this.inkWidth[dst] = this.inkWidth[src]; this.seed[dst] = this.seed[src]; this.hdr[dst] = this.hdr[src];
+    this.nx[dst] = this.nx[src]; this.ny[dst] = this.ny[src]; this.nz[dst] = this.nz[src];
+    const d3 = dst * 3, s3 = src * 3;
+    this.inkRgb[d3] = this.inkRgb[s3]; this.inkRgb[d3 + 1] = this.inkRgb[s3 + 1]; this.inkRgb[d3 + 2] = this.inkRgb[s3 + 2];
+    this.midRgb[d3] = this.midRgb[s3]; this.midRgb[d3 + 1] = this.midRgb[s3 + 1]; this.midRgb[d3 + 2] = this.midRgb[s3 + 2];
+    this.coreRgb[d3] = this.coreRgb[s3]; this.coreRgb[d3 + 1] = this.coreRgb[s3 + 1]; this.coreRgb[d3 + 2] = this.coreRgb[s3 + 2];
+  }
+
+  private writeTransform(
+    orient: number,
+    px: number, py: number, pz: number,
+    rot: number,
+    scale: number, aspect: number,
+    nx: number, ny: number, nz: number,
+    camQuat: T.Quaternion | undefined,
+  ): void {
+    const d = this.dummy;
+    d.position.set(px, py, pz);
+    if (orient === StampOrient.Deck) {
+      this.euler.set(-Math.PI * 0.5, 0, rot);
+      d.quaternion.setFromEuler(this.euler);
+    } else if (orient === StampOrient.Upright && camQuat) {
+      this.camFwd.set(0, 0, 1).applyQuaternion(camQuat);
+      const yaw = Math.atan2(this.camFwd.x, this.camFwd.z);
+      this.euler.set(-0.38, yaw, rot, 'YXZ');
+      d.quaternion.setFromEuler(this.euler);
+    } else if (orient === StampOrient.NormalAligned) {
+      this.normalVec.set(nx, ny, nz);
+      const ref = Math.abs(this.normalVec.y) > 0.92 ? this.sideRef : this.upRef;
+      this.basisX.crossVectors(ref, this.normalVec).normalize();
+      this.basisY.crossVectors(this.normalVec, this.basisX).normalize();
+      this.basisMat.makeBasis(this.basisX, this.basisY, this.normalVec);
+      d.quaternion.setFromRotationMatrix(this.basisMat);
+      if (rot !== 0) {
+        this.quat.setFromAxisAngle(this.normalVec, rot);
+        d.quaternion.premultiply(this.quat);
+      }
+    } else if (camQuat) {
+      d.quaternion.copy(camQuat);
+      d.rotateZ(rot);
+    } else {
+      d.rotation.set(0, 0, rot);
+    }
+    d.scale.set(scale * aspect, scale, 1);
+    d.updateMatrix();
   }
 
   update(dt: number, camera?: T.Camera): void {
     this.time += dt;
+    this.motionTime += dt * (this.reducedMotion ? 0.25 : 1);
     this.material.uniforms.uTime.value = this.time;
+    this.material.uniforms.uMotionTime.value = this.motionTime;
     const camQuat = camera?.quaternion;
     let out = 0;
 
-    for (let i = 0; i < this.count; ) {
-      this.age[i] += dt;
-      const age = this.age[i];
-      if (age >= this.life[i]) {
-        this.swapRemove(i);
+    // Draw persistent entries first in stable Map insertion order (zero swap flicker).
+    for (const e of this.persistent.values()) {
+      if (out >= this.cap) break;
+      if (e.alpha <= 0.002) continue;
+      this.writeTransform(e.orient, e.x, e.y, e.z, e.rot, e.scale, e.aspect, e.nx, e.ny, e.nz, camQuat);
+      this.mesh.setMatrixAt(out, this.dummy.matrix);
+      this.attrMeta.setXYZW(out, e.kind, 0.5, e.inkWidth, e.seed);
+      this.attrShape.setXYZW(out, 0.99, e.hdr, 1, e.alpha);
+      this.attrInk.setXYZ(out, e.inkRgb[0], e.inkRgb[1], e.inkRgb[2]);
+      this.attrMid.setXYZ(out, e.midRgb[0], e.midRgb[1], e.midRgb[2]);
+      this.attrCore.setXYZ(out, e.coreRgb[0], e.coreRgb[1], e.coreRgb[2]);
+      out++;
+    }
+
+    // Order-preserving compaction eliminates B8 coplanar draw-order popping on removal.
+    let write = 0;
+    for (let i = 0; i < this.count; i++) {
+      const prevAge = this.age[i];
+      if (prevAge >= this.life[i]) continue;
+      if (prevAge < 0) {
+        this.age[i] = prevAge + dt;
+        if (this.age[i] > 0) this.age[i] = 0; // enter smoothly at t = 0 on first visible frame
+        this.copySlot(write++, i);
         continue;
       }
-      if (age < 0) {
-        i++;
-        continue;
+
+      // Evaluate t BEFORE incrementing age so spawn frame enters smoothly at t = 0.
+      const life = this.life[i];
+      const t = Math.max(0, Math.min(1, prevAge / life));
+      const attackSec = Math.min(0.045, Math.max(0.022, life * 0.14));
+      const fiRaw = Math.max(0, Math.min(1, (prevAge + attackSec * 0.35) / attackSec));
+      const fadeIn = fiRaw * fiRaw * (3 - 2 * fiRaw);
+      const foRaw = Math.max(0, Math.min(1, (t - 0.50) / 0.50));
+      const fadeOut = Math.pow(1 - foRaw * foRaw * (3 - 2 * foRaw), 1.4);
+      const envAlpha = fadeIn * fadeOut;
+      if (out < this.cap) {
+        let s = this.scale0[i] + (this.scale1[i] - this.scale0[i]) * (1 - (1 - t) * (1 - t));
+        const ov = this.overshoot[i];
+        if (ov > 1) {
+          if (t < 0.22) {
+            const k = t / 0.22;
+            const sm = k * k * (3 - 2 * k);
+            s *= 0.28 + (ov - 0.28) * sm;
+          } else if (t < 0.46) {
+            const k = (t - 0.22) / 0.24;
+            const sm = k * k * (3 - 2 * k);
+            s *= ov + (1 - ov) * sm;
+          }
+        }
+        this.writeTransform(
+          this.orient[i], this.x[i], this.y[i], this.z[i],
+          this.rot[i], s, this.aspect[i],
+          this.nx[i], this.ny[i], this.nz[i], camQuat,
+        );
+        this.mesh.setMatrixAt(out, this.dummy.matrix);
+        this.attrMeta.setXYZW(out, this.kind[i], t, this.inkWidth[i], this.seed[i]);
+        this.attrShape.setXYZW(out, this.erodeStart[i], this.hdr[i], 0, envAlpha);
+        const i3 = i * 3;
+        this.attrInk.setXYZ(out, this.inkRgb[i3], this.inkRgb[i3 + 1], this.inkRgb[i3 + 2]);
+        this.attrMid.setXYZ(out, this.midRgb[i3], this.midRgb[i3 + 1], this.midRgb[i3 + 2]);
+        this.attrCore.setXYZ(out, this.coreRgb[i3], this.coreRgb[i3 + 1], this.coreRgb[i3 + 2]);
+        out++;
       }
-      const t = age / this.life[i];
+
       this.x[i] += this.vx[i] * dt;
       this.y[i] += this.vy[i] * dt;
       this.z[i] += this.vz[i] * dt;
       this.rot[i] += this.spin[i] * dt;
-
-      let s = this.scale0[i] + (this.scale1[i] - this.scale0[i]) * (1 - (1 - t) * (1 - t));
-      const ov = this.overshoot[i];
-      if (ov > 1) {
-        if (t < 0.12) {
-          const k = t / 0.12;
-          const ease = 1 - (1 - k) * (1 - k);
-          s *= ov * (0.74 + 0.26 * ease);
-        } else if (t < 0.28) {
-          s *= ov;
-        } else if (t < 0.56) {
-          const k = (t - 0.28) / 0.28;
-          const ease = k * k * (3 - 2 * k);
-          s *= ov + (1 - ov) * ease;
-        }
-      }
-
-      const d = this.dummy;
-      d.position.set(this.x[i], this.y[i], this.z[i]);
-      const orient = this.orient[i];
-      if (orient === StampOrient.Deck) {
-        this.euler.set(-Math.PI * 0.5, 0, this.rot[i]);
-        d.quaternion.setFromEuler(this.euler);
-      } else if (orient === StampOrient.Upright && camQuat) {
-        // Yaw-only upright card tilted backward 22° toward camera for crisp top-down height read.
-        this.camFwd.set(0, 0, 1).applyQuaternion(camQuat);
-        const yaw = Math.atan2(this.camFwd.x, this.camFwd.z);
-        this.euler.set(-0.38, yaw, this.rot[i], 'YXZ');
-        d.quaternion.setFromEuler(this.euler);
-      } else if (orient === StampOrient.NormalAligned) {
-        // Align quad +Z with explicit surface/shot normal, with roll around normal axis.
-        this.normalVec.set(this.nx[i], this.ny[i], this.nz[i]);
-        const ref = Math.abs(this.normalVec.y) > 0.92 ? this.sideRef : this.upRef;
-        this.basisX.crossVectors(ref, this.normalVec).normalize();
-        this.basisY.crossVectors(this.normalVec, this.basisX).normalize();
-        this.basisMat.makeBasis(this.basisX, this.basisY, this.normalVec);
-        d.quaternion.setFromRotationMatrix(this.basisMat);
-        if (this.rot[i] !== 0) {
-          this.quat.setFromAxisAngle(this.normalVec, this.rot[i]);
-          d.quaternion.premultiply(this.quat);
-        }
-      } else if (camQuat) {
-        d.quaternion.copy(camQuat);
-        d.rotateZ(this.rot[i]);
-      } else {
-        d.rotation.set(0, 0, this.rot[i]);
-      }
-      const asp = this.aspect[i];
-      d.scale.set(s * asp, s, 1);
-      d.updateMatrix();
-      this.mesh.setMatrixAt(out, d.matrix);
-
-      this.attrMeta.setXYZW(out, this.kind[i], t, this.inkWidth[i], this.seed[i]);
-      this.attrShape.setXYZW(out, this.erodeStart[i], this.hdr[i], 0, 0);
-      const i3 = i * 3;
-      this.attrInk.setXYZ(out, this.inkRgb[i3], this.inkRgb[i3 + 1], this.inkRgb[i3 + 2]);
-      this.attrMid.setXYZ(out, this.midRgb[i3], this.midRgb[i3 + 1], this.midRgb[i3 + 2]);
-      this.attrCore.setXYZ(out, this.coreRgb[i3], this.coreRgb[i3 + 1], this.coreRgb[i3 + 2]);
-      out++;
-      i++;
+      this.age[i] = prevAge + dt;
+      this.copySlot(write++, i);
     }
+    this.count = write;
 
     submitInstances(this.mesh, out);
     if (out > 0) {
@@ -867,10 +1053,12 @@ export class VfxStampPool {
 
   clear(): void {
     this.count = 0;
+    this.persistent.clear();
     this.mesh.count = 0;
   }
 
   dispose(): void {
+    this.persistent.clear();
     this.mesh.geometry.dispose();
     this.material.dispose();
     this.mesh.dispose();

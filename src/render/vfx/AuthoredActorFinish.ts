@@ -3,10 +3,8 @@ import type { IUniform, MeshStandardMaterial } from 'three';
 import { actorPose, actorPoseShader, skinActorVertices, supportsActorPose } from '../ActorSkinning';
 import { registerActorDepth } from '../post/ActorDepth';
 
-/** Stage 1 (0–33 ms): sculpted white-hot energized carapace flash calibrated for
- * AgX and the 1.08 bloom threshold. Luminance-modulated inner lift preserves
- * dark-chitin readability (never a flat chalk cutout) while a hot Fresnel rim +
- * directional entry-edge boost punches past bloom (1.4–2.75 linear). */
+/** Stage 1: warm sculpted highlight calibrated strictly below the 1.35 bloom threshold
+ * (capped at 0.65 linear) so rapid automatic fire reads crisp without strobing. */
 export const ACTOR_FLASH_LIGHT = /* glsl */ `
 if (actorFlash > 0.) {
   vec3 flashN = normalize(normal);
@@ -14,27 +12,25 @@ if (actorFlash > 0.) {
   float rimFlash = pow(max(0.0, 1.0 - abs(dot(flashN, flashV))), 2.1);
   float luma = clamp(dot(outgoingLight, vec3(0.299, 0.587, 0.114)), 0.0, 1.0);
   if (weaponHit.z > 0.) {
-    vec3 ivoryCore = vec3(1., .96, .88);
-    float coreMask = smoothstep(.22, .92, actorFlash);
-    float over = clamp(actorFlash - 1., 0., .5) * 2.;
+    vec3 ivoryCore = vec3(1., .92, .78);
+    float coreMask = smoothstep(.08, .85, actorFlash);
     vec3 hitDir = normalize(mat3(viewMatrix) * vec3(weaponHit.x, .54, weaponHit.y));
     float entryHemi = smoothstep(-.22, .85, dot(flashN, hitDir));
-    // Dark crevices stay sculpted; dark-chitin Crawlers & Brutes lift cleanly on rifle hits.
-    float baseFill = (0.32 + 0.46 * luma) * (0.52 + 0.48 * entryHemi);
-    float innerGain = mix(.82, 1.15, clamp(actorFlash, 0., 1.)) + over * .20;
-    float rimGain = (mix(1.05, 1.38, clamp(actorFlash, 0., 1.)) + over * .32) * (.68 + .48 * entryHemi);
-    float flashEnergy = min((baseFill * innerGain + rimFlash * 1.65 * rimGain) * coreMask, 2.75);
-    // Keep underlying carapace contrast legible inside the flash.
-    outgoingLight *= 1.0 + coreMask * 0.34 * actorFlashIntensity * entryHemi;
+    // Dark crevices stay sculpted; lit plates and entry face warm gently.
+    float baseFill = (0.10 + 0.28 * luma) * (0.55 + 0.45 * entryHemi);
+    float innerGain = mix(.45, .72, clamp(actorFlash, 0., 1.));
+    float rimGain = mix(.55, .85, clamp(actorFlash, 0., 1.)) * (.68 + .32 * entryHemi);
+    float flashEnergy = min((baseFill * innerGain + rimFlash * 0.55 * rimGain) * coreMask, 0.65);
+    outgoingLight *= 1.0 + coreMask * 0.18 * actorFlashIntensity * entryHemi;
     outgoingLight += ivoryCore * flashEnergy * actorFlashIntensity;
   } else {
-    outgoingLight += vec3(.95, .57, .24) * clamp(actorFlash, 0., 1.) * actorFlashIntensity * (.10 + .40 * rimFlash);
+    outgoingLight += vec3(.92, .56, .26) * clamp(actorFlash, 0., 1.) * actorFlashIntensity * (.08 + .26 * rimFlash);
   }
 }`;
 
-/** Stage 2 (33–135 ms): directional color-tinted rim/flank decay across the
- * posed shell, preserving dark crevices. Mode: 0 flesh (tungsten), 1 armor/plate-break
- * (cyan-white), 2 crit/precision/exposed (gold). */
+/** Stage 2: subtle directional color-tinted rim/flank decay across the posed shell
+ * (capped at 0.55 linear, strictly below bloom). Mode: 0 flesh (warm amber),
+ * 1 armor/plate-break (cyan), 2 crit/precision/exposed (gold). */
 export function weaponHitLight(hasWoundSite: boolean): string {
   return /* glsl */ `
 if (weaponHit.z > 0.) {
@@ -50,10 +46,10 @@ if (weaponHit.z > 0.) {
   float stage1Mask = smoothstep(.35, .95, actorFlash);
   float stage2Gain = mix(1., .42, stage1Mask);
   float siteBias = ${hasWoundSite
-    ? 'woundSite.w > 0. ? mix(1., 1.38, 1. - smoothstep(0., max(.35, woundSite.w * 2.2), distance(finishPosition, woundSite.xyz))) : mix(1., 1.38, smoothstep(.35, .92, facing))'
-    : 'mix(1., 1.38, smoothstep(.35, .92, facing))'};
-  float sculpted = (0.32 + 0.46 * luma) * (0.45 + 0.55 * facing) + facing * (.36 + 1.05 * edge) + edge * 0.42;
-  outgoingLight += paint * min(sculpted * weaponHit.z * siteBias * stage2Gain, 2.15) * actorFlashIntensity;
+    ? 'woundSite.w > 0. ? mix(1., 1.25, 1. - smoothstep(0., max(.35, woundSite.w * 2.2), distance(finishPosition, woundSite.xyz))) : mix(1., 1.25, smoothstep(.35, .92, facing))'
+    : 'mix(1., 1.25, smoothstep(.35, .92, facing))'};
+  float sculpted = (0.08 + 0.24 * luma) * (0.48 + 0.52 * facing) + facing * (.20 + 0.42 * edge) + edge * 0.22;
+  outgoingLight += paint * min(sculpted * weaponHit.z * siteBias * stage2Gain, 0.55) * actorFlashIntensity;
 }`;
 }
 

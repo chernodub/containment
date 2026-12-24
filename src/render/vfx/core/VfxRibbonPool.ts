@@ -2,7 +2,7 @@ import * as T from 'three';
 import { bindPriorityMask } from '../../abilities/PriorityMask';
 import { submitInstances, uploadPrefix } from '../../InstanceUploads';
 import { coreGain, midGain, VFX_PALETTE, type VfxPaletteId } from './VfxPalette';
-import { hash1, steppedClock } from './VfxMotion';
+import { hash1 } from './VfxMotion';
 
 export const enum RibbonOrient {
   CameraFacing = 0,
@@ -33,6 +33,23 @@ export interface RibbonSegmentSpec {
   inkRgb?: readonly [number, number, number];
 }
 
+export interface PersistentRibbonSpec {
+  palette: VfxPaletteId;
+  x0: number; y0: number; z0: number;
+  x1: number; y1: number; z1: number;
+  w0: number; w1?: number;
+  orient?: RibbonOrient;
+  inkWidth?: number;
+  hdr?: number;
+  capStart?: boolean;
+  capEnd?: boolean;
+  midRgb?: readonly [number, number, number];
+  coreRgb?: readonly [number, number, number];
+  inkRgb?: readonly [number, number, number];
+  fadeInSec?: number;
+  fadeOutSec?: number;
+}
+
 const HIGH_CAP = 1280;
 const LOW_CAP = 320;
 
@@ -40,6 +57,7 @@ const VERTEX_SHADER = /* glsl */ `
 attribute vec2 aWidths;
 attribute vec4 aSpan;
 attribute vec4 aStyle;
+attribute vec2 aEnv;
 attribute vec3 aInk;
 attribute vec3 aMid;
 attribute vec3 aCore;
@@ -47,6 +65,7 @@ attribute vec3 aCore;
 varying vec2 vUv;
 varying vec4 vSpan;
 varying vec4 vStyle;
+varying vec2 vEnv;
 varying vec3 vInk;
 varying vec3 vMid;
 varying vec3 vCore;
@@ -55,6 +74,7 @@ void main(){
   vUv = uv;
   vSpan = aSpan;
   vStyle = aStyle;
+  vEnv = aEnv;
   vInk = aInk;
   vMid = aMid;
   vCore = aCore;
@@ -73,6 +93,7 @@ uniform float uInkScale;
 varying vec2 vUv;
 varying vec4 vSpan;
 varying vec4 vStyle;
+varying vec2 vEnv;
 varying vec3 vInk;
 varying vec3 vMid;
 varying vec3 vCore;
@@ -123,19 +144,43 @@ void main(){
   // Clean razor cutout end fade right at vanishing width
   float tipMask = smoothstep(0.02, 0.14, widthLimit);
 
-  float effHdr = min(hdr, 1.0) * mix(0.84, 1.0, uFlashScale) + max(0.0, hdr - 1.0) * (0.18 + 0.82 * uFlashScale);
-  vec3 fillCol = mix(vMid, vCore, coreMask);
-  fillCol = min(fillCol * effHdr, vec3(uHdrCap));
+  float alphaEnv = clamp(vEnv.x, 0.0, 1.0);
+  float hdrEnv = clamp(vEnv.y, 0.0, 1.0);
+  vec3 rawFill = mix(vMid, vCore, coreMask) * hdr;
+  // B3 Zero-Flash Accessibility: base chroma stays <= 1.0 even at uFlashScale == 0.
+  vec3 baseCol = min(rawFill, vec3(1.0));
+  vec3 overCol = max(rawFill - vec3(1.0), vec3(0.0)) * hdrEnv * uFlashScale;
+  vec3 fillCol = min(baseCol + overCol, vec3(uHdrCap));
   vec3 col = mix(vInk, fillCol, fillMask);
 
-  float alpha = outerAlpha * tipMask;
-  if(alpha < 0.03) discard;
+  float alpha = outerAlpha * tipMask * alphaEnv;
+  if(alpha < 0.025) discard;
 
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
 `;
+
+interface PersistentRibbonEntry {
+  x0: number; y0: number; z0: number;
+  x1: number; y1: number; z1: number;
+  tx0: number; ty0: number; tz0: number;
+  tx1: number; ty1: number; tz1: number;
+  w0: number; w1: number;
+  orient: RibbonOrient;
+  capStart: number;
+  capEnd: number;
+  inkWidth: number;
+  hdr: number;
+  inkRgb: [number, number, number];
+  midRgb: [number, number, number];
+  coreRgb: [number, number, number];
+  alpha: number;
+  fadeInSec: number;
+  fadeOutSec: number;
+  touched: boolean;
+}
 
 export class VfxRibbonPool {
   readonly mesh: T.InstancedMesh;
@@ -171,9 +216,11 @@ export class VfxRibbonPool {
   private readonly attrWidths: T.InstancedBufferAttribute;
   private readonly attrSpan: T.InstancedBufferAttribute;
   private readonly attrStyle: T.InstancedBufferAttribute;
+  private readonly attrEnv: T.InstancedBufferAttribute;
   private readonly attrInk: T.InstancedBufferAttribute;
   private readonly attrMid: T.InstancedBufferAttribute;
   private readonly attrCore: T.InstancedBufferAttribute;
+  private readonly persistent = new Map<string, PersistentRibbonEntry>();
 
   private readonly startVec = new T.Vector3();
   private readonly endVec = new T.Vector3();
@@ -192,12 +239,14 @@ export class VfxRibbonPool {
     this.attrWidths = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 2), 2).setUsage(T.DynamicDrawUsage);
     this.attrSpan = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 4), 4).setUsage(T.DynamicDrawUsage);
     this.attrStyle = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 4), 4).setUsage(T.DynamicDrawUsage);
+    this.attrEnv = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 2), 2).setUsage(T.DynamicDrawUsage);
     this.attrInk = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 3), 3).setUsage(T.DynamicDrawUsage);
     this.attrMid = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 3), 3).setUsage(T.DynamicDrawUsage);
     this.attrCore = new T.InstancedBufferAttribute(new Float32Array(HIGH_CAP * 3), 3).setUsage(T.DynamicDrawUsage);
     geometry.setAttribute('aWidths', this.attrWidths);
     geometry.setAttribute('aSpan', this.attrSpan);
     geometry.setAttribute('aStyle', this.attrStyle);
+    geometry.setAttribute('aEnv', this.attrEnv);
     geometry.setAttribute('aInk', this.attrInk);
     geometry.setAttribute('aMid', this.attrMid);
     geometry.setAttribute('aCore', this.attrCore);
@@ -205,7 +254,7 @@ export class VfxRibbonPool {
     this.material = new T.ShaderMaterial({
       uniforms: {
         uFlashScale: { value: 1 },
-        uHdrCap: { value: 5.5 },
+        uHdrCap: { value: 2.2 },
         uInkScale: { value: 1 },
       },
       vertexShader: VERTEX_SHADER,
@@ -217,7 +266,7 @@ export class VfxRibbonPool {
       forceSinglePass: true,
       blending: T.NormalBlending,
     });
-    this.material.customProgramCacheKey = () => 'vfx-gkip-ribbon-v4';
+    this.material.customProgramCacheKey = () => 'vfx-gkip-ribbon-v5';
     bindPriorityMask(this.material, emptyPriorityTexture, true, 0.9);
 
     this.mesh = new T.InstancedMesh(geometry, this.material, HIGH_CAP);
@@ -230,7 +279,7 @@ export class VfxRibbonPool {
   }
 
   get activeCount(): number {
-    return this.count;
+    return this.count + this.persistent.size;
   }
 
   setOptions(low: boolean, reducedMotion: boolean, flashScale: number): void {
@@ -238,9 +287,86 @@ export class VfxRibbonPool {
     this.reducedMotion = reducedMotion;
     this.cap = low ? LOW_CAP : HIGH_CAP;
     this.material.uniforms.uFlashScale.value = flashScale;
-    this.material.uniforms.uHdrCap.value = low ? 1.25 : 5.5;
+    this.material.uniforms.uHdrCap.value = low ? 1.15 : 2.2;
     this.material.uniforms.uInkScale.value = low ? 0.72 : 1.0;
     if (this.count > this.cap) this.count = this.cap;
+  }
+
+  /**
+   * Keyed persistent ribbon handle for continuous tracers, beams, tethers, and aura links
+   * without disposable per-frame respawn flicker.
+   */
+  upsertPersistentRibbon(key: string, spec: PersistentRibbonSpec): void {
+    const pal = VFX_PALETTE[spec.palette];
+    const mGain = midGain(pal, this.low);
+    const cGain = coreGain(pal, this.low);
+    const ink = spec.inkRgb ?? pal.ink;
+    const mid = spec.midRgb ?? pal.mid;
+    const core = spec.coreRgb ?? pal.core;
+    const w1 = spec.w1 ?? spec.w0;
+
+    const existing = this.persistent.get(key);
+    if (existing) {
+      existing.tx0 = spec.x0; existing.ty0 = spec.y0; existing.tz0 = spec.z0;
+      existing.tx1 = spec.x1; existing.ty1 = spec.y1; existing.tz1 = spec.z1;
+      existing.w0 = spec.w0; existing.w1 = w1;
+      existing.orient = spec.orient ?? RibbonOrient.CameraFacing;
+      existing.capStart = spec.capStart === false ? 0 : 1;
+      existing.capEnd = spec.capEnd === false ? 0 : 1;
+      existing.inkWidth = spec.inkWidth ?? existing.inkWidth;
+      existing.hdr = spec.hdr ?? 1;
+      existing.inkRgb[0] = ink[0]; existing.inkRgb[1] = ink[1]; existing.inkRgb[2] = ink[2];
+      existing.midRgb[0] = mid[0] * mGain; existing.midRgb[1] = mid[1] * mGain; existing.midRgb[2] = mid[2] * mGain;
+      existing.coreRgb[0] = core[0] * cGain; existing.coreRgb[1] = core[1] * cGain; existing.coreRgb[2] = core[2] * cGain;
+      if (spec.fadeInSec !== undefined) existing.fadeInSec = Math.max(0.04, spec.fadeInSec);
+      if (spec.fadeOutSec !== undefined) existing.fadeOutSec = Math.max(0.06, spec.fadeOutSec);
+      existing.touched = true;
+      return;
+    }
+
+    if (this.persistent.size >= Math.floor(this.cap * 0.5)) return;
+    this.persistent.set(key, {
+      x0: spec.x0, y0: spec.y0, z0: spec.z0,
+      x1: spec.x1, y1: spec.y1, z1: spec.z1,
+      tx0: spec.x0, ty0: spec.y0, tz0: spec.z0,
+      tx1: spec.x1, ty1: spec.y1, tz1: spec.z1,
+      w0: spec.w0, w1,
+      orient: spec.orient ?? RibbonOrient.CameraFacing,
+      capStart: spec.capStart === false ? 0 : 1,
+      capEnd: spec.capEnd === false ? 0 : 1,
+      inkWidth: spec.inkWidth ?? 0.14,
+      hdr: spec.hdr ?? 1,
+      inkRgb: [ink[0], ink[1], ink[2]],
+      midRgb: [mid[0] * mGain, mid[1] * mGain, mid[2] * mGain],
+      coreRgb: [core[0] * cGain, core[1] * cGain, core[2] * cGain],
+      alpha: 0,
+      fadeInSec: Math.max(0.04, spec.fadeInSec ?? 0.10),
+      fadeOutSec: Math.max(0.06, spec.fadeOutSec ?? 0.16),
+      touched: true,
+    });
+  }
+
+  endPersistentFrame(dt: number): void {
+    const step = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0;
+    if (step <= 0) return;
+    const lerpK = 1 - Math.exp(-step * 20);
+    for (const [key, e] of this.persistent) {
+      e.x0 += (e.tx0 - e.x0) * lerpK;
+      e.y0 += (e.ty0 - e.y0) * lerpK;
+      e.z0 += (e.tz0 - e.z0) * lerpK;
+      e.x1 += (e.tx1 - e.x1) * lerpK;
+      e.y1 += (e.ty1 - e.y1) * lerpK;
+      e.z1 += (e.tz1 - e.z1) * lerpK;
+      if (e.touched) {
+        e.alpha = Math.min(1, e.alpha + step / e.fadeInSec);
+        e.touched = false;
+      } else {
+        e.alpha = Math.max(0, e.alpha - step / e.fadeOutSec);
+        if (e.alpha <= 0.002) {
+          this.persistent.delete(key);
+        }
+      }
+    }
   }
 
   segment(spec: RibbonSegmentSpec): boolean {
@@ -255,7 +381,7 @@ export class VfxRibbonPool {
     this.w0[i] = spec.w0; this.w1[i] = spec.w1;
     this.u0[i] = spec.u0 ?? 0; this.u1[i] = spec.u1 ?? 1;
     this.age[i] = -(spec.delay ?? 0);
-    this.life[i] = Math.max(0.03, spec.life);
+    this.life[i] = Math.max(0.065, spec.life);
     this.orient[i] = spec.orient ?? RibbonOrient.CameraFacing;
     this.headFrac[i] = Math.max(0.01, Math.min(0.95, spec.headDurationFrac ?? 0.30));
     this.tailFrac[i] = Math.max(0.0, Math.min(0.9, spec.tailStartFrac ?? 0.22));
@@ -385,23 +511,23 @@ export class VfxRibbonPool {
     });
   }
 
-  /** Razor-tapered zipping projectile tracer needle (hairline ink, hot core). */
+  /** Razor-tapered zipping projectile tracer needle (hairline ink, soft core). */
   tracer(
     x0: number, y0: number, z0: number,
     x1: number, y1: number, z1: number,
     palette: VfxPaletteId,
-    width = 0.054,
-    life = 0.044,
-    hdr = 1.95,
+    width = 0.046,
+    life = 0.065,
+    hdr = 1.15,
   ): boolean {
     return this.segment({
       palette,
       x0, y0, z0, x1, y1, z1,
       w0: width * 0.28, w1: width,
       u0: 0, u1: 1,
-      life,
-      headDurationFrac: 0.10,
-      tailStartFrac: 0.04,
+      life: Math.max(0.065, life),
+      headDurationFrac: 0.18,
+      tailStartFrac: 0.10,
       capStart: true,
       capEnd: true,
       inkWidth: 0.06,
@@ -433,60 +559,61 @@ export class VfxRibbonPool {
     });
   }
 
-  /** 24Hz stepped comic lightning bolt with optional crisp fork and delay. */
+  /** Smooth continuous-wave lightning bolt with optional soft fork (zero 24Hz strobe!). */
   lightningBolt(
     x0: number, y0: number, z0: number,
     x1: number, y1: number, z1: number,
     palette: VfxPaletteId,
     width = 0.16,
-    life = 0.14,
+    life = 0.18,
     seed = 1,
     forks = 1,
     delay = 0,
-    hdr = 1.32,
+    hdr = 1.18,
   ): number {
     const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
     const len = Math.hypot(dx, dy, dz);
     if (len < 0.05) return 0;
+    const safeLife = Math.max(0.14, life);
     const steps = Math.max(4, Math.min(10, Math.round(len * 1.45)));
-    const tick = steppedClock(this.time, 24) * 1.37 + seed;
+    const phase = this.time * (this.reducedMotion ? 1.5 : 4.2) + seed;
     // Perpendicular basis
     let px = -dz, pz = dx;
     const pl = Math.hypot(px, pz) || 1;
     px /= pl; pz /= pl;
 
     const pts: number[] = [];
-    const jitterScale = Math.min(0.48, len * 0.14) * (this.reducedMotion ? 0.35 : 1);
+    const jitterScale = Math.min(0.42, len * 0.12) * (this.reducedMotion ? 0.35 : 1);
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
       const env = Math.sin(t * Math.PI);
-      const j = (hash1(tick + i * 7.13) * 2 - 1) * jitterScale * env;
-      const jy = (hash1(tick + i * 13.7 + 9) * 2 - 1) * jitterScale * 0.35 * env;
+      const j = (Math.sin(t * 9.4 + phase) * 0.62 + Math.cos(t * 15.7 - phase * 0.7) * 0.38) * jitterScale * env;
+      const jy = Math.sin(t * 11.3 + phase * 0.8 + seed) * jitterScale * 0.30 * env;
       pts.push(x0 + dx * t + px * j, y0 + dy * t + jy, z0 + dz * t + pz * j);
     }
-    let added = this.polyline(pts, palette, width, width * 0.68, life, {
-      headDurationFrac: 0.10,
-      tailStartFrac: 0.38,
-      inkWidth: 0.24,
+    let added = this.polyline(pts, palette, width, width * 0.68, safeLife, {
+      headDurationFrac: 0.22,
+      tailStartFrac: 0.42,
+      inkWidth: 0.22,
       hdr,
       delay,
     });
     if (forks > 0 && !this.low && steps >= 4) {
       const fi = Math.floor(steps * 0.42) * 3;
       const fx0 = pts[fi], fy0 = pts[fi + 1], fz0 = pts[fi + 2];
-      const side = hash1(tick + 31) > 0.5 ? 1 : -1;
-      const flen = Math.min(1.85, len * 0.38);
-      const fx1 = fx0 + (dx / len) * flen * 0.65 + px * side * flen * 0.72;
+      const side = hash1(seed + 31) > 0.5 ? 1 : -1;
+      const flen = Math.min(1.65, len * 0.34);
+      const fx1 = fx0 + (dx / len) * flen * 0.65 + px * side * flen * 0.68;
       const fy1 = fy0 + dy * 0.1;
-      const fz1 = fz0 + (dz / len) * flen * 0.65 + pz * side * flen * 0.72;
+      const fz1 = fz0 + (dz / len) * flen * 0.65 + pz * side * flen * 0.68;
       const pal = VFX_PALETTE[palette];
       added += this.polyline(
-        [fx0, fy0, fz0, (fx0 + fx1) * 0.5 + px * side * 0.18, (fy0 + fy1) * 0.5, (fz0 + fz1) * 0.5 + pz * side * 0.18, fx1, fy1, fz1],
+        [fx0, fy0, fz0, (fx0 + fx1) * 0.5 + px * side * 0.16, (fy0 + fy1) * 0.5, (fz0 + fz1) * 0.5 + pz * side * 0.16, fx1, fy1, fz1],
         palette,
-        width * 0.55,
-        width * 0.18,
-        life * 0.85,
-        { headDurationFrac: 0.10, tailStartFrac: 0.32, inkWidth: 0.26, hdr: hdr * 0.9, delay: delay + 0.01, midRgb: pal.accent },
+        width * 0.52,
+        width * 0.16,
+        safeLife * 0.88,
+        { headDurationFrac: 0.22, tailStartFrac: 0.36, inkWidth: 0.24, hdr: hdr * 0.9, delay: delay + 0.01, midRgb: pal.accent },
       );
     }
     return added;
@@ -551,22 +678,71 @@ export class VfxRibbonPool {
     return added;
   }
 
-  private swapRemove(i: number): void {
-    const last = --this.count;
-    if (i === last) return;
-    this.x0[i] = this.x0[last]; this.y0[i] = this.y0[last]; this.z0[i] = this.z0[last];
-    this.x1[i] = this.x1[last]; this.y1[i] = this.y1[last]; this.z1[i] = this.z1[last];
-    this.w0[i] = this.w0[last]; this.w1[i] = this.w1[last];
-    this.u0[i] = this.u0[last]; this.u1[i] = this.u1[last];
-    this.age[i] = this.age[last]; this.life[i] = this.life[last];
-    this.orient[i] = this.orient[last];
-    this.headFrac[i] = this.headFrac[last]; this.tailFrac[i] = this.tailFrac[last];
-    this.capStart[i] = this.capStart[last]; this.capEnd[i] = this.capEnd[last];
-    this.inkWidth[i] = this.inkWidth[last]; this.hdr[i] = this.hdr[last];
-    const i3 = i * 3, l3 = last * 3;
-    this.inkRgb[i3] = this.inkRgb[l3]; this.inkRgb[i3 + 1] = this.inkRgb[l3 + 1]; this.inkRgb[i3 + 2] = this.inkRgb[l3 + 2];
-    this.midRgb[i3] = this.midRgb[l3]; this.midRgb[i3 + 1] = this.midRgb[l3 + 1]; this.midRgb[i3 + 2] = this.midRgb[l3 + 2];
-    this.coreRgb[i3] = this.coreRgb[l3]; this.coreRgb[i3 + 1] = this.coreRgb[l3 + 1]; this.coreRgb[i3 + 2] = this.coreRgb[l3 + 2];
+  private copySlot(dst: number, src: number): void {
+    if (dst === src) return;
+    this.x0[dst] = this.x0[src]; this.y0[dst] = this.y0[src]; this.z0[dst] = this.z0[src];
+    this.x1[dst] = this.x1[src]; this.y1[dst] = this.y1[src]; this.z1[dst] = this.z1[src];
+    this.w0[dst] = this.w0[src]; this.w1[dst] = this.w1[src];
+    this.u0[dst] = this.u0[src]; this.u1[dst] = this.u1[src];
+    this.age[dst] = this.age[src]; this.life[dst] = this.life[src];
+    this.orient[dst] = this.orient[src];
+    this.headFrac[dst] = this.headFrac[src]; this.tailFrac[dst] = this.tailFrac[src];
+    this.capStart[dst] = this.capStart[src]; this.capEnd[dst] = this.capEnd[src];
+    this.inkWidth[dst] = this.inkWidth[src]; this.hdr[dst] = this.hdr[src];
+    const d3 = dst * 3, s3 = src * 3;
+    this.inkRgb[d3] = this.inkRgb[s3]; this.inkRgb[d3 + 1] = this.inkRgb[s3 + 1]; this.inkRgb[d3 + 2] = this.inkRgb[s3 + 2];
+    this.midRgb[d3] = this.midRgb[s3]; this.midRgb[d3 + 1] = this.midRgb[s3 + 1]; this.midRgb[d3 + 2] = this.midRgb[s3 + 2];
+    this.coreRgb[d3] = this.coreRgb[s3]; this.coreRgb[d3 + 1] = this.coreRgb[s3 + 1]; this.coreRgb[d3 + 2] = this.coreRgb[s3 + 2];
+  }
+
+  private writeSegment(
+    out: number,
+    x0: number, y0: number, z0: number,
+    x1: number, y1: number, z1: number,
+    w0: number, w1: number,
+    u0: number, u1: number, tailT: number, headT: number,
+    orient: number,
+    capStart: number, capEnd: number, inkWidth: number, hdr: number,
+    alphaEnv: number, hdrEnv: number,
+    ir: number, ig: number, ib: number,
+    mr: number, mg: number, mb: number,
+    cr: number, cg: number, cb: number,
+  ): boolean {
+    this.startVec.set(x0, y0, z0);
+    this.endVec.set(x1, y1, z1);
+    this.dirVec.subVectors(this.endVec, this.startVec);
+    const len = this.dirVec.length();
+    if (len < 1e-4) return false;
+    this.dirVec.multiplyScalar(1 / len);
+
+    if (orient === RibbonOrient.DeckAligned) {
+      this.normalVec.copy(this.upAxis);
+      this.acrossVec.crossVectors(this.dirVec, this.normalVec);
+    } else {
+      this.acrossVec.crossVectors(this.dirVec, this.facingVec);
+      if (this.acrossVec.lengthSq() < 1e-5) this.acrossVec.crossVectors(this.dirVec, this.upAxis);
+    }
+    if (this.acrossVec.lengthSq() < 1e-5) return false;
+    this.acrossVec.normalize();
+    this.normalVec.crossVectors(this.acrossVec, this.dirVec).normalize();
+
+    this.dirVec.multiplyScalar(len);
+    this.midVec.addVectors(this.startVec, this.endVec).multiplyScalar(0.5);
+    this.mat.makeBasis(this.acrossVec, this.dirVec, this.normalVec).setPosition(this.midVec);
+    this.mesh.setMatrixAt(out, this.mat);
+    this.attrWidths.setXY(out, w0, w1);
+    this.attrSpan.setXYZW(out, u0, u1, tailT, headT);
+    this.attrStyle.setXYZW(out, capStart, capEnd, inkWidth, hdr);
+    this.attrEnv.setXY(out, alphaEnv, hdrEnv);
+    this.attrInk.setXYZ(out, ir, ig, ib);
+    this.attrMid.setXYZ(out, mr, mg, mb);
+    this.attrCore.setXYZ(out, cr, cg, cb);
+    return true;
+  }
+
+  private static smoothstep(e0: number, e1: number, x: number): number {
+    const k = Math.max(0, Math.min(1, (x - e0) / Math.max(1e-5, e1 - e0)));
+    return k * k * (3 - 2 * k);
   }
 
   update(dt: number, camera?: T.Camera): void {
@@ -576,67 +752,68 @@ export class VfxRibbonPool {
     }
     let out = 0;
 
-    for (let i = 0; i < this.count; ) {
-      this.age[i] += dt;
-      const age = this.age[i];
-      if (age >= this.life[i]) {
-        this.swapRemove(i);
-        continue;
-      }
-      if (age < 0) {
-        i++;
+    // Render persistent ribbons in stable insertion order.
+    for (const e of this.persistent.values()) {
+      if (out >= this.cap) break;
+      if (e.alpha <= 0.002) continue;
+      if (this.writeSegment(
+        out,
+        e.x0, e.y0, e.z0, e.x1, e.y1, e.z1,
+        e.w0, e.w1, 0, 1, 0, 1,
+        e.orient, e.capStart, e.capEnd, e.inkWidth, e.hdr,
+        e.alpha, e.alpha * 0.65,
+        e.inkRgb[0], e.inkRgb[1], e.inkRgb[2],
+        e.midRgb[0], e.midRgb[1], e.midRgb[2],
+        e.coreRgb[0], e.coreRgb[1], e.coreRgb[2],
+      )) out++;
+    }
+
+    let write = 0;
+    for (let i = 0; i < this.count; i++) {
+      const prevAge = this.age[i];
+      if (prevAge >= this.life[i]) continue;
+      if (prevAge < 0) {
+        this.age[i] = prevAge + dt;
+        if (this.age[i] > 0) this.age[i] = 0;
+        this.copySlot(write++, i);
         continue;
       }
 
-      const t = age / this.life[i];
+      // Evaluate t BEFORE incrementing age; time-capped smooth attack prevents long ribbons fading in too slowly.
+      const life = this.life[i];
+      const t = Math.max(0, Math.min(1, prevAge / life));
       const headT = Math.min(1, t / this.headFrac[i]);
       const tailT = t <= this.tailFrac[i] ? 0 : Math.min(1, (t - this.tailFrac[i]) / Math.max(0.01, 1 - this.tailFrac[i]));
+      const attackSec = Math.min(0.036, Math.max(0.018, life * 0.16));
+      const fadeIn = VfxRibbonPool.smoothstep(0, attackSec, prevAge + attackSec * 0.35);
+      const alphaEnv = fadeIn * (1 - VfxRibbonPool.smoothstep(0.55, 1.0, t));
+      const hdrEnv = fadeIn * (1 - VfxRibbonPool.smoothstep(0.32, 0.85, t));
 
-      this.startVec.set(this.x0[i], this.y0[i], this.z0[i]);
-      this.endVec.set(this.x1[i], this.y1[i], this.z1[i]);
-      this.dirVec.subVectors(this.endVec, this.startVec);
-      const len = this.dirVec.length();
-      if (len < 1e-4) {
-        this.swapRemove(i);
-        continue;
+      if (out < this.cap) {
+        const i3 = i * 3;
+        if (this.writeSegment(
+          out,
+          this.x0[i], this.y0[i], this.z0[i], this.x1[i], this.y1[i], this.z1[i],
+          this.w0[i], this.w1[i], this.u0[i], this.u1[i], tailT, headT,
+          this.orient[i], this.capStart[i], this.capEnd[i], this.inkWidth[i], this.hdr[i],
+          alphaEnv, hdrEnv,
+          this.inkRgb[i3], this.inkRgb[i3 + 1], this.inkRgb[i3 + 2],
+          this.midRgb[i3], this.midRgb[i3 + 1], this.midRgb[i3 + 2],
+          this.coreRgb[i3], this.coreRgb[i3 + 1], this.coreRgb[i3 + 2],
+        )) out++;
       }
-      this.dirVec.multiplyScalar(1 / len);
 
-      if (this.orient[i] === RibbonOrient.DeckAligned) {
-        this.normalVec.copy(this.upAxis);
-        this.acrossVec.crossVectors(this.dirVec, this.normalVec);
-      } else {
-        this.acrossVec.crossVectors(this.dirVec, this.facingVec);
-        if (this.acrossVec.lengthSq() < 1e-5) this.acrossVec.crossVectors(this.dirVec, this.upAxis);
-      }
-      if (this.acrossVec.lengthSq() < 1e-5) {
-        i++;
-        continue;
-      }
-      this.acrossVec.normalize();
-      this.normalVec.crossVectors(this.acrossVec, this.dirVec).normalize();
-
-      this.dirVec.multiplyScalar(len);
-      this.midVec.addVectors(this.startVec, this.endVec).multiplyScalar(0.5);
-      this.mat.makeBasis(this.acrossVec, this.dirVec, this.normalVec).setPosition(this.midVec);
-      this.mesh.setMatrixAt(out, this.mat);
-
-      this.attrWidths.setXY(out, this.w0[i], this.w1[i]);
-      this.attrSpan.setXYZW(out, this.u0[i], this.u1[i], tailT, headT);
-      this.attrStyle.setXYZW(out, this.capStart[i], this.capEnd[i], this.inkWidth[i], this.hdr[i]);
-      const i3 = i * 3;
-      this.attrInk.setXYZ(out, this.inkRgb[i3], this.inkRgb[i3 + 1], this.inkRgb[i3 + 2]);
-      this.attrMid.setXYZ(out, this.midRgb[i3], this.midRgb[i3 + 1], this.midRgb[i3 + 2]);
-      this.attrCore.setXYZ(out, this.coreRgb[i3], this.coreRgb[i3 + 1], this.coreRgb[i3 + 2]);
-      out++;
-      i++;
+      this.age[i] = prevAge + dt;
+      this.copySlot(write++, i);
     }
+    this.count = write;
 
     submitInstances(this.mesh, out);
     if (out > 0) {
       uploadPrefix(this.attrWidths, out);
       uploadPrefix(this.attrSpan, out);
       uploadPrefix(this.attrStyle, out);
+      uploadPrefix(this.attrEnv, out);
       uploadPrefix(this.attrInk, out);
       uploadPrefix(this.attrMid, out);
       uploadPrefix(this.attrCore, out);
@@ -651,6 +828,7 @@ export class VfxRibbonPool {
       this.attrWidths.setXY(0, 0.05, 0.05);
       this.attrSpan.setXYZW(0, 0, 1, 0, 1);
       this.attrStyle.setXYZW(0, 1, 1, 0.2, 1);
+      this.attrEnv.setXY(0, 1, 1);
       this.attrInk.setXYZ(0, 0, 0, 0);
       this.attrMid.setXYZ(0, 1, 1, 1);
       this.attrCore.setXYZ(0, 1, 1, 1);
@@ -659,6 +837,7 @@ export class VfxRibbonPool {
       this.attrWidths.needsUpdate = true;
       this.attrSpan.needsUpdate = true;
       this.attrStyle.needsUpdate = true;
+      this.attrEnv.needsUpdate = true;
       this.attrInk.needsUpdate = true;
       this.attrMid.needsUpdate = true;
       this.attrCore.needsUpdate = true;
@@ -670,10 +849,12 @@ export class VfxRibbonPool {
 
   clear(): void {
     this.count = 0;
+    this.persistent.clear();
     this.mesh.count = 0;
   }
 
   dispose(): void {
+    this.persistent.clear();
     this.mesh.geometry.dispose();
     this.material.dispose();
     this.mesh.dispose();

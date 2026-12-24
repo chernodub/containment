@@ -70,32 +70,51 @@ vec3 emissive(vec3 sampleColor) {
   vec3 color = finiteHdr(sampleColor);
   float peak = max(color.r, max(color.g, color.b));
   float floorC = min(color.r, min(color.g, color.b));
-  // Bright warm-grey floor sits <= 0.88 linear; threshold 1.08 keeps floor bloom at 0.0.
-  const float threshold = 1.08;
-  const float knee = 0.42;
+  // Bright warm-grey floor sits <= 0.88 linear; threshold 1.35 keeps floor & mild VFX out of bloom.
+  const float threshold = 1.35;
+  const float knee = 0.30;
   float soft = clamp(peak - threshold + knee, 0.0, 2.0 * knee);
   soft = (soft * soft) / (4.0 * knee + 0.0001);
   float contrib = max(peak - threshold, soft) / max(peak, 0.0001);
-  // Chroma-rich emissives (fire, cyan, violet, tungsten, jade) bloom stronger than white speculars.
+  // Subtle chroma bias so vivid accents glow gently without harsh flashes.
   float chroma = (peak - floorC) / max(peak, 0.0001);
-  float chromaGain = 1.0 + 0.45 * smoothstep(0.15, 0.55, chroma);
-  // Clamp extreme sub-pixel fireflies at 7.5 linear to prevent blinking halos.
-  float clampedPeak = min(peak, 7.5) / max(peak, 0.0001);
+  float chromaGain = 1.0 + 0.18 * smoothstep(0.15, 0.55, chroma);
+  // Clamp extreme sub-pixel fireflies at 3.2 linear to prevent blinking halos.
+  float clampedPeak = min(peak, 3.2) / max(peak, 0.0001);
   return color * clampedPeak * contrib * chromaGain;
 }
+float karisWeight(vec3 c) {
+  return 1.0 / (1.0 + dot(c, vec3(0.2126, 0.7152, 0.0722)));
+}
 void main() {
-  // At quarter resolution a single bilinear tap skips three quarters of
-  // the source pixels. Threshold each 2x2 footprint and apply Karis-average
-  // firefly weighting so narrow moving sparks don't shimmer on the grid.
-  vec3 c0 = emissive(textureLodOffset(tInput, vUv, 0., ivec2(-1,-1)).rgb);
-  vec3 c1 = emissive(textureLodOffset(tInput, vUv, 0., ivec2( 1,-1)).rgb);
-  vec3 c2 = emissive(textureLodOffset(tInput, vUv, 0., ivec2(-1, 1)).rgb);
-  vec3 c3 = emissive(textureLodOffset(tInput, vUv, 0., ivec2( 1, 1)).rgb);
-  float w0 = 1.0 / (1.0 + dot(c0, vec3(0.2126, 0.7152, 0.0722)));
-  float w1 = 1.0 / (1.0 + dot(c1, vec3(0.2126, 0.7152, 0.0722)));
-  float w2 = 1.0 / (1.0 + dot(c2, vec3(0.2126, 0.7152, 0.0722)));
-  float w3 = 1.0 / (1.0 + dot(c3, vec3(0.2126, 0.7152, 0.0722)));
-  vec3 light = (c0 * w0 + c1 * w1 + c2 * w2 + c3 * w3) / max(w0 + w1 + w2 + w3, 1e-4);
+  // B6 fix: 13-tap Karis-weighted tent/box footprint covering the quarter-res 4x4 block cleanly
+  // so narrow moving sparks and thin ribbons never shimmer or strobe across texel boundaries.
+  vec3 a = emissive(textureLodOffset(tInput, vUv, 0., ivec2(-2, -2)).rgb);
+  vec3 b = emissive(textureLodOffset(tInput, vUv, 0., ivec2( 0, -2)).rgb);
+  vec3 c = emissive(textureLodOffset(tInput, vUv, 0., ivec2( 2, -2)).rgb);
+  vec3 d = emissive(textureLodOffset(tInput, vUv, 0., ivec2(-2,  0)).rgb);
+  vec3 e = emissive(textureLodOffset(tInput, vUv, 0., ivec2( 0,  0)).rgb);
+  vec3 f = emissive(textureLodOffset(tInput, vUv, 0., ivec2( 2,  0)).rgb);
+  vec3 g = emissive(textureLodOffset(tInput, vUv, 0., ivec2(-2,  2)).rgb);
+  vec3 h = emissive(textureLodOffset(tInput, vUv, 0., ivec2( 0,  2)).rgb);
+  vec3 i = emissive(textureLodOffset(tInput, vUv, 0., ivec2( 2,  2)).rgb);
+  vec3 j = emissive(textureLodOffset(tInput, vUv, 0., ivec2(-1, -1)).rgb);
+  vec3 k = emissive(textureLodOffset(tInput, vUv, 0., ivec2( 1, -1)).rgb);
+  vec3 l = emissive(textureLodOffset(tInput, vUv, 0., ivec2(-1,  1)).rgb);
+  vec3 m = emissive(textureLodOffset(tInput, vUv, 0., ivec2( 1,  1)).rgb);
+
+  vec3 g0 = (j + k + l + m) * 0.25;
+  vec3 g1 = (a + b + d + e) * 0.25;
+  vec3 g2 = (b + c + e + f) * 0.25;
+  vec3 g3 = (d + e + g + h) * 0.25;
+  vec3 g4 = (e + f + h + i) * 0.25;
+
+  float w0 = karisWeight(g0) * 0.50;
+  float w1 = karisWeight(g1) * 0.125;
+  float w2 = karisWeight(g2) * 0.125;
+  float w3 = karisWeight(g3) * 0.125;
+  float w4 = karisWeight(g4) * 0.125;
+  vec3 light = (g0 * w0 + g1 * w1 + g2 * w2 + g3 * w3 + g4 * w4) / max(w0 + w1 + w2 + w3 + w4, 1e-4);
   gl_FragColor = vec4(light, 1.0);
 }`;
 
@@ -133,7 +152,7 @@ void main() {
   vec3 br = textureLod(tLow, clamp(vUv + s * vec2( 1.0, -1.0), 0.0, 1.0), 0.0).rgb;
   vec3 low = (center * 2.0 + tl + tr + bl + br) / 6.0;
   vec3 high = textureLod(tHigh, clamp(vUv, 0.0, 1.0), 0.0).rgb;
-  gl_FragColor = vec4(finiteHdr(max(high + low * weight, vec3(0.0))), 1.0);
+  gl_FragColor = vec4(finiteHdr(max((high + low * weight) / (1.0 + weight), vec3(0.0))), 1.0);
 }`;
 
 // Fold the two fixed input transforms at shader compile time. Evaluate
@@ -290,7 +309,11 @@ float noise(vec2 p) {
 }
 void main() {
   vec2 uv = vUv;
-  if (uImpactPulse.x > 0.00001) uv += uImpactKickDir * uImpactPulse.x;
+  // B2 fix: quantize UV kick to integer pixels so Ink.ts never flips line width frame-to-frame.
+  if (uImpactPulse.x > 0.00001) {
+    vec2 kickPx = floor(uImpactKickDir * uImpactPulse.x / invSize + 0.5);
+    uv += kickPx * invSize;
+  }
   if (distortionEnabled > 0.5) uv += texture2D(tDistortion, vUv).rg;
   uv = clamp(uv, invSize, 1.0 - invSize);
   // Start the independent ink lookup alongside the HDR and depth reads.
@@ -389,7 +412,7 @@ void main() {
       }
     }
   }
-  if (bloomEnabled > 0.5) color += finiteHdr(texture2D(tBloom, uv).rgb) * (0.28 + uImpactPulse.w * 0.22);
+  if (bloomEnabled > 0.5) color += finiteHdr(texture2D(tBloom, uv).rgb) * (0.16 + uImpactPulse.w * 0.06);
   float pitDepth = 0.0;
   if (atmosphereEnabled > 0.5) {
     if (centerDepth < 0.999999) {
@@ -408,27 +431,29 @@ void main() {
   }
 ${inkComposite}
   color = max((color + lift) * gain, 0.0);
-  color *= 1.0 + abilityPresentation.x * 2.4;
+  // B4 fix: calm bounded exposure pulse (zero whiteout).
+  color *= 1.0 + abilityPresentation.x * 0.25;
+  // B1 fix: bounded pre-tonemap chromatic shift (never mix HDR tScene into post-tonemap LDR!).
+  if (uImpactPulse.z > 0.00001) {
+    vec2 caDir = uv - 0.5;
+    float caRadial = length(caDir);
+    vec2 caOffset = caDir * (uImpactPulse.z * smoothstep(0.10, 0.75, caRadial) / max(caRadial, 0.0001));
+    color.r += clamp((finiteHdrChannel(texture2D(tScene, clamp(uv + caOffset, invSize, 1.0 - invSize)).r) - sharpColor.r) * 0.25, -0.03, 0.03);
+    color.b += clamp((finiteHdrChannel(texture2D(tScene, clamp(uv - caOffset, invSize, 1.0 - invSize)).b) - sharpColor.b) * 0.25, -0.03, 0.03);
+  }
   // Title exposure is localized to the cast; the left 45% remains calm.
   if (menuPresentation > 0.0) {
     color*=1.0-menuPresentation*(1.0-smoothstep(.30,.59,vUv.x))*.78;
     color*=1.0+menuPresentation*smoothstep(.45,.60,vUv.x)*.65;
   }
   color = applyGrade(color, actorClass, sharpColor, uv, centerDepth);
-  if (uImpactPulse.z > 0.00001) {
-    vec2 caDir = uv - 0.5;
-    float caRadial = length(caDir);
-    vec2 caOffset = caDir * (uImpactPulse.z * smoothstep(0.08, 0.75, caRadial) / max(caRadial, 0.0001));
-    color.r += clamp((finiteHdrChannel(texture2D(tScene, clamp(uv + caOffset, invSize, 1.0 - invSize)).r) - sharpColor.r) * 0.55, -0.18, 0.18);
-    color.b += clamp((finiteHdrChannel(texture2D(tScene, clamp(uv - caOffset, invSize, 1.0 - invSize)).b) - sharpColor.b) * 0.55, -0.18, 0.18);
-  }
   if (lensEnabled > 0.5) {
     float vignette = smoothstep(0.26, 0.80, length((vUv - 0.5) * vec2(1.0, 0.85)));
     color *= 1.0 - vignette * mix(0.07, 0.11, menuPresentation);
   }
   if (uImpactPulse.y > 0.00001) {
     float impactVignette = smoothstep(0.22, 0.82, length((vUv - 0.5) * vec2(1.0, 0.88)));
-    color *= 1.0 - impactVignette * uImpactPulse.y * 0.24;
+    color *= 1.0 - impactVignette * uImpactPulse.y * 0.10;
   }
   // Roll graded creature highlights into a shoulder without crushing shadows.
   if(actorClass>=4.0 && actorClass<=6.0){

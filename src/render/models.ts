@@ -351,34 +351,38 @@ export function alien(kind:string,elite=false):ActorModel{
  const sampleFlash=(dt:number)=>{
   if(authored.flashedOut){flash=flashPeak=0;flashAge=1;return 0;}
   if(flashPeak<=0&&flash<=0)return 0;
-  // Hold frame-1 white-hot peak across 0..0.033s (2 full 60 Hz frames) and decay
-  // smoothly to 0 at flashDuration (0.095–0.145s). Driven by motion.heldDt so it
-  // stays pinned through per-target hitstop and snaps off as HitSprings unleashes.
+  // Smooth 22ms ease-in + 130ms exponential decay (zero 12Hz white/dark strobing);
+  // driven by motion.heldDt so active highlight rests cleanly through per-target hitstop.
   let out=0;
-  if(flashAge<.033){
-   out=flashPeak;
-  }else if(flashAge<flashDuration){
-   const t=(flashAge-.033)/Math.max(.001,flashDuration-.033);
-   const ease=1-t;
-   out=flashPeak*ease*ease;
+  if(flashAge<.022){
+   const k=Math.max(0,flashAge/.022);
+   out=flashPeak*k*k*(3-2*k);
+  }else{
+   out=flashPeak*Math.exp(-(flashAge-.022)/.130);
   }
   flashAge+=dt;
-  if(flashAge>=flashDuration){flash=flashPeak=0;out=0;}
-  else flash=Math.max(0,out/Math.max(1,flashPeak));
+  if(flashAge>=flashDuration||out<.008){flash=flashPeak=0;out=0;}
+  else flash=out;
   const scaled=reducedImpact?out*.32:out;
   return authored.elementalHold?Math.min(.22,scaled):scaled;
  };
  const weaponImpact=(angle:number,power:number,cool:boolean,tone?:'flesh'|'armor'|'crit',duration?:number)=>{
   surface.weaponImpact(angle,power,cool,tone,duration);
   if(power>0){
-   const merge=flashAge===0;
-   const heavyFlash=tone==='crit'||tone==='armor'||(duration??0)>=.12||power>=.86;
-   const nextPeak=heavyFlash?1.45:Math.max(.75,Math.min(1,power));
-   const nextDur=duration??(heavyFlash?.135:.095);
-   flashPeak=merge?Math.max(flashPeak,nextPeak):nextPeak;
-   flash=merge?Math.max(flash,Math.min(1,power)):Math.min(1,power);
-   flashDuration=merge?Math.max(flashDuration,nextDur):nextDur;
-   flashAge=0;
+   const heavyFlash=tone==='crit'||tone==='armor'||(duration??0)>=.14||power>=.86;
+   const targetPeak=heavyFlash?0.92:Math.max(.45,Math.min(.78,power));
+   const nextDur=Math.max(.18,duration??(heavyFlash?.24:.18));
+   if(flash>.2){
+    // Per-actor re-trigger damper: gently sustain/bump instead of resetting dark->white.
+    flashPeak=Math.min(1.0,Math.max(flashPeak,flash+0.18));
+    flashAge=Math.min(flashAge,.022);
+    flashDuration=Math.max(flashDuration,nextDur);
+   }else{
+    flashPeak=targetPeak;
+    flashDuration=nextDur;
+    flashAge=0;
+   }
+   flash=Math.max(flash,Math.min(1,flashPeak));
   }
  };
  const model:ActorModel={root:r.root,body:r.body,limbs:[],damage,springs:motion.springs,connectBlow:motion.connect.bind(motion),weaponImpact,strikeLight:surface.strike,strikeSocket(out){
@@ -417,14 +421,19 @@ export function alien(kind:string,elite=false):ActorModel{
  hit(strength=1,direction=0,heavy=false,weapon,blow){
   if(!strength){surface.clearImpact();flash=flashPeak=0;flashAge=1;}
   else{
-   const merge=flashAge===0;
    const nextFlash=Math.max(0,Math.min(1,strength));
-   const nextPeak=heavy?1.45:Math.max(.75,nextFlash);
-   const nextDur=heavy?.135:.095;
-   flash=merge?Math.max(flash,nextFlash):nextFlash;
-   flashPeak=merge?Math.max(flashPeak,nextPeak):nextPeak;
-   flashDuration=merge?Math.max(flashDuration,nextDur):nextDur;
-   flashAge=0;
+   const targetPeak=heavy?0.92:Math.max(.45,Math.min(.78,nextFlash));
+   const nextDur=heavy?.24:.18;
+   if(flash>.2){
+    flashPeak=Math.min(1.0,Math.max(flashPeak,flash+0.18));
+    flashAge=Math.min(flashAge,.022);
+    flashDuration=Math.max(flashDuration,nextDur);
+   }else{
+    flashPeak=targetPeak;
+    flashDuration=nextDur;
+    flashAge=0;
+   }
+   flash=Math.max(flash,Math.min(1,flashPeak));
   }
   flinch=flash;
   // Ice holds the pose. Momentum banked there would burst out on thaw.

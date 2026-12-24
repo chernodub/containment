@@ -353,8 +353,8 @@ const minorPointResponse = (index: string) => /* glsl */ `
   if (${index} >= 4 && graphicEnabled > .5) {
    vec3 graphicCombatDelta = pointLight.position - geometryPosition;
    float graphicCombatDist2 = dot(graphicCombatDelta, graphicCombatDelta);
-   // Soften near-field hotspot on combat pool lights so flashes cast broad colored bounce pools.
-   vec3 graphicCombatColor = directLight.color * (max(graphicCombatDist2, 0.01) / (graphicCombatDist2 + 0.55));
+   // Widen near-field softener on combat pool lights so flashes cast calm broad pools without hotspots.
+   vec3 graphicCombatColor = directLight.color * (max(graphicCombatDist2, 0.01) / (graphicCombatDist2 + 1.85));
    float graphicMinorDot = saturate(dot(geometryNormal, directLight.direction));
    // Moving sources need continuous falloff. The key-light ramp cuts
    // hard concentric rings into a flash as it crosses the deck.
@@ -660,12 +660,12 @@ const float graphicMarine = ${marine}.0;
         reflectedLight.directDiffuse = mix(reflectedLight.directDiffuse, graphicActorBands,
           graphicEnabled * graphicStrength * graphicSurfaceKind.x);
         reflectedLight.indirectDiffuse *= 1.0 - graphicEnabled * graphicStrength * graphicSurfaceKind.x;
-        // Inject bounded colored bounce light & Fresnel rim from nearby combat detonations onto actors.
+        // Inject calm bounded colored bounce light & Fresnel rim from nearby combat detonations onto actors.
         if (graphicSurfaceKind.x > 0.5) {
           float actorBounceRim = pow(1.0 - saturate(dot(normal, graphicView)), 2.2);
-          vec3 bounceHit = min(graphicCombatBounce, vec3(0.95));
-          reflectedLight.directDiffuse += diffuseColor.rgb * bounceHit * 0.24;
-          totalEmissiveRadiance += bounceHit * (0.03 + 0.42 * actorBounceRim) * graphicEnabled;
+          vec3 bounceHit = min(graphicCombatBounce, vec3(0.38));
+          reflectedLight.directDiffuse += diffuseColor.rgb * bounceHit * 0.16;
+          totalEmissiveRadiance += bounceHit * (0.01 + 0.16 * actorBounceRim) * graphicEnabled;
         }
         // A narrow highlight on upper-facing bevels, without normal-map noise.
         #ifdef FLAT_SHADED

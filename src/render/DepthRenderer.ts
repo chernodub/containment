@@ -116,7 +116,6 @@ function logicalExtent(pixels:number,ratio:number){
 }
 
 const UNIT=32;
-const MUZZLE_PEAK:Readonly<Record<WeaponId,number>>={pistol:16,rifle:20,shotgun:34,plasma:18,rocket:28};
 const PREPARATION_CANCELLED=Symbol('graphics-generation-replaced');
 export type RoomPreparationTiming={room:string;started:number;total:number;phases:Record<string,number>;compilePasses:number;textureUploads:number;programsBefore:number;programsAfter:number;materialProfiles:number};
 type Corpse={
@@ -165,7 +164,7 @@ export class DepthRenderer {
  get preparationDiagnostics(){return this.preparationHistory.map(row=>({...row,phases:{...row.phases}}));}
  private preparationTargets=new Set<T.WebGLRenderTarget>();private graphicsGeneration=0;private roomWarmPending=false;private roomWarmWork:Promise<void>=Promise.resolve();private roomWarmCompiling=false;private warmAgain=false;private deferredRoom:{node:RunNode;environment?:ShipEnvironment}|null=null;
  private materialWarmup:MaterialWarmup;private surfaces:EnvironmentMaterials;private floorMaterial:T.MeshStandardMaterial;
- private practicalPools=new PracticalPools(this.scene);private arena=new ArenaStaging(this.scene);private backdrop=new ShipBackdrop(this.scene);private atmosphere=new Atmosphere(this.scene);private heatClock=0;private lighting=new SceneLighting(true);private contacts=new ContactShadows();private muzzle:T.PointLight;private muzzlePeak=0;private muzzleDuration=1;private muzzleLife=0;
+ private practicalPools=new PracticalPools(this.scene);private arena=new ArenaStaging(this.scene);private backdrop=new ShipBackdrop(this.scene);private atmosphere=new Atmosphere(this.scene);private heatClock=0;private lighting=new SceneLighting(true);private contacts=new ContactShadows();private muzzle:T.PointLight;private muzzlePeak=0;private muzzleDuration=1;private muzzleAge=1;private nextPostPulseTime=0;
  private readonly recoveryPosition = new T.Vector3();
  private readonly keyLightDir = new T.Vector3();
  private readonly pyroGradeBounds = { x: 0, z: 0, radius: 0 };
@@ -231,7 +230,6 @@ export class DepthRenderer {
  get pointerBounds(){return this.canvasRect??this.canvas.getBoundingClientRect();}
  private canvasRect?:DOMRect;private projectedPlayer?:{left:number;top:number;right:number;bottom:number};
  private visiblePoint=new T.Vector3();private activePoolIds=new Set<number>();private activeActorIds=new Set<number>();private activeNestIds=new Set<number>();private healthEntries:HealthBarEntry[]=Array.from({length:128},()=>({x:0,z:0,height:0,health:0,maxHealth:1,elite:false,armor:0,maxArmor:0}));
- private readonly roundLight={x:0,y:1,z:0,color:0xffffff,intensity:0,distance:3,duration:.075,priority:2};
  private motionChanged=()=>this.applyQuality();
  private motionQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
  private crowdRim=0;
@@ -800,7 +798,7 @@ export class DepthRenderer {
   this.effects.setWorld(this.world,this.room.walls);
   this.bodyImpacts.clear();this.ragdolls.onContact=this.bodyImpacts.contact;
   for(const m of this.actors.values()){this.pincerPresentation.releaseActor(m);this.actorPool.release(m);}this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;
-  this.nextImpactKick=0;this.nextMicroHitKick=0;this.residualKick.x=this.residualKick.z=0;this.tumbles.clear();this.clearChargeTracks();this.marineDeathStarted=false;this.presentationHold?.reset();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.pickupInstances?.clear();this.effects.clear();this.supportSetup.clearReturns();this.interimAbilities.clear();this.afflictions.clear();this.pendingShots=[];this.muzzleLife=0;this.recoil=0;this.buildSignature?.reset();this.buildLooks.reset();
+  this.nextImpactKick=0;this.nextMicroHitKick=0;this.nextPostPulseTime=0;this.residualKick.x=this.residualKick.z=0;this.tumbles.clear();this.clearChargeTracks();this.marineDeathStarted=false;this.presentationHold?.reset();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.pickupInstances?.clear();this.effects.clear();this.supportSetup.clearReturns();this.interimAbilities.clear();this.afflictions.clear();this.pendingShots=[];this.muzzleAge=this.muzzleDuration;this.muzzlePeak=0;this.recoil=0;this.buildSignature?.reset();this.buildLooks.reset();
   // The marine survives room changes, but pending casts and death poses do not.
   this.player.resetMotion();
   const t=expeditionTemplate(node),w=t.width/UNIT,h=t.height/UNIT;this.roomWidth=w;this.roomHeight=h;
@@ -991,7 +989,7 @@ export class DepthRenderer {
      if(heavyHurt)this.cameraRig?.impactImpulse(blowAngle,.12,roll);
     }
    }
-   if(heavyHurt&&!reducedMotion)this.post.pulseImpact({vignette:.55,chroma:.65});
+   if(heavyHurt&&!reducedMotion&&this.time>=this.nextPostPulseTime){this.nextPostPulseTime=this.time+.28;this.post.pulseImpact({vignette:.35,chroma:.45});}
    actorImpact(this.player,effect,undefined,undefined,attackerKg);
    if(enemyBlow&&attackerKg!==undefined&&(attackerKg>=190||src==='enemy-charge'||src==='boss-attack')){
     const slamKg=Math.max(attackerKg,src==='enemy-charge'?420:attackerKg);
@@ -1009,8 +1007,8 @@ export class DepthRenderer {
    this.cameraRig?.addTrauma(.32);this.cameraRig?.punch(.035,240);
    if(!reducedMotion){
     const blastAngle=Math.atan2(this.player.root.position.z-z,this.player.root.position.x-x);
-    this.cameraRig?.impactImpulse(blastAngle,.14,(Math.sin(blastAngle)>=0?.0035:-.0035));
-    this.post.pulseImpact({vignette:.22,chroma:.45,bloom:.38});
+    this.cameraRig?.impactImpulse(blastAngle,.10,(Math.sin(blastAngle)>=0?.0025:-.0025));
+    if(this.time>=this.nextPostPulseTime){this.nextPostPulseTime=this.time+.28;this.post.pulseImpact({vignette:.18,bloom:.14});}
    }
    this.ragdolls.disturb(x,z,(effect.radius??48)/UNIT*1.35,220);
   }
@@ -1018,8 +1016,8 @@ export class DepthRenderer {
    if((effect.impulse??0)>900)this.ragdolls.disturb(x,z,1.5,170);
    if((effect.impulse??0)>=400&&!reducedMotion){
     const slamAngle=effect.wall?Math.atan2(effect.wall.y,effect.wall.x):(effect.angle??0);
-    this.cameraRig?.impactImpulse(slamAngle,T.MathUtils.clamp((effect.impulse??0)/3500,.06,.18));
-    this.post.pulseImpact({vignette:.18,chroma:.32});
+    this.cameraRig?.impactImpulse(slamAngle,T.MathUtils.clamp((effect.impulse??0)/3500,.06,.14));
+    if(this.time>=this.nextPostPulseTime){this.nextPostPulseTime=this.time+.28;this.post.pulseImpact({vignette:.12});}
    }
   }
   if(effect.type==='shot'){
@@ -1170,10 +1168,9 @@ export class DepthRenderer {
    }
    if(hasCrit&&!reducedMotion)this.cameraRig.punchIn(effect.plateBroken?.024:.018,140);
    if((effect.plateBroken||heavyKill||rocketHit)&&!reducedMotion)this.cameraRig.addRoll(rollSign*.0035);
-   if(!reducedMotion){
-    if(effect.plateBroken)this.post.pulseImpact({vignette:.25,chroma:.55,bloom:.45});
-    else if(heavyKill)this.post.pulseImpact({vignette:.22,chroma:.48,bloom:.40});
-    else if(effect.precision||effect.exposedHit||effect.critKind)this.post.pulseImpact({bloom:.28,chroma:.25});
+   if(!reducedMotion&&effect.plateBroken&&this.time>=this.nextPostPulseTime){
+    this.nextPostPulseTime=this.time+.28;
+    this.post.pulseImpact({vignette:.12});
    }
    if(this.tier==='high'&&this.options.distortion&&!reducedMotion){
     if(effect.plateBroken)this.post.distortion.shockwave(x,z,2.2,.0065,.26);
@@ -1847,7 +1844,7 @@ export class DepthRenderer {
   const socket=this.player.muzzleWorld!(this.shotSocket);
   const ejectPos=this.player.ejectionWorld?.(this.ejectSocket)??undefined;
   const weaponLook=look.weapon?LOOK_PALETTES[look.weapon.core]:null;this.effects.setBuildLook(look);
-  this.muzzleLife=Math.max(0,this.muzzleLife-dt);
+  this.muzzleAge+=dt;
   for(const shot of this.pendingShots){
    const id=shot.weapon??'pistol',profile=DISCHARGE[id];
    this.effects.shot(socket,shot.angle??p.angle,id,shot.form,shot.spec,shot.heatFraction,ejectPos,shot.precision);
@@ -1855,15 +1852,31 @@ export class DepthRenderer {
     const sa=shot.angle??p.angle,sdx=Math.cos(sa),sdz=Math.sin(sa);
     this.effects.vfx.emitImpact(socket.x+sdx*.38,Math.max(.55,socket.y),socket.z+sdz*.38,sa,'breacher',shot.bullRushForm==='b',false);
    }
-   this.muzzleDuration=this.muzzleLife=profile.life;
-   this.muzzlePeak=MUZZLE_PEAK[id];
+   const nextDur=Math.max(.11,profile.life*2.2);
+   const nextPeak=profile.light*.32;
+   // Smooth blend during rapid automatic fire: steady warm barrel glow instead of 12Hz strobe!
+   if(this.muzzleAge<this.muzzleDuration&&this.muzzlePeak>0){
+    this.muzzleAge=Math.min(this.muzzleAge,.025);
+    this.muzzleDuration=Math.max(this.muzzleDuration,nextDur);
+    this.muzzlePeak=Math.max(this.muzzlePeak,nextPeak);
+   }else{
+    this.muzzleAge=0;
+    this.muzzleDuration=nextDur;
+    this.muzzlePeak=nextPeak;
+   }
    this.muzzle.color.setHex(weaponLook?.tracer??profile.tint);
    const angle=shot.angle??p.angle;
    this.muzzle.position.set(socket.x+.22*Math.cos(angle),socket.y,socket.z+.22*Math.sin(angle));
   }
   this.pendingShots.length=0;
   for(const b of game.bullets)if(b.kind==='player'&&!b.visualMuzzle){const distance=Math.max(0,(socket.x-p.x/UNIT)*Math.cos(b.request.angle)+(socket.z-p.y/UNIT)*Math.sin(b.request.angle))*UNIT;b.visualMuzzle={x:socket.x,y:socket.y,z:socket.z,distance};}
-  this.muzzle.intensity=this.muzzleLife>0?this.muzzlePeak*T.MathUtils.smoothstep(this.muzzleLife,0,this.muzzleDuration)*this.options.flashIntensity*(this.motionQuery?.matches?.5:1):0;
+  if(this.muzzleAge<this.muzzleDuration&&this.muzzlePeak>0){
+   const u=Math.max(0,Math.min(1,this.muzzleAge/this.muzzleDuration));
+   const env=u<.22?(u/.22)*(u/.22)*(3-2*(u/.22)):Math.pow(1-(u-.22)/.78,1.8);
+   this.muzzle.intensity=this.muzzlePeak*env*this.options.flashIntensity*(this.motionQuery?.matches?.5:1);
+  }else{
+   this.muzzle.intensity=0;
+  }
   this.interimAbilities.kit?.ribbons.hudViewport.set(hud.viewport.left,hud.viewport.bottom,hud.viewport.right,hud.viewport.top);
   this.interimAbilities.updatePriority(this.camera);
   if(this.graphicsAblation==='prioritySampling')this.interimAbilities.root.traverse(object=>{
@@ -1886,9 +1899,8 @@ export class DepthRenderer {
    this.effects.showFloorDecals(false);
    this.interimAbilities.kit?.hideFloorResidues();
   }
-  const lightRounds=this.tier==='high'&&this.options.dynamicLights&&this.options.flashIntensity>0;
   const hdrRounds=this.tier==='high';
-  let bulletCount=0,rocketCount=0,grenadeCount=0,plasmaCount=0,litRounds=0,pellets=0,pelletX=0,pelletZ=0,pelletY=0;
+  let bulletCount=0,rocketCount=0,grenadeCount=0,plasmaCount=0;
   for(const b of game.bullets){
    if(b.kind==='hazard')continue;
    if(b.kind==='player'&&(2-b.life)*b.request.speed<(b.visualMuzzle?.distance??0))continue;
@@ -1918,12 +1930,6 @@ export class DepthRenderer {
    if(own){this.dummy.scale.x*=own.head;this.dummy.scale.y*=own.head;}
    this.dummy.updateMatrix();
    poolMesh.setMatrixAt(slot,this.dummy.matrix);
-   // Reserve at most two pool slots. A pellet fan shares a single moving source.
-   if(lightRounds&&b.kind==='player'&&litRounds<2){
-    const {x,y,z}=this.dummy.position;
-    if(id==='shotgun'){pellets++;pelletX+=x;pelletY+=y;pelletZ+=z;}
-    else this.lightRound(litRounds++,x,y,z,id,own?.tracer);
-   }
    if(spec==='deadeye')this.bulletColor.setHex(0xfff6dd);
    else if(spec==='fifth-rail')this.bulletColor.setHex(0xfff8dc);
    else if(spec==='redline')this.bulletColor.setHex(0x86f0ff).lerp(this.lookHot.setHex(0xf4fbff),Math.min(1,Math.max(0,((b.request.heatFraction??0.5)-.5)/.45)));
@@ -1931,11 +1937,9 @@ export class DepthRenderer {
    else if(own)this.bulletColor.setHex(own.tracer).lerp(this.lookHot.setHex(own.core),.45);
    else this.bulletColor.setHex(grenade?0xd98a3c:id==='plasma'?0x86f0ff:id==='rocket'?0xffba6b:id==='shotgun'?0xffc882:id==='rifle'?0xffdc9e:0xffe5b8);
    if(hdrRounds){
-    if(grenade)this.bulletColor.multiplyScalar(1.25);
-    else if(id==='rocket')this.bulletColor.multiplyScalar(2.1);
-    else if(id==='plasma')this.bulletColor.multiplyScalar(T.MathUtils.lerp(2.4,3.1,heat));
-    else if(precisionPistol)this.bulletColor.multiplyScalar(2.3);
-    else this.bulletColor.multiplyScalar(1.65);
+    const flash=this.options.flashIntensity;
+    const gain=flash<=0?1:id==='rocket'?1+flash*.28:id==='plasma'?1+flash*T.MathUtils.lerp(.20,.35,heat):precisionPistol?1+flash*.30:grenade?1+flash*.12:1+flash*.18;
+    this.bulletColor.multiplyScalar(gain);
    }
    poolMesh.setColorAt(slot,this.bulletColor);
    if(grenade)grenadeCount++;
@@ -1943,7 +1947,6 @@ export class DepthRenderer {
    else if(id==='plasma')plasmaCount++;
    else bulletCount++;
   }
-  if(pellets&&litRounds<2)this.lightRound(litRounds,pelletX/pellets,pelletY/pellets,pelletZ/pellets,'shotgun',weaponLook?.tracer);
   submitInstances(this.bulletMesh,bulletCount);
   submitInstances(this.rocketMesh,rocketCount);
   submitInstances(this.grenadeMesh,grenadeCount);
@@ -2073,11 +2076,6 @@ export class DepthRenderer {
  }
 
  private readonly roomCutawayTargets=new RoomCutawayTargets();
- private lightRound(slot:number,x:number,y:number,z:number,id:keyof typeof DISCHARGE,tint?:number){
-  const light=this.roundLight,profile=DISCHARGE[id];
-  light.x=x;light.y=y;light.z=z;light.color=tint??profile.tint;light.intensity=profile.travel;
-  this.lighting.pool.attach(-1000-slot,light);
- }
  private syncPools(pools:readonly {id:number;x:number;y:number;radius:number;life:number}[],hull?:RoomTemplate['boundary']){
   const poolIds=this.activePoolIds;poolIds.clear();
   for(const p of pools){

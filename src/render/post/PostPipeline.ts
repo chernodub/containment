@@ -269,6 +269,7 @@ export class PostPipeline {
   }
   private readonly abilityPresentation = new Vector3();
   private readonly impactPulse = new Vector4();
+  private readonly impactTarget = new Vector4();
   private readonly impactKickDir = new Vector2();
   private reducedMotion = false;
   private readonly softDepth: SoftParticleDepth;
@@ -276,19 +277,29 @@ export class PostPipeline {
 
   /** V3's bounded presentation inputs reuse the prepared composite; Low keeps its forward path. */
   setAbilityPresentation(exposure: number, warm: number, cool: number): void {
-    this.abilityPresentation.set(exposure, warm, cool).clampScalar(0, 1);
+    const flash = Math.max(0, Math.min(1, this.options.flashIntensity));
+    const safeExp = this.reducedMotion ? 0 : Math.max(0, Math.min(0.18, Number.isFinite(exposure) ? exposure : 0)) * flash;
+    const safeWarm = Math.max(0, Math.min(1, Number.isFinite(warm) ? warm : 0));
+    const safeCool = Math.max(0, Math.min(1, Number.isFinite(cool) ? cool : 0)) * flash;
+    this.abilityPresentation.set(
+      Math.max(this.abilityPresentation.x, safeExp),
+      Math.max(this.abilityPresentation.y, safeWarm),
+      Math.max(this.abilityPresentation.z, safeCool),
+    );
   }
 
   /** Disable post-pass impact kick/vignette/chroma/bloom pulses when reduced motion is active. */
   setReducedMotion(reduced: boolean): void {
     this.reducedMotion = reduced;
     if (reduced) {
+      this.abilityPresentation.x = 0;
       this.impactPulse.set(0, 0, 0, 0);
+      this.impactTarget.set(0, 0, 0, 0);
       this.impactKickDir.set(0, 0);
     }
   }
 
-  /** Lightweight post-LUT impact pulse (kick UV, vignette tighten, High-tier chroma, bloom swell). */
+  /** Smooth post-LUT impact pulse with ~35ms attack and gentle release (no 1-frame snap!). */
   pulseImpact(pulse: { kickX?: number; kickY?: number; vignette?: number; chroma?: number; bloom?: number }): void {
     if (this.tier === 'low' || this.reducedMotion || this.disposed) return;
     const shake = Math.max(0, Math.min(1, this.options.screenShake));
@@ -297,20 +308,21 @@ export class PostPipeline {
     const ky = Number.isFinite(pulse.kickY) ? pulse.kickY! * shake : 0;
     const kLen = Math.hypot(kx, ky);
     if (kLen > 1e-6) {
-      const clamped = Math.min(0.011, kLen);
-      if (clamped >= this.impactPulse.x * 0.85) {
-        this.impactPulse.x = clamped;
+      const clamped = Math.min(0.0012, kLen);
+      if (clamped >= this.impactTarget.x * 0.85) {
+        this.impactTarget.x = clamped;
         this.impactKickDir.set(kx / kLen, ky / kLen);
       }
     }
     if (Number.isFinite(pulse.vignette) && pulse.vignette! > 0) {
-      this.impactPulse.y = Math.max(this.impactPulse.y, Math.min(1, pulse.vignette! * flash));
+      this.impactTarget.y = Math.max(this.impactTarget.y, Math.min(0.55, pulse.vignette! * flash));
     }
     if (Number.isFinite(pulse.chroma) && pulse.chroma! > 0) {
-      this.impactPulse.z = Math.max(this.impactPulse.z, Math.min(0.0028, pulse.chroma! * 0.0028 * flash));
+      // B1 fix: normalized 0..1 chroma input mapped to <= 0.0008 UV shift.
+      this.impactTarget.z = Math.max(this.impactTarget.z, Math.min(0.0008, pulse.chroma! * 0.0008 * flash));
     }
     if (Number.isFinite(pulse.bloom) && pulse.bloom! > 0) {
-      this.impactPulse.w = Math.max(this.impactPulse.w, Math.min(1, pulse.bloom! * flash));
+      this.impactTarget.w = Math.max(this.impactTarget.w, Math.min(0.45, pulse.bloom! * flash));
     }
   }
 
@@ -319,9 +331,9 @@ export class PostPipeline {
     if (this.tier === 'low' || this.reducedMotion || this.disposed) return;
     const len = Math.hypot(Number.isFinite(uvX) ? uvX : 0, Number.isFinite(uvY) ? uvY : 0);
     if (len <= 1e-6) return;
-    const clamped = Math.min(0.011, len);
-    if (clamped > this.impactPulse.x) {
-      this.impactPulse.x = clamped;
+    const clamped = Math.min(0.0012, len);
+    if (clamped > this.impactTarget.x) {
+      this.impactTarget.x = clamped;
       this.impactKickDir.set(uvX / len, uvY / len);
     }
   }
@@ -348,7 +360,7 @@ export class PostPipeline {
   setOptions(options: GraphicsOptions, tier: GraphicsTier): void {
     if (this.disposed) return;
     const previousScale=this.adaptive.scale;
-    if(this.tier!==tier){this.releaseResources();this.impactPulse.set(0,0,0,0);this.impactKickDir.set(0,0);}
+    if(this.tier!==tier){this.releaseResources();this.impactPulse.set(0,0,0,0);this.impactTarget.set(0,0,0,0);this.impactKickDir.set(0,0);}
     this.options = { ...options };
     this.tier = tier;
     this.adaptive.setEnabled(tier==='high'&&options.adaptiveResolution&&options.resolutionScale===1);
@@ -479,7 +491,7 @@ export class PostPipeline {
   }
 
   /** Recreate offscreen attachments after a WebGL context replacement. */
-  invalidate(): void { this.releaseResources(); this.distortion.clear(); this.impactPulse.set(0,0,0,0); this.impactKickDir.set(0,0); this.gpuTimer?.dispose();this.gpuTimer=undefined;this.adaptive.reset(); }
+  invalidate(): void { this.releaseResources(); this.distortion.clear(); this.impactPulse.set(0,0,0,0); this.impactTarget.set(0,0,0,0); this.abilityPresentation.set(0,0,0); this.impactKickDir.set(0,0); this.gpuTimer?.dispose();this.gpuTimer=undefined;this.adaptive.reset(); }
 
   /** Releases all GPU resources; safe to repeat during context recovery. */
   dispose(): void {
@@ -525,15 +537,27 @@ export class PostPipeline {
       const stepDt = Number.isFinite(dt) ? Math.max(0, Math.min(dt, 0.1)) : 0;
       this.time += stepDt;
       if (this.tier === 'low' || this.reducedMotion) {
+        this.abilityPresentation.x = 0;
         this.impactPulse.set(0, 0, 0, 0);
+        this.impactTarget.set(0, 0, 0, 0);
         this.impactKickDir.set(0, 0);
       } else if (stepDt > 0) {
-        const decay = Math.exp(-stepDt * 20);
-        this.impactPulse.multiplyScalar(decay);
-        if (this.impactPulse.x < 1e-5) { this.impactPulse.x = 0; this.impactKickDir.set(0, 0); }
-        if (this.impactPulse.y < 1e-4) this.impactPulse.y = 0;
-        if (this.impactPulse.z < 1e-5) this.impactPulse.z = 0;
-        if (this.impactPulse.w < 1e-4) this.impactPulse.w = 0;
+        // B4 fix: smoothly decay abilityPresentation every frame so Overclock never sticks.
+        const presDecay = Math.exp(-stepDt * 3.5);
+        this.abilityPresentation.multiplyScalar(presDecay);
+        if (this.abilityPresentation.x < 1e-4) this.abilityPresentation.x = 0;
+        if (this.abilityPresentation.y < 1e-4) this.abilityPresentation.y = 0;
+        if (this.abilityPresentation.z < 1e-4) this.abilityPresentation.z = 0;
+
+        // Smooth ~35ms attack toward target + gentle release (exp(-dt * 6.5)).
+        const releaseDecay = Math.exp(-stepDt * 6.5);
+        this.impactTarget.multiplyScalar(releaseDecay);
+        const attackAlpha = 1 - Math.exp(-stepDt * 28);
+        this.impactPulse.lerp(this.impactTarget, attackAlpha);
+        if (this.impactTarget.x < 1e-5 && this.impactPulse.x < 1e-5) { this.impactTarget.x = 0; this.impactPulse.x = 0; this.impactKickDir.set(0, 0); }
+        if (this.impactTarget.y < 1e-4 && this.impactPulse.y < 1e-4) { this.impactTarget.y = 0; this.impactPulse.y = 0; }
+        if (this.impactTarget.z < 1e-5 && this.impactPulse.z < 1e-5) { this.impactTarget.z = 0; this.impactPulse.z = 0; }
+        if (this.impactTarget.w < 1e-4 && this.impactPulse.w < 1e-4) { this.impactTarget.w = 0; this.impactPulse.w = 0; }
       }
       this.camera.updateMatrixWorld();
       renderer.setRenderTarget(r.scene);
@@ -681,7 +705,7 @@ export class PostPipeline {
     });
     const upsample = this.material(bloomUpsampleFragment, {
       tLow: { value: bloomDown[2].texture }, tHigh: { value: bloomDown[1].texture },
-      texelSize: { value: new Vector2(1, 1) }, weight: { value: 0.78 },
+      texelSize: { value: new Vector2(1, 1) }, weight: { value: 0.55 },
     });
     const distort = this.material(distortionFragment, {
       waves: { value: this.distortion.waves }, shapes: { value: this.distortion.shapes }, time: { value: 0 },

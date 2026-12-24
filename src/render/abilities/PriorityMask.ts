@@ -40,7 +40,7 @@ float abilityPriority(){
 }
 ` + material.fragmentShader;
   material.fragmentShader = material.fragmentShader.replace('void main(){', 'void main(){float prioritySample=abilityPriority();')
-    .replace('#include <tonemapping_fragment>', `
+    .replaceAll('#include <tonemapping_fragment>', `
  gl_FragColor.a=min(gl_FragColor.a*(1.-prioritySample),1.-.5*step(.5,prioritySample));
  if(gl_FragColor.a<.004)discard;
  #include <tonemapping_fragment>`);

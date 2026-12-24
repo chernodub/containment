@@ -214,7 +214,7 @@ export function optimizeLocalLights(material: MeshStandardMaterial, diffuseEnvir
             castAccum+=roomCastColors[ci]*(cf.w*reach*reach);
           }
         }
-        totalEmissiveRadiance+=min(castAccum,vec3(1.15))*lowEdge*castResponse;
+        totalEmissiveRadiance+=min(castAccum,vec3(0.42))*lowEdge*castResponse;
       }
       // applyRoomMood never grades actors. Their roomValue is the identity
       // (1,1,0,1) with white tint, including during blackout.

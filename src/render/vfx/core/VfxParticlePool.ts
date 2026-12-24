@@ -140,14 +140,18 @@ void main(){
   if(outerAlpha < 0.03) discard;
 
   float fillMask = 1.0 - smoothstep(-aa, aa, sd);
-  float effHdr = min(hdr, 1.0) * mix(0.84, 1.0, uFlashScale) + max(0.0, hdr - 1.0) * (0.18 + 0.82 * uFlashScale);
-  vec3 fillCol = mix(vMid, vCore, coreMask);
-  fillCol = min(fillCol * effHdr, vec3(uHdrCap));
+  float fadeIn = smoothstep(0.0, 0.12, t + 0.04);
+  float fadeOut = 1.0 - smoothstep(0.52, 1.0, t);
+  float hdrEnv = fadeIn * (1.0 - smoothstep(0.30, 0.82, t));
+  vec3 rawFill = mix(vMid, vCore, coreMask) * hdr;
+  // B3 Zero-Flash Accessibility: base chroma stays <= 1.0 even at uFlashScale == 0.
+  vec3 baseCol = min(rawFill, vec3(1.0));
+  vec3 overCol = max(rawFill - vec3(1.0), vec3(0.0)) * hdrEnv * uFlashScale;
+  vec3 fillCol = min(baseCol + overCol, vec3(uHdrCap));
   vec3 col = mix(vInk, fillCol, fillMask);
 
-  float tailCut = 1.0 - smoothstep(0.88, 1.0, t);
-  float alpha = outerAlpha * tailCut;
-  if(alpha < 0.03) discard;
+  float alpha = outerAlpha * fadeIn * fadeOut;
+  if(alpha < 0.025) discard;
 
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>
@@ -210,7 +214,7 @@ export class VfxParticlePool {
     this.material = new T.ShaderMaterial({
       uniforms: {
         uFlashScale: { value: 1 },
-        uHdrCap: { value: 5.5 },
+        uHdrCap: { value: 2.1 },
       },
       vertexShader: VERTEX_SHADER,
       fragmentShader: FRAGMENT_SHADER,
@@ -221,7 +225,7 @@ export class VfxParticlePool {
       forceSinglePass: true,
       blending: T.NormalBlending,
     });
-    this.material.customProgramCacheKey = () => 'vfx-gkip-particle-v3';
+    this.material.customProgramCacheKey = () => 'vfx-gkip-particle-v4';
     bindPriorityMask(this.material, emptyPriorityTexture, true, 0.9);
 
     this.mesh = new T.InstancedMesh(geometry, this.material, HIGH_CAP);
@@ -242,7 +246,7 @@ export class VfxParticlePool {
     this.reducedMotion = reducedMotion;
     this.cap = low ? LOW_CAP : HIGH_CAP;
     this.material.uniforms.uFlashScale.value = flashScale;
-    this.material.uniforms.uHdrCap.value = low ? 1.25 : 5.5;
+    this.material.uniforms.uHdrCap.value = low ? 1.15 : 2.1;
     if (this.count > this.cap) this.count = this.cap;
   }
 
@@ -256,7 +260,7 @@ export class VfxParticlePool {
     this.vx[i] = spec.vx * motion; this.vy[i] = spec.vy * motion; this.vz[i] = spec.vz * motion;
     this.size[i] = spec.size;
     this.age[i] = -(spec.delay ?? 0);
-    this.life[i] = Math.max(0.04, spec.life);
+    this.life[i] = Math.max(0.065, spec.life);
     this.gravity[i] = spec.gravity ?? 0;
     this.drag[i] = spec.drag ?? 2.0;
     this.bounce[i] = spec.bounce ?? 0.36;
@@ -277,77 +281,42 @@ export class VfxParticlePool {
     return true;
   }
 
-  private swapRemove(i: number): void {
-    const last = --this.count;
-    if (i === last) return;
-    this.x[i] = this.x[last]; this.y[i] = this.y[last]; this.z[i] = this.z[last];
-    this.vx[i] = this.vx[last]; this.vy[i] = this.vy[last]; this.vz[i] = this.vz[last];
-    this.size[i] = this.size[last]; this.age[i] = this.age[last]; this.life[i] = this.life[last];
-    this.gravity[i] = this.gravity[last]; this.drag[i] = this.drag[last]; this.bounce[i] = this.bounce[last];
-    this.rot[i] = this.rot[last]; this.spin[i] = this.spin[last]; this.stretch[i] = this.stretch[last];
-    this.hdr[i] = this.hdr[last]; this.kind[i] = this.kind[last];
-    this.settled[i] = this.settled[last];
-    const i3 = i * 3, l3 = last * 3;
-    this.inkRgb[i3] = this.inkRgb[l3]; this.inkRgb[i3 + 1] = this.inkRgb[l3 + 1]; this.inkRgb[i3 + 2] = this.inkRgb[l3 + 2];
-    this.midRgb[i3] = this.midRgb[l3]; this.midRgb[i3 + 1] = this.midRgb[l3 + 1]; this.midRgb[i3 + 2] = this.midRgb[l3 + 2];
-    this.coreRgb[i3] = this.coreRgb[l3]; this.coreRgb[i3 + 1] = this.coreRgb[l3 + 1]; this.coreRgb[i3 + 2] = this.coreRgb[l3 + 2];
+  private copySlot(dst: number, src: number): void {
+    if (dst === src) return;
+    this.x[dst] = this.x[src]; this.y[dst] = this.y[src]; this.z[dst] = this.z[src];
+    this.vx[dst] = this.vx[src]; this.vy[dst] = this.vy[src]; this.vz[dst] = this.vz[src];
+    this.size[dst] = this.size[src]; this.age[dst] = this.age[src]; this.life[dst] = this.life[src];
+    this.gravity[dst] = this.gravity[src]; this.drag[dst] = this.drag[src]; this.bounce[dst] = this.bounce[src];
+    this.rot[dst] = this.rot[src]; this.spin[dst] = this.spin[src]; this.stretch[dst] = this.stretch[src];
+    this.hdr[dst] = this.hdr[src]; this.kind[dst] = this.kind[src];
+    this.settled[dst] = this.settled[src];
+    const d3 = dst * 3, s3 = src * 3;
+    this.inkRgb[d3] = this.inkRgb[s3]; this.inkRgb[d3 + 1] = this.inkRgb[s3 + 1]; this.inkRgb[d3 + 2] = this.inkRgb[s3 + 2];
+    this.midRgb[d3] = this.midRgb[s3]; this.midRgb[d3 + 1] = this.midRgb[s3 + 1]; this.midRgb[d3 + 2] = this.midRgb[s3 + 2];
+    this.coreRgb[d3] = this.coreRgb[s3]; this.coreRgb[d3 + 1] = this.coreRgb[s3 + 1]; this.coreRgb[d3 + 2] = this.coreRgb[s3 + 2];
   }
 
   update(dt: number, camera?: T.Camera): void {
     const camQuat = camera?.quaternion;
     if (camQuat) this.invCamQuat.copy(camQuat).invert();
     let out = 0;
+    let write = 0;
 
-    for (let i = 0; i < this.count; ) {
-      this.age[i] += dt;
-      const age = this.age[i];
-      if (age >= this.life[i]) {
-        this.swapRemove(i);
+    for (let i = 0; i < this.count; i++) {
+      const prevAge = this.age[i];
+      if (prevAge >= this.life[i]) continue;
+      if (prevAge < 0) {
+        this.age[i] = prevAge + dt;
+        if (this.age[i] > 0) this.age[i] = 0;
+        this.copySlot(write++, i);
         continue;
       }
-      if (age < 0) {
-        i++;
-        continue;
-      }
 
+      // Evaluate t BEFORE incrementing age so spawn frame enters smoothly at t = 0.
+      const t = Math.max(0, Math.min(1, prevAge / this.life[i]));
       const k = this.kind[i];
       const isShell = k === ParticleKind.ShellCasing;
       let isSettled = isShell && this.settled[i] === 1;
-
-      if (!isSettled) {
-        const d = this.drag[i];
-        const damp = d > 0 ? Math.exp(-d * dt) : 1;
-        this.vy[i] -= this.gravity[i] * dt;
-        this.vx[i] *= damp;
-        this.vz[i] *= damp;
-        this.x[i] += this.vx[i] * dt;
-        this.y[i] += this.vy[i] * dt;
-        this.z[i] += this.vz[i] * dt;
-        this.rot[i] += this.spin[i] * dt;
-
-        // Deck bounce at y = 0.03
-        if (this.y[i] < DECK_BOUNCE_Y && this.gravity[i] > 0) {
-          this.y[i] = DECK_BOUNCE_Y;
-          const b = this.bounce[i];
-          this.vy[i] = Math.abs(this.vy[i]) * b;
-          this.vx[i] *= 0.64;
-          this.vz[i] *= 0.64;
-          this.spin[i] *= 0.55;
-          if (this.vy[i] < 0.25) this.vy[i] = 0;
-        }
-
-        if (isShell && this.y[i] <= 0.035 && Math.abs(this.vy[i]) < 0.06) {
-          this.settled[i] = 1;
-          isSettled = true;
-          this.y[i] = 0.025;
-          this.vx[i] = 0;
-          this.vy[i] = 0;
-          this.vz[i] = 0;
-          this.spin[i] = 0;
-        }
-      }
-
-      const t = age / this.life[i];
       const alignVel = k === ParticleKind.Spark || k === ParticleKind.SpeedLine || k === ParticleKind.AcidDrop;
       const dummy = this.dummy;
       dummy.position.set(this.x[i], this.y[i], this.z[i]);
@@ -362,13 +331,15 @@ export class VfxParticlePool {
         if (alignVel) {
           this.velView.set(this.vx[i], this.vy[i], this.vz[i]).applyQuaternion(this.invCamQuat);
           const v2 = Math.hypot(this.velView.x, this.velView.y);
+          // B8: persist velocity angle smoothly instead of snapping 180 deg when crossing 0.12.
+          const blend = Math.max(0, Math.min(1, (v2 - 0.12) / (0.65 - 0.12)));
+          const smoothBlend = blend * blend * (3 - 2 * blend);
           if (v2 > 0.12) {
-            dummy.rotateZ(Math.atan2(this.velView.y, this.velView.x) - Math.PI * 0.5);
-            sy = sx * Math.max(1, Math.min(6.8, this.stretch[i] * (0.9 + v2 * 0.28)));
-          } else {
-            dummy.rotateZ(this.rot[i]);
-            sy = sx * this.stretch[i];
+            this.rot[i] = Math.atan2(this.velView.y, this.velView.x) - Math.PI * 0.5;
           }
+          dummy.rotateZ(this.rot[i]);
+          const targetStretch = Math.max(1, Math.min(6.8, this.stretch[i] * (0.9 + v2 * 0.28)));
+          sy = sx * (this.stretch[i] + (targetStretch - this.stretch[i]) * smoothBlend);
         } else {
           dummy.rotateZ(this.rot[i]);
           sy = sx * this.stretch[i];
@@ -378,20 +349,57 @@ export class VfxParticlePool {
         sy = sx * this.stretch[i];
       }
 
-      const shrink = isShell ? 1 : 1 - t * t * 0.42;
-      dummy.scale.set(sx * shrink, sy * shrink, 1);
-      dummy.updateMatrix();
-      this.mesh.setMatrixAt(out, dummy.matrix);
+      if (out < this.cap) {
+        const shrink = isShell ? 1 : 1 - t * t * 0.42;
+        dummy.scale.set(sx * shrink, sy * shrink, 1);
+        dummy.updateMatrix();
+        this.mesh.setMatrixAt(out, dummy.matrix);
 
-      const metaHdr = isSettled ? this.hdr[i] * 0.72 : this.hdr[i];
-      this.attrMeta.setXYZW(out, k, t, metaHdr, 0);
-      const i3 = i * 3;
-      this.attrInk.setXYZ(out, this.inkRgb[i3], this.inkRgb[i3 + 1], this.inkRgb[i3 + 2]);
-      this.attrMid.setXYZ(out, this.midRgb[i3], this.midRgb[i3 + 1], this.midRgb[i3 + 2]);
-      this.attrCore.setXYZ(out, this.coreRgb[i3], this.coreRgb[i3 + 1], this.coreRgb[i3 + 2]);
-      out++;
-      i++;
+        const metaHdr = isSettled ? this.hdr[i] * 0.72 : this.hdr[i];
+        this.attrMeta.setXYZW(out, k, t, metaHdr, 0);
+        const i3 = i * 3;
+        this.attrInk.setXYZ(out, this.inkRgb[i3], this.inkRgb[i3 + 1], this.inkRgb[i3 + 2]);
+        this.attrMid.setXYZ(out, this.midRgb[i3], this.midRgb[i3 + 1], this.midRgb[i3 + 2]);
+        this.attrCore.setXYZ(out, this.coreRgb[i3], this.coreRgb[i3 + 1], this.coreRgb[i3 + 2]);
+        out++;
+      }
+
+      if (!isSettled) {
+        const d = this.drag[i];
+        const damp = d > 0 ? Math.exp(-d * dt) : 1;
+        this.vy[i] -= this.gravity[i] * dt;
+        this.vx[i] *= damp;
+        this.vz[i] *= damp;
+        this.x[i] += this.vx[i] * dt;
+        this.y[i] += this.vy[i] * dt;
+        this.z[i] += this.vz[i] * dt;
+        if (!alignVel) this.rot[i] += this.spin[i] * dt;
+
+        // Deck bounce at y = 0.03
+        if (this.y[i] < DECK_BOUNCE_Y && this.gravity[i] > 0) {
+          this.y[i] = DECK_BOUNCE_Y;
+          const b = this.bounce[i];
+          this.vy[i] = Math.abs(this.vy[i]) * b;
+          this.vx[i] *= 0.64;
+          this.vz[i] *= 0.64;
+          this.spin[i] *= 0.55;
+          if (this.vy[i] < 0.25) this.vy[i] = 0;
+        }
+
+        if (isShell && this.y[i] <= 0.035 && Math.abs(this.vy[i]) < 0.06) {
+          this.settled[i] = 1;
+          this.y[i] = 0.025;
+          this.vx[i] = 0;
+          this.vy[i] = 0;
+          this.vz[i] = 0;
+          this.spin[i] = 0;
+        }
+      }
+
+      this.age[i] = prevAge + dt;
+      this.copySlot(write++, i);
     }
+    this.count = write;
 
     submitInstances(this.mesh, out);
     if (out > 0) {
