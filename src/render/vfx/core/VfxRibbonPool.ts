@@ -123,8 +123,9 @@ void main(){
   // Clean razor cutout end fade right at vanishing width
   float tipMask = smoothstep(0.02, 0.14, widthLimit);
 
+  float effHdr = min(hdr, 1.0) * mix(0.84, 1.0, uFlashScale) + max(0.0, hdr - 1.0) * (0.18 + 0.82 * uFlashScale);
   vec3 fillCol = mix(vMid, vCore, coreMask);
-  fillCol = min(fillCol * hdr * uFlashScale, vec3(uHdrCap));
+  fillCol = min(fillCol * effHdr, vec3(uHdrCap));
   vec3 col = mix(vInk, fillCol, fillMask);
 
   float alpha = outerAlpha * tipMask;
@@ -216,7 +217,7 @@ export class VfxRibbonPool {
       forceSinglePass: true,
       blending: T.NormalBlending,
     });
-    this.material.customProgramCacheKey = () => 'vfx-gkip-ribbon-v3';
+    this.material.customProgramCacheKey = () => 'vfx-gkip-ribbon-v4';
     bindPriorityMask(this.material, emptyPriorityTexture, true, 0.9);
 
     this.mesh = new T.InstancedMesh(geometry, this.material, HIGH_CAP);
