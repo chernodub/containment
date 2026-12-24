@@ -439,11 +439,11 @@ contactSkin=contactSkin && !(broodFinish && broodMark);
 if(bruteBody && !wardenMaw && !eliteTrim)contactSkin=true;
 #endif
 if(actorContact.z>0. && contactSkin){
- vec3 edge=actorContact.x<1.5?vec3(.75,1.15,1.38):actorContact.x<2.5?vec3(1.65,.53,.09):vec3(1.26,.92,.47);
+ vec3 edge=actorContact.x<1.5?vec3(.55,.88,1.08):actorContact.x<2.5?vec3(1.10,.46,.12):vec3(.96,.72,.38);
  // Light the shell facets facing the impact source through the recovery.
  vec3 incoming=normalize(mat3(viewMatrix)*vec3(-cos(actorContact.w),.56,-sin(actorContact.w)));
  float flank=smoothstep(.18,.88,dot(normalize(normal),incoming));
- outgoingLight+=edge*actorContact.z*(.025+flank*(.68+.86*smoothstep(.18,.65,actorRim)));
+ outgoingLight+=edge*actorContact.z*(.02+flank*(.42+.52*smoothstep(.18,.65,actorRim)));
 }else if(actorContact.x>=3.5 && actorContact.y>0. && contactSkin){
  float safe=1.-step(.02,actorAttackLoad)*step(1.5,vActorRegion)*step(vActorRegion,5.5);
  float vein=sin(dot(actorPosition,vec3(1.67,.86,1.22))+.65*sin(actorPosition.z*2.1));
@@ -452,7 +452,7 @@ if(actorContact.z>0. && contactSkin){
 #ifdef BRUTE_PLANES
  if(bruteBody)deposit=0.;
 #endif
- outgoingLight+=vec3(1.29,.90,.47)*max(energy,deposit)*safe*actorContact.y*(1.55+.45*actorFlashIntensity);
+ outgoingLight+=vec3(1.15,.82,.44)*max(energy,deposit)*safe*actorContact.y*(0.75+.20*actorFlashIntensity);
 }else if(actorContact.x<3.5 && actorContact.y>0.){
  vec3 accent=actorContact.x<1.5?vec3(.31,.66,.89):actorContact.x<2.5?vec3(.74,.27,.048):
              actorContact.x<3.5?vec3(.48,.22,.86):vec3(.48,.37,.22);
@@ -484,7 +484,7 @@ if(actorContact.z>0. && contactSkin){
   if(frozen)accent=actorPosition.y<0.?vec3(.51,.80,1.):vec3(.74,.93,1.);
   float tint=top && !chilled?.40*actorContact.y:0.;
   outgoingLight=mix(outgoingLight,accent,tint);
-  outgoingLight+=accent*actorContact.y*step(frozen?.34:.62,actorRim)*.72;
+  outgoingLight+=accent*actorContact.y*smoothstep(frozen?.28:.56,frozen?.46:.76,actorRim)*.48;
  }else if(identityMark){
   outgoingLight*=mix(vec3(1.),.68+.24*accent,actorContact.y);
  }
@@ -546,7 +546,7 @@ if(wardenMaw || bruteBody || (bruteFace && actorWarden>.5)){
 float ashEdge=actorDissolve>0.0?1.0-smoothstep(${friendly?'actorDissolve,actorDissolve+.045,ash':'0.0,.03,ash'}):0.0;
 vec3 deathColor=actorDeathStyle>3.5?vec3(.22,.12,.39):actorDeathStyle>.5&&actorDeathStyle<1.5?vec3(.14,.34,.43):actorDeathStyle>2.5?vec3(.08,.14,.025):vec3(.22,.035,.006);
 float deathContact=actorDeathStyle>.5?deathFracture*.16*actorRim*(1.0-actorDissolve):0.0;
-totalEmissiveRadiance+=${friendly?'actorRimColor':'mix(actorRimColor,vec3(.55,.78,1.0),.85)'}*${friendly?'actorRim':'keyRim'}*(actorRimStrength+actorReveal*.28${friendly?'':'+.12+.06*limb'})${friendly?'':'*(1.0-.6*creatureBone)'}*actorStageLight*mix(.35,1.0,actorCamouflage)+mix(vec3(1.8,.48,.08),deathColor*5.0,step(.5,actorDeathStyle))*ashEdge*actorFlashIntensity${friendly?'':'*.35'}+deathColor*deathContact;`);
+totalEmissiveRadiance+=${friendly?'actorRimColor':'mix(actorRimColor,vec3(.55,.78,1.0),.85)'}*${friendly?'actorRim':'keyRim'}*(actorRimStrength+actorReveal*.28${friendly?'':'+.12+.06*limb'})${friendly?'':'*(1.0-.6*creatureBone)'}*actorStageLight*mix(.35,1.0,actorCamouflage)+mix(vec3(.95,.36,.08),deathColor*1.8,step(.5,actorDeathStyle))*ashEdge*actorFlashIntensity${friendly?'':'*.35'}+deathColor*deathContact;`);
     };
     material.customProgramCacheKey = () => `${previousKey}:${friendly ? 'actor-surface-marine28-arena:marine' : 'actor-surface-heavy47-arena:alien'}`;
     material.needsUpdate = true;
@@ -556,18 +556,32 @@ totalEmissiveRadiance+=${friendly?'actorRimColor':'mix(actorRimColor,vec3(.55,.7
   return {
     woundSite, broodWounds,
     weaponImpact(angle:number,power:number,cool:boolean,tone?:'flesh'|'armor'|'crit',duration?:number){
-      impactAge=0;
-      impactPower=Math.max(0,power);
-      impactDuration=duration??(tone==='crit'?.135:.095);
+      const nextPower=Math.max(0,Math.min(1,power));
+      const nextDur=Math.max(.18,duration??(tone==='crit'?.24:.18));
+      if(weaponHit.value.z>.2){
+        impactPower=Math.min(1,Math.max(impactPower,weaponHit.value.z+0.18));
+        impactAge=Math.min(impactAge,.022);
+        impactDuration=Math.max(impactDuration,nextDur);
+      }else{
+        impactAge=0;
+        impactPower=nextPower;
+        impactDuration=nextDur;
+      }
       const mode=tone==='crit'?2:(tone==='armor'||cool)?1:0;
-      weaponHit.value.set(-Math.cos(angle),-Math.sin(angle),impactPower*(reducedImpact?.32:1),mode);
+      weaponHit.value.set(-Math.cos(angle),-Math.sin(angle),weaponHit.value.z,mode);
     },
     advanceImpact(dt:number,reduced:boolean){
       reducedImpact=reduced;
-      // Sample the peak on the first presented frame, even after a slow frame.
-      if(impactAge>=impactDuration){weaponHit.value.z=0;return;}
-      const hold=Math.min(.028,impactDuration*.28);
-      weaponHit.value.z=impactPower*(reduced?.32:1)*(1-T.MathUtils.smoothstep(impactAge,hold,impactDuration));
+      if(impactAge>=impactDuration||impactPower<=0){weaponHit.value.z=0;return;}
+      let env:number;
+      if(impactAge<.022){
+        const k=Math.max(0,impactAge/.022);
+        env=k*k*(3-2*k);
+      }else{
+        env=Math.exp(-(impactAge-.022)/.130);
+      }
+      const val=impactPower*(reduced?.32:1)*env;
+      weaponHit.value.z=val<.008?0:val;
       impactAge+=dt;
     },
     setReduced(reduced:boolean){reducedImpact=reduced;},

@@ -5,20 +5,20 @@ export const CAMERA_OFFSET_Y = 26;
 export const CAMERA_OFFSET_Z = 19;
 export const CAMERA_DISTANCE = Math.hypot(CAMERA_OFFSET_Y, CAMERA_OFFSET_Z);
 
-const RECOIL_OMEGA = 34;
-const RECOIL_ZETA = 0.65;
-const RECOIL_CAP = 0.28;
-const IMPACT_OMEGA = 30;
-const IMPACT_ZETA = 0.62;
-const IMPACT_CAP = 0.26;
-const COMBINED_OFFSET_CAP = 0.42;
-const ROLL_OMEGA = 28;
-const ROLL_ZETA = 0.7;
-const MAX_ROLL_RAD = T.MathUtils.degToRad(0.45);
-const MAX_ZOOM_OUT = 0.055;
-const MAX_ZOOM_IN = 0.026;
-const POST_KICK_MAX_UV = 0.011;
-const POST_KICK_SCALE = POST_KICK_MAX_UV / 0.28;
+const RECOIL_OMEGA = 20;
+const RECOIL_ZETA = 0.96;
+const RECOIL_CAP = 0.14;
+const IMPACT_OMEGA = 18;
+const IMPACT_ZETA = 0.94;
+const IMPACT_CAP = 0.15;
+const COMBINED_OFFSET_CAP = 0.18;
+const ROLL_OMEGA = 16;
+const ROLL_ZETA = 0.96;
+const MAX_ROLL_RAD = T.MathUtils.degToRad(0.20);
+const MAX_ZOOM_OUT = 0.028;
+const MAX_ZOOM_IN = 0.012;
+const POST_KICK_MAX_UV = 0.0012;
+const POST_KICK_SCALE = POST_KICK_MAX_UV / COMBINED_OFFSET_CAP;
 
 /** Peak-displacement weapon kick magnitudes (world meters, pre-screenShake). */
 const WEAPON_KICK_METERS: Readonly<Record<string, number>> = {
@@ -141,8 +141,6 @@ export class CameraRig {
     const dx = Math.cos(angle);
     const dz = Math.sin(angle);
     const head = Math.max(0.25, 1 - this.impactPos.length() / IMPACT_CAP);
-    this.impactPos.x += dx * mag * 0.28 * head;
-    this.impactPos.y += dz * mag * 0.28 * head;
     this.impactVel.x += dx * mag * IMPACT_VEL_GAIN * 0.78 * head;
     this.impactVel.y += dz * mag * IMPACT_VEL_GAIN * 0.78 * head;
     this.impactPos.clampLength(0, IMPACT_CAP);
@@ -155,8 +153,6 @@ export class CameraRig {
     const dz = -Math.sin(angle);
     // Gentle saturation prevents rapid automatic fire from pinning at the cap.
     const head = Math.max(0.22, 1 - this.recoilPos.length() / RECOIL_CAP);
-    this.recoilPos.x += dx * mag * 0.30 * head;
-    this.recoilPos.y += dz * mag * 0.30 * head;
     this.recoilVel.x += dx * mag * RECOIL_VEL_GAIN * 0.75 * head;
     this.recoilVel.y += dz * mag * RECOIL_VEL_GAIN * 0.75 * head;
     this.recoilPos.clampLength(0, RECOIL_CAP);
@@ -302,11 +298,11 @@ export class CameraRig {
     this.rollPos = T.MathUtils.clamp(roll, -MAX_ROLL_RAD, MAX_ROLL_RAD);
     this.rollVel = Math.abs(roll) < 1e-5 && Math.abs(rollV) < 1e-4 ? 0 : rollV;
     this.zoomLife = Math.max(0, this.zoomLife - dt);
-    // Layered low-frequency deterministic trauma tremor (zero Math.random()).
+    // Layered low-frequency deterministic trauma tremor (7.5–13.5 rad/s = 1.2–2.1 Hz, strictly < 3 Hz!).
     const t = this.time;
-    const amplitude = this.trauma * this.trauma * 0.20;
-    const tremorX = 0.52 * Math.sin(t * 19.3 + 0.4) + 0.31 * Math.sin(t * 29.7 + 1.9) + 0.17 * Math.sin(t * 43.1 + 3.7);
-    const tremorZ = 0.50 * Math.sin(t * 23.1 + 1.1) + 0.32 * Math.sin(t * 33.9 + 2.6) + 0.18 * Math.sin(t * 47.3 + 4.9);
+    const amplitude = this.trauma * this.trauma * 0.09;
+    const tremorX = 0.52 * Math.sin(t * 7.5 + 0.4) + 0.31 * Math.sin(t * 9.8 + 1.9) + 0.17 * Math.sin(t * 12.6 + 3.7);
+    const tremorZ = 0.50 * Math.sin(t * 8.3 + 1.1) + 0.32 * Math.sin(t * 10.7 + 2.6) + 0.18 * Math.sin(t * 13.5 + 4.9);
     this.shake.set(tremorX * amplitude, tremorZ * amplitude * 0.78);
     // Decay clamped fallback residual smoothly in case caller does not refresh every frame.
     this.clampedResidual.multiplyScalar(Math.exp(-dt * 24));
@@ -344,7 +340,7 @@ export class CameraRig {
     return out;
   }
 
-  /** Screen-space UV micro-kick fallback ([-0.011, 0.011]) emitted ONLY when room framing clamps world impulse. */
+  /** B2 fix: screen-space UV micro-kick strictly when RoomCombatFraming clamps world impulse. */
   getPostKick(strength: number, out: T.Vector2 = this.postKickScratch): T.Vector2 {
     const scale = T.MathUtils.clamp(strength, 0, 1);
     if (scale <= 0 || this.clampedResidual.lengthSq() <= 1e-8) return out.set(0, 0);

@@ -38,7 +38,7 @@ export class SceneLighting {
  private readonly arenaKey={position:new T.Vector3(),color:new T.Color()};
  private keyPower=0;
  readonly blast=new T.PointLight(0xffc18a,0,7,2);
- readonly pool=new LightPool('high',8);
+ readonly pool=new LightPool('high',6);
  readonly lamp=new MarineLamp();
  mood:EnvironmentMood=getEnvironmentMood();
  staging:ReactorStaging|null=null;
@@ -57,7 +57,7 @@ export class SceneLighting {
  private refreshFixtures=true;
  private laneLight:{x:number;y:number;z:number;color:number;priority:number;duration:number;distance:number;intensity:number}|undefined;
  private blackout=false;
- private blastLife=0;private blastDuration=1;private blastPeak=0;private time=0;private tier:GraphicsTier='high';private dynamicLights=true;private flashIntensity=1;private disposed=false;private shadowQuality:ShadowQuality='high';
+ private blastAge=0;private blastDuration=1;private blastPeak=0;private time=0;private tier:GraphicsTier='high';private dynamicLights=true;private flashIntensity=1;private disposed=false;private shadowQuality:ShadowQuality='high';
  constructor(private readonly publishActorKey=false){
   this.directionalKey.castShadow=true;this.coreKey.visible=false;this.coreKey.castShadow=true;
   this.coreKey.shadow.mapSize.set(2048,2048);this.coreKey.shadow.camera.near=.3;this.coreKey.shadow.camera.far=75;this.coreKey.shadow.normalBias=.025;this.coreKey.shadow.bias=-.0002;this.coreKey.shadow.radius=1.8;this.coreKey.shadow.intensity=.56;
@@ -76,7 +76,7 @@ export class SceneLighting {
   this.updateArenaKey();
   if(this.mapLight&&!this.blackout&&!this.menuPresentation)this.applyMapLight(this.mapLight,this.width,this.height);
   this.blast.visible=dynamicLights;this.lamp.setQuality(tier==='high',atmosphere);
-  if(!dynamicLights){this.blastLife=0;this.blast.intensity=0;}
+  if(!dynamicLights){this.blastPeak=0;this.blastAge=this.blastDuration;this.blast.intensity=0;}
   for(let i=0;i<this.fixtures.length;i++){this.fixtures[i].visible=tier==='high'||i<2;if(!this.fixtures[i].visible){this.fixtures[i].intensity=0;this.practicalShapes[i].z=0;}}this.refreshFixtures=true;
  }
  loadRoom(world:T.Group,width:number,height:number,environment?:ShipEnvironment,templateId?:string,pools:readonly {x:number;z:number}[]=[]){
@@ -119,7 +119,7 @@ export class SceneLighting {
   const service=laneWorklight(legacyId);
   // A worklight is part of the room. Transient flashes must not evict it.
   this.laneLight=service?{x:service.x/32,y:service.y,z:service.z/32,color:service.color,priority:Infinity,duration:1,distance:9.2,intensity:0}:undefined;
-  this.blastLife=0;this.blast.intensity=0;this.pool.reset();this.time=0;
+  this.blastPeak=0;this.blastAge=this.blastDuration;this.blast.intensity=0;this.pool.reset();this.time=0;
   this.mood=getEnvironmentMood(environment??(templateId==='reactor-vault'?'reactor':undefined));
   this.staging=templateId==='reactor-vault'?{coreX:width/2,coreY:2.6,coreZ:height/2,coreColor:0xffdfab,coreRadius:4.9}:null;
   this.blackout=false;this.updateArenaKey();this.applyMood(width,height);
@@ -254,19 +254,28 @@ export class SceneLighting {
  explosion(x:number,z:number,radius:number,color=0xffbc76){
   if(!this.dynamicLights)return;
   // A small sympathetic pop should not drag the dominant light off a larger detonation.
-  const peak=Math.min(17,4+radius*2.7);
+  const peak=Math.min(8.5,2.5+radius*1.4);
   if(this.blast.intensity>peak*this.flashIntensity)return;
   this.blast.position.set(x,Math.min(1.45,.42+radius*.2),z);
   this.blast.distance=Math.min(8,Math.max(2.4,radius*1.72));
   this.blast.color.setHex(color);
   this.blastPeak=peak;
-  this.blastDuration=this.blastLife=Math.min(.38,.17+radius*.04);
-  this.blast.intensity=peak*this.flashIntensity;
+  this.blastDuration=Math.min(.55,Math.max(.28,.24+radius*.08));
+  this.blastAge=0;
+  this.blast.intensity=0;
  }
  update(dt:number){
   const delta=Number.isFinite(dt)?Math.max(0,dt):0;this.time+=delta;this.pool.update(delta);
-  this.blastLife=Math.max(0,this.blastLife-delta);const heat=this.blastLife/this.blastDuration;
-  this.blast.intensity=this.blastPeak*this.flashIntensity*(.67*heat**4+.33*heat**2);
+  if(this.blastPeak>0&&this.blastAge<this.blastDuration){
+   this.blastAge+=delta;
+   if(this.blastAge>=this.blastDuration){this.blastPeak=0;this.blast.intensity=0;}
+   else{
+    const attack=Math.min(1,this.blastAge/.04);
+    const attackSmooth=attack*attack*(3-2*attack);
+    const decayFrac=Math.max(0,Math.min(1,(this.blastAge-.04)/Math.max(.05,this.blastDuration-.04)));
+    this.blast.intensity=this.blastPeak*this.flashIntensity*attackSmooth*Math.pow(1-decayFrac,1.85);
+   }
+  }else{this.blast.intensity=0;}
   if(this.menuPresentation)return;
   if(this.laneLight&&this.tier==='high'&&this.dynamicLights){
    // Match floor illuminance at the source, compensating for the lower lamp height.
@@ -277,7 +286,7 @@ export class SceneLighting {
   for(let i=0;i<this.fixtures.length;i++){
    const light=this.fixtures[i];if(!light.visible||!this.mounts[i])continue;
    const phase=this.time+i*1.73;
-   const animated=behavior==='alarm'?.8+.2*Math.sin(phase*3):behavior==='pulse'?.72+.28*Math.sin(phase*1.4):behavior==='reactor'?(light.userData.reactorCore?.9+.1*Math.sin(this.time*2.1):.65+.35*Math.pow(Math.max(0,Math.cos(this.time*1.2-i*Math.PI/2)),4)):1;
+   const animated=behavior==='alarm'?.90+.10*Math.sin(phase*1.6):behavior==='pulse'?.86+.14*Math.sin(phase*1.1):behavior==='reactor'?(light.userData.reactorCore?.92+.08*Math.sin(this.time*1.4):.80+.20*(.5+.5*Math.cos(this.time*.9-i*Math.PI/2))):1;
    const reserve=this.blackout?(i===0&&(this.staging||this.mapLight&&this.mood.environment==='reactor'||this.valueProfile?.landmark) ? .12 : 0):1;
    light.intensity=this.mapLight?reserve*light.userData.fixtureGain:reserve*(light.userData.reactorCore?25:this.mood.practical.intensity*this.composition.practicalGain*(this.valueProfile?.practicals??1))*(light.userData.fixtureGain??1)*light.userData.fixtureFade*(1+(animated-1)*this.flashIntensity);
   }
@@ -306,7 +315,7 @@ export class SceneLighting {
   this.lamp.setRoom(0);this.lamp.light.intensity=12;
  }
  /** Keep fixed slots visible for shader reuse, with no combat radiance in the title. */
- suppressCombatFeedback(muzzle?:T.PointLight){this.pool.reset();this.blastLife=0;this.blast.intensity=0;if(muzzle)muzzle.intensity=0;}
+ suppressCombatFeedback(muzzle?:T.PointLight){this.pool.reset();this.blastPeak=0;this.blastAge=this.blastDuration;this.blast.intensity=0;if(muzzle)muzzle.intensity=0;}
  /** The Queen's face remains keyed in armored, exposed and defeated states. */
  setBossState(x:number,z:number,vulnerable:boolean,defeated:boolean){
   if(!this.bossArena||this.menuPresentation)return;

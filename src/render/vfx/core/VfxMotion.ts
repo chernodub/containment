@@ -16,16 +16,19 @@ export function hash2(x: number, y: number): number {
   return s - Math.floor(s);
 }
 
-/** Snappy 4-beat attack envelope: jumps cleanly to 1 over attackFrac, holds peak, drops fast. */
-export function popEnvelope(t: number, attackFrac = 0.14): number {
-  if (t <= 0) return 0;
-  if (t >= 1) return 0;
-  if (t < attackFrac) return t / Math.max(1e-4, attackFrac);
-  const k = (t - attackFrac) / Math.max(1e-4, 1 - attackFrac);
-  return Math.max(0, 1 - k * k);
+/** Smooth Hermite attack + gentle cubic ease-out envelope (zero cliff drop-offs). */
+export function popEnvelope(t: number, attackFrac = 0.20): number {
+  if (t <= 0 || t >= 1) return 0;
+  const a = Math.max(0.05, Math.min(0.6, attackFrac));
+  if (t < a) {
+    const k = t / a;
+    return k * k * (3 - 2 * k);
+  }
+  const k = (t - a) / Math.max(1e-4, 1 - a);
+  return Math.max(0, Math.pow(1 - k, 2.2));
 }
 
-/** Cutout erosion progress in [0, 1]: stays crisp and intact through holdFrac, then erodes fast. */
+/** Cutout erosion progress in [0, 1]: stays crisp and intact through holdFrac, then erodes smoothly. */
 export function erodeEnvelope(t: number, startFade = 0.42): number {
   if (t <= startFade) return 0;
   if (t >= 1) return 1;
@@ -33,21 +36,29 @@ export function erodeEnvelope(t: number, startFade = 0.42): number {
   return k * k * (3 - 2 * k);
 }
 
-/** Elastic pop overshoot scale factor: bursts past 1.0 early, then settles at 1.0. */
-export function overshootScale(t: number, peakScale = 1.24): number {
-  if (t <= 0) return 0.15;
-  if (t < 0.18) {
-    const k = t / 0.18;
-    return 0.15 + (peakScale - 0.15) * (1 - (1 - k) * (1 - k));
+/** Calm smooth overshoot scale factor: gently rises to peakScale (<= 1.06) then settles at 1.0. */
+export function overshootScale(t: number, peakScale = 1.06): number {
+  const capped = Math.min(1.06, Math.max(1, peakScale));
+  if (t <= 0) return 0.22;
+  if (t < 0.22) {
+    const k = t / 0.22;
+    const smooth = k * k * (3 - 2 * k);
+    return 0.22 + (capped - 0.22) * smooth;
   }
-  if (t < 0.42) {
-    const k = (t - 0.18) / 0.24;
-    return peakScale + (1 - peakScale) * (k * k * (3 - 2 * k));
+  if (t < 0.48) {
+    const k = (t - 0.22) / 0.26;
+    return capped + (1 - capped) * (k * k * (3 - 2 * k));
   }
   return 1;
 }
 
-/** Stepped graphic clock (e.g. 24Hz for lightning/comic burst redraws). */
-export function steppedClock(time: number, hz = 24): number {
-  return Math.floor(Math.max(0, time) * hz);
+/** Smooth continuous low-frequency phase helper (clamped <= 2.5 Hz; replaces 24 Hz stepped strobing). */
+export function smoothMotionPhase(time: number, hz = 2.0, reducedMotion = false): number {
+  const safeHz = Math.min(2.5, Math.max(0.05, hz));
+  return Math.max(0, time) * safeHz * (reducedMotion ? 0.25 : 1);
+}
+
+/** Backwards-compatible continuous low-frequency phase clock (never steps at > 2.5 Hz). */
+export function steppedClock(time: number, hz = 2.0, reducedMotion = false): number {
+  return smoothMotionPhase(time, hz, reducedMotion);
 }
