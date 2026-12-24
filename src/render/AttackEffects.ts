@@ -4,7 +4,8 @@ import type { CombatMotion } from './CombatMotion';
 import { EliteTelegraphs, ELITE_INK } from './vfx/EliteTelegraphs';
 import { Ichor } from './vfx/Ichor';
 import { BoonVisuals } from './vfx/BoonVisuals';
-import { emitSpecializationMuzzle, isLogisticsOrStationId } from './vfx/logisticsFx';
+import { formPalette } from './vfx/EvolutionArt';
+import { emitSpecializationMuzzle, specMuzzlePalette } from './vfx/logisticsFx';
 import { FULL_COMBAT_VIEWPORT, type CombatViewport } from './camera/HudCombatFraming';
 import { BOSS_BODIES } from '../game/enemies/bossDefinitions';
 import { meleeStrikeContains } from '../game/enemies/meleeAttacks';
@@ -22,6 +23,7 @@ import type { GraphicsTier } from './FrameBudget';
 import type { DeathCue } from './DeathRagdolls';
 import { VfxEngine, type VfxFeedback, type WeaponImpactTier } from './vfx/core/VfxEngine';
 import { StampKind, StampOrient } from './vfx/core/VfxStampPool';
+import { RibbonOrient } from './vfx/core/VfxRibbonPool';
 import { ParticleKind } from './vfx/core/VfxParticlePool';
 import { DECK_Y_BURST, hash1 } from './vfx/core/VfxMotion';
 import type { VfxPaletteId } from './vfx/core/VfxPalette';
@@ -293,6 +295,8 @@ export class AttackEffects {
   private hasLastMuzzle = false;
   private readonly rocketTrails = new Map<Bullet, number>();
   private readonly liveRockets = new Set<Bullet>();
+  private readonly bulletIds = new WeakMap<Bullet, number>();
+  private nextBulletId = 1;
 
   constructor(scene: T.Scene, _loader?: T.TextureLoader, private world?: T.Object3D) {
     this.emptyPriorityTexture.needsUpdate = true;
@@ -462,10 +466,10 @@ export class AttackEffects {
     if (this.disposed) return;
     this.lastMuzzle.copy(p);
     this.hasLastMuzzle = true;
-    if (form) this.boons.evolution.muzzle(p.x, p.y, p.z, angle, form);
-    if (spec) emitSpecializationMuzzle(this.vfx, p.x, p.y, p.z, angle, spec);
-    const pal = weaponPalette(id, this.look);
-    const power = id === 'shotgun' ? 1.32 : id === 'rocket' ? 1.38 : id === 'rifle' ? 1.04 : id === 'pistol' ? 0.86 : 1.02;
+    // Unified SINGLE muzzle flash tinted by weapon form / specialization (zero stacked 6-stamp muzzles!).
+    const pal = formPalette(form) ?? specMuzzlePalette(spec) ?? weaponPalette(id, this.look);
+    const formBoost = form === 'Daybreak' || form === 'Quake' ? 1.14 : form ? 1.06 : 1;
+    const power = (id === 'shotgun' ? 1.24 : id === 'rocket' ? 1.30 : id === 'rifle' ? 1.0 : id === 'pistol' ? 0.84 : 0.98) * formBoost;
     const profile = DISCHARGE[id];
     const kind = (id === 'pistol' || id === 'rifle' || id === 'shotgun' || id === 'plasma' || id === 'rocket') ? id : undefined;
     // skipLight: DepthRenderer.muzzle owns the dedicated player PointLight, freeing LightPool slots for impacts
@@ -477,6 +481,7 @@ export class AttackEffects {
       ejectPos,
       { precision, heatFraction, skipLight: true },
     );
+    if (spec) emitSpecializationMuzzle(this.vfx, p.x, p.y, p.z, angle, spec);
   }
 
   event(e: GameEffect, deathCue: DeathCue = 'none', targetFamily?: string, frozenBody?: T.Vector3,
@@ -487,7 +492,7 @@ export class AttackEffects {
         this.elite.snap(e);
         this.vfx.stamps.spawn({
           kind: StampKind.ElectricBurst, palette: 'hostileStrike',
-          x: e.x / 32, y: 0.72, z: e.y / 32, scale0: 0.55, scale1: 1.25, life: 0.16, hdr: 1.3,
+          x: e.x / 32, y: 0.72, z: e.y / 32, scale0: 0.55, scale1: 1.18, life: 0.20, hdr: 1.10,
         });
       } else if (e.elitePhase === 'active') {
         this.vfx.stamps.spawn({
@@ -507,11 +512,7 @@ export class AttackEffects {
     }
     if (e.type === 'boon' && !e.planReaction) {
       this.boons.event(e);
-      if (isLogisticsOrStationId(e.meta?.id)) return;
-      const r = (e.radius ?? 54) / 32;
-      if ((e.boon === 'blast' || e.boon === 'combustion') && !this.warningNear(e.x / 32, e.y / 32, r) && this.options.distortion !== false && !this.options.reducedMotion) {
-        this.feedback.shockwave?.({ position: this.boonOrigin.set(e.x / 32, .1, e.y / 32), radius: r, strength: .35 * (this.options.flashIntensity ?? 1), duration: .28 });
-      }
+      // Single ownership: VfxEngine.emitExplosion already owns explosion shockwaves.
       return;
     }
 
@@ -523,7 +524,7 @@ export class AttackEffects {
       return;
     }
     if (e.planReaction) {
-      this.vfx.ribbons.tracer(e.x / 32, .55, e.y / 32, (e.targetX ?? e.x) / 32, .55, (e.targetY ?? e.y) / 32, 'logistics', 0.14, 0.28, 1.25);
+      this.vfx.ribbons.tracer(e.x / 32, .55, e.y / 32, (e.targetX ?? e.x) / 32, .55, (e.targetY ?? e.y) / 32, 'logistics', 0.14, 0.28, 1.10);
       return;
     }
     if (e.type === 'recovery-stagger' || e.type === 'arrival-wound') {
@@ -592,14 +593,14 @@ export class AttackEffects {
           const dist = Math.hypot(dx, dz);
           const forwardDot = dx * fx + dz * fz;
           if (dist > 0.08 && dist < 2.5 && forwardDot > 0) {
-            const bridgeLife = e.weapon === 'plasma' ? 0.055 : 0.044;
-            this.vfx.emitTracer(mx, my, mz, p.x, p.y, p.z, pal, DISCHARGE[e.weapon].width, bridgeLife, 1.95);
+            const bridgeLife = e.weapon === 'plasma' ? 0.085 : 0.075;
+            this.vfx.emitTracer(mx, my, mz, p.x, p.y, p.z, pal, DISCHARGE[e.weapon].width, bridgeLife, 1.10);
           }
         }
       }
 
       const isCrit = !!(e.exposedHit || e.precision || e.plateBroken);
-      const specOwnsImpact = e.spec === 'redline' || e.spec === 'fifth-rail' || e.spec === 'twin-feed';
+      const specOwnsImpact = e.spec === 'redline' || e.spec === 'fifth-rail' || e.spec === 'twin-feed' || e.spec === 'deadeye';
       if (blocked) {
         this.vfx.emitArmorDeflect(p.x, p.y, p.z, angle, nx, nz);
       } else {
@@ -618,7 +619,7 @@ export class AttackEffects {
             normalZ: nz,
           });
         }
-        if (isCrit) {
+        if (isCrit && e.spec !== 'deadeye') {
           this.vfx.emitCritAccent(p.x, p.y, p.z, angle, pal, !!e.plateBroken);
         }
       }
@@ -685,7 +686,7 @@ export class AttackEffects {
         palette: xp ? 'cryo' : 'logistics',
         x: p.x, y: .6, z: p.z,
         scale0: xp ? 0.45 : 0.65, scale1: xp ? 0.85 : 1.15,
-        life: 0.24, overshoot: 1.25,
+        life: 0.26, overshoot: 1.06,
       });
       return;
     }
@@ -721,8 +722,8 @@ export class AttackEffects {
       x, y: Math.max(DECK_Y_BURST, y * 0.35), z,
       scale0: 0.14 * r, scale1: 0.34 * r,
       rotation: angle + (hash1(this.seed++) - 0.5) * 0.6,
-      life: 0.12, orient: StampOrient.Deck,
-      erodeStart: 0.18, inkWidth: 0.018, hdr: 0.92,
+      life: 0.24, orient: StampOrient.Deck,
+      erodeStart: 0.28, inkWidth: 0.018, hdr: 0.92,
     });
     // Sharp directional venom/acid droplet spray (10–14 velocity-stretched darts on High).
     const count = this.options.tier === 'low' ? 5 : 10 + Math.floor(hash1(this.seed++) * 5);
@@ -1034,7 +1035,6 @@ export class AttackEffects {
         const ax = Math.cos(b.request.angle), az = Math.sin(b.request.angle);
         const pal = grenade ? 'pyro' : weaponPalette(id, this.look);
         const tracerW = grenade ? 0.064 : profile.width;
-        const tracerLife = id === 'plasma' ? 0.055 : grenade ? 0.046 : 0.044;
         const distFromMuzzle = b.visualMuzzle
           ? Math.hypot(p.x - b.visualMuzzle.x, p.z - b.visualMuzzle.z)
           : rawReach;
@@ -1050,7 +1050,23 @@ export class AttackEffects {
             const tailZ = (b.kind === 'player' && b.life === 2 && b.visualMuzzle) ? b.visualMuzzle.z : p.z - az * reach;
             // Grenade tracer follows parabolic vertical velocity slope
             const tailY = grenade ? grenadeHeight(b.life + 0.045) : (b.kind === 'player' && b.life === 2 && b.visualMuzzle ? b.visualMuzzle.y : p.y);
-            this.vfx.emitTracer(tailX, tailY, tailZ, p.x, p.y, p.z, pal, tracerW, tracerLife, 1.95);
+            let bid = this.bulletIds.get(b);
+            if (bid === undefined) {
+              bid = this.nextBulletId++;
+              this.bulletIds.set(b, bid);
+            }
+            // Keyed persistent bullet tracer: silky-smooth continuity across frames (zero 0.024s blink!).
+            this.vfx.upsertPersistentRibbon(`bullet:${bid}`, {
+              palette: pal,
+              x0: tailX, y0: tailY, z0: tailZ,
+              x1: p.x, y1: p.y, z1: p.z,
+              w0: tracerW * 0.30, w1: tracerW,
+              orient: RibbonOrient.CameraFacing,
+              inkWidth: 0.06,
+              hdr: 1.08,
+              fadeInSec: 0.035,
+              fadeOutSec: 0.085,
+            });
           }
         }
         // Continuous rocket exhaust smoke wisp + trailing embers/sparks (~25ms cadence)
@@ -1089,7 +1105,7 @@ export class AttackEffects {
                 gravity: 2.2,
                 drag: 2.8,
                 stretch: k === 0 ? 1.8 : 2.6,
-                hdr: 1.52,
+                hdr: 1.10,
               });
             }
           }

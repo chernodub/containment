@@ -3,9 +3,9 @@ import type { BoonVisualMeta } from '../../game/roguelike/boonMeta';
 export interface EscalationProfile {
   /** Scalar for radius/length (1.00 .. 1.38). */
   readonly scale: number;
-  /** Scalar for HDR emission peak (1.00 .. 1.65 on High; capped <=1.15 on Low). */
+  /** Scalar for HDR emission peak (0.90 .. 1.15). */
   readonly hdr: number;
-  /** Scalar for 3D shard/particle burst count (1.00 .. 1.75 on High; 0.5 on Low). */
+  /** Scalar for 3D shard/particle burst count (0.65 .. 1.25 on High; 0.5 on Low). */
   readonly density: number;
   /** Scalar for pooled light intensity (0.85 .. 1.50). */
   readonly light: number;
@@ -57,28 +57,28 @@ export function resolveEscalation(
 
   if (step === 0) {
     out.scale = 0.88;
-    out.hdr = 0.92;
+    out.hdr = 0.90;
     out.density = 0.65;
-    out.light = 0.72;
-    out.linger = 0.9;
+    out.light = 0.68;
+    out.linger = 0.92;
   } else if (step === 1) {
-    out.scale = 1.04;
-    out.hdr = 1.12;
-    out.density = 1.0;
-    out.light = 0.98;
+    out.scale = 1.02;
+    out.hdr = 0.98;
+    out.density = 0.85;
+    out.light = 0.82;
     out.linger = 1.04;
   } else if (step === 2) {
-    out.scale = 1.18;
-    out.hdr = 1.38;
-    out.density = 1.45;
-    out.light = 1.28;
-    out.linger = 1.2;
+    out.scale = 1.14;
+    out.hdr = 1.08;
+    out.density = 1.08;
+    out.light = 0.96;
+    out.linger = 1.16;
   } else {
-    out.scale = 1.42;
-    out.hdr = 1.65;
-    out.density = 1.85;
-    out.light = 1.55;
-    out.linger = 1.35;
+    out.scale = 1.32;
+    out.hdr = 1.15;
+    out.density = 1.25;
+    out.light = 1.10;
+    out.linger = 1.28;
   }
 
   // Slight continuous boost from potency (e.g. 1.0..2.8) clamped tightly

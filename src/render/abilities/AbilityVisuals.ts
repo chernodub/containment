@@ -119,19 +119,17 @@ export class AbilityVisuals {
       const wx = x / UNIT, wz = y / UNIT;
       const vfx = this.kit.vfx;
       vfx?.emitDash(wx, wz, tx, tz, rigToPalette(event.rig));
-      if (vfx && event.augment === 'impact-thruster') {
-        const r = Math.max(1.8, (event.radius ?? 110) / UNIT);
-        vfx.stamps.spawn({ kind: StampKind.ShockRing, palette: 'breacher', x: wx, y: DECK_Y_BURST, z: wz, scale0: 0.6, scale1: r * 1.45, life: 0.24, orient: StampOrient.Deck, hdr: 1.32 });
-      } else if (vfx && event.augment === 'gravity-anchor') {
+      if (vfx && event.augment === 'gravity-anchor') {
         drawOrdnanceGravityGrenade(vfx, wx, wz, Math.max(2.4, (event.radius ?? 160) / UNIT), this.kit.time, this.kit.services?.distortion?.implode?.bind(this.kit.services.distortion));
       } else if (vfx && event.augment === 'blitz-reset') {
-        vfx.stamps.spawn({ kind: StampKind.ShockRing, palette: 'logistics', x: wx, y: DECK_Y_BURST, z: wz, scale0: 0.45, scale1: 2.0, life: 0.22, orient: StampOrient.Deck, hdr: 1.34 });
+        vfx.stamps.spawn({ kind: StampKind.ShockRing, palette: 'logistics', x: wx, y: DECK_Y_BURST, z: wz, scale0: 0.45, scale1: 2.0, life: 0.24, orient: StampOrient.Deck, hdr: 1.12 });
         const count = this.kit.low ? 3 : 6;
         for (let i = 0; i < count; i++) {
           const a = (i / count) * Math.PI * 2;
-          vfx.particles.spawn({ kind: ParticleKind.SpeedLine, palette: 'logistics', x: wx, y: 0.65, z: wz, vx: Math.cos(a) * 9, vy: 0.4, vz: Math.sin(a) * 9, size: 0.1, life: 0.16, stretch: 3.4, hdr: 1.34 });
+          vfx.particles.spawn({ kind: ParticleKind.SpeedLine, palette: 'logistics', x: wx, y: 0.65, z: wz, vx: Math.cos(a) * 9, vy: 0.4, vz: Math.sin(a) * 9, size: 0.1, life: 0.18, stretch: 3.4, hdr: 1.12 });
         }
       }
+      // Note: 'impact-thruster' is owned exclusively by logisticsFx.drawLogisticsEvent (single ownership).
     } else {
       this.kit.contact(event, x, y);
       this.registry.get(event.rig)?.event(event, x, y);

@@ -4,7 +4,6 @@ import type { GraphicsTier } from '../FrameBudget';
 import type { LightPool } from '../lighting/LightPool';
 import type { DistortionField } from '../post/DistortionField';
 import type { AbilityEvent, AbilityElement } from '../../game/abilities/contract';
-import { UNIT } from './types';
 import type { VfxEngine } from '../vfx/core/VfxEngine';
 import { StampKind, StampOrient } from '../vfx/core/VfxStampPool';
 import type { VfxPaletteId } from '../vfx/core/VfxPalette';
@@ -43,15 +42,6 @@ class StatusOwnership {
   reset(): void { this.epoch++; }
   mark(root: T.Object3D): void { this.marks.set(root, this.epoch); }
   has(root: T.Object3D): boolean { return this.marks.get(root) === this.epoch; }
-}
-
-function elementToPalette(element: AbilityElement): VfxPaletteId {
-  switch (element) {
-    case 'cryo': return 'cryo';
-    case 'pyro': return 'pyro';
-    case 'arc': return 'arc';
-    default: return 'breacher';
-  }
 }
 
 function hexToPalette(color: number): VfxPaletteId {
@@ -120,12 +110,8 @@ export class ElementKit {
 
   hideFloorResidues(): void {}
 
-  contact(event: AbilityEvent, x: number, y: number): void {
-    if (!this.vfx) return;
-    if (event.phase === 'impact' || event.phase === 'burst') {
-      const pal = elementToPalette(event.element);
-      this.vfx.emitImpact(x / UNIT, 0.65, y / UNIT, event.angle ?? 0, pal, event.phase === 'burst', false);
-    }
+  contact(_event: AbilityEvent, _x: number, _y: number): void {
+    // Division presentations own their own impacts; avoid automatic duplicate emitImpact.
   }
 
   /** Lightweight solid proxy draw for MarineTimeEcho compatibility. */

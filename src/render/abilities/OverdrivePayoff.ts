@@ -7,7 +7,6 @@ import { DECK_Y_BURST } from '../vfx/core/VfxMotion';
 import { drawPyroCrown } from '../vfx/pyroFx';
 import { drawCryoNovaSpireRing } from '../vfx/cryoFx';
 import { drawArcBurst } from '../vfx/arcFx';
-import { drawRailbreakerLance } from '../vfx/ordnanceFx';
 
 function rigPalette(rig: AbilityEvent['rig']): VfxPaletteId {
   switch (rig) {
@@ -28,6 +27,10 @@ export class OverdrivePayoff {
   event(e: AbilityEvent, x: number, y: number): void {
     const vfx = this.kit.vfx;
     if (!vfx) return;
+    // Single ownership: division presentations already own these 4 overdrives.
+    if (e.ability === 'meltdown' || e.ability === 'whiteout' || e.ability === 'overclock' || e.ability === 'railbreaker') {
+      return;
+    }
     const wx = x / UNIT, wz = y / UNIT;
     const r = Math.max(2.4, (e.radius ?? 140) / UNIT);
     const angle = e.angle ?? 0;
@@ -46,12 +49,8 @@ export class OverdrivePayoff {
         kind: StampKind.ShockRing, palette: 'arc',
         x: wx, y: DECK_Y_BURST, z: wz,
         scale0: r * 0.4, scale1: r * 2.1,
-        life: 0.36, orient: StampOrient.Deck, overshoot: 1.15,
+        life: 0.36, orient: StampOrient.Deck, overshoot: 1.06,
       });
-      return;
-    }
-    if (e.ability === 'railbreaker' && (e.phase === 'impact' || e.phase === 'burst')) {
-      drawRailbreakerLance(vfx, wx, wz, angle, Math.max(10, (e.length ?? 460) / UNIT), Math.max(0.95, (e.width ?? 44) / UNIT));
       return;
     }
     const pal = rigPalette(e.rig);
