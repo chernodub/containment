@@ -297,7 +297,7 @@ export class PostPipeline {
     const ky = Number.isFinite(pulse.kickY) ? pulse.kickY! * shake : 0;
     const kLen = Math.hypot(kx, ky);
     if (kLen > 1e-6) {
-      const clamped = Math.min(0.0035, kLen);
+      const clamped = Math.min(0.011, kLen);
       if (clamped >= this.impactPulse.x * 0.85) {
         this.impactPulse.x = clamped;
         this.impactKickDir.set(kx / kLen, ky / kLen);
@@ -307,7 +307,7 @@ export class PostPipeline {
       this.impactPulse.y = Math.max(this.impactPulse.y, Math.min(1, pulse.vignette! * flash));
     }
     if (Number.isFinite(pulse.chroma) && pulse.chroma! > 0) {
-      this.impactPulse.z = Math.max(this.impactPulse.z, Math.min(0.0022, pulse.chroma! * flash));
+      this.impactPulse.z = Math.max(this.impactPulse.z, Math.min(0.0028, pulse.chroma! * 0.0028 * flash));
     }
     if (Number.isFinite(pulse.bloom) && pulse.bloom! > 0) {
       this.impactPulse.w = Math.max(this.impactPulse.w, Math.min(1, pulse.bloom! * flash));
@@ -319,7 +319,7 @@ export class PostPipeline {
     if (this.tier === 'low' || this.reducedMotion || this.disposed) return;
     const len = Math.hypot(Number.isFinite(uvX) ? uvX : 0, Number.isFinite(uvY) ? uvY : 0);
     if (len <= 1e-6) return;
-    const clamped = Math.min(0.0035, len);
+    const clamped = Math.min(0.011, len);
     if (clamped > this.impactPulse.x) {
       this.impactPulse.x = clamped;
       this.impactKickDir.set(uvX / len, uvY / len);

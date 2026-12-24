@@ -75,7 +75,7 @@ export class BroodDamage {
 
   update(e: Pick<EnemySnapshot, 'id'|'health'|'maxHealth'|'armor'|'maxArmor'|'exposedMs'>, release?: ReleasePart) {
     if (!this.contact && !this.severity && !this.missing && e.health === e.maxHealth && e.armor === e.maxArmor) return;
-    const next = T.MathUtils.smoothstep(1 - e.health / e.maxHealth, .30, .88);
+    const next = T.MathUtils.smoothstep(1 - e.health / e.maxHealth, .12, .85);
     if (next > 0 && !this.severity) this.stumble = 0;
     this.severity = next;
     if (!this.side && (next || e.armor < e.maxArmor)) this.side = e.id % 2 ? 1 : -1;
@@ -108,16 +108,31 @@ export class BroodDamage {
     if (!hit) return;
     if (hit.plateBroken) this.expose(1, frozen ? undefined : release);
     this.contact = undefined;
-    const strong = hit.weapon === 'rocket' || (hit.weapon === 'shotgun' && (hit.pellets ?? 1) >= 3) ||
-      hit.precision || (hit.exposedHit && (hit.damage ?? 0) >= 28) || hit.pierced === 'carry' || flightSpeed >= 2100;
-    if (hit.lethal && strong && !frozen && !(this.missing & ~ARMOR)) {
-      const axial = this.family !== 'brute' && this.family !== 'matron' &&
-        (hit.precision || hit.weapon === 'rocket' || (hit.targetId ?? 0) % 3 === 0);
-      const part = axial ? AXIAL : this.side > 0 ? LIMB_L : LIMB_R;
-      this.root.updateMatrixWorld(true);
-      this.locate(part);
-      if (release(this.skin, this.root.position, part, this.angle, Math.min(1.5, .82 + flightSpeed / 3200), this.site)) {
-        this.missing |= part;
+    const strong = hit.weapon === 'rocket' || (hit.weapon === 'shotgun' && (hit.pellets ?? 1) >= 2) ||
+      hit.precision || hit.exposedHit || hit.plateBroken || (hit.damage ?? 0) >= 34 ||
+      hit.pierced === 'carry' || flightSpeed >= 1800;
+    if (hit.lethal && strong && !frozen) {
+      const brutalExecute = this.family === 'brute' &&
+        (hit.weapon === 'rocket' || (hit.weapon === 'shotgun' && (hit.pellets ?? 1) >= 4));
+      const maxSevers = brutalExecute ? 2 : 1;
+      const alreadySevered = ((this.missing & LIMB_L) ? 1 : 0) + ((this.missing & LIMB_R) ? 1 : 0) + ((this.missing & AXIAL) ? 1 : 0);
+      let toSever = Math.max(0, maxSevers - alreadySevered);
+      if (toSever > 0) {
+        this.root.updateMatrixWorld(true);
+        const firstLimb = this.side > 0 ? LIMB_L : LIMB_R;
+        const axial = this.family !== 'brute' && this.family !== 'matron' &&
+          (hit.precision || hit.weapon === 'rocket' || (hit.targetId ?? 0) % 3 === 0);
+        const candidates = axial ? [AXIAL] : [firstLimb, (LIMB_L | LIMB_R) ^ firstLimb];
+        for (const part of candidates) {
+          if (toSever <= 0) break;
+          if (this.missing & part) continue;
+          this.locate(part);
+          const force = Math.min(1.5, .82 + flightSpeed / 3200) * (part !== candidates[0] ? .92 : 1);
+          if (release(this.skin, this.root.position, part, this.angle + (part !== candidates[0] ? .35 : 0), force, this.site)) {
+            this.missing |= part;
+            toSever--;
+          }
+        }
         setMissingParts(this.skin, this.missing);
       }
     }

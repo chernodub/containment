@@ -15,15 +15,15 @@ export type BodyClass = Readonly<{
 }>;
 
 export const BODY_CLASS: Readonly<Record<string, BodyClass>> = {
-  crawler: {kg: 35, restitution: .24, tone: .16},
-  stalker: {kg: 70, restitution: .18, tone: .22},
-  spitter: {kg: 95, restitution: .15, tone: .26},
-  marine: {kg: 115, restitution: .12, tone: .30},
-  carrier: {kg: 190, restitution: .09, tone: .34},
-  brute: {kg: 420, restitution: .04, tone: .48},
-  matron: {kg: 800, restitution: .02, tone: .6},
-  warden: {kg: 900, restitution: .02, tone: .6},
-  queen: {kg: 2000, restitution: .01, tone: .6},
+  crawler: {kg: 35, restitution: .05, tone: .16},
+  stalker: {kg: 70, restitution: .04, tone: .22},
+  spitter: {kg: 95, restitution: .03, tone: .26},
+  marine: {kg: 115, restitution: .03, tone: .30},
+  carrier: {kg: 190, restitution: 0, tone: .34},
+  brute: {kg: 420, restitution: 0, tone: .48},
+  matron: {kg: 800, restitution: 0, tone: .6},
+  warden: {kg: 900, restitution: 0, tone: .6},
+  queen: {kg: 2000, restitution: 0, tone: .6},
 };
 
 export function bodyClass(family: string): BodyClass {
@@ -32,7 +32,7 @@ export function bodyClass(family: string): BodyClass {
 
 /** Momentum delivered to the struck part, in kg m/s. Shotgun is per pellet. */
 export const WEAPON_IMPULSE = {
-  rifle: 55, pistol: 120, plasma: 160, shotgun: 90, rocket: 1100,
+  rifle: 62, pistol: 105, plasma: 155, shotgun: 95, rocket: 900, grenade: 720,
 } as const;
 
 export type BodyContactKind = 'deck' | 'wall' | 'body';

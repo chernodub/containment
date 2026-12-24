@@ -87,7 +87,7 @@ export function synthesize(recipe: CueRecipe, sampleRate = SYNTH_SAMPLE_RATE, va
     }
     const layerDrive = layer.drive && layer.drive > 0 ? layer.drive : 0;
     const layerDriveNorm = layerDrive ? 1 / Math.tanh(layerDrive) : 1;
-    const releaseSec = recipe.fastTransient ? .008 : .025;
+    const releaseSec = recipe.fastTransient ? (duration < .02 ? Math.min(.008, Math.max(1e-5, duration * .35)) : .008) : .025;
     const line = layer.wave === 'pluck' ? new Float32Array(Math.max(3, Math.round(sampleRate / frequency))) : null;
     if (line) for (let j = 0; j < line.length; j++) line[j] = random();
     for (let i = 0; i < count; i++) {
@@ -160,7 +160,14 @@ export function impulseSamples(sampleRate: number, seconds: number, damping: num
       low += damping * (seed / 2147483648 - 1 - low);
       channels[channel][i] = low * Math.exp(-6.9 * i / length) * .09;
     }
-    for (const time of [.019, .037, .071]) channels[channel][Math.floor((time + channel * .003) * sampleRate)] += .25;
+    const reflections: ReadonlyArray<readonly [number, number]> = [
+      [.011, .28], [.019, .26], [.029, .22], [.043, .19], [.061, .15], [.083, .12],
+    ];
+    for (let r = 0; r < reflections.length; r++) {
+      const [time, amp] = reflections[r];
+      const idx = Math.floor((time + channel * (.0023 + r * .0007)) * sampleRate);
+      if (idx > 0 && idx < length - 1) channels[channel][idx] += amp * (r % 2 === 0 ? 1 : -.88);
+    }
     channels[channel][0] = channels[channel][length - 1] = 0;
   }
   return channels;

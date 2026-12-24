@@ -119,29 +119,35 @@ const crisp = { sampleRate: 44_100, fastTransient: true } as const;
 /** 44.1 kHz dry tactical hit-confirm cues. Routed to the isolated dry `confirm` bus. */
 export const HIT_CONFIRM_CUES = {
   tick: {
-    id: 'confirm:tick', family: 'impact', bus: 'confirm', duration: .026, priority: 72, interval: .018,
-    rms: .095, peak: .56, ...crisp,
+    id: 'confirm:tick', family: 'impact', bus: 'confirm', duration: .028, priority: 72, interval: .018,
+    rms: .125, peak: .64, drive: 1.3, ...crisp,
     layers: [
-      noise(1.0, 3200, .010, { attack: .0002, decay: 7.5, bandpassQ: 3.4 }),
-      tone(.62, 1850, 1020, .022, { attack: .0002, decay: 6.5 }),
+      // 0 ms: crisp ceramic/wood transient.
+      noise(1.0, 2950, .007, { attack: .0002, decay: 9.0, bandpassQ: 3.2 }),
+      // +3.5 ms: tight low-mid detent knock.
+      tone(.88, 780, 340, .018, { delay: .0035, attack: .0002, decay: 6.8, drive: 1.3 }),
     ],
   },
   precision: {
-    id: 'confirm:precision', family: 'impact', bus: 'confirm', duration: .092, priority: 78, interval: .04,
-    rms: .092, peak: .52, ...crisp,
+    id: 'confirm:precision', family: 'impact', bus: 'confirm', duration: .086, priority: 78, interval: .04,
+    rms: .108, peak: .58, ...crisp,
     layers: [
-      noise(.72, 4200, .012, { attack: .0002, decay: 8, bandpassQ: 3.0 }),
-      tone(.68, 1760, 1760, .082, { attack: .0006, decay: 5.2 }),
-      tone(.52, 2640, 2640, .072, { delay: .003, attack: .0006, decay: 5.8 }),
+      // Micro snap + damped FM bell-metal titanium crack (zero sine beep).
+      noise(.88, 4600, .010, { attack: .0002, decay: 8.5, bandpassQ: 3.1 }),
+      tone(.52, 320, 130, .026, { attack: .0002, decay: 7.5, drive: 1.3 }),
+      metal(.76, 1680, .075, { endFrequency: 1490, delay: .0008, attack: .0003, decay: 6.8, fm: 1.15, modRate: 1.63 }),
+      metal(.46, 2510, .062, { endFrequency: 2340, delay: .0025, attack: .0003, decay: 7.5, fm: .85, modRate: 2.17 }),
     ],
   },
   exposed: {
-    id: 'confirm:exposed', family: 'impact', bus: 'confirm', duration: .088, priority: 75, interval: .045,
-    rms: .088, peak: .48, ...crisp,
+    id: 'confirm:exposed', family: 'impact', bus: 'confirm', duration: .082, priority: 75, interval: .045,
+    rms: .102, peak: .56, ...crisp,
     layers: [
-      noise(.62, 3000, .012, { attack: .0002, decay: 7.5, bandpassQ: 2.6 }),
-      tone(.68, 1320, 1320, .078, { attack: .0008, decay: 5.0 }),
-      tone(.46, 1980, 1980, .068, { delay: .004, attack: .0008, decay: 5.6 }),
+      // Slightly warmer damped FM metal crack + woody knock.
+      noise(.78, 3400, .011, { attack: .0002, decay: 8.0, bandpassQ: 2.7 }),
+      tone(.56, 280, 115, .028, { attack: .0002, decay: 6.8, drive: 1.3 }),
+      metal(.74, 1190, .072, { endFrequency: 1040, delay: .001, attack: .0003, decay: 6.2, fm: 1.25, modRate: 1.57 }),
+      metal(.42, 1840, .058, { endFrequency: 1680, delay: .003, attack: .0003, decay: 7.2, fm: .78, modRate: 2.09 }),
     ],
   },
   armorBreak: {
@@ -155,15 +161,17 @@ export const HIT_CONFIRM_CUES = {
     ],
   },
   killConfirm: {
-    id: 'confirm:kill', family: 'impact', bus: 'confirm', duration: .122, priority: 88, interval: .045,
-    rms: .118, peak: .64, ...crisp,
+    id: 'confirm:kill', family: 'impact', bus: 'confirm', duration: .155, priority: 88, interval: .045,
+    rms: .128, peak: .68, ...crisp,
     layers: [
-      // Beat 1 (0 ms): hard tactile snap + saturated punch.
-      noise(.95, 4200, .020, { attack: .0002, decay: 7.0, bandpassQ: 2.6 }),
-      tone(.95, 195, 55, .088, { attack: .0004, decay: 4.8, drive: 2.0 }),
-      // Beat 2 (+22 ms): tight dark-scifi fifth tail, no arcade bell.
-      tone(.48, 987, 1480, .095, { delay: .022, attack: .0012, decay: 5.5 }),
-      tone(.28, 1480, 1480, .082, { delay: .026, attack: .0015, decay: 6.2 }),
+      // Beat 1 (0 ms): saturated punch + heavy sub-drop latch.
+      noise(1.0, 3900, .018, { attack: .0002, decay: 7.5, bandpassQ: 2.5 }),
+      tone(1.0, 140, 42, .118, { attack: .0004, decay: 4.2, drive: 2.1 }),
+      // Beat 2 (+24 ms): 2.2 kHz ceramic bolt clack + warm muted lowpassed harmonic fifth (440/660 Hz).
+      noise(.72, 2200, .018, { delay: .024, attack: .0002, decay: 8.0, bandpassQ: 3.6 }),
+      metal(.34, 2180, .032, { endFrequency: 1780, delay: .024, attack: .0003, decay: 8.5, cutoff: 2600 }),
+      tone(.44, 440, 440, .125, { delay: .024, attack: .0014, decay: 4.8, cutoff: 2600 }),
+      tone(.30, 660, 660, .110, { delay: .026, attack: .0016, decay: 5.2, cutoff: 2600 }),
     ],
   },
 } as const satisfies Record<string, CueRecipe>;
@@ -180,12 +188,15 @@ export const MATERIAL_IMPACT_CUES = {
     ],
   },
   flesh: {
-    id: 'mat:flesh', family: 'impact', bus: 'impacts', duration: .062, priority: 52, interval: .028,
-    rms: .10, peak: .54, ...crisp,
+    id: 'mat:flesh', family: 'impact', bus: 'impacts', duration: .072, priority: 52, interval: .028,
+    rms: .115, peak: .58, ...crisp,
     layers: [
-      tone(.92, 240, 92, .056, { attack: .0004, decay: 5.0, drive: 1.5 }),
-      tone(.45, 1350, 420, .022, { attack: .0003, fm: .45, decay: 7.0 }),
-      noise(.58, 2200, .032, { attack: .0004, decay: 6.0, bandpassQ: 1.1 }),
+      // Meaty 480->180 Hz thud + clean lower body + 3 micro-staggered wet bursts (0, 9, 19 ms).
+      tone(.95, 480, 180, .062, { attack: .0004, decay: 5.0, drive: 1.5 }),
+      tone(.62, 165, 72, .058, { attack: .0005, decay: 4.8 }),
+      noise(.72, 2300, .016, { delay: 0, attack: .0002, decay: 7.2, bandpassQ: 1.4 }),
+      noise(.56, 1900, .018, { delay: .009, attack: .0003, decay: 7.0, bandpassQ: 1.6 }),
+      noise(.44, 2750, .020, { delay: .019, attack: .0003, decay: 6.8, bandpassQ: 1.8 }),
     ],
   },
   armor: {
@@ -207,54 +218,140 @@ export const MATERIAL_IMPACT_CUES = {
   },
 } as const satisfies Record<string, CueRecipe>;
 
-/** 44.1 kHz caliber-weighted saturated sub-punch transients. */
+/** 44.1 kHz caliber-weighted sub-punch transients: clean sub fundamental + warm driven harmonics. */
 export const SUB_PUNCH_CUES = {
   pistol: {
-    id: 'sub:pistol', family: 'impact', bus: 'impacts', duration: .068, priority: 50, interval: .03,
-    rms: .115, peak: .58, drive: 1.5, ...crisp,
+    id: 'sub:pistol', family: 'impact', bus: 'impacts', duration: .058, priority: 50, interval: .028,
+    rms: .120, peak: .60, ...crisp,
     layers: [
-      tone(1.0, 175, 68, .066, { attack: .0004, decay: 4.8 }),
-      noise(.32, 1600, .016, { attack: .0002, decay: 8.0, bandpassQ: 1.6 }),
+      tone(.78, 190, 72, .056, { attack: .0003, decay: 5.0 }),
+      tone(.54, 380, 144, .036, { attack: .0003, decay: 6.5, drive: 1.5 }),
+      noise(.34, 1750, .014, { attack: .0002, decay: 8.5, bandpassQ: 1.7 }),
     ],
   },
   rifle: {
-    id: 'sub:rifle', family: 'impact', bus: 'impacts', duration: .058, priority: 50, interval: .025,
-    rms: .11, peak: .56, drive: 1.7, ...crisp,
+    id: 'sub:rifle', family: 'impact', bus: 'impacts', duration: .072, priority: 52, interval: .025,
+    rms: .135, peak: .64, ...crisp,
     layers: [
-      tone(1.0, 205, 85, .056, { attack: .0003, decay: 5.4 }),
-      noise(.36, 2100, .014, { attack: .0002, decay: 8.5, bandpassQ: 1.8 }),
+      tone(.86, 165, 56, .070, { attack: .0003, decay: 4.6 }),
+      tone(.58, 330, 112, .048, { attack: .0003, decay: 5.8, drive: 1.7 }),
+      noise(.38, 2100, .015, { attack: .0002, decay: 8.2, bandpassQ: 1.8 }),
     ],
   },
   shotgun: {
-    id: 'sub:shotgun', family: 'impact', bus: 'impacts', duration: .128, priority: 58, interval: .045,
-    rms: .145, peak: .68, drive: 2.1, ...crisp,
+    id: 'sub:shotgun', family: 'impact', bus: 'impacts', duration: .150, priority: 58, interval: .045,
+    rms: .170, peak: .72, ...crisp,
     layers: [
-      tone(1.0, 128, 38, .125, { attack: .0005, decay: 4.0 }),
-      noise(.42, 950, .040, { attack: .0003, decay: 5.8 }),
+      tone(.94, 112, 32, .148, { attack: .0004, decay: 3.8 }),
+      tone(.62, 224, 64, .095, { attack: .0004, decay: 4.8, drive: 2.1 }),
+      noise(.46, 980, .044, { attack: .0003, decay: 5.6 }),
     ],
   },
   plasma: {
-    id: 'sub:plasma', family: 'impact', bus: 'impacts', duration: .105, priority: 54, interval: .035,
-    rms: .125, peak: .60, drive: 1.8, ...crisp,
+    id: 'sub:plasma', family: 'impact', bus: 'impacts', duration: .108, priority: 54, interval: .035,
+    rms: .140, peak: .64, ...crisp,
     layers: [
-      tone(1.0, 158, 52, .102, { attack: .0004, fm: .85, modRate: 1.7, decay: 4.2 }),
-      noise(.28, 2800, .024, { attack: .0003, decay: 6.5, bandpassQ: 1.8 }),
+      tone(.86, 148, 46, .105, { attack: .0004, decay: 4.1 }),
+      tone(.56, 296, 92, .082, { attack: .0004, fm: .85, modRate: 1.7, decay: 4.6, drive: 1.8 }),
+      noise(.30, 2800, .024, { attack: .0003, decay: 6.5, bandpassQ: 1.8 }),
     ],
   },
   rocket: {
-    id: 'sub:rocket', family: 'impact', bus: 'impacts', duration: .140, priority: 64, interval: .055,
-    rms: .16, peak: .72, drive: 2.3, ...crisp,
+    id: 'sub:rocket', family: 'impact', bus: 'impacts', duration: .190, priority: 64, interval: .055,
+    rms: .185, peak: .76, ...crisp,
     layers: [
-      tone(1.0, 110, 30, .138, { attack: .0006, decay: 3.6 }),
-      noise(.52, 780, .068, { attack: .0004, decay: 4.6 }),
+      tone(.98, 95, 26, .188, { attack: .0005, decay: 3.4 }),
+      tone(.64, 190, 52, .125, { attack: .0005, decay: 4.2, drive: 2.3 }),
+      noise(.54, 780, .076, { attack: .0004, decay: 4.4 }),
     ],
   },
 } as const satisfies Record<WeaponCueId, CueRecipe>;
 
+/** 44.1 kHz chest sub-thump & bolt snap layered right under every player weapon discharge. */
+export const WEAPON_BODY_CUES = {
+  pistol: {
+    id: 'weapon:body:pistol', family: 'weapon', bus: 'weapons', duration: .062, priority: 64, interval: .045,
+    rms: .145, peak: .68, ...crisp,
+    layers: [
+      // Tight 115->52 Hz punch (55 ms) + crisp slide snap (18 ms).
+      tone(.92, 115, 52, .055, { attack: .0003, decay: 4.8 }),
+      tone(.44, 230, 104, .038, { attack: .0003, decay: 6.0, drive: 1.6 }),
+      noise(.62, 4200, .018, { delay: .006, attack: .0002, decay: 7.5, bandpassQ: 2.4 }),
+      metal(.34, 2450, .018, { endFrequency: 1850, delay: .008, attack: .0002, decay: 8.5 }),
+    ],
+  },
+  rifle: {
+    id: 'weapon:body:rifle', family: 'weapon', bus: 'weapons', duration: .056, priority: 64, interval: .040,
+    rms: .155, peak: .70, ...crisp,
+    layers: [
+      // Chesty 135->58 Hz kick (48 ms) + dry metal bolt carrier click (+16 ms).
+      tone(.96, 135, 58, .048, { attack: .0003, decay: 5.0 }),
+      tone(.52, 270, 116, .034, { attack: .0003, decay: 6.2, drive: 1.8 }),
+      metal(.54, 2120, .016, { endFrequency: 1560, delay: .016, attack: .0002, decay: 8.0 }),
+      noise(.56, 3600, .012, { delay: .016, attack: .0002, decay: 9.0, bandpassQ: 2.8 }),
+    ],
+  },
+  shotgun: {
+    id: 'weapon:body:shotgun', family: 'weapon', bus: 'weapons', duration: .148, priority: 68, interval: .08,
+    rms: .180, peak: .76, ...crisp,
+    layers: [
+      // Massive 92->32 Hz boom (140 ms) + early powder crack.
+      tone(1.0, 92, 32, .140, { attack: .0004, decay: 3.9 }),
+      tone(.60, 184, 64, .092, { attack: .0004, decay: 4.8, drive: 2.1 }),
+      noise(.88, 3400, .028, { attack: .0002, decay: 6.5 }),
+      noise(.46, 1200, .062, { delay: .012, attack: .0003, decay: 5.0 }),
+    ],
+  },
+  plasma: {
+    id: 'weapon:body:plasma', family: 'weapon', bus: 'weapons', duration: .096, priority: 66, interval: .045,
+    rms: .150, peak: .70, ...crisp,
+    layers: [
+      // Magnetic 120->45 Hz thump + brief high-harmonic capacitor arc.
+      tone(.94, 120, 45, .090, { attack: .0004, decay: 4.2 }),
+      tone(.52, 240, 90, .062, { attack: .0004, decay: 5.2, drive: 1.7 }),
+      tone(.42, 2900, 980, .028, { delay: .002, attack: .0002, decay: 7.2, fm: 2.2, modRate: 1.73 }),
+      noise(.38, 6200, .018, { delay: .002, attack: .0002, decay: 8.0, bandpassQ: 2.6 }),
+    ],
+  },
+  rocket: {
+    id: 'weapon:body:rocket', family: 'weapon', bus: 'weapons', duration: .186, priority: 70, interval: .10,
+    rms: .190, peak: .78, ...crisp,
+    layers: [
+      // Heavy 75->26 Hz tube slam (180 ms).
+      tone(1.0, 75, 26, .180, { attack: .0005, decay: 3.4 }),
+      tone(.62, 150, 52, .118, { attack: .0005, decay: 4.4, drive: 2.2 }),
+      noise(.56, 950, .064, { attack: .0004, decay: 4.8 }),
+    ],
+  },
+} as const satisfies Record<WeaponCueId, CueRecipe>;
+
+/** 44.1 kHz tactical weapon cues: low-mag follower tick climb & empty-mag steel ping. */
+export const TACTICAL_CUES = {
+  lowMagTick: {
+    id: 'weapon:low-mag-tick', family: 'weapon', bus: 'weapons', duration: .028, priority: 67, interval: .035,
+    rms: .082, peak: .48, ...crisp,
+    layers: [
+      noise(.88, 4100, .008, { attack: .0002, decay: 9.0, bandpassQ: 3.5 }),
+      metal(.72, 2860, .022, { endFrequency: 2180, delay: .001, attack: .0002, decay: 8.5 }),
+    ],
+  },
+  emptyMagPing: {
+    id: 'weapon:empty-mag-ping', family: 'weapon', bus: 'weapons', duration: .190, priority: 74, interval: .08,
+    rms: .088, peak: .52, ...crisp,
+    layers: [
+      // Latch snap + unmistakable damped steel ping (M1-Garand-inspired inharmonic overtones).
+      noise(.78, 3800, .010, { attack: .0002, decay: 8.5, bandpassQ: 3.2 }),
+      metal(.85, 2480, .178, { endFrequency: 2450, delay: .001, attack: .0002, decay: 4.2 }),
+      tone(.46, 3670, 3650, .148, { delay: .001, attack: .0002, decay: 4.8 }),
+      tone(.28, 5120, 5090, .112, { delay: .0015, attack: .0002, decay: 5.5 }),
+    ],
+  },
+} as const satisfies Record<string, CueRecipe>;
+
 /** Crisp metallic ricochet/tink for bullets hitting walls (replaces bulkhead body-slam). */
 export const BULLET_WALL_CUE: CueRecipe = {
   id: 'impact:bullet-wall', family: 'impact', bus: 'impacts', duration: .064, priority: 26, interval: .04,
-  rms: .058, peak: .34, ...crisp,
+  rms: .088, peak: .50, ...crisp,
   layers: [
     noise(.85, 3800, .016, { attack: .0002, decay: 7.5, bandpassQ: 2.8 }),
     metal(.68, 4200, .052, { endFrequency: 2100, delay: .002, attack: .0003, decay: 7.0 }),
@@ -267,6 +364,12 @@ export const HIT_PREWARM_RECIPES: readonly CueRecipe[] = Object.freeze([
   ...Object.values(HIT_CONFIRM_CUES),
   ...Object.values(MATERIAL_IMPACT_CUES),
   ...Object.values(SUB_PUNCH_CUES),
+  ...Object.values(WEAPON_BODY_CUES),
+  ...Object.values(TACTICAL_CUES),
+  HIT_ACCENTS.rupture,
+  HIT_ACCENTS.strike,
+  HIT_ACCENTS.fracture,
+  HIT_ACCENTS.through,
   BULLET_WALL_CUE,
 ]);
 
@@ -462,11 +565,11 @@ for (const [family, profile] of Object.entries(vocals)) {
 }
 
 /** Complete original combat inventory; local licensed samples are layered by the director. */
-export const COMBAT_RECIPES: readonly CueRecipe[] = Object.freeze([
+export const COMBAT_RECIPES: readonly CueRecipe[] = Object.freeze(Array.from(new Set([
   ...Object.values(weapons), ...Object.values(impacts), ...Object.values(HIT_ACCENTS), ...Object.values(BODY_CUES),
   ...HIT_PREWARM_RECIPES, ...enemyRecipes.values(),
   ...Object.values(ELITE_CUES).flatMap(power => Object.values(power)),
-]);
+])));
 
 /** Weapon signature independent of the recorded round-robin layer. */
 export function weaponRecipe(id: WeaponCueId): CueRecipe { return weapons[id]; }

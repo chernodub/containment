@@ -122,10 +122,10 @@ export class BroodRemains {
     const across = (piece.center.z-origin.z)*x - (piece.center.x-origin.x)*z;
     const side = part === BACK ? .2 : Math.sign(across) || (part === LEFT || part === LIMB_L ? 1 : -1);
     const power = force * this.motion;
-    const forward = (part & ARMOR ? 2.9 : 5.3) * power;
-    const lateral = side * (1.1 + 2.35 * power);
-    const velocity = new T.Vector3(x*forward - z*lateral, .32 + 3.2*power, z*forward + x*lateral);
-    const spin = new T.Vector3(8*z + 4*side, 5*side, -8*x).multiplyScalar(power);
+    const forward = (part & ARMOR ? 2.6 : 4.2) * power;
+    const lateral = side * (1.0 + 2.0 * power);
+    const velocity = new T.Vector3(x*forward - z*lateral, .28 + 2.1*power, z*forward + x*lateral);
+    const spin = new T.Vector3(6*z + 3*side, 4*side, -6*x).multiplyScalar(power);
     if (!physics.scatter(mesh, velocity, spin)) {
       if (!spare) piece.geometry.dispose();
       return false;

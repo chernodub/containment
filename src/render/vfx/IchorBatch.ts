@@ -3,7 +3,7 @@ import {bindPriorityMask} from '../abilities/PriorityMask';
 import {submitInstances, uploadPrefix} from '../InstanceUploads';
 import {applyInteriorCutaway} from '../world/OriginalInteriorCutaways';
 
-export const MARKS = 192, DROPS = 56;
+export const MARKS = 256, DROPS = 112;
 export const enum Print { Splash, Skid, Boot, Wall, Stream, Beads }
 
 // The +X axis follows the shot, drag or toe. On a wall +Y is the projected
@@ -119,10 +119,10 @@ void main(){
     }
   }
   float alpha=clamp(stain,0.,1.)*edge*vTrace.w;
-  vec3 wine=mix(vec3(.073,.001,.012),vec3(.246,.001,.022),wet);
+  vec3 wine=mix(vec3(.095,.004,.016),vec3(.34,.012,.032),wet);
   vec3 tint=mix(wine,wine*vec3(.49,.46,.54),thick);
-  tint+=vec3(.34,.054,.084)*wet*sheen;
-  if(kind>3.5 && kind<4.5)tint+=vec3(.41,.005,.046);
+  tint+=vec3(.62,.14,.18)*wet*sheen;
+  if(kind>3.5 && kind<4.5)tint+=vec3(.65,.04,.09);
   vec4 diffuseColor=vec4(tint,alpha);
   #include <color_fragment>
   gl_FragColor=diffuseColor;

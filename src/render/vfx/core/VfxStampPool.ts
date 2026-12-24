@@ -771,12 +771,16 @@ export class VfxStampPool {
       let s = this.scale0[i] + (this.scale1[i] - this.scale0[i]) * (1 - (1 - t) * (1 - t));
       const ov = this.overshoot[i];
       if (ov > 1) {
-        if (t < 0.16) {
-          const k = t / 0.16;
-          s *= 0.25 + (ov - 0.25) * k;
-        } else if (t < 0.36) {
-          const k = (t - 0.16) / 0.20;
-          s *= ov + (1 - ov) * k;
+        if (t < 0.12) {
+          const k = t / 0.12;
+          const ease = 1 - (1 - k) * (1 - k);
+          s *= ov * (0.74 + 0.26 * ease);
+        } else if (t < 0.28) {
+          s *= ov;
+        } else if (t < 0.56) {
+          const k = (t - 0.28) / 0.28;
+          const ease = k * k * (3 - 2 * k);
+          s *= ov + (1 - ov) * ease;
         }
       }
 

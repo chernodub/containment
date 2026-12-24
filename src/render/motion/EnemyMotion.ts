@@ -37,7 +37,7 @@ export class EnemyMotion {
   authored=false;
   /** Owns the torso chain, head, arms and sacs of every authored body. */
   readonly springs: HitSprings;
-  readonly state = {holdMs: 0, offsetX: 0, offsetZ: 0, anticipation: 0, phase: 0,
+  readonly state = {holdMs: 0, holdJitterX: 0, holdJitterZ: 0, offsetX: 0, offsetZ: 0, anticipation: 0, phase: 0,
     offsetLimit: 0, impulseAge: 1, attackPhase: 'approach' as EnemyAttackPhase, strikeRange: 0};
   private readonly profile: Profile;
   private readonly joints: Joint[] = [];
@@ -60,6 +60,9 @@ export class EnemyMotion {
   private previous: number | undefined;
   private visualTime = 0;
   private hold = 0;
+  private holdFrame = 0;
+  private holdJitterX = 0;
+  private holdJitterZ = 0;
   private cooldown = 0;
   private impact = 0;
   private impactAge = 1;
@@ -201,13 +204,22 @@ export class EnemyMotion {
     this.impactAge = 0;
     this.hitAngle = direction;
     this.heavy = heavy;
-    // Per-target micro-hitstop (0.024–0.040 s) on heavy/crit/plate-break/lethal hits;
-    // 0 s on ordinary automatic rifle rounds. Synchronized with frame-1 white-hot hit flash.
-    if (heavy && this.cooldown <= 0 && !this.reduced && this.strength > 0) {
+    // Per-target micro-hitstop synchronized with frame-1 hit flash and flesh micro-jitter.
+    // Ordinary automatic rifle rounds keep 0 s so sustained fire stays crisp.
+    if (this.cooldown <= 0 && !this.reduced && this.strength > 0) {
       const massScale = Math.min(1, .65 + this.profile.weight * .15);
-      const rawHold = .024 + .016 * Math.min(1, strength) * massScale;
-      this.hold = T.MathUtils.clamp(rawHold, .024, .040) * Math.min(1, this.strength);
-      this.cooldown = .14;
+      let rawHold = 0;
+      if (weapon === 'rocket') rawHold = .038 + .010 * Math.min(1, strength);
+      else if (weapon === 'shotgun') rawHold = heavy ? .026 + .014 * Math.min(1, strength) : .026;
+      else if (weapon === 'plasma') rawHold = heavy ? .018 + .010 * Math.min(1, strength) : .018;
+      else if (weapon === 'pistol') rawHold = heavy ? .016 + .010 * Math.min(1, strength) : .016;
+      else if (weapon === 'rifle') rawHold = heavy ? .018 + .008 * Math.min(1, strength) : 0;
+      else if (heavy) rawHold = .024 + .016 * Math.min(1, strength) * massScale;
+      if (rawHold > 0) {
+        this.hold = T.MathUtils.clamp(rawHold, .016, .048) * Math.min(1, this.strength);
+        this.cooldown = .08;
+        this.holdFrame = 0;
+      }
     }
   }
 
@@ -256,13 +268,24 @@ export class EnemyMotion {
     this.cooldown = Math.max(0, this.cooldown - dt);
     const stopped = frozen ? dt : Math.min(dt, this.hold);
     this.hold = Math.max(0, this.hold - dt);
+    if (this.hold > 0 && !frozen && !this.reduced && this.strength > 0) {
+      const amp = (.018 + .008 * Math.min(1, this.impact)) * Math.min(1, this.strength);
+      const sign = this.holdFrame++ & 1 ? 1 : -1;
+      const local = Math.PI / 2 - this.root.rotation.y - this.hitAngle;
+      this.holdJitterX = Math.sin(local) * amp * sign;
+      this.holdJitterZ = Math.cos(local) * amp * sign;
+    } else {
+      this.holdJitterX = this.holdJitterZ = this.holdFrame = 0;
+    }
     this.visualTime += dt - stopped;
     this.step = dt - stopped;
     if (this.nativePhase === 'recovery') this.recoveryAge += dt - stopped;
-    this.impactAge += dt; this.beamAge += dt;
-    this.release = Math.max(0, this.release - dt);
+    this.impactAge += this.step; this.beamAge += dt;
+    this.release = Math.max(0, this.release - this.step);
     this.emergence = Math.min(.34, this.emergence + dt);
     this.state.holdMs = this.hold * 1000;
+    this.state.holdJitterX = this.holdJitterX;
+    this.state.holdJitterZ = this.holdJitterZ;
     this.state.impulseAge = this.impactAge;
     return this.visualTime;
   }
@@ -279,10 +302,11 @@ export class EnemyMotion {
     if (frozen) { this.freeze(true); return; }
     const p = this.profile, motion = this.strength * (this.reduced ? .3 : 1);
     if(this.authored){
-      this.body.position.set(0, this.restY, 0);
+      this.body.position.set(this.holdJitterX, this.restY, this.holdJitterZ);
       this.body.rotation.set(0, 0, 0);
       this.body.scale.setScalar(1);
-      this.state.offsetX = this.state.offsetZ = 0;
+      this.state.offsetX = this.holdJitterX;
+      this.state.offsetZ = this.holdJitterZ;
       this.springs.update(this.step);
       return;
     }
@@ -319,6 +343,8 @@ export class EnemyMotion {
       this.body.position.x *= translationLimit / horizontal;
       this.body.position.z *= translationLimit / horizontal;
     }
+    this.body.position.x += this.holdJitterX;
+    this.body.position.z += this.holdJitterZ;
     this.state.offsetX = this.body.position.x;
     this.state.offsetZ = this.body.position.z;
     const anticipationPitch = bold ? p.rear : p.pitch;
@@ -412,8 +438,8 @@ export class EnemyMotion {
       this.body.rotation.set(0, 0, 0);
       this.body.scale.set(1, 1, 1);
     }
-    this.hold = 0;
-    this.state.holdMs = this.state.offsetX = this.state.offsetZ = 0;
+    this.hold = this.holdFrame = this.holdJitterX = this.holdJitterZ = 0;
+    this.state.holdMs = this.state.holdJitterX = this.state.holdJitterZ = this.state.offsetX = this.state.offsetZ = 0;
   }
 
   reset() {
@@ -421,7 +447,7 @@ export class EnemyMotion {
     this.restore(); this.freeze(); this.previous = undefined;
     this.visualTime = this.cooldown = this.impact = this.step = this.release = this.emergence = 0;
     this.beamAge = 1; this.beamAngle = undefined; this.fallStarted = false; this.impactAge = 1; this.nativePhase = undefined; this.nativeProgress = this.nativeAngle = this.strikeRange = 0;
-    this.state.holdMs = this.state.offsetX = this.state.offsetZ = this.state.anticipation = 0;
+    this.state.holdMs = this.state.holdJitterX = this.state.holdJitterZ = this.state.offsetX = this.state.offsetZ = this.state.anticipation = 0;
     this.state.attackPhase = 'approach'; this.state.strikeRange = 0;
   }
 }

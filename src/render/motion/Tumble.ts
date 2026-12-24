@@ -4,8 +4,9 @@ import type {ActorModel} from '../models';
 import {BODY_GRAVITY,bodyClass} from '../physics/bodyTypes';
 
 /** Weapon trails and the body follow the same low arc up to the native landing. */
-export function gunFlightLift(t:number,speed:number,reduced:boolean){
-  const peak=reduced ? .16*Math.min(1,speed/1850) : 1.12*Math.min(1,speed/1650);
+export function gunFlightLift(t:number,speed:number,reduced:boolean,lethal=false){
+  const maxLift=lethal ? .68 : .42;
+  const peak=reduced ? .12*Math.min(1,speed/1850) : maxLift*Math.min(1,speed/1650);
   return 4*t*(1-t)*peak;
 }
 
@@ -76,7 +77,7 @@ export class Tumble {
       const force=Math.min(1,f.speed/1850),from=this.lift;
       let roll=(reduced?.22:1.15)*arc*force;
       if(f.weaponHit){
-        this.lift=gunFlightLift(t,f.speed,reduced);
+        this.lift=gunFlightLift(t,f.speed,reduced,f.weaponHit==='lethal');
         // Survivors brace for the deck. A finisher keeps tipping into the
         // ragdoll instead of completing a flip and landing on its feet.
         if(!reduced&&f.weaponHit==='lethal'){
@@ -87,7 +88,7 @@ export class Tumble {
         }
       }else{
         if(!reduced&&f.speed>=970)roll=2*Math.PI*(t+.08*Math.sin(t*Math.PI));
-        this.lift=arc*(reduced?.16:1.55)*force;
+        this.lift=arc*(reduced?.14:.68)*force;
       }
       const a=f.angle+model.root.rotation.y;
       this.axis.set(Math.sin(a),0,-Math.cos(a));

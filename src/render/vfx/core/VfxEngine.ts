@@ -14,8 +14,32 @@ export interface ImpactOptions {
   pellets?: number;
   pierce?: boolean;
   lethal?: boolean;
+  crit?: boolean;
+  fleshHit?: boolean;
   normalX?: number;
   normalZ?: number;
+}
+
+export interface MuzzleOptions {
+  precision?: boolean;
+  heatFraction?: number;
+  skipLight?: boolean;
+}
+
+const MAX_PENDING_CASINGS = 16;
+interface PendingCasing {
+  active: boolean;
+  delay: number;
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  size: number;
+  life: number;
+  spin: number;
+  stretch: number;
+  palette: VfxPaletteId;
+  midRgb: readonly [number, number, number];
+  coreRgb: readonly [number, number, number];
+  hdr: number;
 }
 
 export interface VfxFeedback {
@@ -50,6 +74,12 @@ export class VfxEngine {
   private disposed = false;
   private readonly tmpPos = new T.Vector3();
   private emitSeed = 1;
+  private readonly pendingCasings: PendingCasing[] = Array.from({ length: MAX_PENDING_CASINGS }, () => ({
+    active: false, delay: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
+    size: 0.078, life: 3.8, spin: 18, stretch: 2.0, palette: 'breacher',
+    midRgb: [0.85, 0.62, 0.18], coreRgb: [1.0, 0.95, 0.72], hdr: 1.38,
+  }));
+  private pendingCasingCursor = 0;
 
   constructor(parent: T.Object3D, emptyPriorityTexture: T.Texture) {
     this.root.name = 'vfx-gkip-engine';
@@ -130,6 +160,30 @@ export class VfxEngine {
     if (this.disposed) return;
     if (camera) this.camera = camera;
     const step = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0;
+    for (let i = 0; i < MAX_PENDING_CASINGS; i++) {
+      const c = this.pendingCasings[i];
+      if (!c.active) continue;
+      c.delay -= step;
+      if (c.delay <= 0) {
+        c.active = false;
+        this.particles.spawn({
+          kind: ParticleKind.ShellCasing,
+          palette: c.palette,
+          x: c.x, y: c.y, z: c.z,
+          vx: c.vx, vy: c.vy, vz: c.vz,
+          size: c.size,
+          life: c.life,
+          gravity: 11.8,
+          drag: 0.8,
+          bounce: 0.42,
+          spin: c.spin,
+          stretch: c.stretch,
+          midRgb: c.midRgb,
+          coreRgb: c.coreRgb,
+          hdr: c.hdr,
+        });
+      }
+    }
     this.stamps.update(step, this.camera);
     this.ribbons.update(step, this.camera);
     this.particles.update(step, this.camera);
@@ -154,6 +208,7 @@ export class VfxEngine {
     lightIntensity = 12,
     weaponId?: 'pistol' | 'rifle' | 'shotgun' | 'plasma' | 'rocket',
     ejectPos?: { x: number; y: number; z: number },
+    opts?: MuzzleOptions,
   ): void {
     if (this.disposed) return;
     const fx = Math.cos(angle), fz = Math.sin(angle);
@@ -164,12 +219,32 @@ export class VfxEngine {
     const isShotgun = weaponId === 'shotgun';
     const isPlasma = weaponId === 'plasma' || palette === 'plasma';
     const isRocket = weaponId === 'rocket';
+    const isPrecision = !!(isPistol && opts?.precision);
+    const heat = isPlasma ? Math.max(0, Math.min(1, opts?.heatFraction ?? 0)) : 0;
+    const scaleBoost = isPrecision ? 1.22 : isPlasma ? (1 + heat * 0.38) : 1;
+    const hdrBoost = isPrecision ? 1.24 : isPlasma ? (1 + heat * 0.35) : 1;
 
-    // ~40% tighter than legacy stickers — crisp kinetic weapon flashes!
-    const flareScale0 = isPistol ? 0.36 : isShotgun ? 0.62 : isRocket ? 0.84 : isPlasma ? 0.50 : 0.50 * power;
-    const flareScale1 = isPistol ? 0.52 : isShotgun ? 0.88 : isRocket ? 1.18 : isPlasma ? 0.74 : 0.72 * power;
-    const flareAspect = isPistol ? 1.48 : isShotgun ? 1.24 : isRocket ? 1.32 : isPlasma ? 1.42 : 1.45;
-    const flareLife = isPistol ? 0.055 : isShotgun ? 0.046 : isRocket ? 0.115 : isPlasma ? 0.072 : 0.065;
+    const pal = VFX_PALETTE[palette];
+    const plasmaMid: readonly [number, number, number] | undefined = isPlasma && heat > 0.02
+      ? [
+          pal.mid[0] + (0.62 - pal.mid[0]) * heat,
+          pal.mid[1] + (1.0 - pal.mid[1]) * heat,
+          pal.mid[2] + (0.98 - pal.mid[2]) * heat,
+        ]
+      : undefined;
+    const plasmaCore: readonly [number, number, number] | undefined = isPlasma && heat > 0.02
+      ? [
+          pal.core[0] + (1.0 - pal.core[0]) * heat,
+          pal.core[1] + (1.0 - pal.core[1]) * heat,
+          pal.core[2] + (1.0 - pal.core[2]) * heat,
+        ]
+      : isPrecision ? [1.0, 0.99, 0.93] : undefined;
+
+    // Bold, unmistakable per-weapon kinetic muzzle flares
+    const flareScale0 = (isPistol ? 0.48 : isShotgun ? 0.90 : isRocket ? 0.96 : isPlasma ? 0.56 : 0.66 * power) * scaleBoost;
+    const flareScale1 = (isPistol ? 0.72 : isShotgun ? 1.32 : isRocket ? 1.36 : isPlasma ? 0.84 : 0.98 * power) * scaleBoost;
+    const flareAspect = isPistol ? 1.48 : isShotgun ? 1.26 : isRocket ? 1.34 : isPlasma ? 1.42 : 1.46;
+    const flareLife = isPistol ? 0.068 : isShotgun ? 0.088 : isRocket ? 0.095 : isPlasma ? 0.075 : 0.075;
     const forwardOffset = flareScale1 * flareAspect * 0.36;
     const mx = x + fx * forwardOffset;
     const mz = z + fz * forwardOffset;
@@ -183,14 +258,17 @@ export class VfxEngine {
       z: mz,
       scale0: flareScale0,
       scale1: flareScale1,
+      overshoot: 1.18,
       aspect: flareAspect,
       rotation: -angle,
       life: flareLife,
       orient: StampOrient.Deck,
-      erodeStart: 0.22,
+      erodeStart: 0.24,
       inkWidth: 0.012,
       seed,
-      hdr: 1.38,
+      hdr: 1.42 * hdrBoost,
+      midRgb: plasmaMid,
+      coreRgb: plasmaCore,
     });
 
     // Crossed upright aim-aligned flare so muzzle reads volumetrically from every camera angle
@@ -201,8 +279,9 @@ export class VfxEngine {
         x: mx,
         y,
         z: mz,
-        scale0: flareScale0 * 0.82,
-        scale1: flareScale1 * 0.82,
+        scale0: flareScale0 * 0.84,
+        scale1: flareScale1 * 0.84,
+        overshoot: 1.18,
         aspect: flareAspect,
         rotation: 0,
         life: flareLife * 0.92,
@@ -210,10 +289,11 @@ export class VfxEngine {
         normalX: rx,
         normalY: 0,
         normalZ: rz,
-        erodeStart: 0.22,
+        erodeStart: 0.24,
         inkWidth: 0.012,
         seed,
-        hdr: 1.32,
+        hdr: 1.36 * hdrBoost,
+        coreRgb: plasmaCore,
       });
     }
 
@@ -224,76 +304,116 @@ export class VfxEngine {
       x: x + fx * 0.08,
       y,
       z: z + fz * 0.08,
-      scale0: isPistol ? 0.24 : isShotgun ? 0.44 : isPlasma ? 0.34 : 0.30,
-      scale1: isPistol ? 0.34 : isShotgun ? 0.62 : isPlasma ? 0.48 : 0.42,
+      scale0: (isPistol ? 0.32 : isShotgun ? 0.62 : isPlasma ? 0.38 : 0.40) * scaleBoost,
+      scale1: (isPistol ? 0.46 : isShotgun ? 0.88 : isPlasma ? 0.56 : 0.58) * scaleBoost,
+      overshoot: 1.20,
       rotation: isPlasma ? 0 : seed * Math.PI,
-      life: isPistol ? 0.044 : isShotgun ? 0.038 : 0.056,
+      life: isPistol ? 0.056 : isShotgun ? 0.072 : isRocket ? 0.078 : 0.064,
       orient: StampOrient.Billboard,
-      erodeStart: 0.18,
+      erodeStart: 0.20,
       inkWidth: 0.010,
       seed: isPlasma ? 0.25 : seed,
-      hdr: 1.48,
+      hdr: 1.52 * hdrBoost,
+      midRgb: plasmaMid,
+      coreRgb: plasmaCore,
     });
 
-    // Subtle concussive ring strictly on rocket backblast/launch
-    if (isRocket) {
-      this.stamps.spawn({
-        kind: StampKind.ShockCrescent,
-        palette,
-        x: x + fx * 0.28,
-        y,
-        z: z + fz * 0.28,
-        scale0: 0.48,
-        scale1: 1.05,
-        overshoot: 1.18,
-        rotation: 0,
-        life: 0.12,
-        orient: StampOrient.NormalAligned,
-        normalX: fx,
-        normalY: 0,
-        normalZ: fz,
-        erodeStart: 0.24,
-        inkWidth: 0.024,
-        seed,
-        hdr: 1.22,
+    // Precision pistol hot ivory glint
+    if (isPrecision) {
+      this.particles.spawn({
+        kind: ParticleKind.StarGlint,
+        palette: 'ballistic',
+        x: x + fx * 0.12, y, z: z + fz * 0.12,
+        vx: fx * 0.8, vy: 0.2, vz: fz * 0.8,
+        size: 0.22, life: 0.078,
+        coreRgb: [1.0, 0.99, 0.94],
+        hdr: 1.85,
       });
     }
 
-    // Soft smoke strictly on rocket backblast (and tiny wisp on shotgun) — never on pistol/rifle/plasma
+    // Concussive ring & ember cone STRICTLY on rocket REAR BACKBLAST (-0.38m behind breech)
+    if (isRocket) {
+      const bx = x - fx * 0.38;
+      const bz = z - fz * 0.38;
+      this.stamps.spawn({
+        kind: StampKind.ShockCrescent,
+        palette,
+        x: bx,
+        y,
+        z: bz,
+        scale0: 0.54,
+        scale1: 1.18,
+        overshoot: 1.22,
+        rotation: 0,
+        life: 0.14,
+        orient: StampOrient.NormalAligned,
+        normalX: -fx,
+        normalY: 0,
+        normalZ: -fz,
+        erodeStart: 0.24,
+        inkWidth: 0.024,
+        seed,
+        hdr: 1.28,
+      });
+      const emberCount = this.low ? 3 : 8;
+      for (let i = 0; i < emberCount; i++) {
+        const s1 = hash1(this.emitSeed++), s2 = hash1(this.emitSeed++);
+        const ea = angle + Math.PI + (s1 - 0.5) * 0.96;
+        const espd = 4.5 + s2 * 5.0;
+        this.particles.spawn({
+          kind: ParticleKind.Ember,
+          palette: 'pyro',
+          x: bx, y: y + (s1 - 0.5) * 0.12, z: bz,
+          vx: Math.cos(ea) * espd,
+          vy: 0.4 + s2 * 1.4,
+          vz: Math.sin(ea) * espd,
+          size: 0.055 + s1 * 0.032,
+          life: 0.18 + s2 * 0.16,
+          gravity: 3.5,
+          drag: 3.2,
+          stretch: 2.2,
+          hdr: 1.48,
+        });
+      }
+    }
+
+    // Crisp warm directional smoke wisp on shotgun & backblast smoke on rocket (never pistol/rifle/plasma)
     if ((isRocket || isShotgun) && !this.low) {
       this.stamps.spawn({
         kind: StampKind.SmokePuff,
         palette: 'smoke',
-        x: x + fx * (isRocket ? -0.32 : 0.38),
+        x: x + fx * (isRocket ? -0.44 : 0.46),
         y: y + 0.04,
-        z: z + fz * (isRocket ? -0.32 : 0.38),
-        vx: fx * (isRocket ? -1.8 : 1.4),
-        vy: 0.55,
-        vz: fz * (isRocket ? -1.8 : 1.4),
-        scale0: isRocket ? 0.44 : 0.26,
-        scale1: isRocket ? 0.88 : 0.54,
-        life: isRocket ? 0.24 : 0.18,
-        erodeStart: 0.30,
-        inkWidth: 0.022,
+        z: z + fz * (isRocket ? -0.44 : 0.46),
+        vx: fx * (isRocket ? -2.2 : 1.75),
+        vy: 0.62,
+        vz: fz * (isRocket ? -2.2 : 1.75),
+        scale0: isRocket ? 0.48 : 0.38,
+        scale1: isRocket ? 0.96 : 0.86,
+        life: 0.26,
+        erodeStart: 0.28,
+        inkWidth: 0.020,
         seed,
+        midRgb: isShotgun ? [0.42, 0.34, 0.26] : undefined,
+        coreRgb: isShotgun ? [0.76, 0.62, 0.46] : undefined,
         hdr: 0.92,
       });
     }
 
     // Forward muzzle sparks / plasma glints
     const sparkCount = this.low
-      ? (isShotgun ? 4 : 2)
-      : isPistol ? 3 : isShotgun ? 9 : isRocket ? 6 : isPlasma ? 4 : Math.round(4 + power);
+      ? (isShotgun ? 6 : isPistol ? 2 : 3)
+      : isPistol ? 5 : isShotgun ? 16 : isRocket ? 8 : isPlasma ? 5 : 7;
     for (let i = 0; i < sparkCount; i++) {
       const s = hash1(this.emitSeed++);
       const s2 = hash1(this.emitSeed++);
       const fanT = sparkCount > 1 ? (i / (sparkCount - 1)) * 2 - 1 : 0;
       const spread = isShotgun
-        ? fanT * 0.44 + (s - 0.5) * 0.36 // stratified cone + deterministic ±0.18 rad fan variance
+        ? fanT * 0.48 + (s - 0.5) * 0.30 // stratified fan across cone
         : (s - 0.5) * (isPistol ? 0.44 : 0.58);
-      const spd = (isShotgun ? 5.8 + s2 * 8.4 : 6.0 + s2 * 6.8) * Math.max(0.85, power * 0.9);
+      const spd = (isShotgun ? 6.2 + s2 * 8.8 : 6.4 + s2 * 7.0) * Math.max(0.85, power * 0.9);
       const sa = angle + spread;
-      const latOff = isShotgun ? fanT * 0.06 : 0;
+      const latOff = isShotgun ? fanT * 0.07 : 0;
       this.particles.spawn({
         kind: isPlasma && i % 2 === 0 ? ParticleKind.StarGlint : ParticleKind.Spark,
         palette,
@@ -301,45 +421,73 @@ export class VfxEngine {
         y,
         z: z + fz * 0.14 + rz * latOff,
         vx: Math.cos(sa) * spd,
-        vy: isShotgun ? (s - 0.35) * 2.4 : 0.2 + s2 * 1.2,
+        vy: isShotgun ? (s - 0.35) * 2.5 : 0.2 + s2 * 1.2,
         vz: Math.sin(sa) * spd,
-        size: isShotgun ? 0.046 + s * 0.032 : isPistol ? 0.042 + s * 0.020 : 0.048 + s * 0.026,
-        life: isShotgun ? 0.058 + s2 * 0.068 : 0.075 + s * 0.065,
+        size: isShotgun ? 0.050 + s * 0.034 : isPistol ? 0.044 + s * 0.022 : 0.050 + s * 0.028,
+        life: isShotgun ? 0.09 + s2 * 0.09 : 0.078 + s * 0.068,
         gravity: isPlasma ? 0 : 4.8,
-        drag: isShotgun ? 3.8 : 3.4,
-        stretch: isPlasma && i % 2 === 0 ? 1.0 : isShotgun ? 2.1 + s * 1.4 : 2.9,
-        hdr: 1.42,
+        drag: isShotgun ? 3.4 : 3.2,
+        stretch: isPlasma && i % 2 === 0 ? 1.0 : isShotgun ? 2.4 + s * 1.4 : 3.0,
+        hdr: 1.46 * hdrBoost,
+        midRgb: plasmaMid,
+        coreRgb: plasmaCore,
       });
     }
 
-    // Tumbling brass shell casing ejected from weapon ejection socket (or barrel offset fallback)
+    // Persistent gleaming shell casing ejected from weapon socket (shotgun delayed 0.29s for pump sync!)
     if (ejectShell && !isPlasma && !isRocket) {
       const s = hash1(this.emitSeed++);
       const ex = ejectPos ? ejectPos.x : x - fx * 0.28 + rx * 0.14;
       const ey = ejectPos ? ejectPos.y : y + 0.04;
       const ez = ejectPos ? ejectPos.z : z - fz * 0.28 + rz * 0.14;
-      this.particles.spawn({
-        kind: ParticleKind.ShellCasing,
-        palette: 'breacher',
-        x: ex,
-        y: ey,
-        z: ez,
-        vx: rx * (isShotgun ? 2.9 : 2.3 + s * 1.1) - fx * 0.55,
-        vy: (isShotgun ? 2.7 : 2.2) + s * 0.85,
-        vz: rz * (isShotgun ? 2.9 : 2.3 + s * 1.1) - fz * 0.55,
-        size: isShotgun ? 0.076 : isPistol ? 0.048 : 0.058,
-        life: 0.65,
-        gravity: 11.8,
-        drag: 0.8,
-        bounce: 0.44,
-        spin: 18 * (s > 0.5 ? 1 : -1),
-        stretch: isShotgun ? 2.1 : 1.8,
-        hdr: 1.0,
-      });
+      const shellLife = this.low ? 1.6 : 3.8;
+      const shellSize = isShotgun ? 0.105 : isPistol ? 0.065 : 0.078;
+      const svx = rx * (isShotgun ? 2.9 : 2.3 + s * 1.1) - fx * 0.55;
+      const svy = (isShotgun ? 2.8 : 2.2) + s * 0.85;
+      const svz = rz * (isShotgun ? 2.9 : 2.3 + s * 1.1) - fz * 0.55;
+      const sspin = 18 * (s > 0.5 ? 1 : -1);
+      const sstretch = isShotgun ? 2.1 : 1.85;
+      if (isShotgun) {
+        const slot = this.pendingCasings[this.pendingCasingCursor];
+        this.pendingCasingCursor = (this.pendingCasingCursor + 1) % MAX_PENDING_CASINGS;
+        slot.active = true;
+        slot.delay = 0.29;
+        slot.x = ex; slot.y = ey; slot.z = ez;
+        slot.vx = svx; slot.vy = svy; slot.vz = svz;
+        slot.size = shellSize;
+        slot.life = shellLife;
+        slot.spin = sspin;
+        slot.stretch = sstretch;
+        slot.palette = 'hostileStrike';
+        slot.midRgb = [0.62, 0.045, 0.038];
+        slot.coreRgb = [1.0, 0.72, 0.30];
+        slot.hdr = 1.38;
+      } else {
+        this.particles.spawn({
+          kind: ParticleKind.ShellCasing,
+          palette: 'breacher',
+          x: ex,
+          y: ey,
+          z: ez,
+          vx: svx,
+          vy: svy,
+          vz: svz,
+          size: shellSize,
+          life: shellLife,
+          gravity: 11.8,
+          drag: 0.8,
+          bounce: 0.42,
+          spin: sspin,
+          stretch: sstretch,
+          midRgb: [0.85, 0.62, 0.18],
+          coreRgb: [1.0, 0.95, 0.72],
+          hdr: 1.38,
+        });
+      }
     }
 
-    // Muzzle light flash
-    if (lightIntensity > 0) {
+    // Muzzle light flash (skipped for player since DepthRenderer.muzzle owns a dedicated PointLight)
+    if (lightIntensity > 0 && !opts?.skipLight) {
       this.feedback.flash?.({
         position: this.tmpPos.set(x + fx * 0.24, y, z + fz * 0.24),
         color: VFX_PALETTE[palette].lightHex,
@@ -356,11 +504,12 @@ export class VfxEngine {
     x0: number, y0: number, z0: number,
     x1: number, y1: number, z1: number,
     palette: VfxPaletteId = 'ballistic',
-    width = 0.046,
-    life = 0.028,
+    width = 0.054,
+    life = 0.044,
+    hdr = 1.95,
   ): void {
     if (this.disposed) return;
-    this.ribbons.tracer(x0, y0, z0, x1, y1, z1, palette, width, life, 1.48);
+    this.ribbons.tracer(x0, y0, z0, x1, y1, z1, palette, width, life, hdr);
   }
 
   /**
@@ -390,10 +539,10 @@ export class VfxEngine {
     const isPlasma = palette === 'plasma' || opts?.weapon === 'plasma';
     const isShotgun = opts?.weapon === 'shotgun';
 
-    // Tight, un-inked razor kinetic entry flash oriented perpendicular to incoming bullet!
-    const s0 = isLight ? 0.16 : isBlast ? 0.42 : isHeavy ? 0.30 : 0.22;
-    const s1 = isLight ? 0.30 : isBlast ? 0.78 : isHeavy ? 0.58 : 0.38;
-    const flashLife = isLight ? 0.056 : isBlast ? 0.115 : isHeavy ? 0.088 : 0.068;
+    // ~1.4× scaled razor kinetic entry flash oriented perpendicular to incoming bullet!
+    const s0 = isLight ? 0.24 : isBlast ? 0.58 : isHeavy ? 0.46 : 0.32;
+    const s1 = isLight ? 0.44 : isBlast ? 1.08 : isHeavy ? 0.86 : 0.58;
+    const flashLife = isLight ? 0.072 : isBlast ? 0.130 : isHeavy ? 0.115 : 0.085;
 
     this.stamps.spawn({
       kind: isPlasma && !isBlast ? StampKind.ElectricBurst : StampKind.ImpactStar,
@@ -501,7 +650,7 @@ export class VfxEngine {
     }
 
     // Directional entry sparks (reflected back along normal)
-    const sparkCount = this.low ? (isHeavy ? 3 : 2) : isBlast ? 9 : isHeavy ? 6 : isLight ? 3 : 4;
+    const sparkCount = this.low ? (isHeavy ? 6 : isLight ? 3 : 4) : isBlast ? 16 : isHeavy ? 14 : isLight ? 6 : 9;
     for (let i = 0; i < sparkCount; i++) {
       const s1 = hash1(this.emitSeed++), s2 = hash1(this.emitSeed++);
       const a = back + (s1 - 0.5) * (isHeavy ? 1.85 : 1.35);
@@ -523,27 +672,98 @@ export class VfxEngine {
       });
     }
 
-    // Exit spray streaks on heavy / pierce / lethal flesh hits
+    // Exit spray streaks on heavy / pierce / lethal flesh hits + crisp droplets on non-lethal rifle hits
     if ((isHeavy || opts?.pierce || opts?.lethal) && !isBlast) {
-      const exitCount = this.low ? 2 : 4;
+      const exitCount = this.low ? 3 : 7;
       for (let i = 0; i < exitCount; i++) {
         const s = hash1(this.emitSeed++);
-        const a = angle + (s - 0.5) * 0.55;
-        const spd = 7.5 + s * 4.5;
+        const a = angle + (s - 0.5) * 0.62;
+        const spd = 7.6 + s * 4.8;
         this.particles.spawn({
           kind: ParticleKind.Spark,
           palette,
           x: x + fx * 0.18, y, z: z + fz * 0.18,
           vx: Math.cos(a) * spd,
-          vy: 0.6 + (s - 0.3) * 1.8,
+          vy: 0.6 + (s - 0.3) * 1.9,
           vz: Math.sin(a) * spd,
-          size: 0.040 + s * 0.020,
-          life: 0.11 + s * 0.07,
+          size: 0.042 + s * 0.022,
+          life: 0.12 + s * 0.08,
           gravity: 9.5,
           drag: 2.4,
-          stretch: 3.4,
-          hdr: 1.25,
+          stretch: 3.5,
+          hdr: 1.30,
         });
+      }
+    } else if (!isBlast && opts?.weapon === 'rifle') {
+      const exitCount = this.low ? 1 : 3;
+      for (let i = 0; i < exitCount; i++) {
+        const s = hash1(this.emitSeed++);
+        const a = angle + (s - 0.5) * 0.46;
+        const spd = 6.2 + s * 3.4;
+        this.particles.spawn({
+          kind: ParticleKind.Shard,
+          palette: 'hostileStrike',
+          x: x + fx * 0.16, y, z: z + fz * 0.16,
+          vx: Math.cos(a) * spd,
+          vy: 0.8 + s * 1.4,
+          vz: Math.sin(a) * spd,
+          size: 0.046 + s * 0.018,
+          life: 0.16 + s * 0.09,
+          gravity: 11.5,
+          drag: 2.0,
+          bounce: 0.32,
+          midRgb: [0.34, 0.018, 0.032],
+          coreRgb: [0.68, 0.12, 0.15],
+          hdr: 1.05,
+        });
+      }
+    }
+
+    // Dark chitin chips (oxblood/bone tint) on every flesh hit + 3D rock_chunk on non-lethal shotgun (>=3) & rifle crits
+    if (opts?.fleshHit !== false && !isBlast) {
+      const chipCount = this.low ? 1 : 2 + (seed > 0.45 ? 1 : 0);
+      for (let i = 0; i < chipCount; i++) {
+        const s1 = hash1(this.emitSeed++), s2 = hash1(this.emitSeed++);
+        const a = back + (s1 - 0.5) * 1.7;
+        const spd = 3.2 + s2 * 3.8;
+        this.particles.spawn({
+          kind: ParticleKind.Shard,
+          palette: 'smoke',
+          x, y, z,
+          vx: Math.cos(a) * spd,
+          vy: 1.8 + s2 * 2.4,
+          vz: Math.sin(a) * spd,
+          size: 0.058 + s1 * 0.026,
+          life: 0.24 + s2 * 0.14,
+          gravity: 12.2,
+          drag: 1.4,
+          bounce: 0.40,
+          spin: 14 * (s1 > 0.5 ? 1 : -1),
+          midRgb: [0.18, 0.028, 0.036],
+          coreRgb: [0.58, 0.46, 0.40],
+          hdr: 0.96,
+        });
+      }
+      const heavyShotgunChunk = isShotgun && (opts?.pellets ?? 1) >= 3 && !opts?.lethal;
+      const heavyRifleCritChunk = opts?.weapon === 'rifle' && !!opts?.crit;
+      if (!this.low && (heavyShotgunChunk || heavyRifleCritChunk)) {
+        for (let i = 0; i < 2; i++) {
+          const s = hash1(this.emitSeed++);
+          const a = angle + (s - 0.5) * 1.6;
+          const spd = 3.0 + s * 3.2;
+          this.meshes.spawn({
+            kind: 'rock_chunk',
+            palette: 'smoke',
+            x: x + fx * 0.08, y: Math.max(0.28, y), z: z + fz * 0.08,
+            vx: Math.cos(a) * spd, vy: 2.6 + s * 2.2, vz: Math.sin(a) * spd,
+            gravity: 12.8, drag: 1.1,
+            scale0: 0.34 + s * 0.14, scale1: 0.28 + s * 0.12,
+            spinX: (s - 0.5) * 13, spinY: 8, spinZ: (hash1(this.emitSeed++) - 0.5) * 13,
+            life: 0.42 + s * 0.14, dissolveStart: 0.56, hdr: 0.92,
+            midRgb: [0.16, 0.030, 0.040],
+            coreRgb: [0.56, 0.42, 0.38],
+          });
+        }
       }
     }
 
@@ -579,10 +799,10 @@ export class VfxEngine {
     this.feedback.flash?.({
       position: this.tmpPos.set(x, y, z),
       color: VFX_PALETTE[palette].lightHex,
-      intensity: (isBlast ? 10 : isHeavy ? 6.5 : 3.8) * this.flashScale,
-      radius: isBlast ? 4.0 : isHeavy ? 3.0 : 2.1,
-      duration: isBlast ? 0.13 : 0.075,
-      priority: isBlast ? 3 : isHeavy ? 2 : 1,
+      intensity: (isBlast ? 24 : (isHeavy || isShotgun) ? 22 : isLight ? 7 : 11) * this.flashScale,
+      radius: isBlast ? 4.8 : (isHeavy || isShotgun) ? 4.4 : isLight ? 2.8 : 3.4,
+      duration: isBlast ? 0.13 : 0.095,
+      priority: 3,
     });
   }
 
@@ -1087,11 +1307,11 @@ export class VfxEngine {
       kind: StampKind.ImpactStar,
       palette,
       x, y, z,
-      scale0: 0.28 * mass,
-      scale1: 0.58 * mass,
-      overshoot: 1.24,
+      scale0: 0.40 * mass,
+      scale1: 0.84 * mass,
+      overshoot: 1.28,
       rotation: seed * Math.PI,
-      life: 0.115,
+      life: 0.125,
       orient: StampOrient.NormalAligned,
       normalX: -fx,
       normalY: 0.22,
@@ -1099,49 +1319,57 @@ export class VfxEngine {
       erodeStart: 0.24,
       inkWidth: 0.012,
       seed,
-      hdr: 1.45,
+      hdr: 1.52,
     });
 
     // Exit jet sparks & speed lines along killing angle
-    const exitLines = this.low ? 2 : Math.round(5 * Math.min(1.4, mass));
+    const exitLines = this.low ? 3 : Math.round(9 * mass);
     for (let i = 0; i < exitLines; i++) {
       const s = hash1(this.emitSeed++);
-      const a = angle + (s - 0.5) * 0.95;
-      const spd = (6.8 + s * 6.2) * Math.min(1.3, mass);
+      const a = angle + (s - 0.5) * 1.05;
+      const spd = (7.0 + s * 6.5) * Math.min(1.35, mass);
       this.particles.spawn({
         kind: i % 2 === 0 ? ParticleKind.SpeedLine : ParticleKind.Spark,
         palette,
         x: x + fx * 0.14, y, z: z + fz * 0.14,
         vx: Math.cos(a) * spd,
-        vy: 1.2 + s * 2.8,
+        vy: 1.2 + s * 3.0,
         vz: Math.sin(a) * spd,
-        size: 0.052 * Math.min(1.3, mass),
-        life: 0.13 + s * 0.06,
+        size: 0.056 * Math.min(1.35, mass),
+        life: 0.14 + s * 0.07,
         drag: 3.4,
-        stretch: 3.5,
-        hdr: 1.35,
+        stretch: 3.6,
+        hdr: 1.40,
       });
     }
 
-    // Dark chitin chunks bursting outward
-    const chunks = this.low ? 1 : Math.round(3 * mass);
+    // Rich oxblood/bone chitin chunks bursting outward
+    const chunks = this.low ? 2 : Math.round(5 * mass);
     for (let i = 0; i < chunks; i++) {
       const s = hash1(this.emitSeed++);
-      const a = angle + (s - 0.5) * 1.9;
-      const spd = 2.8 + hash1(this.emitSeed++) * 3.8;
-      const sz = (0.34 + s * 0.24) * Math.min(1.25, mass);
+      const a = angle + (s - 0.5) * 2.0;
+      const spd = 3.0 + hash1(this.emitSeed++) * 4.2;
+      const sz = (0.36 + s * 0.26) * Math.min(1.25, mass);
       this.meshes.spawn({
         kind: 'rock_chunk', palette: 'smoke',
         x, y: Math.max(0.28, y), z,
-        vx: Math.cos(a) * spd, vy: 2.8 + s * 2.4, vz: Math.sin(a) * spd,
+        vx: Math.cos(a) * spd, vy: 3.0 + s * 2.5, vz: Math.sin(a) * spd,
         gravity: 13.0, drag: 1.1, scale0: sz, scale1: sz * 0.85,
         spinX: (s - 0.5) * 14, spinY: 9, spinZ: (hash1(this.emitSeed++) - 0.5) * 14,
-        life: 0.44 + s * 0.14, dissolveStart: 0.55, hdr: 0.85,
-        midRgb: [0.07, 0.05, 0.08], coreRgb: [0.22, 0.14, 0.18],
+        life: 0.48 + s * 0.16, dissolveStart: 0.56, hdr: 0.92,
+        midRgb: [0.22, 0.025, 0.038], coreRgb: [0.64, 0.48, 0.42],
       });
     }
 
-    emitCastPulse(x, z, 2.4 * Math.min(1.35, mass), VFX_PALETTE[palette].lightHex, 0.36 * this.flashScale, 0.14, this.low);
+    emitCastPulse(x, z, 2.8 * Math.min(1.35, mass), VFX_PALETTE[palette].lightHex, 0.44 * this.flashScale, 0.15, this.low);
+    this.feedback.flash?.({
+      position: this.tmpPos.set(x, y, z),
+      color: VFX_PALETTE[palette].lightHex,
+      intensity: 16 * mass * this.flashScale,
+      radius: 4.2,
+      duration: 0.12,
+      priority: 3,
+    });
   }
 
   /** Wall-slam impact: wall-normal-aligned crescent, concrete shards, scorch crack, and 3D rock chips. */
@@ -1316,6 +1544,8 @@ export class VfxEngine {
   }
 
   clear(): void {
+    for (let i = 0; i < MAX_PENDING_CASINGS; i++) this.pendingCasings[i].active = false;
+    this.pendingCasingCursor = 0;
     this.stamps.clear();
     this.ribbons.clear();
     this.particles.clear();

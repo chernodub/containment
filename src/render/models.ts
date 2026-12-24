@@ -81,7 +81,9 @@ export type ActorModel={
  corpseEffectReady?:(seconds:number)=>boolean;
  poseDeath?:(cue:import('./DeathRagdolls').DeathCue,progress:number)=>number;
  setAttackState?:(phase:EnemyAttackPhase,progress:number,lockedAngle:number,shape?:EnemyStrikeShape|null)=>void;
- setCrowdRim?:(strength:number)=>void;setRig?:(rig:string|null,suit?:SuitLook|null,charge?:number)=>void;prepareRigVariants?:()=>()=>void;setAimPitch?:(radians:number)=>void;setStageLight?:(strength:number)=>void;setThreat?:(windupMs:number,pendingAttack:'spit'|'charge'|null,champion?:string,alpha?:number)=>void;equip?:(id:WeaponId,form?:Form)=>void;muzzleWorld?:(target:T.Vector3)=>T.Vector3;
+ setCrowdRim?:(strength:number)=>void;setRig?:(rig:string|null,suit?:SuitLook|null,charge?:number)=>void;prepareRigVariants?:()=>()=>void;setAimPitch?:(radians:number)=>void;setStageLight?:(strength:number)=>void;setThreat?:(windupMs:number,pendingAttack:'spit'|'charge'|null,champion?:string,alpha?:number)=>void;equip?:(id:WeaponId,form?:Form)=>void;muzzleWorld?:(target:T.Vector3)=>T.Vector3;ejectionWorld?:(target:T.Vector3)=>T.Vector3|null;
+ /** Optional heel-strike callback for heavy actors (brute/warden/matron) at walk phases 0.0 and 0.5. */
+ onFootstep?:(worldPos:T.Vector3,foot:'L'|'R',boss:boolean)=>void;
  reset?:()=>void;prepare?:()=>void;setAffliction?:(status:AfflictionStatus)=>void;freeze?:()=>void;attack?:()=>void;hit?:(strength?:number,direction?:number,heavy?:boolean,weapon?:WeaponId,blow?:Readonly<Blow>)=>void;
  /** Secondary body motion: thrown limbs, landings and blows that connect. */
  readonly springs?:HitSprings;connectBlow?:()=>void;setMotionOptions?:(strength:number,reducedMotion:boolean)=>void;setMotionSeed?:(seed:number)=>void;setAction?:(id:string,progress:number)=>void;setDead?:(dead:boolean)=>void;motionEvent?:(event:GameEffect)=>void;setExposed?:(exposed:boolean)=>void;stop?:()=>void;
@@ -251,6 +253,8 @@ export function alien(kind:string,elite=false):ActorModel{
  let broodRelease=0, wardenTurnRemaining=0, wallStunStartMs=0, recoilBearing=0;
  let bossStun=0,stageLight=1,brood=0,bossCharge=0;
  let flash=0,flashPeak=0,flashAge=1,flashDuration=.095,lastDeathAge=0,previous:number|undefined,exposed=false,dead=false,status:AfflictionStatus=NO_AFFLICTION,windup=0,champion:string|undefined,alpha=1,flinch=0,windupDuration=500,threatKind:'spit'|'charge'|null=null,emergence=0,emissiveHex=-1;
+ let lastStepHalf=-1;
+ const footstepPos=new T.Vector3();
  // K7's procedural growth keeps its legacy reserve; K11 geometry already
  // contains the caste mass and uses explicit rank/pose clearance below.
  const frameHeight=kind==='brute'&&!original?r.height/.78:r.height;
@@ -347,13 +351,20 @@ export function alien(kind:string,elite=false):ActorModel{
  const sampleFlash=(dt:number)=>{
   if(authored.flashedOut){flash=flashPeak=0;flashAge=1;return 0;}
   if(flashPeak<=0&&flash<=0)return 0;
-  // Stage 1 frame-1 peak hold (0–33 ms), matching weaponImpact's peak-first pattern.
+  // Hold frame-1 white-hot peak across 0..0.033s (2 full 60 Hz frames) and decay
+  // smoothly to 0 at flashDuration (0.095–0.145s). Driven by motion.heldDt so it
+  // stays pinned through per-target hitstop and snaps off as HitSprings unleashes.
   let out=0;
-  if(flashAge<.022)out=flashPeak*(1-.10*(flashAge/.022));
-  else if(flashAge<.052){const t=(flashAge-.022)/.030;out=flashPeak*.90*(1-t)*(1-t);}
+  if(flashAge<.033){
+   out=flashPeak;
+  }else if(flashAge<flashDuration){
+   const t=(flashAge-.033)/Math.max(.001,flashDuration-.033);
+   const ease=1-t;
+   out=flashPeak*ease*ease;
+  }
   flashAge+=dt;
-  if(flashAge>=flashDuration){flash=flashPeak=0;}
-  else flash=Math.max(0,flashPeak*(1-flashAge/flashDuration));
+  if(flashAge>=flashDuration){flash=flashPeak=0;out=0;}
+  else flash=Math.max(0,out/Math.max(1,flashPeak));
   const scaled=reducedImpact?out*.32:out;
   return authored.elementalHold?Math.min(.22,scaled):scaled;
  };
@@ -370,7 +381,7 @@ export function alien(kind:string,elite=false):ActorModel{
    flashAge=0;
   }
  };
- return{root:r.root,body:r.body,limbs:[],damage,springs:motion.springs,connectBlow:motion.connect.bind(motion),weaponImpact,strikeLight:surface.strike,strikeSocket(out){
+ const model:ActorModel={root:r.root,body:r.body,limbs:[],damage,springs:motion.springs,connectBlow:motion.connect.bind(motion),weaponImpact,strikeLight:surface.strike,strikeSocket(out){
    const key=champion==='matron' && brood>0?'brood':champion==='warden' && threatKind==='charge'?'ram':kind==='brute' && !champion?'club':'attack';
    const socket=champion==='warden' && key==='attack' ? sockets.get('attack_warden')??sockets.get(key) : sockets.get(key);
    return socket?.(out);
@@ -396,13 +407,13 @@ export function alien(kind:string,elite=false):ActorModel{
    flash=Math.min(flash,.22);
    if(element==='kinetic')motion.beam(direction);
    if(dead){deathCue=authored.terminalCue(deathCue);surface.death(deathCue);surface.hit(0);surface.stage(stageLight*.36);surface.camouflage(.30);if(deathCue==='frost')frost?.use();r.root.userData.motionDeathCue=deathCue;}
-  },poseDeath(cue,progress){if(authored.elementalHold){surface.hit(0);surface.stage(stageLight*.36);surface.camouflage(.30);}if(!clipNumber('m10-death-'+cue,'m10RagdollHandoff'))motion.carryIntoFall(progress);motion.springs.release();const handoff=authored.death(cue,progress);motion.springs.update(1/60);return handoff;},attack(){if(!dead&&!status.frozen){motion.attack();authored.attack();if(!motion.authored)r.attack();}},freeze(){if(dead)return;const keepFlash=flashAge<.04&&(flashPeak>0||flash>0);if(!keepFlash)surface.clearImpact();surface.strike(undefined,0);stunIndicator?.reset();emission.reset();identity.mesh.material.uniforms.identityStatus.value=status.frozen?1:status.burning?2:status.poisoned?3:0;deathCue=statusDeathCue(status);deathCue=authored.terminalCue(deathCue);surface.death(deathCue);if(deathCue==='frost')frost?.use();r.root.userData.motionDeathCue=deathCue;dead=true;if(halo)halo.visible=false;spitFollowThrough=0;surface.load(0);motion.freeze(true);emergence=emergenceDuration;r.root.updateWorldMatrix(true,true);if(champion==='warden'&&(!wardenDeath||deathCue==='frost')){
+  },poseDeath(cue,progress){if(authored.elementalHold){surface.hit(0);surface.stage(stageLight*.36);surface.camouflage(.30);}if(!clipNumber('m10-death-'+cue,'m10RagdollHandoff'))motion.carryIntoFall(progress);motion.springs.release();const handoff=authored.death(cue,progress);motion.springs.update(1/60);return handoff;},attack(){if(!dead&&!status.frozen){motion.attack();authored.attack();if(!motion.authored)r.attack();}},freeze(){if(dead)return;lastStepHalf=-1;const keepFlash=flashAge<.04&&(flashPeak>0||flash>0);if(!keepFlash)surface.clearImpact();surface.strike(undefined,0);stunIndicator?.reset();emission.reset();identity.mesh.material.uniforms.identityStatus.value=status.frozen?1:status.burning?2:status.poisoned?3:0;deathCue=statusDeathCue(status);deathCue=authored.terminalCue(deathCue);surface.death(deathCue);if(deathCue==='frost')frost?.use();r.root.userData.motionDeathCue=deathCue;dead=true;if(halo)halo.visible=false;spitFollowThrough=0;surface.load(0);motion.freeze(true);emergence=emergenceDuration;r.root.updateWorldMatrix(true,true);if(champion==='warden'&&(!wardenDeath||deathCue==='frost')){
     settleWarden=groundedCollapse(r.root,r.body);
     settleWarden(0);
    }else{
     const buried=r.root.position.y-lowestSkin(r.assetRoot);
     r.root.userData.deathLift=buried>0&&buried<1.5?buried:0;r.body.position.y+=r.root.userData.deathLift;
-   }status=NO_AFFLICTION;effects?.reset(deathCue==='frost');for(const [i,m] of r.materials.entries())m.emissiveIntensity=original?organStrength[i]*.30:0;surface.hit(keepFlash?(reducedImpact?flashPeak*.32:flashPeak):0);surface.reveal(0);identity.update(0,0,champion,false,1,true);r.freeze();},stop:r.stop,prepare(){stunIndicator?.prepare(r.height);r.action('run');r.action('attack');r.action('pain1');r.action('pain2');r.action('pain');},reset(){damage?.reset();yawReady=false;yawError=turnAge=ramPhase=footLift=footLiftVelocity=0;turnClip='';brakeAge=Infinity;settleWarden=undefined;brokenRam=false;recoilJaw?.release();contacts?.release();contacts?.reset();spitFollowThrough=0;accentLife=0;if(impulsePivot){impulsePivot.rotation.set(0,0,0);impulsePivot.position.y=0;}contactLife=0;contactKind=0;statusAge=0;r.root.userData.arrivalWoundGlow=0;r.root.userData.motionHitDirection=undefined;broodRelease=0;castShadeTime=0;wardenTurnRemaining=0;bossStun=0;brood=0;bossCharge=0;stageLight=1;emission.reset();authored.reset();liveCrack=false;frost?.reset();deathCue='none';terminalDissolve=0;r.root.userData.motionDeathProgress=0;motion.reset();r.reset();stunIndicator?.reset();r.root.userData.visualStatus=undefined;r.root.userData.motionDeathCue='none';surface.reset();if(halo)halo.visible=true;surface.identity(kind==='queen'?ENEMY_BODY_COLORS.queen:elite?0xc1d8e5:FAMILY_IDENTITY[kind as keyof typeof FAMILY_IDENTITY]??FAMILY_IDENTITY.crawler,elite,kind==='queen'?.48:undefined);identity.reset();identity.mesh.castShadow=identity.mesh.receiveShadow=false;windup=0;windupDuration=500;threatKind=null;champion=undefined;motion.springs.setClass(kind);surface.warden(false);surface.matron(false);fitFootprint();alpha=1;flinch=0;emergence=0;r.body.position.set(0,restBodyY,0);flash=flashPeak=0;flashAge=1;flashDuration=.095;lastDeathAge=0;previous=undefined;exposed=dead=false;status=NO_AFFLICTION;effects?.reset();setColliderDebug(false);for(const [i,m] of r.materials.entries()){m.emissiveIntensity=original?organStrength[i]:0;if(legacyFinish)m.emissive.setHex(0xffffff);}},
+   }status=NO_AFFLICTION;effects?.reset(deathCue==='frost');for(const [i,m] of r.materials.entries())m.emissiveIntensity=original?organStrength[i]*.30:0;surface.hit(keepFlash?(reducedImpact?flashPeak*.32:flashPeak):0);surface.reveal(0);identity.update(0,0,champion,false,1,true);r.freeze();},stop:r.stop,prepare(){stunIndicator?.prepare(r.height);r.action('run');r.action('attack');r.action('pain1');r.action('pain2');r.action('pain');},reset(){damage?.reset();model.onFootstep=undefined;lastStepHalf=-1;yawReady=false;yawError=turnAge=ramPhase=footLift=footLiftVelocity=0;turnClip='';brakeAge=Infinity;settleWarden=undefined;brokenRam=false;recoilJaw?.release();contacts?.release();contacts?.reset();spitFollowThrough=0;accentLife=0;if(impulsePivot){impulsePivot.rotation.set(0,0,0);impulsePivot.position.y=0;}contactLife=0;contactKind=0;statusAge=0;r.root.userData.arrivalWoundGlow=0;r.root.userData.motionHitDirection=undefined;broodRelease=0;castShadeTime=0;wardenTurnRemaining=0;bossStun=0;brood=0;bossCharge=0;stageLight=1;emission.reset();authored.reset();liveCrack=false;frost?.reset();deathCue='none';terminalDissolve=0;r.root.userData.motionDeathProgress=0;motion.reset();r.reset();stunIndicator?.reset();r.root.userData.visualStatus=undefined;r.root.userData.motionDeathCue='none';surface.reset();if(halo)halo.visible=true;surface.identity(kind==='queen'?ENEMY_BODY_COLORS.queen:elite?0xc1d8e5:FAMILY_IDENTITY[kind as keyof typeof FAMILY_IDENTITY]??FAMILY_IDENTITY.crawler,elite,kind==='queen'?.48:undefined);identity.reset();identity.mesh.castShadow=identity.mesh.receiveShadow=false;windup=0;windupDuration=500;threatKind=null;champion=undefined;motion.springs.setClass(kind);surface.warden(false);surface.matron(false);fitFootprint();alpha=1;flinch=0;emergence=0;r.body.position.set(0,restBodyY,0);flash=flashPeak=0;flashAge=1;flashDuration=.095;lastDeathAge=0;previous=undefined;exposed=dead=false;status=NO_AFFLICTION;effects?.reset();setColliderDebug(false);for(const [i,m] of r.materials.entries()){m.emissiveIntensity=original?organStrength[i]:0;if(legacyFinish)m.emissive.setHex(0xffffff);}},
  hit(strength=1,direction=0,heavy=false,weapon,blow){
   if(!strength){surface.clearImpact();flash=flashPeak=0;flashAge=1;}
   else{
@@ -430,14 +441,13 @@ export function alien(kind:string,elite=false):ActorModel{
   if(!dead&&!status.frozen)damage?.releasePose();
   recoilJaw?.release();
   contacts?.release();
-  surface.advanceImpact(dt,reducedImpact);
   contactLife=Math.max(0,contactLife-dt);
   const statusKind=status.burning?2:status.frozen||status.chilled?1:status.shocked?3:0;
   statusAge+=dt;
   const statusTint=(status.frozen?1:status.chilled?.32:statusKind?.82:0)*(.12+.88*Math.max(0,1-statusAge/.5));
   accentLife=Math.max(0,accentLife-dt);
   surface.contact(accentLife>0?accentKind:contactLife>0?contactKind:statusKind,dead?0:contactLife>0?Math.min(1,contactLife/.22):statusTint,dead?0:Math.min(1,accentLife/.14),accentBearing);
-  spitFollowThrough=Math.max(0,spitFollowThrough-dt);castShadeTime=Math.max(0,castShadeTime-dt);surface.castShade(Math.min(1,castShadeTime/.035));if(halo)halo.material.opacity=.30+.07*Math.sin(time*1.8);authored.advanceContact(dt);const liveFlash=sampleFlash(dt);surface.hit(Math.max(liveFlash,r.root.userData.arrivalWoundGlow??0));if(!status.frozen&&!dead&&bossStun===0){
+  spitFollowThrough=Math.max(0,spitFollowThrough-dt);castShadeTime=Math.max(0,castShadeTime-dt);surface.castShade(Math.min(1,castShadeTime/.035));if(halo)halo.material.opacity=.30+.07*Math.sin(time*1.8);authored.advanceContact(dt);if(!status.frozen&&!dead&&bossStun===0){
    const travel=velocity?Math.hypot(velocity.x,velocity.y):0;
    const moveBearing=velocity?Math.atan2(velocity.y,velocity.x):aim;
    const sideSlip=kind==='spitter'&&moving>.3&&travel>2&&!motion.inMeleePose&&!windup&&Math.cos(aim-moveBearing)<.5;
@@ -514,6 +524,12 @@ export function alien(kind:string,elite=false):ActorModel{
    r.body.position.y+=footLift;
    if(kind==='spitter'&&(threatKind==='spit'||spitFollowThrough>0))motion.aimMuzzle(aim);
   }else if(!dead)motion.begin(time,true);
+  // Advance flash & surface weapon-impact clocks by motion.heldDt so both remain
+  // pinned across the entire per-target hitstop and decay cleanly on release.
+  const flashDt=!dead&&!status.frozen?motion.heldDt:dt;
+  surface.advanceImpact(flashDt,reducedImpact);
+  const liveFlash=sampleFlash(flashDt);
+  surface.hit(Math.max(liveFlash,r.root.userData.arrivalWoundGlow??0));
   if (impulsePivot && (accentLife > 0 || impulsePivot.rotation.x || impulsePivot.rotation.z || impulsePivot.position.y)) {
    const beat=(.59-accentLife)/.59;
    const impulse=accentLife>0 && !windup && !dead ? impulseGain*Math.min(1,beat/.12)*(1-beat)**1.2 : 0;
@@ -531,6 +547,32 @@ export function alien(kind:string,elite=false):ActorModel{
    const grip=(u:number)=>walk?T.MathUtils.smoothstep(u%1,0,.28)*(1-T.MathUtils.smoothstep(u%1,.42,.72)):0;
    const peel=(u:number)=>walk?T.MathUtils.smoothstep(u%1,.58,.67)*(1-T.MathUtils.smoothstep(u%1,.73,.88)):0;
    surface.grip(grip(phase),grip(phase+.5),peel(phase),peel(phase+.5),contacts.bossOffsets);
+  }
+  if(kind==='brute'||champion==='warden'||champion==='matron'){
+   const walkAction=bossStun<=0&&!dead&&!status.frozen&&moving>.3
+    ?(bossCharge>0&&authored.player.has('m10-ram-charge')?r.action('m10-ram-charge')
+     :champion==='warden'&&authored.player.isCurrent('m10-warden-run')?r.action('m10-warden-run')
+     :authored.player.isCurrent('m10-run')?r.action('m10-run'):undefined)
+    :undefined;
+   if(walkAction&&walkAction.getClip().duration>0){
+    const rawPhase=bossCharge>0&&champion==='warden'
+     ?ramPhase
+     :((walkAction.time/walkAction.getClip().duration)%1+1)%1;
+    const stepHalf=rawPhase<.5?0:1;
+    if(lastStepHalf!==-1&&stepHalf!==lastStepHalf&&model.onFootstep){
+     const foot:'L'|'R'=stepHalf===0?'L':'R';
+     const side=foot==='L'?-1:1;
+     const footOffset=(champion==='warden'?.85:champion==='matron'?.75:.55)*side;
+     const yaw=r.root.rotation.y;
+     footstepPos.set(
+      r.root.position.x+Math.cos(yaw)*footOffset,
+      r.root.position.y,
+      r.root.position.z-Math.sin(yaw)*footOffset,
+     );
+     model.onFootstep(footstepPos,foot,!!champion);
+    }
+    lastStepHalf=stepHalf;
+   }else lastStepHalf=-1;
   }
   identity.update(time,windup>0?1-Math.min(1,windup/windupDuration):0,champion,exposed,kind==='stalker'?alpha:1,dead);
   if(kind==='queen'){
@@ -554,6 +596,7 @@ export function alien(kind:string,elite=false):ActorModel{
   }
   emissiveHex=hex;
  }};
+ return model;
 }
 /** LIGHT13: the carried weapon reads mid-grey against a dark deck, never a black hole in the marine. */
 const liftedWeaponMaterials=new WeakSet<T.Material>(),weaponGrey=new T.Color(0x5d666f);
@@ -607,7 +650,7 @@ export function marine():ActorModel & {resetMotion():void}{
  surface.rig(rigAccent(null));
  const attachments=new Map<WeaponId,(form?:Form)=>void>();
  const guns=new Map<WeaponId,GunModel>();let current:GunModel;const socket=r.assetRoot.getObjectByName('tag_weapon')!;let pose=authoredPlayer.available?undefined:r.action('shotgun_delta');
- const equip=(id:WeaponId)=>{if(current?.id===id)return;let gun=guns.get(id);if(!gun){gun=weaponModel(id);guns.set(id,gun);weapon.add(gun.root);liftWeaponValue(gun.root);weaponTopEdge(gun.root);attachments.set(id,evolvedWeapons(gun));}for(const g of guns.values())g.root.visible=g===gun;current=gun;pose?.stop();pose=authoredPlayer.available?undefined:r.action(`${({pistol:'blaster',plasma:'prifle',rocket:'lcannon'} as Partial<Record<WeaponId,string>>)[id]??id}_delta`);if(pose){pose.play();pose.paused=true;}};equip('shotgun');let requested:WeaponId='shotgun',requestedForm:Form|undefined;
+ const equip=(id:WeaponId)=>{if(current?.id===id)return;let gun=guns.get(id);if(!gun){gun=weaponModel(id);guns.set(id,gun);weapon.add(gun.root);liftWeaponValue(gun.root);weaponTopEdge(gun.root);attachments.set(id,evolvedWeapons(gun));}for(const g of guns.values()){g.root.visible=g===gun;g.slide.position.z=0;}current=gun;pose?.stop();pose=authoredPlayer.available?undefined:r.action(`${({pistol:'blaster',plasma:'prifle',rocket:'lcannon'} as Partial<Record<WeaponId,string>>)[id]??id}_delta`);if(pose){pose.play();pose.paused=true;}};equip('shotgun');let requested:WeaponId='shotgun',requestedForm:Form|undefined;
  const inverse=new T.Matrix4(),socketMatrix=new T.Matrix4(),scale=new T.Vector3();
  const desiredForward=new T.Vector3(),barrelRight=new T.Vector3(),barrelUp=new T.Vector3(),barrelBasis=new T.Matrix4();
  const socketWorld=new T.Quaternion(),desiredSocket=new T.Quaternion(),handWorld=new T.Quaternion(),parentWorld=new T.Quaternion();
@@ -638,13 +681,13 @@ export function marine():ActorModel & {resetMotion():void}{
   motion.reset();
   authored.reset();
  };
- return{root:r.root,body:r.body,limbs:[],height:r.height,weapon,equip(id,form){requested=id;requestedForm=form;if(!motion.authored)equip(id);},syncWeaponPose,setCrowdRim:surface.reveal,prepareRigVariants:identity.prepareRigVariants,posePortrait(){equip(requested);authoredPlayer.clearUpper();authoredPlayer.snapNext();authoredPlayer.sample('m10-portrait-'+current.id,0,0);aimWeapon();syncWeaponPose();},setColliderDebug:colliderDebug(r.root,.5),setAimPitch(radians){aimPitch=T.MathUtils.clamp(radians,-.6,.6);},setRig(rig,suit,charge){
+ return{root:r.root,body:r.body,limbs:[],height:r.height,weapon,equip(id,form){requested=id;requestedForm=form;if(!motion.authored)equip(id);},syncWeaponPose,setCrowdRim:surface.reveal,prepareRigVariants:identity.prepareRigVariants,posePortrait(){equip(requested);current.slide.position.z=0;authoredPlayer.clearUpper();authoredPlayer.snapNext();authoredPlayer.sample('m10-portrait-'+current.id,0,0);aimWeapon();syncWeaponPose();},setColliderDebug:colliderDebug(r.root,.5),setAimPitch(radians){aimPitch=T.MathUtils.clamp(radians,-.6,.6);},setRig(rig,suit,charge){
     motion.rig=rig;
     identity.setRig(rig);
     surface.rig(rig==='pyro'?0xffa036:rigAccent(rig),suit,charge);
-  },setFlashIntensity:surface.setFlashIntensity,stop:r.stop,muzzleWorld(target){return current.muzzle.getWorldPosition(target);},
+  },setFlashIntensity:surface.setFlashIntensity,stop:r.stop,muzzleWorld(target){return current.muzzle.getWorldPosition(target);},ejectionWorld(target){return current.ejection?current.ejection.getWorldPosition(target):null;},
   setMotionOptions(strength,reduced){motion.setOptions(strength,reduced);authored.setOptions(strength,reduced);},setAction:motion.setAction.bind(motion),poseDeath(cue,progress){const handoff=authored.death(cue,progress);if(handoff&&!aimConstrained)syncWeaponPose();return handoff;},springs:motion.springs,hit(strength=1,direction=0,heavy,_weapon,blow){motion.hit(strength,direction,heavy,blow);authored.hit(strength,direction);},setDead(dead){aimConstrained=!dead;motion.setDead(dead);},motionEvent:actionMotion.event.bind(actionMotion),resetMotion,
- reset(){resetMotion();r.reset();r.body.position.set(0,soleY,0);if(motion.authored)r.mixer.stopAllAction();equip(requested);pose?.play();if(pose)pose.paused=true;r.mixer.update(0);},
+ reset(){resetMotion();for(const g of guns.values())g.slide.position.z=0;r.reset();r.body.position.set(0,soleY,0);if(motion.authored)r.mixer.stopAllAction();equip(requested);pose?.play();if(pose)pose.paused=true;r.mixer.update(0);},
  animate(time,moving,aim,recoil=0,reload=0,velocity,slots){r.root.rotation.y=Math.PI/2-aim;
   if(actionMotion.update(time,slots)==='cancelled')authored.cancelCast();
   motion.begin(time,moving,aim,velocity?.x??Math.cos(aim)*moving*220,velocity?.y??Math.sin(aim)*moving*220);
@@ -653,7 +696,9 @@ export function marine():ActorModel & {resetMotion():void}{
   r.assetRoot.rotation.y=-Math.PI/2+motion.gaitYaw;
   attachments.get(current.id)?.(current.id===requested?requestedForm:undefined);
   current.setForeEnd(authored.foreEnd);
-  motion.finish(current.id,recoil,reload,aimPitch);aimWeapon();syncWeaponPose();motion.supportGrip(current);
+  motion.finish(current.id,recoil,reload,aimPitch);
+  current.slide.position.z=current.id===requested?(motion.authored?authored.slideOffset:motion.slideOffset):0;
+  aimWeapon();syncWeaponPose();motion.supportGrip(current);
  }};
 }
 

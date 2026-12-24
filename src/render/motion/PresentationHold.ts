@@ -6,7 +6,7 @@ export class PresentationHold {
   request(seconds: number, strength: number, reduced: boolean): void {
     if (reduced || strength <= 0 || this.cooldown > 0) return;
     this.remaining = Math.min(.045, Math.max(0, seconds)) * Math.min(1, strength);
-    this.cooldown = .45;
+    this.cooldown = .18;
   }
 
   advance(delta: number, strength: number, reduced: boolean): number {
@@ -17,7 +17,7 @@ export class PresentationHold {
     const held = Math.min(dt, this.remaining);
     this.remaining -= held;
     // Subtle presentation time-dilation (never 0.0) for rare big punctuation beats.
-    return held * .25 + (dt - held);
+    return held * .10 + (dt - held);
   }
 
   reset(): void { this.remaining = this.cooldown = 0; }

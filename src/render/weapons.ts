@@ -6,6 +6,24 @@ export const WEAPON_APPEARANCE:Record<WeaponId,{recoil:number;color:number}>={
  pistol:{recoil:.075,color:0xffdfab},rifle:{recoil:.06,color:0xffcc7f},
  shotgun:{recoil:.12,color:0xffb968},plasma:{recoil:.045,color:0x69ecff},rocket:{recoil:.10,color:0xffad59},
 };
+const SLIDE_SNAP_SECONDS = .018;
+/** Total bolt/slide reciprocation duration in seconds per weapon. */
+export function weaponSlideDuration(id: WeaponId): number {
+ return id === 'shotgun' || id === 'rocket' ? .160 : .110;
+}
+/** Local -Z gun slide offset in metres: snap back over 0..18 ms, spring forward with subtle lock-up settle. */
+export function sampleWeaponSlide(id: WeaponId, age: number): number {
+ if (!(id in WEAPON_APPEARANCE) || age < 0 || !Number.isFinite(age)) return 0;
+ const total = weaponSlideDuration(id);
+ if (age >= total) return 0;
+ const travel = WEAPON_APPEARANCE[id].recoil;
+ if (age <= SLIDE_SNAP_SECONDS) {
+  const t = age / SLIDE_SNAP_SECONDS;
+  return -travel * (1 - (1 - t) * (1 - t));
+ }
+ const u = (age - SLIDE_SNAP_SECONDS) / (total - SLIDE_SNAP_SECONDS);
+ return -travel * (1 - u) * (1 - u) * Math.cos(u * Math.PI * .78);
+}
 /** Shoulder-local response; no weapon impulse moves the simulated actor root. */
 export const WEAPON_MOTION:Record<WeaponId,{kick:number;pitch:number;returnRate:number}>={
  pistol:{kick:.016,pitch:.070,returnRate:24},

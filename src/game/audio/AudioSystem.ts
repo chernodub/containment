@@ -22,6 +22,8 @@ import {
   MATERIAL_IMPACT_CUES,
   SIGNATURE_CUES,
   SUB_PUNCH_CUES,
+  TACTICAL_CUES,
+  WEAPON_BODY_CUES,
   enemyRecipe,
   impactRecipe,
   weaponRecipe,
@@ -69,7 +71,18 @@ const MASS_PITCH: Readonly<Record<string, number>> = {
   crawler: 1.16, stalker: 1.05, spitter: .98, carrier: .87, brute: .77,
   champion: .74, warden: .70, matron: .70, queen: .70,
 };
-/** Forward-compatible contact metadata for parallel GameEffect contract extensions. */
+const WEAPON_BODY_LEVELS: Readonly<Record<WeaponCueId, number>> = {
+  pistol: .44, rifle: .48, shotgun: .56, plasma: .46, rocket: .54,
+};
+const RELOAD_PITCH: Readonly<Record<WeaponCueId, number>> = {
+  pistol: 1.24, rifle: 1.0, shotgun: .86, plasma: 1.0, rocket: .72,
+};
+const KILL_STREAK_RATES: readonly number[] = [1.0, 1.059, 1.122, 1.189, 1.26, 1.335];
+/** Forward-compatible contact/shot metadata for parallel GameEffect contract extensions. */
+type ShotEffect = GameEffect & {
+  readonly magazine?: number;
+  readonly magazineCapacity?: number;
+};
 type ContactEffect = Omit<GameEffect, 'contact'> & {
   readonly contact?: 'damage' | 'armor' | 'blocked' | 'wall';
   readonly damageRatio?: number;
@@ -117,6 +130,7 @@ export class AudioSystem implements GameAudioDirector {
   private readonly stems = new Map<MusicSample, MixVoice>();
   private scoreScene: AudioCombatState['scoreScene'] = 'combat';
   private reloadVoices: MixVoice[] = [];
+  private pumpVoices: MixVoice[] = [];
   private ambience: MixVoice | null = null;
   private heartbeat: MixVoice | null = null;
   private environment: AudioEnvironment | null = null;
@@ -274,7 +288,7 @@ export class AudioSystem implements GameAudioDirector {
   pauseMusic(): void { this.musicPaused = true; this.stopStems(); }
   pauseAll(): void {
     this.effectsPaused = true; this.pauseMusic(); this.stopLoops(); this.stopAmbience(); this.stopHeartbeat();
-    this.mixer?.stopAll(); this.foley.reset(); this.reloadVoices.length = 0; this.swarmVoices.length = 0;
+    this.mixer?.stopAll(); this.foley.reset(); this.reloadVoices.length = 0; this.pumpVoices.length = 0; this.swarmVoices.length = 0;
   }
   resumeMusic(): void { if (!this.destroyed) { this.musicPaused = false; this.startMusic(); } }
   resumeAll(): void {
@@ -378,7 +392,8 @@ export class AudioSystem implements GameAudioDirector {
     if (effect.encounterCue) this.playAlert('resolved', pan, distance);
     if (effect.type === 'ability' && effect.ability) { this.handleAbility(effect.ability, pan, distance); return; }
     if (effect.type === 'shot') {
-      this.weapon(effect.weapon ?? 'pistol', pan, distance);
+      const shot = effect as ShotEffect;
+      this.weapon(effect.weapon ?? 'pistol', pan, distance, shot.magazine, shot.magazineCapacity);
       if(effect.form)this.cue(SIGNATURE_CUES[effect.form],{pan,distance,level:.67},'evolved-shot',.082);
     }
     else if (effect.type === 'hit') this.contact(effect as ContactEffect, pan, distance);
@@ -624,7 +639,7 @@ export class AudioSystem implements GameAudioDirector {
     if (!e.contact || e.contact === 'wall') {
       if (this.admitContact('impact:bullet-wall', BULLET_WALL_CUE.interval ?? .04, -1)) {
         const pitch = .94 + this.nextVariant('wall-pitch', 4) * .045;
-        this.playCrisp(BULLET_WALL_CUE, { pan, distance, rate: pitch, level: .28, priority: 26, fastAttack: true }, 'bullet-wall');
+        this.playCrisp(BULLET_WALL_CUE, { pan, distance, rate: pitch, level: .56, priority: 26, fastAttack: true }, 'bullet-wall');
       }
       return;
     }
@@ -650,7 +665,7 @@ export class AudioSystem implements GameAudioDirector {
     const massPitch = e.elite ? baseMass * .91 : baseMass;
 
     // Ability / boon / status hits (!e.weapon): clean scaled confirm ticks + spatial body.
-    if (!e.weapon || !e.damage || e.damage <= 0) {
+    if (!e.weapon || (e.contact !== 'blocked' && (!e.damage || e.damage <= 0))) {
       const sampleCue: ImpactCueId = e.contact === 'blocked' ? 'blocked' : isKill ? 'kill' : e.contact === 'armor' ? 'armor' : 'flesh';
       const sampleLevel = isKill ? .86 : e.contact === 'armor' ? .64 : e.contact === 'blocked' ? .52 : .60;
       this.playImpactPriority(sampleCue, rank, { pan, distance, level: sampleLevel, rate: massPitch }, `impact:ability:${sampleCue}`);
@@ -670,12 +685,12 @@ export class AudioSystem implements GameAudioDirector {
     this.lastHitAt = now;
     const cadencePitch = 1 + this.hitStreak * .016;
 
-    // Multi-kill escalation within 260 ms.
+    // Multi-kill escalation within 2.0 s with musical semitone progression.
     let killRate = 1, killBoost = 1;
     if (isKill) {
-      this.killStreak = now - this.lastKillAt <= .26 ? Math.min(6, this.killStreak + 1) : 1;
+      this.killStreak = now - this.lastKillAt <= 2.0 ? Math.min(KILL_STREAK_RATES.length, this.killStreak + 1) : 1;
       this.lastKillAt = now;
-      killRate = 1 + (this.killStreak - 1) * .055;
+      killRate = KILL_STREAK_RATES[this.killStreak - 1];
       killBoost = 1 + Math.min(4, this.killStreak - 1) * .05;
     }
 
@@ -689,7 +704,7 @@ export class AudioSystem implements GameAudioDirector {
 
     // Layer 1: Dry Tactile Hit-Confirm Tick (confirm bus, staggered in multi-hit bursts, never dropped by sample cap).
     if (confirmIndex < 3 || rank >= 3) {
-      const tickLevel = isKill ? .90 : heavy ? .84 : e.contact === 'blocked' ? .46 : .76;
+      const tickLevel = isKill ? .96 : heavy ? .94 : e.contact === 'blocked' ? .52 : .90;
       const tickRate = cadencePitch * (e.contact === 'blocked' ? .82 : isCrit ? 1.08 : 1);
       this.playCrisp(HIT_CONFIRM_CUES.tick, {
         pan: pan * .35, distance: distance * .2, delay: confirmDelay, rate: tickRate, level: tickLevel,
@@ -747,13 +762,14 @@ export class AudioSystem implements GameAudioDirector {
         });
       }
 
-      // Layer 3: Caliber Weight Sub-Punch (impacts bus).
+      // Layer 3: Caliber Weight Sub-Punch (impacts bus; attenuated 0.55x on armor so stripping rewards flesh thump).
       const subRecipe = SUB_PUNCH_CUES[e.weapon];
       if (subRecipe && e.contact !== 'blocked' && this.admitContact('impact:sub', subRecipe.interval ?? .028, rank)) {
+        const armorAtten = e.contact === 'armor' ? .55 : 1;
         this.playCrisp(subRecipe, {
           pan: pan * .25, distance: distance * .25,
           rate: Math.max(.76, Math.min(1.12, (isKill ? .92 : 1) * (heavy ? .94 : 1))),
-          level: Math.min(1.08, (isKill ? .92 : .72) * pelletScale * damageScale),
+          level: Math.min(1.08, (isKill ? .92 : .72) * pelletScale * damageScale * armorAtten),
           minDistanceGain: .55,
         });
       }
@@ -763,7 +779,7 @@ export class AudioSystem implements GameAudioDirector {
     const rupture = e.contact === 'damage' && (isKill || heavy || isCrit);
     const accent: CueRecipe = isBreak ? HIT_ACCENTS.fracture : e.pierced ? HIT_ACCENTS.through : rupture ? HIT_ACCENTS.rupture : HIT_ACCENTS.strike;
     if (this.admitContact(accent.id, accent.interval ?? .045, rank)) {
-      const buffer = this.buffer(accent);
+      const buffer = this.buffer(accent, this.nextVariant(accent.id, 3));
       if (buffer) this.mixer!.play(buffer, {
         bus: accent.bus, priority: accent.priority ?? 56, group: accent.id,
         pan: pan * .52, distance: distance * .35, rate: samplePitch, fastAttack: true, minDistanceGain: .55,
@@ -800,34 +816,63 @@ export class AudioSystem implements GameAudioDirector {
     const buffer=this.buffer(recipe);
     return buffer?this.mixer!.play(buffer, { bus: recipe.bus, priority: recipe.priority ?? 45, group: recipe.id, ...options }):null;
   }
-  private weapon(id: WeaponCueId, pan = 0, distance = 0): void {
+  private weapon(id: WeaponCueId, pan = 0, distance = 0, shotMagazine?: number, shotCapacity?: number): void {
     const recipe = weaponRecipe(id);
     if (!this.rateLimit(recipe.id, recipe.interval ?? .045)) return;
     const variant = (this.variants.get(id) ?? 0) % BLAST_SUFFIXES.length; this.variants.set(id, variant + 1);
     const rate = [.985, 1, 1.018][variant], level = [.97, 1, .95][variant];
+    const baseLevel = id === 'shotgun' ? .95 : .88;
     const baseId = WEAPON_CLIPS[id];
     const primaryId = baseId.endsWith('-blast') ? baseId + BLAST_SUFFIXES[variant] : baseId;
     const primary = this.sfxBuffers.get(primaryId) ?? this.sfxBuffers.get(baseId);
+    const bodyRecipe = WEAPON_BODY_CUES[id];
+    this.playCrisp(bodyRecipe, {
+      pan, distance, rate, level: WEAPON_BODY_LEVELS[id] * level, priority: 66,
+      group: bodyRecipe.id, stealOldest: true, fastAttack: true,
+    });
+    // Low-mag follower tick climb (last 30%) + empty-mag steel ping when magazine === 0 after the shot.
+    const mag = shotMagazine ?? (this.previousCombat?.weaponId === id ? this.previousCombat.magazine : undefined);
+    const cap = shotCapacity ?? (this.previousCombat?.weaponId === id ? this.previousCombat.magazineCapacity : undefined);
+    if (mag !== undefined && cap !== undefined && cap > 0) {
+      const ratio = Math.max(0, Math.min(1, mag / cap));
+      if (mag === 0) {
+        this.playCrisp(TACTICAL_CUES.emptyMagPing, {
+          pan: pan * .5, distance: distance * .3, delay: .028, level: .62, priority: 74,
+          group: TACTICAL_CUES.emptyMagPing.id, stealOldest: true, fastAttack: true,
+        });
+      } else if (ratio <= .30) {
+        const climb = 1 - ratio / .30;
+        const tickRate = .90 + climb * .58;
+        this.playCrisp(TACTICAL_CUES.lowMagTick, {
+          pan: pan * .5, distance: distance * .3, delay: .012, rate: tickRate, level: .42 + climb * .20, priority: 67,
+          group: TACTICAL_CUES.lowMagTick.id, stealOldest: true, fastAttack: true,
+        });
+      }
+    }
     if (primary) {
-      this.mixer!.play(primary, { bus: 'weapons', level: id === 'shotgun' ? level * .84 : level * .78, pan, distance, rate, priority: 65, group: primaryId });
+      this.mixer!.play(primary, { bus: 'weapons', level: level * baseLevel, pan, distance, rate, priority: 65, group: primaryId, fastAttack: true });
       if (id === 'shotgun') {
+        this.cancelPump();
         const pump = this.sfxBuffers.get('weapon-shotgun-pump');
-        if (pump) this.mixer!.play(pump, { bus: 'weapons', level: .68, pan, distance, rate: [.99, 1, 1.015][variant], delay: .34, priority: 58, group: 'weapon:shotgun:pump' });
+        if (pump) {
+          const pumpVoice = this.mixer!.play(pump, { bus: 'weapons', level: .68, pan, distance, rate: [.99, 1, 1.015][variant], delay: .285, priority: 58, group: 'weapon:shotgun:pump' });
+          if (pumpVoice) this.pumpVoices.push(pumpVoice);
+        }
         const shell = this.sfxBuffers.get('weapon-shotgun-shell');
         if (shell && this.rateLimit('shotgun-shell', .18)) {
-          this.mixer!.play(shell, { bus: 'impacts', level: .35, pan: pan + .26, distance, rate: [.97, 1.01, 1.04][variant], delay: .54, priority: 24, group: 'weapon:shotgun:shell' });
+          this.mixer!.play(shell, { bus: 'impacts', level: .35, pan: pan + .26, distance, rate: [.97, 1.01, 1.04][variant], delay: .485, priority: 24, group: 'weapon:shotgun:shell' });
         }
       } else if (id === 'pistol' || id === 'rifle') {
         const casing = this.sfxBuffers.get('weapon-brass-casing');
         if (casing && this.rateLimit('brass-casing', .15)) {
-          this.mixer!.play(casing, { bus: 'impacts', level: .19, pan: pan + .16 + .08 * variant, distance, rate: [.94, .98, 1.02][variant], delay: .15, priority: 18, group: 'weapon:casing' });
+          this.mixer!.play(casing, { bus: 'impacts', level: .36, pan: pan + .16 + .08 * variant, distance, rate: [.94, .98, 1.02][variant], delay: .15, priority: 18, group: 'weapon:casing' });
         }
       }
       return;
     }
     const buffer = this.buffer(recipe, variant);
-    if (buffer) this.mixer!.play(buffer, { bus: 'weapons', level: id === 'shotgun' ? level * .84 : level * .78, pan, distance, rate, priority: 65, group: recipe.id });
-    if (id === 'pistol' || id === 'shotgun' || id === 'rifle') this.cue(impactRecipe('shell'), { pan, distance, delay: id === 'shotgun' ? .32 : .15, level: .3 });
+    if (buffer) this.mixer!.play(buffer, { bus: 'weapons', level: level * baseLevel, pan, distance, rate, priority: 65, group: recipe.id, fastAttack: true });
+    if (id === 'pistol' || id === 'shotgun' || id === 'rifle') this.cue(impactRecipe('shell'), { pan, distance, delay: id === 'shotgun' ? .285 : .15, level: .36 });
   }
   private explosion(kind: 'small-explosion' | 'explosion' | 'large-explosion', pan: number, distance: number): void {
     if (!this.playImpact(kind, { pan, distance, level: kind === 'large-explosion' ? .92 : .88 }, 'explosion', .07)) return;
@@ -925,6 +970,8 @@ export class AudioSystem implements GameAudioDirector {
       return;
     }
     const duration = Math.max(.15, durationMs / 1000);
+    const weaponId = (this.previousCombat?.weaponId ?? 'rifle') as WeaponCueId;
+    const reloadRate = RELOAD_PITCH[weaponId] ?? 1.0;
     if (this.options.loadSamples !== false) {
       const steps: ReadonlyArray<readonly [string, number, number]> = resume
         ? [['reload-bolt-rack', Math.max(0, duration - .36), .72]]
@@ -933,7 +980,7 @@ export class AudioSystem implements GameAudioDirector {
       for (const [clipId, delay, level] of steps) {
         const sfx = this.sfxBuffers.get(clipId);
         if (!sfx) { missing = true; continue; }
-        const voice = this.mixer!.play(sfx, { bus: 'weapons', level, priority: 60, delay });
+        const voice = this.mixer!.play(sfx, { bus: 'weapons', level, rate: reloadRate, priority: 60, delay });
         if (voice) this.reloadVoices.push(voice);
       }
       if (!missing || this.reloadVoices.length > 0) return;
@@ -941,11 +988,16 @@ export class AudioSystem implements GameAudioDirector {
     const cues = resume ? [[Math.max(0, duration - .36)]] : [[0], [Math.max(.08, duration * .48 - .1)], [Math.max(.12, duration - .36)]];
     for (const [delay] of cues) {
       const buffer=this.buffer(impactRecipe('reload'));if(!buffer)return;
-      const voice = this.mixer!.play(buffer, { bus: 'weapons', level: .65, priority: 60, delay });
+      const voice = this.mixer!.play(buffer, { bus: 'weapons', level: .65, rate: reloadRate, priority: 60, delay });
       if (voice) this.reloadVoices.push(voice);
     }
   }
-  private cancelReload(): void { for (const voice of this.reloadVoices) this.mixer?.stop(voice); this.reloadVoices.length = 0; }
+  private cancelPump(): void { for (const voice of this.pumpVoices) this.mixer?.stop(voice, .012); this.pumpVoices.length = 0; }
+  private cancelReload(): void {
+    for (const voice of this.reloadVoices) this.mixer?.stop(voice);
+    this.reloadVoices.length = 0;
+    this.cancelPump();
+  }
   private stopStems(): void {
     if (this.context && this.stems.size) {
       this.musicPosition = (this.musicPosition + this.context.currentTime - this.musicStartedAt) % SCORE_LENGTH;

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type {WeaponId} from '../../game/combat/types';
 import {type Blow, HitSprings} from './HitSprings';
-import {type GunModel, WEAPON_FIT, WEAPON_MOTION} from '../weapons';
+import {type GunModel, sampleWeaponSlide, WEAPON_FIT, WEAPON_MOTION} from '../weapons';
 
 /** Feet may correct authored stance error, but never pull the actor off its native root. */
 export const MARINE_FOOT_CORRECTION = .12;
@@ -93,7 +93,12 @@ export class MarineMotion {
   private hitAmount = 0;
   private hitAngle = 0;
   private recoilLife = 0;
+  private slideAge = 10;
   private previousRecoil = 0;
+  get slideOffset(): number {
+    if (!this.weapon || this.dead || this.strength <= 0 || this.action) return 0;
+    return sampleWeaponSlide(this.weapon, this.slideAge) * this.strength * (this.reduced ? .25 : 1);
+  }
   private switchedFor = 1;
   private weapon: WeaponId | undefined;
   private action = '';
@@ -192,7 +197,7 @@ export class MarineMotion {
     this.strength = T.MathUtils.clamp(strength, 0, 1);
     this.reduced = reducedMotion;
     this.springs.setOptions(strength, reducedMotion);
-    if (reducedMotion || this.strength === 0) this.hitLife = this.hitRecover = this.recoilLife = 0;
+    if (reducedMotion || this.strength === 0) { this.hitLife = this.hitRecover = this.recoilLife = 0; this.slideAge = 10; }
   }
 
   /** The visual gait clock stays aligned with root travel through impact. */
@@ -245,6 +250,7 @@ export class MarineMotion {
     this.visualTime += dt;
     this.hitLife = Math.max(0, this.hitLife - dt);
     this.hitRecover = Math.max(0, this.hitRecover - dt);
+    this.slideAge += dt;
     this.stoppedFor = this.travel > 3 ? 0 : this.stoppedFor + dt;
     this.stride.x += vx * dt / UNIT;
     this.stride.y += vy * dt / UNIT;
@@ -306,9 +312,14 @@ export class MarineMotion {
     if (this.weapon !== weapon) {
       if (this.weapon !== undefined) this.switchedFor = 0;
       this.weapon = weapon;
+      this.slideAge = 10;
     }
     const feedback = WEAPON_MOTION[weapon];
-    if (recoil > this.previousRecoil + .08) this.recoilLife = Math.max(this.recoilLife, recoil);
+    if (recoil > this.previousRecoil + .08) {
+      this.recoilLife = Math.max(this.recoilLife, recoil);
+      this.slideAge = Math.min(dt * .5, .018);
+    }
+    if (reload > 0) this.slideAge = 10;
     this.previousRecoil = recoil;
     this.recoilLife *= Math.exp(-feedback.returnRate * dt);
     // 70° maximum at the spine, with the remaining 20° at the ribs. The sum
@@ -807,6 +818,7 @@ export class MarineMotion {
     this.stride.set(0, 0);
     this.vx = this.vy = this.lastVx = this.lastVy = this.leanX = this.leanZ = 0;
     this.hitLife = this.hitRecover = this.hitAmount = this.recoilLife = this.previousRecoil = 0;
+    this.slideAge = 10;
     this.stoppedFor = this.switchedFor = 1;
     this.weapon = undefined;
     this.action = '';

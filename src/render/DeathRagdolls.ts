@@ -50,8 +50,8 @@ const BODY_BUDGET={high:50,low:24} as const;
 /** A heavy body still on its haunches. Frozen now, it would sit there for good. */
 const upright=(r:RagdollRecord)=>r.clock<1.3&&(r.kg>80&&r.rise>.4||r.kg>150&&r.landed<0);
 const CROWD={high:30,low:12} as const,ADMISSIONS={high:4,low:2} as const;
-/** Resting angular damping of a limp limb. */
-const LIMP=1.8;
+/** Resting damping of heavy flesh. Limbs shed momentum faster than the trunk. */
+const LIMP=2.60,CORE_LINEAR_DAMP=.85,LIMB_LINEAR_DAMP=1.10,CORE_ANGULAR_DAMP=1.20;
 const MAX_CONTACTS=8,CONTACT_GAP=.14;
 /** How far each part is thrown about by the launch that carries the body. */
 const TRAIL:Record<PartRole,number>={core:0,spine:.25,sac:.7,head:.8,upper:.65,lower:1};
@@ -365,10 +365,11 @@ export class DeathRagdolls {
   let core=0;entries.forEach((e,i)=>{if((e.spec.role==='core'||e.spec.role==='spine')&&masses[i]>masses[core])core=i;});
   entries.forEach(({bone,spec,shape,origin},i)=>{
    const limb=spec.role==='upper'||spec.role==='lower',main=i===core;
-   const desc=RAPIER.RigidBodyDesc.dynamic().setTranslation(origin.x,origin.y,origin.z).setLinearDamping(.05).setAngularDamping(limb?LIMP:.35);
+   const desc=RAPIER.RigidBodyDesc.dynamic().setTranslation(origin.x,origin.y,origin.z).setLinearDamping(limb?LIMB_LINEAR_DAMP:CORE_LINEAR_DAMP).setAngularDamping(limb?LIMP:CORE_ANGULAR_DAMP);
    const body=world.createRigidBody(desc);
+   const rest=this.reduced?0:limb?(r.kg<50?Math.min(.05,kind.restitution):0):r.kg>=190?0:Math.min(.05,kind.restitution);
    const collider=world.createCollider(partCollider(RAPIER,shape).setMass(masses[i]).setCollisionGroups(main?CORE_GROUPS:GROUPS)
-    .setFriction(limb?.38:.7).setRestitution(this.reduced?0:limb?r.kg<50?kind.restitution:0:kind.restitution).setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max),body);
+    .setFriction(limb?.88:.95).setRestitution(rest).setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min),body);
    const part:Part={bone,role:spec.role,body,collider,shape,cloud:shape.points,bindLinear:bone.matrixWorld.clone().setPosition(0,0,0),mass:masses[i],
     inertia:masses[i]*Math.max(4e-4,shape.tip.lengthSq()*.16),anchor:new T.Vector3(),hinged:false,release:0,held:false,curl:0,twist:0,swing:0,at:origin.clone(),turn:new T.Quaternion(),
     low:Infinity,reach:shape.tip.length(),deep:0,cellX:0,cellZ:0,smooth:false,vx:0,vy:0,vz:0,wx:0,wy:0,wz:0,quietUntil:0,probed:0};
@@ -541,12 +542,12 @@ export class DeathRagdolls {
   const hash=((Math.imul(r.id|0,0x9e3779b1)>>>0)/4294967296);
   const rollSign=Math.abs(side)>.01?Math.sign(side):hash<.5?-1:1;
   const sideBias=Math.min(1,Math.abs(side)/.18);
-  const roll=(15+hash*4+sideBias*6)*rollSign,pitch=7.5+(1-hash)*2.5+sideBias*2.5,yaw=(hash-.5)*8+sideBias*3*rollSign;
-  const skid=Math.min(finisher?4.2:2.6,impulse/r.kg*(finisher?1.55:1.25));
+  const roll=(5+hash*2+sideBias*1)*rollSign,pitch=2.8+(1-hash)*1.2+sideBias*.8,yaw=(hash-.5)*2.4+sideBias*1.0*rollSign;
+  const skid=Math.min(finisher?1.8:1.1,impulse/r.kg*(finisher?1.1:.85));
   for(const part of r.parts){
    const limb=part.role==='upper'||part.role==='lower';
    part.vx+=dx*skid*(limb?.7:1);part.vz+=dz*skid*(limb?.7:1);
-   part.vy+=limb?.45:1.25;
+   part.vy+=limb?.14:.32;
    if(!limb){
     part.wx+=dx*roll+dz*pitch;part.wy+=yaw;part.wz+=dz*roll-dx*pitch;
     this.writeAngular(part);
@@ -627,21 +628,20 @@ export class DeathRagdolls {
   const seconds=Math.max(.05,flight.seconds*plan.loft),core=r.core!;
   let low=Infinity;for(let i=1;i<core.cloud.length;i+=3)low=Math.min(low,core.cloud[i]);
   const drop=core.at.y+low-r.rootPosition.y;
-  const rise=T.MathUtils.clamp((-Math.max(0,drop)/seconds+BODY_GRAVITY*seconds/2)*(this.reduced?.45:1),plan.hop*calm,8);
+  const rise=T.MathUtils.clamp((-Math.max(0,drop)/seconds+BODY_GRAVITY*seconds/2)*(this.reduced?.45:1),0,plan.hop*calm);
   const force=T.MathUtils.clamp(speed/24,.5,1),tumble=plan.tumble*force*calm*(this.reduced?.3:1);
   // Top over bottom, away from the blow, with a twist that differs per body.
   const yaw=((Math.imul(r.id|0,0x9e3779b1)>>>0)/4294967296-.5)*tumble*.8;
   const ox=dz*tumble,oz=-dx*tumble,cx=core.at.x+core.shape.center.x,cy=core.at.y+core.shape.center.y,cz=core.at.z+core.shape.center.z;
   const lag=Math.min(3.4,speed*.075)*calm;
-  // Preserve the local flinch already in progress on the first launch.
-  // Redirects start a new arc, so never stack two whole-body tumbles.
-  const carry=r.pending && r.whole && !this.reduced ? .65 : 0;
+  // Preserve a small fraction of angular whip on first launch without stacking linear speed.
+  const carryAng=r.pending && r.whole && !this.reduced ? .12 : 0;
   for(const part of r.parts){
    const c=part.shape.center,rx=part.at.x+c.x-cx,ry=part.at.y+c.y-cy,rz=part.at.z+c.z-cz,trail=r.whole?TRAIL[part.role]*lag:0;
-   part.wx=ox+carry*part.wx;part.wy=yaw+carry*part.wy;part.wz=oz+carry*part.wz;
-   part.vx=yaw*rz-oz*ry-dx*trail+carry*part.vx;
-   part.vy=rise+oz*rx-ox*rz-trail*.3+carry*Math.max(0,part.vy);
-   part.vz=ox*ry-yaw*rx-dz*trail+carry*part.vz;
+   part.wx=ox+carryAng*part.wx;part.wy=yaw+carryAng*part.wy;part.wz=oz+carryAng*part.wz;
+   part.vx=yaw*rz-oz*ry-dx*trail;
+   part.vy=rise+oz*rx-ox*rz-trail*.18;
+   part.vz=ox*ry-yaw*rx-dz*trail;
    this.writeLinear(part);this.writeAngular(part);
   }
   r.lean.set(dx,dz);r.peak=core.at.y;r.bounced=false;
@@ -670,11 +670,9 @@ export class DeathRagdolls {
  }
  private touchDown(r:RagdollRecord,ride:Carriage){
   ride.flying=false;ride.idle=0;
-  // The native arc either ran out, or a wall cut it short.
-  const cut=ride.seconds>.045,speed=Math.hypot(ride.vx,ride.vz);
-  // Still off the deck, it drifts on for the rest of its fall.
-  const aloft=(r.lowestY??0)>r.rootPosition.y+.1;
-  const kept=speed?(cut?Math.min(5.5,speed*.24):Math.min(aloft?7.5:6,speed*(aloft?.5:.34)))/speed:0;
+  const speed=Math.hypot(ride.vx,ride.vz);
+  // Hand the body back to heavy deck friction with a restrained skid carry.
+  const kept=speed?Math.min(2.2,speed*.18)/speed:0;
   for(const part of r.parts){part.vx+=ride.vx*kept;part.vz+=ride.vz*kept;this.writeLinear(part);}
   if(!r.whole)this.shatter(r);
   this.measureEnergy(r);
@@ -716,19 +714,18 @@ export class DeathRagdolls {
   for(const r of woken)this.release(r);
   for(const r of this.records.values()){
    if(r.settled||r.carriage?.flying)continue;
-   // Blast overpressure scales with projected area (~kg^0.42) so heavy corpses
-   // still heave and rock instead of staying glued to the floor, while keeping
-   // clear weight contrast against light corpses.
-   const area=r.kg>70?Math.pow(r.kg/70,.42):1,heavy=r.kg>150,giant=r.kg>300;
-   const gain=impulse*area*(this.reduced?.35:1)/r.kg,cap=giant?2.6:heavy?3.1:6.5;let moved=false;
+   // Heavy corpses stay anchored under blasts — no projected-area trampoline amplification.
+   const heavy=r.kg>150,giant=r.kg>=190;
+   const gain=impulse*(this.reduced?.35:1)/r.kg,cap=giant?.45:heavy?1.4:3.6;let moved=false;
    for(const part of r.parts){
     const c=part.shape.center,dx=part.at.x+c.x-x,dz=part.at.z+c.z-z,distance=Math.hypot(dx,dz);
     if(distance>=radius)continue;
-    const push=Math.min(cap,gain*(1-distance/radius)*(part.role==='lower'?1.25:1)),near=Math.max(.15,distance);
+    const push=Math.min(cap,gain*(1-distance/radius)*(part.role==='lower'?1.15:1)),near=Math.max(.15,distance);
     const nx=dx/near,nz=dz/near;
-    part.vx+=nx*push;part.vz+=nz*push;part.vy+=push*(giant?.55:heavy?.38:.5);this.writeLinear(part);
+    const vy=giant?Math.min(.12,push*.24):heavy?Math.min(.22,push*.24):push*.28;
+    part.vx+=nx*push;part.vz+=nz*push;part.vy+=vy;this.writeLinear(part);
     if(heavy&&part.role!=='upper'&&part.role!=='lower'){
-     const roll=Math.min(3.5,push*(giant?.7:.9));
+     const roll=Math.min(giant?.8:1.6,push*(giant?.55:.7));
      part.wx+=nz*roll;part.wz-=nx*roll;this.writeAngular(part);
     }
     moved=true;
@@ -810,7 +807,7 @@ export class DeathRagdolls {
   const shape=fitPart(points,this.point.set(0,0,0),true)!,desc=partCollider(RAPIER,shape);
   host.shape=shape;host.reach=shape.tip.length();
   host.collider.setShape(desc.shape);host.collider.setTranslationWrtParent(desc.translation);host.collider.setRotationWrtParent(desc.rotation);
-  host.collider.setMass(mass);host.collider.setCollisionGroups(CORE_GROUPS);host.collider.setFriction(.7);host.collider.setRestitution(0);
+  host.collider.setMass(mass);host.collider.setCollisionGroups(CORE_GROUPS);host.collider.setFriction(.95);host.collider.setRestitution(0);host.collider.setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Min);
   for(const node of r.hierarchy)if(node.part!==host)node.part=undefined;
   r.parts=[host];r.core=host;r.joints=[];r.supports.length=0;r.welded=true;
   host.cloud=shape.points;this.footing(r,true);host.mass=mass;host.inertia=mass*Math.max(.01,r.model.height*r.model.height*.06);
@@ -963,13 +960,12 @@ export class DeathRagdolls {
   }
   if(!ride.moved){if(++ride.idle>2)r.carriage=undefined;return;}
   ride.moved=false;ride.idle=0;
-  // On the deck the body slides on its own. Only rein in a growing gap.
+  // On the deck the body slides on its own. Gently rein in drift without snapping limbs.
   const ex=ride.nx-r.anchor.x,ez=ride.nz-r.anchor.z,gap=Math.hypot(ex,ez);
   if(gap<.22)return;
-  const pull=Math.min(3.5,(gap-.22)*9)*Math.min(1,dt*30);
+  const pull=Math.min(2.0,(gap-.22)*6)*Math.min(1,dt*30);
   for(const part of r.parts){part.vx+=ex/gap*pull;part.vz+=ez/gap*pull;this.writeLinear(part);}
   r.energy+=r.kg*pull*pull*.5+r.kg*pull*2;
-  if(gap>.56)this.shift(r,ex/gap*(gap-.56),ez/gap*(gap-.56));
  }
  private shift(r:RagdollRecord,dx:number,dz:number){
   for(const part of r.parts){
@@ -1201,8 +1197,8 @@ export class DeathRagdolls {
   const u=level/10,heavy=r.kg>150?1.4:1;
   for(const p of r.parts){
    const limb=p.role==='upper'||p.role==='lower';
-   p.body.setLinearDamping(.05+(1.2*u+13*u*u*u)*heavy);
-   p.body.setAngularDamping((limb?LIMP:.35)+((limb?2.2:3.2)*u+18*u*u*u)*heavy);
+   p.body.setLinearDamping((limb?LIMB_LINEAR_DAMP:CORE_LINEAR_DAMP)+(1.2*u+13*u*u*u)*heavy);
+   p.body.setAngularDamping((limb?LIMP:CORE_ANGULAR_DAMP)+((limb?2.2:3.2)*u+18*u*u*u)*heavy);
   }
  }
  private emitted=0;

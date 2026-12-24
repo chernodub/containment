@@ -713,15 +713,21 @@ export class CombatSystem {
     const penetration = single && (round.pierce || rounds || this.#modifiers.penetrationBonus > 0) ? 2 : weapon.penetration;
     return Array.from({ length: weapon.pellets }, (_, index) => {
       const gap = weapon.pellets > 1 ? spreadRadians / (weapon.pellets - 1) : 0;
-      const fanOffset = -spreadRadians / 2 + gap * index;
+      const linearT = weapon.pellets > 1 ? -1 + (2 * index) / (weapon.pellets - 1) : 0;
+      // Mild center-weighted shotgun fan: outer edges remain fixed while inner pellets tighten slightly.
+      const weightedT = Math.sign(linearT) * (0.72 * Math.abs(linearT) + 0.28 * linearT * linearT);
+      const fanOffset = weapon.pellets > 1 ? weightedT * (spreadRadians / 2) : 0;
       // Mirror a small inner-pellet shift; fixed edges and bounded gaps keep close shots reliable.
       const inner = index > 0 && index < weapon.pellets - 1;
       const spreadOffset = weapon.pellets === 1
         ? sample * spreadRadians / 2
         : fanOffset + (inner ? Math.sign(fanOffset) * sample * gap * 0.1 : 0);
+      // Deterministic ±4% pellet speed variance for organic shotgun travel depth.
+      const pelletSample = (((ammo.shotSequence + 1) * 0.618033988749895 + index * 0.381966011250105) % 1) * 2 - 1;
+      const pelletSpeedScale = weapon.pellets > 1 ? 1 + pelletSample * 0.04 : 1;
       return {
         form, charged,
-        speed: weapon.projectileSpeed * (form==='Prism'||charged?1.35:form==='Daybreak'?.86:1) * round.speed,
+        speed: weapon.projectileSpeed * (form==='Prism'||charged?1.35:form==='Daybreak'?.86:1) * round.speed * pelletSpeedScale,
         radius: weapon.projectileRadius, angle: aimAngle + spreadOffset,
         penetration: form==='Hail'||form==='Driver'&&charged ? 2 : penetration,
         ...(rounds ? {pierceBonus: boonStat(this.#build, 'piercing-rounds', 'bonus') / 100} : {}),

@@ -59,14 +59,14 @@ export class MixEngine {
     this.musicFocus = context.createGain();
     this.musicFilter = context.createBiquadFilter(); this.musicFilter.type = 'lowpass'; this.musicFilter.frequency.value = 20000;
     const compressor = context.createDynamicsCompressor();
-    compressor.threshold.value = -6; compressor.knee.value = 8; compressor.ratio.value = 3.5;
+    compressor.threshold.value = -10; compressor.knee.value = 8; compressor.ratio.value = 3.0;
     compressor.attack.value = .006; compressor.release.value = .12;
     const limiter = context.createWaveShaper(), curve = new Float32Array(4097);
     for (let i = 0; i < curve.length; i++) curve[i] = .96 * Math.tanh((i / (curve.length - 1) * 2 - 1) / .96);
     limiter.curve = curve; limiter.oversample = '2x';
     this.effects.connect(this.master); this.music.connect(this.musicFilter).connect(this.musicFocus).connect(this.duckMusic).connect(this.master);
     this.master.connect(compressor).connect(limiter).connect(context.destination);
-    this.reverbInput = context.createGain(); this.reverbInput.gain.value = .13;
+    this.reverbInput = context.createGain(); this.reverbInput.gain.value = .24;
     for (let i = 0; i < 2; i++) {
       const convolver = context.createConvolver(), gain = context.createGain(); gain.gain.value = 0;
       this.reverbInput.connect(convolver).connect(gain).connect(this.effects);
@@ -151,7 +151,7 @@ export class MixEngine {
     gain.gain.setValueAtTime(0, start); gain.gain.linearRampToValueAtTime(level, start + attackSec);
     if (!source.loop) {
       const played = duration / rate;
-      const releaseSec = options.fastAttack || options.bus === 'confirm' ? Math.min(.018, played * .45) : .018;
+      const releaseSec = options.fastAttack || options.bus === 'confirm' ? Math.min(.006, played * .18) : .018;
       gain.gain.setValueAtTime(level, start + Math.max(attackSec, played - releaseSec));
       gain.gain.linearRampToValueAtTime(0, start + played);
     }
@@ -295,7 +295,7 @@ export class MixEngine {
     const next = 1 - this.reverbIndex, bank = this.reverbs[next];
     this.loadImpulse(next, seconds, damping);
     const now = this.context.currentTime;
-    bank.gain.gain.setTargetAtTime(.5, now, .24);
+    bank.gain.gain.setTargetAtTime(.58, now, .24);
     current.gain.gain.setTargetAtTime(0, now, .24);
     this.reverbIndex = next;
   }

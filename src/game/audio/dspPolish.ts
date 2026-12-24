@@ -96,11 +96,11 @@ function applyBiquad(samples: Float32Array, coeffs: BiquadCoeffs): void {
 function filterChain(preset: DspPreset, rate: number): BiquadCoeffs[] {
   switch (preset) {
     case 'ballistic':
-      return [highpassCoeffs(38, 0.707, rate), lowshelfCoeffs(110, 2.0, rate), peakingCoeffs(3400, -2.2, 1.1, rate), lowpassCoeffs(10500, 0.707, rate)];
+      return [highpassCoeffs(38, 0.707, rate), lowshelfCoeffs(85, 3.0, rate), lowshelfCoeffs(110, 2.0, rate), peakingCoeffs(3400, 1.8, 1.0, rate), lowpassCoeffs(10500, 0.707, rate)];
     case 'mechanical':
       return [highpassCoeffs(55, 0.707, rate), lowshelfCoeffs(180, 1.4, rate), peakingCoeffs(3600, 0.5, 1.0, rate), lowpassCoeffs(10500, 0.707, rate)];
     case 'energy':
-      return [highpassCoeffs(40, 0.707, rate), lowshelfCoeffs(130, 2.2, rate), highshelfCoeffs(2800, -3.8, rate), lowpassCoeffs(7800, 0.707, rate)];
+      return [highpassCoeffs(40, 0.707, rate), lowshelfCoeffs(130, 2.2, rate), highshelfCoeffs(2800, -0.5, rate), lowpassCoeffs(12000, 0.707, rate)];
     case 'heavy-impact':
       return [highpassCoeffs(30, 0.707, rate), lowshelfCoeffs(90, 2.2, rate), peakingCoeffs(3600, 0.8, 1.0, rate), lowpassCoeffs(10500, 0.707, rate)];
     case 'creature':

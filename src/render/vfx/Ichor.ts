@@ -101,8 +101,8 @@ export class Ichor {
     return !this.frustum||this.frustum.intersectsSphere(this.sphere);
   }
 
-  private get capacity(){return this.low?88:MARKS;}
-  private get dropLimit(){return this.low?24:DROPS;}
+  private get capacity(){return this.low?112:MARKS;}
+  private get dropLimit(){return this.low?40:DROPS;}
 
   private recycle(m:Mark){
     m.owner=undefined;
@@ -206,9 +206,9 @@ export class Ichor {
   spray(p:T.Vector3,angle:number,power:number,rebound=false,heavySplash=false){
     if(!this.deck||!this.visible(p,2))return;
     const inset=rebound?.56:.16;
-    // Normal hits stamp compact 0.65×0.45m splatters; heavy/lethal/shotgun blasts stamp 1.5–1.85m pools.
-    const splatLen=heavySplash?Math.min(1.85,1.48*power):Math.min(0.95,0.68*power);
-    const splatWid=heavySplash?Math.min(1.32,1.02*power):Math.min(0.66,0.46*power);
+    // Normal hits stamp crisp ~0.85×0.58m splatters (1.25× width); heavy/lethal/shotgun blasts stamp 1.5–1.85m pools.
+    const splatLen=heavySplash?Math.min(1.85,1.48*power):Math.min(1.18,0.85*power);
+    const splatWid=heavySplash?Math.min(1.32,1.02*power):Math.min(0.82,0.58*power);
     this.stamp(Print.Splash,p.x+Math.cos(angle)*inset,p.z+Math.sin(angle)*inset,angle,splatLen,splatWid,heavySplash?.88:.76);
     const count=this.reduced?3:Math.ceil((this.low?5:10)*power);
     for(let i=0;i<count;i++){

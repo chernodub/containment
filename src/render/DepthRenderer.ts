@@ -103,7 +103,7 @@ import {applyRoomMood} from './lighting/applyRoomMood';
 
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {MAT,box,ball,rod,marine,alien,nest,updateNest,disposeModel,freezeCorpse,type ActorModel} from './models';
-import {bodyClass} from './physics/bodyTypes';
+import {WEAPON_IMPULSE, bodyClass} from './physics/bodyTypes';
 import {canOccupyExpedition,expeditionTemplate} from '../game/world/expeditionGeometry';
 import type {DepthGame,GameEffect} from '../DepthGame';
 import type {RunNode,RoomTemplate} from '../game/roguelike/types';
@@ -116,6 +116,7 @@ function logicalExtent(pixels:number,ratio:number){
 }
 
 const UNIT=32;
+const MUZZLE_PEAK:Readonly<Record<WeaponId,number>>={pistol:16,rifle:20,shotgun:34,plasma:18,rocket:28};
 const PREPARATION_CANCELLED=Symbol('graphics-generation-replaced');
 export type RoomPreparationTiming={room:string;started:number;total:number;phases:Record<string,number>;compilePasses:number;textureUploads:number;programsBefore:number;programsAfter:number;materialProfiles:number};
 type Corpse={
@@ -144,6 +145,9 @@ export class DepthRenderer {
  private presentationHold=new PresentationHold();private marineDeathStarted=false; // M10
  private readonly overdriveReactions=new OverdriveReactions();
  private nextImpactKick=0;
+ private nextMicroHitKick=0;
+ private readonly residualKick={x:0,z:0};
+ private readonly heavyFootstep=(worldPos:T.Vector3,_foot:'L'|'R',boss:boolean)=>this.bodyImpacts.footstep(boss?'warden':'brute',worldPos.x,worldPos.z);
  private readonly tumbles=new Map<number,Tumble>();
  private readonly chargeTracks=new Map<number,{x:number;y:number;dirX:number;dirZ:number;peakSpeed:number;active:boolean;slammed:boolean;hitMarine:boolean}>();
  private readonly chargeTrackPool:Array<{x:number;y:number;dirX:number;dirZ:number;peakSpeed:number;active:boolean;slammed:boolean;hitMarine:boolean}>=[];
@@ -265,7 +269,7 @@ export class DepthRenderer {
   for(const material of Object.values(MAT))optimizeLocalLights(material);
   this.surfaces=new EnvironmentMaterials(this.renderer.capabilities.getMaxAnisotropy());this.floorMaterial=this.surfaces.floor;this.materialWarmup=new MaterialWarmup(this.surfaces);this.scene.add(this.materialWarmup.root);this.materialWarmup.register(this.title.root);this.materialWarmup.register(this.conditionVisuals.root);this.pincerPresentation.registerWarmup(root=>this.materialWarmup.register(root));this.conditionVisuals.update(null,false,false);
   this.scene.add(this.world,this.player.root,this.pickupInstances.root);this.materialWarmup.register(this.pickupInstances.root);
-  this.muzzle=new T.PointLight(0xffc679,0,4.2,2);this.scene.add(this.muzzle);
+  this.muzzle=new T.PointLight(0xffc679,0,5.5,2);this.scene.add(this.muzzle);
   this.effects=new AttackEffects(this.scene,undefined,this.world);this.effects.setPriorityScene(this.hudScene);
   this.afflictions.setVfxEngine(this.effects.vfx);
   this.materialWarmup.register(this.effects.vfx.root);
@@ -366,7 +370,7 @@ export class DepthRenderer {
  }
  private applyQuality(){
   this.bodyImpacts.low=this.tier==='low';this.bodyImpacts.reduced=!!this.motionQuery?.matches;
-  this.remains.motion=this.motionQuery?.matches?0:Math.min(this.options.screenShake,this.options.flashIntensity);
+  this.remains.motion=this.motionQuery?.matches?0:1;
   if(this.tier==='low')this.reflection?.releasePrograms();this.pickupInstances?.setLow(this.tier==='low');this.shadowsDirty=true;if(this.muzzle)this.muzzle.visible=this.options.dynamicLights;this.lighting?.setQuality(this.tier,this.options.dynamicLights,this.options.atmosphere,this.options.flashIntensity*(this.motionQuery?.matches?.5:1),this.options.shadows,this.graphicsAblation==='halfLightPool');this.renderer.shadowMap.enabled=!!this.lighting?.shadowed;this.post?.setOptions(this.motionQuery?.matches?{...this.options,distortion:false,lensEffects:false}:this.options,this.tier);this.effects?.setOptions({...this.options,tier:this.tier,reducedMotion:!!this.motionQuery?.matches});this.interimAbilities?.setOptions?.(this.options,this.tier,!!this.motionQuery?.matches);this.afflictions?.setOptions({...this.options,tier:this.tier,reducedMotion:!!this.motionQuery?.matches});this.atmosphere?.setOptions(this.graphicsAblation==='atmosphereLayers'?{atmosphere:false}:this.options,this.tier,!!this.motionQuery?.matches);this.backdrop?.setQuality(this.tier);this.player?.setFlashIntensity?.(this.options.flashIntensity);for(const actor of this.actors?.values()??[])actor.setFlashIntensity?.(this.options.flashIntensity);this.queen?.setFlashIntensity?.(this.options.flashIntensity);for(const corpse of this.corpses??[])corpse.model.setFlashIntensity?.(this.options.flashIntensity);setCeilingQuality(this.world,this.tier==='high');setOriginalShipKitQuality(this.world,this.tier==='high');setEnvironmentalStoryOptions(this.world,this.tier==='high'&&this.options.atmosphere);this.resize();}
  // The compositor retains the last presented canvas while a modal is open.
  // A resize (including quality/recovery), late asset or new effect needs a fresh draw.
@@ -796,7 +800,7 @@ export class DepthRenderer {
   this.effects.setWorld(this.world,this.room.walls);
   this.bodyImpacts.clear();this.ragdolls.onContact=this.bodyImpacts.contact;
   for(const m of this.actors.values()){this.pincerPresentation.releaseActor(m);this.actorPool.release(m);}this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;
-  this.nextImpactKick=0;this.tumbles.clear();this.clearChargeTracks();this.marineDeathStarted=false;this.presentationHold?.reset();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.pickupInstances?.clear();this.effects.clear();this.supportSetup.clearReturns();this.interimAbilities.clear();this.afflictions.clear();this.pendingShots=[];this.muzzleLife=0;this.recoil=0;this.buildSignature?.reset();this.buildLooks.reset();
+  this.nextImpactKick=0;this.nextMicroHitKick=0;this.residualKick.x=this.residualKick.z=0;this.tumbles.clear();this.clearChargeTracks();this.marineDeathStarted=false;this.presentationHold?.reset();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.pickupInstances?.clear();this.effects.clear();this.supportSetup.clearReturns();this.interimAbilities.clear();this.afflictions.clear();this.pendingShots=[];this.muzzleLife=0;this.recoil=0;this.buildSignature?.reset();this.buildLooks.reset();
   // The marine survives room changes, but pending casts and death poses do not.
   this.player.resetMotion();
   const t=expeditionTemplate(node),w=t.width/UNIT,h=t.height/UNIT;this.roomWidth=w;this.roomHeight=h;
@@ -1008,7 +1012,7 @@ export class DepthRenderer {
     this.cameraRig?.impactImpulse(blastAngle,.14,(Math.sin(blastAngle)>=0?.0035:-.0035));
     this.post.pulseImpact({vignette:.22,chroma:.45,bloom:.38});
    }
-   this.ragdolls.disturb(x,z,(effect.radius??48)/UNIT*1.35,620);
+   this.ragdolls.disturb(x,z,(effect.radius??48)/UNIT*1.35,220);
   }
   if(effect.type==='wall-slam'){
    if((effect.impulse??0)>900)this.ragdolls.disturb(x,z,1.5,170);
@@ -1021,8 +1025,31 @@ export class DepthRenderer {
   if(effect.type==='shot'){
    this.recoil=1;
    if(effect.weapon)this.recoilWeapon=effect.weapon;
-   this.cameraRig?.weaponKick(effect.angle??0,effect.weapon);
-   if(this.pendingShots.length<4)this.pendingShots.push(effect);
+   const shotAngle=effect.angle??0;
+   const shake=reducedMotion?0:this.options.screenShake;
+   if(effect.weapon==='shotgun'){
+    this.cameraRig?.weaponKick(shotAngle,effect.weapon,1,0);
+    if(shake>0){
+     const rollSign=Math.sin(shotAngle)>=0?1:-1;
+     this.cameraRig?.addTrauma(.16);
+     this.cameraRig?.punch(.014,110,'out');
+     this.cameraRig?.addRoll(rollSign*.004);
+     this.post.pulseImpact({vignette:.14,bloom:.25});
+    }
+   }else if(effect.weapon==='rocket'){
+    this.cameraRig?.weaponKick(shotAngle,effect.weapon,1,0);
+    if(shake>0){
+     const rollSign=Math.sin(shotAngle)>=0?1:-1;
+     this.cameraRig?.addTrauma(.26);
+     this.cameraRig?.punch(.024,180,'out');
+     this.cameraRig?.addRoll(rollSign*.004);
+     this.post.pulseImpact({vignette:.22,chroma:.35,bloom:.35});
+    }
+   }else{
+    this.cameraRig?.weaponKick(shotAngle,effect.weapon);
+    if(shake>0&&effect.weapon==='rifle')this.cameraRig?.addTrauma(.032);
+   }
+   if(this.pendingShots.length<4)this.pendingShots.push({...effect,precision:effect.precision});
    return;
   }
   if(effect.type==='recovery-stagger'&&effect.id!==undefined)this.actors.get(effect.id)?.recoveryStagger?.();
@@ -1058,12 +1085,13 @@ export class DepthRenderer {
   if(effect.lethal&&effect.targetId!==undefined){
    const hasSource=effect.sourceX!==undefined&&effect.sourceY!==undefined;
    const hitAngle=hasSource?Math.atan2(effect.y-effect.sourceY!,effect.x-effect.sourceX!):(effect.angle??0);
+   const weapon=effect.grenade?'grenade':effect.weapon;
    this.deathHits.set(effect.targetId,{
-    x,z,angle:hitAngle,weapon:effect.weapon,pellets:effect.pellets,
+    x,z,angle:hitAngle,weapon,pellets:effect.pellets,
     sourceX:hasSource?effect.sourceX!/UNIT:undefined,
     sourceZ:hasSource?effect.sourceY!/UNIT:undefined,
-    impulse:effect.impulse,
-    upward:effect.weapon==='rocket'?.34:(effect.weapon==='shotgun'&&(effect.pellets??1)>=3)?.28:undefined,
+    impulse:effect.impulse??(effect.grenade?WEAPON_IMPULSE.grenade:undefined),
+    upward:effect.weapon==='rocket'?.34:effect.grenade?.32:(effect.weapon==='shotgun'&&(effect.pellets??1)>=3)?.28:undefined,
     precision:!!effect.precision,
     plateBroken:!!effect.plateBroken,
     exposedHit:!!effect.exposedHit,
@@ -1128,10 +1156,17 @@ export class DepthRenderer {
    const rollSign=((effect.targetId??Math.round((effect.angle??0)*10))&1)?1:-1;
    if(!reducedMotion&&(effect.lethal||effect.plateBroken||pellets>=3||hasCrit)&&this.time>=this.nextImpactKick){
     this.nextImpactKick=this.time+.065;
+    this.nextMicroHitKick=Math.max(this.nextMicroHitKick,this.time+.055);
     const big=effect.weapon==='shotgun'||rocketHit||!!effect.plateBroken;
     const kickAmt=big?.082:effect.weapon==='rifle'?.036:.052;
     this.cameraRig.impactImpulse(effect.angle??0,kickAmt);
     this.cameraRig.addTrauma(big?.16:.075);
+   }else if(!reducedMotion&&this.time>=this.nextMicroHitKick){
+    this.nextMicroHitKick=this.time+.055;
+    const microKick=effect.weapon==='shotgun'||effect.weapon==='pistol'?.018:effect.weapon==='plasma'?.016:effect.weapon==='rocket'?.018:.012;
+    const microTrauma=effect.weapon==='shotgun'?.032:effect.weapon==='plasma'?.028:effect.weapon==='pistol'?.024:effect.weapon==='rocket'?.032:.018;
+    this.cameraRig.impactImpulse(effect.angle??0,microKick);
+    this.cameraRig.addTrauma(microTrauma);
    }
    if(hasCrit&&!reducedMotion)this.cameraRig.punchIn(effect.plateBroken?.024:.018,140);
    if((effect.plateBroken||heavyKill||rocketHit)&&!reducedMotion)this.cameraRig.addRoll(rollSign*.0035);
@@ -1372,14 +1407,25 @@ export class DepthRenderer {
   }
   this.bodyImpacts.wallImpact(e.id,family,(e.x+dirX*e.radius)/UNIT,.85,(e.y+dirZ*e.radius)/UNIT,-dirX,-dirZ,kg,T.MathUtils.clamp(speed,4.5,10.5));
  }
- private tumble(model:ActorModel,id:number,game:DepthGame,dt:number){
+ private tumble(model:ActorModel,id:number,family:string,game:DepthGame,dt:number){
   const flight=game.flight(id);
   let pose=this.tumbles.get(id);
   if(!pose){
    if(!flight)return;
    pose=new Tumble();this.tumbles.set(id,pose);
   }
-  if(!pose.pose(model,flight,dt,!!this.motionQuery?.matches))this.tumbles.delete(id);
+  const active=pose.pose(model,flight,dt,!!this.motionQuery?.matches);
+  if(dt>0&&pose.elevation<.065){
+   const speed=flight
+    ?Math.min(14,flight.speed/UNIT*Math.exp(-.004*flight.age))
+    :Math.hypot(pose.exit.x,pose.exit.z);
+   if(speed>=.9){
+    const dirX=flight?Math.cos(flight.angle):pose.exit.x;
+    const dirZ=flight?Math.sin(flight.angle):pose.exit.z;
+    this.bodyImpacts.skid(id,family,model.root.position.x,model.root.position.z,dirX,dirZ,speed);
+   }
+  }
+  if(!active)this.tumbles.delete(id);
   if(dt>0&&flight)this.effects.ichor.flight(id,model.root.position,pose.elevation+model.height*.42,flight);
   else if(dt>0)this.effects.ichor.slide(id,model.root.position,pose.elevation<.065,.54);
  }
@@ -1601,6 +1647,11 @@ export class DepthRenderer {
     this.scene.add(model.root);
     this.contextResources?.track(model.root);
    }
+   if(!e.pod&&(e.type==='brute'||e.champion==='warden'||e.champion==='matron')){
+    model.onFootstep=this.heavyFootstep;
+   }else if(model.onFootstep){
+    model.onFootstep=undefined;
+   }
    this.tumbles.get(e.id)?.restore(model);
    const position=this.motion.enemy(e);
    model.setColliderDebug?.(this.colliderDebug,e.radius/UNIT);if(Number.isFinite(e.x)&&Number.isFinite(e.y))model.root.position.set(position.x/UNIT,0,position.y/UNIT);{const ud=model.root.userData;const base=(ud.swarmBaseScale??=model.root.scale.clone()) as T.Vector3;model.root.scale.copy(base).multiplyScalar(e.fodder?FODDER_VISUAL_SCALE:1);}model.setStageLight?.(blackout?1-.88*T.MathUtils.smoothstep(Math.hypot(e.x-p.x,e.y-p.y),170,260):1);const status=game.boonStatuses(e.id);model.setAffliction?.(status);model.root.userData.visualStatus=status;model.setMotionOptions?.(this.options.screenShake,!!this.motionQuery?.matches);model.setExposed?.(e.maxArmor>0&&e.armor===0);model.setThreat?.(e.windupMs||(e.broodRemainingMs??0),e.broodRemainingMs?'spit':e.pendingAttack,e.champion,e.alpha);/* I13: presentation follows authoritative guardian clocks. */model.setBossState?.(e.champion||(e.type==='brute'&&e.maxArmor>0&&e.armor<=0)?e.stunRemainingMs??0:0,e.broodRemainingMs??0,e.chargeMs,e.specialCooldownMs,e.champion?Math.atan2(p.y-e.y,p.x-e.x):undefined);if(e.pod)model.setPodCountdown?.(e.podRemainingMs??0,e.podStage,e.podProgress);const ordinary=!e.champion&&!e.pod;
@@ -1636,7 +1687,7 @@ export class DepthRenderer {
    const pose=this.pincerPresentation.retreatPose(model,game,e,UNIT,enemyMotionAim(e,p),stride,this.playerVelocity);
    model.animate(this.time+e.id,pose.stride,pose.angle,0,0,this.playerVelocity);
    this.pincerPresentation.bossPose(model,e,game,UNIT);
-   this.tumble(model,e.id,game,dt);
+   this.tumble(model,e.id,e.champion??e.type,game,dt);
    setActorLOD(model.root,!e.pod&&!e.elite&&!e.champion&&(this.actorLODStudy==='low'||this.actorLODStudy!=='full'&&(e.x-p.x)**2+(e.y-p.y)**2>Math.max((3*UNIT)**2,this.lodDistances[3])));}
   // Every unique snapshot ID now has an actor, including replacements.
   // Only rebuild the membership set when the map contains extra actors.
@@ -1659,16 +1710,16 @@ export class DepthRenderer {
    const bar=this.healthEntries[healthCount++],position=this.motion.enemy(e),actor=this.actors.get(e.id);
    bar.id=e.id;
    bar.x=position.x/UNIT;bar.z=position.y/UNIT;bar.height=(actor?.height??1)+Math.max(0,actor?.body.position.y??0)*(this.tumbles.has(e.id)?1:0);
-   bar.health=e.health;bar.maxHealth=e.maxHealth;bar.elite=e.elite||!!e.champion;
+   bar.health=e.health;bar.maxHealth=e.maxHealth;bar.family=e.type;bar.boss=!!e.champion;bar.elite=e.elite||!!e.champion;
    bar.power=e.elitePower;
    bar.protected=this.effects.elite.protectedIds.has(e.id);
    bar.armor=e.armor;bar.maxArmor=e.maxArmor;
    const impact=this.hitPips.get(e.id);
    bar.hits=impact?.count;
-   bar.loss=impact?.loss&&impact.at!==undefined?impact.loss*(1-T.MathUtils.smoothstep(this.time-impact.at,.06,.265)):0;
+   bar.loss=0;
    bar.status=actor?.root.userData.visualStatus;
   }
-  for(const n of game.boss.snapshot.nests){if(healthCount===128)break;const bar=this.healthEntries[healthCount++];bar.id=-100-n.id;bar.x=n.x/UNIT;bar.z=n.y/UNIT;bar.height=1.35;bar.health=n.health;bar.maxHealth=n.maxHealth;bar.elite=false;bar.power=undefined;bar.protected=false;bar.loss=bar.armor=bar.maxArmor=0;bar.hits=undefined;bar.status=undefined;}for(let i=healthCount;i<128;i++){this.healthEntries[i].id=undefined;this.healthEntries[i].health=0;}
+  for(const n of game.boss.snapshot.nests){if(healthCount===128)break;const bar=this.healthEntries[healthCount++];bar.id=-100-n.id;bar.x=n.x/UNIT;bar.z=n.y/UNIT;bar.height=1.35;bar.health=n.health;bar.maxHealth=n.maxHealth;bar.family=undefined;bar.boss=false;bar.elite=false;bar.power=undefined;bar.protected=false;bar.loss=bar.armor=bar.maxArmor=0;bar.hits=undefined;bar.status=undefined;}for(let i=healthCount;i<128;i++){this.healthEntries[i].id=undefined;this.healthEntries[i].health=0;this.healthEntries[i].family=undefined;this.healthEntries[i].boss=false;}
   this.menuActors.visible=menu;
   if(menu){this.menuMarine.root.position.set(TITLE_STAGE.marine.x,0,TITLE_STAGE.marine.z);this.menuAlien.root.position.set(TITLE_STAGE.creature.x,0,TITLE_STAGE.creature.z);this.menuMarine.animate(this.time,0,TITLE_STAGE.marine.angle);this.menuThreatClock=this.motionQuery?.matches?0:this.menuThreatClock+dt;if(this.menuThreatClock>5.5){this.menuAlien.attack?.();this.menuThreatClock=0;}this.menuAlien.animate(this.time,.12,TITLE_STAGE.creature.angle);}else this.menuThreatClock=0;
   if(this.lastMenu!==menu)this.shadowsDirty=true;
@@ -1761,28 +1812,14 @@ export class DepthRenderer {
    hud.setMarineEnvelope(this.marineEnvelope);
    this.cameraRig.getImpulseOffset(this.options.screenShake, this.impulseOffset);
    const punchScale = this.cameraRig.getPunchScale(this.options.screenShake);
-   const preCamX = this.camera.position.x, preCamZ = this.camera.position.z;
-   const preFocusX = this.cameraRig.focus.x, preFocusZ = this.cameraRig.focus.z;
+   this.residualKick.x = 0;
+   this.residualKick.z = 0;
    this.roomCombatFraming.apply(this.camera, this.cameraRig.focus, p.x/UNIT, p.y/UNIT, p.radius/UNIT,
     this.player.height, bounds.width/UNIT, bounds.height/UNIT, hud.viewport, this.viewportHeight, dt,
     !!this.motionQuery?.matches, game.geometry.boundary, hud, this.player.height, p.angle, this.marineEnvelope,
-    this.reconcileCameraFocus, this.impulseOffset.x, this.impulseOffset.y, punchScale, this.cameraPlan.zoomFloor);
-   const impLen = this.impulseOffset.length();
-   if (impLen > 1e-4) {
-    const appliedX = (this.camera.position.x - preCamX) - (this.cameraRig.focus.x - preFocusX);
-    const appliedZ = (this.camera.position.z - preCamZ) - (this.cameraRig.focus.z - preFocusZ);
-    const rawLostX = this.impulseOffset.x - appliedX;
-    const rawLostZ = this.impulseOffset.y - appliedZ;
-    const lostLen = Math.hypot(rawLostX, rawLostZ);
-    if (lostLen > impLen && lostLen > 1e-6) {
-     const k = impLen / lostLen;
-     this.cameraRig.setClampedImpulse(rawLostX * k, rawLostZ * k);
-    } else {
-     this.cameraRig.setClampedImpulse(rawLostX, rawLostZ);
-    }
-   } else {
-    this.cameraRig.setClampedImpulse(0, 0);
-   }
+    this.reconcileCameraFocus, this.impulseOffset.x, this.impulseOffset.y, punchScale, this.cameraPlan.zoomFloor,
+    this.residualKick);
+   this.cameraRig.setResidualKick(this.residualKick.x, this.residualKick.z);
    const roll = this.motionQuery?.matches ? 0 : this.cameraRig.currentRoll * this.options.screenShake;
    if (Math.abs(roll) > 1e-5) {
     this.camera.rotateZ(roll);
@@ -1808,18 +1845,18 @@ export class DepthRenderer {
   this.healthBars.update(this.healthEntries,this.camera,this.viewportHeight,menu);
   // CAM12 final-pose framing end.
   const socket=this.player.muzzleWorld!(this.shotSocket);
-  const ejectPos=(this.player as {ejectionWorld?:(out:T.Vector3)=>T.Vector3|undefined}).ejectionWorld?.(this.ejectSocket);
+  const ejectPos=this.player.ejectionWorld?.(this.ejectSocket)??undefined;
   const weaponLook=look.weapon?LOOK_PALETTES[look.weapon.core]:null;this.effects.setBuildLook(look);
   this.muzzleLife=Math.max(0,this.muzzleLife-dt);
   for(const shot of this.pendingShots){
    const id=shot.weapon??'pistol',profile=DISCHARGE[id];
-   this.effects.shot(socket,shot.angle??p.angle,id,shot.form,shot.spec,shot.heatFraction,ejectPos);
+   this.effects.shot(socket,shot.angle??p.angle,id,shot.form,shot.spec,shot.heatFraction,ejectPos,shot.precision);
    if(shot.bullRush){
     const sa=shot.angle??p.angle,sdx=Math.cos(sa),sdz=Math.sin(sa);
     this.effects.vfx.emitImpact(socket.x+sdx*.38,Math.max(.55,socket.y),socket.z+sdz*.38,sa,'breacher',shot.bullRushForm==='b',false);
    }
-   this.muzzleDuration=this.muzzleLife=profile.life*1.55;
-   this.muzzlePeak=profile.light;
+   this.muzzleDuration=this.muzzleLife=profile.life;
+   this.muzzlePeak=MUZZLE_PEAK[id];
    this.muzzle.color.setHex(weaponLook?.tracer??profile.tint);
    const angle=shot.angle??p.angle;
    this.muzzle.position.set(socket.x+.22*Math.cos(angle),socket.y,socket.z+.22*Math.sin(angle));
@@ -1850,6 +1887,7 @@ export class DepthRenderer {
    this.interimAbilities.kit?.hideFloorResidues();
   }
   const lightRounds=this.tier==='high'&&this.options.dynamicLights&&this.options.flashIntensity>0;
+  const hdrRounds=this.tier==='high';
   let bulletCount=0,rocketCount=0,grenadeCount=0,plasmaCount=0,litRounds=0,pellets=0,pelletX=0,pelletZ=0,pelletY=0;
   for(const b of game.bullets){
    if(b.kind==='hazard')continue;
@@ -1863,13 +1901,16 @@ export class DepthRenderer {
    const position=this.motion.projectile(b);
    this.dummy.position.set(position.x/UNIT,grenade?grenadeHeight(b.life):b.visualMuzzle?.y??.95,position.y/UNIT);
    this.dummy.rotation.set(0,Math.PI/2-b.request.angle,0);
+   const heat=T.MathUtils.clamp(b.request.heatFraction??0,0,1);
+   const spec=b.kind==='player'?b.request.spec:undefined;
+   const precisionPistol=id==='pistol'&&!!b.request.precision;
    if(grenade){this.dummy.rotateX((1-b.life/1.1)*7.0);this.dummy.scale.set(.062,.062,.098);}
    else if(id==='rocket'){this.dummy.scale.set(.052,.052,.25);}
-   else if(id==='plasma'){this.dummy.scale.set(.044,.044,.19);}
-   else if(id==='shotgun'){this.dummy.scale.set(.015,.015,.095);}
-   else if(id==='rifle'){this.dummy.scale.set(.016,.016,.15);}
-   else{this.dummy.scale.set(.018,.018,.115);}
-   const spec=b.kind==='player'?b.request.spec:undefined;
+   else if(id==='plasma'){const plasmaScale=T.MathUtils.lerp(1,1.32,heat);this.dummy.scale.set(.044*plasmaScale,.044*plasmaScale,.19*plasmaScale);}
+   else if(id==='shotgun'){this.dummy.scale.set(.026,.026,.095);}
+   else if(id==='rifle'){this.dummy.scale.set(.028,.028,.15);}
+   else{this.dummy.scale.set(.030,.030,.115);}
+   if(precisionPistol&&spec!=='fifth-rail'){this.dummy.scale.x*=1.35;this.dummy.scale.y*=1.35;}
    if(spec==='deadeye'){this.dummy.scale.z*=1.35;}
    else if(spec==='fifth-rail'){this.dummy.scale.x*=1.35;this.dummy.scale.y*=1.35;this.dummy.scale.z*=1.8;}
    else if(spec==='redline'){const hs=1+Math.min(.28,Math.max(0,((b.request.heatFraction??0.5)-.5)/.5)*.28);this.dummy.scale.multiplyScalar(hs);}
@@ -1889,6 +1930,13 @@ export class DepthRenderer {
    else if(spec==='fast-fuse')this.bulletColor.setHex(0xfff5d4);
    else if(own)this.bulletColor.setHex(own.tracer).lerp(this.lookHot.setHex(own.core),.45);
    else this.bulletColor.setHex(grenade?0xd98a3c:id==='plasma'?0x86f0ff:id==='rocket'?0xffba6b:id==='shotgun'?0xffc882:id==='rifle'?0xffdc9e:0xffe5b8);
+   if(hdrRounds){
+    if(grenade)this.bulletColor.multiplyScalar(1.25);
+    else if(id==='rocket')this.bulletColor.multiplyScalar(2.1);
+    else if(id==='plasma')this.bulletColor.multiplyScalar(T.MathUtils.lerp(2.4,3.1,heat));
+    else if(precisionPistol)this.bulletColor.multiplyScalar(2.3);
+    else this.bulletColor.multiplyScalar(1.65);
+   }
    poolMesh.setColorAt(slot,this.bulletColor);
    if(grenade)grenadeCount++;
    else if(id==='rocket')rocketCount++;

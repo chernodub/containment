@@ -517,7 +517,8 @@ export function solveContextSteering(actor: SteerActor, ctx: SteerContext): void
   if (ctx.neighborCount > 0) {
     addNeighborDanger(actor, ctx);
   }
-  if (!scripted && ctx.playerFiring && actor.armor <= 0 && !actor.champion) {
+  if (!scripted && ctx.playerFiring && actor.armor <= 0 && !actor.champion &&
+      actor.type !== 'crawler' && actor.type !== 'stalker' && actor.type !== 'brute') {
     addMuzzleDanger(actor, ctx);
   }
 

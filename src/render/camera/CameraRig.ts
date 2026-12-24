@@ -11,22 +11,22 @@ const RECOIL_CAP = 0.28;
 const IMPACT_OMEGA = 30;
 const IMPACT_ZETA = 0.62;
 const IMPACT_CAP = 0.26;
-const COMBINED_OFFSET_CAP = 0.28;
+const COMBINED_OFFSET_CAP = 0.42;
 const ROLL_OMEGA = 28;
 const ROLL_ZETA = 0.7;
 const MAX_ROLL_RAD = T.MathUtils.degToRad(0.45);
 const MAX_ZOOM_OUT = 0.055;
 const MAX_ZOOM_IN = 0.026;
-const POST_KICK_MAX_UV = 0.0035;
-const POST_KICK_SCALE = POST_KICK_MAX_UV / COMBINED_OFFSET_CAP;
+const POST_KICK_MAX_UV = 0.011;
+const POST_KICK_SCALE = POST_KICK_MAX_UV / 0.28;
 
 /** Peak-displacement weapon kick magnitudes (world meters, pre-screenShake). */
 const WEAPON_KICK_METERS: Readonly<Record<string, number>> = {
-  rifle: 0.032,
-  pistol: 0.06,
-  shotgun: 0.16,
-  plasma: 0.075,
-  rocket: 0.24,
+  rifle: 0.050,
+  pistol: 0.082,
+  shotgun: 0.175,
+  plasma: 0.095,
+  rocket: 0.260,
 };
 
 /** Exact analytic step for a slightly-underdamped 1D harmonic oscillator (0 < zeta < 1). */
@@ -122,7 +122,7 @@ export class CameraRig {
     this.injectRecoil(angle, mag, roll);
   }
 
-  /** Crisp per-weapon recoil kick (rifle 0.032m, pistol 0.06m, shotgun 0.16m, plasma 0.075m, rocket 0.24m). */
+  /** Crisp per-weapon recoil kick (rifle 0.050m, pistol 0.082m, plasma 0.095m, shotgun 0.175m, rocket 0.260m). */
   weaponKick(angle: number, weapon?: string, strength = 1, roll?: number): void {
     const base = (weapon ? WEAPON_KICK_METERS[weapon] : undefined) ?? 0.06;
     const mag = T.MathUtils.clamp(base * Math.max(0, strength), 0, RECOIL_CAP);
@@ -164,11 +164,16 @@ export class CameraRig {
   }
 
   /** Record world-space impulse lost to RoomCombatFraming clamping for UV micro-kick fallback. */
-  setClampedImpulse(lostX: number, lostZ: number): void {
+  setResidualKick(lostX: number, lostZ: number): void {
     this.clampedResidual.set(
       Number.isFinite(lostX) ? lostX : 0,
       Number.isFinite(lostZ) ? lostZ : 0,
     );
+  }
+
+  /** @deprecated Use setResidualKick; retained for caller compatibility. */
+  setClampedImpulse(lostX: number, lostZ: number): void {
+    this.setResidualKick(lostX, lostZ);
   }
 
   /** One heavy body meets the deck: drop, then ease back. Never oscillates or stacks. */
@@ -339,15 +344,12 @@ export class CameraRig {
     return out;
   }
 
-  /** Screen-space UV micro-kick fallback ([-0.0035, 0.0035]) when room framing clamps world impulse. */
+  /** Screen-space UV micro-kick fallback ([-0.011, 0.011]) emitted ONLY when room framing clamps world impulse. */
   getPostKick(strength: number, out: T.Vector2 = this.postKickScratch): T.Vector2 {
     const scale = T.MathUtils.clamp(strength, 0, 1);
-    if (scale <= 0) return out.set(0, 0);
-    const hasResidual = this.clampedResidual.lengthSq() > 1e-8;
-    const wx = hasResidual ? this.clampedResidual.x : this.recoilPos.x + this.impactPos.x + this.shake.x * 0.5;
-    const wz = hasResidual ? this.clampedResidual.y : this.recoilPos.y + this.impactPos.y + this.shake.y * 0.5;
+    if (scale <= 0 || this.clampedResidual.lengthSq() <= 1e-8) return out.set(0, 0);
     // +world X maps right (+u), +world Z maps down (-v).
-    out.set(wx * POST_KICK_SCALE * scale, -wz * POST_KICK_SCALE * scale);
+    out.set(this.clampedResidual.x * POST_KICK_SCALE * scale, -this.clampedResidual.y * POST_KICK_SCALE * scale);
     return out.clampLength(0, POST_KICK_MAX_UV);
   }
 
