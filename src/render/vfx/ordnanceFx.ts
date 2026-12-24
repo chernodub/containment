@@ -45,17 +45,17 @@ export function drawSeismicSlam(vfx: VfxEngine, x: number, z: number, radius = 3
     kind: StampKind.ImpactStar,
     palette: 'breacher',
     x, y: 0.58, z,
-    scale0: radius * 0.42, scale1: radius * 0.92, overshoot: 1.38,
-    rotation: s * Math.PI, life: 0.16, erodeStart: 0.25, inkWidth: 0.08, hdr: 1.28,
+    scale0: radius * 0.40, scale1: radius * 0.88, overshoot: 1.06,
+    rotation: s * Math.PI, life: 0.20, erodeStart: 0.28, inkWidth: 0.068, hdr: 1.14,
   });
-  emitCastPulse(x, z, radius * 2.2, VFX_PALETTE.breacher.lightHex, 0.92 * vfx.currentFlashScale, 0.30, vfx.isLow);
+  emitCastPulse(x, z, radius * 2.2, VFX_PALETTE.breacher.lightHex, 0.42 * vfx.currentFlashScale, 0.30, vfx.isLow);
 
   vfx.stamps.spawn({
     kind: StampKind.ShockRing,
     palette: 'breacher',
     x, y: DECK_Y_BURST, z,
-    scale0: radius * 0.28, scale1: radius * 2.25,
-    life: 0.32, orient: StampOrient.Deck, erodeStart: 0.38, inkWidth: 0.072, hdr: 1.18,
+    scale0: radius * 0.28, scale1: radius * 2.15,
+    life: 0.34, orient: StampOrient.Deck, erodeStart: 0.38, inkWidth: 0.064, hdr: 1.10,
   });
   vfx.stamps.spawn({
     kind: StampKind.ScorchCrack,
@@ -104,7 +104,7 @@ export function drawSeismicSlam(vfx: VfxEngine, x: number, z: number, radius = 3
       gravity: i % 2 === 0 ? 0 : 12.0,
       drag: i % 2 === 0 ? 5.2 : 1.3,
       stretch: i % 2 === 0 ? 3.8 : 1.4,
-      hdr: 1.25,
+      hdr: 1.12,
     });
   }
 
@@ -124,7 +124,56 @@ export function drawSeismicSlam(vfx: VfxEngine, x: number, z: number, radius = 3
   }
 }
 
-/** Standing Bulwark barricade: sculpted 3D bulwark_post end pylons + beveled bulwark_plate barrier panels. */
+/** Persistent standing Bulwark barricade: keyed bulwark_post + bulwark_plate (dissolve=0 while live!). */
+export function upsertBulwarkWall(vfx: VfxEngine, key: string, x: number, z: number, angle: number, length = 3.4, reinforced = false): void {
+  const tx = -Math.sin(angle), tz = Math.cos(angle);
+  const plates = vfx.isLow ? 1 : Math.max(2, Math.min(3, Math.round(length / 1.4)));
+  const postOffset = length * 0.52;
+
+  for (const side of [-1, 1]) {
+    vfx.upsertPersistentMesh(`${key}:p${side}`, {
+      kind: 'bulwark_post',
+      palette: 'breacher',
+      x: x + tx * side * postOffset, y: 0, z: z + tz * side * postOffset,
+      scale: reinforced ? [1.22, 1.32, 1.22] : [1.05, 1.15, 1.05],
+      rotY: -angle,
+      hdr: 1.04,
+      fadeInSec: 0.14,
+      fadeOutSec: 0.26,
+    });
+  }
+
+  const plateSpan = length / plates;
+  for (let i = 0; i < plates; i++) {
+    const f = (i + 0.5) / plates - 0.5;
+    vfx.upsertPersistentMesh(`${key}:b${i}`, {
+      kind: 'bulwark_plate',
+      palette: 'breacher',
+      x: x + tx * f * length, y: 0, z: z + tz * f * length,
+      scale: [plateSpan * 0.88, reinforced ? 1.18 : 1.0, 1.08],
+      rotY: Math.atan2(Math.cos(angle), Math.sin(angle)),
+      hdr: 1.08,
+      emissive: 0.35,
+      fadeInSec: 0.14,
+      fadeOutSec: 0.26,
+    });
+  }
+
+  vfx.upsertPersistentStamp(`${key}:zone`, {
+    kind: StampKind.TacticalZone,
+    palette: 'breacher',
+    x, y: DECK_Y_ZONE, z,
+    scale: length * 0.74,
+    rotation: -angle,
+    orient: StampOrient.Deck,
+    inkWidth: 0.060,
+    hdr: 1.02,
+    fadeInSec: 0.14,
+    fadeOutSec: 0.26,
+  });
+}
+
+/** Standing Bulwark barricade one-shot cast. */
 export function drawBulwarkWall(vfx: VfxEngine, x: number, z: number, angle: number, length = 3.4, life = 0.24, reinforced = false): void {
   const tx = -Math.sin(angle), tz = Math.cos(angle);
   const plates = vfx.isLow ? 1 : Math.max(2, Math.min(3, Math.round(length / 1.4)));
@@ -174,11 +223,11 @@ export function drawRailbreakerLance(vfx: VfxEngine, x: number, z: number, angle
     kind: StampKind.ImpactStar,
     palette: 'breacher',
     x: x + fx * 0.45, y: 0.85, z: z + fz * 0.45,
-    scale0: 1.15, scale1: 2.35, overshoot: 1.4,
-    rotation: hash1(ordSeed++) * Math.PI, life: 0.16, erodeStart: 0.24, inkWidth: 0.075, hdr: 1.42,
+    scale0: 1.05, scale1: 2.05, overshoot: 1.06,
+    rotation: hash1(ordSeed++) * Math.PI, life: 0.20, erodeStart: 0.28, inkWidth: 0.064, hdr: 1.16,
   });
 
-  vfx.ribbons.kineticLance(x + fx * 0.35, 0.85, z + fz * 0.35, ex, 0.85, ez, 'breacher', Math.max(0.75, width * 0.85), 0.26);
+  vfx.ribbons.kineticLance(x + fx * 0.35, 0.85, z + fz * 0.35, ex, 0.85, ez, 'breacher', Math.max(0.75, width * 0.85), 0.28);
 
   const rings = vfx.isLow ? 2 : 5;
   for (let i = 0; i < rings; i++) {
@@ -187,30 +236,30 @@ export function drawRailbreakerLance(vfx: VfxEngine, x: number, z: number, angle
       kind: StampKind.ShockRing,
       palette: 'breacher',
       x: x + fx * dist, y: DECK_Y_BURST, z: z + fz * dist,
-      scale0: 0.65, scale1: 2.2 + (i % 2) * 0.5,
-      life: 0.24, orient: StampOrient.Deck,
-      erodeStart: 0.35, inkWidth: 0.068, delay: i * 0.018, hdr: 1.24,
+      scale0: 0.65, scale1: 2.1 + (i % 2) * 0.4,
+      life: 0.26, orient: StampOrient.Deck,
+      erodeStart: 0.35, inkWidth: 0.062, delay: i * 0.02, hdr: 1.10,
     });
   }
 
-  const lines = vfx.isLow ? 5 : 14;
+  const lines = vfx.isLow ? 4 : 10;
   for (let i = 0; i < lines; i++) {
     const s = hash1(ordSeed++);
     const dist = 0.8 + s * length * 0.65;
     const spread = (hash1(ordSeed++) - 0.5) * 0.55;
-    const spd = 12 + hash1(ordSeed++) * 8;
+    const spd = 11 + hash1(ordSeed++) * 7;
     const a = angle + spread;
     vfx.particles.spawn({
       kind: i % 2 === 0 ? ParticleKind.SpeedLine : ParticleKind.Spark,
       palette: 'breacher',
       x: x + fx * dist, y: 0.82, z: z + fz * dist,
-      vx: Math.cos(a) * spd, vy: (hash1(ordSeed++) - 0.3) * 2.2, vz: Math.sin(a) * spd,
-      size: i % 2 === 0 ? 0.13 : 0.088, life: 0.18 + s * 0.08,
-      drag: 4.5, stretch: 4.2, hdr: 1.38,
+      vx: Math.cos(a) * spd, vy: (hash1(ordSeed++) - 0.3) * 2.0, vz: Math.sin(a) * spd,
+      size: i % 2 === 0 ? 0.12 : 0.082, life: 0.20 + s * 0.08,
+      drag: 4.5, stretch: 4.0, hdr: 1.14,
     });
   }
 
-  emitCastPulse(x + fx * 3.5, z + fz * 3.5, 6.2, VFX_PALETTE.breacher.lightHex, 0.95 * vfx.currentFlashScale, 0.28, vfx.isLow);
+  emitCastPulse(x + fx * 3.5, z + fz * 3.5, 6.2, VFX_PALETTE.breacher.lightHex, 0.42 * vfx.currentFlashScale, 0.28, vfx.isLow);
 }
 
 /** Gravity Grenade / Gravity Anchor implosion vortex + inward pull streaks. */
@@ -228,7 +277,7 @@ export function drawOrdnanceGravityGrenade(
     x, y: DECK_Y_BURST, z,
     scale0: radius * 1.75, scale1: radius * 0.55,
     rotation: phase * 3.5, life: 0.34, orient: StampOrient.Deck,
-    erodeStart: 0.55, inkWidth: 0.072, hdr: 1.26,
+    erodeStart: 0.55, inkWidth: 0.064, hdr: 1.10,
   });
   const pulls = vfx.isLow ? 4 : 8;
   for (let i = 0; i < pulls; i++) {
@@ -238,13 +287,60 @@ export function drawOrdnanceGravityGrenade(
       kind: ParticleKind.SpeedLine, palette: 'breacher',
       x: x + Math.cos(a) * dist, y: 0.55, z: z + Math.sin(a) * dist,
       vx: -Math.cos(a) * 8.5, vy: 0, vz: -Math.sin(a) * 8.5,
-      size: 0.10, life: 0.18, stretch: 3.4, hdr: 1.28,
+      size: 0.10, life: 0.22, stretch: 3.4, hdr: 1.10,
     });
   }
   implode?.(x, z, radius * 1.35, 0.011 * vfx.currentFlashScale, 0.28);
 }
 
-/** Mine / Demo Charge / Fuse live countdown site: ReticleMarker + tactical_beacon + tightening ShockRing. */
+/** Persistent Mine / Demo Charge / Fuse live countdown site (zero respawn blink!). */
+export function upsertOrdnanceMine(
+  vfx: VfxEngine,
+  key: string,
+  x: number,
+  z: number,
+  triggerRadius = 1.6,
+  armingMs = 0,
+  remainingMs = 1000,
+  dash = false,
+  form?: 'a' | 'b',
+): void {
+  const armed = armingMs <= 0;
+  const pal = dash ? 'pyro' : 'breacher';
+  // Calm <= 1.2 Hz breathing pulse instead of 4 Hz strobe!
+  const breath = armed ? 0.88 + 0.12 * Math.sin(remainingMs * 0.0065) : Math.max(0.35, 1 - armingMs / 800);
+  vfx.upsertPersistentMesh(`${key}:beacon`, {
+    kind: 'tactical_beacon', palette: pal,
+    x, y: 0, z,
+    scale: 0.62,
+    hdr: armed ? 1.08 : 0.94,
+    fadeInSec: 0.12,
+    fadeOutSec: 0.20,
+  });
+  vfx.upsertPersistentStamp(`${key}:ret`, {
+    kind: StampKind.ReticleMarker, palette: pal,
+    x, y: DECK_Y_ZONE, z,
+    scale: triggerRadius * (form === 'b' ? 1.94 : 1.86),
+    rotation: remainingMs * 0.0008,
+    orient: StampOrient.Deck,
+    inkWidth: 0.060,
+    hdr: armed ? 1.06 : 0.96,
+    fadeInSec: 0.12,
+    fadeOutSec: 0.20,
+  });
+  vfx.upsertPersistentStamp(`${key}:ring`, {
+    kind: StampKind.TacticalZone, palette: pal,
+    x, y: DECK_Y_BURST, z,
+    scale: triggerRadius * (0.72 + breath * 0.42),
+    orient: StampOrient.Deck,
+    inkWidth: 0.056,
+    hdr: armed ? 1.04 : 0.92,
+    fadeInSec: 0.12,
+    fadeOutSec: 0.20,
+  });
+}
+
+/** Mine / Demo Charge / Fuse one-shot. */
 export function drawOrdnanceMine(
   vfx: VfxEngine,
   x: number,
@@ -257,29 +353,54 @@ export function drawOrdnanceMine(
 ): void {
   const armed = armingMs <= 0;
   const pal = dash ? 'pyro' : 'breacher';
-  const pulse = armed ? 0.85 + 0.15 * Math.sin(remainingMs * 0.025) : Math.max(0.35, 1 - armingMs / 800);
+  const pulse = armed ? 0.88 + 0.12 * Math.sin(remainingMs * 0.0065) : Math.max(0.35, 1 - armingMs / 800);
   vfx.meshes.spawn({
     kind: 'tactical_beacon', palette: pal,
     x, y: 0, z,
     scale0: 0.62, scale1: 0.62,
-    life: 0.22, dissolveStart: 0.9, hdr: armed ? 1.28 : 1.0,
+    life: 0.26, dissolveStart: 0.85, hdr: armed ? 1.10 : 0.96,
   });
   vfx.stamps.spawn({
     kind: StampKind.ReticleMarker, palette: pal,
     x, y: DECK_Y_ZONE, z,
-    scale0: triggerRadius * 1.82, scale1: triggerRadius * (form === 'b' ? 1.98 : 1.90),
-    rotation: remainingMs * 0.002, life: 0.22, orient: StampOrient.Deck,
-    erodeStart: 0.55, inkWidth: 0.068, hdr: armed ? 1.24 : 1.05,
+    scale0: triggerRadius * 1.82, scale1: triggerRadius * (form === 'b' ? 1.94 : 1.88),
+    rotation: remainingMs * 0.0008, life: 0.26, orient: StampOrient.Deck,
+    erodeStart: 0.55, inkWidth: 0.062, hdr: armed ? 1.08 : 0.96,
   });
   vfx.stamps.spawn({
     kind: StampKind.ShockRing, palette: pal,
     x, y: DECK_Y_BURST, z,
-    scale0: triggerRadius * (0.45 + pulse * 1.25), scale1: triggerRadius * 0.38,
-    life: 0.18, orient: StampOrient.Deck, erodeStart: 0.5, inkWidth: 0.068, hdr: armed ? 1.32 : 1.05,
+    scale0: triggerRadius * (0.45 + pulse * 0.95), scale1: triggerRadius * 0.38,
+    life: 0.22, orient: StampOrient.Deck, erodeStart: 0.5, inkWidth: 0.060, hdr: armed ? 1.10 : 0.96,
   });
 }
 
-/** Bull Rush Form A/B live prow: forward ShockCrescent + steel sparks. */
+/** Persistent Bull Rush Form A/B live prow (zero respawn blink!). */
+export function upsertOrdnanceBullRush(
+  vfx: VfxEngine,
+  key: string,
+  x: number,
+  z: number,
+  angle: number,
+  form?: 'a' | 'b',
+  inBurst = false,
+): void {
+  const fx = Math.cos(angle), fz = Math.sin(angle);
+  vfx.upsertPersistentStamp(`${key}:prow`, {
+    kind: StampKind.ShockCrescent,
+    palette: 'breacher',
+    x: x + fx * 0.72, y: 0.52, z: z + fz * 0.72,
+    scale: inBurst ? 1.65 : form === 'b' ? 1.32 : 1.18,
+    rotation: -angle,
+    orient: StampOrient.Deck,
+    inkWidth: 0.066,
+    hdr: inBurst ? 1.14 : 1.06,
+    fadeInSec: 0.08,
+    fadeOutSec: 0.16,
+  });
+}
+
+/** Bull Rush Form A/B live prow one-shot. */
 export function drawOrdnanceBullRush(
   vfx: VfxEngine,
   x: number,
@@ -293,16 +414,16 @@ export function drawOrdnanceBullRush(
     kind: StampKind.ShockCrescent,
     palette: 'breacher',
     x: x + fx * 0.72, y: 0.52, z: z + fz * 0.72,
-    scale0: inBurst ? 1.35 : 0.95, scale1: inBurst ? 1.95 : 1.35,
-    rotation: -angle, life: 0.16, orient: StampOrient.Deck,
-    erodeStart: 0.35, inkWidth: 0.075, hdr: inBurst ? 1.34 : 1.18,
+    scale0: inBurst ? 1.30 : 0.95, scale1: inBurst ? 1.75 : 1.28,
+    rotation: -angle, life: 0.20, orient: StampOrient.Deck,
+    erodeStart: 0.35, inkWidth: 0.066, hdr: inBurst ? 1.14 : 1.06,
   });
   if (inBurst || form === 'b') {
     vfx.particles.spawn({
       kind: ParticleKind.Shard, palette: 'breacher',
       x: x + fx * 0.4, y: 0.45, z: z + fz * 0.4,
       vx: -fx * 3.5 + (hash1(ordSeed++) - 0.5) * 3.0, vy: 2.0, vz: -fz * 3.5 + (hash1(ordSeed++) - 0.5) * 3.0,
-      size: 0.088, life: 0.24, gravity: 11.5, hdr: 1.22,
+      size: 0.084, life: 0.26, gravity: 11.5, hdr: 1.08,
     });
   }
 }
@@ -340,35 +461,97 @@ export function drawOrdnanceDrive(vfx: VfxEngine, x0: number, z0: number, x1: nu
   vfx.stamps.spawn({
     kind: StampKind.ShockCrescent, palette: 'breacher',
     x: x1, y: DECK_Y_BURST, z: z1,
-    scale0: 0.95, scale1: 1.95, rotation: -ang, life: 0.24, orient: StampOrient.Deck, hdr: 1.3,
+    scale0: 0.95, scale1: 1.85, rotation: -ang, life: 0.26, orient: StampOrient.Deck, hdr: 1.12,
   });
 }
 
-/** Vaulted tungsten perimeter (vault signature). */
+/** Persistent vaulted tungsten perimeter (vault signature). */
+export function upsertOrdnanceVault(vfx: VfxEngine, key: string, x: number, z: number, radius = 2.6, phase = 0): void {
+  vfx.upsertPersistentStamp(`${key}:zone`, {
+    kind: StampKind.TacticalZone, palette: 'breacher',
+    x, y: DECK_Y_ZONE, z,
+    scale: radius * 1.92,
+    rotation: phase * 0.30,
+    orient: StampOrient.Deck,
+    inkWidth: 0.062,
+    hdr: 1.04,
+    fadeInSec: 0.16,
+    fadeOutSec: 0.26,
+  });
+  vfx.upsertPersistentStamp(`${key}:ret`, {
+    kind: StampKind.ReticleMarker, palette: 'breacher',
+    x, y: DECK_Y_ZONE + 0.005, z,
+    scale: radius * 1.74,
+    rotation: -phase * 0.30,
+    orient: StampOrient.Deck,
+    inkWidth: 0.058,
+    hdr: 1.02,
+    fadeInSec: 0.16,
+    fadeOutSec: 0.26,
+  });
+}
+
+/** Vaulted tungsten perimeter (one-shot). */
 export function drawOrdnanceVault(vfx: VfxEngine, x: number, z: number, radius = 2.6, phase = 0): void {
   vfx.stamps.spawn({
     kind: StampKind.TacticalZone, palette: 'breacher',
     x, y: DECK_Y_ZONE, z,
-    scale0: radius * 1.88, scale1: radius * 1.98,
-    rotation: phase * 0.5, life: 0.24, orient: StampOrient.Deck, erodeStart: 0.5, inkWidth: 0.072,
+    scale0: radius * 1.88, scale1: radius * 1.96,
+    rotation: phase * 0.30, life: 0.28, orient: StampOrient.Deck, erodeStart: 0.5, inkWidth: 0.062, hdr: 1.04,
   });
   vfx.stamps.spawn({
     kind: StampKind.ReticleMarker, palette: 'breacher',
     x, y: DECK_Y_ZONE + 0.005, z,
     scale0: radius * 1.72, scale1: radius * 1.78,
-    rotation: -phase * 0.5, life: 0.24, orient: StampOrient.Deck, erodeStart: 0.55, inkWidth: 0.068,
+    rotation: -phase * 0.30, life: 0.28, orient: StampOrient.Deck, erodeStart: 0.55, inkWidth: 0.058, hdr: 1.02,
   });
 }
 
-/** Wrecking-ball orbiting solid (orbit signature). */
+/** Persistent wrecking-ball orbiting solid (orbit signature). */
+export function upsertOrdnanceOrbit(vfx: VfxEngine, key: string, x: number, z: number, radius = 2.4, phase = 0): void {
+  const ang = phase * 1.6;
+  const ox = x + Math.cos(ang) * radius;
+  const oz = z + Math.sin(ang) * radius;
+  vfx.upsertPersistentMesh(`${key}:ball`, {
+    kind: 'ion_orb', palette: 'breacher',
+    x: ox, y: 0.78, z: oz,
+    scale: 0.65,
+    rotX: phase * 2.2, rotY: phase * 1.8,
+    hdr: 1.06,
+    emissive: 0.35,
+    fadeInSec: 0.14,
+    fadeOutSec: 0.22,
+  });
+  const segs = vfx.isLow ? 3 : 4;
+  for (let i = 0; i < segs; i++) {
+    const a0 = ang - 0.9 * (1 - i / segs);
+    const a1 = ang - 0.9 * (1 - (i + 1) / segs);
+    vfx.upsertPersistentRibbon(`${key}:t${i}`, {
+      palette: 'breacher',
+      x0: x + Math.cos(a0) * radius, y0: 0.76, z0: z + Math.sin(a0) * radius,
+      x1: x + Math.cos(a1) * radius, y1: 0.76, z1: z + Math.sin(a1) * radius,
+      w0: 0.12 + 0.12 * (i / segs),
+      w1: 0.12 + 0.12 * ((i + 1) / segs),
+      orient: RibbonOrient.DeckAligned,
+      capStart: i === 0,
+      capEnd: i === segs - 1,
+      inkWidth: 0.14,
+      hdr: 1.06,
+      fadeInSec: 0.12,
+      fadeOutSec: 0.20,
+    });
+  }
+}
+
+/** Wrecking-ball orbiting solid one-shot. */
 export function drawOrdnanceOrbit(vfx: VfxEngine, x: number, z: number, radius = 2.4, phase = 0): void {
-  const ox = x + Math.cos(phase * 3.4) * radius;
-  const oz = z + Math.sin(phase * 3.4) * radius;
+  const ox = x + Math.cos(phase * 1.6) * radius;
+  const oz = z + Math.sin(phase * 1.6) * radius;
   vfx.meshes.spawn({
     kind: 'ion_orb', palette: 'breacher',
     x: ox, y: 0.78, z: oz,
     scale0: 0.65, scale1: 0.65,
-    spinX: 6, spinY: 5, life: 0.20, dissolveStart: 0.9, hdr: 1.18, emissive: 0.35,
+    spinX: 3.5, spinY: 2.8, life: 0.24, dissolveStart: 0.85, hdr: 1.08, emissive: 0.35,
   });
-  vfx.ribbons.arcSlash(x, 0.76, z, radius, phase * 3.4 - 0.85, 0.9, 'breacher', 0.26, 0.20, 8, 1.24, RibbonOrient.DeckAligned);
+  vfx.ribbons.arcSlash(x, 0.76, z, radius, phase * 1.6 - 0.85, 0.9, 'breacher', 0.22, 0.24, 8, 1.08, RibbonOrient.DeckAligned);
 }

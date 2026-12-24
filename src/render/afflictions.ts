@@ -7,12 +7,13 @@ import { DECK_Y_BURST, hash1 } from './vfx/core/VfxMotion';
 
 export type AfflictionStatus = { chilled: boolean; burning: boolean; poisoned?: boolean; chillStacks?: number; frozen?: boolean; shocked?: boolean };
 export const NO_AFFLICTION: AfflictionStatus = { chilled: false, burning: false, poisoned: false, frozen: false, chillStacks: 0 };
-type Attachment = { status: AfflictionStatus; span: number; height: number; phase: number };
+type Attachment = { status: AfflictionStatus; span: number; height: number; phase: number; id: number; nextSparkTime: number; nextAmbientTime: number };
 let serial = 0;
 
 /** Actor-local state only. GPU resources belong to the renderer, not pooled actors. */
 export function afflictionEffects(root: T.Group, span: number, height: number) {
-  const data: Attachment = { status: NO_AFFLICTION, span, height, phase: serial++ * .713 };
+  const id = serial++;
+  const data: Attachment = { status: NO_AFFLICTION, span, height, phase: id * .713, id, nextSparkTime: -1, nextAmbientTime: -1 };
   root.userData.affliction = data;
   const frost = { value: 0 };
   root.traverse(o => {
@@ -80,6 +81,8 @@ export function afflictionEffects(root: T.Group, span: number, height: number) {
     animate(_time: number) {},
     reset(frozenBody = false) {
       data.status = NO_AFFLICTION;
+      data.nextSparkTime = -1;
+      data.nextAmbientTime = -1;
       frost.value = frozenBody ? 1 : 0;
     },
   };
@@ -118,13 +121,18 @@ export class AfflictionBatches {
     this.iceCount = 0;
     const vfx = this.vfx;
     if (!vfx) return;
-    // Rate-limit periodic ambient status ticks cleanly (deterministic, no wall clock)
-    if (this.lastEmitTime >= 0 && time - this.lastEmitTime < 0.095) return;
-    this.lastEmitTime = time;
-
+    if (this.lastEmitTime >= 0 && time < this.lastEmitTime) {
+      this.lastEmitTime = -1;
+    }
     const low = this.options.tier === 'low';
     const maxActors = low ? Math.min(24, this.capacity) : this.capacity;
+    const maxAmbient = low ? 4 : 10;
+    const maxSparks = low ? 2 : 4;
     let actors = 0;
+    let ambientEmitted = 0;
+    let sparksEmitted = 0;
+    const emitParticles = this.lastEmitTime < 0 || time - this.lastEmitTime >= 0.06;
+    if (emitParticles) this.lastEmitTime = time;
 
     for (const root of roots) {
       const d = root.userData.affliction as Attachment | undefined;
@@ -137,93 +145,111 @@ export class AfflictionBatches {
       const { x, y, z } = this.pos;
       const r = d.span * 0.28;
       const h = d.height;
-      const ang = hash1(this.seed++ + time) * Math.PI * 2;
+      const owned = !!abilityOwners?.has(root);
 
-      if (s.burning && !abilityOwners?.has(root)) {
-        this.fireCount++;
-        vfx.particles.spawn({
-          kind: ParticleKind.Ember,
-          palette: 'pyro',
-          x: x + Math.cos(ang) * r,
-          y: y + h * 0.52,
-          z: z + Math.sin(ang) * r,
-          vx: Math.cos(ang) * 0.45,
-          vy: 1.65 + hash1(this.seed++) * 0.8,
-          vz: Math.sin(ang) * 0.45,
-          size: 0.09,
-          life: 0.26,
-          drag: 1.6,
-        });
-      }
-      if (s.poisoned) {
-        this.poisonCount++;
-        vfx.particles.spawn({
-          kind: ParticleKind.AcidDrop,
-          palette: 'hostileAcid',
-          x: x + Math.cos(ang) * r,
-          y: y + h * 0.65,
-          z: z + Math.sin(ang) * r,
-          vx: Math.cos(ang) * 0.35,
-          vy: -0.25,
-          vz: Math.sin(ang) * 0.35,
-          size: 0.085,
-          life: 0.34,
-          gravity: 4.5,
-        });
-      }
-      if ((s.frozen || s.chilled) && !abilityOwners?.has(root)) {
+      // Persistent frost ring MUST be refreshed every frame so endPersistentFrame keeps it smoothly visible.
+      if (s.frozen && !owned) {
         this.iceCount++;
-        if (s.frozen) {
-          vfx.stamps.spawn({
-            kind: StampKind.FrostHex,
+        vfx.upsertPersistentStamp(`affliction-frost:${d.id}`, {
+          kind: StampKind.FrostHex,
+          palette: 'cryo',
+          x, y: DECK_Y_BURST, z,
+          scale: r * 2.25,
+          orient: StampOrient.Deck,
+          rotation: d.phase,
+          inkWidth: 0.056,
+          hdr: low ? 0.96 : 1.04,
+          fadeInSec: 0.16,
+          fadeOutSec: 0.24,
+        });
+      }
+
+      if (!emitParticles) continue;
+
+      if (d.nextAmbientTime < 0 || time < d.nextAmbientTime - 1.0) {
+        d.nextAmbientTime = time + (d.phase % 0.22);
+      }
+      if (time >= d.nextAmbientTime && ambientEmitted < maxAmbient) {
+        const ang = hash1(this.seed++ + time) * Math.PI * 2;
+        if (s.burning && !owned) {
+          this.fireCount++;
+          ambientEmitted++;
+          d.nextAmbientTime = time + (low ? 0.28 : 0.22);
+          vfx.particles.spawn({
+            kind: ParticleKind.Ember,
+            palette: 'pyro',
+            x: x + Math.cos(ang) * r,
+            y: y + h * 0.52,
+            z: z + Math.sin(ang) * r,
+            vx: Math.cos(ang) * 0.35,
+            vy: 1.35 + hash1(this.seed++) * 0.55,
+            vz: Math.sin(ang) * 0.35,
+            size: 0.082,
+            life: 0.32,
+            drag: 1.6,
+            hdr: 1.04,
+          });
+        } else if (s.poisoned) {
+          this.poisonCount++;
+          ambientEmitted++;
+          d.nextAmbientTime = time + (low ? 0.30 : 0.24);
+          vfx.particles.spawn({
+            kind: ParticleKind.AcidDrop,
+            palette: 'hostileAcid',
+            x: x + Math.cos(ang) * r,
+            y: y + h * 0.65,
+            z: z + Math.sin(ang) * r,
+            vx: Math.cos(ang) * 0.28,
+            vy: -0.25,
+            vz: Math.sin(ang) * 0.28,
+            size: 0.078,
+            life: 0.36,
+            gravity: 4.5,
+            hdr: 0.96,
+          });
+        } else if ((s.frozen || s.chilled) && !owned) {
+          if (!s.frozen) this.iceCount++;
+          ambientEmitted++;
+          d.nextAmbientTime = time + (low ? 0.36 : 0.28);
+          vfx.particles.spawn({
+            kind: ParticleKind.StarGlint,
             palette: 'cryo',
-            x, y: DECK_Y_BURST, z,
-            scale0: r * 2.2,
-            scale1: r * 2.25,
-            life: 0.18,
-            orient: StampOrient.Deck,
-            erodeStart: 0.65,
-            inkWidth: 0.068,
+            x: x + Math.cos(ang) * r,
+            y: y + h * (s.frozen ? 0.62 : 0.38),
+            z: z + Math.sin(ang) * r,
+            vx: Math.cos(ang) * 0.18,
+            vy: 0.35,
+            vz: Math.sin(ang) * 0.18,
+            size: s.frozen ? 0.11 : 0.085,
+            life: 0.28,
+            hdr: 1.02,
           });
         }
-        vfx.particles.spawn({
-          kind: ParticleKind.StarGlint,
-          palette: 'cryo',
-          x: x + Math.cos(ang) * r,
-          y: y + h * (s.frozen ? 0.62 : 0.38),
-          z: z + Math.sin(ang) * r,
-          vx: Math.cos(ang) * 0.22,
-          vy: 0.45,
-          vz: Math.sin(ang) * 0.22,
-          size: s.frozen ? 0.13 : 0.095,
-          life: 0.22,
-          hdr: 1.25,
-        });
       }
+
+      // Shocked ambient cue: gentle low-HDR sparks every 0.30-0.38s, globally capped, ZERO ElectricBurst stamps!
       if (s.shocked) {
-        if (hash1(this.seed++) > 0.62) {
-          vfx.stamps.spawn({
-            kind: StampKind.ElectricBurst,
-            palette: 'arc',
-            x: x + Math.cos(ang) * r * 0.8,
-            y: y + h * 0.56,
-            z: z + Math.sin(ang) * r * 0.8,
-            scale0: 0.28, scale1: 0.52,
-            life: 0.11, erodeStart: 0.35, inkWidth: 0.08,
-          });
-        } else {
+        if (d.nextSparkTime < 0 || time < d.nextSparkTime - 1.0) {
+          d.nextSparkTime = time + (d.phase % 0.32);
+        }
+        if (time >= d.nextSparkTime && sparksEmitted < maxSparks) {
+          sparksEmitted++;
+          const jitter = hash1(this.seed++) * 0.08;
+          d.nextSparkTime = time + 0.30 + jitter;
+          const ang = hash1(this.seed++ + time) * Math.PI * 2;
           vfx.particles.spawn({
             kind: ParticleKind.Spark,
             palette: 'arc',
-            x: x + Math.cos(ang) * r * 1.05,
-            y: y + h * 0.58,
-            z: z + Math.sin(ang) * r * 1.05,
-            vx: (hash1(this.seed++) - 0.5) * 3.8,
-            vy: (hash1(this.seed++) - 0.2) * 2.2,
-            vz: (hash1(this.seed++) - 0.5) * 3.8,
-            size: 0.072,
-            life: 0.12,
-            stretch: 2.6,
+            x: x + Math.cos(ang) * r * 0.95,
+            y: y + h * 0.56,
+            z: z + Math.sin(ang) * r * 0.95,
+            vx: (hash1(this.seed++) - 0.5) * 2.2,
+            vy: 0.3 + hash1(this.seed++) * 1.1,
+            vz: (hash1(this.seed++) - 0.5) * 2.2,
+            size: 0.062,
+            life: 0.18,
+            stretch: 2.1,
+            hdr: 1.04,
           });
         }
       }

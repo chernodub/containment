@@ -61,36 +61,26 @@ function stationPalette(id: string | undefined, boon?: GameEffect['boon']): VfxP
   return 'logistics';
 }
 
+export function specMuzzlePalette(spec: GameEffect['spec']): VfxPaletteId | undefined {
+  if (!spec) return undefined;
+  return spec === 'redline' ? 'plasma' : spec === 'fifth-rail' ? 'arc' : spec === 'twin-feed' ? 'pyro' : 'breacher';
+}
+
+/** Subtle accent glint ONLY (single unified muzzle flash lives in AttackEffects.shot / VfxEngine.emitMuzzle). */
 export function emitSpecializationMuzzle(
   vfx: VfxEngine | undefined,
   x: number, y: number, z: number,
   angle: number,
   spec: GameEffect['spec'],
 ): void {
-  if (!vfx || !spec) return;
+  if (!vfx || (spec !== 'deadeye' && spec !== 'fifth-rail')) return;
   const fx = Math.cos(angle), fz = Math.sin(angle);
-  const pal: VfxPaletteId = spec === 'redline' ? 'plasma' : spec === 'fifth-rail' ? 'arc' : spec === 'twin-feed' ? 'pyro' : 'breacher';
-  vfx.stamps.spawn({
-    kind: spec === 'fifth-rail' ? StampKind.ElectricBurst : StampKind.MuzzleFlare,
-    palette: pal,
-    x: x + fx * 0.30,
-    y,
-    z: z + fz * 0.30,
-    scale0: spec === 'deadeye' ? 0.92 : 0.72,
-    scale1: spec === 'deadeye' ? 1.38 : 1.08,
-    aspect: spec === 'deadeye' ? 1.65 : 1.35,
-    rotation: -angle,
-    life: 0.085,
-    orient: StampOrient.Deck,
-    hdr: 1.28,
+  const pal: VfxPaletteId = spec === 'fifth-rail' ? 'arc' : 'breacher';
+  vfx.particles.spawn({
+    kind: ParticleKind.StarGlint, palette: pal,
+    x: x + fx * 0.20, y: y + 0.04, z: z + fz * 0.20,
+    vx: fx * 1.2, vy: 0.1, vz: fz * 1.2, size: 0.18, life: 0.12, hdr: 1.12,
   });
-  if (spec === 'deadeye' || spec === 'fifth-rail') {
-    vfx.particles.spawn({
-      kind: ParticleKind.StarGlint, palette: pal,
-      x: x + fx * 0.22, y: y + 0.04, z: z + fz * 0.22,
-      vx: fx * 1.4, vy: 0.1, vz: fz * 1.4, size: 0.22, life: 0.12, hdr: 1.35,
-    });
-  }
 }
 
 /** Distinct crisp GKIP impact bursts for all 5 Berth 13 weapon specializations. */
@@ -108,11 +98,11 @@ export function drawSpecBurst(
     return;
   }
   if (spec === 'redline') {
-    const heatScale = 0.85 + Math.max(0, Math.min(1, heatFraction)) * 0.55;
+    const heatScale = 0.85 + Math.max(0, Math.min(1, heatFraction)) * 0.45;
     vfx.emitImpact(x, y, z, angle, 'plasma', heavy || heatFraction > 0.8, false);
     vfx.stamps.spawn({
       kind: StampKind.ElectricBurst, palette: 'plasma',
-      x, y, z, scale0: 0.52 * heatScale, scale1: 1.12 * heatScale, life: 0.14, hdr: 1.35,
+      x, y, z, scale0: 0.48 * heatScale, scale1: 0.98 * heatScale, life: 0.16, hdr: 1.14,
     });
     return;
   }
@@ -121,7 +111,7 @@ export function drawSpecBurst(
     vfx.ribbons.kineticLance(
       x - Math.cos(angle) * 2.2, y, z - Math.sin(angle) * 2.2,
       x + Math.cos(angle) * 0.8, y, z + Math.sin(angle) * 0.8,
-      'arc', 0.34, 0.16,
+      'arc', 0.30, 0.18,
     );
     return;
   }
@@ -129,15 +119,18 @@ export function drawSpecBurst(
     vfx.emitImpact(x, y, z, angle, 'pyro', false, true);
     vfx.stamps.spawn({
       kind: StampKind.ShockCrescent, palette: 'pyro',
-      x, y: DECK_Y_BURST, z, scale0: 0.55, scale1: 1.25, rotation: -angle, life: 0.16, orient: StampOrient.Deck,
+      x, y: DECK_Y_BURST, z, scale0: 0.55, scale1: 1.18, rotation: -angle, life: 0.18, orient: StampOrient.Deck, hdr: 1.10,
     });
     return;
   }
-  // deadeye
-  vfx.emitCritAccent(x, y, z, angle, 'breacher');
+  // deadeye: single crisp reticle + focused star (AttackEffects skips duplicate emitImpact/emitCritAccent).
+  vfx.stamps.spawn({
+    kind: StampKind.ImpactStar, palette: 'breacher',
+    x, y, z, scale0: 0.36, scale1: 0.68, overshoot: 1.06, life: 0.16, hdr: 1.14,
+  });
   vfx.stamps.spawn({
     kind: StampKind.ReticleMarker, palette: 'breacher',
-    x, y: DECK_Y_ZONE, z, scale0: 0.95, scale1: 0.55, life: 0.18, orient: StampOrient.Deck, hdr: 1.3,
+    x, y: DECK_Y_ZONE, z, scale0: 0.95, scale1: 0.58, life: 0.22, orient: StampOrient.Deck, hdr: 1.10,
   });
 }
 
@@ -149,24 +142,24 @@ export function drawLogisticsBurst(vfx: VfxEngine, x: number, z: number, radius 
     kind: heal ? StampKind.HealPulse : StampKind.TacticalZone,
     palette: pal,
     x, y: DECK_Y_ZONE, z,
-    scale0: r * 0.52, scale1: r * 1.48,
-    life: 0.34 * (esc?.linger ?? 1), orient: StampOrient.Deck, erodeStart: 0.45, inkWidth: 0.068, hdr: esc?.hdr ?? 1.22,
+    scale0: r * 0.52, scale1: r * 1.42,
+    life: 0.34 * (esc?.linger ?? 1), orient: StampOrient.Deck, erodeStart: 0.45, inkWidth: 0.062, hdr: Math.min(1.12, esc?.hdr ?? 1.08),
   });
   if (!heal) {
     vfx.meshes.spawn({
       kind: 'tactical_beacon', palette: 'logistics',
-      x, y: 0, z, scale0: 0.65, scale1: 0.68, life: 0.32, dissolveStart: 0.72, hdr: 1.18,
+      x, y: 0, z, scale0: 0.65, scale1: 0.68, life: 0.34, dissolveStart: 0.72, hdr: 1.06,
     });
   }
-  const sparks = vfx.isLow ? 2 : 5;
+  const sparks = vfx.isLow ? 2 : 4;
   for (let i = 0; i < sparks; i++) {
     const a = (i / sparks) * Math.PI * 2 + hash1(logSeed++) * 0.4;
     vfx.particles.spawn({
       kind: heal ? ParticleKind.StarGlint : ParticleKind.SpeedLine,
       palette: pal,
       x: x + Math.cos(a) * r * 0.45, y: 0.38, z: z + Math.sin(a) * r * 0.45,
-      vx: Math.cos(a) * (heal ? 0.6 : 2.4), vy: heal ? 2.2 : 0.8, vz: Math.sin(a) * (heal ? 0.6 : 2.4),
-      size: heal ? 0.16 : 0.095, life: 0.28, hdr: 1.28,
+      vx: Math.cos(a) * (heal ? 0.6 : 2.2), vy: heal ? 2.0 : 0.8, vz: Math.sin(a) * (heal ? 0.6 : 2.2),
+      size: heal ? 0.14 : 0.090, life: 0.30, hdr: 1.10,
     });
   }
 }
@@ -190,12 +183,8 @@ export function drawLogisticsEvent(
   // Evade augments
   if (id === 'impact-thruster') {
     vfx.stamps.spawn({
-      kind: StampKind.ShockRing, palette: 'breacher',
-      x, y: DECK_Y_BURST, z, scale0: 0.6, scale1: r * 1.45, life: 0.24, orient: StampOrient.Deck, hdr: 1.32,
-    });
-    vfx.stamps.spawn({
       kind: StampKind.ShockCrescent, palette: 'breacher',
-      x, y: 0.55, z, scale0: 0.9, scale1: r * 1.2, rotation: -angle, life: 0.20, orient: StampOrient.Deck,
+      x, y: 0.55, z, scale0: 0.9, scale1: r * 1.18, rotation: -angle, life: 0.22, orient: StampOrient.Deck, hdr: 1.10,
     });
     drawOrdnanceBurst(vfx, x, z, Math.max(1.3, r * 0.55), angle, esc);
     return;
@@ -203,22 +192,22 @@ export function drawLogisticsEvent(
   if (id === 'blitz-reset') {
     vfx.stamps.spawn({
       kind: StampKind.ShockRing, palette: 'logistics',
-      x, y: DECK_Y_BURST, z, scale0: 0.45, scale1: 2.15, life: 0.24, orient: StampOrient.Deck, hdr: 1.34,
+      x, y: DECK_Y_BURST, z, scale0: 0.45, scale1: 2.05, life: 0.26, orient: StampOrient.Deck, hdr: 1.12,
     });
-    const lines = vfx.isLow ? 4 : 8;
+    const lines = vfx.isLow ? 3 : 6;
     for (let i = 0; i < lines; i++) {
       const a = (i / lines) * Math.PI * 2;
       vfx.particles.spawn({
         kind: ParticleKind.SpeedLine, palette: 'logistics',
-        x, y: 0.65, z, vx: Math.cos(a) * 9.5, vy: 0.6, vz: Math.sin(a) * 9.5,
-        size: 0.11, life: 0.18, stretch: 3.6, hdr: 1.35,
+        x, y: 0.65, z, vx: Math.cos(a) * 8.5, vy: 0.5, vz: Math.sin(a) * 8.5,
+        size: 0.10, life: 0.20, stretch: 3.2, hdr: 1.12,
       });
     }
     return;
   }
   if (id === 'gravity-anchor') {
     if (hasTarget) {
-      vfx.ribbons.tracer(x, 0.65, z, tx, 0.65, tz, 'breacher', 0.18, 0.22, 1.3);
+      vfx.ribbons.tracer(x, 0.65, z, tx, 0.65, tz, 'breacher', 0.16, 0.22, 1.10);
     } else {
       drawOrdnanceGravityGrenade(vfx, x, z, Math.max(2.2, r * 0.65), logSeed++, implode);
     }
@@ -227,7 +216,7 @@ export function drawLogisticsEvent(
   if (id === 'reserve-thruster') {
     vfx.stamps.spawn({
       kind: StampKind.ShockCrescent, palette: 'breacher',
-      x, y: 0.45, z, scale0: 0.65, scale1: 1.45, rotation: -angle, life: 0.18, orient: StampOrient.Deck, hdr: 1.24,
+      x, y: 0.45, z, scale0: 0.65, scale1: 1.38, rotation: -angle, life: 0.20, orient: StampOrient.Deck, hdr: 1.08,
     });
     return;
   }
@@ -237,7 +226,7 @@ export function drawLogisticsEvent(
     const heal = !!e.healthRestore || e.boon === 'leech';
     const linkPal: VfxPaletteId = heal ? 'vitality' : 'logistics';
     if (hasTarget) {
-      vfx.ribbons.bezierWhip(x, 0.72, z, (x + tx) * 0.5, 1.45, (z + tz) * 0.5, tx, 0.72, tz, linkPal, 0.22, 0.10, 0.28, 8, 1.32, RibbonOrient.CameraFacing);
+      vfx.ribbons.bezierWhip(x, 0.72, z, (x + tx) * 0.5, 1.45, (z + tz) * 0.5, tx, 0.72, tz, linkPal, 0.20, 0.10, 0.28, 8, 1.12, RibbonOrient.CameraFacing);
     }
     drawLogisticsBurst(vfx, hasTarget ? tx : x, hasTarget ? tz : z, r, heal, esc);
     if (e.victims?.length) {
@@ -255,22 +244,21 @@ export function drawLogisticsEvent(
   if (id === 'shock-absorber') {
     vfx.stamps.spawn({
       kind: StampKind.TacticalZone, palette: 'logistics',
-      x, y: DECK_Y_ZONE, z, scale0: r * 1.15, scale1: r * 1.35, life: 0.34, orient: StampOrient.Deck, hdr: 1.28,
+      x, y: DECK_Y_ZONE, z, scale0: r * 1.15, scale1: r * 1.32, life: 0.34, orient: StampOrient.Deck, hdr: 1.08,
     });
     vfx.meshes.spawn({
       kind: 'tactical_beacon', palette: 'logistics',
-      x, y: 0, z, scale0: 0.72, scale1: 0.72, life: 0.32, dissolveStart: 0.75, hdr: 1.22,
+      x, y: 0, z, scale0: 0.72, scale1: 0.72, life: 0.34, dissolveStart: 0.75, hdr: 1.06,
     });
     return;
   }
   if (id === 'piercing-rounds') {
     if (hasTarget) {
-      vfx.ribbons.kineticLance(x, 0.78, z, tx, 0.78, tz, 'breacher', 0.38, 0.20);
+      vfx.ribbons.kineticLance(x, 0.78, z, tx, 0.78, tz, 'breacher', 0.34, 0.22);
     } else {
-      // Cross Bore X-flash
       vfx.stamps.spawn({
         kind: StampKind.ImpactStar, palette: 'breacher',
-        x, y: 0.78, z, scale0: 0.75, scale1: 1.55, rotation: 0.785, life: 0.16, hdr: 1.38,
+        x, y: 0.78, z, scale0: 0.72, scale1: 1.38, rotation: 0.785, life: 0.18, hdr: 1.14,
       });
     }
     return;
@@ -281,27 +269,27 @@ export function drawLogisticsEvent(
     const toolPal: VfxPaletteId = id === 'spotter-sight' ? 'breacher' : 'logistics';
     vfx.meshes.spawn({
       kind: 'tactical_beacon', palette: toolPal,
-      x, y: 0, z, scale0: 0.85, scale1: 0.85, life: 0.38, dissolveStart: 0.8, hdr: 1.28,
+      x, y: 0, z, scale0: 0.85, scale1: 0.85, life: 0.38, dissolveStart: 0.8, hdr: 1.10,
     });
     vfx.stamps.spawn({
       kind: StampKind.ReticleMarker, palette: toolPal,
-      x, y: DECK_Y_ZONE, z, scale0: Math.max(1.4, r), scale1: Math.max(1.5, r * 1.12), life: 0.36, orient: StampOrient.Deck, hdr: 1.26,
+      x, y: DECK_Y_ZONE, z, scale0: Math.max(1.4, r), scale1: Math.max(1.5, r * 1.10), life: 0.36, orient: StampOrient.Deck, hdr: 1.08,
     });
     if (hasTarget) {
-      vfx.ribbons.tracer(x, 0.55, z, tx, 0.55, tz, toolPal, 0.18, 0.30, 1.3);
+      vfx.ribbons.tracer(x, 0.55, z, tx, 0.55, tz, toolPal, 0.16, 0.30, 1.10);
       vfx.stamps.spawn({
         kind: StampKind.ReticleMarker, palette: toolPal,
-        x: tx, y: DECK_Y_ZONE, z: tz, scale0: 1.05, scale1: 1.25, life: 0.32, orient: StampOrient.Deck, hdr: 1.3,
+        x: tx, y: DECK_Y_ZONE, z: tz, scale0: 1.05, scale1: 1.22, life: 0.32, orient: StampOrient.Deck, hdr: 1.10,
       });
     }
-    emitCastPulse(x, z, 3.6, VFX_PALETTE[toolPal].lightHex, 0.6 * vfx.currentFlashScale, 0.24, vfx.isLow);
+    emitCastPulse(x, z, 3.6, VFX_PALETTE[toolPal].lightHex, 0.34 * vfx.currentFlashScale, 0.24, vfx.isLow);
     return;
   }
 
   // Signal ribbons + element-specific bursts for all Gunnery / Flight Deck / Fieldworks links
   if (hasTarget) {
-    if (pal === 'arc') drawArcBolt(vfx, x, 0.72, z, tx, 0.72, tz, logSeed++, 0, 0.20);
-    else vfx.ribbons.tracer(x, 0.62, z, tx, 0.62, tz, pal, 0.22, 0.26, 1.32);
+    if (pal === 'arc') drawArcBolt(vfx, x, 0.72, z, tx, 0.72, tz, logSeed++, 0, 0.18);
+    else vfx.ribbons.tracer(x, 0.62, z, tx, 0.62, tz, pal, 0.18, 0.26, 1.10);
   }
   if (pal === 'cryo') drawCryoBurst(vfx, hasTarget ? tx : x, hasTarget ? tz : z, Math.max(1.2, r * 0.65), angle, esc);
   else if (pal === 'pyro') drawPyroBurst(vfx, hasTarget ? tx : x, hasTarget ? tz : z, Math.max(1.3, r * 0.65), angle, true, esc);
@@ -310,11 +298,11 @@ export function drawLogisticsEvent(
     const bx = hasTarget ? tx : x, bz = hasTarget ? tz : z;
     vfx.stamps.spawn({
       kind: StampKind.ImpactStar, palette: 'breacher',
-      x: bx, y: 0.72, z: bz, scale0: 0.55, scale1: 1.25, overshoot: 1.3, life: 0.16, hdr: 1.32,
+      x: bx, y: 0.72, z: bz, scale0: 0.52, scale1: 1.15, overshoot: 1.06, life: 0.18, hdr: 1.12,
     });
     vfx.stamps.spawn({
       kind: StampKind.ShockRing, palette: 'breacher',
-      x: bx, y: DECK_Y_BURST, z: bz, scale0: 0.42, scale1: Math.max(1.2, r * 0.95), life: 0.22, orient: StampOrient.Deck,
+      x: bx, y: DECK_Y_BURST, z: bz, scale0: 0.42, scale1: Math.max(1.2, r * 0.92), life: 0.24, orient: StampOrient.Deck, hdr: 1.08,
     });
   }
   else drawLogisticsBurst(vfx, hasTarget ? tx : x, hasTarget ? tz : z, r, e.boon === 'leech', esc);
@@ -330,7 +318,45 @@ export function drawLogisticsEvent(
   }
 }
 
-/** Live Edition 18 Flight Deck return-pad marker. */
+/** Persistent Edition 18 Flight Deck return-pad marker. */
+export function upsertFlightDeckSite(
+  vfx: VfxEngine,
+  key: string,
+  x: number, z: number,
+  landingX: number, landingZ: number,
+  trapReady: boolean,
+  flareMs: number,
+  phase: number,
+): void {
+  const pal: VfxPaletteId = trapReady ? 'pyro' : 'logistics';
+  vfx.upsertPersistentMesh(`${key}:beacon`, {
+    kind: 'tactical_beacon', palette: pal,
+    x, y: 0, z, scale: 0.68, hdr: flareMs > 0 ? 1.14 : 1.04,
+    fadeInSec: 0.16, fadeOutSec: 0.26,
+  });
+  vfx.upsertPersistentStamp(`${key}:zone`, {
+    kind: StampKind.TacticalZone, palette: pal,
+    x, y: DECK_Y_ZONE, z, scale: 1.80, rotation: phase * 0.30,
+    orient: StampOrient.Deck, inkWidth: 0.060, hdr: 1.02,
+    fadeInSec: 0.16, fadeOutSec: 0.26,
+  });
+  vfx.upsertPersistentRibbon(`${key}:line`, {
+    palette: pal,
+    x0: x, y0: 0.36, z0: z, x1: landingX, y1: 0.36, z1: landingZ,
+    w0: 0.12, w1: 0.12, orient: RibbonOrient.DeckAligned, hdr: 1.06,
+    fadeInSec: 0.14, fadeOutSec: 0.24,
+  });
+  if (trapReady) {
+    vfx.upsertPersistentStamp(`${key}:trap`, {
+      kind: StampKind.TacticalZone, palette: 'pyro',
+      x, y: DECK_Y_ZONE + 0.005, z, scale: 2.6, rotation: -phase * 0.35,
+      orient: StampOrient.Deck, inkWidth: 0.056, hdr: 1.06,
+      fadeInSec: 0.16, fadeOutSec: 0.26,
+    });
+  }
+}
+
+/** Live Edition 18 Flight Deck return-pad marker one-shot. */
 export function drawFlightDeckSite(
   vfx: VfxEngine,
   x: number, z: number,
@@ -352,7 +378,30 @@ export function drawFlightDeckSite(
   if (trapReady) drawPyroZoneRim(vfx, x, z, 1.35, 0.24, false, phase);
 }
 
-/** Live Edition 18 Survey Post marker. */
+/** Persistent Edition 18 Survey Post marker. */
+export function upsertSurveyPostSite(
+  vfx: VfxEngine,
+  key: string,
+  x: number, z: number,
+  kiln: boolean,
+  flareMs: number,
+  phase: number,
+): void {
+  const pal: VfxPaletteId = kiln ? 'pyro' : 'logistics';
+  vfx.upsertPersistentMesh(`${key}:beacon`, {
+    kind: 'tactical_beacon', palette: pal,
+    x, y: 0, z, scale: 0.72, hdr: flareMs > 0 ? 1.14 : 1.04,
+    fadeInSec: 0.16, fadeOutSec: 0.26,
+  });
+  vfx.upsertPersistentStamp(`${key}:ret`, {
+    kind: StampKind.ReticleMarker, palette: pal,
+    x, y: DECK_Y_ZONE, z, scale: 1.88, rotation: -phase * 0.35,
+    orient: StampOrient.Deck, inkWidth: 0.060, hdr: 1.04,
+    fadeInSec: 0.16, fadeOutSec: 0.26,
+  });
+}
+
+/** Live Edition 18 Survey Post marker one-shot. */
 export function drawSurveyPostSite(
   vfx: VfxEngine,
   x: number, z: number,
@@ -371,7 +420,38 @@ export function drawSurveyPostSite(
   });
 }
 
-/** Live Gunnery link alignment cue ('line-up' vs 'fire-now'). */
+/** Persistent Gunnery link alignment cue ('line-up' vs 'fire-now'). */
+export function upsertGunneryCue(
+  vfx: VfxEngine,
+  key: string,
+  x0: number, z0: number,
+  x1: number, z1: number,
+  link: string,
+  fireNow: boolean,
+  phase: number,
+): void {
+  const pal: VfxPaletteId = fireNow ? stationPalette(link) : 'logistics';
+  vfx.upsertPersistentRibbon(`${key}:line`, {
+    palette: pal,
+    x0, y0: 0.45, z0, x1, y1: 0.45, z1,
+    w0: fireNow ? 0.16 : 0.09, w1: fireNow ? 0.16 : 0.09,
+    orient: RibbonOrient.CameraFacing,
+    hdr: fireNow ? 1.10 : 0.98,
+    fadeInSec: 0.10, fadeOutSec: 0.18,
+  });
+  vfx.upsertPersistentStamp(`${key}:ret`, {
+    kind: StampKind.ReticleMarker, palette: pal,
+    x: x1, y: DECK_Y_ZONE, z: z1,
+    scale: fireNow ? 1.22 : 0.98,
+    rotation: phase * (fireNow ? 0.95 : 0.45),
+    orient: StampOrient.Deck,
+    inkWidth: 0.058,
+    hdr: fireNow ? 1.10 : 0.98,
+    fadeInSec: 0.10, fadeOutSec: 0.18,
+  });
+}
+
+/** Live Gunnery link alignment cue one-shot. */
 export function drawGunneryCue(
   vfx: VfxEngine,
   x0: number, z0: number,

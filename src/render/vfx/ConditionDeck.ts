@@ -22,7 +22,7 @@ float electricLeader(float x,float seed){
 }
 vec4 electricChannel(float s,float v,float along,float t,float seed,float width,vec3 tint){
    float arch=4.*v*(1.-v);
-   float sweep=sin(t*22.+seed)*.42;
+   float sweep=sin(t*4.5+seed)*.34;
    float coarse=electricLeader(along*1.52,seed);
    float fine=electricLeader(along*4.8+sweep,seed+3.);
    float path=arch*(coarse*.37+fine*.15);
@@ -32,8 +32,8 @@ vec4 electricChannel(float s,float v,float along,float t,float seed,float width,
    float haze=max(0.,1.-abs(delta)*1.48);
    float fork=delta-arch*(.31+coarse*.16-.29*fine);
    float trace=filamentCoverage(fork,width*.38);
-   vec3 channel=vec3(3.2,4.6,5.)*core+vec3(.08,.38,2.4)*sheath*sheath;
-   vec3 light=channel+vec3(.32,.048,1.2)*haze*haze*haze+(tint+vec3(.38,.47,.86))*trace;
+   vec3 channel=vec3(1.15,1.55,1.85)*core+vec3(.08,.30,1.15)*sheath*sheath;
+   vec3 light=channel+vec3(.20,.04,.65)*haze*haze*haze+(tint+vec3(.30,.38,.70))*trace;
    return vec4(light,core*.8+trace*.36+haze*.08);
 }
 `;
@@ -100,10 +100,10 @@ export function conditionDeck(){
    // The travelling charge stays on the rails until the bus is live.
    c+=vec3(.48,.35,.92)*(rail*(.14+wave*.58)+cable*wave*.65);
    float corona=1.-smoothstep(.07,.38,abs(coord.x+.16));
-   c+=vec3(.22,.15,.41)*corona*wave*(.64+.24*sin(clock*9.+p.y*4.));
+   c+=vec3(.20,.14,.36)*corona*wave*(.72+.16*sin(clock*2.5+p.y*4.));
    if(charge>=1.){
      vec4 arc=electricChannel(coord.x,coord.y*.5+.5,p.y,clock,dot(source,vec2(.73,1.17)),.046,vec3(.44,.16,1.));
-     c+=arc.rgb*.76;
+     c+=arc.rgb*.68;
    }
    a=.80;
  }else{

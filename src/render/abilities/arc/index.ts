@@ -3,19 +3,23 @@ import type { ElementKit } from '../ElementKit';
 import type { AbilityFrame, AbilityPresentation } from '../types';
 import { UNIT } from '../types';
 import { StampKind, StampOrient } from '../../vfx/core/VfxStampPool';
-import { DECK_Y_BURST } from '../../vfx/core/VfxMotion';
+import { DECK_Y_BURST, DECK_Y_ZONE } from '../../vfx/core/VfxMotion';
 import { emitCastPulse } from '../../lighting/CastPulse';
 import { VFX_PALETTE } from '../../vfx/core/VfxPalette';
-import { drawArcBolt, drawArcBurst, drawArcChain, drawTeslaPylon } from '../../vfx/arcFx';
+import { drawArcBolt, drawArcBurst, drawArcChain, drawTeslaPylon, upsertArcWire, upsertTeslaPylon } from '../../vfx/arcFx';
 import { NativeMarineEchoes } from './NativeMarineEchoes';
 
 class ArcPresentation implements AbilityPresentation {
   private readonly nativeEchoes: NativeMarineEchoes;
   private seed = 1;
-  private pulseClock = 0;
   private echoClock = 0;
   private echoActive = false;
   private echoTimer = 0;
+  private echoCaptureSlot = 0;
+  private readonly echoPos: [{ x: number; z: number; valid: boolean }, { x: number; z: number; valid: boolean }] = [
+    { x: 0, z: 0, valid: false },
+    { x: 0, z: 0, valid: false },
+  ];
 
   constructor(private readonly kit: ElementKit) {
     this.nativeEchoes = new NativeMarineEchoes(kit.root);
@@ -55,11 +59,11 @@ class ArcPresentation implements AbilityPresentation {
         } else {
           drawArcBurst(vfx, wx, wz, r);
         }
-        emitCastPulse(wx, wz, 3.8, VFX_PALETTE.arc.lightHex, 0.72 * this.kit.flashIntensity, 0.22, this.kit.low);
+        emitCastPulse(wx, wz, 3.8, VFX_PALETTE.arc.lightHex, 0.34 * this.kit.flashIntensity, 0.24, this.kit.low);
       } else if (e.phase === 'cast') {
         vfx.stamps.spawn({
           kind: StampKind.ElectricBurst, palette: 'arc',
-          x: wx, y: 0.72, z: wz, scale0: 0.55, scale1: 1.05, life: 0.12, overshoot: 1.2,
+          x: wx, y: 0.72, z: wz, scale0: 0.52, scale1: 0.96, life: 0.16, overshoot: 1.06, hdr: 1.12,
         });
       }
       return;
@@ -82,18 +86,18 @@ class ArcPresentation implements AbilityPresentation {
         vfx.stamps.spawn({
           kind: StampKind.ShockRing, palette: 'arc',
           x: wx, y: DECK_Y_BURST, z: wz,
-          scale0: 0.85, scale1: Math.max(5.5, r * 1.9),
-          life: 0.36, orient: StampOrient.Deck, erodeStart: 0.35, inkWidth: 0.068, hdr: 1.32,
+          scale0: 0.85, scale1: Math.max(5.2, r * 1.85),
+          life: 0.38, orient: StampOrient.Deck, erodeStart: 0.36, inkWidth: 0.062, hdr: 1.12,
         });
         vfx.stamps.spawn({
           kind: StampKind.ElectricBurst, palette: 'arc',
-          x: wx, y: 0.78, z: wz, scale0: 1.1, scale1: 2.35, overshoot: 1.32, life: 0.18, hdr: 1.36,
+          x: wx, y: 0.78, z: wz, scale0: 1.0, scale1: 2.05, overshoot: 1.06, life: 0.24, hdr: 1.14,
         });
         if (!this.kit.reducedMotion) {
-          this.kit.services?.distortion?.implode?.(wx, wz, 5.5, 0.009 * this.kit.flashIntensity, 0.28);
+          this.kit.services?.distortion?.implode?.(wx, wz, 5.5, 0.006 * this.kit.flashIntensity, 0.28);
         }
         this.kit.services?.presentation?.setAbilityPresentation(0.20 * this.kit.flashIntensity, 0, 0.45 * this.kit.flashIntensity);
-        this.echoTimer = 0.4;
+        this.echoTimer = 0.45;
         this.echoActive = true;
       }
       return;
@@ -117,7 +121,6 @@ class ArcPresentation implements AbilityPresentation {
       return;
     }
     const vfx = this.kit.vfx;
-    this.pulseClock += frame.dt;
     this.echoClock += frame.dt;
 
     const overclocking = (frame.snapshot.hostileTimeScale ?? 1) < 0.99;
@@ -126,47 +129,76 @@ class ArcPresentation implements AbilityPresentation {
 
     if (this.echoActive && frame.marine && frame.game) {
       const mx = frame.game.player.x / UNIT, mz = frame.game.player.y / UNIT;
-      if (this.echoClock >= 0.085) {
-        this.echoClock = 0;
-        this.nativeEchoes.capture(1, frame.marine, mx, mz);
+      const echoInterval = 0.12;
+      if (!this.echoPos[0].valid && !this.echoPos[1].valid) {
+        this.echoCaptureSlot = 0;
         this.nativeEchoes.capture(0, frame.marine, mx, mz);
+        this.echoPos[0].x = mx; this.echoPos[0].z = mz; this.echoPos[0].valid = true;
+        this.echoClock = 0;
+      } else if (this.echoClock >= echoInterval) {
+        this.echoClock = 0;
+        this.echoCaptureSlot = 1 - this.echoCaptureSlot;
+        this.nativeEchoes.capture(this.echoCaptureSlot, frame.marine, mx, mz);
+        const s = this.echoPos[this.echoCaptureSlot];
+        s.x = mx; s.z = mz; s.valid = true;
       }
-      const a = frame.game.player.angle;
-      this.nativeEchoes.draw(0, mx - Math.cos(a) * 0.45, mz - Math.sin(a) * 0.45, 0.55, this.kit.time, this.kit.low, 0);
-      this.nativeEchoes.draw(1, mx - Math.cos(a) * 0.92, mz - Math.sin(a) * 0.92, 0.34, this.kit.time, this.kit.low, 0);
+      const t = Math.min(1, this.echoClock / echoInterval);
+      const newer = this.echoCaptureSlot;
+      const older = 1 - newer;
+      // Smooth cross-fade: newer ghost fades in smoothly (0 -> 0.42 -> 0.28), older fades out (0.28 -> 0).
+      const newerAlpha = t < 0.35 ? (t / 0.35) * 0.42 : 0.42 - ((t - 0.35) / 0.65) * 0.14;
+      const olderAlpha = 0.28 * (1 - t);
+      if (this.echoPos[newer].valid) {
+        this.nativeEchoes.draw(newer, this.echoPos[newer].x, this.echoPos[newer].z, newerAlpha, this.kit.time, this.kit.low, 0);
+      }
+      if (this.echoPos[older].valid) {
+        this.nativeEchoes.draw(older, this.echoPos[older].x, this.echoPos[older].z, olderAlpha, this.kit.time, this.kit.low, 0);
+      }
     } else {
+      this.echoPos[0].valid = false;
+      this.echoPos[1].valid = false;
       this.nativeEchoes.begin();
     }
 
-    if (this.pulseClock < 0.16) return;
-    this.pulseClock = 0;
-
+    // Persistent pylons, links & zones refreshed every frame via keyed persistent handles (zero blink!).
     for (const d of frame.snapshot.deployables) {
       if (d.remainingMs <= 0 || d.kind !== 'pylon') continue;
-      drawTeslaPylon(vfx, d.x / UNIT, d.y / UNIT, Math.max(2.4, d.radius / UNIT), 0.18, true);
+      upsertTeslaPylon(vfx, `arc-pylon:${d.id}`, d.x / UNIT, d.y / UNIT, Math.max(2.4, d.radius / UNIT));
     }
     for (const link of frame.snapshot.links ?? []) {
       const lx0 = link.x / UNIT, lz0 = link.y / UNIT;
       const lx1 = link.targetX / UNIT, lz1 = link.targetY / UNIT;
-      drawArcBolt(vfx, lx0, link.ability === 'tesla-pylon' ? 1.38 : 0.78, lz0, lx1, 0.78, lz1, this.seed++, 0, link.ability === 'overload' ? 0.16 : 0.20);
+      const yBase = link.ability === 'tesla-pylon' ? 1.38 : 0.78;
+      upsertArcWire(vfx, `arc-link:${link.id}:a`, lx0, lz0, lx1, lz1, yBase, 0.78, link.ability === 'overload' ? 0.15 : 0.18);
       if (link.ability === 'overload' && !this.kit.low) {
-        // Twin-strand crackling live-wire tether
-        drawArcBolt(vfx, lx0, 0.92, lz0, lx1, 0.92, lz1, this.seed++ + 17, 0.02, 0.11);
+        upsertArcWire(vfx, `arc-link:${link.id}:b`, lx0, lz0, lx1, lz1, 0.92, 0.92, 0.10);
       }
     }
     for (const zone of frame.snapshot.zones) {
       if (zone.remainingMs <= 0) continue;
       if (zone.ability === 'overload') {
-        this.kit.zoneRing(zone.x / UNIT, zone.y / UNIT, zone.radius / UNIT, 'arc', 0.18);
+        vfx.upsertPersistentStamp(`arc-zone:${zone.id}`, {
+          kind: StampKind.TacticalZone,
+          palette: 'arc',
+          x: zone.x / UNIT, y: DECK_Y_ZONE, z: zone.y / UNIT,
+          scale: (zone.radius / UNIT) * 1.96,
+          orient: StampOrient.Deck,
+          inkWidth: 0.060,
+          hdr: 1.04,
+          fadeInSec: 0.14,
+          fadeOutSec: 0.24,
+        });
       }
     }
   }
 
   clear(): void {
-    this.pulseClock = 0;
     this.echoClock = 0;
     this.echoTimer = 0;
     this.echoActive = false;
+    this.echoCaptureSlot = 0;
+    this.echoPos[0].valid = false;
+    this.echoPos[1].valid = false;
     this.nativeEchoes.clear();
   }
 

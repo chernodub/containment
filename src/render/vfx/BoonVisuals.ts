@@ -10,20 +10,20 @@ import { EvolutionArt } from './EvolutionArt';
 import type { VfxEngine } from './core/VfxEngine';
 import type { VfxPaletteId } from './core/VfxPalette';
 import { StampKind, StampOrient } from './core/VfxStampPool';
-import { ParticleKind } from './core/VfxParticlePool';
+import { RibbonOrient } from './core/VfxRibbonPool';
 import { DECK_Y_ZONE } from './core/VfxMotion';
-import { drawPyroBurst, drawPyroRelay, drawPyroZoneRim, isPyroProtocolId } from './pyroFx';
-import { drawCryoBurst, drawCryoIceZone, drawCryoImpact, isCryoProtocolId } from './cryoFx';
-import { drawArcBolt, drawArcBurst, drawArcOrb, drawArcRodAnchor, isArcProtocolId } from './arcFx';
-import { drawOrdnanceBullRush, drawOrdnanceBurst, drawOrdnanceMine } from './ordnanceFx';
+import { drawPyroBurst, drawPyroRelay, isPyroProtocolId, upsertPyroZoneRim } from './pyroFx';
+import { drawCryoBurst, drawCryoImpact, isCryoProtocolId, upsertCryoIceZone } from './cryoFx';
+import { drawArcBolt, drawArcBurst, drawArcOrb, isArcProtocolId, upsertArcOrb, upsertArcRodAnchor } from './arcFx';
+import { drawOrdnanceBurst, drawOrdnanceMine, upsertOrdnanceBullRush, upsertOrdnanceMine } from './ordnanceFx';
 import {
-  drawFlightDeckSite,
-  drawGunneryCue,
   drawLogisticsBurst,
   drawLogisticsEvent,
   drawSpecBurst,
-  drawSurveyPostSite,
   isLogisticsOrStationId,
+  upsertFlightDeckSite,
+  upsertGunneryCue,
+  upsertSurveyPostSite,
 } from './logisticsFx';
 
 const UNIT = 32;
@@ -57,9 +57,21 @@ function boonPalette(
   return 'breacher';
 }
 
+const COALESCE_SLOTS = 16;
+const COALESCE_DIST_SQ = 1.2 * 1.2;
+const COALESCE_WINDOW_SEC = 0.12;
+
+interface CoalesceEntry {
+  x: number;
+  z: number;
+  t: number;
+  tag: string;
+}
+
 /**
  * Clean-slate boon, live-site, signature, flight & station VFX router backed 100% by `VfxEngine`.
- * Zero per-frame heap allocations inside `update`.
+ * All live sites, buffs, indicators, flights & persistent signatures use keyed persistent handles
+ * refreshed smoothly every frame (ZERO 4-6 Hz respawn blinking!).
  */
 export class BoonVisuals {
   readonly evolution = new EvolutionArt();
@@ -67,13 +79,35 @@ export class BoonVisuals {
   private feedback: BoonFeedback;
   private boltSeed = 1;
   private phase = 0;
-  private siteClock = 0;
-  private sigClock = 0;
   private readonly esc = createEscalationProfile();
   private readonly tmpBounds = new T.Sphere();
   private activeLow = false;
+  private reducedMotion = false;
+  private flashScale = 1;
   private activeLive = false;
   private activeFrustum: T.Frustum | undefined;
+  private orbSiteIdx = 0;
+  private sigIdx = 0;
+  private elemFlightIdx = 0;
+  private kinFlightIdx = 0;
+  private readonly coalesceRing: CoalesceEntry[] = Array.from({ length: COALESCE_SLOTS }, () => ({
+    x: 0, z: 0, t: -99, tag: '',
+  }));
+  private coalesceCursor = 0;
+
+  private shouldCoalesce(x: number, z: number, tag: string): boolean {
+    const now = this.phase;
+    for (let i = 0; i < COALESCE_SLOTS; i++) {
+      const e = this.coalesceRing[i];
+      if (now - e.t > COALESCE_WINDOW_SEC || e.tag !== tag) continue;
+      const dx = e.x - x, dz = e.z - z;
+      if (dx * dx + dz * dz <= COALESCE_DIST_SQ) return true;
+    }
+    const slot = this.coalesceRing[this.coalesceCursor];
+    this.coalesceCursor = (this.coalesceCursor + 1) % COALESCE_SLOTS;
+    slot.x = x; slot.z = z; slot.t = now; slot.tag = tag;
+    return false;
+  }
 
   // Bound visitor closures (allocated ONCE — zero per-frame garbage!)
   private readonly visitBoonSite = (
@@ -89,25 +123,32 @@ export class BoonVisuals {
     const r = Math.max(0.75, radius / UNIT);
     if (!this.inView(wx, wz, r + 1)) return;
     this.activeLive = true;
+    // Coarsen cinder/ice pool keys (~1.25m cells) so stacked pellet pools share ONE clean persistent ring
+    // instead of piling up 10 overlapping bullseyes.
+    const qKey = kind === 'orb'
+      ? `site:orb:${this.orbSiteIdx++}`
+      : (kind === 'cinder' || kind === 'ice')
+        ? `site:${kind}:${Math.round(wx * 0.8)}:${Math.round(wz * 0.8)}`
+        : `site:${kind}:${Math.round(wx * 2)}:${Math.round(wz * 2)}`;
     switch (kind) {
       case 'ice':
-        drawCryoIceZone(this.vfx, wx, wz, r, this.phase, meta?.form);
+        upsertCryoIceZone(this.vfx, qKey, wx, wz, r, this.phase, meta?.form);
         break;
       case 'cinder':
-        drawPyroZoneRim(this.vfx, wx, wz, r, 0.26, false, this.phase, meta?.form);
+        upsertPyroZoneRim(this.vfx, qKey, wx, wz, r, false, this.phase, meta?.form);
         break;
       case 'orb':
-        drawArcOrb(this.vfx, wx, wz, r, true, meta?.form, this.phase);
+        upsertArcOrb(this.vfx, qKey, wx, wz, r, meta?.form, this.phase);
         break;
       case 'mine':
       case 'charge-demo':
       case 'primer':
-        drawOrdnanceMine(this.vfx, wx, wz, r, armingMs, remainingMs, false, meta?.form);
+        upsertOrdnanceMine(this.vfx, qKey, wx, wz, r, armingMs, remainingMs, false, meta?.form);
         break;
       case 'fuse':
       case 'fuse-short':
       case 'fuse-dash':
-        drawOrdnanceMine(this.vfx, wx, wz, r, armingMs, remainingMs, true, meta?.form);
+        upsertOrdnanceMine(this.vfx, qKey, wx, wz, r, armingMs, remainingMs, true, meta?.form);
         break;
     }
   };
@@ -124,8 +165,9 @@ export class BoonVisuals {
     const r = Math.max(0.85, radius / UNIT);
     if (!this.inView(wx, wz, r + 2)) return;
     this.activeLive = true;
-    this.evolution.signature(
-      kind, at.x, at.y, radius, durationMs,
+    const key = `sig:${kind}:${this.sigIdx++}`;
+    this.evolution.upsertPersistentSignature(
+      key, kind, at.x, at.y, radius, durationMs,
       end?.x, end?.y, meta, this.phase,
       this.feedback.implode,
     );
@@ -144,17 +186,16 @@ export class BoonVisuals {
     this.activeLive = true;
     const pal: VfxPaletteId = element === 'fire' ? 'pyro' : element === 'ice' ? 'cryo' : 'arc';
     const tail = Math.min(1.8, Math.max(0.45, (speed / UNIT) * 0.08));
-    this.vfx.ribbons.tracer(
-      wx - Math.cos(angle) * tail, 0.72, wz - Math.sin(angle) * tail,
-      wx, 0.72, wz,
-      pal, 0.14, 0.08, 1.3,
-    );
-    this.vfx.particles.spawn({
-      kind: element === 'fire' ? ParticleKind.Ember : element === 'ice' ? ParticleKind.StarGlint : ParticleKind.Spark,
+    this.vfx.upsertPersistentRibbon(`elem-flight:${this.elemFlightIdx++}`, {
       palette: pal,
-      x: wx, y: 0.72, z: wz,
-      vx: -Math.cos(angle) * 1.6, vy: 0.4, vz: -Math.sin(angle) * 1.6,
-      size: 0.095, life: 0.16, hdr: 1.28,
+      x0: wx - Math.cos(angle) * tail, y0: 0.72, z0: wz - Math.sin(angle) * tail,
+      x1: wx, y1: 0.72, z1: wz,
+      w0: 0.06, w1: 0.14,
+      orient: RibbonOrient.CameraFacing,
+      inkWidth: 0.10,
+      hdr: 1.08,
+      fadeInSec: 0.05,
+      fadeOutSec: 0.10,
     });
   };
 
@@ -170,11 +211,17 @@ export class BoonVisuals {
     if (!this.inView(wx, wz, 1.5)) return;
     this.activeLive = true;
     const tail = Math.min(2.0, Math.max(0.55, (speed / UNIT) * 0.09));
-    this.vfx.ribbons.tracer(
-      wx - Math.cos(angle) * tail, 0.74, wz - Math.sin(angle) * tail,
-      wx, 0.74, wz,
-      'breacher', tier === 5 ? 0.22 : 0.14, 0.08, 1.32,
-    );
+    this.vfx.upsertPersistentRibbon(`kin-flight:${this.kinFlightIdx++}`, {
+      palette: 'breacher',
+      x0: wx - Math.cos(angle) * tail, y0: 0.74, z0: wz - Math.sin(angle) * tail,
+      x1: wx, y1: 0.74, z1: wz,
+      w0: 0.07, w1: tier === 5 ? 0.20 : 0.14,
+      orient: RibbonOrient.CameraFacing,
+      inkWidth: 0.10,
+      hdr: 1.10,
+      fadeInSec: 0.05,
+      fadeOutSec: 0.10,
+    });
   };
 
   constructor(vfx: VfxEngine, feedback: BoonFeedback) {
@@ -194,8 +241,10 @@ export class BoonVisuals {
     return Promise.resolve();
   }
 
-  setOptions(low: boolean, _reducedMotion: boolean, _flashScale: number): void {
+  setOptions(low: boolean, reducedMotion: boolean, flashScale: number): void {
     this.activeLow = low;
+    this.reducedMotion = reducedMotion;
+    this.flashScale = Math.max(0, Math.min(1, flashScale));
   }
 
   setBuildState(_tier: number, _primary?: DivisionId, _warningNear?: boolean): void {}
@@ -237,6 +286,7 @@ export class BoonVisuals {
 
     if (e.elementalImpact) {
       const el = e.elementalImpact.element;
+      if (this.shouldCoalesce(x, z, `elem:${el}`)) return true;
       if (el === 'fire') drawPyroBurst(this.vfx, x, z, r, angle, r > 1.4, esc);
       else if (el === 'ice') drawCryoImpact(this.vfx, x, z, r, angle, e.meta?.id, esc);
       else drawArcBurst(this.vfx, x, z, r, esc);
@@ -246,6 +296,7 @@ export class BoonVisuals {
     const effectId = e.meta?.id ?? e.protocol;
 
     if (e.type === 'card-paid' || e.type === 'protocol-trigger') {
+      if (this.shouldCoalesce(x, z, `proc:${effectId ?? e.type}`)) return true;
       if (effectId && !isLogisticsOrStationId(effectId)) {
         const pal = boonPalette(e.boon, e.elements, effectId);
         if (pal === 'pyro') drawPyroBurst(this.vfx, x, z, r, angle, true, esc);
@@ -264,6 +315,7 @@ export class BoonVisuals {
         return true;
       }
       const pal = boonPalette(e.boon, e.elements, effectId);
+      if (this.shouldCoalesce(x, z, `boon:${pal}:${effectId ?? ''}`)) return true;
       if (pal === 'pyro') {
         if (e.targetX !== undefined && e.targetY !== undefined) {
           drawPyroRelay(this.vfx, x, z, e.targetX / UNIT, e.targetY / UNIT);
@@ -298,174 +350,207 @@ export class BoonVisuals {
     game: DepthGame | undefined,
     frustum: T.Frustum | undefined,
     low: boolean,
-    _reducedMotion: boolean,
-    _flashScale: number,
+    reducedMotion: boolean,
+    flashScale: number,
   ): void {
     this.activeLow = low;
+    this.reducedMotion = reducedMotion;
+    this.flashScale = Math.max(0, Math.min(1, flashScale));
     this.activeFrustum = frustum;
     this.activeLive = false;
     if (!game || dt <= 0 || game.status !== 'playing') return;
 
-    this.phase += dt;
-    this.siteClock += dt;
-    this.sigClock += dt;
+    this.phase += dt * (this.reducedMotion ? 0.35 : 1);
+    const auraHdr = 0.94 + 0.12 * this.flashScale;
 
-    // Every frame: fast-moving elemental/kinetic flights leave crisp slipstream ribbons
+    // Every frame: keyed persistent flight ribbons (zero 60 Hz 5-stack ribbon pileup!)
+    this.elemFlightIdx = 0;
+    this.kinFlightIdx = 0;
     game.forEachElementalFlight(this.visitElementalFlight);
     game.forEachKineticFlight(this.visitKineticFlight);
 
-    // Throttled live sites & tactical states (~5.5Hz High / ~4Hz Low — zero pool spam!)
-    const siteInterval = low ? 0.24 : 0.18;
-    if (this.siteClock >= siteInterval) {
-      this.siteClock = 0;
-      game.forEachBoonSite(this.visitBoonSite);
+    // Every frame: keyed persistent live sites & tactical states (zero 0.18s/0.24s respawn blink!)
+    this.orbSiteIdx = 0;
+    game.forEachBoonSite(this.visitBoonSite);
 
-      const enemies = game.enemies.snapshot.enemies;
-      const px = game.player.x / UNIT, pz = game.player.y / UNIT;
+    const enemies = game.enemies.snapshot.enemies;
+    const px = game.player.x / UNIT, pz = game.player.y / UNIT;
 
-      // Focus Break Cryo mark
-      const focus = game.focusBreakMark;
-      if (focus && focus.remainingMs > 0) {
-        const target = enemies.find(en => en.id === focus.target && en.health > 0);
-        if (target) {
-          this.activeLive = true;
-          const tx = target.x / UNIT, tz = target.y / UNIT;
-          this.vfx.stamps.spawn({
-            kind: StampKind.ReticleMarker, palette: 'cryo',
-            x: tx, y: DECK_Y_ZONE, z: tz, scale0: 1.05, scale1: 1.18,
-            rotation: this.phase * 2.2, life: 0.22, orient: StampOrient.Deck, hdr: 1.32,
-          });
-          this.vfx.particles.spawn({
-            kind: ParticleKind.StarGlint, palette: 'cryo',
-            x: tx, y: 1.25, z: tz, vx: 0, vy: 0.25, vz: 0, size: 0.22, life: 0.20, hdr: 1.35,
-          });
-        }
-      }
-
-      // Arc Lightning Rod anchor & Thunderhead charge perimeter
-      const rodId = game.handlingCharges.rodId;
-      if (rodId !== undefined) {
-        const rod = enemies.find(en => en.id === rodId && en.health > 0);
-        if (rod) {
-          this.activeLive = true;
-          drawArcRodAnchor(this.vfx, rod.x / UNIT, rod.y / UNIT, this.phase);
-        }
-      }
-      if (game.thunderheadCharge >= 0.99) {
+    // Focus Break Cryo mark
+    const focus = game.focusBreakMark;
+    if (focus && focus.remainingMs > 0) {
+      const target = enemies.find(en => en.id === focus.target && en.health > 0);
+      if (target) {
         this.activeLive = true;
-        this.vfx.stamps.spawn({
-          kind: StampKind.TacticalZone, palette: 'arc',
-          x: px, y: DECK_Y_ZONE, z: pz, scale0: 2.1, scale1: 2.35,
-          rotation: this.phase * 1.8, life: 0.22, orient: StampOrient.Deck, hdr: 1.32,
+        this.vfx.upsertPersistentStamp(`boon-focus:${focus.target}`, {
+          kind: StampKind.ReticleMarker, palette: 'cryo',
+          x: target.x / UNIT, y: DECK_Y_ZONE, z: target.y / UNIT,
+          scale: 1.12, rotation: this.phase * 0.65,
+          orient: StampOrient.Deck, inkWidth: 0.058, hdr: auraHdr,
+          fadeInSec: 0.12, fadeOutSec: 0.20,
         });
       }
+    }
 
-      // Ordnance Bull Rush live prow
-      const rush = game.bullRushState;
-      if (rush && rush.remainingMs > 0) {
+    // Arc Lightning Rod anchor & Thunderhead charge perimeter
+    const rodId = game.handlingCharges.rodId;
+    if (rodId !== undefined) {
+      const rod = enemies.find(en => en.id === rodId && en.health > 0);
+      if (rod) {
         this.activeLive = true;
-        drawOrdnanceBullRush(this.vfx, px, pz, rush.angle, rush.form, rush.inBurst);
+        upsertArcRodAnchor(this.vfx, `boon-rod:${rodId}`, rod.x / UNIT, rod.y / UNIT, this.phase);
       }
+    }
+    if (game.thunderheadCharge >= 0.99) {
+      this.activeLive = true;
+      this.vfx.upsertPersistentStamp('boon-thunderhead', {
+        kind: StampKind.TacticalZone, palette: 'arc',
+        x: px, y: DECK_Y_ZONE, z: pz, scale: 2.2,
+        rotation: this.phase * 0.55, orient: StampOrient.Deck,
+        inkWidth: 0.058, hdr: auraHdr, fadeInSec: 0.14, fadeOutSec: 0.22,
+      });
+    }
 
-      // Logistics live buffs: surge / shock carrier / blitz
-      if (game.supportSurgeMs > 0 || game.blitzRemainingMs > 0) {
+    // Ordnance Bull Rush live prow
+    const rush = game.bullRushState;
+    if (rush && rush.remainingMs > 0) {
+      this.activeLive = true;
+      upsertOrdnanceBullRush(this.vfx, 'boon-bullrush', px, pz, rush.angle, rush.form, rush.inBurst);
+    }
+
+    // Logistics live buffs: calm subtle persistent aura rings (zero 5.5 Hz ShockRing / drawArcBurst spam!)
+    if (game.supportSurgeMs > 0 || game.blitzRemainingMs > 0) {
+      this.activeLive = true;
+      this.vfx.upsertPersistentStamp('boon-surge', {
+        kind: StampKind.TacticalZone, palette: 'logistics',
+        x: px, y: DECK_Y_ZONE, z: pz,
+        scale: 1.55 + Math.sin(this.phase * 2.4) * 0.06,
+        rotation: this.phase * 0.4,
+        orient: StampOrient.Deck, inkWidth: 0.054, hdr: auraHdr * 0.96,
+        fadeInSec: 0.14, fadeOutSec: 0.24,
+      });
+    }
+    if (game.supportShockCarrierMs > 0) {
+      this.activeLive = true;
+      this.vfx.upsertPersistentStamp('boon-shock-carrier', {
+        kind: StampKind.TacticalZone, palette: 'arc',
+        x: px, y: DECK_Y_ZONE + 0.005, z: pz,
+        scale: 1.72 + Math.sin(this.phase * 2.8) * 0.06,
+        rotation: -this.phase * 0.45,
+        orient: StampOrient.Deck, inkWidth: 0.054, hdr: auraHdr,
+        fadeInSec: 0.14, fadeOutSec: 0.24,
+      });
+    }
+
+    // Support Salvage / Return / Riposte / Carry / CrossBore markers
+    const salvage = game.supportSalvage;
+    if (salvage && salvage.remainingMs > 0) {
+      this.activeLive = true;
+      this.vfx.upsertPersistentStamp('boon-salvage', {
+        kind: StampKind.TacticalZone, palette: 'vitality',
+        x: salvage.at.x / UNIT, y: DECK_Y_ZONE, z: salvage.at.y / UNIT,
+        scale: 1.38 + Math.sin(this.phase * 2.0) * 0.06,
+        rotation: this.phase * 0.35,
+        orient: StampOrient.Deck, inkWidth: 0.056, hdr: auraHdr,
+        fadeInSec: 0.14, fadeOutSec: 0.24,
+      });
+    }
+    const ret = game.supportReturnMark;
+    if (ret && ret.remainingMs > 0) {
+      const t = enemies.find(en => en.id === ret.id && en.health > 0);
+      if (t) {
         this.activeLive = true;
-        this.vfx.stamps.spawn({
-          kind: StampKind.ShockRing, palette: 'logistics',
-          x: px, y: DECK_Y_ZONE, z: pz, scale0: 0.85, scale1: 1.55, life: 0.22, orient: StampOrient.Deck, hdr: 1.24,
+        this.vfx.upsertPersistentStamp(`boon-return:${ret.id}`, {
+          kind: StampKind.ReticleMarker, palette: 'logistics',
+          x: t.x / UNIT, y: DECK_Y_ZONE, z: t.y / UNIT,
+          scale: 1.18, rotation: this.phase * 0.4,
+          orient: StampOrient.Deck, inkWidth: 0.058, hdr: auraHdr,
+          fadeInSec: 0.12, fadeOutSec: 0.20,
         });
       }
-      if (game.supportShockCarrierMs > 0) {
+    }
+    const ripostes = game.supportRiposteMarks;
+    if (ripostes.length) {
+      for (const m of ripostes) {
+        const t = enemies.find(en => en.id === m.id && en.health > 0);
+        if (!t) continue;
         this.activeLive = true;
-        drawArcBurst(this.vfx, px, pz, 0.95);
+        this.vfx.upsertPersistentStamp(`boon-riposte:${m.id}`, {
+          kind: StampKind.ReticleMarker, palette: m.fireNow ? 'vitality' : 'logistics',
+          x: t.x / UNIT, y: DECK_Y_ZONE, z: t.y / UNIT,
+          scale: m.fireNow ? 1.18 : 1.08, rotation: this.phase * 0.5,
+          orient: StampOrient.Deck, inkWidth: 0.058, hdr: auraHdr,
+          fadeInSec: 0.12, fadeOutSec: 0.20,
+        });
       }
+    }
+    const carry = game.supportCarryAlignment;
+    if (carry) {
+      const front = enemies.find(en => en.id === carry.front && en.health > 0);
+      const rear = enemies.find(en => en.id === carry.rear && en.health > 0);
+      if (front && rear) {
+        this.activeLive = true;
+        this.vfx.upsertPersistentRibbon('boon-carry', {
+          palette: 'breacher',
+          x0: front.x / UNIT, y0: 0.52, z0: front.y / UNIT,
+          x1: rear.x / UNIT, y1: 0.52, z1: rear.y / UNIT,
+          w0: 0.12, w1: 0.12, orient: RibbonOrient.CameraFacing, hdr: auraHdr,
+          fadeInSec: 0.10, fadeOutSec: 0.18,
+        });
+      }
+    }
+    const primer = game.supportCrossBorePrimer;
+    if (primer && primer.remainingMs > 0) {
+      const t = enemies.find(en => en.id === primer.id && en.health > 0);
+      if (t) {
+        this.activeLive = true;
+        this.vfx.upsertPersistentStamp(`boon-crossbore:${primer.id}`, {
+          kind: StampKind.ReticleMarker, palette: 'breacher',
+          x: t.x / UNIT, y: 0.85, z: t.y / UNIT,
+          scale: 0.72, rotation: 0.785,
+          orient: StampOrient.Billboard, inkWidth: 0.058, hdr: auraHdr,
+          fadeInSec: 0.12, fadeOutSec: 0.20,
+        });
+      }
+    }
 
-      // Support Salvage / Return / Riposte / Carry / CrossBore markers
-      const salvage = game.supportSalvage;
-      if (salvage && salvage.remainingMs > 0) {
+    // Edition 18 Live Station Sites & Gunnery Alignment Cues
+    const pad = game.flightDeckSite;
+    if (pad && pad.remainingMs > 0 && pad.landing) {
+      this.activeLive = true;
+      upsertFlightDeckSite(
+        this.vfx,
+        'station-pad',
+        pad.at.x / UNIT, pad.at.y / UNIT,
+        pad.landing.x / UNIT, pad.landing.y / UNIT,
+        pad.trapReady, pad.flareMs, this.phase,
+      );
+    }
+    const post = game.surveyPostSite;
+    if (post && post.remainingMs > 0) {
+      this.activeLive = true;
+      upsertSurveyPostSite(this.vfx, 'station-post', post.at.x / UNIT, post.at.y / UNIT, post.kiln, post.flareMs, this.phase);
+    }
+    const gunnery = game.gunneryView;
+    if (gunnery && gunnery.cues.length) {
+      for (let i = 0; i < gunnery.cues.length; i++) {
+        const cue = gunnery.cues[i];
         this.activeLive = true;
-        drawLogisticsBurst(this.vfx, salvage.at.x / UNIT, salvage.at.y / UNIT, 1.05, true);
-      }
-      const ret = game.supportReturnMark;
-      if (ret && ret.remainingMs > 0) {
-        const t = enemies.find(en => en.id === ret.id && en.health > 0);
-        if (t) {
-          this.activeLive = true;
-          this.vfx.stamps.spawn({
-            kind: StampKind.ReticleMarker, palette: 'logistics',
-            x: t.x / UNIT, y: DECK_Y_ZONE, z: t.y / UNIT, scale0: 1.15, scale1: 1.25, life: 0.22, orient: StampOrient.Deck, hdr: 1.28,
-          });
-        }
-      }
-      const ripostes = game.supportRiposteMarks;
-      if (ripostes.length) {
-        for (const m of ripostes) {
-          const t = enemies.find(en => en.id === m.id && en.health > 0);
-          if (!t) continue;
-          this.activeLive = true;
-          this.vfx.stamps.spawn({
-            kind: StampKind.ReticleMarker, palette: m.fireNow ? 'vitality' : 'logistics',
-            x: t.x / UNIT, y: DECK_Y_ZONE, z: t.y / UNIT, scale0: 1.05, scale1: 1.2, life: 0.22, orient: StampOrient.Deck, hdr: 1.32,
-          });
-        }
-      }
-      const carry = game.supportCarryAlignment;
-      if (carry) {
-        const front = enemies.find(en => en.id === carry.front && en.health > 0);
-        const rear = enemies.find(en => en.id === carry.rear && en.health > 0);
-        if (front && rear) {
-          this.activeLive = true;
-          this.vfx.ribbons.tracer(front.x / UNIT, 0.52, front.y / UNIT, rear.x / UNIT, 0.52, rear.y / UNIT, 'breacher', 0.14, 0.20, 1.3);
-        }
-      }
-      const primer = game.supportCrossBorePrimer;
-      if (primer && primer.remainingMs > 0) {
-        const t = enemies.find(en => en.id === primer.id && en.health > 0);
-        if (t) {
-          this.activeLive = true;
-          this.vfx.stamps.spawn({
-            kind: StampKind.ImpactStar, palette: 'breacher',
-            x: t.x / UNIT, y: 0.85, z: t.y / UNIT, scale0: 0.55, scale1: 0.85, rotation: 0.785, life: 0.20, hdr: 1.32,
-          });
-        }
-      }
-
-      // Edition 18 Live Station Sites & Gunnery Alignment Cues
-      const pad = game.flightDeckSite;
-      if (pad && pad.remainingMs > 0 && pad.landing) {
-        this.activeLive = true;
-        drawFlightDeckSite(
+        upsertGunneryCue(
           this.vfx,
-          pad.at.x / UNIT, pad.at.y / UNIT,
-          pad.landing.x / UNIT, pad.landing.y / UNIT,
-          pad.trapReady, pad.flareMs, this.phase,
+          `gunnery:${cue.link}:${i}`,
+          cue.from.x / UNIT, cue.from.y / UNIT,
+          cue.to.x / UNIT, cue.to.y / UNIT,
+          cue.link, cue.readiness === 'fire-now', this.phase,
         );
       }
-      const post = game.surveyPostSite;
-      if (post && post.remainingMs > 0) {
-        this.activeLive = true;
-        drawSurveyPostSite(this.vfx, post.at.x / UNIT, post.at.y / UNIT, post.kiln, post.flareMs, this.phase);
-      }
-      const gunnery = game.gunneryView;
-      if (gunnery && gunnery.cues.length) {
-        for (const cue of gunnery.cues) {
-          this.activeLive = true;
-          drawGunneryCue(
-            this.vfx,
-            cue.from.x / UNIT, cue.from.y / UNIT,
-            cue.to.x / UNIT, cue.to.y / UNIT,
-            cue.link, cue.readiness === 'fire-now', this.phase,
-          );
-        }
-      }
     }
 
-    // Signatures at ~6Hz High / ~4.5Hz Low
-    const sigInterval = low ? 0.22 : 0.16;
-    if (this.sigClock >= sigInterval) {
-      this.sigClock = 0;
-      game.forEachSignature(this.visitSignature);
-    }
+    // Signatures refreshed every frame via keyed persistent handles; one-shots fire ONCE per entry.
+    this.sigIdx = 0;
+    this.evolution.beginSignatureFrame();
+    game.forEachSignature(this.visitSignature);
+    this.evolution.endSignatureFrame();
   }
 
   get hasMotion(): boolean {
@@ -474,9 +559,12 @@ export class BoonVisuals {
 
   clear(): void {
     this.phase = 0;
-    this.siteClock = 0;
-    this.sigClock = 0;
     this.activeLive = false;
+    this.coalesceCursor = 0;
+    for (let i = 0; i < COALESCE_SLOTS; i++) {
+      this.coalesceRing[i].t = -99;
+      this.coalesceRing[i].tag = '';
+    }
     this.evolution.clear();
   }
 
