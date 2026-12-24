@@ -58,7 +58,7 @@ class PyroPresentation implements AbilityPresentation {
         drawPyroCone(vfx, wx, wz, angle, range, arc);
         // Calm per-enemy hit accents (capped at 4, subtle scale & HDR — zero multi-mob strobe!).
         const targets = e.targets ?? [];
-        const maxHits = this.kit.low ? 2 : Math.min(4, targets.length);
+        const maxHits = Math.min(this.kit.low ? 2 : 4, targets.length);
         for (let i = 0; i < maxHits; i++) {
           const t = targets[i];
           vfx.stamps.spawn({
