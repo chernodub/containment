@@ -49,7 +49,7 @@ export class OverdrivePayoff {
         kind: StampKind.ShockRing, palette: 'arc',
         x: wx, y: DECK_Y_BURST, z: wz,
         scale0: r * 0.4, scale1: r * 2.1,
-        life: 0.36, orient: StampOrient.Deck, overshoot: 1.06,
+        life: 0.36, orient: StampOrient.Deck, overshoot: 1.06, inkWidth: 0.0, hdr: 0.88,
       });
       return;
     }

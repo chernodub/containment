@@ -497,7 +497,7 @@ export class AttackEffects {
       } else if (e.elitePhase === 'active') {
         this.vfx.stamps.spawn({
           kind: StampKind.ShockRing, palette: 'hostileStrike',
-          x: e.x / 32, y: DECK_Y_BURST, z: e.y / 32, scale0: 0.55, scale1: 1.45, life: 0.20, orient: StampOrient.Deck,
+          x: e.x / 32, y: DECK_Y_BURST, z: e.y / 32, scale0: 0.55, scale1: 1.45, life: 0.20, orient: StampOrient.Deck, inkWidth: 0.0, hdr: 0.86,
         });
       }
       return;
@@ -534,6 +534,8 @@ export class AttackEffects {
         x: p.x, y: e.type === 'arrival-wound' ? 0.65 : DECK_Y_BURST, z: p.z,
         scale0: 0.4, scale1: e.type === 'arrival-wound' ? 1.2 : 1.1,
         life: 0.26, orient: e.type === 'arrival-wound' ? StampOrient.Billboard : StampOrient.Deck,
+        inkWidth: e.type === 'arrival-wound' ? 0.015 : 0.0,
+        hdr: e.type === 'arrival-wound' ? 1.04 : 0.84,
       });
       return;
     }

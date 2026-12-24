@@ -193,8 +193,8 @@ export function upsertTeslaPylon(vfx: VfxEngine, key: string, x: number, z: numb
     x, y: DECK_Y_ZONE, z,
     scale: radius * 1.92,
     orient: StampOrient.Deck,
-    inkWidth: Math.max(0.022, Math.min(0.048, 0.14 / Math.max(1.5, radius))),
-    hdr: 1.02,
+    inkWidth: 0.0,
+    hdr: 0.76,
     fadeInSec: 0.16,
     fadeOutSec: 0.24,
   });
@@ -218,7 +218,7 @@ export function drawTeslaPylon(vfx: VfxEngine, x: number, z: number, radius = 3.
     x, y: DECK_Y_ZONE, z,
     scale0: radius * 1.88, scale1: radius * 1.96,
     life: life * 1.15, orient: StampOrient.Deck,
-    erodeStart: 0.5, inkWidth: 0.062, hdr: 1.04,
+    erodeStart: 0.5, inkWidth: 0.0, hdr: 0.78,
   });
   if (spark) {
     vfx.stamps.spawn({
@@ -253,8 +253,8 @@ export function upsertArcOrb(vfx: VfxEngine, key: string, x: number, z: number, 
     scale: radius * 1.92,
     rotation: phase * (isB ? -0.55 : 0.40),
     orient: StampOrient.Deck,
-    inkWidth: 0.058,
-    hdr: 1.02,
+    inkWidth: 0.0,
+    hdr: 0.72,
     fadeInSec: 0.14,
     fadeOutSec: 0.22,
   });
@@ -312,7 +312,7 @@ export function drawArcPulse(vfx: VfxEngine, x: number, z: number, radius = 2.0,
     kind: StampKind.ShockRing, palette: 'arc',
     x, y: DECK_Y_BURST, z,
     scale0: radius * 0.28, scale1: radius * 1.85,
-    life: 0.28, orient: StampOrient.Deck, erodeStart: 0.36, inkWidth: 0.064, hdr: 1.12,
+    life: 0.28, orient: StampOrient.Deck, erodeStart: 0.36, inkWidth: 0.0, hdr: 0.88,
   });
   drawArcBurst(vfx, x, z, Math.max(1.2, radius * 0.62));
   void seed;
@@ -334,7 +334,7 @@ export function drawArcThunder(vfx: VfxEngine, x: number, z: number, radius = 2.
     kind: StampKind.ShockRing, palette: 'arc',
     x, y: DECK_Y_BURST, z,
     scale0: radius * 0.35, scale1: radius * 1.95,
-    life: 0.30, orient: StampOrient.Deck, erodeStart: 0.36, inkWidth: 0.064, hdr: 1.10,
+    life: 0.30, orient: StampOrient.Deck, erodeStart: 0.36, inkWidth: 0.0, hdr: 0.86,
   });
   vfx.stamps.spawn({
     kind: StampKind.ScorchCrack, palette: 'smoke',
@@ -375,8 +375,8 @@ export function upsertArcCircuitAnchor(vfx: VfxEngine, key: string, x: number, z
     scale: radius * 1.92,
     rotation: phase * 0.45,
     orient: StampOrient.Deck,
-    inkWidth: 0.062,
-    hdr: 1.04,
+    inkWidth: 0.0,
+    hdr: 0.76,
     fadeInSec: 0.14,
     fadeOutSec: 0.24,
   });
@@ -394,23 +394,12 @@ export function drawArcCircuitAnchor(vfx: VfxEngine, x: number, z: number, radiu
     kind: StampKind.TacticalZone, palette: 'arc',
     x, y: DECK_Y_ZONE, z,
     scale0: radius * 1.85, scale1: radius * 1.96,
-    rotation: phase * 0.45, life: 0.24, orient: StampOrient.Deck, erodeStart: 0.5, inkWidth: 0.062, hdr: 1.04,
+    rotation: phase * 0.45, life: 0.24, orient: StampOrient.Deck, erodeStart: 0.5, inkWidth: 0.0, hdr: 0.76,
   });
 }
 
-/** Persistent Lightning Rod marker attached to an enemy body. */
+/** Persistent Lightning Rod marker attached to an enemy body (violet ribbon halo, no floor reticle). */
 export function upsertArcRodAnchor(vfx: VfxEngine, key: string, x: number, z: number, phase = 0): void {
-  vfx.upsertPersistentStamp(`${key}:zone`, {
-    kind: StampKind.ReticleMarker, palette: 'arc',
-    x, y: DECK_Y_ZONE, z,
-    scale: 1.25,
-    rotation: phase * 0.8,
-    orient: StampOrient.Deck,
-    inkWidth: 0.062,
-    hdr: 1.08,
-    fadeInSec: 0.12,
-    fadeOutSec: 0.20,
-  });
   upsertArcRing(vfx, `${key}:ring`, x, 1.08, z, 0.55, phase * 1.8, Math.PI * 1.3, 'arc', 0.08, 1.08, 4);
 }
 

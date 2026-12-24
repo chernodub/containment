@@ -147,7 +147,8 @@ export class ElementKit {
       life,
       orient: StampOrient.Deck,
       erodeStart: 0.45,
-      inkWidth: 0.075,
+      inkWidth: 0.0,
+      hdr: 0.78,
     });
   }
 

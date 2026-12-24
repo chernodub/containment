@@ -122,7 +122,7 @@ export class AbilityVisuals {
       if (vfx && event.augment === 'gravity-anchor') {
         drawOrdnanceGravityGrenade(vfx, wx, wz, Math.max(2.4, (event.radius ?? 160) / UNIT), this.kit.time, this.kit.services?.distortion?.implode?.bind(this.kit.services.distortion));
       } else if (vfx && event.augment === 'blitz-reset') {
-        vfx.stamps.spawn({ kind: StampKind.ShockRing, palette: 'logistics', x: wx, y: DECK_Y_BURST, z: wz, scale0: 0.45, scale1: 2.0, life: 0.24, orient: StampOrient.Deck, hdr: 1.12 });
+        vfx.stamps.spawn({ kind: StampKind.ShockRing, palette: 'logistics', x: wx, y: DECK_Y_BURST, z: wz, scale0: 0.45, scale1: 2.0, life: 0.24, orient: StampOrient.Deck, inkWidth: 0.0, hdr: 0.88 });
         const count = this.kit.low ? 3 : 6;
         for (let i = 0; i < count; i++) {
           const a = (i / count) * Math.PI * 2;

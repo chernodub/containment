@@ -55,7 +55,7 @@ export function drawSeismicSlam(vfx: VfxEngine, x: number, z: number, radius = 3
     palette: 'breacher',
     x, y: DECK_Y_BURST, z,
     scale0: radius * 0.28, scale1: radius * 2.15,
-    life: 0.34, orient: StampOrient.Deck, erodeStart: 0.38, inkWidth: 0.064, hdr: 1.10,
+    life: 0.34, orient: StampOrient.Deck, erodeStart: 0.38, inkWidth: 0.0, hdr: 0.85,
   });
   vfx.stamps.spawn({
     kind: StampKind.ScorchCrack,
@@ -158,19 +158,6 @@ export function upsertBulwarkWall(vfx: VfxEngine, key: string, x: number, z: num
       fadeOutSec: 0.26,
     });
   }
-
-  vfx.upsertPersistentStamp(`${key}:zone`, {
-    kind: StampKind.TacticalZone,
-    palette: 'breacher',
-    x, y: DECK_Y_ZONE, z,
-    scale: length * 0.74,
-    rotation: -angle,
-    orient: StampOrient.Deck,
-    inkWidth: 0.060,
-    hdr: 1.02,
-    fadeInSec: 0.14,
-    fadeOutSec: 0.26,
-  });
 }
 
 /** Standing Bulwark barricade one-shot cast. */
@@ -203,15 +190,6 @@ export function drawBulwarkWall(vfx: VfxEngine, x: number, z: number, angle: num
       life, dissolveStart: 0.92, hdr: 1.18, emissive: 0.35,
     });
   }
-
-  vfx.stamps.spawn({
-    kind: StampKind.TacticalZone,
-    palette: 'breacher',
-    x, y: DECK_Y_ZONE, z,
-    scale0: length * 0.72, scale1: length * 0.76,
-    rotation: -angle, life, orient: StampOrient.Deck,
-    erodeStart: 0.55, inkWidth: 0.068,
-  });
 }
 
 /** Railbreaker piercing lance: colossal multi-layer kineticLance + spaced sonic-boom ShockRings + torrent. */
@@ -238,7 +216,7 @@ export function drawRailbreakerLance(vfx: VfxEngine, x: number, z: number, angle
       x: x + fx * dist, y: DECK_Y_BURST, z: z + fz * dist,
       scale0: 0.65, scale1: 2.1 + (i % 2) * 0.4,
       life: 0.26, orient: StampOrient.Deck,
-      erodeStart: 0.35, inkWidth: 0.062, delay: i * 0.02, hdr: 1.10,
+      erodeStart: 0.35, inkWidth: 0.0, delay: i * 0.02, hdr: 0.88,
     });
   }
 
@@ -317,24 +295,13 @@ export function upsertOrdnanceMine(
     fadeInSec: 0.12,
     fadeOutSec: 0.20,
   });
-  vfx.upsertPersistentStamp(`${key}:ret`, {
-    kind: StampKind.ReticleMarker, palette: pal,
-    x, y: DECK_Y_ZONE, z,
-    scale: triggerRadius * (form === 'b' ? 1.94 : 1.86),
-    rotation: remainingMs * 0.0008,
-    orient: StampOrient.Deck,
-    inkWidth: 0.060,
-    hdr: armed ? 1.06 : 0.96,
-    fadeInSec: 0.12,
-    fadeOutSec: 0.20,
-  });
   vfx.upsertPersistentStamp(`${key}:ring`, {
     kind: StampKind.TacticalZone, palette: pal,
-    x, y: DECK_Y_BURST, z,
-    scale: triggerRadius * (0.72 + breath * 0.42),
+    x, y: DECK_Y_ZONE, z,
+    scale: triggerRadius * (form === 'b' ? 1.88 : 1.78) * (0.94 + breath * 0.06),
     orient: StampOrient.Deck,
-    inkWidth: 0.056,
-    hdr: armed ? 1.04 : 0.92,
+    inkWidth: 0.0,
+    hdr: armed ? 0.78 : 0.66,
     fadeInSec: 0.12,
     fadeOutSec: 0.20,
   });
@@ -361,17 +328,10 @@ export function drawOrdnanceMine(
     life: 0.26, dissolveStart: 0.85, hdr: armed ? 1.10 : 0.96,
   });
   vfx.stamps.spawn({
-    kind: StampKind.ReticleMarker, palette: pal,
-    x, y: DECK_Y_ZONE, z,
-    scale0: triggerRadius * 1.82, scale1: triggerRadius * (form === 'b' ? 1.94 : 1.88),
-    rotation: remainingMs * 0.0008, life: 0.26, orient: StampOrient.Deck,
-    erodeStart: 0.55, inkWidth: 0.062, hdr: armed ? 1.08 : 0.96,
-  });
-  vfx.stamps.spawn({
     kind: StampKind.ShockRing, palette: pal,
     x, y: DECK_Y_BURST, z,
-    scale0: triggerRadius * (0.45 + pulse * 0.95), scale1: triggerRadius * 0.38,
-    life: 0.22, orient: StampOrient.Deck, erodeStart: 0.5, inkWidth: 0.060, hdr: armed ? 1.10 : 0.96,
+    scale0: triggerRadius * (0.45 + pulse * 0.95), scale1: triggerRadius * (form === 'b' ? 0.44 : 0.38),
+    life: 0.22, orient: StampOrient.Deck, erodeStart: 0.5, inkWidth: 0.0, hdr: armed ? 0.85 : 0.72,
   });
 }
 
@@ -441,7 +401,7 @@ export function drawOrdnanceCrack(vfx: VfxEngine, x: number, z: number, radius =
     kind: StampKind.ShockRing, palette: 'breacher',
     x, y: DECK_Y_BURST, z,
     scale0: radius * 0.35, scale1: radius * 1.45,
-    life: 0.24, orient: StampOrient.Deck, erodeStart: 0.38, inkWidth: 0.068,
+    life: 0.24, orient: StampOrient.Deck, erodeStart: 0.38, inkWidth: 0.0, hdr: 0.85,
   });
 }
 
@@ -465,7 +425,7 @@ export function drawOrdnanceDrive(vfx: VfxEngine, x0: number, z0: number, x1: nu
   });
 }
 
-/** Persistent vaulted tungsten perimeter (vault signature). */
+/** Persistent vaulted tungsten perimeter (vault signature — delicate hairline ring). */
 export function upsertOrdnanceVault(vfx: VfxEngine, key: string, x: number, z: number, radius = 2.6, phase = 0): void {
   vfx.upsertPersistentStamp(`${key}:zone`, {
     kind: StampKind.TacticalZone, palette: 'breacher',
@@ -473,19 +433,8 @@ export function upsertOrdnanceVault(vfx: VfxEngine, key: string, x: number, z: n
     scale: radius * 1.92,
     rotation: phase * 0.30,
     orient: StampOrient.Deck,
-    inkWidth: 0.062,
-    hdr: 1.04,
-    fadeInSec: 0.16,
-    fadeOutSec: 0.26,
-  });
-  vfx.upsertPersistentStamp(`${key}:ret`, {
-    kind: StampKind.ReticleMarker, palette: 'breacher',
-    x, y: DECK_Y_ZONE + 0.005, z,
-    scale: radius * 1.74,
-    rotation: -phase * 0.30,
-    orient: StampOrient.Deck,
-    inkWidth: 0.058,
-    hdr: 1.02,
+    inkWidth: 0.0,
+    hdr: 0.78,
     fadeInSec: 0.16,
     fadeOutSec: 0.26,
   });
@@ -497,13 +446,7 @@ export function drawOrdnanceVault(vfx: VfxEngine, x: number, z: number, radius =
     kind: StampKind.TacticalZone, palette: 'breacher',
     x, y: DECK_Y_ZONE, z,
     scale0: radius * 1.88, scale1: radius * 1.96,
-    rotation: phase * 0.30, life: 0.28, orient: StampOrient.Deck, erodeStart: 0.5, inkWidth: 0.062, hdr: 1.04,
-  });
-  vfx.stamps.spawn({
-    kind: StampKind.ReticleMarker, palette: 'breacher',
-    x, y: DECK_Y_ZONE + 0.005, z,
-    scale0: radius * 1.72, scale1: radius * 1.78,
-    rotation: -phase * 0.30, life: 0.28, orient: StampOrient.Deck, erodeStart: 0.55, inkWidth: 0.058, hdr: 1.02,
+    rotation: phase * 0.30, life: 0.28, orient: StampOrient.Deck, erodeStart: 0.5, inkWidth: 0.0, hdr: 0.78,
   });
 }
 

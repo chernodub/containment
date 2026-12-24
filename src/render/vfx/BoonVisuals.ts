@@ -383,10 +383,10 @@ export class BoonVisuals {
       if (target) {
         this.activeLive = true;
         this.vfx.upsertPersistentStamp(`boon-focus:${focus.target}`, {
-          kind: StampKind.ReticleMarker, palette: 'cryo',
+          kind: StampKind.FrostHex, palette: 'cryo',
           x: target.x / UNIT, y: DECK_Y_ZONE, z: target.y / UNIT,
-          scale: 1.12, rotation: this.phase * 0.65,
-          orient: StampOrient.Deck, inkWidth: 0.058, hdr: auraHdr,
+          scale: 0.92, rotation: this.phase * 0.28,
+          orient: StampOrient.Deck, inkWidth: 0.015, hdr: auraHdr * 0.78,
           fadeInSec: 0.12, fadeOutSec: 0.20,
         });
       }
@@ -406,8 +406,8 @@ export class BoonVisuals {
       this.vfx.upsertPersistentStamp('boon-thunderhead', {
         kind: StampKind.TacticalZone, palette: 'arc',
         x: px, y: DECK_Y_ZONE, z: pz, scale: 2.2,
-        rotation: this.phase * 0.55, orient: StampOrient.Deck,
-        inkWidth: 0.058, hdr: auraHdr, fadeInSec: 0.14, fadeOutSec: 0.22,
+        rotation: this.phase * 0.35, orient: StampOrient.Deck,
+        inkWidth: 0.0, hdr: auraHdr * 0.78, fadeInSec: 0.14, fadeOutSec: 0.22,
       });
     }
 
@@ -425,8 +425,8 @@ export class BoonVisuals {
         kind: StampKind.TacticalZone, palette: 'logistics',
         x: px, y: DECK_Y_ZONE, z: pz,
         scale: 1.55 + Math.sin(this.phase * 2.4) * 0.06,
-        rotation: this.phase * 0.4,
-        orient: StampOrient.Deck, inkWidth: 0.054, hdr: auraHdr * 0.96,
+        rotation: this.phase * 0.30,
+        orient: StampOrient.Deck, inkWidth: 0.0, hdr: auraHdr * 0.74,
         fadeInSec: 0.14, fadeOutSec: 0.24,
       });
     }
@@ -436,8 +436,8 @@ export class BoonVisuals {
         kind: StampKind.TacticalZone, palette: 'arc',
         x: px, y: DECK_Y_ZONE + 0.005, z: pz,
         scale: 1.72 + Math.sin(this.phase * 2.8) * 0.06,
-        rotation: -this.phase * 0.45,
-        orient: StampOrient.Deck, inkWidth: 0.054, hdr: auraHdr,
+        rotation: -this.phase * 0.32,
+        orient: StampOrient.Deck, inkWidth: 0.0, hdr: auraHdr * 0.76,
         fadeInSec: 0.14, fadeOutSec: 0.24,
       });
     }
@@ -450,8 +450,8 @@ export class BoonVisuals {
         kind: StampKind.TacticalZone, palette: 'vitality',
         x: salvage.at.x / UNIT, y: DECK_Y_ZONE, z: salvage.at.y / UNIT,
         scale: 1.38 + Math.sin(this.phase * 2.0) * 0.06,
-        rotation: this.phase * 0.35,
-        orient: StampOrient.Deck, inkWidth: 0.056, hdr: auraHdr,
+        rotation: this.phase * 0.28,
+        orient: StampOrient.Deck, inkWidth: 0.0, hdr: auraHdr * 0.78,
         fadeInSec: 0.14, fadeOutSec: 0.24,
       });
     }
@@ -461,10 +461,10 @@ export class BoonVisuals {
       if (t) {
         this.activeLive = true;
         this.vfx.upsertPersistentStamp(`boon-return:${ret.id}`, {
-          kind: StampKind.ReticleMarker, palette: 'logistics',
+          kind: StampKind.TacticalZone, palette: 'logistics',
           x: t.x / UNIT, y: DECK_Y_ZONE, z: t.y / UNIT,
-          scale: 1.18, rotation: this.phase * 0.4,
-          orient: StampOrient.Deck, inkWidth: 0.058, hdr: auraHdr,
+          scale: 0.96, rotation: this.phase * 0.25,
+          orient: StampOrient.Deck, inkWidth: 0.0, hdr: auraHdr * 0.74,
           fadeInSec: 0.12, fadeOutSec: 0.20,
         });
       }
@@ -476,10 +476,10 @@ export class BoonVisuals {
         if (!t) continue;
         this.activeLive = true;
         this.vfx.upsertPersistentStamp(`boon-riposte:${m.id}`, {
-          kind: StampKind.ReticleMarker, palette: m.fireNow ? 'vitality' : 'logistics',
+          kind: StampKind.TacticalZone, palette: m.fireNow ? 'vitality' : 'logistics',
           x: t.x / UNIT, y: DECK_Y_ZONE, z: t.y / UNIT,
-          scale: m.fireNow ? 1.18 : 1.08, rotation: this.phase * 0.5,
-          orient: StampOrient.Deck, inkWidth: 0.058, hdr: auraHdr,
+          scale: m.fireNow ? 1.04 : 0.94, rotation: this.phase * 0.30,
+          orient: StampOrient.Deck, inkWidth: 0.0, hdr: auraHdr * 0.76,
           fadeInSec: 0.12, fadeOutSec: 0.20,
         });
       }
@@ -507,8 +507,8 @@ export class BoonVisuals {
         this.vfx.upsertPersistentStamp(`boon-crossbore:${primer.id}`, {
           kind: StampKind.ReticleMarker, palette: 'breacher',
           x: t.x / UNIT, y: 0.85, z: t.y / UNIT,
-          scale: 0.72, rotation: 0.785,
-          orient: StampOrient.Billboard, inkWidth: 0.058, hdr: auraHdr,
+          scale: 0.56, rotation: 0.785,
+          orient: StampOrient.Billboard, inkWidth: 0.0, hdr: auraHdr,
           fadeInSec: 0.12, fadeOutSec: 0.20,
         });
       }

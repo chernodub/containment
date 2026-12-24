@@ -654,9 +654,9 @@ export class VfxEngine {
         life: 0.24,
         orient: StampOrient.Deck,
         erodeStart: 0.36,
-        inkWidth: 0.042,
+        inkWidth: 0.0,
         seed,
-        hdr: 1.08,
+        hdr: 0.84,
       });
     }
 
@@ -899,9 +899,9 @@ export class VfxEngine {
       life: 0.32,
       orient: StampOrient.Deck,
       erodeStart: 0.38,
-      inkWidth: 0.044,
+      inkWidth: 0.0,
       seed,
-      hdr: 1.08,
+      hdr: 0.86,
     });
 
     const licks = this.low ? 2 : (options?.flameLicks ?? 4);

@@ -219,14 +219,10 @@ void evalStamp(float kind, vec2 p, float t, float seed, float erode, out float s
     coreMask = (1.0 - smoothstep(-0.015, 0.020, spine)) * (1.0 - smoothstep(0.84, 0.90, p.x)) * smoothstep(-0.16, -0.08, p.x);
     midMask = 1.0;
   } else if(kind < 2.5){
-    // 2: ShockRing — crisp slim segmented expanding ring with smooth fade-out gaps
-    float ringR = 0.74 + t * 0.14;
-    float thick = mix(0.095, 0.028, erode);
-    float seg = abs(sin(a * 4.0 + seed * 6.2831));
-    float gap = smoothstep(0.12 + erode * 0.48, 0.24 + erode * 0.52, seg);
-    sd = abs(r - ringR) - thick * mix(0.62, 1.1, seg) + (1.0 - gap) * 0.32;
-    coreMask = (1.0 - smoothstep(0.0, 0.022, abs(r - ringR) - thick * 0.36)) * gap;
-    midMask = 1.0;
+    // 2: ShockRing — handled directly in dedicated translucent pressure-wave path inside main()
+    sd = 1.0;
+    coreMask = 0.0;
+    midMask = 0.0;
   } else if(kind < 3.5){
     // 3: FlameLick — asymmetric fierce sweeping S-curved calligraphic flame tongue (bottom=-0.55, sickle tip=+0.92)
     vec2 fp = vec2(seed > 0.5 ? -p.x : p.x, p.y);
@@ -390,19 +386,10 @@ void evalStamp(float kind, vec2 p, float t, float seed, float erode, out float s
     coreMask = 1.0 - smoothstep(-0.015, 0.022, min(coreRay, length(vec2((q.x - 0.08) * 1.4, q.y)) - 0.15));
     midMask = 1.0;
   } else if(kind < 9.5){
-    // 9: TacticalZone — crisp slim segmented deck perimeter with corner chevrons and hollow interior
-    float ringD = abs(r - 0.84) - 0.036;
-    float rotA = a + uMotionTime * 0.35 + seed * 6.2831;
-    float dash = smoothstep(0.22, 0.34, abs(sin(rotA * 3.0)));
-    float seg = ringD + (1.0 - dash) * 0.32;
-    // 4 crisp corner chevrons
-    vec2 ap = abs(p);
-    float chev = sdSegment(ap, vec2(0.60, 0.80), vec2(0.80, 0.80));
-    chev = min(chev, sdSegment(ap, vec2(0.80, 0.60), vec2(0.80, 0.80)));
-    chev -= 0.030;
-    sd = min(seg, chev) + erode * 0.06;
-    coreMask = 1.0 - smoothstep(-0.014, 0.008, chev);
-    midMask = 1.0;
+    // 9: TacticalZone — handled directly in dedicated hairline perimeter-whisper path inside main()
+    sd = 1.0;
+    coreMask = 0.0;
+    midMask = 0.0;
   } else if(kind < 10.5){
     // 10: GravityVortex — smooth inward-spiraling graphic accretion arcs
     float spiral = sin(a * 3.0 + log(max(0.06, r)) * 6.5 + uMotionTime * 2.6 + seed * 6.28);
@@ -422,14 +409,10 @@ void evalStamp(float kind, vec2 p, float t, float seed, float erode, out float s
     coreMask = step(body, -0.26);
     midMask = 1.0;
   } else if(kind < 12.5){
-    // 12: ReticleMarker — crisp tactical lock-on corner brackets
-    vec2 ap = abs(p);
-    float b1 = sdSegment(ap, vec2(0.40, 0.72), vec2(0.72, 0.72));
-    float b2 = sdSegment(ap, vec2(0.72, 0.40), vec2(0.72, 0.72));
-    float tick = min(sdSegment(ap, vec2(0.18, 0.0), vec2(0.32, 0.0)), sdSegment(ap, vec2(0.0, 0.18), vec2(0.0, 0.32)));
-    sd = min(min(b1, b2), tick) - 0.055 + erode * 0.08;
-    coreMask = step(min(b1, b2), 0.018);
-    midMask = 1.0;
+    // 12: ReticleMarker — handled directly in dedicated pinpoint diamond-spark path inside main()
+    sd = 1.0;
+    coreMask = 0.0;
+    midMask = 0.0;
   } else {
     // 13: HealPulse — geometric restoration chevron wave & crisp cross
     vec2 ap = abs(p);
@@ -518,6 +501,96 @@ void main(){
     : envAlpha * (1.0 - smoothstep(0.32, 0.85, t));
 
   vec2 p = vUv * 2.0 - 1.0;
+
+  // Dedicated razor-thin organic kinetic pressure wave for ShockRing (zero pie-chart hazard slices / black borders)
+  if(kind > 1.5 && kind < 2.5){
+    float r = length(p);
+    float a = atan(p.y, p.x);
+    float ringR = mix(0.66, 0.88, t);
+    // Subtle organic air-ripple undulation and gentle azimuthal thickness variation (continuous, never segmented!)
+    float ripple = 0.011 * sin(a * 5.0 + seed * 6.2831) + 0.007 * cos(a * 9.0 - seed * 4.3 + uMotionTime * 0.75);
+    float wMod = 0.72 + 0.28 * (0.5 + 0.5 * sin(a * 3.0 + seed * 9.7)) * (0.68 + 0.32 * cos(a * 7.0 - seed * 3.1));
+    float dEdge = r - (ringR + ripple);
+    float halfW = mix(0.036, 0.020, erode) * wMod;
+    float aaW = max(0.006, fwidth(r) * 1.15);
+    float outerLead = 1.0 - smoothstep(-aaW * 0.4, max(0.014, halfW * 0.58) + aaW, dEdge);
+    // Soft feathered trailing wake behind leading crest
+    float wakeLen = mix(0.22, 0.09, erode) * (0.78 + 0.22 * wMod);
+    float wake = smoothstep(-wakeLen, -halfW * 0.25, dEdge) * outerLead;
+    // Sleek razor crest highlight along leading rim
+    float crest = exp(-pow(dEdge / max(0.008, halfW * 0.52), 2.0));
+    float edgeFade = 1.0 - smoothstep(0.90, 0.99, r);
+    float shapeAlpha = clamp(max(crest * 0.88, wake * 0.38), 0.0, 1.0) * wMod * edgeFade;
+    float alpha = shapeAlpha * (1.0 - erode * 0.82) * envAlpha * 0.64;
+    if(alpha < 0.014) discard;
+
+    vec3 waveCol = mix(vMid * 0.90, vCore, crest * 0.85) * hdr;
+    vec3 baseWave = min(waveCol, vec3(1.0));
+    vec3 overWave = max(waveCol - vec3(1.0), vec3(0.0)) * hdrEnv * uFlashScale;
+    vec3 col = min(baseWave + overWave, vec3(uHdrCap));
+    gl_FragColor = vec4(col, alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    return;
+  }
+
+  // Dedicated delicate hairline organic perimeter whisper for TacticalZone (zero square brackets / dashed CAD rings)
+  if(kind > 8.5 && kind < 9.5){
+    float r = length(p);
+    float a = atan(p.y, p.x);
+    float waveA = a + uMotionTime * 0.24 + seed * 6.2831;
+    float ringR = 0.86 + 0.006 * sin(waveA * 3.0) + 0.004 * cos(waveA * 5.0 - seed * 3.7);
+    float distRing = abs(r - ringR);
+    float halfW = mix(0.019, 0.013, erode);
+    float aaR = max(0.006, fwidth(r) * 1.2);
+    float ringMask = 1.0 - smoothstep(halfW * 0.30, halfW + aaR, distRing);
+    float undulate = 0.58 + 0.42 * (0.5 + 0.5 * sin(waveA * 2.0 + 0.55 * cos(waveA * 3.0)));
+    ringMask *= undulate;
+    // Ultra-subtle inner field shimmer (<= 0.13 alpha) decaying smoothly away from perimeter
+    float innerGlow = smoothstep(0.42, ringR, r) * (1.0 - smoothstep(ringR, ringR + 0.025, r)) * 0.13 * (0.85 + 0.15 * undulate);
+    float alpha = max(ringMask * 0.42, innerGlow) * (1.0 - erode * 0.85) * envAlpha;
+    if(alpha < 0.012) discard;
+
+    float corePin = 1.0 - smoothstep(0.0, halfW * 0.72, distRing);
+    vec3 zoneCol = mix(vMid * 0.92, vCore, corePin * 0.55) * hdr;
+    vec3 baseZone = min(zoneCol, vec3(1.0));
+    vec3 overZone = max(zoneCol - vec3(1.0), vec3(0.0)) * hdrEnv * uFlashScale;
+    vec3 col = min(baseZone + overZone, vec3(uHdrCap));
+    gl_FragColor = vec4(col, alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    return;
+  }
+
+  // Dedicated tiny refined 4-point pinpoint spark / diamond pip for ReticleMarker (zero chunky [ + ] crosshair)
+  if(kind > 11.5 && kind < 12.5){
+    vec2 ap = abs(p);
+    float r = length(p);
+    float needleLen = mix(0.32, 0.16, erode);
+    float tx = clamp(ap.x / max(0.01, needleLen), 0.0, 1.0);
+    float ty = clamp(ap.y / max(0.01, needleLen), 0.0, 1.0);
+    float wx = max(0.002, 0.032 * pow(1.0 - tx, 1.85));
+    float wy = max(0.002, 0.032 * pow(1.0 - ty, 1.85));
+    float hNeedle = max(ap.y - wx, ap.x - needleLen);
+    float vNeedle = max(ap.x - wy, ap.y - needleLen);
+    float diamond = (ap.x + ap.y) - 0.095 * (1.0 - erode * 0.42);
+    float pipSd = min(diamond, min(hNeedle, vNeedle));
+    float aaP = max(0.005, fwidth(pipSd) * 1.1);
+    float pipMask = 1.0 - smoothstep(-aaP, aaP, pipSd);
+    float halo = exp(-r * r * 20.0) * 0.22 * (1.0 - erode * 0.75);
+    float alpha = max(pipMask * 0.80, halo) * (1.0 - erode * 0.72) * envAlpha;
+    if(alpha < 0.014) discard;
+
+    float corePin = 1.0 - smoothstep(-aaP, aaP, (ap.x + ap.y) - 0.062 * (1.0 - erode * 0.4));
+    vec3 pipCol = mix(vMid, vCore, max(corePin, halo * 1.2)) * hdr;
+    vec3 basePip = min(pipCol, vec3(1.0));
+    vec3 overPip = max(pipCol - vec3(1.0), vec3(0.0)) * hdrEnv * uFlashScale;
+    vec3 col = min(basePip + overPip, vec3(uHdrCap));
+    gl_FragColor = vec4(col, alpha);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    return;
+  }
 
   // Dedicated razor-sharp deck fissure path for ScorchCrack (zero thick outer ink sticker border!)
   if(kind > 5.5 && kind < 6.5){
@@ -722,7 +795,7 @@ export class VfxStampPool {
       forceSinglePass: true,
       blending: T.NormalBlending,
     });
-    this.material.customProgramCacheKey = () => 'vfx-gkip-stamp-v6';
+    this.material.customProgramCacheKey = () => 'vfx-gkip-stamp-v7';
     bindPriorityMask(this.material, emptyPriorityTexture, true, 0.85);
 
     this.mesh = new T.InstancedMesh(geometry, this.material, HIGH_CAP);

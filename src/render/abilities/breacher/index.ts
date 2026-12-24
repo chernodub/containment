@@ -4,7 +4,7 @@ import type { AbilityFrame, AbilityPresentation } from '../types';
 import { UNIT } from '../types';
 import { StampKind, StampOrient } from '../../vfx/core/VfxStampPool';
 import { ParticleKind } from '../../vfx/core/VfxParticlePool';
-import { DECK_Y_BURST, DECK_Y_DECAL, DECK_Y_ZONE } from '../../vfx/core/VfxMotion';
+import { DECK_Y_BURST, DECK_Y_DECAL } from '../../vfx/core/VfxMotion';
 import { drawBulwarkWall, drawOrdnanceBurst, drawRailbreakerLance, drawSeismicSlam, upsertBulwarkWall } from '../../vfx/ordnanceFx';
 
 export const BREACHER_LIMITS = Object.freeze({ walls: 8, fragments: 24 });
@@ -58,7 +58,7 @@ class BreacherPresentation implements AbilityPresentation {
           x: wx, y: DECK_Y_BURST, z: wz,
           scale0: r * 1.65, scale1: r * 0.35,
           life: Math.max(0.10, (e.durationMs ?? 220) / 1000),
-          orient: StampOrient.Deck, erodeStart: 0.72, inkWidth: 0.062, hdr: 1.08,
+          orient: StampOrient.Deck, erodeStart: 0.72, inkWidth: 0.0, hdr: 0.82,
         });
         if (!this.kit.reducedMotion) {
           this.kit.services?.distortion?.implode?.(wx, wz, r * 1.3, 0.006 * this.kit.flashIntensity, 0.22);
@@ -85,7 +85,7 @@ class BreacherPresentation implements AbilityPresentation {
       } else if (e.phase === 'tick') {
         vfx.stamps.spawn({
           kind: StampKind.ShockRing, palette: 'breacher',
-          x: wx, y: 0.72, z: wz, scale0: 0.65, scale1: 1.65, life: 0.16,
+          x: wx, y: 0.72, z: wz, scale0: 0.65, scale1: 1.65, life: 0.16, inkWidth: 0.0, hdr: 0.80,
         });
       } else if (e.phase === 'burst' || e.phase === 'end') {
         drawOrdnanceBurst(vfx, wx, wz, Math.max(1.8, length * 0.65), angle);
@@ -143,12 +143,6 @@ class BreacherPresentation implements AbilityPresentation {
           kind: StampKind.ScorchCrack, palette: 'breacher',
           x: px, y: DECK_Y_DECAL, z: pz,
           scale: 1.15, orient: StampOrient.Deck, inkWidth: 0.056, hdr: 0.96,
-          fadeInSec: 0.14, fadeOutSec: 0.28,
-        });
-        vfx.upsertPersistentStamp(`breacher-fissure-z:${zone.id}:${i}`, {
-          kind: StampKind.TacticalZone, palette: 'breacher',
-          x: px, y: DECK_Y_ZONE, z: pz,
-          scale: 1.18, orient: StampOrient.Deck, inkWidth: 0.056, hdr: 1.0,
           fadeInSec: 0.14, fadeOutSec: 0.28,
         });
       }
