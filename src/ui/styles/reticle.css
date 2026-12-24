@@ -68,11 +68,31 @@
   #hit-confirmation, #hit-confirmation * { animation: none !important; transition: none !important; }
   #hit-confirmation .reticle-contact, #hit-confirmation[data-kill=true] .reticle-contact { transform: none; }
   #hit-confirmation .reticle-arm { transform: none; }
+  #hit-confirmation .reticle-spread { transform: translate(-50%, -50%); }
 }
 
-#hit-confirmation .reticle-spread {inset:auto;left:50%;top:50%;width:var(--spread-size,40px);height:var(--spread-size,40px);transform:translate(-50%,-50%);}
-#hit-confirmation .reticle-spread .reticle-outline {stroke-width:3.4px;}
-#hit-confirmation .reticle-spread-ring {stroke:#e1ffed;stroke-width:1.2px;opacity:.9;shape-rendering:geometricPrecision;}
+#hit-confirmation .reticle-spread {
+  inset: auto;
+  left: 50%;
+  top: 50%;
+  width: var(--spread-size, 40px);
+  height: var(--spread-size, 40px);
+  transform: translate(-50%, -50%) scale(calc(1 + var(--ring-pulse, 0) * 0.28));
+}
+#hit-confirmation .reticle-spread .reticle-outline { stroke-width: 3.4px; }
+#hit-confirmation .reticle-spread-ring {
+  stroke: #e1ffed;
+  stroke-width: calc(1.2px + var(--ring-pulse, 0) * 1.4px);
+  opacity: .9;
+  shape-rendering: geometricPrecision;
+}
+#hit-confirmation[data-impact=break] .reticle-spread-ring {
+  stroke: color-mix(in srgb, #91e8ff calc(var(--ring-pulse, 0) * 100%), #e1ffed);
+}
+#hit-confirmation[data-kill=true] .reticle-spread-ring,
+#hit-confirmation[data-impact=kill] .reticle-spread-ring {
+  stroke: color-mix(in srgb, #ff6259 calc(var(--ring-pulse, 0) * 100%), #e1ffed);
+}
 /* Denial reads as a compact toast beside the cursor: danger inset accent, no slab. */
 .reticle-denial {
   position: fixed;

@@ -7,8 +7,9 @@ import {bodyClass, type BodyContact, type BodyContactKind} from '../physics/body
 const UNIT=32;
 const clamp=T.MathUtils.clamp, lerp=T.MathUtils.lerp;
 const SLOTS=24;
-/** Heft of a 190 kg carrier is .68. Nothing lighter moves the camera. */
-const CAMERA_HEFT=.6, CAMERA_REACH=9, CAMERA_REST=.36;
+/** Heft of a spitter/medium-heavy body starts feeling grounded deck weight in the camera. */
+const CAMERA_HEFT=.42, CAMERA_REACH=9, CAMERA_REST=.36;
+const SKID_INTERVAL=.11, STEP_REST=.24;
 /** A native wall slam and the solved contact it describes arrive this close together. */
 const SAME_WALL=.25;
 /** A dead body's native landing waits this long for the contact that shows it. */
@@ -40,17 +41,22 @@ export class BodyImpacts {
   private used=0;
   private readonly bodies=new Map<number,Body>();
   private readonly slams=new Map<number,number>();
+  private readonly skids=new Map<number,number>();
   private readonly cue={family:'',kind:'deck' as BodyContactKind,core:false,landing:false,x:0,y:0,heft:0,force:0,slide:0};
   private readonly place:CorpsePlace={x:0,z:0,airborne:false,below:false,solved:false};
   private time=0;
   private nextDip=0;
+  private nextStepDip=0;
+  private marineX=0;
+  private marineZ=0;
+  private skidBudget=8;
   private smoke=0;
   private grit=0;
 
   constructor(private readonly effects:AttackEffects,private readonly camera:CameraRig,
     private readonly locate:(id:number,out:CorpsePlace)=>boolean){}
 
-  clear(){this.used=0;this.bodies.clear();this.slams.clear();this.nextDip=this.time=0;}
+  clear(){this.used=0;this.bodies.clear();this.slams.clear();this.skids.clear();this.nextDip=this.nextStepDip=this.time=0;}
   dispose(){this.clear();this.onImpact=undefined;}
 
   private body(id:number,family:string,x:number,z:number,angle=0){
@@ -99,6 +105,57 @@ export class BodyImpacts {
     this.push(id,family,'wall',true,true,x,y,z,nx,nz,speed,0,heftOf(kg));
   }
 
+  /** Throttled low deck skid for live knocked-back/sliding actors. Zero new shaders. */
+  skid(id:number,family:string,x:number,z:number,dirX:number,dirZ:number,speed:number,heft=heftOf(bodyClass(family).kg)){
+    if(speed<.9||this.skidBudget<=0)return;
+    const last=this.skids.get(id);
+    if(last!==undefined&&this.time-last<SKID_INTERVAL)return;
+    this.skids.set(id,this.time);
+    this.skidBudget--;
+    const len=Math.hypot(dirX,dirZ)||1,dx=dirX/len,dz=dirZ/len;
+    const calm=this.reduced?.45:1,light=this.low||this.reduced;
+    const scale=clamp(speed/6,.45,1.25)*(0.7+.45*clamp(heft,0,1.2));
+    const puffs=light?2:speed>3.6?4:3;
+    const heading=Math.atan2(dz,dx);
+    for(let i=0;i<puffs;i++){
+      const side=(i%2?1:-1)*(.14+.10*i),rough=((i*.618+id*.37)%1-.5)*.22;
+      const push=(.65+speed*.26)*calm*(.8+.35*((i*.37)%1));
+      this.effects.dust(
+        x-dz*side-dx*.12,.06+.04*clamp(heft,0,1),z+dx*side-dz*.12,
+        (-dx*push-dz*rough)*calm,.09,(-dz*push+dx*rough)*calm,
+        (.22+.24*clamp(heft,0,1))*scale,.26+.18*clamp(heft,0,1),1.05,.52,heading);
+    }
+    const chips=light?2:3;
+    for(let i=0;i<chips;i++){
+      const spread=(i-1)*.55+(((id*13+i*7)%5)-2)*.12;
+      const c=Math.cos(spread),s=Math.sin(spread),gx=dx*c-dz*s,gz=dx*s+dz*c;
+      const gSpeed=(1.1+speed*.32+i*.25)*calm;
+      this.effects.grit(x-dx*.08,.04,z-dz*.08,-gx*gSpeed,(.45+.22*(i%3))*calm,-gz*gSpeed,.028+.016*clamp(heft,0,1),.32+.12*clamp(heft,0,1));
+    }
+  }
+
+  /** Heavy Brute/Warden/boss footstep deck thud + subtle camera micro-dip. */
+  footstep(family:string,x:number,z:number,heft=heftOf(bodyClass(family).kg)){
+    if(heft<CAMERA_HEFT)return;
+    const calm=this.reduced?.4:1,light=this.low||this.reduced;
+    const puffs=light?2:3;
+    for(let i=0;i<puffs;i++){
+      const a=i*Math.PI*2/puffs+((x+z)*.37);
+      const c=Math.cos(a),s=Math.sin(a),r=.18+.18*heft,out=(.65+1.1*heft)*calm;
+      this.effects.dust(x+c*r,.05+.04*heft,z+s*r,c*out,.07,s*out,.26+.28*heft,.26+.16*heft,1.05,.55,a+Math.PI/2);
+    }
+    const chips=light?1:2;
+    for(let i=0;i<chips;i++){
+      const a=(i*2.39996+(x-z)*.71),out=(.8+1.2*heft)*calm;
+      this.effects.grit(x+Math.cos(a)*.2,.04,z+Math.sin(a)*.2,Math.cos(a)*out,.45*calm,Math.sin(a)*out,.03+.015*heft,.28);
+    }
+    if(this.reduced||this.time<this.nextStepDip)return;
+    const near=1-Math.hypot(x-this.marineX,z-this.marineZ)/CAMERA_REACH;
+    if(near<=.08)return;
+    this.nextStepDip=this.time+STEP_REST;
+    this.camera.dip(.028*clamp(heft,0,1.2)*Math.min(1,near*1.35));
+  }
+
   /** Called inside the solver loop. Copies and returns. */
   readonly contact=(c:Readonly<BodyContact>)=>{
     const core=c.part==='core';
@@ -135,7 +192,11 @@ export class BodyImpacts {
   update(dt:number,marineX:number,marineZ:number){
     if(dt<=0)return;
     this.time+=dt;
+    this.marineX=marineX;
+    this.marineZ=marineZ;
+    this.skidBudget=this.reduced?2:this.low?4:8;
     for(const [id,at] of this.slams)if(this.time-at>SAME_WALL)this.slams.delete(id);
+    for(const [id,at] of this.skids)if(this.time-at>SKID_INTERVAL*4)this.skids.delete(id);
     for(const [id,body] of this.bodies){
       body.age+=dt;
       const place=this.place, found=this.locate(id,place);

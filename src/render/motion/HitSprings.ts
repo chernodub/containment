@@ -95,7 +95,7 @@ const RIGS: Record<string, Rig> = {
   },
   carrier: {
     parts: [
-      {bone: 'body', end: 'body002', role: 'core', limit: .20, damp: .50},
+      {bone: 'body', end: 'body002', role: 'core', hz: 3.0, limit: .20, damp: .44},
       {bone: 'head', end: 'mandible_upL', role: 'head', limit: .40, damp: .30},
       {bone: 'tail', end: 'tip', role: 'sac', hz: 2.5, damp: .24, limit: .34, share: .50, lag: .8},
       {bone: 'tail001', end: 'tip', role: 'sac', hz: 3.4, damp: .20, limit: .38, share: .34, lag: .45},
@@ -108,7 +108,7 @@ const RIGS: Record<string, Rig> = {
   },
   brute: {
     parts: [
-      {bone: 'chest', end: 'socket_ram', role: 'core', limit: .26, damp: .58, lean: .34},
+      {bone: 'chest', end: 'socket_ram', role: 'core', hz: 3.0, limit: .26, damp: .44, lean: .34},
       {bone: 'neck', end: 'socket_ram', role: 'head', limit: .34, damp: .40, share: .16},
       {bone: 'shoulderl', end: 'clawl', role: 'limb', limit: .40, damp: .48, share: .18, hz: 4.2, lag: .5, catch: .25, rests: true},
       {bone: 'shoulderr', end: 'clawr', role: 'limb', limit: .40, damp: .48, share: .18, hz: 4.2, lag: .5, catch: .25, rests: true},
@@ -420,7 +420,7 @@ export class HitSprings {
     } else { x = -dx * this.radius * .7; z = -dz * this.radius * .7; }
     const y = height * (.56 + .11 * spread);
 
-    const quiet = 1 - .7 * this.hush;
+    const quiet = 1 - .35 * this.hush;
     const follow = blow.automatic && this.leanAge < .2;
     const jolt = blow.momentum * GAIN * quiet * (follow ? .72 : 1);
     const jx = dx * jolt, jz = dz * jolt;
@@ -594,7 +594,7 @@ export class HitSprings {
     let leanX = 0, leanZ = 0;
     if (held !== Infinity) {
       const decay = Math.exp(-held), x = this.leanX * decay, z = this.leanZ * decay;
-      const total = Math.hypot(x, z), scale = total > 1e-6 ? 1 / (total + 4) : 0;
+      const total = Math.hypot(x, z), scale = total > 1e-6 ? 1 / (total + 2.2) : 0;
       leanX = x * scale; leanZ = z * scale;
     }
     this.droopHold = Math.max(0, this.droopHold - dt);
@@ -685,8 +685,8 @@ export class HitSprings {
   }
 
   private travel(bone: T.Object3D, gain: number) {
-    // Cap pelvis displacement tightly to prevent hip-socket tearing; upper-body rotation carries the punch.
-    const limit = Math.min(this.radius * .16, .12), x = this.shift.x * gain, y = this.shift.y * gain, z = this.shift.z * gain;
+    // Cap pelvis displacement tightly to prevent hip-socket tearing while letting meaty shudders read.
+    const limit = Math.min(this.radius * .22, .22), x = this.shift.x * gain, y = this.shift.y * gain, z = this.shift.z * gain;
     const flat = Math.hypot(x, z), scale = flat > 1e-6 ? limit * Math.tanh(flat / limit) / flat : 0;
     const sink = this.height * this.size * .06;
     point.set(x * scale, sink * Math.tanh(y / sink), z * scale);

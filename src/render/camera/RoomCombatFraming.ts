@@ -348,7 +348,8 @@ export class RoomCombatFraming {
     roomWidth:number, roomDepth:number, viewport:CombatViewport, cssHeight:number,
     dt:number, reducedMotion:boolean, boundary?:Boundary, engagement?:HudCombatFraming,
     bodyHeight=height, marineAngle=0, envelope?:DrawnMarineEnvelope,
-    reconcileFocus?: (dx:number, dz:number) => void, impulseX=0, impulseZ=0, punchScale=1, zoomFloor=0): void {
+    reconcileFocus?: (dx:number, dz:number) => void, impulseX=0, impulseZ=0, punchScale=1, zoomFloor=0,
+    residualOut?: {x:number; z:number}): void {
     this.readRoom(roomWidth, roomDepth, boundary);
     const {left, top, right, bottom} = this.room;
     const d = this.diagnostics;
@@ -400,17 +401,20 @@ export class RoomCombatFraming {
     this.updateDeckDiagnostics(camera, viewport);
     const effImpulseX = d.smallX ? 0 : impulseX;
     const effImpulseZ = d.smallZ ? 0 : impulseZ;
-    if (effImpulseX !== 0 || effImpulseZ !== 0 || punchScale < 1 - 1e-7) {
+    let appliedX = 0, appliedZ = 0;
+    if (effImpulseX !== 0 || effImpulseZ !== 0 || Math.abs(punchScale - 1) > 1e-6) {
       const cleanX = camera.position.x, cleanZ = camera.position.z, cleanZoom = camera.zoom;
-      const minPunchZoom = Math.max(zoomFloor, d.shallowZoomFloor, cleanZoom * this.heroFloor /
-        Math.max(.0001, this.heroSpan(camera, x, z, bodyHeight)));
-      const targetZoom = Math.min(cleanZoom, Math.max(minPunchZoom, cleanZoom * punchScale));
+      const heroSpan = Math.max(.0001, this.heroSpan(camera, x, z, bodyHeight));
+      const minPunchZoom = Math.max(zoomFloor, d.shallowZoomFloor, cleanZoom * this.heroFloor / heroSpan);
+      const maxPunchZoom = Math.max(minPunchZoom, Math.min(cleanZoom * HERO_MAX_PIXELS / heroSpan, cleanZoom * 1.035));
+      const targetZoom = T.MathUtils.clamp(cleanZoom * punchScale, minPunchZoom, maxPunchZoom);
       const applyImpulse = (alpha:number) => {
         this.move(camera, scratch, cleanX + effImpulseX * alpha - camera.position.x,
           cleanZ + effImpulseZ * alpha - camera.position.z);
         this.setZoom(camera, cleanZoom + (targetZoom - cleanZoom) * alpha);
       };
       applyImpulse(1);
+      let appliedAlpha = 1;
       if (!this.validPose(camera, x, z, viewport)) {
         let low = 0, high = 1;
         for (let pass = 0; pass < 6; pass++) {
@@ -420,7 +424,14 @@ export class RoomCombatFraming {
           else high = alpha;
         }
         applyImpulse(low);
+        appliedAlpha = low;
       }
+      appliedX = effImpulseX * appliedAlpha;
+      appliedZ = effImpulseZ * appliedAlpha;
+    }
+    if (residualOut) {
+      residualOut.x = impulseX - appliedX;
+      residualOut.z = impulseZ - appliedZ;
     }
 
     this.updateDeckDiagnostics(camera, viewport);

@@ -12,8 +12,10 @@ import type { CombatSystem } from '../combat/CombatSystem';
 import { sweptCircle } from '../combat/enemyContact';
 import { BUILD_LIMITS, familyBonuses, WALL_SLAM } from './builds';
 import type { BuildCause, BuildCommand, BuildEvent, BuildWeapon } from './builds';
+import { enemyMassFactor, enemyMassProfile, type EnemyMassProfile } from '../enemies/massProfiles';
+import type { StandardEnemyId } from '../enemies/types';
 
-export type MutationTarget = Readonly<{ id: number; x: number; y: number; radius: number; health: number; maxHealth?:number; immovable?:boolean; resistant?:boolean; guardian?:boolean; arrivalProtected?:true }>;
+export type MutationTarget = Readonly<{ id: number; x: number; y: number; radius: number; health: number; maxHealth?:number; immovable?:boolean; resistant?:boolean; guardian?:boolean; arrivalProtected?:true; family?: StandardEnemyId; elite?: boolean; champion?: 'warden' | 'matron'; fodder?: true }>;
 export type MutationHost = Readonly<{
   stationEvent?: (event: StationInput) => void;
   targets: () => readonly MutationTarget[];
@@ -23,6 +25,8 @@ export type MutationHost = Readonly<{
   damage: (id: number, amount: number, source?:'status'|'boon'|'weapon', card?:DamageCardKey, outcome?:string|false) => Readonly<{ applied: boolean; died: boolean; damage: number }>;
   /** Move through the same collision/bounds solver used by ordinary enemies. */
   move: (id: number, dx: number, dy: number) => Readonly<{ blocked: boolean }>;
+  /** Called immediately when a launch takes ownership of a live target so buffered knockback is cleared. */
+  onLaunch?: (id: number) => void;
   /** Same collision solver for a corpse whose live entity was already removed. */
   moveCorpse: (target: MutationTarget, dx: number, dy: number) => Readonly<{ x: number; y: number; blocked: boolean }>;
   /** Persistent speed multiplier, 1 restores normal movement. */
@@ -51,14 +55,16 @@ type Point={x:number;y:number};
 type WallContact=Point&{normal:Point};
 /** Shared by the launches from one cast. Never used to resolve combat. */
 export type GravityAnchorLaunch = { readonly kind: 'gravity-anchor'; readonly anchor: Readonly<Point>; reported: boolean };
-// Collision radii include elite scaling. Large enemies reel without clearing a room.
-const massScale=(radius:number)=>(14/Math.max(14,radius))**1.65;
-const finishingSpeed:Record<BuildWeapon,number>={rifle:1600,pistol:1850,plasma:1980,shotgun:2080,rocket:2400};
+// Grounded weapon finishing velocities (+20% lethal follow-through, no pinball catapults).
+// At 32 u/m with per-family launchDrag (Crawler 9.0, Brute 15.5) and enemyMassFactor(kg):
+// rifle 0.24m/0.02m, pistol 0.36m/0.03m, plasma 0.50m/0.04m, shotgun 0.92m/0.07m, rocket 2.38m/0.19m.
+const finishingSpeed:Record<BuildWeapon,number>={rifle:68,pistol:105,plasma:145,shotgun:265,rocket:720};
+const RAILBREAKER_MAX_SPEED=1520;
 // Cap elemental carries after mass scaling so heavy bodies that used to
 // reach the landing threshold can still release their charge on contact.
 const RIFLE_CARRY_SPEED_LIMIT=540;
 type Flight = {angle:number; speed:number; duration:number; age:number; weaponHit?:'live'|'lethal'};
-type Launch = { flight?:Flight; ballistic?:boolean; carried?:ImpactElement|'chill'; released?:boolean; x: number; y: number; cause: BuildCause; commandId: string; remainingMs: number; touched: Set<number>; ghost?: MutationTarget; owner?: GravityAnchorLaunch; producer?: string };
+type Launch = { flight?:Flight; ballistic?:boolean; carried?:ImpactElement|'chill'; released?:boolean; drag:number; x: number; y: number; cause: BuildCause; commandId: string; remainingMs: number; touched: Set<number>; ghost?: MutationTarget; owner?: GravityAnchorLaunch; producer?: string };
 type ShotHit = { spread?: {x:number;y:number;count:number}; shotId: string; state: 'rejected' | 'hit' | 'bull-rush' };
 const MAX_LAUNCH_SPEED=2400;
 // A thrown body loses most of its remaining speed on deck contact. Keep
@@ -296,15 +302,23 @@ export class MutationRuntime {
     this.#refreshSlow(target);
   }
 
+  #massProfile(target:MutationTarget):EnemyMassProfile {
+    return enemyMassProfile(target.family??'crawler',{
+      elite:target.elite,
+      champion:target.champion,
+      fodder:target.fodder,
+    });
+  }
+
   /** Crowd constraints yield to the existing swept launch/body-chain solver. */
-  /** Read-only straight flight, before deflections, using the native launch decay. */
+  /** Read-only straight flight, before deflections, using the native per-mass launch decay. */
   projectedLaunchTravel(id:number,horizonMs:number,stepMs:number):Point|undefined {
     const launch=this.#launches.get(id);
     if(!launch||launch.ghost||horizonMs<=0)return undefined;
     const landing=launch.flight?.weaponHit ? launch.flight.duration-launch.flight.age : Infinity;
     let travel=0;
     for(let ms=0;ms<horizonMs&&ms<launch.remainingMs;ms+=stepMs){
-      const decay=Math.exp(-4*ms/1000)*(ms>=landing?LANDING_SPEED_FRACTION:1);
+      const decay=Math.exp(-launch.drag*ms/1000)*(ms>=landing?LANDING_SPEED_FRACTION:1);
       if(Math.hypot(launch.x,launch.y)*decay<10)break;
       travel+=decay*Math.min(stepMs,horizonMs-ms)/1000;
     }
@@ -364,73 +378,88 @@ export class MutationRuntime {
     const receipt=this.#hits.get(`${shot}:hit:${t.id}`);
     if(!receipt||receipt.state==='rejected')return;
     let force=0,vector=direction,burst=false,speedLimit=MAX_LAUNCH_SPEED;
+    const elementalCarry=weapon==='rifle'&&hit.died&&Boolean(this.#impactElement(t.id,true));
     if(weapon==='rifle'){
-      // The direct hit already applied its small push. Don't bank automatic
-      // rounds toward a launch or replace momentum from an earlier ability.
-      if(receipt.state!=='bull-rush'){
-        if(!hit.died||!this.#impactElement(t.id,true))return;
-        speedLimit=RIFLE_CARRY_SPEED_LIMIT;
-      }
+      // The direct hit already applied its small push. Only elemental carries,
+      // bull-rush shots, or lethal follow-through initiate a MutationRuntime slide.
+      if(receipt.state!=='bull-rush'&&!hit.died)return;
+      if(elementalCarry)speedLimit=RIFLE_CARRY_SPEED_LIMIT;
     }else if(weapon==='shotgun'){
       const spread=receipt.spread??={x:0,y:0,count:0};
       spread.x+=direction.x;spread.y+=direction.y;spread.count++;
       vector=spread;
-      if(spread.count===3)force=1170;
+      if(spread.count===3)force=220;
     }else if(weapon==='rocket'){
-      force=1720;
+      force=600;
     }else{
       // Three quick hits reward tracking a moving target or switching weapons.
       const last=this.#bursts.get(t.id);
       const count=last&&this.#time-last.at<=410?last.count+1:1;
-      if(count===3){this.#bursts.delete(t.id);burst=true;force=650;}
+      if(count===3){this.#bursts.delete(t.id);burst=true;force=115;}
       else this.#bursts.set(t.id,{at:this.#time,count});
-      if(options.precision)force=Math.max(force,590);
+      if(options.precision)force=Math.max(force,90);
     }
-    if(hit.plateBroken)force=Math.max(force,1020);
-    if(receipt.state==='bull-rush')force=Math.max(force,1590);
+    if(hit.plateBroken)force=Math.max(force,240);
+    if(receipt.state==='bull-rush')force=Math.max(force,460);
     if(hit.died){
       const previous=this.#launches.get(t.id);
       const followUp=previous?.flight&&previous.cause.chainId!==shot;
-      force=finishingSpeed[weapon]+(followUp||burst?300:0);
+      force=elementalCarry?300:finishingSpeed[weapon]*(followUp||burst?1.15:1);
     }
     if(!force)return;
-    const speed=Math.min(speedLimit,force*massScale(t.radius)*(options.blastScale??1)*(hit.exposedHit?1.15:1));
+    const massFactor=enemyMassFactor(this.#massProfile(t).kg);
+    const speed=Math.min(speedLimit,force*massFactor*(options.blastScale??1)*(hit.exposedHit?1.15:1));
     const length=Math.hypot(vector.x,vector.y);
-    if(!length||(!hit.died&&speed<250&&weapon!=='rocket'))return;
+    if(!length||(!hit.died&&speed<35&&weapon!=='rocket'))return;
     const cause={chainId:shot,depth:1};
     this.#startLaunch(t,vector.x*speed/length,vector.y*speed/length,cause,`${shot}:impact:${t.id}`,
-      hit.died?720:Math.min(600,150+speed*.28),hit.died,true,undefined,'weapon-impact');
+      hit.died?720:Math.min(600,150+speed*.28),hit.died,true,undefined,'weapon-impact',true);
   }
 
-  #startLaunch(target:MutationTarget,x:number,y:number,cause:BuildCause,commandId:string,remainingMs:number,dead=false,upgradeShot=false,owner?:GravityAnchorLaunch,producer?:string):boolean {
+  #startLaunch(target:MutationTarget,x:number,y:number,cause:BuildCause,commandId:string,remainingMs:number,dead=false,upgradeShot=false,owner?:GravityAnchorLaunch,producer?:string,preScaled=false):boolean {
     const largest=Math.max(Math.abs(x),Math.abs(y));
     if(target.arrivalProtected||!Number.isFinite(largest)||largest===0)return false;
     if(target.immovable||target.resistant){
       if(!dead){this.#elements.stagger(target);this.#refreshSlow(target);}
       return false;
     }
+    const profile=this.#massProfile(target);
     // Normalize first so even very large finite components keep their direction.
     const length=Math.hypot(x/largest,y/largest);
     if(largest>MAX_LAUNCH_SPEED/length){x=x/largest/length*MAX_LAUNCH_SPEED;y=y/largest/length*MAX_LAUNCH_SPEED;}
+    if(!preScaled){
+      const massFactor=enemyMassFactor(profile.kg);
+      x*=massFactor;
+      y*=massFactor;
+      if(producer==='railbreaker'){
+        const railSpeed=Math.hypot(x,y);
+        if(railSpeed>RAILBREAKER_MAX_SPEED){
+          const clampScale=RAILBREAKER_MAX_SPEED/railSpeed;
+          x*=clampScale;
+          y*=clampScale;
+        }
+      }
+    }
     const old=this.#launches.get(target.id);
     if(old&&Math.hypot(x,y)<=Math.hypot(old.x,old.y)+1e-6)return false;
     const upgraded=upgradeShot&&old?.cause.chainId===cause.chainId&&old.cause.depth===cause.depth?old:undefined;
     const speed=Math.hypot(x,y);
     const ballistic=producer==='weapon-impact';
-    const flight:Flight|undefined=speed>=360?{
+    const flight:Flight|undefined=speed>=profile.airborneMinSpeed?{
       angle:Math.atan2(y,x),speed,duration:Math.min(remainingMs,190+speed*.145),age:0,
       weaponHit:ballistic?(dead?'lethal':'live'):undefined,
     }:undefined;
     // A faster shot can take over the trajectory without stealing the station
     // credit of a Breacher or another native shove on this same discharge.
     producer=upgraded?.producer??producer;
-    this.#launches.set(target.id,{x,y,flight,ballistic,cause,commandId:upgraded?.commandId??commandId,remainingMs,
+    this.#launches.set(target.id,{x,y,flight,ballistic,drag:profile.launchDrag,cause,commandId:upgraded?.commandId??commandId,remainingMs,
       released:upgraded?.released,carried:upgraded?.carried,
       touched:upgraded?.touched??new Set([target.id]),
       owner,
       producer,
       ghost:dead?(old?.ghost??{...target,health:0}):undefined,
     });
+    if (!dead) this.#host.onLaunch?.(target.id);
     if (!dead && this.#host.stationEvent) {
       this.#host.stationEvent({kind:'launch',actor:target.id,at:target,direction:{x:x/speed,y:y/speed},speed,
         producer,redirected:!!old,action:upgraded?.commandId??commandId});
@@ -522,12 +551,6 @@ export class MutationRuntime {
     const reaction=this.#elements.hit(shotId,weapon,target,direction,before,projectileContact,weaponHit,incoming,direct,lethalDirection);
     const player=this.#host.player?.()??{x:target.x,y:target.y};
     if(bullRush)this.#bullRush(eventId,receipt,target,direction);
-    else if(weapon==='shotgun'&&!has('breacher')&&knockback>0){
-     // At 4/s velocity decay, four times the pellet allowance travels about one pellet's distance.
-     const live=this.#host.targets().find(t=>t.id===target.id&&t.health>0);
-     if(live)this.#startLaunch(live,direction.x*knockback*4,direction.y*knockback*4,
-      {chainId:shotId,depth:1},`${eventId}:launch`,700);
-    }
     else if(has('breacher')&&weapon!=='shotgun'&&Math.hypot(player.x-target.x,player.y-target.y)<=this.v('breacher','range')&&!this.#launches.has(target.id)&&(this.#breacherShoveReady.get(target.id)??0)<=this.#time){
      const len=Math.hypot(direction.x,direction.y)||1;
      const live=this.#host.targets().find(t=>t.id===target.id&&t.health>0);
@@ -1149,8 +1172,8 @@ export class MutationRuntime {
       const bearing=linked?Math.atan2(transfer.y,transfer.x):angle;
       const live=this.#host.targets().find(t=>t.id===other.id&&t.health>0);
       const inherit=stampede?speed*.80:linked?speed*.68:Math.min(520,speed*.45);
-      const force=inherit*massScale(other.radius);
-      if(this.#startLaunch(live??other,Math.cos(bearing)*force,Math.sin(bearing)*force,next,id,480,!live,linked,undefined,'weapon-impact')){
+      const force=inherit*enemyMassFactor(this.#massProfile(other).kg);
+      if(this.#startLaunch(live??other,Math.cos(bearing)*force,Math.sin(bearing)*force,next,id,480,!live,linked,undefined,'weapon-impact',true)){
         const outgoing=this.#launches.get(other.id)!;
         outgoing.touched.add(from.id);
         if(!live)outgoing.carried=carried;
@@ -1271,7 +1294,7 @@ export class MutationRuntime {
         }else f.age=age;
       }
       launch.remainingMs -= deltaMs;
-      const decay = Math.exp(-4 * deltaMs / 1000);
+      const decay = Math.exp(-launch.drag * deltaMs / 1000);
       launch.x *= decay;
       launch.y *= decay;
       if ((launch.remainingMs <= 0 || !launch.ghost && speed < 10)&&this.#launches.get(id)===launch) this.#endLaunch(id,launch);

@@ -38,7 +38,7 @@ export class SceneLighting {
  private readonly arenaKey={position:new T.Vector3(),color:new T.Color()};
  private keyPower=0;
  readonly blast=new T.PointLight(0xffc18a,0,7,2);
- readonly pool=new LightPool('high',4);
+ readonly pool=new LightPool('high',8);
  readonly lamp=new MarineLamp();
  mood:EnvironmentMood=getEnvironmentMood();
  staging:ReactorStaging|null=null;

@@ -3,14 +3,16 @@ import { EliteMarks } from './EliteMarks';
 import { submitInstances } from './InstanceUploads';
 import * as T from 'three';
 export const HEALTH_BAR_FLASH_SECONDS = 0.075;
-export const HEALTH_BAR_CHIP_HOLD_SECONDS = 0.18;
-export const HEALTH_BAR_CHIP_DRAIN_SECONDS = 0.28;
+export const HEALTH_BAR_LETHAL_FLASH_SECONDS = 0.11;
+export const HEALTH_BAR_CHIP_HOLD_SECONDS = 0.16;
+export const HEALTH_BAR_CHIP_DRAIN_SECONDS = 0.30;
 export const HEALTH_BAR_ARMOR_BREAK_SECONDS = 0.22;
 
 export type HealthBarStatus={chilled?:boolean;chillStacks?:number;burning?:boolean;poisoned?:boolean;frozen?:boolean;shocked?:boolean};
 export type HealthBarEntry={
  id?:number;
  x:number;z:number;height:number;health:number;maxHealth:number;
+ family?:string;boss?:boolean;barWidth?:number;barHeight?:number;
  elite?:boolean;power?:ElitePowerSnapshot;protected?:boolean;
  armor?:number;maxArmor?:number;loss?:number;hits?:number;status?:HealthBarStatus;
  /** 0..1 pure-white overlay across bar fill on damage (75ms decay). */
@@ -87,7 +89,7 @@ export class EnemyHealthBars{
  noteHit(id:number,prevHealth:number,prevArmor:number,armorBroken=false,heavy=false):void{
   let s=this.impacts.get(id);
   if(!s){
-   s={flashAge:0,holdAge:0,drainAge:0,chipRatio:prevHealth,armorBreakAge:Infinity,armorChipRatio:prevArmor,shakeAge:0,shakeAmp:heavy?3.4:1.9,shakePhase:id*1.618,swellAge:0,lastHealth:prevHealth,lastArmor:prevArmor};
+   s={flashAge:0,holdAge:0,drainAge:0,chipRatio:prevHealth,armorBreakAge:Infinity,armorChipRatio:prevArmor,shakeAge:0,shakeAmp:heavy?4.8:2.8,shakePhase:id*1.618,swellAge:0,lastHealth:prevHealth,lastArmor:prevArmor};
    this.impacts.set(id,s);
   }else{
    s.flashAge=0;
@@ -96,7 +98,7 @@ export class EnemyHealthBars{
    s.holdAge=0;
    if(s.armorChipRatio<prevArmor)s.armorChipRatio=prevArmor;
    s.shakeAge=0;
-   s.shakeAmp=Math.max(s.shakeAmp*0.65,heavy?3.4:1.9);
+   s.shakeAmp=Math.max(s.shakeAmp*0.65,heavy?4.8:2.8);
    s.swellAge=0;
   }
   if(armorBroken)s.armorBreakAge=0;
@@ -116,8 +118,8 @@ export class EnemyHealthBars{
    }else{
     s.drainAge+=step;
    }
-   const doneFlash=s.flashAge>=HEALTH_BAR_FLASH_SECONDS;
-   const doneShake=s.shakeAge>=0.16;
+   const doneFlash=s.flashAge>=Math.max(HEALTH_BAR_FLASH_SECONDS,HEALTH_BAR_LETHAL_FLASH_SECONDS);
+   const doneShake=s.shakeAge>=0.24;
    const doneSwell=s.swellAge>=0.14;
    const doneArmor=s.armorBreakAge>=HEALTH_BAR_ARMOR_BREAK_SECONDS;
    const doneDrain=s.drainAge>=HEALTH_BAR_CHIP_DRAIN_SECONDS;
@@ -149,32 +151,34 @@ export class EnemyHealthBars{
    const armor=healthFraction(e.armor??0,e.maxArmor??0),loss=e.loss??0;
    const impact=hasImpacts&&e.id!==undefined?this.impacts.get(e.id):undefined;
    let flash=e.flash??0;
-   let hpLoss=e.hpLoss??(loss>0?loss:0);
-   let armorLoss=e.armorLoss??(loss<0?-loss:0);
+   let hpLoss=e.hpLoss??0;
+   let armorLoss=e.armorLoss??0;
    let armorBroken=e.armorBroken??0;
    let shakeX=e.shakeX??0;
    let shakeY=e.shakeY??0;
    let swell=e.swell??0;
+   const impactDraining=!!impact&&(impact.holdAge<HEALTH_BAR_CHIP_HOLD_SECONDS||impact.drainAge<HEALTH_BAR_CHIP_DRAIN_SECONDS);
    if(impact){
     if(flash<=0&&impact.flashAge<HEALTH_BAR_FLASH_SECONDS){
      flash=1-impact.flashAge/HEALTH_BAR_FLASH_SECONDS;
     }
-    if(hpLoss<=0&&e.maxHealth>0&&impact.chipRatio>fraction){
+    if(e.hpLoss===undefined&&e.maxHealth>0&&impact.chipRatio>fraction){
      const drain=impact.holdAge<HEALTH_BAR_CHIP_HOLD_SECONDS?0:Math.min(1,impact.drainAge/HEALTH_BAR_CHIP_DRAIN_SECONDS);
      const eased=1-Math.pow(1-drain,2.2);
      const ratio=impact.chipRatio-(impact.chipRatio-fraction)*eased;
      if(ratio>fraction)hpLoss=(ratio-fraction)*e.maxHealth;
     }
-    if(armorLoss<=0&&(e.maxArmor??0)>0&&impact.armorChipRatio>armor&&armor>0){
+    if(e.armorLoss===undefined&&(e.maxArmor??0)>0&&impact.armorChipRatio>armor&&armor>0){
      const drain=impact.holdAge<HEALTH_BAR_CHIP_HOLD_SECONDS?0:Math.min(1,impact.drainAge/HEALTH_BAR_CHIP_DRAIN_SECONDS);
-     const ratio=impact.armorChipRatio-(impact.armorChipRatio-armor)*drain;
+     const eased=1-Math.pow(1-drain,2.2);
+     const ratio=impact.armorChipRatio-(impact.armorChipRatio-armor)*eased;
      if(ratio>armor)armorLoss=(ratio-armor)*e.maxArmor!;
     }
     if(armorBroken<=0&&impact.armorBreakAge<HEALTH_BAR_ARMOR_BREAK_SECONDS){
      armorBroken=1-impact.armorBreakAge/HEALTH_BAR_ARMOR_BREAK_SECONDS;
     }
-    if(shakeX===0&&shakeY===0&&impact.shakeAge<0.16){
-     const env=Math.exp(-impact.shakeAge*22);
+    if(shakeX===0&&shakeY===0&&impact.shakeAge<0.24){
+     const env=Math.exp(-impact.shakeAge*15);
      shakeX=Math.sin(this.time*88+impact.shakePhase)*impact.shakeAmp*env;
      shakeY=Math.cos(this.time*73+impact.shakePhase*1.7)*impact.shakeAmp*0.48*env;
     }
@@ -182,21 +186,34 @@ export class EnemyHealthBars{
      swell=1.5*Math.pow(1-impact.swellAge/0.14,2);
     }
    }
+   // Let impact.chipRatio own trailing loss; fall back to legacy e.loss only when no impact chip is active.
+   if(e.hpLoss===undefined&&!impactDraining&&loss>0)hpLoss=loss;
+   if(e.armorLoss===undefined&&!impactDraining&&loss<0)armorLoss=-loss;
+   const lethalPop=fraction<=0&&!!impact&&impact.flashAge<HEALTH_BAR_LETHAL_FLASH_SECONDS;
    const hasArmorRail=armor>0||armorBroken>0||armorLoss>0;
-   const activeVisual=hits||stacks||e.elite||e.power||e.protected||fraction<1||(e.maxArmor&&armor<1)||flash>0||armorBroken>0||hpLoss>0||armorLoss>0;
-   if(hidden||fraction<=0||!activeVisual||count>=this.capacity)continue;
+   const activeVisual=hits||stacks||e.elite||e.boss||e.power||e.protected||fraction<1||(e.maxArmor&&armor<1)||flash>0||armorBroken>0||hpLoss>0||armorLoss>0;
+   if(hidden||(fraction<=0&&!lethalPop)||(!activeVisual&&!lethalPop)||count>=this.capacity)continue;
    // Camera-space depth preserves pixel size for actors both off-axis and along the deck.
    const baseY=e.height+.24;
    const depth=perspective?-this.cameraPoint.set(e.x,baseY,e.z).applyMatrix4(camera.matrixWorldInverse).z:1;
    if(depth<=0)continue;
-   const pixel=perPixel*depth,width=(e.elite?44:36)*pixel;
+   const widthPx=e.barWidth??(
+    e.boss?56
+     :e.family==='brute'?56
+      :e.family==='carrier'?46
+       :e.family==='stalker'||e.family==='spitter'?38
+        :e.family==='crawler'?34
+         :e.elite?46:36
+   );
+   const baseH=e.barHeight??((e.boss||e.elite||e.family==='brute'||e.family==='carrier')?6:5);
+   const pixel=perPixel*depth,width=widthPx*pixel;
    const barX=e.x+this.right.x*shakeX*pixel+this.up.x*shakeY*pixel;
    const barY=baseY+this.right.y*shakeX*pixel+this.up.y*shakeY*pixel;
    const barZ=e.z+this.right.z*shakeX*pixel+this.up.z*shakeY*pixel;
-   const barH=5+Math.max(0,Math.min(3,swell));
+   const barH=baseH+Math.max(0,Math.min(3,swell));
    this.dummy.quaternion.copy(camera.quaternion);
    this.dummy.position.set(barX,barY,barZ).addScaledVector(this.up,hasArmorRail?2.5*pixel:0);
-   this.dummy.scale.set(width+6*pixel,(hasArmorRail?14:9)*pixel+Math.max(0,swell)*pixel,1);
+   this.dummy.scale.set(width+6*pixel,(hasArmorRail?baseH+9:baseH+4)*pixel+Math.max(0,swell)*pixel,1);
    this.dummy.updateMatrix();
    this.background.setMatrixAt(count++,this.dummy.matrix);
    const mark=e.protected?'shield':e.power?.id;
@@ -206,41 +223,55 @@ export class EnemyHealthBars{
     this.dummy.updateMatrix();
     this.marks.add(this.dummy.matrix,mark,mark==='shield'||e.power?.phase==='warning'||e.power?.phase==='active');
    }
-   // Zero-overhead steady path when no flash / chip / shatter is active.
-   let hpColor=healthBarColor(e,fraction);
-   if(flash>0&&flash<0.55){
-    this.color.setHex(hpColor);
-    this.blendColor.setHex(0xffffff);
-    this.color.lerp(this.blendColor,Math.min(1,flash*1.4));
-    hpColor=this.color.getHex();
+   if(lethalPop){
+    // Crisp white-flash shatter-pop on the depleted bar over 0.11s in the same draw call.
+    const popT=impact!.flashAge/HEALTH_BAR_LETHAL_FLASH_SECONDS;
+    const popH=Math.max(1.5,barH*(1.45-0.85*popT));
+    const gap=0.02+0.22*popT*popT;
+    const recoil=0.06*popT;
+    const popColor=popT<0.45?0xffffff:0xffe4b5;
+    segments+=this.segment(segments,barX,barY,barZ,width,pixel,0,popH,-recoil,Math.max(0.05,0.5-gap),popColor);
+    if(segments<maxSegments){
+     segments+=this.segment(segments,barX,barY,barZ,width,pixel,0,popH,Math.min(0.95,0.5+gap),1+recoil,popColor);
+    }
+   }else{
+    // Zero-overhead steady path when no flash / chip / shatter is active.
+    let hpColor=healthBarColor(e,fraction);
+    if(flash>0&&flash<0.55){
+     this.color.setHex(hpColor);
+     this.blendColor.setHex(0xffffff);
+     this.color.lerp(this.blendColor,Math.min(1,flash*1.4));
+     hpColor=this.color.getHex();
+    }
+    segments+=this.segment(segments,barX,barY,barZ,width,pixel,0,barH,0,fraction,hpColor);
+    if(flash>=0.55&&segments<maxSegments){
+     // Pure white overlay across the bar fill on fresh damage (75ms snap).
+     segments+=this.segment(segments,barX,barY,barZ,width,pixel,0,barH,0,fraction,0xffffff);
+    }
+    if(hpLoss>0&&fraction<1&&e.maxHealth>0&&segments<maxSegments){
+     const chipEnd=Math.min(1,fraction+hpLoss/e.maxHealth);
+     const chipColor=flash>0.15?0xfff1d6:0xffa852;
+     segments+=this.segment(segments,barX,barY,barZ,width,pixel,0,barH,fraction,chipEnd,chipColor);
+    }
    }
-   segments+=this.segment(segments,barX,barY,barZ,width,pixel,0,barH,0,fraction,hpColor);
-   if(flash>=0.55&&segments<maxSegments){
-    // Pure white overlay across the bar fill on fresh damage (75ms snap).
-    segments+=this.segment(segments,barX,barY,barZ,width,pixel,0,barH,0,fraction,0xffffff);
-   }
-   if(hpLoss>0&&fraction<1&&e.maxHealth>0&&segments<maxSegments){
-    const chipEnd=Math.min(1,fraction+hpLoss/e.maxHealth);
-    const chipColor=flash>0.15?0xfff1d6:0xffa852;
-    segments+=this.segment(segments,barX,barY,barZ,width,pixel,0,barH,fraction,chipEnd,chipColor);
-   }
+   const railY=baseH+1;
    if(armor>0&&segments<maxSegments){
-    segments+=this.segment(segments,barX,barY,barZ,width,pixel,6,3,0,armor,0x6fdcff);
+    segments+=this.segment(segments,barX,barY,barZ,width,pixel,railY,3,0,armor,0x6fdcff);
     if(armorLoss>0&&(e.maxArmor??0)>0&&armor<1&&segments<maxSegments){
-     segments+=this.segment(segments,barX,barY,barZ,width,pixel,6,3,armor,Math.min(1,armor+armorLoss/e.maxArmor!),0xf4ffff);
+     segments+=this.segment(segments,barX,barY,barZ,width,pixel,railY,3,armor,Math.min(1,armor+armorLoss/e.maxArmor!),0xf4ffff);
     }
    }else if(armorBroken>0&&segments<maxSegments){
     // Shattered cyan-white ghost rail flash when plateBroken triggers.
     const ghostH=Math.max(1.5,3*(0.55+0.9*armorBroken));
     const ghostColor=armorBroken>0.55?0xffffff:0xbff6ff;
     const gap=0.04*(1-armorBroken);
-    segments+=this.segment(segments,barX,barY,barZ,width,pixel,6,ghostH,0,Math.max(0.05,0.48-gap),ghostColor);
+    segments+=this.segment(segments,barX,barY,barZ,width,pixel,railY,ghostH,0,Math.max(0.05,0.48-gap),ghostColor);
     if(segments<maxSegments){
-     segments+=this.segment(segments,barX,barY,barZ,width,pixel,6,ghostH,Math.min(0.95,0.52+gap),1,ghostColor);
+     segments+=this.segment(segments,barX,barY,barZ,width,pixel,railY,ghostH,Math.min(0.95,0.52+gap),1,ghostColor);
     }
    }
    for(let pip=0;pip<stacks;pip++){
-    this.dummy.position.set(barX,barY,barZ).addScaledVector(this.up,(hasArmorRail?13:8)*pixel).addScaledVector(this.right,(pip-(stacks-1)/2)*6*pixel);
+    this.dummy.position.set(barX,barY,barZ).addScaledVector(this.up,(hasArmorRail?baseH+8:baseH+3)*pixel).addScaledVector(this.right,(pip-(stacks-1)/2)*6*pixel);
     this.dummy.scale.set(4*pixel,3*pixel,1);this.dummy.updateMatrix();this.pips.setMatrixAt(pipCount,this.dummy.matrix);this.pips.setColorAt(pipCount++,this.color.setHex(0x9be8fa));
    }
    for(let pip=0;pip<hits;pip++){

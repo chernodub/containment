@@ -130,7 +130,9 @@ void main(){
     inkW = 0.16;
   }
 
-  float erode = smoothstep(0.62, 1.0, t) * 0.55;
+  float erode = kind > 5.5 && kind < 6.5
+    ? smoothstep(0.84, 1.0, t) * 0.55
+    : smoothstep(0.62, 1.0, t) * 0.55;
   sd += erode;
 
   float aa = max(0.025, fwidth(sd) * 1.15);
@@ -178,6 +180,7 @@ export class VfxParticlePool {
   private readonly stretch = new Float32Array(HIGH_CAP);
   private readonly hdr = new Float32Array(HIGH_CAP);
   private readonly kind = new Uint8Array(HIGH_CAP);
+  private readonly settled = new Uint8Array(HIGH_CAP);
   private readonly inkRgb = new Float32Array(HIGH_CAP * 3);
   private readonly midRgb = new Float32Array(HIGH_CAP * 3);
   private readonly coreRgb = new Float32Array(HIGH_CAP * 3);
@@ -262,6 +265,7 @@ export class VfxParticlePool {
     this.stretch[i] = spec.stretch ?? 1;
     this.hdr[i] = spec.hdr ?? 1;
     this.kind[i] = spec.kind;
+    this.settled[i] = 0;
 
     const mGain = midGain(pal, this.low);
     const cGain = coreGain(pal, this.low);
@@ -282,6 +286,7 @@ export class VfxParticlePool {
     this.gravity[i] = this.gravity[last]; this.drag[i] = this.drag[last]; this.bounce[i] = this.bounce[last];
     this.rot[i] = this.rot[last]; this.spin[i] = this.spin[last]; this.stretch[i] = this.stretch[last];
     this.hdr[i] = this.hdr[last]; this.kind[i] = this.kind[last];
+    this.settled[i] = this.settled[last];
     const i3 = i * 3, l3 = last * 3;
     this.inkRgb[i3] = this.inkRgb[l3]; this.inkRgb[i3 + 1] = this.inkRgb[l3 + 1]; this.inkRgb[i3 + 2] = this.inkRgb[l3 + 2];
     this.midRgb[i3] = this.midRgb[l3]; this.midRgb[i3 + 1] = this.midRgb[l3 + 1]; this.midRgb[i3 + 2] = this.midRgb[l3 + 2];
@@ -305,36 +310,54 @@ export class VfxParticlePool {
         continue;
       }
 
-      const d = this.drag[i];
-      const damp = d > 0 ? Math.exp(-d * dt) : 1;
-      this.vy[i] -= this.gravity[i] * dt;
-      this.vx[i] *= damp;
-      this.vz[i] *= damp;
-      this.x[i] += this.vx[i] * dt;
-      this.y[i] += this.vy[i] * dt;
-      this.z[i] += this.vz[i] * dt;
-      this.rot[i] += this.spin[i] * dt;
+      const k = this.kind[i];
+      const isShell = k === ParticleKind.ShellCasing;
+      let isSettled = isShell && this.settled[i] === 1;
 
-      // Deck bounce at y = 0.03
-      if (this.y[i] < DECK_BOUNCE_Y && this.gravity[i] > 0) {
-        this.y[i] = DECK_BOUNCE_Y;
-        const b = this.bounce[i];
-        this.vy[i] = Math.abs(this.vy[i]) * b;
-        this.vx[i] *= 0.64;
-        this.vz[i] *= 0.64;
-        this.spin[i] *= 0.55;
-        if (this.vy[i] < 0.25) this.vy[i] = 0;
+      if (!isSettled) {
+        const d = this.drag[i];
+        const damp = d > 0 ? Math.exp(-d * dt) : 1;
+        this.vy[i] -= this.gravity[i] * dt;
+        this.vx[i] *= damp;
+        this.vz[i] *= damp;
+        this.x[i] += this.vx[i] * dt;
+        this.y[i] += this.vy[i] * dt;
+        this.z[i] += this.vz[i] * dt;
+        this.rot[i] += this.spin[i] * dt;
+
+        // Deck bounce at y = 0.03
+        if (this.y[i] < DECK_BOUNCE_Y && this.gravity[i] > 0) {
+          this.y[i] = DECK_BOUNCE_Y;
+          const b = this.bounce[i];
+          this.vy[i] = Math.abs(this.vy[i]) * b;
+          this.vx[i] *= 0.64;
+          this.vz[i] *= 0.64;
+          this.spin[i] *= 0.55;
+          if (this.vy[i] < 0.25) this.vy[i] = 0;
+        }
+
+        if (isShell && this.y[i] <= 0.035 && Math.abs(this.vy[i]) < 0.06) {
+          this.settled[i] = 1;
+          isSettled = true;
+          this.y[i] = 0.025;
+          this.vx[i] = 0;
+          this.vy[i] = 0;
+          this.vz[i] = 0;
+          this.spin[i] = 0;
+        }
       }
 
       const t = age / this.life[i];
-      const k = this.kind[i];
       const alignVel = k === ParticleKind.Spark || k === ParticleKind.SpeedLine || k === ParticleKind.AcidDrop;
       const dummy = this.dummy;
       dummy.position.set(this.x[i], this.y[i], this.z[i]);
       let sx = this.size[i];
       let sy = sx;
 
-      if (camQuat) {
+      if (isSettled) {
+        dummy.rotation.set(-Math.PI * 0.5, 0, this.rot[i]);
+        sy = sx * this.stretch[i];
+      } else if (camQuat) {
         dummy.quaternion.copy(camQuat);
         if (alignVel) {
           this.velView.set(this.vx[i], this.vy[i], this.vz[i]).applyQuaternion(this.invCamQuat);
@@ -355,12 +378,13 @@ export class VfxParticlePool {
         sy = sx * this.stretch[i];
       }
 
-      const shrink = k === ParticleKind.ShellCasing ? 1 : 1 - t * t * 0.42;
+      const shrink = isShell ? 1 : 1 - t * t * 0.42;
       dummy.scale.set(sx * shrink, sy * shrink, 1);
       dummy.updateMatrix();
       this.mesh.setMatrixAt(out, dummy.matrix);
 
-      this.attrMeta.setXYZW(out, k, t, this.hdr[i], 0);
+      const metaHdr = isSettled ? this.hdr[i] * 0.72 : this.hdr[i];
+      this.attrMeta.setXYZW(out, k, t, metaHdr, 0);
       const i3 = i * 3;
       this.attrInk.setXYZ(out, this.inkRgb[i3], this.inkRgb[i3 + 1], this.inkRgb[i3 + 2]);
       this.attrMid.setXYZ(out, this.midRgb[i3], this.midRgb[i3 + 1], this.midRgb[i3 + 2]);

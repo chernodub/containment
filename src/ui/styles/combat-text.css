@@ -45,12 +45,14 @@
   font-size: 28px;
   font-weight: 800;
   color: #d4f7ff;
+  -webkit-text-stroke: 1.1px #040b10;
   text-shadow: -1px 0 #061018, 1px 0 #061018, 0 -1px #061018, 0 2px 1px #020609, 0 0 9px rgba(145, 232, 255, .75);
 }
 #combat-text .combat-float[data-kind=damage][data-critical=true] {
   font-size: 30px;
   font-weight: 800;
   color: #ffd463;
+  -webkit-text-stroke: 1.1px #040b10;
   text-shadow: -1px 0 #061018, 1px 0 #061018, 0 -1px #061018, 0 2px 1px #020609, 0 0 8px rgba(255, 212, 99, .55);
 }
 /* Kill confirms read bold ember-gold with a crisp × glyph. */
@@ -58,6 +60,7 @@
   font-size: 32px;
   font-weight: 800;
   color: #ffd27a;
+  -webkit-text-stroke: 1.15px #0b0504;
   text-shadow: -1px 0 #120604, 1px 0 #120604, 0 -1px #120604, 0 2px 2px #020609, 0 0 11px rgba(255, 118, 70, .82);
 }
 .banked-wound-marker {

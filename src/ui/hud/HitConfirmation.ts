@@ -34,11 +34,17 @@ const finite = (value: number | undefined): number => typeof value === 'number' 
 const svgNamespace = 'http://www.w3.org/2000/svg';
 // Crisp per-weapon outward kick in CSS pixels on the cardinal notches & spread ring.
 const WEAPON_RETICLE_KICK: Readonly<Record<string, number>> = {
-    pistol: 4,
-    rifle: 2.5,
-    shotgun: 10,
-    plasma: 5,
-    rocket: 12,
+    rifle: 4.5,
+    pistol: 6.5,
+    plasma: 7.5,
+    shotgun: 14,
+    rocket: 15,
+};
+// Weapon-heft scale punch added on top of base IMPACT_SNAP.
+const WEAPON_SNAP_BONUS: Readonly<Record<string, number>> = {
+    shotgun: 0.12,
+    rocket: 0.12,
+    plasma: 0.08,
 };
 // Distinct silhouettes survive colour loss and reduced motion. Center stays clear.
 const shapes: Record<ImpactKind, string> = {
@@ -58,7 +64,7 @@ const shapes: Record<ImpactKind, string> = {
     blocked: 'M5 32L32 5L35 8L8 35Z',
 };
 const IMPACT_DURATION: Record<ImpactKind, number> = {
-    hit: 0.11,
+    hit: 0.14,
     armor: 0.125,
     break: 0.2,
     crit: 0.165,
@@ -94,10 +100,11 @@ const cardinalNotches: ReadonlyArray<readonly [string, string]> = [
 /** A precise pointer core with 60Hz critically-damped spread/reload and unmistakable hitmarkers. */
 export class HitConfirmation {
     private life = 0;
-    private duration = 0.11;
+    private duration = 0.14;
     private age = 0;
     private priority = 0;
     private impact: ImpactKind = 'hit';
+    private impactPeak = IMPACT_SNAP.hit;
     private blades: SVGPathElement[] = [];
     private targetSpread = 40;
     private currentSpread = 40;
@@ -119,6 +126,9 @@ export class HitConfirmation {
     private ring: SVGCircleElement | null = null;
     private killDotLife = 0;
     private writtenKillFlash = '';
+    private ringPulseLife = 0;
+    private ringPulseDuration = 0.24;
+    private writtenRingPulse = '';
 
     constructor(private marker: Marker) {
         if (!marker.appendChild) return;
@@ -212,12 +222,12 @@ export class HitConfirmation {
     shot(weaponId?: string): void {
         if (!this.playing || !this.hasPointer) return;
         this.ensureActive();
-        const kick = (weaponId ? WEAPON_RETICLE_KICK[weaponId] : undefined) ?? 4;
-        this.notchKick = Math.min(14, Math.max(this.notchKick + kick * 0.35, kick));
+        const kick = (weaponId ? WEAPON_RETICLE_KICK[weaponId] : undefined) ?? 4.5;
+        this.notchKick = Math.min(18, Math.max(this.notchKick + kick * 0.35, kick));
         this.applyReticleGeometry();
     }
 
-    confirm(contact: 'damage' | 'armor' | 'blocked' | 'wall', kill = false, hit?: ConfirmMeta): void {
+    confirm(contact: 'damage' | 'armor' | 'blocked' | 'wall', kill = false, hit?: ConfirmMeta, weapon?: string): void {
         if (!this.playing || contact === 'wall' || !this.hasPointer) return;
         this.ensureActive();
         const isCrit = !!(hit?.precision || hit?.exposedHit || hit?.critKind || hit?.critical);
@@ -235,12 +245,21 @@ export class HitConfirmation {
         const rank = IMPACT_RANK[shape];
         // Simultaneous splash and pellet hits must not erase a kill, break or crit.
         if (this.life > 0 && this.age < 0.08 && rank < this.priority && !hit?.pierced) return;
+        const weaponId = weapon ?? hit?.weapon;
+        const bonus = (weaponId ? WEAPON_SNAP_BONUS[weaponId] : undefined) ?? 0;
         this.priority = rank;
         this.impact = shape;
+        this.impactPeak = IMPACT_SNAP[shape] + bonus;
         this.age = 0;
         this.duration = IMPACT_DURATION[shape];
         this.life = this.duration;
         if (kill) this.killDotLife = 0.14;
+        if (shape === 'kill' || shape === 'break') {
+            this.ringPulseDuration = shape === 'kill' ? 0.24 : 0.2;
+            this.ringPulseLife = this.ringPulseDuration;
+            this.writtenRingPulse = '1';
+            this.marker.style.setProperty?.('--ring-pulse', '1');
+        }
         if (this.marker.dataset.impact !== shape) {
             this.marker.dataset.impact = shape;
             for (const blade of this.blades) blade.setAttribute('d', shapes[shape]);
@@ -250,7 +269,7 @@ export class HitConfirmation {
         this.setHidden(false);
         if (this.marker.style.opacity !== (this.reticle ? '1' : '0.65')) this.marker.style.opacity = this.reticle ? '1' : '0.65';
         this.setContactOpacity('1');
-        this.marker.style.setProperty?.('--contact-scale', IMPACT_SNAP[shape].toFixed(3));
+        this.marker.style.setProperty?.('--contact-scale', this.impactPeak.toFixed(3));
         if (kill) {
             this.writtenKillFlash = '1';
             this.marker.style.setProperty?.('--kill-flash', '1');
@@ -312,7 +331,7 @@ export class HitConfirmation {
         const reloadAlpha = 1 - Math.exp(-28 * step);
         this.currentReload += (this.targetReload - this.currentReload) * reloadAlpha;
         if (Math.abs(this.targetReload - this.currentReload) < 0.002) this.currentReload = this.targetReload;
-        this.notchKick *= Math.exp(-19 * step);
+        this.notchKick *= Math.exp(-15 * step);
         if (this.notchKick < 0.04) this.notchKick = 0;
         this.applyReticleGeometry();
         this.writeReload(this.currentReload);
@@ -327,6 +346,17 @@ export class HitConfirmation {
             this.writtenKillFlash = '0';
             this.marker.style.setProperty?.('--kill-flash', '0');
         }
+        if (this.ringPulseLife > 0) {
+            this.ringPulseLife = Math.max(0, this.ringPulseLife - step);
+            const pulse = (this.ringPulseLife / this.ringPulseDuration).toFixed(3);
+            if (this.writtenRingPulse !== pulse) {
+                this.writtenRingPulse = pulse;
+                this.marker.style.setProperty?.('--ring-pulse', pulse);
+            }
+        } else if (this.writtenRingPulse !== '0') {
+            this.writtenRingPulse = '0';
+            this.marker.style.setProperty?.('--ring-pulse', '0');
+        }
     }
 
     update(dt: number, playing: boolean): void {
@@ -339,11 +369,11 @@ export class HitConfirmation {
         this.life = playing ? Math.max(0, this.life - step) : 0;
         if (this.life > 0) {
             this.age += step;
+            const holdWindow = this.impact === 'hit' ? 0.055 : 0;
             const snapWindow = Math.min(0.095, this.duration * 0.52);
-            const t = Math.min(1, this.age / snapWindow);
+            const t = this.age <= holdWindow ? 0 : Math.min(1, (this.age - holdWindow) / Math.max(0.01, snapWindow));
             const easeOut = (1 - t) * (1 - t);
-            const peak = IMPACT_SNAP[this.impact];
-            const scale = 1 + (peak - 1) * easeOut;
+            const scale = 1 + (this.impactPeak - 1) * easeOut;
             this.marker.style.setProperty?.('--contact-scale', scale.toFixed(3));
         }
         const fadeWindow = Math.min(0.09, this.duration * 0.45);
@@ -364,6 +394,8 @@ export class HitConfirmation {
         this.age = 0;
         this.priority = 0;
         this.killDotLife = 0;
+        this.ringPulseLife = 0;
+        this.impactPeak = IMPACT_SNAP.hit;
         this.notchKick = 0;
         this.targetSpread = this.currentSpread = 40;
         this.targetReload = this.currentReload = 0;
@@ -377,6 +409,8 @@ export class HitConfirmation {
         this.setContactOpacity('0');
         this.writtenKillFlash = '0';
         this.marker.style.setProperty?.('--kill-flash', '0');
+        this.writtenRingPulse = '0';
+        this.marker.style.setProperty?.('--ring-pulse', '0');
         this.applyReticleGeometry();
         this.writeReload(0);
     }

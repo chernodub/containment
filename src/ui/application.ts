@@ -136,7 +136,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
             confirmation.shot(e.weapon);
         }
         if (e.contact && e.contact !== 'wall' && (e.weapon || e.source !== 'status' && (e.source || e.targetId !== undefined) || e.lethal || e.plateBroken)) {
-            confirmation.confirm(e.contact, !!e.lethal, e);
+            confirmation.confirm(e.contact, !!e.lethal, e, e.weapon);
         }
         if (e.type === 'hurt') {
             const flash = el('hurt-flash');
@@ -361,6 +361,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         const recovering = roomRecovering;
         const audioStarted=benchmarkListener?performance.now():0;
         syncAudioDirector(audio, game, {paused: game.status === 'paused' || graphicsLost, loading: blocked || recovering});
+        audio.syncCombat(game.combat.snapshot);
         if(benchmarkListener)benchmarkSample.audio+=performance.now()-audioStarted;
         // A hold skips simulation. InputController still receives physical releases,
         // pointer motion and blur, and its next read uses the settled room camera.

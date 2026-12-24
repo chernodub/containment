@@ -289,6 +289,10 @@ export class AttackEffects {
   private readonly wallQueue: (() => void)[] = [];
   private disposed = false;
   private seed = 1;
+  private readonly lastMuzzle = new T.Vector3();
+  private hasLastMuzzle = false;
+  private readonly rocketTrails = new Map<Bullet, number>();
+  private readonly liveRockets = new Set<Bullet>();
 
   constructor(scene: T.Scene, _loader?: T.TextureLoader, private world?: T.Object3D) {
     this.emptyPriorityTexture.needsUpdate = true;
@@ -454,15 +458,25 @@ export class AttackEffects {
     });
   }
 
-  shot(p: T.Vector3, angle: number, id: WeaponId, form?: GameEffect['form'], spec?: GameEffect['spec'], _heatFraction?: number, ejectPos?: T.Vector3): void {
+  shot(p: T.Vector3, angle: number, id: WeaponId, form?: GameEffect['form'], spec?: GameEffect['spec'], heatFraction?: number, ejectPos?: T.Vector3, precision?: boolean): void {
     if (this.disposed) return;
+    this.lastMuzzle.copy(p);
+    this.hasLastMuzzle = true;
     if (form) this.boons.evolution.muzzle(p.x, p.y, p.z, angle, form);
     if (spec) emitSpecializationMuzzle(this.vfx, p.x, p.y, p.z, angle, spec);
     const pal = weaponPalette(id, this.look);
     const power = id === 'shotgun' ? 1.32 : id === 'rocket' ? 1.38 : id === 'rifle' ? 1.04 : id === 'pistol' ? 0.86 : 1.02;
     const profile = DISCHARGE[id];
     const kind = (id === 'pistol' || id === 'rifle' || id === 'shotgun' || id === 'plasma' || id === 'rocket') ? id : undefined;
-    this.vfx.emitMuzzle(p.x, p.y, p.z, angle, pal, power, id !== 'plasma' && id !== 'rocket', profile.light * 0.72, kind, ejectPos);
+    // skipLight: DepthRenderer.muzzle owns the dedicated player PointLight, freeing LightPool slots for impacts
+    this.vfx.emitMuzzle(
+      p.x, p.y, p.z, angle, pal, power,
+      id !== 'plasma' && id !== 'rocket',
+      profile.light * 0.72,
+      kind,
+      ejectPos,
+      { precision, heatFraction, skipLight: true },
+    );
   }
 
   event(e: GameEffect, deathCue: DeathCue = 'none', targetFamily?: string, frozenBody?: T.Vector3,
@@ -564,6 +578,27 @@ export class AttackEffects {
         return;
       }
 
+      // Bridge close-range (< 2.5m) tracer blind spot so point-blank shots ALWAYS connect barrel to wound!
+      if (e.weapon && e.weapon !== 'rocket') {
+        const hasSrc = e.sourceX !== undefined && e.sourceY !== undefined;
+        const srcX = hasSrc ? e.sourceX! / 32 : 0;
+        const srcZ = hasSrc ? e.sourceY! / 32 : 0;
+        const useLastMuzzle = this.hasLastMuzzle && (!hasSrc || Math.hypot(this.lastMuzzle.x - srcX, this.lastMuzzle.z - srcZ) < 1.35);
+        if (useLastMuzzle || hasSrc) {
+          const mx = useLastMuzzle ? this.lastMuzzle.x : srcX;
+          const my = useLastMuzzle ? this.lastMuzzle.y : p.y;
+          const mz = useLastMuzzle ? this.lastMuzzle.z : srcZ;
+          const dx = p.x - mx, dz = p.z - mz;
+          const dist = Math.hypot(dx, dz);
+          const forwardDot = dx * fx + dz * fz;
+          if (dist > 0.08 && dist < 2.5 && forwardDot > 0) {
+            const bridgeLife = e.weapon === 'plasma' ? 0.055 : 0.044;
+            this.vfx.emitTracer(mx, my, mz, p.x, p.y, p.z, pal, DISCHARGE[e.weapon].width, bridgeLife, 1.95);
+          }
+        }
+      }
+
+      const isCrit = !!(e.exposedHit || e.precision || e.plateBroken);
       const specOwnsImpact = e.spec === 'redline' || e.spec === 'fifth-rail' || e.spec === 'twin-feed';
       if (blocked) {
         this.vfx.emitArmorDeflect(p.x, p.y, p.z, angle, nx, nz);
@@ -577,11 +612,13 @@ export class AttackEffects {
             pellets: e.pellets,
             pierce: !!e.pierced,
             lethal: !!e.lethal,
+            crit: isCrit,
+            fleshHit: !!targetFamily,
             normalX: nx,
             normalZ: nz,
           });
         }
-        if (e.exposedHit || e.precision || e.plateBroken) {
+        if (isCrit) {
           this.vfx.emitCritAccent(p.x, p.y, p.z, angle, pal, !!e.plateBroken);
         }
       }
@@ -596,6 +633,11 @@ export class AttackEffects {
           const exitDist = actor ? Math.min(0.65, actor.height * 0.28) : 0.28;
           this.contactPoint.set(p.x + fx * exitDist, p.y, p.z + fz * exitDist);
           this.ichor.spray(this.contactPoint, angle, Math.min(1.45, round + (e.lethal ? .30 : 0)), false, heavySplash);
+        } else if (e.weapon === 'rifle' || e.weapon === 'pistol') {
+          // Crisp light exit mist (3–5 droplets) on non-lethal rifle/pistol hits
+          const exitDist = actor ? Math.min(0.50, actor.height * 0.24) : 0.22;
+          this.contactPoint.set(p.x + fx * exitDist, p.y, p.z + fz * exitDist);
+          this.ichor.spray(this.contactPoint, angle, e.weapon === 'rifle' ? 0.50 : 0.36, false, false);
         }
       }
       return;
@@ -773,7 +815,7 @@ export class AttackEffects {
   }
 
   wallPrint(x: number, y: number, z: number, nx: number, nz: number, power: number): void {
-    if (this.disposed || this.wallQueue.length) return;
+    if (this.disposed || this.wallQueue.length >= 6) return;
     this.wallQueue.push(() => {
       const surface = this.world && this.wallProbe.resolve(this.world, this.contactPoint.set(x, y, z), this.forward.set(nx, 0, nz), .35, true);
       if (surface) this.ichor.wall(surface, power);
@@ -989,21 +1031,77 @@ export class AttackEffects {
         const profile = DISCHARGE[id];
         const vel = b.request.speed / 32;
         const rawReach = Math.min(2.1, Math.max(0.42, vel * profile.exposure * (1 + overclock * 0.35)));
+        const ax = Math.cos(b.request.angle), az = Math.sin(b.request.angle);
+        const pal = grenade ? 'pyro' : weaponPalette(id, this.look);
+        const tracerW = grenade ? 0.064 : profile.width;
+        const tracerLife = id === 'plasma' ? 0.055 : grenade ? 0.046 : 0.044;
         const distFromMuzzle = b.visualMuzzle
           ? Math.hypot(p.x - b.visualMuzzle.x, p.z - b.visualMuzzle.z)
           : rawReach;
-        const reach = Math.min(rawReach, distFromMuzzle);
+        const reach = (b.kind === 'player' && b.life === 2 && b.visualMuzzle)
+          ? distFromMuzzle
+          : Math.min(rawReach, distFromMuzzle);
         if (reach > 0.08) {
-          const ax = Math.cos(b.request.angle), az = Math.sin(b.request.angle);
-          const pal = grenade ? 'pyro' : weaponPalette(id, this.look);
-          const tracerW = grenade ? 0.052 : profile.width;
-          // Grenade tracer follows parabolic vertical velocity slope
-          const tailY = grenade ? grenadeHeight(b.life + 0.045) : p.y;
-          const tracerLife = id === 'plasma' ? 0.032 : grenade ? 0.030 : 0.024;
-          this.vfx.emitTracer(p.x - ax * reach, tailY, p.z - az * reach, p.x, p.y, p.z, pal, tracerW, tracerLife);
+          const forwardDot = b.visualMuzzle
+            ? (p.x - b.visualMuzzle.x) * ax + (p.z - b.visualMuzzle.z) * az
+            : 1;
+          if (forwardDot > 0) {
+            const tailX = (b.kind === 'player' && b.life === 2 && b.visualMuzzle) ? b.visualMuzzle.x : p.x - ax * reach;
+            const tailZ = (b.kind === 'player' && b.life === 2 && b.visualMuzzle) ? b.visualMuzzle.z : p.z - az * reach;
+            // Grenade tracer follows parabolic vertical velocity slope
+            const tailY = grenade ? grenadeHeight(b.life + 0.045) : (b.kind === 'player' && b.life === 2 && b.visualMuzzle ? b.visualMuzzle.y : p.y);
+            this.vfx.emitTracer(tailX, tailY, tailZ, p.x, p.y, p.z, pal, tracerW, tracerLife, 1.95);
+          }
+        }
+        // Continuous rocket exhaust smoke wisp + trailing embers/sparks (~25ms cadence)
+        if (b.kind === 'player' && id === 'rocket') {
+          this.liveRockets.add(b);
+          const prevLife = this.rocketTrails.get(b);
+          if (prevLife === undefined || prevLife - b.life >= 0.025) {
+            this.rocketTrails.set(b, b.life);
+            const ex = p.x - ax * 0.28, ez = p.z - az * 0.28;
+            const s = hash1(this.seed++);
+            if (!this.options.reducedMotion) {
+              this.vfx.stamps.spawn({
+                kind: StampKind.SmokePuff,
+                palette: 'smoke',
+                x: ex, y: p.y + (s - 0.5) * 0.08, z: ez,
+                vx: -ax * 0.9, vy: 0.35 + s * 0.35, vz: -az * 0.9,
+                scale0: 0.22, scale1: 0.56,
+                life: 0.28, erodeStart: 0.28, inkWidth: 0.020,
+                seed: s, hdr: 0.90,
+              });
+            }
+            const embers = this.options.tier === 'low' ? 1 : 2;
+            for (let k = 0; k < embers; k++) {
+              const sk = hash1(this.seed++);
+              const ea = b.request.angle + Math.PI + (sk - 0.5) * 0.85;
+              const espd = 2.0 + sk * 2.8;
+              this.vfx.particles.spawn({
+                kind: k === 0 ? ParticleKind.Ember : ParticleKind.Spark,
+                palette: 'pyro',
+                x: ex, y: p.y, z: ez,
+                vx: Math.cos(ea) * espd,
+                vy: (sk - 0.3) * 1.4,
+                vz: Math.sin(ea) * espd,
+                size: 0.044 + sk * 0.024,
+                life: 0.14 + sk * 0.10,
+                gravity: 2.2,
+                drag: 2.8,
+                stretch: k === 0 ? 1.8 : 2.6,
+                hdr: 1.52,
+              });
+            }
+          }
         }
       }
     }
+    if (this.rocketTrails.size !== this.liveRockets.size) {
+      for (const b of this.rocketTrails.keys()) {
+        if (!this.liveRockets.has(b)) this.rocketTrails.delete(b);
+      }
+    }
+    this.liveRockets.clear();
     this.finish(this.hostileMesh, hostile);
     const low = this.options.tier === 'low';
     const calm = !!this.options.reducedMotion;
@@ -1130,6 +1228,7 @@ export class AttackEffects {
 
   clear(): void {
     this.nativeCount = 0; this.elite.clear(); this.lastStrikeOwner = -1; this.wallQueue.length = 0;
+    this.hasLastMuzzle = false; this.rocketTrails.clear(); this.liveRockets.clear();
     this.shooters.clear(); this.activeShooters.clear(); this.stableWarnings.length = 0;
     for (const warning of this.nativeWarnings) warning.active = false;
     this.unionCount.value = 0; this.bossWarning = null;

@@ -390,14 +390,14 @@ export class VfxRibbonPool {
     x0: number, y0: number, z0: number,
     x1: number, y1: number, z1: number,
     palette: VfxPaletteId,
-    width = 0.046,
-    life = 0.028,
-    hdr = 1.48,
+    width = 0.054,
+    life = 0.044,
+    hdr = 1.95,
   ): boolean {
     return this.segment({
       palette,
       x0, y0, z0, x1, y1, z1,
-      w0: width * 0.14, w1: width,
+      w0: width * 0.28, w1: width,
       u0: 0, u1: 1,
       life,
       headDurationFrac: 0.10,

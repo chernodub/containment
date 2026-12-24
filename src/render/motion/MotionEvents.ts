@@ -106,13 +106,13 @@ export function actorImpact(model: ActorModel | undefined, effect: GameEffect, x
   const decisive = effect.plateBroken || effect.precision || effect.exposedHit || effect.pierced === 'carry';
   const rifle = effect.weapon === 'rifle';
   const carried = momentum(effect, attackerKg);
-  const base = effect.weapon === 'pistol' ? .55 : rifle ? .34
-    : effect.weapon === 'shotgun' ? Math.min(.95,.44+.1*(effect.pellets??1)) : effect.weapon === 'plasma' ? .65
+  const base = effect.weapon === 'pistol' ? .62 : rifle ? .52
+    : effect.weapon === 'shotgun' ? Math.min(.95,.44+.1*(effect.pellets??1)) : effect.weapon === 'plasma' ? .75
     : effect.weapon === 'rocket' ? 1
     : effect.type === 'hurt' ? Math.min(1, Math.max(.24, carried / 950))
     : Math.min(1, (effect.damage ?? 24) / 42);
-  const strength = decisive || effect.lethal ? Math.max(rifle ? .52 : .86, base) : effect.pierced==='plasma' ? base*.65 : base;
-  const heavy = (!rifle && (!!decisive || !!effect.lethal)) || effect.weapon==='rocket' ||
+  const strength = decisive || effect.lethal ? Math.max(rifle ? .68 : .86, base) : effect.pierced==='plasma' ? base*.65 : base;
+  const heavy = !!decisive || !!effect.lethal || effect.weapon==='rocket' ||
     (effect.pellets??0)>=3 || (!effect.weapon && (effect.damage??0)>=36) || (effect.impulse??0)>200 ||
     (effect.type === 'hurt' && (carried >= 480 || effect.incomingSource === 'enemy-charge' || effect.incomingSource === 'boss-attack'));
   if (effect.type !== 'hurt' && (effect.damage ?? 0) > 0) {

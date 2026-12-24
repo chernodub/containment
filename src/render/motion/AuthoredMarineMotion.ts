@@ -2,6 +2,8 @@ import * as T from 'three';
 import type { PlayOptions } from './AnimGraph';
 import type { MarineMotion } from './MarineMotion';
 import type { DeathCue } from '../DeathRagdolls';
+import type { WeaponId } from '../../game/combat/types';
+import { sampleWeaponSlide } from '../weapons';
 import { AuthoredMotionPlayer, DEATHS, directionIndex } from './AuthoredMotion';
 const RUNS = Array.from({ length: 8 }, (_, i) => `m10-run-${i * 45}`);
 const STARTS = Array.from({ length: 8 }, (_, i) => `m10-start-${i * 45}`);
@@ -21,8 +23,8 @@ const FIRES: Record<string, string> = {
 // Peak and recovery times in seconds, then pitch in radians. Match the
 // wrist arc to the loaded shoulder in each authored action.
 const FIRE_ARC: Record<string, readonly [number, number, number]> = {
-    pistol: [.050, .136, .105], rifle: [.018, .060, .022], shotgun: [.033, .188, .155],
-    plasma: [.065, .18, .028], rocket: [.050, .30, .12],
+    pistol: [.050, .136, .105], rifle: [.022, .085, .052], shotgun: [.033, .188, .155],
+    plasma: [.024, .095, .068], rocket: [.050, .30, .12],
 };
 const STEP = Math.PI / 4;
 const clamp = T.MathUtils.clamp;
@@ -61,6 +63,7 @@ export class AuthoredMarineMotion {
     private hitDirection = 0;
     private fireAge = 10;
     barrelKick = 0;
+    slideOffset = 0;
     private impactEntry = false;
     private recoil = 0;
     private switchAge = 10;
@@ -114,10 +117,14 @@ export class AuthoredMarineMotion {
         this.aim = aim;
         this.fireAge += dt;
         this.switchAge += dt;
+        let switchedWeapon = false;
         if (!this.weapon || time === 0) this.displayWeapon = weapon;
         else if (this.weapon !== weapon) {
+            switchedWeapon = true;
             this.switchAge = 0;
             this.fireAge = 10;
+            this.slideOffset = 0;
+            this.foreEnd = 0;
         }
         this.weapon = weapon;
         const fired = recoil > this.recoil + .08;
@@ -176,7 +183,7 @@ export class AuthoredMarineMotion {
             } else if (this.fireAge < this.graph.duration(fire)) {
                 layer = fire;
                 seconds = this.fireAge;
-                this.fireOptions.weight = weapon === 'rifle' ? .55 * this.feedback : 1;
+                this.fireOptions.weight = weapon === 'rifle' ? .90 * this.feedback : 1;
                 this.fire.play(layer, seconds / this.graph.duration(layer), this.fireOptions);
                 // Wrist aim sets the visual muzzle rise. The clip owns recoil on
                 // the chest and arms, with no second procedural kick there.
@@ -190,9 +197,19 @@ export class AuthoredMarineMotion {
         }
         const meta = this.extras(layer);
         const fireFrame = 60 * this.fireAge;
-        const pump = weapon === 'shotgun' && !casting && phase === 0
+        const pumpActive = weapon === 'shotgun' && !casting && phase === 0;
+        const pump = pumpActive
             ? -.09 * smooth(fireFrame, 16, 24) * (1 - smooth(fireFrame, 25, 32)) : 0;
-        this.foreEnd = curve(meta?.m10ForeEnd, seconds, pump);
+        const rawForeEnd = curve(meta?.m10ForeEnd, seconds, pump);
+        const nextForeEnd = pumpActive && pump < rawForeEnd ? pump : rawForeEnd;
+        // Preserve the shotgun pump stroke across clip boundaries and movement transitions.
+        this.foreEnd = switchedWeapon ? 0
+            : initial || casting || reload > 0 ? nextForeEnd
+                : nextForeEnd < this.foreEnd ? nextForeEnd
+                    : T.MathUtils.damp(this.foreEnd, nextForeEnd, 28, dt);
+        this.slideOffset = !casting && reload <= 0 && this.switchAge >= switchDuration && this.displayWeapon === weapon
+            ? sampleWeaponSlide(weapon as WeaponId, this.fireAge) * this.feedback
+            : 0;
         const constraint = curve(meta?.m10AimWeight, seconds, casting || phase > 0 ? 0 : 1);
         let grip = curve(meta?.m10SupportIk, seconds, casting || phase > 0 ? 0 : 1);
         const magIn = phase > 0 && reload > 0 && (weapon === 'rifle' || weapon === 'plasma')
@@ -335,6 +352,6 @@ export class AuthoredMarineMotion {
         this.weapon = this.displayWeapon = this.transition = '';
         this.wasMoving = false;
         this.aimWeight = 1;
-        this.aimCant = this.barrelKick = 0;
+        this.aimCant = this.barrelKick = this.slideOffset = 0;
     }
 }

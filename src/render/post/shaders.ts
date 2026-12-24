@@ -434,19 +434,24 @@ ${inkComposite}
   if(actorClass>=4.0 && actorClass<=6.0){
     float region=float(packedClass>>3u);
     float value=dot(color,vec3(.2126,.7152,.0722));
+    float enemyPeak=max(sharpColor.r,max(sharpColor.g,sharpColor.b));
+    // Exempt active emissive/hit-flash pixels (>0.26..0.42 linear) from the resting
+    // chroma strip and 0.202 ceiling so hit-flashes punch cleanly into AgX + bloom.
+    float flashExempt=smoothstep(.26,.42,enemyPeak);
     // Grade the final shadow as well as the paint. Room lift can push a
     // channel below zero on a nearly black shell, yielding saturated blue ink.
     bool broodZone=region==31.;
-    if(broodZone && max(sharpColor.r,max(sharpColor.g,sharpColor.b))<.55){
-      color=mix(vec3(max(.010,value)),max(vec3(.006),color),.20);
+    if(broodZone && enemyPeak<.55 && flashExempt<0.9999){
+      vec3 broodGraded=mix(vec3(max(.010,value)),max(vec3(.006),color),.20);
+      color=mix(broodGraded,color,flashExempt);
     }
     // HEAVY47: Brute, elite and Warden bodies keep their skeletal regions (0–8). On their
     // near-black planes the room lift and shadow tint become saturated blue or red, and the
     // rust and slate paints gain chroma through the filmic curve. Resting heavy paint keeps
     // its hue under the marine visor's chroma; statuses and lit telegraphs paint brighter
     // than any resting band and keep their colour.
-    if(region<8.5){
-      float resting=1.-smoothstep(.24,.34,max(sharpColor.r,max(sharpColor.g,sharpColor.b)));
+    if(region<8.5 && flashExempt<0.9999){
+      float resting=1.-flashExempt;
       // Measured on the encoded sRGB value: near black its curve is linear, not a power.
       vec3 linearPart=max(color,vec3(0.));
       vec3 shown=mix(1.055*pow(linearPart,vec3(1./2.4))-.055,linearPart*12.92,step(linearPart,vec3(.0031308)));
@@ -461,10 +466,10 @@ ${inkComposite}
     }
     bool ornament=(region>=17.0 && region<=24.0) || region==28.0 || region==9.0 || region==10.0 || region==12.0 || region==15.0 || region==30.0;
     bool danger=color.r>color.g*2.6 && color.r>color.b*2.0;
-    if(!ornament && !danger && value>.145){
+    if(!ornament && !danger && value>.145 && flashExempt<0.9999){
       // Region 29 is the Brute bone mark. Preserve warm ivory through the final grade.
       float bounded=region==29.0?min(value,.29):.145+.057*(1.-exp(-(value-.145)/.057));
-      color*=bounded/value;
+      color*=mix(bounded/value,1.0,flashExempt);
     }
   }
   // Committed attack ownership stays legible over the graded body and elemental FX.

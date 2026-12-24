@@ -8,12 +8,19 @@ import {damageToken} from '../damageTokens';
 import {setHudAttribute, setHudHidden, setHudText} from './dom';
 export const COMBAT_TEXT_CAPACITY = 20;
 export const COMBAT_TEXT_MERGE_SECONDS = .28;
-const DAMAGE_LIFE_SECONDS = .58;
-const HIGHLIGHT_LIFE_SECONDS = .68;
-const KILL_LIFE_SECONDS = .64;
+const DAMAGE_LIFE_SECONDS = .68;
+const HIGHLIGHT_LIFE_SECONDS = .84;
+const KILL_LIFE_SECONDS = .78;
 const FADE_OUT_SECONDS = .22;
-const MAX_ANCHOR_OFFSET_PX = 42;
-type CombatEffect = HudEffect & Readonly<{exposedHit?: boolean; critKind?: string}>;
+const MAX_ANCHOR_OFFSET_PX = 78;
+const WEAPON_POP_PEAK: Readonly<Record<string, number>> = {
+    rifle: 1.28,
+    pistol: 1.34,
+    plasma: 1.38,
+    shotgun: 1.48,
+    rocket: 1.48,
+};
+type CombatEffect = HudEffect & Readonly<{exposedHit?: boolean; critKind?: string; weapon?: string}>;
 type BodyBounds = {left:number;right:number;top:number;bottom:number};
 type ActorBounds = BodyBounds & {id:number};
 type Float = {
@@ -192,7 +199,7 @@ export class CombatText {
         const isArmorBreak = !!e.plateBroken;
         const isArmorHit = !isArmorBreak && e.contact === 'armor';
         if (!throttled && (e.type === 'hit' || e.type === 'acid' || e.contact) && typeof e.damage === 'number' && e.damage > 0 && Number.isFinite(e.damage))
-            this.add(e.x, e.y, target, e.damage, 'damage', element, !!e.lethal, isCrit, typeof e.source === 'string' && Object.hasOwn(sourceLanes, e.source) ? e.source : '', periodic, 0, e.pellets ? e.shotId : undefined, isArmorHit, isArmorBreak);
+            this.add(e.x, e.y, target, e.damage, 'damage', element, !!e.lethal, isCrit, typeof e.source === 'string' && Object.hasOwn(sourceLanes, e.source) ? e.source : '', periodic, 0, e.pellets ? e.shotId : undefined, isArmorHit, isArmorBreak, e.weapon);
         if (throttled) this.hitPips(e);
         // Never invent damage totals for old events. Element labels acknowledge real status events.
         if (e.type === 'hit' && e.elements)
@@ -207,7 +214,7 @@ export class CombatText {
     private add(
         x: number, y: number, target: number | undefined, amount: number, kind: string,
         status: string, lethal: boolean, critical = false, source = '', periodic = false,
-        clusterSize = 0, shell?: string, armorHit = false, armorBreak = false,
+        clusterSize = 0, shell?: string, armorHit = false, armorBreak = false, weapon = '',
     ): void {
         if (!Number.isFinite(x) || !Number.isFinite(y)) return;
         if (this.reduced && kind === 'status') return;
@@ -256,7 +263,8 @@ export class CombatText {
         entry.clusterSize = clusterSize;
         entry.age = wasFresh ? 0 : entry.age * 0.35;
         entry.popAge = 0;
-        entry.popPeak = lethal ? 1.55 : mergedBreak ? 1.52 : mergedCritical ? 1.45 : merge ? 1.38 : 1.24;
+        const weaponPop = weapon ? WEAPON_POP_PEAK[weapon] : undefined;
+        entry.popPeak = lethal || mergedCritical || mergedBreak ? 1.58 : weaponPop ?? (merge ? 1.38 : 1.28);
         const life = clusterSize > 1
             ? .68
             : kind === 'damage'
@@ -350,12 +358,21 @@ export class CombatText {
             projectWorld(this.renderer, p.x, p.y, p.floor, 0);
             const projectedHeight = Math.abs(point.y - p.floor.y);
             const actorScale = projectedHeight > 1 ? Math.max(.92, Math.min(1.18, projectedHeight / 46)) : 1;
-            const popT = this.reducedMotion ? 1 : Math.min(1, p.popAge / .14);
-            const popScale = this.reducedMotion ? 1 : 1 + (p.popPeak - 1) * (1 - popT) * (1 - popT);
+            let popScale = 1;
+            if (!this.reducedMotion) {
+                const popT = Math.min(1, p.popAge / .11);
+                if (popT < .35) {
+                    const u = popT / .35;
+                    popScale = .72 + (p.popPeak - .72) * (1 - (1 - u) * (1 - u));
+                } else {
+                    const u = (popT - .35) / .65;
+                    popScale = p.popPeak + (1 - p.popPeak) * (1 - (1 - u) * (1 - u));
+                }
+            }
             p.scale = actorScale;
             p.width = Math.ceil(p.baseWidth * actorScale);
             p.height = Math.ceil(p.baseHeight * actorScale);
-            const rise = this.reducedMotion ? 0 : 12.5 * (1 - Math.exp(-p.age * 6.5));
+            const rise = this.reducedMotion ? 0 : 26 * (1 - Math.exp(-p.age * 7.2));
             const fadeOutProgress = p.life < FADE_OUT_SECONDS ? 1 - p.life / FADE_OUT_SECONDS : 0;
             const tailLift = this.reducedMotion ? 0 : 3.5 * fadeOutProgress;
             const arcX = this.reducedMotion ? 0 : p.scatterX * (0.4 + 0.6 * (1 - Math.exp(-p.age * 8)));
@@ -376,21 +393,28 @@ export class CombatText {
                 px < player.right + 6 && px + p.width > player.left - 6 && py < player.bottom + 6 && py + p.height > player.top - 6;
             const withinAnchor = (px: number, py: number) =>
                 p.clusterSize > 1 || Math.hypot(px - anchorX, py - anchorY) <= MAX_ANCHOR_OFFSET_PX;
-            const clearWorld = (px: number, py: number) => {
+            const clearHudAndWarnings = (px: number, py: number, checkFloats: boolean) => {
                 if (hudObstructs(px, py, px + p.width, py + p.height) || presentationObstructs(px, py, px + p.width, py + p.height)) return false;
                 if (this.renderer.warningObstructs(px - 8, py - 8, px + p.width + 8, py + p.height + 8)) return false;
-                if (!attacker && (p.clusterSize > 1 ? bodies : threats).some(body => px < body.right + 6 && px + p.width > body.left - 6 &&
-                    py < body.bottom + 6 && py + p.height > body.top - 6)) return false;
-                for (const other of this.pool) {
-                    if (!other.placed) continue;
-                    if (px < other.placedX + other.width + 3 && px + p.width + 3 > other.placedX && py < other.placedY + other.height + 3 && py + p.height + 3 > other.placedY) return false;
+                if (checkFloats) {
+                    for (const other of this.pool) {
+                        if (!other.placed) continue;
+                        if (px < other.placedX + other.width + 3 && px + p.width + 3 > other.placedX && py < other.placedY + other.height + 3 && py + p.height + 3 > other.placedY) return false;
+                    }
                 }
                 return true;
             };
+            const clearWorld = (px: number, py: number) => {
+                if (!clearHudAndWarnings(px, py, true)) return false;
+                if (!attacker && (p.clusterSize > 1 ? bodies : threats).some(body => px < body.right + 6 && px + p.width > body.left - 6 &&
+                    py < body.bottom + 6 && py + p.height > body.top - 6)) return false;
+                return true;
+            };
             const sideDir = p.scatterX >= 0 ? 1 : -1;
+            const fallbackCandidates: Array<[number, number]> = [];
             let placed = false;
             if (overlapsPlayer(anchorX, anchorY) && p.clusterSize <= 1) {
-                // Tight radial / up-right nudge away from marine center, hard-capped <= 42px from victim anchor.
+                // Radial / up-right nudge away from marine center, capped <= MAX_ANCHOR_OFFSET_PX from victim anchor.
                 const playerCx = (player.left + player.right) * 0.5;
                 const playerCy = (player.top + player.bottom) * 0.5;
                 let vx = anchorX + p.width * 0.5 - playerCx;
@@ -399,34 +423,36 @@ export class CombatText {
                 if (len < 1) { vx = 0.8; vy = -0.6; } else { vx /= len; vy /= len; }
                 const pxPerp = -vy, pyPerp = vx;
                 const candidates: Array<[number, number]> = [];
-                // Prefer tight radial step (+18..28px) first, then up to the 42px cap.
-                for (const dist of [18, 24, 28, 34, 40]) {
+                for (const dist of [18, 28, 38, 50, 62, 74]) {
                     candidates.push([anchorX + vx * dist, anchorY + vy * dist]);
-                    candidates.push([anchorX + vx * dist + pxPerp * 12, anchorY + vy * dist + pyPerp * 12]);
-                    candidates.push([anchorX + vx * dist - pxPerp * 12, anchorY + vy * dist - pyPerp * 12]);
+                    candidates.push([anchorX + vx * dist + pxPerp * 14, anchorY + vy * dist + pyPerp * 14]);
+                    candidates.push([anchorX + vx * dist - pxPerp * 14, anchorY + vy * dist - pyPerp * 14]);
                 }
                 // Up-right / side escape right near the victim when a crawler dies directly in front.
                 candidates.push([anchorX + sideDir * 22, anchorY - 12]);
                 candidates.push([vx >= 0 ? player.right + 8 : player.left - p.width - 8, anchorY - 6]);
-                candidates.push([anchorX + 24, anchorY - 18]);
-                candidates.push([anchorX - 24, anchorY - 18]);
+                candidates.push([anchorX + 34, anchorY - 24]);
+                candidates.push([anchorX - 34, anchorY - 24]);
                 for (const [cxRaw, cyRaw] of candidates) {
                     const cx = clampX(cxRaw), cy = clampY(cyRaw);
-                    if (!withinAnchor(cx, cy) || overlapsPlayer(cx, cy) || !clearWorld(cx, cy)) continue;
+                    if (!withinAnchor(cx, cy)) continue;
+                    fallbackCandidates.push([cx, cy]);
+                    if (overlapsPlayer(cx, cy) || !clearWorld(cx, cy)) continue;
                     x = cx; y = cy; placed = true; break;
                 }
-                // Fallback stays tightly anchored (<= 42px) instead of throwing the number 120px north.
+                // Fallback stays tightly anchored within MAX_ANCHOR_OFFSET_PX instead of throwing the number 120px north.
                 if (!placed) {
                     const fx = clampX(anchorX + vx * 24);
                     const fy = clampY(anchorY + vy * 20 - 8);
-                    if (withinAnchor(fx, fy) && clearWorld(fx, fy)) {
-                        x = fx; y = fy; placed = true;
+                    if (withinAnchor(fx, fy)) {
+                        fallbackCandidates.push([fx, fy]);
+                        if (clearWorld(fx, fy)) { x = fx; y = fy; placed = true; }
                     }
                 }
             } else {
-                // Deterministic tight upward-arc fan-out capped within 42px of victim anchor.
+                // Deterministic upward-arc fan-out capped within MAX_ANCHOR_OFFSET_PX of victim anchor.
                 const offsets: ReadonlyArray<readonly [number, number]> = attacker
-                    ? [[0, 0], [sideDir * 18, -6], [-sideDir * 18, -6], [0, -Math.min(28, p.height + 3)], [sideDir * 24, -18]]
+                    ? [[0, 0], [sideDir * 18, -6], [-sideDir * 18, -6], [0, -Math.min(28, p.height + 3)], [sideDir * 28, -22], [sideDir * 44, -34], [-sideDir * 44, -34]]
                     : [
                         [0, 0],
                         [sideDir * 16, -6],
@@ -437,11 +463,18 @@ export class CombatText {
                         [sideDir * 30, 6],
                         [-sideDir * 30, 6],
                         [sideDir * 18, -32],
+                        [sideDir * 42, -28],
+                        [-sideDir * 42, -28],
+                        [0, -54],
+                        [sideDir * 56, -42],
+                        [-sideDir * 56, -42],
                     ];
                 for (const [dx, dy] of offsets) {
                     const cx = p.clusterSize > 1 ? clampX(anchorX + dx * 1.4) : clampX(anchorX + dx);
                     const cy = clampY(anchorY + dy);
-                    if (!withinAnchor(cx, cy) || overlapsPlayer(cx, cy) || !clearWorld(cx, cy)) continue;
+                    if (!withinAnchor(cx, cy)) continue;
+                    fallbackCandidates.push([cx, cy]);
+                    if (overlapsPlayer(cx, cy) || !clearWorld(cx, cy)) continue;
                     x = cx; y = cy; placed = true; break;
                 }
                 if (!placed && p.clusterSize > 1) {
@@ -450,9 +483,26 @@ export class CombatText {
                         const side = attempt % 3;
                         const cx = clampX(anchorX + (side === 1 ? -1 : side === 2 ? 1 : 0) * (p.width + 8));
                         const cy = clampY(anchorY + row * (p.height + 4));
+                        fallbackCandidates.push([cx, cy]);
                         if (overlapsPlayer(cx, cy) || !clearWorld(cx, cy)) continue;
                         x = cx; y = cy; placed = true; break;
                     }
+                }
+            }
+            // High-priority crits, breaks, and kills must never vanish just because enemy threats crowd the space.
+            if (!placed && p.priority >= 3) {
+                if (!fallbackCandidates.length) fallbackCandidates.push([clampX(anchorX), clampY(anchorY)]);
+                const pick = (allowPlayer: boolean, checkFloats: boolean): [number, number] | undefined => {
+                    for (const pair of fallbackCandidates) {
+                        const [cx, cy] = pair;
+                        if (!allowPlayer && overlapsPlayer(cx, cy)) continue;
+                        if (clearHudAndWarnings(cx, cy, checkFloats)) return pair;
+                    }
+                    return undefined;
+                };
+                const forced = pick(false, true) ?? pick(false, false) ?? pick(true, true) ?? pick(true, false);
+                if (forced) {
+                    x = forced[0]; y = forced[1]; placed = true;
                 }
             }
             setHudHidden(p.node, !placed);

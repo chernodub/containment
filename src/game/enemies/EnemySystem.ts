@@ -10,6 +10,8 @@ import {
   WORLD_WIDTH,
 } from '../constants';
 import { ENEMIES, enemyBodyRadius, STANDARD_ENEMY_IDS } from './catalog';
+import { enemyMassProfile } from './massProfiles';
+import type { WeaponId } from '../combat/types';
 import { solveContextSteering, hazardPenaltyAtPoint, type TacticalHazard, type SteerContext, type SteerOutput } from './TacticalSteering';
 import { TacticalBlackboard, computeSpitterLeadAimInto, selectTacticalRangedPostInto, computeStalkerPincerGoalInto, computeBruteVanguardGoalInto, computeEliteBruteChargeAimInto, computeCarrierStagingGoalInto, type TacticalPoint, type TacticalRangedPost, type TacticalRangedPostOptions } from './SquadTactics';
 import { SpatialHash } from './SpatialHash';
@@ -19,11 +21,17 @@ import {FODDER_HEALTH_SCALE,FODDER_MAX_HEALTH_SCALE,FODDER_DAMAGE_SCALE,FODDER_C
 
 const ELITE_MULTIPLIER = 2;
 const BRUTE_ARMOR_RATIO = 0.5;
-const CHAMPION_KNOCKBACK_RESISTANCE = 0.15;
-const BRUTE_KNOCKBACK_RESISTANCE = 0.2;
-const ELITE_KNOCKBACK_RESISTANCE = 0.6;
 const KNOCKBACK_DECAY = 14;
 const KNOCKBACK_STOP_SPEED = 1;
+const POISE_STAGGER_DECAY_DELAY_MS = 1_200;
+const POISE_STAGGER_DECAY_RATE = 0.45;
+const WEAPON_HIT_SLOW_CALIBER: Readonly<Record<WeaponId, number>> = Object.freeze({
+  rifle: 1.0,
+  pistol: 1.15,
+  plasma: 1.2,
+  shotgun: 1.5,
+  rocket: 1.6,
+});
 const CARRIER_CHILD_CAP = 3;
 const DEFAULT_PLAYER_RADIUS = 16;
 const NEAR_DECISION_INTERVAL_MS = 50;
@@ -264,6 +272,13 @@ type EnemyState = {elitePower?:ElitePower;withdrawing?:true;withdrawalCancelled?
   knockbackVx: number;
   knockbackVy: number;
   knockbackCancelAttack: boolean;
+  moveVx: number;
+  moveVy: number;
+  hitSlowRemainingMs: number;
+  hitSlowMultiplier: number;
+  staggerAccum: number;
+  staggerDecayCooldownMs: number;
+  staggerCooldownMs: number;
   meleeConnected?:boolean; recoveryPunished?:boolean;
   meleePhase:MeleePhase;meleeProgress:number;meleeAngle:number;meleeFacingLocked:boolean;
   meleeShape:MeleeStrikeShape;meleeOriginX:number;meleeOriginY:number;meleeRemainingMs:number;meleeDurationMs:number;
@@ -295,12 +310,12 @@ const normalized = (x: number, y: number): Vector => {
   return { x: x / magnitude, y: y / magnitude };
 };
 
-const knockbackResistance = (enemy: Pick<EnemyState, 'champion' | 'type' | 'elite'>): number => {
-  if (enemy.champion) return CHAMPION_KNOCKBACK_RESISTANCE;
-  if (enemy.type === 'brute') return BRUTE_KNOCKBACK_RESISTANCE;
-  if (enemy.elite) return ELITE_KNOCKBACK_RESISTANCE;
-  return 1;
-};
+const knockbackResistance = (enemy: Pick<EnemyState, 'champion' | 'type' | 'elite' | 'fodder'>): number =>
+  enemyMassProfile(enemy.type, {
+    elite: enemy.elite,
+    champion: enemy.champion,
+    fodder: enemy.fodder,
+  }).knockbackResist;
 
 const isStandardEnemyId = (value: unknown): value is StandardEnemyId =>
   typeof value === 'string' && STANDARD_ENEMY_IDS.includes(value as StandardEnemyId);
@@ -552,6 +567,13 @@ export class EnemySystem {
       knockbackVx: 0,
       knockbackVy: 0,
       knockbackCancelAttack: false,
+      moveVx: 0,
+      moveVy: 0,
+      hitSlowRemainingMs: 0,
+      hitSlowMultiplier: 1,
+      staggerAccum: 0,
+      staggerDecayCooldownMs: 0,
+      staggerCooldownMs: 0,
       targetX: clampedX,
       targetY: clampedY,
       health: maxHealth,
@@ -654,11 +676,22 @@ export class EnemySystem {
       }
       enemy.repositionRemainingMs=Math.max(0,enemy.repositionRemainingMs-timerDelta);
       enemy.stunRemainingMs=Math.max(0,enemy.stunRemainingMs-timerDelta);
+      if(enemy.hitSlowRemainingMs>0){
+        enemy.hitSlowRemainingMs=Math.max(0,enemy.hitSlowRemainingMs-timerDelta);
+        if(enemy.hitSlowRemainingMs===0)enemy.hitSlowMultiplier=1;
+      }
+      if(enemy.staggerCooldownMs>0)enemy.staggerCooldownMs=Math.max(0,enemy.staggerCooldownMs-timerDelta);
+      if(enemy.staggerDecayCooldownMs>0){
+        enemy.staggerDecayCooldownMs=Math.max(0,enemy.staggerDecayCooldownMs-timerDelta);
+      }else if(enemy.staggerAccum>0){
+        const threshold=enemyMassProfile(enemy.type,{elite:enemy.elite,champion:enemy.champion,fodder:enemy.fodder}).staggerThreshold;
+        enemy.staggerAccum=Math.max(0,enemy.staggerAccum-threshold*POISE_STAGGER_DECAY_RATE*(timerDelta/1_000));
+      }
       if(enemy.recoveryFloorMs&&enemy.meleePhase==='recovery'&&(enemy.speed===0||enemy.stunRemainingMs>0)){
         this.#advanceMelee(enemy,player,timerDelta,events);
         continue;
       }
-      if(enemy.stunRemainingMs>0){enemy.velocityX=enemy.velocityY=0;continue;}
+      if(enemy.stunRemainingMs>0){enemy.velocityX=enemy.velocityY=enemy.moveVx=enemy.moveVy=0;continue;}
       if(enemy.champion==='matron'&&enemy.speed>0&&!this.#launched?.(enemy.id)){
         enemy.specialCooldownMs=Math.max(0,enemy.specialCooldownMs-timerDelta/this.#rest);
         if(enemy.broodRemainingMs>0){enemy.broodRemainingMs=Math.max(0,enemy.broodRemainingMs-timerDelta);if(enemy.broodRemainingMs===0){const hatchDistance=(BOSS_BODIES.matron.hatchRingMin+BOSS_BODIES.matron.hatchRingMax)/2;for(const side of [-1,1])events.push(freezeEvent({type:'spawn-request',sourceEnemyId:enemy.id,enemyType:'crawler',x:enemy.x+Math.cos(enemy.id*2.399+ (side<0?0:Math.PI))*hatchDistance,y:enemy.y+Math.sin(enemy.id*2.399+(side<0?0:Math.PI))*hatchDistance,elite:false,requestIndex:side<0?0:1,pod:true,hatchMs:2400,beat:enemy.beat}));enemy.specialCooldownMs=6000;}}
@@ -799,6 +832,7 @@ export class EnemySystem {
     weaponHit=false,
     rigHit=false,
     boonOverlapDamage=1,
+    weaponId?: WeaponId,
   ): DamageResult {
     this.#cachedSnapshot=null;
     const enemy = Number.isSafeInteger(id) ? this.#enemies.get(id) : undefined;
@@ -848,6 +882,38 @@ export class EnemySystem {
       enemy.meleeRemainingMs+=350;
       enemy.meleeDurationMs+=350;
       events.push(freezeEvent({type:'recovery-stagger',enemyId:enemy.id,x:enemy.x,y:enemy.y}));
+    }
+    if(!died&&weaponHit&&!enemy.pod){
+      const profile=enemyMassProfile(enemy.type,{elite:enemy.elite,champion:enemy.champion,fodder:enemy.fodder});
+      const caliber=weaponId?WEAPON_HIT_SLOW_CALIBER[weaponId]:1.0;
+      const committed=Boolean(enemy.chargeMs>0||enemy.meleePhase==='strike'||(enemy.champion&&enemy.meleePhase==='windup'));
+      const slowAmount=(1-profile.hitSlow)*caliber*(committed?0.35:1);
+      const mult=clamp(1-slowAmount,0.2,1);
+      const slowMs=profile.hitSlowMs*(committed?0.5:1);
+      if(enemy.hitSlowRemainingMs<=0||mult<enemy.hitSlowMultiplier)enemy.hitSlowMultiplier=mult;
+      enemy.hitSlowRemainingMs=Math.max(enemy.hitSlowRemainingMs,slowMs);
+      if(knockback){
+        const kMag=Math.hypot(knockback.x,knockback.y);
+        if(kMag>0&&Number.isFinite(kMag)){
+          const dirX=knockback.x/kMag,dirY=knockback.y/kMag;
+          const opposing=-(enemy.moveVx*dirX+enemy.moveVy*dirY);
+          if(opposing>0){
+            const damp=clamp((1-profile.hitSlow)*caliber*(committed?0.3:0.85),0,0.85);
+            enemy.moveVx+=dirX*opposing*damp;
+            enemy.moveVy+=dirY*opposing*damp;
+          }
+        }
+      }
+      const staggerGain=(healthDamage+absorbedByArmor)*(weaponId==='shotgun'?1.15:weaponId==='rocket'?1.8:1.0)*(committed?0.5:1.0);
+      enemy.staggerAccum+=staggerGain;
+      enemy.staggerDecayCooldownMs=POISE_STAGGER_DECAY_DELAY_MS;
+      if(!punishableRecovery&&enemy.staggerCooldownMs<=0&&enemy.stunRemainingMs<=0&&enemy.staggerAccum>=profile.staggerThreshold&&!(enemy.champion==='warden'&&enemy.chargeMs>0)){
+        const staggerMs=enemy.champion?260:enemy.type==='brute'?300:enemy.type==='carrier'?320:380;
+        enemy.staggerAccum=0;
+        enemy.staggerCooldownMs=enemy.champion?2600:enemy.elite?1800:1200;
+        this.stagger(enemy.id,staggerMs);
+        events.push(freezeEvent({type:'recovery-stagger',enemyId:enemy.id,x:enemy.x,y:enemy.y}));
+      }
     }
 
     if (died) {
@@ -912,6 +978,12 @@ export class EnemySystem {
     enemy.velocityX = enemy.velocityY = enemy.decisionCooldownRemainingMs = 0;
     enemy.knockbackVx = enemy.knockbackVy = 0;
     enemy.knockbackCancelAttack = false;
+    enemy.moveVx = enemy.moveVy = 0;
+    enemy.hitSlowRemainingMs = 0;
+    enemy.hitSlowMultiplier = 1;
+    enemy.staggerAccum = 0;
+    enemy.staggerDecayCooldownMs = 0;
+    enemy.staggerCooldownMs = 0;
     enemy.windupMs = enemy.chargeMs = enemy.broodRemainingMs = enemy.repositionRemainingMs = 0;
     enemy.pendingAttack = null;
     enemy.attackSlot = enemy.readyBehaviour = undefined;
@@ -929,6 +1001,14 @@ export class EnemySystem {
   canWithdraw(id:number):boolean {
     const enemy=this.#enemies.get(id);
     return Boolean(enemy&&!enemy.arrivalSwing&&!enemy.withdrawalCancelled);
+  }
+
+  clearKnockback(id:number):void {
+    const enemy=this.#enemies.get(id);
+    if(!enemy)return;
+    enemy.knockbackVx=0;
+    enemy.knockbackVy=0;
+    enemy.knockbackCancelAttack=false;
   }
 
   releaseStagger(id:number):void {
@@ -951,6 +1031,12 @@ export class EnemySystem {
     enemy.velocityX=enemy.velocityY=enemy.stunRemainingMs=0;
     enemy.knockbackVx=enemy.knockbackVy=0;
     enemy.knockbackCancelAttack=false;
+    enemy.moveVx=enemy.moveVy=0;
+    enemy.hitSlowRemainingMs=0;
+    enemy.hitSlowMultiplier=1;
+    enemy.staggerAccum=0;
+    enemy.staggerDecayCooldownMs=0;
+    enemy.staggerCooldownMs=0;
     enemy.windupMs=enemy.chargeMs=enemy.broodRemainingMs=0;
     enemy.pendingAttack=null;
     enemy.attackSlot=enemy.readyBehaviour=undefined;
@@ -976,6 +1062,7 @@ export class EnemySystem {
     enemy.prevSteerSlot=undefined;
     this.#finishPower(enemy);
     enemy.stunRemainingMs=Math.max(enemy.stunRemainingMs,durationMs);
+    enemy.moveVx=enemy.moveVy=0;
     if(enemy.champion!=='warden')enemy.wallStunAngle=undefined;
     enemy.windupMs=enemy.chargeMs=enemy.broodRemainingMs=0;
     enemy.pendingAttack=null;
@@ -1049,6 +1136,8 @@ export class EnemySystem {
       if (!Number.isFinite(enemy.velocityY)) enemy.velocityY = 0;
       if (!Number.isFinite(enemy.knockbackVx)) enemy.knockbackVx = 0;
       if (!Number.isFinite(enemy.knockbackVy)) enemy.knockbackVy = 0;
+      if (!Number.isFinite(enemy.moveVx)) enemy.moveVx = 0;
+      if (!Number.isFinite(enemy.moveVy)) enemy.moveVy = 0;
       if (Number.isFinite(enemy.x) && Number.isFinite(enemy.y)) continue;
       const fallbackX = Number.isFinite(enemy.stepStartX) ? enemy.stepStartX! : WORLD_WIDTH / 2;
       const fallbackY = Number.isFinite(enemy.stepStartY) ? enemy.stepStartY! : WORLD_HEIGHT / 2;
@@ -1698,11 +1787,25 @@ export class EnemySystem {
   #integrate(enemy: EnemyState, deltaMs: number,player:EnemyPlayerState,events:EnemyEvent[]): void {
     if(deltaMs===0||enemy.windupMs>0||enemy.meleePhase!=='approach')return;
     const distance=Math.hypot(enemy.targetX-enemy.x,enemy.targetY-enemy.y);
-    const velocity=Math.hypot(enemy.velocityX,enemy.velocityY);
-    const scale = Math.min(deltaMs / 1_000,enemy.chargeMs>0?Infinity:distance/(velocity||1));
     const yielding=(enemy.yieldMs??0)>0&&enemy.chargeMs===0;
-    let movementX = yielding?enemy.yieldX!*enemy.speed*this.#movement*deltaMs/1000:enemy.velocityX * scale;
-    let movementY = yielding?enemy.yieldY!*enemy.speed*this.#movement*deltaMs/1000:enemy.velocityY * scale;
+    let desiredVx = yielding?enemy.yieldX!*enemy.speed*this.#movement:enemy.velocityX;
+    let desiredVy = yielding?enemy.yieldY!*enemy.speed*this.#movement:enemy.velocityY;
+    if(enemy.hitSlowRemainingMs>0){
+      desiredVx*=enemy.hitSlowMultiplier;
+      desiredVy*=enemy.hitSlowMultiplier;
+    }
+    if(Math.hypot(enemy.knockbackVx,enemy.knockbackVy)>enemy.speed*0.55){
+      desiredVx*=0.5;
+      desiredVy*=0.5;
+    }
+    const profile=enemyMassProfile(enemy.type,{elite:enemy.elite,champion:enemy.champion,fodder:enemy.fodder});
+    const blend=1-Math.exp(-profile.accel*(deltaMs/1_000));
+    enemy.moveVx+=(desiredVx-enemy.moveVx)*blend;
+    enemy.moveVy+=(desiredVy-enemy.moveVy)*blend;
+    const moveSpeed=Math.hypot(enemy.moveVx,enemy.moveVy);
+    const scale = Math.min(deltaMs / 1_000,enemy.chargeMs>0?Infinity:distance/(moveSpeed||1));
+    let movementX = enemy.moveVx * scale;
+    let movementY = enemy.moveVy * scale;
     if(this.#slick?.(enemy)&&!enemy.chargeMs){
       const old=this.#slide.get(enemy.id);
       const keep=Math.exp(-deltaMs/155);
@@ -1714,7 +1817,7 @@ export class EnemySystem {
 
     if(enemy.champion==='warden'&&enemy.chargeMs>0&&(
       this.#chargeObstacle?.(enemy.id,enemy,{x:enemy.x+movementX,y:enemy.y+movementY},enemy.radius)||
-      !this.#movementAllowed(enemy,enemy.x+movementX,enemy.y+movementY))){enemy.wallStunAngle=Math.atan2(movementY,movementX);enemy.chargeMs=0;enemy.stunRemainingMs=WARDEN_WALL_STUN_MS;enemy.specialCooldownMs=5000;enemy.velocityX=enemy.velocityY=0;this.#cancelMelee(enemy);return;}
+      !this.#movementAllowed(enemy,enemy.x+movementX,enemy.y+movementY))){enemy.wallStunAngle=Math.atan2(movementY,movementX);enemy.chargeMs=0;enemy.stunRemainingMs=WARDEN_WALL_STUN_MS;enemy.specialCooldownMs=5000;enemy.velocityX=enemy.velocityY=enemy.moveVx=enemy.moveVy=0;this.#cancelMelee(enemy);return;}
     // Try forward, then the two slides and the two perpendicular detours.
     // Most enemies can advance without evaluating any fallback.
     const {x,y}=enemy;

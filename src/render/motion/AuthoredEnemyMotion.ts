@@ -130,7 +130,7 @@ export class AuthoredEnemyMotion {
     private waitingClip = 'm10-waiting';
     private staggerAge = 1;
     stagger(): void {
-        if (this.family === 'brute') this.staggerAge = 0;
+        if (this.player.has('m10-stagger')) this.staggerAge = 0;
     }
     private waitOffset = 0;
     private feintProgress: number | undefined;
@@ -189,7 +189,7 @@ export class AuthoredEnemyMotion {
             this.hitAge = 0;
             this.hitDirection = direction;
             this.rifle = weapon === 'rifle';
-            this.heavy = this.rifle ? false : heavy || this.repeated;
+            this.heavy = this.rifle ? heavy : heavy || this.repeated;
             // A heavy knockback interrupts vent emergence so a launched survivor
             // does not replay its spawn pounce or emerge underground after landing.
             if (this.heavy) this.age = Math.max(this.age, this.player.duration('m10-spawn'));
@@ -230,7 +230,7 @@ export class AuthoredEnemyMotion {
         if (!this.visible) return true;
         // A fresh native warning/strike must remain visible after thaw even
         // when an older hit reaction was held by the frozen visual clock.
-        if (this.phase !== 'strike' && !special && this.staggerAge < this.player.duration('m10-stagger') && this.feedback > 0) {
+        if (this.phase !== 'strike' && !special && this.player.has('m10-stagger') && this.staggerAge < this.player.duration('m10-stagger') && this.feedback > 0) {
             this.clearReaction();
             return this.player.sample('m10-stagger',this.staggerAge/this.player.duration('m10-stagger'),dt,.016,this.feedback);
         }
@@ -285,10 +285,15 @@ export class AuthoredEnemyMotion {
         }
         if (sampled && !committed && elementClip) this.player.overlay(elementClip, this.contactPose(this.elementAge,false), this.feedback * .60);
         else if (sampled && !committed && reacting) {
-            const running = moving > .3 || this.player.isCurrent(this.rankTake('m10-run')) || this.player.isCurrent('m10-ram-charge');
-            // A standing catch step cannot trail into a moving stride.
-            if (running) this.hits.clear();
-            else this.hits.play(hit, this.hitAge / durationHit, this.feedback * .75);
+            const charging = this.player.isCurrent('m10-ram-charge');
+            // Blend heavy catch-steps over locomotion during moderate speeds or fresh impacts.
+            const allowCatchStep = !charging && (moving < .78 || this.hitAge < .18);
+            if (!allowCatchStep) this.hits.clear();
+            else {
+                const running = moving > .3 || this.player.isCurrent(this.rankTake('m10-run'));
+                const weight = running ? (this.hitAge < .18 ? .70 : .55) : .75;
+                this.hits.play(hit, this.hitAge / durationHit, this.feedback * weight);
+            }
         }
         this.player.endBatch();
         this.layered = sampled && !!elementClip;
