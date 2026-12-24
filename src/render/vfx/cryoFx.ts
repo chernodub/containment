@@ -166,7 +166,7 @@ export function drawCryoNovaSpireRing(vfx: VfxEngine, x: number, z: number, radi
     palette: 'cryo',
     x, y: DECK_Y_BURST + 0.005, z,
     scale0: radius * 0.28, scale1: radius * 2.1,
-    life: 0.32, orient: StampOrient.Deck, erodeStart: 0.38, inkWidth: 0.062, hdr: 1.10,
+    life: 0.32, orient: StampOrient.Deck, erodeStart: 0.38, inkWidth: 0.0, hdr: 0.86,
   });
 
   const spires = vfx.isLow ? 4 : 8;
@@ -302,35 +302,35 @@ export function drawCryoGlacierShatter(vfx: VfxEngine, x: number, z: number, rad
   }
 }
 
-/** Persistent Whiteout blizzard perimeter (zero respawn blink!). */
+/** Persistent Whiteout blizzard rime (organic frost crystal whisper, no geometric boxes!). */
 export function upsertCryoBlizzardZone(vfx: VfxEngine, key: string, x: number, z: number, radius: number, phase: number): void {
-  vfx.upsertPersistentStamp(`${key}:zone`, {
-    kind: StampKind.TacticalZone,
+  vfx.upsertPersistentStamp(`${key}:rime`, {
+    kind: StampKind.FrostHex,
     palette: 'cryo',
     x, y: DECK_Y_ZONE, z,
-    scale: radius * 1.96,
-    rotation: -phase * 0.32,
+    scale: radius * 1.88,
+    rotation: -phase * 0.14,
     orient: StampOrient.Deck,
-    inkWidth: Math.max(0.022, Math.min(0.048, 0.14 / Math.max(1.5, radius))),
-    hdr: 1.02,
+    inkWidth: 0.014,
+    hdr: 0.72,
     fadeInSec: 0.18,
     fadeOutSec: 0.28,
   });
-  upsertCryoRing(vfx, `${key}:a`, x, 0.58, z, radius * 0.90, phase * 0.95, Math.PI * 0.85, 'cryo', 0.22, 1.08, 5);
+  upsertCryoRing(vfx, `${key}:a`, x, 0.58, z, radius * 0.90, phase * 0.95, Math.PI * 0.85, 'cryo', 0.20, 1.04, 5);
   if (!vfx.isLow) {
-    upsertCryoRing(vfx, `${key}:b`, x, 0.82, z, radius * 0.68, phase * 0.95 + Math.PI, Math.PI * 0.72, 'cryo', 0.18, 1.04, 5);
+    upsertCryoRing(vfx, `${key}:b`, x, 0.82, z, radius * 0.68, phase * 0.95 + Math.PI, Math.PI * 0.72, 'cryo', 0.16, 1.02, 5);
   }
 }
 
-/** Whiteout blizzard perimeter one-shot. */
+/** Whiteout blizzard rime one-shot. */
 export function drawCryoBlizzardZone(vfx: VfxEngine, x: number, z: number, radius: number, phase: number): void {
   vfx.stamps.spawn({
-    kind: StampKind.TacticalZone,
+    kind: StampKind.FrostHex,
     palette: 'cryo',
     x, y: DECK_Y_ZONE, z,
-    scale0: radius * 1.92, scale1: radius * 2.0,
-    rotation: -phase * 0.32, life: 0.30, orient: StampOrient.Deck,
-    erodeStart: 0.48, inkWidth: 0.062, hdr: 1.04,
+    scale0: radius * 1.80, scale1: radius * 1.94,
+    rotation: -phase * 0.14, life: 0.32, orient: StampOrient.Deck,
+    erodeStart: 0.48, inkWidth: 0.014, hdr: 0.74,
   });
   vfx.ribbons.arcSlash(x, 0.58, z, radius * 0.90, phase * 0.95, Math.PI * 0.85, 'cryo', 0.24, 0.28, 10, 1.08, RibbonOrient.DeckAligned);
   if (!vfx.isLow) {
@@ -418,30 +418,18 @@ export function drawCryoStripTiles(vfx: VfxEngine, x0: number, z0: number, x1: n
   }
 }
 
-/** Persistent live Cryo ice field site (zero respawn blink!). */
+/** Persistent live Cryo ice field site (pure crystalline rime, zero diagram ring). */
 export function upsertCryoIceZone(vfx: VfxEngine, key: string, x: number, z: number, radius: number, phase = 0, form?: 'a' | 'b'): void {
   const isB = form === 'b';
   vfx.upsertPersistentStamp(`${key}:hex`, {
     kind: StampKind.FrostHex,
     palette: 'cryo',
     x, y: DECK_Y_ZONE, z,
-    scale: radius * (isB ? 1.82 : 1.74),
-    rotation: phase * (isB ? 0.30 : 0.12),
+    scale: radius * (isB ? 1.88 : 1.78),
+    rotation: phase * (isB ? 0.20 : 0.10),
     orient: StampOrient.Deck,
-    inkWidth: 0.058,
-    hdr: isB ? 1.06 : 1.0,
-    fadeInSec: 0.16,
-    fadeOutSec: 0.26,
-  });
-  vfx.upsertPersistentStamp(`${key}:zone`, {
-    kind: StampKind.TacticalZone,
-    palette: 'cryo',
-    x, y: DECK_Y_ZONE + 0.005, z,
-    scale: radius * 1.96,
-    rotation: -phase * 0.24,
-    orient: StampOrient.Deck,
-    inkWidth: 0.058,
-    hdr: 1.02,
+    inkWidth: 0.015,
+    hdr: isB ? 0.88 : 0.78,
     fadeInSec: 0.16,
     fadeOutSec: 0.26,
   });
@@ -454,17 +442,9 @@ export function drawCryoIceZone(vfx: VfxEngine, x: number, z: number, radius: nu
     kind: StampKind.FrostHex,
     palette: 'cryo',
     x, y: DECK_Y_ZONE, z,
-    scale0: radius * 1.72, scale1: radius * (isB ? 1.86 : 1.78),
-    rotation: phase * (isB ? 0.3 : 0.12), life: 0.30, orient: StampOrient.Deck,
-    erodeStart: 0.52, inkWidth: 0.062, hdr: isB ? 1.08 : 1.02,
-  });
-  vfx.stamps.spawn({
-    kind: StampKind.TacticalZone,
-    palette: 'cryo',
-    x, y: DECK_Y_ZONE + 0.005, z,
-    scale0: radius * 1.94, scale1: radius * 2.0,
-    rotation: -phase * 0.24, life: 0.30, orient: StampOrient.Deck,
-    erodeStart: 0.48, inkWidth: 0.058, hdr: 1.02,
+    scale0: radius * 1.72, scale1: radius * (isB ? 1.88 : 1.80),
+    rotation: phase * (isB ? 0.20 : 0.10), life: 0.30, orient: StampOrient.Deck,
+    erodeStart: 0.52, inkWidth: 0.015, hdr: isB ? 0.90 : 0.80,
   });
 }
 
@@ -504,18 +484,18 @@ export function drawCryoWave(vfx: VfxEngine, x: number, z: number, endX: number,
   drawCryoStripTiles(vfx, x, z, endX, endZ, Math.max(0.95, radius * 0.55), true);
 }
 
-/** Persistent Time Debt reticle while ticking. */
+/** Persistent Time Debt frost mark while ticking. */
 export function upsertCryoDebt(vfx: VfxEngine, key: string, x: number, z: number, radius = 1.6, remainingMs = 0): void {
   const k = Math.max(0.25, Math.min(1, remainingMs / 1800));
-  vfx.upsertPersistentStamp(`${key}:ret`, {
-    kind: StampKind.ReticleMarker,
+  vfx.upsertPersistentStamp(`${key}:frost`, {
+    kind: StampKind.FrostHex,
     palette: 'cryo',
     x, y: DECK_Y_ZONE, z,
-    scale: radius * (0.92 + k * 0.50),
-    rotation: (1 - k) * Math.PI * 0.5,
+    scale: radius * (0.85 + k * 0.42),
+    rotation: (1 - k) * Math.PI * 0.35,
     orient: StampOrient.Deck,
-    inkWidth: 0.060,
-    hdr: 1.06,
+    inkWidth: 0.015,
+    hdr: 0.80,
     fadeInSec: 0.14,
     fadeOutSec: 0.22,
   });
@@ -529,12 +509,12 @@ export function drawCryoDebt(vfx: VfxEngine, x: number, z: number, radius = 1.6,
   }
   const k = Math.max(0.25, Math.min(1, remainingMs / 1800));
   vfx.stamps.spawn({
-    kind: StampKind.ReticleMarker,
+    kind: StampKind.FrostHex,
     palette: 'cryo',
     x, y: DECK_Y_ZONE, z,
-    scale0: radius * (0.95 + k * 0.55), scale1: radius * (0.85 + k * 0.45),
-    rotation: (1 - k) * Math.PI * 0.5, life: 0.24, orient: StampOrient.Deck,
-    erodeStart: 0.58, inkWidth: 0.062, hdr: 1.08,
+    scale0: radius * (0.88 + k * 0.46), scale1: radius * (0.78 + k * 0.38),
+    rotation: (1 - k) * Math.PI * 0.35, life: 0.24, orient: StampOrient.Deck,
+    erodeStart: 0.58, inkWidth: 0.015, hdr: 0.82,
   });
 }
 

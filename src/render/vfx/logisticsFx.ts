@@ -123,14 +123,14 @@ export function drawSpecBurst(
     });
     return;
   }
-  // deadeye: single crisp reticle + focused star (AttackEffects skips duplicate emitImpact/emitCritAccent).
+  // deadeye: crisp precision star + pinpoint glint (no chunky floor crosshair).
   vfx.stamps.spawn({
     kind: StampKind.ImpactStar, palette: 'breacher',
     x, y, z, scale0: 0.36, scale1: 0.68, overshoot: 1.06, life: 0.16, hdr: 1.14,
   });
-  vfx.stamps.spawn({
-    kind: StampKind.ReticleMarker, palette: 'breacher',
-    x, y: DECK_Y_ZONE, z, scale0: 0.95, scale1: 0.58, life: 0.22, orient: StampOrient.Deck, hdr: 1.10,
+  vfx.particles.spawn({
+    kind: ParticleKind.StarGlint, palette: 'breacher',
+    x, y: y + 0.08, z, vx: 0, vy: 0.22, vz: 0, size: 0.24, life: 0.18, hdr: 1.12,
   });
 }
 
@@ -143,7 +143,7 @@ export function drawLogisticsBurst(vfx: VfxEngine, x: number, z: number, radius 
     palette: pal,
     x, y: DECK_Y_ZONE, z,
     scale0: r * 0.52, scale1: r * 1.42,
-    life: 0.34 * (esc?.linger ?? 1), orient: StampOrient.Deck, erodeStart: 0.45, inkWidth: 0.062, hdr: Math.min(1.12, esc?.hdr ?? 1.08),
+    life: 0.34 * (esc?.linger ?? 1), orient: StampOrient.Deck, erodeStart: 0.45, inkWidth: 0.0, hdr: Math.min(0.84, esc?.hdr ?? 0.78),
   });
   if (!heal) {
     vfx.meshes.spawn({
@@ -192,7 +192,7 @@ export function drawLogisticsEvent(
   if (id === 'blitz-reset') {
     vfx.stamps.spawn({
       kind: StampKind.ShockRing, palette: 'logistics',
-      x, y: DECK_Y_BURST, z, scale0: 0.45, scale1: 2.05, life: 0.26, orient: StampOrient.Deck, hdr: 1.12,
+      x, y: DECK_Y_BURST, z, scale0: 0.45, scale1: 2.05, life: 0.26, orient: StampOrient.Deck, inkWidth: 0.0, hdr: 0.88,
     });
     const lines = vfx.isLow ? 3 : 6;
     for (let i = 0; i < lines; i++) {
@@ -244,7 +244,7 @@ export function drawLogisticsEvent(
   if (id === 'shock-absorber') {
     vfx.stamps.spawn({
       kind: StampKind.TacticalZone, palette: 'logistics',
-      x, y: DECK_Y_ZONE, z, scale0: r * 1.15, scale1: r * 1.32, life: 0.34, orient: StampOrient.Deck, hdr: 1.08,
+      x, y: DECK_Y_ZONE, z, scale0: r * 1.15, scale1: r * 1.32, life: 0.34, orient: StampOrient.Deck, inkWidth: 0.0, hdr: 0.78,
     });
     vfx.meshes.spawn({
       kind: 'tactical_beacon', palette: 'logistics',
@@ -272,14 +272,14 @@ export function drawLogisticsEvent(
       x, y: 0, z, scale0: 0.85, scale1: 0.85, life: 0.38, dissolveStart: 0.8, hdr: 1.10,
     });
     vfx.stamps.spawn({
-      kind: StampKind.ReticleMarker, palette: toolPal,
-      x, y: DECK_Y_ZONE, z, scale0: Math.max(1.4, r), scale1: Math.max(1.5, r * 1.10), life: 0.36, orient: StampOrient.Deck, hdr: 1.08,
+      kind: StampKind.TacticalZone, palette: toolPal,
+      x, y: DECK_Y_ZONE, z, scale0: Math.max(1.4, r), scale1: Math.max(1.5, r * 1.10), life: 0.36, orient: StampOrient.Deck, inkWidth: 0.0, hdr: 0.78,
     });
     if (hasTarget) {
-      vfx.ribbons.tracer(x, 0.55, z, tx, 0.55, tz, toolPal, 0.16, 0.30, 1.10);
-      vfx.stamps.spawn({
-        kind: StampKind.ReticleMarker, palette: toolPal,
-        x: tx, y: DECK_Y_ZONE, z: tz, scale0: 1.05, scale1: 1.22, life: 0.32, orient: StampOrient.Deck, hdr: 1.10,
+      vfx.ribbons.tracer(x, 0.55, z, tx, 0.55, tz, toolPal, 0.14, 0.30, 1.08);
+      vfx.particles.spawn({
+        kind: ParticleKind.StarGlint, palette: toolPal,
+        x: tx, y: 0.62, z: tz, vx: 0, vy: 0.28, vz: 0, size: 0.22, life: 0.24, hdr: 1.10,
       });
     }
     emitCastPulse(x, z, 3.6, VFX_PALETTE[toolPal].lightHex, 0.34 * vfx.currentFlashScale, 0.24, vfx.isLow);
@@ -302,7 +302,7 @@ export function drawLogisticsEvent(
     });
     vfx.stamps.spawn({
       kind: StampKind.ShockRing, palette: 'breacher',
-      x: bx, y: DECK_Y_BURST, z: bz, scale0: 0.42, scale1: Math.max(1.2, r * 0.92), life: 0.24, orient: StampOrient.Deck, hdr: 1.08,
+      x: bx, y: DECK_Y_BURST, z: bz, scale0: 0.42, scale1: Math.max(1.2, r * 0.92), life: 0.24, orient: StampOrient.Deck, inkWidth: 0.0, hdr: 0.85,
     });
   }
   else drawLogisticsBurst(vfx, hasTarget ? tx : x, hasTarget ? tz : z, r, e.boon === 'leech', esc);
@@ -336,21 +336,21 @@ export function upsertFlightDeckSite(
   });
   vfx.upsertPersistentStamp(`${key}:zone`, {
     kind: StampKind.TacticalZone, palette: pal,
-    x, y: DECK_Y_ZONE, z, scale: 1.80, rotation: phase * 0.30,
-    orient: StampOrient.Deck, inkWidth: 0.060, hdr: 1.02,
+    x, y: DECK_Y_ZONE, z, scale: 1.80, rotation: phase * 0.24,
+    orient: StampOrient.Deck, inkWidth: 0.0, hdr: 0.78,
     fadeInSec: 0.16, fadeOutSec: 0.26,
   });
   vfx.upsertPersistentRibbon(`${key}:line`, {
     palette: pal,
     x0: x, y0: 0.36, z0: z, x1: landingX, y1: 0.36, z1: landingZ,
-    w0: 0.12, w1: 0.12, orient: RibbonOrient.DeckAligned, hdr: 1.06,
+    w0: 0.10, w1: 0.10, orient: RibbonOrient.DeckAligned, hdr: 1.02,
     fadeInSec: 0.14, fadeOutSec: 0.24,
   });
   if (trapReady) {
     vfx.upsertPersistentStamp(`${key}:trap`, {
-      kind: StampKind.TacticalZone, palette: 'pyro',
-      x, y: DECK_Y_ZONE + 0.005, z, scale: 2.6, rotation: -phase * 0.35,
-      orient: StampOrient.Deck, inkWidth: 0.056, hdr: 1.06,
+      kind: StampKind.ScorchCrack, palette: 'pyro',
+      x, y: DECK_Y_ZONE - 0.005, z, scale: 2.2, rotation: 0.2,
+      orient: StampOrient.Deck, inkWidth: 0.030, hdr: 0.68,
       fadeInSec: 0.16, fadeOutSec: 0.26,
     });
   }
@@ -372,9 +372,9 @@ export function drawFlightDeckSite(
   });
   vfx.stamps.spawn({
     kind: StampKind.TacticalZone, palette: pal,
-    x, y: DECK_Y_ZONE, z, scale0: 1.75, scale1: 1.85, rotation: phase * 0.5, life: 0.24, orient: StampOrient.Deck,
+    x, y: DECK_Y_ZONE, z, scale0: 1.75, scale1: 1.85, rotation: phase * 0.24, life: 0.24, orient: StampOrient.Deck, inkWidth: 0.0, hdr: 0.78,
   });
-  vfx.ribbons.tracer(x, 0.36, z, landingX, 0.36, landingZ, pal, 0.14, 0.22, 1.22);
+  vfx.ribbons.tracer(x, 0.36, z, landingX, 0.36, landingZ, pal, 0.12, 0.22, 1.14);
   if (trapReady) drawPyroZoneRim(vfx, x, z, 1.35, 0.24, false, phase);
 }
 
@@ -393,10 +393,10 @@ export function upsertSurveyPostSite(
     x, y: 0, z, scale: 0.72, hdr: flareMs > 0 ? 1.14 : 1.04,
     fadeInSec: 0.16, fadeOutSec: 0.26,
   });
-  vfx.upsertPersistentStamp(`${key}:ret`, {
-    kind: StampKind.ReticleMarker, palette: pal,
-    x, y: DECK_Y_ZONE, z, scale: 1.88, rotation: -phase * 0.35,
-    orient: StampOrient.Deck, inkWidth: 0.060, hdr: 1.04,
+  vfx.upsertPersistentStamp(`${key}:zone`, {
+    kind: StampKind.TacticalZone, palette: pal,
+    x, y: DECK_Y_ZONE, z, scale: 1.88, rotation: -phase * 0.22,
+    orient: StampOrient.Deck, inkWidth: 0.0, hdr: 0.78,
     fadeInSec: 0.16, fadeOutSec: 0.26,
   });
 }
@@ -415,8 +415,8 @@ export function drawSurveyPostSite(
     x, y: 0, z, scale0: 0.72, scale1: 0.72, life: 0.24, dissolveStart: 0.9, hdr: flareMs > 0 ? 1.42 : 1.2,
   });
   vfx.stamps.spawn({
-    kind: StampKind.ReticleMarker, palette: pal,
-    x, y: DECK_Y_ZONE, z, scale0: 1.85, scale1: 1.95, rotation: -phase * 0.6, life: 0.24, orient: StampOrient.Deck,
+    kind: StampKind.TacticalZone, palette: pal,
+    x, y: DECK_Y_ZONE, z, scale0: 1.85, scale1: 1.95, rotation: -phase * 0.22, life: 0.24, orient: StampOrient.Deck, inkWidth: 0.0, hdr: 0.78,
   });
 }
 
@@ -434,19 +434,19 @@ export function upsertGunneryCue(
   vfx.upsertPersistentRibbon(`${key}:line`, {
     palette: pal,
     x0, y0: 0.45, z0, x1, y1: 0.45, z1,
-    w0: fireNow ? 0.16 : 0.09, w1: fireNow ? 0.16 : 0.09,
+    w0: fireNow ? 0.14 : 0.08, w1: fireNow ? 0.14 : 0.08,
     orient: RibbonOrient.CameraFacing,
-    hdr: fireNow ? 1.10 : 0.98,
+    hdr: fireNow ? 1.06 : 0.94,
     fadeInSec: 0.10, fadeOutSec: 0.18,
   });
-  vfx.upsertPersistentStamp(`${key}:ret`, {
+  vfx.upsertPersistentStamp(`${key}:pip`, {
     kind: StampKind.ReticleMarker, palette: pal,
-    x: x1, y: DECK_Y_ZONE, z: z1,
-    scale: fireNow ? 1.22 : 0.98,
-    rotation: phase * (fireNow ? 0.95 : 0.45),
-    orient: StampOrient.Deck,
-    inkWidth: 0.058,
-    hdr: fireNow ? 1.10 : 0.98,
+    x: x1, y: 0.50, z: z1,
+    scale: fireNow ? 0.72 : 0.54,
+    rotation: phase * (fireNow ? 0.65 : 0.30),
+    orient: StampOrient.Billboard,
+    inkWidth: 0.0,
+    hdr: fireNow ? 1.04 : 0.90,
     fadeInSec: 0.10, fadeOutSec: 0.18,
   });
 }
@@ -461,11 +461,11 @@ export function drawGunneryCue(
   phase: number,
 ): void {
   const pal: VfxPaletteId = fireNow ? stationPalette(link) : 'logistics';
-  vfx.ribbons.tracer(x0, 0.45, z0, x1, 0.45, z1, pal, fireNow ? 0.20 : 0.10, 0.18, fireNow ? 1.38 : 1.12);
-  vfx.stamps.spawn({
-    kind: StampKind.ReticleMarker, palette: pal,
-    x: x1, y: DECK_Y_ZONE, z: z1,
-    scale0: fireNow ? 1.15 : 0.95, scale1: fireNow ? 1.32 : 1.02,
-    rotation: phase * (fireNow ? 2.5 : 0.8), life: 0.18, orient: StampOrient.Deck, hdr: fireNow ? 1.38 : 1.1,
+  vfx.ribbons.tracer(x0, 0.45, z0, x1, 0.45, z1, pal, fireNow ? 0.18 : 0.09, 0.18, fireNow ? 1.24 : 1.06);
+  vfx.particles.spawn({
+    kind: ParticleKind.StarGlint, palette: pal,
+    x: x1, y: 0.50, z: z1, vx: 0, vy: 0.20, vz: 0,
+    size: fireNow ? 0.24 : 0.16, life: 0.18, hdr: fireNow ? 1.16 : 1.02,
   });
+  void phase;
 }

@@ -87,7 +87,7 @@ class ArcPresentation implements AbilityPresentation {
           kind: StampKind.ShockRing, palette: 'arc',
           x: wx, y: DECK_Y_BURST, z: wz,
           scale0: 0.85, scale1: Math.max(5.2, r * 1.85),
-          life: 0.38, orient: StampOrient.Deck, erodeStart: 0.36, inkWidth: 0.062, hdr: 1.12,
+          life: 0.38, orient: StampOrient.Deck, erodeStart: 0.36, inkWidth: 0.0, hdr: 0.90,
         });
         vfx.stamps.spawn({
           kind: StampKind.ElectricBurst, palette: 'arc',
@@ -183,8 +183,8 @@ class ArcPresentation implements AbilityPresentation {
           x: zone.x / UNIT, y: DECK_Y_ZONE, z: zone.y / UNIT,
           scale: (zone.radius / UNIT) * 1.96,
           orient: StampOrient.Deck,
-          inkWidth: 0.060,
-          hdr: 1.04,
+          inkWidth: 0.0,
+          hdr: 0.78,
           fadeInSec: 0.14,
           fadeOutSec: 0.24,
         });

@@ -5,7 +5,7 @@ import { UNIT } from '../types';
 import { StampKind, StampOrient } from '../../vfx/core/VfxStampPool';
 import { RibbonOrient } from '../../vfx/core/VfxRibbonPool';
 import { ParticleKind } from '../../vfx/core/VfxParticlePool';
-import { DECK_Y_ZONE } from '../../vfx/core/VfxMotion';
+import { DECK_Y_DECAL } from '../../vfx/core/VfxMotion';
 import { drawPyroBurst, drawPyroCone, drawPyroCrown, drawPyroRelay, drawPyroZoneRim, upsertPyroZoneRim } from '../../vfx/pyroFx';
 
 class PyroPresentation implements AbilityPresentation {
@@ -138,10 +138,10 @@ class PyroPresentation implements AbilityPresentation {
           const t = steps === 1 ? 0.5 : i / (steps - 1);
           const px = x0 + (x1 - x0) * t, pz = z0 + (z1 - z0) * t;
           vfx.upsertPersistentStamp(`pyro-afterburn:${zone.id}:${i}`, {
-            kind: StampKind.TacticalZone, palette: 'pyro',
-            x: px, y: DECK_Y_ZONE, z: pz,
+            kind: StampKind.ScorchCrack, palette: 'pyro',
+            x: px, y: DECK_Y_DECAL, z: pz,
             scale: tileScale, orient: StampOrient.Deck,
-            inkWidth: 0.058, hdr: 1.02, fadeInSec: 0.14, fadeOutSec: 0.24,
+            inkWidth: 0.036, hdr: 0.62, fadeInSec: 0.14, fadeOutSec: 0.24,
           });
           if (emitEmbers) {
             vfx.particles.spawn({
@@ -152,10 +152,10 @@ class PyroPresentation implements AbilityPresentation {
         }
       } else if (zone.ability === 'flashfire') {
         vfx.upsertPersistentStamp(`pyro-flashfire-zone:${zone.id}`, {
-          kind: StampKind.TacticalZone, palette: 'pyro',
-          x: zone.x / UNIT, y: DECK_Y_ZONE, z: zone.y / UNIT,
-          scale: (zone.radius / UNIT) * 1.96, orient: StampOrient.Deck,
-          inkWidth: 0.058, hdr: 1.02, fadeInSec: 0.14, fadeOutSec: 0.24,
+          kind: StampKind.ScorchCrack, palette: 'pyro',
+          x: zone.x / UNIT, y: DECK_Y_DECAL, z: zone.y / UNIT,
+          scale: (zone.radius / UNIT) * 1.78, orient: StampOrient.Deck,
+          inkWidth: 0.032, hdr: 0.58, fadeInSec: 0.14, fadeOutSec: 0.24,
         });
       }
     }

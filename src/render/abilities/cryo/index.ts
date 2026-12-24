@@ -53,7 +53,7 @@ class CryoPresentation implements AbilityPresentation {
           x: wx, y: DECK_Y_BURST, z: wz,
           scale0: r * 1.45, scale1: r * 0.35,
           life: Math.max(0.08, (e.durationMs ?? 100) / 1000),
-          orient: StampOrient.Deck, erodeStart: 0.72, inkWidth: 0.062, hdr: 1.08,
+          orient: StampOrient.Deck, erodeStart: 0.72, inkWidth: 0.0, hdr: 0.84,
         });
         if (!this.kit.reducedMotion) {
           this.kit.services?.distortion?.implode?.(wx, wz, r * 1.25, 0.006 * this.kit.flashIntensity, 0.18);
@@ -92,7 +92,7 @@ class CryoPresentation implements AbilityPresentation {
         vfx.stamps.spawn({
           kind: StampKind.ShockRing, palette: 'cryo',
           x: wx, y: DECK_Y_BURST, z: wz,
-          scale0: r * 0.3, scale1: r * 1.9, life: 0.32, orient: StampOrient.Deck, erodeStart: 0.38, inkWidth: 0.062, hdr: 1.10,
+          scale0: r * 0.3, scale1: r * 1.9, life: 0.32, orient: StampOrient.Deck, erodeStart: 0.38, inkWidth: 0.0, hdr: 0.86,
         });
       } else if (e.phase === 'burst' || e.phase === 'impact') {
         drawCryoNovaSpireRing(vfx, wx, wz, Math.max(2.2, r * 0.85), this.phase);
@@ -128,10 +128,10 @@ class CryoPresentation implements AbilityPresentation {
         upsertCryoStripTiles(vfx, `cryo-strip:${zone.id}`, x0, z0, x1, z1, Math.max(0.9, (zone.width || zone.radius) / UNIT), zone.purpose === 'ice-road');
       } else if (zone.ability === 'cryo-nova') {
         vfx.upsertPersistentStamp(`cryo-nova-zone:${zone.id}`, {
-          kind: StampKind.TacticalZone, palette: 'cryo',
+          kind: StampKind.FrostHex, palette: 'cryo',
           x: zone.x / UNIT, y: DECK_Y_ZONE, z: zone.y / UNIT,
-          scale: (zone.radius / UNIT) * 1.96, orient: StampOrient.Deck,
-          inkWidth: 0.058, hdr: 1.02, fadeInSec: 0.14, fadeOutSec: 0.24,
+          scale: (zone.radius / UNIT) * 1.84, orient: StampOrient.Deck,
+          inkWidth: 0.015, hdr: 0.72, fadeInSec: 0.14, fadeOutSec: 0.24,
         });
       }
     }

@@ -120,7 +120,7 @@ export function drawPyroBurst(
       palette: 'pyro',
       x, y: DECK_Y_BURST, z,
       scale0: r * 0.34, scale1: r * 1.38,
-      life: 0.22 * (esc?.linger ?? 1), orient: StampOrient.Deck, erodeStart: 0.36, inkWidth: 0.044,
+      life: 0.22 * (esc?.linger ?? 1), orient: StampOrient.Deck, erodeStart: 0.36, inkWidth: 0.0, hdr: 0.86,
     });
   }
   const baseCount = heavy ? 10 : 6 + Math.floor(hash1(pyroSeed++) * 5);
@@ -279,7 +279,7 @@ export function drawPyroRelay(vfx: VfxEngine, x0: number, z0: number, x1: number
   });
 }
 
-/** Persistent warm solar zone rim (zero respawn blink!). */
+/** Persistent warm solar zone scorch (zero geometric brackets/circles around fire!). */
 export function upsertPyroZoneRim(
   vfx: VfxEngine,
   key: string,
@@ -290,36 +290,36 @@ export function upsertPyroZoneRim(
   form?: 'a' | 'b',
 ): void {
   const isB = form === 'b';
-  vfx.upsertPersistentStamp(`${key}:zone`, {
-    kind: StampKind.TacticalZone,
+  vfx.upsertPersistentStamp(`${key}:scorch`, {
+    kind: StampKind.ScorchCrack,
     palette: 'pyro',
-    x, y: DECK_Y_ZONE, z,
-    scale: radius * (isB ? 2.02 : 1.96),
-    rotation: phase * (isB ? -0.45 : 0.32),
+    x, y: DECK_Y_DECAL, z,
+    scale: radius * (isB ? 1.88 : 1.76),
+    rotation: isB ? 0.42 : 0.0,
     orient: StampOrient.Deck,
-    inkWidth: Math.max(0.022, Math.min(isB ? 0.052 : 0.044, 0.14 / Math.max(1.5, radius))),
-    hdr: isB ? 1.06 : 1.0,
+    inkWidth: 0.032,
+    hdr: isB ? 0.72 : 0.62,
     fadeInSec: 0.16,
-    fadeOutSec: 0.26,
+    fadeOutSec: 0.28,
   });
   if (orbiting || isB) {
-    upsertPyroRing(vfx, `${key}:arcA`, x, 0.52, z, radius * 0.92, phase * 1.1, Math.PI * 0.72, 0.20, 1.08, 5);
+    upsertPyroRing(vfx, `${key}:arcA`, x, 0.52, z, radius * 0.92, phase * 1.1, Math.PI * 0.72, 0.18, 1.06, 5);
     if (!vfx.isLow) {
-      upsertPyroRing(vfx, `${key}:arcB`, x, 0.64, z, radius * 0.72, phase * 1.1 + Math.PI, Math.PI * 0.62, 0.16, 1.04, 4);
+      upsertPyroRing(vfx, `${key}:arcB`, x, 0.64, z, radius * 0.72, phase * 1.1 + Math.PI, Math.PI * 0.62, 0.15, 1.02, 4);
     }
   }
 }
 
-/** Warm solar perimeter + hollow interior + staggered rising rim FlameLicks (one-shot). */
+/** Organic scorched deck + staggered rising rim FlameLicks (one-shot, no diagram rings). */
 export function drawPyroZoneRim(vfx: VfxEngine, x: number, z: number, radius: number, life = 0.28, orbiting = false, phase = 0, form?: 'a' | 'b'): void {
   const isB = form === 'b';
   vfx.stamps.spawn({
-    kind: StampKind.TacticalZone,
+    kind: StampKind.ScorchCrack,
     palette: 'pyro',
-    x, y: DECK_Y_ZONE, z,
-    scale0: radius * 1.92, scale1: radius * (isB ? 2.04 : 1.98),
-    rotation: phase * (isB ? -0.45 : 0.32),
-    life, orient: StampOrient.Deck, erodeStart: 0.48, inkWidth: isB ? 0.068 : 0.062, hdr: 1.06,
+    x, y: DECK_Y_DECAL, z,
+    scale0: radius * 1.62, scale1: radius * (isB ? 1.88 : 1.78),
+    rotation: phase * 0.1,
+    life: Math.max(0.32, life), orient: StampOrient.Deck, erodeStart: 0.52, inkWidth: 0.032, hdr: isB ? 0.74 : 0.64,
   });
   const rimCount = vfx.isLow ? 2 : isB ? 4 : 3;
   for (let i = 0; i < rimCount; i++) {
@@ -350,20 +350,20 @@ export function drawPyroZoneRim(vfx: VfxEngine, x: number, z: number, radius: nu
   }
 }
 
-/** Persistent smooth Firestorm Whirl (twister legend). */
+/** Persistent smooth Firestorm Whirl (twister legend — organic scorch + swirling ribbons). */
 export function upsertPyroTwister(vfx: VfxEngine, key: string, x: number, z: number, radius = 2.0, phase = 0, hdr = 1.08): void {
   const safeHdr = Math.min(1.14, hdr);
-  vfx.upsertPersistentStamp(`${key}:zone`, {
-    kind: StampKind.TacticalZone,
+  vfx.upsertPersistentStamp(`${key}:scorch`, {
+    kind: StampKind.ScorchCrack,
     palette: 'pyro',
-    x, y: DECK_Y_ZONE, z,
-    scale: radius * 1.92,
-    rotation: phase * 0.85,
+    x, y: DECK_Y_DECAL, z,
+    scale: radius * 1.68,
+    rotation: 0.18,
     orient: StampOrient.Deck,
-    inkWidth: 0.064,
-    hdr: safeHdr,
+    inkWidth: 0.032,
+    hdr: 0.62,
     fadeInSec: 0.16,
-    fadeOutSec: 0.26,
+    fadeOutSec: 0.28,
   });
   const rings = vfx.isLow ? 2 : 3;
   for (let i = 0; i < rings; i++) {
@@ -377,12 +377,12 @@ export function upsertPyroTwister(vfx: VfxEngine, key: string, x: number, z: num
 export function drawPyroTwister(vfx: VfxEngine, x: number, z: number, radius = 2.0, phase = 0, hdr = 1.12): void {
   const safeHdr = Math.min(1.15, hdr);
   vfx.stamps.spawn({
-    kind: StampKind.TacticalZone,
+    kind: StampKind.ScorchCrack,
     palette: 'pyro',
-    x, y: DECK_Y_ZONE, z,
-    scale0: radius * 1.85, scale1: radius * 1.98,
-    rotation: phase * 0.9,
-    life: 0.26, orient: StampOrient.Deck, erodeStart: 0.45, inkWidth: 0.064, hdr: safeHdr,
+    x, y: DECK_Y_DECAL, z,
+    scale0: radius * 1.55, scale1: radius * 1.76,
+    rotation: 0.18,
+    life: 0.34, orient: StampOrient.Deck, erodeStart: 0.50, inkWidth: 0.032, hdr: 0.64,
   });
   const rings = vfx.isLow ? 2 : 3;
   for (let i = 0; i < rings; i++) {
@@ -392,7 +392,7 @@ export function drawPyroTwister(vfx: VfxEngine, x: number, z: number, radius = 2
   }
 }
 
-/** Persistent suspended solar ion_orb (sun legend) — ZERO emitCastPulse in update loop! */
+/** Persistent suspended solar ion_orb (sun legend) — ZERO diagram circles or emitCastPulse in update loop! */
 export function upsertPyroSun(vfx: VfxEngine, key: string, x: number, z: number, radius = 2.6, phase = 0, hdr = 1.10): void {
   const safeHdr = Math.min(1.14, hdr);
   vfx.upsertPersistentMesh(`${key}:orb`, {
@@ -407,15 +407,15 @@ export function upsertPyroSun(vfx: VfxEngine, key: string, x: number, z: number,
     fadeInSec: 0.18,
     fadeOutSec: 0.28,
   });
-  vfx.upsertPersistentStamp(`${key}:zone`, {
-    kind: StampKind.TacticalZone,
+  vfx.upsertPersistentStamp(`${key}:scorch`, {
+    kind: StampKind.ScorchCrack,
     palette: 'pyro',
-    x, y: DECK_Y_ZONE, z,
-    scale: radius * 1.92,
-    rotation: phase * 0.35,
+    x, y: DECK_Y_DECAL, z,
+    scale: radius * 1.72,
+    rotation: 0.3,
     orient: StampOrient.Deck,
-    inkWidth: 0.062,
-    hdr: 1.04,
+    inkWidth: 0.036,
+    hdr: 0.72,
     fadeInSec: 0.18,
     fadeOutSec: 0.28,
   });
@@ -437,11 +437,11 @@ export function drawPyroSun(vfx: VfxEngine, x: number, z: number, radius = 2.6, 
     life: 0.30, dissolveStart: 0.84, hdr: safeHdr, emissive: 0.88,
   });
   vfx.stamps.spawn({
-    kind: StampKind.TacticalZone,
+    kind: StampKind.ScorchCrack,
     palette: 'pyro',
-    x, y: DECK_Y_ZONE, z,
-    scale0: radius * 1.85, scale1: radius * 1.98,
-    rotation: phase * 0.35, life: 0.28, orient: StampOrient.Deck, erodeStart: 0.5, inkWidth: 0.062, hdr: 1.06,
+    x, y: DECK_Y_DECAL, z,
+    scale0: radius * 1.58, scale1: radius * 1.78,
+    rotation: 0.3, life: 0.36, orient: StampOrient.Deck, erodeStart: 0.52, inkWidth: 0.036, hdr: 0.72,
   });
   vfx.ribbons.arcSlash(x, 1.45, z, radius * 0.62, phase * 1.0, Math.PI * 1.1, 'pyro', 0.24, 0.26, 10, safeHdr, RibbonOrient.DeckAligned);
   if (!vfx.isLow) {
@@ -449,24 +449,17 @@ export function drawPyroSun(vfx: VfxEngine, x: number, z: number, radius = 2.6, 
   }
 }
 
-/** Red Giant Meteor (meteor legend): anticipation reticle -> blazing impact star + 3D flame_spike crown + fissures. */
+/** Red Giant Meteor (meteor legend): sleek contracting pressure wave -> blazing impact star + 3D flame_spike crown + fissures. */
 export function drawPyroMeteor(vfx: VfxEngine, x: number, z: number, radius = 2.8, durationMs = 0, hdr = 1.14): void {
   const safeHdr = Math.min(1.16, hdr);
   if (durationMs > 90) {
     const k = Math.max(0.25, Math.min(1, durationMs / 650));
     vfx.stamps.spawn({
-      kind: StampKind.ReticleMarker,
-      palette: 'pyro',
-      x, y: DECK_Y_ZONE, z,
-      scale0: radius * 1.85, scale1: radius * 1.75,
-      rotation: (1 - k) * 0.8, life: 0.22, orient: StampOrient.Deck, erodeStart: 0.65, inkWidth: 0.064, hdr: safeHdr,
-    });
-    vfx.stamps.spawn({
       kind: StampKind.ShockRing,
       palette: 'pyro',
       x, y: DECK_Y_BURST, z,
-      scale0: radius * (0.45 + k * 1.45), scale1: radius * Math.max(0.32, k * 1.2),
-      life: 0.22, orient: StampOrient.Deck, erodeStart: 0.5, inkWidth: 0.062, hdr: 1.10,
+      scale0: radius * (0.45 + k * 1.45), scale1: radius * Math.max(0.32, k * 1.15),
+      life: 0.22, orient: StampOrient.Deck, erodeStart: 0.5, inkWidth: 0.0, hdr: 0.88,
     });
     vfx.ribbons.tracer(x - 1.2, 4.8 * k + 0.6, z - 0.8, x, 2.2 * k + 0.2, z, 'pyro', 0.36, 0.18, safeHdr);
     return;
@@ -533,7 +526,7 @@ export function drawPyroPhoenix(vfx: VfxEngine, x: number, z: number, radius = 3
   emitCastPulse(x, z, radius * 2.4, VFX_PALETTE.pyro.lightHex, 0.42 * vfx.currentFlashScale, 0.32, vfx.isLow);
 }
 
-/** Persistent Pyro + Cryo Steam Fusion aura. */
+/** Persistent Pyro + Cryo Steam Fusion aura (organic frost + soft scorch, no diagram ring). */
 export function upsertPyroSteam(vfx: VfxEngine, key: string, x: number, z: number, radius = 2.0, phase = 0): void {
   vfx.upsertPersistentStamp(`${key}:frost`, {
     kind: StampKind.FrostHex,
@@ -542,20 +535,20 @@ export function upsertPyroSteam(vfx: VfxEngine, key: string, x: number, z: numbe
     scale: radius * 1.28,
     rotation: phase * 0.25,
     orient: StampOrient.Deck,
-    inkWidth: 0.060,
-    hdr: 1.0,
+    inkWidth: 0.015,
+    hdr: 0.82,
     fadeInSec: 0.16,
     fadeOutSec: 0.28,
   });
-  vfx.upsertPersistentStamp(`${key}:zone`, {
-    kind: StampKind.TacticalZone,
+  vfx.upsertPersistentStamp(`${key}:scorch`, {
+    kind: StampKind.ScorchCrack,
     palette: 'pyro',
-    x, y: DECK_Y_ZONE + 0.005, z,
-    scale: radius * 1.45,
-    rotation: -phase * 0.25,
+    x, y: DECK_Y_DECAL, z,
+    scale: radius * 1.38,
+    rotation: 0.5,
     orient: StampOrient.Deck,
-    inkWidth: 0.056,
-    hdr: 1.02,
+    inkWidth: 0.032,
+    hdr: 0.60,
     fadeInSec: 0.16,
     fadeOutSec: 0.28,
   });
