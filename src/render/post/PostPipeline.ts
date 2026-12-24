@@ -242,9 +242,6 @@ export class PostPipeline {
   private readonly savedClearColor = new Color();
   private readonly keyLightWorldDir = new Vector3(-0.5, 0.7, 0.5).normalize();
   private readonly keyLightViewDir = new Vector3();
-  private readonly upViewDir = new Vector3();
-  private readonly upProbeA = new Vector3();
-  private readonly upProbeB = new Vector3();
   private focusDistance = 26;
   private menuPresentation = false;
   private readonly flameGrade = new Vector3();
@@ -598,15 +595,6 @@ export class PostPipeline {
       u.cameraWorld.value.copy(this.camera.matrixWorld);
       this.keyLightViewDir.copy(this.keyLightWorldDir).transformDirection(this.camera.matrixWorldInverse);
       u.keyLightViewDir.value.copy(this.keyLightViewDir);
-      this.upViewDir.set(0, 1, 0).transformDirection(this.camera.matrixWorldInverse);
-      this.upProbeA.set(0, 0, -this.focusDistance);
-      this.upProbeB.copy(this.upProbeA).add(this.upViewDir);
-      this.upProbeA.applyMatrix4(this.camera.projectionMatrix);
-      this.upProbeB.applyMatrix4(this.camera.projectionMatrix);
-      u.upScreenOffset.value.set(
-        (this.upProbeB.x - this.upProbeA.x) * 0.5,
-        (this.upProbeB.y - this.upProbeA.y) * 0.5,
-      );
       u.time.value = this.time;
       u.inkWear.value=this.tier==='high'&&this.diagnosticInkWear?1:0;
       u.inkMode.value=this.options.inkOutlines==='off'?0:this.options.inkOutlines==='silhouette'?1:2;
@@ -704,7 +692,6 @@ export class PostPipeline {
       tAO: { value: ao.texture }, tBloom: { value: bloomUp[0].texture }, tDistortion: { value: distortion.texture },
       projectionInverse: { value: new Matrix4() }, projection: { value: new Matrix4() },
       cameraWorld: { value: new Matrix4() }, keyLightViewDir: { value: new Vector3(0, 1, 0) },
-      upScreenOffset: { value: new Vector2(0, 0) },
       invSize: { value: new Vector2() }, time: { value: 0 },
       aoEnabled: { value: 0 }, bloomEnabled: { value: 0 }, distortionEnabled: { value: 0 },
       lensEnabled: { value: 0 }, atmosphereEnabled: { value: 0 }, useAgX: { value: 0 },

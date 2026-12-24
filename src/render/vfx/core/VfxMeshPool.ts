@@ -104,6 +104,7 @@ float cHash(vec2 p){
 void main(){
   float dissolve = clamp(vState.x, 0.0, 1.0);
   float hdr = vState.y;
+  float effHdr = min(hdr, 1.0) * mix(0.84, 1.0, uFlashScale) + max(0.0, hdr - 1.0) * (0.18 + 0.82 * uFlashScale);
   float emissive = clamp(vState.z, 0.0, 1.0);
 
   // Crisp height/facet cutout shatter dissolve on decay — ZERO soft FBM alpha ghosts
@@ -136,11 +137,11 @@ void main(){
   float hGrad = clamp(vLocalPos.y / 1.15, 0.0, 1.0);
   float emBoost = smoothstep(0.5, 0.9, emissive) * (hGrad * 0.38 + fresnel * 0.20);
   fillCol = mix(fillCol, vCore, clamp(max(spec * 0.92, emBoost), 0.0, 1.0));
-  fillCol = min(fillCol * hdr * uFlashScale, vec3(uHdrCap));
+  fillCol = min(fillCol * effHdr, vec3(uHdrCap));
 
   // Cutout edge flash right along dissolve boundary
   float dissolveEdge = dissolve > 0.01 ? step(shatterPat, dissolve + 0.085) : 0.0;
-  fillCol = mix(fillCol, min(vCore * hdr * uFlashScale, vec3(uHdrCap)), dissolveEdge);
+  fillCol = mix(fillCol, min(vCore * effHdr, vec3(uHdrCap)), dissolveEdge);
 
   vec3 col = mix(fillCol, vInk, inkRim);
   gl_FragColor = vec4(col, 1.0);
@@ -214,7 +215,7 @@ export class VfxMeshPool {
       depthWrite: true,
       side: T.FrontSide,
     });
-    this.material.customProgramCacheKey = () => 'vfx-gkip-cel3d-v3';
+    this.material.customProgramCacheKey = () => 'vfx-gkip-cel3d-v4';
     bindPriorityMask(this.material, emptyPriorityTexture, true, 0.25);
 
     const templates = getLoadedSolidTemplates() ?? createFallbackSolidGeometries();

@@ -238,7 +238,6 @@ uniform sampler2D tDistortion;
 uniform mat4 cameraWorld;
 uniform mat4 projection;
 uniform vec3 keyLightViewDir;
-uniform vec2 upScreenOffset;
 uniform vec2 invSize;
 uniform float time;
 uniform float aoEnabled;
@@ -387,55 +386,6 @@ void main() {
         }
 
         color *= mix(1.0, 0.58, contactShadow * 0.90);
-      }
-    }
-    if (centerDepth < 0.999999 && actorClass < 2.5) {
-      vec3 viewNormal = inkNormal(actorGeometry.xy);
-      float worldUp = dot(mat3(cameraWorld) * viewNormal, vec3(0.0, 1.0, 0.0));
-      if (worldUp > 0.85 && abs(worldPos.y) < 0.28) {
-        vec2 wp = worldPos.xz * 0.24;
-        float ssrMask = 0.5 + 0.5 * sin(wp.x * 1.9 + wp.y * 1.3) * cos(wp.y * 2.1 - wp.x * 1.5);
-        float gloss = smoothstep(0.22, 0.82, ssrMask) * 0.65 + 0.35;
-        vec3 reflColor = vec3(0.0);
-        float reflWeight = 0.0;
-        float reflScore = 0.0;
-
-        vec2 uv1 = uv + upScreenOffset * 0.45;
-        if (uv1.x > 0.01 && uv1.x < 0.99 && uv1.y > 0.01 && uv1.y < 0.99) {
-          float hitDepth = textureLod(tDepth, uv1, 0.0).x;
-          if (hitDepth < 0.999999) {
-            float dz = viewZ(hitDepth) - viewPos.z;
-            if (dz > 0.08 && dz < 2.4) {
-              vec3 c1 = clamp(finiteHdr(textureLod(tScene, uv1, 0.0).rgb), vec3(0.0), vec3(2.2));
-              float edge1 = smoothstep(0.01, 0.08, min(min(uv1.x, 1.0 - uv1.x), min(uv1.y, 1.0 - uv1.y)));
-              reflColor = c1;
-              reflWeight = edge1;
-              reflScore = dot(c1, vec3(0.2126, 0.7152, 0.0722)) * edge1;
-            }
-          }
-        }
-
-        vec2 uv2 = uv + upScreenOffset * 1.15;
-        if (uv2.x > 0.01 && uv2.x < 0.99 && uv2.y > 0.01 && uv2.y < 0.99) {
-          float hitDepth = textureLod(tDepth, uv2, 0.0).x;
-          if (hitDepth < 0.999999) {
-            float dz = viewZ(hitDepth) - viewPos.z;
-            if (dz > 0.08 && dz < 2.4) {
-              vec3 c2 = clamp(finiteHdr(textureLod(tScene, uv2, 0.0).rgb), vec3(0.0), vec3(2.2));
-              float edge2 = smoothstep(0.01, 0.08, min(min(uv2.x, 1.0 - uv2.x), min(uv2.y, 1.0 - uv2.y))) * 0.78;
-              float score2 = dot(c2, vec3(0.2126, 0.7152, 0.0722)) * edge2;
-              if (score2 > reflScore) {
-                reflColor = c2;
-                reflWeight = edge2;
-              }
-            }
-          }
-        }
-
-        if (reflWeight > 0.001) {
-          float reflStrength = gloss * 0.22 * reflWeight;
-          color = mix(color, max(color, reflColor), reflStrength);
-        }
       }
     }
   }

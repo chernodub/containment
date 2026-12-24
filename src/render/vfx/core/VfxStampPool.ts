@@ -475,6 +475,7 @@ void main(){
   float erode = clamp((t - erodeStart) / max(0.01, 1.0 - erodeStart), 0.0, 1.0);
   erode = erode * erode;
   float hdr = vShape.y;
+  float effHdr = min(hdr, 1.0) * mix(0.84, 1.0, uFlashScale) + max(0.0, hdr - 1.0) * (0.18 + 0.82 * uFlashScale);
 
   vec2 p = vUv * 2.0 - 1.0;
   float tailCut = 1.0 - smoothstep(0.86, 1.0, t);
@@ -498,7 +499,7 @@ void main(){
     // Use palette ember/mid when warm (pyro/breacher), else warm molten amber for neutral smoke craters
     float sat = max(vMid.r, max(vMid.g, vMid.b)) - min(vMid.r, min(vMid.g, vMid.b));
     vec3 hotBase = sat > 0.18 ? mix(vMid, vCore, innerReach) : mix(vec3(1.55, 0.42, 0.04), vec3(2.85, 1.55, 0.45), innerReach);
-    vec3 hotCol = min(hotBase * hdr * uFlashScale, vec3(uHdrCap));
+    vec3 hotCol = min(hotBase * effHdr, vec3(uHdrCap));
 
     vec3 crackCol = mix(charCol, hotCol, seamMask);
     vec3 col = mix(charCol, crackCol, crackMask);
@@ -555,7 +556,7 @@ void main(){
   vec3 fillCol = mix(vMid * 0.72, vMid, midMask);
   fillCol = mix(fillCol, vCore, coreMask);
   // Apply HDR scale strictly to bright bands (Band 1/2), never to deep ink contour
-  fillCol = min(fillCol * hdr * uFlashScale, vec3(uHdrCap));
+  fillCol = min(fillCol * effHdr, vec3(uHdrCap));
 
   vec3 col = mix(vInk, fillCol, fillMask);
   // Clean graphic cutout ending: no blurry low-alpha fade ghosting
@@ -654,7 +655,7 @@ export class VfxStampPool {
       forceSinglePass: true,
       blending: T.NormalBlending,
     });
-    this.material.customProgramCacheKey = () => 'vfx-gkip-stamp-v4';
+    this.material.customProgramCacheKey = () => 'vfx-gkip-stamp-v5';
     bindPriorityMask(this.material, emptyPriorityTexture, true, 0.85);
 
     this.mesh = new T.InstancedMesh(geometry, this.material, HIGH_CAP);

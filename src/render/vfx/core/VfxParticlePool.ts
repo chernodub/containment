@@ -138,8 +138,9 @@ void main(){
   if(outerAlpha < 0.03) discard;
 
   float fillMask = 1.0 - smoothstep(-aa, aa, sd);
+  float effHdr = min(hdr, 1.0) * mix(0.84, 1.0, uFlashScale) + max(0.0, hdr - 1.0) * (0.18 + 0.82 * uFlashScale);
   vec3 fillCol = mix(vMid, vCore, coreMask);
-  fillCol = min(fillCol * hdr * uFlashScale, vec3(uHdrCap));
+  fillCol = min(fillCol * effHdr, vec3(uHdrCap));
   vec3 col = mix(vInk, fillCol, fillMask);
 
   float tailCut = 1.0 - smoothstep(0.88, 1.0, t);
@@ -217,7 +218,7 @@ export class VfxParticlePool {
       forceSinglePass: true,
       blending: T.NormalBlending,
     });
-    this.material.customProgramCacheKey = () => 'vfx-gkip-particle-v2';
+    this.material.customProgramCacheKey = () => 'vfx-gkip-particle-v3';
     bindPriorityMask(this.material, emptyPriorityTexture, true, 0.9);
 
     this.mesh = new T.InstancedMesh(geometry, this.material, HIGH_CAP);
