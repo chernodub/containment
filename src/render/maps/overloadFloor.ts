@@ -141,8 +141,8 @@ export const overloadFloor:MapBuilder=plan=>{
   load.value.set(progress,cleared?1:0);
   const hot=T.MathUtils.clamp(progress/3,0,1);
   for(const band of flux){
-   if(cleared)band.color.setRGB(6,7,8);
-   else band.color.setRGB(3+2.6*hot,.69+2.2*hot,.11+1.18*hot*hot);
+   if(cleared)band.color.setRGB(6.2,7.2,8.4);
+   else band.color.setRGB(3.25+2.75*hot,.72+2.35*hot,.13+1.26*hot*hot);
   }
  }
  const ready=loadMapModel(plan.id).then(model=>{

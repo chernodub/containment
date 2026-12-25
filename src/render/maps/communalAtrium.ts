@@ -126,19 +126,66 @@ function finishWater(model:T.Group,clock:T.Uniform<number>){
    vec2 wake=sin(mat2(-4.5,12.4,22.,6.1)*p+1.6*swell.yx-1.6*bend.yx+.57*raceTime);
    vec2 slope=.12*swell+.07*bend+(.21+.045*bend.x)*ripple+.13*wake;
    vec3 N=normalize(vec3(slope.x,1.,slope.y));
-   vec3 ray=reflect(normalize(racePoint-cameraPosition),N);
+   vec3 viewDir=normalize(cameraPosition-racePoint);
+   vec3 ray=reflect(-viewDir,N);
+   float fresnel=pow(1.-clamp(dot(N,viewDir),0.,1.),3.4);
    float bank=smoothstep(.018,.145,diffuseColor.g);
-   vec3 reflected=vec3(.033,.125,.14)*smoothstep(.42,.98,ray.y);
+   // Localized animated water caustics (#08) rippling through the teal canal.
+   vec2 cUv=p*2.6+slope*0.9;
+   float caustA=sin(cUv.x*3.1+raceTime*0.65+sin(cUv.y*2.4-raceTime*0.4));
+   float caustB=sin(cUv.y*3.4-raceTime*0.58+cos(cUv.x*2.9+raceTime*0.5));
+   float caustic=pow(clamp(0.5+0.5*(caustA*caustB),0.,1.),4.2);
+   vec3 caustTint=mix(vec3(.09,.38,.36),vec3(.42,.36,.18),smoothstep(16.,22.,p.x)*smoothstep(14.,21.,p.y));
+   vec3 reflected=vec3(.036,.138,.158)*smoothstep(.38,.98,ray.y);
    for(int i=0;i<4;i++){
     vec3 L=normalize(fitting[i]-racePoint);
     float facing=max(0.,dot(ray,L));
-    reflected+=lampTint[i]*(.19*pow(facing,10.)+1.05*pow(facing,42.));
+    reflected+=lampTint[i]*(.22*pow(facing,9.)+1.25*pow(facing,38.));
    }
-   totalEmissiveRadiance+=bank*reflected*(.66+.20*bend.y);
+   totalEmissiveRadiance+=bank*(reflected*(.68+.22*bend.y+.52*fresnel)+caustTint*caustic*(.28+.18*bend.x));
   `);
  };
- material.customProgramCacheKey=()=>key+':atrium-water';
+ material.customProgramCacheKey=()=>key+':atrium-water-caustics';
  race.material=material;
+}
+
+// Warm golden backlit subsurface scattering (#06) strictly on the Great Tree
+// canopy & corner planter foliage leaves (identified by world position + leaf chroma).
+function finishFoliage(model:T.Group){
+ const staticGroup=model.getObjectByName('static');
+ if(!staticGroup)return;
+ const seen=new Set<T.Material>();
+ staticGroup.traverse(object=>{
+  if(!(object instanceof T.Mesh)||Array.isArray(object.material))return;
+  const mat=object.material;
+  if(!(mat instanceof T.MeshStandardMaterial)||seen.has(mat)||mat.transparent||mat.name==='glow')return;
+  if(mat.name!=='paint'&&mat.name!=='soft')return;
+  seen.add(mat);
+  const prevCompile=mat.onBeforeCompile,prevKey=mat.customProgramCacheKey();
+  mat.onBeforeCompile=(shader,renderer)=>{
+   prevCompile.call(mat,shader,renderer);
+   shader.vertexShader='varying vec3 atriumPos;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+    #include <project_vertex>
+    atriumPos=(modelMatrix*vec4(transformed,1.)).xyz;
+   `);
+   shader.fragmentShader='varying vec3 atriumPos;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+    if(surfacePaint.x>0.5){
+     float leafGreen=diffuseColor.g-max(diffuseColor.r*0.72,diffuseColor.b*1.08);
+     float nearTree=1.-smoothstep(2.8,4.6,length(atriumPos.xz-vec2(21.25,20.5)));
+     float leafMask=smoothstep(0.03,0.16,leafGreen)*smoothstep(0.55,1.25,atriumPos.y)*max(nearTree,step(1.35,atriumPos.y)*0.55);
+     if(leafMask>0.01){
+      vec3 sunDir=normalize(mat3(viewMatrix)*vec3(-11.,16.,-9.));
+      float backLit=pow(clamp(dot(geometryViewDir,-sunDir),0.,1.),2.2);
+      float topGlow=smoothstep(-0.1,0.9,dot(viewMatrix[1].xyz,geometryNormal));
+      vec3 sssTint=mix(vec3(0.20,0.40,0.08),vec3(0.56,0.42,0.10),topGlow);
+      reflectedLight.indirectDiffuse+=sssTint*leafMask*(0.10+0.24*backLit+0.06*topGlow);
+     }
+    }
+   `);
+  };
+  mat.customProgramCacheKey=()=>prevKey+':atrium-foliage-sss';
+  mat.needsUpdate=true;
+ });
 }
 
 /** The podium's changeable face sits above the brass bezel in the model. */
@@ -272,6 +319,7 @@ export const communalAtrium:MapBuilder=plan=>{
  const ready=loadMapModel(plan.id).then(model=>{
   finishPaving(model);
   finishWater(model,clock);
+  finishFoliage(model);
   root.add(model);
   shine(model,'sunset-ring',5.0);
   shine(model,'dusk-cove',3.65);

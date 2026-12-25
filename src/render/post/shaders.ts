@@ -70,17 +70,17 @@ vec3 emissive(vec3 sampleColor) {
   vec3 color = finiteHdr(sampleColor);
   float peak = max(color.r, max(color.g, color.b));
   float floorC = min(color.r, min(color.g, color.b));
-  // Bright warm-grey floor sits <= 0.88 linear; threshold 1.35 keeps floor & mild VFX out of bloom.
-  const float threshold = 1.35;
-  const float knee = 0.30;
+  // Bright warm-grey floor sits <= 0.88 linear; threshold 1.24 keeps white mill slabs & decks clean while lamps, sunset rings & cores glow softly.
+  const float threshold = 1.24;
+  const float knee = 0.36;
   float soft = clamp(peak - threshold + knee, 0.0, 2.0 * knee);
   soft = (soft * soft) / (4.0 * knee + 0.0001);
   float contrib = max(peak - threshold, soft) / max(peak, 0.0001);
   // Subtle chroma bias so vivid accents glow gently without harsh flashes.
   float chroma = (peak - floorC) / max(peak, 0.0001);
-  float chromaGain = 1.0 + 0.18 * smoothstep(0.15, 0.55, chroma);
-  // Clamp extreme sub-pixel fireflies at 3.2 linear to prevent blinking halos.
-  float clampedPeak = min(peak, 3.2) / max(peak, 0.0001);
+  float chromaGain = 1.0 + 0.22 * smoothstep(0.14, 0.52, chroma);
+  // Clamp extreme sub-pixel fireflies at 3.8 linear to prevent blinking halos.
+  float clampedPeak = min(peak, 3.8) / max(peak, 0.0001);
   return color * clampedPeak * contrib * chromaGain;
 }
 float karisWeight(vec3 c) {
@@ -118,7 +118,7 @@ void main() {
   gl_FragColor = vec4(light, 1.0);
 }`;
 
-/** 5-tap Dual-Kawase downsample for the 3-level HDR bloom pyramid. */
+/** 5-tap Dual-Kawase downsample for the 4-level HDR bloom pyramid. */
 export const bloomDownsampleFragment = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D tInput;
@@ -144,7 +144,7 @@ uniform vec2 texelSize;
 uniform float weight;
 ${finiteHdrGLSL}
 void main() {
-  vec2 s = texelSize * 1.35;
+  vec2 s = texelSize * 1.45;
   vec3 center = textureLod(tLow, clamp(vUv, 0.0, 1.0), 0.0).rgb;
   vec3 tl = textureLod(tLow, clamp(vUv + s * vec2(-1.0,  1.0), 0.0, 1.0), 0.0).rgb;
   vec3 tr = textureLod(tLow, clamp(vUv + s * vec2( 1.0,  1.0), 0.0, 1.0), 0.0).rgb;
@@ -191,7 +191,7 @@ vec3 preserveVfxChroma(vec3 hdr, vec3 mapped, bool environment) {
   float mappedLuma = dot(mapped, vec3(0.2126, 0.7152, 0.0722));
   vec3 pureHue = pow(max(hdr / max(peak, 0.0001), vec3(0.0)), vec3(1.12));
   vec3 target = pureHue * mix(mappedLuma, max(mapped.r, max(mapped.g, mapped.b)), 0.78);
-  vec3 vivid = mix(mapped, max(target, vec3(0.0)), weight * 0.85);
+  vec3 vivid = mix(mapped, max(target, vec3(0.0)), weight * 0.55);
   return min(vivid, vec3(1.0));
 }
 vec3 saturateGrade(vec3 color, out float luminance) {
@@ -200,10 +200,10 @@ vec3 saturateGrade(vec3 color, out float luminance) {
 }
 vec3 finishGrade(vec3 color, float luminance, bool environment) {
   color = pow(max(color, vec3(0.0)), vec3(contrast));
-  // Anchor environment crevices without flattening actors.
+  // Anchor environment crevices gently without crushing ACES Filmic shadows or flattening actors.
   if (environment) {
     float envLuma = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    color *= mix(0.84, 1.0, smoothstep(0.014, 0.15, envLuma));
+    color *= mix(0.91, 1.0, smoothstep(0.010, 0.14, envLuma));
   }
   color += (shadowTint - 0.5) * (1.0 - smoothstep(0.0, 0.35, luminance)) * 0.026;
   color += (highlightTint - 0.5) * smoothstep(0.45, 1.0, luminance) * 0.018;
@@ -228,7 +228,7 @@ void main() {
   vec3 grid = vec3(floor(gl_FragCoord.xy), mod(layer, gradeSize)) / (gradeSize - 1.);
   vec3 hdrColor = gradeFloor * (exp2(grid * gradeStops) - 1.);
   float luminance;
-  vec3 mapped = preserveVfxChroma(hdrColor, AgXToneMapping(hdrColor), layer < gradeSize);
+  vec3 mapped = preserveVfxChroma(hdrColor, ACESFilmicToneMapping(hdrColor), layer < gradeSize);
   vec3 color = saturateGrade(mapped, luminance);
   color = finishGrade(color, luminance, layer < gradeSize);
   gl_FragColor = vec4(sqrt(max(color + gradeBias, 0.)), 1.);
@@ -307,6 +307,14 @@ vec3 applyGrade(vec3 color, float actorClass, vec3 sharpColor, vec2 uv, float ce
 float noise(vec2 p) {
   return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
 }
+// Jimenez et al. (2016) colored multi-bounce GTAO approximation.
+vec3 gtaoMultiBounce(float visibility, vec3 albedo) {
+  vec3 a =  2.0404 * albedo - 0.3324;
+  vec3 b = -4.7951 * albedo + 0.6417;
+  vec3 c =  2.7552 * albedo + 0.6903;
+  float x = clamp(visibility, 0.0, 1.0);
+  return max(vec3(x), ((x * a + b) * x + c) * x);
+}
 void main() {
   vec2 uv = vUv;
   // B2 fix: quantize UV kick to integer pixels so Ink.ts never flips line width frame-to-frame.
@@ -361,7 +369,10 @@ void main() {
   }
   if (aoEnabled > 0.5) {
     float ao = finiteOcclusion(texture2D(tAO, uv).r);
-    color *= mix(1.0, ao, 0.92);
+    float cPeak = max(color.r, max(color.g, color.b));
+    vec3 approxAlbedo = clamp(color / max(cPeak, 0.18), 0.06, 0.92);
+    vec3 mbAo = gtaoMultiBounce(ao, approxAlbedo);
+    color *= mix(vec3(1.0), mbAo, 0.94);
     if (centerDepth < 0.999999 && max(color.r, max(color.g, color.b)) <= 1.25) {
       vec3 endView = viewPos + keyLightViewDir * 0.95;
       vec4 endClip = projection * vec4(endView, 1.0);
@@ -412,7 +423,11 @@ void main() {
       }
     }
   }
-  if (bloomEnabled > 0.5) color += finiteHdr(texture2D(tBloom, uv).rgb) * (0.16 + uImpactPulse.w * 0.06);
+  vec3 bloomSample = vec3(0.0);
+  if (bloomEnabled > 0.5) {
+    bloomSample = finiteHdr(texture2D(tBloom, uv).rgb);
+    color += bloomSample * (0.24 + uImpactPulse.w * 0.06);
+  }
   float pitDepth = 0.0;
   if (atmosphereEnabled > 0.5) {
     if (centerDepth < 0.999999) {
@@ -420,13 +435,18 @@ void main() {
       // not absolute distance from the eye, which would blanket the whole room.
       float altitude = exp(-max(worldPos.y, 0.0) / max(fogHeight, 0.1));
       float path = min(length(viewPos.xy) + max(fogHeight - worldPos.y, 0.0) * 2.0, 24.0);
-      float haze = min(0.055, 1.0 - exp(-fogDensity * path * altitude * 0.55));
+      float haze = min(0.062, 1.0 - exp(-fogDensity * path * altitude * 0.62));
       pitDepth = smoothstep(-0.08, -3.2, worldPos.y);
-      float pitHaze = pitDepth * 0.44;
+      float pitHaze = pitDepth * 0.46;
       float baseHaze = max(haze, pitHaze);
-      float perimeter = smoothstep(11.0, 26.0, length(viewPos.xy)) * 0.12;
-      haze = clamp(baseHaze + perimeter * (1.0 - baseHaze), 0.0, 0.52);
-      color = mix(color, fogColor * mix(0.38, 0.64, pitDepth), haze);
+      float perimeter = smoothstep(10.5, 25.5, length(viewPos.xy)) * 0.14;
+      haze = clamp(baseHaze + perimeter * (1.0 - baseHaze), 0.0, 0.54);
+      color = mix(color, fogColor * mix(0.36, 0.66, pitDepth), haze);
+      if (bloomEnabled > 0.5) {
+        // Subtle analytical practical-light volumetric air scatter around bright fixtures/cores.
+        float airScatter = (0.032 + 0.028 * pitDepth) * (1.0 - smoothstep(1.1, 2.8, max(color.r, max(color.g, color.b))));
+        color += bloomSample * airScatter;
+      }
     }
   }
 ${inkComposite}

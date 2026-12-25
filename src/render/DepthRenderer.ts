@@ -256,7 +256,7 @@ export class DepthRenderer {
   this.frameQueue=new CombatFrameQueue(this.renderer.getContext() as WebGL2RenderingContext);
   // Scene roots remain identity; only moving descendants compose local matrices.
   this.scene.matrixAutoUpdate=false;this.hudScene.matrixAutoUpdate=false;
-  this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.AgXToneMapping;this.renderer.toneMappingExposure=1.22;
+  this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.22;
   this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFShadowMap;this.renderer.shadowMap.autoUpdate=false;this.renderer.info.autoReset=false;
   this.hudScene.add(this.healthBars.root);this.scene.add(this.afflictions.root);
   this.scene.background=new T.Color(0x081014);this.scene.fog=new T.FogExp2(0x102027,.014);
@@ -634,7 +634,7 @@ export class DepthRenderer {
    // and come through this same queue; warming six unused configurations here
    // multiplied the retained library again at the reactor's different key type.
    this.applyQuality();
-   this.renderer.setRenderTarget(this.tier==='high'?warmTarget:null);this.renderer.toneMapping=this.tier==='high'?T.NoToneMapping:T.AgXToneMapping;
+   this.renderer.setRenderTarget(this.tier==='high'?warmTarget:null);this.renderer.toneMapping=this.tier==='high'?T.NoToneMapping:T.ACESFilmicToneMapping;
    this.renderer.setViewport(0,0,64,64);this.renderer.setScissor(0,0,64,64);this.renderer.setScissorTest(true);
    await this.compilePrepared(this.scene,this.camera);
    const uploadStarted=performance.now();
@@ -673,7 +673,7 @@ export class DepthRenderer {
    try{this.warmInstanceBuffers(this.hudScene,[bars,...bars.children,...hudHostile]);}
    finally{this.renderer.setScissor(scissor);}
    this.renderer.setRenderTarget(this.playerBeacon.target);await this.compilePrepared(this.playerBeacon.maskScene,this.camera);
-   this.renderer.setRenderTarget(this.tier==='high'?warmTarget:null);this.renderer.toneMapping=this.tier==='high'?T.NoToneMapping:T.AgXToneMapping;
+   this.renderer.setRenderTarget(this.tier==='high'?warmTarget:null);this.renderer.toneMapping=this.tier==='high'?T.NoToneMapping:T.ACESFilmicToneMapping;
    await this.post.prepare((scene,camera)=>this.compilePrepared(scene,camera));
    // The final sample above is the launcher. Start the next visible frame
    // from the live loadout without playing a draw from the warmup pose.

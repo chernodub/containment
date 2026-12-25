@@ -19,7 +19,10 @@ function prepare(material:T.Material){
  }
  if(!material.transparent){
   material.userData.mapFinish=true;
-  if(material.roughness>0.65)material.roughness=Math.max(0.42,material.roughness-0.14);
+  // Expanded roughness contrast (#03): crisp metals stay glossy while matte stone keeps velvety range.
+  if(material.name==='metal')material.roughness=Math.min(material.roughness,0.34);
+  else if(material.name==='soft')material.roughness=Math.max(0.76,material.roughness);
+  else if(material.roughness>0.68)material.roughness=Math.max(0.46,material.roughness-0.10);
  }
  return litByMap(material);
 }

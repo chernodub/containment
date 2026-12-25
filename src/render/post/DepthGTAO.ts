@@ -139,8 +139,8 @@ export class DepthGTAO {
     u.tNoise.value = this.noise;
     // @types/three predates this runtime uniform in Three 0.185.
     u.cameraWorldMatrix ??= { value: new Matrix4() };
-    u.radius.value = 0.80;
-    u.thickness.value = 0.8;
+    u.radius.value = 0.95;
+    u.thickness.value = 0.95;
     u.distanceFallOff.value = 1;
     this.denoiseMaterial = new ShaderMaterial({
       name: 'Containment GTAO Poisson denoise', vertexShader: screenVertex,
@@ -160,7 +160,7 @@ export class DepthGTAO {
     denoise.tNormal.value = packedAO;
     denoise.tNoise.value = this.denoiseNoise;
     denoise.radius.value = 4;
-    denoise.lumaPhi.value = 0.4;
+    denoise.lumaPhi.value = 0.45;
     denoise.depthPhi.value = 0.3;
     denoise.normalPhi.value = 8;
     this.setCamera(camera);

@@ -87,6 +87,7 @@ function floorFinish(cork:boolean){
 
 export const awakeningBay:MapBuilder=plan=>{
  const root=new T.Group();root.name='map-'+plan.id;
+ const thawClock=new T.Uniform(0);
  let exit:ReturnType<typeof slidingDoor>|undefined;
  const ready=loadMapModel(plan.id,sleeper).then(model=>{
   root.add(model);
@@ -97,8 +98,30 @@ export const awakeningBay:MapBuilder=plan=>{
   const water=model.getObjectByName('meltwater');
   if(water instanceof T.Mesh){
    water.userData.ragdollCollision=false;
-   water.material=litByMap(new T.MeshStandardMaterial({name:'runoff',vertexColors:true,roughness:.21}));
-   water.material.userData.mapFinish=true;
+   const runoff=litByMap(new T.MeshStandardMaterial({name:'runoff',vertexColors:true,roughness:.14,metalness:.26}));
+   runoff.userData.mapFinish=true;
+   const prevC=runoff.onBeforeCompile,prevK=runoff.customProgramCacheKey();
+   runoff.onBeforeCompile=(shader,renderer)=>{
+    prevC.call(runoff,shader,renderer);
+    shader.uniforms.thawTime=thawClock;
+    shader.vertexShader='varying vec3 thawPos;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+     #include <project_vertex>
+     thawPos=(modelMatrix*vec4(transformed,1.)).xyz;
+    `);
+    shader.fragmentShader='varying vec3 thawPos;\nuniform float thawTime;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+     #include <emissivemap_fragment>
+     vec2 tp=thawPos.xz*4.2;
+     float rA=sin(tp.x*3.4+thawTime*0.85+cos(tp.y*2.8-thawTime*0.6));
+     float rB=cos(tp.y*3.7-thawTime*0.72+sin(tp.x*3.1+thawTime*0.5));
+     float caustic=pow(clamp(0.5+0.5*rA*rB,0.,1.),4.5);
+     vec3 tN=normalize(vec3(0.08*rA,1.,0.08*rB));
+     vec3 tV=normalize(cameraPosition-thawPos);
+     float tFres=pow(1.-clamp(dot(tN,tV),0.,1.),2.8);
+     totalEmissiveRadiance+=vec3(0.14,0.34,0.48)*caustic*0.32+vec3(0.12,0.24,0.36)*tFres*0.50;
+    `);
+   };
+   runoff.customProgramCacheKey=()=>prevK+':thaw-caustics';
+   water.material=runoff;
   }
   shine(model,'doctor-lamp',5);
   exit=slidingDoor(model);
@@ -127,7 +150,7 @@ export const awakeningBay:MapBuilder=plan=>{
   ],
   update({time,dt,exitOpen,snapExit,reducedMotion,incoming}){
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
-   if(!reducedMotion)vapour.update(time);
+   if(!reducedMotion){thawClock.value=time;vapour.update(time);}
    hatches.update(time,dt,incoming,reducedMotion);
    return doorMoved;
   },
