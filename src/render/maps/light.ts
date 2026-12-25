@@ -13,27 +13,53 @@ export function setMapWashes(list:readonly MapWash[]=[]){
   place.value.set(wash.x,wash.z,wash.width/2,wash.depth/2);light.value.set(color.r,color.g,color.b,wash.soft);
  });
 }
-const WASH=`#include <lights_fragment_end>
+const SHEEN=`#include <lights_physical_fragment>
+if(surfacePaint.x>0.5){
+ vec3 mapWorld=transpose(mat3(viewMatrix))*(-vViewPosition)+cameraPosition;
+ float mapUp=dot(viewMatrix[1].xyz,normal);
+ float mapFoot=max(fwidth(mapWorld.x),fwidth(mapWorld.z));
+ float mapFade=1.0-smoothstep(0.18,0.65,mapFoot);
+ // Procedural micro-relief (#01): alias-free world-space mineral/brushed grain.
+ float gMacro=sin(mapWorld.x*1.17+mapWorld.z*0.83)*cos(mapWorld.z*1.09-mapWorld.x*0.71);
+ float gMid=sin(mapWorld.x*5.7+gMacro*0.6)*cos(mapWorld.z*5.3-gMacro*0.5);
+ float gFine=sin(mapWorld.x*19.3+mapWorld.y*11.7)*cos(mapWorld.z*18.1-mapWorld.y*9.3);
+ float relief=(0.022*gMacro+0.018*gMid+0.014*gFine*mapFade);
+ diffuseColor.rgb*=1.0+relief;
+ // Analytic seam & grain normal slopes (#02): subtle bevel light catch without fighting ink.
+ float hField=(gMid*0.55+gFine*0.45*mapFade);
+ vec2 dH=vec2(dFdx(hField),dFdy(hField))*mapFade;
+ if(mapUp>0.55){
+  normal=normalize(normal+0.028*clamp(dH.x,-0.6,0.6)*viewMatrix[0].xyz+0.028*clamp(dH.y,-0.6,0.6)*viewMatrix[2].xyz);
+  float mapFloor=smoothstep(0.55,0.90,mapUp);
+  float mapWave=sin(mapWorld.x*0.34+mapWorld.z*0.19)*cos(mapWorld.z*0.31-mapWorld.x*0.23);
+  float mapSheen=smoothstep(-0.22,0.62,mapWave);
+  // Expanded wet/metal/matte roughness contrast (#03).
+  float rBase=material.roughness;
+  float rContrast=mix(clamp(rBase+0.06,0.20,0.94),clamp(rBase-0.28,0.14,0.88),mapSheen);
+  material.roughness=mix(rBase,rContrast,mapFloor);
+  float mapLift=mapFloor*mapSheen*0.16;
+  material.metalness=clamp(material.metalness+mapLift,0.0,1.0);
+ }else{
+  // Vertical bulkheads, ribs & pipes: crisp machined/metal roughness separation.
+  float sideWave=sin(mapWorld.x*1.4+mapWorld.y*3.2+mapWorld.z*1.1);
+  material.roughness=clamp(material.roughness+0.06*sideWave*mapFade,0.16,0.94);
+  normal=normalize(normal+0.020*clamp(dH.y,-0.5,0.5)*viewMatrix[1].xyz);
+ }
+ material.specularColorBlended=mix(material.specularColor,diffuseColor.rgb,material.metalness);
+ material.diffuseContribution=diffuseColor.rgb*(1.0-material.metalness);
+}
+`;
+const MAP_FRESNEL=`#include <lights_fragment_end>
  vec3 washAt=transpose(mat3(viewMatrix))*geometryPosition+cameraPosition;
  float washUp=.3+.7*max(0.,dot(viewMatrix[1].xyz,geometryNormal));
  ${washes.map((_,i)=>`reflectedLight.indirectDiffuse+=diffuseColor.rgb*mapWashLight${i}.rgb*(washUp*(1.-smoothstep(0.,mapWashLight${i}.w,length(max(abs(washAt.xz-mapWash${i}.xy)-mapWash${i}.zw,0.)))));`).join('\n ')}
-`;
-
-const SHEEN=`#include <lights_physical_fragment>
-{
- float mapUp=dot(viewMatrix[1].xyz,normal);
- if(mapUp>0.65){
-  vec3 mapWorld=transpose(mat3(viewMatrix))*(-vViewPosition)+cameraPosition;
-  float mapFloor=smoothstep(0.65,0.92,mapUp);
-  float mapWave=sin(mapWorld.x*0.34+mapWorld.z*0.19)*cos(mapWorld.z*0.31-mapWorld.x*0.23);
-  float mapSheen=smoothstep(-0.25,0.65,mapWave);
-  material.roughness=clamp(material.roughness-mapFloor*mapSheen*0.28+mapFloor*(1.0-mapSheen)*0.08,0.18,0.96);
-  float mapLift=mapFloor*mapSheen*0.14;
-  material.metalness=clamp(material.metalness+mapLift,0.0,1.0);
-  material.specularColorBlended=mix(material.specularColor,diffuseColor.rgb,material.metalness);
-  material.diffuseContribution=diffuseColor.rgb*(1.0-material.metalness);
+ if(surfacePaint.x>0.5){
+  // Subtle wet/bevel Fresnel edge sheen (#07) so damp slabs, copper pipes & steel ribs catch ambient sky.
+  float mapNdotV=clamp(dot(geometryNormal,geometryViewDir),0.0,1.0);
+  float mapFresnel=pow(1.0-mapNdotV,3.6)*(1.0-smoothstep(0.55,0.92,material.roughness));
+  vec3 mapEnvLuma=reflectedLight.indirectDiffuse+reflectedLight.directDiffuse;
+  reflectedLight.indirectSpecular+=(vec3(0.032,0.044,0.056)+mapEnvLuma*0.09)*mapFresnel*smoothstep(-0.2,0.85,dot(viewMatrix[1].xyz,geometryNormal));
  }
-}
 `;
 
 /** Let the map's own lamps, lights and washes decide how bright a surface is, with no hidden fill. */
@@ -48,9 +74,9 @@ export function litByMap<M extends T.MeshStandardMaterial>(material:M){
   washes.forEach(({place,light},i)=>{shader.uniforms['mapWash'+i]=place;shader.uniforms['mapWashLight'+i]=light;});
   shader.fragmentShader=washes.map((_,i)=>`uniform vec4 mapWash${i};uniform vec4 mapWashLight${i};\n`).join('')
    +(sheen?shader.fragmentShader.replace('#include <lights_physical_fragment>',SHEEN):shader.fragmentShader)
-    .replace('#include <lights_fragment_end>',WASH);
+    .replace('#include <lights_fragment_end>',MAP_FRESNEL);
  };
- material.customProgramCacheKey=()=>key+(sheen?':map-wash-v3:sheen':':map-wash-v3');
+ material.customProgramCacheKey=()=>key+(sheen?':map-wash-v4:sheen-aces':':map-wash-v4');
  return material;
 }
 

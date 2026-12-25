@@ -63,7 +63,7 @@ function treadPlate(){
    diffuseColor.rgb+=vec3(.035,.225,.124)*film*green*(.3+.7*brush);
   `).replace('#include <roughnessmap_fragment>',`
    #include <roughnessmap_fragment>
-   roughnessFactor=mix(.74,.37,film)+.06*(brush-.5);
+   roughnessFactor=mix(.76,.28,film)+.06*(brush-.5);
   `).replace('#include <normal_fragment_maps>',`
    #include <normal_fragment_maps>
    float slope=relief*clamp(lug.x/aa,-1.,1.)*(1.-smoothstep(.09,.22+aa,rib));
@@ -98,12 +98,21 @@ function water(plan:MapPlan){
    float strip=abs(p.x+.34*crosswake+.23*crest);
    float sheen=(1.-smoothstep(.10,1.37,strip))*exp(-.56*p.y);
    float line=smoothstep(.92,1.36,crest)*smoothstep(-.76,.51,wake);
-   vec3 tint=vec3(.006,.023,.037)+vec3(.002,.007,.011)*(wake+.22*crest+.31*swell);
-   tint+=vec3(.021,.162,.126)*sheen+vec3(.57,1.68,1.27)*line*sheen;
-   tint+=vec3(.016,.038,.053)*line;
+   vec3 tint=vec3(.006,.024,.039)+vec3(.002,.007,.011)*(wake+.22*crest+.31*swell);
+   // Localized cyan-teal refractive caustic webs (#08) across the submerged basin.
+   vec2 cwA=vWell.xz*2.3+vec2(.18*swell,-.14*crosswake)+vec2(.22,-.17)*uWake;
+   vec2 cwB=vWell.xz*3.1-vec2(.15*crosswake,.19*swell)-vec2(.19,.24)*uWake;
+   float web=pow(clamp(.5+.5*sin(cwA.x*2.7+sin(cwA.y*2.3))*cos(cwB.y*2.9+sin(cwB.x*2.1)),0.,1.),3.8);
+   tint+=vec3(.028,.165,.148)*web*(.55+.45*smoothstep(-.5,.6,wake));
+   // Subtle Fresnel surface glint (#07/#09) from the overhead service lighting.
+   vec3 wView=normalize(cameraPosition-vWell);
+   float wFres=pow(1.-clamp(wView.y,0.,1.),2.8);
+   tint+=vec3(.018,.058,.066)*wFres*(.65+.35*swell);
+   tint+=vec3(.024,.175,.136)*sheen+vec3(.62,1.76,1.34)*line*sheen;
+   tint+=vec3(.018,.042,.058)*line;
    if(vWell.y > -1.5){
     float copper=1.-smoothstep(.08,.75,abs(p.x-3.66+.23*crosswake+.11*crest));
-    tint+=vec3(.24,.083,.026)*copper*(.11+line)*smoothstep(.3,2.8,p.y);
+    tint+=vec3(.28,.098,.032)*copper*(.14+line)*smoothstep(.3,2.8,p.y);
    }
    // The tail draws water down through the submerged throat. Keep the
    // centre pinned to the socket, even when motion is disabled.

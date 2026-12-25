@@ -63,7 +63,7 @@ export class SceneLighting {
   this.coreKey.shadow.mapSize.set(2048,2048);this.coreKey.shadow.camera.near=.3;this.coreKey.shadow.camera.far=75;this.coreKey.shadow.normalBias=.025;this.coreKey.shadow.bias=-.0002;this.coreKey.shadow.radius=1.8;this.coreKey.shadow.intensity=.56;
   const shadow=this.directionalKey.shadow;shadow.mapSize.set(2048,2048);
   Object.assign(shadow.camera,{left:-24,right:24,top:24,bottom:-24,near:.5,far:70});
-  shadow.normalBias=.010;shadow.bias=-.00015;shadow.radius=1.45;shadow.intensity=.56;
+  shadow.normalBias=.012;shadow.bias=-.00018;shadow.radius=2.0;shadow.intensity=.56;
   this.root.name='scene-lighting';
   this.root.add(this.ambient,this.directionalKey,this.directionalKey.target,this.coreKey,this.coreKey.target,this.fill,this.fill.target,this.rim,this.rim.target,...this.fixtures,this.blast,this.pool.root,this.lamp.root);
   this.applyMood(0,0);
@@ -72,7 +72,7 @@ export class SceneLighting {
  setQuality(tier:GraphicsTier,dynamicLights=true,atmosphere=true,flashIntensity=1,shadows:ShadowQuality='high',halfPool=false){
   this.tier=tier;this.shadowQuality=shadows;this.dynamicLights=dynamicLights;this.flashIntensity=Math.max(0,Math.min(1,flashIntensity));
   this.pool.setIntensityScale(this.flashIntensity);
-  this.key.castShadow=this.shadowed;const size=shadows==='low'?512:tier==='low'?1024:2048;for(const light of [this.directionalKey,this.coreKey]){light.shadow.radius=shadows==='low'?2.5:light===this.directionalKey&&tier==='high'?1.45:1.8;if(light.shadow.mapSize.x!==size){light.shadow.map?.dispose();light.shadow.map=null;light.shadow.mapSize.set(size,size);light.shadow.needsUpdate=true;}}this.pool.setQuality(tier,tier==='high'&&dynamicLights,halfPool);
+  this.key.castShadow=this.shadowed;const size=shadows==='low'?512:tier==='low'?1024:2048;for(const light of [this.directionalKey,this.coreKey]){light.shadow.radius=shadows==='low'?2.5:light===this.directionalKey&&tier==='high'?2.0:1.8;if(light.shadow.mapSize.x!==size){light.shadow.map?.dispose();light.shadow.map=null;light.shadow.mapSize.set(size,size);light.shadow.needsUpdate=true;}}this.pool.setQuality(tier,tier==='high'&&dynamicLights,halfPool);
   this.updateArenaKey();
   if(this.mapLight&&!this.blackout&&!this.menuPresentation)this.applyMapLight(this.mapLight,this.width,this.height);
   this.blast.visible=dynamicLights;this.lamp.setQuality(tier==='high',atmosphere);
@@ -381,7 +381,7 @@ export class SceneLighting {
    light.target.position.set(width/2,0,height/2);
    light.position.set(width/2+data.from[0],data.from[1],height/2+data.from[2]);
   }
-  this.directionalKey.shadow.intensity=1;
+  this.directionalKey.shadow.intensity=this.tier==='high'?.90:1;
   setMapWashes(own.washes);
  }
 }
@@ -424,7 +424,7 @@ export class ContactShadows {
   if(this.count===64)return;
   this.dummy.position.set(x,.025,z);
   this.dummy.rotation.y=-angle;
-  this.dummy.scale.set(radius*.98,1,radius*.82);
+  this.dummy.scale.set(radius*1.04,1,radius*.88);
   this.dummy.updateMatrix();
   this.contactInk.setX(this.count,ink);
   this.mesh.setMatrixAt(this.count++,this.dummy.matrix);

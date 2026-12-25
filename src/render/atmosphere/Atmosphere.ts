@@ -206,7 +206,7 @@ export class Atmosphere {
     geometry.setAttribute('fixtureTint', new T.InstancedBufferAttribute(new Float32Array(ATMOSPHERE_CAPS.shafts * 3), 3));
     const material = new T.ShaderMaterial({
       transparent: true, depthWrite: false, depthTest: true, side: T.DoubleSide, forceSinglePass: true, blending: T.AdditiveBlending,
-      uniforms: { strength: { value: .11 }, time: { value: 0 } },
+      uniforms: { strength: { value: .145 }, time: { value: 0 } },
       vertexShader: /* glsl */ `
         attribute vec3 fixtureTint;
         varying vec2 vUv;
@@ -230,10 +230,12 @@ export class Atmosphere {
         varying vec3 vViewNormal;
         varying vec3 vViewDir;
         void main() {
-          float edge = pow(abs(dot(normalize(vViewNormal), normalize(vViewDir))), 1.75);
-          float vert = smoothstep(0.0, .32, vUv.y) * (1.0 - smoothstep(.84, 1.0, vUv.y)) * pow(max(0.0, vUv.y), .75);
-          float wisp = .80 + .20 * sin(vUv.x * 18.8495 + time * .28 + vUv.y * 5.0) * cos(vUv.y * 7.0 - time * .19);
-          gl_FragColor = vec4(vTint, edge * vert * wisp * strength);
+          float edge = pow(abs(dot(normalize(vViewNormal), normalize(vViewDir))), 1.55);
+          float fresnelSoft = smoothstep(0.02, 0.88, edge);
+          float vert = smoothstep(0.0, .30, vUv.y) * (1.0 - smoothstep(.82, 1.0, vUv.y)) * pow(max(0.0, vUv.y), .72);
+          float wispA = .78 + .22 * sin(vUv.x * 18.8495 + time * .28 + vUv.y * 5.0) * cos(vUv.y * 7.0 - time * .19);
+          float wispB = .86 + .14 * sin(vUv.x * 31.4159 - time * .17 + vUv.y * 9.0) * sin(vUv.y * 4.5 + time * .23);
+          gl_FragColor = vec4(vTint, fresnelSoft * vert * wispA * wispB * strength);
         }
       `,
     });

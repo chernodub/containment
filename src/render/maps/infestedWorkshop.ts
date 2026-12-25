@@ -69,7 +69,7 @@ function millFloor(){
    diffuseColor.rgb+=vec3(.106,.06,.021)*(.65*lip+resin*grit);
   `).replace('#include <roughnessmap_fragment>',`
    #include <roughnessmap_fragment>
-   roughnessFactor=clamp(.78-.13*grit-.39*wet-.28*resin-.32*scratch,.21,.82);
+   roughnessFactor=clamp(.78-.12*grit-.46*wet-.34*resin-.34*scratch,.17,.84);
   `).replace('#include <normal_fragment_maps>',`
    #include <normal_fragment_maps>
    float cut=tooth*clamp((fract((p.x+p.y)/6.7)-.5)*7.,-1.,1.);
@@ -103,9 +103,26 @@ export const infestedWorkshop:MapBuilder=plan=>{
   const tissue=model.getObjectByName('tissue');
   if(tissue instanceof T.Mesh){
    const wet=litByMap(new T.MeshStandardMaterial({
-    name:'fresh-resin',vertexColors:true,metalness:.03,roughness:.245,
+    name:'fresh-resin',vertexColors:true,metalness:.06,roughness:.19,
    }));
    wet.userData.mapFinish=true;
+   const prevC=wet.onBeforeCompile,prevK=wet.customProgramCacheKey();
+   wet.onBeforeCompile=(shader,renderer)=>{
+    prevC.call(wet,shader,renderer);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+     if(surfacePaint.x>0.5){
+      // Organic warm-magenta backlit SSS (#06) + wet mucus Fresnel rim (#07).
+      float tNdotV=clamp(dot(geometryNormal,geometryViewDir),0.,1.);
+      float tFres=pow(1.-tNdotV,2.6);
+      vec3 sssLight=normalize(mat3(viewMatrix)*vec3(-8.,16.,6.));
+      float sssWrap=pow(clamp(dot(geometryViewDir,-sssLight)*0.6+0.4,0.,1.),2.0);
+      vec3 sssHue=mix(vec3(0.38,0.08,0.20),vec3(0.68,0.21,0.12),clamp(diffuseColor.r-diffuseColor.b,0.,1.));
+      reflectedLight.indirectDiffuse+=sssHue*(0.15*sssWrap+0.10*(1.-tNdotV));
+      reflectedLight.indirectSpecular+=vec3(0.24,0.16,0.22)*tFres*0.52;
+     }
+    `);
+   };
+   wet.customProgramCacheKey=()=>prevK+':workshop-tissue-sss';
    tissue.material=wet;
   }
   model.getObjectByName('lining')?.traverse(o=>{o.userData.ragdollCollision=false;});

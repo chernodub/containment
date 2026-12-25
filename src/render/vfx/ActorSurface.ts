@@ -66,7 +66,7 @@ export function actorSurface(materials: readonly T.MeshStandardMaterial[], frien
   const flash = { value: 0 }, dissolve = { value: 0 }, flashIntensity = { value: 1 };
   const rimColor = { value: new T.Color(friendly ? 0x8fd2ff : elite ? 0xc1d8e5 : 0x91b9d1) };
   const camouflage = { value: 1 }, deathStyle = { value: 0 };
-  const rimStrength = { value: friendly ? .085 : elite ? .24 : .19 };   // CREATURE23: a faint cool back-rim on the marine in crowds
+  const rimStrength = { value: friendly ? .115 : elite ? .26 : .21 };   // Crisp cool back-rim catchlight under ACES Filmic
   // LIGHT13 hierarchy: marine = brightest, most saturated figure (self-lit plates,
   // rig colour on top-facing armour, hot visor); creatures = dark masses with a
   // cool rim and hot lanterns. x: body value / plate lift, y: rig crown, z: emissive gain.

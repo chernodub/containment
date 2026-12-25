@@ -107,6 +107,9 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
       }
       ${marine ? 'outgoingLight += suitLights;' : ''}
       float rim = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.);
+      // Subtle directional Fresnel catchlight separates hero & brood silhouettes under ACES Filmic.
+      float rimKeyBias = smoothstep(-0.25, 0.85, dot(normalize(normal), normalize(vec3(-0.45, 0.62, 0.64))));
+      outgoingLight += ${marine ? 'vec3(0.72, 0.86, 1.0) * rim * (0.028 + 0.055 * rimKeyBias)' : 'vec3(0.48, 0.68, 0.82) * rim * (0.022 + 0.050 * rimKeyBias)'} * actorStageLight * actorCamouflage;
       ${uniforms.broodWounds ? woundFinish : ''}
       if (actorColdState > .5) {
         float frost = actorColdState > 1.5 ? .55 : .22;

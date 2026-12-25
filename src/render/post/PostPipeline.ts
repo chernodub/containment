@@ -31,7 +31,7 @@ export type AmbientOcclusionAlgorithm = 'contact' | 'gtao';
 // The bold outline uses the same taps and derivatives as the general pass.
 // Constant widths let the compiler discard the other styles' crease paths.
 const combatSwitches = Object.entries({
-  menuPresentation: 0, useAgX: 1, aoEnabled: 1, bloomEnabled: 1, lensEnabled: 1,
+  menuPresentation: 0, useAgX: 0, aoEnabled: 1, bloomEnabled: 1, lensEnabled: 1,
   atmosphereEnabled: 1, inkMode: 2, inkStrength: 1,
 });
 const combatFragment = combatSwitches.reduce((source, [name, value]) =>
@@ -237,7 +237,7 @@ export class PostPipeline {
   private height = 1;
   private time = 0;
   private disposed = false;
-  private agx = true;
+  private agx = false;
   private occlusionAlgorithm: AmbientOcclusionAlgorithm = 'gtao';
   private readonly savedClearColor = new Color();
   private readonly keyLightWorldDir = new Vector3(-0.5, 0.7, 0.5).normalize();
@@ -682,12 +682,12 @@ export class PostPipeline {
     const ao = this.target(1, 1);
     // F11: only red is consumed after denoise; retain identical half-float precision.
     const aoDenoised = this.target(1, 1);aoDenoised.texture.format=RedFormat;
-    const bloomDown = Array.from({ length: 3 }, (_, i) => {
+    const bloomDown = Array.from({ length: 4 }, (_, i) => {
       const target = this.target(1, 1);
       target.texture.name = `Containment bloom down ${i}`;
       return target;
     });
-    const bloomUp = Array.from({ length: 2 }, (_, i) => {
+    const bloomUp = Array.from({ length: 3 }, (_, i) => {
       const target = this.target(1, 1);
       target.texture.name = `Containment bloom up ${i}`;
       return target;
@@ -704,8 +704,8 @@ export class PostPipeline {
       tInput: { value: bloomDown[0].texture }, texelSize: { value: new Vector2(1, 1) },
     });
     const upsample = this.material(bloomUpsampleFragment, {
-      tLow: { value: bloomDown[2].texture }, tHigh: { value: bloomDown[1].texture },
-      texelSize: { value: new Vector2(1, 1) }, weight: { value: 0.55 },
+      tLow: { value: bloomDown[3].texture }, tHigh: { value: bloomDown[2].texture },
+      texelSize: { value: new Vector2(1, 1) }, weight: { value: 0.62 },
     });
     const distort = this.material(distortionFragment, {
       waves: { value: this.distortion.waves }, shapes: { value: this.distortion.shapes }, time: { value: 0 },
@@ -813,14 +813,24 @@ export class PostPipeline {
   private applyMood(material: ShaderMaterial): void {
     const u = material.uniforms;
     const grade = this.mood.grade;
+    // Calibrate ACES Filmic exposure, saturation, contrast, and shadow toe so warm highlights
+    // roll smoothly without crushing dark teal/steel details.
+    const aces = !this.agx;
+    const exposure = aces ? grade.exposure * 1.005 : grade.exposure;
+    const saturation = aces ? grade.saturation * 0.96 : grade.saturation;
+    const contrast = aces ? grade.contrast * 0.955 : grade.contrast;
     // Lift, gain and flashes are applied before the lookup. Rooms that
     // differ only in those inputs can share the prepared volume.
     const volume = this.resources?.grade;
-    if (volume) volume.key = [grade.exposure, grade.saturation, grade.contrast, grade.shadowTint, grade.highlightTint].join(',');
-    u.toneMappingExposure.value = grade.exposure;
-    u.saturation.value = grade.saturation;
-    u.contrast.value = grade.contrast;
-    u.lift.value.fromArray(grade.lift);
+    if (volume) volume.key = [aces ? 'aces' : 'agx', exposure, saturation, contrast, grade.shadowTint, grade.highlightTint].join(',');
+    u.toneMappingExposure.value = exposure;
+    u.saturation.value = saturation;
+    u.contrast.value = contrast;
+    if (aces) {
+      u.lift.value.set(grade.lift[0] + 0.0018, grade.lift[1] + 0.0024, grade.lift[2] + 0.0030);
+    } else {
+      u.lift.value.fromArray(grade.lift);
+    }
     u.gain.value.fromArray(grade.gain);
     u.shadowTint.value.setHex(grade.shadowTint);
     u.highlightTint.value.setHex(grade.highlightTint);
