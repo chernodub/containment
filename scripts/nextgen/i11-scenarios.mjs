@@ -19,6 +19,7 @@ export function registerI11Scenarios(scenarios) {
       await d.gotoRoom('reactor-vault',{version:2,rig:'cryo'});
       d.invulnerable(true);d.setInput({x:0,y:0,fire:false,angle:0,autoAim:false});
       const gl=r.renderer.getContext(),create=gl.createProgram;let programs=0;
+      d.finishExplosionCapture=()=>{gl.createProgram=create;};
       gl.createProgram=function(){programs++;if(guard)throw Error('I11 legacy native pool combat shader compile');return create.call(gl);};
       for(let n=0;n<600&&!g.pools.length;n++)d.step(50);
       if(!g.pools.length)throw Error('Native legacy Queen did not create an acid pool');
