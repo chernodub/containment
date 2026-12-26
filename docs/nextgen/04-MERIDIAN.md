@@ -10,7 +10,9 @@ Move with WASD or the arrow keys. X or a click uses a control in reach. Steer th
 
 Every spoken line has a speaker label and subtitles. Adjust or mute voices separately in **Settings**. The lamps, pulse monitors and local controls still tell you what to do with all sound off.
 
-Press J to pause on the latest line. Choose the play button beside any line to hear it again, including dialogue you skipped. Press it again to stop. Escape returns to the game where you left off. After a run, the transcript stays in **Details**. Visit **Headquarters → Service bays → Recordings** to play recovered messages and read their transcripts.
+Press J to pause on the latest line. Choose the play button beside any line to hear it again, including dialogue you skipped. Press it again to stop. Escape returns to the game where you left off.
+
+After a win or a loss, press I for **Details**. The **Dialogue** section lets you adjust master and dialogue volume, expand any chapter you reached and replay its lines before leaving the results screen. Visit **Headquarters → Service bays → Recordings** to play recovered messages and read their transcripts.
 
 The game saves at room boundaries. Continue can restart the awakening or the quiet part of a cleared room without paying the reward twice. Exchanges are reconstructed from the player's place in the script. Returning before the second key turns still requires a deliberate hold. Afterwards Continue takes the player into the defence.
 

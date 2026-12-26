@@ -102,8 +102,11 @@ export function createDialogueReview(root: HTMLElement, audio: AudioSystem) {
     } catch { ended(false); }
   }
 
-  function bind(voiceGuidance?: string) {
-    const guidance = audio.voiceMuted ? voiceGuidance || 'Check audio in Settings' : '';
+  function updateGuidance(voiceGuidance?: string) {
+    const location = root.querySelector('.dialogue-levels') ? '' : ' in Settings';
+    const guidance = audio.voiceMuted ? (voiceGuidance || 'Check audio') + location : '';
+    // A replay can still be waiting for a device unlock when the player mutes it.
+    if (guidance) stop();
     const notice = root.querySelector<HTMLElement>('.dialogue-muted');
     if (notice) {
       notice.hidden = !guidance;
@@ -112,6 +115,12 @@ export function createDialogueReview(root: HTMLElement, audio: AudioSystem) {
     for (const button of root.querySelectorAll<HTMLButtonElement>('[data-review-ids]')) {
       button.disabled = !!guidance;
       label(button, false, guidance);
+    }
+  }
+
+  function bind(voiceGuidance?: string) {
+    updateGuidance(voiceGuidance);
+    for (const button of root.querySelectorAll<HTMLButtonElement>('[data-review-ids]')) {
       button.onclick = () => void toggle(button);
       button.onkeydown = event => {
         if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault();
@@ -127,7 +136,7 @@ export function createDialogueReview(root: HTMLElement, audio: AudioSystem) {
   root.addEventListener('toggle', onToggle, true);
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('blur', stop);
-  return {bind, stop, dispose() {
+  return {bind, updateGuidance, stop, dispose() {
     stop();
     root.removeEventListener('toggle', onToggle, true);
     document.removeEventListener('visibilitychange', onVisibility);

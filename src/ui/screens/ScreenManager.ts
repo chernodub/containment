@@ -46,7 +46,8 @@ import {comboFor,createRewardJuice,type PickPlan} from '../rewardJuice';
 
 export type ScreenSettings = {
   render(): string;
-  bind(root: HTMLElement): void;
+  renderPlayback?(): string;
+  bind(root: HTMLElement, onGuidanceChange?: (guidance:string) => void): void;
   reset?(): void;
   readonly quality: 'high'|'low';
   readonly voiceGuidance?: string;
@@ -596,7 +597,7 @@ export function createScreens(context: ScreenContext) {
       card.addEventListener('focus',()=>positionBuildTooltip(card));
       card.addEventListener('pointerenter',()=>positionBuildTooltip(card));
     });
-    if (context.settings) context.settings.bind(root);
+    if (context.settings) context.settings.bind(root,recordings.updateGuidance);
     else {
       el('quality')?.addEventListener('change',event=>{
         legacyQuality=(event.target as HTMLSelectElement).value==='low'?'low':'high';
@@ -734,7 +735,8 @@ export function createScreens(context: ScreenContext) {
         :secondary.shopScreen(game,payout);
     }
     else if(status==='route') html=game.node.templateId==='manual-control-chamber'?secondary.destroyScreen():secondary.routeScreen(game,selectedRoute);
-    else html=secondary.resultsScreen(game,fieldRecord,fieldChange,stationOfferState,shownStationLinks,headquarters.debrief());
+    else html=secondary.resultsScreen(game,fieldRecord,fieldChange,stationOfferState,shownStationLinks,headquarters.debrief(),
+      game.campaign ? context.settings?.renderPlayback?.() : undefined);
     if (!infinite && !terminal && status === 'paused' && pauseTab === 'settings' && !graphicsBlocked) {
       const index=modes.indexOf(game.difficulty);
       const controls=`<aside class="pause-difficulty"><b>Difficulty: ${game.difficulty==='story'?'Relaxed':game.difficulty}</b>${pendingDifficulty?`<p>Change to ${pendingDifficulty==='story'?'Relaxed':'Standard'}? You cannot raise difficulty during this expedition.</p><button id="difficulty-confirm" class="secondary">Confirm easier mode</button><button id="difficulty-cancel" class="secondary">Cancel</button>`:modes.slice(0,index).map(mode=>`<button class="secondary" data-easier="${mode}">Change to ${mode==='story'?'Relaxed':'Standard'}</button>`).join('')}</aside>`;

@@ -6,7 +6,7 @@ import {loadAudioPreferences, saveAudioPreferences} from '../game/audio/preferen
 import {GRAPHICS_PRESETS, GRAPHICS_OPTION_CHOICES, type GraphicsOptions} from '../render/graphicsOptions';
 import {getGraphicsOptions, playUiCue, setGraphicsOptions, setGraphicsTier} from './gameAdapter';
 import {syncFullscreenControls} from './fullscreen';
-import {renderSettings} from './settingsView';
+import {playbackLevels, renderSettings} from './settingsView';
 
 export const UI_STORAGE_KEY = 'containment.ui.v1';
 type PreferenceStorage = Pick<Storage, 'getItem' | 'setItem'> | null;
@@ -130,23 +130,32 @@ export function createSettings({renderer, audio, storage}: {renderer: DepthRende
   const settings = {
     get quality(): GraphicsTier {return state.tier;},
     get voiceGuidance(): string {
-      if (sound.muted) return 'Unmute sound in Settings';
-      if (!sound.master) return 'Raise master volume in Settings';
-      if (state.voiceMuted) return 'Unmute dialogue in Settings';
-      if (!state.voice) return 'Raise dialogue volume in Settings';
+      if (sound.muted) return 'Unmute sound';
+      if (!sound.master) return 'Raise master volume';
+      if (state.voiceMuted) return 'Unmute dialogue';
+      if (!state.voice) return 'Raise dialogue volume';
       return '';
     },
     get preferences(): GameplayPreferences {return preferences;},
     /** Runtime values respect OS motion preferences without overwriting player choices. */
     get effectiveGraphicsOptions(): GraphicsOptions {return effectiveGraphics();},
     render(): string {return renderSettings({state, sound, reducedMotion: media?.matches ?? false});},
+    renderPlayback(): string {return playbackLevels(state, sound);},
     apply(): void {
       setGraphicsTier(renderer, state.tier);
       applyGraphics();
       applyAudio();
     },
-    bind(nextRoot: HTMLElement): void {
+    bind(nextRoot: HTMLElement, onGuidanceChange?: (guidance: string) => void): void {
       unbind(); root = nextRoot;
+      let guidance = settings.voiceGuidance;
+      const updateLevels = () => {
+        applyAudio();
+        if (guidance !== settings.voiceGuidance) {
+          guidance = settings.voiceGuidance;
+          onGuidanceChange?.(guidance);
+        }
+      };
       const dial = root.querySelector<HTMLButtonElement>('#title-audio');
       if (dial) bindVolumeDial(dial,sound,(next,tick)=>{
         sound = next; applyAudio(); saveAudioPreferences(storage,sound);
@@ -166,11 +175,11 @@ export function createSettings({renderer, audio, storage}: {renderer: DepthRende
         } else if (key === 'master') {
           const value = Number(input.value) / 100;
           if (!Number.isFinite(value) || value < 0 || value > 1) return;
-          sound = {...sound, master: value}; applyAudio(); saveAudioPreferences(storage, sound);
+          sound = {...sound, master: value}; updateLevels(); saveAudioPreferences(storage, sound);
         } else if (key === 'music' || key === 'effects' || key === 'voice') {
           const value = Number(input.value) / 100;
           if (!Number.isFinite(value) || value < 0 || value > 1) return;
-          state = {...state, [key]: value}; applyAudio(); persist();
+          state = {...state, [key]: value}; updateLevels(); persist();
         } else if (key === 'combatTextDensity') {
           if (input.value !== 'full' && input.value !== 'reduced') return;
           state = {...state, combatTextDensity: input.value};
@@ -205,7 +214,7 @@ export function createSettings({renderer, audio, storage}: {renderer: DepthRende
             sound = {...sound, muted: !sound.muted};
             saveAudioPreferences(storage, sound);
           }
-          applyAudio(); sync();
+          updateLevels(); sync();
           void audio.unlock();
           playUiCue(audio, 'toggle');
         }

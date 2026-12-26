@@ -318,6 +318,21 @@ body[data-state=complete]:has([data-memorial]):not(:has(.result-details[open])) 
   letter-spacing: normal;
 }
 #overlay .dialogue-muted { margin-left: .6em; }
+#overlay .dialogue-levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 8px clamp(18px, 2.4vw, 36px);
+  margin: 8px 0 12px;
+  padding: 12px 16px;
+  background: var(--fd-glass);
+  box-shadow: var(--fd-inset);
+  border-radius: 6px;
+}
+#overlay .dialogue-levels :is(input, button) { scroll-margin-block: 2em; }
+#overlay .dialogue-levels :is(input, button):focus-visible {
+  outline: 2px solid var(--fd-paper);
+  outline-offset: 2px;
+}
 #overlay .hq-aside .review-failure { color: var(--run-stamp); }
 #overlay .hq-aside #hq-listen { margin-top: 10px; }
 #overlay .hq-aside #hq-listen canvas { width: min(7.5vw, 112px); height: 20px; flex: 0 1 auto; min-width: 24px; }

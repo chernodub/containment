@@ -93,7 +93,7 @@ export function clearRoomRecord(game: DepthGame): string {
 }
 
 /** Skipping a beat never removes it from the pause archive, including on Continue. */
-export function pauseRoomRecords(game: DepthGame): string {
+export function pauseRoomRecords(game: DepthGame, playback = ''): string {
   if (!game.storyRoom) return '';
   const visited = new Set(generateRun(game.expedition.run.seed, game.expedition.run.version, game.expedition.run.roomOrder).nodes.filter(node => node.id === game.node.id || game.expedition.run.completedNodeIds.includes(node.id)).map(node => node.templateId));
   const records = ROOM_STORY_ROUTE.filter(room => visited.has(room.templateId));
@@ -108,8 +108,10 @@ export function pauseRoomRecords(game: DepthGame): string {
         ${lines.map(transcriptLine).join('')}</details>`;
     };
     const chapters = records.reverse().map(entry).join('');
+    // The title ends this run's transcript. Keep its audio controls here on the debrief.
+    const levels = playback ? `<div class="system-settings dialogue-levels" role="group" aria-label="Audio settings">${playback}</div>` : '';
     return chapters ? `<section class="room-record-archive dialogue-archive" aria-label="Dialogue">
-      <h3>Dialogue <small class="dialogue-muted" hidden></small></h3>${chapters}</section>` : '';
+      <h3>Dialogue <small class="dialogue-muted" role="status" hidden></small></h3>${levels}${chapters}</section>` : '';
   }
   const entry = (room: StoryRoom) => `<details><summary>${room===current?'Current room':escape(room.name)}</summary>${recordText(room)}</details>`;
   return `<section class="room-record-archive" aria-label="Room records"><h3>Room records</h3>${current ? entry(current) : ''}${earlier.length ? `<details class="earlier-records"><summary>Earlier records · ${earlier.length}</summary>${earlier.map(room => entry(room)).join('')}</details>` : ''}</section>`;
