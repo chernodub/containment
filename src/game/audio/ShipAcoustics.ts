@@ -113,9 +113,12 @@ export class ShipAcoustics {
     // Let the motor recede with the carrier. Bring it back when the
     // mercenary physically engages the lift, after his last unanswered call.
     const disconnected = beat === 'shaft-loss' || beat === 'shaft-dark' || beat === 'shaft-crank';
-    this.level(this.air, this.airLevel * scale * (disconnected ? .65 : 1), now);
+    // At the bedside the glass is close. Back in the suit, its periodic
+    // cracks should sit behind the score and leave the treble for warnings.
+    const glass = this.mix === 'normal' && (this.room === 'awakening-bay' || this.room === 'passenger-vault');
+    this.level(this.air, this.airLevel * scale * (disconnected || glass ? .65 : 1), now);
     const bedside = beat === 'vault-online' || beat === 'vault-mara' || beat === 'vault-promise';
-    const cutoff = pod ? 370 : intimate ? 950 : bedside || disconnected ? 1370 : 4600;
+    const cutoff = pod ? 370 : intimate ? 950 : bedside || disconnected ? 1370 : glass ? 1750 : 4600;
     if (cutoff !== this.airCutoff) {
       this.air.lowpass?.frequency.setTargetAtTime(cutoff, now, .17);
       this.airCutoff = cutoff;
