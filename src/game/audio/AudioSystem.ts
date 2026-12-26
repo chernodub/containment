@@ -959,7 +959,7 @@ export class AudioSystem implements GameAudioDirector {
     // Let the first jaw lock on either side cut through. When a pack keeps
     // advancing, the following calls on that flank should not push the
     // rifle and score back continuously. Preserve the actual strike clock.
-    const key = family + ':' + phase;
+    const key = family + ':' + phase + (elite ? ':elite' : '');
     const pack = !elite && phase !== 'death' && (swarm || family === 'stalker');
     const flank = pack ? key + (pan < 0 ? ':left' : ':right') : '';
     const repeat = pack && (this.context?.currentTime ?? 0) - (this.lastPlayed.get(flank) ?? -Infinity)
@@ -969,11 +969,11 @@ export class AudioSystem implements GameAudioDirector {
     // both this envelope and the enemy's warning, including mid-windup changes.
     const voice = this.playSfx(route.clipId, {
       bus: route.bus, level, priority: route.priority, pan, distance, duckOnDanger: !repeat,
-      group: swarm ? 'swarm' : key, stealOldest: warning,
+      group: swarm && !elite ? 'swarm' : key, stealOldest: warning,
       rate: pitch * (warning ? this.hostileTimeScale : Math.sqrt(this.hostileTimeScale)),
       duration: windup ? windup * pitch : undefined,
       minDistanceGain: warning ? .58 : undefined,
-    }, elite ? key + ':elite' : key, route.interval, false, recipe);
+    }, key, route.interval, false, recipe);
     if (voice && pack) this.lastPlayed.set(flank, voice.start);
     return voice;
   }

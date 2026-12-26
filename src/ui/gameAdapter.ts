@@ -474,6 +474,18 @@ export function forwardAudioEffect(audio: LegacyAudio, effect: GameEffect, liste
     if (effect.type === 'hit' && effect.plateBroken && effect.targetId !== undefined) {
       getPlateBrokenIds(audio).add(effect.targetId);
     }
+    // Ordinary strikes omit the rank that special powers and deaths carry.
+    // Use the room's existing snapshot, falling back only for a new arrival.
+    // Keep the visual warning's weight independent of the audio treatment.
+    if ((effect.type === 'enemy-warning' || effect.type === 'enemy-attack') && effect.id !== undefined && effect.id >= 0) {
+      const state = audioLifecycles.get(audio);
+      if (state && state.revision === state.game.roomRevision) {
+        const source = state.room?.enemies.get(effect.id) ?? state.game.enemies.getSnapshot(effect.id);
+        if (source?.elite || source?.champion) {
+          effect = {...effect, elite: effect.elite || source.elite, guardian: source.champion ?? effect.guardian};
+        }
+      }
+    }
     audio.handleEffect(effect, listener);
     return;
   }
