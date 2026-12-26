@@ -123,7 +123,7 @@ const smooth = (from: number, to: number, value: number) => {const t = Math.min(
 type Burst = {
     node: HTMLElement; tag: HTMLElement; half: number; life: number; hold: number; span: number;
     x: number; y: number; point: ScreenPoint; order: number; shift?: number; tagX: number; tagY: number;
-    optional?: boolean; shown?: boolean; bodies?: readonly number[]; side?: number;
+    optional?: boolean; shown?: boolean; bodies?: readonly number[]; side?: number; firstFor?: Capstone;
 };
 type CardTag = Burst & {key: string; glyph: HTMLElement; label: HTMLElement; count: HTMLElement};
 /** First payments stay queued through a pause or room change. A payment that moves off screen can follow the marine. */
@@ -328,6 +328,7 @@ export class CapstoneFeedback {
         const burst = this.bursts.find(entry => entry.life <= 0) ?? this.bursts.reduce((oldest, entry) => entry.life < oldest.life ? entry : oldest);
         burst.life = first ? BURST_SECONDS * (1 - FULL_AT) : BURST_SECONDS; burst.hold = first ? FIRST_HOLD : 0; burst.x = x; burst.y = y;
         burst.order = ++this.sequence; burst.shift = undefined;
+        burst.firstFor = first ? id : undefined;
         color(burst.node, id);
         const countLabel = badge(count);
         burst.tag.innerHTML = `<em class="pic">${pictogramSvg(pictogramOf(id))}</em>${countLabel ? `<em class="count">${countLabel}</em>` : ''}`;
@@ -386,6 +387,13 @@ export class CapstoneFeedback {
         shown.length = 0;
         for (const burst of this.bursts) {
             if (burst.life <= 0) continue;
+            // A first use already on the HUD must not look like a second hit.
+            // Queued first uses and real repeats still mark their own contacts.
+            if (burst.firstFor && burst.firstFor === this.reading) {
+                burst.life = 0;
+                burst.node.hidden = true;
+                continue;
+            }
             if (burst.hold > 0) burst.hold -= dt; else burst.life -= dt;
             const point = burst.life > 0 ? projectWorld(this.renderer, burst.x, burst.y, burst.point, .6) : undefined;
             if (!point?.visible) {burst.node.hidden = true; continue;}
@@ -679,6 +687,7 @@ export class CapstoneFeedback {
     }
     tick(dt: number, key?: Readonly<ScreenBox>) {
         this.checkRun();
+        this.tickCallout(dt);
         this.tickBursts(dt, key);
         if (this.returnReadoutLife > 0) {
             this.returnReadoutLife = Math.max(0, this.returnReadoutLife - dt);
@@ -693,6 +702,8 @@ export class CapstoneFeedback {
             if (next === .4) this.pulses.delete(id);
             else this.pulses.set(id,next);
         }
+    }
+    private tickCallout(dt: number) {
         this.life = Math.max(0,this.life-dt);
         if (this.life) return;
         this.reading=undefined;
