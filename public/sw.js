@@ -179,7 +179,10 @@ async function handleAsset(request, url, rel) {
 
   const cacheKey = cacheUrlFor(url, hash);
   const cache = await openCacheSafe(ASSET_CACHE);
-  if (cache) {
+  // A decoder may have rejected an apparently successful response. Honor
+  // an explicit reload at both cache layers and replace the old copy below.
+  const reload = request.cache === 'reload';
+  if (cache && !reload) {
     const cached = await cache.match(cacheKey);
     if (cached) return cached;
 
@@ -203,7 +206,7 @@ async function handleAsset(request, url, rel) {
 
   try {
     const response = await fetch(cacheKey, {
-      cache: 'no-cache',
+      cache: reload ? 'reload' : 'no-cache',
       credentials: request.credentials,
     });
     if (cache && response.ok && response.status === 200) {

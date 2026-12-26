@@ -21,19 +21,35 @@ export class PresentationBank {
   private async open() {
     if (this.disposed || performance.now() < this.retryAfter) throw new Error('Presentation unavailable');
     if (this.loaded) return this.loaded;
-    return this.loading ??= this.fetchData().catch(error => {
+    if (this.loading) return this.loading;
+    const transfer = this.fetchData().catch(error => {
       this.loading = undefined;
       this.retryAfter = performance.now() + 3000;
       throw error;
     });
+    // Let startup fall back to procedural cues on a slow link. A retry can
+    // join the same download instead of losing all progress every 45 seconds.
+    if (this.retryAfter) return this.loading = transfer;
+    let timer: ReturnType<typeof setTimeout>;
+    const startup = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        if (!this.disposed) this.loading = transfer;
+        reject(new Error('Presentation still downloading'));
+      }, 45000);
+    });
+    return this.loading = Promise.race([transfer, startup]).finally(() => clearTimeout(timer));
   }
 
   private async fetchData(): Promise<Data> {
     const controller = this.fetchController = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 45000);
+    const timeout = setTimeout(() => controller.abort(), 180000);
     let bytes: ArrayBuffer;
     try {
-      const response = await fetch(import.meta.env.BASE_URL + 'assets/audio/meridian.bin', {signal: controller.signal});
+      // The service worker may have stored an incomplete HTTP 200 before
+      // we saw its index. Refill that entry after a failed transfer.
+      const response = await fetch(import.meta.env.BASE_URL + 'assets/audio/meridian.bin', {
+        signal: controller.signal, cache: this.retryAfter ? 'reload' : 'default',
+      });
       if (!response.ok) throw new Error('Presentation unavailable');
       bytes = await response.arrayBuffer();
     } finally {

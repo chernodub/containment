@@ -68,7 +68,9 @@ python tools/audio/meridian/trailer.py
 
 [session.mjs](session.mjs) resolves the current script, action briefs and procedural gestures. [conform.py](conform.py) reads the private takes, checks each selected recording against its receipt and writes the game track, inventory, duration table and [provenance](provenance.json). Review these together. The provenance maps each presentation ID to selected take IDs and each take to its UTC recording date, model and SHA-256. It omits credentials, account identifiers and provider request IDs.
 
-The game track is one indexed resource with speech envelopes and timed effects reels. Effects and dialogue use 32 kHz audio, music uses 44.1 kHz stereo. Guard audio on loops and a timing mark before each reel keep codec priming out of play. A partial response is discarded and retried. The browser decodes locally and uses the game's own procedural cues when a recording is unavailable. The dev server excludes the session directory. Do not copy the source sessions into the public tree.
+The game track is one indexed resource with speech envelopes and timed effects reels. Effects and dialogue use 32 kHz audio, music uses 44.1 kHz stereo. Guard audio on loops and a timing mark before each reel keep codec priming out of play. The browser decodes locally and uses the game's own procedural cues when a recording is unavailable. The dev server excludes the session directory. Do not copy the source sessions into the public tree.
+
+On slow connections the game stops waiting for the track after 45 seconds. The download can continue for up to three minutes in total. A failed transfer or a truncated response triggers a fresh request that bypasses the browser and service worker caches. For a production rehearsal, use `?debug=1&sw=1` to include the deployed cache behavior.
 
 ### Recording new material costs credits
 
