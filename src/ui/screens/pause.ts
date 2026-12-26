@@ -6,10 +6,10 @@ import type {InfiniteSnapshot} from '../../game/infinite/types';
 import type {TemplateId} from '../../game/roguelike/types';
 import {DIVISIONS} from '../../game/roguelike/divisions';
 import {RIG_CATALOG} from '../../game/abilities/catalog';
-import {getAbilities, getInfinite, getInfiniteBest, getRunStats, survivalTime} from '../gameAdapter';
+import {getCampaign, getAbilities, getInfinite, getInfiniteBest, getRunStats, survivalTime} from '../gameAdapter';
 import {isFullscreenActive, isFullscreenSupported} from '../fullscreen';
 import {icon} from '../icons';
-import {pauseRoomRecords} from '../storyPresentation';
+import {meridianObjective, pauseRoomRecords} from '../storyPresentation';
 import {studioImage} from '../studioArt';
 import {assistToggles} from './infinite';
 import {escapeHtml, infiniteMark} from './initialTemplates';
@@ -22,6 +22,7 @@ const TABS: ReadonlyArray<readonly [PauseTab, string, string]> = [
   ['resume','Mission','target'], ['loadout','Loadout','loadout'], ['weapons','Weapons','rifle'],
   ['settings','Settings','settings'], ['controls','Controls','keyboard'],
 ];
+const ENDING_TABS = TABS.filter(([tab]) => tab !== 'loadout' && tab !== 'weapons');
 
 /** Each Infinite deck reuses the nearest authored establishing shot. */
 const DECK_ART: Partial<Record<TemplateId, string>> = {
@@ -94,20 +95,30 @@ function storyMission(game: DepthGame): string {
   const {name} = ROOM_TEMPLATES[game.node.templateId];
   const depth = game.node.depth + 1;
   const sectors = runLength(game.expedition.run.version);
+  const scene = getCampaign(game);
+  if (scene?.destroyed) return `<section class="pause-card">
+      <header><h3>Meridian destroyed</h3></header>
+      <strong>New Earth received the warning.</strong>
+      <p>All 4,111 passengers and the mercenary died aboard Meridian.</p>
+    </section>
+    ${pauseRoomRecords(game)}`;
+  const objective = scene ? scene.action?.verb ?? (scene.stage === 'finale' ? 'Overload locked' : meridianObjective[scene.room])
+    : game.storyRoom?.objective ?? '';
   const rig = getAbilities(game)?.rig ?? 'breacher';
   return `<section class="pause-hero" data-element="${RIG_CATALOG[rig].element}">
-      ${roomBackdrop(game.node.templateId)}${marinePortrait(rig, 'pause-marine')}
+      ${roomBackdrop(game.node.templateId)}${scene?.unarmed ? '' : marinePortrait(rig, 'pause-marine')}
       <div class="pause-hero-copy">
         <span class="eyebrow">Sector ${serial(depth)} / ${sectors}
           <i class="pause-route" aria-hidden="true" style="--sectors:${sectors};--through:${100 * depth / sectors}%"></i>
         </span>
         <h3>${name}</h3>
-        <p class="pause-objective">${escapeHtml(game.storyRoom?.objective ?? '')}</p>
+        <p class="pause-objective">${escapeHtml(objective)}</p>
         <p>${escapeHtml(game.storyRoom ? conciseStoryStatus(game.storyStatus) : '')}</p>
       </div>
     </section>
+    ${scene ? pauseRoomRecords(game) : ''}
     <section class="pause-card pause-suit" aria-label="Suit">${suitState(game)}</section>
-    ${pauseRoomRecords(game)}`;
+    ${scene ? '' : pauseRoomRecords(game)}`;
 }
 
 export const pauseMission = (game: DepthGame) => {
@@ -116,19 +127,23 @@ export const pauseMission = (game: DepthGame) => {
 };
 
 function expeditionHeader(game: DepthGame, active: PauseTab): string {
+  if (getCampaign(game)?.destroyed) return 'Meridian <span>Expedition complete</span>';
   if (active !== 'resume') return `Sector ${serial(game.node.depth + 1)} / ${runLength(game.expedition.run.version)} <span>${ROOM_TEMPLATES[game.node.templateId].name}</span>`;
   // The Mission panel already shows this room. Use the header for the whole run.
   const stats = getRunStats(game);
   const elapsed = Object.values(stats.roomTimeMs).reduce((sum, ms) => sum + ms, 0);
-  return `Expedition · ${game.difficulty} <span>${stats.kills.total} ${stats.kills.total === 1 ? 'kill' : 'kills'}</span><span>${survivalTime(elapsed / 1000)} combat</span>`;
+  return `${game.campaign?'Meridian':'Expedition'} · ${game.difficulty==='story'?'Relaxed':game.difficulty} <span>${stats.kills.total} ${stats.kills.total === 1 ? 'kill' : 'kills'}</span><span>${survivalTime(elapsed / 1000)} combat</span>`;
 }
 
 /** One frame for every tab, so Resume and the exit keep their place. */
 export function pauseFrame(game: DepthGame, active: PauseTab, panel: string, graphicsLost: boolean): string {
   const run = getInfinite(game);
+  const ending = getCampaign(game)?.destroyed;
+  const tabs = ending ? ENDING_TABS : TABS;
   const location = run ? `${infiniteMark} Infinite <span>Wave ${run.wave} · ${survivalTime(game.elapsed)}</span>`
     : expeditionHeader(game, active);
   const note = run ? 'Leaving ends this run. Your expedition checkpoint stays safe.'
+    : ending ? game.checkpointWarning || 'Returning to the title skips the rest of the ending.'
     : game.checkpointWarning || (game.checkpointNote.startsWith('Checkpoint saved') ? 'Checkpoint saved · leaving resumes last room boundary' : 'No checkpoint yet · clear this room to save');
   const fullscreenActive = isFullscreenActive();
   const fullscreenSupported = isFullscreenSupported();
@@ -136,12 +151,12 @@ export function pauseFrame(game: DepthGame, active: PauseTab, panel: string, gra
   const fullscreenHint = fullscreenSupported ? `${fullscreenAction} (F11 or Alt+Enter)` : 'Fullscreen is unavailable in this browser';
   return `<section class="panel pause-panel screen-enter">
     <div class="screen-heading"><h2>${graphicsLost ? 'Restoring graphics…' : 'Paused'}</h2><div class="pause-heading-meta"><span class="pause-location">${location}</span><button id="pause-fullscreen" type="button" class="icon-button pause-fullscreen" data-fullscreen-toggle aria-pressed="${fullscreenActive}" aria-label="${fullscreenAction}" title="${fullscreenHint}"${fullscreenSupported ? '' : ' disabled'}>${icon(fullscreenActive ? 'exit-fullscreen' : 'fullscreen')}</button></div></div>
-    <div class="pause-nav"><div class="pause-tabs" role="tablist" aria-label="Pause menu">${TABS.map(([tab, label, mark]) =>
+    <div class="pause-nav"><div class="pause-tabs" role="tablist" aria-label="Pause menu"${ending ? ` style="grid-template-columns:repeat(${tabs.length}, minmax(0, 1fr))"` : ''}>${tabs.map(([tab, label, mark]) =>
       `<button id="tab-${tab}" role="tab" data-tab="${tab}" data-pause-tab="${tab}" aria-selected="${active === tab}" aria-controls="pause-tabpanel" tabindex="${active === tab ? '0' : '-1'}">${icon(mark)}${label}</button>`).join('')}</div>
       <span class="pause-nav-hint" aria-hidden="true"><kbd>←</kbd><kbd>→</kbd> Switch tabs</span></div>
     <div id="pause-tabpanel" role="tabpanel" aria-labelledby="tab-${active}" tabindex="0">${panel}</div>
     <footer class="pause-footer"><button id="resume" class="primary" ${graphicsLost ? 'disabled' : ''}>Resume <kbd>Esc</kbd></button>${graphicsLost ? '<button id="recover" class="secondary">Reload game</button>' : ''}
       <button id="menu" class="${run ? 'danger-button' : 'secondary'}" aria-describedby="pause-note">${run ? `End run ${icon('close')}` : `Return to title ${icon('arrow', 'screen-arrow')}`}</button>
-      <p id="pause-note" class="save-note" role="status" title="${escapeHtml(run ? note : game.checkpointNote)}">${escapeHtml(note)}</p></footer>
+      <p id="pause-note" class="save-note" role="status" title="${escapeHtml(run || ending ? note : game.checkpointNote)}">${escapeHtml(note)}</p></footer>
   </section>`;
 }

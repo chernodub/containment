@@ -4,6 +4,8 @@ import {lightCeiling,litByMap} from './light';
 import {loadMapModel,shine,type TintCopy} from './model';
 import {slidingDoor} from './door';
 import {coldVapour} from './vapour';
+import {hoistReceiver} from './hoistReceiver';
+import {bayRecovery} from './bayRecovery';
 import {hatchGlow} from './hatches';
 
 /**
@@ -87,6 +89,8 @@ function floorFinish(cork:boolean){
 
 export const awakeningBay:MapBuilder=plan=>{
  const root=new T.Group();root.name='map-'+plan.id;
+ const eye=hoistReceiver(root);
+ const recovery=bayRecovery(root,LIGHT.washes!);
  const thawClock=new T.Uniform(0);
  let exit:ReturnType<typeof slidingDoor>|undefined;
  const ready=loadMapModel(plan.id,sleeper).then(model=>{
@@ -148,7 +152,9 @@ export const awakeningBay:MapBuilder=plan=>{
    {x:28.8,y:4,z:3,color:0xffb26a,power:330,distance:7},
    {x:35.5,y:9,z:29.5,color:0xffbe8c,power:360,distance:14.4},
   ],
-  update({time,dt,exitOpen,snapExit,reducedMotion,incoming}){
+  update({time,dt,exitOpen,snapExit,reducedMotion,incoming,campaign}){
+   eye.update(campaign,reducedMotion);
+   recovery.update(campaign,reducedMotion);
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    if(!reducedMotion){thawClock.value=time;vapour.update(time);}
    hatches.update(time,dt,incoming,reducedMotion);

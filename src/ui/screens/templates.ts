@@ -6,6 +6,7 @@ import {ARSENAL,evolutions,FORMS,FUSIONS,REACTIONS} from '../../game/roguelike/e
 import {launchName} from '../headquarters/progress';
 import {pauseAssists, pauseFrame, pauseMission, type PauseTab} from './pause';
 import {getInfinite, isInfiniteGame} from '../gameAdapter';
+import {pauseRoomRecords} from '../storyPresentation';
 import { createBuild } from '../../game/roguelike/builds';
 import {stationMove} from '../stations/gunnery';
 import type {BuildState,RunState} from '../../game/roguelike/types';
@@ -1191,7 +1192,7 @@ export function buildRecap(game: DepthGame): string {
 export type {PauseTab} from './pause';
 export function pauseScreen(game: DepthGame, active: PauseTab, settings: string, graphicsLost: boolean): string {
   const infinite = getInfinite(game);
-  const panel = active==='resume'?pauseMission(game):active==='loadout'?buildIcons(game):active==='weapons'?pauseWeapons(game):active==='settings'?settings:(infinite?pauseAssists(infinite):'')+controlsScreen();
+  const panel = active==='resume'?pauseMission(game):active==='loadout'?buildIcons(game):active==='weapons'?pauseWeapons(game):active==='settings'?settings:(infinite?pauseAssists(infinite):game.campaign?'<p class="story-controls">Meridian &nbsp; <kbd>X</kbd> Interact · <kbd>Enter</kbd> Next line · <kbd>C</kbd> Skip dialogue · <kbd>J</kbd> Review</p>':'')+controlsScreen(!!game.campaign);
   return pauseFrame(game,active,panel,graphicsLost);
 }
 
@@ -1338,7 +1339,8 @@ export function resultsScreen(game: DepthGame, fieldRecord?:FieldRecord, fieldCh
   const actions=`<div class="result-actions"><button id="start" class="primary">${profile} ${arrow()}</button>${shortcut}<button id="menu" class="quiet">Return to title</button>${complete?'':aside?.face??''}</div>`;
   const goalFirst=!complete&&fieldRecord&&!game.expedition.run.recipePin?`<div class="field-record field-record-goal">${nextGoal(game,fieldRecord,fieldChange?.newLiaisons[0])}</div>`:'';
   const report = complete ? undefined : incomingDamageReport(game, stats);
-  const folded=`${report?.details??''}${aside?.fold??''}${goalFirst}${fieldRecord?fieldRecordRecap(game,fieldRecord,fieldChange,complete):''}${resultsRunRecord(game)}${padDebrief}${stationDebrief}`;
+  const dialogue=game.campaign?pauseRoomRecords(game):'';
+  const folded=`${report?.details??''}${dialogue}${aside?.fold??''}${goalFirst}${fieldRecord?fieldRecordRecap(game,fieldRecord,fieldChange,complete):''}${resultsRunRecord(game)}${padDebrief}${stationDebrief}`;
   const heading = report ? `<div class="defeat-summary">
     <header class="defeat-scene">
       ${roomBackdrop(game.node.templateId)}${marinePortrait(getAbilities(game)?.rig??'breacher','defeat-marine')}

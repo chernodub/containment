@@ -93,7 +93,7 @@ function roomWagerReward(game:DepthGame){
 }
 export const getAbilityRechargeRate=(game:DepthGame)=>game.activeHazard==='jam'?DRAFT_TUNING.hazard.rechargeRate:1;
 export function getHazardCostLabel(game:DepthGame) {
- if (game.status!=='playing'||!game.activeHazard) return '';
+ if (game.status!=='playing'||game.inScene||!game.activeHazard) return '';
  if (game.activeHazard==='jam') return `Ability recharge −${hazardPercent(1-DRAFT_TUNING.hazard.rechargeRate)}%`;
  if (game.activeHazard!=='lockout') return hazardCost(game.activeHazard);
  const ability=game.hazardLockAbility,left=game.hazardLockRemainingMs;
@@ -201,6 +201,9 @@ export function getUiPhase(game: DepthGame): string {
 }
 
 export const isInfiniteGame = (game: DepthGame) => game.status !== 'menu' && !!game.node.arena;
+export const getCampaign = (game: DepthGame) => game.campaign;
+/** Meridian settles at destruction. Its closing shots still run under playing or paused. */
+export const isExpeditionWon = (game: DepthGame) => game.status === 'complete' || getCampaign(game)?.destroyed === true;
 export const getInfinite = (game: DepthGame): InfiniteSnapshot | undefined => game.infinite;
 export const getInfiniteBest = (game: DepthGame): number => game.infiniteBest;
 export const startInfinite = (game: DepthGame, rig: RigId, seed: number, assists: InfiniteAssists) => game.startInfinite(rig, seed, assists);
@@ -257,7 +260,7 @@ export function createPlacementPreview(): UiPlacementPreview {
 /** Read the same native range clamp, wall orientation and augment offsets as the power slot. */
 export function readPlacementPreview(game: DepthGame, aim: {x:number;y:number} | null, out: UiPlacementPreview): boolean {
   const snapshot=getAbilities(game),slot=snapshot?.slots?.power;
-  if (game.status!=='playing'||!slot||slot.id===game.hazardLock||!placementAbilities.has(slot.id)) return false;
+  if (game.status!=='playing'||game.inScene||!slot||slot.id===game.hazardLock||!placementAbilities.has(slot.id)) return false;
   // Ice Road is traversable and aligned with aim; the retained Glacier preview can only promise a perpendicular barrier.
   // Native placement still validates the road strip; suppress that misleading presentation until a strip preview exists.
   const road=slot.id==='glacier'&&game.combat.hasMutation('ice-road');
@@ -311,7 +314,7 @@ export function placementPointer(renderer: DepthRenderer, game: DepthGame, x:num
 
 export function getHeadquartersReturn(game:DepthGame) {
   const {run}=game.expedition, infinite=getInfinite(game);
-  const won=game.status==='complete';
+  const won=isExpeditionWon(game);
   const completed=infinite?[]:generateRun(run.seed,run.version,run.roomOrder).nodes.filter(node=>run.completedNodeIds.includes(node.id)||won&&node.id===run.currentNodeId);
   const guardians=completed.flatMap(node=>progressionFor(node).guardianKind??[]);
   return {kills:getRunStats(game).kills.byFamily,guardians,clears:completed.length,story:!infinite&&run.version===3,
@@ -527,7 +530,9 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
   // encounter, reward and checkpoint edges until the room is ready.
   const suspended = options.paused ?? (game.status === 'paused');
   const paused = suspended || !!options.loading;
-  const playing = game.status === 'playing' && !options.loading;
+  const scene=getCampaign(game);
+  const silentEnding=!!scene && isExpeditionWon(game);
+  const playing = game.status === 'playing' && !options.loading && !silentEnding;
   if (playing && !paused && capstoneCues.delete(game)) playPresentationCue(audio, 'capstone-reveal');
   const boss = game.boss.snapshot;
   const intensity = playing ? Math.min(1, game.enemies.activeCount / 12 + (boss.active ? .3 : 0)) : 0;
@@ -553,13 +558,25 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
     walker: playing && !paused && !abilities.dashing ? game.player : undefined,
     danger: playing ? Math.max(0, Math.min(1, 1 - game.combat.snapshot.health / Math.max(1, maximum))) : 0,
     hostileTimeScale: playing ? abilities.hostileTimeScale : 1, paused: suspended});
+  if (!options.loading && audio.syncCampaign) {
+    const active=scene?.quiet && (game.status==='playing' || game.status==='paused');
+    if (active) {
+      const beat=scene.current;
+      const mix=scene.stage==='finale' ? scene.destroyed?'silence':'finale'
+        : scene.opening&&['sealed','cracked','opening'].includes(scene.beat)?'pod'
+        : game.node.depth>=14 || (game.node.depth===13&&scene.beat!=='shaft-eye')?'isolated':'quiet';
+      const source=beat?.action?.site ?? beat?.shot;
+      audio.syncCampaign(scene.lineIndex===0?beat?.cue??null:null, scene.revision, mix,
+        source?(source.x-game.player.x)/460:0, scene.line?.[0]==='PURSER');
+    } else audio.syncCampaign(null,0,silentEnding?'silence':'normal');
+  }
   // Terminal stingers clear their own loops and must precede any whole-engine stop.
   if (lifecycle.status !== game.status && !paused) {
     if (game.status === 'dead') audio.playUi('death');
-    else if (game.status === 'complete') audio.playUi('victory');
-    else if (game.status === 'reward' && lifecycle.status === 'playing' && !isInfiniteGame(game)) audio.playUi('room-clear');
+    else if (game.status === 'complete' && !scene) audio.playUi('victory');
+    else if (game.status === 'reward' && lifecycle.status === 'playing' && !isInfiniteGame(game) && !(scene && game.expedition.run.phase==='starting-boon')) audio.playUi('room-clear');
   }
-  const inRoom = (playing || game.status === 'paused' || game.status === 'reward' && isInfiniteGame(game)) && !options.loading;
+  const inRoom = (playing || game.status === 'paused' || game.status === 'reward' && isInfiniteGame(game)) && !options.loading && !silentEnding;
   if (lifecycle.revision !== game.roomRevision || lifecycle.inRoom && !inRoom) {
     // An explicit exit invalidates entity loops even for adjacent rooms of the same environment.
     audio.setEnvironment(null);
@@ -571,12 +588,12 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
   if (inRoom && !lifecycle.inRoom) {
     audio.setEnvironment(game.storyRoom?.environment ?? (isInfiniteGame(game) ? legacyRoomEnvironment(game.node.templateId) : null) ?? null);
     lifecycle.inRoom = true;
-    if (playing && !paused) audio.playUi('room-enter');
+    if (playing && !paused && !scene?.quiet) audio.playUi('room-enter');
   }
   if (!suspended && game.status !== 'dead') transport.resumeMusic?.();
   else transport.pauseMusic?.();
   if (playing && !paused && boss.active) transport.setBossPhase?.(boss.phase);
-  if (playing && !paused && transport.playAlert) {
+  if (playing && !scene?.quiet && !paused && transport.playAlert) {
     const previous = lifecycle.room;
     const condition = game.conditionState;
     const encounter = game.encounter;
@@ -628,8 +645,8 @@ export function syncAudioDirector(audio: LegacyAudio, game: DepthGame, options: 
   }
   lifecycle.boss = bossPresent;
   const checkpoint = `${game.roomRevision}:${game.expedition.run.phase}:${game.checkpointStatus}`;
-  if (checkpoint !== lifecycle.checkpoint && !paused && game.status !== 'menu' && !isInfiniteGame(game)) {
-    if (game.checkpointStatus === 'saved') audio.playUi('checkpoint');
+  if (checkpoint !== lifecycle.checkpoint && !paused && game.status !== 'menu' && !isInfiniteGame(game) && !silentEnding) {
+    if (game.checkpointStatus === 'saved' && !scene?.quiet) audio.playUi('checkpoint');
     else if (game.checkpointWarning) audio.playUi('denied');
   }
   // A checkpoint/terminal transition that happens during loading remains pending until audible.

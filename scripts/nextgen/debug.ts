@@ -1,3 +1,6 @@
+import { Meridian } from '../../src/game/campaign/Meridian';
+import { CHAPTERS, type SceneStage } from '../../src/game/campaign/screenplay';
+import type { StoryTemplateId } from '../../src/game/roguelike/storyRooms';
 import { ABILITY_CATALOG } from '../../src/game/abilities/catalog';
 import {RETURN_PAD} from '../../src/game/roguelike/stations';
 import { observeWallBank } from './playtest/station-aim';
@@ -164,6 +167,13 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
   },
   /** Atomically query the same loading/recovery gate used by native gameplay. */
   get canStepNative(){return canStepNative();},
+  /** The camera returns to the vault before cutting to space. Its last interior
+   * stays attached through the memorial. The simulated room remains the reactor. */
+  get finaleCutaway(){
+   const view=renderer as unknown as {roomKey:string;vaultNode?:{id:string}};
+   return !!game.campaign&&game.node.templateId==='overload-floor'&&
+    (game.campaign.stage==='finale'||game.status==='complete')&&view.roomKey===view.vaultNode?.id;
+  },
   /** Explicit assisted-playtest setting; ordinary runs retain the exact hurt path. */
   incomingDamageScale(value:number){if(!Number.isFinite(value)||value<=0||value>1)throw Error('incomingDamageScale expects 0 < scale <= 1');if(liveObservation&&value!==1)throw Error('Assistance unavailable in live observation mode');incomingDamageScale=value;},
   /** Bounded accelerated-step timings; these are diagnostic CPU costs, not real-time FPS. */
@@ -171,7 +181,7 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
   studyActorLOD(mode:'auto'|'full'|'low'){if(!['auto','full','low'].includes(mode))throw Error('Unknown LOD study mode');renderer.setActorLODStudy(mode);},
   resetStepPerformance(){stepCosts.length=0;stepCount=stepTotal=stepMaximum=0;},
   get stepPerformance(){const sorted=[...stepCosts].sort((a,b)=>a-b),percentile=(fraction:number)=>sorted[Math.max(0,Math.ceil(sorted.length*fraction)-1)]??0;return {samples:stepCount,retained:sorted.length,updateRenderMs:{average:stepCount?stepTotal/stepCount:0,p50:percentile(.5),p95:percentile(.95),max:stepMaximum}};},
-  async startRun(value=seed,options:{rigSelect?:boolean;rig?:RigId;liaison?:RunState['liaison']}={}){seed=value;controls={x:0,y:0,fire:false,angle:null,autoAim:true};setUiFixture(game,null);presentationEnabled=false;presentation?.setEnabled(false);presentation?.reset();game.newRun(seed,options);if(options.rigSelect&&options.rig)game.chooseRig(options.rig);events.length=0;await ready();},
+  async startRun(value=seed,options:{campaign?:boolean;rigSelect?:boolean;rig?:RigId;liaison?:RunState['liaison']}={}){seed=value;controls={x:0,y:0,fire:false,angle:null,autoAim:true};setUiFixture(game,null);presentationEnabled=false;presentation?.setEnabled(false);presentation?.reset();game.newRun(seed,options);if(options.rigSelect&&options.rig)game.chooseRig(options.rig);events.length=0;await ready();},
   /** Bootstrap the first legacy encounter from an untouched native Starting Cache. */
   async startLegacyRun(value:number,rig:RigId){
    const run=game.expedition.run,build=game.expedition.build;
@@ -208,6 +218,36 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
     if(options.phase==='route'){const offers=expeditionRewardOffers(game.expedition);if(offers.length){claimFixtureOffer(offers[0]);if(game.expedition.run.bonusDraft)claimFixtureOffer(game.rewardOffers[0]);}else game.claimResources();}
     refresh();
    }
+  },
+  /** A posed excerpt for art direction. No hostile waves, reward, or key press
+   * is earned here. Use the native playtest for actual campaign progression. */
+  async stageCampaign(id:string,seconds=0,position?:{x:number;y:number;angle?:number}){
+   if(liveObservation||nativeInput)throw Error('Excerpts require fixture mode');
+   for(const room of Object.keys(CHAPTERS) as StoryTemplateId[]){
+    const chapter=CHAPTERS[room]!;
+    for(const stage of Object.keys(chapter) as SceneStage[]){
+     const index=chapter[stage]!.findIndex(step=>step.id===id);
+     if(index<0)continue;
+     if(room==='awakening-bay'&&stage==='before')await api.startRun(seed,{campaign:true});
+     else await api.gotoRoom(room,{phase:stage==='authorization'?'route':stage==='after'?'reward':'combat'});
+     // gotoRoom can supply a legacy rig. Keep its abilities in current kit
+     // form so a Continue from an excerpt uses the campaign save format.
+     if(game.expedition.build.rig)api.setKit(kitOf(game.expedition.build));
+     const scene=new Meridian(stage==='finale'?'armed':undefined);
+     game['meridian']=scene;
+     scene.enter(room,stage);
+     scene['seek'](index);
+     if(position)Object.assign(game.player,position);
+     game.status='playing';
+     game.enemies.reset();
+     controls={x:0,y:0,fire:false,angle:null,autoAim:false};
+     if(scene.action?.aimDish)scene.aimDish(16);
+     for(let i=0;i<seconds*60;i++)scene.tick(1/60,game.player);
+     refresh();
+     return;
+    }
+   }
+   throw Error('Unknown campaign excerpt '+id);
   },
   describeDraftBuild(key?:string){
    const offer=game.rewardOffers.find(card=>card.key===key);

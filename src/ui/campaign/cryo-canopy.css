@@ -1,0 +1,50 @@
+/* Only the canopy hinges away. Spalled ice and cold gas cross in front of it. */
+.cryo-canopy, .cryo-canopy canvas, .cryo-lid,
+.cryo-canopy::before, .cryo-canopy::after, .cryo-lid::before, .cryo-lid::after {
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.cryo-canopy {
+  isolation: isolate;
+  overflow: hidden;
+  perspective: 100vw;
+  contain: layout paint;
+}
+.cryo-canopy::before {
+  content: '';
+  opacity: var(--seal);
+  background: radial-gradient(ellipse at 50% 50%, transparent 62%, #070d14 79%);
+}
+.cryo-lid {
+  transform-origin: 108% 50%;
+  will-change: transform;
+  border-radius: 21% 33% 29% 15% / 27% 44% 39% 23%;
+  overflow: hidden;
+}
+.cryo-lid::before {
+  content: '';
+  backdrop-filter: blur(2px) saturate(.77);
+  mask-image: radial-gradient(ellipse at 49% 46%, #0001 5%, black 57%);
+}
+.cryo-canopy .cryo-bolt {
+  left: -2%;
+  right: auto;
+  width: 16.25%;
+  height: 16.11%;
+}
+.cryo-canopy .cryo-bolt-0 { top: 28%; }
+.cryo-canopy .cryo-bolt-1 { top: 53.75%; }
+.cryo-lid::after {
+  content: '';
+  opacity: var(--breath);
+  background: radial-gradient(ellipse 32% 35% at 49% 68%, #dcfaff, transparent),
+    linear-gradient(114deg, transparent 26%, #bee2ec73 32%, transparent 33%, transparent 35%, #b1f5ff66 36%, transparent 44%);
+}
+.cryo-canopy::after {
+  content: '';
+  opacity: var(--vapour);
+  background: radial-gradient(ellipse at 48% 42%, #f8ffff6b, #b8eeff 62%, #75acce);
+}

@@ -1,4 +1,6 @@
 import * as T from 'three';
+import type {SceneUpdate} from './campaignProps';
+import {valeLuggage} from './valeArrival';
 import type {MapBuilder,MapLight} from './contract';
 import {litByMap,lightCeiling,type Opening} from './light';
 import {loadMapModel,shine} from './model';
@@ -196,6 +198,7 @@ export const residentialGallery:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
  let exit:ReturnType<typeof slidingDoor>|undefined;
+ let home:SceneUpdate|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   finishDeck(model);
   root.add(model);
@@ -204,6 +207,7 @@ export const residentialGallery:MapBuilder=plan=>{
   shine(model,'cabin-lamp',4.8);
   shine(model,'exit-lamp',4.8);
   shine(model,'ai-eye',3.0);
+  home=valeLuggage(model,LIGHT.washes!);
   exit=slidingDoor(model,1.35,'z');
  });
 
@@ -239,13 +243,16 @@ export const residentialGallery:MapBuilder=plan=>{
    // 4. Twin hooded warm threshold work-lamps over the working East Airlock Exit Door.
    {x:43.2,y:4.4,z:16.8,color:0xffc682,power:320,distance:6.9},
   ],
-  update({time,dt,exitOpen,snapExit,reducedMotion,incoming}){
+  update(frame){
+   const {time,dt,exitOpen,snapExit,reducedMotion,incoming}=frame;
+   home?.(frame);
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    if(!reducedMotion)motes.update(time);
    hatches.update(time,dt,incoming,reducedMotion);
    return doorMoved;
   },
   dispose(){
+   root.getObjectByName('home-fittings')?.traverse(o=>{if(o instanceof T.Mesh)o.material.dispose();});
    motes.dispose();
    hatches.dispose();
   },

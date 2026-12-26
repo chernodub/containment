@@ -4,6 +4,7 @@ import {litByMap} from './light';
 import {loadMapModel} from './model';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
+import {tramPressure} from './tramPressure';
 
 const U=32;
 
@@ -107,6 +108,11 @@ export const swarmJunction:MapBuilder=plan=>{
  let door:ReturnType<typeof slidingDoor>|undefined;
  const cores:T.MeshBasicMaterial[]=[];
  const swell={value:.5};
+ const washes=[
+  {x:298/U,z:373/U,width:2.1,depth:2.4,soft:2.6,color:0xffdfa1,strength:.96},
+  {x:900/U,z:10/U,width:3.4,depth:2.6,soft:2.4,color:0xb8a2ff,strength:1.23},
+ ];
+ let pressure:ReturnType<typeof tramPressure>|undefined;
  const lining=litByMap(new T.MeshStandardMaterial({
   name:'wet-lining',vertexColors:true,roughness:.235,metalness:.045,
  }));
@@ -132,6 +138,7 @@ export const swarmJunction:MapBuilder=plan=>{
     }
    });
   }
+  pressure=tramPressure(model,washes,lining,cores,swell);
  });
  const glow=hatchGlow(plan.hatches);
  glow.mesh.userData.ragdollCollision=false;
@@ -144,10 +151,7 @@ export const swarmJunction:MapBuilder=plan=>{
    fill:{color:0x8dd3c6,intensity:.75,from:[10,9,7]},
    rim:{color:0xef9ac6,intensity:.86,from:[0,8,-11]},
    actors:.98,outside:0x0d1523,
-   washes:[
-    {x:298/U,z:373/U,width:2.1,depth:2.4,soft:2.6,color:0xffdfa1,strength:.96},
-    {x:900/U,z:10/U,width:3.4,depth:2.6,soft:2.4,color:0xb8a2ff,strength:1.23},
-   ],
+   washes,
   },
   lamps:[
    {x:15.36,y:2.6,z:11.78,color:0xffaa52,power:30,distance:4.08},
@@ -156,12 +160,11 @@ export const swarmJunction:MapBuilder=plan=>{
    {x:11.14,y:1.68,z:12.29,color:0xffce84,power:16,distance:2.65},
   ],
   sealedGates:{x:900/U,z:40/U,yaw:0,halfWidth:56/U,depthScale:.25,timer:[972/U,.017,75/U]},
-  update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
+  update(frame){
+   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
    glow.update(time,dt,incoming,reducedMotion);
-   const breath=swell.value=reducedMotion ? .5 : .5+.5*Math.cos(time*1.14);
-   for(const core of cores)core.color.setScalar(1.36+2.25*breath);
-   lining.emissive.setRGB(.037,.009,.003).multiplyScalar(.13+breath);
-   return door?.update(dt,exitOpen,snapExit)??false;
+   const moved=pressure?.update(frame)??false;
+   return (door?.update(dt,exitOpen,snapExit)??false)||moved;
   },
   dispose(){
    glow.dispose();

@@ -30,6 +30,13 @@ export type MapLight=Readonly<{
 
 export type MapFrame=Readonly<{
  time:number;dt:number;exitOpen:boolean;reducedMotion:boolean;
+ /** Optional, simulation-owned direction. The beat clock and the room clock stop on pause. */
+ campaign?:Readonly<{
+  beat:string;seconds:number;time:number;lineIndex?:number;lineAge?:number;stage:'before'|'combat'|'after'|'authorization'|'finale';
+  /** Fraction of the manual turn under load. Only the next beat makes contact. */
+  progress?:number;
+  bearing?:number;
+ }>;
  /** The run has completed this node. A temporary opening during combat does not count. */
  cleared:boolean;
  /** Zero-based beat plus earned siege fraction. Reaching the beat count does not imply clear. */

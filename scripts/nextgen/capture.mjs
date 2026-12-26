@@ -321,7 +321,9 @@ try{
     }
     assert.equal(evidence.state,scenario.state,`${name}: wrong game state`);assertCaptureCanvas(evidence,{scenarioId:scenario.id,viewport,dpr,name});
     if(scenario.room)assert.equal(evidence.templateId,scenario.room);
-    if(scenario.state==='playing')assertPlayingMarine(evidence,viewport,name);
+    // A first-person pod or a cut to the passengers has no third-person
+    // combat framing. Keep the marine diagnostics on every walk and fight.
+    if(scenario.state==='playing'&&!evidence.storyLens)assertPlayingMarine(evidence,viewport,name);
     if(scenario.state==='playing')assert.deepEqual(evidence.hudOverlaps,[],`${name}: HUD covers the projected marine`);
     if(scenario.state==='playing') {
      evidence.ui.criticalContrast=await page.evaluate(criticalContrast);

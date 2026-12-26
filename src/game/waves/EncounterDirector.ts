@@ -50,7 +50,7 @@ export type EncounterSnapshot = Readonly<{
 }>;
 
 import type {AugmentId} from '../abilities/augmentCatalog';
-import {GUARDIAN_ROUTE_DEPTH,GUARDIAN_ROUTES,type GuardianRoute} from "../roguelike/economy";
+import {armoryGuardian,GUARDIAN_ROUTE_DEPTH,GUARDIAN_ROUTES,type GuardianRoute} from "../roguelike/economy";
 
 
 function authoredPlan(options:EncounterOptions):EncounterPlan {
@@ -120,7 +120,7 @@ function authoredPlan(options:EncounterOptions):EncounterPlan {
  // Book only one guardian beyond the Plant, with a different final demand
  // from the seeded Armory appointment.
  const plantKind=options.guardianRoute==='brood'?'matron':'warden';
- const armoryKind=plantKind==='matron'?'warden':'matron';
+ const armoryKind=armoryGuardian(options.guardianRoute);
  const finalDepth=plantKind==='warden'?-1:openingRoll(options.seed,15)%2===0?15:18;
  const finalKind='matron';
  const booked=node.depth===5?armoryKind:node.depth===8?'warden':

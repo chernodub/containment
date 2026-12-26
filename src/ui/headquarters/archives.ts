@@ -1,3 +1,4 @@
+import {tapes} from '../../game/campaign/recordings';
 import {ABILITY_CATALOG,ABILITY_KEYS} from '../../game/abilities/catalog';
 import {isDraftableAbility, DIVISIONS} from '../../game/roguelike/divisions';
 import {stationLinks,STATION_CATALOG_EDITION} from '../../game/roguelike/stations';
@@ -17,18 +18,6 @@ const notes = {
   warden:'The old security scanners marked this one as a wall. It stayed at its post long after the crew had gone.',
   matron:'Every pressure sensor at the junction pulsed in time with her. For a while the ship had two hearts.',
 };
-const tapes = [
-  [0,'Ivo Sen','Night porter','I left the light on in Thirteen. The switch sticks. Hit it twice, then wait.'],
-  [2,'Mara Vale','Pod 042 · Passenger','We put our names on the outside, just in case. Mine’s the one with the little pear drawn next to it.'],
-  [4,'Oren Vale','Pod 043 · Passenger','Mara and I practised saying our new address all the way to the lifts. We haven’t seen the street yet.'],
-  [6,'S. Okafor','Tool keeper','Somebody took the brass plate off the press. Look under it. Every apprentice who worked here signed the other side.'],
-  [8,'Lin Ko','Pod 119 · Passenger','Eight pear seeds. I counted them into the cargo bag myself. If the rest gets lost, that’s enough for an orchard.'],
-  [10,'Receiving desk','New Earth · Uplink','We heard you through the carrier noise. The whole room went quiet. Then every phone on the wall started ringing.'],
-  [12,'Ivo Sen','Service channel','The door lamps still say rescue. The independent panel says otherwise. I’m copying both readings onto this tape.'],
-  [16,'Tala Mori','Pod 508 · Passenger','A house with a little room by the window. Enough for a piano. Everything else we can work out when we get there.'],
-  [19,'Manual station','Local buffer','No automatic command received. The authorization key is warm from the last hand that held it.'],
-  [20,'Receiving desk','New Earth · Memorial','No further signal. We read out the manifest instead. When we got to the end, we started planting the orchard.'],
-] as const;
 export type Exhibit={id:string;name:string;caption:string;body:string;image:string;pin?:string;bay?:Bay};
 export const archives = {
   specimens:{name:'Specimens',mark:'elite',hint:'Defeat a creature in either mode to recover its scan. Clear guardian rooms for their trophies.'},

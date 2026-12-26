@@ -6,6 +6,7 @@ import {litByMap} from './light';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
 import {cameraSwivel,loadMapModel,shine} from './model';
+import {cryoBypass} from './cryoBypass';
 
 const U=32;
 
@@ -150,6 +151,11 @@ export const coolantPlant:MapBuilder=plan=>{
  let door:ReturnType<typeof slidingDoor>|undefined;
  let swivel:ReturnType<typeof cameraSwivel>|undefined;
  let coupling:T.Object3D|undefined;
+ const washes=[
+  {x:1016/U,z:529/U,width:3,depth:2,soft:3.65,color:0x9fffe1,strength:1.49},
+  {x:476/U,z:452/U,width:3,depth:1.2,soft:3.5,color:0x99ffdf,strength:1.32},
+ ];
+ let bypass:ReturnType<typeof cryoBypass>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
   const plates=model.getObjectByName('tread');
@@ -165,6 +171,7 @@ export const coolantPlant:MapBuilder=plan=>{
   swivel=cameraSwivel(model);
   shine(model,'eye',2.2);
   shine(model,'lining',1.45);
+  bypass=cryoBypass(model,washes);
   coupling=model.getObjectByName('coupling');
   for(const name of ['sleeve','lining','outboard']){
    model.getObjectByName(name)?.traverse(o=>{o.userData.ragdollCollision=false;});
@@ -178,10 +185,7 @@ export const coolantPlant:MapBuilder=plan=>{
    fill:{color:0x96cad6,intensity:.78,from:[10,9,7]},
    rim:{color:0xf9dcbb,intensity:.62,from:[0,8,-11]},
    actors:.96,outside:0x0c1219,
-   washes:[
-    {x:1016/U,z:529/U,width:3,depth:2,soft:3.65,color:0x9fffe1,strength:1.49},
-    {x:476/U,z:452/U,width:3,depth:1.2,soft:3.5,color:0x99ffdf,strength:1.32},
-   ],
+   washes,
   },
   lamps:[
    {x:1040/U,y:.44,z:538/U,color:0x9affd1,power:5,distance:2.42},
@@ -190,10 +194,12 @@ export const coolantPlant:MapBuilder=plan=>{
    {x:789/U,y:2.25,z:31/U,color:0x90ffd9,power:24,distance:4.7},
   ],
   sealedGates:{x:18/U,z:plan.exit.y/U,yaw:Math.PI/2,halfWidth:60/U,depthScale:.46,timer:[54/U,.017,525/U]},
-  update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
+  update(frame){
+   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
    const t=reducedMotion?0:time;
    const doorMoved=door?.update(dt,exitOpen,snapExit)??false;
-   const eyeMoved=swivel?.(.14*Math.sin(t*.66),snapExit)??false;
+   const bypassMoved=bypass?.update(frame)??false;
+   const eyeMoved=swivel?.(.14*Math.sin(t*.66)+(bypass?.follow??0),snapExit)??false;
    const angle=t*1.72;
    const turning=!!coupling&&coupling.rotation.x!==angle;
    if(coupling&&turning){
@@ -203,9 +209,10 @@ export const coolantPlant:MapBuilder=plan=>{
    }
    wake.phase.value=t;
    glow.update(time,dt,incoming,reducedMotion);
-   return doorMoved||eyeMoved||turning;
+   return doorMoved||eyeMoved||turning||bypassMoved;
   },
   dispose(){
+   bypass?.dispose();
    glow.dispose();
    const materials=new Set<T.Material>();
    root.traverse(o=>{

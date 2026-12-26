@@ -22,6 +22,13 @@ export type AudioEnvironment =
   | 'cryogenics' | 'habitation' | 'security' | 'cargo' | 'communications'
   | 'engineering' | 'maintenance' | 'infested' | 'containment' | 'reactor';
 
+/** Sounds for physical events in the optional campaign. Dialogue itself is silent. */
+export type CampaignCue =
+  | 'wake' | 'crack' | 'release' | 'weapon' | 'pump' | 'pulse' | 'door' | 'key'
+  | 'scan' | 'relay' | 'send' | 'ack' | 'simulation' | 'print' | 'disconnect'
+  | 'breach' | 'crank' | 'mill' | 'authorize' | 'core' | 'detonate';
+export type CampaignMix = 'normal' | 'pod' | 'quiet' | 'isolated' | 'finale' | 'silence';
+
 export type AudioCombatState = Readonly<{
   scoreScene?: 'menu' | 'intermission' | 'combat';
   /** Ground travel only. Omitted during dashes, transitions and pauses. */
@@ -63,4 +70,5 @@ export interface GameAudioDirector {
   playUi(cue: UiCue): void;
   setEnvironment(environment: AudioEnvironment | null): void;
   setCombatState(state: AudioCombatState): void;
+  syncCampaign?(cue: CampaignCue | null, revision: number, mix: CampaignMix, pan?: number, purser?: boolean): void;
 }

@@ -5,6 +5,7 @@ import {litByMap} from './light';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
 import {loadMapModel} from './model';
+import {copyingMill} from './copyingMill';
 
 const U=32;
 
@@ -84,6 +85,11 @@ export const infestedWorkshop:MapBuilder=plan=>{
  root.name='map-'+plan.id;
  const sap:T.MeshBasicMaterial[]=[];
  let door:ReturnType<typeof slidingDoor>|undefined;
+ const washes=[
+  {x:421/U,z:671/U,width:.74,depth:1.4,soft:3.16,color:0x8dd3ff,strength:1.36},
+  {x:590/U,z:291/U,width:1.2,depth:.55,soft:3.52,color:0xffac55,strength:1.36},
+ ];
+ let mill:ReturnType<typeof copyingMill>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
   const floor=model.getObjectByName('stock'),guards=model.getObjectByName('guards');
@@ -135,6 +141,7 @@ export const infestedWorkshop:MapBuilder=plan=>{
     sap.push(material);
    }
   });
+  mill=copyingMill(model,washes);
   door=slidingDoor(model,52/U,'z');
  });
  const glow=hatchGlow(plan.hatches);
@@ -148,10 +155,7 @@ export const infestedWorkshop:MapBuilder=plan=>{
    fill:{color:0x8dd3c6,intensity:.72,from:[10,9,7]},
    rim:{color:0xc689b0,intensity:.86,from:[0,8,-11]},
    actors:.98,outside:0x0d1523,
-   washes:[
-    {x:421/U,z:671/U,width:.74,depth:1.4,soft:3.16,color:0x8dd3ff,strength:1.36},
-    {x:590/U,z:291/U,width:1.2,depth:.55,soft:3.52,color:0xffac55,strength:1.36},
-   ],
+   washes,
   },
   lamps:[
    {x:591/U,y:2.68,z:296/U,color:0xffdfa1,power:27,distance:4.28},
@@ -159,13 +163,16 @@ export const infestedWorkshop:MapBuilder=plan=>{
    {x:1311/U,y:2.86,z:587/U,color:0x9fe5ff,power:38,distance:4.54},
    {x:949/U,y:1.38,z:565/U,color:0xffbf67,power:18,distance:2.2},
   ],
-  update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
+  update(frame){
+   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
    glow.update(time,dt,incoming,reducedMotion);
+   const moved=mill?.update(frame)??false;
    for(let i=0;i<sap.length;i++){
     const swell=reducedMotion ? .5 : .5+.5*Math.sin(time*2.7-i*1.41);
-    sap[i].color.setScalar(.91+.98*swell*swell);
+    const off=mill?.coast??0;
+    sap[i].color.setScalar(T.MathUtils.lerp(.91+.98*swell*swell,.085,T.MathUtils.smoothstep(off,.26+i*.46,.79+i*.46)));
    }
-   return door?.update(dt,exitOpen,snapExit)??false;
+   return (door?.update(dt,exitOpen,snapExit)??false)||moved;
   },
   dispose(){
    glow.dispose();

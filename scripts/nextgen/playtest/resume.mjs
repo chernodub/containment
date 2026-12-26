@@ -10,7 +10,11 @@ export function checkpointFromEarnedBoundary(state, parentReport) {
   assert(record(state) && record(parentReport), 'Boundary state and parent report are required');
   const {run, build, resources, abilities, stats, node} = state;
   assert(record(run) && ['reward', 'route'].includes(run.phase), 'Only earned reward/route boundaries can resume');
-  assert(['reward', 'route'].includes(state.status), 'Boundary must be outside combat and alive');
+  // Meridian banks the clear before handing the player the room's controls.
+  // Resume at the start of that exchange, like Continue in the game.
+  const after = parentReport.campaign === true && run.phase === 'reward' &&
+    state.status === 'playing' && state.scene?.stage === 'after';
+  assert(after || ['reward', 'route'].includes(state.status), 'Boundary must be outside combat and alive');
   assert(Number.isInteger(run.seed) && run.seed >= 0 && run.seed <= 0xffffffff && parentReport.seed === run.seed, 'Parent seed must match boundary seed');
   assert(record(build), 'Recorded build is required');
   assert(Array.isArray(build.mutations), 'Recorded build mutations are required');
@@ -43,6 +47,7 @@ export function checkpointFromEarnedBoundary(state, parentReport) {
     run,
     build,
     resources,
+    ...(parentReport.campaign === true ? {campaign: after ? 'after' : 'meridian'} : {}),
     ...(difficulty === undefined ? {} : {difficulty}),
     abilities: {overdriveCharge: charge},
     stats,

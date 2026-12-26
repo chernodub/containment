@@ -15,7 +15,7 @@ export const infiniteMark = `<svg class="infinite-mark" viewBox="0 0 46 24" fill
   <path d="M19.2 16.4C15 21.3 13 21 11 21a9 9 0 1 1 0-18c9 0 15 18 24 18a9 9 0 1 0 0-18c-2 0-4-.3-8.2 4.6" />
 </svg>`;
 
-export type ContinueSummary = Readonly<{location: string; sector: number; total: number}>;
+export type ContinueSummary = Readonly<{location: string; sector: number; total: number; campaign?: boolean}>;
 
 const drawerHeading=(title:string,close='close-drawer')=>`<div class="drawer-heading"><h2>${title}</h2><button id="${close}" class="quiet">Close <kbd>Esc</kbd></button></div>`;
 
@@ -27,7 +27,7 @@ export function titleScreen(game: DepthGame, settings: string, settingsOpen: boo
   const fullscreenSupported = isFullscreenSupported();
   const fullscreenAction = fullscreenActive ? 'Exit fullscreen' : 'Enter fullscreen';
   const fullscreenHint = fullscreenSupported ? `${fullscreenAction} (F11 or Alt+Enter)` : 'Fullscreen is unavailable in this browser';
-  const position=continuation?`Sector ${serial(continuation.sector)} / ${continuation.total}`:'Expedition';
+  const position=continuation?`${continuation.campaign?'Story':'Sector'} ${serial(continuation.sector)} / ${continuation.total}`:'Expedition';
   const progress=continuation?Math.round(20*continuation.sector/continuation.total):0;
   return `<main class="title-screen ${drawer?'drawer-open':''}">
     <div class="fd-console"${drawer?' inert':''} data-count="${game.canContinue?4:3}">
@@ -39,7 +39,7 @@ export function titleScreen(game: DepthGame, settings: string, settingsOpen: boo
           ${instrument}
           <nav class="modes" aria-label="Game modes">
             ${game.canContinue ? modeKey('continue','Continue',position,escapeHtml(continuation?.location??'Last checkpoint'),progress) : ''}
-            ${modeKey('start',game.canContinue?'New expedition':'Start expedition','Expedition','Set difficulty')}
+            ${modeKey('start',game.canContinue?'New expedition':'Start expedition','Expedition','Difficulty + story')}
             ${modeKey('infinite','Infinite','Infinite','Endless survival',20)}
             ${modeKey('headquarters','Headquarters',headquarters.status,headquarters.repair?'Upgrade ready':'Berth 13',headquarters.progress,headquarters.repair)}
           </nav>
@@ -78,13 +78,13 @@ export function titleScreen(game: DepthGame, settings: string, settingsOpen: boo
   </main>`;
 }
 
-export function controlsScreen(): string {
+export function controlsScreen(campaign=false): string {
   // Quarter-unit spans reproduce the physical left-hand stagger; unlabeled keys are dimmed context.
   const rows: ReadonlyArray<ReadonlyArray<readonly [string, string, number]>> = [
     [['ESC','Pause',6],['1','Weapon',4],['2','Weapon',4],['3','Weapon',4],['4','Weapon',4],['5','Weapon',4]],
     [['TAB','',6],['Q','Tactical',4],['W','Move',4],['E','Medkit',4],['R','Reload',4],['T','',4]],
     [['CAPS','',7],['A','Move',4],['S','Move',4],['D','Move',4],['F','Power',4],['G','Grenade',4]],
-    [['SHIFT','Dash',9],['Z','',4],['X','',4],['C','',4],['V','Overdrive',4]],
+    [['SHIFT','Dash',9],['Z','',4],['X',campaign?'Use':'',4],['C',campaign?'Skip':'',4],['V','Overdrive',4]],
     [['CTRL','',5],['ALT','',5],['SPACE','Aim-assisted fire',18]],
   ];
   const slug=(key:string)=>key==='SHIFT'?'shift':key==='SPACE'?'space':key==='ESC'?'escape':key.toLowerCase();

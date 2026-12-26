@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type {MapBuilder} from './contract';
 import {loadMapModel} from './model';
-import {litByMap} from './light';
+import {litByMap,setMapWashes} from './light';
 import {hatchGlow} from './hatches';
 
 const U=32;
@@ -25,8 +25,9 @@ const thermal=`
   arrival=mix(arrival,2.13+.44*east+.16*clamp((310.-p.y)/220.,0.,1.),smoothstep(842.,942.,p.x));
   float warm=smoothstep(arrival-.44,arrival+.15,loadState.x);
   float hot=smoothstep(arrival,arrival+.52,loadState.x);
+  float arc=smoothstep(.04,.65,loadState.y-min(1.1,drive)*.31);
   return mix(vec3(1.11,.247,.030)*warm+vec3(.82,.59,.274)*hot,
-             vec3(2.42,2.52,2.66),loadState.y);
+             vec3(2.42,2.52,2.66),arc);
  }
 `;
 type Load={value:T.Vector2};
@@ -127,6 +128,9 @@ export const overloadFloor:MapBuilder=plan=>{
  root.name='map-'+plan.id;
  const flux:T.MeshBasicMaterial[]=[];
  const load={value:new T.Vector2()};
+ const normal=[{x,z,width:5,depth:4,soft:4,color:0xff9749,strength:.74}];
+ const surge=[{...normal[0]}, {x,z,width:5,depth:4,soft:9,color:0xc2edff,strength:0}];
+ let saturated=false;
  const reflect=litByMap(new T.MeshStandardMaterial({
   name:'reflected-heat',vertexColors:true,roughness:.63,metalness:.12,
  }));
@@ -136,13 +140,20 @@ export const overloadFloor:MapBuilder=plan=>{
   totalEmissiveRadiance+=heat*(.24+.52*diffuseColor.r);
   diffuseColor.rgb*=vec3(1.,1.-.12*heat.r,1.-.21*heat.r);
  `);
- function expose(progress:number,cleared:boolean){
+ function expose(progress:number,cleared:boolean,ramp=0){
   // The siege begins on beat two. Even a fully earned hold can leave enemies alive.
-  load.value.set(progress,cleared?1:0);
+  load.value.set(progress,cleared?1:ramp);
+  if(ramp){
+   surge[0].strength=.74+2.6*ramp;
+   surge[1].strength=5*ramp*ramp;
+   surge[1].width=surge[1].depth=6+20*ramp;
+   setMapWashes(surge);
+  }else if(saturated)setMapWashes(normal);
+  saturated=!!ramp;
   const hot=T.MathUtils.clamp(progress/3,0,1);
   for(const band of flux){
    if(cleared)band.color.setRGB(6.2,7.2,8.4);
-   else band.color.setRGB(3.25+2.75*hot,.72+2.35*hot,.13+1.26*hot*hot);
+   else band.color.setRGB(3.25+2.75*hot+4*ramp,.72+2.35*hot+7*ramp,.13+1.26*hot*hot+12*ramp);
   }
  }
  const ready=loadMapModel(plan.id).then(model=>{
@@ -186,7 +197,7 @@ export const overloadFloor:MapBuilder=plan=>{
    fill:{color:0xacc5eb,intensity:.69,from:[10,8,6]},
    rim:{color:0xc2b1ff,intensity:1.07,from:[0,8,-11]},
    actors:.98,outside:0x101524,
-   washes:[{x,z,width:5,depth:4,soft:4,color:0xff9749,strength:.74}],
+   washes:normal,
   },
   lamps:[
    {x,y:-1.38,z:z+.34,color:0xff9852,power:25,distance:3.6},
@@ -194,8 +205,10 @@ export const overloadFloor:MapBuilder=plan=>{
    {x:1012/U,y:1.95,z:69/U,color:0xffaf65,power:22,distance:3.9},
    {x,y:-2.72,z:z+.38,color:0xffbb60,power:21,distance:3.3},
   ],
-  update({time,dt,incoming,reducedMotion,encounterProgress=0,cleared}){
-   expose(encounterProgress,cleared);
+  update({time,dt,incoming,reducedMotion,encounterProgress=0,cleared,campaign}){
+   const arc=campaign?.stage==='finale'?T.MathUtils.smoothstep(
+    campaign.seconds+(campaign.beat==='core-lock'?0:3.1),.3,6.8):0;
+   expose(encounterProgress,cleared,arc);
    glow.update(time,dt,incoming,reducedMotion);
    return false;
   },

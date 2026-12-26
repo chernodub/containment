@@ -1,8 +1,10 @@
 import * as T from 'three';
+import {crankAngle,liftTravel,rimPitch} from '../campaign/LiftDrive';
 import {setStaticColliderParts} from '../StaticColliderParts';
-import type {MapBuilder} from './contract';
+import type {MapBuilder,MapFrame} from './contract';
+import {articulate,hardware,pivot,pose} from './hardware';
 import {slidingDoor} from './door';
-import {litByMap} from './light';
+import {litByMap,setMapWashes} from './light';
 import {loadMapModel,shine} from './model';
 import {hatchGlow} from './hatches';
 
@@ -88,11 +90,117 @@ function runningSurface(){
  return plate;
 }
 
+const LANDING_LIGHT=[
+ {x:1008/U,z:516/U,width:1.7,depth:.48,soft:1.62,color:0xffca89,strength:1.69},
+ {x:898/U,z:519/U,width:2.5,depth:1.3,soft:3.9,color:0xffdfa6,strength:1.06},
+];
+
+/** The hand wheel seats through the fixed right stile, forward of the
+ * sliding shoes. Its projecting grip clears the third panel at full travel. */
+function handWheel(){
+ const shaft=(r:number,z:number,length:number,n=16)=>
+  new T.CylinderGeometry(r,r,length,n).rotateX(Math.PI/2).translate(0,0,z);
+ const parts:[T.BufferGeometry,number][]=[
+  [shaft(.23,-.465,.235),0x2d4647],
+  [shaft(.187,-.366,.122),0xa4a8a0],
+  [shaft(.093,-.206,.342),0xb7894b],
+  [shaft(.146,-.006,.169),0xb44d24],
+  [shaft(.091,.088,.08,8),0xd6ac6c],
+  [new T.TorusGeometry(.36,.052,8,36),0xd86020],
+  [new T.TorusGeometry(.36,.062,8,7,.86).rotateZ(2.4),0xf3cb8b],
+  [shaft(.058,.093,.234).translate(.36,0,0),0xe0b074],
+  [shaft(.071,.23,.234).translate(.36,0,0),0x273735],
+  [shaft(.077,.34,.053).translate(.36,0,0),0xe5cf9f],
+ ];
+ for(let i=0;i<3;i++)parts.push([
+  new T.BoxGeometry(.313,.069,.069).translate(.215,0,0).rotateZ(i*Math.PI*2/3),0x9e4724,
+ ]);
+ const wheel=hardware('lift-handwheel',parts);
+ wheel.position.set(953/U,1.28,525/U);
+ wheel.rotation.x=rimPitch;
+ wheel.visible=false;
+ return wheel;
+}
+
+const cutOff=new Set(['shaft-dark','shaft-crank','shaft-lift','shaft-exit']);
+function manualLift(model:T.Group,door:ReturnType<typeof slidingDoor>){
+ const socket=model.getObjectByName('socket');
+ const lamp=socket instanceof T.Mesh?socket.material as T.MeshBasicMaterial:undefined;
+ const standby=lamp?.color.r??1;
+ // The unplugged camera has one last charge. Its amber glass goes dark
+ // just after the two contacts in the empty socket stop trying to connect.
+ const lens=pivot('dropped-eye',1033/U,.792,513/U);
+ const local=new T.Quaternion().setFromEuler(new T.Euler(.20944,-.139626,0,'YXZ')).invert();
+ const active=articulate(model,[lens],(p,finish)=>{
+  if(finish!=='paint'||p.x<32||p.x>32.6||p.y<.92||p.y>1.17||p.z<15.76||p.z>16.45)return;
+  p.sub(lens.position).applyQuaternion(local);
+  if(p.y>.218&&p.y<.317&&p.x*p.x+p.z*p.z<.235**2)return lens;
+ });
+ const ring=lens.children[0];
+ let glass:T.MeshStandardMaterial|undefined;
+ if(ring instanceof T.Mesh){
+  glass=litByMap(ring.material.clone() as T.MeshStandardMaterial);
+  glass.emissive.setHex(0xff891c);
+  ring.material=glass;
+ }
+ const wheel=handWheel();
+ model.add(wheel);
+ const eye={...LANDING_LIGHT[0]},lift={...LANDING_LIGHT[1]},lights=[eye,lift];
+ const smooth=T.MathUtils.smoothstep;
+ let handle=-1,travel=-1;
+ return ({campaign:scene,dt,snapExit,reducedMotion:reduced,exitOpen,cleared}:MapFrame)=>{
+  const t=scene?.seconds??0,beat=scene?.beat;
+  const wasVisible=wheel.visible;
+  wheel.visible=!!scene;
+  active(wheel.visible);
+  const dead=!!scene&&(cutOff.has(scene.beat)||(scene.stage==='combat'&&cleared));
+  const loss=beat==='shaft-loss'?reduced?2:t:dead?2:-1;
+  const crank=beat==='shaft-lift',done=beat==='shaft-exit'||(dead&&scene?.stage==='combat');
+  const progress=done?1:crank?liftTravel(t,reduced):0;
+  if(scene){
+   // The two lit spring fingers try to reconnect once, then the socket
+   // and the amber light cast across the dropped lens both stay dark.
+   const link=1-.75*smooth(loss,.09,.26)+.56*smooth(loss,.28,.4)-.81*smooth(loss,.47,.94);
+   const charge=1-.26*smooth(loss,.13,.32)+.16*smooth(loss,.33,.51)-.90*smooth(loss,.58,1.32);
+   if(glass){
+    glass.emissiveIntensity=2.38*charge;
+    glass.color.setScalar(.24+.54*charge);
+   }
+   lamp?.color.setScalar(.018+6.6*link);
+   eye.strength=2.52*link;
+   lift.strength=.29+.77*link+.83*progress;
+   setMapWashes(lights);
+  }else if(wasVisible||snapExit){
+   lamp?.color.setScalar(standby);
+   setMapWashes(LANDING_LIGHT);
+  }
+  const moving=wheel.visible!==wasVisible||wheel.visible&&progress!==handle;
+  if(moving&&wheel.visible){
+   wheel.rotation.z=crankAngle(progress);
+   pose(wheel);
+  }
+  handle=progress;
+  // Drive the existing .9-second door from the beat clock. A restored or
+  // skipped beat can seek straight to its position without another turn.
+  let shifted=false;
+  if(crank&&!reduced){
+   const next=T.MathUtils.clamp((t-.42)/1.37,0,1);
+   if(travel<0||next<travel){shifted=door.update(0,false,true);travel=0;}
+   shifted=door.update(.9*(next-travel),true,false)||shifted;
+   travel=next;
+  }else{
+   shifted=door.update(dt,crank||done||exitOpen,snapExit||crank||done||travel>=0);
+   travel=-1;
+  }
+  return shifted||moving;
+ };
+}
+
 export const serviceShaftLanding:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
  const followers:{lead:T.Object3D;panel:T.Object3D;stop:number;left:boolean}[]=[];
- let door:ReturnType<typeof slidingDoor>|undefined;
+ let drive:ReturnType<typeof manualLift>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
   const stock=model.getObjectByName('stock');
@@ -123,7 +231,7 @@ export const serviceShaftLanding:MapBuilder=plan=>{
     followers.push({lead,panel,stop:panel.position.x,left:name==='door-left'});
    }
   }
-  door=slidingDoor(model,48/U);
+  drive=manualLift(model,slidingDoor(model,48/U));
  });
  const glow=hatchGlow(plan.hatches);
  glow.mesh.userData.ragdollCollision=false;
@@ -136,10 +244,7 @@ export const serviceShaftLanding:MapBuilder=plan=>{
    fill:{color:0x99d5df,intensity:.69,from:[10,9,7]},
    rim:{color:0x98cce0,intensity:.81,from:[0,8,-11]},
    actors:.98,outside:0x040a11,
-   washes:[
-    {x:1008/U,z:516/U,width:1.7,depth:.48,soft:1.62,color:0xffca89,strength:1.69},
-    {x:898/U,z:519/U,width:2.5,depth:1.3,soft:3.9,color:0xffdfa6,strength:1.06},
-   ],
+   washes:LANDING_LIGHT,
   },
   lamps:[
    {x:898/U,y:2.4,z:533/U,color:0xffdb9c,power:32,distance:4.7},
@@ -149,9 +254,10 @@ export const serviceShaftLanding:MapBuilder=plan=>{
   ],
   // The landing shutter sits between the descending work lamp and the bridge.
   sealedGates:{x:898/U,z:526.25/U,yaw:0,halfWidth:46/U,depthScale:.16,timer:[842/U,.017,550/U]},
-  update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
+  update(frame){
+   const {time,dt,incoming,reducedMotion}=frame;
    glow.update(time,dt,incoming,reducedMotion);
-   const moved=door?.update(dt,exitOpen,snapExit)??false;
+   const moved=drive?.(frame)??false;
    // The driven panel takes up each sliding stop in turn. On closing,
    // the followers stop at their own jamb while the lead keeps travelling.
    if(moved)for(const {lead,panel,stop,left} of followers){

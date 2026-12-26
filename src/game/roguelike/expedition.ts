@@ -18,7 +18,7 @@ import type {BuildState,HazardKind,MutationId,RunCheckpoint,RunNode,RunResources
 export type Expedition = Readonly<{run:RunState;build:BuildState;resources:RunResources;abilities?:RunCheckpoint['abilities'];stats?:RunCheckpoint['stats'];heldSpread?:HeldSpread; wager?:Readonly<{depth:number;catalog:RewardCatalog}>}>;
 export type ExpeditionRuntimeState = Pick<Expedition,'abilities'|'stats'>;
 type SnapshotRuntime = ExpeditionRuntimeState & Pick<Expedition,'heldSpread'|'wager'>;
-export type ExpeditionStartOptions = {outfit?:Outfit;launch?:Launch;shipConditions?:boolean;difficulty?:import('../difficulty').DifficultyId;rigSelect?:boolean;version?:1|2|3;rig?:RigId;startingBoon?:MutationId;startingForm?:import('./handlingVariants').HandlingForm;recipePin?:import('./stations').StationLinkId;liaison?:CoreDivisionId};
+export type ExpeditionStartOptions = {campaign?:boolean;outfit?:Outfit;launch?:Launch;shipConditions?:boolean;difficulty?:import('../difficulty').DifficultyId;rigSelect?:boolean;version?:1|2|3;rig?:RigId;startingBoon?:MutationId;startingForm?:import('./handlingVariants').HandlingForm;recipePin?:import('./stations').StationLinkId;liaison?:CoreDivisionId};
 const resourcesCopy=(resources:RunResources):RunResources=>Object.freeze({...resources,ammo:Object.freeze(Object.fromEntries(Object.entries(resources.ammo).map(([key,ammo])=>[key,Object.freeze({...ammo})])) as RunResources['ammo'])});
 // The receipt belongs to the pending Cache, not to the underlying route state.
 export function withoutRerollSpend<T>(run:T):T {

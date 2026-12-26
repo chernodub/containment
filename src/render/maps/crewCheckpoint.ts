@@ -1,4 +1,6 @@
 import * as T from 'three';
+import type {SceneUpdate} from './campaignProps';
+import {okoro} from './watchPost';
 import type {MapBuilder,MapLight} from './contract';
 import {lightCeiling} from './light';
 import {fallenFlood,finishCheckpoint} from './checkpointLight';
@@ -25,11 +27,13 @@ export const crewCheckpoint:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
  let exit:ReturnType<typeof slidingDoor>|undefined;
+ let watch:SceneUpdate|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
   finishCheckpoint(model);
   shine(model,'fallen-lens',4.1);
   shine(model,'upright-lens',3.3);
+  watch=okoro(model,LIGHT.washes!);
   exit=slidingDoor(model,1.55,'z');
  });
 
@@ -49,7 +53,9 @@ export const crewCheckpoint:MapBuilder=plan=>{
    {x:822/U,y:3,z:364/U,color:0xa9dfff,power:94,distance:5.9},
    {x:1420/U,y:2.4,z:452/U,color:0xffae5c,power:103,distance:6.9},
   ],
-  update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
+  update(frame){
+   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   watch?.(frame);
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    dust.update(reducedMotion?0:time);
    glow.update(time,dt,incoming,reducedMotion);

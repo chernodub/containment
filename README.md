@@ -63,7 +63,9 @@ Drop napalm with <kbd>F</kbd>. Wait for the front row to catch fire, then hit <k
 
 ## Two ways aboard
 
-**Expedition** takes you through 20 rooms across 10 environments. Your first run starts with a rifle and Thruster Evade. Standard and Veteran pilots get 35 armor and one medkit. Story starts with 50 armor and two medkits. The Starting Cache deals three random perks. Click one or press **1**, **2** or **3** to take it. Draft the rest as you go. Mix abilities from different Divisions to unlock Cross-links like Thermal Shock. Three boons from one Division activate its Resonance bonus. Open **Pause → Loadout** to pin a station recipe.
+**Expedition** takes you through 20 rooms across 10 environments. Your first run starts with a rifle and Thruster Evade. Standard and Veteran pilots get 35 armor and one medkit. Relaxed starts with 50 armor and two medkits. The Starting Cache deals three random perks. Click one or press **1**, **2** or **3** to take it. Draft the rest as you go. Mix abilities from different Divisions to unlock Cross-links like Thermal Shock. Three boons from one Division activate its Resonance bonus. Open **Pause → Loadout** to pin a station recipe.
+
+**Want to meet the passengers?** Switch on **Meridian story** when you choose a difficulty. Break out of pod 4112, get the cooling pumps running and aim the ship’s dish at New Earth. PURSER will light the way. All dialogue is text. The story is off by default and works on every difficulty.
 
 Your suit shows your two strongest Divisions on the helmet and shoulders. The leading Division supplies the backpack. Its lights brighten as Overdrive charges. Three cards from one Division paint the gauntlet on its side, and five paint the knee. Logistics adds ivory cuffs.
 
@@ -87,8 +89,8 @@ Headquarters and checkpoints save separately in this browser. **Continue** keeps
 <summary><strong>Field notes</strong> · Waves, supplies and saves</summary>
 
 - Expedition waves can overlap. The counter tracks the whole room, so watch the hatches while you finish off a group. In Awakening Bay, circle the recovery trolley to split the pack.
-- When several boons hit the same enemy within a second, the strongest hit counts in full. The others deal 60% damage on Standard and 30% on Veteran. Story keeps every hit at full strength.
-- On Standard, boon and status damage and kills earn half the usual Overdrive charge. On Veteran they earn a quarter. Direct hits with weapons and active abilities still earn full charge.
+- When several boons hit the same enemy within 450 ms, the strongest hit counts in full. The others deal 58% damage on Standard and 55% on Veteran. Relaxed keeps every hit at full strength.
+- Boon and status damage and kills earn 46% of the usual Overdrive charge on Standard and 44% on Veteran. Direct hits with weapons and active abilities still earn full charge.
 - On Standard and Veteran, every five swarm crawlers restore 3 armor, up to 6 per room. From room 5, they restore 2 armor per five kills, up to 16 per room. On Veteran that drops to 1 armor per five kills and 6 per room from room 11. Watch for elites that resist freezes and launches in the final six rooms.
 - Infinite changes attack patterns every 45 seconds. Follow the gold arrow to a timed supply drop for a grenade and a shard sweep. Reserves are unlimited. You still have to reload.
 - Each Infinite level earns a draft or service stop. Extra XP carries over. After the last stop, the late rewards repeat and you keep your build.
@@ -110,6 +112,8 @@ On the title screen, use the arrow keys to browse destinations and press Enter t
 | Reload · Grenade · Medkit | <kbd>R</kbd> · <kbd>G</kbd> · <kbd>E</kbd> |
 | Pistol · Rifle · Shotgun · Plasma · Rocket | <kbd>1</kbd> through <kbd>5</kbd> in order |
 | Inspect a focused card · Pause or back | <kbd>I</kbd> · <kbd>Esc</kbd> |
+| Meridian · Interact | <kbd>X</kbd> or click the prompt |
+| Meridian · Next line · Skip dialogue · Review dialogue | <kbd>Enter</kbd> · <kbd>C</kbd> · <kbd>J</kbd> |
 
 Track moving enemies with the rifle. Each round makes them flinch, and an ordinary killing shot drops them in place. For a stronger push, land three quick pistol or plasma hits on the same enemy, catch it with the center of a shotgun blast, or fire a rocket. Launch upgrades and elemental kills can still send bodies into a pack or a wall.
 

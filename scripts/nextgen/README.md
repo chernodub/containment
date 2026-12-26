@@ -14,6 +14,7 @@ npm run capture -- --label=infinite --scenarios=infinite-setup,infinite-starting
 npm run capture -- --label=combat --scenarios=combat-calm:armory,combat-heavy:armory --burst=6 --step-ms=150
 npm run capture -- --label=perk-motion --scenarios=perk-arc,perk-arc-low,perk-cryo,perk-fire,perk-support,perk-support-reduced --burst=3 --step-ms=90
 npm run capture -- --label=impact-review --scenarios=impact-fire,impact-ice,impact-ice-wall,impact-arc,impact-arc-infinite-low,impact-fire-reduced --burst=5 --step-ms=66 --sprite-width=480
+npm run capture -- --label=meridian --scenarios=meridian-launch,meridian-sealed,meridian-thaw,meridian-rifle,meridian-vault-mara
 npm run capture -- --label=compare --compare=before-label,after-label
 ```
 
@@ -41,6 +42,8 @@ Key flags:
 
 All fonts must load from `public/fonts/`; CDN font requests, console/page errors, missing WebGL pixels, or primary HUD overlap/overflow fail the capture run.
 
+The opt-in `meridian-*` excerpts in [meridian-scenarios.mjs](meridian-scenarios.mjs) pose specific moments on the actual maps. They stage the playhead, player start and camera. Combat framing diagnostics still apply on foot, including the walk to the case. A first-person view or close-up of a sleeper deliberately puts the marine outside the frame. Use a native run to check timing, clearance and transitions.
+
 ## Native desktop playtest (`npm run playtest`)
 
 Drives the production build through real Playwright mouse and keyboard inputs (`InputController`) from Title → Starting Cache → 20-room campaign. The bot chooses a card; the game itself deals the next draft's Cache when the card is claimed (there is no signal step). Leaving a supply or medical stop deals the next Cache the same way.
@@ -48,6 +51,7 @@ Drives the production build through real Playwright mouse and keyboard inputs (`
 ```sh
 npm run playtest:smoke
 npm run playtest -- --rig=cryo --seed=1729
+npm run playtest -- --campaign --rig=arc --seed=1729 --label=meridian
 npm run playtest -- --rig=arc --seed=2718 --rooms=6 --headed
 npm run playtest -- --rig=breacher --seed=1729 --assisted --checkpoints
 npm run playtest:sim -- --label=cohort --workers=2
@@ -59,6 +63,8 @@ npm run playtest:sim -- --rigs=mixed --policy=random --seed=1729
 - `--seed=<u32>`, `--rooms=1..20`, `--label=<name>`.
 - `--assisted`: 15% incoming damage for late-content reachability (kept separate from organic balance cohorts).
 - `--checkpoints`: exercises reload + Continue rollback boundaries across screens.
+- `--campaign` enables Meridian on the launch console. The desktop bot lets dialogue play, walks to each marked control, operates it with X, steers the dish with D and holds Y to turn the second key. Its report lists scenes and checkpoint status separately from combat time. The default expedition remains unchanged.
+- `--resume-boundary=<room-clear.json>` inherits the original run’s story setting. A Meridian clear recorded before the reward returns to the start of that room’s quiet scene. A reward recorded at the manual controls still requires the player to turn the second key.
 - `--legacy`: starts the supported v2 `reactor-vault` Queen graph via the guarded initializer.
 - `--realtime`: observes normal `requestAnimationFrame` pacing (`playtest:smoke` and default `playtest` step fixed 60 Hz ticks with native held input).
 - `npm run playtest:sim` (`scripts/nextgen/playtest/sim.mjs`): fast render-free deterministic simulation sweeps using the shared bot policy. Boon-system flags: `--hazard=never|healthy|always` (still accepted and ignored: wagers are retired and the game deals the Cache; receipts keep the `hazardTaken` and `hazardKind` fields for old reports), `--liaison=none|match`, `--preset` (start with the full kit), `--policy=random` (cards at random) and `--grant=<boon>@<sector>[,…]` (diagnostic: add a card the draft did not deal from that sector on, through the normal recipe check, to measure a card the bots rarely reach; the report lists what was `granted`). Each run and each room also reports `damageByCard` and `suitByCard`, the per-card damage and suit-restore credit the player is shown. A report also records the last stop's `fittingOffered`, the `finalFitting` it bought, every `servicePurchases` entry and, after a fitting, which other services it could no longer afford (`fittingUnaffordable`).

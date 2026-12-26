@@ -4,6 +4,7 @@ import {litByMap} from './light';
 import {loadMapModel} from './model';
 import {hatchGlow} from './hatches';
 import {slidingDoor} from './door';
+import {reyesTrail} from './reyesTrail';
 
 const U=32;
 
@@ -128,6 +129,11 @@ export const shieldingGate:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
  let door:ReturnType<typeof slidingDoor>|undefined;
+ const washes=[
+  {x:720/U,z:575/U,width:6.7,depth:1.4,soft:2.21,color:0xa27bff,strength:2.32},
+  {x:850/U,z:45/U,width:4.1,depth:1.75,soft:3.35,color:0xd9ceff,strength:2.35},
+ ];
+ let trail:ReturnType<typeof reyesTrail>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
   const deck=model.getObjectByName('compound'),glass=model.getObjectByName('sightglass');
@@ -147,6 +153,7 @@ export const shieldingGate:MapBuilder=plan=>{
    glass.material.side=T.FrontSide;
   }
   door=slidingDoor(model,58/U);
+  trail=reyesTrail(model,washes);
   model.getObjectByName('lining')?.traverse(o=>{o.userData.ragdollCollision=false;});
  });
  const glow=hatchGlow(plan.hatches);
@@ -160,10 +167,7 @@ export const shieldingGate:MapBuilder=plan=>{
    fill:{color:0x95c6e0,intensity:.65,from:[10,8,6]},
    rim:{color:0xc2b1ff,intensity:1.07,from:[0,8,-11]},
    actors:.98,outside:0x0d1523,
-   washes:[
-    {x:720/U,z:575/U,width:6.7,depth:1.4,soft:2.21,color:0xa27bff,strength:2.32},
-    {x:850/U,z:45/U,width:4.1,depth:1.75,soft:3.35,color:0xd9ceff,strength:2.35},
-   ],
+   washes,
   },
   lamps:[
    {x:599/U,y:1.88,z:606/U,color:0xb093ff,power:35,distance:2.98},
@@ -172,7 +176,9 @@ export const shieldingGate:MapBuilder=plan=>{
    {x:1127/U,y:1.6,z:689/U,color:0xc2a0ff,power:19,distance:2.53},
   ],
   sealedGates:{x:850/U,z:30/U,yaw:0,halfWidth:56/U,depthScale:.25,timer:[922/U,.017,66/U]},
-  update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
+  update(frame){
+   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   trail?.update(frame);
    glow.update(time,dt,incoming,reducedMotion);
    return door?.update(dt,exitOpen,snapExit)??false;
   },

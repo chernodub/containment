@@ -2,6 +2,8 @@
 
 Shipping character and weapon artwork is original repository-MIT work. No Unvanquished body, armour, creature or weapon mesh or texture remains in any shipping GLB under `public/assets/models/`, `public/assets/models/plain/` or `public/assets/brood-growth/`.
 
+The Meridian campaign's first-person suit gloves and cryopod canopy are original procedural artwork in `src/ui/campaign/CryoCanopy.ts`. The marine's pickup and listening poses use the existing skeleton, animated by `src/render/motion/MarineMotion.ts`. The new artwork and motion code use the repository MIT license.
+
 The retained Unvanquished skeletons, sockets and clips keep their Creative Commons attribution.
 
 | Shipped file | Original artwork (MIT) | Rebuild source |

@@ -1,11 +1,36 @@
-import {getClosingLessons, getDamageCredit, getSuitCredit} from './gameAdapter';
+import {getCampaign, getClosingLessons, getDamageCredit, getSuitCredit} from './gameAdapter';
 import type {DepthGame} from '../DepthGame';
-import type {StoryRoom} from '../game/roguelike/storyRooms';
+import type {StoryRoom, StoryTemplateId} from '../game/roguelike/storyRooms';
 import {generateRun} from '../game/roguelike/run';
 import {ROOM_STORY_ROUTE} from '../game/roguelike/storyRooms';
 import {lessonChips} from './lessonChips';
 import {CARD_ICONS} from './cardFace';
 import {icon} from './icons';
+
+/** The next task on this deck. The pause screen can use it without
+ * disclosing a discovery the player hasn't made yet. */
+export const meridianObjective:Record<StoryTemplateId,string> = {
+  'awakening-bay': 'Keep the boarders out of the vault.',
+  'passenger-vault': 'Clear a path to the cooling pump.',
+  'residential-gallery': 'Cross the passenger cabins.',
+  'communal-atrium': 'Reach the watch barricade.',
+  'crew-checkpoint': 'Find Chief Okoro’s reactor key.',
+  'armory': 'Break through the armory lockdown.',
+  'freight-hold': 'Trace the boarders through the hold.',
+  'breached-loading-bay': 'Find out how the boarders got in.',
+  'relay-racks': 'Reconnect the distress line.',
+  'transmission-chamber': 'Keep the warning on the air.',
+  'diagnostic-gallery': 'Test the purge at Reyes’s station.',
+  'safety-interlock-station': 'Check when PURSER knew.',
+  'coolant-plant': 'Keep the cryo decks cold.',
+  'service-shaft-landing': 'Reach the lift to the lower decks.',
+  'infested-workshop': 'Stop the mill.',
+  'swarm-junction': 'Break through the nest.',
+  'shielding-gate': 'Carry Okoro’s key to the reactor.',
+  'containment-annulus': 'Check on the passengers.',
+  'manual-control-chamber': 'Reach the two-key interlock.',
+  'overload-floor': 'Keep the overload relays charged.',
+};
 
 /** A single actionable line; authored objectives remain verbatim in the record. */
 export function combatObjective(id: string | undefined, fallback: string): string {
@@ -26,8 +51,18 @@ export function combatObjective(id: string | undefined, fallback: string): strin
 }
 
 /** Only irreversible-state and passenger warnings earn persistent combat space. */
-export function combatStoryWarning(room: StoryRoom | undefined): string {
+export function combatStoryWarning(room: StoryRoom | undefined, meridian = false): string {
   if (!room) return '';
+  if (meridian) {
+    switch (room.templateId) {
+      case 'passenger-vault': return 'Mara Vale · Reserve cooling';
+      case 'transmission-chamber': return 'Warning sent · Awaiting reply';
+      case 'containment-annulus': return '4,111 alive · Overload off';
+      case 'manual-control-chamber': return '4,111 alive · Key II required';
+      case 'overload-floor': return '4,111 alive · Overload armed · No escape';
+      default: return '';
+    }
+  }
   const warning = room.objective.match(/Overload is NOT armed\.|PASSENGERS ALIVE\..*|No escape\..*/)?.[0] ?? '';
   return room.templateId === 'containment-annulus' ? `PASSENGERS ALIVE. ${warning}` : warning;
 }
@@ -53,7 +88,7 @@ export function clearRoomRecord(game: DepthGame): string {
   const parts = [...top.map(row => `${row === promoted ? 'Your card: ' : ''}${escape(row.name)} ${Math.round(row.share * 100)}%`), ...(restored ? [`${escape(restored.name)} restored ${restored.amount} ${restored.kind}`] : [])];
   const credit = parts.length ? `<p class="record-credit"><span class="room-credit">${top.length ? 'Top damage: ' : ''}${parts.join(' · ')}</span></p>` : '';
   const said = lessons.length ? `<p class="record-payments">${lessons.map(lesson => escape(lesson.text)).join(' · ')}</p>` : '';
-  return `<aside class="room-record" aria-label="Room clear record"><span class="record-title"><b>${icon('check')}${payment?'Sector clear':'Cleared'}</b> ${escape(room.name)}</span>${payment}<details class="record-context"><summary aria-label="Room log">${CARD_ICONS.log} Room log</summary><div class="record-log">${said}${credit}${room.story ? `<p class="record-story">${escape(room.story)}</p>` : ''}<p class="record-objective">${escape(room.objective)}</p><p class="record-status">${escape(game.storyStatus)}</p></div></details>${dismiss}</aside>`;
+  return `<aside class="room-record" aria-label="Room clear record"><span class="record-title"><b>${icon('check')}${payment?'Sector clear':'Cleared'}</b> ${escape(room.name)}</span>${payment}<details class="record-context"><summary aria-label="Room log">${CARD_ICONS.log} Room log</summary><div class="record-log">${said}${credit}${getCampaign(game) ? '' : recordText(room)}<p class="record-status">${escape(game.storyStatus)}</p></div></details>${dismiss}</aside>`;
 }
 
 /** Skipping a beat never removes it from the pause archive, including on Continue. */
@@ -63,6 +98,18 @@ export function pauseRoomRecords(game: DepthGame): string {
   const records = ROOM_STORY_ROUTE.filter(room => visited.has(room.templateId));
   const current = records.find(room => room.templateId === game.node.templateId);
   const earlier = records.filter(room => room !== current);
+  const scene = getCampaign(game);
+  if (scene) {
+    const entry = (room: StoryRoom) => {
+      const lines = scene.transcript(room.templateId, game.expedition.run.completedNodeIds.includes(game.node.id));
+      if (!lines.length) return '';
+      return `<details><summary>${escape(room.name)} · ${lines.length} ${lines.length === 1 ? 'line' : 'lines'}</summary>
+        ${lines.map(([voice, line]) => `<p><b>${escape(voice)}</b> ${escape(line)}</p>`).join('')}</details>`;
+    };
+    const chapters = records.reverse().map(entry).join('');
+    return chapters ? `<section class="room-record-archive dialogue-archive" aria-label="Dialogue">
+      <h3>Dialogue</h3>${chapters}</section>` : '';
+  }
   const entry = (room: StoryRoom) => `<details><summary>${room===current?'Current room':escape(room.name)}</summary>${recordText(room)}</details>`;
   return `<section class="room-record-archive" aria-label="Room records"><h3>Room records</h3>${current ? entry(current) : ''}${earlier.length ? `<details class="earlier-records"><summary>Earlier records · ${earlier.length}</summary>${earlier.map(room => entry(room)).join('')}</details>` : ''}</section>`;
 }

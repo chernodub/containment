@@ -6,7 +6,8 @@ import type { AbilityEvent } from '../abilities/contract';
 import { ABILITY_CATALOG } from '../abilities/catalog';
 import { elementalCueSamples, type ElementalCue } from './elementalCues';
 import { DEFAULT_MASTER_VOLUME } from './preferences';
-import type { AudioCombatState, AudioEnvironment, AudioListener, BodyImpactCue, GameAudioDirector, UiCue } from './contract';
+import type { AudioCombatState, AudioEnvironment, AudioListener, BodyImpactCue, CampaignCue, CampaignMix, GameAudioDirector, UiCue } from './contract';
+import { CAMPAIGN_CUES, CAMPAIGN_MIX, PURSER_CUE } from './campaignCues';
 import { BodyFoley, type BodyLayer } from './bodyFoley';
 import { MixEngine, type MixVoice, type VoiceOptions } from './MixEngine';
 import { SYNTH_SAMPLE_RATE, cueSeed, synthesize, type AudioBus, type CueRecipe } from './synthesis';
@@ -99,6 +100,7 @@ async function audioBytes(path: string) {
 }
 export const AUDIO_RECIPES: readonly CueRecipe[] = [
   ...COMBAT_RECIPES, ...Object.values(SIGNATURE_CUES), ...ABILITY_RECIPES, ...ENVIRONMENT_RECIPES, ...UI_RECIPES, ...Object.values(ALERTS), HEARTBEAT_RECIPE,
+  ...Object.values(CAMPAIGN_CUES), PURSER_CUE,
 ];
 type Loop = { voice: MixVoice; ability: string };
 
@@ -132,6 +134,15 @@ export class AudioSystem implements GameAudioDirector {
   private reloadVoices: MixVoice[] = [];
   private pumpVoices: MixVoice[] = [];
   private ambience: MixVoice | null = null;
+  private ambienceLevel = 1;
+  private campaignMix: CampaignMix = 'normal';
+  private campaignRevision = -1;
+  private campaignCue: CampaignCue | null = null;
+  // A cut without a new cue can carry the previous sound (core-lock → core-last).
+  private campaignGesture: CampaignCue | null = null;
+  private campaignVoice: MixVoice | null = null;
+  private campaignOffset = 0;
+  private campaignPan = 0;
   private heartbeat: MixVoice | null = null;
   private environment: AudioEnvironment | null = null;
   private walkX = 0;
@@ -158,6 +169,7 @@ export class AudioSystem implements GameAudioDirector {
   private readonly stateChanged = () => {
     if (this.isOffline()) return;
     if (!this.context || this.context.state !== 'running') {
+      this.stopCampaign(true);
       this.stopLoops(); this.stopAmbience(); this.stopHeartbeat(); this.stopStems(); this.cancelReload();
     } else if (!this.effectsPaused) { this.startMusic(); this.startAmbience(); this.updateHeartbeat(); }
   };
@@ -263,6 +275,7 @@ export class AudioSystem implements GameAudioDirector {
     };
     this.mixer?.setVolumes(this.volumes);
     this.mixer?.setSourceReserve(this.volumes.master > 0 && this.volumes.effects > 0);
+    if (!this.volumes.master || !this.volumes.effects) this.stopCampaign();
     if (this.volumes.master === 0) { this.stopLoops(); this.stopAmbience(); this.stopHeartbeat(); this.stopStems(); }
     else { this.startMusic(); this.startAmbience(); this.updateHeartbeat(); }
     if (this.volumes.effects === 0) { this.stopLoops(); this.stopAmbience(); this.stopHeartbeat(); }
@@ -287,8 +300,67 @@ export class AudioSystem implements GameAudioDirector {
   }
   pauseMusic(): void { this.musicPaused = true; this.stopStems(); }
   pauseAll(): void {
+    this.stopCampaign(true);
     this.effectsPaused = true; this.pauseMusic(); this.stopLoops(); this.stopAmbience(); this.stopHeartbeat();
     this.mixer?.stopAll(); this.foley.reset(); this.reloadVoices.length = 0; this.pumpVoices.length = 0; this.swarmVoices.length = 0;
+  }
+  private setCampaignMix(mix: CampaignMix): void {
+    this.campaignMix = mix;
+    this.mixMusic();
+    if (mix === 'normal' || mix === 'silence') this.stopCampaign();
+    if (mix !== 'normal') { this.stopLoops(); this.cancelReload(); }
+    this.updateHeartbeat();
+    if (mix === 'silence') {
+      // The score transport keeps its place at zero gain. The blast is dry
+      // and nothing from the fight should trail across the cut to black.
+      this.stopAmbience();
+      if (this.mixer) for (const voice of this.mixer.voices) if (voice.bus !== 'music') this.mixer.stop(voice);
+    } else if (this.ambience && this.context) {
+      const now = this.context.currentTime, gain = this.ambience.gain.gain;
+      gain.cancelAndHoldAtTime(now);
+      gain.setTargetAtTime(this.ambienceLevel * CAMPAIGN_MIX[mix].room, now, .16);
+    } else this.startAmbience();
+  }
+  /** The optional campaign owns one physical gesture at a time. A paused
+   * gesture resumes from its PCM offset. A new gesture takes its place. */
+  syncCampaign(cue: CampaignCue | null, revision: number, mix: CampaignMix, pan = 0, purser = false): void {
+    if (this.destroyed || this.effectsPaused) return;
+    if (this.campaignMix !== mix) this.setCampaignMix(mix);
+    const changed = revision !== this.campaignRevision || this.campaignCue !== cue;
+    if (!changed && (!this.campaignOffset || this.campaignVoice)) return;
+    if (changed) {
+      this.campaignRevision = revision;
+      this.campaignCue = cue;
+      if (cue) {
+        this.stopCampaign();
+        this.campaignPan = Number.isFinite(pan) ? Math.min(.85, Math.max(-.85, pan)) : 0;
+      }
+      if (purser && cue !== 'disconnect' && (mix === 'quiet' || mix === 'pod')) this.cue(PURSER_CUE);
+    }
+    if (!cue && !this.campaignVoice && this.campaignOffset) cue = this.campaignGesture;
+    if (!cue || !this.audible(true) || (mix === 'silence' && cue !== 'detonate')) return;
+    this.campaignGesture = cue;
+    const recipe = CAMPAIGN_CUES[cue];
+    const sweep = cue === 'pump' ? -.56 : cue === 'release' ? -.42 : cue === 'simulation' ? .48 : 0;
+    const origin = this.campaignPan - sweep * .45;
+    const offset = this.campaignOffset;
+    const voice = this.campaignVoice = this.mixer!.play(this.buffer(recipe), {
+      bus: recipe.bus, group: recipe.id, priority: recipe.priority, offset,
+      pan: origin + sweep * offset / recipe.duration, panTo: sweep ? origin + sweep : undefined,
+    });
+    if (voice) voice.source.addEventListener('ended', () => {
+      if (this.campaignVoice === voice) { this.campaignVoice = null; this.campaignOffset = 0; }
+    }, {once: true});
+    else this.campaignOffset = 0;
+  }
+  private stopCampaign(pausing = false): void {
+    const voice = this.campaignVoice;
+    if (pausing && !voice) return;
+    if (pausing && voice && !voice.retiring && this.context && voice.end - this.context.currentTime > .1) {
+      this.campaignOffset += Math.max(.001, this.context.currentTime - voice.start);
+    } else this.campaignOffset = 0;
+    if (voice) this.mixer?.stop(voice, .028);
+    this.campaignVoice = null;
   }
   resumeMusic(): void { if (!this.destroyed) { this.musicPaused = false; this.startMusic(); } }
   resumeAll(): void {
@@ -296,7 +368,7 @@ export class AudioSystem implements GameAudioDirector {
     this.effectsPaused = false; this.resumeMusic(); this.startAmbience(); this.updateHeartbeat();
     this.mixer?.setTreatment(this.danger, this.hostileTimeScale < 1, this.overdrive);
     // Ability loops require fresh authoritative events; stale paused zones are never resurrected.
-    if (this.previousCombat?.reloading) this.playReload(this.previousCombat.reloadRemainingMs, true);
+    if (this.previousCombat?.reloading && this.campaignMix === 'normal') this.playReload(this.previousCombat.reloadRemainingMs, true);
   }
   prepareOpening(environment: AudioEnvironment): void {
     if (!this.mixer || this.destroyed || !this.volumes.master || !this.volumes.effects) return;
@@ -455,6 +527,7 @@ export class AudioSystem implements GameAudioDirector {
     }
   };
   playUi(cue: UiCue): void {
+    if (this.campaignMix !== 'normal' && (cue === 'room-enter' || cue === 'ability-ready' || cue === 'low-health')) return;
     if (cue === 'death' || cue === 'victory' || cue === 'room-clear') { this.stopLoops(); this.stopHeartbeat(); }
     if (cue === 'death' || cue === 'victory') this.stopAmbience();
     const route = UI_SFX_MAP[cue];
@@ -491,6 +564,7 @@ export class AudioSystem implements GameAudioDirector {
     this.frozenIds.clear(); for (let i = 0; i < ids.length; i++) this.frozenIds.add(ids[i]);
   }
   playAlert(cue: AlertCue, pan = 0, distance = 0): void {
+    if (this.campaignMix !== 'normal') return;
     this.alert(cue, { pan, distance });
   }
   playPickup(): void { this.playAlert('pickup'); }
@@ -536,7 +610,7 @@ export class AudioSystem implements GameAudioDirector {
 
   private isOffline(): boolean { return !!this.options.context && 'startRendering' in this.options.context; }
   private usable(): boolean { return !this.destroyed && this.context !== null && (this.context.state === 'running' || (this.isOffline() && this.context.state === 'suspended')) && this.mixer !== null; }
-  private audible(allowPaused = false): boolean { return this.usable() && this.volumes.master > 0 && this.volumes.effects > 0 && (!this.effectsPaused || allowPaused); }
+  private audible(allowPaused = false): boolean { return this.usable() && this.volumes.master > 0 && this.volumes.effects > 0 && (allowPaused || !this.effectsPaused && this.campaignMix !== 'silence'); }
   private rateLimit(key: string, interval: number, allowPaused = false): boolean {
     if (!this.audible(allowPaused)) return false;
     const now = this.context!.currentTime;
@@ -947,12 +1021,13 @@ export class AudioSystem implements GameAudioDirector {
     const profile = ENVIRONMENT_PROFILES[env];
     const sample = this.sfxBuffers.get(ENVIRONMENT_SFX_MAP[env]);
     this.mixer!.setReverb(profile.reverbSeconds, profile.damping);
+    this.ambienceLevel = sample ? .85 : 1;
     this.ambience = this.mixer!.play(sample ?? this.buffer(profile.recipe),
-      { bus: 'ambience', priority: 95, loop: true, level: sample ? .85 : 1, fadeIn: .8 });
+      { bus: 'ambience', priority: 95, loop: true, level: this.ambienceLevel * CAMPAIGN_MIX[this.campaignMix].room, fadeIn: .8 });
   }
   private stopAmbience(fade = .018): void { if (this.ambience) this.mixer?.stop(this.ambience, fade); this.ambience = null; }
   private updateHeartbeat(): void {
-    if (this.danger < .7 || !this.audible() || this.previousCombat?.dead) { this.stopHeartbeat(); return; }
+    if (this.danger < .7 || !this.audible() || this.previousCombat?.dead || this.campaignMix !== 'normal') { this.stopHeartbeat(); return; }
     if (this.heartbeat) return;
     const sample = this.sfxBuffers.get('system-heartbeat');
     this.heartbeat = this.mixer!.play(sample ?? this.buffer(HEARTBEAT_RECIPE),
@@ -1035,7 +1110,9 @@ export class AudioSystem implements GameAudioDirector {
       const gain = this.stems.get(name)?.gain.gain;
       if (!gain) continue;
       gain.cancelAndHoldAtTime(now);
-      gain.setTargetAtTime(levels[index], now, index === 1 && drive > .4 ? .33 : .56);
+      const score = CAMPAIGN_MIX[this.campaignMix].score;
+      if (!score) gain.linearRampToValueAtTime(0, now + .23);
+      else gain.setTargetAtTime(levels[index] * score, now, index === 1 && drive > .4 ? .33 : .56);
     }
   }
   /** Reset per-run playback history while retaining the complete decoded bank. */

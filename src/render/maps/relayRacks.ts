@@ -1,4 +1,6 @@
 import * as T from 'three';
+import type {SceneUpdate} from './campaignProps';
+import {relayRepair} from './distressSplice';
 import type {MapBuilder,MapLight} from './contract';
 import {litByMap} from './light';
 import {slidingDoor} from './door';
@@ -71,6 +73,7 @@ export const relayRacks:MapBuilder=plan=>{
  glow.mesh.userData.ragdollCollision=false;
  root.add(glow.mesh);
  let exit:ReturnType<typeof slidingDoor>|undefined;
+ let repair:SceneUpdate|undefined;
  let swivel:ReturnType<typeof cameraSwivel>|undefined;
  let beacon:T.MeshBasicMaterial|undefined,shutterChanged=false;
  const impellers:T.Object3D[]=[];
@@ -84,6 +87,7 @@ export const relayRacks:MapBuilder=plan=>{
    rotor.traverse(o=>{o.castShadow=false;o.userData.ragdollCollision=false;});
    impellers.push(rotor);
   }
+  repair=relayRepair(model,LIGHT.washes!);
   exit=slidingDoor(model,1.78);
   swivel=cameraSwivel(model);
   shine(model,'eye',2.2);
@@ -122,7 +126,9 @@ export const relayRacks:MapBuilder=plan=>{
     part.updateMatrixWorld(true);
    }
   },
-  update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
+  update(frame){
+   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   repair?.(frame);
    for(const [i,rotor] of impellers.entries()){
     const spin=reducedMotion?0:time*(i ? .84 : -1.13);
     if(rotor.rotation.y!==spin){

@@ -1,4 +1,6 @@
 import * as T from 'three';
+import type {SceneUpdate} from './campaignProps';
+import {pressureScan} from './colonyFreight';
 import type {MapBuilder,MapLight} from './contract';
 import {cameraSwivel,loadMapModel,shine} from './model';
 import {litByMap} from './light';
@@ -23,6 +25,7 @@ export const breachedLoadingBay:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
  let exit:ReturnType<typeof slidingDoor>|undefined;
+ let scan:SceneUpdate|undefined;
  let swivel:ReturnType<typeof cameraSwivel>|undefined;
  let graft:T.MeshBasicMaterial|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
@@ -45,6 +48,7 @@ export const breachedLoadingBay:MapBuilder=plan=>{
   model.getObjectByName('graft')?.traverse(object=>{
    if(object instanceof T.Mesh&&object.material.name==='glow')graft=object.material;
   });
+  scan=pressureScan(model,LIGHT.washes!);
   exit=slidingDoor(model,1.65,'z');
  });
  const glow=hatchGlow(plan.hatches);
@@ -62,7 +66,9 @@ export const breachedLoadingBay:MapBuilder=plan=>{
    {x:432/U,y:2.17,z:192/U,color:0xff784b,power:26,distance:4.7},
    {x:137/U,y:1.65,z:570/U,color:0x7dd2ff,power:24,distance:3.6},
   ],
-  update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
+  update(frame){
+   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   scan?.(frame);
    graft?.color.setScalar(reducedMotion?1.64:1.64+.69*Math.sin(time*1.73));
    // Sweep from the transfer sill to the ends of the three roots.
    const pan=reducedMotion ? .06 : .06+.036*Math.sin(time*.67);

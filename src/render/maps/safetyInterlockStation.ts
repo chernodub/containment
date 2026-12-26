@@ -1,5 +1,6 @@
 import * as T from 'three';
-import type {MapBuilder} from './contract';
+import type {MapBuilder,MapFrame} from './contract';
+import {articulate,pivot,pose} from './hardware';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
 import {cameraSwivel,loadMapModel,shine} from './model';
@@ -59,6 +60,151 @@ function floorFinish(){
  return floor;
 }
 
+/** The narrow copy that runs over the two impressions on the archive bed.
+ * The type stays registered to the stock while the leading edge feeds out. */
+function safetyRecord(){
+ const paper=document.createElement('canvas');
+ paper.width=1152;paper.height=512;
+ const ink=paper.getContext('2d')!;
+ ink.fillStyle='#e6d9b3';
+ ink.fillRect(0,0,1152,512);
+ ink.fillStyle='#a57f55';
+ for(const x of [51,1100]){
+  ink.fillRect(x,0,3,512);
+  for(let y=29;y<512;y+=65){
+   ink.beginPath();ink.arc(x<100?27:1125,y,11,0,Math.PI*2);ink.fill();
+  }
+ }
+ const rows=[
+  ['03:14:08','PURGE','0 SURVIVORS'],
+  ['03:14:10','READ','PURSER'],
+  ['03:16:42','WAKE','POD 4112'],
+ ];
+ for(const [i,[at,event,record]] of rows.entries()){
+  const y=135+i*149;
+  ink.fillStyle='#927a54';
+  ink.fillRect(71,y-107,1008,3);
+  ink.fillStyle='#23231e';
+  ink.font='700 92px "Barlow Condensed", sans-serif';
+  ink.fillText(at,81,y,286);
+  ink.fillText(event,405,y,194);
+  ink.fillText('/',626,y);
+  ink.fillStyle=i===0?'#971e13':'#26231f';
+  ink.fillText(record,685,y,388);
+ }
+ ink.fillStyle='#927a54';
+ ink.fillRect(71,475,1008,3);
+ const map=new T.CanvasTexture(paper);
+ map.colorSpace=T.SRGBColorSpace;
+ map.anisotropy=4;
+ const material=litByMap(new T.MeshStandardMaterial({name:'safety-record',map,roughness:.88}));
+ const width=.976;
+ const web=new T.BoxGeometry(1,.014,width,48);
+ const {position,normal,uv}=web.attributes;
+ for(let i=0;i<position.count;i++){
+  const u=position.getX(i)+.5;
+  // Shallow curl at the cut edge and a little spring over the two seals.
+  const raised=.024*Math.pow(1-u,12)+.008*Math.sin(u*Math.PI*2);
+  position.setXYZ(i,u-1,position.getY(i)+raised,position.getZ(i));
+  if(normal.getY(i)>.9)uv.setXY(i,u,.5-position.getZ(i)/width);
+  else uv.setXY(i,0,.99);
+ }
+ web.computeVertexNormals();
+ const slip=new T.Mesh(web,material);
+ slip.name='safety-record';
+ slip.userData.ragdollCollision=false;
+ slip.position.set(812/U+.794,1.639,654/U);
+ slip.castShadow=true;
+ slip.visible=false;
+ return slip;
+}
+
+const printed=new Set(['audit-proof','audit-ask','audit-wait','audit-answer','audit-quiet','audit-cost','audit-exit']);
+function stripReader(model:T.Group){
+ const reel=pivot('archive-reel',812/U+1.79,1.99,654/U);
+ const active=articulate(model,[reel],p=>{
+  const z=p.z-reel.position.z;
+  if(z<.64||z>.83)return;
+  const r2=(p.x-reel.position.x)**2+(p.y-reel.position.y)**2;
+  if(r2>.19**2&&r2<.61**2)return reel;
+ });
+ const slip=safetyRecord();
+ model.add(slip);
+ let last=0;
+ function update({campaign:scene,reducedMotion:reduced,cleared}:MapFrame){
+  let feed=0;
+  if(scene?.beat==='audit-print'){
+   // Five strokes of the ratchet, in phase with the die. Leave the last
+   // eight tenths of the shot for reading the order of the three strikes.
+   const t=T.MathUtils.clamp((scene.seconds-.073)/1.69,0,1)*5;
+   feed=reduced?1:(Math.floor(t)+T.MathUtils.smoothstep(t%1,0,.83))/5;
+  }else if(scene&&(printed.has(scene.beat)||(scene.stage==='combat'&&cleared)))feed=1;
+  if(last===feed)return false;
+  last=feed;
+  active(feed>0);
+  slip.visible=feed>0;
+  if(feed>0){
+   const length=2.286*feed;
+   reel.rotation.z=length/.636;
+   pose(reel);
+   slip.scale.x=length;
+   slip.material.map!.repeat.x=feed;
+   pose(slip);
+  }
+  return true;
+ }
+ return {update,dispose:()=>slip.material.map?.dispose()};
+}
+
+/** The witness glances up from the recorder, holds the operator's gaze,
+ * then looks just past them. Only the hood tips. The brass post stays seated. */
+function witness(model:T.Group){
+ const pan=cameraSwivel(model),eye=model.getObjectByName('eye');
+ const hood=eye?.getObjectByName('eye-mesh');
+ const head=new T.Group();
+ head.name='witness-tilt';
+ let lamp:T.MeshBasicMaterial|undefined;
+ if(eye&&hood){
+  for(const piece of [...hood.children]){
+   if(!(piece instanceof T.Mesh))continue;
+   if(piece.material.name==='metal')eye.attach(piece);
+   if(piece.material.name==='glow')lamp=piece.material;
+  }
+  eye.add(head);
+  head.add(hood);
+ }
+ const power=lamp?.color.r??1;
+ // The kit casts the front ring 14 degrees east and 29 degrees below level.
+ const angle=T.MathUtils.degToRad(14),axis=new T.Vector3(Math.cos(angle),0,-Math.sin(angle));
+ const smooth=T.MathUtils.smoothstep;
+ let tilt=0;
+ return ({campaign:scene,time,reducedMotion:reduced,snapExit}:MapFrame)=>{
+  const t=scene?.seconds??0,beat=scene?.beat;
+  const observing=beat==='audit-ask'||beat==='audit-wait'||beat==='audit-answer'||
+   beat==='audit-quiet'||beat==='audit-cost';
+  let yaw=reduced?0:.14*Math.sin(time*.66),pitch=0,light=power;
+  if(observing){
+   const attention=beat==='audit-ask'&&!reduced?smooth(t,.16,.98):1;
+   const lift=beat==='audit-ask'&&!reduced?smooth(t,.27,1.22):1;
+   const avert=reduced?0:beat==='audit-answer'?smooth(t,.42,1.4):beat==='audit-quiet'||beat==='audit-cost'?1:0;
+   const hold=beat==='audit-cost'&&!reduced?1-smooth(t,.37,1.81):1;
+   yaw=(-.465*attention+.17*avert)*hold;
+   pitch=(-.48-.565*lift+.136*avert)*hold;
+   light+=(.23*attention-.51*avert)*hold;
+  }else if(beat==='audit-proof'||beat==='audit-print'){
+   yaw=0;
+   if(beat==='audit-proof'&&!reduced)pitch=-.48*smooth(t,.25,1.57);
+  }
+  lamp?.color.setScalar(light);
+  const turned=pan(yaw,snapExit);
+  if(pitch===tilt)return turned;
+  tilt=pitch;
+  head.quaternion.setFromAxisAngle(axis,tilt);
+  pose(head);
+  return true;
+ };
+}
+
 export const safetyInterlockStation:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
@@ -67,15 +213,17 @@ export const safetyInterlockStation:MapBuilder=plan=>{
  glow.mesh.userData.ragdollCollision=false;
  root.add(glow.mesh);
  let door:ReturnType<typeof slidingDoor>|undefined;
- let swivel:ReturnType<typeof cameraSwivel>|undefined;
+ let swivel:ReturnType<typeof witness>|undefined;
+ let reader:ReturnType<typeof stripReader>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
   const floor=model.getObjectByName('archive-deck');
   if(floor instanceof T.Mesh)floor.material=floorFinish();
   door=slidingDoor(model,62/U,'z');
-  swivel=cameraSwivel(model);
   shine(model,'eye',2.2);
+  swivel=witness(model);
   shine(model,'inspection',2.45);
+  reader=stripReader(model);
  });
  return {
   root,state:'ready',ready,
@@ -98,13 +246,16 @@ export const safetyInterlockStation:MapBuilder=plan=>{
    {x:734/U,y:1.63,z:35/U,color:0xffd49a,power:5,distance:2.55},
    {x:524/U,y:1.61,z:573/U,color:0x80e8bf,power:2,distance:2.48},
   ],
-  update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
+  update(frame){
+   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   const fed=reader?.update(frame)??false;
    const doorMoved=door?.update(dt,exitOpen,snapExit)??false;
-   const eyeMoved=swivel?.(reducedMotion?0:.14*Math.sin(time*.66),snapExit)??false;
+   const eyeMoved=swivel?.(frame)??false;
    glow.update(time,dt,incoming,reducedMotion);
-   return doorMoved||eyeMoved;
+   return doorMoved||eyeMoved||fed;
   },
   dispose(){
+   reader?.dispose();
    glow.dispose();
    const materials=new Set<T.Material>();
    root.traverse(o=>{

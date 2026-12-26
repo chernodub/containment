@@ -4,7 +4,7 @@ import type {DepthGame,GameInput} from './DepthGame';
 import type {DepthRenderer} from './render/DepthRenderer';
 const WEAPONS=['pistol','rifle','shotgun','plasma','rocket'] as const;
 const LEGACY_KEY_CODES:Readonly<Record<string,string>>={
- shift:'ShiftLeft',q:'KeyQ',f:'KeyF',v:'KeyV',r:'KeyR',g:'KeyG',e:'KeyE',
+ x:'KeyX',c:'KeyC',y:'KeyY',enter:'Enter',shift:'ShiftLeft',q:'KeyQ',f:'KeyF',v:'KeyV',r:'KeyR',g:'KeyG',e:'KeyE',
  w:'KeyW',a:'KeyA',s:'KeyS',d:'KeyD',arrowup:'ArrowUp',arrowdown:'ArrowDown',
  arrowleft:'ArrowLeft',arrowright:'ArrowRight',' ':'Space',escape:'Escape',
  '1':'Digit1','2':'Digit2','3':'Digit3','4':'Digit4','5':'Digit5',
@@ -40,17 +40,32 @@ export class InputController {
   };
   canvas.addEventListener('pointermove',trackPointer);
   canvas.addEventListener('pointerleave',trackPointer);
-  canvas.addEventListener('pointerdown',e=>{if(!this.gameplayReady()||e.pointerType!=='mouse'||e.button!==0||game.status!=='playing')return;canvas.focus?.({preventScroll:true});this.shooting=true;this.mouse={x:e.clientX,y:e.clientY,active:true};canvas.setPointerCapture(e.pointerId);});['pointerup','pointercancel','lostpointercapture'].forEach(t=>canvas.addEventListener(t,()=>{this.shooting=false;}));
+  canvas.addEventListener('pointerdown',e=>{if(!this.gameplayReady()||e.pointerType!=='mouse'||e.button!==0||game.status!=='playing')return;canvas.focus?.({preventScroll:true});
+   if(game.inScene){game.interact();return;}
+   this.shooting=true;this.mouse={x:e.clientX,y:e.clientY,active:true};canvas.setPointerCapture(e.pointerId);});['pointerup','pointercancel','lostpointercapture'].forEach(t=>canvas.addEventListener(t,()=>{this.shooting=false;}));
   window.addEventListener('mouseup',e=>{if(e.button===0)this.shooting=false;},true);
   document.addEventListener('keydown',e=>{
    if(e.defaultPrevented)return;
-   if(shortcutModifier(e)){this.keys.clear();return;}
+   if(shortcutModifier(e)){this.keys.clear();game.turnKey(false);return;}
    const code=gameplayCode(e),target=e.target as HTMLElement|null;
    if(code!=='Escape'&&uiOwnsKeys(target)){this.reset();return;}
    if(!code)return;
    if(game.status==='playing'&&['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code))e.preventDefault();
    if(code==='Escape'){if(!e.repeat){if(game.status==='playing'||game.status==='paused')e.preventDefault();this.onPause(true);}return;}
    if(!this.gameplayReady()||game.status!=='playing')return;
+   if(game.inScene){
+    if(code==='Enter'||code==='KeyC'||code==='KeyX'||code==='KeyY'){
+     e.preventDefault();
+     if(!e.repeat&&!this.keys.has(code)){
+      this.keys.add(code);
+      if(code==='KeyX')game.interact();
+      else if(code==='KeyY')game.turnKey(true);
+      else game.advanceDialogue(code==='KeyC');
+     }
+     return;
+    }
+    if(!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(code))return;
+   }
    if(this.keys.has(code))return;
    this.keys.add(code);
    if(e.repeat)return;
@@ -66,12 +81,13 @@ export class InputController {
   document.addEventListener('focusin',e=>{if(uiOwnsKeys(e.target as HTMLElement|null))this.reset();});
   document.addEventListener('keyup',e=>{
    const code=gameplayCode(e);if(code)this.keys.delete(code);
+   if(code==='KeyY')game.turnKey(false);
    if(shortcutModifier(e))this.keys.clear();
   });
   window.addEventListener('blur',()=>{this.reset();this.onPause();});document.addEventListener('visibilitychange',()=>{if(document.hidden){this.reset();this.onPause();}});document.addEventListener('contextmenu',e=>e.preventDefault());
  }
- reset(){this.keys.clear();this.shooting=false;this.mouse.active=false;this.game.setAimPoint(null);}
- read():GameInput{if(!this.gameplayReady()){this.reset();return{x:0,y:0,fire:false,angle:null,autoAim:false};}const k=this.keys;const x=(k.has('KeyD')||k.has('ArrowRight')?1:0)-(k.has('KeyA')||k.has('ArrowLeft')?1:0),y=(k.has('KeyS')||k.has('ArrowDown')?1:0)-(k.has('KeyW')||k.has('ArrowUp')?1:0);let angle:number|null=null;let aimPoint:{x:number;y:number}|null=null;if(this.mouse.active){const point=aimPointer(this.view,this.game,this.mouse.x,this.mouse.y);if(point){aimPoint=point;if(!k.has('Space'))angle=Math.atan2(point.y-this.game.player.y,point.x-this.game.player.x);}}// Resolve screen-dependent aim assist at the input boundary. The game receives
+ reset(){this.game.turnKey(false);this.keys.clear();this.shooting=false;this.mouse.active=false;this.game.setAimPoint(null);}
+ read():GameInput{if(!this.gameplayReady()){this.reset();return{x:0,y:0,fire:false,angle:null,autoAim:false};}const k=this.keys;const x=(k.has('KeyD')||k.has('ArrowRight')?1:0)-(k.has('KeyA')||k.has('ArrowLeft')?1:0),y=(k.has('KeyS')||k.has('ArrowDown')?1:0)-(k.has('KeyW')||k.has('ArrowUp')?1:0);if(this.game.inScene)return{x,y,fire:false,angle:null,autoAim:false};let angle:number|null=null;let aimPoint:{x:number;y:number}|null=null;if(this.mouse.active){const point=aimPointer(this.view,this.game,this.mouse.x,this.mouse.y);if(point){aimPoint=point;if(!k.has('Space'))angle=Math.atan2(point.y-this.game.player.y,point.x-this.game.player.x);}}// Resolve screen-dependent aim assist at the input boundary. The game receives
   // an explicit angle and never calls back into a renderer to select a target.
   if(k.has('Space')){
    const q=this.game.boss.snapshot,player=this.game.player;

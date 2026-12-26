@@ -5,6 +5,7 @@ import {litByMap} from './light';
 import {hatchGlow} from './hatches';
 import {slidingDoor} from './door';
 import {applySurfacePolygonOffset} from '../world/surfaceDepthLayers';
+import {passengerTraces} from './passengerTraces';
 
 const U=32,X=576/U,Z=432/U;
 const spineZ=400/U;
@@ -110,6 +111,11 @@ export const containmentAnnulus:MapBuilder=plan=>{
  root.name='map-'+plan.id;
  const face=passengerDisplay();
  root.add(face);
+ const washes=[
+  {x:X,z:Z,width:3.55,depth:3.2,soft:3.85,color:0x906aff,strength:.61},
+  {x:430/U,z:742/U,width:4.15,depth:1.75,soft:3.35,color:0xd9ceff,strength:1.76},
+ ];
+ let monitor:ReturnType<typeof passengerTraces>|undefined;
  const pulse={value:1};
  const flux:T.MeshBasicMaterial[]=[];
  let door:ReturnType<typeof slidingDoor>|undefined;
@@ -147,6 +153,7 @@ export const containmentAnnulus:MapBuilder=plan=>{
     o.material=material;
    }
   });
+  monitor=passengerTraces(model,face,washes);
  });
  const glow=hatchGlow(plan.hatches);
  glow.mesh.userData.ragdollCollision=false;
@@ -159,10 +166,7 @@ export const containmentAnnulus:MapBuilder=plan=>{
    fill:{color:0xacc5eb,intensity:.69,from:[10,8,6]},
    rim:{color:0xc2b1ff,intensity:1.07,from:[0,8,-11]},
    actors:.98,outside:0x0d1523,
-   washes:[
-    {x:X,z:Z,width:3.55,depth:3.2,soft:3.85,color:0x906aff,strength:.61},
-    {x:430/U,z:742/U,width:4.15,depth:1.75,soft:3.35,color:0xd9ceff,strength:1.76},
-   ],
+   washes,
   },
   lamps:[
    {x:X,y:-1.38,z:spineZ+.34,color:0x8556ff,power:24,distance:3.6},
@@ -171,7 +175,9 @@ export const containmentAnnulus:MapBuilder=plan=>{
    {x:1034/U,y:1.42,z:497/U,color:0xddd2ff,power:23,distance:3.35},
   ],
   sealedGates:{x:1041/U,z:Z,yaw:Math.PI/2,halfWidth:56/U,depthScale:.25,timer:[996/U,.047,361/U]},
-  update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
+  update(frame){
+   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   monitor?.update(frame);
    glow.update(time,dt,incoming,reducedMotion);
    for(let i=0;i<flux.length;i++){
     const wave=reducedMotion?0:Math.sin(time*1.05-i*1.38);
