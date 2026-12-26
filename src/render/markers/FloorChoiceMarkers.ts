@@ -1,9 +1,10 @@
-import {RecoveryGrille} from './RecoveryGrille';
+import {RecoveryGrille, type GrillePose} from './RecoveryGrille';
 import * as T from 'three';
 import type {DepthGame} from '../../DepthGame';
 
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import { DeckCurrent } from './DeckCurrent';
+import { FACING } from './HatchLight';
 import { BRASS, JADE, RIME } from './LiveBrush';
 import { hash2 } from '../vfx/core/VfxMotion';
 
@@ -36,7 +37,7 @@ export class FloorChoiceMarkers {
  readonly recovery=new RecoveryGrille();
 
  private readonly current = new DeckCurrent(this.root, 1152, -2);
- get warmupMeshes() { return [this.current.mesh]; }
+ get warmupMeshes() { return [this.current.mesh, ...this.recovery.warmupMeshes]; }
  private graceCharge = 0;
  private graceRoom = -1;
  private graceX = 0;
@@ -67,31 +68,50 @@ export class FloorChoiceMarkers {
  private readonly coverGlyphGeometry=coveredBankHead();
  private readonly bankMaterial=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.72,toneMapped:false,depthWrite:false});
  private readonly coverGlyph=new T.Mesh(this.coverGlyphGeometry,this.bankMaterial);
- private readonly grilleGeometry=new T.BoxGeometry(1,1,1);
- private readonly grilleMaterial=new T.MeshStandardMaterial({color:0x74513a,emissive:0xe78338,emissiveIntensity:.55});
- private readonly grilles=Array.from({length:2},()=>new T.Mesh(this.grilleGeometry,this.grilleMaterial));
- private reserve?:{x:number;y:number;life:number;entry?:string};
- closeReserve(x:number,y:number,entry?:string){this.reserve={x,y,life:3,entry};}
+ private reserve?:{x:number;y:number;life:number;entry?:string;angle?:number};
+ closeReserve(x:number,y:number,entry?:string,angle?:number){this.reserve={x,y,life:3,entry,angle};}
  resetRoom() {
    this.reserve = undefined;
    this.graceCharge = 0;
    this.coverGlyph.visible = this.current.mesh.visible = false;
  }
- updateReserve(breaches:DepthGame['geometry']['breaches'],unit:number,dt:number){
-  const reserve=this.reserve;
-  if(reserve)reserve.life=Math.max(0,reserve.life-dt);
-  const entry=breaches.find(point=>point.id===reserve?.entry);
-  this.grilles.forEach((mesh,index)=>{
-   const point=index===0?reserve&&reserve.life>0?reserve:undefined:entry;
-   mesh.visible=!!point;
-   if(!point)return;
-   const height=index===0?Math.min(1.4,(3-reserve!.life)*7):1.4;
-   mesh.position.set(point.x/unit,1.4-height/2,point.y/unit);
-   mesh.scale.set(.17,height,1.45);
-  });
+ updateHatches(game: DepthGame, unit: number, dt: number, menu: boolean, lowGuard = false) {
+   const reserve = this.reserve;
+   const [source, entry] = this.recovery.seals;
+   source.visible = entry.visible = false;
+   let pose: GrillePose | undefined = menu ? undefined : game.recoveryGrille ?? game.encounterHatch;
+   if (reserve && !menu) {
+     reserve.life = Math.max(0, reserve.life - dt);
+     const age = 3 - reserve.life;
+     if (reserve.angle !== undefined) {
+       // Guardian cuts close the already deployed shutter at its live bearing.
+       if (!pose && reserve.life > 0) pose = { x: reserve.x, y: reserve.y, angle: reserve.angle,
+         changedAt: game.elapsed - age, state: 'closed', cut: true };
+     } else {
+       const breaches = game.geometry.breaches;
+       const closed = reserve.entry && breaches.find(point => point.id === reserve.entry);
+       const rise = T.MathUtils.smoothstep(age, 0, .19);
+       if (closed) {
+         entry.visible = true;
+         entry.position.set(closed.x / unit, -.57 * (1 - rise), closed.y / unit);
+         entry.rotation.y = -FACING[closed.facing];
+       }
+       if (reserve.life > 0 && (!closed || closed.x !== reserve.x || closed.y !== reserve.y)) {
+         const hatch = breaches.find(point => point.x === reserve.x && point.y === reserve.y);
+         const lift = rise * T.MathUtils.smoothstep(reserve.life, 0, .24);
+         source.visible = true;
+         source.position.set(reserve.x / unit, -.57 * (1 - lift), reserve.y / unit);
+         source.rotation.y = hatch ? -FACING[hatch.facing] : 0;
+       }
+     }
+     if (reserve.life <= 0 && !reserve.entry) this.reserve = undefined;
+   }
+   this.recovery.update(pose, game.elapsed, lowGuard);
+   return pose;
  }
  constructor(){
-  this.root.add(this.recovery.frame,...this.grilles);
+  for (const seal of this.recovery.seals) seal.scale.z = .5;
+  this.root.add(this.recovery.frame,...this.recovery.seals);
   this.coverGlyph.visible = false;
   this.root.add(this.coverGlyph);
  }
@@ -124,8 +144,6 @@ export class FloorChoiceMarkers {
    this.recovery.dispose();
    this.current.dispose();
    this.root.removeFromParent();
-   this.grilleGeometry.dispose();
-   this.grilleMaterial.dispose();
    this.coverGlyphGeometry.dispose();
    this.bankMaterial.dispose();
  }

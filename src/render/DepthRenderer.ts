@@ -1007,7 +1007,7 @@ export class DepthRenderer {
    this.cameraRig?.punch(.012,100);
   }
   if(effect.reserveCut){
-   this.floorChoiceMarkers.closeReserve(effect.x,effect.y,effect.reserveCut.closedEntry);
+   this.floorChoiceMarkers.closeReserve(effect.x,effect.y,effect.reserveCut.closedEntry,effect.angle);
    return;
   }
   this.overdriveReactions.event(effect,this.actors,this.corpses,this.interimAbilities.kit ?? undefined);
@@ -1636,8 +1636,7 @@ export class DepthRenderer {
   // The sector-clear UI freezes combat, not the last victim's presentation.
   const deathDt=!menu&&intermission?Math.min(delta,.05):dt;
   const bounds=game.geometry.bounds,enemies=game.enemies.snapshot.enemies;
-  this.floorChoiceMarkers.updateReserve(game.geometry.breaches,UNIT,realDt);
-  this.floorChoiceMarkers.recovery.update(menu?undefined:game.recoveryGrille??game.encounterHatch,game.elapsed,this.room.map?.lowRecoveryGuard);
+  const grille=this.floorChoiceMarkers.updateHatches(game,UNIT,realDt,menu,this.room.map?.lowRecoveryGuard);
   this.room.map?.updateShutter?.(menu?undefined:game.relayShutterFrame);
   const reducedMotion=!!this.motionQuery?.matches;
   // The siege getter retires while paused. A resize or graphics restore
@@ -1649,7 +1648,7 @@ export class DepthRenderer {
     realDt, game.roomRevision, floorTime);
    this.siegeBoundary.update(menu || scene ? null : game.siege, p, enemies, floorTime);
   }
-  this.pincerPresentation.update(game, UNIT, realDt, menu, reducedMotion);
+  this.pincerPresentation.update(game, UNIT, grille, menu, reducedMotion);
   const bossFrame = game.boss.snapshot;
   const bossWeight = !menu && bossFrame.active && !bossFrame.defeated;
   const hud = this.hudFraming ??= new HudCombatFraming();

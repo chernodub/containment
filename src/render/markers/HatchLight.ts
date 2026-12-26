@@ -3,7 +3,7 @@ import { hash1 } from '../vfx/core/VfxMotion';
 import { BRASS, COAL, JADE, LiveBrush } from './LiveBrush';
 
 const BANKED = COAL.map(color => color.clone().setRGB(color.r, color.g * .24, color.b * .46));
-const FACING = {east: 0, south: Math.PI / 2, west: Math.PI, north: -Math.PI / 2};
+export const FACING = {east: 0, south: Math.PI / 2, west: Math.PI, north: -Math.PI / 2};
 type State = 'waiting' | 'open' | 'sealed' | 'escort';
 
 /** A torn reflection across the physical sill and the hot scale it sheds.
@@ -19,6 +19,24 @@ export class HatchLight extends LiveBrush {
   breach(point: FacilityBreach, unit: number, state: State, remaining = 1, opacity = 1) {
     const phase = hash1(point.x + point.y * 13);
     this.spill(point.x / unit, point.y / unit, FACING[point.facing], .83, state, remaining, opacity, phase);
+  }
+
+  /** Tiny jets from the two piston heads at the instant the lock bites. */
+  latch(x: number, z: number, angle: number, span: number, age: number) {
+    if (age < .095 || age > .47) return;
+    const u = Math.cos(angle), v = Math.sin(angle);
+    for (let i = 0; i < 16; i++) {
+      const seed = hash1(i + 11);
+      const q = (age - .095 - .042 * seed) / (.16 + .17 * hash1(i + 19));
+      if (q < 0 || q > 1) continue;
+      const direction = i % 2 ? 1 : -1;
+      const d = direction * (span - .32 * q * hash1(i + 23));
+      const depth = (.31 + .52 * seed) * (hash1(i + 29) > .5 ? 1 : -1);
+      const rise = .18 + .37 * seed;
+      this.spark(BRASS, Math.sin(Math.PI * q), x + depth * q * u - d * v,
+        .32 * (1 - q) + rise * 4 * q * (1 - q), z + depth * q * v + d * u,
+        depth * .23 * u, (.64 - 1.64 * q) * rise * .49, depth * .23 * v, .037);
+    }
   }
 
   spill(x: number, z: number, angle: number, radius: number, state: State, remaining = 1, opacity = 1, phase = 0) {

@@ -5,6 +5,7 @@ import type { EnemySnapshot } from '../../game/enemies/EnemySystem';
 import type { FacilityBreach } from '../../game/world/facilityLayout';
 import type { ActorModel } from '../models';
 import { HatchLight } from '../markers/HatchLight';
+import type { GrillePose } from '../markers/RecoveryGrille';
 
 export class PincerPresentation {
   readonly root = new T.Group();
@@ -109,7 +110,7 @@ export class PincerPresentation {
     this.brood.add(this.broodSac);
   }
 
-  update(game: DepthGame, unit: number, _delta: number, menu: boolean, calm = false) {
+  update(game: DepthGame, unit: number, grille: GrillePose | undefined, menu: boolean, calm = false) {
     for (const seam of this.seams) seam.visible = false;
     this.brood.visible = false;
     if (!menu) this.updateBrood(game, unit);
@@ -169,11 +170,14 @@ export class PincerPresentation {
       this.light.spill(bend.x / unit, bend.y / unit, bend.angle, .515, recoil === undefined ? 'waiting' : 'sealed',
         1, recoil === undefined ? 1 : 1 - T.MathUtils.smoothstep(recoil, .5, 1.1));
     }
-    const grille = game.recoveryGrille;
-    if (grille && grille.escorts > 0 && grille.state !== 'entered') {
+    if (grille && (grille.escorts ?? 2) > 0 && grille.state !== 'entered') {
       const locked = grille.state === 'closed';
-      this.light.spill(grille.x / unit, grille.y / unit, grille.angle, .83, locked ? 'sealed' : 'waiting',
-        1, locked ? 1 - T.MathUtils.smoothstep(game.elapsed - grille.changedAt, 1.35, 2) : 1);
+      const age = game.elapsed - grille.changedAt;
+      const span = 1.57 * Math.max(1, (grille.escorts ?? 2) / 2);
+      const duration = grille.cut ? 3 : grille.escorts !== undefined ? 2 : 0;
+      const fade = locked && duration ? 1 - T.MathUtils.smoothstep(age, duration - .65, duration) : 1;
+      this.light.spill(grille.x / unit, grille.y / unit, grille.angle, span, locked ? 'sealed' : 'waiting', 1, fade);
+      if (locked && !calm) this.light.latch(grille.x / unit, grille.y / unit, grille.angle, span, age);
     }
     this.light.finish();
   }
