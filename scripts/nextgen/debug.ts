@@ -41,7 +41,7 @@ import {BOT_NAVIGATION_VERSION,botFiringWaypoint,botPursuitLookAhead,botWaypoint
 import {observeAbilityAims, type AimEnemy} from './playtest/ability-aim';
 import {BOT_POLICY_VERSION} from './playtest/bot-navigation-version.mjs';
 import {I5_ENCOUNTER_TUNING_ENABLED} from '../../src/game/roguelike/i5Tuning';
-import {weightedSlots} from '../../src/render/ActorSkeletonScheduling';
+import {skinBoundsVertices,weightedSlots} from '../../src/render/ActorSkeletonScheduling';
 import {clearPolygonTopology} from '../../src/game/world/polygonGeometry';
 import * as T from 'three';
 
@@ -618,14 +618,17 @@ export function installDebug(game:DepthGame,renderer:DepthRenderer,sync:()=>void
      box.makeEmpty();
      root.traverseVisible(node=>{
       if(!(node instanceof T.Mesh)||node.name==='debug-collider-disc'||node.name==='elite-ground-halo')return;
-      if(!ice||!(node instanceof T.SkinnedMesh)){box.expandByObject(node,true);return;}
-      // One skin can contain independent pieces on opposite sides of a
-      // ledge. Check buried vertices against the deck beneath each one.
+      if(!(node instanceof T.SkinnedMesh)){box.expandByObject(node,true);return;}
+      // A severed limb loses its triangles but keeps its original position
+      // buffer. Measure the same retained skin as the renderer.
       node.updateWorldMatrix(false,false);
-      const positions=node.geometry.getAttribute('position');
-      for(let i=0;i<positions.count;i++){
-       node.getVertexPosition(i,probe).applyMatrix4(node.matrixWorld);
-       if(probe.y>=0||solidDeck(probe.x*32,probe.z*32))box.expandByPoint(probe);
+      const vertices=skinBoundsVertices(node.geometry);
+      const count=vertices?.length??node.geometry.getAttribute('position').count;
+      for(let i=0;i<count;i++){
+       node.getVertexPosition(vertices?vertices[i]:i,probe).applyMatrix4(node.matrixWorld);
+       // One frozen skin can straddle a ledge. Check each buried piece
+       // against the deck beneath it.
+       if(!ice||probe.y>=0||solidDeck(probe.x*32,probe.z*32))box.expandByPoint(probe);
       }
      });
      return box;
