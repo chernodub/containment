@@ -2,7 +2,7 @@ import type { VfxEngine } from './core/VfxEngine';
 import { StampKind, StampOrient } from './core/VfxStampPool';
 import { RibbonOrient } from './core/VfxRibbonPool';
 import { ParticleKind } from './core/VfxParticlePool';
-import { DECK_Y_BURST, DECK_Y_ZONE, hash1 } from './core/VfxMotion';
+import { DECK_Y_BURST, DECK_Y_ZONE, hash1, keyHash01 } from './core/VfxMotion';
 import { emitCastPulse } from '../lighting/CastPulse';
 import { VFX_PALETTE } from './core/VfxPalette';
 import type { EscalationProfile } from './BoonEscalation';
@@ -237,31 +237,47 @@ export function drawCryoNovaSpireRing(vfx: VfxEngine, x: number, z: number, radi
   }
 }
 
-/** The clustered GLB has a 1.12m plinth on local X. Socket adjacent bases
- * along the fitted collider and use smaller leaning blades to break its ridge. */
+/** Keep both fitted ends fixed. Break the span at uneven seams, interlock
+ * the feet and drive the blades out of the seams in a pair of fans. */
 export function upsertCryoGlacierWall(vfx: VfxEngine, key: string, x: number, z: number, angle: number, length: number, health: number): void {
   const tx = -Math.sin(angle), tz = Math.cos(angle);
   const count = Math.max(2, Math.ceil(length / (vfx.isLow ? 1.28 : .95)));
   const spacing = length / count;
   const facing = -angle - Math.PI / 2;
+  const vein = keyHash01(key) * 317;
+  const peak = .32 + .36 * hash1(vein);
+  let start = 0;
   for (let i = 0; i < count; i++) {
-    const along = (i + .5) * spacing - length * .5;
-    const seed = hash1(i + 13.);
-    const px = x + tx * along, pz = z + tz * along;
-    const tall = 1.18 + .48 * seed + .28 * (1 - Math.abs(2 * along / length));
-    const shine = .91 + .095 * Math.sin(vfx.motionTime * 2.55 + i * .72);
+    const seed = hash1(vein + i + 1), cut = hash1(vein + 37 + i);
+    const end = i === count - 1 ? length : spacing * (i + .82 + .36 * seed);
+    const span = end - start, along = start + span * .5 - length * .5;
+    start = end;
+    const u = along / length + .5;
+    const shoulder = Math.max(0, 1 - 3.8 * Math.abs(u - peak));
+    const bank = cut - .5;
+    const px = x + tx * along + tz * bank * .21, pz = z + tz * along - tx * bank * .21;
+    const tall = (.98 + .72 * seed + .67 * shoulder) * (.8 + .2 * health);
+    const shine = .9 + .12 * Math.sin(vfx.motionTime * 2.55 - u * 6.8 + bank);
+    const rise = .085 + .18 * Math.abs(u - peak) + cut * .038;
+    // Alternate the exposed crystal faces. The plinth is wider at its
+    // foot than at the shoulder, so overlap the shoulders at each seam.
     vfx.upsertPersistentMesh(`${key}:plinth${i}`, {
       kind: 'ice_wall', palette: 'cryo', x: px, y: -.046, z: pz,
-      scale: [spacing * 1.14, tall * (.82 + .18 * health), .87],
-      rotY: facing + (seed - .5) * .17, rotZ: (seed - .5) * .27, hdr: shine,
-      fadeInSec: .09 + .11 * Math.abs(2 * along / length), fadeOutSec: .16,
+      scale: [span * 1.21, tall, .73 + cut * .35],
+      rotY: facing + (i % 2) * Math.PI + bank * .78, rotZ: (seed - .5) * .22, hdr: shine,
+      fadeInSec: rise, fadeOutSec: .16,
     });
-    if (i % 2 === 0 || !vfx.isLow) vfx.upsertPersistentMesh(`${key}:cleave${i}`, {
-      kind: 'crystal_spire', palette: 'cryo',
-      x: px + tz * .12 + tx * spacing * .33, y: -.06, z: pz - tx * .12 + tz * spacing * .33,
-      scale: [.87, (.82 + seed * .66) * tall, .84], rotY: facing - .29, rotZ: -.11 - .21 * seed,
-      hdr: shine + .12, fadeInSec: .10 + seed * .12, fadeOutSec: .14,
-    });
+    if (i % 2 === 0 || !vfx.isLow) {
+      const lean = u < peak ? 1 : -1;
+      const offset = lean * span * (.24 + .18 * cut);
+      vfx.upsertPersistentMesh(`${key}:cleave${i}`, {
+        kind: 'crystal_spire', palette: 'cryo',
+        x: px - tz * bank * .52 + tx * offset, y: -.06, z: pz + tx * bank * .52 + tz * offset,
+        scale: [.65 + .52 * cut, (.75 + cut * .59) * tall, .77 + .25 * seed],
+        rotY: facing + bank * 1.18, rotZ: lean * (.14 + .35 * (1 - seed)),
+        hdr: shine + .12, fadeInSec: rise + .054, fadeOutSec: .14,
+      });
+    }
   }
   const width = 1.64;
   vfx.upsertPersistentStamp(`${key}:base`, {
@@ -327,10 +343,11 @@ export function drawCryoGlacierShatter(
 export function upsertCryoStripTiles(vfx: VfxEngine, key: string, x0: number, z0: number, x1: number, z1: number, width: number, iceRoad = false): void {
   const length = Math.hypot(x1-x0,z1-z0);
   if (length < .1 || width <= 0) return;
-  const breadth = width * 1.18;
+  // The simulation measures distance to a segment, including a half-width
+  // beyond each endpoint. FrostLane rounds the ends inside this footprint.
   vfx.upsertPersistentStamp(key, {
     kind: StampKind.FrostLane, palette: 'cryo', x: (x0+x1)*.5, y: DECK_Y_ZONE, z: (z0+z1)*.5,
-    scale: breadth, aspect: (length + .48 * width) / breadth, orient: StampOrient.Deck,
+    scale: width, aspect: (length + width) / width, orient: StampOrient.Deck,
     rotation: -Math.atan2(z1-z0,x1-x0), hdr: iceRoad ? 1.14 : .98, fadeInSec: .10, fadeOutSec: .32,
   });
 }
@@ -339,27 +356,35 @@ export function upsertCryoStripTiles(vfx: VfxEngine, key: string, x0: number, z0
 export function drawCryoStripTiles(vfx: VfxEngine, x0: number, z0: number, x1: number, z1: number, width: number, iceRoad = false): void {
   const dx = x1 - x0, dz = z1 - z0;
   const len = Math.hypot(dx,dz);
-  if (len < .12) return;
+  if (len < .12 || width <= 0) return;
   const count = vfx.isLow ? 10 : 24;
-  const nx = -dz / len, nz = dx / len;
+  const ux = dx / len, uz = dz / len;
+  const wind = hash1(cryoSeed * .71) - .5;
+  const motion = vfx.isReducedMotion ? .42 : 1;
   for (let i = 0; i < count; i++) {
     const t = hash1(cryoSeed++);
-    const side = i % 2 ? -1 : 1;
-    const offset = side * width * (.27 + .15 * hash1(cryoSeed++));
+    const flake = hash1(cryoSeed++);
     const seed = hash1(cryoSeed++);
+    // Loose splinters sail downwind. The thick chips roll briefly across
+    // the deck and lose most of their momentum on first contact.
+    const side = flake < .5 ? -1 : 1;
+    const offset = width * ((flake - .5) * .81 + wind * .12);
+    const across = (wind + side * (.31 + .74 * seed)) * motion;
+    const speed = (.42 + 2.77 * (1 - seed)) * (1 - .73 * t) * motion;
     vfx.particles.spawn({
       kind: i % 5 === 0 ? ParticleKind.StarGlint : ParticleKind.Shard, palette: 'cryo',
-      x: x0 + t * dx + nx * offset, y: .10, z: z0 + t * dz + nz * offset,
-      vx: side * nx * 1.24 + dx / len, vy: .68 + 2.3 * seed, vz: side * nz * 1.24 + dz / len,
-      size: .08 + .12 * seed, life: .42 + seed * .31, gravity: 8.3, spin: side * 4.2,
-      delay: .16 * t, stretch: 1.31, hdr: 1.07,
+      x: x0 + t * dx - uz * offset, y: .10, z: z0 + t * dz + ux * offset,
+      vx: ux * speed - uz * across, vy: (.8 + 2.23 * (1 - seed)) * motion, vz: uz * speed + ux * across,
+      size: .062 + .15 * seed, life: .42 + seed * .31, gravity: 9.7, drag: 1.6, bounce: .19 + .18 * seed,
+      rotation: flake * 6.28, spin: side * (7.4 - 5.3 * seed) * motion,
+      delay: .14 * t + .025 * seed, stretch: 1.88 - .76 * seed, hdr: 1.07,
     });
   }
   if (iceRoad) {
     vfx.stamps.spawn({
       kind: StampKind.FrostLane, palette: 'cryo',
       x: (x0 + x1) * .5, y: DECK_Y_BURST, z: (z0 + z1) * .5, orient: StampOrient.Deck,
-      scale0: width * .76, scale1: width * 1.24, aspect: len / width, life: .44,
+      scale0: width * .76, scale1: width, aspect: (len + width) / width, life: .44,
       rotation: -Math.atan2(dz,dx), erodeStart: .38, hdr: 1.06,
     });
   }

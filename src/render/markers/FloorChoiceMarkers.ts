@@ -1,12 +1,15 @@
-import {RecoveryGrille} from './RecoveryGrille';
+import {RecoveryGrille, type GrillePose} from './RecoveryGrille';
 import * as T from 'three';
 import type {DepthGame} from '../../DepthGame';
 
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {dashedRing} from './dashedRing';
+import { DeckCurrent } from './DeckCurrent';
+import { FACING } from './HatchLight';
+import { BRASS, JADE, RIME } from './LiveBrush';
+import { hash2 } from '../vfx/core/VfxMotion';
 
-// Insulated copper shoes belong to the sheltered bank. Keep its hexagonal
-// floor signal in the same mesh and follow the native selection after activation.
+// The copper shoes mark the first protected step along the route.
+// The actual far bank has a separate contact radius farther down the deck.
 function coveredBankHead(){
  const parts:T.BufferGeometry[]=[];
  const colors:number[]=[];
@@ -32,100 +35,116 @@ export type StoryHoldGrace = {id:string;x:number;y:number;ms:number;remainingMs:
 export class FloorChoiceMarkers {
  readonly root=new T.Group();
  readonly recovery=new RecoveryGrille();
- private readonly geometry=dashedRing(.98,1,64);
- private readonly materials=[
-  new T.MeshBasicMaterial({color:0xffbf62,transparent:true,opacity:.30,depthWrite:false,side:T.DoubleSide}),
-  new T.MeshBasicMaterial({color:0x8debff,transparent:true,opacity:.72,toneMapped:false,depthWrite:false,side:T.DoubleSide}),
- ];
- private readonly failedGeometry=dashedRing(.99,1,96);
- private readonly failed=new T.MeshBasicMaterial({color:0xcd9766,transparent:true,opacity:.28,depthWrite:false,side:T.DoubleSide});
- private readonly pads=Array.from({length:3},()=>{
-  const mesh=new T.Mesh(this.geometry,this.materials[0]);
-  mesh.renderOrder=-2;mesh.rotation.x=-Math.PI/2;mesh.visible=false;this.root.add(mesh);return mesh;
- });
- private readonly graceMaterial=new T.MeshBasicMaterial({color:0x9ee8da,transparent:true,depthWrite:false,toneMapped:false});
- private readonly notchMaterial=new T.MeshBasicMaterial({color:0xffd18b,transparent:true,depthWrite:false,toneMapped:false});
- private readonly graceRing=new T.Mesh(dashedRing(1.025,1.08,64),this.graceMaterial);
- private readonly graceNotch=new T.Mesh(new T.RingGeometry(1.10,1.23,12,1,-.13,.26),this.notchMaterial);
- private graceCharge=0;
- private graceRoom=-1;
 
- updateStoryHold(grace:StoryHoldGrace|undefined, choices:DepthGame['floorControls'], unit:number, dt:number, room:number){
-  if(room!==this.graceRoom){this.graceRoom=room;this.graceCharge=0;}
-  const pad=grace&&(grace.radius!==undefined?{...grace,radius:grace.radius}:choices.find(choice=>choice.kind==='gate'&&choice.id===grace.id));
-  this.graceNotch.visible=!!pad&&!!grace;
-  if(grace&&pad){
-   this.graceCharge=Math.min(1,grace.ms/(grace.chargeDurationMs??950));
-   for(const mesh of [this.graceRing,this.graceNotch]){
-    mesh.position.set(pad.x/unit,.061,pad.y/unit);
-    mesh.scale.setScalar(pad.radius/unit);
+ private readonly current = new DeckCurrent(this.root, 1152, -2);
+ get warmupMeshes() { return [this.current.mesh, ...this.recovery.warmupMeshes]; }
+ private graceCharge = 0;
+ private graceRoom = -1;
+ private graceX = 0;
+ private graceZ = 0;
+ private graceRadius = 0;
+
+ private hold(grace: StoryHoldGrace | undefined, choices: DepthGame['floorControls'],
+   unit: number, dt: number, room: number, time: number) {
+   if (room !== this.graceRoom) {
+     this.graceRoom = room;
+     this.graceCharge = 0;
    }
-   this.graceNotch.rotation.z=-Math.PI*(1-Math.min(1,grace.remainingMs/grace.durationMs));
-  }else this.graceCharge=Math.max(0,this.graceCharge-dt*2.4);
-  this.graceRing.visible=this.graceCharge>0;
-  this.graceRing.geometry.setDrawRange(0,Math.ceil(this.graceCharge*64)*6);
+   const pad = grace && (grace.radius !== undefined ? { ...grace, radius: grace.radius } :
+     choices.find(choice => choice.kind === 'gate' && choice.id === grace.id));
+   if (grace && pad) {
+     this.graceCharge = Math.min(1, grace.ms / (grace.chargeDurationMs ?? 950));
+     this.graceX = pad.x / unit;
+     this.graceZ = pad.y / unit;
+     this.graceRadius = pad.radius / unit;
+     const clock = Math.PI * (1 - Math.min(1, grace.remainingMs / grace.durationMs));
+     this.current.glints(BRASS, this.graceX, this.graceZ, this.graceRadius * 1.21, clock, .44, time, 1);
+   } else this.graceCharge = Math.max(0, this.graceCharge - dt * 2.4);
+   if (this.graceCharge > 0) {
+     this.current.trace(JADE, this.graceX, this.graceZ, this.graceRadius * 1.05, .081, 1,
+       time, 0, Math.PI * 2 * this.graceCharge, 'hold');
+   }
  }
  private readonly coverGlyphGeometry=coveredBankHead();
  private readonly bankMaterial=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.72,toneMapped:false,depthWrite:false});
  private readonly coverGlyph=new T.Mesh(this.coverGlyphGeometry,this.bankMaterial);
- private readonly grilleGeometry=new T.BoxGeometry(1,1,1);
- private readonly grilleMaterial=new T.MeshStandardMaterial({color:0x74513a,emissive:0xe78338,emissiveIntensity:.55});
- private readonly grilles=Array.from({length:2},()=>new T.Mesh(this.grilleGeometry,this.grilleMaterial));
- private reserve?:{x:number;y:number;life:number;entry?:string};
- closeReserve(x:number,y:number,entry?:string){this.reserve={x,y,life:3,entry};}
- resetReserve(){this.reserve=undefined;}
- updateReserve(breaches:DepthGame['geometry']['breaches'],unit:number,dt:number){
-  const reserve=this.reserve;
-  if(reserve)reserve.life=Math.max(0,reserve.life-dt);
-  const entry=breaches.find(point=>point.id===reserve?.entry);
-  this.grilles.forEach((mesh,index)=>{
-   const point=index===0?reserve&&reserve.life>0?reserve:undefined:entry;
-   mesh.visible=!!point;
-   if(!point)return;
-   const height=index===0?Math.min(1.4,(3-reserve!.life)*7):1.4;
-   mesh.position.set(point.x/unit,1.4-height/2,point.y/unit);
-   mesh.scale.set(.17,height,1.45);
-  });
+ private reserve?:{x:number;y:number;life:number;entry?:string;angle?:number};
+ closeReserve(x:number,y:number,entry?:string,angle?:number){this.reserve={x,y,life:3,entry,angle};}
+ resetRoom() {
+   this.reserve = undefined;
+   this.graceCharge = 0;
+   this.coverGlyph.visible = this.current.mesh.visible = false;
+ }
+ updateHatches(game: DepthGame, unit: number, dt: number, menu: boolean, lowGuard = false) {
+   const reserve = this.reserve;
+   const [source, entry] = this.recovery.seals;
+   source.visible = entry.visible = false;
+   let pose: GrillePose | undefined = menu ? undefined : game.recoveryGrille ?? game.encounterHatch;
+   if (reserve && !menu) {
+     reserve.life = Math.max(0, reserve.life - dt);
+     const age = 3 - reserve.life;
+     if (reserve.angle !== undefined) {
+       // Guardian cuts close the already deployed shutter at its live bearing.
+       if (!pose && reserve.life > 0) pose = { x: reserve.x, y: reserve.y, angle: reserve.angle,
+         changedAt: game.elapsed - age, state: 'closed', cut: true };
+     } else {
+       const breaches = game.geometry.breaches;
+       const closed = reserve.entry && breaches.find(point => point.id === reserve.entry);
+       const rise = T.MathUtils.smoothstep(age, 0, .19);
+       if (closed) {
+         entry.visible = true;
+         entry.position.set(closed.x / unit, -.57 * (1 - rise), closed.y / unit);
+         entry.rotation.y = -FACING[closed.facing];
+       }
+       if (reserve.life > 0 && (!closed || closed.x !== reserve.x || closed.y !== reserve.y)) {
+         const hatch = breaches.find(point => point.x === reserve.x && point.y === reserve.y);
+         const lift = rise * T.MathUtils.smoothstep(reserve.life, 0, .24);
+         source.visible = true;
+         source.position.set(reserve.x / unit, -.57 * (1 - lift), reserve.y / unit);
+         source.rotation.y = hatch ? -FACING[hatch.facing] : 0;
+       }
+     }
+     if (reserve.life <= 0 && !reserve.entry) this.reserve = undefined;
+   }
+   this.recovery.update(pose, game.elapsed, lowGuard);
+   return pose;
  }
  constructor(){
-  this.root.add(this.recovery.frame,...this.grilles);
-  for(const mesh of [this.graceRing,this.graceNotch]){
-   mesh.rotation.x=-Math.PI/2;
-   mesh.visible=false;
-   this.root.add(mesh);
-  }
-  this.coverGlyph.visible=false;
+  for (const seal of this.recovery.seals) seal.scale.z = .5;
+  this.root.add(this.recovery.frame,...this.recovery.seals);
+  this.coverGlyph.visible = false;
   this.root.add(this.coverGlyph);
  }
- private readonly arrowGeometry=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute([
-  -.22,0,-.12,.15,0,-.12,.15,0,.12,-.22,0,-.12,.15,0,.12,-.22,0,.12,
-  .08,0,-.28,.55,0,0,.08,0,.28,
- ],3));
- private readonly arrows=this.pads.slice(0,2).map(()=>{
-  const mesh=new T.Mesh(this.arrowGeometry,this.materials[0]);
-  mesh.visible=false;this.root.add(mesh);return mesh;
- });
- update(choices:DepthGame['floorControls'],breaches:DepthGame['geometry']['breaches'],unit:number,siege?:DepthGame['siege'],covered?:DepthGame['relayShelter']){
-  this.coverGlyph.visible=!!covered;
-  if(covered)this.coverGlyph.position.set(covered.x/unit,.055,covered.y/unit);
-  this.arrows.forEach((arrow,index)=>{
-   const choice=choices[index];
-   const breach=choice?.kind==='gate'&&breaches.find(point=>point.id===choice.id);
-   arrow.visible=!!breach;
-   if(!breach)return;
-   arrow.position.set(choice.x/unit,.05,choice.y/unit);
-   arrow.rotation.y=-Math.atan2(breach.y-choice.y,breach.x-choice.x);
-   arrow.scale.setScalar(choice.radius/unit);
-  });
-  this.pads.forEach((mesh,index)=>{
-   const choice=choices[index];
-   mesh.visible=!!choice&&!(covered&&choice.kind==='bank'&&choice.id==='1');
-   if(!choice)return;
-   mesh.geometry=choice.kind==='failed-bank'?this.failedGeometry:this.geometry;
-   mesh.material=choice.kind==='failed-bank'?this.failed:this.materials[choice.kind==='gate'||choice.kind==='reserve'||choice.id==='0'?0:1];
-   mesh.position.set(choice.x/unit,.04,choice.y/unit);
-   mesh.scale.setScalar(choice.radius/unit);
-  });
+ update(choices: DepthGame['floorControls'], breaches: DepthGame['geometry']['breaches'], unit: number,
+   covered: DepthGame['relayShelter'] | undefined, grace: StoryHoldGrace | undefined,
+   dt: number, room: number, time: number) {
+   this.coverGlyph.visible = !!covered;
+   if (covered) this.coverGlyph.position.set(covered.x / unit, .055, covered.y / unit);
+   this.current.begin();
+   for (const choice of choices) {
+     const x = choice.x / unit, z = choice.y / unit;
+     const localTime = time + hash2(x, z) * 3.7;
+     // Only the non-interactive reserve light breathes. The native countdown
+     // wraps each second, so use the continuous (or reduced-motion) deck clock.
+     const r = (choice.kind === 'reserve' ? 38 + 3 * Math.sin(time * Math.PI * 2) : choice.radius) / unit;
+     const failed = choice.kind === 'failed-bank';
+     const ink = choice.kind === 'bank' && choice.id !== '0' ? RIME : BRASS;
+     this.current.trace(ink, x, z, r, .058, failed ? .32 : .63, localTime);
+     if (failed) continue;
+     const breach = choice.kind === 'gate' && breaches.find(point => point.id === choice.id);
+     const angle = breach ? Math.atan2(breach.y - choice.y, breach.x - choice.x) : localTime * .76;
+     this.current.glints(ink, x, z, r, angle, 1.91, localTime, .92);
+     if (breach) this.current.gate(x, z, r, angle, localTime);
+   }
+   this.hold(grace, choices, unit, dt, room, time);
+   this.current.finish();
  }
- dispose(){this.recovery.dispose();this.root.removeFromParent();this.geometry.dispose();this.graceRing.geometry.dispose();this.graceNotch.geometry.dispose();this.graceMaterial.dispose();this.notchMaterial.dispose();this.grilleGeometry.dispose();this.grilleMaterial.dispose();this.coverGlyphGeometry.dispose();this.bankMaterial.dispose();this.failedGeometry.dispose();this.arrowGeometry.dispose();this.failed.dispose();this.materials.forEach(m=>m.dispose());}
+
+ dispose() {
+   this.recovery.dispose();
+   this.current.dispose();
+   this.root.removeFromParent();
+   this.coverGlyphGeometry.dispose();
+   this.bankMaterial.dispose();
+ }
 }

@@ -39,7 +39,6 @@
 #combat-text .combat-float[data-kind=damage]:not([data-damage-token=neutral]) {
   color: color-mix(in srgb, var(--combat-ink) 65%, #f5faff);
 }
-#combat-text .combat-float[data-kind=damage][data-aggregate=true] { font-size: 16px; }
 #combat-text .combat-float[data-kind=damage][data-armor=true] { font-size: 20px; color: #91dcff; }
 #combat-text .combat-float[data-kind=damage][data-break=true] {
   font-size: 28px;
@@ -62,6 +61,11 @@
   color: #ffd27a;
   -webkit-text-stroke: 1.15px #0b0504;
   text-shadow: -1px 0 #120604, 1px 0 #120604, 0 -1px #120604, 0 2px 2px #020609, 0 0 11px rgba(255, 118, 70, .82);
+}
+/* Keep a lethal aggregate inside the same bounds reserved by CombatText. */
+#combat-text .combat-float[data-kind=damage][data-aggregate=true] {
+  font-size: 20px;
+  transform-origin: left top;
 }
 .banked-wound-marker {
   position: absolute;

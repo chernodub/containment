@@ -3,8 +3,8 @@
  */
 export const V7_EXPLOSION_ORIGINS = Object.freeze([
   { origin: 'weapon', source: 'ElementalRuntime Combustion weapon-hit boon', event: { type: 'boon', boon: 'combustion', radius: 85 } },
-  { origin: 'grenade', source: 'DepthGame grenade blast with a burning target in splash reach', event: { type: 'explosion', radius: 120, elements: ['fire'] } },
-  { origin: 'rocket', source: 'DepthGame rocket blast with a burning target in splash reach', event: { type: 'explosion', radius: 132, elements: ['fire'] } },
+  { origin: 'grenade', source: 'DepthGame grenade blast with a burning target in splash reach', event: { type: 'explosion', grenade: true, radius: 120, elements: ['fire'] } },
+  { origin: 'rocket', source: 'DepthGame rocket blast with a burning target in splash reach', event: { type: 'explosion', weapon: 'rocket', radius: 162, elements: ['fire'] } },
   { origin: 'nest', source: 'DepthGame nest-destroyed event (native payload has no fire element)', event: { type: 'explosion', radius: 64 } },
   { origin: 'queen', source: 'DepthGame queen-defeated event (native payload has no fire element)', event: { type: 'explosion', radius: 240 } },
 ]);
@@ -42,7 +42,7 @@ export async function stageV7Explosion({ origin, source, event, room, samples, m
       top: box.top - 12, bottom: box.bottom + 12 });
   }
   const point = r.camera.position.clone();
-  function support(x, y) {
+  function support(x, y, from = g.player) {
     const bounds = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
     let points = 0, depthValid = true;
     const basis = r.camera.matrixWorld.elements;
@@ -68,23 +68,43 @@ export async function stageV7Explosion({ origin, source, event, room, samples, m
     // support for the fire body. The strict full-pulse fixture above is unchanged and remains
     // independently callable; clipped Queen rings stay explicit diagnostics.
     if(materialReview){bounds.left=bounds.top=Infinity;bounds.right=bounds.bottom=-Infinity;}
-    // The largest native fire card grows to 6.25m wide; include its full camera-
-    // facing corners at both start/end heights. Source radii are never reduced.
-    for (const height of [1.9, 2.31]) for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-      add(cx + basis[0] * sx * 3.125 + basis[4] * sy * 3.125,
-        height + basis[1] * sx * 3.125 + basis[5] * sy * 3.125,
-        cz + basis[2] * sx * 3.125 + basis[6] * sy * 3.125);
+    // Match emitExplosion's shot-axis fireball, including its maximum roll
+    // and vertical travel. Keep the historical crop for the other origins.
+    const rocket = event.weapon === 'rocket', ordnance = rocket || event.grenade;
+    const blastRadius = event.radius / 32 * .92, height = ordnance ? blastRadius * 1.79 : 6.25;
+    const width = height * (rocket ? .62 : event.grenade ? .84 : 1);
+    const dx = x - from.x, dz = y - from.y;
+    const roll = rocket ? Math.atan2(basis[4]*dx + basis[6]*dz, basis[0]*dx + basis[2]*dz) - Math.PI/2 : 0;
+    const start = Math.min(1.13, .53 + .14 * blastRadius);
+    const travel = .39 * (r.graphicsOptions?.reducedMotion ? .35 : 1);
+    const rise = travel * (rocket ? .68 : 3.1);
+    // The grenade rises as it opens. Bound each interval by its largest
+    // size and rotation at both endpoint heights. Neither can overshoot.
+    const steps = event.grenade ? 4 : 1;
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const scale = ordnance ? 1 - (.65 / 1.79) * (1 - t) ** 2 : 1;
+      const tilt = ordnance ? (rocket ? 0 : .185) + .215 * travel * t : 0;
+      const c = .5 * scale * Math.cos(tilt), s = .5 * scale * Math.sin(tilt);
+      const halfWidth = width*c + height*s, halfHeight = height*c + width*s;
+      const heights = ordnance ? [start + rise*(i-1)/steps, start + rise*t] : [1.9, 2.31];
+      for (const h of heights) for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+        const right = sx * halfWidth * Math.cos(roll) - sy * halfHeight * Math.sin(roll);
+        const up = sx * halfWidth * Math.sin(roll) + sy * halfHeight * Math.cos(roll);
+        add(cx + basis[0] * right + basis[4] * up,
+          h + basis[1] * right + basis[5] * up,
+          cz + basis[2] * right + basis[6] * up);
+      }
     }
     const fireBounds={...bounds};
-    // Smoke's bounded native drift (<=2.6m) and rotated 4.025m cards fit this
-    // conservative envelope. This includes their full alpha-card support.
+    const drift = rocket ? blastRadius * .58 + 1.35 * .49 : 2.6;
     const smokeRadius = 2.85 / Math.cos(Math.PI / 16);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const height of [.1, 2.6]) {
       for (let i = 0; i < 16; i++) {
         const a = i * Math.PI / 8, right = Math.cos(a) * smokeRadius, up = Math.sin(a) * smokeRadius;
-        add(cx + sx * 2.6 + basis[0] * right + basis[4] * up,
+        add(cx + sx * drift + basis[0] * right + basis[4] * up,
           height + basis[1] * right + basis[5] * up,
-          cz + sz * 2.6 + basis[2] * right + basis[6] * up);
+          cz + sz * drift + basis[2] * right + basis[6] * up);
       }
     }
     const smokeBounds={...bounds};
@@ -93,14 +113,15 @@ export async function stageV7Explosion({ origin, source, event, room, samples, m
     const overlapsHud = panels.some(panel => bounds.right > panel.left && bounds.left < panel.right && bounds.bottom > panel.top && bounds.top < panel.bottom);
     const inside = depthValid && !overlapsHud && bounds.left >= safe.left && bounds.right <= safe.right && bounds.top >= safe.top && bounds.bottom <= safe.bottom;
     return { bounds, pulseBounds, pulseInside, smokeBounds, smokeInside, materialReview, inside, depthValid, overlapsHud, points, nativeQueenRadius: 240,
-      fireCardWidthMetres: 6.25, smokeDriftMetres: 2.6, smokeCardDiagonalMetres: 5.7 };
+      fireCardWidthMetres: width, fireCardHeightMetres: height, smokeDriftMetres: drift, smokeCardDiagonalMetres: 5.7 };
   }
   const nativeContacts=[];
   let best = null, score = -Infinity;
   function chooseTarget(){
   // Derive legal floor candidates from the actual settled camera. Prefer a
   // central readable target near the marine, with a clear 52-unit hot core.
-  for (let py = safe.top + 32; py < safe.bottom - 32; py += 24) {
+  const yStep = materialReview && event.grenade ? 8 : 24;
+  for (let py = safe.top + 32; py < safe.bottom - 32; py += yStep) {
     for (let px = safe.left + 32; px < safe.right - 32; px += 24) {
       const floor = r.pointer(px, py);
       if (!floor || !d.canStand(floor.x, floor.y, 52)) continue;
@@ -132,7 +153,7 @@ export async function stageV7Explosion({ origin, source, event, room, samples, m
   if (!best) throw Error('No legal V7 explosion mark with complete projected Queen/fire/smoke support inside the HUD-safe viewport: '+JSON.stringify({marine,camera:r.camera.matrixWorld.toArray(),projection:r.camera.projectionMatrix.toArray(),safe,panels,nativeContacts}));
   const supportTrace = [];
   function assertSupport(sampleMs) {
-    const projected = support(best.tx, best.ty);
+    const projected = support(best.tx, best.ty, best);
     if (!projected.inside) throw Error('V7 explosion support clipped at ' + sampleMs + 'ms: ' + JSON.stringify(projected));
     supportTrace.push({ sampleMs, ...projected });
   }
@@ -140,7 +161,8 @@ export async function stageV7Explosion({ origin, source, event, room, samples, m
     y: best.ty + Math.cos(best.angle) * 75, radius: 34, durationMs: 2500 };
   const proof = d.g4DangerProof = {
     presentationOnly: true, nativeAction: false, kind: 'shared-explosion-payload-replay',
-    origin, source, room, mark: best, event: { ...event, x: best.tx, y: best.ty },
+    origin, source, room, mark: best, event: { ...event, x: best.tx, y: best.ty,
+      ...(event.grenade || event.weapon === 'rocket' ? { angle: best.angle } : {}) },
     warning, samples, sampleMs: 0, shaderGuard: true, programs: 0,
     framing: { scope:materialReview?'complete fire alpha card; full Queen pulse and conservative smoke envelope retained as separate clipping diagnostics':'complete Queen pulse and fire/smoke support', nativeContacts, safeViewport: safe, measuredHudPanels: panels, supportTrace, cameraOverride: false, coreClearance: 52, note: materialReview?'Fire-card support is certified; full pulse and conservative smoke clipping are recorded separately.':'Full pulse/fire/smoke-card support; ejected sparks/debris are separate tiny ballistic tails.' },
     qualification: 'Native payload replay at a common legal mark; this does not simulate its originating action, kill or damage. Native grenade action remains covered by combat-heavy.',

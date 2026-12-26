@@ -1,5 +1,5 @@
 import type {SuitLook} from '../abilities/BuildLook';
-import {ACTOR_FLASH_LIGHT,patchAuthoredActorFinish,WEAPON_HIT_LIGHT} from './AuthoredActorFinish';
+import {ACTOR_FLASH_LIGHT,elementalContactLight,patchAuthoredActorFinish,SPOTTER_LIGHT,WEAPON_HIT_LIGHT} from './AuthoredActorFinish';
 import * as T from 'three';
 import {patchActorRegions} from '../ActorRegions';
 import {actorArenaKey} from '../lighting/ArenaKey';
@@ -54,6 +54,7 @@ export function actorSurface(materials: readonly T.MeshStandardMaterial[], frien
   const weaponHit={value:new T.Vector4(0,0,0,0)};
   let impactAge=1, impactPower=0, impactDuration=.095, reducedImpact=false;
   const strikeLight={value:new T.Vector4()};
+  const spotterLight={value:new T.Vector3()};
   const coldState={value:0};
   const woundSite = new T.Vector4(), broodWounds = new T.Vector4(0,0,0,0);
   const form={value:new T.Vector4()};
@@ -86,7 +87,7 @@ export function actorSurface(materials: readonly T.MeshStandardMaterial[], frien
         ...(!friendly && material.userData.anatomicalRegions ? {woundSite: {value:woundSite}, broodWounds: {value:broodWounds}} : {}),
         actorStageLight: stageLight, actorFlash: flash, actorFlashIntensity: flashIntensity, weaponHit,
         actorReveal: reveal, actorDissolve: dissolve, actorCamouflage: camouflage,
-        actorStrikeLight: strikeLight, actorContact: contact, broodRelease: broodPrime, actorColdState: coldState,
+        actorStrikeLight: strikeLight, actorContact: contact, broodRelease: broodPrime, actorColdState: coldState, spotterLight,
       });
       optimizeLocalLights(material);
       continue;
@@ -97,7 +98,8 @@ export function actorSurface(materials: readonly T.MeshStandardMaterial[], frien
       previous.call(material, shader, renderer);
       if(!friendly){
         shader.uniforms.weaponHit=weaponHit;
-        shader.fragmentShader='uniform vec4 weaponHit;\n'+shader.fragmentShader;
+        shader.uniforms.spotterLight=spotterLight;
+        shader.fragmentShader='uniform vec4 weaponHit;uniform vec3 spotterLight;\n'+shader.fragmentShader;
       }
       Object.assign(shader.uniforms, { actorArenaKey,actorShedShoulder:shedShoulder,actorStageLight:stageLight,actorPlateTorso:plateTorso,actorPlateOpening:plateOpening,actorPlateBounds:plateBounds,actorFlash: flash, actorDissolve: dissolve, actorFlashIntensity: flashIntensity, actorRimColor: rimColor, actorRimStrength: rimStrength, actorCamouflage: camouflage, actorDeathStyle: deathStyle, actorHierarchy: hierarchy, actorReveal: reveal, actorRigColor: rigColor });
       if (!friendly) Object.assign(shader.uniforms, {actorStrikeLight:strikeLight,actorBroodPrime:broodPrime,actorColdState:coldState,actorContact:contact,actorHideFrequency:{value:hideFrequency},actorBroodForm:form,actorWarden:warden,actorWallRecoil:wallRecoil,actorMatron:matron,heavyGrip:grip,bossPalm,actorCastShade:castShade, actorLanternColor: lanternColor, actorAttackLoad: attackLoad, actorBodyHue: bodyHue, actorEliteBody: eliteBody, actorZoneLevel: zoneLevel, actorWet: wetPick});
@@ -438,7 +440,9 @@ contactSkin=contactSkin && !(broodFinish && broodMark);
 #ifdef BRUTE_PLANES
 if(bruteBody && !wardenMaw && !eliteTrim)contactSkin=true;
 #endif
-if(actorContact.z>0. && contactSkin){
+if(actorContact.z==0. && actorContact.w>0. && actorContact.y>0. && contactSkin){
+ ${elementalContactLight('actorPosition')}
+}else if(actorContact.z>0. && contactSkin){
  vec3 edge=actorContact.x<1.5?vec3(.55,.88,1.08):actorContact.x<2.5?vec3(1.10,.46,.12):vec3(.96,.72,.38);
  // Light the shell facets facing the impact source through the recovery.
  vec3 incoming=normalize(mat3(viewMatrix)*vec3(-cos(actorContact.w),.56,-sin(actorContact.w)));
@@ -489,6 +493,7 @@ if(actorContact.z>0. && contactSkin){
   outgoingLight*=mix(vec3(1.),.68+.24*accent,actorContact.y);
  }
 }
+${SPOTTER_LIGHT}
 ${ACTOR_FLASH_LIGHT}
 ${WEAPON_HIT_LIGHT}
 #ifdef BRUTE_PLANES
@@ -548,13 +553,16 @@ vec3 deathColor=actorDeathStyle>3.5?vec3(.22,.12,.39):actorDeathStyle>.5&&actorD
 float deathContact=actorDeathStyle>.5?deathFracture*.16*actorRim*(1.0-actorDissolve):0.0;
 totalEmissiveRadiance+=${friendly?'actorRimColor':'mix(actorRimColor,vec3(.55,.78,1.0),.85)'}*${friendly?'actorRim':'keyRim'}*(actorRimStrength+actorReveal*.28${friendly?'':'+.12+.06*limb'})${friendly?'':'*(1.0-.6*creatureBone)'}*actorStageLight*mix(.35,1.0,actorCamouflage)+mix(vec3(.95,.36,.08),deathColor*1.8,step(.5,actorDeathStyle))*ashEdge*actorFlashIntensity${friendly?'':'*.35'}+deathColor*deathContact;`);
     };
-    material.customProgramCacheKey = () => `${previousKey}:${friendly ? 'actor-surface-marine28-arena:marine' : 'actor-surface-heavy47-arena:alien'}`;
+    material.customProgramCacheKey = () => `${previousKey}:${friendly ? 'actor-surface-marine28-arena:marine' : 'actor-surface-heavy49-arena:alien'}`;
     material.needsUpdate = true;
     optimizeLocalLights(material);
     patchActorRegions(material,friendly);
   }
   return {
     woundSite, broodWounds,
+    spotter(strength:number, angle:number) {
+      spotterLight.value.set(Math.cos(angle), Math.sin(angle), strength);
+    },
     weaponImpact(angle:number,power:number,cool:boolean,tone?:'flesh'|'armor'|'crit',duration?:number){
       const nextPower=Math.max(0,Math.min(1,power));
       const nextDur=Math.max(.18,duration??(tone==='crit'?.24:.18));
@@ -594,7 +602,7 @@ totalEmissiveRadiance+=${friendly?'actorRimColor':'mix(actorRimColor,vec3(.55,.7
       if(light.w<.004&&!point)light.w=0;
     },
     cold(frozen:boolean,chilled:boolean){coldState.value=frozen?2:chilled?1:0;},
-    contact(kind:number,strength:number,accent:number,bearing:number){contact.value.set(kind,strength,accent,bearing);},
+    contact(kind:number,strength:number,accent:number,bearingOrPhase:number){contact.value.set(kind,strength,accent,bearingOrPhase);},
     form(shadow:number,edge:number,shadowGain:number,carrier:number){form.value.set(shadow,edge,shadowGain,carrier);},
     formShadow(threshold:number){form.value.x=threshold;},
     grip(left:number,right:number,leftPeel:number,rightPeel:number,offsets:T.Vector3[]) { grip.value.set(left,right,leftPeel,rightPeel);bossPalm.value=offsets; },
@@ -631,6 +639,6 @@ totalEmissiveRadiance+=${friendly?'actorRimColor':'mix(actorRimColor,vec3(.55,.7
     setFlashIntensity(value: number) { flashIntensity.value = T.MathUtils.clamp(value, 0, 1); },
     death(style: 'none'|'frost'|'burn'|'acid'|'arc') { deathStyle.value = style==='frost'?1:style==='burn'?2:style==='acid'?3:style==='arc'?4:0; },
     camouflage(value: number) { camouflage.value = T.MathUtils.clamp(value, .15, 1); },
-    reset() { impactAge=1;impactPower=0;impactDuration=.095;weaponHit.value.z=0;strikeLight.value.w=0;coldState.value=0;broodPrime.value=0;contact.value.set(0,0,0,0);shedShoulder.value=0;castShade.value=0;attackLoad.value=0;reveal.value=0;stageLight.value=1;plateOpening.value=0;flash.value = dissolve.value = 0; camouflage.value = 1; deathStyle.value = 0; },
+    reset() { spotterLight.value.z=0;impactAge=1;impactPower=0;impactDuration=.095;weaponHit.value.z=0;strikeLight.value.w=0;coldState.value=0;broodPrime.value=0;contact.value.set(0,0,0,0);shedShoulder.value=0;castShade.value=0;attackLoad.value=0;reveal.value=0;stageLight.value=1;plateOpening.value=0;flash.value = dissolve.value = 0; camouflage.value = 1; deathStyle.value = 0; },
   };
 }

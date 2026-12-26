@@ -1,253 +1,222 @@
-import * as T from 'three';
-import { linkPartner, stationCard } from '../../game/roguelike/stations';
-import { BOON_PALETTE } from '../vfx/BoonPalette';
+import type * as T from 'three';
+import type { GameEffect } from '../../DepthGame';
+import { DECK_Y_ARC, hash1 } from '../vfx/core/VfxMotion';
+import { BRASS, COAL, JADE, LiveBrush, RIME, STORM, type Ink } from './LiveBrush';
+import { crackle, flame } from './StationEnergy';
+import type { MarkAnchor } from './StationMarkers';
 
-/**
- * Who was paid. When a Gunnery link or a Flight Deck tool or link settles, each body in the native
- * receipt wears a short mark: one shape and motion per link family, coloured by the Division that
- * made the setup. The flame jets of Firebreak and Kiln Door are drawn by `BoonVisuals`. Presentation only:
- * it reads settlement events and never decides anything.
- */
-export type SettlementFamily = 'ice-stitch' | 'pilot-light' | 'switchyard' | 'bank-warrant' | 'return-round' |
-  'return-pad' | 'cold-crossing' | 'firebreak' | 'survey-post' | 'kiln-door' |
-  'rebound' | 'loop-current' | 'pile-driver' | 'cold-storage' | 'ground-wire';
+type Paid = Pick<GameEffect, 'x' | 'y' | 'stationReceipt' | 'flightDeckPayment' | 'postPayment'>;
+type SettlementFamily = NonNullable<Paid['stationReceipt']>['link']
+  | NonNullable<Paid['flightDeckPayment']>['card'] | NonNullable<Paid['postPayment']>['card'];
 
-type Point = {x:number;y:number};
-type Paid = Readonly<{
-  x:number; y:number;
-  stationReceipt?:Readonly<{link:SettlementFamily;recipients:readonly number[];points?:readonly Point[];origin:Point;endpoint:Point}>;
-  flightDeckPayment?:Readonly<{card:SettlementFamily;recipients:readonly number[];points?:readonly {x:number;y:number}[]}>;
-  postPayment?:Readonly<{card:'survey-post';recipients:readonly number[]}>;
-}>;
-export type SettlementAnchor = Readonly<Point & {height:number;radius:number}>;
-
-/** Canonical Lookdev colors: Cryo #7ef2ff, Pyro solar gold #ffb833, Arc #b480ff, Ordnance #f5be54, Logistics/Stations mint #49ffce. */
-const COLOUR:Record<SettlementFamily,number> = {
-  'ice-stitch':BOON_PALETTE.cryo.primary,
-  'pilot-light':BOON_PALETTE.pyro.primary,
-  switchyard:BOON_PALETTE.arc.primary,
-  'bank-warrant':BOON_PALETTE.breacher.primary,
-  'return-round':BOON_PALETTE.logistics.primary,
-  'return-pad':BOON_PALETTE.logistics.primary,
-  'cold-crossing':BOON_PALETTE.cryo.primary,
-  firebreak:BOON_PALETTE.pyro.primary,
-  'kiln-door':BOON_PALETTE.pyro.primary,
-  'survey-post':BOON_PALETTE.logistics.primary,
-  rebound:BOON_PALETTE.breacher.primary,
-  'loop-current':BOON_PALETTE.arc.primary,
-  'pile-driver':BOON_PALETTE.breacher.primary,
-  'cold-storage':BOON_PALETTE.cryo.primary,
-  'ground-wire':BOON_PALETTE.arc.primary,
-};
-const DEFAULT_STATION_SHAPE = { width: 0.17, strokes: [] as Stroke[] };
-function fallbackColorFor(family: string): number {
-  const card = stationCard(family);
-  if (card?.kind === 'station-link') {
-    const partner = linkPartner(card.definition);
-    if (partner && partner in BOON_PALETTE) return BOON_PALETTE[partner as keyof typeof BOON_PALETTE].primary;
-  }
-  return BOON_PALETTE.logistics.primary;
-}
 const SLOTS = 14, LIFE = 1.05, FADE = .3;
-
-type Stroke = readonly (readonly [number,number])[];
-const ring = (radius:number, from:number, to:number, steps:number):Stroke =>
-  Array.from({length:steps+1}, (_, i) => { const a = from + (to-from)*i/steps; return [Math.cos(a)*radius, Math.sin(a)*radius] as const; });
-const turned = (stroke:Stroke, angle:number):Stroke => stroke.map(([x,y]) =>
-  [x*Math.cos(angle)-y*Math.sin(angle), x*Math.sin(angle)+y*Math.cos(angle)] as const);
-const around = (count:number, stroke:Stroke, offset=0) => Array.from({length:count}, (_, i) => turned(stroke, offset+i*Math.PI*2/count));
-
-/** A flame with its inner tongue. */
-const FLAME:Stroke[] = [[[0,1.35],[.34,.74],[.82,.2],[.7,-.46],[.28,-.8],[-.28,-.8],[-.7,-.46],[-.76,.14],[-.42,.52],[-.3,.08],[0,1.35]],
-  [[0,.22],[.26,-.2],[0,-.48],[-.26,-.2],[0,.22]]];
-
-/** Strokes in a unit circle, screen up is +y, and "forward" is +x for the directed families. */
-const SHAPES:Record<SettlementFamily,{strokes:Stroke[];width:number}> = {
-  // Freeze: a closed six-sided crystal with barbed spokes.
-  'cold-crossing': {width:.15, strokes:[ring(.72, Math.PI/2, Math.PI*5/2, 6),
-    ...around(6, [[.72,0],[1.34,0]], Math.PI/2), ...around(6, [[1.28,.25],[1.02,0],[1.28,-.25]], Math.PI/2)]},
-  // Stagger: three solid stars circling the body.
-  'return-pad': {width:.16, strokes:around(3, [[1.42,0],[1.14,.1],[1.02,.4],[.9,.1],[.62,0],[.9,-.1],[1.02,-.4],[1.14,-.1],[1.42,0]], Math.PI/2)},
-  // Stitch: three slashes sewn along the lane.
-  'ice-stitch': {width:.19, strokes:[[[-1.35,0],[1.35,0]], [[-1.02,-.62],[-.58,.62]], [[-.22,-.62],[.22,.62]], [[.58,-.62],[1.02,.62]]]},
-  // Burn: a flame that rises off the body.
-  'pilot-light': {width:.17, strokes:FLAME},
-  // Shock: four bolts thrown outward.
-  switchyard: {width:.17, strokes:around(4, [[.34,0],[.82,.27],[.78,-.17],[1.42,.05]], Math.PI/4)},
-  // Bank: a double chevron driving the way the body was thrown.
-  'bank-warrant': {width:.23, strokes:[[[-.75,.82],[.05,0],[-.75,-.82]], [[.2,.82],[1,0],[.2,-.82]]]},
-  // Return: an open loop with an arrowhead, turning back.
-  'return-round': {width:.19, strokes:[ring(.95, Math.PI*.35, Math.PI*1.95, 20), [[.5,-.42],[.95,.1],[1.42,-.4]]]},
-  // Survey Post: four corners clamping shut on the body.
-  'survey-post': {width:.17, strokes:around(4, [[1.05,.5],[1.05,1.05],[.5,1.05]])},
-  // Firebreak and Kiln Door: the jet on the deck already shows which way the fire went, so each body it lit wears one flame.
-  firebreak: {width:.19, strokes:FLAME},
-  'kiln-door': {width:.19, strokes:FLAME},
-  rebound: {width:.22, strokes:[[[-.75,.82],[.05,0],[-.75,-.82]], [[.2,.82],[1,0],[.2,-.82]]]},
-  'loop-current': {width:.17, strokes:around(4, [[.34,0],[.82,.27],[.78,-.17],[1.42,.05]], Math.PI/4)},
-  'pile-driver': {width:.19, strokes:around(4, [[1.05,.5],[1.05,1.05],[.5,1.05]])},
-  'cold-storage': {width:.15, strokes:[ring(.72, Math.PI/2, Math.PI*5/2, 6),
-    ...around(6, [[.72,0],[1.34,0]], Math.PI/2)]},
-  'ground-wire': {width:.17, strokes:around(4, [[.34,0],[.82,.27],[.78,-.17],[1.42,.05]], Math.PI/4)},
+const ease = (v: number) => 1 - (1 - Math.min(1, Math.max(0, v))) ** 3;
+type Slot = {
+  family?: SettlementFamily;
+  start?: number;
+  body: number;
+  order: number;
+  placed: boolean;
+  x: number;
+  y: number;
+  height: number;
+  radius: number;
+  headingX: number;
+  headingY: number;
 };
 
-/** Thick polylines as quads; each segment overruns by half its width so corners stay closed. */
-function strokeGeometry(strokes:readonly Stroke[], width:number) {
-  const positions:number[] = [], index:number[] = [];
-  for (const stroke of strokes) for (let i = 0; i+1 < stroke.length; i++) {
-    const [ax,ay] = stroke[i], [bx,by] = stroke[i+1], length = Math.hypot(bx-ax,by-ay);
-    if (!length) continue;
-    const ux = (bx-ax)/length*width/2, uy = (by-ay)/length*width/2, base = positions.length/3;
-    positions.push(ax-ux-uy,ay-uy+ux,0, ax-ux+uy,ay-uy-ux,0, bx+ux+uy,by+uy-ux,0, bx+ux-uy,by+uy+ux,0);
-    index.push(base,base+1,base+2, base,base+2,base+3);
-  }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(index);
-  return geometry;
-}
-
-// The same material profile as the station markers, so the first payment compiles no new program.
-const basic = (color:number) => new T.MeshBasicMaterial({color, transparent:true, opacity:0,
-  side:T.DoubleSide, depthTest:false, depthWrite:false, toneMapped:false});
-
-type Slot = {back:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>;face:T.Mesh<T.BufferGeometry,T.MeshBasicMaterial>;
-  family?:SettlementFamily;body:number;start?:number;at:Point;placed:boolean;heading:Point;height:number;radius:number;order:number};
-
+/** A short cast-specific accent on each recipient named by the simulation.
+ * The main hit and the wound remain visible through the centre. */
 export class SettlementMarks {
-  private readonly shapes = new Map<string,{back:T.BufferGeometry;face:T.BufferGeometry}>();
-  private readonly fallbackShape: {back:T.BufferGeometry;face:T.BufferGeometry};
-  private readonly slots:Slot[] = [];
-  private readonly turn = new T.Quaternion();
-  private readonly heading = new T.Vector3();
+  private readonly brush: LiveBrush;
+  get warmupMeshes() { return [this.brush.mesh]; }
+  private readonly slots: Slot[] = [];
   private order = 0;
   private disposed = false;
 
-  constructor(scene:T.Scene) {
-    for (const [family, {strokes, width}] of Object.entries(SHAPES) as [SettlementFamily,(typeof SHAPES)[SettlementFamily]][])
-      this.shapes.set(family, {back:strokeGeometry(strokes, width+.17), face:strokeGeometry(strokes, width)});
-    const diamondStrokes: Stroke[] = [ring(0.88, Math.PI / 6, Math.PI * 2 + Math.PI / 6, 6), [[-0.55, 0], [0, 0.55], [0.55, 0], [0, -0.55], [-0.55, 0]]];
-    this.fallbackShape = {
-      back: strokeGeometry(diamondStrokes, DEFAULT_STATION_SHAPE.width + 0.17),
-      face: strokeGeometry(diamondStrokes, DEFAULT_STATION_SHAPE.width),
-    };
-    const first = this.shapes.get('cold-crossing')!;
+  constructor(scene: T.Scene) {
+    this.brush = new LiveBrush(scene, 2560, 33);
     for (let i = 0; i < SLOTS; i++) {
-      const back = new T.Mesh(first.back, basic(0x05080a)), face = new T.Mesh(first.face, basic(0xffffff));
-      back.renderOrder = 22; face.renderOrder = 23;
-      back.visible = face.visible = false;
-      back.frustumCulled = face.frustumCulled = false;
-      scene.add(back, face);
-      this.slots.push({back, face, body:0, at:{x:0,y:0}, placed:false, heading:{x:1,y:0}, height:1, radius:14, order:0});
+      this.slots.push({ body: 0, order: 0, placed: false, x: 0, y: 0, height: 1, radius: 14, headingX: 1, headingY: 0 });
     }
   }
 
-  /** One mark per body in the receipt. Anything that is not a station settlement is ignored. */
-  paid(effect:Paid) {
-    const receipt = effect.stationReceipt, deck = effect.flightDeckPayment ?? effect.postPayment;
-    const family = receipt?.link ?? deck?.card;
-    if (!family) return;
-    const shape = this.shapes.get(family) ?? this.fallbackShape;
-    const color = COLOUR[family as SettlementFamily] ?? fallbackColorFor(family);
-    const heading = receipt ? {x:receipt.endpoint.x-receipt.origin.x, y:receipt.endpoint.y-receipt.origin.y} : {x:1,y:0};
-    (receipt ?? deck)!.recipients.forEach((body, index) => {
-      const slot = this.slots.find(s => s.family === family && s.body === body) ?? this.slots.find(s => !s.family) ??
-        this.slots.reduce((a, b) => a.order < b.order ? a : b);
-      const point = receipt?.points?.[index] ?? effect.flightDeckPayment?.points?.[index];
-      slot.family = family; slot.body = body; slot.start = undefined; slot.order = ++this.order;
-      slot.at = {x:point?.x ?? effect.x, y:point?.y ?? effect.y};
-      // A receipt without positions names living bodies, so the first frame places them.
-      slot.placed = !!point || index === 0;
-      slot.heading = heading;
-      slot.height = 1; slot.radius = 14;
-      slot.back.geometry = shape.back; slot.face.geometry = shape.face;
-      slot.face.material.color.setHex(color);
-    });
+  paid(effect: Paid) {
+    const { stationReceipt, flightDeckPayment, postPayment } = effect;
+    const family = stationReceipt?.link ?? flightDeckPayment?.card ?? postPayment?.card;
+    const recipients = stationReceipt?.recipients ?? flightDeckPayment?.recipients ?? postPayment?.recipients;
+    if (!family || !recipients) return;
+    const points = stationReceipt?.points ?? flightDeckPayment?.points;
+    for (let i = 0; i < recipients.length; i++) {
+      const body = recipients[i];
+      const slot = this.slots.find(s => s.family === family && s.body === body) ?? this.slots.find(s => !s.family)
+        ?? this.slots.reduce((a, b) => a.order < b.order ? a : b);
+      const point = points?.[i];
+      slot.body = body;
+      slot.family = family;
+      slot.start = undefined;
+      slot.order = ++this.order;
+      slot.placed = !!point || i === 0;
+      slot.x = point?.x ?? effect.x;
+      slot.y = point?.y ?? effect.y;
+      // A shove travels outward from the post. For directional rounds
+      // the simulation already reports the fired (or banked) vector.
+      slot.headingX = stationReceipt ? stationReceipt.endpoint.x - stationReceipt.origin.x : slot.x - effect.x;
+      slot.headingY = stationReceipt ? stationReceipt.endpoint.y - stationReceipt.origin.y : slot.y - effect.y;
+      slot.height = 1;
+      slot.radius = 14;
+    }
   }
 
-  /** Runs on simulation seconds, so pause and fixed-step captures show the same frames as play. */
-  update(now:number|undefined, anchor:(id:number)=>SettlementAnchor|undefined, unit:number, camera:T.Camera, calm=false) {
+  update(now: number | undefined, anchor: (id: number) => MarkAnchor | undefined,
+    unit: number, camera: T.Camera, calm = false) {
+    this.brush.begin(camera);
     for (const slot of this.slots) {
       if (!slot.family) continue;
-      if (now === undefined) { this.release(slot); continue; }
-      slot.start ??= now;
-      const age = now - slot.start;
-      if (age < 0 || age >= LIFE) { this.release(slot); continue; }
+      const first = slot.start === undefined;
+      const age = now === undefined ? LIFE : now - (slot.start ??= now);
+      if (age < 0 || age >= LIFE) {
+        slot.family = undefined;
+        continue;
+      }
+      // A lethal recipient retains the contact point. Never substitute the
+      // next nearest body when a target dies during the animation.
       const live = anchor(slot.body);
-      // A body the payment killed keeps its mark where it stood.
-      if (live) { slot.at = {x:live.x, y:live.y}; slot.height = live.height; slot.radius = live.radius; slot.placed = true; }
-      if (!slot.placed) { slot.back.visible = slot.face.visible = false; continue; }
-      this.pose(slot, slot.family, age, unit, camera, calm);
+      if (live) {
+        if (first && slot.family === 'survey-post') {
+          slot.headingX = live.x - slot.x;
+          slot.headingY = live.y - slot.y;
+        }
+        slot.x = live.x;
+        slot.y = live.y;
+        slot.height = live.height;
+        slot.radius = live.radius;
+        slot.placed = true;
+      }
+      if (slot.placed) this.draw(slot, slot.family, age, unit, calm);
     }
+    this.brush.finish();
   }
 
-  private pose(slot:Slot, family:SettlementFamily, age:number, unit:number, camera:T.Camera, calm:boolean) {
-    // A little wider than the body it names, and never so large that neighbouring marks merge.
-    const size = Math.min(26, Math.max(17, slot.radius*1.15)) / unit;
-    const out = (t:number) => 1 - (1-Math.min(1, Math.max(0, t)))**3;
-    let scale = 1, spin = 0, x = 0, y = 0;
-    // The direction a directed family travels, as seen on screen.
-    this.heading.set(slot.heading.x, 0, slot.heading.y).applyQuaternion(this.turn.copy(camera.quaternion).invert());
-    const along = Math.atan2(this.heading.y, this.heading.x);
-    if (family === 'cold-crossing' || family === 'cold-storage') {
-      // Snaps shut and then holds dead still: the body is frozen.
-      scale = 2.1 - 1.1*out(age/.16);
-    } else if (family === 'return-pad') {
-      // Keeps circling while the body reels, with a side-to-side rock that dies away.
-      spin = age*Math.PI*3.4;
-      scale = .75 + .35*out(age/.2);
-      x = Math.sin(age*Math.PI*9)*.3*(1-age/LIFE);
-    } else if (family === 'ice-stitch') {
-      spin = along;
-      const travel = 1.5*(1-out(age/.28));
-      x = -Math.cos(along)*travel; y = -Math.sin(along)*travel;
-    } else if (family === 'pilot-light') {
-      scale = .7 + .45*out(age/.5);
-      y = -.35 + 1.05*out(age/LIFE);
-      x = Math.sin(age*Math.PI*5)*.09;
-    } else if (family === 'switchyard' || family === 'loop-current' || family === 'ground-wire') {
-      // Two outward kicks.
-      scale = .85 + .5*Math.abs(Math.sin(Math.min(age, .5)*Math.PI*4));
-    } else if (family === 'bank-warrant' || family === 'rebound') {
-      spin = along;
-      const travel = 1.2*out(age/.45);
-      x = Math.cos(along)*travel; y = Math.sin(along)*travel;
-    } else if (family === 'survey-post' || family === 'pile-driver') {
-      scale = 1.8 - .9*out(age/.2);
-    } else if (family === 'firebreak' || family === 'kiln-door') {
-      // Catches as the jet passes, then rides above the body while it burns.
-      scale = .28 + .17*out(age/.2);
-      y = .3 + .5*out(age/LIFE);
-    } else if (family === 'return-round') {
-      // Share the frame with the penetrating hit. Keep the arrow off the
-      // wound, the centre of the sight and the health and plate rails.
-      const snap = calm ? 0 : 1-out(age/.24);
-      x = .88; y = 1.08 - .12*snap;
-      spin = -.9*snap;
-      scale = .31 + .07*snap;
+  private draw(slot: Slot, family: SettlementFamily, age: number, unit: number, calm: boolean) {
+    const x = slot.x / unit, z = slot.y / unit, radius = Math.max(.39, slot.radius / unit);
+    const height = Math.max(.42, slot.height);
+    const tail = Math.min(1, (LIFE - age) / FADE);
+    const t = calm ? .36 : age / LIFE;
+    const alpha = tail * tail * (3 - 2 * tail) * (.93 - .52 * t);
+    const seed = slot.body * 3.17 + slot.order;
+    const dir = slot.headingX || slot.headingY ? Math.atan2(slot.headingY, slot.headingX) : seed;
+    let ink: Ink, speed = 1, spread = 1, lift = .63;
+    switch (family) {
+      case 'switchyard': case 'loop-current': case 'ground-wire': {
+        ink = STORM;
+        const low = family === 'ground-wire';
+        const flow = family === 'loop-current' ? 4.7 : 1.64;
+        const shove = .9 + .55 * (1 - ease(t / .23));
+        for (let i = 0; i < 3; i++) {
+          const a = i * 2.4 + seed + flow * t;
+          const reach = radius * shove;
+          const rise = height * (low ? .18 : .86) * (1 - .5 * t);
+          crackle(this.brush, x + Math.sin(a) * reach * .79, .09, z + Math.cos(a) * reach * .79,
+            x + Math.sin(a + 1.5) * reach, .09 + rise, z + Math.cos(a + 1.5) * reach,
+            (low ? .48 : .22) * radius, .19, .053, t, i * 1.3 + seed, alpha);
+        }
+        speed = low ? 1.32 : .85;
+        lift = low ? .28 : .81;
+        break;
+      }
+      case 'ice-stitch': case 'cold-crossing': case 'cold-storage': {
+        ink = RIME;
+        const stitch = family === 'ice-stitch', high = family === 'cold-storage';
+        const snap = ease(t / .22), split = ease((t - .33) / .64);
+        // Fractures start at the foot and cleave along the returning shot.
+        // On the landing pad they flare out from the contact instead.
+        for (let i = 0; i < 11; i++) {
+          const h = hash1(seed + i), q = hash1(seed - i * 17);
+          const a = stitch ? dir + (h - .5) * 2.2 : seed + i * 2.4 + h * .62;
+          const dx = Math.cos(a), dz = Math.sin(a);
+          const root = radius * (.39 + q * .62 + .19 * split);
+          const span = (.21 + h * .51) * (.37 + snap - .69 * split);
+          const y = DECK_Y_ARC, rise = span * (high ? 1.54 : .31 + .54 * q);
+          const px = x + root * dx, pz = z + root * dz;
+          const width = (.065 + .11 * q) * (1 - split * .41);
+          this.brush.knot(px, y, pz, 0)
+            .knot(px + dx * span * .24, y + rise * .29, pz + dz * span * .24, width)
+            .knot(px + dx * span * .51 - dz * .06, y + rise * .54, pz + dz * span * .51 + dx * .06, width * .59)
+            .knot(px + dx * span, y + rise, pz + dz * span, 0)
+            .paint(ink, alpha);
+        }
+        speed = stitch ? 1.58 : .74;
+        spread = stitch ? .29 : 1;
+        break;
+      }
+      case 'pilot-light': case 'firebreak': case 'kiln-door': {
+        ink = COAL;
+        const kiln = family === 'kiln-door', pilot = family === 'pilot-light';
+        const up = ease(t / .24) * (1 - .61 * t);
+        for (let i = 0; i < 6; i++) {
+          const a = seed + i * 2.4 + t * (kiln ? .55 : 1.15);
+          const phase = a + t * (kiln ? 7 : 10.1);
+          const heat = (.72 + .26 * Math.cos(phase)) * (kiln ? 1.32 : pilot ? 1 : .71);
+          const r = radius * (.75 + hash1(seed + i) * .5);
+          flame(this.brush, x + r * Math.cos(a), .09 + t * .23, z + r * Math.sin(a),
+            .33 * Math.cos(dir), .33 * Math.sin(dir), heat * (.38 + up), .14 + heat * .067, phase, alpha);
+        }
+        speed = pilot ? .55 : .74;
+        lift = kiln ? 1.54 : 1.03;
+        break;
+      }
+      case 'bank-warrant': case 'rebound': case 'pile-driver': case 'survey-post':
+      case 'return-round': case 'return-pad': {
+        const returning = family === 'return-round' || family === 'return-pad';
+        const vertical = family === 'return-pad' || family === 'pile-driver';
+        ink = returning ? JADE : BRASS;
+        speed = vertical ? .91 : family === 'bank-warrant' ? 1.82 : 1.29;
+        spread = vertical ? 1 : .33;
+        lift = vertical ? 1.04 : .47;
+        const surge = ease(t / .4), drag = 1 - ease((t - .23) / .69);
+        // Tapered slips peel off the far side of the impact. Rebound
+        // bends across the flight vector while vertical slams kick up grit.
+        for (let i = 0; i < 6; i++) {
+          const yaw = dir + (hash1(i + seed) - .5) * (vertical ? 6.28 : 1.22);
+          const dx = Math.cos(yaw), dz = Math.sin(yaw);
+          const flank = (hash1(i + seed * 5) - .5) * radius * 1.32;
+          const length = (.27 + .48 * hash1(seed + i * 8)) * (.51 + surge) * speed;
+          const start = radius * .48 + length * .27 * surge;
+          for (let j = 0; j <= 9; j++) {
+            const u = j / 9;
+            const travel = start + length * u * drag;
+            const bow = flank * (.59 + (returning || family === 'rebound' ? .61 : .39) * Math.sin(u * Math.PI)
+              + .094 * Math.sin(seed + i + t * 9 + 6 * u));
+            const y = .095 + (vertical ? .1 : .27 * height) + lift * (vertical ? u * u : .18 * Math.sin(u * Math.PI));
+            this.brush.knot(x + dx * travel - dz * bow, y, z + dz * travel + dx * bow,
+              .078 * Math.sin(u * Math.PI) * (1.51 - u) * drag, .7 + u * .3);
+          }
+          this.brush.paint(ink, alpha * drag);
+        }
+        break;
+      }
     }
-    const alpha = age > LIFE-FADE ? (LIFE-age)/FADE : 1;
-    for (const mesh of [slot.back, slot.face]) {
-      mesh.visible = true;
-      mesh.position.set(slot.at.x/unit, Math.max(.55, slot.height*.55), slot.at.y/unit);
-      mesh.quaternion.copy(camera.quaternion);
-      mesh.translateX(x*size); mesh.translateY(y*size);
-      mesh.rotateZ(spin);
-      mesh.scale.setScalar(size*scale);
-    }
-    slot.back.material.opacity = .8*alpha;
-    slot.face.material.opacity = alpha;
-  }
 
-  private release(slot:Slot) { slot.family = undefined; slot.back.visible = slot.face.visible = false; }
+    // Fragments peel away just after contact. Each has one ballistic flight
+    // and fades before the landing. No recycled specks at the end of the hit.
+    for (let i = 0; i < 16; i++) {
+      const q = hash1(i + seed * 6), a = dir + (hash1(i - seed) - .5) * spread * Math.PI * 2;
+      const life = (t - q * .12) / (.52 + hash1(seed + 11 * i) * .39);
+      if (life <= 0 || life >= 1) continue;
+      const reach = speed * (.53 + hash1(i + seed * 11) * .88);
+      const dx = Math.cos(a), dz = Math.sin(a);
+      const d = radius * .68 + life * reach;
+      const peak = lift * (.39 + q * .77);
+      const y = .076 + peak * 4 * life * (1 - life);
+      this.brush.spark(ink, alpha * (1 - life * life), x + dx * d, y, z + dz * d,
+        .15 * reach * dx, .28 * peak * (1 - 2 * life), .15 * reach * dz, .031 + q * .052);
+    }
+  }
 
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
-    for (const slot of this.slots) for (const mesh of [slot.back, slot.face]) { mesh.removeFromParent(); mesh.material.dispose(); }
-    for (const {back, face} of this.shapes.values()) { back.dispose(); face.dispose(); }
-    this.fallbackShape.back.dispose();
-    this.fallbackShape.face.dispose();
-    this.shapes.clear();
+    this.brush.dispose();
   }
 }

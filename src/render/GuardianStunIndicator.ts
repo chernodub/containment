@@ -1,11 +1,39 @@
-import * as T from 'three';
-/** Pooled world-space stun crown. Snapshot time controls visibility, no combat decisions.
- * Explicit overlay ordering keeps overhead room meshes from hiding the punish cue. */
-export function guardianStunIndicator(root:T.Group) {
- const group=new T.Group();group.name='warden-wall-stun';root.add(group);
- const material=new T.MeshBasicMaterial({color:0xffd36a,transparent:true,opacity:1,depthTest:false,depthWrite:false,toneMapped:false,side:T.DoubleSide});material.userData.actorMaterial=true;
- const arc=new T.RingGeometry(.40,.49,32,1,0,Math.PI*.4);arc.userData.sharedAsset=false;
- for(let i=0;i<3;i++){const mesh=new T.Mesh(arc,material);mesh.rotation.x=-Math.PI/2;mesh.rotation.z=i*Math.PI*2/3;mesh.castShadow=mesh.receiveShadow=false;mesh.frustumCulled=false;mesh.renderOrder=900;group.add(mesh);}
- group.visible=false;
- return {update(remaining:number,height:number,warden=false){group.scale.setScalar(warden?.63:1);material.opacity=warden?.34:1;group.visible=remaining>0;group.position.y=height+(warden?.42:.12);group.rotation.y=remaining/1500*Math.PI*2;},prepare(height:number){group.visible=true;group.position.y=height+.12;},reset(){group.visible=false;group.traverse(object=>{if(object instanceof T.Mesh)object.castShadow=object.receiveShadow=false;});}};
+import type * as T from 'three';
+import { actorGlints } from './ActorGlints';
+
+/** Keep the punish window visible above room dressing. A few uneven
+ * streaks shake loose from the impact, with a shorter trailing glint. */
+export function guardianStunIndicator(root: T.Group) {
+  const light = actorGlints(root, 5);
+  const { mesh } = light;
+  function update(remaining: number, height: number, warden = false, calm = false, ageMs = 0) {
+    mesh.visible = remaining > 0;
+    if (!mesh.visible) return;
+    // On the Warden there is a narrow strip between the rank crest and
+    // the health bar. Keep the two outward streaks inside that strip.
+    mesh.scale.setScalar(warden ? .79 : 1);
+    mesh.material.opacity = warden ? .85 : 1;
+    mesh.position.y = height + (warden ? .69 : .12);
+    mesh.rotation.y = -root.rotation.y;
+    const t = calm ? .14 : Math.max(0, ageMs) * .001;
+    const kick = calm ? 0 : Math.max(0, 1 - t / .32) ** 2;
+    const sway = .066 * Math.sin(14 * t) + kick * .11;
+    const drift = .085 * Math.sin(8.7 * t + .45);
+    light.spark(0, -.33 + sway, .09 + drift, -.07, -.34 - kick * .15, .12, -.18, .092);
+    light.spark(1, .48 - sway, .035 - drift, .085, .41 + kick * .16, .085, -.05, .079);
+    light.spark(2, .15 + drift, .21 + kick * .16, -.19, .092 + sway, .18, -.21, .061);
+    light.spark(3, -.48 - drift, -.085, .14 - sway, -.17, .01, .072, .051);
+    light.spark(4, .31 + sway, .13, -.18 + drift, .16, .084, -.12, .043);
+    light.finish();
+  }
+  function reset() {
+    mesh.visible = false;
+    mesh.castShadow = mesh.receiveShadow = false;
+    mesh.position.set(0, 0, 0);
+    mesh.rotation.set(0, 0, 0);
+    mesh.scale.setScalar(1);
+    mesh.material.opacity = 1;
+  }
+  reset();
+  return { update, prepare(height: number) { update(1, height, false, true); }, reset };
 }

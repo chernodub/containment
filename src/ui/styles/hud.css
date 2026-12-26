@@ -912,7 +912,8 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
 }
 @keyframes threat-pressure { 0%, 100% { filter: brightness(1); opacity: 0.85; } 50% { filter: brightness(1.5); opacity: 1; } }
 
-/* Incoming-damage crescent around the marine. */
+/* Broken trailing edge of the hit. The pooled indicator provides both the
+   source bearing and the decay, so the two flecks freeze with the game. */
 .damage-direction {
   position: fixed;
   left: 50%;
@@ -920,10 +921,26 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   width: 94px;
   height: 94px;
   margin: -47px;
-  border-radius: 50%;
-  box-shadow: 0 -3px 0 0 var(--danger), 0 -4px 10px rgba(255, 90, 54, 0.3);
+  opacity: var(--impact-life);
   transform: rotate(var(--angle)) translate(0, -100px);
   pointer-events: none;
+  filter: drop-shadow(0 1px 1px #290a0ad9) drop-shadow(0 -2px 3px #ff401d70);
+}
+.damage-direction::before, .damage-direction::after {
+  position: absolute;
+  content: '';
+  inset: -5px 0 auto;
+  height: 45px;
+}
+.damage-direction::before {
+  background: linear-gradient(104deg, #ac231b, var(--danger) 29%, #ff7851 56%, var(--danger) 68%, #b6291f);
+  clip-path: path("M1 43Q9 11 39 5L31 5Q64 -1 86 27Q75 17 61 14L67 18Q38 3 16 24L21 17Q9 23 1 43Z");
+  transform: scaleX(calc(1.16 - .28 * var(--impact-life)));
+}
+.damage-direction::after {
+  background: linear-gradient(102deg, #ff3f33, #ffe19a 49%, #ff7447);
+  clip-path: path("M12 19Q20 4 38 1Q25 5 12 19ZM27 10Q44 2 59 8Q46 6 27 10ZM65 8Q82 12 93 36Q82 17 65 8Z");
+  transform: translateY(calc(10px * var(--impact-life) - 10px));
 }
 
 /* ---------- 720p and short desktop windows ---------- */
@@ -1019,7 +1036,8 @@ body:not([data-state=playing]) #hud button { pointer-events: none; }
   #hud.low-health .vitals::after { opacity: 0.5; }
   #hud.low-health::before { box-shadow: inset 0 0 30px rgba(255, 90, 54, 0.08); }
   .threat-marker[data-attacking=true] { animation: none; filter: none; opacity: 1; }
-  .damage-direction { box-shadow: 0 -3px 0 0 var(--danger); }
+  .damage-direction { filter: drop-shadow(0 1px 1px #290a0ad9); }
+  .damage-direction::before, .damage-direction::after { transform: none; }
 }
 
 /* ---------- Relay siege label (SiegeLabel.ts) ---------- */

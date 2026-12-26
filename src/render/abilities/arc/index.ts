@@ -40,7 +40,7 @@ class ArcPresentation implements AbilityPresentation {
   private jump(vfx: VfxEngine, x: number, z: number, tx: number, tz: number): void {
     const index = this.hop++;
     const delay = Math.min(.18, index * .032);
-    drawArcBolt(vfx, x, .95, z, tx, .95, tz, this.seed++, delay, index ? .166 : .25);
+    drawArcBolt(vfx, x, .95, z, tx, .95, tz, this.seed++, delay, index ? .166 : .25, undefined, 'cast');
     drawArcBurst(vfx, tx, tz, index ? .99 : 1.48, undefined, delay + .024, 1.04);
   }
 
@@ -96,7 +96,7 @@ class ArcPresentation implements AbilityPresentation {
         if (e.entityId !== undefined) this.cross(vfx, e);
         else this.jump(vfx, wx, wz, tx, tz);
       } else if (e.phase === 'burst') {
-        drawArcBolt(vfx, wx + .29, 2.63, wz, wx, .48, wz, this.seed++, 0, .18);
+        drawArcBolt(vfx, wx + .29, 2.63, wz, wx, .48, wz, this.seed++, 0, .18, undefined, 'cast');
         drawArcBurst(vfx, wx, wz, 1.42, undefined, .02, 1.12);
       } else if (e.phase === 'impact' && !this.hop) {
         if (e.targets?.length) {

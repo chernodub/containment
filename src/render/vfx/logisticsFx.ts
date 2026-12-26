@@ -177,11 +177,7 @@ export function drawSpecBurst(
     scale0: .44, scale1: 1.03, rotation: -.37, aspect: 1.28, life: .16, hdr: 1.12,
   });
   throwSwarf(vfx, x, y, z, angle + Math.PI, 5, 7.9, .88);
-  vfx.ribbons.tracer(x - fx * 1.89, y, z - fz * 1.89, x, y, z, 'breacher', .13, .154, 1.08);
-  vfx.stamps.spawn({
-    kind: StampKind.ReticleMarker, palette: 'ballistic', x, y: y + .1, z,
-    scale0: 1.53, scale1: .56, spin: 1.23, rotation: Math.PI / 4, life: .20, delay: .04,
-  });
+  drawShear(vfx, x - fx * 1.89, y, z - fz * 1.89, angle, 1.89, .65, .154);
 }
 
 /** Short rising fins gather around the recipient. The pink current folds
@@ -193,7 +189,7 @@ export function drawLogisticsBurst(vfx: VfxEngine, x: number, z: number, radius 
   const count = sparse ? 2 : 3;
   const phase = hash1(logSeed++) * 3.2;
   for (let i = 0; i < count; i++) {
-    const a = i * Math.PI * 2 / count + phase;
+    const a = i * Math.PI * 2 / count + phase + .65 * (hash1(logSeed++) - .5);
     const dx = Math.cos(a), dz = Math.sin(a);
     const start = r * (heal ? .68 : .24), end = r * (heal ? .16 : .55);
     const lift = .94 + .60 * hash1(logSeed++), delay = .05 * i;
@@ -211,9 +207,9 @@ export function drawLogisticsBurst(vfx: VfxEngine, x: number, z: number, radius 
     });
   }
   vfx.stamps.spawn({
-    kind: heal ? StampKind.HealPulse : StampKind.ShockRing, palette: pal,
-    x, y: DECK_Y_BURST, z, scale0: r * (heal ? 1.35 : .43), scale1: r * (heal ? .65 : 1.47),
-    life: .35, orient: StampOrient.Deck, erodeStart: .34, inkWidth: .015, hdr: .78,
+    kind: StampKind.SmokePuff, palette: pal, x, y: .45, z, vy: 1.19,
+    scale0: r * (heal ? 1.35 : .43), scale1: r * (heal ? .65 : 1.47),
+    rotation: phase, spin: heal ? -.79 : .45, life: .35, erodeStart: .34, hdr: .84,
   });
 }
 
@@ -228,9 +224,10 @@ function transfer(vfx: VfxEngine, x: number, z: number, tx: number, tz: number, 
     tx, .74, tz, pal, .06, .17, .36, vfx.isLow ? 4 : 8, 1.04,
     RibbonOrient.CameraFacing, delay, .64, .14,
   );
-  vfx.stamps.spawn({
-    kind: StampKind.ReticleMarker, palette: pal, x, y: .87, z, scale0: 1.43, scale1: .59,
-    rotation: .72, life: .19, delay, hdr: 1.02,
+  vfx.particles.spawn({
+    kind: ParticleKind.StarGlint, palette: pal, x, y: .87, z,
+    vx: dx * .5 - dz * bend, vy: .66, vz: dz * .5 + dx * bend,
+    rotation: .72, spin: .85, size: .26, life: .19, delay, hdr: 1.02,
   });
 }
 
@@ -275,10 +272,11 @@ export function drawLogisticsEvent(
     });
     const lines = vfx.isLow ? 3 : 6;
     for (let i = 0; i < lines; i++) {
-      const a = (i / lines) * Math.PI * 2;
+      const a = (i + hash1(logSeed++) * .7) / lines * Math.PI * 2;
+      const speed = 5.6 + hash1(logSeed++) * 4.9;
       vfx.particles.spawn({
         kind: ParticleKind.SpeedLine, palette: 'logistics',
-        x, y: 0.65, z, vx: Math.cos(a) * 8.5, vy: 0.5, vz: Math.sin(a) * 8.5,
+        x, y: 0.65, z, vx: Math.cos(a) * speed, vy: 0.5, vz: Math.sin(a) * speed,
         size: 0.10, life: 0.20, stretch: 3.2, hdr: 1.12,
       });
     }
@@ -367,58 +365,71 @@ export function drawLogisticsEvent(
     return;
   }
 
-  // Edition 18 Station Tools & Links
-  if (id === 'spotter-sight' || id === 'return-pad' || id === 'survey-post') {
-    const toolPal: VfxPaletteId = id === 'spotter-sight' ? 'breacher' : 'logistics';
-
-    if (id === 'spotter-sight') {
-      vfx.stamps.spawn({
-        kind: StampKind.ReticleMarker, palette: toolPal, x: tx, y: 1.13, z: tz,
-        scale0: 1.87, scale1: .68, spin: .64, rotation: Math.PI / 4, life: .24, hdr: 1.09,
-      });
-    } else {
-      drawLogisticsBurst(vfx, x, z, Math.min(1.42, r), false, esc);
-    }
+  // Spotter Sight is already visible on the marked body. Show only the
+  // flash of contact, then the directed spall of the actual bonus hit.
+  if (id === 'spotter-sight') {
+    const a = hasTarget ? Math.atan2(tz - z, tx - x) : angle;
+    vfx.stamps.spawn({
+      kind: StampKind.ImpactStar, palette: 'breacher', x: tx, y: 1.13, z: tz,
+      scale0: hasTarget ? .84 : .48, scale1: .16, rotation: .34 - a,
+      aspect: hasTarget ? 1.39 : 1.14, spin: .43, life: .24, hdr: 1.09,
+    });
+    if (hasTarget) throwSwarf(vfx, tx, .74, tz, a, 5, 6.7, 1.24);
+    emitCastPulse(x, z, 3.6, VFX_PALETTE.breacher.lightHex, .34 * vfx.currentFlashScale, .24, vfx.isLow);
+    return;
+  }
+  if (id === 'return-pad' || id === 'survey-post') {
+    const post = id === 'survey-post';
+    if (!post || !hasTarget) drawLogisticsBurst(vfx, x, z, Math.min(1.42, r), false, esc);
     if (hasTarget) {
-      if (id === 'spotter-sight') {
-        // A straight sight line closes on the marked body.
-        vfx.ribbons.tracer(x, .92, z, tx, .74, tz, toolPal, .107, .24, 1.02);
-        const a = Math.atan2(tz - z, tx - x);
-        for (const side of [-1, 1]) {
-          const dx = Math.cos(a + side * .59), dz = Math.sin(a + side * .59);
-          vfx.ribbons.bezierWhip(
-            tx - dx * 1.12, .48, tz - dz * 1.12, tx - dx * .83, 1.14, tz - dz * .83,
-            tx, .77, tz, toolPal, .025, .112, .23, 4, .94,
-          );
+      // The return vaults over the deck. A shove breaks into spray at
+      // contact, still carrying the momentum away from the post.
+      const dx = tx - x, dz = tz - z, d = Math.hypot(dx, dz);
+      const sparse = vfx.isLow || vfx.isReducedMotion;
+      if (post) {
+        const a = Math.atan2(dz, dx);
+        for (let i = 0; i < (sparse ? 2 : 6); i++) {
+          const s = hash1(logSeed++), dir = a + 1.35 * (s - .5);
+          const speed = 3.8 + 4.1 * hash1(logSeed++);
+          vfx.particles.spawn({
+            kind: i % 3 ? ParticleKind.Spark : ParticleKind.Ember, palette: 'logistics',
+            x: tx, y: .57, z: tz, vx: speed * Math.cos(dir), vy: .42 + s * 2.4, vz: speed * Math.sin(dir),
+            drag: 3.6, gravity: 8, size: .069 + .068 * s, stretch: 1.72,
+            life: .24 + .11 * s, delay: .041 * s, hdr: 1.01,
+          });
         }
-      } else {
-        // Return Pad vaults high. A Survey Post sends a pair of low,
-        // counter-curving scan strokes to the confirmed crossing point.
-        const post = id === 'survey-post';
-        const distance = Math.hypot(tx - x, tz - z);
-        const bend = Math.min(post ? .31 : .18, 1.26 / Math.max(distance, .1));
-        for (let i = 0; i < (post && !vfx.isLow ? 2 : 1); i++) {
-          const offset = i === 0 ? bend : -bend;
-          vfx.ribbons.bezierWhip(
-            x, .36, z, (x + tx) * .5 - (tz - z) * offset, post ? .89 : 2.27,
-            (z + tz) * .5 + (tx - x) * offset, tx, .52, tz, toolPal, .047, .192,
-            .35, vfx.isLow ? 4 : 7, .97, RibbonOrient.CameraFacing, .033 * i, .57, .086,
-          );
-        }
+      } else if (d > .15) {
+        const bend = Math.min(.18, 1.26 / d);
+        vfx.ribbons.bezierWhip(
+          x, .36, z, x + dx * .5 - dz * bend, 2.27, z + dz * .5 + dx * bend,
+          tx, .52, tz, 'logistics', .027, .14, .35, sparse ? 4 : 7, .97,
+          RibbonOrient.CameraFacing, 0, .66, .086,
+        );
       }
       vfx.particles.spawn({
-        kind: ParticleKind.StarGlint, palette: toolPal,
-        x: tx, y: 0.62, z: tz, vx: 0, vy: 0.28, vz: 0, size: 0.22, life: 0.24, hdr: 1.10,
+        kind: ParticleKind.StarGlint, palette: 'logistics',
+        x: tx, y: .62, z: tz, vx: 0, vy: .28, vz: 0, size: .22, life: .24, hdr: 1.10,
       });
     }
-    emitCastPulse(x, z, 3.6, VFX_PALETTE[toolPal].lightHex, 0.34 * vfx.currentFlashScale, 0.24, vfx.isLow);
+    emitCastPulse(x, z, 3.6, VFX_PALETTE.logistics.lightHex, .34 * vfx.currentFlashScale, .24, vfx.isLow);
     return;
   }
 
-  // Signal ribbons + element-specific bursts for all Gunnery / Flight Deck / Fieldworks links
-  if (hasTarget) {
+  // Cold Crossing already has frost on the deck. Other links carry a
+  // short-lived glint along their shot, with the original contact timing.
+  if (hasTarget && id !== 'cold-crossing') {
+    const dx = tx - x, dz = tz - z, d = Math.hypot(dx, dz);
     if (pal === 'arc') drawArcBolt(vfx, x, 0.72, z, tx, 0.72, tz, logSeed++, 0, 0.18);
-    else vfx.ribbons.tracer(x, 0.62, z, tx, 0.62, tz, pal, 0.18, 0.26, 1.10);
+    else if (pal === 'breacher') drawShear(vfx, x, .62, z, Math.atan2(dz, dx), d, .93, .26);
+    else if (d > .08) {
+      const bend = Math.min(.09, .47 / d) * Math.sin(logSeed++ * 1.84);
+      const lift = Math.min(pal === 'pyro' ? 1.18 : .61, d * .24);
+      vfx.ribbons.bezierWhip(
+        x, .62, z, x + .47 * dx - bend * dz, .62 + lift, z + .47 * dz + bend * dx,
+        tx, .62, tz, pal, .038, .17, .26, vfx.isLow || vfx.isReducedMotion ? 3 : 6,
+        1.10, RibbonOrient.CameraFacing, 0, .66, .08,
+      );
+    }
   }
   if (pal === 'cryo') drawCryoBurst(vfx, hasTarget ? tx : x, hasTarget ? tz : z, Math.max(1.2, r * 0.65), angle, esc);
   else if (pal === 'pyro') drawPyroBurst(vfx, hasTarget ? tx : x, hasTarget ? tz : z, Math.max(1.3, r * 0.65), angle, true, esc);
@@ -447,62 +458,82 @@ export function drawLogisticsEvent(
   }
 }
 
-/** The HUD markers own the exact radius and timer arcs. Add just the physical
- * projector and the rising light over its lens, including the native flare. */
+// The authored beacon has a .78–.88 m shoulder and a faceted lens whose
+// peak is 1.35 m above the foot. Let the moving light catch those surfaces.
+const PAD_SCALE = .76;
+const LENS = 1.35;
+const MINT_GLASS = [.23, 1, .77] as const;
+const HONEY_GLASS = [1, .47, .085] as const;
+
 function projector(
   vfx: VfxEngine, key: string, x: number, z: number, pal: VfxPaletteId,
   scale: number, flareMs: number, phase: number,
 ): void {
-  const pulse = .5 + .5 * Math.sin(phase * 3.15);
-  const flare = Math.min(1, Math.max(0, flareMs / 300));
+  const pulse = .5 + .5 * Math.sin(phase * 3.15 + .43 * Math.sin(phase * 1.71));
+  const t = Math.min(1, Math.max(0, flareMs / 300));
+  const flare = t * t * (3 - 2 * t) * vfx.currentFlashScale;
+  const glass = pal === 'pyro' ? HONEY_GLASS : MINT_GLASS;
   vfx.upsertPersistentMesh(key + ':beacon', {
     kind: 'tactical_beacon', palette: pal, x, y: 0, z, follow: true, scale,
-    midRgb: STEEL, coreRgb: VFX_PALETTE[pal].mid, emissive: .63,
-    hdr: .94 + .24 * flare, fadeInSec: .16, fadeOutSec: .24,
+    midRgb: STEEL, coreRgb: glass, emissive: .63 + .23 * pulse + .14 * flare,
+    hdr: .94 + .08 * pulse + .17 * flare, fadeInSec: .16, fadeOutSec: .24,
   });
-  const y = 1.15 * scale;
+  const drift = Math.sin(phase * 2.19);
+  const gleam = pulse * pulse;
+  // A tiny oblique reflection moves across the glass. Its centre sits just
+  // above the modeller's apex so it stays visible over the opaque surface.
   vfx.upsertPersistentStamp(key + ':lens', {
-    kind: StampKind.ReticleMarker, palette: pal, orient: StampOrient.Billboard,
-    x, y, z, follow: true, rotation: Math.PI * .25 + .22 * pulse,
-    scale: .79 + .43 * pulse + .73 * flare, hdr: .9 + .24 * flare,
-    fadeInSec: .21, fadeOutSec: .13,
+    kind: StampKind.ImpactStar, palette: pal, orient: StampOrient.Billboard,
+    x: x + .039 * drift * scale, y: (LENS + .016) * scale, z, follow: true,
+    rotation: .38 + .13 * drift, aspect: 1.34 + .43 * gleam,
+    scale: scale * (.32 + .24 * gleam + .57 * flare), inkWidth: .004,
+    midRgb: glass, hdr: .91 + .14 * gleam + .16 * flare, fadeInSec: .16, fadeOutSec: .13,
   });
   if (vfx.isLow) return;
-  for (const side of [-1, 1]) {
-    const turn = phase * 1.18 + side * Math.PI * .5;
-    const dx = Math.cos(turn), dz = Math.sin(turn);
-    const reach = .41 + pulse * .064 + flare * .22;
-    vfx.upsertPersistentRibbon(key + ':flank' + side, {
-      palette: pal, follow: true,
-      x0: x + dx * reach, y0: .12, z0: z + dz * reach,
-      x1: x + dx * reach * .53 - dz * .23, y1: y * .92, z1: z + dz * reach * .53 + dx * .23,
-      w0: .07 + flare * .06, w1: .021, hdr: .87 + pulse * .13, fadeInSec: .22, fadeOutSec: .18,
-    });
-  }
+  // A much quieter return on the near lip, below the suspended glass.
+  vfx.upsertPersistentStamp(key + ':lip', {
+    kind: StampKind.ImpactStar, palette: pal, orient: StampOrient.Billboard, follow: true,
+    x: x - (.075 - .043 * drift) * scale, y: .89 * scale, z: z + .161 * scale,
+    rotation: -.23, aspect: 1.52, inkWidth: .005, coreRgb: glass,
+    scale: scale * (.24 - .12 * gleam + .19 * flare), hdr: .81 + .16 * flare,
+    fadeInSec: .22, fadeOutSec: .18,
+  });
 }
 
-/** A travelling glint makes the flow direction visible even on short links.
- * The envelope closes to zero at both ends before the next glint starts. */
-function liveSignal(
-  vfx: VfxEngine, key: string, x0: number, z0: number, x1: number, z1: number, y: number,
-  pal: VfxPaletteId, phase: number, ready: boolean,
+/** Wind off the pad carries a few flecks through the air toward the actual
+ * landing. Each has a different lift and drift. Only its short wake is lit. */
+function windborneCharge(
+  vfx: VfxEngine, key: string, x: number, z: number, tx: number, tz: number,
+  pal: VfxPaletteId, phase: number,
 ): void {
-  const dx = x1 - x0, dz = z1 - z0, length = Math.hypot(dx, dz);
-  if (length < .15) return;
-  const wave = .5 + .5 * Math.sin(phase * 3.24);
-  vfx.upsertPersistentRibbon(key + ':line', {
-    palette: pal, follow: true, x0, y0: y, z0, x1, y1: y, z1,
-    w0: ready ? .078 : .044, w1: ready ? .13 : .067, hdr: .75 + (ready ? .29 : .13) * wave,
-    orient: RibbonOrient.CameraFacing, fadeInSec: .11, fadeOutSec: .16,
-  });
-  const t = (phase * .88) % 1;
-  const envelope = Math.sin(t * Math.PI) ** 2;
-  const from = Math.max(0, t - Math.min(.25, .79 / length));
-  vfx.upsertPersistentRibbon(key + ':signal', {
-    palette: pal, follow: true, x0: x0 + dx * from, y0: y, z0: z0 + dz * from,
-    x1: x0 + dx * t, y1: y, z1: z0 + dz * t, w0: .012, w1: Math.max(.012, .22 * envelope),
-    hdr: .94 + envelope * .17, fadeInSec: .11, fadeOutSec: .12,
-  });
+  const dx = tx - x, dz = tz - z, d = Math.hypot(dx, dz);
+  if (d < .15) return;
+  const sparse = vfx.isReducedMotion || vfx.isLow;
+  const count = sparse ? 1 : 3;
+  const spread = Math.min(d * .14, .61) * (vfx.isReducedMotion ? .42 : 1);
+  for (let i = 0; i < count; i++) {
+    const t = (phase * (.78 - .069 * i) + .21 + i * .29) % 1;
+    const envelope = Math.sin(Math.PI * t) ** 2;
+    const width = envelope * (i === 0 ? .076 : .046);
+    const reach = Math.min(.13, (.29 + .14 * Math.sin(phase * 2.1 + i)) / d);
+    const lift = (.49 + .21 * i) * (vfx.isReducedMotion ? .4 : 1);
+    let ax = x, ay = LENS * PAD_SCALE, az = z;
+    for (let j = 0; j <= 2; j++) {
+      const u = Math.max(0, t - (1 - .5 * j) * reach);
+      const wind = Math.sin(Math.PI * u);
+      const sway = wind * spread * (.66 * Math.sin(u * 6.7 + i * 2.2 + phase) + .53 * (i - 1));
+      const bx = x + dx * u - dz / d * sway;
+      const by = LENS * PAD_SCALE * (1 - u) + .19 * u + lift * wind;
+      const bz = z + dz * u + dx / d * sway;
+      if (j) vfx.upsertPersistentRibbon(key + ':gust:' + i + ':' + j, {
+        palette: pal, follow: true, x0: ax, y0: ay, z0: az, x1: bx, y1: by, z1: bz,
+        w0: width * (j === 1 ? .04 : 1), w1: width * (j === 1 ? 1 : .26),
+        u0: (j - 1) * .5, u1: j * .5, capStart: j === 1, capEnd: j === 2,
+        hdr: .88 + envelope * .17, inkWidth: .013, fadeInSec: .11, fadeOutSec: .12,
+      });
+      ax = bx; ay = by; az = bz;
+    }
+  }
 }
 
 export function upsertFlightDeckSite(
@@ -510,8 +541,8 @@ export function upsertFlightDeckSite(
   trapReady: boolean, flareMs: number, phase: number,
 ): void {
   const pal = trapReady ? 'pyro' : 'logistics';
-  projector(vfx, key, x, z, pal, .76, flareMs, phase);
-  liveSignal(vfx, key, x, z, landingX, landingZ, .38, pal, phase, trapReady);
+  projector(vfx, key, x, z, pal, PAD_SCALE, flareMs, phase);
+  windborneCharge(vfx, key, x, z, landingX, landingZ, pal, phase);
   if (trapReady) {
     vfx.upsertPersistentStamp(key + ':trap', {
       kind: StampKind.FlameLick, palette: 'pyro', x, y: .85, z,

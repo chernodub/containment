@@ -1,91 +1,158 @@
-import {BoxGeometry,Float32BufferAttribute,Mesh,MeshBasicMaterial} from 'three';
+import * as T from 'three';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {Color} from 'three';
 
-export interface GrillePose {x:number;y:number;angle:number;escorts?:number;state:string;changedAt:number;returnPosition?:{x:number;y:number};laneOccupied?:boolean}
+export interface GrillePose {
+  x: number; y: number; angle: number; escorts?: number; state: string; changedAt: number;
+  returnPosition?: {x: number; y: number}; laneOccupied?: boolean; cut?: boolean;
+}
+
+// One batch per moving piece. Small bevels catch a cool edge above a dark
+// undercut, so the latch is also readable in the unlit rooms on Low.
+class Metalwork {
+  private parts: T.BufferGeometry[] = [];
+
+  private part(mesh: T.BufferGeometry, tint: number) {
+    const {position, normal} = mesh.attributes;
+    const rgb = new T.BufferAttribute(new Float32Array(position.count * 3), 3);
+    const color = new T.Color(tint);
+    for (let i = 0; i < position.count; i++) {
+      const up = Math.max(0, normal.getY(i));
+      const light = .43 + .56 * up + .2 * normal.getX(i) - .12 * normal.getZ(i);
+      const rim = up * (1 - up) * 1.53;
+      const shade = Math.max(.09, light) * (.79 + Math.min(.33, position.getY(i) * 1.9));
+      rgb.setXYZ(i, color.r * shade + rim * .43, color.g * shade + rim * .54, color.b * shade + rim * .61);
+    }
+    mesh.setAttribute('color', rgb);
+    this.parts.push(mesh);
+  }
+
+  plate(x: number, y: number, z: number, width: number, height: number, depth: number, tint: number, bevel = 0) {
+    const shape = bevel ? new RoundedBoxGeometry(width, height, depth, 1, bevel)
+      : new T.BoxGeometry(width, height, depth).toNonIndexed();
+    this.part(shape.translate(x, y, z), tint);
+  }
+
+  pin(x: number, y: number, z: number, radius: number, tint: number) {
+    const head = new T.CylinderGeometry(radius * .82, radius, .022, 6);
+    this.part(head.translate(x, y, z).toNonIndexed(), tint);
+  }
+
+  finish() {
+    const merged = mergeGeometries(this.parts)!;
+    for (const part of this.parts) part.dispose();
+    this.parts.length = 0;
+    return merged;
+  }
+}
+
+function sill() {
+  const metal = new Metalwork();
+  metal.plate(0, .033, 0, .42, .066, 3.52, 0x18202d, .024);
+  for (const side of [-1, 1]) {
+    metal.plate(side * .147, .091, 0, .098, .068, 3.21, 0x596875, .019);
+    metal.plate(side * .118, .129, 0, .022, .018, 3.06, 0xa2b4b8);
+    // Opposed piston housings at the ends leave the entire aisle open.
+    const z = side * 1.674;
+    metal.plate(0, .149, z, .49, .298, .347, 0x374051, .059);
+    metal.plate(0, .319, z, .379, .077, .282, 0x966340, .03);
+    metal.plate(0, .356, z, .118, .031, .227, 0xfabd60);
+    metal.plate(0, .163, side * 1.478, .264, .326, .108, 0x98a5ac, .016);
+    for (const edge of [-1, 1]) {
+      metal.pin(edge * .123, .365, z, .034, 0x2a2630);
+      metal.plate(edge * .238, .164, z, .045, .087, .17, 0xd69550);
+    }
+  }
+  return metal.finish();
+}
+
+function shutter() {
+  const metal = new Metalwork();
+  // These ribs retract through the narrow slot. The open gaps between them
+  // keep small, living enemies visible behind a locked reserve.
+  for (const side of [-1, 1]) {
+    for (const at of [.09, .69, 1.29]) {
+      metal.plate(0, .208, at * side, .112, .416, .121, 0x68788a);
+      metal.plate(0, .136, at * side, .162, .272, .142, 0x354151);
+      metal.plate(0, .284, at * side, .139, .04, .13, 0xc07b37);
+    }
+    metal.plate(0, .458, side * .739, .158, .133, 1.491, 0x798b97, .024);
+    metal.plate(0, .531, side * .789, .079, .026, 1.045, 0x412d27);
+    metal.plate(0, .546, side * .789, .043, .016, .97, 0xf0b859);
+    metal.pin(0, .532, side * .186, .038, 0x242532);
+  }
+  metal.plate(0, .474, 0, .179, .164, .172, 0xc08147, .023);
+  return metal.finish();
+}
+
+function landing() {
+  const metal = new Metalwork();
+  metal.plate(0, .025, 0, .95, .05, 1.32, 0x343d40, .019);
+  for (const side of [-1, 1]) {
+    metal.plate(0, .078, side * .52, .94, .064, .19, 0xb89657, .023);
+    for (const x of [-.35, .35]) metal.pin(x, .118, side * .52, .041, 0x403143);
+  }
+  metal.plate(-.43, .066, 0, .08, .045, .86, 0x647477);
+  return metal.finish();
+}
+
 export class RecoveryGrille {
-  private readonly material=new MeshBasicMaterial({vertexColors:true});
-  readonly bars:Mesh;
-  readonly frame:Mesh;
-  readonly notch:Mesh;
-  private readonly originalBars:Mesh['geometry'];
-  private readonly originalFrame:Mesh['geometry'];
-  private readonly guardBars:Mesh['geometry'];
-  private readonly guardFrame:Mesh['geometry'];
-  constructor(){
-    const merge=(parts:number[][])=>{
-      const geometry=parts.map(([x,y,z,w,h,d,tint])=>{
-        const box=new BoxGeometry(w,h,d).translate(x,y,z),color=new Color(tint);
-        const rgb=new Float32Array(box.attributes.position.count*3);
-        for(let i=0;i<rgb.length;i+=3)color.toArray(rgb,i);
-        box.setAttribute('color',new Float32BufferAttribute(rgb,3));return box;
-      });
-      const merged=mergeGeometries(geometry)!;geometry.forEach(g=>g.dispose());
-      return merged;
-    };
-    const batch=(parts:number[][])=>new Mesh(merge(parts),this.material);
-    // The two open bays frame the waiting heads. The shutter drops between
-    // the fixed jambs, in front of the lit aisle lining and the creatures.
-    this.bars=batch([[0,1.07,0,.15,.16,3.28,0xaab3aa],
-      ...[-1.58,0,1.58].map(z=>[-.34,.64,z,.72,.12,.11,0x929c94]),
-      ...[-1.5,-.5,.5,1.5].map(z=>[0,.55,z,.12,1.1,.11,0x586464])]);
-    this.frame=batch([
-      ...[-1.72,0,1.72].map(z=>[.04,.83,z,.15,1.66,.12,0x303b40]),
-      [0,1.73,0,.22,.17,3.58,0x788184],
-      [-1.85,.78,0,.16,1.56,3.48,0xa78350],
-      [-1.74,1.47,0,.10,.13,3.34,0xffdc8c],
-      [-1.19,.055,0,1.28,.10,3.36,0xaa8c61]]);
-    this.notch=batch([
-      [0,.025,0,.95,.05,1.32,0x343d40],
-      [0,.055,-.52,.95,.11,.19,0xb89657],
-      [0,.055,.52,.95,.11,.19,0xb89657],
-      [-.43,.045,0,.08,.09,.86,0x647477]]);
-    this.originalBars=this.bars.geometry;
-    this.originalFrame=this.frame.geometry;
-    this.guardFrame=merge([
-      [0,.036,0,.18,.072,3.38,0x303b40],
-      [0,.071,0,.14,.026,3.32,0x788589],
-      ...[-1.69,1.69].flatMap(z=>[
-        [0,.14,z,.23,.28,.18,0x39464c],
-        [0,.291,z,.20,.058,.15,0xc18a39],
-        [.112,.167,z,.032,.105,.115,0xe3ae53]]),
-      ...[-1.2,-.4,.4,1.2].map(z=>[0,.052,z,.206,.104,.074,0x526167])]);
-    // Scale from deck level so the slat roots stay inside the sill throughout travel.
-    this.guardBars=merge(Array.from({length:16},(_,i)=>{
-      const z=(i-7.5)*.2;
-      return [[0,.158,z,.094,.244,.092,0x536269],
-        [0,.287,z,.106,.042,.104,0xaab5b4]];
-    }).flat());
-    this.frame.add(this.bars,this.notch);this.frame.visible=false;
+  private readonly material = new T.MeshBasicMaterial({vertexColors: true});
+  readonly frame = new T.Mesh(sill(), this.material);
+  private readonly bars = new T.Mesh(shutter(), this.material);
+  private readonly notch = new T.Mesh(landing(), this.material);
+  // A cut reserve reuses the fully latched silhouette, in one draw per hatch.
+  private readonly locked = mergeGeometries([this.frame.geometry, this.bars.geometry])!;
+  readonly seals = [new T.Mesh(this.locked, this.material), new T.Mesh(this.locked, this.material)];
+
+  constructor() {
+    this.frame.add(this.bars, this.notch);
+    this.frame.visible = false;
+    for (const seal of this.seals) seal.visible = false;
   }
-  update(pose:GrillePose|undefined,time:number,lowGuard=false){
-    const guard=lowGuard&&!!pose&&pose.state!=='entered';
-    if(guard!==(this.bars.geometry===this.guardBars)){
-      this.frame.geometry=guard?this.guardFrame:this.originalFrame;
-      this.bars.geometry=guard?this.guardBars:this.originalBars;
-      this.bars.scale.y=1;
-      this.bars.position.y=0;
+
+  get warmupMeshes() { return [this.frame, this.bars, this.notch, ...this.seals]; }
+
+  update(pose: GrillePose | undefined, time: number, lowGuard = false) {
+    this.frame.visible = !!pose && pose.state !== 'entered';
+    if (!pose || !this.frame.visible) return;
+    const age = Math.max(0, time - pose.changedAt);
+    const closed = pose.state === 'closed';
+    // Travel and rebound use the same event clock as the escort, even on a
+    // pause redraw. The Manual Chamber has a lower lip below the console.
+    // At a guardian hatch the shutter opens twice, first for the arriving
+    // reserve and again to let the held escort out. Keep the sill in place
+    // through the release and the subsequent cut at the very same breach.
+    const guardian = pose.escorts === undefined;
+    const lock = closed ? Math.min(1, 100 * age * age)
+      : guardian ? 1 - T.MathUtils.smoothstep(age, 0, .165) : 0;
+    const settle = closed ? Math.sin(Math.PI * T.MathUtils.smoothstep(age, .1, .2)) : 0;
+    // Held reserves have no fixed end time. Recovery lasts two seconds,
+    // the final cut lasts three, and only those timed states retract.
+    const duration = pose.cut ? 3 : guardian ? 0 : 2;
+    const lift = closed && duration ? 1 - T.MathUtils.smoothstep(age, duration - .22, duration)
+      : guardian ? 1 : T.MathUtils.smoothstep(age, 0, .13);
+    this.frame.scale.set(1, lowGuard ? .55 : 1, Math.max(1, (pose.escorts ?? 2) / 2));
+    this.frame.position.set(pose.x / 32, -.57 * (1 - lift) * this.frame.scale.y, pose.y / 32);
+    this.frame.rotation.y = -pose.angle;
+    this.bars.position.y = -.378 * (1 - lock) - .052 * settle;
+    const point = pose.returnPosition;
+    this.notch.visible = point !== undefined && !closed;
+    if (point && !closed) {
+      const dx = (point.x - pose.x) / 32, dz = (point.y - pose.y) / 32;
+      const c = Math.cos(pose.angle), s = Math.sin(pose.angle);
+      this.notch.position.set(dx * c + dz * s, (pose.laneOccupied ? .025 : 0) - this.frame.position.y / this.frame.scale.y,
+        (dz * c - dx * s) / this.frame.scale.z);
+      this.notch.scale.set(1, 1 / this.frame.scale.y, 1 / this.frame.scale.z);
     }
-    this.frame.visible=!!pose&&pose.state!=='entered';if(!pose)return;
-    this.frame.scale.z=Math.max(1,(pose.escorts??2)/2);
-    this.frame.position.set(pose.x/32,0,pose.y/32);this.frame.rotation.y=-pose.angle;
-    const point=pose.returnPosition;
-    this.notch.visible=point!==undefined&&pose.state==='waiting';
-    if(point){
-      const dx=(point.x-pose.x)/32,dz=(point.y-pose.y)/32;
-      const c=Math.cos(pose.angle),s=Math.sin(pose.angle);
-      this.notch.position.set(dx*c+dz*s,0,(dz*c-dx*s)/this.frame.scale.z);
-      this.notch.scale.z=1/this.frame.scale.z;
-      this.notch.position.y=pose.laneOccupied?.025:0;
-    }
-    const open=pose.state==='closed'?Math.max(0,1-100*(time-pose.changedAt)**2):1;
-    this.bars.position.y=guard?0:.64*open;
-    if(guard)this.bars.scale.y=1-.8*open;
   }
-  dispose(){
+
+  dispose() {
     this.frame.removeFromParent();
-    this.originalBars.dispose();this.originalFrame.dispose();
-    this.guardBars.dispose();this.guardFrame.dispose();
-    this.notch.geometry.dispose();this.material.dispose();
+    this.frame.geometry.dispose();
+    this.bars.geometry.dispose();
+    this.notch.geometry.dispose();
+    this.locked.dispose();
+    this.material.dispose();
   }
 }

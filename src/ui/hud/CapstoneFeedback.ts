@@ -5,9 +5,10 @@ import {boonMeta, DIVISIONS, resonant} from '../../game/roguelike/divisions';
 import {MUTATION_CATALOG} from '../../game/roguelike/mutationCatalog';
 import type {BuildState} from '../../game/roguelike/types';
 import type {DepthRenderer} from '../../render/DepthRenderer';
-import {getViewportHeight, getViewportWidth, projectWorld, requestCapstoneCue, type ClosingLesson, type ScreenPoint} from '../gameAdapter';
+import {getViewportHeight, getViewportWidth, projectActorBounds, projectWorld, requestCapstoneCue, type ClosingLesson, type ScreenPoint} from '../gameAdapter';
 import '../styles/capstone-bursts.css';
-import {GLYPH_EXTENT, type CardGlyph} from './cardGlyphs';
+import type {CardGlyph} from './cardGlyphs';
+import type {ScreenBox} from './weaponInput';
 import {invalidateHudLayout} from './layout';
 import {setHudHidden} from './dom';
 import {pictogramFor, pictogramSvg} from './linkGlyphs';
@@ -106,7 +107,7 @@ const FIRST_HOLD = .35, FULL_AT = .45;
 const CALLOUT_SECONDS = 1.7;
 /** The first Return Pad, Return Round or Cold Crossing mark of a run holds a little longer, so its shape is learned. */
 const FIRST_TEACH_HOLD = .6;
-/** The mark for the first payoff of a card picked this run holds long enough to read the card's name. */
+/** Keep a newly picked card's first tag visible through the impact. */
 const CARD_HOLD = .9;
 /** First-payoff marks have a pool of their own, so no run of capstone triggers can take one before it is drawn. */
 const CARD_MARKS = 6, TAG_ROW = 34;
@@ -115,43 +116,25 @@ const CARD_MARKS = 6, TAG_ROW = 34;
 const ECHOES = 3, ECHO_SECONDS = 1, ECHO_GAP = .5;
 /** A name already on screen stays drawn until its point is this far past the edge, so a sub-pixel camera drift cannot flicker it. */
 const EDGE_SLACK = 12;
-/** Two first-payoff marks closer than this share one set of brackets and one silhouette, the older card's; each name row carries
- *  its own small silhouette, so every card in the stack keeps its shape. A stack holds until the points are a little further apart. */
-const STACK = 36, UNSTACK = 44;
-/** A stack's brackets belong to a mark still at least this opaque; the big silhouette moves over its first .4 s on screen. */
-const OWNER_ALPHA = .5, GLYPH_SECONDS = .4;
-/** A repeat's shape (its measured footprint, `GLYPH_EXTENT`) stays out of a first-payoff mark's bracket square (31 px from the point
- *  once settled, half as much again while it closes in), out of other repeats' shapes and off every name row, with a few pixels
- *  to spare; a capstone's point keeps it at least 40 px away, more for a shape wider than 14 px. */
-const BRACKET_HALF = 40, CLEAR_MARGIN = 3, BURST_CLEAR = 40;
-/** Room a pad receipt keeps above its name for its silhouette, and between itself and the bodies. */
-const BESIDE_GLYPH = 48, BESIDE_GAP = 12;
-/** How far, in world units, a settlement mark reaches from the body wearing it (SettlementMarks). */
-const SETTLEMENT_REACH = 40;
+const BESIDE_GAP = 12;
+type Box = ScreenBox & {id?: number};
 const smooth = (from: number, to: number, value: number) => {const t = Math.min(1, Math.max(0, (value - from) / (to - from))); return t * t * (3 - 2 * t);};
-/** `order` lays names out oldest first; `shift` is the row a name took relative to its own place, kept while it still fits.
- *  `span` is the life the eased progress is measured against; `optional` names (repeats) give way to the others. */
-type Burst = {node: HTMLElement; tag: HTMLElement; half: number; life: number; hold: number; x: number; y: number; point: ScreenPoint;
-    order: number; shift?: number; tagHeight?: number; tagX: number; tagY: number; below: number; span: number; optional?: boolean; shown?: boolean;
-    /** A pad receipt names the bodies it acted on and is laid out beside them; `side` keeps the place it took while that stays clear. */
-    bodies?: readonly number[]; side?: number;
-    /** Opacity and eased progress drawn this frame, so a fading name can hand over what it owns and a repeat can keep clear of
-     *  brackets at their current size. */
-    alpha?: number; p?: number};
-/** A first-payoff mark: the card it names, the room its point belongs to, whether the player has been shown it yet, and whether
- *  it has already moved to the marine because its own point left the view during the hold. */
-type CardMark = Burst & {key: string; name: string; room: string; drawn: boolean; moved: boolean; glyph: HTMLElement; mini: HTMLElement; label: HTMLElement;
-    /** Named at the marine: the mark stays on the live marine for the rest of its hold. `age` times the big silhouette's own motion. */
-    follow: boolean; age: number};
-/** `order` is taken when the payment arrives, so a name waiting for a free mark still lays out ahead of anything newer. */
+/** Order is fixed on arrival. Keep the same side and row across camera motion while they fit. */
+type Burst = {
+    node: HTMLElement; tag: HTMLElement; half: number; life: number; hold: number; span: number;
+    x: number; y: number; point: ScreenPoint; order: number; shift?: number; tagX: number; tagY: number;
+    optional?: boolean; shown?: boolean; bodies?: readonly number[]; side?: number; firstFor?: Capstone;
+};
+type CardTag = Burst & {key: string; glyph: HTMLElement; label: HTMLElement; count: HTMLElement};
+/** First payments stay queued through a pause or room change. A payment that moves off screen can follow the marine. */
+type CardMark = CardTag & {name: string; room: string; drawn: boolean; moved: boolean; follow: boolean};
 type CardRequest = {key: string; name: string; outcome?: string; count?: number; tint: string; x: number; y: number; room: string; order: number; shape: CardGlyph};
-/** A repeat keeps what its admission took (the shared turn and its card's turn) so it can give both back if it is dropped before
- *  it ever paints at a visible opacity. */
-type Echo = Burst & {key: string; glyph: HTMLElement; shape: CardGlyph; painted?: boolean; admittedAt?: number; lastBefore?: number; namedBefore?: number};
+/** An echo can give back its turn if it disappears before painting. */
+type Echo = CardTag & {painted?: boolean; admittedAt?: number; lastBefore?: number; namedBefore?: number};
 function color(node: HTMLElement, id: Capstone) {
     if(id==='return-pad'){
         const {color}=stationSource('flight-deck');
-        for(const name of ['--division-a','--division-b','--mark-fill','--mark-accent'])node.style.setProperty(name,color);
+        for(const name of ['--division-a','--division-b'])node.style.setProperty(name,color);
         return;
     }
     if(isStationLinkId(id)){
@@ -159,16 +142,11 @@ function color(node: HTMLElement, id: Capstone) {
             isStationId(source) ? stationSource(source) : DIVISIONS[source]);
         node.style.setProperty('--division-a', a.color);
         node.style.setProperty('--division-b', b.color);
-        // Shared glyphs (the return bolt) fill with the partner source and keep the station as the accent.
-        node.style.setProperty('--mark-fill', b.color);
-        node.style.setProperty('--mark-accent', a.color);
         return;
     }
     const {division, partner} = boonMeta(id);
     node.style.setProperty('--division-a', DIVISIONS[division].color);
     node.style.setProperty('--division-b', DIVISIONS[partner ?? division].color);
-    node.style.setProperty('--mark-fill', DIVISIONS[division].color);
-    node.style.setProperty('--mark-accent', DIVISIONS[partner ?? division].color);
 }
 function marker(name: string, markup: string) {
     const node = document.createElement('span');
@@ -178,13 +156,38 @@ function marker(name: string, markup: string) {
     node.innerHTML = markup;
     return node;
 }
-/** A mark's tag in combat is a pictogram and, for more than one body, a count: the sentence is announced, not drawn. */
-function iconTag(tag: HTMLElement, markup: string, count?: number) {
-    tag.className = 'icon-tag';
-    tag.innerHTML = `<em class="pic">${markup}</em>${count && count > 1 ? `<em class="count">\u00d7${Math.min(count, 99)}</em>` : ''}`;
+/** Allow for the largest glyph and tabular digits without measuring DOM in combat. */
+const tagHalf = (count?: number) => !count || count <= 1 ? 19 : count < 10 ? 32 : 38;
+const badge = (count?: number) => count && count > 1 ? `×${Math.min(count, 99)}` : '';
+
+function createBurst(layer: HTMLElement): Burst {
+    const node = document.createElement('div'), tag = document.createElement('span');
+    node.className = 'capstone-burst';
+    node.dataset.worldFx = '';
+    node.hidden = true;
+    node.append(tag);
+    layer.append(node);
+    return {node, tag, half: 0, life: 0, hold: 0, span: BURST_SECONDS, x: 0, y: 0,
+        point: {x: 0, y: 0, visible: false}, order: 0, tagX: 0, tagY: 0};
 }
-/** Width the tag row takes, for placement: the pictogram and, past one body, its count. */
-const tagHalf = (count?: number) => (count && count > 1 ? 30 + 12 * String(Math.min(count, 99)).length : 22) + 6;
+function createCardTag(layer: HTMLElement, shape: 'card' | 'card-echo'): CardTag {
+    const burst = createBurst(layer);
+    burst.node.dataset.shape = shape;
+    const glyph = document.createElement('b'), label = document.createElement('small'), count = document.createElement('em');
+    glyph.className = 'glyph mini';
+    glyph.setAttribute('aria-hidden', 'true');
+    label.className = 'label sr-only';
+    count.className = 'count';
+    burst.tag.append(glyph, label, count);
+    return {...burst, key: '', glyph, label, count};
+}
+function setCardTag(mark: CardTag, card: Pick<CardRequest, 'shape' | 'name' | 'outcome' | 'count' | 'tint'>) {
+    mark.glyph.dataset.glyph = card.shape;
+    mark.label.textContent = card.outcome ? `${card.name} · ${card.outcome}` : card.name;
+    mark.count.textContent = badge(card.count);
+    mark.node.style.setProperty('--division-a', card.tint);
+    mark.node.style.setProperty('--division-b', card.tint);
+}
 const pictogramOf = (id: Capstone) => pictogramFor(id, CAPSTONE_MARKS[id]?.[1]);
 export class CapstoneFeedback {
     private strip = document.createElement('div');
@@ -209,6 +212,11 @@ export class CapstoneFeedback {
     /** When each card was last named again, so simultaneous repeats take turns instead of the same card always winning. */
     private echoedAt = new Map<string, number>();
     private probe = {x: 0, y: 0, visible: false} as ScreenPoint;
+    private readonly subjects: Box[] = [];
+    private readonly boxPool: Box[] = [];
+    private readonly control: ScreenBox = {left: 0, right: 0, top: 0, bottom: 0};
+    private readonly shown: Burst[] = [];
+    private readonly placed: Burst[] = [];
     /** First payoffs waiting for a free mark: none is dropped, whatever the pool is doing. */
     private requests: CardRequest[] = [];
     private sequence = 0;
@@ -218,39 +226,18 @@ export class CapstoneFeedback {
     private clock = 0;
     constructor(host: HTMLElement, panel: HTMLElement, private game: DepthGame, private renderer?: DepthRenderer) {
         this.burstLayer.id = 'capstone-bursts';
-        this.burstLayer.setAttribute('aria-hidden','true');
         for (let i = 0; i < BURSTS; i++) {
-            const node = document.createElement('div'), tag = document.createElement('span');
-            node.className = 'capstone-burst';
-            node.hidden = true;
-            node.append(document.createElement('i'), tag);
-            this.burstLayer.append(node);
-            this.bursts.push({node, tag, half: 0, life: 0, hold: 0, x: 0, y: 0, point: {x: 0, y: 0, visible: false} as ScreenPoint, order: 0, tagX: 0, tagY: 0, below: 52, span: BURST_SECONDS});
+            const burst = createBurst(this.burstLayer);
+            burst.tag.className = 'icon-tag';
+            // The callout announces the capstone and the strip keeps its accessible name.
+            burst.tag.setAttribute('aria-hidden', 'true');
+            this.bursts.push(burst);
         }
         for (let i = 0; i < CARD_MARKS; i++) {
-            const node = document.createElement('div'), tag = document.createElement('span');
-            node.className = 'capstone-burst';
-            node.dataset.shape = 'card';
-            node.hidden = true;
-            const glyph = document.createElement('b'), mini = document.createElement('b'), label = document.createElement('small');
-            glyph.className = 'glyph';
-            mini.className = 'glyph mini';
-            label.className = 'label';
-            tag.append(mini, label);
-            node.append(document.createElement('i'), glyph, tag);
-            this.burstLayer.append(node);
-            this.marks.push({node, tag, half: 0, life: 0, hold: 0, x: 0, y: 0, point: {x: 0, y: 0, visible: false} as ScreenPoint, order: 0, tagX: 0, tagY: 0, below: 52, span: BURST_SECONDS, key: '', name: '', room: '', drawn: false, moved: false, glyph, mini, label, follow: false, age: 0});
+            this.marks.push({...createCardTag(this.burstLayer, 'card'), name: '', room: '', drawn: false, moved: false, follow: false});
         }
         for (let i = 0; i < ECHOES; i++) {
-            const node = document.createElement('div'), tag = document.createElement('span');
-            node.className = 'capstone-burst';
-            node.dataset.shape = 'card-echo';
-            node.hidden = true;
-            const glyph = document.createElement('b');
-            glyph.className = 'glyph';
-            node.append(glyph, tag);
-            this.burstLayer.append(node);
-            this.echoes.push({node, tag, half: 0, life: 0, hold: 0, x: 0, y: 0, point: {x: 0, y: 0, visible: false} as ScreenPoint, order: 0, tagX: 0, tagY: 0, below: 30, span: ECHO_SECONDS, optional: true, key: '', glyph, shape: 'diamond'});
+            this.echoes.push({...createCardTag(this.burstLayer, 'card-echo'), span: ECHO_SECONDS, optional: true});
         }
         host.append(this.burstLayer);
         this.combat = game.combat;
@@ -332,42 +319,28 @@ export class CapstoneFeedback {
         for (const mark of this.marks) {if (marks) {mark.life = 0; mark.hold = 0;} mark.shown = false; mark.node.hidden = true;}
         if (marks) this.requests.length = 0;
     }
-    /** Marks the world position of a trigger with a Division-coloured ring and tag; presentation only. */
     private returnRoundMove() {
         return RETURN_ROUND_MOVES[this.game.expedition.build.handlingVariants?.['piercing-rounds'] ?? 'original'];
     }
-    private burst(id: Capstone, x: number, y: number, first = false, note?: Note, angle?: number, outcome?: string, count?: number) {
+    private burst(id: Capstone, x: number, y: number, first: boolean, count?: number) {
         if (!this.renderer || !Number.isFinite(x) || !Number.isFinite(y) || this.clock - (this.lastBurst.get(id) ?? -BURST_GAP) < BURST_GAP) return;
         this.lastBurst.set(id, this.clock);
         const burst = this.bursts.find(entry => entry.life <= 0) ?? this.bursts.reduce((oldest, entry) => entry.life < oldest.life ? entry : oldest);
         burst.life = first ? BURST_SECONDS * (1 - FULL_AT) : BURST_SECONDS; burst.hold = first ? FIRST_HOLD : 0; burst.x = x; burst.y = y;
         burst.order = ++this.sequence; burst.shift = undefined;
+        burst.firstFor = first ? id : undefined;
         color(burst.node, id);
-        const [, shape] = CAPSTONE_MARKS[id] ?? ['Link paid', 'wave'];
-        // The tag is the card's pictogram and a count; the first mark of a run pops larger. The name and outcome go to the announcer.
-        iconTag(burst.tag, pictogramSvg(pictogramOf(id)), count);
+        const countLabel = badge(count);
+        burst.tag.innerHTML = `<em class="pic">${pictogramSvg(pictogramOf(id))}</em>${countLabel ? `<em class="count">${countLabel}</em>` : ''}`;
         burst.node.toggleAttribute('data-first', first);
-        burst.node.removeAttribute('data-teach-return');
-        const teach = first && (id === 'return-round'||id==='return-pad'||id==='cold-crossing'||id==='firebreak'||id==='kiln-door');
-        burst.tagHeight = undefined;
-        if (teach) burst.hold = FIRST_TEACH_HOLD;
-        burst.node.dataset.shape = shape;
-        // The world pass owns the impact. Keep the receipt beside it, with
-        // station-specific silhouettes and placement rules unchanged.
-        burst.node.toggleAttribute('data-world-fx', id !== 'return-pad' && !isStationLinkId(id));
+        if (first && (id === 'return-round' || id === 'return-pad' || id === 'cold-crossing' || id === 'firebreak' || id === 'kiln-door')) {
+            burst.hold = FIRST_TEACH_HOLD;
+        }
+        burst.node.dataset.shape = CAPSTONE_MARKS[id]?.[1] ?? 'wave';
+        burst.half = tagHalf(count);
         burst.bodies = id==='return-pad'||id==='cold-crossing' ? this.game.deckReceiptBodies : undefined;
         burst.side = undefined;
         burst.node.toggleAttribute('data-beside', !!burst.bodies);
-        // A paid body wears a settlement mark in the world, so a Gunnery link's name sits below that mark, not across it.
-        // Switchyard's receipt sits on the unpaid mark between its two flanks, so its name stays close to it.
-        burst.below = isStationLinkId(id) && id !== 'switchyard' && !burst.bodies ? Math.max(52, 12 + Math.abs(
-            projectWorld(this.renderer, x + SETTLEMENT_REACH, y, this.probe, .6, 0).x - projectWorld(this.renderer, x, y, burst.point, .6, 0).x)) : 52;
-        if(angle!==undefined){
-            const a=projectWorld(this.renderer,x,y,burst.point,.6);
-            const b=projectWorld(this.renderer,x+Math.cos(angle)*50,y+Math.sin(angle)*50,this.probe,.6);
-            burst.node.style.setProperty('--vent-angle',`${Math.atan2(b.y-a.y,b.x-a.x)}rad`);
-        }else burst.node.style.removeProperty('--vent-angle');
-        burst.half = tagHalf(count) * (first ? 1.25 : 1);
     }
     /** Asks for a mark where a card picked this run first paid off, with its name. Presentation only: the request waits until a
      *  mark is free and the mark until it can be drawn, and a later payment of the same card moves a mark not yet seen. */
@@ -383,9 +356,7 @@ export class CapstoneFeedback {
         }
         this.requests.push({key, name, outcome, count, tint, x, y, room, order: ++this.sequence, shape});
     }
-    /** Names a card the player already knows where it paid again or did its job: smaller and shorter than a first-payoff mark, with
-     *  no brackets. Presentation only and optional: a repeat that cannot be shown at once (pool busy, too soon after the last one, the
-     *  card already named on screen, or off screen) is dropped, never queued. */
+    /** Repeats use a smaller tag and a shorter hold. If there is no room, give the next candidate its turn. */
     echo(key: string, name: string, tint: string, x: number, y: number, shape: CardGlyph = 'diamond', outcome?: string, count?: number) {
         this.checkRun();
         if (!this.renderer || !Number.isFinite(x) || !Number.isFinite(y) || this.clock - this.lastEcho < ECHO_GAP) return;
@@ -395,7 +366,7 @@ export class CapstoneFeedback {
         const waiting = this.echoCandidates.find(entry => entry.key === key);
         if (waiting) Object.assign(waiting, {x, y, outcome, count}); else this.echoCandidates.push({key, name, outcome, count, tint, x, y, shape});
     }
-    private tickBursts(dt: number) {
+    private tickBursts(dt: number, key?: Readonly<ScreenBox>) {
         this.clock += dt;
         if (!this.renderer) {this.echoCandidates.length = 0; return;}
         const width = getViewportWidth(this.renderer), height = getViewportHeight(this.renderer), room = this.game.node.id;
@@ -406,21 +377,23 @@ export class CapstoneFeedback {
             const next = this.requests.shift()!;
             mark.key = next.key; mark.name = next.name; mark.room = next.room; mark.x = next.x; mark.y = next.y;
             mark.life = BURST_SECONDS * (1 - FULL_AT); mark.hold = CARD_HOLD; mark.drawn = false; mark.moved = false; mark.shown = false;
-            mark.follow = false; mark.age = 0;
-            mark.glyph.dataset.glyph = next.shape; mark.mini.dataset.glyph = next.shape;
-            delete mark.node.dataset.stacked;
+            mark.follow = false;
             mark.order = next.order; mark.shift = undefined; mark.side = undefined;
-            mark.node.style.setProperty('--division-a', next.tint);
-            mark.node.style.setProperty('--division-b', next.tint);
-            // The player sees the silhouette popping inside its brackets and, for more than one body, a count; the name and
-            // outcome are announced to a screen reader and kept in the Log.
-            mark.label.textContent = next.count && next.count > 1 ? `\u00d7${Math.min(next.count, 99)}` : '';
-            this.announce(`New: ${next.name}${next.outcome ? ' · ' + next.outcome : ''}`);
-            mark.half = tagHalf(next.count) + 4;
+            mark.half = tagHalf(next.count);
+            setCardTag(mark, next);
+            this.announce(`New: ${mark.label.textContent}`);
         }
-        const shown: Burst[] = [];
+        const shown = this.shown;
+        shown.length = 0;
         for (const burst of this.bursts) {
             if (burst.life <= 0) continue;
+            // A first use already on the HUD must not look like a second hit.
+            // Queued first uses and real repeats still mark their own contacts.
+            if (burst.firstFor && burst.firstFor === this.reading) {
+                burst.life = 0;
+                burst.node.hidden = true;
+                continue;
+            }
             if (burst.hold > 0) burst.hold -= dt; else burst.life -= dt;
             const point = burst.life > 0 ? projectWorld(this.renderer, burst.x, burst.y, burst.point, .6) : undefined;
             if (!point?.visible) {burst.node.hidden = true; continue;}
@@ -453,7 +426,6 @@ export class CapstoneFeedback {
                 if (!point.visible) {mark.node.hidden = true; continue;}
                 mark.drawn = true; this.onCardShown?.(mark.key);
             } else {
-                mark.age += dt;
                 if (mark.hold > 0) {
                     // An icon moment is not a read sentence: the lesson stays queued for the Sector Clear Log.
                     if (mark.shown) mark.hold -= dt;
@@ -470,145 +442,162 @@ export class CapstoneFeedback {
             if (!point?.visible) {this.drop(echo); continue;}
             shown.push(echo);
         }
+        if (!shown.length && !this.echoCandidates.length) return;
+        // Project only during feedback. All payments, including pad receipts,
+        // share these bounds. Copy the renderer's reusable marine projection.
+        this.subjects.length = 0;
+        Object.assign(this.reserve(), this.renderer.playerScreenBounds(player.radius * 1.35));
+        for (const enemy of this.game.enemies.snapshot.enemies) {
+            if (enemy.health <= 0 || !projectWorld(this.renderer, enemy.x, enemy.y, this.probe, .6, -128).visible) continue;
+            const box = this.reserve(enemy.id);
+            if (!projectActorBounds(this.renderer, enemy.id, enemy.x, enemy.y, enemy.radius, box)) {
+                this.fallbackBody(box, enemy.x, enemy.y, enemy.radius);
+            }
+            // Health and armor rails, power badges and priority marks retain
+            // their pixel size as the camera pulls back. Keep the wide banked
+            // amount clear too, even on a small body.
+            const cx = (box.left + box.right) / 2;
+            const badge = enemy.arrivalBanked ? 63 : 40;
+            box.left = Math.min(box.left - 7, cx - (enemy.elitePower ? 63 : badge));
+            box.right = Math.max(box.right + 7, cx + badge);
+            box.top -= enemy.arrivalBanked ? 43 : 34;
+            box.bottom += 6;
+        }
+        // Keep the contact clear even if the body died or has already moved away.
+        for (const {point} of shown) {
+            const box = this.reserve();
+            box.left = point.x - 34; box.right = point.x + 34;
+            box.top = point.y - 34; box.bottom = point.y + 34;
+        }
+        if (key) this.subjects.push(Object.assign(this.control, key));
         shown.sort((a, b) => Number(!!a.optional) - Number(!!b.optional) || a.order - b.order);
-        const placed: Burst[] = [];
+        const placed = this.placed;
+        placed.length = 0;
         for (const entry of shown) if (!this.place(entry, placed, width, height)) this.drop(entry);
-        this.handOver(placed);
         this.admitEcho(placed, width, height);
     }
-    /** Every name on screen gets a row of its own: capstone and first-payoff names first, oldest first, then repeats, which give way.
-     *  A name keeps the row it took while that row still fits; otherwise it takes the first free row below its place, or above it near
-     *  the bottom of the view. Returns false, drawing nothing, for a repeat that cannot be placed clear of the others. */
+    private reserve(id?: number): Box {
+        const box: Box = this.boxPool[this.subjects.length] ??= {left: 0, right: 0, top: 0, bottom: 0};
+        box.id = id;
+        this.subjects.push(box);
+        return box;
+    }
+    private fallbackBody(box: Box, x: number, y: number, radius: number) {
+        const renderer = this.renderer!;
+        const x1 = projectWorld(renderer, x - radius * 1.5, y, this.probe, .6, 0).x;
+        const x2 = projectWorld(renderer, x + radius * 1.5, y, this.probe, .6, 0).x;
+        const y1 = projectWorld(renderer, x, y - radius, this.probe, 1.6, 0).y;
+        const y2 = projectWorld(renderer, x, y + radius, this.probe, 0, 0).y;
+        box.left = Math.min(x1, x2); box.right = Math.max(x1, x2);
+        box.top = Math.min(y1, y2); box.bottom = Math.max(y1, y2);
+    }
+
+    /** Stack payments beside a shared impact, keeping a previous row as
+     * long as it remains clear. Try the opposite side before drifting far. */
     private place(entry: Burst, placed: Burst[], width: number, height: number): boolean {
         if (entry.bodies) {this.placeBeside(entry, placed, width, height); return this.draw(entry, placed);}
-        const point = entry.point, rows = Math.ceil(height / TAG_ROW);
-        const beside = entry.node.hasAttribute('data-world-fx') || 'mini' in entry;
-        const gap = 38 + entry.half;
-        // Keep the side across camera drift until it would leave the viewport.
-        if (beside) {
-            const margin = gap + entry.half + 6;
-            if (point.x < margin) entry.side = 1;
-            else if (point.x > width - margin) entry.side = -1;
+        const point = entry.point, half = entry.half;
+        let left = point.x - 38, right = point.x + 38;
+        for (const box of this.subjects) {
+            if (point.x < box.left || point.x > box.right || point.y < box.top || point.y > box.bottom) continue;
+            left = Math.min(left, box.left - BESIDE_GAP);
+            right = Math.max(right, box.right + BESIDE_GAP);
         }
-        const offset = beside ? (entry.side ?? 1) * gap : 0;
-        entry.tagX = Math.max(entry.half + 6, Math.min(width - entry.half - 6, point.x + offset));
-        const bottom = height - (entry.tagHeight ?? TAG_ROW) - 4;
-        const base = point.y + Math.min(beside ? 10 : entry.below, bottom - point.y);
-        const across = (other: Burst, slack = 0) => Math.abs(other.tagX - entry.tagX) < other.half + entry.half + 6 - slack;
-        // `slack` lets a name keep its row through a sub-pixel camera drift; a new row must be clear outright.
-        const fits = (y: number, slack = 0) => y >= 8 && y <= bottom &&
-            !placed.some(other => across(other, slack) && y < other.tagY + (other.tagHeight ?? TAG_ROW) - slack &&
-                y + (entry.tagHeight ?? TAG_ROW) - slack > other.tagY);
-        let shift = entry.shift !== undefined && fits(base + entry.shift, 1) ? entry.shift : undefined;
-        // Rows go downward from the name's own place, then upward once the bottom of the view is reached, across the whole view.
-        for (let i = 0; shift === undefined && i <= 2 * rows; i++) {
-            const step = (i <= rows ? i : rows - i) * TAG_ROW;
-            if (fits(base + step)) shift = step;
+        const marine = this.subjects[0];
+        const preferred = entry.side ?? (point.x < (marine.left + marine.right) * .5 ? -1 : 1);
+        const top = Math.max(8, height * .13), bottom = height * .86 - TAG_ROW;
+        const base = Math.max(top, Math.min(point.y + 10, bottom));
+        const fits = (x: number, y: number, slack = 0) => {
+            if (x < half + 6 || x > width - half - 6 || y < top || y > bottom) return false;
+            if (placed.some(other => Math.abs(x - other.tagX) < half + other.half + 6 - slack &&
+                Math.abs(y - other.tagY) < TAG_ROW - slack)) return false;
+            return !this.subjects.some(box => x + half > box.left && x - half < box.right &&
+                y + TAG_ROW > box.top && y < box.bottom);
+        };
+        const position = (side: number, shift: number, slack = 0) => {
+            const x = side < 0 ? left - half : right + half, y = base + shift;
+            if (!fits(x, y, slack)) return false;
+            entry.tagX = x; entry.tagY = y; entry.side = side; entry.shift = shift;
+            return this.draw(entry, placed);
+        };
+        if (entry.shift !== undefined && position(preferred, entry.shift, 1)) return true;
+        const rows = Math.ceil((bottom - top) / TAG_ROW);
+        for (let i = 0; i <= rows; i += 3) {
+            for (const side of [preferred, -preferred]) {
+                for (let row = i; row < i + 3; row++) {
+                    if (position(side, row * TAG_ROW) || (row && position(side, -row * TAG_ROW))) return true;
+                }
+            }
         }
-        // Rows are a fixed step from the name's place; before giving up, try the places right above and below each name in the way.
-        if (shift === undefined) {
-            const spots = placed.filter(other => across(other)).flatMap(other => [other.tagY - (entry.tagHeight ?? TAG_ROW), other.tagY + (other.tagHeight ?? TAG_ROW)])
-                .filter(y => fits(y)).sort((a, b) => Math.abs(a - base) - Math.abs(b - base));
-            if (spots.length) shift = spots[0] - base;
-        }
-        const tagY = base + (shift ?? Math.min(bottom, Math.max(8, base)) - base);
-        // A repeat whose silhouette would sit on another mark, shape or name, or whose name would cover another name's mark, is not shown.
-        // A stacked mark draws only its name, so its point has nothing for the repeat's name to cover.
-        if (entry.optional && (shift === undefined || this.shapeBlocked(entry as Echo, placed) || placed.some(other =>
-            !('mini' in other && other.node.dataset.stacked !== undefined) &&
-            Math.abs(other.point.x - entry.tagX) < entry.half + 24 && other.point.y + 32 > tagY && other.point.y - 32 < tagY + 22))) return false;
-        entry.shift = tagY - base;
-        entry.tagY = tagY;
+        if (entry.optional) return false;
+        // A crowded group can block both columns. First payoffs must still
+        // get a row, so use the same free-space search as a pad receipt.
+        this.placeBeside(entry, placed, width, height);
         return this.draw(entry, placed);
     }
-    /** Puts a pad receipt (its silhouette above its name) clear of every body it describes and of the marine: above them first,
-     *  then below, then to a side. Presentation only. */
+
+    /** Clear all the bodies a pad affected and the marine, even if they
+     * are far apart. Keep the chosen side until it becomes obstructed. */
     private placeBeside(entry: Burst, placed: Burst[], width: number, height: number) {
-        const renderer = this.renderer!;
-        const screen = (x: number, y: number, up: number) => {
-            const {x: sx, y: sy} = projectWorld(renderer, x, y, this.probe, up, 0);
-            return {x: sx, y: sy};
-        };
-        const body = (x: number, y: number, radius: number, tall: number) => {
-            const edge = [screen(x - radius * 1.5, y, .6).x, screen(x + radius * 1.5, y, .6).x, screen(x, y - radius, tall).y, screen(x, y + radius, 0).y];
-            return {left: Math.min(edge[0], edge[1]), right: Math.max(edge[0], edge[1]), top: Math.min(edge[2], edge[3]), bottom: Math.max(edge[2], edge[3])};
-        };
-        type Box = ReturnType<typeof body>;
-        const around = (boxes: Box[]) => ({left: Math.min(...boxes.map(b => b.left)), right: Math.max(...boxes.map(b => b.right)),
-            top: Math.min(...boxes.map(b => b.top)), bottom: Math.max(...boxes.map(b => b.bottom))});
-        const targets = entry.bodies!.flatMap(id => {
-            const enemy = this.game.enemies.getSnapshot(id);
-            return enemy ? [body(enemy.x, enemy.y, enemy.radius, 1.6)] : [];
-        });
-        const marine = body(this.game.player.x, this.game.player.y, 16, 2);
-        const keep = [...targets, marine], near = around(targets.length ? targets : [marine]), all = around(keep);
-        const label = entry.tagHeight ?? TAG_ROW, block = BESIDE_GLYPH + label, wide = Math.max(entry.half, BESIDE_GLYPH / 2);
+        let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+        if (entry.bodies) for (const box of this.subjects) {
+            if (box.id === undefined || !entry.bodies.includes(box.id)) continue;
+            left = Math.min(left, box.left); right = Math.max(right, box.right);
+            top = Math.min(top, box.top); bottom = Math.max(bottom, box.bottom);
+        }
+        if (left === Infinity) {
+            left = entry.point.x - 34; right = entry.point.x + 34;
+            top = entry.point.y - 34; bottom = entry.point.y + 34;
+        }
+        const marine = this.subjects[0];
+        const near = {left, right, top, bottom};
+        const all = {left: Math.min(left, marine.left), right: Math.max(right, marine.right),
+            top: Math.min(top, marine.top), bottom: Math.max(bottom, marine.bottom)};
+        const block = TAG_ROW, wide = entry.half;
         const middle = (box: Box) => (box.left + box.right) / 2, level = (all.top + all.bottom) / 2 - block / 2;
         const spots = [
             [middle(near), near.top - BESIDE_GAP - block], [middle(near), near.bottom + BESIDE_GAP],
             [middle(all), all.top - BESIDE_GAP - block], [middle(all), all.bottom + BESIDE_GAP],
             [all.right + BESIDE_GAP + wide, level], [all.left - BESIDE_GAP - wide, level],
         ].map(([x, y]) => ({x: Math.max(wide + 6, Math.min(width - wide - 6, x)), y}));
+        const names = placed.map(other => ({left: other.tagX - other.half, right: other.tagX + other.half,
+            top: other.tagY, bottom: other.tagY + TAG_ROW}));
         const covered = ({x, y}: {x: number; y: number}) => {
             const overlap = (box: Box) => Math.max(0, Math.min(x + wide, box.right) - Math.max(x - wide, box.left))
                 * Math.max(0, Math.min(y + block, box.bottom) - Math.max(y, box.top));
-            const names = placed.map(other => ({left: other.tagX - other.half, right: other.tagX + other.half,
-                top: other.tagY, bottom: other.tagY + (other.tagHeight ?? TAG_ROW)}));
             // The callout owns the top of the view and the action bar the bottom.
             const outside = Math.max(0, height * .13 - y) + Math.max(0, y + block - height * .86);
-            return [...keep, ...names].reduce((area, box) => area + overlap(box), 0) + outside * wide * 2;
+            let area = outside * wide * 2;
+            for (const box of this.subjects) {
+                const covered = overlap(box);
+                // In a packed swarm the least-covered fallback may graze a
+                // body. Never spend the key's space to gain that room.
+                if (box === this.control && covered) return Infinity;
+                area += covered;
+            }
+            for (const box of names) area += overlap(box);
+            return area;
         };
-        const kept = entry.side !== undefined && !covered(spots[entry.side]) ? entry.side : undefined;
+        const kept = entry.bodies && entry.side !== undefined && !covered(spots[entry.side]) ? entry.side : undefined;
         let side = kept ?? spots.findIndex(spot => !covered(spot));
         if (side < 0) side = spots.reduce((best, spot, i) => covered(spot) < covered(spots[best]) ? i : best, 0);
-        entry.side = side;
+        if (entry.bodies) entry.side = side;
         entry.tagX = spots[side].x;
-        entry.tagY = spots[side].y + BESIDE_GLYPH;
+        entry.tagY = spots[side].y;
     }
     private draw(entry: Burst, placed: Burst[]): boolean {
         const point = entry.point;
         const t = 1 - entry.life / entry.span;
-        entry.p = 1 - (1 - Math.min(1, t * 2.2)) ** 3;
-        // A first-payoff mark on the point of an older one that still draws its own brackets leaves the brackets and big
-        // silhouette to it; once the older one fades, the newer one takes them. A stacked mark never owns a stack, so a chain of
-        // impacts gets brackets at least every other mark.
-        if ('mini' in entry) {
-            const reach = entry.node.dataset.stacked === undefined ? STACK : UNSTACK;
-            const stacked = placed.some(other => 'mini' in other && other.node.dataset.stacked === undefined && (other.alpha ?? 1) >= OWNER_ALPHA &&
-                Math.hypot(point.x - other.point.x, point.y - other.point.y) < reach);
-            if (stacked) entry.node.dataset.stacked = ''; else delete entry.node.dataset.stacked;
-            // The big silhouette has its own short motion: a first payoff starts at full opacity, past the shared progress.
-            const mark = entry as CardMark, g = Math.min(1, mark.age / GLYPH_SECONDS);
-            mark.glyph.style.setProperty('--p', (1 - (1 - g) ** 3).toFixed(3));
-        }
         placed.push(entry);
         entry.node.style.transform = `translate3d(${point.x.toFixed(1)}px,${point.y.toFixed(1)}px,0)`;
         entry.node.style.setProperty('--tag-y', `${(entry.tagY - point.y).toFixed(0)}px`);
         entry.node.style.setProperty('--tag-x', `${(entry.tagX - point.x).toFixed(0)}px`);
-        entry.node.style.setProperty('--p', entry.p.toFixed(3));
-        entry.alpha = smooth(0, .1, t) * (1 - smooth(.6, 1, t));
-        entry.node.style.setProperty('--fade', entry.alpha.toFixed(3));
-        if (entry.optional && entry.alpha > 0) (entry as Echo).painted = true;
+        const alpha = smooth(0, .1, t) * (1 - smooth(.6, 1, t));
+        entry.node.style.setProperty('--fade', alpha.toFixed(3));
+        if (entry.optional && alpha > 0) (entry as Echo).painted = true;
         entry.shown = true;
         entry.node.hidden = false;
         return true;
-    }
-    /** Whether a repeat's shape, over its whole motion, would touch a first-payoff mark's brackets or silhouette, another repeat's
-     *  shape, a capstone's point or any name already placed this frame. */
-    private shapeBlocked(echo: Echo, placed: Burst[]) {
-        const [w, h] = GLYPH_EXTENT[echo.shape], {x, y} = echo.point;
-        return placed.some(other => {
-            const dx = Math.abs(x - other.point.x), dy = Math.abs(y - other.point.y);
-            // A stacked mark draws only its name, so only an owner's brackets and silhouette reserve the square.
-            if ('mini' in other) {
-                const half = BRACKET_HALF * (1.5 - .5 * (other.p ?? 1)) + CLEAR_MARGIN;
-                if (other.node.dataset.stacked === undefined && dx < half + w && dy < half + h) return true;
-            } else if (other.optional) {
-                const [ow, oh] = GLYPH_EXTENT[(other as Echo).shape];
-                if (dx < w + ow + CLEAR_MARGIN && dy < h + oh + CLEAR_MARGIN) return true;
-            } else if (Math.hypot(dx, dy) < BURST_CLEAR + Math.max(0, Math.max(w, h) - 14)) return true;
-            return Math.abs(x - other.tagX) < other.half + w + CLEAR_MARGIN && y + h + CLEAR_MARGIN > other.tagY && y - h - CLEAR_MARGIN < other.tagY + (other.tagHeight ?? 22);
-        });
     }
     /** Retires an entry this frame. A repeat that never painted at a visible opacity gives back the shared turn and its card's turn,
      *  so a clear repeat waiting behind it is not held off for a turn nobody saw. */
@@ -622,15 +611,6 @@ export class CapstoneFeedback {
         }
         echo.admittedAt = undefined;
     }
-    /** Once a newer first-payoff mark takes over a stack from an owner fading below half opacity, the outgoing one draws only its
-     *  name, so a stack never shows two sets of brackets. */
-    private handOver(placed: Burst[]) {
-        const owners = placed.filter((entry): entry is CardMark => 'mini' in entry && entry.node.dataset.stacked === undefined);
-        for (const mark of owners) {
-            if ((mark.alpha ?? 1) >= OWNER_ALPHA) continue;
-            if (owners.some(other => other.order > mark.order && Math.hypot(mark.point.x - other.point.x, mark.point.y - other.point.y) < UNSTACK)) mark.node.dataset.stacked = '';
-        }
-    }
     /** Of the repeats that arrived since the last frame, the card named longest ago (or never) whose shape and name can be placed clear
      *  of everything already laid out this frame is shown, and only then does it take the shared turn and its card's turn; the rest
      *  are dropped. */
@@ -640,8 +620,8 @@ export class CapstoneFeedback {
         if (!candidates.length || !echo || this.clock - this.lastEcho < ECHO_GAP || !this.renderer) return;
         const named = (key: string) => this.echoedAt.get(key) ?? -Infinity;
         for (const next of candidates.sort((a, b) => named(a.key) - named(b.key))) {
-            echo.x = next.x; echo.y = next.y; echo.shape = next.shape; const label = next.count && next.count > 1 ? `\u00d7${Math.min(next.count, 99)}` : '';
-            echo.half = label ? 24 : 8;
+            echo.x = next.x; echo.y = next.y; echo.side = undefined;
+            echo.half = tagHalf(next.count);
             echo.span = next.outcome ? 1.2 : ECHO_SECONDS;
             echo.life = echo.span; echo.hold = 0; echo.shown = false; echo.shift = undefined;
             if (!projectWorld(this.renderer, echo.x, echo.y, echo.point, .6, 0).visible || !this.place(echo, placed, width, height)) {echo.life = 0; continue;}
@@ -649,10 +629,7 @@ export class CapstoneFeedback {
             this.lastEcho = this.clock;
             this.echoedAt.set(next.key, this.clock);
             echo.key = next.key; echo.order = ++this.sequence;
-            echo.glyph.dataset.glyph = next.shape;
-            echo.node.style.setProperty('--division-a', next.tint);
-            echo.node.style.setProperty('--division-b', next.tint);
-            echo.tag.textContent = label;
+            setCardTag(echo, next);
             return;
         }
     }
@@ -661,9 +638,9 @@ export class CapstoneFeedback {
     unread(): string[] {
         return [...new Set([...this.requests.map(entry => entry.name), ...this.marks.filter(mark => mark.life > 0 && (!mark.drawn || mark.hold > 0)).map(mark => mark.name)])];
     }
-    trigger(id: Capstone, first: boolean, x = NaN, y = NaN, note?: Note, angle?: number, outcome?: string, count?: number) {
+    trigger(id: Capstone, first: boolean, x = NaN, y = NaN, note?: Note, _angle?: number, outcome?: string, count?: number) {
         this.checkRun();
-        this.burst(id, x, y, first, note, angle, outcome, count);
+        this.burst(id, x, y, first, count);
         if (id === 'return-round' && outcome) {
             // Only the number that came back: the strip is an icon row, and the chip's label keeps the sentence.
             const amount = outcome.match(/\d+/)?.[0] ?? '';
@@ -708,9 +685,10 @@ export class CapstoneFeedback {
         }
         invalidateHudLayout();
     }
-    tick(dt: number) {
+    tick(dt: number, key?: Readonly<ScreenBox>) {
         this.checkRun();
-        this.tickBursts(dt);
+        this.tickCallout(dt);
+        this.tickBursts(dt, key);
         if (this.returnReadoutLife > 0) {
             this.returnReadoutLife = Math.max(0, this.returnReadoutLife - dt);
             if (!this.returnReadoutLife) {
@@ -724,6 +702,8 @@ export class CapstoneFeedback {
             if (next === .4) this.pulses.delete(id);
             else this.pulses.set(id,next);
         }
+    }
+    private tickCallout(dt: number) {
         this.life = Math.max(0,this.life-dt);
         if (this.life) return;
         this.reading=undefined;
