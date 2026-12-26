@@ -1106,7 +1106,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             if (committed) committedBodies.push(body);
             if (protectAggregate) allBodies.push(body);
         }
-        combatText.tick(elapsed, bounds, committedBodies, allBodies);
+        combatText.tick(elapsed, bounds, committedBodies, allBodies, threats);
         threats.tick(elapsed);
         toasts.tick(elapsed);
     };

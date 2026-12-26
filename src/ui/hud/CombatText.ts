@@ -2,6 +2,7 @@ import {formatDamage} from '../../game/formatDamage';
 import type { DepthRenderer } from '../../render/DepthRenderer';
 import { projectActorBounds, projectWorld, getViewportWidth, getViewportHeight, type ScreenPoint } from '../gameAdapter';
 import type { HudEffect } from './effects';
+import type {ThreatIndicators} from './ThreatIndicators';
 import {hudObstructs, presentationObstructs} from './layout';
 import {icon} from '../icons';
 import {damageToken} from '../damageTokens';
@@ -358,7 +359,7 @@ export class CombatText {
         const value = hits > 1 ? `${formatDamage(amount)} (${hits} hits)` : formatDamage(amount);
         return entry.lethal ? `${value} ×` : value;
     }
-    tick(dt: number, player: BodyBounds, threats: readonly ActorBounds[], bodies: readonly ActorBounds[]): void {
+    tick(dt: number, player: BodyBounds, threats: readonly ActorBounds[], bodies: readonly ActorBounds[], bearings: ThreatIndicators): void {
         for (const [ability,hits] of this.castHits) {
             if (this.showAggregate(hits)) this.eligibleCasts.delete(ability);
         }
@@ -470,6 +471,7 @@ export class CombatText {
                 p.clusterSize > 1 || Math.hypot(px - anchorX, py - anchorY) <= MAX_ANCHOR_OFFSET_PX;
             const clearHudAndWarnings = (px: number, py: number, checkRails = true) => {
                 if (hudObstructs(px, py, px + p.width, py + p.height) || presentationObstructs(px, py, px + p.width, py + p.height)) return false;
+                if (bearings.obstructs(px, py, px + p.width, py + p.height)) return false;
                 if (this.renderer.warningObstructs(px - 8, py - 8, px + p.width + 8, py + p.height + 8)) return false;
                 if (checkRails && this.renderer.healthBarObstructs(px - 5, py - 4, px + p.width + 5, py + p.height + 4)) return false;
                 return true;

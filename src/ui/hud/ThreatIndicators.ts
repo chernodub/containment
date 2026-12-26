@@ -412,6 +412,9 @@ export class ThreatIndicators {
             let x = candidate.point.x, y = candidate.point.y, found = false;
             for (let attempt = 0; attempt < 41; attempt++) {
                 const offset = attempt === 0 ? 0 : Math.ceil(attempt / 2) * .055 * (attempt % 2 ? 1 : -1), theta = candidate.edgeAngle + offset;
+                // A health bar at the lip of the frame can cover the bearing.
+                // Keep the first safe slot if none nearby clears the bar.
+                if (found && Math.abs(offset) > Math.PI / 16) break;
                 threatEdgePoint(this.width / 2, this.height / 2, theta, this.width, this.height, this.edge);
                 const px = this.edge.x;
                 // The charged-shot glyph rotates and extends beyond the marker disc.
@@ -436,6 +439,10 @@ export class ThreatIndicators {
                 }
                 if (occupied)
                     continue;
+                if (this.renderer.healthBarObstructs(px-radius, py-radius, px+radius, py+radius)) {
+                    if (!found) {x = px; y = py; found = true;}
+                    continue;
+                }
                 x = px;
                 y = py;
                 found = true;
@@ -488,6 +495,14 @@ export class ThreatIndicators {
         for (const marker of this.markers) {
             if (marker.node.hidden === marker.active) marker.node.hidden = !marker.active;
         }
+    }
+    obstructs(left: number, top: number, right: number, bottom: number): boolean {
+        for (const marker of this.markers) {
+            if (!marker.active) continue;
+            const {x, y, radius} = marker;
+            if (left < x + radius && right > x - radius && top < y + radius && bottom > y - radius) return true;
+        }
+        return false;
     }
     tick(dt: number): void {
         for (const attack of this.attacks)
