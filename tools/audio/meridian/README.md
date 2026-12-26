@@ -20,7 +20,9 @@ In the game, Meridian is opt-in. **J** opens the pause transcript. Each line has
 | The Other Key | 48 s | Reactor combat and severe Infinite hunts. |
 | Fourteen Orchard Row | 37.39 s | A single performance after the cut to black. No loop. |
 
-The score follows combat density with different entry and release thresholds. Short bursts leave the movement alone. Travel, the interlock, the loss of contact and the manual choice have space for physical action, breath and silence. The trailer keeps its gameplay frames and uses the same effects, the last drive of *The Other Key* and the opening piano of *Two Knocks*.
+The score follows combat density with different entry and release thresholds. Short bursts leave the movement alone. Travel, the interlock, the loss of contact and the manual choice have space for physical action, breath and silence.
+
+The [trailer edit](trailer.py) keeps the original gameplay frames and replaces the entire audio track. Its event list gives each sound's time and cue ID in [the session inventory](provenance.json). The score uses the last drive of *The Other Key* and the opening piano of *Two Knocks*. At 17.53 and 17.905 seconds, the two knocks come from a single strike in the `in-the-wall` recording at 24.036 seconds.
 
 ### Voice direction
 
@@ -44,7 +46,7 @@ The [script index](../../../src/game/campaign/dialogue.ts) gives repeated words 
 ### Action and mix
 
 - Three reports per weapon share a mechanical identity. Reload actions follow the gun's animation markers. A slide, pump or cell can be interrupted. Already ejected brass lands independently.
-- Threats have a windup, attack and death. Interruptions cancel active tells. Suit alerts keep real time during Overclock. Signed distance across the screen separates close attacks, while hit confirmation stays dry.
+- Threats have a windup, attack and death. Interruptions cancel active tells. Suit alerts keep real time during Overclock. Each flank gets a clear first call. Rapid crawler and stalker repeats on that side ease back without reducing elite warnings. Hit confirmation stays dry.
 - Each room has a point of interest against one of ten stereo ship beds. Ability fields follow live objects. The interface uses spring contacts and card sleeves with longer rings reserved for commitments.
 - Dialogue ducks the surroundings but leaves warnings and confirmations alone. The real-time mixer limits voices to 40 active, 48 including releases and 10 loops. Two slots remain available for speech and its release. The score cache holds up to three decoded movements within 84 MiB. Dialogue keeps ten recently used or upcoming takes.
 - Inspect a running game with `?debug=1` and `window.__containmentDebug.inspectAudio()`. The snapshot reports the current take, transport, admitted sources, peak concurrency and decoded sizes. These diagnostics never drive simulation.

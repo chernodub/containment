@@ -185,7 +185,7 @@ The original code, overhaul artwork, models and procedural audio use the [MIT li
 - [Three.js](THIRD_PARTY/Three-LICENSE.txt) uses MIT. Both [Rapier 3D](THIRD_PARTY/Rapier-LICENSE.txt) builds use Apache 2.0. Self-hosted Barlow and Barlow Condensed use [SIL OFL 1.1](THIRD_PARTY/Barlow-OFL.txt).
 - The original marine, creatures and equipment retain some Unvanquished skeletons, sockets, inverse bind data and legacy animation clips under their Creative Commons terms. See the [character notice](THIRD_PARTY/Character-assets-NOTICE.md) and [model and animation credits](public/asset-credits.html). The Brood Matron and brood pod are original throughout.
 - *Two Knocks* combines an original score, directed voices and recorded effects with procedural sound. The retained Joth tracks are CC0. See the [audio credits](public/audio-credits.html) and [inventory](public/assets/audio/manifest.json).
-- The [VFX atlas](public/assets/vfx/containment-v6/CREDITS.md) combines CC0 particles and flipbooks with original masks. Kenney and Quaternius [room kits](public/assets/kits/) and Poly Haven [environment textures](public/assets/environment/CREDITS.md) keep their CC0 dedications.
+- The [VFX credits](public/assets/vfx/CREDITS.md) cover the original meshes and shaders and identify the retired flipbooks. Kenney and Quaternius [room kits](public/assets/kits/) and Poly Haven [environment textures](public/assets/environment/CREDITS.md) keep their CC0 dedications.
 - Development tools include [glTF Transform](THIRD_PARTY/glTF-Transform-LICENSE.txt), [meshoptimizer](THIRD_PARTY/meshoptimizer-LICENSE.txt) and [KTX-Software](THIRD_PARTY/KTX-Software-LICENSE.md). See [all third-party notices](THIRD_PARTY/).
 
 </details>
