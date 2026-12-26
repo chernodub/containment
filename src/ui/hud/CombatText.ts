@@ -210,7 +210,7 @@ export class CombatText {
         const isArmorBreak = !!e.plateBroken;
         const isArmorHit = !isArmorBreak && e.contact === 'armor';
         if (!throttled && (e.type === 'hit' || e.type === 'acid' || e.contact) && typeof e.damage === 'number' && e.damage > 0 && Number.isFinite(e.damage)) {
-            const chainFamily = e.lethal && e.source === 'boon' && !e.elite && !victim?.elite && !isCrit && !isArmorBreak && !isArmorHit
+            const chainFamily = e.source === 'boon' && !e.elite && !victim?.elite && !isCrit && !isArmorBreak && !isArmorHit
                 ? e.family : undefined;
             this.add(e.x, e.y, target, e.damage, 'damage', element, !!e.lethal, isCrit, typeof e.source === 'string' && Object.hasOwn(sourceLanes, e.source) ? e.source : '', periodic, 0, e.pellets ? e.shotId : undefined, isArmorHit, isArmorBreak, e.weapon, chainFamily);
         }
@@ -248,12 +248,15 @@ export class CombatText {
         const mergedBreak = armorBreak || (merge && entry!.armorBreak);
         const mergedArmor = !mergedBreak && (armorHit || (merge && entry!.armorHit && !critical));
         const priority = lethal ? 5 : mergedBreak ? 4 : !periodic && (mergedCritical || total >= 30) ? 3 : !periodic && kind === 'damage' ? 2 : periodic ? 1 : 0;
-        // A chain reaction can cross several frames. Keep pairs local, then sum
-        // nearby kills before rounding. Retain every victim ID for late receipts.
+        // A single arc can strike twice before killing. Keep all its damage
+        // together, but never absorb an earlier weapon hit, crit or armor cue.
+        const canChain = chainFamily && target !== undefined && (!merge ||
+            entry!.chainFamily === chainFamily && entry!.status === status && entry!.quiet <= CHAIN_SECONDS);
+        // Keep pairs local. Count each victim only when its lethal hit arrives.
         let chain: Contact[] | undefined;
-        if (chainFamily && target !== undefined && !merge) {
+        if (lethal && canChain) {
             chain = [{x, y, targetId:target}];
-            const nearby = this.pool.filter(p => p.life > 0 && p.age <= CHAIN_SECONDS &&
+            const nearby = this.pool.filter(p => p.lethal && p.life > 0 && p.age <= CHAIN_SECONDS &&
                 p.chainFamily === chainFamily && p.status === status && Math.hypot(p.x-x, p.y-y) <= CHAIN_RADIUS);
             const group = nearby.find(p => p.clusterSize > 1);
             if (group || nearby.length >= 2) {
@@ -285,9 +288,9 @@ export class CombatText {
         if (lethal) for (const p of this.pool) if (p !== entry && p.life > 0 && sameTarget(p)) {p.life=0;p.node.hidden=true;}
         const chainAge = chain && clusterSize > 1 ? entry.age : 0;
         if (chain && clusterSize > 1) target = entry.clusterSize > 1 ? entry.target : this.clusterId--;
-        entry.chainFamily = chain ? chainFamily : undefined;
+        entry.chainFamily = canChain ? chainFamily : undefined;
         entry.contacts = chain;
-        const wasFresh = !merge;
+        const wasFresh = !merge || clusterSize > 1;
         entry.shell = shell;
         entry.fromAmount = merge ? entry.displayed : amount;
         entry.amount = total;
@@ -307,7 +310,7 @@ export class CombatText {
         entry.target = target;
         entry.clusterSize = clusterSize;
         if (!chainAge) entry.clusterShift = undefined;
-        entry.age = wasFresh ? chainAge : entry.age * 0.35;
+        entry.age = wasFresh || chain ? chainAge : entry.age * 0.35;
         entry.popAge = chainAge;
         const weaponPop = weapon ? WEAPON_POP_PEAK[weapon] : undefined;
         entry.popPeak = clusterSize > 1 ? 1.16 : lethal || mergedCritical || mergedBreak ? 1.58 : weaponPop ?? (merge ? 1.38 : 1.28);
