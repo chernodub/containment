@@ -4,12 +4,10 @@ import { hash1 } from '../../vfx/core/VfxMotion';
 
 // Heading at the tip, angular length (sign sets handedness), radius, half-width,
 // rise above the deck, and the amount of cyan along the charged leading edge.
-// Long, unequal strokes are bounded by thin, detached brush hairs. Keep an
-// opening between them so the moving marine never reads as a stationary zone.
+// The width bounds the full spread of the streamers, including the forks.
+// Leave space between the currents for the moving suit and its borrowed pose.
 const CUTS = [
-  // The wide, continuous front carries the eye. A short countercurrent
-  // and a handful of torn streamers leave the borrowed silhouette open.
-  [-.15,  2.46, 1.24, .225, .69, .28],
+  [-.15,  2.32, 1.24, .214, .69, .32],
   [2.26,  1.12, 1.18, .132, .69, .52],
   [3.36,  -.89, 1.43, .092, .27, .88],
   [ .46,   .93, 1.42, .067, .53, .78],
@@ -33,7 +31,7 @@ uniform float surge;
 uniform float turn;
 uniform float fold;
 varying vec2 trail;
-varying vec3 pigment;
+varying vec4 pigment;
 
 void main(){
   float t = position.x;
@@ -52,11 +50,11 @@ void main(){
   width *= 1. + sliver * (.43 * sin(time * 4.7 + seed * 12.));
   float radius = cut.z * (.70 + t * .41 + wave * .07 + bend * .08);
   radius = mix(radius, cut.z * (.96 + t * .13 + wave * .04), sliver);
-  // Fine streaks fork at moving, angular elbows, leaving clear air
-  // between the countercurrent and the edge of the suit.
-  float ridge = abs(fract(3.1*t + seed*5.7 - .46*time) - .5) - .25;
+  // Both banks of a joint carry the same seeded lateral displacement.
+  // Let the charge flex that bend without rolling new positions each frame.
+  float ridge = position.z * (.084 + .045 * sin(drift * 3.2 + t * 9.1 + seed));
   float bias = (seed-.5)*.49*(t-.5);
-  radius += (1. - mainStroke) * (.13 + bias + ridge*.24*bend);
+  radius += (1. - mainStroke) * (.13 + bias) + ridge * bend * (1. - .43 * mainStroke);
   radius *= (1. + surge * 1.35 * follow) * (1. - .43 * fold);
   radius += wing * width * 1.55;
   float rise = style.x * (.32 + .67 * t + .18 * wave);
@@ -64,7 +62,7 @@ void main(){
   vec3 pos = vec3(cos(a) * radius, max(.067, height), sin(a) * radius);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.);
   trail = vec2(t, wing);
-  pigment = vec3(seed, style.y, mainStroke);
+  pigment = vec4(seed, style.y, mainStroke, abs(cut.y));
 }
 `;
 
@@ -74,56 +72,62 @@ uniform float surge;
 uniform float fade;
 uniform float excess;
 varying vec2 trail;
-varying vec3 pigment;
+varying vec4 pigment;
+
+float knee(float x){ return 4.*abs(fract(x)-.5)-1.; }
+
+// Preserve the intensity of subpixel tips by scaling their coverage.
+float strand(float d, float w, float aa){
+  return (1.-smoothstep(w-aa,w+aa,abs(d))) * min(1.,w/aa);
+}
 
 void main(){
   float t = trail.x;
-  float phase = pigment.x * 17. + time * 2.;
+  float y = trail.y;
+  float phase = pigment.x * 17. + time * 1.72;
   float major = pigment.z;
-  // Broad dry underside, a torn midtone and an unbroken razor on the outside.
-  // Both ends taper off at different rates like the start and flick of a pen.
-  float envelope = pow(max(.0, sin(t * 3.141593)), .58) * (.44 + .55 * t);
-  float wobble = .064 * sin(t * 13. - phase) + .038 * sin(t * 29. + phase * .61);
-  float y = trail.y - wobble;
-  // A migrating notch breaks the return current into two tapered hairs.
-  // Stagger the short ion trails so they never become a second solid ring.
-  float notch = t - .42 - .13*sin(phase + 2.3*t) + .051*trail.y;
-  float broken = smoothstep(.042,.16,abs(notch));
-  float flutter = .48 + .52*smoothstep(-.84,.68,cos(phase + 1.74*t));
-  float charge = mix(broken * flutter, 1., major);
-  envelope *= mix(.34,1.,charge);
-  float tear = (.5 + .5 * sin(t * 38. + phase + 1.5 * sin(t * 19. - phase))) * major;
-  // Two continuous triangular waves put lightning elbows in each broad cut.
-  // The head stays sharp while the current crawls down the interior.
-  float vein = abs(fract(t * 5.4 - phase * .093 + wobble) - .5) * 2.;
-  float nick = abs(fract(t * 9.3 + phase * .067) - .5) * 2.;
-  float fork = (vein * .71 + nick * .29) * mix(.68,1.,major);
-  float outer = (.83 - fork * .16) * envelope;
-  float inner = (-.95 + .29 * tear + .32 * fork) * envelope;
-  float sd = max(y - outer, inner - y);
-  // The cut splits into two hairline streamers behind the bright head.
-  float slit = abs(y + .15 * envelope + wobble * 1.3) - (.035 + .13 * (1. - t)) * envelope;
-  sd = max(sd, -slit * major - smoothstep(.34, .63, t) - (1. - major));
-  float aa = clamp(fwidth(y) * .55, .012, .36);
-  float silhouette = 1. - smoothstep(-aa, aa, sd);
-  float inkEdge = 1. - smoothstep(-aa, aa, sd - envelope * (.09 + .055 * major));
-  float ridge = abs(y - outer * (.78 - .58 * fork)) - envelope * mix(.36, .14, major);
-  float barb = abs(y + envelope * (.45 - fork * .79)) - envelope * .045;
-  ridge = min(ridge, barb + (1. - major) + smoothstep(.57, .81, t));
-  float hot = 1. - smoothstep(-aa, aa, ridge);
-  float gleam = pow(max(0., cos(t * 7.5 - time * 3. + phase * .36)), 6.);
-  float ink = smoothstep(.0, .28, -sd) * .36;
-  vec3 shade = mix(vec3(.053,.01,.23), vec3(.38,.057,1.), smoothstep(inner, outer + .001, y));
-  vec3 edge = mix(vec3(.56,.24,1.), vec3(.14,.83,1.), pigment.y);
-  vec3 base = mix(shade, edge, min(1., smoothstep(.05, .28, y) + ink * .42));
-  vec3 plasma = mix(edge, vec3(.96,.97,1.), .16 + .34 * surge + .29 * gleam);
-  vec3 color = mix(base, plasma * (1. + excess * (.18 + .58 * surge + .24 * gleam)), hot);
-  float halo = .22 * (1. - smoothstep(.0, .52, max(.0, sd))) * (1. - abs(y)) * envelope;
-  // A local indigo keyline keeps a pale titanium deck from washing out
-  // the sustained silhouette once the activation light has subsided.
-  color = mix(vec3(.029,.006,.12), color, max(silhouette, halo));
-  float alpha = max(halo, inkEdge * (.81 + hot * .18));
-  alpha *= charge * fade * (.86 + .14 * surge) * smoothstep(0., .12, envelope);
+  // A long reach, a sharp return and the fine kinks ride on different
+  // scales. The shorter strands have proportionally fewer elbows.
+  float p = t * (.45 + 1.54 * pigment.w);
+  float drift = sin(4.6*p - phase);
+  float elbow = knee(p - .084*phase + .11*drift);
+  float nick = knee(2.73*p + .079*phase + .16*elbow);
+  float fray = knee(6.41*p - .14*phase + .10*nick);
+  float axis = .22*elbow + .118*nick + .058*fray + .025*knee(13.71*p + .21*phase);
+  float d = y - axis;
+  float aa = clamp(.56*fwidth(d), .009, .39);
+  float envelope = sqrt(max(0.,sin(t*3.141593))) * (.57+.58*t);
+  float notch = smoothstep(.031,.153,abs(t - .41 - .13*sin(phase + t*2.7)));
+  float charge = mix(notch * (.62 + .38*sin(phase + 2.41*t)),1.,major);
+  float gleam = pow(max(0.,cos(8.7*t - 3.7*time + pigment.x*9.)),6.);
+  float weight = envelope * (.79 + .18*nick + .12*drift + .48*gleam);
+  float width = mix(.266,.18,major) * weight;
+  float channel = strand(d, width, aa);
+  float rim = strand(d, width * 1.31, aa);
+  float core = strand(d - .19*width*fray, width * (.39+.19*gleam), aa);
+
+  // Opposing side discharges grow out of the parent channel, lose charge
+  // along their length and split again at the outside of a bend. Their
+  // reach and launch points slip relative to each other as the field turns.
+  float a = fract(.82*p + .09*drift - .08*phase);
+  float b = fract(.53*p + .03*nick + .093*phase);
+  float inner = mix(axis, -.74 + .13*fray + .10*nick, a);
+  float outer = mix(axis, .71 + .15*elbow - .10*fray, b);
+  float twig = mix(inner, -.82+.115*fray-.05*nick, clamp((a-.37)*2.1,0.,1.));
+  float fine = envelope * mix(.106,.055,major);
+  float split = strand(y-inner,fine*(1.-a),aa);
+  split = max(split,strand(y-outer,fine*.78*(1.-b),aa));
+  split = max(split,strand(y-twig,fine*max(0.,.86-a),aa) * smoothstep(.37,.44,a));
+  split *= smoothstep(.14,.56,pigment.w);
+  float halo = .29 * exp2(-7.*abs(d)) * envelope;
+  vec3 edge = mix(vec3(.54,.18,1.),vec3(.11,.76,1.),pigment.y);
+  vec3 pigmentEdge = mix(vec3(.086,.015,.42),edge,smoothstep(-width-.001,width+.001,d));
+  vec3 plasma = mix(edge,vec3(.94,.97,1.),.43+.23*surge+.24*gleam);
+  vec3 color = mix(vec3(.032,.009,.15),pigmentEdge,max(halo,channel));
+  color = mix(color,mix(edge,plasma,.49),split);
+  color = mix(color,plasma*(1.+excess*(.14+.49*surge+.27*gleam)),core);
+  float alpha = max(max(halo,rim*(.86+.14*core)),.89*split);
+  alpha *= charge * fade * (.91+.09*surge) * smoothstep(.0,.13,envelope);
   if(alpha < .008) discard;
   gl_FragColor = vec4(color, alpha);
   #include <tonemapping_fragment>
@@ -149,7 +153,7 @@ export class TimeDilation {
       const base = positions.length / 3;
       for (let k = 0; k <= n; k++) {
         for (const side of [-1, 1]) {
-          positions.push(k / n, side, 0);
+          positions.push(k / n, side, hash1(i * 83.3 + k * 5.7) * 2 - 1);
           cuts.push(heading, span, radius, width);
           styles.push(lift, cyan, hash1(i + 73));
         }

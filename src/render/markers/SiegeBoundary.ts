@@ -1,68 +1,39 @@
-import {BufferAttribute, DynamicDrawUsage, Group, Mesh, MeshBasicMaterial, RingGeometry} from 'three';
-import type {DepthGame} from '../../DepthGame';
+import { Group } from 'three';
+import type { DepthGame } from '../../DepthGame';
+import { BRASS, JADE, RIME } from './LiveBrush';
+import { DeckCurrent } from './DeckCurrent';
 
-import {dashedRing} from './dashedRing';
-
+/** All three signals share a draw. The track is fixed to the relay, the
+ * charge follows the native clock and the near edge faces the marine. */
 export class SiegeBoundary {
-    readonly root = new Group();
-    private readonly track = new Mesh(dashedRing(.995, 1, 128), this.material());
-    private readonly sweep = new Mesh(dashedRing(.973, .978, 128), this.material());
+  readonly root = new Group();
+  private readonly current = new DeckCurrent(this.root, 512, -2);
+  get warmupMeshes() { return [this.root, this.current.mesh]; }
 
-    private readonly nearest = new Mesh(new RingGeometry(.983, 1.012, 16, 1, -.24, .48), this.material());
+  constructor(private readonly unit: number) {
+    this.root.visible = false;
+  }
 
-    private readonly sweepPositions = this.sweep.geometry.getAttribute("position") as BufferAttribute;
-    private readonly originalSweepPositions = this.sweepPositions.clone();
+  update(siege: DepthGame['siege'], player: DepthGame['player'],
+    enemies: DepthGame['enemies']['snapshot']['enemies'], time: number) {
+    this.root.visible = !!siege && !siege.choosing;
+    if (!siege || siege.choosing) return;
 
-    constructor(private readonly unit: number) {
-        this.sweepPositions.setUsage(DynamicDrawUsage);
-        for (const mesh of [this.track, this.sweep, this.nearest]) {
-            mesh.rotation.x = -Math.PI / 2;
-            mesh.frustumCulled = false; mesh.renderOrder = -2;
-            this.root.add(mesh);
-        }
-        this.root.visible = false;
-    }
+    const x = siege.x / this.unit, z = siege.y / this.unit, r = siege.radius / this.unit;
+    const dx = player.x - siege.x, dz = player.y - siege.y;
+    const inside = Math.hypot(dx, dz) <= siege.radius;
+    const charged = Math.max(0, Math.min(1, 1 - siege.remainingMs / siege.durationMs));
+    this.current.begin();
+    this.current.avoidWindups(enemies, this.unit);
+    this.current.trace(JADE, x, z, r, .066, inside ? .53 : .36, time);
+    this.current.trace(JADE, x, z, r * .976, .058, inside ? .62 : .44,
+      time, 0, Math.PI * 2 * charged, 'hold');
+    this.current.glints(inside ? RIME : BRASS, x, z, r, Math.atan2(dz, dx), .68, time, .97);
+    this.current.finish();
+  }
 
-    private material() {
-        return new MeshBasicMaterial({color: 0x68c9b0, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1});
-    }
-
-    update(siege: DepthGame['siege'], player: DepthGame['player'], enemies: DepthGame['enemies']['snapshot']['enemies']) {
-        this.root.visible = !!siege && !siege.choosing;
-        if (!siege || siege.choosing) return;
-        const radius = siege.radius / this.unit;
-        this.root.position.set(siege.x / this.unit, .026, siege.y / this.unit);
-        this.root.scale.setScalar(radius);
-        const inside = Math.hypot(player.x - siege.x, player.y - siege.y) <= siege.radius;
-        this.nearest.rotation.z = Math.atan2(siege.y - player.y, player.x - siege.x);
-        this.nearest.position.y = .009;
-        this.nearest.material.color.setHex(inside ? 0x8debff : 0xffad60);
-        this.nearest.material.opacity = inside ? .9 : .75;
-        this.track.material.opacity = inside ? .25 : .18;
-        this.sweep.material.opacity = inside ? .30 : .22;
-        const positions = this.originalSweepPositions;
-        const winding = enemies.filter(enemy => enemy.health > 0 && (enemy.windupMs > 0 || enemy.meleePhase === 'windup'));
-        for (let i = 0; i < positions.count; i++) {
-            const x = siege.x + positions.getX(i) * siege.radius;
-            const y = siege.y - positions.getY(i) * siege.radius;
-            let alpha = 1;
-            for (const enemy of winding) {
-                const distance = Math.hypot(x - enemy.x, y - enemy.y);
-                alpha = Math.min(alpha, Math.max(0, Math.min(1, (distance - enemy.radius) / (this.unit * .3))));
-            }
-            const vx = positions.getX(i), vy = positions.getY(i);
-            const scale = alpha + (1-alpha)*.978/Math.hypot(vx,vy);
-            this.sweepPositions.setXY(i,vx*scale,vy*scale);
-        }
-        this.sweepPositions.needsUpdate = true;
-        this.sweep.geometry.setDrawRange(0, Math.floor(128 * (1 - siege.remainingMs / siege.durationMs)) * 6);
-    }
-
-    dispose() {
-        this.root.removeFromParent();
-        for (const mesh of [this.track, this.sweep, this.nearest]) {
-            mesh.geometry.dispose();
-            mesh.material.dispose();
-        }
-    }
+  dispose() {
+    this.current.dispose();
+    this.root.removeFromParent();
+  }
 }

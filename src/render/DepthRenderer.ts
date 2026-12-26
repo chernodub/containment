@@ -136,7 +136,18 @@ export class DepthRenderer {
  readonly renderer:T.WebGLRenderer;readonly scene=new T.Scene();camera:T.OrthographicCamera|T.PerspectiveCamera=new T.PerspectiveCamera(28);
  private readonly pincerPresentation = new PincerPresentation();
  private get roomDepth(){return this.room.depth;}
- private contextResources=new ContextResources();private afflictions=new AfflictionBatches();private healthBars=new EnemyHealthBars();private hudScene=new T.Scene();private supportSetup=new SupportSetupMarkers(this.hudScene);private flightDeckMarker=new FlightDeckMarker(this.hudScene);private surveyPostMarker=new SurveyPostMarker(this.hudScene);private stationMarkers=new StationMarkers(this.hudScene);private settlementMarks=new SettlementMarks(this.hudScene);private actors=new Map<number,ActorModel>();private nests=new Map<number,T.Group>();private queen:ActorModel|null=null;
+ private contextResources=new ContextResources();
+ private afflictions=new AfflictionBatches();
+ private healthBars=new EnemyHealthBars();
+ private hudScene=new T.Scene();
+ private supportSetup=new SupportSetupMarkers(this.hudScene);
+ private flightDeckMarker=new FlightDeckMarker(this.scene);
+ private surveyPostMarker=new SurveyPostMarker(this.scene);
+ private stationMarkers=new StationMarkers(this.scene);
+ private settlementMarks=new SettlementMarks(this.scene);
+ private actors=new Map<number,ActorModel>();
+ private nests=new Map<number,T.Group>();
+ private queen:ActorModel|null=null;
  private readonly deckMaps=new DeckMaps();
  private readonly rooms=new Map<string,PreparedRoom>();
  private room=new PreparedRoom();
@@ -388,7 +399,7 @@ export class DepthRenderer {
    &&!this.corpses.some(c=>c.pendingEffect||c.evictAge!==undefined||this.ragdolls.isActive(c.id)
     ||c.age<dissolveStart(c)+DISSOLVE_DURATION)
    &&!this.ragdolls.snapshot().movingParts
-   &&!this.effects.hasMotion&&(!this.corpses.length||!this.ragdolls.snapshot().falling);
+   &&!this.supportSetup.hasMotion&&!this.effects.hasMotion&&(!this.corpses.length||!this.ragdolls.snapshot().falling);
  }
  resize(){
   this.frameQueue.reset();
@@ -578,11 +589,18 @@ export class DepthRenderer {
  // Compilation prepares programs, but Three uploads instance attributes only
  // for visible draws. Include the real pools even when their count is zero.
  // A tier change or context restore can also enter here with live instances.
- private warmInstanceBuffers(scene:T.Scene,pools:T.Object3D[],camera:T.Camera=this.camera){
-  const hidden=pools.filter(object=>!object.visible);
+ private warmInstanceBuffers(scene:T.Scene,pools:T.Object3D[],camera:T.Camera=this.camera,marks:T.Object3D[]=[]){
+  // Dormant markers are still at the world origin, often far outside the
+  // first room. Touch their buffers in the same offscreen pass as the pools.
+  const hidden=pools.concat(marks).filter(object=>!object.visible);
+  const culled=marks.filter(object=>object.frustumCulled);
   for(const object of hidden)object.visible=true;
+  for(const object of culled)object.frustumCulled=false;
   try{this.renderer.render(scene,camera);}
-  finally{for(const object of hidden)object.visible=false;}
+  finally{
+   for(const object of culled)object.frustumCulled=true;
+   for(const object of hidden)object.visible=false;
+  }
  }
  private async prepareScene(){
   const generation=this.graphicsGeneration;this.freezeRoomTransforms();
@@ -596,7 +614,6 @@ export class DepthRenderer {
   const shadowEnabled=this.renderer.shadowMap.enabled,mapping=this.renderer.toneMapping,originalTarget=this.renderer.getRenderTarget(),warmTarget=new T.WebGLRenderTarget(64,64,{type:T.HalfFloatType}),restoreMaterials=this.materialWarmup.prepare(),restoreAtmosphere=this.atmosphere.prepare(),restoreBackdrop=this.backdrop.prepare(),restoreArena=this.arena.prepare();
   this.preparationTargets.add(warmTarget);
   const actorsStarted=performance.now();
-  this.siegeBoundary.root.visible=true;
   try{
    const prepareActor=async(kind:string,elite=false,champion?:'warden'|'matron',low=false)=>{
     const m=this.actorPool.take(kind,elite,champion);
@@ -668,7 +685,11 @@ export class DepthRenderer {
    try{
     this.renderer.shadowMap.needsUpdate=true;
     const pickups=this.pickupInstances.root;
-    this.warmInstanceBuffers(this.scene,[ichorMesh,...this.effects.vfx.warmupMeshes,...this.interimAbilities.warmupMeshes,...this.projectileMeshes,...sceneHostile,pickups,...pickups.children]);
+    this.warmInstanceBuffers(this.scene,[ichorMesh,...this.effects.vfx.warmupMeshes,...this.interimAbilities.warmupMeshes,...this.projectileMeshes,...sceneHostile,pickups,...pickups.children],this.camera,[
+     ...this.flightDeckMarker.warmupMeshes,...this.surveyPostMarker.warmupMeshes,
+     ...this.stationMarkers.warmupMeshes,...this.settlementMarks.warmupMeshes,
+     ...this.floorChoiceMarkers.warmupMeshes,...this.siegeBoundary.warmupMeshes,
+    ]);
    }
    finally{if(seedIchor)ichorMesh.count=prevIchorCount;restoreVfx();restoreRigVariants?.();}
    if(this.preparationTiming)this.preparationTiming.phases.warmRenderWithShadows=performance.now()-uploadStarted;
@@ -685,7 +706,7 @@ export class DepthRenderer {
    const bars=this.healthBars.root,scissor=this.renderer.getScissor(new T.Vector4());
    this.renderer.setScissor(0,0,0,0);
    try{
-    this.warmInstanceBuffers(this.hudScene,[bars,...bars.children,...hudHostile]);
+    this.warmInstanceBuffers(this.hudScene,[bars,...bars.children,...hudHostile],this.camera,this.supportSetup.warmupMeshes);
     this.warmInstanceBuffers(this.lastLight.scene,this.lastLight.scene.children,this.lastLight.camera);
     this.warmInstanceBuffers(this.orchard.scene,this.orchard.scene.children,this.orchard.camera);
    }
@@ -699,7 +720,7 @@ export class DepthRenderer {
   }finally{
    // Return reserved meshes and detach borrowed skeletons before disposing the warmup group.
    cuts.clear();
-   this.siegeBoundary.root.visible=false;this.lighting.pool.setPrewarmCount(null);this.applyQuality();this.preparationTargets.delete(warmTarget);warmTarget.dispose();restoreMaterials();restoreArena();restoreBackdrop();restoreAtmosphere();this.renderer.setRenderTarget(originalTarget);this.renderer.toneMapping=mapping;this.renderer.shadowMap.enabled=shadowEnabled;this.renderer.setScissorTest(false);this.resize();for(const m of models)this.actorPool.release(m);disposeModel(warm);this.shadowsDirty=true;}
+   this.lighting.pool.setPrewarmCount(null);this.applyQuality();this.preparationTargets.delete(warmTarget);warmTarget.dispose();restoreMaterials();restoreArena();restoreBackdrop();restoreAtmosphere();this.renderer.setRenderTarget(originalTarget);this.renderer.toneMapping=mapping;this.renderer.shadowMap.enabled=shadowEnabled;this.renderer.setScissorTest(false);this.resize();for(const m of models)this.actorPool.release(m);disposeModel(warm);this.shadowsDirty=true;}
  }
  pointer(clientX:number,clientY:number,targets:readonly {id:number;x:number;y:number;radius:number;fodder?:boolean;pod?:boolean;champion?:'warden'|'matron'}[]=[],
    reachable?:(target:{x:number;y:number})=>boolean){
@@ -1602,10 +1623,12 @@ export class DepthRenderer {
   this.floorChoiceMarkers.updateReserve(game.geometry.breaches,UNIT,realDt);
   this.floorChoiceMarkers.recovery.update(menu?undefined:game.recoveryGrille??game.encounterHatch,game.elapsed,this.room.map?.lowRecoveryGuard);
   this.room.map?.updateShutter?.(menu?undefined:game.relayShutterFrame);
-  this.floorChoiceMarkers.update(menu||scene?[]:game.floorControls,game.geometry.breaches,UNIT,menu?undefined:game.siege,menu?undefined:game.relayShelter);
+  const reducedMotion=!!this.motionQuery?.matches;
+  const floorTime = reducedMotion ? .57 : game.elapsed;
   const holdGrace=menu?undefined:(game as DepthGame & {storyHoldGrace?:StoryHoldGrace}).storyHoldGrace;
-  this.floorChoiceMarkers.updateStoryHold(holdGrace,game.floorControls,UNIT,realDt,game.roomRevision);
-  this.siegeBoundary.update(menu||scene?null:game.siege,p,enemies);
+  this.floorChoiceMarkers.update(menu||scene?[]:game.floorControls,game.geometry.breaches,UNIT,
+   menu?undefined:game.relayShelter,holdGrace,realDt,game.roomRevision,floorTime);
+  this.siegeBoundary.update(menu||scene?null:game.siege,p,enemies,floorTime);
   this.pincerPresentation.update(game, UNIT, realDt, menu);
   const bossFrame = game.boss.snapshot;
   const bossWeight = !menu && bossFrame.active && !bossFrame.defeated;
@@ -1618,7 +1641,6 @@ export class DepthRenderer {
    this.title?.apply(this.camera, this.time, !!this.motionQuery?.matches, this.tier === 'high' && this.options.atmosphere);
   } else {
    if (this.lastMenu) this.roomCombatFraming.reset();
-   const reducedMotion = !!this.motionQuery?.matches;
    const aimPoint = game.currentAimPoint;
    const aimDistance = aimPoint ? Math.hypot(aimPoint.x - p.x, aimPoint.y - p.y) / UNIT : undefined;
    // Rapid automatic retargeting can reverse the marine's facing several times per second.
@@ -1848,7 +1870,7 @@ export class DepthRenderer {
   if(!menu&&!blackout)this.remains.contacts(this.contacts);
   this.contacts.end();
   this.contacts.mesh.visible=this.graphicsAblation!=='contacts';
-  const reducedMotion=!!this.motionQuery?.matches,exitOpen=game.escortExitOpen||intermission||!!scene?.current?.opensDoor;
+  const exitOpen=game.escortExitOpen||intermission||!!scene?.current?.opensDoor;
   this.atmosphere.update(dt,this.camera);this.backdrop?.update(dt,this.focus);this.arena?.update(dt,this.options.flashIntensity,reducedMotion);
   updateExitSignal(this.room.exit,this.time,exitOpen,reducedMotion);
   // Intermissions freeze the map clock. A cached room can still have its last exit pose.
@@ -2076,36 +2098,48 @@ export class DepthRenderer {
    this.post.setReducedMotion(reducedMotion);
    const postKick=this.cameraRig.getPostKick(reducedMotion?0:this.options.screenShake);
    this.post.setImpactKickFallback(postKick.x,postKick.y);
+   const activeSupport=!menu&&!scene&&(game.status==='playing'||game.status==='paused');
+   this.flightDeckMarker.update(activeSupport?game.flightDeckSite:undefined,UNIT,reducedMotion);
+   this.surveyPostMarker.update(activeSupport?game.surveyPostSite:undefined,UNIT,reducedMotion);
+   const stationAnchor=(id:number)=>{
+    // The legacy boss and its nests use the same presentation as ordinary
+    // targets. Their contact radii live on the targeting snapshot.
+    if(id<0){
+     if(!q.active||q.defeated)return;
+     const target=game.targets().find(t=>t.id===id&&t.health>0);
+     const model=id===-1?this.queen?.root:this.nests.get(-100-id);
+     return target&&model?.visible?{
+      x:target.x,y:target.y,radius:target.radius,height:id===-1?this.queen?.height??4.5:1.35,
+      spotter:id===-1?this.queen?.spotter:undefined,
+     }:undefined;
+    }
+    const enemy=enemies.find(e=>e.id===id&&e.health>0), actor=this.actors.get(id);
+    return enemy&&actor?.root.visible?{
+     x:actor.root.position.x*UNIT,y:actor.root.position.z*UNIT,
+     height:actor.height,radius:enemy.radius,spotter:actor.spotter,
+    }:undefined;
+   };
+   this.stationMarkers.update(activeSupport?game.gunneryView:undefined,stationAnchor,UNIT,this.camera,reducedMotion);
+   this.settlementMarks.update(activeSupport?game.elapsed:undefined,stationAnchor,UNIT,this.camera,reducedMotion);
    this.post.render(dt, hidden || !reveal ? undefined : () => {
     this.playerBeacon.renderMask(this.renderer, this.camera, p, this.player.height,
      this.post.sceneDepthTexture, this.post.sceneGeometryTexture, rigAccent(rig));
    });
-   const activeSupport=!menu&&!scene&&(game.status==='playing'||game.status==='paused');
    const site=activeSupport?game.supportSalvage:undefined;
    const mark=activeSupport?game.supportReturnMark:undefined;
    const markedId=mark&&mark.remainingMs>0?mark.id:undefined;
-   const target=markedId===-1&&q.active&&!q.defeated?q:
-    markedId!==undefined&&markedId<=-100?q.nests.find(n=>-100-n.id===markedId&&n.health>0):
-    markedId!==undefined?enemies.find(e=>e.id===markedId&&e.health>0):undefined;
-   const model=markedId===-1?this.queen?.root:markedId!==undefined&&markedId<=-100?this.nests.get(-100-markedId):undefined;
-   const actor=markedId!==undefined&&markedId>0?this.actors.get(markedId):undefined;
-   const supportActor=(id:number)=>{
-    const enemy=enemies.find(e=>e.id===id&&e.health>0), model=this.actors.get(id);
-    return enemy&&model?.root.visible?{x:enemy.x,y:enemy.y,height:model.height}:undefined;
-   };
-   const reply=activeSupport?game.supportRiposteMarks.sort((a,b)=>a.remainingMs-b.remainingMs).map(m=>{const actor=supportActor(m.id);return actor&&{...actor,fireNow:m.fireNow};}).find(Boolean):undefined;
+   const returnTarget=markedId!==undefined?stationAnchor(markedId):undefined;
+   const reply=activeSupport?game.supportRiposteMarks.flatMap(m=>{
+    const actor=stationAnchor(m.id);
+    return actor?[{...actor,fireNow:m.fireNow}]:[];
+   }):undefined;
    const alignment=activeSupport?game.supportCarryAlignment:undefined;
-   const front=alignment&&supportActor(alignment.front),rear=alignment&&supportActor(alignment.rear);
+   const front=alignment&&stationAnchor(alignment.front),rear=alignment&&stationAnchor(alignment.rear);
    const primerView=activeSupport?game.supportCrossBorePrimer:undefined;
-   const primer=primerView&&primerView.remainingMs>0?supportActor(primerView.id):undefined;
-   this.supportSetup.update(site&&site.remainingMs>0?site.at:undefined,
-    target&&(actor?.root.visible||model?.visible)?{x:target.x,y:target.y,height:actor?.height??(markedId===-1?this.queen?.height??4.5:1.35)}:undefined,
-    UNIT,this.camera,reply,front&&rear?{front,rear}:undefined,primer);
-   this.supportSetup.updateReturns(game.status==='reward'||game.status==='route'?Math.min(delta,.05):dt,this.camera,!menu);
-   this.flightDeckMarker.update(activeSupport?game.flightDeckSite:undefined,UNIT);
-   this.surveyPostMarker.update(activeSupport?game.surveyPostSite:undefined,UNIT);
-   this.stationMarkers.update(activeSupport?game.gunneryView:undefined,id=>{const e=enemies.find(e=>e.id===id&&e.health>0),a=this.actors.get(id);return e&&a?.root.visible?{x:e.x,y:e.y,height:a.height,radius:e.radius}:undefined;},UNIT,this.camera);
-   this.settlementMarks.update(activeSupport?game.elapsed:undefined,id=>{const e=enemies.find(e=>e.id===id&&e.health>0);return e&&{x:e.x,y:e.y,height:this.actors.get(id)?.height??1,radius:e.radius};},UNIT,this.camera,!!this.motionQuery?.matches);
+   const primer=primerView&&primerView.remainingMs>0?stationAnchor(primerView.id):undefined;
+   this.supportSetup.update(site&&site.remainingMs>0?site.at:undefined,returnTarget,
+    UNIT,this.camera,reply,front&&rear?{front,rear}:undefined,primer,game.elapsed,reducedMotion,this.viewportHeight);
+   this.supportSetup.updateReturns(game.status==='reward'||game.status==='route'?Math.min(delta,.05):dt,this.camera,!menu,reducedMotion,this.viewportHeight);
    this.renderer.autoClear=false;this.renderer.render(this.hudScene,this.camera);
    this.frameQueue.submitted(frameMs);
   }

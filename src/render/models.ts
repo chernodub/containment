@@ -57,6 +57,7 @@ import {alienIdentity,marineIdentity,FAMILY_IDENTITY,FAMILY_LANTERNS, ENEMY_BODY
 export {MAT,box,ball,rod,disposeModel} from './meshParts';
 export type ActorModel={
  damage?:BroodDamage;
+ spotter?:(strength:number,angle:number)=>void;
  strikeLight?:(point:T.Vector3|undefined,strength:number,dt?:number)=>void;strikeSocket?:(out:T.Vector3)=>T.Vector3|undefined;powerAccent?:(element:AbilityElement,bearing:number)=>void;elementContact?:(element:AbilityElement)=>void;root:T.Group;body:T.Group;limbs:T.Group[];height:number;weapon?:T.Group;
  animate:(time:number,moving:number,aim:number,recoil?:number,reload?:number,velocity?:{x:number;y:number},slots?:AbilitiesSnapshot['slots'])=>void;
  /** Refresh attached weapon after presentation changes the body pose, before sampling the muzzle. */
@@ -386,7 +387,7 @@ export function alien(kind:string,elite=false):ActorModel{
    flash=Math.max(flash,Math.min(1,flashPeak));
   }
  };
- const model:ActorModel={root:r.root,body:r.body,limbs:[],damage,springs:motion.springs,connectBlow:motion.connect.bind(motion),weaponImpact,strikeLight:surface.strike,strikeSocket(out){
+ const model:ActorModel={root:r.root,body:r.body,limbs:[],damage,springs:motion.springs,connectBlow:motion.connect.bind(motion),weaponImpact,spotter:surface.spotter,strikeLight:surface.strike,strikeSocket(out){
    const key=champion==='matron' && brood>0?'brood':champion==='warden' && threatKind==='charge'?'ram':kind==='brute' && !champion?'club':'attack';
    const socket=champion==='warden' && key==='attack' ? sockets.get('attack_warden')??sockets.get(key) : sockets.get(key);
    return socket?.(out);

@@ -83,10 +83,11 @@ export function upsertBulwarkWall(vfx: VfxEngine, d: DeployableSnapshot): void {
       scale: [postSpan * 1.61, baseHeight * 1.08, .92], rotY: -d.angle,
       midRgb: BRASS, hdr: .88 + glow * charge * .18, fadeInSec: .085, fadeOutSec: .26,
     });
+    // A passing knife-edge reflection at the actual top of each piston.
     vfx.upsertPersistentStamp(key + ':lens' + side, {
-      kind: StampKind.ReticleMarker, palette: 'breacher', follow: true,
-      x: px, y: 1.46 * baseHeight, z: pz, scale: .58 + .30 * glow * charge,
-      orient: StampOrient.Billboard, rotation: Math.PI / 4 + .23 * glow, hdr: .96 + .20 * charge,
+      kind: StampKind.ImpactStar, palette: 'breacher', follow: true, orient: StampOrient.Billboard,
+      x: px, y: 1.46 * baseHeight, z: pz, scale: .23 + .20 * glow * charge,
+      aspect: 1.87, rotation: .13 + .08 * glow, inkWidth: .012, hdr: .82 + .28 * charge,
       fadeInSec: .27, fadeOutSec: .13,
     });
     if (d.plow) {

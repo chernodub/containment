@@ -104,7 +104,7 @@ export function drawArcChain(
   for (let i = 0; i < targets.length; i++) {
     const tx = targets[i].x, tz = targets[i].z;
     const delay = Math.min(.18, i * .028);
-    drawArcBolt(vfx, px, .86, pz, tx, .86, tz, seedBase + i * 7.3, delay, i === 0 ? .235 : .16);
+    drawArcBolt(vfx, px, .86, pz, tx, .86, tz, seedBase + i * 7.3, delay, i === 0 ? .235 : .16, undefined, 'cast');
     drawArcBurst(vfx, tx, tz, i === 0 ? 1.35 : .94, undefined, delay + .024);
     px = tx; pz = tz;
   }

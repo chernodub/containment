@@ -354,36 +354,33 @@ vec4 vortex(vec2 p, float seed, float erode){
   return vec4(col, min(.94,alpha) * edge * (1.-erode));
 }
 
-// Keep friendly utility fields quiet in a crowd. A pair of bright sweeps
-// and short inner bearings give direction without a filled disk.
+// Loose hot grit settles at the edge of a charge. Its outer reach is
+// fixed by the trigger radius. Only the torn, inward-facing tongues and
+// individual grains move, so a moving highlight never suggests extra reach.
 vec4 supportField(vec2 p, float seed, float erode){
   float r = length(p);
-  float a = atan(p.y,p.x)+seed*6.28;
-  float aa = max(.003,.71*fwidth(r));
-  float phase = 2.*a-uMotionTime*1.68;
-  float sweep = smoothstep(-.32,.97,cos(phase));
-  float dash = smoothstep(.76,.94,cos(6.*a));
-  float d = r - .86;
-  float contour = stroke(d,.008+.014*sweep,aa);
-  float inlay = stroke(d+.075,.012,aa)*dash;
-  float wake = smoothstep(.38,.855,r)*(1.-smoothstep(.855,.892,r));
-  float high = max(inlay,contour*sweep);
-  vec3 col = mix(vMid,vCore,high*.82);
-  float alpha = max(.66*high, .34*contour+.11*wake)*(.76+.24*sweep);
-  return vec4(col,alpha*(1.-.86*erode));
-}
-
-vec4 locator(vec2 p, float erode){
-  vec2 ap = abs(p);
-  float aa = max(.003,length(fwidth(p))*.48);
-  float r = length(p);
-  float lift = .5+.5*sin(uMotionTime*3.1);
-  float span = (.33+.067*lift)*(1.-.42*erode);
-  float tip = clamp(1.-max(ap.x,ap.y)/span,0.,1.);
-  float needle = stroke(min(ap.x,ap.y),.046*tip*tip,aa) * (1.-smoothstep(.88*span,span,r));
-  float gem = 1.-smoothstep(.078-aa,.078+aa,ap.x+ap.y);
-  float halo = exp(-24.*r*r)*.22;
-  return vec4(mix(vMid,vCore,gem), max(max(.9*gem,.79*needle),halo)*(1.-.72*erode));
+  float inset = .86-r;
+  float aa = max(.002,.68*fwidth(r));
+  if(inset < -aa) return vec4(0.);
+  float cover = smoothstep(-aa,aa,inset);
+  vec2 dir = p/max(.12,r);
+  float bank = dustNoise(p*5.3 + seed*23.);
+  float flow = dustNoise(p*7.4 + bank + seed*9. + vec2(.53,-.34)*uMotionTime);
+  float grain = dustNoise((.48*p+.52*dir)*24. + seed*31.);
+  float hot = .48*bank+.39*flow+.13*grain;
+  float tongue = smoothstep(.36,.78,hot);
+  float reach = .034 + .21*tongue + .037*grain;
+  float banked = 1.-smoothstep(.0,reach,inset);
+  float tear = inset - reach*(.12+.30*grain);
+  float fleck = stroke(tear,.004+.09*reach,aa)*smoothstep(.43,.76,hot);
+  float coal = smoothstep(.73,.92,grain)*smoothstep(.38,.72,flow);
+  float sparks = coal*(1.-smoothstep(.095,.33,inset));
+  float shine = max(fleck,sparks);
+  float soot = .06+.13*bank + .27*banked;
+  vec3 col = mix(vInk,vMid,clamp(.19+.44*flow+.48*banked,0.,1.));
+  col = mix(col,vCore,shine);
+  float alpha = max(soot*(.55+.58*tongue),shine*.77);
+  return vec4(col,alpha*cover*(1.-.86*erode));
 }
 
 // A short lift, two vanes and an inset enamel cross. Preserve the medical

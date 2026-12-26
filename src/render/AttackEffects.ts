@@ -101,10 +101,24 @@ else if(style>5.5 && vFrame>3.5){
  color=elite.rgb; alpha=elite.a;
 }
 else if(style>5.5 && vFrame>2.5){
- float ring=1.-smoothstep(.02,.075,abs(d-.76));
- float corners=smoothstep(.62,.8,abs(sin(2.*atan(p.y,p.x))));
- color=vec3(.89,.73,.44);
- alpha*=ring*corners;
+ // A spent attack scrapes hot metal off the deck. Flecks drift back
+ // against the attack direction until the actual recovery window ends.
+ float heat=0.,dust=0.;
+ for(int i=0;i<9;i++){
+  float k=float(i)+vShape.y*16.;
+  float seed=fract(k*.75488);
+  float life=fract(seed-vShape.x*(1.15+.52*seed));
+  float side=fract(k*.567+seed)*2.-1.;
+  float reach=.37+.41*fract(k*.346);
+  float u=p.x+.27-life*.56+(seed-.5)*.84;
+  float v=p.y-side*(.72+.25*life)-u*(.24*side+.14*sin(k*9.));
+  float tip=length(vec2(u/(.09+reach*.38),v/(.018+.016*seed)));
+  float pulse=sin(life*3.14159);
+  heat=max(heat,pulse*(1.-smoothstep(.46,1.05,tip)));
+  dust=max(dust,pulse*(1.-smoothstep(.4,1.3,length(vec2(u*2.7,v*6.)))));
+ }
+ color=mix(vec3(.64,.30,.055),vec3(1.,.88,.55),heat);
+ alpha*=max(heat,.38*dust)*(1.-smoothstep(.84,1.,d));
 }
 else if(style>5.5 && vFrame>.5){
  // Spitters draw a bead of acid forward between two closing mandibles.
@@ -124,7 +138,11 @@ else if(style>5.5 && vFrame>.5){
 }
 else{
  float fill=0.,core=0.,key=0.,pulseInk=0.,queuedInk=0.,laneBoundary=1e4;
- float sweepInk=0.,laneFocus=0.;
+ float sweepInk=0.,laneFocus=0.,laneSparks=0.,crest=0.;
+ // Stationary grain on the deck. Each strike sweeps through it, so
+ // overlapping silhouettes share a worn surface and one readable edge.
+ vec2 grit=mat2(16.1,8.5,-11.3,20.7)*warningWorld;
+ float grain=.53*sin(grit.x)+.31*sin(grit.y*2.7)+.16*sin(grit.x*4.8-grit.y);
  float leakRim=0.,leakTeeth=0.,leakBase=0.,leakFill=0.;
  for(int i=0;i<57;i++){
   if(i>=warningCount)break;
@@ -133,18 +151,19 @@ else{
   vec2 q=vec2(dot(delta,o.zw),dot(delta,vec2(-o.w,o.z)));
   bool lane=sz.w>.5&&sz.w<1.5;
   float radial=length(lane?vec2(q.x-clamp(q.x,0.,sz.y),q.y):q);
-  float boundary=radial-sz.x;
+  float boundary=radial-sz.x, swing=0.;
   if(boundary>.08)continue;
   if(sz.w>1.5){
-   float angle=abs(atan(q.y,q.x))-sz.z;
-   boundary=max(boundary,sin(clamp(angle,-1.5708,1.5708))*radial);
+   float angle=atan(q.y,q.x);
+   swing=angle/max(.001,sz.z);
+   boundary=max(boundary,sin(clamp(abs(angle)-sz.z,-1.5708,1.5708))*radial);
   }
   if(boundary>.08)continue;
   if(tm.z<0.){queuedInk=max(queuedInk,.18*(1.-smoothstep(.008,.028,abs(boundary))));continue;}
   if(tm.z>1.5){
    float depth=-boundary;
-   float tooth=abs(fract(atan(q.y,q.x)*2.864789+.5)-.5);
-   float teeth=smoothstep(.08,.105,depth)*(1.-smoothstep(.27,.30,depth+tooth*.63));
+   float tooth=abs(fract(atan(q.y,q.x)*2.864789+.5+.1*grain)-.5);
+   float teeth=smoothstep(.065,.083,depth)*(1.-smoothstep(.23,.30,depth+tooth*.63+.071*grain));
    float rim=1.-smoothstep(.028,.052,abs(depth));
    leakRim=max(leakRim,rim);
    leakTeeth=max(leakTeeth,teeth);
@@ -158,57 +177,101 @@ else{
   float urgent=primary?1.-smoothstep(.05,.42,tm.y):0.;
   float advance=lane?smoothstep(0.,max(.08,sz.y+sz.x),q.x):smoothstep(0.,sz.x,radial);
   float progress=clamp(tm.x,0.,1.);
+  float phase=mix(.47,progress,warningMotion);
   float inside=1.-smoothstep(-.02,.0,boundary);
   float charge=smoothstep(.17,.95,progress);
   float focus=primary ? 1. : (tm.z>.5 ? .79 : .51);
-  fill=max(fill,inside*(.026+.036*advance+.044*charge*focus)*warningFillScale);
+  fill=max(fill,inside*(.036+.052*advance+.044*charge*focus)*warningFillScale);
   if(lane){
    laneBoundary=min(laneBoundary,boundary);
    laneFocus=max(laneFocus,focus);
    vec4 lead=warningOrigin[leader],extent=warningSize[leader];
    float along=dot(warningWorld-lead.xy,lead.zw);
    float front=mix(0.,extent.y+extent.x,clamp(warningTime[leader].x,.12,1.));
-   float edge=abs(along-front);
+   float crosswind=dot(warningWorld-lead.xy,vec2(-lead.w,lead.z));
+   float side=clamp(crosswind/max(.001,extent.x),-1.,1.);
+   // The centre leads two slipping shoulders. Broken splinters peel
+   // back from the advancing pressure wave, all inside the same union.
+   float shoulderLag=side*side*min(.73,.59*extent.x);
+   float gust=sin(side*7.7+phase*6.)*.033+.018*grain;
+   float edge=abs(along-front+shoulderLag+gust);
    float hull=1.-smoothstep(-.015,.035,boundary);
-   float stroke=hull*(1.-smoothstep(.021+.005*pulse,.045+.005*pulse,edge));
-   // Short chevrons point down the lane. The front follows the leader
-   // of the union, even if several enemies are charging together.
-   float barb=abs(fract((along+.52*abs(q.y)-.45*progress)/.88)-.5);
-   float shoulder=smoothstep(.34,.85,abs(q.y)/sz.x);
-   float vanes=(1.-smoothstep(.104*shoulder,.028+.104*shoulder,barb))*shoulder;
-   float glow=1.-smoothstep(.03,.46,edge);
-   sweepInk=max(sweepInk,inside*focus*(.49*vanes+.21*glow)*warningFillScale);
-   core=max(core,stroke*(primary ? .68+.21*urgent : .41));
+   float stroke=hull*(1.-smoothstep(.028+.005*pulse,.066+.014*pulse,edge));
+   // Short hot filings race down the shoulders of a charge. Its leading
+   // edge still follows the first enemy in the native union.
+   float rake=q.y*19.+.84*sin(q.x*2.7-phase*7.)+.29*grain;
+   float skip=sin(along*5.5-18.*phase+1.3*sin(q.y*13.));
+   float fleck=smoothstep(.39,1.,sin(rake)*.82+.42*skip+.26*grain);
+   float shoulder=smoothstep(.23,.83,abs(q.y)/sz.x);
+   float filings=fleck*shoulder*max(.29,.64+.37*skip);
+   float glow=1.-smoothstep(.03,.47,edge);
+   float wake=1.-smoothstep(.011,.045,abs(along-front+.24+shoulderLag+gust*1.7+.15*side));
+   float behind=front-along-shoulderLag;
+   float roll=smoothstep(-.1,.33,behind)*(1.-smoothstep(.4,2.46,behind));
+   float peel=abs(abs(side)-.94+.34/(1.+max(0.,behind)*2.)+.54*gust);
+   float jets=roll*(1.-smoothstep(.01,.073,peel));
+   float blade=(1.-smoothstep(.009,.058,edge))*smoothstep(-.9,.09,side+.52+.37*grain);
+   crest=max(crest,inside*focus*max(.79*blade,.88*jets));
+   laneSparks=max(laneSparks,inside*focus*(.17+.67*fleck+.16*skip));
+   sweepInk=max(sweepInk,inside*focus*max(.72*filings+.22*glow,.61*wake*shoulder)*warningFillScale);
+   core=max(core,stroke*(.72+.28*abs(side))*(primary ? .68+.21*urgent : .41));
    pulseInk=max(pulseInk,stroke*pulse);
   }else{
    float edge=abs(boundary);
    float limit=1.-smoothstep(.003,.032,boundary);
-   key=max(key,(primary?.52:.29)*(1.-smoothstep(.026,.066,abs(boundary))));
-   float stroke=limit*(1.-smoothstep(.008+.005*pulse,.028+.006*pulse,edge));
-   // A dim inner front moves to the fixed, authoritative impact edge.
-   // No animation extends the damage silhouette into a safe lane.
-   float front=sz.x*(.10+.90*progress);
-   float sweep=1.-smoothstep(.015,.083,abs(radial-front));
-   float tooth=abs(fract(atan(q.y,q.x)*2.546479+.5)-.5);
-   float ribs=(1.-smoothstep(.14,.20,edge+.44*tooth))*smoothstep(.05,.07,edge);
-   float skirt=1.-smoothstep(.02,.23,edge);
-   sweepInk=max(sweepInk,inside*focus*(.31*ribs+.18*sweep+.12*skirt)*warningFillScale);
+   float front=sz.x*(.10+.90*phase);
+   float curl=sin(q.y*11.7+q.x*3.3+phase*4.1);
+   float chips=smoothstep(-.41,.84,.43*curl+.87*grain);
+   float sweep=1.-smoothstep(.009,.17,abs(radial-front+.064*grain+.039*curl));
+   // Weight the leading arc like the edge of a swinging claw. The side
+   // cuts taper back to the attacking foot, with no change to the hit area.
+   float depth=sz.x-radial;
+   float leading=1.-smoothstep(.012,.14,max(0.,depth+boundary));
+   float taper=mix(.19,.62,advance)+.21*chips;
+   float force=mix(taper,1.,leading);
+   float stroke=limit*(1.-smoothstep(.008+.005*pulse,.028+.006*pulse,edge))*force;
+   float dark=1.-smoothstep(.029,.083+.049*chips,edge);
+   key=max(key,(primary?.72:.42)*dark*force);
+   float lip=1.-smoothstep(.019,.083+.26*chips,edge);
+   float rake=sin(21.*q.y+1.5*curl-1.6*q.x*q.x+.4*grain);
+   float scratch=smoothstep(.64,.99,rake)*smoothstep(.23,.82,advance+.21*grain);
+   float streak=(.061+.22*chips)*scratch*(.4+.6*charge);
+   float fire=lip*force*(.16+.45*chips)+sweep*(.083+.3*chips);
+   if(sz.w>1.5){
+    float width=1.-smoothstep(.45,1.,abs(swing));
+    float whip=1.-smoothstep(.04,.67,abs(swing+1.-1.83*phase));
+    float bevel=.034+width*(.036+.071*whip);
+    float cut=depth-.025*grain-.013*curl;
+    float blade=1.-smoothstep(.024,bevel+.027,cut);
+    float sliver=abs(cut-.094-.21*width*(.41+.58*phase)-.13*(swing+.19)*(swing+.19));
+    float split=(1.-smoothstep(.006,.036,sliver))*smoothstep(-.61,.64,swing+grain*.29);
+    float slash=max(blade*(.53+.31*whip),split*(.32+.44*whip))*width;
+    fire=max(fire,slash);
+    pulseInk=max(pulseInk,inside*whip*blade*focus*.63);
+   }
+   sweepInk=max(sweepInk,inside*focus*max(streak,fire)*warningFillScale);
    core=max(core,stroke*(primary?.58+.19*urgent+.08*pulse:.36));
    pulseInk=max(pulseInk,stroke*pulse);
   }
  }
  float hullDistance=abs(laneBoundary);
  // A near-black keyline keeps the hot edge legible on amber deck lights.
- float hullInk=(.38+.48*laneFocus)*(1.-smoothstep(.017,.036,hullDistance));
- key=max(key,(.20+.47*laneFocus)*(1.-smoothstep(.041,.077,hullDistance)));
+ float hullInk=(.31+.46*laneFocus+.09*grain)*(1.-smoothstep(.009,.031,hullDistance));
+ float emberLip=(1.-smoothstep(.02,.061+.22*laneSparks,hullDistance))*laneSparks;
+ hullInk=max(hullInk,emberLip);
+ key=max(key,(.24+.52*laneFocus)*(1.-smoothstep(.036,.073+.056*laneSparks,hullDistance)));
  vec3 ember=vec3(.94,.066,.023);
  vec3 primaryEmber=vec3(1.,.32,.08);
  float ink=max(fill,key);
  color=mix(vec3(.012,.008,.009),vec3(.36,.09,.06),fill/max(.001,fill+key));
- color=mix(color,ember,clamp(hullInk*2.2,0.,1.));
- color=mix(color,mix(ember,primaryEmber,clamp(pulseInk+.35,0.,1.)),clamp(core*1.8,0.,1.));
+ color=mix(color,mix(ember,primaryEmber,emberLip*.9),clamp(hullInk*2.2,0.,1.));
+ color=mix(color,mix(ember,primaryEmber,clamp(pulseInk+.31+.21*grain,0.,1.)),clamp(core*1.8,0.,1.));
  alpha=max(max(ink,hullInk),core);
- if(sweepInk>alpha){color=mix(ember,primaryEmber,.32);alpha=sweepInk;}
+ float paint=smoothstep(.04,.17,sweepInk)*smoothstep(-.24,.05,sweepInk-alpha);
+ color=mix(color,mix(ember,primaryEmber,clamp(.24+.27*grain+.64*pulseInk,0.,1.)),paint);
+ alpha=max(alpha,sweepInk);
+ color=mix(color,vec3(1.,.51,.12),crest);
+ alpha=max(alpha,crest);
  if(queuedInk>alpha){color=vec3(.38,.13,.10);alpha=queuedInk;}
  if(leakFill>alpha){color=vec3(.63,.10,.018);alpha=leakFill;}
  if(leakBase>alpha){color=vec3(.018,.008,.004);alpha=.92*leakBase;}
@@ -1279,13 +1342,15 @@ export class AttackEffects {
       const radius = enemy.radius / 32;
       const position = actorPosition?.(enemy.id);
       this.dummy.position.set(position?.x ?? enemy.x / 32, .065, position?.z ?? enemy.y / 32);
-      this.dummy.rotation.set(-Math.PI / 2, 0, 0);
-      this.dummy.scale.set(radius * 1.23, radius * 1.23, 1);
+      this.dummy.rotation.set(-Math.PI / 2, 0, -enemy.meleeAngle);
+      this.dummy.scale.set(radius * 1.53, radius * 1.53, 1);
       this.dummy.updateMatrix();
       mesh.setMatrixAt(count, this.dummy.matrix);
       mesh.setColorAt(count, WHITE);
       (mesh.geometry.getAttribute('effectFrame') as T.InstancedBufferAttribute).setX(count, 3);
-      (mesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(count, .48 * Math.min(1, enemy.exposedMs / 100));
+      (mesh.geometry.getAttribute('effectShape') as T.InstancedBufferAttribute).setXYZW(count,
+        this.options.reducedMotion ? .39 : enemy.exposedMs * .001, hash1(enemy.id), 0, 0);
+      (mesh.geometry.getAttribute('effectAlpha') as T.InstancedBufferAttribute).setX(count, .88 * Math.min(1, enemy.exposedMs / 100));
       count++;
     }
     return count;

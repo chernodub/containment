@@ -327,10 +327,11 @@ export function drawCryoGlacierShatter(
 export function upsertCryoStripTiles(vfx: VfxEngine, key: string, x0: number, z0: number, x1: number, z1: number, width: number, iceRoad = false): void {
   const length = Math.hypot(x1-x0,z1-z0);
   if (length < .1 || width <= 0) return;
-  const breadth = width * 1.18;
+  // The simulation measures distance to a segment, including a half-width
+  // beyond each endpoint. FrostLane rounds the ends inside this footprint.
   vfx.upsertPersistentStamp(key, {
     kind: StampKind.FrostLane, palette: 'cryo', x: (x0+x1)*.5, y: DECK_Y_ZONE, z: (z0+z1)*.5,
-    scale: breadth, aspect: (length + .48 * width) / breadth, orient: StampOrient.Deck,
+    scale: width, aspect: (length + width) / width, orient: StampOrient.Deck,
     rotation: -Math.atan2(z1-z0,x1-x0), hdr: iceRoad ? 1.14 : .98, fadeInSec: .10, fadeOutSec: .32,
   });
 }
@@ -339,27 +340,35 @@ export function upsertCryoStripTiles(vfx: VfxEngine, key: string, x0: number, z0
 export function drawCryoStripTiles(vfx: VfxEngine, x0: number, z0: number, x1: number, z1: number, width: number, iceRoad = false): void {
   const dx = x1 - x0, dz = z1 - z0;
   const len = Math.hypot(dx,dz);
-  if (len < .12) return;
+  if (len < .12 || width <= 0) return;
   const count = vfx.isLow ? 10 : 24;
-  const nx = -dz / len, nz = dx / len;
+  const ux = dx / len, uz = dz / len;
+  const wind = hash1(cryoSeed * .71) - .5;
+  const motion = vfx.isReducedMotion ? .42 : 1;
   for (let i = 0; i < count; i++) {
     const t = hash1(cryoSeed++);
-    const side = i % 2 ? -1 : 1;
-    const offset = side * width * (.27 + .15 * hash1(cryoSeed++));
+    const flake = hash1(cryoSeed++);
     const seed = hash1(cryoSeed++);
+    // Loose splinters sail downwind. The thick chips roll briefly across
+    // the deck and lose most of their momentum on first contact.
+    const side = flake < .5 ? -1 : 1;
+    const offset = width * ((flake - .5) * .81 + wind * .12);
+    const across = (wind + side * (.31 + .74 * seed)) * motion;
+    const speed = (.42 + 2.77 * (1 - seed)) * (1 - .73 * t) * motion;
     vfx.particles.spawn({
       kind: i % 5 === 0 ? ParticleKind.StarGlint : ParticleKind.Shard, palette: 'cryo',
-      x: x0 + t * dx + nx * offset, y: .10, z: z0 + t * dz + nz * offset,
-      vx: side * nx * 1.24 + dx / len, vy: .68 + 2.3 * seed, vz: side * nz * 1.24 + dz / len,
-      size: .08 + .12 * seed, life: .42 + seed * .31, gravity: 8.3, spin: side * 4.2,
-      delay: .16 * t, stretch: 1.31, hdr: 1.07,
+      x: x0 + t * dx - uz * offset, y: .10, z: z0 + t * dz + ux * offset,
+      vx: ux * speed - uz * across, vy: (.8 + 2.23 * (1 - seed)) * motion, vz: uz * speed + ux * across,
+      size: .062 + .15 * seed, life: .42 + seed * .31, gravity: 9.7, drag: 1.6, bounce: .19 + .18 * seed,
+      rotation: flake * 6.28, spin: side * (7.4 - 5.3 * seed) * motion,
+      delay: .14 * t + .025 * seed, stretch: 1.88 - .76 * seed, hdr: 1.07,
     });
   }
   if (iceRoad) {
     vfx.stamps.spawn({
       kind: StampKind.FrostLane, palette: 'cryo',
       x: (x0 + x1) * .5, y: DECK_Y_BURST, z: (z0 + z1) * .5, orient: StampOrient.Deck,
-      scale0: width * .76, scale1: width * 1.24, aspect: len / width, life: .44,
+      scale0: width * .76, scale1: width, aspect: (len + width) / width, life: .44,
       rotation: -Math.atan2(dz,dx), erodeStart: .38, hdr: 1.06,
     });
   }

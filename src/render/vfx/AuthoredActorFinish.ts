@@ -55,6 +55,22 @@ if (weaponHit.z > 0.) {
 
 export const WEAPON_HIT_LIGHT = weaponHitLight(false);
 
+/** Spotter Sight reflects off the live shell. One soft key rolls along the
+ * shoulder, with a much narrower reflection on the opposing cutting edges.
+ * The light direction arrives precomputed, shared across every skin mesh. */
+export const SPOTTER_LIGHT = /* glsl */ `
+if (spotterLight.z > 0.) {
+  vec3 shell = normalize(normal);
+  float facing = abs(dot(shell, normalize(vViewPosition)));
+  float edge = 1. - smoothstep(.13, .57, facing);
+  float key = dot(shell.xy, spotterLight.xy);
+  float wash = smoothstep(.23, .95, key);
+  float glint = smoothstep(.67, .93, abs(key)) * edge;
+  vec3 pearl = mix(vec3(.016,.86,.54), vec3(.56,1.15,.99), glint);
+  outgoingLight += pearl * spotterLight.z * actorCamouflage * (1.-actorDissolve)
+    * (.065 * wash + edge * (.29 + .5 * wash) + .47 * glint);
+}`;
+
 /** Keep glTF base colour, roughness, metallic response and normal maps.
  * Gameplay feedback is layered over the lit skin in the same opaque draw. */
 export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniforms: Record<string, IUniform>) {
@@ -98,6 +114,7 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
       uniform float actorColdState;
       uniform vec4 actorStrikeLight;
       uniform vec4 actorContact;
+      ${marine ? '' : 'uniform vec3 spotterLight;'}
       varying vec3 finishPosition;
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
       if (actorDissolve > 0.) {
@@ -118,6 +135,7 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
       }
       outgoingLight *= actorStageLight * actorCamouflage;
       outgoingLight += vec3(.64, .79, 1.) * actorReveal * rim * .32;
+      ${marine ? '' : SPOTTER_LIGHT}
       ${ACTOR_FLASH_LIGHT}
       ${weaponHitLight(!!uniforms.broodWounds)}
       if (actorContact.y + actorContact.z > 0.) {
@@ -137,7 +155,7 @@ export function patchAuthoredActorFinish(material: MeshStandardMaterial, uniform
       }
       #include <opaque_fragment>`);
   };
-  const finish = marine ? ':marine-enamel-v1' : uniforms.broodWounds ? ':brood-wounds-v1' : ':authored-actor-finish-v3';
+  const finish = marine ? ':marine-enamel-v1' : uniforms.broodWounds ? ':brood-wounds-v2' : ':authored-actor-finish-v4';
   material.customProgramCacheKey = () => key + (pose ? ':uniform-pose' : '') + finish;
 }
 

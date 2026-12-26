@@ -22,7 +22,6 @@ export const enum StampKind {
   TacticalZone = 9,
   GravityVortex = 10,
   AcidSplash = 11,
-  ReticleMarker = 12,
   HealPulse = 13,
   BurningFuel = 14,
   SolarFlare = 15,
@@ -220,7 +219,6 @@ vec4 paintMark(int kind, vec2 p, float t, float seed, float erode){
   if(kind == ${StampKind.TacticalZone}) return supportField(p,seed,erode);
   if(kind == ${StampKind.GravityVortex}) return vortex(p,seed,erode);
   if(kind == ${StampKind.AcidSplash}) return causticSpray(p,t,seed,erode);
-  if(kind == ${StampKind.ReticleMarker}) return locator(p,erode);
   if(kind == ${StampKind.HealPulse}) return restoration(p,t,erode);
   if(kind == ${StampKind.RailShear}) return kineticRail(p,t,seed,erode);
   if(kind == ${StampKind.DeckFault}) return kineticFault(p,t,seed,erode);

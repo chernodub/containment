@@ -49,16 +49,29 @@ ${ICE_SURFACE}
 vec4 frostMark(vec2 p, float seed, float erode, bool lane){
   float r = length(p);
   float aa = max(.0018, length(fwidth(p)) * .45);
-  vec2 st = lane ? vec2(p.x*3.4, p.y) : p;
-  st += seed * vec2(19.,33.);
-  float chip = iceNoise(st * 9.5);
-  float fine = iceNoise(st * 39.);
-  float edge = lane ? max(abs(p.x) * .94, abs(p.y)) : r;
-  float boundary = .94 - .17 * chip - .048 * fine;
-  float fade = 1. - smoothstep(boundary - .12, boundary + .055, edge + erode * .42);
+  vec2 st = p;
+  float edge = r;
+  if(lane){
+    // Map the stamp to units of one half-width. The two deck tangents
+    // share a projection determinant, so their ratio gives the exact
+    // aspect even on a foreshortened or wall-clipped dash.
+    vec2 dx = dFdx(p), dy = dFdy(p);
+    vec2 wx = dFdx(vWorldXZ), wy = dFdy(vWorldXZ);
+    float aspect = length(wx*dy.y-wy*dx.y) / max(1.e-8,length(wy*dx.x-wx*dy.x));
+    st.x *= aspect;
+    float end = max(0.,abs(st.x)-max(0.,aspect-1.));
+    edge = length(vec2(end,p.y));
+  }
   if(edge > 1.02) return vec4(0.);
-  vec2 grain = mat2(3.2,1.3,-1.7,5.4) * st;
-  vec3 plate = icePlates(grain + .037 * fine);
+  st += seed * vec2(19.,33.);
+  float chip = iceNoise(lane ? st*vec2(1.46,2.38) : st*9.5);
+  float fine = iceNoise(st * (lane ? 18. : 39.));
+  float boundary = lane ? .60+.36*chip+.16*fine : .94-.17*chip-.048*fine;
+  float fade = 1. - smoothstep(boundary - .12, boundary + .055, edge + erode * .42);
+  // A thin scuff reaches the true limit even where the crust chipped off.
+  if(lane) fade = (.19+.81*fade)*(1.-smoothstep(.98-aa,1.+aa,edge));
+  mat2 basis = lane ? mat2(1.52,.51,-1.7,3.8) : mat2(3.2,1.3,-1.7,5.4);
+  vec3 plate = icePlates(basis*st + .037*fine);
   float seam = iceLine(plate.x, .014, aa * 5.);
   float lip = iceLine(plate.x - .046, .022, aa * 4.);
   float glimmer = smoothstep(.58, .98, .5 + .5 * sin(st.x * 6. - st.y * 3. - uMotionTime * 2.8));
@@ -71,17 +84,27 @@ vec4 frostMark(vec2 p, float seed, float erode, bool lane){
   float branch;
   float light;
   if(lane){
-    // Splintered skate cuts and sheared plates, with a reflection running
-    // lengthwise instead of tiling the same snowflake along the dash.
-    float y = p.y + .083 * (chip - .5) + .022 * (fine - .5);
-    float track = abs(y + .036 * p.x) - .34;
-    float cut = iceLine(track, .023, aa * 1.1) + .65 * iceLine(track - .086, .010, aa);
-    float stria = abs(fract(y * 6. + .19 * p.x + seed) - .5);
-    float slice = smoothstep(.42,.84,chip) * iceLine(stria,.08,aa * 3.);
-    float lipCut = iceLine(edge - boundary + .045, .031, aa) * smoothstep(.27,.65, fine);
-    branch = max(cut * .68, max(lipCut, slice));
-    light = .55 + .35 * sin(7.5 * p.x - uMotionTime * 4.2 + p.y);
-    alpha += .15 * (1.-abs(p.y));
+    // A boot bites, skids sideways and lifts free. Each gouge has its
+    // own pitch and length, a blue undercut and a torn white leading lip.
+    float skid = .69*st.x+.17*p.y+.11*chip;
+    vec2 pick = iceHash(vec2(floor(skid),seed*31.));
+    float lean = 2.*pick.x-1.;
+    float u = fract(skid)/(.56+.44*pick.y);
+    float bite = smoothstep(.0,.21,u)*(1.-smoothstep(.37,1.,u));
+    float y = p.y-lean*(.27+.54*(1.-u)*(1.-u))+.18*(chip-.5)+.043*(fine-.5);
+    float cut = iceLine(y,.009+.067*bite,aa)*bite;
+    float burr = iceLine(y-lean*(.08+.22*u),.012,aa)*bite;
+    float shadow = iceLine(y+.07*bite,.11*bite,aa)*bite;
+    float broken = smoothstep(.28,.65,.69*chip+.31*fine);
+    float crust = iceLine(edge-boundary+.067,.038,aa) * broken;
+    // Keep fractures fixed while a drift of powder catches the wind.
+    float drift = .5+.5*sin(4.7*st.x+5.4*p.y+3.1*chip-uMotionTime*3.4);
+    float spray = smoothstep(.56,.91,fine)*drift*broken;
+    seam *= .18+.65*broken;
+    branch = max(max(cut,.81*burr),max(.77*crust,.74*spray));
+    light = .51+.41*drift;
+    color = mix(color,vec3(.01,.062,.17),shadow*.77);
+    alpha += .15*(1.-edge)+.11*shadow;
   }else{
     // Fractures fork at different points on each radial blade. The bright
     // side catches the light while the longer, indigo side stays in shade.

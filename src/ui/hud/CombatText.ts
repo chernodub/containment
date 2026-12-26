@@ -1,6 +1,6 @@
 import {formatDamage} from '../../game/formatDamage';
 import type { DepthRenderer } from '../../render/DepthRenderer';
-import { projectWorld, getViewportWidth, getViewportHeight, type ScreenPoint } from '../gameAdapter';
+import { projectActorBounds, projectWorld, getViewportWidth, getViewportHeight, type ScreenPoint } from '../gameAdapter';
 import type { HudEffect } from './effects';
 import {hudObstructs, presentationObstructs} from './layout';
 import {icon} from '../icons';
@@ -23,6 +23,7 @@ const WEAPON_POP_PEAK: Readonly<Record<string, number>> = {
 type CombatEffect = HudEffect & Readonly<{exposedHit?: boolean; critKind?: string; weapon?: string}>;
 type BodyBounds = {left:number;right:number;top:number;bottom:number};
 type ActorBounds = BodyBounds & {id:number};
+type HealthAnchor = Readonly<{id:number; x:number; y:number; radius:number; health:number}>;
 type Float = {
     node: HTMLDivElement;
     glyph: HTMLSpanElement;
@@ -81,6 +82,7 @@ export class CombatText {
     private readonly pool: Float[] = [];
     private readonly pendingAbilityHits: CombatEffect[] = [];
     private readonly clusterPoint: ScreenPoint = {x:0,y:0,visible:false};
+    private readonly statusBody: BodyBounds = {left:0,right:0,top:0,bottom:0};
     private readonly periodicHits = new Map<number,{effect:CombatEffect;count:number;remaining:number}>();
     private readonly castHits = new Map<string, CombatEffect[]>();
     private readonly eligibleCasts = new Set<string>();
@@ -95,7 +97,8 @@ export class CombatText {
     private onMotion = () => { this.reducedMotion = this.motion.matches; };
     constructor(private host: HTMLElement, private renderer: DepthRenderer,
         private locateTarget: (id:number) => {x:number;y:number;elite?:boolean;armor?:number} | null,
-        private playerPosition: () => {x:number;y:number}) {
+        private playerPosition: () => {x:number;y:number},
+        private healthAnchors: () => readonly HealthAnchor[]) {
         this.motion.addEventListener('change', this.onMotion);
         const fragment = document.createDocumentFragment();
         for (let i = 0; i < COMBAT_TEXT_CAPACITY; i++) {
@@ -326,6 +329,7 @@ export class CombatText {
         }
         if (!this.pool.some(p => p.life > 0)) return;
         const w = getViewportWidth(this.renderer), h = getViewportHeight(this.renderer);
+        let anchors: readonly HealthAnchor[] | undefined;
         for (const p of this.pool) p.placed = false;
         for (const p of [...this.pool].sort((a,b) => b.priority-a.priority || b.amount-a.amount)) {
             if (p.life <= 0)
@@ -386,6 +390,22 @@ export class CombatText {
                 x = Math.max(8, Math.min(w - p.width - 8, centerX - p.width / 2 + arcX * 0.75));
                 y = Math.max(8, Math.min(h - p.height - 8, attacker.top - p.height - 4 - rise * 0.65 - tailLift));
             }
+            let statusBottom = Infinity;
+            if (p.kind === 'status') {
+                // Some boon receipts carry only the contact point. Protect
+                // every bar at that point without assigning a target ID.
+                anchors ??= this.healthAnchors();
+                for (const body of anchors) {
+                    if (body.health <= 0 || (p.target !== undefined ? body.id !== p.target :
+                        Math.abs(body.x-p.x) > body.radius || Math.abs(body.y-p.y) > body.radius)) continue;
+                    // A zero-radius projection gives the model's centreline.
+                    // The rail sits .24 m higher (one fifth of the 1.2 m
+                    // projection above). Leave room for pips, shake and pop.
+                    if (!projectActorBounds(this.renderer, body.id, body.x, body.y, 0, this.statusBody)) continue;
+                    statusBottom = Math.min(statusBottom, this.statusBody.top - projectedHeight * .2 - 25);
+                }
+                y = Math.max(8, Math.min(y, statusBottom - p.height - rise * .32));
+            }
             const anchorX = x, anchorY = y;
             const clampX = (px: number) => Math.max(8, Math.min(w - p.width - 8, px));
             const clampY = (py: number) => Math.max(8, Math.min(h - p.height - 8, py));
@@ -405,6 +425,7 @@ export class CombatText {
                 return true;
             };
             const clearWorld = (px: number, py: number) => {
+                if (py + p.height > statusBottom) return false;
                 if (!clearHudAndWarnings(px, py, true)) return false;
                 if (!attacker && (p.clusterSize > 1 ? bodies : threats).some(body => px < body.right + 6 && px + p.width > body.left - 6 &&
                     py < body.bottom + 6 && py + p.height > body.top - 6)) return false;
