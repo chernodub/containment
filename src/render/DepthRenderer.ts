@@ -450,8 +450,8 @@ export class DepthRenderer {
  addTrauma(amount:number){this.cameraRig.addTrauma(amount);}
  kick(angle:number,amount:number){this.cameraRig.kick(angle,amount);}
  punch(amount:number,ms:number){this.cameraRig.punch(amount,ms);}
- /** Build each finite presentation once. The last two passes warm the shared
-  * combat materials under both the reactor and ordinary lighting layouts. */
+ /** Build each finite presentation once, then warm combat materials with
+  * the story reactor and the starting room's lighting layouts. */
  async prepareExpedition(first:RunNode,report:(percent:number,label:string,note:string)=>void){
   const generation=this.graphicsGeneration, nodes=expeditionRooms();
   this.vaultNode=nodes.find(node=>node.templateId==='passenger-vault'&&!node.arena);
@@ -884,6 +884,10 @@ export class DepthRenderer {
     this.contextResources.track(this.roomDepth.root);
    }
    this.contextResources.track(this.world,{room:true});
+   // The legacy Vault uses a shadow-casting spotlight in place of the
+   // directional story key. Warm its depth and retained surface variants
+   // only when a save enters it, before the first projectile or acid pool.
+   if(node.templateId==='reactor-vault')this.queueRoomWarmup();
   }
   timing.phases.build=performance.now()-timing.started;
   timing.total=timing.phases.build;
