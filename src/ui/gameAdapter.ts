@@ -505,7 +505,7 @@ type UiAudio = Pick<LegacyAudio, 'playUI'> & {unlock?: () => Promise<boolean>};
 /** Unlock on the first real interface gesture, then keep subsequent cues synchronous. */
 export function playUiCue(audio: UiAudio, cue: UiCue): void {
   if (hasAudioDirector(audio)) {
-    if (audio.unlock && !audioGestures.has(audio)) {
+    if (cue !== 'hover' && audio.unlock && !audioGestures.has(audio)) {
       audioGestures.add(audio);
       void audio.unlock().then(ok => {
         if (ok) audio.playUi(cue);

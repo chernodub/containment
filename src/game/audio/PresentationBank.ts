@@ -16,6 +16,8 @@ export class PresentationBank {
   private retryAfter = 0;
   private fetchController?: AbortController;
 
+  constructor(private readonly playback: () => BaseAudioContext | null) {}
+
   get ready() { return !!this.loaded; }
 
   private async open() {
@@ -69,12 +71,30 @@ export class PresentationBank {
     return this.loaded = {bytes, index, start};
   }
 
-  async read(name: string) {
+  private async read(name: string) {
     const {index, bytes, start} = await this.open();
     const span = index.tracks[name];
     if (!span) throw new Error('Missing track');
     // decodeAudioData takes ownership of its input.
     return bytes.slice(start + span[0], start + span[0] + span[1]);
+  }
+
+  private decoder(context: BaseAudioContext) {
+    return context.state === 'closed' ? this.playback() ?? context : context;
+  }
+
+  async decode(name: string, context: BaseAudioContext): Promise<AudioBuffer> {
+    const bytes = await this.read(name);
+    // On devices without offline decoding the output can change during
+    // either the transfer or the decode. Retry only on a replacement device.
+    const first = this.decoder(context);
+    try {
+      return await first.decodeAudioData(bytes);
+    } catch (error) {
+      const current = this.decoder(first);
+      if (current === first) throw error;
+      return current.decodeAudioData(await this.read(name));
+    }
   }
 
   envelope(id: string): readonly number[] | undefined {
@@ -92,7 +112,7 @@ export class PresentationBank {
         const [name, spans] = reels[next++];
         let pcm: AudioBuffer;
         try {
-          pcm = await context.decodeAudioData(await this.read(name));
+          pcm = await this.decode(name, context);
         } catch {
           // A damaged reel cannot suppress the following rooms or buttons.
           progress(++finished / reels.length);
@@ -109,7 +129,7 @@ export class PresentationBank {
           const start = Math.round(at * rate) + priming;
           const size = Math.round(duration * rate);
           if (start < 0 || size < 1 || start + size > pcm.length) continue;
-          const clip = context.createBuffer(pcm.numberOfChannels, size, rate);
+          const clip = this.decoder(context).createBuffer(pcm.numberOfChannels, size, rate);
           for (let c = 0; c < pcm.numberOfChannels; c++) {
             clip.getChannelData(c).set(pcm.getChannelData(c).subarray(start, start + size));
           }

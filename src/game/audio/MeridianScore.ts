@@ -1,4 +1,5 @@
 import type { AudioCombatState } from './contract';
+import type { PresentationBank } from './PresentationBank';
 import { hold, type MixEngine, type MixVoice } from './MixEngine';
 
 export const SCORE_CUES = ['theme', 'berth', 'drive', 'breach', 'undertow', 'overload', 'orchard'] as const;
@@ -39,7 +40,7 @@ export class MeridianScore {
     theme: 0, berth: 0, drive: 0, breach: 0, undertow: 0, overload: 0, orchard: 0,
   };
   private bytes = 0;
-  private resampler?: BaseAudioContext;
+  private offline?: BaseAudioContext;
   private mixer?: MixEngine;
   private active?: Passage;
   private frame?: AudioCombatState;
@@ -54,7 +55,7 @@ export class MeridianScore {
   private level = 1;
   private cutoff = 18000;
 
-  constructor(private readonly read: (path: string) => Promise<ArrayBuffer>) {}
+  constructor(private readonly bank: PresentationBank) {}
 
   /** Read on demand by the audition desk. No timing is fed back to the game. */
   get diagnostics() {
@@ -72,14 +73,12 @@ export class MeridianScore {
    * the player is still walking, drafting or speaking with PURSER. */
   preload(decoder: BaseAudioContext) {
     if (this.destroyed || this.cache.has('theme')) return Promise.resolve();
-    if ('startRendering' in decoder) this.resampler = decoder;
+    if ('startRendering' in decoder) this.offline = decoder;
     return this.pending.get('theme') ?? this.decode('theme', decoder);
   }
   private decode(id: Cue, decoder: BaseAudioContext): Promise<void> {
-    // Reuse the title decoder on high-rate devices. A context creation
-    // failure mid-fight must never interrupt the game loop.
-    const bank = decoder.sampleRate > 48000 && this.resampler ? this.resampler : decoder;
-    const job = this.read('score/' + id + '.mp3').then(bytes => bank.decodeAudioData(bytes)).then(buffer => {
+    // Keep music at its source rate, independent of the current output device.
+    const job = this.bank.decode('score/' + id + '.mp3', this.offline ?? decoder).then(buffer => {
       if (this.destroyed) return;
       if (id !== this.wanted && id !== this.upcoming && this.cache.size >= 2) return;
       const size = pcmBytes(buffer);
@@ -308,7 +307,7 @@ export class MeridianScore {
     this.destroyed = true;
     this.stop();
     this.cache.clear();
-    this.resampler = undefined;
+    this.offline = undefined;
     this.bytes = 0;
     this.retry.clear();
     this.frame = undefined;

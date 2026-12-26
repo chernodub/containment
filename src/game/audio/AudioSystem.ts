@@ -89,9 +89,9 @@ export class AudioSystem implements GameAudioDirector {
   private context: BaseAudioContext | null = null;
   private mixer: MixEngine | null = null;
   private volumes: AudioVolumes;
-  private readonly bank = new PresentationBank();
+  private readonly bank = new PresentationBank(() => this.context);
   private readonly dialogue = new DialoguePlayer(this.bank);
-  private readonly score = new MeridianScore(path => this.bank.read(path));
+  private readonly score = new MeridianScore(this.bank);
   private readonly sfxBuffers = new Map<string, AudioBuffer>();
   private readonly cueBuffers = new Map<string, AudioBuffer>();
   private readonly elementalBuffers = new Map<ElementalCue, AudioBuffer>();
@@ -245,7 +245,7 @@ export class AudioSystem implements GameAudioDirector {
       // One background recovery. Further attempts need another gesture.
       if (progress) this.retryTimer = setTimeout(() => this.recoverEffects(), 3200);
     }
-    if (!progress && this.bank.ready) {
+    if ((!progress || this.decodeOnDevice) && this.bank.ready) {
       this.score.recover();
       this.dialogue.recover();
       this.stopAmbience(.38);
@@ -291,7 +291,11 @@ export class AudioSystem implements GameAudioDirector {
       const context = this.context;
       if ((context.state === 'suspended' || String(context.state) === 'interrupted') && 'resume' in context && !this.options.context) await (context as AudioContext).resume();
       if (this.destroyed || context !== this.context) return false;
-      await this.preload();
+      if (this.decodeOnDevice) {
+        // Never replay the first menu click when a slow transfer finishes.
+        // Procedural UI and combat cues can use the live graph immediately.
+        if (!this.loading) void this.preload().catch(() => { this.loading = null; });
+      } else await this.preload();
       if (this.destroyed || context !== this.context) return false;
       this.recoverEffects();
       this.connectDialogue();

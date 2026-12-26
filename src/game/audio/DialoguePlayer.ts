@@ -35,8 +35,7 @@ export class DialoguePlayer {
     let clip = this.cache.get(id);
     if (clip) this.cache.delete(id);
     else {
-      const decoder = this.decoder!;
-      clip = this.bank.read('voice/' + id).then(buffer => decoder.decodeAudioData(buffer));
+      clip = this.bank.decode('voice/' + id, this.decoder!);
       clip.catch(() => { if (this.cache.get(id) === clip) this.cache.delete(id); });
     }
     this.cache.set(id, clip);
