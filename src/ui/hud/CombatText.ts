@@ -13,6 +13,8 @@ const HIGHLIGHT_LIFE_SECONDS = .84;
 const KILL_LIFE_SECONDS = .78;
 const FADE_OUT_SECONDS = .22;
 const MAX_ANCHOR_OFFSET_PX = 78;
+const CHAIN_SECONDS = .1;
+const CHAIN_RADIUS = 160;
 const WEAPON_POP_PEAK: Readonly<Record<string, number>> = {
     rifle: 1.28,
     pistol: 1.34,
@@ -39,6 +41,7 @@ type Float = {
     scatterX: number;
     target: number | undefined;
     clusterSize: number;
+    chain?: {family: string; targets: number[]};
     amount: number;
     displayed: number;
     fromAmount: number;
@@ -201,8 +204,11 @@ export class CombatText {
         const isCrit = !!(e.critical || e.precision || e.exposedHit || e.critKind);
         const isArmorBreak = !!e.plateBroken;
         const isArmorHit = !isArmorBreak && e.contact === 'armor';
-        if (!throttled && (e.type === 'hit' || e.type === 'acid' || e.contact) && typeof e.damage === 'number' && e.damage > 0 && Number.isFinite(e.damage))
-            this.add(e.x, e.y, target, e.damage, 'damage', element, !!e.lethal, isCrit, typeof e.source === 'string' && Object.hasOwn(sourceLanes, e.source) ? e.source : '', periodic, 0, e.pellets ? e.shotId : undefined, isArmorHit, isArmorBreak, e.weapon);
+        if (!throttled && (e.type === 'hit' || e.type === 'acid' || e.contact) && typeof e.damage === 'number' && e.damage > 0 && Number.isFinite(e.damage)) {
+            const chainFamily = e.lethal && e.source === 'boon' && !e.elite && !victim?.elite && !isCrit && !isArmorBreak && !isArmorHit
+                ? e.family : undefined;
+            this.add(e.x, e.y, target, e.damage, 'damage', element, !!e.lethal, isCrit, typeof e.source === 'string' && Object.hasOwn(sourceLanes, e.source) ? e.source : '', periodic, 0, e.pellets ? e.shotId : undefined, isArmorHit, isArmorBreak, e.weapon, chainFamily);
+        }
         if (throttled) this.hitPips(e);
         // Never invent damage totals for old events. Element labels acknowledge real status events.
         if (e.type === 'hit' && e.elements)
@@ -217,11 +223,11 @@ export class CombatText {
     private add(
         x: number, y: number, target: number | undefined, amount: number, kind: string,
         status: string, lethal: boolean, critical = false, source = '', periodic = false,
-        clusterSize = 0, shell?: string, armorHit = false, armorBreak = false, weapon = '',
+        clusterSize = 0, shell?: string, armorHit = false, armorBreak = false, weapon = '', chainFamily?: string,
     ): void {
         if (!Number.isFinite(x) || !Number.isFinite(y)) return;
         if (this.reduced && kind === 'status') return;
-        const sameTarget = (p: Float) => target !== undefined ? p.target === target : Math.hypot(p.x-x,p.y-y)<(kind === 'status'?72:25);
+        const sameTarget = (p: Float) => target !== undefined ? p.target === target || p.chain?.targets.includes(target) : Math.hypot(p.x-x,p.y-y)<(kind === 'status'?72:25);
         // A target receives one terminal mark. Late duplicate status/area receipts
         // must not recreate a cloud around an actor already confirmed killed.
         const killed = this.pool.find(p => p.life > 0 && p.lethal && sameTarget(p));
@@ -230,11 +236,36 @@ export class CombatText {
         if (currentStatus && (statusPriority[currentStatus.status] ?? 0) > (statusPriority[status] ?? 0)) return;
         let entry = currentStatus ?? this.pool.find(p => p.life > 0 && p.kind === kind && sameTarget(p) && (p.source === 'status') === periodic);
         const merge = !periodic && kind === 'damage' && !!entry && entry.quiet <= COMBAT_TEXT_MERGE_SECONDS;
-        const total = merge ? entry!.amount + amount : amount;
+        let total = merge ? entry!.amount + amount : amount;
         const mergedCritical = critical || (merge && entry!.critical);
         const mergedBreak = armorBreak || (merge && entry!.armorBreak);
         const mergedArmor = !mergedBreak && (armorHit || (merge && entry!.armorHit && !critical));
         const priority = lethal ? 5 : mergedBreak ? 4 : !periodic && (mergedCritical || total >= 30) ? 3 : !periodic && kind === 'damage' ? 2 : periodic ? 1 : 0;
+        // A chain reaction can cross several frames. Keep pairs local, then sum
+        // nearby kills before rounding. Retain every victim ID for late receipts.
+        let chain: Float['chain'];
+        if (chainFamily && target !== undefined && !merge) {
+            chain = {family:chainFamily, targets:[target]};
+            const nearby = this.pool.filter(p => p.life > 0 && p.age <= CHAIN_SECONDS &&
+                p.chain?.family === chainFamily && p.status === status && Math.hypot(p.x-x, p.y-y) <= CHAIN_RADIUS);
+            const group = nearby.find(p => p.clusterSize > 1);
+            if (group || nearby.length >= 2) {
+                if (entry) {entry.life=0; entry.node.hidden=true;}
+                entry = group ?? nearby[0];
+                for (const other of nearby) {
+                    if (other !== entry && other.clusterSize > 1) continue;
+                    const ids = other.chain!.targets;
+                    x += other.x * ids.length;
+                    y += other.y * ids.length;
+                    total += other.amount;
+                    chain.targets.push(...ids);
+                    if (other !== entry) {other.life=0; other.node.hidden=true;}
+                }
+                clusterSize = chain.targets.length;
+                x /= clusterSize;
+                y /= clusterSize;
+            }
+        }
         if (!entry) entry = this.pool.find(p => p.life <= 0);
         if (!entry) {
             // Kills outrank breaks/crits, which outrank routine hits and ticks.
@@ -245,6 +276,9 @@ export class CombatText {
             entry = lowest;
         }
         if (lethal) for (const p of this.pool) if (p !== entry && p.life > 0 && sameTarget(p)) {p.life=0;p.node.hidden=true;}
+        const chainAge = chain && clusterSize > 1 ? entry.age : 0;
+        if (chain && clusterSize > 1) target = entry.clusterSize > 1 ? entry.target : this.clusterId--;
+        entry.chain = chain;
         const wasFresh = !merge;
         entry.shell = shell;
         entry.fromAmount = merge ? entry.displayed : amount;
@@ -264,10 +298,10 @@ export class CombatText {
         if (wasFresh) entry.scatterX = clusterSize > 1 ? 0 : scatterFor(++this.spawnSeq + (target ?? 0) * 3.17);
         entry.target = target;
         entry.clusterSize = clusterSize;
-        entry.age = wasFresh ? 0 : entry.age * 0.35;
-        entry.popAge = 0;
+        entry.age = wasFresh ? chainAge : entry.age * 0.35;
+        entry.popAge = chainAge;
         const weaponPop = weapon ? WEAPON_POP_PEAK[weapon] : undefined;
-        entry.popPeak = lethal || mergedCritical || mergedBreak ? 1.58 : weaponPop ?? (merge ? 1.38 : 1.28);
+        entry.popPeak = clusterSize > 1 ? 1.16 : lethal || mergedCritical || mergedBreak ? 1.58 : weaponPop ?? (merge ? 1.38 : 1.28);
         const life = clusterSize > 1
             ? .68
             : kind === 'damage'
@@ -301,7 +335,7 @@ export class CombatText {
         entry.glyph.hidden = kind !== 'status';
         if (kind === 'status') for (const glyph of entry.glyphs) glyph.toggleAttribute('hidden', glyph.dataset.icon !== statusGlyphs[status]);
         // Match CSS font hierarchy (no inline fontSize overrides fighting combat-text.css).
-        const rankSize = clusterSize > 1 ? 15 : kind === 'status' ? 12 : entry.lethal ? 32 : entry.armorBreak ? 28 : entry.critical ? 30 : entry.armorHit ? 20 : 21;
+        const rankSize = clusterSize > 1 ? 20 : kind === 'status' ? 12 : entry.lethal ? 32 : entry.armorBreak ? 28 : entry.critical ? 30 : entry.armorHit ? 20 : 21;
         entry.rankSize = rankSize;
         entry.baseWidth = kind === 'status' ? 26 : Math.max(26, Math.ceil(label.length * rankSize * .64) + 6);
         entry.baseHeight = kind === 'status' ? 26 : rankSize + 4;
@@ -310,6 +344,7 @@ export class CombatText {
     }
     private damageLabel(entry: Float, amount: number): string {
         const hits = entry.clusterSize;
+        if (hits > 1 && entry.chain) return `${formatDamage(amount)} (${hits} kills)`;
         const value = hits > 1 ? `${formatDamage(amount)} (${hits} hits)` : formatDamage(amount);
         return entry.lethal ? `${value} ×` : value;
     }
