@@ -15,6 +15,8 @@ export type MixVoice = {
 };
 export type VoiceOptions = {
   bus: AudioBus; level?: number; priority?: number; pan?: number; distance?: number;
+  /** Optional movement across the stereo field over the length of a one-shot. */
+  panTo?: number;
   rate?: number; delay?: number; offset?: number; duration?: number; loop?: boolean;
   loopStart?: number; loopEnd?: number;
   fadeIn?: number; group?: string;
@@ -170,8 +172,12 @@ export class MixEngine {
       air.gain.value = -Math.min(8, (distance - 320) / 110);
       output.connect(air); nodes.push(air); output = air;
     }
-    if (options.pan || buffer.numberOfChannels === 1) {
+    if (options.pan || options.panTo !== undefined || buffer.numberOfChannels === 1) {
       const pan = this.context.createStereoPanner(); pan.pan.value = Math.max(-.85, Math.min(.85, options.pan ?? 0));
+      if (options.panTo !== undefined) {
+        pan.pan.setValueAtTime(pan.pan.value, start);
+        pan.pan.linearRampToValueAtTime(Math.max(-.85, Math.min(.85, options.panTo)), start + duration / rate);
+      }
       output.connect(pan); nodes.push(pan); output = pan;
     }
     output.connect(this.buses[options.bus]);

@@ -553,7 +553,16 @@ export function createRewardJuice({play, reduced = () => typeof matchMedia === '
     if (layer && !layer.querySelector('.rj-edge')) dropLayer();
   };
 
+  function leaveDeal(): void {
+    if (dealPanel) endDeal();
+    layer?.querySelectorAll('.rj-edge').forEach(node => node.remove());
+    tidyLayer();
+  }
+
   function keep(root: HTMLElement, rewrite: () => void): void {
+    // The chosen card can fly across a screen change. Reattaching the old
+    // Cache's glow would restart its animation over the next scene.
+    leaveDeal();
     const held = layer && layer.parentNode === root ? layer : null;
     held?.remove();
     rewrite();
@@ -561,10 +570,8 @@ export function createRewardJuice({play, reduced = () => typeof matchMedia === '
   }
 
   function skip(): void {
-    if (dealPanel) endDeal();
+    leaveDeal();
     if (flight) flight.finish(true);
-    layer?.querySelectorAll('.rj-edge').forEach(node => node.remove());
-    tidyLayer();
     unlisten();
   }
 

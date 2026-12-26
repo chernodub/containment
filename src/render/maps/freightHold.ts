@@ -1,4 +1,6 @@
 import * as T from 'three';
+import type {SceneUpdate} from './campaignProps';
+import {cargoInspection} from './colonyFreight';
 import type {MapBuilder,MapLight} from './contract';
 import {finishFreightDeck} from './freightDeck';
 import {slidingDoor} from './door';
@@ -23,6 +25,7 @@ export const freightHold:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
  let exit:ReturnType<typeof slidingDoor>|undefined;
+ let cargo:SceneUpdate|undefined;
  let swivel:ReturnType<typeof cameraSwivel>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
@@ -31,6 +34,7 @@ export const freightHold:MapBuilder=plan=>{
   model.getObjectByName('stowage')?.traverse(o=>{o.userData.ragdollCollision=false;});
   shine(model,'eye',2.4);
   swivel=cameraSwivel(model);
+  cargo=cargoInspection(model,LIGHT.washes!);
   exit=slidingDoor(model,1.65,'z');
  });
  const glow=hatchGlow(plan.hatches);
@@ -46,7 +50,9 @@ export const freightHold:MapBuilder=plan=>{
    {x:44/U,y:2.56,z:415/U,color:0xff9160,power:79,distance:4.06},
    {x:916/U,y:1.46,z:303/U,color:0xffa43d,power:46,distance:2.32},
   ],
-  update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
+  update(frame){
+   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   cargo?.(frame);
    // The rack is at the western end of the hold. Sweep east from the
    // bearing aimed at the sorted load, towards the approaching marine.
    const pan=reducedMotion?0:.1*(1-Math.cos(time*.66));

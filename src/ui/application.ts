@@ -3,6 +3,7 @@ import {RECIPE_PREFERENCE_KEY} from './fieldRecord';
 import {parseNextGoal} from './repeatCore';
 import type {PerformanceSample} from '../../scripts/nextgen/debug';
 import { app, el } from './shell';
+import { CampaignHud } from './campaign/CampaignHud';
 import { createHud } from './hud/Hud';
 import { createScreens } from './screens/ScreenManager';
 import {prepareInterface, type showStartup} from './loading/Startup';
@@ -64,7 +65,13 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         app.innerHTML = `<div class="system-layer">${systemScreen(title, message, {id: 'system-retry', label: 'Try again'})}</div>`;
         el('system-retry').addEventListener('click', () => location.reload());
     };
-    function positionHud() { positionHudPanels(renderer.playerScreenBounds(game.player.radius), innerWidth, innerHeight); setHudInsets(renderer, getHudInsets()); }
+    // Keep Pause at its normal anchor. A close-up of a hand or helmet
+    // should never drive the hidden combat panels across the screen.
+    const offscreen = {left:-200, top:-200, right:-200, bottom:-200};
+    function positionHud() {
+        positionHudPanels(game.inScene ? offscreen : renderer.playerScreenBounds(game.player.radius), innerWidth, innerHeight);
+        setHudInsets(renderer, getHudInsets());
+    }
     let storage: Storage | null = null;
     try {
         storage = localStorage;
@@ -180,7 +187,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
     let roomRecovering = true;
     let graphicsLost = false;
     let lastStatus = '', lastRoom = -1;
-    const start = (resume = false, retry = false, liaison?:import('../game/roguelike/divisions').CoreDivisionId, recipe?:import('../game/roguelike/stations').StationLinkId) => {
+    const start = (resume = false, retry = false, liaison?:import('../game/roguelike/divisions').CoreDivisionId, recipe?:import('../game/roguelike/stations').StationLinkId, campaign=false) => {
         if(graphicsLost||screens.graphicsBlocked)return;
         void audio.unlock(); audio.resumeAll(); input.reset(); screens.resetSettings();
         let goal: ReturnType<typeof parseNextGoal>;
@@ -194,7 +201,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
             if (!game.continueRun()) {screens.continueFailed();syncHud();return;}
         } else {
             const seed=debugRunSeed(location.search)??crypto.getRandomValues(new Uint32Array(1))[0];
-            const options={liaison,recipePin,launch:screens.launch,outfit:screens.outfit};
+            const options={campaign,liaison,recipePin,launch:screens.launch,outfit:screens.outfit};
             if(retry){
                 if(!game.retryLoadout(seed,options))return;
             }else game.newRun(seed,options);
@@ -230,6 +237,8 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         tick?: (dt: number) => void;
         dispose?: () => void;
     };
+    const story = new CampaignHud(game, renderer, el('hud'), () => screens.reviewDialogue(),
+        () => !graphicsLost && !screens.graphicsBlocked && !roomRecovering && lastRoom === game.roomRevision && !renderer.roomLoading);
     uiEffect = e => hud.effect?.(e);
     const reticle = {spreadRadians: 0, bloomRadians: 0, reloadProgress: 0, reloading: false, playing: false};
     let benchmarkListener:((sample:PerformanceSample)=>void)|undefined;
@@ -241,7 +250,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         reticle.bloomRadians = pinpoint ? 0 : combat.bloomRadians;
         reticle.reloadProgress = combat.reloading ? 1 - combat.reloadRemainingMs / Math.max(1, combat.reloadDurationMs) : 0;
         reticle.reloading = combat.reloading;
-        reticle.playing = game.status === 'playing' && !graphicsLost && !roomRecovering && !renderer.roomLoading;
+        reticle.playing = game.status === 'playing' && !game.inScene && !graphicsLost && !roomRecovering && !renderer.roomLoading;
         confirmation.snapshot(reticle);
     }
     function syncHud(): void {
@@ -311,6 +320,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         beats?.tick(dt);
         beats?.position(renderer.playerScreenBounds(game.player.radius));
         hud.tick?.(dt);
+        story.present(motion.matches, settings.effectiveGraphicsOptions.flashIntensity);
         const playing = game.status === 'playing' && !graphicsLost && !renderer.roomLoading && !roomRecovering;
         if (playing) syncReticle();
         confirmation.update(dt, playing);
@@ -365,6 +375,7 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         if(benchmarkListener)benchmarkSample.audio+=performance.now()-audioStarted;
         // A hold skips simulation. InputController still receives physical releases,
         // pointer motion and blur, and its next read uses the settled room camera.
+        const wasDestroyed = game.campaign?.destroyed;
         if (!blocked && !recovering && !graphicsHeld) {
             controlsForStep = undefined;
             if (presentationFrozen) game.update(dt * 1000, input.read());
@@ -376,7 +387,9 @@ export async function bootstrap(startup: ReturnType<typeof showStartup>) {
         if (!presentationFrozen && pacer.highRefresh && !blocked && !recovering && !graphicsHeld && game.status === 'playing')
             renderer.motion.present(game, feel.interpolation);
         else renderer.motion.reset();
-        if(screens.graphicsBlocked) syncScreen();
+        // The blast retires the checkpoint before the last shots finish. Settle
+        // the run on that same frame, even if the player leaves during the ending.
+        if (screens.graphicsBlocked || (!wasDestroyed && game.campaign?.destroyed)) syncScreen();
         beats?.sync();
         if (!hasAudioDirector(audio as object) && game.status === 'playing' && !blocked && !recovering)
             audio.syncFrozen(game.enemies.snapshot.enemies.filter(e => e.health > 0 && game.boonStatuses(e.id).frozen).map(e => e.id), game.roomRevision);

@@ -84,6 +84,10 @@ import {setFloorLeaks} from './lighting/FloorVariation';
 import {addEnvironmentalStory,setEnvironmentalStoryOptions} from './world/EnvironmentalStory';
 import {shipEnvironment,environmentObstacle,environmentArchitecture,appendEnvironment,type ShipEnvironment} from './ShipEnvironments';
 import * as T from 'three';
+import {StoryCamera} from './campaign/StoryCamera';
+import {LastLight} from './campaign/LastLight';
+import {OrchardRow} from './campaign/OrchardRow';
+import type {CampaignFrame} from '../game/campaign/Meridian';
 import {EnemyHealthBars,type HealthBarEntry} from './EnemyHealthBars';
 import {AttackEffects} from './AttackEffects';
 // V2 ability routing: isolated from world presentation.
@@ -196,6 +200,10 @@ export class DepthRenderer {
  private mapShadowPending=false;
  private post:PostPipeline;private tier:GraphicsTier='high';private shadowTime=0;private shadowsDirty=true;
  private options:GraphicsOptions=GRAPHICS_PRESETS.high;
+ private storyCamera=new StoryCamera();
+ private lastLight=new LastLight();
+ private orchard=new OrchardRow();
+ private vaultNode?:RunNode;
  private marineEnvelope=new DrawnMarineEnvelope();private roomCombatFraming=new RoomCombatFraming();private cameraRig=new CameraRig();private viewHeight=13;private viewWidth=13;private desiredFocus=new T.Vector3();private screenPoint=new T.Vector3();private screenTarget=new T.Vector3();private bulletColor=new T.Color();private playerVelocity={x:0,y:0};private attachedLight={x:0,y:1,z:0,color:0xffffff,intensity:1,distance:3,duration:.1,priority:1};
  hudCoachedTargetId:number|null=null;
  private aimOffsetTarget = new T.Vector2();
@@ -429,6 +437,7 @@ export class DepthRenderer {
   * combat materials under both the reactor and ordinary lighting layouts. */
  async prepareExpedition(first:RunNode,report:(percent:number,label:string,note:string)=>void){
   const generation=this.graphicsGeneration, nodes=expeditionRooms();
+  this.vaultNode=nodes.find(node=>node.templateId==='passenger-vault'&&!node.arena);
   const paint=()=>new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
   this.assembling=true;
   try{
@@ -568,10 +577,10 @@ export class DepthRenderer {
  // Compilation prepares programs, but Three uploads instance attributes only
  // for visible draws. Include the real pools even when their count is zero.
  // A tier change or context restore can also enter here with live instances.
- private warmInstanceBuffers(scene:T.Scene,pools:T.Object3D[]){
+ private warmInstanceBuffers(scene:T.Scene,pools:T.Object3D[],camera:T.Camera=this.camera){
   const hidden=pools.filter(object=>!object.visible);
   for(const object of hidden)object.visible=true;
-  try{this.renderer.render(scene,this.camera);}
+  try{this.renderer.render(scene,camera);}
   finally{for(const object of hidden)object.visible=false;}
  }
  private async prepareScene(){
@@ -665,12 +674,20 @@ export class DepthRenderer {
    // HUD skins and bars draw to the screen after HDR compositing, so they
    // require the screen color-space/tone-mapping program, not the HDR variant.
    this.renderer.setRenderTarget(null);this.renderer.toneMapping=mapping;
+   this.contextResources.track(this.lastLight.scene);
+   await this.compilePrepared(this.lastLight.scene,this.lastLight.camera);
+   this.contextResources.track(this.orchard.scene);
+   await this.compilePrepared(this.orchard.scene,this.orchard.camera);
    await this.compilePrepared(this.hudScene,this.camera);
    // Bind bars, damage rails and status pips against their actual output.
    // An empty scissor also protects a paused frame during graphics changes.
    const bars=this.healthBars.root,scissor=this.renderer.getScissor(new T.Vector4());
    this.renderer.setScissor(0,0,0,0);
-   try{this.warmInstanceBuffers(this.hudScene,[bars,...bars.children,...hudHostile]);}
+   try{
+    this.warmInstanceBuffers(this.hudScene,[bars,...bars.children,...hudHostile]);
+    this.warmInstanceBuffers(this.lastLight.scene,this.lastLight.scene.children,this.lastLight.camera);
+    this.warmInstanceBuffers(this.orchard.scene,this.orchard.scene.children,this.orchard.camera);
+   }
    finally{this.renderer.setScissor(scissor);}
    this.renderer.setRenderTarget(this.playerBeacon.target);await this.compilePrepared(this.playerBeacon.maskScene,this.camera);
    this.renderer.setRenderTarget(this.tier==='high'?warmTarget:null);this.renderer.toneMapping=this.tier==='high'?T.NoToneMapping:T.ACESFilmicToneMapping;
@@ -1487,7 +1504,54 @@ export class DepthRenderer {
  }
  syncCorpse(id:number,x:number,y:number){this.frameRevision++;const corpse=this.corpses.find(c=>c.id===id);if(corpse){corpse.x=x/UNIT;corpse.y=y/UNIT;if(this.ragdolls.has(id))this.ragdolls.sync(id,x/UNIT,y/UNIT);else{corpse.model.root.position.x=x/UNIT;corpse.model.root.position.z=y/UNIT;}}}
  get roomLoading(){return this.assembling||this.roomWarmPending||this.recoveringGraphics;}
+
+ /** Cut back to the actual, prepared 042 and 043. Keep the final run node,
+  * crew state and input on the overload floor. The next ordinary draw
+  * selects its own world by key, including after a retry or context restore. */
+ private finalVault(scene:CampaignFrame,dt:number){
+  if(this.room!==this.rooms.get('passenger-vault'))this.loadRoom(this.vaultNode!);
+  this.captureRoomReflections(); // The context may have been lost since our first visit.
+  const reduced=!!this.motionQuery?.matches;
+  const hidden=this.scene.children.filter(o=>o.visible&&o!==this.world&&o!==this.lighting.root);
+  for(const o of hidden)o.visible=false;
+  try{
+   this.lighting.setMenu(false);
+   this.lighting.suppressCombatFeedback(this.muzzle);
+   this.lighting.setBlackout(false);
+   this.lighting.setPlayer(28,14,0,dt);
+   this.lighting.update(dt);
+   this.room.map!.update({time:scene.seconds,dt,reducedMotion:reduced,exitOpen:true,
+    cleared:true,snapExit:true,campaign:scene,incoming:[]});
+   this.storyCamera.apply(this.camera,scene,reduced);
+   this.renderer.shadowMap.needsUpdate=this.firstMapFrame;
+   this.firstMapFrame=false;
+   this.post.setReducedMotion(reduced);
+   this.post.setFocus?.(8,false);
+   this.post.beginCombatOutlines();
+   this.post.finishCombatOutlines(dt);
+   this.post.render(dt);
+  }finally{for(const o of hidden)o.visible=true;}
+ }
+
  render(game:DepthGame,delta:number,menu=false,frameMs?:number,fastDisplay=false){
+  this.storyCamera.resetLens(this.camera,this.player);
+  const scene=!menu&&game.campaign?.quiet?game.campaign:undefined;
+  const memorial=!!game.campaign&&game.status==='complete';
+  if(memorial||scene?.stage==='finale'&&['core-pear','core-window','detonate','names','orchard'].includes(scene.beat)){
+   if(this.roomLoading)return;
+   this.renderer.info.reset();
+   if(memorial||scene?.beat==='orchard'){
+    this.orchard.pose(this.viewportWidth/this.viewportHeight,scene?.seconds??7.5,!!this.motionQuery?.matches);
+    this.renderer.render(this.orchard.scene,this.orchard.camera);
+   }else if(scene?.beat==='core-pear')this.finalVault(scene,game.status==='paused'?0:Math.min(delta,.05));
+   else if(scene){
+    this.lastLight.pose(this.viewportWidth/this.viewportHeight,scene.beat,scene.seconds,
+     !!this.motionQuery?.matches,this.options.flashIntensity);
+    this.renderer.render(this.lastLight.scene,this.lastLight.camera);
+   }
+   this.frameQueue.submitted(frameMs);
+   return;
+  }
   // An explicit load from the application already cleared room-owned state.
   // Bind that new room to its first snapshot without queuing a duplicate warmup.
   // Infinite advances through ordinary perk nodes without leaving this deck.
@@ -1530,10 +1594,10 @@ export class DepthRenderer {
   this.floorChoiceMarkers.updateReserve(game.geometry.breaches,UNIT,realDt);
   this.floorChoiceMarkers.recovery.update(menu?undefined:game.recoveryGrille??game.encounterHatch,game.elapsed,this.room.map?.lowRecoveryGuard);
   this.room.map?.updateShutter?.(menu?undefined:game.relayShutterFrame);
-  this.floorChoiceMarkers.update(menu?[]:game.floorControls,game.geometry.breaches,UNIT,menu?undefined:game.siege,menu?undefined:game.relayShelter);
+  this.floorChoiceMarkers.update(menu||scene?[]:game.floorControls,game.geometry.breaches,UNIT,menu?undefined:game.siege,menu?undefined:game.relayShelter);
   const holdGrace=menu?undefined:(game as DepthGame & {storyHoldGrace?:StoryHoldGrace}).storyHoldGrace;
   this.floorChoiceMarkers.updateStoryHold(holdGrace,game.floorControls,UNIT,realDt,game.roomRevision);
-  this.siegeBoundary.update(menu?null:game.siege,p,enemies);
+  this.siegeBoundary.update(menu||scene?null:game.siege,p,enemies);
   this.pincerPresentation.update(game, UNIT, realDt, menu);
   const bossFrame = game.boss.snapshot;
   const bossWeight = !menu && bossFrame.active && !bossFrame.defeated;
@@ -1550,7 +1614,7 @@ export class DepthRenderer {
    const aimPoint = game.currentAimPoint;
    const aimDistance = aimPoint ? Math.hypot(aimPoint.x - p.x, aimPoint.y - p.y) / UNIT : undefined;
    // Rapid automatic retargeting can reverse the marine's facing several times per second.
-   if (game.infiniteAssists?.autoFire) this.aimOffsetTarget.set(0, 0);
+   if (scene||game.infiniteAssists?.autoFire) this.aimOffsetTarget.set(0, 0);
    else aimLeadOffset(aimPoint ? Math.atan2(aimPoint.y - p.y, aimPoint.x - p.x) : p.angle, reducedMotion, this.aimOffsetTarget, aimDistance);
    this.cameraRig.updateAimOffset(dt, this.aimOffsetTarget.x, this.aimOffsetTarget.y, reducedMotion);
    bossFocusOffset(p.x / UNIT, p.y / UNIT, bossFrame.x / UNIT, bossFrame.y / UNIT, bossWeight, this.bossOffsetTarget);
@@ -1599,9 +1663,11 @@ export class DepthRenderer {
   }
   this.crowdRim+=((closeEnemies>=3?1:0)-this.crowdRim)*(1-Math.exp(-dt*12));
   this.player.setCrowdRim?.(this.crowdRim);
+  if(scene)this.player.setAimPitch?.(scene.unarmed?-.57:-.32);
   this.playerVelocity.x=p.vx;this.playerVelocity.y=p.vy;
-  if(!this.ragdolls.has(-2147483648))this.player.animate(this.time,p.moving?1:0,p.angle,this.recoil,combat.reloading?Math.max(.001,1-combat.reloadRemainingMs/combat.reloadDurationMs):0,this.playerVelocity,abilities?.slots);
+  if(!this.ragdolls.has(-2147483648))this.player.animate(this.time,p.moving?1:0,p.angle,this.recoil,!scene&&combat.reloading?Math.max(.001,1-combat.reloadRemainingMs/combat.reloadDurationMs):0,this.playerVelocity,abilities?.slots);
   this.recoil=Math.max(0,this.recoil-dt*(WEAPON_MOTION[this.recoilWeapon]?.returnRate??14));
+  if(scene)this.storyCamera.pose(scene,this.player,!!this.motionQuery?.matches);
   // M10: one articulated marine death; native killing direction, retained physics owner.
   if(combat.dead&&!this.marineDeathStarted){
    this.marineDeathStarted=true;
@@ -1774,12 +1840,12 @@ export class DepthRenderer {
   if(!menu&&!blackout)this.remains.contacts(this.contacts);
   this.contacts.end();
   this.contacts.mesh.visible=this.graphicsAblation!=='contacts';
-  const reducedMotion=!!this.motionQuery?.matches,exitOpen=game.escortExitOpen||intermission;
+  const reducedMotion=!!this.motionQuery?.matches,exitOpen=game.escortExitOpen||intermission||!!scene?.current?.opensDoor;
   this.atmosphere.update(dt,this.camera);this.backdrop?.update(dt,this.focus);this.arena?.update(dt,this.options.flashIntensity,reducedMotion);
   updateExitSignal(this.room.exit,this.time,exitOpen,reducedMotion);
   // Intermissions freeze the map clock. A cached room can still have its last exit pose.
   const snapExit=this.firstMapFrame||intermission||reducedMotion;
-  const casterMoved=this.room.map?.update({time:this.time,dt,exitOpen,reducedMotion,incoming:game.incoming,snapExit,
+  const casterMoved=this.room.map?.update({time:this.time,dt,exitOpen,reducedMotion,incoming:game.incoming,snapExit,campaign:menu?undefined:game.campaign,
    encounterProgress:this.room.map.encounterProgress&&!menu?game.encounterProgress:undefined,
    cleared:!menu&&game.expedition.run.completedNodeIds.length>game.node.depth});
   this.firstMapFrame=false;
@@ -1824,6 +1890,10 @@ export class DepthRenderer {
    }
    hud.refreshFit(this.camera, this.screenPoint);
    this.focus.copy(this.cameraRig.focus);
+  }
+  if(scene){
+   this.storyCamera.weapon(scene,this.player);
+   this.storyCamera.apply(this.camera,scene,reducedMotion);
   }
   // PERF13: submit actors only inside the final camera's conservative pose sphere.
   this.actorPoseFrustum.setFromProjectionMatrix(this.actorPoseMatrix.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse));
@@ -1951,11 +2021,11 @@ export class DepthRenderer {
   submitInstances(this.rocketMesh,rocketCount);
   submitInstances(this.grenadeMesh,grenadeCount);
   submitInstances(this.plasmaMesh,plasmaCount);
-  this.buildSignature?.update(look,p.x/UNIT,p.y/UNIT,dt,!menu&&!game.combat.snapshot.dead,this.tier==='low',!!this.motionQuery?.matches);
+  this.buildSignature?.update(look,p.x/UNIT,p.y/UNIT,dt,!menu&&!scene&&!game.combat.snapshot.dead,this.tier==='low',!!this.motionQuery?.matches);
 
   const revealed=game.savedArmourReveal;
   this.pickupInstances?.update(visiblePickups,this.time,revealed&&{id:revealed.id,age:game.elapsed-revealed.at},!!this.motionQuery?.matches);
-  if(this.pickupInstances)this.pickupInstances.root.visible=!menu;
+  if(this.pickupInstances)this.pickupInstances.root.visible=!menu&&!scene;
   // Rebuilt maps keep their key even on Low. Rate-limit moving casters, but
   // flush the last pose when motion stops or the map clock freezes.
   if(casterMoved)this.mapShadowPending=true;
@@ -1981,7 +2051,7 @@ export class DepthRenderer {
   this.post.finishCombatOutlines(deathDt);
   try{
    this.roomDepth.update(!menu&&this.tier==='high');
-   const hidden=menu||combat.dead;
+   const hidden=menu||combat.dead||!!scene;
    const reveal=this.graphicsAblation!=='silhouette';
    this.playerBeacon.update(this.player.root,p.angle,hidden,this.effects.warningNear(p.x/UNIT,p.y/UNIT),dt,blackout,reveal);
    // The mask needs this frame's pose and depth. Draw it before presentation
@@ -2000,7 +2070,7 @@ export class DepthRenderer {
     this.playerBeacon.renderMask(this.renderer, this.camera, p, this.player.height,
      this.post.sceneDepthTexture, this.post.sceneGeometryTexture, rigAccent(rig));
    });
-   const activeSupport=!menu&&(game.status==='playing'||game.status==='paused');
+   const activeSupport=!menu&&!scene&&(game.status==='playing'||game.status==='paused');
    const site=activeSupport?game.supportSalvage:undefined;
    const mark=activeSupport?game.supportReturnMark:undefined;
    const markedId=mark&&mark.remainingMs>0?mark.id:undefined;
@@ -2037,9 +2107,14 @@ export class DepthRenderer {
 
  private captureRoomReflections(){
   if(!this.reflection||this.reflection.texture)return;
-  // A reused map may still have the previous run's hot materials.
+  // A retained world can still be in the middle of a projection, a
+  // key turn or a reactor surge after a context restore. Keep those
+  // transient states out of the static room reflection.
   const map=this.room.map;
-  if(map?.encounterProgress)map.update({time:0,dt:0,exitOpen:false,reducedMotion:true,incoming:[],snapExit:true,cleared:false});
+  if(map){
+   map.update({time:0,dt:0,exitOpen:false,reducedMotion:true,incoming:[],snapExit:true,cleared:false});
+   this.firstMapFrame=true;
+  }
   const excluded=this.scene.children.filter(object=>object!==this.world&&object!==this.lighting.root&&object!==this.arena?.root);
   excluded.push(this.lighting.lamp.root,this.lighting.pool.root,this.lighting.blast);
   const storyParticles=this.world.getObjectByName('source-anchored-story-particles');if(storyParticles)excluded.push(storyParticles);
@@ -2088,5 +2163,5 @@ export class DepthRenderer {
   for(const[id,mesh]of this.poolMeshes)if(!poolIds.has(id)){mesh.geometry.dispose();mesh.material.dispose();mesh.removeFromParent();this.poolMeshes.delete(id);}
  }
  private clearPools(){for(const mesh of this.poolMeshes.values()){mesh.geometry.dispose();mesh.material.dispose();mesh.removeFromParent();}this.poolMeshes.clear();}
- dispose(){if(this.disposed)return;this.disposed=true;this.bodyImpacts.dispose();for(const room of this.rooms.values())room.physics.onContact=undefined;this.frameQueue.reset();this.pincerPresentation.dispose();this.conditionVisuals.dispose();this.siegeBoundary.dispose();this.supportSetup.dispose();this.stationMarkers.dispose();this.settlementMarks.dispose();this.flightDeckMarker.dispose();this.surveyPostMarker.dispose();this.floorChoiceMarkers.dispose();for(const room of this.rooms.values())room.dispose();this.rooms.clear();this.deckMaps.dispose();this.remains.dispose();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.corpseIds?.clear();for(const model of this.actors.values())this.actorPool.release(model);this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;this.clearPools();this.practicalPools?.dispose();this.arena?.dispose();this.title?.dispose();this.backdrop?.dispose();this.atmosphere.dispose();this.lighting.dispose();this.contacts.dispose();this.afflictions.dispose();this.actorPool.dispose();this.healthBars.dispose();this.pickupInstances?.dispose();this.buildSignature?.dispose();this.playerBeacon?.dispose();this.effects.dispose();this.interimAbilities.dispose();for(const model of [this.player,this.menuMarine,this.menuAlien])if(model){model.stop?.();disposeModel(model.root);}if(this.projectileMeshes){for(const mesh of this.projectileMeshes){mesh.geometry?.dispose();mesh.removeFromParent();}}this.projectileMaterial?.dispose();for(const object of this.warning.children)if(object instanceof T.Mesh){object.geometry.dispose();(object.material as T.Material).dispose();}this.canvas.removeEventListener('webglcontextlost',this.loseGraphics);this.canvas.removeEventListener('webglcontextrestored',this.restoreGraphics);this.motionQuery?.removeEventListener('change',this.motionChanged);this.reflection.dispose();this.post.dispose();this.materialWarmup?.dispose();this.contextResources?.invalidate();this.renderer.dispose();this.surfaces.dispose();}
+ dispose(){if(this.disposed)return;this.disposed=true;this.lastLight.dispose();this.orchard.dispose();this.bodyImpacts.dispose();for(const room of this.rooms.values())room.physics.onContact=undefined;this.frameQueue.reset();this.pincerPresentation.dispose();this.conditionVisuals.dispose();this.siegeBoundary.dispose();this.supportSetup.dispose();this.stationMarkers.dispose();this.settlementMarks.dispose();this.flightDeckMarker.dispose();this.surveyPostMarker.dispose();this.floorChoiceMarkers.dispose();for(const room of this.rooms.values())room.dispose();this.rooms.clear();this.deckMaps.dispose();this.remains.dispose();for(const c of this.corpses)this.actorPool.release(c.model);this.corpses=[];this.corpseIds?.clear();for(const model of this.actors.values())this.actorPool.release(model);this.actors.clear();for(const n of this.nests.values())disposeModel(n);this.nests.clear();if(this.queen)this.actorPool.release(this.queen);this.queen=null;this.clearPools();this.practicalPools?.dispose();this.arena?.dispose();this.title?.dispose();this.backdrop?.dispose();this.atmosphere.dispose();this.lighting.dispose();this.contacts.dispose();this.afflictions.dispose();this.actorPool.dispose();this.healthBars.dispose();this.pickupInstances?.dispose();this.buildSignature?.dispose();this.playerBeacon?.dispose();this.effects.dispose();this.interimAbilities.dispose();for(const model of [this.player,this.menuMarine,this.menuAlien])if(model){model.stop?.();disposeModel(model.root);}if(this.projectileMeshes){for(const mesh of this.projectileMeshes){mesh.geometry?.dispose();mesh.removeFromParent();}}this.projectileMaterial?.dispose();for(const object of this.warning.children)if(object instanceof T.Mesh){object.geometry.dispose();(object.material as T.Material).dispose();}this.canvas.removeEventListener('webglcontextlost',this.loseGraphics);this.canvas.removeEventListener('webglcontextrestored',this.restoreGraphics);this.motionQuery?.removeEventListener('change',this.motionChanged);this.reflection.dispose();this.post.dispose();this.materialWarmup?.dispose();this.contextResources?.invalidate();this.renderer.dispose();this.surfaces.dispose();}
 }

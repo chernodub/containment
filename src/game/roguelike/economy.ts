@@ -10,6 +10,8 @@ export const GUARDIAN_ROUTES = {
  brood: {name:'Brood route', fight:'Matron interception', banner:'Matron intercepts'},
 } as const;
 export type GuardianRoute = keyof typeof GUARDIAN_ROUTES;
+/** The Armory holds the other guardian from the coolant plant contract. */
+export const armoryGuardian = (route?: GuardianRoute) => route === 'brood' ? 'warden' : 'matron';
 export const GUARDIAN_SUPPLY_DEPTH = 7;
 export const GUARDIAN_SUPPLIES = {
  'plate-breaker': {weapon:'plasma', rounds:24, name:'Plasma cells', guidance:'Strip the Warden’s plates before the escort closes.'},

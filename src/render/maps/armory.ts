@@ -1,4 +1,6 @@
 import * as T from 'three';
+import type {SceneUpdate} from './campaignProps';
+import {wardensThrow} from './watchPost';
 import type {MapBuilder,MapLight} from './contract';
 import {finishArmoryDeck} from './armoryDeck';
 import {lightCeiling} from './light';
@@ -24,10 +26,12 @@ export const armory:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
  let exit:ReturnType<typeof slidingDoor>|undefined;
+ let lock:SceneUpdate|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
   finishArmoryDeck(model);
   shine(model,'rack-lenses',2.6);
+  lock=wardensThrow(model,LIGHT.washes!);
   exit=slidingDoor(model,1.55);
  });
 
@@ -47,7 +51,9 @@ export const armory:MapBuilder=plan=>{
    {x:90/U,y:2.7,z:435/U,color:0xffaa54,power:112,distance:4.29},
    {x:445/U,y:2.27,z:439/U,color:0xffae5d,power:83,distance:3.58},
   ],
-  update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
+  update(frame){
+   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   lock?.(frame);
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    leak.update(reducedMotion?0:time);
    glow.update(time,dt,incoming,reducedMotion);

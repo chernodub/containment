@@ -358,7 +358,7 @@ export class BoonVisuals {
     this.flashScale = Math.max(0, Math.min(1, flashScale));
     this.activeFrustum = frustum;
     this.activeLive = false;
-    if (!game || dt <= 0 || game.status !== 'playing') return;
+    if (!game || dt <= 0 || game.status !== 'playing' || game.inScene) return;
 
     this.phase += dt * (this.reducedMotion ? 0.35 : 1);
     const auraHdr = 0.94 + 0.12 * this.flashScale;

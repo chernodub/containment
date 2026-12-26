@@ -1,7 +1,9 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import type {MapBuilder,MapLight,MapWash} from './contract';
+import {DISH} from '../../game/campaign/screenplay';
+import type {MapBuilder,MapFrame,MapLight,MapWash} from './contract';
 import {slidingDoor} from './door';
+import {articulate,pivot,pose} from './hardware';
 import {hatchGlow} from './hatches';
 import {litByMap,setMapWashes} from './light';
 import {cameraSwivel,loadMapModel,shine} from './model';
@@ -82,6 +84,149 @@ function finishPlates(model:T.Group){
  plates.material=m;
 }
 
+/** The reflector and its three feed struts share the optical axis, all
+ * riding the one transverse pin through the drive. The fork stays put. */
+function trackingArray(model:T.Group,indicators:T.MeshBasicMaterial){
+ const vertex=new T.Vector3(665/U,-3.015,366/U);
+ const axis=new T.Vector3(-.415,.765,-.485).normalize();
+ const axle=new T.Vector3().crossVectors(new T.Vector3(0,1,0),axis).normalize();
+ const centre=vertex.clone().addScaledVector(axis,-.52);
+ const dish=pivot('tracking-array',centre.x,centre.y,centre.z);
+ // The spanner grips the hex on the sloping porcelain cheek. Its jaw,
+ // keeper and rivet travel around the spindle, clear of the brass race.
+ const slope=Math.SQRT1_2,normal=new T.Vector3(0,slope,slope);
+ const wheel=pivot('receiver-spanner',295/U-.23,1.44875+.16*slope,613/U-.16*slope);
+ const skew=T.MathUtils.degToRad(38),c=Math.cos(skew),s=Math.sin(skew);
+ const active=articulate(model,[dish,wheel],(p,finish,ink)=>{
+  if(p.y>.7&&p.y<2.1&&p.z>18.35&&p.z<20.12&&p.x>8.3&&p.x<10.1){
+   const u=p.x-wheel.position.x,v=(p.y-wheel.position.y-p.z+wheel.position.z)*slope;
+   const height=(p.y-wheel.position.y+p.z-wheel.position.z)*slope;
+   if(height<.076||height>.304)return;
+   const x=u*c+v*s,y=-u*s+v*c;
+   if(finish==='metal'&&u*u+v*v<.268**2)return wheel;
+   if((finish==='paint'||(finish==='metal'&&height>.12))&&Math.abs(x)<.126&&y> -1.18&&y<-.10)return wheel;
+   return;
+  }
+  if(p.y>-.36||p.x<17||p.x>24||p.z<8||p.z>15)return;
+  p.sub(vertex);
+  const height=p.dot(axis),r2=p.lengthSq()-height*height;
+  if(r2>2.117**2||height>3.01)return;
+  // The aft stub fits inside the bearing. Exclude its fixed copper elbow.
+  if(finish==='metal'?(height>-.24||height>-.59&&r2<.36**2&&ink.r<.25):height>-.12)return dish;
+ },['static','reply']);
+
+ // The transmitter illuminates the actual reflector petals. Each outward
+ // sweep dies at the rim. The first reply travels in the opposite direction.
+ const carrier=new T.Uniform(new T.Vector3());
+ let horn:T.MeshBasicMaterial|undefined;
+ for(const mesh of dish.children){
+  if(!(mesh instanceof T.Mesh))continue;
+  const source=mesh.material;
+  if(source.name==='glow'){
+   horn=new T.MeshBasicMaterial({name:'feed-horn'});
+   mesh.material=horn;
+   continue;
+  }
+  const m=litByMap(source.clone() as T.MeshStandardMaterial);
+  const compile=m.onBeforeCompile,key=m.customProgramCacheKey();
+  m.customProgramCacheKey=()=>key+':meridian-reflector';
+  m.onBeforeCompile=(shader,renderer)=>{
+   compile.call(m,shader,renderer);
+   shader.uniforms.carrier=carrier;
+   shader.vertexShader='varying float dishRadius;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+    #include <project_vertex>
+    dishRadius=length(cross(position,normalize(vec3(-.415,.765,-.485))));
+   `);
+   shader.fragmentShader='uniform vec3 carrier; varying float dishRadius;\n'
+    +shader.fragmentShader.replace('#include <color_fragment>',`
+     #include <color_fragment>
+     float band=1.-smoothstep(0.,.39,abs(dishRadius-carrier.y));
+     vec3 signal=mix(vec3(.13,.58,1.),vec3(.18,1.,.57),carrier.z);
+     totalEmissiveRadiance+=signal*(carrier.x*(.16+1.85*band));
+    `);
+  };
+  mesh.material=m;
+ }
+ // Only the operator's panel transmits. The whole chamber, including the
+ // corridors behind the pressure doors, acknowledges a returning packet.
+ const reply=new T.Uniform(new T.Vector2(-1,-1));
+ const compile=indicators.onBeforeCompile,key=indicators.customProgramCacheKey();
+ indicators.customProgramCacheKey=()=>key+':meridian-reply';
+ indicators.onBeforeCompile=(shader,renderer)=>{
+  compile.call(indicators,shader,renderer);
+  shader.uniforms.reply=reply;
+  shader.vertexShader='uniform vec2 reply;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+   #include <project_vertex>
+   if(reply.x>=0.){
+    vec2 lamp=(modelMatrix*vec4(transformed,1.)).xz;
+    float d=distance(lamp,vec2(9.22,19.16));
+    float receive=smoothstep(.04,.31,reply.y-.036*d);
+    vec3 outbox=mix(vColor.rgb*.018,vec3(1.,.37,.074)*reply.x,1.-smoothstep(3.,4.1,d));
+    vColor.rgb=mix(outbox,4.7*vColor.rgb,receive);
+   }
+  `);
+ };
+ const consoleLight={x:10.45,z:19,width:3.3,depth:2.2,soft:3.5,color:0xff9b54,strength:1.55};
+ const bowl={x:vertex.x,z:vertex.z,width:3.8,depth:3.6,soft:2.2,color:0x79cbff,strength:1};
+ const outgoing=[consoleLight,bowl];
+ const answer=REPLY.map(wash=>({...wash}));
+ const smooth=T.MathUtils.smoothstep;
+ let pitch=-1,handle=-1,ordinary:boolean|undefined;
+ return ({campaign:scene,reducedMotion:reduced,time,snapExit,cleared}:MapFrame)=>{
+  const changed=active(!!scene);
+  if(!scene){
+   if(changed||ordinary!==cleared||snapExit){
+    setMapWashes(cleared?REPLY:LIGHT.washes);
+    indicators.color.setScalar(cleared?4.7:.018);
+    ordinary=cleared;
+    reply.value.x=-1;
+   }
+   return changed;
+  }
+  const {beat,stage,seconds}=scene;
+  const grip=beat==='uplink-aim'?0:beat==='uplink-wheel'&&!reduced?smooth(seconds,.43,.88):1;
+  const aligned=beat==='uplink-aim'||beat==='uplink-wheel'?0:beat==='uplink-track'?(scene.bearing??0)/DISH.bearing:1;
+  // Direct handwheel input remains visible with camera motion disabled.
+  const tilt=T.MathUtils.degToRad(DISH.bearing)*(1-aligned);
+  const moved=changed||tilt!==pitch||grip!==handle;
+  if(changed||tilt!==pitch){
+   pitch=tilt;
+   dish.quaternion.setFromAxisAngle(axle,pitch);
+   pose(dish);
+  }
+  if(changed||grip!==handle){
+   handle=grip;
+   wheel.quaternion.setFromAxisAngle(normal,-1.117*handle);
+   pose(wheel);
+  }
+  const sent=beat==='uplink-warning'||beat==='uplink-guard'||stage==='combat'||stage==='after';
+  const received=stage==='after'||(stage==='combat'&&cleared);
+  const ack=!received?-1:reduced||beat!=='uplink-ack'?3:seconds;
+  const clock=stage==='combat'?time:seconds;
+  const wave=sent?(stage==='combat'?.38:.93):.48*smooth(aligned,.53,1);
+  const inbound=smooth(ack,0,.24);
+  const radius=reduced?4:received?2.75-3.5*ack:3.25*((clock*.97)%1)-.55;
+  carrier.value.set(wave*(1-.82*smooth(ack,.8,1.47)),radius,inbound);
+  horn?.color.setRGB(.4,2.4+3.1*inbound,5.6-2.8*inbound).multiplyScalar(.02+aligned+wave);
+  indicators.color.setScalar(1);
+  reply.value.set(.31+1.7*aligned+wave,ack);
+  consoleLight.strength=1.45+1.73*wave;
+  bowl.strength=.32+.91*aligned+1.05*wave;
+  if(received){
+   for(let i=0;i<answer.length;i++){
+    const t=smooth(ack,.08+i*.38,.87+i*.38);
+    const from=outgoing[i],to=REPLY[i],wash=answer[i];
+    wash.x=T.MathUtils.lerp(from.x,to.x,t);wash.z=T.MathUtils.lerp(from.z,to.z,t);
+    wash.width=T.MathUtils.lerp(from.width,to.width,t);wash.depth=T.MathUtils.lerp(from.depth,to.depth,t);
+    wash.soft=T.MathUtils.lerp(from.soft,to.soft,t);
+    wash.strength=T.MathUtils.lerp(from.strength,to.strength,t)+(reduced?0:1.6*Math.sin(Math.PI*t));
+   }
+  }
+  setMapWashes(received?answer:outgoing);
+  return moved;
+ };
+}
+
 export const transmissionChamber:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
@@ -90,8 +235,7 @@ export const transmissionChamber:MapBuilder=plan=>{
  root.add(glow.mesh,stars());
  let door:ReturnType<typeof slidingDoor>|undefined;
  let swivel:ReturnType<typeof cameraSwivel>|undefined;
- let indicators:T.MeshBasicMaterial|undefined;
- let answered:boolean|undefined;
+ let tracking:ReturnType<typeof trackingArray>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
   door=slidingDoor(model,1.78,'z');
@@ -116,13 +260,14 @@ export const transmissionChamber:MapBuilder=plan=>{
   });
   // A single shared set of lenses on the receiver, returns and passage.
   shine(model,'reply',1);
+  let indicators:T.MeshBasicMaterial|undefined;
   model.getObjectByName('reply')?.traverse(o=>{
    if(o instanceof T.Mesh&&o.material.name==='glow'){
     indicators=o.material;
     o.material.color.setScalar(.018);
    }
   });
-  answered=undefined;
+  if(indicators)tracking=trackingArray(model,indicators);
  });
 
  return {
@@ -132,17 +277,13 @@ export const transmissionChamber:MapBuilder=plan=>{
    {x:1127/U,y:2.7,z:500/U,color:0xb1e5ff,power:26,distance:6.4},
   ],
   sealedGates:{x:1141/U,z:564/U,yaw:Math.PI/2,halfWidth:55/U,depthScale:.46,timer:[1118/U,.027,500/U]},
-  update({time,dt,incoming,reducedMotion,exitOpen,snapExit,cleared}){
-   // The map clock stops at clearance. A room or quality change can also reset the shared washes.
-   if(cleared!==answered||snapExit){
-    setMapWashes(cleared?REPLY:LIGHT.washes);
-    indicators?.color.setScalar(cleared?4.7:.018);
-    answered=cleared;
-   }
+  update(frame){
+   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   const moved=tracking?.(frame)??false;
    const eyeMoved=swivel?.(reducedMotion?-.38:-.38+.27*Math.sin(time*.58),snapExit)??false;
    const doorMoved=door?.update(dt,exitOpen,snapExit)??false;
    glow.update(time,dt,incoming,reducedMotion);
-   return doorMoved||eyeMoved;
+   return doorMoved||eyeMoved||moved;
   },
   dispose(){
    glow.dispose();

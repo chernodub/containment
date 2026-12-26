@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {getStaticColliderParts,setStaticColliderParts} from '../StaticColliderParts';
-import type {MapBuilder} from './contract';
+import type {MapBuilder,MapFrame} from './contract';
+import {hardware,pose} from './hardware';
 import {litByMap} from './light';
 import {slidingDoor} from './door';
 import {hatchGlow} from './hatches';
@@ -111,6 +112,115 @@ function sealGlass(model:T.Group){
  }
 }
 
+/** A shorting link between the two ceramic test sockets in bench.py.
+ * The loop is deliberately a different colour from the ship's live bus. */
+function safetyJumper(){
+ const pieces:[T.BufferGeometry,number][]=[];
+ for(const x of [-.215,.215]){
+  pieces.push(
+   [new T.CylinderGeometry(.053,.046,.14,10).translate(x,.103,0),0xc98e4c],
+   [new T.CylinderGeometry(.091,.091,.14,12).translate(x,.167,0),0xe5e6da],
+   [new T.CylinderGeometry(.085,.096,.06,12).translate(x,.236,0),0x293533],
+   [new T.CylinderGeometry(.058,.075,.09,10).translate(x,.292,0),0xe98221],
+  );
+ }
+ const loop=new T.CatmullRomCurve3([
+  new T.Vector3(-.215,.30,0),new T.Vector3(-.187,.449,.057),
+  new T.Vector3(0,.511,.123),new T.Vector3(.177,.439,.061),new T.Vector3(.215,.30,0),
+ ]);
+ pieces.push([new T.TubeGeometry(loop,18,.041,8),0xe98221]);
+ const jumper=hardware('diagnostic-jumper',pieces);
+ jumper.visible=false;
+ return jumper;
+}
+
+/** Light the physical hull, deck cross-sections and eighteen inset heel
+ * beacons of the cutaway. The probe's own live input never turns red. */
+function purgeProjection(model:T.Group){
+ const jumper=safetyJumper();
+ model.add(jumper);
+ // Purge front, edge gain, berth pulse, return to live telemetry.
+ const signal=new T.Uniform(new T.Vector4(-1,0,0,0));
+ const seen=new Set<T.Material>();
+ function project(o:T.Object3D){
+  if(!(o instanceof T.Mesh)||o.material.transparent||seen.has(o.material))return;
+  const m=o.material as T.Material;
+  seen.add(m);
+  const lit=m instanceof T.MeshStandardMaterial;
+  const compile=m.onBeforeCompile,key=m.customProgramCacheKey();
+  m.customProgramCacheKey=()=>key+':purge-projection';
+  m.onBeforeCompile=(shader,renderer)=>{
+   compile.call(m,shader,renderer);
+   shader.uniforms.purge=signal;
+   const declarations='uniform vec4 purge;\n'+(lit?'varying float heated;\n':'');
+   shader.vertexShader=declarations+shader.vertexShader.replace('#include <project_vertex>',`
+    #include <project_vertex>
+    ${lit?'heated=0.;':''}
+    if(purge.x>0.){
+     vec3 local=(modelMatrix*vec4(transformed,1.)).xyz-vec3(8.96875,1.81,11.3925);
+     // Undo the roll of the model on its trunnions. Follow the three deck
+     // rows separately so the cryo lamps go one berth at a time.
+     vec2 radial=mat2(.62161,.78333,-.78333,.62161)*local.yz;
+     float at=local.x+8.96875-.23*radial.x;
+     float reached=smoothstep(at-.093,at+.093,purge.x);
+     ${lit?`
+      bool shell=local.x> -3.2&&local.x<3.22&&dot(radial,radial)<.917&&local.y>-.913;
+      bool engine=local.x> -3.56&&local.x< -1.19
+        &&distance(vec2(abs(radial.x),radial.y),vec2(1.133,.21))<.32;
+      if(shell||engine){
+       float edge=1.-smoothstep(.0,.45,abs(at-purge.x));
+       heated=reached*(.18+edge*purge.y)*(1.-purge.w);
+       vec3 hot=vec3(.42+.74*max(max(vColor.r,vColor.g),vColor.b),.029,.009);
+       vec3 live=vColor.rgb*vec3(.4,.9,1.1)+vec3(0.,.012,.025);
+       vColor.rgb=mix(mix(vColor.rgb,hot,reached),live,purge.w);
+      }`
+     :`
+      if(abs(local.x)<1.76&&local.y>.018&&local.y<.69&&abs(local.z)<.67){
+       vec3 projected=mix(vColor.rgb,vec3(.96,.006,.003),reached);
+       vColor.rgb=mix(projected,vec3(.007,.37,.077)*purge.z,purge.w);
+      }
+      if(distance(local,vec3(3.14,-.58,1.016))<.18)
+       vColor.rgb=vec3(.08,1.2,.73)*purge.z;`}
+    }
+   `);
+   if(lit)shader.fragmentShader='varying float heated;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+    #include <color_fragment>
+    totalEmissiveRadiance+=vec3(.87,.037,.006)*heated;
+   `);
+  };
+ }
+ model.getObjectByName('static')?.traverse(project);
+ model.getObjectByName('berths')?.traverse(project);
+ let last=-1;
+ return ({campaign:scene,reducedMotion:reduced,cleared}:MapFrame)=>{
+  const active=scene&&(scene.beat==='sim-run'||scene.beat==='sim-zero'||scene.beat==='sim-actual'||
+   scene.beat==='sim-audit'||(scene.stage==='combat'&&cleared));
+  const seconds=active?scene.beat==='sim-run'?scene.seconds:6:-1;
+  const seated=seconds<0?-1:reduced?1:T.MathUtils.smoothstep(seconds,0,.38);
+  if(active){
+   const {smoothstep:smooth,clamp}=T.MathUtils;
+   const progress=clamp((seconds-.27)/4.59,0,1);
+   const projected=scene.beat==='sim-run'||scene.beat==='sim-zero';
+   const live=projected?0:scene.beat==='sim-actual'&&!reduced?smooth(scene.seconds,0,.8):1;
+   // Match the vault's two beats under each berth. The jumper stays seated
+   // when the simulation is dismissed, even if the exchange was skipped.
+   const phase=scene.seconds%1.02;
+   const pulse=projected||reduced||scene.stage==='combat'?0:
+    smooth(phase,0,.046)*(1-smooth(phase,.046,.2))+.64*smooth(phase,.18,.23)*(1-smooth(phase,.23,.39));
+   signal.value.set(5.1+7.4*progress,reduced?0:.79,1.05+1.63*pulse,live);
+  }else signal.value.x=-1;
+  if(seated===last)return false;
+  last=seated;
+  jumper.visible=seated>=0;
+  if(jumper.visible){
+   jumper.position.set(287/U+2.495,1.174+.62*(1-seated),370/U+.97+.54*(1-seated));
+   jumper.rotation.x=.24435+.27*(1-seated);
+   pose(jumper);
+  }
+  return true;
+ };
+}
+
 export const diagnosticGallery:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
@@ -119,6 +229,7 @@ export const diagnosticGallery:MapBuilder=plan=>{
  root.add(glow.mesh);
  let door:ReturnType<typeof slidingDoor>|undefined;
  let swivel:ReturnType<typeof cameraSwivel>|undefined;
+ let projection:ReturnType<typeof purgeProjection>|undefined;
  const ready=loadMapModel(plan.id).then(model=>{
   root.add(model);
   door=slidingDoor(model,1.82);
@@ -127,6 +238,7 @@ export const diagnosticGallery:MapBuilder=plan=>{
   shine(model,'berths',3.3);
   finishDeck(model);
   sealGlass(model);
+  projection=purgeProjection(model);
  });
  return {
   root,state:'ready',ready,
@@ -146,11 +258,13 @@ export const diagnosticGallery:MapBuilder=plan=>{
    {x:24.0025,y:2.49,z:-.2375,color:0xaadfff,power:41,distance:3.95},
    {x:1194/U,y:2.17,z:536/U,color:0x91f5de,power:47,distance:3.38},
   ],
-  update({time,dt,incoming,reducedMotion,exitOpen,snapExit}){
+  update(frame){
+   const {time,dt,incoming,reducedMotion,exitOpen,snapExit}=frame;
+   const moved=projection?.(frame)??false;
    const eyeMoved=swivel?.(reducedMotion?0:.14*Math.sin(time*.66),snapExit)??false;
    const doorMoved=door?.update(dt,exitOpen,snapExit)??false;
    glow.update(time,dt,incoming,reducedMotion);
-   return doorMoved||eyeMoved;
+   return doorMoved||eyeMoved||moved;
   },
   dispose(){
    glow.dispose();

@@ -1,4 +1,6 @@
 import * as T from 'three';
+import type {SceneUpdate} from './campaignProps';
+import {arrivalSunset} from './valeArrival';
 import type {MapBuilder,MapLamp,MapLight} from './contract';
 import {lightCeiling,litByMap,type Opening} from './light';
 import {loadMapModel,shine} from './model';
@@ -313,6 +315,7 @@ export const communalAtrium:MapBuilder=plan=>{
  root.name='map-'+plan.id;
 
  let exit:ReturnType<typeof slidingDoor>|undefined;
+ let table:SceneUpdate|undefined;
  const clock=new T.Uniform(0);
  const emitters:{color:T.Color;steady:T.Color}[]=[];
 
@@ -331,6 +334,7 @@ export const communalAtrium:MapBuilder=plan=>{
     emitters.push({color,steady:color.clone()});
    }
   });
+  table=arrivalSunset(model,LIGHT.washes!);
   exit=slidingDoor(model,1.35,'x');
  });
 
@@ -360,7 +364,9 @@ export const communalAtrium:MapBuilder=plan=>{
   ready,
   light:LIGHT,
   lamps:LAMPS,
-  update({time,dt,exitOpen,snapExit,reducedMotion,incoming}){
+  update(frame){
+   const {time,dt,exitOpen,snapExit,reducedMotion,incoming}=frame;
+   table?.(frame);
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
    if(!reducedMotion)clock.value=time;
    const gain=reducedMotion?1:1+.07*Math.sin(time*.55);

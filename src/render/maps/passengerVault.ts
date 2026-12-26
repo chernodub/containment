@@ -2,6 +2,7 @@ import * as T from 'three';
 import type {MapBuilder,MapLight} from './contract';
 import {lightCeiling,litByMap,type Opening} from './light';
 import {loadMapModel,shine,type TintCopy} from './model';
+import {vaultCooling} from './vaultCooling';
 import {slidingDoor} from './door';
 import {coldVapour} from './vapour';
 import {hatchGlow} from './hatches';
@@ -107,6 +108,7 @@ export const passengerVault:MapBuilder=plan=>{
  const root=new T.Group();
  root.name='map-'+plan.id;
  let exit:ReturnType<typeof slidingDoor>|undefined;
+ let cooling:ReturnType<typeof vaultCooling>|undefined;
  const ready=loadMapModel(plan.id,sleeper).then(model=>{
   root.add(model);
   const deck=model.getObjectByName('vault-plating');
@@ -115,6 +117,7 @@ export const passengerVault:MapBuilder=plan=>{
   shine(model,'exit-lamp',5);
   shine(model,'life-lights',2.3);
   brightenPodLifeLights(model);
+  cooling=vaultCooling(model,LIGHT.washes!);
   exit=slidingDoor(model);
  });
 
@@ -151,13 +154,16 @@ export const passengerVault:MapBuilder=plan=>{
    // 4. West skid work light, spilling across the frost and condensate basket.
    {x:2.86,y:3.58,z:20.48,color:0x8beaff,power:215,distance:5.8},
   ],
-  update({time,dt,exitOpen,snapExit,reducedMotion,incoming}){
+  update(frame){
+   const {time,dt,exitOpen,snapExit,reducedMotion,incoming}=frame;
    const doorMoved=exit?.update(dt,exitOpen,snapExit)??false;
+   cooling?.update(frame);
    if(!reducedMotion)vapour.update(time);
    hatches.update(time,dt,incoming,reducedMotion);
    return doorMoved;
   },
   dispose(){
+   cooling?.dispose();
    vapour.dispose();
    hatches.dispose();
    const materials=new Set<T.Material>();

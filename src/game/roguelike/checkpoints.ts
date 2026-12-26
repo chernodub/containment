@@ -1,3 +1,6 @@
+import type { CampaignCheckpoint } from '../campaign/Meridian';
+import { sceneFor } from '../campaign/screenplay';
+import { ROOM_STORY_ROUTE } from './storyRooms';
 import { MAX_ACTIVE_ENEMIES } from '../constants';
 import { outfitResources } from './outfit';
 import { launchResources } from './launch';
@@ -132,6 +135,7 @@ export function paymentSignature(build: BuildState, id: string): string | undefi
 }
 
 export type ProtocolCheckpoint = RunCheckpoint & Readonly<{
+  campaign?: CampaignCheckpoint;
   protocolTriggers?:Partial<ProtocolTriggers>;
   lastProtocolOutcomes?:LastProtocolOutcomes;
   heldSpread?:HeldSpread;
@@ -219,7 +223,7 @@ const legacyThermalCoreOrders = (() => {
 
 function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const optional = ['abilities','stats','difficulty','pendingRigDrill','repairDecision','protocolTriggers','lastProtocolOutcomes','heldSpread','wagerCatalog','paymentHistory','unreadLessons','repeatReturnFit','repeatCore','repeatRecipe','retiredCards','rerollOwed'].filter(key=>Object.hasOwn(value,key));
+  const optional = ['campaign','abilities','stats','difficulty','pendingRigDrill','repairDecision','protocolTriggers','lastProtocolOutcomes','heldSpread','wagerCatalog','paymentHistory','unreadLessons','repeatReturnFit','repeatCore','repeatRecipe','retiredCards','rerollOwed'].filter(key=>Object.hasOwn(value,key));
   if (!exactRecord(value, ['version', 'savedAt', 'run', 'build', 'resources', ...optional]) || !isValidCheckpointExtensions(value) ||
     value.version !== 1 || !boundedNumber(value.savedAt, 0, Number.MAX_SAFE_INTEGER, true) ||
     !validRun(value.run) ||
@@ -227,6 +231,18 @@ function validCheckpoint(value: unknown): value is ProtocolCheckpoint {
     !isValidBuildState(value.build) ||
     !isValidRunResources(value.resources) || value.resources.health <= 0) {
     return false;
+  }
+  if (Object.hasOwn(value, 'campaign')) {
+    const {run, campaign} = value;
+    if (run.version !== 3 || run.roomOrder || value.build.rig || run.phase === 'rig-select') return false;
+    const room = ROOM_STORY_ROUTE[run.completedNodeIds.length - 1]?.templateId;
+    switch (campaign) {
+      case 'wake': if (run.phase !== 'starting-boon' || run.pendingChoice) return false; break;
+      case 'after': if (run.phase !== 'reward' || !room || !sceneFor(room, 'after') || run.pendingChoice) return false; break;
+      case 'armed': if (run.phase !== 'route' || room !== 'manual-control-chamber') return false; break;
+      case 'meridian': break;
+      default: return false;
+    }
   }
   if(value.run.signal?.hazard==='lockout'){
     const kit=kitOf(value.build);

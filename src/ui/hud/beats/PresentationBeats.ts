@@ -113,7 +113,8 @@ export class PresentationBeats {
     if (!this.enabled) {this.previousStatus = game.status; return;}
     if (game.status === 'playing' && this.revision !== game.roomRevision) {
       this.revision = game.roomRevision; this.roomKills = game.stats.kills.total; this.roomTriggers = {...game.combat.protocolTriggers};
-      this.bossSeen = this.bossAlive = false; this.show('room-enter');
+      this.bossSeen = this.bossAlive = false;
+      if (!game.inScene) this.show('room-enter');
     }
     if (game.status !== this.previousStatus) {
       const boundary = game.status === 'dead' || game.status === 'complete' || game.status === 'reward' && !isInfiniteGame(game);
@@ -121,7 +122,9 @@ export class PresentationBeats {
       if (boundary && (this.previousStatus === 'playing' || handoff)) {
         const kind = game.status === 'dead' ? 'death'
           : this.bossAlive ? 'boss-defeated' : game.status === 'complete' ? 'victory' : 'room-clear';
-        if (handoff) {
+        if (game.campaign && (game.status === 'complete' || game.expedition.run.phase === 'starting-boon')) {
+          this.dismiss();
+        } else if (handoff) {
           this.dismiss(); // The inline record takes over without a transition hold.
           this.cue(kind === 'boss-defeated' ? 'room-clear' : kind);
         } else this.show(kind);
@@ -135,7 +138,7 @@ export class PresentationBeats {
       this.bossSeen = this.bossAlive = true; this.show('boss-intro');
     }
     const health = game.status === 'playing' ? game.combat.snapshot.health : 0;
-    const low = health > 0 && health <= 25;
+    const low = !game.inScene && health > 0 && health <= 25;
     if (this.edge.hidden === low) this.edge.hidden = !low;
     if (low && !this.low) this.cue('low-health');
     this.low = low;

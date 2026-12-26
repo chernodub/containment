@@ -61,6 +61,7 @@ export type ActorModel={
  animate:(time:number,moving:number,aim:number,recoil?:number,reload?:number,velocity?:{x:number;y:number},slots?:AbilitiesSnapshot['slots'])=>void;
  /** Refresh attached weapon after presentation changes the body pose, before sampling the muzzle. */
  syncWeaponPose?:()=>void;
+ scenePose?:MarineMotion['scenePose'];
  posePortrait?:()=>void;
  weaponImpact?:(angle:number,power:number,cool:boolean,tone?:'flesh'|'armor'|'crit',duration?:number)=>void;
  recoveryStagger?:()=>void;
@@ -690,7 +691,7 @@ export function marine():ActorModel & {resetMotion():void}{
   motion.reset();
   authored.reset();
  };
- return{root:r.root,body:r.body,limbs:[],height:r.height,weapon,equip(id,form){requested=id;requestedForm=form;if(!motion.authored)equip(id);},syncWeaponPose,setCrowdRim:surface.reveal,prepareRigVariants:identity.prepareRigVariants,posePortrait(){equip(requested);current.slide.position.z=0;authoredPlayer.clearUpper();authoredPlayer.snapNext();authoredPlayer.sample('m10-portrait-'+current.id,0,0);aimWeapon();syncWeaponPose();},setColliderDebug:colliderDebug(r.root,.5),setAimPitch(radians){aimPitch=T.MathUtils.clamp(radians,-.6,.6);},setRig(rig,suit,charge){
+ return{root:r.root,body:r.body,limbs:[],height:r.height,weapon,equip(id,form){requested=id;requestedForm=form;if(!motion.authored)equip(id);},scenePose:motion.scenePose.bind(motion),syncWeaponPose,setCrowdRim:surface.reveal,prepareRigVariants:identity.prepareRigVariants,posePortrait(){equip(requested);current.slide.position.z=0;authoredPlayer.clearUpper();authoredPlayer.snapNext();authoredPlayer.sample('m10-portrait-'+current.id,0,0);aimWeapon();syncWeaponPose();},setColliderDebug:colliderDebug(r.root,.5),setAimPitch(radians){aimPitch=T.MathUtils.clamp(radians,-.6,.6);},setRig(rig,suit,charge){
     motion.rig=rig;
     identity.setRig(rig);
     surface.rig(rig==='pyro'?0xffa036:rigAccent(rig),suit,charge);

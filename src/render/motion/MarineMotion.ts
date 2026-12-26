@@ -749,6 +749,59 @@ export class MarineMotion {
     this.solveChain(leg.thigh, leg.shin, leg.ankle, 0, true);
   }
 
+  /** Add a quiet gesture after the normal gait. Both boots stay planted
+   * during the squat and the free wrist can reach an actual prop. The next
+   * begin() restores every affected joint from the clip, including on skip. */
+  scenePose(empty:number, bend:number, glance:number, grip:T.Vector3|undefined, control:T.Vector3, press:number, lower=0) {
+    const c=Math.cos(this.aim), s=Math.sin(this.aim);
+    if (bend>0 && this.hips) {
+      for (const leg of this.legs) {
+        leg.ankle.getWorldPosition(leg.holdAnkle);
+        leg.shin.worldToLocal(leg.holdShinEnd.copy(leg.holdAnkle));
+      }
+      this.moveWorld(this.hips,-.12*c*bend,-.51*bend,-.12*s*bend);
+      this.axis.set(-s,0,c);
+      this.rotate(this.spine,this.axis,-.62*bend,this.yawQ);
+      this.rotate(this.ribs,this.axis,-.22*bend,this.yawQ);
+      this.rotate(this.neck,this.axis,.21*bend,this.yawQ);
+      for (const leg of this.legs) {
+        this.target.copy(leg.holdAnkle);
+        this.solveChain(leg.thigh,leg.shin,leg.ankle,0,true,leg.holdShinEnd);
+      }
+    }
+    this.rotate(this.head,this.up,glance,this.yawQ);
+    this.rotate(this.neck,this.axis.set(-s,0,c),.22*glance,this.yawQ);
+    if ((press>0 || lower>0) && this.rightArm && this.leftArm && this.leftForearm && this.leftHand) {
+      // Lower the muzzle on a safe deck. Follow the fore-end around the
+      // firing shoulder until the free hand leaves it to work the control.
+      const pitch = -.6*lower*(1-press) - .87*press;
+      this.rotate(this.rightArm, this.axis, pitch, this.yawQ);
+      this.rightArm.getWorldPosition(this.hip);
+      this.leftHand.getWorldPosition(this.target);
+      this.target.sub(this.hip).applyAxisAngle(this.axis,pitch).add(this.hip).lerp(control,press);
+      this.solveChain(this.leftArm,this.leftForearm,this.leftHand,1-press);
+      this.rotate(this.leftHand,this.axis,pitch*(1-press),this.yawQ);
+    }
+    if (empty<=0) return;
+    if (this.rightArm && this.rightForearm && this.rightHand) {
+      this.rightArm.getWorldPosition(this.target);
+      this.target.x+=.12*c+.08*s;
+      this.target.y-=.58;
+      this.target.z+=.12*s-.08*c;
+      if (grip) this.target.lerp(grip,bend);
+      this.target.lerp(this.rightHand.getWorldPosition(this.from),1-empty);
+      this.solveChain(this.rightArm,this.rightForearm,this.rightHand);
+    }
+    if (this.leftArm && this.leftForearm && this.leftHand) {
+      this.leftArm.getWorldPosition(this.target);
+      this.target.x+=.19*c-.06*s;
+      this.target.y-=.57-.29*bend;
+      this.target.z+=.19*s+.06*c;
+      this.target.lerp(this.leftHand.getWorldPosition(this.from),1-empty);
+      this.solveChain(this.leftArm,this.leftForearm,this.leftHand);
+    }
+  }
+
   /** Magazine-hand target lives below the real receiver; the gun remains on its
    * untouched right-hand socket throughout the reload. */
   private reloadReach(weight: number, progress: number) {

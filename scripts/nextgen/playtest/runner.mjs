@@ -28,7 +28,7 @@ const args = process.argv.slice(2);
 const options = Object.fromEntries(args.map(arg => {
   assert(/^--[a-z-]+(?:=.*)?$/.test(arg), `Invalid argument ${arg}`);
   const [key, ...value] = arg.slice(2).split('=');
-  assert(['forms','hazard','startup-timeout-ms','screenshot-timeout-ms','difficulty','profile','policy','rig','rigs','seed','rooms','label','headed','assisted','legacy','checkpoints','realtime','max-room-seconds','max-wall-seconds','resume-boundary','death-probe','checkpoint-screens','fast','dist-dir','storyboard-room','room-pressure','actor-zones','weapon-jobs','exchange-marks','grille-rule'].includes(key), `Unknown option ${key}`);
+  assert(['campaign','forms','hazard','startup-timeout-ms','screenshot-timeout-ms','difficulty','profile','policy','rig','rigs','seed','rooms','label','headed','assisted','legacy','checkpoints','realtime','max-room-seconds','max-wall-seconds','resume-boundary','death-probe','checkpoint-screens','fast','dist-dir','storyboard-room','room-pressure','actor-zones','weapon-jobs','exchange-marks','grille-rule'].includes(key), `Unknown option ${key}`);
   return [key, value.length ? value.join('=') : true];
 }));
 assert(options.forms===undefined||['a','b'].includes(options.forms),'forms must be a or b');
@@ -93,6 +93,7 @@ const {canTraverseExpedition,hasClearExpeditionShot}=await import(
 const report = {
   profile:human.profile, humanParameters:human.config,
   label, rig, seed, difficulty, policy, preferredDivision, startingMode:resumed?.parent.startingMode??((resumed?.parent.legacy??options.legacy)?'preset':'draft'), drafts:resumed?.state.drafts??[], kitFullDepth:resumed?.state.kitFullDepth??null, hostLoad:{start:loadavg(),logicalCores:cpus().length}, distributionDirectory:distRoot, distributionSourceSHA, distributionAssets, assisted: !!options.assisted, incomingDamageScale: options.assisted ? .15 : 1,
+  campaign: !!options.campaign||!!resumed?.checkpoint.campaign,
   legacy: resumed?.parent.legacy??!!options.legacy, fastRendering:!!options.fast, lifecycleOnly:!!options['death-probe'], presentation:true, roomLimit, harnessHashes, head: execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),
   branch: execFileSync('git',['branch','--show-current'],{encoding:'utf8'}).trim(), started: new Date().toISOString(),
   policyVersion:BOT_POLICY_VERSION, navigationVersion:BOT_NAVIGATION_VERSION,
@@ -145,7 +146,12 @@ async function enableNative() {
 }
 /** Reads geometry/navigation and camera matrices; never writes simulation state. */
 async function advance(milliseconds) {
-  return page.evaluate(ms=>{const d=window.__containmentDebug;if(d.canStepNative===false||d.renderer.roomLoading||d.renderer.roomKey!==d.game.node.id)return false;d.step(ms);return true;},milliseconds);
+  return page.evaluate(ms=>{
+    const d=window.__containmentDebug;
+    if(d.canStepNative===false||d.renderer.roomLoading||
+       d.renderer.roomKey!==d.game.node.id&&!d.finaleCutaway)return false;
+    d.step(ms);return true;
+  },milliseconds);
 }
 
 let committedToCover=false;
@@ -197,8 +203,13 @@ async function snapshot(stagnantSince=Infinity) {
     const hatch=g.delayedPincerHatch;
     const perf=window.__containmentPerformance;
     const bankAim=d.botWallBank?.(enemies);
+    const scene=g.inScene?g.campaign:null, target=scene?.action?.approach??scene?.action?.site;
     const slots=[...document.querySelectorAll('[data-ability]')].map(n=>({slot:n.dataset.ability,state:n.dataset.state,value:n.querySelector('.ability-value')?.textContent}));
     return {
+      scene:scene?{beat:scene.beat,stage:scene.stage,seconds:scene.seconds,line:scene.line,verb:scene.action?.verb,
+        inReach:scene.inReach(g.player),cross:scene.action?.cross,turn:scene.action?.turnKey,aim:scene.action?.aimDish,
+        checkpoint:g.checkpointStatus,
+        waypoint:target&&!scene.inReach(g.player)?d.botWaypoint(target)??target:null,position:{x:g.player.x,y:g.player.y}}:null,
       timeDebtMs:g.timeDebtMs,pistolPrecisionReady:g.combat.pistolPrecisionReady,evolutionVisuals:d.botEvolutionSignatures?.()??[],
       variant:g.openingName?.(),condition:g.condition?.name,conditionObservation:g.conditionObservation??null,drill:g.awakeningDrill,encounterGuardian:d.encounterGuardian,rig:g.abilities.snapshot.rig,status:g.status,uiState:document.body.dataset.state,phase:g.expedition.run.phase,canContinue:g.canContinue,
       bankAim:bankAim?{...bankAim,screen:project(bankAim.x,bankAim.y)}:null,flightDeckSite:g.flightDeckSite,surveyPostSite:g.surveyPostSite,returnPadTuning:d.returnPadTuning,flightDeckDashDistance:d.flightDeckDashDistance(),spotterMarkId:g.spotterMarkId,gunneryCues:g.gunneryView?.cues,iceStitchSetupCandidates:g.iceStitchSetupCandidates,stationLinkTuning:d.stationLinkTuning,iceStitchTuning:d.iceStitchTuning,combatRecovery,pursuitRecovery,storyHoldPrompt:g.storyHoldPrompt,storyHoldGrace:g.storyHoldGrace,recoveryGrille:grille&&(r.visible(grille.x,grille.y)||!!grille.returnPosition&&r.visible(grille.returnPosition.x,grille.returnPosition.y))?{...grille,waypoint:readGrille&&(grille.returnPosition||grille.returnRange!==undefined||grille.returnArcCosine!==undefined||grille.returnAisleSide)?d.botWaypoint(returnPoint)??returnPoint:undefined}:undefined,drawnExchange:marks,manualExchange:g.manualExchange,markedClosedEntry:g.markedClosedEntry?.id,delayedPincerHatch:hatch&&{...hatch,visible:r.visible(hatch.breach.x,hatch.breach.y)},relayShelter:g.relayShelter,relayCoverPreview:g.relayCoverPreview,plateLessonTarget:g.weaponLessonPrompt?.target?.id,edgeTells:[...document.querySelectorAll('[data-ranged-shot="true"]:not([hidden])')].map(el=>Number(el.dataset.enemyId)),gate,shutterBait,siege,encounter:g.encounter,run:g.expedition.run,supportSites: supportSite && supportSite.remainingMs > 0 && seen(supportSite.at) ? [supportSite] : [], supportBreachEntry: g.supportBreachEntry, supportReturnMark: g.supportReturnMark, supportRiposteMarks: g.supportRiposteMarks, focusBreakMark: g.focusBreakMark, handlingTuning:g.handlingTuning,handlingCharges:{rodId:charges.rodId,orbs:charges.orbs.filter(seen),fuses:charges.fuses.filter(seen)},build:g.expedition.build,node:g.node,nodeId:g.node.id,geometry:g.geometry,elapsed:g.elapsed,difficulty:g.difficulty,player:{...g.player,screen:project(g.player.x,g.player.y)},
@@ -209,11 +220,11 @@ async function snapshot(stagnantSince=Infinity) {
       memory:{heap:performance.memory?.usedJSHeapSize??null,geometries:perf.geometries,textures:perf.textures,programs:r.renderer.info.programs?.length??null},
       visualOverlays:['#presentation-beat','#contextual-onboarding'].flatMap(selector=>{const el=document.querySelector(selector);if(!el||el.hidden||!el.getClientRects().length)return [];const b=el.getBoundingClientRect();return [{left:b.left,top:b.top,right:b.right,bottom:b.bottom}];}),
       onboarding:{visible:!document.querySelector('#contextual-onboarding')?.hidden,copy:document.querySelector('#contextual-onboarding')?.textContent,seen:localStorage.getItem('containment.onboarding.v1')},
-      hud:{slots,insets:{...r.hudInsets},framing:r.combatFramingDiagnostics?{...r.combatFramingDiagnostics,selectedIds:[...r.combatFramingDiagnostics.selectedIds]}:null,viewport:{width:innerWidth,height:innerHeight},marine:r.playerScreenBounds(g.player.radius),health:document.querySelector('#health')?.textContent,magazine:document.querySelector('#magazine')?.textContent,opaqueBounds:['#status-hud','#action-bar','.vitals','#boss-hud','#radar-hud','#hud-toasts'].flatMap(selector=>{const el=document.querySelector(selector);if(!el||el.hidden||!el.getClientRects().length)return [];const b=el.getBoundingClientRect();return b.width&&b.height?[{id:selector,obscuresThreat:el.dataset.obscuresThreat==='true',opacity:getComputedStyle(el).opacity,bounds:{left:b.left,top:b.top,right:b.right,bottom:b.bottom}}]:[];})},
+      hud:{slots,insets:{...r.hudInsets},framing:r.combatFramingDiagnostics?{...r.combatFramingDiagnostics,selectedIds:[...r.combatFramingDiagnostics.selectedIds]}:null,viewport:{width:innerWidth,height:innerHeight},marine:r.playerScreenBounds(g.player.radius),health:document.querySelector('#health')?.textContent,magazine:document.querySelector('#magazine')?.textContent,opaqueBounds:['#status-hud','#action-bar','.vitals','#boss-hud','#radar-hud','#hud-toasts'].flatMap(selector=>{const el=document.querySelector(selector);if(!el||el.hidden||!el.getClientRects().length||getComputedStyle(el).visibility==='hidden')return [];const b=el.getBoundingClientRect();return b.width&&b.height?[{id:selector,obscuresThreat:el.dataset.obscuresThreat==='true',opacity:getComputedStyle(el).opacity,bounds:{left:b.left,top:b.top,right:b.right,bottom:b.bottom}}]:[];})},
       draftBuild:d.describeDraftBuild(),offers:g.rewardOffers,
       signals:g.signalOptions(),dealt:g.nextCache(),cacheStep:g.cacheStep,rewardSource:g.rewardSource,activeHazard:g.activeHazard,activeHazardReward:g.activeHazardReward,
       rewardStep:document.querySelector('#overlay [data-reward-step]')?.dataset.rewardStep,
-      loading:r.roomLoading||d.canStepNative===false||r.roomKey!==g.node.id||document.querySelector('#world')?.getAttribute('aria-busy')==='true',
+      loading:r.roomLoading||d.canStepNative===false||(r.roomKey!==g.node.id&&!d.finaleCutaway)||document.querySelector('#world')?.getAttribute('aria-busy')==='true',
       actions:[...document.querySelectorAll('#overlay button:not(:disabled)')].filter(b=>!b.hidden&&b.getBoundingClientRect().width>0).map(b=>({id:b.id,mutation:b.dataset.mutation,signal:b.dataset.signal,hazard:b.dataset.hazard!==undefined,hazardKind:b.dataset.hazard,hazardReward:b.dataset.reward,route:b.dataset.route,inspect:b.dataset.inspectRoute,purchase:b.dataset.purchase,detour:b.dataset.detour,disabled:b.getAttribute('aria-disabled')==='true',condition:b.dataset.detour&&g.conditionFor?.(g.node.depth+1,b.dataset.detour==='salvage'),variant:b.dataset.detour&&g.openingName?.(g.node.depth+1,b.dataset.detour==='salvage'),text:b.textContent})),
       audio:window.__containmentPlaytestAudio?{starts:window.__containmentPlaytestAudio.starts,stops:window.__containmentPlaytestAudio.stops,loopsStarted:window.__containmentPlaytestAudio.loopsStarted,loopsStopped:window.__containmentPlaytestAudio.loopsStopped}:null,
     };
@@ -287,6 +298,38 @@ async function move(dx,dy) {
   for(const k of next)if(!held.has(k))await page.keyboard.down(k);
   held=next;
 }
+// The opt-in run uses the same keys as a player. Follow the deck geometry
+// to the marked control, let each line play, and hold the final key by hand.
+async function playScene(s) {
+  const {beat,stage,seconds,line,verb,inReach,cross,turn,aim,waypoint,position,checkpoint}=s.scene;
+  const wait=ms=>options.realtime?page.waitForTimeout(ms):advance(ms);
+  const last=report.scenes?.at(-1);
+  if(last?.beat!==beat){
+    await release();
+    (report.scenes??=[]).push({room:s.node.templateId,beat,stage,verb,position,checkpoint});
+    console.log(`${label}: ${beat}${verb?' · '+verb:''}`);
+  }
+  if(aim){
+    if(seconds>.18)await move(1,0);
+    await wait(180);
+    return;
+  }
+  if(waypoint){
+    const dx=waypoint.x-position.x,dy=waypoint.y-position.y;
+    const tolerance=Math.max(Math.abs(dx),Math.abs(dy))*.4;
+    await move(Math.abs(dx)>tolerance?dx:0,Math.abs(dy)>tolerance?dy:0);
+    await wait(Math.min(110,Math.max(33,Math.hypot(dx,dy)*4)));
+    return;
+  }
+  await release();
+  if(inReach&&!cross&&(!line||(!turn&&seconds>2.8))&&seconds>.4){
+    if(turn){
+      await page.keyboard.down('y');
+      try{await wait(2500);}finally{await page.keyboard.up('y');}
+    }else await page.keyboard.press('x');
+  }
+  await wait(verb?120:450);
+}
 async function probe(label) {
   await release();
   const result=await checkpointProbe(page,{label,evidenceDir:resolve(out,'checkpoints'),onPage:listen});
@@ -337,6 +380,7 @@ try {
   await page.locator('#start').press('Space');
   const difficultyCard = page.locator(`[data-difficulty="${difficulty}"]`);
   await difficultyCard.press('Space');
+  if(options.campaign)await page.locator('#campaign').press('Space');
   await page.locator('#difficulty-begin').press('Space');
   await page.waitForFunction(()=>window.__containmentDebug.game.expedition.run.phase==='starting-boon');
   if(options.legacy) {
@@ -372,6 +416,18 @@ try {
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));s=await snapshot();last=s;
     }
     loadingSince=null;loadingHost=null;loadingRecorded=false;
+    if(s.status==='playing'&&s.scene){
+      // On Meridian the room is banked before the player inspects the deck.
+      // Record that actual boundary, with this room's stats and camera still live.
+      if(s.scene.stage==='after'&&room?.nodeId===s.node.id&&room.result==='playing'&&s.run.completedNodeIds.includes(s.node.id)){
+        await release();await finishRoom(s,'clear');
+        if(report.rooms.filter(r=>r.result==='clear').length>=roomLimit){
+          report.outcome='room-limit';report.final=s;break;
+        }
+      }
+      await playScene(s);
+      continue;
+    }
     if(s.draftBuild.full)report.kitFullDepth??=report.drafts.at(-1)?.depth??s.node.depth;
     const key=screenStateKey(s);
     if(key!==screenKey){screenSince=performance.now();screenKey=key;}

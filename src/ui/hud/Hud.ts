@@ -1,4 +1,4 @@
-import {queueClosingLesson, takeHandedOffLessonIds} from '../gameAdapter';
+import {getCampaign, queueClosingLesson, takeHandedOffLessonIds} from '../gameAdapter';
 import {GUNNERY, SPOTTER_SIGHT} from '../../game/roguelike/stations';
 import {takeModuleFits} from './moduleFitNotice';
 import {isHandlingId} from '../../game/roguelike/handlingVariants';
@@ -24,7 +24,7 @@ import type { DepthRenderer } from '../../render/DepthRenderer';
 import {abilityKey, boonMeta, DIVISIONS, equippedAbilities, rankOf} from '../../game/roguelike/divisions';
 import { MUTATION_CATALOG } from '../../game/roguelike/mutationCatalog';
 import { conciseStoryStatus } from '../../game/roguelike/storyRooms';
-import {combatObjective, combatStoryWarning} from '../storyPresentation';
+import {combatObjective, combatStoryWarning, meridianObjective} from '../storyPresentation';
 export {combatObjective} from '../storyPresentation';
 import { ACT_NAMES, runLength } from '../../game/roguelike/run';
 import { ROOM_TEMPLATES } from '../../game/roguelike/roomTemplates';
@@ -162,7 +162,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
     const onKey = (event: KeyboardEvent) => {
         const target=event.target as HTMLElement | null;
         if (event.type === 'keyup' && event.code === 'KeyF') powerAim = false;
-        if (game.status!=='playing' || target?.matches('input,textarea,select,[contenteditable=true]')) return;
+        if (game.status!=='playing' || game.inScene || target?.matches('input,textarea,select,[contenteditable=true]')) return;
         if(event.code==='KeyF'&&event.type==='keydown')powerAim=true;
     };
     const onBlur = () => {pointerActive=false;pointerKnown=false;powerAim=false;denialLife=0;deniedPlacementLife=0;denial.hidden=true;setPlacementPreview(renderer,null);refreshInspection();};
@@ -522,7 +522,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
     const hud = (() => {
         if (disposed)
             return;
-        const s = game.combat.snapshot, playing = game.status === 'playing';
+        const s = game.combat.snapshot, playing = game.status === 'playing' && !game.inScene;
         const infinite = getInfinite(game);
         abilityRechargeRate = getAbilityRechargeRate(game);
         hidden('infinite-clock', !infinite);
@@ -590,9 +590,10 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         const drill = getAwakeningDrill(game);
         const lesson = !!drill || game.augmentDrillActive || game.coverLessonActive && !game.siege;
         lessonActive = playing && lesson;
+        const meridian = getCampaign(game);
         const objective = infinite ? '' : encounterCues.reserveResult || game.encounterObjective || cue || getRoomOpening(game)
-            || combatObjective(game.storyRoom?.templateId, game.storyRoom?.objective ?? '');
-        const critical = combatStoryWarning(game.storyRoom);
+            || (meridian ? meridianObjective[meridian.room] : combatObjective(game.storyRoom?.templateId, game.storyRoom?.objective ?? ''));
+        const critical = combatStoryWarning(game.storyRoom, !!meridian);
         let criticalNode = document.getElementById('objective-critical');
         if (!criticalNode) {criticalNode = document.createElement('p');criticalNode.id='objective-critical';criticalNode.setAttribute('data-hud-critical','');nodes['story-hud'].append(criticalNode);}
         if (criticalNode.textContent !== critical) criticalNode.textContent = critical;
@@ -612,7 +613,8 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
         if (!suggestionKey) shownSituation = undefined;
         const suggest = situation && (suggestionKey === shownSituation
             ? suggestionUntil > game.elapsed : (situationCount.get(situation.weapon) ?? 0) < 3);
-        text('depth-label', `${(game.storyRoom?.environment ?? ACT_NAMES[Math.min(2, Math.floor(game.node.depth / 4))]).toUpperCase()} · ${String(game.node.depth + 1).padStart(2, '0')} / ${runLength(game.expedition.run.version)}`);
+        const area = meridian ? 'Meridian' : game.storyRoom?.environment ?? ACT_NAMES[Math.min(2, Math.floor(game.node.depth / 4))];
+        text('depth-label', `${area.toUpperCase()} · ${String(game.node.depth + 1).padStart(2, '0')} / ${runLength(game.expedition.run.version)}`);
         text('room-name', infinite?.arena ?? ROOM_TEMPLATES[game.node.templateId].name);
         const hazard=getHazardCostLabel(game);
         hidden('room-hazard',!hazard);
@@ -696,7 +698,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             if (!candidate || !playing || infinite && candidate !== 'denial') continue;
             if (candidate === 'mastery' && !masteryHints.visible) continue;
             if (candidate === 'onboarding') {
-                onboarding.update(game, abilities, !abilityHints.visible, preferences().hints !== false);
+                onboarding.update(game, abilities, !abilityHints.visible && !game.inScene, preferences().hints !== false);
                 if (!onboarding.visible) continue;
             }
             prompt = candidate;
@@ -1054,7 +1056,7 @@ export function createHud(game: DepthGame, renderer: DepthRenderer, positionHud:
             if (!entry.flash && entry.node.dataset.flash === 'true')
                 entry.node.dataset.flash = 'false';
         }
-        if (game.status !== 'playing') {
+        if (game.status !== 'playing' || game.inScene) {
             denial.hidden=true;denialLife=0;deniedPlacementLife=0;powerAim=false;setPlacementPreview(renderer,null);
             combatText.clear();
             threats.clear();

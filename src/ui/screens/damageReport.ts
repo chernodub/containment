@@ -6,7 +6,7 @@ import {pulseContains} from '../../game/enemies/elitePowers';
 import {ENEMY_ATTACK_SHAPES} from '../../game/enemies/attackShapes';
 import {WEAPONS} from '../../game/combat/catalog';
 import {AREA_ATTACK_RADIUS} from '../../game/enemies/QueenBossSystem';
-import {getDepletedArrival, getRepairDecision, getRoomDamage} from '../gameAdapter';
+import {getCampaign, getDepletedArrival, getRepairDecision, getRoomDamage} from '../gameAdapter';
 import {MELEE_ATTACKS, meleeStrikeContains} from '../../game/enemies/meleeAttacks';
 import type {DepthGame} from '../../DepthGame';
 import type {AttackFootprint, LastExchange} from "../../game/enemies/LastExchange";
@@ -87,12 +87,15 @@ export function incomingDamageReport(game: DepthGame, stats: RunStatsSnapshot) {
   };
 }
 
-/** Preserve the authored ending verbatim and give it a full-screen moment. */
+/** Keep the standard transmission intact. The optional story ends at the orchard. */
 export function completionEnding(game: DepthGame): string {
   const story = game.storyRoom;
-  const exactEnding = story ? SACRIFICE_ENDING : 'Containment restored.';
+  const memorial = !!getCampaign(game);
+  const exactEnding = memorial ? 'MERIDIAN DESTROYED / ALL ABOARD LOST / NEW EARTH SPARED'
+    : story ? SACRIFICE_ENDING : 'Containment restored.';
   const lines = exactEnding.split(' / ').map(line => `<span>${escapeHtml(line)}</span>`).join('<span class="ending-separator"> / </span>');
-  return `<section class="completion-ending" aria-label="Expedition ending" data-ending="${story ? 'sacrifice' : 'restored'}"><span class="eyebrow">${story ? 'FINAL TRANSMISSION' : 'EXPEDITION COMPLETE'}</span>${story ? endingTransmission() : ''}<h2 class="ending-exact">${lines}</h2><span class="ending-rule" aria-hidden="true"></span></section>`;
+  const label = memorial ? 'IN MEMORY OF MERIDIAN' : story ? 'FINAL TRANSMISSION' : 'EXPEDITION COMPLETE';
+  return `<section class="completion-ending" aria-label="Expedition ending" data-ending="${story ? 'sacrifice' : 'restored'}"${memorial ? ' data-memorial' : ''}><span class="eyebrow">${label}</span>${story && !memorial ? endingTransmission() : ''}<h2 class="ending-exact">${lines}</h2><span class="ending-rule" aria-hidden="true"></span></section>`;
 }
 
 /** A cause-specific illustration for old or incomplete receipts. */
