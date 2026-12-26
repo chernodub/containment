@@ -115,19 +115,24 @@ vec4 pressure(vec2 p, float t, float seed, float erode, bool slash){
   float spray = dustNoise(dir*43. + vec2(seed*15.,r*4. - t*1.6));
   float facing = slash ? 1.-smoothstep(.06,1.56-.55*erode,abs(a+.15*curl)) : 1.;
   float wave = .5+.5*curl;
+  // An uneven front tears as it expands. Broad gusts keep their bright
+  // edge, quieter stretches leave only a dragged veil and fine spindrift.
+  float gust = smoothstep(.22,.74,.46*wave+.34*grain+.20*spray-.17*erode);
   float crest = (slash ? .79 : mix(.67,.89,t)) + .014*ripple + .036*(grain-.5);
+  if(!slash) crest -= .089*(1.-gust)*(.45+.55*t);
   float d = r - crest;
   float w = (.022 + .033 * grain + .041 * wave) * (1.-.63*erode);
   if(slash) w = (.094+.049*grain+.047*wave) * facing * (1.-.65*erode);
+  else w *= .52+.58*gust;
   float breakUp = smoothstep(.21,.76,.44*wave + .35*grain + .31*spray);
   float blade = stroke(d+.56*w,w*(.42+.4*breakUp),aa);
   float lip = stroke(d-.10*w,.006+.13*w,aa);
-  float inside = stroke(d+1.25*w,.005+.075*w,aa) * breakUp;
+  float inside = stroke(d+(slash ? 1.25 : 1.07+.99*spray)*w,.005+.075*w,aa) * breakUp;
   float spit = stroke(d-.034-.029*grain,.005+.009*spray,aa)*smoothstep(.42,.82,grain);
   float wash = (1.-smoothstep(.0,.052,d))*smoothstep(-2.2*w-.076,.0,d);
   float loft = max(spit,max(inside,lip));
   float highlight = max(loft,blade * (.31+.47*spray));
-  float flex = (slash ? .65+.35*wave : .28+.72*breakUp);
+  float flex = slash ? .65+.35*wave : (.11+.89*breakUp)*(.25+.75*gust);
   vec3 under = mix(vInk,vMid,.41+.37*wave);
   vec3 col = mix(mix(under,vMid,blade),vCore,highlight*(.61+.36*wave));
   float alpha = (.26*wash+.39*blade+.74*loft)*flex*facing;

@@ -3,8 +3,8 @@
  */
 export const V7_EXPLOSION_ORIGINS = Object.freeze([
   { origin: 'weapon', source: 'ElementalRuntime Combustion weapon-hit boon', event: { type: 'boon', boon: 'combustion', radius: 85 } },
-  { origin: 'grenade', source: 'DepthGame grenade blast with a burning target in splash reach', event: { type: 'explosion', radius: 120, elements: ['fire'] } },
-  { origin: 'rocket', source: 'DepthGame rocket blast with a burning target in splash reach', event: { type: 'explosion', radius: 132, elements: ['fire'] } },
+  { origin: 'grenade', source: 'DepthGame grenade blast with a burning target in splash reach', event: { type: 'explosion', grenade: true, radius: 120, elements: ['fire'] } },
+  { origin: 'rocket', source: 'DepthGame rocket blast with a burning target in splash reach', event: { type: 'explosion', weapon: 'rocket', radius: 132, elements: ['fire'] } },
   { origin: 'nest', source: 'DepthGame nest-destroyed event (native payload has no fire element)', event: { type: 'explosion', radius: 64 } },
   { origin: 'queen', source: 'DepthGame queen-defeated event (native payload has no fire element)', event: { type: 'explosion', radius: 240 } },
 ]);
@@ -140,7 +140,8 @@ export async function stageV7Explosion({ origin, source, event, room, samples, m
     y: best.ty + Math.cos(best.angle) * 75, radius: 34, durationMs: 2500 };
   const proof = d.g4DangerProof = {
     presentationOnly: true, nativeAction: false, kind: 'shared-explosion-payload-replay',
-    origin, source, room, mark: best, event: { ...event, x: best.tx, y: best.ty },
+    origin, source, room, mark: best, event: { ...event, x: best.tx, y: best.ty,
+      ...(event.grenade || event.weapon === 'rocket' ? { angle: best.angle } : {}) },
     warning, samples, sampleMs: 0, shaderGuard: true, programs: 0,
     framing: { scope:materialReview?'complete fire alpha card; full Queen pulse and conservative smoke envelope retained as separate clipping diagnostics':'complete Queen pulse and fire/smoke support', nativeContacts, safeViewport: safe, measuredHudPanels: panels, supportTrace, cameraOverride: false, coreClearance: 52, note: materialReview?'Fire-card support is certified; full pulse and conservative smoke clipping are recorded separately.':'Full pulse/fire/smoke-card support; ejected sparks/debris are separate tiny ballistic tails.' },
     qualification: 'Native payload replay at a common legal mark; this does not simulate its originating action, kill or damage. Native grenade action remains covered by combat-heavy.',

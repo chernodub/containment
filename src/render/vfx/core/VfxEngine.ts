@@ -859,7 +859,7 @@ export class VfxEngine {
     radius = 2.4,
     angle = 0,
     palette: VfxPaletteId = 'pyro',
-    options?: { decal?: boolean; chunks?: boolean; distortion?: boolean; flameLicks?: number },
+    options?: { decal?: boolean; chunks?: boolean; distortion?: boolean; flameLicks?: number; source?: 'grenade' | 'rocket' },
   ): void {
     if (this.disposed) return;
     const r = Math.max(1.1, radius);
@@ -868,14 +868,23 @@ export class VfxEngine {
     const isAcid = palette === 'hostileAcid';
     const isCryo = palette === 'cryo';
     const coverRow = this.casterVisibility.burst(x, z, r, this.vfxTime);
+    const rocket = palette === 'pyro' && options?.source === 'rocket';
+    const grenade = palette === 'pyro' && options?.source === 'grenade';
 
-    // The rolling body sits behind the flash and jets. Cryo, acid and
-    // magnetic implosions have their own distinct silhouettes.
+    // Keep the ignition centred. The rocket's rolling shell stretches along
+    // the projected shot, while the grenade lifts above a low metal spray.
     if (palette === 'pyro' || palette === 'breacher') {
+      let rotation = (seed-.5)*.37;
+      if (rocket) {
+        const shot = this.tmpPos.set(Math.cos(angle), 0, Math.sin(angle));
+        if (this.camera) shot.transformDirection(this.camera.matrixWorldInverse);
+        rotation = (this.camera ? Math.atan2(shot.y, shot.x) : -angle) - Math.PI / 2;
+      }
       this.stamps.spawn({
         kind: StampKind.Fireball, palette, coverRow, x, y: Math.min(1.13,.53+.14*r), z,
-        scale0: r * 1.14, scale1: r * 1.79, vy: 1.39,
-        rotation: (seed-.5)*.37, spin: .43*(seed-.5), seed,
+        scale0: r * 1.14, scale1: r * 1.79, aspect: rocket ? .62 : grenade ? .84 : 1,
+        vy: grenade ? 3.1 : rocket ? .68 : 1.39,
+        rotation, spin: .43*(seed-.5), seed,
         life: .39, erodeStart: .39, hdr: this.low ? .95 : 1.04,
       });
     }
@@ -922,12 +931,19 @@ export class VfxEngine {
       hdr: 0.86,
     });
 
+    // Low keeps the leading jet and one shoulder even with only two slots.
+    const ejectAngle = (i: number, count: number, jitter: number) => {
+      const offset = hash1(this.emitSeed++) - .5;
+      return rocket ? angle + (i % 2 ? -1 : 1) * i / count + offset * (i ? .38 : .09)
+        : angle + (i / count) * Math.PI * 2 + offset * jitter;
+    };
     const licks = this.low ? 2 : (options?.flameLicks ?? 4);
     if (!isAcid) {
       for (let i = 0; i < licks; i++) {
-        const a = angle + (i / licks) * Math.PI * 2 + (hash1(this.emitSeed++) - .5) * .79;
+        const a = ejectAngle(i, licks, .79);
         const size = hash1(this.emitSeed++);
-        const dist = r * (.19 + size * .23);
+        const jet = rocket && i === 0;
+        const dist = r * (jet ? .41 : grenade ? .11 + size * .14 : .19 + size * .23);
         this.stamps.spawn({
           kind: isCryo ? StampKind.FrostHex : StampKind.FlameLick, coverRow,
           palette,
@@ -935,26 +951,30 @@ export class VfxEngine {
           y: isCryo ? DECK_Y_BURST + 0.01 : 0.48 + hash1(this.emitSeed++) * 0.28,
           z: z + Math.sin(a) * dist,
           vx: Math.cos(a) * 1.8,
-          vy: isCryo ? 0 : 1.1 + hash1(this.emitSeed++) * 0.9,
+          vy: isCryo ? 0 : (grenade ? 2.85 : rocket ? .24 : 1.1) + hash1(this.emitSeed++) * .9,
           vz: Math.sin(a) * 1.8,
           scale0: r * .42,
-          scale1: r * (.73+.53*size),
-          rotation: isCryo ? a : (Math.cos(a) * -.84),
+          scale1: r * (jet ? 1.26 : .73+.53*size),
+          aspect: rocket ? .59 : grenade ? .78 : 1,
+          rotation: rocket ? -a - Math.PI / 2 : isCryo ? a : Math.cos(a) * (grenade ? -.37 : -.84),
           life: .26 + size*.12,
-          orient: isCryo ? StampOrient.Deck : StampOrient.Billboard,
+          orient: isCryo || rocket ? StampOrient.Deck : StampOrient.Billboard,
           overshoot: 1.06,
           erodeStart: 0.32,
           inkWidth: 0.075,
-          delay: 0.025 + i * 0.018,
+          delay: (rocket ? .004 : grenade ? .052 : .025) + i * .018,
           hdr: 1.10,
         });
       }
     }
 
+    // Fire clips to the cover mask. Loose fragments kick back from a close
+    // bulkhead instead of carrying the whole spray through it.
+    const recoil = rocket && this.casterVisibility.distance(coverRow, angle) < r * .7 ? Math.PI : 0;
     if (options?.chunks !== false) {
       const chunks = this.low ? 2 : 5;
       for (let i = 0; i < chunks; i++) {
-        const a = angle + (i / chunks) * Math.PI * 2 + (hash1(this.emitSeed++) - 0.5) * 0.5;
+        const a = ejectAngle(i, chunks, .5) + recoil;
         const spd = 2.8 + hash1(this.emitSeed++) * 3.4;
         const sz = .27 + hash1(this.emitSeed++) * .53;
         this.meshes.spawn({
@@ -964,7 +984,7 @@ export class VfxEngine {
           y: 0.22,
           z: z + Math.sin(a) * 0.35,
           vx: Math.cos(a) * spd,
-          vy: 3.6 + hash1(this.emitSeed++) * 2.8,
+          vy: (3.6 + hash1(this.emitSeed++) * 2.8) * (grenade ? .4 : 1),
           vz: Math.sin(a) * spd,
           gravity: 12.5,
           drag: 1.1,
@@ -985,14 +1005,14 @@ export class VfxEngine {
 
     const lineCount = this.low ? 3 : 8;
     for (let i = 0; i < lineCount; i++) {
-      const a = angle + (i / lineCount) * Math.PI * 2 + (hash1(this.emitSeed++) - 0.5) * 0.3;
+      const a = ejectAngle(i, lineCount, grenade ? .72 : .3) + recoil;
       const spd = 8.5 + hash1(this.emitSeed++) * 6.5;
       this.particles.spawn({
         kind: ParticleKind.SpeedLine,
         palette,
         x, y: 0.48, z,
         vx: Math.cos(a) * spd,
-        vy: 1.2 + hash1(this.emitSeed++) * 2.4,
+        vy: (1.2 + hash1(this.emitSeed++) * 2.4) * (grenade ? .22 : 1),
         vz: Math.sin(a) * spd,
         size: 0.115,
         life: 0.16,
@@ -1005,14 +1025,14 @@ export class VfxEngine {
     const sparkCount = this.low ? 5 : 14;
     for (let i = 0; i < sparkCount; i++) {
       const s1 = hash1(this.emitSeed++), s2 = hash1(this.emitSeed++);
-      const a = s1 * Math.PI * 2;
+      const a = rocket && i % 4 !== 3 ? angle + recoil + (s1 - .5) * 2.1 : s1 * Math.PI * 2;
       const spd = 3.8 + s2 * 6.5;
       this.particles.spawn({
         kind: isAcid ? ParticleKind.AcidDrop : isCryo ? ParticleKind.Shard : ParticleKind.Spark,
         palette,
         x, y: 0.38, z,
         vx: Math.cos(a) * spd,
-        vy: 2.4 + s2 * 4.2,
+        vy: (2.4 + s2 * 4.2) * (grenade ? .18 : 1),
         vz: Math.sin(a) * spd,
         size: 0.078 + s1 * 0.045,
         life: 0.28 + s2 * 0.22,
@@ -1024,12 +1044,13 @@ export class VfxEngine {
       });
     }
 
-    // The pressure wave outruns these uneven puffs of backlit dust.
+    // Soot curls up the grenade column or rolls off either side of the jet.
     const puffCount = this.low ? 2 : 5;
     for (let i = 0; i < puffCount; i++) {
       const size = hash1(this.emitSeed++);
-      const a = (i / puffCount) * Math.PI * 2 + seed * 1.3 + .52*size;
-      const dist = r * (.39+.19*size);
+      const a = rocket ? angle + (i % 2 ? -1 : 1) * (.44 + .81*size)
+        : (i / puffCount) * Math.PI * 2 + seed * 1.3 + .52*size;
+      const dist = r * (grenade ? .12+.15*size : .39+.19*size);
       this.stamps.spawn({
         kind: StampKind.SmokePuff, coverRow,
         palette: 'smoke',
@@ -1037,7 +1058,7 @@ export class VfxEngine {
         y: 0.34 + (i % 2) * 0.18,
         z: z + Math.sin(a) * dist,
         vx: Math.cos(a) * 1.35,
-        vy: 0.75 + hash1(this.emitSeed++) * 0.55,
+        vy: (grenade ? 3.6 : .75) + hash1(this.emitSeed++) * .55,
         vz: Math.sin(a) * 1.35,
         scale0: r * 0.34,
         scale1: r * (.53+.31*size),

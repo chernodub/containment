@@ -846,6 +846,7 @@ export class AttackEffects {
       const pal: VfxPaletteId = acid || toxic ? 'hostileAcid' : icy ? 'cryo' : 'pyro';
       const allowDist = !acid && !this.warningNear(p.x, p.z, r) && this.options.distortion !== false && !this.options.reducedMotion;
       this.vfx.emitExplosion(p.x, 0.52, p.z, Math.max(1.2, r * 0.92), angle, pal, {
+        source: e.grenade ? 'grenade' : e.weapon === 'rocket' && e.angle !== undefined ? 'rocket' : undefined,
         decal: true,
         chunks: !acid && !toxic,
         distortion: allowDist,
